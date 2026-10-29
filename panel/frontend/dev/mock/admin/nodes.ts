@@ -761,6 +761,51 @@ export const nodes: MockModule = {
       touch(n)
       ctx.send(200, adminNode(n))
     },
+    // 复制节点，照 node/service 的 CopyNode（nodes_copy.go）：幂等、无 reauth；只带协议配置、池、倍率、标签、流量上限与时段倍率，
+    // 复制出来是草稿，不带服务器、地址、端口、中转、ECH 与本周期用量；名字留空时自动取「原名 副本」「原名 副本 2」……
+    'POST /v1/nodes/:id/copy': async (ctx) => {
+      const body = await ctx.body()
+      if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
+      await ctx.idempotent('node_copy', () => {
+        const extra = Object.keys(body).find((k) => k !== 'name')
+        if (extra) return err(400, 'bad_request', `请求体包含未知字段 "${extra}"`)
+        const src = findNode(ctx.params.id)
+        if (!src) return notFound('节点不存在')
+        if (!src.node_type) return err(409, 'conflict', '这个节点还没有配置协议，没有可复制的内容')
+        const taken = (name: string) => store.some((n) => n.name === name && !n.deleted)
+        const given = text(body.name).trim()
+        let name = given
+        if (given) {
+          if ([...given].length > 64) return invalid({ name: '名称必须为 1 到 64 个字符' })
+          if (taken(given)) return err(409, 'conflict', '节点名称已存在', { name: '节点名称已存在' })
+        } else {
+          for (let i = 1; i <= 50 && !name; i++) {
+            const candidate = `${src.name} 副本${i > 1 ? ` ${i}` : ''}`
+            if (!taken(candidate)) name = candidate
+          }
+          if (!name) return err(409, 'conflict', '自动取的副本名都被占用了，请自己起一个名字')
+        }
+        const n = node({
+          name,
+          node_type: src.node_type,
+          serving_status: 'draft',
+          server_host: null,
+          server_port: null,
+          pool_id: src.pool_id,
+          traffic_rate: src.traffic_rate,
+          display_name: src.display_name,
+          country_code: src.country_code,
+          protocol_config: structuredClone(src.protocol_config),
+          protocol_schema_version: src.protocol_schema_version,
+          sort_order: src.sort_order,
+          xb: { ...xbDefaults(), tags: [...src.xb.tags], limit_bytes: src.xb.limit_bytes, reset_day: src.xb.reset_day, schedule: structuredClone(src.xb.schedule) },
+        })
+        n.server_id = null
+        n.row_version = 1
+        store.push(n)
+        return { status: 201, body: adminNode(n) }
+      })
+    },
     // 绑定 / 解绑服务器，照 node/service 的 BindNode / UnbindNode（nodes_binding.go）：幂等、无 reauth；
     // 判断顺序同 Go——版本号非法 422、端口范围 422、服务器 id 必填、节点不存在 404、版本冲突 409、
     // 已退役 / 在役 409、端口为空 422、目标就是当前服务器 200、服务器不存在 422、目标已退役 409、端口被占 409

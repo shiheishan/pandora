@@ -115,6 +115,11 @@ type nodeActivateRequest struct {
 	RowVersion int64 `json:"row_version"`
 }
 
+// nodeCopyRequest 是复制节点的请求体；name 留空由后端取「原名 副本」。
+type nodeCopyRequest struct {
+	Name string `json:"name"`
+}
+
 type nodeRetireRequest struct {
 	RowVersion int64  `json:"row_version"`
 	Reason     string `json:"reason"`

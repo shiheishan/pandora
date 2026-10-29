@@ -11,6 +11,10 @@ import {
   batchPlan,
   bindBlock,
   bindBody,
+  copyBlock,
+  copyBody,
+  copyNameProblem,
+  nodeCopiedToast,
   bucketRangeLabel,
   canTransition,
   certAttention,
@@ -184,6 +188,30 @@ describe('state', () => {
     expect(heartbeatLabel(null)).toBe('从未')
     expect(heartbeatLabel('2026-09-24T10:04:30Z', now)).toBe('刚刚')
     expect(heartbeatLabel('2026-09-24T10:00:00Z', now)).toBe('5 分钟前')
+  })
+})
+
+describe('copy node', () => {
+  it('blocks only nodes that never had a protocol configured', () => {
+    expect(copyBlock({ node_type: 'shadowsocks' })).toBeNull()
+    expect(copyBlock({ node_type: null })).toBe('这个节点还没有配置协议，没有可复制的内容')
+  })
+
+  it('accepts an empty name (the backend picks one) and 64 characters, rejects 65', () => {
+    expect(copyNameProblem('')).toBeNull()
+    expect(copyNameProblem('   ')).toBeNull()
+    expect(copyNameProblem('长'.repeat(64))).toBeNull()
+    expect(copyNameProblem('长'.repeat(65))).toBe('名称必须为 1 到 64 个字符')
+    // 一个 emoji 是一个字符，不按 UTF-16 码元数
+    expect(copyNameProblem('🚀'.repeat(64))).toBeNull()
+  })
+
+  it('sends the trimmed name and says what was left behind', () => {
+    expect(copyBody('  东京 02  ')).toEqual({ name: '东京 02' })
+    expect(copyBody('')).toEqual({ name: '' })
+    expect(nodeCopiedToast('东京 01 副本')).toContain('「东京 01 副本」')
+    expect(nodeCopiedToast('x')).toContain('先绑定服务器')
+    expect(nodeCopiedToast('x')).toContain('填地址')
   })
 })
 

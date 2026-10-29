@@ -30,6 +30,7 @@
   3. `node/service/node_source.go`：`q.Admin` 取全部池里满足 `DeliverableNodeCond` 的节点，缓存键 `adminDeliveryKey` 单独一份（`TestAdminDeliveryCacheDoesNotLeakPG` 做过变异验证）；
   4. `auth/service/admins.go`：`GrantAdmin`/`RevokeAdmin` 经 identity `NotifyRosterChanged` 推进名单纪元。
 - B：后台用户详情订阅行「操作」菜单新增「复制订阅地址」（`RevealDialog`，原因 ≥ 5 字 + reauth，地址直接写剪贴板、不进 state；剪贴板被拒时回退成只读输入框）。mock 后端渲染截图看过菜单、对话框、原因过短报错、成功 toast、手动复制回退；`screens-admin-users.md` 的「保留规则 2」已写成受控例外。
+- 节点复制：`POST /v1/nodes/:id/copy`（`node/service/nodes_copy.go`）+ 节点详情页头「复制节点」。原样复制协议配置（含密钥）、池、倍率、标签、流量上限，建一份不带服务器 / 地址 / 端口 / 中转 / ECH 的草稿，名字留空自动取「原名 副本 N」；PG 测试含逐字节比对协议配置、取名、审计来源，做过「复制成脱敏配置」的变异验证。渲染截图看过页头按钮、弹窗、超长报错、成功后落到新草稿并打开绑定弹窗。
 - 其余本分支做的（DNS-01、VLESS/VMess 普通 TLS、Surge/Quantumult X）见 `git log dev/xboard-parity`。
 
 ## 后续再看（用户 2026-10-29 定，暂不做）

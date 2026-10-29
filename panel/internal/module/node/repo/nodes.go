@@ -72,6 +72,15 @@ func (r *Repo) NodeByID(ctx context.Context, id uuid.UUID, forUpdate bool) (mode
 	return n, true, nil
 }
 
+// NodeNameTaken 报告这个名字是否已被未删除的节点占用（与 nodes_name_live_key 同口径：区分大小写、不含已删除的）。
+func (r *Repo) NodeNameTaken(ctx context.Context, name string) (bool, error) {
+	var taken bool
+	err := r.d.Conn(ctx).Raw(
+		"SELECT EXISTS (SELECT 1 FROM nodes WHERE name = ? AND deleted_at IS NULL)", name,
+	).Scan(&taken).Error
+	return taken, err
+}
+
 // NodesByIDsForUpdate 按 id 顺序锁住一批未删除的节点（批量改状态、排序用）；缺失的不在结果里。
 func (r *Repo) NodesByIDsForUpdate(ctx context.Context, ids []uuid.UUID) ([]model.Node, error) {
 	if len(ids) == 0 {

@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"strings"
 
 	"github.com/google/uuid"
@@ -88,6 +89,11 @@ func (s *Service) nodeAudit(ctx context.Context, action string, id uuid.UUID, da
 
 // CreateNode 新建一个草稿节点：协议必须配齐并通过校验；可以不绑服务器（暂不绑定），绑了服务器时要有端口，同机端口先到先得、检查服务器容量。
 func (s *Service) CreateNode(ctx context.Context, in NodeInput) (AdminNode, error) {
+	return s.createNode(ctx, in, nil)
+}
+
+// createNode 是 CreateNode 的实现；auditExtra 里的键并进「node.create」审计的 data（复制节点用它记来源）。
+func (s *Service) createNode(ctx context.Context, in NodeInput, auditExtra map[string]any) (AdminNode, error) {
 	name, err := nodeValidateName(in.Name)
 	if err != nil {
 		return AdminNode{}, err
@@ -189,10 +195,12 @@ func (s *Service) CreateNode(ctx context.Context, in NodeInput) (AdminNode, erro
 		if in.ServerID != nil {
 			serverID = in.ServerID.String()
 		}
-		if err := s.nodeAudit(ctx, "node.create", id, map[string]any{
+		data := map[string]any{
 			"name": name, "server_id": serverID, "node_type": nodeType, "schema_version": version,
 			"tags": tags,
-		}); err != nil {
+		}
+		maps.Copy(data, auditExtra)
+		if err := s.nodeAudit(ctx, "node.create", id, data); err != nil {
 			return err
 		}
 		s.MarkConfigChanged(ctx)

@@ -4,6 +4,7 @@ import { Empty, QueryView, Tag } from '../../../ui'
 import { DetailPage, SideFact, SideFacts, StatusDot, useNow, type StatusTone } from '../../kit'
 import css from './detail.module.css'
 import { addressLabel, nodeState, protocolLabel, regionLabel } from './logic'
+import { NodeCopyAction } from './NodeCopy'
 import { NodeIdentity } from './NodeIdentity'
 import { NodeMonitor } from './NodeMonitor'
 import { NodeHeaderAction, NodeOps } from './NodeOps'
@@ -76,7 +77,12 @@ export function NodeDetailPage({ id, tab }: { id: string; tab: DetailTab }) {
           <span>{row.server_name ?? '未绑定服务器'}</span>
         </>
       }
-      actions={<NodeHeaderAction node={row} />}
+      actions={
+        <>
+          <NodeCopyAction node={row} />
+          <NodeHeaderAction node={row} />
+        </>
+      }
       tabs={{
         label: '节点详情',
         items: DETAIL_TABS.map(([value, label]) => ({ value, label })),

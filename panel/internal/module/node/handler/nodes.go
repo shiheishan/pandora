@@ -271,6 +271,25 @@ func (h *Handler) batchNodeStatus(c *gin.Context) {
 	httpx.OK(c, nodeBatchStatusResponse{OK: true, Updated: len(items), ServingStatus: status})
 }
 
+func (h *Handler) copyNode(c *gin.Context) {
+	id, err := inventoryPathID(c)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	var req nodeCopyRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	n, err := h.svc.CopyNode(c.Request.Context(), id, req.Name)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.Created(c, adminNodeFrom(n))
+}
+
 func (h *Handler) activateNode(c *gin.Context) {
 	id, err := inventoryPathID(c)
 	if err != nil {

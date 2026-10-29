@@ -214,6 +214,25 @@ export function activateBlock(n: Pick<NodeRow, 'server_id'>): string | null {
   return n.server_id == null ? '先在「身份与操作」里绑定服务器再上线' : null
 }
 
+/** 复制节点置灰的原因：存量草稿还没配协议时没有可复制的内容（后端同样回 409）；能复制时返回 null */
+export function copyBlock(n: Pick<NodeRow, 'node_type'>): string | null {
+  return n.node_type ? null : '这个节点还没有配置协议，没有可复制的内容'
+}
+
+/** 复制节点的名字校验：留空合法（后端自动取「原名 副本」，重名再加序号）；填了就 1–64 个字符，与后端 nodeValidateName 同口径 */
+export function copyNameProblem(raw: string): string | null {
+  const name = raw.trim()
+  if (name === '') return null
+  return [...name].length > 64 ? '名称必须为 1 到 64 个字符' : null
+}
+
+/** POST v1/nodes/:id/copy 的请求体：名字去空白，留空时后端自己取名 */
+export const copyBody = (raw: string) => ({ name: raw.trim() })
+
+/** 复制成功的提示：复制出来是草稿，不带服务器、地址和端口；上线要服务器、端口和地址都有（后端 nodeProtocolReady） */
+export const nodeCopiedToast = (name: string) =>
+  `已复制为草稿「${name}」：协议参数、节点池、倍率与标签都带过来了；服务器、端口和地址没带，先绑定服务器，再到「设置」里填地址，然后上线`
+
 /** 绑定 / 改绑 / 解绑置灰的原因；能操作时返回 null。退役单独说，其余只看后端给的 movable */
 export function bindBlock(n: Pick<NodeRow, 'serving_status' | 'movable'>): string | null {
   if (n.serving_status === 'retired') return '节点已退役'

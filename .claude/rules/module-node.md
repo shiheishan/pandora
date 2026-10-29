@@ -59,6 +59,7 @@ paths:
 
 ## 节点与服务器的绑定（用户 2026-10-20 定）
 - 节点是配置，可以不绑服务器（`nodes.server_id` 可空，不用迁移）：新建时 `NodeInput.ServerID` 为 nil 即「暂不绑定」，不锁服务器、不查端口，端口与地址都可以先空着；绑了服务器时端口必填。地址只在在役时必填（`nodeValidateProtocol` 的 `nodeEndpointNeed`：在役要地址，绑了服务器要端口；端口留空时丢掉 protocol 包的端口范围错误）。PATCH 不能把端口清成 0。
+- 复制节点 `CopyNode`（`service/nodes_copy.go`，`POST /nodes/:id/copy`，幂等键 `node_copy`，请求体只有 `name`）：从库里原样取源节点的协议类型与协议配置（含密钥，不经 `Redact` 的响应形态；`TestCopyNodeCarriesConfigAndDropsBinding` 逐字节比对），连同池、展示名、国家、倍率与时段倍率、标签、流量上限与重置日、排序，走 `createNode`（与 `CreateNode` 同一条校验与写入路径，审计 `node.create` 多一个 `copied_from` / `copied_from_name`）建一份草稿。不带：服务器、地址、端口（端口按服务器占用、地址要对得上具体机器，带过去只会指向原节点；所以没有 `listen_l4` 占位，也不占端口）、中转、ECH 密钥、本周期用量与超限标记。`name` 留空时依次试「原名 副本」「原名 副本 2」……（`nodeCopyName`，超过 64 字截短原名），每个候选先 `repo.NodeNameTaken` 查再建，两个人同时抢同一个名字时输的一方由 409 `fields.name` 判断接着试，最多 50 次；给了名字就原样用，重名 409 标 `name`。源节点还没配协议（`node_type` 空，迁移前的存量草稿）409。已退役的源节点也能复制。
 - 绑定 / 改绑 `BindNode`、解绑 `UnbindNode`（`service/nodes_binding.go`，接口 `POST /nodes/:id/bind`、`/unbind`，取代旧的 `/move`）：只许草稿或已停用（`nodeMovableState`，列表的 `movable` 也用它），在役 409「节点在役，先停用再改绑 / 解绑」，退役 409。绑定要有端口（请求可带 `server_port`），换服务器走 `lockServerForNodes`（容量、退役），同一台只锁行；都过 `claimNodePort`。解绑只把 `server_id` 置空（端口释放，端口值留着）。两者都经 `repo.SetNodeServer` 一并清掉运行状态与配置回执（上一台报的不算数），推进配置与名单纪元，审计 `node.server_bind` / `node.server_unbind`。
 - 上线与批量启用：没绑服务器回 409 `fields.server_id`（`nodeUnboundActivateMsg`），先于协议就绪的检查；库里 `nodes_active_shape` 兜底。
 - 后台「是否下发」第一项就是绑没绑（`nodeDeliveryFacts.Bound` → `nodeNoteUnbound`）。下发、名单、配置文档天然排除未绑节点（只取在役节点、INNER JOIN servers），不改那些 SQL。

@@ -149,6 +149,34 @@ describe('mock api · admin nodes', () => {
     })
   })
 
+  it('copies a node into an unbound draft with an auto-picked name', async () => {
+    const src = (await list()).find((n) => n.serving_status === 'active' && n.server_id !== null)!
+    const first = await call('POST', `/v1/nodes/${src.id}/copy`, {}, 'copy-1')
+    expect(first.status).toBe(201)
+    const copy = adminNodeSchema.parse(await first.json())
+    expect(copy).toMatchObject({ name: `${src.name} 副本`, serving_status: 'draft', server_id: null, server_host: null, server_port: null, node_type: src.node_type, pool_id: src.pool_id })
+    expect(copy.id).not.toBe(src.id)
+    expect(copy.traffic.used_bytes).toBe(0)
+    // 列表里是未绑定的草稿；源节点没变
+    const row = (await list()).find((n) => n.id === copy.id)!
+    expect(row).toMatchObject({ server_id: null, delivered_to_users: false })
+    expect((await list()).find((n) => n.id === src.id)).toMatchObject({ serving_status: 'active', row_version: src.row_version })
+    // 再复制一次：名字依次加序号；同一个幂等键原样重放，不再多建
+    const second = adminNodeSchema.parse(await (await call('POST', `/v1/nodes/${src.id}/copy`, { name: '  ' }, 'copy-2')).json())
+    expect(second.name).toBe(`${src.name} 副本 2`)
+    const replay = adminNodeSchema.parse(await (await call('POST', `/v1/nodes/${src.id}/copy`, { name: '  ' }, 'copy-2')).json())
+    expect(replay.id).toBe(second.id)
+    // 自己起名；重名 409 标到 name；超长 422；未知字段 400；不存在 404
+    const named = await call('POST', `/v1/nodes/${src.id}/copy`, { name: '手起名 01' }, 'copy-3')
+    expect(named.status).toBe(201)
+    const dup = await call('POST', `/v1/nodes/${src.id}/copy`, { name: '手起名 01' }, 'copy-4')
+    expect(dup.status).toBe(409)
+    expect(await dup.json()).toMatchObject({ error: { code: 'conflict', fields: { name: '节点名称已存在' } } })
+    expect((await call('POST', `/v1/nodes/${src.id}/copy`, { name: '长'.repeat(65) }, 'copy-5')).status).toBe(422)
+    expect((await call('POST', `/v1/nodes/${src.id}/copy`, { bogus: 1 }, 'copy-6')).status).toBe(400)
+    expect((await call('POST', '/v1/nodes/00000000-0000-4000-8000-000000000000/copy', {}, 'copy-7')).status).toBe(404)
+  })
+
   it('validates protocol config against the schema and rejects unknown fields', async () => {
     const [n] = await list()
     const bad = await call('PATCH', `/v1/nodes/${n!.id}`, { row_version: n!.row_version, node_type: 'shadowsocks', protocol_config: {} })

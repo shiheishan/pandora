@@ -145,7 +145,7 @@ func TestInventoryRoutesRegistered(t *testing.T) {
 	for _, want := range []string{
 		"GET /v1/nodes", "POST /v1/nodes", "PUT /v1/nodes/order",
 		"POST /v1/nodes/reality-keypair", "PATCH /v1/nodes/:id", "DELETE /v1/nodes/:id",
-		"POST /v1/nodes/:id/bind", "POST /v1/nodes/:id/unbind",
+		"POST /v1/nodes/:id/copy", "POST /v1/nodes/:id/bind", "POST /v1/nodes/:id/unbind",
 		"POST /v1/nodes/:id/activate",
 		"POST /v1/nodes/:id/retire", "GET /v1/node-protocol-schemas",
 		"GET /v1/servers", "POST /v1/servers", "GET /v1/servers/:id", "PATCH /v1/servers/:id",
@@ -181,6 +181,7 @@ func TestInventoryPathIDNotFound(t *testing.T) {
 	for _, c := range []struct{ method, path, body string }{
 		{http.MethodPatch, "/v1/nodes/nope", `{"row_version":1}`},
 		{http.MethodPost, "/v1/nodes/nope/activate", `{"row_version":1}`},
+		{http.MethodPost, "/v1/nodes/nope/copy", `{}`},
 		{http.MethodPost, "/v1/nodes/nope/bind", `{"row_version":1}`},
 		{http.MethodPost, "/v1/nodes/nope/unbind", `{"row_version":1}`},
 		{http.MethodGet, "/v1/servers/nope", ""},
@@ -198,6 +199,7 @@ func TestInventoryUnknownFieldRejected(t *testing.T) {
 	id := uuid.NewString()
 	for _, c := range []struct{ method, path, body string }{
 		{http.MethodPost, "/v1/nodes", `{"name":"a","bogus":1}`},
+		{http.MethodPost, "/v1/nodes/" + id + "/copy", `{"name":"a","bogus":1}`},
 		{http.MethodPatch, "/v1/nodes/" + id, `{"row_version":1,"bogus":1}`},
 		{http.MethodPost, "/v1/servers", `{"name":"a","bogus":1}`},
 		{http.MethodPatch, "/v1/servers/" + id, `{"row_version":1,"bogus":1}`},
