@@ -37,6 +37,8 @@ type deliverySvc struct {
 	usageDays   int
 	adminReason string
 	adminOut    service.AdminRotateResult
+	revealOut   service.AdminRevealResult
+	revealErr   error
 }
 
 func (f *deliverySvc) Pull(_ context.Context, req service.PullRequest) (service.PullResult, error) {
@@ -63,6 +65,11 @@ func (f *deliverySvc) MyUsage(_ context.Context, _ uuid.UUID, days int) (service
 func (f *deliverySvc) AdminRotate(_ context.Context, _ uuid.UUID, reason string) (service.AdminRotateResult, error) {
 	f.adminReason = reason
 	return f.adminOut, nil
+}
+
+func (f *deliverySvc) AdminReveal(_ context.Context, _ uuid.UUID, reason string) (service.AdminRevealResult, error) {
+	f.adminReason = reason
+	return f.revealOut, f.revealErr
 }
 
 // rootEngine 建只挂订阅拉取根路由的引擎。
@@ -314,6 +321,39 @@ func TestAdminRotate(t *testing.T) {
 	}
 	if w := do(e, http.MethodPost, "/v1/subscriptions/not-a-uuid/rotate", `{"reason":"用户说链接泄露了"}`); w.Code != http.StatusNotFound {
 		t.Fatalf("坏 id: %d", w.Code)
+	}
+}
+
+// 后台查看订阅地址：原因不足 5 字被拒，成功响应只含 user_email 与 url 且禁缓存，坏 id 回 404，没有有效凭据回 404。
+func TestAdminReveal(t *testing.T) {
+	f := &deliverySvc{revealOut: service.AdminRevealResult{UserEmail: "user@example.test", URL: "https://panel.example.test/p/tok"}}
+	e := newEngine(f, true)
+	path := "/v1/subscriptions/" + uuid.NewString() + "/reveal"
+	if w := do(e, http.MethodPost, path, `{"reason":"太短"}`); w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("原因太短: %d", w.Code)
+	}
+	if f.adminReason != "" {
+		t.Fatalf("原因被拒后不该调到服务: %q", f.adminReason)
+	}
+	w := do(e, http.MethodPost, path, `{"reason":"  排查用户连不上  "}`)
+	if w.Code != http.StatusOK || f.adminReason != "排查用户连不上" {
+		t.Fatalf("%d reason=%q", w.Code, f.adminReason)
+	}
+	if cc := w.Header().Get("Cache-Control"); cc != "no-store" {
+		t.Fatalf("Cache-Control = %q，含令牌的响应必须禁缓存", cc)
+	}
+	got := decMap(t, w)
+	sameKeys(t, got, "url", "user_email")
+	if got["url"] != "https://panel.example.test/p/tok" || got["user_email"] != "user@example.test" {
+		t.Fatalf("%v", got)
+	}
+	if w := do(e, http.MethodPost, "/v1/subscriptions/not-a-uuid/reveal", `{"reason":"排查用户连不上"}`); w.Code != http.StatusNotFound {
+		t.Fatalf("坏 id: %d", w.Code)
+	}
+
+	f.revealErr = service.ErrNotFound
+	if w := do(e, http.MethodPost, path, `{"reason":"排查用户连不上"}`); w.Code != http.StatusNotFound {
+		t.Fatalf("已吊销（没有有效凭据）: %d", w.Code)
 	}
 }
 

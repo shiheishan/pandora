@@ -194,6 +194,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   // 不是审计动作，是访问日志给订阅拉取行起的名字
   ['subscription.fetch', '拉取订阅'],
   ['subscription.label_changed', '用户改订阅备注'],
+  ['subscription.link_revealed_by_admin', '后台查看订阅链接'],
   ['subscription.link_rotated', '用户换新订阅链接'],
   ['subscription.link_rotated_by_admin', '后台换发订阅链接'],
   ['subscription.period_end_set', '改订阅到期时间'],
