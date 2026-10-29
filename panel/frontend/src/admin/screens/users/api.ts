@@ -62,6 +62,8 @@ export const statusSetSchema = z.object({ ok: z.literal(true), status: z.enum(['
 export const passwordResetSchema = z.object({ ok: z.literal(true), sessions_revoked: z.literal(true) })
 // R11 / 5.A D-B-1：换发后不回令牌，只有用户邮箱与旧链接已吊销
 export const rotatedSchema = z.object({ user_email: z.string(), old_revoked: z.literal(true) }).strict()
+// 例外：「复制订阅地址」是受控放开的唯一一处——要重新认证、要原因、写审计；响应只有属主邮箱与地址（含令牌），不进任何持久 state
+export const revealedSchema = z.object({ user_email: z.string(), url: z.string().min(1) }).strict()
 export const balanceSchema = z.object({ balance: int })
 // POST v1/subscriptions/{id}/extend：billing.AdminExtendOutput（无 omitempty）
 export const extendedSchema = z.object({

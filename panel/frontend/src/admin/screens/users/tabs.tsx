@@ -6,7 +6,7 @@ import { Callout, Row, RowList, SectionTitle } from '../../kit'
 import { subActions, type SubActionKey } from './detail'
 import { BalanceEntries } from './BalanceEntries'
 import { DeviceLimitDialog } from './DeviceLimitDialog'
-import { BalanceForm, RotateDialog } from './dialogs'
+import { BalanceForm, RevealDialog, RotateDialog } from './dialogs'
 import { ExtendDialog } from './ExtendDialog'
 import { GrantTrafficDialog } from './GrantTrafficDialog'
 import { useInvalidateUsers, type SubscriptionRow, type UserDetail } from './api'
@@ -27,7 +27,7 @@ import { PeriodEndDialog, QuotaLimitDialog, ResetTrafficDialog } from './SubEdit
 import css from './Subs.module.css'
 
 // 菜单里能打开对话框的操作（order 直接跳订单页，不落状态）
-type RowAction = { kind: 'extend' | 'traffic' | 'reset' | 'period' | 'quota' | 'devices' | 'rotate'; id: string }
+type RowAction = { kind: 'extend' | 'traffic' | 'reset' | 'period' | 'quota' | 'devices' | 'reveal' | 'rotate'; id: string }
 
 export function SubscriptionsTab({ d, now }: { d: UserDetail; now: Date }) {
   const invalidate = useInvalidateUsers()
@@ -48,10 +48,10 @@ export function SubscriptionsTab({ d, now }: { d: UserDetail; now: Date }) {
     setAction({ kind: key, id: s.id })
   }
 
-  // 每行的「操作」菜单：项与灰着的原因都来自 subActions；换发订阅链接前面插一条分隔线
+  // 每行的「操作」菜单：项与灰着的原因都来自 subActions；订阅链接相关的两项（复制、换发）前面插一条分隔线
   const menuEntries = (s: SubscriptionRow): MenuEntry[] =>
     subActions(s, d.subscriptions, now).flatMap((a) => [
-      ...(a.key === 'rotate' ? [{ kind: 'separator' as const, key: 'sep' }] : []),
+      ...(a.key === 'reveal' ? [{ kind: 'separator' as const, key: 'sep' }] : []),
       {
         kind: 'item' as const,
         key: a.key,
@@ -127,7 +127,7 @@ export function SubscriptionsTab({ d, now }: { d: UserDetail; now: Date }) {
   return (
     <>
       <Callout>
-        订阅地址仅用户本人可见。疑似泄露时，在那一份的「操作」里换发订阅链接，旧地址立即失效，再让用户到用户端重新复制。
+        订阅地址默认仅用户本人可见；管理员可在那一份的「操作」里复制，要写原因，会进审计。疑似泄露时，在「操作」里换发订阅链接，旧地址立即失效，再让用户到用户端重新复制。
       </Callout>
 
       <section>
@@ -141,6 +141,12 @@ export function SubscriptionsTab({ d, now }: { d: UserDetail; now: Date }) {
         )}
       </section>
 
+      <RevealDialog
+        user={d}
+        subscriptionId={action?.kind === 'reveal' ? action.id : null}
+        open={action?.kind === 'reveal'}
+        onClose={close}
+      />
       <RotateDialog
         user={d}
         subscriptionId={action?.kind === 'rotate' ? action.id : null}

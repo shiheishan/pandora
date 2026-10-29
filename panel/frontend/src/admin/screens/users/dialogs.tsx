@@ -4,7 +4,7 @@ import { formatMoney } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
 import { Button, Input, Modal, Segmented, Select, TextArea, useToast } from '../../../ui'
 import { endsIntent, useFailure, useIntentKey } from '../../actions'
-import { balanceSchema, passwordResetSchema, rotatedSchema, statusSetSchema, type UserDetail } from './api'
+import { balanceSchema, passwordResetSchema, revealedSchema, rotatedSchema, statusSetSchema, type UserDetail } from './api'
 import { balanceCents, passwordProblem, REASON_MIN, rotatableSubscriptions, subLabel, type BalanceDirection } from './model'
 import subsCss from './Subs.module.css'
 import css from './Users.module.css'
@@ -266,6 +266,88 @@ export function RotateDialog({
         }}
         error={errors.reason}
         hint="写进审计日志，至少 5 个字"
+      />
+    </ActionModal>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// 复制订阅地址：POST v1/subscriptions/{id}/reveal（reauth，要原因、写审计，无幂等）
+// 保留规则 2 的唯一例外：地址只写进剪贴板，不进 query 缓存、全局 state 与日志；
+// 浏览器不让写剪贴板时才临时放进本对话框的 state 里让管理员手动复制，关闭即清
+// ---------------------------------------------------------------------------
+export function RevealDialog({
+  user,
+  subscriptionId,
+  open,
+  onClose,
+}: {
+  user: UserDetail
+  subscriptionId: string | null
+  open: boolean
+  onClose: () => void
+}) {
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const target = subscriptionId ? user.subscriptions.find((s) => s.id === subscriptionId) ?? null : null
+  const [reason, setReason] = useState('')
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const [manualUrl, setManualUrl] = useState<string | null>(null)
+
+  const close = () => {
+    setReason('')
+    setErrors({})
+    setManualUrl(null)
+    onClose()
+  }
+  const submit = async () => {
+    if (!subscriptionId) return
+    if (reasonShort(reason)) return setErrors({ reason: `请写清原因，至少 ${REASON_MIN} 个字` })
+    setBusy(true)
+    try {
+      const r = await api.post(`v1/subscriptions/${encodeURIComponent(subscriptionId)}/reveal`, revealedSchema, { body: { reason: reason.trim() } })
+      try {
+        await navigator.clipboard.writeText(r.url)
+        toast(`已复制 ${r.user_email} 的订阅地址，这次查看已写入审计`)
+        close()
+      } catch {
+        setManualUrl(r.url)
+        toast('浏览器不让自动复制，请在对话框里手动复制', 'danger')
+      }
+    } catch (e) {
+      fail(e, setErrors)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (manualUrl !== null) {
+    return (
+      <ActionModal open={open} title="订阅地址" busy={false} confirm="关闭" onCancel={close} onConfirm={close}>
+        <p className={css.dialogText}>这次查看已写入审计。关闭对话框后地址不会再显示。</p>
+        <Input label="订阅地址" value={manualUrl} readOnly onFocus={(e) => e.target.select()} />
+      </ActionModal>
+    )
+  }
+  return (
+    <ActionModal open={open} title="复制订阅地址？" busy={busy} confirm="复制" disabled={!subscriptionId} onCancel={close} onConfirm={() => void submit()}>
+      <p className={css.dialogText}>
+        订阅地址默认只有用户本人看得到。查看会写进审计日志（记下谁、为什么、哪一份），地址本身不入库、不入日志。
+        {target ? `订阅：${subLabel(target)}` : ''}
+      </p>
+      <TextArea
+        label="原因"
+        rows={2}
+        value={reason}
+        onChange={(e) => {
+          setReason(e.target.value)
+          setErrors({})
+        }}
+        error={errors.reason}
+        hint="写进审计日志，至少 5 个字"
+        data-autofocus=""
       />
     </ActionModal>
   )

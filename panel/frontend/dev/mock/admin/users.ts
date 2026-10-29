@@ -554,6 +554,18 @@ const users_: MockModule = {
       ctx.send(200, { user_email: owner.email, old_revoked: true })
     },
 
+    // 复制订阅地址：path 是订阅 id；reauth + 原因（会进审计）；回属主邮箱与地址，是唯一回令牌的接口（真后端另带 Cache-Control: no-store）
+    'POST /v1/subscriptions/:id/reveal': async (ctx) => {
+      if (!ctx.requireReauth()) return
+      const body = await ctx.body()
+      if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
+      if (!reasonOk(body.reason)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { reason: '请写清为什么要查看这条订阅链接，至少 5 个字。这条会进审计' })
+      const owner = users.find((u) => u.subs.some((s) => s.id === ctx.params.id))
+      const sub = owner?.subs.find((s) => s.id === ctx.params.id)
+      if (!owner || !sub) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
+      ctx.send(200, { user_email: owner.email, url: `https://sub.example.test/s/${sub.token}` })
+    },
+
     // 人工调账：reauth + 幂等 admin_user_balance_adjust
     'POST /v1/users/:id/balance': async (ctx) => {
       if (!ctx.requireReauth()) return

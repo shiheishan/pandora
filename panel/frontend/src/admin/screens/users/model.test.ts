@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ledgerLabel } from '../../../portal/screens/wallet/model'
-import { extendedSchema, rotatedSchema, userDetailSchema, usersSchema } from './api'
+import { extendedSchema, revealedSchema, rotatedSchema, userDetailSchema, usersSchema } from './api'
 import { balanceEntryNote } from './ledger'
 import {
   BALANCE_KINDS,
@@ -218,6 +218,14 @@ describe('schema', () => {
   it('保留规则 2：换发响应带令牌就判为不符约定', () => {
     expect(rotatedSchema.safeParse({ user_email: 'a@b.c', old_revoked: true }).success).toBe(true)
     expect(rotatedSchema.safeParse({ user_email: 'a@b.c', old_revoked: true, token: 'secret' }).success).toBe(false)
+  })
+
+  it('例外：查看订阅地址的响应只许有属主邮箱与地址，多一个键或缺地址都判为不符约定', () => {
+    const ok = { user_email: 'a@b.c', url: 'https://sub.example.test/s/tk1' }
+    expect(revealedSchema.safeParse(ok).success).toBe(true)
+    expect(revealedSchema.safeParse({ ...ok, token: 'secret' }).success).toBe(false)
+    expect(revealedSchema.safeParse({ user_email: 'a@b.c' }).success).toBe(false)
+    expect(revealedSchema.safeParse({ ...ok, url: '' }).success).toBe(false)
   })
 
   it('加时长响应：五个键都必填，天数为正', () => {

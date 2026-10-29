@@ -29,10 +29,15 @@
   2. `node/service/roster.go`：`sub.Admin` 进每个池，不看套餐/池的用户组，不套用套餐限速；
   3. `node/service/node_source.go`：`q.Admin` 取全部池里满足 `DeliverableNodeCond` 的节点，缓存键 `adminDeliveryKey` 单独一份（`TestAdminDeliveryCacheDoesNotLeakPG` 做过变异验证）；
   4. `auth/service/admins.go`：`GrantAdmin`/`RevokeAdmin` 经 identity `NotifyRosterChanged` 推进名单纪元。
+- B：后台用户详情订阅行「操作」菜单新增「复制订阅地址」（`RevealDialog`，原因 ≥ 5 字 + reauth，地址直接写剪贴板、不进 state；剪贴板被拒时回退成只读输入框）。mock 后端渲染截图看过菜单、对话框、原因过短报错、成功 toast、手动复制回退；`screens-admin-users.md` 的「保留规则 2」已写成受控例外。
 - 其余本分支做的（DNS-01、VLESS/VMess 普通 TLS、Surge/Quantumult X）见 `git log dev/xboard-parity`。
 
+## 后续再看（用户 2026-10-29 定，暂不做）
+- 插件体系的功能拓展（XBoard 有插件机制，Pandora 没有对应物）：先不管，备注后续来看。对比结论见工作区 `compare/GAP-ANALYSIS.md`。
+- 不适配其他节点后端（UniProxy / XBoard-node / V2bX），不做 XBoard 数据导入；不做 Hysteria v1。
+
 ## 未完成（按顺序做，next_action 在最后）
-> 下面 A、C 两节已做完（见上），B（前端）与 D（构建上线）还没做完；D 需要用户授权，不能自行上线。
+> 下面 A、B、C 三节已做完（见上），只剩 D（构建上线）；D 需要用户授权，不能自行上线。
 ### A. 补齐已写部分的测试与编译
 - `handler/delivery_test.go` 里的假 `deliverySvc` 没实现 `AdminReveal` → 测试编译会挂，先补
 - 加测试：成功返回 URL 且 `no-store`；原因 <5 字被拒；非管理员/未重认证被拒；已吊销凭据→404；**审计里不含 token**
