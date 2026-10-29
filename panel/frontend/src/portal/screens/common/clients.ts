@@ -89,10 +89,11 @@ export function guessDeviceFromName(label: string | null): Device {
   return 'ios'
 }
 
-/** 发给对方的说明：按对方的设备给 App，最后是链接 */
-export function shareMessage(device: Device, url: string): string {
+/** 发给对方的说明：按对方的设备给 App，最后是链接；download 是后台填的这个 App 的下载地址，有就写它，没有写到哪里找 */
+export function shareMessage(device: Device, url: string, download: string | null = null): string {
   const app = CLIENTS[device].top[0]!.name
-  return `在${OTHER_SAY[device]}上装 ${app}（${STORE[device]}）→ 打开下面这条链接 → 点「添加」。\n${url}`
+  const where = download ? `下载地址 ${download}` : STORE[device]
+  return `在${OTHER_SAY[device]}上装 ${app}（${where}）→ 打开下面这条链接 → 点「添加」。\n${url}`
 }
 
 // 节点 type（module/node 的 protocol/schema.go 的 13 个稳定协议）→ 展示名；未知的原样显示

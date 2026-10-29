@@ -1,7 +1,7 @@
 import type { Server } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { MOCK_ACCOUNTS } from '../dev/mock-api'
-import { announcementsResponse, annSaved, homeSettingsSchema, pageArchived, pageResponse, pageSaved, pagesResponse, siteSettingsSchema, slotSaved, slotsResponse, themesResponse } from '../src/admin/screens/content/schemas'
+import { announcementsResponse, annSaved, downloadsSettingsSchema, homeSettingsSchema, pageArchived, pageResponse, pageSaved, pagesResponse, siteSettingsSchema, slotSaved, slotsResponse, themesResponse } from '../src/admin/screens/content/schemas'
 import { darkBrandTokens } from '../src/styles/brand-palette'
 import { bearer, close, loginAs, mockFetch, serve } from './mock-helpers'
 
@@ -156,6 +156,40 @@ describe('mock api · admin content', () => {
     })
 
     await call('POST', '/v1/settings/home', { intro: '', faq: [] })
+  })
+
+  it('saves client download links with the same rules as the backend', async () => {
+    const get = async () => downloadsSettingsSchema.parse(await (await call('GET', '/v1/settings/downloads')).json())
+    const before = await get()
+    expect(before.apps.length).toBeGreaterThan(0)
+
+    const post = (apps: unknown) => call('POST', '/v1/settings/downloads', { apps })
+    const fieldsOf = async (apps: unknown) => (await (await post(apps)).json()).error.fields as Record<string, string>
+    const one = { platform: 'ios', name: 'Stash', url: 'https://example.test/stash' }
+
+    expect((await call('POST', '/v1/settings/downloads', {})).status).toBe(422)
+    expect((await call('POST', '/v1/settings/downloads', { apps: [], extra: 1 })).status).toBe(400)
+    expect((await post([{ ...one, x: 1 }])).status).toBe(400)
+    expect((await post([{ ...one, url: 3 }])).status).toBe(400)
+
+    expect(await fieldsOf([{ ...one, platform: 'linux', name: ' ', url: 'http://example.test/x' }])).toEqual({
+      'apps.0.platform': '系统要选 iPhone / iPad、安卓、Mac、Windows 之一',
+      'apps.0.name': 'App 名称必填',
+      'apps.0.url': '下载地址要以 https:// 开头',
+    })
+    expect((await fieldsOf([{ ...one, url: 'javascript:alert(1)' }]))['apps.0.url']).toBe('下载地址格式不对，要写成 https://… 的完整网址')
+    expect((await fieldsOf([{ ...one, url: 'https://u:p@example.test/x' }]))['apps.0.url']).toBe('下载地址不能带用户名或密码')
+    expect(await fieldsOf([one, { ...one, name: 'STASH' }])).toEqual({ 'apps.1.name': '同一个系统下这个 App 已经有一条了' })
+    expect((await fieldsOf(Array.from({ length: 25 }, (_, i) => ({ ...one, name: `App${i}` })))).apps).toBe('下载地址最多 24 条')
+    expect(await get()).toEqual(before)
+
+    expect(downloadsSettingsSchema.parse(await (await post([{ platform: ' mac ', name: ' Clash Verge ', url: ' https://example.test/cv ' }])).json())).toEqual({
+      apps: [{ platform: 'mac', name: 'Clash Verge', url: 'https://example.test/cv' }],
+    })
+    expect(await (await post([])).json()).toEqual({ apps: [] })
+
+    await post(before.apps)
+    expect(await get()).toEqual(before)
   })
 
   it('creates, edits, switches and deletes themes with the Go rules', async () => {

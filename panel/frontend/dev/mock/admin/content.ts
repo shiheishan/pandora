@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { darkBrandTokens } from '../../../src/styles/brand-palette.ts'
 import { COLOR_TOKENS } from '../../../src/styles/design-tokens.ts'
-import { shareActiveTheme, shareSiteName } from '../appearance-share.ts'
+import { DEFAULT_DOWNLOADS, shareActiveTheme, shareDownloads, shareSiteName, type MockDownloadApp } from '../appearance-share.ts'
 import type { Json, MockContext, MockModule, MockResult } from '../types.ts'
 
 // ---------------------------------------------------------------------------
@@ -572,6 +572,49 @@ const HOME_CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/
 const LINE_CONTROL = /[\u0000-\u001f\u007f-\u009f]/
 const homeBody = () => ({ enabled: homeEnabled, intro: homeIntro, faq: homeFaq.map((x) => ({ ...x })) })
 
+// 客户端下载（settings/service/downloads.go）：整份替换；规则与文案照 Go，改一边要改另一边
+let downloads: MockDownloadApp[] = DEFAULT_DOWNLOADS.map((a) => ({ ...a }))
+shareDownloads(downloads)
+const DOWNLOAD_PLATFORMS = ['ios', 'android', 'mac', 'windows']
+// eslint-disable-next-line no-control-regex
+const URL_SPACE_OR_CONTROL = /[\s\u0000-\u001f\u007f-\u009f]/
+const downloadsBody = () => ({ apps: downloads.map((a) => ({ ...a })) })
+
+function downloadUrlProblem(raw: string): string {
+  if (raw === '') return '下载地址必填'
+  if (runes(raw) > 500) return '下载地址最多 500 个字符'
+  if (URL_SPACE_OR_CONTROL.test(raw)) return '下载地址不能含空格、换行或控制字符'
+  let u: URL
+  try {
+    u = new URL(raw)
+  } catch {
+    return '下载地址格式不对，要写成 https://… 的完整网址'
+  }
+  if (u.hostname === '') return '下载地址格式不对，要写成 https://… 的完整网址'
+  if (u.protocol !== 'https:') return '下载地址要以 https:// 开头'
+  if (u.username !== '' || u.password !== '') return '下载地址不能带用户名或密码'
+  return ''
+}
+
+function validateDownloads(apps: MockDownloadApp[]): Record<string, string> {
+  const fields: Record<string, string> = {}
+  if (apps.length > 24) fields.apps = '下载地址最多 24 条'
+  const seen = new Set<string>()
+  apps.forEach((a, i) => {
+    const key = (f: string) => `apps.${i}.${f}`
+    if (!DOWNLOAD_PLATFORMS.includes(a.platform)) fields[key('platform')] = '系统要选 iPhone / iPad、安卓、Mac、Windows 之一'
+    if (a.name === '') fields[key('name')] = 'App 名称必填'
+    else if (runes(a.name) > 40) fields[key('name')] = 'App 名称最多 40 个字'
+    else if (LINE_CONTROL.test(a.name)) fields[key('name')] = 'App 名称不能包含换行或控制字符'
+    const urlMsg = downloadUrlProblem(a.url)
+    if (urlMsg) fields[key('url')] = urlMsg
+    const dup = `${a.platform}\u0000${a.name.toLowerCase()}`
+    if (a.name !== '' && seen.has(dup) && !fields[key('name')]) fields[key('name')] = '同一个系统下这个 App 已经有一条了'
+    seen.add(dup)
+  })
+  return fields
+}
+
 // ---------------------------------------------------------------------------
 // 路由
 // ---------------------------------------------------------------------------
@@ -827,6 +870,30 @@ export const content: MockModule = {
       homeIntro = nextIntro
       homeFaq = nextFaq
       ctx.send(200, homeBody())
+    },
+
+    'GET /v1/settings/downloads': (ctx) => ctx.send(200, downloadsBody()),
+    'POST /v1/settings/downloads': async (ctx) => {
+      if (!ctx.requireReauth()) return
+      const decoded = await decode(ctx, { apps: 'array' })
+      if (!decoded.ok) return reply(ctx, decoded.result)
+      const raw = decoded.body.apps
+      if (raw === undefined || raw === null) return reply(ctx, invalid({ apps: '请提交完整的下载地址列表（没有就给空列表）' }))
+      const next: MockDownloadApp[] = []
+      for (const item of raw as unknown[]) {
+        if (!isObject(item)) return reply(ctx, err(400, 'bad_request', '字段 "apps" 类型不正确'))
+        const unknown = Object.keys(item).find((k) => k !== 'platform' && k !== 'name' && k !== 'url')
+        if (unknown) return reply(ctx, err(400, 'bad_request', `请求体包含未知字段 "${unknown}"`))
+        if ([item.platform, item.name, item.url].some((v) => v !== undefined && typeof v !== 'string')) {
+          return reply(ctx, err(400, 'bad_request', '字段 "apps" 类型不正确'))
+        }
+        next.push({ platform: str(item.platform).trim(), name: str(item.name).trim(), url: str(item.url).trim() })
+      }
+      const fields = validateDownloads(next)
+      if (Object.keys(fields).length > 0) return reply(ctx, invalid(fields))
+      downloads = next
+      shareDownloads(downloads)
+      ctx.send(200, downloadsBody())
     },
   },
 }

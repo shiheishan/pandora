@@ -1,6 +1,7 @@
 import type { MockModule } from '../types.ts'
 import { account } from './account.ts'
 import { checkout } from './checkout.ts'
+import { downloads } from './downloads.ts'
 import { help } from './help.ts'
 import { messages } from './messages.ts'
 import { orders } from './orders.ts'
@@ -29,4 +30,5 @@ export const PORTAL_MODULES: readonly MockModule[] = [
   account,
   reset,
   subdomains,
+  downloads,
 ]

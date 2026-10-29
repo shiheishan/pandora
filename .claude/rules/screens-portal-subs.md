@@ -19,7 +19,7 @@ paths:
 - 保留规则 3：可用节点只有名称 / 协议 / 倍率，删去设计稿的国家徽标与负载列。节点标签只在后台用（筛选、批量修改），门户不显示（用户 2026-10-14 定）。节点接口对不在生效中的订阅回 404，显示「当前没有可用节点」而不是报错。
 - 换新链接（`subs/RotateSheet.tsx`）接口不幂等：弹层先说「只换这一份」与后果，请求期间禁用按钮；按份限频（每份 10 分钟 1 次、每天 5 次），429 把服务端的剩余分钟写进按钮「刚换过，N 分钟后才能再换」。换好去 `#/subs/<id>/rotated`，新链接与「添加到 App」放最上面
 - 改名（`subs/RenameSheet.tsx`，`PATCH v1/me/subscriptions/{id}`）：候选名排除别的份已用的、不排除自己；撞名 409、不合规 422 落到输入框
-- 添加到 App（`common/ImportSheet.tsx`）：先问「就是现在这台 / 别的设备」；深链只带链接与服务端的 `client_name`，没有可靠 scheme 的 App 复制链接手动粘贴；二维码是自写编码器（`common/qr.ts`，字节模式 M 级、1–40 版、SVG 无内联样式）
+- 添加到 App（`common/ImportSheet.tsx`）：先问「就是现在这台 / 别的设备」；深链只带链接与服务端的 `client_name`，没有可靠 scheme 的 App 复制链接手动粘贴；二维码是自写编码器（`common/qr.ts`，字节模式 M 级、1–40 版、SVG 无内联样式）。下载入口：`queries.ts` 的 `useClientDownloads` 读匿名接口 `GET v1/client-downloads`（后台「客户端下载」填的列表，5 分钟缓存、不重试，读不到就当没有，不挡添加）；`common/downloads.ts`（纯函数，配 `downloads.test.ts`）再挡一道只认识的系统与 https 地址，按系统与名字（不分大小写）对上推荐的 App，那一行多一个「还没装？去下载」（新窗口、`noopener noreferrer`）；后台填了但不在推荐名单里的 App 列进「其他 App」，只给下载链接与「复制链接」；「别的设备」复制的说明里，那台设备主推 App 有下载地址就写「下载地址 …」，没有仍写到哪里找
 - 在线设备、设备上限、重置日必回：设备上限 null 写「不限台数」，重置日为 null 时退回额度行或按日用量接口的周期末（`common/traffic.ts` 的 `resetAtOf`）。
 - 样稿 v5 之外保留的（审计「不能丢」）：泄露红条（近 24 小时来源数超过设备上限，给「换新链接」）、不再续费的说明、不限流量、多份没起名时「起个名字，好分清是谁的」+「起名字」、订阅域名探测、「之前的套餐已经停用了」。
 - 订阅只有 `active` / `expired` 两态（`subscription-schema.ts`）：「还在用」只认 `queries.ts` 的 `isLive`（`status === 'active'`），过期还能救回的看服务端的 `renewable`。

@@ -71,6 +71,15 @@
   font-size: var(--fs-caption);
 }
 
+.appText .download {
+  display: inline-block;
+  margin-top: 2px;
+  color: var(--link);
+  font-size: var(--fs-caption);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .more summary {
   padding: 8px 0;
   color: var(--link);

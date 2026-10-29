@@ -30,6 +30,10 @@ type Settings interface {
 	SetPurchaseLimits(ctx context.Context, v service.PurchaseLimits) error
 	Home(ctx context.Context) (service.Home, error)
 	SetHome(ctx context.Context, u service.HomeUpdate) error
+	Downloads(ctx context.Context) (service.Downloads, error)
+	// PublicDownloads 是给门户的读法：库里不合规的行已丢掉
+	PublicDownloads(ctx context.Context) (service.Downloads, error)
+	SetDownloads(ctx context.Context, apps []service.DownloadApp) error
 }
 
 var _ Settings = (*service.Service)(nil)
@@ -47,6 +51,7 @@ func New(svc Settings) *Handler {
 func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/site-config", h.siteConfig)
 	v1.GET("/signup-config", h.signupConfig)
+	v1.GET("/client-downloads", h.clientDownloads)
 }
 
 // RegisterAdmin 注册管理端路由。
@@ -65,4 +70,6 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/settings/purchase", k.RequireAuth, k.RecentReauth, h.setPurchaseLimits)
 	v1.GET("/settings/home", k.RequireAuth, h.getHome)
 	v1.POST("/settings/home", k.RequireAuth, k.RecentReauth, h.setHome)
+	v1.GET("/settings/downloads", k.RequireAuth, h.getDownloads)
+	v1.POST("/settings/downloads", k.RequireAuth, k.RecentReauth, h.setDownloads)
 }

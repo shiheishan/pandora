@@ -98,6 +98,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['coupon.created', '新建优惠券'],
   ['coupon.status_change', '优惠券启停'],
   ['devices.settings_changed', '改设备策略'],
+  ['downloads.settings_changed', '改客户端下载地址'],
   ['feature_switch.toggle', '切换降级开关'],
   ['gift_card.batch_exported', '导出礼品卡批次'],
   ['gift_card.code_toggled', '礼品卡启停'],
