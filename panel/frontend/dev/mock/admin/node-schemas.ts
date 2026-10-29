@@ -118,8 +118,9 @@ export const NODE_PROTOCOL_SCHEMAS = {
           },
           "default": "http",
           "option_labels": {
-            "dns": "DNS-01（经 DNS 托管商 API，不需要 80 端口）",
-            "http": "HTTP-01（节点机 80 端口）"
+            "": "默认（HTTP-01）",
+            "dns": "DNS-01（托管商 API，免 80 端口）",
+            "http": "HTTP-01（要 80 端口）"
           }
         },
         {
@@ -134,6 +135,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
             ]
           },
           "option_labels": {
+            "": "请选择托管商",
             "alidns": "阿里云 DNS",
             "bunny": "Bunny",
             "cloudflare": "Cloudflare",
@@ -325,8 +327,9 @@ export const NODE_PROTOCOL_SCHEMAS = {
           },
           "default": "http",
           "option_labels": {
-            "dns": "DNS-01（经 DNS 托管商 API，不需要 80 端口）",
-            "http": "HTTP-01（节点机 80 端口）"
+            "": "默认（HTTP-01）",
+            "dns": "DNS-01（托管商 API，免 80 端口）",
+            "http": "HTTP-01（要 80 端口）"
           }
         },
         {
@@ -344,6 +347,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
             ]
           },
           "option_labels": {
+            "": "请选择托管商",
             "alidns": "阿里云 DNS",
             "bunny": "Bunny",
             "cloudflare": "Cloudflare",
@@ -491,7 +495,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
         "tls_settings.server_name": "只进订阅，告诉客户端握手用的域名。"
       },
-      "note": "走 UDP；证书默认自动申请（需要 80 端口），也可以手填路径。",
+      "note": "走 UDP；证书默认自动申请（HTTP-01 要 80 端口，也可改用 DNS-01），也可以手填路径。",
       "fields": [
         {
           "path": "network",
@@ -517,8 +521,9 @@ export const NODE_PROTOCOL_SCHEMAS = {
           },
           "default": "http",
           "option_labels": {
-            "dns": "DNS-01（经 DNS 托管商 API，不需要 80 端口）",
-            "http": "HTTP-01（节点机 80 端口）"
+            "": "默认（HTTP-01）",
+            "dns": "DNS-01（托管商 API，免 80 端口）",
+            "http": "HTTP-01（要 80 端口）"
           }
         },
         {
@@ -533,6 +538,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
             ]
           },
           "option_labels": {
+            "": "请选择托管商",
             "alidns": "阿里云 DNS",
             "bunny": "Bunny",
             "cloudflare": "Cloudflare",
@@ -701,7 +707,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。"
       },
-      "note": "走 UDP；证书默认自动申请（需要 80 端口），也可以手填路径。",
+      "note": "走 UDP；证书默认自动申请（HTTP-01 要 80 端口，也可改用 DNS-01），也可以手填路径。",
       "fields": [
         {
           "path": "network",
@@ -727,8 +733,9 @@ export const NODE_PROTOCOL_SCHEMAS = {
           },
           "default": "http",
           "option_labels": {
-            "dns": "DNS-01（经 DNS 托管商 API，不需要 80 端口）",
-            "http": "HTTP-01（节点机 80 端口）"
+            "": "默认（HTTP-01）",
+            "dns": "DNS-01（托管商 API，免 80 端口）",
+            "http": "HTTP-01（要 80 端口）"
           }
         },
         {
@@ -743,6 +750,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
             ]
           },
           "option_labels": {
+            "": "请选择托管商",
             "alidns": "阿里云 DNS",
             "bunny": "Bunny",
             "cloudflare": "Cloudflare",
@@ -934,8 +942,9 @@ export const NODE_PROTOCOL_SCHEMAS = {
           },
           "default": "http",
           "option_labels": {
-            "dns": "DNS-01（经 DNS 托管商 API，不需要 80 端口）",
-            "http": "HTTP-01（节点机 80 端口）"
+            "": "默认（HTTP-01）",
+            "dns": "DNS-01（托管商 API，免 80 端口）",
+            "http": "HTTP-01（要 80 端口）"
           }
         },
         {
@@ -950,6 +959,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
             ]
           },
           "option_labels": {
+            "": "请选择托管商",
             "alidns": "阿里云 DNS",
             "bunny": "Bunny",
             "cloudflare": "Cloudflare",
@@ -1256,8 +1266,9 @@ export const NODE_PROTOCOL_SCHEMAS = {
           },
           "default": "http",
           "option_labels": {
-            "dns": "DNS-01（经 DNS 托管商 API，不需要 80 端口）",
-            "http": "HTTP-01（节点机 80 端口）"
+            "": "默认（HTTP-01）",
+            "dns": "DNS-01（托管商 API，免 80 端口）",
+            "http": "HTTP-01（要 80 端口）"
           }
         },
         {
@@ -1275,6 +1286,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
             ]
           },
           "option_labels": {
+            "": "请选择托管商",
             "alidns": "阿里云 DNS",
             "bunny": "Bunny",
             "cloudflare": "Cloudflare",
@@ -1522,8 +1534,9 @@ export const NODE_PROTOCOL_SCHEMAS = {
           },
           "default": "http",
           "option_labels": {
-            "dns": "DNS-01（经 DNS 托管商 API，不需要 80 端口）",
-            "http": "HTTP-01（节点机 80 端口）"
+            "": "默认（HTTP-01）",
+            "dns": "DNS-01（托管商 API，免 80 端口）",
+            "http": "HTTP-01（要 80 端口）"
           }
         },
         {
@@ -1541,6 +1554,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
             ]
           },
           "option_labels": {
+            "": "请选择托管商",
             "alidns": "阿里云 DNS",
             "bunny": "Bunny",
             "cloudflare": "Cloudflare",
@@ -1919,7 +1933,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
         "tls_settings.server_name": "只进订阅，告诉客户端握手用的域名。"
       },
-      "note": "走 UDP；证书默认自动申请（需要 80 端口），也可以手填路径。",
+      "note": "走 UDP；证书默认自动申请（HTTP-01 要 80 端口，也可改用 DNS-01），也可以手填路径。",
       "fields": [
         {
           "path": "network",
@@ -1945,8 +1959,9 @@ export const NODE_PROTOCOL_SCHEMAS = {
           },
           "default": "http",
           "option_labels": {
-            "dns": "DNS-01（经 DNS 托管商 API，不需要 80 端口）",
-            "http": "HTTP-01（节点机 80 端口）"
+            "": "默认（HTTP-01）",
+            "dns": "DNS-01（托管商 API，免 80 端口）",
+            "http": "HTTP-01（要 80 端口）"
           }
         },
         {
@@ -1961,6 +1976,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
             ]
           },
           "option_labels": {
+            "": "请选择托管商",
             "alidns": "阿里云 DNS",
             "bunny": "Bunny",
             "cloudflare": "Cloudflare",

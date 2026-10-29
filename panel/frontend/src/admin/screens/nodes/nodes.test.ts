@@ -363,6 +363,45 @@ describe('protocol form', () => {
     expect(toFormValues(fields, { cert_mode: 'acme' }).cert_mode).toBe('acme')
   })
 
+  it('DNS-01 fields only show for acme + dns and the credential never round-trips', () => {
+    const fields = protocolFields(schemaOf('hysteria2'))
+    const byPath = (p: string) => fields.find((f) => f.path === p)!
+    const challenge = byPath('cert_challenge')
+    const provider = byPath('dns_provider')
+    const env = byPath('dns_env')
+    expect(challenge.kind).toBe('enum')
+    expect(challenge.defaultValue).toBe('http')
+    expect(provider.options).toContain('cloudflare')
+    expect(provider.options).toContain('alidns')
+    expect(env.kind).toBe('json')
+    expect(env.sensitive).toBe(true)
+
+    const visible = (values: Record<string, string>) => fields.filter((f) => ['cert_challenge', 'dns_provider', 'dns_env'].includes(f.path) && fieldVisible(f, values)).map((f) => f.path)
+    expect(visible({ cert_mode: 'file' })).toEqual([])
+    expect(visible({ cert_mode: 'acme', cert_challenge: 'http' })).toEqual(['cert_challenge'])
+    expect(visible({ cert_mode: 'acme', cert_challenge: 'dns' })).toEqual(['cert_challenge', 'dns_provider', 'dns_env'])
+
+    // 读接口抹掉了 dns_env：表单留空，保存时缺席（后端按原值补回），不会把空串当成清空
+    const stored = { cert_mode: 'acme', cert_challenge: 'dns', dns_provider: 'cloudflare' }
+    const values = toFormValues(fields, stored)
+    expect(values.dns_env).toBe('')
+    const { config, errors } = toProtocolConfig(fields, values, schemaOf('hysteria2').property_types, { keepSecrets: true })
+    expect(errors).toEqual({})
+    expect(config).toMatchObject({ cert_mode: 'acme', cert_challenge: 'dns', dns_provider: 'cloudflare' })
+    expect(config).not.toHaveProperty('dns_env')
+
+    // 填了凭据：按 JSON 对象写入；不是合法 JSON 要标红
+    const filled = toProtocolConfig(fields, { ...values, dns_env: '{"CLOUDFLARE_DNS_API_TOKEN":"t"}' }, schemaOf('hysteria2').property_types, { keepSecrets: true })
+    expect(filled.config.dns_env).toEqual({ CLOUDFLARE_DNS_API_TOKEN: 't' })
+    const broken = toProtocolConfig(fields, { ...values, dns_env: '{oops' }, schemaOf('hysteria2').property_types, { keepSecrets: true })
+    expect(broken.errors.dns_env).toBe('不是合法的 JSON')
+
+    // 改回 HTTP-01：三个 DNS 键藏起来，不进请求
+    const back = toProtocolConfig(fields, { ...values, cert_challenge: 'http', dns_env: '{"X":"y"}' }, schemaOf('hysteria2').property_types, { keepSecrets: true })
+    expect(back.config).not.toHaveProperty('dns_provider')
+    expect(back.config).not.toHaveProperty('dns_env')
+  })
+
   it('maps protocol_config.* 422 keys onto form fields', () => {
     const fields = protocolFields(schemaOf('vless'))
     const out = mapProtocolErrors(fields, { 'protocol_config.tls': 'x', 'protocol_config.private_key': 'y', name: 'z' })

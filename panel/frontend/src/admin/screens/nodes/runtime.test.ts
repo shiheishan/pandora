@@ -106,6 +106,8 @@ describe('certReasonText', () => {
   it('maps known codes and passes through unknown', () => {
     expect(certReasonText('validation_failed')).toContain("Let's Encrypt")
     expect(certReasonText('rate_limited')).toContain('频率限制')
+    expect(certReasonText('dns_config_invalid')).toContain('DNS-01')
+    expect(certReasonText('dns_provider_failed')).toContain('托管商')
     expect(certReasonText('weird_code')).toBe('weird_code')
     expect(certReasonText(null)).toBe('')
   })

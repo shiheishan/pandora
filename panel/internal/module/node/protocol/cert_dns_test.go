@@ -188,7 +188,10 @@ func TestDNSProviderLabelsCoverRegistry(t *testing.T) {
 			t.Errorf("provider %s has no label", name)
 		}
 	}
-	if len(labels) != len(DNSProviders) {
-		t.Errorf("labels %d != registry %d", len(labels), len(DNSProviders))
+	if labels[""] == "" {
+		t.Error("the empty option needs a prompt label, otherwise the select reads 默认")
+	}
+	if len(labels) != len(DNSProviders)+1 {
+		t.Errorf("labels %d != registry %d + the empty option", len(labels), len(DNSProviders))
 	}
 }

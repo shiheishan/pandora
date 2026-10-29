@@ -143,7 +143,7 @@ func certModeFields(showIf map[string][]string) []FormField {
 	out := []FormField{
 		{Path: "cert_mode", Label: "证书来源", Default: "acme", OptionLabels: map[string]string{"acme": "自动申请（Let's Encrypt）", "file": "手填证书路径"}},
 		{Path: "cert_challenge", Label: "验证方式", Default: CertChallengeHTTP, ShowIf: acmeIf, OptionLabels: map[string]string{
-			CertChallengeHTTP: "HTTP-01（节点机 80 端口）", CertChallengeDNS: "DNS-01（经 DNS 托管商 API，不需要 80 端口）"}},
+			"": "默认（HTTP-01）", CertChallengeHTTP: "HTTP-01（要 80 端口）", CertChallengeDNS: "DNS-01（托管商 API，免 80 端口）"}},
 		{Path: "dns_provider", Label: "DNS 托管商", ShowIf: dnsIf, OptionLabels: dnsProviderLabels()},
 		{Path: "dns_env", Label: "托管商凭据", ShowIf: dnsIf, Placeholder: `{"CLOUDFLARE_DNS_API_TOKEN":"..."}`},
 		{Path: "cert_path", Label: "证书路径", Placeholder: certPh, ShowIf: fileIf},
@@ -163,7 +163,8 @@ func dnsProviderLabels() map[string]string {
 		"gandi": "Gandi", "porkbun": "Porkbun", "netlify": "Netlify", "vultr": "Vultr", "desec": "deSEC",
 		"duckdns": "DuckDNS", "bunny": "Bunny", "ovh": "OVH",
 	}
-	out := make(map[string]string, len(DNSProviders))
+	out := make(map[string]string, len(DNSProviders)+1)
+	out[""] = "请选择托管商"
 	for _, name := range DNSProviderNames() {
 		if label, ok := labels[name]; ok {
 			out[name] = label
@@ -257,7 +258,7 @@ var protocolForms = map[string]formSpec{
 		fields: []FormField{{Path: "cipher", Label: "加密方式", Default: "aes-256-gcm"}},
 	},
 	"hysteria2": {
-		note: "走 UDP；证书默认自动申请（需要 80 端口），也可以手填路径。",
+		note: "走 UDP；证书默认自动申请（HTTP-01 要 80 端口，也可改用 DNS-01），也可以手填路径。",
 		fields: appendAll(nil,
 			[]FormField{{Path: "network", Label: "传输方式", Default: "udp"}},
 			certModeFields(nil),
@@ -276,7 +277,7 @@ var protocolForms = map[string]formSpec{
 		},
 	},
 	"tuic": {
-		note: "走 UDP；证书默认自动申请（需要 80 端口），也可以手填路径。",
+		note: "走 UDP；证书默认自动申请（HTTP-01 要 80 端口，也可改用 DNS-01），也可以手填路径。",
 		fields: appendAll(nil,
 			[]FormField{{Path: "network", Label: "传输方式", Default: "udp"}},
 			certModeFields(nil),
@@ -295,7 +296,7 @@ var protocolForms = map[string]formSpec{
 		},
 	},
 	"juicity": {
-		note: "走 UDP；证书默认自动申请（需要 80 端口），也可以手填路径。",
+		note: "走 UDP；证书默认自动申请（HTTP-01 要 80 端口，也可改用 DNS-01），也可以手填路径。",
 		fields: appendAll(nil,
 			[]FormField{{Path: "network", Label: "传输方式", Default: "udp"}},
 			certModeFields(nil),
