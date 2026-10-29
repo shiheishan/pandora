@@ -37,6 +37,19 @@
 - 插件体系的功能拓展（XBoard 有插件机制，Pandora 没有对应物）：先不管，备注后续来看。对比结论见工作区 `compare/GAP-ANALYSIS.md`。
 - 不适配其他节点后端（UniProxy / XBoard-node / V2bX），不做 XBoard 数据导入；不做 Hysteria v1。
 
+## 已核实、故意没做（2026-10-29，原因是节点端 pdnd 做不到，面板开放了只会下发连不上的节点）
+- Shadowsocks 的 obfs / plugin：`pdnd/kernel/shadowsocks.go:134`、`shadowsocks2022.go:163` 明确拒绝 plugin 传输。
+- VLESS Encryption（ML-KEM 后量子握手）：pdnd 没有实现（`mlkem` 只出现在 REALITY 分叉的 TLS 曲线名里）；自己写服务端握手又没有真客户端可验证。
+- 多路复用（smux / yamux / h2mux）与 padding：pdnd 没有 sing-mux（`go.mod` 无依赖），只有 VLESS / VMess 的 Xray 式 mux.cool（`kernel/vless_mux.go`）与 AnyTLS 自带的多路复用（`padding_scheme` 已在面板暴露）。往 sing-box / Clash 客户端配置里写 multiplex 会让它们连不上 pdnd。
+- brutal：hysteria2 的 `bandwidth_up / bandwidth_down`（内核 `up_mbps / down_mbps`）面板已有，就是 brutal 拥塞控制的上下行带宽。
+- Hysteria2 端口跳跃（`hop_interval`）：pdnd 没有多端口监听；只能由运维在服务器上用 nftables / iptables 把一段 UDP 端口转到监听端口，面板只能在订阅里多写 `mport` 之类的字段。没有节点端配套，且没有真客户端验证，先不开；要做需要用户确认「仅渲染 + 运维自己配转发」这个口径。
+- 支付渠道（支付宝当面付、Coinbase、Mgate）：没有商户账号，无法对真实网关验证回调签名与金额，资金链路上不上线未验证的代码。
+
+## 已核实、还没做（需要先定方案或体量太大，按需要排期）
+- 流量「按月重置」（多月套餐每月清零）：已核实现状——年付套餐 (year,1) 的 cycle 就是一年，等于 XBoard 的「按年」；季付 / 半年付只能每季 / 每半年清零。库里 `quota_definitions` / `quota_balances` 的 period 允许 `month`、`QuotaPeriodEnd` 也会算，但 `trafficPeriod(kind)`（`subscription/service/internal.go`）把订阅套餐固定成 `cycle`、一次性固定成 `total`。要开放得加套餐级字段并改 `quota_roll.go`（滚动时版本切换只认 cycle 行）、`extend.go`、`admin_edit.go`、`bonus.go`、`portal.go`、`read.go`、`resets_used.go` 与套餐表单；牵涉续费、换套餐、加时长怎么处理 month 行，属于改配额语义，先出方案再做。日历口径（每月 1 号、每年 1 月 1 日）同样没有。
+- 客户端下载链接：没有专门的系统设置；门户插槽（`SanitizeHTML` 放行 http/https 链接）与帮助中心（知识库）已经可以放下载地址。要做成结构化设置（按系统给版本号与地址、门户「添加到 App」里直接给下载按钮）需要新增 settings 键、门户公开接口、后台表单与链接安全策略。
+- pdnd 的 WireGuard 出站、DNS 规则、geosite；多语言；一个节点进程接多个面板：都没动，体量大，需要单独立项。
+
 ## 未完成（按顺序做，next_action 在最后）
 > 下面 A、B、C 三节已做完（见上），只剩 D（构建上线）；D 需要用户授权，不能自行上线。
 ### A. 补齐已写部分的测试与编译
