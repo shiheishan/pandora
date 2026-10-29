@@ -1,0 +1,202 @@
+package render
+
+// Surge 整份配置，写法按 Surge 手册的 Proxy Policy 一节（https://manual.nssurge.com/policy/proxy.html）。
+// 骨架与 Surfboard 同一套（surfboard.go 的 renderManagedProfile），单节点写法按 Surge 自己的：
+// 字段之间用 `, `；没有 VLESS；REALITY、gRPC、httpupgrade、xhttp 都没有对应写法，一律跳过。
+//
+// 能连的组合只按手册写，手册没提的写法不猜：Shadowsocks 2022 多用户密钥（iPSK:uPSK）、Hysteria2 的 salamander 混淆
+// 手册里都没有，这样的节点跳过，而不是写一条多半连不上的近似配置。
+
+import (
+	"strconv"
+	"strings"
+)
+
+const defaultSurgeTemplate = `#!MANAGED-CONFIG {{subscribe_url}} interval=43200 strict=false
+
+[General]
+loglevel = notify
+dns-server = system, 223.5.5.5, 119.29.29.29
+skip-proxy = 127.0.0.1, 192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12, 100.64.0.0/10, localhost, *.local
+proxy-test-url = http://www.gstatic.com/generate_204
+internet-test-url = http://www.gstatic.com/generate_204
+test-timeout = 5
+
+[Proxy]
+{{proxies}}
+
+[Proxy Group]
+{{proxy_groups}}
+
+[Rule]
+GEOIP,CN,DIRECT
+FINAL,节点选择
+`
+
+func renderSurge(rc renderCtx) ([]byte, string, int) {
+	return renderManagedProfile(rc, defaultSurgeTemplate, nodeToSurge)
+}
+
+// nodeToSurge 在拼好一行后检查换行：Surge 一行一个节点，字段里的 \r/\n 会把配置拆成多行。
+func nodeToSurge(n Node, uuid string) (string, string) {
+	line, reason := surgeNodeLine(n, uuid)
+	if line != "" && strings.ContainsAny(line, "\r\n") {
+		return "", "字段里有换行，写不进 Surge 的一行"
+	}
+	return line, reason
+}
+
+const surgeSeparatorReason = "字段里有逗号，Surge 的一行写法没有转义"
+
+// surgeTLSParts 是 TLS 类协议共用的 sni 与证书校验两个字段。
+func surgeTLSParts(sni string, insecure bool) []string {
+	var parts []string
+	if sni != "" {
+		parts = append(parts, "sni="+sni)
+	}
+	if insecure {
+		parts = append(parts, "skip-cert-verify=true")
+	}
+	return parts
+}
+
+func surgeNodeLine(n Node, uuid string) (string, string) {
+	port := strconv.Itoa(n.Port)
+	name := n.Name
+
+	switch n.Type {
+	case "shadowsocks":
+		// 节点端的 Shadowsocks 同一端口 TCP、UDP 都听（与 clash.go 的 udp: true 同一口径）
+		method := ssMethod(n.Config)
+		if isSS2022(method) {
+			return "", "Surge 暂不支持 Shadowsocks 2022 多用户密钥（手册只给单个密钥写法）"
+		}
+		return name + " = ss, " + n.Host + ", " + port + ", encrypt-method=" + method + ", password=" + uuid + ", udp-relay=true", ""
+
+	case "shadowtls":
+		// ShadowTLS 只承载 TCP；内层 Shadowsocks 的密码是代理 UUID
+		stlsSNI := shadowTLSHandshakeServer(n.Config)
+		stlsPass := cfgStr(n.Config, "password", "")
+		if hasFieldSeparator(stlsSNI, stlsPass) {
+			return "", surgeSeparatorReason
+		}
+		parts := []string{
+			name + " = ss", n.Host, port, "encrypt-method=" + ssMethod(n.Config), "password=" + uuid,
+			"shadow-tls-password=" + stlsPass, "shadow-tls-sni=" + stlsSNI, "shadow-tls-version=3", "udp-relay=false",
+		}
+		return strings.Join(parts, ", "), ""
+
+	case "vmess", "trojan":
+		o := parseStream(n, uuid)
+		if o.Unsupported != "" {
+			return "", o.Unsupported
+		}
+		if o.Reality {
+			return "", "Surge 不支持 REALITY"
+		}
+		if o.Network != "tcp" && o.Network != "ws" {
+			return "", "Surge 不支持 " + o.Network + " 传输"
+		}
+		if hasFieldSeparator(o.Path, o.Host, o.SNI) {
+			return "", surgeSeparatorReason
+		}
+		parts := []string{name + " = " + n.Type, n.Host, port}
+		if n.Type == "vmess" {
+			parts = append(parts, "username="+uuid)
+		} else {
+			parts = append(parts, "password="+uuid)
+		}
+		if o.Network == "ws" {
+			parts = append(parts, "ws=true", "ws-path="+o.Path)
+			if o.Host != "" {
+				parts = append(parts, "ws-headers=Host:"+o.Host)
+			}
+		}
+		if o.TLS {
+			// Trojan 本身就是 TLS，手册里它没有 tls 开关
+			if n.Type == "vmess" {
+				parts = append(parts, "tls=true")
+			}
+			parts = append(parts, surgeTLSParts(o.SNI, o.Insecure)...)
+		}
+		if n.Type == "vmess" {
+			parts = append(parts, "vmess-aead=true")
+		}
+		parts = append(parts, "udp-relay=true")
+		return strings.Join(parts, ", "), ""
+
+	case "vless":
+		return "", "Surge 没有 vless 节点"
+
+	case "hysteria2":
+		if hysteria2ObfsPassword(n.Config) != "" {
+			return "", "Surge 的 Hysteria2 没有 salamander 混淆"
+		}
+		h := parseTLSHints(n.Config)
+		if hasFieldSeparator(h.SNI) {
+			return "", surgeSeparatorReason
+		}
+		parts := []string{name + " = hysteria2", n.Host, port, "password=" + uuid}
+		parts = append(parts, surgeTLSParts(h.SNI, h.Insecure)...)
+		return strings.Join(parts, ", "), ""
+
+	case "tuic":
+		h := parseTLSHints(n.Config)
+		if hasFieldSeparator(h.SNI) {
+			return "", surgeSeparatorReason
+		}
+		parts := []string{name + " = tuic-v5", n.Host, port, "uuid=" + uuid, "password=" + uuid, "alpn=h3"}
+		parts = append(parts, surgeTLSParts(h.SNI, h.Insecure)...)
+		parts = append(parts, "udp-relay=true")
+		return strings.Join(parts, ", "), ""
+
+	case "anytls":
+		if !anyTLSHasCertificate(n.Config) {
+			return "", "AnyTLS 节点没有证书，节点端是明文而客户端强制 TLS"
+		}
+		h := parseTLSHints(n.Config)
+		if hasFieldSeparator(h.SNI) {
+			return "", surgeSeparatorReason
+		}
+		parts := []string{name + " = anytls", n.Host, port, "password=" + uuid}
+		parts = append(parts, surgeTLSParts(h.SNI, h.Insecure)...)
+		return strings.Join(parts, ", "), ""
+
+	case "socks":
+		proto := "socks5"
+		var tls []string
+		if cfgBool(n.Config, "tls") {
+			proto = "socks5-tls"
+			h := parseTLSHints(n.Config)
+			if hasFieldSeparator(h.SNI) {
+				return "", surgeSeparatorReason
+			}
+			tls = surgeTLSParts(h.SNI, h.Insecure)
+		}
+		udp := strings.EqualFold(cfgStr(n.Config, "network", ""), "udp")
+		parts := []string{name + " = " + proto, n.Host, port, uuid, uuid}
+		parts = append(parts, tls...)
+		parts = append(parts, "udp-relay="+strconv.FormatBool(udp))
+		return strings.Join(parts, ", "), ""
+
+	case "http":
+		proto := "http"
+		var tls []string
+		if cfgBool(n.Config, "tls") {
+			proto = "https"
+			h := parseTLSHints(n.Config)
+			if hasFieldSeparator(h.SNI) {
+				return "", surgeSeparatorReason
+			}
+			tls = surgeTLSParts(h.SNI, h.Insecure)
+		}
+		parts := []string{name + " = " + proto, n.Host, port, uuid, uuid}
+		parts = append(parts, tls...)
+		return strings.Join(parts, ", "), ""
+
+	case "naive", "juicity", "mieru":
+		return "", "Surge 没有 " + n.Type + " 节点"
+	default:
+		return "", "Surge 没有 " + n.Type + " 节点"
+	}
+}

@@ -77,6 +77,16 @@ export const CLIENT_FORMATS: readonly ClientFormat[] = [
     format: 'Surfboard',
   },
   {
+    clients: 'Surge',
+    ua: 'surge',
+    format: 'Surge',
+  },
+  {
+    clients: 'Quantumult X',
+    ua: 'quantumult',
+    format: 'Quantumult X',
+  },
+  {
     clients: 'Stash',
     ua: 'stash',
     format: 'Stash',
@@ -97,7 +107,7 @@ export const CLIENT_FORMATS: readonly ClientFormat[] = [
     format: 'Clash Premium',
   },
   {
-    clients: '其他客户端（v2rayN、v2rayNG、NekoBox、Quantumult X 等）',
+    clients: '其他客户端（v2rayN、v2rayNG、NekoBox 等）',
     ua: '其余',
     format: '通用 URI（base64）',
     fallback: true,

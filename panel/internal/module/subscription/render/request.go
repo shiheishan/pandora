@@ -8,7 +8,7 @@ package render
 //  3. 有信息行（后台开了「订阅里显示剩余流量与到期」）且过滤后还有节点时，在最前插入信息节点：
 //     地址是本机 1 号端口（与过期提示同一个占位，连上去立即被拒，不会把流量送到任何地方），
 //     协议用 Shadowsocks（每种格式都认）；它们只进手动选择的组，不进自动选择类的组；
-//  4. 去重名（uniqueNodeNames）；Loon 与 Surfboard 先把名字里会破坏一行写法的字符换掉。
+//  4. 去重名（uniqueNodeNames）；Loon、Surfboard、Surge、Quantumult X 先把名字里会破坏一行写法的字符换掉。
 //
 // 各格式拿到的是 renderCtx：信息节点（info 为真）排在最前，其后是真实节点。某种格式一个真实节点
 // 都写不出时，信息节点也不写（只剩信息节点的订阅没有意义），返回的节点数只算真实节点。
@@ -49,7 +49,7 @@ type Request struct {
 	// InfoLines 是信息节点的名字（InfoLines 的结果），按顺序插在最前；空不插
 	InfoLines []string
 	Status    Status
-	// SubscribeURL 是这份订阅的链接，Surfboard 的 #!MANAGED-CONFIG 用；空串时去掉含它的行
+	// SubscribeURL 是这份订阅的链接，Surfboard 与 Surge 的 #!MANAGED-CONFIG 用；空串时去掉含它的行
 	SubscribeURL string
 }
 
@@ -220,7 +220,7 @@ func prepare(r Request) renderCtx {
 		}
 		nodes = append(withInfo, nodes...)
 	}
-	if r.Format == FormatLoon || r.Format == FormatSurfboard {
+	if lineFormat(r.Format) {
 		for i := range nodes {
 			nodes[i].Name = lineSafeName(nodes[i].Name)
 		}
@@ -279,7 +279,27 @@ func infoNode(name string) Node {
 	}
 }
 
-// lineSafeName 把 Loon / Surfboard 一行写法里有含义的字符换掉：= 与 , 分隔字段，" 是引号，
+// lineFormat 报告 f 是不是「一行一个节点、字段用逗号分隔」的格式（节点名要先过 lineSafeName）。
+func lineFormat(f Format) bool {
+	switch f {
+	case FormatLoon, FormatSurfboard, FormatSurge, FormatQuantumultX:
+		return true
+	}
+	return false
+}
+
+// hasFieldSeparator 报告 values 里有没有逗号或换行。Surge 与 Quantumult X 在一行里用逗号分字段，
+// 文档没有给转义写法，含逗号的值（路径、Host、SNI）写进去会把字段切成两段，所以这样的节点整个跳过。
+func hasFieldSeparator(values ...string) bool {
+	for _, v := range values {
+		if strings.ContainsAny(v, ",\r\n") {
+			return true
+		}
+	}
+	return false
+}
+
+// lineSafeName 把 Loon / Surfboard / Surge / Quantumult X 一行写法里有含义的字符换掉：= 与 , 分隔字段，" 是引号，
 // 行首的 [ 会被当成段名，换行会断行；行首的 #、;、// 会让整行变成注释。
 func lineSafeName(name string) string {
 	r := strings.NewReplacer("=", " ", ",", " ", "\"", "'", "[", "【", "]", "】", "\r", " ", "\n", " ", "\t", " ")

@@ -57,11 +57,12 @@ describe('CLIENT_FORMATS', () => {
     expect(CLIENT_FORMATS[CLIENT_FORMATS.length - 1]?.fallback).toBe(true)
   })
 
-  it('does not mention surge in any column', () => {
-    for (const row of CLIENT_FORMATS) {
-      expect(row.clients.toLowerCase()).not.toContain('surge')
-      expect(row.ua.toLowerCase()).not.toContain('surge')
-      expect(row.format.toLowerCase()).not.toContain('surge')
-    }
+  it('lists Surge and Quantumult X with their own formats, not the URI fallback', () => {
+    const surge = CLIENT_FORMATS.find((r) => r.ua === 'surge')
+    const qx = CLIENT_FORMATS.find((r) => r.ua === 'quantumult')
+    expect(surge?.format).toBe('Surge')
+    expect(qx?.format).toBe('Quantumult X')
+    const fallback = CLIENT_FORMATS[CLIENT_FORMATS.length - 1]
+    expect(fallback?.clients).not.toContain('Quantumult X')
   })
 })

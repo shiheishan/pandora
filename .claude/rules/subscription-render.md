@@ -15,19 +15,26 @@ paths:
 
 ## 格式与 UA
 - 拉取路径：`render.DetectFormat(ua, target)` → `render.RenderRequest`（`service/pull.go` 经 `liveRequest` 组 `render.Request`）；sing-box 模板选项来自装配时的 `render.Options`（配置 `subscription.singbox`），渲染包内不读环境变量
-- 格式：Clash Meta、Clash Premium、Stash、sing-box、Loon、Surfboard、SIP008、Shadowrocket（URI + 开头 STATUS 行）、URI。Surge、Quantumult X 不单做，照旧给 URI（xboard-parity 4.2 定）
-- 分派顺序（`DetectFormat`）：显式 `target`/`flag` 先认（`clash` 遇 Stash UA 给 Stash）；UA 按 sing-box 家族 → shadowrocket → loon → surfboard → stash → shadowsocks（不含 shadowsocksx/shadowsocksr，给 SIP008）→ URI 名单 → clash 家族（`clashFlavor`）→ URI。分支全在 `formats_test.go`
+- 格式：Clash Meta、Clash Premium、Stash、sing-box、Loon、Surfboard、Surge、Quantumult X、SIP008、Shadowrocket（URI + 开头 STATUS 行）、URI。**Surge 与 Quantumult X 是 2026-10-29 用户明确要求补齐 Xboard 功能后新增的专有格式**，取代之前「Surge、Quantumult X 不单做，照旧给 URI」（xboard-parity 4.2、10-07 产品定、10-16 设计稿「Surge 订阅是笔误」三处旧口径作废）；拉取日志的 `format` CHECK 随迁移 00069 放宽
+- 分派顺序（`DetectFormat`）：显式 `target`/`flag` 先认（`clash` 遇 Stash UA 给 Stash；Quantumult X 认 `quantumultx`/`quantumult`/`quanx`/`qx`）；UA 按 sing-box 家族 → shadowrocket → loon → surfboard → surge → quantumult → stash → shadowsocks（不含 shadowsocksx/shadowsocksr，给 SIP008）→ URI 名单 → clash 家族（`clashFlavor`）→ URI。分支全在 `formats_test.go`
 - Clash Premium 与 Meta：`clashFlavor`，拿不准的「clash」给 Premium（`render/render.go`）；Stash 单独一类（`render/stash.go`，在 Meta 形状上按 Stash 文档改，去掉 naive 与 httpupgrade）
-- 连不上的组合跳过节点，不让一条坏出站拖垮整份订阅（`render/render.go`）；原因清单在 `matrix_test.go` 的 `renderMatrix()`，新格式的在 `matrix_loon_surfboard_test.go`、`matrix_stash_sip008_test.go`，form + legacy 夹具每个格式都要有一行
-- 前处理（`render/request.go` 的 `prepare`）只改副本：`types`（超过 200 字不过滤）/`filter`（超过 20 字不过滤）参数过滤 → 协议前缀（后台开关；照 Xboard 与名字之间不加空格，如 `[vless]香港 01`）→ 信息节点插最前（后台开关；地址 127.0.0.1:1，Shadowsocks）→ Loon/Surfboard 名字（`lineSafeName`）去掉 `= , " [ ]`、换行与行首注释符 `#`、`;`、`//` → 去重名。一个真实节点都写不出时信息节点也不写，返回的节点数只算真实节点。单测在 `render/request_test.go`
-- Loon/Surfboard 一行里其它字段（路径、SNI、密码等）含换行时跳过该节点（`nodeToLoon`/`nodeToSurfboard` 包的一层）；逗号未处理，这些值只由后台填写
-- SS 的 udp：Loon `udp=true`、Surfboard `udp-relay=true`，与 Clash 的 `udp: true`、sing-box 不写 `network` 同一口径；ShadowTLS 只承载 TCP，Loon 仍 `udp=false`
-- 共享节点缓存不被改：`render/shared_test.go` 覆盖全部 9 种格式与带前处理（前缀、信息节点、types/filter）的 `RenderRequest`，检查机跑 race
+- 连不上的组合跳过节点，不让一条坏出站拖垮整份订阅（`render/render.go`）；原因清单在 `matrix_test.go` 的 `renderMatrix()`，新格式的在 `matrix_loon_surfboard_test.go`、`matrix_surge_qx_test.go`、`matrix_stash_sip008_test.go`，form + legacy 夹具每个格式都要有一行
+- 前处理（`render/request.go` 的 `prepare`）只改副本：`types`（超过 200 字不过滤）/`filter`（超过 20 字不过滤）参数过滤 → 协议前缀（后台开关；照 Xboard 与名字之间不加空格，如 `[vless]香港 01`）→ 信息节点插最前（后台开关；地址 127.0.0.1:1，Shadowsocks）→ 一行格式（`lineFormat`：Loon、Surfboard、Surge、Quantumult X）名字（`lineSafeName`）去掉 `= , " [ ]`、换行与行首注释符 `#`、`;`、`//` → 去重名。一个真实节点都写不出时信息节点也不写，返回的节点数只算真实节点。单测在 `render/request_test.go`
+- Loon/Surfboard 一行里其它字段（路径、SNI、密码等）含换行时跳过该节点（`nodeToLoon`/`nodeToSurfboard` 包的一层）；逗号未处理，这些值只由后台填写。Surge/Quantumult X 更严：路径、Host、SNI 等含逗号或换行都跳过（`hasFieldSeparator`、`nodeToSurge`/`nodeToQuantumultX`），它们的文档没有转义写法
+- SS 的 udp：Loon `udp=true`、Surfboard 与 Surge `udp-relay=true`、Quantumult X `udp-relay=true`，与 Clash 的 `udp: true`、sing-box 不写 `network` 同一口径；ShadowTLS 只承载 TCP，Loon 仍 `udp=false`、Surge 仍 `udp-relay=false`
+- 共享节点缓存不被改：`render/shared_test.go` 覆盖全部 11 种格式与带前处理（前缀、信息节点、types/filter）的 `RenderRequest`，检查机跑 race
 
 ## 内置模板与占位替换
 - 后台自定义模板 10-21 起整条删掉（编辑接口先删，拉取侧的 `Request.Template` 与表 `subscription_templates` 随迁移 00068 删）；订阅一律用内置模板，URI、Shadowrocket、SIP008 本来就没有模板
-- 内置模板：`defaultClashTemplate`（Clash 系三种共用）、`defaultSurfboardTemplate`、`defaultLoonTemplate`；sing-box 不走文本模板，直接 `singboxFrame` 出 JSON（见下一节）
-- 占位是纯文本替换（`fillTemplate`，`render/request.go`）：Clash 系与 Surfboard 的 `{{proxies}}`、`{{proxy_groups}}`，Surfboard 的 `{{subscribe_url}}`（订阅链接为空时 `dropLinesWith` 去掉那行），Loon 只有 `{{proxies}}`
+- 内置模板：`defaultClashTemplate`（Clash 系三种共用）、`defaultSurfboardTemplate`、`defaultSurgeTemplate`（与 Surfboard 共用 `renderManagedProfile` 骨架，节点写法各自一份）、`defaultLoonTemplate`；Quantumult X 只出节点行（`quantumultx.go`），没有模板；sing-box 不走文本模板，直接 `singboxFrame` 出 JSON（见下一节）
+- 占位是纯文本替换（`fillTemplate`，`render/request.go`）：Clash 系、Surfboard 与 Surge 的 `{{proxies}}`、`{{proxy_groups}}`，Surfboard 与 Surge 的 `{{subscribe_url}}`（订阅链接为空时 `dropLinesWith` 去掉那行；Surge 自动更新时 UA 是 Surge，链接不用带 flag），Loon 只有 `{{proxies}}`
+
+## Surge 与 Quantumult X 的写法（2026-10-29）
+- 只按公开文档写（Surge 手册 Proxy Policy 一节、Quantumult X 仓库 `sample.conf` 的 `[server_local]`），文档没有的写法跳过节点、不近似；本机没有真机，未经客户端导入验证，上线前要拿真机导入一次（见下）
+- Surge：ss（经典 AEAD）、vmess/trojan（tcp、ws，TLS 带 sni 与 skip-cert-verify，Trojan 不写 tls 开关）、hysteria2（带 salamander 混淆的跳过）、tuic-v5、anytls、socks5/socks5-tls、http/https、ShadowTLS（ss + `shadow-tls-*`，version=3）。没有 vless、REALITY、grpc、httpupgrade、xhttp、SS2022（多用户 iPSK:uPSK 写法没有依据）
+- Quantumult X：shadowsocks（经典 AEAD）、vmess（`method=chacha20-ietf-poly1305`）、vless、trojan、http、socks5；传输只有 tcp/ws。TLS 写法：tcp 是 `obfs=over-tls`（Trojan 是 `over-tls=true`），ws 是 `obfs=wss`；`tls-verification` 取 `allow_insecure` 取反，`tls-host` 写 SNI（没配 SNI 而 ws Host 是别的域名时写服务器地址，因为 wss 的 SNI 缺省会跟着 `obfs-host`）。IPv6 地址加方括号（`net.JoinHostPort`）
+- Quantumult X 的 VLESS 参数 `vless-flow`、`reality-base64-pubkey`、`reality-hex-shortid` 是按社区转换器的写法，不在 `sample.conf` 里，**没经真机确认**；真机连不上就把 REALITY 分支改成跳过。Surge 的 anytls、hysteria2 要较新的 Surge 版本，旧版导入遇到不认识的类型会整份报错
+- 过期提示：Surge 与 Surfboard 共用 `renderExpiredSurfboard`；Quantumult X 是一行 shadowsocks 占位节点，提示写在 `tag=`
 - 内置 Clash 模板必须与 golden 逐字节一致（`defaultClashTemplate`）
 
 ## sing-box 附带模板（用户 2026-10-07）

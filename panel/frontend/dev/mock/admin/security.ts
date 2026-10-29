@@ -600,6 +600,8 @@ function fetchFormat(ua: string): string {
   const fam = uaFamily(ua)
   if (fam === 'clash') return 'clash'
   if (fam === 'sing-box') return 'singbox'
+  if (fam === 'surge') return 'surge'
+  if (fam === 'quantumult') return 'quantumultx'
   return 'uri'
 }
 

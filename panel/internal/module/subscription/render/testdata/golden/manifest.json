@@ -168,6 +168,62 @@
       "file": "uri-empty.txt",
       "content_type": "text/plain; charset=utf-8",
       "count": 0
+    },
+    {
+      "name": "surge",
+      "format": "surge",
+      "ua": "",
+      "empty": false,
+      "singbox": {
+        "geosite_url_prefix": "",
+        "geoip_url_prefix": "",
+        "block_ads": false
+      },
+      "file": "surge.conf",
+      "content_type": "text/plain; charset=utf-8",
+      "count": 32
+    },
+    {
+      "name": "surge-empty",
+      "format": "surge",
+      "ua": "",
+      "empty": true,
+      "singbox": {
+        "geosite_url_prefix": "",
+        "geoip_url_prefix": "",
+        "block_ads": false
+      },
+      "file": "surge-empty.conf",
+      "content_type": "text/plain; charset=utf-8",
+      "count": 0
+    },
+    {
+      "name": "quantumultx",
+      "format": "quantumultx",
+      "ua": "",
+      "empty": false,
+      "singbox": {
+        "geosite_url_prefix": "",
+        "geoip_url_prefix": "",
+        "block_ads": false
+      },
+      "file": "quantumultx.txt",
+      "content_type": "text/plain; charset=utf-8",
+      "count": 32
+    },
+    {
+      "name": "quantumultx-empty",
+      "format": "quantumultx",
+      "ua": "",
+      "empty": true,
+      "singbox": {
+        "geosite_url_prefix": "",
+        "geoip_url_prefix": "",
+        "block_ads": false
+      },
+      "file": "quantumultx-empty.txt",
+      "content_type": "text/plain; charset=utf-8",
+      "count": 0
     }
   ],
   "expired": [
@@ -224,6 +280,28 @@
       "nil_location": true,
       "notice": "已于 2026-10-07 06:32 到期，续费后更新订阅即可恢复",
       "file": "expired-uri-utc.txt",
+      "content_type": "text/plain; charset=utf-8"
+    },
+    {
+      "name": "expired-surge",
+      "format": "surge",
+      "period_end": "2026-10-07T06:32:59Z",
+      "tz_name": "CST",
+      "tz_offset_seconds": 28800,
+      "nil_location": false,
+      "notice": "已于 2026-10-07 14:32 到期，续费后更新订阅即可恢复",
+      "file": "expired-surge.conf",
+      "content_type": "text/plain; charset=utf-8"
+    },
+    {
+      "name": "expired-quantumultx",
+      "format": "quantumultx",
+      "period_end": "2026-10-07T06:32:59Z",
+      "tz_name": "CST",
+      "tz_offset_seconds": 28800,
+      "nil_location": false,
+      "notice": "已于 2026-10-07 14:32 到期，续费后更新订阅即可恢复",
+      "file": "expired-quantumultx.txt",
       "content_type": "text/plain; charset=utf-8"
     }
   ],
@@ -2231,7 +2309,7 @@
     {
       "ua": "Quantumult%20X/1.0.30",
       "explicit": "",
-      "format": "uri",
+      "format": "quantumultx",
       "family": "quantumult"
     },
     {
@@ -2369,13 +2447,13 @@
     {
       "ua": "Quantumult%20X/1.0.30",
       "explicit": "什么格式",
-      "format": "uri",
+      "format": "quantumultx",
       "family": "quantumult"
     },
     {
       "ua": "Surge/5.8.0",
       "explicit": "",
-      "format": "uri",
+      "format": "surge",
       "family": "surge"
     },
     {
@@ -2513,7 +2591,7 @@
     {
       "ua": "Surge/5.8.0",
       "explicit": "什么格式",
-      "format": "uri",
+      "format": "surge",
       "family": "surge"
     },
     {

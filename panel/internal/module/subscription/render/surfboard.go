@@ -29,11 +29,17 @@ FINAL,节点选择
 `
 
 func renderSurfboard(rc renderCtx) ([]byte, string, int) {
+	return renderManagedProfile(rc, defaultSurfboardTemplate, nodeToSurfboard)
+}
+
+// renderManagedProfile 是 Surfboard 与 Surge 共用的整份配置：同一套 [Proxy] / [Proxy Group] / [Rule] 骨架，
+// 模板与单节点写法（nodeLine 返回一行与跳过原因）由各格式给。
+func renderManagedProfile(rc renderCtx, tmpl string, nodeLine func(Node, string) (string, string)) ([]byte, string, int) {
 	info, real := rc.splitInfo()
 	var realLines []string
 	var realNames []string
 	for _, n := range real {
-		line, _ := nodeToSurfboard(n, rc.uuid)
+		line, _ := nodeLine(n, rc.uuid)
 		if line != "" {
 			realLines = append(realLines, line)
 			realNames = append(realNames, n.Name)
@@ -44,7 +50,7 @@ func renderSurfboard(rc renderCtx) ([]byte, string, int) {
 	if len(realLines) > 0 {
 		var infoLines []string
 		for _, n := range info {
-			line, _ := nodeToSurfboard(n, rc.uuid)
+			line, _ := nodeLine(n, rc.uuid)
 			if line != "" {
 				infoLines = append(infoLines, line)
 				infoNames = append(infoNames, n.Name)
@@ -52,7 +58,6 @@ func renderSurfboard(rc renderCtx) ([]byte, string, int) {
 		}
 		lines = append(infoLines, realLines...)
 	}
-	tmpl := defaultSurfboardTemplate
 	if rc.subscribeURL == "" {
 		tmpl = dropLinesWith(tmpl, phSubscribeURL)
 	}

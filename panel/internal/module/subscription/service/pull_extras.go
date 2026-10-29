@@ -175,7 +175,7 @@ func liveRequest(in liveInput) render.Request {
 	}
 }
 
-// subscribeURLFor 是 Surfboard 托管配置里写的订阅链接：用户所在组里基础权重最高的订阅域名（托管配置要固定地址，不随机），
+// subscribeURLFor 是 Surfboard、Surge 托管配置里写的订阅链接：用户所在组里基础权重最高的订阅域名（托管配置要固定地址，不随机），
 // 没有组用面板对外地址 fallback。
 func subscribeURLFor(ex *extrasSnapshot, userGroupID *uuid.UUID, fallback, prefix, token string) string {
 	base := fallback
