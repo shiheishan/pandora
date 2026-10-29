@@ -1,0 +1,61 @@
+# Pandora 二次开发账本（接手者先读这个）
+
+> 仓库：/root/projects/pandora（git）｜分支 dev/admin-reveal-link｜基线 d63fc66 = 官方 v2026.10.23
+> 项目台账：/root/.hermes/opsbrain/projects/项目-Pandora面板.md｜运维 skill：pandora-panel-ops
+> 角色约定：Claude Code/其他智能体唯一写代码；Hermes 监督并独立验收。进度只认真实源码变化+测试+复验。
+
+## 目标（用户定）
+1. 后台管理员能复制/查看订阅地址（管理员不能登录门户，现在后台拿不到链接）。
+2. 管理员订阅自动包含**所有已配置并上线的节点**，不看套餐、不看节点池、不看用户组；普通用户仍按权限。后续新增管理员自动同样。
+3. 管理员流量不管计费，沿用现有统计、无配额。
+
+## 环境
+- Go：`export GOTOOLCHAIN=go1.26.10`（系统是 1.24.4，首次会自动下载工具链到 GOPATH）；在 `panel/` 下 `go build ./...`、`go vet ./...`、`go test ./internal/module/...`
+- 前端：`panel/frontend`，Node 22，`npm ci`；`npm run check`=lint+typecheck+vitest+build；嵌入 `make frontend-embed`
+- 分层有 depguard 规则：node 模块**不能**引用 auth 模块；管理员标记必须经 subscription 侧带出
+- 测试库：需要 PostgreSQL 18+Redis（make up 起 docker 开发基座，端口 5433/6380；注意本机 5432 是别人的库，别连）。纯单元测试不需要。
+- 生产机：本机奥地利，二进制 /opt/pandora/bin/pandora，服务 pandora-serve/worker。**上线前备份二进制；失败回滚。**
+
+## 已完成（提交 f69f526，go build/vet 通过）
+- service/types.go：`ActionLinkRevealedByAdmin="subscription.link_revealed_by_admin"`、`AdminRevealResult`
+- service/rotate.go：`AdminReveal(ctx, subID, reason)`——adminPrincipal 校验、原因 5–200 字、事务内 lockForAdmin、ActiveCredential→sealer.Open 解封→linkURL、**写审计（不含链接本身）**
+- handler/delivery.go：`adminRevealLink`；handler/dto_delivery.go：`adminRevealResponse`；响应头 `Cache-Control: no-store`
+- handler/handler.go：`Service` 接口加 `AdminReveal`；路由 `POST /v1/subscriptions/:id/reveal`（RequireAuth + RecentReauth）
+
+## 未完成（按顺序做，next_action 在最后）
+### A. 补齐已写部分的测试与编译
+- `handler/delivery_test.go` 里的假 `deliverySvc` 没实现 `AdminReveal` → 测试编译会挂，先补
+- 加测试：成功返回 URL 且 `no-store`；原因 <5 字被拒；非管理员/未重认证被拒；已吊销凭据→404；**审计里不含 token**
+- `panel/frontend/src/admin/screens/security/logic.ts:198` 审计动作中文名表加 `['subscription.link_revealed_by_admin','后台查看订阅链接']`
+
+### B. 前端（panel/frontend/src/admin/screens/users/）
+- `detail.ts:64/99` SubActionKey 加 `'reveal'`，菜单项「复制订阅地址」（放在「换发订阅链接」之前；灰着的原因=无有效凭据）
+- `dialogs.tsx` 仿 `RotateDialog` 新增 `RevealDialog`：POST `v1/subscriptions/{id}/reveal` body `{reason}`；成功后把 `url` 写剪贴板并 toast；**不要把 url 放进任何持久 state/日志**
+- `tabs.tsx:30/146` RowAction 加 `'reveal'`；`tabs.tsx:130` 顶部提示文案改为「订阅地址默认仅用户本人可见；管理员可在「操作」里复制，会写审计」
+- `model.test.ts:218`「保留规则 2：换发响应带令牌就判为不符约定」——**换发**响应仍不许带令牌，保留；新增 reveal 响应 schema 测试
+- `.claude/rules/screens-admin-users.md:9` 的「保留规则 2」写成「例外：reveal 接口受控放开」
+
+### C. 管理员订阅=全部在线节点（四处后端）
+1. `subscription/repo/serving.go` 的 `ServingSubscriptions` SQL：LEFT JOIN `admins` 带出 `admin bool`；`subscription/service` 的 `ServingSubscription` 结构加 `Admin bool`；`NodeQuery`（service/nodes.go:15）加 `Admin bool`，Pull 路径（service/pull.go:164）按订阅主人是否在 admins 填它
+2. `node/service/roster.go` `poolRosters`（约 76–160 行）：`sub.Admin` 为真时，把该订阅放进**所有** wanted 池的名单，跳过 planPools/poolAdmits；版本取不到（无套餐版本）时也要能进名单（管理员订阅可能没有普通套餐，注意 `versions[sub.PlanVersionID]` 的 ok 分支）
+3. `node/service/node_source.go` `DeliverableNodes`：`q.Admin` 时取**所有池**的节点（需要列出所有池 ID 的 repo 方法，复用 `repo.DeliveryNodes` 的 SQL，条件仍是官方 `DeliverableNodeCond`），**缓存 key 必须带 admin 标记**（现在 key=deliveryKey(versionID, groupID)，否则管理员的全节点会被缓存给同版本普通用户——最易出错，必须专门测试）
+4. `auth/service/admins.go` 的 `GrantAdmin`(110)/`RevokeAdmin`(138)：成功后触发节点名单纪元推进（参考 identity 的 `RosterNotifier.UsersChanged`，`node/service/roster.go:164`），否则新管理员订阅有节点却连不上、撤销后权限回收延迟。注意依赖方向（auth→通过 identity 的 notifier，不要直接引用 node）
+- 测试：管理员名单含所有池、普通用户不变、缓存不串、GrantAdmin 后名单立即变化、RevokeAdmin 后立即回收、草稿/停用/离线节点不给（DeliverableNodeCond）
+- 管理员订阅需要有一份有效订阅才有名单；如无套餐，可由人工开单赠送任意套餐（订阅存在即可）；后续可考虑「后台一键给管理员建订阅」
+
+### D. 构建、上线、验收
+- `make vet test`；前端 `npm run check`；`make frontend-embed` 后 `go build -o /tmp/pandora-dev ./cmd/pandora`
+- 备份 `cp -a /opt/pandora/bin/pandora /opt/pandora/bin/pandora.v2026.10.23.orig`（记 SHA256），停 serve/worker→替换→启动→`/readyz` 200→官方 healthcheck 零告警；失败就换回 .orig
+- 验收（真实）：后台点「复制订阅地址」拿到链接→curl 订阅 200→**sing-box 实连管理员订阅里的每个节点**；普通用户 pandora@gmail.com 订阅仍只有 1 个节点；审计页能看到 link_revealed_by_admin；Grant/Revoke 后节点名单即时变化
+- 完成后更新 opsbrain 项目台账与本账本，`brain.py ledger-log`
+
+## 已知事实（接手者别重复踩坑）
+- 节点端 pdnd 只认面板下发的名单（proxy_uuid）；订阅里有节点≠能连，必须名单也含该订阅
+- 管理员账号登录门户会被拒（auth/service/login.go IsAdmin），不要试图绕
+- 注册冲突的红字「注册不可用或邀请码无效」=邮箱已存在，不是开关坏
+- 浏览器自动化：后台输入框用 CDP Input.insertText；JS 直接设 value 无效；会话常掉成 about:blank 需重登
+- 不要打印 protocol_settings/ECH 私钥；订阅令牌、Reality 私钥不入日志
+- 本机 5432 是 Hindsight 记忆库，Pandora 库是 5440
+
+## next_action
+先做 A（补测试编译），再 C（后端四处，先写失败测试再改），再 B（前端），最后 D。每做完一段 `git commit`，在本文件「已完成」追加。
