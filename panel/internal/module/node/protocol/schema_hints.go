@@ -59,6 +59,12 @@ func withRealityHints(in map[string]string) map[string]string {
 	return in
 }
 
+// withTLSSettingsTypes 给普通 TLS 的「跳过证书校验」标布尔（SNI 是字符串，不用标）。
+func withTLSSettingsTypes(in map[string]string) map[string]string {
+	in["tls_settings.allow_insecure"] = "boolean"
+	return in
+}
+
 // withRealityListTypes 把 REALITY 的 server_name / short_id 标成 list：表单按
 // 逗号分隔录入，一个值时存成字符串（与 xboard 同形），多个时存成数组。
 // 翻译层（applyKernelShapeFixups）两种形状都认。

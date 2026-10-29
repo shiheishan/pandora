@@ -39,12 +39,12 @@ paths:
 - `country_code` 只在管理端节点 DTO 输出（`panel/internal/module/node/handler/dto_inventory_nodes.go`）；门户与订阅（`panel/internal/module/subscription/`）的任何接口都不得输出（产品「保留规则 3」）。
 
 ## 证书来源 cert_mode（10-20）
-- 带证书的 8 个协议（hysteria2、juicity、socks、http、naive、tuic、anytls、trojan）有 `cert_mode`：`acme` / `file`，缺省按 file（旧数据不迁移）。vless / vmess 不加（普通 TLS 未开放，xhttp-h3 只手填）。
+- 带证书的 10 个协议（hysteria2、juicity、socks、http、naive、tuic、anytls、trojan、vless、vmess）有 `cert_mode`：`acme` / `file`，缺省按 file（旧数据不迁移）。vless / vmess 的证书只在普通 TLS（xboard `tls=1`，翻译成内核 `tls=true`，不带 `security`）时用，`UsesCertificate` 与 trojan 同判；校验在 `validate_policy.go` 的 `validateStreamTLS`（要证书来源、`cert_path`/`key_path` 成对、自动申请只在开了 TLS 时有意义；VLESS 的 TLS 不支持 xhttp / xhttp-h3，节点端 `vless.go` Validate 同口径）；Vision 流控在 tcp 上 REALITY 或普通 TLS 都可（`validateVLESSFlow`，面板不自动填）。xhttp-h3 自带 QUIC、证书仍只手填（API 写入），表单不出现。
 - schema 的 `Required` 含 `cert_mode` 与证书路径，只给前端用：被 `show_if` 藏起来的必填不拦保存；后端在 `validate_kernel.go` 按模式校验（`certModeOf`：acme 时填了路径反而报错，取值只认两种）。表单新建默认 acme，路径与 `allow_insecure` 只在 file 时显示（`certModeFields`、`clientTLSFieldsForCertMode`）；acme 不许 `allow_insecure=true`（`takeClientTLSHints`）。
 - `protocol/cert.go`：`UsesCertificate` / `CertMode` / `CertIdentifier`（SNI 否则节点地址）/ `NormalizeCertIdentifier`（与 pdnd `core` 同口径）/ `CertIdentifierProblem`（拦内网与保留 IP、单段名、通配符、内网后缀）/ `ValidateCertIdentity`（service 保存节点时按地址再查）。
 
 ## DNS-01 验证 cert_challenge / dns_provider / dns_env
-- 只在 `cert_mode=acme` 的 8 个协议上有：`cert_challenge`（`http` 缺省 / `dns`）、`dns_provider`（`protocol/cert_dns.go` 的 `DNSProviders`，16 家，键与 pdnd `certs/dnsproviders.go` 一致，对齐门 `check_native_panel_parity.py` 守着）、`dns_env`（JSON 对象：环境变量名 → 密钥）。三个属性由 `withDNSChallenge` 统一补进 schema（含 `Enums` / `PropertyTypes=json` / `SensitiveProperties` / `Hints`），不写进各协议字面量。
+- 只在 `cert_mode=acme` 的 10 个协议上有：`cert_challenge`（`http` 缺省 / `dns`）、`dns_provider`（`protocol/cert_dns.go` 的 `DNSProviders`，16 家，键与 pdnd `certs/dnsproviders.go` 一致，对齐门 `check_native_panel_parity.py` 守着）、`dns_env`（JSON 对象：环境变量名 → 密钥）。三个属性由 `withDNSChallenge` 统一补进 schema（含 `Enums` / `PropertyTypes=json` / `SensitiveProperties` / `Hints`），不写进各协议字面量。
 - 内核校验器是严格解码，不认这三个键：`validateForm` 先 `takeCertChallenge` 剥出来单独校验（同 `takeClientTLSHints`），错误键直接用表单路径。规则：file 模式带它们报错；`dns` 必须选托管商并带齐该托管商某一组必填变量（`dnsCredentialsComplete`，变量名取自 lego v5.5.2 源码）；变量名 `^[A-Z][A-Z0-9_]{0,63}$` 且不是进程级变量（`dnsEnvDenied`，与 pdnd `certs/dnsproviders.go` 同口径），≤16 项、值是 ≤2048 字节的字符串；选 http 时不许带 `dns_provider` / `dns_env`。
 - 证书名字是 IP 时 dns 不可用：`ValidateCertIdentity` 与 `config_docs.go` 都查（`CertDNSProblem`）。
 - `dns_env` 是敏感键（`sensitiveProtocolKey`）：读接口抹掉，`preserveSecrets` 在编辑时补回，但受 `secretGates` 约束——`cert_challenge` 或 `dns_provider` 变了、或不再是 acme，就不补，免得旧凭据被带进 http 或别的托管商。前端 `REDACTED_KEYS` 同步含 `dns_env`。

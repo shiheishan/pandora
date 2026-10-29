@@ -160,7 +160,7 @@ paths:
     `write_buffer_size`、`seed`、`header.type`、`mask` / `mask_password`，或 mask 数组每项的 `type` 与 `settings.password`）。
 - TLS 证书：`cert_mode` 为 `acme` 时要 `cert_identifier`（面板算好的证书名字，域名或 IP，已规整），不许带 `cert_path` / `key_path`；
   否则（`file` 或缺省）`tls`（布尔）为真时要 `cert_path`、`key_path`（节点机上的文件路径）。检查与取证书在 `kernel/inbound_cert.go`，规整口径
-  `core.NormalizeCertIdentifier` 与面板 `protocol.NormalizeCertIdentifier` 必须一致。vless / vmess 的 acme 由面板不开放（普通 TLS 未开放，xhttp-h3 只手填）；内核 `checkInboundCertificate` 本身接受，口径以面板 schema 为准。
+  `core.NormalizeCertIdentifier` 与面板 `protocol.NormalizeCertIdentifier` 必须一致。vless / vmess 的普通 TLS（`tls=true`）面板已开放 acme 与 file 两种来源（vless 的 TLS 只在 tcp / ws / httpupgrade / grpc / mkcp 上，`vless.go` Validate 拒绝 xhttp；xhttp-h3 的证书只手填）。
 - `security`：vless 是 none / reality（TLS 用 `tls` 键）；trojan 是 tls / reality；vmess 里是加密方式。
 - REALITY（`security: reality`）：`dest`、`server_names`、`private_key`、`short_ids`、`max_time_diff`、`xver`。
 - 探测回落 `fallback`：`"host:port"` 字符串（trojan、anytls、naive）。

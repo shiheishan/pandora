@@ -384,10 +384,11 @@ func validateKernelShape(nodeType string, port int, raw json.RawMessage) (int, m
 			ServerMaxHeaderBytes json.RawMessage   `json:"server_max_header_bytes"`
 			CertPath             string            `json:"cert_path"`
 			KeyPath              string            `json:"key_path"`
+			CertMode             string            `json:"cert_mode"`
 
-			// REALITY。它是 TLS 之外的另一条路，也是 vless 目前唯一开放的加密方式：
-			// vless / vmess 的普通 TLS 还没开放（要先支持 file 模式证书路径）；REALITY 借用
-			// 真实站点的握手，服务端只要一对 x25519 密钥，不碰证书。
+			// REALITY。它是 TLS 之外的另一条路：借用真实站点的握手，服务端只要一对
+			// x25519 密钥，不碰证书。普通 TLS（tls=true）要证书，来源同 Trojan：
+			// cert_mode=acme 自动申请，或 cert_path + key_path 手填。
 			Security    string   `json:"security"`
 			Dest        string   `json:"dest"`
 			ServerNames []string `json:"server_names"`
@@ -413,25 +414,23 @@ func validateKernelShape(nodeType string, port int, raw json.RawMessage) (int, m
 			// VMess 没有。
 			Fallback string `json:"fallback"`
 		}
-		// xboard 的 tls 三态里 0 / 2 已在翻译时换成 security；走到这里还是数字的
-		// 只可能是 1（普通 TLS）或乱填的值。先拦下来给一句看得懂的话，否则严格
+		// xboard 的 tls 三态里 0 / 1 / 2 已在翻译时换成 tls 布尔与 security；走到这里
+		// 还是数字的只可能是乱填的值。先拦下来给一句看得懂的话，否则严格
 		// 解码会把它当成「布尔类型不对」，报一长串字段名。
-		if value, numeric := numericTLSValue(raw); numeric {
-			if value == 1 {
-				fields["protocol_config.tls"] = plainTLSNotYetMessage
-			} else {
-				fields["protocol_config.tls"] = "tls 只能是 0（不加密）或 2（REALITY）"
-			}
+		if _, numeric := numericTLSValue(raw); numeric {
+			fields["protocol_config.tls"] = "tls 只能是 0（不加密）、1（普通 TLS）或 2（REALITY，仅 VLESS）"
 			break
 		}
 		if err := decodeStrictProtocolObject(raw, &cfg); err != nil {
 			setProtocolObjectError(fields, err,
 				"仅支持 network、tls、security、dest、server_names、"+
 					"private_key、public_key、short_ids、fingerprint、flow、"+
+					"cert_mode、cert_path、key_path、"+
 					"mtu、tti、uplink_capacity、downlink_capacity、congestion、"+
 					"read_buffer_size、write_buffer_size、mask、mask_password")
 			break
 		}
+		acme := certModeOf(fields, cfg.CertMode, cfg.CertPath, cfg.KeyPath)
 		validateMKCPConfig(fields, cfg.Network, cfg.MTU, cfg.TTI,
 			cfg.UplinkCapacity, cfg.DownlinkCapacity,
 			cfg.ReadBufferSize, cfg.WriteBufferSize)
@@ -449,10 +448,10 @@ func validateKernelShape(nodeType string, port int, raw json.RawMessage) (int, m
 
 		security := strings.ToLower(strings.TrimSpace(cfg.Security))
 		validateFingerprint(fields, cfg.Fingerprint)
+		// REALITY 与普通 TLS 同时开的矛盾由下面单独报；这里只在没选 REALITY 时查证书。
+		plainTLS := cfg.TLS && security != "reality"
+		validateStreamTLS(fields, nodeType, cfg.Network, plainTLS, acme, cfg.CertPath, cfg.KeyPath)
 		if nodeType == "vmess" {
-			if cfg.TLS {
-				fields["protocol_config.tls"] = plainTLSNotYetMessage
-			}
 			if security == "reality" {
 				fields["protocol_config.security"] = "REALITY 目前只支持 vless"
 			} else if security != "" && !containsString([]string{"none", "zero", "aes-128-gcm", "chacha20-poly1305", "auto"}, security) {
@@ -468,15 +467,13 @@ func validateKernelShape(nodeType string, port int, raw json.RawMessage) (int, m
 			}
 			break
 		}
-		validateVLESSFlow(fields, cfg.Flow, cfg.Network, security)
+		validateVLESSFlow(fields, cfg.Flow, cfg.Network, security, plainTLS)
 		// 回落：形状与本机/内网规则同 Trojan，也只在 tcp 承载上生效。
 		validateProbeFallback(fields, cfg.Fallback)
 		validateTrojanFallbackNetwork(fields, cfg.Fallback, cfg.Network)
 		switch security {
 		case "", "none":
-			if cfg.TLS {
-				fields["protocol_config.tls"] = plainTLSNotYetMessage
-			} else {
+			if !cfg.TLS {
 				validatePlaintextStream(fields, cfg.Network)
 			}
 		case "reality":

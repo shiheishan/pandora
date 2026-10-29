@@ -21,8 +21,8 @@ var certIdentifierCGNAT = netip.MustParsePrefix("100.64.0.0/10")
 //	hysteria2、tuic、juicity、naive 总是用；
 //	anytls 总是用（requireAnyTLSCertificate 已要求必须有证书）；
 //	socks、http 在 tls 为 true 时用；
-//	trojan 在 tls 为 true 且 security 不是 reality 时用；
-//	其余协议（含 vless、vmess）一律 false。
+//	trojan、vless、vmess 在 tls 为 true 且 security 不是 reality 时用（vless / vmess 的 xhttp-h3 只手填路径，另算）；
+//	其余协议一律 false。
 func UsesCertificate(nodeType string, kernel map[string]any) bool {
 	canonical := CanonicalType(nodeType)
 	switch canonical {
@@ -30,7 +30,7 @@ func UsesCertificate(nodeType string, kernel map[string]any) bool {
 		return true
 	case "socks", "http":
 		return kernelBoolTrue(kernel["tls"])
-	case "trojan":
+	case "trojan", "vless", "vmess":
 		sec, _ := kernel["security"].(string)
 		if strings.EqualFold(strings.TrimSpace(sec), "reality") {
 			return false

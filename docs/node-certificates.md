@@ -1,11 +1,11 @@
 # 节点入站证书
 
-pdnd 的 TLS 入站（trojan、anytls、naive、hysteria2、tuic、juicity，开了 TLS 的 socks / http，以及 vless / vmess 的 xhttp-h3）都需要一张服务端证书。后台节点表单里「证书来源」二选一：
+pdnd 的 TLS 入站（trojan、anytls、naive、hysteria2、tuic、juicity，开了 TLS 的 socks / http / vless / vmess，以及 vless / vmess 的 xhttp-h3）都需要一张服务端证书。后台节点表单里「证书来源」二选一：
 
 - **自动申请（acme，新建节点的默认）**：节点端自己向 Let's Encrypt 申请并自动续期，见第 1 节。验证方式可选 HTTP-01（缺省，要 80 端口）或 DNS-01（经 DNS 托管商 API，不要 80 端口，见 1.9）。
 - **手填证书路径（file）**：证书由你自己用 certbot / acme.sh 等工具放到节点机上，表单里填路径，见第 2 节。2026-10-20 之前建的节点没有「证书来源」这一项，一律按手填处理，行为不变。
 
-vless / vmess 的普通 TLS 还没开放；它们的 xhttp-h3 只支持手填。
+vless / vmess 也可以选「加密 = 1 · TLS」（普通 TLS），证书来源与上面一样二选一；VLESS 的普通 TLS 支持 tcp、ws、httpupgrade、grpc、mKCP，不支持 xhttp；VMess 另外支持 xhttp。它们的 xhttp-h3 自带 QUIC 加密，仍只支持手填证书（API 写入，表单不出现）。
 
 面板不签发、不下发节点证书：证书在节点机上申请、存放，私钥不离开节点机，面板只收节点端心跳里报的状态。唯一的例外是选了 DNS-01 的节点：面板会保存并下发你填的 DNS 托管商 API 凭据（不是证书，也不是私钥），见 1.9。
 

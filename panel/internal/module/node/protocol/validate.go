@@ -77,10 +77,11 @@ func validateForm(nodeType string, port int, raw json.RawMessage) (int, map[stri
 }
 
 // clientTLSHintProtocols 是 schema 里开放了 tls_settings.server_name /
-// tls_settings.allow_insecure 的协议。vless / vmess 不在里面：它们的普通 TLS
-// 还没开放（tls 只能选 0 或 2），REALITY 的 SNI 走 reality_settings.server_name。
+// tls_settings.allow_insecure 的协议。vless / vmess 只在普通 TLS（tls=1）时用它；
+// REALITY 的 SNI 走 reality_settings.server_name。
 var clientTLSHintProtocols = map[string]bool{
 	"trojan": true, "hysteria2": true, "tuic": true, "anytls": true, "naive": true,
+	"vless": true, "vmess": true,
 }
 
 // takeClientTLSHints 从内核形状里取走客户端 TLS 提示并校验，返回错误字段。

@@ -31,6 +31,7 @@ var utlsOptionLabels = map[string]string{"": "留空（chrome）"}
 
 var showTLS2 = map[string][]string{"tls": {"2"}}
 var showTLS1 = map[string][]string{"tls": {"1"}}
+var showTLSOn = map[string][]string{"tls": {"1", "2"}}
 var showTLSTrue = map[string][]string{"tls": {"true"}}
 var showNetworkTCP = map[string][]string{"network": {"tcp", ""}}
 var showNetworkPath = map[string][]string{"network": {"ws", "httpupgrade", "xhttp", "xhttp-h3"}}
@@ -39,7 +40,7 @@ var showNetworkGRPC = map[string][]string{"network": {"grpc"}}
 var showNetworkXHTTP = map[string][]string{"network": {"xhttp", "xhttp-h3"}}
 var showNetworkWS = map[string][]string{"network": {"ws"}}
 var showNetworkMKCP = map[string][]string{"network": {"mkcp"}}
-var showFlowVLESS = map[string][]string{"tls": {"2"}, "network": {"tcp", ""}}
+var showFlowVLESS = map[string][]string{"tls": {"1", "2"}, "network": {"tcp", ""}}
 var showObfsSalamander = map[string][]string{"obfs.type": {"salamander"}}
 var showMaskAES = map[string][]string{"network": {"mkcp"}, "mask": {"mkcp-aes128gcm"}}
 var showCertModeFile = map[string][]string{"cert_mode": {"file"}}
@@ -196,41 +197,45 @@ func appendAll(dst []FormField, parts ...[]FormField) []FormField {
 
 var protocolForms = map[string]formSpec{
 	"vless": {
-		note: "缺省是 REALITY + tcp + xtls-rprx-vision：目标站与 SNI 已预填常用值（不懂就保持不动），密钥对进到这一步会自动生成；不加密时不能用裸 tcp（保存会被拒绝），要换 ws / httpupgrade / grpc / xhttp 并套 CDN。普通 TLS（tls=1）暂未开放。",
+		note: "缺省是 REALITY + tcp + xtls-rprx-vision：目标站与 SNI 已预填常用值（不懂就保持不动），密钥对进到这一步会自动生成；也可选普通 TLS（1），证书可自动申请或手填；不加密时不能用裸 tcp（保存会被拒绝），要换 ws / httpupgrade / grpc / xhttp 并套 CDN。",
 		fields: appendAll(nil,
 			[]FormField{
 				{Path: "network", Label: "传输方式", Default: "tcp"},
-				{Path: "tls", Label: "加密", Default: 2, OptionLabels: map[string]string{"0": "0 · 不加密", "2": "2 · REALITY"}},
+				{Path: "tls", Label: "加密", Default: 2, OptionLabels: map[string]string{"0": "0 · 不加密", "1": "1 · TLS", "2": "2 · REALITY"}},
 				{Path: "flow", Label: "流控（flow）", Default: "xtls-rprx-vision", ShowIf: showFlowVLESS, OptionLabels: map[string]string{"": "留空"}},
-				{Path: "utls", Label: "uTLS 指纹", ShowIf: showTLS2, OptionLabels: utlsOptionLabels},
+				{Path: "utls", Label: "uTLS 指纹", ShowIf: showTLSOn, OptionLabels: utlsOptionLabels},
 			},
 			realityFields(), transportFields(),
 			[]FormField{{Path: "fallback", Label: "回落地址", ShowIf: showNetworkTCP, Placeholder: "127.0.0.1:80"}},
-			certFields(showTLS1), mkcpFields(), xhttpFields(),
+			certModeFields(showTLS1), clientTLSFieldsForCertMode(showTLS1), mkcpFields(), xhttpFields(),
 		),
 		hints: map[string]string{
-			"tls":       "缺省 2 · REALITY。选 0 · 不加密时传输不能是 tcp，否则保存会被拒绝。",
-			"ws_path":   "旧字段名，与「路径」二选一即可。",
-			"grpc_path": "旧字段名，与 serviceName 二选一即可。",
-			"mask":      "把 UDP 包变成随机字节，盖掉 mKCP 自身的特征。",
+			"tls":                         "缺省 2 · REALITY。选 1 · TLS 要证书（自动申请或手填）且传输不能是 xhttp；选 0 · 不加密时传输不能是 tcp，否则保存会被拒绝。",
+			"ws_path":                     "旧字段名，与「路径」二选一即可。",
+			"grpc_path":                   "旧字段名，与 serviceName 二选一即可。",
+			"mask":                        "把 UDP 包变成随机字节，盖掉 mKCP 自身的特征。",
+			"tls_settings.server_name":    "只进订阅，告诉客户端握手用的域名。",
+			"tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
 		},
 	},
 	"vmess": {
-		note: "VMess 不能开 TLS：建议用 ws / httpupgrade / grpc / xhttp 并套 CDN 或 TLS 反代；裸 tcp 能保存，但特征明显、容易被识别封锁。",
+		note: "VMess 自带加密，不开 TLS 也能用：建议用 ws / httpupgrade / grpc / xhttp 并套 CDN 或 TLS 反代；裸 tcp 能保存，但特征明显、容易被识别封锁。要节点自己带 TLS，加密选 1 · TLS，证书可自动申请或手填。",
 		fields: appendAll(nil,
 			[]FormField{
 				{Path: "network", Label: "传输方式"},
-				{Path: "tls", Label: "加密", Default: 0, OptionLabels: map[string]string{"0": "0 · 不加密"}},
+				{Path: "tls", Label: "加密", Default: 0, OptionLabels: map[string]string{"0": "0 · 不加密", "1": "1 · TLS"}},
 				{Path: "security", Label: "加密方式", OptionLabels: map[string]string{"": "默认"}},
-				{Path: "utls", Label: "uTLS 指纹", Advanced: true, OptionLabels: utlsOptionLabels},
+				{Path: "utls", Label: "uTLS 指纹", Advanced: true, ShowIf: showTLS1, OptionLabels: utlsOptionLabels},
 			},
-			transportFields(), certFields(showTLS1), mkcpFields(), xhttpFields(),
+			transportFields(), certModeFields(showTLS1), clientTLSFieldsForCertMode(showTLS1), mkcpFields(), xhttpFields(),
 		),
 		hints: map[string]string{
-			"tls":       "VMess 不支持 REALITY，只有这一个选项。",
-			"ws_path":   "旧字段名，与「路径」二选一即可。",
-			"grpc_path": "旧字段名，与 serviceName 二选一即可。",
-			"mask":      "把 UDP 包变成随机字节，盖掉 mKCP 自身的特征。",
+			"tls":                         "VMess 不支持 REALITY，只有 0 · 不加密 与 1 · TLS 两项；选 1 · TLS 要证书（自动申请或手填）。",
+			"ws_path":                     "旧字段名，与「路径」二选一即可。",
+			"grpc_path":                   "旧字段名，与 serviceName 二选一即可。",
+			"mask":                        "把 UDP 包变成随机字节，盖掉 mKCP 自身的特征。",
+			"tls_settings.server_name":    "只进订阅，告诉客户端握手用的域名。",
+			"tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
 		},
 	},
 	"trojan": {

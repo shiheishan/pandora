@@ -199,29 +199,20 @@ func applyKernelShapeFixups(nodeType string, cfg map[string]any) {
 		// xboard 的 tls 是三态整数：0 不加密、1 普通 TLS、2 REALITY。
 		// 我们内核这边由 security 枚举表达，tls 是个独立的布尔。
 		//
-		// 关键约束：vless / vmess 的普通 TLS 还没开放，校验器拒绝 tls=1
-		// （plainTLSNotYetMessage）；面板不签发节点证书，要开得先让它们收 file 模式的
-		// cert_path / key_path。所以 2 映射出来的是 security=reality 而**不是** tls=true，
-		// 映射反了会被自己的校验器拒掉。
+		// 关键约束：2 映射出来的是 security=reality 而**不是** tls=true（REALITY 与普通
+		// TLS 互斥，映射反了会被自己的校验器拒掉）；1 映射成普通 TLS 的布尔 tls=true。
 		//
-		// vless/vmess 映射完把 tls 键删掉，不留一个 tls:false。现网 4 个在役
+		// vless/vmess 的 0 / 2 映射完把 tls 键删掉，不留一个 tls:false。现网 4 个在役
 		// vless 节点存的就是「只有 security、没有 tls」，补一个 false 会改变
 		// 下发内容，也就没法再断言这次改名对数据面完全无影响。Trojan 的旧
 		// 校验器要求显式布尔值，因此在上面的分支保留 tls=false/true。
-		//
-		// 对 vless/vmess，1 原样透传不做映射：现网只有 5 个已退役节点是这个
-		// 值，永远不会被下发；而新写入会在校验那层被挡住并提示改用 REALITY。
-		// 在这里悄悄把它改成别的值，等于替用户做了一个他没要求、也看不见的
-		// 决定。Trojan 则把 1 明确翻成普通 TLS 的布尔 true（见上方分支）。
 		if raw, ok := cfg["tls"]; ok && isNumeric(raw) {
 			switch asInt(raw) {
 			case 1:
-				if nodeType == "trojan" {
-					if _, has := cfg["security"]; !has {
-						cfg["security"] = "none"
-					}
-					cfg["tls"] = true
+				if _, has := cfg["security"]; nodeType == "trojan" && !has {
+					cfg["security"] = "none"
 				}
+				cfg["tls"] = true
 			case 2:
 				if _, has := cfg["security"]; !has {
 					cfg["security"] = "reality"

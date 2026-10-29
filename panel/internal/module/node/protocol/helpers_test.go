@@ -313,8 +313,11 @@ func TestHelperKernelConfigShapeFixups(t *testing.T) {
 		t.Fatalf("vless tls2: %#v", got)
 	}
 	got = KernelConfig("vless", map[string]any{"tls": float64(1)})
-	if got["tls"] != float64(1) {
-		t.Fatalf("vless tls1 passthrough: %#v", got)
+	if got["tls"] != true {
+		t.Fatalf("vless tls1 should translate to plain TLS (tls=true): %#v", got)
+	}
+	if _, has := got["security"]; has {
+		t.Fatalf("vless tls1 must not invent a security key: %#v", got)
 	}
 	got = KernelConfig("vless", map[string]any{"tls": true})
 	if got["tls"] != true {

@@ -399,10 +399,9 @@ func TestEdgeValidateVLESSVMessStream(t *testing.T) {
 	_, f = validateKernelShape("vmess", 443, json.RawMessage(`{"network":"xhttp-h3","security":"auto"}`))
 	edgeMustField(t, f, "protocol_config.cert_path")
 
+	// 普通 TLS 要证书：没来源就报 cert_path，给了自动申请或成对路径才过
 	_, f = validateKernelShape("vmess", 443, json.RawMessage(`{"network":"tcp","tls":true,"security":"auto"}`))
-	if f["protocol_config.tls"] != plainTLSNotYetMessage {
-		t.Fatalf("vmess tls=true: fields=%#v", f)
-	}
+	edgeMustField(t, f, "protocol_config.cert_path")
 
 	_, f = validateKernelShape("vmess", 443, json.RawMessage(`{"network":"tcp","tls":false,"security":"reality"}`))
 	edgeMustField(t, f, "protocol_config.security")
@@ -417,9 +416,7 @@ func TestEdgeValidateVLESSVMessStream(t *testing.T) {
 	edgeMustField(t, f, "protocol_config.fallback")
 
 	_, f = Validate("vless", 443, json.RawMessage(`{"network":"ws","tls":1}`))
-	if f["protocol_config.tls"] != plainTLSNotYetMessage {
-		t.Fatalf("vless tls=1: fields=%#v", f)
-	}
+	edgeMustField(t, f, "protocol_config.cert_path")
 
 	_, f = Validate("vless", 443, json.RawMessage(`{"network":"ws","tls":3}`))
 	edgeMustField(t, f, "protocol_config.tls")

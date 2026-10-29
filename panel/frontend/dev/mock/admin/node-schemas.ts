@@ -2119,9 +2119,41 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "reality_settings.public_key",
         "reality_settings.short_id",
         "flow",
-        "fallback"
+        "fallback",
+        "cert_mode",
+        "tls_settings.server_name",
+        "tls_settings.allow_insecure",
+        "cert_challenge",
+        "dns_provider",
+        "dns_env"
       ],
       "enums": {
+        "cert_challenge": [
+          "http",
+          "dns"
+        ],
+        "cert_mode": [
+          "acme",
+          "file"
+        ],
+        "dns_provider": [
+          "alidns",
+          "bunny",
+          "cloudflare",
+          "desec",
+          "digitalocean",
+          "duckdns",
+          "gandi",
+          "godaddy",
+          "hetzner",
+          "namecheap",
+          "namesilo",
+          "netlify",
+          "ovh",
+          "porkbun",
+          "tencentcloud",
+          "vultr"
+        ],
         "flow": [
           "xtls-rprx-vision",
           "xtls-rprx-vision-udp443"
@@ -2156,6 +2188,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
         ],
         "tls": [
           "0",
+          "1",
           "2"
         ],
         "uplink_data_placement": [
@@ -2182,6 +2215,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
       },
       "property_types": {
         "congestion": "boolean",
+        "dns_env": "json",
         "downlink_capacity": "number",
         "headers": "json",
         "mtu": "number",
@@ -2194,6 +2228,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "sc_stream_up_server_secs": "json",
         "server_max_header_bytes": "number",
         "tls": "number",
+        "tls_settings.allow_insecure": "boolean",
         "tti": "number",
         "uplink_capacity": "number",
         "uplink_chunk_size": "json",
@@ -2201,23 +2236,30 @@ export const NODE_PROTOCOL_SCHEMAS = {
       },
       "sensitive_properties": [
         "private_key",
-        "mask_password"
+        "mask_password",
+        "dns_env"
       ],
       "hints": {
+        "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
+        "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
+        "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
+        "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "fallback": "选填，host:port。回落目标是一个明文 HTTP 站点，认证失败的探测会被转过去，让节点看起来像个普通网站；可以填本机（如 127.0.0.1:80 的本机 nginx），不能填内网地址。留空时回一个中性的 404 页面。只在 tcp 传输上生效。",
-        "flow": "REALITY + tcp 时用 xtls-rprx-vision（默认）；其它传输必须留空。",
+        "flow": "REALITY + tcp 时用 xtls-rprx-vision（默认）；普通 TLS + tcp 也可用；其它传输必须留空。",
         "grpc_path": "旧字段名，与 serviceName 二选一即可。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
         "mask": "把 UDP 包变成随机字节，盖掉 mKCP 自身的特征。",
         "reality_settings.dest": "借用握手的真实公网站点，域名:端口，例如 www.apple.com:443；dest 需支持 TLS 1.3 + X25519。不能填 IP、localhost 或内网域名。",
         "reality_settings.server_name": "可填多个，用逗号分隔；每个用户的订阅按固定规则分到其中一个，分散特征。",
         "reality_settings.short_id": "必填，可填多个（逗号分隔），每个不超过 16 位十六进制；每个用户的订阅分到其中一个。",
-        "tls": "缺省 2 · REALITY。选 0 · 不加密时传输不能是 tcp，否则保存会被拒绝。",
+        "tls": "缺省 2 · REALITY。选 1 · TLS 要证书（自动申请或手填）且传输不能是 xhttp；选 0 · 不加密时传输不能是 tcp，否则保存会被拒绝。",
+        "tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
+        "tls_settings.server_name": "只进订阅，告诉客户端握手用的域名。",
         "utls": "客户端模仿的浏览器 TLS 指纹，订阅三种格式都会下发；留空按 chrome。",
         "ws_path": "旧字段名，与「路径」二选一即可。"
       },
-      "note": "缺省是 REALITY + tcp + xtls-rprx-vision：目标站与 SNI 已预填常用值（不懂就保持不动），密钥对进到这一步会自动生成；不加密时不能用裸 tcp（保存会被拒绝），要换 ws / httpupgrade / grpc / xhttp 并套 CDN。普通 TLS（tls=1）暂未开放。",
+      "note": "缺省是 REALITY + tcp + xtls-rprx-vision：目标站与 SNI 已预填常用值（不懂就保持不动），密钥对进到这一步会自动生成；也可选普通 TLS（1），证书可自动申请或手填；不加密时不能用裸 tcp（保存会被拒绝），要换 ws / httpupgrade / grpc / xhttp 并套 CDN。",
       "fields": [
         {
           "path": "network",
@@ -2230,6 +2272,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "default": 2,
           "option_labels": {
             "0": "0 · 不加密",
+            "1": "1 · TLS",
             "2": "2 · REALITY"
           }
         },
@@ -2242,6 +2285,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
               ""
             ],
             "tls": [
+              "1",
               "2"
             ]
           },
@@ -2255,6 +2299,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "label": "uTLS 指纹",
           "show_if": {
             "tls": [
+              "1",
               "2"
             ]
           },
@@ -2391,10 +2436,97 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "placeholder": "127.0.0.1:80"
         },
         {
+          "path": "cert_mode",
+          "label": "证书来源",
+          "show_if": {
+            "tls": [
+              "1"
+            ]
+          },
+          "default": "acme",
+          "option_labels": {
+            "acme": "自动申请（Let's Encrypt）",
+            "file": "手填证书路径"
+          }
+        },
+        {
+          "path": "cert_challenge",
+          "label": "验证方式",
+          "show_if": {
+            "cert_mode": [
+              "acme"
+            ],
+            "tls": [
+              "1"
+            ]
+          },
+          "default": "http",
+          "option_labels": {
+            "": "默认（HTTP-01）",
+            "dns": "DNS-01（托管商 API，免 80 端口）",
+            "http": "HTTP-01（要 80 端口）"
+          }
+        },
+        {
+          "path": "dns_provider",
+          "label": "DNS 托管商",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ],
+            "tls": [
+              "1"
+            ]
+          },
+          "option_labels": {
+            "": "请选择托管商",
+            "alidns": "阿里云 DNS",
+            "bunny": "Bunny",
+            "cloudflare": "Cloudflare",
+            "desec": "deSEC",
+            "digitalocean": "DigitalOcean",
+            "duckdns": "DuckDNS",
+            "gandi": "Gandi",
+            "godaddy": "GoDaddy",
+            "hetzner": "Hetzner",
+            "namecheap": "Namecheap",
+            "namesilo": "NameSilo",
+            "netlify": "Netlify",
+            "ovh": "OVH",
+            "porkbun": "Porkbun",
+            "tencentcloud": "腾讯云 DNSPod",
+            "vultr": "Vultr"
+          }
+        },
+        {
+          "path": "dns_env",
+          "label": "托管商凭据",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ],
+            "tls": [
+              "1"
+            ]
+          },
+          "placeholder": "{\"CLOUDFLARE_DNS_API_TOKEN\":\"...\"}"
+        },
+        {
           "path": "cert_path",
           "label": "证书路径",
           "show_if": {
-            "tls": []
+            "cert_mode": [
+              "file"
+            ],
+            "tls": [
+              "1"
+            ]
           },
           "placeholder": "/etc/pandora-native/certs/example.com/fullchain.pem"
         },
@@ -2402,9 +2534,36 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "path": "key_path",
           "label": "私钥路径",
           "show_if": {
-            "tls": []
+            "cert_mode": [
+              "file"
+            ],
+            "tls": [
+              "1"
+            ]
           },
           "placeholder": "/etc/pandora-native/certs/example.com/privkey.pem"
+        },
+        {
+          "path": "tls_settings.server_name",
+          "label": "客户端 SNI",
+          "show_if": {
+            "tls": [
+              "1"
+            ]
+          },
+          "placeholder": "example.com"
+        },
+        {
+          "path": "tls_settings.allow_insecure",
+          "label": "允许不安全证书",
+          "show_if": {
+            "cert_mode": [
+              "file"
+            ],
+            "tls": [
+              "1"
+            ]
+          }
         },
         {
           "path": "mask",
@@ -2699,9 +2858,41 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "write_buffer_size",
         "mask",
         "mask_password",
-        "security"
+        "security",
+        "cert_mode",
+        "tls_settings.server_name",
+        "tls_settings.allow_insecure",
+        "cert_challenge",
+        "dns_provider",
+        "dns_env"
       ],
       "enums": {
+        "cert_challenge": [
+          "http",
+          "dns"
+        ],
+        "cert_mode": [
+          "acme",
+          "file"
+        ],
+        "dns_provider": [
+          "alidns",
+          "bunny",
+          "cloudflare",
+          "desec",
+          "digitalocean",
+          "duckdns",
+          "gandi",
+          "godaddy",
+          "hetzner",
+          "namecheap",
+          "namesilo",
+          "netlify",
+          "ovh",
+          "porkbun",
+          "tencentcloud",
+          "vultr"
+        ],
         "mode": [
           "auto",
           "packet-up",
@@ -2738,7 +2929,8 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "cookie"
         ],
         "tls": [
-          "0"
+          "0",
+          "1"
         ],
         "uplink_data_placement": [
           "body",
@@ -2764,6 +2956,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
       },
       "property_types": {
         "congestion": "boolean",
+        "dns_env": "json",
         "downlink_capacity": "number",
         "headers": "json",
         "mtu": "number",
@@ -2774,21 +2967,31 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "sc_stream_up_server_secs": "json",
         "server_max_header_bytes": "number",
         "tls": "number",
+        "tls_settings.allow_insecure": "boolean",
         "tti": "number",
         "uplink_capacity": "number",
         "uplink_chunk_size": "json",
         "write_buffer_size": "number"
       },
+      "sensitive_properties": [
+        "dns_env"
+      ],
       "hints": {
+        "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
+        "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
+        "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
+        "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "grpc_path": "旧字段名，与 serviceName 二选一即可。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
         "mask": "把 UDP 包变成随机字节，盖掉 mKCP 自身的特征。",
-        "network": "VMess 不能开 TLS：建议用 ws / httpupgrade / grpc / xhttp 并套 CDN 或 TLS 反代；裸 tcp 能保存，但特征明显、容易被识别封锁。",
-        "tls": "VMess 不支持 REALITY，只有这一个选项。",
+        "network": "VMess 不开 TLS 时：建议用 ws / httpupgrade / grpc / xhttp 并套 CDN 或 TLS 反代；裸 tcp 能保存，但特征明显、容易被识别封锁。选 1 · 普通 TLS 后由节点自己带证书。",
+        "tls": "VMess 不支持 REALITY，只有 0 · 不加密 与 1 · TLS 两项；选 1 · TLS 要证书（自动申请或手填）。",
+        "tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
+        "tls_settings.server_name": "只进订阅，告诉客户端握手用的域名。",
         "ws_path": "旧字段名，与「路径」二选一即可。"
       },
-      "note": "VMess 不能开 TLS：建议用 ws / httpupgrade / grpc / xhttp 并套 CDN 或 TLS 反代；裸 tcp 能保存，但特征明显、容易被识别封锁。",
+      "note": "VMess 自带加密，不开 TLS 也能用：建议用 ws / httpupgrade / grpc / xhttp 并套 CDN 或 TLS 反代；裸 tcp 能保存，但特征明显、容易被识别封锁。要节点自己带 TLS，加密选 1 · TLS，证书可自动申请或手填。",
       "fields": [
         {
           "path": "network",
@@ -2799,7 +3002,8 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "label": "加密",
           "default": 0,
           "option_labels": {
-            "0": "0 · 不加密"
+            "0": "0 · 不加密",
+            "1": "1 · TLS"
           }
         },
         {
@@ -2813,6 +3017,11 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "path": "utls",
           "label": "uTLS 指纹",
           "advanced": true,
+          "show_if": {
+            "tls": [
+              "1"
+            ]
+          },
           "option_labels": {
             "": "留空（chrome）"
           }
@@ -2885,10 +3094,97 @@ export const NODE_PROTOCOL_SCHEMAS = {
           }
         },
         {
+          "path": "cert_mode",
+          "label": "证书来源",
+          "show_if": {
+            "tls": [
+              "1"
+            ]
+          },
+          "default": "acme",
+          "option_labels": {
+            "acme": "自动申请（Let's Encrypt）",
+            "file": "手填证书路径"
+          }
+        },
+        {
+          "path": "cert_challenge",
+          "label": "验证方式",
+          "show_if": {
+            "cert_mode": [
+              "acme"
+            ],
+            "tls": [
+              "1"
+            ]
+          },
+          "default": "http",
+          "option_labels": {
+            "": "默认（HTTP-01）",
+            "dns": "DNS-01（托管商 API，免 80 端口）",
+            "http": "HTTP-01（要 80 端口）"
+          }
+        },
+        {
+          "path": "dns_provider",
+          "label": "DNS 托管商",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ],
+            "tls": [
+              "1"
+            ]
+          },
+          "option_labels": {
+            "": "请选择托管商",
+            "alidns": "阿里云 DNS",
+            "bunny": "Bunny",
+            "cloudflare": "Cloudflare",
+            "desec": "deSEC",
+            "digitalocean": "DigitalOcean",
+            "duckdns": "DuckDNS",
+            "gandi": "Gandi",
+            "godaddy": "GoDaddy",
+            "hetzner": "Hetzner",
+            "namecheap": "Namecheap",
+            "namesilo": "NameSilo",
+            "netlify": "Netlify",
+            "ovh": "OVH",
+            "porkbun": "Porkbun",
+            "tencentcloud": "腾讯云 DNSPod",
+            "vultr": "Vultr"
+          }
+        },
+        {
+          "path": "dns_env",
+          "label": "托管商凭据",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ],
+            "tls": [
+              "1"
+            ]
+          },
+          "placeholder": "{\"CLOUDFLARE_DNS_API_TOKEN\":\"...\"}"
+        },
+        {
           "path": "cert_path",
           "label": "证书路径",
           "show_if": {
-            "tls": []
+            "cert_mode": [
+              "file"
+            ],
+            "tls": [
+              "1"
+            ]
           },
           "placeholder": "/etc/pandora-native/certs/example.com/fullchain.pem"
         },
@@ -2896,9 +3192,36 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "path": "key_path",
           "label": "私钥路径",
           "show_if": {
-            "tls": []
+            "cert_mode": [
+              "file"
+            ],
+            "tls": [
+              "1"
+            ]
           },
           "placeholder": "/etc/pandora-native/certs/example.com/privkey.pem"
+        },
+        {
+          "path": "tls_settings.server_name",
+          "label": "客户端 SNI",
+          "show_if": {
+            "tls": [
+              "1"
+            ]
+          },
+          "placeholder": "example.com"
+        },
+        {
+          "path": "tls_settings.allow_insecure",
+          "label": "允许不安全证书",
+          "show_if": {
+            "cert_mode": [
+              "file"
+            ],
+            "tls": [
+              "1"
+            ]
+          }
         },
         {
           "path": "mask",

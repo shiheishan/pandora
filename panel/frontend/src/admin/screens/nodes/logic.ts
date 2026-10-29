@@ -541,19 +541,20 @@ export function withRealityKeypair(values: FormValues, k: { private_key: string;
 export const realityKeypairToast = (keptShortId: boolean) =>
   keptShortId ? '已生成 REALITY 密钥对，short_id 保留你填的值；私钥保存后不再回显' : '已生成 REALITY 密钥对，私钥保存后不再回显'
 
-/** VLESS 的 Vision 流控：只有 REALITY + tcp 能用（后端 validateVLESSFlow） */
+/** VLESS 的 Vision 流控：只有 tcp 上的 REALITY 或普通 TLS 能用（后端 validateVLESSFlow） */
 export const VISION_FLOW = 'xtls-rprx-vision'
-const visionEligible = (nodeType: string, v: FormValues) => nodeType === 'vless' && v.tls === '2' && (v.network || 'tcp') === 'tcp'
+const visionAllowed = (nodeType: string, v: FormValues) => nodeType === 'vless' && (v.tls === '1' || v.tls === '2') && (v.network || 'tcp') === 'tcp'
 
 /**
  * 改了一个协议字段之后的联动默认值。只在 tls / network 变化时动 flow，管理员手动清空的 flow 不会被填回去：
  * - 进入 VLESS + REALITY + tcp 且 flow 为空：默认 xtls-rprx-vision（TLS-in-TLS 特征的缓解，主流客户端都支持）；
- * - 离开这个组合且 flow 是 Vision 系：清空，否则后端 422（Vision 挂在 grpc / ws 上客户端直接报错）
+ *   普通 TLS + tcp 也允许 Vision，但不替管理员选；
+ * - 离开允许 Vision 的组合且 flow 是 Vision 系：清空，否则后端 422（Vision 挂在 grpc / ws 上客户端直接报错）
  */
 export function withProtocolDefaults(nodeType: string, changedPath: string, next: FormValues): FormValues {
   if (nodeType !== 'vless' || (changedPath !== 'tls' && changedPath !== 'network')) return next
   const flow = next.flow ?? ''
-  if (visionEligible(nodeType, next)) return flow ? next : { ...next, flow: VISION_FLOW }
+  if (visionAllowed(nodeType, next)) return flow || next.tls !== '2' ? next : { ...next, flow: VISION_FLOW }
   return flow.startsWith(VISION_FLOW) ? { ...next, flow: '' } : next
 }
 
@@ -563,9 +564,12 @@ const CDN_NETWORKS = new Set(['ws', 'httpupgrade', 'grpc', 'xhttp'])
 /** 协议表单顶部的提示（不是错误，错误以后端 422 为准） */
 export function protocolNotices(nodeType: string, v: FormValues): string[] {
   if (nodeType !== 'vless' && nodeType !== 'vmess') return []
+  const network = v.network || 'tcp'
+  if (nodeType === 'vless' && v.tls === '1' && (network === 'xhttp' || network === 'xhttp-h3')) {
+    return ['VLESS 的普通 TLS 不支持 xhttp 传输，保存会被拒绝：请换 tcp / ws / httpupgrade / grpc，或改用 2 · REALITY']
+  }
   const plain = (v.tls ?? '') === '' || v.tls === '0'
   if (!plain) return []
-  const network = v.network || 'tcp'
   if (network === 'tcp' && nodeType === 'vmess') return ['VMess 裸 tcp 特征明显、容易被识别封锁：建议改用 VLESS REALITY，或换 ws / grpc 等传输套 CDN']
   if (network === 'tcp') return ['不加密的裸 tcp 就是明文代理，保存会被拒绝：VLESS 请选 2 · REALITY，或换 ws / httpupgrade / grpc / xhttp 并套 CDN']
   if (CDN_NETWORKS.has(network)) return ['不加密：需要套 CDN 或 TLS 反代后再给用户用，否则 UUID 和流量在线路上明文可见']

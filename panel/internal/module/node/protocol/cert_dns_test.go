@@ -52,7 +52,7 @@ func TestValidateDNSChallengeRejected(t *testing.T) {
 		{"缺省证书来源按手填，也不能带", "hysteria2", `{"cert_path":"` + testCertPath + `","key_path":"` + testKeyPath + `",` + cfDNS + `}`, "protocol_config.cert_challenge"},
 		{"HTTP-01 不许带托管商", "hysteria2", `{"cert_mode":"acme","cert_challenge":"http","dns_provider":"cloudflare"}`, "protocol_config.dns_provider"},
 		{"缺省验证方式也不许带凭据", "hysteria2", `{"cert_mode":"acme","dns_env":{"CLOUDFLARE_DNS_API_TOKEN":"t"}}`, "protocol_config.dns_provider"},
-		{"vless 没有服务端证书", "vless", `{"network":"ws","tls":0,` + cfDNS + `}`, "protocol_config.cert_challenge"},
+		{"vless 不加密没有证书来源", "vless", `{"network":"ws","tls":0,` + cfDNS + `}`, "protocol_config.cert_challenge"},
 		{"shadowsocks 没有证书", "shadowsocks", `{"cipher":"aes-128-gcm",` + cfDNS + `}`, "protocol_config.cert_challenge"},
 	}
 	for _, tc := range cases {
@@ -122,7 +122,7 @@ func TestRedactDropsDNSEnv(t *testing.T) {
 
 func TestDNSChallengeSchemaWiring(t *testing.T) {
 	certProtocols := map[string]bool{}
-	for _, name := range []string{"hysteria2", "tuic", "juicity", "anytls", "naive", "trojan", "socks", "http"} {
+	for _, name := range []string{"hysteria2", "tuic", "juicity", "anytls", "naive", "trojan", "socks", "http", "vless", "vmess"} {
 		certProtocols[name] = true
 	}
 	for _, s := range Schemas() {

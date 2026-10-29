@@ -237,11 +237,11 @@ func takeCertChallenge(nodeType string, kernelShape map[string]any) (fields map[
 	return fields, true
 }
 
-// certModeAllowsChallenge 报告这个协议是否可能用到证书（不看 tls 开关）：socks、http、trojan 的 UsesCertificate 取决于 tls，
+// certModeAllowsChallenge 报告这个协议是否可能用到证书（不看 tls 开关）：socks、http、trojan、vless、vmess 的 UsesCertificate 取决于 tls，
 // 但管理员先填验证方式、后开 TLS 的顺序是合理的，校验不该因此拒绝。
 func certModeAllowsChallenge(nodeType string) bool {
 	switch nodeType {
-	case "hysteria2", "tuic", "juicity", "naive", "anytls", "socks", "http", "trojan":
+	case "hysteria2", "tuic", "juicity", "naive", "anytls", "socks", "http", "trojan", "vless", "vmess":
 		return true
 	}
 	return false

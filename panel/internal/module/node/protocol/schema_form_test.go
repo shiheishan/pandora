@@ -87,11 +87,12 @@ func TestSchemaFormSpotChecks(t *testing.T) {
 	socks := byType["socks"]
 	assertFieldShowIf(t, socks, "cert_mode", map[string][]string{"tls": {"true"}})
 
-	if findField(vless, "cert_mode") != nil {
-		t.Fatal("vless 不应有 cert_mode 字段")
-	}
-	if vless.Enums["cert_mode"] != nil {
-		t.Fatal("vless 不应有 cert_mode 枚举")
+	// vless / vmess 的普通 TLS（tls=1）才出现证书来源，REALITY 与不加密时藏起来
+	assertFieldShowIf(t, vless, "cert_mode", map[string][]string{"tls": {"1"}})
+	assertFieldShowIf(t, vless, "cert_path", map[string][]string{"tls": {"1"}, "cert_mode": {"file"}})
+	assertFieldShowIf(t, vless, "tls_settings.server_name", map[string][]string{"tls": {"1"}})
+	if !enumAllowed(vless, "cert_mode", "acme") || !enumAllowed(vless, "tls", "1") {
+		t.Fatal("vless 应能选自动申请与普通 TLS")
 	}
 
 	certModeTypes := []string{"hysteria2", "juicity", "socks", "http", "naive", "tuic", "anytls", "trojan"}

@@ -344,6 +344,33 @@ describe('protocol form', () => {
     expect(protocolNotices('vless', { tls: '0', network: 'ws' })[0]).toContain('需要套 CDN 或 TLS')
   })
 
+  it('VLESS / VMess plain TLS: certificate fields follow tls=1, Vision is allowed but not auto-filled', () => {
+    for (const nodeType of ['vless', 'vmess']) {
+      const fields = protocolFields(schemaOf(nodeType))
+      const tls = fields.find((f) => f.path === 'tls')!
+      expect(tls.options).toContain('1')
+      const mode = fields.find((f) => f.path === 'cert_mode')!
+      expect(mode.options).toEqual(['acme', 'file'])
+      expect(fieldVisible(mode, { tls: '1' })).toBe(true)
+      expect(fieldVisible(mode, { tls: '0' })).toBe(false)
+      expect(fieldVisible(mode, { tls: '2' })).toBe(false)
+      const dns = fields.find((f) => f.path === 'dns_env')!
+      expect(fieldVisible(dns, { tls: '1', cert_mode: 'acme', cert_challenge: 'dns' })).toBe(true)
+      expect(fieldVisible(dns, { tls: '0', cert_mode: 'acme', cert_challenge: 'dns' })).toBe(false)
+    }
+    expect(schemaOf('vmess').enums?.tls).toEqual(['0', '1'])
+    // tls=1 + tcp：Vision 允许，但不自动填；换到 ws 才清掉
+    expect(withProtocolDefaults('vless', 'tls', { tls: '1', network: 'tcp', flow: '' }).flow).toBe('')
+    expect(withProtocolDefaults('vless', 'tls', { tls: '1', network: 'tcp', flow: VISION_FLOW }).flow).toBe(VISION_FLOW)
+    expect(withProtocolDefaults('vless', 'network', { tls: '1', network: 'ws', flow: VISION_FLOW }).flow).toBe('')
+    expect(withProtocolDefaults('vless', 'tls', { tls: '2', network: 'tcp', flow: '' }).flow).toBe(VISION_FLOW)
+    expect(protocolNotices('vless', { tls: '1', network: 'xhttp' })[0]).toContain('不支持 xhttp')
+    expect(protocolNotices('vless', { tls: '1', network: 'ws' })).toEqual([])
+    const flow = protocolFields(schemaOf('vless')).find((f) => f.path === 'flow')!
+    expect(fieldVisible(flow, { tls: '1', network: 'tcp' })).toBe(true)
+    expect(fieldVisible(flow, { tls: '0', network: 'tcp' })).toBe(false)
+  })
+
   it('toFormValues defaults missing cert_mode to file for legacy configs', () => {
     const fields: ProtocolField[] = [
       {

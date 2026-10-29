@@ -191,14 +191,14 @@ func stableSchemas() []Schema {
 				"reality_settings.private_key", "reality_settings.public_key",
 				"reality_settings.short_id", "flow",
 				// 认证失败的回落目标；pdnd 只在 tcp 承载（REALITY / TLS / 明文）上读。
-				"fallback"),
+				"fallback",
+				// 普通 TLS（tls=1）的证书来源与给客户端的 SNI、跳过证书校验，同 Trojan。
+				"cert_mode", "tls_settings.server_name", "tls_settings.allow_insecure"),
 			Enums: map[string][]string{
 				"network": append([]string(nil), streamNetworks...),
-				// xboard 的三态。1（普通 TLS）暂时不给选：vless / vmess 的普通 TLS 还没开放
-				// （校验器回 plainTLSNotYetMessage），放出来只会让人填完保存失败。
-				// 面板不签发节点证书，要开得先让这两个协议像 trojan 一样收 file 模式的
-				// cert_path / key_path（docs/node-certificates.md），校验、翻译、渲染一起放开。
-				"tls":                   {"0", "2"},
+				// xboard 的三态：0 不加密、1 普通 TLS（要证书，来源同 Trojan）、2 REALITY。
+				"tls":                   {"0", "1", "2"},
+				"cert_mode":             {"acme", "file"},
 				"flow":                  append([]string(nil), vlessFlows...),
 				"utls":                  append([]string(nil), utlsFingerprints...),
 				"mode":                  {"auto", "packet-up", "stream-up", "stream-one", "stream-down"},
@@ -207,24 +207,24 @@ func stableSchemas() []Schema {
 				"uplink_data_placement": {"body", "query", "header", "cookie"},
 				"uplink_http_method":    {"GET", "POST"},
 			},
-			PropertyTypes: withRealityListTypes(cloneStringMap(streamPropertyTypes)),
+			PropertyTypes: withTLSSettingsTypes(withRealityListTypes(cloneStringMap(streamPropertyTypes))),
 			// private_key 会被 Redact 从读接口里抹掉，
 			// 后台只能写不能回显 —— 和其它密钥一个待遇。
 			SensitiveProperties: []string{"private_key", "mask_password"},
-			Hints: withCertHints(withRealityHints(map[string]string{
-				"flow":     "REALITY + tcp 时用 xtls-rprx-vision（默认）；其它传输必须留空。",
+			Hints: withCertModeHints(withRealityHints(map[string]string{
+				"flow":     "REALITY + tcp 时用 xtls-rprx-vision（默认）；普通 TLS + tcp 也可用；其它传输必须留空。",
 				"utls":     utlsHint,
 				"fallback": fallbackHint + "只在 tcp 传输上生效。",
 			}))},
 		{NodeType: "vmess", Version: 1, Status: "stable",
 			AllowedProperties: append([]string(nil), append(streamProperties,
-				"security")...),
+				"security", "cert_mode", "tls_settings.server_name", "tls_settings.allow_insecure")...),
 			Enums: map[string][]string{
 				"network": append([]string(nil), streamNetworks...),
-				// VMess 不支持 REALITY，所以只有 0 一个可选值。留着这个下拉
-				// 而不是把字段藏掉：藏掉之后照 xboard 教程填的人会以为漏了
-				// 什么，摆在那里显示只有一个选项，一眼就知道是不支持。
-				"tls":                   {"0"},
+				// VMess 不支持 REALITY，所以只有 0（不加密）与 1（普通 TLS）。没有 2 的下拉项：
+				// 选了 2 只会换来「REALITY 目前只支持 vless」。
+				"tls":                   {"0", "1"},
+				"cert_mode":             {"acme", "file"},
 				"utls":                  append([]string(nil), utlsFingerprints...),
 				"security":              {"none", "zero", "aes-128-gcm", "chacha20-poly1305", "auto"},
 				"mode":                  {"auto", "packet-up", "stream-up", "stream-one", "stream-down"},
@@ -233,9 +233,9 @@ func stableSchemas() []Schema {
 				"uplink_data_placement": {"body", "query", "header", "cookie"},
 				"uplink_http_method":    {"GET", "POST"},
 			},
-			PropertyTypes: cloneStringMap(streamPropertyTypes),
-			Hints: withCertHints(map[string]string{
-				"network": "VMess 不能开 TLS：建议用 ws / httpupgrade / grpc / xhttp 并套 CDN 或 TLS 反代；裸 tcp 能保存，但特征明显、容易被识别封锁。",
+			PropertyTypes: withTLSSettingsTypes(cloneStringMap(streamPropertyTypes)),
+			Hints: withCertModeHints(map[string]string{
+				"network": "VMess 不开 TLS 时：建议用 ws / httpupgrade / grpc / xhttp 并套 CDN 或 TLS 反代；裸 tcp 能保存，但特征明显、容易被识别封锁。选 1 · 普通 TLS 后由节点自己带证书。",
 			}),
 		},
 	}
