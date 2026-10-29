@@ -63,6 +63,7 @@ export interface Plan {
   name: string
   description: string | null
   kind: 'subscription' | 'one_time'
+  traffic_reset: 'cycle' | 'month'
   status: 'draft' | 'active' | 'archived'
   visibility: 'public' | 'authenticated' | 'group' | 'hidden'
   visible_group_ids: string[]
@@ -118,6 +119,7 @@ export const plans: Plan[] = [
     name: '标准版',
     description: '日常浏览与流媒体，适合个人单设备到三设备。',
     kind: 'subscription',
+    traffic_reset: 'cycle',
     status: 'active',
     visibility: 'public',
     visible_group_ids: [],
@@ -169,6 +171,7 @@ export const plans: Plan[] = [
     name: '专业版',
     description: '高流量与低延迟线路，包含亚太精选与全部线路。',
     kind: 'subscription',
+    traffic_reset: 'month',
     status: 'active',
     visibility: 'public',
     visible_group_ids: [],
@@ -229,6 +232,7 @@ export const plans: Plan[] = [
     name: '家庭版',
     description: '多设备共享，适合家庭与小团队。',
     kind: 'subscription',
+    traffic_reset: 'cycle',
     status: 'active',
     visibility: 'public',
     visible_group_ids: [],
@@ -264,6 +268,7 @@ export const plans: Plan[] = [
     name: '体验版',
     description: '新用户体验。',
     kind: 'one_time',
+    traffic_reset: 'cycle',
     status: 'archived',
     visibility: 'public',
     visible_group_ids: [],
@@ -301,6 +306,7 @@ export const plans: Plan[] = [
     name: '企业专线',
     description: '对公结算，专属线路与 SLA。',
     kind: 'subscription',
+    traffic_reset: 'cycle',
     status: 'draft',
     visibility: 'group',
     visible_group_ids: [GROUPS[1]!.id],
@@ -336,6 +342,7 @@ export const plans: Plan[] = [
     name: '年度买断',
     description: '一年有效，大流量总额度。',
     kind: 'one_time',
+    traffic_reset: 'cycle',
     status: 'active',
     visibility: 'public',
     visible_group_ids: [],
@@ -426,6 +433,7 @@ export function listRow(p: Plan) {
     name: p.name,
     description: p.description,
     kind: p.kind,
+    traffic_reset: p.traffic_reset,
     status: p.status,
     visibility: p.visibility,
     recommended: p.recommended,

@@ -119,11 +119,11 @@ func renewalPriceUsable(pr catalogsvc.Price, planID uuid.UUID) bool {
 	return pr.Status == catalogsvc.PriceActive && pr.PlanID == planID
 }
 
-// nextResetAt 取 cycle 周期流量配额行的周期末（已按 sortQuotas 排好：周期起点最晚的在前），与前端显示的
-// 那一行是同一行。一次性套餐的流量不清零（只有 total 行），返回 nil。
+// nextResetAt 取会重置的流量配额行（cycle，按月重置套餐的 month）的周期末（已按 sortQuotas 排好：周期起点最晚的在前），
+// 与前端显示的那一行是同一行。一次性套餐的流量不清零（只有 total 行），返回 nil。
 func nextResetAt(qs []Quota) *time.Time {
 	for i := range qs {
-		if qs[i].Metric == MetricTraffic && qs[i].Period == PeriodCycle {
+		if qs[i].Metric == MetricTraffic && (qs[i].Period == PeriodCycle || qs[i].Period == PeriodMonth) {
 			return qs[i].PeriodEnd
 		}
 	}

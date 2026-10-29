@@ -31,6 +31,7 @@
   4. `auth/service/admins.go`：`GrantAdmin`/`RevokeAdmin` 经 identity `NotifyRosterChanged` 推进名单纪元。
 - B：后台用户详情订阅行「操作」菜单新增「复制订阅地址」（`RevealDialog`，原因 ≥ 5 字 + reauth，地址直接写剪贴板、不进 state；剪贴板被拒时回退成只读输入框）。mock 后端渲染截图看过菜单、对话框、原因过短报错、成功 toast、手动复制回退；`screens-admin-users.md` 的「保留规则 2」已写成受控例外。
 - 节点复制：`POST /v1/nodes/:id/copy`（`node/service/nodes_copy.go`）+ 节点详情页头「复制节点」。原样复制协议配置（含密钥）、池、倍率、标签、流量上限，建一份不带服务器 / 地址 / 端口 / 中转 / ECH 的草稿，名字留空自动取「原名 副本 N」；PG 测试含逐字节比对协议配置、取名、审计来源，做过「复制成脱敏配置」的变异验证。渲染截图看过页头按钮、弹窗、超长报错、成功后落到新草稿并打开绑定弹窗。
+- 订阅套餐「每月重置」流量（多月套餐每月清零，对应 XBoard 的按月重置）：套餐级设置 `plans.traffic_reset`（`cycle` 随计费周期 / `month` 每月重置，迁移 00070，建好后由触发器锁死，一次性套餐只能是 `cycle`）。按月重置的订阅套餐没有 cycle 流量行，主行是从开通日起算的 month 行，订阅仍按季 / 年价格档计费；month 行滚进新月时上限随套餐当前版本刷新并带动订阅切版本（别的套餐上独立的 day / month 窗口行为不变，`TestMonthRowOnCyclePlanDoesNotFollowVersionPG` 守着）。付费重置次数、送流量、门户下次重置时间、礼品卡落点计数都认 month 主行。后台新建弹窗「流量清零方式」二选一，详情只读展示，门户卡片 / 确认页 / 换套餐 / 重置价目按「每月」写。PG 测试做过三处变异验证；渲染截图看过后台列表、新建弹窗（两种方式）、新建后的详情、门户选购页。日历口径（每月 1 号）没做，起算日固定是开通日。
 - 其余本分支做的（DNS-01、VLESS/VMess 普通 TLS、Surge/Quantumult X）见 `git log dev/xboard-parity`。
 
 ## 后续再看（用户 2026-10-29 定，暂不做）
@@ -46,7 +47,7 @@
 - 支付渠道（支付宝当面付、Coinbase、Mgate）：没有商户账号，无法对真实网关验证回调签名与金额，资金链路上不上线未验证的代码。
 
 ## 已核实、还没做（需要先定方案或体量太大，按需要排期）
-- 流量「按月重置」（多月套餐每月清零）：已核实现状——年付套餐 (year,1) 的 cycle 就是一年，等于 XBoard 的「按年」；季付 / 半年付只能每季 / 每半年清零。库里 `quota_definitions` / `quota_balances` 的 period 允许 `month`、`QuotaPeriodEnd` 也会算，但 `trafficPeriod(kind)`（`subscription/service/internal.go`）把订阅套餐固定成 `cycle`、一次性固定成 `total`。要开放得加套餐级字段并改 `quota_roll.go`（滚动时版本切换只认 cycle 行）、`extend.go`、`admin_edit.go`、`bonus.go`、`portal.go`、`read.go`、`resets_used.go` 与套餐表单；牵涉续费、换套餐、加时长怎么处理 month 行，属于改配额语义，先出方案再做。日历口径（每月 1 号、每年 1 月 1 日）同样没有。
+- 流量重置的日历口径（每月 1 号、每年 1 月 1 日清零）：每月重置已做（见上），但起算日固定是开通日，没有「按自然月 1 号」的选项；老套餐也不能把 `traffic_reset` 改成 month（要让已发的订阅换配额行，得单独做迁移方案）。
 - 客户端下载链接：没有专门的系统设置；门户插槽（`SanitizeHTML` 放行 http/https 链接）与帮助中心（知识库）已经可以放下载地址。要做成结构化设置（按系统给版本号与地址、门户「添加到 App」里直接给下载按钮）需要新增 settings 键、门户公开接口、后台表单与链接安全策略。
 - pdnd 的 WireGuard 出站、DNS 规则、geosite；多语言；一个节点进程接多个面板：都没动，体量大，需要单独立项。
 

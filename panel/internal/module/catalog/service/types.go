@@ -50,10 +50,18 @@ const (
 	IntervalOneTime = "one_time"
 )
 
-// 配额周期：订阅套餐的流量配额按周期（cycle），一次性套餐是总量（total）。建版本时按套餐类型落，不让人选。
+// 配额周期：订阅套餐的流量配额按周期（cycle）或按月（month），一次性套餐是总量（total）。建版本时按套餐类型与流量重置方式落，不让人选。
 const (
 	PeriodTotal = "total"
 	PeriodCycle = "cycle"
+	PeriodMonth = "month"
+)
+
+// 订阅套餐的流量重置方式，建好后不可改（库里触发器兜底）：TrafficResetCycle 跟着计费周期（缺省），
+// TrafficResetMonth 每个自然月一份、起算日是订阅开通日。一次性套餐只能是 cycle（它的流量是 total，没有重置）。
+const (
+	TrafficResetCycle = "cycle"
+	TrafficResetMonth = "month"
 )
 
 // 流量配额的指标与单位。
@@ -69,7 +77,9 @@ type Plan struct {
 	Name        string
 	Description *string
 	// Kind 是 KindSubscription 或 KindOneTime，建好后不可改。
-	Kind             string
+	Kind string
+	// TrafficReset 是 TrafficResetCycle 或 TrafficResetMonth，建好后不可改；一次性套餐恒为 cycle。
+	TrafficReset     string
 	Status           string
 	CurrentVersionID *uuid.UUID
 	Visibility       string
@@ -235,9 +245,11 @@ type SalesInput struct {
 // PlanCreate 是新建套餐（先选类型）的输入：套餐、草稿版本 1、价格、线路、流量重置一个事务建成，Publish 为真时直接发布上架。
 // Code 不由人填，按名称自动生成（code.go）。
 type PlanCreate struct {
-	Kind        string
-	Name        string
-	Description *string
+	Kind string
+	// TrafficReset 空取 TrafficResetCycle；TrafficResetMonth 只给订阅套餐。
+	TrafficReset string
+	Name         string
+	Description  *string
 	// Tiers 只给订阅套餐：至少一档，周期不重复。
 	Tiers []TierInput
 	// OneTime 只给一次性套餐，必填。

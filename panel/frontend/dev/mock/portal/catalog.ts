@@ -17,7 +17,9 @@ export interface CatalogPlan {
   description: string | null
   kind: 'subscription' | 'one_time'
   recommended: boolean
-  /** 订阅 = 每期流量，一次性 = 总流量；null = 不限 */
+  /** 订阅套餐的流量清零方式：不写 = 随计费周期，month = 每月一份；一次性恒为 cycle */
+  trafficReset?: 'cycle' | 'month'
+  /** 订阅 = 每期流量（trafficReset=month 时每月），一次性 = 总流量；null = 不限 */
   trafficBytes: number | null
   max_devices: number | null
   throttle_kbps: number | null
@@ -73,6 +75,7 @@ export const PLANS: readonly CatalogPlan[] = [
     description: '亚太精选与欧美线路，流媒体解锁。',
     kind: 'subscription',
     recommended: true,
+    trafficReset: 'month',
     trafficBytes: 500 * GIB,
     max_devices: 5,
     throttle_kbps: null,
@@ -217,6 +220,7 @@ export function planView(p: CatalogPlan) {
     recommended: p.recommended,
     allow_new_purchase: p.allowNew,
     allow_renewal: p.allowRenewal,
+    traffic_reset: p.trafficReset ?? 'cycle',
     traffic_bytes: p.trafficBytes,
     max_devices: p.max_devices,
     throttle_kbps: p.throttle_kbps,

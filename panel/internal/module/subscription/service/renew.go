@@ -69,7 +69,7 @@ func (s *Service) Renew(ctx context.Context, in Renewal) (RenewalResult, error) 
 			return err
 		}
 		if restart {
-			if err := s.restartQuotas(ctx, m, versionID, paidAt, end, plan.Kind); err != nil {
+			if err := s.restartQuotas(ctx, m, versionID, paidAt, end, plan); err != nil {
 				return err
 			}
 		}
@@ -110,12 +110,12 @@ func snapshotCols(p PriceSnapshot, oldPriceID *uuid.UUID) map[string]any {
 
 // restartQuotas 是过期恢复时的配额对齐：按版本 versionID 重建配额（清零已用与送的量、周期对齐到 start，上限按版本写回），
 // 清零前的用量写 renewal 重置日志。
-func (s *Service) restartQuotas(ctx context.Context, m model.Subscription, versionID uuid.UUID, start, cycleEnd time.Time, kind string) error {
+func (s *Service) restartQuotas(ctx context.Context, m model.Subscription, versionID uuid.UUID, start, cycleEnd time.Time, plan catalogsvc.Plan) error {
 	v, err := s.versionFor(ctx, m.PlanID, versionID)
 	if err != nil {
 		return err
 	}
-	v = withKind(v, kind)
+	v = withPlanTraffic(v, plan)
 	before, err := s.rebuildQuotas(ctx, m, v, start, cycleEnd)
 	if err != nil {
 		return err

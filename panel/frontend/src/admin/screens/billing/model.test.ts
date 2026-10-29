@@ -269,6 +269,7 @@ describe('write forms', () => {
     name: '标准版',
     description: null,
     kind: 'subscription',
+    traffic_reset: 'cycle',
     status: 'active',
     visibility: 'public',
     recommended: false,

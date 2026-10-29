@@ -186,6 +186,15 @@ describe('确认页的文字', () => {
     expect(changeFormula(row({ subtotal: 4500, credit: 2400, total: 2100 }))).toBe('¥45.00 − 原套餐没用完的 ¥24.00 = 今天付 ¥21.00')
   })
 
+  it('换套餐的流量一句：两边都按月重置说「每月流量」，口径不同不拼成同一句', () => {
+    const r = row({ plan_id: 'basic', price_id: 'basic1', subtotal: 1500, credit: 2400, credit_detail: credit, total: 0, refund: 900, period_end: '2026-11-07T12:00:00Z', previous_end: '2026-11-01T12:00:00Z' })
+    const monthly = (p: typeof STD) => ({ ...p, traffic_reset: 'month' as const })
+    const callout = (plan: typeof BASIC, oldPlan: typeof STD) =>
+      confirmCopy({ target: { kind: 'change', subId: s4.id, planId: 'basic' }, sub: s4, plan, oldPlan, row: r, naming, held: [s4], now: NOW }).callout[0]
+    expect(callout(monthly(BASIC), monthly(STD))).toMatch(/每月流量 100G → 50G、设备 /)
+    expect(callout(monthly(BASIC), STD)).toMatch(/流量 每期 100G → 每月 50G、设备 /)
+  })
+
   it('换套餐：一次性原份取天数与流量里少的；永久的只看流量；流量用得快时提醒', () => {
     const once = sub({ id: 'o1', plan_id: 'once', plan_name: '流量版', plan_kind: 'one_time', usedGiB: 60, current_period_end: '2026-10-22T12:00:00Z' })
     const r = (detail: typeof credit, c: number) => row({ plan_id: 'std', price_id: 'std1', subtotal: 3000, credit: c, credit_detail: detail, total: 3000 - c })

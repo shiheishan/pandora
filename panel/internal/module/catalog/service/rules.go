@@ -241,6 +241,7 @@ func validatePlanCreate(in *PlanCreate) error {
 	default:
 		fields["kind"] = "套餐类型只能是订阅套餐或一次性套餐"
 	}
+	validateTrafficReset(in.Kind, &in.TrafficReset, fields)
 	prepareBasic(&in.Name, &in.Description, fields)
 	validateUsage(in.Usage, fields)
 	validatePoolIDs(in.PoolIDs, fields)
@@ -249,4 +250,19 @@ func validatePlanCreate(in *PlanCreate) error {
 	}
 	validateSales(in.Kind, &in.Sales, fields)
 	return invalid(fields)
+}
+
+// validateTrafficReset 规整流量重置方式（空取 cycle）；按月重置只给订阅套餐（一次性套餐的流量是总量，没有重置）。
+func validateTrafficReset(kind string, reset *string, fields map[string]string) {
+	switch *reset {
+	case "":
+		*reset = TrafficResetCycle
+	case TrafficResetCycle:
+	case TrafficResetMonth:
+		if kind != KindSubscription {
+			fields["traffic_reset"] = "一次性套餐的流量是总量，不能设按月重置"
+		}
+	default:
+		fields["traffic_reset"] = "流量重置方式只能是跟随计费周期或每月重置"
+	}
 }

@@ -19,6 +19,7 @@ func planFromModel(m model.Plan, groups []uuid.UUID) Plan {
 		Name:             m.Name,
 		Description:      m.Description,
 		Kind:             m.Kind,
+		TrafficReset:     m.TrafficReset,
 		Status:           m.Status,
 		CurrentVersionID: m.CurrentVersionID,
 		Visibility:       m.Visibility,
@@ -72,14 +73,18 @@ func sortPricesByTier(ps []Price) {
 	})
 }
 
-// trafficQuotas 按套餐类型生成版本的流量配额：订阅按周期（cycle），一次性是总量（total）；不限流量时没有配额行。
-func trafficQuotas(kind string, trafficBytes *int64) []Quota {
+// trafficQuotas 按套餐类型与流量重置方式生成版本的流量配额：订阅按周期（cycle）或按月（month，套餐选了每月重置），
+// 一次性是总量（total）；不限流量时没有配额行。
+func trafficQuotas(kind, reset string, trafficBytes *int64) []Quota {
 	if trafficBytes == nil {
 		return []Quota{}
 	}
 	period := PeriodCycle
-	if kind == KindOneTime {
+	switch {
+	case kind == KindOneTime:
 		period = PeriodTotal
+	case reset == TrafficResetMonth:
+		period = PeriodMonth
 	}
 	b := *trafficBytes
 	return []Quota{{Metric: MetricTraffic, Limit: &b, Unit: UnitBytes, Period: period}}

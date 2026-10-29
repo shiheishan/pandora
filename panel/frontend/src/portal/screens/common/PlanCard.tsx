@@ -6,6 +6,7 @@ import {
   periodOf,
   periodUnit,
   sortPrices,
+  trafficPeriodWord,
   type Plan,
 } from './catalog'
 import css from './PlanCard.module.css'
@@ -79,7 +80,7 @@ export function PlanFacts({ plan, skip = [], className }: PlanFactsProps) {
           key: 'traffic',
           content: (
             <span>
-              每期 <b>{gb(plan.traffic_bytes)}</b> 流量
+              {trafficPeriodWord(plan)} <b>{gb(plan.traffic_bytes)}</b> 流量
             </span>
           ),
         })
@@ -164,7 +165,7 @@ export function PlanFacts({ plan, skip = [], className }: PlanFactsProps) {
 
   // 5. 流量重置
   if (!skipSet.has('reset') && plan.reset !== null) {
-    const periodWord = plan.kind === 'one_time' ? '有效期内' : '每期'
+    const periodWord = trafficPeriodWord(plan)
     if (plan.reset.limit !== null) {
       items.push({
         key: 'reset',

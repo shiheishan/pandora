@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { Button, Input, Modal, Switch, TextArea, useToast } from '../../../ui'
+import { Button, Input, Modal, Segmented, Switch, TextArea, useToast } from '../../../ui'
 import { useIntentKey } from '../../actions'
 import { planResponseSchema, useApplyPlan, usePlans, usePoolOptions, type PlanKind } from './api'
 import { useCatalogFailure } from './failure'
@@ -11,9 +11,12 @@ import {
   createProblems,
   createdToast,
   emptyCreate,
+  resetLimitLabel,
   tierHint,
   TIERS,
   togglePool,
+  TRAFFIC_RESET_OPTIONS,
+  trafficFieldLabel,
   type CreateForm,
   type Fields,
   type TierKey,
@@ -112,9 +115,28 @@ function CreateBody({ initialKind, onClose, onCreated }: { initialKind: PlanKind
         {form.kind === 'subscription' ? <TierSection form={form} errors={errors} setTier={setTier} /> : <OnceSection form={form} errors={errors} set={set} />}
         <section className={css.section}>
           <h3 className={css.sectionTitle}>额度</h3>
+          {form.kind === 'subscription' && (
+            <div className={css.resetKind}>
+              <span className={css.resetKindLabel}>流量清零方式</span>
+              <Segmented
+                label="流量清零方式"
+                options={TRAFFIC_RESET_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                value={form.trafficReset}
+                onChange={(trafficReset) => set({ trafficReset })}
+              />
+              <p className={css.sectionNote}>
+                {TRAFFIC_RESET_OPTIONS.find((o) => o.value === form.trafficReset)?.hint}建好后不能再改。
+              </p>
+              {errors.traffic_reset && (
+                <p className={css.formError} role="alert">
+                  {errors.traffic_reset}
+                </p>
+              )}
+            </div>
+          )}
           <div className={css.grid2}>
             <Input
-              label={form.kind === 'subscription' ? '每周期流量（GB）' : '总流量（GB）'}
+              label={`${trafficFieldLabel(form.kind, form.trafficReset)}（GB）`}
               placeholder="留空为不限"
               inputMode="numeric"
               mono
@@ -151,7 +173,7 @@ function CreateBody({ initialKind, onClose, onCreated }: { initialKind: PlanKind
                 onChange={(e) => set({ resetPrice: e.target.value })}
               />
               <Input
-                label={form.kind === 'subscription' ? '每周期最多次数' : '有效期内最多次数'}
+                label={resetLimitLabel(form.kind, form.trafficReset)}
                 placeholder="留空为不限"
                 inputMode="numeric"
                 mono
@@ -178,13 +200,13 @@ function CreateBody({ initialKind, onClose, onCreated }: { initialKind: PlanKind
 }
 
 /** 422 里不属于任何输入框的错误键（kind、reference 等） */
-const KNOWN_KEYS = new Set(['name', 'description', 'traffic_bytes', 'max_devices', 'pool_ids', 'reset.price', 'reset.limit', ...TIERS.map((t) => `tier.${t.key}`), 'unit_amount', 'validity_days'])
+const KNOWN_KEYS = new Set(['name', 'description', 'traffic_reset', 'traffic_bytes', 'max_devices', 'pool_ids', 'reset.price', 'reset.limit', ...TIERS.map((t) => `tier.${t.key}`), 'unit_amount', 'validity_days'])
 
 // ---------------------------------------------------------------------------
 // 类型卡：radiogroup + 左右方向键切换
 // ---------------------------------------------------------------------------
 const KIND_CARDS: ReadonlyArray<readonly [PlanKind, string, string]> = [
-  ['subscription', '订阅套餐', '按月 / 季 / 半年 / 年付费，到期由用户续费；流量每周期清零'],
+  ['subscription', '订阅套餐', '按月 / 季 / 半年 / 年付费，到期由用户续费；流量随周期或每月清零，建套餐时选'],
   ['one_time', '一次性套餐', '付一次用一段时间或永久，不能续费；整个有效期一份总流量'],
 ]
 

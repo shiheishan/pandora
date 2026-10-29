@@ -17,7 +17,7 @@ import (
 )
 
 // writeUsageTx 把用量写入草稿版本（权益与流量配额一并替换）。
-func (s *Service) writeUsageTx(ctx context.Context, kind string, versionID uuid.UUID, usage UsageInput, ents []model.Entitlement) error {
+func (s *Service) writeUsageTx(ctx context.Context, kind, reset string, versionID uuid.UUID, usage UsageInput, ents []model.Entitlement) error {
 	ok, err := s.repo.UpdateVersionUsage(ctx, versionID, usage.MaxDevices, usage.ThrottleKbps)
 	if err != nil {
 		return err
@@ -31,7 +31,7 @@ func (s *Service) writeUsageTx(ctx context.Context, kind string, versionID uuid.
 	for i := range ents {
 		ents[i].ID = uuid.Nil
 	}
-	if err := s.repo.ReplaceVersionChildren(ctx, versionID, ents, quotaModels(trafficQuotas(kind, usage.TrafficBytes))); err != nil {
+	if err := s.repo.ReplaceVersionChildren(ctx, versionID, ents, quotaModels(trafficQuotas(kind, reset, usage.TrafficBytes))); err != nil {
 		return err
 	}
 	s.catalogChanged(ctx, rtTableVersions, realtime.OpUpdate, versionID)
@@ -94,7 +94,7 @@ func (s *Service) UpdateUsage(ctx context.Context, planID uuid.UUID, in UsageUpd
 			}
 		}
 
-		if err := s.writeUsageTx(ctx, cur.Kind, vid, in.Usage, ents); err != nil {
+		if err := s.writeUsageTx(ctx, cur.Kind, cur.TrafficReset, vid, in.Usage, ents); err != nil {
 			return err
 		}
 

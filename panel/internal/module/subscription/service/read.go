@@ -144,7 +144,7 @@ func (s *Service) summarize(ctx context.Context, userIDs []uuid.UUID) (map[uuid.
 	for _, m := range subs {
 		since = append(since, repo.ResetSince{
 			SubscriptionID: m.ID,
-			Since:          resetSince(plans[m.PlanID].Kind, m, quotas[m.ID]),
+			Since:          resetSince(plans[m.PlanID], m, quotas[m.ID]),
 		})
 	}
 	resets, err := s.repo.PaidResetCounts(ctx, since)
@@ -179,10 +179,10 @@ func eqPtr[T comparable](a, b *T) bool {
 }
 
 // usageOf 从套餐版本拼一份用量（设备覆盖优先）。
-func usageOf(v catalogsvc.Version, kind string, deviceOverride *int) Usage {
-	v = withKind(v, kind)
+func usageOf(v catalogsvc.Version, plan catalogsvc.Plan, deviceOverride *int) Usage {
+	v = withPlanTraffic(v, plan)
 	var traffic *int64
-	if q, ok := quotaDef(v, MetricTraffic, trafficPeriod(kind)); ok {
+	if q, ok := quotaDef(v, MetricTraffic, trafficPeriod(plan)); ok {
 		traffic = q.Limit
 	}
 	dev := v.MaxDevices
@@ -213,7 +213,7 @@ func nextUsageOf(m model.Subscription, plan catalogsvc.Plan, state State, cur Us
 	if !ok {
 		return nil
 	}
-	next := usageOf(nv, plan.Kind, m.DeviceLimit)
+	next := usageOf(nv, plan, m.DeviceLimit)
 	if sameUsage(cur, next) {
 		return nil
 	}
@@ -231,7 +231,7 @@ func summaryOf(m model.Subscription, plan catalogsvc.Plan, versions map[uuid.UUI
 	var trafficLimit *int64
 	var trafficBonus, trafficUsed int64
 	for _, q := range qs {
-		if q.Metric == MetricTraffic && q.Period == trafficPeriod(plan.Kind) {
+		if q.Metric == MetricTraffic && q.Period == trafficPeriod(plan) {
 			trafficLimit = q.Limit
 			trafficBonus = q.Bonus
 			trafficUsed = q.Consumed
@@ -240,7 +240,7 @@ func summaryOf(m model.Subscription, plan catalogsvc.Plan, versions map[uuid.UUI
 	}
 	v := versions[m.PlanVersionID]
 	st := sub.StateAt(now)
-	cur := usageOf(v, plan.Kind, m.DeviceLimit)
+	cur := usageOf(v, plan, m.DeviceLimit)
 	return Summary{
 		Subscription:   sub,
 		State:          st,

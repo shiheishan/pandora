@@ -35,7 +35,7 @@ func (s *Service) ChangePlan(ctx context.Context, in PlanChange) (PlanChangeResu
 	if err != nil {
 		return PlanChangeResult{}, err
 	}
-	v = withKind(v, plan.Kind)
+	v = withPlanTraffic(v, plan)
 	var out PlanChangeResult
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
 		m, err := s.lockOwned(ctx, in.SubscriptionID, &in.UserID)

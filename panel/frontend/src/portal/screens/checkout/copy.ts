@@ -71,20 +71,28 @@ const showEnd = (iso: string | null | undefined, now: Date) => {
 /** 套餐每期流量；没有目录时按这一份的额度 */
 function trafficOf(plan: Plan | undefined, sub: Subscription | undefined): string {
   if (plan) return planTraffic(plan)
-  const limit = sub ? pickTrafficQuota(sub.quotas)?.limit : null
-  return limit ? `每期 ${gb(limit)}` : '不限流量'
+  const quota = sub ? pickTrafficQuota(sub.quotas) : undefined
+  return quota?.limit ? `${quota.period === 'month' ? '每月' : '每期'} ${gb(quota.limit)}` : '不限流量'
 }
 
 /** 「3 台设备」「设备不限台数」 */
 const devicesFact = (n: number | null) => (n === null ? '设备不限台数' : `${devicesText(n)}设备`)
 
-/** 流量那一格去掉「每期 / 共」前缀后的量：「100G」「不限」 */
-const amountOf = (traffic: string) => traffic.replace(/^(每期|共) /, '').replace('不限流量', '不限')
+/** 流量那一格去掉「每期 / 每月 / 共」前缀后的量：「100G」「不限」 */
+const amountOf = (traffic: string) => traffic.replace(/^(每期|每月|共) /, '').replace('不限流量', '不限')
 
-/** 换套餐的流量一句（审计 #15：按时间的套餐说「每期」，不说「每月」）：「每期流量 500G → 300G」；跨类型「流量 每期 100G → 共 50G」 */
+/**
+ * 换套餐的流量一句（审计 #15：随计费周期的订阅套餐说「每期」，不说「每月」；按月重置的才说「每月」）：
+ * 「每期流量 500G → 300G」「每月流量 500G → 300G」；口径不同或跨类型「流量 每期 100G → 每月 50G」「流量 每期 100G → 共 50G」
+ */
 function trafficShift(from: string, to: string): string {
-  const per = (t: string) => t.startsWith('每期 ') || t === '不限流量'
-  return per(from) && per(to) ? `每期流量 ${amountOf(from)} → ${amountOf(to)}` : `流量 ${from} → ${to}`
+  const word = (t: string) => (t.startsWith('每期 ') ? '每期' : t.startsWith('每月 ') ? '每月' : t === '不限流量' ? '不限' : null)
+  const a = word(from)
+  const b = word(to)
+  if (a === null || b === null) return `流量 ${from} → ${to}`
+  const shared = a === '不限' ? b : a
+  if (b !== '不限' && b !== shared) return `流量 ${from} → ${to}`
+  return `${shared === '不限' ? '每期' : shared}流量 ${amountOf(from)} → ${amountOf(to)}`
 }
 
 /** 换大还是换便宜：按月价比，没有月价按这一档与原来的价钱比 */

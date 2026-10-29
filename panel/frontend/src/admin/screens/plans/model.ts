@@ -1,5 +1,5 @@
 import { formatBytes, formatCount, formatDateTime, formatMoney } from '../../../core/format'
-import type { PlanDetail, PlanKind, PlanRow, PlanStatus, PriceRow, VersionRow, Visibility } from './schemas'
+import type { PlanDetail, PlanKind, PlanRow, PlanStatus, PriceRow, TrafficReset, VersionRow, Visibility } from './schemas'
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'info' | 'neutral'
 export type Fields = Record<string, string>
@@ -20,6 +20,24 @@ export const KIND_LABELS: Record<PlanKind, string> = {
   subscription: '订阅套餐',
   one_time: '一次性套餐',
 }
+
+/** 订阅套餐流量的给法：随计费周期（买一年就是一年一份），或按开通日起算每月一份（年付也每月给） */
+export const TRAFFIC_RESET_OPTIONS: ReadonlyArray<{ value: TrafficReset; label: string; hint: string }> = [
+  { value: 'cycle', label: '随计费周期', hint: '买一个月给一个月的流量，买一年给一整年的流量，到续费日清零。' },
+  { value: 'month', label: '每月重置', hint: '不管买几个月，每个月都给一份流量，按开通日起算，到点自动清零。' },
+]
+
+/** 「每周期」「每月」：订阅套餐流量与重置次数的统计口径（一次性套餐不用） */
+export const trafficEvery = (reset: TrafficReset): string => (reset === 'month' ? '每月' : '每周期')
+
+/** 额度后缀：「100 GB / 月」「100 GB / 周期」 */
+const trafficSuffix = (reset: TrafficReset): string => (reset === 'month' ? '月' : '周期')
+
+/** 表单与概览里「流量」一栏的名字：订阅套餐「每周期流量」「每月流量」，一次性「总流量」 */
+export const trafficFieldLabel = (kind: PlanKind, reset: TrafficReset): string => (kind === 'subscription' ? `${trafficEvery(reset)}流量` : '总流量')
+
+/** 流量重置次数一栏的名字：订阅套餐「每周期最多次数」「每月最多次数」，一次性「有效期内最多次数」 */
+export const resetLimitLabel = (kind: PlanKind, reset: TrafficReset): string => (kind === 'subscription' ? `${trafficEvery(reset)}最多次数` : '有效期内最多次数')
 
 export const VISIBILITY_LABELS: Record<Visibility, string> = {
   public: '所有人可见',
@@ -204,7 +222,7 @@ export function planListView(row: PlanRow): {
     row.traffic_bytes === null
       ? '不限流量'
       : row.kind === 'subscription'
-        ? `${formatBytes(row.traffic_bytes)} / 周期`
+        ? `${formatBytes(row.traffic_bytes)} / ${trafficSuffix(row.traffic_reset)}`
         : `${formatBytes(row.traffic_bytes)} 总量`
   const quotaSub = `${row.max_devices === null ? '设备不限' : `${row.max_devices} 台设备`}${row.reset ? ' · 可重置' : ''}`
   const lines = row.pool_ids.length === 0 ? '未绑定' : `${row.pool_ids.length} 个节点池`
@@ -293,7 +311,7 @@ export function basicFacts(p: PlanDetail): Array<{ k: string; v: string; mono?: 
     {
       k: '类型',
       v: KIND_LABELS[p.kind],
-      hint: p.kind === 'subscription' ? '按时间算，每周期清零' : '按流量算，用完即止',
+      hint: p.kind === 'subscription' ? `按时间算，流量${trafficEvery(p.traffic_reset)}清零` : '按流量算，用完即止',
     },
   ]
 }
@@ -306,7 +324,8 @@ export function overviewGroups(p: PlanDetail): Array<{ key: OverviewGroupKey; ti
       key: 'usage',
       title: '用量',
       rows: [
-        { k: p.kind === 'subscription' ? '每周期流量' : '总流量', v: formatTraffic(p.traffic_bytes) },
+        { k: trafficFieldLabel(p.kind, p.traffic_reset), v: formatTraffic(p.traffic_bytes) },
+        ...(p.kind === 'subscription' ? [{ k: '流量清零', v: TRAFFIC_RESET_OPTIONS.find((o) => o.value === p.traffic_reset)?.label ?? p.traffic_reset }] : []),
         { k: '同时在线设备', v: p.max_devices === null ? '不限' : `${p.max_devices} 台` },
         { k: '限速', v: throttleLabel(p.throttle_kbps) },
         {
@@ -318,7 +337,7 @@ export function overviewGroups(p: PlanDetail): Array<{ key: OverviewGroupKey; ti
   ]
   if (p.reset) {
     const limit =
-      p.reset.limit === null ? '不限' : p.kind === 'subscription' ? `每周期最多 ${p.reset.limit} 次` : `有效期内最多 ${p.reset.limit} 次`
+      p.reset.limit === null ? '不限' : p.kind === 'subscription' ? `${trafficEvery(p.traffic_reset)}最多 ${p.reset.limit} 次` : `有效期内最多 ${p.reset.limit} 次`
     groups.push({
       key: 'reset',
       title: '流量重置',
@@ -480,7 +499,7 @@ export function versionListRows(p: PlanDetail): Array<{ id: string; n: number; l
   return p.versions.map((v) => {
     const isDraft = v.status === 'draft'
     const isCurrent = !isDraft && v.version === p.version
-    const traffic = v.traffic_bytes === null ? '不限流量' : p.kind === 'subscription' ? `${formatBytes(v.traffic_bytes)} / 周期` : `${formatBytes(v.traffic_bytes)} 总量`
+    const traffic = v.traffic_bytes === null ? '不限流量' : p.kind === 'subscription' ? `${formatBytes(v.traffic_bytes)} / ${trafficSuffix(p.traffic_reset)}` : `${formatBytes(v.traffic_bytes)} 总量`
     const parts = [traffic, v.max_devices === null ? '设备不限' : `${v.max_devices} 台设备`]
     if (v.throttle_kbps !== null) parts.push(`限速 ${v.throttle_kbps / 1000} Mbps`)
     return {
@@ -694,6 +713,8 @@ export function rowVersionBody(rowVersion: number) {
 // --- 新建：POST v1/plans ---
 export interface CreateForm {
   kind: PlanKind
+  /** 只有订阅套餐有这一项；一次性套餐发 cycle */
+  trafficReset: TrafficReset
   name: string
   description: string
   tiers: Record<TierKey, string>
@@ -711,6 +732,7 @@ export interface CreateForm {
 export function emptyCreate(kind: PlanKind = 'subscription'): CreateForm {
   return {
     kind,
+    trafficReset: 'cycle',
     name: '',
     description: '',
     tiers: { 'month:1': '', 'month:3': '', 'month:6': '', 'year:1': '' },
@@ -761,6 +783,7 @@ export function createBody(f: CreateForm) {
   const resetLimit = f.resetOn ? parseOptionalInt(f.resetLimit, 1000) : null
   const base = {
     kind: f.kind,
+    traffic_reset: f.kind === 'subscription' ? f.trafficReset : ('cycle' as const),
     name: f.name.trim(),
     description: f.description.trim() || null,
     traffic_bytes: typeof gb === 'number' ? gb * GiB : null,

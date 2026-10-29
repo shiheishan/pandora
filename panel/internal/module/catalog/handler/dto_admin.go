@@ -15,9 +15,11 @@ import (
 
 // createPlanRequest 是新建套餐的请求体：kind 决定后面的字段哪组生效，业务校验在 service。
 type createPlanRequest struct {
-	Kind        string  `json:"kind"`
-	Name        string  `json:"name"`
-	Description *string `json:"description"`
+	Kind string `json:"kind"`
+	// TrafficReset 空 = 跟随计费周期；month = 每月重置（只给订阅套餐，建好后不可改）。
+	TrafficReset string  `json:"traffic_reset"`
+	Name         string  `json:"name"`
+	Description  *string `json:"description"`
 	// Prices 只给订阅套餐：四档周期价。
 	Prices *[]tierRequest `json:"prices"`
 	// UnitAmount、ValidityDays 只给一次性套餐；validity_days 空 = 永久。
@@ -149,10 +151,11 @@ func planCreateFrom(req createPlanRequest) (service.PlanCreate, error) {
 		ThrottleKbps: req.ThrottleKbps,
 	}
 	out := service.PlanCreate{
-		Kind:        req.Kind,
-		Name:        req.Name,
-		Description: req.Description,
-		Usage:       usage,
+		Kind:         req.Kind,
+		TrafficReset: req.TrafficReset,
+		Name:         req.Name,
+		Description:  req.Description,
+		Usage:        usage,
 		Sales: service.SalesInput{
 			Visibility:       req.Visibility,
 			AllowNewPurchase: req.AllowNewPurchase == nil || *req.AllowNewPurchase,
@@ -328,6 +331,7 @@ type planRow struct {
 	Name                string     `json:"name"`
 	Description         *string    `json:"description"`
 	Kind                string     `json:"kind"`
+	TrafficReset        string     `json:"traffic_reset"`
 	Status              string     `json:"status"`
 	Visibility          string     `json:"visibility"`
 	Recommended         bool       `json:"recommended"`
@@ -447,6 +451,7 @@ func planRowFrom(s service.PlanSummary, activeSubs, nodeCount int64) planRow {
 		Name:                p.Name,
 		Description:         p.Description,
 		Kind:                p.Kind,
+		TrafficReset:        p.TrafficReset,
 		Status:              p.Status,
 		Visibility:          p.Visibility,
 		Recommended:         p.Recommended,

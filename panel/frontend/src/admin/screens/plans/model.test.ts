@@ -6,6 +6,7 @@ import {
   KIND_LABELS,
   STATUS_FILTER_OPTIONS,
   TIERS,
+  TRAFFIC_RESET_OPTIONS,
   activePrices,
   activeTierPrice,
   autoCode,
@@ -53,11 +54,13 @@ import {
   salesBody,
   salesForm,
   salesProblems,
+  resetLimitLabel,
   throttleLabel,
   tierHint,
   tierOf,
   tierPriceBody,
   togglePool,
+  trafficFieldLabel,
   usageBody,
   usageForm,
   usageProblems,
@@ -98,6 +101,7 @@ const planRow = (over: Partial<PlanRow> = {}): PlanRow => ({
   name: '标准套餐',
   description: null,
   kind: 'subscription',
+  traffic_reset: 'cycle',
   status: 'active',
   visibility: 'public',
   recommended: false,
@@ -278,6 +282,12 @@ describe('planListView', () => {
     expect(planListView(planRow({ reset: { price: 1000, limit: 2 } })).quotaSub).toBe('3 台设备 · 可重置')
   })
 
+  it('writes the quota per cycle or per month by traffic_reset', () => {
+    expect(planListView(planRow()).quota).toBe('10.0 GB / 周期')
+    expect(planListView(planRow({ traffic_reset: 'month' })).quota).toBe('10.0 GB / 月')
+    expect(planListView(planRow({ kind: 'one_time' })).quota).toBe('10.0 GB 总量')
+  })
+
   it('does not warn on archived plans', () => {
     const v = planListView(planRow({ status: 'archived', pool_ids: [], node_count: 0 }))
     expect(v.lines).toBe('未绑定')
@@ -350,7 +360,8 @@ describe('overviewGroups', () => {
     const groups = overviewGroups(planDetail({ description: null, reset: null }))
     expect(groups.map((g) => g.key)).toEqual(['usage', 'reset', 'sales'])
     expect(groups[0]!.rows[0]).toEqual({ k: '每周期流量', v: '10.0 GB' })
-    expect(groups[0]!.rows[3]).toEqual({ k: '版本', v: 'v1' })
+    expect(groups[0]!.rows[1]).toEqual({ k: '流量清零', v: '随计费周期' })
+    expect(groups[0]!.rows[4]).toEqual({ k: '版本', v: 'v1' })
     expect(groups[1]!.rows).toEqual([{ k: '状态', v: '未开启', muted: true }])
     expect(groups[2]!.rows).toEqual([
       { k: '可见范围', v: '所有人可见' },
@@ -378,7 +389,17 @@ describe('overviewGroups', () => {
     ])
     const sales = groups.find((g) => g.key === 'sales')!
     expect(sales.rows[0]).toEqual({ k: '可见范围', v: '指定用户组可见 · 2 个用户组' })
-    expect(groups[0]!.rows[3]).toEqual({ k: '版本', v: 'v1 · 草稿 v2 待发布' })
+    expect(groups[0]!.rows[4]).toEqual({ k: '版本', v: 'v1 · 草稿 v2 待发布' })
+  })
+
+  it('says 每月 and shows the reset kind row for a monthly-reset plan, but no such row for one-time', () => {
+    const p = planDetail({ traffic_reset: 'month', reset: { price: 300, limit: 2 } })
+    const groups = overviewGroups(p)
+    expect(groups[0]!.rows[0]).toEqual({ k: '每月流量', v: '10.0 GB' })
+    expect(groups[0]!.rows[1]).toEqual({ k: '流量清零', v: '每月重置' })
+    expect(groups.find((g) => g.key === 'reset')!.rows[2]).toEqual({ k: '次数限制', v: '每月最多 2 次' })
+    const once = overviewGroups(planDetail({ kind: 'one_time' }))
+    expect(once[0]!.rows.map((r) => r.k)).toEqual(['总流量', '同时在线设备', '限速', '版本'])
   })
 
   it('renders the one-time price group last without renewal row in sales', () => {
@@ -405,8 +426,9 @@ describe('basicFacts', () => {
       { k: '名称', v: '标准套餐' },
       { k: '代码', v: 'standard', mono: true },
       { k: '说明', v: '说明文字' },
-      { k: '类型', v: '订阅套餐', hint: '按时间算，每周期清零' },
+      { k: '类型', v: '订阅套餐', hint: '按时间算，流量每周期清零' },
     ])
+    expect(basicFacts(planDetail({ traffic_reset: 'month' })).at(-1)).toEqual({ k: '类型', v: '订阅套餐', hint: '按时间算，流量每月清零' })
   })
   it('one-time without description', () => {
     expect(basicFacts(planDetail({ kind: 'one_time', description: null }))).toEqual([
@@ -736,6 +758,7 @@ describe('create', () => {
     }
     expect(createBody(f)).toEqual({
       kind: 'subscription',
+      traffic_reset: 'cycle',
       name: '标准套餐',
       description: null,
       traffic_bytes: 10 * GiB,
@@ -757,6 +780,24 @@ describe('create', () => {
     })
     expect(createBody(f)).not.toHaveProperty('unit_amount')
     expect(createBody(f)).not.toHaveProperty('validity_days')
+  })
+
+  it('sends the chosen traffic reset for subscriptions and forces cycle for one-time plans', () => {
+    const sub = { ...emptyCreate(), name: '标准', tiers: { ...emptyCreate().tiers, 'year:1': '258' }, trafficReset: 'month' as const }
+    expect(createBody(sub)).toMatchObject({ kind: 'subscription', traffic_reset: 'month' })
+    const once = { ...emptyCreate('one_time'), name: '加油包', amount: '30', trafficReset: 'month' as const }
+    expect(createBody(once)).toMatchObject({ kind: 'one_time', traffic_reset: 'cycle' })
+    expect(emptyCreate().trafficReset).toBe('cycle')
+  })
+
+  it('labels the traffic and reset-limit fields by kind and traffic_reset', () => {
+    expect(trafficFieldLabel('subscription', 'cycle')).toBe('每周期流量')
+    expect(trafficFieldLabel('subscription', 'month')).toBe('每月流量')
+    expect(trafficFieldLabel('one_time', 'cycle')).toBe('总流量')
+    expect(resetLimitLabel('subscription', 'cycle')).toBe('每周期最多次数')
+    expect(resetLimitLabel('subscription', 'month')).toBe('每月最多次数')
+    expect(resetLimitLabel('one_time', 'cycle')).toBe('有效期内最多次数')
+    expect(TRAFFIC_RESET_OPTIONS.map((o) => o.value)).toEqual(['cycle', 'month'])
   })
 
   it('builds a one-time body without prices keys', () => {

@@ -16,10 +16,12 @@ import {
   onceProblems,
   resetBody,
   resetForm,
+  resetLimitLabel,
   resetProblems,
   salesBody,
   salesForm,
   salesProblems,
+  trafficFieldLabel,
   usageBody,
   usageForm,
   usageProblems,
@@ -222,7 +224,7 @@ function UsageModalBody({ plan, open, onClose }: { plan: PlanDetail; open: boole
         <Input
           mono
           inputMode="numeric"
-          label={plan.kind === 'subscription' ? '每周期流量（GB）' : '总流量（GB）'}
+          label={`${trafficFieldLabel(plan.kind, plan.traffic_reset)}（GB）`}
           placeholder="留空为不限"
           value={form.gb}
           onChange={(e) => {
@@ -433,7 +435,7 @@ function ResetModalBody({ plan, open, onClose }: { plan: PlanDetail; open: boole
             <Input
               mono
               inputMode="numeric"
-              label={plan.kind === 'subscription' ? '每周期最多次数' : '有效期内最多次数'}
+              label={resetLimitLabel(plan.kind, plan.traffic_reset)}
               placeholder="留空为不限"
               value={form.limit}
               onChange={(e) => {

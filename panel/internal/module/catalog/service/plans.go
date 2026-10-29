@@ -248,6 +248,7 @@ func (s *Service) CreatePlan(ctx context.Context, in PlanCreate) (PlanDetail, er
 			Name:             in.Name,
 			Description:      in.Description,
 			Kind:             in.Kind,
+			TrafficReset:     in.TrafficReset,
 			Status:           PlanDraft,
 			Visibility:       in.Sales.Visibility,
 			AllowNewPurchase: in.Sales.AllowNewPurchase,
@@ -285,7 +286,7 @@ func (s *Service) CreatePlan(ctx context.Context, in PlanCreate) (PlanDetail, er
 			return err
 		}
 		s.catalogChanged(ctx, rtTableVersions, realtime.OpInsert, v.ID)
-		if err := s.writeUsageTx(ctx, in.Kind, v.ID, in.Usage, nil); err != nil {
+		if err := s.writeUsageTx(ctx, in.Kind, in.TrafficReset, v.ID, in.Usage, nil); err != nil {
 			return err
 		}
 		if err := s.replacePoolsTx(ctx, m.ID, in.PoolIDs, in.PoolIDs); err != nil {
@@ -303,7 +304,7 @@ func (s *Service) CreatePlan(ctx context.Context, in PlanCreate) (PlanDetail, er
 			}
 		}
 		if err := s.writeAudit(ctx, ActionPlanCreate, ResourcePlan, m.ID, map[string]any{
-			"after": map[string]any{"code": code, "name": in.Name, "kind": in.Kind, "publish": in.Publish},
+			"after": map[string]any{"code": code, "name": in.Name, "kind": in.Kind, "traffic_reset": in.TrafficReset, "publish": in.Publish},
 		}); err != nil {
 			return err
 		}

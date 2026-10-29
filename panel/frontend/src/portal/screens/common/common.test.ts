@@ -311,6 +311,14 @@ describe('nextUsageText', () => {
     expect(nextUsageText(s)).toBe('下期起每期 200G')
   })
 
+  it('按月重置的套餐（流量行只有 month 行）→ 「下期起每月 200G」，有 cycle 行的仍说每期', () => {
+    const quota = (period: string) => ({ metric: 'traffic.bytes', limit: 100 * GIB, bonus_bytes: 0, consumed: 0, remaining: 100 * GIB, period, period_start: '2026-09-19T12:00:00Z', period_end: '2026-10-19T12:00:00Z' })
+    const usage = { traffic_bytes: 100 * GIB, device_limit: 3, throttle_kbps: null }
+    const next_usage = { traffic_bytes: 200 * GIB, device_limit: 3, throttle_kbps: null }
+    expect(nextUsageText(subFixture({ usage, next_usage, quotas: [quota('month')] }))).toBe('下期起每月 200G')
+    expect(nextUsageText(subFixture({ usage, next_usage, quotas: [quota('cycle'), quota('month')] }))).toBe('下期起每期 200G')
+  })
+
   it('新版本不限流量（traffic_bytes null）→ 「下期起每期不限流量」', () => {
     const s = subFixture({
       usage: { traffic_bytes: 100 * GIB, device_limit: 3, throttle_kbps: null },

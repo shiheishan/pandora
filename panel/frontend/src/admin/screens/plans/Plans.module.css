@@ -120,6 +120,19 @@
   font-size: var(--fs-caption);
 }
 
+/* 额度小节顶部的「流量清零方式」：标签、分段单选、一句说明 */
+.resetKind {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+.resetKindLabel {
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-semibold);
+}
+
 /* 类型卡：两张并排的单选卡 */
 .typeGroup {
   display: grid;

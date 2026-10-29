@@ -40,7 +40,7 @@ func (s *Service) Provision(ctx context.Context, in Provision) (Subscription, er
 	if err != nil {
 		return Subscription{}, err
 	}
-	v = withKind(v, plan.Kind)
+	v = withPlanTraffic(v, plan)
 	start := s.clock()
 	end := PeriodEndFor(start, in.Price)
 	m, err := s.provisionAt(ctx, in, v, label, start, end, nil)

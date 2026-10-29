@@ -53,7 +53,7 @@ func (s *Service) Stack(ctx context.Context, in Stacking) (RenewalResult, error)
 		if err != nil {
 			return err
 		}
-		v = withKind(v, plan.Kind)
+		v = withPlanTraffic(v, plan)
 
 		end := StackEnd(m.CurrentPeriodEnd, now, in.Price)
 		from := m.Status

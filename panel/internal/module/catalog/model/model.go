@@ -17,6 +17,7 @@ type Plan struct {
 	Name             string           `gorm:"column:name"`
 	Description      *string          `gorm:"column:description"`
 	Kind             string           `gorm:"column:kind"`
+	TrafficReset     string           `gorm:"column:traffic_reset;default:cycle"`
 	Status           string           `gorm:"column:status"`
 	CurrentVersionID *uuid.UUID       `gorm:"column:current_version_id;type:uuid"`
 	Visibility       string           `gorm:"column:visibility"`

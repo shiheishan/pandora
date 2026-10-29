@@ -10,6 +10,9 @@ const PLAN_STATUSES = ['draft', 'active', 'archived'] as const
 export const VISIBILITIES = ['public', 'authenticated', 'group', 'hidden'] as const
 const VERSION_STATUSES = ['draft', 'published'] as const
 const BILLING_INTERVALS = ['month', 'year', 'one_time'] as const
+/** 订阅套餐的流量多久给一份：cycle = 随计费周期（买一个月给一份、买一年给一份），month = 按开通日起算每个自然月一份；一次性套餐恒为 cycle，建后不能改 */
+export const TRAFFIC_RESETS = ['cycle', 'month'] as const
+export type TrafficReset = (typeof TRAFFIC_RESETS)[number]
 export type PlanKind = (typeof PLAN_KINDS)[number]
 export type PlanStatus = (typeof PLAN_STATUSES)[number]
 export type Visibility = (typeof VISIBILITIES)[number]
@@ -38,7 +41,7 @@ const resetSchema = z.object({ price: count, limit: int.positive().nullable() })
 
 // ---------------------------------------------------------------------------
 // GET v1/plans：列表行。prices 只有在售的（按周期从短到长）；用量三项取当前版本，
-// 还没发布过取草稿版本，null = 不限；traffic_bytes 订阅是每周期、一次性是总量。
+// 还没发布过取草稿版本，null = 不限；traffic_bytes 订阅是每周期（traffic_reset=month 时是每月）、一次性是总量。
 // version / draft_version 是版本号，draft_version_id 是草稿版本的 id（发布接口要它）。
 // ---------------------------------------------------------------------------
 export const planRowSchema = z.object({
@@ -48,6 +51,7 @@ export const planRowSchema = z.object({
   name: z.string(),
   description: z.string().nullable(),
   kind: z.enum(PLAN_KINDS),
+  traffic_reset: z.enum(TRAFFIC_RESETS),
   status: z.enum(PLAN_STATUSES),
   visibility: z.enum(VISIBILITIES),
   recommended: z.boolean(),

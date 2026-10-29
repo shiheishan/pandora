@@ -153,6 +153,7 @@ const routes: Record<string, MockRoute> = {
     await ctx.idempotent('catalog_plan_create', () => {
       const bad = unknownField(body, [
         'kind',
+        'traffic_reset',
         'name',
         'description',
         'prices',
@@ -175,6 +176,14 @@ const routes: Record<string, MockRoute> = {
 
       const kind = str(body.kind)
       const fields: Record<string, string> = {}
+
+      // 缺省或空串按随计费周期；按月重置只给订阅套餐（Go validateTrafficReset）
+      const trafficReset = body.traffic_reset === undefined || body.traffic_reset === '' ? 'cycle' : str(body.traffic_reset)
+      if (trafficReset !== 'cycle' && trafficReset !== 'month') {
+        fields.traffic_reset = '流量清零方式只能是随计费周期或每月重置'
+      } else if (trafficReset === 'month' && kind !== 'subscription') {
+        fields.traffic_reset = '只有订阅套餐能选每月重置'
+      }
 
       // 类型与价格校验
       let tiersToCreate: Array<{ billing_interval: 'month' | 'year'; interval_count: number; unit_amount: number }> = []
@@ -322,6 +331,7 @@ const routes: Record<string, MockRoute> = {
         name: basic.name,
         description: basic.description,
         kind: kind as 'subscription' | 'one_time',
+        traffic_reset: trafficReset as 'cycle' | 'month',
         status: willPublish ? 'active' : 'draft',
         visibility: (salesInput.visibility as 'public' | 'authenticated' | 'group' | 'hidden') || 'public',
         visible_group_ids: salesInput.visible_group_ids,
