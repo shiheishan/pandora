@@ -65,9 +65,9 @@ type Server struct {
 	scope  string
 	kernel core.Core
 	certs  CertManager
-	// certWanted 是最近一份配置（面板的全量 ServerConfig，或冷启动的落盘缓存）里的 acme 标识符；
-	// 交给证书管理的是它并上在服务的旧配置用的标识符（syncCertWant）。
-	certWanted []string
+	// certWanted 是最近一份配置（面板的全量 ServerConfig，或冷启动的落盘缓存）里的 acme 证书需求（标识符加验证方式）；
+	// 交给证书管理的是它并上在服务的旧配置用的需求（syncCertWant）。
+	certWanted []core.CertWant
 	log        *slog.Logger
 	cache      *serverCache
 	now        func() time.Time

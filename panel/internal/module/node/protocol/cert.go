@@ -133,7 +133,13 @@ func ValidateCertIdentity(nodeType, host string, raw json.RawMessage) map[string
 	if !hasSNI && host == "" {
 		return nil
 	}
-	problem := CertIdentifierProblem(CertIdentifier(kernel, host))
+	id := CertIdentifier(kernel, host)
+	problem := CertIdentifierProblem(id)
+	if problem == "" {
+		if challenge, _ := kernel["cert_challenge"].(string); strings.EqualFold(strings.TrimSpace(challenge), CertChallengeDNS) {
+			problem = CertDNSProblem(id)
+		}
+	}
 	if problem == "" {
 		return nil
 	}

@@ -17,6 +17,27 @@ const (
 	CertModeFile = "file"
 )
 
+// 自动申请证书的验证方式（配置文档的 cert_challenge，只在 cert_mode 为 acme 时有意义）：
+// http 是 HTTP-01（本机 80 端口，缺省）；dns 是 DNS-01（经 DNS 托管商的 API 写 TXT 记录，
+// 不需要 80 端口、域名也不必解析到本机，只能给域名申请）。
+const (
+	CertChallengeHTTP = "http"
+	CertChallengeDNS  = "dns"
+)
+
+// DNSChallenge 是 DNS-01 要用的托管商与凭据（配置文档的 dns_provider 与 dns_env）。
+// Env 的键是托管商 SDK 约定的环境变量名，值是凭据，只在内存里用，不落盘、不进日志与上报。
+type DNSChallenge struct {
+	Provider string
+	Env      map[string]string
+}
+
+// CertWant 是对一个标识符的证书需求；DNS 为 nil 表示走 HTTP-01。
+type CertWant struct {
+	Identifier string
+	DNS        *DNSChallenge
+}
+
 // 证书相关的机器可读原因码：心跳 NodeRuntime.reason 与配置回执 reason_code。
 const (
 	// ReasonCertPending：acme 入站的证书还没申请到，入站没装（旧配置在的话继续服务）。
@@ -39,6 +60,26 @@ func InboundCertMode(raw map[string]any) string {
 func InboundCertIdentifier(raw map[string]any) string {
 	id, _ := raw["cert_identifier"].(string)
 	return NormalizeCertIdentifier(id)
+}
+
+// InboundCertWant 返回 acme 入站的证书需求：标识符见 InboundCertIdentifier；cert_challenge 是 dns（不分大小写）时
+// 带上 dns_provider 与 dns_env，其余（含缺省）走 HTTP-01。dns_env 里不是字符串的值忽略。
+func InboundCertWant(raw map[string]any) CertWant {
+	want := CertWant{Identifier: InboundCertIdentifier(raw)}
+	if challenge, _ := raw["cert_challenge"].(string); !strings.EqualFold(strings.TrimSpace(challenge), CertChallengeDNS) {
+		return want
+	}
+	provider, _ := raw["dns_provider"].(string)
+	dns := &DNSChallenge{Provider: strings.ToLower(strings.TrimSpace(provider)), Env: map[string]string{}}
+	if env, ok := raw["dns_env"].(map[string]any); ok {
+		for key, value := range env {
+			if text, ok := value.(string); ok {
+				dns.Env[key] = text
+			}
+		}
+	}
+	want.DNS = dns
+	return want
 }
 
 // NormalizeCertIdentifier 规整证书标识符：去首尾空白与 IPv6 的方括号；IP 取规范写法；

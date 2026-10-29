@@ -179,7 +179,7 @@ function ParamRows({
                   error={errors[f.path]}
                   hint={f.hint}
                   disabled={disabled}
-                  placeholder={f.placeholder ?? 'JSON'}
+                  placeholder={(f.sensitive ? sensitivePh : undefined) ?? f.placeholder ?? 'JSON'}
                   onChange={(e) => onChange(f.path, e.target.value)}
                 />
               </div>

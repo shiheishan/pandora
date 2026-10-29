@@ -18,11 +18,24 @@ ALLOW_BLOCK_RE = re.compile(
     re.DOTALL,
 )
 QUOTED_RE = re.compile(r'"([^"]+)"')
+# DNS-01 托管商名单：两边各有一张表，键必须一致（面板放行的托管商节点端都得认，反之亦然）。
+PANEL_DNS_BLOCK_RE = re.compile(
+    r"var DNSProviders = map\[string\]\[\]\[\]string\{(?P<body>.*?)\n\}",
+    re.DOTALL,
+)
+PANEL_DNS_KEY_RE = re.compile(r'^\t"([a-z0-9]+)":', re.MULTILINE)
+NODE_DNS_BLOCK_RE = re.compile(
+    r"var dnsProviders = map\[string\]func\(\) \(challenge\.Provider, error\)\{(?P<body>.*?)\n\}",
+    re.DOTALL,
+)
+NODE_DNS_KEY_RE = re.compile(r'^\t"([a-z0-9]+)":', re.MULTILINE)
 
 
 # 面板侧的稳定 schema 与下发名单都在纯函数包 node/protocol 的 schema.go 里。
 CAPABILITIES_FILE = "pdnd/kernel/capabilities.go"
 PANEL_SCHEMA_FILE = "panel/internal/module/node/protocol/schema.go"
+PANEL_DNS_FILE = "panel/internal/module/node/protocol/cert_dns.go"
+NODE_DNS_FILE = "pdnd/certs/dnsproviders.go"
 
 
 class ParityInputError(Exception):
@@ -67,6 +80,20 @@ def main() -> int:
         allowlist = require(
             "stableTypes entries", set(QUOTED_RE.findall(match.group("body"))), PANEL_SCHEMA_FILE
         )
+        panel_dns_text = read(root, PANEL_DNS_FILE)
+        panel_dns_match = PANEL_DNS_BLOCK_RE.search(panel_dns_text)
+        if not panel_dns_match:
+            raise ParityInputError(f"DNSProviders declaration not found in {PANEL_DNS_FILE}")
+        panel_dns = require(
+            "panel DNS providers", set(PANEL_DNS_KEY_RE.findall(panel_dns_match.group("body"))), PANEL_DNS_FILE
+        )
+        node_dns_text = read(root, NODE_DNS_FILE)
+        node_dns_match = NODE_DNS_BLOCK_RE.search(node_dns_text)
+        if not node_dns_match:
+            raise ParityInputError(f"dnsProviders declaration not found in {NODE_DNS_FILE}")
+        node_dns = require(
+            "node DNS providers", set(NODE_DNS_KEY_RE.findall(node_dns_match.group("body"))), NODE_DNS_FILE
+        )
     except ParityInputError as exc:
         print(f"PARITY_INPUT_ERROR {exc}", file=sys.stderr)
         return 2
@@ -74,12 +101,15 @@ def main() -> int:
     report("NativeCore capabilities", capabilities)
     report("Panel stable schemas", schemas)
     report("Serving allowlist", allowlist)
+    report("Panel DNS providers", panel_dns)
+    report("Node DNS providers", node_dns)
 
     failed = False
     for left_name, left, right_name, right in (
         ("capabilities", capabilities, "panel schemas", schemas),
         ("capabilities", capabilities, "serving allowlist", allowlist),
         ("panel schemas", schemas, "serving allowlist", allowlist),
+        ("panel DNS providers", panel_dns, "node DNS providers", node_dns),
     ):
         if left != right:
             failed = True

@@ -19,6 +19,8 @@ var sensitiveProtocolKey = map[string]struct{}{
 	"obfs_password": {}, "obfs-password": {},
 	// mKCP 加密掩码的口令：schema 早就把它标成敏感，这张表漏了，读接口曾明文回显
 	"mask_password": {},
+	// DNS-01 的托管商凭据：整个对象（变量名到值）都是秘密，读接口整键抹掉，PATCH 缺席时从旧值补回
+	"dns_env": {},
 }
 
 // schemaVersion 是唯一能进下发路径的协议 schema 版本。
@@ -236,6 +238,9 @@ func stableSchemas() []Schema {
 				"network": "VMess 不能开 TLS：建议用 ws / httpupgrade / grpc / xhttp 并套 CDN 或 TLS 反代；裸 tcp 能保存，但特征明显、容易被识别封锁。",
 			}),
 		},
+	}
+	for i := range out {
+		out[i] = withDNSChallenge(out[i])
 	}
 	sort.Slice(out, func(a, b int) bool { return out[a].NodeType < out[b].NodeType })
 	return out

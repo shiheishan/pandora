@@ -20,12 +20,37 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "tls_settings.server_name",
         "tls_settings.allow_insecure",
         "utls",
-        "fallback"
+        "fallback",
+        "cert_challenge",
+        "dns_provider",
+        "dns_env"
       ],
       "enums": {
+        "cert_challenge": [
+          "http",
+          "dns"
+        ],
         "cert_mode": [
           "acme",
           "file"
+        ],
+        "dns_provider": [
+          "alidns",
+          "bunny",
+          "cloudflare",
+          "desec",
+          "digitalocean",
+          "duckdns",
+          "gandi",
+          "godaddy",
+          "hetzner",
+          "namecheap",
+          "namesilo",
+          "netlify",
+          "ovh",
+          "porkbun",
+          "tencentcloud",
+          "vultr"
         ],
         "network": [
           "tcp"
@@ -43,13 +68,20 @@ export const NODE_PROTOCOL_SCHEMAS = {
         ]
       },
       "property_types": {
+        "dns_env": "json",
         "padding_scheme": "json",
         "tls": "boolean",
         "tls_settings.allow_insecure": "boolean"
       },
+      "sensitive_properties": [
+        "dns_env"
+      ],
       "hints": {
-        "cert_mode": "自动申请：节点端用本机 80 端口向 Let's Encrypt 申请并自动续期，80 端口要能从公网访问。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
+        "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
+        "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
+        "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
+        "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "fallback": "选填，host:port。回落目标是一个明文 HTTP 站点，认证失败的探测会被转过去，让节点看起来像个普通网站；可以填本机（如 127.0.0.1:80 的本机 nginx），不能填内网地址。留空时回一个中性的 404 页面。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
         "tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
@@ -75,6 +107,63 @@ export const NODE_PROTOCOL_SCHEMAS = {
             "acme": "自动申请（Let's Encrypt）",
             "file": "手填证书路径"
           }
+        },
+        {
+          "path": "cert_challenge",
+          "label": "验证方式",
+          "show_if": {
+            "cert_mode": [
+              "acme"
+            ]
+          },
+          "default": "http",
+          "option_labels": {
+            "dns": "DNS-01（经 DNS 托管商 API，不需要 80 端口）",
+            "http": "HTTP-01（节点机 80 端口）"
+          }
+        },
+        {
+          "path": "dns_provider",
+          "label": "DNS 托管商",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ]
+          },
+          "option_labels": {
+            "alidns": "阿里云 DNS",
+            "bunny": "Bunny",
+            "cloudflare": "Cloudflare",
+            "desec": "deSEC",
+            "digitalocean": "DigitalOcean",
+            "duckdns": "DuckDNS",
+            "gandi": "Gandi",
+            "godaddy": "GoDaddy",
+            "hetzner": "Hetzner",
+            "namecheap": "Namecheap",
+            "namesilo": "NameSilo",
+            "netlify": "Netlify",
+            "ovh": "OVH",
+            "porkbun": "Porkbun",
+            "tencentcloud": "腾讯云 DNSPod",
+            "vultr": "Vultr"
+          }
+        },
+        {
+          "path": "dns_env",
+          "label": "托管商凭据",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ]
+          },
+          "placeholder": "{\"CLOUDFLARE_DNS_API_TOKEN\":\"...\"}"
         },
         {
           "path": "cert_path",
@@ -143,12 +232,37 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "cert_mode",
         "cert_path",
         "key_path",
-        "security"
+        "security",
+        "cert_challenge",
+        "dns_provider",
+        "dns_env"
       ],
       "enums": {
+        "cert_challenge": [
+          "http",
+          "dns"
+        ],
         "cert_mode": [
           "acme",
           "file"
+        ],
+        "dns_provider": [
+          "alidns",
+          "bunny",
+          "cloudflare",
+          "desec",
+          "digitalocean",
+          "duckdns",
+          "gandi",
+          "godaddy",
+          "hetzner",
+          "namecheap",
+          "namesilo",
+          "netlify",
+          "ovh",
+          "porkbun",
+          "tencentcloud",
+          "vultr"
         ],
         "network": [
           "tcp"
@@ -158,11 +272,18 @@ export const NODE_PROTOCOL_SCHEMAS = {
         ]
       },
       "property_types": {
+        "dns_env": "json",
         "tls": "boolean"
       },
+      "sensitive_properties": [
+        "dns_env"
+      ],
       "hints": {
-        "cert_mode": "自动申请：节点端用本机 80 端口向 Let's Encrypt 申请并自动续期，80 端口要能从公网访问。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
+        "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
+        "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
+        "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
+        "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。"
       },
       "note": "开 TLS 时需要证书：默认自动申请，也可以手填路径。",
@@ -190,6 +311,72 @@ export const NODE_PROTOCOL_SCHEMAS = {
             "acme": "自动申请（Let's Encrypt）",
             "file": "手填证书路径"
           }
+        },
+        {
+          "path": "cert_challenge",
+          "label": "验证方式",
+          "show_if": {
+            "cert_mode": [
+              "acme"
+            ],
+            "tls": [
+              "true"
+            ]
+          },
+          "default": "http",
+          "option_labels": {
+            "dns": "DNS-01（经 DNS 托管商 API，不需要 80 端口）",
+            "http": "HTTP-01（节点机 80 端口）"
+          }
+        },
+        {
+          "path": "dns_provider",
+          "label": "DNS 托管商",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ],
+            "tls": [
+              "true"
+            ]
+          },
+          "option_labels": {
+            "alidns": "阿里云 DNS",
+            "bunny": "Bunny",
+            "cloudflare": "Cloudflare",
+            "desec": "deSEC",
+            "digitalocean": "DigitalOcean",
+            "duckdns": "DuckDNS",
+            "gandi": "Gandi",
+            "godaddy": "GoDaddy",
+            "hetzner": "Hetzner",
+            "namecheap": "Namecheap",
+            "namesilo": "NameSilo",
+            "netlify": "Netlify",
+            "ovh": "OVH",
+            "porkbun": "Porkbun",
+            "tencentcloud": "腾讯云 DNSPod",
+            "vultr": "Vultr"
+          }
+        },
+        {
+          "path": "dns_env",
+          "label": "托管商凭据",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ],
+            "tls": [
+              "true"
+            ]
+          },
+          "placeholder": "{\"CLOUDFLARE_DNS_API_TOKEN\":\"...\"}"
         },
         {
           "path": "cert_path",
@@ -245,12 +432,37 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "bandwidth.down",
         "udp_timeout",
         "tls_settings.server_name",
-        "tls_settings.allow_insecure"
+        "tls_settings.allow_insecure",
+        "cert_challenge",
+        "dns_provider",
+        "dns_env"
       ],
       "enums": {
+        "cert_challenge": [
+          "http",
+          "dns"
+        ],
         "cert_mode": [
           "acme",
           "file"
+        ],
+        "dns_provider": [
+          "alidns",
+          "bunny",
+          "cloudflare",
+          "desec",
+          "digitalocean",
+          "duckdns",
+          "gandi",
+          "godaddy",
+          "hetzner",
+          "namecheap",
+          "namesilo",
+          "netlify",
+          "ovh",
+          "porkbun",
+          "tencentcloud",
+          "vultr"
         ],
         "network": [
           "udp"
@@ -262,14 +474,19 @@ export const NODE_PROTOCOL_SCHEMAS = {
       "property_types": {
         "bandwidth.down": "number",
         "bandwidth.up": "number",
+        "dns_env": "json",
         "tls_settings.allow_insecure": "boolean"
       },
       "sensitive_properties": [
-        "obfs.password"
+        "obfs.password",
+        "dns_env"
       ],
       "hints": {
-        "cert_mode": "自动申请：节点端用本机 80 端口向 Let's Encrypt 申请并自动续期，80 端口要能从公网访问。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
+        "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
+        "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
+        "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
+        "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
         "tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
         "tls_settings.server_name": "只进订阅，告诉客户端握手用的域名。"
@@ -289,6 +506,63 @@ export const NODE_PROTOCOL_SCHEMAS = {
             "acme": "自动申请（Let's Encrypt）",
             "file": "手填证书路径"
           }
+        },
+        {
+          "path": "cert_challenge",
+          "label": "验证方式",
+          "show_if": {
+            "cert_mode": [
+              "acme"
+            ]
+          },
+          "default": "http",
+          "option_labels": {
+            "dns": "DNS-01（经 DNS 托管商 API，不需要 80 端口）",
+            "http": "HTTP-01（节点机 80 端口）"
+          }
+        },
+        {
+          "path": "dns_provider",
+          "label": "DNS 托管商",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ]
+          },
+          "option_labels": {
+            "alidns": "阿里云 DNS",
+            "bunny": "Bunny",
+            "cloudflare": "Cloudflare",
+            "desec": "deSEC",
+            "digitalocean": "DigitalOcean",
+            "duckdns": "DuckDNS",
+            "gandi": "Gandi",
+            "godaddy": "GoDaddy",
+            "hetzner": "Hetzner",
+            "namecheap": "Namecheap",
+            "namesilo": "NameSilo",
+            "netlify": "Netlify",
+            "ovh": "OVH",
+            "porkbun": "Porkbun",
+            "tencentcloud": "腾讯云 DNSPod",
+            "vultr": "Vultr"
+          }
+        },
+        {
+          "path": "dns_env",
+          "label": "托管商凭据",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ]
+          },
+          "placeholder": "{\"CLOUDFLARE_DNS_API_TOKEN\":\"...\"}"
         },
         {
           "path": "cert_path",
@@ -372,9 +646,16 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "cert_mode",
         "cert_path",
         "key_path",
-        "congestion_control"
+        "congestion_control",
+        "cert_challenge",
+        "dns_provider",
+        "dns_env"
       ],
       "enums": {
+        "cert_challenge": [
+          "http",
+          "dns"
+        ],
         "cert_mode": [
           "acme",
           "file"
@@ -384,13 +665,40 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "new_reno",
           "bbr"
         ],
+        "dns_provider": [
+          "alidns",
+          "bunny",
+          "cloudflare",
+          "desec",
+          "digitalocean",
+          "duckdns",
+          "gandi",
+          "godaddy",
+          "hetzner",
+          "namecheap",
+          "namesilo",
+          "netlify",
+          "ovh",
+          "porkbun",
+          "tencentcloud",
+          "vultr"
+        ],
         "network": [
           "udp"
         ]
       },
+      "property_types": {
+        "dns_env": "json"
+      },
+      "sensitive_properties": [
+        "dns_env"
+      ],
       "hints": {
-        "cert_mode": "自动申请：节点端用本机 80 端口向 Let's Encrypt 申请并自动续期，80 端口要能从公网访问。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
+        "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
+        "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
+        "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
+        "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。"
       },
       "note": "走 UDP；证书默认自动申请（需要 80 端口），也可以手填路径。",
@@ -408,6 +716,63 @@ export const NODE_PROTOCOL_SCHEMAS = {
             "acme": "自动申请（Let's Encrypt）",
             "file": "手填证书路径"
           }
+        },
+        {
+          "path": "cert_challenge",
+          "label": "验证方式",
+          "show_if": {
+            "cert_mode": [
+              "acme"
+            ]
+          },
+          "default": "http",
+          "option_labels": {
+            "dns": "DNS-01（经 DNS 托管商 API，不需要 80 端口）",
+            "http": "HTTP-01（节点机 80 端口）"
+          }
+        },
+        {
+          "path": "dns_provider",
+          "label": "DNS 托管商",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ]
+          },
+          "option_labels": {
+            "alidns": "阿里云 DNS",
+            "bunny": "Bunny",
+            "cloudflare": "Cloudflare",
+            "desec": "deSEC",
+            "digitalocean": "DigitalOcean",
+            "duckdns": "DuckDNS",
+            "gandi": "Gandi",
+            "godaddy": "GoDaddy",
+            "hetzner": "Hetzner",
+            "namecheap": "Namecheap",
+            "namesilo": "NameSilo",
+            "netlify": "Netlify",
+            "ovh": "OVH",
+            "porkbun": "Porkbun",
+            "tencentcloud": "腾讯云 DNSPod",
+            "vultr": "Vultr"
+          }
+        },
+        {
+          "path": "dns_env",
+          "label": "托管商凭据",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ]
+          },
+          "placeholder": "{\"CLOUDFLARE_DNS_API_TOKEN\":\"...\"}"
         },
         {
           "path": "cert_path",
@@ -480,12 +845,37 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "security",
         "tls_settings.server_name",
         "tls_settings.allow_insecure",
-        "fallback"
+        "fallback",
+        "cert_challenge",
+        "dns_provider",
+        "dns_env"
       ],
       "enums": {
+        "cert_challenge": [
+          "http",
+          "dns"
+        ],
         "cert_mode": [
           "acme",
           "file"
+        ],
+        "dns_provider": [
+          "alidns",
+          "bunny",
+          "cloudflare",
+          "desec",
+          "digitalocean",
+          "duckdns",
+          "gandi",
+          "godaddy",
+          "hetzner",
+          "namecheap",
+          "namesilo",
+          "netlify",
+          "ovh",
+          "porkbun",
+          "tencentcloud",
+          "vultr"
         ],
         "network": [
           "tcp"
@@ -495,12 +885,19 @@ export const NODE_PROTOCOL_SCHEMAS = {
         ]
       },
       "property_types": {
+        "dns_env": "json",
         "tls": "boolean",
         "tls_settings.allow_insecure": "boolean"
       },
+      "sensitive_properties": [
+        "dns_env"
+      ],
       "hints": {
-        "cert_mode": "自动申请：节点端用本机 80 端口向 Let's Encrypt 申请并自动续期，80 端口要能从公网访问。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
+        "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
+        "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
+        "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
+        "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "fallback": "选填，host:port。回落目标是一个明文 HTTP 站点，认证失败的探测会被转过去，让节点看起来像个普通网站；可以填本机（如 127.0.0.1:80 的本机 nginx），不能填内网地址。留空时回一个中性的 404 页面。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
         "tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
@@ -526,6 +923,63 @@ export const NODE_PROTOCOL_SCHEMAS = {
             "acme": "自动申请（Let's Encrypt）",
             "file": "手填证书路径"
           }
+        },
+        {
+          "path": "cert_challenge",
+          "label": "验证方式",
+          "show_if": {
+            "cert_mode": [
+              "acme"
+            ]
+          },
+          "default": "http",
+          "option_labels": {
+            "dns": "DNS-01（经 DNS 托管商 API，不需要 80 端口）",
+            "http": "HTTP-01（节点机 80 端口）"
+          }
+        },
+        {
+          "path": "dns_provider",
+          "label": "DNS 托管商",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ]
+          },
+          "option_labels": {
+            "alidns": "阿里云 DNS",
+            "bunny": "Bunny",
+            "cloudflare": "Cloudflare",
+            "desec": "deSEC",
+            "digitalocean": "DigitalOcean",
+            "duckdns": "DuckDNS",
+            "gandi": "Gandi",
+            "godaddy": "GoDaddy",
+            "hetzner": "Hetzner",
+            "namecheap": "Namecheap",
+            "namesilo": "NameSilo",
+            "netlify": "Netlify",
+            "ovh": "OVH",
+            "porkbun": "Porkbun",
+            "tencentcloud": "腾讯云 DNSPod",
+            "vultr": "Vultr"
+          }
+        },
+        {
+          "path": "dns_env",
+          "label": "托管商凭据",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ]
+          },
+          "placeholder": "{\"CLOUDFLARE_DNS_API_TOKEN\":\"...\"}"
         },
         {
           "path": "cert_path",
@@ -709,12 +1163,37 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "cert_mode",
         "cert_path",
         "key_path",
-        "security"
+        "security",
+        "cert_challenge",
+        "dns_provider",
+        "dns_env"
       ],
       "enums": {
+        "cert_challenge": [
+          "http",
+          "dns"
+        ],
         "cert_mode": [
           "acme",
           "file"
+        ],
+        "dns_provider": [
+          "alidns",
+          "bunny",
+          "cloudflare",
+          "desec",
+          "digitalocean",
+          "duckdns",
+          "gandi",
+          "godaddy",
+          "hetzner",
+          "namecheap",
+          "namesilo",
+          "netlify",
+          "ovh",
+          "porkbun",
+          "tencentcloud",
+          "vultr"
         ],
         "network": [
           "tcp",
@@ -725,11 +1204,18 @@ export const NODE_PROTOCOL_SCHEMAS = {
         ]
       },
       "property_types": {
+        "dns_env": "json",
         "tls": "boolean"
       },
+      "sensitive_properties": [
+        "dns_env"
+      ],
       "hints": {
-        "cert_mode": "自动申请：节点端用本机 80 端口向 Let's Encrypt 申请并自动续期，80 端口要能从公网访问。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
+        "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
+        "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
+        "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
+        "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。"
       },
       "note": "开 TLS 时需要证书：默认自动申请，也可以手填路径。",
@@ -756,6 +1242,72 @@ export const NODE_PROTOCOL_SCHEMAS = {
             "acme": "自动申请（Let's Encrypt）",
             "file": "手填证书路径"
           }
+        },
+        {
+          "path": "cert_challenge",
+          "label": "验证方式",
+          "show_if": {
+            "cert_mode": [
+              "acme"
+            ],
+            "tls": [
+              "true"
+            ]
+          },
+          "default": "http",
+          "option_labels": {
+            "dns": "DNS-01（经 DNS 托管商 API，不需要 80 端口）",
+            "http": "HTTP-01（节点机 80 端口）"
+          }
+        },
+        {
+          "path": "dns_provider",
+          "label": "DNS 托管商",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ],
+            "tls": [
+              "true"
+            ]
+          },
+          "option_labels": {
+            "alidns": "阿里云 DNS",
+            "bunny": "Bunny",
+            "cloudflare": "Cloudflare",
+            "desec": "deSEC",
+            "digitalocean": "DigitalOcean",
+            "duckdns": "DuckDNS",
+            "gandi": "Gandi",
+            "godaddy": "GoDaddy",
+            "hetzner": "Hetzner",
+            "namecheap": "Namecheap",
+            "namesilo": "NameSilo",
+            "netlify": "Netlify",
+            "ovh": "OVH",
+            "porkbun": "Porkbun",
+            "tencentcloud": "腾讯云 DNSPod",
+            "vultr": "Vultr"
+          }
+        },
+        {
+          "path": "dns_env",
+          "label": "托管商凭据",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ],
+            "tls": [
+              "true"
+            ]
+          },
+          "placeholder": "{\"CLOUDFLARE_DNS_API_TOKEN\":\"...\"}"
         },
         {
           "path": "cert_path",
@@ -828,12 +1380,37 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "read_buffer_size",
         "write_buffer_size",
         "mask",
-        "mask_password"
+        "mask_password",
+        "cert_challenge",
+        "dns_provider",
+        "dns_env"
       ],
       "enums": {
+        "cert_challenge": [
+          "http",
+          "dns"
+        ],
         "cert_mode": [
           "acme",
           "file"
+        ],
+        "dns_provider": [
+          "alidns",
+          "bunny",
+          "cloudflare",
+          "desec",
+          "digitalocean",
+          "duckdns",
+          "gandi",
+          "godaddy",
+          "hetzner",
+          "namecheap",
+          "namesilo",
+          "netlify",
+          "ovh",
+          "porkbun",
+          "tencentcloud",
+          "vultr"
         ],
         "network": [
           "tcp",
@@ -860,6 +1437,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
       },
       "property_types": {
         "congestion": "boolean",
+        "dns_env": "json",
         "downlink_capacity": "number",
         "mtu": "number",
         "read_buffer_size": "number",
@@ -873,11 +1451,15 @@ export const NODE_PROTOCOL_SCHEMAS = {
       },
       "sensitive_properties": [
         "private_key",
-        "mask_password"
+        "mask_password",
+        "dns_env"
       ],
       "hints": {
-        "cert_mode": "自动申请：节点端用本机 80 端口向 Let's Encrypt 申请并自动续期，80 端口要能从公网访问。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
+        "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
+        "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
+        "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
+        "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "fallback": "选填，host:port。回落目标是一个明文 HTTP 站点，认证失败的探测会被转过去，让节点看起来像个普通网站；可以填本机（如 127.0.0.1:80 的本机 nginx），不能填内网地址。留空时回一个中性的 404 页面。只在 tcp 传输上生效。",
         "grpc_path": "旧字段名，与 serviceName 二选一即可。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
@@ -926,6 +1508,72 @@ export const NODE_PROTOCOL_SCHEMAS = {
             "acme": "自动申请（Let's Encrypt）",
             "file": "手填证书路径"
           }
+        },
+        {
+          "path": "cert_challenge",
+          "label": "验证方式",
+          "show_if": {
+            "cert_mode": [
+              "acme"
+            ],
+            "tls": [
+              "1"
+            ]
+          },
+          "default": "http",
+          "option_labels": {
+            "dns": "DNS-01（经 DNS 托管商 API，不需要 80 端口）",
+            "http": "HTTP-01（节点机 80 端口）"
+          }
+        },
+        {
+          "path": "dns_provider",
+          "label": "DNS 托管商",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ],
+            "tls": [
+              "1"
+            ]
+          },
+          "option_labels": {
+            "alidns": "阿里云 DNS",
+            "bunny": "Bunny",
+            "cloudflare": "Cloudflare",
+            "desec": "deSEC",
+            "digitalocean": "DigitalOcean",
+            "duckdns": "DuckDNS",
+            "gandi": "Gandi",
+            "godaddy": "GoDaddy",
+            "hetzner": "Hetzner",
+            "namecheap": "Namecheap",
+            "namesilo": "NameSilo",
+            "netlify": "Netlify",
+            "ovh": "OVH",
+            "porkbun": "Porkbun",
+            "tencentcloud": "腾讯云 DNSPod",
+            "vultr": "Vultr"
+          }
+        },
+        {
+          "path": "dns_env",
+          "label": "托管商凭据",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ],
+            "tls": [
+              "1"
+            ]
+          },
+          "placeholder": "{\"CLOUDFLARE_DNS_API_TOKEN\":\"...\"}"
         },
         {
           "path": "cert_path",
@@ -1212,9 +1860,16 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "udp_timeout",
         "zero_rtt",
         "tls_settings.server_name",
-        "tls_settings.allow_insecure"
+        "tls_settings.allow_insecure",
+        "cert_challenge",
+        "dns_provider",
+        "dns_env"
       ],
       "enums": {
+        "cert_challenge": [
+          "http",
+          "dns"
+        ],
         "cert_mode": [
           "acme",
           "file"
@@ -1224,17 +1879,42 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "new_reno",
           "bbr"
         ],
+        "dns_provider": [
+          "alidns",
+          "bunny",
+          "cloudflare",
+          "desec",
+          "digitalocean",
+          "duckdns",
+          "gandi",
+          "godaddy",
+          "hetzner",
+          "namecheap",
+          "namesilo",
+          "netlify",
+          "ovh",
+          "porkbun",
+          "tencentcloud",
+          "vultr"
+        ],
         "network": [
           "udp"
         ]
       },
       "property_types": {
+        "dns_env": "json",
         "tls_settings.allow_insecure": "boolean",
         "zero_rtt": "boolean"
       },
+      "sensitive_properties": [
+        "dns_env"
+      ],
       "hints": {
-        "cert_mode": "自动申请：节点端用本机 80 端口向 Let's Encrypt 申请并自动续期，80 端口要能从公网访问。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
+        "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
+        "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
+        "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
+        "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
         "tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
         "tls_settings.server_name": "只进订阅，告诉客户端握手用的域名。"
@@ -1254,6 +1934,63 @@ export const NODE_PROTOCOL_SCHEMAS = {
             "acme": "自动申请（Let's Encrypt）",
             "file": "手填证书路径"
           }
+        },
+        {
+          "path": "cert_challenge",
+          "label": "验证方式",
+          "show_if": {
+            "cert_mode": [
+              "acme"
+            ]
+          },
+          "default": "http",
+          "option_labels": {
+            "dns": "DNS-01（经 DNS 托管商 API，不需要 80 端口）",
+            "http": "HTTP-01（节点机 80 端口）"
+          }
+        },
+        {
+          "path": "dns_provider",
+          "label": "DNS 托管商",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ]
+          },
+          "option_labels": {
+            "alidns": "阿里云 DNS",
+            "bunny": "Bunny",
+            "cloudflare": "Cloudflare",
+            "desec": "deSEC",
+            "digitalocean": "DigitalOcean",
+            "duckdns": "DuckDNS",
+            "gandi": "Gandi",
+            "godaddy": "GoDaddy",
+            "hetzner": "Hetzner",
+            "namecheap": "Namecheap",
+            "namesilo": "NameSilo",
+            "netlify": "Netlify",
+            "ovh": "OVH",
+            "porkbun": "Porkbun",
+            "tencentcloud": "腾讯云 DNSPod",
+            "vultr": "Vultr"
+          }
+        },
+        {
+          "path": "dns_env",
+          "label": "托管商凭据",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ]
+          },
+          "placeholder": "{\"CLOUDFLARE_DNS_API_TOKEN\":\"...\"}"
         },
         {
           "path": "cert_path",

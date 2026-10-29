@@ -739,7 +739,7 @@ ss -lntup | grep -E ':<端口>\b'     # 谁占着这个端口
 
 ### 11.5 节点证书申请失败（`cert_pending` 久不消失、`cert_expired`、仪表盘「证书异常」）
 
-自动申请的证书由节点端自己向 Let's Encrypt 申请（`docs/node-certificates.md` 第 1 节），验证走 HTTP-01：Let's Encrypt 从公网连节点机的 80/TCP。
+自动申请的证书由节点端自己向 Let's Encrypt 申请（`docs/node-certificates.md` 第 1 节）。缺省验证走 HTTP-01：Let's Encrypt 从公网连节点机的 80/TCP；节点参数里「验证方式」选了 DNS-01 的，改由节点端经 DNS 托管商 API 写 TXT 记录（不占 80 端口，只能给域名申请，见该文档 1.9），下表里 `dns_config_invalid`、`dns_provider_failed` 只会出现在这种节点上。
 
 **怎么确认**
 
@@ -757,6 +757,8 @@ ss -lntup | grep -E ':<端口>\b'     # 谁占着这个端口
 | `challenge_port_busy` | 节点机上别的程序占着 80 | `ss -lntp \| grep -E ':80\b'` 找出来停掉（nginx、caddy、面板等）。每 5 分钟自动重试一次，不消耗 Let's Encrypt 额度 |
 | `validation_failed` | Let's Encrypt 连不上节点机的 80，或连到了别的机器 | 防火墙、云安全组放行入站 80/TCP；域名的 A / AAAA 记录要指向这台节点机（有 AAAA 时 IPv6 也要通）；前面有 CDN（如开了代理的 Cloudflare）的关掉代理 |
 | `dns_failed` | 域名解析不到 | 补 A / AAAA 记录，等生效 |
+| `dns_config_invalid` | DNS-01 的托管商或凭据变量名不合规（节点端拒收） | 后台节点参数里检查「DNS 托管商」与「托管商凭据」：变量名只能是大写字母、数字、下划线，且要齐备该托管商的必填变量（见 `docs/node-certificates.md` 1.9 的表） |
+| `dns_provider_failed` | DNS-01：托管商 API 拒绝了请求，或 TXT 记录写了却在时限内没在 DNS 上可见 | 核对凭据权限（要能改这个域名的解析记录）、域名确实托管在所选的商；节点机能出站访问托管商 API、能解析 DNS；`cert_error_detail` 里有托管商的原话（凭据值已抹成 `***`）。换了凭据后保存节点，节点端会立刻重试，不等退避 |
 | `caa_forbidden` | 域名的 CAA 记录不允许 Let's Encrypt | CAA 里加 `0 issue "letsencrypt.org"` |
 | `rejected_identifier` | Let's Encrypt 拒签这个名字 | 名字是内网地址、保留域名或被封禁：换成公网域名或公网 IP（后台改 SNI 或节点地址） |
 | `rate_limited` | 触发了 Let's Encrypt 的频率限制 | 节点端按 Let's Encrypt 给的时间自动重试（「下次重试」一栏）。常见原因是同一个名字一小时内验证失败太多次：先把上面的验证问题修好，别反复重启 |
@@ -777,7 +779,7 @@ ss -lntup | grep -E ':<端口>\b'     # 谁占着这个端口
 ### 什么时候升级处理
 
 - 端口确实空闲，节点仍长时间报 `port_in_use` 或 `not_started`：带上节点 id、`ss -lntup` 输出和最近 200 行 `journalctl -u pandora-native`。
-- 证书：80 已放行、解析正确，仍连续 24 小时报 `validation_failed`，或出现 `account_failed`、`profile_unsupported`、`unknown`：带上节点 id、证书名字、`cert_error_detail` 原话和含「证书」的日志行。
+- 证书：80 已放行（DNS-01 节点则凭据确认无误）、解析正确，仍连续 24 小时报 `validation_failed`，或出现 `account_failed`、`profile_unsupported`、`unknown`：带上节点 id、证书名字、`cert_error_detail` 原话和含「证书」的日志行。
 - 同一令牌重跑 `enroll` 仍然失败、或新令牌也被拒：带上安装脚本的完整输出（里面不含令牌）和面板 `serve.log` 里含这台服务器 id 的行。
 
 ---

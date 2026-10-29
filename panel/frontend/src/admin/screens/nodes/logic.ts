@@ -355,8 +355,8 @@ export interface ProtocolField {
 
 export const isStable = (s: ProtocolSchema) => s.status === 'stable'
 
-/** 读接口按名字在任意深度抹掉的键（node/protocol 的 sensitiveProtocolKey，R107 补了 mask_password）：这些字段永远读不回来，只能写 */
-const REDACTED_KEYS = new Set(['password', 'passwd', 'secret', 'token', 'private_key', 'private-key', 'psk', 'obfs_password', 'obfs-password', 'mask_password'])
+/** 读接口按名字在任意深度抹掉的键（node/protocol 的 sensitiveProtocolKey，R107 补了 mask_password，DNS-01 补了 dns_env）：这些字段永远读不回来，只能写 */
+const REDACTED_KEYS = new Set(['password', 'passwd', 'secret', 'token', 'private_key', 'private-key', 'psk', 'obfs_password', 'obfs-password', 'mask_password', 'dns_env'])
 
 /** 敏感判断按整条路径或叶子名：schema 给的是 private_key，字段路径是 reality_settings.private_key */
 function sensitiveOf(s: ProtocolSchema, path: string): boolean {

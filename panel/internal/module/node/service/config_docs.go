@@ -184,6 +184,22 @@ func buildNodeConfigDoc(nodeID uuid.UUID, nodeType string, port int, host string
 		doc["cert_identifier"] = id
 		delete(doc, "cert_path")
 		delete(doc, "key_path")
+		if challenge, _ := doc["cert_challenge"].(string); strings.EqualFold(strings.TrimSpace(challenge), protocol.CertChallengeDNS) {
+			if problem := protocol.CertDNSProblem(id); problem != "" {
+				return NodeConfigDoc{}, fmt.Errorf("节点 %s：%s", nodeID, problem)
+			}
+			doc["cert_challenge"] = protocol.CertChallengeDNS
+		} else {
+			// 没选 dns 就是 HTTP-01：这几个键留着只会让节点端误读，下发前清掉
+			delete(doc, "cert_challenge")
+			delete(doc, "dns_provider")
+			delete(doc, "dns_env")
+		}
+	} else {
+		// 非 acme（手填路径、不用证书的协议）带着这几个键没有意义，且 dns_env 含凭据，不能多下发一份
+		delete(doc, "cert_challenge")
+		delete(doc, "dns_provider")
+		delete(doc, "dns_env")
 	}
 	if err := applySS2022ServerPSK(psk, nodeID, nodeType, doc); err != nil {
 		return NodeConfigDoc{}, fmt.Errorf("节点 %s: %w", nodeID, err)

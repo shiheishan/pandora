@@ -102,6 +102,8 @@ const CERT_REASON_TEXT: Readonly<Record<string, string>> = {
   acme_unreachable: "节点连不上 Let's Encrypt：检查节点机的出站网络",
   account_failed: "向 Let's Encrypt 注册账户失败",
   store_failed: '证书写盘失败：检查节点状态目录的权限与磁盘空间',
+  dns_config_invalid: 'DNS-01 的托管商或凭据配置不合规：回到节点参数检查托管商和凭据变量名',
+  dns_provider_failed: '托管商 API 拒绝了请求或没生效：检查凭据权限、域名是否托管在该商，必要时等 DNS 记录传播',
   unknown: '未知错误，见详情',
 }
 

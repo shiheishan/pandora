@@ -14,15 +14,19 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-acme/lego/v5/acme"
 	"github.com/go-acme/lego/v5/acme/api"
 	"github.com/go-acme/lego/v5/certcrypto"
 	"github.com/go-acme/lego/v5/certificate"
+	"github.com/go-acme/lego/v5/challenge/dns01"
 	"github.com/go-acme/lego/v5/challenge/http01"
 	"github.com/go-acme/lego/v5/lego"
 	"github.com/go-acme/lego/v5/registration"
+
+	"github.com/aegispanel/nodeagent/core"
 )
 
 // acmeUser 实现 registration.User：不填邮箱（LE 已不发到期邮件，提醒由面板做）。
@@ -38,6 +42,7 @@ func (u *acmeUser) GetPrivateKey() crypto.Signer           { return u.key }
 type issuer struct {
 	client   *lego.Client
 	httpPort int
+	dnsOpts  []dns01.ChallengeOption
 }
 
 func newIssuer(ctx context.Context, st *store, opts Options, force bool) (*issuer, error) {
@@ -80,9 +85,6 @@ func newIssuer(ctx context.Context, st *store, opts Options, force bool) (*issue
 		if err != nil {
 			return nil, wrapAccountErr(err)
 		}
-		if err := client.Challenge.SetHTTP01Provider(http01.NewProviderServer("", strconv.Itoa(httpPort))); err != nil {
-			return nil, wrapAccountErr(err)
-		}
 
 		reg, err := client.Registration.Register(ctx, registration.RegisterOptions{TermsOfServiceAgreed: true})
 		if err != nil {
@@ -102,17 +104,14 @@ func newIssuer(ctx context.Context, st *store, opts Options, force bool) (*issue
 			return nil, &issueError{code: ReasonStoreFailed, err: err}
 		}
 
-		return &issuer{client: client, httpPort: httpPort}, nil
+		return &issuer{client: client, httpPort: httpPort, dnsOpts: opts.DNSChallengeOptions}, nil
 	}
 
 	client, err := buildLegoClient(dirURL, user, opts)
 	if err != nil {
 		return nil, wrapAccountErr(err)
 	}
-	if err := client.Challenge.SetHTTP01Provider(http01.NewProviderServer("", strconv.Itoa(httpPort))); err != nil {
-		return nil, wrapAccountErr(err)
-	}
-	return &issuer{client: client, httpPort: httpPort}, nil
+	return &issuer{client: client, httpPort: httpPort, dnsOpts: opts.DNSChallengeOptions}, nil
 }
 
 func buildLegoClient(dirURL string, user *acmeUser, opts Options) (*lego.Client, error) {
@@ -176,11 +175,61 @@ func checkChallengePort(port int) error {
 	return nil
 }
 
-func (is *issuer) obtain(ctx context.Context, id string, previous *x509.Certificate) (certPEM, keyPEM []byte, err error) {
-	if err := checkChallengePort(is.httpPort); err != nil {
-		return nil, nil, err
+// obtain 办一张证书：dns 为 nil 走 HTTP-01（本机 80 端口），否则走 DNS-01（经托管商 API 写 TXT 记录）。
+// 同一个 lego 客户端在两种验证之间切换，所以每次都先清掉旧的验证器再装这次要用的（申请在 Manager 的单个 goroutine 里一件件办）。
+func (is *issuer) obtain(ctx context.Context, id string, previous *x509.Certificate, dns *core.DNSChallenge) (certPEM, keyPEM []byte, err error) {
+	if dns == nil {
+		if err := checkChallengePort(is.httpPort); err != nil {
+			return nil, nil, err
+		}
+		is.client.Challenge.ResetSolvers()
+		if err := is.client.Challenge.SetHTTP01Provider(http01.NewProviderServer("", strconv.Itoa(is.httpPort))); err != nil {
+			return nil, nil, err
+		}
+		return is.order(ctx, id, previous)
 	}
+	if net.ParseIP(id) != nil {
+		return nil, nil, &issueError{code: ReasonDNSConfigInvalid, err: errors.New("DNS-01 只能给域名申请证书，IP 地址请用 HTTP-01")}
+	}
+	err = withDNSEnv(dns.Env, func() error {
+		provider, err := newDNSProvider(dns)
+		if err != nil {
+			return err
+		}
+		is.client.Challenge.ResetSolvers()
+		if err := is.client.Challenge.SetDNS01Provider(provider, is.dnsOpts...); err != nil {
+			return err
+		}
+		certPEM, keyPEM, err = is.order(ctx, id, previous)
+		return err
+	})
+	if err != nil {
+		return nil, nil, dnsIssueError(err)
+	}
+	return certPEM, keyPEM, nil
+}
 
+// dnsIssueError 给 DNS-01 的失败定原因码：已带码的（配置无效）原样；CA 自己报的问题（限频、验证失败等）交给 classify；
+// 其余里，托管商写 TXT 记录失败的（lego 报 "error presenting token"），或写了却在等待时限内没在权威服务器上可见的
+// （lego 的等待错误带 "dns01: " 前缀），归 ReasonDNSProviderFailed，不让它落进"连不上 ACME"或"未知"里误导排查。
+func dnsIssueError(err error) error {
+	var ie *issueError
+	if errors.As(err, &ie) {
+		return err
+	}
+	var rate *acme.RateLimitedError
+	var prob *acme.ProblemDetails
+	if errors.As(err, &rate) || errors.As(err, &prob) {
+		return err
+	}
+	if text := err.Error(); strings.Contains(text, "error presenting token") || strings.Contains(text, "dns01: ") {
+		return &issueError{code: ReasonDNSProviderFailed, err: err}
+	}
+	return err
+}
+
+// order 向 CA 下单并取回证书，调用前验证器已装好。
+func (is *issuer) order(ctx context.Context, id string, previous *x509.Certificate) (certPEM, keyPEM []byte, err error) {
 	req := certificate.ObtainRequest{
 		Domains: []string{id},
 		KeyType: certcrypto.EC256,

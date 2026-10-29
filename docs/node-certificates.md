@@ -2,12 +2,12 @@
 
 pdnd 的 TLS 入站（trojan、anytls、naive、hysteria2、tuic、juicity，开了 TLS 的 socks / http，以及 vless / vmess 的 xhttp-h3）都需要一张服务端证书。后台节点表单里「证书来源」二选一：
 
-- **自动申请（acme，新建节点的默认）**：节点端自己向 Let's Encrypt 申请并自动续期，见第 1 节。
+- **自动申请（acme，新建节点的默认）**：节点端自己向 Let's Encrypt 申请并自动续期，见第 1 节。验证方式可选 HTTP-01（缺省，要 80 端口）或 DNS-01（经 DNS 托管商 API，不要 80 端口，见 1.9）。
 - **手填证书路径（file）**：证书由你自己用 certbot / acme.sh 等工具放到节点机上，表单里填路径，见第 2 节。2026-10-20 之前建的节点没有「证书来源」这一项，一律按手填处理，行为不变。
 
 vless / vmess 的普通 TLS 还没开放；它们的 xhttp-h3 只支持手填。
 
-面板不签发、不下发节点证书：证书在节点机上申请、存放，私钥不离开节点机，面板只收节点端心跳里报的状态。
+面板不签发、不下发节点证书：证书在节点机上申请、存放，私钥不离开节点机，面板只收节点端心跳里报的状态。唯一的例外是选了 DNS-01 的节点：面板会保存并下发你填的 DNS 托管商 API 凭据（不是证书，也不是私钥），见 1.9。
 
 文中的域名一律用 `example.com`、IP 用 `192.0.2.10` 占位，换成你自己的。
 
@@ -41,7 +41,7 @@ vless / vmess 的普通 TLS 还没开放；它们的 xhttp-h3 只支持手填。
 
 ### 1.2 前提：80 端口
 
-验证走 HTTP-01：Let's Encrypt 从公网访问节点机的 80/TCP。
+缺省的验证方式是 HTTP-01：Let's Encrypt 从公网访问节点机的 80/TCP。节点在 NAT 或 CDN 后面、80 端口被占、或想申请证书却不想让域名解析到节点机时，改用 DNS-01，见 1.9。
 
 - 防火墙、云厂商安全组要放行入站 80/TCP。
 - 节点机上不能有别的程序占着 80（nginx、caddy、宝塔等）。节点端只在申请、续期那几秒临时监听 80，用完就关。
@@ -115,6 +115,49 @@ vless / vmess 的普通 TLS 还没开放；它们的 xhttp-h3 只支持手填。
   改了它只影响以后的申请：账户会在新 CA 上重新注册，但已经落盘的证书照常服务，到续期时才换成新 CA 签的。要立刻换（比如 staging 验收完切回生产），停掉 `pandora-native`，删掉 `/var/lib/pandora-native/acme/certs/`，再启动，节点会重新申请。
 - `http_port`：HTTP-01 在本机监听的端口，0 表示 80。CA 总是连公网 80，只有 80 前面另有转发时才改。
 - `ca_file`：额外信任的 CA 证书（PEM），连 pebble 这类自签 CA 时用。
+
+### 1.9 DNS-01：不占 80 端口
+
+后台节点表单选了「自动申请」后多一项「验证方式」，缺省 HTTP-01；改成 DNS-01 会出现「DNS 托管商」和「托管商凭据」两项。
+
+DNS-01 的做法是节点端通过托管商的 API 在域名下写一条 `_acme-challenge` TXT 记录，Let's Encrypt 查到就签发，用完立即删记录。因此：
+
+- 不需要 80 端口，也不要求域名解析到这台节点机，节点在 NAT、CDN、中转后面都能申请；
+- **只能给域名申请**，不能给 IP（Let's Encrypt 的 IP 证书只走 HTTP-01 / TLS-ALPN-01）。保存时证书名字是 IP 会被拒绝；
+- 节点机需要能出站访问托管商的 API，并能解析 DNS：节点端会等 TXT 记录在权威和递归服务器上都可见才通知 Let's Encrypt，等待上限由托管商决定（缺省 1 分钟，阿里云、腾讯云等解析生效慢的更长）。
+
+支持的托管商：阿里云 DNS（`alidns`）、腾讯云 DNSPod（`tencentcloud`）、Cloudflare、GoDaddy、Namecheap、NameSilo、DigitalOcean、Hetzner、Gandi、Porkbun、Netlify、Vultr、deSEC、DuckDNS、Bunny、OVH。
+
+「托管商凭据」是一个 JSON 对象，键是托管商要求的环境变量名，值是密钥。每家要的变量：
+
+| 托管商 | 必填变量（任选一组齐全即可） |
+|---|---|
+| `cloudflare` | `CLOUDFLARE_DNS_API_TOKEN`，或 `CLOUDFLARE_EMAIL` + `CLOUDFLARE_API_KEY` |
+| `alidns` | `ALICLOUD_ACCESS_KEY` + `ALICLOUD_SECRET_KEY`，或 `ALICLOUD_RAM_ROLE` |
+| `tencentcloud` | `TENCENTCLOUD_SECRET_ID` + `TENCENTCLOUD_SECRET_KEY` |
+| `godaddy` | `GODADDY_API_KEY` + `GODADDY_API_SECRET` |
+| `namecheap` | `NAMECHEAP_API_USER` + `NAMECHEAP_API_KEY` |
+| `namesilo` | `NAMESILO_API_KEY` |
+| `digitalocean` | `DO_AUTH_TOKEN` |
+| `hetzner` | `HETZNER_API_TOKEN` |
+| `gandi` | `GANDI_API_KEY` |
+| `porkbun` | `PORKBUN_API_KEY` + `PORKBUN_SECRET_API_KEY` |
+| `netlify` | `NETLIFY_TOKEN` |
+| `vultr` | `VULTR_API_KEY` |
+| `desec` | `DESEC_TOKEN` |
+| `duckdns` | `DUCKDNS_TOKEN` |
+| `bunny` | `BUNNY_API_KEY` |
+| `ovh` | `OVH_APPLICATION_KEY` + `OVH_APPLICATION_SECRET` + `OVH_CONSUMER_KEY`，或 `OVH_CLIENT_ID` + `OVH_CLIENT_SECRET`，或 `OVH_ACCESS_TOKEN` |
+
+托管商的可选变量（区域、TTL、传播超时等）也可以直接写进这个对象，变量名只能是大写字母、数字和下划线；`PATH`、`LD_*`、`HTTPS_PROXY` 这类会改变节点进程自身行为的名字会被拒绝，最多 16 项，每项最长 2048 字节。密钥权限尽量收窄到「只能改这个域名的解析记录」。
+
+凭据怎么保管：
+
+- 面板库里存放，读接口（节点详情、列表）一律不回显；编辑节点时留空表示不改，换了托管商或改回 HTTP-01 则不会带回旧凭据；
+- 随配置下发到这个节点所在的服务器，节点端只放在进程内存里，只在申请那几秒设置为进程环境变量，不落盘、不进心跳、不进错误详情（出错时凭据值会从详情里抹掉）；
+- 轮换凭据：编辑节点填新凭据，保存后节点端用新凭据接着申请，已经签好的证书不受影响。
+
+失败的原因码：`dns_config_invalid`（托管商或变量名不合规）、`dns_provider_failed`（托管商 API 报错，或记录写了但等待时限内没生效）；Let's Encrypt 自己查不到记录时是 `validation_failed`。排障见 RUNBOOK「节点证书申请失败」。
 
 ---
 

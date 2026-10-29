@@ -31,8 +31,8 @@ panel 与 pdnd 是两个独立的 Go module。两端之间的契约分两类：�
 
 - 两种来源，协议配置的 `cert_mode`：`acme`（节点端向 Let's Encrypt 自动申请，新建默认）/ `file`（节点机上的 certbot / acme.sh 放进约定目录，缺省）。用户文档 `docs/node-certificates.md`。
 - 面板不签发、不下发证书，私钥不离开节点机。面板只做三件事：
-  - 校验（`node/protocol/cert.go`、`validate_kernel.go`）；
-  - 在配置文档里写 `cert_identifier`（`node/service/config_docs.go`，SNI 否则节点地址）；
+  - 校验（`node/protocol/cert.go`、`cert_dns.go`、`validate_kernel.go`）；
+  - 在配置文档里写 `cert_identifier`（`node/service/config_docs.go`，SNI 否则节点地址）；选 DNS-01（`cert_challenge=dns`）时再带 `dns_provider` 与 `dns_env`——后者是托管商 API 凭据，库里敏感键、读接口不回显、只随配置下发给该节点所在服务器，节点端只放内存（见 `pdnd-node-panel.md`）；
   - 收心跳里的 `NodeRuntime.cert` 落 `nodes.cert_*`（迁移 00061，node 模块属主），给后台列表、详情与仪表盘「证书异常」（report 经 node 的 `CertAttentionNodes` 读）。
 - 标识符规整两端各一份、必须一致：面板 `protocol.NormalizeCertIdentifier` 与 pdnd `core.NormalizeCertIdentifier`。
 - 中转：父节点 acme 时，渲染补 `server_name = 父节点标识符`（IP 也补），SNI 覆盖必须等于它（`relays_sni.go`、`node_source_relay.go`）。

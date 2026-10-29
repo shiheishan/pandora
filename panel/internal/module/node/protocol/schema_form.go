@@ -43,6 +43,8 @@ var showFlowVLESS = map[string][]string{"tls": {"2"}, "network": {"tcp", ""}}
 var showObfsSalamander = map[string][]string{"obfs.type": {"salamander"}}
 var showMaskAES = map[string][]string{"network": {"mkcp"}, "mask": {"mkcp-aes128gcm"}}
 var showCertModeFile = map[string][]string{"cert_mode": {"file"}}
+var showCertModeACME = map[string][]string{"cert_mode": {"acme"}}
+var showCertChallengeDNS = map[string][]string{"cert_challenge": {CertChallengeDNS}}
 
 // mergeShowIf 合并两组显示条件（各键同时满足），拷贝出新 map，不改共享的 show* 变量。
 func mergeShowIf(base map[string][]string, extra map[string][]string) map[string][]string {
@@ -136,13 +138,38 @@ func certModeFields(showIf map[string][]string) []FormField {
 	certPh := nodeCertificateDir + "example.com/fullchain.pem"
 	keyPh := nodeCertificateDir + "example.com/privkey.pem"
 	fileIf := mergeShowIf(showIf, showCertModeFile)
+	acmeIf := mergeShowIf(showIf, showCertModeACME)
+	dnsIf := mergeShowIf(acmeIf, showCertChallengeDNS)
 	out := []FormField{
 		{Path: "cert_mode", Label: "证书来源", Default: "acme", OptionLabels: map[string]string{"acme": "自动申请（Let's Encrypt）", "file": "手填证书路径"}},
+		{Path: "cert_challenge", Label: "验证方式", Default: CertChallengeHTTP, ShowIf: acmeIf, OptionLabels: map[string]string{
+			CertChallengeHTTP: "HTTP-01（节点机 80 端口）", CertChallengeDNS: "DNS-01（经 DNS 托管商 API，不需要 80 端口）"}},
+		{Path: "dns_provider", Label: "DNS 托管商", ShowIf: dnsIf, OptionLabels: dnsProviderLabels()},
+		{Path: "dns_env", Label: "托管商凭据", ShowIf: dnsIf, Placeholder: `{"CLOUDFLARE_DNS_API_TOKEN":"..."}`},
 		{Path: "cert_path", Label: "证书路径", Placeholder: certPh, ShowIf: fileIf},
 		{Path: "key_path", Label: "私钥路径", Placeholder: keyPh, ShowIf: fileIf},
 	}
 	if showIf != nil {
 		out[0].ShowIf = showIf
+	}
+	return out
+}
+
+// dnsProviderLabels 是 DNS 托管商下拉的显示文字：中文名加正名；不在表里的退回正名。
+func dnsProviderLabels() map[string]string {
+	labels := map[string]string{
+		"alidns": "阿里云 DNS", "tencentcloud": "腾讯云 DNSPod", "cloudflare": "Cloudflare", "godaddy": "GoDaddy",
+		"namecheap": "Namecheap", "namesilo": "NameSilo", "digitalocean": "DigitalOcean", "hetzner": "Hetzner",
+		"gandi": "Gandi", "porkbun": "Porkbun", "netlify": "Netlify", "vultr": "Vultr", "desec": "deSEC",
+		"duckdns": "DuckDNS", "bunny": "Bunny", "ovh": "OVH",
+	}
+	out := make(map[string]string, len(DNSProviders))
+	for _, name := range DNSProviderNames() {
+		if label, ok := labels[name]; ok {
+			out[name] = label
+		} else {
+			out[name] = name
+		}
 	}
 	return out
 }

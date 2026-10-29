@@ -18,9 +18,18 @@ const certPathHint = "绝对路径，放在 " + nodeCertificateDir + " 下，例
 const keyPathHint = "绝对路径，放在 " + nodeCertificateDir + " 下，例如 " +
 	nodeCertificateDir + "example.com/privkey.pem。"
 
-const certModeHint = "自动申请：节点端用本机 80 端口向 Let's Encrypt 申请并自动续期，80 端口要能从公网访问。" +
+const certModeHint = "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。" +
 	"证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。" +
 	"选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。"
+
+const certChallengeHint = "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。" +
+	"DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。"
+
+const dnsProviderHint = "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。"
+
+const dnsEnvHint = "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；" +
+	"阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。" +
+	"凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。"
 
 // withCertHints 给带证书的协议补上 cert_path / key_path 的说明。
 func withCertHints(in map[string]string) map[string]string {

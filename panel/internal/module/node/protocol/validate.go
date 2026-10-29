@@ -52,6 +52,8 @@ func validateForm(nodeType string, port int, raw json.RawMessage) (int, map[stri
 	// 客户端提示（SNI、跳过证书校验）不归内核校验器管：它是严格解码，见到
 	// 不认识的键就拒。先剥出来单独校验，剩下的再交给它。
 	hintFields := takeClientTLSHints(canonical, kernelShape)
+	// 证书验证方式与 DNS 凭据（cert_challenge / dns_provider / dns_env）同理：只给节点端证书管理用。
+	challengeFields, _ := takeCertChallenge(canonical, kernelShape)
 	kernelRaw, err := json.Marshal(kernelShape)
 	if err != nil {
 		return 0, map[string]string{"protocol_config": "协议配置无法序列化"}
@@ -59,11 +61,14 @@ func validateForm(nodeType string, port int, raw json.RawMessage) (int, map[stri
 
 	version, fields := validateKernelShape(nodeType, port, kernelRaw)
 	fields = renameErrorFieldsToXboard(canonical, fields)
-	if len(hintFields) > 0 || canonical == "anytls" {
+	if len(hintFields) > 0 || len(challengeFields) > 0 || canonical == "anytls" {
 		if fields == nil {
 			fields = map[string]string{}
 		}
 		for key, msg := range hintFields {
+			fields[key] = msg
+		}
+		for key, msg := range challengeFields {
 			fields[key] = msg
 		}
 		requireAnyTLSCertificate(canonical, kernelShape, fields)
