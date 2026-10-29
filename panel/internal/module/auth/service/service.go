@@ -37,6 +37,8 @@ type Users interface {
 	VerifyPassword(ctx context.Context, audience string, userID uuid.UUID, password string) error
 	// TouchLastLogin 记最近登录时间（会话建成后调用）。
 	TouchLastLogin(ctx context.Context, userID uuid.UUID) error
+	// NotifyRosterChanged 在调用方事务里登记「提交后推进节点名单纪元」：用户进出管理员名单后，他的订阅进哪些池变了。
+	NotifyRosterChanged(ctx context.Context, userID uuid.UUID)
 }
 
 // UserStatusActive 是 identity 里可登录用户的状态取值。

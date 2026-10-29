@@ -73,7 +73,8 @@ type poolRoster struct {
 	version string
 }
 
-// poolRosters 按池算名单：订阅侧可服务、主人账号 active、套餐版本绑了这个池、池的用户组限定放行（poolAdmits）。
+// poolRosters 按池算名单：订阅侧可服务、主人账号 active、套餐版本绑了这个池、池的用户组限定放行（poolAdmits）；
+// 主人是管理员的订阅（sub.Admin）例外，进每一个池。
 // 每个池都有结果（没人可放行的是空名单）；pools 为空时不查库。strict 模式下跨节点去重后超限的订阅整条不下发
 // （设备数字段两种模式照样下发，节点端各自限）。
 func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID) (map[uuid.UUID]poolRoster, error) {
@@ -136,6 +137,14 @@ func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID) (map[uuid.
 		if !active {
 			continue
 		}
+		if sub.Admin {
+			// 管理员的订阅进每一个池：不看套餐绑池、池的用户组限定，也不套用套餐版本的限速与设备数（只认订阅上的设备数覆盖）
+			u := RosterUser{UID: sub.NodeUID, UUID: sub.ProxyUUID, DeviceLimit: adminDeviceLimit(sub.DeviceLimit)}
+			for _, p := range pools {
+				users[p] = append(users[p], u)
+			}
+			continue
+		}
 		v, ok := versions[sub.PlanVersionID]
 		if !ok {
 			continue
@@ -158,6 +167,14 @@ func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID) (map[uuid.
 		out[p] = poolRoster{users: list, version: rosterVersion(list)}
 	}
 	return out, nil
+}
+
+// adminDeviceLimit 是管理员订阅的设备数：只认订阅上的覆盖，没有就不限（0）。
+func adminDeviceLimit(subDeviceLimit *int) uint32 {
+	if subDeviceLimit == nil {
+		return 0
+	}
+	return clampUint32(*subDeviceLimit)
 }
 
 // UsersChanged 实现 identity 的 RosterNotifier：账号状态或用户组变了（已在提交后调用），推进名单纪元。

@@ -234,6 +234,8 @@ func buildServices(r *runtime) (*services, error) {
 	subSvc.UseDomainScores(r.redis)
 	// 订阅里影响节点名单的事实变了（开通、续期、换套餐…），提交后推进节点名单纪元
 	subSvc.UseRosterNotifier(nodeSvc)
+	// 管理员名单归 auth：主人是管理员的订阅拿全部在线节点（授予、取消管理员时 auth 经 identity 推进名单纪元）
+	subSvc.UseAdmins(authSvc)
 	// 名单与线路：node 经 subscription 取可服务订阅、经 identity 取账号状态与用户组、经 catalog 取版本限速与绑池；
 	// 订阅拉取经 node 取线路；identity 改账号状态、用户组后推进名单纪元
 	nodeSvc.UseDelivery(subSvc, identitySvc, catalogSvc)

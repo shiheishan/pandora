@@ -24,9 +24,10 @@ paths:
 - 心跳超时不写进 `DeliverableNodeCond`；从没心跳过的服务器不满足条件。运行异常只降级：`repo.NodeDegradedCond`，`preferFresh` 先摘降级节点，全是降级时仍下发（`repo/delivery.go`、`service/delivery.go` 的 `HeartbeatFreshWindow`）。
 - 名单版本 `rosterVersion` 前缀 `u1-`（`service/delivery.go`）；同池节点共用一份 `Users` 切片，不要改切片。
 - 账号须 `identity` 的 `ActiveUserGroups`（封禁即断）；可服务订阅来自 `subscription.ServingSubscriptions`。
+- 管理员订阅拿全部在线节点（2026-10-29，DEV-LEDGER 目标 2）：`ServingSubscription.Admin` 为真时 `poolRosters` 把它放进每一个池（不看套餐绑池、池的用户组限定，限速不套用套餐版本、设备数只认订阅上的覆盖，`adminDeviceLimit`），线路侧 `NodeQuery.Admin` 取全部池里满足 `DeliverableNodeCond` 的节点（`loadAdminDeliverableNodes`，池的用户组限定清空）；账号仍要 active、订阅仍要生效且未到期，只有「流量用尽移出名单」对管理员豁免（SQL 在 subscription 的 `repo.ServingSubscriptions`）。管理员身份归 auth：subscription 经 `AdminDirectory` 端口（`UseAdmins`，auth 的 `AdminIDs` 实现）每次现取，node 不碰 auth；`GrantAdmin`/`RevokeAdmin` 在事务里经 identity 的 `NotifyRosterChanged` 登记提交后推进名单纪元。测试在 `service/admin_delivery_pg_test.go`（名单含所有池、普通用户不变、缓存不串、撤销立即回收）。
 
 ## 订阅线路缓存
-- `DeliverableNodes` 的结果按（套餐版本, 用户组）在进程内缓存 5 秒（`service/delivery_cache.go`：expirable LRU 1024 个键 + singleflight 合并同键并发未命中，出错不缓存）。订阅 id、用户 id 不进键，现算也不能依赖它们；要加新输入就得同时改键。
+- `DeliverableNodes` 的结果按（套餐版本, 用户组）在进程内缓存 5 秒（`service/delivery_cache.go`：expirable LRU 1024 个键 + singleflight 合并同键并发未命中，出错不缓存）。订阅 id、用户 id 不进键，现算也不能依赖它们；要加新输入就得同时改键。管理员那份全节点线路单独一个键 `adminDeliveryKey`（所有管理员共用），与「<版本>/<组>」的键不会相撞；缺了它管理员的全节点列表会被缓存给同版本的普通用户（`TestAdminDeliveryCacheDoesNotLeakPG` 守着）。
 - 失效：本进程推进下发纪元时（`epoch.go` 的 `bumpErr`）整份清空，后台改了线路下一次拉取就是新的；心跳失联等别的变化最多晚 5 秒进订阅。缓存第一次用到时才建（库的清理 goroutine 停不掉）。不是安全边界：能不能连看节点名单（纪元推送），订阅与账号资格由拉取路径每次现查。
 - 返回的切片与 `render.Node.Config` 被所有命中者共享：调用方只读不改；不要在事务里调（事务内的读会经缓存给到别人）。测分层、过滤逻辑用不经缓存的 `loadDeliverableNodes` / `deliverableFromRows`（`service/node_source.go`）。
 

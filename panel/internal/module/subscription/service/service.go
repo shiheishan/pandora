@@ -84,6 +84,12 @@ type OnlineDeviceCounter interface {
 	OnlineDeviceCounts(ctx context.Context, subIDs []uuid.UUID) (map[uuid.UUID]int, error)
 }
 
+// AdminDirectory 由 auth 实现（管理员名单归 auth）：订阅主人是不是管理员，决定他的订阅能不能拿到全部在线节点
+// （admin_nodes.go）。只给名单里的用户 ID，不看账号状态（账号状态由 identity 另判）。
+type AdminDirectory interface {
+	AdminIDs(ctx context.Context) ([]uuid.UUID, error)
+}
+
 // Service 是 subscription 模块对外的唯一入口。
 type Service struct {
 	repo         *repo.Repo
@@ -95,7 +101,8 @@ type Service struct {
 	users        Users
 	sealer       Sealer
 	roster       RosterNotifier
-	linkNotifier LinkNotifier // 后台换链接后通知属主，UseLinkNotifier 注入（link_notify.go）
+	admins       AdminDirectory // 管理员名单，UseAdmins 注入（admin_nodes.go）
+	linkNotifier LinkNotifier   // 后台换链接后通知属主，UseLinkNotifier 注入（link_notify.go）
 	online       OnlineDeviceCounter
 	now          func() time.Time
 	rt           *realtime.Publisher // 实时推送，装配时注入（realtime.go）；nil 时不推
@@ -286,6 +293,7 @@ func (s *Service) MissingPorts() []string {
 		{"NodeSource", s.nodes != nil},
 		{"OnlineDeviceCounter", s.online != nil},
 		{"RosterNotifier", s.roster != nil},
+		{"AdminDirectory", s.admins != nil},
 		{"LinkNotifier", s.linkNotifier != nil},
 		{"PluginEvents", s.events != nil},
 		{"Realtime", s.rt != nil},

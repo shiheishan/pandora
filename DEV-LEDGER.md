@@ -22,7 +22,17 @@
 - handler/delivery.go：`adminRevealLink`；handler/dto_delivery.go：`adminRevealResponse`；响应头 `Cache-Control: no-store`
 - handler/handler.go：`Service` 接口加 `AdminReveal`；路由 `POST /v1/subscriptions/:id/reveal`（RequireAuth + RecentReauth）
 
+## 已完成（2026-10-29，分支 dev/xboard-parity）
+- A：AdminReveal 的处理层与 PG 集成测试、审计中文名（a9abfc20）。
+- C：管理员订阅 = 全部在线节点，四处后端都做完并有测试：
+  1. `subscription/repo/serving.go` 带管理员 ID 免「流量用尽移出」，`service/serving.go` 的 `ServingSubscription.Admin`，`NodeQuery.Admin`，`Pull` 填它（管理员名单经 `AdminDirectory` 端口取，auth 的 `AdminIDs` 实现，没有跨模块读表）；
+  2. `node/service/roster.go`：`sub.Admin` 进每个池，不看套餐/池的用户组，不套用套餐限速；
+  3. `node/service/node_source.go`：`q.Admin` 取全部池里满足 `DeliverableNodeCond` 的节点，缓存键 `adminDeliveryKey` 单独一份（`TestAdminDeliveryCacheDoesNotLeakPG` 做过变异验证）；
+  4. `auth/service/admins.go`：`GrantAdmin`/`RevokeAdmin` 经 identity `NotifyRosterChanged` 推进名单纪元。
+- 其余本分支做的（DNS-01、VLESS/VMess 普通 TLS、Surge/Quantumult X）见 `git log dev/xboard-parity`。
+
 ## 未完成（按顺序做，next_action 在最后）
+> 下面 A、C 两节已做完（见上），B（前端）与 D（构建上线）还没做完；D 需要用户授权，不能自行上线。
 ### A. 补齐已写部分的测试与编译
 - `handler/delivery_test.go` 里的假 `deliverySvc` 没实现 `AdminReveal` → 测试编译会挂，先补
 - 加测试：成功返回 URL 且 `no-store`；原因 <5 字被拒；非管理员/未重认证被拒；已吊销凭据→404；**审计里不含 token**

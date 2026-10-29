@@ -19,6 +19,8 @@ type NodeQuery struct {
 	PlanID uuid.UUID
 	// UserGroupID 是订阅主人所在的用户组（节点池可以限定用户组）；没有分组为 nil
 	UserGroupID *uuid.UUID
+	// Admin 为真表示订阅主人是管理员：拿全部池里满足可下发条件的节点，不看套餐、池的用户组（admin_nodes.go）
+	Admin bool
 }
 
 // NodeSource 由 node 模块实现：返回可下发的线路，协议配置已是内核字段名，已按新鲜度分层排好序。

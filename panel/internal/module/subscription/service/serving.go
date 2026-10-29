@@ -24,17 +24,29 @@ type ServingSubscription struct {
 	// DeviceLimit 是管理员在这一份上的设备数覆盖：nil = 沿用套餐版本，0 = 不限
 	DeviceLimit *int
 	PeriodEnd   time.Time
+	// Admin 为真表示订阅主人是管理员：节点名单把他放进每个池，不看套餐与池的用户组（admin_nodes.go）；
+	// 流量用尽也不移出名单
+	Admin bool
 }
 
-// ServingSubscriptions 一次取全部订阅侧可服务的订阅，按 NodeUID 升序，永不为 nil；一条 SQL。节点名单（node 模块）用。
+// ServingSubscriptions 一次取全部订阅侧可服务的订阅，按 NodeUID 升序，永不为 nil；一条 SQL，外加一次管理员名单。节点名单（node 模块）用。
 func (s *Service) ServingSubscriptions(ctx context.Context) ([]ServingSubscription, error) {
-	rows, err := s.repo.ServingSubscriptions(ctx, s.clock())
+	admins, err := s.adminIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	isAdmin := make(map[uuid.UUID]bool, len(admins))
+	for _, id := range admins {
+		isAdmin[id] = true
+	}
+	rows, err := s.repo.ServingSubscriptions(ctx, s.clock(), admins)
 	if err != nil {
 		return nil, subErr(err)
 	}
 	out := make([]ServingSubscription, len(rows))
 	for i, r := range rows {
 		out[i] = ServingSubscription{
+			Admin:         isAdmin[r.UserID],
 			ID:            r.ID,
 			UserID:        r.UserID,
 			PlanID:        r.PlanID,

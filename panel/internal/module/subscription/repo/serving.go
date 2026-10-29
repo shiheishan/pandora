@@ -25,21 +25,31 @@ type ServingRow struct {
 // 一个指标可以有多个周期（如 total + day），任一限量行用满都算耗尽，与扣量取「最紧的那行」同一口径；
 // 一次性套餐流量用完后订阅仍 active，但不进名单，直到期末。
 //
+// adminIDs 是管理员的用户 ID：他们的订阅不因流量用尽被移出（管理员不设配额，admin_nodes.go），到期与状态照常判。
+// 为空时与没有管理员一样，SQL 里不带这个条件。
+//
 // 计划：subscriptions 按 status 过滤（生效中的几乎就是全部在用订阅，顺序扫或 subscriptions_active_end_idx），
 // 每行的配额走 quota_balances_sub_metric_period_key 前缀探测；不需要新索引。
-func (r *Repo) ServingSubscriptions(ctx context.Context, now time.Time) ([]ServingRow, error) {
+func (r *Repo) ServingSubscriptions(ctx context.Context, now time.Time, adminIDs []uuid.UUID) ([]ServingRow, error) {
 	var out []ServingRow
 	wNow, wGrace := trafficQuotaWindow(now)
+	exhausted := `NOT EXISTS (SELECT 1 FROM quota_balances qb
+		                    WHERE qb.subscription_id = s.id AND ` + trafficQuotaWindowCond + `
+		                      AND qb.remaining IS NOT NULL AND qb.remaining <= 0)`
+	args := []any{now, wNow, wGrace}
+	cond := exhausted
+	if len(adminIDs) > 0 {
+		cond = `(s.user_id IN ? OR ` + exhausted + `)`
+		args = []any{now, adminIDs, wNow, wGrace}
+	}
 	err := r.d.Conn(ctx).Raw(`
 		SELECT s.id, s.user_id, s.plan_id, s.plan_version_id, s.node_uid, s.proxy_uuid, s.device_limit,
 		       s.current_period_end AS period_end
 		  FROM subscriptions s
 		 WHERE s.status = 'active'
 		   AND s.current_period_end > ?
-		   AND NOT EXISTS (SELECT 1 FROM quota_balances qb
-		                    WHERE qb.subscription_id = s.id AND `+trafficQuotaWindowCond+`
-		                      AND qb.remaining IS NOT NULL AND qb.remaining <= 0)
-		 ORDER BY s.node_uid`, now, wNow, wGrace).Scan(&out).Error
+		   AND `+cond+`
+		 ORDER BY s.node_uid`, args...).Scan(&out).Error
 	if err != nil {
 		return nil, mapErr(err)
 	}

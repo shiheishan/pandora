@@ -1,6 +1,6 @@
 package service
 
-// 订阅的可下发线路（装配为 subscription 的 NodeSource）。结果按（套餐版本, 用户组）缓存几秒，见 delivery_cache.go。
+// 订阅的可下发线路（装配为 subscription 的 NodeSource）。结果按（套餐版本, 用户组；管理员单独一份）缓存几秒，见 delivery_cache.go。
 
 import (
 	"context"
@@ -20,11 +20,17 @@ import (
 //
 // 订阅生效、账号 active 由拉取路径先判过，这里只管节点：套餐版本所属套餐绑的池里满足 repo.DeliverableNodeCond 的节点，
 // 经 poolAdmits 按订阅主人的用户组过滤，再按 preferFresh 分层。
-// 结果只取决于 q.PlanVersionID 与 q.UserGroupID（SubscriptionID、UserID 不参与），按这两项缓存 deliveryCacheTTL
+// 结果只取决于 q.PlanVersionID、q.UserGroupID 与 q.Admin（SubscriptionID、UserID 不参与），按这三项缓存 deliveryCacheTTL
 // （delivery_cache.go）：返回的切片与其中的 Config 被所有命中者共享，调用方只读不改。永不为 nil。
+//
+// q.Admin（订阅主人是管理员）拿全部池里满足 repo.DeliverableNodeCond 的节点，不看套餐绑池、池的用户组限定，
+// 缓存键单独一个（adminDeliveryKey）：不带这个标记会把管理员的全节点列表缓存给同版本的普通用户。
 func (s *Service) DeliverableNodes(ctx context.Context, q subsvc.NodeQuery) ([]render.Node, error) {
 	if s.catalog == nil || s.versions == nil {
 		return nil, errDeliveryPortMissing
+	}
+	if q.Admin {
+		return s.lineCache.get(ctx, adminDeliveryKey, s.loadAdminDeliverableNodes)
 	}
 	versionID, groupID := q.PlanVersionID, q.UserGroupID
 	return s.lineCache.get(ctx, deliveryKey(versionID, groupID), func(ctx context.Context) ([]render.Node, error) {
@@ -50,9 +56,36 @@ func (s *Service) loadDeliverableNodes(ctx context.Context, planVersionID uuid.U
 	if len(pools) == 0 {
 		return []render.Node{}, nil
 	}
+	return s.deliverableFromPools(ctx, pools, userGroupID, false)
+}
+
+// loadAdminDeliverableNodes 现算管理员的线路：全部池（含停用的池，节点是否可下发只看 DeliverableNodeCond，
+// 与普通用户同一口径）的节点，池的用户组限定不适用。不经缓存。永不为 nil。
+func (s *Service) loadAdminDeliverableNodes(ctx context.Context) ([]render.Node, error) {
+	all, err := s.repo.ListPools(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(all) == 0 {
+		return []render.Node{}, nil
+	}
+	pools := make([]uuid.UUID, len(all))
+	for i, p := range all {
+		pools[i] = p.ID
+	}
+	return s.deliverableFromPools(ctx, pools, nil, true)
+}
+
+// deliverableFromPools 取这些池里可下发的节点并翻成线路；ignorePoolGroups 为真时不按池的用户组限定过滤（管理员）。
+func (s *Service) deliverableFromPools(ctx context.Context, pools []uuid.UUID, userGroupID *uuid.UUID, ignorePoolGroups bool) ([]render.Node, error) {
 	rows, err := s.repo.DeliveryNodes(ctx, pools, s.now().Add(-HeartbeatFreshWindow))
 	if err != nil {
 		return nil, err
+	}
+	if ignorePoolGroups {
+		for i := range rows {
+			rows[i].PoolGroupIDs = nil
+		}
 	}
 	// 只有候选节点里有人配了时段倍率才读站点时区；没配的节点不看时区（effectiveRate 直接回基础倍率）
 	var loc *time.Location

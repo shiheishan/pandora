@@ -8,6 +8,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
+	"sync"
 	"testing"
 	"time"
 
@@ -39,6 +40,34 @@ type deliveryEnv struct {
 	row  func(ctx context.Context, q string, args ...any) *sql.Row
 	// versionPlan 是版本 → 套餐（插订阅要两个都给）
 	versionPlan map[uuid.UUID]uuid.UUID
+	// admins 是 subscription 的管理员名单（真实现归 auth）：测试里 setAdmin 增删
+	admins *fakeAdminDirectory
+}
+
+// fakeAdminDirectory 实现 subscription 的 AdminDirectory。
+type fakeAdminDirectory struct {
+	mu  sync.Mutex
+	ids map[uuid.UUID]bool
+}
+
+func (f *fakeAdminDirectory) AdminIDs(context.Context) ([]uuid.UUID, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]uuid.UUID, 0, len(f.ids))
+	for id := range f.ids {
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+func (f *fakeAdminDirectory) set(id uuid.UUID, admin bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if admin {
+		f.ids[id] = true
+	} else {
+		delete(f.ids, id)
+	}
 }
 
 func newDeliveryEnv(t *testing.T) (*deliveryEnv, context.Context) {
@@ -57,12 +86,14 @@ func newDeliveryEnv(t *testing.T) (*deliveryEnv, context.Context) {
 	svc := New(repo.New(d), txm, auditSvc, rdb)
 	cat := catalogsvc.New(catalogrepo.New(d), txm, auditSvc, nil)
 	subs := subsvc.New(subrepo.New(d), txm, auditSvc, nil, nil, nil, nil)
+	admins := &fakeAdminDirectory{ids: map[uuid.UUID]bool{}}
+	subs.UseAdmins(admins)
 	ids := identitysvc.New(identityrepo.New(d), txm, nil, auditSvc, keys, rdb, ratelimit.New(rdb), &config.Config{})
 	svc.UseSiteSettings(fakeSite{tz: "UTC"})
 	svc.UseCatalog(cat)
 	svc.UseDelivery(subs, ids, cat)
 	e := &deliveryEnv{
-		svc: svc, mr: mr, versionPlan: map[uuid.UUID]uuid.UUID{},
+		svc: svc, mr: mr, versionPlan: map[uuid.UUID]uuid.UUID{}, admins: admins,
 		exec: func(ctx context.Context, q string, args ...any) error { return d.Conn(ctx).Exec(q, args...).Error },
 		row:  func(ctx context.Context, q string, args ...any) *sql.Row { return d.Conn(ctx).Raw(q, args...).Row() },
 	}

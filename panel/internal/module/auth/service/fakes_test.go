@@ -39,8 +39,16 @@ type fakeUsers struct {
 	onAuth func()
 	// touched 记录 TouchLastLogin 的调用。
 	touched []uuid.UUID
+	// rosterChanged 记录 NotifyRosterChanged 的调用。
+	rosterChanged []uuid.UUID
 	// displayNames 是 Profile 返回的显示名。
 	displayNames map[uuid.UUID]*string
+}
+
+func (f *fakeUsers) NotifyRosterChanged(_ context.Context, userID uuid.UUID) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rosterChanged = append(f.rosterChanged, userID)
 }
 
 func (f *fakeUsers) TouchLastLogin(ctx context.Context, userID uuid.UUID) error {

@@ -161,8 +161,13 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 		return res, nil
 	}
 
+	admin, err := s.isAdmin(ctx, row.UserID)
+	if err != nil {
+		return fail(err)
+	}
 	nodes, err := s.nodes.DeliverableNodes(ctx, NodeQuery{
 		SubscriptionID: subID, UserID: row.UserID, PlanID: row.PlanID, PlanVersionID: row.PlanVersionID, UserGroupID: owner.UserGroupID,
+		Admin: admin,
 	})
 	if err != nil {
 		return fail(err)
