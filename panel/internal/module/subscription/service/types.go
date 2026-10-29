@@ -83,6 +83,8 @@ const (
 	ActionLabelChanged       = "subscription.label_changed"
 	ActionLinkRotated        = "subscription.link_rotated"
 	ActionLinkRotatedByAdmin = "subscription.link_rotated_by_admin"
+	// ActionLinkRevealedByAdmin 是后台查看用户订阅地址（二次开发：官方规则 2 的受控例外，必须写原因并重新验证）。
+	ActionLinkRevealedByAdmin = "subscription.link_revealed_by_admin"
 	ResourceSubscription     = "subscription"
 )
 
@@ -496,6 +498,13 @@ type DailyUsage struct {
 	Days          []UsageDay
 	TodayBytes    int64
 	AvgDailyBytes int64
+}
+
+// AdminRevealResult 是后台查看订阅地址的结果；URL 是完整链接（含令牌），只在这一次响应里出现，不落日志。
+type AdminRevealResult struct {
+	SubscriptionID uuid.UUID
+	UserEmail      string
+	URL            string
 }
 
 // AdminRotateResult 是后台替用户换链接的结果；刻意没有令牌与链接（后台看不到用户的订阅地址）。

@@ -106,6 +106,31 @@ func (h *Handler) adminRotateLink(c *gin.Context) {
 	httpx.OK(c, adminRotateResponse{OldRevoked: true, UserEmail: res.UserEmail})
 }
 
+// adminRevealLink 是后台查看用户订阅地址（二次开发）：要写原因（进审计）、近期重认证（路由层挂）、响应禁缓存。
+func (h *Handler) adminRevealLink(c *gin.Context) {
+	id, ok := subID(c)
+	if !ok {
+		return
+	}
+	var req adminRotateRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	reason := strings.TrimSpace(req.Reason)
+	if utf8.RuneCountInString(reason) < minRotateReason {
+		httpx.Fail(c, errs.Invalid(map[string]string{"reason": "请写清为什么要查看这条订阅链接，至少 5 个字。这条会进审计"}))
+		return
+	}
+	res, err := h.svc.AdminReveal(c.Request.Context(), id, reason)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	httpx.OK(c, adminRevealResponse{UserEmail: res.UserEmail, URL: res.URL})
+}
+
 // 门户换链接的限频（用户 2026-10-07 定，按份）：每份两次之间至少 10 分钟、每份每天 5 次；另按账号每天 20 次兜底
 // （每次换链接都触发节点名单重算）。5 与 20 是产品规则里的严格上限，用固定窗口计数（GCRA 一天里最多约 2n−1 次）。
 // 被前面的维度拦下就不再检查后面的维度。后台替用户换不限频（有审计）。

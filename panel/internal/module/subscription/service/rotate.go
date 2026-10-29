@@ -121,6 +121,64 @@ func (s *Service) AdminRotate(ctx context.Context, subID uuid.UUID, reason strin
 	return AdminRotateResult{SubscriptionID: subID, UserEmail: email}, nil
 }
 
+// AdminReveal 是后台查看某份订阅当前有效的完整链接（二次开发加的受控例外）：
+// 只读不改凭据；原因 5–200 字并写审计（链接本身不进审计）；没有有效凭据（已吊销）回 ErrNotFound。
+func (s *Service) AdminReveal(ctx context.Context, subID uuid.UUID, reason string) (AdminRevealResult, error) {
+	if _, err := adminPrincipal(ctx); err != nil {
+		return AdminRevealResult{}, err
+	}
+	reason, err := cleanText(reason, 5, 200, "reason", "请写清为什么要查看这条订阅链接，5–200 个字")
+	if err != nil {
+		return AdminRevealResult{}, err
+	}
+	d, err := s.needDelivery()
+	if err != nil {
+		return AdminRevealResult{}, err
+	}
+	prefix, err := s.pathPrefix(ctx, d)
+	if err != nil {
+		return AdminRevealResult{}, err
+	}
+	var out AdminRevealResult
+	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		sub, err := s.lockForAdmin(ctx, subID)
+		if err != nil {
+			return err
+		}
+		emails, err := s.users.Emails(ctx, []uuid.UUID{sub.UserID})
+		if err != nil {
+			return err
+		}
+		cred, ok, err := s.repo.ActiveCredential(ctx, sub.ID)
+		if err != nil {
+			return subErr(err)
+		}
+		if !ok {
+			return ErrNotFound
+		}
+		plain, err := s.sealer.Open(cred.TokenEncrypted, CredentialAAD(sub.ID))
+		if err != nil {
+			return errs.Wrap(errs.Internal, err)
+		}
+		base, err := s.linkBase(ctx, d, sub.UserID)
+		if err != nil {
+			return err
+		}
+		if err := s.writeAudit(ctx, ActionLinkRevealedByAdmin, sub.ID, map[string]any{
+			"reason":  reason,
+			"user_id": sub.UserID.String(),
+		}); err != nil {
+			return err
+		}
+		out = AdminRevealResult{SubscriptionID: sub.ID, UserEmail: emails[sub.UserID], URL: linkURL(base, prefix, string(plain))}
+		return nil
+	})
+	if err != nil {
+		return AdminRevealResult{}, err
+	}
+	return out, nil
+}
+
 // rotateLocked 在调用方事务里换掉一份（已锁住的）订阅的链接：吊销有效凭据（立即失效，不留宽限）、签发新凭据、
 // 换 proxy_uuid、写 link_rotated 事件，并登记提交后的名单通知。
 func (s *Service) rotateLocked(ctx context.Context, sub model.Subscription, actor Actor, source string) error {
