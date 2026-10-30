@@ -22,7 +22,8 @@ fi
 # Go 工具链固定为 go.mod 的 go 指令（x.y.z），不写死版本号、不信构建机上恰好装着哪一版：
 # 本机 Go 比它新时 go 命令会直接用本机版本编，发布物里的标准库就取决于谁来打包。
 # 下面所有 go 调用（含 go list / go run 自检）继承这个 GOTOOLCHAIN，覆盖环境里已有的值（包括 local）。
-GO_DIRECTIVE="$(tr -d '\r' < "${ROOT_DIR}/go.mod" | awk '/^go[[:space:]]+[0-9]/ { print $2; exit }')"
+# awk 直接读文件：经管道喂给会提前 exit 的 awk，在 pipefail 下 go.mod 大到管道写不完时 tr 吃 SIGPIPE，脚本以 141 退出。
+GO_DIRECTIVE="$(awk '{ sub(/\r$/, "") } /^go[[:space:]]+[0-9]/ { print $2; exit }' "${ROOT_DIR}/go.mod")"
 if [[ ! "${GO_DIRECTIVE}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "go.mod: the go directive must be a full x.y.z version to pin the toolchain, got '${GO_DIRECTIVE:-none}'" >&2
   exit 1

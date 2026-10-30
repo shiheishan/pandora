@@ -94,4 +94,13 @@ printf 'module example.test/pdnd\n\ngo 1.26\n' >"$T/pdnd/go.mod"
 if run_build; then fail 'a go directive without a patch version was accepted'; fi
 grep -q 'full x.y.z' "$T/stderr" || fail "directive message missing: $(cat "$T/stderr")"
 
+# --- 6. go.mod 很大：go 指令之后还有大量内容，读指令不能因提前退出而吃 SIGPIPE ---
+{
+  printf 'module example.test/pdnd\n\ngo %s\n\nrequire (\n' "$TC_VERSION"
+  for i in $(seq 1 3000); do printf '\texample.test/dep%s v1.0.0 // indirect\n' "$i"; done
+  printf ')\n'
+} >"$T/pdnd/go.mod"
+run_build || { cat "$T/stderr" >&2; fail 'build with a large go.mod failed'; }
+grep -q "\"go_toolchain\": \"go$TC_VERSION\"" "$T/out/manifest.json" || fail "large go.mod: wrong go_toolchain: $(cat "$T/out/manifest.json")"
+
 printf 'pdnd release toolchain mock: PASS\n'
