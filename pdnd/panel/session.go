@@ -204,6 +204,11 @@ func (s *Session) SendUpgradeReport(m *nodev1.UpgradeReport) bool {
 	return s.send(&nodev1.SessionRequest{Body: &nodev1.SessionRequest_UpgradeReport{UpgradeReport: m}})
 }
 
+// SendDefenseReport 发防御层的一份窗口汇总。
+func (s *Session) SendDefenseReport(m *nodev1.DefenseReport) bool {
+	return s.send(&nodev1.SessionRequest{Body: &nodev1.SessionRequest_DefenseReport{DefenseReport: m}})
+}
+
 // send 把一条消息放进当前流的有界队列。队列满说明面板读不动或网络卡住：断掉这条流，
 // 重连后经 Hello 重新对齐，而不是无界堆积或阻塞编排层的主循环。
 func (s *Session) send(req *nodev1.SessionRequest) bool {

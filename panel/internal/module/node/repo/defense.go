@@ -1,0 +1,158 @@
+package repo
+
+// 节点防御层上报的入库与保留期清理（迁移 00071_node_defense.sql）。
+
+import (
+	"context"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// DefenseBatch 标识一份已收的报告：同一 (服务器, boot_id, batch_seq) 只入账一次。
+type DefenseBatch struct {
+	ServerID   uuid.UUID
+	BootID     string
+	BatchSeq   int64
+	ReceivedAt time.Time
+}
+
+// DefenseEventRow 是一批里一个 (来源, 场景, 入站) 的汇总（JSON 标签给 jsonb_to_recordset 用）。
+type DefenseEventRow struct {
+	Source        string    `json:"source"`
+	Scenario      int16     `json:"scenario"`
+	Inbound       string    `json:"inbound"`
+	Count         int32     `json:"count"`
+	FirstAt       time.Time `json:"first_at"`
+	LastAt        time.Time `json:"last_at"`
+	Level         int16     `json:"level"`
+	Authenticated bool      `json:"authenticated"`
+	ObserveOnly   bool      `json:"observe_only"`
+}
+
+// DefenseStatusRow 是一台服务器最近一份报告带来的统计。
+type DefenseStatusRow struct {
+	ServerID            uuid.UUID
+	BootID              string
+	ReportedAt          time.Time
+	Mode                string
+	TrackedSources      int32
+	ThrottledHandshakes int64
+	RefusedFallbacks    int64
+	Tarpitted           int64
+	UDPObserved         int64
+	WouldDegrade        int64
+	WouldTarpit         int64
+	DegradedEvents      int64
+	Panics              int64
+	Tripped             bool
+	DroppedBuckets      int64
+}
+
+// InsertDefenseBatch 在调用方的事务里登记批次。批次已存在（重发）返回 false，调用方不再入账。
+func (r *Repo) InsertDefenseBatch(ctx context.Context, b DefenseBatch) (bool, error) {
+	res := r.d.Conn(ctx).Exec(`
+		INSERT INTO node_defense_batches (server_id, boot_id, batch_seq, received_at)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT (server_id, boot_id, batch_seq) DO NOTHING`,
+		b.ServerID, b.BootID, b.BatchSeq, b.ReceivedAt)
+	return res.RowsAffected == 1, res.Error
+}
+
+// InsertDefenseEvents 写原始汇总行并累加小时汇总，都在调用方的事务里。rows 里 (来源, 场景, 入站) 不得重复（调用方已合并）。
+// 小时汇总按行的 last_at 落小时；一条 INSERT … ON CONFLICT 不能两次碰同一行，所以先在库里按 (小时, 来源, 场景) 聚合。
+func (r *Repo) InsertDefenseEvents(ctx context.Context, b DefenseBatch, rows []DefenseEventRow) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	j, err := jsonArray(rows)
+	if err != nil {
+		return err
+	}
+	if err := r.d.Conn(ctx).Exec(`
+		INSERT INTO node_defense_events
+		  (server_id, boot_id, batch_seq, source, scenario, inbound, event_count, first_at, last_at, level, authenticated, observe_only, received_at)
+		SELECT ?::uuid, ?::text, ?::bigint, c.source::inet, c.scenario, c.inbound, c.count, c.first_at, c.last_at, c.level, c.authenticated, c.observe_only, ?::timestamptz
+		  FROM jsonb_to_recordset(?::jsonb)
+		       AS c(source text, scenario smallint, inbound text, count integer, first_at timestamptz, last_at timestamptz,
+		            level smallint, authenticated boolean, observe_only boolean)`,
+		b.ServerID, b.BootID, b.BatchSeq, b.ReceivedAt, j).Error; err != nil {
+		return err
+	}
+	return r.d.Conn(ctx).Exec(`
+		INSERT INTO node_defense_hourly AS h (hour_start, server_id, source, scenario, event_count, max_level, authenticated, observe_only)
+		SELECT date_trunc('hour', c.last_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC', ?::uuid, c.source::inet, c.scenario,
+		       sum(c.count)::bigint, max(c.level), bool_or(c.authenticated), bool_and(c.observe_only)
+		  FROM jsonb_to_recordset(?::jsonb)
+		       AS c(source text, scenario smallint, count integer, last_at timestamptz, level smallint, authenticated boolean, observe_only boolean)
+		 GROUP BY 1, 3, 4
+		 ORDER BY 1, 3, 4
+		ON CONFLICT (hour_start, server_id, source, scenario) DO UPDATE
+		   SET event_count   = h.event_count + EXCLUDED.event_count,
+		       max_level     = GREATEST(h.max_level, EXCLUDED.max_level),
+		       authenticated = h.authenticated OR EXCLUDED.authenticated,
+		       observe_only  = h.observe_only AND EXCLUDED.observe_only`,
+		b.ServerID, j).Error
+}
+
+// UpsertDefenseStatus 记这台服务器最近一份报告的统计；比库里更旧的报告（reported_at 更早）不覆盖。
+func (r *Repo) UpsertDefenseStatus(ctx context.Context, s DefenseStatusRow) error {
+	return r.d.Conn(ctx).Exec(`
+		INSERT INTO node_defense_status AS d
+		  (server_id, boot_id, reported_at, mode, tracked_sources, throttled_handshakes, refused_fallbacks, tarpitted, udp_observed,
+		   would_degrade, would_tarpit, degraded_events, panics, tripped, dropped_buckets)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (server_id) DO UPDATE SET
+		  boot_id = EXCLUDED.boot_id, reported_at = EXCLUDED.reported_at, mode = EXCLUDED.mode,
+		  tracked_sources = EXCLUDED.tracked_sources, throttled_handshakes = EXCLUDED.throttled_handshakes,
+		  refused_fallbacks = EXCLUDED.refused_fallbacks, tarpitted = EXCLUDED.tarpitted, udp_observed = EXCLUDED.udp_observed,
+		  would_degrade = EXCLUDED.would_degrade, would_tarpit = EXCLUDED.would_tarpit, degraded_events = EXCLUDED.degraded_events,
+		  panics = EXCLUDED.panics, tripped = EXCLUDED.tripped,
+		  dropped_buckets = CASE WHEN d.boot_id = EXCLUDED.boot_id THEN d.dropped_buckets + EXCLUDED.dropped_buckets ELSE EXCLUDED.dropped_buckets END
+		 WHERE d.reported_at <= EXCLUDED.reported_at`,
+		s.ServerID, s.BootID, s.ReportedAt, s.Mode, s.TrackedSources, s.ThrottledHandshakes, s.RefusedFallbacks, s.Tarpitted,
+		s.UDPObserved, s.WouldDegrade, s.WouldTarpit, s.DegradedEvents, s.Panics, s.Tripped, s.DroppedBuckets).Error
+}
+
+// PurgeDefenseEvents 删一批 received_at 早于 before 的原始汇总行（最多 batch 行）。
+func (r *Repo) PurgeDefenseEvents(ctx context.Context, before time.Time, batch int) (int64, error) {
+	res := r.d.Conn(ctx).Exec(`
+		DELETE FROM node_defense_events e
+		 USING (SELECT server_id, boot_id, batch_seq, source, scenario, inbound
+		          FROM node_defense_events
+		         WHERE received_at < ?
+		         ORDER BY received_at
+		         LIMIT ?) d
+		 WHERE e.server_id = d.server_id AND e.boot_id = d.boot_id AND e.batch_seq = d.batch_seq
+		   AND e.source = d.source AND e.scenario = d.scenario AND e.inbound = d.inbound`,
+		before, batch)
+	return res.RowsAffected, res.Error
+}
+
+// PurgeDefenseBatches 删一批 received_at 早于 before 的批次登记（最多 batch 行；原始行随外键级联删除，通常已被先清掉）。
+func (r *Repo) PurgeDefenseBatches(ctx context.Context, before time.Time, batch int) (int64, error) {
+	res := r.d.Conn(ctx).Exec(`
+		DELETE FROM node_defense_batches b
+		 USING (SELECT server_id, boot_id, batch_seq
+		          FROM node_defense_batches
+		         WHERE received_at < ?
+		         ORDER BY received_at
+		         LIMIT ?) d
+		 WHERE b.server_id = d.server_id AND b.boot_id = d.boot_id AND b.batch_seq = d.batch_seq`,
+		before, batch)
+	return res.RowsAffected, res.Error
+}
+
+// PurgeDefenseHourly 删一批 hour_start 早于 before 的小时汇总行（最多 batch 行）。
+func (r *Repo) PurgeDefenseHourly(ctx context.Context, before time.Time, batch int) (int64, error) {
+	res := r.d.Conn(ctx).Exec(`
+		DELETE FROM node_defense_hourly h
+		 USING (SELECT hour_start, server_id, source, scenario
+		          FROM node_defense_hourly
+		         WHERE hour_start < ?
+		         ORDER BY hour_start
+		         LIMIT ?) d
+		 WHERE h.hour_start = d.hour_start AND h.server_id = d.server_id AND h.source = d.source AND h.scenario = d.scenario`,
+		before, batch)
+	return res.RowsAffected, res.Error
+}

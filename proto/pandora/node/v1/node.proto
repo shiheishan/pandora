@@ -73,6 +73,8 @@ message SessionRequest {
     UsersAck users_ack = 15;
     RenewRequest renew = 16;
     UpgradeReport upgrade_report = 17;
+    // 防御层的信号汇总。只发给 Welcome.features 里有 "defense_v1" 的面板。
+    DefenseReport defense_report = 18;
   }
 }
 
@@ -266,6 +268,9 @@ message SessionResponse {
     TrafficAck traffic_ack = 14;
     Certificate certificate = 15;
     Command command = 16;
+    // 防御规则包。只发给 Hello.features 里有 "defense_v1" 的节点；规则包的内容与签名在规则功能里定义，
+    // 在那之前面板不发，节点收到也忽略。
+    DefenseRules defense_rules = 17;
   }
 }
 
@@ -376,4 +381,94 @@ message Upgrade {
 // 要在后台生成新令牌重新接入。
 message Tombstone {
   string reason = 1;
+}
+
+// ---------------------------------------------------------------------------
+// 防御层（特性 defense_v1，设计见 docs/node-defense/DESIGN.md）
+// ---------------------------------------------------------------------------
+
+// DefenseScenario 是防御信号的场景编号。编号写进线格式，只增不改；
+// 节点内核的 Scenario 常量与它一一对应（pdnd 的测试钉住）。
+enum DefenseScenario {
+  DEFENSE_SCENARIO_UNSPECIFIED = 0;
+  // REALITY 认证判定前被拒（探测、错 SNI、错公钥、明文 HTTP）。
+  DEFENSE_SCENARIO_REALITY_REJECT = 1;
+  // TLS 握手失败、第一条记录不像 TLS。
+  DEFENSE_SCENARIO_TLS_GARBAGE = 2;
+  // 握手中途被对端重置或截断。
+  DEFENSE_SCENARIO_HANDSHAKE_RESET = 3;
+  // 握手超时。
+  DEFENSE_SCENARIO_SLOW_HANDSHAKE = 4;
+  // 握手之后协议层读不出合法请求。
+  DEFENSE_SCENARIO_PROTOCOL_GARBAGE = 5;
+  // 凭据不对（UUID、密码、PSK、token）。
+  DEFENSE_SCENARIO_AUTH_FAIL = 6;
+  // 重放过滤命中。
+  DEFENSE_SCENARIO_REPLAY_HIT = 7;
+  // 回落通道撞上字节上限。
+  DEFENSE_SCENARIO_FALLBACK_ABUSE = 8;
+  // 同一来源在短时间内对多个入站失败。
+  DEFENSE_SCENARIO_MULTI_PORT = 9;
+  // 握手并发超限被拒。
+  DEFENSE_SCENARIO_HANDSHAKE_THROTTLED = 10;
+}
+
+// DefenseReport 是节点防御层一个时间窗内的信号汇总。只含来源键、场景编号、计数、时间与入站标签，
+// 不含用户标识、口令、载荷（DESIGN I9）。发出后不重发：丢了就丢了，面板按 (boot_id, batch_seq) 去重。
+message DefenseReport {
+  // 节点进程启动时生成的随机串；与 batch_seq 一起标识一份报告。
+  string boot_id = 1;
+  // 本进程内从 1 递增的批次号。
+  uint64 batch_seq = 2;
+  int64 window_start_unix_ms = 3;
+  int64 window_end_unix_ms = 4;
+  repeated DefenseBucket buckets = 5;
+  DefenseStats stats = 6;
+  // 自上一份报告以来，节点因桶数或队列到上限而丢弃的桶数。
+  uint64 dropped_buckets = 7;
+}
+
+// DefenseBucket 是窗口内一个 (来源, 场景, 入站) 的聚合。
+message DefenseBucket {
+  // 来源键：IPv4 地址，或 IPv6 的 /64 前缀地址（与设备键同口径）。
+  string source = 1;
+  DefenseScenario scenario = 2;
+  uint32 count = 3;
+  int64 first_unix_ms = 4;
+  int64 last_unix_ms = 5;
+  // 入站标签，空表示未知。
+  string inbound = 6;
+  // 窗口结束时节点对该来源的级别（0..3）。
+  uint32 level = 7;
+  // 该来源在节点上认证成功过（节点对它免限）。
+  bool authenticated = 8;
+  // 来源是 UDP：握手校验前来源地址可以伪造，只观察、不得据此处置（DESIGN I10）。
+  bool observe_only = 9;
+}
+
+// DefenseStats 是节点防御层的累计计数（进程启动起单调增，boot_id 变了就是重启）与当前状态。
+message DefenseStats {
+  uint64 throttled_handshakes = 1;
+  uint64 refused_fallbacks = 2;
+  uint64 tarpitted = 3;
+  uint64 udp_observed = 4;
+  // 监控状态下「本来会处置」的次数。
+  uint64 would_degrade = 5;
+  uint64 would_tarpit = 6;
+  uint64 degraded_events = 7;
+  // 当前正在跟踪的来源数。
+  uint32 tracked_sources = 8;
+  // 总开关：off / monitor / enforce。
+  string mode = 9;
+  uint64 panics = 10;
+  // 防御层是否因累计 panic 过多已整层熄火。
+  bool tripped = 11;
+}
+
+// DefenseRules 是面板下发的防御规则包。内容、签名与校验在规则功能里定义；
+// 这里先占住字段，节点在那之前收到也忽略。
+message DefenseRules {
+  bytes bundle = 1;
+  bytes signature = 2;
+  string key_id = 3;
 }

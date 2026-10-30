@@ -148,6 +148,39 @@ func onlineFromProto(o *nodev1.OnlineIPs) []service.OnlineEntry {
 	return out
 }
 
+// defenseFromProto 转防御上报；来源地址解析不了的桶丢掉（其余校验在 service.IngestDefense）。
+func defenseFromProto(d *nodev1.DefenseReport) service.DefenseReport {
+	out := service.DefenseReport{
+		BootID:         d.GetBootId(),
+		BatchSeq:       d.GetBatchSeq(),
+		WindowStart:    time.UnixMilli(d.GetWindowStartUnixMs()).UTC(),
+		WindowEnd:      time.UnixMilli(d.GetWindowEndUnixMs()).UTC(),
+		DroppedBuckets: d.GetDroppedBuckets(),
+	}
+	if st := d.GetStats(); st != nil {
+		out.Stats = service.DefenseStats{
+			ThrottledHandshakes: st.GetThrottledHandshakes(), RefusedFallbacks: st.GetRefusedFallbacks(), Tarpitted: st.GetTarpitted(),
+			UDPObserved: st.GetUdpObserved(), WouldDegrade: st.GetWouldDegrade(), WouldTarpit: st.GetWouldTarpit(),
+			DegradedEvents: st.GetDegradedEvents(), Panics: st.GetPanics(), TrackedSources: st.GetTrackedSources(),
+			Mode: st.GetMode(), Tripped: st.GetTripped(),
+		}
+	}
+	// 桶数超限的整份交给 service 拒收（长度要原样带过去），所以这里不截断。
+	out.Buckets = make([]service.DefenseBucket, 0, len(d.GetBuckets()))
+	for _, b := range d.GetBuckets() {
+		ip, err := netip.ParseAddr(strings.TrimSpace(b.GetSource()))
+		if err != nil {
+			continue
+		}
+		out.Buckets = append(out.Buckets, service.DefenseBucket{
+			Source: ip, Scenario: int(b.GetScenario()), Count: b.GetCount(),
+			FirstAt: time.UnixMilli(b.GetFirstUnixMs()).UTC(), LastAt: time.UnixMilli(b.GetLastUnixMs()).UTC(),
+			Inbound: b.GetInbound(), Level: int(b.GetLevel()), Authenticated: b.GetAuthenticated(), ObserveOnly: b.GetObserveOnly(),
+		})
+	}
+	return out
+}
+
 // configAckFromProto 转配置回执；节点 id 解析不了或阶段未知时 ok 为 false。
 func configAckFromProto(a *nodev1.ConfigAck) (service.ConfigAck, bool) {
 	id, ok := parseID(a.GetNodeId())

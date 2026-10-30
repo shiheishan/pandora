@@ -221,3 +221,7 @@
 
 ### V-17 节点防御引擎（P0/P1 第一批，2026-10-30，未部署）待验证
 位置 `pdnd/kernel/defense_signal.go`、`source_guard.go`、`defense_config.go`，规则写在 `.claude/rules/pdnd-kernel.md`「来源防御引擎」。已验证：`-race` 全套、18 个变异体全部杀死、热路径 0 分配、100 万来源表不超上限。**待验证（全部功能做完后统一压测）**：真实扫描流量下的 monitor 与 enforce 命中率和误伤、L3 拖延名额在高并发探测下的 goroutine 与内存、`defense.json` 热加载在节点重启与配置错误时的行为、与 V-15 守卫 v1 相比对真用户（含 NAT 共享出口）的影响、部署后用 livecheck 与订阅 E2E 跑真客户端对账。
+
+### V-17 补充（P2：节点上报与面板入账，2026-10-30，未部署）待验证
+位置 `proto/.../node.proto`（defense_v1）、`pdnd/kernel/defense_report.go`、`pdnd/node/defense_report.go`、`panel/db/migrations/00071_node_defense.sql`、`panel/internal/module/node/{service/defense.go,repo/defense.go}`，规则写在 `.claude/rules/pdnd-node-panel.md`「防御层上报」。**待验证（全部功能做完后统一）**：真实扫描洪峰下内核窗口聚合的全局互斥锁竞争；上报量与面板入库量（每台节点每分钟一份、至多 2000 桶）在几十台节点下的写放大与保留期清理耗时；`db-roles_pg18_test.sh` 在新迁移后的收权结果；先部署面板再部署节点（反过来旧面板会忽略 defense_report，不报错但看不到数据）。
+

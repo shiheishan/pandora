@@ -167,6 +167,7 @@ func (s *Server) report() {
 	}
 	s.flushTraffic()
 	s.reportOnline()
+	s.reportDefense()
 	s.flushUsersCache()
 }
 

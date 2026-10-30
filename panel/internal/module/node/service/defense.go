@@ -1,0 +1,189 @@
+package service
+
+// 节点防御层上报（特性 defense_v1）的入账。节点按时间窗汇总 (来源, 场景, 入站)，面板在这里校验、合并、幂等落库，
+// 并累加小时汇总；原始行与批次登记保留 3 天，小时汇总保留 30 天（retention.go）。
+// 报告只含来源键、场景编号、计数、时间与入站标签，不含用户标识、口令或载荷（docs/node-defense/DESIGN.md I9）。
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/aegispanel/aegis/internal/module/node/repo"
+)
+
+// FeatureDefenseV1 是「能收防御层上报」的能力名（Hello.features / Welcome.features）。
+const FeatureDefenseV1 = "defense_v1"
+
+const (
+	// DefenseMaxBuckets 是一份报告的桶数上限；超过的整份拒收（节点端每份至多 2000 个）。
+	DefenseMaxBuckets = 5000
+	// defenseMaxScenario 是库里 scenario 列允许的最大编号；比它大的是未来场景，也照收（只要在 CHECK 范围内）。
+	defenseMaxScenario = 63
+	// defenseMaxCount 是单桶计数上限，防一个异常节点把汇总撑到溢出。
+	defenseMaxCount = 1 << 30
+	// defenseMaxAge 是接受报告的最大年龄（按窗口结束时间）；批次登记只保留 3 天，更旧的重发无法再去重，所以拒收。
+	defenseMaxAge = 72 * time.Hour
+	// defenseMaxSkew 是允许窗口结束时间比面板时钟快多少。
+	defenseMaxSkew = 10 * time.Minute
+)
+
+// ErrDefenseReportInvalid 表示报告本身不合规（节点端缺陷或伪造）：不入账，也不必重发。
+var ErrDefenseReportInvalid = errors.New("node: 防御上报不合规")
+
+// DefenseBucket 是窗口内一个 (来源, 场景, 入站) 的聚合。
+type DefenseBucket struct {
+	Source        netip.Addr
+	Scenario      int
+	Count         uint32
+	FirstAt       time.Time
+	LastAt        time.Time
+	Inbound       string
+	Level         int
+	Authenticated bool
+	ObserveOnly   bool
+}
+
+// DefenseStats 是节点防御层的累计计数与状态。
+type DefenseStats struct {
+	ThrottledHandshakes, RefusedFallbacks, Tarpitted, UDPObserved uint64
+	WouldDegrade, WouldTarpit, DegradedEvents, Panics             uint64
+	TrackedSources                                                uint32
+	Mode                                                          string
+	Tripped                                                       bool
+}
+
+// DefenseReport 是一份防御上报。
+type DefenseReport struct {
+	BootID         string
+	BatchSeq       uint64
+	WindowStart    time.Time
+	WindowEnd      time.Time
+	Buckets        []DefenseBucket
+	Stats          DefenseStats
+	DroppedBuckets uint64
+}
+
+// DefenseBackend 是 SessionBackend 的可选扩展：实现了才收防御上报，没实现（旧测试替身）就忽略。
+type DefenseBackend interface {
+	IngestDefense(ctx context.Context, serverID uuid.UUID, r DefenseReport) error
+}
+
+var _ DefenseBackend = (*Service)(nil)
+
+// IngestDefense 校验、合并并幂等落库一份防御上报。同一 (服务器, boot_id, batch_seq) 重发只入账一次。
+func (s *Service) IngestDefense(ctx context.Context, serverID uuid.UUID, r DefenseReport) error {
+	now := s.now().UTC()
+	if r.BootID == "" || len(r.BootID) > 64 || r.BatchSeq == 0 || r.BatchSeq > 1<<62 || len(r.Buckets) > DefenseMaxBuckets {
+		return ErrDefenseReportInvalid
+	}
+	end := r.WindowEnd
+	if end.IsZero() || end.Before(now.Add(-defenseMaxAge)) || end.After(now.Add(defenseMaxSkew)) {
+		return ErrDefenseReportInvalid
+	}
+	rows := mergeDefenseBuckets(r.Buckets, now)
+	batch := repo.DefenseBatch{ServerID: serverID, BootID: r.BootID, BatchSeq: int64(r.BatchSeq), ReceivedAt: now.Truncate(time.Microsecond)}
+	return s.tx.Do(ctx, func(ctx context.Context) error {
+		fresh, err := s.repo.InsertDefenseBatch(ctx, batch)
+		if err != nil || !fresh {
+			return err
+		}
+		if err := s.repo.InsertDefenseEvents(ctx, batch, rows); err != nil {
+			return err
+		}
+		st := r.Stats
+		return s.repo.UpsertDefenseStatus(ctx, repo.DefenseStatusRow{
+			ServerID: serverID, BootID: r.BootID, ReportedAt: batch.ReceivedAt, Mode: clipString(st.Mode, 16),
+			TrackedSources: int32(min(st.TrackedSources, 1<<30)), ThrottledHandshakes: clampI64(st.ThrottledHandshakes),
+			RefusedFallbacks: clampI64(st.RefusedFallbacks), Tarpitted: clampI64(st.Tarpitted), UDPObserved: clampI64(st.UDPObserved),
+			WouldDegrade: clampI64(st.WouldDegrade), WouldTarpit: clampI64(st.WouldTarpit), DegradedEvents: clampI64(st.DegradedEvents),
+			Panics: clampI64(st.Panics), Tripped: st.Tripped, DroppedBuckets: clampI64(r.DroppedBuckets),
+		})
+	})
+}
+
+// mergeDefenseBuckets 把桶规整成入库行：来源按设备键口径重新规整（IPv4 单地址、IPv6 /64，不信任节点端的规整），
+// 丢掉无效来源 / 场景 / 零计数，同一 (来源, 场景, 入站) 合并，时间夹进 [now-72h, now+10min]，结果按键排序（加锁顺序稳定）。
+func mergeDefenseBuckets(in []DefenseBucket, now time.Time) []repo.DefenseEventRow {
+	type key struct {
+		src     string
+		scen    int16
+		inbound string
+	}
+	lo, hi := now.Add(-defenseMaxAge), now.Add(defenseMaxSkew)
+	clamp := func(t time.Time) time.Time {
+		switch {
+		case t.IsZero() || t.Before(lo):
+			return lo
+		case t.After(hi):
+			return hi
+		}
+		return t.UTC().Truncate(time.Microsecond)
+	}
+	merged := map[key]*repo.DefenseEventRow{}
+	for _, b := range in {
+		if !b.Source.IsValid() || b.Scenario < 1 || b.Scenario > defenseMaxScenario || b.Count == 0 {
+			continue
+		}
+		src := deviceKey(b.Source)
+		k := key{src: src, scen: int16(b.Scenario), inbound: clipString(b.Inbound, 64)}
+		first, last := clamp(b.FirstAt), clamp(b.LastAt)
+		if last.Before(first) {
+			first, last = last, first
+		}
+		cnt := int32(min(b.Count, defenseMaxCount))
+		lvl := int16(min(max(b.Level, 0), 5))
+		if row := merged[k]; row != nil {
+			row.Count = int32(min(int64(row.Count)+int64(cnt), defenseMaxCount))
+			if first.Before(row.FirstAt) {
+				row.FirstAt = first
+			}
+			if last.After(row.LastAt) {
+				row.LastAt = last
+			}
+			row.Level = max(row.Level, lvl)
+			row.Authenticated = row.Authenticated || b.Authenticated
+			row.ObserveOnly = row.ObserveOnly && b.ObserveOnly
+			continue
+		}
+		merged[k] = &repo.DefenseEventRow{
+			Source: src, Scenario: k.scen, Inbound: k.inbound, Count: cnt, FirstAt: first, LastAt: last,
+			Level: lvl, Authenticated: b.Authenticated, ObserveOnly: b.ObserveOnly,
+		}
+	}
+	out := make([]repo.DefenseEventRow, 0, len(merged))
+	for _, row := range merged {
+		out = append(out, *row)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Source != b.Source {
+			return a.Source < b.Source
+		}
+		if a.Scenario != b.Scenario {
+			return a.Scenario < b.Scenario
+		}
+		return a.Inbound < b.Inbound
+	})
+	return out
+}
+
+func clipString(s string, n int) string {
+	s = strings.ToValidUTF8(s, "")
+	if len(s) > n {
+		s = strings.ToValidUTF8(s[:n], "")
+	}
+	return s
+}
+
+func clampI64(v uint64) int64 {
+	if v > 1<<62 {
+		return 1 << 62
+	}
+	return int64(v)
+}

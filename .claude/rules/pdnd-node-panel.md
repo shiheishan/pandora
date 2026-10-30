@@ -120,6 +120,16 @@ paths:
   主单元 `StartLimitIntervalSec=300` / `StartLimitBurst=10`，助手重启前先 `reset-failed`。三个单元由安装器内联生成，`TestInstallScriptUpgradeUnitsMatchPackaged` 逐行对照 `pdnd/release/`。
 - 测试不需要 root 与 systemd：Agent / Helper 的根目录、二进制路径、`ServiceManager`、时钟、睡眠都可注入。
 
+## 防御层上报（特性 defense_v1，pdnd/node/defense_report.go，设计见 docs/node-defense/）
+
+- 协商：节点 Hello.features 带 `defense_v1`（`sessionFeatures`），面板 Welcome 回同名才算协商成功（`onWelcomeDefense`）；断流、墓碑都清掉协商状态。没协商就不取窗口、不发。
+- 取数：上报节拍里 `reportDefense` 经 `core.DefenseReporter` 取内核防御层这一窗口的 (来源, 场景, 入站) 聚合。**每个面板自己的取数方名**（`ScopedCore` 加面板前缀），一个进程接多个面板时各取各的；`ScopedCore.DrainDefenseWindow` 只放行属于本面板入站的桶并把标签还原成面板自己的节点 id，别的面板的入站被扫描的情况不外泄。内核不是防御层（没实现接口）就什么都不做。
+- 有界：待发队列 `defensePendingMax`（8 份），满了丢最旧并把桶数记进下一份的 `dropped_buckets`；一份至多 `defenseMaxBucketsPerReport`（2000）桶，按计数从大到小取；内核窗口每个取数方至多 4096 桶、16 个取数方。窗口里什么都没发生时 5 分钟才发一份只带统计的。发送失败留在队列、下个节拍补发；链接不实现 `SendDefenseReport` 的旧替身不崩。
+- 内容：只有来源键（IPv4 地址 / IPv6 /64 前缀地址）、场景编号、计数、时间、入站标签、级别与两个标记，不含用户标识、口令、载荷。字段白名单测试 `TestDefenseBucketFieldsAreWhitelisted`，加字段先过隐私评审。
+- 去重：面板按 (服务器, boot_id, batch_seq) 幂等，节点进程每次启动换 boot_id。场景编号与线格式 `DefenseScenario` 一一对应，`TestScenarioNumbersMatchWireEnum`（pdnd）与 `TestDefenseScenarioNumbersAreFrozen`（nodeapi）钉住，编号只增不改。
+- 面板侧：`panel/internal/module/node/service/defense.go` 的 `IngestDefense`（校验、按设备键口径重新规整来源、同键合并、时间夹进 [now-72h, now+10min]、事务内登记批次再写原始行与小时汇总与状态）；`recvLoop` 分发到 `Session.HandleDefense`，后端没实现 `DefenseBackend` 就忽略。表见迁移 00071：原始行与批次保留 3 天、小时汇总 30 天，清理走 node 的保留期任务（`RetentionTables`）。旧面板收到 `defense_report` 是未知字段，走「无法识别的消息，忽略」，流不断（`nodeapi` 的 `compat_test.go`）。
+- 规则下发的字段 `SessionResponse.defense_rules` 已占位，内容、签名、校验在规则功能（DEF-4xx）里定义，在那之前面板不发、节点收到也忽略。
+
 ## 心跳与运行状态
 
 - 心跳带 `HostMetrics`（整数口径：CPU 万分比、负载 ×100、字节）与每个节点的 `NodeRuntime`：

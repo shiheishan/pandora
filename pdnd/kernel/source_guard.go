@@ -118,6 +118,7 @@ type sourceGuard struct {
 	panics      atomic.Int64
 	tripped     atomic.Bool
 	lastLog     atomic.Int64 // unix nano
+	agg         defenseAgg   // 上报窗口聚合（defense_report.go）
 
 	// faultHook 只给测试：在每个对外方法开头调用，用来注入 panic。
 	faultHook func()
@@ -444,11 +445,13 @@ func (g *sourceGuard) signal(addr net.Addr, sc Scenario, tag string) {
 	scenarioCounts[sc].Add(1)
 	if udp {
 		g.udpObserved.Add(1)
+		g.agg.record(key, sc, tag, g.now(), 0, false, true)
 		return
 	}
 	now := g.now()
 	s := g.shard(key)
 	s.mu.Lock()
+	multiFired := false
 	e := s.get(key, now, cfg.MaxSources)
 	e.score += scenarioWeights[sc]
 	e.scoreAt = now
@@ -468,6 +471,7 @@ func (g *sourceGuard) signal(addr net.Addr, sc Scenario, tag string) {
 				e.multiHit = now
 				scenarioCounts[ScenarioMultiPort].Add(1)
 				e.score += scenarioWeights[ScenarioMultiPort]
+				multiFired = true
 			}
 		}
 	}
@@ -477,7 +481,12 @@ func (g *sourceGuard) signal(addr net.Addr, sc Scenario, tag string) {
 	}
 	changed := lvl != e.level
 	e.level = lvl
+	authenticated := e.good(now)
 	s.mu.Unlock()
+	g.agg.record(key, sc, tag, now, lvl, authenticated, false)
+	if multiFired {
+		g.agg.record(key, ScenarioMultiPort, "", now, lvl, authenticated, false)
+	}
 	if changed && lvl >= 2 {
 		g.degradedEvents.Add(1)
 		g.logLevel(key, lvl, cfg)

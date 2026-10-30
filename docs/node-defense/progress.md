@@ -45,3 +45,21 @@
 - DEF-105 的「面板设置不能压过本地 off」留到 P4 规则包测试。
 - 未部署。
 下一个：P2（DEF-201 协议、DEF-202 上报器、DEF-203 面板接收、DEF-204 总览页）。
+
+## 2026-10-30 P2 前三项：DEF-201、DEF-202、DEF-203 通过
+做了什么
+- DEF-201 线格式（`proto/pandora/node/v1/node.proto`，buf 生成到 `nodeapi/`）：特性 `defense_v1`；`SessionRequest.defense_report`（字段 18）、`SessionResponse.defense_rules`（字段 17，占位）；`DefenseReport/Bucket/Stats/Rules` 与 `DefenseScenario` 枚举。`buf lint` 通过、`buf format -d` 无差异、`buf breaking --against HEAD`（WIRE_JSON）通过。
+- DEF-202 节点：内核 `defense_report.go` 按取数方（面板）聚合 (来源, 场景, 入站)；`core.DefenseReporter` 接口与 `ScopedCore` 按面板过滤；`pdnd/node/defense_report.go` 上报器；`panel.Session.SendDefenseReport`；Hello 声明 `defense_v1`。
+- DEF-203 面板：迁移 `00071_node_defense.sql`（批次、原始行、小时汇总、状态）、repo、`IngestDefense`、会话分发、保留任务接入。
+验证（WSL，Go 1.26.10，PG18）
+- nodeapi：向后兼容（新节点→旧面板：未知字段保留、body 为空；旧节点→新面板；新面板→旧节点的 defense_rules 被忽略）、场景编号冻结，3 个测试。
+- 内核聚合 8 个、核心 `ScopedCore` 过滤 2 个、枚举与线格式同步 1 个、节点上报器 9 个、面板 PG 入账 8 个、gRPC 流 2 个，`-race` 全过；panel `go test ./tools/... ./internal/module/node/... ./db/...` 全过，迁移往返 `TestRoundTrip` 过。
+- 变异检查（`docs/node-defense/mutate-report.sh`）：27 个变异体，首轮 2 个未杀死：一个是变异体本身编译不过（已改写），一个是真缺口（较旧的报告后处理时不能覆盖较新的统计，原来没有测试），已补 `TestUpsertDefenseStatusOlderReportDoesNotOverwritePG`，重跑全部杀死。
+- 顺带处理：panel 的 `pdnd_install_script_test.go` 在 722a8980 里已是 851 行，使仓库的行数守卫在本分支上一直是红的（我这次之前就有，不是本次引入）。按主题拆出 `pdnd_install_script_network_test.go`，`refactorcheck compare` 确认安装脚本相关声明一个没变（差异只剩我本次有意加的防御代码与保留期常量组）。
+遗留与风险
+- 内核全套 `-race -short` 有一次失败没抓到是哪个测试（之后连续两次整套重跑都通过）。倾向是既有的偶发用例，但没证实；DEF-804 的整套重复跑要盯。
+- 内核窗口聚合在有取数方时每条敌意信号过一把全局互斥锁。信号只在失败路径上产生，成功连接不经过；扫描洪峰下的竞争程度还没量，留给 DEF-804 压测（记入 DEV-LEDGER V-17）。
+- `configure-app-role.sql` 的收权收敛（新表自动收回不该有的权限）靠安装期脚本，本地没有跑 `db-roles_pg18_test.sh`；新迁移没有新增 SECURITY DEFINER 函数，不需要登记白名单，但上线前要在测试库跑一次。
+- 面板入账用的是服务端收到时间作批次时间，节点侧时钟不参与去重；窗口时间被夹进 [now-72h, now+10min]，节点时钟严重偏差时趋势图会被夹到边界。
+- 未部署。
+下一个：DEF-204（管理端只读 API 与防御总览页，需要真实渲染截图）。

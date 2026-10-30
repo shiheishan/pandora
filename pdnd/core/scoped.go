@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
+	"time"
 )
 
 // 多面板共用一个内核。
@@ -113,4 +114,29 @@ func (s *ScopedCore) InboundReady(tag string) error { return s.inner.InboundRead
 
 func (s *ScopedCore) SetInboundOwner(tag, scope, nodeID string) {
 	s.inner.SetInboundOwner(s.scoped(tag), scope, nodeID)
+}
+
+var _ DefenseReporter = (*ScopedCore)(nil)
+
+// DrainDefenseWindow 取这个面板的防御窗口：只带属于本面板入站的桶（tag 还原成面板自己的节点 id），
+// 别的面板的入站被扫描的情况不外泄；没有入站标签的桶（监听层的失败）保留。统计是整机的，所有面板一致。
+func (s *ScopedCore) DrainDefenseWindow(consumer string, now time.Time) DefenseWindow {
+	dr, ok := s.inner.(DefenseReporter)
+	if !ok {
+		return DefenseWindow{Start: now, End: now}
+	}
+	w := dr.DrainDefenseWindow(s.prefix+consumer, now)
+	kept := w.Buckets[:0]
+	for _, b := range w.Buckets {
+		if b.Inbound == "" {
+			kept = append(kept, b)
+			continue
+		}
+		if own, ok := s.Owns(b.Inbound); ok {
+			b.Inbound = own
+			kept = append(kept, b)
+		}
+	}
+	w.Buckets = kept
+	return w
 }

@@ -81,6 +81,9 @@ type Server struct {
 	// 以下字段只在主循环 goroutine 里读写（LastUpgrade 除外，见 upgrade.go）。
 	upgrader          Upgrader
 	upgradeNegotiated bool // 当前流的 Welcome.features 含 upgrade_v1
+	// defenseNegotiated 为真表示当前流的 Welcome.features 含 defense_v1；defense 是待发的防御上报，跨流保留。
+	defenseNegotiated bool
+	defense           *defenseReporter
 	upgradeBusy       bool // 有一次暂存在后台跑
 	upgradeDone       chan upgradeOutcome
 	pendingUpgrade    *nodev1.UpgradeReport // 没发出去的 STAGED/FAILED 回报
@@ -131,6 +134,7 @@ func New(o Options) *Server {
 		heartbeatInterval: defaultHeartbeatInterval,
 		upgrader:          o.Upgrader,
 		upgradeDone:       make(chan upgradeOutcome, 1),
+		defense:           newDefenseReporter(),
 	}
 	if o.CacheDir != "" {
 		s.cache = newServerCache(o.CacheDir, o.ServerID)
@@ -228,6 +232,7 @@ func (s *Server) handleEvent(ev panel.Event) {
 	case panel.EventWelcome:
 		s.onWelcome(ev.Welcome)
 		s.onWelcomeUpgrade(ev.Welcome, ev.HelloUpgrade)
+		s.onWelcomeDefense(ev.Welcome)
 	case panel.EventUpgrade:
 		s.onUpgrade(ev.Upgrade)
 	case panel.EventConfig:
@@ -241,9 +246,11 @@ func (s *Server) handleEvent(ev panel.Event) {
 	case panel.EventDisconnected:
 		s.connected = false
 		s.upgradeNegotiated = false
+		s.defenseNegotiated = false
 	case panel.EventTombstone:
 		s.connected = false
 		s.upgradeNegotiated = false
+		s.defenseNegotiated = false
 		s.stopAllForTombstone(ev.Reason)
 	}
 }
