@@ -47,6 +47,8 @@ type DefenseStatusRow struct {
 	Panics              int64
 	Tripped             bool
 	DroppedBuckets      int64
+	EffectiveLevels     string
+	AppliedRevision     int64
 }
 
 // InsertDefenseBatch 在调用方的事务里登记批次。批次已存在（重发）返回 false，调用方不再入账。
@@ -100,18 +102,20 @@ func (r *Repo) UpsertDefenseStatus(ctx context.Context, s DefenseStatusRow) erro
 	return r.d.Conn(ctx).Exec(`
 		INSERT INTO node_defense_status AS d
 		  (server_id, boot_id, reported_at, mode, tracked_sources, throttled_handshakes, refused_fallbacks, tarpitted, udp_observed,
-		   would_degrade, would_tarpit, degraded_events, panics, tripped, dropped_buckets)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		   would_degrade, would_tarpit, degraded_events, panics, tripped, dropped_buckets, effective_levels, applied_revision)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (server_id) DO UPDATE SET
 		  boot_id = EXCLUDED.boot_id, reported_at = EXCLUDED.reported_at, mode = EXCLUDED.mode,
 		  tracked_sources = EXCLUDED.tracked_sources, throttled_handshakes = EXCLUDED.throttled_handshakes,
 		  refused_fallbacks = EXCLUDED.refused_fallbacks, tarpitted = EXCLUDED.tarpitted, udp_observed = EXCLUDED.udp_observed,
 		  would_degrade = EXCLUDED.would_degrade, would_tarpit = EXCLUDED.would_tarpit, degraded_events = EXCLUDED.degraded_events,
 		  panics = EXCLUDED.panics, tripped = EXCLUDED.tripped,
+		  effective_levels = EXCLUDED.effective_levels, applied_revision = EXCLUDED.applied_revision,
 		  dropped_buckets = CASE WHEN d.boot_id = EXCLUDED.boot_id THEN d.dropped_buckets + EXCLUDED.dropped_buckets ELSE EXCLUDED.dropped_buckets END
 		 WHERE d.reported_at <= EXCLUDED.reported_at`,
 		s.ServerID, s.BootID, s.ReportedAt, s.Mode, s.TrackedSources, s.ThrottledHandshakes, s.RefusedFallbacks, s.Tarpitted,
-		s.UDPObserved, s.WouldDegrade, s.WouldTarpit, s.DegradedEvents, s.Panics, s.Tripped, s.DroppedBuckets).Error
+		s.UDPObserved, s.WouldDegrade, s.WouldTarpit, s.DegradedEvents, s.Panics, s.Tripped, s.DroppedBuckets,
+		s.EffectiveLevels, s.AppliedRevision).Error
 }
 
 // PurgeDefenseEvents 删一批 received_at 早于 before 的原始汇总行（最多 batch 行）。
@@ -155,4 +159,127 @@ func (r *Repo) PurgeDefenseHourly(ctx context.Context, before time.Time, batch i
 		 WHERE h.hour_start = d.hour_start AND h.server_id = d.server_id AND h.source = d.source AND h.scenario = d.scenario`,
 		before, batch)
 	return res.RowsAffected, res.Error
+}
+
+// DefenseScenarioRow 是窗口内一个场景的合计。
+type DefenseScenarioRow struct {
+	Scenario int16 `gorm:"column:scenario"`
+	Events   int64 `gorm:"column:events"`
+	Sources  int64 `gorm:"column:sources"`
+}
+
+// DefenseHourRow 是窗口内一个小时的合计。
+type DefenseHourRow struct {
+	Hour    time.Time `gorm:"column:hour"`
+	Events  int64     `gorm:"column:events"`
+	Sources int64     `gorm:"column:sources"`
+}
+
+// DefenseSourceRow 是窗口内一个来源的合计。Scenarios 是场景编号数组（库里 array_agg）。
+type DefenseSourceRow struct {
+	Source      string    `gorm:"column:source"`
+	Events      int64     `gorm:"column:events"`
+	MaxLevel    int16     `gorm:"column:max_level"`
+	Scenarios   string    `gorm:"column:scenarios"`
+	Servers     int64     `gorm:"column:servers"`
+	FirstSeen   time.Time `gorm:"column:first_seen"`
+	LastSeen    time.Time `gorm:"column:last_seen"`
+	ObserveOnly bool      `gorm:"column:observe_only"`
+}
+
+// DefenseTotalsRow 是窗口内的总量。已认证来源（节点上认证成功过的，多半是真用户）单独计，不进来源排行。
+type DefenseTotalsRow struct {
+	Events               int64 `gorm:"column:events"`
+	Sources              int64 `gorm:"column:sources"`
+	AuthenticatedEvents  int64 `gorm:"column:authenticated_events"`
+	AuthenticatedSources int64 `gorm:"column:authenticated_sources"`
+	ObserveOnlyEvents    int64 `gorm:"column:observe_only_events"`
+	Level1               int64 `gorm:"column:level1"`
+	Level2               int64 `gorm:"column:level2"`
+	Level3               int64 `gorm:"column:level3"`
+}
+
+// DefenseServerRow 是一台服务器最近一份报告的状态。
+type DefenseServerRow struct {
+	ServerID            uuid.UUID `gorm:"column:server_id"`
+	ServerName          string    `gorm:"column:server_name"`
+	ReportedAt          time.Time `gorm:"column:reported_at"`
+	Mode                string    `gorm:"column:mode"`
+	TrackedSources      int64     `gorm:"column:tracked_sources"`
+	ThrottledHandshakes int64     `gorm:"column:throttled_handshakes"`
+	RefusedFallbacks    int64     `gorm:"column:refused_fallbacks"`
+	Tarpitted           int64     `gorm:"column:tarpitted"`
+	UDPObserved         int64     `gorm:"column:udp_observed"`
+	WouldDegrade        int64     `gorm:"column:would_degrade"`
+	WouldTarpit         int64     `gorm:"column:would_tarpit"`
+	DegradedEvents      int64     `gorm:"column:degraded_events"`
+	Panics              int64     `gorm:"column:panics"`
+	Tripped             bool      `gorm:"column:tripped"`
+	DroppedBuckets      int64     `gorm:"column:dropped_buckets"`
+	EffectiveLevels     string    `gorm:"column:effective_levels"`
+	AppliedRevision     int64     `gorm:"column:applied_revision"`
+}
+
+// DefenseOverview 是总览页要的全部读数。
+type DefenseOverview struct {
+	Totals    DefenseTotalsRow
+	Scenarios []DefenseScenarioRow
+	Hours     []DefenseHourRow
+	Sources   []DefenseSourceRow
+	Servers   []DefenseServerRow
+}
+
+// DefenseOverviewSince 读 since 之后的防御总览。topN 限来源排行条数。
+// 来源排行不含「窗口内任何时候认证成功过」的来源：这些多半是真用户，原始地址不在总览里列出。
+func (r *Repo) DefenseOverviewSince(ctx context.Context, since time.Time, topN int) (DefenseOverview, error) {
+	var out DefenseOverview
+	c := r.d.Conn(ctx)
+	if err := c.Raw(`
+		WITH per AS (
+		  SELECT source, sum(event_count) AS events, max(max_level) AS lvl, bool_or(authenticated) AS auth,
+		         sum(event_count) FILTER (WHERE observe_only) AS obs
+		    FROM node_defense_hourly WHERE hour_start >= ? GROUP BY source
+		)
+		SELECT coalesce(sum(events), 0)::bigint AS events,
+		       count(*)::bigint AS sources,
+		       coalesce(sum(events) FILTER (WHERE auth), 0)::bigint AS authenticated_events,
+		       (count(*) FILTER (WHERE auth))::bigint AS authenticated_sources,
+		       coalesce(sum(obs), 0)::bigint AS observe_only_events,
+		       (count(*) FILTER (WHERE NOT auth AND lvl = 1))::bigint AS level1,
+		       (count(*) FILTER (WHERE NOT auth AND lvl = 2))::bigint AS level2,
+		       (count(*) FILTER (WHERE NOT auth AND lvl >= 3))::bigint AS level3
+		  FROM per`, since).Scan(&out.Totals).Error; err != nil {
+		return out, err
+	}
+	if err := c.Raw(`
+		SELECT scenario, sum(event_count)::bigint AS events, count(DISTINCT source)::bigint AS sources
+		  FROM node_defense_hourly WHERE hour_start >= ? GROUP BY scenario ORDER BY events DESC, scenario`, since).Scan(&out.Scenarios).Error; err != nil {
+		return out, err
+	}
+	if err := c.Raw(`
+		SELECT hour_start AS hour, sum(event_count)::bigint AS events, count(DISTINCT source)::bigint AS sources
+		  FROM node_defense_hourly WHERE hour_start >= ? GROUP BY hour_start ORDER BY hour_start`, since).Scan(&out.Hours).Error; err != nil {
+		return out, err
+	}
+	if err := c.Raw(`
+		SELECT host(source) AS source, sum(event_count)::bigint AS events, max(max_level) AS max_level,
+		       array_to_string(array_agg(DISTINCT scenario ORDER BY scenario), ',') AS scenarios,
+		       count(DISTINCT server_id)::bigint AS servers, min(hour_start) AS first_seen, max(hour_start) AS last_seen,
+		       bool_and(observe_only) AS observe_only
+		  FROM node_defense_hourly WHERE hour_start >= ?
+		 GROUP BY source
+		HAVING NOT bool_or(authenticated)
+		 ORDER BY events DESC, source
+		 LIMIT ?`, since, topN).Scan(&out.Sources).Error; err != nil {
+		return out, err
+	}
+	if err := c.Raw(`
+		SELECT d.server_id, s.name AS server_name, d.reported_at, d.mode, d.tracked_sources, d.throttled_handshakes, d.refused_fallbacks,
+		       d.tarpitted, d.udp_observed, d.would_degrade, d.would_tarpit, d.degraded_events, d.panics, d.tripped, d.dropped_buckets,
+		       d.effective_levels, d.applied_revision
+		  FROM node_defense_status d JOIN servers s ON s.id = d.server_id
+		 ORDER BY s.name, d.server_id`).Scan(&out.Servers).Error; err != nil {
+		return out, err
+	}
+	return out, nil
 }

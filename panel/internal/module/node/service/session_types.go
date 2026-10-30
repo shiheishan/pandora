@@ -109,6 +109,7 @@ const (
 	OutReconnect
 	OutTombstone
 	OutUpgrade
+	OutDefenseSettings
 )
 
 // Welcome 是对 Hello 的应答。
@@ -152,4 +153,6 @@ type Outbound struct {
 	Reason string
 	// OutUpgrade
 	Upgrade UpgradeCommand
+	// OutDefenseSettings
+	Defense DefenseSettings
 }

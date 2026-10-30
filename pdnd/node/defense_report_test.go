@@ -1,6 +1,7 @@
 package node
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -273,4 +274,74 @@ func TestDefenseReportWireHasNoSecrets(t *testing.T) {
 	if strings.Contains(string(wire), secretUUID) {
 		t.Fatal("报告字节里出现了用户 UUID")
 	}
+}
+
+// defenseKernel 的 DefenseController 实现：记下收到的设置，按 failApply 决定是否拒绝。
+type settingsKernel struct {
+	*defenseKernel
+	applied  []core.PanelDefenseSettings
+	consumer []string
+	failWith error
+}
+
+func (k *settingsKernel) ApplyPanelDefense(consumer string, s core.PanelDefenseSettings) error {
+	if k.failWith != nil {
+		return k.failWith
+	}
+	k.consumer = append(k.consumer, consumer)
+	k.applied = append(k.applied, s)
+	return nil
+}
+
+func newSettingsServer(t *testing.T) (*testServer, *settingsKernel) {
+	t.Helper()
+	k := &settingsKernel{defenseKernel: &defenseKernel{fakeKernel: newFakeKernel()}}
+	return newTestServer(t, k, ""), k
+}
+
+func settingsEvent(rev uint64) panel.Event {
+	return panel.Event{Kind: panel.EventDefenseSettings, DefenseSettings: &nodev1.DefenseSettings{
+		Revision: rev, Mode: "enforce", Level2: "enforce", Level3: "monitor", Level4: "monitor", Level5: "off",
+	}}
+}
+
+// 协商了 defense_v1 的流上收到的开关交给内核，取数方名用本服务器 id（与取窗口一致）。
+func TestDefenseSettingsAppliedToKernel(t *testing.T) {
+	ts, k := newSettingsServer(t)
+	welcomeWith(ts, panel.FeatureDefense)
+	ts.handleEvent(settingsEvent(7))
+	if len(k.applied) != 1 {
+		t.Fatalf("应应用 1 次，得 %d", len(k.applied))
+	}
+	got := k.applied[0]
+	if got.Revision != 7 || got.Mode != "enforce" || got.Level3 != "monitor" || got.Level5 != "off" {
+		t.Fatalf("设置内容不对：%+v", got)
+	}
+	if k.consumer[0] != testServerID {
+		t.Fatalf("取数方名应是服务器 id，得 %q", k.consumer[0])
+	}
+}
+
+// 没协商 defense_v1 的流上收到的开关一律忽略；内核拒绝时只记日志，不崩。
+func TestDefenseSettingsIgnoredWithoutNegotiationOrWhenRejected(t *testing.T) {
+	ts, k := newSettingsServer(t)
+	welcomeWith(ts) // 没带 defense_v1
+	ts.handleEvent(settingsEvent(1))
+	if len(k.applied) != 0 {
+		t.Fatal("没协商就不该应用")
+	}
+	welcomeWith(ts, panel.FeatureDefense)
+	k.failWith = errors.New("bad")
+	ts.handleEvent(settingsEvent(2))
+	ts.handleEvent(panel.Event{Kind: panel.EventDefenseSettings}) // nil 设置
+	if len(k.applied) != 0 {
+		t.Fatal("被内核拒绝的设置不该记为已应用")
+	}
+}
+
+// 内核不是防御层（没实现 DefenseController）：收到设置也不崩。
+func TestDefenseSettingsWithoutControllerKernel(t *testing.T) {
+	ts := newTestServer(t, newFakeKernel(), "")
+	welcomeWith(ts, panel.FeatureDefense)
+	ts.handleEvent(settingsEvent(1))
 }

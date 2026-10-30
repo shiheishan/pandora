@@ -1,0 +1,146 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.faint {
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+}
+
+.empty {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+}
+
+/* 趋势与场景并排：场景表最窄 560px（Table 的最小宽度），放不下就上下叠 */
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 560px;
+  gap: var(--space-12);
+  align-items: start;
+}
+
+@media (max-width: 1279px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 每小时事件柱状图：每小时一根，最高的一根满格 */
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 200px;
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--space-8);
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+}
+
+.barCell {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+
+.bar {
+  display: block;
+  width: 100%;
+  border-radius: 2px 2px 0 0;
+  background: var(--brand);
+  opacity: 0.85;
+}
+
+.barCell:hover .bar {
+  opacity: 1;
+}
+
+/* 开关设置行 */
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-16);
+  padding: var(--space-16);
+  border-bottom: 1px solid var(--border);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+@media (max-width: 639px) {
+  .row {
+    flex-direction: column;
+    gap: var(--space-12);
+  }
+}
+
+.rowMain {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.rowHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rowTitle {
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: var(--fw-medium);
+}
+
+.rowDesc {
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.rowNote {
+  color: var(--warn);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.changes {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+
+.changesNote {
+  list-style: none;
+  margin-left: -18px;
+  margin-top: 6px;
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+  line-height: 1.6;
+}

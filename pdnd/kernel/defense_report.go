@@ -128,8 +128,8 @@ func (a *defenseAgg) forget(consumer string) {
 	a.mu.Unlock()
 }
 
-// stats 汇总累计计数与当前状态。
-func (g *sourceGuard) stats() core.DefenseStats {
+// stats 汇总累计计数与当前状态；consumer 是取数方（面板），用来带出它已应用的设置修订号。
+func (g *sourceGuard) stats(consumer string) core.DefenseStats {
 	tracked := 0
 	for i := range g.shards {
 		s := &g.shards[i]
@@ -137,6 +137,7 @@ func (g *sourceGuard) stats() core.DefenseStats {
 		tracked += len(s.entries)
 		s.mu.Unlock()
 	}
+	cfg := CurrentDefenseConfig()
 	return core.DefenseStats{
 		ThrottledHandshakes: uint64(g.throttledHandshakes.Load()),
 		RefusedFallbacks:    uint64(g.refusedFallbacks.Load()),
@@ -146,16 +147,19 @@ func (g *sourceGuard) stats() core.DefenseStats {
 		WouldTarpit:         uint64(g.wouldTarpit.Load()),
 		DegradedEvents:      uint64(g.degradedEvents.Load()),
 		TrackedSources:      uint32(tracked),
-		Mode:                CurrentDefenseConfig().Master.String(),
+		Mode:                cfg.Master.String(),
 		Panics:              uint64(g.panics.Load()),
 		Tripped:             g.tripped.Load(),
+
+		EffectiveLevels:         effectiveLevelsString(cfg),
+		AppliedSettingsRevision: panelDefenseRevision(consumer),
 	}
 }
 
 // DrainDefenseWindow 实现 core.DefenseReporter。
 func (g *sourceGuard) drainWindow(consumer string, now time.Time) core.DefenseWindow {
 	w, _ := g.agg.drain(consumer, now)
-	w.Stats = g.stats()
+	w.Stats = g.stats(consumer)
 	return w
 }
 
@@ -165,3 +169,15 @@ func (c *NativeCore) DrainDefenseWindow(consumer string, now time.Time) core.Def
 }
 
 var _ core.DefenseReporter = (*NativeCore)(nil)
+
+// ApplyPanelDefense 实现 core.DefenseController。
+func (c *NativeCore) ApplyPanelDefense(consumer string, s core.PanelDefenseSettings) error {
+	p, err := ParsePanelDefense(s.Revision, s.Mode, s.Level2, s.Level3, s.Level4, s.Level5)
+	if err != nil {
+		return err
+	}
+	SetPanelDefense(consumer, p)
+	return nil
+}
+
+var _ core.DefenseController = (*NativeCore)(nil)

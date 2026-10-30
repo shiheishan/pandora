@@ -35,6 +35,9 @@ type Session struct {
 	// dnsProviders、dnsKnown 是建流时由 Hello 定下的节点端 DNS 托管商清单（session_dns.go），会话期间不变，读不加锁
 	dnsProviders map[string]bool
 	dnsKnown     bool
+	// defenseV1 是建流时协商出的 defense_v1（会话期间不变）；defenseSent 是已发给节点的开关修订号（持 mu 读写）。
+	defenseV1   bool
+	defenseSent int64
 
 	mu sync.Mutex
 	// dnsWarned 记着已就哪份配置警告过「节点端不含所选托管商」（节点 id → 摘要）
@@ -74,6 +77,7 @@ func newSession(m *Sessions, serverID uuid.UUID, id string, h Hello) *Session {
 		}
 	}
 	s.delta = slices.Contains(s.features, FeatureUsersDelta)
+	s.defenseV1 = slices.Contains(s.features, FeatureDefenseV1)
 	s.dnsProviders, s.dnsKnown = parseDNSProviders(h.Features)
 	s.upgrade = SessionUpgradeInfo{
 		UpgradeV1:   slices.Contains(s.features, FeatureUpgradeV1),

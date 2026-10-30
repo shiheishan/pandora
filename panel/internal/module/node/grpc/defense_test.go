@@ -117,3 +117,32 @@ func TestSessionDefenseReportIgnoredWithoutBackendSupport(t *testing.T) {
 		t.Fatalf("防御上报被忽略后，后面的流量上报应照常确认：%v", ack)
 	}
 }
+
+// 开关下发的转换：修订号、总开关和 L2–L5 原样带到线上；负修订号夹成 0。
+func TestOutboundDefenseSettingsToProto(t *testing.T) {
+	msgs := outboundToProto(service.Outbound{Kind: service.OutDefenseSettings, Defense: service.DefenseSettings{
+		Revision: 9, Mode: "monitor", Level2: "off", Level3: "enforce", Level4: "monitor", Level5: "monitor",
+	}})
+	if len(msgs) != 1 {
+		t.Fatalf("消息数 %d", len(msgs))
+	}
+	d := msgs[0].GetDefenseSettings()
+	if d == nil || d.GetRevision() != 9 || d.GetMode() != "monitor" || d.GetLevel2() != "off" ||
+		d.GetLevel3() != "enforce" || d.GetLevel4() != "monitor" || d.GetLevel5() != "monitor" {
+		t.Fatalf("开关转换不符：%+v", d)
+	}
+	neg := outboundToProto(service.Outbound{Kind: service.OutDefenseSettings, Defense: service.DefenseSettings{Revision: -1}})
+	if neg[0].GetDefenseSettings().GetRevision() != 0 {
+		t.Fatal("负修订号应夹成 0")
+	}
+}
+
+// 节点上报的生效模式与已应用修订号带到 service。
+func TestDefenseStatsCarriesAppliedSettings(t *testing.T) {
+	got := defenseFromProto(&nodev1.DefenseReport{Stats: &nodev1.DefenseStats{
+		Mode: "enforce", EffectiveLevels: "L2:enforce,L3:monitor", AppliedSettingsRevision: 4,
+	}})
+	if got.Stats.EffectiveLevels != "L2:enforce,L3:monitor" || got.Stats.AppliedSettingsRevision != 4 {
+		t.Fatalf("%+v", got.Stats)
+	}
+}

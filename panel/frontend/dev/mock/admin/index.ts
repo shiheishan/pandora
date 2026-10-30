@@ -2,6 +2,7 @@ import type { MockModule } from '../types.ts'
 import { billing } from './billing.ts'
 import { content } from './content.ts'
 import { dash } from './dash.ts'
+import { defense } from './defense.ts'
 import { commissionOverrides } from './commission-overrides.ts'
 import { marketing } from './marketing.ts'
 import { nodes } from './nodes.ts'
@@ -22,6 +23,7 @@ export const ADMIN_MODULES: readonly MockModule[] = [
   billing,
   marketing,
   nodes,
+  defense,
   content,
   system,
   security,

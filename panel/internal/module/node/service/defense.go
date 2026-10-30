@@ -56,6 +56,9 @@ type DefenseStats struct {
 	TrackedSources                                                uint32
 	Mode                                                          string
 	Tripped                                                       bool
+	// EffectiveLevels 是节点上各级实际生效的状态；AppliedSettingsRevision 是节点已应用的开关修订号。
+	EffectiveLevels         string
+	AppliedSettingsRevision uint64
 }
 
 // DefenseReport 是一份防御上报。
@@ -103,6 +106,7 @@ func (s *Service) IngestDefense(ctx context.Context, serverID uuid.UUID, r Defen
 			RefusedFallbacks: clampI64(st.RefusedFallbacks), Tarpitted: clampI64(st.Tarpitted), UDPObserved: clampI64(st.UDPObserved),
 			WouldDegrade: clampI64(st.WouldDegrade), WouldTarpit: clampI64(st.WouldTarpit), DegradedEvents: clampI64(st.DegradedEvents),
 			Panics: clampI64(st.Panics), Tripped: st.Tripped, DroppedBuckets: clampI64(r.DroppedBuckets),
+			EffectiveLevels: clipString(st.EffectiveLevels, 96), AppliedRevision: clampI64(st.AppliedSettingsRevision),
 		})
 	})
 }

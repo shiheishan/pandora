@@ -36,6 +36,10 @@ type DefenseStats struct {
 	Mode                string
 	Panics              uint64
 	Tripped             bool
+	// EffectiveLevels 是各级实际生效的状态（本机配置与面板设置取较小者），形如 "L2=enforce,L3=monitor,L4=monitor,L5=monitor"。
+	EffectiveLevels string
+	// AppliedSettingsRevision 是节点已应用的该面板设置修订号，0 表示还没收到过。
+	AppliedSettingsRevision uint64
 }
 
 // DefenseWindow 是 DrainDefenseWindow 一次取出的内容。
@@ -52,4 +56,20 @@ type DefenseReporter interface {
 	// DrainDefenseWindow 取走 consumer 自上次取以来的窗口并开始下一个。
 	// 同一进程里每个面板用自己的 consumer，互不抢数据。第一次调用只登记，窗口从此刻开始。
 	DrainDefenseWindow(consumer string, now time.Time) DefenseWindow
+}
+
+// PanelDefenseSettings 是面板后台设的防御开关。取值只有 "off"、"monitor"、"enforce"。
+type PanelDefenseSettings struct {
+	Revision uint64
+	Mode     string
+	Level2   string
+	Level3   string
+	Level4   string
+	Level5   string
+}
+
+// DefenseController 由带防御层的内核实现：把某个面板的开关设置应用到防御层。
+// 设置有任何一项不合法就整份拒绝并返回错误，原有设置保持不变。
+type DefenseController interface {
+	ApplyPanelDefense(consumer string, s PanelDefenseSettings) error
 }

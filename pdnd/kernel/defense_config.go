@@ -2,12 +2,14 @@ package kernel
 
 // 防御层的本地配置与总开关（docs/node-defense/DESIGN.md 第 1、2 节）。
 //
-// 总开关 mode 只在本机配置文件里，面板改不了（不变量 I5）：
+// 总开关 mode 在本机配置文件里是上限（不变量 I5）：面板后台设的开关只能在它之下取值，
+// 本机写 off 就永远是 off，面板越不过去（defense_panel.go）：
 //   - off：防御层整体关闭，不计信号、不做任何处置，连接路径与没有防御层时一致；
 //   - monitor：只计信号、只记「本来会怎么处置」，不动连接；
 //   - enforce：各级按自己的状态执行。
 //
 // 各级 levels 的状态同样是 off / monitor / enforce，实际生效的状态取总开关与该级状态里较小的一个。
+// 文件里的 levels 是面板还没给过设置时的基线；面板设过之后各级以面板为准（总开关仍受上面的上限）。
 // 缺省值保持已上线行为：L2 enforce（来源守卫从 b4c5f463 起就在执行），L3 monitor。
 //
 // 配置文件坏了不能让节点掉线（I2）：解析或校验失败就保留上一份有效配置，同一种错误只记一次日志。
@@ -178,13 +180,19 @@ var activeDefenseConfig atomic.Pointer[DefenseConfig]
 func init() {
 	c := DefaultDefenseConfig()
 	activeDefenseConfig.Store(&c)
+	localDefense = c
 }
 
-// CurrentDefenseConfig 返回当前生效配置的只读快照。
+// CurrentDefenseConfig 返回当前生效配置的只读快照（本机配置与各面板设置合并后的结果，见 defense_panel.go）。
 func CurrentDefenseConfig() *DefenseConfig { return activeDefenseConfig.Load() }
 
-// SetDefenseConfig 原子替换生效配置。
-func SetDefenseConfig(c DefenseConfig) { activeDefenseConfig.Store(&c) }
+// SetDefenseConfig 原子替换本机配置并重算生效配置。
+func SetDefenseConfig(c DefenseConfig) {
+	defenseMu.Lock()
+	defer defenseMu.Unlock()
+	localDefense = c
+	recomputeDefenseLocked()
+}
 
 // WatchDefenseConfig 读取并监视配置文件：启动时读一次，之后每 interval 比较修改时间与大小，变了才重读。
 // 文件不存在等于没有配置（用缺省）。解析失败保留上一份有效配置，同一种错误只记一次。

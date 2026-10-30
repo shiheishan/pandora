@@ -40,4 +40,5 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	h.registerRouting(v1, k)
 	h.registerDevices(v1, k)
 	h.registerXB(v1, k)
+	h.registerDefense(v1, k)
 }

@@ -1792,6 +1792,7 @@ type SessionResponse struct {
 	//	*SessionResponse_Certificate
 	//	*SessionResponse_Command
 	//	*SessionResponse_DefenseRules
+	//	*SessionResponse_DefenseSettings
 	Body          isSessionResponse_Body `protobuf_oneof:"body"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1913,6 +1914,15 @@ func (x *SessionResponse) GetDefenseRules() *DefenseRules {
 	return nil
 }
 
+func (x *SessionResponse) GetDefenseSettings() *DefenseSettings {
+	if x != nil {
+		if x, ok := x.Body.(*SessionResponse_DefenseSettings); ok {
+			return x.DefenseSettings
+		}
+	}
+	return nil
+}
+
 type isSessionResponse_Body interface {
 	isSessionResponse_Body()
 }
@@ -1951,6 +1961,11 @@ type SessionResponse_DefenseRules struct {
 	DefenseRules *DefenseRules `protobuf:"bytes,17,opt,name=defense_rules,json=defenseRules,proto3,oneof"`
 }
 
+type SessionResponse_DefenseSettings struct {
+	// 防御层的开关（面板后台设的期望模式）。只发给 Hello.features 里有 "defense_v1" 的节点。
+	DefenseSettings *DefenseSettings `protobuf:"bytes,18,opt,name=defense_settings,json=defenseSettings,proto3,oneof"`
+}
+
 func (*SessionResponse_Welcome) isSessionResponse_Body() {}
 
 func (*SessionResponse_Config) isSessionResponse_Body() {}
@@ -1966,6 +1981,8 @@ func (*SessionResponse_Certificate) isSessionResponse_Body() {}
 func (*SessionResponse_Command) isSessionResponse_Body() {}
 
 func (*SessionResponse_DefenseRules) isSessionResponse_Body() {}
+
+func (*SessionResponse_DefenseSettings) isSessionResponse_Body() {}
 
 // Welcome 是面板对 Hello 的应答，之后才发配置与名单。
 type Welcome struct {
@@ -3009,9 +3026,13 @@ type DefenseStats struct {
 	Mode   string `protobuf:"bytes,9,opt,name=mode,proto3" json:"mode,omitempty"`
 	Panics uint64 `protobuf:"varint,10,opt,name=panics,proto3" json:"panics,omitempty"`
 	// 防御层是否因累计 panic 过多已整层熄火。
-	Tripped       bool `protobuf:"varint,11,opt,name=tripped,proto3" json:"tripped,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Tripped bool `protobuf:"varint,11,opt,name=tripped,proto3" json:"tripped,omitempty"`
+	// 节点上实际生效的各级模式（本地 defense.json 与面板设置取较小者），形如 "L2=enforce,L3=monitor,L4=monitor,L5=monitor"。
+	EffectiveLevels string `protobuf:"bytes,12,opt,name=effective_levels,json=effectiveLevels,proto3" json:"effective_levels,omitempty"`
+	// 节点已应用的面板设置修订号；0 表示还没收到过。
+	AppliedSettingsRevision uint64 `protobuf:"varint,13,opt,name=applied_settings_revision,json=appliedSettingsRevision,proto3" json:"applied_settings_revision,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *DefenseStats) Reset() {
@@ -3121,6 +3142,20 @@ func (x *DefenseStats) GetTripped() bool {
 	return false
 }
 
+func (x *DefenseStats) GetEffectiveLevels() string {
+	if x != nil {
+		return x.EffectiveLevels
+	}
+	return ""
+}
+
+func (x *DefenseStats) GetAppliedSettingsRevision() uint64 {
+	if x != nil {
+		return x.AppliedSettingsRevision
+	}
+	return 0
+}
+
 // DefenseRules 是面板下发的防御规则包。内容、签名与校验在规则功能里定义；
 // 这里先占住字段，节点在那之前收到也忽略。
 type DefenseRules struct {
@@ -3179,6 +3214,95 @@ func (x *DefenseRules) GetSignature() []byte {
 func (x *DefenseRules) GetKeyId() string {
 	if x != nil {
 		return x.KeyId
+	}
+	return ""
+}
+
+// DefenseSettings 是面板后台设的防御开关（期望模式）。节点把它与本机 defense.json 取较小者再生效：
+// 本机设了 off 就永远是 off，面板不能越过它（DESIGN I2/I5）。取值只有 "off"、"monitor"、"enforce"。
+type DefenseSettings struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 单调递增的修订号，节点回报已应用的修订号。
+	Revision uint64 `protobuf:"varint,1,opt,name=revision,proto3" json:"revision,omitempty"`
+	// 总开关。
+	Mode string `protobuf:"bytes,2,opt,name=mode,proto3" json:"mode,omitempty"`
+	// L2（降级）到 L5（长期封禁）各级的模式；L4、L5 的处置在规则功能里实现，这里先带上。
+	Level2        string `protobuf:"bytes,3,opt,name=level2,proto3" json:"level2,omitempty"`
+	Level3        string `protobuf:"bytes,4,opt,name=level3,proto3" json:"level3,omitempty"`
+	Level4        string `protobuf:"bytes,5,opt,name=level4,proto3" json:"level4,omitempty"`
+	Level5        string `protobuf:"bytes,6,opt,name=level5,proto3" json:"level5,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DefenseSettings) Reset() {
+	*x = DefenseSettings{}
+	mi := &file_pandora_node_v1_node_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DefenseSettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DefenseSettings) ProtoMessage() {}
+
+func (x *DefenseSettings) ProtoReflect() protoreflect.Message {
+	mi := &file_pandora_node_v1_node_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DefenseSettings.ProtoReflect.Descriptor instead.
+func (*DefenseSettings) Descriptor() ([]byte, []int) {
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *DefenseSettings) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *DefenseSettings) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
+}
+
+func (x *DefenseSettings) GetLevel2() string {
+	if x != nil {
+		return x.Level2
+	}
+	return ""
+}
+
+func (x *DefenseSettings) GetLevel3() string {
+	if x != nil {
+		return x.Level3
+	}
+	return ""
+}
+
+func (x *DefenseSettings) GetLevel4() string {
+	if x != nil {
+		return x.Level4
+	}
+	return ""
+}
+
+func (x *DefenseSettings) GetLevel5() string {
+	if x != nil {
+		return x.Level5
 	}
 	return ""
 }
@@ -3307,7 +3431,7 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"reasonCode\x12\x16\n" +
 	"\x06detail\x18\x04 \x01(\tR\x06detail\"'\n" +
 	"\fRenewRequest\x12\x17\n" +
-	"\acsr_der\x18\x01 \x01(\fR\x06csrDer\"\x95\x04\n" +
+	"\acsr_der\x18\x01 \x01(\fR\x06csrDer\"\xe4\x04\n" +
 	"\x0fSessionResponse\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x04R\x03seq\x124\n" +
 	"\awelcome\x18\n" +
@@ -3321,7 +3445,8 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"trafficAck\x12@\n" +
 	"\vcertificate\x18\x0f \x01(\v2\x1c.pandora.node.v1.CertificateH\x00R\vcertificate\x124\n" +
 	"\acommand\x18\x10 \x01(\v2\x18.pandora.node.v1.CommandH\x00R\acommand\x12D\n" +
-	"\rdefense_rules\x18\x11 \x01(\v2\x1d.pandora.node.v1.DefenseRulesH\x00R\fdefenseRulesB\x06\n" +
+	"\rdefense_rules\x18\x11 \x01(\v2\x1d.pandora.node.v1.DefenseRulesH\x00R\fdefenseRules\x12M\n" +
+	"\x10defense_settings\x18\x12 \x01(\v2 .pandora.node.v1.DefenseSettingsH\x00R\x0fdefenseSettingsB\x06\n" +
 	"\x04body\"\xd5\x01\n" +
 	"\aWelcome\x12\x1d\n" +
 	"\n" +
@@ -3403,7 +3528,7 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"\ainbound\x18\x06 \x01(\tR\ainbound\x12\x14\n" +
 	"\x05level\x18\a \x01(\rR\x05level\x12$\n" +
 	"\rauthenticated\x18\b \x01(\bR\rauthenticated\x12!\n" +
-	"\fobserve_only\x18\t \x01(\bR\vobserveOnly\"\x8f\x03\n" +
+	"\fobserve_only\x18\t \x01(\bR\vobserveOnly\"\xf6\x03\n" +
 	"\fDefenseStats\x121\n" +
 	"\x14throttled_handshakes\x18\x01 \x01(\x04R\x13throttledHandshakes\x12+\n" +
 	"\x11refused_fallbacks\x18\x02 \x01(\x04R\x10refusedFallbacks\x12\x1c\n" +
@@ -3416,11 +3541,20 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"\x04mode\x18\t \x01(\tR\x04mode\x12\x16\n" +
 	"\x06panics\x18\n" +
 	" \x01(\x04R\x06panics\x12\x18\n" +
-	"\atripped\x18\v \x01(\bR\atripped\"[\n" +
+	"\atripped\x18\v \x01(\bR\atripped\x12)\n" +
+	"\x10effective_levels\x18\f \x01(\tR\x0feffectiveLevels\x12:\n" +
+	"\x19applied_settings_revision\x18\r \x01(\x04R\x17appliedSettingsRevision\"[\n" +
 	"\fDefenseRules\x12\x16\n" +
 	"\x06bundle\x18\x01 \x01(\fR\x06bundle\x12\x1c\n" +
 	"\tsignature\x18\x02 \x01(\fR\tsignature\x12\x15\n" +
-	"\x06key_id\x18\x03 \x01(\tR\x05keyId*\x81\x01\n" +
+	"\x06key_id\x18\x03 \x01(\tR\x05keyId\"\xa1\x01\n" +
+	"\x0fDefenseSettings\x12\x1a\n" +
+	"\brevision\x18\x01 \x01(\x04R\brevision\x12\x12\n" +
+	"\x04mode\x18\x02 \x01(\tR\x04mode\x12\x16\n" +
+	"\x06level2\x18\x03 \x01(\tR\x06level2\x12\x16\n" +
+	"\x06level3\x18\x04 \x01(\tR\x06level3\x12\x16\n" +
+	"\x06level4\x18\x05 \x01(\tR\x06level4\x12\x16\n" +
+	"\x06level5\x18\x06 \x01(\tR\x06level5*\x81\x01\n" +
 	"\rRuntimeStatus\x12\x1e\n" +
 	"\x1aRUNTIME_STATUS_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16RUNTIME_STATUS_RUNNING\x10\x01\x12\x1b\n" +
@@ -3467,7 +3601,7 @@ func file_pandora_node_v1_node_proto_rawDescGZIP() []byte {
 }
 
 var file_pandora_node_v1_node_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_pandora_node_v1_node_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
+var file_pandora_node_v1_node_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
 var file_pandora_node_v1_node_proto_goTypes = []any{
 	(RuntimeStatus)(0),      // 0: pandora.node.v1.RuntimeStatus
 	(ConfigPhase)(0),        // 1: pandora.node.v1.ConfigPhase
@@ -3509,6 +3643,7 @@ var file_pandora_node_v1_node_proto_goTypes = []any{
 	(*DefenseBucket)(nil),   // 37: pandora.node.v1.DefenseBucket
 	(*DefenseStats)(nil),    // 38: pandora.node.v1.DefenseStats
 	(*DefenseRules)(nil),    // 39: pandora.node.v1.DefenseRules
+	(*DefenseSettings)(nil), // 40: pandora.node.v1.DefenseSettings
 }
 var file_pandora_node_v1_node_proto_depIdxs = []int32{
 	6,  // 0: pandora.node.v1.EnrollRequest.host:type_name -> pandora.node.v1.HostInfo
@@ -3541,24 +3676,25 @@ var file_pandora_node_v1_node_proto_depIdxs = []int32{
 	31, // 27: pandora.node.v1.SessionResponse.certificate:type_name -> pandora.node.v1.Certificate
 	32, // 28: pandora.node.v1.SessionResponse.command:type_name -> pandora.node.v1.Command
 	39, // 29: pandora.node.v1.SessionResponse.defense_rules:type_name -> pandora.node.v1.DefenseRules
-	26, // 30: pandora.node.v1.ServerConfig.nodes:type_name -> pandora.node.v1.NodeConfig
-	29, // 31: pandora.node.v1.UsersFull.users:type_name -> pandora.node.v1.User
-	29, // 32: pandora.node.v1.UsersDelta.upserted:type_name -> pandora.node.v1.User
-	33, // 33: pandora.node.v1.Command.reconnect:type_name -> pandora.node.v1.Reconnect
-	35, // 34: pandora.node.v1.Command.tombstone:type_name -> pandora.node.v1.Tombstone
-	34, // 35: pandora.node.v1.Command.upgrade:type_name -> pandora.node.v1.Upgrade
-	37, // 36: pandora.node.v1.DefenseReport.buckets:type_name -> pandora.node.v1.DefenseBucket
-	38, // 37: pandora.node.v1.DefenseReport.stats:type_name -> pandora.node.v1.DefenseStats
-	3,  // 38: pandora.node.v1.DefenseBucket.scenario:type_name -> pandora.node.v1.DefenseScenario
-	4,  // 39: pandora.node.v1.EnrollmentService.Enroll:input_type -> pandora.node.v1.EnrollRequest
-	7,  // 40: pandora.node.v1.ControlService.Session:input_type -> pandora.node.v1.SessionRequest
-	5,  // 41: pandora.node.v1.EnrollmentService.Enroll:output_type -> pandora.node.v1.EnrollResponse
-	23, // 42: pandora.node.v1.ControlService.Session:output_type -> pandora.node.v1.SessionResponse
-	41, // [41:43] is the sub-list for method output_type
-	39, // [39:41] is the sub-list for method input_type
-	39, // [39:39] is the sub-list for extension type_name
-	39, // [39:39] is the sub-list for extension extendee
-	0,  // [0:39] is the sub-list for field type_name
+	40, // 30: pandora.node.v1.SessionResponse.defense_settings:type_name -> pandora.node.v1.DefenseSettings
+	26, // 31: pandora.node.v1.ServerConfig.nodes:type_name -> pandora.node.v1.NodeConfig
+	29, // 32: pandora.node.v1.UsersFull.users:type_name -> pandora.node.v1.User
+	29, // 33: pandora.node.v1.UsersDelta.upserted:type_name -> pandora.node.v1.User
+	33, // 34: pandora.node.v1.Command.reconnect:type_name -> pandora.node.v1.Reconnect
+	35, // 35: pandora.node.v1.Command.tombstone:type_name -> pandora.node.v1.Tombstone
+	34, // 36: pandora.node.v1.Command.upgrade:type_name -> pandora.node.v1.Upgrade
+	37, // 37: pandora.node.v1.DefenseReport.buckets:type_name -> pandora.node.v1.DefenseBucket
+	38, // 38: pandora.node.v1.DefenseReport.stats:type_name -> pandora.node.v1.DefenseStats
+	3,  // 39: pandora.node.v1.DefenseBucket.scenario:type_name -> pandora.node.v1.DefenseScenario
+	4,  // 40: pandora.node.v1.EnrollmentService.Enroll:input_type -> pandora.node.v1.EnrollRequest
+	7,  // 41: pandora.node.v1.ControlService.Session:input_type -> pandora.node.v1.SessionRequest
+	5,  // 42: pandora.node.v1.EnrollmentService.Enroll:output_type -> pandora.node.v1.EnrollResponse
+	23, // 43: pandora.node.v1.ControlService.Session:output_type -> pandora.node.v1.SessionResponse
+	42, // [42:44] is the sub-list for method output_type
+	40, // [40:42] is the sub-list for method input_type
+	40, // [40:40] is the sub-list for extension type_name
+	40, // [40:40] is the sub-list for extension extendee
+	0,  // [0:40] is the sub-list for field type_name
 }
 
 func init() { file_pandora_node_v1_node_proto_init() }
@@ -3586,6 +3722,7 @@ func file_pandora_node_v1_node_proto_init() {
 		(*SessionResponse_Certificate)(nil),
 		(*SessionResponse_Command)(nil),
 		(*SessionResponse_DefenseRules)(nil),
+		(*SessionResponse_DefenseSettings)(nil),
 	}
 	file_pandora_node_v1_node_proto_msgTypes[28].OneofWrappers = []any{
 		(*Command_Reconnect)(nil),
@@ -3598,7 +3735,7 @@ func file_pandora_node_v1_node_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pandora_node_v1_node_proto_rawDesc), len(file_pandora_node_v1_node_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   36,
+			NumMessages:   37,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

@@ -1,0 +1,157 @@
+import type { Json, MockContext, MockModule, MockResult } from '../types.ts'
+import { servers } from './nodes-infra.ts'
+import { recordAdminAudit } from './security.ts'
+
+// ---------------------------------------------------------------------------
+// 节点防御（镜像 node/handler/defense.go + service/defense_settings.go）
+// GET overview / GET settings / PUT settings（RequireAuth + RecentReauth + Idempotency("node_defense_settings")）
+// ---------------------------------------------------------------------------
+const MODES = ['off', 'monitor', 'enforce'] as const
+type Mode = (typeof MODES)[number]
+const FIELDS = ['mode', 'level2', 'level3', 'level4', 'level5'] as const
+
+interface Settings {
+  mode: Mode
+  level2: Mode
+  level3: Mode
+  level4: Mode
+  level5: Mode
+  revision: number
+  updated_at: string
+}
+
+// 与 00072 的种子行一致：总开关与 L2 强制执行，L3–L5 仅观察
+const settings: Settings = { mode: 'enforce', level2: 'enforce', level3: 'monitor', level4: 'monitor', level5: 'monitor', revision: 1, updated_at: new Date(Date.now() - 3 * 86400_000).toISOString() }
+
+const err = (status: number, code: string, message: string, fields?: Record<string, string>): MockResult => ({ status, body: { error: { code, message, ...(fields ? { fields } : {}) } } })
+const RANK: Record<Mode, number> = { off: 0, monitor: 1, enforce: 2 }
+const lower = (a: Mode, b: Mode): Mode => (RANK[a] <= RANK[b] ? a : b)
+
+/** 与 Go 的 UpdateDefenseSettings 同：五项都要给且取值合法，否则整份 422 并按字段指出；内容没变不推进修订号 */
+async function putSettings(ctx: MockContext): Promise<MockResult> {
+  const body = await ctx.body()
+  if (!body) return err(400, 'bad_request', '请求体不是合法 JSON')
+  const unknown = Object.keys(body).find((k) => !(FIELDS as readonly string[]).includes(k))
+  if (unknown) return err(400, 'bad_request', `未知字段 ${unknown}`)
+  const fields: Record<string, string> = {}
+  for (const f of FIELDS) if (!(MODES as readonly unknown[]).includes(body[f])) fields[f] = '取值只能是 off、monitor 或 enforce'
+  if (Object.keys(fields).length > 0) return err(422, 'validation_failed', '防御开关取值不合法', fields)
+  const next = Object.fromEntries(FIELDS.map((f) => [f, body[f] as Mode])) as Pick<Settings, (typeof FIELDS)[number]>
+  if (FIELDS.every((f) => settings[f] === next[f])) return { status: 200, body: { ...settings } }
+  Object.assign(settings, next, { revision: settings.revision + 1, updated_at: new Date().toISOString() })
+  recordAdminAudit(ctx, { action: 'node.defense_settings.update', resource_type: 'node_defense', resource_id: null })
+  return { status: 200, body: { ...settings } }
+}
+
+// ---------------------------------------------------------------------------
+// 总览：按窗口小时数确定性地造数（同一窗口两次读到的形状一致）
+// ---------------------------------------------------------------------------
+const SCENARIOS: ReadonlyArray<readonly [number, string, number, number]> = [
+  [1, 'reality_reject', 4210, 61],
+  [3, 'handshake_reset', 1880, 37],
+  [5, 'protocol_garbage', 1544, 29],
+  [2, 'tls_garbage', 902, 22],
+  [10, 'handshake_throttled', 655, 14],
+  [9, 'multi_port', 318, 9],
+  [4, 'slow_handshake', 141, 8],
+  [8, 'fallback_abuse', 37, 3],
+]
+
+const SOURCES: ReadonlyArray<{ source: string; events: number; level: number; scenarios: string[]; servers: number; observe: boolean; lastMin: number }> = [
+  { source: '198.51.100.23', events: 2210, level: 3, scenarios: ['reality_reject', 'multi_port'], servers: 3, observe: false, lastMin: 2 },
+  { source: '203.0.113.88', events: 1544, level: 2, scenarios: ['protocol_garbage', 'tls_garbage'], servers: 2, observe: false, lastMin: 9 },
+  { source: '2001:db8:4a::/64', events: 988, level: 2, scenarios: ['handshake_reset'], servers: 1, observe: false, lastMin: 21 },
+  { source: '192.0.2.171', events: 640, level: 1, scenarios: ['handshake_throttled'], servers: 2, observe: true, lastMin: 44 },
+  { source: '198.51.100.140', events: 417, level: 1, scenarios: ['slow_handshake', 'reality_reject'], servers: 1, observe: true, lastMin: 75 },
+  { source: '203.0.113.9', events: 233, level: 0, scenarios: ['tls_garbage'], servers: 1, observe: true, lastMin: 190 },
+  { source: '192.0.2.250', events: 61, level: 0, scenarios: ['fallback_abuse'], servers: 1, observe: true, lastMin: 640 },
+]
+
+function overview(hours: number) {
+  const now = Date.now()
+  const top = new Date(now)
+  top.setMinutes(0, 0, 0)
+  const scale = Math.min(1, hours / 24)
+  const hourRows = []
+  for (let i = hours - 1; i >= 0; i--) {
+    const events = Math.round((60 + 45 * Math.sin(i * 0.9) + 30 * Math.sin(i * 0.23 + 1) + (i % 7 === 0 ? 120 : 0)) * 1.4)
+    if (events <= 20) continue // 安静的小时库里没有行
+    hourRows.push({ hour: new Date(top.getTime() - i * 3600_000).toISOString(), events, sources: Math.max(1, Math.round(events / 11)) })
+  }
+  const total = hourRows.reduce((n, h) => n + h.events, 0)
+  const share = total / SCENARIOS.reduce((n, s) => n + s[2], 0)
+  const level = (n: number) => SOURCES.filter((s) => s.level === n).length
+  return {
+    window_hours: hours,
+    generated_at: new Date(now).toISOString(),
+    totals: {
+      events: total,
+      sources: Math.round(137 * Math.min(1, scale + 0.25)),
+      authenticated_events: Math.round(9400 * scale),
+      authenticated_sources: Math.round(53 * Math.min(1, scale + 0.25)),
+      observe_only_events: Math.round(total * 0.18),
+      level1_sources: level(1) + 2,
+      level2_sources: level(2),
+      level3_sources: level(3),
+    },
+    scenarios: SCENARIOS.map(([code, name, events, sources]) => ({ code, name, events: Math.round(events * share), sources })),
+    hours: hourRows,
+    top_sources: SOURCES.map((s) => ({
+      source: s.source,
+      events: Math.round(s.events * share),
+      max_level: s.level,
+      scenarios: s.scenarios,
+      servers: s.servers,
+      first_seen: new Date(now - (s.lastMin + 300) * 60_000).toISOString(),
+      last_seen: new Date(now - s.lastMin * 60_000).toISOString(),
+      observe_only: s.observe,
+    })),
+    servers: serverRows(now),
+  }
+}
+
+/** 取前四台服务器演示四种同步状态：已同步、本地压低、失联、待应用（保存一次开关后） */
+function serverRows(now: number) {
+  const eff = (cap?: { level2?: Mode }) =>
+    `L2=${lower(lower(settings.mode, settings.level2), cap?.level2 ?? 'enforce')},L3=${lower(settings.mode, settings.level3)},L4=${lower(settings.mode, settings.level4)},L5=${lower(settings.mode, settings.level5)}`
+  const stat = (i: number) => ({
+    tracked_sources: 40 + i * 13,
+    throttled_handshakes: 1200 - i * 300,
+    refused_fallbacks: 90 - i * 20,
+    tarpitted: 0,
+    udp_observed: 31 + i,
+    would_degrade: 40 + i * 4,
+    would_tarpit: 7 + i,
+    degraded_events: 600 - i * 120,
+    panics: 0,
+    dropped_buckets: 0,
+  })
+  return servers.slice(0, 4).map((s, i) => {
+    const base = { server_id: s.id, name: s.name, tripped: false, ...stat(i) }
+    switch (i) {
+      case 0:
+        return { ...base, reported_at: new Date(now - 90_000).toISOString(), mode: settings.mode, effective_levels: eff(), applied_revision: settings.revision }
+      case 1: // 本地 defense.json 把 L2 压成仅观察
+        return { ...base, reported_at: new Date(now - 140_000).toISOString(), mode: settings.mode, effective_levels: eff({ level2: 'monitor' }), applied_revision: settings.revision }
+      case 2: // 失联
+        return { ...base, reported_at: new Date(now - 40 * 60_000).toISOString(), mode: 'enforce', effective_levels: '', applied_revision: 0 }
+      default: // 落后一版（首版时和面板一致）
+        return { ...base, reported_at: new Date(now - 200_000).toISOString(), mode: settings.mode, effective_levels: eff(), applied_revision: Math.max(1, settings.revision - 1) }
+    }
+  })
+}
+
+export const defense: MockModule = {
+  routes: {
+    'GET /v1/node-defense/overview': (ctx) => {
+      const n = Number(ctx.query.get('hours'))
+      const hours = !Number.isInteger(n) || n <= 0 ? 24 : Math.min(n, 720)
+      ctx.send(200, overview(hours))
+    },
+    'GET /v1/node-defense/settings': (ctx) => ctx.send(200, { ...settings } as Json),
+    'PUT /v1/node-defense/settings': async (ctx) => {
+      if (!ctx.requireReauth()) return
+      await ctx.idempotent('node_defense_settings', () => putSettings(ctx))
+    },
+  },
+}

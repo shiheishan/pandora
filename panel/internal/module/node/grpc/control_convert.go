@@ -163,6 +163,7 @@ func defenseFromProto(d *nodev1.DefenseReport) service.DefenseReport {
 			UDPObserved: st.GetUdpObserved(), WouldDegrade: st.GetWouldDegrade(), WouldTarpit: st.GetWouldTarpit(),
 			DegradedEvents: st.GetDegradedEvents(), Panics: st.GetPanics(), TrackedSources: st.GetTrackedSources(),
 			Mode: st.GetMode(), Tripped: st.GetTripped(),
+			EffectiveLevels: st.GetEffectiveLevels(), AppliedSettingsRevision: st.GetAppliedSettingsRevision(),
 		}
 	}
 	// 桶数超限的整份交给 service 拒收（长度要原样带过去），所以这里不截断。
@@ -302,6 +303,11 @@ func outboundToProto(o service.Outbound) []*nodev1.SessionResponse {
 			PushIntervalSec:      uint32(w.PushInterval.Seconds()),
 			HeartbeatIntervalSec: uint32(w.HeartbeatInterval.Seconds()),
 			ServerTimeUnixMs:     w.ServerTime.UnixMilli(),
+		}}}}
+	case service.OutDefenseSettings:
+		d := o.Defense
+		return []*nodev1.SessionResponse{{Body: &nodev1.SessionResponse_DefenseSettings{DefenseSettings: &nodev1.DefenseSettings{
+			Revision: uint64(max(d.Revision, 0)), Mode: d.Mode, Level2: d.Level2, Level3: d.Level3, Level4: d.Level4, Level5: d.Level5,
 		}}}}
 	case service.OutConfig:
 		nodes := make([]*nodev1.NodeConfig, 0, len(o.Config.Nodes))

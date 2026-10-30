@@ -109,6 +109,8 @@ const (
 	EventTombstone
 	// EventUpgrade：面板下发升级指令；只有 Welcome 协商了 upgrade_v1 的流才该收到，是否执行由编排层判断。
 	EventUpgrade
+	// EventDefenseSettings：面板下发防御层的开关设置；只有 Welcome 协商了 defense_v1 的流才该收到。
+	EventDefenseSettings
 )
 
 // Event 是会话交给编排层的一条消息，按 Kind 只有对应字段有值。
@@ -120,6 +122,8 @@ type Event struct {
 	UsersDelta *nodev1.UsersDelta
 	// Upgrade 是 EventUpgrade 的升级指令。
 	Upgrade *nodev1.Upgrade
+	// DefenseSettings 是 EventDefenseSettings 的开关设置。
+	DefenseSettings *nodev1.DefenseSettings
 	// HelloUpgrade 是 EventWelcome 时这条流的 Hello 里带的 last_upgrade（没带就是 nil，编排层据此删结果文件）。
 	HelloUpgrade *nodev1.UpgradeReport
 	// ReportID 是 EventTrafficAck 确认的 report_id。

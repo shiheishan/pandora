@@ -140,3 +140,15 @@ func (s *ScopedCore) DrainDefenseWindow(consumer string, now time.Time) DefenseW
 	w.Buckets = kept
 	return w
 }
+
+var _ DefenseController = (*ScopedCore)(nil)
+
+// ApplyPanelDefense 把本面板的开关设置应用到共享内核；取数方名带面板前缀，与 DrainDefenseWindow 一致。
+// 内核没有防御层时什么都不做。
+func (s *ScopedCore) ApplyPanelDefense(consumer string, settings PanelDefenseSettings) error {
+	dc, ok := s.inner.(DefenseController)
+	if !ok {
+		return nil
+	}
+	return dc.ApplyPanelDefense(s.prefix+consumer, settings)
+}

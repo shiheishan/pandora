@@ -243,6 +243,8 @@ func (s *Server) handleEvent(ev panel.Event) {
 		s.onUsersDelta(ev.UsersDelta)
 	case panel.EventTrafficAck:
 		s.onTrafficAck(ev.ReportID)
+	case panel.EventDefenseSettings:
+		s.onDefenseSettings(ev.DefenseSettings)
 	case panel.EventDisconnected:
 		s.connected = false
 		s.upgradeNegotiated = false

@@ -225,3 +225,6 @@
 ### V-17 补充（P2：节点上报与面板入账，2026-10-30，未部署）待验证
 位置 `proto/.../node.proto`（defense_v1）、`pdnd/kernel/defense_report.go`、`pdnd/node/defense_report.go`、`panel/db/migrations/00071_node_defense.sql`、`panel/internal/module/node/{service/defense.go,repo/defense.go}`，规则写在 `.claude/rules/pdnd-node-panel.md`「防御层上报」。**待验证（全部功能做完后统一）**：真实扫描洪峰下内核窗口聚合的全局互斥锁竞争；上报量与面板入库量（每台节点每分钟一份、至多 2000 桶）在几十台节点下的写放大与保留期清理耗时；`db-roles_pg18_test.sh` 在新迁移后的收权结果；先部署面板再部署节点（反过来旧面板会忽略 defense_report，不报错但看不到数据）。
 
+### V-17 补充（防御开关与后台页，2026-10-30，未部署）待验证
+位置 `panel/db/migrations/00072_node_defense_settings.sql`、`panel/internal/module/node/{handler/defense.go,service/defense_settings.go,service/defense_overview.go,service/session_defense.go}`、`pdnd/kernel/defense_panel.go`、前端 `panel/frontend/src/admin/screens/defense/`，规则写在 `.claude/rules/pdnd-node-panel.md`「防御开关」。已验证：panel 全量、pdnd `-race` 全量、14 个开关路径变异体全杀死、前端 eslint/tsc/knip 绿，桌面与窄屏真实渲染截图检查过（mock 后端）。**待验证（全部功能做完后统一）**：真面板 + 真节点上改开关到节点生效的延迟（配置纪元轮次）；开关改成 off/monitor 后在真实扫描流量下的行为切换；多面板共用一个节点时取最保守档位；`vitest` 里既有的 5 个失败（`mock-portal-wording` 4 个是 Windows 路径拼成 `C:\C:\`，`marketing.test.ts` 的优惠券日期用例写死了 2026-10 月份）不是本次引入，没动。
+

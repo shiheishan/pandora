@@ -530,6 +530,8 @@ func (s *Session) handle(ctx context.Context, m *nodev1.SessionResponse, users *
 		s.emit(ctx, Event{Kind: EventUsersDelta, UsersDelta: body.UsersDelta})
 	case *nodev1.SessionResponse_TrafficAck:
 		s.emit(ctx, Event{Kind: EventTrafficAck, ReportID: body.TrafficAck.GetReportId()})
+	case *nodev1.SessionResponse_DefenseSettings:
+		s.emit(ctx, Event{Kind: EventDefenseSettings, DefenseSettings: body.DefenseSettings})
 	case *nodev1.SessionResponse_Certificate:
 		s.finishRenew(body.Certificate, renewal)
 	case *nodev1.SessionResponse_Command:

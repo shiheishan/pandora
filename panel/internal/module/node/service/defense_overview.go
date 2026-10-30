@@ -1,0 +1,101 @@
+package service
+
+// 防御总览（GET /v1/node-defense/overview）的读侧。
+
+import (
+	"context"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/aegispanel/aegis/internal/module/node/repo"
+)
+
+const (
+	// DefenseOverviewDefaultHours 与 DefenseOverviewMaxHours 是总览窗口（小时）的缺省与上限（小时汇总保留 30 天）。
+	DefenseOverviewDefaultHours = 24
+	DefenseOverviewMaxHours     = DefenseHourlyRetentionDays * 24
+	// DefenseOverviewTopSources 是来源排行的条数。
+	DefenseOverviewTopSources = 20
+)
+
+// DefenseScenarioNames 是场景编号到名字的对照，与节点内核的 Scenario 名字和线格式 DefenseScenario 一一对应
+// （grpc 包的 TestDefenseScenarioNamesMatchWire 钉住）。新场景只追加。
+var DefenseScenarioNames = map[int]string{
+	1: "reality_reject", 2: "tls_garbage", 3: "handshake_reset", 4: "slow_handshake", 5: "protocol_garbage",
+	6: "auth_fail", 7: "replay_hit", 8: "fallback_abuse", 9: "multi_port", 10: "handshake_throttled",
+}
+
+// DefenseScenarioName 返回场景名；编号未知（节点比面板新）时返回 "scenario_<n>"。
+func DefenseScenarioName(n int) string {
+	if s, ok := DefenseScenarioNames[n]; ok {
+		return s
+	}
+	return "scenario_" + strconv.Itoa(n)
+}
+
+// DefenseOverviewView 是总览页要的读数。
+type DefenseOverviewView struct {
+	WindowHours int
+	GeneratedAt time.Time
+	Totals      repo.DefenseTotalsRow
+	Scenarios   []DefenseScenarioView
+	Hours       []repo.DefenseHourRow
+	Sources     []DefenseSourceView
+	Servers     []repo.DefenseServerRow
+}
+
+// DefenseScenarioView 是一个场景的合计。
+type DefenseScenarioView struct {
+	Code    int
+	Name    string
+	Events  int64
+	Sources int64
+}
+
+// DefenseSourceView 是来源排行里的一行。
+type DefenseSourceView struct {
+	Source      string
+	Events      int64
+	MaxLevel    int
+	Scenarios   []string
+	Servers     int64
+	FirstSeen   time.Time
+	LastSeen    time.Time
+	ObserveOnly bool
+}
+
+// DefenseOverview 读最近 hours 小时的防御总览；hours 非法（≤0 或超限）取缺省 / 上限。
+func (s *Service) DefenseOverview(ctx context.Context, hours int) (DefenseOverviewView, error) {
+	switch {
+	case hours <= 0:
+		hours = DefenseOverviewDefaultHours
+	case hours > DefenseOverviewMaxHours:
+		hours = DefenseOverviewMaxHours
+	}
+	now := s.now().UTC()
+	since := now.Add(-time.Duration(hours) * time.Hour).Truncate(time.Hour)
+	o, err := s.repo.DefenseOverviewSince(ctx, since, DefenseOverviewTopSources)
+	if err != nil {
+		return DefenseOverviewView{}, err
+	}
+	v := DefenseOverviewView{WindowHours: hours, GeneratedAt: now, Totals: o.Totals, Hours: o.Hours, Servers: o.Servers}
+	for _, sc := range o.Scenarios {
+		v.Scenarios = append(v.Scenarios, DefenseScenarioView{
+			Code: int(sc.Scenario), Name: DefenseScenarioName(int(sc.Scenario)), Events: sc.Events, Sources: sc.Sources,
+		})
+	}
+	for _, src := range o.Sources {
+		var names []string
+		for _, f := range strings.Split(src.Scenarios, ",") {
+			if n, err := strconv.Atoi(f); err == nil {
+				names = append(names, DefenseScenarioName(n))
+			}
+		}
+		v.Sources = append(v.Sources, DefenseSourceView{
+			Source: src.Source, Events: src.Events, MaxLevel: int(src.MaxLevel), Scenarios: names, Servers: src.Servers,
+			FirstSeen: src.FirstSeen.UTC(), LastSeen: src.LastSeen.UTC(), ObserveOnly: src.ObserveOnly,
+		})
+	}
+	return v, nil
+}

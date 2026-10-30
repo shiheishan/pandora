@@ -145,5 +145,30 @@ func statsToProto(st core.DefenseStats) *nodev1.DefenseStats {
 		Mode:                st.Mode,
 		Panics:              st.Panics,
 		Tripped:             st.Tripped,
+
+		EffectiveLevels:         st.EffectiveLevels,
+		AppliedSettingsRevision: st.AppliedSettingsRevision,
 	}
+}
+
+// onDefenseSettings 把面板下发的开关设置应用到内核防御层。没协商 defense_v1 的流上收到的忽略；
+// 内核没有防御层、设置不合法都只记日志，原有设置保持不变（节点不因为面板发来坏数据而改变行为）。
+func (s *Server) onDefenseSettings(d *nodev1.DefenseSettings) {
+	if !s.defenseNegotiated || d == nil {
+		return
+	}
+	dc, ok := s.kernel.(core.DefenseController)
+	if !ok {
+		return
+	}
+	err := dc.ApplyPanelDefense(s.serverID, core.PanelDefenseSettings{
+		Revision: d.GetRevision(), Mode: d.GetMode(),
+		Level2: d.GetLevel2(), Level3: d.GetLevel3(), Level4: d.GetLevel4(), Level5: d.GetLevel5(),
+	})
+	if err != nil {
+		s.log.Warn("面板下发的防御开关不合法，已忽略", "revision", d.GetRevision(), "err", err)
+		return
+	}
+	s.log.Info("已应用面板的防御开关", "revision", d.GetRevision(), "总开关", d.GetMode(),
+		"L2", d.GetLevel2(), "L3", d.GetLevel3(), "L4", d.GetLevel4(), "L5", d.GetLevel5())
 }

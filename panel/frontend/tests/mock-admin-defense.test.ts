@@ -1,0 +1,94 @@
+import type { Server } from 'node:http'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { MOCK_ACCOUNTS } from '../dev/mock-api'
+import { overviewResponse, settingsResponse } from '../src/admin/screens/defense/schemas'
+import { bearer, close, loginAs, mockFetch, serve } from './mock-helpers'
+
+describe('mock api · admin node defense', () => {
+  let server: Server
+  let base: string
+  let auth: Record<string, string>
+  beforeAll(async () => {
+    ;({ server, base } = await serve('admin'))
+    auth = bearer((await loginAs(base, MOCK_ACCOUNTS.admin)).access_token)
+  })
+  afterAll(() => close(server))
+
+  const call = (method: string, path: string, body?: unknown, key?: string) => mockFetch(base, auth, method, path, body, key)
+  const json = async (res: Response) => (await res.json()) as unknown
+  const full = { mode: 'enforce', level2: 'enforce', level3: 'monitor', level4: 'monitor', level5: 'monitor' }
+
+  it('serves an overview that the page schema accepts, with every list present', async () => {
+    const o = overviewResponse.parse(await json(await call('GET', '/v1/node-defense/overview')))
+    expect(o.window_hours).toBe(24)
+    expect(o.scenarios.length).toBeGreaterThan(0)
+    expect(o.top_sources.length).toBeGreaterThan(0)
+    expect(o.servers.length).toBeGreaterThan(0)
+    // IPv6 来源带 /64
+    expect(o.top_sources.some((s) => s.source.includes(':') && s.source.endsWith('/64'))).toBe(true)
+    // 排行从高到低
+    const events = o.top_sources.map((s) => s.events)
+    expect(events).toEqual([...events].sort((a, b) => b - a))
+  })
+
+  it('clamps the window like the Go handler: missing or non-positive is 24, over 720 is 720', async () => {
+    const hours = async (q: string) => overviewResponse.parse(await json(await call('GET', `/v1/node-defense/overview${q}`))).window_hours
+    expect(await hours('?hours=0')).toBe(24)
+    expect(await hours('?hours=abc')).toBe(24)
+    expect(await hours('?hours=72')).toBe(72)
+    expect(await hours('?hours=100000')).toBe(720)
+  })
+
+  it('replaces settings whole, validates every field, and only bumps the revision on a real change', async () => {
+    const start = settingsResponse.parse(await json(await call('GET', '/v1/node-defense/settings')))
+    expect(start).toMatchObject(full)
+
+    // 缺少 Idempotency-Key
+    expect((await call('PUT', '/v1/node-defense/settings', full)).status).toBe(400)
+    // 未知字段 400
+    expect((await call('PUT', '/v1/node-defense/settings', { ...full, bogus: 1 }, 'd-1')).status).toBe(400)
+    // 缺字段与非法取值：422，逐字段指出
+    expect(await json(await call('PUT', '/v1/node-defense/settings', { mode: 'block', level2: 'enforce' }, 'd-2'))).toMatchObject({
+      error: { code: 'validation_failed', fields: { mode: expect.any(String), level3: expect.any(String), level4: expect.any(String), level5: expect.any(String) } },
+    })
+    expect(settingsResponse.parse(await json(await call('GET', '/v1/node-defense/settings'))).revision).toBe(start.revision)
+
+    // 没变化不推进修订号
+    expect(settingsResponse.parse(await json(await call('PUT', '/v1/node-defense/settings', full, 'd-3'))).revision).toBe(start.revision)
+
+    const next = { ...full, level3: 'enforce' }
+    const saved = settingsResponse.parse(await json(await call('PUT', '/v1/node-defense/settings', next, 'd-4')))
+    expect(saved).toMatchObject({ ...next, revision: start.revision + 1 })
+    // 同键同请求重放，不再推进
+    expect(settingsResponse.parse(await json(await call('PUT', '/v1/node-defense/settings', next, 'd-4'))).revision).toBe(start.revision + 1)
+    // 同键换请求体 409
+    expect((await call('PUT', '/v1/node-defense/settings', full, 'd-4')).status).toBe(409)
+
+    // 总览里节点的已应用修订号跟着走：第一台已同步，第四台落后一版
+    const o = overviewResponse.parse(await json(await call('GET', '/v1/node-defense/overview')))
+    expect(o.servers[0]!.applied_revision).toBe(saved.revision)
+    expect(o.servers[3]!.applied_revision).toBe(saved.revision - 1)
+
+    // 改回去，留给别的用例一个干净的状态
+    expect(settingsResponse.parse(await json(await call('PUT', '/v1/node-defense/settings', full, 'd-5'))).revision).toBe(start.revision + 2)
+  })
+
+  it('needs a recent re-authentication to save', async () => {
+    await fetch(`${base}/__mock/expire-reauth`, { method: 'POST' })
+    expect(await json(await call('PUT', '/v1/node-defense/settings', full, 'd-6'))).toMatchObject({ error: { code: 'reauth_required' } })
+    // 读不要求
+    expect((await call('GET', '/v1/node-defense/settings')).status).toBe(200)
+    const reauth = await call('POST', '/v1/auth/reauth', { password: MOCK_ACCOUNTS.admin.password })
+    expect(reauth.status).toBe(200)
+    auth = bearer(((await reauth.json()) as { access_token: string }).access_token)
+    expect((await call('PUT', '/v1/node-defense/settings', full, 'd-7')).status).toBe(200)
+  })
+
+  it('writes the change into the audit log', async () => {
+    const next = { ...full, level5: 'off' }
+    await call('PUT', '/v1/node-defense/settings', next, 'd-8')
+    const audit = (await json(await call('GET', '/v1/audit?action=node.defense_settings.update'))) as { events: Array<{ action: string; resource_type: string }> }
+    expect(audit.events[0]).toMatchObject({ action: 'node.defense_settings.update', resource_type: 'node_defense' })
+    await call('PUT', '/v1/node-defense/settings', full, 'd-9')
+  })
+})

@@ -271,6 +271,8 @@ message SessionResponse {
     // 防御规则包。只发给 Hello.features 里有 "defense_v1" 的节点；规则包的内容与签名在规则功能里定义，
     // 在那之前面板不发，节点收到也忽略。
     DefenseRules defense_rules = 17;
+    // 防御层的开关（面板后台设的期望模式）。只发给 Hello.features 里有 "defense_v1" 的节点。
+    DefenseSettings defense_settings = 18;
   }
 }
 
@@ -463,6 +465,10 @@ message DefenseStats {
   uint64 panics = 10;
   // 防御层是否因累计 panic 过多已整层熄火。
   bool tripped = 11;
+  // 节点上实际生效的各级模式（本地 defense.json 与面板设置取较小者），形如 "L2=enforce,L3=monitor,L4=monitor,L5=monitor"。
+  string effective_levels = 12;
+  // 节点已应用的面板设置修订号；0 表示还没收到过。
+  uint64 applied_settings_revision = 13;
 }
 
 // DefenseRules 是面板下发的防御规则包。内容、签名与校验在规则功能里定义；
@@ -471,4 +477,18 @@ message DefenseRules {
   bytes bundle = 1;
   bytes signature = 2;
   string key_id = 3;
+}
+
+// DefenseSettings 是面板后台设的防御开关（期望模式）。节点把它与本机 defense.json 取较小者再生效：
+// 本机设了 off 就永远是 off，面板不能越过它（DESIGN I2/I5）。取值只有 "off"、"monitor"、"enforce"。
+message DefenseSettings {
+  // 单调递增的修订号，节点回报已应用的修订号。
+  uint64 revision = 1;
+  // 总开关。
+  string mode = 2;
+  // L2（降级）到 L5（长期封禁）各级的模式；L4、L5 的处置在规则功能里实现，这里先带上。
+  string level2 = 3;
+  string level3 = 4;
+  string level4 = 5;
+  string level5 = 6;
 }

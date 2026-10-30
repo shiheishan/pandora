@@ -1,4 +1,4 @@
-export type ModuleKey = 'dash' | 'tickets' | 'users' | 'plans' | 'billing' | 'marketing' | 'nodes' | 'content' | 'system' | 'security'
+export type ModuleKey = 'dash' | 'tickets' | 'users' | 'plans' | 'billing' | 'marketing' | 'nodes' | 'defense' | 'content' | 'system' | 'security'
 
 interface ModuleDef {
   title: string
@@ -59,6 +59,14 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
       ['subscription', '订阅下发'],
     ],
   },
+  defense: {
+    title: '节点防御',
+    group: '网络',
+    tabs: [
+      ['overview', '总览'],
+      ['settings', '开关设置'],
+    ],
+  },
   content: {
     title: '内容与外观',
     group: '设置',
@@ -97,7 +105,7 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
 export const NAV_GROUPS: ReadonlyArray<readonly [string | null, readonly ModuleKey[]]> = [
   [null, ['dash', 'tickets']],
   ['业务', ['users', 'plans', 'billing', 'marketing']],
-  ['网络', ['nodes']],
+  ['网络', ['nodes', 'defense']],
   ['设置', ['content', 'system', 'security']],
 ]
 

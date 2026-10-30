@@ -291,6 +291,7 @@ func (m *Sessions) OpenVerified(ctx context.Context, serverID uuid.UUID, h Hello
 	s.warnUnsupportedDNS(ctx, r.cfgs)
 	s.applyConfig(r.cfgSeq, r.cfgs)
 	s.applyRosters(r.usersSeq, r.rosters)
+	s.pushDefenseFromBackend(ctx)
 	log.Info("节点会话已建立", zap.String("agent_version", h.AgentVersion), zap.Strings("features", s.features))
 	return s, nil
 }

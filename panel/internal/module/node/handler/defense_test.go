@@ -1,0 +1,159 @@
+package handler
+
+// 节点防御接口的 handler 测试：不连库，只测登录、重新认证、请求体严格性、字段校验与 DTO 形状（对照前端 defense-schemas.ts）。
+
+import (
+	"encoding/json"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"go.uber.org/zap"
+
+	"github.com/aegispanel/aegis/internal/module/node/repo"
+	"github.com/aegispanel/aegis/internal/module/node/service"
+	"github.com/aegispanel/aegis/internal/pkg/errs"
+	"github.com/aegispanel/aegis/internal/pkg/httpx"
+	"github.com/aegispanel/aegis/internal/pkg/route"
+)
+
+// newDefenseEngine 只挂防御路由；loggedIn 为假时登录中间件回 401；reauth 记录重认证调用。
+func newDefenseEngine(loggedIn bool, reauth *poolReauthStub) *gin.Engine {
+	gin.SetMode(gin.TestMode)
+	e := gin.New()
+	e.Use(httpx.RequestID(zap.NewNop()), httpx.Errors())
+	pass := func(c *gin.Context) { c.Next() }
+	auth := pass
+	if !loggedIn {
+		auth = func(c *gin.Context) { httpx.Fail(c, errs.New(errs.Unauthorized)) }
+	}
+	kit := route.Kit{
+		RequireAuth:  auth,
+		RecentReauth: reauth.handler(),
+		Idempotency:  func(string) gin.HandlerFunc { return pass },
+		Switch:       func(string) gin.HandlerFunc { return pass },
+	}
+	New(service.New(nil, nil, nil, nil)).registerDefense(e.Group("/v1"), kit)
+	return e
+}
+
+func TestDefenseRoutesRequireLogin(t *testing.T) {
+	e := newDefenseEngine(false, &poolReauthStub{})
+	for _, r := range [][2]string{
+		{http.MethodGet, "/v1/node-defense/overview"},
+		{http.MethodGet, "/v1/node-defense/settings"},
+		{http.MethodPut, "/v1/node-defense/settings"},
+	} {
+		w := doPool(e, r[0], r[1], `{}`)
+		poolExpectErr(t, w, errs.Unauthorized, "")
+	}
+}
+
+// 改开关必须重新认证，且在解析请求体之前就拦下。
+func TestDefenseSettingsPutNeedsReauth(t *testing.T) {
+	stub := &poolReauthStub{deny: true}
+	e := newDefenseEngine(true, stub)
+	w := doPool(e, http.MethodPut, "/v1/node-defense/settings",
+		`{"mode":"enforce","level2":"enforce","level3":"monitor","level4":"monitor","level5":"monitor"}`)
+	poolExpectErr(t, w, errs.ReauthRequired, "")
+	if stub.calls != 1 {
+		t.Fatalf("重认证调用 %d 次", stub.calls)
+	}
+}
+
+// 读接口不要求重新认证。
+func TestDefenseReadsSkipReauth(t *testing.T) {
+	stub := &poolReauthStub{deny: true}
+	e := newDefenseEngine(true, stub)
+	// service 没连库：能走到 service 即说明没被重认证拦；这里只验证 GET 路由不经过重认证中间件。
+	defer func() { _ = recover() }()
+	doPool(e, http.MethodGet, "/v1/node-defense/settings", "")
+	if stub.calls != 0 {
+		t.Fatalf("读开关不该要求重认证，调用了 %d 次", stub.calls)
+	}
+}
+
+func TestDefenseSettingsPutRejectsBadBody(t *testing.T) {
+	e := newDefenseEngine(true, &poolReauthStub{})
+
+	w := doPool(e, http.MethodPut, "/v1/node-defense/settings",
+		`{"mode":"enforce","level2":"enforce","level3":"monitor","level4":"monitor","level5":"monitor","bogus":1}`)
+	poolExpectErr(t, w, errs.BadRequest, "")
+
+	w = doPool(e, http.MethodPut, "/v1/node-defense/settings", `not json`)
+	poolExpectErr(t, w, errs.BadRequest, "")
+
+	// 非法取值与缺字段都在碰库前 422，并按字段指出
+	w = doPool(e, http.MethodPut, "/v1/node-defense/settings",
+		`{"mode":"block","level2":"enforce","level3":"monitor","level4":"monitor","level5":"monitor"}`)
+	poolExpectErr(t, w, errs.ValidationFailed, "mode")
+
+	w = doPool(e, http.MethodPut, "/v1/node-defense/settings", `{"mode":"enforce","level2":"enforce"}`)
+	poolExpectErr(t, w, errs.ValidationFailed, "level3")
+}
+
+func TestDefenseSettingsShape(t *testing.T) {
+	at := time.Date(2026, 10, 12, 8, 0, 0, 0, time.UTC)
+	keys, m := poolJSONKeys(t, defenseSettingsFrom(service.DefenseSettings{
+		Mode: "enforce", Level2: "enforce", Level3: "monitor", Level4: "off", Level5: "monitor", Revision: 7, UpdatedAt: at,
+	}))
+	poolExpectKeys(t, keys, "mode", "level2", "level3", "level4", "level5", "revision", "updated_at")
+	if m["revision"].(float64) != 7 || m["level4"] != "off" || m["updated_at"] != "2026-10-12T08:00:00Z" {
+		t.Fatalf("开关 %v", m)
+	}
+}
+
+func TestDefenseOverviewEmptyShape(t *testing.T) {
+	raw, err := json.Marshal(defenseOverviewFrom(service.DefenseOverviewView{WindowHours: 24}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"scenarios", "hours", "top_sources", "servers"} {
+		arr, ok := m[k].([]any)
+		if !ok || len(arr) != 0 {
+			t.Fatalf("%s 没有数据时应是 []，实际 %v", k, m[k])
+		}
+	}
+	keys := poolSortedKeys(m)
+	poolExpectKeys(t, keys, "window_hours", "generated_at", "totals", "scenarios", "hours", "top_sources", "servers")
+}
+
+func TestDefenseOverviewShape(t *testing.T) {
+	at := time.Date(2026, 10, 12, 8, 0, 0, 0, time.UTC)
+	id := uuid.MustParse("0199a3b4-0000-7000-8000-000000000001")
+	v := service.DefenseOverviewView{
+		WindowHours: 24, GeneratedAt: at,
+		Sources: []service.DefenseSourceView{
+			{Source: "203.0.113.7", Events: 9, MaxLevel: 2, Scenarios: []string{"port_scan"}, Servers: 1, FirstSeen: at, LastSeen: at},
+			{Source: "2001:db8:1:2::", Events: 3, MaxLevel: 1, FirstSeen: at, LastSeen: at, ObserveOnly: true},
+		},
+		Servers: []repo.DefenseServerRow{{ServerID: id, ServerName: "hk-1", ReportedAt: at, Mode: "enforce",
+			EffectiveLevels: "L1:enforce,L2:enforce", AppliedRevision: 3}},
+	}
+	resp := defenseOverviewFrom(v)
+	if resp.TopSources[0].Source != "203.0.113.7" {
+		t.Fatalf("IPv4 来源 %q", resp.TopSources[0].Source)
+	}
+	if resp.TopSources[1].Source != "2001:db8:1:2::/64" {
+		t.Fatalf("IPv6 来源要带 /64: %q", resp.TopSources[1].Source)
+	}
+	if resp.TopSources[1].Scenarios == nil {
+		t.Fatal("scenarios 不该是 nil")
+	}
+	_, m := poolJSONKeys(t, resp)
+	srv := m["servers"].([]any)[0].(map[string]any)
+	poolExpectKeys(t, poolSortedKeys(srv), "server_id", "name", "reported_at", "mode", "tripped", "tracked_sources",
+		"throttled_handshakes", "refused_fallbacks", "tarpitted", "udp_observed", "would_degrade", "would_tarpit",
+		"degraded_events", "panics", "dropped_buckets", "effective_levels", "applied_revision")
+	src := m["top_sources"].([]any)[0].(map[string]any)
+	poolExpectKeys(t, poolSortedKeys(src), "source", "events", "max_level", "scenarios", "servers", "first_seen", "last_seen", "observe_only")
+	tot := m["totals"].(map[string]any)
+	poolExpectKeys(t, poolSortedKeys(tot), "events", "sources", "authenticated_events", "authenticated_sources",
+		"observe_only_events", "level1_sources", "level2_sources", "level3_sources")
+}
