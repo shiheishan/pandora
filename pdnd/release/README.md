@@ -165,10 +165,11 @@ printf 'net.core.rmem_max = 16777216\nnet.core.wmem_max = 16777216\n' > /etc/sys
 sysctl -p /etc/sysctl.d/90-pandora-native.conf
 ```
 
-安装器同一段还会补网络质量参数，原则是只开不关、管理员自己选的不动、内核没有或读不到就跳过：拥塞控制 cubic / reno 时换成 BBR
-（会先 `modprobe tcp_bbr`），默认队列 pfifo_fast / fq_codel 等换成 `fq`（BBR 靠它出速），`tcp_slow_start_after_idle=0`，
-`tcp_mtu_probing` 至少 1，`tcp_rmem` / `tcp_wmem` 上限抬到 16MB。手工安装想要同样的效果，照这几项自己写进
-`/etc/sysctl.d/90-pandora-native.conf`。BBR 与 `fq` 只对本机发出的 TCP 有效（下行给客户端的方向），丢包线路上收益最明显。
+安装器同一段还会补网络质量参数，**只做一次**：第一次装时机器还没有 BBR（拥塞控制还是缺省的 cubic / reno）才补，已经有 BBR
+或别的拥塞控制设置、或读不到（容器）就整段不动。补的内容：拥塞控制换成 BBR（会先 `modprobe tcp_bbr`），默认队列 pfifo_fast /
+fq_codel 等换成 `fq`（BBR 靠它出速），`tcp_slow_start_after_idle=0`，`tcp_mtu_probing` 至少 1，`tcp_rmem` / `tcp_wmem` 上限抬到 16MB
+（已经更大的保持原值）。drop-in 里留一行 `# pandora-network-quality: applied|skipped`，重装时原样保留、不再重新判断；之后被别的配置覆盖了也不去争。
+手工安装想要同样的效果，照这几项自己写进 `/etc/sysctl.d/90-pandora-native.conf`。BBR 与 `fq` 只对本机发出的 TCP 有效（下行给客户端的方向），丢包线路上收益最明显。
 
 ```bash
 install -d -o pandora -g pandora -m 0750 /etc/pandora-native /var/lib/pandora-native /var/log/pandora-native

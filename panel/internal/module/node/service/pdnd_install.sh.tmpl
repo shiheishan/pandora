@@ -193,34 +193,45 @@ pandora_raise_tcp_mem_max() {
   echo "$key = $min $def $max" >> "$file"
 }
 
-# 网络质量参数，追加进 drop-in（$1）。跨境线路延迟高、有丢包，节点往外发数据的一侧最吃这几项：
-#   - 拥塞控制 bbr（配 fq）：按带宽与时延估计发送速率，丢包不会把窗口砍半。只在内核支持
-#     （必要时先加载 tcp_bbr 模块）、且当前还是发行版缺省的 cubic / reno 时才改；管理员自己选了
-#     别的（bbr2、hybla、cake 队列等）一律不动；
+# 网络质量参数，追加进 drop-in（$1，新写的一份；$2 是上一次写下的 drop-in，可能不存在）。
+# 跨境线路延迟高、有丢包，节点往外发数据的一侧最吃这几项：
+#   - 拥塞控制 bbr（配 fq）：按带宽与时延估计发送速率，丢包不会把窗口砍半。内核支持（必要时先加载
+#     tcp_bbr 模块）才改；
 #   - tcp_slow_start_after_idle = 0：长连接空闲后不退回慢启动（代理的突发流量最常碰上）；
 #   - tcp_mtu_probing 至少 1：路径 MTU 黑洞（隧道、PPPoE 链路）时自己探测；
 #   - TCP 收发缓冲上限 16MB：时延 260ms 时缺省 4MB 的发送上限把单连接速度卡在约 15MB/s。
 #     只放大上限（缓冲仍按需自动增长，受 tcp_mem 约束），已经更大的保持原值。
-# 都是只开不关；读不到（容器、只读 /proc/sys）就跳过，不报错。
+# 只做一次：第一次装时，当前拥塞控制还是发行版缺省的 cubic / reno（也就是还没有 bbr）才补上面这一整段；
+# 已经是 bbr（含别人配好的）、bbr2、hybla 等别的，或读不到（容器、只读 /proc/sys），整段不动。
+# 无论补没补，都在 drop-in 里留一行标记，以后重装原样保留标记及其后的内容、不再重新判断——
+# 之后被别的配置覆盖了，我们不去争。
 pandora_tune_network() {
-  local file="$1" avail cur qdisc probing
+  local file="$1" old="${2:-}" avail cur qdisc probing
+  if [[ -n "$old" && -f "$old" ]] && grep -q '^# pandora-network-quality' "$old"; then
+    sed -n '/^# pandora-network-quality/,$p' "$old" >> "$file"
+    return 0
+  fi
   cur="$(pandora_sysctl_get net.ipv4.tcp_congestion_control)"
   case "$cur" in
-    cubic|reno|bbr)
-      avail="$(pandora_sysctl_get net.ipv4.tcp_available_congestion_control)"
-      if [[ " $avail " != *" bbr "* ]] && command -v modprobe >/dev/null 2>&1; then
-        modprobe tcp_bbr >/dev/null 2>&1 || true
-        avail="$(pandora_sysctl_get net.ipv4.tcp_available_congestion_control)"
-      fi
-      if [[ " $avail " == *" bbr "* ]]; then
-        echo "net.ipv4.tcp_congestion_control = bbr" >> "$file"
-        qdisc="$(pandora_sysctl_get net.core.default_qdisc)"
-        case "$qdisc" in
-          pfifo_fast|pfifo|bfifo|fq_codel) echo "net.core.default_qdisc = fq" >> "$file" ;;
-        esac
-      fi
+    cubic|reno) ;;
+    *)
+      echo "# pandora-network-quality: skipped（装的时候已经有别的拥塞控制设置，不去动；重装也不再判断）" >> "$file"
+      return 0
       ;;
   esac
+  echo "# pandora-network-quality: applied（装的时候还没有 bbr，补上；重装原样保留，不再判断）" >> "$file"
+  avail="$(pandora_sysctl_get net.ipv4.tcp_available_congestion_control)"
+  if [[ " $avail " != *" bbr "* ]] && command -v modprobe >/dev/null 2>&1; then
+    modprobe tcp_bbr >/dev/null 2>&1 || true
+    avail="$(pandora_sysctl_get net.ipv4.tcp_available_congestion_control)"
+  fi
+  if [[ " $avail " == *" bbr "* ]]; then
+    echo "net.ipv4.tcp_congestion_control = bbr" >> "$file"
+    qdisc="$(pandora_sysctl_get net.core.default_qdisc)"
+    case "$qdisc" in
+      pfifo_fast|pfifo|bfifo|fq_codel) echo "net.core.default_qdisc = fq" >> "$file" ;;
+    esac
+  fi
   if [[ -n "$(pandora_sysctl_get net.ipv4.tcp_slow_start_after_idle)" ]]; then
     echo "net.ipv4.tcp_slow_start_after_idle = 0" >> "$file"
   fi
@@ -266,7 +277,7 @@ pandora_tune_sysctl() {
   echo "net.ipv4.ip_local_port_range = $low $high" >> "${DROPIN}.new"
   # tcp_tw_reuse：1 是对外连接也复用；默认 2 只管回环。
   echo "net.ipv4.tcp_tw_reuse = 1" >> "${DROPIN}.new"
-  pandora_tune_network "${DROPIN}.new"
+  pandora_tune_network "${DROPIN}.new" "$DROPIN"
   chmod 0644 "${DROPIN}.new"
   mv -f "${DROPIN}.new" "$DROPIN"
   hashsize=131072

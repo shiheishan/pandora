@@ -85,13 +85,14 @@
   所以同 node id、同 uid 的两个面板不串账。真 NativeCore + SOCKS 客户端的端到端测试里 A 面板 1005/1005 字节、B 面板 2505/2505 字节各自精确入账，凭据、在线、端口冲突文案、Tombstone、关停时最后一轮流量的拆分都各自隔离；
   真二进制冒烟（两个模拟面板 + 一个 pandora-native 进程）两边都拿到 Welcome，缓存目录互不相干，SIGTERM 后端口全部释放。单面板部署没有前缀、日志没有 `panel_name`，行为与之前一致。`pandora-native add-panel` 接入并写 `panels.d/<名>.json`。
   已知限制：额外面板不声明 `upgrade_v1`（一个进程只有一个二进制）；加面板要重启才生效，没有热加载；同机端口先到先得，顺序是主面板、`panels` 数组、抽屉文件按文件名；安装脚本只管主面板。
-  **未测**：真机双面板长稳（24 h 以上）；两个面板各带大名单（如各 10 万用户）、同时重启时单进程的 CPU 与内存叠加；多个面板的上报节拍同相位造成的尖峰（已有 ±10% 抖动，计划里的 `PhaseOffset` 错开**没做**）；
+  **未测**：真机双面板长稳（24 h 以上）；两个面板各带大名单（如各 10 万用户）、同时重启时单进程的 CPU 与内存叠加；多个面板的上报节拍同相位造成的尖峰（每个面板的上报与心跳定时器每一轮都独立加 ±10% 抖动，起点本来就是随机的，相位不会长期同步；报的是不同的面板、没有共用的下游瓶颈，本机侧只是各取一次流量，所以评估后**没做**固定相位错开，要不要做等压测数据说话）；
   两个面板同时 HTTP-01（80 端口，进程内串行）或 DNS-01（`dnsEnvMu` 串行）时的排队时延；对接真面板（而不是模拟面板）时一个面板 Tombstone、另一个面板版本不一致的真实行为；主面板在线升级重启时其他面板的短暂断线（单测证明流量靠 inflight + ack 不丢，真机没测）；
   `ScopedCore` 只在控制面被调（装卸入站、上报节拍取流量），数据面不经过它，所以理论上数据面性能不变，但 A/B 闸门**没跑**。
 
-- **V-12 安装器补网络质量参数（2026-10-30，本地实现，未部署）**。位置：`panel/internal/module/node/service/pdnd_install.sh.tmpl` 的 `pandora_tune_network`（接在 `pandora_tune_sysctl` 里）。事实：拥塞控制 cubic / reno 时换 bbr（先 `modprobe tcp_bbr`，内核没有就不写），
-  默认队列 pfifo_fast / pfifo / bfifo / fq_codel 时换 fq，`tcp_slow_start_after_idle=0`，`tcp_mtu_probing` 至少 1（已更大的保持），`tcp_rmem` / `tcp_wmem` 上限抬到 16MB（已更大的保持）；全部只开不关，管理员自己选的（如 cake、已是 bbr）不动，读不到（容器）整段跳过。
-  `TestInstallScriptSysctlNetworkQuality` 六个场景通过，去掉调用的变异验证会让它失败。
+- **V-12 安装器补网络质量参数（2026-10-30，本地实现，未部署）**。位置：`panel/internal/module/node/service/pdnd_install.sh.tmpl` 的 `pandora_tune_network`（接在 `pandora_tune_sysctl` 里）。事实（用户 10-30 定：**只做一次**，没有 bbr 才补，有了就不动）：第一次装时拥塞控制还是 cubic / reno 才补一整段——换 bbr（先 `modprobe tcp_bbr`，内核没有就不写）、
+  默认队列 pfifo_fast / pfifo / bfifo / fq_codel 时换 fq，`tcp_slow_start_after_idle=0`，`tcp_mtu_probing` 至少 1（已更大的保持），`tcp_rmem` / `tcp_wmem` 上限抬到 16MB（已更大的保持）；
+  已经是 bbr（含别人配好的）、bbr2 等别的、或读不到（容器）整段不动。drop-in 里留 `# pandora-network-quality: applied|skipped` 标记，重装原样保留、不再判断，之后被别人覆盖我们不争。
+  `TestInstallScriptSysctlNetworkQuality` 七个场景、`TestInstallScriptNetworkQualityOnlyOnce` 两个场景通过，去掉原样保留逻辑的变异验证会让后者失败。
   **未测**：BBR + fq 对有损线路下行吞吐与重传的实际影响（香港 Bageyear 现网早就是 bbr + fq，没法在那台上做前后对照）；Debian、Ubuntu、RHEL 系各自的 `modprobe tcp_bbr` 与 fq 实际表现；OpenVZ / 容器里读不到时的真机表现（只有桩测试）；16MB 的 tcp_rmem 上限在 1G 内存机上的内存压力（只是上限，按需分配）。
 
 - **V-13 瘦身构建（可选制品，缺省构建功能与性能不变；2026-10-30，本地实现，未部署）**。位置：`pdnd/certs/dnsproviders.go`（`dnsHeavy`、`dnsVendorBuilt`）、`dnsvendors_full.go`（`!slim`）、`dnsvendors_slim.go`（`slim`）、`pdnd/buildinfo.go`（`--build-info`）、
