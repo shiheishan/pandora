@@ -196,10 +196,17 @@ func (l *RealityListener) acceptHandoff() {
 
 // startHandshake 登记原始连接并起握手 worker，立刻返回。
 func (l *RealityListener) startHandshake(raw net.Conn) {
+	// 握手并发按来源限：超限的连接直接关，不登记、不起 worker。
+	releaseHS, hsOK := defaultSourceGuard.beginHandshake(raw.RemoteAddr())
+	if !hsOK {
+		_ = raw.Close()
+		return
+	}
 	l.mu.Lock()
 	select {
 	case <-l.done:
 		l.mu.Unlock()
+		releaseHS()
 		_ = raw.Close()
 		return
 	default:
@@ -212,6 +219,7 @@ func (l *RealityListener) startHandshake(raw net.Conn) {
 	l.mu.Unlock()
 	go func(raw net.Conn) {
 		defer l.workers.Done()
+		defer releaseHS()
 		defer func() {
 			l.mu.Lock()
 			delete(l.handshaking, raw)
@@ -233,15 +241,23 @@ func (l *RealityListener) startHandshake(raw net.Conn) {
 				closing = true
 			default:
 				l.reportHandshakeError(remote, err)
+				defaultSourceGuard.noteFail(remote)
 			}
+			// 转发 dest 可能长达数分钟，握手名额此刻就还。
+			releaseHS()
 			// 认证判定之前被拒（探测、错 SNI、明文 HTTP、错公钥）：与上游
 			// XTLS/REALITY 一样把连接整个转给 dest，探测方看到的就是 dest
 			// 本身。raw 仍登记在 handshaking 里，Close 照样关得到。
 			var rejected *reality.RejectedError
 			if errors.As(err, &rejected) && rejected.Target != nil {
-				if !closing && acquireProbeFallbackSlot() {
-					relayProbeFallback(raw, nil, rejected.Target)
-					releaseProbeFallbackSlot()
+				if !closing {
+					if releaseSource, ok := defaultSourceGuard.beginFallback(remote); ok {
+						if acquireProbeFallbackSlot() {
+							relayProbeFallback(raw, nil, rejected.Target)
+							releaseProbeFallbackSlot()
+						}
+						releaseSource()
+					}
 				}
 				_ = rejected.Target.Close()
 			}

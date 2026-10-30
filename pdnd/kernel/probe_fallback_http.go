@@ -42,6 +42,13 @@ func (f *probeFallback) serveConn(ctx context.Context, conn net.Conn, prefix []b
 	if f == nil {
 		f = newProbeFallback("")
 	}
+	// 走到这里就是认证没过：先记一次失败，再按来源占名额；超限直接返回（调用方关连接）。
+	defaultSourceGuard.noteFail(conn.RemoteAddr())
+	releaseSource, ok := defaultSourceGuard.beginFallback(conn.RemoteAddr())
+	if !ok {
+		return
+	}
+	defer releaseSource()
 	if !acquireProbeFallbackSlot() {
 		return
 	}

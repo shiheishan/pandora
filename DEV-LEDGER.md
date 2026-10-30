@@ -121,6 +121,14 @@
   **未测**：新面板 + 新节点之后的真实流量入账——节点 06:26 UTC 重启后线上没有任何真用户流量（最后一条上报是 05:17 +01:00），所以新版本下的字节对账还没有数据；要验证需要真客户端经线上节点跑一小段流量（需用户自己连一下，或授权建一个测试订阅）。h2 / AnyTLS-REALITY 只在本机 E2E 过，没有经线上节点真连。
   `sube2e.sh` 经 Git Bash 调 WSL 时环境变量默认不传，要 `WSLENV=SUBE2E_ARGS:SUBE2E_TAIL`，否则 `--only` 会被悄悄忽略、跑默认四例。
 
+- **V-15 节点端来源守卫（按来源降级未认证连接，2026-10-30，本地实现，未部署）**。位置：`pdnd/kernel/source_guard.go`（`defaultSourceGuard`），接入点 `inbound_tls.go` 的 `withHandshakeDeadline`、`reality_listener.go` 的 `startHandshake`、`probe_fallback_http.go` 的 `serveConn`、`online_devices.go` 的 `enter`；规则写在 `.claude/rules/pdnd-kernel.md`「认证失败的回落」。
+  起因：用户要求节点端也防探测与扫描。香港节点近 24 小时只有 21 次握手失败（7 个网段，全是 REALITY 拒绝），现有防护（REALITY 转 dest、Trojan/AnyTLS/Naive 回落、10 秒握手超时、回落总量上限）已够挡，缺的是「按来源」的上限。
+  行为：只管认证之前；失败计数 10 分钟半衰期，衰减后 ≥30 且 7 天内没认证成功过才算降级；降级后握手并发 128→4、回落并发 32→2 加令牌桶；认证成功过的来源免限；超限就是关连接；没有黑名单、停手自动恢复；内存里最多 65536 个来源。
+  验证：单测 9 个（并发上限、降级与恢复、认证成功免限、回落并发与令牌、IPv6 /64、非 IP 地址、内存上限、逐次失败累计、`enter` 即认证成功信号）；真 Trojan 入站「扫描器刷到降级后，同来源真用户照常连通并转发，认证成功后探测恢复正常回落」；真 REALITY 监听器降级来源占满 4 个握手名额后第 5 条被直接关、释放后恢复；`-race`。变异验证：空闲阈值改回 1、去掉 `enter` 里的 `markGood`、去掉回落里的 `noteFail`、降级握手上限放大、令牌先于并发扣、去掉 REALITY 握手把关，对应测试都会红。
+  测试中抓到并修了两个真问题：①单次失败后计数衰减略小于 1，条目被当成空闲删掉，逐个来的扫描器永远累计不起来（单测用固定时钟没发现，是真 Trojan 入站测试抓到的）；②被并发上限拒绝的那次也消耗了令牌。
+  全量 `pdnd ./... -race -short`：除 kernel 里 `TestShadowsocksUDPDomainResolve` 外全绿；它在 `-race -count=5/12` 下约每 5～12 次出现一次数据竞争报告（栈里是 `shadowsocks_udp_uplink.go:195` 的 `udpWG.Add` 与测试 `shadowsocks_udp_gaps_test.go:317` 的 `atomic.Int32` 声明，不含守卫代码，这两个文件本次没改），判断为既有的测试侧偶发问题，**没有修**，单次不带 `-race` 的结果不受影响。
+  **未测**：真实公网扫描器下的效果与误伤率（只有本机模拟）；运营商 NAT 后同时有真用户和大量失败来源的真机（用「认证成功免限」兜底，没有真机数据）；100 万级来源的内存与锁竞争（只测了 13 万个来源，分片 16 把锁）；部署到现网后的日志里「来源被降级」出现频率；Naive（HTTP 承载）的回落路径没接守卫；SS/VMess/Hysteria2/TUIC 等 UDP 或排空类入站没接；中性 404 仍是 Go 自带页面（未做成可配置）；安装器没有给节点机做 SSH 加固提示；面板侧没有「探测概览」。
+
 ### 功能层欠账（与性能无关，同批验证）
 - 新增的 5 家 DNS 厂商没有真实厂商 API 联调；Surge、Quantumult X 真客户端行为没验证（QX 的 REALITY 参数尤其）；h2 没有 Xray 交叉验证（Xray 已删）；mihomo 的 trojan-h2 与 anytls-reality 不支持（Clash 订阅里跳过）；UDP / XUDP 经线上节点没测；`interop_mihomo` / `interop_external` 标签的用例只在 CI 跑；前端 vitest 有 4 个 Windows 才有的老失败；`certs TestManagerRenewsWithReplaces` 在满载全量跑时偶发失败过一次。
 

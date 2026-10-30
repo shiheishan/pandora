@@ -69,9 +69,18 @@ const inboundHandshakeTimeout = 10 * time.Second
 
 // withHandshakeDeadline 给 conn 挂上 timeout 的读写截止时间再跑 handshake，
 // 成功后清掉截止时间；失败时原样返回错误，由调用方关连接、上报。
+//
+// 同一来源同时握手的连接数有上限（defaultSourceGuard）；超限返回 errSourceThrottled。
+// 握手失败记入该来源的失败计数。
 func withHandshakeDeadline(conn net.Conn, timeout time.Duration, handshake func() error) error {
+	release, ok := defaultSourceGuard.beginHandshake(conn.RemoteAddr())
+	if !ok {
+		return errSourceThrottled
+	}
+	defer release()
 	_ = conn.SetDeadline(time.Now().Add(timeout))
 	if err := handshake(); err != nil {
+		defaultSourceGuard.noteFail(conn.RemoteAddr())
 		return err
 	}
 	_ = conn.SetDeadline(time.Time{})
