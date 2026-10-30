@@ -80,3 +80,23 @@
 - 内核全套 `-race -short` 那次未定位的失败：这次连续整套重跑 6 次全过，仍没复现，也没找到是哪个用例；继续留给 DEF-804 的重复跑盯。
 - 未部署。
 下一个：P3（IP 情报来源选型、分类器、画像汇总，DEF-301～306）。
+
+## 2026-10-30 P3 第一批：DEF-301 ASN 数据管线、DEF-302 来源分类器通过
+做了什么
+- 选型（DEF-301）：下载并实测 iptoasn `ip2asn-combined` 与 RouteViews `pfx2as`，选 iptoasn（公有领域、约每小时更新、带国家码与 AS 名、v4+v6 一个 9 MB 文件；RouteViews 滞后两天、没有名字）。数据与结论写在 `RESEARCH.md` 末尾。
+- `panel/internal/pkg/ipintel`：解析（坏行比例、重叠、行数上限、AS0 丢弃）、不可变查询表（二分，约 350 ns/次 `-race`，常驻约 22 MB）、骤降守卫（绝对下限 + 行数 / v4 覆盖地址数相对旧表缩水超过 30% 即拒绝）、分类器。
+- node 模块：迁移 00073（`ip_intel_datasets` 存 gzip 原文，每个来源只留生效 + 上一版；`ip_intel_status` 存失败次数与原因）；`RefreshIPIntel` 条件请求、sha256 去重、下载与解压上限、守卫、事务落库；`IPIntelTable` 按间隔比对库里的生效版，损坏时退回上一版；asynq 任务 `node:ipintel_refresh` 每小时。
+- 分类（DEF-302）：datacenter / scanner / education / mobile / isp / private / unknown，附把握（高 / 中）和依据短码；云厂商与扫描器只收「名字就是那家」的 AS，运营商骨干从不判机房，名字带 IDC 的运营商子网只给中等把握；ASN 表没有时退到 ip2region 的判断。
+- 总览接口来源排行每行带 `class`，另带 `ip_intel` 状态；前端「节点防御 › 总览」来源排行加「网络」列（窄屏把类别标签挂到地址下面）和底栏的数据集状态（正常灰字，失败 / 过期 / 退回上一版时警示色）。
+验证（WSL，Go 1.26.10，PG18）
+- `ipintel` 包表驱动测试；真实数据冒烟（设 `IPINTEL_REAL_FILE`）：数据满足下限，8.8.8.8、1.1.1.1、阿里云 223.5.5.5、腾讯云 119.29.29.29、Censys 162.142.125.x、Cloudflare v6 都落对类，11 个大运营商骨干一个都没被判成机房。
+- service PG 测试（本地 httptest 数据源）：首次拉取、条件请求与 sha 去重、两版保留、骤降拒绝并累计失败再恢复、坏源（500、404、非 gzip、低于下限、空 gzip）、网络错误、下载与解压后大小上限、跟随其它进程、两版回滚、校验和被改、过期标记、总览带归类。任务、handler、前端（`defense.test.ts` 22 个、mock 5 个）都有测试；eslint、tsc、knip 绿；`vitest` 里仍是既有的 5 个失败。
+- 变异检查 `docs/node-defense/mutate-intel.sh`：36 个，首轮 4 个未杀死（两个是真缺口：v6 跨 /64 的重叠、下载超限只验证「报错」没验证「因为超限」；两个是变异体自己编译不过或 sed 写错），补测试与改写后全部杀死。
+- 真实渲染截图（vite mock + Edge）：桌面与窄屏的来源排行，窄屏第一版把地址挤成竖排，改成隐藏「网络」列、标签挂在地址下后重拍确认。
+遗留与风险
+- DEF-301 步骤里的「与 ip2region 运营商一致率」没测：本机没有 ip2region 的 xdb 文件，推到 DEF-305 的回放里（那时用生产数据）；features.json 里这一步已改写并注明。
+- DEF-302 原标题里的 Tor 出口名单与 SubSieve 云 IP 库没做，拆成新的 DEF-307（未通过）。名字里没有机房词的国内托管商目前只能靠 ip2region 补。
+- 运营商 IDC 子网（如 AS136958 UNICOM-GUANGZHOU-IDC）可能混有宽带用户，所以只给中等把握；enforce 国内机房封禁前必须过 DEF-305 的误判回放。
+- 面板需要能出网访问 iptoasn.com，生产上首次拉取前来源都是 unknown（页面底栏会提示）。
+- 未部署。
+下一个：DEF-303（行为特征）、DEF-304（与现有用户画像的联合）、DEF-305（误判回放）、DEF-306（设施豁免）。

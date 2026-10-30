@@ -1,4 +1,4 @@
-// Package task 是 node 模块的 asynq 任务：节点数据的保留期清理、strict 设备模式的重新判定、节点流量按重置日清零、过期 ECH 密钥清理、在线升级超时巡检。
+// Package task 是 node 模块的 asynq 任务：节点数据的保留期清理、strict 设备模式的重新判定、节点流量按重置日清零、过期 ECH 密钥清理、在线升级超时巡检、IP 情报（ASN 表）刷新。
 package task
 
 import (
@@ -28,6 +28,9 @@ const TypeECHPurge = "node:ech_purge"
 // TypeUpgradeWatch 是在线升级超时巡检任务类型（过了期限仍未结束的任务标为 timed_out）。
 const TypeUpgradeWatch = "node:upgrade_watch"
 
+// TypeIPIntelRefresh 是 IP 情报（ASN 表）刷新任务类型：条件请求数据源，源没变就几乎没开销。
+const TypeIPIntelRefresh = "node:ipintel_refresh"
+
 const (
 	purgeBatch = 5000
 	maxBatches = 200
@@ -44,6 +47,8 @@ type Service interface {
 	PurgeRetiredECHKeys(ctx context.Context) (int64, error)
 	// WatchUpgrades：把过了期限仍未结束的在线升级任务标为 timed_out，返回改了几条。
 	WatchUpgrades(ctx context.Context) (int, error)
+	// RefreshIPIntel：拉一次 ASN 数据源并在合格时替换生效版；返回是否换了数据。守卫拒绝、网络错误都返回错误，旧数据不动。
+	RefreshIPIntel(ctx context.Context) (bool, error)
 }
 
 // Module 注册 node 相关的 asynq 任务与定时调度。
@@ -64,6 +69,7 @@ func (m *Module) Register(mux *asynq.ServeMux) {
 	mux.HandleFunc(TypeTrafficReset, m.trafficReset)
 	mux.HandleFunc(TypeECHPurge, m.echPurge)
 	mux.HandleFunc(TypeUpgradeWatch, m.upgradeWatch)
+	mux.HandleFunc(TypeIPIntelRefresh, m.ipIntelRefresh)
 }
 
 // Periodic 声明节点数据保留期清理（每天凌晨）、strict 设备判定（每分钟）、节点流量重置（每 5 分钟）、过期 ECH 密钥清理（每小时）与在线升级超时巡检（每分钟）。
@@ -117,6 +123,16 @@ func (m *Module) Periodic() []jobs.Periodic {
 				asynq.MaxRetry(0),
 				asynq.Timeout(30 * time.Second),
 				asynq.Unique(50 * time.Second),
+			},
+		},
+		{
+			Cronspec: "@every 1h",
+			Type:     TypeIPIntelRefresh,
+			Opts: []asynq.Option{
+				asynq.Queue("low"),
+				asynq.MaxRetry(0),
+				asynq.Timeout(5 * time.Minute),
+				asynq.Unique(50 * time.Minute),
 			},
 		},
 	}
@@ -182,6 +198,14 @@ func (m *Module) upgradeWatch(ctx context.Context, _ *asynq.Task) error {
 	}
 	if n > 0 {
 		plog.From(ctx).Info("node upgrade watch timed out jobs", zap.Int("timed_out", n))
+	}
+	return nil
+}
+
+// ipIntelRefresh 刷新 ASN 数据；失败包装返回（MaxRetry 0，下个整点再来），状态与告警日志由 service 记。
+func (m *Module) ipIntelRefresh(ctx context.Context, _ *asynq.Task) error {
+	if _, err := m.svc.RefreshIPIntel(ctx); err != nil {
+		return fmt.Errorf("IP 情报数据刷新: %w", err)
 	}
 	return nil
 }

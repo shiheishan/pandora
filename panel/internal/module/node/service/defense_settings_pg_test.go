@@ -16,6 +16,7 @@ import (
 	"github.com/aegispanel/aegis/internal/module/node/repo"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
+	"github.com/aegispanel/aegis/internal/pkg/ipintel"
 	"github.com/aegispanel/aegis/internal/pkg/testkit"
 	"github.com/aegispanel/aegis/internal/pkg/tx"
 )
@@ -168,6 +169,25 @@ func TestDefenseOverviewPG(t *testing.T) {
 	}
 	if len(v.Sources[0].Scenarios) != 2 || v.Sources[0].Scenarios[0] != "tls_garbage" || v.Sources[0].Scenarios[1] != "auth_fail" {
 		t.Fatalf("场景名映射不对：%v", v.Sources[0].Scenarios)
+	}
+	// 还没有 ASN 数据：来源都是 unknown，状态块在、未加载
+	if v.Sources[0].Class.Kind != ipintel.KindUnknown || v.Intel == nil || v.Intel.Loaded {
+		t.Fatalf("没有数据集时应是 unknown 且状态为未加载：%+v %+v", v.Sources[0].Class, v.Intel)
+	}
+	// 拉到数据之后，同一批来源按 ASN 归类（203.0.113.0/24 记在阿里云名下）
+	src := newIntelSource(t, gzipTSV(
+		"10.0.0.0\t10.0.255.255\t64000\tUS\tA\n10.1.0.0\t10.1.255.255\t64001\tUS\tB\n10.2.0.0\t10.2.255.255\t64002\tUS\tC\n10.3.0.0\t10.3.255.255\t64003\tUS\tD\n"+
+			"203.0.113.0\t203.0.113.255\t64999\tCN\tALIBABA-CN-NET Hangzhou\n2001:db8::\t2001:db8::ffff\t65000\tDE\tV6\n"))
+	svc.UseIPIntelSource(src.srv.URL, src.srv.Client(), intelTestFloor, ipintel.DefaultParseLimits)
+	if _, err := svc.RefreshIPIntel(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if v, err = svc.DefenseOverview(ctx, 24); err != nil {
+		t.Fatal(err)
+	}
+	c := v.Sources[0].Class
+	if c.Kind != ipintel.KindDatacenter || c.Confidence != ipintel.ConfHigh || !c.Domestic || c.ASN != 64999 || v.Intel == nil || !v.Intel.Loaded {
+		t.Fatalf("拉到数据后应归为国内机房：%+v %+v", c, v.Intel)
 	}
 	var unknown bool
 	for _, sc := range v.Scenarios {

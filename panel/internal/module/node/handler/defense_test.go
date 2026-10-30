@@ -16,6 +16,7 @@ import (
 	"github.com/aegispanel/aegis/internal/module/node/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/httpx"
+	"github.com/aegispanel/aegis/internal/pkg/ipintel"
 	"github.com/aegispanel/aegis/internal/pkg/route"
 )
 
@@ -121,7 +122,43 @@ func TestDefenseOverviewEmptyShape(t *testing.T) {
 		}
 	}
 	keys := poolSortedKeys(m)
-	poolExpectKeys(t, keys, "window_hours", "generated_at", "totals", "scenarios", "hours", "top_sources", "servers")
+	poolExpectKeys(t, keys, "window_hours", "generated_at", "totals", "scenarios", "hours", "top_sources", "servers", "ip_intel")
+	if m["ip_intel"] != nil {
+		t.Fatalf("数据集状态读不到时 ip_intel 应是 null：%v", m["ip_intel"])
+	}
+}
+
+func TestDefenseOverviewIntelAndClassShape(t *testing.T) {
+	at := time.Date(2026, 10, 12, 8, 0, 0, 0, time.UTC)
+	later := at.Add(time.Hour)
+	v := service.DefenseOverviewView{
+		WindowHours: 24, GeneratedAt: at,
+		Sources: []service.DefenseSourceView{{
+			Source: "203.0.113.7", Events: 9, FirstSeen: at, LastSeen: at,
+			Class: ipintel.Class{Kind: ipintel.KindDatacenter, Confidence: ipintel.ConfHigh, Domestic: true, ASN: 45102, ASName: "ALIBABA-CN-NET", Country: "CN", Evidence: []string{"asn_vendor:ALIBABA"}},
+		}, {
+			Source: "198.51.100.1", Events: 1, FirstSeen: at, LastSeen: at, Class: ipintel.Class{Kind: ipintel.KindUnknown},
+		}},
+		Intel: &service.IPIntelStatusView{Loaded: true, FetchedAt: &later, Rows4: 5, Rows6: 2, ASNs: 7, LastSuccessAt: &later, Failures: 0},
+	}
+	resp := defenseOverviewFrom(v)
+	_, m := poolJSONKeys(t, resp)
+
+	cls := m["top_sources"].([]any)[0].(map[string]any)["class"].(map[string]any)
+	poolExpectKeys(t, poolSortedKeys(cls), "kind", "confidence", "domestic", "asn", "as_name", "country", "evidence")
+	if cls["kind"] != "datacenter" || cls["confidence"] != "high" || cls["domestic"] != true || cls["asn"].(float64) != 45102 {
+		t.Fatalf("归类 %v", cls)
+	}
+	unk := m["top_sources"].([]any)[1].(map[string]any)["class"].(map[string]any)
+	if ev, ok := unk["evidence"].([]any); !ok || len(ev) != 0 || unk["kind"] != "unknown" || unk["confidence"] != "" {
+		t.Fatalf("unknown 的依据应是 []、置信度为空串：%v", unk)
+	}
+
+	in := m["ip_intel"].(map[string]any)
+	poolExpectKeys(t, poolSortedKeys(in), "loaded", "fetched_at", "rows4", "rows6", "asns", "last_success_at", "last_error", "last_error_at", "failures", "fell_back", "stale")
+	if in["fetched_at"] != "2026-10-12T09:00:00Z" || in["last_error_at"] != nil || in["rows4"].(float64) != 5 {
+		t.Fatalf("数据集状态 %v", in)
+	}
 }
 
 func TestDefenseOverviewShape(t *testing.T) {
@@ -152,7 +189,7 @@ func TestDefenseOverviewShape(t *testing.T) {
 		"throttled_handshakes", "refused_fallbacks", "tarpitted", "udp_observed", "would_degrade", "would_tarpit",
 		"degraded_events", "panics", "dropped_buckets", "effective_levels", "applied_revision")
 	src := m["top_sources"].([]any)[0].(map[string]any)
-	poolExpectKeys(t, poolSortedKeys(src), "source", "events", "max_level", "scenarios", "servers", "first_seen", "last_seen", "observe_only")
+	poolExpectKeys(t, poolSortedKeys(src), "source", "events", "max_level", "scenarios", "servers", "first_seen", "last_seen", "observe_only", "class")
 	tot := m["totals"].(map[string]any)
 	poolExpectKeys(t, poolSortedKeys(tot), "events", "sources", "authenticated_events", "authenticated_sources",
 		"observe_only_events", "level1_sources", "level2_sources", "level3_sources")

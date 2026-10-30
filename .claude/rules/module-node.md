@@ -108,5 +108,13 @@ paths:
 ## 删节点池
 - `DeletePool`（`service/pools.go`）：锁池行 → 没有未删节点 → catalog `PoolUsage` 的 `Plans`（只算草稿与在售套餐）为 0 → 调 catalog `ReleaseArchivedPoolBindings` 删掉归档套餐对这个池的绑定 → 删池；审计 `node_pool.deleted` 带 `released_archived_plans`。归档套餐的绑定不挡删池（用户 2026-10-16 定）；不推纪元（能删的池已没有在役节点）。node 只经 `Catalog` 端口调，不碰 `plan_node_pools`。
 
+## IP 情报（ASN 表与来源归类，迁移 00073；防御体系 DEF-301/302）
+- 纯计算在 `internal/pkg/ipintel`（不碰网络与库）：`ParseIP2ASN` 解析 iptoasn 的 `ip2asn-combined`（五列制表符；AS0 丢弃；坏行比例上限 0.1%；区间重叠、超行数、空数据整份拒绝），`Table.Lookup` 二分查询（不可变、无锁），`CheckReplace` 骤降守卫（新表低于绝对下限，或相对旧表行数 / v4 覆盖地址数缩水超过 30% 就拒绝），`Classify` 把 ASN 表与 ip2region 合成 `Class`（kind、confidence、evidence 短码、是否国内）。
+- 拉取与存取在 node service（`service/ip_intel.go`，repo `repo/ip_intel.go`）：定时任务 `node:ipintel_refresh` 每小时条件请求（ETag / Last-Modified，源没变回 304；内容 sha256 没变也不换）；下载 ≤ 64 MB、解压后 ≤ 256 MB；走 `safehttp` 的防 SSRF 拨号，只把总超时放宽到 3 分钟。合格才在事务里存成生效版，库里每个来源只留「生效 + 上一版」（`ip_intel_datasets`，gzip 原文 + sha256 + 规模），失败只写 `ip_intel_status`（失败次数、原因）与告警日志，**旧数据继续用**。
+- 加载：`IPIntelTable` 每 5 分钟比对一次库里的生效版 sha256，别的进程换了就跟着换（web 与 worker 各自一份，共用库）；生效版读不出来（损坏、校验和不符、低于下限）依次退回上一版并在状态里标 `fell_back`；两版都坏就没有表，所有来源归 unknown，不报错。超过 48 小时没成功算 `stale`。
+- 归类规则的底线：**宁可 unknown 也不乱猜**。只有 datacenter（国内起点 L4、海外起点 L2）和 scanner（L3）会被策略处置，所以云厂商清单与扫描器清单只收名字就是那家机构的 AS（按「词」匹配，短厂商词只认整词）；运营商骨干永远只判 isp / mobile / education，不判机房；名字带 IDC / 数据中心的运营商子网只给中等把握。enforce 级别的策略应只认高把握，并先过 DEF-305 的误判回放。
+- 总览接口 `GET /v1/node-defense/overview` 的来源排行每行带 `class`，另有 `ip_intel`（数据集状态，读不到为 null）；页面「节点防御 › 总览」来源排行加了「网络」列和底栏状态。
+- 测试与变异：`ipintel` 包表驱动 + 真实数据冒烟（设 `IPINTEL_REAL_FILE` 指向下载的 `ip2asn-combined.tsv.gz` 才跑）；service PG 测试用本地 httptest 数据源（拉取、条件请求、骤降、坏源、网络错误、大小上限、两版保留、跟随其它进程、回滚、校验和）；`docs/node-defense/mutate-intel.sh` 36 个变异体全杀死。
+
 ## 发布检查的提示
 - `CheckPublishable`（`service/plan_pools.go`）三种拒绝分开写：没绑池 `poolNoteUnbound`、绑的池都停用 `poolNoteAllDisabled`、池里没有可服务节点；后台据此排查（用户 2026-10-14 定）。门户侧不暴露原因。池状态只管能不能再绑，不影响已有绑定的下发。

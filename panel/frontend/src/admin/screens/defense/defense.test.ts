@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { barSpanHours, changeLines, effectiveMode, formOf, hourBars, levelLabel, parseEffective, scenarioLabel, serverSync, STALE_MS, weakens, type SettingsForm } from './logic'
-import type { DefenseServer, DefenseSettings } from './schemas'
+import { asnLine, barSpanHours, changeLines, classTitle, evidenceText, intelNote, kindText, kindTone, effectiveMode, formOf, hourBars, levelLabel, parseEffective, scenarioLabel, serverSync, STALE_MS, weakens, type SettingsForm } from './logic'
+import type { DefenseIntel, DefenseServer, DefenseSettings, SourceClass } from './schemas'
 
 const NOW = new Date('2026-10-30T12:00:00Z')
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString()
@@ -126,5 +126,60 @@ describe('labels', () => {
     expect(scenarioLabel('scenario_42')).toBe('scenario_42')
     expect(levelLabel(2)).toBe('L2 降级')
     expect(levelLabel(7)).toBe('L7')
+  })
+})
+
+const cls = (over: Partial<SourceClass> = {}): SourceClass => ({ kind: 'datacenter', confidence: 'high', domestic: true, asn: 45102, as_name: 'ALIBABA-CN-NET Alibaba US Technology Co., Ltd.', country: 'CN', evidence: ['asn_vendor:ALIBABA', 'geo:datacenter'], ...over })
+
+describe('source class text', () => {
+  it('only datacenter and scanner stand out', () => {
+    expect(kindTone('scanner')).toBe('danger')
+    expect(kindTone('datacenter')).toBe('warn')
+    for (const k of ['education', 'mobile', 'isp', 'private', 'unknown'] as const) expect(kindTone(k)).toBe('neutral')
+  })
+  it('writes the kind with 国内 only for classified networks', () => {
+    expect(kindText(cls())).toBe('机房 · 国内')
+    expect(kindText(cls({ domestic: false }))).toBe('机房')
+    expect(kindText(cls({ kind: 'unknown', domestic: true, confidence: '', evidence: [] }))).toBe('未识别')
+    expect(kindText(cls({ kind: 'private', domestic: false }))).toBe('内网')
+  })
+  it('shortens the AS name to its handle and says so when there is no record', () => {
+    expect(asnLine(cls())).toBe('AS45102 · ALIBABA-CN-NET · CN')
+    expect(asnLine(cls({ asn: 0, as_name: '', country: '' }))).toBe('无 ASN 记录')
+    expect(asnLine(cls({ country: '' }))).toBe('AS45102 · ALIBABA-CN-NET')
+  })
+  it('turns evidence codes into words and keeps unknown codes verbatim', () => {
+    expect(evidenceText('asn_vendor:ALIBABA')).toBe('云厂商 AS 名：ALIBABA')
+    expect(evidenceText('asn_name:CENSYS')).toBe('AS 名含：CENSYS')
+    expect(evidenceText('asn_word:DATA_CENTER')).toBe('AS 名含通用词：DATA CENTER')
+    expect(evidenceText('geo:datacenter')).toBe('ip2region 判为机房')
+    expect(evidenceText('future:thing')).toBe('future:thing')
+    expect(classTitle(cls())).toBe('AS45102 · ALIBABA-CN-NET · CN ｜ 把握高 ｜ 云厂商 AS 名：ALIBABA；ip2region 判为机房')
+    expect(classTitle(cls({ kind: 'unknown', confidence: '', evidence: [], asn: 0, as_name: '', country: '' }))).toBe('无 ASN 记录')
+  })
+})
+
+describe('intelNote', () => {
+  const intel = (over: Partial<DefenseIntel> = {}): DefenseIntel => ({
+    loaded: true, fetched_at: ago(5 * 3600_000), rows4: 459684, rows6: 123381, asns: 87466,
+    last_success_at: ago(40 * 60_000), last_error: '', last_error_at: null, failures: 0, fell_back: false, stale: false, ...over,
+  })
+  it('says nothing when the panel could not read the status', () => {
+    expect(intelNote(null, NOW)).toBeNull()
+  })
+  it('warns when nothing has been loaded, with the last failure if there is one', () => {
+    expect(intelNote(intel({ loaded: false, last_success_at: null, fetched_at: null }), NOW)).toMatchObject({ tone: 'warn' })
+    expect(intelNote(intel({ loaded: false, last_error: '数据源返回 HTTP 500' }), NOW)?.text).toContain('HTTP 500')
+  })
+  it('is quiet and shows the size when healthy', () => {
+    const n = intelNote(intel(), NOW)!
+    expect(n.tone).toBe('neutral')
+    expect(n.text).toContain('IPv4 459,684 段')
+    expect(n.text).toContain('87,466 个 AS')
+  })
+  it('warns on fallback, repeated failure and staleness, in that order of importance', () => {
+    expect(intelNote(intel({ fell_back: true, failures: 3 }), NOW)?.text).toContain('退回上一版')
+    expect(intelNote(intel({ failures: 3, last_error: '缩水超过 30%' }), NOW)).toMatchObject({ tone: 'warn', text: expect.stringContaining('缩水超过 30%') })
+    expect(intelNote(intel({ stale: true }), NOW)).toMatchObject({ tone: 'warn', text: expect.stringContaining('48 小时') })
   })
 })

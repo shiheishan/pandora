@@ -26,6 +26,13 @@ describe('mock api · admin node defense', () => {
     expect(o.servers.length).toBeGreaterThan(0)
     // IPv6 来源带 /64
     expect(o.top_sources.some((s) => s.source.includes(':') && s.source.endsWith('/64'))).toBe(true)
+    // 每个来源都带归类；unknown 不带依据与把握，其余带依据
+    for (const s of o.top_sources) {
+      if (s.class.kind === 'unknown') expect(s.class).toMatchObject({ confidence: '', evidence: [], asn: 0 })
+      else expect(s.class.evidence.length).toBeGreaterThan(0)
+    }
+    expect(o.top_sources.map((s) => s.class.kind)).toEqual(expect.arrayContaining(['datacenter', 'scanner', 'unknown']))
+    expect(o.ip_intel).toMatchObject({ loaded: true, failures: 0, fell_back: false, stale: false })
     // 排行从高到低
     const events = o.top_sources.map((s) => s.events)
     expect(events).toEqual([...events].sort((a, b) => b - a))

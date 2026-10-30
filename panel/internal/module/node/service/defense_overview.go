@@ -4,11 +4,13 @@ package service
 
 import (
 	"context"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/aegispanel/aegis/internal/module/node/repo"
+	"github.com/aegispanel/aegis/internal/pkg/ipintel"
 )
 
 const (
@@ -43,6 +45,8 @@ type DefenseOverviewView struct {
 	Hours       []repo.DefenseHourRow
 	Sources     []DefenseSourceView
 	Servers     []repo.DefenseServerRow
+	// Intel 是 IP 情报数据集的状态；读不到时为 nil。
+	Intel *IPIntelStatusView
 }
 
 // DefenseScenarioView 是一个场景的合计。
@@ -63,6 +67,8 @@ type DefenseSourceView struct {
 	FirstSeen   time.Time
 	LastSeen    time.Time
 	ObserveOnly bool
+	// Class 是来源的网络归类（ASN 表 + ip2region）；没有数据时是 unknown。
+	Class ipintel.Class
 }
 
 // DefenseOverview 读最近 hours 小时的防御总览；hours 非法（≤0 或超限）取缺省 / 上限。
@@ -92,10 +98,19 @@ func (s *Service) DefenseOverview(ctx context.Context, hours int) (DefenseOvervi
 				names = append(names, DefenseScenarioName(n))
 			}
 		}
-		v.Sources = append(v.Sources, DefenseSourceView{
+		row := DefenseSourceView{
 			Source: src.Source, Events: src.Events, MaxLevel: int(src.MaxLevel), Scenarios: names, Servers: src.Servers,
 			FirstSeen: src.FirstSeen.UTC(), LastSeen: src.LastSeen.UTC(), ObserveOnly: src.ObserveOnly,
-		})
+			Class: ipintel.Class{Kind: ipintel.KindUnknown},
+		}
+		if ip, err := netip.ParseAddr(strings.TrimSuffix(src.Source, "/64")); err == nil {
+			row.Class = s.ClassifySource(ctx, ip)
+		}
+		v.Sources = append(v.Sources, row)
+	}
+	// 数据集状态读失败不拖垮总览：只是页面上看不到这一块。
+	if st, err := s.IPIntelStatus(ctx); err == nil {
+		v.Intel = &st
 	}
 	return v, nil
 }

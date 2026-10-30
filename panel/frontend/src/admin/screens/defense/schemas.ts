@@ -21,6 +21,24 @@ const scenarioSchema = z.object({ code: z.number().int(), name: z.string(), even
 
 const hourSchema = z.object({ hour: z.string(), events: z.number().int(), sources: z.number().int() })
 
+export const NETWORK_KINDS = ['datacenter', 'scanner', 'education', 'mobile', 'isp', 'private', 'unknown'] as const
+export type NetworkKind = (typeof NETWORK_KINDS)[number]
+
+const classSchema = z.object({
+  kind: z.enum(NETWORK_KINDS),
+  /** unknown 时为空串 */
+  confidence: z.enum(['high', 'medium', 'low', '']),
+  /** 中国大陆（港澳台不算） */
+  domestic: z.boolean(),
+  /** 0 = ASN 表里没有这个地址 */
+  asn: z.number().int(),
+  as_name: z.string(),
+  country: z.string(),
+  /** 稳定短码，如 asn_vendor:ALIBABA、geo:datacenter */
+  evidence: z.array(z.string()),
+})
+export type SourceClass = z.output<typeof classSchema>
+
 const sourceSchema = z.object({
   /** IPv4 原样，IPv6 带 /64 */
   source: z.string(),
@@ -31,7 +49,25 @@ const sourceSchema = z.object({
   first_seen: z.string(),
   last_seen: z.string(),
   observe_only: z.boolean(),
+  class: classSchema,
 })
+
+const intelSchema = z.object({
+  loaded: z.boolean(),
+  fetched_at: z.string().nullable(),
+  rows4: z.number().int(),
+  rows6: z.number().int(),
+  asns: z.number().int(),
+  last_success_at: z.string().nullable(),
+  last_error: z.string(),
+  last_error_at: z.string().nullable(),
+  failures: z.number().int(),
+  /** 生效的数据集读不出来，已退回上一版 */
+  fell_back: z.boolean(),
+  /** 超过 48 小时没有成功更新 */
+  stale: z.boolean(),
+})
+export type DefenseIntel = z.output<typeof intelSchema>
 
 const serverSchema = z.object({
   server_id: z.string(),
@@ -64,6 +100,8 @@ export const overviewResponse = z.object({
   hours: z.array(hourSchema),
   top_sources: z.array(sourceSchema),
   servers: z.array(serverSchema),
+  /** ASN 数据集状态；读不到时为 null */
+  ip_intel: intelSchema.nullable(),
 })
 export type DefenseOverview = z.output<typeof overviewResponse>
 export type DefenseScenario = z.output<typeof scenarioSchema>

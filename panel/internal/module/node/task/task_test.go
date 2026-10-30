@@ -36,6 +36,14 @@ type fakeSvc struct {
 	watches  int
 	watchRet int
 	watchErr error
+
+	intelRefreshes int
+	intelErr       error
+}
+
+func (f *fakeSvc) RefreshIPIntel(_ context.Context) (bool, error) {
+	f.intelRefreshes++
+	return f.intelErr == nil, f.intelErr
 }
 
 func (f *fakeSvc) PurgeRetention(_ context.Context, table string, now time.Time, batch int) (int64, error) {
@@ -98,8 +106,8 @@ func optsOf(p []asynq.Option) (queue string, retry int, unique, timeout time.Dur
 
 func TestPeriodicSchedule(t *testing.T) {
 	ps := New(&fakeSvc{}).Periodic()
-	if len(ps) != 5 {
-		t.Fatalf("periodic: got %d want 5", len(ps))
+	if len(ps) != 6 {
+		t.Fatalf("periodic: got %d want 6", len(ps))
 	}
 	e := ps[0]
 	if e.Type != TypeRetention || e.Cronspec != "44 3 * * *" {
@@ -150,6 +158,32 @@ func TestPeriodicSchedule(t *testing.T) {
 	queue, retry, unique, timeout = optsOf(e.Opts)
 	if queue != "low" || retry != 0 || unique != 50*time.Second || timeout != 30*time.Second {
 		t.Fatalf("upgrade watch opts: queue=%q retry=%d unique=%v timeout=%v", queue, retry, unique, timeout)
+	}
+
+	e = ps[5]
+	if e.Type != TypeIPIntelRefresh || e.Cronspec != "@every 1h" {
+		t.Fatalf("ip intel refresh periodic = %+v", e)
+	}
+	queue, retry, unique, timeout = optsOf(e.Opts)
+	if queue != "low" || retry != 0 || unique != 50*time.Minute || timeout != 5*time.Minute {
+		t.Fatalf("ip intel refresh opts: queue=%q retry=%d unique=%v timeout=%v", queue, retry, unique, timeout)
+	}
+	if unique >= time.Hour {
+		t.Fatalf("unique %v should be < 1h", unique)
+	}
+}
+
+func TestIPIntelRefreshCallsServiceAndWrapsError(t *testing.T) {
+	fp := &fakeSvc{}
+	mod := New(fp)
+	if err := mod.ipIntelRefresh(context.Background(), asynq.NewTask(TypeIPIntelRefresh, nil)); err != nil || fp.intelRefreshes != 1 {
+		t.Fatalf("refresh: err=%v calls=%d", err, fp.intelRefreshes)
+	}
+	sentinel := errors.New("source down")
+	fp = &fakeSvc{intelErr: sentinel}
+	err := New(fp).ipIntelRefresh(context.Background(), asynq.NewTask(TypeIPIntelRefresh, nil))
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("errors.Is: %v", err)
 	}
 }
 

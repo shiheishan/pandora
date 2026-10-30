@@ -2,7 +2,23 @@ import { useState } from 'react'
 import { formatCount, formatDateTime, relativeTime } from '../../../core/format'
 import { Card, QueryView, Segmented, StatStrip, Table, Tag, type TableColumn } from '../../../ui'
 import { useNow } from '../../kit'
-import { hourBars, levelLabel, levelTone, nodeModeLabel, parseEffective, scenarioLabel, serverSync, WINDOWS, LEVELS, MODE_LABEL } from './logic'
+import {
+  asnLine,
+  classTitle,
+  hourBars,
+  intelNote,
+  kindText,
+  kindTone,
+  LEVELS,
+  levelLabel,
+  levelTone,
+  MODE_LABEL,
+  nodeModeLabel,
+  parseEffective,
+  scenarioLabel,
+  serverSync,
+  WINDOWS,
+} from './logic'
 import { useDefenseSettings, useOverview } from './queries'
 import type { DefenseOverview, DefenseScenario, DefenseServer, DefenseSettings, DefenseSource } from './schemas'
 import css from './defense.module.css'
@@ -51,13 +67,26 @@ function OverviewBody({ o, settings }: { o: DefenseOverview; settings: DefenseSe
           <ScenarioTable rows={o.scenarios} />
         </Card>
       </div>
-      <Card title="来源排行" subtitle="按事件数；窗口内认证成功过的来源（多半是真用户）不在此列" flush>
-        <SourceTable rows={o.top_sources} />
-      </Card>
+      <SourceCard o={o} />
       <Card title="节点状态" subtitle={settings ? `面板开关第 ${settings.revision} 版` : undefined} flush>
         <ServerTable rows={o.servers} settings={settings} />
       </Card>
     </>
+  )
+}
+
+function SourceCard({ o }: { o: DefenseOverview }) {
+  const now = useNow()
+  const note = intelNote(o.ip_intel, now)
+  return (
+    <Card
+      title="来源排行"
+      subtitle="按事件数；窗口内认证成功过的来源（多半是真用户）不在此列"
+      flush
+      footer={note && <span className={note.tone === 'warn' ? css.noteWarn : css.noteQuiet}>{note.text}</span>}
+    >
+      <SourceTable rows={o.top_sources} />
+    </Card>
   )
 }
 
@@ -92,7 +121,30 @@ function ScenarioTable({ rows }: { rows: DefenseScenario[] }) {
 }
 
 const sourceColumns: TableColumn<DefenseSource>[] = [
-  { key: 'source', header: '来源', mono: true, render: (r) => r.source },
+  {
+    key: 'source',
+    header: '来源',
+    mono: true,
+    render: (r) => (
+      <>
+        {r.source}
+        <span className={css.mobileKind}>
+          <Tag tone={kindTone(r.class.kind)}>{kindText(r.class)}</Tag>
+        </span>
+      </>
+    ),
+  },
+  {
+    key: 'class',
+    header: '网络',
+    hideOnMobile: true,
+    render: (r) => (
+      <span className={css.net} title={classTitle(r.class)}>
+        <Tag tone={kindTone(r.class.kind)}>{kindText(r.class)}</Tag>
+        <span className={css.netAsn}>{asnLine(r.class)}</span>
+      </span>
+    ),
+  },
   { key: 'level', header: '最高级别', render: (r) => <Tag tone={levelTone(r.max_level)}>{levelLabel(r.max_level)}</Tag> },
   { key: 'events', header: '事件', align: 'right', mono: true, render: (r) => formatCount(r.events) },
   {

@@ -57,14 +57,26 @@ const SCENARIOS: ReadonlyArray<readonly [number, string, number, number]> = [
   [8, 'fallback_abuse', 37, 3],
 ]
 
-const SOURCES: ReadonlyArray<{ source: string; events: number; level: number; scenarios: string[]; servers: number; observe: boolean; lastMin: number }> = [
-  { source: '198.51.100.23', events: 2210, level: 3, scenarios: ['reality_reject', 'multi_port'], servers: 3, observe: false, lastMin: 2 },
-  { source: '203.0.113.88', events: 1544, level: 2, scenarios: ['protocol_garbage', 'tls_garbage'], servers: 2, observe: false, lastMin: 9 },
-  { source: '2001:db8:4a::/64', events: 988, level: 2, scenarios: ['handshake_reset'], servers: 1, observe: false, lastMin: 21 },
-  { source: '192.0.2.171', events: 640, level: 1, scenarios: ['handshake_throttled'], servers: 2, observe: true, lastMin: 44 },
-  { source: '198.51.100.140', events: 417, level: 1, scenarios: ['slow_handshake', 'reality_reject'], servers: 1, observe: true, lastMin: 75 },
-  { source: '203.0.113.9', events: 233, level: 0, scenarios: ['tls_garbage'], servers: 1, observe: true, lastMin: 190 },
-  { source: '192.0.2.250', events: 61, level: 0, scenarios: ['fallback_abuse'], servers: 1, observe: true, lastMin: 640 },
+interface MockClass {
+  kind: string
+  confidence: string
+  domestic: boolean
+  asn: number
+  as_name: string
+  country: string
+  evidence: string[]
+}
+
+const cls = (kind: string, confidence: string, domestic: boolean, asn: number, as_name: string, country: string, evidence: string[]): MockClass => ({ kind, confidence, domestic, asn, as_name, country, evidence })
+
+const SOURCES: ReadonlyArray<{ source: string; events: number; level: number; scenarios: string[]; servers: number; observe: boolean; lastMin: number; cls: MockClass }> = [
+  { source: '198.51.100.23', events: 2210, level: 3, scenarios: ['reality_reject', 'multi_port'], servers: 3, observe: false, lastMin: 2, cls: cls('datacenter', 'high', true, 45102, 'ALIBABA-CN-NET Alibaba US Technology Co., Ltd.', 'CN', ['asn_vendor:ALIBABA', 'geo:datacenter']) },
+  { source: '203.0.113.88', events: 1544, level: 2, scenarios: ['protocol_garbage', 'tls_garbage'], servers: 2, observe: false, lastMin: 9, cls: cls('datacenter', 'medium', true, 136958, 'UNICOM-GUANGZHOU-IDC China Unicom Guangdong IP network', 'CN', ['asn_word:IDC']) },
+  { source: '2001:db8:4a::/64', events: 988, level: 2, scenarios: ['handshake_reset'], servers: 1, observe: false, lastMin: 21, cls: cls('scanner', 'high', false, 398324, 'CENSYS-ARIN-01', 'US', ['asn_name:CENSYS']) },
+  { source: '192.0.2.171', events: 640, level: 1, scenarios: ['handshake_throttled'], servers: 2, observe: true, lastMin: 44, cls: cls('datacenter', 'high', false, 16509, 'AMAZON-02', 'US', ['asn_vendor:AMAZON']) },
+  { source: '198.51.100.140', events: 417, level: 1, scenarios: ['slow_handshake', 'reality_reject'], servers: 1, observe: true, lastMin: 75, cls: cls('isp', 'medium', true, 4134, 'CHINANET-BACKBONE No.31,Jin-rong Street', 'CN', ['asn_name:CHINANET']) },
+  { source: '203.0.113.9', events: 233, level: 0, scenarios: ['tls_garbage'], servers: 1, observe: true, lastMin: 190, cls: cls('mobile', 'medium', true, 56046, 'CMNET-JIANGSU-AP China Mobile communications corporation', 'CN', ['asn_name:CMNET']) },
+  { source: '192.0.2.250', events: 61, level: 0, scenarios: ['fallback_abuse'], servers: 1, observe: true, lastMin: 640, cls: cls('unknown', '', false, 0, '', '', []) },
 ]
 
 function overview(hours: number) {
@@ -105,8 +117,22 @@ function overview(hours: number) {
       first_seen: new Date(now - (s.lastMin + 300) * 60_000).toISOString(),
       last_seen: new Date(now - s.lastMin * 60_000).toISOString(),
       observe_only: s.observe,
+      class: s.cls,
     })),
     servers: serverRows(now),
+    ip_intel: {
+      loaded: true,
+      fetched_at: new Date(now - 5 * 3600_000).toISOString(),
+      rows4: 459684,
+      rows6: 123381,
+      asns: 87466,
+      last_success_at: new Date(now - 40 * 60_000).toISOString(),
+      last_error: '',
+      last_error_at: null,
+      failures: 0,
+      fell_back: false,
+      stale: false,
+    },
   }
 }
 

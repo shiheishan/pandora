@@ -144,3 +144,42 @@
   font-size: var(--fs-caption);
   line-height: 1.6;
 }
+
+/* 来源排行里的「网络」列：类别标签 + ASN 一行小字 */
+.net {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.netAsn {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-caption);
+}
+
+/* 卡片底栏里的数据集状态：正常是灰字，需要人看一眼时用警示色 */
+.noteQuiet {
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+  line-height: 1.6;
+}
+
+.noteWarn {
+  color: var(--warn);
+  font-size: var(--fs-caption);
+  line-height: 1.6;
+}
+
+/* 窄屏隐藏「网络」列后，把类别标签挂在来源地址下面 */
+.mobileKind {
+  display: none;
+}
+
+@media (max-width: 639px) {
+  .mobileKind {
+    display: block;
+    margin-top: 4px;
+  }
+}

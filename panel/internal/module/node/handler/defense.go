@@ -46,15 +46,43 @@ type defenseHourDTO struct {
 	Sources int64     `json:"sources"`
 }
 
+// defenseClassDTO 是来源的网络归类：kind 为 datacenter / scanner / education / mobile / isp / private / unknown；
+// confidence 在 unknown 时为空串；evidence 是稳定的短码（如 asn_vendor:ALIBABA、geo:datacenter）；asn 为 0 表示 ASN 表里没有。
+type defenseClassDTO struct {
+	Kind       string   `json:"kind"`
+	Confidence string   `json:"confidence"`
+	Domestic   bool     `json:"domestic"`
+	ASN        uint32   `json:"asn"`
+	ASName     string   `json:"as_name"`
+	Country    string   `json:"country"`
+	Evidence   []string `json:"evidence"`
+}
+
 type defenseSourceDTO struct {
-	Source      string    `json:"source"`
-	Events      int64     `json:"events"`
-	MaxLevel    int       `json:"max_level"`
-	Scenarios   []string  `json:"scenarios"`
-	Servers     int64     `json:"servers"`
-	FirstSeen   time.Time `json:"first_seen"`
-	LastSeen    time.Time `json:"last_seen"`
-	ObserveOnly bool      `json:"observe_only"`
+	Source      string          `json:"source"`
+	Events      int64           `json:"events"`
+	MaxLevel    int             `json:"max_level"`
+	Scenarios   []string        `json:"scenarios"`
+	Servers     int64           `json:"servers"`
+	FirstSeen   time.Time       `json:"first_seen"`
+	LastSeen    time.Time       `json:"last_seen"`
+	ObserveOnly bool            `json:"observe_only"`
+	Class       defenseClassDTO `json:"class"`
+}
+
+// defenseIntelDTO 是 IP 情报数据集（ASN 表）的状态；还没拉到过数据时 loaded 为假，其余时间字段为 null。
+type defenseIntelDTO struct {
+	Loaded        bool       `json:"loaded"`
+	FetchedAt     *time.Time `json:"fetched_at"`
+	Rows4         int        `json:"rows4"`
+	Rows6         int        `json:"rows6"`
+	ASNs          int        `json:"asns"`
+	LastSuccessAt *time.Time `json:"last_success_at"`
+	LastError     string     `json:"last_error"`
+	LastErrorAt   *time.Time `json:"last_error_at"`
+	Failures      int        `json:"failures"`
+	FellBack      bool       `json:"fell_back"`
+	Stale         bool       `json:"stale"`
 }
 
 type defenseServerDTO struct {
@@ -87,6 +115,8 @@ type defenseOverviewResponse struct {
 	Hours       []defenseHourDTO     `json:"hours"`
 	TopSources  []defenseSourceDTO   `json:"top_sources"`
 	Servers     []defenseServerDTO   `json:"servers"`
+	// ip_intel 是 ASN 数据集的状态；读不到时为 null（前端不显示这一块）。
+	IPIntel *defenseIntelDTO `json:"ip_intel"`
 }
 
 // defenseOverview 返回最近 hours 小时的防御总览（GET /v1/node-defense/overview?hours=，缺省 24，上限 720）。
@@ -101,6 +131,14 @@ func (h *Handler) defenseOverview(c *gin.Context) {
 		return
 	}
 	httpx.OK(c, defenseOverviewFrom(v))
+}
+
+func utcPtr(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC()
+	return &u
 }
 
 func defenseOverviewFrom(v service.DefenseOverviewView) defenseOverviewResponse {
@@ -133,10 +171,25 @@ func defenseOverviewFrom(v service.DefenseOverviewView) defenseOverviewResponse 
 		if scenarios == nil {
 			scenarios = []string{}
 		}
+		evidence := s.Class.Evidence
+		if evidence == nil {
+			evidence = []string{}
+		}
 		out.TopSources = append(out.TopSources, defenseSourceDTO{
 			Source: src, Events: s.Events, MaxLevel: s.MaxLevel, Scenarios: scenarios, Servers: s.Servers,
 			FirstSeen: s.FirstSeen, LastSeen: s.LastSeen, ObserveOnly: s.ObserveOnly,
+			Class: defenseClassDTO{
+				Kind: string(s.Class.Kind), Confidence: string(s.Class.Confidence), Domestic: s.Class.Domestic,
+				ASN: s.Class.ASN, ASName: s.Class.ASName, Country: s.Class.Country, Evidence: evidence,
+			},
 		})
+	}
+	if in := v.Intel; in != nil {
+		out.IPIntel = &defenseIntelDTO{
+			Loaded: in.Loaded, FetchedAt: utcPtr(in.FetchedAt), Rows4: in.Rows4, Rows6: in.Rows6, ASNs: in.ASNs,
+			LastSuccessAt: utcPtr(in.LastSuccessAt), LastError: in.LastError, LastErrorAt: utcPtr(in.LastErrorAt),
+			Failures: in.Failures, FellBack: in.FellBack, Stale: in.Stale,
+		}
 	}
 	for _, sv := range v.Servers {
 		out.Servers = append(out.Servers, defenseServerDTO{

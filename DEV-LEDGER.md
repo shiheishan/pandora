@@ -228,3 +228,6 @@
 ### V-17 补充（防御开关与后台页，2026-10-30，未部署）待验证
 位置 `panel/db/migrations/00072_node_defense_settings.sql`、`panel/internal/module/node/{handler/defense.go,service/defense_settings.go,service/defense_overview.go,service/session_defense.go}`、`pdnd/kernel/defense_panel.go`、前端 `panel/frontend/src/admin/screens/defense/`，规则写在 `.claude/rules/pdnd-node-panel.md`「防御开关」。已验证：panel 全量、pdnd `-race` 全量、14 个开关路径变异体全杀死、前端 eslint/tsc/knip 绿，桌面与窄屏真实渲染截图检查过（mock 后端）。**待验证（全部功能做完后统一）**：真面板 + 真节点上改开关到节点生效的延迟（配置纪元轮次）；开关改成 off/monitor 后在真实扫描流量下的行为切换；多面板共用一个节点时取最保守档位；`vitest` 里既有的 5 个失败（`mock-portal-wording` 4 个是 Windows 路径拼成 `C:\C:\`，`marketing.test.ts` 的优惠券日期用例写死了 2026-10 月份）不是本次引入，没动。
 
+### V-17 补充（IP 情报与来源分类，2026-10-30，未部署）待验证
+位置 `panel/internal/pkg/ipintel/`、`panel/db/migrations/00073_ip_intel.sql`、`panel/internal/module/node/{service/ip_intel.go,repo/ip_intel.go,task/task.go}`，规则写在 `.claude/rules/module-node.md`「IP 情报」，选型数据在 `docs/node-defense/RESEARCH.md`。已验证：panel 全量、`ipintel` 真实数据冒烟、36 个变异体全杀死、前端 eslint/tsc/knip 绿、桌面与窄屏截图检查过。**待验证（全部功能做完后统一）**：生产面板能否出网到 iptoasn.com（出不去则所有来源 unknown，页面底栏会提示）；首次拉取与每小时拉取在生产库上的耗时与库体积（每个来源两份 9 MB 的 bytea）；多进程（web + worker）各自常驻约 22 MB 的表；DEF-305 回放里「认证成功来源落在国内机房」的真实比例与 ip2region 一致率；`db-roles_pg18_test.sh` 在新迁移后的收权结果。
+

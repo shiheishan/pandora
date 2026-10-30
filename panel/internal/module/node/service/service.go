@@ -72,6 +72,9 @@ type Service struct {
 
 	geo *geoip.Resolver
 
+	// intel 是 IP 情报（ASN 表）的运行态与拉取配置（ip_intel.go），零值可用
+	intel ipIntelRT
+
 	// rt 实时推送（realtime.go 的 UseRealtime）；nil 时不推
 	rt *realtime.Publisher
 

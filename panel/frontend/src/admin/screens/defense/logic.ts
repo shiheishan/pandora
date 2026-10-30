@@ -1,5 +1,6 @@
+import { formatCount, relativeTime } from '../../../core/format'
 import type { TagTone } from '../../../ui'
-import { DEFENSE_MODES, type DefenseHour, type DefenseMode, type DefenseServer, type DefenseSettings } from './schemas'
+import { DEFENSE_MODES, type DefenseHour, type DefenseIntel, type DefenseMode, type DefenseServer, type DefenseSettings, type NetworkKind, type SourceClass } from './schemas'
 
 // ---------------------------------------------------------------------------
 // 开关
@@ -198,3 +199,88 @@ export function hourBars(hours: readonly DefenseHour[], windowHours: number, gen
 }
 
 export const nodeModeLabel = (mode: string): string => (DEFENSE_MODES as readonly string[]).includes(mode) ? MODE_LABEL[mode as DefenseMode] : mode || '—'
+
+// ---------------------------------------------------------------------------
+// 来源归类（ASN 表 + ip2region）
+// ---------------------------------------------------------------------------
+export const KIND_LABEL: Readonly<Record<NetworkKind, string>> = {
+  datacenter: '机房',
+  scanner: '扫描器',
+  education: '教育网',
+  mobile: '移动网络',
+  isp: '运营商',
+  private: '内网',
+  unknown: '未识别',
+}
+
+/** 只有机房和扫描器会被策略处置，所以只有它们醒目；其余一律中性 */
+export function kindTone(kind: NetworkKind): TagTone {
+  if (kind === 'scanner') return 'danger'
+  if (kind === 'datacenter') return 'warn'
+  return 'neutral'
+}
+
+const CONFIDENCE_LABEL: Readonly<Record<string, string>> = { high: '高', medium: '中', low: '低' }
+
+/** 「机房 · 国内」这样的标签文字；未识别不写把握 */
+export function kindText(c: SourceClass): string {
+  const base = KIND_LABEL[c.kind]
+  if (c.kind === 'unknown' || c.kind === 'private') return base
+  return c.domestic ? `${base} · 国内` : base
+}
+
+export function confidenceText(c: SourceClass): string {
+  return c.confidence === '' ? '' : `把握${CONFIDENCE_LABEL[c.confidence] ?? c.confidence}`
+}
+
+/** 「AS45102 ALIBABA-CN-NET · CN」；ASN 表里没有就写「无 ASN 记录」 */
+export function asnLine(c: SourceClass): string {
+  if (c.asn === 0) return '无 ASN 记录'
+  const name = c.as_name.split(' ')[0] ?? ''
+  return [`AS${c.asn}`, name, c.country].filter((p) => p !== '').join(' · ')
+}
+
+const EVIDENCE_LABEL: ReadonlyArray<readonly [string, string]> = [
+  ['asn_vendor:', '云厂商 AS 名：'],
+  ['asn_name:', 'AS 名含：'],
+  ['asn_word:', 'AS 名含通用词：'],
+]
+
+/** 把依据短码写成人话，悬停时给运维看「为什么这么判」 */
+export function evidenceText(code: string): string {
+  if (code.startsWith('geo:')) return `ip2region 判为${KIND_LABEL[code.slice(4) as NetworkKind] ?? code.slice(4)}`
+  for (const [prefix, label] of EVIDENCE_LABEL) if (code.startsWith(prefix)) return label + code.slice(prefix.length).replace('_', ' ')
+  return code
+}
+
+export function classTitle(c: SourceClass): string {
+  const why = c.evidence.map(evidenceText).join('；')
+  return [asnLine(c), confidenceText(c), why].filter((p) => p !== '').join(' ｜ ')
+}
+
+// ---------------------------------------------------------------------------
+// ASN 数据集状态
+// ---------------------------------------------------------------------------
+export interface IntelNote {
+  /** warn = 需要人看一眼；neutral = 一切正常，只是告知 */
+  tone: 'warn' | 'neutral'
+  text: string
+}
+
+export function intelNote(intel: DefenseIntel | null, now: Date): IntelNote | null {
+  if (intel === null) return null
+  const ago = (iso: string | null) => (iso === null ? '' : relativeTime(iso, now))
+  if (!intel.loaded) {
+    return {
+      tone: 'warn',
+      text: intel.last_error ? `还没有 ASN 数据，来源暂时无法归类。最近一次拉取失败：${intel.last_error}` : '还没有 ASN 数据，来源暂时无法归类；定时任务每小时拉取一次，第一次成功后这里会显示规模。',
+    }
+  }
+  const size = `ASN 数据 IPv4 ${formatCount(intel.rows4)} 段 · IPv6 ${formatCount(intel.rows6)} 段 · ${formatCount(intel.asns)} 个 AS`
+  if (intel.fell_back) return { tone: 'warn', text: `${size}。生效的数据集读不出来，已退回上一版，请检查数据库里的 ip_intel_datasets。` }
+  if (intel.failures > 0) {
+    return { tone: 'warn', text: `${size}。最近 ${intel.failures} 次更新失败，仍在使用旧数据：${intel.last_error}` }
+  }
+  if (intel.stale) return { tone: 'warn', text: `${size}。已超过 48 小时没有成功更新（上次成功 ${ago(intel.last_success_at)}前）。` }
+  return { tone: 'neutral', text: `${size} · 上次更新 ${ago(intel.last_success_at ?? intel.fetched_at)}前` }
+}
