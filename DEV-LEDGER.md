@@ -114,6 +114,13 @@
   **未测**：瘦身与完整版的数据面 A/B 闸门（理论相同，没跑）；小内存真机（512 MB 以下）上的实际收益；瘦身节点经面板在线升级变回完整版的真实路径；管理页对「节点是瘦身版」没有任何提示（只有面板日志里的 WARN）；
   节点端拒绝时管理页显示的原因文案（依赖现有 `dns_config_invalid` 的文案，详情是英文）；`.github` 里新加的两处 CI 步骤只在本机按同样命令跑过，没在 GitHub Actions 上跑过。
 
+- **V-14 部署后的功能冒烟（2026-10-30，只读 + 本机真客户端，没有压测）**。
+  本机（WSL，`--no-naive` 构建，因 cronet-go 离线缓存里没有）订阅 E2E：真 mihomo v1.19.32 连 vless+TLS+h2、vless+REALITY+h2、vmess+TLS+h2 通过；真 sing-box 连 trojan+TLS+h2、vless+TLS+h2、vless+REALITY+h2、vmess+TLS+h2、anytls、anytls-reality 全部 CONNECT-OK（56 个夹具渲染与下发 0 拒绝）。
+  线上只读：面板两个就绪探针 ok，serve.log 无 ERROR，两个服务 active；香港节点 `2026.10.30-722a8980` active，会话已建立。
+  对账（奥地利库，近 24 小时）：`node_traffic_reports` 747 条合计上行 192277392、下行 5492911390，与 `node_traffic_hourly`、`node_user_traffic_hourly` 的小时汇总逐字节相等；这批数据大部分是部署前旧版本节点上报的。
+  **未测**：新面板 + 新节点之后的真实流量入账——节点 06:26 UTC 重启后线上没有任何真用户流量（最后一条上报是 05:17 +01:00），所以新版本下的字节对账还没有数据；要验证需要真客户端经线上节点跑一小段流量（需用户自己连一下，或授权建一个测试订阅）。h2 / AnyTLS-REALITY 只在本机 E2E 过，没有经线上节点真连。
+  `sube2e.sh` 经 Git Bash 调 WSL 时环境变量默认不传，要 `WSLENV=SUBE2E_ARGS:SUBE2E_TAIL`，否则 `--only` 会被悄悄忽略、跑默认四例。
+
 ### 功能层欠账（与性能无关，同批验证）
 - 新增的 5 家 DNS 厂商没有真实厂商 API 联调；Surge、Quantumult X 真客户端行为没验证（QX 的 REALITY 参数尤其）；h2 没有 Xray 交叉验证（Xray 已删）；mihomo 的 trojan-h2 与 anytls-reality 不支持（Clash 订阅里跳过）；UDP / XUDP 经线上节点没测；`interop_mihomo` / `interop_external` 标签的用例只在 CI 跑；前端 vitest 有 4 个 Windows 才有的老失败；`certs TestManagerRenewsWithReplaces` 在满载全量跑时偶发失败过一次。
 
