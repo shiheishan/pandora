@@ -79,6 +79,9 @@ type Service struct {
 	// obsStarted 记「认证来源的观察起点」已落库，之后的在线上报不再重复写（defense_replay.go）
 	obsStarted atomic.Bool
 
+	// logins 是面板侧的登录佐证（defense_profile.go 的 UseLoginCorroboration）
+	logins LoginCorroboration
+
 	// rt 实时推送（realtime.go 的 UseRealtime）；nil 时不推
 	rt *realtime.Publisher
 

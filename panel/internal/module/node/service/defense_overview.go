@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/aegispanel/aegis/internal/module/node/repo"
+	"github.com/aegispanel/aegis/internal/pkg/defprofile"
 	"github.com/aegispanel/aegis/internal/pkg/ipintel"
 )
 
@@ -69,6 +70,8 @@ type DefenseSourceView struct {
 	ObserveOnly bool
 	// Class 是来源的网络归类（ASN 表 + ip2region）；没有数据时是 unknown。
 	Class ipintel.Class
+	// Risk 是来源画像（评分 + 证据，仅建议）；读不到数据时为 nil。
+	Risk *defprofile.Result
 }
 
 // DefenseOverview 读最近 hours 小时的防御总览；hours 非法（≤0 或超限）取缺省 / 上限。
@@ -107,6 +110,18 @@ func (s *Service) DefenseOverview(ctx context.Context, hours int) (DefenseOvervi
 			row.Class = s.ClassifySource(ctx, ip)
 		}
 		v.Sources = append(v.Sources, row)
+	}
+	if len(v.Sources) > 0 {
+		raw := make([]string, len(v.Sources))
+		for i, r := range v.Sources {
+			raw[i] = r.Source
+		}
+		profiles := s.ProfileSources(ctx, raw)
+		for i := range v.Sources {
+			if p, ok := profiles[v.Sources[i].Source]; ok {
+				v.Sources[i].Risk = &p
+			}
+		}
 	}
 	// 数据集状态读失败不拖垮总览：只是页面上看不到这一块。
 	if st, err := s.IPIntelStatus(ctx); err == nil {

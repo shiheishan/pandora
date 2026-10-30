@@ -1,6 +1,6 @@
 import { formatCount, relativeTime } from '../../../core/format'
 import type { TagTone } from '../../../ui'
-import { DEFENSE_MODES, type DefenseHour, type DefenseIntel, type DefenseMode, type DefenseServer, type DefenseSettings, type NetworkKind, type SourceClass } from './schemas'
+import { DEFENSE_MODES, type DefenseHour, type DefenseIntel, type DefenseMode, type DefenseServer, type DefenseSettings, type NetworkKind, type RiskBand, type RiskEvidence, type SourceClass, type SourceRisk } from './schemas'
 
 // ---------------------------------------------------------------------------
 // 开关
@@ -283,4 +283,29 @@ export function intelNote(intel: DefenseIntel | null, now: Date): IntelNote | nu
   }
   if (intel.stale) return { tone: 'warn', text: `${size}。已超过 48 小时没有成功更新（上次成功 ${ago(intel.last_success_at)}前）。` }
   return { tone: 'neutral', text: `${size} · 上次更新 ${ago(intel.last_success_at ?? intel.fetched_at)}前` }
+}
+
+// ---------------------------------------------------------------------------
+// 来源画像（评分 + 证据）
+// ---------------------------------------------------------------------------
+export const BAND_LABEL: Readonly<Record<RiskBand, string>> = { low: '低', watch: '留意', elevated: '偏高', high: '高', severe: '极高' }
+
+export function riskTone(band: RiskBand): TagTone {
+  if (band === 'severe' || band === 'high') return 'danger'
+  if (band === 'elevated') return 'warn'
+  return 'neutral'
+}
+
+export const riskText = (r: SourceRisk): string => `${r.score} · ${BAND_LABEL[r.band]}`
+
+/** 证据一行：「+35 同一来源碰了本机多个端口」「−60 最近 30 天在节点上认证成功过」；0 分的只是说明，不带符号 */
+export function evidenceLine(e: RiskEvidence): string {
+  const sign = e.points > 0 ? `+${e.points}` : e.points < 0 ? `−${-e.points}` : '0'
+  return `${sign} ${e.detail}`
+}
+
+/** 加分的在前（分高的在前），降分的在后，0 分说明最后 */
+export function sortedEvidence(r: SourceRisk): RiskEvidence[] {
+  const rank = (e: RiskEvidence) => (e.points > 0 ? 0 : e.points < 0 ? 1 : 2)
+  return [...r.evidence].sort((a, b) => rank(a) - rank(b) || Math.abs(b.points) - Math.abs(a.points) || a.code.localeCompare(b.code))
 }

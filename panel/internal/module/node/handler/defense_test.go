@@ -14,6 +14,7 @@ import (
 
 	"github.com/aegispanel/aegis/internal/module/node/repo"
 	"github.com/aegispanel/aegis/internal/module/node/service"
+	"github.com/aegispanel/aegis/internal/pkg/defprofile"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/httpx"
 	"github.com/aegispanel/aegis/internal/pkg/ipintel"
@@ -189,8 +190,38 @@ func TestDefenseOverviewShape(t *testing.T) {
 		"throttled_handshakes", "refused_fallbacks", "tarpitted", "udp_observed", "would_degrade", "would_tarpit",
 		"degraded_events", "panics", "dropped_buckets", "effective_levels", "applied_revision")
 	src := m["top_sources"].([]any)[0].(map[string]any)
-	poolExpectKeys(t, poolSortedKeys(src), "source", "events", "max_level", "scenarios", "servers", "first_seen", "last_seen", "observe_only", "class")
+	poolExpectKeys(t, poolSortedKeys(src), "source", "events", "max_level", "scenarios", "servers", "first_seen", "last_seen", "observe_only", "class", "risk")
 	tot := m["totals"].(map[string]any)
 	poolExpectKeys(t, poolSortedKeys(tot), "events", "sources", "authenticated_events", "authenticated_sources",
 		"observe_only_events", "level1_sources", "level2_sources", "level3_sources")
+}
+
+func TestDefenseSourceRiskShape(t *testing.T) {
+	at := time.Date(2026, 10, 12, 8, 0, 0, 0, time.UTC)
+	resp := defenseOverviewFrom(service.DefenseOverviewView{WindowHours: 24, GeneratedAt: at, Sources: []service.DefenseSourceView{
+		{Source: "203.0.113.7", FirstSeen: at, LastSeen: at, Risk: &defprofile.Result{
+			Score: 72, Band: defprofile.BandHigh,
+			Evidence: []defprofile.Evidence{{Code: "multi_port", Points: 35, Detail: "同一来源碰了本机多个端口"}, {Code: "panel_login", Points: -30, Detail: "1 个账号登录过"}},
+		}},
+		{Source: "203.0.113.8", FirstSeen: at, LastSeen: at},
+		{Source: "203.0.113.9", FirstSeen: at, LastSeen: at, Risk: &defprofile.Result{Band: defprofile.BandLow}},
+	}})
+	_, m := poolJSONKeys(t, resp)
+	rows := m["top_sources"].([]any)
+	risk := rows[0].(map[string]any)["risk"].(map[string]any)
+	poolExpectKeys(t, poolSortedKeys(risk), "score", "band", "evidence")
+	ev := risk["evidence"].([]any)
+	if risk["score"].(float64) != 72 || risk["band"] != "high" || len(ev) != 2 {
+		t.Fatalf("risk %v", risk)
+	}
+	poolExpectKeys(t, poolSortedKeys(ev[1].(map[string]any)), "code", "points", "detail")
+	if ev[1].(map[string]any)["points"].(float64) != -30 {
+		t.Fatalf("降低风险的证据 points 应为负：%v", ev[1])
+	}
+	if rows[1].(map[string]any)["risk"] != nil {
+		t.Fatal("读不到画像时 risk 应是 null")
+	}
+	if arr, ok := rows[2].(map[string]any)["risk"].(map[string]any)["evidence"].([]any); !ok || len(arr) != 0 {
+		t.Fatal("没有证据时 evidence 应是 []，不是 null")
+	}
 }

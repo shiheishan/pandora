@@ -69,6 +69,21 @@ type defenseSourceDTO struct {
 	LastSeen    time.Time       `json:"last_seen"`
 	ObserveOnly bool            `json:"observe_only"`
 	Class       defenseClassDTO `json:"class"`
+	// risk 是来源画像（评分 + 证据，仅建议）；读不到时为 null。
+	Risk *defenseRiskDTO `json:"risk"`
+}
+
+type defenseEvidenceDTO struct {
+	Code   string `json:"code"`
+	Points int    `json:"points"`
+	Detail string `json:"detail"`
+}
+
+// defenseRiskDTO：score 0–100；band 为 low / watch / elevated / high / severe；evidence 的 points 为负表示降低风险。
+type defenseRiskDTO struct {
+	Score    int                  `json:"score"`
+	Band     string               `json:"band"`
+	Evidence []defenseEvidenceDTO `json:"evidence"`
 }
 
 // defenseIntelDTO 是 IP 情报数据集（ASN 表）的状态；还没拉到过数据时 loaded 为假，其余时间字段为 null。
@@ -176,9 +191,16 @@ func defenseOverviewFrom(v service.DefenseOverviewView) defenseOverviewResponse 
 		if evidence == nil {
 			evidence = []string{}
 		}
+		var risk *defenseRiskDTO
+		if s.Risk != nil {
+			risk = &defenseRiskDTO{Score: s.Risk.Score, Band: string(s.Risk.Band), Evidence: make([]defenseEvidenceDTO, 0, len(s.Risk.Evidence))}
+			for _, e := range s.Risk.Evidence {
+				risk.Evidence = append(risk.Evidence, defenseEvidenceDTO{Code: e.Code, Points: e.Points, Detail: e.Detail})
+			}
+		}
 		out.TopSources = append(out.TopSources, defenseSourceDTO{
 			Source: src, Events: s.Events, MaxLevel: s.MaxLevel, Scenarios: scenarios, Servers: s.Servers,
-			FirstSeen: s.FirstSeen, LastSeen: s.LastSeen, ObserveOnly: s.ObserveOnly,
+			FirstSeen: s.FirstSeen, LastSeen: s.LastSeen, ObserveOnly: s.ObserveOnly, Risk: risk,
 			Class: defenseClassDTO{
 				Kind: string(s.Class.Kind), Confidence: string(s.Class.Confidence), Domestic: s.Class.Domestic,
 				ASN: s.Class.ASN, ASName: s.Class.ASName, Country: s.Class.Country, Evidence: evidence,

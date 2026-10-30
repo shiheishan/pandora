@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { asnLine, barSpanHours, changeLines, classTitle, evidenceText, intelNote, kindText, kindTone, effectiveMode, formOf, hourBars, levelLabel, parseEffective, scenarioLabel, serverSync, STALE_MS, weakens, type SettingsForm } from './logic'
-import type { DefenseIntel, DefenseServer, DefenseSettings, SourceClass } from './schemas'
+import { evidenceLine, riskText, riskTone, sortedEvidence, asnLine, barSpanHours, changeLines, classTitle, evidenceText, intelNote, kindText, kindTone, effectiveMode, formOf, hourBars, levelLabel, parseEffective, scenarioLabel, serverSync, STALE_MS, weakens, type SettingsForm } from './logic'
+import type { DefenseIntel, DefenseServer, DefenseSettings, SourceClass, SourceRisk } from './schemas'
 
 const NOW = new Date('2026-10-30T12:00:00Z')
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString()
@@ -181,5 +181,36 @@ describe('intelNote', () => {
     expect(intelNote(intel({ fell_back: true, failures: 3 }), NOW)?.text).toContain('退回上一版')
     expect(intelNote(intel({ failures: 3, last_error: '缩水超过 30%' }), NOW)).toMatchObject({ tone: 'warn', text: expect.stringContaining('缩水超过 30%') })
     expect(intelNote(intel({ stale: true }), NOW)).toMatchObject({ tone: 'warn', text: expect.stringContaining('48 小时') })
+  })
+})
+
+describe('source risk wording', () => {
+  const risk = (over: Partial<SourceRisk> = {}): SourceRisk => ({ score: 72, band: 'high', evidence: [], ...over })
+  it('maps bands to tone and label, and prints score with the band', () => {
+    expect(riskTone('severe')).toBe('danger')
+    expect(riskTone('high')).toBe('danger')
+    expect(riskTone('elevated')).toBe('warn')
+    expect(riskTone('watch')).toBe('neutral')
+    expect(riskTone('low')).toBe('neutral')
+    expect(riskText(risk())).toBe('72 · 高')
+    expect(riskText(risk({ score: 0, band: 'low' }))).toBe('0 · 低')
+  })
+  it('prints signed evidence lines with a real minus sign and no sign for zero', () => {
+    expect(evidenceLine({ code: 'a', points: 35, detail: '同一来源碰了本机多个端口' })).toBe('+35 同一来源碰了本机多个端口')
+    expect(evidenceLine({ code: 'b', points: -60, detail: '认证成功过' })).toBe('−60 认证成功过')
+    expect(evidenceLine({ code: 'c', points: 0, detail: '共享出口' })).toBe('0 共享出口')
+  })
+  it('puts additions first (biggest first), then reductions, then explanations', () => {
+    const r = risk({
+      evidence: [
+        { code: 'z', points: 0, detail: 'z' },
+        { code: 'down', points: -30, detail: 'd' },
+        { code: 'small', points: 5, detail: 's' },
+        { code: 'big', points: 35, detail: 'b' },
+        { code: 'down2', points: -60, detail: 'd2' },
+      ],
+    })
+    expect(sortedEvidence(r).map((e) => e.code)).toEqual(['big', 'small', 'down2', 'down', 'z'])
+    expect(r.evidence.map((e) => e.code)[0]).toBe('z') // 不改原数组
   })
 })

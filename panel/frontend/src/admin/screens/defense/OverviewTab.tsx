@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { formatCount, formatDateTime, relativeTime } from '../../../core/format'
-import { Card, QueryView, Segmented, StatStrip, Table, Tag, type TableColumn } from '../../../ui'
+import { Card, Modal, QueryView, Segmented, StatStrip, Table, Tag, type TableColumn } from '../../../ui'
 import { useNow } from '../../kit'
 import {
   asnLine,
   classTitle,
+  evidenceLine,
   hourBars,
   intelNote,
   kindText,
@@ -15,8 +16,11 @@ import {
   MODE_LABEL,
   nodeModeLabel,
   parseEffective,
+  riskText,
+  riskTone,
   scenarioLabel,
   serverSync,
+  sortedEvidence,
   WINDOWS,
 } from './logic'
 import { useDefenseSettings, useOverview } from './queries'
@@ -78,6 +82,7 @@ function OverviewBody({ o, settings }: { o: DefenseOverview; settings: DefenseSe
 function SourceCard({ o }: { o: DefenseOverview }) {
   const now = useNow()
   const note = intelNote(o.ip_intel, now)
+  const [picked, setPicked] = useState<DefenseSource | null>(null)
   return (
     <Card
       title="来源排行"
@@ -85,7 +90,8 @@ function SourceCard({ o }: { o: DefenseOverview }) {
       flush
       footer={note && <span className={note.tone === 'warn' ? css.noteWarn : css.noteQuiet}>{note.text}</span>}
     >
-      <SourceTable rows={o.top_sources} />
+      <SourceTable rows={o.top_sources} onPick={setPicked} />
+      <SourceDetail source={picked} onClose={() => setPicked(null)} />
     </Card>
   )
 }
@@ -130,6 +136,12 @@ const sourceColumns: TableColumn<DefenseSource>[] = [
         {r.source}
         <span className={css.mobileKind}>
           <Tag tone={kindTone(r.class.kind)}>{kindText(r.class)}</Tag>
+          {r.risk && (
+            <>
+              {' '}
+              <Tag tone={riskTone(r.risk.band)}>风险 {riskText(r.risk)}</Tag>
+            </>
+          )}
         </span>
       </>
     ),
@@ -145,6 +157,12 @@ const sourceColumns: TableColumn<DefenseSource>[] = [
       </span>
     ),
   },
+  {
+    key: 'risk',
+    header: '风险',
+    hideOnMobile: true,
+    render: (r) => (r.risk ? <Tag tone={riskTone(r.risk.band)}>{riskText(r.risk)}</Tag> : '—'),
+  },
   { key: 'level', header: '最高级别', render: (r) => <Tag tone={levelTone(r.max_level)}>{levelLabel(r.max_level)}</Tag> },
   { key: 'events', header: '事件', align: 'right', mono: true, render: (r) => formatCount(r.events) },
   {
@@ -154,12 +172,40 @@ const sourceColumns: TableColumn<DefenseSource>[] = [
     render: (r) => (r.scenarios.length ? r.scenarios.map(scenarioLabel).join('、') : '—'),
   },
   { key: 'servers', header: '节点数', align: 'right', hideOnMobile: true, mono: true, render: (r) => r.servers },
-  { key: 'last', header: '最近', render: (r) => relativeTime(r.last_seen) },
+  { key: 'last', header: '最近', render: (r) => <span className={css.nowrapWide}>{relativeTime(r.last_seen)}</span> },
   { key: 'mode', header: '性质', hideOnMobile: true, render: (r) => (r.observe_only ? <Tag tone="neutral">仅观察</Tag> : <Tag tone="outline">已处置</Tag>) },
 ]
 
-function SourceTable({ rows }: { rows: DefenseSource[] }) {
-  return <Table columns={sourceColumns} rows={rows} rowKey={(r) => r.source} label="来源排行" empty="窗口内没有可疑来源" />
+function SourceTable({ rows, onPick }: { rows: DefenseSource[]; onPick: (s: DefenseSource) => void }) {
+  return <Table columns={sourceColumns} rows={rows} rowKey={(r) => r.source} label="来源排行" empty="窗口内没有可疑来源" onRowClick={onPick} />
+}
+
+/** 点来源行看评分的依据：每一分都有一条证据，降低风险的（认证成功、面板登录过）单独标负 */
+function SourceDetail({ source, onClose }: { source: DefenseSource | null; onClose: () => void }) {
+  if (!source) return null
+  const r = source.risk
+  return (
+    <Modal open onClose={onClose} title={source.source} subtitle={`${kindText(source.class)} · ${asnLine(source.class)}`} size={520}>
+      {r ? (
+        <div className={css.detail}>
+          <div className={css.detailScore}>
+            <Tag tone={riskTone(r.band)}>{riskText(r)}</Tag>
+            <span className={css.faint}>满分 100；仅供参考，不会自动处置</span>
+          </div>
+          <ul className={css.evidence}>
+            {sortedEvidence(r).map((e) => (
+              <li key={e.code} className={e.points < 0 ? css.evidenceDown : undefined}>
+                {evidenceLine(e)}
+              </li>
+            ))}
+            {r.evidence.length === 0 && <li className={css.faint}>没有加分或减分的依据</li>}
+          </ul>
+        </div>
+      ) : (
+        <p className={css.empty}>读不到这个来源的画像数据。</p>
+      )}
+    </Modal>
+  )
 }
 
 function ServerTable({ rows, settings }: { rows: DefenseServer[]; settings: DefenseSettings | undefined }) {

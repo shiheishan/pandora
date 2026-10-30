@@ -207,3 +207,32 @@
 .nowrap {
   white-space: nowrap;
 }
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.detailScore {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.evidence {
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--fs-body);
+  line-height: 1.8;
+}
+
+.evidenceDown {
+  color: var(--ok);
+}
+
+@media (min-width: 640px) {
+  .nowrapWide {
+    white-space: nowrap;
+  }
+}

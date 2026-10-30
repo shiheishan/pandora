@@ -80,6 +80,24 @@ const SOURCES: ReadonlyArray<{ source: string; events: number; level: number; sc
   { source: '192.0.2.250', events: 61, level: 0, scenarios: ['fallback_abuse'], servers: 1, observe: true, lastMin: 640, cls: cls('unknown', '', false, 0, '', '', []) },
 ]
 
+interface MockRisk {
+  score: number
+  band: string
+  evidence: Array<{ code: string; points: number; detail: string }>
+}
+const ev = (code: string, points: number, detail: string) => ({ code, points, detail })
+
+/** 与 Go 的 defprofile.Profile 同口径的几个典型画像：端口扫描的机房主机、持续探测、认证成功过的、安静的、读不到 */
+const RISKS: Record<string, MockRisk | null> = {
+  '198.51.100.23': { score: 100, band: 'severe', evidence: [ev('multi_port', 35, '同一来源碰了本机多个端口'), ev('net_domestic_datacenter', 25, '国内机房 / 云网络（把握高）'), ev('server_spread', 20, '同时试探 4 台服务器'), ev('rate_peak', 20, '最高每小时 1288 次'), ev('sustained', 15, '连续 26 小时都有活动'), ev('probe_traffic', 10, '握手异常、非协议字节或被拒绝的探测'), ev('scenario_variety', 10, '3 种不同的异常场景'), ev('round_the_clock', 10, '一天里 20 个钟点有活动，不像真人作息')] },
+  '203.0.113.88': { score: 65, band: 'high', evidence: [ev('net_domestic_datacenter', 15, '国内机房类网络（把握中）'), ev('probe_traffic', 10, '握手异常、非协议字节或被拒绝的探测'), ev('rate_peak', 10, '最高每小时 412 次'), ev('server_spread', 10, '同时试探 2 台服务器'), ev('sustained', 10, '连续 9 小时都有活动'), ev('recurring', 10, '4 天里出现过')] },
+  '2001:db8:4a::/64': { score: 50, band: 'elevated', evidence: [ev('net_scanner', 30, '已知研究型扫描器的网络'), ev('probe_traffic', 10, '握手异常、非协议字节或被拒绝的探测'), ev('rate_peak', 10, '最高每小时 233 次'), ev('panel_shared', 0, '6 个账号从这个地址登录过面板，更像共享出口，不作为真用户的佐证')] },
+  '192.0.2.171': { score: 25, band: 'watch', evidence: [ev('net_overseas_datacenter', 10, '海外机房 / 云网络（把握高）'), ev('probe_traffic', 10, '握手异常、非协议字节或被拒绝的探测'), ev('rate_peak', 5, '最高每小时 71 次')] },
+  '198.51.100.140': { score: 0, band: 'low', evidence: [ev('probe_traffic', 10, '握手异常、非协议字节或被拒绝的探测'), ev('node_authenticated', -60, '最近 30 天在节点上认证成功过（5 个小时）'), ev('panel_login', -30, '最近 30 天有 1 个账号从这个地址登录过面板')] },
+  '203.0.113.9': { score: 10, band: 'low', evidence: [ev('probe_traffic', 10, '握手异常、非协议字节或被拒绝的探测')] },
+  '192.0.2.250': null,
+}
+
 function overview(hours: number) {
   const now = Date.now()
   const top = new Date(now)
@@ -119,6 +137,7 @@ function overview(hours: number) {
       last_seen: new Date(now - s.lastMin * 60_000).toISOString(),
       observe_only: s.observe,
       class: s.cls,
+      risk: RISKS[s.source] ?? null,
     })),
     servers: serverRows(now),
     ip_intel: {

@@ -39,6 +39,22 @@ const classSchema = z.object({
 })
 export type SourceClass = z.output<typeof classSchema>
 
+export const RISK_BANDS = ['low', 'watch', 'elevated', 'high', 'severe'] as const
+export type RiskBand = (typeof RISK_BANDS)[number]
+
+const evidenceSchema = z.object({
+  /** 稳定短码，如 multi_port、node_authenticated */
+  code: z.string(),
+  /** 负数 = 降低风险 */
+  points: z.number().int(),
+  detail: z.string(),
+})
+export type RiskEvidence = z.output<typeof evidenceSchema>
+
+/** 来源画像：评分只是建议，不直接处置；每一分都有一条证据 */
+const riskSchema = z.object({ score: z.number().int(), band: z.enum(RISK_BANDS), evidence: z.array(evidenceSchema) })
+export type SourceRisk = z.output<typeof riskSchema>
+
 const sourceSchema = z.object({
   /** IPv4 原样，IPv6 带 /64 */
   source: z.string(),
@@ -50,6 +66,8 @@ const sourceSchema = z.object({
   last_seen: z.string(),
   observe_only: z.boolean(),
   class: classSchema,
+  /** 读不到画像时为 null */
+  risk: riskSchema.nullable(),
 })
 
 const intelSchema = z.object({

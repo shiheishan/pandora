@@ -255,6 +255,8 @@ func buildServices(r *runtime) (*services, error) {
 	// 节点上报的流量经 subscription 扣量（配额 → 流量包 → 按日用量）
 	nodeSvc.UseTrafficCharger(subSvc)
 	nodeSvc.UseKeys(keys)
+	// 防御画像的面板侧佐证：同一个 IP 上登录过面板的账号数（审计）
+	nodeSvc.UseLoginCorroboration(defenseLogins{a: auditSvc})
 	nodeSvc.UsePSKDeriver(keys)
 	// 节点池与套餐绑池：绑池表归 catalog，池归 node；node 经 catalog 读绑池、经 subscription 读在用版本、经 identity 读用户组名，
 	// catalog 发布前、向导绑池时回调 node（发布门禁、锁池）

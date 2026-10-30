@@ -33,6 +33,15 @@ describe('mock api · admin node defense', () => {
     }
     expect(o.top_sources.map((s) => s.class.kind)).toEqual(expect.arrayContaining(['datacenter', 'scanner', 'unknown']))
     expect(o.ip_intel).toMatchObject({ loaded: true, failures: 0, fell_back: false, stale: false })
+    // 画像：分数等于证据之和（夹到 0–100），档位与分数一致；读不到的来源为 null
+    const band = (n: number) => (n >= 80 ? 'severe' : n >= 60 ? 'high' : n >= 40 ? 'elevated' : n >= 20 ? 'watch' : 'low')
+    for (const s of o.top_sources) {
+      if (s.risk === null) continue
+      expect(s.risk.score).toBe(Math.max(0, Math.min(100, s.risk.evidence.reduce((n, e) => n + e.points, 0))))
+      expect(s.risk.band).toBe(band(s.risk.score))
+    }
+    expect(o.top_sources.some((s) => s.risk === null)).toBe(true)
+    expect(o.top_sources.some((s) => s.risk?.evidence.some((e) => e.points < 0))).toBe(true)
     // 排行从高到低
     const events = o.top_sources.map((s) => s.events)
     expect(events).toEqual([...events].sort((a, b) => b - a))
