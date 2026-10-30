@@ -89,6 +89,52 @@ func TestDNSCredentialSchemes(t *testing.T) {
 	}
 }
 
+func TestCloudDNSProviderCredentials(t *testing.T) {
+	complete := map[string]map[string]any{
+		"route53":     {"AWS_ACCESS_KEY_ID": "a", "AWS_SECRET_ACCESS_KEY": "b", "AWS_REGION": "us-east-1"},
+		"azuredns":    {"AZURE_CLIENT_ID": "a", "AZURE_CLIENT_SECRET": "b", "AZURE_TENANT_ID": "c", "AZURE_SUBSCRIPTION_ID": "d", "AZURE_RESOURCE_GROUP": "e"},
+		"gcloud":      {"GCE_PROJECT": "p", "GCE_SERVICE_ACCOUNT": `{"type":"service_account"}`},
+		"huaweicloud": {"HUAWEICLOUD_ACCESS_KEY_ID": "a", "HUAWEICLOUD_SECRET_ACCESS_KEY": "b", "HUAWEICLOUD_REGION": "cn-east-3"},
+		"linode":      {"LINODE_TOKEN": "t"},
+	}
+	for provider, env := range complete {
+		t.Run(provider, func(t *testing.T) {
+			if ok, msg := dnsCredentialsComplete(provider, DNSProviders[provider], env); !ok {
+				t.Fatalf("齐备的凭据被判不完整: %s", msg)
+			}
+			// 每个变量单独去掉都必须被拒绝，并指出缺的是哪个
+			for missing := range env {
+				partial := map[string]any{}
+				for key, value := range env {
+					if key != missing {
+						partial[key] = value
+					}
+				}
+				ok, msg := dnsCredentialsComplete(provider, DNSProviders[provider], partial)
+				if ok || !strings.Contains(msg, missing) {
+					t.Errorf("缺 %s 应被拒绝并点名，ok=%v msg=%q", missing, ok, msg)
+				}
+			}
+		})
+	}
+}
+
+func TestValidateDNSChallengeLargeServiceAccount(t *testing.T) {
+	// 真实的服务账号 JSON 约 2.4 KB，超过旧的 2 KiB 上限。
+	account := `{"type":"service_account","private_key":"` + strings.Repeat("A", 2600) + `"}`
+	quoted, _ := json.Marshal(account)
+	raw := func(value string) json.RawMessage {
+		return json.RawMessage(`{"cert_mode":"acme","cert_challenge":"dns","dns_provider":"gcloud","dns_env":{"GCE_PROJECT":"p","GCE_SERVICE_ACCOUNT":` + value + `}}`)
+	}
+	if v, fields := Validate("hysteria2", 443, raw(string(quoted))); v != 1 || len(fields) != 0 {
+		t.Fatalf("2.6 KB 的服务账号 JSON 应通过，version=%d fields=%#v", v, fields)
+	}
+	tooLong, _ := json.Marshal(strings.Repeat("a", maxDNSEnvValue+1))
+	if _, fields := Validate("hysteria2", 443, raw(string(tooLong))); fields["protocol_config.dns_env"] == "" {
+		t.Fatalf("超过 %d 字节仍应拒绝，得到 %#v", maxDNSEnvValue, fields)
+	}
+}
+
 func TestValidateCertIdentityDNS(t *testing.T) {
 	raw := func(sni string) json.RawMessage {
 		return json.RawMessage(`{"cert_mode":"acme","tls_settings":{"server_name":"` + sni + `"},` + cfDNS + `}`)

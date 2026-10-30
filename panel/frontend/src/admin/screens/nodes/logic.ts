@@ -535,8 +535,9 @@ export function mapProtocolErrors(fields: readonly ProtocolField[], errors: Read
   return { byField, rest }
 }
 
-/** REALITY：vless 或 trojan 且 tls=2 时可用（契约 reality-keypair 条目） */
-export const realityEnabled = (nodeType: string, values: FormValues) => (nodeType === 'vless' || nodeType === 'trojan') && values.tls === '2'
+/** REALITY：vless 或 trojan 且 tls=2，或 anytls 且 security=reality 时可用（契约 reality-keypair 条目） */
+export const realityEnabled = (nodeType: string, values: FormValues) =>
+  ((nodeType === 'vless' || nodeType === 'trojan') && values.tls === '2') || (nodeType === 'anytls' && values.security === 'reality')
 export const REALITY_KEYS = { private_key: 'reality_settings.private_key', public_key: 'reality_settings.public_key', short_id: 'reality_settings.short_id' } as const
 
 /**
@@ -585,9 +586,10 @@ export function protocolNotices(nodeType: string, v: FormValues): string[] {
   if (nodeType !== 'vless' && nodeType !== 'vmess') return []
   const network = v.network || 'tcp'
   if (nodeType === 'vless' && v.tls === '1' && (network === 'xhttp' || network === 'xhttp-h3')) {
-    return ['VLESS 的普通 TLS 不支持 xhttp 传输，保存会被拒绝：请换 tcp / ws / httpupgrade / grpc，或改用 2 · REALITY']
+    return ['VLESS 的普通 TLS 不支持 xhttp 传输，保存会被拒绝：请换 tcp / ws / httpupgrade / grpc / h2，或改用 2 · REALITY']
   }
   const plain = (v.tls ?? '') === '' || v.tls === '0'
+  if (plain && network === 'h2') return ['h2 传输必须启用 TLS（VLESS 也可用 REALITY），保存会被拒绝：主流客户端的 h2 出站都要求加密']
   if (!plain) return []
   if (network === 'tcp' && nodeType === 'vmess') return ['VMess 裸 tcp 特征明显、容易被识别封锁：建议改用 VLESS REALITY，或换 ws / grpc 等传输套 CDN']
   if (network === 'tcp') return ['不加密的裸 tcp 就是明文代理，保存会被拒绝：VLESS 请选 2 · REALITY，或换 ws / httpupgrade / grpc / xhttp 并套 CDN']

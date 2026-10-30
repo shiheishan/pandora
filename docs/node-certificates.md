@@ -5,7 +5,7 @@ pdnd 的 TLS 入站（trojan、anytls、naive、hysteria2、tuic、juicity，开
 - **自动申请（acme，新建节点的默认）**：节点端自己向 Let's Encrypt 申请并自动续期，见第 1 节。验证方式可选 HTTP-01（缺省，要 80 端口）或 DNS-01（经 DNS 托管商 API，不要 80 端口，见 1.9）。
 - **手填证书路径（file）**：证书由你自己用 certbot / acme.sh 等工具放到节点机上，表单里填路径，见第 2 节。2026-10-20 之前建的节点没有「证书来源」这一项，一律按手填处理，行为不变。
 
-vless / vmess 也可以选「加密 = 1 · TLS」（普通 TLS），证书来源与上面一样二选一；VLESS 的普通 TLS 支持 tcp、ws、httpupgrade、grpc、mKCP，不支持 xhttp；VMess 另外支持 xhttp。它们的 xhttp-h3 自带 QUIC 加密，仍只支持手填证书（API 写入，表单不出现）。
+vless / vmess 也可以选「加密 = 1 · TLS」（普通 TLS），证书来源与上面一样二选一；VLESS 的普通 TLS 支持 tcp、ws、httpupgrade、grpc、h2、mKCP，不支持 xhttp；VMess 另外支持 xhttp。trojan 的 TLS 同样支持 h2。AnyTLS 缺省也要证书，但「加密层」选 REALITY 时不要证书（借用真实站点的握手，改填 REALITY 的目标站、私钥等，客户端需要 sing-box 内核）。它们的 xhttp-h3 自带 QUIC 加密，仍只支持手填证书（API 写入，表单不出现）。
 
 面板不签发、不下发节点证书：证书在节点机上申请、存放，私钥不离开节点机，面板只收节点端心跳里报的状态。唯一的例外是选了 DNS-01 的节点：面板会保存并下发你填的 DNS 托管商 API 凭据（不是证书，也不是私钥），见 1.9。
 
@@ -126,7 +126,9 @@ DNS-01 的做法是节点端通过托管商的 API 在域名下写一条 `_acme-
 - **只能给域名申请**，不能给 IP（Let's Encrypt 的 IP 证书只走 HTTP-01 / TLS-ALPN-01）。保存时证书名字是 IP 会被拒绝；
 - 节点机需要能出站访问托管商的 API，并能解析 DNS：节点端会等 TXT 记录在权威和递归服务器上都可见才通知 Let's Encrypt，等待上限由托管商决定（缺省 1 分钟，阿里云、腾讯云等解析生效慢的更长）。
 
-支持的托管商：阿里云 DNS（`alidns`）、腾讯云 DNSPod（`tencentcloud`）、Cloudflare、GoDaddy、Namecheap、NameSilo、DigitalOcean、Hetzner、Gandi、Porkbun、Netlify、Vultr、deSEC、DuckDNS、Bunny、OVH。
+支持的托管商（共 21 家）：阿里云 DNS（`alidns`）、腾讯云 DNSPod（`tencentcloud`）、华为云 DNS（`huaweicloud`）、AWS Route 53（`route53`）、Azure DNS（`azuredns`）、Google Cloud DNS（`gcloud`）、Linode、Cloudflare、GoDaddy、Namecheap、NameSilo、DigitalOcean、Hetzner、Gandi、Porkbun、Netlify、Vultr、deSEC、DuckDNS、Bunny、OVH。
+
+后五家带整套云 SDK（让节点二进制约大了 14 MB，启动后常驻内存约多 7 MB），所以面板对它们一律要求显式的密钥，不会退回去读节点机上的实例角色、本机配置文件之类的环境凭据。节点端另外认这些别名：`aws`→`route53`、`azure`→`azuredns`、`gcp` 与 `googleclouddns`→`gcloud`、`huawei`→`huaweicloud`（面板下发的一律是正名）。
 
 「托管商凭据」是一个 JSON 对象，键是托管商要求的环境变量名，值是密钥。每家要的变量：
 
@@ -148,8 +150,13 @@ DNS-01 的做法是节点端通过托管商的 API 在域名下写一条 `_acme-
 | `duckdns` | `DUCKDNS_TOKEN` |
 | `bunny` | `BUNNY_API_KEY` |
 | `ovh` | `OVH_APPLICATION_KEY` + `OVH_APPLICATION_SECRET` + `OVH_CONSUMER_KEY`，或 `OVH_CLIENT_ID` + `OVH_CLIENT_SECRET`，或 `OVH_ACCESS_TOKEN` |
+| `linode` | `LINODE_TOKEN` |
+| `route53` | `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` + `AWS_REGION`（区域填 `us-east-1` 即可，Route 53 是全局服务；多个托管区时可再加 `AWS_HOSTED_ZONE_ID`） |
+| `azuredns` | `AZURE_CLIENT_ID` + `AZURE_CLIENT_SECRET` + `AZURE_TENANT_ID` + `AZURE_SUBSCRIPTION_ID` + `AZURE_RESOURCE_GROUP`（节点端默认只用这组客户端密钥，`AZURE_AUTH_METHOD` 默认 `env`；中国区 Azure 再加 `AZURE_ENVIRONMENT`） |
+| `gcloud` | `GCE_PROJECT` + `GCE_SERVICE_ACCOUNT`（服务账号 JSON 的**全文**，约 2.4 KB，整段当字符串填进去） |
+| `huaweicloud` | `HUAWEICLOUD_ACCESS_KEY_ID` + `HUAWEICLOUD_SECRET_ACCESS_KEY` + `HUAWEICLOUD_REGION` |
 
-托管商的可选变量（区域、TTL、传播超时等）也可以直接写进这个对象，变量名只能是大写字母、数字和下划线；`PATH`、`LD_*`、`HTTPS_PROXY` 这类会改变节点进程自身行为的名字会被拒绝，最多 16 项，每项最长 2048 字节。密钥权限尽量收窄到「只能改这个域名的解析记录」。
+托管商的可选变量（区域、TTL、传播超时等）也可以直接写进这个对象，变量名只能是大写字母、数字和下划线；`PATH`、`LD_*`、`HTTPS_PROXY` 这类会改变节点进程自身行为的名字会被拒绝，最多 16 项，每项最长 8192 字节（Google 的服务账号 JSON 比较长）。密钥权限尽量收窄到「只能改这个域名的解析记录」。
 
 凭据怎么保管：
 
@@ -157,7 +164,7 @@ DNS-01 的做法是节点端通过托管商的 API 在域名下写一条 `_acme-
 - 随配置下发到这个节点所在的服务器，节点端只放在进程内存里，只在申请那几秒设置为进程环境变量，不落盘、不进心跳、不进错误详情（出错时凭据值会从详情里抹掉）；
 - 轮换凭据：编辑节点填新凭据，保存后节点端用新凭据接着申请，已经签好的证书不受影响。
 
-失败的原因码：`dns_config_invalid`（托管商或变量名不合规）、`dns_provider_failed`（托管商 API 报错，或记录写了但等待时限内没生效）；Let's Encrypt 自己查不到记录时是 `validation_failed`。排障见 RUNBOOK「节点证书申请失败」。
+失败的原因码：`dns_config_invalid`（托管商或变量名不合规、凭据缺项）、`dns_provider_failed`（托管商 API 报错，或记录写了但等待时限内没生效；Azure 和华为云在建立连接阶段就要联网认证，密钥错误、无权限、节点机连不上它们的接口也归这一类）；Let's Encrypt 自己查不到记录时是 `validation_failed`。排障见 RUNBOOK「节点证书申请失败」。
 
 ---
 

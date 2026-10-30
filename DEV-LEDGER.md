@@ -33,6 +33,10 @@
 - 节点复制：`POST /v1/nodes/:id/copy`（`node/service/nodes_copy.go`）+ 节点详情页头「复制节点」。原样复制协议配置（含密钥）、池、倍率、标签、流量上限，建一份不带服务器 / 地址 / 端口 / 中转 / ECH 的草稿，名字留空自动取「原名 副本 N」；PG 测试含逐字节比对协议配置、取名、审计来源，做过「复制成脱敏配置」的变异验证。渲染截图看过页头按钮、弹窗、超长报错、成功后落到新草稿并打开绑定弹窗。
 - 订阅套餐「每月重置」流量（多月套餐每月清零，对应 XBoard 的按月重置）：套餐级设置 `plans.traffic_reset`（`cycle` 随计费周期 / `month` 每月重置，迁移 00070，建好后由触发器锁死，一次性套餐只能是 `cycle`）。按月重置的订阅套餐没有 cycle 流量行，主行是从开通日起算的 month 行，订阅仍按季 / 年价格档计费；month 行滚进新月时上限随套餐当前版本刷新并带动订阅切版本（别的套餐上独立的 day / month 窗口行为不变，`TestMonthRowOnCyclePlanDoesNotFollowVersionPG` 守着）。付费重置次数、送流量、门户下次重置时间、礼品卡落点计数都认 month 主行。后台新建弹窗「流量清零方式」二选一，详情只读展示，门户卡片 / 确认页 / 换套餐 / 重置价目按「每月」写。PG 测试做过三处变异验证；渲染截图看过后台列表、新建弹窗（两种方式）、新建后的详情、门户选购页。日历口径（每月 1 号）没做，起算日固定是开通日。
 - 客户端下载链接：系统设置组 `downloads.apps`（按系统 + App 名 + https 下载页，最多 24 条，整份替换；只收 https、不带用户名密码，同系统同名只一条）；后台「内容与外观 › 主题与插槽」新增「客户端下载」卡；门户匿名接口 `GET v1/client-downloads` 读出时再过一遍规则丢坏行；门户「添加到 App」弹层里，名字对得上推荐 App 的那一行多一个「还没装？去下载」，不在推荐名单里的列进「其他 App」，给别的设备复制的说明里带下载地址。缺省空列表 = 没有下载入口。Go 单测做过三处变异验证（https 放宽、用户名密码、门户不过滤）；PG 往返、handler 测试、前端 / mock 测试都有；渲染截图看过后台卡（默认、逐字段报错、http 被拒、保存后）与门户弹层（这台设备、其他 App、给别人复制的说明）。版本号、按版本下载与自动检测更新没做（只给地址）。
+- 对照 xbnode 补的三项（2026-10-30）：
+  1. DNS-01 厂商从 16 家补到 21 家：Route 53、Azure DNS、Google Cloud DNS、华为云 DNS、Linode（`pdnd/certs/dnsproviders.go` 与面板 `cert_dns.go` 的清单由对齐门 `check_native_panel_parity.py` 比对）。lego 的 acme-dns 没做：xbnode 里它只是间接依赖，并没有对外开放。代价：pdnd 二进制 31.85 → 46.3 MB（+14.5 MB），启动内存约 22 → 30 MB。凭据总长上限从 2048 提到 8192 字节（Google 服务账号 JSON 有 2 KB 以上）。Azure 缺省补 `AZURE_AUTH_METHOD=env`（否则 lego 去走默认凭据链）；Azure、华为云在「构造 provider」时就要联网，所以它们的单测只测错误分类，不测构造。**没有任何一家的真实厂商 API 联调过**（没有账号），只验证了凭据校验、provider 构造（离线三家）与错误码。
+  2. `h2` 传输（Xray 的 `network: h2`，sing-box 叫 `http`，mihomo 叫 `h2`），vless / vmess / trojan 可选，只在 TLS 或 REALITY 之上（面板拒绝不加密的 h2：三家客户端的 h2 出站都要求加密）；`path`、`host` 与 ws 同口径。实现在 `pdnd/kernel/h2_transport.go`（PUT 请求体 = 上行、响应体 = 下行，不分帧；HTTP/1.1 与错路径一律 404）。订阅：Clash `network: h2` + `h2-opts`（**trojan 跳过**：官方 mihomo v1.19.32 实测 trojan 出站不认 h2；Premium 只给 vmess）、sing-box `transport: {type: http, method: PUT}`、URI `type=h2`（v2rayN / v2rayNG 导出的写法）；Stash、Surge、Loon、Surfboard、Quantumult X 跳过。验证：mihomo v1.19.32 真连 vless+TLS、vless+REALITY、vmess+TLS 通过（改错服务端 path 则失败，反例确认测试有效）；订阅 E2E 里真 sing-box 连 vless+TLS、vless+REALITY、vmess+TLS、trojan+TLS 全通。**没有 Xray 对照**：Xray v1.260327.0 已删掉 http 传输（迁到 XHTTP stream-one）。REALITY + h2 允许（`realityNetworks`）。
+  3. AnyTLS + REALITY：AnyTLS 多一个 `security` 选项（缺省 = 证书 TLS，`reality` = REALITY 免证书）。没照 vless / trojan 改成 0/1/2 三态，是为了不动存量节点里的布尔 `tls`。选 REALITY 后表单隐藏证书项、显示 REALITY 五项（可生成密钥对），校验拒绝同时填证书 / `tls=true`，不申请证书、不开 ECH。订阅：**只有 sing-box 给**（`tls.reality`）；Clash / Stash 跳过（官方 mihomo v1.19.32 的 anytls 出站不认 `reality-opts`，实测照常验证书、握手失败），URI / Surge / Loon / Surfboard 跳过（没有通行写法）。验证：sing-anytls 客户端经 Xray REALITY 客户端连原生 AnyTLS（TCP、UoT、错口令被拒；`interop` 标签，不进 race 套件）、订阅 E2E 里真 sing-box 连通。
 - 其余本分支做的（DNS-01、VLESS/VMess 普通 TLS、Surge/Quantumult X）见 `git log dev/xboard-parity`。
 
 ## 后续再看（用户 2026-10-29 定，暂不做）
@@ -51,6 +55,7 @@
 - 流量重置的日历口径（每月 1 号、每年 1 月 1 日清零）：每月重置已做（见上），但起算日固定是开通日，没有「按自然月 1 号」的选项；老套餐也不能把 `traffic_reset` 改成 month（要让已发的订阅换配额行，得单独做迁移方案）。
 - 客户端下载的版本号与更新提示：下载链接已做（见上），但只给地址；按系统给版本号、提示用户有新版本需要先定产品口径（谁来维护版本号、是否做 App 内检测）。
 - pdnd 的 WireGuard 出站、DNS 规则、geosite；多语言；一个节点进程接多个面板：都没动，体量大，需要单独立项。
+- 与 xbnode 对比仍差的：sing-mux（见上）、WebSocket early data（`ed`）、入站 PROXY protocol、VLESS Encryption。这四项没有排期。
 
 ## 未完成（按顺序做，next_action 在最后）
 > 下面 A、B、C 三节已做完（见上），只剩 D（构建上线）；D 需要用户授权，不能自行上线。

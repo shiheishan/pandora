@@ -167,6 +167,9 @@ func nodeToURI(n Node, uuid string) (string, string) {
 		return "tuic://" + userPass + "@" + addr + "?" + q.Encode() + frag, ""
 
 	case "anytls":
+		if isAnyTLSReality(n.Config) {
+			return "", "AnyTLS REALITY 没有通行的分享链接写法"
+		}
 		if !anyTLSHasCertificate(n.Config) {
 			return "", "AnyTLS 节点没有证书，节点端是明文而客户端强制 TLS"
 		}
@@ -254,7 +257,7 @@ func setURIStream(q url.Values, o streamOpts) {
 		q.Set("security", "none")
 	}
 	switch o.Network {
-	case "ws", "httpupgrade":
+	case "ws", "httpupgrade", "h2":
 		q.Set("path", o.Path)
 		q.Set("host", o.Host)
 	case "xhttp":

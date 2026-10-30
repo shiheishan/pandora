@@ -85,6 +85,13 @@ var xboardAnyTLSRename = map[string]string{
 	"tls_settings_server_name":    "server_name",
 	"tls_settings_allow_insecure": "allow_insecure",
 	"utls":                        "fingerprint",
+
+	// security=reality 时的 REALITY 参数，同 vless / trojan。
+	"reality_settings_public_key":  "public_key",
+	"reality_settings_private_key": "private_key",
+	"reality_settings_short_id":    "short_ids",
+	"reality_settings_server_name": "server_names",
+	"reality_settings_dest":        "dest",
 }
 
 // xboardStreamRename 是 vless / vmess / trojan 共用的传输层重命名。
@@ -236,18 +243,9 @@ func applyKernelShapeFixups(nodeType string, cfg map[string]any) {
 				}
 			}
 		}
-		// short_id / server_name 在 xboard 是单个字符串，内核要数组。
-		// 已经是数组的原样放回，避免把存量数据重新装箱后类型变样。
-		if v, ok := cfg["short_ids"]; ok {
-			if _, already := v.([]any); !already {
-				cfg["short_ids"] = asStringSlice(v)
-			}
-		}
-		if v, ok := cfg["server_names"]; ok {
-			if _, already := v.([]any); !already {
-				cfg["server_names"] = asStringSlice(v)
-			}
-		}
+		normalizeRealityLists(cfg)
+	case "anytls":
+		normalizeRealityLists(cfg)
 	case "shadowtls":
 		// 握手目标的端口折进 server（host:port）。节点端拿 server（其次
 		// handshake_server）当握手目标，没带端口时补 raw 里的 server_port——
@@ -268,6 +266,21 @@ func applyKernelShapeFixups(nodeType string, cfg map[string]any) {
 		// xboard 的 transport 是大写 TCP/UDP，内核要小写。
 		if v, ok := cfg["transport"].(string); ok {
 			cfg["transport"] = lowerASCII(v)
+		}
+	}
+}
+
+// normalizeRealityLists：short_id / server_name 在 xboard 是单个字符串，内核要数组。
+// 已经是数组的原样放回，避免把存量数据重新装箱后类型变样。
+func normalizeRealityLists(cfg map[string]any) {
+	if v, ok := cfg["short_ids"]; ok {
+		if _, already := v.([]any); !already {
+			cfg["short_ids"] = asStringSlice(v)
+		}
+	}
+	if v, ok := cfg["server_names"]; ok {
+		if _, already := v.([]any); !already {
+			cfg["server_names"] = asStringSlice(v)
 		}
 	}
 }

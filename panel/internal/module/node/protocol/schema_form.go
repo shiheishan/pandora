@@ -33,9 +33,13 @@ var showTLS2 = map[string][]string{"tls": {"2"}}
 var showTLS1 = map[string][]string{"tls": {"1"}}
 var showTLSOn = map[string][]string{"tls": {"1", "2"}}
 var showTLSTrue = map[string][]string{"tls": {"true"}}
+
+// AnyTLS 用 security 选加密层：留空 = 证书 TLS，reality = REALITY。
+var showAnyTLSCert = map[string][]string{"security": {""}}
+var showAnyTLSReality = map[string][]string{"security": {"reality"}}
 var showNetworkTCP = map[string][]string{"network": {"tcp", ""}}
-var showNetworkPath = map[string][]string{"network": {"ws", "httpupgrade", "xhttp", "xhttp-h3"}}
-var showNetworkHost = map[string][]string{"network": {"ws", "httpupgrade", "xhttp", "xhttp-h3", "grpc"}}
+var showNetworkPath = map[string][]string{"network": {"ws", "httpupgrade", "h2", "xhttp", "xhttp-h3"}}
+var showNetworkHost = map[string][]string{"network": {"ws", "httpupgrade", "h2", "xhttp", "xhttp-h3", "grpc"}}
 var showNetworkGRPC = map[string][]string{"network": {"grpc"}}
 var showNetworkXHTTP = map[string][]string{"network": {"xhttp", "xhttp-h3"}}
 var showNetworkWS = map[string][]string{"network": {"ws"}}
@@ -66,13 +70,16 @@ func cloneFields(in []FormField) []FormField {
 	return append([]FormField(nil), in...)
 }
 
-func realityFields() []FormField {
+func realityFields() []FormField { return realityFieldsIf(showTLS2) }
+
+// realityFieldsIf 是 REALITY 的五项参数，showIf 是让它们显示的条件（vless / trojan 看 tls=2，AnyTLS 看 security=reality）。
+func realityFieldsIf(showIf map[string][]string) []FormField {
 	return []FormField{
-		{Path: "reality_settings.dest", Label: "REALITY 目标站（dest）", ShowIf: showTLS2, Default: "www.apple.com:443", Placeholder: "www.apple.com:443"},
-		{Path: "reality_settings.server_name", Label: "REALITY SNI", ShowIf: showTLS2, Default: "www.apple.com", Placeholder: "www.apple.com"},
-		{Path: "reality_settings.private_key", Label: "REALITY 私钥", ShowIf: showTLS2},
-		{Path: "reality_settings.public_key", Label: "REALITY 公钥", ShowIf: showTLS2},
-		{Path: "reality_settings.short_id", Label: "REALITY short_id", ShowIf: showTLS2, Placeholder: "0a1b2c3d"},
+		{Path: "reality_settings.dest", Label: "REALITY 目标站（dest）", ShowIf: showIf, Default: "www.apple.com:443", Placeholder: "www.apple.com:443"},
+		{Path: "reality_settings.server_name", Label: "REALITY SNI", ShowIf: showIf, Default: "www.apple.com", Placeholder: "www.apple.com"},
+		{Path: "reality_settings.private_key", Label: "REALITY 私钥", ShowIf: showIf},
+		{Path: "reality_settings.public_key", Label: "REALITY 公钥", ShowIf: showIf},
+		{Path: "reality_settings.short_id", Label: "REALITY short_id", ShowIf: showIf, Placeholder: "0a1b2c3d"},
 	}
 }
 
@@ -163,6 +170,7 @@ func dnsProviderLabels() map[string]string {
 		"namecheap": "Namecheap", "namesilo": "NameSilo", "digitalocean": "DigitalOcean", "hetzner": "Hetzner",
 		"gandi": "Gandi", "porkbun": "Porkbun", "netlify": "Netlify", "vultr": "Vultr", "desec": "deSEC",
 		"duckdns": "DuckDNS", "bunny": "Bunny", "ovh": "OVH",
+		"route53": "AWS Route 53", "azuredns": "Azure DNS", "gcloud": "Google Cloud DNS", "huaweicloud": "华为云 DNS", "linode": "Linode",
 	}
 	out := make(map[string]string, len(DNSProviders)+1)
 	out[""] = "请选择托管商"
@@ -309,18 +317,20 @@ var protocolForms = map[string]formSpec{
 		),
 	},
 	"anytls": {
-		note: "证书必填（默认自动申请）：没证书时节点会以明文起，而客户端都强制 TLS，存得进去却谁都连不上。",
+		note: "缺省是证书 TLS，证书必填（默认自动申请）：没证书时节点会以明文起，而客户端都强制 TLS，存得进去却谁都连不上。也可选 REALITY：借用真实站点的握手、不要证书，但客户端要 sing-box 内核。",
 		fields: appendAll(nil,
 			[]FormField{
 				{Path: "network", Label: "传输方式", Default: "tcp"},
-				{Path: "tls", Label: "开启 TLS"},
+				{Path: "security", Label: "加密层", OptionLabels: map[string]string{"": "证书 TLS", "reality": "REALITY（免证书）"}},
+				{Path: "tls", Label: "开启 TLS", ShowIf: showAnyTLSCert},
 			},
-			certModeFields(nil),
+			certModeFields(showAnyTLSCert),
 			[]FormField{
 				{Path: "padding_scheme", Label: "填充方案", Advanced: true, Placeholder: `["stop=8","0=30-30"]`},
 				{Path: "utls", Label: "uTLS 指纹", OptionLabels: utlsOptionLabels},
 			},
-			clientTLSFieldsForCertMode(nil),
+			clientTLSFieldsForCertMode(showAnyTLSCert),
+			realityFieldsIf(showAnyTLSReality),
 			[]FormField{{Path: "fallback", Label: "回落地址", Placeholder: "127.0.0.1:80"}},
 		),
 		hints: map[string]string{

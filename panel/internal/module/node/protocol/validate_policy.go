@@ -61,11 +61,20 @@ func validateVLESSFlow(fields map[string]string, flow, network, security string,
 // 永远连不上；ws / httpupgrade 不是任何主流客户端的标准组合（Xray 服务端也
 // 不接受）。xhttp-h3 的 REALITY 是 QUIC 版，节点端标着实验、外部客户端未验证，
 // 订阅三种格式也都跳过它，存进去就是一个谁都拿不到的节点。
-var realityNetworks = []string{"tcp", "grpc", "xhttp"}
+// h2 是 Xray 文档里的标准组合，mihomo 官方客户端实测可连。
+var realityNetworks = []string{"tcp", "grpc", "h2", "xhttp"}
 
 func validateRealityNetwork(fields map[string]string, network string) {
 	if !containsString(realityNetworks, normalizedNetwork(network)) {
-		fields["protocol_config.network"] = "REALITY 只能配 tcp、grpc 或 xhttp 传输"
+		fields["protocol_config.network"] = "REALITY 只能配 tcp、grpc、h2 或 xhttp 传输"
+	}
+}
+
+// validateH2NeedsTLS：h2 传输只有加密承载才有客户端能连。Xray、sing-box、mihomo 的 h2 出站
+// 都要求 TLS（或 REALITY），不加密的 h2 节点存得进去却谁都拨不通。
+func validateH2NeedsTLS(fields map[string]string, network string, encrypted bool) {
+	if normalizedNetwork(network) == "h2" && !encrypted {
+		fields["protocol_config.network"] = "h2 传输必须启用 TLS（VLESS 也可用 REALITY）：主流客户端的 h2 出站都要求加密"
 	}
 }
 
@@ -121,7 +130,7 @@ func validateStreamTLS(fields map[string]string, nodeType, network string, tls, 
 	}
 	network = normalizedNetwork(network)
 	if nodeType == "vless" && (network == "xhttp" || network == "xhttp-h3") {
-		fields["protocol_config.network"] = "VLESS 的普通 TLS 不支持 xhttp 传输：请换 tcp、ws、httpupgrade、grpc，或改用 REALITY"
+		fields["protocol_config.network"] = "VLESS 的普通 TLS 不支持 xhttp 传输：请换 tcp、ws、httpupgrade、grpc、h2，或改用 REALITY"
 		return
 	}
 	certSet, keySet := strings.TrimSpace(certPath) != "", strings.TrimSpace(keyPath) != ""

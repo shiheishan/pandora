@@ -147,6 +147,9 @@ func loonNodeLine(n Node, uuid string) (string, string) {
 		return strings.Join(parts, ","), ""
 
 	case "anytls":
+		if isAnyTLSReality(n.Config) {
+			return "", anyTLSRealityOthers
+		}
 		if !anyTLSHasCertificate(n.Config) {
 			return "", "AnyTLS 节点没有证书，节点端是明文而客户端强制 TLS"
 		}

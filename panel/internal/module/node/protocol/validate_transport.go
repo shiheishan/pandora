@@ -14,14 +14,14 @@ func validateNativeStreamConfig(fields map[string]string, nodeType, network, pat
 	if network == "" {
 		network = "tcp"
 	}
-	if !containsString([]string{"tcp", "ws", "httpupgrade", "grpc", "xhttp", "xhttp-h3", "mkcp"}, network) {
-		fields["protocol_config.network"] = "NativeCore 支持 tcp、ws、httpupgrade、grpc、xhttp、xhttp-h3 或 mkcp"
+	if !containsString([]string{"tcp", "ws", "httpupgrade", "grpc", "h2", "xhttp", "xhttp-h3", "mkcp"}, network) {
+		fields["protocol_config.network"] = "NativeCore 支持 tcp、ws、httpupgrade、grpc、h2、xhttp、xhttp-h3 或 mkcp"
 		return
 	}
 	if strings.ContainsAny(host, "\r\n") {
 		fields["protocol_config.host"] = "host 不能包含换行或控制字符"
 	}
-	if network == "ws" || network == "httpupgrade" {
+	if network == "ws" || network == "httpupgrade" || network == "h2" {
 		validateHTTPTransportPath(fields, "path", firstNonEmpty(wsPath, path))
 	}
 	if network == "grpc" {

@@ -80,6 +80,29 @@ func (a *anyTLSAdapter) Validate(spec InboundSpec) error {
 	if network := strings.TrimSpace(rawString(spec.Config.Raw, "network")); network != "" && !strings.EqualFold(network, "tcp") {
 		return fmt.Errorf("anytls requires TCP transport, got %q", network)
 	}
+	security := strings.ToLower(strings.TrimSpace(rawString(spec.Config.Raw, "security")))
+	if security != "" && security != "none" && security != "reality" {
+		return fmt.Errorf("anytls rejects unsupported security %q", security)
+	}
+	if security == "reality" {
+		// REALITY 是证书 TLS 的替代：握手借用 dest 的真实站点，服务端只要 x25519 私钥，
+		// 不碰证书；两者同时开，内核无从决定握手走哪一个。
+		if _, err := ParseRealityServerConfig(spec.Config.Raw); err != nil {
+			return fmt.Errorf("anytls %w", err)
+		}
+		if enabled, _ := spec.Config.Raw["tls"].(bool); enabled {
+			return fmt.Errorf("anytls cannot stack REALITY and certificate TLS")
+		}
+		if _, err := parseProbeFallback(spec.Config.Raw); err != nil {
+			return fmt.Errorf("anytls %w", err)
+		}
+		if raw, exists := spec.Config.Raw["padding_scheme"]; exists {
+			if _, err := parseAnyTLSPadding(raw); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	// TLS 可选：配了证书（acme，或 file 给了路径）才起 TLS；file 的两个路径必须成对
 	hasCert := inboundHasCertificate(spec.Config.Raw)
 	if hasCert {
@@ -118,8 +141,9 @@ func (a *anyTLSAdapter) Start(parent context.Context, spec InboundSpec, hooks Ad
 		return err
 	}
 	ctx, cancel := context.WithCancel(parent)
+	reality := strings.EqualFold(rawString(spec.Config.Raw, "security"), "reality")
 	var tlsConfig *hysteria2TLSConfig
-	if inboundHasCertificate(spec.Config.Raw) {
+	if !reality && inboundHasCertificate(spec.Config.Raw) {
 		getCert, err := inboundCertificate(spec.Config.Raw, hooks.Certs)
 		if err != nil {
 			cancel()
@@ -157,10 +181,31 @@ func (a *anyTLSAdapter) Start(parent context.Context, spec InboundSpec, hooks Ad
 	if listen == "" {
 		listen = "0.0.0.0"
 	}
-	listener, err := net.Listen("tcp", net.JoinHostPort(listen, fmt.Sprint(spec.Config.Port)))
-	if err != nil {
-		cancel()
-		return err
+	address := net.JoinHostPort(listen, fmt.Sprint(spec.Config.Port))
+	connErr := newConnErrorReporter(hooks, spec, "anytls")
+	var listener net.Listener
+	if reality {
+		realitySpec, parseErr := ParseRealityServerConfig(spec.Config.Raw)
+		if parseErr != nil {
+			cancel()
+			return fmt.Errorf("anytls %w", parseErr)
+		}
+		realityListener, realityErr := ListenReality("tcp", address, realitySpec, nil)
+		if realityErr != nil {
+			cancel()
+			return realityErr
+		}
+		// REALITY 握手在 listener 内部完成，失败的连接到不了 acceptLoop；不接这一道，
+		// OnConnError 永远看不到握手层的任何东西。
+		realityListener.SetHandshakeErrorHandler(connErr.realityHandshake)
+		listener = realityListener
+	} else {
+		var listenErr error
+		listener, listenErr = net.Listen("tcp", address)
+		if listenErr != nil {
+			cancel()
+			return listenErr
+		}
 	}
 	a.mu.Lock()
 	if a.closed || a.listener != nil {
@@ -171,7 +216,7 @@ func (a *anyTLSAdapter) Start(parent context.Context, spec InboundSpec, hooks Ad
 	}
 	a.spec, a.plane, a.ctx, a.cancel, a.service, a.listener, a.tlsConfig = spec, hooks.DataPlane, ctx, cancel, service, listener, tlsConfig
 	a.fallback = newProbeFallback(fallback)
-	a.connErr = newConnErrorReporter(hooks, spec, "anytls")
+	a.connErr = connErr
 	a.mu.Unlock()
 	if err := a.syncUsers(); err != nil {
 		_ = a.Close()

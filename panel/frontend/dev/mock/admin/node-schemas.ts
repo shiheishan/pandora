@@ -21,6 +21,12 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "tls_settings.allow_insecure",
         "utls",
         "fallback",
+        "security",
+        "reality_settings.dest",
+        "reality_settings.server_name",
+        "reality_settings.private_key",
+        "reality_settings.public_key",
+        "reality_settings.short_id",
         "cert_challenge",
         "dns_provider",
         "dns_env"
@@ -36,24 +42,32 @@ export const NODE_PROTOCOL_SCHEMAS = {
         ],
         "dns_provider": [
           "alidns",
+          "azuredns",
           "bunny",
           "cloudflare",
           "desec",
           "digitalocean",
           "duckdns",
           "gandi",
+          "gcloud",
           "godaddy",
           "hetzner",
+          "huaweicloud",
+          "linode",
           "namecheap",
           "namesilo",
           "netlify",
           "ovh",
           "porkbun",
+          "route53",
           "tencentcloud",
           "vultr"
         ],
         "network": [
           "tcp"
+        ],
+        "security": [
+          "reality"
         ],
         "utls": [
           "chrome",
@@ -70,10 +84,13 @@ export const NODE_PROTOCOL_SCHEMAS = {
       "property_types": {
         "dns_env": "json",
         "padding_scheme": "json",
+        "reality_settings.server_name": "list",
+        "reality_settings.short_id": "list",
         "tls": "boolean",
         "tls_settings.allow_insecure": "boolean"
       },
       "sensitive_properties": [
+        "private_key",
         "dns_env"
       ],
       "hints": {
@@ -84,11 +101,15 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "fallback": "选填，host:port。回落目标是一个明文 HTTP 站点，认证失败的探测会被转过去，让节点看起来像个普通网站；可以填本机（如 127.0.0.1:80 的本机 nginx），不能填内网地址。留空时回一个中性的 404 页面。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
+        "reality_settings.dest": "借用握手的真实公网站点，域名:端口，例如 www.apple.com:443；dest 需支持 TLS 1.3 + X25519。不能填 IP、localhost 或内网域名。",
+        "reality_settings.server_name": "可填多个，用逗号分隔；每个用户的订阅按固定规则分到其中一个，分散特征。",
+        "reality_settings.short_id": "必填，可填多个（逗号分隔），每个不超过 16 位十六进制；每个用户的订阅分到其中一个。",
+        "security": "缺省是证书 TLS（要证书）；选 REALITY 则不要证书，客户端需 sing-box 内核（mihomo 的 AnyTLS 暂无 REALITY）。",
         "tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
         "tls_settings.server_name": "只进订阅，告诉客户端握手用的域名。",
         "utls": "客户端模仿的浏览器 TLS 指纹，订阅三种格式都会下发；留空按 chrome。"
       },
-      "note": "证书必填（默认自动申请）：没证书时节点会以明文起，而客户端都强制 TLS，存得进去却谁都连不上。",
+      "note": "缺省是证书 TLS，证书必填（默认自动申请）：没证书时节点会以明文起，而客户端都强制 TLS，存得进去却谁都连不上。也可选 REALITY：借用真实站点的握手、不要证书，但客户端要 sing-box 内核。",
       "fields": [
         {
           "path": "network",
@@ -96,12 +117,30 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "default": "tcp"
         },
         {
+          "path": "security",
+          "label": "加密层",
+          "option_labels": {
+            "": "证书 TLS",
+            "reality": "REALITY（免证书）"
+          }
+        },
+        {
           "path": "tls",
-          "label": "开启 TLS"
+          "label": "开启 TLS",
+          "show_if": {
+            "security": [
+              ""
+            ]
+          }
         },
         {
           "path": "cert_mode",
           "label": "证书来源",
+          "show_if": {
+            "security": [
+              ""
+            ]
+          },
           "default": "acme",
           "option_labels": {
             "acme": "自动申请（Let's Encrypt）",
@@ -114,6 +153,9 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "show_if": {
             "cert_mode": [
               "acme"
+            ],
+            "security": [
+              ""
             ]
           },
           "default": "http",
@@ -132,24 +174,32 @@ export const NODE_PROTOCOL_SCHEMAS = {
             ],
             "cert_mode": [
               "acme"
+            ],
+            "security": [
+              ""
             ]
           },
           "option_labels": {
             "": "请选择托管商",
             "alidns": "阿里云 DNS",
+            "azuredns": "Azure DNS",
             "bunny": "Bunny",
             "cloudflare": "Cloudflare",
             "desec": "deSEC",
             "digitalocean": "DigitalOcean",
             "duckdns": "DuckDNS",
             "gandi": "Gandi",
+            "gcloud": "Google Cloud DNS",
             "godaddy": "GoDaddy",
             "hetzner": "Hetzner",
+            "huaweicloud": "华为云 DNS",
+            "linode": "Linode",
             "namecheap": "Namecheap",
             "namesilo": "NameSilo",
             "netlify": "Netlify",
             "ovh": "OVH",
             "porkbun": "Porkbun",
+            "route53": "AWS Route 53",
             "tencentcloud": "腾讯云 DNSPod",
             "vultr": "Vultr"
           }
@@ -163,6 +213,9 @@ export const NODE_PROTOCOL_SCHEMAS = {
             ],
             "cert_mode": [
               "acme"
+            ],
+            "security": [
+              ""
             ]
           },
           "placeholder": "{\"CLOUDFLARE_DNS_API_TOKEN\":\"...\"}"
@@ -173,6 +226,9 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "show_if": {
             "cert_mode": [
               "file"
+            ],
+            "security": [
+              ""
             ]
           },
           "placeholder": "/etc/pandora-native/certs/example.com/fullchain.pem"
@@ -183,6 +239,9 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "show_if": {
             "cert_mode": [
               "file"
+            ],
+            "security": [
+              ""
             ]
           },
           "placeholder": "/etc/pandora-native/certs/example.com/privkey.pem"
@@ -203,6 +262,11 @@ export const NODE_PROTOCOL_SCHEMAS = {
         {
           "path": "tls_settings.server_name",
           "label": "客户端 SNI",
+          "show_if": {
+            "security": [
+              ""
+            ]
+          },
           "placeholder": "example.com"
         },
         {
@@ -211,8 +275,61 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "show_if": {
             "cert_mode": [
               "file"
+            ],
+            "security": [
+              ""
             ]
           }
+        },
+        {
+          "path": "reality_settings.dest",
+          "label": "REALITY 目标站（dest）",
+          "show_if": {
+            "security": [
+              "reality"
+            ]
+          },
+          "default": "www.apple.com:443",
+          "placeholder": "www.apple.com:443"
+        },
+        {
+          "path": "reality_settings.server_name",
+          "label": "REALITY SNI",
+          "show_if": {
+            "security": [
+              "reality"
+            ]
+          },
+          "default": "www.apple.com",
+          "placeholder": "www.apple.com"
+        },
+        {
+          "path": "reality_settings.private_key",
+          "label": "REALITY 私钥",
+          "show_if": {
+            "security": [
+              "reality"
+            ]
+          }
+        },
+        {
+          "path": "reality_settings.public_key",
+          "label": "REALITY 公钥",
+          "show_if": {
+            "security": [
+              "reality"
+            ]
+          }
+        },
+        {
+          "path": "reality_settings.short_id",
+          "label": "REALITY short_id",
+          "show_if": {
+            "security": [
+              "reality"
+            ]
+          },
+          "placeholder": "0a1b2c3d"
         },
         {
           "path": "fallback",
@@ -250,19 +367,24 @@ export const NODE_PROTOCOL_SCHEMAS = {
         ],
         "dns_provider": [
           "alidns",
+          "azuredns",
           "bunny",
           "cloudflare",
           "desec",
           "digitalocean",
           "duckdns",
           "gandi",
+          "gcloud",
           "godaddy",
           "hetzner",
+          "huaweicloud",
+          "linode",
           "namecheap",
           "namesilo",
           "netlify",
           "ovh",
           "porkbun",
+          "route53",
           "tencentcloud",
           "vultr"
         ],
@@ -349,19 +471,24 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "option_labels": {
             "": "请选择托管商",
             "alidns": "阿里云 DNS",
+            "azuredns": "Azure DNS",
             "bunny": "Bunny",
             "cloudflare": "Cloudflare",
             "desec": "deSEC",
             "digitalocean": "DigitalOcean",
             "duckdns": "DuckDNS",
             "gandi": "Gandi",
+            "gcloud": "Google Cloud DNS",
             "godaddy": "GoDaddy",
             "hetzner": "Hetzner",
+            "huaweicloud": "华为云 DNS",
+            "linode": "Linode",
             "namecheap": "Namecheap",
             "namesilo": "NameSilo",
             "netlify": "Netlify",
             "ovh": "OVH",
             "porkbun": "Porkbun",
+            "route53": "AWS Route 53",
             "tencentcloud": "腾讯云 DNSPod",
             "vultr": "Vultr"
           }
@@ -452,19 +579,24 @@ export const NODE_PROTOCOL_SCHEMAS = {
         ],
         "dns_provider": [
           "alidns",
+          "azuredns",
           "bunny",
           "cloudflare",
           "desec",
           "digitalocean",
           "duckdns",
           "gandi",
+          "gcloud",
           "godaddy",
           "hetzner",
+          "huaweicloud",
+          "linode",
           "namecheap",
           "namesilo",
           "netlify",
           "ovh",
           "porkbun",
+          "route53",
           "tencentcloud",
           "vultr"
         ],
@@ -540,19 +672,24 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "option_labels": {
             "": "请选择托管商",
             "alidns": "阿里云 DNS",
+            "azuredns": "Azure DNS",
             "bunny": "Bunny",
             "cloudflare": "Cloudflare",
             "desec": "deSEC",
             "digitalocean": "DigitalOcean",
             "duckdns": "DuckDNS",
             "gandi": "Gandi",
+            "gcloud": "Google Cloud DNS",
             "godaddy": "GoDaddy",
             "hetzner": "Hetzner",
+            "huaweicloud": "华为云 DNS",
+            "linode": "Linode",
             "namecheap": "Namecheap",
             "namesilo": "NameSilo",
             "netlify": "Netlify",
             "ovh": "OVH",
             "porkbun": "Porkbun",
+            "route53": "AWS Route 53",
             "tencentcloud": "腾讯云 DNSPod",
             "vultr": "Vultr"
           }
@@ -673,19 +810,24 @@ export const NODE_PROTOCOL_SCHEMAS = {
         ],
         "dns_provider": [
           "alidns",
+          "azuredns",
           "bunny",
           "cloudflare",
           "desec",
           "digitalocean",
           "duckdns",
           "gandi",
+          "gcloud",
           "godaddy",
           "hetzner",
+          "huaweicloud",
+          "linode",
           "namecheap",
           "namesilo",
           "netlify",
           "ovh",
           "porkbun",
+          "route53",
           "tencentcloud",
           "vultr"
         ],
@@ -752,19 +894,24 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "option_labels": {
             "": "请选择托管商",
             "alidns": "阿里云 DNS",
+            "azuredns": "Azure DNS",
             "bunny": "Bunny",
             "cloudflare": "Cloudflare",
             "desec": "deSEC",
             "digitalocean": "DigitalOcean",
             "duckdns": "DuckDNS",
             "gandi": "Gandi",
+            "gcloud": "Google Cloud DNS",
             "godaddy": "GoDaddy",
             "hetzner": "Hetzner",
+            "huaweicloud": "华为云 DNS",
+            "linode": "Linode",
             "namecheap": "Namecheap",
             "namesilo": "NameSilo",
             "netlify": "Netlify",
             "ovh": "OVH",
             "porkbun": "Porkbun",
+            "route53": "AWS Route 53",
             "tencentcloud": "腾讯云 DNSPod",
             "vultr": "Vultr"
           }
@@ -869,19 +1016,24 @@ export const NODE_PROTOCOL_SCHEMAS = {
         ],
         "dns_provider": [
           "alidns",
+          "azuredns",
           "bunny",
           "cloudflare",
           "desec",
           "digitalocean",
           "duckdns",
           "gandi",
+          "gcloud",
           "godaddy",
           "hetzner",
+          "huaweicloud",
+          "linode",
           "namecheap",
           "namesilo",
           "netlify",
           "ovh",
           "porkbun",
+          "route53",
           "tencentcloud",
           "vultr"
         ],
@@ -961,19 +1113,24 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "option_labels": {
             "": "请选择托管商",
             "alidns": "阿里云 DNS",
+            "azuredns": "Azure DNS",
             "bunny": "Bunny",
             "cloudflare": "Cloudflare",
             "desec": "deSEC",
             "digitalocean": "DigitalOcean",
             "duckdns": "DuckDNS",
             "gandi": "Gandi",
+            "gcloud": "Google Cloud DNS",
             "godaddy": "GoDaddy",
             "hetzner": "Hetzner",
+            "huaweicloud": "华为云 DNS",
+            "linode": "Linode",
             "namecheap": "Namecheap",
             "namesilo": "NameSilo",
             "netlify": "Netlify",
             "ovh": "OVH",
             "porkbun": "Porkbun",
+            "route53": "AWS Route 53",
             "tencentcloud": "腾讯云 DNSPod",
             "vultr": "Vultr"
           }
@@ -1189,19 +1346,24 @@ export const NODE_PROTOCOL_SCHEMAS = {
         ],
         "dns_provider": [
           "alidns",
+          "azuredns",
           "bunny",
           "cloudflare",
           "desec",
           "digitalocean",
           "duckdns",
           "gandi",
+          "gcloud",
           "godaddy",
           "hetzner",
+          "huaweicloud",
+          "linode",
           "namecheap",
           "namesilo",
           "netlify",
           "ovh",
           "porkbun",
+          "route53",
           "tencentcloud",
           "vultr"
         ],
@@ -1288,19 +1450,24 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "option_labels": {
             "": "请选择托管商",
             "alidns": "阿里云 DNS",
+            "azuredns": "Azure DNS",
             "bunny": "Bunny",
             "cloudflare": "Cloudflare",
             "desec": "deSEC",
             "digitalocean": "DigitalOcean",
             "duckdns": "DuckDNS",
             "gandi": "Gandi",
+            "gcloud": "Google Cloud DNS",
             "godaddy": "GoDaddy",
             "hetzner": "Hetzner",
+            "huaweicloud": "华为云 DNS",
+            "linode": "Linode",
             "namecheap": "Namecheap",
             "namesilo": "NameSilo",
             "netlify": "Netlify",
             "ovh": "OVH",
             "porkbun": "Porkbun",
+            "route53": "AWS Route 53",
             "tencentcloud": "腾讯云 DNSPod",
             "vultr": "Vultr"
           }
@@ -1408,19 +1575,24 @@ export const NODE_PROTOCOL_SCHEMAS = {
         ],
         "dns_provider": [
           "alidns",
+          "azuredns",
           "bunny",
           "cloudflare",
           "desec",
           "digitalocean",
           "duckdns",
           "gandi",
+          "gcloud",
           "godaddy",
           "hetzner",
+          "huaweicloud",
+          "linode",
           "namecheap",
           "namesilo",
           "netlify",
           "ovh",
           "porkbun",
+          "route53",
           "tencentcloud",
           "vultr"
         ],
@@ -1429,6 +1601,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "ws",
           "httpupgrade",
           "grpc",
+          "h2",
           "mkcp"
         ],
         "tls": [
@@ -1556,19 +1729,24 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "option_labels": {
             "": "请选择托管商",
             "alidns": "阿里云 DNS",
+            "azuredns": "Azure DNS",
             "bunny": "Bunny",
             "cloudflare": "Cloudflare",
             "desec": "deSEC",
             "digitalocean": "DigitalOcean",
             "duckdns": "DuckDNS",
             "gandi": "Gandi",
+            "gcloud": "Google Cloud DNS",
             "godaddy": "GoDaddy",
             "hetzner": "Hetzner",
+            "huaweicloud": "华为云 DNS",
+            "linode": "Linode",
             "namecheap": "Namecheap",
             "namesilo": "NameSilo",
             "netlify": "Netlify",
             "ovh": "OVH",
             "porkbun": "Porkbun",
+            "route53": "AWS Route 53",
             "tencentcloud": "腾讯云 DNSPod",
             "vultr": "Vultr"
           }
@@ -1693,7 +1871,8 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "show_if": {
             "network": [
               "ws",
-              "httpupgrade"
+              "httpupgrade",
+              "h2"
             ]
           },
           "placeholder": "/ws"
@@ -1705,6 +1884,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
             "network": [
               "ws",
               "httpupgrade",
+              "h2",
               "grpc"
             ]
           },
@@ -1895,19 +2075,24 @@ export const NODE_PROTOCOL_SCHEMAS = {
         ],
         "dns_provider": [
           "alidns",
+          "azuredns",
           "bunny",
           "cloudflare",
           "desec",
           "digitalocean",
           "duckdns",
           "gandi",
+          "gcloud",
           "godaddy",
           "hetzner",
+          "huaweicloud",
+          "linode",
           "namecheap",
           "namesilo",
           "netlify",
           "ovh",
           "porkbun",
+          "route53",
           "tencentcloud",
           "vultr"
         ],
@@ -1978,19 +2163,24 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "option_labels": {
             "": "请选择托管商",
             "alidns": "阿里云 DNS",
+            "azuredns": "Azure DNS",
             "bunny": "Bunny",
             "cloudflare": "Cloudflare",
             "desec": "deSEC",
             "digitalocean": "DigitalOcean",
             "duckdns": "DuckDNS",
             "gandi": "Gandi",
+            "gcloud": "Google Cloud DNS",
             "godaddy": "GoDaddy",
             "hetzner": "Hetzner",
+            "huaweicloud": "华为云 DNS",
+            "linode": "Linode",
             "namecheap": "Namecheap",
             "namesilo": "NameSilo",
             "netlify": "Netlify",
             "ovh": "OVH",
             "porkbun": "Porkbun",
+            "route53": "AWS Route 53",
             "tencentcloud": "腾讯云 DNSPod",
             "vultr": "Vultr"
           }
@@ -2138,19 +2328,24 @@ export const NODE_PROTOCOL_SCHEMAS = {
         ],
         "dns_provider": [
           "alidns",
+          "azuredns",
           "bunny",
           "cloudflare",
           "desec",
           "digitalocean",
           "duckdns",
           "gandi",
+          "gcloud",
           "godaddy",
           "hetzner",
+          "huaweicloud",
+          "linode",
           "namecheap",
           "namesilo",
           "netlify",
           "ovh",
           "porkbun",
+          "route53",
           "tencentcloud",
           "vultr"
         ],
@@ -2170,6 +2365,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "ws",
           "httpupgrade",
           "grpc",
+          "h2",
           "xhttp",
           "xhttp-h3",
           "mkcp"
@@ -2364,6 +2560,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
             "network": [
               "ws",
               "httpupgrade",
+              "h2",
               "xhttp",
               "xhttp-h3"
             ]
@@ -2377,6 +2574,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
             "network": [
               "ws",
               "httpupgrade",
+              "h2",
               "xhttp",
               "xhttp-h3",
               "grpc"
@@ -2484,19 +2682,24 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "option_labels": {
             "": "请选择托管商",
             "alidns": "阿里云 DNS",
+            "azuredns": "Azure DNS",
             "bunny": "Bunny",
             "cloudflare": "Cloudflare",
             "desec": "deSEC",
             "digitalocean": "DigitalOcean",
             "duckdns": "DuckDNS",
             "gandi": "Gandi",
+            "gcloud": "Google Cloud DNS",
             "godaddy": "GoDaddy",
             "hetzner": "Hetzner",
+            "huaweicloud": "华为云 DNS",
+            "linode": "Linode",
             "namecheap": "Namecheap",
             "namesilo": "NameSilo",
             "netlify": "Netlify",
             "ovh": "OVH",
             "porkbun": "Porkbun",
+            "route53": "AWS Route 53",
             "tencentcloud": "腾讯云 DNSPod",
             "vultr": "Vultr"
           }
@@ -2877,19 +3080,24 @@ export const NODE_PROTOCOL_SCHEMAS = {
         ],
         "dns_provider": [
           "alidns",
+          "azuredns",
           "bunny",
           "cloudflare",
           "desec",
           "digitalocean",
           "duckdns",
           "gandi",
+          "gcloud",
           "godaddy",
           "hetzner",
+          "huaweicloud",
+          "linode",
           "namecheap",
           "namesilo",
           "netlify",
           "ovh",
           "porkbun",
+          "route53",
           "tencentcloud",
           "vultr"
         ],
@@ -2905,6 +3113,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "ws",
           "httpupgrade",
           "grpc",
+          "h2",
           "xhttp",
           "xhttp-h3",
           "mkcp"
@@ -3033,6 +3242,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
             "network": [
               "ws",
               "httpupgrade",
+              "h2",
               "xhttp",
               "xhttp-h3"
             ]
@@ -3046,6 +3256,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
             "network": [
               "ws",
               "httpupgrade",
+              "h2",
               "xhttp",
               "xhttp-h3",
               "grpc"
@@ -3142,19 +3353,24 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "option_labels": {
             "": "请选择托管商",
             "alidns": "阿里云 DNS",
+            "azuredns": "Azure DNS",
             "bunny": "Bunny",
             "cloudflare": "Cloudflare",
             "desec": "deSEC",
             "digitalocean": "DigitalOcean",
             "duckdns": "DuckDNS",
             "gandi": "Gandi",
+            "gcloud": "Google Cloud DNS",
             "godaddy": "GoDaddy",
             "hetzner": "Hetzner",
+            "huaweicloud": "华为云 DNS",
+            "linode": "Linode",
             "namecheap": "Namecheap",
             "namesilo": "NameSilo",
             "netlify": "Netlify",
             "ovh": "OVH",
             "porkbun": "Porkbun",
+            "route53": "AWS Route 53",
             "tencentcloud": "腾讯云 DNSPod",
             "vultr": "Vultr"
           }

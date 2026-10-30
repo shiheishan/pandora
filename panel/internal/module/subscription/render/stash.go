@@ -32,6 +32,9 @@ func nodeToStash(n Node, uuid string) (map[string]any, string) {
 		if o.Network == "httpupgrade" {
 			return nil, "Stash 不支持 HTTP Upgrade 传输"
 		}
+		if o.Network == "h2" {
+			return nil, "Stash 的 h2 传输写法未经真机确认"
+		}
 	}
 
 	p, reason := nodeToClash(n, uuid, false)

@@ -160,6 +160,9 @@ func nodeToClash(n Node, uuid string, premium bool) (map[string]any, string) {
 		setClashTLSHints(p, parseTLSHints(n.Config))
 
 	case "anytls":
+		if isAnyTLSReality(n.Config) {
+			return nil, anyTLSRealityMihomo
+		}
 		if !anyTLSHasCertificate(n.Config) {
 			return nil, "AnyTLS 节点没有证书，节点端是明文而客户端强制 TLS"
 		}
@@ -254,6 +257,11 @@ func clashPremiumUnsupported(n Node) string {
 		switch o.Network {
 		case "tcp", "ws", "grpc":
 			return ""
+		case "h2":
+			// Premium 的 trojan 出站只有 ws / grpc；h2 只给 vmess。
+			if n.Type == "vmess" {
+				return ""
+			}
 		}
 		return "Clash Premium 不支持 " + o.Network + " 传输"
 	}
@@ -273,6 +281,11 @@ func clashStreamUnsupported(n Node, o streamOpts) string {
 	case "xhttp":
 		if n.Type != "vless" {
 			return "mihomo 的 xhttp 只支持 vless"
+		}
+	case "h2":
+		// 官方 mihomo v1.19.32 实测：trojan 出站只认 ws / grpc，写 network: h2 会被当成普通 TLS 去连，连不上。
+		if n.Type == "trojan" {
+			return "mihomo 的 trojan 出站不支持 h2 传输"
 		}
 	case "grpc":
 		if reason := grpcAuthorityMismatch(n, o); reason != "" {
@@ -327,6 +340,9 @@ func setClashStream(p map[string]any, n Node, o streamOpts, premium bool) {
 	case "grpc":
 		p["network"] = "grpc"
 		p["grpc-opts"] = map[string]any{"grpc-service-name": o.ServiceName}
+	case "h2":
+		p["network"] = "h2"
+		p["h2-opts"] = map[string]any{"host": []string{o.Host}, "path": o.Path}
 	case "xhttp":
 		p["network"] = "xhttp"
 		p["xhttp-opts"] = map[string]any{"path": o.Path, "host": o.Host, "mode": o.Mode}

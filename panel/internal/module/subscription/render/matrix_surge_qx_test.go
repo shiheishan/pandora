@@ -44,6 +44,10 @@ func surgeQXMatrix() map[string]surgeQXRow {
 			surge: has("= anytls,").without("decoy"),
 			qx:    skip("anytls"),
 		},
+		"anytls-reality": {
+			surge: skip("AnyTLS REALITY"),
+			qx:    skip("anytls"),
+		},
 		"naive":          {surge: skip("naive"), qx: skip("naive")},
 		"naive-insecure": {surge: skip("naive"), qx: skip("naive")},
 		"naive-fallback": {surge: skip("naive"), qx: skip("naive")},
@@ -135,6 +139,10 @@ func surgeQXMatrix() map[string]surgeQXRow {
 		"vmess-grpc":        {surge: skip("grpc"), qx: skip("grpc")},
 		"vmess-httpupgrade": {surge: skip("httpupgrade"), qx: skip("httpupgrade")},
 		"vmess-xhttp":       {surge: skip("xhttp"), qx: skip("xhttp")},
+		"vless-tls-h2":      {surge: skip("vless"), qx: skip("h2")},
+		"vless-reality-h2":  {surge: skip("vless"), qx: skip("h2")},
+		"vmess-tls-h2":      {surge: skip("h2"), qx: skip("h2")},
+		"trojan-tls-h2":     {surge: skip("h2"), qx: skip("h2")},
 		"trojan-legacy-cert": {
 			surge: has("= trojan,").without("sni="),
 			qx:    has("trojan=", "over-tls=true", "tls-verification=true"),

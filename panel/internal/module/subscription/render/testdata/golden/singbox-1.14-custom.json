@@ -70,6 +70,7 @@
         "tuic",
         "anytls",
         "anytls-utls-fallback",
+        "anytls-reality",
         "naive",
         "naive-fallback",
         "socks",
@@ -95,6 +96,10 @@
         "vmess-tcp",
         "vmess-grpc",
         "vmess-httpupgrade",
+        "vless-tls-h2",
+        "vless-reality-h2",
+        "vmess-tls-h2",
+        "trojan-tls-h2",
         "vless-tcp-plain",
         "trojan-legacy-cert",
         "香港 · 2",
@@ -132,6 +137,7 @@
         "tuic",
         "anytls",
         "anytls-utls-fallback",
+        "anytls-reality",
         "naive",
         "naive-fallback",
         "socks",
@@ -157,6 +163,10 @@
         "vmess-tcp",
         "vmess-grpc",
         "vmess-httpupgrade",
+        "vless-tls-h2",
+        "vless-reality-h2",
+        "vmess-tls-h2",
+        "trojan-tls-h2",
         "vless-tcp-plain",
         "trojan-legacy-cert",
         "香港 · 2",
@@ -285,6 +295,26 @@
         "utls": {
           "enabled": true,
           "fingerprint": "safari"
+        }
+      },
+      "type": "anytls"
+    },
+    {
+      "password": "3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b",
+      "server": "node.example.com",
+      "server_port": 6446,
+      "tag": "anytls-reality",
+      "tls": {
+        "enabled": true,
+        "reality": {
+          "enabled": true,
+          "public_key": "EVmCoU4Swh5-Pv9WHB68iac25hNF2VwABHEnIZOTfyE",
+          "short_id": "0a1b2c3d"
+        },
+        "server_name": "www.example.com",
+        "utls": {
+          "enabled": true,
+          "fingerprint": "firefox"
         }
       },
       "type": "anytls"
@@ -655,6 +685,103 @@
       },
       "type": "vmess",
       "uuid": "3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b"
+    },
+    {
+      "server": "node.example.com",
+      "server_port": 10095,
+      "tag": "vless-tls-h2",
+      "tls": {
+        "enabled": true,
+        "server_name": "sni.example.com",
+        "utls": {
+          "enabled": true,
+          "fingerprint": "chrome"
+        }
+      },
+      "transport": {
+        "host": [
+          "cdn.example.com"
+        ],
+        "method": "PUT",
+        "path": "/vh",
+        "type": "http"
+      },
+      "type": "vless",
+      "uuid": "3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b"
+    },
+    {
+      "server": "node.example.com",
+      "server_port": 10096,
+      "tag": "vless-reality-h2",
+      "tls": {
+        "enabled": true,
+        "reality": {
+          "enabled": true,
+          "public_key": "EVmCoU4Swh5-Pv9WHB68iac25hNF2VwABHEnIZOTfyE",
+          "short_id": "0a1b2c3d"
+        },
+        "server_name": "www.example.com",
+        "utls": {
+          "enabled": true,
+          "fingerprint": "chrome"
+        }
+      },
+      "transport": {
+        "host": [
+          "node.example.com"
+        ],
+        "method": "PUT",
+        "path": "/vrh",
+        "type": "http"
+      },
+      "type": "vless",
+      "uuid": "3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b"
+    },
+    {
+      "security": "auto",
+      "server": "node.example.com",
+      "server_port": 10097,
+      "tag": "vmess-tls-h2",
+      "tls": {
+        "enabled": true,
+        "server_name": "sni.example.com",
+        "utls": {
+          "enabled": true,
+          "fingerprint": "chrome"
+        }
+      },
+      "transport": {
+        "host": [
+          "node.example.com"
+        ],
+        "method": "PUT",
+        "path": "/mh",
+        "type": "http"
+      },
+      "type": "vmess",
+      "uuid": "3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b"
+    },
+    {
+      "password": "3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b",
+      "server": "node.example.com",
+      "server_port": 7452,
+      "tag": "trojan-tls-h2",
+      "tls": {
+        "enabled": true,
+        "utls": {
+          "enabled": true,
+          "fingerprint": "chrome"
+        }
+      },
+      "transport": {
+        "host": [
+          "node.example.com"
+        ],
+        "method": "PUT",
+        "path": "/th",
+        "type": "http"
+      },
+      "type": "trojan"
     },
     {
       "server": "node.example.com",

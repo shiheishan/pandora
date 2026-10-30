@@ -50,6 +50,8 @@ paths:
   - URI（SIP002）：2022 的 userinfo 不做 base64，`url.QueryEscape(method) + ":" + url.QueryEscape(password)`；经典 AEAD 仍是 base64url
   - 夹具：nodes.json 的 form 组 `ss2022-aes128`/`ss2022-aes256` 的 config 带 `password`（低熵虚构值，免得 gitleaks 误报；KernelConfig 不产出，`kernel_config_parity_test.go` 对照时剥掉），legacy 组 `ss2022-chacha` 钉住跳过
 - httpupgrade 在 Clash 里常写 `ws` + `v2ray-http-upgrade`；URI 里 mKCP 用 `type=kcp`（矩阵 `vless-mkcp`）
+- h2（`parseStream` 的 `h2` 分支，Host 回落节点地址）：Clash `network: h2` + `h2-opts: {host: [..], path}`、sing-box `transport: {type: http, method: PUT}`、URI / vmess JSON `type=h2` / `net=h2`；没有 TLS 也没有 REALITY 的存量 h2 节点各格式一律跳过（`Unsupported`）。**mihomo 的 trojan 出站不认 h2（官方 v1.19.32 实测）→ Clash 跳过 trojan+h2**，Premium 只给 vmess；Stash、Surge、Loon、Surfboard、Quantumult X 都跳过（矩阵 `vless-tls-h2` 等四行）。真连证据：`pdnd/kernel/mihomo_protocols_interop_test.go` 的 `vless-h2-tls`、`vmess-h2-tls`、`vless-reality-h2`，以及订阅 E2E 里的 sing-box
+- AnyTLS + REALITY（`security=reality`，`isAnyTLSReality`）：**只有 sing-box 渲染**（`singboxStreamTLS` 的 `tls.reality`）；Clash / Stash 跳过（mihomo v1.19.32 的 anytls 出站不认 `reality-opts`，实测握手失败），URI、Surge、Loon、Surfboard 跳过（没有通行写法）。矩阵行 `anytls-reality`
 - naive + `allow_insecure`：sing-box / URI 跳过（`naive-insecure`）；TLS+gRPC 且 SNI≠Host：Clash/sing-box 跳过，URI 可用 `authority`（`trojan-tls-grpc-sni`）
 
 ## pdnd 与订阅同一口径

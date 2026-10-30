@@ -524,8 +524,10 @@ function validateProtocol(nodeType: string, config: unknown): Record<string, str
   }
   // 与真后端一致：cert_mode 缺省按 file，不必填；acme 时不要 cert_path / key_path（required 只是表单在显示时的必填标记）
   const acme = flat.get('cert_mode') === 'acme'
+  // AnyTLS 选了 REALITY 就不要证书（security=reality），cert_* 不再必填
+  const anyTLSReality = nodeType === 'anytls' && flat.get('security') === 'reality'
   for (const path of s.required ?? []) {
-    if (path === 'cert_mode' || (acme && (path === 'cert_path' || path === 'key_path'))) continue
+    if (path === 'cert_mode' || ((acme || anyTLSReality) && (path === 'cert_path' || path === 'key_path'))) continue
     if (!flat.has(path)) fields[`protocol_config.${path}`] = '必填'
   }
   const tlsVal = flat.get('tls')
@@ -533,7 +535,10 @@ function validateProtocol(nodeType: string, config: unknown): Record<string, str
   if (nodeType === 'vless' && (tlsVal === undefined || tlsVal === 0 || tlsVal === '0') && (netVal === undefined || netVal === '' || netVal === 'tcp')) {
     fields['protocol_config.network'] = 'tcp 不加密就是明文代理（UUID 和目标地址全裸）：请改用 REALITY，或换 ws / httpupgrade / grpc / xhttp 并套 CDN'
   }
-  if ((nodeType === 'vless' || nodeType === 'trojan') && String(tlsVal) === '2') {
+  if ((nodeType === 'vless' || nodeType === 'vmess') && netVal === 'h2' && !(String(tlsVal) === '1' || (nodeType === 'vless' && String(tlsVal) === '2'))) {
+    fields['protocol_config.network'] = 'h2 传输必须启用 TLS（VLESS 也可用 REALITY）：主流客户端的 h2 出站都要求加密'
+  }
+  if (((nodeType === 'vless' || nodeType === 'trojan') && String(tlsVal) === '2') || anyTLSReality) {
     // 照 Go Validate：内核键（server_names、short_ids…）报的错会映射回表单路径 protocol_config.reality_settings.<键>
     const realityFields: Record<string, string> = {
       dest: '必填：借用握手的真实站点，如 www.apple.com:443（需支持 TLS 1.3 + X25519）',

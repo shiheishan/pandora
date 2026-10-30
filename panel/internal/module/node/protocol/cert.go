@@ -19,15 +19,18 @@ var certIdentifierCGNAT = netip.MustParsePrefix("100.64.0.0/10")
 // UsesCertificate 报告这份内核形状的配置在节点上会不会用到我们的证书：
 //
 //	hysteria2、tuic、juicity、naive 总是用；
-//	anytls 总是用（requireAnyTLSCertificate 已要求必须有证书）；
+//	anytls 在 security 不是 reality 时用（requireAnyTLSCertificate 已要求必须有证书）；
 //	socks、http 在 tls 为 true 时用；
 //	trojan、vless、vmess 在 tls 为 true 且 security 不是 reality 时用（vless / vmess 的 xhttp-h3 只手填路径，另算）；
 //	其余协议一律 false。
 func UsesCertificate(nodeType string, kernel map[string]any) bool {
 	canonical := CanonicalType(nodeType)
 	switch canonical {
-	case "hysteria2", "tuic", "juicity", "naive", "anytls":
+	case "hysteria2", "tuic", "juicity", "naive":
 		return true
+	case "anytls":
+		sec, _ := kernel["security"].(string)
+		return !strings.EqualFold(strings.TrimSpace(sec), "reality")
 	case "socks", "http":
 		return kernelBoolTrue(kernel["tls"])
 	case "trojan", "vless", "vmess":

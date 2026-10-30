@@ -24,19 +24,24 @@ const (
 // 这里的写法读（别改声明方式）。
 var DNSProviders = map[string][][]string{
 	"alidns":       {{"ALICLOUD_ACCESS_KEY", "ALICLOUD_SECRET_KEY"}, {"ALICLOUD_RAM_ROLE"}},
+	"azuredns":     {{"AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "AZURE_TENANT_ID", "AZURE_SUBSCRIPTION_ID", "AZURE_RESOURCE_GROUP"}},
 	"bunny":        {{"BUNNY_API_KEY"}},
 	"cloudflare":   {{"CLOUDFLARE_DNS_API_TOKEN"}, {"CLOUDFLARE_EMAIL", "CLOUDFLARE_API_KEY"}},
 	"desec":        {{"DESEC_TOKEN"}},
 	"digitalocean": {{"DO_AUTH_TOKEN"}},
 	"duckdns":      {{"DUCKDNS_TOKEN"}},
 	"gandi":        {{"GANDI_API_KEY"}},
+	"gcloud":       {{"GCE_PROJECT", "GCE_SERVICE_ACCOUNT"}},
 	"godaddy":      {{"GODADDY_API_KEY", "GODADDY_API_SECRET"}},
 	"hetzner":      {{"HETZNER_API_TOKEN"}},
+	"huaweicloud":  {{"HUAWEICLOUD_ACCESS_KEY_ID", "HUAWEICLOUD_SECRET_ACCESS_KEY", "HUAWEICLOUD_REGION"}},
+	"linode":       {{"LINODE_TOKEN"}},
 	"namecheap":    {{"NAMECHEAP_API_USER", "NAMECHEAP_API_KEY"}},
 	"namesilo":     {{"NAMESILO_API_KEY"}},
 	"netlify":      {{"NETLIFY_TOKEN"}},
 	"ovh":          {{"OVH_APPLICATION_KEY", "OVH_APPLICATION_SECRET", "OVH_CONSUMER_KEY"}, {"OVH_CLIENT_ID", "OVH_CLIENT_SECRET"}, {"OVH_ACCESS_TOKEN"}},
 	"porkbun":      {{"PORKBUN_API_KEY", "PORKBUN_SECRET_API_KEY"}},
+	"route53":      {{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_REGION"}},
 	"tencentcloud": {{"TENCENTCLOUD_SECRET_ID", "TENCENTCLOUD_SECRET_KEY"}},
 	"vultr":        {{"VULTR_API_KEY"}},
 }
@@ -122,7 +127,8 @@ func dnsCredentialsComplete(provider string, schemes [][]string, env map[string]
 
 const (
 	maxDNSEnvEntries = 16
-	maxDNSEnvValue   = 2048
+	// 8 KiB：Google Cloud DNS 的 GCE_SERVICE_ACCOUNT 是整份服务账号 JSON，约 2.4 KB，放不进旧的 2 KiB 上限。
+	maxDNSEnvValue = 8192
 )
 
 // dnsEnvKey 与 pdnd/certs 的 dnsEnvKey 同一口径：大写字母开头，大写字母、数字、下划线，最长 64。
@@ -148,7 +154,7 @@ func dnsEnvDenied(key string) bool {
 // 规则：
 //   - 只有 cert_mode=acme 才能选 dns；file 模式带 cert_challenge / dns_* 直接报错（会被悄悄忽略的配置比拒绝更糟）；
 //   - dns 必须选 DNSProviders 里的托管商，凭据必须带齐该托管商的必填变量，值是非空字符串；
-//   - 凭据变量名合规（见 dnsEnvKey / dnsEnvDenied），最多 16 项，每个值最长 2048 字节；
+//   - 凭据变量名合规（见 dnsEnvKey / dnsEnvDenied），最多 16 项，每个值最长 8192 字节；
 //   - 选 http（或不选）时不许带 dns_provider / dns_env。
 //
 // 返回的第二个值是 cert_challenge 是否是 dns，调用方用它再查证书名字不能是 IP。

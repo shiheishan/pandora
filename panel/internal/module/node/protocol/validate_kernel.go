@@ -248,6 +248,14 @@ func validateKernelShape(nodeType string, port int, raw json.RawMessage) (int, m
 			// 客户端 uTLS 指纹（表单 utls），只进订阅；节点端不读。
 			Fingerprint string `json:"fingerprint"`
 			Fallback    string `json:"fallback"`
+
+			// security=reality 时的 REALITY 参数；缺省（证书 TLS）这些都不填。
+			Security    string   `json:"security"`
+			Dest        string   `json:"dest"`
+			ServerNames []string `json:"server_names"`
+			PrivateKey  string   `json:"private_key"`
+			PublicKey   string   `json:"public_key"`
+			ShortIDs    []string `json:"short_ids"`
 		}
 		if err := decodeStrictProtocolObject(raw, &cfg); err != nil {
 			setProtocolObjectError(fields, err, "AnyTLS 配置包含不支持的字段或类型")
@@ -259,13 +267,34 @@ func validateKernelShape(nodeType string, port int, raw json.RawMessage) (int, m
 		if network := strings.ToLower(strings.TrimSpace(cfg.Network)); network != "" && network != "tcp" {
 			fields["protocol_config.network"] = "AnyTLS 仅支持 TCP"
 		}
-		if (strings.TrimSpace(cfg.CertPath) == "") != (strings.TrimSpace(cfg.KeyPath) == "") {
-			fields["protocol_config.cert_path"] = "cert_path 和 key_path 必须同时提供"
-		}
-		if cfg.TLS && !acme && (strings.TrimSpace(cfg.CertPath) == "" || strings.TrimSpace(cfg.KeyPath) == "") {
-			fields["protocol_config.tls"] = "启用 AnyTLS TLS 时必须提供 cert_path 和 key_path"
-		}
 		validateAnyTLSPadding(fields, cfg.PaddingScheme)
+		switch strings.ToLower(strings.TrimSpace(cfg.Security)) {
+		case "reality":
+			// REALITY 与证书 TLS 是两条路：同时留着证书来源，节点端起哪个全看实现细节。
+			if cfg.TLS {
+				fields["protocol_config.tls"] = "security=reality 时 tls 必须为 false"
+			}
+			if strings.TrimSpace(cfg.CertMode) != "" {
+				fields["protocol_config.cert_mode"] = "REALITY 不使用证书：不要选证书来源"
+			}
+			if strings.TrimSpace(cfg.CertPath) != "" || strings.TrimSpace(cfg.KeyPath) != "" {
+				fields["protocol_config.cert_path"] = "REALITY 不使用证书：不要填 cert_path / key_path"
+			}
+			validateRealityFields(fields, cfg.Dest, cfg.ServerNames, cfg.PrivateKey, cfg.PublicKey, cfg.ShortIDs)
+		case "", "none":
+			if strings.TrimSpace(cfg.Dest) != "" || len(cfg.ServerNames) > 0 || strings.TrimSpace(cfg.PrivateKey) != "" ||
+				strings.TrimSpace(cfg.PublicKey) != "" || len(cfg.ShortIDs) > 0 {
+				fields["protocol_config.security"] = "填了 REALITY 参数却没有选 security=reality"
+			}
+			if (strings.TrimSpace(cfg.CertPath) == "") != (strings.TrimSpace(cfg.KeyPath) == "") {
+				fields["protocol_config.cert_path"] = "cert_path 和 key_path 必须同时提供"
+			}
+			if cfg.TLS && !acme && (strings.TrimSpace(cfg.CertPath) == "" || strings.TrimSpace(cfg.KeyPath) == "") {
+				fields["protocol_config.tls"] = "启用 AnyTLS TLS 时必须提供 cert_path 和 key_path"
+			}
+		default:
+			fields["protocol_config.security"] = "AnyTLS 的 security 只能留空（证书 TLS）或 reality"
+		}
 	case "trojan":
 		var cfg struct {
 			Network         string   `json:"network"`
@@ -316,13 +345,13 @@ func validateKernelShape(nodeType string, port int, raw json.RawMessage) (int, m
 		if network == "" {
 			network = "tcp"
 		}
-		if !containsString([]string{"tcp", "ws", "httpupgrade", "grpc", "mkcp"}, network) {
-			fields["protocol_config.network"] = "Native Trojan 仅支持 tcp、ws、httpupgrade、grpc、mkcp"
+		if !containsString([]string{"tcp", "ws", "httpupgrade", "grpc", "h2", "mkcp"}, network) {
+			fields["protocol_config.network"] = "Native Trojan 仅支持 tcp、ws、httpupgrade、grpc、h2、mkcp"
 		}
 		if strings.ContainsAny(cfg.Host, "\r\n") {
 			fields["protocol_config.host"] = "host 不能包含换行或控制字符"
 		}
-		if network == "ws" || network == "httpupgrade" {
+		if network == "ws" || network == "httpupgrade" || network == "h2" {
 			validateHTTPTransportPath(fields, "path", firstNonEmpty(cfg.WSPath, cfg.Path))
 		}
 		if network == "grpc" {
@@ -451,6 +480,7 @@ func validateKernelShape(nodeType string, port int, raw json.RawMessage) (int, m
 		// REALITY 与普通 TLS 同时开的矛盾由下面单独报；这里只在没选 REALITY 时查证书。
 		plainTLS := cfg.TLS && security != "reality"
 		validateStreamTLS(fields, nodeType, cfg.Network, plainTLS, acme, cfg.CertPath, cfg.KeyPath)
+		validateH2NeedsTLS(fields, cfg.Network, plainTLS || (nodeType == "vless" && security == "reality"))
 		if nodeType == "vmess" {
 			if security == "reality" {
 				fields["protocol_config.security"] = "REALITY 目前只支持 vless"

@@ -11,45 +11,55 @@ import (
 
 	"github.com/go-acme/lego/v5/challenge"
 	"github.com/go-acme/lego/v5/providers/dns/alidns"
+	"github.com/go-acme/lego/v5/providers/dns/azuredns"
 	"github.com/go-acme/lego/v5/providers/dns/bunny"
 	"github.com/go-acme/lego/v5/providers/dns/cloudflare"
 	"github.com/go-acme/lego/v5/providers/dns/desec"
 	"github.com/go-acme/lego/v5/providers/dns/digitalocean"
 	"github.com/go-acme/lego/v5/providers/dns/duckdns"
 	"github.com/go-acme/lego/v5/providers/dns/gandi"
+	"github.com/go-acme/lego/v5/providers/dns/gcloud"
 	"github.com/go-acme/lego/v5/providers/dns/godaddy"
 	"github.com/go-acme/lego/v5/providers/dns/hetzner"
+	"github.com/go-acme/lego/v5/providers/dns/huaweicloud"
+	"github.com/go-acme/lego/v5/providers/dns/linode"
 	"github.com/go-acme/lego/v5/providers/dns/namecheap"
 	"github.com/go-acme/lego/v5/providers/dns/namesilo"
 	"github.com/go-acme/lego/v5/providers/dns/netlify"
 	"github.com/go-acme/lego/v5/providers/dns/ovh"
 	"github.com/go-acme/lego/v5/providers/dns/porkbun"
+	"github.com/go-acme/lego/v5/providers/dns/route53"
 	"github.com/go-acme/lego/v5/providers/dns/tencentcloud"
 	"github.com/go-acme/lego/v5/providers/dns/vultr"
 
 	"github.com/aegispanel/nodeagent/core"
 )
 
-// DNS-01 支持的托管商：只收依赖轻的 16 家，每家的凭据环境变量名见 lego 文档（https://go-acme.github.io/lego/dns/<名字>/）。
-// 没收 Route 53、Azure DNS、Google Cloud DNS、华为云、Linode：它们各带整套云 SDK 和凭据链，会把节点二进制撑大一截；
-// 阿里云与腾讯云的 SDK 也不小，但国内用得最多，留下。
+// DNS-01 支持的托管商：每家的凭据环境变量名见 lego 文档（https://go-acme.github.io/lego/dns/<名字>/）。
+// Route 53、Azure DNS、Google Cloud DNS、华为云各带整套云 SDK 和凭据链：面板侧对它们要求显式凭据
+// （见 cert_dns.go 的 DNSProviders），避免 SDK 退回去读节点机上的实例角色、本机配置文件之类的环境凭据。
 // 这份名单与面板 panel/internal/module/node/protocol/cert_dns.go 的 DNSProviders 必须一致，
 // 对齐门 pdnd/release/check_native_panel_parity.py 按这里的写法读（别改声明方式）。
 var dnsProviders = map[string]func() (challenge.Provider, error){
 	"alidns":       dnsCtor(alidns.NewDNSProvider),
+	"azuredns":     dnsCtor(azuredns.NewDNSProvider),
 	"bunny":        dnsCtor(bunny.NewDNSProvider),
 	"cloudflare":   dnsCtor(cloudflare.NewDNSProvider),
 	"desec":        dnsCtor(desec.NewDNSProvider),
 	"digitalocean": dnsCtor(digitalocean.NewDNSProvider),
 	"duckdns":      dnsCtor(duckdns.NewDNSProvider),
 	"gandi":        dnsCtor(gandi.NewDNSProvider),
+	"gcloud":       dnsCtor(gcloud.NewDNSProvider),
 	"godaddy":      dnsCtor(godaddy.NewDNSProvider),
 	"hetzner":      dnsCtor(hetzner.NewDNSProvider),
+	"huaweicloud":  dnsCtor(huaweicloud.NewDNSProvider),
+	"linode":       dnsCtor(linode.NewDNSProvider),
 	"namecheap":    dnsCtor(namecheap.NewDNSProvider),
 	"namesilo":     dnsCtor(namesilo.NewDNSProvider),
 	"netlify":      dnsCtor(netlify.NewDNSProvider),
 	"ovh":          dnsCtor(ovh.NewDNSProvider),
 	"porkbun":      dnsCtor(porkbun.NewDNSProvider),
+	"route53":      dnsCtor(route53.NewDNSProvider),
 	"tencentcloud": dnsCtor(tencentcloud.NewDNSProvider),
 	"vultr":        dnsCtor(vultr.NewDNSProvider),
 }
@@ -57,6 +67,33 @@ var dnsProviders = map[string]func() (challenge.Provider, error){
 // dnsAliases 是常见的别名（xboard-node 的写法），只在节点端认；面板下发的一律是上面的正名。
 var dnsAliases = map[string]string{
 	"cf": "cloudflare", "aliyun": "alidns", "tencent": "tencentcloud", "do": "digitalocean",
+	"aws": "route53", "azure": "azuredns", "gcp": "gcloud", "googleclouddns": "gcloud", "huawei": "huaweicloud",
+}
+
+// dnsEnvDefaults 是个别托管商要补的默认变量，管理员在凭据里填了同名变量就以他的为准。
+// Azure：lego 没指定认证方式时走 Azure 默认凭据链，密钥填错会悄悄退到节点机的托管身份、Azure CLI 上去试，
+// 报错对不上号；固定成只用凭据里给的客户端密钥。
+var dnsEnvDefaults = map[string]map[string]string{
+	"azuredns": {"AZURE_AUTH_METHOD": "env"},
+}
+
+// dnsEnvWithDefaults 返回要设进进程环境的变量：调用方给的凭据加上该托管商的默认值，不改动传入的 map。
+func dnsEnvWithDefaults(dns *core.DNSChallenge) map[string]string {
+	if dns == nil {
+		return nil
+	}
+	defaults := dnsEnvDefaults[canonicalDNSProvider(dns.Provider)]
+	if len(defaults) == 0 {
+		return dns.Env
+	}
+	merged := make(map[string]string, len(dns.Env)+len(defaults))
+	for key, value := range defaults {
+		merged[key] = value
+	}
+	for key, value := range dns.Env {
+		merged[key] = value
+	}
+	return merged
 }
 
 func dnsCtor[P challenge.Provider](f func() (P, error)) func() (challenge.Provider, error) {
@@ -164,7 +201,27 @@ func newDNSProvider(dns *core.DNSChallenge) (challenge.Provider, error) {
 	}
 	provider, err := dnsProviders[name]()
 	if err != nil {
-		return nil, &issueError{code: ReasonDNSConfigInvalid, err: fmt.Errorf("%s：%w", name, err)}
+		return nil, &issueError{code: dnsBuildErrorCode(name, err), err: fmt.Errorf("%s：%w", name, err)}
 	}
 	return provider, nil
+}
+
+// dnsBuildsOverNetwork 是构造时就要联网的托管商：Azure 认证并枚举 DNS 区域，华为云查区域对应的项目 ID。
+var dnsBuildsOverNetwork = map[string]bool{"azuredns": true, "huaweicloud": true}
+
+// dnsBuildErrorCode 给构造托管商失败定原因码。其余托管商构造只读环境变量，失败一定是配置问题；
+// 上面这两家凭据齐备时的失败多半是密钥错、无权限或接口不通（含临时断网），归 dns_provider_failed，
+// 免得在管理页误报成「配置无效」。托管商自己报「凭据缺项」的仍是配置问题：lego 的通用文案是
+// "some credentials information are missing"，Azure 的认证库是 "missing environment variable"。
+func dnsBuildErrorCode(name string, err error) string {
+	if !dnsBuildsOverNetwork[name] {
+		return ReasonDNSConfigInvalid
+	}
+	text := err.Error()
+	for _, marker := range []string{"credentials information are missing", "missing environment variable"} {
+		if strings.Contains(text, marker) {
+			return ReasonDNSConfigInvalid
+		}
+	}
+	return ReasonDNSProviderFailed
 }

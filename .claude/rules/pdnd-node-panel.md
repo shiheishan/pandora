@@ -149,8 +149,9 @@ paths:
 
 共用块（`kernel/`）：
 
-- `network`：tcp（缺省）/ ws / httpupgrade / grpc / xhttp / xhttp-h3 / mkcp / udp，按协议取值，见 `kernel/capabilities.go` 的能力矩阵。
+- `network`：tcp（缺省）/ ws / httpupgrade / grpc / h2 / xhttp / xhttp-h3 / mkcp / udp，按协议取值，见 `kernel/capabilities.go` 的能力矩阵。
   - ws、httpupgrade：`ws_path`（没有就读 `path`）、`host`（没有就读 `server_name`）。
+  - h2（vless / vmess / trojan，`kernel/h2_transport.go`）：`path`（缺省 `/`）、`host`（可逗号分隔多个，没配就不查 :authority；REALITY 下另外接受 REALITY server name）。TLS 按 ALPN 协商 h2，REALITY 与明文由客户端直接发 HTTP/2 前言；HTTP/1.1、错路径、错 host 一律 404。请求体是上行、响应体是下行，不分帧（不同于 gRPC）。面板只放行 TLS / REALITY 上的 h2。
   - grpc：`grpc_service_name` 或 `grpc_path`、`host`。
   - xhttp / xhttp-h3：`host`、`path`、`mode`、`sc_max_buffered_posts`、`sc_max_each_post_bytes`、`sc_min_posts_interval_ms`、
     `sc_stream_up_server_secs`、`server_max_header_bytes`、`uplink_http_method`、`uplink_chunk_size`、
@@ -161,7 +162,7 @@ paths:
 - TLS 证书：`cert_mode` 为 `acme` 时要 `cert_identifier`（面板算好的证书名字，域名或 IP，已规整），不许带 `cert_path` / `key_path`；
   否则（`file` 或缺省）`tls`（布尔）为真时要 `cert_path`、`key_path`（节点机上的文件路径）。检查与取证书在 `kernel/inbound_cert.go`，规整口径
   `core.NormalizeCertIdentifier` 与面板 `protocol.NormalizeCertIdentifier` 必须一致。vless / vmess 的普通 TLS（`tls=true`）面板已开放 acme 与 file 两种来源（vless 的 TLS 只在 tcp / ws / httpupgrade / grpc / mkcp 上，`vless.go` Validate 拒绝 xhttp；xhttp-h3 的证书只手填）。
-- `security`：vless 是 none / reality（TLS 用 `tls` 键）；trojan 是 tls / reality；vmess 里是加密方式。
+- `security`：vless 是 none / reality（TLS 用 `tls` 键）；trojan 是 tls / reality；anytls 缺省是证书 TLS、`reality` 时走 REALITY（不要证书，不许同时 `tls=true`）；vmess 里是加密方式。
 - REALITY（`security: reality`）：`dest`、`server_names`、`private_key`、`short_ids`、`max_time_diff`、`xver`。
 - 探测回落 `fallback`：`"host:port"` 字符串（trojan、anytls、naive）。
 
@@ -171,11 +172,11 @@ paths:
 |---|---|
 | vless | network、security、tls / cert_path / key_path、REALITY 块、传输块 |
 | vmess | network、security（加密方式）、tls / cert_path / key_path、`alterId`（只接受 0）、传输块 |
-| trojan | network（tcp / ws / httpupgrade / grpc / mkcp）、security、tls / cert_path / key_path、REALITY 块、fallback、传输块 |
+| trojan | network（tcp / ws / httpupgrade / grpc / h2 / mkcp）、security、tls / cert_path / key_path、REALITY 块、fallback、传输块 |
 | shadowsocks | `method`（经典 AEAD 五种；2022 只认 `2022-blake3-aes-128-gcm` / `2022-blake3-aes-256-gcm`，`2022-blake3-chacha20-poly1305` 没有 SIP023 身份头，按「不支持的加密方式」拒绝启动入站）、`password`（只 2022 方法有：标准 base64 的服务端身份密钥 iPSK，解出长度必须等于方法的密钥长度，否则入站不启动；用户的 uPSK 由 UUID 算，见 pdnd-kernel 规则文件）；同端口总是 TCP+UDP，带 `network` 键即拒绝；`plugin` 非空即拒绝 |
 | hysteria2 | network（只 udp）、cert_path、key_path（必填）、`obfs`（对象：`type: salamander`、`password`）、`up_mbps`、`down_mbps`、`udp_timeout`、`udp_queue_size` |
 | tuic | network（只 udp）、cert_path、key_path（必填）、`congestion_control`（cubic / new_reno / bbr）、`alpn`、`zero_rtt`、`auth_timeout`、`heartbeat`、`udp_timeout`；出现 `udp_over_stream` 即拒绝 |
-| anytls | network（只 tcp）、cert_path、key_path、`tls`、`padding_scheme`、fallback |
+| anytls | network（只 tcp）、security（缺省证书 TLS；`reality` 时读 REALITY 块、不读证书）、cert_path、key_path、`tls`、`padding_scheme`、fallback |
 | juicity | network（只 udp）、cert_path、key_path（必填）、`congestion_control` |
 | naive | network（只 tcp）、security、tls / cert_path / key_path、fallback |
 | socks、http | network（tcp；socks 另可 udp）、security、tls / cert_path / key_path |

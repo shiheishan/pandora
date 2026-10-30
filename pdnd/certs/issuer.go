@@ -191,7 +191,7 @@ func (is *issuer) obtain(ctx context.Context, id string, previous *x509.Certific
 	if net.ParseIP(id) != nil {
 		return nil, nil, &issueError{code: ReasonDNSConfigInvalid, err: errors.New("DNS-01 只能给域名申请证书，IP 地址请用 HTTP-01")}
 	}
-	err = withDNSEnv(dns.Env, func() error {
+	err = withDNSEnv(dnsEnvWithDefaults(dns), func() error {
 		provider, err := newDNSProvider(dns)
 		if err != nil {
 			return err

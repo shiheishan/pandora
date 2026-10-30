@@ -188,6 +188,9 @@ func ECHUnsupportedReason(nodeType string, kernel map[string]any) string {
 		}
 		return ""
 	case "anytls":
+		if sec, _ := kernel["security"].(string); strings.EqualFold(strings.TrimSpace(sec), "reality") {
+			return "REALITY 节点不支持 ECH（REALITY 自带伪装）"
+		}
 		cert, _ := kernel["cert_path"].(string)
 		mode, _ := kernel["cert_mode"].(string)
 		if strings.TrimSpace(cert) == "" && !strings.EqualFold(strings.TrimSpace(mode), CertModeACME) {

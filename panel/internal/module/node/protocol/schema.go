@@ -35,7 +35,7 @@ var stableTypes = [...]string{
 // stableSchemas 是全部稳定协议的 schema，按 node_type 排序。每项开头必须保持
 // NodeType、Version: 1、Status: "stable" 依次写在同一个字面量里：对齐门按正则读这个文件。
 func stableSchemas() []Schema {
-	streamNetworks := []string{"tcp", "ws", "httpupgrade", "grpc", "xhttp", "xhttp-h3", "mkcp"}
+	streamNetworks := []string{"tcp", "ws", "httpupgrade", "grpc", "h2", "xhttp", "xhttp-h3", "mkcp"}
 	// 字段名跟 xboard：传输参数收在 network_settings 里，uTLS 指纹叫 utls。
 	// 内核那边仍然是扁平的 path / host / grpc_service_name / fingerprint，
 	// 翻译在 toKernelConfig（kernel_config.go）。
@@ -139,13 +139,23 @@ func stableSchemas() []Schema {
 			Hints:         withCertModeHints(nil)},
 		// AnyTLS 证书必填：没证书时节点端以明文起，而所有客户端都强制 TLS，
 		// 存得进去却谁都连不上（校验在 validate.go:requireAnyTLSCertificate）。
+		//
+		// 也可以选 security=reality：握手借用真实站点，服务端只要 x25519 私钥，不要证书。
+		// 为不动存量节点里的布尔 tls，这里没有照 vless / trojan 改成 0/1/2 三态，而是另开一个
+		// security 选项（缺省 = 证书 TLS）。
 		{NodeType: "anytls", Version: 1, Status: "stable",
 			Required: []string{"cert_mode", "cert_path", "key_path"},
 			AllowedProperties: []string{"network", "tls", "cert_mode", "cert_path", "key_path", "padding_scheme",
-				"tls_settings.server_name", "tls_settings.allow_insecure", "utls", "fallback"},
-			Enums:         map[string][]string{"network": {"tcp"}, "cert_mode": {"acme", "file"}, "utls": append([]string(nil), utlsFingerprints...)},
-			PropertyTypes: map[string]string{"tls": "boolean", "padding_scheme": "json", "tls_settings.allow_insecure": "boolean"},
-			Hints:         withCertModeHints(map[string]string{"fallback": fallbackHint, "utls": utlsHint})},
+				"tls_settings.server_name", "tls_settings.allow_insecure", "utls", "fallback",
+				"security", "reality_settings.dest", "reality_settings.server_name",
+				"reality_settings.private_key", "reality_settings.public_key", "reality_settings.short_id"},
+			Enums: map[string][]string{"network": {"tcp"}, "cert_mode": {"acme", "file"}, "utls": append([]string(nil), utlsFingerprints...),
+				"security": {"reality"}},
+			PropertyTypes: map[string]string{"tls": "boolean", "padding_scheme": "json", "tls_settings.allow_insecure": "boolean",
+				"reality_settings.server_name": "list", "reality_settings.short_id": "list"},
+			SensitiveProperties: []string{"private_key"},
+			Hints: withCertModeHints(withRealityHints(map[string]string{"fallback": fallbackHint, "utls": utlsHint,
+				"security": "缺省是证书 TLS（要证书）；选 REALITY 则不要证书，客户端需 sing-box 内核（mihomo 的 AnyTLS 暂无 REALITY）。"}))},
 		{NodeType: "trojan", Version: 1, Status: "stable",
 			// Trojan 的管理端形状与 vless/vmess 保持一致：REALITY 参数收进
 			// reality_settings，传输参数收进 network_settings，uTLS 指纹叫 utls。
@@ -170,7 +180,7 @@ func stableSchemas() []Schema {
 				"mtu", "tti", "uplink_capacity", "downlink_capacity", "congestion",
 				"read_buffer_size", "write_buffer_size", "mask", "mask_password"},
 			Enums: map[string][]string{
-				"network":   {"tcp", "ws", "httpupgrade", "grpc", "mkcp"},
+				"network":   {"tcp", "ws", "httpupgrade", "grpc", "h2", "mkcp"},
 				"tls":       {"1", "2"},
 				"cert_mode": {"acme", "file"},
 				"utls":      append([]string(nil), utlsFingerprints...),

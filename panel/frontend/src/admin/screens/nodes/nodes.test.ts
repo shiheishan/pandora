@@ -38,6 +38,7 @@ import {
   protocolSummary,
   enumOptions,
   fieldVisible,
+  visibleFields,
   protocolDefaults,
   type ProtocolField,
   BASIC_STEP_KEYS,
@@ -367,6 +368,25 @@ describe('protocol form', () => {
     expect(realityEnabled('vmess', { tls: '2' })).toBe(false)
   })
 
+  it('AnyTLS uses security=reality: REALITY fields replace the certificate fields', () => {
+    const fields = protocolFields(schemaOf('anytls'))
+    expect(realityEnabled('anytls', { security: 'reality' })).toBe(true)
+    expect(realityEnabled('anytls', { security: '' })).toBe(false)
+    expect(realityEnabled('anytls', { tls: '2' })).toBe(false)
+    const shown = (values: Record<string, string>) => visibleFields(fields, values).map((f) => f.path)
+    const reality = shown({ security: 'reality' })
+    expect(reality).toEqual(expect.arrayContaining(['reality_settings.dest', 'reality_settings.private_key', 'reality_settings.short_id']))
+    expect(reality).not.toContain('cert_mode')
+    expect(reality).not.toContain('tls')
+    const plain = shown({})
+    expect(plain).toEqual(expect.arrayContaining(['cert_mode', 'tls']))
+    expect(plain).not.toContain('reality_settings.dest')
+    // 隐藏的证书字段不进提交体，REALITY 参数进
+    const config = toProtocolConfig(fields, { security: 'reality', 'reality_settings.dest': 'www.apple.com:443', cert_mode: 'acme' }).config
+    expect(config).toMatchObject({ security: 'reality', reality_settings: { dest: 'www.apple.com:443' } })
+    expect(config).not.toHaveProperty('cert_mode')
+  })
+
   it('withProtocolDefaults and protocolNotices stay aligned with backend rules', () => {
     expect(withProtocolDefaults('vless', 'tls', { tls: '2' }).flow).toBe(VISION_FLOW)
     expect(protocolNotices('vless', { tls: '0', network: 'ws' })[0]).toContain('需要套 CDN 或 TLS')
@@ -394,6 +414,11 @@ describe('protocol form', () => {
     expect(withProtocolDefaults('vless', 'tls', { tls: '2', network: 'tcp', flow: '' }).flow).toBe(VISION_FLOW)
     expect(protocolNotices('vless', { tls: '1', network: 'xhttp' })[0]).toContain('不支持 xhttp')
     expect(protocolNotices('vless', { tls: '1', network: 'ws' })).toEqual([])
+    // h2 只有加密承载才有客户端能连；开了 TLS 或 REALITY 不再提示
+    expect(protocolNotices('vless', { tls: '0', network: 'h2' })[0]).toContain('h2 传输必须启用 TLS')
+    expect(protocolNotices('vmess', { tls: '', network: 'h2' })[0]).toContain('h2 传输必须启用 TLS')
+    expect(protocolNotices('vless', { tls: '1', network: 'h2' })).toEqual([])
+    expect(protocolNotices('vless', { tls: '2', network: 'h2' })).toEqual([])
     const flow = protocolFields(schemaOf('vless')).find((f) => f.path === 'flow')!
     expect(fieldVisible(flow, { tls: '1', network: 'tcp' })).toBe(true)
     expect(fieldVisible(flow, { tls: '0', network: 'tcp' })).toBe(false)

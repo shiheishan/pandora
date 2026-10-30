@@ -75,8 +75,13 @@ func (a *trojanAdapter) Validate(spec InboundSpec) error {
 		return fmt.Errorf("trojan port is invalid")
 	}
 	network, _ := spec.Config.Raw["network"].(string)
-	if network != "" && !strings.EqualFold(network, "tcp") && !strings.EqualFold(network, "ws") && !strings.EqualFold(network, "httpupgrade") && !strings.EqualFold(network, "grpc") && !isMKCPNetwork(network) {
-		return fmt.Errorf("native trojan currently accepts tcp/ws/httpupgrade/grpc only")
+	if network != "" && !strings.EqualFold(network, "tcp") && !strings.EqualFold(network, "ws") && !strings.EqualFold(network, "httpupgrade") && !strings.EqualFold(network, "grpc") && !isH2Network(network) && !isMKCPNetwork(network) {
+		return fmt.Errorf("native trojan currently accepts tcp/ws/httpupgrade/grpc/h2 only")
+	}
+	if isH2Network(network) {
+		if _, _, err := parseH2Transport(spec.Config.Raw); err != nil {
+			return err
+		}
 	}
 	if strings.EqualFold(network, "ws") || strings.EqualFold(network, "httpupgrade") {
 		if _, _, err := parseWebSocketTransport(spec.Config.Raw); err != nil {
@@ -322,6 +327,56 @@ func (a *trojanAdapter) Start(parent context.Context, spec InboundSpec, hooks Ad
 			_ = a.handleConn(connCtx, conn, nil)
 		}
 		server, serveErr := serveNativeGRPC(listener, path, host, 16<<20, onConn)
+		if serveErr != nil {
+			_ = listener.Close()
+			if a.cancel != nil {
+				a.cancel()
+			}
+			return serveErr
+		}
+		a.mu.Lock()
+		a.httpServer = server
+		a.mu.Unlock()
+		return nil
+	}
+	if isH2Network(network) {
+		path, hosts, pathErr := parseH2Transport(spec.Config.Raw)
+		if pathErr != nil {
+			_ = listener.Close()
+			if a.cancel != nil {
+				a.cancel()
+			}
+			return pathErr
+		}
+		if a.tlsConfig != nil {
+			listener = tls.NewListener(listener, withInboundWebALPN(a.tlsConfig))
+			a.mu.Lock()
+			a.listener = listener
+			a.mu.Unlock()
+		}
+		if len(hosts) > 0 && strings.EqualFold(rawString(spec.Config.Raw, "security"), "reality") {
+			// REALITY 下客户端的 :authority 是 REALITY server name（同 VLESS），它已由握手对照 server_names 校验过。
+			if realitySpec, err := ParseRealityServerConfig(spec.Config.Raw); err == nil {
+				for name := range realitySpec.ServerNames {
+					hosts = append(hosts, name)
+				}
+			}
+		}
+		onConn := func(connCtx context.Context, conn net.Conn) {
+			a.mu.Lock()
+			if a.closed {
+				a.mu.Unlock()
+				_ = conn.Close()
+				return
+			}
+			a.active[conn] = struct{}{}
+			a.wg.Add(1)
+			a.mu.Unlock()
+			defer a.wg.Done()
+			defer a.removeActive(conn)
+			_ = a.handleConn(connCtx, conn, nil)
+		}
+		server, serveErr := serveNativeH2(listener, path, hosts, onConn)
 		if serveErr != nil {
 			_ = listener.Close()
 			if a.cancel != nil {

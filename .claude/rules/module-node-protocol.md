@@ -40,6 +40,8 @@ paths:
 
 ## 证书来源 cert_mode（10-20）
 - 带证书的 10 个协议（hysteria2、juicity、socks、http、naive、tuic、anytls、trojan、vless、vmess）有 `cert_mode`：`acme` / `file`，缺省按 file（旧数据不迁移）。vless / vmess 的证书只在普通 TLS（xboard `tls=1`，翻译成内核 `tls=true`，不带 `security`）时用，`UsesCertificate` 与 trojan 同判；校验在 `validate_policy.go` 的 `validateStreamTLS`（要证书来源、`cert_path`/`key_path` 成对、自动申请只在开了 TLS 时有意义；VLESS 的 TLS 不支持 xhttp / xhttp-h3，节点端 `vless.go` Validate 同口径）；Vision 流控在 tcp 上 REALITY 或普通 TLS 都可（`validateVLESSFlow`，面板不自动填）。xhttp-h3 自带 QUIC、证书仍只手填（API 写入），表单不出现。
+- anytls 默认也是证书 TLS（`requireAnyTLSCertificate`），但选了 `security=reality` 就不要证书：`UsesCertificate` 为假、不开 ECH、校验拒绝同时填 `cert_mode` / 证书路径 / `tls=true`（`validate_kernel.go` anytls 分支）。没有照 vless / trojan 把 `tls` 改成 0/1/2 三态，是为了不动存量节点里的布尔 `tls`。
+- h2 传输（vless / vmess / trojan）：`validateH2NeedsTLS` 要求 TLS 或（仅 VLESS）REALITY；`realityNetworks` 含 h2；`path`/`host` 走和 ws 一样的 `network_settings.path` / `headers.Host` → 内核 `path` / `host`。
 - schema 的 `Required` 含 `cert_mode` 与证书路径，只给前端用：被 `show_if` 藏起来的必填不拦保存；后端在 `validate_kernel.go` 按模式校验（`certModeOf`：acme 时填了路径反而报错，取值只认两种）。表单新建默认 acme，路径与 `allow_insecure` 只在 file 时显示（`certModeFields`、`clientTLSFieldsForCertMode`）；acme 不许 `allow_insecure=true`（`takeClientTLSHints`）。
 - `protocol/cert.go`：`UsesCertificate` / `CertMode` / `CertIdentifier`（SNI 否则节点地址）/ `NormalizeCertIdentifier`（与 pdnd `core` 同口径）/ `CertIdentifierProblem`（拦内网与保留 IP、单段名、通配符、内网后缀）/ `ValidateCertIdentity`（service 保存节点时按地址再查）。
 

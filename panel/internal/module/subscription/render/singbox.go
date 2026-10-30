@@ -158,6 +158,13 @@ func nodeToSingbox(n Node, uuid string) (map[string]any, string) {
 		o["tls"] = t
 
 	case "anytls":
+		if isAnyTLSReality(n.Config) {
+			// REALITY：tls 段与 vless / trojan 的 REALITY 同一写法（sing-box 的 tls.reality 对任何带 tls 的出站通用）。
+			o["type"] = "anytls"
+			o["password"] = uuid
+			o["tls"] = singboxStreamTLS(parseStream(n, uuid))
+			break
+		}
 		if !anyTLSHasCertificate(n.Config) {
 			return nil, "AnyTLS 节点没有证书，节点端是明文而 sing-box 强制 TLS"
 		}
@@ -308,6 +315,10 @@ func singboxTransport(s streamOpts) map[string]any {
 		return map[string]any{"type": "httpupgrade", "path": s.Path, "host": s.Host}
 	case "grpc":
 		return map[string]any{"type": "grpc", "service_name": s.ServiceName}
+	case "h2":
+		// sing-box 把 h2 叫 http；在 TLS / REALITY 之上它协商的就是 HTTP/2。
+		// 方法写 PUT：和 Xray 一致，带请求体的请求用 GET 在 CDN 上容易被丢掉体。
+		return map[string]any{"type": "http", "host": []string{s.Host}, "path": s.Path, "method": "PUT"}
 	}
 	return nil
 }
