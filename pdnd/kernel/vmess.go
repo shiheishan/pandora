@@ -512,7 +512,7 @@ func (a *vmessAdapter) serveConn(ctx context.Context, conn net.Conn) error {
 	}
 	// 重放检查放在清读截止时间之前：重放的请求头与认证失败一样读到对端关。
 	if !a.acceptAuthID(bodyState.authID) {
-		return drainAfterReport{markConnError(connErrAuth, fmt.Errorf("vmess replayed request"))}
+		return drainAfterReport{markReplay(fmt.Errorf("vmess replayed request"))}
 	}
 	_ = conn.SetReadDeadline(time.Time{})
 	sess := a.sessions.open(user, epoch, conn)

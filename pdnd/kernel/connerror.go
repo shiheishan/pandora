@@ -113,6 +113,21 @@ func markConnError(category string, err error) error {
 	return &classifiedConnError{category: category, err: err}
 }
 
+// replayedError 标记「重放命中」：认证类错误里最强的一种敌意证据（凭据没错，是被录下来再发的）。
+// 防御层按类型识别它，不看错误文本。
+type replayedError struct{ err error }
+
+func (e *replayedError) Error() string { return e.err.Error() }
+func (e *replayedError) Unwrap() error { return e.err }
+
+// markReplay 在失败点把「重放命中」钉在错误上，同时仍归 auth 分类。
+func markReplay(err error) error {
+	if err == nil {
+		return nil
+	}
+	return markConnError(connErrAuth, &replayedError{err: err})
+}
+
 // deviceLimitError 是各协议「设备数到上限」的统一写法，文本保持 "<协议> device limit"。
 func deviceLimitError(protocol string) error {
 	return markConnError(connErrLimit, fmt.Errorf("%s device limit", protocol))

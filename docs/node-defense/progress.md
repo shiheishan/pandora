@@ -28,3 +28,20 @@
 - 既有的 `TestShadowsocksUDPDomainResolve` 偶发竞争未处理（DEV-LEDGER V-15）。
 - 未部署：香港、日本节点仍是 b4c5f463（守卫 v1）。部署需要用户明确授权。
 下一个：DEF-101 / DEF-102 补齐，然后 P2（协议、上报、面板接收与总览页）。
+
+## 2026-10-30 P1 收尾：DEF-101、DEF-102 通过
+做了什么
+- 重放：新增类型标记 `markReplay` / `replayedError`，5 个重放出口（SS AEAD、SS2022 TCP/UDP、SS UDP、VMess）改用它；漏斗按类型映射 `replay_hit`，删掉原来对错误文本里「replay」字样的匹配（文本里带 replay 的普通认证失败现在是 auth_fail，`TestDefensePlainAuthFailureIsNotReplay`）。
+- 回落滥用：此前 `fallback_abuse` 场景在代码里从未产生。现在回落通道撞上上行 4MB / 下行 32MB 上限时记信号：原始转发（REALITY 与 h1 回落）、HTTP 回落的请求体与响应体。
+- 最短停留：`sourceMinDwell` 2 分钟，级别被敌意信号确认后停留期内不下降。
+验证（WSL，Go 1.26.10）
+- `defense_scenarios_test.go`：tls_garbage、handshake_reset、auth_fail、protocol_garbage、reality_reject、handshake_throttled、fallback_abuse（原始转发、h1 与 h2 上行、h1 与 h2 下行）、slow_handshake（10 秒，`-short` 跳过）全部经真实 Trojan 入站 / REALITY 监听器触发；replay_hit 经真 SS 适配器的 `readRequest` 与 UDP 适配器；UDP 适配器的重放包只计 `udpObserved`、不加失败分、同 IP 的 TCP 握手不受限。multi_port 是引擎内的跨入站计数，`TestSourceGuardMultiPort` 覆盖。
+- 变异检查扩到 29 个，全部杀死；这一轮新增的变异体里，下行上限通知那个先活了下来（HTTP 下行上限没有测试），补 `fallback_abuse adapter download` 后被杀死。
+- `go test ./... -race` 全绿（跳过既有竞争的 `TestShadowsocksUDPDomainResolve`），行数守卫通过。
+设计备注
+- Hysteria2 的 HTTP/3 认证失败走 `connErr.request(…, r.RemoteAddr, …)`，地址是字符串，引擎按 TCP 来源计分。这是有意的：认证请求出现在 QUIC 握手完成之后，来源已被握手验证、不可伪造；而 UDP 数据报层的失败（`source.UDPAddr()`）只观察。以后若给 hy2 做 Retry / 地址验证策略变化，要回看这一条。
+- 最短停留只防抖动，不改变「分数衰减后自然降级」的设计；认证成功过的来源不受它影响（`levelOf` 先判认证）。
+遗留
+- DEF-105 的「面板设置不能压过本地 off」留到 P4 规则包测试。
+- 未部署。
+下一个：P2（DEF-201 协议、DEF-202 上报器、DEF-203 面板接收、DEF-204 总览页）。

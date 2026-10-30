@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -91,7 +92,7 @@ func newProbeFallbackHTTPHandler(addr string) http.Handler {
 		ErrorLog:     neutralHTTPErrorLog,
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) { w.WriteHeader(http.StatusBadGateway) },
 		ModifyResponse: func(resp *http.Response) error {
-			resp.Body = &cappedReadCloser{rc: resp.Body, remaining: probeFallbackMaxDownload}
+			resp.Body = &cappedReadCloser{rc: resp.Body, remaining: probeFallbackMaxDownload, onCap: fallbackCapNotifier(resp.Request)}
 			return nil
 		},
 	}
@@ -108,13 +109,14 @@ func newProbeFallbackHTTPHandler(addr string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		ctx, cancel := context.WithTimeout(req.Context(), probeFallbackMaxDuration)
 		defer cancel()
+		ctx = context.WithValue(ctx, fallbackRemoteKey{}, req.RemoteAddr)
 		req = req.WithContext(ctx)
 		if req.Method == http.MethodConnect {
 			connect.ServeHTTP(w, req)
 			return
 		}
 		if req.Body != nil {
-			req.Body = http.MaxBytesReader(w, req.Body, probeFallbackMaxUpload)
+			req.Body = &uploadCapNotifier{rc: http.MaxBytesReader(w, req.Body, probeFallbackMaxUpload), onCap: fallbackCapNotifier(req)}
 		}
 		proxy.ServeHTTP(w, req)
 	})
@@ -175,7 +177,7 @@ func (c *probeFallbackConnect) ServeHTTP(w http.ResponseWriter, in *http.Request
 		}
 	}
 	w.WriteHeader(resp.StatusCode)
-	if _, err := io.Copy(w, &cappedReadCloser{rc: resp.Body, remaining: probeFallbackMaxDownload}); err != nil {
+	if _, err := io.Copy(w, &cappedReadCloser{rc: resp.Body, remaining: probeFallbackMaxDownload, onCap: fallbackCapNotifier(in)}); err != nil {
 		// 与 ReverseProxy 拷正文出错时一样中止这条响应。
 		panic(http.ErrAbortHandler)
 	}
@@ -205,10 +207,15 @@ func removeProbeHopHeaders(h http.Header) {
 type cappedReadCloser struct {
 	rc        io.ReadCloser
 	remaining int64
+	onCap     func()
 }
 
 func (c *cappedReadCloser) Read(p []byte) (int, error) {
 	if c.remaining <= 0 {
+		if c.onCap != nil {
+			c.onCap()
+			c.onCap = nil
+		}
 		return 0, errProbeFallbackCapped
 	}
 	if int64(len(p)) > c.remaining {
@@ -220,3 +227,39 @@ func (c *cappedReadCloser) Read(p []byte) (int, error) {
 }
 
 func (c *cappedReadCloser) Close() error { return c.rc.Close() }
+
+// fallbackRemoteKey 在请求上下文里带客户端地址，反代的出站请求拿不到入站的 RemoteAddr。
+type fallbackRemoteKey struct{}
+
+// fallbackCapNotifier 返回「撞上字节上限」时记一次防御信号的回调（至多触发一次由调用方保证）。
+func fallbackCapNotifier(req *http.Request) func() {
+	if req == nil {
+		return nil
+	}
+	remote, _ := req.Context().Value(fallbackRemoteKey{}).(string)
+	if remote == "" {
+		remote = req.RemoteAddr
+	}
+	if remote == "" {
+		return nil
+	}
+	return func() { noteFallbackAbuse(stringAddr(remote)) }
+}
+
+// uploadCapNotifier 包住 http.MaxBytesReader：请求体超过上行上限时记一次信号，行为不变。
+type uploadCapNotifier struct {
+	rc    io.ReadCloser
+	onCap func()
+}
+
+func (u *uploadCapNotifier) Read(p []byte) (int, error) {
+	n, err := u.rc.Read(p)
+	var tooLarge *http.MaxBytesError
+	if err != nil && errors.As(err, &tooLarge) && u.onCap != nil {
+		u.onCap()
+		u.onCap = nil
+	}
+	return n, err
+}
+
+func (u *uploadCapNotifier) Close() error { return u.rc.Close() }

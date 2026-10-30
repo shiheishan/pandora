@@ -2,13 +2,13 @@
 # 防御引擎变异检查：每个变异体必须让 pdnd/kernel 的防御测试变红（KILLED）；SURVIVED 说明测试有缺口。
 # 在能跑 go test 的环境里执行（WSL / Linux）：bash docs/node-defense/mutate-guard.sh
 cd "$(dirname "$0")/../../pdnd/kernel" || exit 97
-RE='TestSourceGuard|TestScenarioFor|TestConnErrorFunnel|TestParseDefenseConfig|TestWatchDefenseConfig|TestOnlineDevicesEnter|TestWithHandshakeDeadline'
+RE='TestSourceGuard|TestScenarioFor|TestConnErrorFunnel|TestParseDefenseConfig|TestWatchDefenseConfig|TestOnlineDevicesEnter|TestWithHandshakeDeadline|TestDefense'
 survived=0
 run() { # name file sedexpr
   cp "$2" /tmp/mut.bak
   sed -i "$3" "$2"
   if cmp -s "$2" /tmp/mut.bak; then echo "$1: NO-CHANGE (bad mutant)"; survived=$((survived+1)); return; fi
-  out=$(go test . -count=1 -run "$RE" 2>&1 | grep -aE "^--- FAIL|^ok|^FAIL|build failed|\[build failed\]" | tr '\n' ' ' | cut -c1-200)
+  out=$(go test . -short -count=1 -run "$RE" 2>&1 | grep -aE "^--- FAIL|^ok|^FAIL|build failed|\[build failed\]" | tr '\n' ' ' | cut -c1-200)
   cp /tmp/mut.bak "$2"
   case "$out" in *"--- FAIL"*) echo "KILLED   $1" ;; *) echo "SURVIVED $1 => $out"; survived=$((survived+1)) ;; esac
 }
@@ -32,4 +32,15 @@ run tls-gate-off inbound_tls.go 's/if !defaultSourceGuard.acquireHandshake(conn.
 run tls-tarpit-off inbound_tls.go 's/d > 0 {/d > 1<<62 {/'
 run signal-weight-zero defense_signal.go 's/0, 1, 1, 0.5, 0.5, 1, 2, 5, 10, 15, 0,/0, 1, 0, 0.5, 0.5, 1, 2, 5, 10, 15, 0,/'
 run reality-tarpit-off reality_listener.go 's/tpSlot); d > 0 {/tpSlot); d > 1<<62 {/'
+run fallback-abuse-raw-upload-off probe_fallback.go '/^			if n > probeFallbackMaxUpload/{n;s/noteFallbackAbuse(client.RemoteAddr())/_ = client/}'
+run fallback-abuse-raw-download-off probe_fallback.go '/^		if n > probeFallbackMaxDownload {/{n;s/noteFallbackAbuse(client.RemoteAddr())/_ = client/}'
+run fallback-abuse-upload-notifier-off probe_fallback_http.go 's/^		u.onCap()$/		_ = u.onCap/'
+run fallback-abuse-download-notifier-off probe_fallback_http.go 's/^			c.onCap()$/			_ = c.onCap/'
+run replay-marker-ss shadowsocks.go 's/markReplay(fmt.Errorf("shadowsocks salt replayed"))/markConnError(connErrAuth, fmt.Errorf("shadowsocks salt replayed"))/'
+run replay-mapping-off defense_signal.go 's/return ScenarioReplayHit/return ScenarioAuthFail/'
+run tls-garbage-mapping-off defense_signal.go 's/return ScenarioTLSGarbage/return ScenarioNone/'
+run throttled-mapping-off defense_signal.go 's/return ScenarioHandshakeThrottled/return ScenarioNone/'
+run reality-reject-mapping-off defense_signal.go 's/return ScenarioRealityReject/return ScenarioNone/'
+run min-dwell-off source_guard.go 's/if lvl < e.peak \&\& now.Sub(e.peakAt) < sourceMinDwell {/if false {/'
+run udp-signal-counts-as-tcp source_guard.go 's/^	if udp {$/	if false \&\& udp {/'
 echo "survivors/bad=$survived"

@@ -295,7 +295,7 @@ func (a *shadowsocksAdapter) readRequest(conn net.Conn) (core.User, *ssStream, v
 	// 重放：把抓到的合法首包原样重发，salt 必然相同。只在认证通过后记录，
 	// 乱发的字节填不满这张表。
 	if !a.acceptSalt(salt) {
-		return core.User{}, nil, destination, markConnError(connErrAuth, fmt.Errorf("shadowsocks salt replayed"))
+		return core.User{}, nil, destination, markReplay(fmt.Errorf("shadowsocks salt replayed"))
 	}
 	first := make([]byte, length+selectedAEAD.Overhead())
 	if _, err := io.ReadFull(conn, first); err != nil {

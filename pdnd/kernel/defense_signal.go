@@ -10,7 +10,6 @@ import (
 	"errors"
 	"net"
 	"net/netip"
-	"strings"
 	"sync/atomic"
 
 	"github.com/aegispanel/nodeagent/internal/reality"
@@ -83,7 +82,8 @@ func scenarioFor(ev ConnError) Scenario {
 	case connErrLimit, connErrUpstream:
 		return ScenarioNone
 	case connErrAuth:
-		if looksLikeReplay(ev.Err) {
+		var replayed *replayedError
+		if errors.As(ev.Err, &replayed) {
 			return ScenarioReplayHit
 		}
 		return ScenarioAuthFail
@@ -104,10 +104,6 @@ func scenarioFor(ev ConnError) Scenario {
 		return ScenarioHandshakeReset
 	}
 	return ScenarioProtocolGarbage
-}
-
-func looksLikeReplay(err error) bool {
-	return strings.Contains(strings.ToLower(err.Error()), "replay")
 }
 
 // emitSignal 把一条连接错误变成信号交给引擎。放在连接失败漏斗里，必须不阻塞、不 panic。

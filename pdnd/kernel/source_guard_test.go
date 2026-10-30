@@ -667,3 +667,36 @@ func TestSourceGuardTarpitSkipsAuthenticatedSource(t *testing.T) {
 	}
 	slot.release()
 }
+
+// 最短停留：分数刚好越过阈值后，衰减到阈值以下也要等满停留期级别才降；降下来之后新的低分信号不会把旧级别拉回来。
+func TestSourceGuardMinDwell(t *testing.T) {
+	g, clk := newTestGuard(t)
+	ip := "198.51.100.120"
+	for i := 0; i < 3; i++ {
+		g.signal(tcpAddr(ip), ScenarioFallbackAbuse, "") // 各 10 分
+	}
+	g.signal(tcpAddr(ip), ScenarioTLSGarbage, "") // 31 分，进 L2
+	// 与真实路径一样先过一次 get（按时间衰减分数），再看级别。
+	level := func() (uint8, float64) {
+		var slot guardSlot
+		g.acquireHandshake(tcpAddr(ip), &slot)
+		slot.release()
+		e := entryOf(g, ip)
+		return e.levelOf(g.now()), e.score
+	}
+	if l, sc := level(); l != 2 {
+		t.Fatalf("前置条件：应为 L2，实际 L%d（score=%.1f）", l, sc)
+	}
+	clk.advance(time.Minute)
+	if l, sc := level(); sc >= sourceDegradeFails || l != 2 {
+		t.Fatalf("1 分钟后分数应已低于 %v 而级别仍在停留期内保持 L2，实际 L%d score=%.1f", sourceDegradeFails, l, sc)
+	}
+	clk.advance(sourceMinDwell)
+	if l, sc := level(); l != 1 {
+		t.Fatalf("停留期过后应按分数降到 L1，实际 L%d（score=%.1f）", l, sc)
+	}
+	g.signal(tcpAddr(ip), ScenarioTLSGarbage, "")
+	if l, sc := level(); l != 1 {
+		t.Fatalf("降级后再来一个低分信号应仍是 L1，实际 L%d（score=%.1f）", l, sc)
+	}
+}

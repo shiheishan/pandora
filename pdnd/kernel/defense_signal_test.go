@@ -22,7 +22,7 @@ func TestScenarioFor(t *testing.T) {
 		want Scenario
 	}{
 		{"auth", ConnError{Stage: StageSession, Err: markConnError(connErrAuth, errors.New("trojan user proof rejected"))}, ScenarioAuthFail},
-		{"replay", ConnError{Stage: StageSession, Err: markConnError(connErrAuth, errors.New("vmess: replayed auth id"))}, ScenarioReplayHit},
+		{"replay", ConnError{Stage: StageSession, Err: markReplay(errors.New("vmess: replayed auth id"))}, ScenarioReplayHit},
 		{"limit", ConnError{Stage: StageSession, Err: deviceLimitError("vless")}, ScenarioNone},
 		{"upstream", ConnError{Stage: StageSession, Err: markConnError(connErrUpstream, errors.New("dial"))}, ScenarioNone},
 		{"tls garbage", ConnError{Stage: StageTLSHandshake, Err: hello}, ScenarioTLSGarbage},

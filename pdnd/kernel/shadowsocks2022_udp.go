@@ -47,7 +47,7 @@ var (
 	errSS2022UDPAuth     = markConnError(connErrAuth, errors.New("shadowsocks 2022 UDP user authentication failed"))
 	errSS2022UDPHeader   = markConnError(connErrAuth, errors.New("shadowsocks 2022 UDP header invalid"))
 	errSS2022UDPStale    = markConnError(connErrAuth, errors.New("shadowsocks 2022 UDP timestamp outside 30 seconds"))
-	errSS2022UDPReplay   = markConnError(connErrAuth, errors.New("shadowsocks 2022 UDP packet id replayed or outside window"))
+	errSS2022UDPReplay   = markReplay(errors.New("shadowsocks 2022 UDP packet id replayed or outside window"))
 )
 
 // ss2022UDPState 是一个 SS2022 UDP 会话的协议状态：慢路径建会话前算好，之后除 serverPID 与 window 外只读。

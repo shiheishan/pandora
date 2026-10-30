@@ -43,6 +43,9 @@ const (
 	// sourceIdleFails 是条目可以删掉的分数下限：低于它说明至少过了几个半衰期还没有新的信号。
 	// 不能取 1：一次失败后分数略有衰减就会小于 1，逐个来的探测永远累计不起来。
 	sourceIdleFails = 0.5
+	// sourceMinDwell 是级别的最短停留时间：来源在某级别被敌意信号确认后，这段时间内级别不下降。
+	// 分数刚好在阈值附近时，只靠衰减会让级别在两个值之间来回跳（监控与限流随之抖动）。
+	sourceMinDwell = 2 * time.Minute
 	// sourceGoodTTL 是认证成功记录的有效期。
 	sourceGoodTTL = 7 * 24 * time.Hour
 
@@ -85,6 +88,8 @@ type sourceEntry struct {
 	tokens   float64
 	tokenAt  time.Time
 	level    uint8 // 已记过日志的级别，用于只在变化时记一次
+	peak     uint8 // 最近一次被敌意信号确认的级别，最短停留期内 levelOf 不低于它
+	peakAt   time.Time
 	tags     [sourceMultiPortTags]uint32
 	tagN     uint8
 	tagAt    time.Time
@@ -194,15 +199,19 @@ func (e *sourceEntry) levelOf(now time.Time) uint8 {
 	if e.good(now) {
 		return 0
 	}
+	var lvl uint8
 	switch {
 	case e.score >= sourceTarpitScore:
-		return 3
+		lvl = 3
 	case e.score >= sourceDegradeFails:
-		return 2
+		lvl = 2
 	case e.score >= sourceWatchScore:
-		return 1
+		lvl = 1
 	}
-	return 0
+	if lvl < e.peak && now.Sub(e.peakAt) < sourceMinDwell {
+		lvl = e.peak
+	}
+	return lvl
 }
 
 // idle 表示条目没有任何需要保留的状态，可以删。
@@ -463,6 +472,9 @@ func (g *sourceGuard) signal(addr net.Addr, sc Scenario, tag string) {
 		}
 	}
 	lvl := e.levelOf(now)
+	if lvl >= e.peak || now.Sub(e.peakAt) >= sourceMinDwell {
+		e.peak, e.peakAt = lvl, now
+	}
 	changed := lvl != e.level
 	e.level = lvl
 	s.mu.Unlock()

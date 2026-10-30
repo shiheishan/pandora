@@ -120,7 +120,7 @@ func (a *ss2022Adapter) readRequest(conn net.Conn) (core.User, *ss2022Conn, vles
 		return core.User{}, nil, destination, markConnError(connErrAuth, errors.New("shadowsocks 2022 timestamp outside 30 seconds"))
 	}
 	if !a.acceptSalt(salt) {
-		return core.User{}, nil, destination, markConnError(connErrAuth, errors.New("shadowsocks 2022 salt replayed"))
+		return core.User{}, nil, destination, markReplay(errors.New("shadowsocks 2022 salt replayed"))
 	}
 
 	varLen := int(binary.BigEndian.Uint16(fixed[9:11]))
