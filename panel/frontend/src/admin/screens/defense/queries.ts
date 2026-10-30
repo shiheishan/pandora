@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { overviewResponse, settingsResponse } from './schemas'
+import { exemptionsResponse, overviewResponse, replayResponse, settingsResponse } from './schemas'
 
 export { useFailure, useIntentKey } from '../../actions'
 
@@ -31,4 +31,20 @@ export function useDefenseSettings() {
 export function useInvalidateDefense() {
   const client = useQueryClient()
   return useCallback((...scope: string[]) => client.invalidateQueries({ queryKey: [...DK, ...scope] }), [client])
+}
+
+export function useReplay() {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...DK, 'replay'],
+    queryFn: ({ signal }) => api.get('v1/node-defense/replay', replayResponse, { signal }),
+  })
+}
+
+export function useExemptions() {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...DK, 'exemptions'],
+    queryFn: ({ signal }) => api.get('v1/node-defense/exemptions', exemptionsResponse, { signal }),
+  })
 }

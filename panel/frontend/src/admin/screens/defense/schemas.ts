@@ -118,3 +118,56 @@ export const settingsResponse = z.object({
   updated_at: z.string(),
 })
 export type DefenseSettings = z.output<typeof settingsResponse>
+
+// ---------------------------------------------------------------------------
+// 误判回放与豁免（node/handler/defense_exempt.go：replayResponse、exemptionsResponse）
+// ---------------------------------------------------------------------------
+export const EXEMPTION_KINDS = ['', 'manual', 'infra', 'learned'] as const
+export type ExemptionKind = (typeof EXEMPTION_KINDS)[number]
+
+const replaySourceSchema = z.object({
+  /** IPv4 原样，IPv6 带 /64 */
+  source: z.string(),
+  class: classSchema,
+  first_seen: z.string(),
+  last_seen: z.string(),
+  hits: z.number().int(),
+  /** 空串 = 没有任何豁免 */
+  exemption: z.enum(EXEMPTION_KINDS),
+  exempt_note: z.string(),
+})
+export type ReplaySource = z.output<typeof replaySourceSchema>
+
+export const replayResponse = z.object({
+  /** null = 还没开始记录 */
+  observed_since: z.string().nullable(),
+  observed_days: z.number().int(),
+  min_days: z.number().int(),
+  domestic_total: z.number().int(),
+  /** 还没被自家服务器或人工豁免覆盖的国内机房来源数（自学习不算） */
+  uncovered: z.number().int(),
+  high_uncovered: z.number().int(),
+  overseas_datacenter: z.number().int(),
+  gate_ok: z.boolean(),
+  gate_reasons: z.array(z.string()),
+  sources: z.array(replaySourceSchema),
+})
+export type ReplayReport = z.output<typeof replayResponse>
+
+export const exemptionSchema = z.object({
+  id: z.string(),
+  prefix: z.string(),
+  note: z.string(),
+  created_at: z.string(),
+  expires_at: z.string().nullable(),
+  /** false = 已到期，不再生效 */
+  active: z.boolean(),
+})
+export type Exemption = z.output<typeof exemptionSchema>
+
+export const exemptionsResponse = z.object({
+  manual: z.array(exemptionSchema),
+  /** 自家服务器公网地址（IPv6 写 /64），只读 */
+  infra: z.array(z.string()),
+})
+export type ExemptionList = z.output<typeof exemptionsResponse>

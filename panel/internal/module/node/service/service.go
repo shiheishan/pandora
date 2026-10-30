@@ -7,6 +7,7 @@ package service
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -74,6 +75,9 @@ type Service struct {
 
 	// intel 是 IP 情报（ASN 表）的运行态与拉取配置（ip_intel.go），零值可用
 	intel ipIntelRT
+
+	// obsStarted 记「认证来源的观察起点」已落库，之后的在线上报不再重复写（defense_replay.go）
+	obsStarted atomic.Bool
 
 	// rt 实时推送（realtime.go 的 UseRealtime）；nil 时不推
 	rt *realtime.Publisher

@@ -1,4 +1,5 @@
 import type { Json, MockContext, MockModule, MockResult } from '../types.ts'
+import { defenseExemptRoutes } from './defense-exempt.ts'
 import { servers } from './nodes-infra.ts'
 import { recordAdminAudit } from './security.ts'
 
@@ -179,5 +180,6 @@ export const defense: MockModule = {
       if (!ctx.requireReauth()) return
       await ctx.idempotent('node_defense_settings', () => putSettings(ctx))
     },
+    ...defenseExemptRoutes,
   },
 }

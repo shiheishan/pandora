@@ -116,5 +116,14 @@ paths:
 - 总览接口 `GET /v1/node-defense/overview` 的来源排行每行带 `class`，另有 `ip_intel`（数据集状态，读不到为 null）；页面「节点防御 › 总览」来源排行加了「网络」列和底栏状态。
 - 测试与变异：`ipintel` 包表驱动 + 真实数据冒烟（设 `IPINTEL_REAL_FILE` 指向下载的 `ip2asn-combined.tsv.gz` 才跑）；service PG 测试用本地 httptest 数据源（拉取、条件请求、骤降、坏源、网络错误、大小上限、两版保留、跟随其它进程、回滚、校验和）；`docs/node-defense/mutate-intel.sh` 36 个变异体全杀死。
 
+## 误判回放与基础设施豁免（迁移 00074；防御体系 DEF-305/306）
+- 目的：启用「封国内机房」之前，先知道通过认证的真用户里有多少来自机房网段，并保证自家基础设施永远不被自动规则封。代码在 `service/defense_replay.go`（记录、回放、门禁）、`service/defense_exempt.go`（豁免与过滤）、`repo/defense_exempt.go`。
+- 记录：`IngestOnline` 成功后对本批通过认证的来源按设备键（IPv4 /32、IPv6 /64）归类，**只有 datacenter / scanner 类才落库**（`node_defense_auth_sources`：来源、归类、国内与否、次数、首末时间，**不含用户、订阅、节点**），最近一次出现后留 30 天；单批至多 200 个新来源；记录失败不影响在线上报。观察起点（`node_defense_observation`）在第一次收到认证上报时记下，只写一次。
+- 门禁：`DomesticDatacenterGate` 要求观察满 30 天，并且最近 30 天认证成功过的国内机房来源**全部被自家服务器或人工豁免覆盖**；自动豁免不算（它只是运行期保护，不代表有人看过）；读失败按不通过。规则编译与「封国内机房」策略从 monitor 升到 enforce 必须调它（DEF-406）。
+- 豁免三种：自家服务器（`servers` 表的公网 v4 / v6，实时推导、不入表）、人工（`node_defense_exemptions`，后台增删要重新认证与幂等键并写审计 `node.defense_exemption.create / delete`；IPv4 不比 /16 宽、IPv6 不比 /48 宽，库里有 CHECK；只收公网地址；同时有效最多 500 条；可设到期，最长一年）、自动（最近 7 天认证成功过的 datacenter 类来源，不续期就过期；scanner 类不自动豁免）。
+- **规则编译的必经一步是 `FilterDenyPrefixes`**：候选封禁前缀与任一豁免重叠（含候选更宽、把豁免段包住）就整条剔掉并给原因；读豁免失败返回错误，调用方放弃这次编译（宁可不封，不能带着不完整的豁免去封）。测试里有「保留的前缀永不与豁免重叠」的性质检查。
+- 资产来源：面板只知道 `servers` 表里的地址。Komari 探针里的其它机器（面板出口、探针、独立中转）面板连不到，要管理员从 Komari 资产里抄地址做人工豁免；目前没有自动同步。
+- 接口：`GET /v1/node-defense/replay`、`GET|POST /v1/node-defense/exemptions`、`DELETE /v1/node-defense/exemptions/:id`；页面「节点防御 › 误判与豁免」。变异检查 `docs/node-defense/mutate-exempt.sh`（39 个，全杀死）。
+
 ## 发布检查的提示
 - `CheckPublishable`（`service/plan_pools.go`）三种拒绝分开写：没绑池 `poolNoteUnbound`、绑的池都停用 `poolNoteAllDisabled`、池里没有可服务节点；后台据此排查（用户 2026-10-14 定）。门户侧不暴露原因。池状态只管能不能再绑，不影响已有绑定的下发。

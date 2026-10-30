@@ -65,6 +65,7 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
     tabs: [
       ['overview', '总览'],
       ['settings', '开关设置'],
+      ['exempt', '误判与豁免'],
     ],
   },
   content: {

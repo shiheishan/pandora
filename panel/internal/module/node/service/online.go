@@ -78,7 +78,11 @@ func (s *Service) IngestOnline(ctx context.Context, serverID uuid.UUID, entries 
 		return errors.New("node: 在线设备键的 HMAC 密钥未装配")
 	}
 	rows := aliveRows(kept, subs, func(b []byte) []byte { return s.keys.HMAC(crypto.InfoHMACNodeDevice, b) })
-	return s.repo.UpsertAliveIPs(ctx, s.now().UTC().Truncate(time.Microsecond), aliveRefresh, rows)
+	if err := s.repo.UpsertAliveIPs(ctx, s.now().UTC().Truncate(time.Microsecond), aliveRefresh, rows); err != nil {
+		return err
+	}
+	s.recordAuthSources(ctx, kept)
+	return nil
 }
 
 // DeviceKeyHasher 是 *crypto.Keys 的 HMAC 面：在线设备键只落带密钥的摘要（InfoHMACNodeDevice）。

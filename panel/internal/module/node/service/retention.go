@@ -16,11 +16,13 @@ const (
 	// 防御上报：原始汇总行与批次登记 3 天，小时汇总 30 天（docs/node-defense/DESIGN.md I9）。
 	DefenseRawRetentionDays    = 3
 	DefenseHourlyRetentionDays = 30
+	// 认证来源回放：机房类来源最近一次出现后留 30 天，回放与启用门禁要看满 30 天的窗口。
+	DefenseAuthSourceRetentionDays = 30
 )
 
 // RetentionTables 是保留期清理的表名，定时任务按这个顺序逐表清。
 var RetentionTables = []string{"node_traffic_reports", "node_metrics", "node_alive_ips", "node_traffic_hourly", "node_user_traffic_hourly", "bootstrap_tokens",
-	"node_defense_events", "node_defense_batches", "node_defense_hourly"}
+	"node_defense_events", "node_defense_batches", "node_defense_hourly", "node_defense_auth_sources"}
 
 // PurgeRetention 删 table 里过了保留期的一批（最多 batch 行），返回删除行数；table 不在 RetentionTables 里返回错误。
 func (s *Service) PurgeRetention(ctx context.Context, table string, now time.Time, batch int) (int64, error) {
@@ -34,6 +36,8 @@ func (s *Service) PurgeRetention(ctx context.Context, table string, now time.Tim
 		before = now.AddDate(0, 0, -DefenseRawRetentionDays)
 	case "node_defense_hourly":
 		before = now.AddDate(0, 0, -DefenseHourlyRetentionDays)
+	case "node_defense_auth_sources":
+		before = now.AddDate(0, 0, -DefenseAuthSourceRetentionDays)
 	case "bootstrap_tokens":
 		// 截止时刻在库里按 now() 算（与触发器同一个时钟），见 repo.PurgeBootstrapTokens
 	default:
@@ -57,6 +61,8 @@ func (s *Service) PurgeRetention(ctx context.Context, table string, now time.Tim
 		return s.repo.PurgeDefenseBatches(ctx, before, batch)
 	case "node_defense_hourly":
 		return s.repo.PurgeDefenseHourly(ctx, before, batch)
+	case "node_defense_auth_sources":
+		return s.repo.PurgeAuthSources(ctx, before, batch)
 	case "bootstrap_tokens":
 		return s.repo.PurgeBootstrapTokens(ctx, BootstrapTokenRetentionDays, batch)
 	default:

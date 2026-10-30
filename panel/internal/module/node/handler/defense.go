@@ -18,6 +18,7 @@ func (h *Handler) registerDefense(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/node-defense/settings", k.RequireAuth, h.defenseSettings)
 	// 改开关影响全部节点：要重新认证，防重试（RecentReauth 在前）。
 	v1.PUT("/node-defense/settings", k.RequireAuth, k.RecentReauth, k.Idempotency("node_defense_settings"), h.putDefenseSettings)
+	h.registerDefenseExempt(v1, k)
 }
 
 // 防御总览的响应 DTO，形状照前端 panel/frontend/src/admin/screens/nodes/defense-schemas.ts。
