@@ -53,7 +53,8 @@ description: pandora 真节点逐协议验证：在两台 1c1g 测试机上（�
 2. `python3 $S/issue-tokens.py`：给每个节点签一次性接入令牌（120 分钟），写 `$R/tokens.json`（0600）。
 3. 节点接入（服务端机）：把 `node3-enroll.sh` 与 `manifest.json` 传到服务端机，`$S/sshx <服务端机别名> 'bash /root/node-e2e/enroll.sh <面板https地址> /root/node-e2e/manifest.json' < $R/tokens.json`。
    - 接入走面板下发的一键安装命令（后台签发令牌时给的 `curl … /pdnd/install.sh | sudo bash -s -- --panel <host:port> --ca-sha256 sha256:<指纹> --token <令牌>`）：脚本下载面板 `pdnd-dist` 里的官方包、核对校验和，用它 `pandora-native enroll --token-stdin` 换客户端证书（身份目录 `/var/lib/pandora-native/identity/`），写配置与 unit 并启动。之后服务二进制再换成待测构建，这也是"升级二进制不重新接入"的真实路径。
-   - 一台服务器一个进程、一个身份：名下全部节点由面板经 gRPC 会话下发，`config.json` 里只有 `panel.address` 与 `panel.identity_dir`，没有节点列表。
+   - 对一个面板而言是一个身份、一条会话：名下全部节点由面板经 gRPC 会话下发，`config.json` 里只有 `panel.address` 与 `panel.identity_dir`，没有节点列表。
+     一个进程还可以同时接别的面板（多机场，`pandora-native add-panel`，见 `pdnd/release/README.md`「多面板」）；测多面板时每个面板各自建 server、各自接入，流量与在线要分别对账。
    - 换服务二进制用 `node3-swap.sh`（`official | new | 绝对路径`），它会重启并等入站就绪。
 4. `python3 $S/panel-activate.py`：激活全部节点，**再**发布套餐（套餐绑的池里没有可服务的节点时发布不出去）。
 5. `JOB=... python3 $S/user-setup.py <个数> <前缀>`：后台批量生成用户 -> 赠送开单 -> 门户登录取订阅链接，追加写 `$R/users.json`（0600）。脚本中途失败时用 `JOB=<任务id>` 复用已生成的任务，免得多造用户。

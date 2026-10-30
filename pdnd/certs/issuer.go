@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-acme/lego/v5/acme"
@@ -166,6 +167,17 @@ func marshalECPrivateKeyPEM(key *ecdsa.PrivateKey) (string, error) {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der})), nil
 }
 
+// http01Mu 串行化整个进程里的 HTTP-01 验证。一个节点进程接多个面板时每个面板各有一套证书管理，
+// 它们各自在单个 goroutine 里一件件办，但彼此之间会争同一个本机验证端口（缺省 80）：后到的撞上
+// 「端口被占用」会按失败退避，最长要等几小时才重试。DNS-01 不占端口，不在这里排队。
+var http01Mu sync.Mutex
+
+// lockHTTP01Challenge 取得 HTTP-01 验证的进程级互斥，返回解锁函数。
+func lockHTTP01Challenge() func() {
+	http01Mu.Lock()
+	return http01Mu.Unlock
+}
+
 func checkChallengePort(port int) error {
 	ln, err := net.Listen("tcp", net.JoinHostPort("", strconv.Itoa(port)))
 	if err != nil {
@@ -179,6 +191,7 @@ func checkChallengePort(port int) error {
 // 同一个 lego 客户端在两种验证之间切换，所以每次都先清掉旧的验证器再装这次要用的（申请在 Manager 的单个 goroutine 里一件件办）。
 func (is *issuer) obtain(ctx context.Context, id string, previous *x509.Certificate, dns *core.DNSChallenge) (certPEM, keyPEM []byte, err error) {
 	if dns == nil {
+		defer lockHTTP01Challenge()()
 		if err := checkChallengePort(is.httpPort); err != nil {
 			return nil, nil, err
 		}

@@ -4,6 +4,11 @@ paths:
   - "pdnd/panel/**"
   - "pdnd/release/acceptancepanel/**"
   - "pdnd/main.go"
+  - "pdnd/panels.go"
+  - "pdnd/tenants.go"
+  - "pdnd/addpanel.go"
+  - "pdnd/buildinfo.go"
+  - "pdnd/core/scoped.go"
   - "pdnd/acme_config.go"
   - "pdnd/certs/**"
   - "pdnd/upgrade_cmd.go"
@@ -20,6 +25,7 @@ paths:
 通道是一条 gRPC 双向流（`proto/pandora/node/v1/node.proto`，设计见 `docs/architecture.md` 第 11 节）：
 `EnrollmentService.Enroll` 一次性接入换客户端证书，`ControlService.Session` 是 mTLS 长连接会话。
 一台服务器一个身份、一条会话，名下多个节点（入站）在同一条流里。
+一个节点进程可以同时接多个面板（多机场共用一台机器）：每个面板各有一个身份、一条会话，见下「多面板」。
 
 ## 分层
 
@@ -52,6 +58,24 @@ paths:
 - 断线全抖动退避 1s–30s，拿到过 Welcome 的流结束后复位。`Command.reconnect` 按 in_ms + [0, jitter_ms) 重连；
   Tombstone（或建流被拒并带重新接入 trailer）后 `Run` 返回 `ErrTombstoned`、不再重连；`Server.stopAllForTombstone` 立刻停掉全部入站并删掉落盘缓存，重启也不靠缓存恢复（用户 10-13 定）。
 - UsersFull 分块在 `panel/` 里收齐（`usersAssembler`），不全就回 `UsersAck{ok:false, reason:incomplete_chunks}`。
+
+## 多面板（pdnd/panels.go、tenants.go、addpanel.go、core/scoped.go）
+
+一个 `pandora-native` 进程接多个面板，每个面板的流量与在线人数各自精确入账，互不串。
+
+- 配置：`config.json` 的 `panel` 段是主面板（名字固定 `main`，安装器只管它，向后兼容）；其余面板写在 `panels` 数组，或每个面板一个文件放配置文件同目录的 `panels.d/<名字>.json`
+  （`pandora-native add-panel --name <名> --panel <host:port> --ca-sha256 sha256:<hex> --token-file|--token-stdin` 接入并写这个文件，重启后生效，以 root 运行）。名字 `^[a-z0-9][a-z0-9-]{0,31}$`，不许叫 `main`。
+  接入顺序：主面板、数组、抽屉文件（按文件名排序）；同机端口先到先得，所以顺序就是冲突时谁赢。
+- 各面板独立：身份目录（缺省 `<cache_dir>/panels/<名>/identity`）、`node.Server`（单 goroutine 主循环）、会话、流量缓冲与上报节拍、证书管理器与 `acme/`、落盘缓存（主面板仍是 `cache_dir` 本身，与升级前一致）。
+  共用的只有一个 NativeCore 和进程级端口登记表。只有主面板有升级器、声明 `upgrade_v1`；额外面板不声明（一个进程只有一个二进制可换）。
+- 隔离靠 `core.ScopedCore`：每个面板拿到内核的一个视图，入站 tag 统一加前缀 `hex(sha256("pandora-tag\n"+serverID)[:4])+"/"`（固定 9 字符，各面板的前缀互不为前缀）。
+  装卸入站、增删用户、`GetTraffic`、`OnlineIPs`、`InboundReady`、`SetInboundOwner` 都只作用于本视图前缀下的入站，所以两个面板可以用相同的节点 id 与 uid 而不串账。
+  视图上的 `Start`/`Close` 是空操作（内核生命周期归进程）；关停时 `CloseAndDrainTraffic` 在内核上做一次，再用 `Filter` 按前缀拆给各面板收尾上报。
+  单面板部署不加前缀、日志里没有 `panel_name`，行为与升级前一致。
+- 跨面板端口冲突只说「本机其他服务」，不泄露对方面板的节点 id；内核证书源取各面板 `certSources` 里 NotAfter 最新的；
+  HTTP-01 挑战进程内串行（`certs/issuer.go` 的 `http01Mu`，都要占 80 端口）；lego 的全局 logger 只由第一个 Manager 接管（`certs.Options.KeepLegoLogger`）。
+- 日志里面板名的字段叫 `panel_name`（`panel` 已被会话用来记面板地址）。
+- 测试：`core/scoped_test.go`（前缀形状、互不为前缀、Filter 拆分）；`node/multipanel_kernel_test.go` 用真 NativeCore 加 SOCKS 客户端证明同 node id / 同 uid 两个面板的字节数各自精确；`panels_test.go`、`addpanel_test.go`。
 
 ## 编排不变式
 
@@ -124,7 +148,12 @@ paths:
   在服务的证书过期报 DEGRADED `cert_expired`。Tombstone 时 `Purge` 删掉账户与全部证书。node 包只认 `CertManager` 接口，不 import `certs` 与 `kernel`。
 - 装配（`main.go`）：内核 `SetCertSource` 与 `node.Options.Certs` 在冷启动之前就位；Manager 建不起来只记错，手填证书的节点照常服务。
   config.json 的 `acme` 段（`directory_url` 只收 https、`http_port`、`ca_file`）只给验收与测试，生产不写。Hello 声明 `cert_acme_v1`。
-- DNS-01（`certs/dnsproviders.go`、`dnswant.go`）：`core.InboundCertWant` 从配置文档取 `cert_challenge` / `dns_provider` / `dns_env`，经 `CertManager.Want([]core.CertWant)` 交给 Manager；内置 16 家托管商（lego provider，注册表键与面板 `protocol.DNSProviders` 一致）。
+- DNS-01（`certs/dnsproviders.go`、`dnswant.go`）：`core.InboundCertWant` 从配置文档取 `cert_challenge` / `dns_provider` / `dns_env`，经 `CertManager.Want([]core.CertWant)` 交给 Manager；内置 21 家托管商（lego provider，注册表键与面板 `protocol.DNSProviders` 一致，对齐门 `check_native_panel_parity.py` 读 `dnsProviders` 的声明写法，别改）。
+  其中 Route 53、Azure DNS、Google Cloud DNS、华为云、Linode 五家 SDK 体积大，实现放在 `dnsvendors_full.go`（`!slim`，缺省构建，发布的主制品，21 家齐全）；
+  `go build -tags slim`（`dnsvendors_slim.go`）是可选的瘦身制品，这五家只剩名字、选了它们节点端明确拒绝（`dns_config_invalid`，详情是 ASCII 英文——`cleanDetail` 只留 ASCII，中文会被抹掉）。协议功能与性能不受影响。
+  Hello 的 features 追加 `dns_providers_v1` 加每家 `dns:<正名>`（`panel.DNSProviderFeatures`）；面板 `session_dns.go` 解析后，下发了节点端二进制不含的托管商配置时记一条 WARN（配置照发，由节点端拒绝）。
+  没有 `dns_providers_v1` 标记的旧版节点端清单未知，面板不据此判断不支持。`pandora-native --build-info` 打印 `{"version","build":"full|slim","dns_providers":[...]}`。
+  瘦身制品只手工安装：面板在线升级包里只有完整版，瘦身节点在线升级后会变成完整版。`build.sh` 加 `PANDORA_BUILD_SLIM=1` 才出 `pandora-native-slim-linux-{amd64,arm64}`，`verify.sh` 要求 manifest 里这一对成对出现。
   凭据**只在内存**：申请期间由 `withDNSEnv` 串行设为进程环境变量（lego 的 provider 从环境读），结束后还原；不落盘、不进心跳、错误详情里值被抹成 `***`（`scrubSecrets`）。变量名不合规 → `dns_config_invalid`；托管商写记录失败或等待时限内不可见 → `dns_provider_failed`（`dnsIssueError`）。
   DNS 配置变了（`sameDNS`）立刻清退避重试；IP 标识符拒绝走 DNS-01；同一 Manager 里 HTTP-01 与 DNS-01 的件可并存。面板「不下发证书」的口径不变：下发的是**托管商凭据**，不是证书或私钥，私钥仍只在节点机。
 - 测试：`certs/` 用进程内 pebble + 假 DNS（`testca_test.go`；DNS-01 用 `dns_test.go` 的假托管商把 TXT 写进假 DNS），不联网；`node/certs_test.go` 用 fake 管理器。

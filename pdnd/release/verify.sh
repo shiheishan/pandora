@@ -23,7 +23,8 @@ go_version="$(sed -n 's/^[[:space:]]*"go"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/
 [[ "${go_version}" == "go version ${go_toolchain} "* ]] || { echo "manifest go (${go_version}) does not match go_toolchain (${go_toolchain})" >&2; exit 1; }
 GO_MOD="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/go.mod"
 if [[ -f "${GO_MOD}" ]]; then
-  want="go$(tr -d '\r' < "${GO_MOD}" | awk '/^go[[:space:]]+[0-9]/ { print $2; exit }')"
+  # awk 直接读文件：经 tr 管道喂给会提前 exit 的 awk，pipefail 下 tr 吃 SIGPIPE，脚本以 141 静默退出（build.sh 同理）。
+  want="go$(awk '{ sub(/\r$/, "") } /^go[[:space:]]+[0-9]/ { print $2; exit }' "${GO_MOD}")"
   [[ "${go_toolchain}" == "${want}" ]] || { echo "go toolchain mismatch: manifest=${go_toolchain} go.mod=${want}" >&2; exit 1; }
 fi
 if [[ -n "${EXPECTED_VERSION}" && "${version}" != "${EXPECTED_VERSION}" ]]; then
@@ -31,11 +32,27 @@ if [[ -n "${EXPECTED_VERSION}" && "${version}" != "${EXPECTED_VERSION}" ]]; then
   exit 1
 fi
 
-for name in \
-  pandora-native-linux-amd64 \
-  pandora-native-linux-arm64 \
-  pandora-h3-probe-linux-amd64 \
-  pandora-h3-probe-linux-arm64; do
+NAMES=(
+  pandora-native-linux-amd64
+  pandora-native-linux-arm64
+  pandora-h3-probe-linux-amd64
+  pandora-h3-probe-linux-arm64
+)
+# The slim pair (build.sh with PANDORA_BUILD_SLIM=1) is optional, but a manifest that lists it must list both
+# architectures and both must verify.
+slim_listed=0
+for slim_arch in amd64 arm64; do
+  if grep -q "\"name\":\"pandora-native-slim-linux-${slim_arch}\"" "${MANIFEST}"; then
+    slim_listed=$((slim_listed + 1))
+  fi
+done
+case "${slim_listed}" in
+  0) ;;
+  2) NAMES+=(pandora-native-slim-linux-amd64 pandora-native-slim-linux-arm64) ;;
+  *) echo "manifest lists only one slim artifact; the slim amd64/arm64 pair must be complete" >&2; exit 1 ;;
+esac
+
+for name in "${NAMES[@]}"; do
   path="${RELEASE_DIR}/${name}"
   if [[ "${OSTYPE:-}" == linux* ]]; then
     [[ -x "${path}" ]] || { echo "missing or non-executable artifact: ${path}" >&2; exit 1; }
@@ -48,7 +65,7 @@ for name in \
   [[ "${#expected}" -eq 64 ]] || { echo "manifest hash missing for ${name}" >&2; exit 1; }
   actual="$(sha256sum "${path}" | awk '{print $1}')"
   [[ "${actual}" == "${expected}" ]] || { echo "hash mismatch for ${name}" >&2; exit 1; }
-  if command -v file >/dev/null 2>&1 && [[ "${name}" == pandora-native-linux-* ]]; then
+  if command -v file >/dev/null 2>&1 && [[ "${name}" == pandora-native-linux-* || "${name}" == pandora-native-slim-linux-* ]]; then
     description="$(file -b "${path}")"
     case "${name}" in
       *-amd64) [[ "${description}" == *"x86-64"* ]] || { echo "architecture mismatch for ${name}: ${description}" >&2; exit 1; } ;;

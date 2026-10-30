@@ -1,3 +1,5 @@
+//go:build !slim
+
 package certs
 
 import (
@@ -8,7 +10,7 @@ import (
 	"github.com/aegispanel/nodeagent/core"
 )
 
-// 带云 SDK 的五家托管商：名字、别名、凭据缺失、凭据齐备时都得按预期表现。
+// 带云 SDK 的五家托管商（只在缺省构建里测；瘦身构建没有它们，见 dns_slim_test.go）：名字、别名、凭据缺失、凭据齐备时都得按预期表现。
 // Azure 和华为云构造时会联网，用假凭据测它们会向真实端点发请求，所以这两家只测原因码的归类和缺项报错，不测「能建成」。
 
 func TestCloudDNSProvidersAreRegistered(t *testing.T) {

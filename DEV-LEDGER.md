@@ -72,13 +72,38 @@
 
   结论：线上看到的 RSS 从 28 涨到 36 MB，**增量主要是文件映射页**（可执行文件的代码、符号表、只读数据，内存紧时内核直接丢弃、不进 swap），真正的堆与栈只多了约 1.6 MB。二进制增长是 `.text` +8.7 MB、`.gopclntab` +6.0 MB、`.rodata` +3.3 MB，均匀分布在各家 SDK 上，没有单点（aws-sdk-go-v2 符号最大，约 2.9 MB）。启动时各包 `init` 总分配 0.96 → 1.84 MB、总耗时 2.7 → 4.0 ms，不是问题。转发层（`core/relay.go`）按需借还缓冲、每连接 2 个 goroutine，是 10 万连接实测后定型的，这次没动。
 
-  候选优化（**都没做，都没测**）：
-  1. 瘦身构建：把 Route 53、Azure、Google Cloud、华为云（及体积较大的 Linode）放到构建标签后面，缺省构建回到约 27 MB / 26 MB RSS。代价：面板必须知道某台节点是否带这几家（能力矩阵上报），否则会下发节点不认的配置；发布要出两份制品。只有在大量 512 MB 以下小机时才值得。
+  候选优化（除 1、3 已在 V-13、V-12 做了，其余**都没做，都没测**）：
+  1. 瘦身构建：把 Route 53、Azure、Google Cloud、华为云（及体积较大的 Linode）放到构建标签后面，缺省构建回到约 27 MB / 26 MB RSS。代价：面板必须知道某台节点是否带这几家（能力矩阵上报），否则会下发节点不认的配置；发布要出两份制品。只有在大量 512 MB 以下小机时才值得。**已做，见 V-13**（缺省构建不变，瘦身是额外的可选制品）。
   2. **不建议**：为这几家手写轻量 REST 客户端替换 lego。没有真实厂商账号就没法验证签名与错误路径，而 lego 的实现是久经使用的。
-  3. 安装器 `pandora_tune_sysctl`（`panel/.../pdnd_install.sh.tmpl`）只调了 conntrack、监听队列、端口范围、收发缓冲上限，**没设拥塞控制与队列**。香港 Bageyear 现网已是 `bbr` + `fq`、`tcp_fastopen=3`、`tcp_mtu_probing=1`、`tcp_slow_start_after_idle=0`（别处配的，只读核对过），所以现网没有这个空间；但新装节点只会拿发行版缺省（多半 cubic）。候选：安装器在内核支持时补 `bbr`/`fq`/`slow_start_after_idle=0`/`mtu_probing=1`（只开不关）。对有损线路的下行吞吐影响**未测**。
+  3. 安装器 `pandora_tune_sysctl`（`panel/.../pdnd_install.sh.tmpl`）只调了 conntrack、监听队列、端口范围、收发缓冲上限，**没设拥塞控制与队列**。香港 Bageyear 现网已是 `bbr` + `fq`、`tcp_fastopen=3`、`tcp_mtu_probing=1`、`tcp_slow_start_after_idle=0`（别处配的，只读核对过），所以现网没有这个空间；但新装节点只会拿发行版缺省（多半 cubic）。候选：安装器在内核支持时补 `bbr`/`fq`/`slow_start_after_idle=0`/`mtu_probing=1`（只开不关）。对有损线路的下行吞吐影响**未测**。**已做，见 V-12**。
   4. 小缓冲没池化：SOCKS/HTTP 每连接 4 KB 的 `bufio`（`kernel/proxy.go:162`）、VMess 头部同款（`vmess.go:494`）；SOCKS UDP 每个关联 64 KB 缓冲（`proxy_udp.go:75,158`）；Mux.Cool 每条复用连接 64 KB 读 + 32 KB 写（`vless_mux.go:60,65`、`vmess_mux.go:60`）。单个都不大，要不要池化看 pprof 的 inuse 与分配占比。
   5. Go 运行时：现状是默认 GOGC=100 加 GOMEMLIMIT=物理内存 70%。堆只有 7 MB 左右时 GC 开销可以忽略；高连接数时是否要调 GOGC、是否值得设软下限，要用 pprof 数据定。
   6. h2 写合并与流控窗口：见 V-01。
+
+- **V-11 一个节点进程接多个面板（多机场共用一台机器；2026-10-30，本地实现，未部署）**。位置：`pdnd/core/scoped.go`（`ScopedCore`）、`pdnd/tenants.go`、`panels.go`、`addpanel.go`、`main.go` 的 `run()`/`shutdown`、`certs/issuer.go`（`http01Mu`）、`certs/manager.go`（`KeepLegoLogger`）。
+  代码与测试里看得到的事实：全进程共用一个 NativeCore；每个面板各有身份目录、`node.Server`、会话、流量缓冲与上报节拍、证书管理器与缓存目录（`<cache_dir>/panels/<名>/…`）；入站 tag 按服务器身份加固定 9 字符前缀隔开（`ScopedCore`），
+  所以同 node id、同 uid 的两个面板不串账。真 NativeCore + SOCKS 客户端的端到端测试里 A 面板 1005/1005 字节、B 面板 2505/2505 字节各自精确入账，凭据、在线、端口冲突文案、Tombstone、关停时最后一轮流量的拆分都各自隔离；
+  真二进制冒烟（两个模拟面板 + 一个 pandora-native 进程）两边都拿到 Welcome，缓存目录互不相干，SIGTERM 后端口全部释放。单面板部署没有前缀、日志没有 `panel_name`，行为与之前一致。`pandora-native add-panel` 接入并写 `panels.d/<名>.json`。
+  已知限制：额外面板不声明 `upgrade_v1`（一个进程只有一个二进制）；加面板要重启才生效，没有热加载；同机端口先到先得，顺序是主面板、`panels` 数组、抽屉文件按文件名；安装脚本只管主面板。
+  **未测**：真机双面板长稳（24 h 以上）；两个面板各带大名单（如各 10 万用户）、同时重启时单进程的 CPU 与内存叠加；多个面板的上报节拍同相位造成的尖峰（已有 ±10% 抖动，计划里的 `PhaseOffset` 错开**没做**）；
+  两个面板同时 HTTP-01（80 端口，进程内串行）或 DNS-01（`dnsEnvMu` 串行）时的排队时延；对接真面板（而不是模拟面板）时一个面板 Tombstone、另一个面板版本不一致的真实行为；主面板在线升级重启时其他面板的短暂断线（单测证明流量靠 inflight + ack 不丢，真机没测）；
+  `ScopedCore` 只在控制面被调（装卸入站、上报节拍取流量），数据面不经过它，所以理论上数据面性能不变，但 A/B 闸门**没跑**。
+
+- **V-12 安装器补网络质量参数（2026-10-30，本地实现，未部署）**。位置：`panel/internal/module/node/service/pdnd_install.sh.tmpl` 的 `pandora_tune_network`（接在 `pandora_tune_sysctl` 里）。事实：拥塞控制 cubic / reno 时换 bbr（先 `modprobe tcp_bbr`，内核没有就不写），
+  默认队列 pfifo_fast / pfifo / bfifo / fq_codel 时换 fq，`tcp_slow_start_after_idle=0`，`tcp_mtu_probing` 至少 1（已更大的保持），`tcp_rmem` / `tcp_wmem` 上限抬到 16MB（已更大的保持）；全部只开不关，管理员自己选的（如 cake、已是 bbr）不动，读不到（容器）整段跳过。
+  `TestInstallScriptSysctlNetworkQuality` 六个场景通过，去掉调用的变异验证会让它失败。
+  **未测**：BBR + fq 对有损线路下行吞吐与重传的实际影响（香港 Bageyear 现网早就是 bbr + fq，没法在那台上做前后对照）；Debian、Ubuntu、RHEL 系各自的 `modprobe tcp_bbr` 与 fq 实际表现；OpenVZ / 容器里读不到时的真机表现（只有桩测试）；16MB 的 tcp_rmem 上限在 1G 内存机上的内存压力（只是上限，按需分配）。
+
+- **V-13 瘦身构建（可选制品，缺省构建功能与性能不变；2026-10-30，本地实现，未部署）**。位置：`pdnd/certs/dnsproviders.go`（`dnsHeavy`、`dnsVendorBuilt`）、`dnsvendors_full.go`（`!slim`）、`dnsvendors_slim.go`（`slim`）、`pdnd/buildinfo.go`（`--build-info`）、
+  `pdnd/panel/types.go`（`FeatureDNSProviders`）、`pdnd/upgrade_cmd.go`（`sessionFeatures`）、`panel/internal/module/node/service/session_dns.go`、`pdnd/release/build.sh`（`PANDORA_BUILD_SLIM=1`）、`verify.sh`、`.github/workflows/pandora-native.yml`。
+  本机实测（WSL linux/amd64，发布同参数）：缺省构建 21 家 DNS 托管商不变；瘦身构建去掉 Route 53、Azure DNS、Google Cloud DNS、华为云、Linode 五家（Linode 单独就省 2.3 MB）剩 16 家。二进制 44.13 → 30.34 MB（-13.8 MB，-31%；arm64 40.56 → 28.13 MB）。
+  空闲 RSS 三轮：完整版 36.8~37.0 MB（匿名页 7.5 MB、文件映射页 29.3 MB），瘦身版 28.1~28.3 MB（匿名页 6.3~6.6 MB、文件映射页 21.7 MB），差约 8.6 MB，绝大部分是可回收的文件映射页。协议与数据面代码一行没动。
+  面板感知：节点 Hello 的 features 追加 `dns_providers_v1` 加每家 `dns:<正名>`；面板 `session_dns.go` 在下发了节点端二进制不含的托管商配置时记一条 WARN（同一份配置只记一次，不记凭据），配置照发，由节点端明确拒绝（`dns_config_invalid`，详情是 ASCII 英文，因为 `cleanDetail` 只留 ASCII）。
+  没有清单标记的旧版节点端，面板不据此判断不支持。发布：不带环境变量时产物与 manifest 同以前；带了才多出 `pandora-native-slim-linux-{amd64,arm64}`，`verify.sh` 要求成对出现；面板在线升级包里**没有**瘦身版，瘦身节点在线升级后会变成完整版。
+  变异验证：去掉 `dnsVendorBuilt` 拒绝分支、去掉 `-tags slim`、去掉告警去重，对应测试都会红。
+  顺带修了一个旧 bug：`verify.sh` 读 `go.mod` 的 `tr | awk` 管道在 pipefail 下吃 SIGPIPE，本机 30/30 次以 141 静默退出（与此前 `build.sh` 同类），改成 awk 直接读文件，补了大 `go.mod` 的回归测试并做了变异验证。
+  **未测**：瘦身与完整版的数据面 A/B 闸门（理论相同，没跑）；小内存真机（512 MB 以下）上的实际收益；瘦身节点经面板在线升级变回完整版的真实路径；管理页对「节点是瘦身版」没有任何提示（只有面板日志里的 WARN）；
+  节点端拒绝时管理页显示的原因文案（依赖现有 `dns_config_invalid` 的文案，详情是英文）；`.github` 里新加的两处 CI 步骤只在本机按同样命令跑过，没在 GitHub Actions 上跑过。
 
 ### 功能层欠账（与性能无关，同批验证）
 - 新增的 5 家 DNS 厂商没有真实厂商 API 联调；Surge、Quantumult X 真客户端行为没验证（QX 的 REALITY 参数尤其）；h2 没有 Xray 交叉验证（Xray 已删）；mihomo 的 trojan-h2 与 anytls-reality 不支持（Clash 订阅里跳过）；UDP / XUDP 经线上节点没测；`interop_mihomo` / `interop_external` 标签的用例只在 CI 跑；前端 vitest 有 4 个 Windows 才有的老失败；`certs TestManagerRenewsWithReplaces` 在满载全量跑时偶发失败过一次。
@@ -104,7 +129,7 @@
 ## 已核实、还没做（需要先定方案或体量太大，按需要排期）
 - 流量重置的日历口径（每月 1 号、每年 1 月 1 日清零）：每月重置已做（见上），但起算日固定是开通日，没有「按自然月 1 号」的选项；老套餐也不能把 `traffic_reset` 改成 month（要让已发的订阅换配额行，得单独做迁移方案）。
 - 客户端下载的版本号与更新提示：下载链接已做（见上），但只给地址；按系统给版本号、提示用户有新版本需要先定产品口径（谁来维护版本号、是否做 App 内检测）。
-- pdnd 的 WireGuard 出站、DNS 规则、geosite；多语言；一个节点进程接多个面板：都没动，体量大，需要单独立项。
+- pdnd 的 WireGuard 出站、DNS 规则、geosite；多语言：都没动，体量大，需要单独立项。（一个节点进程接多个面板已做，见 V-11。）
 - 与 xbnode 对比仍差的：sing-mux（见上）、WebSocket early data（`ed`）、入站 PROXY protocol、VLESS Encryption。这四项没有排期。
 
 ## 未完成（按顺序做，next_action 在最后）

@@ -30,6 +30,10 @@ type Options struct {
 	// DNSChallengeOptions 是 DNS-01 的 lego 选项；空 = lego 缺省（逐级查权威与递归解析器，直到 TXT 记录可见才让 CA 验证）。
 	// 只给测试改（测试的假 DNS 不是任何域名的权威服务器，跳过传播检查）。
 	DNSChallengeOptions []dns01.ChallengeOption
+
+	// KeepLegoLogger 为真时不接管 lego 的全局日志。一个进程里有多个管理器（每个面板一个）时只让第一个接管：
+	// lego 的日志是全局的，没法区分是哪个管理器打的，后建的把它改走只会让日志标错面板。
+	KeepLegoLogger bool
 }
 
 // Manager 按标识符自动申请与续期入站证书。
@@ -98,7 +102,9 @@ func New(opts Options) (*Manager, error) {
 		wake:    make(chan struct{}, 1),
 		updates: make(chan string, 16),
 	}
-	legolog.SetDefault(log.With("component", "acme"))
+	if !opts.KeepLegoLogger {
+		legolog.SetDefault(log.With("component", "acme"))
+	}
 
 	loaded, skipped := st.loadCerts()
 	for _, sub := range skipped {

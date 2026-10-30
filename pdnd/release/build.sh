@@ -3,10 +3,21 @@ set -Eeuo pipefail
 
 # Reproducible, CGO-free Linux release builder for Pandora NativeCore.
 # Run from any directory: ./release/build.sh [output-dir] [version].
+#
+# PANDORA_BUILD_SLIM=1 additionally builds pandora-native-slim-linux-{amd64,arm64} (go build -tags slim):
+# same protocols and performance, but without the Route 53 / Azure DNS / Google Cloud DNS / Huawei Cloud /
+# Linode DNS-01 providers, so the binary and resident memory are smaller. The default artifacts and the
+# default manifest are identical with or without it; the slim pair is for hand-installing on small hosts
+# and is never part of the panel's online-upgrade package.
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 OUTPUT_DIR="${1:-${ROOT_DIR}/release/dist}"
 VERSION="${2:-dev}"
+BUILD_SLIM="${PANDORA_BUILD_SLIM:-0}"
+if [[ "${BUILD_SLIM}" != 0 && "${BUILD_SLIM}" != 1 ]]; then
+  echo "PANDORA_BUILD_SLIM must be 0 or 1, got '${BUILD_SLIM}'" >&2
+  exit 1
+fi
 bash "${ROOT_DIR}/release/check_native_stdout.sh"
 mkdir -p "${OUTPUT_DIR}"
 # Resolve relative staging paths before the per-architecture build changes
@@ -95,6 +106,25 @@ for arch in amd64 arm64; do
   require_binary_toolchain "${target}"
 done
 
+ARTIFACTS=(
+  pandora-native-linux-amd64
+  pandora-native-linux-arm64
+  pandora-h3-probe-linux-amd64
+  pandora-h3-probe-linux-arm64
+)
+if [[ "${BUILD_SLIM}" == 1 ]]; then
+  for arch in amd64 arm64; do
+    target="${OUTPUT_DIR}/pandora-native-slim-linux-${arch}"
+    echo "building slim linux/${arch} -> ${target}"
+    (cd "${ROOT_DIR}" && CGO_ENABLED=0 GOOS=linux GOARCH="${arch}" \
+      go build -mod=readonly -trimpath -tags slim -ldflags "-s -w -X main.buildVersion=${VERSION}" \
+      -o "${target}" .)
+    chmod 0755 "${target}"
+    require_binary_toolchain "${target}"
+    ARTIFACTS+=("pandora-native-slim-linux-${arch}")
+  done
+fi
+
 {
   printf '{\n'
   printf '  "product": "pandora-native",\n'
@@ -105,10 +135,13 @@ done
   printf '  "go_toolchain": "'; json_escape "${GO_TOOLCHAIN}"; printf '",\n'
   printf '  "cgo": false,\n'
   printf '  "artifacts": [\n'
-  printf '    {"name":"pandora-native-linux-amd64","sha256":"%s"},\n' "$(sha256sum "${OUTPUT_DIR}/pandora-native-linux-amd64" | awk '{print $1}')"
-  printf '    {"name":"pandora-native-linux-arm64","sha256":"%s"},\n' "$(sha256sum "${OUTPUT_DIR}/pandora-native-linux-arm64" | awk '{print $1}')"
-  printf '    {"name":"pandora-h3-probe-linux-amd64","sha256":"%s"},\n' "$(sha256sum "${OUTPUT_DIR}/pandora-h3-probe-linux-amd64" | awk '{print $1}')"
-  printf '    {"name":"pandora-h3-probe-linux-arm64","sha256":"%s"}\n' "$(sha256sum "${OUTPUT_DIR}/pandora-h3-probe-linux-arm64" | awk '{print $1}')"
+  last=$(( ${#ARTIFACTS[@]} - 1 ))
+  for i in "${!ARTIFACTS[@]}"; do
+    name="${ARTIFACTS[$i]}"
+    sep=","
+    [[ "${i}" -eq "${last}" ]] && sep=""
+    printf '    {"name":"%s","sha256":"%s"}%s\n' "${name}" "$(sha256sum "${OUTPUT_DIR}/${name}" | awk '{print $1}')" "${sep}"
+  done
   printf '  ]\n}\n'
 } > "${OUTPUT_DIR}/manifest.json"
 

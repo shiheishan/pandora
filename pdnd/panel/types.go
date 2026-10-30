@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"slices"
 	"time"
 
 	nodev1 "github.com/aegispanel/nodeapi/pandora/node/v1"
@@ -31,6 +32,27 @@ const FeatureUpgrade = "upgrade_v1"
 
 // FeatureCertACME 是 Hello 里「能自动申请入站证书（cert_mode=acme）」的能力名，面板可据此分辨节点端支不支持。
 const FeatureCertACME = "cert_acme_v1"
+
+// FeatureDNSProviders 是 Hello 里「同一个 features 列表里带着本二进制能用的 DNS-01 托管商清单」的标记；
+// 清单是各项 DNSProviderPrefix+正名。没有这个标记的旧版节点端清单未知，面板不得据此判断它不支持某家。
+// 瘦身构建（pdnd/certs/dnsvendors_slim.go）的清单里没有 Route 53、Azure DNS、Google Cloud DNS、华为云、Linode。
+const FeatureDNSProviders = "dns_providers_v1"
+
+// DNSProviderPrefix 是清单里每一项的前缀，例如 "dns:cloudflare"。
+const DNSProviderPrefix = "dns:"
+
+// DNSProviderFeatures 把托管商正名清单排成 Hello 的 features 项：标记在前，后面是排序去重后的清单。
+func DNSProviderFeatures(names []string) []string {
+	sorted := slices.Clone(names)
+	slices.Sort(sorted)
+	sorted = slices.Compact(sorted)
+	out := make([]string, 0, len(sorted)+1)
+	out = append(out, FeatureDNSProviders)
+	for _, name := range sorted {
+		out = append(out, DNSProviderPrefix+name)
+	}
+	return out
+}
 
 // 身份目录里的文件。
 const (

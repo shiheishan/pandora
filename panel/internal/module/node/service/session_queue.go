@@ -32,8 +32,13 @@ type Session struct {
 	delta    bool
 	// upgrade 是建流时由 Hello 定下的升级事实（session_upgrade.go），会话期间不变，读不加锁
 	upgrade SessionUpgradeInfo
+	// dnsProviders、dnsKnown 是建流时由 Hello 定下的节点端 DNS 托管商清单（session_dns.go），会话期间不变，读不加锁
+	dnsProviders map[string]bool
+	dnsKnown     bool
 
 	mu sync.Mutex
+	// dnsWarned 记着已就哪份配置警告过「节点端不含所选托管商」（节点 id → 摘要）
+	dnsWarned map[uuid.UUID]string
 	// 发送队列；plain 是其中普通消息的条数（配置与名单按节点合并，条数以节点数为界，不计入上限）
 	items   []*outItem
 	plain   int
@@ -69,6 +74,7 @@ func newSession(m *Sessions, serverID uuid.UUID, id string, h Hello) *Session {
 		}
 	}
 	s.delta = slices.Contains(s.features, FeatureUsersDelta)
+	s.dnsProviders, s.dnsKnown = parseDNSProviders(h.Features)
 	s.upgrade = SessionUpgradeInfo{
 		UpgradeV1:   slices.Contains(s.features, FeatureUpgradeV1),
 		BuildSerial: h.BuildSerial,

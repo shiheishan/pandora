@@ -184,6 +184,7 @@ func (m *Sessions) round(ctx context.Context, users, config bool) (failUsers, fa
 		} else {
 			for _, id := range ids {
 				if s := m.get(id); s != nil {
+					s.warnUnsupportedDNS(ctx, cfgs[id])
 					s.applyConfig(seq, cfgs[id])
 				}
 			}

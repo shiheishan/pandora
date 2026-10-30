@@ -128,7 +128,10 @@ DNS-01 的做法是节点端通过托管商的 API 在域名下写一条 `_acme-
 
 支持的托管商（共 21 家）：阿里云 DNS（`alidns`）、腾讯云 DNSPod（`tencentcloud`）、华为云 DNS（`huaweicloud`）、AWS Route 53（`route53`）、Azure DNS（`azuredns`）、Google Cloud DNS（`gcloud`）、Linode、Cloudflare、GoDaddy、Namecheap、NameSilo、DigitalOcean、Hetzner、Gandi、Porkbun、Netlify、Vultr、deSEC、DuckDNS、Bunny、OVH。
 
-后五家带整套云 SDK（让节点二进制约大了 14 MB，启动后常驻内存约多 7 MB），所以面板对它们一律要求显式的密钥，不会退回去读节点机上的实例角色、本机配置文件之类的环境凭据。节点端另外认这些别名：`aws`→`route53`、`azure`→`azuredns`、`gcp` 与 `googleclouddns`→`gcloud`、`huawei`→`huaweicloud`（面板下发的一律是正名）。
+其中华为云、Route 53、Azure DNS、Google Cloud DNS、Linode 这五家带整套云 SDK（让节点二进制约大了 14 MB，启动后常驻内存约多 8 MB），所以面板对前四家一律要求显式的密钥，不会退回去读节点机上的实例角色、本机配置文件之类的环境凭据。节点端另外认这些别名：`aws`→`route53`、`azure`→`azuredns`、`gcp` 与 `googleclouddns`→`gcloud`、`huawei`→`huaweicloud`（面板下发的一律是正名）。
+
+默认发布的节点二进制五家都带，功能齐全。内存很小的机器可以手工装可选的「瘦身版」节点二进制（见 `pdnd/release/README.md`）：它不含这五家，
+其余 16 家和全部协议功能不变；节点选了这五家时，瘦身版会明确拒绝（原因码 `dns_config_invalid`，详情说明这是瘦身构建），面板日志里也会有一条警告。瘦身版经面板在线升级会变成完整版。
 
 「托管商凭据」是一个 JSON 对象，键是托管商要求的环境变量名，值是密钥。每家要的变量：
 

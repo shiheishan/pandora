@@ -4,6 +4,8 @@
 //   - 流量按用户在连接层统计，TCP 与 UDP 都计入
 //   - 一台服务器一个进程、一个身份、一条到面板的 gRPC 会话（mTLS），名下多个节点（入站），
 //     节点列表与配置都由面板下发
+//   - 一个进程也可以同时接入多个面板（多机场共用一台服务器，见 panels.go）：每个面板有自己的
+//     身份、会话、缓存、证书和流量账，共用同一个内核与端口登记表
 package main
 
 import (
@@ -20,6 +22,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -49,6 +52,8 @@ type config struct {
 	Upgrade upgradeConfig `json:"upgrade"`
 	// ACME 是自动申请入站证书的可选设置，见 acme_config.go；生产上不写。
 	ACME acmeConfig `json:"acme"`
+	// Panels 是除主面板（panel 段）之外再接入的面板，见 panels.go。加载时 panels.d/ 抽屉里的也并进来。
+	Panels []panelEntry `json:"panels"`
 }
 
 // buildVersion is injected by the release builder and intentionally defaults
@@ -201,6 +206,13 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "add-panel" {
+		if err := addPanelCommand(os.Args[2:], os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "add-panel failed:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "validate-install" {
 		if err := validateInstallCommand(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "install validation failed:", err)
@@ -213,13 +225,22 @@ func main() {
 	var showVersion bool
 	var showCapabilities bool
 	var showSelfCheck bool
+	var showBuildInfo bool
 	flag.StringVar(&path, "c", defaultConfigPath, "配置文件路径")
 	flag.BoolVar(&showVersion, "version", false, "打印版本并退出")
 	flag.BoolVar(&showCapabilities, "capabilities", false, "打印 NativeCore 能力矩阵并退出")
 	flag.BoolVar(&showSelfCheck, "self-check", false, "check native capability registry")
+	flag.BoolVar(&showBuildInfo, "build-info", false, "打印版本、构建风味（full/slim）与可用的 DNS-01 托管商并退出")
 	flag.Parse()
 	if showVersion {
 		fmt.Println(buildVersion)
+		return
+	}
+	if showBuildInfo {
+		if err := printBuildInfo(os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "打印构建信息失败:", err)
+			os.Exit(1)
+		}
 		return
 	}
 	if showCapabilities {
@@ -260,14 +281,15 @@ func main() {
 }
 
 // run 是守护进程：读身份、起内核、按落盘缓存冷启动、连面板，收到 SIGTERM 后按序收尾。
+//
+// 接入多个面板时，每个面板各有身份、node.Server、会话与证书管理，共用同一个内核；只接一个面板
+// （绝大多数部署）时与多面板支持加入之前的行为完全一致：Server 直接用内核，没有 tag 前缀，日志不带 panel 字段。
 func run(cfg *config, log *slog.Logger) error {
-	id, err := panel.LoadIdentity(cfg.identityDir())
+	tenants, err := loadTenantIdentities(cfg.panelSpecs(), log)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("还没接入面板：先运行 pandora-native enroll --panel <host:port> --ca-sha256 <指纹> --token-file <文件>（身份目录 %s）", cfg.identityDir())
-		}
-		return fmt.Errorf("身份目录不可用: %w", err)
+		return err
 	}
+	multi := len(tenants) > 1
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -278,55 +300,107 @@ func run(cfg *config, log *slog.Logger) error {
 		return fmt.Errorf("启动内核失败: %w", err)
 	}
 	defer kernel.Close()
-	log.Info("内核已启动", "kernel", kernel.Type(), "version", buildVersion, "server", id.ServerID())
-
-	// 证书管理要在冷启动装第一个入站之前就位：读盘的证书冷启动即可用，acme 入站不必等联网。
-	// 建不起来（落盘目录不可写等）不拦整个进程：手填证书与不用证书的节点照常服务，acme 节点报 cert_pending。
-	var nodeCerts node.CertManager
-	if mgr, err := newCertManager(cfg, log); err != nil {
-		log.Error("自动申请证书不可用，acme 节点将一直等待证书", "dir", cfg.acmeDir(), "err", err)
+	if multi {
+		log.Info("内核已启动", append([]any{"kernel", kernel.Type(), "version", buildVersion, "panels", len(tenants)}, slimLogFields()...)...)
 	} else {
-		kernel.SetCertSource(mgr)
+		log.Info("内核已启动", append([]any{"kernel", kernel.Type(), "version", buildVersion, "server", tenants[0].identity.ServerID()}, slimLogFields()...)...)
+	}
+
+	for i, t := range tenants {
+		t.log = log
+		if multi {
+			t.log = log.With("panel_name", t.spec.Name)
+			t.view = core.NewScopedCore(kernel, core.TagScopePrefix(t.identity.ServerID()))
+			log.Info("接入面板", "panel_name", t.spec.Name, "address", t.spec.Address, "server", t.identity.ServerID())
+		}
+		// 证书管理要在冷启动装第一个入站之前就位：读盘的证书冷启动即可用，acme 入站不必等联网。
+		// 建不起来（落盘目录不可写等）不拦整个进程：手填证书与不用证书的节点照常服务，acme 节点报 cert_pending。
+		// lego 的日志是全局的，只让第一个管理器接管。
+		mgr, err := newCertManagerAt(cfg, t.log, t.spec.acmeDir(), i > 0)
+		if err != nil {
+			t.log.Error("自动申请证书不可用，acme 节点将一直等待证书", "dir", t.spec.acmeDir(), "err", err)
+			continue
+		}
+		t.certs = mgr
 		go mgr.Run(ctx)
-		nodeCerts = mgr
+	}
+	if src := certSourceFor(tenants); src != nil {
+		kernel.SetCertSource(src)
 	}
 
 	binSHA := binarySHA256()
 	env := currentUpgradeEnv()
 	upgrader := newUpgrader(cfg, env, binSHA, log)
-	srv := node.New(node.Options{ServerID: id.ServerID(), Kernel: kernel, Logger: log, CacheDir: cfg.stateDir(), Upgrader: upgrader, Certs: nodeCerts})
-	// 先用落盘缓存把上次的节点装起来：面板不可达也照常服务，第一条 Hello 就带着这些版本。
-	srv.Start()
-
-	sess, err := panel.NewSession(panel.SessionOptions{
-		Address: cfg.Panel.Address, Identity: id, AgentVersion: buildVersion,
-		BinarySHA256: binSHA, BuildSerial: env.serial, LastUpgrade: srv.LastUpgrade,
-		Features: sessionFeatures(upgrader), Applied: srv.Applied, Logger: log,
-	})
-	if err != nil {
-		return err
+	for _, t := range tenants {
+		// 在线升级会替换二进制并重启整个进程，影响所有面板：只许主面板触发，别的面板不声明 upgrade_v1。
+		var up node.Upgrader
+		if t.spec.Primary {
+			up = upgrader
+		}
+		var nodeCerts node.CertManager
+		if t.certs != nil {
+			nodeCerts = t.certs
+		}
+		t.srv = node.New(node.Options{
+			ServerID: t.identity.ServerID(), Kernel: kernelFor(kernel, t.view), Logger: t.log,
+			CacheDir: t.spec.StateDir, Upgrader: up, Certs: nodeCerts,
+		})
+		// 先用落盘缓存把上次的节点装起来：面板不可达也照常服务，第一条 Hello 就带着这些版本。
+		// 各面板依次装，同机端口冲突时赢家固定（主面板在前，其余按配置顺序）。
+		t.srv.Start()
 	}
+
 	// 会话比主循环活得久：关停时主循环先停，最后一轮流量还要经会话交给面板。
 	sessCtx, sessCancel := context.WithCancel(context.Background())
-	sessDone := make(chan struct{})
-	go func() {
-		defer close(sessDone)
-		// Tombstone 之后不再重连；节点端已停掉全部代理服务并清掉缓存（Server.stopAllForTombstone）。
-		_ = sess.Run(sessCtx)
-	}()
-	loopDone := make(chan struct{})
-	go func() {
-		defer close(loopDone)
-		srv.Run(ctx, sess)
-	}()
+	defer sessCancel()
+	var targets []shutdownTarget
+	for _, t := range tenants {
+		var up node.Upgrader
+		if t.spec.Primary {
+			up = upgrader
+		}
+		sess, err := panel.NewSession(panel.SessionOptions{
+			Address: t.spec.Address, Identity: t.identity, AgentVersion: buildVersion,
+			BinarySHA256: binSHA, BuildSerial: env.serial, LastUpgrade: t.srv.LastUpgrade,
+			Features: sessionFeatures(up), Applied: t.srv.Applied, Logger: t.log,
+		})
+		if err != nil {
+			if !multi {
+				return err
+			}
+			t.log.Error("建立面板会话失败，这个面板不上线", "err", err)
+			continue
+		}
+		t.sessDone = make(chan struct{})
+		go func() {
+			defer close(t.sessDone)
+			// Tombstone 之后不再重连；节点端已停掉全部代理服务并清掉缓存（Server.stopAllForTombstone）。
+			_ = sess.Run(sessCtx)
+		}()
+		t.loopDone = make(chan struct{})
+		go func() {
+			defer close(t.loopDone)
+			t.srv.Run(ctx, sess)
+		}()
+		targets = append(targets, shutdownTarget{name: t.spec.Name, srv: t.srv, loopDone: t.loopDone, view: t.view})
+	}
+	if len(targets) == 0 {
+		return errors.New("没有一个面板的会话建得起来")
+	}
 
 	<-ctx.Done()
 	log.Info("收到退出信号，正在收尾")
-	shutdown(log, kernel, srv, loopDone)
+	shutdownTenants(log, kernel, targets)
 	sessCancel()
-	select {
-	case <-sessDone:
-	case <-time.After(2 * time.Second):
+	deadline := time.After(2 * time.Second)
+	for _, t := range tenants {
+		if t.sessDone == nil {
+			continue
+		}
+		select {
+		case <-t.sessDone:
+		case <-deadline:
+		}
 	}
 	return nil
 }
@@ -354,51 +428,9 @@ type trafficDrainer interface {
 	CloseAndDrainTraffic() (map[string][]core.UserTraffic, error)
 }
 
-// shutdown 是退出顺序：等主循环停下 → 关内核（在途 TCP 连接此时把流量入账）→ 把最后一轮
-// 流量与积压的待报流量经会话交给面板、等它确认。
-//
-// 原先是先报、再关内核，在途连接的流量每次重启都丢。给足时限但不无限等：面板不可达时
-// 死等会让 systemd 最终强杀（TimeoutStopSec=30s：内核排空 5 秒 + 强制关闭至多 3 秒 +
-// 最后一次上报至多 10 秒，留出余量）。
+// shutdown 是只有一个面板、独占内核时的退出顺序，见 shutdownTenants。
 func shutdown(log *slog.Logger, kernel core.Core, srv *node.Server, loopDone <-chan struct{}) {
-	// 内核关停（停 accept → 排空 → 强制关）与等主循环停下并行：排空要等几秒，没必要排在
-	// 主循环后面。内核关停不碰节点状态；主循环此刻若还在调内核，只会拿到「已关闭」错误。
-	drained := map[string][]core.UserTraffic{}
-	haveDrained := false
-	drainDone := make(chan struct{})
-	if d, ok := kernel.(trafficDrainer); ok {
-		haveDrained = true
-		go func() {
-			defer close(drainDone)
-			out, err := d.CloseAndDrainTraffic()
-			if err != nil {
-				log.Warn("关停内核时有入站没关干净", "err", err)
-			}
-			drained = out
-		}()
-	} else {
-		close(drainDone)
-	}
-
-	stopped := false
-	select {
-	case <-loopDone:
-		stopped = true
-	case <-time.After(5 * time.Second):
-	}
-	<-drainDone
-
-	if stopped {
-		finalCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		srv.Shutdown(finalCtx, drained, haveDrained)
-		cancel()
-	} else {
-		// 主循环还没停（卡在某个内核调用里），不能和它并发动节点状态。
-		log.Warn("主循环未在时限内停下，跳过最后一次上报")
-	}
-	if !haveDrained {
-		_ = kernel.Close()
-	}
+	shutdownTenants(log, kernel, []shutdownTarget{{name: primaryPanelName, srv: srv, loopDone: loopDone}})
 }
 
 func (c *config) stateDir() string {
@@ -433,6 +465,14 @@ func loadConfig(path string) (*config, error) {
 		return nil, err
 	}
 	if err := cfg.ACME.validate(); err != nil {
+		return nil, err
+	}
+	dropins, err := loadPanelDropins(filepath.Join(filepath.Dir(path), panelDropinDir))
+	if err != nil {
+		return nil, err
+	}
+	cfg.Panels = append(cfg.Panels, dropins...)
+	if err := cfg.validatePanels(); err != nil {
 		return nil, err
 	}
 	return &cfg, nil

@@ -11,24 +11,19 @@ import (
 
 	"github.com/go-acme/lego/v5/challenge"
 	"github.com/go-acme/lego/v5/providers/dns/alidns"
-	"github.com/go-acme/lego/v5/providers/dns/azuredns"
 	"github.com/go-acme/lego/v5/providers/dns/bunny"
 	"github.com/go-acme/lego/v5/providers/dns/cloudflare"
 	"github.com/go-acme/lego/v5/providers/dns/desec"
 	"github.com/go-acme/lego/v5/providers/dns/digitalocean"
 	"github.com/go-acme/lego/v5/providers/dns/duckdns"
 	"github.com/go-acme/lego/v5/providers/dns/gandi"
-	"github.com/go-acme/lego/v5/providers/dns/gcloud"
 	"github.com/go-acme/lego/v5/providers/dns/godaddy"
 	"github.com/go-acme/lego/v5/providers/dns/hetzner"
-	"github.com/go-acme/lego/v5/providers/dns/huaweicloud"
-	"github.com/go-acme/lego/v5/providers/dns/linode"
 	"github.com/go-acme/lego/v5/providers/dns/namecheap"
 	"github.com/go-acme/lego/v5/providers/dns/namesilo"
 	"github.com/go-acme/lego/v5/providers/dns/netlify"
 	"github.com/go-acme/lego/v5/providers/dns/ovh"
 	"github.com/go-acme/lego/v5/providers/dns/porkbun"
-	"github.com/go-acme/lego/v5/providers/dns/route53"
 	"github.com/go-acme/lego/v5/providers/dns/tencentcloud"
 	"github.com/go-acme/lego/v5/providers/dns/vultr"
 
@@ -38,30 +33,66 @@ import (
 // DNS-01 支持的托管商：每家的凭据环境变量名见 lego 文档（https://go-acme.github.io/lego/dns/<名字>/）。
 // Route 53、Azure DNS、Google Cloud DNS、华为云各带整套云 SDK 和凭据链：面板侧对它们要求显式凭据
 // （见 cert_dns.go 的 DNSProviders），避免 SDK 退回去读节点机上的实例角色、本机配置文件之类的环境凭据。
+// 这四家加上 Linode（SDK 同样不小）的实现只在缺省构建里链入（dnsvendors_full.go）；
+// 瘦身构建（-tags slim）里它们只剩名字，见 dnsHeavy。
 // 这份名单与面板 panel/internal/module/node/protocol/cert_dns.go 的 DNSProviders 必须一致，
 // 对齐门 pdnd/release/check_native_panel_parity.py 按这里的写法读（别改声明方式）。
 var dnsProviders = map[string]func() (challenge.Provider, error){
 	"alidns":       dnsCtor(alidns.NewDNSProvider),
-	"azuredns":     dnsCtor(azuredns.NewDNSProvider),
+	"azuredns":     dnsHeavy("azuredns"),
 	"bunny":        dnsCtor(bunny.NewDNSProvider),
 	"cloudflare":   dnsCtor(cloudflare.NewDNSProvider),
 	"desec":        dnsCtor(desec.NewDNSProvider),
 	"digitalocean": dnsCtor(digitalocean.NewDNSProvider),
 	"duckdns":      dnsCtor(duckdns.NewDNSProvider),
 	"gandi":        dnsCtor(gandi.NewDNSProvider),
-	"gcloud":       dnsCtor(gcloud.NewDNSProvider),
+	"gcloud":       dnsHeavy("gcloud"),
 	"godaddy":      dnsCtor(godaddy.NewDNSProvider),
 	"hetzner":      dnsCtor(hetzner.NewDNSProvider),
-	"huaweicloud":  dnsCtor(huaweicloud.NewDNSProvider),
-	"linode":       dnsCtor(linode.NewDNSProvider),
+	"huaweicloud":  dnsHeavy("huaweicloud"),
+	"linode":       dnsHeavy("linode"),
 	"namecheap":    dnsCtor(namecheap.NewDNSProvider),
 	"namesilo":     dnsCtor(namesilo.NewDNSProvider),
 	"netlify":      dnsCtor(netlify.NewDNSProvider),
 	"ovh":          dnsCtor(ovh.NewDNSProvider),
 	"porkbun":      dnsCtor(porkbun.NewDNSProvider),
-	"route53":      dnsCtor(route53.NewDNSProvider),
+	"route53":      dnsHeavy("route53"),
 	"tencentcloud": dnsCtor(tencentcloud.NewDNSProvider),
 	"vultr":        dnsCtor(vultr.NewDNSProvider),
+}
+
+// dnsHeavyNames 是带整套 SDK、体积大的托管商，实现放在按构建标签区分的 heavyDNSProviders 里：
+// 缺省构建（dnsvendors_full.go）五家齐全，瘦身构建（dnsvendors_slim.go）是空表。
+// 上面的名单里用 dnsHeavy 登记的就是这几家，两处必须一致（dns_vendors_test.go 查）。
+var dnsHeavyNames = map[string]bool{"azuredns": true, "gcloud": true, "huaweicloud": true, "route53": true, "linode": true}
+
+// dnsHeavy 返回按名字去 heavyDNSProviders 取实现的构造函数；这个构建里没有就报「不含」。
+func dnsHeavy(name string) func() (challenge.Provider, error) {
+	return func() (challenge.Provider, error) {
+		ctor, ok := heavyDNSProviders[name]
+		if !ok {
+			return nil, errDNSVendorNotBuilt(name)
+		}
+		return ctor()
+	}
+}
+
+// errDNSVendorNotBuilt 的文案只用可打印 ASCII：它会作为失败详情上报，而详情只留 ASCII（reason.go 的 cleanDetail），
+// 中文会被整段抹掉。
+func errDNSVendorNotBuilt(name string) error {
+	return fmt.Errorf("this is the slim build of pandora-native and does not include the %s DNS provider; install the full build or pick another provider", name)
+}
+
+// dnsVendorBuilt 报告这个二进制里有没有该托管商的实现；不认识的名字也返回 false。
+func dnsVendorBuilt(name string) bool {
+	if _, known := dnsProviders[name]; !known {
+		return false
+	}
+	if !dnsHeavyNames[name] {
+		return true
+	}
+	_, ok := heavyDNSProviders[name]
+	return ok
 }
 
 // dnsAliases 是常见的别名（xboard-node 的写法），只在节点端认；面板下发的一律是上面的正名。
@@ -136,11 +167,13 @@ func canonicalDNSProvider(name string) string {
 	return ""
 }
 
-// DNSProviderNames 返回支持的托管商正名（排序）。
+// DNSProviderNames 返回这个二进制里真能用的托管商正名（排序）；瘦身构建里不含带云 SDK 的那几家。
 func DNSProviderNames() []string {
 	names := make([]string, 0, len(dnsProviders))
 	for name := range dnsProviders {
-		names = append(names, name)
+		if dnsVendorBuilt(name) {
+			names = append(names, name)
+		}
 	}
 	sort.Strings(names)
 	return names
@@ -199,6 +232,9 @@ func newDNSProvider(dns *core.DNSChallenge) (challenge.Provider, error) {
 	if name == "" {
 		return nil, &issueError{code: ReasonDNSConfigInvalid, err: fmt.Errorf("不支持的 DNS 托管商 %q", dns.Provider)}
 	}
+	if !dnsVendorBuilt(name) {
+		return nil, &issueError{code: ReasonDNSConfigInvalid, err: errDNSVendorNotBuilt(name)}
+	}
 	provider, err := dnsProviders[name]()
 	if err != nil {
 		return nil, &issueError{code: dnsBuildErrorCode(name, err), err: fmt.Errorf("%s：%w", name, err)}
@@ -225,3 +261,6 @@ func dnsBuildErrorCode(name string, err error) string {
 	}
 	return ReasonDNSProviderFailed
 }
+
+// SlimBuild 报告这个二进制是不是瘦身构建（go build -tags slim）。
+func SlimBuild() bool { return slimBuild }

@@ -165,6 +165,11 @@ printf 'net.core.rmem_max = 16777216\nnet.core.wmem_max = 16777216\n' > /etc/sys
 sysctl -p /etc/sysctl.d/90-pandora-native.conf
 ```
 
+安装器同一段还会补网络质量参数，原则是只开不关、管理员自己选的不动、内核没有或读不到就跳过：拥塞控制 cubic / reno 时换成 BBR
+（会先 `modprobe tcp_bbr`），默认队列 pfifo_fast / fq_codel 等换成 `fq`（BBR 靠它出速），`tcp_slow_start_after_idle=0`，
+`tcp_mtu_probing` 至少 1，`tcp_rmem` / `tcp_wmem` 上限抬到 16MB。手工安装想要同样的效果，照这几项自己写进
+`/etc/sysctl.d/90-pandora-native.conf`。BBR 与 `fq` 只对本机发出的 TCP 有效（下行给客户端的方向），丢包线路上收益最明显。
+
 ```bash
 install -d -o pandora -g pandora -m 0750 /etc/pandora-native /var/lib/pandora-native /var/log/pandora-native
 install -o root -g root -m 0755 pandora-native-linux-amd64 /usr/local/bin/pandora-native
@@ -173,6 +178,31 @@ systemctl daemon-reload
 systemctl enable --now pandora-native
 systemctl show pandora-native -p ActiveState -p SubState
 ```
+
+## 多面板（一台机器接多个机场）
+
+一个 `pandora-native` 进程可以同时接多个面板，各面板的流量与在线人数独立、精确记账，互不串。主面板仍是安装器写的
+`config.json` 里的 `panel` 段；再接一个面板用 `add-panel`（以 root 运行，令牌只从文件或标准输入读）：
+
+```bash
+pandora-native add-panel --name airport-b --panel panel-b.example.com:9443 \
+  --ca-sha256 sha256:<指纹> --token-file /root/token-b
+systemctl restart pandora-native
+```
+
+它用一次性令牌接入出这个面板的身份（缺省放 `/var/lib/pandora-native/panels/<名>/identity`，属 `pandora` 用户），并在
+`/etc/pandora-native/panels.d/<名>.json` 写一份抽屉文件；也可以直接在 `config.json` 里写 `"panels": [{"name","address","identity_dir"}]`。
+接入顺序是主面板、`panels` 数组、抽屉文件（按文件名），同机端口先到先得，顺序决定冲突时谁占端口。不同面板各用各的端口；
+两个面板碰巧用了同一个节点 id 或用户 id 也不会串账。只有主面板声明在线升级（一个进程只有一个二进制可换）。
+
+## 瘦身制品（可选，手工安装）
+
+`PANDORA_BUILD_SLIM=1 ./release/build.sh <输出目录> <版本>` 在默认制品之外多出 `pandora-native-slim-linux-{amd64,arm64}`（`go build -tags slim`）。
+它与默认制品协议功能、数据面性能完全一样，只是不含 Route 53、Azure DNS、Google Cloud DNS、华为云、Linode 这五家 DNS-01 托管商的 SDK
+（其余 16 家照常），二进制小约 13.8 MB，空闲常驻内存少约 8.6 MB（多是可回收的文件映射页）。选了这五家的配置，节点端会明确拒绝，
+管理页看到的原因码是 `dns_config_invalid`。适合内存很小的机器；不带这个环境变量时产物与 manifest 和以前完全一致。
+`pandora-native --build-info` 打印 `{"version","build":"full|slim","dns_providers":[...]}`，可以确认手里的是哪一种。
+瘦身制品不在面板的在线升级包里：瘦身节点被在线升级后会变成完整版。
 
 ## External XHTTP/REALITY boundary
 

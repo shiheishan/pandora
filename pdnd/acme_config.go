@@ -43,13 +43,20 @@ func (a acmeConfig) validate() error {
 // acmeDir 是自动申请证书与 ACME 账户的落盘目录：<cache_dir>/acme（生产 /var/lib/pandora-native/acme）。
 func (c *config) acmeDir() string { return filepath.Join(c.stateDir(), "acme") }
 
-// newCertManager 按配置建证书管理（还没联网：账户等第一次要下单时才注册）。
+// newCertManager 按配置建主面板的证书管理（还没联网：账户等第一次要下单时才注册）。
 func newCertManager(c *config, log *slog.Logger) (*certs.Manager, error) {
+	return newCertManagerAt(c, log, c.acmeDir(), false)
+}
+
+// newCertManagerAt 同上，但落盘目录由调用方给：接入多个面板时每个面板一个目录
+// （<cache_dir>/panels/<名字>/acme），账户、证书与吊销互不相干。keepLegoLogger 见 certs.Options.KeepLegoLogger。
+func newCertManagerAt(c *config, log *slog.Logger, dir string, keepLegoLogger bool) (*certs.Manager, error) {
 	opts := certs.Options{
-		Dir:          c.acmeDir(),
-		DirectoryURL: strings.TrimSpace(c.ACME.DirectoryURL),
-		HTTPPort:     c.ACME.HTTPPort,
-		Logger:       log,
+		Dir:            dir,
+		DirectoryURL:   strings.TrimSpace(c.ACME.DirectoryURL),
+		HTTPPort:       c.ACME.HTTPPort,
+		Logger:         log,
+		KeepLegoLogger: keepLegoLogger,
 	}
 	if path := strings.TrimSpace(c.ACME.CAFile); path != "" {
 		pemBytes, err := os.ReadFile(path)
