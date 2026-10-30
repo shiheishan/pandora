@@ -104,3 +104,6 @@ description: pandora 订阅渲染的本地端到端矩阵：把后台表单形�
 - **夹具 id 不能叫 ALL 或 EMPTY，也不能重复**。端口加 20000 后不能超过 65535。用例串行跑，上一个用例是异步关闭的，所以端口别复用。
 - **夹具里不写密钥**：REALITY 用占位符 `@REALITY_PRIVATE@` / `@REALITY_PUBLIC@`，注入的测试把它换成 `node/protocol` 包里那对测试专用的虚构密钥。要加新密钥，用 `kp` 生成，再按完整值登记进 `.gitleaks.toml` 的放行清单。
 - **skip 本身不算失败**，但每个 skip 都要在 `render/matrix_test.go` 有原因。渲染矩阵测试是事实清单，这张矩阵是它的实连旁证。
+
+## 连线上节点：livecheck
+`tools/livecheck` 不起本地 pdnd，而是拿订阅里的 sing-box 配置去连**真实在线的节点**：`livecheck -config sub.singbox.json -outbound <tag> [-down 5000000] [-up 1000000] [-port 17891]`，输出一行 JSON（成功与否、正文字节、连接上实际收发字节）。用来在部署后核对「真客户端能连」与「客户端字节 = 面板入账字节」。只留指定出站，TUN / DNS / 规则集都不要。构建方式同 run.sh（工作副本里 `go build -tags with_quic,with_utls,with_gvisor ./livecheck`）。注意订阅链接和 UUID 是秘密，用完删本机副本。

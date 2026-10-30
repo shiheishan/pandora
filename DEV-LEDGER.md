@@ -201,3 +201,17 @@
 - 从本机对 8443 发了两个错 SNI 的 TLS 探测：得到 dest 站点的真实证书（Akamai、example.org），说明 REALITY 回落照常，没有被守卫误伤。
 - **回滚**：`cp -p /usr/local/bin/pandora-native.bak-20261030-bdbe59bc /usr/local/bin/pandora-native && systemctl restart pandora-native`（旧件 `2026.10.30-722a8980`，SHA256 `bdbe59bc…0063`）。再往前的 `…bak-20261030-301122d9`（`6a6952ff`）与 `…bak-20261030-6424be8b`（v2026.10.23）也还在。部署脚本留在 `/root/pandora-deploy-b4c5f463/`（含 swap.log），确认稳定后可删。
 - **未验证**：部署后还没有真用户流量经过，所以「真用户不被误伤」只有本机测试，线上没有证据；要看线上效果，先观察几天日志里「来源被降级」的出现频率与来源。
+
+## 部署与线上冒烟：日本 Bageyear 节点（2026-10-30，用户 "同意，一起测试，保留日本即可就部署正式的"）
+- **机器**：Komari 里的 `bage日本year`，`<JP-NODE>`，Ubuntu 22.04，1GB 内存；SSH 两把钥匙都被拒，按用户授权全程走 Komari 远程执行接口（`fleet-assets` 技能）。这台是在线生产机（3 个 xboard-node、xray、x-ui、V2bX、ssh-ws，80/443 被 socat 占着），只装了 `pandora-native` 一个服务，端口 24443、24444，没动别的服务；本机没有防火墙拦端口。
+- **面板侧**：`/opt/pandora/pdnd-dist` 换成 `2026.10.30-b4c5f463`（amd64 `5e6f0542…`、arm64 `822f820b…`，旧目录备份在 `/opt/pandora/pdnd-dist.bak-20261030-722a8980`，回滚=换回）。面板里登记服务器 `jp-bage-1year`、节点池「测试池-日本yearbage」（code `testjpyearbage`）、两个节点：`JP-year-vless-reality-h2`（24443）与 `JP-year-anytls-reality`（24444），均 active、dest `www.apple.com:443`。**这个池没有绑任何套餐，所以现在没有任何普通用户拿得到这两个节点**；要上线给用户，把池绑进套餐。
+- **安装**：面板签的一次性令牌经 Komari 在日本机跑官方安装器，版本 `2026.10.30-b4c5f463`，与面板会话建立，配置下发 2 个节点，RSS 约 27～34MB。安装器的「网络质量只做一次」在这台上正确地写了 `skipped`（原本就是 bbr）。
+- **真客户端（本机经公网连日本节点）**：真 sing-box 连 AnyTLS+REALITY、vless+REALITY+h2 各下载 5MB、上传 1MB 全部通过；真 mihomo v1.19.32 连 vless+REALITY+h2（Clash 订阅这条路）下载 5MB 通过，出口 `<JP-NODE>`（东京 NRT）。订阅渲染符合预期（AnyTLS-REALITY 只在 sing-box 订阅里）。
+- **字节对账（新面板 + 新节点）**：AnyTLS 节点下行面板入账 5,018,622 与客户端实测一致；h2 节点单客户端干净一轮增量上行 1,005,070、下行 5,018,695，与客户端实测逐字节相等；`billed_bytes` = 上行 + 下行（倍率 1）。AnyTLS 上行比客户端少 48 字节 = 两条连接各一个 24 字节的目标地址头，节点按正文计。至此 V-01 / V-02 的「经线上节点真连」与「新面板 + 新节点字节对账」两项都有了线上证据。
+- **来源守卫线上冒烟**：奥地利机当陌生来源，对 REALITY 24443 做 70 次错 SNI 探测：前 36 次得到 dest 站点证书，之后开始被拒，随后 5 次里只放过 2 次（令牌桶每秒补 1 个）；日本节点日志记下「来源被降级 source=<AT-PANEL>」；扫描结束后本机真客户端两个节点仍然全部连通；节点 active、无 WARN/ERROR。
+- **新工具**：`.agents/skills/subscription-e2e/tools/livecheck`，读订阅里的 sing-box 配置，去掉 TUN/DNS/规则集换成本机 SOCKS 入站，连指定出站并统计连接上的收发字节（用法见文件头，构建同 run.sh 的 tags）。
+- **测试产物已清理**：临时管理员已撤销（账号 `tmp-e2e@pandora-test.example` 还在，是普通账号，口令文件已删）；测试用户已注销（订阅终止 1 个）；两个隐藏测试套餐已归档；口令、订阅链接、安装命令文件和本机临时目录已删；面板上留下的是 `/root/pandora-deploy-b4c5f463/` 里的 `kx.py`（Komari 执行小工具，不含秘密）、`jp-state.json` 和分发目录暂存。
+- **回滚日本机**：`systemctl disable --now pandora-native pandora-native-upgrade.path`，删 `/usr/local/bin/pandora-native`、`/etc/pandora-native`、`/var/lib/pandora-native`、`/etc/systemd/system/pandora-native*`、`/etc/sysctl.d/90-pandora-native.conf`（并 `sysctl --system`）；面板里删两个节点、服务器与池。
+
+### V-16 发现：后台人工开单受套餐可见性限制（疑似缺陷，未修）
+`panel/internal/module/order/service/manual.go` 的 `placeManualNew` 调 `catalog.Offer` 时写了 `Manual: false`，而 `catalog/service/gate.go` 的 `planRefusal` 注释与逻辑都说「后台开单跳过可见性」，结果隐藏（hidden）套餐、用户组限定的套餐用「后台人工开单」会报 404。这次测试靠把套餐临时切成公开、开单后立刻切回隐藏绕过（约 1 秒）。要不要改成 `Manual: true` 取决于是否别处有意依赖；改了要重新部署面板，这次没动。
