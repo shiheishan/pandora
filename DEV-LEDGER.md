@@ -213,5 +213,5 @@
 - **测试产物已清理**：临时管理员已撤销（账号 `tmp-e2e@pandora-test.example` 还在，是普通账号，口令文件已删）；测试用户已注销（订阅终止 1 个）；两个隐藏测试套餐已归档；口令、订阅链接、安装命令文件和本机临时目录已删；面板上留下的是 `/root/pandora-deploy-b4c5f463/` 里的 `kx.py`（Komari 执行小工具，不含秘密）、`jp-state.json` 和分发目录暂存。
 - **回滚日本机**：`systemctl disable --now pandora-native pandora-native-upgrade.path`，删 `/usr/local/bin/pandora-native`、`/etc/pandora-native`、`/var/lib/pandora-native`、`/etc/systemd/system/pandora-native*`、`/etc/sysctl.d/90-pandora-native.conf`（并 `sysctl --system`）；面板里删两个节点、服务器与池。
 
-### V-16 发现：后台人工开单受套餐可见性限制（疑似缺陷，未修）
-`panel/internal/module/order/service/manual.go` 的 `placeManualNew` 调 `catalog.Offer` 时写了 `Manual: false`，而 `catalog/service/gate.go` 的 `planRefusal` 注释与逻辑都说「后台开单跳过可见性」，结果隐藏（hidden）套餐、用户组限定的套餐用「后台人工开单」会报 404。这次测试靠把套餐临时切成公开、开单后立刻切回隐藏绕过（约 1 秒）。要不要改成 `Manual: true` 取决于是否别处有意依赖；改了要重新部署面板，这次没动。
+### V-16 更正：后台人工「另开一份」按用户可见性校验，是设计，不是缺陷（2026-10-30）
+先前把它记成「疑似缺陷」是误判。`order/service/manual.go` 的 `placeManualNew` 传 `Manual: false` 有明确注释（可见性按这个用户看，与门户新购同一道目录校验），`manual_more_pg_test.go` 还断言「隐藏套餐另开一份应 404」，而「换套餐 / 续费 / 叠加」才跳过可见性。所以给隐藏套餐人工开新订阅会 404 是预期。测试里我是把套餐临时切成公开、开单后立刻切回隐藏来绕过的（约 1 秒），以后要给隐藏套餐开新订阅，就用同样的临时办法，或先让用户有一份能「换套餐」到它的订阅。没改任何代码。
