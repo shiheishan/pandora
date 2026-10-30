@@ -217,4 +217,7 @@
 先前把它记成「疑似缺陷」是误判。`order/service/manual.go` 的 `placeManualNew` 传 `Manual: false` 有明确注释（可见性按这个用户看，与门户新购同一道目录校验），`manual_more_pg_test.go` 还断言「隐藏套餐另开一份应 404」，而「换套餐 / 续费 / 叠加」才跳过可见性。所以给隐藏套餐人工开新订阅会 404 是预期。测试里我是把套餐临时切成公开、开单后立刻切回隐藏来绕过的（约 1 秒），以后要给隐藏套餐开新订阅，就用同样的临时办法，或先让用户有一份能「换套餐」到它的订阅。没改任何代码。
 
 ## 节点防御体系计划（2026-10-30，用户要求：被动防御 + 面板画像汇总 + 逐级处置，端口扫描必封，国内机房 ASN 封禁，按最高安全标准）
-计划在 `docs/node-defense/`：`RESEARCH.md`（结论 GO，复用 node-guard 与云 IP 库，五项调整）、`DESIGN.md`（11 条不变量、L0-L5 阶梯、来源分类矩阵、组件与数据流、威胁模型、验证策略）、`features.json`（37 项，P0-P8，`passes` 全为 false）、`progress.md`。要点：节点只收集与执行、面板做分析与决策；自动处置缺省 monitor；国内机房 ASN 封禁必须先有基础设施豁免与 30 天历史回放（DEF-305 闸门）；UDP 来源不进封禁；端口扫描走根权限 nft 小助手（先 spike）；规则包面板签名 + 节点断路器 + TTL 自过期。**尚无一行实现代码**，现有的来源守卫（V-15）只是 DEF-102 的起点。
+计划在 `docs/node-defense/`：`RESEARCH.md`（结论 GO，复用 node-guard 与云 IP 库，五项调整）、`DESIGN.md`（11 条不变量、L0-L5 阶梯、来源分类矩阵、组件与数据流、威胁模型、验证策略）、`features.json`（37 项，P0-P8，`passes` 全为 false）、`progress.md`。要点：节点只收集与执行、面板做分析与决策；自动处置缺省 monitor；国内机房 ASN 封禁必须先有基础设施豁免与 30 天历史回放（DEF-305 闸门）；UDP 来源不进封禁；端口扫描走根权限 nft 小助手（先 spike）；规则包面板签名 + 节点断路器 + TTL 自过期。**实现进度见 `docs/node-defense/progress.md`**：2026-10-30 起 P0/P1 引擎已进 `pdnd/kernel`（信号漏斗、加权分数与 L1-L3、认证来源豁免、拖延、`defense.json` 热加载），DEF-003/103/104/105 通过，DEF-101/102 有明确缺口；节点上线的仍是 V-15 的守卫 v1，新引擎未部署。
+
+### V-17 节点防御引擎（P0/P1 第一批，2026-10-30，未部署）待验证
+位置 `pdnd/kernel/defense_signal.go`、`source_guard.go`、`defense_config.go`，规则写在 `.claude/rules/pdnd-kernel.md`「来源防御引擎」。已验证：`-race` 全套、18 个变异体全部杀死、热路径 0 分配、100 万来源表不超上限。**待验证（全部功能做完后统一压测）**：真实扫描流量下的 monitor 与 enforce 命中率和误伤、L3 拖延名额在高并发探测下的 goroutine 与内存、`defense.json` 热加载在节点重启与配置错误时的行为、与 V-15 守卫 v1 相比对真用户（含 NAT 共享出口）的影响、部署后用 livecheck 与订阅 E2E 跑真客户端对账。

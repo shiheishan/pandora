@@ -1,0 +1,246 @@
+package kernel
+
+// 防御层的本地配置与总开关（docs/node-defense/DESIGN.md 第 1、2 节）。
+//
+// 总开关 mode 只在本机配置文件里，面板改不了（不变量 I5）：
+//   - off：防御层整体关闭，不计信号、不做任何处置，连接路径与没有防御层时一致；
+//   - monitor：只计信号、只记「本来会怎么处置」，不动连接；
+//   - enforce：各级按自己的状态执行。
+//
+// 各级 levels 的状态同样是 off / monitor / enforce，实际生效的状态取总开关与该级状态里较小的一个。
+// 缺省值保持已上线行为：L2 enforce（来源守卫从 b4c5f463 起就在执行），L3 monitor。
+//
+// 配置文件坏了不能让节点掉线（I2）：解析或校验失败就保留上一份有效配置，同一种错误只记一次日志。
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"os"
+	"sync/atomic"
+	"time"
+)
+
+// DefenseMode 是三态开关。数值越大越激进，生效状态取两者较小值。
+type DefenseMode uint8
+
+const (
+	DefenseOff DefenseMode = iota
+	DefenseMonitor
+	DefenseEnforce
+)
+
+func (m DefenseMode) String() string {
+	switch m {
+	case DefenseOff:
+		return "off"
+	case DefenseMonitor:
+		return "monitor"
+	case DefenseEnforce:
+		return "enforce"
+	}
+	return "invalid"
+}
+
+func parseDefenseMode(s string) (DefenseMode, error) {
+	switch s {
+	case "off":
+		return DefenseOff, nil
+	case "monitor":
+		return DefenseMonitor, nil
+	case "enforce":
+		return DefenseEnforce, nil
+	}
+	return 0, fmt.Errorf("mode %q must be off, monitor or enforce", s)
+}
+
+// 处置级别。L0/L1 只观察，不会被配置成动作；L4/L5 由后续阶段（规则下发）使用，这里先占位校验。
+const (
+	LevelL2 = 2
+	LevelL3 = 3
+	LevelL4 = 4
+	LevelL5 = 5
+)
+
+// DefenseConfig 是生效中的防御配置，只读快照，整体原子替换。
+type DefenseConfig struct {
+	Master DefenseMode
+	// Levels 下标是级别（0..5），L0/L1 恒为 monitor 语义（只计数），不看这里。
+	Levels [6]DefenseMode
+
+	// 表与队列的上限（I8）。
+	MaxSources     int
+	MaxTarpitTotal int
+	MaxTarpitPer   int
+	TarpitDelay    time.Duration
+}
+
+// DefaultDefenseConfig 是没有配置文件时的缺省，等同于已上线行为再加上 L3 monitor。
+func DefaultDefenseConfig() DefenseConfig {
+	var c DefenseConfig
+	c.Master = DefenseEnforce
+	c.Levels[LevelL2] = DefenseEnforce
+	c.Levels[LevelL3] = DefenseMonitor
+	c.Levels[LevelL4] = DefenseMonitor
+	c.Levels[LevelL5] = DefenseMonitor
+	c.MaxSources = sourceGuardMaxEntries
+	c.MaxTarpitTotal = 2048
+	c.MaxTarpitPer = 4
+	c.TarpitDelay = 3 * time.Second
+	return c
+}
+
+// effective 返回某一级实际生效的状态：总开关与该级状态取较小值。
+func (c *DefenseConfig) effective(level int) DefenseMode {
+	if level < 0 || level >= len(c.Levels) {
+		return DefenseOff
+	}
+	if c.Master < c.Levels[level] {
+		return c.Master
+	}
+	return c.Levels[level]
+}
+
+type defenseConfigFile struct {
+	Mode   string            `json:"mode"`
+	Levels map[string]string `json:"levels"`
+	Limits struct {
+		MaxSources     int `json:"max_sources"`
+		MaxTarpitTotal int `json:"max_tarpit_total"`
+		MaxTarpitPer   int `json:"max_tarpit_per_source"`
+		TarpitDelayMS  int `json:"tarpit_delay_ms"`
+	} `json:"limits"`
+}
+
+var levelKeys = map[string]int{"L2": LevelL2, "L3": LevelL3, "L4": LevelL4, "L5": LevelL5}
+
+// ParseDefenseConfig 解析并严格校验配置文件内容：未知字段、未知级别、越界数值一律拒绝。
+func ParseDefenseConfig(data []byte) (DefenseConfig, error) {
+	c := DefaultDefenseConfig()
+	if len(bytes.TrimSpace(data)) == 0 {
+		return c, nil
+	}
+	var f defenseConfigFile
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&f); err != nil {
+		return DefenseConfig{}, fmt.Errorf("defense config: %w", err)
+	}
+	if f.Mode != "" {
+		m, err := parseDefenseMode(f.Mode)
+		if err != nil {
+			return DefenseConfig{}, fmt.Errorf("defense config: %w", err)
+		}
+		c.Master = m
+	}
+	for k, v := range f.Levels {
+		lvl, ok := levelKeys[k]
+		if !ok {
+			return DefenseConfig{}, fmt.Errorf("defense config: unknown level %q (allowed: L2, L3, L4, L5)", k)
+		}
+		m, err := parseDefenseMode(v)
+		if err != nil {
+			return DefenseConfig{}, fmt.Errorf("defense config: level %s: %w", k, err)
+		}
+		c.Levels[lvl] = m
+	}
+	if v := f.Limits.MaxSources; v != 0 {
+		if v < 1024 || v > 4<<20 {
+			return DefenseConfig{}, fmt.Errorf("defense config: limits.max_sources %d out of range [1024, 4194304]", v)
+		}
+		c.MaxSources = v
+	}
+	if v := f.Limits.MaxTarpitTotal; v != 0 {
+		if v < 1 || v > 65536 {
+			return DefenseConfig{}, fmt.Errorf("defense config: limits.max_tarpit_total %d out of range [1, 65536]", v)
+		}
+		c.MaxTarpitTotal = v
+	}
+	if v := f.Limits.MaxTarpitPer; v != 0 {
+		if v < 1 || v > 64 {
+			return DefenseConfig{}, fmt.Errorf("defense config: limits.max_tarpit_per_source %d out of range [1, 64]", v)
+		}
+		c.MaxTarpitPer = v
+	}
+	if v := f.Limits.TarpitDelayMS; v != 0 {
+		if v < 100 || v > 30000 {
+			return DefenseConfig{}, fmt.Errorf("defense config: limits.tarpit_delay_ms %d out of range [100, 30000]", v)
+		}
+		c.TarpitDelay = time.Duration(v) * time.Millisecond
+	}
+	return c, nil
+}
+
+var activeDefenseConfig atomic.Pointer[DefenseConfig]
+
+func init() {
+	c := DefaultDefenseConfig()
+	activeDefenseConfig.Store(&c)
+}
+
+// CurrentDefenseConfig 返回当前生效配置的只读快照。
+func CurrentDefenseConfig() *DefenseConfig { return activeDefenseConfig.Load() }
+
+// SetDefenseConfig 原子替换生效配置。
+func SetDefenseConfig(c DefenseConfig) { activeDefenseConfig.Store(&c) }
+
+// WatchDefenseConfig 读取并监视配置文件：启动时读一次，之后每 interval 比较修改时间与大小，变了才重读。
+// 文件不存在等于没有配置（用缺省）。解析失败保留上一份有效配置，同一种错误只记一次。
+// 在 ctx 结束时返回；调用方应放在自己的 goroutine 里。
+func WatchDefenseConfig(ctx context.Context, path string, interval time.Duration, log *slog.Logger) {
+	if log == nil {
+		log = slog.Default()
+	}
+	var lastMod time.Time
+	var lastSize int64 = -1
+	lastErr := ""
+	load := func() {
+		st, err := os.Stat(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				if lastSize != -2 {
+					lastSize, lastMod = -2, time.Time{}
+					SetDefenseConfig(DefaultDefenseConfig())
+					log.Info("防御配置文件不存在，使用缺省", "path", path)
+				}
+				return
+			}
+			if msg := err.Error(); msg != lastErr {
+				lastErr = msg
+				log.Warn("读不到防御配置，保留上一份有效配置", "path", path, "err", err)
+			}
+			return
+		}
+		if st.ModTime().Equal(lastMod) && st.Size() == lastSize {
+			return
+		}
+		data, err := os.ReadFile(path)
+		if err == nil {
+			var c DefenseConfig
+			if c, err = ParseDefenseConfig(data); err == nil {
+				lastMod, lastSize, lastErr = st.ModTime(), st.Size(), ""
+				SetDefenseConfig(c)
+				log.Info("防御配置已加载", "总开关", c.Master.String(), "L2", c.effective(LevelL2).String(), "L3", c.effective(LevelL3).String())
+				return
+			}
+		}
+		lastMod, lastSize = st.ModTime(), st.Size() // 同一份坏文件不反复解析
+		if msg := err.Error(); msg != lastErr {
+			lastErr = msg
+			log.Warn("防御配置无效，保留上一份有效配置", "path", path, "err", err)
+		}
+	}
+	load()
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			load()
+		}
+	}
+}

@@ -191,6 +191,9 @@ func validateInstallCommand(args []string) error {
 
 const defaultConfigPath = "/etc/pandora-native/config.json"
 
+// defenseConfigPath 是防御层本地配置文件，与 config.json 同目录；空串表示不监视（测试）。
+var defenseConfigPath string
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "enroll" {
 		if err := enrollCommand(os.Args[2:], os.Stdin); err != nil {
@@ -273,6 +276,7 @@ func main() {
 		os.Exit(1)
 	}
 	log := installLogger(cfg.LogLevel, os.Stdout)
+	defenseConfigPath = filepath.Join(filepath.Dir(path), "defense.json")
 	cfg.Runtime.apply(log)
 	if err := run(cfg, log); err != nil {
 		log.Error(err.Error())
@@ -293,6 +297,11 @@ func run(cfg *config, log *slog.Logger) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	// 防御层本地配置（总开关、分级状态、上限）：文件不存在用缺省，坏文件保留上一份有效配置。
+	if defenseConfigPath != "" {
+		go nativekernel.WatchDefenseConfig(ctx, defenseConfigPath, 15*time.Second, log)
+	}
 
 	// 进程日志交给 NativeCore：逐连接的失败（限频、脱敏）与节点其余日志落在同一条流里。
 	kernel := nativekernel.NewNativeCoreWithLogger(nil, log)

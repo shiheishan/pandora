@@ -1,52 +1,52 @@
 package kernel
 
-// 按来源地址的探测降级。
+// 按来源的探测降级引擎（L0-L3，docs/node-defense/DESIGN.md）。
 //
-// 公网节点天天被扫描：认证不过的连接最终都落进回落（probeFallback）或 REALITY 的
-// dest 转发，握手阶段也会被只建连不说话的连接占 goroutine 与 fd。这里给两处加
-// 「按来源」的上限，并且只对「认证不过又反复来」的来源收紧：
+// 公网节点天天被扫描：认证不过的连接最终都落进回落或 REALITY 的 dest 转发，握手阶段也会被只建连
+// 不说话的连接占 goroutine 与 fd。这里按来源累计「信号」的加权分数，分数决定级别，级别决定处置：
 //
-//   - 握手并发（beginHandshake）：一个来源同时在握手的连接数。
-//   - 回落并发与速率（beginFallback）：一个来源同时占着的回落会话数；降级来源另有
-//     令牌桶。
+//	L0 观察  任何连接，只计数
+//	L1 关注  分数 ≥ 5，记入画像（面板可见），不动连接
+//	L2 降级  分数 ≥ 30，握手并发 128→4，回落并发 32→2 并加令牌桶
+//	L3 拖延  分数 ≥ 100，认证前的连接固定延迟后才开始握手，占 goroutine 有上限
 //
 // 设计上不会碰到正常用户：
 //
-//   - 只管认证之前。认证通过的连接不经过这里，已建立的会话不受任何影响。
-//   - 只降级、不封死。降级来源的认证成功连接照常放行（握手并发上限还留着 4 个名额，
-//     足够一个真客户端在探测流量里挤进来），只是回落与握手并发被压低。
-//   - 认证成功过的来源（markGood）七天内完全免限，哪怕它背后同时有扫描器。共享出口
-//     （运营商 NAT）里有用户的来源因此不会因为同出口的探测被连累。
-//   - 失败计数按 10 分钟半衰期衰减，停手后自己恢复，不需要人工解封。
-//   - 键与设备口径一致（core.DeviceKey）：IPv4 按单个地址，IPv6 按 /64。
+//   - 只管认证之前。认证通过的连接不经过这里，已建立的会话不受任何影响（I1）。
+//   - 认证成功过的来源（markGood）七天内完全免限，共享出口里有真用户就不会被同出口的扫描连累。
+//   - 分数按 10 分钟半衰期衰减，停手后自己恢复，没有黑名单。
+//   - 键与设备口径一致：IPv4 单地址，IPv6 取 /64。
+//   - UDP 来源在握手校验前可伪造，只计观察（I10），不参与升级。
+//   - 每一级有 off / monitor / enforce 三态（defense_config.go）；monitor 只计「本来会怎么处置」。
+//   - 本层任何一处 panic 都被兜住并放行（I2）；连续 panic 会让整层自行熄火，等配置重新加载才恢复。
 //
-// 状态只在内存里，重启清零；上限 sourceGuardMaxEntries 条，超了先清不活跃的。
+// 状态只在内存里，重启清零；条目数有上限（配置里的 max_sources），超了先清不活跃的（I8）。
 
 import (
 	"errors"
 	"log/slog"
 	"math"
 	"net"
+	"net/netip"
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/aegispanel/nodeagent/core"
 )
 
 const (
-	// sourceFailHalfLife 是失败计数的半衰期。
+	// sourceFailHalfLife 是分数的半衰期。
 	sourceFailHalfLife = 10 * time.Minute
-	// sourceDegradeFails 是降级线：衰减后的失败计数达到它、且没有认证成功记录。
+	// 级别阈值（衰减后的分数）。
+	sourceWatchScore   = 5.0
 	sourceDegradeFails = 30.0
-	// sourceIdleFails 是条目可以删掉的失败计数下限：低于它说明至少过了一个半衰期还没有新的失败。
-	// 不能取 1：一次失败后计数略有衰减就会小于 1，逐个来的探测永远累计不起来。
+	sourceTarpitScore  = 100.0
+	// sourceIdleFails 是条目可以删掉的分数下限：低于它说明至少过了几个半衰期还没有新的信号。
+	// 不能取 1：一次失败后分数略有衰减就会小于 1，逐个来的探测永远累计不起来。
 	sourceIdleFails = 0.5
 	// sourceGoodTTL 是认证成功记录的有效期。
 	sourceGoodTTL = 7 * 24 * time.Hour
 
-	// 同一来源同时在握手的连接数上限。正常一次握手一两个 RTT，几十条并发已经远超
-	// 一个真实出口（含运营商 NAT）的瞬时量。
+	// 同一来源同时在握手的连接数上限。
 	sourceHandshakeMax         = 128
 	sourceHandshakeMaxDegraded = 4
 
@@ -57,10 +57,16 @@ const (
 	sourceFallbackRate  = 1.0
 	sourceFallbackBurst = 4.0
 
+	// 多入站失败：窗口内对 3 个以上不同入站失败算 multi_port。
+	sourceMultiPortWindow = time.Minute
+	sourceMultiPortTags   = 3
+
 	sourceGuardShards     = 16
 	sourceGuardMaxEntries = 1 << 16
-	// sourceLogEvery 是降级日志的全局最小间隔，避免扫描高峰时刷屏。
+	// sourceLogEvery 是级别变化日志的全局最小间隔，避免扫描高峰时刷屏。
 	sourceLogEvery = 10 * time.Second
+	// sourcePanicTrip 是累计兜住多少次 panic 后整层熄火。
+	sourcePanicTrip = 10
 )
 
 // errSourceThrottled 是握手并发超限时返回给调用方的错误；调用方照常关连接。
@@ -70,19 +76,24 @@ var errSourceThrottled = errors.New("source throttled: too many concurrent hands
 var defaultSourceGuard = newSourceGuard(time.Now)
 
 type sourceEntry struct {
-	fails    float64
-	failAt   time.Time
+	score    float64
+	scoreAt  time.Time
 	goodTill time.Time
 	touched  time.Time
 	hs, fb   int
+	tp       int // 正在被拖延的连接数
 	tokens   float64
 	tokenAt  time.Time
-	logged   bool // 已记过「降级」日志，恢复后清掉
+	level    uint8 // 已记过日志的级别，用于只在变化时记一次
+	tags     [sourceMultiPortTags]uint32
+	tagN     uint8
+	tagAt    time.Time
+	multiHit time.Time
 }
 
 type sourceShard struct {
 	mu      sync.Mutex
-	entries map[string]*sourceEntry
+	entries map[netip.Addr]*sourceEntry
 }
 
 type sourceGuard struct {
@@ -91,67 +102,85 @@ type sourceGuard struct {
 
 	throttledHandshakes atomic.Int64
 	refusedFallbacks    atomic.Int64
+	tarpitted           atomic.Int64
 	degradedEvents      atomic.Int64
-	lastLog             atomic.Int64 // unix nano
+	// 「本来会处置」：monitor 状态下计数，不动连接。
+	wouldDegrade atomic.Int64
+	wouldTarpit  atomic.Int64
+	udpObserved  atomic.Int64
+
+	tarpitTotal atomic.Int64
+	panics      atomic.Int64
+	tripped     atomic.Bool
+	lastLog     atomic.Int64 // unix nano
+
+	// faultHook 只给测试：在每个对外方法开头调用，用来注入 panic。
+	faultHook func()
 }
 
 func newSourceGuard(now func() time.Time) *sourceGuard {
 	g := &sourceGuard{now: now}
 	for i := range g.shards {
-		g.shards[i].entries = make(map[string]*sourceEntry)
+		g.shards[i].entries = make(map[netip.Addr]*sourceEntry)
 	}
 	return g
 }
 
-// sourceKey 把对端地址变成来源键；不是 IP（管道、unix 套接字）返回 false，不参与限制。
-func sourceKey(addr net.Addr) (string, bool) {
-	if addr == nil {
-		return "", false
-	}
-	host, _, err := net.SplitHostPort(addr.String())
-	if err != nil {
-		return "", false
-	}
-	if _, err := parseIPLiteral(host); err != nil {
-		return "", false
-	}
-	return core.DeviceKey(host), true
+// active 判断防御层此刻是否在工作：总开关为 off 或已熄火都当作没有防御层（I2、I5）。
+func (g *sourceGuard) active(cfg *DefenseConfig) bool {
+	return cfg.Master != DefenseOff && !g.tripped.Load()
 }
 
-func parseIPLiteral(host string) (net.IP, error) {
-	ip := net.ParseIP(host)
-	if ip == nil {
-		return nil, errors.New("not an ip")
+// reset 清掉熄火状态与全部来源状态，配置重新加载或测试用。
+func (g *sourceGuard) reset() {
+	g.tripped.Store(false)
+	g.panics.Store(0)
+	for i := range g.shards {
+		s := &g.shards[i]
+		s.mu.Lock()
+		s.entries = make(map[netip.Addr]*sourceEntry)
+		s.mu.Unlock()
 	}
-	return ip, nil
 }
 
-func (g *sourceGuard) shard(key string) *sourceShard {
+// onPanic 是各对外方法 recover 之后的统一处理：计数、记一次日志，累计过多就整层熄火。
+func (g *sourceGuard) onPanic(r any) {
+	n := g.panics.Add(1)
+	if n == 1 || n == sourcePanicTrip {
+		slog.Error("防御层内部 panic，已放行该连接", "panic", r, "累计", n)
+	}
+	if n >= sourcePanicTrip && g.tripped.CompareAndSwap(false, true) {
+		slog.Error("防御层累计 panic 过多，整层熄火，连接路径恢复成没有防御层；重新加载配置文件后恢复")
+	}
+}
+
+func (g *sourceGuard) shard(key netip.Addr) *sourceShard {
+	b := key.As16()
 	var h uint32 = 2166136261
-	for i := 0; i < len(key); i++ {
-		h ^= uint32(key[i])
+	for _, c := range b {
+		h ^= uint32(c)
 		h *= 16777619
 	}
 	return &g.shards[h%sourceGuardShards]
 }
 
-// get 取（必要时建）条目并按时间衰减失败计数。调用方持锁。
-func (s *sourceShard) get(key string, now time.Time) *sourceEntry {
+// get 取（必要时建）条目并按时间衰减分数。调用方持锁。
+func (s *sourceShard) get(key netip.Addr, now time.Time, maxEntries int) *sourceEntry {
 	e := s.entries[key]
 	if e == nil {
-		if len(s.entries) >= sourceGuardMaxEntries/sourceGuardShards {
-			s.evict(now)
+		if len(s.entries) >= maxEntries/sourceGuardShards {
+			s.evict(now, maxEntries/sourceGuardShards)
 		}
 		e = &sourceEntry{tokens: sourceFallbackBurst, tokenAt: now}
 		s.entries[key] = e
 	}
-	if e.fails > 0 {
-		if dt := now.Sub(e.failAt); dt > 0 {
-			e.fails *= math.Exp2(-float64(dt) / float64(sourceFailHalfLife))
-			e.failAt = now
+	if e.score > 0 {
+		if dt := now.Sub(e.scoreAt); dt > 0 {
+			e.score *= math.Exp2(-float64(dt) / float64(sourceFailHalfLife))
+			e.scoreAt = now
 		}
-		if e.fails < 0.01 {
-			e.fails = 0
+		if e.score < 0.01 {
+			e.score = 0
 		}
 	}
 	e.touched = now
@@ -160,21 +189,33 @@ func (s *sourceShard) get(key string, now time.Time) *sourceEntry {
 
 func (e *sourceEntry) good(now time.Time) bool { return e.goodTill.After(now) }
 
-func (e *sourceEntry) degraded(now time.Time) bool {
-	return !e.good(now) && e.fails >= sourceDegradeFails
+// levelOf 返回来源当前的级别（0..3）。认证成功过的来源恒为 0。
+func (e *sourceEntry) levelOf(now time.Time) uint8 {
+	if e.good(now) {
+		return 0
+	}
+	switch {
+	case e.score >= sourceTarpitScore:
+		return 3
+	case e.score >= sourceDegradeFails:
+		return 2
+	case e.score >= sourceWatchScore:
+		return 1
+	}
+	return 0
 }
 
 // idle 表示条目没有任何需要保留的状态，可以删。
 func (e *sourceEntry) idle(now time.Time) bool {
-	return e.hs == 0 && e.fb == 0 && !e.good(now) && e.fails < sourceIdleFails
+	return !e.busy() && !e.good(now) && e.score < sourceIdleFails
 }
 
-// evict 在分片满时腾位置：先删不活跃的，还满就删不活跃里最久没动的一批；
-// 在途连接数大于 0 的条目永远不删（否则 release 会减出负数）。
-func (s *sourceShard) evict(now time.Time) {
-	limit := sourceGuardMaxEntries / sourceGuardShards
+func (e *sourceEntry) busy() bool { return e.hs != 0 || e.fb != 0 || e.tp != 0 }
+
+// evict 在分片满时腾位置：先删不活跃的，还满就删不活跃里的任意一批；有在途连接的永远不删。
+func (s *sourceShard) evict(now time.Time, limit int) {
 	for k, e := range s.entries {
-		if e.hs == 0 && e.fb == 0 && (e.idle(now) || now.Sub(e.touched) > sourceFailHalfLife) {
+		if !e.busy() && (e.idle(now) || now.Sub(e.touched) > sourceFailHalfLife) {
 			delete(s.entries, k)
 		}
 	}
@@ -182,155 +223,329 @@ func (s *sourceShard) evict(now time.Time) {
 		if len(s.entries) < limit*3/4 {
 			break
 		}
-		if e.hs == 0 && e.fb == 0 {
+		if !e.busy() {
 			delete(s.entries, k)
 		}
 	}
 }
 
 // drop 在条目没有状态时立即删掉，正常流量因此不会在表里留下任何东西。
-func (s *sourceShard) drop(key string, e *sourceEntry, now time.Time) {
+func (s *sourceShard) drop(key netip.Addr, e *sourceEntry, now time.Time) {
 	if e.idle(now) {
 		delete(s.entries, key)
 	}
 }
 
-// markGood 记一次认证成功。ip 是原始地址串（不带端口）。
-func (g *sourceGuard) markGood(ip string) {
-	key := core.DeviceKey(ip)
-	if _, err := parseIPLiteral(ip); err != nil {
+// 名额种类。
+const (
+	slotNone uint8 = iota
+	slotHandshake
+	slotFallback
+	slotTarpit
+)
+
+// guardSlot 是一次占用的凭据，放在调用方栈上（不分配）。release 幂等，零值什么也不做。
+type guardSlot struct {
+	g    *sourceGuard
+	s    *sourceShard
+	e    *sourceEntry
+	key  netip.Addr
+	kind uint8
+}
+
+// release 归还名额。重复调用与零值调用都是空操作。
+func (sl *guardSlot) release() {
+	if sl == nil || sl.kind == slotNone {
 		return
 	}
+	kind := sl.kind
+	sl.kind = slotNone
+	defer func() {
+		if r := recover(); r != nil {
+			sl.g.onPanic(r)
+		}
+	}()
+	t := sl.g.now()
+	sl.s.mu.Lock()
+	switch kind {
+	case slotHandshake:
+		if sl.e.hs > 0 {
+			sl.e.hs--
+		}
+	case slotFallback:
+		if sl.e.fb > 0 {
+			sl.e.fb--
+		}
+	case slotTarpit:
+		if sl.e.tp > 0 {
+			sl.e.tp--
+		}
+		sl.g.tarpitTotal.Add(-1)
+	}
+	sl.s.drop(sl.key, sl.e, t)
+	sl.s.mu.Unlock()
+}
+
+// markGood 记一次认证成功。ip 是原始地址串（不带端口）。
+func (g *sourceGuard) markGood(ip string) {
+	defer func() {
+		if r := recover(); r != nil {
+			g.onPanic(r)
+		}
+	}()
+	cfg := CurrentDefenseConfig()
+	if !g.active(cfg) {
+		return
+	}
+	if g.faultHook != nil {
+		g.faultHook()
+	}
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return
+	}
+	key := normalizeKey(addr)
 	now := g.now()
 	s := g.shard(key)
 	s.mu.Lock()
-	e := s.get(key, now)
+	e := s.get(key, now, cfg.MaxSources)
 	e.goodTill = now.Add(sourceGoodTTL)
 	s.mu.Unlock()
 }
 
-// beginHandshake 登记一条开始握手的连接。超限返回 (nil, false)，调用方关连接。
-// 返回的 release 在握手结束（成败都要）时调用一次。
-func (g *sourceGuard) beginHandshake(addr net.Addr) (release func(), ok bool) {
-	key, valid := sourceKey(addr)
-	if !valid {
-		return func() {}, true
+// acquireHandshake 登记一条开始握手的连接。超限返回 false，调用方关连接。
+// slot 在握手结束（成败都要）时 release 一次；返回 false 时 slot 保持零值。
+func (g *sourceGuard) acquireHandshake(addr net.Addr, slot *guardSlot) (ok bool) {
+	ok = true
+	defer func() {
+		if r := recover(); r != nil {
+			g.onPanic(r)
+			*slot, ok = guardSlot{}, true
+		}
+	}()
+	cfg := CurrentDefenseConfig()
+	if !g.active(cfg) {
+		return true
+	}
+	if g.faultHook != nil {
+		g.faultHook()
+	}
+	key, udp, valid := addrKey(addr)
+	if !valid || udp {
+		return true
 	}
 	now := g.now()
 	s := g.shard(key)
 	s.mu.Lock()
-	e := s.get(key, now)
+	e := s.get(key, now, cfg.MaxSources)
 	if !e.good(now) {
 		limit := sourceHandshakeMax
-		if e.degraded(now) {
-			limit = sourceHandshakeMaxDegraded
+		if e.levelOf(now) >= 2 {
+			switch cfg.effective(LevelL2) {
+			case DefenseEnforce:
+				limit = sourceHandshakeMaxDegraded
+			case DefenseMonitor:
+				if e.hs >= sourceHandshakeMaxDegraded {
+					g.wouldDegrade.Add(1)
+				}
+			}
 		}
 		if e.hs >= limit {
+			s.drop(key, e, now)
 			s.mu.Unlock()
 			g.throttledHandshakes.Add(1)
-			return nil, false
+			return false
 		}
 	}
 	e.hs++
 	s.mu.Unlock()
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			t := g.now()
-			s.mu.Lock()
-			if e.hs > 0 {
-				e.hs--
-			}
-			s.drop(key, e, t)
-			s.mu.Unlock()
-		})
-	}, true
+	*slot = guardSlot{g: g, s: s, e: e, key: key, kind: slotHandshake}
+	return true
 }
 
-// noteFail 记一次「认证没过」：握手失败、协议不对、REALITY 拒绝、认证失败。
-func (g *sourceGuard) noteFail(addr net.Addr) {
-	key, valid := sourceKey(addr)
+// tarpit 在来源处于 L3 且 L3 为 enforce 时占一个拖延名额并返回要等多久；否则返回 0。
+// 名额有每来源与全局两道上限，满了就返回 0（退回 L2 的行为）。认证成功过的来源永远返回 0（I1）。
+// 调用方等完后 release 返回的 slot。monitor 状态只计数。
+func (g *sourceGuard) tarpit(addr net.Addr, slot *guardSlot) (delay time.Duration) {
+	defer func() {
+		if r := recover(); r != nil {
+			g.onPanic(r)
+			*slot, delay = guardSlot{}, 0
+		}
+	}()
+	cfg := CurrentDefenseConfig()
+	if !g.active(cfg) {
+		return 0
+	}
+	mode := cfg.effective(LevelL3)
+	if mode == DefenseOff {
+		return 0
+	}
+	if g.faultHook != nil {
+		g.faultHook()
+	}
+	key, udp, valid := addrKey(addr)
+	if !valid || udp {
+		return 0
+	}
+	now := g.now()
+	s := g.shard(key)
+	s.mu.Lock()
+	e := s.get(key, now, cfg.MaxSources)
+	if e.good(now) || e.levelOf(now) < 3 {
+		s.drop(key, e, now)
+		s.mu.Unlock()
+		return 0
+	}
+	if mode == DefenseMonitor {
+		s.mu.Unlock()
+		g.wouldTarpit.Add(1)
+		return 0
+	}
+	if e.tp >= cfg.MaxTarpitPer || g.tarpitTotal.Load() >= int64(cfg.MaxTarpitTotal) {
+		s.mu.Unlock()
+		return 0
+	}
+	e.tp++
+	g.tarpitTotal.Add(1)
+	s.mu.Unlock()
+	g.tarpitted.Add(1)
+	*slot = guardSlot{g: g, s: s, e: e, key: key, kind: slotTarpit}
+	return cfg.TarpitDelay
+}
+
+// signal 记一条敌意信号。tag 是入站标签，用来数「碰了几个不同入站」。
+func (g *sourceGuard) signal(addr net.Addr, sc Scenario, tag string) {
+	defer func() {
+		if r := recover(); r != nil {
+			g.onPanic(r)
+		}
+	}()
+	cfg := CurrentDefenseConfig()
+	if !g.active(cfg) || sc == ScenarioNone || sc >= numScenarios {
+		return
+	}
+	if g.faultHook != nil {
+		g.faultHook()
+	}
+	key, udp, valid := addrKey(addr)
 	if !valid {
+		return
+	}
+	scenarioCounts[sc].Add(1)
+	if udp {
+		g.udpObserved.Add(1)
 		return
 	}
 	now := g.now()
 	s := g.shard(key)
 	s.mu.Lock()
-	e := s.get(key, now)
-	e.fails++
-	e.failAt = now
-	becameDegraded := e.degraded(now) && !e.logged
-	if becameDegraded {
-		e.logged = true
-	} else if !e.degraded(now) {
-		e.logged = false
+	e := s.get(key, now, cfg.MaxSources)
+	e.score += scenarioWeights[sc]
+	e.scoreAt = now
+	if tag != "" {
+		h := tagHash(tag)
+		if now.Sub(e.tagAt) > sourceMultiPortWindow {
+			e.tagN, e.tagAt = 0, now
+		}
+		seen := false
+		for i := uint8(0); i < e.tagN; i++ {
+			seen = seen || e.tags[i] == h
+		}
+		if !seen && e.tagN < sourceMultiPortTags {
+			e.tags[e.tagN] = h
+			e.tagN++
+			if e.tagN >= sourceMultiPortTags && now.Sub(e.multiHit) > sourceMultiPortWindow {
+				e.multiHit = now
+				scenarioCounts[ScenarioMultiPort].Add(1)
+				e.score += scenarioWeights[ScenarioMultiPort]
+			}
+		}
 	}
+	lvl := e.levelOf(now)
+	changed := lvl != e.level
+	e.level = lvl
 	s.mu.Unlock()
-	if becameDegraded {
+	if changed && lvl >= 2 {
 		g.degradedEvents.Add(1)
-		g.logDegraded(key)
+		g.logLevel(key, lvl, cfg)
 	}
 }
 
-func (g *sourceGuard) logDegraded(key string) {
+// noteFail 是一个权重为 1 的通用失败信号（测试与没有场景信息的调用点）。
+func (g *sourceGuard) noteFail(addr net.Addr) { g.signal(addr, ScenarioTLSGarbage, "") }
+
+func (g *sourceGuard) logLevel(key netip.Addr, lvl uint8, cfg *DefenseConfig) {
 	nowNano := g.now().UnixNano()
 	last := g.lastLog.Load()
 	if nowNano-last < int64(sourceLogEvery) || !g.lastLog.CompareAndSwap(last, nowNano) {
 		return
 	}
-	slog.Info("来源被降级（只限制未认证连接，已认证连接不受影响）",
-		"source", key,
+	mode := cfg.effective(int(lvl))
+	slog.Info("来源升级（只限制未认证连接，已认证连接不受影响）",
+		"source", key.String(), "级别", lvl, "状态", mode.String(),
 		"累计握手限流", g.throttledHandshakes.Load(),
 		"累计回落拒绝", g.refusedFallbacks.Load(),
-		"累计降级来源", g.degradedEvents.Load())
+		"累计拖延", g.tarpitted.Load(),
+		"累计升级来源", g.degradedEvents.Load())
 }
 
-// beginFallback 登记一条要占回落名额的连接。超限返回 (nil, false)，调用方直接关连接
+// acquireFallback 登记一条要占回落名额的连接。超限返回 false，调用方直接关连接
 // （与全进程名额用尽时的原做法一致）。
-func (g *sourceGuard) beginFallback(addr net.Addr) (release func(), ok bool) {
-	key, valid := sourceKey(addr)
-	if !valid {
-		return func() {}, true
+func (g *sourceGuard) acquireFallback(addr net.Addr, slot *guardSlot) (ok bool) {
+	ok = true
+	defer func() {
+		if r := recover(); r != nil {
+			g.onPanic(r)
+			*slot, ok = guardSlot{}, true
+		}
+	}()
+	cfg := CurrentDefenseConfig()
+	if !g.active(cfg) {
+		return true
+	}
+	if g.faultHook != nil {
+		g.faultHook()
+	}
+	key, udp, valid := addrKey(addr)
+	if !valid || udp {
+		return true
 	}
 	now := g.now()
 	s := g.shard(key)
 	s.mu.Lock()
-	e := s.get(key, now)
+	e := s.get(key, now, cfg.MaxSources)
 	if !e.good(now) {
 		limit := sourceFallbackMax
-		degraded := e.degraded(now)
-		if degraded {
+		degraded := e.levelOf(now) >= 2
+		mode := cfg.effective(LevelL2)
+		enforce := degraded && mode == DefenseEnforce
+		if enforce {
 			limit = sourceFallbackMaxDegraded
 		}
-		// 先看并发再扣令牌：被并发上限拒掉的那次不该消耗令牌。
 		if e.fb >= limit {
+			s.drop(key, e, now)
 			s.mu.Unlock()
 			g.refusedFallbacks.Add(1)
-			return nil, false
+			return false
 		}
-		if degraded {
+		if degraded && mode == DefenseMonitor && e.fb >= sourceFallbackMaxDegraded {
+			g.wouldDegrade.Add(1)
+		}
+		if enforce {
 			e.tokens = math.Min(sourceFallbackBurst, e.tokens+sourceFallbackRate*now.Sub(e.tokenAt).Seconds())
 			e.tokenAt = now
 			if e.tokens < 1 {
+				s.drop(key, e, now)
 				s.mu.Unlock()
 				g.refusedFallbacks.Add(1)
-				return nil, false
+				return false
 			}
 			e.tokens--
 		}
 	}
 	e.fb++
 	s.mu.Unlock()
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			t := g.now()
-			s.mu.Lock()
-			if e.fb > 0 {
-				e.fb--
-			}
-			s.drop(key, e, t)
-			s.mu.Unlock()
-		})
-	}, true
+	*slot = guardSlot{g: g, s: s, e: e, key: key, kind: slotFallback}
+	return true
 }

@@ -197,8 +197,8 @@ func (l *RealityListener) acceptHandoff() {
 // startHandshake 登记原始连接并起握手 worker，立刻返回。
 func (l *RealityListener) startHandshake(raw net.Conn) {
 	// 握手并发按来源限：超限的连接直接关，不登记、不起 worker。
-	releaseHS, hsOK := defaultSourceGuard.beginHandshake(raw.RemoteAddr())
-	if !hsOK {
+	var hsSlot guardSlot
+	if !defaultSourceGuard.acquireHandshake(raw.RemoteAddr(), &hsSlot) {
 		_ = raw.Close()
 		return
 	}
@@ -206,7 +206,7 @@ func (l *RealityListener) startHandshake(raw net.Conn) {
 	select {
 	case <-l.done:
 		l.mu.Unlock()
-		releaseHS()
+		hsSlot.release()
 		_ = raw.Close()
 		return
 	default:
@@ -219,7 +219,18 @@ func (l *RealityListener) startHandshake(raw net.Conn) {
 	l.mu.Unlock()
 	go func(raw net.Conn) {
 		defer l.workers.Done()
-		defer releaseHS()
+		defer hsSlot.release()
+		// L3 来源在握手前被固定延迟；延迟期间连接已登记在 handshaking 里，Close 照样关得到。
+		var tpSlot guardSlot
+		if d := defaultSourceGuard.tarpit(raw.RemoteAddr(), &tpSlot); d > 0 {
+			timer := time.NewTimer(d)
+			select {
+			case <-timer.C:
+			case <-l.done:
+				timer.Stop()
+			}
+			tpSlot.release()
+		}
 		defer func() {
 			l.mu.Lock()
 			delete(l.handshaking, raw)
@@ -241,22 +252,22 @@ func (l *RealityListener) startHandshake(raw net.Conn) {
 				closing = true
 			default:
 				l.reportHandshakeError(remote, err)
-				defaultSourceGuard.noteFail(remote)
 			}
 			// 转发 dest 可能长达数分钟，握手名额此刻就还。
-			releaseHS()
+			hsSlot.release()
 			// 认证判定之前被拒（探测、错 SNI、明文 HTTP、错公钥）：与上游
 			// XTLS/REALITY 一样把连接整个转给 dest，探测方看到的就是 dest
 			// 本身。raw 仍登记在 handshaking 里，Close 照样关得到。
 			var rejected *reality.RejectedError
 			if errors.As(err, &rejected) && rejected.Target != nil {
 				if !closing {
-					if releaseSource, ok := defaultSourceGuard.beginFallback(remote); ok {
+					var fbSlot guardSlot
+					if defaultSourceGuard.acquireFallback(remote, &fbSlot) {
 						if acquireProbeFallbackSlot() {
 							relayProbeFallback(raw, nil, rejected.Target)
 							releaseProbeFallbackSlot()
 						}
-						releaseSource()
+						fbSlot.release()
 					}
 				}
 				_ = rejected.Target.Close()

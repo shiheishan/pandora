@@ -1,0 +1,35 @@
+#!/bin/bash
+# 防御引擎变异检查：每个变异体必须让 pdnd/kernel 的防御测试变红（KILLED）；SURVIVED 说明测试有缺口。
+# 在能跑 go test 的环境里执行（WSL / Linux）：bash docs/node-defense/mutate-guard.sh
+cd "$(dirname "$0")/../../pdnd/kernel" || exit 97
+RE='TestSourceGuard|TestScenarioFor|TestConnErrorFunnel|TestParseDefenseConfig|TestWatchDefenseConfig|TestOnlineDevicesEnter|TestWithHandshakeDeadline'
+survived=0
+run() { # name file sedexpr
+  cp "$2" /tmp/mut.bak
+  sed -i "$3" "$2"
+  if cmp -s "$2" /tmp/mut.bak; then echo "$1: NO-CHANGE (bad mutant)"; survived=$((survived+1)); return; fi
+  out=$(go test . -count=1 -run "$RE" 2>&1 | grep -aE "^--- FAIL|^ok|^FAIL|build failed|\[build failed\]" | tr '\n' ' ' | cut -c1-200)
+  cp /tmp/mut.bak "$2"
+  case "$out" in *"--- FAIL"*) echo "KILLED   $1" ;; *) echo "SURVIVED $1 => $out"; survived=$((survived+1)) ;; esac
+}
+run degraded-handshake-cap-off source_guard.go 's/limit = sourceHandshakeMaxDegraded/limit = sourceHandshakeMax/'
+run good-exemption-off source_guard.go 's/if !e.good(now) {/if true {/'
+# 等价变异体：levelOf 对认证来源已返回 0，tarpit 里的显式判断是纵深防御，行为由 TestSourceGuardTarpitSkipsAuthenticatedSource 钉住。
+#run tarpit-ignores-good source_guard.go 's/if e.good(now) || e.levelOf(now) < 3 {/if e.levelOf(now) < 3 {/'
+run tarpit-per-source-cap-off source_guard.go 's/e.tp >= cfg.MaxTarpitPer ||/false ||/'
+run tarpit-global-cap-off source_guard.go 's/g.tarpitTotal.Load() >= int64(cfg.MaxTarpitTotal)/false/'
+run tarpit-monitor-enforces source_guard.go 's/if mode == DefenseMonitor {/if false {/'
+run recover-removed source_guard.go 's/g.onPanic(r)/panic(r)/; s/sl.panic(r)/panic(r)/'
+run udp-not-exempt source_guard.go 's/if !valid || udp {/if !valid || (udp \&\& false) {/'
+run good-ttl-zero source_guard.go 's/e.goodTill = now.Add(sourceGoodTTL)/e.goodTill = now/'
+run max-sources-unbounded source_guard.go 's/s.get(key, now, cfg.MaxSources)/s.get(key, now, 1<<30)/'
+run fallback-cap-off source_guard.go 's/limit = sourceFallbackMaxDegraded/limit = sourceFallbackMax/'
+run fallback-token-off source_guard.go 's/if e.tokens < 1 {/if false {/'
+run markgood-not-called online_devices.go 's/defaultSourceGuard.markGood(ip)/_ = ip/'
+run funnel-no-signal adapter.go 's/emitSignal(ev)/_ = ev/'
+run reality-gate-off reality_listener.go 's/if !defaultSourceGuard.acquireHandshake(raw.RemoteAddr(), \&hsSlot) {/if false {/'
+run tls-gate-off inbound_tls.go 's/if !defaultSourceGuard.acquireHandshake(conn.RemoteAddr(), \&slot) {/if false {/'
+run tls-tarpit-off inbound_tls.go 's/d > 0 {/d > 1<<62 {/'
+run signal-weight-zero defense_signal.go 's/0, 1, 1, 0.5, 0.5, 1, 2, 5, 10, 15, 0,/0, 1, 0, 0.5, 0.5, 1, 2, 5, 10, 15, 0,/'
+run reality-tarpit-off reality_listener.go 's/tpSlot); d > 0 {/tpSlot); d > 1<<62 {/'
+echo "survivors/bad=$survived"

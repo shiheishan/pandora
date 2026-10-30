@@ -1,0 +1,165 @@
+package kernel
+
+// 防御层的信号目录（docs/node-defense/DESIGN.md 第 4 节）。
+//
+// 每个适配器的连接失败都经过 reportAdapterConnErrorAddr 这一个漏斗，所以信号在那里统一产生，
+// 而不是在各协议里各写一份计数。场景编号固定，权重集中在这里；以后上报面板（P2）用的也是这些编号。
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/netip"
+	"strings"
+	"sync/atomic"
+
+	"github.com/aegispanel/nodeagent/internal/reality"
+)
+
+// Scenario 是信号场景。编号写进上报协议后不能改，只能追加。
+type Scenario uint8
+
+const (
+	ScenarioNone               Scenario = iota
+	ScenarioRealityReject               // REALITY 认证判定前被拒（探测、错 SNI、错公钥、明文 HTTP）
+	ScenarioTLSGarbage                  // TLS 握手失败、第一条记录不像 TLS
+	ScenarioHandshakeReset              // 握手中途被对端重置或截断
+	ScenarioSlowHandshake               // 握手超时
+	ScenarioProtocolGarbage             // 握手之后协议层读不出合法请求
+	ScenarioAuthFail                    // 凭据不对（UUID、密码、PSK、token）
+	ScenarioReplayHit                   // 重放过滤命中
+	ScenarioFallbackAbuse               // 回落通道撞上字节或时长上限
+	ScenarioMultiPort                   // 同一来源在短时间内对多个入站失败
+	ScenarioHandshakeThrottled          // 握手并发超限被拒（记录处置本身）
+	numScenarios
+)
+
+var scenarioNames = [numScenarios]string{
+	"none", "reality_reject", "tls_garbage", "handshake_reset", "slow_handshake",
+	"protocol_garbage", "auth_fail", "replay_hit", "fallback_abuse", "multi_port", "handshake_throttled",
+}
+
+// scenarioWeights 是每个场景一次信号加多少分。分数按 10 分钟半衰期衰减，
+// 达到 sourceDegradeFails（30）进 L2，达到 sourceTarpitScore（100）进 L3。
+var scenarioWeights = [numScenarios]float64{
+	0, 1, 1, 0.5, 0.5, 1, 2, 5, 10, 15, 0,
+}
+
+func (s Scenario) String() string {
+	if int(s) < len(scenarioNames) {
+		return scenarioNames[s]
+	}
+	return "invalid"
+}
+
+var scenarioCounts [numScenarios]atomic.Int64
+
+// ScenarioCounts 返回自进程启动以来各场景的信号总数，下标是 Scenario。
+func ScenarioCounts() [numScenarios]int64 {
+	var out [numScenarios]int64
+	for i := range scenarioCounts {
+		out[i] = scenarioCounts[i].Load()
+	}
+	return out
+}
+
+// scenarioFor 把一条连接错误映射成信号场景。不是敌意行为的（设备数超限、上游不通）返回 ScenarioNone。
+func scenarioFor(ev ConnError) Scenario {
+	if ev.Err == nil {
+		return ScenarioNone
+	}
+	var rejected *reality.RejectedError
+	if errors.As(ev.Err, &rejected) {
+		return ScenarioRealityReject
+	}
+	if errors.Is(ev.Err, errSourceThrottled) {
+		return ScenarioHandshakeThrottled
+	}
+	if errors.Is(ev.Err, context.Canceled) {
+		return ScenarioNone
+	}
+	category := classifyConnError(ev.Err)
+	switch category {
+	case connErrLimit, connErrUpstream:
+		return ScenarioNone
+	case connErrAuth:
+		if looksLikeReplay(ev.Err) {
+			return ScenarioReplayHit
+		}
+		return ScenarioAuthFail
+	}
+	if ev.Stage == StageTLSHandshake {
+		switch category {
+		case connErrTimeout:
+			return ScenarioSlowHandshake
+		case connErrReset, connErrTruncated:
+			return ScenarioHandshakeReset
+		}
+		return ScenarioTLSGarbage
+	}
+	switch category {
+	case connErrTimeout:
+		return ScenarioSlowHandshake
+	case connErrReset, connErrTruncated:
+		return ScenarioHandshakeReset
+	}
+	return ScenarioProtocolGarbage
+}
+
+func looksLikeReplay(err error) bool {
+	return strings.Contains(strings.ToLower(err.Error()), "replay")
+}
+
+// emitSignal 把一条连接错误变成信号交给引擎。放在连接失败漏斗里，必须不阻塞、不 panic。
+func emitSignal(ev ConnError) {
+	sc := scenarioFor(ev)
+	if sc == ScenarioNone {
+		return
+	}
+	defaultSourceGuard.signal(ev.Remote, sc, ev.Tag)
+}
+
+// addrKey 把对端地址变成来源键：IPv4 单地址、IPv6 取 /64（与设备口径 core.DeviceKey 一致）。
+// udp 为真表示来源在握手校验前可伪造（I10），只用于观察。不是 IP（管道、unix 套接字）返回 ok=false。
+func addrKey(addr net.Addr) (key netip.Addr, udp bool, ok bool) {
+	var ip netip.Addr
+	switch a := addr.(type) {
+	case nil:
+		return netip.Addr{}, false, false
+	case *net.TCPAddr:
+		ip, ok = netip.AddrFromSlice(a.IP)
+	case *net.UDPAddr:
+		ip, ok = netip.AddrFromSlice(a.IP)
+		udp = true
+	default:
+		ap, err := netip.ParseAddrPort(addr.String())
+		if err != nil {
+			return netip.Addr{}, false, false
+		}
+		ip, ok = ap.Addr(), true
+	}
+	if !ok {
+		return netip.Addr{}, false, false
+	}
+	return normalizeKey(ip), udp, true
+}
+
+func normalizeKey(ip netip.Addr) netip.Addr {
+	ip = ip.Unmap().WithZone("")
+	if ip.Is6() {
+		if p, err := ip.Prefix(64); err == nil {
+			return p.Addr()
+		}
+	}
+	return ip
+}
+
+// tagHash 是入站标签的 FNV-1a，用来在不分配的前提下数「碰了几个不同入站」。
+func tagHash(tag string) uint32 {
+	h := uint32(2166136261)
+	for i := 0; i < len(tag); i++ {
+		h ^= uint32(tag[i])
+		h *= 16777619
+	}
+	return h
+}

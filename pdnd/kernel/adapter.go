@@ -167,11 +167,17 @@ func reportAdapterConnError(hook func(ConnError), tag, protocol, stage string, c
 // reportAdapterConnErrorAddr 是给拿不到 net.Conn 的失败点用的：QUIC 连接、
 // HTTP 层的伪装回落、上游库的日志桥，手上只有对端地址甚至连地址都没有。
 func reportAdapterConnErrorAddr(hook func(ConnError), tag, protocol, stage string, remote net.Addr, err error) {
-	if hook == nil || err == nil {
+	if err == nil {
 		return
 	}
 	if errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) || errors.Is(err, context.Canceled) {
 		return
 	}
-	hook(ConnError{Tag: tag, Protocol: protocol, Stage: stage, Remote: remote, Err: err})
+	ev := ConnError{Tag: tag, Protocol: protocol, Stage: stage, Remote: remote, Err: err}
+	// 防御层的信号与观测钩子是两件事：没挂钩子（测试里直接构造的适配器）也照样计信号。
+	emitSignal(ev)
+	if hook == nil {
+		return
+	}
+	hook(ev)
 }
