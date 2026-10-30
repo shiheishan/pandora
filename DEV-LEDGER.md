@@ -40,6 +40,37 @@
 - 上线记录（2026-10-30，仅香港 Bageyear <HK-NODE> 的节点端 `pandora-native`，面板与奥地利未动）：本机 `pdnd/release/build.sh` 出制品（版本 `2026.10.30-6a6952ff`，go1.26.10，amd64 SHA256 `301122d9…ac4f03`），目标机隔离验收（哈希、`--self-check`、`runtime-acceptance.sh` 全绿）后原子替换 `/usr/local/bin/pandora-native` 并重启，1 秒内就绪、8443 在监听、与面板会话建立、订阅仍含该节点。**回滚**：`cp -p /usr/local/bin/pandora-native.bak-20261030-6424be8b /usr/local/bin/pandora-native && systemctl restart pandora-native`（旧件 v2026.10.23，SHA256 `6424be8b…f4eb`）。本机编译的包 `buildSerial=0`，节点日志会写「本机不支持在线升级」，之后升级要手工替换。线上 unit 与仓库 `pandora-native.service` 只差指令顺序和三行注释，没有实质差异，这次没动。顺手修了 `build.sh` 读 go.mod 的 go 指令时管道吃 SIGPIPE（go.mod 变大后脚本以 141 退出）。
 - 其余本分支做的（DNS-01、VLESS/VMess 普通 TLS、Surge/Quantumult X）见 `git log dev/xboard-parity`。
 
+## 待验证清单：压力测试 / 功能 / 性能（用户 2026-10-30 定：全部功能做完后统一验证，现在不动）
+
+目标：工业级性能，算法持续迭代到最优。**记录规矩：每次改功能，在同一次提交里往下面追加一条**（改在哪、代码里看得到的事实、没测过的怀疑点、缺什么工具）。没测过的一律标「未测」，不写成结论；优化只认 pprof / trace / 基准的数据，不凭猜。
+
+### 现成的验证工具（到时候直接用，不重造）
+- 节点端性能闸门 `pdnd/tests/perf/gate`（README 有用法）：同机 A/B（命名空间 `nodegate`，基线提交 vs 候选提交，按相对变化判快慢）+ 多机出绝对数；压力端 `tools/cmd/{loadgen,scalepanel,target}`，客户端用 Xray / sing-anytls / sing-quic。
+- 面板订阅渲染基准 `panel/internal/module/subscription/render/bench_test.go`（`BenchmarkRenderClashMeta200`，改渲染热路径前后各跑一遍，建议配 benchstat）。
+- 节点模拟器 `pdnd/release/nodesim`（控制通道多台服务器：接入、会话、名单回执、心跳、流量上报；不起内核）。
+- 面板端到端脚本 `panel/tests/*_e2e.sh`，节点端微基准 `pdnd/kernel/*_bench_test.go`（SS、VMess、Trojan 查表、replay filter 等）。
+- 已有基线数据（2026-10-30，条件见各自出处）：pdnd 对 xray-core 同版本服务端的回环对比（冷连接 p50 都约 3.1~3.7 ms，吞吐同量级但噪声大于差距，结论是没有赢家）；香港现网节点 RSS 旧版 28 MB、新版 35~37 MB（同一台，负载不同，不可直接比）；该线路 TCP 建连约 20% 要等 1 秒级 SYN 重传。
+
+### 逐项
+- **V-01 h2 传输**（`pdnd/kernel/h2_transport.go`，vless / vmess / trojan 的 h2 分支）。代码事实：用 `net/http` 的 HTTP/2 服务（`newInboundHTTPServer(handler, 64<<10)` + `inboundH2Protocols()`），流控窗口、最大并发流数等全用库默认值，没调过；`Write` 每次加锁后立刻 `Flush`，一次写一个 DATA 帧，小写不合并；`SetReadDeadline` 每次新建 `time.AfterFunc`；没有写超时。未测：单流 / 多流吞吐对比同机 tcp、ws，尤其高 RTT 有损线路（默认窗口可能限速，仅是怀疑）；小包场景的帧放大与 CPU；大量并发流、慢客户端、半开流下的内存与 goroutine 回落；h2 叠 REALITY 的握手 CPU；1 核 2G 上限。优化候选：写合并（按带宽 / 时间窗 flush）、窗口调参、Read 热路径少一次 ctx select。**工具缺口**：闸门的 loadgen 用 Xray 当客户端，而 Xray v1.260327.0 已删 http（h2）传输，得换 sing-box 或自写 Go h2 客户端（`h2_transport_test.go` 里已有标准 Go h2 客户端写法）。
+- **V-02 AnyTLS + REALITY**（`pdnd/kernel/anytls.go` 的 `security=reality` 分支：`ListenReality` + `SetHandshakeErrorHandler`）。未测：1 核上的 REALITY 握手上限（X25519 + AEAD）；陌生 / 探测连接会回源 dest（第三方站点），回源的并发与速率上限（与 VLESS REALITY 同源行为，一起测）；AnyTLS 会话复用（空闲会话数）与内存；padding 方案对吞吐与 CPU 的影响；UoT。**工具缺口**：闸门有 sing-anytls 客户端但没有 REALITY 外壳，要像 `anytls_reality_interop_test.go` 那样组 Xray REALITY 客户端 + sing-anytls。
+- **V-03 DNS-01 扩到 21 家**（`pdnd/certs/dnsproviders.go`、`issuer.go`、`go.mod`）。事实：二进制 31.85 → 46.3 MB，本机冷启动 RSS 约 22 → 30 MB。未测：1 核 2G 机型的冷启动耗时与常驻内存；签发 / 续期期间的峰值内存、goroutine、FD；多证书同时到期的续期风暴；Azure、华为云在「构造 provider」时联网，对启动的阻塞与超时；凭据上限提到 8192 字节后对配置下发、落盘缓存体积的影响。优化候选：构建标签按需裁剪厂商、provider 懒加载。
+- **V-04 订阅渲染新增分支**（h2、AnyTLS-REALITY；`render/` 下 clash、singbox、uri、stash、surge、loon、surfboard）。事实：现有基准只覆盖 Clash Meta 200 节点。未测：新分支对渲染耗时与分配的影响（改前后 benchstat）；补 sing-box、URI 等格式的基准；1000+ 节点；并发拉取与缓存命中率。
+- **V-05 管理员订阅 = 全部在线节点**（`node/service/node_source.go` 的 `adminDeliveryKey` 缓存、`roster.go`）。未测：节点数上千、池很多时那条查询的执行计划与耗时；名单纪元频繁变化时缓存失效的频率；缓存占用的内存。
+- **V-06 套餐「每月重置」流量**（`plans.traffic_reset`、month 主行、迁移 00070 与触发器；迁移 00069 为 Surge / QX 格式）。未测：大量订阅在同一天滚月的批量成本（锁、WAL）；迁移在大表上的耗时；触发器对写路径的开销。
+- **V-07 客户端下载链接**（匿名 `GET /v1/client-downloads`，读出时过一遍规则丢坏行）。未测：每次读出都过规则的 CPU，是否要缓存 / ETag；匿名接口的限流与并发。
+- **V-08 节点复制、管理员复制订阅地址**：功能为主，没有明显热点，只在功能回归里覆盖（重新认证、审计、逐字节复制协议配置）。
+- **V-09 既有的节点端热路径**（非本轮新增，但做「最优算法」时要 profile）：按用户限速（17 个适配器）、流量计数与上报去重、设备 key 按 /64 分组、REALITY / Vision / XUDP 数据面。以 pprof 数据挑热点，不预设。
+
+### 功能层欠账（与性能无关，同批验证）
+- 新增的 5 家 DNS 厂商没有真实厂商 API 联调；Surge、Quantumult X 真客户端行为没验证（QX 的 REALITY 参数尤其）；h2 没有 Xray 交叉验证（Xray 已删）；mihomo 的 trojan-h2 与 anytls-reality 不支持（Clash 订阅里跳过）；UDP / XUDP 经线上节点没测；`interop_mihomo` / `interop_external` 标签的用例只在 CI 跑；前端 vitest 有 4 个 Windows 才有的老失败；`certs TestManagerRenewsWithReplaces` 在满载全量跑时偶发失败过一次。
+
+### 统一验证方案（草案，到时候再定验收线）
+1. 功能与代码层：全量 `go test -race`、关键解析加模糊测试（h2 的 path / host、AnyTLS 配置、DNS 凭据 JSON）、已有变异验证补齐、覆盖率缺口。
+2. 性能基线：A/B 闸门补 h2、AnyTLS-REALITY 场景；渲染 benchstat；PG 查询看 `EXPLAIN`。
+3. 压力：阶梯加并发连接 / 流数、长稳 24 h 以上、慢客户端与半开连接、内存 / FD / goroutine 回落、在与香港 Bageyear 同规格（1 核 2G）的机型上找上限；用 `tc netem` 复现 20% SYN 丢包与 260 ms RTT 的线路。
+4. 优化：用 pprof / trace 定位，逐项前后对比，数据说话；验收线由用户定。
+
 ## 后续再看（用户 2026-10-29 定，暂不做）
 - 插件体系的功能拓展（XBoard 有插件机制，Pandora 没有对应物）：先不管，备注后续来看。对比结论见工作区 `compare/GAP-ANALYSIS.md`。
 - 不适配其他节点后端（UniProxy / XBoard-node / V2bX），不做 XBoard 数据导入；不做 Hysteria v1。
