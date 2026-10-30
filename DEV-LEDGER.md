@@ -62,6 +62,24 @@
 - **V-08 节点复制、管理员复制订阅地址**：功能为主，没有明显热点，只在功能回归里覆盖（重新认证、审计、逐字节复制协议配置）。
 - **V-09 既有的节点端热路径**（非本轮新增，但做「最优算法」时要 profile）：按用户限速（17 个适配器）、流量计数与上报去重、设备 key 按 /64 分组、REALITY / Vision / XUDP 数据面。以 pprof 数据挑热点，不预设。
 
+- **V-10 节点端资源占用评估（2026-10-30 实测，不是压测）**。口径：WSL linux/amd64，与发布同参数（`-trimpath -ldflags "-s -w"`），节点连模拟面板（`release/acceptancepanel`）带 1 个入站，空闲 14 秒后读 `/proc/PID/status`。复现：`GODEBUG=inittrace=1`、`size -A`、`go tool nm -size`。
+
+  | 版本 | 二进制 | 空闲 RSS | 其中匿名页（真占用） | 其中文件映射页（可回收） |
+  |---|---|---|---|---|
+  | DNS-01 之前（`ba3533cb^`） | 27.2 MB | 26.4 MB | 6.0 MB | 20.3 MB |
+  | 16 家（`45fc6b0a`） | 31.7 MB | 29.4 MB | 6.6 MB | 22.8 MB |
+  | 21 家（`6a6952ff`，线上在跑） | 46.2 MB | 36.8 MB | 7.6 MB | 29.1 MB |
+
+  结论：线上看到的 RSS 从 28 涨到 36 MB，**增量主要是文件映射页**（可执行文件的代码、符号表、只读数据，内存紧时内核直接丢弃、不进 swap），真正的堆与栈只多了约 1.6 MB。二进制增长是 `.text` +8.7 MB、`.gopclntab` +6.0 MB、`.rodata` +3.3 MB，均匀分布在各家 SDK 上，没有单点（aws-sdk-go-v2 符号最大，约 2.9 MB）。启动时各包 `init` 总分配 0.96 → 1.84 MB、总耗时 2.7 → 4.0 ms，不是问题。转发层（`core/relay.go`）按需借还缓冲、每连接 2 个 goroutine，是 10 万连接实测后定型的，这次没动。
+
+  候选优化（**都没做，都没测**）：
+  1. 瘦身构建：把 Route 53、Azure、Google Cloud、华为云（及体积较大的 Linode）放到构建标签后面，缺省构建回到约 27 MB / 26 MB RSS。代价：面板必须知道某台节点是否带这几家（能力矩阵上报），否则会下发节点不认的配置；发布要出两份制品。只有在大量 512 MB 以下小机时才值得。
+  2. **不建议**：为这几家手写轻量 REST 客户端替换 lego。没有真实厂商账号就没法验证签名与错误路径，而 lego 的实现是久经使用的。
+  3. 安装器 `pandora_tune_sysctl`（`panel/.../pdnd_install.sh.tmpl`）只调了 conntrack、监听队列、端口范围、收发缓冲上限，**没设拥塞控制与队列**。香港 Bageyear 现网已是 `bbr` + `fq`、`tcp_fastopen=3`、`tcp_mtu_probing=1`、`tcp_slow_start_after_idle=0`（别处配的，只读核对过），所以现网没有这个空间；但新装节点只会拿发行版缺省（多半 cubic）。候选：安装器在内核支持时补 `bbr`/`fq`/`slow_start_after_idle=0`/`mtu_probing=1`（只开不关）。对有损线路的下行吞吐影响**未测**。
+  4. 小缓冲没池化：SOCKS/HTTP 每连接 4 KB 的 `bufio`（`kernel/proxy.go:162`）、VMess 头部同款（`vmess.go:494`）；SOCKS UDP 每个关联 64 KB 缓冲（`proxy_udp.go:75,158`）；Mux.Cool 每条复用连接 64 KB 读 + 32 KB 写（`vless_mux.go:60,65`、`vmess_mux.go:60`）。单个都不大，要不要池化看 pprof 的 inuse 与分配占比。
+  5. Go 运行时：现状是默认 GOGC=100 加 GOMEMLIMIT=物理内存 70%。堆只有 7 MB 左右时 GC 开销可以忽略；高连接数时是否要调 GOGC、是否值得设软下限，要用 pprof 数据定。
+  6. h2 写合并与流控窗口：见 V-01。
+
 ### 功能层欠账（与性能无关，同批验证）
 - 新增的 5 家 DNS 厂商没有真实厂商 API 联调；Surge、Quantumult X 真客户端行为没验证（QX 的 REALITY 参数尤其）；h2 没有 Xray 交叉验证（Xray 已删）；mihomo 的 trojan-h2 与 anytls-reality 不支持（Clash 订阅里跳过）；UDP / XUDP 经线上节点没测；`interop_mihomo` / `interop_external` 标签的用例只在 CI 跑；前端 vitest 有 4 个 Windows 才有的老失败；`certs TestManagerRenewsWithReplaces` 在满载全量跑时偶发失败过一次。
 
