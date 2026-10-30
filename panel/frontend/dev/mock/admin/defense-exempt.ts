@@ -19,7 +19,7 @@ interface Addr {
   v6: boolean
   n: bigint
 }
-interface Prefix extends Addr {
+export interface Prefix extends Addr {
   bits: number
 }
 
@@ -63,7 +63,7 @@ function parseAddr(s: string): Addr | null {
 const width = (a: Addr) => (a.v6 ? 128 : 32)
 const mask = (a: Addr, bits: number): bigint => (bits === 0 ? 0n : (a.n >> BigInt(width(a) - bits)) << BigInt(width(a) - bits))
 
-function parsePrefix(raw: string): Prefix | null {
+export function parsePrefix(raw: string): Prefix | null {
   const [addr = '', len, ...rest] = raw.split('/')
   if (rest.length > 0) return null
   const a = parseAddr(addr)
@@ -73,11 +73,11 @@ function parsePrefix(raw: string): Prefix | null {
   return { ...a, bits, n: mask(a, bits) }
 }
 
-const overlaps = (a: Prefix, b: Prefix): boolean => a.v6 === b.v6 && mask(a, Math.min(a.bits, b.bits)) === mask(b, Math.min(a.bits, b.bits))
+export const overlaps = (a: Prefix, b: Prefix): boolean => a.v6 === b.v6 && mask(a, Math.min(a.bits, b.bits)) === mask(b, Math.min(a.bits, b.bits))
 const inV4 = (p: Prefix, net: string, bits: number): boolean => !p.v6 && overlaps(p, { ...(parseAddr(net) as Addr), bits })
 
 /** Go 的 netip.Addr.IsGlobalUnicast 与 !IsPrivate：公网单播才能豁免 */
-function isPublic(p: Prefix): boolean {
+export function isPublic(p: Prefix): boolean {
   if (p.v6) {
     const top = Number(p.n >> 112n)
     if (p.n === 0n || p.n === 1n) return false // :: 与 ::1
@@ -103,7 +103,7 @@ function checkPrefix(raw: string): { p: Prefix } | { msg: string } {
   return { p }
 }
 
-const text = (p: Prefix): string => {
+export const text = (p: Prefix): string => {
   if (!p.v6) {
     const o = [24n, 16n, 8n, 0n].map((sh) => String((p.n >> sh) & 255n))
     return `${o.join('.')}/${p.bits}`
@@ -125,7 +125,7 @@ const text = (p: Prefix): string => {
   return `${out}/${p.bits}`
 }
 
-interface Manual {
+export interface Manual {
   id: string
   prefix: string
   note: string
@@ -133,12 +133,12 @@ interface Manual {
   expires_at: string | null
 }
 
-const manual: Manual[] = [
+export const manual: Manual[] = [
   { id: randomUUID(), prefix: '192.0.2.0/24', note: '自家中转（香港）', created_at: new Date(Date.now() - 20 * 86400_000).toISOString(), expires_at: null },
   { id: randomUUID(), prefix: '198.51.100.200/32', note: '临时联调出口', created_at: new Date(Date.now() - 9 * 86400_000).toISOString(), expires_at: new Date(Date.now() - 2 * 86400_000).toISOString() },
 ]
 
-const active = (m: Manual): boolean => m.expires_at === null || Date.parse(m.expires_at) > Date.now()
+export const active = (m: Manual): boolean => m.expires_at === null || Date.parse(m.expires_at) > Date.now()
 const row = (m: Manual) => ({ ...m, active: active(m) })
 
 interface Seen {
@@ -149,7 +149,7 @@ interface Seen {
 }
 const dc = (confidence: string, asn: number, as_name: string, evidence: string[]) => ({ kind: 'datacenter', confidence, domestic: true, asn, as_name, country: 'CN', evidence })
 
-function infraAddrs(): string[] {
+export function infraAddrs(): string[] {
   return [...new Set(servers.map((s) => s.public_ipv4).filter((a): a is string => !!a))].sort()
 }
 
@@ -166,7 +166,7 @@ function seenSources(): Seen[] {
 
 const OBSERVED_DAYS = 12
 
-function replay() {
+export function replay() {
   const now = Date.now()
   const manualPrefixes = manual.filter(active).map((m) => parsePrefix(m.prefix) as Prefix)
   const infra = infraAddrs().map((a) => parsePrefix(`${a}/32`) as Prefix)

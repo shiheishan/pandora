@@ -25,6 +25,12 @@ const server = (over: Partial<DefenseServer> = {}): DefenseServer => ({
   dropped_buckets: 0,
   effective_levels: 'L2=enforce,L3=monitor,L4=monitor,L5=monitor',
   applied_revision: 5,
+  rules_seq: 0,
+  rules_active: 0,
+  rules_rejected: 0,
+  breaker_trips: 0,
+  rule_drops: 0,
+  would_rule_drop: 0,
   ...over,
 })
 

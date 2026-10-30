@@ -19,6 +19,7 @@ func (h *Handler) registerDefense(v1 *gin.RouterGroup, k route.Kit) {
 	// 改开关影响全部节点：要重新认证，防重试（RecentReauth 在前）。
 	v1.PUT("/node-defense/settings", k.RequireAuth, k.RecentReauth, k.Idempotency("node_defense_settings"), h.putDefenseSettings)
 	h.registerDefenseExempt(v1, k)
+	h.registerDefenseRules(v1, k)
 }
 
 // 防御总览的响应 DTO，形状照前端 panel/frontend/src/admin/screens/nodes/defense-schemas.ts。
@@ -119,6 +120,12 @@ type defenseServerDTO struct {
 	DroppedBuckets      int64     `json:"dropped_buckets"`
 	EffectiveLevels     string    `json:"effective_levels"`
 	AppliedRevision     int64     `json:"applied_revision"`
+	RulesSeq            int64     `json:"rules_seq"`
+	RulesActive         int32     `json:"rules_active"`
+	RulesRejected       int64     `json:"rules_rejected"`
+	BreakerTrips        int64     `json:"breaker_trips"`
+	RuleDrops           int64     `json:"rule_drops"`
+	WouldRuleDrop       int64     `json:"would_rule_drop"`
 }
 
 // defenseOverviewResponse 是 GET /v1/node-defense/overview 的响应；列表没有数据时是 []，不是 null。
@@ -221,6 +228,8 @@ func defenseOverviewFrom(v service.DefenseOverviewView) defenseOverviewResponse 
 			Tarpitted: sv.Tarpitted, UDPObserved: sv.UDPObserved, WouldDegrade: sv.WouldDegrade, WouldTarpit: sv.WouldTarpit,
 			DegradedEvents: sv.DegradedEvents, Panics: sv.Panics, DroppedBuckets: sv.DroppedBuckets,
 			EffectiveLevels: sv.EffectiveLevels, AppliedRevision: sv.AppliedRevision,
+			RulesSeq: sv.RulesSeq, RulesActive: sv.RulesActive, RulesRejected: sv.RulesRejected,
+			BreakerTrips: sv.BreakerTrips, RuleDrops: sv.RuleDrops, WouldRuleDrop: sv.WouldRuleDrop,
 		})
 	}
 	return out

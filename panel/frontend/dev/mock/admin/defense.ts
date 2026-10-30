@@ -1,5 +1,6 @@
 import type { Json, MockContext, MockModule, MockResult } from '../types.ts'
 import { defenseExemptRoutes } from './defense-exempt.ts'
+import { defenseRulesRoutes, nodeRuleStats } from './defense-rules.ts'
 import { servers } from './nodes-infra.ts'
 import { recordAdminAudit } from './security.ts'
 
@@ -173,7 +174,7 @@ function serverRows(now: number) {
     dropped_buckets: 0,
   })
   return servers.slice(0, 4).map((s, i) => {
-    const base = { server_id: s.id, name: s.name, tripped: false, ...stat(i) }
+    const base = { server_id: s.id, name: s.name, tripped: false, ...stat(i), ...nodeRuleStats(i) }
     switch (i) {
       case 0:
         return { ...base, reported_at: new Date(now - 90_000).toISOString(), mode: settings.mode, effective_levels: eff(), applied_revision: settings.revision }
@@ -200,5 +201,6 @@ export const defense: MockModule = {
       await ctx.idempotent('node_defense_settings', () => putSettings(ctx))
     },
     ...defenseExemptRoutes,
+    ...defenseRulesRoutes,
   },
 }

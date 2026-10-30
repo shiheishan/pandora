@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { exemptionsResponse, overviewResponse, replayResponse, settingsResponse } from './schemas'
+import { exemptionsResponse, overviewResponse, replayResponse, rulesResponse, settingsResponse } from './schemas'
 
 export { useFailure, useIntentKey } from '../../actions'
 
@@ -46,5 +46,15 @@ export function useExemptions() {
   return useQuery({
     queryKey: [...DK, 'exemptions'],
     queryFn: ({ signal }) => api.get('v1/node-defense/exemptions', exemptionsResponse, { signal }),
+  })
+}
+
+/** 规则、策略、各节点的规则同步情况；节点最慢 5 分钟报一次，1 分钟拉一次足够 */
+export function useRules() {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...DK, 'rules'],
+    queryFn: ({ signal }) => api.get('v1/node-defense/rules', rulesResponse, { signal }),
+    refetchInterval: OVERVIEW_POLL_MS,
   })
 }

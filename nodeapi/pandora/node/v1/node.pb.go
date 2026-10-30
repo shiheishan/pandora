@@ -3031,8 +3031,17 @@ type DefenseStats struct {
 	EffectiveLevels string `protobuf:"bytes,12,opt,name=effective_levels,json=effectiveLevels,proto3" json:"effective_levels,omitempty"`
 	// 节点已应用的面板设置修订号；0 表示还没收到过。
 	AppliedSettingsRevision uint64 `protobuf:"varint,13,opt,name=applied_settings_revision,json=appliedSettingsRevision,proto3" json:"applied_settings_revision,omitempty"`
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
+	// 规则包（DefenseRules）的应用状态：已应用的最新 seq（0 = 还没有）、当前有效规则数、被拒收的包数（验签、格式、断路器、条数）、
+	// 断路器拦下的包数（已含在被拒收里）。
+	AppliedRulesSeq uint64 `protobuf:"varint,14,opt,name=applied_rules_seq,json=appliedRulesSeq,proto3" json:"applied_rules_seq,omitempty"`
+	RulesActive     uint32 `protobuf:"varint,15,opt,name=rules_active,json=rulesActive,proto3" json:"rules_active,omitempty"`
+	RulesRejected   uint64 `protobuf:"varint,16,opt,name=rules_rejected,json=rulesRejected,proto3" json:"rules_rejected,omitempty"`
+	BreakerTrips    uint64 `protobuf:"varint,17,opt,name=breaker_trips,json=breakerTrips,proto3" json:"breaker_trips,omitempty"`
+	// L4/L5 在 accept 后丢弃的连接数，与 monitor 状态下「本来会丢」的次数。
+	RuleDrops     uint64 `protobuf:"varint,18,opt,name=rule_drops,json=ruleDrops,proto3" json:"rule_drops,omitempty"`
+	WouldRuleDrop uint64 `protobuf:"varint,19,opt,name=would_rule_drop,json=wouldRuleDrop,proto3" json:"would_rule_drop,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DefenseStats) Reset() {
@@ -3156,13 +3165,57 @@ func (x *DefenseStats) GetAppliedSettingsRevision() uint64 {
 	return 0
 }
 
-// DefenseRules 是面板下发的防御规则包。内容、签名与校验在规则功能里定义；
-// 这里先占住字段，节点在那之前收到也忽略。
+func (x *DefenseStats) GetAppliedRulesSeq() uint64 {
+	if x != nil {
+		return x.AppliedRulesSeq
+	}
+	return 0
+}
+
+func (x *DefenseStats) GetRulesActive() uint32 {
+	if x != nil {
+		return x.RulesActive
+	}
+	return 0
+}
+
+func (x *DefenseStats) GetRulesRejected() uint64 {
+	if x != nil {
+		return x.RulesRejected
+	}
+	return 0
+}
+
+func (x *DefenseStats) GetBreakerTrips() uint64 {
+	if x != nil {
+		return x.BreakerTrips
+	}
+	return 0
+}
+
+func (x *DefenseStats) GetRuleDrops() uint64 {
+	if x != nil {
+		return x.RuleDrops
+	}
+	return 0
+}
+
+func (x *DefenseStats) GetWouldRuleDrop() uint64 {
+	if x != nil {
+		return x.WouldRuleDrop
+	}
+	return 0
+}
+
+// DefenseRules 是面板下发的防御规则包。bundle 的线格式见 nodeapi/defrules（版本、条数与字节上限、每条规则带 TTL、尾部 SHA-256）；
+// signature 是面板 Ed25519 私钥对「域前缀 + bundle」的签名；key_id 是公钥的短标识。
+// public_key 是签名公钥：节点第一次收到某个面板的规则时钉住它（之后只认这把），钥匙变了要重新接入；bundle 为空表示只同步公钥。
 type DefenseRules struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Bundle        []byte                 `protobuf:"bytes,1,opt,name=bundle,proto3" json:"bundle,omitempty"`
 	Signature     []byte                 `protobuf:"bytes,2,opt,name=signature,proto3" json:"signature,omitempty"`
 	KeyId         string                 `protobuf:"bytes,3,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
+	PublicKey     []byte                 `protobuf:"bytes,4,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3216,6 +3269,13 @@ func (x *DefenseRules) GetKeyId() string {
 		return x.KeyId
 	}
 	return ""
+}
+
+func (x *DefenseRules) GetPublicKey() []byte {
+	if x != nil {
+		return x.PublicKey
+	}
+	return nil
 }
 
 // DefenseSettings 是面板后台设的防御开关（期望模式）。节点把它与本机 defense.json 取较小者再生效：
@@ -3528,7 +3588,7 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"\ainbound\x18\x06 \x01(\tR\ainbound\x12\x14\n" +
 	"\x05level\x18\a \x01(\rR\x05level\x12$\n" +
 	"\rauthenticated\x18\b \x01(\bR\rauthenticated\x12!\n" +
-	"\fobserve_only\x18\t \x01(\bR\vobserveOnly\"\xf6\x03\n" +
+	"\fobserve_only\x18\t \x01(\bR\vobserveOnly\"\xd8\x05\n" +
 	"\fDefenseStats\x121\n" +
 	"\x14throttled_handshakes\x18\x01 \x01(\x04R\x13throttledHandshakes\x12+\n" +
 	"\x11refused_fallbacks\x18\x02 \x01(\x04R\x10refusedFallbacks\x12\x1c\n" +
@@ -3543,11 +3603,20 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	" \x01(\x04R\x06panics\x12\x18\n" +
 	"\atripped\x18\v \x01(\bR\atripped\x12)\n" +
 	"\x10effective_levels\x18\f \x01(\tR\x0feffectiveLevels\x12:\n" +
-	"\x19applied_settings_revision\x18\r \x01(\x04R\x17appliedSettingsRevision\"[\n" +
+	"\x19applied_settings_revision\x18\r \x01(\x04R\x17appliedSettingsRevision\x12*\n" +
+	"\x11applied_rules_seq\x18\x0e \x01(\x04R\x0fappliedRulesSeq\x12!\n" +
+	"\frules_active\x18\x0f \x01(\rR\vrulesActive\x12%\n" +
+	"\x0erules_rejected\x18\x10 \x01(\x04R\rrulesRejected\x12#\n" +
+	"\rbreaker_trips\x18\x11 \x01(\x04R\fbreakerTrips\x12\x1d\n" +
+	"\n" +
+	"rule_drops\x18\x12 \x01(\x04R\truleDrops\x12&\n" +
+	"\x0fwould_rule_drop\x18\x13 \x01(\x04R\rwouldRuleDrop\"z\n" +
 	"\fDefenseRules\x12\x16\n" +
 	"\x06bundle\x18\x01 \x01(\fR\x06bundle\x12\x1c\n" +
 	"\tsignature\x18\x02 \x01(\fR\tsignature\x12\x15\n" +
-	"\x06key_id\x18\x03 \x01(\tR\x05keyId\"\xa1\x01\n" +
+	"\x06key_id\x18\x03 \x01(\tR\x05keyId\x12\x1d\n" +
+	"\n" +
+	"public_key\x18\x04 \x01(\fR\tpublicKey\"\xa1\x01\n" +
 	"\x0fDefenseSettings\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\x04R\brevision\x12\x12\n" +
 	"\x04mode\x18\x02 \x01(\tR\x04mode\x12\x16\n" +

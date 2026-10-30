@@ -111,6 +111,8 @@ const (
 	EventUpgrade
 	// EventDefenseSettings：面板下发防御层的开关设置；只有 Welcome 协商了 defense_v1 的流才该收到。
 	EventDefenseSettings
+	// EventDefenseRules：面板下发防御规则包（L4/L5）；只有 Welcome 协商了 defense_v1 的流才该收到。
+	EventDefenseRules
 )
 
 // Event 是会话交给编排层的一条消息，按 Kind 只有对应字段有值。
@@ -124,6 +126,8 @@ type Event struct {
 	Upgrade *nodev1.Upgrade
 	// DefenseSettings 是 EventDefenseSettings 的开关设置。
 	DefenseSettings *nodev1.DefenseSettings
+	// DefenseRules 是 EventDefenseRules 的规则包。
+	DefenseRules *nodev1.DefenseRules
 	// HelloUpgrade 是 EventWelcome 时这条流的 Hello 里带的 last_upgrade（没带就是 nil，编排层据此删结果文件）。
 	HelloUpgrade *nodev1.UpgradeReport
 	// ReportID 是 EventTrafficAck 确认的 report_id。

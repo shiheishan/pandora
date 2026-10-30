@@ -107,6 +107,17 @@ const serverSchema = z.object({
   effective_levels: z.string(),
   /** 节点已应用的开关修订号；0 = 还没应用过 */
   applied_revision: z.number().int(),
+  /** 节点已应用的规则包序号；0 = 还没收到过规则包 */
+  rules_seq: z.number().int(),
+  /** 节点上此刻有效的规则数（所有面板合计） */
+  rules_active: z.number().int(),
+  /** 节点拒收规则包的累计次数（验签失败、断路器、格式不对） */
+  rules_rejected: z.number().int(),
+  breaker_trips: z.number().int(),
+  /** 因规则丢弃的连接数 */
+  rule_drops: z.number().int(),
+  /** 仅观察时「本来会丢」的连接数 */
+  would_rule_drop: z.number().int(),
 })
 export type DefenseServer = z.output<typeof serverSchema>
 
@@ -189,3 +200,87 @@ export const exemptionsResponse = z.object({
   infra: z.array(z.string()),
 })
 export type ExemptionList = z.output<typeof exemptionsResponse>
+
+// ---------------------------------------------------------------------------
+// 拦截规则与策略（node/handler/defense_rules.go：defenseRulesResponse）
+// ---------------------------------------------------------------------------
+export const RULE_STATUSES = ['pending', 'active', 'revoked', 'expired'] as const
+export type RuleStatus = (typeof RULE_STATUSES)[number]
+
+export const ruleSchema = z.object({
+  id: z.number().int(),
+  /** IPv4 单地址写 /32，IPv6 来源写 /64 */
+  prefix: z.string(),
+  /** 4 = 临时丢弃，5 = 长期封禁 */
+  level: z.union([z.literal(4), z.literal(5)]),
+  /** 原因编号：1 手工、2 画像评分、3 国内机房策略、4 重犯升级 */
+  reason: z.number().int(),
+  origin: z.enum(['manual', 'auto']),
+  status: z.enum(RULE_STATUSES),
+  note: z.string(),
+  /** 自动规则带画像里分数最高的几项；手工规则为空 */
+  evidence: z.array(evidenceSchema),
+  /** 这个来源 30 天内被封的次数（含这次） */
+  strikes: z.number().int(),
+  ttl_seconds: z.number().int(),
+  created_at: z.string(),
+  expires_at: z.string(),
+  activated_at: z.string().nullable(),
+  confirmed_at: z.string().nullable(),
+  revoked_at: z.string().nullable(),
+})
+export type DefenseRule = z.output<typeof ruleSchema>
+
+const bundleSchema = z.object({
+  seq: z.number().int(),
+  key_id: z.string(),
+  issued_at: z.string(),
+  rules: z.number().int(),
+  manual: z.number().int(),
+  auto: z.number().int(),
+  policy: z.number().int(),
+  /** 编译时因为与豁免重叠等原因没下发的条数 */
+  skipped: z.number().int(),
+  policy_mode: z.enum(DEFENSE_MODES),
+  notes: z.array(z.string()),
+})
+export type RulesBundle = z.output<typeof bundleSchema>
+
+export const policySchema = z.object({
+  key: z.string(),
+  mode: z.enum(DEFENSE_MODES),
+  revision: z.number().int(),
+  note: z.string(),
+  updated_at: z.string(),
+  /** ASN 数据集是否已加载（没加载时策略展开不出前缀） */
+  intel_loaded: z.boolean(),
+  /** 能不能切到「强制执行」：观察满 30 天且认证成功过的国内机房来源都已豁免 */
+  gate_ok: z.boolean(),
+  gate_reasons: z.array(z.string()),
+})
+export type DefensePolicy = z.output<typeof policySchema>
+
+const rulesNodeSchema = z.object({
+  server_id: z.string(),
+  name: z.string(),
+  reported_at: z.string(),
+  rules_seq: z.number().int(),
+  rules_active: z.number().int(),
+  rules_rejected: z.number().int(),
+  breaker_trips: z.number().int(),
+  rule_drops: z.number().int(),
+  would_rule_drop: z.number().int(),
+})
+export type RulesNode = z.output<typeof rulesNodeSchema>
+
+export const rulesResponse = z.object({
+  /** false = 主密钥封存器没装配，规则能管理但不能签发 */
+  signer_ready: z.boolean(),
+  /** null = 还没签发过规则包 */
+  bundle: bundleSchema.nullable(),
+  policy: policySchema,
+  pending: z.number().int(),
+  rules: z.array(ruleSchema),
+  nodes: z.array(rulesNodeSchema),
+})
+export type RulesOverview = z.output<typeof rulesResponse>

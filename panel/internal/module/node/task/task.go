@@ -31,6 +31,12 @@ const TypeUpgradeWatch = "node:upgrade_watch"
 // TypeIPIntelRefresh 是 IP 情报（ASN 表）刷新任务类型：条件请求数据源，源没变就几乎没开销。
 const TypeIPIntelRefresh = "node:ipintel_refresh"
 
+// TypeDefensePublish 是防御规则包的编译与签发任务类型：到期规则清扫、内容有变或满 6 小时就重新签发，没变几乎没开销。
+const TypeDefensePublish = "node:defense_publish"
+
+// TypeDefenseDecide 是防御决策引擎任务类型：对近期活跃的可疑来源做画像并自动建 L4 规则、提议 L5。
+const TypeDefenseDecide = "node:defense_decide"
+
 const (
 	purgeBatch = 5000
 	maxBatches = 200
@@ -49,6 +55,10 @@ type Service interface {
 	WatchUpgrades(ctx context.Context) (int, error)
 	// RefreshIPIntel：拉一次 ASN 数据源并在合格时替换生效版；返回是否换了数据。守卫拒绝、网络错误都返回错误，旧数据不动。
 	RefreshIPIntel(ctx context.Context) (bool, error)
+	// PublishDefenseRules：编译并（需要时）签发规则包。签名密钥不可用、读豁免失败都返回错误，旧包不动。
+	PublishDefenseRules(ctx context.Context) (service.PublishResult, error)
+	// DecideDefense：跑一轮决策引擎。
+	DecideDefense(ctx context.Context) (service.DecideResult, error)
 }
 
 // Module 注册 node 相关的 asynq 任务与定时调度。
@@ -70,6 +80,8 @@ func (m *Module) Register(mux *asynq.ServeMux) {
 	mux.HandleFunc(TypeECHPurge, m.echPurge)
 	mux.HandleFunc(TypeUpgradeWatch, m.upgradeWatch)
 	mux.HandleFunc(TypeIPIntelRefresh, m.ipIntelRefresh)
+	mux.HandleFunc(TypeDefensePublish, m.defensePublish)
+	mux.HandleFunc(TypeDefenseDecide, m.defenseDecide)
 }
 
 // Periodic 声明节点数据保留期清理（每天凌晨）、strict 设备判定（每分钟）、节点流量重置（每 5 分钟）、过期 ECH 密钥清理（每小时）与在线升级超时巡检（每分钟）。
@@ -133,6 +145,26 @@ func (m *Module) Periodic() []jobs.Periodic {
 				asynq.MaxRetry(0),
 				asynq.Timeout(5 * time.Minute),
 				asynq.Unique(50 * time.Minute),
+			},
+		},
+		{
+			Cronspec: "@every 1m",
+			Type:     TypeDefensePublish,
+			Opts: []asynq.Option{
+				asynq.Queue("low"),
+				asynq.MaxRetry(0),
+				asynq.Timeout(2 * time.Minute),
+				asynq.Unique(50 * time.Second),
+			},
+		},
+		{
+			Cronspec: "@every 5m",
+			Type:     TypeDefenseDecide,
+			Opts: []asynq.Option{
+				asynq.Queue("low"),
+				asynq.MaxRetry(0),
+				asynq.Timeout(2 * time.Minute),
+				asynq.Unique(4 * time.Minute),
 			},
 		},
 	}
@@ -206,6 +238,30 @@ func (m *Module) upgradeWatch(ctx context.Context, _ *asynq.Task) error {
 func (m *Module) ipIntelRefresh(ctx context.Context, _ *asynq.Task) error {
 	if _, err := m.svc.RefreshIPIntel(ctx); err != nil {
 		return fmt.Errorf("IP 情报数据刷新: %w", err)
+	}
+	return nil
+}
+
+// defensePublish 编译并签发规则包；签发了新包才记一条信息日志，出错包装返回（MaxRetry 0，下一分钟再来）。
+func (m *Module) defensePublish(ctx context.Context, _ *asynq.Task) error {
+	res, err := m.svc.PublishDefenseRules(ctx)
+	if err != nil {
+		return fmt.Errorf("防御规则包签发: %w", err)
+	}
+	if res.Changed {
+		plog.From(ctx).Info("defense rules published", zap.Int64("seq", res.Seq), zap.Int("rules", res.Rules))
+	}
+	return nil
+}
+
+// defenseDecide 跑一轮决策引擎；出错包装返回，有新建或提议时记一条信息日志。
+func (m *Module) defenseDecide(ctx context.Context, _ *asynq.Task) error {
+	res, err := m.svc.DecideDefense(ctx)
+	if err != nil {
+		return fmt.Errorf("防御决策: %w", err)
+	}
+	if res.Blocked > 0 || res.Proposed > 0 {
+		plog.From(ctx).Info("defense decisions", zap.Int("blocked", res.Blocked), zap.Int("proposed", res.Proposed), zap.Int("exempt", res.Exempt), zap.Int("capped", res.Capped))
 	}
 	return nil
 }

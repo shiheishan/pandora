@@ -68,3 +68,67 @@ func (s *Session) pushDefense(cur DefenseSettings) {
 	s.defenseSent = max(s.defenseSent, cur.Revision)
 	s.mu.Unlock()
 }
+
+// DefenseRulesBackend 是 SessionBackend 的可选扩展：实现了才会把签名的规则包下发给节点。
+type DefenseRulesBackend interface {
+	CurrentDefenseBundle(ctx context.Context) (DefenseBundleInfo, bool, error)
+}
+
+var _ DefenseRulesBackend = (*Service)(nil)
+
+// loadDefenseRules 读最近签发的规则包；后端没实现、还没有规则包或读库失败时 ok 为 false。
+func (m *Sessions) loadDefenseRules(ctx context.Context) (info DefenseBundleInfo, ok bool) {
+	be, isBackend := m.b.(DefenseRulesBackend)
+	if !isBackend {
+		return DefenseBundleInfo{}, false
+	}
+	info, found, err := be.CurrentDefenseBundle(ctx)
+	if err != nil {
+		plog.From(ctx).Warn("读取防御规则包失败，稍后重试", zap.Error(err))
+		return DefenseBundleInfo{}, false
+	}
+	return info, found
+}
+
+// pushRulesFromBackend 给刚建好的会话发当前规则包。
+func (s *Session) pushRulesFromBackend(ctx context.Context) {
+	if !s.defenseV1 {
+		return
+	}
+	if info, ok := s.m.loadDefenseRules(ctx); ok {
+		s.pushRules(info)
+	}
+}
+
+// pushRulesAll 给全部在线会话发当前规则包（只发协商了 defense_v1 且序号更新的）。
+func (m *Sessions) pushRulesAll(ctx context.Context, ids []uuid.UUID) {
+	info, ok := m.loadDefenseRules(ctx)
+	if !ok {
+		return
+	}
+	for _, id := range ids {
+		if s := m.get(id); s != nil {
+			s.pushRules(info)
+		}
+	}
+}
+
+// pushRules 在序号比已发的新时排一条规则包消息。会话在结束中、队列满时不发（下一轮再试）。
+func (s *Session) pushRules(info DefenseBundleInfo) {
+	if !s.defenseV1 {
+		return
+	}
+	s.mu.Lock()
+	if info.Seq <= s.rulesSent {
+		s.mu.Unlock()
+		return
+	}
+	s.mu.Unlock()
+	out := DefenseRulesOut{Seq: info.Seq, Bundle: info.Bundle, Signature: info.Signature, KeyID: info.KeyID, PublicKey: info.PublicKey}
+	if !s.enqueue(Outbound{Kind: OutDefenseRules, Rules: out}) {
+		return
+	}
+	s.mu.Lock()
+	s.rulesSent = max(s.rulesSent, info.Seq)
+	s.mu.Unlock()
+}

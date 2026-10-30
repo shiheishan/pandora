@@ -40,6 +40,15 @@ type DefenseStats struct {
 	EffectiveLevels string
 	// AppliedSettingsRevision 是节点已应用的该面板设置修订号，0 表示还没收到过。
 	AppliedSettingsRevision uint64
+
+	// 规则包状态：该面板已应用的最新 seq（0 = 还没有）、本进程所有面板合计的有效规则数、被拒收的包数（含断路器拦下的）、断路器拦下的包数。
+	AppliedRulesSeq uint64
+	RulesActive     uint32
+	RulesRejected   uint64
+	BreakerTrips    uint64
+	// RuleDrops 是 L4/L5 在 accept 后丢弃的连接数；WouldRuleDrop 是 monitor 状态下「本来会丢」的次数。
+	RuleDrops     uint64
+	WouldRuleDrop uint64
 }
 
 // DefenseWindow 是 DrainDefenseWindow 一次取出的内容。
@@ -72,4 +81,26 @@ type PanelDefenseSettings struct {
 // 设置有任何一项不合法就整份拒绝并返回错误，原有设置保持不变。
 type DefenseController interface {
 	ApplyPanelDefense(consumer string, s PanelDefenseSettings) error
+}
+
+// PanelDefenseRules 是面板下发的一份规则包（DefenseRules）：Bundle 与 Signature 见 nodeapi/defrules，PublicKey 在第一次收到时钉住。
+type PanelDefenseRules struct {
+	Bundle    []byte
+	Signature []byte
+	KeyID     string
+	PublicKey []byte
+}
+
+// RulesResult 是一次应用成功的结果。
+type RulesResult struct {
+	Seq     uint64
+	Rules   int
+	Added   int
+	Removed int
+}
+
+// DefenseRuleController 由带防御层的内核实现：把某个面板的规则包验签、过断路器、原子换表。
+// 任何一步失败都返回错误并保持旧表不变；seq 不比当前新的重发返回 defrules.ErrStale。
+type DefenseRuleController interface {
+	ApplyPanelRules(consumer string, r PanelDefenseRules) (RulesResult, error)
 }

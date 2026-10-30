@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"os"
 	"sync/atomic"
 	"time"
@@ -77,6 +78,9 @@ type DefenseConfig struct {
 	MaxTarpitTotal int
 	MaxTarpitPer   int
 	TarpitDelay    time.Duration
+
+	// NeverBlock 是本机配置的「永不丢弃」网段（面板地址、监控探针、自家中转等）：规则命中也放行（I11）。
+	NeverBlock []netip.Prefix
 }
 
 // DefaultDefenseConfig 是没有配置文件时的缺省，等同于已上线行为再加上 L3 monitor。
@@ -114,7 +118,11 @@ type defenseConfigFile struct {
 		MaxTarpitPer   int `json:"max_tarpit_per_source"`
 		TarpitDelayMS  int `json:"tarpit_delay_ms"`
 	} `json:"limits"`
+	NeverBlock []string `json:"never_block"`
 }
+
+// maxNeverBlock 是 never_block 的条数上限。
+const maxNeverBlock = 256
 
 var levelKeys = map[string]int{"L2": LevelL2, "L3": LevelL3, "L4": LevelL4, "L5": LevelL5}
 
@@ -171,6 +179,21 @@ func ParseDefenseConfig(data []byte) (DefenseConfig, error) {
 			return DefenseConfig{}, fmt.Errorf("defense config: limits.tarpit_delay_ms %d out of range [100, 30000]", v)
 		}
 		c.TarpitDelay = time.Duration(v) * time.Millisecond
+	}
+	if len(f.NeverBlock) > maxNeverBlock {
+		return DefenseConfig{}, fmt.Errorf("defense config: never_block 最多 %d 条", maxNeverBlock)
+	}
+	for _, raw := range f.NeverBlock {
+		p, err := netip.ParsePrefix(raw)
+		if err != nil {
+			if a, aerr := netip.ParseAddr(raw); aerr == nil {
+				p, err = netip.PrefixFrom(a, a.BitLen()), nil
+			}
+		}
+		if err != nil {
+			return DefenseConfig{}, fmt.Errorf("defense config: never_block %q 不是合法的地址或网段", raw)
+		}
+		c.NeverBlock = append(c.NeverBlock, p.Masked())
 	}
 	return c, nil
 }

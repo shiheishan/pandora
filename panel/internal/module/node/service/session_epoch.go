@@ -192,6 +192,7 @@ func (m *Sessions) round(ctx context.Context, users, config bool) (failUsers, fa
 	}
 	if config {
 		m.pushDefenseAll(ctx, ids)
+		m.pushRulesAll(ctx, ids)
 	}
 	if users {
 		seq := m.seq.Add(1)

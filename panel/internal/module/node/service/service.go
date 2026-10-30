@@ -82,6 +82,9 @@ type Service struct {
 	// logins 是面板侧的登录佐证（defense_profile.go 的 UseLoginCorroboration）
 	logins LoginCorroboration
 
+	// defSigner 是规则包的签名密钥缓存（defense_sign.go），零值可用
+	defSigner defenseSignerCache
+
 	// rt 实时推送（realtime.go 的 UseRealtime）；nil 时不推
 	rt *realtime.Publisher
 

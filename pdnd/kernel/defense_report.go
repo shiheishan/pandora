@@ -138,6 +138,7 @@ func (g *sourceGuard) stats(consumer string) core.DefenseStats {
 		s.mu.Unlock()
 	}
 	cfg := CurrentDefenseConfig()
+	ruleSeq, ruleActive := ruleStats(consumer)
 	return core.DefenseStats{
 		ThrottledHandshakes: uint64(g.throttledHandshakes.Load()),
 		RefusedFallbacks:    uint64(g.refusedFallbacks.Load()),
@@ -153,6 +154,13 @@ func (g *sourceGuard) stats(consumer string) core.DefenseStats {
 
 		EffectiveLevels:         effectiveLevelsString(cfg),
 		AppliedSettingsRevision: panelDefenseRevision(consumer),
+
+		AppliedRulesSeq: ruleSeq,
+		RulesActive:     ruleActive,
+		RulesRejected:   rulesRejected.Load(),
+		BreakerTrips:    ruleBreakerTrips.Load(),
+		RuleDrops:       ruleDrops.Load(),
+		WouldRuleDrop:   wouldRuleDrop.Load(),
 	}
 }
 

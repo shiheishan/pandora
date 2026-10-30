@@ -74,6 +74,10 @@ func runAcceptLoopWith(done <-chan struct{}, accept func() (net.Conn, error), ha
 		conn, err := accept()
 		if err == nil {
 			backoff.reset()
+			if denyBySourceRules(conn) {
+				_ = conn.Close()
+				continue
+			}
 			guardConnHandler(conn, handle)
 			continue
 		}

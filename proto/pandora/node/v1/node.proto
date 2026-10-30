@@ -469,14 +469,25 @@ message DefenseStats {
   string effective_levels = 12;
   // 节点已应用的面板设置修订号；0 表示还没收到过。
   uint64 applied_settings_revision = 13;
+  // 规则包（DefenseRules）的应用状态：已应用的最新 seq（0 = 还没有）、当前有效规则数、被拒收的包数（验签、格式、断路器、条数）、
+  // 断路器拦下的包数（已含在被拒收里）。
+  uint64 applied_rules_seq = 14;
+  uint32 rules_active = 15;
+  uint64 rules_rejected = 16;
+  uint64 breaker_trips = 17;
+  // L4/L5 在 accept 后丢弃的连接数，与 monitor 状态下「本来会丢」的次数。
+  uint64 rule_drops = 18;
+  uint64 would_rule_drop = 19;
 }
 
-// DefenseRules 是面板下发的防御规则包。内容、签名与校验在规则功能里定义；
-// 这里先占住字段，节点在那之前收到也忽略。
+// DefenseRules 是面板下发的防御规则包。bundle 的线格式见 nodeapi/defrules（版本、条数与字节上限、每条规则带 TTL、尾部 SHA-256）；
+// signature 是面板 Ed25519 私钥对「域前缀 + bundle」的签名；key_id 是公钥的短标识。
+// public_key 是签名公钥：节点第一次收到某个面板的规则时钉住它（之后只认这把），钥匙变了要重新接入；bundle 为空表示只同步公钥。
 message DefenseRules {
   bytes bundle = 1;
   bytes signature = 2;
   string key_id = 3;
+  bytes public_key = 4;
 }
 
 // DefenseSettings 是面板后台设的防御开关（期望模式）。节点把它与本机 defense.json 取较小者再生效：

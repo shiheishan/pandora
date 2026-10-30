@@ -38,6 +38,8 @@ type Session struct {
 	// defenseV1 是建流时协商出的 defense_v1（会话期间不变）；defenseSent 是已发给节点的开关修订号（持 mu 读写）。
 	defenseV1   bool
 	defenseSent int64
+	// rulesSent 是已发给节点的规则包序号（持 mu 读写）。
+	rulesSent int64
 
 	mu sync.Mutex
 	// dnsWarned 记着已就哪份配置警告过「节点端不含所选托管商」（节点 id → 摘要）

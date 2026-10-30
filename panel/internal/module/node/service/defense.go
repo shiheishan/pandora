@@ -59,6 +59,10 @@ type DefenseStats struct {
 	// EffectiveLevels 是节点上各级实际生效的状态；AppliedSettingsRevision 是节点已应用的开关修订号。
 	EffectiveLevels         string
 	AppliedSettingsRevision uint64
+	// 规则包状态：已应用的规则包序号、有效规则数、被拒收次数、断路器触发次数、丢弃与「本来会丢」的连接数。
+	AppliedRulesSeq                                       uint64
+	RulesActive                                           uint32
+	RulesRejected, BreakerTrips, RuleDrops, WouldRuleDrop uint64
 }
 
 // DefenseReport 是一份防御上报。
@@ -107,6 +111,8 @@ func (s *Service) IngestDefense(ctx context.Context, serverID uuid.UUID, r Defen
 			WouldDegrade: clampI64(st.WouldDegrade), WouldTarpit: clampI64(st.WouldTarpit), DegradedEvents: clampI64(st.DegradedEvents),
 			Panics: clampI64(st.Panics), Tripped: st.Tripped, DroppedBuckets: clampI64(r.DroppedBuckets),
 			EffectiveLevels: clipString(st.EffectiveLevels, 96), AppliedRevision: clampI64(st.AppliedSettingsRevision),
+			RulesSeq: clampI64(st.AppliedRulesSeq), RulesActive: int32(min(st.RulesActive, 1<<30)), RulesRejected: clampI64(st.RulesRejected),
+			BreakerTrips: clampI64(st.BreakerTrips), RuleDrops: clampI64(st.RuleDrops), WouldRuleDrop: clampI64(st.WouldRuleDrop),
 		})
 	})
 }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/aegispanel/aegis/internal/module/node/service"
+	"github.com/aegispanel/aegis/internal/pkg/jobs"
 	"github.com/hibiken/asynq"
 )
 
@@ -39,6 +40,24 @@ type fakeSvc struct {
 
 	intelRefreshes int
 	intelErr       error
+
+	publishes  int
+	publishRet service.PublishResult
+	publishErr error
+
+	decides   int
+	decideRet service.DecideResult
+	decideErr error
+}
+
+func (f *fakeSvc) PublishDefenseRules(_ context.Context) (service.PublishResult, error) {
+	f.publishes++
+	return f.publishRet, f.publishErr
+}
+
+func (f *fakeSvc) DecideDefense(_ context.Context) (service.DecideResult, error) {
+	f.decides++
+	return f.decideRet, f.decideErr
 }
 
 func (f *fakeSvc) RefreshIPIntel(_ context.Context) (bool, error) {
@@ -106,8 +125,8 @@ func optsOf(p []asynq.Option) (queue string, retry int, unique, timeout time.Dur
 
 func TestPeriodicSchedule(t *testing.T) {
 	ps := New(&fakeSvc{}).Periodic()
-	if len(ps) != 6 {
-		t.Fatalf("periodic: got %d want 6", len(ps))
+	if len(ps) != 8 {
+		t.Fatalf("periodic: got %d want 8", len(ps))
 	}
 	e := ps[0]
 	if e.Type != TypeRetention || e.Cronspec != "44 3 * * *" {
@@ -346,4 +365,52 @@ func TestUpgradeWatchErrorWrapped(t *testing.T) {
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("errors.Is: %v", err)
 	}
+}
+
+func TestDefensePeriodicsAndHandlers(t *testing.T) {
+	ps := New(&fakeSvc{}).Periodic()
+	find := func(typ string) jobs.Periodic {
+		for _, p := range ps {
+			if p.Type == typ {
+				return p
+			}
+		}
+		t.Fatalf("没有 %s 的定时声明", typ)
+		return jobs.Periodic{}
+	}
+	pub, dec := find(TypeDefensePublish), find(TypeDefenseDecide)
+	if pub.Cronspec != "@every 1m" || dec.Cronspec != "@every 5m" {
+		t.Fatalf("频率：%q %q", pub.Cronspec, dec.Cronspec)
+	}
+	for _, p := range []jobs.Periodic{pub, dec} {
+		queue, retry, unique, timeout := optsOf(p.Opts)
+		if queue != "low" || retry != 0 || unique <= 0 || unique >= timeoutCeiling(p.Cronspec) || timeout != 2*time.Minute {
+			t.Fatalf("%s opts: queue=%q retry=%d unique=%v timeout=%v", p.Type, queue, retry, unique, timeout)
+		}
+	}
+
+	fp := &fakeSvc{publishRet: service.PublishResult{Seq: 3, Rules: 2, Changed: true}, decideRet: service.DecideResult{Blocked: 1}}
+	mod := New(fp)
+	if err := mod.defensePublish(context.Background(), asynq.NewTask(TypeDefensePublish, nil)); err != nil || fp.publishes != 1 {
+		t.Fatalf("publish: err=%v calls=%d", err, fp.publishes)
+	}
+	if err := mod.defenseDecide(context.Background(), asynq.NewTask(TypeDefenseDecide, nil)); err != nil || fp.decides != 1 {
+		t.Fatalf("decide: err=%v calls=%d", err, fp.decides)
+	}
+	sentinel := errors.New("boom")
+	fp = &fakeSvc{publishErr: sentinel, decideErr: sentinel}
+	if err := New(fp).defensePublish(context.Background(), asynq.NewTask(TypeDefensePublish, nil)); !errors.Is(err, sentinel) {
+		t.Fatalf("publish 错误应原样包装返回：%v", err)
+	}
+	if err := New(fp).defenseDecide(context.Background(), asynq.NewTask(TypeDefenseDecide, nil)); !errors.Is(err, sentinel) {
+		t.Fatalf("decide 错误应原样包装返回：%v", err)
+	}
+}
+
+// timeoutCeiling 是定时任务去重窗口的上限：不能超过一个周期。
+func timeoutCeiling(cron string) time.Duration {
+	if cron == "@every 5m" {
+		return 5 * time.Minute
+	}
+	return time.Minute
 }

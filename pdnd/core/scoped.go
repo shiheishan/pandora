@@ -152,3 +152,14 @@ func (s *ScopedCore) ApplyPanelDefense(consumer string, settings PanelDefenseSet
 	}
 	return dc.ApplyPanelDefense(s.prefix+consumer, settings)
 }
+
+var _ DefenseRuleController = (*ScopedCore)(nil)
+
+// ApplyPanelRules 把本面板的规则包应用到共享内核；规则表按面板分开存（取数方名带面板前缀）。内核没有防御层时什么都不做。
+func (s *ScopedCore) ApplyPanelRules(consumer string, r PanelDefenseRules) (RulesResult, error) {
+	dc, ok := s.inner.(DefenseRuleController)
+	if !ok {
+		return RulesResult{}, nil
+	}
+	return dc.ApplyPanelRules(s.prefix+consumer, r)
+}

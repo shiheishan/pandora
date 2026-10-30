@@ -164,6 +164,8 @@ func defenseFromProto(d *nodev1.DefenseReport) service.DefenseReport {
 			DegradedEvents: st.GetDegradedEvents(), Panics: st.GetPanics(), TrackedSources: st.GetTrackedSources(),
 			Mode: st.GetMode(), Tripped: st.GetTripped(),
 			EffectiveLevels: st.GetEffectiveLevels(), AppliedSettingsRevision: st.GetAppliedSettingsRevision(),
+			AppliedRulesSeq: st.GetAppliedRulesSeq(), RulesActive: st.GetRulesActive(), RulesRejected: st.GetRulesRejected(),
+			BreakerTrips: st.GetBreakerTrips(), RuleDrops: st.GetRuleDrops(), WouldRuleDrop: st.GetWouldRuleDrop(),
 		}
 	}
 	// 桶数超限的整份交给 service 拒收（长度要原样带过去），所以这里不截断。
@@ -303,6 +305,11 @@ func outboundToProto(o service.Outbound) []*nodev1.SessionResponse {
 			PushIntervalSec:      uint32(w.PushInterval.Seconds()),
 			HeartbeatIntervalSec: uint32(w.HeartbeatInterval.Seconds()),
 			ServerTimeUnixMs:     w.ServerTime.UnixMilli(),
+		}}}}
+	case service.OutDefenseRules:
+		r := o.Rules
+		return []*nodev1.SessionResponse{{Body: &nodev1.SessionResponse_DefenseRules{DefenseRules: &nodev1.DefenseRules{
+			Bundle: r.Bundle, Signature: r.Signature, KeyId: r.KeyID, PublicKey: r.PublicKey,
 		}}}}
 	case service.OutDefenseSettings:
 		d := o.Defense

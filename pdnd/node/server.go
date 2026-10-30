@@ -245,6 +245,8 @@ func (s *Server) handleEvent(ev panel.Event) {
 		s.onTrafficAck(ev.ReportID)
 	case panel.EventDefenseSettings:
 		s.onDefenseSettings(ev.DefenseSettings)
+	case panel.EventDefenseRules:
+		s.onDefenseRules(ev.DefenseRules)
 	case panel.EventDisconnected:
 		s.connected = false
 		s.upgradeNegotiated = false

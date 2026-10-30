@@ -110,6 +110,7 @@ const (
 	OutTombstone
 	OutUpgrade
 	OutDefenseSettings
+	OutDefenseRules
 )
 
 // Welcome 是对 Hello 的应答。
@@ -155,4 +156,15 @@ type Outbound struct {
 	Upgrade UpgradeCommand
 	// OutDefenseSettings
 	Defense DefenseSettings
+	// OutDefenseRules
+	Rules DefenseRulesOut
+}
+
+// DefenseRulesOut 是发给节点的签名规则包（整包快照）。公钥每次都带，节点第一次收到时钉住。
+type DefenseRulesOut struct {
+	Seq       int64
+	Bundle    []byte
+	Signature []byte
+	KeyID     string
+	PublicKey []byte
 }

@@ -3,9 +3,11 @@ package node
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"slices"
 	"time"
 
+	"github.com/aegispanel/nodeapi/defrules"
 	nodev1 "github.com/aegispanel/nodeapi/pandora/node/v1"
 
 	"github.com/aegispanel/nodeagent/core"
@@ -148,6 +150,13 @@ func statsToProto(st core.DefenseStats) *nodev1.DefenseStats {
 
 		EffectiveLevels:         st.EffectiveLevels,
 		AppliedSettingsRevision: st.AppliedSettingsRevision,
+
+		AppliedRulesSeq: st.AppliedRulesSeq,
+		RulesActive:     st.RulesActive,
+		RulesRejected:   st.RulesRejected,
+		BreakerTrips:    st.BreakerTrips,
+		RuleDrops:       st.RuleDrops,
+		WouldRuleDrop:   st.WouldRuleDrop,
 	}
 }
 
@@ -171,4 +180,29 @@ func (s *Server) onDefenseSettings(d *nodev1.DefenseSettings) {
 	}
 	s.log.Info("已应用面板的防御开关", "revision", d.GetRevision(), "总开关", d.GetMode(),
 		"L2", d.GetLevel2(), "L3", d.GetLevel3(), "L4", d.GetLevel4(), "L5", d.GetLevel5())
+}
+
+// onDefenseRules 把面板下发的规则包交给内核：验签、断路器、换表都在内核里。没协商 defense_v1 的流上收到的忽略；
+// 任何失败只记日志，旧规则保持不变（节点不因为面板发来坏数据而改变行为）。seq 不新的重发只记调试日志。
+func (s *Server) onDefenseRules(d *nodev1.DefenseRules) {
+	if !s.defenseNegotiated || d == nil {
+		return
+	}
+	dc, ok := s.kernel.(core.DefenseRuleController)
+	if !ok {
+		return
+	}
+	res, err := dc.ApplyPanelRules(s.serverID, core.PanelDefenseRules{
+		Bundle: d.GetBundle(), Signature: d.GetSignature(), KeyID: d.GetKeyId(), PublicKey: d.GetPublicKey(),
+	})
+	switch {
+	case errors.Is(err, defrules.ErrStale):
+		s.log.Debug("规则包不比当前的新，已忽略", "key_id", d.GetKeyId())
+	case errors.Is(err, defrules.ErrNeedSnapshot):
+		s.log.Warn("规则增量与当前版本对不上，等面板发快照", "key_id", d.GetKeyId())
+	case err != nil:
+		s.log.Warn("面板下发的规则包被拒收，旧规则保持不变", "key_id", d.GetKeyId(), "err", err)
+	case len(d.GetBundle()) > 0:
+		s.log.Info("已应用面板的防御规则", "seq", res.Seq, "规则数", res.Rules, "新增", res.Added, "删除", res.Removed)
+	}
 }
