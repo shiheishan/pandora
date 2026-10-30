@@ -175,6 +175,65 @@ pandora_address_count() {
 # drop-in，只调大不调小：机器上已有更大的值按原值写回。conntrack 模块晚于
 # systemd-sysctl 加载时，udev 会对 net.netfilter 前缀再应用一次 sysctl.d；
 # hashsize 只能走模块参数，另写一份 modprobe.d。
+# 网络质量参数（拥塞控制、缓冲上限等）见 pandora_tune_network。
+
+# 取一个 sysctl 的当前值；键不存在或容器里 /proc/sys 只读时读不到，返回空串。
+pandora_sysctl_get() {
+  sysctl -n "$1" 2>/dev/null || true
+}
+
+# 三段式「最小 缺省 最大」的 sysctl：只把最大值放大到 want，已经更大的原值写回。读不到就跳过。
+pandora_raise_tcp_mem_max() {
+  local key="$1" want="$2" file="$3" cur min def max
+  cur="$(pandora_sysctl_get "$key")"
+  read -r min def max <<<"$cur" || true
+  case "${min}${def}${max}" in ''|*[!0-9]*) return 0 ;; esac
+  [[ -n "$max" ]] || return 0
+  if (( max < want )); then max="$want"; fi
+  echo "$key = $min $def $max" >> "$file"
+}
+
+# 网络质量参数，追加进 drop-in（$1）。跨境线路延迟高、有丢包，节点往外发数据的一侧最吃这几项：
+#   - 拥塞控制 bbr（配 fq）：按带宽与时延估计发送速率，丢包不会把窗口砍半。只在内核支持
+#     （必要时先加载 tcp_bbr 模块）、且当前还是发行版缺省的 cubic / reno 时才改；管理员自己选了
+#     别的（bbr2、hybla、cake 队列等）一律不动；
+#   - tcp_slow_start_after_idle = 0：长连接空闲后不退回慢启动（代理的突发流量最常碰上）；
+#   - tcp_mtu_probing 至少 1：路径 MTU 黑洞（隧道、PPPoE 链路）时自己探测；
+#   - TCP 收发缓冲上限 16MB：时延 260ms 时缺省 4MB 的发送上限把单连接速度卡在约 15MB/s。
+#     只放大上限（缓冲仍按需自动增长，受 tcp_mem 约束），已经更大的保持原值。
+# 都是只开不关；读不到（容器、只读 /proc/sys）就跳过，不报错。
+pandora_tune_network() {
+  local file="$1" avail cur qdisc probing
+  cur="$(pandora_sysctl_get net.ipv4.tcp_congestion_control)"
+  case "$cur" in
+    cubic|reno|bbr)
+      avail="$(pandora_sysctl_get net.ipv4.tcp_available_congestion_control)"
+      if [[ " $avail " != *" bbr "* ]] && command -v modprobe >/dev/null 2>&1; then
+        modprobe tcp_bbr >/dev/null 2>&1 || true
+        avail="$(pandora_sysctl_get net.ipv4.tcp_available_congestion_control)"
+      fi
+      if [[ " $avail " == *" bbr "* ]]; then
+        echo "net.ipv4.tcp_congestion_control = bbr" >> "$file"
+        qdisc="$(pandora_sysctl_get net.core.default_qdisc)"
+        case "$qdisc" in
+          pfifo_fast|pfifo|bfifo|fq_codel) echo "net.core.default_qdisc = fq" >> "$file" ;;
+        esac
+      fi
+      ;;
+  esac
+  if [[ -n "$(pandora_sysctl_get net.ipv4.tcp_slow_start_after_idle)" ]]; then
+    echo "net.ipv4.tcp_slow_start_after_idle = 0" >> "$file"
+  fi
+  probing="$(pandora_sysctl_get net.ipv4.tcp_mtu_probing)"
+  case "$probing" in
+    ''|*[!0-9]*) ;;
+    0) echo "net.ipv4.tcp_mtu_probing = 1" >> "$file" ;;
+    *) echo "net.ipv4.tcp_mtu_probing = $probing" >> "$file" ;;
+  esac
+  pandora_raise_tcp_mem_max net.ipv4.tcp_rmem 16777216 "$file"
+  pandora_raise_tcp_mem_max net.ipv4.tcp_wmem 16777216 "$file"
+}
+
 pandora_tune_sysctl() {
   SYSCTL_DIR="${PANDORA_SYSCTL_DIR:-/etc/sysctl.d}"
   MODPROBE_DIR="${PANDORA_MODPROBE_DIR:-/etc/modprobe.d}"
@@ -207,6 +266,7 @@ pandora_tune_sysctl() {
   echo "net.ipv4.ip_local_port_range = $low $high" >> "${DROPIN}.new"
   # tcp_tw_reuse：1 是对外连接也复用；默认 2 只管回环。
   echo "net.ipv4.tcp_tw_reuse = 1" >> "${DROPIN}.new"
+  pandora_tune_network "${DROPIN}.new"
   chmod 0644 "${DROPIN}.new"
   mv -f "${DROPIN}.new" "$DROPIN"
   hashsize=131072

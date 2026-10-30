@@ -385,6 +385,179 @@ echo "$*" >> "` + applied + `"
 	}
 }
 
+// writeNetworkStubs 造桩 sysctl 与桩 modprobe。sysctl -n <键> 按 values 回，不在表里就读不到（退出 1）。
+// loadFlag 非空时：桩 modprobe 一跑就建这个标志文件，此后桩 sysctl 报告的可用拥塞控制里才多出 bbr
+// （模拟「模块还没加载，modprobe 之后才有」）。modprobeLog 记下每次 modprobe 的参数。
+func writeNetworkStubs(t *testing.T, root string, values map[string]string, loadFlag string) (fakeBin, modprobeLog string) {
+	t.Helper()
+	fakeBin = filepath.Join(root, "bin")
+	if err := os.MkdirAll(fakeBin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	modprobeLog = filepath.Join(root, "modprobe.log")
+	var cases strings.Builder
+	for key, value := range values {
+		if key == "net.ipv4.tcp_available_congestion_control" && loadFlag != "" {
+			cases.WriteString("    " + key + ") printf '%s' '" + value + "'; [ -f '" + loadFlag + "' ] && printf ' bbr'; echo ;;\n")
+			continue
+		}
+		cases.WriteString("    " + key + ") printf '%s\\n' '" + value + "' ;;\n")
+	}
+	sysctl := "#!/bin/sh\nif [ \"$1\" = \"-n\" ]; then\n  case \"$2\" in\n" + cases.String() + "    *) exit 1 ;;\n  esac\n  exit 0\nfi\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(fakeBin, "sysctl"), []byte(sysctl), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	modprobe := "#!/bin/sh\necho \"$*\" >> '" + modprobeLog + "'\n"
+	if loadFlag != "" {
+		modprobe += "touch '" + loadFlag + "'\n"
+	}
+	if err := os.WriteFile(filepath.Join(fakeBin, "modprobe"), []byte(modprobe), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return fakeBin, modprobeLog
+}
+
+// 网络质量参数：拥塞控制只在发行版缺省（cubic / reno）时改成 bbr，内核没有 bbr 时先试着加载模块；
+// 管理员自己选了别的一律不动；缓冲上限只放大不缩小；读不到的键整段跳过。
+func TestInstallScriptSysctlNetworkQuality(t *testing.T) {
+	bash := bashOrSkip(t)
+	script := writeRenderedScript(t)
+	const (
+		tcpRmem6M = "4096\t131072\t6291456"
+		tcpWmem4M = "4096\t16384\t4194304"
+	)
+	cases := []struct {
+		name         string
+		values       map[string]string
+		loadFlag     bool
+		wantLines    []string
+		wantAbsent   []string
+		wantModprobe bool
+	}{
+		{
+			name: "发行版缺省全部调到位",
+			values: map[string]string{
+				"net.ipv4.tcp_available_congestion_control": "reno cubic bbr",
+				"net.ipv4.tcp_congestion_control":           "cubic",
+				"net.core.default_qdisc":                    "fq_codel",
+				"net.ipv4.tcp_slow_start_after_idle":        "1",
+				"net.ipv4.tcp_mtu_probing":                  "0",
+				"net.ipv4.tcp_rmem":                         tcpRmem6M,
+				"net.ipv4.tcp_wmem":                         tcpWmem4M,
+			},
+			wantLines: []string{
+				"net.ipv4.tcp_congestion_control = bbr",
+				"net.core.default_qdisc = fq",
+				"net.ipv4.tcp_slow_start_after_idle = 0",
+				"net.ipv4.tcp_mtu_probing = 1",
+				"net.ipv4.tcp_rmem = 4096 131072 16777216",
+				"net.ipv4.tcp_wmem = 4096 16384 16777216",
+			},
+		},
+		{
+			name: "管理员自己选的不动，更大的缓冲保持原值",
+			values: map[string]string{
+				"net.ipv4.tcp_available_congestion_control": "reno cubic bbr2",
+				"net.ipv4.tcp_congestion_control":           "bbr2",
+				"net.core.default_qdisc":                    "cake",
+				"net.ipv4.tcp_slow_start_after_idle":        "0",
+				"net.ipv4.tcp_mtu_probing":                  "2",
+				"net.ipv4.tcp_rmem":                         tcpRmem6M,
+				"net.ipv4.tcp_wmem":                         "4096\t16384\t33554432",
+			},
+			wantLines: []string{
+				"net.ipv4.tcp_slow_start_after_idle = 0",
+				"net.ipv4.tcp_mtu_probing = 2",
+				"net.ipv4.tcp_rmem = 4096 131072 16777216",
+				"net.ipv4.tcp_wmem = 4096 16384 33554432",
+			},
+			wantAbsent: []string{"net.ipv4.tcp_congestion_control", "net.core.default_qdisc"},
+		},
+		{
+			name: "已经是 bbr 加 fq：原样写回，不再动队列",
+			values: map[string]string{
+				"net.ipv4.tcp_available_congestion_control": "reno cubic bbr",
+				"net.ipv4.tcp_congestion_control":           "bbr",
+				"net.core.default_qdisc":                    "fq",
+			},
+			wantLines:  []string{"net.ipv4.tcp_congestion_control = bbr"},
+			wantAbsent: []string{"net.core.default_qdisc"},
+		},
+		{
+			name: "bbr 模块还没加载：先 modprobe 再启用",
+			values: map[string]string{
+				"net.ipv4.tcp_available_congestion_control": "reno cubic",
+				"net.ipv4.tcp_congestion_control":           "cubic",
+				"net.core.default_qdisc":                    "pfifo_fast",
+			},
+			loadFlag:     true,
+			wantLines:    []string{"net.ipv4.tcp_congestion_control = bbr", "net.core.default_qdisc = fq"},
+			wantModprobe: true,
+		},
+		{
+			name: "内核根本没有 bbr：试过加载，不写拥塞控制，其余照常",
+			values: map[string]string{
+				"net.ipv4.tcp_available_congestion_control": "reno cubic",
+				"net.ipv4.tcp_congestion_control":           "cubic",
+				"net.core.default_qdisc":                    "fq_codel",
+				"net.ipv4.tcp_mtu_probing":                  "0",
+			},
+			wantLines:    []string{"net.ipv4.tcp_mtu_probing = 1"},
+			wantAbsent:   []string{"net.ipv4.tcp_congestion_control", "net.core.default_qdisc"},
+			wantModprobe: true,
+		},
+		{
+			name:       "什么都读不到（容器）：网络质量整段跳过，原有参数照写",
+			values:     map[string]string{},
+			wantLines:  []string{"net.ipv4.tcp_tw_reuse = 1"},
+			wantAbsent: []string{"tcp_congestion_control", "default_qdisc", "tcp_slow_start_after_idle", "tcp_mtu_probing", "tcp_rmem", "tcp_wmem"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			flag := ""
+			if tc.loadFlag {
+				flag = filepath.Join(root, "bbr-loaded")
+			}
+			fakeBin, modprobeLog := writeNetworkStubs(t, root, tc.values, flag)
+			hashsize := filepath.Join(root, "hashsize")
+			if err := os.WriteFile(hashsize, []byte("2048\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			sysctlDir := filepath.Join(root, "sysctl.d")
+			out, code := runLib(t, bash, script, `pandora_tune_sysctl`, []string{
+				"PATH=" + fakeBin + ":" + os.Getenv("PATH"),
+				"PANDORA_SYSCTL_DIR=" + sysctlDir,
+				"PANDORA_MODPROBE_DIR=" + filepath.Join(root, "modprobe.d"),
+				"PANDORA_CONNTRACK_HASHSIZE_PATH=" + hashsize,
+			})
+			if code != 0 {
+				t.Fatalf("sysctl 段执行失败：%d\n%s", code, out)
+			}
+			raw, err := os.ReadFile(filepath.Join(sysctlDir, "90-pandora-native.conf"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			conf := string(raw)
+			for _, line := range tc.wantLines {
+				if !strings.Contains(conf, line+"\n") {
+					t.Fatalf("drop-in 缺少 %q：\n%s", line, conf)
+				}
+			}
+			for _, key := range tc.wantAbsent {
+				if strings.Contains(conf, key) {
+					t.Fatalf("drop-in 不该出现 %q：\n%s", key, conf)
+				}
+			}
+			logged, _ := os.ReadFile(modprobeLog)
+			if tc.wantModprobe != strings.Contains(string(logged), "tcp_bbr") {
+				t.Fatalf("modprobe 调用 = %q，期望尝试加载=%v", logged, tc.wantModprobe)
+			}
+		})
+	}
+}
+
 func heredocBody(t *testing.T, marker string) string {
 	t.Helper()
 	startTag := "<<" + marker + "\n"
