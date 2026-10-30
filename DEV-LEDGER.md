@@ -121,7 +121,7 @@
   **未测**：新面板 + 新节点之后的真实流量入账——节点 06:26 UTC 重启后线上没有任何真用户流量（最后一条上报是 05:17 +01:00），所以新版本下的字节对账还没有数据；要验证需要真客户端经线上节点跑一小段流量（需用户自己连一下，或授权建一个测试订阅）。h2 / AnyTLS-REALITY 只在本机 E2E 过，没有经线上节点真连。
   `sube2e.sh` 经 Git Bash 调 WSL 时环境变量默认不传，要 `WSLENV=SUBE2E_ARGS:SUBE2E_TAIL`，否则 `--only` 会被悄悄忽略、跑默认四例。
 
-- **V-15 节点端来源守卫（按来源降级未认证连接，2026-10-30，本地实现，未部署）**。位置：`pdnd/kernel/source_guard.go`（`defaultSourceGuard`），接入点 `inbound_tls.go` 的 `withHandshakeDeadline`、`reality_listener.go` 的 `startHandshake`、`probe_fallback_http.go` 的 `serveConn`、`online_devices.go` 的 `enter`；规则写在 `.claude/rules/pdnd-kernel.md`「认证失败的回落」。
+- **V-15 节点端来源守卫（按来源降级未认证连接，2026-10-30，已部署香港节点，见文末部署记录）**。位置：`pdnd/kernel/source_guard.go`（`defaultSourceGuard`），接入点 `inbound_tls.go` 的 `withHandshakeDeadline`、`reality_listener.go` 的 `startHandshake`、`probe_fallback_http.go` 的 `serveConn`、`online_devices.go` 的 `enter`；规则写在 `.claude/rules/pdnd-kernel.md`「认证失败的回落」。
   起因：用户要求节点端也防探测与扫描。香港节点近 24 小时只有 21 次握手失败（7 个网段，全是 REALITY 拒绝），现有防护（REALITY 转 dest、Trojan/AnyTLS/Naive 回落、10 秒握手超时、回落总量上限）已够挡，缺的是「按来源」的上限。
   行为：只管认证之前；失败计数 10 分钟半衰期，衰减后 ≥30 且 7 天内没认证成功过才算降级；降级后握手并发 128→4、回落并发 32→2 加令牌桶；认证成功过的来源免限；超限就是关连接；没有黑名单、停手自动恢复；内存里最多 65536 个来源。
   验证：单测 9 个（并发上限、降级与恢复、认证成功免限、回落并发与令牌、IPv6 /64、非 IP 地址、内存上限、逐次失败累计、`enter` 即认证成功信号）；真 Trojan 入站「扫描器刷到降级后，同来源真用户照常连通并转发，认证成功后探测恢复正常回落」；真 REALITY 监听器降级来源占满 4 个握手名额后第 5 条被直接关、释放后恢复；`-race`。变异验证：空闲阈值改回 1、去掉 `enter` 里的 `markGood`、去掉回落里的 `noteFail`、降级握手上限放大、令牌先于并发扣、去掉 REALITY 握手把关，对应测试都会红。
@@ -194,3 +194,10 @@
 
 ## next_action
 先做 A（补测试编译），再 C（后端四处，先写失败测试再改），再 B（前端），最后 D。每做完一段 `git commit`，在本文件「已完成」追加。
+
+## 部署记录：节点端来源守卫（2026-10-30，用户 "部署" 授权，仅香港 Bageyear 节点端）
+- 本机 `build-node.sh` 编译（发布同参数，go1.26.10，linux/amd64），版本 `2026.10.30-b4c5f463`，SHA256 `5e6f0542668bb350cc2c0e6d8843bda6937536233a70ae7e3e64bd7ecf3360c7`；上传后摘要一致，`--self-check` 通过，`--build-info` 为 full、21 家 DNS。面板与奥地利机未动（本次只改了节点端）。
+- 目标机 `/usr/local/bin/pandora-native` 原子替换并重启：08:03:14Z 内核启动，08:03:15Z 与面板会话建立，监听端口集合不变（`tcp *:8443`），重启次数 0，运行约 2 分钟后 RSS 约 35 MB、6 个线程；日志只有预期的 WARN「面板确认之前先用落盘缓存的配置起服务」，「来源被降级」0 条。面板 serve.log ERROR 0 条。
+- 从本机对 8443 发了两个错 SNI 的 TLS 探测：得到 dest 站点的真实证书（Akamai、example.org），说明 REALITY 回落照常，没有被守卫误伤。
+- **回滚**：`cp -p /usr/local/bin/pandora-native.bak-20261030-bdbe59bc /usr/local/bin/pandora-native && systemctl restart pandora-native`（旧件 `2026.10.30-722a8980`，SHA256 `bdbe59bc…0063`）。再往前的 `…bak-20261030-301122d9`（`6a6952ff`）与 `…bak-20261030-6424be8b`（v2026.10.23）也还在。部署脚本留在 `/root/pandora-deploy-b4c5f463/`（含 swap.log），确认稳定后可删。
+- **未验证**：部署后还没有真用户流量经过，所以「真用户不被误伤」只有本机测试，线上没有证据；要看线上效果，先观察几天日志里「来源被降级」的出现频率与来源。
