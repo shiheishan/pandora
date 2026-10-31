@@ -145,3 +145,12 @@ QUIC 栈是 sagernet/quic-go（经 sing-quic 与 `internal/nativewire` 的 hy2 /
 - 三个构建标签都不进默认套件：`interop`（外部 Xray 的 xhttp/mkcp、sing-anytls 客户端）、`interop_mihomo`（需 `MIHOMO_BIN` 与 `MIHOMO_SHA256`）、`interop_external`（sing-box / Juicity / Naive，各需钉住哈希的外部二进制，`*_BIN` + `*_SHA256`）。
 - CI 只以非 race 方式跑 `interop` 里的 Xray（XHTTP、VMess、REALITY+Vision）与 AnyTLS 两组：外部客户端自带数据竞争，Xray 在 -race 下还会崩在自己的 checkptr 上，不能进 race 套件（原因见 `anytls_client_interop_test.go` 文件头）。新加 Xray interop 测试要同步 `pandora-native.yml` 的 `-run` 正则（AnyTLS 那组现在含 `TestAnyTLSRealityNativeClient`：sing-anytls 客户端经 Xray REALITY 客户端连原生 AnyTLS）。
 - h2 传输（`h2_transport.go`）没有 Xray 对照：钉住的 Xray v1.260327.0 已删掉 `http` 传输。第三方真连靠 `interop_mihomo` 里的 `vless-h2-tls` / `vmess-h2-tls` / `vless-reality-h2` 三行和订阅 E2E 的 sing-box；默认套件里 `h2_transport_test.go` 用标准库 h2 客户端覆盖握手、双向回声、陌生人 404、远端地址与读超时。mihomo 的 trojan 出站不认 h2、anytls 出站不认 REALITY（官方 v1.19.32 实测），所以这两个组合没有 mihomo 用例。
+
+## 内核层助手（fwhelper，DEF-502）
+
+- 主进程没有网络管理权限，只写 `/var/lib/pandora-native/defense/rules.json`（`fwhelper.Rules`：严格固定格式 JSON，字段见 `rules.go`，永远不是 nft 语法）。root 助手 `pandora-native defense-apply` 由 `pandora-native-defense.path`（PathChanged）与 `.timer`（60 秒）触发：校验 → `Compile(now)` → 渲染脚本 → `nft -c` 预检 → 单事务应用；表缺失时退回 `/var/lib/pandora-native-defense/last-good.json`。结果写 `status.json`，被标记的扫描来源写 `scanners.json`（都是 0644，节点只读）。
+- 新加规则字段要同时改 `Validate`/`Compile` 的上限与前缀下限（IPv4 /8、IPv6 /16）、`render.go`、`mutate-fwhelper.sh`；封禁项用绝对时间 `expires_unix`，不要写相对 TTL（助手重跑会把相对 TTL 续命）。嵌套前缀由 `prefix.go` 拆成互不相交，总元素数上限 40 万，超了整份拒绝而不是截断。
+- 检测集合在重复应用时保留（不 flush），静态集合 flush 后重填；集合类型不兼容时只在预检通过后才删除重建。IPv6 的扫描键是 /64。观察模式（`Scan.Drop=false`）只标记，不丢包。
+- 单元不能开 PrivateNetwork（要改宿主的表）；只放 AF_NETLINK，能力集 CAP_NET_ADMIN + CAP_DAC_OVERRIDE，`ReadWritePaths=-/var/lib/pandora-native/defense`。`defense_unit_test.go` 守着这些加固项，改单元要同步。
+- 真 nft 的测试在新网络命名空间里跑，没有 root 会跳过（变异会存活），所以 `mutate-fwhelper.sh` 要 root 下跑。端到端：`docs/node-defense/lab/defense-helper-e2e.sh <仓库根>`（会占用 `/var/lib/pandora-native*` 与 `/usr/local/bin/pandora-native`，结束时清理）。
+- 方案对比与参数的来龙去脉见 `docs/node-defense/ADR-001-port-scan-detection.md`。

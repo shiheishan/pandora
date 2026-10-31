@@ -244,3 +244,9 @@
 
 ### V-17 补充（源端口规律摘要，2026-10-31，未部署）待验证
 位置 `proto/.../node.proto`（`DefenseBucket` 字段 10–12）、`pdnd/kernel/defense_port.go`、`pdnd/kernel/{source_guard,defense_report}.go`、`panel/db/migrations/00076_node_defense_ports.sql`、`panel/internal/module/node/{service/defense.go,repo/defense.go}`、`panel/internal/pkg/defprofile/score.go`，规则写在 `.claude/rules/module-node.md`「源端口规律摘要」。已验证：`mutate-ports.sh` 68 个全杀、节点与面板单测、PG 集成（入账规整、小时汇总累加、画像证据、CHECK 约束）、桌面与窄屏真实渲染。**待验证（部署须用户授权，先面板后节点）**：真实扫描与真用户的 `port_fixed` / `port_sequential` 命中分布（顺序递增在 Windows 与部分 Linux 客户端重连时也会出现，现在只给 +8 且需 20 对样本，要用真实流量校准）；一个连接是否可能在漏斗里被重复上报（会让固定端口比例虚高）；NAT 共享出口里交错的端口会不会误触发；每桶多 16 字节在 4096 桶上限下的内存；`node_defense_hourly` 加三列后在生产库上的迁移耗时（常量默认值，预计瞬间）与 `db-roles_pg18_test.sh` 的收权结果；纯 SYN 扫描不经过这条路径，要等 P5 的 nft 信号。
+
+### V-17 补充（内核层助手 fwhelper 与 nft 表，2026-10-31，未部署）待验证
+位置 `pdnd/fwhelper/*`、`pdnd/defense_apply_cmd.go`、`pdnd/release/pandora-native-defense.{service,path,timer}`、`docs/node-defense/ADR-001-port-scan-detection.md`，规则写在 `.claude/rules/pdnd-kernel.md`「内核层助手」。已验证：`mutate-fwhelper.sh` 108 个全杀、真 nft 与真 systemd 端到端、`systemd-analyze security` 2.1 OK。**待验证（须用户授权，且 DEF-503/504 未做，目前没有任何节点会写规则文件或装这些单元）**：在真实公网 VPS（非 veth）上检测集合的 CPU 与内存、conntrack 表满时 prerouting −300 规则的行为、与宿主已有防火墙（ufw、firewalld、云厂商镜像自带 nft 规则）的相互作用、内核版本 / nft 版本最低要求（动态集合与 `nft -c` 预检）、IPv6 /64 键在家宽用户上的误伤面、path 单元在 OpenRC 或无 systemd 机器上的退化（不支持，需要安装器识别并跳过）。
+
+### 已知偶发失败：`TestDrainPerSourceCap`（kernel，2026-10-31 记录）
+WSL 下 `-race` 约一半概率失败（`服务端应以 FIN 关闭 … i/o timeout`），在 DEF-307 提交 `fef8b1cb` 上同样复现，与防御层改动无关；同一来源名额踢最老一条连接的时序在 2 秒读超时内偶尔来不及。未修，单独排查前不要把它算进防御门禁的失败。

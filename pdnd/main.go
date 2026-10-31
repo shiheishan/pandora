@@ -209,6 +209,13 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "defense-apply" {
+		if err := defenseApplyCommand(os.Args[2:], os.Geteuid, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "defense-apply failed:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "add-panel" {
 		if err := addPanelCommand(os.Args[2:], os.Stdin, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "add-panel failed:", err)

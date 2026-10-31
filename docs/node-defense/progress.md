@@ -191,3 +191,18 @@
 - 如果漏斗对同一个连接重复上报，固定端口比例会虚高；目前确认失败只经 `reportAdapterConnErrorAddr` 发一处。
 - 未部署；先部署面板再部署节点。
 下一个：P5（端口扫描信号：先做 DEF-501 方案对比，root helper 与安装器需要用户授权）。
+
+## 2026-10-31 P5 第一部分：DEF-501 方案对比、DEF-502 root 助手通过
+做了什么
+- DEF-501：在 WSL 实验室（veth 对 + 独立网络命名空间）用 nmap 与 masscan 对比 nft 动态集合（prerouting 优先级 −300）与 NFLOG 两条路；结论、数字、参数、局限写在 `ADR-001-port-scan-detection.md`，脚本在 `docs/node-defense/lab/portscan-lab*.sh`。决定走 nft 动态集合：内核里直接判，不拷包到用户态；NFLOG 在高扫描速率下要付出用户态收包的 CPU。
+- DEF-502：新包 `pdnd/fwhelper` 加子命令 `pandora-native defense-apply`。主进程没有 CAP_NET_ADMIN，只写 `/var/lib/pandora-native/defense/rules.json`（严格的固定格式 JSON，不是 nft 语法）；root 助手由 path 单元（PathChanged）和 60 秒 timer 触发，校验 → 渲染 nft 脚本 → `nft -c` 预检 → 一个事务应用；表丢了就退回 `last-good.json`。助手写 `status.json` 与 `scanners.json`（被标记的来源与计数），都是 0644，节点只读。
+- 规则语义：表 `inet pandora_defense`；顺序是放行名单 → 封禁集合（只拦 SYN）→ 扫描者集合 → 检测（只数发往「没人监听的端口」的 SYN，快 10/秒突发 20、慢 20/分突发 20，超限的源进扫描者集合，默认 600 秒）；IPv6 以 /64 为键；观察模式只标记不丢包。封禁项用绝对到期时间 `expires_unix`，编译时转剩余 TTL、跳过已过期、上限 30 天；嵌套前缀拆成互不相交（TTL 长者优先），元素总数上限 40 万。前缀下限 IPv4 /8、IPv6 /16；端口 4096、放行名单 8192、封禁 20 万。
+- 单元加固：只允许 AF_NETLINK，能力集只有 CAP_NET_ADMIN 与 CAP_DAC_OVERRIDE，ProtectSystem=strict，只写 `/var/lib/pandora-native/defense` 与自己的 StateDirectory（0700），`StartLimitIntervalSec=0`，`SystemCallFilter=@system-service`；不能 PrivateNetwork（要改宿主的表）。`systemd-analyze security` 暴露度 2.1 OK。
+验证
+- `go test ./fwhelper -race` 通过，含在新网络命名空间里跑的真 nft 用例（root 才不跳过）；根包的子命令与单元文件测试通过。
+- 真 systemd 端到端 `docs/node-defense/lab/defense-helper-e2e.sh`（root、WSL）：装三个单元，写规则看到应用；换版本号再写；写 `0.0.0.0/0` 被拒、状态里留错误且表不变；手工删表后下一轮从 last-good 恢复；结束时清理。
+- 变异检查 `docs/node-defense/mutate-fwhelper.sh` 108 个全杀死（root 下；首轮 3 个存活：放行名单上限边界、静默退出忽略 last-good、表头跳过多余代码，补用例或删代码）。
+遗留与风险
+- 只在 IPv4 + veth 实验室测过，数字是相对值；conntrack 的影响没测；慢速与分布式扫描节点这一层抓不到（交给面板的联合画像）。
+- 单元文件还没进安装器（DEF-504），节点也还不写规则文件（DEF-503）；未部署。
+下一个：DEF-503（节点写规则文件、读扫描者摘要并上报，面板把端口扫描签名直接判 L4）；DEF-504 要用户授权与一台一次性机器。
