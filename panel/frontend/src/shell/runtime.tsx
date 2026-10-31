@@ -5,6 +5,7 @@ import { createQueryClient, createRealtimeInvalidator } from '../core/query'
 import { openEventStream, type SseEvent } from '../core/sse'
 import { createTokenStore, type AppName, type TokenStore } from '../core/token'
 import { ToastProvider } from '../ui/Toast'
+import { createInterceptionController, type InterceptionController } from './interception'
 import { createSessionTracker, type SessionState, type SessionTracker } from './session'
 
 // ---------------------------------------------------------------------------
@@ -20,6 +21,8 @@ export interface AppRuntime {
   api: ApiClient
   queryClient: QueryClient
   session: SessionTracker
+  /** 边缘防护拦截（Cloudflare 质询 / WAF / nginx 限速）的状态：入口挂 InterceptedDialog 订阅它 */
+  interception: InterceptionController
 }
 
 export function createAppRuntime(
@@ -29,13 +32,20 @@ export function createAppRuntime(
   const tokens = createTokenStore(app)
   const queryClient = createQueryClient()
   const refreshLockName = app === 'portal' ? 'pandora-portal-refresh' : 'pandora-admin-refresh'
-  const api = createApiClient({ tokens, requestReauth: options.requestReauth, refreshLockName })
+  const interception = createInterceptionController()
+  const api = createApiClient({
+    tokens,
+    requestReauth: options.requestReauth,
+    refreshLockName,
+    // 被边缘防护拦下的响应：让入口挂的弹窗提示「刷新页面完成验证」
+    onIntercepted: (error) => interception.report(error),
+  })
   // 先挂清缓存，再建会话状态：令牌被清时缓存先清掉，界面再跟着换页
   tokens.subscribe(() => {
     if (tokens.get() === null) queryClient.clear()
   })
   const session = createSessionTracker({ tokens, refresh: () => api.refreshSession(), restore: options.restoreSession })
-  return { app, tokens, api, queryClient, session }
+  return { app, tokens, api, queryClient, session, interception }
 }
 
 const RuntimeContext = createContext<AppRuntime | null>(null)

@@ -3,6 +3,7 @@ import { SessionPending } from '../shell/SessionGate'
 import { LoginPage } from './LoginPage'
 import { ReauthDialog } from './ReauthDialog'
 import type { ReauthController } from './reauth'
+import { InterceptedDialog } from '../shell/InterceptedDialog'
 import { ShellLoader } from './ShellLoader'
 
 export function App({ runtime, reauth }: { runtime: AppRuntime; reauth: ReauthController }) {
@@ -10,6 +11,7 @@ export function App({ runtime, reauth }: { runtime: AppRuntime; reauth: ReauthCo
     <RuntimeProvider runtime={runtime}>
       <Root />
       <ReauthDialog controller={reauth} />
+      <InterceptedDialog controller={runtime.interception} />
     </RuntimeProvider>
   )
 }

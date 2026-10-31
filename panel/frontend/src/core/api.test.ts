@@ -419,6 +419,49 @@ describe('401 handling', () => {
   })
 })
 
+// 边缘防护（Cloudflare 质询 / WAF、nginx limit_req）回的 403 / 429 没有我们的错误信封。
+// 这类响应要标成 intercepted，让页面提示「刷新页面完成人机验证」；有信封的业务 403 不能误标。
+describe('edge interception', () => {
+  const challengePage = '<!DOCTYPE html><html><head><title>Just a moment...</title></head><body>安全验证</body></html>'
+
+  it('marks envelope-less 403 and 429 as intercepted and reports them', async () => {
+    for (const status of [403, 429]) {
+      const onIntercepted = vi.fn()
+      const env = setup([new Response(challengePage, { status, headers: { 'Content-Type': 'text/html' } })], { onIntercepted })
+      const error = await rejection(env.client.get('v1/me', ok))
+      expect(error.intercepted).toBe(true)
+      expect(error.status).toBe(status)
+      expect(onIntercepted).toHaveBeenCalledTimes(1)
+      // 仍按状态归类成 forbidden / rate_limited，别处继续按 code 分支时行为不变
+      expect(error.code).toBe(status === 403 ? 'forbidden' : 'rate_limited')
+    }
+  })
+
+  it('treats an empty-body 429 as intercepted too (some WAFs send no HTML)', async () => {
+    const env = setup([new Response('', { status: 429 })])
+    expect((await rejection(env.client.get('v1/me', ok))).intercepted).toBe(true)
+  })
+
+  it('does not mark a business 403 that carries our envelope', async () => {
+    const onIntercepted = vi.fn()
+    const env = setup([envelope(403, 'forbidden', '没有这个权限')], { onIntercepted })
+    const error = await rejection(env.client.get('v1/me', ok))
+    expect(error.intercepted).toBe(false)
+    expect(onIntercepted).not.toHaveBeenCalled()
+  })
+
+  it('does not mark 5xx, or a JSON body that is not our envelope', async () => {
+    const env = setup([new Response('upstream error', { status: 503 }), json(502, { message: 'bad gateway' })])
+    expect((await rejection(env.client.get('v1/me', ok))).intercepted).toBe(false)
+    expect((await rejection(env.client.get('v1/me', ok))).intercepted).toBe(false)
+  })
+
+  it('does not mark a 404 (ordinary missing resource) even when the body is HTML', async () => {
+    const env = setup([new Response('<html>not found</html>', { status: 404 })])
+    expect((await rejection(env.client.get('v1/me', ok))).intercepted).toBe(false)
+  })
+})
+
 describe('access token refresh on 401', () => {
   it('concurrent 401s trigger a single refresh and all replay with the new token', async () => {
     const unauthorized = () => envelope(401, 'unauthorized')

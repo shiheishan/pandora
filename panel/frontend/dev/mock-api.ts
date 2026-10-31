@@ -177,6 +177,8 @@ export function mockApi(app: MockApp): Plugin {
   const sessions = new Map<string, Session>()
   const registrations = new Map<string, { email: string; code: string | null }>()
   const resets = new Map<string, { code: string; attempts: number }>()
+  /** POST /__mock/edge-guard：让所有 /v1/ 请求回一张边缘防护的 HTML 403（登录与 refresh 放行，免得连演示账号都进不去） */
+  let edgeGuard = false
   const replays = new Map<string, Replay>()
   const refreshFamilies = new Set<RefreshFamily>()
   const modules = app === 'admin' ? ADMIN_MODULES : PORTAL_MODULES
@@ -234,6 +236,21 @@ export function mockApi(app: MockApp): Plugin {
       send: (status, body) => send(res, status, body),
       sendRaw: (status, raw) => sendRaw(res, status, raw),
       fail: (status, code, message, fields) => fail(res, status, code, message, fields),
+    }
+
+    // --- 只有假后端有：模拟边缘防护（Cloudflare 托管质询 / WAF、nginx limit_req）-----
+    // 与真实情况一致：回一张没有错误信封的 HTML 403，前端据此弹「刷新页面完成人机验证」。
+    if (route === 'POST /__mock/edge-guard') {
+      const body = await base.body()
+      edgeGuard = body?.block === true
+      return send(res, 200, { block: edgeGuard })
+    }
+    if (edgeGuard && path.startsWith('/v1/') && path !== '/v1/auth/login' && path !== '/v1/auth/refresh') {
+      sendRaw(res, 403, {
+        contentType: 'text/html; charset=utf-8',
+        text: '<!DOCTYPE html><html><head><title>Just a moment...</title></head><body><h1>安全验证</h1><p>由 Cloudflare 提供安全保护</p></body></html>',
+      })
+      return
     }
 
     // --- 匿名接口：外壳 ------------------------------------------------------

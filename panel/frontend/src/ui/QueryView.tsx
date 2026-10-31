@@ -38,6 +38,11 @@ export function QueryView<T>({ query, empty, isEmpty, rows = 3, children }: Quer
   if (query.isError || query.data === undefined) {
     // 接口 404 是正常结果（地址里的 id 已被删除或从未存在），不当作报错
     if (isApiError(query.error) && query.error.status === 404) return <Empty bare title="不存在或已删除" description="要查看的数据不存在，或已被删除。" />
+    // 被边缘防护（Cloudflare 质询 / WAF / nginx 限速）拦下：重试同一个请求只会再被拦一次，
+    // 所以不给「重试」，指向真正有用的动作（弹窗里的刷新页面）
+    if (isApiError(query.error) && query.error.intercepted) {
+      return <Empty bare title="请求被安全验证拦截" description="这块内容暂时读不到。请用页面上的提示刷新页面，完成人机验证后再继续。" />
+    }
     return (
       <Empty
         bare

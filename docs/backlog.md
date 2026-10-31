@@ -30,3 +30,8 @@
    - 现状：面板自己不做这件事，也不应该做——这是边缘/WAF 层的职责，代码里没有对应配置。仓库里能做的只有文档与核对清单。
    - 注意：① 订阅拉取（给客户端的订阅路径）如果被质询，客户端会直接失败，必须加例外或只对交互路径开启；② 节点接入走 gRPC（`:9443`）不经过 CF，不受影响；③ 客户端真实 IP 这条**已经做好了**：`deploy/update-cloudflare-realip.sh` 写 `set_real_ip_from` + `real_ip_header CF-Connecting-IP`，`nginx-pandora.conf` 用 `include` 引它，不在 CF 后面时默认文件不含任何指令（不信任客户端自带的头），守卫是 `cloudflare-realip_mock_test.sh`。开 CF 后只要跑一次这个脚本并 reload 即可，按 IP 的限速与防御不会算到 CF 回源 IP 上。
    - 待做：写进 `panel/deploy/RUNBOOK.md`（新章节：开 Turnstile 托管质询的步骤、订阅路径的例外、`update-cloudflare-realip.sh` 的用法与验证）。
+   - 已完成配套（2026-11-01）：面板与门户都识别「被边缘防护拦下的响应」（无错误信封的 403 / 429），弹出「请求被安全验证拦截」，给「刷新页面 / 退出登录 / 稍后再说」三条路；页面区域的读取失败也换成同一口径的提示，不再显示无意义的重试。
+
+5. **「请求被安全验证拦截」弹窗的后续（2026-11-01 已做前端部分）**
+   - 已做：`core/api.ts` 把**没有错误信封的 403 / 429**（Cloudflare 托管质询与 WAF、nginx `limit_req` 的 HTML 页，或空正文）标成 `ApiError.intercepted`；`shell/interception.ts` 把这个状态做成可订阅的仓库，`shell/InterceptedDialog.tsx` 由后台与门户两个入口挂上；`QueryView` 在拦截时改成「请求被安全验证拦截 / 请刷新页面完成人机验证后再继续」，不再给只会再被拦一次的重试按钮。假后端 `dev/mock-api.ts` 新增 `POST /__mock/edge-guard` 用来复现（登录与 refresh 放行，否则连演示账号都进不去）。
+   - 还没做：① 质询通过后**自动重试被拦下的那次请求**（现在是「刷新页面」，刷新后用户要自己再点一次原来的操作）；如果要做，得在拦截时记住失败请求并用幂等键重放，DELETE / PUT 才有意义。② 502 / 503 / 504 没有归进拦截：那更可能是面板或后端真的挂了，提示「完成人机验证」会误导；如果生产上 CF 的 5xx 拦截页确实常见，需要单独区分（CF 的页面带 `cf-error-details` 或 `server: cloudflare`，可以按响应头认，比正文更可靠）。③ 弹窗里没有「为什么被拦」的诊断（Ray ID、请求路径），排障时要翻浏览器网络面板。

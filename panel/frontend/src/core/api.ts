@@ -51,6 +51,12 @@ export class ApiError extends Error {
   /** 表单校验错误，键不一定等于请求字段名（以契约条目为准）。 */
   readonly fields: Readonly<Record<string, string>>
   readonly requestId?: string
+  /**
+   * 响应来自面板前面的边缘防护（Cloudflare 质询 / WAF 拦截页、nginx 限速页），不是我们的接口。
+   * 我们的接口一定带错误信封；没有信封的 4xx / 5xx 只能是这一层回的。页面据此提示
+   * 「刷新页面完成人机验证」，而不是让用户反复点同一个失败的按钮。
+   */
+  readonly intercepted: boolean
 
   constructor(init: {
     status: number
@@ -58,6 +64,7 @@ export class ApiError extends Error {
     message: string
     fields?: Record<string, string>
     requestId?: string
+    intercepted?: boolean
     cause?: unknown
   }) {
     super(init.message, init.cause === undefined ? undefined : { cause: init.cause })
@@ -66,6 +73,7 @@ export class ApiError extends Error {
     this.code = init.code
     this.fields = init.fields ?? {}
     this.requestId = init.requestId
+    this.intercepted = init.intercepted ?? false
   }
 }
 
@@ -126,6 +134,18 @@ const FALLBACK_MESSAGE: Partial<Record<ApiErrorCode, string>> = {
   internal_error: '服务暂时不可用，请稍后重试',
 }
 
+/**
+ * 没有错误信封的 403 / 429 是否来自边缘防护。我们的接口（含 nginx 反向代理后面的面板）一定会回
+ * {"error":{...}}；纯 HTML 或空正文的 403 / 429 只可能来自 Cloudflare 的托管质询与 WAF 拦截页、
+ * 或 nginx 自己的 limit_req 页。这两种对用户是「完成一次人机验证再来」，不是业务失败。
+ * 5xx 不归进来：那更可能是面板或后端真挂了，提示「刷新完成验证」会误导。
+ */
+function isEdgeInterception(status: number, body: string): boolean {
+  if (status !== 403 && status !== 429) return false
+  const head = body.slice(0, 512).toLowerCase()
+  return head.trim() === '' || head.includes('<html') || head.includes('<!doctype') || head.includes('cloudflare')
+}
+
 async function readError(res: Response): Promise<ApiError> {
   let text = ''
   try {
@@ -146,6 +166,10 @@ async function readError(res: Response): Promise<ApiError> {
       status: res.status,
       code: fallback,
       message: FALLBACK_MESSAGE[fallback] ?? `请求失败（HTTP ${res.status}）`,
+      // 我们的接口一定会带错误信封。没有信封的 403 / 429 / 5xx 只可能来自前面的边缘防护
+      // （Cloudflare 质询与 WAF、nginx 的 limit_req）：这不是业务错误，页面要给「刷新页面完成验证」，
+      // 而不是让用户反复点同一个按钮。用 html 标记，调用方不必猜正文。
+      intercepted: isEdgeInterception(res.status, text),
     })
   }
   const { code, message, fields, request_id } = parsed.error
@@ -234,6 +258,8 @@ export interface ApiClientOptions {
    * 门户没有 reauth，不传。并发的多个请求共用同一次弹框。
    */
   requestReauth?: () => Promise<boolean>
+  /** 边缘防护拦截（无错误信封的 403 / 429）时调用：入口据此弹「刷新页面完成人机验证」。 */
+  onIntercepted?: (error: ApiError) => void
   /** 会话失效（非口令接口的 401）时，在令牌已清空之后调用。 */
   onUnauthorized?: (error: ApiError) => void
   /** 相对路径的解析基准，默认 document.baseURI（即入口页地址，含后台前缀）。 */
@@ -457,6 +483,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       if (res.ok) return res
 
       const error = await readError(res)
+      if (error.intercepted) options.onIntercepted?.(error)
 
       // 401：先刷新一次（refresh 的 503 / 网络错误原样抛出、不清令牌），成功就用新令牌重放一次。
       // 刷新被拒说明会话已失效，一律掉线；刷新成功、重放仍 401 时，口令校验接口的 401 是口令错，

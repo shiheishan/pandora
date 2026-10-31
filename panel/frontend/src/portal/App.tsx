@@ -9,12 +9,14 @@ import { AuthPage, consumeQuickLogin } from './AuthPage'
 import { authTabFromPath, isHomePath, LOGIN_PATH, mailLoginTokenFromHash, quickLoginTokenFromHash } from './entry-links'
 import { hasServerHome, setHomeHidden } from './home'
 import { consumeMailLogin } from './MailLinkLogin'
+import { InterceptedDialog } from '../shell/InterceptedDialog'
 import { ShellLoader } from './ShellLoader'
 
 export function App({ runtime, invite }: { runtime: AppRuntime; invite: string | null }) {
   return (
     <RuntimeProvider runtime={runtime}>
       <Root invite={invite} />
+      <InterceptedDialog controller={runtime.interception} />
     </RuntimeProvider>
   )
 }
