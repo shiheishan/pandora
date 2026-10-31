@@ -1360,3 +1360,70 @@ sha256sum /usr/local/bin/pandora-native /usr/local/bin/pandora-native.prev  # �
 后台显示「不支持在线升级」，是节点没在 Hello 里声明 `upgrade_v1`。它要四项都满足：发布构建（不是本地编的 dev 版）、二进制里有公钥、装在 `/usr/local/bin/pandora-native`、装了 `/etc/systemd/system/pandora-native-upgrade.path`。`journalctl -u pandora-native | grep 不支持在线升级` 会打出缺的是哪一项。早于在线升级的安装少了助手单元：在后台给这台服务器重新签发令牌、在节点机上重跑接入命令，助手单元随之装上。
 
 助手单元只由接入命令写，在线升级只换二进制：v2026.10.17 及更早装的节点，助手单元没有加固、被打断后续做也不交给 `.prev`。要换上新单元同样重跑接入命令，核对：`systemctl cat pandora-native-upgrade.service | grep pandora-native.prev` 有输出。
+
+## 18. 节点防御告警
+
+`pandora-worker` 每分钟跑一轮定时任务 `node:defense_alerts`，读各节点最近一次上报的防御状态与每小时的事件汇总，把需要人看的情况发到 Telegram 管理员群组（模板 `admin.defense_alert`）。没开 Telegram 或没配管理员群组时不发；条件仍在的话配好后下一轮照发。
+
+四类告警：
+
+| 类别 | 什么时候发 | 去重键 |
+| --- | --- | --- |
+| 断路器触发 | 节点累计拦下了规则包（规则会命中太多近 7 天认证成功的来源，整包拒收） | `breaker:<服务器>:<节点启动 id>:<累计次数>` |
+| 节点拒收了规则包 | 验签、格式或条数不对（断路器拦下的不在内） | `rejected:<服务器>:<节点启动 id>:<累计次数>` |
+| 防御层已熄火 | 节点防御层累计 panic 过多后整层熄火，停止一切防御动作 | `tripped:<服务器>:<节点启动 id>` |
+| 来源事件激增 | 上一整点小时的事件数 ≥ 1000 且 ≥ 前 24 小时每小时平均的 10 倍（平均至少按 20 算，前面至少 6 个有数据的小时） | `surge:<小时>` |
+
+去重键同一次事件稳定：状态不变不会重复发，节点重启或计数增加才是新的一条。上报超过 15 分钟没更新的节点视为失联，它最后一次的状态不再触发前三条（失联看第 3 章）。
+
+### 怎么确认
+
+```bash
+# 最近排出去的防御告警（queued / sent / failed）；正文在加密的 payload 里，这里只看时间与状态
+pg -c "SELECT id, status, created_at FROM notification_deliveries WHERE template_code = 'admin.defense_alert' ORDER BY id DESC LIMIT 20;"
+# 评估任务有没有在跑、发了多少条
+sudo grep -h 'defense alerts' /var/log/pandora/worker.log | tail -n 20
+# 各节点最近一次上报的规则状态：拒收 / 断路器 / 熄火 / 规则包版本
+pg -c "SELECT s.name, d.reported_at, d.mode, d.tripped, d.panics, d.rules_seq, d.rules_rejected, d.breaker_trips FROM node_defense_status d JOIN servers s ON s.id = d.server_id ORDER BY s.name;"
+```
+
+### 18.1 断路器触发
+
+**是什么。** 面板编译出的规则包会命中超过阈值（缺省 0.5%）的近 7 天认证成功来源时，节点整包拒收并继续用上一份规则。这是为了防止面板被攻破后一键封光全部用户（DESIGN I4）。
+
+**处理。** 后台「节点防御 › 拦截规则」先把刚改过的策略切回「仅观察」，或撤销新加的规则；再查是哪一条范围过宽（总览里「本会丢」的来源排行最能说明问题）。策略切回后等一分钟（`node:defense_publish` 每分钟跑），节点收到新包后断路器计数不再增长。不要靠关节点上的开关绕过。
+
+### 18.2 节点拒收了规则包
+
+**是什么。** 节点解不开或验不过规则包：验签失败（签名密钥换过、节点钉住的公钥不是这一把）、格式不认识（节点版本太旧，例如旧节点不认识灰名单的 `Grey` 操作）、条数超限。
+
+**处理。**
+
+```bash
+# 节点侧的原因
+sudo journalctl -u pandora-native | grep -i '规则包\|rules' | tail -n 30
+```
+
+- 版本太旧：后台给这台服务器签发令牌，在节点机上重跑接入命令升级节点（顺序见第 11 章），再按需要打开灰名单策略。
+- 签名密钥换过：节点在第一次收到规则时会钉住公钥，换了要重新接入。
+
+### 18.3 防御层已熄火
+
+**是什么。** 节点防御层累计 panic 超过阈值后整层熄火：连接照常放行（不影响用户），但这台机器等于没有防御。
+
+**处理。** 到节点日志里找 panic 的堆栈（`journalctl -u pandora-native | grep -A20 panic`），升级到修复版本后重启节点（`systemctl restart pandora-native`）。重启后熄灭状态清零。
+
+### 18.4 来源事件激增
+
+**是什么。** 上一小时收到的防御事件远高于平时（见上表阈值），通常是大范围扫描或攻击。
+
+**处理。** 到「节点防御 › 总览」看场景与来源分布：集中在少数来源的会被画像与规则自动处置；大范围扫描把对应级别（L2 / L3）的开关调到「强制执行」。确认真实用户没被影响（看「认证成功的来源」与误判回放页），必要时把级别切回「仅观察」。
+
+### 18.5 回滚到仅观察或关闭
+
+出问题时的顺序，每一步只做一步、观察一轮再做下一步：
+
+1. 「节点防御 › 开关设置」把各级处置调到「仅观察」（面板侧与节点侧取较小者，节点本地设了关闭时面板调不上来）。
+2. 还不行：「拦截规则」把国内机房策略与外部情报灰名单都切到「关闭」，等一分钟让新规则包下发（日志里 `defense rules published` 的 seq 会加一）。
+3. 还要更彻底：在节点机上把 `/etc/pandora/defense.json` 的总开关改成 `off` 后重启节点；这只影响这一台。
+4. 内核层防御（装了的话）出问题：在节点机上执行安装脚本的 `--uninstall-kernel-defense`（见第 11 章），拆掉 nft 表与助手单元。

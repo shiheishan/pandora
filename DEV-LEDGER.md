@@ -268,3 +268,6 @@ WSL 下 `-race` 约一半概率失败（`服务端应以 FIN 关闭 … i/o time
 
 ### V-17 补充（安装命令的内核层防御开关，2026-10-31，未部署）待验证
 位置 `panel/frontend/src/admin/screens/nodes/InstallModal.tsx`、`infra.ts`（`installCommandWith`），纯前端，服务端签发的命令不变。已验证：单测与浅深色 × 桌面窄屏真实渲染、复制内容与显示一致。**待验证**：在真实机器上用带 `--kernel-defense` 的命令走一遍安装（P5 的真机演练仍未做，见上方「安装器集成内核层防御」条目）；后台没有内核层状态展示（协议里没有助手状态上报字段）。
+
+### V-17 补充（节点防御告警与运行手册 DEF-702，2026-10-31，未部署）待验证
+位置 迁移 `00079_node_defense_alert_template.sql`、`notify/service/admin_defense.go`、`node/service/defense_alerts.go`、任务 `node:defense_alerts`、`panel/deploy/RUNBOOK.md` 第 18 章，规则写在 `.claude/rules/module-node.md`「节点防御告警」与 `module-notify.md`。已验证：四类告警的阈值边界、去重键稳定性、PG 集成（告警从库里的节点状态与小时汇总读出并按序发送、失败隔离）、notify 投递与截断、种子与 registry 逐字一致、`mutate-alerts.sh` 47 个全杀死。**待验证（部署须用户授权）**：真实 Telegram 群组的投递（要配 bot 与管理员群组）；真实节点触发断路器与熄火时的文案与时效；事件激增阈值在真实流量下的误报率（上线第一周盯）；内核层助手故障评估不到（协议缺字段）。

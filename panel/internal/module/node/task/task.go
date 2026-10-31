@@ -43,6 +43,9 @@ const TypeDefenseDecide = "node:defense_decide"
 // TypeCrowdSecSync 是 CrowdSec 决定流同步任务类型（灰名单，DEF-602）：没配置 CrowdSec 时什么都不做。
 const TypeCrowdSecSync = "node:crowdsec_sync"
 
+// TypeDefenseAlerts 是节点防御告警评估任务类型（DEF-702）：规则包被拒收、断路器触发、防御层熄火、事件激增时通知管理员群组。
+const TypeDefenseAlerts = "node:defense_alerts"
+
 const (
 	purgeBatch = 5000
 	maxBatches = 200
@@ -69,6 +72,8 @@ type Service interface {
 	DecideDefense(ctx context.Context) (service.DecideResult, error)
 	// SyncCrowdSec：拉一次 CrowdSec 决定流；返回集合是否有变化。失败时已有集合保持不动。
 	SyncCrowdSec(ctx context.Context) (bool, error)
+	// EvaluateDefenseAlerts：评估节点防御告警并经 notify 排给管理员群组；同一次事件只发一次。
+	EvaluateDefenseAlerts(ctx context.Context) (service.DefenseAlertResult, error)
 }
 
 // Module 注册 node 相关的 asynq 任务与定时调度。
@@ -94,6 +99,19 @@ func (m *Module) Register(mux *asynq.ServeMux) {
 	mux.HandleFunc(TypeDefensePublish, m.defensePublish)
 	mux.HandleFunc(TypeDefenseDecide, m.defenseDecide)
 	mux.HandleFunc(TypeCrowdSecSync, m.crowdsecSync)
+	mux.HandleFunc(TypeDefenseAlerts, m.defenseAlerts)
+}
+
+// defenseAlerts 评估一轮防御告警；有告警成立时记一条信息日志，出错包装返回（MaxRetry 0，下一分钟再来）。
+func (m *Module) defenseAlerts(ctx context.Context, _ *asynq.Task) error {
+	res, err := m.svc.EvaluateDefenseAlerts(ctx)
+	if res.Raised > 0 {
+		plog.From(ctx).Info("defense alerts", zap.Int("raised", res.Raised), zap.Int("sent", res.Sent))
+	}
+	if err != nil {
+		return fmt.Errorf("节点防御告警评估: %w", err)
+	}
+	return nil
 }
 
 // crowdsecSync 同步 CrowdSec 决定流；出错包装返回（MaxRetry 0，下一分钟再来），错误里不含密钥。
@@ -200,6 +218,16 @@ func (m *Module) Periodic() []jobs.Periodic {
 		{
 			Cronspec: "@every 1m",
 			Type:     TypeCrowdSecSync,
+			Opts: []asynq.Option{
+				asynq.Queue("low"),
+				asynq.MaxRetry(0),
+				asynq.Timeout(1 * time.Minute),
+				asynq.Unique(50 * time.Second),
+			},
+		},
+		{
+			Cronspec: "@every 1m",
+			Type:     TypeDefenseAlerts,
 			Opts: []asynq.Option{
 				asynq.Queue("low"),
 				asynq.MaxRetry(0),

@@ -29,6 +29,8 @@ const (
 	TemplateAdminTicketReplied = "admin.ticket_replied"
 	// 数据巡检告警（admin_integrity.go）：没有后台开关，配了管理员群组就发
 	TemplateAdminIntegrityAlert = "admin.integrity_alert"
+	// 节点防御告警（admin_defense.go）：同样没有后台开关
+	TemplateAdminDefenseAlert = "admin.defense_alert"
 )
 
 // 模板类别：transactional 不可退订；service 是服务提醒，用户可在通知偏好里按渠道关闭；marketing 是营销/群发。
@@ -319,6 +321,21 @@ var templateDefs = []templateDef{
 违例：{{count}} 条
 
 处理办法见运维手册「数据巡检告警」一章，修完下一轮巡检回到 0。`,
+	},
+	// 默认内容与迁移 00079_node_defense_alert_template.sql 的种子逐字一致
+	{
+		Code:        TemplateAdminDefenseAlert,
+		Channel:     ChannelTelegram,
+		Category:    categoryTransactional,
+		Description: "节点拒收规则包、断路器触发、防御层熄火、来源事件激增时发一条到管理员群组（配了管理员群组就发，没有开关）；同一次事件只发一次",
+		Allowed:     []string{"title", "server", "detail", "advice"},
+		Subject:     "节点防御告警",
+		Body: `节点防御告警：{{title}}
+节点：{{server}}
+{{detail}}
+
+建议：{{advice}}
+处理办法见运维手册「节点防御告警」一章。`,
 	},
 }
 

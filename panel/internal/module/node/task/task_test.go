@@ -54,6 +54,15 @@ type fakeSvc struct {
 
 	crowdsecSyncs int
 	crowdsecErr   error
+
+	alertRuns int
+	alertRet  service.DefenseAlertResult
+	alertErr  error
+}
+
+func (f *fakeSvc) EvaluateDefenseAlerts(_ context.Context) (service.DefenseAlertResult, error) {
+	f.alertRuns++
+	return f.alertRet, f.alertErr
 }
 
 func (f *fakeSvc) PublishDefenseRules(_ context.Context) (service.PublishResult, error) {
@@ -136,8 +145,8 @@ func optsOf(p []asynq.Option) (queue string, retry int, unique, timeout time.Dur
 
 func TestPeriodicSchedule(t *testing.T) {
 	ps := New(&fakeSvc{}).Periodic()
-	if len(ps) != 10 {
-		t.Fatalf("periodic: got %d want 10", len(ps))
+	if len(ps) != 11 {
+		t.Fatalf("periodic: got %d want 11", len(ps))
 	}
 	e := ps[0]
 	if e.Type != TypeRetention || e.Cronspec != "44 3 * * *" {
@@ -455,6 +464,37 @@ func timeoutCeiling(cron string) time.Duration {
 func (f *fakeSvc) SyncCrowdSec(_ context.Context) (bool, error) {
 	f.crowdsecSyncs++
 	return false, f.crowdsecErr
+}
+
+func TestDefenseAlertsScheduleAndWrapsError(t *testing.T) {
+	var e *jobs.Periodic
+	ps := New(&fakeSvc{}).Periodic()
+	for i := range ps {
+		if ps[i].Type == TypeDefenseAlerts {
+			e = &ps[i]
+		}
+	}
+	if e == nil || e.Cronspec != "@every 1m" {
+		t.Fatalf("defense alerts periodic = %+v", e)
+	}
+	queue, retry, unique, timeout := optsOf(e.Opts)
+	if queue != "low" || retry != 0 || unique != 50*time.Second || timeout != time.Minute {
+		t.Fatalf("defense alerts opts: queue=%q retry=%d unique=%v timeout=%v", queue, retry, unique, timeout)
+	}
+	fp := &fakeSvc{alertRet: service.DefenseAlertResult{Raised: 2, Sent: 1}}
+	if err := New(fp).defenseAlerts(context.Background(), asynq.NewTask(TypeDefenseAlerts, nil)); err != nil || fp.alertRuns != 1 {
+		t.Fatalf("alerts: err=%v runs=%d", err, fp.alertRuns)
+	}
+	sentinel := errors.New("notify down")
+	err := New(&fakeSvc{alertErr: sentinel}).defenseAlerts(context.Background(), asynq.NewTask(TypeDefenseAlerts, nil))
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("errors.Is: %v", err)
+	}
+	mux := asynq.NewServeMux()
+	New(&fakeSvc{}).Register(mux)
+	if _, pattern := mux.Handler(asynq.NewTask(TypeDefenseAlerts, nil)); pattern != TypeDefenseAlerts {
+		t.Fatalf("没注册到 mux：%q", pattern)
+	}
 }
 
 func TestCrowdSecSyncScheduleAndWrapsError(t *testing.T) {

@@ -79,6 +79,8 @@ type Service struct {
 	lists ipListRT
 	// grey 是外部情报灰名单（CrowdSec 决定流）的运行态（defense_greylist.go），零值可用
 	grey greylistRT
+	// alerts 把防御告警送到管理员群组（defense_alerts.go 的 UseDefenseAlerts）；没装配时评估什么都不做
+	alerts DefenseAlertSender
 
 	// obsStarted 记「认证来源的观察起点」已落库，之后的在线上报不再重复写（defense_replay.go）
 	obsStarted atomic.Bool

@@ -258,11 +258,20 @@ func (r *Repo) LockDefenseCompile(ctx context.Context) error {
 func (r *Repo) DefenseServers(ctx context.Context) ([]DefenseServerRow, error) {
 	var out []DefenseServerRow
 	err := r.d.Conn(ctx).Raw(`
-		SELECT d.server_id, s.name AS server_name, d.reported_at, d.mode, d.tracked_sources, d.throttled_handshakes, d.refused_fallbacks,
+		SELECT d.server_id, s.name AS server_name, d.boot_id, d.reported_at, d.mode, d.tracked_sources, d.throttled_handshakes, d.refused_fallbacks,
 		       d.tarpitted, d.udp_observed, d.would_degrade, d.would_tarpit, d.degraded_events, d.panics, d.tripped, d.dropped_buckets,
 		       d.effective_levels, d.applied_revision,
 		       d.rules_seq, d.rules_active, d.rules_rejected, d.breaker_trips, d.rule_drops, d.would_rule_drop, d.grey_applied, d.would_grey
 		  FROM node_defense_status d JOIN servers s ON s.id = d.server_id
 		 ORDER BY s.name, d.server_id`).Scan(&out).Error
+	return out, err
+}
+
+// DefenseHourlyTotals 返回 [since, until) 内每个有数据的小时的事件总数（所有服务器、所有来源合计），按小时升序。
+func (r *Repo) DefenseHourlyTotals(ctx context.Context, since, until time.Time) ([]DefenseHourRow, error) {
+	var out []DefenseHourRow
+	err := r.d.Conn(ctx).Raw(`
+		SELECT hour_start AS hour, sum(event_count)::bigint AS events, count(DISTINCT source)::bigint AS sources
+		  FROM node_defense_hourly WHERE hour_start >= ? AND hour_start < ? GROUP BY hour_start ORDER BY hour_start`, since, until).Scan(&out).Error
 	return out, err
 }

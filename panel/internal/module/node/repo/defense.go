@@ -226,6 +226,7 @@ type DefenseTotalsRow struct {
 type DefenseServerRow struct {
 	ServerID            uuid.UUID `gorm:"column:server_id"`
 	ServerName          string    `gorm:"column:server_name"`
+	BootID              string    `gorm:"column:boot_id"`
 	ReportedAt          time.Time `gorm:"column:reported_at"`
 	Mode                string    `gorm:"column:mode"`
 	TrackedSources      int64     `gorm:"column:tracked_sources"`
