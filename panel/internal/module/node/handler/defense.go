@@ -102,6 +102,21 @@ type defenseIntelDTO struct {
 	Stale         bool       `json:"stale"`
 }
 
+// defenseListDTO 是一个前缀名单（Tor 出口、云厂商地址段）的状态；name 是库里的来源名（list_tor_exit、list_aws、list_gcp）。
+type defenseListDTO struct {
+	Name          string     `json:"name"`
+	Loaded        bool       `json:"loaded"`
+	FetchedAt     *time.Time `json:"fetched_at"`
+	Rows4         int        `json:"rows4"`
+	Rows6         int        `json:"rows6"`
+	LastSuccessAt *time.Time `json:"last_success_at"`
+	LastError     string     `json:"last_error"`
+	LastErrorAt   *time.Time `json:"last_error_at"`
+	Failures      int        `json:"failures"`
+	FellBack      bool       `json:"fell_back"`
+	Stale         bool       `json:"stale"`
+}
+
 type defenseServerDTO struct {
 	ServerID            string    `json:"server_id"`
 	Name                string    `json:"name"`
@@ -140,6 +155,8 @@ type defenseOverviewResponse struct {
 	Servers     []defenseServerDTO   `json:"servers"`
 	// ip_intel 是 ASN 数据集的状态；读不到时为 null（前端不显示这一块）。
 	IPIntel *defenseIntelDTO `json:"ip_intel"`
+	// ip_lists 是前缀名单的状态，没有数据时是 []。
+	IPLists []defenseListDTO `json:"ip_lists"`
 }
 
 // defenseOverview 返回最近 hours 小时的防御总览（GET /v1/node-defense/overview?hours=，缺省 24，上限 720）。
@@ -178,6 +195,7 @@ func defenseOverviewFrom(v service.DefenseOverviewView) defenseOverviewResponse 
 		Hours:      make([]defenseHourDTO, 0, len(v.Hours)),
 		TopSources: make([]defenseSourceDTO, 0, len(v.Sources)),
 		Servers:    make([]defenseServerDTO, 0, len(v.Servers)),
+		IPLists:    make([]defenseListDTO, 0, len(v.Lists)),
 	}
 	for _, s := range v.Scenarios {
 		out.Scenarios = append(out.Scenarios, defenseScenarioDTO{Code: s.Code, Name: s.Name, Events: s.Events, Sources: s.Sources})
@@ -220,6 +238,13 @@ func defenseOverviewFrom(v service.DefenseOverviewView) defenseOverviewResponse 
 			LastSuccessAt: utcPtr(in.LastSuccessAt), LastError: in.LastError, LastErrorAt: utcPtr(in.LastErrorAt),
 			Failures: in.Failures, FellBack: in.FellBack, Stale: in.Stale,
 		}
+	}
+	for _, l := range v.Lists {
+		out.IPLists = append(out.IPLists, defenseListDTO{
+			Name: l.Name, Loaded: l.Loaded, FetchedAt: utcPtr(l.FetchedAt), Rows4: l.Rows4, Rows6: l.Rows6,
+			LastSuccessAt: utcPtr(l.LastSuccessAt), LastError: l.LastError, LastErrorAt: utcPtr(l.LastErrorAt),
+			Failures: l.Failures, FellBack: l.FellBack, Stale: l.Stale,
+		})
 	}
 	for _, sv := range v.Servers {
 		out.Servers = append(out.Servers, defenseServerDTO{

@@ -1,6 +1,6 @@
 import { formatCount, relativeTime } from '../../../core/format'
 import type { TagTone } from '../../../ui'
-import { DEFENSE_MODES, type DefenseHour, type DefenseIntel, type DefenseMode, type DefenseServer, type DefenseSettings, type NetworkKind, type RiskBand, type RiskEvidence, type SourceClass, type SourceRisk } from './schemas'
+import { DEFENSE_MODES, type DefenseHour, type DefenseIntel, type DefenseList, type DefenseMode, type DefenseServer, type DefenseSettings, type NetworkKind, type RiskBand, type RiskEvidence, type SourceClass, type SourceRisk } from './schemas'
 
 // ---------------------------------------------------------------------------
 // 开关
@@ -206,6 +206,7 @@ export const nodeModeLabel = (mode: string): string => (DEFENSE_MODES as readonl
 export const KIND_LABEL: Readonly<Record<NetworkKind, string>> = {
   datacenter: '机房',
   scanner: '扫描器',
+  tor: 'Tor 出口',
   education: '教育网',
   mobile: '移动网络',
   isp: '运营商',
@@ -240,6 +241,8 @@ export function asnLine(c: SourceClass): string {
   return [`AS${c.asn}`, name, c.country].filter((p) => p !== '').join(' · ')
 }
 
+const LIST_EVIDENCE: Readonly<Record<string, string>> = { tor_exit: 'Tor 出口名单', aws: 'AWS 公布的地址段', gcp: 'Google Cloud 公布的地址段' }
+
 const EVIDENCE_LABEL: ReadonlyArray<readonly [string, string]> = [
   ['asn_vendor:', '云厂商 AS 名：'],
   ['asn_name:', 'AS 名含：'],
@@ -248,6 +251,7 @@ const EVIDENCE_LABEL: ReadonlyArray<readonly [string, string]> = [
 
 /** 把依据短码写成人话，悬停时给运维看「为什么这么判」 */
 export function evidenceText(code: string): string {
+  if (code.startsWith('list:')) return '名单命中：' + (LIST_EVIDENCE[code.slice(5)] ?? code.slice(5))
   if (code.startsWith('geo:')) return `ip2region 判为${KIND_LABEL[code.slice(4) as NetworkKind] ?? code.slice(4)}`
   for (const [prefix, label] of EVIDENCE_LABEL) if (code.startsWith(prefix)) return label + code.slice(prefix.length).replace('_', ' ')
   return code
@@ -283,6 +287,33 @@ export function intelNote(intel: DefenseIntel | null, now: Date): IntelNote | nu
   }
   if (intel.stale) return { tone: 'warn', text: `${size}。已超过 48 小时没有成功更新（上次成功 ${ago(intel.last_success_at)}前）。` }
   return { tone: 'neutral', text: `${size} · 上次更新 ${ago(intel.last_success_at ?? intel.fetched_at)}前` }
+}
+
+// ---------------------------------------------------------------------------
+// 前缀名单状态（Tor 出口、云厂商地址段）
+// ---------------------------------------------------------------------------
+export const LIST_LABEL: Readonly<Record<string, string>> = { list_tor_exit: 'Tor 出口', list_aws: 'AWS 地址段', list_gcp: 'Google Cloud 地址段' }
+
+/** 前缀名单的一行状态：有名单出问题时只写问题（警示色），一切正常时写各名单规模与最旧的一次更新 */
+export function listsNote(lists: readonly DefenseList[], now: Date): IntelNote | null {
+  if (lists.length === 0) return null
+  // 一天以内是「40 分钟」，更早是日期；只有前者要补「前」
+  const ago = (iso: string | null) => {
+    const r = iso === null ? '' : relativeTime(iso, now)
+    return /\d-\d/.test(r) ? r : `${r}前`
+  }
+  const problems: string[] = []
+  for (const l of lists) {
+    const label = LIST_LABEL[l.name] ?? l.name
+    if (!l.loaded) problems.push(l.last_error ? `${label}：还没有数据，最近拉取失败：${l.last_error}` : `${label}：还没有数据`)
+    else if (l.fell_back) problems.push(`${label}：生效的数据读不出来，已退回上一版`)
+    else if (l.failures > 0) problems.push(`${label}：最近 ${l.failures} 次更新失败，仍在使用旧数据：${l.last_error}`)
+    else if (l.stale) problems.push(`${label}：已超过 72 小时没有成功更新（上次成功 ${ago(l.last_success_at)}）`)
+  }
+  if (problems.length > 0) return { tone: 'warn', text: `名单 ${problems.join('；')}` }
+  const sizes = lists.map((l) => `${LIST_LABEL[l.name] ?? l.name} ${formatCount(l.rows4 + l.rows6)} 段`).join(' · ')
+  const oldest = lists.map((l) => l.last_success_at ?? l.fetched_at ?? '').sort()[0] ?? ''
+  return { tone: 'neutral', text: `名单 ${sizes}${oldest ? ` · 最旧一份更新于 ${ago(oldest)}` : ''}` }
 }
 
 // ---------------------------------------------------------------------------

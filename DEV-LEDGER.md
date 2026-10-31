@@ -238,3 +238,6 @@
 
 ### V-17 补充（规则下发：签名规则包、节点执行点、决策引擎、国内机房策略，2026-10-31，未部署）待验证
 位置 `nodeapi/defrules/`、`pdnd/kernel/defense_rules.go`、`panel/db/migrations/00075_node_defense_rules.sql`、`panel/internal/module/node/{service/defense_compile.go,defense_rules.go,defense_decide.go,defense_sign.go,session_defense.go}`、`panel/internal/pkg/{defprofile/decide.go,ipintel/prefixes.go}`、前端 `panel/frontend/src/admin/screens/defense/{RulesTab,RulesModals,rules}`，规则写在 `.claude/rules/module-node.md`「规则下发」与 `pdnd-kernel.md`「面板规则执行点」。已验证：三个变异脚本 `docs/node-defense/mutate-{defrules,pdndrules,rules-panel}.sh` 共 213 个全杀；pdnd `-race`、panelfull、nodeapi、前端门禁、桌面与窄屏真实渲染；真实 iptoasn 上策略展开 1259 条。**待验证（全部功能做完后统一压测，部署须用户另行授权）**：节点升级后收到规则包的验签与熔断在真实网络下的行为、monitor 档位的「本来会丢」计数与真实扫描流量对账、从 monitor 切 enforce 之前必须看的回放（观察满 30 天）、规则包重发（6 小时）对在线节点的剩余 TTL 对齐、10 万条规则下 accept 热路径延迟、决策引擎评分阈值（severe）在真实流量上的误报率、手工规则与策略前缀并存时的最长前缀命中、签名密钥丢失或主密钥更换后的恢复流程。
+
+### V-17 补充（前缀名单：Tor 出口与云厂商地址段，2026-10-31，未部署）待验证
+位置 `panel/internal/pkg/ipintel/lists.go`、`panel/internal/module/node/service/ip_lists.go`、任务 `node:iplists_refresh`，规则写在 `.claude/rules/module-node.md`「前缀名单」。已验证：`mutate-lists.sh` 58 个全杀、真实 AWS / GCP / Tor 文件解析与合并数量、桌面与窄屏真实渲染。**待验证（部署须用户授权）**：生产面板能否访问官方 Tor 出口名单（本机访问不通）与 AWS / GCP 文件、三个名单在生产上的规模与缩水告警是否合理、名单把「用户的云桌面 / 中转」判成机房的情况（中等把握，仅影响归类与画像，不自动处置）、`ip_intel_datasets` 里三个名单各留两版的库体积。

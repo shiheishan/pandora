@@ -31,6 +31,9 @@ const TypeUpgradeWatch = "node:upgrade_watch"
 // TypeIPIntelRefresh 是 IP 情报（ASN 表）刷新任务类型：条件请求数据源，源没变就几乎没开销。
 const TypeIPIntelRefresh = "node:ipintel_refresh"
 
+// TypeIPListsRefresh 是前缀名单刷新任务类型：Tor 出口名单变化快（每天），云厂商地址段每周几次。
+const TypeIPListsRefresh = "node:iplists_refresh"
+
 // TypeDefensePublish 是防御规则包的编译与签发任务类型：到期规则清扫、内容有变或满 6 小时就重新签发，没变几乎没开销。
 const TypeDefensePublish = "node:defense_publish"
 
@@ -55,6 +58,8 @@ type Service interface {
 	WatchUpgrades(ctx context.Context) (int, error)
 	// RefreshIPIntel：拉一次 ASN 数据源并在合格时替换生效版；返回是否换了数据。守卫拒绝、网络错误都返回错误，旧数据不动。
 	RefreshIPIntel(ctx context.Context) (bool, error)
+	// RefreshIPLists：逐个拉前缀名单（Tor 出口、云厂商地址段），各自合格才替换；返回换了数据的个数，有名单失败时返回合并后的错误。
+	RefreshIPLists(ctx context.Context) (int, error)
 	// PublishDefenseRules：编译并（需要时）签发规则包。签名密钥不可用、读豁免失败都返回错误，旧包不动。
 	PublishDefenseRules(ctx context.Context) (service.PublishResult, error)
 	// DecideDefense：跑一轮决策引擎。
@@ -80,6 +85,7 @@ func (m *Module) Register(mux *asynq.ServeMux) {
 	mux.HandleFunc(TypeECHPurge, m.echPurge)
 	mux.HandleFunc(TypeUpgradeWatch, m.upgradeWatch)
 	mux.HandleFunc(TypeIPIntelRefresh, m.ipIntelRefresh)
+	mux.HandleFunc(TypeIPListsRefresh, m.ipListsRefresh)
 	mux.HandleFunc(TypeDefensePublish, m.defensePublish)
 	mux.HandleFunc(TypeDefenseDecide, m.defenseDecide)
 }
@@ -145,6 +151,16 @@ func (m *Module) Periodic() []jobs.Periodic {
 				asynq.MaxRetry(0),
 				asynq.Timeout(5 * time.Minute),
 				asynq.Unique(50 * time.Minute),
+			},
+		},
+		{
+			Cronspec: "@every 6h",
+			Type:     TypeIPListsRefresh,
+			Opts: []asynq.Option{
+				asynq.Queue("low"),
+				asynq.MaxRetry(0),
+				asynq.Timeout(5 * time.Minute),
+				asynq.Unique(5 * time.Hour),
 			},
 		},
 		{
@@ -238,6 +254,14 @@ func (m *Module) upgradeWatch(ctx context.Context, _ *asynq.Task) error {
 func (m *Module) ipIntelRefresh(ctx context.Context, _ *asynq.Task) error {
 	if _, err := m.svc.RefreshIPIntel(ctx); err != nil {
 		return fmt.Errorf("IP 情报数据刷新: %w", err)
+	}
+	return nil
+}
+
+// ipListsRefresh 刷新前缀名单；任一名单失败都包装返回（MaxRetry 0，下个周期再来），状态与告警日志由 service 记。
+func (m *Module) ipListsRefresh(ctx context.Context, _ *asynq.Task) error {
+	if _, err := m.svc.RefreshIPLists(ctx); err != nil {
+		return fmt.Errorf("前缀名单刷新: %w", err)
 	}
 	return nil
 }

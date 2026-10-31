@@ -44,3 +44,8 @@
 - 规则前缀树（`nodeapi/defrules`，按位前缀树，v4 / v6 分开）：10 万条前缀常驻约 10 MB，单次查询约 167 ns，0 分配；与朴素匹配器的属性测试在随机输入上逐条一致。
 - 「国内机房」策略在真实 iptoasn（2026-10-30 的 `ip2asn-combined`）上只取「国内 + 机房 + 高把握」，展开成 1259 条前缀（IPv4 1024、IPv6 235），拆成不宽于 /12（v6 /24）后 1261 条，离单包 10 万条与策略上限 6 万条都很远。运营商 IDC 子网等中等把握的机房不进策略。复现：`IPINTEL_REAL_FILE=ip2asn-combined.tsv.gz go test ./internal/module/node/service -run TestPolicyExpansionRealDataset -v`。
 - 这个策略覆盖的是名字里就带国内大厂商的机房（阿里、腾讯、华为等）；名字里没有机房词的国内托管商、小云厂商仍要靠 DEF-307 的机房 IP 列表补，或由人从「拦截规则」手工加。
+
+## DEF-307 实测结论（2026-10-31）：前缀名单
+- AWS `ip-ranges.json` 2.7 MB，17754 条前缀，合并后 v4 938 段 / v6 2161 段（覆盖约 1.02 亿个 v4 地址）；Google Cloud `cloud.json` 116 KB，1135 条，合并后 v4 170 段 / v6 17 段；Tor 出口名单 2071 条，合并后 v4 580 段 / v6 378 段。三个文件都在 1 秒内解析完。
+- 官方 Tor 出口名单（`check.torproject.org/torbulkexitlist`）从这台机器访问不通；格式（一行一个地址）按文档与同格式镜像实测。onionoo 也不通。生产上面板能不能访问要部署后看状态页。
+- Tor 出口名单每天变化，所以缩水容忍度（60%）比云名单（30%）宽；没找到可靠的免费「开放代理」名单，没做。

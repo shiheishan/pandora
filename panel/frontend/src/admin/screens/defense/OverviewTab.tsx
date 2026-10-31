@@ -13,6 +13,7 @@ import {
   LEVELS,
   levelLabel,
   levelTone,
+  listsNote,
   MODE_LABEL,
   nodeModeLabel,
   parseEffective,
@@ -81,14 +82,24 @@ function OverviewBody({ o, settings }: { o: DefenseOverview; settings: DefenseSe
 
 function SourceCard({ o }: { o: DefenseOverview }) {
   const now = useNow()
-  const note = intelNote(o.ip_intel, now)
+  const notes = [intelNote(o.ip_intel, now), listsNote(o.ip_lists, now)].filter((n) => n !== null)
   const [picked, setPicked] = useState<DefenseSource | null>(null)
   return (
     <Card
       title="来源排行"
       subtitle="按事件数；窗口内认证成功过的来源（多半是真用户）不在此列"
       flush
-      footer={note && <span className={note.tone === 'warn' ? css.noteWarn : css.noteQuiet}>{note.text}</span>}
+      footer={
+        notes.length > 0 && (
+          <div className={css.footNotes}>
+            {notes.map((n) => (
+              <div key={n.text} className={n.tone === 'warn' ? css.noteWarn : css.noteQuiet}>
+                {n.text}
+              </div>
+            ))}
+          </div>
+        )
+      }
     >
       <SourceTable rows={o.top_sources} onPick={setPicked} />
       <SourceDetail source={picked} onClose={() => setPicked(null)} />

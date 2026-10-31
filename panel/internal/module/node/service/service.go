@@ -75,6 +75,8 @@ type Service struct {
 
 	// intel 是 IP 情报（ASN 表）的运行态与拉取配置（ip_intel.go），零值可用
 	intel ipIntelRT
+	// lists 是前缀名单（Tor 出口、云厂商地址段）的运行态与拉取配置（ip_lists.go），零值可用
+	lists ipListRT
 
 	// obsStarted 记「认证来源的观察起点」已落库，之后的在线上报不再重复写（defense_replay.go）
 	obsStarted atomic.Bool

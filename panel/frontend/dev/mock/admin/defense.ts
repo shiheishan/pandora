@@ -77,6 +77,8 @@ const SOURCES: ReadonlyArray<{ source: string; events: number; level: number; sc
   { source: '2001:db8:4a::/64', events: 988, level: 2, scenarios: ['handshake_reset'], servers: 1, observe: false, lastMin: 21, cls: cls('scanner', 'high', false, 398324, 'CENSYS-ARIN-01', 'US', ['asn_name:CENSYS']) },
   { source: '192.0.2.171', events: 640, level: 1, scenarios: ['handshake_throttled'], servers: 2, observe: true, lastMin: 44, cls: cls('datacenter', 'high', false, 16509, 'AMAZON-02', 'US', ['asn_vendor:AMAZON']) },
   { source: '198.51.100.140', events: 417, level: 1, scenarios: ['slow_handshake', 'reality_reject'], servers: 1, observe: true, lastMin: 75, cls: cls('isp', 'medium', true, 4134, 'CHINANET-BACKBONE No.31,Jin-rong Street', 'CN', ['asn_name:CHINANET']) },
+  { source: '192.0.2.88', events: 350, level: 1, scenarios: ['handshake_throttled', 'multi_port'], servers: 2, observe: true, lastMin: 100, cls: cls('tor', 'high', false, 24940, 'HETZNER-AS Hetzner Online GmbH', 'DE', ['list:tor_exit']) },
+  { source: '203.0.113.200', events: 290, level: 1, scenarios: ['tls_garbage'], servers: 1, observe: true, lastMin: 130, cls: cls('datacenter', 'medium', false, 64500, 'ACME-CUSTOMER-LTD', 'DE', ['list:aws']) },
   { source: '203.0.113.9', events: 233, level: 0, scenarios: ['tls_garbage'], servers: 1, observe: true, lastMin: 190, cls: cls('mobile', 'medium', true, 56046, 'CMNET-JIANGSU-AP China Mobile communications corporation', 'CN', ['asn_name:CMNET']) },
   { source: '192.0.2.250', events: 61, level: 0, scenarios: ['fallback_abuse'], servers: 1, observe: true, lastMin: 640, cls: cls('unknown', '', false, 0, '', '', []) },
 ]
@@ -154,6 +156,11 @@ function overview(hours: number) {
       fell_back: false,
       stale: false,
     },
+    ip_lists: [
+      { name: 'list_tor_exit', loaded: true, fetched_at: new Date(now - 6 * 3600_000).toISOString(), rows4: 580, rows6: 378, last_success_at: new Date(now - 90 * 60_000).toISOString(), last_error: '', last_error_at: null, failures: 0, fell_back: false, stale: false },
+      { name: 'list_aws', loaded: true, fetched_at: new Date(now - 30 * 3600_000).toISOString(), rows4: 938, rows6: 2161, last_success_at: new Date(now - 90 * 60_000).toISOString(), last_error: '', last_error_at: null, failures: 0, fell_back: false, stale: false },
+      { name: 'list_gcp', loaded: true, fetched_at: new Date(now - 30 * 3600_000).toISOString(), rows4: 170, rows6: 17, last_success_at: new Date(now - 90 * 60_000).toISOString(), last_error: '', last_error_at: null, failures: 0, fell_back: false, stale: false },
+    ],
   }
 }
 

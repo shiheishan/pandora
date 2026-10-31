@@ -11,6 +11,7 @@ const (
 	KindPrivate    Kind = "private"    // 本机、内网、保留地址
 	KindDatacenter Kind = "datacenter" // 机房、云、托管
 	KindScanner    Kind = "scanner"    // 公开的研究型扫描器
+	KindTor        Kind = "tor"        // Tor 出口（共享出口，背后可能是真人，所以不自动处置，只留给人和策略看）
 	KindEducation  Kind = "education"  // 教育科研网
 	KindMobile     Kind = "mobile"     // 移动运营商
 	KindISP        Kind = "isp"        // 固网运营商（住宅宽带为主，网段里可能混有机房客户）
@@ -34,6 +35,9 @@ type Input struct {
 	Country    string // ASN 表里的国家码
 	GeoKind    string // geoip.NetworkKind 的字符串："residential" "datacenter" "education" "mobile" "loopback" "private" 或空
 	GeoCountry string // ip2region 给的国家名（中文）或空
+	// 前缀名单（DEF-307，prefixlists.go）：Tor 为真表示地址在 Tor 出口名单里；CloudList 是命中的云厂商名单名（如 "aws"），没命中为空。
+	Tor       bool
+	CloudList string
 }
 
 // Class 是分类结果。Evidence 是稳定的短码，给后台与审计展示「为什么」。
@@ -84,6 +88,9 @@ func Classify(in Input) Class {
 	if hit := matchVendor(toks, scannerVendors); hit != "" && in.Found {
 		return set(c, KindScanner, ConfHigh, "asn_name:"+hit)
 	}
+	if in.Tor {
+		return set(c, KindTor, ConfHigh, "list:tor_exit")
+	}
 	if hit := matchVendor(toks, datacenterVendors); hit != "" && in.Found {
 		ev := []string{"asn_vendor:" + hit}
 		if in.GeoKind == "datacenter" {
@@ -94,6 +101,10 @@ func Classify(in Input) Class {
 	if in.GeoKind == "datacenter" {
 		// ip2region 按 ISP 名里的厂商词判的机房；ASN 表没有它，或 ASN 名看不出来：单一来源，中等把握。
 		return set(c, KindDatacenter, ConfMedium, "geo:datacenter")
+	}
+	if in.CloudList != "" {
+		// 云厂商公布的地址段：AS 名里没有厂商词（地址租给了客户）也是机房，但只是一路来源，中等把握。
+		return set(c, KindDatacenter, ConfMedium, "list:"+in.CloudList)
 	}
 	if hit := matchWord(toks, educationWords); hit != "" && in.Found {
 		return set(c, KindEducation, ConfMedium, "asn_name:"+hit)

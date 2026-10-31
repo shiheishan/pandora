@@ -117,40 +117,8 @@ type ipIntelFetched struct {
 // fetchIPIntel 条件请求一次。304 返回 errIPIntelNotModified；其它非 200、超过下载上限都是错误。
 func (s *Service) fetchIPIntel(ctx context.Context, prev repo.IPIntelDatasetMeta, hasPrev bool) (ipIntelFetched, error) {
 	url, c, _, _ := s.intel.config()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return ipIntelFetched{}, err
-	}
-	req.Header.Set("User-Agent", ipIntelUserAgent)
-	req.Header.Set("Accept-Encoding", "identity") // 文件本身就是 gzip，别叠一层传输压缩
-	if hasPrev {
-		if prev.SourceETag != "" {
-			req.Header.Set("If-None-Match", prev.SourceETag)
-		}
-		if prev.SourceModified != "" {
-			req.Header.Set("If-Modified-Since", prev.SourceModified)
-		}
-	}
-	resp, err := c.Do(req)
-	if err != nil {
-		return ipIntelFetched{}, err
-	}
-	defer resp.Body.Close()
-	switch resp.StatusCode {
-	case http.StatusNotModified:
-		return ipIntelFetched{}, errIPIntelNotModified
-	case http.StatusOK:
-	default:
-		return ipIntelFetched{}, fmt.Errorf("数据源返回 HTTP %d", resp.StatusCode)
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, ipIntelMaxDownload+1))
-	if err != nil {
-		return ipIntelFetched{}, err
-	}
-	if int64(len(body)) > ipIntelMaxDownload {
-		return ipIntelFetched{}, fmt.Errorf("数据源响应超过 %d MB 上限", ipIntelMaxDownload>>20)
-	}
-	return ipIntelFetched{body: body, etag: resp.Header.Get("ETag"), modified: resp.Header.Get("Last-Modified")}, nil
+	// 文件本身就是 gzip，别叠一层传输压缩
+	return fetchConditional(ctx, c, url, prev, hasPrev, ipIntelMaxDownload, true, ipIntelUserAgent)
 }
 
 // plainLimit 在解压后字节数超限时报错，防 gzip 炸弹。
@@ -397,5 +365,6 @@ func (s *Service) ClassifySource(ctx context.Context, addr netip.Addr) ipintel.C
 		loc := s.geo.Lookup(addr.String())
 		in.GeoKind, in.GeoCountry = string(loc.Kind), loc.Country
 	}
+	in.Tor, in.CloudList = s.ListHits(ctx, addr)
 	return ipintel.Classify(in)
 }

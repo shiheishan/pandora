@@ -33,6 +33,8 @@ describe('mock api · admin node defense', () => {
     }
     expect(o.top_sources.map((s) => s.class.kind)).toEqual(expect.arrayContaining(['datacenter', 'scanner', 'unknown']))
     expect(o.ip_intel).toMatchObject({ loaded: true, failures: 0, fell_back: false, stale: false })
+    expect(o.ip_lists.map((l) => l.name)).toEqual(['list_tor_exit', 'list_aws', 'list_gcp'])
+    expect(o.top_sources.some((s) => s.class.kind === 'tor')).toBe(true)
     // 画像：分数等于证据之和（夹到 0–100），档位与分数一致；读不到的来源为 null
     const band = (n: number) => (n >= 80 ? 'severe' : n >= 60 ? 'high' : n >= 40 ? 'elevated' : n >= 20 ? 'watch' : 'low')
     for (const s of o.top_sources) {

@@ -236,3 +236,9 @@
     white-space: nowrap;
   }
 }
+
+/* 卡片底栏里有不止一行数据集状态时纵向排开，别挤在一行里 */
+.footNotes {
+  display: grid;
+  gap: 4px;
+}

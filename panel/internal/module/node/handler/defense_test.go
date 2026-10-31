@@ -116,14 +116,14 @@ func TestDefenseOverviewEmptyShape(t *testing.T) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"scenarios", "hours", "top_sources", "servers"} {
+	for _, k := range []string{"scenarios", "hours", "top_sources", "servers", "ip_lists"} {
 		arr, ok := m[k].([]any)
 		if !ok || len(arr) != 0 {
 			t.Fatalf("%s 没有数据时应是 []，实际 %v", k, m[k])
 		}
 	}
 	keys := poolSortedKeys(m)
-	poolExpectKeys(t, keys, "window_hours", "generated_at", "totals", "scenarios", "hours", "top_sources", "servers", "ip_intel")
+	poolExpectKeys(t, keys, "window_hours", "generated_at", "totals", "scenarios", "hours", "top_sources", "servers", "ip_intel", "ip_lists")
 	if m["ip_intel"] != nil {
 		t.Fatalf("数据集状态读不到时 ip_intel 应是 null：%v", m["ip_intel"])
 	}
@@ -141,6 +141,10 @@ func TestDefenseOverviewIntelAndClassShape(t *testing.T) {
 			Source: "198.51.100.1", Events: 1, FirstSeen: at, LastSeen: at, Class: ipintel.Class{Kind: ipintel.KindUnknown},
 		}},
 		Intel: &service.IPIntelStatusView{Loaded: true, FetchedAt: &later, Rows4: 5, Rows6: 2, ASNs: 7, LastSuccessAt: &later, Failures: 0},
+		Lists: []service.IPListStatusView{
+			{Name: "list_tor_exit", Loaded: true, FetchedAt: &later, Rows4: 580, Rows6: 378, LastSuccessAt: &later},
+			{Name: "list_aws", LastError: "数据源返回 HTTP 502", LastErrorAt: &later, Failures: 3, Stale: true},
+		},
 	}
 	resp := defenseOverviewFrom(v)
 	_, m := poolJSONKeys(t, resp)
@@ -159,6 +163,19 @@ func TestDefenseOverviewIntelAndClassShape(t *testing.T) {
 	poolExpectKeys(t, poolSortedKeys(in), "loaded", "fetched_at", "rows4", "rows6", "asns", "last_success_at", "last_error", "last_error_at", "failures", "fell_back", "stale")
 	if in["fetched_at"] != "2026-10-12T09:00:00Z" || in["last_error_at"] != nil || in["rows4"].(float64) != 5 {
 		t.Fatalf("数据集状态 %v", in)
+	}
+
+	lists := m["ip_lists"].([]any)
+	if len(lists) != 2 {
+		t.Fatalf("名单状态 %v", lists)
+	}
+	tor, aws := lists[0].(map[string]any), lists[1].(map[string]any)
+	poolExpectKeys(t, poolSortedKeys(tor), "name", "loaded", "fetched_at", "rows4", "rows6", "last_success_at", "last_error", "last_error_at", "failures", "fell_back", "stale")
+	if tor["name"] != "list_tor_exit" || tor["loaded"] != true || tor["rows4"].(float64) != 580 || tor["rows6"].(float64) != 378 || tor["fetched_at"] != "2026-10-12T09:00:00Z" {
+		t.Fatalf("Tor 名单 %v", tor)
+	}
+	if aws["loaded"] != false || aws["fetched_at"] != nil || aws["failures"].(float64) != 3 || aws["stale"] != true || aws["last_error_at"] != "2026-10-12T09:00:00Z" || aws["last_error"] == "" {
+		t.Fatalf("云名单 %v", aws)
 	}
 }
 

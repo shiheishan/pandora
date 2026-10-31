@@ -41,6 +41,9 @@ type fakeSvc struct {
 	intelRefreshes int
 	intelErr       error
 
+	listRefreshes int
+	listsErr      error
+
 	publishes  int
 	publishRet service.PublishResult
 	publishErr error
@@ -58,6 +61,11 @@ func (f *fakeSvc) PublishDefenseRules(_ context.Context) (service.PublishResult,
 func (f *fakeSvc) DecideDefense(_ context.Context) (service.DecideResult, error) {
 	f.decides++
 	return f.decideRet, f.decideErr
+}
+
+func (f *fakeSvc) RefreshIPLists(_ context.Context) (int, error) {
+	f.listRefreshes++
+	return 0, f.listsErr
 }
 
 func (f *fakeSvc) RefreshIPIntel(_ context.Context) (bool, error) {
@@ -125,8 +133,8 @@ func optsOf(p []asynq.Option) (queue string, retry int, unique, timeout time.Dur
 
 func TestPeriodicSchedule(t *testing.T) {
 	ps := New(&fakeSvc{}).Periodic()
-	if len(ps) != 8 {
-		t.Fatalf("periodic: got %d want 8", len(ps))
+	if len(ps) != 9 {
+		t.Fatalf("periodic: got %d want 9", len(ps))
 	}
 	e := ps[0]
 	if e.Type != TypeRetention || e.Cronspec != "44 3 * * *" {
@@ -201,6 +209,32 @@ func TestIPIntelRefreshCallsServiceAndWrapsError(t *testing.T) {
 	sentinel := errors.New("source down")
 	fp = &fakeSvc{intelErr: sentinel}
 	err := New(fp).ipIntelRefresh(context.Background(), asynq.NewTask(TypeIPIntelRefresh, nil))
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("errors.Is: %v", err)
+	}
+}
+
+func TestIPListsRefreshScheduleAndWrapsError(t *testing.T) {
+	var e *jobs.Periodic
+	ps := New(&fakeSvc{}).Periodic()
+	for i := range ps {
+		if ps[i].Type == TypeIPListsRefresh {
+			e = &ps[i]
+		}
+	}
+	if e == nil || e.Cronspec != "@every 6h" {
+		t.Fatalf("ip lists refresh periodic = %+v", e)
+	}
+	queue, retry, unique, timeout := optsOf(e.Opts)
+	if queue != "low" || retry != 0 || unique != 5*time.Hour || timeout != 5*time.Minute {
+		t.Fatalf("ip lists refresh opts: queue=%q retry=%d unique=%v timeout=%v", queue, retry, unique, timeout)
+	}
+	fp := &fakeSvc{}
+	if err := New(fp).ipListsRefresh(context.Background(), asynq.NewTask(TypeIPListsRefresh, nil)); err != nil || fp.listRefreshes != 1 {
+		t.Fatalf("refresh: err=%v calls=%d", err, fp.listRefreshes)
+	}
+	sentinel := errors.New("tor list down")
+	err := New(&fakeSvc{listsErr: sentinel}).ipListsRefresh(context.Background(), asynq.NewTask(TypeIPListsRefresh, nil))
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("errors.Is: %v", err)
 	}

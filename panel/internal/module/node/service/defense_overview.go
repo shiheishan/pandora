@@ -48,6 +48,8 @@ type DefenseOverviewView struct {
 	Servers     []repo.DefenseServerRow
 	// Intel 是 IP 情报数据集的状态；读不到时为 nil。
 	Intel *IPIntelStatusView
+	// Lists 是前缀名单（Tor 出口、云厂商地址段）各自的状态；读失败为空。
+	Lists []IPListStatusView
 }
 
 // DefenseScenarioView 是一个场景的合计。
@@ -126,6 +128,9 @@ func (s *Service) DefenseOverview(ctx context.Context, hours int) (DefenseOvervi
 	// 数据集状态读失败不拖垮总览：只是页面上看不到这一块。
 	if st, err := s.IPIntelStatus(ctx); err == nil {
 		v.Intel = &st
+	}
+	if ls, err := s.IPListStatus(ctx); err == nil {
+		v.Lists = ls
 	}
 	return v, nil
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { evidenceLine, riskText, riskTone, sortedEvidence, asnLine, barSpanHours, changeLines, classTitle, evidenceText, intelNote, kindText, kindTone, effectiveMode, formOf, hourBars, levelLabel, parseEffective, scenarioLabel, serverSync, STALE_MS, weakens, type SettingsForm } from './logic'
-import type { DefenseIntel, DefenseServer, DefenseSettings, SourceClass, SourceRisk } from './schemas'
+import { evidenceLine, riskText, riskTone, sortedEvidence, asnLine, barSpanHours, changeLines, classTitle, evidenceText, intelNote, kindText, kindTone, listsNote, effectiveMode, formOf, hourBars, levelLabel, parseEffective, scenarioLabel, serverSync, STALE_MS, weakens, type SettingsForm } from './logic'
+import type { DefenseIntel, DefenseList, DefenseServer, DefenseSettings, SourceClass, SourceRisk } from './schemas'
 
 const NOW = new Date('2026-10-30T12:00:00Z')
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString()
@@ -141,13 +141,14 @@ describe('source class text', () => {
   it('only datacenter and scanner stand out', () => {
     expect(kindTone('scanner')).toBe('danger')
     expect(kindTone('datacenter')).toBe('warn')
-    for (const k of ['education', 'mobile', 'isp', 'private', 'unknown'] as const) expect(kindTone(k)).toBe('neutral')
+    for (const k of ['tor', 'education', 'mobile', 'isp', 'private', 'unknown'] as const) expect(kindTone(k)).toBe('neutral')
   })
   it('writes the kind with 国内 only for classified networks', () => {
     expect(kindText(cls())).toBe('机房 · 国内')
     expect(kindText(cls({ domestic: false }))).toBe('机房')
     expect(kindText(cls({ kind: 'unknown', domestic: true, confidence: '', evidence: [] }))).toBe('未识别')
     expect(kindText(cls({ kind: 'private', domestic: false }))).toBe('内网')
+    expect(kindText(cls({ kind: 'tor', domestic: false, evidence: ['list:tor_exit'] }))).toBe('Tor 出口')
   })
   it('shortens the AS name to its handle and says so when there is no record', () => {
     expect(asnLine(cls())).toBe('AS45102 · ALIBABA-CN-NET · CN')
@@ -159,6 +160,10 @@ describe('source class text', () => {
     expect(evidenceText('asn_name:CENSYS')).toBe('AS 名含：CENSYS')
     expect(evidenceText('asn_word:DATA_CENTER')).toBe('AS 名含通用词：DATA CENTER')
     expect(evidenceText('geo:datacenter')).toBe('ip2region 判为机房')
+    expect(evidenceText('list:tor_exit')).toBe('名单命中：Tor 出口名单')
+    expect(evidenceText('list:aws')).toBe('名单命中：AWS 公布的地址段')
+    expect(evidenceText('list:gcp')).toBe('名单命中：Google Cloud 公布的地址段')
+    expect(evidenceText('list:future')).toBe('名单命中：future')
     expect(evidenceText('future:thing')).toBe('future:thing')
     expect(classTitle(cls())).toBe('AS45102 · ALIBABA-CN-NET · CN ｜ 把握高 ｜ 云厂商 AS 名：ALIBABA；ip2region 判为机房')
     expect(classTitle(cls({ kind: 'unknown', confidence: '', evidence: [], asn: 0, as_name: '', country: '' }))).toBe('无 ASN 记录')
@@ -187,6 +192,36 @@ describe('intelNote', () => {
     expect(intelNote(intel({ fell_back: true, failures: 3 }), NOW)?.text).toContain('退回上一版')
     expect(intelNote(intel({ failures: 3, last_error: '缩水超过 30%' }), NOW)).toMatchObject({ tone: 'warn', text: expect.stringContaining('缩水超过 30%') })
     expect(intelNote(intel({ stale: true }), NOW)).toMatchObject({ tone: 'warn', text: expect.stringContaining('48 小时') })
+  })
+})
+
+describe('listsNote', () => {
+  const list = (name: string, over: Partial<DefenseList> = {}): DefenseList => ({
+    name, loaded: true, fetched_at: ago(5 * 3600_000), rows4: 580, rows6: 378,
+    last_success_at: ago(90 * 60_000), last_error: '', last_error_at: null, failures: 0, fell_back: false, stale: false, ...over,
+  })
+  it('says nothing when there are no lists', () => {
+    expect(listsNote([], NOW)).toBeNull()
+  })
+  it('is quiet and sums v4 and v6 per list when healthy', () => {
+    const n = listsNote([list('list_tor_exit'), list('list_aws', { rows4: 938, rows6: 2161, last_success_at: ago(30 * 3600_000) })], NOW)!
+    expect(n.tone).toBe('neutral')
+    expect(n.text).toContain('Tor 出口 958 段')
+    expect(n.text).toContain('AWS 地址段 3,099 段')
+    expect(n.text.endsWith('最旧一份更新于 10-29')).toBe(true)
+  })
+  it('names the lists that have a problem and only those', () => {
+    const n = listsNote([list('list_tor_exit'), list('list_aws', { failures: 3, last_error: '缩水超过 30%' }), list('list_gcp', { loaded: false, last_error: 'HTTP 502' })], NOW)!
+    expect(n.tone).toBe('warn')
+    expect(n.text).toContain('AWS 地址段：最近 3 次更新失败，仍在使用旧数据：缩水超过 30%')
+    expect(n.text).toContain('Google Cloud 地址段：还没有数据，最近拉取失败：HTTP 502')
+    expect(n.text).not.toContain('Tor 出口')
+  })
+  it('covers never-loaded, fallback and staleness, and falls back to the raw name', () => {
+    expect(listsNote([list('list_tor_exit', { loaded: false })], NOW)?.text).toContain('Tor 出口：还没有数据')
+    expect(listsNote([list('list_tor_exit', { fell_back: true })], NOW)?.text).toContain('已退回上一版')
+    expect(listsNote([list('list_tor_exit', { stale: true })], NOW)).toMatchObject({ tone: 'warn', text: expect.stringContaining('72 小时') })
+    expect(listsNote([list('list_new', { stale: true })], NOW)?.text).toContain('list_new：')
   })
 })
 

@@ -21,7 +21,7 @@ const scenarioSchema = z.object({ code: z.number().int(), name: z.string(), even
 
 const hourSchema = z.object({ hour: z.string(), events: z.number().int(), sources: z.number().int() })
 
-export const NETWORK_KINDS = ['datacenter', 'scanner', 'education', 'mobile', 'isp', 'private', 'unknown'] as const
+export const NETWORK_KINDS = ['datacenter', 'scanner', 'tor', 'education', 'mobile', 'isp', 'private', 'unknown'] as const
 export type NetworkKind = (typeof NETWORK_KINDS)[number]
 
 const classSchema = z.object({
@@ -87,6 +87,23 @@ const intelSchema = z.object({
 })
 export type DefenseIntel = z.output<typeof intelSchema>
 
+// 前缀名单（Tor 出口、云厂商地址段）各自的状态；name 是库里的来源名
+const listSchema = z.object({
+  name: z.string(),
+  loaded: z.boolean(),
+  fetched_at: z.string().nullable(),
+  rows4: z.number().int(),
+  rows6: z.number().int(),
+  last_success_at: z.string().nullable(),
+  last_error: z.string(),
+  last_error_at: z.string().nullable(),
+  failures: z.number().int(),
+  fell_back: z.boolean(),
+  /** 超过 72 小时没有成功更新 */
+  stale: z.boolean(),
+})
+export type DefenseList = z.output<typeof listSchema>
+
 const serverSchema = z.object({
   server_id: z.string(),
   name: z.string(),
@@ -131,6 +148,8 @@ export const overviewResponse = z.object({
   servers: z.array(serverSchema),
   /** ASN 数据集状态；读不到时为 null */
   ip_intel: intelSchema.nullable(),
+  /** 前缀名单状态；没有数据时为 [] */
+  ip_lists: z.array(listSchema),
 })
 export type DefenseOverview = z.output<typeof overviewResponse>
 export type DefenseScenario = z.output<typeof scenarioSchema>
