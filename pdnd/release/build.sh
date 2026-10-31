@@ -125,6 +125,18 @@ if [[ "${BUILD_SLIM}" == 1 ]]; then
   done
 fi
 
+# 内核层防御的 systemd 模板（面板安装器里的 heredoc 与它们逐行一致，面板测试钉住）：随发布包一起出，manifest 记哈希，
+# verify.sh 校验。助手本身就是 pandora-native 的 defense-apply 子命令，哈希已含在上面的制品里。
+DEFENSE_TEMPLATES=(
+  pandora-native-defense.path
+  pandora-native-defense.timer
+  pandora-native-defense.service
+)
+for name in "${DEFENSE_TEMPLATES[@]}"; do
+  [[ -f "${ROOT_DIR}/release/${name}" ]] || { echo "missing kernel defense template: ${ROOT_DIR}/release/${name}" >&2; exit 1; }
+  install -m 0644 "${ROOT_DIR}/release/${name}" "${OUTPUT_DIR}/${name}"
+done
+
 {
   printf '{\n'
   printf '  "product": "pandora-native",\n'
@@ -134,6 +146,15 @@ fi
   printf '  "go": "'; json_escape "${GO_VERSION}"; printf '",\n'
   printf '  "go_toolchain": "'; json_escape "${GO_TOOLCHAIN}"; printf '",\n'
   printf '  "cgo": false,\n'
+  printf '  "templates": {\n'
+  last=$(( ${#DEFENSE_TEMPLATES[@]} - 1 ))
+  for i in "${!DEFENSE_TEMPLATES[@]}"; do
+    name="${DEFENSE_TEMPLATES[$i]}"
+    sep=","
+    [[ "${i}" -eq "${last}" ]] && sep=""
+    printf '    "%s": "%s"%s\n' "${name}" "$(sha256sum "${OUTPUT_DIR}/${name}" | awk '{print $1}')" "${sep}"
+  done
+  printf '  },\n'
   printf '  "artifacts": [\n'
   last=$(( ${#ARTIFACTS[@]} - 1 ))
   for i in "${!ARTIFACTS[@]}"; do

@@ -75,4 +75,33 @@ for name in "${NAMES[@]}"; do
   echo "verified ${name} ${actual}"
 done
 
+# 内核层防御的 systemd 模板：manifest 的 templates 里要么三个都列、都校验，要么一个都不列（旧版本的发布包没有这一段）。
+# 列了一部分就是残缺的发布包。
+TEMPLATES=(
+  pandora-native-defense.path
+  pandora-native-defense.timer
+  pandora-native-defense.service
+)
+templates_listed=0
+for name in "${TEMPLATES[@]}"; do
+  if grep -q "^[[:space:]]*\"${name}\"[[:space:]]*:" "${MANIFEST}"; then
+    templates_listed=$((templates_listed + 1))
+  fi
+done
+case "${templates_listed}" in
+  0) echo "note: manifest lists no kernel defense templates (older release)" ;;
+  3)
+    for name in "${TEMPLATES[@]}"; do
+      path="${RELEASE_DIR}/${name}"
+      [[ -f "${path}" ]] || { echo "missing template: ${path}" >&2; exit 1; }
+      expected="$(awk -v name="${name}" 'index($0, "\"" name "\"") { split($0, parts, ": \""); split(parts[2], hash, "\""); print hash[1]; exit }' "${MANIFEST}")"
+      [[ "${#expected}" -eq 64 ]] || { echo "manifest hash missing for ${name}" >&2; exit 1; }
+      actual="$(sha256sum "${path}" | awk '{print $1}')"
+      [[ "${actual}" == "${expected}" ]] || { echo "hash mismatch for ${name}" >&2; exit 1; }
+      echo "verified ${name} ${actual}"
+    done
+    ;;
+  *) echo "manifest lists only part of the kernel defense templates; all three must be listed and verify" >&2; exit 1 ;;
+esac
+
 echo "release verified: version=${version}"

@@ -15,7 +15,7 @@ trap 'rm -rf -- "$T"' EXIT
 TC_VERSION=1.26.5
 
 mkdir -p "$T/pdnd/release" "$T/pdnd/internal/reality" "$T/stub"
-cp "$REL/build.sh" "$REL/verify.sh" "$REL/check_native_stdout.sh" "$T/pdnd/release/"
+cp "$REL/build.sh" "$REL/verify.sh" "$REL/check_native_stdout.sh" "$REL"/pandora-native-defense.path "$REL"/pandora-native-defense.timer "$REL"/pandora-native-defense.service "$T/pdnd/release/"
 printf 'module example.test/pdnd\n\ngo %s\n' "$TC_VERSION" >"$T/pdnd/go.mod"
 
 cat >"$T/stub/go" <<'GO'
@@ -131,6 +131,56 @@ if [ "$have_gnu_sed" = 1 ]; then
   sed -i.bak '/pandora-native-slim-linux-arm64/d' "$T/out/manifest.json" && rm -f "$T/out/manifest.json.bak"
   if run_verify; then fail 'verify.sh accepted a manifest with only one slim artifact'; fi
   grep -q 'slim amd64/arm64 pair must be complete' "$T/vstderr" || fail "slim pair message missing: $(cat "$T/vstderr")"
+fi
+
+# --- 8. 内核层防御的 systemd 模板：随发布包出、manifest 记哈希、verify.sh 校验（三个要么都列要么都不列） ---
+printf 'module example.test/pdnd\n\ngo %s\n' "$TC_VERSION" >"$T/pdnd/go.mod"
+run_build || { cat "$T/stderr" >&2; fail 'build for the template checks failed'; }
+for n in path timer service; do
+  f="pandora-native-defense.$n"
+  [ -f "$T/out/$f" ] || fail "release lacks $f"
+  cmp -s "$REL/$f" "$T/out/$f" || fail "$f in the release differs from the source"
+  want="$(sha256sum "$T/out/$f" | awk '{print $1}')"
+  grep -q "\"$f\": \"$want\"" "$T/out/manifest.json" || fail "manifest lacks the hash of $f: $(cat "$T/out/manifest.json")"
+done
+[ "$(grep -c '"name":' "$T/out/manifest.json")" = 4 ] || fail 'templates must not appear as artifacts'
+if [ "$have_gnu_sed" = 1 ]; then
+  run_verify || { cat "$T/vstderr" >&2; fail 'verify.sh rejected a release with templates'; }
+  for n in path timer service; do grep -q "verified pandora-native-defense.$n" "$T/vstdout" || fail "verify.sh did not check $n"; done
+  # 篡改任何一个模板：失败
+  for n in path timer service; do
+    f="pandora-native-defense.$n"
+    cp "$T/out/$f" "$T/$f.good"
+    printf '# tampered\n' >>"$T/out/$f"
+    if run_verify; then fail "verify.sh accepted a tampered $f"; fi
+    grep -q "hash mismatch for $f" "$T/vstderr" || fail "tamper message for $f: $(cat "$T/vstderr")"
+    cp "$T/$f.good" "$T/out/$f"
+    run_verify || fail "verify.sh rejected the restored $f"
+  done
+  # 缺文件：失败
+  mv "$T/out/pandora-native-defense.timer" "$T/timer.bak"
+  if run_verify; then fail 'verify.sh accepted a release missing a listed template'; fi
+  grep -q 'missing template' "$T/vstderr" || fail "missing template message: $(cat "$T/vstderr")"
+  mv "$T/timer.bak" "$T/out/pandora-native-defense.timer"
+  # manifest 里少列一个：失败
+  cp "$T/out/manifest.json" "$T/manifest.good"
+  sed -i.bak '/"pandora-native-defense.timer"/d' "$T/out/manifest.json" && rm -f "$T/out/manifest.json.bak"
+  if run_verify; then fail 'verify.sh accepted a manifest listing only part of the templates'; fi
+  grep -q 'only part of the kernel defense templates' "$T/vstderr" || fail "partial message: $(cat "$T/vstderr")"
+  # 哈希写错：失败
+  cp "$T/manifest.good" "$T/out/manifest.json"
+  sed -i.bak 's/"pandora-native-defense.path": "[0-9a-f]*"/"pandora-native-defense.path": "'"$(printf '0%.0s' $(seq 1 64))"'"/' "$T/out/manifest.json" && rm -f "$T/out/manifest.json.bak"
+  if run_verify; then fail 'verify.sh accepted a wrong template hash in the manifest'; fi
+  # 哈希被删：失败
+  cp "$T/manifest.good" "$T/out/manifest.json"
+  sed -i.bak 's/"pandora-native-defense.path": "[0-9a-f]*"/"pandora-native-defense.path": ""/' "$T/out/manifest.json" && rm -f "$T/out/manifest.json.bak"
+  if run_verify; then fail 'verify.sh accepted an empty template hash'; fi
+  grep -q 'manifest hash missing for pandora-native-defense.path' "$T/vstderr" || fail "empty hash message: $(cat "$T/vstderr")"
+  # 旧版发布包没有 templates：通过，只提示
+  cp "$T/manifest.good" "$T/out/manifest.json"
+  sed -i.bak '/"templates": {/,/^  },$/d' "$T/out/manifest.json" && rm -f "$T/out/manifest.json.bak"
+  run_verify || { cat "$T/vstderr" >&2; fail 'verify.sh rejected an older release without templates'; }
+  grep -q 'lists no kernel defense templates' "$T/vstdout" || fail "older-release note missing: $(cat "$T/vstdout")"
 fi
 
 printf 'pdnd release toolchain mock: PASS\n'

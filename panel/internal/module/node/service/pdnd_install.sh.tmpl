@@ -21,8 +21,11 @@ STATE_DIR="/var/lib/pandora-native"
 IDENTITY_DIR="${STATE_DIR}/identity"
 SERVICE="pandora-native"
 UPGRADE_UNIT="pandora-native-upgrade"
+DEFENSE_UNIT="pandora-native-defense"
+DEFENSE_DIR="${STATE_DIR}/defense"
+DEFENSE_STATE="/var/lib/pandora-native-defense"
 PANEL_ADDR="" CA_SHA256="" TOKEN="" ORIGIN="" CURL_PROTO="" ARCH="" ARTIFACT=""
-TMP="" ENROLLED=0 DONE=0
+TMP="" ENROLLED=0 DONE=0 KERNEL_DEFENSE=0 UNINSTALL_DEFENSE=0 DEFENSE_WANTED=0
 
 die() {
   local msg="$1"
@@ -45,6 +48,10 @@ usage() {
   --panel       面板 gRPC 地址（host:port，IPv6 写成 [addr]:port）
   --ca-sha256   面板 CA 指纹（sha256: 加 64 位十六进制）
   --token       后台签发的一次性安装令牌
+  --kernel-defense            同时安装并打开内核层防御（root 助手 + nft 表 pandora_defense，需要 nft；缺省不装）。
+                              已装过的机器重跑安装命令会自动刷新助手单元，不需要再带这个参数
+  --uninstall-kernel-defense  只卸载内核层防御（不需要面板参数）：停掉并删除助手单元、拆掉 nft 表、清掉状态目录、
+                              把 defense.json 里的 kernel_fw 关掉；节点服务本身不动
   -h, --help    显示本帮助
 EOF
 }
@@ -67,6 +74,14 @@ pandora_parse_args() {
         TOKEN="$2"
         shift 2
         ;;
+      --kernel-defense)
+        KERNEL_DEFENSE=1
+        shift
+        ;;
+      --uninstall-kernel-defense)
+        UNINSTALL_DEFENSE=1
+        shift
+        ;;
       -h|--help)
         usage
         exit 0
@@ -79,6 +94,10 @@ pandora_parse_args() {
 }
 
 pandora_validate_args() {
+  if [[ $UNINSTALL_DEFENSE -eq 1 ]]; then
+    [[ $KERNEL_DEFENSE -eq 0 ]] || die "--kernel-defense 与 --uninstall-kernel-defense 不能同时给" 2
+    return 0
+  fi
   [[ -n "$PANEL_ADDR" ]] || die "缺少 --panel" 2
   [[ -n "$CA_SHA256" ]] || die "缺少 --ca-sha256" 2
   [[ -n "$TOKEN" ]] || die "缺少 --token" 2
@@ -137,6 +156,9 @@ pandora_preflight() {
   for cmd in curl sha256sum awk sed grep tr wc install mktemp getent groupadd useradd runuser chown chmod mv id uname; do
     command -v "$cmd" >/dev/null || die "缺少命令：${cmd}"
   done
+  if [[ $KERNEL_DEFENSE -eq 1 ]]; then
+    command -v nft >/dev/null || die "开启内核层防御需要 nft（Debian / Ubuntu：apt install nftables）"
+  fi
 
   local m
   m="$(uname -m)"
@@ -466,6 +488,112 @@ SystemCallArchitectures=native
 HELPERUNIT
 }
 
+# 写入内核层防御的 root 助手单元（path 触发、timer 每分钟核对、service 执行 defense-apply）。
+# 与发布包 pdnd/release/pandora-native-defense.{path,timer,service} 逐行一致（测试钉住）；
+# 助手单元写死 /usr/local/bin/pandora-native，原因同升级助手。heredoc 加引号、不做展开。
+pandora_write_defense_units() {
+  cat >"$1" <<'DEFPATH'
+[Unit]
+Description=Pandora NativeCore kernel defense rules trigger
+
+[Path]
+PathChanged=/var/lib/pandora-native/defense/rules.json
+Unit=pandora-native-defense.service
+
+[Install]
+WantedBy=multi-user.target
+DEFPATH
+
+  cat >"$2" <<'DEFTIMER'
+[Unit]
+Description=Pandora NativeCore kernel defense refresh
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=60s
+AccuracySec=5s
+Unit=pandora-native-defense.service
+
+[Install]
+WantedBy=timers.target
+DEFTIMER
+
+  cat >"$3" <<'DEFSERVICE'
+[Unit]
+Description=Pandora NativeCore kernel defense helper
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/local/bin/pandora-native defense-apply
+TimeoutStartSec=120
+UMask=0077
+StateDirectory=pandora-native-defense
+StateDirectoryMode=0700
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=-/var/lib/pandora-native/defense
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_DAC_OVERRIDE
+RestrictAddressFamilies=AF_NETLINK
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+DEFSERVICE
+}
+
+# 要不要装内核层防御：显式给了 --kernel-defense，或这台机器上已经装过（重跑安装命令时刷新助手单元，不改配置）。
+pandora_defense_wanted() {
+  if [[ $KERNEL_DEFENSE -eq 1 || -f "${UNIT_DIR}/${DEFENSE_UNIT}.path" ]]; then
+    DEFENSE_WANTED=1
+  fi
+}
+
+# 在 defense.json 里打开或关掉 kernel_fw（节点每 15 秒重读一次，不需要重启）。只动安装器自己写的那一段
+# "kernel_fw":{"enabled":…}：管理员手写过 kernel_fw 就不碰，只提示；文件没有就新建，已有别的键就把这一段插到第一个 { 之后。
+pandora_set_kernel_fw() {
+  local want="$1" f="${CONFIG_DIR}/defense.json"
+  local on='"kernel_fw":{"enabled":true}' off='"kernel_fw":{"enabled":false}'
+  local from to
+  if [[ "$want" == on ]]; then from="$off"; to="$on"; else from="$on"; to="$off"; fi
+  local body="" trimmed=""
+  if [[ -f "$f" ]]; then
+    body="$(cat "$f")"
+    trimmed="$(printf '%s' "$body" | tr -d ' \t\r\n')"
+  fi
+  if [[ "$trimmed" == *"$to"* ]]; then
+    return 0
+  fi
+  if [[ "$body" == *"$from"* ]]; then
+    printf '%s\n' "${body//"$from"/"$to"}" > "${f}.new"
+  elif [[ "$body" == *'"kernel_fw"'* ]]; then
+    echo "==> ${f} 里已有手写的 kernel_fw 设置，安装器不改；需要时请手工把 kernel_fw.enabled 改成 $([[ "$want" == on ]] && echo true || echo false)" >&2
+    return 0
+  elif [[ "$want" == off ]]; then
+    return 0
+  elif [[ -z "$trimmed" || "$trimmed" == "{}" ]]; then
+    printf '{%s}\n' "$to" > "${f}.new"
+  else
+    printf '%s\n' "$body" | awk -v ins="$to" 'BEGIN { done = 0 } { if (!done) { i = index($0, "{"); if (i > 0) { $0 = substr($0, 1, i) ins "," substr($0, i + 1); done = 1 } } print }' > "${f}.new"
+  fi
+  chown root:pandora "${f}.new"
+  chmod 0640 "${f}.new"
+  mv -f "${f}.new" "$f"
+}
+
 pandora_prepare_files() {
   install -d -o root -g pandora -m 0750 "$CONFIG_DIR"
   mkdir -p "$UNIT_DIR"
@@ -477,6 +605,10 @@ pandora_prepare_files() {
   chmod 0644 "${UNIT_DIR}/${SERVICE}.service.new"
   pandora_write_upgrade_units "${UNIT_DIR}/${UPGRADE_UNIT}.path.new" "${UNIT_DIR}/${UPGRADE_UNIT}.service.new"
   chmod 0644 "${UNIT_DIR}/${UPGRADE_UNIT}.path.new" "${UNIT_DIR}/${UPGRADE_UNIT}.service.new"
+  if [[ $DEFENSE_WANTED -eq 1 ]]; then
+    pandora_write_defense_units "${UNIT_DIR}/${DEFENSE_UNIT}.path.new" "${UNIT_DIR}/${DEFENSE_UNIT}.timer.new" "${UNIT_DIR}/${DEFENSE_UNIT}.service.new"
+    chmod 0644 "${UNIT_DIR}/${DEFENSE_UNIT}.path.new" "${UNIT_DIR}/${DEFENSE_UNIT}.timer.new" "${UNIT_DIR}/${DEFENSE_UNIT}.service.new"
+  fi
 }
 
 pandora_validate() {
@@ -505,12 +637,25 @@ pandora_commit_files() {
   mv -f "${UNIT_DIR}/${SERVICE}.service.new" "${UNIT_DIR}/${SERVICE}.service"
   mv -f "${UNIT_DIR}/${UPGRADE_UNIT}.path.new" "${UNIT_DIR}/${UPGRADE_UNIT}.path"
   mv -f "${UNIT_DIR}/${UPGRADE_UNIT}.service.new" "${UNIT_DIR}/${UPGRADE_UNIT}.service"
+  if [[ $DEFENSE_WANTED -eq 1 ]]; then
+    # 规则目录归 pandora（节点在里面写规则文件）；助手以 root 读写，不依赖目录属主。
+    install -d -o pandora -g pandora -m 0750 "$DEFENSE_DIR"
+    mv -f "${UNIT_DIR}/${DEFENSE_UNIT}.path.new" "${UNIT_DIR}/${DEFENSE_UNIT}.path"
+    mv -f "${UNIT_DIR}/${DEFENSE_UNIT}.timer.new" "${UNIT_DIR}/${DEFENSE_UNIT}.timer"
+    mv -f "${UNIT_DIR}/${DEFENSE_UNIT}.service.new" "${UNIT_DIR}/${DEFENSE_UNIT}.service"
+    if [[ $KERNEL_DEFENSE -eq 1 ]]; then
+      pandora_set_kernel_fw on
+    fi
+  fi
 }
 
 pandora_start() {
   systemctl daemon-reload
   systemctl enable "$SERVICE" >/dev/null
   systemctl enable --now "${UPGRADE_UNIT}.path" >/dev/null
+  if [[ $DEFENSE_WANTED -eq 1 ]]; then
+    systemctl enable --now "${DEFENSE_UNIT}.path" "${DEFENSE_UNIT}.timer" >/dev/null
+  fi
   systemctl restart "$SERVICE"
   local i=0
   while (( i < 15 )); do
@@ -527,11 +672,45 @@ pandora_start() {
   die "服务没能进入运行状态，看上面的日志"
 }
 
+# 卸载内核层防御（--uninstall-kernel-defense）：让机器回到没装过的状态，只留 defense.json（kernel_fw 改成 false）。
+# 顺序：先关 kernel_fw，让节点（15 秒内重读配置）把规则文件改成 enabled:false、助手据此拆表；再停单元、删单元、
+# 兜底删表、清状态目录。规则目录归 pandora，里面的文件按惯例以 pandora 身份删（root 不在 pandora 可写的目录里动文件）。
+pandora_uninstall_kernel_defense() {
+  [[ "$(id -u)" == 0 ]] || die "需要 root 权限（用 sudo 运行）"
+  if [[ ! -d /run/systemd/system ]] || ! command -v systemctl >/dev/null; then
+    die "需要 systemd"
+  fi
+  say "卸载内核层防御"
+  pandora_set_kernel_fw off
+  local rules="${DEFENSE_DIR}/rules.json" i=0
+  if [[ -f "$rules" ]] && systemctl is-active --quiet "$SERVICE" 2>/dev/null; then
+    while (( i < 30 )) && grep -q '"enabled":true' "$rules" 2>/dev/null; do
+      sleep 1
+      i=$((i + 1))
+    done
+  fi
+  systemctl disable --now "${DEFENSE_UNIT}.path" "${DEFENSE_UNIT}.timer" >/dev/null 2>&1 || true
+  systemctl stop "${DEFENSE_UNIT}.service" >/dev/null 2>&1 || true
+  systemctl reset-failed "${DEFENSE_UNIT}.path" "${DEFENSE_UNIT}.timer" "${DEFENSE_UNIT}.service" >/dev/null 2>&1 || true
+  rm -f "${UNIT_DIR}/${DEFENSE_UNIT}.path" "${UNIT_DIR}/${DEFENSE_UNIT}.timer" "${UNIT_DIR}/${DEFENSE_UNIT}.service" \
+    "${UNIT_DIR}/${DEFENSE_UNIT}.path.new" "${UNIT_DIR}/${DEFENSE_UNIT}.timer.new" "${UNIT_DIR}/${DEFENSE_UNIT}.service.new"
+  systemctl daemon-reload
+  if command -v nft >/dev/null; then
+    nft delete table inet pandora_defense >/dev/null 2>&1 || true
+  fi
+  rm -rf "$DEFENSE_STATE"
+  if [[ -d "$DEFENSE_DIR" ]] && getent passwd pandora >/dev/null 2>&1; then
+    runuser -u pandora -- sh -c 'cd "$1" && rm -f rules.json status.json scanners.json .rules-*.tmp && cd .. && rmdir "$1"' sh "$DEFENSE_DIR" || true
+  fi
+  echo "内核层防御已卸载（节点服务不受影响）。"
+}
+
 pandora_cleanup() {
   local rc=$?
   trap - EXIT
   [[ -n "$TMP" ]] && rm -rf "$TMP"
-  rm -f "${INSTALL_DIR}/${SERVICE}.new" "${CONFIG_DIR}/config.json.new" "${UNIT_DIR}/${SERVICE}.service.new" "${UNIT_DIR}/${UPGRADE_UNIT}.path.new" "${UNIT_DIR}/${UPGRADE_UNIT}.service.new"
+  rm -f "${INSTALL_DIR}/${SERVICE}.new" "${CONFIG_DIR}/config.json.new" "${CONFIG_DIR}/defense.json.new" "${UNIT_DIR}/${SERVICE}.service.new" "${UNIT_DIR}/${UPGRADE_UNIT}.path.new" "${UNIT_DIR}/${UPGRADE_UNIT}.service.new" \
+    "${UNIT_DIR}/${DEFENSE_UNIT}.path.new" "${UNIT_DIR}/${DEFENSE_UNIT}.timer.new" "${UNIT_DIR}/${DEFENSE_UNIT}.service.new"
   if [[ $rc -ne 0 && $DONE -ne 1 ]]; then
     if [[ $ENROLLED -eq 1 ]]; then
       echo "已接入面板，但安装没有完成：处理上面的错误后，在后台重新签发令牌再跑安装命令" >&2
@@ -545,13 +724,22 @@ pandora_cleanup() {
 main() {
   pandora_parse_args "$@"
   pandora_validate_args
+  if [[ $UNINSTALL_DEFENSE -eq 1 ]]; then
+    if [[ "${PANDORA_INSTALL_DRY_RUN:-}" == 1 ]]; then
+      echo "dry run: uninstall-kernel-defense"
+      exit 0
+    fi
+    pandora_uninstall_kernel_defense
+    exit 0
+  fi
   pandora_resolve_origin
   if [[ "${PANDORA_INSTALL_DRY_RUN:-}" == 1 ]]; then
-    echo "dry run: panel=$PANEL_ADDR ca=$CA_SHA256 origin=$ORIGIN"
+    echo "dry run: panel=$PANEL_ADDR ca=$CA_SHA256 origin=$ORIGIN kernel_defense=$KERNEL_DEFENSE"
     exit 0
   fi
   pandora_preflight
   pandora_check_existing_config
+  pandora_defense_wanted
   TMP="$(mktemp -d)"
   trap pandora_cleanup EXIT
   trap 'exit 129' HUP

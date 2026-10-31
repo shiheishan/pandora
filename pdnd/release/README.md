@@ -284,3 +284,18 @@ chown -R pandora:pandora /var/lib/pandora-native  && chmod 0700 /var/lib/pandora
 会话要身份目录（配置里的 `panel.identity_dir`，缺省 `/var/lib/pandora-native/identity/`：
 `ca.pem cert.pem key.pem server_id`），由 `pandora-native enroll` 写入。缺了进程直接退出并提示先 enroll；若报的是
 `permission denied`，那是上面第二个问题，不是没接入。
+
+## 内核层防御（可选，需要 nft）
+
+节点的内核层防御（端口扫描判定与 L4/L5 丢弃规则落在内核 nft 表 `inet pandora_defense`，设计见 `docs/node-defense/ADR-001-port-scan-detection.md`）默认不装。安装器带 `--kernel-defense` 才装：
+
+```
+curl --proto '=https' -fsSL '<面板>/pdnd/install.sh' | sudo bash -s -- --panel '<host:port>' --ca-sha256 '<sha256:…>' --token '<令牌>' --kernel-defense
+```
+
+- 装什么：三个 systemd 单元（`pandora-native-defense.{path,timer,service}`，与本目录同名文件逐行一致，面板测试钉住）、规则目录 `/var/lib/pandora-native/defense`（pandora:pandora 0750）、`/etc/pandora-native/defense.json` 里的 `"kernel_fw":{"enabled":true}`。助手是 `pandora-native` 自己的 `defense-apply` 子命令，不另装二进制。没有 `nft` 时在接入面板（消耗令牌）之前就拒绝。
+- 重装：已经装过的机器重跑安装命令（不带参数也行）会刷新助手单元并保持原状；不碰 `defense.json`。管理员手写过 `kernel_fw` 的，安装器只提示不改。
+- 卸载：`--uninstall-kernel-defense`（不需要面板参数）：把 `kernel_fw` 关掉，等节点（最多 30 秒）把规则文件改成 `enabled:false` 让助手拆表，再停并删单元、兜底删表、清状态目录；节点服务不动。可重复执行。
+- 面板里的防御总开关与各级状态仍然优先：L4 / L5 是 off 时内核层不工作；monitor 时只标记不丢。
+- 发布物：`build.sh` 把三个模板复制进发布目录，manifest 的 `templates` 记哈希（不放进 `artifacts`），`verify.sh` 校验：三个都列才校验，一个都没列（旧版本）只提示，只列一部分算残缺。
+- 真 systemd 演练：`docs/node-defense/lab/installer-defense-e2e.sh`（一次性 Linux 机，root）。

@@ -226,3 +226,17 @@
 - 节点不展示助手的状态与内核层计数（`FirewallStatsNow` 只给诊断），面板里没有「这台节点的内核层有没有在工作」，留给 DEF-701。
 - 未部署；先部署面板再部署节点；节点要同时装助手的三个单元并在 `defense.json` 里打开 `kernel_fw`（DEF-504 的安装器集成）。
 下一个：DEF-504（安装器集成，需要用户授权与一台可丢弃的机器，先查 Komari）；在此之前不再有不需要授权的 P5 工作，可以转 P6（DEF-601 ClientHello 指纹、DEF-602 外部情报灰名单）。
+
+## 2026-10-31 P5 第三部分：DEF-504 安装器集成通过（真节点部署未做）
+做了什么
+- 面板安装脚本模板（`pdnd_install.sh.tmpl`）：`--kernel-defense` 才装内核层防御（缺省不装，缺 nft 在接入面板消耗令牌之前就拒绝）；装三个单元（heredoc 与 `pdnd/release/pandora-native-defense.*` 逐行一致，面板测试钉住）、建规则目录（pandora:pandora 0750）、在 `defense.json` 里打开 `kernel_fw`（只改安装器自己写的那一段，管理员手写的不碰只提示）；已装过的机器重跑安装命令自动刷新单元、不碰配置；`--uninstall-kernel-defense`（不需要面板参数）：先关 kernel_fw 等节点把规则文件写成关闭让助手拆表，再停并删单元、兜底删表、清状态目录，可重复执行，节点服务不动。
+- 发布：`build.sh` 把三个模板复制进发布目录并在 manifest 的 `templates` 里记哈希，`verify.sh` 校验（三个都列才校验、都不列只提示、列一部分算残缺）；助手本身是 `pandora-native defense-apply`，哈希已含在二进制制品里。
+验证
+- 面板测试（`pdnd_install_defense_test.go`）：参数（缺省 / 显式 / 顺序 / 卸载不需要面板参数 / 装与卸互斥 / 缺令牌）、三个单元与发布包逐行一致、`pandora_set_kernel_fw` 的 9 组场景（新建、空对象、保留原有键、重复打开不变、开关往返、手写的不碰、关闭不凭空建文件、0640）、按需暂存与提交（缺省什么都不留 / 显式装三个并建目录打开 kernel_fw / 已装过刷新但不改配置）、nft 检查在接入之前。变异检查 `docs/node-defense/mutate-installer.sh` 26 个全杀死（首轮 defense.json 权限那条存活，补了断言）。
+- 发布脚本：`build_toolchain_mock_test.sh` 加了模板进发布包、哈希、篡改任一模板 / 缺文件 / 少列 / 哈希错 / 哈希被清空都失败、旧版无 templates 通过的检查，Git Bash 与 WSL 上都通过。
+- 真 systemd 演练 `docs/node-defense/lab/installer-defense-e2e.sh`（本机 WSL，一次性）：缺省安装不留痕迹；打开后三个单元在运行、规则目录与 defense.json 正确、助手真的把规则应用进内核；重装幂等（单元内容、defense.json、内核表都不变）；卸载后单元、表、目录都没了、kernel_fw 为 false、节点二进制保留，第二次卸载也成功；清理后与装之前的文件、用户、nft、systemd 状态完全一致。
+遗留与风险
+- 只在本机 WSL（Ubuntu 24.04）上演练，没有在真实的 VPS 上跑过：发行版差异（没有 nftables 包、旧内核缺动态集合支持、firewalld / ufw 管着 nft、非 systemd）、已有 `sysctl` 与别的防火墙交互都没验证。要在真机上演练需要用户授权并先查 Komari 选一台一次性的机器。
+- 卸载时「等节点把规则文件改成关闭」的等待分支（节点在运行）没有在演练里走到（演练里节点没起），逻辑简单但没跑过；超时 30 秒后照常往下删，结果仍然正确（只是内核里的表靠兜底的 `nft delete table` 拆掉）。
+- 面板后台的「安装命令」没有给 `--kernel-defense` 的入口；要装得手工在命令末尾加参数（DEF-701 再决定要不要做成开关）。
+下一个：P5 全部完成。接下来是 P6（DEF-601 ClientHello 指纹、DEF-602 外部情报灰名单）；真机部署演练要用户授权。

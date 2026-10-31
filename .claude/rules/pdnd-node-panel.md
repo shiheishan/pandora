@@ -233,3 +233,9 @@ paths:
 
 数字一律经 `internal/confnum` 解析（JSON 数字与数字串都认）；时长类键（udp_timeout、auth_timeout、heartbeat、max_time_diff）
 接受秒数或 Go 时长串。改内核读的键要同步这张表与面板的配置组装。
+
+## 安装器与内核层防御（DEF-504）
+- `pdnd_install.sh.tmpl` 里内核层防御是可选项：`--kernel-defense` 才装（或这台机器已经装过单元时自动刷新）；`--uninstall-kernel-defense` 卸载，不需要面板参数，与 `--kernel-defense` 互斥。缺 nft 在 `pandora_preflight` 里就拒绝（早于接入面板消耗令牌）。三个 heredoc（`DEFPATH` / `DEFTIMER` / `DEFSERVICE`）与 `pdnd/release/pandora-native-defense.*` 逐行一致，`TestInstallScriptDefenseUnitsMatchPackaged` 钉住；改任何一边要同步另一边、助手 service 的加固项（`pdnd/defense_unit_test.go`）和 `build.sh` / `verify.sh` 的模板清单。
+- `defense.json` 里 `kernel_fw` 由 `pandora_set_kernel_fw` 维护：只改安装器自己写的紧凑形式 `"kernel_fw":{"enabled":…}`，管理员手写的不碰只提示；新建与改写都是 root:pandora 0640、先写 `.new` 再 mv。卸载先关 kernel_fw，再等节点把规则文件改成 `enabled:false`（最多 30 秒，节点没在运行就不等），然后才删单元与目录；兜底 `nft delete table inet pandora_defense`。
+- 规则目录 `/var/lib/pandora-native/defense` 归 pandora（0750），里面的文件按惯例以 pandora 身份删（root 不在 pandora 可写的目录里动文件）。主 unit 的 `ReadWritePaths` 已含 `/var/lib/pandora-native`，不需要改。
+- 变异检查 `docs/node-defense/mutate-installer.sh`（26 个，不得有 SURVIVED，需 bash 4+）；真 systemd 演练 `docs/node-defense/lab/installer-defense-e2e.sh`（一次性机器，root；它会拒绝在已有这些路径或 pandora 用户的机器上运行）。
