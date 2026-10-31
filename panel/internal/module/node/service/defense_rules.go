@@ -290,14 +290,19 @@ func policyFrom(r repo.DefensePolicyRow) DefensePolicy {
 	return DefensePolicy{Key: r.Key, Mode: r.Mode, Revision: r.Revision, Note: r.Note, UpdatedAt: r.UpdatedAt.UTC(), UpdatedBy: r.UpdatedBy}
 }
 
-// DefensePolicy 读「国内机房」策略。
+// DefensePolicyCN 读「国内机房」策略。
 func (s *Service) DefensePolicyCN(ctx context.Context) (DefensePolicy, error) {
-	r, ok, err := s.repo.GetDefensePolicy(ctx, PolicyCNDatacenter)
+	return s.DefensePolicy(ctx, PolicyCNDatacenter)
+}
+
+// DefensePolicy 读一条策略；库里没有时按 off 返回。
+func (s *Service) DefensePolicy(ctx context.Context, key string) (DefensePolicy, error) {
+	r, ok, err := s.repo.GetDefensePolicy(ctx, key)
 	if err != nil {
 		return DefensePolicy{}, err
 	}
 	if !ok {
-		return DefensePolicy{Key: PolicyCNDatacenter, Mode: DefenseModeOff}, nil
+		return DefensePolicy{Key: key, Mode: DefenseModeOff}, nil
 	}
 	return policyFrom(r), nil
 }
@@ -305,6 +310,10 @@ func (s *Service) DefensePolicyCN(ctx context.Context) (DefensePolicy, error) {
 // UpdateDefensePolicyCN 改「国内机房」策略的模式。任何改动都要写原因（审计留痕）；
 // 切到 enforce 还要过误判回放闸门（DomesticDatacenterGate：观察满 30 天，且认证成功过的机房来源都已被豁免覆盖）。
 func (s *Service) UpdateDefensePolicyCN(ctx context.Context, mode, note string) (DefensePolicy, error) {
+	return s.updateDefensePolicy(ctx, PolicyCNDatacenter, mode, note)
+}
+
+func (s *Service) updateDefensePolicy(ctx context.Context, key, mode, note string) (DefensePolicy, error) {
 	note = strings.TrimSpace(note)
 	fields := map[string]string{}
 	if !validDefenseMode(mode) {
@@ -322,7 +331,7 @@ func (s *Service) UpdateDefensePolicyCN(ctx context.Context, mode, note string) 
 	now := s.now().UTC().Truncate(time.Microsecond)
 	var out DefensePolicy
 	err := s.tx.Do(ctx, func(ctx context.Context) error {
-		old, ok, err := s.repo.GetDefensePolicy(ctx, PolicyCNDatacenter)
+		old, ok, err := s.repo.GetDefensePolicy(ctx, key)
 		if err != nil {
 			return err
 		}
@@ -334,7 +343,7 @@ func (s *Service) UpdateDefensePolicyCN(ctx context.Context, mode, note string) 
 			return nil
 		}
 		var gateReasons []string
-		if mode == DefenseModeEnforce {
+		if key == PolicyCNDatacenter && mode == DefenseModeEnforce {
 			okGate, reasons, err := s.DomesticDatacenterGate(ctx)
 			if err != nil {
 				return err
@@ -344,14 +353,14 @@ func (s *Service) UpdateDefensePolicyCN(ctx context.Context, mode, note string) 
 			}
 			gateReasons = reasons
 		}
-		row, err := s.repo.UpdateDefensePolicy(ctx, PolicyCNDatacenter, mode, note, by, now)
+		row, err := s.repo.UpdateDefensePolicy(ctx, key, mode, note, by, now)
 		if err != nil {
 			return err
 		}
 		out = policyFrom(row)
 		return s.audit.Write(ctx, auditsvc.Event{
 			Action: ActionDefensePolicy, ResourceType: "node_defense_policy",
-			Data: map[string]any{"policy": PolicyCNDatacenter, "from": old.Mode, "to": mode, "revision": row.Revision, "note": note, "gate": gateReasons},
+			Data: map[string]any{"policy": key, "from": old.Mode, "to": mode, "revision": row.Revision, "note": note, "gate": gateReasons},
 		})
 	})
 	if err != nil {

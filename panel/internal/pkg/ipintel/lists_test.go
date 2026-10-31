@@ -280,3 +280,25 @@ func TestRealListFilesSmoke(t *testing.T) {
 		}
 	}
 }
+
+func TestPrefixSetPrefixesMatchesEncode(t *testing.T) {
+	set := NewPrefixSet([]netip.Prefix{
+		netip.MustParsePrefix("198.51.100.0/25"), netip.MustParsePrefix("198.51.100.128/25"),
+		netip.MustParsePrefix("203.0.113.5/32"), netip.MustParsePrefix("2001:db8::/32"),
+	})
+	var lines []string
+	for _, p := range set.Prefixes() {
+		lines = append(lines, p.String())
+	}
+	got := strings.Join(lines, "\n") + "\n"
+	if got != string(set.Encode()) {
+		t.Fatalf("Prefixes 与 Encode 不一致：\n%s\n%s", got, set.Encode())
+	}
+	if want := []string{"198.51.100.0/24", "203.0.113.5/32", "2001:db8::/32"}; strings.Join(lines, ",") != strings.Join(want, ",") {
+		t.Fatalf("展开不对：%v", lines)
+	}
+	var nilSet *PrefixSet
+	if len(nilSet.Prefixes()) != 0 {
+		t.Fatal("nil 集合应当返回空")
+	}
+}

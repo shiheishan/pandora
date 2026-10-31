@@ -77,6 +77,8 @@ type Service struct {
 	intel ipIntelRT
 	// lists 是前缀名单（Tor 出口、云厂商地址段）的运行态与拉取配置（ip_lists.go），零值可用
 	lists ipListRT
+	// grey 是外部情报灰名单（CrowdSec 决定流）的运行态（defense_greylist.go），零值可用
+	grey greylistRT
 
 	// obsStarted 记「认证来源的观察起点」已落库，之后的在线上报不再重复写（defense_replay.go）
 	obsStarted atomic.Bool

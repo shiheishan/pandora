@@ -222,6 +222,8 @@ func (h *Handler) revokeDefenseRule(c *gin.Context) {
 }
 
 type policyRequest struct {
+	// Key 缺省或 cn_datacenter 是国内机房策略；greylist 是外部情报灰名单策略。
+	Key  string `json:"key"`
 	Mode string `json:"mode"`
 	Note string `json:"note"`
 }
@@ -232,7 +234,16 @@ func (h *Handler) updateDefensePolicy(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	p, err := h.svc.UpdateDefensePolicyCN(c.Request.Context(), req.Mode, req.Note)
+	var p service.DefensePolicy
+	var err error
+	switch req.Key {
+	case "", service.PolicyCNDatacenter:
+		p, err = h.svc.UpdateDefensePolicyCN(c.Request.Context(), req.Mode, req.Note)
+	case service.PolicyGreylist:
+		p, err = h.svc.UpdateDefensePolicyGreylist(c.Request.Context(), req.Mode, req.Note)
+	default:
+		err = errs.Invalid(map[string]string{"key": "只能是 cn_datacenter 或 greylist"})
+	}
 	if err != nil {
 		httpx.Fail(c, err)
 		return

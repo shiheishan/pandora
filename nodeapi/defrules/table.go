@@ -65,17 +65,42 @@ type Table struct {
 	seq   uint64
 	rules map[uint64]Entry
 	set   atomic.Pointer[Set]
+	grey  atomic.Pointer[Set]
 }
 
 // NewTable 返回空表。
 func NewTable() *Table { return &Table{rules: map[uint64]Entry{}} }
 
-// Current 返回当前匹配表；从没应用过包时是空表（不是 nil，但 Len 为 0）。
+// Current 返回当前的丢弃规则匹配表（L4/L5）；从没应用过包时是空表（不是 nil，但 Len 为 0）。
+// 灰名单规则不在里面：更长前缀的灰名单条目不能遮住更短前缀的丢弃规则，所以两类分开存、分开查。
 func (t *Table) Current() *Set {
 	if s := t.set.Load(); s != nil {
 		return s
 	}
 	return &Set{}
+}
+
+// Grey 返回灰名单匹配表（L2/L3，只降级不丢弃）；规则与 Current 一样随换表原子更新。
+func (t *Table) Grey() *Set {
+	if s := t.grey.Load(); s != nil {
+		return s
+	}
+	return &Set{}
+}
+
+func isGreyLevel(level uint8) bool { return level == LevelDegrade || level == LevelTarpit }
+
+// splitEntries 把条目分成丢弃与灰名单两组，各自编成匹配表。
+func splitEntries(next map[uint64]Entry) (deny, grey *Set) {
+	var d, g []Entry
+	for _, e := range next {
+		if isGreyLevel(e.Level) {
+			g = append(g, e)
+		} else {
+			d = append(d, e)
+		}
+	}
+	return Compile(d), Compile(g)
 }
 
 // Seq 是已应用的最新 seq；没有为 0。
@@ -91,7 +116,7 @@ func (t *Table) Entries(now time.Time) []Entry {
 	defer t.mu.Unlock()
 	out := make([]Entry, 0, len(t.rules))
 	for _, e := range t.rules {
-		if now.Before(e.Deadline) {
+		if now.Before(e.Deadline) && !isGreyLevel(e.Level) {
 			out = append(out, e)
 		}
 	}
@@ -132,7 +157,7 @@ func (t *Table) Apply(b Bundle, now time.Time, br Breaker) (Result, error) {
 	}
 	for _, r := range b.Rules {
 		switch r.Op {
-		case Deny:
+		case Deny, Grey:
 			next[r.ID] = Entry{ID: r.ID, Level: r.Level, Prefix: r.Prefix, Reason: r.Reason, Deadline: now.Add(r.TTL)}
 			res.Added++
 		case Remove:
@@ -145,11 +170,7 @@ func (t *Table) Apply(b Bundle, now time.Time, br Breaker) (Result, error) {
 	if len(next) > MaxTableRules {
 		return Result{}, ErrTableFull
 	}
-	entries := make([]Entry, 0, len(next))
-	for _, e := range next {
-		entries = append(entries, e)
-	}
-	cand := Compile(entries)
+	cand, greyCand := splitEntries(next)
 	if br != nil {
 		if err := br.Check(cand, now); err != nil {
 			return Result{}, err
@@ -157,6 +178,7 @@ func (t *Table) Apply(b Bundle, now time.Time, br Breaker) (Result, error) {
 	}
 	t.seq, t.rules = b.Seq, next
 	t.set.Store(cand)
+	t.grey.Store(greyCand)
 	res.Seq, res.Rules = b.Seq, len(next)
 	return res, nil
 }

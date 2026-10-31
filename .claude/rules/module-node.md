@@ -163,3 +163,12 @@ paths:
 - 场景编号 12 `scanner_fp`（proto `DEFENSE_SCENARIO_SCANNER_FP`，只追加）：节点上 ClientHello 命中已知扫描工具指纹时发（规则与指纹表在 `pdnd/internal/tlsfp`，见 `pdnd-kernel.md`）。面板要同步的还是同样四处：`service.DefenseScenarioNames`、`defprofile.ScenarioScannerFP`、前端 `logic.ts` 标签与 mock，`grpc/defense_scenarios_test.go` 三方对齐。
 - 画像：有 `scanner_fp` 记 25 分（`scannerFPPoints`，证据 `scanner_fp`），单独只到 watch，不到自动处置档；次数不放大分值（一轮 nmap 会发几十个 ClientHello）；与握手层探测、多端口等叠加才往上走（三类叠加已到 severe）。它不计入 `probe_traffic`。指纹只说明「用了这类工具」，不说明这个来源做了什么，所以刻意比 `syn_scan` 的 80 分低得多。
 - 变异检查 `docs/node-defense/mutate-fp.sh` 里 `n-*` 开头的几条覆盖面板侧。
+
+## 外部情报灰名单（防御体系 DEF-602，迁移 00077，`service/defense_greylist.go`、`pkg/crowdsec`）
+- 语义：公开扫描器 / 滥用名单与 CrowdSec 拦截器的决定编成规则包里的 `Grey` 规则（操作 3），节点把命中的来源放在 L2 / L3，**只降级、不封禁**。上限 L3 在三处各守一次：`crowdsec.Map`、`defrules` 编码校验、节点执行；`TestMapNeverExceedsL3`、`TestGreylistNeverProducesDenyPG` 守着。不要为灰名单加 L4+ 的路径。
+- 策略键 `greylist`（`node_defense_policies`，off / monitor / enforce，缺省 off）经已有的 `PUT /v1/node-defense/policy` 开关（请求体 `key` 缺省或 `cn_datacenter` 是国内机房，`greylist` 是灰名单，其他值 400）；切 enforce 不需要误判回放闸门。**旧版节点不认识 Grey 操作，会整包拒收**：先升级节点，再开 monitor（节点只数「本来会降级」，规则带 `ReasonObserve`），观察后才 enforce。off 时规则包里没有任何 Grey 规则。
+- 来源与配置：`defense.greylist.lists`（名称小写字母数字下划线 1～24 位、https 地址、级别 2 或 3，最多 8 个，写在配置文件）；`defense.greylist.crowdsec.url`（配置文件）与拦截器密钥（只能走环境变量 `PANDORA_DEFENSE_GREYLIST_CROWDSEC_API_KEY` / `_FILE`，写进配置文件启动即拒）要么都配要么都不配；`wire.go` 里 `UseGreylist` 配置不合法直接启动失败。名单沿用前缀名单的拉取、严格解析与缩水守卫（`greyListMinRows=20`、`greyListMaxShrink=0.6`），名单名带 `grey_` 前缀，不参与 Tor / 云分类（`ListHits` 跳过 `Grey != 0`）。
+- CrowdSec：`GET /v1/decisions/stream?startup=…&scopes=ip,range`，头 `X-Api-Key`；第一次、出错之后、每 6 小时（`crowdsecFullResync`）用 `startup=true` 拿全量，失败只记状态不清空已有集合；任务 `node:crowdsec_sync` 每分钟一次。映射：ban 且场景含 scan / prob / crawl / enumerat → L3，其余一律 L2；国家 / AS 范围、模拟决定、剩余 <60s、过宽范围（IPv4 <16、IPv6 <32）忽略；到期按 24h 封顶；内存集合上限 10 万。
+- 编译：候选 = 公开名单（按配置顺序）+ CrowdSec，同前缀留高级别（平手留先到的），内网 / 非全局地址静默忽略，前缀下限 IPv4 /16、IPv6 /32；单包最多 `greyMaxRules=30000`，超出按（级别高、名单先列、地址）截断并在摘要里提示；每条候选都要过 `FilterDenyPrefixes`（自家服务器、人工豁免、最近认证成功的来源），读豁免失败整次放弃；规则 id 从 `2<<40` 起、TTL 12h（`greyRuleTTL`，每次编译重新断言）、原因 5 公开名单 / 6 CrowdSec。去重哈希含模式、前缀、级别与原因——改了名单级别或模式必须出新包（`TestGreylistPublishNotStalePG`）。
+- `GreylistStatus` 给后台页用（策略、灰名单名单状态、CrowdSec 条数 / 丢弃数 / 最近同步 / 最近错误，不含密钥）；后台页面还没做（DEF-701）。
+- 变异检查 `docs/node-defense/mutate-greylist.sh`（158 个，两个等价变异的理由写在脚本头）不得有 SURVIVED；改了灰名单的收集、编译、映射、客户端或线格式前后都要重跑。

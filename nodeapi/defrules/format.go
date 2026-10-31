@@ -37,6 +37,12 @@ const (
 	LevelTemp    = 4 // L4 临时丢弃
 	LevelLong    = 5 // L5 长期封禁
 	maxReasonVal = 1<<16 - 1
+
+	// 灰名单（外部情报，DEF-602）只能把来源放在 L2 降级或 L3 拖延，永远不会丢弃连接；TTL 比丢弃规则短得多，
+	// 面板每次编译都会重新断言，断了联系的节点一天之内就自己放行。
+	LevelDegrade = 2
+	LevelTarpit  = 3
+	MaxGreyTTL   = 24 * time.Hour
 )
 
 // Kind 是包的种类。
@@ -57,6 +63,9 @@ const (
 	Deny Op = 1
 	// Remove 删掉 id 对应的规则，只在增量里出现；不存在也不算错。
 	Remove Op = 2
+	// Grey 加一条灰名单规则：命中的来源在节点上被抬到 L2 或 L3（只限制未认证连接），不丢弃。
+	// 旧版节点不认识这个操作，会整包拒收；所以面板只在灰名单策略开启后才发它（先升级节点，再开策略）。
+	Grey Op = 3
 )
 
 // Rule 是一条规则。Remove 只用 ID。
@@ -107,6 +116,16 @@ func (r Rule) validate(kind Kind) error {
 		}
 		if r.TTL < MinTTL || r.TTL > MaxTTL {
 			return fmt.Errorf("ttl 必须在 %v 到 %v 之间，得 %v", MinTTL, MaxTTL, r.TTL)
+		}
+		if r.TTL%time.Second != 0 {
+			return errors.New("ttl 只精确到秒")
+		}
+	case Grey:
+		if r.Level != LevelDegrade && r.Level != LevelTarpit {
+			return fmt.Errorf("灰名单规则的级别只能是 L2 或 L3，得 %d", r.Level)
+		}
+		if r.TTL < MinTTL || r.TTL > MaxGreyTTL {
+			return fmt.Errorf("灰名单 ttl 必须在 %v 到 %v 之间，得 %v", MinTTL, MaxGreyTTL, r.TTL)
 		}
 		if r.TTL%time.Second != 0 {
 			return errors.New("ttl 只精确到秒")
@@ -165,7 +184,7 @@ func Encode(b Bundle) ([]byte, error) {
 		}
 		bits := byte(0)
 		var addr []byte
-		if r.Op == Deny {
+		if r.Op != Remove {
 			bits = byte(r.Prefix.Bits())
 			addr = r.Prefix.Addr().AsSlice()
 		} else {
@@ -183,7 +202,7 @@ func Encode(b Bundle) ([]byte, error) {
 }
 
 func addrLen(r Rule) int {
-	if r.Op == Deny && r.Prefix.Addr().Is6() {
+	if r.Op != Remove && r.Prefix.Addr().Is6() {
 		return 16
 	}
 	return 4

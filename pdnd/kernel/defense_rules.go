@@ -218,9 +218,18 @@ func denyBySourceRules(conn net.Conn) (deny bool) {
 		return false
 	}
 	now := time.Now()
+	cfg := CurrentDefenseConfig()
+	if denyByRuleTables(addr, *tabs, cfg, now) {
+		return true
+	}
+	greylistBySourceRules(addr, *tabs, cfg, now)
+	return false
+}
+
+func denyByRuleTables(addr netip.Addr, tabs []*defrules.Table, cfg *DefenseConfig, now time.Time) bool {
 	var best defrules.Match
 	var hit bool
-	for _, t := range *tabs {
+	for _, t := range tabs {
 		if m, ok := t.Current().Lookup(addr, now); ok && (!hit || ruleOutranks(m, best)) {
 			best, hit = m, true
 		}
@@ -228,7 +237,6 @@ func denyBySourceRules(conn net.Conn) (deny bool) {
 	if !hit {
 		return false
 	}
-	cfg := CurrentDefenseConfig()
 	mode := cfg.effective(int(best.Level))
 	if mode == DefenseOff {
 		return false

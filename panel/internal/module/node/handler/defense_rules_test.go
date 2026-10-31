@@ -81,6 +81,14 @@ func TestDefenseRuleIDAndPolicyValidation(t *testing.T) {
 	poolExpectErr(t, doPool(e, http.MethodPut, "/v1/node-defense/policy", `{"mode":"enforce","note":"x","bogus":1}`), errs.BadRequest, "")
 	poolExpectErr(t, doPool(e, http.MethodPut, "/v1/node-defense/policy", `{"mode":"bogus","note":"x"}`), errs.ValidationFailed, "mode")
 	poolExpectErr(t, doPool(e, http.MethodPut, "/v1/node-defense/policy", `{"mode":"off"}`), errs.ValidationFailed, "note")
+	// 策略键：只认 cn_datacenter / greylist；两种键的 mode / note 校验一样在碰库前
+	put := func(body string) *httptest.ResponseRecorder {
+		return doPool(e, http.MethodPut, "/v1/node-defense/policy", body)
+	}
+	poolExpectErr(t, put(`{"key":"nope","mode":"monitor","note":"x"}`), errs.ValidationFailed, "key")
+	poolExpectErr(t, put(`{"key":"greylist","mode":"bogus","note":"x"}`), errs.ValidationFailed, "mode")
+	poolExpectErr(t, put(`{"key":"greylist","mode":"monitor"}`), errs.ValidationFailed, "note")
+	poolExpectErr(t, put(`{"key":"cn_datacenter","mode":"bogus","note":"x"}`), errs.ValidationFailed, "mode")
 }
 
 func TestDefenseRulesOverviewShape(t *testing.T) {

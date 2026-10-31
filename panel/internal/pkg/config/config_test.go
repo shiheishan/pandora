@@ -369,6 +369,49 @@ func TestBackupDir(t *testing.T) {
 	}
 }
 
+// 灰名单配置：缺省什么都没有；名单只能写在配置文件里，CrowdSec 拦截器密钥只能走环境变量且不会被打印出来。
+func TestDefenseGreylistConfig(t *testing.T) {
+	setMinimalValidEnv(t)
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := cfg.Defense.Greylist
+	if len(g.Lists) != 0 || g.CrowdSec.URL != "" || g.CrowdSec.APIKey.Reveal() != "" {
+		t.Fatalf("缺省应为空：%+v", g)
+	}
+
+	path := filepath.Join(t.TempDir(), "app.yaml")
+	yaml := "defense:\n  greylist:\n    lists:\n      - {name: scanners, url: \"https://example.org/s.txt\", level: 3}\n" +
+		"      - {name: abuse, url: \"https://example.org/a.txt\", level: 2}\n    crowdsec:\n      url: http://127.0.0.1:8080\n"
+	if err := os.WriteFile(path, []byte(yaml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PANDORA_DEFENSE_GREYLIST_CROWDSEC_API_KEY", "bouncer-key-xyz")
+	if cfg, err = Load(path); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	g = cfg.Defense.Greylist
+	if len(g.Lists) != 2 || g.Lists[0] != (GreylistList{Name: "scanners", URL: "https://example.org/s.txt", Level: 3}) || g.Lists[1].Level != 2 {
+		t.Fatalf("名单 %+v", g.Lists)
+	}
+	if g.CrowdSec.URL != "http://127.0.0.1:8080" || g.CrowdSec.APIKey.Reveal() != "bouncer-key-xyz" {
+		t.Fatalf("CrowdSec %+v", g.CrowdSec)
+	}
+	if strings.Contains(fmt.Sprintf("%v %+v", g.CrowdSec, g.CrowdSec), "bouncer-key-xyz") {
+		t.Fatal("密钥不该出现在格式化输出里")
+	}
+
+	// 密钥写进配置文件会被拒
+	bad := filepath.Join(t.TempDir(), "bad.yaml")
+	if err := os.WriteFile(bad, []byte("defense:\n  greylist:\n    crowdsec:\n      api_key: leaked\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(bad); err == nil || !strings.Contains(err.Error(), "defense.greylist.crowdsec.api_key") {
+		t.Fatalf("应拒绝写在配置文件里的密钥：%v", err)
+	}
+}
+
 // GeoIP 离线库路径：缺省为标准路径与空 IPv6，支持环境变量覆盖。
 func TestGeoIPDefaults(t *testing.T) {
 	setMinimalValidEnv(t)

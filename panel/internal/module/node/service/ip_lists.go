@@ -46,6 +46,9 @@ type ipListSource struct {
 	MinRows   int     // 合并后区间数下限，低于它说明拿到的是残缺数据
 	MaxShrink float64 // 相对旧版区间数允许的最大缩水比例
 	Cloud     bool
+	// Grey 非零表示这是灰名单（外部情报，DEF-602）：命中的来源被放在这一级（2 或 3），只降级不封禁。
+	// 灰名单不是 Tor / 云名单，不参与来源分类（ListHits 跳过它）。
+	Grey uint8
 }
 
 // 下限取 2026-10 实测规模（合并后 Tor 约 960 段、AWS 约 3100 段、GCP 约 190 段）的三分之一上下。
@@ -70,12 +73,17 @@ type ipListRT struct {
 	http      *http.Client
 	lim       ipintel.ListLimits
 	state     map[string]*ipListState
+	// extra 是配置里加的灰名单名单（UseGreylist），附在基础名单之后。
+	extra []ipListSource
 }
 
 func (r *ipListRT) config() (srcs []ipListSource, c *http.Client, lim ipintel.ListLimits) {
 	srcs, c, lim = r.sources, r.http, r.lim
 	if srcs == nil {
 		srcs = defaultIPLists
+	}
+	if len(r.extra) > 0 {
+		srcs = append(append([]ipListSource(nil), srcs...), r.extra...)
 	}
 	if c == nil {
 		base := safehttp.Client(false)
@@ -294,7 +302,7 @@ func (s *Service) readListDataset(ctx context.Context, src ipListSource, m repo.
 func (s *Service) ListHits(ctx context.Context, addr netip.Addr) (tor bool, cloud string) {
 	srcs, _, _ := s.lists.config()
 	for _, src := range srcs {
-		if !s.ipListSet(ctx, src).Contains(addr) {
+		if src.Grey != 0 || !s.ipListSet(ctx, src).Contains(addr) {
 			continue
 		}
 		if src.Cloud {

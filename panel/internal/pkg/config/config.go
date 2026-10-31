@@ -45,6 +45,32 @@ type Config struct {
 	Backup        Backup        `mapstructure:"backup"`
 	GeoIP         GeoIP         `mapstructure:"geoip"`
 	Observability Observability `mapstructure:"observability"`
+	Defense       Defense       `mapstructure:"defense"`
+}
+
+// Defense 是节点防御体系的外部情报配置（DEF-602）。都不配置时灰名单没有数据来源，策略开着也不会下发任何规则。
+type Defense struct {
+	Greylist Greylist `mapstructure:"greylist"`
+}
+
+// Greylist 是外部情报灰名单的数据来源：公开名单（https 纯文本，每行一个地址或 CIDR）与 CrowdSec 本地 API。
+// 命中的来源在节点上只会被降级（L2 / L3），不会被封禁；是否下发由数据库里的 greylist 策略（off / monitor / enforce）决定。
+type Greylist struct {
+	Lists    []GreylistList `mapstructure:"lists"`
+	CrowdSec CrowdSec       `mapstructure:"crowdsec"`
+}
+
+// GreylistList 是一个公开名单。Name 小写字母数字下划线 1～24 位；Level 是命中后放在哪一级（2 降级 / 3 拖延）。
+type GreylistList struct {
+	Name  string `mapstructure:"name"`
+	URL   string `mapstructure:"url"`
+	Level int    `mapstructure:"level"`
+}
+
+// CrowdSec 是本地 API（LAPI）的拦截器接入：地址与拦截器密钥（`cscli bouncers add` 得到）。两者要么都配要么都不配。
+type CrowdSec struct {
+	URL    string `mapstructure:"url"`
+	APIKey Secret `mapstructure:"api_key"`
 }
 
 type HTTP struct {

@@ -47,6 +47,10 @@ type compileInputs struct {
 	table      *ipintel.Table
 	tableSHA   string
 	exempt     exemptionSet
+	// 灰名单（DEF-602）：策略模式为 off 时不收集，旧版节点因此不会收到它们不认识的 Grey 规则
+	greyMode string
+	grey     []greyCand
+	greyNote []string
 }
 
 func (e exemptionSet) prefixes() []netip.Prefix {
@@ -74,6 +78,17 @@ func (s *Service) gatherCompileInputs(ctx context.Context, now time.Time) (compi
 	}
 	if in.exempt, err = s.loadExemptions(ctx, now, true); err != nil {
 		return in, err
+	}
+	gp, ok, err := s.repo.GetDefensePolicy(ctx, PolicyGreylist)
+	if err != nil {
+		return in, err
+	}
+	in.greyMode = DefenseModeOff
+	if ok {
+		in.greyMode = gp.Mode
+	}
+	if in.greyMode != DefenseModeOff {
+		in.grey, in.greyNote = s.greyCandidates(ctx, now)
 	}
 	if in.policyMode != DefenseModeOff {
 		in.table = s.IPIntelTable(ctx)
@@ -108,6 +123,12 @@ func (in compileInputs) hash(keyID string) []byte {
 	for _, p := range strs {
 		w(p)
 	}
+	if in.greyMode != DefenseModeOff {
+		w("grey:" + in.greyMode)
+		for _, c := range in.grey {
+			w(c.prefix.String() + "|" + strconv.Itoa(int(c.level)) + "|" + strconv.Itoa(int(c.reason)))
+		}
+	}
 	return h.Sum(nil)
 }
 
@@ -117,6 +138,7 @@ type compiledBundle struct {
 	manual  int
 	auto    int
 	policy  int
+	grey    int
 	skipped int
 	notes   []string
 }
@@ -186,6 +208,12 @@ func (s *Service) compile(ctx context.Context, in compileInputs, now time.Time) 
 	// 策略
 	if in.policyMode != DefenseModeOff {
 		if err := s.compilePolicy(ctx, in, explicit, &out); err != nil {
+			return out, err
+		}
+	}
+	if in.greyMode != DefenseModeOff {
+		out.notes = append(out.notes, in.greyNote...)
+		if err := s.compileGrey(ctx, in, &out); err != nil {
 			return out, err
 		}
 	}

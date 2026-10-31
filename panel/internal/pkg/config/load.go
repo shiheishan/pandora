@@ -20,6 +20,7 @@ var secretKeys = []string{
 	"auth.admin_jwt_secret",
 	"auth.admin_jwt_previous_secret",
 	"secrets.master_key",
+	"defense.greylist.crowdsec.api_key",
 }
 
 // DefaultBackupDir 是 backup.dir 的缺省值；未配置 backup.dir 时使用。系统状态页与 pandora backup dir 读同一目录。
@@ -179,6 +180,9 @@ func defaults(v *viper.Viper) {
 	v.SetDefault("geoip.ipv6_db", "")
 
 	v.SetDefault("observability.metrics_addr", "")
+
+	v.SetDefault("defense.greylist.crowdsec.url", "")
+	v.SetDefault("defense.greylist.crowdsec.api_key", "")
 }
 
 func envVarName(configKey string) string {

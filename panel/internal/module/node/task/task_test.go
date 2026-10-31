@@ -51,6 +51,9 @@ type fakeSvc struct {
 	decides   int
 	decideRet service.DecideResult
 	decideErr error
+
+	crowdsecSyncs int
+	crowdsecErr   error
 }
 
 func (f *fakeSvc) PublishDefenseRules(_ context.Context) (service.PublishResult, error) {
@@ -133,8 +136,8 @@ func optsOf(p []asynq.Option) (queue string, retry int, unique, timeout time.Dur
 
 func TestPeriodicSchedule(t *testing.T) {
 	ps := New(&fakeSvc{}).Periodic()
-	if len(ps) != 9 {
-		t.Fatalf("periodic: got %d want 9", len(ps))
+	if len(ps) != 10 {
+		t.Fatalf("periodic: got %d want 10", len(ps))
 	}
 	e := ps[0]
 	if e.Type != TypeRetention || e.Cronspec != "44 3 * * *" {
@@ -447,4 +450,35 @@ func timeoutCeiling(cron string) time.Duration {
 		return 5 * time.Minute
 	}
 	return time.Minute
+}
+
+func (f *fakeSvc) SyncCrowdSec(_ context.Context) (bool, error) {
+	f.crowdsecSyncs++
+	return false, f.crowdsecErr
+}
+
+func TestCrowdSecSyncScheduleAndWrapsError(t *testing.T) {
+	var e *jobs.Periodic
+	ps := New(&fakeSvc{}).Periodic()
+	for i := range ps {
+		if ps[i].Type == TypeCrowdSecSync {
+			e = &ps[i]
+		}
+	}
+	if e == nil || e.Cronspec != "@every 1m" {
+		t.Fatalf("crowdsec sync periodic = %+v", e)
+	}
+	queue, retry, unique, timeout := optsOf(e.Opts)
+	if queue != "low" || retry != 0 || unique != 50*time.Second || timeout != time.Minute {
+		t.Fatalf("crowdsec sync opts: queue=%q retry=%d unique=%v timeout=%v", queue, retry, unique, timeout)
+	}
+	fp := &fakeSvc{}
+	if err := New(fp).crowdsecSync(context.Background(), asynq.NewTask(TypeCrowdSecSync, nil)); err != nil || fp.crowdsecSyncs != 1 {
+		t.Fatalf("sync: err=%v calls=%d", err, fp.crowdsecSyncs)
+	}
+	sentinel := errors.New("lapi down")
+	err := New(&fakeSvc{crowdsecErr: sentinel}).crowdsecSync(context.Background(), asynq.NewTask(TypeCrowdSecSync, nil))
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("errors.Is: %v", err)
+	}
 }

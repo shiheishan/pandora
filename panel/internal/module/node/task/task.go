@@ -40,6 +40,9 @@ const TypeDefensePublish = "node:defense_publish"
 // TypeDefenseDecide 是防御决策引擎任务类型：对近期活跃的可疑来源做画像并自动建 L4 规则、提议 L5。
 const TypeDefenseDecide = "node:defense_decide"
 
+// TypeCrowdSecSync 是 CrowdSec 决定流同步任务类型（灰名单，DEF-602）：没配置 CrowdSec 时什么都不做。
+const TypeCrowdSecSync = "node:crowdsec_sync"
+
 const (
 	purgeBatch = 5000
 	maxBatches = 200
@@ -64,6 +67,8 @@ type Service interface {
 	PublishDefenseRules(ctx context.Context) (service.PublishResult, error)
 	// DecideDefense：跑一轮决策引擎。
 	DecideDefense(ctx context.Context) (service.DecideResult, error)
+	// SyncCrowdSec：拉一次 CrowdSec 决定流；返回集合是否有变化。失败时已有集合保持不动。
+	SyncCrowdSec(ctx context.Context) (bool, error)
 }
 
 // Module 注册 node 相关的 asynq 任务与定时调度。
@@ -88,6 +93,15 @@ func (m *Module) Register(mux *asynq.ServeMux) {
 	mux.HandleFunc(TypeIPListsRefresh, m.ipListsRefresh)
 	mux.HandleFunc(TypeDefensePublish, m.defensePublish)
 	mux.HandleFunc(TypeDefenseDecide, m.defenseDecide)
+	mux.HandleFunc(TypeCrowdSecSync, m.crowdsecSync)
+}
+
+// crowdsecSync 同步 CrowdSec 决定流；出错包装返回（MaxRetry 0，下一分钟再来），错误里不含密钥。
+func (m *Module) crowdsecSync(ctx context.Context, _ *asynq.Task) error {
+	if _, err := m.svc.SyncCrowdSec(ctx); err != nil {
+		return fmt.Errorf("CrowdSec 决定流同步: %w", err)
+	}
+	return nil
 }
 
 // Periodic 声明节点数据保留期清理（每天凌晨）、strict 设备判定（每分钟）、节点流量重置（每 5 分钟）、过期 ECH 密钥清理（每小时）与在线升级超时巡检（每分钟）。
@@ -181,6 +195,16 @@ func (m *Module) Periodic() []jobs.Periodic {
 				asynq.MaxRetry(0),
 				asynq.Timeout(2 * time.Minute),
 				asynq.Unique(4 * time.Minute),
+			},
+		},
+		{
+			Cronspec: "@every 1m",
+			Type:     TypeCrowdSecSync,
+			Opts: []asynq.Option{
+				asynq.Queue("low"),
+				asynq.MaxRetry(0),
+				asynq.Timeout(1 * time.Minute),
+				asynq.Unique(50 * time.Second),
 			},
 		},
 	}

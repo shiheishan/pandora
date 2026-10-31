@@ -169,3 +169,9 @@ QUIC 栈是 sagernet/quic-go（经 sing-quic 与 `internal/nativewire` 的 hy2 /
 - 接线：REALITY 在 `reality.Config.OnClientHello`（`handshake_server.go` 的 `readClientHello` 解出 hello 之后、版本协商之前，所以只会说 TLS ≤1.1 的探测也看得到；调用时持有镜像锁，回调不得 panic 或阻塞）；TLS 入站在 `withInboundWebALPN` 返回的配置里把 `withHelloObserver` 挂在 `GetConfigForClient` 前面（原有回调照常链式执行；trojan、vless、vmess、anytls 都经过它）。标准库在调用回调前就拒掉 SSLv3 的 hello，所以 TLS 入站看不到 SSLv3 探测（只留下 `tls_garbage`），REALITY 入站看得到。
 - 命中发 `scanner_fp` 信号（场景编号 12，权重 15：单次不限制来源，第二次到 L2）。信号只进来源评分，不直接丢连接。防御总开关关闭时不解析也不计数；`fpInspected` 数被解析过的 hello（测试用，断言开关关着时为 0、开着时每个 hello 恰好一次）。观测里的 `recover` 是兜底，没法注入 panic，不在变异范围内。
 - 变异检查 `docs/node-defense/mutate-fp.sh`（解析、JA4、分类、标准库适配、接线、面板评分与名称）不得有 SURVIVED；等价变异体要换掉而不是留着。
+
+## 灰名单规则的节点执行（DEF-602，`kernel/defense_grey.go`、`nodeapi/defrules` 的 Grey 操作）
+- `defrules.Table` 把灰名单（级别 2 / 3）与丢弃规则（级别 4 / 5）分开存、分开查：`Current()` 只含丢弃规则，`Grey()` 只含灰名单；`Entries()`（给内核层）与熔断都只看丢弃规则。更长前缀的灰名单条目不能遮住更短前缀的丢弃规则，灰名单永远进不了内核丢弃集合。
+- `denyBySourceRules` 先查丢弃规则（命中且该级为 enforce 才丢），放行后再 `greylistBySourceRules`：多个面板的表取最高级（同级时真处置压过只观察），守卫关着 / 熄火、该级 off、never-block 都不动；带 `ReasonObserve` 只计 `wouldGrey`；否则 `seedFloor` 把来源分数抬到该级门槛（`sourceDegradeFails` / `sourceTarpitScore`），**只抬不降、不累加**，认证成功过的来源不动，并记 `peak` 让最短停留期生效。之后的限制全部走已有的 L2 / L3 逻辑（只限制未认证连接、半衰期回落），灰名单自己不丢连接。
+- `seedFloor` 自带 `recover`，守卫自己出 panic 时放行并计入熄火阈值；没命中的热路径零分配（`TestGreylistLookupAllocatesNothing`）。计数 `GreyStatsNow()`（Applied / Observed）。
+- 规则包里有 Grey 操作时旧版节点整包拒收（见 module-node.md「外部情报灰名单」的发布顺序）。变异检查 `docs/node-defense/mutate-greylist.sh` 不得有 SURVIVED。

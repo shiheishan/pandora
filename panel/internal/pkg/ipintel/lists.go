@@ -203,6 +203,22 @@ func (s *PrefixSet) Stats() Stats {
 	return st
 }
 
+// Prefixes 把集合展开成最简 CIDR（升序、v4 在前）。nil 集合返回空。
+func (s *PrefixSet) Prefixes() []netip.Prefix {
+	if s == nil {
+		return nil
+	}
+	var out []netip.Prefix
+	emit := func(p netip.Prefix) { out = append(out, p) }
+	for _, r := range s.v4 {
+		cidrs4(r.s.lo, r.e.lo, emit)
+	}
+	for _, r := range s.v6 {
+		cidrs6(r.s, r.e, emit)
+	}
+	return out
+}
+
 // Encode 把集合写成规范文本（每行一个最简 CIDR，升序、v4 在前），ParsePrefixList 能读回同一个集合。
 func (s *PrefixSet) Encode() []byte {
 	var b strings.Builder
