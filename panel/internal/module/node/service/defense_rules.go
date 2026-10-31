@@ -360,7 +360,8 @@ func (s *Service) updateDefensePolicy(ctx context.Context, key, mode, note strin
 		out = policyFrom(row)
 		return s.audit.Write(ctx, auditsvc.Event{
 			Action: ActionDefensePolicy, ResourceType: "node_defense_policy",
-			Data: map[string]any{"policy": key, "from": old.Mode, "to": mode, "revision": row.Revision, "note": note, "gate": gateReasons},
+			// 用 reason 而不是 note：审计列表把 data->>'reason' 直接显示成「原因」，note 只进展开详情
+			Data: map[string]any{"policy": key, "from": old.Mode, "to": mode, "revision": row.Revision, "reason": note, "gate": gateReasons},
 		})
 	})
 	if err != nil {

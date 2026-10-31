@@ -163,6 +163,8 @@ export const settingsResponse = z.object({
   level4: z.enum(DEFENSE_MODES),
   level5: z.enum(DEFENSE_MODES),
   revision: z.number().int(),
+  /** 最近一次修改的原因；00080 之前的存量行是空串 */
+  note: z.string(),
   updated_at: z.string(),
 })
 export type DefenseSettings = z.output<typeof settingsResponse>

@@ -43,8 +43,24 @@ export const formOf = (s: DefenseSettings): SettingsForm => ({ mode: s.mode, lev
 export const sameForm = (a: SettingsForm, b: SettingsForm): boolean =>
   a.mode === b.mode && a.level2 === b.level2 && a.level3 === b.level3 && a.level4 === b.level4 && a.level5 === b.level5
 
-/** PUT 整份替换，五项都带 */
-export const settingsBody = (f: SettingsForm): SettingsForm => ({ mode: f.mode, level2: f.level2, level3: f.level3, level4: f.level4, level5: f.level5 })
+/** 备注与原因的长度上限（按字符计，Go 侧按 rune 数校验） */
+export const NOTE_MAX = 200
+
+export interface SettingsBody extends SettingsForm {
+  note: string
+}
+
+export type BuiltSettings = { ok: true; body: SettingsBody } | { ok: false; errors: Record<string, string> }
+
+/** PUT 整份替换：五项都带，原因必填（会进审计）；服务端同样校验 */
+export function buildSettingsBody(f: SettingsForm, note: string): BuiltSettings {
+  const errors: Record<string, string> = {}
+  const trimmed = note.trim()
+  if (trimmed === '') errors.note = '必填：写明为什么改（会进审计）'
+  else if ([...trimmed].length > NOTE_MAX) errors.note = `原因最多 ${NOTE_MAX} 字`
+  if (Object.keys(errors).length > 0) return { ok: false, errors }
+  return { ok: true, body: { mode: f.mode, level2: f.level2, level3: f.level3, level4: f.level4, level5: f.level5, note: trimmed } }
+}
 
 const min = (a: DefenseMode, b: DefenseMode): DefenseMode => (RANK[a] <= RANK[b] ? a : b)
 

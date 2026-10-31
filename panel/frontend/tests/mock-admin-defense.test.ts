@@ -16,7 +16,7 @@ describe('mock api · admin node defense', () => {
 
   const call = (method: string, path: string, body?: unknown, key?: string) => mockFetch(base, auth, method, path, body, key)
   const json = async (res: Response) => (await res.json()) as unknown
-  const full = { mode: 'enforce', level2: 'enforce', level3: 'monitor', level4: 'monitor', level5: 'monitor' }
+  const full = { mode: 'enforce', level2: 'enforce', level3: 'monitor', level4: 'monitor', level5: 'monitor', note: '例行核对' }
 
   it('serves an overview that the page schema accepts, with every list present', async () => {
     const o = overviewResponse.parse(await json(await call('GET', '/v1/node-defense/overview')))
@@ -59,7 +59,7 @@ describe('mock api · admin node defense', () => {
 
   it('replaces settings whole, validates every field, and only bumps the revision on a real change', async () => {
     const start = settingsResponse.parse(await json(await call('GET', '/v1/node-defense/settings')))
-    expect(start).toMatchObject(full)
+    expect(start).toMatchObject({ ...full, note: '' })
 
     // 缺少 Idempotency-Key
     expect((await call('PUT', '/v1/node-defense/settings', full)).status).toBe(400)
@@ -67,16 +67,24 @@ describe('mock api · admin node defense', () => {
     expect((await call('PUT', '/v1/node-defense/settings', { ...full, bogus: 1 }, 'd-1')).status).toBe(400)
     // 缺字段与非法取值：422，逐字段指出
     expect(await json(await call('PUT', '/v1/node-defense/settings', { mode: 'block', level2: 'enforce' }, 'd-2'))).toMatchObject({
-      error: { code: 'validation_failed', fields: { mode: expect.any(String), level3: expect.any(String), level4: expect.any(String), level5: expect.any(String) } },
+      error: { code: 'validation_failed', fields: { mode: expect.any(String), level3: expect.any(String), level4: expect.any(String), level5: expect.any(String), note: expect.any(String) } },
+    })
+    // 取值都对但没写原因：同样 422，只指出 note
+    expect(await json(await call('PUT', '/v1/node-defense/settings', { ...full, note: '   ' }, 'd-2b'))).toMatchObject({
+      error: { code: 'validation_failed', fields: { note: expect.stringContaining('必填') } },
+    })
+    expect(await json(await call('PUT', '/v1/node-defense/settings', { ...full, note: '改'.repeat(201) }, 'd-2c'))).toMatchObject({
+      error: { code: 'validation_failed', fields: { note: '原因最多 200 字' } },
     })
     expect(settingsResponse.parse(await json(await call('GET', '/v1/node-defense/settings'))).revision).toBe(start.revision)
 
     // 没变化不推进修订号
     expect(settingsResponse.parse(await json(await call('PUT', '/v1/node-defense/settings', full, 'd-3'))).revision).toBe(start.revision)
 
-    const next = { ...full, level3: 'enforce' }
+    const next = { ...full, level3: 'enforce', note: '把 L3 也切到强制执行，观察一天' }
     const saved = settingsResponse.parse(await json(await call('PUT', '/v1/node-defense/settings', next, 'd-4')))
     expect(saved).toMatchObject({ ...next, revision: start.revision + 1 })
+    expect(saved.note).toBe('把 L3 也切到强制执行，观察一天')
     // 同键同请求重放，不再推进
     expect(settingsResponse.parse(await json(await call('PUT', '/v1/node-defense/settings', next, 'd-4'))).revision).toBe(start.revision + 1)
     // 同键换请求体 409
@@ -105,8 +113,8 @@ describe('mock api · admin node defense', () => {
   it('writes the change into the audit log', async () => {
     const next = { ...full, level5: 'off' }
     await call('PUT', '/v1/node-defense/settings', next, 'd-8')
-    const audit = (await json(await call('GET', '/v1/audit?action=node.defense_settings.update'))) as { events: Array<{ action: string; resource_type: string }> }
-    expect(audit.events[0]).toMatchObject({ action: 'node.defense_settings.update', resource_type: 'node_defense' })
+    const audit = (await json(await call('GET', '/v1/audit?action=node.defense_settings.update'))) as { events: Array<{ action: string; resource_type: string; reason: string | null }> }
+    expect(audit.events[0]).toMatchObject({ action: 'node.defense_settings.update', resource_type: 'node_defense', reason: '例行核对' })
     await call('PUT', '/v1/node-defense/settings', full, 'd-9')
   })
 })

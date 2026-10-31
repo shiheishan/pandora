@@ -359,3 +359,21 @@
 - 三份 ADR 里的每个事实都对着代码核过：`signDomain`、`KeyID`、`defenseSigningAAD`、`node_defense_signing_key.private_sealed`、助手单元的 `CapabilityBoundingSet` 与 `RestrictAddressFamilies`、`MaxBundle=4MB` / `MaxRules=100000` / 单条记录 22 字节。
 - features.json：DEF-001、DEF-002 置 true，现在 34/40。
 下一个：DEF-701 剩余三项（防御开关写操作必填原因、按节点组开关、用户详情防御视图），然后 P8。
+
+## 2026-10-31 DEF-701-a：防御开关写操作必填原因（未部署）
+
+设计文档 §「配置误操作」要求所有敏感写操作重新认证 + 写原因 + 审计。策略（国内机房 / 灰名单）早已如此，但**总开关与 L1–L5 的开关没有**：`PUT /v1/node-defense/settings` 只校验五个取值，`node_defense_settings` 只有 `updated_by`，审计里有 from/to 但没有原因，后台页也不显示「上次为什么改」。这次补齐。
+
+- 迁移 `00080_node_defense_settings_note.sql`：单行表加 `note text NOT NULL DEFAULT ''`，`char_length(note) <= 200`（与 `node_defense_rules.note`、策略表同口径）。存量行是空串，后台显示为「还没有记录原因」，不伪装成有人写过。
+- 服务 `defense_settings.go`：`DefenseSettingsInput.Note` 必填（`strings.TrimSpace` 后为空即 422 `note`，按 rune 数不超过 200），保存到行里并原样回给后台；内容没变时仍然不推进修订号、不写审计（原因只在真正改动时才有意义）。
+- 审计数据改 `reason` 键而不是 `note`：审计列表把 `data->>'reason'` 直接显示成「原因」列（`audit/repo.selectRecords`），`note` 只进展开详情。策略写的审计也一起从 `note` 改成 `reason`，两处同口径——之前策略那边前端假后端用 `reason`、真后端写 `note`，列表里的「原因」其实是假的。
+- handler：`defenseSettingsRequest.Note` / `defenseSettingsDTO.Note`，DTO 形状对照 `defense/schemas.ts`（`TestDefenseSettingsShape` 现在必须看到 `note`）。缺原因与超长都在碰库之前 422 并按字段指出。
+- 前端 `SettingsTab.tsx`：新增「修改原因」卡片（必填，最多 200 字，占位符举例说明怎么写）；点「保存并下发」时先在本地校验，原因为空就不开确认框、直接在字段上报错（截图 `defense-settings-nonote-*.png`）；确认框里列出改动与原因原文；保存后总开关卡片下方显示「上次修改原因」。
+- `logic.ts`：`settingsBody` 换成 `buildSettingsBody(f, note)`，返回 `{ok, body}` 或 `{ok, errors}`，与 `buildPolicyBody` 同形；`NOTE_MAX` 从 `rules.ts` 挪到 `logic.ts` 统一导出（`rules.ts` 里再导出一次，避免改动既有引用）。
+- 假后端 `dev/mock/admin/defense.ts`：镜像必填、200 字上限与 422 字段，并把原因写进 `recordAdminAudit(..., reason)`，所以假后端里的审计列表也能看到原因。
+- 测试：handler（空白原因、201 个汉字都 422；DTO 带 note）、服务 PG（`TestUpdateDefenseSettingsRequiresNotePG`：空 / 空白 / 超长整份不动库；正好 200 个汉字接受、前后空白被去掉；`TestUpdateDefenseSettingsPG` 断言原因落库并进审计）、前端单测（`buildSettingsBody` 必填与按字符计长）、假后端端到端（原因缺失 / 超长 422、保存后 reason 进审计列表）。
+- 变异：`mutate-switch.sh` 新增 6 个（原因不必填、按字节而不是字符计、不去空白、不落库、审计里丢掉原因、不返回给后台），全部杀死；`mutate-rules-panel.sh` 新增 1 个（策略审计里原因置空）也杀死。顺手修了这个脚本的两个老问题：`validation-off` 变异体里混进了 NUL 字节（导致 sed 永远匹配不上，白算一个 BADBUILD），`r-policy-gate-skipped` 的匹配串在代码改动后失效（NO-CHANGE）；运行器现在把 `build failed` 单独记成 BADBUILD 而不是「杀死」，免得编译失败被当成测试通过。
+- 真实渲染：本地 vite（admin 假后端）浅色 / 深色 × 桌面 1440 / 窄屏 390；不写原因点保存 → 红框 + 「必填：写明为什么改（会进审计）」，确认框不出现；写原因 → 确认框列出改动与原因；保存后卡片显示「上次修改原因」、审计页该动作一行的「原因」列有值。无水平溢出、无页面错误。
+
+已知缺口：这次只给「总开关与各级开关」补了原因；内核层助手状态、按节点组开关、用户详情防御视图仍未做（DEF-701 其余两项）。
+下一个：DEF-701-b 按节点组开关、DEF-701-c 用户详情防御视图。

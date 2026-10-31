@@ -198,8 +198,8 @@ func TestDecideRespectsSwitchesPG(t *testing.T) {
 	srv := seedTrafficServer(t, ctx, e)
 	seedScan(t, e, ctx, svc.now(), srv, "203.0.113.77", 100)
 	for name, in := range map[string]DefenseSettingsInput{
-		"L4 off":  {Mode: "enforce", Level2: "enforce", Level3: "monitor", Level4: "off", Level5: "monitor"},
-		"总开关 off": {Mode: "off", Level2: "enforce", Level3: "monitor", Level4: "monitor", Level5: "monitor"},
+		"L4 off":  {Mode: "enforce", Level2: "enforce", Level3: "monitor", Level4: "off", Level5: "monitor", Note: "测开关"},
+		"总开关 off": {Mode: "off", Level2: "enforce", Level3: "monitor", Level4: "monitor", Level5: "monitor", Note: "测开关"},
 	} {
 		if _, err := svc.UpdateDefenseSettings(ctx, in); err != nil {
 			t.Fatal(err)

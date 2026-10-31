@@ -85,8 +85,9 @@ run r-revoke-audit-wrong $S $R "$RS" 's/Action: ActionDefenseRuleRevoke,/Action:
 run r-policy-audit-wrong $S $R "$RS" 's/Action: ActionDefensePolicy,/Action: "x.y",/'
 run r-list-window $S $R "$RS" 's/now.Add(-7\*24\*time.Hour)/now.Add(-70*24*time.Hour)/'
 run r-list-expired-unlabelled $S $R "$RS" 's/rule.Status = RuleStatusExpired/_ = rule/'
-run r-policy-gate-skipped $S $R "$RS" 's/if mode == DefenseModeEnforce {/if false {/'
+run r-policy-gate-skipped $S $R "$RS" 's/if key == PolicyCNDatacenter \&\& mode == DefenseModeEnforce {/if false {/'
 run r-policy-note-optional $S $R "$RS" 's/if note == "" {/if false {/'
+run r-policy-note-not-in-audit $S $R "$RS" 's/"revision": row.Revision, "reason": note, "gate": gateReasons/"revision": row.Revision, "reason": "", "gate": gateReasons/'
 run r-policy-noop-not-detected $S $R "$RS" 's/if old.Mode == mode {/if false {/'
 run r-not-published-after-change $S $R "$RS" 's/s.publishQuietly(ctx)/_ = ctx/'
 # 注：ConfirmDefenseRule 里「已处理或已过期」的两道判断在 SQL（ActivateDefenseRule 的 WHERE）里还有一道，

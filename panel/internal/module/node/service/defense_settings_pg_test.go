@@ -6,8 +6,10 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -56,12 +58,12 @@ func TestDefenseSettingsDefaultsPG(t *testing.T) {
 // 修改：修订号加一、记操作人、写审计（带前后值）；内容没变不推进修订号也不写审计。
 func TestUpdateDefenseSettingsPG(t *testing.T) {
 	svc, e, ctx, admin := newDefenseSettingsEnv(t)
-	in := DefenseSettingsInput{Mode: "enforce", Level2: "enforce", Level3: "enforce", Level4: "off", Level5: "monitor"}
+	in := DefenseSettingsInput{Mode: "enforce", Level2: "enforce", Level3: "enforce", Level4: "off", Level5: "monitor", Note: "把 L3 也切到强制执行，观察一天"}
 	got, err := svc.UpdateDefenseSettings(ctx, in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Revision != 2 || got.Level3 != "enforce" || got.Level4 != "off" || got.UpdatedBy == nil || *got.UpdatedBy != admin {
+	if got.Revision != 2 || got.Level3 != "enforce" || got.Level4 != "off" || got.Note != in.Note || got.UpdatedBy == nil || *got.UpdatedBy != admin {
 		t.Fatalf("保存结果不对：%+v", got)
 	}
 	var n int64
@@ -72,7 +74,7 @@ func TestUpdateDefenseSettingsPG(t *testing.T) {
 	if err := e.row(ctx, `SELECT data::text FROM audit_events WHERE action = ?`, ActionDefenseSettingsUpdate).Scan(&data); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"revision": 2`, `"level3": "monitor"`, `"level3": "enforce"`} {
+	for _, want := range []string{`"revision": 2`, `"level3": "monitor"`, `"level3": "enforce"`, `"reason": "把 L3 也切到强制执行，观察一天"`} {
 		if !contains(data, want) {
 			t.Fatalf("审计数据缺 %s：%s", want, data)
 		}
@@ -99,7 +101,7 @@ func TestUpdateDefenseSettingsPG(t *testing.T) {
 // 取值不合法：整份拒绝（422，带字段名），库里不变。
 func TestUpdateDefenseSettingsRejectsInvalidPG(t *testing.T) {
 	svc, _, ctx, _ := newDefenseSettingsEnv(t)
-	bad := DefenseSettingsInput{Mode: "on", Level2: "enforce", Level3: "", Level4: "ENFORCE", Level5: "monitor"}
+	bad := DefenseSettingsInput{Mode: "on", Level2: "enforce", Level3: "", Level4: "ENFORCE", Level5: "monitor", Note: "x"}
 	_, err := svc.UpdateDefenseSettings(ctx, bad)
 	var ee *errs.Error
 	if !errors.As(err, &ee) || ee.Code != errs.ValidationFailed {
@@ -110,12 +112,39 @@ func TestUpdateDefenseSettingsRejectsInvalidPG(t *testing.T) {
 			t.Errorf("字段 %s 应有错误：%v", f, ee.Fields)
 		}
 	}
-	if ee.Fields["level2"] != "" || ee.Fields["level5"] != "" {
+	if ee.Fields["level2"] != "" || ee.Fields["level5"] != "" || ee.Fields["note"] != "" {
 		t.Errorf("合法字段不该报错：%v", ee.Fields)
 	}
 	got, _ := svc.DefenseSettings(ctx)
 	if got.Revision != 1 {
 		t.Fatalf("被拒的修改不该动库：%+v", got)
+	}
+}
+
+// 原因必填：空白串与超过 200 字都拒绝，整份不动；前后空格会去掉，200 字（按字符）正好可以。
+func TestUpdateDefenseSettingsRequiresNotePG(t *testing.T) {
+	svc, _, ctx, _ := newDefenseSettingsEnv(t)
+	ok := func(note string) DefenseSettingsInput {
+		return DefenseSettingsInput{Mode: "enforce", Level2: "enforce", Level3: "enforce", Level4: "monitor", Level5: "monitor", Note: note}
+	}
+	for name, note := range map[string]string{"空": "", "空白": " \t\n ", "超长": strings.Repeat("改", 201)} {
+		_, err := svc.UpdateDefenseSettings(ctx, ok(note))
+		var ee *errs.Error
+		if !errors.As(err, &ee) || ee.Code != errs.ValidationFailed || ee.Fields["note"] == "" {
+			t.Fatalf("%s：原因不合法应 422 并指出 note：%v", name, err)
+		}
+	}
+	if got, _ := svc.DefenseSettings(ctx); got.Revision != 1 {
+		t.Fatalf("被拒的修改不该动库：%+v", got)
+	}
+
+	// 正好 200 个字（600 字节）可以，前后空白会被去掉
+	got, err := svc.UpdateDefenseSettings(ctx, ok("  "+strings.Repeat("改", 200)+"  "))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if utf8.RuneCountInString(got.Note) != 200 || strings.HasPrefix(got.Note, " ") || got.Revision != 2 {
+		t.Fatalf("200 字应接受且去掉空白：%d %q", utf8.RuneCountInString(got.Note), got.Note)
 	}
 }
 
@@ -246,7 +275,7 @@ func contains(s, sub string) bool {
 func TestUpdateDefenseSettingsBumpsConfigEpochPG(t *testing.T) {
 	e, ctx := newInvEnvCommitted(t)
 	t.Cleanup(func() { // 真提交会改动全局唯一的开关行，还原成迁移种下的值
-		err := e.exec(context.Background(), `UPDATE node_defense_settings SET mode='enforce', level2='enforce', level3='monitor', level4='monitor', level5='monitor', revision=1, updated_by=NULL`)
+		err := e.exec(context.Background(), `UPDATE node_defense_settings SET mode='enforce', level2='enforce', level3='monitor', level4='monitor', level5='monitor', revision=1, updated_by=NULL, note=''`)
 		if err != nil {
 			t.Errorf("还原防御开关: %v", err)
 		}
@@ -255,7 +284,7 @@ func TestUpdateDefenseSettingsBumpsConfigEpochPG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	same := DefenseSettingsInput{Mode: cur.Mode, Level2: cur.Level2, Level3: cur.Level3, Level4: cur.Level4, Level5: cur.Level5}
+	same := DefenseSettingsInput{Mode: cur.Mode, Level2: cur.Level2, Level3: cur.Level3, Level4: cur.Level4, Level5: cur.Level5, Note: "没打算改"}
 
 	before := e.epoch(t, ConfigEpochKey)
 	if _, err := e.svc.UpdateDefenseSettings(ctx, same); err != nil {

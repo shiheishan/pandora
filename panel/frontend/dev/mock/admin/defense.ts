@@ -11,6 +11,8 @@ import { recordAdminAudit } from './security.ts'
 const MODES = ['off', 'monitor', 'enforce'] as const
 type Mode = (typeof MODES)[number]
 const FIELDS = ['mode', 'level2', 'level3', 'level4', 'level5'] as const
+/** 原因与策略表同口径：必填，最多 200 字（按字符计） */
+const NOTE_MAX = 200
 
 interface Settings {
   mode: Mode
@@ -19,29 +21,33 @@ interface Settings {
   level4: Mode
   level5: Mode
   revision: number
+  note: string
   updated_at: string
 }
 
-// 与 00072 的种子行一致：总开关与 L2 强制执行，L3–L5 仅观察
-const settings: Settings = { mode: 'enforce', level2: 'enforce', level3: 'monitor', level4: 'monitor', level5: 'monitor', revision: 1, updated_at: new Date(Date.now() - 3 * 86400_000).toISOString() }
+// 与 00072 的种子行一致：总开关与 L2 强制执行，L3–L5 仅观察；00080 之前没有原因，种子为空串
+const settings: Settings = { mode: 'enforce', level2: 'enforce', level3: 'monitor', level4: 'monitor', level5: 'monitor', revision: 1, note: '', updated_at: new Date(Date.now() - 3 * 86400_000).toISOString() }
 
 const err = (status: number, code: string, message: string, fields?: Record<string, string>): MockResult => ({ status, body: { error: { code, message, ...(fields ? { fields } : {}) } } })
 const RANK: Record<Mode, number> = { off: 0, monitor: 1, enforce: 2 }
 const lower = (a: Mode, b: Mode): Mode => (RANK[a] <= RANK[b] ? a : b)
 
-/** 与 Go 的 UpdateDefenseSettings 同：五项都要给且取值合法，否则整份 422 并按字段指出；内容没变不推进修订号 */
+/** 与 Go 的 UpdateDefenseSettings 同：五项都要给且取值合法、原因必填，否则整份 422 并按字段指出；内容没变不推进修订号 */
 async function putSettings(ctx: MockContext): Promise<MockResult> {
   const body = await ctx.body()
   if (!body) return err(400, 'bad_request', '请求体不是合法 JSON')
-  const unknown = Object.keys(body).find((k) => !(FIELDS as readonly string[]).includes(k))
+  const unknown = Object.keys(body).find((k) => !(FIELDS as readonly string[]).includes(k) && k !== 'note')
   if (unknown) return err(400, 'bad_request', `未知字段 ${unknown}`)
   const fields: Record<string, string> = {}
   for (const f of FIELDS) if (!(MODES as readonly unknown[]).includes(body[f])) fields[f] = '取值只能是 off、monitor 或 enforce'
+  const note = typeof body.note === 'string' ? body.note.trim() : ''
+  if (note === '') fields.note = '必填：写明为什么改（会进审计）'
+  else if ([...note].length > NOTE_MAX) fields.note = `原因最多 ${NOTE_MAX} 字`
   if (Object.keys(fields).length > 0) return err(422, 'validation_failed', '防御开关取值不合法', fields)
   const next = Object.fromEntries(FIELDS.map((f) => [f, body[f] as Mode])) as Pick<Settings, (typeof FIELDS)[number]>
   if (FIELDS.every((f) => settings[f] === next[f])) return { status: 200, body: { ...settings } }
-  Object.assign(settings, next, { revision: settings.revision + 1, updated_at: new Date().toISOString() })
-  recordAdminAudit(ctx, { action: 'node.defense_settings.update', resource_type: 'node_defense', resource_id: null })
+  Object.assign(settings, next, { revision: settings.revision + 1, note, updated_at: new Date().toISOString() })
+  recordAdminAudit(ctx, { action: 'node.defense_settings.update', resource_type: 'node_defense', resource_id: null, reason: note })
   return { status: 200, body: { ...settings } }
 }
 

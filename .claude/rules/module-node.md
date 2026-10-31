@@ -184,3 +184,9 @@ paths:
 - 去重键 `breaker|rejected:<服务器>:<节点启动 id>:<累计数>`、`tripped:<服务器>:<节点启动 id>`、`surge:<小时>`：状态不变不重发，节点重启或计数增加是新的一次。键长度上界（服务器 UUID + 64 位启动 id + 计数）要留在 notify 的 150 字以内，加字段前先算。
 - 投递走 notify 的 `NotifyAdminsDefense`（模板 `admin.defense_alert`，迁移 00079 种子与 `registry.go` 逐字一致）：没有后台开关，配了管理员群组就发；变量只有 title / server / detail / advice，都按字数截断（60 / 80 / 300 / 300），不关某个用户（`writeAdminNotice` 的白名单里已加这个模板）。
 - 处置写在 `panel/deploy/RUNBOOK.md` 第 18 章（含回滚到仅观察或关闭的四步）。变异检查 `docs/node-defense/mutate-alerts.sh`（47 个）不得有 SURVIVED。内核层助手故障目前没有上报字段，评估不到，手册里写明靠 systemd 自查。
+
+## 防御开关与修改原因（防御体系 DEF-701-a，迁移 00080）
+- `node_defense_settings` 是单行表（`id boolean CHECK (id)`），存总开关与 L2–L5 的期望档位 + 修订号 + `updated_by` + `note`。`note` 是**最近一次修改的原因**，必填（`strings.TrimSpace` 后非空）、最多 200 个 rune（`defenseRuleNoteMax`，与规则备注、策略原因同口径），迁移 00080 之前存量行是空串，后台显示「还没有记录原因」，不要把它当成「管理员没写原因」的证据去回填。
+- `PUT /v1/node-defense/settings`（`RecentReauth` + 幂等 + `node_defense_settings`）整份替换五项并带 `note`；任一取值非法或原因为空 / 超长都整份 422 并按字段指出，**在碰库之前**（handler 测试断言这一点）。内容没变时既不推进修订号也不写审计——原因只在真改动时有意义。
+- 审计数据用 `reason` 键而不是 `note`：`audit/repo.selectRecords` 把 `data->>'reason'` 当「原因」列直接显示，`note` 只进展开详情。策略更新（`defense_rules.go`）与开关更新（`defense_settings.go`）都写 `reason`，改这两处时别写回 `note`。历史策略审计行是旧的 `note` 键，列表里看不到原因，只能展开。
+- 前端 `defense/SettingsTab.tsx` 的「修改原因」卡片与 `logic.ts` 的 `buildSettingsBody(f, note)` 一一对应（`{ok, body} | {ok, errors}`，形状同 `buildPolicyBody`）；本地校验不过就不开确认框，直接在字段上报错。`NOTE_MAX` 在 `logic.ts` 定义，`rules.ts` 重新导出供既有引用。mock 在 `dev/mock/admin/defense.ts`，会把原因写进 `recordAdminAudit(..., reason)`。

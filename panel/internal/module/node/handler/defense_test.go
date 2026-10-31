@@ -5,6 +5,7 @@ package handler
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -58,7 +59,7 @@ func TestDefenseSettingsPutNeedsReauth(t *testing.T) {
 	stub := &poolReauthStub{deny: true}
 	e := newDefenseEngine(true, stub)
 	w := doPool(e, http.MethodPut, "/v1/node-defense/settings",
-		`{"mode":"enforce","level2":"enforce","level3":"monitor","level4":"monitor","level5":"monitor"}`)
+		`{"mode":"enforce","level2":"enforce","level3":"monitor","level4":"monitor","level5":"monitor","note":"测试"}`)
 	poolExpectErr(t, w, errs.ReauthRequired, "")
 	if stub.calls != 1 {
 		t.Fatalf("重认证调用 %d 次", stub.calls)
@@ -94,15 +95,27 @@ func TestDefenseSettingsPutRejectsBadBody(t *testing.T) {
 
 	w = doPool(e, http.MethodPut, "/v1/node-defense/settings", `{"mode":"enforce","level2":"enforce"}`)
 	poolExpectErr(t, w, errs.ValidationFailed, "level3")
+
+	// 原因必填，且最多 200 字（按字符计，不按字节）
+	w = doPool(e, http.MethodPut, "/v1/node-defense/settings",
+		`{"mode":"enforce","level2":"enforce","level3":"monitor","level4":"monitor","level5":"monitor","note":"  "}`)
+	poolExpectErr(t, w, errs.ValidationFailed, "note")
+
+	long, _ := json.Marshal(map[string]string{
+		"mode": "enforce", "level2": "enforce", "level3": "monitor", "level4": "monitor", "level5": "monitor",
+		"note": strings.Repeat("改", 201),
+	})
+	w = doPool(e, http.MethodPut, "/v1/node-defense/settings", string(long))
+	poolExpectErr(t, w, errs.ValidationFailed, "note")
 }
 
 func TestDefenseSettingsShape(t *testing.T) {
 	at := time.Date(2026, 10, 12, 8, 0, 0, 0, time.UTC)
 	keys, m := poolJSONKeys(t, defenseSettingsFrom(service.DefenseSettings{
-		Mode: "enforce", Level2: "enforce", Level3: "monitor", Level4: "off", Level5: "monitor", Revision: 7, UpdatedAt: at,
+		Mode: "enforce", Level2: "enforce", Level3: "monitor", Level4: "off", Level5: "monitor", Revision: 7, Note: "压测前临时降档", UpdatedAt: at,
 	}))
-	poolExpectKeys(t, keys, "mode", "level2", "level3", "level4", "level5", "revision", "updated_at")
-	if m["revision"].(float64) != 7 || m["level4"] != "off" || m["updated_at"] != "2026-10-12T08:00:00Z" {
+	poolExpectKeys(t, keys, "mode", "level2", "level3", "level4", "level5", "revision", "note", "updated_at")
+	if m["revision"].(float64) != 7 || m["level4"] != "off" || m["note"] != "压测前临时降档" || m["updated_at"] != "2026-10-12T08:00:00Z" {
 		t.Fatalf("开关 %v", m)
 	}
 }

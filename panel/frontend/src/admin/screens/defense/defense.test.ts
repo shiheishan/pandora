@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { evidenceLine, riskText, riskTone, sortedEvidence, asnLine, barSpanHours, changeLines, classTitle, evidenceText, intelNote, kindText, kindTone, listsNote, effectiveMode, formOf, hourBars, levelLabel, parseEffective, scenarioLabel, serverSync, STALE_MS, weakens, type SettingsForm } from './logic'
+import { evidenceLine, riskText, riskTone, sortedEvidence, asnLine, barSpanHours, buildSettingsBody, changeLines, classTitle, evidenceText, intelNote, kindText, kindTone, listsNote, effectiveMode, formOf, hourBars, levelLabel, NOTE_MAX, parseEffective, scenarioLabel, serverSync, STALE_MS, weakens, type SettingsForm } from './logic'
 import type { DefenseIntel, DefenseList, DefenseServer, DefenseSettings, SourceClass, SourceRisk } from './schemas'
 
 const NOW = new Date('2026-10-30T12:00:00Z')
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString()
 
-const desired: DefenseSettings = { mode: 'enforce', level2: 'enforce', level3: 'monitor', level4: 'monitor', level5: 'monitor', revision: 5, updated_at: ago(60_000) }
+const desired: DefenseSettings = { mode: 'enforce', level2: 'enforce', level3: 'monitor', level4: 'monitor', level5: 'monitor', revision: 5, note: '', updated_at: ago(60_000) }
 
 const server = (over: Partial<DefenseServer> = {}): DefenseServer => ({
   server_id: 's1',
@@ -57,6 +57,19 @@ describe('weakens and changeLines', () => {
   it('lists each change once, master first', () => {
     expect(changeLines(base, { ...base, mode: 'monitor', level3: 'enforce' })).toEqual(['总开关：强制执行 → 仅观察', 'L3 拖延：仅观察 → 强制执行'])
     expect(changeLines(base, base)).toEqual([])
+  })
+})
+
+describe('buildSettingsBody', () => {
+  const base: SettingsForm = formOf(desired)
+  it('needs a reason and carries it trimmed', () => {
+    expect(buildSettingsBody(base, '  ')).toEqual({ ok: false, errors: { note: '必填：写明为什么改（会进审计）' } })
+    expect(buildSettingsBody(base, '  压测前临时降档  ')).toEqual({ ok: true, body: { ...base, note: '压测前临时降档' } })
+  })
+  it('caps the reason at NOTE_MAX characters, not bytes', () => {
+    // 200 个汉字 = 600 字节，按字符计仍然合法
+    expect(buildSettingsBody(base, '改'.repeat(NOTE_MAX)).ok).toBe(true)
+    expect(buildSettingsBody(base, '改'.repeat(NOTE_MAX + 1))).toEqual({ ok: false, errors: { note: `原因最多 ${NOTE_MAX} 字` } })
   })
 })
 

@@ -260,7 +260,8 @@ func defenseOverviewFrom(v service.DefenseOverviewView) defenseOverviewResponse 
 	return out
 }
 
-// defenseSettingsDTO 是防御开关；revision 随每次修改递增，节点回报已应用的修订号（servers[].applied_revision）。
+// defenseSettingsDTO 是防御开关；revision 随每次修改递增，节点回报已应用的修订号（servers[].applied_revision）；
+// note 是最近一次修改的原因。
 type defenseSettingsDTO struct {
 	Mode      string    `json:"mode"`
 	Level2    string    `json:"level2"`
@@ -268,20 +269,22 @@ type defenseSettingsDTO struct {
 	Level4    string    `json:"level4"`
 	Level5    string    `json:"level5"`
 	Revision  int64     `json:"revision"`
+	Note      string    `json:"note"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// defenseSettingsRequest 是 PUT 的请求体：五项必须都给（整份替换），多余字段 422。
+// defenseSettingsRequest 是 PUT 的请求体：五项必须都给（整份替换），原因必填，多余字段 422。
 type defenseSettingsRequest struct {
 	Mode   string `json:"mode"`
 	Level2 string `json:"level2"`
 	Level3 string `json:"level3"`
 	Level4 string `json:"level4"`
 	Level5 string `json:"level5"`
+	Note   string `json:"note"`
 }
 
 func defenseSettingsFrom(s service.DefenseSettings) defenseSettingsDTO {
-	return defenseSettingsDTO{Mode: s.Mode, Level2: s.Level2, Level3: s.Level3, Level4: s.Level4, Level5: s.Level5, Revision: s.Revision, UpdatedAt: s.UpdatedAt}
+	return defenseSettingsDTO{Mode: s.Mode, Level2: s.Level2, Level3: s.Level3, Level4: s.Level4, Level5: s.Level5, Revision: s.Revision, Note: s.Note, UpdatedAt: s.UpdatedAt}
 }
 
 // defenseSettings 返回当前防御开关（GET /v1/node-defense/settings）。
@@ -302,7 +305,7 @@ func (h *Handler) putDefenseSettings(c *gin.Context) {
 		return
 	}
 	s, err := h.svc.UpdateDefenseSettings(c.Request.Context(), service.DefenseSettingsInput{
-		Mode: req.Mode, Level2: req.Level2, Level3: req.Level3, Level4: req.Level4, Level5: req.Level5,
+		Mode: req.Mode, Level2: req.Level2, Level3: req.Level3, Level4: req.Level4, Level5: req.Level5, Note: req.Note,
 	})
 	if err != nil {
 		httpx.Fail(c, err)

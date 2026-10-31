@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { Card, ConfirmModal, QueryView, Segmented, Tag, useToast } from '../../../ui'
+import { Card, ConfirmModal, Input, QueryView, Segmented, Tag, useToast } from '../../../ui'
 import { Callout, SaveBar } from '../../kit'
-import { changeLines, effectiveMode, formOf, LEVELS, MODE_LABEL, MODE_OPTIONS, sameForm, settingsBody, weakens, type LevelDef, type SettingsForm } from './logic'
+import { buildSettingsBody, changeLines, effectiveMode, formOf, LEVELS, MODE_LABEL, MODE_OPTIONS, NOTE_MAX, sameForm, weakens, type LevelDef, type SettingsForm } from './logic'
 import { useDefenseSettings, useFailure, useIntentKey, useInvalidateDefense } from './queries'
 import { settingsResponse, type DefenseMode, type DefenseSettings } from './schemas'
 import { formatDateTime } from '../../../core/format'
@@ -25,20 +25,27 @@ function SettingsEditor({ saved }: { saved: DefenseSettings }) {
   const invalidate = useInvalidateDefense()
   const base = formOf(saved)
   const [form, setForm] = useState<SettingsForm>(base)
+  const [note, setNote] = useState('')
+  const [errors, setErrors] = useState<Record<string, string>>({})
   const [confirming, setConfirming] = useState(false)
   const dirty = !sameForm(form, base)
   const set = <K extends keyof SettingsForm>(key: K, value: DefenseMode) => setForm((f) => ({ ...f, [key]: value }))
 
   const submit = async () => {
-    const body = settingsBody(form)
+    const built = buildSettingsBody(form, note)
+    if (!built.ok) {
+      setErrors(built.errors)
+      setConfirming(false)
+      return
+    }
     try {
-      await api.put('v1/node-defense/settings', settingsResponse, { body, idempotencyKey: intent.keyFor(body) })
+      await api.put('v1/node-defense/settings', settingsResponse, { body: built.body, idempotencyKey: intent.keyFor(built.body) })
       intent.reset()
       toast('防御开关已保存，在线节点会很快应用')
       setConfirming(false)
     } catch (e) {
       setConfirming(false)
-      fail(e, { intent })
+      fail(e, { fields: setErrors, intent })
     } finally {
       void invalidate()
     }
@@ -63,6 +70,7 @@ function SettingsEditor({ saved }: { saved: DefenseSettings }) {
           <div className={css.rowMain}>
             <div className={css.rowTitle}>节点防御引擎</div>
             <div className={css.rowDesc}>各级的上限：关闭 = 节点只管收集，不做任何处置；仅观察 = 各级只记账（会写“如果执行会怎样”的计数），不动连接；强制执行 = 各级按自己的档位运行。</div>
+            {saved.note !== '' && <div className={css.noteQuiet}>上次修改原因：{saved.note}</div>}
           </div>
           <Segmented label="总开关" options={MODE_OPTIONS} value={form.mode} onChange={(v) => set('mode', v)} />
         </div>
@@ -74,7 +82,38 @@ function SettingsEditor({ saved }: { saved: DefenseSettings }) {
         ))}
       </Card>
 
-      <SaveBar dirty={dirty} onSave={() => setConfirming(true)} onReset={() => setForm(base)} saveLabel="保存并下发" />
+      <Card title="修改原因" subtitle="改动会下发给全部节点，所以每次保存都要写明为什么；原因会进审计，也显示在本页">
+        <Input
+          label="原因"
+          placeholder="例：压测前临时把 L3 降到仅观察，压完恢复"
+          value={note}
+          error={errors.note}
+          hint={`必填，最多 ${NOTE_MAX} 字`}
+          onChange={(e) => {
+            setNote(e.target.value)
+            setErrors((x) => ({ ...x, note: '' }))
+          }}
+        />
+      </Card>
+
+      <SaveBar
+        dirty={dirty}
+        onSave={() => {
+          const built = buildSettingsBody(form, note)
+          if (!built.ok) {
+            setErrors(built.errors)
+            return
+          }
+          setErrors({})
+          setConfirming(true)
+        }}
+        onReset={() => {
+          setForm(base)
+          setNote('')
+          setErrors({})
+        }}
+        saveLabel="保存并下发"
+      />
 
       <ConfirmModal
         open={confirming}
@@ -85,7 +124,8 @@ function SettingsEditor({ saved }: { saved: DefenseSettings }) {
             {lines.map((l) => (
               <li key={l}>{l}</li>
             ))}
-            <li className={css.changesNote}>{weaker ? '调低后，对应的处置会在节点上立即减弱。' : '在线节点会很快应用；离线节点上线后补发。'}保存需要二次认证，并写入审计。</li>
+            <li className={css.changesNote}>原因：{note.trim()}</li>
+            <li className={css.changesNote}>{weaker ? '调低后，对应的处置会在节点上立即减弱。' : '在线节点会很快应用；离线节点上线后补发。'}保存会写入审计（含原因）。</li>
           </ul>
         }
         confirmLabel="保存并下发"

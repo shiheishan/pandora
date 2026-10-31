@@ -19,13 +19,14 @@ type DefenseSettingsRow struct {
 	Revision  int64      `gorm:"column:revision"`
 	UpdatedAt time.Time  `gorm:"column:updated_at"`
 	UpdatedBy *uuid.UUID `gorm:"column:updated_by"`
+	Note      string     `gorm:"column:note"`
 }
 
 // GetDefenseSettings 读当前开关。迁移已插入那一行，读不到按错误处理。
 func (r *Repo) GetDefenseSettings(ctx context.Context) (DefenseSettingsRow, error) {
 	var out DefenseSettingsRow
 	err := r.d.Conn(ctx).Raw(`
-		SELECT mode, level2, level3, level4, level5, revision, updated_at, updated_by
+		SELECT mode, level2, level3, level4, level5, revision, updated_at, updated_by, note
 		  FROM node_defense_settings WHERE id`).Scan(&out).Error
 	return out, err
 }
@@ -35,9 +36,9 @@ func (r *Repo) UpdateDefenseSettings(ctx context.Context, in DefenseSettingsRow,
 	var out DefenseSettingsRow
 	err := r.d.Conn(ctx).Raw(`
 		UPDATE node_defense_settings
-		   SET mode = ?, level2 = ?, level3 = ?, level4 = ?, level5 = ?, revision = revision + 1, updated_at = ?, updated_by = ?
+		   SET mode = ?, level2 = ?, level3 = ?, level4 = ?, level5 = ?, revision = revision + 1, updated_at = ?, updated_by = ?, note = ?
 		 WHERE id
-		RETURNING mode, level2, level3, level4, level5, revision, updated_at, updated_by`,
-		in.Mode, in.Level2, in.Level3, in.Level4, in.Level5, at, by).Scan(&out).Error
+		RETURNING mode, level2, level3, level4, level5, revision, updated_at, updated_by, note`,
+		in.Mode, in.Level2, in.Level3, in.Level4, in.Level5, at, by, in.Note).Scan(&out).Error
 	return out, err
 }

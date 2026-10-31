@@ -6,7 +6,9 @@ package service
 
 import (
 	"context"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -26,7 +28,7 @@ const (
 // ActionDefenseSettingsUpdate 是修改防御开关的审计动作（前端 security/logic.ts 的 ACTION_NAMES 要有同名项）。
 const ActionDefenseSettingsUpdate = "node.defense_settings.update"
 
-// DefenseSettings 是防御开关。
+// DefenseSettings 是防御开关。Note 是最近一次修改的原因。
 type DefenseSettings struct {
 	Mode      string
 	Level2    string
@@ -34,13 +36,15 @@ type DefenseSettings struct {
 	Level4    string
 	Level5    string
 	Revision  int64
+	Note      string
 	UpdatedAt time.Time
 	UpdatedBy *uuid.UUID
 }
 
-// DefenseSettingsInput 是修改请求的内容。
+// DefenseSettingsInput 是修改请求的内容。Note 必填：这个开关影响全部节点，审记得能回答「为什么」。
 type DefenseSettingsInput struct {
 	Mode, Level2, Level3, Level4, Level5 string
+	Note                                 string
 }
 
 // DefenseSettingsBackend 是 SessionBackend 的可选扩展：实现了才会把开关下发给节点。
@@ -57,7 +61,7 @@ func validDefenseMode(m string) bool {
 func defenseSettingsFrom(r repo.DefenseSettingsRow) DefenseSettings {
 	return DefenseSettings{
 		Mode: r.Mode, Level2: r.Level2, Level3: r.Level3, Level4: r.Level4, Level5: r.Level5,
-		Revision: r.Revision, UpdatedAt: r.UpdatedAt.UTC(), UpdatedBy: r.UpdatedBy,
+		Revision: r.Revision, Note: r.Note, UpdatedAt: r.UpdatedAt.UTC(), UpdatedBy: r.UpdatedBy,
 	}
 }
 
@@ -70,7 +74,7 @@ func (s *Service) DefenseSettings(ctx context.Context) (DefenseSettings, error) 
 	return defenseSettingsFrom(r), nil
 }
 
-// UpdateDefenseSettings 校验并保存开关：六个取值任何一个不合法整份拒绝（422，带字段名）；
+// UpdateDefenseSettings 校验并保存开关：六个取值任何一个不合法整份拒绝（422，带字段名）；原因必填（会进审计）；
 // 内容没变也不推进修订号。保存、审计在同一个事务里，提交后推进配置纪元，在线会话据此重算并下发。
 func (s *Service) UpdateDefenseSettings(ctx context.Context, in DefenseSettingsInput) (DefenseSettings, error) {
 	fields := map[string]string{}
@@ -78,6 +82,12 @@ func (s *Service) UpdateDefenseSettings(ctx context.Context, in DefenseSettingsI
 		if !validDefenseMode(v) {
 			fields[name] = "取值只能是 off、monitor 或 enforce"
 		}
+	}
+	note := strings.TrimSpace(in.Note)
+	if note == "" {
+		fields["note"] = "必填：写明为什么改（会进审计）"
+	} else if utf8.RuneCountInString(note) > defenseRuleNoteMax {
+		fields["note"] = "原因最多 200 字"
 	}
 	if len(fields) > 0 {
 		return DefenseSettings{}, &errs.Error{Code: errs.ValidationFailed, Message: "防御开关取值不合法", Fields: fields}
@@ -93,7 +103,7 @@ func (s *Service) UpdateDefenseSettings(ctx context.Context, in DefenseSettingsI
 		if err != nil {
 			return err
 		}
-		next := repo.DefenseSettingsRow{Mode: in.Mode, Level2: in.Level2, Level3: in.Level3, Level4: in.Level4, Level5: in.Level5}
+		next := repo.DefenseSettingsRow{Mode: in.Mode, Level2: in.Level2, Level3: in.Level3, Level4: in.Level4, Level5: in.Level5, Note: note}
 		if old.Mode == next.Mode && old.Level2 == next.Level2 && old.Level3 == next.Level3 && old.Level4 == next.Level4 && old.Level5 == next.Level5 {
 			out = defenseSettingsFrom(old)
 			return nil
@@ -107,8 +117,10 @@ func (s *Service) UpdateDefenseSettings(ctx context.Context, in DefenseSettingsI
 			Action: ActionDefenseSettingsUpdate, ResourceType: "node_defense",
 			Data: map[string]any{
 				"revision": row.Revision,
-				"from":     map[string]any{"mode": old.Mode, "level2": old.Level2, "level3": old.Level3, "level4": old.Level4, "level5": old.Level5},
-				"to":       map[string]any{"mode": row.Mode, "level2": row.Level2, "level3": row.Level3, "level4": row.Level4, "level5": row.Level5},
+				// 用 reason 而不是 note：审计列表把 data->>'reason' 直接显示成「原因」，note 只进展开详情
+				"reason": note,
+				"from":   map[string]any{"mode": old.Mode, "level2": old.Level2, "level3": old.Level3, "level4": old.Level4, "level5": old.Level5},
+				"to":     map[string]any{"mode": row.Mode, "level2": row.Level2, "level3": row.Level3, "level4": row.Level4, "level5": row.Level5},
 			},
 		}); err != nil {
 			return err
