@@ -188,6 +188,28 @@ func TestRealNftApplyIsAtomicAndKeepsDetectionState(t *testing.T) {
 	})
 }
 
+// 放行名单可以很宽（内网、唯一本地地址段 fc00::/7，甚至整个地址族）：真 nft 必须认，而且和窄的前缀并存时不冲突。
+func TestRealNftWideNeverBlock(t *testing.T) {
+	inNetns(t, func(t *testing.T) {
+		h, write := realHelper(t)
+		r := baseRules()
+		r.NeverBlock = []string{"10.0.0.0/8", "10.1.0.0/16", "fc00::/7", "fd00:1::/32", "172.16.0.0/12", "0.0.0.0/1", "::/0"}
+		write(r)
+		if st := h.readStatus(); !st.OK || !st.Applied {
+			t.Fatalf("宽的放行前缀应能应用：%+v", st)
+		}
+		for _, set := range []string{"never4", "never6"} {
+			out := nftOut(t, "list", "set", "inet", TableName, set)
+			if !strings.Contains(out, "elements") {
+				t.Errorf("%s 里应有元素：\n%s", set, out)
+			}
+		}
+		if out := nftOut(t, "list", "set", "inet", TableName, "never6"); !strings.Contains(out, "::/0") {
+			t.Errorf("::/0 应原样在集合里：\n%s", out)
+		}
+	})
+}
+
 func TestRealNftBadFileKeepsRunningRules(t *testing.T) {
 	inNetns(t, func(t *testing.T) {
 		h, write := realHelper(t)

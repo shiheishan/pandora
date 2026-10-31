@@ -10,7 +10,10 @@ import (
 const (
 	maxScore = 100
 
-	multiPortPoints   = 35
+	multiPortPoints = 35
+	// 内核层（nft）判定的端口扫描：对没有监听的端口发 SYN 超过阈值，正常客户端不会这样。单独一项就到 severe（自动 L4 的门槛），
+	// 认证成功过的来源仍有 −60，共享出口类网络仍由决策引擎拦下不自动处置。
+	synScanPoints     = 80
 	probePoints       = 10
 	bruteforcePoints  = 15
 	fallbackPoints    = 10
@@ -88,6 +91,9 @@ func Profile(in Input) Result {
 	// 行为：场景
 	if has(ScenarioMultiPort) {
 		add("multi_port", multiPortPoints, "同一来源碰了本机多个端口")
+	}
+	if has(ScenarioSynScan) {
+		add("syn_scan", synScanPoints, "内核层判定为端口扫描：对没有监听的端口发 SYN 超过阈值")
 	}
 	if anyOf(ScenarioRealityReject, ScenarioTLSGarbage, ScenarioHandshakeReset, ScenarioSlowHandshake, ScenarioProtocolJunk) {
 		add("probe_traffic", probePoints, "握手异常、非协议字节或被拒绝的探测")

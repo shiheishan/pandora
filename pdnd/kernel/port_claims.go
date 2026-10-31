@@ -3,6 +3,7 @@ package kernel
 import (
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -225,6 +226,24 @@ func (c *NativeCore) PortOwner(port int, l4 string) string {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.ports[portKey{port: port, l4: strings.ToLower(l4)}]
+}
+
+// ServedTCPPorts 返回已登记的入站占着的 TCP 端口（升序、去重）。内核层端口扫描判定据此知道哪些端口是自己在服务的。
+func (c *NativeCore) ServedTCPPorts() []int {
+	c.mu.RLock()
+	seen := map[int]bool{}
+	for k := range c.ports {
+		if k.l4 == "tcp" && k.port >= 1 && k.port <= 65535 {
+			seen[k.port] = true
+		}
+	}
+	c.mu.RUnlock()
+	out := make([]int, 0, len(seen))
+	for p := range seen {
+		out = append(out, p)
+	}
+	sort.Ints(out)
+	return out
 }
 
 // ============================================================

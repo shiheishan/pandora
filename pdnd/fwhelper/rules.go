@@ -149,7 +149,7 @@ func (r *Rules) Compile(now time.Time) (*Compiled, error) {
 	}
 	var never []netip.Prefix
 	for _, s := range r.NeverBlock {
-		p, err := parsePrefix(s)
+		p, err := parsePrefix(s, true)
 		if err != nil {
 			return nil, bad("never_block %q：%v", s, err)
 		}
@@ -158,7 +158,7 @@ func (r *Rules) Compile(now time.Time) (*Compiled, error) {
 	c.Never4, c.Never6 = splitFamily(mergePrefixes(never))
 	var deny []DenyElem
 	for _, d := range r.Deny {
-		p, err := parsePrefix(d.Prefix)
+		p, err := parsePrefix(d.Prefix, false)
 		if err != nil {
 			return nil, bad("deny %q：%v", d.Prefix, err)
 		}
@@ -204,8 +204,9 @@ func (s Scan) check() error {
 	return nil
 }
 
-// parsePrefix 要求规范写法：能解析（带区域的写法 netip 自己就拒绝）、不是 IPv4 映射的 IPv6、主机位为 0、宽度不超过下限。
-func parsePrefix(s string) (netip.Prefix, error) {
+// parsePrefix 要求规范写法：能解析（带区域的写法 netip 自己就拒绝）、不是 IPv4 映射的 IPv6、主机位为 0。
+// 丢弃前缀另有宽度下限；放行前缀（wide 为真）不设下限：放得再宽也只会让内核少丢东西，而 IPv6 的唯一本地地址段 fc00::/7 本来就比下限宽。
+func parsePrefix(s string, wide bool) (netip.Prefix, error) {
 	p, err := netip.ParsePrefix(s)
 	if err != nil {
 		return netip.Prefix{}, err
@@ -216,6 +217,7 @@ func parsePrefix(s string) (netip.Prefix, error) {
 		return netip.Prefix{}, errors.New("不许用 IPv4 映射的 IPv6 写法")
 	case p != p.Masked():
 		return netip.Prefix{}, errors.New("主机位必须为 0")
+	case wide:
 	case a.Is4() && p.Bits() < minBits4:
 		return netip.Prefix{}, fmt.Errorf("IPv4 前缀不得宽于 /%d", minBits4)
 	case a.Is6() && p.Bits() < minBits6:

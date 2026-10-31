@@ -206,3 +206,23 @@
 - 只在 IPv4 + veth 实验室测过，数字是相对值；conntrack 的影响没测；慢速与分布式扫描节点这一层抓不到（交给面板的联合画像）。
 - 单元文件还没进安装器（DEF-504），节点也还不写规则文件（DEF-503）；未部署。
 下一个：DEF-503（节点写规则文件、读扫描者摘要并上报，面板把端口扫描签名直接判 L4）；DEF-504 要用户授权与一台一次性机器。
+
+## 2026-10-31 P5 第二部分：DEF-503 节点接入内核层、面板直判 L4 通过
+做了什么
+- 节点桥接 `kernel/defense_fw.go`（纯计算）与 `defense_fw_run.go`（循环与文件读写）：把本机配置、各面板 L4/L5 规则表、认证成功过的来源、自己在服务的 TCP 端口合成助手的规则文件，内容变化才原子写（0600，最短间隔 15 秒）；读助手的状态与扫描者快照，新被标记的来源发一条 `syn_scan` 信号（权重 30，一次到 L2）。开关只看本机 `defense.json` 的 `kernel_fw.enabled`，缺省关。映射：L4 enforce 才会丢，monitor 只标记；deny 只收 L4/L5 级且该级是 enforce、非只观察、未过期的条目；never-block 先放内网/本机、本机配置，再放认证成功过的来源。关闭时写 `enabled:false` 让助手拆表；节点退出不拆表。
+- 助手改动：放行名单（never-block）不再设前缀宽度下限（放得再宽也只会少丢；`fc00::/7` 比 deny 的 /16 下限宽）；deny 的下限不变。
+- 协议：`DefenseScenario` 追加 `SYN_SCAN = 11`；`nodeapi/defrules.Table.Entries(now)` 供节点枚举未过期规则。
+- 面板：场景名对照加 `syn_scan`；画像里有 `syn_scan` 记 80 分（单独就到 severe，自动 L4 的门槛），认证过的 −60 与面板登录 −30 照旧能把它拉回；决策引擎的候选筛选对含 `syn_scan` 的来源不再要求「窗口内至少 20 条事件」；共享出口类网络仍由原有规则拦下不自动处置。前端只加了场景标签与 mock 一条示例。
+- 补了一个本来该有的守卫：`grpc/defense_scenarios_test.go` 把线格式枚举、面板名字对照、画像常量三方对齐（`defense_overview.go` 的注释里一直写着有这个测试，实际没有）。
+验证
+- 节点：`defense_fw_test.go`（规则合成各分支：开关与级别映射、deny 过滤、never-block 顺序与上限、端口、确定性；运行循环：不写、只在变化时写、最短间隔、关闭拆表、重启后遗留文件、写失败只记一次并留不下临时文件、快照新鲜度与去重与坏输入、助手失败只记一次、panic 不外抛）。
+- 真内核端到端 `TestKernelFirewallEndToEnd`（root、新网络命名空间）：来自第二个来源的扫描被标记、桥接发 `syn_scan`、之后它连服务端口与宿主上的 ssh 类端口都被丢；同机的新用户、宿主上节点不知道的服务、认证过的用户、本机回环都不受影响（连服务端口 120 次也不会被当成扫描）；面板 L4 规则下发后丢、撤掉后恢复；规则覆盖认证过的用户与 127.0.0.0/8 时他们仍放行；只观察与 monitor 级别不进内核；关闭后表被删。
+- 面板：`TestSynScanAloneIsSevere` 等（画像）、`TestSynScanTriggersL4WithoutEventThresholdPG`（真 PG：单次 syn_scan 建 L4，认证过的与别的场景的一次事件都不建）、`TestDefenseScenarioNamesMatchWire` / `TestProfileScenarioConstantsMatchWire`。
+- 变异检查 `docs/node-defense/mutate-fwbridge.sh` 58 个全杀死（首轮 10 个：1 个是冗余代码，删掉；4 个补了用例——L3 enforce 的条目、同起点不同长度条目的排序、写失败不留临时文件、回环放行；快照大小上限那条一开始被「同一份快照」的跳过挡住，改了测试的时间戳；其余是变异体本身写坏或语义等价）。`mutate-fwhelper.sh` 因 never-block 规则变化重跑。
+- 前端：`syn_scan` 来源在桌面与窄屏真实渲染里看了详情（+80 内核层判定为端口扫描、+10 海外机房，极高），tsc、eslint、vitest 通过。
+遗留与风险
+- 来源伪造：攻击者可以伪造受害者的源地址向没监听的端口发 SYN，把受害者的新连接在内核里丢 10 分钟（标记 TTL）。认证成功过的来源已在内核 never-block 里，所以只影响没认证过的新用户；监视模式只标记不丢；TTL 与「认证过的豁免」是缓解，没有根治（SYN cookie 一类的做法不在本阶段）。
+- 认证成功过的来源超过 8192 个时，多出来的在内核里没有豁免（排序后截断）；进程内的豁免不受影响。
+- 节点不展示助手的状态与内核层计数（`FirewallStatsNow` 只给诊断），面板里没有「这台节点的内核层有没有在工作」，留给 DEF-701。
+- 未部署；先部署面板再部署节点；节点要同时装助手的三个单元并在 `defense.json` 里打开 `kernel_fw`（DEF-504 的安装器集成）。
+下一个：DEF-504（安装器集成，需要用户授权与一台可丢弃的机器，先查 Komari）；在此之前不再有不需要授权的 P5 工作，可以转 P6（DEF-601 ClientHello 指纹、DEF-602 外部情报灰名单）。

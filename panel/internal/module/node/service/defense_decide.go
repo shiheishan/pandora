@@ -13,6 +13,8 @@ import (
 	"context"
 	"net/netip"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -89,7 +91,7 @@ func (s *Service) DecideDefense(ctx context.Context) (DecideResult, error) {
 	}
 	var srcs []string
 	for _, r := range ov.Sources {
-		if r.Events >= decideMinEvents {
+		if r.Events >= decideMinEvents || hasScenario(r.Scenarios, defprofile.ScenarioSynScan) {
 			srcs = append(srcs, r.Source)
 		}
 	}
@@ -158,6 +160,17 @@ func (s *Service) DecideDefense(ctx context.Context) (DecideResult, error) {
 		s.publishQuietly(ctx)
 	}
 	return res, nil
+}
+
+// hasScenario 判断 DefenseSourceRow.Scenarios（逗号分隔的编号）里有没有 n。内核层判定的端口扫描本身就是确证，
+// 一次标记只算一条事件，不能被「窗口内至少 20 条事件」的门槛挡在画像之外。
+func hasScenario(list string, n int) bool {
+	for _, f := range strings.Split(list, ",") {
+		if v, err := strconv.Atoi(strings.TrimSpace(f)); err == nil && v == n {
+			return true
+		}
+	}
+	return false
 }
 
 func trimSlash64(s string) string {

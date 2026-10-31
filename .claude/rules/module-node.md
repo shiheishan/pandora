@@ -152,3 +152,9 @@ paths:
 - 入账（`mergeDefenseBuckets`）不信任节点：n 个连接至多 n−1 对，same 不超过 pairs，seq 不超过 pairs−same，同键合并时各桶先各自夹再相加；库里 `node_defense_hourly` 有 `port_same + port_seq ≤ port_pairs` 的 CHECK。摘要只进小时汇总（`port_pairs / port_same / port_seq`），原始事件行不存。
 - 画像（`defprofile/score.go`）：窗口内累计后，固定端口（≥8 对且相同占 ≥80%，+15，证据 `port_fixed`）；固定不成立时顺序递增（≥20 对且占 ≥80%，+8，证据 `port_sequential`）。顺序门槛更高、分更小：Windows 与部分 Linux 客户端重连时也是顺序递增，只当佐证，认证成功过的来源照样 −60。采样的是走完 TCP 握手后失败的连接，纯 SYN 扫描到不了这里（那由 P5 的 nft 路径看）。证据文字由面板生成，前端不需要认识新证据码。
 - 变异检查 `docs/node-defense/mutate-ports.sh`（68 个，全杀死）：改节点比较、入账规整、小时汇总或评分前后都要重跑，不得有 SURVIVED。
+
+## 内核层端口扫描信号 syn_scan（防御体系 DEF-503）
+- 场景编号 11 `syn_scan`（proto `DEFENSE_SCENARIO_SYN_SCAN`，只追加）：节点读 root 助手导出的 `scanners.json`，每个新被内核标记的来源发一条（一次标记 = 一条事件，不随被丢的包数增长）。面板侧要同步四处：`service.DefenseScenarioNames`、`defprofile.ScenarioSynScan`、前端 `logic.ts` 的标签与 mock，`grpc/defense_scenarios_test.go` 钉住线格式、名字对照与画像常量三方一致（新增场景漏改任何一处都会失败）。
+- 画像：有 `syn_scan` 记 80 分（证据 `syn_scan`，`synScanPoints`），单独就到 severe，即自动 L4 的门槛；认证成功过的来源仍 −60（总览来源排行本来就不含认证过的来源）、面板登录佐证 −30，共享出口类网络仍由 `defprofile.Decide` 拦下不自动处置。80 分刻意等于 severe 的下限：改门槛或分值要同步 `TestSynScanAloneIsSevere`。
+- 决策入口：`DecideDefense` 原本只对「窗口内事件数 ≥ 20」的来源做画像；含 `syn_scan` 的来源不受这个门槛限制（`hasScenario`），否则一次标记永远进不了决策。`TestSynScanTriggersL4WithoutEventThresholdPG` 钉住。
+- 变异检查 `docs/node-defense/mutate-fwbridge.sh` 里 `p-*` 开头的几条覆盖面板侧。

@@ -316,6 +316,8 @@ func run(cfg *config, log *slog.Logger) error {
 		return fmt.Errorf("启动内核失败: %w", err)
 	}
 	defer kernel.Close()
+	// 内核层防火墙助手的节点侧：本机配置 kernel_fw.enabled 没打开时每一轮只是一次原子读，什么都不写。
+	go kernel.RunKernelFirewall(ctx, log)
 	if multi {
 		log.Info("内核已启动", append([]any{"kernel", kernel.Type(), "version", buildVersion, "panels", len(tenants)}, slimLogFields()...)...)
 	} else {

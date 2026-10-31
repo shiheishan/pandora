@@ -135,6 +135,7 @@ const SCENARIO_LABEL: Readonly<Record<string, string>> = {
   fallback_abuse: '回落滥用',
   multi_port: '多端口探测',
   handshake_throttled: '握手被限速',
+  syn_scan: '端口扫描（内核）',
 }
 
 export const scenarioLabel = (name: string): string => SCENARIO_LABEL[name] ?? name

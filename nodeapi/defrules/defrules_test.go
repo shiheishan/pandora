@@ -496,6 +496,34 @@ func TestTableSnapshotAndDelta(t *testing.T) {
 	}
 }
 
+func TestTableEntriesSkipsExpiredAndReturnsCopies(t *testing.T) {
+	tb := NewTable()
+	if got := tb.Entries(t0); len(got) != 0 {
+		t.Fatalf("空表应无条目：%v", got)
+	}
+	if _, err := tb.Apply(snapshot(1, deny(1, "203.0.113.0/24", 4, time.Hour), deny(2, "198.51.100.0/24", 5, 2*time.Hour)), t0, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := tb.Entries(t0.Add(30 * time.Minute))
+	if len(got) != 2 {
+		t.Fatalf("两条都没过期：%v", got)
+	}
+	got = tb.Entries(t0.Add(90 * time.Minute))
+	if len(got) != 1 || got[0].ID != 2 || got[0].Level != 5 || got[0].Prefix != pfx("198.51.100.0/24") || got[0].Reason != 7 {
+		t.Fatalf("只剩第二条：%+v", got)
+	}
+	if got := tb.Entries(t0.Add(2 * time.Hour)); len(got) != 0 {
+		t.Fatalf("到期时刻本身已过期：%v", got)
+	}
+	got = tb.Entries(t0)
+	got[0].Level = 9
+	for _, e := range tb.Entries(t0) {
+		if e.Level == 9 {
+			t.Fatal("返回的应是副本")
+		}
+	}
+}
+
 func TestTableCap(t *testing.T) {
 	tb := NewTable()
 	var rules []Rule

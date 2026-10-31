@@ -81,6 +81,10 @@ type DefenseConfig struct {
 
 	// NeverBlock 是本机配置的「永不丢弃」网段（面板地址、监控探针、自家中转等）：规则命中也放行（I11）。
 	NeverBlock []netip.Prefix
+
+	// KernelFW 打开后，节点把 L4/L5 的丢弃规则与端口扫描参数写给 root 助手（defense_fw_run.go），由内核 nft 表执行。
+	// 只看本机文件（面板不能打开它）：它要求装过助手的 path 单元，缺省关。
+	KernelFW bool
 }
 
 // DefaultDefenseConfig 是没有配置文件时的缺省，等同于已上线行为再加上 L3 monitor。
@@ -119,6 +123,9 @@ type defenseConfigFile struct {
 		TarpitDelayMS  int `json:"tarpit_delay_ms"`
 	} `json:"limits"`
 	NeverBlock []string `json:"never_block"`
+	KernelFW   struct {
+		Enabled bool `json:"enabled"`
+	} `json:"kernel_fw"`
 }
 
 // maxNeverBlock 是 never_block 的条数上限。
@@ -195,6 +202,7 @@ func ParseDefenseConfig(data []byte) (DefenseConfig, error) {
 		}
 		c.NeverBlock = append(c.NeverBlock, p.Masked())
 	}
+	c.KernelFW = f.KernelFW.Enabled
 	return c, nil
 }
 

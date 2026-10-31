@@ -250,3 +250,6 @@
 
 ### 已知偶发失败：`TestDrainPerSourceCap`（kernel，2026-10-31 记录）
 WSL 下 `-race` 约一半概率失败（`服务端应以 FIN 关闭 … i/o timeout`），在 DEF-307 提交 `fef8b1cb` 上同样复现，与防御层改动无关；同一来源名额踢最老一条连接的时序在 2 秒读超时内偶尔来不及。未修，单独排查前不要把它算进防御门禁的失败。
+
+### V-17 补充（节点接入内核层与 syn_scan，2026-10-31，未部署）待验证
+位置 `pdnd/kernel/{defense_fw.go,defense_fw_run.go}`（桥接）、`nodeapi/defrules/table.go`（`Entries`）、`proto DEFENSE_SCENARIO_SYN_SCAN=11`、`panel/internal/pkg/defprofile/score.go`（`synScanPoints`）、`panel/internal/module/node/service/defense_decide.go`（`hasScenario`），规则写在 `.claude/rules/pdnd-kernel.md`「内核层桥接」与 `module-node.md`「内核层端口扫描信号」。已验证：`mutate-fwbridge.sh` 58 个全杀、真内核端到端（扫描被标记并丢、普通用户 / 宿主别的服务 / 认证用户 / 回环不受影响）、真 PG 决策入口、桌面与窄屏渲染。**待验证（部署须用户授权，先面板后节点；DEF-504 前没有任何节点会装助手）**：真实公网上 `syn_scan` 的误标率（NAT 后的家宽 / 移动用户、端口被占后重试的客户端、探针与监控对没监听端口的探测——这些会被标记，单条标记就能让画像到 severe，自动建 L4；共享出口类网络有保护，但家宽没有）、伪造源地址导致受害者新连接被丢 10 分钟的可行性与影响面、认证成功过的来源 > 8192 时的截断、助手每次应用在大规则集（几万条）下的耗时与对新连接的影响、节点重启期间内核里丢弃继续有效是否符合预期、`kernel_fw` 打开但助手没装时日志与 `FirewallStatsNow` 的表现、`syn_scan` 在总览与来源详情里的展示。

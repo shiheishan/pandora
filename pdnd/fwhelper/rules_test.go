@@ -19,6 +19,27 @@ func baseRules() Rules {
 		NeverBlock: []string{"203.0.113.0/24"}, Deny: []Deny{{Prefix: "198.51.100.0/24", ExpiresUnix: exp(600)}}}
 }
 
+// 服务端口经过去重用的 map，编译结果必须排好序（渲染出的脚本与状态里的输入摘要都依赖稳定的顺序）；端口多，乱序几乎必然被发现。
+func TestCompileServedPortsSortedAndDeduped(t *testing.T) {
+	r := baseRules()
+	r.ServedPorts = nil
+	for i := 0; i < 300; i++ {
+		r.ServedPorts = append(r.ServedPorts, 65000-i*7, 65000-i*7) // 降序且每个重复一次
+	}
+	c, err := r.Compile(testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Served) != 300 {
+		t.Fatalf("应去重成 300 个：%d", len(c.Served))
+	}
+	for i := 1; i < len(c.Served); i++ {
+		if c.Served[i-1] >= c.Served[i] {
+			t.Fatalf("应严格升序：%v", c.Served[:i+1])
+		}
+	}
+}
+
 func mustJSON(t *testing.T, r Rules) []byte {
 	t.Helper()
 	data, err := json.Marshal(r)
@@ -100,8 +121,13 @@ func TestCompileValidation(t *testing.T) {
 		{"IPv6 /0", mod(func(r *Rules) { r.Deny[0].Prefix = "::/0" }), false},
 		{"IPv4 映射写法", mod(func(r *Rules) { r.Deny[0].Prefix = "::ffff:198.51.100.0/120" }), false},
 		{"带区域", mod(func(r *Rules) { r.Deny[0].Prefix = "fe80::%eth0/64" }), false},
-		{"never-block 太宽", mod(func(r *Rules) { r.NeverBlock = []string{"0.0.0.0/0"} }), false},
+		{"never-block 可以很宽：IPv4 /0", mod(func(r *Rules) { r.NeverBlock = []string{"0.0.0.0/0"} }), true},
+		{"never-block 可以很宽：IPv6 /7（唯一本地地址段）", mod(func(r *Rules) { r.NeverBlock = []string{"fc00::/7"} }), true},
+		{"never-block 可以很宽：IPv6 /0", mod(func(r *Rules) { r.NeverBlock = []string{"::/0"} }), true},
 		{"never-block 主机位", mod(func(r *Rules) { r.NeverBlock = []string{"203.0.113.9/24"} }), false},
+		{"never-block 宽前缀也要规范（10.0.0.0/7 主机位为 0）", mod(func(r *Rules) { r.NeverBlock = []string{"10.0.0.0/7"} }), true},
+		{"never-block 宽前缀主机位不为 0", mod(func(r *Rules) { r.NeverBlock = []string{"11.0.0.0/7"} }), false},
+		{"never-block 映射写法", mod(func(r *Rules) { r.NeverBlock = []string{"::ffff:198.51.100.0/120"} }), false},
 		{"deny 没有到期时间", mod(func(r *Rules) { r.Deny[0].ExpiresUnix = 0 }), false},
 		{"deny 30 天", mod(func(r *Rules) { r.Deny[0].ExpiresUnix = exp(30 * 86400) }), true},
 		{"deny 超过 30 天（按 30 天算，不拒绝）", mod(func(r *Rules) { r.Deny[0].ExpiresUnix = exp(30*86400 + 1) }), true},

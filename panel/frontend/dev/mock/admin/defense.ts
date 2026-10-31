@@ -57,6 +57,7 @@ const SCENARIOS: ReadonlyArray<readonly [number, string, number, number]> = [
   [9, 'multi_port', 318, 9],
   [4, 'slow_handshake', 141, 8],
   [8, 'fallback_abuse', 37, 3],
+  [11, 'syn_scan', 12, 3],
 ]
 
 interface MockClass {
@@ -81,6 +82,7 @@ const SOURCES: ReadonlyArray<{ source: string; events: number; level: number; sc
   { source: '203.0.113.200', events: 290, level: 1, scenarios: ['tls_garbage'], servers: 1, observe: true, lastMin: 130, cls: cls('datacenter', 'medium', false, 64500, 'ACME-CUSTOMER-LTD', 'DE', ['list:aws']) },
   { source: '203.0.113.9', events: 233, level: 0, scenarios: ['tls_garbage'], servers: 1, observe: true, lastMin: 190, cls: cls('mobile', 'medium', true, 56046, 'CMNET-JIANGSU-AP China Mobile communications corporation', 'CN', ['asn_name:CMNET']) },
   { source: '192.0.2.250', events: 61, level: 0, scenarios: ['fallback_abuse'], servers: 1, observe: true, lastMin: 640, cls: cls('unknown', '', false, 0, '', '', []) },
+  { source: '203.0.113.201', events: 12, level: 2, scenarios: ['syn_scan'], servers: 2, observe: false, lastMin: 6, cls: cls('datacenter', 'high', false, 14061, 'DIGITALOCEAN-ASN', 'US', ['asn_vendor:DIGITALOCEAN']) },
 ]
 
 interface MockRisk {
@@ -99,6 +101,7 @@ const RISKS: Record<string, MockRisk | null> = {
   '198.51.100.140': { score: 0, band: 'low', evidence: [ev('probe_traffic', 10, '握手异常、非协议字节或被拒绝的探测'), ev('node_authenticated', -60, '最近 30 天在节点上认证成功过（5 个小时）'), ev('panel_login', -30, '最近 30 天有 1 个账号从这个地址登录过面板')] },
   '203.0.113.9': { score: 10, band: 'low', evidence: [ev('probe_traffic', 10, '握手异常、非协议字节或被拒绝的探测')] },
   '192.0.2.250': null,
+  '203.0.113.201': { score: 90, band: 'severe', evidence: [ev('syn_scan', 80, '内核层判定为端口扫描：对没有监听的端口发 SYN 超过阈值'), ev('net_overseas_datacenter', 10, '海外机房 / 云网络（把握高）')] },
 }
 
 function overview(hours: number) {

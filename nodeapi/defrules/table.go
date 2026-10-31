@@ -85,6 +85,19 @@ func (t *Table) Seq() uint64 {
 	return t.seq
 }
 
+// Entries 返回此刻没过期的规则（副本）。内核层防火墙助手据此生成 deny 集合；顺序不保证。
+func (t *Table) Entries(now time.Time) []Entry {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := make([]Entry, 0, len(t.rules))
+	for _, e := range t.rules {
+		if now.Before(e.Deadline) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 // Result 是一次应用的结果。
 type Result struct {
 	Seq     uint64
