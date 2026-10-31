@@ -317,3 +317,9 @@
 - 事件激增只看总量，不区分场景与来源；来源集中时由画像与规则处置，告警只负责叫人。
 - 未部署。
 下一个：P8（DEF-801 对抗套件、DEF-802 混沌套件、DEF-805 审计；DEF-803 部署演练需用户授权；DEF-804 压测最后）。
+
+## 2026-10-31 追加：注入攻击面对照审计（用户 XBoard 被注入后要求）
+- 用户给了一张自己 XBoard 被注入的截图：工单主题与正文里塞 `<img onerror>`，读 `localStorage` 的 `token` / `auth_data` 与 `document.cookie`，外带到 webhook.site。据此把 Pandora 的同类面逐个查了一遍：工单主题与正文在后台与门户都按文本渲染（`white-space: pre-wrap`），不进 HTML；全站只有两处 `dangerouslySetInnerHTML`，内容都来自 appearance 的净化（白名单 + `on*` / `style` / 危险 URL 协议丢弃 + `target` 补 `noopener`）；令牌只在内存、refresh 在 HttpOnly + SameSite=Strict cookie、`localStorage` 只有登录标志 / 主题 / 空闲时间戳；后端没有拼 SQL 与动态 ORDER BY；Telegram 通知是纯文本；入口页 CSP `default-src 'none'` + `script-src 'self'`。
+- 新增永久守卫：`panel/frontend/tests/xss-sinks.test.ts`（8 条：注入点白名单、危险 API、`href`/`src` 拼接、localStorage 白名单与取值、`document.cookie`）、`TestTelegramSendMessageRequest` 加「不带 parse_mode、载荷原样纯文本」断言、mock 里一张带真实载荷的工单与 `fe-env/shot-xss.cjs` 真实渲染脚本。
+- 真实渲染：浅深色 × 桌面窄屏，载荷在列表标题与详情正文里都是文字，页面里 `img[onerror]` 与 `img[src=x]` 都是 0，`document.cookie` 为空，localStorage 只有 `pandora-admin-session="1"` 与空闲时间戳，无页面错误。
+- 仍然缺：没有用户上传入口（头像 / 附件），所以上传类注入面不存在；第三方人机验证脚本被投毒时 CSP 只能限制其外连；部署后要做一次外部扫描（归入 DEF-801 / DEF-805）。

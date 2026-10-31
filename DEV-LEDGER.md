@@ -271,3 +271,13 @@ WSL 下 `-race` 约一半概率失败（`服务端应以 FIN 关闭 … i/o time
 
 ### V-17 补充（节点防御告警与运行手册 DEF-702，2026-10-31，未部署）待验证
 位置 迁移 `00079_node_defense_alert_template.sql`、`notify/service/admin_defense.go`、`node/service/defense_alerts.go`、任务 `node:defense_alerts`、`panel/deploy/RUNBOOK.md` 第 18 章，规则写在 `.claude/rules/module-node.md`「节点防御告警」与 `module-notify.md`。已验证：四类告警的阈值边界、去重键稳定性、PG 集成（告警从库里的节点状态与小时汇总读出并按序发送、失败隔离）、notify 投递与截断、种子与 registry 逐字一致、`mutate-alerts.sh` 47 个全杀死。**待验证（部署须用户授权）**：真实 Telegram 群组的投递（要配 bot 与管理员群组）；真实节点触发断路器与熄火时的文案与时效；事件激增阈值在真实流量下的误报率（上线第一周盯）；内核层助手故障评估不到（协议缺字段）。
+
+### V-18 注入攻击面审计（2026-10-31，用户 XBoard 被注入后要求核查；未部署）待验证
+触发：用户贴出自己 XBoard 站点被注入的截图——工单主题与正文里塞 `<img src=x onerror="…localStorage.getItem('token')||localStorage.getItem('auth_data')||document.cookie…webhook.site/…">`，把访客令牌外带。对照 Pandora 逐项核查（静态审计 + 真实渲染）：
+- 工单主题 / 正文：后台 `tickets/Detail.tsx`（`.bb` + `white-space: pre-wrap`）与门户 `tickets/Thread.tsx` 都是 `{text}` 文本渲染，不进任何 HTML 注入点；长度与 NUL 在服务端校验（主题 / 正文 5000 字上限）。
+- 全站 HTML 注入点只有两处，都由 appearance 的 `SanitizeHTML` 净化（白名单；`on*` / `style` / `javascript:` / `data:text/html` / `data:image/svg+xml` 丢弃；`target` 补 `rel="noopener noreferrer"`；深度 ≤20；读写各净化一次）。
+- 令牌：只在内存；refresh 在 HttpOnly + SameSite=Strict cookie（前端读不到）；`localStorage` 只有登录标志 `"1"`、主题名、空闲时间戳。
+- 后端拼接：没有 `Sprintf` 拼 SQL 与动态 ORDER BY；`safehttp` 防 SSRF；入口页 CSP `default-src 'none'`、`script-src 'self'`，中间件 nosniff / DENY / COOP / CORP / Referrer-Policy / HSTS。
+- Telegram 通知是纯文本（不带 `parse_mode`），工单里的 `<b>`、`[x](y)` 不会变成格式或伪装链接（新增断言 `TestTelegramSendMessageRequest`）。
+- 新增守卫：前端 `tests/xss-sinks.test.ts`（注入点白名单、危险 API、`href`/`src` 拼接、localStorage 白名单与取值、`document.cookie`），mock 里放了一张带真实载荷的工单，`fe-env/shot-xss.cjs` 真实渲染确认载荷以文字显示、页面无 `img[onerror]`、`document.cookie` 为空（浅深色 × 桌面窄屏）。规则写进 `.claude/rules/frontend-core.md`。
+**待验证 / 仍缺**：门户登录页插槽与知识库正文的净化只靠 Go 侧（前端不做二次处理，信任接口）；若有第三方人机验证脚本被投毒，CSP 已限制但脚本本身可读页面内文本；上传类注入面（头像 / 附件）目前没有用户上传入口；`dev/mock` 的载荷只用于开发环境。真实攻击面还需在部署后做一次外部扫描（DEF-805 审计与 DEF-801 对抗套件里覆盖）。
