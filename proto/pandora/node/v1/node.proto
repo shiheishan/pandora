@@ -416,6 +416,9 @@ enum DefenseScenario {
   // 内核层（nft）判定的端口扫描：同一来源对没有监听的端口发 SYN 超过速率阈值。由 root 助手标记，节点读快照后上报，
   // 每次标记算一条（不随被丢的包数增长）。
   DEFENSE_SCENARIO_SYN_SCAN = 11;
+  // ClientHello 指纹（JA4 风格）命中已知扫描工具：nmap 的真实探测向量，加「无 SNI 无 ALPN 的套件枚举」与
+  // 「协商上限不超过 TLS 1.1 且无 SNI 无 ALPN」两条保守形状规则。只是信号，不单独处置。
+  DEFENSE_SCENARIO_SCANNER_FP = 12;
 }
 
 // DefenseReport 是节点防御层一个时间窗内的信号汇总。只含来源键、场景编号、计数、时间与入站标签，

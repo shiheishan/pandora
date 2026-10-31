@@ -169,6 +169,7 @@ func ListenReality(network, address string, spec RealityServerConfig, dial Reali
 	// 假定 payload 只有一字节，真票据经它一改就成了非法握手消息，对端
 	// 直接回 unexpected_message。
 	config.SessionTicketsDisabled = true
+	config.OnClientHello = observeRealityHello
 	listener := &RealityListener{inner: inner, config: config, conns: make(chan net.Conn), done: make(chan struct{})}
 	go listener.acceptHandoff()
 	return listener, nil

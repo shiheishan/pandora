@@ -162,3 +162,10 @@ QUIC 栈是 sagernet/quic-go（经 sing-quic 与 `internal/nativewire` 的 hy2 /
 - 助手的 never-block 不设前缀宽度下限（放得再宽也只会少丢，且 `fc00::/7` 本来就比 deny 的 /16 下限宽）；deny 仍是 IPv4 ≥/8、IPv6 ≥/16。
 - 助手没装、目录不可写、快照过期都只记一条日志（同一条错误只记一次，恢复后清掉），不影响进程内的防御。`FirewallStatsNow()` 给诊断用，面板侧还没展示（DEF-701）。
 - 真内核端到端 `TestKernelFirewallEndToEnd`（root + nft，新网络命名空间，回环上加几个源地址）：扫描者被标记并发信号、之后什么都被丢；普通新用户、宿主上别的服务（节点不知道的端口）、认证过的用户、本机回环不受影响；L4 规则丢与撤；规则覆盖认证过的用户时他仍放行；只观察与 monitor 不进内核；关闭后表被拆。变异检查 `docs/node-defense/mutate-fwbridge.sh`（root 下跑，不得有 SURVIVED）。
+
+## ClientHello 指纹（DEF-601，`internal/tlsfp`、`kernel/defense_fp.go`）
+- `internal/tlsfp` 是纯解析与哈希（无 I/O、无全局状态，输入不可信）：`ParseRecord` / `ParseHandshake` 把 ClientHello 解成 `Hello`，`JA4()` 给 FoxIO 的 JA4（TCP/TLS：`a` 版本 + SNI + 套件数 + 扩展数 + ALPN 首尾，`b` 排序套件的 SHA-256 前 12 位，`c` 排序扩展（不含 SNI/ALPN）+ 原序签名算法的前 12 位；GREASE 一律忽略）。算法用 Chrome 公布的套件哈希 `8daaf6152771` 与完整指纹 `t13d1516h2_8daaf6152771_02713d6af862` 核对过。标准库的 TLS 入站拿不到原始字节，用 `FromClientHelloInfo` 还原，测试对每个客户端预设逐个核对它与原始字节解析结果一致。
+- `Classify` 只认两类：`knownScanners`（nmap 7.94 真实探测向量里形状规则漏掉的 JA4，向量在 `testdata/*.hex`，由 `docs/node-defense/lab/capture-scanner-hello.sh` 在实验室抓取）和 `structural` 的两条形状规则（无 SNI 无 ALPN 且套件 ≥40 扩展 ≤3 的枚举；协商上限 ≤TLS 1.1 的无 SNI 无 ALPN hello）。**宁可漏掉，也不能把真实用户当成扫描器**：改规则或加指纹前，`TestClassifyNeverFlagsRealClients`（utls 的 Chrome/Firefox/Safari/iOS/Edge/360/QQ/Android/随机化预设各握手 25 次，带与不带 SNI）与 curl/openssl 向量必须仍然通过；表里每一项必须是形状规则漏掉的（测试守着）。masscan 不发 ClientHello（连上后等服务端说话），所以没有 TLS 指纹，靠内核层端口扫描判定。
+- 接线：REALITY 在 `reality.Config.OnClientHello`（`handshake_server.go` 的 `readClientHello` 解出 hello 之后、版本协商之前，所以只会说 TLS ≤1.1 的探测也看得到；调用时持有镜像锁，回调不得 panic 或阻塞）；TLS 入站在 `withInboundWebALPN` 返回的配置里把 `withHelloObserver` 挂在 `GetConfigForClient` 前面（原有回调照常链式执行；trojan、vless、vmess、anytls 都经过它）。标准库在调用回调前就拒掉 SSLv3 的 hello，所以 TLS 入站看不到 SSLv3 探测（只留下 `tls_garbage`），REALITY 入站看得到。
+- 命中发 `scanner_fp` 信号（场景编号 12，权重 15：单次不限制来源，第二次到 L2）。信号只进来源评分，不直接丢连接。防御总开关关闭时不解析也不计数；`fpInspected` 数被解析过的 hello（测试用，断言开关关着时为 0、开着时每个 hello 恰好一次）。观测里的 `recover` 是兜底，没法注入 panic，不在变异范围内。
+- 变异检查 `docs/node-defense/mutate-fp.sh`（解析、JA4、分类、标准库适配、接线、面板评分与名称）不得有 SURVIVED；等价变异体要换掉而不是留着。

@@ -223,6 +223,9 @@ const (
 	// 内核层（nft）判定的端口扫描：同一来源对没有监听的端口发 SYN 超过速率阈值。由 root 助手标记，节点读快照后上报，
 	// 每次标记算一条（不随被丢的包数增长）。
 	DefenseScenario_DEFENSE_SCENARIO_SYN_SCAN DefenseScenario = 11
+	// ClientHello 指纹（JA4 风格）命中已知扫描工具：nmap 的真实探测向量，加「无 SNI 无 ALPN 的套件枚举」与
+	// 「协商上限不超过 TLS 1.1 且无 SNI 无 ALPN」两条保守形状规则。只是信号，不单独处置。
+	DefenseScenario_DEFENSE_SCENARIO_SCANNER_FP DefenseScenario = 12
 )
 
 // Enum value maps for DefenseScenario.
@@ -240,6 +243,7 @@ var (
 		9:  "DEFENSE_SCENARIO_MULTI_PORT",
 		10: "DEFENSE_SCENARIO_HANDSHAKE_THROTTLED",
 		11: "DEFENSE_SCENARIO_SYN_SCAN",
+		12: "DEFENSE_SCENARIO_SCANNER_FP",
 	}
 	DefenseScenario_value = map[string]int32{
 		"DEFENSE_SCENARIO_UNSPECIFIED":         0,
@@ -254,6 +258,7 @@ var (
 		"DEFENSE_SCENARIO_MULTI_PORT":          9,
 		"DEFENSE_SCENARIO_HANDSHAKE_THROTTLED": 10,
 		"DEFENSE_SCENARIO_SYN_SCAN":            11,
+		"DEFENSE_SCENARIO_SCANNER_FP":          12,
 	}
 )
 
@@ -3675,7 +3680,7 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"\x19UPGRADE_PHASE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14UPGRADE_PHASE_STAGED\x10\x01\x12\x18\n" +
 	"\x14UPGRADE_PHASE_FAILED\x10\x02\x12\x1d\n" +
-	"\x19UPGRADE_PHASE_ROLLED_BACK\x10\x03*\xbc\x03\n" +
+	"\x19UPGRADE_PHASE_ROLLED_BACK\x10\x03*\xdd\x03\n" +
 	"\x0fDefenseScenario\x12 \n" +
 	"\x1cDEFENSE_SCENARIO_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fDEFENSE_SCENARIO_REALITY_REJECT\x10\x01\x12 \n" +
@@ -3689,7 +3694,8 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"\x1bDEFENSE_SCENARIO_MULTI_PORT\x10\t\x12(\n" +
 	"$DEFENSE_SCENARIO_HANDSHAKE_THROTTLED\x10\n" +
 	"\x12\x1d\n" +
-	"\x19DEFENSE_SCENARIO_SYN_SCAN\x10\v2^\n" +
+	"\x19DEFENSE_SCENARIO_SYN_SCAN\x10\v\x12\x1f\n" +
+	"\x1bDEFENSE_SCENARIO_SCANNER_FP\x10\f2^\n" +
 	"\x11EnrollmentService\x12I\n" +
 	"\x06Enroll\x12\x1e.pandora.node.v1.EnrollRequest\x1a\x1f.pandora.node.v1.EnrollResponse2b\n" +
 	"\x0eControlService\x12P\n" +

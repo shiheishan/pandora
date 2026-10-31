@@ -23,6 +23,7 @@ const (
 	ScenarioMultiPort      = 9
 	ScenarioThrottled      = 10
 	ScenarioSynScan        = 11
+	ScenarioScannerFP      = 12
 )
 
 // NoPanelData 表示面板侧没有能查到这个来源的登录佐证（IPv6 /64 来源、没装配、查失败）。

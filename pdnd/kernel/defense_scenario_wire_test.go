@@ -20,6 +20,7 @@ func TestScenarioNumbersMatchWireEnum(t *testing.T) {
 		ScenarioMultiPort:          nodev1.DefenseScenario_DEFENSE_SCENARIO_MULTI_PORT,
 		ScenarioHandshakeThrottled: nodev1.DefenseScenario_DEFENSE_SCENARIO_HANDSHAKE_THROTTLED,
 		ScenarioSynScan:            nodev1.DefenseScenario_DEFENSE_SCENARIO_SYN_SCAN,
+		ScenarioScannerFP:          nodev1.DefenseScenario_DEFENSE_SCENARIO_SCANNER_FP,
 	}
 	if len(want) != int(numScenarios)-1 {
 		t.Fatalf("线格式缺场景：引擎有 %d 个，表里 %d 个", numScenarios-1, len(want))

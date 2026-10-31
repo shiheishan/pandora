@@ -158,3 +158,8 @@ paths:
 - 画像：有 `syn_scan` 记 80 分（证据 `syn_scan`，`synScanPoints`），单独就到 severe，即自动 L4 的门槛；认证成功过的来源仍 −60（总览来源排行本来就不含认证过的来源）、面板登录佐证 −30，共享出口类网络仍由 `defprofile.Decide` 拦下不自动处置。80 分刻意等于 severe 的下限：改门槛或分值要同步 `TestSynScanAloneIsSevere`。
 - 决策入口：`DecideDefense` 原本只对「窗口内事件数 ≥ 20」的来源做画像；含 `syn_scan` 的来源不受这个门槛限制（`hasScenario`），否则一次标记永远进不了决策。`TestSynScanTriggersL4WithoutEventThresholdPG` 钉住。
 - 变异检查 `docs/node-defense/mutate-fwbridge.sh` 里 `p-*` 开头的几条覆盖面板侧。
+
+## ClientHello 指纹信号 scanner_fp（防御体系 DEF-601）
+- 场景编号 12 `scanner_fp`（proto `DEFENSE_SCENARIO_SCANNER_FP`，只追加）：节点上 ClientHello 命中已知扫描工具指纹时发（规则与指纹表在 `pdnd/internal/tlsfp`，见 `pdnd-kernel.md`）。面板要同步的还是同样四处：`service.DefenseScenarioNames`、`defprofile.ScenarioScannerFP`、前端 `logic.ts` 标签与 mock，`grpc/defense_scenarios_test.go` 三方对齐。
+- 画像：有 `scanner_fp` 记 25 分（`scannerFPPoints`，证据 `scanner_fp`），单独只到 watch，不到自动处置档；次数不放大分值（一轮 nmap 会发几十个 ClientHello）；与握手层探测、多端口等叠加才往上走（三类叠加已到 severe）。它不计入 `probe_traffic`。指纹只说明「用了这类工具」，不说明这个来源做了什么，所以刻意比 `syn_scan` 的 80 分低得多。
+- 变异检查 `docs/node-defense/mutate-fp.sh` 里 `n-*` 开头的几条覆盖面板侧。

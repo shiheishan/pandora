@@ -31,19 +31,23 @@ const (
 	ScenarioMultiPort                   // 同一来源在短时间内对多个入站失败
 	ScenarioHandshakeThrottled          // 握手并发超限被拒（记录处置本身）
 	ScenarioSynScan                     // 内核层（nft）判定的端口扫描，由 defense_fw_run.go 读助手快照后发出
+	ScenarioScannerFP                   // ClientHello 指纹命中已知扫描工具（defense_fp.go），只是信号，不单独处置
 	numScenarios
 )
 
 var scenarioNames = [numScenarios]string{
 	"none", "reality_reject", "tls_garbage", "handshake_reset", "slow_handshake",
 	"protocol_garbage", "auth_fail", "replay_hit", "fallback_abuse", "multi_port", "handshake_throttled", "syn_scan",
+	"scanner_fp",
 }
 
 // scenarioWeights 是每个场景一次信号加多少分。分数按 10 分钟半衰期衰减，
 // 达到 sourceDegradeFails（30）进 L2，达到 sourceTarpitScore（100）进 L3。
 // syn_scan 一次就到 L2：内核已经把它标成扫描器，同一来源再来连服务端口就按 L2 限制（只限未认证连接）。
+// scanner_fp 一次 15 分：枚举类工具（nmap 的 ssl-enum-ciphers）每探一轮就发几十个 ClientHello，第二次命中就到 L2；
+// 单次命中不限制，因为指纹只说明「用了这类工具」，不说明这个来源就是敌意的。
 var scenarioWeights = [numScenarios]float64{
-	0, 1, 1, 0.5, 0.5, 1, 2, 5, 10, 15, 0, 30,
+	0, 1, 1, 0.5, 0.5, 1, 2, 5, 10, 15, 0, 30, 15,
 }
 
 func (s Scenario) String() string {

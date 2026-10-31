@@ -45,6 +45,7 @@ func TestProfileScenarioConstantsMatchWire(t *testing.T) {
 		defprofile.ScenarioMultiPort:      nodev1.DefenseScenario_DEFENSE_SCENARIO_MULTI_PORT,
 		defprofile.ScenarioThrottled:      nodev1.DefenseScenario_DEFENSE_SCENARIO_HANDSHAKE_THROTTLED,
 		defprofile.ScenarioSynScan:        nodev1.DefenseScenario_DEFENSE_SCENARIO_SYN_SCAN,
+		defprofile.ScenarioScannerFP:      nodev1.DefenseScenario_DEFENSE_SCENARIO_SCANNER_FP,
 	}
 	if len(want) != len(nodev1.DefenseScenario_name)-1 {
 		t.Fatalf("线格式有 %d 个场景，画像常量表有 %d 个", len(nodev1.DefenseScenario_name)-1, len(want))

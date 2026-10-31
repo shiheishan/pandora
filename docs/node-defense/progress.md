@@ -240,3 +240,23 @@
 - 卸载时「等节点把规则文件改成关闭」的等待分支（节点在运行）没有在演练里走到（演练里节点没起），逻辑简单但没跑过；超时 30 秒后照常往下删，结果仍然正确（只是内核里的表靠兜底的 `nft delete table` 拆掉）。
 - 面板后台的「安装命令」没有给 `--kernel-defense` 的入口；要装得手工在命令末尾加参数（DEF-701 再决定要不要做成开关）。
 下一个：P5 全部完成。接下来是 P6（DEF-601 ClientHello 指纹、DEF-602 外部情报灰名单）；真机部署演练要用户授权。
+
+## 2026-10-31 P6 第一部分：DEF-601 ClientHello 指纹通过（未部署）
+做了什么
+- 新包 `pdnd/internal/tlsfp`：纯解析与哈希（无 I/O、输入不可信，截断与位翻转不会 panic）。`ParseRecord` / `ParseHandshake` 解出 ClientHello，`JA4()` 给 FoxIO 的 JA4（GREASE 忽略，套件与扩展先排序再哈希，所以 Chrome 每次打乱扩展顺序不影响指纹）。`FromClientHelloInfo` 用标准库已解析的 `ClientHelloInfo` 还原同一份指纹（TLS 入站拿不到原始字节）。
+- 分类 `Classify`：只认两类。一是 nmap 7.94 真实探测向量里形状规则漏掉的 4 个 JA4（`knownScanners`）；二是两条形状规则——无 SNI 无 ALPN 且套件 ≥40、扩展 ≤3 的套件枚举；协商上限 ≤TLS 1.1 的无 SNI 无 ALPN hello。原则是宁可漏掉，不能把真实用户当扫描器。
+- 向量用 `docs/node-defense/lab/capture-scanner-hello.sh` 在 WSL 实验室抓：nmap 31 个 ClientHello（枚举 29、证书 2），curl 8.5、openssl 3.0 的 TLS1.3 与 TLS1.2。masscan 连上后不发 ClientHello，抓不到 TLS 指纹，文档里写明，靠内核层端口扫描判定。
+- 接线：`reality.Config.OnClientHello`（`readClientHello` 解出 hello 后、版本协商之前，所以只会说 TLS ≤1.1 的探测也看得到；`Clone` 带上它）；TLS 入站在 `withInboundWebALPN` 返回的配置里把 `withHelloObserver` 挂在 `GetConfigForClient` 前面，原有回调照常链式执行。命中发新场景 `scanner_fp`（编号 12，权重 15：单次不限制来源，第二次到 L2）。防御总开关关闭时不解析不计数。
+- 协议与面板：`DEFENSE_SCENARIO_SCANNER_FP = 12`；面板场景名对照、画像常量 `ScenarioScannerFP`、画像评分 25 分（`scannerFPPoints`，证据 `scanner_fp`，单独只到 watch，次数不放大分值）；前端标签「扫描工具指纹」与 mock（203.0.113.200）。
+验证
+- tlsfp：JA4 与 Chrome 公布的套件哈希 `8daaf6152771` 和完整指纹 `t13d1516h2_8daaf6152771_02713d6af862` 一致；各种边界（无扩展块、GREASE、计数封顶 99、ALPN 首尾字符、supported_versions 取最高、重复扩展取第一个、各类坏输入的错误分类）；截断与位翻转不 panic，另有 fuzz 目标；标准库视图与原始字节解析逐预设一致。
+- 误判：utls 的 11 种客户端预设（Chrome/Firefox/Safari/iOS/Edge/360/QQ/Android OkHttp/随机化）各握手 25 次、带与不带 SNI，加 Go 标准库客户端与 curl/openssl 向量，全部不被判成扫描器；nmap 的 31 个向量全部被认出；`knownScanners` 表里每一项都必须是形状规则漏掉的（多余或漏列都失败）。
+- 内核集成（真实入站）：trojan TLS 入站与 REALITY 监听器上 nmap 向量全部触发信号（TLS 入站上 7 个 SSLv3 向量被标准库在回调之前拒掉，只留 `tls_garbage`；REALITY 入站 29 个全部看得到）；真实客户端预设与 Go 客户端握手完成且零信号，观测恰好每个 hello 一次；总开关关闭时零信号零解析；带正确 SNI 的 Chrome 指纹被 REALITY 拒掉但不是 scanner_fp。
+- 变异检查 `docs/node-defense/mutate-fp.sh` 82 个全杀死（首轮 8 个：4 个变异体写坏、1 个等价（计数封顶 98 与 99 对 120 个套件等价，改成 100）、3 个补了用例——奇数字节套件列表、观测门控、套件枚举）。
+- 门禁：pdnd `-race` 全量、面板全量（gofmt 只标出已有的 `subscription/service/types.go`）、nodeapi、前端 tsc 与 eslint 与防御 vitest；桌面与窄屏真实渲染（来源详情里「+25 ClientHello 指纹与已知扫描工具（如 nmap）一致」，无页面错误）。
+遗留与风险
+- 指纹库只有 nmap：zgrab2、sslscan、testssl、nuclei、shodan / censys 探针都没抓到向量，识别靠两条形状规则兜底，漏掉多少未知。
+- 形状规则里「协商上限 ≤TLS 1.1 且无 SNI 无 ALPN」在真实流量里的误判率没量过（极老设备、部分 IoT 固件）；单次只加 15 分不限制来源，影响有限。
+- REALITY 的 `OnClientHello` 在持有镜像锁时调用，回调目前很快，以后往里加慢操作会拖慢握手。每个握手多一次 JA4（两次 SHA-256）与一个原子计数，压测阶段（DEF-804）量。
+- 未部署；先部署面板再部署节点（旧面板对编号 12 显示成 `scenario_12`，不报错）。
+下一个：DEF-602（外部情报灰名单）。

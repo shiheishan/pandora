@@ -27,7 +27,7 @@ const (
 var DefenseScenarioNames = map[int]string{
 	1: "reality_reject", 2: "tls_garbage", 3: "handshake_reset", 4: "slow_handshake", 5: "protocol_garbage",
 	6: "auth_fail", 7: "replay_hit", 8: "fallback_abuse", 9: "multi_port", 10: "handshake_throttled",
-	11: "syn_scan",
+	11: "syn_scan", 12: "scanner_fp",
 }
 
 // DefenseScenarioName 返回场景名；编号未知（节点比面板新）时返回 "scenario_<n>"。

@@ -125,7 +125,7 @@ func inboundWebALPNConfig(base *tls.Config) *tls.Config {
 func withInboundWebALPN(config *tls.Config) *tls.Config {
 	out := config.Clone()
 	if len(out.NextProtos) != 0 || out.GetConfigForClient != nil {
-		return out
+		return withHelloObserver(out)
 	}
 	noALPN := out.Clone()
 	out.NextProtos = append([]string(nil), inboundWebALPN...)
@@ -135,7 +135,7 @@ func withInboundWebALPN(config *tls.Config) *tls.Config {
 		}
 		return noALPN, nil
 	}
-	return out
+	return withHelloObserver(out)
 }
 
 func alpnOverlaps(client, server []string) bool {

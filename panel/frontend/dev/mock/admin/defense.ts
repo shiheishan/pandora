@@ -58,6 +58,7 @@ const SCENARIOS: ReadonlyArray<readonly [number, string, number, number]> = [
   [4, 'slow_handshake', 141, 8],
   [8, 'fallback_abuse', 37, 3],
   [11, 'syn_scan', 12, 3],
+  [12, 'scanner_fp', 41, 4],
 ]
 
 interface MockClass {
@@ -79,7 +80,7 @@ const SOURCES: ReadonlyArray<{ source: string; events: number; level: number; sc
   { source: '192.0.2.171', events: 640, level: 1, scenarios: ['handshake_throttled'], servers: 2, observe: true, lastMin: 44, cls: cls('datacenter', 'high', false, 16509, 'AMAZON-02', 'US', ['asn_vendor:AMAZON']) },
   { source: '198.51.100.140', events: 417, level: 1, scenarios: ['slow_handshake', 'reality_reject'], servers: 1, observe: true, lastMin: 75, cls: cls('isp', 'medium', true, 4134, 'CHINANET-BACKBONE No.31,Jin-rong Street', 'CN', ['asn_name:CHINANET']) },
   { source: '192.0.2.88', events: 350, level: 1, scenarios: ['handshake_throttled', 'multi_port'], servers: 2, observe: true, lastMin: 100, cls: cls('tor', 'high', false, 24940, 'HETZNER-AS Hetzner Online GmbH', 'DE', ['list:tor_exit']) },
-  { source: '203.0.113.200', events: 290, level: 1, scenarios: ['tls_garbage'], servers: 1, observe: true, lastMin: 130, cls: cls('datacenter', 'medium', false, 64500, 'ACME-CUSTOMER-LTD', 'DE', ['list:aws']) },
+  { source: '203.0.113.200', events: 290, level: 1, scenarios: ['tls_garbage', 'scanner_fp'], servers: 1, observe: true, lastMin: 130, cls: cls('datacenter', 'medium', false, 64500, 'ACME-CUSTOMER-LTD', 'DE', ['list:aws']) },
   { source: '203.0.113.9', events: 233, level: 0, scenarios: ['tls_garbage'], servers: 1, observe: true, lastMin: 190, cls: cls('mobile', 'medium', true, 56046, 'CMNET-JIANGSU-AP China Mobile communications corporation', 'CN', ['asn_name:CMNET']) },
   { source: '192.0.2.250', events: 61, level: 0, scenarios: ['fallback_abuse'], servers: 1, observe: true, lastMin: 640, cls: cls('unknown', '', false, 0, '', '', []) },
   { source: '203.0.113.201', events: 12, level: 2, scenarios: ['syn_scan'], servers: 2, observe: false, lastMin: 6, cls: cls('datacenter', 'high', false, 14061, 'DIGITALOCEAN-ASN', 'US', ['asn_vendor:DIGITALOCEAN']) },
@@ -99,6 +100,7 @@ const RISKS: Record<string, MockRisk | null> = {
   '2001:db8:4a::/64': { score: 50, band: 'elevated', evidence: [ev('net_scanner', 30, '已知研究型扫描器的网络'), ev('probe_traffic', 10, '握手异常、非协议字节或被拒绝的探测'), ev('rate_peak', 10, '最高每小时 233 次'), ev('panel_shared', 0, '6 个账号从这个地址登录过面板，更像共享出口，不作为真用户的佐证')] },
   '192.0.2.171': { score: 33, band: 'watch', evidence: [ev('net_overseas_datacenter', 10, '海外机房 / 云网络（把握高）'), ev('probe_traffic', 10, '握手异常、非协议字节或被拒绝的探测'), ev('port_sequential', 8, '24 次相邻连接里有 22 次源端口只比上一次大一点点'), ev('rate_peak', 5, '最高每小时 71 次')] },
   '198.51.100.140': { score: 0, band: 'low', evidence: [ev('probe_traffic', 10, '握手异常、非协议字节或被拒绝的探测'), ev('node_authenticated', -60, '最近 30 天在节点上认证成功过（5 个小时）'), ev('panel_login', -30, '最近 30 天有 1 个账号从这个地址登录过面板')] },
+  '203.0.113.200': { score: 40, band: 'elevated', evidence: [ev('scanner_fp', 25, 'ClientHello 指纹与已知扫描工具（如 nmap）一致'), ev('probe_traffic', 10, '握手异常、非协议字节或被拒绝的探测'), ev('net_overseas_datacenter', 5, '海外机房 / 云网络（把握中）')] },
   '203.0.113.9': { score: 10, band: 'low', evidence: [ev('probe_traffic', 10, '握手异常、非协议字节或被拒绝的探测')] },
   '192.0.2.250': null,
   '203.0.113.201': { score: 90, band: 'severe', evidence: [ev('syn_scan', 80, '内核层判定为端口扫描：对没有监听的端口发 SYN 超过阈值'), ev('net_overseas_datacenter', 10, '海外机房 / 云网络（把握高）')] },

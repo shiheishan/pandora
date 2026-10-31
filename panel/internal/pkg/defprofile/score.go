@@ -13,7 +13,10 @@ const (
 	multiPortPoints = 35
 	// 内核层（nft）判定的端口扫描：对没有监听的端口发 SYN 超过阈值，正常客户端不会这样。单独一项就到 severe（自动 L4 的门槛），
 	// 认证成功过的来源仍有 −60，共享出口类网络仍由决策引擎拦下不自动处置。
-	synScanPoints     = 80
+	synScanPoints = 80
+	// ClientHello 指纹命中已知扫描工具：说明对方用了 nmap 一类的工具，不说明它做了什么。单独一项只到 watch，
+	// 与别的异常叠加才往上走；真实客户端的指纹在节点侧的测试里核对过不会命中。
+	scannerFPPoints   = 25
 	probePoints       = 10
 	bruteforcePoints  = 15
 	fallbackPoints    = 10
@@ -94,6 +97,9 @@ func Profile(in Input) Result {
 	}
 	if has(ScenarioSynScan) {
 		add("syn_scan", synScanPoints, "内核层判定为端口扫描：对没有监听的端口发 SYN 超过阈值")
+	}
+	if has(ScenarioScannerFP) {
+		add("scanner_fp", scannerFPPoints, "ClientHello 指纹与已知扫描工具（如 nmap）一致")
 	}
 	if anyOf(ScenarioRealityReject, ScenarioTLSGarbage, ScenarioHandshakeReset, ScenarioSlowHandshake, ScenarioProtocolJunk) {
 		add("probe_traffic", probePoints, "握手异常、非协议字节或被拒绝的探测")

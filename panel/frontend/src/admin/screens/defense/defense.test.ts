@@ -130,6 +130,7 @@ describe('labels', () => {
   it('falls back to the raw name for scenarios the panel does not know yet', () => {
     expect(scenarioLabel('reality_reject')).toBe('Reality 校验失败')
     expect(scenarioLabel('syn_scan')).toBe('端口扫描（内核）')
+    expect(scenarioLabel('scanner_fp')).toBe('扫描工具指纹')
     expect(scenarioLabel('scenario_42')).toBe('scenario_42')
     expect(levelLabel(2)).toBe('L2 降级')
     expect(levelLabel(7)).toBe('L7')
