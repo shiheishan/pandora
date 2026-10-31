@@ -48,6 +48,15 @@ const (
 	daysShortPoints   = 10
 	serversManyPoints = 20
 	serversSevPoints  = 10
+
+	// 源端口规律（DEF-308）。固定端口几乎不会出现在正常客户端上（系统每次连接都换一个临时端口），门槛低一些；
+	// 顺序递增在 Windows 与部分 Linux 客户端的重连里也会出现，所以要更多样本、分值更小，且只当佐证，不单独推高档位。
+	portFixedMinPairs = 8
+	portFixedPercent  = 80
+	portFixedPoints   = 15
+	portSeqMinPairs   = 20
+	portSeqPercent    = 80
+	portSeqPoints     = 8
 )
 
 // Profile 提取特征并评分：行为分（来自节点信号）加网络分（来自来源归类），再减去佐证（节点见过它认证成功、同地址有真用户登录过面板）。
@@ -128,6 +137,14 @@ func Profile(in Input) Result {
 	}
 	if f.Inbounds >= inboundSpreadMin {
 		add("inbound_spread", inboundSpreadPts, "最近碰过 %d 个入站", f.Inbounds)
+	}
+
+	// 行为：源端口规律。固定与顺序互斥（固定优先）。比例用整数百分比比较，免得浮点边界。
+	switch {
+	case f.PortPairs >= portFixedMinPairs && f.PortSame*100 >= f.PortPairs*portFixedPercent:
+		add("port_fixed", portFixedPoints, "%d 次相邻连接里有 %d 次用同一个源端口", f.PortPairs, f.PortSame)
+	case f.PortPairs >= portSeqMinPairs && f.PortSeq*100 >= f.PortPairs*portSeqPercent:
+		add("port_sequential", portSeqPoints, "%d 次相邻连接里有 %d 次源端口只比上一次大一点点", f.PortPairs, f.PortSeq)
 	}
 
 	// 网络

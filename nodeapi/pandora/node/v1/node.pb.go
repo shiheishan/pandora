@@ -2911,7 +2911,13 @@ type DefenseBucket struct {
 	// 该来源在节点上认证成功过（节点对它免限）。
 	Authenticated bool `protobuf:"varint,8,opt,name=authenticated,proto3" json:"authenticated,omitempty"`
 	// 来源是 UDP：握手校验前来源地址可以伪造，只观察、不得据此处置（DESIGN I10）。
-	ObserveOnly   bool `protobuf:"varint,9,opt,name=observe_only,json=observeOnly,proto3" json:"observe_only,omitempty"`
+	ObserveOnly bool `protobuf:"varint,9,opt,name=observe_only,json=observeOnly,proto3" json:"observe_only,omitempty"`
+	// 来源端口规律摘要（DEF-308）：窗口内同一桶里相邻两次连接的源端口比较。三项都是 0 表示没有采样
+	// （旧节点、UDP、没有端口）。旧面板不认这三个字段，按 proto3 规则忽略。
+	// 比较的对数；端口完全相同的对数；端口只比上一次大 1～4 的对数。
+	PortPairs     uint32 `protobuf:"varint,10,opt,name=port_pairs,json=portPairs,proto3" json:"port_pairs,omitempty"`
+	PortSame      uint32 `protobuf:"varint,11,opt,name=port_same,json=portSame,proto3" json:"port_same,omitempty"`
+	PortSeq       uint32 `protobuf:"varint,12,opt,name=port_seq,json=portSeq,proto3" json:"port_seq,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3007,6 +3013,27 @@ func (x *DefenseBucket) GetObserveOnly() bool {
 		return x.ObserveOnly
 	}
 	return false
+}
+
+func (x *DefenseBucket) GetPortPairs() uint32 {
+	if x != nil {
+		return x.PortPairs
+	}
+	return 0
+}
+
+func (x *DefenseBucket) GetPortSame() uint32 {
+	if x != nil {
+		return x.PortSame
+	}
+	return 0
+}
+
+func (x *DefenseBucket) GetPortSeq() uint32 {
+	if x != nil {
+		return x.PortSeq
+	}
+	return 0
 }
 
 // DefenseStats 是节点防御层的累计计数（进程启动起单调增，boot_id 变了就是重启）与当前状态。
@@ -3577,7 +3604,7 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"\x12window_end_unix_ms\x18\x04 \x01(\x03R\x0fwindowEndUnixMs\x128\n" +
 	"\abuckets\x18\x05 \x03(\v2\x1e.pandora.node.v1.DefenseBucketR\abuckets\x123\n" +
 	"\x05stats\x18\x06 \x01(\v2\x1d.pandora.node.v1.DefenseStatsR\x05stats\x12'\n" +
-	"\x0fdropped_buckets\x18\a \x01(\x04R\x0edroppedBuckets\"\xba\x02\n" +
+	"\x0fdropped_buckets\x18\a \x01(\x04R\x0edroppedBuckets\"\x91\x03\n" +
 	"\rDefenseBucket\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12<\n" +
 	"\bscenario\x18\x02 \x01(\x0e2 .pandora.node.v1.DefenseScenarioR\bscenario\x12\x14\n" +
@@ -3588,7 +3615,12 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"\ainbound\x18\x06 \x01(\tR\ainbound\x12\x14\n" +
 	"\x05level\x18\a \x01(\rR\x05level\x12$\n" +
 	"\rauthenticated\x18\b \x01(\bR\rauthenticated\x12!\n" +
-	"\fobserve_only\x18\t \x01(\bR\vobserveOnly\"\xd8\x05\n" +
+	"\fobserve_only\x18\t \x01(\bR\vobserveOnly\x12\x1d\n" +
+	"\n" +
+	"port_pairs\x18\n" +
+	" \x01(\rR\tportPairs\x12\x1b\n" +
+	"\tport_same\x18\v \x01(\rR\bportSame\x12\x19\n" +
+	"\bport_seq\x18\f \x01(\rR\aportSeq\"\xd8\x05\n" +
 	"\fDefenseStats\x121\n" +
 	"\x14throttled_handshakes\x18\x01 \x01(\x04R\x13throttledHandshakes\x12+\n" +
 	"\x11refused_fallbacks\x18\x02 \x01(\x04R\x10refusedFallbacks\x12\x1c\n" +

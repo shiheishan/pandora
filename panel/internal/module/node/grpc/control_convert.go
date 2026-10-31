@@ -179,6 +179,7 @@ func defenseFromProto(d *nodev1.DefenseReport) service.DefenseReport {
 			Source: ip, Scenario: int(b.GetScenario()), Count: b.GetCount(),
 			FirstAt: time.UnixMilli(b.GetFirstUnixMs()).UTC(), LastAt: time.UnixMilli(b.GetLastUnixMs()).UTC(),
 			Inbound: b.GetInbound(), Level: int(b.GetLevel()), Authenticated: b.GetAuthenticated(), ObserveOnly: b.GetObserveOnly(),
+			PortPairs: b.GetPortPairs(), PortSame: b.GetPortSame(), PortSeq: b.GetPortSeq(),
 		})
 	}
 	return out

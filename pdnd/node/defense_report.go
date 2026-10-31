@@ -105,6 +105,9 @@ func (d *defenseReporter) enqueue(w core.DefenseWindow, now time.Time) {
 			Level:         uint32(b.Level),
 			Authenticated: b.Authenticated,
 			ObserveOnly:   b.ObserveOnly,
+			PortPairs:     b.PortPairs,
+			PortSame:      b.PortSame,
+			PortSeq:       b.PortSeq,
 		})
 	}
 	d.pending = append(d.pending, rep)

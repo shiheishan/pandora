@@ -445,7 +445,7 @@ func (g *sourceGuard) signal(addr net.Addr, sc Scenario, tag string) {
 	scenarioCounts[sc].Add(1)
 	if udp {
 		g.udpObserved.Add(1)
-		g.agg.record(key, sc, tag, g.now(), 0, false, true)
+		g.agg.record(key, sc, tag, g.now(), 0, false, true, 0)
 		return
 	}
 	now := g.now()
@@ -483,9 +483,10 @@ func (g *sourceGuard) signal(addr net.Addr, sc Scenario, tag string) {
 	e.level = lvl
 	authenticated := e.good(now)
 	s.mu.Unlock()
-	g.agg.record(key, sc, tag, now, lvl, authenticated, false)
+	g.agg.record(key, sc, tag, now, lvl, authenticated, false, addrPort(addr))
 	if multiFired {
-		g.agg.record(key, ScenarioMultiPort, "", now, lvl, authenticated, false)
+		// 同一条连接触发的合成信号，端口已在上一行采样过，不重复算。
+		g.agg.record(key, ScenarioMultiPort, "", now, lvl, authenticated, false, 0)
 	}
 	if changed && lvl >= 2 {
 		g.degradedEvents.Add(1)

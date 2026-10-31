@@ -155,7 +155,8 @@ func TestDefenseWindowOffRecordsNothing(t *testing.T) {
 // 报告里不含用户标识：桶的字段只能是下面这张白名单（加字段要先过隐私评审，DESIGN I9）。
 func TestDefenseBucketFieldsAreWhitelisted(t *testing.T) {
 	allowed := map[string]bool{"Source": true, "Scenario": true, "Count": true, "First": true, "Last": true,
-		"Inbound": true, "Level": true, "Authenticated": true, "ObserveOnly": true}
+		"Inbound": true, "Level": true, "Authenticated": true, "ObserveOnly": true,
+		"PortPairs": true, "PortSame": true, "PortSeq": true}
 	typ := reflect.TypeOf(core.DefenseBucket{})
 	for i := 0; i < typ.NumField(); i++ {
 		if name := typ.Field(i).Name; !allowed[name] {

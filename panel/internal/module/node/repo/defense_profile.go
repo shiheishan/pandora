@@ -17,6 +17,9 @@ type SourceHourRow struct {
 	EventCount    int64     `gorm:"column:event_count"`
 	MaxLevel      int       `gorm:"column:max_level"`
 	Authenticated bool      `gorm:"column:authenticated"`
+	PortPairs     int64     `gorm:"column:port_pairs"`
+	PortSame      int64     `gorm:"column:port_same"`
+	PortSeq       int64     `gorm:"column:port_seq"`
 }
 
 // DefenseSourceHours 一次读多个来源自 since 起的小时汇总（走 (source, hour_start) 索引）。
@@ -26,7 +29,8 @@ func (r *Repo) DefenseSourceHours(ctx context.Context, sources []string, since t
 	}
 	var out []SourceHourRow
 	err := r.d.Conn(ctx).Raw(`
-		SELECT hour_start, server_id::text AS server_id, host(source) AS source, scenario, event_count, max_level, authenticated
+		SELECT hour_start, server_id::text AS server_id, host(source) AS source, scenario, event_count, max_level, authenticated,
+		       port_pairs, port_same, port_seq
 		  FROM node_defense_hourly WHERE source = ANY(?::inet[]) AND hour_start >= ?`, inetArray(sources), since).Scan(&out).Error
 	return out, err
 }

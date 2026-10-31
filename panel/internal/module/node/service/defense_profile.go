@@ -66,6 +66,7 @@ func (s *Service) ProfileSources(ctx context.Context, sources []string) map[stri
 	for _, r := range hourRows {
 		hoursBy[r.Source] = append(hoursBy[r.Source], defprofile.Hour{
 			Start: r.HourStart.UTC(), Server: r.ServerID, Scenario: r.Scenario, Count: r.EventCount, MaxLevel: r.MaxLevel, Authenticated: r.Authenticated,
+			PortPairs: r.PortPairs, PortSame: r.PortSame, PortSeq: r.PortSeq,
 		})
 	}
 	inbounds, err := s.repo.DefenseSourceInbounds(ctx, texts, now.AddDate(0, 0, -DefenseRawRetentionDays))

@@ -124,6 +124,26 @@ func TestDefenseReportSentAfterNegotiation(t *testing.T) {
 	}
 }
 
+// 端口摘要三个数原样进报告，互不串位；没有采样的桶保持全 0（面板据此知道没有信息）。
+func TestDefenseReportCarriesPortSummary(t *testing.T) {
+	ts, k, dl := newDefenseServer(t)
+	welcomeWith(ts, panel.FeatureDefense)
+	withPorts := bucket("203.0.113.1", 6, 30, "n1")
+	withPorts.PortPairs, withPorts.PortSame, withPorts.PortSeq = 29, 17, 5
+	k.windows = []core.DefenseWindow{{Buckets: []core.DefenseBucket{withPorts, bucket("203.0.113.2", 6, 3, "n1")}}}
+	ts.report()
+	got := dl.got()
+	if len(got) != 1 || len(got[0].Buckets) != 2 {
+		t.Fatalf("应发 1 份 2 桶：%+v", got)
+	}
+	if b := got[0].Buckets[0]; b.PortPairs != 29 || b.PortSame != 17 || b.PortSeq != 5 {
+		t.Fatalf("端口摘要映射不对：%+v", b)
+	}
+	if b := got[0].Buckets[1]; b.PortPairs != 0 || b.PortSame != 0 || b.PortSeq != 0 {
+		t.Fatalf("没采样的桶应全 0：%+v", b)
+	}
+}
+
 // 空窗口不刷屏：什么都没发生时，间隔不到 5 分钟不发；到了发一份只带统计的。
 func TestDefenseIdleWindowsAreThrottled(t *testing.T) {
 	ts, _, dl := newDefenseServer(t)

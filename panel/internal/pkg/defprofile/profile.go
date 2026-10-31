@@ -35,6 +35,8 @@ type Hour struct {
 	Count         int64
 	MaxLevel      int
 	Authenticated bool
+	// 源端口规律摘要（DEF-308）：相邻两次连接的比较对数、端口相同的对数、端口只大了 1～4 的对数。旧节点不报，三项为 0。
+	PortPairs, PortSame, PortSeq int64
 }
 
 // Input 是画像的输入。Hours 不要求有序。
@@ -61,6 +63,8 @@ type Features struct {
 	MaxLevel      int
 	AuthHours     int
 	HourOfDayUsed int // 一天 24 个钟点里有多少个出现过活动（UTC）
+	// 窗口内累计的源端口比较：对数、相同的对数、顺序递增的对数。
+	PortPairs, PortSame, PortSeq int64
 }
 
 // Evidence 是评分的一条依据。Points 为负表示降低风险。
@@ -132,6 +136,9 @@ func Extract(hours []Hour) Features {
 			authHours[hs] = true
 		}
 		f.TotalEvents += h.Count
+		f.PortPairs += max(h.PortPairs, 0)
+		f.PortSame += max(h.PortSame, 0)
+		f.PortSeq += max(h.PortSeq, 0)
 	}
 	f.ActiveHours = len(perHour)
 	f.ActiveDays = len(days)

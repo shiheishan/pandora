@@ -28,6 +28,10 @@ type DefenseEventRow struct {
 	Level         int16     `json:"level"`
 	Authenticated bool      `json:"authenticated"`
 	ObserveOnly   bool      `json:"observe_only"`
+	// 源端口规律摘要（迁移 00076）：只进小时汇总，原始行不存。
+	PortPairs int32 `json:"port_pairs"`
+	PortSame  int32 `json:"port_same"`
+	PortSeq   int32 `json:"port_seq"`
 }
 
 // DefenseStatusRow 是一台服务器最近一份报告带来的统计。
@@ -88,15 +92,21 @@ func (r *Repo) InsertDefenseEvents(ctx context.Context, b DefenseBatch, rows []D
 		return err
 	}
 	return r.d.Conn(ctx).Exec(`
-		INSERT INTO node_defense_hourly AS h (hour_start, server_id, source, scenario, event_count, max_level, authenticated, observe_only)
+		INSERT INTO node_defense_hourly AS h (hour_start, server_id, source, scenario, event_count, max_level, authenticated, observe_only,
+		                                      port_pairs, port_same, port_seq)
 		SELECT date_trunc('hour', c.last_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC', ?::uuid, c.source::inet, c.scenario,
-		       sum(c.count)::bigint, max(c.level), bool_or(c.authenticated), bool_and(c.observe_only)
+		       sum(c.count)::bigint, max(c.level), bool_or(c.authenticated), bool_and(c.observe_only),
+		       sum(c.port_pairs)::bigint, sum(c.port_same)::bigint, sum(c.port_seq)::bigint
 		  FROM jsonb_to_recordset(?::jsonb)
-		       AS c(source text, scenario smallint, count integer, last_at timestamptz, level smallint, authenticated boolean, observe_only boolean)
+		       AS c(source text, scenario smallint, count integer, last_at timestamptz, level smallint, authenticated boolean, observe_only boolean,
+		            port_pairs integer, port_same integer, port_seq integer)
 		 GROUP BY 1, 3, 4
 		 ORDER BY 1, 3, 4
 		ON CONFLICT (hour_start, server_id, source, scenario) DO UPDATE
-		   SET event_count   = h.event_count + EXCLUDED.event_count,
+		   SET port_pairs    = h.port_pairs + EXCLUDED.port_pairs,
+		       port_same     = h.port_same + EXCLUDED.port_same,
+		       port_seq      = h.port_seq + EXCLUDED.port_seq,
+		       event_count   = h.event_count + EXCLUDED.event_count,
 		       max_level     = GREATEST(h.max_level, EXCLUDED.max_level),
 		       authenticated = h.authenticated OR EXCLUDED.authenticated,
 		       observe_only  = h.observe_only AND EXCLUDED.observe_only`,

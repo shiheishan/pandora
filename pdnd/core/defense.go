@@ -21,6 +21,9 @@ type DefenseBucket struct {
 	Authenticated bool
 	// ObserveOnly 表示来源是 UDP，只观察、不得据此处置。
 	ObserveOnly bool
+	// PortPairs 是窗口内同一桶里相邻两次连接源端口的比较对数；PortSame 是端口相同的对数；
+	// PortSeq 是端口只大了 1～4 的对数。全 0 表示没有采样。
+	PortPairs, PortSame, PortSeq uint32
 }
 
 // DefenseStats 是防御层的累计计数（进程启动起单调增）与当前状态。

@@ -174,3 +174,20 @@
 - 名单只用于归类，不直接生成封禁规则；云名单只给中等把握，不进「国内机房」策略。
 - 未部署。
 下一个：DEF-308（源端口规律信号），然后 P5。
+
+## 2026-10-31 P3 收尾：DEF-308 源端口规律信号通过
+做了什么
+- 协议：`DefenseBucket` 加三个可选字段（10–12）：相邻两次失败连接的源端口比较了几对、其中相同几对、只大了 1～4 几对。旧节点不报（全 0 = 没有采样），旧面板按 proto3 忽略。只记比较结果，不记端口号，每桶多 16 字节，不随连接数增长；UDP 来源可伪造不采样；多端口合成信号不重复采样。
+- 节点：`kernel/defense_port.go` 的 `portTrack`，`agg.record` 末尾多一个端口参数，经 `core.DefenseBucket` 与 `node/defense_report.go` 进报告；隐私白名单测试同步放行这三项。
+- 面板：入账不信任节点（n 个连接至多 n−1 对、same ≤ pairs、seq ≤ pairs−same，同键合并先各桶夹再相加），迁移 00076 给小时汇总加三列并带 `port_same + port_seq ≤ port_pairs` 的 CHECK；画像读小时汇总，固定端口（≥8 对且 ≥80% 相同，+15，`port_fixed`）与顺序递增（≥20 对且 ≥80%，+8，`port_sequential`，只在固定不成立时算）。顺序门槛更高、分值更小，因为 Windows 与部分 Linux 客户端重连时本来就是顺序递增，且认证成功过的来源照样 −60；测试里单独证明「只有端口规律加一项普通探测到不了 elevated」。
+- 采样的是走完 TCP 握手后失败的连接；masscan / zmap 这类纯 SYN 扫描到不了 accept，要等 P5 的 nft 路径喂同样的摘要。证据文字由面板生成，前端只需 mock 多一条示例。
+验证
+- 节点：`TestPortTrackClassifiesSteps` 等 6 个（固定、步长 1/2/4/5、回退、端口 0 不打断链、65535、饱和、IPv6 /64 共链、UDP 与合成信号不采样），报告转换与 grpc 转换各 1 个。
+- 面板：`TestMergePortSummaryIsClamped`（含合并溢出）、`TestPortSummaryReachesProfilePG`（两批累加、画像证据、旧节点全 0 不加分）、`TestHourlyPortConstraintPG`、`TestPortPatternThresholds`（门槛两侧）、`TestPortPatternVectors`（masscan 式、zmap 式、逐连接扫描器、普通客户端、共享出口）。
+- 变异检查 `docs/node-defense/mutate-ports.sh` 68 个全杀死（首轮 7 个存活：合并时的各桶先夹、seq 累加没有被两个小时的用例覆盖，补了用例；一个「same 对齐」是冗余代码，删掉；一个变异体本身写坏了）。
+- 前端：mock 里 `192.0.2.171` 多一条 `port_sequential`（分数 25 → 33，仍是「留意」），桌面与窄屏真实渲染看了来源详情；tsc、eslint、vitest 相关用例通过。
+遗留与风险
+- 阈值（8 / 20 对、80%、+15 / +8）是第一版经验值，没有真实流量标定。
+- 如果漏斗对同一个连接重复上报，固定端口比例会虚高；目前确认失败只经 `reportAdapterConnErrorAddr` 发一处。
+- 未部署；先部署面板再部署节点。
+下一个：P5（端口扫描信号：先做 DEF-501 方案对比，root helper 与安装器需要用户授权）。

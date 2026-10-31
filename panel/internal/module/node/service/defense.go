@@ -47,6 +47,8 @@ type DefenseBucket struct {
 	Level         int
 	Authenticated bool
 	ObserveOnly   bool
+	// 源端口规律摘要（DEF-308）：相邻两次连接的比较对数、端口相同的对数、端口只大了 1～4 的对数。全 0 表示没有采样。
+	PortPairs, PortSame, PortSeq uint32
 }
 
 // DefenseStats 是节点防御层的累计计数与状态。
@@ -148,8 +150,15 @@ func mergeDefenseBuckets(in []DefenseBucket, now time.Time) []repo.DefenseEventR
 		}
 		cnt := int32(min(b.Count, defenseMaxCount))
 		lvl := int16(min(max(b.Level, 0), 5))
+		// n 个连接至多比较 n-1 对；超出的是节点缺陷或伪造，按上限截。
+		pairs := int32(min(b.PortPairs, uint32(cnt-1)))
+		same := int32(min(b.PortSame, uint32(pairs)))
+		seq := int32(min(b.PortSeq, uint32(pairs-same)))
 		if row := merged[k]; row != nil {
 			row.Count = int32(min(int64(row.Count)+int64(cnt), defenseMaxCount))
+			row.PortPairs = int32(min(int64(row.PortPairs)+int64(pairs), defenseMaxCount))
+			row.PortSame = int32(min(int64(row.PortSame)+int64(same), defenseMaxCount))
+			row.PortSeq = int32(min(int64(row.PortSeq)+int64(seq), defenseMaxCount))
 			if first.Before(row.FirstAt) {
 				row.FirstAt = first
 			}
@@ -164,10 +173,14 @@ func mergeDefenseBuckets(in []DefenseBucket, now time.Time) []repo.DefenseEventR
 		merged[k] = &repo.DefenseEventRow{
 			Source: src, Scenario: k.scen, Inbound: k.inbound, Count: cnt, FirstAt: first, LastAt: last,
 			Level: lvl, Authenticated: b.Authenticated, ObserveOnly: b.ObserveOnly,
+			PortPairs: pairs, PortSame: same, PortSeq: seq,
 		}
 	}
 	out := make([]repo.DefenseEventRow, 0, len(merged))
 	for _, row := range merged {
+		// 合并后各项各自夹过上限：pairs 与 same 夹在同一个值上，same ≤ pairs 仍成立；seq 的上限不同，要再对齐一次，
+		// 保证 same+seq ≤ pairs（库里有同样的 CHECK）。
+		row.PortSeq = min(row.PortSeq, row.PortPairs-row.PortSame)
 		out = append(out, *row)
 	}
 	sort.Slice(out, func(i, j int) bool {

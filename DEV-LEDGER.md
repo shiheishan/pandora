@@ -241,3 +241,6 @@
 
 ### V-17 补充（前缀名单：Tor 出口与云厂商地址段，2026-10-31，未部署）待验证
 位置 `panel/internal/pkg/ipintel/lists.go`、`panel/internal/module/node/service/ip_lists.go`、任务 `node:iplists_refresh`，规则写在 `.claude/rules/module-node.md`「前缀名单」。已验证：`mutate-lists.sh` 58 个全杀、真实 AWS / GCP / Tor 文件解析与合并数量、桌面与窄屏真实渲染。**待验证（部署须用户授权）**：生产面板能否访问官方 Tor 出口名单（本机访问不通）与 AWS / GCP 文件、三个名单在生产上的规模与缩水告警是否合理、名单把「用户的云桌面 / 中转」判成机房的情况（中等把握，仅影响归类与画像，不自动处置）、`ip_intel_datasets` 里三个名单各留两版的库体积。
+
+### V-17 补充（源端口规律摘要，2026-10-31，未部署）待验证
+位置 `proto/.../node.proto`（`DefenseBucket` 字段 10–12）、`pdnd/kernel/defense_port.go`、`pdnd/kernel/{source_guard,defense_report}.go`、`panel/db/migrations/00076_node_defense_ports.sql`、`panel/internal/module/node/{service/defense.go,repo/defense.go}`、`panel/internal/pkg/defprofile/score.go`，规则写在 `.claude/rules/module-node.md`「源端口规律摘要」。已验证：`mutate-ports.sh` 68 个全杀、节点与面板单测、PG 集成（入账规整、小时汇总累加、画像证据、CHECK 约束）、桌面与窄屏真实渲染。**待验证（部署须用户授权，先面板后节点）**：真实扫描与真用户的 `port_fixed` / `port_sequential` 命中分布（顺序递增在 Windows 与部分 Linux 客户端重连时也会出现，现在只给 +8 且需 20 对样本，要用真实流量校准）；一个连接是否可能在漏斗里被重复上报（会让固定端口比例虚高）；NAT 共享出口里交错的端口会不会误触发；每桶多 16 字节在 4096 桶上限下的内存；`node_defense_hourly` 加三列后在生产库上的迁移耗时（常量默认值，预计瞬间）与 `db-roles_pg18_test.sh` 的收权结果；纯 SYN 扫描不经过这条路径，要等 P5 的 nft 信号。

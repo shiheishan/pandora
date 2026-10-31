@@ -35,6 +35,7 @@ type bucketVal struct {
 	level         uint8
 	authenticated bool
 	observeOnly   bool
+	ports         portTrack
 }
 
 type consumerWindow struct {
@@ -49,7 +50,7 @@ type defenseAgg struct {
 	consumers map[string]*consumerWindow
 }
 
-func (a *defenseAgg) record(key netip.Addr, sc Scenario, tag string, now time.Time, level uint8, authenticated, observeOnly bool) {
+func (a *defenseAgg) record(key netip.Addr, sc Scenario, tag string, now time.Time, level uint8, authenticated, observeOnly bool, port uint16) {
 	if a.n.Load() == 0 {
 		return
 	}
@@ -75,6 +76,7 @@ func (a *defenseAgg) record(key netip.Addr, sc Scenario, tag string, now time.Ti
 		}
 		b.authenticated = b.authenticated || authenticated
 		b.observeOnly = observeOnly
+		b.ports.observe(port)
 	}
 }
 
@@ -101,6 +103,7 @@ func (a *defenseAgg) drain(consumer string, now time.Time) (core.DefenseWindow, 
 			Source: k.src.String(), Scenario: uint8(k.sc), Count: v.count,
 			First: v.first, Last: v.last, Inbound: k.tag,
 			Level: v.level, Authenticated: v.authenticated, ObserveOnly: v.observeOnly,
+			PortPairs: v.ports.pairs, PortSame: v.ports.same, PortSeq: v.ports.seq,
 		})
 	}
 	sort.Slice(out.Buckets, func(i, j int) bool {
