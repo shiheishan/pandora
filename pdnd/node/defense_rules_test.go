@@ -92,8 +92,8 @@ func TestDefenseRulesWithoutControllerKernel(t *testing.T) {
 }
 
 func TestStatsToProtoCarriesRuleFields(t *testing.T) {
-	p := statsToProto(core.DefenseStats{AppliedRulesSeq: 1, RulesActive: 2, RulesRejected: 3, BreakerTrips: 4, RuleDrops: 5, WouldRuleDrop: 6})
-	if p.AppliedRulesSeq != 1 || p.RulesActive != 2 || p.RulesRejected != 3 || p.BreakerTrips != 4 || p.RuleDrops != 5 || p.WouldRuleDrop != 6 {
+	p := statsToProto(core.DefenseStats{AppliedRulesSeq: 1, RulesActive: 2, RulesRejected: 3, BreakerTrips: 4, RuleDrops: 5, WouldRuleDrop: 6, GreyApplied: 7, WouldGrey: 8})
+	if p.AppliedRulesSeq != 1 || p.RulesActive != 2 || p.RulesRejected != 3 || p.BreakerTrips != 4 || p.RuleDrops != 5 || p.WouldRuleDrop != 6 || p.GreyApplied != 7 || p.WouldGrey != 8 {
 		t.Fatalf("%+v", p)
 	}
 }

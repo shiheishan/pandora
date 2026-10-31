@@ -45,6 +45,7 @@ import {
   UPGRADE_STATUS,
   validateServerForm,
   meterEmptyText,
+  installCommandWith,
 } from './infra'
 import { nodeRowSchema, poolsResponse, serverSchema, serversResponse, UPGRADE_STATUSES, type NodeRow, type Server } from './schemas'
 
@@ -531,5 +532,23 @@ describe('在线升级', () => {
         last_upgrade: { status: 'unknown', target_version: 'v2026.10.21', reason_code: null, updated_at: '2026-10-21T00:00:00Z' },
       }).success,
     ).toBe(false)
+  })
+})
+
+describe('安装命令的内核层防御开关', () => {
+  const cmd = "curl -fsSL 'https://p.example.com/pdnd/install.sh' | sudo bash -s -- --panel 'p.example.com:9443' --ca-sha256 'ab' --token 'tok'"
+  it('adds the flag once at the end and removes it again', () => {
+    const on = installCommandWith(cmd, true)
+    expect(on).toBe(`${cmd} --kernel-defense`)
+    expect(installCommandWith(on, true)).toBe(on)
+    expect(installCommandWith(on, false)).toBe(cmd)
+    expect(installCommandWith(cmd, false)).toBe(cmd)
+  })
+  it('leaves the token and every other argument untouched', () => {
+    expect(installCommandWith(cmd, true).startsWith(cmd)).toBe(true)
+    // 令牌里恰好出现这个词也不会被当成参数去掉：只认命令末尾的独立参数
+    const odd = cmd.replace("'tok'", "'a --kernel-defense b'")
+    expect(installCommandWith(odd, false)).toBe(odd)
+    expect(installCommandWith(`${cmd}\n`, true)).toBe(`${cmd} --kernel-defense`)
   })
 })

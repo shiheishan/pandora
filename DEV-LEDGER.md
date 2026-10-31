@@ -262,3 +262,9 @@ WSL 下 `-race` 约一半概率失败（`服务端应以 FIN 关闭 … i/o time
 
 ### V-17 补充（外部情报灰名单 DEF-602，2026-10-31，未部署）待验证
 位置 `nodeapi/defrules`（`Grey` 操作，`Table.Grey()`）、`pdnd/kernel/defense_grey.go`、`panel/internal/pkg/crowdsec/`、`panel/internal/module/node/service/defense_greylist.go`、迁移 `00077_node_defense_greylist_policy.sql`、配置 `defense.greylist.*`、后台任务 `node:crowdsec_sync`，规则写在 `.claude/rules/module-node.md`「外部情报灰名单」与 `pdnd-kernel.md`。已验证：灰名单只能 L2 / L3、TTL ≤24h，在 `crowdsec.Map`、defrules 编码校验、节点执行三处各守一次，任何输入都不产出 L4+；节点把灰名单与丢弃规则分开存，灰名单进不了内核丢弃集合；面板单元与 PG 集成测试、`mutate-greylist.sh` 158 个全杀死。**待验证（部署须用户授权，顺序面板 → 节点 → 开策略）**：对着真实 CrowdSec LAPI 的拦截器流（认证、`startup` 语义、增量、撤销）；旧版节点会整包拒收带 `Grey` 操作的规则包，所以策略缺省 off，必须先升级节点再开 monitor；CAPI 社区名单的共享出口误报（所以最高 L3、认证成功过的来源免限、自家服务器与人工豁免剔除）在真实流量里的误降级率；公开名单真实地址的拉取、缩水守卫与回滚；单包 3 万条灰名单对规则包大小、节点内存与热路径的影响（DEF-804 量）；后台页面还没有开关与状态（DEF-701）。
+
+### V-17 补充（灰名单后台页与计数 DEF-701 第一部分，2026-10-31，未部署）待验证
+位置 `proto DefenseStats.grey_applied/would_grey`、迁移 `00078_node_defense_grey_counters.sql`、`node/service/defense_rules_view.go`（`RulesOverview.Greylist`）、`node/handler/defense_rules.go`（`greylistFrom`）、前端 `defense/RulesTab.tsx`（`GreylistCard`）、`RulesModals.tsx`（`PolicyDialog`）、`rules.ts`，规则写在 `.claude/rules/module-node.md`「灰名单计数与后台页」。已验证：计数端到端透传与落库、DTO 形状、`mutate-greylist.sh` 170 个全杀死、前端单测 / 类型 / lint、浅深色 × 桌面窄屏真实渲染与弹窗流程。**待验证（部署须用户授权，顺序面板 → 节点）**：真实节点上报的计数是否与规则命中一致；monitor 阶段 `would_grey` 的量级与来源构成（用来判断会不会误降级真实用户，是 enforce 前的依据）；节点重启计数清零是否影响判断；DEF-701 仍缺内核层状态展示、安装命令开关与来源详情里的灰名单标记。
+
+### V-17 补充（安装命令的内核层防御开关，2026-10-31，未部署）待验证
+位置 `panel/frontend/src/admin/screens/nodes/InstallModal.tsx`、`infra.ts`（`installCommandWith`），纯前端，服务端签发的命令不变。已验证：单测与浅深色 × 桌面窄屏真实渲染、复制内容与显示一致。**待验证**：在真实机器上用带 `--kernel-defense` 的命令走一遍安装（P5 的真机演练仍未做，见上方「安装器集成内核层防御」条目）；后台没有内核层状态展示（协议里没有助手状态上报字段）。

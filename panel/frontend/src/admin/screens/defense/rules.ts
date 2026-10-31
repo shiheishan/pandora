@@ -1,6 +1,7 @@
 import type { TagTone } from '../../../ui'
+import { formatCount } from '../../../core/format'
 import { MODE_LABEL, STALE_MS } from './logic'
-import type { DefenseMode, DefensePolicy, DefenseRule, RiskEvidence, RuleStatus, RulesBundle, RulesNode } from './schemas'
+import type { DefenseMode, DefensePolicy, DefenseRule, GreyList, Greylist, RiskEvidence, RuleStatus, RulesBundle, RulesNode } from './schemas'
 
 // ---------------------------------------------------------------------------
 // 拦截规则与策略（对应 node/service/defense_rules*.go）
@@ -10,7 +11,7 @@ export const NOTE_MAX = 200
 export const LEVEL_LABEL: Readonly<Record<4 | 5, string>> = { 4: 'L4 临时丢弃', 5: 'L5 长期封禁' }
 
 /** 规则原因编号（与 service.RuleReason* 一致，只追加） */
-const REASON_LABEL: Readonly<Record<number, string>> = { 1: '手工', 2: '画像评分', 3: '国内机房策略', 4: '重犯升级' }
+const REASON_LABEL: Readonly<Record<number, string>> = { 1: '手工', 2: '画像评分', 3: '国内机房策略', 4: '重犯升级', 5: '公开扫描器名单', 6: 'CrowdSec 决定' }
 export const reasonText = (reason: number): string => REASON_LABEL[reason] ?? `原因 ${reason}`
 
 export const STATUS_LABEL: Readonly<Record<RuleStatus, string>> = { pending: '待确认', active: '生效中', revoked: '已撤销', expired: '已到期' }
@@ -107,16 +108,19 @@ export interface PolicyForm {
   note: string
 }
 
-export type BuiltPolicy = { ok: true; body: PolicyForm } | { ok: false; errors: Record<string, string> }
+/** 请求体里的 key 缺省是国内机房策略；灰名单策略要显式写 greylist */
+export type PolicyBody = PolicyForm & { key?: 'greylist' }
 
-export function buildPolicyBody(form: PolicyForm, current: DefensePolicy): BuiltPolicy {
+export type BuiltPolicy = { ok: true; body: PolicyBody } | { ok: false; errors: Record<string, string> }
+
+export function buildPolicyBody(form: PolicyForm, current: Pick<DefensePolicy, 'mode'>, key?: 'greylist'): BuiltPolicy {
   const errors: Record<string, string> = {}
   const note = form.note.trim()
   if (note === '') errors.note = '必填：写明为什么改（会进审计）'
   else if ([...note].length > NOTE_MAX) errors.note = `原因最多 ${NOTE_MAX} 字`
   if (form.mode === current.mode) errors.mode = '和当前模式一样，不需要改'
   if (Object.keys(errors).length > 0) return { ok: false, errors }
-  return { ok: true, body: { mode: form.mode, note } }
+  return { ok: true, body: key ? { key, mode: form.mode, note } : { mode: form.mode, note } }
 }
 
 /** 切到强制执行前能不能点：门禁没过就挡在前端，服务端也会再校验 */
@@ -130,6 +134,49 @@ export function policySummary(p: DefensePolicy, b: RulesBundle | null): string {
   if (p.mode === 'monitor') return `仅观察：${n} 条前缀已下发给节点，命中只记账（“本来会丢”），不丢连接。`
   return `强制执行：${n} 条前缀已下发给节点；节点上 L4 档位为“强制执行”时，命中的连接会被直接关闭。`
 }
+
+// ---------------------------------------------------------------------------
+// 外部情报灰名单（node/service/defense_greylist.go）：只把未认证来源降到 L2 / L3，从不丢弃连接
+// ---------------------------------------------------------------------------
+export const greyListLabel = (name: string): string => name.replace(/^grey_/, '')
+
+/** 策略卡片上的一句话 */
+export function greylistSummary(g: Greylist): string {
+  if (g.mode === 'off') return '已关闭：规则包里没有灰名单，旧版节点也不会收到它们不认识的规则。'
+  if (g.lists.length === 0 && !g.crowdsec.configured) return '没有配置任何来源（配置文件 defense.greylist.*），开着也不会下发规则。'
+  if (g.mode === 'monitor') return `仅观察：${formatCount(g.rules)} 条灰名单已下发给节点，节点只统计“本来会降级”，不改变任何连接。`
+  return `强制执行：${formatCount(g.rules)} 条灰名单已下发；命中的未认证来源最多被降到 L2 / L3（限制握手并发、拖延），不会被丢弃，认证成功过的来源不受影响。`
+}
+
+
+
+export interface Health {
+  label: string
+  tone: TagTone
+  detail: string
+}
+
+export function greyListHealth(l: GreyList): Health {
+  if (!l.loaded) return { label: '无数据', tone: 'warn', detail: l.last_error || '还没有成功拉取过这份名单。' }
+  if (l.fell_back) return { label: '已回滚', tone: 'warn', detail: '最新一版数据读不出来，正在用上一版。' }
+  if (l.failures > 0) return { label: `拉取失败 ${l.failures} 次`, tone: 'warn', detail: l.last_error || '最近一次拉取失败，沿用上一版数据。' }
+  if (l.stale) return { label: '数据过期', tone: 'warn', detail: '很久没有成功拉取了，沿用旧数据。' }
+  return { label: '正常', tone: 'ok', detail: '最近一次拉取成功。' }
+}
+
+/** CrowdSec 每分钟同步一次；超过这么久没成功就算过期 */
+export const CROWDSEC_STALE_MS = 10 * 60_000
+
+export function crowdsecHealth(c: Greylist['crowdsec'], now: Date): Health {
+  if (!c.configured) return { label: '未配置', tone: 'neutral', detail: '配置文件里没有 defense.greylist.crowdsec；只用公开名单。' }
+  if (c.last_error) return { label: '同步失败', tone: 'warn', detail: `${c.last_error}。已有的决定继续生效，到期自然回落。` }
+  if (!c.synced_at) return { label: '等待同步', tone: 'info', detail: '还没有成功同步过。' }
+  if (now.getTime() - new Date(c.synced_at).getTime() > CROWDSEC_STALE_MS) return { label: '同步过期', tone: 'warn', detail: '超过 10 分钟没有成功同步。' }
+  return { label: '正常', tone: 'ok', detail: '最近一次同步成功。' }
+}
+
+/** 节点列：真的抬了分数的次数 / 仅观察时本来会降级的次数 */
+export const greyCountText = (n: Pick<RulesNode, 'grey_applied' | 'would_grey'>): string => `${formatCount(n.grey_applied)} / ${formatCount(n.would_grey)}`
 
 // ---------------------------------------------------------------------------
 // 节点同步

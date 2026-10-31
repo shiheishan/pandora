@@ -171,4 +171,9 @@ paths:
 - CrowdSec：`GET /v1/decisions/stream?startup=…&scopes=ip,range`，头 `X-Api-Key`；第一次、出错之后、每 6 小时（`crowdsecFullResync`）用 `startup=true` 拿全量，失败只记状态不清空已有集合；任务 `node:crowdsec_sync` 每分钟一次。映射：ban 且场景含 scan / prob / crawl / enumerat → L3，其余一律 L2；国家 / AS 范围、模拟决定、剩余 <60s、过宽范围（IPv4 <16、IPv6 <32）忽略；到期按 24h 封顶；内存集合上限 10 万。
 - 编译：候选 = 公开名单（按配置顺序）+ CrowdSec，同前缀留高级别（平手留先到的），内网 / 非全局地址静默忽略，前缀下限 IPv4 /16、IPv6 /32；单包最多 `greyMaxRules=30000`，超出按（级别高、名单先列、地址）截断并在摘要里提示；每条候选都要过 `FilterDenyPrefixes`（自家服务器、人工豁免、最近认证成功的来源），读豁免失败整次放弃；规则 id 从 `2<<40` 起、TTL 12h（`greyRuleTTL`，每次编译重新断言）、原因 5 公开名单 / 6 CrowdSec。去重哈希含模式、前缀、级别与原因——改了名单级别或模式必须出新包（`TestGreylistPublishNotStalePG`）。
 - `GreylistStatus` 给后台页用（策略、灰名单名单状态、CrowdSec 条数 / 丢弃数 / 最近同步 / 最近错误，不含密钥）；后台页面还没做（DEF-701）。
-- 变异检查 `docs/node-defense/mutate-greylist.sh`（158 个，两个等价变异的理由写在脚本头）不得有 SURVIVED；改了灰名单的收集、编译、映射、客户端或线格式前后都要重跑。
+- 变异检查 `docs/node-defense/mutate-greylist.sh`（170 个，两个等价变异的理由写在脚本头）不得有 SURVIVED；改了灰名单的收集、编译、映射、客户端或线格式前后都要重跑。
+
+## 灰名单计数与后台页（防御体系 DEF-701，迁移 00078）
+- 节点上报 `grey_applied`（灰名单命中后真的抬了分数的次数）与 `would_grey`（灰名单策略在 monitor 时「本来会降级」的次数）：proto `DefenseStats` 字段 20 / 21 → `core.DefenseStats` → `node_defense_status` 两列（节点自本次启动起的累计值，每次整行覆盖）→ 规则页 `nodes[].grey_applied / would_grey`。monitor 阶段靠 `would_grey` 判断灰名单会不会误降级真实用户，不要删。
+- `GET /v1/node-defense/rules` 多了 `greylist`（`mode / revision / note / updated_at / rules / lists[] / crowdsec{}`，来自 `GreylistStatus`，不含密钥）；`rules` = 规则包总数 − 手工 − 自动 − 策略，不会为负。`PUT /v1/node-defense/policy` 请求体的 `key` 缺省是国内机房策略，`greylist` 是灰名单策略（前端 `buildPolicyBody(form, current, 'greylist')`）。
+- 页面「节点防御 › 拦截规则」多了「外部情报灰名单」卡片（模式标签、一句话摘要、CrowdSec 同步状态、名单状态表）与节点表的「灰名单 降级 / 本来会降级」列；弹窗 `RulesModals.tsx` 的 `PolicyDialog` 国内机房与灰名单共用，灰名单没有误判回放门禁，但提示「先升级节点再开」。mock 在 `dev/mock/admin/defense-rules.ts`（`greyPolicy`），`tests/mock-admin-defense-rules.test.ts` 守着与 Go 同口径。

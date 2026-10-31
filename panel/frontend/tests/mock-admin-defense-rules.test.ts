@@ -30,7 +30,9 @@ describe('mock api · admin node defense rules and policy', () => {
     expect(o.rules.some((r) => r.origin === 'auto' && r.evidence.length > 0)).toBe(true)
     expect(o.nodes.length).toBeGreaterThan(0)
     const bundle = o.bundle
-    expect(bundle?.rules).toBe((bundle?.manual ?? 0) + (bundle?.auto ?? 0) + (bundle?.policy ?? 0))
+    expect(bundle?.rules).toBe((bundle?.manual ?? 0) + (bundle?.auto ?? 0) + (bundle?.policy ?? 0) + o.greylist.rules)
+    expect(o.greylist.lists.length).toBeGreaterThan(0)
+    expect(o.nodes.every((n) => n.grey_applied === 0 || n.would_grey === 0)).toBe(true)
   })
 
   it('needs reauth and an idempotency key for writes and rejects bad input like the Go handler', async () => {
@@ -118,5 +120,31 @@ describe('mock api · admin node defense rules and policy', () => {
 
     const audit = (await json(await call('GET', '/v1/audit?action=node.defense_policy.update'))) as { events: Array<{ action: string }> }
     expect(audit.events[0]?.action).toBe('node.defense_policy.update')
+  })
+
+  it('the greylist policy is a separate key: validated like the Go handler, no replay gate, bundle bumped, cn policy untouched', async () => {
+    const put = (body: unknown, key: string) => call('PUT', '/v1/node-defense/policy', body, key)
+    expect((await errorOf(await put({ key: 'nope', mode: 'monitor', note: 'x' }, 'g-1'))).fields).toHaveProperty('key')
+    expect((await errorOf(await put({ key: 'greylist', mode: 'monitor' }, 'g-2'))).fields).toHaveProperty('note')
+    expect((await errorOf(await put({ key: 'greylist', mode: 'nope', note: 'x' }, 'g-3'))).fields).toHaveProperty('mode')
+
+    const before = await overview()
+    const res = await put({ key: 'greylist', mode: 'enforce', note: '节点都升级了' }, 'g-4')
+    expect(res.status).toBe(200)
+    expect(policySchema.parse(await json(res))).toMatchObject({ key: 'greylist', mode: 'enforce', revision: before.greylist.revision + 1, note: '节点都升级了' })
+    const after = await overview()
+    expect(after.greylist).toMatchObject({ mode: 'enforce', revision: before.greylist.revision + 1, note: '节点都升级了' })
+    expect(after.policy).toEqual(before.policy)
+    expect(after.bundle!.seq).toBe(before.bundle!.seq + 1)
+    expect(after.nodes.some((n) => n.grey_applied > 0)).toBe(true)
+
+    const same = await put({ key: 'greylist', mode: 'enforce', note: '没变化' }, 'g-5')
+    expect(policySchema.parse(await json(same)).revision).toBe(after.greylist.revision)
+    expect((await overview()).bundle!.seq).toBe(after.bundle!.seq)
+
+    expect((await put({ key: 'greylist', mode: 'off', note: '先关' }, 'g-6')).status).toBe(200)
+    const off = await overview()
+    expect(off.greylist.rules).toBe(0)
+    expect(off.bundle!.rules).toBe(off.bundle!.manual + off.bundle!.auto + off.bundle!.policy)
   })
 })

@@ -160,6 +160,8 @@ func statsToProto(st core.DefenseStats) *nodev1.DefenseStats {
 		BreakerTrips:    st.BreakerTrips,
 		RuleDrops:       st.RuleDrops,
 		WouldRuleDrop:   st.WouldRuleDrop,
+		GreyApplied:     st.GreyApplied,
+		WouldGrey:       st.WouldGrey,
 	}
 }
 

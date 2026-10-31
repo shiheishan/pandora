@@ -61,6 +61,9 @@ const rules: Rule[] = [
 ]
 
 const policy = { key: 'cn_datacenter', mode: 'monitor', revision: 1, note: '', updated_at: ago(3 * DAY * 1000) }
+/** 外部情报灰名单策略（key=greylist）：只降级不封禁，没有误判回放门禁 */
+const greyPolicy = { mode: 'monitor', revision: 2, note: '先观察一周', updated_at: ago(2 * DAY * 1000) }
+const GREY_RULES = 412
 const bundle = { seq: 7, issued_at: ago(4 * 60_000) }
 
 function bump(): void {
@@ -101,11 +104,12 @@ function bundleView() {
   const dropped = flying.filter((r) => exemptionConflict(parsePrefix(r.prefix) as Prefix) !== '')
   const sent = flying.filter((r) => !dropped.includes(r))
   const policyCount = policy.mode === 'off' ? 0 : POLICY_PREFIXES
+  const greyCount = greyPolicy.mode === 'off' ? 0 : GREY_RULES
   return {
     seq: bundle.seq,
     key_id: '9f3a1c7be2d04856',
     issued_at: bundle.issued_at,
-    rules: sent.length + policyCount,
+    rules: sent.length + policyCount + greyCount,
     manual: sent.filter((r) => r.origin === 'manual').length,
     auto: sent.filter((r) => r.origin === 'auto').length,
     policy: policyCount,
@@ -130,6 +134,15 @@ function overview() {
     signer_ready: true,
     bundle: b,
     policy: { ...policy, intel_loaded: true, gate_ok: gate.gate_ok, gate_reasons: gate.gate_reasons },
+    greylist: {
+      ...greyPolicy,
+      rules: greyPolicy.mode === 'off' ? 0 : GREY_RULES,
+      lists: [
+        { name: 'grey_scanners', loaded: true, rows4: 318, rows6: 12, fetched_at: ago(50 * 60_000), last_success_at: ago(50 * 60_000), last_error: '', last_error_at: null, failures: 0, fell_back: false, stale: false },
+        { name: 'grey_abuse', loaded: true, rows4: 94, rows6: 0, fetched_at: ago(30 * 3600_000), last_success_at: ago(30 * 3600_000), last_error: '下载超时', last_error_at: ago(20 * 60_000), failures: 3, fell_back: false, stale: true },
+      ],
+      crowdsec: { configured: true, entries: 4821, dropped: 0, synced_at: ago(40_000), last_error: '' },
+    },
     pending: list.filter((r) => r.status === 'pending').length,
     rules: list,
     nodes: servers.slice(0, 4).map((s, i) => ({
@@ -142,6 +155,8 @@ function overview() {
       breaker_trips: 0,
       rule_drops: i === 0 ? 14 : 0,
       would_rule_drop: 20 + i * 7,
+      grey_applied: greyPolicy.mode === 'enforce' ? 31 + i * 5 : 0,
+      would_grey: greyPolicy.mode === 'monitor' ? 120 + i * 40 : 0,
     })),
   }
 }
@@ -226,15 +241,25 @@ function revoke(ctx: MockContext): MockResult {
 async function putPolicy(ctx: MockContext): Promise<MockResult> {
   const body = await ctx.body()
   if (!body) return err(400, 'bad_request', '请求体不是合法 JSON')
-  const unknown = Object.keys(body).find((k) => !['mode', 'note'].includes(k))
+  const unknown = Object.keys(body).find((k) => !['key', 'mode', 'note'].includes(k))
   if (unknown) return err(400, 'bad_request', `未知字段 ${unknown}`)
   const fields: Record<string, string> = {}
+  const key = body.key === undefined ? 'cn_datacenter' : body.key
+  if (key !== 'cn_datacenter' && key !== 'greylist') fields.key = '只能是 cn_datacenter 或 greylist'
   const mode = typeof body.mode === 'string' ? body.mode : ''
   if (!MODES.includes(mode)) fields.mode = '取值只能是 off、monitor 或 enforce'
   const note = typeof body.note === 'string' ? body.note.trim() : ''
   if (note === '') fields.note = '必填：写明为什么改（会进审计）'
   else if ([...note].length > NOTE_MAX) fields.note = '原因最多 200 字'
   if (Object.keys(fields).length > 0) return err(422, 'validation_failed', '请求参数不合法', fields)
+  if (key === 'greylist') {
+    const same = { key, mode: greyPolicy.mode, revision: greyPolicy.revision, note: greyPolicy.note, updated_at: greyPolicy.updated_at, intel_loaded: true, gate_ok: true, gate_reasons: [] as string[] }
+    if (mode === greyPolicy.mode) return { status: 200, body: same }
+    Object.assign(greyPolicy, { mode, note, revision: greyPolicy.revision + 1, updated_at: new Date().toISOString() })
+    bump()
+    recordAdminAudit(ctx, { action: 'node.defense_policy.update', resource_type: 'node_defense_policy', resource_id: null, reason: note })
+    return { status: 200, body: { ...same, mode, revision: greyPolicy.revision, note, updated_at: greyPolicy.updated_at } }
+  }
   const out = { key: policy.key, mode: policy.mode, revision: policy.revision, note: policy.note, updated_at: policy.updated_at, intel_loaded: false, gate_ok: false, gate_reasons: [] as string[] }
   if (mode === policy.mode) return { status: 200, body: out }
   if (mode === 'enforce') {

@@ -417,6 +417,14 @@ export function upgradeReasonText(code: string | null | undefined): string {
   return text ?? `原因码 ${code}`
 }
 
+/** 内核层防御参数：安装脚本认的就是这一个单词，命令末尾追加即可；已经带了不重复加，关掉时去掉 */
+export const KERNEL_DEFENSE_FLAG = '--kernel-defense'
+
+export function installCommandWith(command: string, kernelDefense: boolean): string {
+  const base = command.trimEnd().replace(/\s+--kernel-defense$/, '')
+  return kernelDefense ? `${base} ${KERNEL_DEFENSE_FLAG}` : base
+}
+
 export const UPGRADE_STATUS: Readonly<Record<UpgradeStatus, { label: string; tone: Tone }>> = {
   sent: { label: '升级中', tone: 'info' },
   staged: { label: '升级中', tone: 'info' },

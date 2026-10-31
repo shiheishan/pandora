@@ -94,7 +94,7 @@ func TestDefenseRuleIDAndPolicyValidation(t *testing.T) {
 func TestDefenseRulesOverviewShape(t *testing.T) {
 	at := time.Date(2026, 10, 12, 8, 0, 0, 0, time.UTC)
 	empty := jsonMap(t, rulesOverviewFrom(service.RulesOverview{}))
-	poolExpectKeys(t, poolSortedKeys(empty), "signer_ready", "bundle", "policy", "pending", "rules", "nodes")
+	poolExpectKeys(t, poolSortedKeys(empty), "signer_ready", "bundle", "policy", "greylist", "pending", "rules", "nodes")
 	if empty["bundle"] != nil {
 		t.Fatalf("还没签发过 bundle 应为 null：%v", empty["bundle"])
 	}
@@ -106,15 +106,27 @@ func TestDefenseRulesOverviewShape(t *testing.T) {
 	if gr, ok := empty["policy"].(map[string]any)["gate_reasons"].([]any); !ok || len(gr) != 0 {
 		t.Fatal("gate_reasons 应是 []")
 	}
+	eg := empty["greylist"].(map[string]any)
+	poolExpectKeys(t, poolSortedKeys(eg), "mode", "revision", "note", "updated_at", "rules", "lists", "crowdsec")
+	if arr, ok := eg["lists"].([]any); !ok || len(arr) != 0 || eg["mode"] != "off" || eg["rules"].(float64) != 0 {
+		t.Fatalf("灰名单没有数据时 lists 应是 []、模式 off、条数 0：%v", eg)
+	}
+	poolExpectKeys(t, poolSortedKeys(eg["crowdsec"].(map[string]any)), "configured", "entries", "dropped", "synced_at", "last_error")
 
 	exp := at.Add(time.Hour)
+	local := at.In(time.FixedZone("UTC+8", 8*3600)) // 非 UTC 的时间也要输出成 Z 结尾
 	full := jsonMap(t, rulesOverviewFrom(service.RulesOverview{
 		SignerReady: true, Pending: 1,
-		Bundle: &service.DefenseBundleInfo{Seq: 3, KeyID: "0123456789abcdef", IssuedAt: at, Rules: 5, Manual: 1, Auto: 1, Policy: 3, Skipped: 1, PolicyMode: "monitor", Notes: []string{"x"}},
+		Bundle: &service.DefenseBundleInfo{Seq: 3, KeyID: "0123456789abcdef", IssuedAt: at, Rules: 7, Manual: 1, Auto: 1, Policy: 3, Skipped: 1, PolicyMode: "monitor", Notes: []string{"x"}},
+		Greylist: service.GreylistStatus{
+			Policy:             service.DefensePolicy{Key: "greylist", Mode: "monitor", Revision: 4, Note: "先观察", UpdatedAt: at},
+			Lists:              []service.IPListStatusView{{Name: "grey_scanners", Loaded: true, Rows4: 30, FetchedAt: &at, LastError: "boom", Failures: 2, Stale: true}},
+			CrowdSecConfigured: true, CrowdSecEntries: 12, CrowdSecDropped: 1, CrowdSecSyncedAt: &local, CrowdSecLastError: "LAPI 返回 500",
+		},
 		Policy: service.DefensePolicy{Key: "cn_datacenter", Mode: "monitor", Revision: 2, Note: "n", UpdatedAt: at}, IntelLoaded: true, GateOK: false, GateReasons: []string{"观察不满 30 天"},
 		Rules: []service.DefenseRule{{ID: 9, Prefix: netip.MustParsePrefix("203.0.113.9/32"), Level: 4, Reason: 2, Origin: "auto", Status: "active", Strikes: 2,
 			TTL: time.Hour, CreatedAt: at, ExpiresAt: exp, Evidence: []service.RuleEvidence{{Code: "score", Points: 90, Detail: "severe"}}}},
-		Nodes: []service.RulesNode{{ServerID: "s1", Name: "hk", ReportedAt: at, RulesSeq: 3, RulesActive: 5}},
+		Nodes: []service.RulesNode{{ServerID: "s1", Name: "hk", ReportedAt: at, RulesSeq: 3, RulesActive: 5, GreyApplied: 3, WouldGrey: 9}},
 	}))
 	b := full["bundle"].(map[string]any)
 	poolExpectKeys(t, poolSortedKeys(b), "seq", "key_id", "issued_at", "rules", "manual", "auto", "policy", "skipped", "policy_mode", "notes")
@@ -134,5 +146,27 @@ func TestDefenseRulesOverviewShape(t *testing.T) {
 		t.Fatalf("evidence 没有时应是 []：%v", none["evidence"])
 	}
 	n := full["nodes"].([]any)[0].(map[string]any)
-	poolExpectKeys(t, poolSortedKeys(n), "server_id", "name", "reported_at", "rules_seq", "rules_active", "rules_rejected", "breaker_trips", "rule_drops", "would_rule_drop")
+	if n["grey_applied"].(float64) != 3 || n["would_grey"].(float64) != 9 {
+		t.Fatalf("节点灰名单计数 %v", n)
+	}
+	poolExpectKeys(t, poolSortedKeys(n), "server_id", "name", "reported_at", "rules_seq", "rules_active", "rules_rejected", "breaker_trips", "rule_drops", "would_rule_drop", "grey_applied", "would_grey")
+
+	g := full["greylist"].(map[string]any)
+	if g["mode"] != "monitor" || g["revision"].(float64) != 4 || g["note"] != "先观察" || g["updated_at"] != "2026-10-12T08:00:00Z" || g["rules"].(float64) != 2 {
+		t.Fatalf("灰名单策略 %v（条数 = 总数 7 - 手工 1 - 自动 1 - 策略 3 = 2）", g)
+	}
+	l := g["lists"].([]any)[0].(map[string]any)
+	poolExpectKeys(t, poolSortedKeys(l), "name", "loaded", "rows4", "rows6", "fetched_at", "last_success_at", "last_error", "last_error_at", "failures", "fell_back", "stale")
+	if l["name"] != "grey_scanners" || l["rows4"].(float64) != 30 || l["failures"].(float64) != 2 || l["stale"] != true || l["last_success_at"] != nil || l["fetched_at"] != "2026-10-12T08:00:00Z" {
+		t.Fatalf("名单 %v", l)
+	}
+	cs := g["crowdsec"].(map[string]any)
+	if cs["configured"] != true || cs["entries"].(float64) != 12 || cs["dropped"].(float64) != 1 || cs["synced_at"] != "2026-10-12T08:00:00Z" || cs["last_error"] != "LAPI 返回 500" {
+		t.Fatalf("CrowdSec %v", cs)
+	}
+	// 总数小于各项之和时不出负数
+	odd := jsonMap(t, rulesOverviewFrom(service.RulesOverview{Bundle: &service.DefenseBundleInfo{Rules: 1, Manual: 3}}))
+	if odd["greylist"].(map[string]any)["rules"].(float64) != 0 {
+		t.Fatalf("条数不该为负：%v", odd["greylist"])
+	}
 }

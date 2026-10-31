@@ -3077,6 +3077,9 @@ type DefenseStats struct {
 	// L4/L5 在 accept 后丢弃的连接数，与 monitor 状态下「本来会丢」的次数。
 	RuleDrops     uint64 `protobuf:"varint,18,opt,name=rule_drops,json=ruleDrops,proto3" json:"rule_drops,omitempty"`
 	WouldRuleDrop uint64 `protobuf:"varint,19,opt,name=would_rule_drop,json=wouldRuleDrop,proto3" json:"would_rule_drop,omitempty"`
+	// 灰名单（外部情报，只降级不丢弃）命中后真的抬了来源分数的次数，与 monitor 状态下「本来会降级」的次数。
+	GreyApplied   uint64 `protobuf:"varint,20,opt,name=grey_applied,json=greyApplied,proto3" json:"grey_applied,omitempty"`
+	WouldGrey     uint64 `protobuf:"varint,21,opt,name=would_grey,json=wouldGrey,proto3" json:"would_grey,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3240,6 +3243,20 @@ func (x *DefenseStats) GetRuleDrops() uint64 {
 func (x *DefenseStats) GetWouldRuleDrop() uint64 {
 	if x != nil {
 		return x.WouldRuleDrop
+	}
+	return 0
+}
+
+func (x *DefenseStats) GetGreyApplied() uint64 {
+	if x != nil {
+		return x.GreyApplied
+	}
+	return 0
+}
+
+func (x *DefenseStats) GetWouldGrey() uint64 {
+	if x != nil {
+		return x.WouldGrey
 	}
 	return 0
 }
@@ -3630,7 +3647,7 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"port_pairs\x18\n" +
 	" \x01(\rR\tportPairs\x12\x1b\n" +
 	"\tport_same\x18\v \x01(\rR\bportSame\x12\x19\n" +
-	"\bport_seq\x18\f \x01(\rR\aportSeq\"\xd8\x05\n" +
+	"\bport_seq\x18\f \x01(\rR\aportSeq\"\x9a\x06\n" +
 	"\fDefenseStats\x121\n" +
 	"\x14throttled_handshakes\x18\x01 \x01(\x04R\x13throttledHandshakes\x12+\n" +
 	"\x11refused_fallbacks\x18\x02 \x01(\x04R\x10refusedFallbacks\x12\x1c\n" +
@@ -3652,7 +3669,10 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"\rbreaker_trips\x18\x11 \x01(\x04R\fbreakerTrips\x12\x1d\n" +
 	"\n" +
 	"rule_drops\x18\x12 \x01(\x04R\truleDrops\x12&\n" +
-	"\x0fwould_rule_drop\x18\x13 \x01(\x04R\rwouldRuleDrop\"z\n" +
+	"\x0fwould_rule_drop\x18\x13 \x01(\x04R\rwouldRuleDrop\x12!\n" +
+	"\fgrey_applied\x18\x14 \x01(\x04R\vgreyApplied\x12\x1d\n" +
+	"\n" +
+	"would_grey\x18\x15 \x01(\x04R\twouldGrey\"z\n" +
 	"\fDefenseRules\x12\x16\n" +
 	"\x06bundle\x18\x01 \x01(\fR\x06bundle\x12\x1c\n" +
 	"\tsignature\x18\x02 \x01(\fR\tsignature\x12\x15\n" +

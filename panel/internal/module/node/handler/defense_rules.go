@@ -91,6 +91,41 @@ type rulesNodeDTO struct {
 	BreakerTrips  int64     `json:"breaker_trips"`
 	RuleDrops     int64     `json:"rule_drops"`
 	WouldRuleDrop int64     `json:"would_rule_drop"`
+	GreyApplied   int64     `json:"grey_applied"`
+	WouldGrey     int64     `json:"would_grey"`
+}
+
+type greyListDTO struct {
+	Name          string     `json:"name"`
+	Loaded        bool       `json:"loaded"`
+	Rows4         int        `json:"rows4"`
+	Rows6         int        `json:"rows6"`
+	FetchedAt     *time.Time `json:"fetched_at"`
+	LastSuccessAt *time.Time `json:"last_success_at"`
+	LastError     string     `json:"last_error"`
+	LastErrorAt   *time.Time `json:"last_error_at"`
+	Failures      int        `json:"failures"`
+	FellBack      bool       `json:"fell_back"`
+	Stale         bool       `json:"stale"`
+}
+
+type greyCrowdSecDTO struct {
+	Configured bool       `json:"configured"`
+	Entries    int        `json:"entries"`
+	Dropped    int        `json:"dropped"`
+	SyncedAt   *time.Time `json:"synced_at"`
+	LastError  string     `json:"last_error"`
+}
+
+// greylistDTO 是外部情报灰名单的策略与来源状态；不含任何密钥。Rules 是当前规则包里的灰名单条数。
+type greylistDTO struct {
+	Mode      string          `json:"mode"`
+	Revision  int64           `json:"revision"`
+	Note      string          `json:"note"`
+	UpdatedAt time.Time       `json:"updated_at"`
+	Rules     int             `json:"rules"`
+	Lists     []greyListDTO   `json:"lists"`
+	CrowdSec  greyCrowdSecDTO `json:"crowdsec"`
 }
 
 // defenseRulesResponse 是 GET /v1/node-defense/rules 的响应；列表没有数据时是 []，bundle 为 null 表示还没签发过规则包。
@@ -98,9 +133,35 @@ type defenseRulesResponse struct {
 	SignerReady bool              `json:"signer_ready"`
 	Bundle      *defenseBundleDTO `json:"bundle"`
 	Policy      defensePolicyDTO  `json:"policy"`
+	Greylist    greylistDTO       `json:"greylist"`
 	Pending     int               `json:"pending"`
 	Rules       []defenseRuleDTO  `json:"rules"`
 	Nodes       []rulesNodeDTO    `json:"nodes"`
+}
+
+func greylistFrom(v service.RulesOverview) greylistDTO {
+	g := v.Greylist
+	out := greylistDTO{
+		Mode: g.Policy.Mode, Revision: g.Policy.Revision, Note: g.Policy.Note, UpdatedAt: g.Policy.UpdatedAt,
+		Lists: make([]greyListDTO, 0, len(g.Lists)),
+		CrowdSec: greyCrowdSecDTO{
+			Configured: g.CrowdSecConfigured, Entries: g.CrowdSecEntries, Dropped: g.CrowdSecDropped,
+			SyncedAt: utcPtr(g.CrowdSecSyncedAt), LastError: g.CrowdSecLastError,
+		},
+	}
+	if out.Mode == "" {
+		out.Mode = service.DefenseModeOff
+	}
+	if b := v.Bundle; b != nil {
+		out.Rules = max(0, b.Rules-b.Manual-b.Auto-b.Policy)
+	}
+	for _, l := range g.Lists {
+		out.Lists = append(out.Lists, greyListDTO{
+			Name: l.Name, Loaded: l.Loaded, Rows4: l.Rows4, Rows6: l.Rows6, FetchedAt: utcPtr(l.FetchedAt), LastSuccessAt: utcPtr(l.LastSuccessAt),
+			LastError: l.LastError, LastErrorAt: utcPtr(l.LastErrorAt), Failures: l.Failures, FellBack: l.FellBack, Stale: l.Stale,
+		})
+	}
+	return out
 }
 
 func rulesOverviewFrom(v service.RulesOverview) defenseRulesResponse {
@@ -110,8 +171,9 @@ func rulesOverviewFrom(v service.RulesOverview) defenseRulesResponse {
 			Key: v.Policy.Key, Mode: v.Policy.Mode, Revision: v.Policy.Revision, Note: v.Policy.Note, UpdatedAt: v.Policy.UpdatedAt,
 			IntelLoaded: v.IntelLoaded, GateOK: v.GateOK, GateReasons: append([]string{}, v.GateReasons...),
 		},
-		Rules: make([]defenseRuleDTO, 0, len(v.Rules)),
-		Nodes: make([]rulesNodeDTO, 0, len(v.Nodes)),
+		Greylist: greylistFrom(v),
+		Rules:    make([]defenseRuleDTO, 0, len(v.Rules)),
+		Nodes:    make([]rulesNodeDTO, 0, len(v.Nodes)),
 	}
 	if b := v.Bundle; b != nil {
 		out.Bundle = &defenseBundleDTO{
@@ -126,6 +188,7 @@ func rulesOverviewFrom(v service.RulesOverview) defenseRulesResponse {
 		out.Nodes = append(out.Nodes, rulesNodeDTO{
 			ServerID: n.ServerID, Name: n.Name, ReportedAt: n.ReportedAt, RulesSeq: n.RulesSeq, RulesActive: n.RulesActive,
 			RulesRejected: n.RulesRejected, BreakerTrips: n.BreakerTrips, RuleDrops: n.RuleDrops, WouldRuleDrop: n.WouldRuleDrop,
+			GreyApplied: n.GreyApplied, WouldGrey: n.WouldGrey,
 		})
 	}
 	return out

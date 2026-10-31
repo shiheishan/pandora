@@ -164,6 +164,8 @@ func (g *sourceGuard) stats(consumer string) core.DefenseStats {
 		BreakerTrips:    ruleBreakerTrips.Load(),
 		RuleDrops:       ruleDrops.Load(),
 		WouldRuleDrop:   wouldRuleDrop.Load(),
+		GreyApplied:     greyApplied.Load(),
+		WouldGrey:       wouldGrey.Load(),
 	}
 }
 

@@ -52,6 +52,9 @@ type DefenseStats struct {
 	// RuleDrops 是 L4/L5 在 accept 后丢弃的连接数；WouldRuleDrop 是 monitor 状态下「本来会丢」的次数。
 	RuleDrops     uint64
 	WouldRuleDrop uint64
+	// GreyApplied 是灰名单命中后真的抬了来源分数的次数；WouldGrey 是 monitor 下「本来会降级」的次数。
+	GreyApplied uint64
+	WouldGrey   uint64
 }
 
 // DefenseWindow 是 DrainDefenseWindow 一次取出的内容。

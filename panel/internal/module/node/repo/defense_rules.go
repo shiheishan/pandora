@@ -261,7 +261,7 @@ func (r *Repo) DefenseServers(ctx context.Context) ([]DefenseServerRow, error) {
 		SELECT d.server_id, s.name AS server_name, d.reported_at, d.mode, d.tracked_sources, d.throttled_handshakes, d.refused_fallbacks,
 		       d.tarpitted, d.udp_observed, d.would_degrade, d.would_tarpit, d.degraded_events, d.panics, d.tripped, d.dropped_buckets,
 		       d.effective_levels, d.applied_revision,
-		       d.rules_seq, d.rules_active, d.rules_rejected, d.breaker_trips, d.rule_drops, d.would_rule_drop
+		       d.rules_seq, d.rules_active, d.rules_rejected, d.breaker_trips, d.rule_drops, d.would_rule_drop, d.grey_applied, d.would_grey
 		  FROM node_defense_status d JOIN servers s ON s.id = d.server_id
 		 ORDER BY s.name, d.server_id`).Scan(&out).Error
 	return out, err

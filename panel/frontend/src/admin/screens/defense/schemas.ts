@@ -289,8 +289,45 @@ const rulesNodeSchema = z.object({
   breaker_trips: z.number().int(),
   rule_drops: z.number().int(),
   would_rule_drop: z.number().int(),
+  /** 灰名单命中后真的抬了来源分数的次数 / 灰名单策略在仅观察时「本来会降级」的次数 */
+  grey_applied: z.number().int(),
+  would_grey: z.number().int(),
 })
 export type RulesNode = z.output<typeof rulesNodeSchema>
+
+const greyListSchema = z.object({
+  name: z.string(),
+  loaded: z.boolean(),
+  rows4: z.number().int(),
+  rows6: z.number().int(),
+  fetched_at: z.string().nullable(),
+  last_success_at: z.string().nullable(),
+  last_error: z.string(),
+  last_error_at: z.string().nullable(),
+  failures: z.number().int(),
+  fell_back: z.boolean(),
+  stale: z.boolean(),
+})
+export type GreyList = z.output<typeof greyListSchema>
+
+/** 外部情报灰名单：策略、公开名单与 CrowdSec 的状态（后端不返回任何密钥） */
+const greylistSchema = z.object({
+  mode: z.enum(DEFENSE_MODES),
+  revision: z.number().int(),
+  note: z.string(),
+  updated_at: z.string(),
+  /** 当前规则包里的灰名单条数 */
+  rules: z.number().int(),
+  lists: z.array(greyListSchema),
+  crowdsec: z.object({
+    configured: z.boolean(),
+    entries: z.number().int(),
+    dropped: z.number().int(),
+    synced_at: z.string().nullable(),
+    last_error: z.string(),
+  }),
+})
+export type Greylist = z.output<typeof greylistSchema>
 
 export const rulesResponse = z.object({
   /** false = 主密钥封存器没装配，规则能管理但不能签发 */
@@ -298,6 +335,7 @@ export const rulesResponse = z.object({
   /** null = 还没签发过规则包 */
   bundle: bundleSchema.nullable(),
   policy: policySchema,
+  greylist: greylistSchema,
   pending: z.number().int(),
   rules: z.array(ruleSchema),
   nodes: z.array(rulesNodeSchema),

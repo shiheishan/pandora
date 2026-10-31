@@ -198,4 +198,19 @@ run e-hash-rows $S/defense_compile.go $S "$SG" 's#w(c.prefix.String() + "|" + st
 run e-notes $S/defense_compile.go $S "$SG" 's#out.notes = append(out.notes, in.greyNote...)#_ = in.greyNote#'
 run l-list-hits $S/ip_lists.go $S "$SG" 's#src.Grey != 0 || !s.ipListSet#!s.ipListSet#'
 run l-extra $S/ip_lists.go $S "$SG" 's#if len(r.extra) > 0 {#if false {#'
+
+# 计数上报与规则页（DEF-701）：节点 → 面板 → DTO
+run q-kernel-applied pdnd/kernel/defense_report.go pdnd/kernel '^TestStatsCarryRuleState' 's#GreyApplied:     greyApplied.Load()#GreyApplied:     wouldGrey.Load()#'
+run q-kernel-would pdnd/kernel/defense_report.go pdnd/kernel '^TestStatsCarryRuleState' 's#WouldGrey:       wouldGrey.Load()#WouldGrey:       greyApplied.Load()#'
+run q-node-applied pdnd/node/defense_report.go pdnd/node '^TestStatsToProto' 's#GreyApplied:     st.GreyApplied#GreyApplied:     st.WouldGrey#'
+run q-node-would pdnd/node/defense_report.go pdnd/node '^TestStatsToProto' 's#WouldGrey:       st.WouldGrey#WouldGrey:       st.GreyApplied#'
+run q-ingest-swap $S/defense.go $S '^TestGreyCountersRoundTripPG' 's#GreyApplied: clampI64(st.GreyApplied), WouldGrey: clampI64(st.WouldGrey)#GreyApplied: clampI64(st.WouldGrey), WouldGrey: clampI64(st.GreyApplied)#'
+run q-view-swap $S/defense_rules_view.go $S '^TestGreyCountersRoundTripPG' 's#GreyApplied: r.GreyApplied, WouldGrey: r.WouldGrey#GreyApplied: r.WouldGrey, WouldGrey: r.GreyApplied#'
+run q-view-greylist $S/defense_rules_view.go $S '^TestGreyCountersRoundTripPG' 's#if out.Greylist, err = s.GreylistStatus(ctx); err != nil {#if false {#'
+H=panel/internal/module/node/handler
+run q-dto-count $H/defense_rules.go $H '^TestDefenseRulesOverviewShape' 's#max(0, b.Rules-b.Manual-b.Auto-b.Policy)#max(0, b.Rules-b.Manual-b.Auto)#'
+run q-dto-negative $H/defense_rules.go $H '^TestDefenseRulesOverviewShape' 's#max(0, b.Rules-b.Manual-b.Auto-b.Policy)#b.Rules-b.Manual-b.Auto-b.Policy#'
+run q-dto-mode-default $H/defense_rules.go $H '^TestDefenseRulesOverviewShape' 's#if out.Mode == "" {#if false {#'
+run q-dto-utc $H/defense_rules.go $H '^TestDefenseRulesOverviewShape' 's#SyncedAt: utcPtr(g.CrowdSecSyncedAt)#SyncedAt: g.CrowdSecSyncedAt#'
+run q-dto-node-swap $H/defense_rules.go $H '^TestDefenseRulesOverviewShape' 's#GreyApplied: n.GreyApplied, WouldGrey: n.WouldGrey#GreyApplied: n.WouldGrey, WouldGrey: n.GreyApplied#'
 echo "survivors/bad: $survived"

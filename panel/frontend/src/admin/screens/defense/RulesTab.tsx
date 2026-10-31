@@ -4,12 +4,29 @@ import { Button, Card, QueryView, StatStrip, Table, Tag, type TableColumn } from
 import { Callout } from '../../kit'
 import { nodeModeLabel } from './logic'
 import { useRules } from './queries'
-import { ConfirmRuleModal, PolicyModal, RevokeRuleModal, RuleModal } from './RulesModals'
-import { LEVEL_LABEL, STATUS_LABEL, evidenceBrief, nodeRulesSync, originText, policySummary, reasonText, rejectedNote, ruleExpiryText, statusTone, ttlText } from './rules'
-import type { DefenseRule, RulesBundle, RulesNode, RulesOverview } from './schemas'
+import { ConfirmRuleModal, GreylistModal, PolicyModal, RevokeRuleModal, RuleModal } from './RulesModals'
+import {
+  LEVEL_LABEL,
+  STATUS_LABEL,
+  crowdsecHealth,
+  evidenceBrief,
+  greyCountText,
+  greyListHealth,
+  greyListLabel,
+  greylistSummary,
+  nodeRulesSync,
+  originText,
+  policySummary,
+  reasonText,
+  rejectedNote,
+  ruleExpiryText,
+  statusTone,
+  ttlText,
+} from './rules'
+import type { DefenseRule, GreyList, Greylist, RulesBundle, RulesNode, RulesOverview } from './schemas'
 import css from './defense.module.css'
 
-type Dialog = { kind: 'add' } | { kind: 'policy' } | { kind: 'confirm'; rule: DefenseRule } | { kind: 'revoke'; rule: DefenseRule } | null
+type Dialog = { kind: 'add' } | { kind: 'policy' } | { kind: 'greylist' } | { kind: 'confirm'; rule: DefenseRule } | { kind: 'revoke'; rule: DefenseRule } | null
 
 export function RulesTab() {
   const rules = useRules()
@@ -18,7 +35,7 @@ export function RulesTab() {
   return (
     <div className={css.stack}>
       <Callout>
-        面板决定封谁，节点只执行。规则分两类：针对单个来源的 L4 / L5 规则，和由 ASN 数据展开的“国内机房”策略。每条规则都有原因和有效期；与豁免重叠的前缀永远不会下发。规则到了节点，还要看节点上 L4 / L5 的档位是不是“强制执行”，否则只记账。
+        面板决定封谁，节点只执行。规则分三类：针对单个来源的 L4 / L5 规则、由 ASN 数据展开的“国内机房”策略，以及只降级不封禁的“外部情报灰名单”。每条规则都有原因和有效期；与豁免重叠的前缀永远不会下发。L4 / L5 规则到了节点，还要看节点上对应档位是不是“强制执行”，否则只记账。
       </Callout>
       <QueryView query={rules} rows={6} isEmpty={() => false} empty={null}>
         {(v) => <RulesBody v={v} onDialog={setDialog} />}
@@ -27,6 +44,7 @@ export function RulesTab() {
       {dialog?.kind === 'confirm' && <ConfirmRuleModal rule={dialog.rule} onClose={close} />}
       {dialog?.kind === 'revoke' && <RevokeRuleModal rule={dialog.rule} onClose={close} />}
       {dialog?.kind === 'policy' && rules.data && <PolicyModal policy={rules.data.policy} onClose={close} />}
+      {dialog?.kind === 'greylist' && rules.data && <GreylistModal mode={rules.data.greylist.mode} onClose={close} />}
     </div>
   )
 }
@@ -48,6 +66,7 @@ function RulesBody({ v, onDialog }: { v: RulesOverview; onDialog: (d: Dialog) =>
         ]}
       />
       <PolicyCard v={v} onEdit={() => onDialog({ kind: 'policy' })} />
+      <GreylistCard g={v.greylist} onEdit={() => onDialog({ kind: 'greylist' })} />
       {pending.length > 0 && <PendingCard rows={pending} onConfirm={(rule) => onDialog({ kind: 'confirm', rule })} onRevoke={(rule) => onDialog({ kind: 'revoke', rule })} />}
       <RuleCard rows={others} onAdd={() => onDialog({ kind: 'add' })} onRevoke={(rule) => onDialog({ kind: 'revoke', rule })} />
       <NodesCard nodes={v.nodes} bundle={v.bundle} />
@@ -85,6 +104,53 @@ function PolicyCard({ v, onEdit }: { v: RulesOverview; onEdit: () => void }) {
         启用门禁：{p.gate_ok ? '已通过，可以切到“强制执行”。' : p.gate_reasons.length > 0 ? p.gate_reasons.join('；') : '暂不能启用。'}
         {p.note && ` 最近一次修改的原因：${p.note}`}
       </div>
+    </Card>
+  )
+}
+
+function GreylistCard({ g, onEdit }: { g: Greylist; onEdit: () => void }) {
+  const now = new Date()
+  const cs = crowdsecHealth(g.crowdsec, now)
+  const columns: TableColumn<GreyList>[] = [
+    { key: 'name', header: '名单', mono: true, render: (l) => greyListLabel(l.name) },
+    {
+      key: 'state',
+      header: '状态',
+      render: (l) => {
+        const h = greyListHealth(l)
+        return (
+          <Tag tone={h.tone} title={h.detail}>
+            {h.label}
+          </Tag>
+        )
+      },
+    },
+    { key: 'rows', header: 'IPv4 / IPv6 段', align: 'right', mono: true, hideOnMobile: true, render: (l) => `${formatCount(l.rows4)} / ${formatCount(l.rows6)}` },
+    { key: 'ok', header: '最近成功', hideOnMobile: true, render: (l) => (l.last_success_at ? relativeTime(l.last_success_at) : '—') },
+  ]
+  return (
+    <Card
+      title="外部情报灰名单"
+      subtitle="公开扫描器 / 滥用名单和 CrowdSec 的决定：只把未认证来源降到 L2 / L3，从不丢弃连接；自家服务器、人工豁免和认证成功过的来源不受影响"
+      extra={
+        <>
+          <Tag tone={g.mode === 'enforce' ? 'ok' : g.mode === 'monitor' ? 'info' : 'neutral'}>{nodeModeLabel(g.mode)}</Tag>
+          <Button size="sm" variant="outline" onClick={onEdit}>
+            修改
+          </Button>
+        </>
+      }
+    >
+      <div className={css.rowDesc}>{greylistSummary(g)}</div>
+      <div className={css.noteQuiet}>
+        CrowdSec：{' '}
+        <Tag tone={cs.tone} title={cs.detail}>
+          {cs.label}
+        </Tag>
+        {g.crowdsec.configured && ` 已收 ${formatCount(g.crowdsec.entries)} 条决定${g.crowdsec.dropped > 0 ? `（容量已满，丢掉 ${formatCount(g.crowdsec.dropped)} 条新增）` : ''}${g.crowdsec.synced_at ? `，${relativeTime(g.crowdsec.synced_at)}同步` : ''}。`}
+        {g.note && ` 最近一次修改的原因：${g.note}`}
+      </div>
+      {g.lists.length > 0 && <Table columns={columns} rows={g.lists} rowKey={(l) => l.name} label="灰名单名单" empty="没有配置公开名单" />}
     </Card>
   )
 }
@@ -206,6 +272,7 @@ function NodesCard({ nodes, bundle }: { nodes: RulesNode[]; bundle: RulesBundle 
     { key: 'seq', header: '节点版本', align: 'right', mono: true, hideOnMobile: true, render: (n) => (n.rules_seq === 0 ? '—' : `第 ${n.rules_seq} 版`) },
     { key: 'active', header: '有效规则', align: 'right', mono: true, hideOnMobile: true, render: (n) => formatCount(n.rules_active) },
     { key: 'drops', header: '已丢弃 / 本来会丢', align: 'right', mono: true, hideOnMobile: true, render: (n) => `${formatCount(n.rule_drops)} / ${formatCount(n.would_rule_drop)}` },
+    { key: 'grey', header: '灰名单 降级 / 本来会降级', align: 'right', mono: true, hideOnMobile: true, render: (n) => greyCountText(n) },
     {
       key: 'rejected',
       header: '拒收',

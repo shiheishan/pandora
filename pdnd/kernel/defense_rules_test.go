@@ -383,10 +383,13 @@ func TestStatsCarryRuleState(t *testing.T) {
 	}
 	ruleDrops.Store(5)
 	wouldRuleDrop.Store(6)
+	greyApplied.Store(8)
+	wouldGrey.Store(9)
+	t.Cleanup(func() { greyApplied.Store(0); wouldGrey.Store(0) })
 	rulesRejected.Store(3)
 	ruleBreakerTrips.Store(2)
 	st := g.stats("p")
-	if st.AppliedRulesSeq != 7 || st.RulesActive != 2 || st.RuleDrops != 5 || st.WouldRuleDrop != 6 || st.RulesRejected != 3 || st.BreakerTrips != 2 {
+	if st.AppliedRulesSeq != 7 || st.RulesActive != 2 || st.RuleDrops != 5 || st.WouldRuleDrop != 6 || st.RulesRejected != 3 || st.BreakerTrips != 2 || st.GreyApplied != 8 || st.WouldGrey != 9 {
 		t.Fatalf("%+v", st)
 	}
 	if other := g.stats("someone-else"); other.AppliedRulesSeq != 0 || other.RulesActive != 2 {

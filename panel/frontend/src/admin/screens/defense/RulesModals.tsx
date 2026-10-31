@@ -18,7 +18,7 @@ import {
   type PolicyForm,
   type RuleForm,
 } from './rules'
-import { policySchema, ruleSchema, type DefensePolicy, type DefenseRule } from './schemas'
+import { policySchema, ruleSchema, type DefenseMode, type DefensePolicy, type DefenseRule } from './schemas'
 import css from './defense.module.css'
 
 const LEVEL_OPTIONS = [
@@ -203,20 +203,39 @@ export function RevokeRuleModal({ rule, onClose }: { rule: DefenseRule; onClose:
 
 /** 改「国内机房」策略的模式：必须写原因；切到强制执行要先过误判回放门禁 */
 export function PolicyModal({ policy, onClose }: { policy: DefensePolicy; onClose: () => void }) {
+  return <PolicyDialog title="修改国内机房策略" mode={policy.mode} gate={policy} onClose={onClose} />
+}
+
+/** 改「外部情报灰名单」策略的模式：只降级不封禁，所以没有误判回放门禁；但旧版节点不认识灰名单规则，开之前要先升级节点 */
+export function GreylistModal({ mode, onClose }: { mode: DefenseMode; onClose: () => void }) {
+  return <PolicyDialog title="修改外部情报灰名单策略" mode={mode} greylist onClose={onClose} />
+}
+
+interface PolicyDialogProps {
+  title: string
+  mode: DefenseMode
+  /** 国内机房策略才有误判回放门禁 */
+  gate?: DefensePolicy
+  greylist?: boolean
+  onClose: () => void
+}
+
+function PolicyDialog({ title, mode, gate, greylist, onClose }: PolicyDialogProps) {
   const api = useApi()
   const toast = useToast()
   const fail = useFailure()
   const intent = useIntentKey()
   const invalidate = useInvalidateDefense()
-  const [form, setForm] = useState<PolicyForm>({ mode: policy.mode, note: '' })
+  const [form, setForm] = useState<PolicyForm>({ mode, note: '' })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
-  const blocked = form.mode === 'enforce' && !canEnforce(policy)
+  const policy = gate
+  const blocked = form.mode === 'enforce' && policy !== undefined && !canEnforce(policy)
 
   const submit = async (event?: FormEvent) => {
     event?.preventDefault()
     if (blocked) return
-    const built = buildPolicyBody(form, policy)
+    const built = buildPolicyBody(form, { mode }, greylist ? 'greylist' : undefined)
     if (!built.ok) return setErrors(built.errors)
     setBusy(true)
     try {
@@ -237,7 +256,7 @@ export function PolicyModal({ policy, onClose }: { policy: DefensePolicy; onClos
       open
       onClose={onClose}
       eyebrow="敏感操作 · 需要重新认证"
-      title="修改国内机房策略"
+      title={title}
       subtitle="任何改动都要写原因，并进审计"
       size={520}
       dismissible={!busy}
@@ -264,9 +283,14 @@ export function PolicyModal({ policy, onClose }: { policy: DefensePolicy; onClos
             setErrors((x) => ({ ...x, mode: '' }))
           }}
         />
-        {blocked && (
+        {blocked && policy && (
           <div className={css.noteWarn}>
             误判回放门禁还没通过，不能切到“强制执行”：{policy.gate_reasons.length > 0 ? policy.gate_reasons.join('；') : '请先到“误判与豁免”页处理。'}
+          </div>
+        )}
+        {greylist && (
+          <div className={css.noteQuiet}>
+            灰名单只会把未认证的来源降到 L2 / L3，不会丢弃连接。开启前请先把所有节点升级到支持灰名单的版本：旧版节点不认识这类规则，会拒收整个规则包。建议先开“仅观察”，看“本来会降级”的次数合理再强制执行。
           </div>
         )}
         <Input

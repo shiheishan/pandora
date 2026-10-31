@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CROWDSEC_STALE_MS,
   buildPolicyBody,
   buildRuleBody,
   canEnforce,
+  crowdsecHealth,
   defaultTTL,
   emptyRuleForm,
   evidenceBrief,
+  greyCountText,
+  greyListHealth,
+  greyListLabel,
+  greylistSummary,
   nodeRulesSync,
   originText,
   policySummary,
@@ -16,7 +22,7 @@ import {
   ttlOptions,
   ttlText,
 } from './rules'
-import type { DefensePolicy, DefenseRule, RulesBundle, RulesNode } from './schemas'
+import type { DefensePolicy, DefenseRule, GreyList, Greylist, RulesBundle, RulesNode } from './schemas'
 
 const rule = (over: Partial<DefenseRule> = {}): DefenseRule => ({
   id: 1,
@@ -60,14 +66,14 @@ const bundle = (over: Partial<RulesBundle> = {}): RulesBundle => ({
 })
 
 const node = (over: Partial<RulesNode> = {}): RulesNode => ({
-  server_id: 's1', name: 'hk', reported_at: '2026-10-30T08:00:00Z', rules_seq: 5, rules_active: 3412, rules_rejected: 0, breaker_trips: 0, rule_drops: 0, would_rule_drop: 0, ...over,
+  server_id: 's1', name: 'hk', reported_at: '2026-10-30T08:00:00Z', rules_seq: 5, rules_active: 3412, rules_rejected: 0, breaker_trips: 0, rule_drops: 0, would_rule_drop: 0, grey_applied: 0, would_grey: 0, ...over,
 })
 
 const fmt = (iso: string) => `<${iso.slice(11, 16)}>`
 
 describe('labels', () => {
   it('reason codes map to Chinese and unknown ones stay visible', () => {
-    expect([1, 2, 3, 4].map(reasonText)).toEqual(['手工', '画像评分', '国内机房策略', '重犯升级'])
+    expect([1, 2, 3, 4, 5, 6].map(reasonText)).toEqual(['手工', '画像评分', '国内机房策略', '重犯升级', '公开扫描器名单', 'CrowdSec 决定'])
     expect(reasonText(99)).toBe('原因 99')
   })
   it('status tones: only pending draws attention', () => {
@@ -191,5 +197,87 @@ describe('rejectedNote', () => {
     expect(rejectedNote(node())).toBe('')
     expect(rejectedNote(node({ rules_rejected: 2 }))).toBe('拒收 2 次')
     expect(rejectedNote(node({ rules_rejected: 2, breaker_trips: 1 }))).toContain('断路器触发 1 次')
+  })
+})
+
+describe('buildPolicyBody key', () => {
+  it('the greylist key is only sent for the greylist policy', () => {
+    expect(buildPolicyBody({ mode: 'enforce', note: '升级完了' }, { mode: 'monitor' }, 'greylist')).toEqual({ ok: true, body: { key: 'greylist', mode: 'enforce', note: '升级完了' } })
+    const cn = buildPolicyBody({ mode: 'enforce', note: '升级完了' }, { mode: 'monitor' })
+    expect(cn.ok && 'key' in cn.body).toBe(false)
+  })
+  it('the same validation applies to the greylist policy', () => {
+    expect(buildPolicyBody({ mode: 'monitor', note: 'x' }, { mode: 'monitor' }, 'greylist').ok).toBe(false)
+    expect(buildPolicyBody({ mode: 'off', note: ' ' }, { mode: 'monitor' }, 'greylist').ok).toBe(false)
+  })
+})
+
+const grey = (over: Partial<Greylist> = {}): Greylist => ({
+  mode: 'monitor',
+  revision: 2,
+  note: '',
+  updated_at: '2026-10-30T08:00:00Z',
+  rules: 412,
+  lists: [{ name: 'grey_scanners', loaded: true, rows4: 318, rows6: 12, fetched_at: null, last_success_at: null, last_error: '', last_error_at: null, failures: 0, fell_back: false, stale: false }],
+  crowdsec: { configured: true, entries: 12, dropped: 0, synced_at: '2026-10-30T08:00:00Z', last_error: '' },
+  ...over,
+})
+
+const greyList = (over: Partial<GreyList> = {}): GreyList => ({ ...grey().lists[0]!, ...over })
+
+describe('greylistSummary', () => {
+  it('off explains the old-node safety, monitor and enforce state the effect', () => {
+    expect(greylistSummary(grey({ mode: 'off' }))).toContain('已关闭')
+    expect(greylistSummary(grey({ mode: 'monitor' }))).toContain('412 条')
+    expect(greylistSummary(grey({ mode: 'monitor' }))).toContain('不改变任何连接')
+    const enforce = greylistSummary(grey({ mode: 'enforce' }))
+    expect(enforce).toContain('不会被丢弃')
+    expect(enforce).toContain('L2 / L3')
+  })
+  it('with no source configured it says so instead of promising rules', () => {
+    const none = grey({ lists: [], crowdsec: { configured: false, entries: 0, dropped: 0, synced_at: null, last_error: '' } })
+    expect(greylistSummary(none)).toContain('没有配置任何来源')
+    expect(greylistSummary({ ...none, mode: 'off' })).toContain('已关闭')
+    expect(greylistSummary({ ...none, crowdsec: { ...none.crowdsec, configured: true } })).toContain('412 条')
+  })
+})
+
+describe('greyListHealth', () => {
+  it('walks from the worst to the healthy state', () => {
+    expect(greyListHealth(greyList({ loaded: false, last_error: '下载超时' }))).toMatchObject({ label: '无数据', tone: 'warn', detail: '下载超时' })
+    expect(greyListHealth(greyList({ loaded: false })).detail).toContain('还没有成功拉取')
+    expect(greyListHealth(greyList({ fell_back: true })).label).toBe('已回滚')
+    expect(greyListHealth(greyList({ failures: 3, last_error: '规模过小' }))).toMatchObject({ label: '拉取失败 3 次', detail: '规模过小' })
+    expect(greyListHealth(greyList({ failures: 1 })).detail).toContain('沿用上一版')
+    expect(greyListHealth(greyList({ stale: true })).label).toBe('数据过期')
+    expect(greyListHealth(greyList())).toMatchObject({ label: '正常', tone: 'ok' })
+  })
+  it('labels drop the grey_ prefix only at the start', () => {
+    expect(greyListLabel('grey_scanners')).toBe('scanners')
+    expect(greyListLabel('scanners_grey_x')).toBe('scanners_grey_x')
+  })
+})
+
+describe('crowdsecHealth', () => {
+  const now = new Date('2026-10-30T08:05:00Z')
+  const cs = (over: Partial<Greylist['crowdsec']> = {}): Greylist['crowdsec'] => ({ ...grey().crowdsec, ...over })
+  it('covers every state', () => {
+    expect(crowdsecHealth(cs({ configured: false }), now)).toMatchObject({ label: '未配置', tone: 'neutral' })
+    expect(crowdsecHealth(cs({ last_error: 'LAPI 返回 500' }), now)).toMatchObject({ label: '同步失败', tone: 'warn' })
+    expect(crowdsecHealth(cs({ last_error: 'LAPI 返回 500' }), now).detail).toContain('LAPI 返回 500')
+    expect(crowdsecHealth(cs({ synced_at: null }), now)).toMatchObject({ label: '等待同步', tone: 'info' })
+    expect(crowdsecHealth(cs(), now)).toMatchObject({ label: '正常', tone: 'ok' })
+  })
+  it('10 minutes without a successful sync is the stale boundary', () => {
+    expect(CROWDSEC_STALE_MS).toBe(600_000)
+    expect(crowdsecHealth(cs({ synced_at: '2026-10-30T07:55:00Z' }), now).label).toBe('正常') // 10 分钟整
+    expect(crowdsecHealth(cs({ synced_at: '2026-10-30T07:54:59Z' }), now).label).toBe('同步过期')
+  })
+})
+
+describe('greyCountText', () => {
+  it('shows applied / would-have-applied with thousands separators', () => {
+    expect(greyCountText({ grey_applied: 0, would_grey: 0 })).toBe('0 / 0')
+    expect(greyCountText({ grey_applied: 1234, would_grey: 56789 })).toBe('1,234 / 56,789')
   })
 })

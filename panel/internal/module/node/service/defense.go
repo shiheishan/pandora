@@ -65,6 +65,8 @@ type DefenseStats struct {
 	AppliedRulesSeq                                       uint64
 	RulesActive                                           uint32
 	RulesRejected, BreakerTrips, RuleDrops, WouldRuleDrop uint64
+	// 灰名单：真的抬了分数的次数与 monitor 下「本来会降级」的次数。
+	GreyApplied, WouldGrey uint64
 }
 
 // DefenseReport 是一份防御上报。
@@ -115,6 +117,7 @@ func (s *Service) IngestDefense(ctx context.Context, serverID uuid.UUID, r Defen
 			EffectiveLevels: clipString(st.EffectiveLevels, 96), AppliedRevision: clampI64(st.AppliedSettingsRevision),
 			RulesSeq: clampI64(st.AppliedRulesSeq), RulesActive: int32(min(st.RulesActive, 1<<30)), RulesRejected: clampI64(st.RulesRejected),
 			BreakerTrips: clampI64(st.BreakerTrips), RuleDrops: clampI64(st.RuleDrops), WouldRuleDrop: clampI64(st.WouldRuleDrop),
+			GreyApplied: clampI64(st.GreyApplied), WouldGrey: clampI64(st.WouldGrey),
 		})
 	})
 }

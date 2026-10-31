@@ -20,6 +20,8 @@ type RulesNode struct {
 	BreakerTrips  int64
 	RuleDrops     int64
 	WouldRuleDrop int64
+	GreyApplied   int64
+	WouldGrey     int64
 }
 
 // RulesOverview 是规则页的全部读数。
@@ -35,6 +37,8 @@ type RulesOverview struct {
 	Rules       []DefenseRule
 	Pending     int
 	Nodes       []RulesNode
+	// Greylist 是外部情报灰名单的策略与来源状态（DEF-602）。
+	Greylist GreylistStatus
 }
 
 // DefenseRulesOverview 汇总规则页要的读数。
@@ -64,6 +68,9 @@ func (s *Service) DefenseRulesOverview(ctx context.Context) (RulesOverview, erro
 			out.Pending++
 		}
 	}
+	if out.Greylist, err = s.GreylistStatus(ctx); err != nil {
+		return out, err
+	}
 	rows, err := s.repo.DefenseServers(ctx)
 	if err != nil {
 		return out, err
@@ -78,5 +85,6 @@ func nodeFromRow(r repo.DefenseServerRow) RulesNode {
 	return RulesNode{
 		ServerID: r.ServerID.String(), Name: r.ServerName, ReportedAt: r.ReportedAt.UTC(), RulesSeq: r.RulesSeq, RulesActive: r.RulesActive,
 		RulesRejected: r.RulesRejected, BreakerTrips: r.BreakerTrips, RuleDrops: r.RuleDrops, WouldRuleDrop: r.WouldRuleDrop,
+		GreyApplied: r.GreyApplied, WouldGrey: r.WouldGrey,
 	}
 }

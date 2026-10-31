@@ -379,3 +379,38 @@ func TestGreylistStatusListsOnlyGreyPG(t *testing.T) {
 		t.Fatalf("状态里只该有灰名单：%+v %v", st.Lists, err)
 	}
 }
+
+// 节点上报的灰名单计数落库，并随规则页的节点列表读出；后一份上报整行覆盖前一份。
+func TestGreyCountersRoundTripPG(t *testing.T) {
+	svc, e, ctx, _ := newRulesEnv(t)
+	server := seedTrafficServer(t, ctx, e)
+	now := svc.now()
+	report := func(seq uint64, applied, would uint64) DefenseReport {
+		return DefenseReport{
+			BootID: "boot-g", BatchSeq: seq, WindowStart: now.Add(-time.Minute), WindowEnd: now,
+			Stats: DefenseStats{Mode: "monitor", GreyApplied: applied, WouldGrey: would},
+		}
+	}
+	for i, c := range [][2]uint64{{3, 9}, {5, 12}} {
+		if err := svc.IngestDefense(ctx, server, report(uint64(i+1), c[0], c[1])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	v, err := svc.DefenseRulesOverview(ctx)
+	if err != nil || len(v.Nodes) != 1 {
+		t.Fatalf("%+v %v", v.Nodes, err)
+	}
+	if n := v.Nodes[0]; n.GreyApplied != 5 || n.WouldGrey != 12 {
+		t.Fatalf("应是最后一份的计数：%+v", n)
+	}
+	if v.Greylist.Policy.Mode != DefenseModeOff {
+		t.Fatalf("规则页应带灰名单策略（缺省 off）：%+v", v.Greylist)
+	}
+	// 超出 int64 的值夹到上限，不写坏库
+	if err := svc.IngestDefense(ctx, server, report(3, ^uint64(0), ^uint64(0))); err != nil {
+		t.Fatal(err)
+	}
+	if v, err = svc.DefenseRulesOverview(ctx); err != nil || v.Nodes[0].GreyApplied <= 0 || v.Nodes[0].WouldGrey <= 0 {
+		t.Fatalf("超大值应被夹住而不是变负：%+v %v", v.Nodes, err)
+	}
+}
