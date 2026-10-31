@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { exemptionsResponse, overviewResponse, replayResponse, rulesResponse, settingsResponse } from './schemas'
+import { exemptionsResponse, groupsResponse, overviewResponse, replayResponse, rulesResponse, settingsResponse } from './schemas'
 
 export { useFailure, useIntentKey } from '../../actions'
 
@@ -25,6 +25,14 @@ export function useDefenseSettings() {
   return useQuery({
     queryKey: [...DK, 'settings'],
     queryFn: ({ signal }) => api.get('v1/node-defense/settings', settingsResponse, { signal }),
+  })
+}
+
+export function useDefenseGroups() {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...DK, 'groups'],
+    queryFn: ({ signal }) => api.get('v1/node-defense/groups', groupsResponse, { signal }).then((r) => r.groups),
   })
 }
 

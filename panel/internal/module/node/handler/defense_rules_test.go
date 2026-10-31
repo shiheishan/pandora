@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/aegispanel/aegis/internal/module/node/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
@@ -21,6 +23,9 @@ func TestDefenseRulesRoutesRequireLogin(t *testing.T) {
 		{http.MethodPost, "/v1/node-defense/rules/1/confirm"},
 		{http.MethodDelete, "/v1/node-defense/rules/1"},
 		{http.MethodPut, "/v1/node-defense/policy"},
+		{http.MethodGet, "/v1/node-defense/groups"},
+		{http.MethodPut, "/v1/node-defense/groups"},
+		{http.MethodDelete, "/v1/node-defense/groups/00000000-0000-0000-0000-000000000001"},
 	} {
 		poolExpectErr(t, doPool(e, r[0], r[1], `{}`), errs.Unauthorized, "")
 	}
@@ -33,6 +38,8 @@ func TestDefenseRulesWritesNeedReauth(t *testing.T) {
 		{http.MethodPost, "/v1/node-defense/rules/7/confirm", `{}`},
 		{http.MethodDelete, "/v1/node-defense/rules/not-a-number", ``},
 		{http.MethodPut, "/v1/node-defense/policy", `{"mode":"enforce","note":"x"}`},
+		{http.MethodPut, "/v1/node-defense/groups", `{"pool_id":"00000000-0000-0000-0000-000000000001","mode":"monitor","note":"x"}`},
+		{http.MethodDelete, "/v1/node-defense/groups/not-a-uuid", `{"note":"x"}`},
 	} {
 		stub := &poolReauthStub{deny: true}
 		e := newDefenseEngine(true, stub)
@@ -168,5 +175,24 @@ func TestDefenseRulesOverviewShape(t *testing.T) {
 	odd := jsonMap(t, rulesOverviewFrom(service.RulesOverview{Bundle: &service.DefenseBundleInfo{Rules: 1, Manual: 3}}))
 	if odd["greylist"].(map[string]any)["rules"].(float64) != 0 {
 		t.Fatalf("条数不该为负：%v", odd["greylist"])
+	}
+}
+
+// 池覆盖：池 ID 非法在碰库前就 404 / 422；DTO 形状对照前端 defense/schemas.ts 的 groupSchema。
+func TestDefenseGroupValidationAndShape(t *testing.T) {
+	e := newDefenseEngine(true, &poolReauthStub{})
+	poolExpectErr(t, doPool(e, http.MethodPut, "/v1/node-defense/groups", `{"pool_id":"not-a-uuid","mode":"monitor","note":"x"}`), errs.ValidationFailed, "pool_id")
+	poolExpectErr(t, doPool(e, http.MethodPut, "/v1/node-defense/groups", `{"pool_id":"00000000-0000-0000-0000-000000000001","mode":"monitor","note":"x","bogus":1}`), errs.BadRequest, "")
+	poolExpectErr(t, doPool(e, http.MethodDelete, "/v1/node-defense/groups/not-a-uuid", `{"note":"x"}`), errs.NotFound, "")
+
+	at := time.Date(2026, 10, 12, 8, 0, 0, 0, time.UTC)
+	keys, m := poolJSONKeys(t, defenseGroupFrom(service.DefenseGroupSettings{
+		PoolID: uuid.MustParse("00000000-0000-0000-0000-000000000001"), PoolName: "灰度池",
+		Mode: "monitor", Level2: "monitor", Level3: "off", Level4: "monitor", Level5: "monitor",
+		Revision: 3, Note: "先观察", UpdatedAt: at, Disabled: true,
+	}))
+	poolExpectKeys(t, keys, "pool_id", "pool_name", "mode", "level2", "level3", "level4", "level5", "revision", "note", "updated_at", "disabled")
+	if m["pool_name"] != "灰度池" || m["level3"] != "off" || m["revision"].(float64) != 3 || m["disabled"] != true || m["updated_at"] != "2026-10-12T08:00:00Z" {
+		t.Fatalf("池覆盖 %v", m)
 	}
 }

@@ -219,7 +219,8 @@ func TestDefenseOverviewShape(t *testing.T) {
 	poolExpectKeys(t, poolSortedKeys(srv), "server_id", "name", "reported_at", "mode", "tripped", "tracked_sources",
 		"throttled_handshakes", "refused_fallbacks", "tarpitted", "udp_observed", "would_degrade", "would_tarpit",
 		"degraded_events", "panics", "dropped_buckets", "effective_levels", "applied_revision",
-		"rules_seq", "rules_active", "rules_rejected", "breaker_trips", "rule_drops", "would_rule_drop")
+		"rules_seq", "rules_active", "rules_rejected", "breaker_trips", "rule_drops", "would_rule_drop",
+		"pools", "desired_mode", "desired_levels")
 	src := m["top_sources"].([]any)[0].(map[string]any)
 	poolExpectKeys(t, poolSortedKeys(src), "source", "events", "max_level", "scenarios", "servers", "first_seen", "last_seen", "observe_only", "class", "risk")
 	tot := m["totals"].(map[string]any)

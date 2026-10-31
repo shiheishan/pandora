@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/aegispanel/aegis/internal/module/node/repo"
 	"github.com/aegispanel/aegis/internal/pkg/defprofile"
 	"github.com/aegispanel/aegis/internal/pkg/ipintel"
@@ -47,6 +49,11 @@ type DefenseOverviewView struct {
 	Hours       []repo.DefenseHourRow
 	Sources     []DefenseSourceView
 	Servers     []repo.DefenseServerRow
+	// Effective 是每台服务器的有效开关（全局与所在池覆盖取最保守的一档）。总览页的「期望」列用它，
+	// 而不是全局那一份——否则有池覆盖的节点会被误判成「待应用」。读失败时为空，页面退回按全局显示。
+	Effective map[uuid.UUID]repo.DefenseEffRow
+	// Settings 是全局开关（没有覆盖的服务器就用它）。读失败时为零值，页面只靠 Effective。
+	Settings DefenseSettings
 	// Intel 是 IP 情报数据集的状态；读不到时为 nil。
 	Intel *IPIntelStatusView
 	// Lists 是前缀名单（Tor 出口、云厂商地址段）各自的状态；读失败为空。
@@ -132,6 +139,19 @@ func (s *Service) DefenseOverview(ctx context.Context, hours int) (DefenseOvervi
 	}
 	if ls, err := s.IPListStatus(ctx); err == nil {
 		v.Lists = ls
+	}
+	// 全局开关与每台服务器的有效开关：读失败不拖垮总览（页面退回按全局显示）。
+	if g, err := s.DefenseSettings(ctx); err == nil {
+		v.Settings = g
+	}
+	if len(o.Servers) > 0 {
+		ids := make([]uuid.UUID, 0, len(o.Servers))
+		for _, sv := range o.Servers {
+			ids = append(ids, sv.ServerID)
+		}
+		if eff, err := s.repo.EffectiveDefense(ctx, ids); err == nil {
+			v.Effective = eff
+		}
 	}
 	return v, nil
 }

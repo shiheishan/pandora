@@ -1,11 +1,14 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { Card, ConfirmModal, Input, QueryView, Segmented, Tag, useToast } from '../../../ui'
+import { noContent } from '../../../core/api'
+import { Button, Card, ConfirmModal, Input, Modal, QueryView, Segmented, Select, Tag, useToast } from '../../../ui'
 import { Callout, SaveBar } from '../../kit'
-import { buildSettingsBody, changeLines, effectiveMode, formOf, LEVELS, MODE_LABEL, MODE_OPTIONS, NOTE_MAX, sameForm, weakens, type LevelDef, type SettingsForm } from './logic'
-import { useDefenseSettings, useFailure, useIntentKey, useInvalidateDefense } from './queries'
-import { settingsResponse, type DefenseMode, type DefenseSettings } from './schemas'
+import { buildGroupBody, buildGroupDelete, buildSettingsBody, changeLines, effectiveMode, formOf, groupSummary, LEVELS, MODE_LABEL, MODE_OPTIONS, NOTE_MAX, sameForm, weakens, type LevelDef, type SettingsForm } from './logic'
+import { useDefenseGroups, useDefenseSettings, useFailure, useIntentKey, useInvalidateDefense } from './queries'
+import { groupSchema, settingsResponse, type DefenseGroup, type DefenseMode, type DefenseSettings } from './schemas'
 import { formatDateTime } from '../../../core/format'
+import { usePools } from '../nodes/queries'
+import type { Pool } from '../nodes/schemas'
 import css from './defense.module.css'
 
 export function SettingsTab() {
@@ -132,7 +135,247 @@ function SettingsEditor({ saved }: { saved: DefenseSettings }) {
         onCancel={() => setConfirming(false)}
         onConfirm={submit}
       />
+
+      <GroupOverrides saved={saved} />
     </div>
+  )
+}
+
+/** 节点池覆盖：一个池可以单独把某几级收紧或放宽；同一台服务器挂多个池时逐级取最保守的一档。 */
+function GroupOverrides({ saved }: { saved: DefenseSettings }) {
+  const groups = useDefenseGroups()
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const intent = useIntentKey()
+  const invalidate = useInvalidateDefense()
+  const pools = usePools()
+  const [editing, setEditing] = useState<DefenseGroup | 'new' | null>(null)
+  const [removing, setRemoving] = useState<DefenseGroup | null>(null)
+
+  const remove = async (g: DefenseGroup, note: string) => {
+    const built = buildGroupDelete(note)
+    if (!built.ok) return
+    try {
+      // 路由上是 Idempotency("node_defense_group_settings_delete")，不带键会被 400 拦下
+      await api.delete(`v1/node-defense/groups/${g.pool_id}`, noContent, { body: built.body, idempotencyKey: intent.keyFor(built.body) })
+      intent.reset()
+      toast(`已撤掉「${g.pool_name}」的覆盖，池里的节点回到全局开关`)
+      setRemoving(null)
+    } catch (e) {
+      setRemoving(null)
+      fail(e, { intent })
+    } finally {
+      void invalidate('groups')
+    }
+  }
+
+  return (
+    <Card
+      title="按节点池覆盖"
+      subtitle="一个池可以单独设档；同一台服务器挂着多个池时，每一级取最保守的那一档。没写覆盖的池跟随上面的全局开关。"
+      extra={
+        <Button size="sm" variant="secondary" onClick={() => setEditing('new')}>
+          新增覆盖
+        </Button>
+      }
+      flush
+    >
+      <QueryView query={groups} rows={2} isEmpty={(d) => d.length === 0} empty={<div className={css.noteQuiet}>还没有节点池覆盖：所有节点都按上面的全局开关运行。</div>}>
+        {(list) => (
+          <>
+            {list.map((g) => (
+              <div key={g.pool_id} className={css.row}>
+                <div className={css.rowMain}>
+                  <div className={css.rowHead}>
+                    <span className={css.rowTitle}>{g.pool_name}</span>
+                    <Tag tone={modeTone(g.mode)}>{MODE_LABEL[g.mode]}</Tag>
+                    {g.disabled && <Tag tone="warn">池已停用</Tag>}
+                    <span className={css.noteQuiet}>第 {g.revision} 版</span>
+                  </div>
+                  <div className={css.rowDesc}>{groupSummary(g, saved)}</div>
+                  {g.note !== '' && <div className={css.noteQuiet}>原因：{g.note}</div>}
+                </div>
+                <div className={css.rowActions}>
+                  <Button size="sm" variant="secondary" disabled={g.disabled} onClick={() => setEditing(g)}>
+                    修改
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => setRemoving(g)}>
+                    撤销
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </>
+        )}
+      </QueryView>
+
+      {editing !== null && (
+        <GroupDialog
+          group={editing === 'new' ? undefined : editing}
+          base={saved}
+          pools={pools.data ?? []}
+          taken={(groups.data ?? []).map((g) => g.pool_id)}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {removing !== null && <GroupRemoveDialog group={removing} onCancel={() => setRemoving(null)} onConfirm={(note) => void remove(removing, note)} />}
+    </Card>
+  )
+}
+
+const modeTone = (m: DefenseMode) => (m === 'enforce' ? 'ok' : m === 'monitor' ? 'info' : 'neutral')
+
+interface GroupDialogProps {
+  /** 缺省表示新建 */
+  group?: DefenseGroup
+  base: DefenseSettings
+  pools: readonly Pool[]
+  /** 已经有覆盖的池不再出现在下拉里 */
+  taken: readonly string[]
+  onClose: () => void
+}
+
+function GroupDialog({ group, base, pools, taken, onClose }: GroupDialogProps) {
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const intent = useIntentKey()
+  const invalidate = useInvalidateDefense()
+  const [poolID, setPoolID] = useState(group?.pool_id ?? '')
+  const [form, setForm] = useState<SettingsForm>(() =>
+    group ? { mode: group.mode, level2: group.level2, level3: group.level3, level4: group.level4, level5: group.level5 } : formOf(base),
+  )
+  const [note, setNote] = useState('')
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const options = pools.filter((p) => p.status !== 'disabled' && (p.id === poolID || !taken.includes(p.id))).map((p) => ({ value: p.id, label: `${p.name}（${p.nodes} 个节点）` }))
+
+  const submit = async (event?: FormEvent) => {
+    event?.preventDefault()
+    if (busy) return
+    const built = buildGroupBody({ pool_id: poolID, form, note })
+    if (!built.ok) return setErrors(built.errors)
+    setBusy(true)
+    try {
+      await api.put('v1/node-defense/groups', groupSchema, { body: built.body, idempotencyKey: intent.keyFor(built.body) })
+      intent.reset()
+      toast(group ? `已更新「${group.pool_name}」的覆盖` : '已新增节点池覆盖')
+      onClose()
+    } catch (e) {
+      fail(e, { fields: setErrors, intent })
+    } finally {
+      setBusy(false)
+      void invalidate('groups')
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      eyebrow="敏感操作 · 需要重新认证"
+      title={group ? `修改「${group.pool_name}」的覆盖` : '新增节点池覆盖'}
+      subtitle="覆盖只作用于这个池里的节点；要写原因，会进审计"
+      size={560}
+      dismissible={!busy}
+      actions={
+        <>
+          <Button size="dialog" onClick={onClose} disabled={busy}>
+            取消
+          </Button>
+          <Button size="dialog" variant="primary" busy={busy} onClick={() => void submit()}>
+            保存
+          </Button>
+        </>
+      }
+    >
+      <form onSubmit={(e) => void submit(e)} noValidate className={css.form}>
+        {group === undefined && (
+          <Select
+            label="节点池"
+            options={options}
+            value={poolID}
+            placeholder="选一个节点池"
+            error={errors.pool_id}
+            onChange={(e) => {
+              setPoolID(e.target.value)
+              setErrors((x) => ({ ...x, pool_id: '' }))
+            }}
+          />
+        )}
+        <div className={css.noteQuiet}>不写覆盖的级别跟随全局；这里设的档位与全局取较低的一档生效。</div>
+        <div className={css.field}>
+          <span className={css.fieldLabel}>总开关</span>
+          <Segmented label="总开关" options={MODE_OPTIONS} value={form.mode} onChange={(v) => setForm((f) => ({ ...f, mode: v }))} />
+        </div>
+        {LEVELS.map((l) => (
+          <div key={l.key} className={css.field}>
+            <span className={css.fieldLabel}>{l.name}</span>
+            <Segmented label={l.name} options={MODE_OPTIONS} value={form[l.key]} onChange={(v) => setForm((f) => ({ ...f, [l.key]: v }))} />
+          </div>
+        ))}
+        <Input
+          label="原因"
+          placeholder="为什么给这个池单独设档"
+          value={note}
+          error={errors.note}
+          hint={`必填，最多 ${NOTE_MAX} 字`}
+          onChange={(e) => {
+            setNote(e.target.value)
+            setErrors((x) => ({ ...x, note: '' }))
+          }}
+        />
+        <button type="submit" hidden />
+      </form>
+    </Modal>
+  )
+}
+
+function GroupRemoveDialog({ group, onCancel, onConfirm }: { group: DefenseGroup; onCancel: () => void; onConfirm: (note: string) => void }) {
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
+  return (
+    <Modal
+      open
+      onClose={onCancel}
+      eyebrow="敏感操作 · 需要重新认证"
+      title={`撤掉「${group.pool_name}」的覆盖？`}
+      subtitle="池里的节点立即回到全局开关"
+      size={480}
+      actions={
+        <>
+          <Button size="dialog" onClick={onCancel}>
+            取消
+          </Button>
+          <Button
+            size="dialog"
+            variant="danger"
+            onClick={() => {
+              const built = buildGroupDelete(note)
+              if (!built.ok) return setError(built.errors.note ?? '')
+              onConfirm(note)
+            }}
+          >
+            撤掉覆盖
+          </Button>
+        </>
+      }
+    >
+      <div className={css.form}>
+        <Input
+          label="原因"
+          placeholder="为什么撤掉"
+          value={note}
+          error={error}
+          hint={`必填，最多 ${NOTE_MAX} 字`}
+          onChange={(e) => {
+            setNote(e.target.value)
+            setError('')
+          }}
+        />
+      </div>
+    </Modal>
   )
 }
 

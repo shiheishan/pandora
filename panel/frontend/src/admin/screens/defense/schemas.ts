@@ -135,6 +135,11 @@ const serverSchema = z.object({
   rule_drops: z.number().int(),
   /** 仅观察时「本来会丢」的连接数 */
   would_rule_drop: z.number().int(),
+  /** 这台服务器参与合并的节点池覆盖条数；>0 时 desired_* 是覆盖后的有效档位 */
+  pools: z.number().int(),
+  desired_mode: z.string(),
+  /** 形如 L2=enforce,L3=monitor,L4=monitor,L5=monitor */
+  desired_levels: z.string(),
 })
 export type DefenseServer = z.output<typeof serverSchema>
 
@@ -343,3 +348,24 @@ export const rulesResponse = z.object({
   nodes: z.array(rulesNodeSchema),
 })
 export type RulesOverview = z.output<typeof rulesResponse>
+
+// ---------------------------------------------------------------------------
+// 节点池开关覆盖（node/handler/defense_rules.go：defenseGroupsResponse、defenseGroupDTO）
+// ---------------------------------------------------------------------------
+export const groupSchema = z.object({
+  pool_id: z.string(),
+  pool_name: z.string(),
+  mode: z.enum(DEFENSE_MODES),
+  level2: z.enum(DEFENSE_MODES),
+  level3: z.enum(DEFENSE_MODES),
+  level4: z.enum(DEFENSE_MODES),
+  level5: z.enum(DEFENSE_MODES),
+  revision: z.number().int(),
+  note: z.string(),
+  updated_at: z.string(),
+  /** 池已停用：覆盖仍留在库里，但池里的节点不再服务 */
+  disabled: z.boolean(),
+})
+export type DefenseGroup = z.output<typeof groupSchema>
+
+export const groupsResponse = z.object({ groups: z.array(groupSchema) })

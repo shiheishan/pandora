@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -50,7 +51,7 @@ func TestDefenseSettingsDefaultsPG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Mode != "enforce" || got.Level2 != "enforce" || got.Level3 != "monitor" || got.Level4 != "monitor" || got.Level5 != "monitor" || got.Revision != 1 {
+	if got.Mode != "enforce" || got.Level2 != "enforce" || got.Level3 != "monitor" || got.Level4 != "monitor" || got.Level5 != "monitor" || got.RowRevision != 1 || got.GroupRevision != 0 || got.Revision < 1 {
 		t.Fatalf("缺省值不对：%+v", got)
 	}
 }
@@ -63,7 +64,8 @@ func TestUpdateDefenseSettingsPG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Revision != 2 || got.Level3 != "enforce" || got.Level4 != "off" || got.Note != in.Note || got.UpdatedBy == nil || *got.UpdatedBy != admin {
+	// Revision 是下发修订号（全局与各池覆盖共用的只增序列，首个值是迁移时发的 1，第一次改后必然更大）；RowRevision 才是「第 N 版」
+	if got.RowRevision != 2 || got.Revision <= 1 || got.Level3 != "enforce" || got.Level4 != "off" || got.Note != in.Note || got.UpdatedBy == nil || *got.UpdatedBy != admin {
 		t.Fatalf("保存结果不对：%+v", got)
 	}
 	var n int64
@@ -74,7 +76,7 @@ func TestUpdateDefenseSettingsPG(t *testing.T) {
 	if err := e.row(ctx, `SELECT data::text FROM audit_events WHERE action = ?`, ActionDefenseSettingsUpdate).Scan(&data); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"revision": 2`, `"level3": "monitor"`, `"level3": "enforce"`, `"reason": "把 L3 也切到强制执行，观察一天"`} {
+	for _, want := range []string{`"revision": 2`, `"push_revision": ` + strconv.FormatInt(got.Revision, 10), `"level3": "monitor"`, `"level3": "enforce"`, `"reason": "把 L3 也切到强制执行，观察一天"`} {
 		if !contains(data, want) {
 			t.Fatalf("审计数据缺 %s：%s", want, data)
 		}
@@ -84,8 +86,8 @@ func TestUpdateDefenseSettingsPG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if same.Revision != 2 {
-		t.Fatalf("内容没变不该推进修订号，得 %d", same.Revision)
+	if same.Revision != got.Revision || same.RowRevision != 2 {
+		t.Fatalf("内容没变不该推进修订号，得 %+v", same)
 	}
 	if err := e.row(ctx, `SELECT count(*) FROM audit_events WHERE action = ?`, ActionDefenseSettingsUpdate).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("内容没变不该再写审计：%d %v", n, err)
@@ -93,8 +95,8 @@ func TestUpdateDefenseSettingsPG(t *testing.T) {
 
 	in.Level2 = "off"
 	third, err := svc.UpdateDefenseSettings(ctx, in)
-	if err != nil || third.Revision != 3 {
-		t.Fatalf("再改一次应是修订号 3：%+v %v", third, err)
+	if err != nil || third.RowRevision != 3 || third.Revision <= got.Revision {
+		t.Fatalf("再改一次应是第 3 版、下发修订号继续变大：%+v %v", third, err)
 	}
 }
 
@@ -134,7 +136,7 @@ func TestUpdateDefenseSettingsRequiresNotePG(t *testing.T) {
 			t.Fatalf("%s：原因不合法应 422 并指出 note：%v", name, err)
 		}
 	}
-	if got, _ := svc.DefenseSettings(ctx); got.Revision != 1 {
+	if got, _ := svc.DefenseSettings(ctx); got.RowRevision != 1 {
 		t.Fatalf("被拒的修改不该动库：%+v", got)
 	}
 
@@ -143,7 +145,7 @@ func TestUpdateDefenseSettingsRequiresNotePG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if utf8.RuneCountInString(got.Note) != 200 || strings.HasPrefix(got.Note, " ") || got.Revision != 2 {
+	if utf8.RuneCountInString(got.Note) != 200 || strings.HasPrefix(got.Note, " ") || got.RowRevision != 2 {
 		t.Fatalf("200 字应接受且去掉空白：%d %q", utf8.RuneCountInString(got.Note), got.Note)
 	}
 }

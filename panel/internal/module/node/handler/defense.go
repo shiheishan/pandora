@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -141,6 +142,10 @@ type defenseServerDTO struct {
 	BreakerTrips        int64     `json:"breaker_trips"`
 	RuleDrops           int64     `json:"rule_drops"`
 	WouldRuleDrop       int64     `json:"would_rule_drop"`
+	// Pools 是这台服务器上参与合并的节点池覆盖条数；>0 时 desired_* 是覆盖后的有效档位（不再是全局那一份）。
+	Pools         int64  `json:"pools"`
+	DesiredMode   string `json:"desired_mode"`
+	DesiredLevels string `json:"desired_levels"`
 }
 
 // defenseOverviewResponse 是 GET /v1/node-defense/overview 的响应；列表没有数据时是 []，不是 null。
@@ -247,7 +252,7 @@ func defenseOverviewFrom(v service.DefenseOverviewView) defenseOverviewResponse 
 		})
 	}
 	for _, sv := range v.Servers {
-		out.Servers = append(out.Servers, defenseServerDTO{
+		row := defenseServerDTO{
 			ServerID: sv.ServerID.String(), Name: sv.ServerName, ReportedAt: sv.ReportedAt.UTC(), Mode: sv.Mode, Tripped: sv.Tripped,
 			TrackedSources: sv.TrackedSources, ThrottledHandshakes: sv.ThrottledHandshakes, RefusedFallbacks: sv.RefusedFallbacks,
 			Tarpitted: sv.Tarpitted, UDPObserved: sv.UDPObserved, WouldDegrade: sv.WouldDegrade, WouldTarpit: sv.WouldTarpit,
@@ -255,7 +260,15 @@ func defenseOverviewFrom(v service.DefenseOverviewView) defenseOverviewResponse 
 			EffectiveLevels: sv.EffectiveLevels, AppliedRevision: sv.AppliedRevision,
 			RulesSeq: sv.RulesSeq, RulesActive: sv.RulesActive, RulesRejected: sv.RulesRejected,
 			BreakerTrips: sv.BreakerTrips, RuleDrops: sv.RuleDrops, WouldRuleDrop: sv.WouldRuleDrop,
-		})
+			DesiredMode:   v.Settings.Mode,
+			DesiredLevels: fmt.Sprintf("L2=%s,L3=%s,L4=%s,L5=%s", v.Settings.Level2, v.Settings.Level3, v.Settings.Level4, v.Settings.Level5),
+		}
+		if eff, ok := v.Effective[sv.ServerID]; ok {
+			row.Pools = eff.Pools
+			row.DesiredMode = eff.Mode
+			row.DesiredLevels = fmt.Sprintf("L2=%s,L3=%s,L4=%s,L5=%s", eff.Level2, eff.Level3, eff.Level4, eff.Level5)
+		}
+		out.Servers = append(out.Servers, row)
 	}
 	return out
 }

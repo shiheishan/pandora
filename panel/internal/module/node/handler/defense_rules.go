@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/aegispanel/aegis/internal/module/node/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -19,6 +20,10 @@ func (h *Handler) registerDefenseRules(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/node-defense/rules/:id/confirm", k.RequireAuth, k.RecentReauth, k.Idempotency("node_defense_rule_confirm"), h.confirmDefenseRule)
 	v1.DELETE("/node-defense/rules/:id", k.RequireAuth, k.RecentReauth, k.Idempotency("node_defense_rule_revoke"), h.revokeDefenseRule)
 	v1.PUT("/node-defense/policy", k.RequireAuth, k.RecentReauth, k.Idempotency("node_defense_policy_update"), h.updateDefensePolicy)
+	// 节点池覆盖：读要登录；写同全局开关（重新认证 + 防重试），原因必填
+	v1.GET("/node-defense/groups", k.RequireAuth, h.defenseGroups)
+	v1.PUT("/node-defense/groups", k.RequireAuth, k.RecentReauth, k.Idempotency("node_defense_group_settings"), h.putDefenseGroup)
+	v1.DELETE("/node-defense/groups/:pool_id", k.RequireAuth, k.RecentReauth, k.Idempotency("node_defense_group_settings_delete"), h.deleteDefenseGroup)
 }
 
 type ruleEvidenceDTO struct {
@@ -314,4 +319,102 @@ func (h *Handler) updateDefensePolicy(c *gin.Context) {
 	httpx.OK(c, defensePolicyDTO{
 		Key: p.Key, Mode: p.Mode, Revision: p.Revision, Note: p.Note, UpdatedAt: p.UpdatedAt, GateReasons: []string{},
 	})
+}
+
+// defenseGroupDTO 是一个节点池的开关覆盖；pool_name 来自节点池表，disabled 表示池已停用。
+type defenseGroupDTO struct {
+	PoolID    string    `json:"pool_id"`
+	PoolName  string    `json:"pool_name"`
+	Mode      string    `json:"mode"`
+	Level2    string    `json:"level2"`
+	Level3    string    `json:"level3"`
+	Level4    string    `json:"level4"`
+	Level5    string    `json:"level5"`
+	Revision  int64     `json:"revision"`
+	Note      string    `json:"note"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Disabled  bool      `json:"disabled"`
+}
+
+type defenseGroupsResponse struct {
+	Groups []defenseGroupDTO `json:"groups"`
+}
+
+// defenseGroupRequest 是写池覆盖的请求体：pool_id 与五项取值都必填，原因必填，多余字段 422。
+type defenseGroupRequest struct {
+	PoolID string `json:"pool_id"`
+	Mode   string `json:"mode"`
+	Level2 string `json:"level2"`
+	Level3 string `json:"level3"`
+	Level4 string `json:"level4"`
+	Level5 string `json:"level5"`
+	Note   string `json:"note"`
+}
+
+// defenseGroupDeleteRequest 是撤覆盖的请求体：只带原因。
+type defenseGroupDeleteRequest struct {
+	Note string `json:"note"`
+}
+
+func defenseGroupFrom(g service.DefenseGroupSettings) defenseGroupDTO {
+	return defenseGroupDTO{
+		PoolID: g.PoolID.String(), PoolName: g.PoolName, Mode: g.Mode, Level2: g.Level2, Level3: g.Level3, Level4: g.Level4, Level5: g.Level5,
+		Revision: g.Revision, Note: g.Note, UpdatedAt: g.UpdatedAt.UTC(), Disabled: g.Disabled,
+	}
+}
+
+// defenseGroups 返回全部节点池的开关覆盖（GET /v1/node-defense/groups；没有覆盖时 groups 是 []）。
+func (h *Handler) defenseGroups(c *gin.Context) {
+	groups, err := h.svc.DefenseGroupSettings(c.Request.Context())
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	out := defenseGroupsResponse{Groups: make([]defenseGroupDTO, 0, len(groups))}
+	for _, g := range groups {
+		out.Groups = append(out.Groups, defenseGroupFrom(g))
+	}
+	httpx.OK(c, out)
+}
+
+// putDefenseGroup 新增或修改一个池的覆盖（PUT /v1/node-defense/groups）。
+// 池的覆盖与全局开关一样影响真实流量，所以同样要重新认证、防重试、写原因。
+func (h *Handler) putDefenseGroup(c *gin.Context) {
+	var req defenseGroupRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	poolID, err := uuid.Parse(req.PoolID)
+	if err != nil {
+		httpx.Fail(c, errs.Invalid(map[string]string{"pool_id": "不是合法的节点池 ID"}))
+		return
+	}
+	g, err := h.svc.UpsertDefenseGroupSettings(c.Request.Context(), service.DefenseGroupInput{
+		PoolID: poolID, Mode: req.Mode, Level2: req.Level2, Level3: req.Level3, Level4: req.Level4, Level5: req.Level5, Note: req.Note,
+	})
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, defenseGroupFrom(g))
+}
+
+// deleteDefenseGroup 撤掉一个池的覆盖（DELETE /v1/node-defense/groups/:pool_id），原因必填。
+func (h *Handler) deleteDefenseGroup(c *gin.Context) {
+	poolID, err := uuid.Parse(c.Param("pool_id"))
+	if err != nil {
+		httpx.Fail(c, errs.New(errs.NotFound))
+		return
+	}
+	var req defenseGroupDeleteRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	if err := h.svc.DeleteDefenseGroupSettings(c.Request.Context(), poolID, req.Note); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.NoContent(c)
 }

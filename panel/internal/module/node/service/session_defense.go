@@ -13,8 +13,25 @@ import (
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 )
 
-// loadDefenseSettings 读当前开关；后端没实现 DefenseSettingsBackend 或读库失败时 ok 为 false。
-func (m *Sessions) loadDefenseSettings(ctx context.Context) (cur DefenseSettings, ok bool) {
+// DefenseSettingsForBackend 是 SessionBackend 的可选扩展（比 DefenseSettingsBackend 精确）：实现了才能按服务器取有效开关。
+// 一个面板管多台服务器，各池覆盖不同，所以下发的必须是「这台服务器」的有效开关，而不是全局那一份。
+type DefenseSettingsForBackend interface {
+	DefenseSettingsFor(ctx context.Context, serverID uuid.UUID) (DefenseSettings, error)
+}
+
+var _ DefenseSettingsForBackend = (*Service)(nil)
+
+// loadDefenseSettings 读一台服务器的有效开关；后端只实现旧的 DefenseSettingsBackend 时退回全局开关
+// （全局开关对没有覆盖的服务器就是有效开关）。读库失败时 ok 为 false，下一轮再试。
+func (m *Sessions) loadDefenseSettings(ctx context.Context, serverID uuid.UUID) (cur DefenseSettings, ok bool) {
+	if be, isBackend := m.b.(DefenseSettingsForBackend); isBackend {
+		cur, err := be.DefenseSettingsFor(ctx, serverID)
+		if err != nil {
+			plog.From(ctx).Warn("读取服务器防御开关失败，稍后重试", zap.String("server", serverID.String()), zap.Error(err))
+			return DefenseSettings{}, false
+		}
+		return cur, true
+	}
 	be, isBackend := m.b.(DefenseSettingsBackend)
 	if !isBackend {
 		return DefenseSettings{}, false
@@ -27,26 +44,33 @@ func (m *Sessions) loadDefenseSettings(ctx context.Context) (cur DefenseSettings
 	return cur, true
 }
 
-// pushDefenseFromBackend 给刚建好的会话发当前开关。
+// pushDefenseFromBackend 给刚建好的会话发这台服务器的有效开关。
 func (s *Session) pushDefenseFromBackend(ctx context.Context) {
 	if !s.defenseV1 {
 		return
 	}
-	if cur, ok := s.m.loadDefenseSettings(ctx); ok {
+	if cur, ok := s.m.loadDefenseSettings(ctx, s.serverID); ok {
 		s.pushDefense(cur)
 	}
 }
 
-// pushDefenseAll 给全部在线会话发当前开关（只发协商了 defense_v1 且修订号更新的）。
+// pushDefenseAll 给全部在线会话发各自服务器的有效开关（每台服务器读一次；只发协商了 defense_v1 且修订号更新的）。
 func (m *Sessions) pushDefenseAll(ctx context.Context, ids []uuid.UUID) {
-	cur, ok := m.loadDefenseSettings(ctx)
-	if !ok {
-		return
-	}
+	seen := make(map[uuid.UUID]DefenseSettings, len(ids))
 	for _, id := range ids {
-		if s := m.get(id); s != nil {
-			s.pushDefense(cur)
+		s := m.get(id)
+		if s == nil || !s.defenseV1 {
+			continue
 		}
+		cur, ok := seen[s.serverID]
+		if !ok {
+			var loaded bool
+			if cur, loaded = m.loadDefenseSettings(ctx, s.serverID); !loaded {
+				continue
+			}
+			seen[s.serverID] = cur
+		}
+		s.pushDefense(cur)
 	}
 }
 

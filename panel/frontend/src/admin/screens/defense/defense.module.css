@@ -104,6 +104,20 @@
   gap: 3px;
 }
 
+/* 覆盖行的操作按钮：窄屏时排在说明下面，不挤在一行 */
+.rowActions {
+  display: flex;
+  gap: var(--space-8);
+  flex-shrink: 0;
+}
+
+@media (max-width: 639px) {
+  .rowActions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
 .rowHead {
   display: flex;
   flex-wrap: wrap;
@@ -202,6 +216,20 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+/* 弹窗里一组「标签 + 三态开关」：Segmented 的 label 只是 aria-label，界面上不显示文字，所以外面补一行 */
+.field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+}
+
+.fieldLabel {
+  color: var(--text-2);
+  font-size: 13px;
 }
 
 .nowrap {

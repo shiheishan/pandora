@@ -2,13 +2,13 @@
 # 防御开关路径变异检查：每个变异体必须被测试杀死（出现 FAIL）。
 source /mnt/c/Users/AUAS/.zcode/workspace/draft-5a9ca4ce-8861-4f93-a173-8463fba52177/wsl-dev.sh
 survived=0
-run() { # name dir file pkgregex sedexpr
+run() { # name dir file pkgregex sedexpr [测试包，相对变异文件所在目录]
   local dir="$PANDORA_REPO/$2"
   cd "$dir" || exit 97
   cp "$3" /tmp/mut.bak
   sed -i "$5" "$3"
   if cmp -s "$3" /tmp/mut.bak; then echo "$1: NO-CHANGE (bad mutant)"; survived=$((survived+1)); return; fi
-  out=$(go test . -count=1 -run "$4" 2>&1 | grep -aE "^--- FAIL|^ok|^FAIL|build failed|\[build failed\]" | tr '\n' ' ' | cut -c1-200)
+  out=$(go test "${6:-.}" -count=1 -run "$4" 2>&1 | grep -aE "^--- FAIL|^ok|^FAIL|build failed|\[build failed\]" | tr '\n' ' ' | cut -c1-200)
   cp /tmp/mut.bak "$3"
   case "$out" in
     *"build failed"*) echo "BADBUILD $1 => $out"; survived=$((survived+1)) ;;
@@ -33,7 +33,7 @@ run node-ignores-negotiation pdnd/node defense_report.go "$N" 's/if !s.defenseNe
 #run node-applies-invalid pdnd/node defense_report.go "$N" '/ApplyPanelDefense(s.serverID/,$ s/if err != nil {/if false {/'
 
 # 面板：下发与保存
-P='TestDefenseSettings|TestUpdateDefenseSettings|TestDefenseOverview'
+P='TestDefenseSettings|TestUpdateDefenseSettings|TestDefenseOverview|TestDefenseGroup|TestEffectiveDefense'
 run push-ignores-revision panel/internal/module/node/service session_defense.go "$P" 's/if cur.Revision <= s.defenseSent {/if false {/'
 run push-ignores-negotiation panel/internal/module/node/service session_defense.go "$P" 's/if !s.defenseV1 {/if false {/'
 run push-not-recorded panel/internal/module/node/service session_defense.go "$P" 's/s.defenseSent = max(s.defenseSent, cur.Revision)/_ = cur/'
@@ -47,5 +47,18 @@ run note-length-bytes panel/internal/module/node/service defense_settings.go "$P
 run note-not-trimmed panel/internal/module/node/service defense_settings.go "$P" 's/note := strings.TrimSpace(in.Note)/note := in.Note + strings.TrimSpace("")/'
 run note-not-persisted panel/internal/module/node/service defense_settings.go "$P" 's/Level5: in.Level5, Note: note}/Level5: in.Level5, Note: ""}/'
 run note-missing-from-audit panel/internal/module/node/service defense_settings.go "$P" 's/"reason": note,//'
-run note-not-returned panel/internal/module/node/service defense_settings.go "$P" 's/Revision: r.Revision, Note: r.Note,/Revision: r.Revision,/'
+run note-not-returned panel/internal/module/node/service defense_settings.go "$P" 's/Note: r.Note, UpdatedAt: r.UpdatedAt.UTC()/UpdatedAt: r.UpdatedAt.UTC()/'
+# 面板：节点池覆盖（DEF-701-b）。合并与下发修订号的逻辑在 repo 的 SQL 里，测试在 service 包，所以第 6 个参数指过去。
+G='TestDefenseGroup|TestEffectiveDefense'
+S=panel/internal/module/node/service
+R=panel/internal/module/node/repo
+run g-merge-takes-highest $R defense_settings.go "$G" 's/const defenseUnrank = `CASE WHEN min(r) = 0 THEN/const defenseUnrank = `CASE WHEN max(r) = 0 THEN/' ../service
+run g-delete-doesnot-advance-push $R defense_settings.go "$G" 's/push_revision = nextval(.node_defense_settings_push_seq.),$/push_revision = push_revision,/' ../service
+run g-upsert-doesnot-bump-revision $R defense_settings.go "$G" 's/revision = g.revision + 1,/revision = 1,/' ../service
+run g-disabled-pool-accepted $R defense_settings.go "$G" 's/WHERE id = ? AND status <> .disabled./WHERE id = ?/' ../service
+run g-effective-ignores-pool-push $R defense_settings.go "$G" 's/GREATEST(base.push_revision, COALESCE((SELECT max(push_revision)/COALESCE((SELECT max(push_revision)/' ../service
+run g-note-not-required $S defense_settings.go "$G" 's/if note == "" {/if false {/' .
+run g-group-note-not-audited $S defense_settings.go "$G" 's/"reason":   note,/"reason":   "",/'
+run g-unchanged-bumps-revision $S defense_settings.go "$G" 's/if found \&\& cur.Mode == in.Mode/if found || cur.Mode == in.Mode/' .
+run g-delete-without-reason $S defense_settings.go "$G" 's/if note == "" {/if false {/' .
 echo "survivors/bad=$survived"

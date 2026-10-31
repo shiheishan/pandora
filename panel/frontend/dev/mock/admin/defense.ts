@@ -1,7 +1,8 @@
 import type { Json, MockContext, MockModule, MockResult } from '../types.ts'
 import { defenseExemptRoutes } from './defense-exempt.ts'
 import { defenseRulesRoutes, nodeRuleStats } from './defense-rules.ts'
-import { servers } from './nodes-infra.ts'
+import { pools, servers } from './nodes-infra.ts'
+import { poolIDsOfServer } from './nodes.ts'
 import { recordAdminAudit } from './security.ts'
 
 // ---------------------------------------------------------------------------
@@ -49,6 +50,95 @@ async function putSettings(ctx: MockContext): Promise<MockResult> {
   Object.assign(settings, next, { revision: settings.revision + 1, note, updated_at: new Date().toISOString() })
   recordAdminAudit(ctx, { action: 'node.defense_settings.update', resource_type: 'node_defense', resource_id: null, reason: note })
   return { status: 200, body: { ...settings } }
+}
+
+// ---------------------------------------------------------------------------
+// 按节点池覆盖（镜像 node/handler/defense_rules.go 的 groups 路由与 service 的合并规则）
+// ---------------------------------------------------------------------------
+interface GroupRow {
+  pool_id: string
+  mode: Mode
+  level2: Mode
+  level3: Mode
+  level4: Mode
+  level5: Mode
+  revision: number
+  note: string
+  updated_at: string
+}
+
+/** 种子：灰度池单独降一档（L3 关闭），其余池跟随全局 */
+const groupRows: GroupRow[] = []
+const findPool = (id: string) => pools.find((p) => p.id === id)
+const groupDTO = (g: GroupRow) => ({
+  ...g,
+  pool_name: findPool(g.pool_id)?.name ?? '未知节点池',
+  disabled: findPool(g.pool_id)?.status === 'disabled',
+})
+
+/** 与 Go 的逐级取最保守一致 */
+const mergeModes = (...ms: Mode[]): Mode => ms.reduce((a, b) => lower(a, b))
+
+/** 一台服务器的有效开关：全局与它挂着的各池覆盖逐级取最保守；pushRevision 取最大 */
+function effectiveFor(serverId: string) {
+  const ps = pools.filter((p) => poolIDsOfServer(serverId).includes(p.id))
+  const rows = groupRows.filter((g) => ps.some((p) => p.id === g.pool_id))
+  if (rows.length === 0) return { mode: settings.mode, level2: settings.level2, level3: settings.level3, level4: settings.level4, level5: settings.level5, pools: 0, revision: settings.revision }
+  return {
+    mode: mergeModes(settings.mode, ...rows.map((r) => r.mode)),
+    level2: mergeModes(settings.level2, ...rows.map((r) => r.level2)),
+    level3: mergeModes(settings.level3, ...rows.map((r) => r.level3)),
+    level4: mergeModes(settings.level4, ...rows.map((r) => r.level4)),
+    level5: mergeModes(settings.level5, ...rows.map((r) => r.level5)),
+    pools: rows.length,
+    revision: settings.revision,
+  }
+}
+
+function putGroup(ctx: MockContext): MockResult | Promise<MockResult> {
+  return (async () => {
+    const body = await ctx.body()
+    if (!body) return err(400, 'bad_request', '请求体不是合法 JSON')
+    const allowed = ['pool_id', 'mode', 'level2', 'level3', 'level4', 'level5', 'note']
+    const unknown = Object.keys(body).find((k) => !allowed.includes(k))
+    if (unknown) return err(400, 'bad_request', `未知字段 ${unknown}`)
+    const fields: Record<string, string> = {}
+    const poolId = typeof body.pool_id === 'string' ? body.pool_id : ''
+    const p = findPool(poolId)
+    if (!p || p.status === 'disabled') fields.pool_id = '节点池不存在或已停用'
+    for (const f of FIELDS) if (!(MODES as readonly unknown[]).includes(body[f])) fields[f] = '取值只能是 off、monitor 或 enforce'
+    const note = typeof body.note === 'string' ? body.note.trim() : ''
+    if (note === '') fields.note = '必填：写明为什么改（会进审计）'
+    else if ([...note].length > NOTE_MAX) fields.note = `原因最多 ${NOTE_MAX} 字`
+    if (Object.keys(fields).length > 0) return err(422, 'validation_failed', '请求参数不合法', fields)
+    const next = Object.fromEntries(FIELDS.map((f) => [f, body[f] as Mode])) as Pick<GroupRow, (typeof FIELDS)[number]>
+    const cur = groupRows.find((g) => g.pool_id === poolId)
+    if (cur && FIELDS.every((f) => cur[f] === next[f])) return { status: 200, body: groupDTO(cur) }
+    if (cur) {
+      Object.assign(cur, next, { revision: cur.revision + 1, note, updated_at: new Date().toISOString() })
+      recordAdminAudit(ctx, { action: 'node.defense_group_settings.update', resource_type: 'node_defense_group', resource_id: null, reason: note })
+      return { status: 200, body: groupDTO(cur) }
+    }
+    const row: GroupRow = { pool_id: poolId, ...next, revision: 1, note, updated_at: new Date().toISOString() }
+    groupRows.push(row)
+    recordAdminAudit(ctx, { action: 'node.defense_group_settings.update', resource_type: 'node_defense_group', resource_id: null, reason: note })
+    return { status: 200, body: groupDTO(row) }
+  })()
+}
+
+function deleteGroup(ctx: MockContext): MockResult | Promise<MockResult> {
+  return (async () => {
+    const body = await ctx.body()
+    if (!body) return err(400, 'bad_request', '请求体不是合法 JSON')
+    const note = typeof body.note === 'string' ? body.note.trim() : ''
+    if (note === '') return err(422, 'validation_failed', '请求参数不合法', { note: '必填：写明为什么改（会进审计）' })
+    if ([...note].length > NOTE_MAX) return err(422, 'validation_failed', '请求参数不合法', { note: `原因最多 ${NOTE_MAX} 字` })
+    const i = groupRows.findIndex((g) => g.pool_id === ctx.params.pool_id)
+    if (i < 0) return err(404, 'not_found', '没有这个池的覆盖')
+    groupRows.splice(i, 1)
+    recordAdminAudit(ctx, { action: 'node.defense_group_settings.delete', resource_type: 'node_defense_group', resource_id: null, reason: note })
+    return { status: 204 }
+  })()
 }
 
 // ---------------------------------------------------------------------------
@@ -191,17 +281,25 @@ function serverRows(now: number) {
     panics: 0,
     dropped_buckets: 0,
   })
-  return servers.slice(0, 4).map((s, i) => {
-    const base = { server_id: s.id, name: s.name, tripped: false, ...stat(i), ...nodeRuleStats(i) }
+  const covered = servers.filter((s) => effectiveFor(s.id).pools > 0)
+  const picked = [...servers.slice(0, 4), ...covered].filter((s, i, all) => all.findIndex((x) => x.id === s.id) === i).slice(0, 6)
+  return picked.map((s, i) => {
+    const eff0 = effectiveFor(s.id)
+    const desired = {
+      pools: eff0.pools,
+      desired_mode: eff0.mode,
+      desired_levels: `L2=${eff0.level2},L3=${eff0.level3},L4=${eff0.level4},L5=${eff0.level5}`,
+    }
+    const base = { server_id: s.id, name: s.name, tripped: false, ...stat(i), ...nodeRuleStats(i), ...desired }
     switch (i) {
       case 0:
-        return { ...base, reported_at: new Date(now - 90_000).toISOString(), mode: settings.mode, effective_levels: eff(), applied_revision: settings.revision }
+        return { ...base, reported_at: new Date(now - 90_000).toISOString(), mode: eff0.mode, effective_levels: eff(), applied_revision: settings.revision }
       case 1: // 本地 defense.json 把 L2 压成仅观察
-        return { ...base, reported_at: new Date(now - 140_000).toISOString(), mode: settings.mode, effective_levels: eff({ level2: 'monitor' }), applied_revision: settings.revision }
+        return { ...base, reported_at: new Date(now - 140_000).toISOString(), mode: eff0.mode, effective_levels: eff({ level2: 'monitor' }), applied_revision: settings.revision }
       case 2: // 失联
         return { ...base, reported_at: new Date(now - 40 * 60_000).toISOString(), mode: 'enforce', effective_levels: '', applied_revision: 0 }
       default: // 落后一版（首版时和面板一致）
-        return { ...base, reported_at: new Date(now - 200_000).toISOString(), mode: settings.mode, effective_levels: eff(), applied_revision: Math.max(1, settings.revision - 1) }
+        return { ...base, reported_at: new Date(now - 200_000).toISOString(), mode: eff0.mode, effective_levels: eff(), applied_revision: Math.max(1, settings.revision - 1) }
     }
   })
 }
@@ -217,6 +315,15 @@ export const defense: MockModule = {
     'PUT /v1/node-defense/settings': async (ctx) => {
       if (!ctx.requireReauth()) return
       await ctx.idempotent('node_defense_settings', () => putSettings(ctx))
+    },
+    'GET /v1/node-defense/groups': (ctx) => ctx.send(200, { groups: groupRows.map(groupDTO) } as Json),
+    'PUT /v1/node-defense/groups': async (ctx) => {
+      if (!ctx.requireReauth()) return
+      await ctx.idempotent('node_defense_group_settings', () => putGroup(ctx))
+    },
+    'DELETE /v1/node-defense/groups/:pool_id': async (ctx) => {
+      if (!ctx.requireReauth()) return
+      await ctx.idempotent('node_defense_group_settings_delete', () => deleteGroup(ctx))
     },
     ...defenseExemptRoutes,
     ...defenseRulesRoutes,

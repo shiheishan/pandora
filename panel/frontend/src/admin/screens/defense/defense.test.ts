@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { evidenceLine, riskText, riskTone, sortedEvidence, asnLine, barSpanHours, buildSettingsBody, changeLines, classTitle, evidenceText, intelNote, kindText, kindTone, listsNote, effectiveMode, formOf, hourBars, levelLabel, NOTE_MAX, parseEffective, scenarioLabel, serverSync, STALE_MS, weakens, type SettingsForm } from './logic'
+import { evidenceLine, riskText, riskTone, sortedEvidence, asnLine, barSpanHours, buildGroupBody, buildGroupDelete, buildSettingsBody, changeLines, classTitle, evidenceText, intelNote, kindText, kindTone, listsNote, effectiveMode, formOf, hourBars, levelLabel, NOTE_MAX, parseEffective, scenarioLabel, serverSync, STALE_MS, weakens, desiredFor, groupSummary, type SettingsForm } from './logic'
 import type { DefenseIntel, DefenseList, DefenseServer, DefenseSettings, SourceClass, SourceRisk } from './schemas'
 
 const NOW = new Date('2026-10-30T12:00:00Z')
@@ -31,6 +31,9 @@ const server = (over: Partial<DefenseServer> = {}): DefenseServer => ({
   breaker_trips: 0,
   rule_drops: 0,
   would_rule_drop: 0,
+  pools: 0,
+  desired_mode: 'enforce',
+  desired_levels: 'L2=enforce,L3=monitor,L4=monitor,L5=monitor',
   ...over,
 })
 
@@ -98,11 +101,49 @@ describe('serverSync', () => {
   })
   it('does not call a level capped just because the master switch already lowers it', () => {
     const off = { ...desired, mode: 'off' as const }
-    expect(serverSync(server({ effective_levels: 'L2=off,L3=off,L4=off,L5=off' }), off, NOW).kind).toBe('synced')
+    // desired_* 也要跟着改：面板要求是按服务器算的（带节点池覆盖时与全局不同）
+    const srv = server({ effective_levels: 'L2=off,L3=off,L4=off,L5=off', desired_mode: 'off', desired_levels: 'L2=enforce,L3=monitor,L4=monitor,L5=monitor' })
+    expect(serverSync(srv, off, NOW).kind).toBe('synced')
   })
   it('is stale after 15 minutes without a report, whatever else is true', () => {
     expect(serverSync(server({ reported_at: ago(STALE_MS + 1000) }), desired, NOW).kind).toBe('stale')
     expect(serverSync(server({ reported_at: ago(STALE_MS - 1000) }), desired, NOW).kind).toBe('synced')
+  })
+  it('uses the per-server desired levels when a node pool overrides them', () => {
+    // 池把 L3 关掉：节点实际 L3=off 就是正确结果，不算「本地压低」
+    const srv = server({ effective_levels: 'L2=enforce,L3=off,L4=monitor,L5=monitor', desired_mode: 'enforce', desired_levels: 'L2=enforce,L3=off,L4=monitor,L5=monitor', pools: 1 })
+    const v = serverSync(srv, desired, NOW)
+    expect(v.kind).toBe('synced')
+    expect(v.detail).toContain('节点池覆盖')
+  })
+  it('reads the desired mode from the server report, not the global switch', () => {
+    const d = desiredFor(server({ desired_mode: 'monitor', desired_levels: 'L2=monitor,L3=off,L4=monitor,L5=monitor', pools: 2 }), desired)
+    expect(d.mode).toBe('monitor')
+    expect(d.levels).toMatchObject({ mode: 'monitor', level2: 'monitor', level3: 'off', level4: 'monitor', level5: 'monitor' })
+  })
+})
+
+describe('group overrides', () => {
+  const base = { pool_id: 'p1', form: formOf(desired), note: ' 先观察 ' }
+  it('needs a pool and a reason', () => {
+    expect(buildGroupBody({ ...base, pool_id: '' })).toMatchObject({ ok: false, errors: { pool_id: expect.any(String) } })
+    expect(buildGroupBody({ ...base, note: '  ' })).toMatchObject({ ok: false, errors: { note: expect.any(String) } })
+    expect(buildGroupBody({ ...base, note: '改'.repeat(NOTE_MAX + 1) })).toMatchObject({ ok: false, errors: { note: `原因最多 ${NOTE_MAX} 字` } })
+  })
+  it('carries all five levels and the trimmed reason', () => {
+    expect(buildGroupBody(base)).toEqual({
+      ok: true,
+      body: { pool_id: 'p1', mode: 'enforce', level2: 'enforce', level3: 'monitor', level4: 'monitor', level5: 'monitor', note: '先观察' },
+    })
+  })
+  it('needs a reason to remove an override', () => {
+    expect(buildGroupDelete('')).toMatchObject({ ok: false })
+    expect(buildGroupDelete(' 撤掉 ')).toEqual({ ok: true, body: { note: '撤掉' } })
+  })
+  it('summarises how a pool differs from the global switch', () => {
+    const g = { pool_id: 'p1', pool_name: '灰度池', mode: 'monitor' as const, level2: 'monitor' as const, level3: 'off' as const, level4: 'monitor' as const, level5: 'monitor' as const, revision: 1, note: '', updated_at: ago(0), disabled: false }
+    expect(groupSummary(g, desired)).toBe('总开关 强制执行 → 仅观察；L2 降级 强制执行 → 仅观察；L3 拖延 仅观察 → 关闭')
+    expect(groupSummary({ ...g, ...formOf(desired) }, desired)).toBe('与全局开关相同')
   })
 })
 

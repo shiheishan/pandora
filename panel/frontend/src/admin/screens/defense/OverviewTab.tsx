@@ -237,6 +237,21 @@ function ServerTable({ rows, settings }: { rows: DefenseServer[]; settings: Defe
       },
     },
     { key: 'mode', header: '总开关', render: (r) => (r.tripped ? <Tag tone="danger">已熔断</Tag> : nodeModeLabel(r.mode)) },
+    {
+      key: 'desired',
+      header: '面板要求',
+      hideOnMobile: true,
+      render: (r) => (
+        <span className={css.net}>
+          <span>{nodeModeLabel(r.desired_mode)}</span>
+          {r.pools > 0 && (
+            <Tag tone="info" title="这台服务器上挂着设了覆盖的节点池，每一级取最保守的一档">
+              节点池覆盖 {r.pools}
+            </Tag>
+          )}
+        </span>
+      ),
+    },
     { key: 'levels', header: '各级实际', hideOnMobile: true, render: (r) => effectiveText(r.effective_levels) },
     { key: 'tracked', header: '跟踪来源', align: 'right', hideOnMobile: true, mono: true, render: (r) => formatCount(r.tracked_sources) },
     { key: 'act', header: '已处置', align: 'right', hideOnMobile: true, mono: true, render: (r) => formatCount(r.throttled_handshakes + r.refused_fallbacks + r.tarpitted) },

@@ -1,6 +1,6 @@
 import { formatCount, relativeTime } from '../../../core/format'
 import type { TagTone } from '../../../ui'
-import { DEFENSE_MODES, type DefenseHour, type DefenseIntel, type DefenseList, type DefenseMode, type DefenseServer, type DefenseSettings, type NetworkKind, type RiskBand, type RiskEvidence, type SourceClass, type SourceRisk } from './schemas'
+import { DEFENSE_MODES, type DefenseGroup, type DefenseHour, type DefenseIntel, type DefenseList, type DefenseMode, type DefenseServer, type DefenseSettings, type NetworkKind, type RiskBand, type RiskEvidence, type SourceClass, type SourceRisk } from './schemas'
 
 // ---------------------------------------------------------------------------
 // 开关
@@ -37,6 +37,8 @@ export interface SettingsForm {
   level4: DefenseMode
   level5: DefenseMode
 }
+
+export type DefenseForm = SettingsForm
 
 export const formOf = (s: DefenseSettings): SettingsForm => ({ mode: s.mode, level2: s.level2, level3: s.level3, level4: s.level4, level5: s.level5 })
 
@@ -107,17 +109,37 @@ export function parseEffective(raw: string): Partial<Record<LevelDef['code'], De
   return out
 }
 
+/** 这台服务器实际该按哪一档运行：有节点池覆盖时用覆盖后的档位（desired_*），否则用全局开关 */
+export function desiredFor(server: DefenseServer, global: DefenseSettings): { mode: DefenseMode; levels: DefenseForm; revision: number } {
+  const mode = (DEFENSE_MODES as readonly string[]).includes(server.desired_mode) ? (server.desired_mode as DefenseMode) : global.mode
+  const parsed = parseEffective(server.desired_levels)
+  const levels: DefenseForm = {
+    mode,
+    level2: parsed.L2 ?? global.level2,
+    level3: parsed.L3 ?? global.level3,
+    level4: parsed.L4 ?? global.level4,
+    level5: parsed.L5 ?? global.level5,
+  }
+  return { mode, levels, revision: global.revision }
+}
+
 export function serverSync(server: DefenseServer, desired: DefenseSettings, now: Date): SyncView {
   const age = now.getTime() - new Date(server.reported_at).getTime()
   if (age > STALE_MS) return { kind: 'stale', label: '失联', tone: 'warn', detail: '节点超过 15 分钟没有上报，显示的是它最后一次的状态。' }
+  const want = desiredFor(server, desired)
   if (server.applied_revision === 0) {
     return { kind: 'unknown', label: '未应用', tone: 'neutral', detail: '节点还没有应用过面板下发的开关（节点版本较旧，或刚连上）；按它本地的 defense.json 运行。' }
   }
-  if (server.applied_revision < desired.revision) {
-    return { kind: 'pending', label: '待应用', tone: 'info', detail: `面板开关是第 ${desired.revision} 版，节点停在第 ${server.applied_revision} 版；它在线时会很快跟上。` }
+  if (server.applied_revision < want.revision) {
+    return {
+      kind: 'pending',
+      label: '待应用',
+      tone: 'info',
+      detail: `面板这台的开关是第 ${want.revision} 版${server.pools > 0 ? `（含 ${server.pools} 个节点池覆盖）` : ''}，节点停在第 ${server.applied_revision} 版；它在线时会很快跟上。`,
+    }
   }
   const eff = parseEffective(server.effective_levels)
-  const form = formOf(desired)
+  const form = want.levels
   const diff = LEVELS.filter((l) => eff[l.code] !== undefined && eff[l.code] !== effectiveMode(form, l.key))
   if (diff.length > 0) {
     return {
@@ -127,7 +149,12 @@ export function serverSync(server: DefenseServer, desired: DefenseSettings, now:
       detail: `节点本地配置限制了这几级：${diff.map((l) => `${l.name}（实际${MODE_LABEL[eff[l.code]!]}）`).join('、')}。本地总开关关闭永远优先于面板。`,
     }
   }
-  return { kind: 'synced', label: '已同步', tone: 'ok', detail: `节点已应用第 ${server.applied_revision} 版开关。` }
+  return {
+    kind: 'synced',
+    label: '已同步',
+    tone: 'ok',
+    detail: `节点已应用第 ${server.applied_revision} 版开关${server.pools > 0 ? `（含 ${server.pools} 个节点池覆盖）` : ''}。`,
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -357,4 +384,43 @@ export function evidenceLine(e: RiskEvidence): string {
 export function sortedEvidence(r: SourceRisk): RiskEvidence[] {
   const rank = (e: RiskEvidence) => (e.points > 0 ? 0 : e.points < 0 ? 1 : 2)
   return [...r.evidence].sort((a, b) => rank(a) - rank(b) || Math.abs(b.points) - Math.abs(a.points) || a.code.localeCompare(b.code))
+}
+
+// ---------------------------------------------------------------------------
+// 节点池覆盖（DEF-701「按节点组开关」）
+// ---------------------------------------------------------------------------
+export interface GroupForm {
+  pool_id: string
+  form: SettingsForm
+  note: string
+}
+
+export type BuiltGroup = { ok: true; body: Record<string, string> } | { ok: false; errors: Record<string, string> }
+
+/** 写池覆盖：池与五档都要给，原因必填；服务端同口径校验 */
+export function buildGroupBody(f: GroupForm): BuiltGroup {
+  const errors: Record<string, string> = {}
+  if (f.pool_id === '') errors.pool_id = '必填：选一个节点池'
+  const note = f.note.trim()
+  if (note === '') errors.note = '必填：写明为什么改（会进审计）'
+  else if ([...note].length > NOTE_MAX) errors.note = `原因最多 ${NOTE_MAX} 字`
+  if (Object.keys(errors).length > 0) return { ok: false, errors }
+  const { mode, level2, level3, level4, level5 } = f.form
+  return { ok: true, body: { pool_id: f.pool_id, mode, level2, level3, level4, level5, note } }
+}
+
+/** 撤覆盖只要原因 */
+export function buildGroupDelete(note: string): { ok: true; body: { note: string } } | { ok: false; errors: Record<string, string> } {
+  const t = note.trim()
+  if (t === '') return { ok: false, errors: { note: '必填：写明为什么改（会进审计）' } }
+  if ([...t].length > NOTE_MAX) return { ok: false, errors: { note: `原因最多 ${NOTE_MAX} 字` } }
+  return { ok: true, body: { note: t } }
+}
+
+/** 池覆盖相对全局的差异，一句话说清「这个池为什么不一样」 */
+export function groupSummary(g: DefenseGroup, global: DefenseSettings): string {
+  const parts: string[] = []
+  if (g.mode !== global.mode) parts.push(`总开关 ${MODE_LABEL[global.mode]} → ${MODE_LABEL[g.mode]}`)
+  for (const l of LEVELS) if (g[l.key] !== global[l.key]) parts.push(`${l.name} ${MODE_LABEL[global[l.key]]} → ${MODE_LABEL[g[l.key]]}`)
+  return parts.length === 0 ? '与全局开关相同' : parts.join('；')
 }

@@ -1,7 +1,7 @@
 import type { Server } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { MOCK_ACCOUNTS } from '../dev/mock-api'
-import { overviewResponse, settingsResponse } from '../src/admin/screens/defense/schemas'
+import { groupSchema, groupsResponse, overviewResponse, settingsResponse } from '../src/admin/screens/defense/schemas'
 import { bearer, close, loginAs, mockFetch, serve } from './mock-helpers'
 
 describe('mock api · admin node defense', () => {
@@ -116,5 +116,42 @@ describe('mock api · admin node defense', () => {
     const audit = (await json(await call('GET', '/v1/audit?action=node.defense_settings.update'))) as { events: Array<{ action: string; resource_type: string; reason: string | null }> }
     expect(audit.events[0]).toMatchObject({ action: 'node.defense_settings.update', resource_type: 'node_defense', reason: '例行核对' })
     await call('PUT', '/v1/node-defense/settings', full, 'd-9')
+  })
+
+  it('overrides the switch per node pool, needs a reason, and merges conservatively', async () => {
+    const pools = (await json(await call('GET', '/v1/node-pools'))) as { pools: Array<{ id: string; name: string; status: string; nodes: number }> }
+    const withNodes = pools.pools.find((p) => p.nodes > 0)!
+    expect(withNodes).toBeTruthy()
+    expect(groupsResponse.parse(await json(await call('GET', '/v1/node-defense/groups'))).groups).toEqual([])
+
+    // 没写原因 422
+    const noNote = Object.fromEntries(Object.entries(full).filter(([k]) => k !== 'note'))
+    expect(await json(await call('PUT', '/v1/node-defense/groups', { pool_id: withNodes.id, ...noNote }, 'g-1'))).toMatchObject({
+      error: { code: 'validation_failed', fields: { note: expect.any(String) } },
+    })
+    // 池不存在 422
+    expect((await call('PUT', '/v1/node-defense/groups', { pool_id: 'nope', ...full, note: 'x' }, 'g-1b')).status).toBe(422)
+
+    const saved = groupSchema.parse(await json(await call('PUT', '/v1/node-defense/groups', { pool_id: withNodes.id, ...full, mode: 'monitor', level3: 'off', note: ' 池里先观察 ' }, 'g-2')))
+    expect(saved).toMatchObject({ pool_name: withNodes.name, mode: 'monitor', level3: 'off', revision: 1, note: '池里先观察', disabled: false })
+
+    // 没变化不推进版号
+    expect(groupSchema.parse(await json(await call('PUT', '/v1/node-defense/groups', { pool_id: withNodes.id, ...full, mode: 'monitor', level3: 'off', note: '再点一次' }, 'g-3'))).revision).toBe(1)
+
+    // 总览里挂着这个池的服务器：面板要求跟着池走，并标出覆盖条数
+    const o = overviewResponse.parse(await json(await call('GET', '/v1/node-defense/overview')))
+    const covered = o.servers.filter((s) => s.pools > 0)
+    expect(covered.length).toBeGreaterThan(0)
+    for (const s of covered) expect(s.desired_levels).toContain('L3=off')
+
+    // 撤掉要原因；撤掉后总览回到全局
+    expect((await call('DELETE', `/v1/node-defense/groups/${withNodes.id}`, {}, 'g-4')).status).toBe(422)
+    expect((await call('DELETE', `/v1/node-defense/groups/${withNodes.id}`, { note: ' 不再单独设 ' }, 'g-5')).status).toBe(204)
+    expect((await call('DELETE', `/v1/node-defense/groups/${withNodes.id}`, { note: '再删' }, 'g-6')).status).toBe(404)
+    const after = overviewResponse.parse(await json(await call('GET', '/v1/node-defense/overview')))
+    expect(after.servers.every((s) => s.pools === 0)).toBe(true)
+
+    const audit = (await json(await call('GET', '/v1/audit?action=node.defense_group_settings.update'))) as { events: Array<{ reason: string | null }> }
+    expect(audit.events[0]?.reason).toBe('池里先观察')
   })
 })

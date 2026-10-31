@@ -341,6 +341,10 @@ function deliverable(n: Node): boolean {
 /** 套餐页 GET v1/plans/{id}/pools 的 deliverable_nodes：池里节点自身可下发的个数 */
 export const deliverableNodesInPool = (poolId: string): number => store.filter((n) => n.pool_id === poolId && deliverable(n)).length
 
+/** 防御开关的节点池覆盖要按服务器算有效档位：这台服务器上有哪些池的节点（与 Go 按 nodes.pool_id 合并同口径） */
+export const poolIDsOfServer = (serverId: string): string[] =>
+  [...new Set(store.filter((n) => !n.deleted && n.server_id === serverId && n.pool_id !== null).map((n) => n.pool_id as string))]
+
 /** 后台节点列表的 delivered_to_users / delivery_note：按 Go nodeDeliveryVerdict 顺序判定 */
 function deliveryOf(n: Node): { delivered: boolean; note: string } {
   // 删服务器时退役的节点也没有服务器，但已不能再绑，照「未在役」说（同 Go nodeDeliveryVerdict）
