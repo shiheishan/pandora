@@ -3,8 +3,8 @@
   "rules": "Only the passes field may be edited after creation. Set true only after the steps were actually run and their output read. Never delete, reword or reorder items.",
   "check": "WSL: pdnd `go test ./... -race -short` (kernel is slow, ~200s); panel `go test ./internal/module/node/... ./internal/module/identity/...`; real-client gate: subscription-e2e + livecheck",
   "features": [
-    {"id": "DEF-001", "phase": "P0", "title": "Threat model, invariants I1-I11 and level ladder written and reviewed", "steps": ["DESIGN.md sections 1-3 exist", "each invariant maps to a named test id in progress.md"], "passes": false},
-    {"id": "DEF-002", "phase": "P0", "title": "Decisions recorded: ASN data source, rule bundle signing key, root helper vs capabilities", "steps": ["docs/node-defense/ADR-*.md for each decision, with the measurement that justified it"], "passes": false},
+    {"id": "DEF-001", "phase": "P0", "title": "Threat model, invariants I1-I11 and level ladder written and reviewed", "steps": ["DESIGN.md sections 1-3 exist", "each invariant maps to a named test id in progress.md"], "passes": true},
+    {"id": "DEF-002", "phase": "P0", "title": "Decisions recorded: ASN data source, rule bundle signing key, root helper vs capabilities", "steps": ["docs/node-defense/ADR-*.md for each decision, with the measurement that justified it"], "passes": true},
     {"id": "DEF-003", "phase": "P0", "title": "Safety harness: kill switch (local defense.mode=off), fail-open wrapper, panic injection test helper", "steps": ["with mode=off no defense code path runs (test)", "injected panic in any defense component leaves connection handling intact (test)", "mutation: remove recover -> test red"], "passes": true},
 
     {"id": "DEF-101", "phase": "P1", "title": "Typed Signal model + scenario catalog emitted by every TCP adapter (reality_reject, tls_garbage, auth_fail_*, replay_hit, fallback_abuse, slow_handshake, multi_port)", "steps": ["each scenario has a unit test that triggers it through the real adapter", "UDP adapters emit observation-only signals tagged non-bannable (I10)"], "passes": true},

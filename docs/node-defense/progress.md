@@ -323,3 +323,39 @@
 - 新增永久守卫：`panel/frontend/tests/xss-sinks.test.ts`（8 条：注入点白名单、危险 API、`href`/`src` 拼接、localStorage 白名单与取值、`document.cookie`）、`TestTelegramSendMessageRequest` 加「不带 parse_mode、载荷原样纯文本」断言、mock 里一张带真实载荷的工单与 `fe-env/shot-xss.cjs` 真实渲染脚本。
 - 真实渲染：浅深色 × 桌面窄屏，载荷在列表标题与详情正文里都是文字，页面里 `img[onerror]` 与 `img[src=x]` 都是 0，`document.cookie` 为空，localStorage 只有 `pandora-admin-session="1"` 与空闲时间戳，无页面错误。
 - 仍然缺：没有用户上传入口（头像 / 附件），所以上传类注入面不存在；第三方人机验证脚本被投毒时 CSP 只能限制其外连；部署后要做一次外部扫描（归入 DEF-801 / DEF-805）。
+
+## 2026-10-31 P0 补齐：DEF-001 不变量 → 测试映射，I1 端到端证据
+做了什么
+- 补了 DESIGN 第 1 节要求、之前一直缺的两样：① I1–I11 每条不变量对应的测试编号（下表，每一条都用 `grep "func <测试名>("` 核过存在）；② I1 的端到端用例——之前只有「拖延会跳过认证来源」这样的单元证据，没有「enforce 下对已建立会话施加全部处置、会话不断」。
+- 新增 `pdnd/kernel/defense_invariant_test.go`：`TestAuthenticatedSessionSurvivesAllEnforceActions`（单元级：认证来源在全部 enforce + L4/L5 规则 + 灰名单下，握手并发、回落限流、拖延、规则丢弃、内核层 never-block 逐项都不受）、`TestAuthenticatedSessionSurvivesEnforceThroughRealInbound`（真实 Trojan TLS 入站：认证后保持连接，灌满敌意信号并开满 enforce，连接继续收发字节）。
+- 敏感度验证（变异必须在测试里变红，验证完已还原）：把 `acquireHandshake` 的 `!e.good(now)` 改成 `true` → 第 128 条被限而失败；`acquireFallback` 同样改 → 第 32 条被拒而失败；`markGood` 的 7 天 TTL 改成 `now` → 规则丢弃断言先红。首轮写的两个变异没杀死是**测试覆盖不足**而非代码问题：原来只越过降级上限（4 / 2），没越过正常上限（128 / 32），已改成越过后再验。
+
+### I1–I11 → 测试
+| 不变量 | 测试 |
+|---|---|
+| I1 已认证会话永不被中断 | `TestAuthenticatedSessionSurvivesAllEnforceActions`、`TestAuthenticatedSessionSurvivesEnforceThroughRealInbound`、`TestSourceGuardGoodSourceExempt`、`TestSourceGuardTarpitSkipsAuthenticatedSource` |
+| I2 故障退化成没有防御 | `TestSourceGuardFailOpenOnPanic`、`TestDenyBySourceRulesNeverPanics`、`TestRunAcceptLoopSurvivesHandlerPanic`、`TestFirewallBridgeSurvivesPanics` |
+| I3 规则是数据且不可信地校验 | `TestEncodeRejectsBadBundles`（含未知 op）、`TestDecodeStrictness`、`TestDecodeMoreStrictness`、`FuzzDecode`、`FuzzDecodeSealed`、`TestSignVerify` |
+| I4 断路器 | `TestBreaker`、`TestRulesBreakerProtectsAuthenticatedSources`、`TestBreakerIgnoresExpiredGoodSources`、`TestBreakerIgnoresGrey` |
+| I5 三级开关且本机能强制 off | `TestPanelDefenseOverridesLevelsButNotLocalCap`、`TestDeliveredConfigNumericFieldsAccepted`、`TestFirewallRulesModeMapping` |
+| I6 一切封禁自动过期 | `TestTableEntriesSkipsExpiredAndReturnsCopies`、`TestGreyRoundTripAndValidation`（TTL 上限） |
+| I7 可解释、可审计 | `TestCreateDefenseRuleValidationAndAuditPG`、`TestPolicyEnforceGateAndAuditPG`、`TestCreateExemptionValidationAndAuditPG`、`TestGreylistPolicyUpdateAuditsAndValidatesPG` |
+| I8 资源有界、热路径零分配 | `TestDenyBySourceRulesAllocations`、`TestGreylistLookupAllocatesNothing`、`TestSourceGuardMemoryBounded`、`TestDefenseWindowBounded`、`TestTableCap` |
+| I9 隐私最小化 | `TestIngestDefenseStoresAndMergesPG`（来源按设备键规整、只落场景/计数）、`TestIngestDefenseRejectsInvalidPG` |
+| I10 UDP 来源不进封禁 | `TestDefenseUDPAdapterSignalsAreObservationOnly`、`TestDefenseWindowPortSkipsUDPAndSynthetic` |
+| I11 never-block | `TestNeverBlockedAddressKinds`、`TestFirewallNeverBlock`、`TestFirewallNeverBlockCapAndOrder`、`TestGreylistExemptions`、`TestParseNeverBlockConfig` |
+
+验证
+- `go test ./kernel -run 'TestAuthenticatedSessionSurvives'` 两条通过；三个变异各自被对应断言杀死后已还原（`git status` 干净）。
+- 映射表里 25 个测试名逐个用 grep 核过存在，没有写一个不存在的名字。
+遗留
+- I9 的「原始 3 天、小时汇总 30 天」由保留期清理保证，`TestRoundTrip` 之外的保留期用例在 `retention` 相关测试里，没有单独按 I9 命名；这条是命名缺口，不是覆盖缺口。
+- I1 的两条用例只覆盖「认证成功之后」的状态；认证成功那一刻之前的竞态（握手进行中同时被判定）没有专门的用例，属于 DEF-802 混沌套件的范围。
+
+补充（同日）：DEF-002 的三份 ADR
+- `ADR-002-asn-data-source.md`：ASN 数据源选 iptoasn 而不是 RouteViews pfx2as。理由是**只有它带 AS 名称**，而「机房」分类完全依赖名称里的词；RouteViews 要凑同样能力还得再找一份 ASN→名称表。含实测（解析 2.6 秒 / 常驻 22 MB / 查询 350 ns、分类分布、已知落点、策略展开 1261 条前缀）与已知缺口（无机房词的托管商、运营商 IDC 子网只给中等把握）。
+- `ADR-003-rule-bundle-signing.md`：规则包用 Ed25519 + 域前缀 `pandora-defense-rules-v1\x00`，节点钉住公钥，私钥用主密钥封存后 base64 落库（AAD `node_defense_signing_key`）。新增 benchmark `BenchmarkSignVerifyRealSize`（5000 条规则、约 110 KB 的真实包）：签一次加验一次约 0.42 ms、259 MB/s。并核对包大小上限：10 万条 v4 约 2.10 MB、v6 约 3.24 MB，都在 4 MB 以内。否决了 HMAC / RSA / 明文私钥 / 只比哈希四种方案，理由写在 ADR 里。
+- `ADR-004-root-helper-vs-capabilities.md`：内核层用 root 小助手 + nft 表，不给主进程 CAP_NET_ADMIN。含助手单元的能力最小集（只剩 CAP_NET_ADMIN 与 CAP_DAC_OVERRIDE、只放行 AF_NETLINK）、三条否决方案（主进程带能力 / setcap / NFLOG）、代价（助手仍是 root、只在 Linux+nft、只在 WSL 演练过）。
+- 三份 ADR 里的每个事实都对着代码核过：`signDomain`、`KeyID`、`defenseSigningAAD`、`node_defense_signing_key.private_sealed`、助手单元的 `CapabilityBoundingSet` 与 `RestrictAddressFamilies`、`MaxBundle=4MB` / `MaxRules=100000` / 单条记录 22 字节。
+- features.json：DEF-001、DEF-002 置 true，现在 34/40。
+下一个：DEF-701 剩余三项（防御开关写操作必填原因、按节点组开关、用户详情防御视图），然后 P8。
