@@ -9,8 +9,8 @@ import { Segmented } from '../ui/Segmented'
 import { useToast } from '../ui/Toast'
 import css from './AuthPage.module.css'
 import { quickLoginTokenFromInput, readStoredInvite } from './entry-links'
-import { type CaptchaConfig, useCaptcha } from './Captcha'
-import captchaCss from './Captcha.module.css'
+import { CAPTCHA_STALE, type CaptchaConfig, useCaptcha } from '../ui/Captcha'
+import captchaCss from '../ui/Captcha.module.css'
 import { MailLinkLoginForm } from './MailLinkLogin'
 import { PasswordResetForm } from './PasswordReset'
 import { useAppearance, useSignupConfig, useSiteConfig } from './queries'
@@ -30,10 +30,18 @@ const registerCompleteSchema = z.object({ user_id: z.string(), email: z.string()
 
 const message = (err: unknown, fallback: string) => (isApiError(err) ? err.message : fallback)
 
-/** 邮箱密码登录并写令牌；注册完成后也走它（complete 不签发令牌）。 */
-async function loginWithPassword(api: ApiClient, tokens: TokenStore, email: string, password: string): Promise<void> {
-  const out = await api.post('v1/auth/login', tokenSchema, { auth: false, withCookies: true, body: { email, password } })
+/** 邮箱密码登录并写令牌；注册完成后也走它（complete 不签发令牌）。开了人机验证时带上 action 为 login 的令牌。 */
+async function loginWithPassword(api: ApiClient, tokens: TokenStore, email: string, password: string, captchaToken = ''): Promise<void> {
+  const body: { email: string; password: string; captcha_token?: string } = { email, password }
+  if (captchaToken) body.captcha_token = captchaToken
+  const out = await api.post('v1/auth/login', tokenSchema, { auth: false, withCookies: true, body })
   tokens.set(out.access_token)
+}
+
+/** 登录页顶部的一次性提示：找回密码完成、或注册完成但要过人机验证才能登录 */
+interface LoginNotice {
+  email: string
+  text: string
 }
 
 function passwordProblem(value: string): string | null {
@@ -60,14 +68,14 @@ export function AuthPage({
   // 关闭注册时整个注册页签藏掉（样稿 ?reg=closed），带邀请码打开的也落到登录
   const regOpen = mode !== 'closed'
   const view: View = picked === 'reg' && !regOpen ? 'login' : picked
-  const [resetDone, setResetDone] = useState<string | null>(null)
+  const [done, setDone] = useState<LoginNotice | null>(null)
   const canReset = site.data?.password_reset === true
   const mailOn = signup.data?.mail_link_login === true || initialTab === 'mail'
   const loginNotice = appearance.data?.slots['portal.login.notice']
   const siteName = appearance.data?.site_name?.trim() || 'Pandora'
 
   const goView = (next: View) => {
-    if (next !== 'login') setResetDone(null)
+    if (next !== 'login') setDone(null)
     setView(next)
   }
 
@@ -105,14 +113,15 @@ export function AuthPage({
           )}
           {view === 'login' && (
             <>
-              {resetDone && (
+              {done && (
                 <p className={css.ok} role="status">
-                  密码已重设，所有设备上的登录都已退出，请用新密码登录。
+                  {done.text}
                 </p>
               )}
               <LoginForm
-                key={resetDone ?? 'login'}
-                initialEmail={resetDone ?? ''}
+                key={done ? `${done.text}:${done.email}` : 'login'}
+                initialEmail={done?.email ?? ''}
+                captcha={signup.data?.captcha ?? null}
                 canReset={canReset}
                 mailOn={mailOn}
                 onForgot={() => goView('forgot')}
@@ -128,13 +137,17 @@ export function AuthPage({
               emailVerification={site.data?.email_verification ?? true}
               captcha={signup.data?.captcha ?? null}
               emailSuffixes={signup.data?.email_suffixes ?? []}
+              onRegistered={(email) => {
+                setDone({ email, text: '注册成功，请完成人机验证后登录。' })
+                setView('login')
+              }}
             />
           )}
           {view === 'forgot' && canReset && (
             <PasswordResetForm
               onCancel={() => goView('login')}
               onDone={(email) => {
-                setResetDone(email)
+                setDone({ email, text: '密码已重设，所有设备上的登录都已退出，请用新密码登录。' })
                 setView('login')
               }}
             />
@@ -157,6 +170,7 @@ export function AuthPage({
 
 function LoginForm({
   initialEmail = '',
+  captcha,
   canReset,
   mailOn,
   onForgot,
@@ -164,6 +178,7 @@ function LoginForm({
   onQuick,
 }: {
   initialEmail?: string
+  captcha: CaptchaConfig | null
   canReset: boolean
   mailOn: boolean
   onForgot: () => void
@@ -171,9 +186,12 @@ function LoginForm({
   onQuick: () => void
 }) {
   const { api, tokens } = useRuntime()
+  const cap = useCaptcha(captcha)
   const [email, setEmail] = useState(initialEmail)
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // 人机验证的错误单独显示在验证部件下面，不与「密码不对」混成一句
+  const [captchaError, setCaptchaError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   const submit = async (event: FormEvent) => {
@@ -181,10 +199,21 @@ function LoginForm({
     if (!email.trim() || !password) return setError('请输入邮箱和密码')
     setBusy(true)
     setError(null)
+    setCaptchaError(null)
+    const captchaToken = await cap.getToken('login').catch((e: unknown) => {
+      setBusy(false)
+      setCaptchaError(e instanceof Error ? e.message : String(e))
+      return null
+    })
+    if (captchaToken === null) return
     try {
-      await loginWithPassword(api, tokens, email.trim(), password)
+      await loginWithPassword(api, tokens, email.trim(), password, captchaToken)
     } catch (err) {
-      setError(message(err, '登录失败，请稍后重试'))
+      // 令牌只能用一次：失败后让部件重新出题
+      cap.reset()
+      // 页面打开后才开了人机验证：这页没有部件、入口页 CSP 也还是旧的，只有刷新能解决
+      if (isApiError(err) && err.fields.captcha) setCaptchaError(captcha ? err.fields.captcha : CAPTCHA_STALE)
+      else setError(message(err, '登录失败，请稍后重试'))
       setBusy(false)
     }
   }
@@ -210,6 +239,12 @@ function LoginForm({
             </button>
           )}
         </div>
+        {cap.element}
+        {captchaError && (
+          <p className={captchaCss.error} role="alert">
+            {captchaError}
+          </p>
+        )}
         <Btn type="submit" full busy={busy} className={css.submit}>
           登录
         </Btn>
@@ -256,16 +291,36 @@ function RegisterForm({
   emailVerification,
   captcha,
   emailSuffixes,
+  onRegistered,
 }: {
   mode: 'open' | 'invite_only'
   invite: string | null
   emailVerification: boolean
   captcha: CaptchaConfig | null
   emailSuffixes: string[]
+  /** 注册已完成但自动登录要再过一次人机验证（v2 / Turnstile 的令牌在注册第 1 步已用掉）：回登录页让用户自己点 */
+  onRegistered: (email: string) => void
 }) {
   const { api, tokens } = useRuntime()
   const toast = useToast()
   const cap = useCaptcha(captcha)
+
+  /** 注册完成后的自动登录：v3 无感再取一次 login 令牌；v2 / Turnstile 要用户再解一次，交给登录页 */
+  const signInAfterRegister = async (registeredEmail: string) => {
+    if (captcha && captcha.provider !== 'recaptcha_v3') {
+      onRegistered(registeredEmail)
+      return
+    }
+    const captchaToken = captcha ? await cap.getToken('login').catch(() => '') : ''
+    try {
+      await loginWithPassword(api, tokens, registeredEmail, password, captchaToken)
+      toast('注册成功，欢迎使用')
+    } catch (err) {
+      // 账号已经建好：自动登录不成功也不能报「注册失败」
+      if (isApiError(err) && err.fields.captcha) onRegistered(registeredEmail)
+      else throw err
+    }
+  }
   const inviteRequired = mode === 'invite_only'
   const [email, setEmail] = useState('')
   const [inviteCode, setInviteCode] = useState(invite ?? '')
@@ -372,8 +427,7 @@ function RegisterForm({
         auth: false,
         body: { registration_token: out.registration_token, code: '', password },
       })
-      await loginWithPassword(api, tokens, done.email, password)
-      toast('注册成功，欢迎使用')
+      await signInAfterRegister(done.email)
     } catch (err) {
       cap.reset()
       const { nextErr, nextForm } = mapStartError(err, Boolean(inviteCode.trim()))
@@ -399,8 +453,7 @@ function RegisterForm({
         auth: false,
         body: { registration_token: started.registration_token, code: needsCode ? code : '', password },
       })
-      await loginWithPassword(api, tokens, out.email, password)
-      toast('注册成功，欢迎使用')
+      await signInAfterRegister(out.email)
     } catch (err) {
       setBusy(false)
       if (isApiError(err) && err.fields.password) return setErrors({ password: err.fields.password })

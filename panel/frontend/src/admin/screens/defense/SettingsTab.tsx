@@ -386,11 +386,10 @@ function LevelRow({ level, value, effective, onChange }: { level: LevelDef; valu
       <div className={css.rowMain}>
         <div className={css.rowHead}>
           <span className={css.rowTitle}>{level.name}</span>
-          {level.planned && <Tag tone="neutral">引擎尚未实现</Tag>}
           {capped && <Tag tone="warn">受总开关限制，实际{MODE_LABEL[effective]}</Tag>}
         </div>
         <div className={css.rowDesc}>{level.desc}</div>
-        {level.planned && <div className={css.rowNote}>现在设置会保存并下发，但节点还没有这一级的动作；该级上线时按这里的档位启用。</div>}
+        {level.note && <div className={css.rowNote}>{level.note}</div>}
       </div>
       <Segmented label={level.name} options={MODE_OPTIONS} value={value} onChange={onChange} />
     </div>

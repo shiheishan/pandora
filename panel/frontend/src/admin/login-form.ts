@@ -3,6 +3,8 @@ import { isApiError } from '../core/api'
 export interface LoginErrors {
   email?: string
   password?: string
+  /** 人机验证没过或加载不了：显示在验证部件下面，不与口令错混在一起 */
+  captcha?: string
   form?: string
 }
 
@@ -10,7 +12,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** 任一字段有值即视为有错误 */
 export function hasLoginErrors(e: LoginErrors): boolean {
-  return Boolean(e.email || e.password || e.form)
+  return Boolean(e.email || e.password || e.captcha || e.form)
 }
 
 /** 登录前端校验：先 trim 邮箱 */
@@ -46,7 +48,10 @@ export function loginFailure(err: unknown): LoginErrors {
     if (fields.password) {
       errors.password = fields.password
     }
-    if (errors.email || errors.password) {
+    if (fields.captcha) {
+      errors.captcha = fields.captcha
+    }
+    if (errors.email || errors.password || errors.captcha) {
       return errors
     }
   }

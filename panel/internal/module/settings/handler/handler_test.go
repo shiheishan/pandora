@@ -277,6 +277,45 @@ func TestSignupConfigMailPaused(t *testing.T) {
 	}
 }
 
+// 后台登录页登录前取人机验证设置：不要登录；只给服务商与 site key，不带 secret、不带门户注册的其他设置。
+func TestAdminLoginConfig(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	fake := &fakeSettings{signup: service.Signup{
+		CaptchaProvider: service.CaptchaTurnstile, CaptchaSiteKey: "site-key-1", CaptchaSecret: "must-not-leak",
+		EmailSuffixWhitelistEnabled: true, EmailSuffixes: []string{"example.com"},
+	}}
+	h := New(fake)
+	e := gin.New()
+	e.Use(httpx.Errors())
+	h.RegisterAdmin(e.Group("/v1"), testKit(h))
+
+	rec := do(e, http.MethodGet, "/v1/login-config", "", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d body %s", rec.Code, rec.Body.String())
+	}
+	if body := rec.Body.String(); strings.Contains(body, "must-not-leak") || strings.Contains(body, "example.com") {
+		t.Fatalf("leaked: %s", body)
+	}
+	var m struct {
+		Captcha *struct {
+			Provider string `json:"provider"`
+			SiteKey  string `json:"site_key"`
+		} `json:"captcha"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
+		t.Fatal(err)
+	}
+	if m.Captcha == nil || m.Captcha.Provider != service.CaptchaTurnstile || m.Captcha.SiteKey != "site-key-1" {
+		t.Fatalf("captcha %+v", m.Captcha)
+	}
+
+	fake.signup = service.Signup{}
+	rec = do(e, http.MethodGet, "/v1/login-config", "", nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"captcha":null`) {
+		t.Fatalf("off: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestGetSiteRequiresAuth(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	fake := &fakeSettings{site: service.Site{Name: "N", Timezone: "Asia/Shanghai"}}

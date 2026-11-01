@@ -354,3 +354,21 @@ WSL 下 `-race` 约一半概率失败（`服务端应以 FIN 关闭 … i/o time
 - gRPC 真网络分区/恢复、双面板同时在线、stale revision。
 - HK/JP 灰度与 72h soak（DEF-803 需授权、DEF-804 最后）。
 - **补充（同日）：root 下真 nft 用例让 `-race` 多暴露两类竞争，都已修**。(1) `inNetns` 的线程命名空间泄漏（见上）；(2) `TestShadowsocksUDPDomainResolve` / `TestShadowsocksUDPPrivate` 在 `t.Cleanup` 里恢复全局 `ssUDPResolve`，但 `t.Cleanup` 后注册先执行，排在 `a.Close()` **之前**——恢复时会话的解析 goroutine 还在读这个全局。修法：在恢复的 Cleanup 里先 `a.Close()` 再赋值。修完 root 下 `./kernel ./fwhelper -race` 全绿（kernel 311s、fwhelper 8s、0 竞争）。**这两个都是此前「非 root 跑绿」掩盖掉的问题**：没有 root 时真 nft 用例全部跳过，那些线程与 goroutine 根本不存在。
+
+### V-22 查漏补缺：登录人机验证 + 防御页过期标记 + RUNBOOK 第 19 章（2026-11-01，未部署）待验证
+用户要求「检查之前做的任务代码，查漏补缺，总结做完了没」。这一轮补了三处，都只在本机验证过，没部署。
+
+**已做并验证（本机）**
+1. **防御设置页 L4/L5 的「引擎尚未实现」过期标记**：L4（DEF-404/503）、L5 早已实现，页面还写「节点还没有这一级的动作」。去掉 `planned`，换成真实说明（L4 只执行「拦截规则」里的 L4 规则、开了内核层的节点还会在防火墙层丢包；L5 只执行人工确认的规则）。真渲染截图：浅/深色、1440 / 390 宽。
+2. **口令登录的人机验证（backlog 第 3 条，用户 2026-10-31 提出）**：`LoginWithCaptcha`（auth）先验人机验证、再查账号占失败名额；action `login`；验证码错回 422 `fields.captcha`，与口令错的 401 分开；没装配时失败关闭。后台新增公开的 `GET /v1/login-config`（只回服务商与 site key），后台入口页 CSP 开启时放行所选服务商（`adminCaptchaCSP`）；救急命令 `pandora admin disable-captcha`。前端：`Captcha` 移到 `ui/`（门户与后台共用），门户登录与后台登录页挂部件，注册完成后的自动登录对 v2 / Turnstile 回登录页让用户自己解（令牌在第 1 步已用掉）。
+   - 验证：Go 全量 `go test ./...` 通过（含新增 `login_captcha_test.go` 4 条、handler 2 条、`TestAdminCaptchaCSP`、真库 `TestDisableCaptchaKeepsKeys`、`TestAdminRoutesRequireLogin` 已把 `GET /v1/login-config` 登记为公开）；前端 tsc / eslint / knip 通过，vitest 仅剩 4 条已知 Windows 路径用例（wording-scan 0 命中）；真浏览器（Edge + Cloudflare 公开测试 key 的真 Turnstile 部件）后台与门户各跑：关着无部件、开着渲染并跟主题、口令错只报口令错、口令对登录成功、没解出部件时不发请求、页面打开后才被开启时提示刷新。
+3. **RUNBOOK 第 19 章**：19.1 被自带人机验证挡住的恢复；19.2 在 Cloudflare 开托管质询（realip 脚本、订阅路径与探测接口例外、验证与回滚）。
+4. 顺手：`gofmt` 修了 `subscription/service/types.go` 一处对齐、更新了管理页「开启人机验证」的说明文字（加上口令登录）。
+
+**仍然没做 / 没验证**
+- **真服务商端到端**：服务端对 Google / Cloudflare 的真令牌校验只有单测（假服务商），没用真 secret 跑过；站点主域名与令牌主机名的核对在真域名上没验过。
+- **真 Cloudflare 上按第 19 章走一遍**（托管质询、订阅例外）没做。
+- 登录部署后要观察：国内网络访问 reCAPTCHA 脚本的可用性（建议用 Turnstile）。
+- backlog 第 1、2 条（设备策略按 user_id 打开抽屉、续费 409 价格已下架的改价视图）、第 5 条的三项后续没动。
+- 后端内核助手状态还看不到（需要协议加字段）。
+

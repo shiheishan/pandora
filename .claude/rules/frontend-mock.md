@@ -87,3 +87,4 @@ paths:
   - 缺省同 Go：开放注册、不验证邮箱、邀请码永不失效、两个降级开关都没停用；演示环境另外当作已配好发信、开着邮件链接登录（Go 缺省关），好走找回与邮件登录
   - 后台假后端是另一个进程，后台里改注册方式、降级开关、注册设置传不到门户（三项分在 `admin/system.ts`、`admin/security.ts`、`admin/signup-settings.ts`，`node_modules` 又是各 worktree 共用的链接，不做文件共享）；测试与演示用只在假后端里的 `POST /__mock/portal-signup`（匿名，只改给出的键，`reset: true` 先复原，多余键或类型错 422 什么都不改），切门户场景时复原
   - 演示里唯一有效的邀请码是 `PANDORA`（开放注册时选填、填了要有效，同 Go `resolveInviteAtStart`）；要验证邮箱时 `dev_code` 固定 123456
+- 登录页人机验证的假后端开关（`dev/mock-api.ts`）：`POST /__mock/captcha` 传 `{provider, site_key}` 打开、`{off:true}` 关闭；打开后 `portal` 的 `GET v1/signup-config`、`admin` 的 `GET v1/login-config`（后台登录前读，同 Go 的 `loginConfig`）回这份设置，口令登录没带 `captcha_token` 时先回 422 `fields.captcha`（在查账号之前，同 Go 的 `LoginWithCaptcha`）。演示环境不连服务商校验令牌；截图用 Cloudflare 公开的 Turnstile 测试 site key（`1x00000000000000000000AA` 恒通过、`2x00000000000000000000AB` 恒失败），部件的 iframe 在影子 DOM 里，用 `page.frames()` 判断而不是 `document.querySelector('iframe')`。

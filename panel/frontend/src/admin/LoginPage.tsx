@@ -4,6 +4,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { z } from 'zod'
 import { Logo } from '../shell/Logo'
 import { useRuntime } from '../shell/runtime'
+import { CAPTCHA_STALE, captchaConfigSchema, useCaptcha, type CaptchaConfig } from '../ui/Captcha'
 import { useToast } from '../ui/Toast'
 import { usePasswordReveal } from '../ui/usePasswordReveal'
 import { hasLoginErrors, loginFailure, validateLogin, type LoginErrors } from './login-form'
@@ -17,10 +18,29 @@ const loginSchema = z.object({
   user_id: z.string(),
 })
 
+const loginConfigSchema = z.object({ captcha: captchaConfigSchema })
+
+/** 登录前读人机验证设置（GET v1/login-config，不要登录）。读失败按没开处理：真开了的话提交时后端回「人机验证未通过」，提示刷新页面。 */
+function useLoginCaptchaConfig(): CaptchaConfig | null {
+  const { api } = useRuntime()
+  const [config, setConfig] = useState<CaptchaConfig | null>(null)
+  useEffect(() => {
+    const ctrl = new AbortController()
+    api
+      .get('v1/login-config', loginConfigSchema, { auth: false, signal: ctrl.signal })
+      .then((out) => setConfig(out.captcha))
+      .catch(() => undefined)
+    return () => ctrl.abort()
+  }, [api])
+  return config
+}
+
 export function LoginPage() {
   const site = documentSiteName()
   const toast = useToast()
   const { api, tokens } = useRuntime()
+  const captcha = useLoginCaptchaConfig()
+  const cap = useCaptcha(captcha)
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -52,16 +72,25 @@ export function LoginPage() {
     setBusy(true)
     setErrors({})
 
+    const captchaToken = await cap.getToken('login').catch((e: unknown) => {
+      setErrors({ captcha: e instanceof Error ? e.message : String(e) })
+      setBusy(false)
+      return null
+    })
+    if (captchaToken === null) return
+
     try {
-      const out = await api.post('v1/auth/login', loginSchema, {
-        auth: false,
-        withCookies: true,
-        body: { email: email.trim(), password },
-      })
+      const body: { email: string; password: string; captcha_token?: string } = { email: email.trim(), password }
+      if (captchaToken) body.captcha_token = captchaToken
+      const out = await api.post('v1/auth/login', loginSchema, { auth: false, withCookies: true, body })
       tokens.set(out.access_token)
       toast('登录成功，正在进入控制台')
     } catch (err) {
+      // 令牌只能用一次：失败后让部件重新出题
+      cap.reset()
       const failErrors = loginFailure(err)
+      // 页面打开后才开了人机验证：这页没有部件、入口页 CSP 也还是旧的，只有刷新能解决
+      if (failErrors.captcha && !captcha) failErrors.captcha = CAPTCHA_STALE
       setErrors(failErrors)
       setBusy(false)
 
@@ -162,6 +191,14 @@ export function LoginPage() {
                   </span>
                 )}
               </div>
+
+              {/* 人机验证（后台「安全与运维 › 注册防护」里开了才有） */}
+              {cap.element}
+              {errors.captcha && (
+                <span role="alert" className={css.errorText}>
+                  {errors.captcha}
+                </span>
+              )}
 
               {/* 表单级错误 */}
               {errors.form && (

@@ -18,7 +18,8 @@ import (
 
 // Auth 是 handler 用到的 auth service 方法；*service.Service 实现它。
 type Auth interface {
-	Login(ctx context.Context, audience, email, password string) (service.Tokens, error)
+	// LoginWithCaptcha 是 HTTP 口令登录的唯一入口（先过人机验证）；不经人机验证的 Login 不进这个接口
+	LoginWithCaptcha(ctx context.Context, audience, email, password, captchaToken string) (service.Tokens, error)
 	ConsumeQuickLogin(ctx context.Context, token string) (service.Tokens, error)
 	Refresh(ctx context.Context, audience, raw string) (service.Tokens, error)
 	Logout(ctx context.Context, audience, rawRefresh string) error
@@ -130,7 +131,7 @@ func (h *Handler) login(aud string) gin.HandlerFunc {
 			httpx.Fail(c, errs.Invalid(map[string]string{"password": "格式不正确"}))
 			return
 		}
-		t, err := h.svc.Login(c.Request.Context(), aud, req.Email, req.Password)
+		t, err := h.svc.LoginWithCaptcha(c.Request.Context(), aud, req.Email, req.Password, req.CaptchaToken)
 		if err != nil {
 			httpx.Fail(c, err)
 			return

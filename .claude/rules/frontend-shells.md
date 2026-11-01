@@ -67,7 +67,7 @@ paths:
   - 邀请链接用 `/?invite=CODE`，渲染前就取走
   - 快捷登录链接用 `#/quick-login/<token>`，加载时即消费并抹掉
   - 邮件登录链接用 `#/mail-login/<token>`（`entry-links.ts` 的 `mailLoginTokenFromHash`），同样加载即消费并抹掉，失败落到登录页「用邮件里的链接登录」子页并显示原因；带 `?invite=` 打开门户时上报一次邀请访问（`POST v1/invite/visit`，失败忽略）
-  - 登录页读公开的 `v1/signup-config`：`mail_link_login` 为 true 才在登录按钮下给「用邮件里的链接登录」入口；`captcha` 非空时注册第 1 步、找回第 1 步、邮件登录第 1 步渲染人机验证（`Captcha.tsx` 按需加载第三方脚本，不写内联脚本），`email_suffixes` 非空时邮箱框提示可用后缀
+  - 登录页读公开的 `v1/signup-config`：`mail_link_login` 为 true 才在登录按钮下给「用邮件里的链接登录」入口；`captcha` 非空时注册第 1 步、找回第 1 步、邮件登录第 1 步、口令登录渲染人机验证（`ui/Captcha.tsx` 按需加载第三方脚本，不写内联脚本；口令登录的 action 是 `login`，验证码错的 422 `fields.captcha` 显示在验证部件下面，不与「邮箱或密码不正确」混；页面打开后才被开启人机验证、页面没有部件时提示刷新；注册完成后的自动登录：v3 再取一次 `login` 令牌，v2 / Turnstile 的令牌在第 1 步已用掉，回登录页让用户自己解）。后台登录页（`admin/LoginPage.tsx`）登录前读公开的 `v1/login-config`（只有 `captcha`），同样挂部件、同样 action `login`；部件的主题跟 `<html data-theme>`，`email_suffixes` 非空时邮箱框提示可用后缀
   - 生成与识别的格式只写在 `entry-links.ts` 一处
 - 登录页（10-16 样稿 v5）：站点名与标语、公告、白卡片、页脚写注册方式；卡片里登录 / 注册两个页签（`v1/site-config` 的 `registration_mode` 为 closed 时注册页签整个藏掉，带邀请码打开也落到登录）；邀请码只有 invite_only 必填，open 模式下填了无效码的 403 落在邀请码框；邮件链接登录、快捷登录是登录按钮下的次级入口，找回密码从「忘记密码？」进，三者都是带返回的子页；后台关邮箱验证时注册只有一步
 - 快捷登录只收已登录设备在账号安全页生成的链接或令牌（保留规则 1，与设计稿不同）

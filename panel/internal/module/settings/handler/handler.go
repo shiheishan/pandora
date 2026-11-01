@@ -56,6 +56,8 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 
 // RegisterAdmin 注册管理端路由。
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
+	// 后台登录页要在登录前知道开没开人机验证（只给服务商与 site key，site key 本来就印在页面上）
+	v1.GET("/login-config", h.loginConfig)
 	v1.GET("/settings/site", k.RequireAuth, h.getSite)
 	v1.POST("/settings/site", k.RequireAuth, k.RecentReauth, h.setSite)
 	v1.GET("/switches", k.RequireAuth, h.listSwitches)

@@ -94,6 +94,8 @@ type Service struct {
 	mailCaptcha  MailLinkCaptcha
 	mailer       MailLinkMailer
 	mailLimiter  *ratelimit.Limiter
+
+	loginCaptcha MailLinkCaptcha
 }
 
 // New 构造 auth service。public、admin 是两个域各自的签发器（不同密钥）；users 是 identity service。

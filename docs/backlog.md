@@ -18,18 +18,15 @@
 
 ## 安全
 
-3. **密码登录没有内置人机验证（用户 2026-10-31 提出）**
-   - 要做：登录（门户 `POST /v1/auth/login` 与后台 `POST /v1/auth/login`）在提交前完成一次内置验证码校验；沿用现有的一套设置（`signup.captcha_provider` 的 reCAPTCHA v2 / v3 / Turnstile，`identity` 的 `VerifyCaptcha`），新增动作 `login`（v3 时要求 token 里的 action 与它一致）；没开人机验证时直接通过。
-   - 现状：注册（`register/start`）、找回密码（`password/reset/start`）、邮件登录（`auth/mail-link/start`）都带 `captcha_token` 并校验；**密码登录不带**——`auth/handler/dto.go` 的 `loginRequest` 只有 `email` / `password`，`auth/service` 的 `Login` 不碰验证码。前端 `portal/Captcha.tsx` 已有现成组件（`getToken(action)`），登录页与后台登录页都没挂。
-   - 为什么不只靠限速：现在登录只有按 IP 的每分钟限速与失败次数锁定（`auth/service/login.go` 的 `RateLimited`「登录失败次数过多」），能挡单点爆破，挡不住分布式撞库（每个 IP 分散、每个账号只试少量）。验证码是这一层的补位。
-   - 顺序：先在登录响应里保留原有错误语义（验证码失败要能区分出「验证码不对」与「密码不对」，不能把两者混成一句话），后台登录页（`admin/LoginPage.tsx`）与门户登录页（`portal/AuthPage.tsx`）都挂组件；后台登录失败文案不要泄露账号是否存在。
-   - 风险：v2 / Turnstile 需要用户点一下，会给后台登录加一次交互；v3 无感但需要 site key 支持。开不开由后台设置决定，缺省仍是关（与注册同口径）。
+3. **密码登录没有内置人机验证（用户 2026-10-31 提出）——已做（2026-11-01）**
+   - 门户与后台的 `POST /v1/auth/login` 都带可选 `captcha_token`，经 `auth.LoginWithCaptcha` 走与注册、找回、邮件登录同一套 `VerifyCaptcha`（action `login`），放在失败计数与查账号之前；验证码错回 422 `fields.captcha`，与口令错的 401 分开。后台登录页读公开的 `GET /v1/login-config`，两个入口页的 CSP 开启时都放行所选服务商；后台被挡在门外时用 `pandora admin disable-captcha`（RUNBOOK 第 19 章）。缺省仍是关。
+   - 还没做：真服务商（Google / Cloudflare）的真令牌端到端没跑过（只有假后端 + Cloudflare 公开测试 key 的真部件渲染；服务端校验有单测，用假服务商）。
 
 4. **访问入口的 Cloudflare Turnstile 托管质询（用户 2026-10-31 提出，运维侧）**
    - 要做：在 Cloudflare 上给面板域名开 Turnstile 托管质询（Managed Challenge，用户截图里那张「安全验证 / 由 Cloudflare 提供安全保护」页），在请求到达面板之前拦掉自动化流量；后台登录、注册、订阅拉取等路径可以再单独加一条更严的规则。
    - 现状：面板自己不做这件事，也不应该做——这是边缘/WAF 层的职责，代码里没有对应配置。仓库里能做的只有文档与核对清单。
    - 注意：① 订阅拉取（给客户端的订阅路径）如果被质询，客户端会直接失败，必须加例外或只对交互路径开启；② 节点接入走 gRPC（`:9443`）不经过 CF，不受影响；③ 客户端真实 IP 这条**已经做好了**：`deploy/update-cloudflare-realip.sh` 写 `set_real_ip_from` + `real_ip_header CF-Connecting-IP`，`nginx-pandora.conf` 用 `include` 引它，不在 CF 后面时默认文件不含任何指令（不信任客户端自带的头），守卫是 `cloudflare-realip_mock_test.sh`。开 CF 后只要跑一次这个脚本并 reload 即可，按 IP 的限速与防御不会算到 CF 回源 IP 上。
-   - 待做：写进 `panel/deploy/RUNBOOK.md`（新章节：开 Turnstile 托管质询的步骤、订阅路径的例外、`update-cloudflare-realip.sh` 的用法与验证）。
+   - 已做（2026-11-01）：`panel/deploy/RUNBOOK.md` 第 19 章（19.1 被自带人机验证挡住的恢复；19.2 开托管质询的步骤、订阅路径与探测接口的例外、`update-cloudflare-realip.sh` 的用法与验证、回滚）。还没做：在真 Cloudflare 上按这章走一遍。
    - 已完成配套（2026-11-01）：面板与门户都识别「被边缘防护拦下的响应」（无错误信封的 403 / 429），弹出「请求被安全验证拦截」，给「刷新页面 / 退出登录 / 稍后再说」三条路；页面区域的读取失败也换成同一口径的提示，不再显示无意义的重试。
 
 5. **「请求被安全验证拦截」弹窗的后续（2026-11-01 已做前端部分）**

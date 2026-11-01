@@ -179,6 +179,12 @@ export function mockApi(app: MockApp): Plugin {
   const resets = new Map<string, { code: string; attempts: number }>()
   /** POST /__mock/edge-guard：让所有 /v1/ 请求回一张边缘防护的 HTML 403（登录与 refresh 放行，免得连演示账号都进不去） */
   let edgeGuard = false
+  /**
+   * POST /__mock/captcha {provider, site_key} | {off: true}：让 signup-config / login-config 回这份人机验证设置，
+   * 口令登录没带 captcha_token 时回 422 fields.captcha（与 Go 的 LoginWithCaptcha 同口径）。演示环境不连服务商校验令牌，
+   * 截图用 Cloudflare 公开的 Turnstile 测试 site key（1x00000000000000000000AA 恒通过）。
+   */
+  let mockCaptcha: { provider: 'recaptcha_v2' | 'recaptcha_v3' | 'turnstile'; site_key: string } | null = null
   const replays = new Map<string, Replay>()
   const refreshFamilies = new Set<RefreshFamily>()
   const modules = app === 'admin' ? ADMIN_MODULES : PORTAL_MODULES
@@ -245,6 +251,15 @@ export function mockApi(app: MockApp): Plugin {
       edgeGuard = body?.block === true
       return send(res, 200, { block: edgeGuard })
     }
+    if (route === 'POST /__mock/captcha') {
+      const body = await base.body()
+      const provider = body?.provider
+      mockCaptcha =
+        body?.off === true || (provider !== 'recaptcha_v2' && provider !== 'recaptcha_v3' && provider !== 'turnstile')
+          ? null
+          : { provider, site_key: str(body?.site_key) || '1x00000000000000000000AA' }
+      return send(res, 200, { captcha: mockCaptcha })
+    }
     if (edgeGuard && path.startsWith('/v1/') && path !== '/v1/auth/login' && path !== '/v1/auth/refresh') {
       sendRaw(res, 403, {
         contentType: 'text/html; charset=utf-8',
@@ -257,6 +272,12 @@ export function mockApi(app: MockApp): Plugin {
     if (route === 'POST /v1/auth/login') {
       const body = await base.body()
       if (!body) return fail(res, 400, 'bad_request', '请求体不是合法的 JSON')
+      const capErr = captchaFieldError(body)
+      if (capErr) return fail(res, 422, 'validation_failed', '请求参数校验未通过', capErr)
+      // 与 Go 同序：人机验证在查账号与口令之前，验证码不对时只回 captcha 字段
+      if (mockCaptcha && !str(body.captcha_token)) {
+        return fail(res, 422, 'validation_failed', '请求参数校验未通过', { captcha: '人机验证未通过，请重试' })
+      }
       const email = str(body.email).trim().toLowerCase()
       if (app === 'portal' && email === MOCK_DISABLED_ACCOUNT.email) {
         // 停用账号：口令对才明确提示，口令错与不存在的账号一样
@@ -312,7 +333,11 @@ export function mockApi(app: MockApp): Plugin {
     // 演示环境不连第三方人机验证；mail_link_login 同 Go：设置开了且 notify.email 没停用
     if (app === 'portal' && route === 'GET /v1/signup-config') {
       const cfg = portalSignup()
-      return send(res, 200, { captcha: null, email_suffixes: [], mail_link_login: cfg.mail_link_login && !cfg.mail_paused })
+      return send(res, 200, { captcha: mockCaptcha, email_suffixes: [], mail_link_login: cfg.mail_link_login && !cfg.mail_paused })
+    }
+    // 同 Go settings/handler 的 loginConfig：后台登录页登录前取人机验证设置，不要登录
+    if (app === 'admin' && route === 'GET /v1/login-config') {
+      return send(res, 200, { captcha: mockCaptcha })
     }
     if (app === 'portal' && route === 'GET /v1/appearance') {
       // 生效主题取后台假后端经 appearance-share 写下的那份（后台激活、门户刷新即生效）；没开过后台时用内置默认

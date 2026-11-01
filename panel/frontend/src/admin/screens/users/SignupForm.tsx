@@ -114,14 +114,14 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
   if (section === 'security') {
     return (
       <div className={styles.stack}>
-        <SectionTitle variant="group" hint="注册、找回密码、邮件登录的第 1 步先过验证">
+        <SectionTitle variant="group" hint="注册、找回密码、邮件登录的第 1 步和口令登录先过验证">
           人机验证
         </SectionTitle>
         <Card flush>
           <SettingRow
             icon={Robot01Icon}
             title="开启人机验证"
-            description="关闭时注册、找回密码、邮件登录都不做验证"
+            description="关闭时注册、找回密码、邮件登录、口令登录都不做验证"
             checked={captchaOn}
             disabled={disabled}
             onChange={(on) => {

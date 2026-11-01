@@ -11,6 +11,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/spf13/cobra"
 )
@@ -40,7 +41,7 @@ func exitCode(err error) int {
 func newAdminCmd(configPath *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "admin",
-		Short: "管理后台管理员（create、reset-password、grant、revoke、list、has-admin）",
+		Short: "管理后台管理员（create、reset-password、grant、revoke、list、has-admin、disable-captcha）",
 	}
 
 	var email string
@@ -116,8 +117,33 @@ func newAdminCmd(configPath *string) *cobra.Command {
 		newAdminBindCmd(configPath, false),
 		newAdminListCmd(configPath),
 		newHasAdminCmd(configPath),
+		newDisableCaptchaCmd(configPath),
 	)
 	return cmd
+}
+
+// newDisableCaptchaCmd 是 disable-captcha：后台登录也要过人机验证，密钥填错、服务商连不上时管理员会被挡在门外，
+// 这是服务器上的恢复口子。只把服务商清空（全站的注册、找回、登录一起关），站点密钥与 secret 原样保留，
+// 修好后在后台把服务商选回去即可；改动照常写审计。
+func newDisableCaptchaCmd(configPath *string) *cobra.Command {
+	return &cobra.Command{
+		Use:   "disable-captcha",
+		Short: "关闭人机验证（后台登录被人机验证挡住时用；注册、找回、登录一起关，密钥保留）",
+		RunE: func(c *cobra.Command, _ []string) error {
+			return withServices(c.Context(), *configPath, func(ctx context.Context, svc *services) error {
+				if err := disableCaptcha(ctx, svc); err != nil {
+					return err
+				}
+				fmt.Fprintln(c.OutOrStdout(), "人机验证已关闭（站点密钥与 secret 保留）；修好后在后台「安全与运维 › 注册防护」里重新选服务商")
+				return nil
+			})
+		},
+	}
+}
+
+func disableCaptcha(ctx context.Context, svc *services) error {
+	off := ""
+	return svc.settings.SetSignup(ctx, settingssvc.SignupUpdate{CaptchaProvider: &off})
 }
 
 // newAdminBindCmd 是 grant / revoke：把已有账号设为管理员或取消。幂等：已是 / 已不是管理员时直接成功。

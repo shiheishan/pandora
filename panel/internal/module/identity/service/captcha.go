@@ -25,12 +25,13 @@ const (
 	captchaMaxBody     = 64 << 10
 )
 
-// 人机验证的 action：前端 getToken(action) 传同一个值（src/portal/AuthPage.tsx、PasswordReset.tsx、MailLinkLogin.tsx）；
-// reCAPTCHA v3 的令牌带回 action，服务端要求与调用点一致，别的页面、别的动作拿到的令牌不能挪来用。
+// 人机验证的 action：前端 getToken(action) 传同一个值（src/portal/AuthPage.tsx、PasswordReset.tsx、MailLinkLogin.tsx、
+// src/admin/LoginPage.tsx）；reCAPTCHA v3 的令牌带回 action，服务端要求与调用点一致，别的页面、别的动作拿到的令牌不能挪来用。
 const (
 	captchaActionRegister      = "register"
 	captchaActionPasswordReset = "password_reset"
 	captchaActionMailLogin     = "mail_login"
+	captchaActionLogin         = "login"
 )
 
 type captchaVerifier struct {
@@ -163,8 +164,8 @@ func (v *captchaVerifier) verify(ctx context.Context, cfg settingssvc.Signup, to
 	return nil
 }
 
-// VerifyCaptcha 按注册与登录设置校验人机验证令牌（没开直接通过）。给 auth 的邮件链接登录第 1 步用（action 为 mail_login），
-// 与注册、找回同一套校验与文案。
+// VerifyCaptcha 按注册与登录设置校验人机验证令牌（没开直接通过）。给 auth 的邮件链接登录第 1 步（action 为 mail_login）
+// 与口令登录（门户与后台，action 为 login）用，与注册、找回同一套校验与文案。
 func (s *Service) VerifyCaptcha(ctx context.Context, token, action string) error {
 	cfg, err := s.settings.Signup(ctx)
 	if err != nil {
@@ -175,6 +176,9 @@ func (s *Service) VerifyCaptcha(ctx context.Context, token, action string) error
 
 // CaptchaActionMailLogin 是邮件链接登录第 1 步的人机验证 action（auth 调 VerifyCaptcha 时传它）。
 const CaptchaActionMailLogin = captchaActionMailLogin
+
+// CaptchaActionLogin 是口令登录的人机验证 action（auth 的 LoginWithCaptcha 传它）。
+const CaptchaActionLogin = captchaActionLogin
 
 func errCaptchaFailed() error {
 	return errs.Invalid(map[string]string{"captcha": "人机验证未通过，请重试"})

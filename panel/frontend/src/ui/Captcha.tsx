@@ -1,13 +1,22 @@
 /**
- * 人机验证：按需加载 Google reCAPTCHA 或 Cloudflare Turnstile 外链脚本。
+ * 人机验证：按需加载 Google reCAPTCHA 或 Cloudflare Turnstile 外链脚本。门户（注册、找回、邮件登录、口令登录）与后台登录页共用。
  * 入口页 CSP 的 script-src、frame-src 须放行对应来源（google.com / gstatic.com 或 challenges.cloudflare.com），
- * 由后端按设置下发（来源表在 panel/internal/app/portal_csp.go，经 webapp.WithExtraSources 注入），前端不改 CSP。
+ * 由后端按设置下发（来源表在 panel/internal/app/portal_csp.go，门户与后台入口页都经 webapp.WithExtraSources 注入），前端不改 CSP。
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { SignupConfig } from './queries'
+import { z } from 'zod'
+import { currentTheme } from '../core/theme'
 import css from './Captcha.module.css'
 
-export type CaptchaConfig = NonNullable<SignupConfig['captcha']>
+/** 门户 signup-config 与后台 login-config 里的 captcha 字段（没开为 null） */
+export const captchaConfigSchema = z
+  .object({
+    provider: z.enum(['recaptcha_v2', 'recaptcha_v3', 'turnstile']),
+    site_key: z.string().min(1),
+  })
+  .nullable()
+
+export type CaptchaConfig = NonNullable<z.output<typeof captchaConfigSchema>>
 
 interface GrecaptchaApi {
   ready(cb: () => void): void
@@ -66,6 +75,8 @@ export function captchaScriptUrl(c: CaptchaConfig): string {
 }
 
 const LOAD_FAIL = '人机验证加载失败，请检查网络后刷新页面'
+/** 服务端要求人机验证、页面却没拿到设置（页面打开后才开启）：只有刷新能解决 */
+export const CAPTCHA_STALE = '人机验证刚刚开启，请刷新页面后重试'
 const NEED_COMPLETE = '请先完成人机验证'
 
 export function useCaptcha(config: CaptchaConfig | null): {
@@ -120,6 +131,7 @@ export function useCaptcha(config: CaptchaConfig | null): {
           }
           const id = turnstile.render(el, {
             sitekey: config.site_key,
+            theme: currentTheme(),
             callback: (t: string) => {
               tokenRef.current = t
             },
@@ -141,6 +153,7 @@ export function useCaptcha(config: CaptchaConfig | null): {
           if (!host) return
           const id = grecaptcha.render(host, {
             sitekey: config.site_key,
+            theme: currentTheme(),
             callback: (t: string) => {
               tokenRef.current = t
             },

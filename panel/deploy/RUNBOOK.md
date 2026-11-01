@@ -1427,3 +1427,70 @@ sudo journalctl -u pandora-native | grep -i '规则包\|rules' | tail -n 30
 2. 还不行：「拦截规则」把国内机房策略与外部情报灰名单都切到「关闭」，等一分钟让新规则包下发（日志里 `defense rules published` 的 seq 会加一）。
 3. 还要更彻底：在节点机上把 `/etc/pandora/defense.json` 的总开关改成 `off` 后重启节点；这只影响这一台。
 4. 内核层防御（装了的话）出问题：在节点机上执行安装脚本的 `--uninstall-kernel-defense`（见第 11 章），拆掉 nft 表与助手单元。
+
+## 19. 登录被人机验证挡住 / 在 Cloudflare 上开托管质询
+
+两层互相独立的人机验证，别混：
+
+- **面板自带的人机验证**（后台「安全与运维 › 注册防护」里选服务商：reCAPTCHA v2 / v3 或 Cloudflare Turnstile）：注册、找回密码、邮件链接登录、**口令登录（门户与后台）** 在提交时校验令牌。没开（服务商留空）时全部直接通过。
+- **Cloudflare 边缘的托管质询**（Managed Challenge，浏览器先看到一张「安全验证」页）：在请求到达面板之前拦自动化流量，面板里没有对应配置，只能在 Cloudflare 上开。
+
+### 19.1 管理员被自带的人机验证挡在后台登录页外
+
+**怎么确认。** 后台登录页报「人机验证未通过」「人机验证服务暂时连不上」或「人机验证加载失败」，而口令确定是对的。口令错是另一句话（「邮箱或密码不正确」），出现在密码框下面；人机验证的提示出现在验证部件下面。
+
+```bash
+# 服务端校验失败的原因（只记服务商与主机名，不记令牌和密钥）
+sudo grep '人机验证' /var/log/pandora/serve.log | tail -n 20
+```
+
+**常见原因。**
+
+- 站点主域名与服务商后台登记的域名不一致：日志里「人机验证令牌来源不符」带着服务商回的主机名，对照「系统设置」里的主域名（改过主域名后旧域名在宽限期内也认）。
+- site key / secret 填错，或 secret 被清掉：日志「人机验证密钥不可用」。
+- 服务器连不上服务商（`www.google.com`、`challenges.cloudflare.com`）：日志「人机验证请求失败」。
+- 浏览器访问不了服务商的脚本（国内网络常见的是 Google）：登录页部件加载失败，换 Turnstile 或让用户走能访问的网络。
+
+**处理。** **【写】** 管理员进不去后台时，在面板机上关掉人机验证（注册、找回、登录一起关；站点密钥和 secret 保留）：
+
+```bash
+pandora-as-service admin disable-captcha   # 包装写法见「约定」
+```
+
+命令写一条设置审计，立即对新开的页面生效（本进程 CSP 缓存在保存后立刻失效；若命令是从别的进程跑的，最多 30 秒）。登录后到「安全与运维 › 注册防护」修好站点密钥或域名，再把服务商选回去。**不要**为此去改库里的设置表。
+
+**什么时候升级处理。** 关掉之后后台仍登不上：这不是人机验证的问题，回到第 2 章（管理员进不来）。
+
+### 19.2 在 Cloudflare 上开托管质询
+
+**前提。** 域名走 Cloudflare 代理（橙云）。不走 Cloudflare 的站点不要做这一章：第 2 步会让面板信任 `CF-Connecting-IP`，不在 CF 后面时任何客户端都能自己挑来源地址。
+
+**1. 先让面板看到真实来源地址。** 在面板机上：
+
+```bash
+sudo /opt/pandora/deploy/update-cloudflare-realip.sh
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+脚本把 Cloudflare 的回源网段写进 `/etc/pandora/cloudflare-realip.conf`（`set_real_ip_from` + `real_ip_header CF-Connecting-IP`），`nginx-pandora.conf` 用 `include` 引它。没跑过这一步时该文件不含任何指令，按 IP 的限速、登录失败暂停和节点防御都会把所有人算成 Cloudflare 的回源地址。Cloudflare 的网段偶尔变，隔几个月重跑一次（同样要 `nginx -t` 再 reload）。验证：从外网登录一次，在 `serve.log` 里看登录请求的来源地址是你自己的公网地址、不是 Cloudflare 网段。
+
+**2. 建规则（Cloudflare 控制台 › Security › WAF › Custom rules）。** 动作选 Managed Challenge，只对**交互路径**开：
+
+| 路径 | 动作 | 原因 |
+|---|---|---|
+| 后台前缀下的页面（`/<后台前缀>/`，不含它下面的 `/v1/…` 接口） | Managed Challenge | 只有人在浏览器里打开登录页，质询通过后接口请求带着 `cf_clearance` 继续 |
+| 门户登录与注册页（`/`） | Managed Challenge 或不开 | 页面本身是静态入口；开了会多一次质询，和自带的人机验证叠加时体验较重，二选一即可 |
+| **订阅拉取路径** `/<前缀>/<令牌>` | **不质询**（Skip 或不匹配） | 见下面的注意 |
+| 节点接入 gRPC 端口 | 不经 Cloudflare | 节点直连面板，不受影响，别把它放到橙云后面 |
+
+**注意（订阅路径）。** 订阅链接是给 Clash、sing-box、Surge 等客户端程序拉的，程序解不了质询页，被质询就等于所有用户更新订阅失败。订阅链接形如 `https://<域名>/<前缀>/<令牌>`，前缀写在每条链接里（从「订阅域名」页或任意一条真实链接里取）；规则里用「路径以 `/<前缀>/` 开头 → Skip」放行，并把它排在质询规则**之前**。同理，`/v1/sub-probe` 探测接口也要放行。
+
+**3. 验证（上线前必须做）。**
+
+1. 用浏览器无痕窗口打开登录页：先出现 Cloudflare 的「安全验证」，通过后正常进登录页。
+2. 用命令行请求一条真实订阅链接，必须直接拿到订阅内容（不是 HTML 质询页）：`curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' '<订阅链接>'`。
+3. 面板和门户收到「无错误信封的 403 / 429」（Cloudflare 或 nginx 的 HTML 页）会弹「请求被安全验证拦截」，给出刷新页面、退出登录、稍后再说三条路；演练时能看到这个弹窗，说明拦截被正确识别。
+
+**回滚。** 在 Cloudflare 上停用或删除那条自定义规则即可，面板无需改动；第 1 步的真实来源地址配置留着没有副作用（仍在 Cloudflare 后面时）。若域名从此不再走 Cloudflare，把 `/etc/pandora/cloudflare-realip.conf` 清成只含注释再 reload nginx，否则会信任客户端自带的 `CF-Connecting-IP`。
+
+**已知限制。** 质询通过后，被拦下的那次操作不会自动重放，用户要刷新页面后自己再点一次（`docs/backlog.md` 第 5 条）。

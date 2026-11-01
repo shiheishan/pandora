@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { useApi } from '../shell/runtime'
+import { captchaConfigSchema } from '../ui/Captcha'
 import { downloadsSchema, usableDownloads } from './screens/common/downloads'
 
 export const siteConfigSchema = z.object({
@@ -11,16 +12,10 @@ export const siteConfigSchema = z.object({
 })
 
 export const signupConfigSchema = z.object({
-  captcha: z
-    .object({
-      provider: z.enum(['recaptcha_v2', 'recaptcha_v3', 'turnstile']),
-      site_key: z.string().min(1),
-    })
-    .nullable(),
+  captcha: captchaConfigSchema,
   email_suffixes: z.array(z.string()),
   mail_link_login: z.boolean(),
 })
-export type SignupConfig = z.output<typeof signupConfigSchema>
 
 export const appearanceSchema = z.object({
   site_name: z.string().catch('Pandora'),

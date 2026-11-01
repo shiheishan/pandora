@@ -360,6 +360,8 @@ func buildServices(r *runtime) (*services, error) {
 	identitySvc.UseTelegramUnbinder(notifySvc)
 	// 邮件链接登录第 1 步的人机验证由 identity 校验（与注册、找回同一套）
 	authSvc.UseMailLink(settingsSvc, notifySvc, identitySvc, limiter)
+	// 口令登录（门户与后台）也走同一套人机验证
+	authSvc.UseLoginCaptcha(identitySvc)
 
 	// 后台改了站点设置（站点名等）、订阅附加设置，提交后同步清本进程的入口页快照与订阅拉取快照（serve 单实例，后台的写都在 serve 里）
 	settingsSvc.UseSiteChangeListener(appearanceSvc)

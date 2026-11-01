@@ -5,6 +5,8 @@ package handler
 type loginRequest struct {
 	Email    string `json:"email" binding:"required,max=320"`
 	Password string `json:"password" binding:"required,max=1024"`
+	// CaptchaToken 是人机验证令牌：没开人机验证时可省略
+	CaptchaToken string `json:"captcha_token" binding:"max=4096"`
 }
 
 type quickLoginRequest struct {

@@ -85,7 +85,7 @@ const (
 	ActionLinkRotatedByAdmin = "subscription.link_rotated_by_admin"
 	// ActionLinkRevealedByAdmin 是后台查看用户订阅地址（二次开发：官方规则 2 的受控例外，必须写原因并重新验证）。
 	ActionLinkRevealedByAdmin = "subscription.link_revealed_by_admin"
-	ResourceSubscription     = "subscription"
+	ResourceSubscription      = "subscription"
 )
 
 // 对外的固定错误。同一个变量只读共享，调用方可以 errors.Is 比较。

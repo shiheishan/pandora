@@ -21,11 +21,12 @@ import (
 type fakeAuth struct {
 	principals map[string]authn.Principal
 
-	loginAud   string
-	loginEmail string
-	loginPass  string
-	loginOut   service.Tokens
-	loginErr   error
+	loginAud     string
+	loginEmail   string
+	loginPass    string
+	loginCaptcha string
+	loginOut     service.Tokens
+	loginErr     error
 
 	refreshAud   string
 	refreshRaw   string
@@ -60,8 +61,8 @@ type fakeAuth struct {
 	authErr error
 }
 
-func (f *fakeAuth) Login(ctx context.Context, audience, email, password string) (service.Tokens, error) {
-	f.loginAud, f.loginEmail, f.loginPass = audience, email, password
+func (f *fakeAuth) LoginWithCaptcha(ctx context.Context, audience, email, password, captchaToken string) (service.Tokens, error) {
+	f.loginAud, f.loginEmail, f.loginPass, f.loginCaptcha = audience, email, password, captchaToken
 	if f.loginErr != nil {
 		return service.Tokens{}, f.loginErr
 	}
@@ -266,6 +267,39 @@ func TestPublicLoginShape(t *testing.T) {
 	}
 	if c.Path != refreshCookiePath || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteStrictMode {
 		t.Fatalf("cookie attrs: path=%q httpOnly=%v secure=%v sameSite=%v", c.Path, c.HttpOnly, c.Secure, c.SameSite)
+	}
+}
+
+// 人机验证令牌原样交给 service；验证码不对时是 captcha 字段的 422，与口令错的 401 分开，也不种 refresh cookie。
+func TestLoginCaptchaTokenAndError(t *testing.T) {
+	for _, aud := range []string{authn.AudiencePublic, authn.AudienceAdmin} {
+		fake := &fakeAuth{loginOut: service.Tokens{AccessToken: "at", UserID: uuid.New(), Refresh: "sid.s", RefreshExpires: time.Now().Add(time.Hour)}}
+		e := newEngine(fake, aud)
+		rec := doJSON(e, http.MethodPost, "/v1/auth/login",
+			`{"email":"u@example.com","password":"p","captcha_token":"tok-123"}`, nil)
+		if rec.Code != http.StatusOK || fake.loginCaptcha != "tok-123" || fake.loginAud != aud {
+			t.Fatalf("%s: status %d captcha %q aud %q", aud, rec.Code, fake.loginCaptcha, fake.loginAud)
+		}
+
+		fake = &fakeAuth{loginErr: errs.Invalid(map[string]string{"captcha": "人机验证未通过，请重试"})}
+		e = newEngine(fake, aud)
+		rec = doJSON(e, http.MethodPost, "/v1/auth/login", `{"email":"u@example.com","password":"p"}`, nil)
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("%s: captcha failure status %d body %s", aud, rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), `"captcha"`) {
+			t.Fatalf("%s: captcha field missing: %s", aud, rec.Body.String())
+		}
+		if findSetCookie(rec, cookieName(aud)) != nil {
+			t.Fatalf("%s: unexpected Set-Cookie on captcha failure", aud)
+		}
+	}
+
+	e := newEngine(&fakeAuth{}, authn.AudiencePublic)
+	rec := doJSON(e, http.MethodPost, "/v1/auth/login",
+		`{"email":"u@example.com","password":"p","captcha_token":"`+strings.Repeat("a", 4097)+`"}`, nil)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("oversized captcha token status %d", rec.Code)
 	}
 }
 
