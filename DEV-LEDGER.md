@@ -440,3 +440,13 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 测试用的 `/dev/shm` 临时目录脚本退出即清，已核对不存在；本地二进制副本已删。
 - **回滚**：后台「节点防御 › 开关设置」调回仅观察；或直接写库 `UPDATE node_defense_settings SET mode='monitor', level2='monitor', revision=revision+1, push_revision=nextval('node_defense_settings_push_seq') WHERE id`，再重启香港节点（直接写库不会推送）。
 - 没验证：没有真实用户连接，所以"强制后不误伤真实用户"没有证据；没有构造攻击来源去验证 L2 真的会降级坏来源；已登录会话不被降级（I1）只有 livecheck 这一条连接的间接证据；回滚演练仍未做；上行 24 字节差异未查；L3 未开。
+
+**阶段 2 续：香港 L3 强制已开（2026-11-01 22:20 UTC；用户答复"开"）**
+- 同 L2 的做法：直接写库 `level3='enforce'`（修订号 4，备注 `DEF-803 canary: L2+L3 enforce`），重启香港节点让它拿到设置（日志「revision=4 总开关=enforce L2=enforce L3=enforce L4=monitor L5=monitor」）。只开 L3；L4/L5、日本、内核层未动。
+- 复测（奥地利干净路径、同一订阅）：下行 5,000,000 + 上行 1,000,000 全部传完，4.4 秒，`ok:true`。
+- 字节对账：下行面板增量 5,018,645 = 客户端 5,018,645，逐字节相等。上行面板增量 1,005,094，客户端 1,005,070，**多 24**；上一轮 L2 复测是**少 24**。两轮合计 2,010,140 = 2 × 1,005,070，所以那 24 字节是跨了上报窗口记到下一轮，**没有丢字节**（前一条账本里"差 24 字节、原因未查"据此更正）。
+- L2 强制运行期间（13:44–22:20 UTC）节点上报过真实处置：拒绝回落 49 次、降级事件 4 次、`would_tarpit` 38。日志里有来源升级记录（例如 203.0.113.129，先升 L2 再因 L3 为 monitor 仅记录；日志注明只限制未认证连接）。这些来源是互联网扫描器，不是我的测试连接；没有断路器触发、没有 panic。**没有逐个核对这些来源里有没有真实用户**（香港基本没有真实用户连接）。
+- L3 开启后新上报（23:26 +0100）：`effective_levels=L2=enforce,L3=enforce,L4=monitor,L5=monitor`，`applied_revision=4`，`tripped=false`，处置计数在重启后从 0 重新累计。
+- 临时目录已核对清除，本地副本已删。
+- **回滚**：后台「节点防御 › 开关设置」把 L3（及 L2）调回仅观察；直接写库回滚要 `UPDATE node_defense_settings SET level3='monitor', revision=revision+1, push_revision=nextval('node_defense_settings_push_seq') WHERE id` 并重启香港节点。
+- 没验证：同 L2——没有真实用户样本，没有构造攻击来源验证拖延真的触发，I1 只有间接证据，回滚演练未做。日本节点与 L4 都还没有授权。
