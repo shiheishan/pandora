@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 func TestListeningTCPPorts(t *testing.T) {
@@ -75,8 +77,12 @@ func TestListeningTCPPortsRealProc(t *testing.T) {
 
 // --- 真 nft 集成：在新的网络命名空间里跑，不碰宿主的防火墙。非 root、没有 nft、不能 unshare 时跳过。 ---
 
-// inNetns 在一个锁定的 OS 线程里 unshare 出新的网络命名空间并运行 fn；线程不解锁，goroutine 结束时线程随之丢弃，
-// 所以命名空间不会泄漏给别的 goroutine。fork 出的 nft 继承这个线程的命名空间。
+// inNetns 在一个锁定的 OS 线程里 unshare 出新的网络命名空间并运行 fn；fork 出的 nft 继承这个线程的命名空间。
+//
+// 关键约束：**结束时必须切回原来的命名空间再 UnlockOSThread**。早先的写法是「不解锁，让线程随 goroutine 丢弃」，
+// 但 Go 运行时会把这条 M 收进线程池复用，之后任何被调度到它上面的测试都在那个已 unshare 的命名空间里跑——
+// 表现为「刚开的监听端口在 /proc/net/tcp 里看不见」（`TestListeningTCPPortsRealProc` 在 -race 下偶发失败，
+// 长期被当成无关 flaky）。现在保存 /proc/self/ns/net 的句柄，跑完 setns 回去。
 func inNetns(t *testing.T, fn func(t *testing.T)) {
 	t.Helper()
 	if runtime.GOOS != "linux" || os.Geteuid() != 0 {
@@ -89,11 +95,31 @@ func inNetns(t *testing.T, fn func(t *testing.T)) {
 	skip := ""
 	go func() {
 		defer close(done)
-		runtime.LockOSThread() // 故意不 Unlock
-		if err := syscall.Unshare(syscall.CLONE_NEWNET); err != nil {
-			skip = "不能 unshare 网络命名空间：" + err.Error()
+		runtime.LockOSThread()
+		restored := false
+		defer func() {
+			// 只有确实切回了宿主命名空间才解锁，否则线程会带着 unshare 的命名空间回到线程池。
+			if restored {
+				runtime.UnlockOSThread()
+			}
+		}()
+		orig, err := os.Open("/proc/self/ns/net")
+		if err != nil {
+			skip, restored = "打不开 /proc/self/ns/net："+err.Error(), true
 			return
 		}
+		defer orig.Close()
+		if err := syscall.Unshare(syscall.CLONE_NEWNET); err != nil {
+			skip, restored = "不能 unshare 网络命名空间："+err.Error(), true
+			return
+		}
+		defer func() {
+			if err := unix.Setns(int(orig.Fd()), unix.CLONE_NEWNET); err != nil {
+				skip = "切不回原命名空间：" + err.Error()
+				return
+			}
+			restored = true
+		}()
 		if out, err := exec.Command("ip", "link", "set", "lo", "up").CombinedOutput(); err != nil {
 			skip = "拉不起 lo：" + string(out)
 			return

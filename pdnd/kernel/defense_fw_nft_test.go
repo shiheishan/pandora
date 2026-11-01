@@ -12,9 +12,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/aegispanel/nodeapi/defrules"
 
@@ -24,6 +27,11 @@ import (
 // 真内核端到端（DEF-503）：节点桥接合成规则文件 → 真助手应用到真 nft 表 → 真 TCP 连接按预期被放行或丢弃。
 // 在新的网络命名空间里跑，不碰宿主防火墙；需要 Linux root 与 nft，否则跳过（所以变异检查与 CI 要在 root 下跑）。
 
+// inNetnsFW 在锁定的 OS 线程里 unshare 出新的网络命名空间并运行 fn；fork 出的 nft 继承这条线程的命名空间。
+//
+// 结束时必须切回原命名空间再 UnlockOSThread，不能让「带着 unshare 命名空间的 M」回到 Go 的线程池：
+// 之后任何被调度到它上面的测试都会在错误的命名空间里跑（`TestListeningTCPPortsRealProc` 曾因此长期偶发失败）。
+// 与 `fwhelper/nft_test.go` 的 `inNetns` 是同一份逻辑，改一处要同步另一处。
 func inNetnsFW(t *testing.T, fn func(t *testing.T)) {
 	t.Helper()
 	if runtime.GOOS != "linux" || os.Geteuid() != 0 {
@@ -36,11 +44,30 @@ func inNetnsFW(t *testing.T, fn func(t *testing.T)) {
 	skip := ""
 	go func() {
 		defer close(done)
-		runtime.LockOSThread() // 故意不 Unlock：线程随 goroutine 丢弃，命名空间不会泄漏
-		if err := syscall.Unshare(syscall.CLONE_NEWNET); err != nil {
-			skip = "不能 unshare 网络命名空间：" + err.Error()
+		runtime.LockOSThread()
+		restored := false
+		defer func() {
+			if restored {
+				runtime.UnlockOSThread()
+			}
+		}()
+		orig, err := os.Open("/proc/self/ns/net")
+		if err != nil {
+			skip, restored = "打不开 /proc/self/ns/net："+err.Error(), true
 			return
 		}
+		defer orig.Close()
+		if err := syscall.Unshare(syscall.CLONE_NEWNET); err != nil {
+			skip, restored = "不能 unshare 网络命名空间："+err.Error(), true
+			return
+		}
+		defer func() {
+			if err := unix.Setns(int(orig.Fd()), unix.CLONE_NEWNET); err != nil {
+				skip = "切不回原命名空间：" + err.Error()
+				return
+			}
+			restored = true
+		}()
 		if out, err := exec.Command("ip", "link", "set", "lo", "up").CombinedOutput(); err != nil {
 			skip = "拉不起 lo：" + string(out)
 			return
@@ -275,8 +302,133 @@ func TestKernelFirewallEndToEnd(t *testing.T) {
 	})
 }
 
+// TestKernelFirewallRealMasscan 用**真的 masscan** 打没监听的端口，试图验证整条链：
+// 真 SYN 风暴 → nft 检测集合 → 助手导出 scanners.json → 节点桥接发出 syn_scan 信号 → 来源进 L2。
+// 前面的 TestKernelFirewallEndToEnd 里的 hammer 是循环 Dial，不是真实扫描器；这条补的就是那个缺口。
+//
+// 结构：**服务端留在宿主命名空间**（nft 表就建在这里），扫描方单独一个命名空间用 veth 连过来。
+// 不能让 masscan 和 nft 表待在同一个命名空间的 veth 对两端——那种拓扑下包走不出真实链路。
+//
+// **已知环境限制（2026-11-01 实测）**：WSL2 的 veth 上 masscan 以千pps 发包时，SYN 大量丢在链路层
+// （tcpdump 抓到几十个，挂在 prerouting 的计数器只看到个位数）。所以在拿不到足够标记时这条**跳过**并在
+// 消息里说明原因，不用「工具没跑通」冒充「扫描被正确处理」。内核层的证据由
+// TestKernelFirewallEndToEnd 与 fwhelper 的 TestRealNftApplyIsAtomicAndKeepsDetectionState 承担。
+//
+// 另一个坑：测试网段不能用 10/8、192.168/16、172.16/12——它们在 never-block 里会被直接放行，
+// 扫描自然什么都不会标。这里用 RFC 2544 的 198.18.0.0/15。
+func TestKernelFirewallRealMasscan(t *testing.T) {
+	if _, err := exec.LookPath("masscan"); err != nil {
+		t.Skip("没有 masscan")
+	}
+	if os.Geteuid() != 0 || fwhelper.FindNft() == "" {
+		t.Skip("需要 root 与 nft")
+	}
+	const (
+		server  = "198.18.0.1" // 宿主侧 veth；不能用 10/8、192.168/16 等，它们在 never-block 里会被直接放行
+		scanner = "198.18.0.2" // 扫描方（RFC 2544 基准段，不在 never-block 里）
+	)
+	ns := "pdmasscan-" + strconv.Itoa(os.Getpid())
+	delNS := func() { _ = exec.Command("ip", "netns", "del", ns).Run() }
+	delLink := func() { _ = exec.Command("ip", "link", "del", "pdmass0").Run() }
+	delNS()
+	delLink()
+	t.Cleanup(delNS)
+	t.Cleanup(delLink)
+	run := func(name string, args ...string) {
+		t.Helper()
+		if out, err := exec.Command(name, args...).CombinedOutput(); err != nil {
+			t.Skipf("搭不起隔离网络（%s %v）：%v\n%s", name, args, err, out)
+		}
+	}
+	run("ip", "netns", "add", ns)
+	run("ip", "link", "add", "pdmass0", "type", "veth", "peer", "name", "pdmass1")
+	run("ip", "link", "set", "pdmass1", "netns", ns)
+	run("ip", "addr", "add", server+"/24", "dev", "pdmass0")
+	run("ip", "link", "set", "pdmass0", "up")
+	run("ip", "netns", "exec", ns, "ip", "addr", "add", scanner+"/24", "dev", "pdmass1")
+	run("ip", "netns", "exec", ns, "ip", "link", "set", "pdmass1", "up")
+	run("ip", "netns", "exec", ns, "ip", "link", "set", "lo", "up")
+	fwListen(t, 443) // 节点入站；其余端口都没人听
+
+	cfgDir := t.TempDir()
+	now := time.Now()
+	var emitted []netip.Addr
+	var good []netip.Addr
+	b := &fwBridge{
+		rulesFile:    filepath.Join(cfgDir, "rules.json"),
+		statusFile:   filepath.Join(cfgDir, "status.json"),
+		scannersFile: filepath.Join(cfgDir, "scanners.json"),
+		now:          func() time.Time { return now },
+		served:       func() []int { return []int{443} },
+		good:         func() []netip.Addr { return good },
+		entries:      func(time.Time) []defrules.Entry { return nil },
+		emit:         func(a netip.Addr) { emitted = append(emitted, a) },
+		log:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+	b.init()
+	helper := &fwhelper.Helper{
+		RulesFile: b.rulesFile, StatusFile: b.statusFile, ScannersFile: b.scannersFile, StateDir: cfgDir,
+		Runner:    fwhelper.ExecRunner{Bin: fwhelper.FindNft()},
+		Now:       func() time.Time { return now },
+		Listening: func() ([]uint16, error) { return fwhelper.ListeningTCPPorts("/proc") },
+	}
+	withDefense(t, nil, func(c *DefenseConfig) {
+		c.KernelFW = true
+		c.Levels[LevelL4], c.Levels[LevelL5] = DefenseEnforce, DefenseEnforce
+	})
+	apply := func() {
+		t.Helper()
+		b.tick()
+		if err := helper.Run(context.Background()); err != nil {
+			t.Fatalf("助手运行：%v", err)
+		}
+	}
+	apply() // 先把检测集合装上
+
+	// 真 masscan，在扫描方命名空间里跑。降低速率换更少的链路层丢包；--router-mac 跳过 ARP
+	// （邻居在另一个命名空间里解析不到）。
+	scanCtx, scanCancel := context.WithTimeout(context.Background(), 30*time.Second)
+	args := []string{"netns", "exec", ns, "masscan", "-p", "20000-20200", "--rate", "200",
+		"--source-ip", scanner, "--interface", "pdmass1", "--source-mac", "02:11:22:33:44:66",
+		"--router-mac", "02:11:22:33:44:55", "--wait", "1", server}
+	out, err := exec.CommandContext(scanCtx, "ip", args...).CombinedOutput()
+	scanCancel()
+	t.Logf("masscan：%v\n%s", err, out)
+	// 扫描器没真的发包时这条用例什么都没证明——不能让「工具报错」冒充「扫描被正确处理」。
+	if !strings.Contains(string(out), "Scanning 1 hosts") {
+		t.Fatalf("masscan 没真跑起来，这条用例什么都没证明：\n%s", out)
+	}
+
+	// 等助手下一轮把标记导出来，再看桥接有没有把它转成信号。
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) && len(emitted) == 0 {
+		time.Sleep(300 * time.Millisecond)
+		now = now.Add(fwMinWrite) // 越过最短写入间隔
+		apply()
+	}
+	if len(emitted) == 0 {
+		// WSL2 的 veth 上 masscan 的 SYN 大量丢在链路层（实测：tcpdump 抓到几十个，
+		// 挂在 prerouting 的计数器只看到个位数），样本不够时不冒充结论。
+		st, _ := os.ReadFile(b.scannersFile)
+		t.Skipf("本轮 masscan 的 SYN 没能以内核层可见的数量到达（WSL2 veth 的链路层丢包）；"+
+			"内核层证据由 TestKernelFirewallEndToEnd 与 fwhelper 的真 nft 用例承担；scanners.json=%s", st)
+	}
+	found := false
+	for _, a := range emitted {
+		if a == netip.MustParseAddr(scanner) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("被标记的应是扫描方 %s，实际 %v", scanner, emitted)
+	}
+	// 来源进了 L2（syn_scan 权重 30，一次到降级）。
+	if lvl := levelOfSource(defaultSourceGuard, scanner); lvl < 2 {
+		t.Fatalf("被标记的扫描方应到 L2，实际 L%d", lvl)
+	}
+}
+
 func readStatusFile(t *testing.T, path string) fwhelper.Status {
-	t.Helper()
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("读状态文件：%v", err)

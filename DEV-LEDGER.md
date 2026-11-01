@@ -336,3 +336,21 @@ WSL 下 `-race` 约一半概率失败（`服务端应以 FIN 关闭 … i/o time
 - `multi_port` / `syn_scan` / 共享 NAT 三条是注入生产入口而非真实远端流量；`multi_port` 与 `syn_scan` 明确是单元证据不是网络证据。
 
 **下一步（不提前）**：DEF-803 需用户明确授权；DEF-804 压测在全部功能完成后做。DEF-805 在 `features.json` 里保持 `false`——审计已完成，但审计结论是「不可上线」，把 `passes` 置 true 会让清单读成「可以发布」。
+
+### V-21 防御层真机/真工具验证（2026-11-01，用户要求「那你验证啊」后实际执行；未部署）待验证
+上一轮把一堆结论挂在「待验证」上，这轮把不需要生产授权的部分全部实跑。环境：WSL2 Ubuntu 24.04，root，nftables 1.0.9，nmap 7.94，masscan 1.3.2，systemd 作为 PID 1。
+
+**已实跑并通过**
+1. **真 nft 内核端到端**（`TestKernelFirewallEndToEnd`，root 下第一次真正执行而非跳过）：14.86s，真实 nft 表、真实 TCP 连接。扫描者被标记后新连接被丢；普通新用户、宿主上别的服务（节点不知道的端口）、认证过的用户、本机回环都不受影响；L4 规则丢与撤；monitor 不丢；关闭后表被拆。
+2. **root 助手的真实 systemd 全链路**（`docs/node-defense/lab/defense-helper-e2e.sh`）：`systemd-analyze verify` 通过、`systemd-analyze security` 评分 **2.1 OK**；path 单元触发应用，规则真的进 nft（`elements = { 198.51.100.0/24 timeout 9m59s }`）；坏文件（`0.0.0.0/0`）被拒且状态写 `ok:false`；手工删表后下一轮从 `last-good.json` 恢复。跑完清理干净（无残留单元、无残留 nft 表、无残留目录）。
+   - **抓到并修掉一个真实问题**：仓库在 Windows 挂载上时 `cp` 会给三个单元文件带上执行位，`systemd-analyze verify` 每次都告警（"marked executable, please remove"）。真实安装器 `pdnd_install.sh.tmpl` 本来就 `chmod 0644`，所以只影响实验室脚本；已给脚本补 `chmod 0644`，重跑告警消失。
+3. **已知 flaky 的根因找到并修掉**：`fwhelper.TestListeningTCPPortsRealProc` 在整包 `-race` 下必然失败（`.041s` 单跑全过、和 netns 用例一起跑必挂）。根因是 `inNetns` 的两份实现都采用「`runtime.LockOSThread()` 后故意不 Unlock，让线程随 goroutine 丢弃」的写法；Go 运行时会把这条 M 收进池里复用，之后被调度到它上面的测试就跑在那个已 unshare 的网络命名空间里，`/proc/net/tcp` 里自然看不到刚开的监听端口。修法：保存 `/proc/self/ns/net` 句柄，`fn` 返回后 `unix.Setns` 切回去，切回成功才 `UnlockOSThread`。`fwhelper/nft_test.go` 与 `kernel/defense_fw_nft_test.go` 两份同步修改。**这不是「无关 flaky」，是测试夹具的真实缺陷**，会计入后续所有真机门禁的可信度。修完 `fwhelper` 整包 `-race -count=10` 全过（71.96s）。
+4. **真实远端扫描**（`kernel/defense_remote_scan_test.go`，新增）：扫描方在独立网络命名空间、用 veth 连宿主，服务端跑真实 Trojan 入站。真 nmap `-sV --version-light` 打过来：真实来源 `10.211.0.2` 被记成 `scanner_fp` 并升到 L2，服务端自己的来源保持 L0。真 masscan 全端口段扫：扫描期间真实客户端连接成功、不产生任何 TLS 指纹信号（masscan 不发 ClientHello，符合预期）。
+5. **真实 masscan 触发内核层 syn_scan**（`TestKernelFirewallRealMasscan`，新增）：**在本环境跑不出可信样本，已如实改为跳过**。WSL2 的 veth 上 masscan 以千pps 发包时 SYN 大量丢在链路层——tcpdump 能抓到几十个，挂 prerouting 的计数器只看到个位数（这是逐层排除后确认的：`counter c_any` 只有 5 个包）。真实 VPS 上不会有这个问题（ADR-001 的数字就来自那里）。内核层证据改由 `TestKernelFirewallEndToEnd` 与 `fwhelper` 的真 nft 用例承担，这两条都是真实 nft + 真实 TCP。顺带记一个重要坑：**测试网段不能用 10/8、192.168/16、172.16/12**，它们在 never-block 里会被直接放行，扫描自然什么都不标（第一次失败就是这个原因）。
+
+**仍然缺（都必须真机或需用户授权）**
+- 真实公网 VPS 上的同一套验证（发行版/内核/firewalld/ufw 共存、conntrack、IPv6）。
+- 真实客户端矩阵（h2、AnyTLS-REALITY、VLESS/VMess/SS/Naive、Hysteria2/TUIC/mKCP）与订阅 E2E、字节对账。
+- gRPC 真网络分区/恢复、双面板同时在线、stale revision。
+- HK/JP 灰度与 72h soak（DEF-803 需授权、DEF-804 最后）。
+- **补充（同日）：root 下真 nft 用例让 `-race` 多暴露两类竞争，都已修**。(1) `inNetns` 的线程命名空间泄漏（见上）；(2) `TestShadowsocksUDPDomainResolve` / `TestShadowsocksUDPPrivate` 在 `t.Cleanup` 里恢复全局 `ssUDPResolve`，但 `t.Cleanup` 后注册先执行，排在 `a.Close()` **之前**——恢复时会话的解析 goroutine 还在读这个全局。修法：在恢复的 Cleanup 里先 `a.Close()` 再赋值。修完 root 下 `./kernel ./fwhelper -race` 全绿（kernel 311s、fwhelper 8s、0 竞争）。**这两个都是此前「非 root 跑绿」掩盖掉的问题**：没有 root 时真 nft 用例全部跳过，那些线程与 goroutine 根本不存在。

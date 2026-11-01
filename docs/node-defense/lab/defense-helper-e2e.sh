@@ -14,6 +14,8 @@ trap cleanup EXIT
 set -e
 cd "$REPO/pdnd" && go build -o /usr/local/bin/pandora-native .
 cp "$REL"/pandora-native-defense.service "$REL"/pandora-native-defense.path "$REL"/pandora-native-defense.timer /etc/systemd/system/
+# 仓库在 Windows 挂载上时 cp 会带上执行位，systemd 会为此告警；真实安装器是 0644（pdnd_install.sh.tmpl），这里对齐。
+chmod 0644 /etc/systemd/system/pandora-native-defense.service /etc/systemd/system/pandora-native-defense.path /etc/systemd/system/pandora-native-defense.timer
 mkdir -p /var/lib/pandora-native/defense && chown nobody:nogroup /var/lib/pandora-native/defense
 systemctl daemon-reload
 echo "== verify"; systemd-analyze verify /etc/systemd/system/pandora-native-defense.service /etc/systemd/system/pandora-native-defense.path /etc/systemd/system/pandora-native-defense.timer 2>&1 | head

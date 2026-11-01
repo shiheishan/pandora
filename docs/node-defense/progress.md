@@ -462,3 +462,16 @@ I2 要求「防御层自己的故障不能变成业务故障」。文件 `pdnd/k
 **门禁**：`pdnd` 全量 `go test ./...`（rc=0，kernel 包 236s）、`kernel` 全量 `-race` 绿（257s 与 261s 两次，0 竞争）、`go vet ./...` 干净、`gofmt -l kernel/` 干净、`mutate-guard.sh` 39 个变异体全杀死（survivors/bad=0）、`mutate-fwbridge.sh` 60 个全杀死（含 2 个新的 fail-safe 变异体）。
 **未覆盖（如实记录）**：DEF-801 的 nmap 向量只覆盖 TLS 指纹这一路，masscan / zmap 的真实行为要等 DEF-803 灰度在真机上验；耗时断言只区分数量级（3 秒上界），不是性能测试，真实开销在 DEF-804；混沌套件的「面板失联」是删掉 consumer 设置，不等于真实网络分区下的 TCP 超时行为；`multi_port` 与 `syn_scan` 用例注入的是生产同一条漏斗 / 内核快照入口，不是真实远端流量（真实链路留 DEF-803）；混沌的「内存打满」是把 `MaxSources` 调小，不是真实 OOM；时钟跳变只覆盖引擎侧的衰减，没覆盖规则包 TTL 与助手快照新鲜度的交叉。这些都在 `DEV-LEDGER.md` 的 V-17 条目里，与 DEF-803 的门禁清单对应。
 下一个：DEF-805 独立审计（audit-agent 只读证据 + claude-release 一次性总审）；DEF-803 灰度需用户授权；DEF-804 压测最后。
+
+## 2026-11-01 真工具 / 真内核验证（用户要求「那你验证啊」之后实跑）
+
+上一轮很多结论挂在「待验证」上。这一轮把不需要生产授权的部分全部实跑，环境是 WSL2 Ubuntu 24.04 + root + nft 1.0.9 + nmap 7.94 + masscan 1.3.2 + 真 systemd（PID 1）。
+
+- **真 nft 内核端到端**（`TestKernelFirewallEndToEnd`）第一次真正执行（此前一直因为没有 root 而静默跳过）：14.86s，真实 nft 表 + 真实 TCP 连接，七个场景全过。
+- **root 助手的真实 systemd 全链路**：`systemd-analyze verify` 无告警、`systemd-analyze security` 2.1 OK、path 触发应用、规则真进 nft（带 TTL）、坏文件拒收且 `ok:false`、删表后从 `last-good.json` 恢复、跑完清理干净。**顺带修掉**：仓库在 Windows 挂载上时 `cp` 会给单元文件带执行位导致 verify 告警，实验室脚本补了 `chmod 0644`（真实安装器本来就是 0644）。
+- **「已知 flaky」的根因找到了，是测试夹具的真实缺陷**：`inNetns` 用「LockOSThread 后不解锁、靠线程丢弃隔离」的写法，而 Go 运行时会把这条 M 收进池里复用，之后跑在它上面的测试就在那个 unshare 的命名空间里。修法是保存 `/proc/self/ns/net`、跑完 `Setns` 切回去、切回成功才解锁。`fwhelper` 与 `kernel` 两份同步改；修后 `fwhelper -race -count=10` 全过。这条以前被当成「无关 flaky」带过去了，其实是会系统性污染门禁的。
+- **真实远端扫描**（`defense_remote_scan_test.go`）：扫描方独立命名空间 + veth，服务端真 Trojan 入站。真 nmap 被记成 `scanner_fp` 并升 L2，服务端来源保持 L0；真 masscan 扫描期间真实客户端照常连通、不产生指纹信号。
+- **真 masscan 触发 syn_scan**（`TestKernelFirewallRealMasscan`）：本环境跑不出可信样本，**如实跳过**并写明原因。WSL2 的 veth 上 masscan 以千pps 发包时 SYN 大量丢在链路层（逐层排除确认：无条件的 counter 只收到 5 个包）。内核层证据由 `TestKernelFirewallEndToEnd` 与 fwhelper 的真 nft 用例承担。
+- **踩到的坑**（写进测试注释）：测试网段不能用 10/8、192.168/16、172.16/12——它们在 never-block 里会被直接放行，扫描自然什么都不标。第一次失败就是这个原因，不是产品问题。
+
+仍未做：真实公网 VPS 的同一套验证、真实客户端协议矩阵、gRPC 真网络分区、灰度与 72h soak（需授权/最后做）。
