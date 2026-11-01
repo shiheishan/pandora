@@ -430,3 +430,13 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 结果：奥地利 → 香港节点 `HK-HKG-01`，下行 5,000,000 字节 + 上行 1,000,000 字节全部传完，4.5 秒，防御为 monitor（applied_revision=2）。同一订阅从测试机（经 Clash）时通时断，从这条干净路径一次通过，印证问题在测试机网络。
 - **字节对账**：客户端 conn_tx 1,005,070 / conn_rx 5,018,730；面板 `node_traffic_hourly` 增量上行 1,005,070 / 下行 5,018,730 / 计费 6,023,800 = 二者之和。三项逐字节相等。日本节点无变化。
 - 没验证：这只证明 monitor 下的一条连接与对账；强制模式下的 livecheck、已登录会话不被降级（I1）、回滚演练仍未做；一周观察期未满（起点约 2026-11-01 10:03 UTC）。
+
+**阶段 2：香港 L2 强制已开（2026-11-01 13:41 UTC；用户明确选择"跳过观察期，现在开"）**
+- 做法：与阶段 0 同样直接写库（无后台审计）：`node_defense_settings` → `mode=enforce, level2=enforce, level3..5=monitor`，修订号 3，备注 `DEF-803 canary: L2 enforce (obs skipped by user)`。**只开了 L2**，L3/L4/L5、日本、内核层都没动。
+- 直接写库**不会推进配置纪元**，在线节点不会收到；这次通过重启香港节点（1 秒）让它重连时拿到设置（日志 13:44:45「已应用面板的防御开关 revision=3 总开关=enforce L2=enforce」）。以后用后台页面改，会正常推送。
+- 复测（奥地利干净路径，同一订阅，L2 强制下）：下行 5,000,000 + 上行 1,000,000 字节全部传完，5.7 秒，`ok:true`。
+- 字节对账：下行面板增量 5,018,667 = 客户端 conn_rx 5,018,667，**逐字节相等**；上行面板增量 1,005,046，客户端 conn_tx 1,005,070，**差 24 字节**（0.002%），等待两个上报周期后仍差 24。上次 monitor 下是逐字节相等。原因未查（候选：连接收尾时的最后一个小包没计入）。计费 = 上行 + 下行（6,023,713）与面板自己一致。
+- 面板上 14:50:45 的上报：`mode=enforce`、`L2=enforce`、`applied_revision=3`、`tripped=false`，`throttled/refused/tarpitted/would_degrade/degraded_events/rule_drops/breaker_trips/panics` 全 0。
+- 测试用的 `/dev/shm` 临时目录脚本退出即清，已核对不存在；本地二进制副本已删。
+- **回滚**：后台「节点防御 › 开关设置」调回仅观察；或直接写库 `UPDATE node_defense_settings SET mode='monitor', level2='monitor', revision=revision+1, push_revision=nextval('node_defense_settings_push_seq') WHERE id`，再重启香港节点（直接写库不会推送）。
+- 没验证：没有真实用户连接，所以"强制后不误伤真实用户"没有证据；没有构造攻击来源去验证 L2 真的会降级坏来源；已登录会话不被降级（I1）只有 livecheck 这一条连接的间接证据；回滚演练仍未做；上行 24 字节差异未查；L3 未开。
