@@ -386,7 +386,30 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **没验证**：真节点连真面板的端到端；真助手产生各状态时的页面。
 
 
-### V-26 香港灰度方案（2026-11-01，只有文档，未执行）待批准
-`docs/node-defense/canary-plan-hk.md`：DEF-803 的前置条件、五个阶段、通过标准、回滚梯度与停止条件。**未获用户授权，没有动任何服务器。**
-- **要点**：迁移 00072 种下的缺省值是 `mode=enforce`、`L2=enforce`，所以升级节点前必须先在面板改成 monitor，否则"先观察一周"不成立。
-- **没验证**：整份方案没有实际执行过；回滚演练尚未做；日本与 L4、内核层各自另出方案。
+### V-26 香港灰度：阶段 0（面板）与阶段 1（香港节点，仅观察）已执行（2026-11-01）待验证
+方案见 `docs/node-defense/canary-plan-hk.md`。用户 2026-11-01 明确授权后执行；日本、L2/L3 强制、L4、内核层**都没动**。
+
+**执行记录**
+- 本机编译（go1.26.10）：面板 `2026.11.01-3a1b0ce1`（SHA256 `b8182bb5…`），节点 amd64 `243cdac2…f077a0`。
+- 奥地利面板 <AT-PANEL>：`pandora-backup.service` 出新加密库备份 `/var/backups/pandora/pandora-postgres-20261101T094538Z.dump.age`（`verify-backup.sh` 通过）；旧面板二进制（`722a8980`，`e69aabfd…`）与旧 `pdnd-dist` 存到 `/root/pandora-predeploy-20261101/`；`pandora migrate up` 跑了 00071–00082；把 `node_defense_settings` 改成 `monitor`（总开关与 L2，修订号 2，备注 `DEF-803 canary: monitor first`，**直接写库、没有后台审计记录**）；原子替换 `/opt/pandora/bin/pandora` 和 `/opt/pandora/pdnd-dist/`（旧目录留作 `pdnd-dist.bak-20261101-b4c5f463`）。
+- 随后发现并修了两个问题（见下），最终面板二进制是 `2026.11.01-654c7ff5`（SHA256 `92e4404a…eadb7`，只比 3a1b0ce1 多修 `defense_settings.go` 一处）。上一版留在 `/root/pandora-predeploy-20261101/pandora.2026.11.01-3a1b0ce1`。
+- 香港节点 <HK-NODE>：`/usr/local/bin/pandora-native` 换成 `2026.11.01-3a1b0ce1`；旧件（`b4c5f463`，`5e6f0542…`）留作 `…bak-20261101-b4c5f463`；部署目录 `/root/pandora-deploy-3a1b0ce1/`（含 `swap.log`）。端口集合不变（8443）。
+- **回滚**：面板 `cp -p /root/pandora-predeploy-20261101/pandora.2026.11.01-3a1b0ce1 /opt/pandora/bin/pandora`（要回到灰度前用 `pandora.2026.10.30-722a8980`）`&& systemctl restart pandora-worker pandora-serve`；迁移只加表加列，旧二进制照跑，不必回退库。香港 `cp -p /usr/local/bin/pandora-native.bak-20261101-b4c5f463 /usr/local/bin/pandora-native && systemctl restart pandora-native`。
+
+**验收证据**
+- 面板：`/readyz` 两个端口 200，`healthcheck.sh` 退出码 0，serve/worker 日志在最终版本之后无 error/warn；香港与日本节点心跳正常。
+- 香港：10:03:52 UTC 日志「已应用面板的防御开关 revision=2 总开关=monitor L2–L5=monitor」；面板 `node_defense_status` 10:08:50 UTC 一行：`mode=monitor`、`applied_revision=2`、`would_*`/`panics` 为 0、`tripped=false`、`kernel_fw=off`。
+- 升级前后主机指标（面板每 30 秒一条）：CPU 40.5% → 35.9%，内存 1023 → 1020 MB，连接数 1092 → 1099，无退化。
+
+**偏差与发现（都已处理，需要知道）**
+1. **面板运行角色没有 TEMPORARY 权限**，`EffectiveDefense` 建临时表被拒，导致面板推不出防御开关，节点按本地缺省（`enforce`、L2 强制）运行。修在 `654c7ff5`：改成 JSON 数组参数子查询，并加源码守卫 `panel/tools/refactorcheck/no_temp_table_test.go`（变异验证过会报红）。本地集成测试用超级用户跑，所以以前测不出来。
+2. **这个缺省窗口真实存在**：香港节点 09:52:41 UTC 重启到 10:03:52 UTC 收到开关，约 11 分钟按 `L2=enforce` 运行。这段时间内上报的计数全为 0（`degraded_events`、`tarpitted`、`throttled_handshakes`），没有来源被实际处置。
+3. **手工 `migrate up` 之后必须再跑 `/opt/pandora/deploy/bootstrap.sh grants`**（给运行角色授权新表）。我漏了，出现过 `permission denied for table node_defense_bundle`，补跑后恢复；两个定时任务（`node:defense_alerts`、`node:defense_publish`）在 10:49:54（+0100）起成功。
+4. 节点本地防御配置路径是 `/etc/pandora-native/defense.json`（节点配置同目录），不是 RUNBOOK 以前写的 `/etc/pandora/…`；香港机上这个文件不存在，走缺省。RUNBOOK 18.5 与方案已改。
+5. 重启后第一次 `healthcheck.sh` 失败、几十秒后再跑通过（刚重启的时间差）。
+
+**观察期要知道的限制**
+- 香港节点目前基本没有真实用户连接（8443 上无已建立连接），一周观察主要看到扫描、探测和管理员自己的测试流量，对"误伤真实用户"的证明力有限。要真正验证，需要先把真实客户端接入该节点（livecheck），这是进入 L2/L3 强制前的门槛。
+- 规则包 `node_defense_bundle` 目前 0 行（没有规则源时不发布）；L4/L5 本来就是 monitor。
+- 观察怎么看：后台「节点防御 › 总览」看香港的「若强制将处置」计数与误判回放；告警见 RUNBOOK 第 18 章。
+- 没验证：一周观察的结果（有效起点是 2026-11-01 10:03 UTC 之后）；阶段 2 的 livecheck 与字节对账；回滚演练（RUNBOOK 18.5 第 3、4 步）尚未实际演练。
