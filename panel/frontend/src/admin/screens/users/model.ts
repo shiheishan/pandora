@@ -526,3 +526,24 @@ export function grantReasonProblem(reason: string): string | null {
   if (n > NOTE_MAX) return `原因不超过 ${NOTE_MAX} 个字`
   return null
 }
+
+// ===========================================================================
+// 防御视图（GET v1/users/{id}/profile 的 defense 块，node 侧按 IP 现算）
+// 档位名与风险色统一用节点防御模块的口径，免得两处各写一套
+// ===========================================================================
+export const DEFENSE_BAND_LABEL: Readonly<Record<string, string>> = {
+  low: '低',
+  watch: '留意',
+  elevated: '偏高',
+  high: '高',
+  severe: '极高',
+  '': '无数据',
+}
+
+/** 一句话结论：给不看细节的人也说得清现在是什么状况 */
+export function defenseSummary(d: { sources: readonly unknown[]; blocked: number; worst: string }): string {
+  if (d.sources.length === 0) return '这些 IP 在节点上没有防御记录。'
+  const band = DEFENSE_BAND_LABEL[d.worst] ?? DEFENSE_BAND_LABEL['']
+  const blocked = d.blocked > 0 ? `${d.blocked} 个来源当前被封` : '没有被封的来源'
+  return `最高风险 ${band} · ${blocked}`
+}

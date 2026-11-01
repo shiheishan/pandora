@@ -42,25 +42,30 @@ describe('mock api · admin node defense rules and policy', () => {
     auth = bearer(((await reauth.json()) as { access_token: string }).access_token)
 
     expect((await call('POST', '/v1/node-defense/rules', { prefix: '198.18.0.9', level: 4, ttl_seconds: 600 })).status).toBe(400)
-    expect((await post({ prefix: '198.18.0.9', level: 4, ttl_seconds: 600, bogus: 1 }, 'r-1')).status).toBe(400)
+    expect((await post({ prefix: '198.18.0.9', level: 4, ttl_seconds: 600, note: '验必填', bogus: 1 }, 'r-1')).status).toBe(400)
     const bad = ['', 'abc', '0.0.0.0/0', '198.0.0.0/15', '2001:db8::/31', '10.1.2.3', '127.0.0.1', 'fe80::1']
     for (const [i, prefix] of bad.entries()) {
-      const e = await errorOf(await post({ prefix, level: 4, ttl_seconds: 600 }, `r-bad-${i}`))
+      const e = await errorOf(await post({ prefix, level: 4, ttl_seconds: 600, note: '验必填' }, `r-bad-${i}`))
       expect([prefix, e.code, Object.keys(e.fields ?? {})]).toEqual([prefix, 'validation_failed', ['prefix']])
     }
-    expect(Object.keys((await errorOf(await post({ prefix: '198.18.0.9', level: 3, ttl_seconds: 600 }, 'r-lv'))).fields ?? {})).toEqual(['level'])
-    expect(Object.keys((await errorOf(await post({ prefix: '198.18.0.9', level: 4, ttl_seconds: 86401 }, 'r-ttl4'))).fields ?? {})).toEqual(['ttl'])
-    expect(Object.keys((await errorOf(await post({ prefix: '198.18.0.9', level: 5, ttl_seconds: 59 }, 'r-ttl5'))).fields ?? {})).toEqual(['ttl'])
+    expect(Object.keys((await errorOf(await post({ prefix: '198.18.0.9', level: 3, ttl_seconds: 600, note: '验必填' }, 'r-lv'))).fields ?? {})).toEqual(['level'])
+    expect(Object.keys((await errorOf(await post({ prefix: '198.18.0.9', level: 4, ttl_seconds: 86401, note: '验必填' }, 'r-ttl4'))).fields ?? {})).toEqual(['ttl'])
+    expect(Object.keys((await errorOf(await post({ prefix: '198.18.0.9', level: 5, ttl_seconds: 59, note: '验必填' }, 'r-ttl5'))).fields ?? {})).toEqual(['ttl'])
     const both = await errorOf(await post({ prefix: 'x', level: 4, ttl_seconds: 600, note: 'a'.repeat(201) }, 'r-both'))
     expect(Object.keys(both.fields ?? {}).sort()).toEqual(['note', 'prefix'])
+    // 原因必填：手工封一个来源会影响真实用户
+    for (const blank of [undefined, '', '   ']) {
+      const e = await errorOf(await post({ prefix: '198.18.0.9', level: 4, ttl_seconds: 600, note: blank }, `r-nonote-${String(blank).length}`))
+      expect([Object.keys(e.fields ?? {}), e.fields!.note]).toEqual([['note'], expect.stringContaining('必填')])
+    }
   })
 
   it('refuses to block own servers or exempted networks', async () => {
     const infra = exemptionsResponse.parse(await json(await call('GET', '/v1/node-defense/exemptions'))).infra[0]!
-    const own = await errorOf(await post({ prefix: infra, level: 4, ttl_seconds: 600 }, 'r-own'))
+    const own = await errorOf(await post({ prefix: infra, level: 4, ttl_seconds: 600, note: '验必填' }, 'r-own'))
     expect(own.fields?.prefix).toContain('豁免')
     const manual = exemptionsResponse.parse(await json(await call('GET', '/v1/node-defense/exemptions'))).manual.find((m) => m.active)!
-    const hit = await errorOf(await post({ prefix: manual.prefix, level: 4, ttl_seconds: 600 }, 'r-man'))
+    const hit = await errorOf(await post({ prefix: manual.prefix, level: 4, ttl_seconds: 600, note: '验必填' }, 'r-man'))
     expect(hit.fields?.prefix).toContain('豁免')
   })
 
@@ -80,21 +85,29 @@ describe('mock api · admin node defense rules and policy', () => {
     const audit = (await json(await call('GET', '/v1/audit?action=node.defense_rule.create'))) as { events: Array<{ action: string; resource_type: string }> }
     expect(audit.events[0]).toMatchObject({ action: 'node.defense_rule.create', resource_type: 'node_defense_rule' })
 
+    // 撤销与驳回都要写原因：不写 422 指到 note，写了才动
     expect((await call('DELETE', `/v1/node-defense/rules/${created.id}`)).status).toBe(400)
-    expect((await call('DELETE', `/v1/node-defense/rules/${created.id}`, undefined, 'r-del')).status).toBe(204)
-    expect((await call('DELETE', `/v1/node-defense/rules/${created.id}`, undefined, 'r-del2')).status).toBe(404)
-    expect((await call('DELETE', '/v1/node-defense/rules/abc', undefined, 'r-del3')).status).toBe(404)
+    expect((await errorOf(await call('DELETE', `/v1/node-defense/rules/${created.id}`, {}, 'r-nonote'))).fields).toHaveProperty('note')
+    expect((await call('DELETE', `/v1/node-defense/rules/${created.id}`, { note: '  ' }, 'r-blank')).status).toBe(422)
+    expect((await call('DELETE', `/v1/node-defense/rules/${created.id}`, { note: '联调结束' }, 'r-del')).status).toBe(204)
+    expect((await call('DELETE', `/v1/node-defense/rules/${created.id}`, { note: '联调结束' }, 'r-del2')).status).toBe(404)
+    expect((await call('DELETE', '/v1/node-defense/rules/abc', { note: '联调结束' }, 'r-del3')).status).toBe(404)
     expect((await overview()).rules.find((r) => r.id === created.id)?.status).toBe('revoked')
+    const revoked = (await json(await call('GET', '/v1/audit?action=node.defense_rule.revoke'))) as { events: Array<{ action: string; reason: string | null }> }
+    expect(revoked.events[0]).toMatchObject({ action: 'node.defense_rule.revoke', reason: '联调结束' })
   })
 
-  it('confirms a pending L5 proposal once, with an optional ttl, and refuses a second time', async () => {
+  it('confirms a pending L5 proposal once, with an optional ttl and a required reason, and refuses a second time', async () => {
     const pending = (await overview()).rules.find((r) => r.status === 'pending')!
-    expect((await errorOf(await call('POST', `/v1/node-defense/rules/${pending.id}/confirm`, { ttl_seconds: 10 }, 'c-bad'))).fields).toHaveProperty('ttl')
-    const ok = await call('POST', `/v1/node-defense/rules/${pending.id}/confirm`, { ttl_seconds: 7 * 86400 }, 'c-ok')
+    expect((await errorOf(await call('POST', `/v1/node-defense/rules/${pending.id}/confirm`, { ttl_seconds: 10, note: '确认' }, 'c-bad'))).fields).toHaveProperty('ttl')
+    expect((await errorOf(await call('POST', `/v1/node-defense/rules/${pending.id}/confirm`, { ttl_seconds: 7 * 86400 }, 'c-nonote'))).fields).toHaveProperty('note')
+    const ok = await call('POST', `/v1/node-defense/rules/${pending.id}/confirm`, { ttl_seconds: 7 * 86400, note: '持续爆破，确认封一周' }, 'c-ok')
     expect(ok.status).toBe(200)
     expect(ruleSchema.parse(await json(ok))).toMatchObject({ id: pending.id, status: 'active', ttl_seconds: 7 * 86400 })
-    expect((await errorOf(await call('POST', `/v1/node-defense/rules/${pending.id}/confirm`, {}, 'c-again'))).code).toBe('conflict')
-    expect((await call('POST', '/v1/node-defense/rules/99999/confirm', {}, 'c-404')).status).toBe(404)
+    expect((await errorOf(await call('POST', `/v1/node-defense/rules/${pending.id}/confirm`, { note: '再来一次' }, 'c-again'))).code).toBe('conflict')
+    expect((await call('POST', '/v1/node-defense/rules/99999/confirm', { note: '确认' }, 'c-404')).status).toBe(404)
+    const confirmed = (await json(await call('GET', '/v1/audit?action=node.defense_rule.confirm'))) as { events: Array<{ action: string; reason: string | null }> }
+    expect(confirmed.events[0]).toMatchObject({ action: 'node.defense_rule.confirm', reason: '持续爆破，确认封一周' })
   })
 
   it('changes the policy only with a reason and only passes enforce through the replay gate', async () => {

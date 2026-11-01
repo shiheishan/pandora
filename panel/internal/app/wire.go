@@ -257,6 +257,7 @@ func buildServices(r *runtime) (*services, error) {
 	identitySvc.UseOpsWallets(opsWalletAdapter{l: ledgerSvc})
 	identitySvc.UseOpsTelegram(notifySvc)
 	identitySvc.UseOpsGroupUsage(groupUsageAdapter{catalog: catalogSvc, promo: promoSvc, node: nodeSvc})
+	identitySvc.UseOpsDefense(opsDefenseAdapter{node: nodeSvc})
 	identitySvc.UseJobQueue(queue)
 	// 溯源总览：identity 经 subscription 取拉取日志的按 IP、按用户聚合
 	identitySvc.UseTraceFetches(subSvc)

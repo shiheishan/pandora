@@ -50,8 +50,14 @@ describe('buildExemptionBody', () => {
   it('trims, and turns the lifetime in days into an absolute expiry (null = no expiry)', () => {
     const forever = buildExemptionBody({ prefix: ' 203.0.113.0/24 ', note: ' 探针 ', days: '0' }, NOW)
     expect(forever).toEqual({ ok: true, body: { prefix: '203.0.113.0/24', note: '探针', expires_at: null } })
-    const week = buildExemptionBody({ prefix: '203.0.113.7', note: '', days: '7' }, NOW)
-    expect(week).toEqual({ ok: true, body: { prefix: '203.0.113.7', note: '', expires_at: '2026-11-06T12:00:00.000Z' } })
+    const week = buildExemptionBody({ prefix: '203.0.113.7', note: '临时放行', days: '7' }, NOW)
+    expect(week).toEqual({ ok: true, body: { prefix: '203.0.113.7', note: '临时放行', expires_at: '2026-11-06T12:00:00.000Z' } })
+  })
+  it('requires a note: an exemption keeps a range from ever being blocked', () => {
+    for (const blank of ['', '   ']) {
+      const out = buildExemptionBody({ prefix: '203.0.113.0/24', note: blank, days: '0' }, NOW)
+      expect(out).toMatchObject({ ok: false, errors: { note: expect.stringContaining('必填') } })
+    }
   })
 })
 

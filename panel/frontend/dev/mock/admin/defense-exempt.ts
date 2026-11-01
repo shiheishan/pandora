@@ -218,7 +218,9 @@ async function create(ctx: MockContext): Promise<MockResult> {
   const checked = checkPrefix(typeof body.prefix === 'string' ? body.prefix : '')
   if ('msg' in checked) fields.prefix = checked.msg
   const note = typeof body.note === 'string' ? body.note.trim() : ''
-  if ([...note].length > NOTE_MAX) fields.note = '备注最多 200 字'
+  // 备注必填：豁免会让一段地址一直不被封，事后要说得清为什么
+  if (note === '') fields.note = '必填：写明为什么豁免（会进审计）'
+  else if ([...note].length > NOTE_MAX) fields.note = '备注最多 200 字'
   let expires: string | null = null
   if (body.expires_at !== null && body.expires_at !== undefined) {
     const t = typeof body.expires_at === 'string' ? Date.parse(body.expires_at) : NaN
@@ -247,11 +249,18 @@ export const defenseExemptRoutes = {
   },
   'DELETE /v1/node-defense/exemptions/:id': async (ctx: MockContext) => {
     if (!ctx.requireReauth()) return
-    await ctx.idempotent('node_defense_exemption_delete', () => {
+    await ctx.idempotent('node_defense_exemption_delete', async () => {
       const i = manual.findIndex((m) => m.id === ctx.params.id)
       if (i < 0) return err(404, 'not_found', '资源不存在或无权访问')
+      // 删也要原因；没有请求体等于没写原因
+      const body = (await ctx.body()) ?? {}
+      const unknown = Object.keys(body).find((k) => k !== 'note')
+      if (unknown) return err(400, 'bad_request', `未知字段 ${unknown}`)
+      const note = typeof body.note === 'string' ? body.note.trim() : ''
+      if (note === '') return err(422, 'validation_failed', '请求参数不合法', { note: '必填：写明为什么撤销豁免（会进审计）' })
+      if ([...note].length > NOTE_MAX) return err(422, 'validation_failed', '请求参数不合法', { note: '原因最多 200 字' })
       const [gone] = manual.splice(i, 1)
-      recordAdminAudit(ctx, { action: 'node.defense_exemption.delete', resource_type: 'node_defense_exemption', resource_id: gone!.id })
+      recordAdminAudit(ctx, { action: 'node.defense_exemption.delete', resource_type: 'node_defense_exemption', resource_id: gone!.id, reason: note })
       return { status: 204 }
     })
   },

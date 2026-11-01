@@ -102,6 +102,20 @@ func (s *Service) UserProfile(ctx context.Context, userID uuid.UUID) (UserProfil
 		}
 	}
 
+	// 防御视图：把这台账号最近出现过的 IP 交给 node 侧，看它们在节点上被判过什么。
+	// 没装配或读失败都不影响画像的其余部分（防御是辅助信息）。
+	if s.defense != nil && len(activity.IPs) > 0 {
+		ips := make([]string, 0, len(activity.IPs))
+		for _, ip := range activity.IPs {
+			ips = append(ips, ip.IP)
+		}
+		if dv, err := s.defense.UserDefense(ctx, ips); err == nil {
+			out.Defense = dv
+		} else {
+			plog.From(ctx).Warn("用户画像查询防御视图失败", zap.String("user", userID.String()), zap.Error(err))
+		}
+	}
+
 	if subs, err := s.needSubs(); err == nil {
 		fetches, sources, err := subs.UserFetches(ctx, userID)
 		if err != nil {

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"time"
 
 	authsvc "github.com/aegispanel/aegis/internal/module/auth/service"
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
@@ -376,3 +377,40 @@ var (
 	_ contentsvc.Site                 = (*settingssvc.Service)(nil)
 	_ contentsvc.SubscribeLinks       = contentSubscribeLinks{}
 )
+
+// opsDefenseAdapter 把 node 的防御视图转给 identity 的用户画像（按 IP 查，只读）。
+type opsDefenseAdapter struct {
+	node *nodesvc.Service
+}
+
+var _ identitysvc.OpsDefense = opsDefenseAdapter{}
+
+func (a opsDefenseAdapter) UserDefense(ctx context.Context, ips []string) (identitysvc.DefenseView, error) {
+	v := a.node.UserDefense(ctx, ips)
+	out := identitysvc.DefenseView{Worst: v.Worst, Blocked: v.Blocked, Sources: make([]identitysvc.DefenseSource, 0, len(v.Sources))}
+	for _, s := range v.Sources {
+		row := identitysvc.DefenseSource{
+			Source: s.Source, Kind: s.Class.Kind, Domestic: s.Class.Domestic, ASN: s.Class.ASN, ASName: s.Class.ASName,
+			Country: s.Class.Country, Confidence: s.Class.Confidence, Blocked: s.Blocked, Level: s.Level, Events: s.Events,
+		}
+		if s.Risk != nil {
+			row.Score = s.Risk.Score
+			row.Band = string(s.Risk.Band)
+			for _, e := range s.Risk.Evidence {
+				row.Evidence = append(row.Evidence, identitysvc.DefenseEvidence{Code: e.Code, Points: e.Points, Detail: e.Detail})
+			}
+		}
+		if s.RuleExpiresAt != nil {
+			if t, err := time.Parse(time.RFC3339, *s.RuleExpiresAt); err == nil {
+				row.RuleExpiresAt = &t
+			}
+		}
+		if s.LastSeen != "" {
+			if t, err := time.Parse(time.RFC3339, s.LastSeen); err == nil {
+				row.LastSeen = &t
+			}
+		}
+		out.Sources = append(out.Sources, row)
+	}
+	return out, nil
+}

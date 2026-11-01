@@ -223,7 +223,7 @@ func TestCompilePolicyCapPG(t *testing.T) {
 // 规则的到期时间或签名密钥变了，哈希就变：不能把旧包当「没变」继续发。
 func TestPublishRegeneratesWhenExpiryOrKeyChangesPG(t *testing.T) {
 	svc, e, ctx, _ := newRulesEnv(t)
-	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: 2 * time.Hour}); err != nil {
+	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: 2 * time.Hour, Note: "测试"}); err != nil {
 		t.Fatal(err)
 	}
 	e.mustExec(t, ctx, `UPDATE node_defense_rules SET expires_at = expires_at + interval '30 minutes'`)
@@ -281,7 +281,7 @@ func TestPublishBumpsConfigEpochPG(t *testing.T) {
 func TestListDefenseRulesWindowAndLazyExpiryPG(t *testing.T) {
 	svc, e, ctx, _ := newRulesEnv(t)
 	mk := func(ip string, ttl time.Duration) int64 {
-		r, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: ip, Level: 4, TTL: ttl})
+		r, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: ip, Level: 4, TTL: ttl, Note: "测试"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -289,7 +289,7 @@ func TestListDefenseRulesWindowAndLazyExpiryPG(t *testing.T) {
 	}
 	old, recent, live, lazy := mk("203.0.113.9", 12*time.Hour), mk("203.0.113.10", 12*time.Hour), mk("203.0.113.11", 12*time.Hour), mk("203.0.113.12", time.Hour)
 	for _, id := range []int64{old, recent} {
-		if err := svc.RevokeDefenseRule(ctx, id); err != nil {
+		if err := svc.RevokeDefenseRule(ctx, id, "清理"); err != nil {
 			t.Fatal(err)
 		}
 	}

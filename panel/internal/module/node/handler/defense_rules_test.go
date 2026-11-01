@@ -74,6 +74,9 @@ func TestDefenseRuleCreateRejectsBadBodyAndFields(t *testing.T) {
 	poolExpectErr(t, post(`{"prefix":"203.0.0.0/8","level":4,"ttl_seconds":600}`), errs.ValidationFailed, "prefix")
 	poolExpectErr(t, post(`{"prefix":"203.0.113.9","level":3,"ttl_seconds":600}`), errs.ValidationFailed, "level")
 	poolExpectErr(t, post(`{"prefix":"203.0.113.9","level":4,"ttl_seconds":90000}`), errs.ValidationFailed, "ttl")
+	// 原因必填：手工封一个来源会影响真实用户
+	poolExpectErr(t, post(`{"prefix":"203.0.113.9","level":4,"ttl_seconds":600}`), errs.ValidationFailed, "note")
+	poolExpectErr(t, post(`{"prefix":"203.0.113.9","level":4,"ttl_seconds":600,"note":"   "}`), errs.ValidationFailed, "note")
 	poolExpectErr(t, post(`{"prefix":"203.0.113.9","level":5,"ttl_seconds":600}`), errs.ValidationFailed, "ttl")
 	poolExpectErr(t, post(`{"prefix":"203.0.113.9","level":4,"ttl_seconds":-1}`), errs.ValidationFailed, "ttl")
 	poolExpectErr(t, post(`{"prefix":"203.0.113.9","level":4,"ttl_seconds":9223372036854775807}`), errs.ValidationFailed, "ttl")
@@ -85,6 +88,11 @@ func TestDefenseRuleIDAndPolicyValidation(t *testing.T) {
 	poolExpectErr(t, doPool(e, http.MethodDelete, "/v1/node-defense/rules/0", ""), errs.NotFound, "")
 	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/rules/-3/confirm", `{}`), errs.NotFound, "")
 	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/rules/3/confirm", `{"bogus":1}`), errs.BadRequest, "")
+	// 确认与撤销都要原因：缺原因是 422 指到 note（不是 400），一行都不碰库
+	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/rules/3/confirm", `{}`), errs.ValidationFailed, "note")
+	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/rules/3/confirm", `{"note":"   "}`), errs.ValidationFailed, "note")
+	poolExpectErr(t, doPool(e, http.MethodDelete, "/v1/node-defense/rules/3", ``), errs.ValidationFailed, "note")
+	poolExpectErr(t, doPool(e, http.MethodDelete, "/v1/node-defense/rules/3", `{"note":""}`), errs.ValidationFailed, "note")
 	poolExpectErr(t, doPool(e, http.MethodPut, "/v1/node-defense/policy", `{"mode":"enforce","note":"x","bogus":1}`), errs.BadRequest, "")
 	poolExpectErr(t, doPool(e, http.MethodPut, "/v1/node-defense/policy", `{"mode":"bogus","note":"x"}`), errs.ValidationFailed, "mode")
 	poolExpectErr(t, doPool(e, http.MethodPut, "/v1/node-defense/policy", `{"mode":"off"}`), errs.ValidationFailed, "note")

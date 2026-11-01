@@ -125,6 +125,69 @@
   overflow-wrap: anywhere;
 }
 
+/* --- 风控页：节点防御（一个来源里叠着归类、评分、封禁、事件数） ------------- */
+/* 来源列在窄屏要自己换行：IP 是等宽长串，后面跟两个标签 */
+.sourceCell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--space-8);
+  min-width: 0;
+}
+
+/* 桌面端分类与风险各占一列，窄屏把它们并进来源格里 */
+.mobileTags {
+  display: none;
+}
+
+.net {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.netAsn {
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+  overflow-wrap: anywhere;
+}
+
+/* 证据：一行一条，降分的用灰绿，别和加分抢注意力 */
+.evidence {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.evidenceDown {
+  color: var(--text-3);
+}
+
+.defenseHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  margin-bottom: 10px;
+}
+
+/* 「5 分钟」不该断成两行：时间短，但断行后读起来像两列 */
+.nowrap {
+  white-space: nowrap;
+}
+
+@media (max-width: 639px) {
+  .mobileTags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px var(--space-8);
+    flex-basis: 100%;
+  }
+}
+
 /* --- 右栏：用户组下拉 ------------------------------------------------------- */
 .groupSelect {
   width: 160px;

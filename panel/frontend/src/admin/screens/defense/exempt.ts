@@ -1,6 +1,9 @@
 import type { TagTone } from '../../../ui'
 import type { Exemption, ExemptionKind, ReplayReport, ReplaySource } from './schemas'
 
+// 删豁免要写原因，与规则、策略共用一处校验（rules.ts）
+export { buildWriteReason } from './rules'
+
 // ---------------------------------------------------------------------------
 // 误判回放与豁免名单
 // ---------------------------------------------------------------------------
@@ -64,13 +67,15 @@ export interface ExemptionBody {
 
 export type BuiltBody = { ok: true; body: ExemptionBody } | { ok: false; errors: Record<string, string> }
 
-/** 前端只挡明显的空值与超长；网段是否合法、是否太宽以服务端为准 */
+/** 前端只挡明显的空值与超长；网段是否合法、是否太宽以服务端为准。
+ * 备注必填：豁免会让一段地址一直不被封，事后要说得清为什么。 */
 export function buildExemptionBody(form: ExemptionForm, now: Date): BuiltBody {
   const errors: Record<string, string> = {}
   const prefix = form.prefix.trim()
   if (prefix === '') errors.prefix = '必填：网段（如 203.0.113.0/24）或单个地址'
   const note = form.note.trim()
-  if ([...note].length > NOTE_MAX) errors.note = `备注最多 ${NOTE_MAX} 字`
+  if (note === '') errors.note = '必填：写明为什么豁免（会进审计）'
+  else if ([...note].length > NOTE_MAX) errors.note = `备注最多 ${NOTE_MAX} 字`
   if (Object.keys(errors).length > 0) return { ok: false, errors }
   const days = Number(form.days)
   const expires_at = days > 0 ? new Date(now.getTime() + days * 86_400_000).toISOString() : null

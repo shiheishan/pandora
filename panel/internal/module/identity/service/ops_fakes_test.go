@@ -118,6 +118,22 @@ func (f *fakeGroupUsage) GroupUsage(_ context.Context) (map[uuid.UUID]GroupUsage
 	return f.usage, nil
 }
 
+// fakeOpsDefense 是 OpsDefense 的测试替身：记录被问过哪些 IP，回固定视图。
+type fakeOpsDefense struct {
+	view  DefenseView
+	err   error
+	calls int
+	asked [][]string
+}
+
+var _ OpsDefense = (*fakeOpsDefense)(nil)
+
+func (f *fakeOpsDefense) UserDefense(_ context.Context, ips []string) (DefenseView, error) {
+	f.calls++
+	f.asked = append(f.asked, append([]string(nil), ips...))
+	return f.view, f.err
+}
+
 // opsFakes 汇总后台列表/详情用到的假端口。
 type opsFakes struct {
 	subs     *fakeOpsSubs

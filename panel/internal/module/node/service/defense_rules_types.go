@@ -12,11 +12,14 @@ package service
 import (
 	"encoding/json"
 	"net/netip"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
 	"github.com/aegispanel/aegis/internal/module/node/repo"
+	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
 // 处置级别（与节点端 LevelL4 / LevelL5 一致）。
@@ -67,6 +70,20 @@ const (
 	ruleV4MinBits = 16
 	ruleV6MinBits = 32
 )
+
+// requireDefenseReason 校验人工写操作的原因（确认 / 驳回 / 撤销 / 豁免的增删）：必填、最多 200 字。
+// 这些操作都会影响真实流量，设计文档 §6「配置误操作」要求每一次都留下「为什么」。
+// action 只用于提示文案，让后台在多个操作共用一个字段名时也能说清是哪个操作缺原因。
+func requireDefenseReason(action, note string) (string, error) {
+	note = strings.TrimSpace(note)
+	if note == "" {
+		return "", errs.Invalid(map[string]string{"note": "必填：写明为什么" + action + "（会进审计）"})
+	}
+	if utf8.RuneCountInString(note) > defenseRuleNoteMax {
+		return "", errs.Invalid(map[string]string{"note": "原因最多 200 字"})
+	}
+	return note, nil
+}
 
 // RuleEvidence 是一条规则的依据：自动规则带画像里的证据，手工规则带备注。
 type RuleEvidence struct {

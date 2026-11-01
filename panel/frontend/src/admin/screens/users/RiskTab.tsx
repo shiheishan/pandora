@@ -1,14 +1,15 @@
 import { useState } from 'react'
-import { formatDateTime, relativeTime } from '../../../core/format'
+import { formatDateTime, formatCount, relativeTime } from '../../../core/format'
 import { href, navigate } from '../../../core/router'
 import { Button, Empty, QueryView, Table, Tag } from '../../../ui'
 import { Callout, KvList, KvRow, SectionTitle } from '../../kit'
 import { TERM_HINT } from '../security/logic'
 import { networkLabel } from '../security/trace'
 import { useUserProfile, type UserDetail } from './api'
+import { defenseAsnText, defenseBandTone, defenseEvidenceTitle, defenseKindText, defenseKindTone, defenseLevelTone, defenseRiskText, defenseRuleText } from './defense'
 import css from './Detail.module.css'
 import { recentIps } from './detail'
-import { LOGIN_IPS_WARN, loginIps7d, PROFILE_RISK_VIEW } from './model'
+import { defenseSummary, LOGIN_IPS_WARN, loginIps7d, PROFILE_RISK_VIEW } from './model'
 
 export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
   const q = useUserProfile(d.id)
@@ -110,6 +111,100 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
                       ) : (
                         r.accounts
                       ),
+                  },
+                ]}
+              />
+            </section>
+
+            <section>
+              <SectionTitle
+                hint="最近 30 天 · 按被封与风险排序"
+                action={
+                  <a className={css.link} href={href('/defense/overview')}>
+                    去节点防御 →
+                  </a>
+                }
+              >
+                节点防御
+              </SectionTitle>
+              {p.defense.sources.length > 0 && (
+                <div className={css.defenseHead}>
+                  <Tag tone={defenseBandTone(p.defense.worst)}>{defenseSummary(p.defense)}</Tag>
+                  <span className={css.muted}>
+                    分数越高越像机器；认证成功过会拉低分数。封禁由节点在本地执行，解封按到期时间自动解除，也可在「节点防御 › 拦截规则」里撤销。
+                  </span>
+                </div>
+              )}
+              <Table
+                boxed
+                label="节点防御"
+                rows={p.defense.sources}
+                rowKey={(r) => r.source}
+                empty={
+                  <Empty
+                    bare
+                    title="这些 IP 在节点上没有防御记录"
+                    description="用户还没连过节点，或者连上后一直正常使用（认证成功的连接不算探测）。连过之后这里会显示节点判定的网络归类、风险分与封禁状态。"
+                  />
+                }
+                columns={[
+                  {
+                    key: 'source',
+                    header: '来源',
+                    mono: true,
+                    render: (r) => (
+                      <span className={css.sourceCell}>
+                        <span>{r.source}</span>
+                        <span className={css.mobileTags}>
+                          <Tag tone={defenseKindTone(r.kind)}>{defenseKindText(r.kind, r.domestic)}</Tag>
+                          {/* 窄屏省掉「风险」两个字：来源格就那么宽，宁可一行放下 */}
+                          {r.band !== '' && <Tag tone={defenseBandTone(r.band)}>{defenseRiskText(r)}</Tag>}
+                        </span>
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'kind',
+                    header: '网络',
+                    hideOnMobile: true,
+                    render: (r) => (
+                      <span className={css.net} title={defenseAsnText(r)}>
+                        <Tag tone={defenseKindTone(r.kind)}>{defenseKindText(r.kind, r.domestic)}</Tag>
+                        <span className={css.netAsn}>{defenseAsnText(r)}</span>
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'risk',
+                    header: '风险',
+                    hideOnMobile: true,
+                    render: (r) =>
+                      r.band === '' ? (
+                        <span className={css.muted}>没有画像</span>
+                      ) : (
+                        <span title={defenseEvidenceTitle(r)}>
+                          <Tag tone={defenseBandTone(r.band)}>{defenseRiskText(r)}</Tag>
+                        </span>
+                      ),
+                  },
+                  {
+                    key: 'rule',
+                    header: '处置',
+                    render: (r) =>
+                      r.blocked ? (
+                        <Tag tone={defenseLevelTone(r.level)}>{defenseRuleText(r, now)}</Tag>
+                      ) : (
+                        <span className={css.muted}>未封禁</span>
+                      ),
+                  },
+                  { key: 'events', header: '事件', align: 'right', mono: true, hideOnMobile: true, render: (r) => formatCount(r.events) },
+                  {
+                    key: 'last',
+                    header: '最近',
+                    align: 'right',
+                    render: (r) => (
+                      <span className={css.muted}>{r.last_seen ? <span className={css.nowrap}>{relativeTime(r.last_seen, now)}</span> : '—'}</span>
+                    ),
                   },
                 ]}
               />

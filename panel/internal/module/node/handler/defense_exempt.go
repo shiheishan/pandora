@@ -138,13 +138,25 @@ func (h *Handler) createDefenseExemption(c *gin.Context) {
 	httpx.Created(c, exemptionFrom(e))
 }
 
+// exemptionDeleteRequest 是删豁免的请求体：只带原因。
+type exemptionDeleteRequest struct {
+	Note string `json:"note"`
+}
+
 func (h *Handler) deleteDefenseExemption(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		httpx.Fail(c, errs.New(errs.NotFound))
 		return
 	}
-	if err := h.svc.DeleteExemption(c.Request.Context(), id); err != nil {
+	var req exemptionDeleteRequest
+	if c.Request.ContentLength != 0 {
+		if err := httpx.BindJSON(c, &req); err != nil {
+			httpx.Fail(c, err)
+			return
+		}
+	}
+	if err := h.svc.DeleteExemption(c.Request.Context(), id, req.Note); err != nil {
 		httpx.Fail(c, err)
 		return
 	}

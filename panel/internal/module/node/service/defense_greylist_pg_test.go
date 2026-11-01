@@ -119,7 +119,7 @@ func TestGreylistPolicyDefaultsOffAndEmitsNothingPG(t *testing.T) {
 	if _, err := e.svc.SyncCrowdSec(e.ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.CreateDefenseRule(e.ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: 3 * time.Hour}); err != nil {
+	if _, err := e.svc.CreateDefenseRule(e.ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: 3 * time.Hour, Note: "灰名单用例"}); err != nil {
 		t.Fatal(err)
 	}
 	b := e.bundle(t)
@@ -144,7 +144,7 @@ func TestGreylistEnforceCompilesLevelsAndReasonsPG(t *testing.T) {
 	if _, err := e.svc.SyncCrowdSec(e.ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.CreateDefenseRule(e.ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: 3 * time.Hour}); err != nil {
+	if _, err := e.svc.CreateDefenseRule(e.ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: 3 * time.Hour, Note: "灰名单用例"}); err != nil {
 		t.Fatal(err)
 	}
 	e.setPolicy(t, DefenseModeEnforce)

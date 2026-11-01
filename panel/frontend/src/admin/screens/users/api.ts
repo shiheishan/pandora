@@ -22,6 +22,7 @@ export {
   type UserDetail,
   type UserRow,
   type UserStatus,
+  type ProfileDefenseSource,
   type ProfileIpActivity,
   type ProfileRisk,
 } from './schemas'

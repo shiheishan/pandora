@@ -78,3 +78,71 @@ func inetArray(keys []string) string {
 	}
 	return string(append(b, '}'))
 }
+
+// DefenseSourceTotals 读每个来源在小时汇总保留期内的事件合计与最近一次出现。
+// 用户详情的防御视图用它回答「这个 IP 在节点上有多吵、最后一次是什么时候」。
+// 结果的键是 host(source)：IPv4 是地址，IPv6 是**不带掩码**的地址（来源键是 /64，调用方要自己归一）。
+type SourceTotalsRow struct {
+	Source   string `gorm:"column:source"`
+	Events   int64  `gorm:"column:events"`
+	LastSeen string `gorm:"column:last_seen"`
+}
+
+func (r *Repo) DefenseSourceTotals(ctx context.Context, sources []string) (map[string]SourceTotalsRow, error) {
+	out := map[string]SourceTotalsRow{}
+	if len(sources) == 0 {
+		return out, nil
+	}
+	var rows []SourceTotalsRow
+	// 最近一次出现取小时粒度（小时汇总的 last 只到小时），够用且不用扫原始事件表
+	err := r.d.Conn(ctx).Raw(`
+		SELECT host(source) AS source,
+		       sum(event_count)::bigint AS events,
+		       to_char(max(hour_start) + interval '1 hour', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS last_seen
+		  FROM node_defense_hourly
+		 WHERE source = ANY(?::inet[])
+		 GROUP BY host(source)`, inetArray(sources)).Scan(&rows).Error
+	for _, row := range rows {
+		out[row.Source] = row
+	}
+	return out, err
+}
+
+// ActiveDefenseRulesForSources 读这些来源当前生效的丢弃规则（按前缀匹配：规则前缀包含来源时算命中）。
+// 用户详情要回答「这个 IP 现在是不是被封着、到什么时候」，所以只取 status = 'active' 且未到期的。
+func (r *Repo) ActiveDefenseRulesForSources(ctx context.Context, sources []string, now time.Time) (map[string][]DefenseRuleRow, error) {
+	out := map[string][]DefenseRuleRow{}
+	if len(sources) == 0 {
+		return out, nil
+	}
+	var rows []DefenseRuleRow
+	err := r.d.Conn(ctx).Raw(`
+		SELECT `+defenseRuleCols+`
+		  FROM node_defense_rules
+		 WHERE status = 'active' AND expires_at > ?
+		   AND prefix && ANY(?::inet[])`, now, inetArray(sources)).Scan(&rows).Error
+	if err != nil {
+		return out, err
+	}
+	// && 是「有交集」，还要确认规则前缀真的把来源包住（例：规则 /16 命中来源 /32；反过来不算）
+	for _, row := range rows {
+		p, err := netip.ParsePrefix(row.Prefix)
+		if err != nil {
+			continue
+		}
+		for _, src := range sources {
+			var a netip.Addr
+			if ip, err := netip.ParseAddr(src); err == nil {
+				a = ip
+			} else if srcPfx, err := netip.ParsePrefix(src); err == nil {
+				a = srcPfx.Addr()
+			} else {
+				continue
+			}
+			if p.Contains(a) {
+				out[src] = append(out[src], row)
+			}
+		}
+	}
+	return out, nil
+}

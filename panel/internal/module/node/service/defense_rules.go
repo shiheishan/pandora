@@ -111,8 +111,12 @@ func (s *Service) CreateDefenseRule(ctx context.Context, in DefenseRuleInput) (D
 	} else if lo, hi := ttlBounds(in.Level); in.TTL < lo || in.TTL > hi {
 		fields["ttl"] = "有效期超出范围：L4 为 1 分钟到 24 小时，L5 为 1 小时到 30 天"
 	}
+	// 原因必填（DEF-701「每次写操作都要重新认证 + 原因 + 审计」）：手工封一个来源是会影响真实用户的动作，
+	// 事后必须说得清为什么。自动规则的原因由决策引擎给出，不经过这里。
 	note := strings.TrimSpace(in.Note)
-	if utf8.RuneCountInString(note) > defenseRuleNoteMax {
+	if note == "" {
+		fields["note"] = "必填：写明为什么封这个来源（会进审计）"
+	} else if utf8.RuneCountInString(note) > defenseRuleNoteMax {
 		fields["note"] = "备注最多 200 字"
 	}
 	if len(fields) > 0 {
@@ -178,11 +182,16 @@ func (s *Service) countLiveRules(ctx context.Context, now time.Time) (int, error
 }
 
 // ConfirmDefenseRule 确认一条自动提议的规则（L5 必须经过这一步才生效）。ttl 为 0 用提议里的有效期，否则按级别界限校验。
-func (s *Service) ConfirmDefenseRule(ctx context.Context, id int64, ttl time.Duration) (DefenseRule, error) {
+// note 是人工确认的原因，必填并进审计：长期封禁是会影响真实用户的操作，事后要说得清是谁、为什么放行。
+func (s *Service) ConfirmDefenseRule(ctx context.Context, id int64, ttl time.Duration, note string) (DefenseRule, error) {
+	reason, err := requireDefenseReason("确认", note)
+	if err != nil {
+		return DefenseRule{}, err
+	}
 	by := actorID(ctx)
 	now := s.now().UTC().Truncate(time.Microsecond)
 	var out DefenseRule
-	err := s.tx.Do(ctx, func(ctx context.Context) error {
+	err = s.tx.Do(ctx, func(ctx context.Context) error {
 		row, ok, err := s.repo.GetDefenseRule(ctx, id)
 		if err != nil {
 			return err
@@ -221,7 +230,7 @@ func (s *Service) ConfirmDefenseRule(ctx context.Context, id int64, ttl time.Dur
 		out, _ = ruleFromRow(row)
 		return s.audit.Write(ctx, auditsvc.Event{
 			Action: ActionDefenseRuleConfirm, ResourceType: "node_defense_rule",
-			Data: map[string]any{"rule_id": id, "prefix": row.Prefix, "level": row.Level, "ttl_seconds": row.TTLSeconds},
+			Data: map[string]any{"rule_id": id, "prefix": row.Prefix, "level": row.Level, "ttl_seconds": row.TTLSeconds, "reason": reason},
 		})
 	})
 	if err != nil {
@@ -231,11 +240,15 @@ func (s *Service) ConfirmDefenseRule(ctx context.Context, id int64, ttl time.Dur
 	return out, nil
 }
 
-// RevokeDefenseRule 撤销一条在途规则（待确认的提议也可以直接驳回）。
-func (s *Service) RevokeDefenseRule(ctx context.Context, id int64) error {
+// RevokeDefenseRule 撤销一条在途规则（待确认的提议也可以直接驳回）。note 是人工原因，必填并进审计。
+func (s *Service) RevokeDefenseRule(ctx context.Context, id int64, note string) error {
+	reason, err := requireDefenseReason("撤销", note)
+	if err != nil {
+		return err
+	}
 	by := actorID(ctx)
 	now := s.now().UTC().Truncate(time.Microsecond)
-	err := s.tx.Do(ctx, func(ctx context.Context) error {
+	err = s.tx.Do(ctx, func(ctx context.Context) error {
 		row, ok, err := s.repo.RevokeDefenseRule(ctx, id, by, now)
 		if err != nil {
 			return err
@@ -245,7 +258,7 @@ func (s *Service) RevokeDefenseRule(ctx context.Context, id int64) error {
 		}
 		return s.audit.Write(ctx, auditsvc.Event{
 			Action: ActionDefenseRuleRevoke, ResourceType: "node_defense_rule",
-			Data: map[string]any{"rule_id": id, "prefix": row.Prefix, "level": row.Level, "was": row.Status},
+			Data: map[string]any{"rule_id": id, "prefix": row.Prefix, "level": row.Level, "was": row.Status, "reason": reason},
 		})
 	})
 	if err != nil {

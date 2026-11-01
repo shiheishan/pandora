@@ -197,3 +197,13 @@ paths:
 - 下发改成按服务器：`SessionBackend` 若实现 `DefenseSettingsForBackend` 就用 `DefenseSettingsFor(ctx, serverID)`；只实现旧的 `DefenseSettingsBackend` 时退回全局（对没覆盖的服务器是正确答案）。新增下发路径时别绕开这个接口。
 - 接口 `GET/PUT /v1/node-defense/groups`、`DELETE /v1/node-defense/groups/:pool_id`：读要登录，写与撤都要 `RecentReauth` + `Idempotency` + 原因必填（≤200 字）。前端调 `DELETE` 也必须带幂等键，漏了会被 400 挡下（曾经就是这样显示的「撤销没反应」）。
 - 总览的 `servers[]` 带 `pools` / `desired_mode` / `desired_levels`（这台服务器覆盖后的有效档位），前端 `serverSync` 用 `desiredFor` 判断「待应用」，不要退回全局开关比较。
+
+## 用户详情防御视图与写操作必填原因（防御体系 DEF-701-c）
+- `Service.UserDefense(ctx, ips)`（`service/defense_user_view.go`）回答「这个账号用过的 IP 在节点上被怎么判过」：来源键 IPv4 /32、IPv6 /64（`defenseSourceKey`），去重、上限 `UserDefenseMaxIPs`=50，每条带画像（复用 `ProfileSources`）、归类（`ClassifySource`）、生效中规则（级别 + 到期）、30 天事件合计与最近出现。被封与高分排前。任何一段读失败都降级成「没有数据」并记日志，不让画像请求失败。
+- **按 IP 查，不按用户查**：返回的只有 IP 上的事实，不含任何账号身份。别往里加「这个 IP 上还有哪些账号」——共享出口背后是别人；只保留「N 个账号登录过」这种计数（画像里已有的 `panel_shared` 就是这条线）。
+- identity 侧只经 `OpsDefense` 窄接口（`app/adapters.go` 的 `opsDefenseAdapter`）调用，`UserProfile.Defense` 原样透传；没装配时 `sources` 是空数组而不是 null（前端 schema 要求数组）。
+- 事件合计的坑：库里的 `host(source)` 对 IPv6 **不带掩码**，而来源键是 `/64`。`repo.DefenseSourceTotals` 回的键要用 `sourceTotalsKey` 转回前缀地址再查，否则 IPv6 的 `events` 永远是 0。这一条曾经真的错过一次（SQL 里还多打过一个逗号，整条查询静默失败）。
+- 前端在 `admin/screens/users/RiskTab.tsx`（「最近使用的 IP」之后）与 `users/defense.ts`（展示口径：`defenseKindText` / `defenseRiskText` / `defenseRuleText` / `defenseUntilText`）。到期时间是**往前**算的，`core/format.ts` 的 `relativeTime` 只往后看，不要混用。归类与档位的名字要与 `screens/defense` 一致（两处各留一份映射，别跨页 import）。
+- **写操作一律要原因**（设计文档 §6「配置误操作」）：开关、池覆盖、策略、新建规则、确认 L5、驳回 / 撤销规则、增 / 删豁免，全部 `requireDefenseReason`（`defense_rules_types.go`：trim 后非空、≤200 rune）或同口径的内联校验，原因进审计的 `reason` 键（审计列表「原因」列读的就是它）。新增任何影响真实流量的写接口时照这个办：`RecentReauth` + `Idempotency` + 原因 + 审计四件套。
+- 「没改动就不写审计」不算违反上一条：开关、池覆盖、策略在内容与现状相同时直接回现值、不推进修订号。判据是「有没有改动」，不是「有没有带原因」。
+- 删豁免的审计同时带 `added_note`（当初登记的备注）与 `reason`（这次删的原因），两个键别合并。

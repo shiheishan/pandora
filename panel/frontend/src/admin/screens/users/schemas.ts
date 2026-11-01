@@ -98,6 +98,35 @@ export const resetDoneSchema = z.object({ reset: z.literal(true), freed_bytes: c
 // GET v1/users/{id}/profile：风控画像，明文 IP 只在这里
 // ---------------------------------------------------------------------------
 const profileRisk = z.enum(['', 'low', 'mid', 'high'])
+
+// 防御块（node 侧按 IP 算的事实）：档位与节点防御页同一个枚举
+const defenseBand = z.enum(['low', 'watch', 'elevated', 'high', 'severe'])
+export const defenseViewSchema = z.object({
+  sources: z.array(
+    z.object({
+      source: z.string(),
+      kind: z.string(),
+      domestic: z.boolean(),
+      asn: count,
+      as_name: z.string(),
+      country: z.string(),
+      confidence: z.string(),
+      score: count,
+      band: z.union([defenseBand, z.literal('')]),
+      evidence: z.array(z.object({ code: z.string(), points: int, detail: z.string() })),
+      /** 当前有生效中的丢弃规则 */
+      blocked: z.boolean(),
+      level: count,
+      rule_expires_at: time.nullable(),
+      events: count,
+      last_seen: time.nullable(),
+    }),
+  ),
+  /** 这些来源里最高的风险档；空串 = 没有数据 */
+  worst: z.union([defenseBand, z.literal('')]),
+  blocked: count,
+})
+
 export const profileSchema = z.object({
   events: z.array(z.object({ action: z.string(), outcome: z.string(), ip: z.string(), ua: z.string(), domain: z.string(), at: time })),
   ips: z.array(
@@ -118,11 +147,17 @@ export const profileSchema = z.object({
   registered_ip: z.string(),
   /** 各 IP 风险里最高的一档（与风控聚类同一条规则）；空串 = 没有和别的账号共用 IP */
   risk: profileRisk,
+  /** 这些 IP 在节点防御层的现状（node 侧按 IP 算）；没装配时 sources 为空 */
+  defense: defenseViewSchema,
 })
+
 export type ProfileRisk = z.output<typeof profileRisk>
 type UserProfile = z.output<typeof profileSchema>
 /** 画像 IP 表里只用到时间与去重时的字段（测试夹具不必带 geo / network_kind / risk） */
 export type ProfileIpActivity = Pick<UserProfile['ips'][number], 'ip' | 'count' | 'first' | 'last' | 'accounts'>
+/** 用户详情里的防御块（节点侧按 IP 算的事实） */
+type ProfileDefense = UserProfile['defense']
+export type ProfileDefenseSource = ProfileDefense['sources'][number]
 
 // ---------------------------------------------------------------------------
 // GET v1/users/{id}/balance-entries：后台余额流水（ledger handler 的 userBalanceEntriesResponse，无 omitempty）

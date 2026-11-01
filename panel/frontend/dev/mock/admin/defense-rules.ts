@@ -185,7 +185,9 @@ async function create(ctx: MockContext): Promise<MockResult> {
   if (level !== 4 && level !== 5) fields.level = '级别只能是 4（临时丢弃）或 5（长期封禁）'
   else if (ttl < TTL[level][0] || ttl > TTL[level][1]) fields.ttl = '有效期超出范围：L4 为 1 分钟到 24 小时，L5 为 1 小时到 30 天'
   const note = typeof body.note === 'string' ? body.note.trim() : ''
-  if ([...note].length > NOTE_MAX) fields.note = '备注最多 200 字'
+  // 原因必填：手工封一个来源会影响真实用户（DEF-701「每次写操作都要重新认证 + 原因」）
+  if (note === '') fields.note = '必填：写明为什么封这个来源（会进审计）'
+  else if ([...note].length > NOTE_MAX) fields.note = '备注最多 200 字'
   if (Object.keys(fields).length > 0 || 'msg' in checked || (level !== 4 && level !== 5)) return err(422, 'validation_failed', '请求参数不合法', fields)
   sweep()
   const conflict = exemptionConflict(checked.p)
@@ -207,10 +209,14 @@ async function confirm(ctx: MockContext): Promise<MockResult> {
   const id = Number(ctx.params.id)
   if (!Number.isInteger(id) || id <= 0) return err(404, 'not_found', '资源不存在或无权访问')
   const body = (await ctx.body()) ?? {}
-  const unknown = Object.keys(body).find((k) => k !== 'ttl_seconds')
+  const unknown = Object.keys(body).find((k) => k !== 'ttl_seconds' && k !== 'note')
   if (unknown) return err(400, 'bad_request', `未知字段 ${unknown}`)
   const r = rules.find((x) => x.id === id)
   if (!r) return err(404, 'not_found', '资源不存在或无权访问')
+  // 原因必填：与 Go 的 requireDefenseReason 同口径，在碰规则之前回 422
+  const note = typeof body.note === 'string' ? body.note.trim() : ''
+  if (note === '') return err(422, 'validation_failed', '请求参数不合法', { note: '必填：写明为什么确认（会进审计）' })
+  if ([...note].length > NOTE_MAX) return err(422, 'validation_failed', '请求参数不合法', { note: '原因最多 200 字' })
   if (r.status !== 'pending' || Date.parse(r.expires_at) <= Date.now()) return err(409, 'conflict', '这条提议已经处理过或已过期')
   let ttl = r.ttl_seconds
   if (typeof body.ttl_seconds === 'number' && body.ttl_seconds !== 0) {
@@ -222,19 +228,26 @@ async function confirm(ctx: MockContext): Promise<MockResult> {
   const nowIso = new Date().toISOString()
   Object.assign(r, { status: 'active', ttl_seconds: ttl, activated_at: nowIso, confirmed_at: nowIso, expires_at: later(ttl * 1000) })
   bump()
-  recordAdminAudit(ctx, { action: 'node.defense_rule.confirm', resource_type: 'node_defense_rule', resource_id: String(r.id) })
+  recordAdminAudit(ctx, { action: 'node.defense_rule.confirm', resource_type: 'node_defense_rule', resource_id: String(r.id), reason: note })
   return { status: 200, body: r }
 }
 
-function revoke(ctx: MockContext): MockResult {
+async function revoke(ctx: MockContext): Promise<MockResult> {
   const id = Number(ctx.params.id)
   const r = Number.isInteger(id) && id > 0 ? rules.find((x) => x.id === id) : undefined
   sweep()
   if (!r || !live(r)) return err(404, 'not_found', '资源不存在或无权访问')
+  // 撤销与驳回都要写原因（没有请求体 = 没写原因，422 而不是 400）
+  const body = (await ctx.body()) ?? {}
+  const unknown = Object.keys(body).find((k) => k !== 'note')
+  if (unknown) return err(400, 'bad_request', `未知字段 ${unknown}`)
+  const note = typeof body.note === 'string' ? body.note.trim() : ''
+  if (note === '') return err(422, 'validation_failed', '请求参数不合法', { note: '必填：写明为什么撤销（会进审计）' })
+  if ([...note].length > NOTE_MAX) return err(422, 'validation_failed', '请求参数不合法', { note: '原因最多 200 字' })
   r.status = 'revoked'
   r.revoked_at = new Date().toISOString()
   bump()
-  recordAdminAudit(ctx, { action: 'node.defense_rule.revoke', resource_type: 'node_defense_rule', resource_id: String(r.id) })
+  recordAdminAudit(ctx, { action: 'node.defense_rule.revoke', resource_type: 'node_defense_rule', resource_id: String(r.id), reason: note })
   return { status: 204 }
 }
 

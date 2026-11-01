@@ -73,6 +73,7 @@ run r-temp-max-ttl $S $T "$RS" 's/DefenseTempMaxTTL  = 24 \* time.Hour/DefenseTe
 run r-long-min-ttl $S $T "$RS" 's/DefenseLongMinTTL  = time.Hour/DefenseLongMinTTL = time.Second/'
 run r-long-max-ttl $S $T "$RS" 's/DefenseLongMaxTTL  = 30 \* 24 \* time.Hour/DefenseLongMaxTTL = 60 * 24 * time.Hour/'
 run r-note-not-trimmed $S $R "$RS" 's/note := strings.TrimSpace(in.Note)/note := in.Note/'
+run r-create-note-optional $S $R "$RS" 's/if note == "" {/if false {/'
 run r-cap-not-enforced $S $R "$RS" 's/} else if n >= DefenseRuleMax {/} else if n < 0 {/'
 run r-create-exempt-unchecked $S $R "$RS" 'perl:s/if reason, err := s\.exemptionConflict\(ctx, p\); err != nil \{(.*?)if reason, err := s\.exemptionConflict\(ctx, p\); err != nil \{/if reason, err := "", error(nil); err != nil {$1if reason, err := s.exemptionConflict(ctx, p); err != nil {/s'
 run r-confirm-exempt-unchecked $S $R "$RS" 'perl:s/(.*)if reason, err := s\.exemptionConflict\(ctx, p\); err != nil \{/$1if reason, err := func() (string, error) { _ = p; return "", nil }(); err != nil {/s'
@@ -90,6 +91,13 @@ run r-policy-note-optional $S $R "$RS" 's/if note == "" {/if false {/'
 run r-policy-note-not-in-audit $S $R "$RS" 's/"revision": row.Revision, "reason": note, "gate": gateReasons/"revision": row.Revision, "reason": "", "gate": gateReasons/'
 run r-policy-noop-not-detected $S $R "$RS" 's/if old.Mode == mode {/if false {/'
 run r-not-published-after-change $S $R "$RS" 's/s.publishQuietly(ctx)/_ = ctx/'
+# --- 确认 / 撤销必须写原因（DEF-701：每次写操作都要重新认证 + 原因 + 审计） ---
+run r-confirm-note-optional $S $R "$RS" 's/reason, err := requireDefenseReason("确认", note)/reason, err := note, error(nil)/'
+run r-revoke-note-optional $S $R "$RS" 's/reason, err := requireDefenseReason("撤销", note)/reason, err := note, error(nil)/'
+run r-confirm-note-not-in-audit $S $R "$RS" 's/"ttl_seconds": row.TTLSeconds, "reason": reason/"ttl_seconds": row.TTLSeconds, "reason": reason[:0]/'
+run r-revoke-note-not-in-audit $S $R "$RS" 's/"was": row.Status, "reason": reason/"was": row.Status, "reason": reason[:0]/'
+run r-reason-untrimmed $S $T "$RS" 's/note = strings.TrimSpace(note)/note = strings.Trim(note, " ")/'
+run r-reason-cap-off $S $T "$RS" 's/if utf8.RuneCountInString(note) > defenseRuleNoteMax {/if utf8.RuneCountInString(note) > 1<<30 {/'
 # 注：ConfirmDefenseRule 里「已处理或已过期」的两道判断在 SQL（ActivateDefenseRule 的 WHERE）里还有一道，
 # 去掉 Go 里的判断结果不变（同样返回冲突），是等价变异，不列入。
 

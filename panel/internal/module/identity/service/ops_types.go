@@ -159,6 +159,44 @@ type UserProfile struct {
 	RegisteredIP   string
 	// Risk 各 IP 风险里最高的一档；没有共用 IP 为空串
 	Risk string
+	// Defense 是这些 IP 在节点防御层的现状；没装配时为空。
+	Defense DefenseView
+}
+
+// DefenseView 是一个用户 IP 在防御层的现状（node 侧算，identity 只透传）。
+// 按 IP 查，不含其他账号的身份：ClusterAccounts 是「这个 IP 上认证成功过几个账号」的计数。
+type DefenseView struct {
+	Sources []DefenseSource
+	// Worst 是这些来源里最高的风险档；没有数据为空串
+	Worst string
+	// Blocked 是其中当前被封的来源数
+	Blocked int
+}
+
+// DefenseSource 是一个来源的防御事实。
+type DefenseSource struct {
+	Source        string
+	Kind          string
+	Domestic      bool
+	ASN           uint32
+	ASName        string
+	Country       string
+	Confidence    string
+	Score         int
+	Band          string
+	Evidence      []DefenseEvidence
+	Blocked       bool
+	Level         int
+	RuleExpiresAt *time.Time
+	Events        int64
+	LastSeen      *time.Time
+}
+
+// DefenseEvidence 是画像的一条证据。
+type DefenseEvidence struct {
+	Code   string
+	Points int
+	Detail string
 }
 
 // ProfileEvent 是画像里的一条行为（本人作为操作者的审计）。

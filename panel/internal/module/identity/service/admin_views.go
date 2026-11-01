@@ -138,6 +138,15 @@ func (s *Service) UseOpsWallets(w OpsWallets) { s.wallets = w }
 // UseOpsTelegram 只在启动装配时调用（不并发安全）。
 func (s *Service) UseOpsTelegram(t OpsTelegram) { s.telegram = t }
 
+// OpsDefense 由 app 适配器转给 node 的防御视图（按 IP 查，只读）。
+// 没装配时用户详情里不带防御视图，别的功能照常。
+type OpsDefense interface {
+	UserDefense(ctx context.Context, ips []string) (DefenseView, error)
+}
+
+// UseOpsDefense 只在启动装配时调用（不并发安全）。
+func (s *Service) UseOpsDefense(d OpsDefense) { s.defense = d }
+
 // UseOpsGroupUsage 只在启动装配时调用（不并发安全）。
 func (s *Service) UseOpsGroupUsage(g OpsGroupUsage) { s.groupUsage = g }
 

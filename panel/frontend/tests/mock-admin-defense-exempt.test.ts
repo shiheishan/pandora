@@ -52,12 +52,18 @@ describe('mock api · admin node defense replay and exemptions', () => {
     expect((await post({ prefix: '203.0.113.0/24', expires_at: 'yesterday' }, 'e-2')).status).toBe(400)
     const bad = ['', 'abc', '0.0.0.0/0', '203.0.0.0/15', '::/0', '2001:db8::/47', '10.1.0.0/16', '127.0.0.1', 'fe80::1']
     for (const [i, prefix] of bad.entries()) {
-      const e = await errorOf(await post({ prefix }, `e-bad-${i}`))
+      const e = await errorOf(await post({ prefix, note: '验必填' }, `e-bad-${i}`))
       expect([prefix, e.code, Object.keys(e.fields ?? {})]).toEqual([prefix, 'validation_failed', ['prefix']])
     }
-    const past = await errorOf(await post({ prefix: '203.0.113.0/24', expires_at: '2001-01-01T00:00:00Z' }, 'e-past'))
+    // 备注必填：与 Go 的 CreateExemption 同口径
+    for (const blank of ['', '   ']) {
+      const e = await errorOf(await post({ prefix: '203.0.113.0/24', note: blank }, `e-nonote-${blank.length}`))
+      expect(Object.keys(e.fields ?? {})).toEqual(['note'])
+      expect(e.fields!.note).toContain('必填')
+    }
+    const past = await errorOf(await post({ prefix: '203.0.113.0/24', note: '验必填', expires_at: '2001-01-01T00:00:00Z' }, 'e-past'))
     expect(past.fields).toHaveProperty('expires_at')
-    const far = await errorOf(await post({ prefix: '203.0.113.0/24', expires_at: new Date(Date.now() + 400 * 86400_000).toISOString() }, 'e-far'))
+    const far = await errorOf(await post({ prefix: '203.0.113.0/24', note: '验必填', expires_at: new Date(Date.now() + 400 * 86400_000).toISOString() }, 'e-far'))
     expect(far.fields).toHaveProperty('expires_at')
     const both = await errorOf(await post({ prefix: 'x', note: 'a'.repeat(201) }, 'e-both'))
     expect(Object.keys(both.fields ?? {}).sort()).toEqual(['note', 'prefix'])
@@ -72,25 +78,30 @@ describe('mock api · admin node defense replay and exemptions', () => {
     // 同键同请求重放：不再新增
     expect(exemptionSchema.parse(await json(await post({ prefix: '203.0.113.77/24', note: ' 探针 ', expires_at: expiresAt }, 'e-ok'))).id).toBe(created.id)
     // 同网段换个键：重复
-    expect((await errorOf(await post({ prefix: '203.0.113.0/24' }, 'e-dup'))).fields).toHaveProperty('prefix')
+    expect((await errorOf(await post({ prefix: '203.0.113.0/24', note: '验必填' }, 'e-dup'))).fields).toHaveProperty('prefix')
 
     const audit = (await json(await call('GET', '/v1/audit?action=node.defense_exemption.create'))) as { events: Array<{ action: string; resource_type: string }> }
     expect(audit.events[0]).toMatchObject({ action: 'node.defense_exemption.create', resource_type: 'node_defense_exemption' })
 
-    // 删除：需要键；成功 204；再删 404；非 UUID 也是 404
+    // 删除：需要键；不写原因 422；写了才 204；再删 404；非 UUID 也是 404
     expect((await call('DELETE', `/v1/node-defense/exemptions/${created.id}`)).status).toBe(400)
-    expect((await call('DELETE', `/v1/node-defense/exemptions/${created.id}`, undefined, 'e-del')).status).toBe(204)
-    expect((await call('DELETE', `/v1/node-defense/exemptions/${created.id}`, undefined, 'e-del2')).status).toBe(404)
-    expect((await call('DELETE', '/v1/node-defense/exemptions/not-a-uuid', undefined, 'e-del3')).status).toBe(404)
+    expect((await call('DELETE', `/v1/node-defense/exemptions/${created.id}`, {}, 'e-nonote')).status).toBe(422)
+    expect((await call('DELETE', `/v1/node-defense/exemptions/${created.id}`, { note: '  ' }, 'e-blank')).status).toBe(422)
+    expect((await call('DELETE', `/v1/node-defense/exemptions/${created.id}`, { note: '验完撤掉' }, 'e-del')).status).toBe(204)
+    expect((await call('DELETE', `/v1/node-defense/exemptions/${created.id}`, { note: '验完撤掉' }, 'e-del2')).status).toBe(404)
+    expect((await call('DELETE', '/v1/node-defense/exemptions/not-a-uuid', { note: '验完撤掉' }, 'e-del3')).status).toBe(404)
     const l = exemptionsResponse.parse(await json(await call('GET', '/v1/node-defense/exemptions')))
     expect(l.manual.some((m) => m.id === created.id)).toBe(false)
+    // 删除的原因进审计列表的「原因」列
+    const del = (await json(await call('GET', '/v1/audit?action=node.defense_exemption.delete'))) as { events: Array<{ action: string; reason: string | null }> }
+    expect(del.events[0]).toMatchObject({ action: 'node.defense_exemption.delete', reason: '验完撤掉' })
   })
 
   it('a registered source stops counting as uncovered', async () => {
     const before = replayResponse.parse(await json(await call('GET', '/v1/node-defense/replay')))
     const target = before.sources.find((s) => !strict(s.exemption))!
     const prefix = target.source.includes('/') ? target.source : `${target.source}/32`
-    expect((await post({ prefix }, 'e-cover')).status).toBe(201)
+    expect((await post({ prefix, note: '验覆盖' }, 'e-cover')).status).toBe(201)
     const after = replayResponse.parse(await json(await call('GET', '/v1/node-defense/replay')))
     expect(after.uncovered).toBe(before.uncovered - 1)
     expect(after.sources.find((s) => s.source === target.source)).toMatchObject({ exemption: 'manual' })

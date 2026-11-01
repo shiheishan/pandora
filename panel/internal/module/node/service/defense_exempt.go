@@ -250,6 +250,7 @@ func parseExemptionPrefix(raw string) (netip.Prefix, string) {
 }
 
 // CreateExemption 新增一条人工豁免：校验、去重、限条数、写审计，一个事务。
+// 备注必填：豁免会让一段地址永远不被封，事后必须说得清是谁、为什么放行。
 func (s *Service) CreateExemption(ctx context.Context, in DefenseExemptionInput) (Exemption, error) {
 	now := s.now().UTC().Truncate(time.Microsecond)
 	fields := map[string]string{}
@@ -258,7 +259,9 @@ func (s *Service) CreateExemption(ctx context.Context, in DefenseExemptionInput)
 		fields["prefix"] = msg
 	}
 	note := strings.TrimSpace(in.Note)
-	if utf8.RuneCountInString(note) > DefenseExemptionNoteMax {
+	if note == "" {
+		fields["note"] = "必填：写明为什么豁免（会进审计）"
+	} else if utf8.RuneCountInString(note) > DefenseExemptionNoteMax {
 		fields["note"] = "备注最多 200 字"
 	}
 	var exp *time.Time
@@ -304,7 +307,7 @@ func (s *Service) CreateExemption(ctx context.Context, in DefenseExemptionInput)
 		if !ok {
 			return errs.Invalid(map[string]string{"prefix": "这个网段已经在豁免名单里"})
 		}
-		data := map[string]any{"prefix": row.Prefix, "note": note}
+		data := map[string]any{"prefix": row.Prefix, "reason": note}
 		if exp != nil {
 			data["expires_at"] = exp.Format(time.RFC3339)
 		}
@@ -320,8 +323,12 @@ func (s *Service) CreateExemption(ctx context.Context, in DefenseExemptionInput)
 	return out, nil
 }
 
-// DeleteExemption 删一条人工豁免并写审计；不存在返回 404。
-func (s *Service) DeleteExemption(ctx context.Context, id uuid.UUID) error {
+// DeleteExemption 删一条人工豁免并写审计；不存在返回 404。note 是删的原因，必填并进审计。
+func (s *Service) DeleteExemption(ctx context.Context, id uuid.UUID, note string) error {
+	reason, err := requireDefenseReason("撤销豁免", note)
+	if err != nil {
+		return err
+	}
 	return s.tx.Do(ctx, func(ctx context.Context) error {
 		row, ok, err := s.repo.DeleteExemption(ctx, id)
 		if err != nil {
@@ -332,7 +339,7 @@ func (s *Service) DeleteExemption(ctx context.Context, id uuid.UUID) error {
 		}
 		return s.audit.Write(ctx, auditsvc.Event{
 			Action: ActionDefenseExemptionDelete, ResourceType: "node_defense_exemption", ResourceID: &id,
-			Data: map[string]any{"prefix": row.Prefix, "note": row.Note},
+			Data: map[string]any{"prefix": row.Prefix, "added_note": row.Note, "reason": reason},
 		})
 	})
 }

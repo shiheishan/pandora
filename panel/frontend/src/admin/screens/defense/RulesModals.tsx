@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { noContent } from '../../../core/api'
 import { useApi } from '../../../shell/runtime'
-import { Button, ConfirmModal, Input, Modal, Select, useToast } from '../../../ui'
+import { Button, Input, Modal, Select, useToast } from '../../../ui'
 import { useFailure, useIntentKey, useInvalidateDefense } from './queries'
 import {
   LEVEL_LABEL,
@@ -9,6 +9,7 @@ import {
   POLICY_MODES,
   buildPolicyBody,
   buildRuleBody,
+  buildWriteReason,
   canEnforce,
   defaultTTL,
   emptyRuleForm,
@@ -95,14 +96,14 @@ export function RuleModal({ onClose }: { onClose: () => void }) {
         />
         <Select label="级别" options={LEVEL_OPTIONS} value={String(form.level)} onChange={(e) => setLevel(e.target.value)} />
         <Select label="有效期" options={ttlOptions(form.level)} value={form.ttl} error={errors.ttl} onChange={(e) => set('ttl', e.target.value)} />
-        <Input label="备注" placeholder="为什么封" value={form.note} error={errors.note} hint={`最多 ${NOTE_MAX} 字`} onChange={(e) => set('note', e.target.value)} />
+        <Input label="原因" placeholder="为什么封这个来源" value={form.note} error={errors.note} hint={`必填，最多 ${NOTE_MAX} 字；会进审计`} onChange={(e) => set('note', e.target.value)} />
         <button type="submit" hidden />
       </form>
     </Modal>
   )
 }
 
-/** 确认一条自动提议的 L5：可以把有效期改短 */
+/** 确认一条自动提议的 L5：可以把有效期改短；必须写确认原因 */
 export function ConfirmRuleModal({ rule, onClose }: { rule: DefenseRule; onClose: () => void }) {
   const api = useApi()
   const toast = useToast()
@@ -112,11 +113,15 @@ export function ConfirmRuleModal({ rule, onClose }: { rule: DefenseRule; onClose
   const options = ttlOptions(5)
   const initial = options.some((o) => o.value === String(rule.ttl_seconds)) ? String(rule.ttl_seconds) : defaultTTL(5)
   const [ttl, setTtl] = useState(initial)
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   const submit = async () => {
+    const built = buildWriteReason(note)
+    if (!built.ok) return setError(built.error)
     setBusy(true)
-    const body = { ttl_seconds: Number(ttl) }
+    const body = { ttl_seconds: Number(ttl), note: built.note }
     try {
       await api.post(`v1/node-defense/rules/${rule.id}/confirm`, ruleSchema, { body, idempotencyKey: intent.keyFor({ id: rule.id, ...body }) })
       intent.reset()
@@ -153,51 +158,84 @@ export function ConfirmRuleModal({ rule, onClose }: { rule: DefenseRule; onClose
       <div className={css.form}>
         {evidenceBrief(rule) !== '' && <div className={css.rowDesc}>依据：{evidenceBrief(rule)}（30 天内被封 {rule.strikes} 次）</div>}
         <Select label="封禁时长" options={options} value={ttl} onChange={(e) => setTtl(e.target.value)} />
+        <Input
+          label="确认原因"
+          placeholder="为什么确认长期封禁"
+          value={note}
+          error={error}
+          hint={`必填，最多 ${NOTE_MAX} 字`}
+          onChange={(e) => {
+            setNote(e.target.value)
+            setError('')
+          }}
+        />
         <div className={css.noteQuiet}>提议默认 {ttlText(rule.ttl_seconds)}；从确认这一刻起算，到期自动解除。</div>
       </div>
     </Modal>
   )
 }
 
-/** 撤销一条生效中的规则，或驳回一条待确认的提议 */
+/** 撤销一条生效中的规则，或驳回一条待确认的提议：必须写原因 */
 export function RevokeRuleModal({ rule, onClose }: { rule: DefenseRule; onClose: () => void }) {
   const api = useApi()
   const toast = useToast()
   const fail = useFailure()
   const intent = useIntentKey()
   const invalidate = useInvalidateDefense()
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
   const pending = rule.status === 'pending'
   const revoke = async () => {
+    const built = buildWriteReason(note)
+    if (!built.ok) return setError(built.error)
+    const body = { note: built.note }
     try {
-      await api.delete(`v1/node-defense/rules/${rule.id}`, noContent, { idempotencyKey: intent.keyFor({ id: rule.id }) })
+      await api.delete(`v1/node-defense/rules/${rule.id}`, noContent, { body, idempotencyKey: intent.keyFor({ id: rule.id, ...body }) })
       intent.reset()
       toast(pending ? '已驳回提议' : '已撤销规则，节点会很快放行')
+      onClose()
     } catch (e) {
       fail(e, { intent })
     } finally {
-      onClose()
       void invalidate()
     }
   }
   return (
-    <ConfirmModal
+    <Modal
       open
-      tone="danger"
+      onClose={onClose}
+      eyebrow="敏感操作 · 需要重新认证"
       title={pending ? '驳回这条提议？' : '撤销这条规则？'}
-      body={
-        <ul className={css.changes}>
-          <li>
-            {rule.prefix} · {LEVEL_LABEL[rule.level]}
-          </li>
-          <li className={css.changesNote}>
-            {pending ? '驳回后不会生效；该来源再次达到阈值时系统会重新提议。' : '撤销后下一版规则包里不再有它，节点收到后立即放行。'}撤销需要二次认证，并写入审计。
-          </li>
-        </ul>
+      subtitle={`${rule.prefix} · ${LEVEL_LABEL[rule.level]}`}
+      size={480}
+      actions={
+        <>
+          <Button size="dialog" onClick={onClose}>
+            取消
+          </Button>
+          <Button size="dialog" variant="danger" onClick={() => void revoke()}>
+            {pending ? '驳回' : '撤销'}
+          </Button>
+        </>
       }
-      confirmLabel={pending ? '驳回' : '撤销'}
-      onCancel={onClose}
-      onConfirm={revoke}
-    />
+    >
+      <div className={css.form}>
+        <div className={css.rowDesc}>
+          {pending ? '驳回后不会生效；该来源再次达到阈值时系统会重新提议。' : '撤销后下一版规则包里不再有它，节点收到后立即放行。'}
+        </div>
+        <Input
+          label="原因"
+          placeholder={pending ? '为什么驳回' : '为什么撤销'}
+          value={note}
+          error={error}
+          hint={`必填，最多 ${NOTE_MAX} 字；会进审计`}
+          onChange={(e) => {
+            setNote(e.target.value)
+            setError('')
+          }}
+        />
+      </div>
+    </Modal>
   )
 }
 

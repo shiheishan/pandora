@@ -128,6 +128,16 @@ func (f *opsFake) UserProfile(_ context.Context, id uuid.UUID) (service.UserProf
 			Result: "ok", Format: "yaml", At: at,
 		}},
 		FetchSources7d: 1, RegisteredIP: "203.0.113.1", Risk: "high",
+		Defense: service.DefenseView{
+			Worst:   "high",
+			Blocked: 1,
+			Sources: []service.DefenseSource{{
+				Source: "203.0.113.10", Kind: "datacenter", Domestic: false, ASN: 14061,
+				ASName: "DIGITALOCEAN-ASN", Country: "US", Confidence: "high", Score: 72, Band: "high",
+				Evidence: []service.DefenseEvidence{{Code: "multi_port", Points: 35, Detail: "同一来源碰了本机多个端口"}},
+				Blocked:  true, Level: 4, RuleExpiresAt: &at, Events: 2864, LastSeen: &at,
+			}},
+		},
 	}, nil
 }
 
@@ -447,7 +457,7 @@ func TestOpsUserProfileShape(t *testing.T) {
 		t.Fatalf("profile id %v", f.lastProfile)
 	}
 	got := decodeMap(t, w.Body.Bytes())
-	assertKeys(t, got, "events", "fetch_sources_7d", "fetches", "ips", "registered_ip", "related", "risk")
+	assertKeys(t, got, "defense", "events", "fetch_sources_7d", "fetches", "ips", "registered_ip", "related", "risk")
 	related, _ := got["related"].([]any)
 	if related == nil || len(related) != 0 {
 		t.Fatalf("related %v", related)
@@ -461,6 +471,13 @@ func TestOpsUserProfileShape(t *testing.T) {
 	}
 	fx0, _ := got["fetches"].([]any)[0].(map[string]any)
 	assertKeys(t, fx0, "at", "family", "format", "ip", "result", "ua")
+	// 防御块：形状照 defenseViewResponse；来源里不带任何账号身份
+	def, _ := got["defense"].(map[string]any)
+	assertKeys(t, def, "blocked", "sources", "worst")
+	s0, _ := def["sources"].([]any)[0].(map[string]any)
+	assertKeys(t, s0, "as_name", "asn", "band", "blocked", "confidence", "country", "domestic", "events", "evidence", "kind", "last_seen", "level", "rule_expires_at", "score", "source")
+	ev, _ := s0["evidence"].([]any)[0].(map[string]any)
+	assertKeys(t, ev, "code", "detail", "points")
 
 	w = do(e, http.MethodGet, "/v1/users/not-a-uuid/profile", "")
 	if w.Code != http.StatusNotFound {

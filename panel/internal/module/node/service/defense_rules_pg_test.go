@@ -110,18 +110,20 @@ func TestCreateDefenseRuleValidationAndAuditPG(t *testing.T) {
 		in    DefenseRuleInput
 		field string
 	}{
-		{"空", DefenseRuleInput{Level: 4, TTL: time.Hour}, "prefix"},
-		{"乱写", DefenseRuleInput{Prefix: "nope", Level: 4, TTL: time.Hour}, "prefix"},
-		{"内网", DefenseRuleInput{Prefix: "10.1.2.3", Level: 4, TTL: time.Hour}, "prefix"},
-		{"回环", DefenseRuleInput{Prefix: "127.0.0.1", Level: 4, TTL: time.Hour}, "prefix"},
-		{"v4 太宽", DefenseRuleInput{Prefix: "203.0.0.0/15", Level: 4, TTL: time.Hour}, "prefix"},
-		{"v6 太宽", DefenseRuleInput{Prefix: "2001:db8::/31", Level: 4, TTL: time.Hour}, "prefix"},
-		{"级别", DefenseRuleInput{Prefix: "203.0.113.9", Level: 3, TTL: time.Hour}, "level"},
-		{"L4 太长", DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: 25 * time.Hour}, "ttl"},
-		{"L4 太短", DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: 30 * time.Second}, "ttl"},
-		{"L5 太短", DefenseRuleInput{Prefix: "203.0.113.9", Level: 5, TTL: 30 * time.Minute}, "ttl"},
-		{"L5 太长", DefenseRuleInput{Prefix: "203.0.113.9", Level: 5, TTL: 31 * 24 * time.Hour}, "ttl"},
+		{"空", DefenseRuleInput{Level: 4, TTL: time.Hour, Note: "测试"}, "prefix"},
+		{"乱写", DefenseRuleInput{Prefix: "nope", Level: 4, TTL: time.Hour, Note: "测试"}, "prefix"},
+		{"内网", DefenseRuleInput{Prefix: "10.1.2.3", Level: 4, TTL: time.Hour, Note: "测试"}, "prefix"},
+		{"回环", DefenseRuleInput{Prefix: "127.0.0.1", Level: 4, TTL: time.Hour, Note: "测试"}, "prefix"},
+		{"v4 太宽", DefenseRuleInput{Prefix: "203.0.0.0/15", Level: 4, TTL: time.Hour, Note: "测试"}, "prefix"},
+		{"v6 太宽", DefenseRuleInput{Prefix: "2001:db8::/31", Level: 4, TTL: time.Hour, Note: "测试"}, "prefix"},
+		{"级别", DefenseRuleInput{Prefix: "203.0.113.9", Level: 3, TTL: time.Hour, Note: "测试"}, "level"},
+		{"L4 太长", DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: 25 * time.Hour, Note: "测试"}, "ttl"},
+		{"L4 太短", DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: 30 * time.Second, Note: "测试"}, "ttl"},
+		{"L5 太短", DefenseRuleInput{Prefix: "203.0.113.9", Level: 5, TTL: 30 * time.Minute, Note: "测试"}, "ttl"},
+		{"L5 太长", DefenseRuleInput{Prefix: "203.0.113.9", Level: 5, TTL: 31 * 24 * time.Hour, Note: "测试"}, "ttl"},
 		{"备注", DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: time.Hour, Note: strings.Repeat("字", 201)}, "note"},
+		{"没写原因", DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: time.Hour}, "note"},
+		{"原因只有空白", DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: time.Hour, Note: " \t\n "}, "note"},
 	}
 	for _, c := range bad {
 		if f := exFields(t, errOf(svc.CreateDefenseRule(ctx, c.in))); f[c.field] == "" {
@@ -152,10 +154,10 @@ func TestCreateDefenseRuleValidationAndAuditPG(t *testing.T) {
 		t.Fatalf("每次创建写 1 条审计：%d", n)
 	}
 	// 同前缀同级别重复：409；同前缀不同级别可以并存
-	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: time.Hour}); errs.As(err) == nil || errs.As(err).Code != errs.Conflict {
+	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: time.Hour, Note: "测试"}); errs.As(err) == nil || errs.As(err).Code != errs.Conflict {
 		t.Fatalf("重复应 409：%v", err)
 	}
-	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 5, TTL: 2 * time.Hour}); err != nil {
+	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 5, TTL: 2 * time.Hour, Note: "测试"}); err != nil {
 		t.Fatalf("不同级别可并存：%v", err)
 	}
 }
@@ -166,7 +168,7 @@ func TestCreateDefenseRuleRespectsExemptionsAndCapPG(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"198.51.100.50", "198.51.100.0/24", "198.51.0.0/16"} {
-		if f := exFields(t, errOf(svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: p, Level: 4, TTL: time.Hour}))); !strings.Contains(f["prefix"], "豁免") {
+		if f := exFields(t, errOf(svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: p, Level: 4, TTL: time.Hour, Note: "测试"}))); !strings.Contains(f["prefix"], "豁免") {
 			t.Errorf("%s 与豁免重叠应 422：%v", p, f)
 		}
 	}
@@ -174,12 +176,12 @@ func TestCreateDefenseRuleRespectsExemptionsAndCapPG(t *testing.T) {
 		INSERT INTO node_defense_rules (prefix, level, reason, origin, status, ttl_seconds, created_at, expires_at, activated_at)
 		SELECT ('100.64.' || (i / 250) || '.' || (i % 250 + 1) || '/32')::cidr, 4, 1, 'manual', 'active', 3600, ?::timestamptz,
 		       ?::timestamptz + interval '1 hour', ?::timestamptz FROM generate_series(0, ?) AS i`, svc.now(), svc.now(), svc.now(), DefenseRuleMax-1)
-	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: time.Hour}); errs.As(err) == nil || errs.As(err).Code != errs.Conflict {
+	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: time.Hour, Note: "测试"}); errs.As(err) == nil || errs.As(err).Code != errs.Conflict {
 		t.Fatalf("满额应 409：%v", err)
 	}
 	// 到期的不占名额
 	e.mustExec(t, ctx, `UPDATE node_defense_rules SET created_at = ?::timestamptz - interval '2 hours', expires_at = ?::timestamptz - interval '1 minute' WHERE prefix = '100.64.0.1/32'`, svc.now(), svc.now())
-	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: time.Hour}); err != nil {
+	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: time.Hour, Note: "测试"}); err != nil {
 		t.Fatalf("已到期的不占名额：%v", err)
 	}
 }
@@ -194,7 +196,7 @@ func TestPublishLifecyclePG(t *testing.T) {
 	if _, ok, _ := svc.CurrentDefenseBundle(ctx); ok {
 		t.Fatal("从没有规则不该有规则包")
 	}
-	r, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: 12 * time.Hour})
+	r, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: 12 * time.Hour, Note: "测试"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +225,7 @@ func TestPublishLifecyclePG(t *testing.T) {
 		t.Fatalf("重发后剩余 TTL 应是 5 小时：%v", got.TTL)
 	}
 
-	if err := svc.RevokeDefenseRule(ctx, r.ID); err != nil {
+	if err := svc.RevokeDefenseRule(ctx, r.ID, "撤销"); err != nil {
 		t.Fatal(err)
 	}
 	b, info = currentBundle(t, svc, ctx)
@@ -232,12 +234,12 @@ func TestPublishLifecyclePG(t *testing.T) {
 	}
 
 	// 到期：马上到期（不足 1 分钟）的不下发，到期后被清扫
-	r2, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.20", Level: 4, TTL: time.Hour})
+	r2, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.20", Level: 4, TTL: time.Hour, Note: "测试"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	clockAt(svc, svc.now().Add(time.Hour-30*time.Second))
-	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.21", Level: 4, TTL: time.Hour}); err != nil { // 内容变了，触发重新编译
+	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.21", Level: 4, TTL: time.Hour, Note: "测试"}); err != nil { // 内容变了，触发重新编译
 		t.Fatal(err)
 	}
 	b, _ = currentBundle(t, svc, ctx)
@@ -265,11 +267,11 @@ func TestPublishLifecyclePG(t *testing.T) {
 // 规则与豁免重叠：整条不下发并写进摘要的说明；豁免读不出来则整次编译放弃，旧包原样保留。
 func TestPublishRespectsExemptionsAndAbortsOnReadFailurePG(t *testing.T) {
 	svc, e, ctx, _ := newRulesEnv(t)
-	r, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: 3 * time.Hour})
+	r, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: 3 * time.Hour, Note: "测试"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	keep, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "198.51.100.7", Level: 4, TTL: 3 * time.Hour})
+	keep, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "198.51.100.7", Level: 4, TTL: 3 * time.Hour, Note: "测试"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +295,7 @@ func TestPublishRespectsExemptionsAndAbortsOnReadFailurePG(t *testing.T) {
 	before := info.Seq
 	e.mustExec(t, ctx, `ALTER TABLE node_defense_exemptions RENAME TO node_defense_exemptions_gone`)
 	e.mustExec(t, ctx, `SAVEPOINT broken`)
-	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.114.9", Level: 4, TTL: time.Hour}); err == nil {
+	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.114.9", Level: 4, TTL: time.Hour, Note: "测试"}); err == nil {
 		t.Fatal("读不到豁免时不该建规则")
 	}
 	e.mustExec(t, ctx, `ROLLBACK TO SAVEPOINT broken`)
@@ -344,7 +346,7 @@ func TestPolicyCompilePG(t *testing.T) {
 	svc, _, ctx, _ := newRulesEnv(t)
 	loadCNTable(t, svc, "sha-1")
 	// 触发一次编译：随便建一条显式规则
-	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: time.Hour}); err != nil {
+	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: time.Hour, Note: "测试"}); err != nil {
 		t.Fatal(err)
 	}
 	b, info := currentBundle(t, svc, ctx)
@@ -386,10 +388,10 @@ func TestPolicyCompilePG(t *testing.T) {
 	}
 
 	// 显式规则整段覆盖的策略前缀不重复下发；显式规则落在策略前缀里则两条并存（最长前缀匹配会先命中显式的）
-	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "1.0.8.0/24", Level: 4, TTL: time.Hour}); err != nil {
+	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "1.0.8.0/24", Level: 4, TTL: time.Hour, Note: "测试"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "1.0.0.77", Level: 4, TTL: time.Hour}); err != nil {
+	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "1.0.0.77", Level: 4, TTL: time.Hour, Note: "测试"}); err != nil {
 		t.Fatal(err)
 	}
 	b, _ = currentBundle(t, svc, ctx)
@@ -455,7 +457,7 @@ func TestPolicyEnforceGateAndAuditPG(t *testing.T) {
 		t.Fatalf("审计应带前后值与原因：%s %v", data, err)
 	}
 	// enforce 的策略规则不带「只观察」位
-	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: time.Hour}); err != nil {
+	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: time.Hour, Note: "测试"}); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := currentBundle(t, svc, ctx)
@@ -507,13 +509,29 @@ func TestConfirmAndRevokeProposalPG(t *testing.T) {
 	if _, ok, _ := svc.CurrentDefenseBundle(ctx); ok {
 		t.Fatal("待确认的提议不该下发")
 	}
-	if _, err := svc.ConfirmDefenseRule(ctx, id, 10*time.Minute); exFields(t, err)["ttl"] == "" {
+	if _, err := svc.ConfirmDefenseRule(ctx, id, 10*time.Minute, "确认"); exFields(t, err)["ttl"] == "" {
 		t.Fatal("L5 有效期不到 1 小时应 422")
 	}
-	if _, err := svc.ConfirmDefenseRule(ctx, id+999, 0); errs.As(err) == nil || errs.As(err).Code != errs.NotFound {
+	// 确认与撤销都必须写原因：空白 / 超长在碰库之前就 422，提议仍是待确认。
+	// 空白要覆盖三种：空格、制表符、换行（只 Trim " " 的实现会漏掉后两种）
+	for _, blank := range []string{"   ", "\t", "\n", " \t\n "} {
+		if _, err := svc.ConfirmDefenseRule(ctx, id, 0, blank); exFields(t, err)["note"] == "" {
+			t.Fatalf("确认不写原因应 422（%q）", blank)
+		}
+		if err := svc.RevokeDefenseRule(ctx, id, blank); exFields(t, err)["note"] == "" {
+			t.Fatalf("撤销不写原因应 422（%q）", blank)
+		}
+	}
+	if _, err := svc.ConfirmDefenseRule(ctx, id, 0, strings.Repeat("改", 201)); exFields(t, err)["note"] == "" {
+		t.Fatal("确认原因超过 200 字应 422")
+	}
+	if st, ok, err := svc.repo.GetDefenseRule(ctx, id); err != nil || !ok || st.Status != RuleStatusPending {
+		t.Fatalf("校验失败不该动提议：%+v %v %v", st, ok, err)
+	}
+	if _, err := svc.ConfirmDefenseRule(ctx, id+999, 0, "确认"); errs.As(err) == nil || errs.As(err).Code != errs.NotFound {
 		t.Fatalf("不存在应 404：%v", err)
 	}
-	got, err := svc.ConfirmDefenseRule(ctx, id, 3*24*time.Hour)
+	got, err := svc.ConfirmDefenseRule(ctx, id, 3*24*time.Hour, "确认长期封禁")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -527,14 +545,20 @@ func TestConfirmAndRevokeProposalPG(t *testing.T) {
 	if n := e.count(t, ctx, `SELECT count(*) FROM audit_events WHERE action = ? AND actor_id = ?`, ActionDefenseRuleConfirm, admin); n != 1 {
 		t.Fatalf("确认写 1 条审计：%d", n)
 	}
-	if _, err := svc.ConfirmDefenseRule(ctx, id, 0); errs.As(err) == nil || errs.As(err).Code != errs.Conflict {
+	// 原因进审计的 reason 键（审计列表的原因列读的就是它）
+	var confirmedData string
+	if err := e.row(ctx, `SELECT data::text FROM audit_events WHERE action = ? AND actor_id = ?`, ActionDefenseRuleConfirm, admin).Scan(&confirmedData); err != nil ||
+		!strings.Contains(confirmedData, `"reason": "确认长期封禁"`) {
+		t.Fatalf("确认审计要带原因：%s %v", confirmedData, err)
+	}
+	if _, err := svc.ConfirmDefenseRule(ctx, id, 0, "确认"); errs.As(err) == nil || errs.As(err).Code != errs.Conflict {
 		t.Fatalf("处理过的再确认应 409：%v", err)
 	}
 
 	// 过期的提议
 	id2 := insertPending(t, svc, ctx, "203.0.113.30/32", 5, 24*time.Hour)
 	clockAt(svc, svc.now().Add(defenseProposalTTL+time.Minute))
-	if _, err := svc.ConfirmDefenseRule(ctx, id2, 0); errs.As(err) == nil || errs.As(err).Code != errs.Conflict {
+	if _, err := svc.ConfirmDefenseRule(ctx, id2, 0, "确认"); errs.As(err) == nil || errs.As(err).Code != errs.Conflict {
 		t.Fatalf("过期的提议应 409：%v", err)
 	}
 
@@ -543,19 +567,24 @@ func TestConfirmAndRevokeProposalPG(t *testing.T) {
 	if _, err := svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "198.51.100.0/24", Note: "探针"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ConfirmDefenseRule(ctx, id3, 0); errs.As(err) == nil || errs.As(err).Code != errs.Conflict || !strings.Contains(errs.As(err).Message, "豁免") {
+	if _, err := svc.ConfirmDefenseRule(ctx, id3, 0, "确认"); errs.As(err) == nil || errs.As(err).Code != errs.Conflict || !strings.Contains(errs.As(err).Message, "豁免") {
 		t.Fatalf("与豁免重叠不能确认：%v", err)
 	}
 
 	// 驳回（撤销）待确认的提议；再撤销 404
 	id4 := insertPending(t, svc, ctx, "203.0.113.40/32", 5, 24*time.Hour)
-	if err := svc.RevokeDefenseRule(ctx, id4); err != nil {
+	if err := svc.RevokeDefenseRule(ctx, id4, "误判，先放行"); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.RevokeDefenseRule(ctx, id4); errs.As(err) == nil || errs.As(err).Code != errs.NotFound {
+	var revokedData string
+	if err := e.row(ctx, `SELECT data::text FROM audit_events WHERE action = ? AND data->>'rule_id' = ?`, ActionDefenseRuleRevoke, fmt.Sprint(id4)).Scan(&revokedData); err != nil ||
+		!strings.Contains(revokedData, `"reason": "误判，先放行"`) {
+		t.Fatalf("撤销审计要带原因：%s %v", revokedData, err)
+	}
+	if err := svc.RevokeDefenseRule(ctx, id4, "撤销"); errs.As(err) == nil || errs.As(err).Code != errs.NotFound {
 		t.Fatalf("再撤销应 404：%v", err)
 	}
-	if _, err := svc.ConfirmDefenseRule(ctx, id4, 0); errs.As(err) == nil || errs.As(err).Code != errs.Conflict {
+	if _, err := svc.ConfirmDefenseRule(ctx, id4, 0, "确认"); errs.As(err) == nil || errs.As(err).Code != errs.Conflict {
 		t.Fatalf("驳回后不能再确认：%v", err)
 	}
 	// 列表：待确认的排在前面；撤销的仍可见
@@ -578,15 +607,15 @@ func TestConfirmAndRevokeProposalPG(t *testing.T) {
 func TestPurgeDefenseRulesRetentionPG(t *testing.T) {
 	svc, e, ctx, _ := newRulesEnv(t)
 	now := svc.now()
-	old, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: time.Hour})
+	old, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: time.Hour, Note: "测试"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	fresh, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.10", Level: 4, TTL: time.Hour})
+	fresh, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.10", Level: 4, TTL: time.Hour, Note: "测试"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.RevokeDefenseRule(ctx, old.ID); err != nil {
+	if err := svc.RevokeDefenseRule(ctx, old.ID, "撤销"); err != nil {
 		t.Fatal(err)
 	}
 	e.mustExec(t, ctx, `UPDATE node_defense_rules SET revoked_at = ?::timestamptz - interval '31 days' WHERE id = ?`, now, old.ID)

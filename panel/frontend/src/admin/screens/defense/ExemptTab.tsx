@@ -1,13 +1,14 @@
 import { useState, type FormEvent } from 'react'
 import { useApi } from '../../../shell/runtime'
 import { formatCount, formatDateTime, relativeTime } from '../../../core/format'
-import { Button, Card, ConfirmModal, Input, Modal, QueryView, Select, StatStrip, Table, Tag, useToast, type TableColumn } from '../../../ui'
+import { Button, Card, Input, Modal, QueryView, Select, StatStrip, Table, Tag, useToast, type TableColumn } from '../../../ui'
 import { Callout } from '../../kit'
 import {
   EXPIRY_OPTIONS,
   EXEMPT_LABEL,
   NOTE_MAX,
   buildExemptionBody,
+  buildWriteReason,
   emptyExemptionForm,
   exemptTitle,
   exemptTone,
@@ -269,35 +270,59 @@ function RemoveModal({ target, onClose }: { target: Exemption | null; onClose: (
   const fail = useFailure()
   const intent = useIntentKey()
   const invalidate = useInvalidateDefense()
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
   const remove = async () => {
     if (!target) return
+    const built = buildWriteReason(note)
+    if (!built.ok) return setError(built.error)
+    const body = { note: built.note }
     try {
-      await api.delete(`v1/node-defense/exemptions/${target.id}`, noContent, { idempotencyKey: intent.keyFor({ id: target.id }) })
+      await api.delete(`v1/node-defense/exemptions/${target.id}`, noContent, { body, idempotencyKey: intent.keyFor({ id: target.id, ...body }) })
       intent.reset()
       toast('已删除豁免')
+      onClose()
     } catch (e) {
       fail(e, { intent })
     } finally {
-      onClose()
       void invalidate()
     }
   }
   return (
-    <ConfirmModal
+    <Modal
       open={target !== null}
-      tone="danger"
+      onClose={onClose}
+      eyebrow="敏感操作 · 需要重新认证"
       title="删除这条豁免？"
-      body={
-        target && (
-          <ul className={css.changes}>
-            <li>{target.prefix}</li>
-            <li className={css.changesNote}>删除后，这个网段重新受自动规则管辖；如果里面有真用户，启用“封国内机房”的门禁会重新变成未通过。删除需要二次认证，并写入审计。</li>
-          </ul>
-        )
+      subtitle={target ? target.prefix : undefined}
+      size={480}
+      actions={
+        <>
+          <Button size="dialog" onClick={onClose}>
+            取消
+          </Button>
+          <Button size="dialog" variant="danger" onClick={() => void remove()}>
+            删除
+          </Button>
+        </>
       }
-      confirmLabel="删除"
-      onCancel={onClose}
-      onConfirm={remove}
-    />
+    >
+      <div className={css.form}>
+        <div className={css.rowDesc}>
+          删除后，这个网段重新受自动规则管辖；如果里面有真用户，启用“封国内机房”的门禁会重新变成未通过。
+        </div>
+        <Input
+          label="原因"
+          placeholder="为什么删除"
+          value={note}
+          error={error}
+          hint={`必填，最多 ${NOTE_MAX} 字；会进审计`}
+          onChange={(e) => {
+            setNote(e.target.value)
+            setError('')
+          }}
+        />
+      </div>
+    </Modal>
   )
 }

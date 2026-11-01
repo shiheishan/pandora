@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { Json, MockContext, MockModule, MockResult } from '../types.ts'
+import { userDefense } from './defense-user.ts'
 import { plans } from './plans-store.ts'
 import { traceRoutes } from './security-trace.ts'
 import { setProfileSource, userStore, type User } from './users.ts'
@@ -1020,6 +1021,13 @@ function profileOf(u: User) {
   const weekAgo = Date.now() - 7 * DAY
   const fetch_sources_7d = new Set(myFetches.filter((f) => Date.parse(f.at) > weekAgo).map((f) => f.ip)).size
 
+  // 节点防御：真实后端按「用户出现过的 IP」去 node 侧查（不按用户查，只回 IP 上的事实）。
+  // 形状与 node/service/defense_user_view.go 一致；这里复用画像 IP 表里最近的若干个来源
+  const defense = userDefense(
+    ips.slice(0, 12).map((r) => r.ip),
+    geoOf,
+  )
+
   return {
     events,
     ips,
@@ -1028,6 +1036,7 @@ function profileOf(u: User) {
     fetch_sources_7d,
     registered_ip,
     risk,
+    defense,
   }
 }
 

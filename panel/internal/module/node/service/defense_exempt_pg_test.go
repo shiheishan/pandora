@@ -45,20 +45,32 @@ func TestCreateExemptionValidationAndAuditPG(t *testing.T) {
 	if err := e.row(ctx, `SELECT created_by FROM node_defense_exemptions WHERE id = ?`, got.ID).Scan(&by); err != nil || by == nil || *by != admin {
 		t.Fatalf("应记操作人：%v %v", by, err)
 	}
+	// 新增的审计带原因（审计列表的「原因」列读 reason 键）
+	var createData string
+	if err := e.row(ctx, `SELECT data::text FROM audit_events WHERE action = ? AND resource_id = ?`, ActionDefenseExemptionCreate, got.ID).Scan(&createData); err != nil ||
+		!strings.Contains(createData, `"reason": "自家中转"`) {
+		t.Fatalf("新增审计要带原因：%s %v", createData, err)
+	}
 
-	if _, err := svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "203.0.113.0/24"}); exFields(t, err)["prefix"] == "" {
+	if _, err := svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "203.0.113.0/24", Note: "验必填"}); exFields(t, err)["prefix"] == "" {
 		t.Fatal("重复网段应 422 并指向 prefix")
 	}
-	if f := exFields(t, errOf(svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "10.0.0.0/8"}))); f["prefix"] == "" {
+	if f := exFields(t, errOf(svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "10.0.0.0/8", Note: "验必填"}))); f["prefix"] == "" {
 		t.Fatal("过宽 / 私网应 422")
 	}
 	if f := exFields(t, errOf(svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "198.51.100.1", Note: strings.Repeat("字", 201)}))); f["note"] == "" {
 		t.Fatal("备注过长应 422")
 	}
+	// 备注必填：不写、只写空白都 422，且不落库
+	for _, blank := range []string{"", "   ", "\n\t"} {
+		if f := exFields(t, errOf(svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "198.51.100.2", Note: blank}))); !strings.Contains(f["note"], "必填") {
+			t.Fatalf("备注必填（%q）：%v", blank, f)
+		}
+	}
 	past := svc.now().Add(-time.Minute)
 	far := svc.now().Add(DefenseExemptionMaxLife + time.Hour)
 	for _, bad := range []*time.Time{&past, &far} {
-		if f := exFields(t, errOf(svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "198.51.100.1", ExpiresAt: bad}))); f["expires_at"] == "" {
+		if f := exFields(t, errOf(svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "198.51.100.1", Note: "验必填", ExpiresAt: bad}))); f["expires_at"] == "" {
 			t.Fatalf("到期时间 %v 应 422", bad)
 		}
 	}
@@ -81,13 +93,13 @@ func TestCreateExemptionLimitPG(t *testing.T) {
 		INSERT INTO node_defense_exemptions (id, prefix, note, created_at, expires_at)
 		SELECT gen_random_uuid(), ('100.64.' || (i / 250) || '.' || (i % 250 + 1) || '/32')::cidr, '', now(), NULL
 		FROM generate_series(0, ?) AS i`, DefenseExemptionMax-1)
-	_, err := svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "198.51.100.1"})
+	_, err := svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "198.51.100.1", Note: "验必填"})
 	if ae := errs.As(err); ae == nil || ae.Code != errs.Conflict {
 		t.Fatalf("满额应 409：%v", err)
 	}
 	// 让一条到期：名额空出来
 	e.mustExec(t, ctx, `UPDATE node_defense_exemptions SET expires_at = ? WHERE prefix = '100.64.0.1/32'`, svc.now().Add(-time.Hour))
-	if _, err := svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "198.51.100.1"}); err != nil {
+	if _, err := svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "198.51.100.1", Note: "验必填"}); err != nil {
 		t.Fatalf("已到期的不占名额：%v", err)
 	}
 }
@@ -98,7 +110,14 @@ func TestDeleteExemptionPG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.DeleteExemption(ctx, got.ID); err != nil {
+	// 删也要写原因：空白 422，且豁免还在
+	if f := exFields(t, svc.DeleteExemption(ctx, got.ID, "  ")); !strings.Contains(f["note"], "必填") {
+		t.Fatalf("删豁免不写原因应 422：%v", f)
+	}
+	if n := e.count(t, ctx, `SELECT count(*) FROM node_defense_exemptions`); n != 1 {
+		t.Fatalf("校验失败不该删：%d 行", n)
+	}
+	if err := svc.DeleteExemption(ctx, got.ID, "验完撤掉"); err != nil {
 		t.Fatal(err)
 	}
 	if n := e.count(t, ctx, `SELECT count(*) FROM node_defense_exemptions`); n != 0 {
@@ -106,13 +125,13 @@ func TestDeleteExemptionPG(t *testing.T) {
 	}
 	var data string
 	if err := e.row(ctx, `SELECT data::text FROM audit_events WHERE action = ? AND actor_id = ?`, ActionDefenseExemptionDelete, admin).Scan(&data); err != nil ||
-		!strings.Contains(data, "198.51.100.0/24") || !strings.Contains(data, "探针") {
-		t.Fatalf("删除审计应带网段与备注：%s %v", data, err)
+		!strings.Contains(data, "198.51.100.0/24") || !strings.Contains(data, "探针") || !strings.Contains(data, `"reason": "验完撤掉"`) {
+		t.Fatalf("删除审计应带网段、当初的备注与这次的原因：%s %v", data, err)
 	}
-	if ae := errs.As(svc.DeleteExemption(ctx, got.ID)); ae == nil || ae.Code != errs.NotFound {
+	if ae := errs.As(svc.DeleteExemption(ctx, got.ID, "验完撤掉")); ae == nil || ae.Code != errs.NotFound {
 		t.Fatalf("再删应 404：%v", ae)
 	}
-	if ae := errs.As(svc.DeleteExemption(ctx, uuid.New())); ae == nil || ae.Code != errs.NotFound {
+	if ae := errs.As(svc.DeleteExemption(ctx, uuid.New(), "验完撤掉")); ae == nil || ae.Code != errs.NotFound {
 		t.Fatalf("不存在应 404：%v", ae)
 	}
 }
@@ -146,7 +165,7 @@ func TestFilterDenyPrefixesPG(t *testing.T) {
 	now := svc.now()
 	srv := seedTrafficServer(t, ctx, e)
 	e.mustExec(t, ctx, `UPDATE servers SET public_ipv4 = '198.51.100.7', public_ipv6 = '2001:db8:aaaa:1::7' WHERE id = ?`, srv)
-	if _, err := svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "203.0.113.0/24"}); err != nil {
+	if _, err := svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "203.0.113.0/24", Note: "验必填"}); err != nil {
 		t.Fatal(err)
 	}
 	e.mustExec(t, ctx, `INSERT INTO node_defense_exemptions (id, prefix, note, created_at, expires_at) VALUES (gen_random_uuid(), '192.0.2.0/24', '', ?, ?)`,
@@ -216,7 +235,7 @@ func TestExemptionOverviewPG(t *testing.T) {
 	now := svc.now()
 	e.mustExec(t, ctx, `INSERT INTO node_defense_exemptions (id, prefix, note, created_at, expires_at) VALUES (gen_random_uuid(), '192.0.2.0/24', 'old', ?, ?)`,
 		now.Add(-48*time.Hour), now.Add(-time.Hour))
-	if _, err := svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "203.0.113.0/24"}); err != nil {
+	if _, err := svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "203.0.113.0/24", Note: "验必填"}); err != nil {
 		t.Fatal(err)
 	}
 	ov, err := svc.ExemptionOverview(ctx)
@@ -292,7 +311,7 @@ func TestDomesticDatacenterGatePG(t *testing.T) {
 		t.Fatal("只有自学习豁免不能通过门禁")
 	}
 	// 人工登记其中一个：还差一个
-	if _, err := svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "100.64.1.0/30"}); err != nil {
+	if _, err := svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "100.64.1.0/30", Note: "验必填"}); err != nil {
 		t.Fatal(err)
 	}
 	// /30 覆盖 .1 与 .2，两个都登记了

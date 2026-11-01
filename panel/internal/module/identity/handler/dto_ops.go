@@ -292,6 +292,40 @@ type userProfileResponse struct {
 	FetchSources7d int                    `json:"fetch_sources_7d"`
 	RegisteredIP   string                 `json:"registered_ip"`
 	Risk           string                 `json:"risk"`
+	// Defense 是这些 IP 在节点防御层的现状；没装配时 sources 为空数组、worst 为空串
+	Defense defenseViewResponse `json:"defense"`
+}
+
+// defenseViewResponse 是用户详情里的防御视图（node 侧按 IP 算）。
+// 只有「这个 IP 的防御事实」与计数，不含其他账号的身份。
+type defenseViewResponse struct {
+	Sources []defenseSourceResponse `json:"sources"`
+	Worst   string                  `json:"worst"`
+	Blocked int                     `json:"blocked"`
+}
+
+type defenseSourceResponse struct {
+	Source        string                    `json:"source"`
+	Kind          string                    `json:"kind"`
+	Domestic      bool                      `json:"domestic"`
+	ASN           uint32                    `json:"asn"`
+	ASName        string                    `json:"as_name"`
+	Country       string                    `json:"country"`
+	Confidence    string                    `json:"confidence"`
+	Score         int                       `json:"score"`
+	Band          string                    `json:"band"`
+	Evidence      []defenseEvidenceResponse `json:"evidence"`
+	Blocked       bool                      `json:"blocked"`
+	Level         int                       `json:"level"`
+	RuleExpiresAt *time.Time                `json:"rule_expires_at"`
+	Events        int64                     `json:"events"`
+	LastSeen      *time.Time                `json:"last_seen"`
+}
+
+type defenseEvidenceResponse struct {
+	Code   string `json:"code"`
+	Points int    `json:"points"`
+	Detail string `json:"detail"`
 }
 
 type profileEventResponse struct {
@@ -437,7 +471,34 @@ func profileFrom(p service.UserProfile) userProfileResponse {
 	return userProfileResponse{
 		Events: events, IPs: ips, Related: related, Fetches: fetches,
 		FetchSources7d: p.FetchSources7d, RegisteredIP: p.RegisteredIP, Risk: p.Risk,
+		Defense: defenseViewFrom(p.Defense),
 	}
+}
+
+// defenseViewFrom 把 service 的防御视图转成接口形状；sources 永远是数组而不是 null（前端依赖）。
+func defenseViewFrom(v service.DefenseView) defenseViewResponse {
+	out := defenseViewResponse{Sources: make([]defenseSourceResponse, 0, len(v.Sources)), Worst: v.Worst, Blocked: v.Blocked}
+	for _, s := range v.Sources {
+		ev := make([]defenseEvidenceResponse, 0, len(s.Evidence))
+		for _, e := range s.Evidence {
+			ev = append(ev, defenseEvidenceResponse{Code: e.Code, Points: e.Points, Detail: e.Detail})
+		}
+		row := defenseSourceResponse{
+			Source: s.Source, Kind: s.Kind, Domestic: s.Domestic, ASN: s.ASN, ASName: s.ASName, Country: s.Country,
+			Confidence: s.Confidence, Score: s.Score, Band: s.Band, Evidence: ev, Blocked: s.Blocked, Level: s.Level,
+			Events: s.Events,
+		}
+		if s.RuleExpiresAt != nil {
+			exp := s.RuleExpiresAt.UTC()
+			row.RuleExpiresAt = &exp
+		}
+		if s.LastSeen != nil {
+			ls := s.LastSeen.UTC()
+			row.LastSeen = &ls
+		}
+		out.Sources = append(out.Sources, row)
+	}
+	return out
 }
 
 func accessLogFrom(items []service.AccessItem) accessLogResponse {

@@ -3,6 +3,7 @@ import {
   CROWDSEC_STALE_MS,
   buildPolicyBody,
   buildRuleBody,
+  buildWriteReason,
   canEnforce,
   crowdsecHealth,
   defaultTTL,
@@ -126,10 +127,17 @@ describe('evidenceBrief', () => {
 })
 
 describe('buildRuleBody', () => {
-  it('requires a prefix and trims input', () => {
+  it('requires a prefix and a reason, and trims input', () => {
     const bad = buildRuleBody(emptyRuleForm)
     expect(bad.ok).toBe(false)
-    if (!bad.ok) expect(bad.errors.prefix).toBeTruthy()
+    if (!bad.ok) {
+      expect(bad.errors.prefix).toBeTruthy()
+      expect(bad.errors.note).toContain('必填')
+    }
+    // 只缺原因：报的也只有原因
+    const noNote = buildRuleBody({ ...emptyRuleForm, prefix: '203.0.113.9', note: '   ' })
+    expect(noNote.ok).toBe(false)
+    if (!noNote.ok) expect(Object.keys(noNote.errors)).toEqual(['note'])
     const ok = buildRuleBody({ ...emptyRuleForm, prefix: ' 203.0.113.9 ', note: ' 手工 ', level: 5, ttl: String(7 * 86400) })
     expect(ok).toEqual({ ok: true, body: { prefix: '203.0.113.9', level: 5, ttl_seconds: 604800, note: '手工' } })
   })
@@ -137,6 +145,17 @@ describe('buildRuleBody', () => {
     expect(buildRuleBody({ ...emptyRuleForm, prefix: '1.2.3.4', note: '字'.repeat(200) }).ok).toBe(true)
     const bad = buildRuleBody({ ...emptyRuleForm, prefix: '1.2.3.4', note: '字'.repeat(201) })
     expect(bad.ok).toBe(false)
+  })
+})
+
+describe('buildWriteReason', () => {
+  it('needs a reason for one-off writes (confirm, revoke, delete)', () => {
+    for (const blank of ['', '   ', '\n']) expect(buildWriteReason(blank)).toEqual({ ok: false, error: expect.stringContaining('必填') })
+    expect(buildWriteReason(' 因误判先放行 ')).toEqual({ ok: true, note: '因误判先放行' })
+  })
+  it('caps at 200 characters by code points', () => {
+    expect(buildWriteReason('字'.repeat(200)).ok).toBe(true)
+    expect(buildWriteReason('字'.repeat(201))).toEqual({ ok: false, error: '原因最多 200 字' })
   })
 })
 

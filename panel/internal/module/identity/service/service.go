@@ -87,6 +87,7 @@ type Service struct {
 	wallets    OpsWallets
 	telegram   OpsTelegram
 	groupUsage OpsGroupUsage
+	defense    OpsDefense
 
 	geo *geoip.Resolver
 
@@ -239,6 +240,7 @@ func (s *Service) MissingPorts() []string {
 		{"OpsWallets", s.wallets != nil},
 		{"OpsTelegram", s.telegram != nil},
 		{"OpsGroupUsage", s.groupUsage != nil},
+		{"OpsDefense", s.defense != nil},
 		{"JobQueue", s.queue != nil},
 		{"PluginEvents", s.events != nil},
 		{"TrialGranter", s.trials != nil},

@@ -249,10 +249,11 @@ func ruleID(c *gin.Context) (int64, bool) {
 }
 
 type confirmRequest struct {
-	TTLSeconds int64 `json:"ttl_seconds"`
+	TTLSeconds int64  `json:"ttl_seconds"`
+	Note       string `json:"note"`
 }
 
-// confirmDefenseRule 确认一条自动提议的规则；请求体可以省略（用提议里的有效期），给了 ttl_seconds 就按它。
+// confirmDefenseRule 确认一条自动提议的规则；ttl_seconds 缺省时用提议里的有效期，note 是必填的确认原因。
 func (h *Handler) confirmDefenseRule(c *gin.Context) {
 	var req confirmRequest
 	if c.Request.ContentLength != 0 {
@@ -269,7 +270,7 @@ func (h *Handler) confirmDefenseRule(c *gin.Context) {
 	if req.TTLSeconds != 0 {
 		ttl = ttlFromSeconds(req.TTLSeconds)
 	}
-	r, err := h.svc.ConfirmDefenseRule(c.Request.Context(), id, ttl)
+	r, err := h.svc.ConfirmDefenseRule(c.Request.Context(), id, ttl, req.Note)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -277,12 +278,25 @@ func (h *Handler) confirmDefenseRule(c *gin.Context) {
 	httpx.OK(c, ruleFrom(r))
 }
 
+// ruleDeleteRequest 是撤销规则（或驳回提议）的请求体：只带原因。
+type ruleDeleteRequest struct {
+	Note string `json:"note"`
+}
+
 func (h *Handler) revokeDefenseRule(c *gin.Context) {
 	id, ok := ruleID(c)
 	if !ok {
 		return
 	}
-	if err := h.svc.RevokeDefenseRule(c.Request.Context(), id); err != nil {
+	// 没有请求体时按「原因缺失」处理（422 指到 note），不写成 400：后台的字段错误才有地方显示
+	var req ruleDeleteRequest
+	if c.Request.ContentLength != 0 {
+		if err := httpx.BindJSON(c, &req); err != nil {
+			httpx.Fail(c, err)
+			return
+		}
+	}
+	if err := h.svc.RevokeDefenseRule(c.Request.Context(), id, req.Note); err != nil {
 		httpx.Fail(c, err)
 		return
 	}

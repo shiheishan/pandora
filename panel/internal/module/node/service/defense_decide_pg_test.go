@@ -142,7 +142,7 @@ func TestDecideEscalatesAndProposesLongBanPG(t *testing.T) {
 	if err := e.row(ctx, `SELECT id FROM node_defense_rules WHERE level = 5`).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ConfirmDefenseRule(ctx, id, 0); err != nil {
+	if _, err := svc.ConfirmDefenseRule(ctx, id, 0, "画像证据充分，确认长期封禁"); err != nil {
 		t.Fatal(err)
 	}
 	b, _ = currentBundle(t, svc, ctx)
