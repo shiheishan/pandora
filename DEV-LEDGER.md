@@ -450,3 +450,11 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 临时目录已核对清除，本地副本已删。
 - **回滚**：后台「节点防御 › 开关设置」把 L3（及 L2）调回仅观察；直接写库回滚要 `UPDATE node_defense_settings SET level3='monitor', revision=revision+1, push_revision=nextval('node_defense_settings_push_seq') WHERE id` 并重启香港节点。
 - 没验证：同 L2——没有真实用户样本，没有构造攻击来源验证拖延真的触发，I1 只有间接证据，回滚演练未做。日本节点与 L4 都还没有授权。
+
+**阶段 3：日本节点上线防御（仅观察）（2026-11-02，用户答复"日本L4"）——只做了第一步，L2/L3/L4 都没开**
+- 先给日本池「测试池-日本yearbage」（`01a18bdd-…`）写了一条**池级覆盖**（`node_defense_group_settings`，全部 monitor，备注 `DEF-803 JP: monitor first`）。原因：全局设置此时是 L2/L3 强制，日本一升级就会继承；池覆盖与全局逐级取更保守的一档，所以日本落在 monitor，香港不受影响（仍 L2/L3 强制，修订号 4）。直接写库，无后台审计。
+- 日本机 <JP-NODE>（Komari 远程执行，只动 `pandora-native`，别的服务没碰）：从面板公开地址 `/pdnd/bin/pandora-native-linux-amd64` 下载，校验 SHA256 `243cdac2…`，`--self-check` 通过，旧件（`b4c5f463`，`5e6f0542…`）备份为 `/usr/local/bin/pandora-native.bak-20261101-b4c5f463`，原子替换并重启；端口集合不变（24443、24444）；日志「已应用面板的防御开关 revision=5 总开关=monitor L2–L5=monitor」「已应用面板的防御规则 seq=3 规则数=1259」；脚本与日志在 `/root/pandora-deploy-3a1b0ce1/`（含 `swap.log`，含自动回滚逻辑，未触发）。
+- 面板 00:11 +0100 上报：`mode=monitor`，`effective_levels` 全 monitor，`applied_revision=5`，`tripped=false`，处置计数全 0，`rules_active=1259`。香港同时保持 L2/L3 enforce、无异常，两台心跳正常。
+- **回滚日本**：`cp -p /usr/local/bin/pandora-native.bak-20261101-b4c5f463 /usr/local/bin/pandora-native && systemctl restart pandora-native`（经 Komari）；防御设置只需删池覆盖或调回 monitor。
+- **卡在这里的原因**：日本池没绑任何套餐，没有账号能连上日本节点；用户给的订阅只含香港。没有真实客户端就无法在日本做 livecheck、字节对账，也就无法按方案逐级开 L2/L3/L4。上次（2026-10-30）是临时建了管理员、隐藏套餐和测试用户，事后撤销；这次未经授权不重复。需要用户二选一：授权临时测试账号（隐藏套餐绑日本池，用完注销归档），或提供一条含日本节点的订阅链接。
+- 另外 **L4 的前置建议未满足**：回滚演练没做；香港没有真实用户，误判回放缺证据。
