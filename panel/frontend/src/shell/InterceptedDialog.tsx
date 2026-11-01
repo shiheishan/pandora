@@ -10,10 +10,10 @@ import type { InterceptionController } from './interception'
 // 刷新页面重来、退出登录（换一个出口再登）、或者先关掉。两个入口（后台 / 门户）共用它。
 export function InterceptedDialog({ controller }: { controller: InterceptionController }) {
   const blocked = useSyncExternalStore(controller.subscribe, controller.isBlocked, () => false)
-  return blocked ? <Intercepted onDone={() => controller.clear()} /> : null
+  return blocked ? <Intercepted ray={controller.ray()} onDone={() => controller.clear()} /> : null
 }
 
-function Intercepted({ onDone }: { onDone: () => void }) {
+function Intercepted({ ray, onDone }: { ray: string | undefined; onDone: () => void }) {
   const runtime = useRuntime()
   const [busy, setBusy] = useState(false)
 
@@ -60,6 +60,11 @@ function Intercepted({ onDone }: { onDone: () => void }) {
         <p className={css.lead}>
           当前请求触发了站点安全防护，请刷新页面完成人机验证后继续使用。如果反复出现，可以退出登录后重新登录再试。
         </p>
+        {ray && (
+          <p className={css.ray}>
+            排障编号 <code>{ray}</code>，反复被拦时报给站点管理员。
+          </p>
+        )}
       </div>
     </Modal>
   )

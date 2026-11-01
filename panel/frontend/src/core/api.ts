@@ -57,6 +57,11 @@ export class ApiError extends Error {
    * 「刷新页面完成人机验证」，而不是让用户反复点同一个失败的按钮。
    */
   readonly intercepted: boolean
+  /**
+   * Cloudflare 的 Ray ID（`cf-ray` 响应头，取 `-` 前那一段）：只在没有错误信封、响应确实经过 Cloudflare 时有。
+   * 给「请求被安全验证拦截」弹窗排障用：把它报给站点管理员，能在 Cloudflare 的安全事件里查到是哪条规则拦的。
+   */
+  readonly edgeRay: string | undefined
 
   constructor(init: {
     status: number
@@ -65,6 +70,7 @@ export class ApiError extends Error {
     fields?: Record<string, string>
     requestId?: string
     intercepted?: boolean
+    edgeRay?: string
     cause?: unknown
   }) {
     super(init.message, init.cause === undefined ? undefined : { cause: init.cause })
@@ -74,6 +80,7 @@ export class ApiError extends Error {
     this.fields = init.fields ?? {}
     this.requestId = init.requestId
     this.intercepted = init.intercepted ?? false
+    this.edgeRay = init.edgeRay
   }
 }
 
@@ -146,6 +153,12 @@ function isEdgeInterception(status: number, body: string): boolean {
   return head.trim() === '' || head.includes('<html') || head.includes('<!doctype') || head.includes('cloudflare')
 }
 
+/** `cf-ray: 8a1b2c3d4e5f6a7b-HKG` → `8a1b2c3d4e5f6a7b`；格式不对（被人伪造成别的东西）一律当没有，免得往界面里塞任意文字 */
+function edgeRayOf(res: Response): string | undefined {
+  const head = (res.headers.get('cf-ray') ?? '').split('-')[0] ?? ''
+  return /^[0-9a-f]{8,32}$/i.test(head) ? head.toLowerCase() : undefined
+}
+
 async function readError(res: Response): Promise<ApiError> {
   let text = ''
   try {
@@ -170,6 +183,7 @@ async function readError(res: Response): Promise<ApiError> {
       // （Cloudflare 质询与 WAF、nginx 的 limit_req）：这不是业务错误，页面要给「刷新页面完成验证」，
       // 而不是让用户反复点同一个按钮。用 html 标记，调用方不必猜正文。
       intercepted: isEdgeInterception(res.status, text),
+      edgeRay: edgeRayOf(res),
     })
   }
   const { code, message, fields, request_id } = parsed.error

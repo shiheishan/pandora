@@ -14,6 +14,16 @@ describe('interception controller', () => {
     expect(c.isBlocked()).toBe(true)
   })
 
+  it('keeps the Ray ID of the first interception and drops it on clear', () => {
+    const c = createInterceptionController()
+    expect(c.ray()).toBeUndefined()
+    c.report(new ApiError({ status: 403, code: 'forbidden', message: 'x', intercepted: true, edgeRay: '8a1b2c3d4e5f6a7b' }))
+    c.report(new ApiError({ status: 403, code: 'forbidden', message: 'x', intercepted: true, edgeRay: 'ffffffffffffffff' }))
+    expect(c.ray()).toBe('8a1b2c3d4e5f6a7b')
+    c.clear()
+    expect(c.ray()).toBeUndefined()
+  })
+
   it('ignores ordinary business errors', () => {
     const c = createInterceptionController()
     c.report(business())

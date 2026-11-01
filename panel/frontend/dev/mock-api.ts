@@ -263,6 +263,7 @@ export function mockApi(app: MockApp): Plugin {
     if (edgeGuard && path.startsWith('/v1/') && path !== '/v1/auth/login' && path !== '/v1/auth/refresh') {
       sendRaw(res, 403, {
         contentType: 'text/html; charset=utf-8',
+        headers: { 'cf-ray': '8a1b2c3d4e5f6a7b-HKG', server: 'cloudflare' },
         text: '<!DOCTYPE html><html><head><title>Just a moment...</title></head><body><h1>安全验证</h1><p>由 Cloudflare 提供安全保护</p></body></html>',
       })
       return

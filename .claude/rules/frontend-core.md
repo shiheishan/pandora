@@ -58,4 +58,5 @@ paths:
 ## 边缘防护拦截（2026-11-01）
 - 我们的接口一定带 `{"error":{code,message}}` 信封；**没有信封的 403 / 429**（HTML 或空正文）只可能来自面板前面的边缘层（Cloudflare 托管质询、WAF、nginx `limit_req`）。`core/api.ts` 的 `isEdgeInterception` 按这个判断把它们标成 `ApiError.intercepted`，并通过 `onIntercepted` 通知入口。
 - `ApiError.intercepted` 为真时不要给「重试」按钮：重试只会再被拦一次。页面上用 `QueryView` 的拦截分支（「请求被安全验证拦截」），全局用 `shell/InterceptedDialog.tsx`（刷新页面 / 退出登录 / 稍后再说）。弹窗由两个入口在 `App.tsx` 各挂一次，状态在 `runtime.interception`。
+- 没有信封且带 `cf-ray` 响应头的响应，`ApiError.edgeRay` 记下 Ray ID（取 `-` 前的十六进制段，格式不符一律当没有，不往界面塞任意文字）；拦截弹窗显示「排障编号」，让用户抄给管理员去 Cloudflare 安全事件里查是哪条规则拦的。**5xx 永远不算拦截**，哪怕带 `cf-ray` / `server: cloudflare`：Cloudflare 的 502 / 503 / 504 页多半是源站真挂了，提示「完成人机验证」会误导；这类只记 Ray ID，不弹拦截弹窗。
 - 5xx 与带信封的 403 不算拦截：前者更像服务真挂了，后者是业务权限错误。改判定前先确认生产上真实的拦截页形状（响应头 `cf-mitigated` / `server: cloudflare` 比正文可靠）。

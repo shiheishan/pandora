@@ -377,3 +377,6 @@ WSL 下 `-race` 约一半概率失败（`服务端应以 FIN 关闭 … i/o time
 2. 续费 / 新购遇「所选价格已下架」：Go `ErrRenewPriceGone`、`ErrPriceArchived` 的 409 带 `fields.reason=price_gone`（`gate_test.go` 守着）；前端 `purchaseRefusal` 新增 `price_gone`，`Confirm.tsx` 清掉所选档并重拉报价与订阅，`Bill.tsx` 标「原价格已调整」+ 说明。真浏览器验证（拦截一次续费回该 409）：1 次重报价、标签与说明出现、桌面与 390 宽都不折行。Go `./...` 与前端 tsc / eslint / knip 通过，vitest 仅剩 4 条已知 Windows 路径用例。
    - **没验证**：线上真的有价格被下架时的完整路径（只在假后端 + 拦截响应里验证）；重试提交成功后跳付款页这一步在假后端里被种子里已有的「待付续费单」挡住（回「去付款 / 取消它」），不是本功能的问题，但没有看到成功跳转。
 
+### V-24 backlog 第 5 条（2026-11-01，未部署）待验证
+弹窗显示 Cloudflare Ray ID：`ApiError.edgeRay`（`cf-ray` 头，格式校验）、`InterceptionController.ray()`、`InterceptedDialog` 的「排障编号」；5xx 定为永不算拦截（带 `cf-ray` 只记 ID）。单测：api.test.ts（含伪造头与 502）、interception.test.ts；真浏览器验证浅 / 深色、桌面 / 390 宽。**自动重放被拦请求故意不做**（原因见 backlog 第 5 条）。**没验证**：真 Cloudflare 回的 `cf-ray` 与拦截页（假后端用造的头）；Cloudflare 自己的 52x 页面是否都不带信封——按定义不带，没在线上见过。
+

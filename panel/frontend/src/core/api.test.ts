@@ -456,6 +456,21 @@ describe('edge interception', () => {
     expect((await rejection(env.client.get('v1/me', ok))).intercepted).toBe(false)
   })
 
+  it('keeps the Cloudflare Ray ID from cf-ray; garbage or missing header gives none', async () => {
+    const page = (headers: Record<string, string>) => new Response(challengePage, { status: 403, headers: { 'Content-Type': 'text/html', ...headers } })
+    const env = setup([page({ 'cf-ray': '8A1B2C3D4E5F6A7B-HKG' }), page({ 'cf-ray': '<script>alert(1)</script>' }), page({})])
+    expect((await rejection(env.client.get('v1/me', ok))).edgeRay).toBe('8a1b2c3d4e5f6a7b')
+    expect((await rejection(env.client.get('v1/me', ok))).edgeRay).toBeUndefined()
+    expect((await rejection(env.client.get('v1/me', ok))).edgeRay).toBeUndefined()
+  })
+
+  it('a Cloudflare 502 (origin down) is not a challenge: not intercepted, ray still recorded', async () => {
+    const env = setup([new Response('<html>Bad gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html', 'cf-ray': '8a1b2c3d4e5f6a7b-HKG', server: 'cloudflare' } })])
+    const error = await rejection(env.client.get('v1/me', ok))
+    expect(error.intercepted).toBe(false)
+    expect(error.edgeRay).toBe('8a1b2c3d4e5f6a7b')
+  })
+
   it('does not mark a 404 (ordinary missing resource) even when the body is HTML', async () => {
     const env = setup([new Response('<html>not found</html>', { status: 404 })])
     expect((await rejection(env.client.get('v1/me', ok))).intercepted).toBe(false)

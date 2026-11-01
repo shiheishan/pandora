@@ -16,6 +16,8 @@ export interface InterceptionController {
   report(error: ApiError): void
   /** 是否处于「被拦截」状态 */
   isBlocked(): boolean
+  /** 这次拦截带的 Cloudflare Ray ID（没有时为 undefined）：弹窗给用户抄给管理员 */
+  ray(): string | undefined
   subscribe(notify: () => void): () => void
   /** 用户选了「刷新页面」或「退出登录」之后清掉状态（刷新会重载页面，退出会换到登录页） */
   clear(): void
@@ -23,6 +25,7 @@ export interface InterceptionController {
 
 export function createInterceptionController(): InterceptionController {
   let blocked = false
+  let ray: string | undefined
   const listeners = new Set<() => void>()
   const notify = () => listeners.forEach((fn) => fn())
 
@@ -31,9 +34,11 @@ export function createInterceptionController(): InterceptionController {
       // 只有边缘拦截才算；业务错误（含 401、422）走各自的处理
       if (!error.intercepted || blocked) return
       blocked = true
+      ray = error.edgeRay
       notify()
     },
     isBlocked: () => blocked,
+    ray: () => ray,
     subscribe(fn) {
       listeners.add(fn)
       return () => {
@@ -43,6 +48,7 @@ export function createInterceptionController(): InterceptionController {
     clear() {
       if (!blocked) return
       blocked = false
+      ray = undefined
       notify()
     },
   }
