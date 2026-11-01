@@ -170,6 +170,39 @@ export function serverSync(server: DefenseServer, desired: DefenseSettings, now:
 }
 
 // ---------------------------------------------------------------------------
+// 内核层状态（节点上报的 kernel_fw 码，取值定义在 pdnd/kernel/defense_fw_run.go 的 FWState*）
+// ---------------------------------------------------------------------------
+export interface KernelFWView {
+  label: string
+  tone: TagTone
+  detail: string
+}
+
+export function kernelFWView(server: Pick<DefenseServer, 'kernel_fw' | 'kernel_fw_scan_flags'>): KernelFWView {
+  const flagged = server.kernel_fw_scan_flags > 0 ? `累计标记了 ${server.kernel_fw_scan_flags} 个端口扫描来源。` : '还没有标记过端口扫描来源。'
+  switch (server.kernel_fw) {
+    case 'ok':
+      return { label: '运行中', tone: 'ok', detail: `规则已应用到内核，助手在正常出检测快照。${flagged}` }
+    case 'idle':
+      return { label: '待命', tone: 'neutral', detail: '节点打开了内核层，但 L4、L5 在这台节点上都是关闭，没有要下发的规则。' }
+    case 'off':
+      return { label: '未启用', tone: 'neutral', detail: '这台节点没有打开内核层（节点 defense.json 的 kernel_fw），只有进程内防御。安装命令加 --kernel-defense 可以启用。' }
+    case 'truncated':
+      return { label: '放行名单已满', tone: 'warn', detail: '认证成功的来源超过了内核层放行名单的上限，内核层这一轮只标记、不丢包（真用户不会被误伤）；进程内防御不受影响。' }
+    case 'helper_error':
+      return { label: '助手应用失败', tone: 'danger', detail: '内核层助手没能应用最新规则，内核里仍是上一份。到节点上看 journalctl -u pandora-native-defense。' }
+    case 'no_helper':
+      return { label: '助手未就绪', tone: 'danger', detail: '节点写不了规则文件：内核层助手没装，或规则目录不可写。重跑安装命令并加 --kernel-defense。' }
+    case 'no_snapshot':
+      return { label: '等待助手', tone: 'warn', detail: '助手还没有出过检测快照，或快照已过期（助手可能没在运行）。刚启用的话一分钟内会好。' }
+    case '':
+      return { label: '—', tone: 'neutral', detail: '这台节点没有上报内核层状态（节点版本较旧，或不是 Linux）。' }
+    default:
+      return { label: '未知', tone: 'neutral', detail: '节点报了面板不认识的内核层状态，可能是节点比面板新。' }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // 总览
 // ---------------------------------------------------------------------------
 export const WINDOWS: ReadonlyArray<readonly [number, string]> = [

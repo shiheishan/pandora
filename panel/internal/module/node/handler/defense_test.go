@@ -202,9 +202,12 @@ func TestDefenseOverviewShape(t *testing.T) {
 			{Source: "2001:db8:1:2::", Events: 3, MaxLevel: 1, FirstSeen: at, LastSeen: at, ObserveOnly: true},
 		},
 		Servers: []repo.DefenseServerRow{{ServerID: id, ServerName: "hk-1", ReportedAt: at, Mode: "enforce",
-			EffectiveLevels: "L1:enforce,L2:enforce", AppliedRevision: 3}},
+			EffectiveLevels: "L1:enforce,L2:enforce", AppliedRevision: 3, KernelFW: "helper_error", KernelFWScanFlags: 4}},
 	}
 	resp := defenseOverviewFrom(v)
+	if sv := resp.Servers[0]; sv.KernelFW != "helper_error" || sv.KernelFWScanFlags != 4 {
+		t.Fatalf("内核层状态要原样带出：%+v", sv)
+	}
 	if resp.TopSources[0].Source != "203.0.113.7" {
 		t.Fatalf("IPv4 来源 %q", resp.TopSources[0].Source)
 	}
@@ -220,7 +223,7 @@ func TestDefenseOverviewShape(t *testing.T) {
 		"throttled_handshakes", "refused_fallbacks", "tarpitted", "udp_observed", "would_degrade", "would_tarpit",
 		"degraded_events", "panics", "dropped_buckets", "effective_levels", "applied_revision",
 		"rules_seq", "rules_active", "rules_rejected", "breaker_trips", "rule_drops", "would_rule_drop",
-		"pools", "desired_mode", "desired_levels")
+		"kernel_fw", "kernel_fw_scan_flags", "pools", "desired_mode", "desired_levels")
 	src := m["top_sources"].([]any)[0].(map[string]any)
 	poolExpectKeys(t, poolSortedKeys(src), "source", "events", "max_level", "scenarios", "servers", "first_seen", "last_seen", "observe_only", "class", "risk")
 	tot := m["totals"].(map[string]any)

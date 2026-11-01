@@ -166,6 +166,9 @@ func (g *sourceGuard) stats(consumer string) core.DefenseStats {
 		WouldRuleDrop:   wouldRuleDrop.Load(),
 		GreyApplied:     greyApplied.Load(),
 		WouldGrey:       wouldGrey.Load(),
+
+		KernelFW:          FirewallStateNow(),
+		KernelFWScanFlags: fwScanFlagged.Load(),
 	}
 }
 

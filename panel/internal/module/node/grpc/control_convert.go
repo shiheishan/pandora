@@ -167,6 +167,7 @@ func defenseFromProto(d *nodev1.DefenseReport) service.DefenseReport {
 			AppliedRulesSeq: st.GetAppliedRulesSeq(), RulesActive: st.GetRulesActive(), RulesRejected: st.GetRulesRejected(),
 			BreakerTrips: st.GetBreakerTrips(), RuleDrops: st.GetRuleDrops(), WouldRuleDrop: st.GetWouldRuleDrop(),
 			GreyApplied: st.GetGreyApplied(), WouldGrey: st.GetWouldGrey(),
+			KernelFW: st.GetKernelFw(), KernelFWScanFlags: st.GetKernelFwScanFlags(),
 		}
 	}
 	// 桶数超限的整份交给 service 拒收（长度要原样带过去），所以这里不截断。

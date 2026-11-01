@@ -63,6 +63,30 @@ func TestIngestDefenseStoresAndMergesPG(t *testing.T) {
 	}
 }
 
+// 内核层状态码：认识的码原样存、空串（旧节点没报）保留、不认识的存成 unknown，并能经总览读回来。
+func TestIngestDefenseKernelFWCodePG(t *testing.T) {
+	e, ctx := newTrafficEnv(t)
+	server := seedTrafficServer(t, ctx, e)
+	for i, c := range []struct{ sent, want string }{
+		{"ok", "ok"}, {"helper_error", "helper_error"}, {"", ""}, {"<script>x</script>", "unknown"}, {"OK", "unknown"},
+	} {
+		r := defReport(e, "boot-k", uint64(i+1), defBucket(e, "203.0.113.9", 6, 1, "n1"))
+		r.Stats.KernelFW, r.Stats.KernelFWScanFlags = c.sent, uint64(10+i)
+		if err := e.svc.IngestDefense(ctx, server, r); err != nil {
+			t.Fatalf("IngestDefense: %v", err)
+		}
+		var code string
+		var flags int64
+		if err := e.row(ctx, `SELECT kernel_fw, kernel_fw_scan_flags FROM node_defense_status WHERE server_id = ?`, server).Scan(&code, &flags); err != nil || code != c.want || flags != int64(10+i) {
+			t.Fatalf("发 %q 应存 %q，得 %q（flags %d）%v", c.sent, c.want, code, flags, err)
+		}
+	}
+	ov, err := e.svc.DefenseOverview(ctx, 24)
+	if err != nil || len(ov.Servers) != 1 || ov.Servers[0].KernelFW != "unknown" || ov.Servers[0].KernelFWScanFlags != 14 {
+		t.Fatalf("总览应读回最后一份：%+v %v", ov.Servers, err)
+	}
+}
+
 // 幂等：同一 (服务器, boot_id, batch_seq) 重发不重复计数；换批次号才累加。
 func TestIngestDefenseIsIdempotentPG(t *testing.T) {
 	e, ctx := newTrafficEnv(t)

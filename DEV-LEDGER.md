@@ -370,7 +370,7 @@ WSL 下 `-race` 约一半概率失败（`服务端应以 FIN 关闭 … i/o time
 - **真 Cloudflare 上按第 19 章走一遍**（托管质询、订阅例外）没做。
 - 登录部署后要观察：国内网络访问 reCAPTCHA 脚本的可用性（建议用 Turnstile）。
 - backlog 第 1、2 条（设备策略按 user_id 打开抽屉、续费 409 价格已下架的改价视图）、第 5 条的三项后续没动。
-- 后端内核助手状态还看不到（需要协议加字段）。
+- 后端内核助手状态还看不到（需要协议加字段）。→ 已在 V-25 补上。
 
 ### V-23 backlog 第 1、2 条（2026-11-01，未部署）待验证
 1. 设备策略「接近上限」点行按 `user_id` 直开用户抽屉（`DevicePolicy.tsx`、`api.ts` schema、假后端 `GET /v1/devices` 补 `user_id`）。真浏览器验证过（地址直达、无用户搜索请求），schema 单测守着必填。
@@ -379,4 +379,9 @@ WSL 下 `-race` 约一半概率失败（`服务端应以 FIN 关闭 … i/o time
 
 ### V-24 backlog 第 5 条（2026-11-01，未部署）待验证
 弹窗显示 Cloudflare Ray ID：`ApiError.edgeRay`（`cf-ray` 头，格式校验）、`InterceptionController.ray()`、`InterceptedDialog` 的「排障编号」；5xx 定为永不算拦截（带 `cf-ray` 只记 ID）。单测：api.test.ts（含伪造头与 502）、interception.test.ts；真浏览器验证浅 / 深色、桌面 / 390 宽。**自动重放被拦请求故意不做**（原因见 backlog 第 5 条）。**没验证**：真 Cloudflare 回的 `cf-ray` 与拦截页（假后端用造的头）；Cloudflare 自己的 52x 页面是否都不带信封——按定义不带，没在线上见过。
+
+### V-25 内核层状态上报（2026-11-01，未部署）待验证
+proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`buf` 全过），节点桥接归类状态码，面板迁移 **00082**（`node_defense_status` 加两列）+ 入库白名单 + 总览接口 + 总览页「内核层」列。详见 `docs/node-defense/progress.md` 末节与 `.claude/rules/module-node.md`。门禁：panel / pdnd 全量 `go test`、vet、gofmt 通过；前端 tsc / eslint / knip 通过，vitest 仅 4 条已知 Windows 路径用例。
+- **部署注意**：先部署面板（跑迁移 00082），再升级节点；反过来节点多报的字段旧面板直接忽略，也不会出错。迁移是加两个带常量缺省值的列，瞬间完成，回滚见迁移 Down。
+- **没验证**：真节点连真面板的端到端；真助手产生各状态时的页面。
 

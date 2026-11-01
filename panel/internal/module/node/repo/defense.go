@@ -61,6 +61,8 @@ type DefenseStatusRow struct {
 	WouldRuleDrop       int64
 	GreyApplied         int64
 	WouldGrey           int64
+	KernelFW            string
+	KernelFWScanFlags   int64
 }
 
 // InsertDefenseBatch 在调用方的事务里登记批次。批次已存在（重发）返回 false，调用方不再入账。
@@ -121,8 +123,9 @@ func (r *Repo) UpsertDefenseStatus(ctx context.Context, s DefenseStatusRow) erro
 		INSERT INTO node_defense_status AS d
 		  (server_id, boot_id, reported_at, mode, tracked_sources, throttled_handshakes, refused_fallbacks, tarpitted, udp_observed,
 		   would_degrade, would_tarpit, degraded_events, panics, tripped, dropped_buckets, effective_levels, applied_revision,
-		   rules_seq, rules_active, rules_rejected, breaker_trips, rule_drops, would_rule_drop, grey_applied, would_grey)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		   rules_seq, rules_active, rules_rejected, breaker_trips, rule_drops, would_rule_drop, grey_applied, would_grey,
+		   kernel_fw, kernel_fw_scan_flags)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (server_id) DO UPDATE SET
 		  boot_id = EXCLUDED.boot_id, reported_at = EXCLUDED.reported_at, mode = EXCLUDED.mode,
 		  tracked_sources = EXCLUDED.tracked_sources, throttled_handshakes = EXCLUDED.throttled_handshakes,
@@ -133,12 +136,14 @@ func (r *Repo) UpsertDefenseStatus(ctx context.Context, s DefenseStatusRow) erro
 		  rules_seq = EXCLUDED.rules_seq, rules_active = EXCLUDED.rules_active, rules_rejected = EXCLUDED.rules_rejected,
 		  breaker_trips = EXCLUDED.breaker_trips, rule_drops = EXCLUDED.rule_drops, would_rule_drop = EXCLUDED.would_rule_drop,
 		  grey_applied = EXCLUDED.grey_applied, would_grey = EXCLUDED.would_grey,
+		  kernel_fw = EXCLUDED.kernel_fw, kernel_fw_scan_flags = EXCLUDED.kernel_fw_scan_flags,
 		  dropped_buckets = CASE WHEN d.boot_id = EXCLUDED.boot_id THEN d.dropped_buckets + EXCLUDED.dropped_buckets ELSE EXCLUDED.dropped_buckets END
 		 WHERE d.reported_at <= EXCLUDED.reported_at`,
 		s.ServerID, s.BootID, s.ReportedAt, s.Mode, s.TrackedSources, s.ThrottledHandshakes, s.RefusedFallbacks, s.Tarpitted,
 		s.UDPObserved, s.WouldDegrade, s.WouldTarpit, s.DegradedEvents, s.Panics, s.Tripped, s.DroppedBuckets,
 		s.EffectiveLevels, s.AppliedRevision,
-		s.RulesSeq, s.RulesActive, s.RulesRejected, s.BreakerTrips, s.RuleDrops, s.WouldRuleDrop, s.GreyApplied, s.WouldGrey).Error
+		s.RulesSeq, s.RulesActive, s.RulesRejected, s.BreakerTrips, s.RuleDrops, s.WouldRuleDrop, s.GreyApplied, s.WouldGrey,
+		s.KernelFW, s.KernelFWScanFlags).Error
 }
 
 // PurgeDefenseEvents 删一批 received_at 早于 before 的原始汇总行（最多 batch 行）。
@@ -250,6 +255,8 @@ type DefenseServerRow struct {
 	WouldRuleDrop       int64     `gorm:"column:would_rule_drop"`
 	GreyApplied         int64     `gorm:"column:grey_applied"`
 	WouldGrey           int64     `gorm:"column:would_grey"`
+	KernelFW            string    `gorm:"column:kernel_fw"`
+	KernelFWScanFlags   int64     `gorm:"column:kernel_fw_scan_flags"`
 }
 
 // DefenseOverview 是总览页要的全部读数。
@@ -309,7 +316,8 @@ func (r *Repo) DefenseOverviewSince(ctx context.Context, since time.Time, topN i
 		SELECT d.server_id, s.name AS server_name, d.reported_at, d.mode, d.tracked_sources, d.throttled_handshakes, d.refused_fallbacks,
 		       d.tarpitted, d.udp_observed, d.would_degrade, d.would_tarpit, d.degraded_events, d.panics, d.tripped, d.dropped_buckets,
 		       d.effective_levels, d.applied_revision,
-		       d.rules_seq, d.rules_active, d.rules_rejected, d.breaker_trips, d.rule_drops, d.would_rule_drop, d.grey_applied, d.would_grey
+		       d.rules_seq, d.rules_active, d.rules_rejected, d.breaker_trips, d.rule_drops, d.would_rule_drop, d.grey_applied, d.would_grey,
+		       d.kernel_fw, d.kernel_fw_scan_flags
 		  FROM node_defense_status d JOIN servers s ON s.id = d.server_id
 		 ORDER BY s.name, d.server_id`).Scan(&out.Servers).Error; err != nil {
 		return out, err

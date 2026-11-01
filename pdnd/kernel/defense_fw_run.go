@@ -44,6 +44,35 @@ var (
 	fwSnapshotSeen atomic.Int64 // 最近一次读到的快照时间（unix 秒），0 表示没读到过
 )
 
+// 内核层状态码：节点把它放进防御上报（DefenseStats.kernel_fw），后台按码显示，所以取值是对外契约，改了要同改
+// panel 的 node/service 白名单与前端 defense/logic.ts 的文案。空串表示没有桥接在跑（旧节点、非 Linux），面板显示「未知」。
+const (
+	// FWStateOff：defense.json 里没打开 kernel_fw，内核层不参与。
+	FWStateOff = "off"
+	// FWStateIdle：打开了 kernel_fw，但 L4、L5 都关着（或只观察到不丢），没有要下发的丢弃动作，助手被要求拆表。
+	FWStateIdle = "idle"
+	// FWStateOK：规则已写出、助手上次应用成功、检测快照新鲜。
+	FWStateOK = "ok"
+	// FWStateTruncated：认证来源超过助手放行名单上限，这一轮内核只标记不丢包。
+	FWStateTruncated = "truncated"
+	// FWStateHelperError：助手没能应用最新规则，内核里仍是上一份。
+	FWStateHelperError = "helper_error"
+	// FWStateNoHelper：规则文件写不了（助手没装或目录不可写）。
+	FWStateNoHelper = "no_helper"
+	// FWStateNoSnapshot：助手还没出过检测快照，或快照过期（助手可能没在运行）。
+	FWStateNoSnapshot = "no_snapshot"
+)
+
+var fwState atomic.Pointer[string]
+
+// FirewallStateNow 返回最近一轮桥接算出的内核层状态码；桥接没跑过时为空。
+func FirewallStateNow() string {
+	if p := fwState.Load(); p != nil {
+		return *p
+	}
+	return ""
+}
+
 // FirewallStats 是内核层桥接的进程级计数，给诊断与后续上报用。
 type FirewallStats struct {
 	Writes, WriteErrors, ScanFlagged uint64
@@ -147,6 +176,27 @@ func (b *fwBridge) tick() {
 	} else if len(b.seen) > 0 {
 		b.seen = map[netip.Addr]int{}
 	}
+	st := b.state(cfg)
+	fwState.Store(&st)
+}
+
+// state 把这一轮的结论归成一个状态码。顺序即严重程度：写不了文件 > 助手应用失败 > 放行名单被截断 > 还没有快照。
+func (b *fwBridge) state(cfg *DefenseConfig) string {
+	switch {
+	case !cfg.KernelFW:
+		return FWStateOff
+	case !fwActive(cfg):
+		return FWStateIdle
+	case b.warned["write"] != "":
+		return FWStateNoHelper
+	case b.warned["helper"] != "":
+		return FWStateHelperError
+	case b.warned["neverblock-truncated"] != "":
+		return FWStateTruncated
+	case b.lastSnap.IsZero() || b.warned["snapshot"] != "":
+		return FWStateNoSnapshot
+	}
+	return FWStateOK
 }
 
 // warnOnce 同一个键下同一条文案只记一次，恢复后（文案变为空）清掉。

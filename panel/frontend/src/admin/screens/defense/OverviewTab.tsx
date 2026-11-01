@@ -20,6 +20,7 @@ import {
   riskText,
   riskTone,
   scenarioLabel,
+  kernelFWView,
   serverSync,
   sortedEvidence,
   WINDOWS,
@@ -253,6 +254,19 @@ function ServerTable({ rows, settings }: { rows: DefenseServer[]; settings: Defe
       ),
     },
     { key: 'levels', header: '各级实际', hideOnMobile: true, render: (r) => effectiveText(r.effective_levels) },
+    {
+      key: 'kernel',
+      header: '内核层',
+      hideOnMobile: true,
+      render: (r) => {
+        const v = kernelFWView(r)
+        return (
+          <Tag tone={v.tone} title={v.detail}>
+            {v.label}
+          </Tag>
+        )
+      },
+    },
     { key: 'tracked', header: '跟踪来源', align: 'right', hideOnMobile: true, mono: true, render: (r) => formatCount(r.tracked_sources) },
     { key: 'act', header: '已处置', align: 'right', hideOnMobile: true, mono: true, render: (r) => formatCount(r.throttled_handshakes + r.refused_fallbacks + r.tarpitted) },
     { key: 'would', header: '若强制将处置', align: 'right', hideOnMobile: true, mono: true, render: (r) => formatCount(r.would_degrade + r.would_tarpit) },

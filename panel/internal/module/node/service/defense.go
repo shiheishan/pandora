@@ -67,6 +67,9 @@ type DefenseStats struct {
 	RulesRejected, BreakerTrips, RuleDrops, WouldRuleDrop uint64
 	// 灰名单：真的抬了分数的次数与 monitor 下「本来会降级」的次数。
 	GreyApplied, WouldGrey uint64
+	// 内核层（root 助手 + nft）状态码与端口扫描标记累计数；空码表示节点没报（旧节点、非 Linux）。
+	KernelFW          string
+	KernelFWScanFlags uint64
 }
 
 // DefenseReport 是一份防御上报。
@@ -118,8 +121,22 @@ func (s *Service) IngestDefense(ctx context.Context, serverID uuid.UUID, r Defen
 			RulesSeq: clampI64(st.AppliedRulesSeq), RulesActive: int32(min(st.RulesActive, 1<<30)), RulesRejected: clampI64(st.RulesRejected),
 			BreakerTrips: clampI64(st.BreakerTrips), RuleDrops: clampI64(st.RuleDrops), WouldRuleDrop: clampI64(st.WouldRuleDrop),
 			GreyApplied: clampI64(st.GreyApplied), WouldGrey: clampI64(st.WouldGrey),
+			KernelFW: kernelFWCode(st.KernelFW), KernelFWScanFlags: clampI64(st.KernelFWScanFlags),
 		})
 	})
+}
+
+// kernelFWCodes 是节点可以报的内核层状态码（pdnd/kernel 的 FWState*）。节点是自报数据，库里只存认识的码：
+// 不认识的（新节点比面板新、被人伪造）一律存成 "unknown"，页面显示「未知」而不是把任意文字写进库。空串（节点没报）原样保留。
+var kernelFWCodes = map[string]bool{
+	"off": true, "idle": true, "ok": true, "truncated": true, "helper_error": true, "no_helper": true, "no_snapshot": true,
+}
+
+func kernelFWCode(s string) string {
+	if s == "" || kernelFWCodes[s] {
+		return s
+	}
+	return "unknown"
 }
 
 // mergeDefenseBuckets 把桶规整成入库行：来源按设备键口径重新规整（IPv4 单地址、IPv6 /64，不信任节点端的规整），

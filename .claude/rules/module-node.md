@@ -175,6 +175,7 @@ paths:
 
 ## 灰名单计数与后台页（防御体系 DEF-701，迁移 00078）
 - 节点上报 `grey_applied`（灰名单命中后真的抬了分数的次数）与 `would_grey`（灰名单策略在 monitor 时「本来会降级」的次数）：proto `DefenseStats` 字段 20 / 21 → `core.DefenseStats` → `node_defense_status` 两列（节点自本次启动起的累计值，每次整行覆盖）→ 规则页 `nodes[].grey_applied / would_grey`。monitor 阶段靠 `would_grey` 判断灰名单会不会误降级真实用户，不要删。
+- 节点上报内核层（root 助手 + nft）状态 `kernel_fw` 与端口扫描标记累计数 `kernel_fw_scan_flags`：proto `DefenseStats` 字段 22 / 23 → `core.DefenseStats` → `node_defense_status` 两列（迁移 00082）→ 总览 `servers[].kernel_fw / kernel_fw_scan_flags`。状态码是节点与面板之间的契约，定义在 `pdnd/kernel/defense_fw_run.go` 的 `FWState*`（off / idle / ok / truncated / helper_error / no_helper / no_snapshot，由 `fwBridge.state` 按严重程度归类：写不了文件 > 助手应用失败 > 放行名单被截断 > 还没有快照），面板入库时 `kernelFWCode` 只认这些码、其余存成 `unknown`（节点自报，不把任意文字写进库），空串 = 旧节点没报，页面显示「—」。前端文案在 `screens/defense/logic.ts` 的 `kernelFWView`，新增状态码要三处同改（节点常量、面板白名单、前端文案）；`defense_fw_state_test.go` 对每个码有用例，变异过 6 个。
 - `GET /v1/node-defense/rules` 多了 `greylist`（`mode / revision / note / updated_at / rules / lists[] / crowdsec{}`，来自 `GreylistStatus`，不含密钥）；`rules` = 规则包总数 − 手工 − 自动 − 策略，不会为负。`PUT /v1/node-defense/policy` 请求体的 `key` 缺省是国内机房策略，`greylist` 是灰名单策略（前端 `buildPolicyBody(form, current, 'greylist')`）。
 - 页面「节点防御 › 拦截规则」多了「外部情报灰名单」卡片（模式标签、一句话摘要、CrowdSec 同步状态、名单状态表）与节点表的「灰名单 降级 / 本来会降级」列；弹窗 `RulesModals.tsx` 的 `PolicyDialog` 国内机房与灰名单共用，灰名单没有误判回放门禁，但提示「先升级节点再开」。mock 在 `dev/mock/admin/defense-rules.ts`（`greyPolicy`），`tests/mock-admin-defense-rules.test.ts` 守着与 Go 同口径。
 

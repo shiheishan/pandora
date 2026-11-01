@@ -493,6 +493,11 @@ message DefenseStats {
   // 灰名单（外部情报，只降级不丢弃）命中后真的抬了来源分数的次数，与 monitor 状态下「本来会降级」的次数。
   uint64 grey_applied = 20;
   uint64 would_grey = 21;
+  // 内核层（root 助手 + nft 表）的状态码：off / idle / ok / truncated / helper_error / no_helper / no_snapshot；
+  // 空串表示这个节点没有内核层桥接（旧节点、非 Linux），面板显示「未知」。取值定义在 pdnd/kernel/defense_fw_run.go。
+  string kernel_fw = 22;
+  // 内核层检测到的端口扫描来源累计数（进程启动起单调增）。
+  uint64 kernel_fw_scan_flags = 23;
 }
 
 // DefenseRules 是面板下发的防御规则包。bundle 的线格式见 nodeapi/defrules（版本、条数与字节上限、每条规则带 TTL、尾部 SHA-256）；

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { evidenceLine, riskText, riskTone, sortedEvidence, asnLine, barSpanHours, buildGroupBody, buildGroupDelete, buildSettingsBody, changeLines, classTitle, evidenceText, intelNote, kindText, kindTone, listsNote, effectiveMode, formOf, hourBars, levelLabel, NOTE_MAX, parseEffective, scenarioLabel, serverSync, STALE_MS, weakens, desiredFor, groupSummary, type SettingsForm } from './logic'
+import { evidenceLine, riskText, riskTone, sortedEvidence, asnLine, barSpanHours, buildGroupBody, buildGroupDelete, buildSettingsBody, changeLines, classTitle, evidenceText, intelNote, kindText, kindTone, listsNote, effectiveMode, formOf, hourBars, levelLabel, NOTE_MAX, parseEffective, scenarioLabel, serverSync, kernelFWView, STALE_MS, weakens, desiredFor, groupSummary, type SettingsForm } from './logic'
 import type { DefenseIntel, DefenseList, DefenseServer, DefenseSettings, SourceClass, SourceRisk } from './schemas'
 
 const NOW = new Date('2026-10-30T12:00:00Z')
@@ -28,6 +28,8 @@ const server = (over: Partial<DefenseServer> = {}): DefenseServer => ({
   rules_seq: 0,
   rules_active: 0,
   rules_rejected: 0,
+  kernel_fw: '',
+  kernel_fw_scan_flags: 0,
   breaker_trips: 0,
   rule_drops: 0,
   would_rule_drop: 0,
@@ -120,6 +122,31 @@ describe('serverSync', () => {
     const d = desiredFor(server({ desired_mode: 'monitor', desired_levels: 'L2=monitor,L3=off,L4=monitor,L5=monitor', pools: 2 }), desired)
     expect(d.mode).toBe('monitor')
     expect(d.levels).toMatchObject({ mode: 'monitor', level2: 'monitor', level3: 'off', level4: 'monitor', level5: 'monitor' })
+  })
+})
+
+// 状态码是节点与面板之间的契约（pdnd/kernel 的 FWState*）：每个码都要有文案、能互相区分，坏的一律不能显示成绿色
+describe('kernelFWView', () => {
+  const view = (kernel_fw: string, kernel_fw_scan_flags = 0) => kernelFWView({ kernel_fw, kernel_fw_scan_flags })
+  const CODES = ['ok', 'idle', 'off', 'truncated', 'helper_error', 'no_helper', 'no_snapshot', '', 'unknown'] as const
+
+  it('every code has its own label, and only ok is green', () => {
+    expect(new Set(CODES.map((c) => view(c).label)).size).toBe(CODES.length)
+    for (const c of CODES) expect(view(c).detail.length).toBeGreaterThan(10)
+    expect(CODES.filter((c) => view(c).tone === 'ok')).toEqual(['ok'])
+    expect(view('helper_error').tone).toBe('danger')
+    expect(view('no_helper').tone).toBe('danger')
+  })
+
+  it('an old node (empty code) is not shown as broken, a made-up code is shown as unknown', () => {
+    expect(view('').label).toBe('—')
+    expect(view('').tone).toBe('neutral')
+    expect(view('whatever').label).toBe('未知')
+  })
+
+  it('mentions how many scan sources were flagged only when running', () => {
+    expect(view('ok', 27).detail).toContain('27')
+    expect(view('ok', 0).detail).toContain('还没有标记过')
   })
 })
 

@@ -55,6 +55,9 @@ type DefenseStats struct {
 	// GreyApplied 是灰名单命中后真的抬了来源分数的次数；WouldGrey 是 monitor 下「本来会降级」的次数。
 	GreyApplied uint64
 	WouldGrey   uint64
+	// KernelFW 是内核层状态码（pdnd/kernel 的 FWState*），空串表示没有内核层桥接；KernelFWScanFlags 是端口扫描来源累计标记数。
+	KernelFW          string
+	KernelFWScanFlags uint64
 }
 
 // DefenseWindow 是 DrainDefenseWindow 一次取出的内容。

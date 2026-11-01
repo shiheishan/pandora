@@ -290,7 +290,16 @@ function serverRows(now: number) {
       desired_mode: eff0.mode,
       desired_levels: `L2=${eff0.level2},L3=${eff0.level3},L4=${eff0.level4},L5=${eff0.level5}`,
     }
-    const base = { server_id: s.id, name: s.name, tripped: false, ...stat(i), ...nodeRuleStats(i), ...desired }
+    // 内核层状态：按行轮流给不同的码，页面各种形态都能看到；第 3 行（失联那台）是旧节点，没有上报
+    const kernel = [
+      { kernel_fw: 'ok', kernel_fw_scan_flags: 27 },
+      { kernel_fw: 'helper_error', kernel_fw_scan_flags: 3 },
+      { kernel_fw: '', kernel_fw_scan_flags: 0 },
+      { kernel_fw: 'off', kernel_fw_scan_flags: 0 },
+      { kernel_fw: 'truncated', kernel_fw_scan_flags: 11 },
+      { kernel_fw: 'no_snapshot', kernel_fw_scan_flags: 0 },
+    ][i % 6]!
+    const base = { server_id: s.id, name: s.name, tripped: false, ...stat(i), ...nodeRuleStats(i), ...kernel, ...desired }
     switch (i) {
       case 0:
         return { ...base, reported_at: new Date(now - 90_000).toISOString(), mode: eff0.mode, effective_levels: eff(), applied_revision: settings.revision }

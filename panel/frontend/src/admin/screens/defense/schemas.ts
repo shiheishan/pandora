@@ -135,6 +135,10 @@ const serverSchema = z.object({
   rule_drops: z.number().int(),
   /** 仅观察时「本来会丢」的连接数 */
   would_rule_drop: z.number().int(),
+  /** 内核层（root 助手 + nft）状态码：off / idle / ok / truncated / helper_error / no_helper / no_snapshot / unknown；旧节点为空串 */
+  kernel_fw: z.string(),
+  /** 内核层累计标记的端口扫描来源数 */
+  kernel_fw_scan_flags: z.number().int(),
   /** 这台服务器参与合并的节点池覆盖条数；>0 时 desired_* 是覆盖后的有效档位 */
   pools: z.number().int(),
   desired_mode: z.string(),

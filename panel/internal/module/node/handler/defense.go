@@ -142,6 +142,10 @@ type defenseServerDTO struct {
 	BreakerTrips        int64     `json:"breaker_trips"`
 	RuleDrops           int64     `json:"rule_drops"`
 	WouldRuleDrop       int64     `json:"would_rule_drop"`
+	// KernelFW 是内核层状态码（off / idle / ok / truncated / helper_error / no_helper / no_snapshot / unknown），空串表示节点没报（旧节点）；
+	// KernelFWScanFlags 是内核层累计标记的端口扫描来源数。
+	KernelFW          string `json:"kernel_fw"`
+	KernelFWScanFlags int64  `json:"kernel_fw_scan_flags"`
 	// Pools 是这台服务器上参与合并的节点池覆盖条数；>0 时 desired_* 是覆盖后的有效档位（不再是全局那一份）。
 	Pools         int64  `json:"pools"`
 	DesiredMode   string `json:"desired_mode"`
@@ -260,6 +264,7 @@ func defenseOverviewFrom(v service.DefenseOverviewView) defenseOverviewResponse 
 			EffectiveLevels: sv.EffectiveLevels, AppliedRevision: sv.AppliedRevision,
 			RulesSeq: sv.RulesSeq, RulesActive: sv.RulesActive, RulesRejected: sv.RulesRejected,
 			BreakerTrips: sv.BreakerTrips, RuleDrops: sv.RuleDrops, WouldRuleDrop: sv.WouldRuleDrop,
+			KernelFW: sv.KernelFW, KernelFWScanFlags: sv.KernelFWScanFlags,
 			DesiredMode:   v.Settings.Mode,
 			DesiredLevels: fmt.Sprintf("L2=%s,L3=%s,L4=%s,L5=%s", v.Settings.Level2, v.Settings.Level3, v.Settings.Level4, v.Settings.Level5),
 		}

@@ -162,6 +162,9 @@ func statsToProto(st core.DefenseStats) *nodev1.DefenseStats {
 		WouldRuleDrop:   st.WouldRuleDrop,
 		GreyApplied:     st.GreyApplied,
 		WouldGrey:       st.WouldGrey,
+
+		KernelFw:          st.KernelFW,
+		KernelFwScanFlags: st.KernelFWScanFlags,
 	}
 }
 

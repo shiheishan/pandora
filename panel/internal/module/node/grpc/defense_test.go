@@ -149,3 +149,14 @@ func TestDefenseStatsCarriesAppliedSettings(t *testing.T) {
 		t.Fatalf("%+v", got.Stats)
 	}
 }
+
+// 内核层状态码与端口扫描标记数带到 service；旧节点不报时是空串。
+func TestDefenseStatsCarriesKernelFW(t *testing.T) {
+	got := defenseFromProto(&nodev1.DefenseReport{Stats: &nodev1.DefenseStats{KernelFw: "helper_error", KernelFwScanFlags: 9}})
+	if got.Stats.KernelFW != "helper_error" || got.Stats.KernelFWScanFlags != 9 {
+		t.Fatalf("%+v", got.Stats)
+	}
+	if old := defenseFromProto(&nodev1.DefenseReport{Stats: &nodev1.DefenseStats{Mode: "monitor"}}); old.Stats.KernelFW != "" {
+		t.Fatalf("旧节点不报应是空串：%+v", old.Stats)
+	}
+}
