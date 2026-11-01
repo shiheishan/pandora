@@ -53,7 +53,8 @@ func fwActive(cfg *DefenseConfig) bool {
 
 // buildFirewallRules 合成规则文件内容。Seq 不在这里设：调用方比较内容有没有变化之后才递增。
 // 不活跃时返回 Enabled=false 的规则（助手据此把表整个删掉）。
-func buildFirewallRules(in fwInputs) fwhelper.Rules {
+// 第二个返回值是「放行名单被截断」：调用方据此记日志（运维必须知道内核层此刻不再丢包）。
+func buildFirewallRules(in fwInputs) (fwhelper.Rules, bool) {
 	r := fwhelper.Rules{
 		Version:     fwhelper.Version,
 		ServedPorts: []int{},
@@ -61,7 +62,7 @@ func buildFirewallRules(in fwInputs) fwhelper.Rules {
 		Deny:        []fwhelper.Deny{},
 	}
 	if !fwActive(in.Cfg) {
-		return r
+		return r, false
 	}
 	r.Enabled = true
 	r.ServedPorts = capInts(in.Served, fwhelper.MaxServedPorts)
@@ -70,9 +71,18 @@ func buildFirewallRules(in fwInputs) fwhelper.Rules {
 	r.Scan = fwhelper.DefaultScan()
 	r.Scan.Enabled = l4 != DefenseOff && len(r.ServedPorts) > 0
 	r.Scan.Drop = l4 == DefenseEnforce
-	r.NeverBlock = fwNeverBlock(in.Cfg, in.Good)
+	var truncated bool
+	r.NeverBlock, truncated = fwNeverBlock(in.Cfg, in.Good)
 	r.Deny = fwDeny(in)
-	return r
+	if truncated {
+		// fail-safe：认证来源多到放不进助手的上限时，被挤掉的那些在内核里没有豁免，
+		// 而 deny / 扫描判定照样会丢它们的新连接——这违反 I1（已认证来源不中断）。
+		// 与其赌「溢出的恰好不在 deny 里」，不如这一轮整层不丢：只标记、不丢包。
+		// 进程内的防御不受影响（它自己按来源判，没有这个上限）。
+		r.Scan.Drop = false
+		r.Deny = []fwhelper.Deny{}
+	}
+	return r, truncated
 }
 
 func capInts(in []int, n int) []int {
@@ -85,16 +95,21 @@ func capInts(in []int, n int) []int {
 }
 
 // fwNeverBlock 先放固定网段与本机配置，再放认证成功过的来源（排序后截断到助手的上限）。
-func fwNeverBlock(cfg *DefenseConfig, good []netip.Addr) []string {
+// 第二个返回值表示「有认证来源因上限被挤掉」：调用方据此退化成只标记不丢（见 buildFirewallRules）。
+func fwNeverBlock(cfg *DefenseConfig, good []netip.Addr) (out []string, truncated bool) {
 	seen := map[netip.Prefix]bool{}
-	out := make([]string, 0, len(fwAlwaysNever)+len(cfg.NeverBlock)+len(good))
-	add := func(p netip.Prefix) {
+	out = make([]string, 0, len(fwAlwaysNever)+len(cfg.NeverBlock)+len(good))
+	add := func(p netip.Prefix) bool {
 		p = p.Masked()
-		if !p.IsValid() || seen[p] || len(out) >= fwhelper.MaxNeverBlock {
-			return
+		if !p.IsValid() || seen[p] {
+			return true
+		}
+		if len(out) >= fwhelper.MaxNeverBlock {
+			return false
 		}
 		seen[p] = true
 		out = append(out, p.String())
+		return true
 	}
 	for _, p := range fwAlwaysNever {
 		add(p)
@@ -106,13 +121,20 @@ func fwNeverBlock(cfg *DefenseConfig, good []netip.Addr) []string {
 	sort.Slice(srcs, func(i, j int) bool { return srcs[i].Less(srcs[j]) })
 	for _, a := range srcs {
 		a = a.Unmap().WithZone("")
-		if a.Is4() {
-			add(netip.PrefixFrom(a, 32))
-		} else if a.Is6() {
-			add(netip.PrefixFrom(a, 64))
+		var p netip.Prefix
+		switch {
+		case a.Is4():
+			p = netip.PrefixFrom(a, 32)
+		case a.Is6():
+			p = netip.PrefixFrom(a, 64)
+		default:
+			continue
+		}
+		if !add(p) {
+			truncated = true
 		}
 	}
-	return out
+	return out, truncated
 }
 
 // fwDeny 把规则表里该进内核的条目转成助手的 deny 项：级别 L4/L5，且该级的生效状态是 enforce，且不是只观察的规则。

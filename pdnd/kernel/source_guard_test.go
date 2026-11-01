@@ -56,6 +56,20 @@ func entryOf(g *sourceGuard, ip string) *sourceEntry {
 	return s.entries[k]
 }
 
+// handshakesOf 持锁读某个来源的在途握手名额。entryOf 返回的指针出了锁就可能被
+// 入站 goroutine 改写，-race 下不能直接读字段。
+func handshakesOf(g *sourceGuard, ip string) (int, bool) {
+	k := keyOf(ip)
+	s := g.shard(k)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e := s.entries[k]
+	if e == nil {
+		return 0, false
+	}
+	return e.hs, true
+}
+
 func totalEntries(g *sourceGuard) int {
 	n := 0
 	for i := range g.shards {

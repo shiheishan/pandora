@@ -418,3 +418,47 @@ I5 要求「面板按级、按节点组开关」。项目里唯一有归属关�
 DEF-701 至此四项都做完了（按级 / 按池开关、写操作原因、用户详情视图、真实渲染截图），features.json 置 true（35/40）。收尾时把最后一个漏网的一并补上：**新增手工规则（`POST /node-defense/rules`）的原因也改成必填**——它此前只校验长度，后台表单里「备注」是可选的；现在服务端 422 指到 `note`、前端字段红框、假后端同口径，变异 `r-create-note-optional` 杀死。`PUT /node-defense/policy` 在模式没变时回现有值、不写审计——这不是缺原因，而是「没改动就不写审计」，与开关、池覆盖「内容没变不写审计」同一条规则，保持现状。
 已知缺口：内核层助手状态仍未在后台展示（协议没有该字段）；用户详情只按 30 天窗口讲「最近出现」，更早的历史在总览里。
 下一个：进 P8（DEF-801 对抗套件、DEF-802 混沌套件、DEF-805 独立审计；DEF-803 灰度需用户授权；DEF-804 压测最后）。
+
+## 2026-11-01 DEF-801 对抗套件：六种扫描行为在 CI 里重放
+
+设计 §7 列的六种行为，每条都走**真实入站**（或生产同一条上报入口），断言落在「来源被处置到哪一级」与「耗时量级」两件事上，而不是断言内部计数。文件 `pdnd/kernel/defense_adversarial_test.go`，9 条：
+
+- `TestAdversarialNmapEnumClimbsToDegrade`：nmap 7.94 的真实 ClientHello 向量（`internal/tlsfp/testdata/nmap-enum.hex`）打进真 Trojan TLS 入站。一个 hello 15 分 → L1，第二个 → L2（阈值 5 / 30）。这条同时证明「指纹识别 → 信号 → 评分 → 级别」整条链是通的，而不只是 tlsfp 自己能分类。
+- `TestAdversarialWrongSNIOnReality`：**真的 TLS ClientHello** 打 REALITY，SNI 取白名单外的名字（第一版发的是明文 HTTP——那根本不是「错 SNI」，是协议垃圾，被总审指出后改掉）。这里**自己起监听并挂 `SetHandshakeErrorHandler`**，因为夹具 `startScenarioTrojan` 的「握完立刻关连接」会把尝试掐在半路、信号来不及发。reality_reject 权重 1，凑 5 条到 L1；循环最多 20 次，断言「至少 5 条信号且级别 ≥L1」。
+- `TestAdversarialUUIDBruteForceClimbsToTarpit`：20 次**真实 TLS 握手 + 真实 Trojan 口令错误**（56 位 hex 行，不是 HTTP 报文——那会变成 `protocol_garbage`，语义是「不像这个协议」而不是「凭据不对」）→ 40 分 L2；再 30 次 → 100 分 L3，且 L3 为 enforce 时新连接实测被拖 ≥200ms。
+- `TestAdversarialSlowLorisIsCappedNotHeld`：降级来源的握手并发上限是 4。先占满 4 条只写半截 TLS 记录、不再说话的连接，第 5 条必须**在毫秒级被关掉**（实测远小于 3 秒上界），而不是和其余 4 条一起吊到 10 秒握手超时；断言 `throttledHandshakes` 有计数。
+- `TestAdversarialMultiPortSweep`：同一来源在 3 个不同入站标签上失败合成 1 条 `multi_port`（+15）；同一入站重复失败在窗口内不再合成。走的是生产同一条失败漏斗 `reportAdapterConnErrorAddr`（标签就是入站标识），不额外造网络流量。
+- `TestAdversarialSharedNATProtectsRealUser`：**这条钉住的是取舍而不是攻击**。同一出口后面既有认证成功的真用户、又有 400 条扫描噪声：`markGood` 之后级别恒为 0、并发不受限、不被拖延，已建连接与新连接都照常收发。写它是为了防止以后有人为了「顺手把 NAT 后的扫描也限了」而拿掉 `markGood`，把真用户一起限掉（I1）。
+- `TestAdversarialSynScanFlagReachesL2`：masscan / zmap 不发 ClientHello，在节点上由内核层 `syn_scan`（权重 30）覆盖。这里补的是「内核层标记之后来源真的到 L2、L2 的并发上限 4 真的生效、释放后名额回来」这一跳。
+- `TestAdversarialRealClientFromNoisyRangeStaysClean`：对照组。正常 TLS 客户端浏览（带 SNI、带 ALPN、拿回落页面）不该升级来源、不该命中扫描器指纹。只证明「能抓到」不够，必须同时证明「不抓错」。
+- `TestAdversarialNmapVectorsAreReal`：钉住向量文件真实存在且逐个能被分类（≥10 个）。否则哪天 `testdata` 被删，第一条测试会静默退化成「没有向量也通过」。
+
+**`-race` 抓到的第一个问题在测试辅助函数里**：`levelOfSource` 用 `entryOf` 拿到 `*sourceEntry` 之后**在锁外**读 `levelOf()`，而 `signal()` 正在入站 goroutine 里改同一个条目。生产代码没问题（引擎所有读写都在分片锁内），是测试的读法越界。已改成持分片锁再读，另加 `handshakesOf` 做同样的事。约束：`entryOf` 只适合「确认条目存在」，任何字段读都必须持锁。
+
+**范围说明**：设计文档里「slow-loris 拖死入站」在节点上还有一道更早的防线——`runAcceptLoop` 里 handle 必须立刻返回、握手在连接自己的 goroutine 里做（`accept_silent_test.go`）。对抗套件测的是**降级来源**的并发名额，两者互补。
+
+## 2026-11-01 DEF-802 混沌套件：每种故障都退化成「没有防御层」，而不是「掉线」
+
+I2 要求「防御层自己的故障不能变成业务故障」。文件 `pdnd/kernel/defense_chaos_test.go`，10 条。统一手法：先制造故障，再让**真实客户端走一次完整往返**（TLS + Trojan 认证 + 字节双向流动），失败即测试失败。
+
+- `TestChaosPanelOfflineKeepsServing`：`ForgetPanelDefense` 删掉面板这张设置（等价于会话断开 / 面板被移除）。已下发规则仍在内存里继续命中；引擎照常对新来源升级；认证成功过的来源不受影响。
+- `TestChaosHalfBundleRejectedKeepsOldTable`：截断的包体、截断的签名、没有基线的增量三种「半截」都整份拒收，`ruleStats` 的 seq 与 active 保持原值、旧表继续生效。**空包不在这张表里**——空包是合法的「只同步 key」，不是坏包。
+- `TestChaosClockJumpKeepsClientAlive`：往前跳一小时（分数该衰减干净，限制放松）、往回跳十分钟（衰减算 0，更严一点，但不得把级别推到 L2+），两种跳法下真实客户端都照常连通。
+- `TestChaosMemoryPressureKeepsClientAlive`：上限压到 1/16，先占住一个在途握手名额，再灌 20000 条噪声把表打满。断言表仍受上限约束、**在途连接的条目没被淘汰**（`hs` 仍为 1，否则 release 会错位），客户端照常连通。
+- `TestChaosHelperCrashKeepsServing`：助手的 `status.json` 报 `ok:false` 且 seq 落后、快照停在过期时间点。节点只记一条日志（同一条错误不重复记）、不改写规则文件（内核层继续按最后一份执行）、过期快照不被当成新鲜信号发出去；数据面照常。
+- `TestChaosBrokenConfigKeepsLastGood`：五种坏配置（半截 JSON、未知档位、非法上限……）都解析失败，当前生效配置不被影响。
+- `TestChaosAllOffEqualsNoDefense`：每级都 off 时，200 条失败信号不产生任何处置计数、没有级别，客户端照常。
+- `TestChaosMonitorCountsWithoutActing`：monitor 与 off 的区别必须在故障场景里也成立——不动连接，但 `wouldTarpit` / `wouldDegrade` 要如实记。**顺带澄清一个容易搞错的点**：回落通道的 32 条正常上限在 monitor 下依然真实生效，它是资源保护（fd / goroutine），不是防御处置；测试只断言「降级后的 2 条上限没被执行」。
+- `TestChaosEverythingAtOnceKeepsClientAlive`：五个故障叠加（面板失联 + 坏包被拒 + 30000 条把表打满 + 时钟回跳 30 分钟 + 助手崩溃），真实客户端仍走完整往返，且同一会话再连续三次往返。这是 I2 的合成场景。
+- `TestChaosDecisionsStayBounded`：防御层的错误路径不能把「拒绝」变成「挂住」。1000 次处置决定（含拖延名额已满的情况）必须在 2 秒内做完，即决策路径上没有阻塞操作。
+- `TestChaosNeverBlockOverflowFailsSafe`：认证来源多到装不进助手的放行名单时，内核层必须整层退化成「只标记、不丢包」（见下条），同时记且只记一条日志；进程内防御与数据面完全不受影响。
+
+**总审（DEF-805）抓到一个真实的 I1 缺口，已修**：`fwNeverBlock` 原来把认证来源排序后截断到助手的 8192 条上限——被挤掉的来源在内核里**没有豁免**，而 deny 与扫描判定照样会丢它们的新连接。这直接违反「已认证来源不中断」。这不是测试缺口，是生产缺陷。修法：`fwNeverBlock` 返回「是否发生截断」，`buildFirewallRules` 在截断时把 `Scan.Drop` 置 false 并清空 deny——这一轮内核只标记、不丢包；`syncRules` 记一条 WARN（同一条只记一次），让运维知道内核层此刻没有在拦。进程内防御不受影响（它按来源逐条判，没有这个上限）。变异体 `c-never-truncation-not-reported`、`c-never-overflow-still-drops` 已杀死。
+
+**`-race` 抓到的第二个问题也是测试自身**：`TestChaosEverythingAtOnceKeepsClientAlive` 在入站已经开始接客之后又调了一次 `h.setCfg(...)`。`setCfg` 走 `withDefense`，它把进程级 `defaultSourceGuard` 整个换掉；此时入站 goroutine 正在读这个全局（`inbound_tls.go` 的 `withHandshakeDeadline`）——是**夹具在换全局**，不是生产代码的竞争。修法是不再换：`newTestGuard(t, chaosEnforce)` 已经把 `chaosEnforce`（含 `KernelFW`）装成生效配置，桥接读的就是它。约束记进 `.claude/rules/pdnd-kernel.md`：测试里一旦入站开始接客，就不得再调 `withDefense` / `setCfg`。
+
+**变异检查**：`mutate-guard.sh` 新增 `runp8`（过滤 `TestAdversarial|TestChaos`，跑全量不 `-short`）与 10 个变异体，全杀死——指纹权重置零、syn_scan 权重置零、多端口永不合成、降级并发上限失效、级别阈值抬高、拒收时仍然换表、助手失败也写「成功」、过期快照被接受、淘汰在途条目、monitor 不计数。其中两个第一次跑时 SURVIVED，暴露的是真实覆盖缺口：monitor 的 `wouldTarpit` / `wouldDegrade` 在故障场景里从没被断言过（已补 `TestChaosMonitorCountsWithoutActing`）；另外 `strings.Trim(note, " ")` 存活说明空白测试只用了空格，补了制表符与换行。
+
+**门禁**：`pdnd` 全量 `go test ./...`（rc=0，kernel 包 236s）、`kernel` 全量 `-race` 绿（257s 与 261s 两次，0 竞争）、`go vet ./...` 干净、`gofmt -l kernel/` 干净、`mutate-guard.sh` 39 个变异体全杀死（survivors/bad=0）、`mutate-fwbridge.sh` 60 个全杀死（含 2 个新的 fail-safe 变异体）。
+**未覆盖（如实记录）**：DEF-801 的 nmap 向量只覆盖 TLS 指纹这一路，masscan / zmap 的真实行为要等 DEF-803 灰度在真机上验；耗时断言只区分数量级（3 秒上界），不是性能测试，真实开销在 DEF-804；混沌套件的「面板失联」是删掉 consumer 设置，不等于真实网络分区下的 TCP 超时行为；`multi_port` 与 `syn_scan` 用例注入的是生产同一条漏斗 / 内核快照入口，不是真实远端流量（真实链路留 DEF-803）；混沌的「内存打满」是把 `MaxSources` 调小，不是真实 OOM；时钟跳变只覆盖引擎侧的衰减，没覆盖规则包 TTL 与助手快照新鲜度的交叉。这些都在 `DEV-LEDGER.md` 的 V-17 条目里，与 DEF-803 的门禁清单对应。
+下一个：DEF-805 独立审计（audit-agent 只读证据 + claude-release 一次性总审）；DEF-803 灰度需用户授权；DEF-804 压测最后。

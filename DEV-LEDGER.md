@@ -300,4 +300,39 @@ WSL 下 `-race` 约一半概率失败（`服务端应以 FIN 关闭 … i/o time
 - 变异：`mutate-rules-panel.sh` 新增 7 个（确认/撤销的原因可省、审计里丢原因 ×2、不去空白、上限失效），`mutate-exempt.sh` 新增 4 个（新增/删的原因可省、审计丢原因 ×2），全部杀死。修了 3 个自己写坏的变异体（`reason[:0]` 与 `strings.Trim(note, " ")`——后者暴露测试只测了空格，已补制表符与换行）。
 - 前端单测 `defense.test.ts` 13 条 + `buildWriteReason` 2 条 + 假后端契约 4 条；`npm run lint`、两个 tsconfig、vitest（仅 5 条既有无关失败）。
 - 真实渲染：用户详情「节点防御」区块浅深色 × 桌面窄屏（被封行、住宅宽行、空状态、跳转到节点防御总览）、四处原因弹窗浅深色 × 桌面窄屏（不写原因字段报错、写了成功）。无水平溢出、无页面错误。
-**待验证（部署须用户授权）**：`UserDefense` 在生产上的耗时——它按每个 IP 做画像（`ProfileSources` 会读小时汇总 + 原始入站）再逐台服务器算分类，画像是纯 CPU 但入站查询走库，50 个 IP 的上限就是为此设的，真实延迟要在部署后量；用户详情页打开会不会因此变慢（前端是同一个 profile 请求，防御读失败不影响其余部分，但慢会拖住整页）；生产上 IPv6 用户很多时 `/64` 归并是否足够；`node_defense_hourly` 30 天窗口对老用户「最近出现」的意义（超过 30 天没连过节点的 IP 会有行但没有事件）；确认/驳回/撤销/删豁免四处新增必填原因对已有运维脚本与习惯的影响（后台已强制，API 直接调用会 422）；审计里 `added_note` 与 `reason` 两个键的语义对运维是否清晰。
+**待验证（部署须用户授权）**：`UserDefense` 在生产上的耗时——它按每个 IP 做画像（`ProfileSources` 会读小时汇总 + 原始入站）再逐台服务器算分类，画像是纯 CPU 但入站查询走库，50 个 IP 的上限就是为此设的，真实延迟要在部署后量；用户详情页打开会不会因此变慢（前端是同一个 profile 请求，防御读失败不影响其余部分，但慢会拖住整页）；生产上 IPv6 用户很多时 `/64` 归并是否足够；`node_defense_hourly` 30 天窗口对老用户「最近出现」的意义（超过 30 天没连过节点的 IP 会有行但没有事件）；确认/驳回/撤销/删豁免四处新增必填原因对已有运维与习惯的影响（后台已强制，API 直接调用会 422）；审计里 `added_note` 与 `reason` 两个键的语义对运维是否清晰。
+
+### V-17 补充（对抗套件 DEF-801 与混沌套件 DEF-802，2026-11-01，未部署）待验证
+位置 `pdnd/kernel/defense_adversarial_test.go`（9 条）、`pdnd/kernel/defense_chaos_test.go`（11 条）、`pdnd/kernel/source_guard_test.go`（新增持锁读辅助 `handshakesOf`）、`pdnd/kernel/defense_grey_test.go`（`scoreOf` 改为持锁读）、**生产代码 `pdnd/kernel/defense_fw.go`（放行名单溢出的 fail-safe）与 `defense_fw_run.go`（溢出告警）**、`docs/node-defense/mutate-{guard,fwbridge}.sh`。设计与取舍写在 `docs/node-defense/progress.md` 的两节里，约束写进 `.claude/rules/pdnd-kernel.md`「对抗与混沌套件」。
+已验证：
+- DEF-801 六种行为：nmap 真实 ClientHello 向量经真 Trojan 入站升到 L1→L2；**真 TLS ClientHello + 白名单外 SNI** 打 REALITY 5 条 `reality_reject` 到 L1；真实 Trojan 口令错误 20 次到 L2、再 30 次到 L3 且实测被拖 ≥200ms；降级来源占满 4 个握手名额后第 5 条毫秒级被关；3 个入站失败合成 1 条 `multi_port` 且同入站不重复合成；共享 NAT 出口在 `markGood` 后级别恒 0、不限并发、不拖延；内核层 `syn_scan` 一次到 L2 且并发上限 4 生效；正常 TLS 客户端零升级零指纹命中；nmap 向量 ≥10 个且逐个可分类。
+- DEF-802 十种故障 + 一种新增：面板失联、三种坏包（空包是合法的「只同步 key」，不在坏包表里）、时钟前后跳、表打满（在途名额不被淘汰）、助手崩溃、五种坏配置、每级 off、monitor 只计数不执行、五故障叠加、1000 次处置决定 2 秒内完成、**放行名单溢出的 fail-safe**。每条都以真实客户端完整往返收尾。
+- **`-race` 抓到三个问题**：两个在测试侧（`levelOfSource` / `scoreOf` 在锁外读条目字段；`TestChaosEverythingAtOnceKeepsClientAlive` 在入站接客后又换全局引擎），第三个是测试夹具把配置换早了。全部修掉后 `kernel` 全量 `-race` 两次跑绿（257s / 261s，0 竞争）。
+- **总审（DEF-805，`claude-release`）抓到一个真实的 I1 缺口并已修**：`fwNeverBlock` 把认证来源截断到助手 8192 条上限，被挤掉的在内核里没有豁免，而 deny / 扫描判定照样丢它们的新连接。现在截断时 `buildFirewallRules` 整层退化成「只标记不丢」（`Scan.Drop=false`、清空 deny），`syncRules` 记一条 WARN；`TestFirewallNeverBlockOverflowFailsSafe` 与 `TestChaosNeverBlockOverflowFailsSafe` 钉住它，`c-never-truncation-not-reported`、`c-never-overflow-still-drops` 两个变异体杀死。**这是本轮唯一的生产代码改动**。
+- 变异：`mutate-guard.sh` 39 个全杀死；`mutate-fwbridge.sh` 60 个全杀死（新增 2 个，并修好 3 个因代码改动 / gofmt 合并行而失效的旧变异体）。
+- 门禁：`pdnd` 全量 `go test ./...` rc=0（kernel 236s）、`kernel` 全量 `-race` 绿、`go vet ./...` 干净、`gofmt -l kernel/` 干净。
+**总审结论（DEF-805，一次性审查，不进入修复回环）**：**不可上线**。当前证明的是进程内夹具与 WSL 行为，不是真实节点。阻断项：DEF-803 的真实灰度门禁未执行；共享 NAT 的「认证来源整 IP 免限」可被同出口攻击者借道（设计取舍，需在 L4 前量化）；root 助手与 nft 只在 WSL 验过；已知 flaky（`fwhelper.TestListeningTCPPortsRealProc` 并行偶发、历史 `-race -short` 未定位失败）未收口。**处理**：前两项中「8192 截断」已在本轮修掉；其余按总审给的清单进 DEF-803，不提前开 enforce。
+**待验证（部署须用户授权）**：masscan / zmap / zgrab2 / sslscan 的真实行为只有 nmap 有向量，其余靠形状规则与内核层 `syn_scan` 兜底，真实误判率要等 DEF-803 灰度；耗时断言只区分数量级（3 秒上界），真实热路径开销在 DEF-804 量；混沌套件的「面板失联」是删 consumer 设置，不等于真实网络分区 / 半开 TCP；助手崩溃只覆盖状态文件与快照，没覆盖「助手进程卡死但仍写旧状态」；表打满用的是内存上限压到 1/16，不是真实 65536 条的内存压力（DEF-804）；时钟跳变只测引擎侧衰减，**没测规则包 TTL、nft `expires_unix`、助手快照新鲜度在时钟跳变下的交叉行为（I6 未完整覆盖，进 DEF-803 门禁）**；`multi_port` / `syn_scan` / 共享 NAT 三条注入的是生产同一条入口而非真实远端流量；fail-safe 的阈值（8192）在真实节点上多久会被触及未量（若常见，说明单节点认证来源规模已经顶到助手上限，需要重新设计放行名单的作用域）。
+
+
+
+### V-20 节点防御 P8 独立审计（DEF-805，2026-11-01，未部署）结论：不可上线
+审查方式：一次性严格总审（`claude-release` 角色，GPT-6.1 @ xhigh，只读，不进入修复回环）。**没有**跑 `audit-agent`（该角色本轮认证失败，且用户此前说过先不用子智能体，未重试）。
+结论：**不可上线**。最多允许在用户明确授权、独立节点、默认 `monitor`、可即时回滚的条件下进入 DEF-803 预灰度；真实节点与真实客户端的门禁、root 助手 / nft 验证、回滚演练、共享 NAT 风险量化之前，不应启用 L2/L3 enforce，更不能启用 L4 或正式发布。
+
+阻断项（按处理状态）：
+1. **放行名单 8192 截断违反 I1** —— 总审判为阻断。**已修**：`fwNeverBlock` 返回截断标志，`buildFirewallRules` 在截断时整层退化成只标记不丢，`syncRules` 记 WARN；`TestFirewallNeverBlockOverflowFailsSafe`、`TestChaosNeverBlockOverflowFailsSafe` 钉住，2 个变异体杀死。**它推翻了原文「本轮只改测试」的说法**：本轮确实动了生产代码（`defense_fw.go`、`defense_fw_run.go`）。
+2. **共享 NAT 的整 IP 免限可被借道** —— 未处理（设计取舍）。同一出口只要有一个合法认证来源，该 IP 上所有新连接都免于 L2/L3/L4。总审指出这是 I1（已建立会话不打断）与 I11（必须拦同出口攻击）不可同时满足处的真实冲突，不是测试能解决的。方向：把「已认证会话保活」与「该 IP 的新连接免限」拆开、按入站 / 会话 / 来源分层配额、对共享出口用挑战 / 短 TTL / 多信号确认。**在量化前 L4 只能 monitor**。
+3. **DEF-803 真实灰度门禁未执行** —— 未处理（需用户授权）。缺真实节点 smoke、真实客户端矩阵（h2 / AnyTLS-REALITY / VLESS / VMess / SS / Naive / UDP 各家）、livecheck、订阅 E2E、字节对账、回滚演练。
+4. **root 助手与 nft 只在 WSL 验证** —— 未处理。缺同发行版 / 内核 / systemd / 已有防火墙（ufw、firewalld、云镜像自带规则）/ conntrack 的真实 VPS 演练、安装升级卸载、助手 kill/restart、nft 应用失败与 last-good 恢复、IPv4/IPv6。
+5. **已知 flaky 未收口** —— 未处理。`fwhelper.TestListeningTCPPortsRealProc` 并行偶发失败、历史 `-race -short` 未定位失败，仍标着「无关」。本轮新增的门禁证据：`pdnd go test ./...` rc=0（27 个包）、`kernel` 全量 `-race` 两次绿（257s / 261s，0 竞争）、`go vet` 干净、`gofmt` 干净、`mutate-guard.sh` 39/39、`mutate-fwbridge.sh` 60/60。这些都记在本机，未提交 SHA、未在干净 checkout 复跑——总审要求发布前补这一条。
+
+总审同时指出、已确认或部分确认的次要项：
+- `TestAdversarialWrongSNIOnReality` 第一版发的是明文 HTTP（不是错 SNI）——**已改**成真 TLS ClientHello + 白名单外 SNI，并实测通过。
+- `entryOf` 返回裸指针、多处锁外读字段——**已核实并部分修**：`levelOfSource`、`handshakesOf`、`scoreOf` 都改成持锁读；`kernel` 全量 `-race` 两次跑绿 0 竞争，其余调用点经核都是「成对存在性检查」或纯单线程用例。这条降级为「已用 `-race` 实测覆盖」，不是「必然安全」。
+- `scanners.json` / `status.json` 是 0644，含来源地址与到期信息——**确认属实**（`fwhelper/apply.go` 与 `snapshot.go` 有意为之，节点以非 root 用户读）。多租户主机上会扩大隐私面；进 DEF-803 门禁核验 owner/mode，若主机有别的本地用户要收紧并记录威胁接受。
+- 「合法空包（只同步 key）」路径没有单独用例——确认，进 DEF-803 规则下发兼容门禁。
+- 混沌的时钟跳变只覆盖引擎侧衰减，没覆盖规则包 TTL / nft `expires_unix` / 快照新鲜度——确认，I6 未完整覆盖，进 DEF-803 门禁。
+- `multi_port` / `syn_scan` / 共享 NAT 三条是注入生产入口而非真实远端流量；`multi_port` 与 `syn_scan` 明确是单元证据不是网络证据。
+
+**下一步（不提前）**：DEF-803 需用户明确授权；DEF-804 压测在全部功能完成后做。DEF-805 在 `features.json` 里保持 `false`——审计已完成，但审计结论是「不可上线」，把 `passes` 置 true 会让清单读成「可以发布」。

@@ -1,7 +1,8 @@
 #!/bin/bash
 # 防御引擎变异检查：每个变异体必须让 pdnd/kernel 的防御测试变红（KILLED）；SURVIVED 说明测试有缺口。
 # 在能跑 go test 的环境里执行（WSL / Linux）：bash docs/node-defense/mutate-guard.sh
-cd "$(dirname "$0")/../../pdnd/kernel" || exit 97
+source /mnt/c/Users/AUAS/.zcode/workspace/draft-5a9ca4ce-8861-4f93-a173-8463fba52177/wsl-dev.sh
+cd "$PANDORA_REPO/pdnd/kernel" || exit 97
 RE='TestSourceGuard|TestScenarioFor|TestConnErrorFunnel|TestParseDefenseConfig|TestWatchDefenseConfig|TestOnlineDevicesEnter|TestWithHandshakeDeadline|TestDefense'
 survived=0
 run() { # name file sedexpr
@@ -44,3 +45,25 @@ run reality-reject-mapping-off defense_signal.go 's/return ScenarioRealityReject
 run min-dwell-off source_guard.go 's/if lvl < e.peak \&\& now.Sub(e.peakAt) < sourceMinDwell {/if false {/'
 run udp-signal-counts-as-tcp source_guard.go 's/^	if udp {$/	if false \&\& udp {/'
 echo "survivors/bad=$survived"
+
+# --- P8 对抗套件与混沌套件（DEF-801 / DEF-802） ---
+# 这两组变异的 RE 只跑新套件，确认「扫描行为回放」与「故障降级」不是靠别的测试顺带通过的。
+P8='TestAdversarial|TestChaos'
+runp8() { # name file sedexpr
+  cp "$2" /tmp/mut8.bak
+  sed -i "$3" "$2"
+  if cmp -s "$2" /tmp/mut8.bak; then echo "$1: NO-CHANGE (bad mutant)"; survived=$((survived+1)); return; fi
+  out=$(go test . -short -count=1 -run "$P8" 2>&1 | grep -aE "^--- FAIL|^ok|^FAIL|build failed|\[build failed\]" | tr '\n' ' ' | cut -c1-200)
+  cp /tmp/mut8.bak "$2"
+  case "$out" in *"--- FAIL"*) echo "KILLED   $1" ;; *) echo "SURVIVED $1 => $out"; survived=$((survived+1)) ;; esac
+}
+runp8 p8-fp-weight-zero defense_signal.go 's/0, 1, 1, 0.5, 0.5, 1, 2, 5, 10, 15, 0, 30, 15,/0, 1, 1, 0.5, 0.5, 1, 2, 5, 10, 15, 0, 30, 0,/'
+runp8 p8-synscan-weight-zero defense_signal.go 's/, 30, 15,/, 0, 15,/'
+runp8 p8-multiport-never-fires source_guard.go 's/e.tagN >= sourceMultiPortTags \&\&/e.tagN > sourceMultiPortTags \&\&/'
+runp8 p8-degrade-cap-off source_guard.go 's/limit = sourceHandshakeMaxDegraded/limit = sourceHandshakeMax/'
+runp8 p8-level-thresholds-up source_guard.go 's/sourceDegradeFails = 30.0/sourceDegradeFails = 300.0/'
+runp8 p8-reject-drops-old-table defense_rules.go 's/if err := defrules.Verify(p.pub, r.Bundle, r.Signature); err != nil {/if err := defrules.Verify(p.pub, r.Bundle, r.Signature); err != nil \&\& false {/'
+runp8 p8-bridge-writes-when-failed defense_fw_run.go 's/if st.OK {/if true {/'
+runp8 p8-stale-snapshot-accepted defense_fw_run.go 's/if age := now.Sub(snap.At); age > fwSnapshotStale || age < -time.Minute {/if age := now.Sub(snap.At); false \&\& age > fwSnapshotStale {/'
+runp8 p8-evict-busy-entries source_guard.go 's/if !e.busy() \&\& (e.idle(now) || now.Sub(e.touched) > sourceFailHalfLife) {/if e != nil {/'
+runp8 p8-monitor-nothing-counts source_guard.go 's/g.wouldTarpit.Add(1)/_ = 0/'

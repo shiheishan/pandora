@@ -31,6 +31,11 @@ func fwEntry(id uint64, level uint8, prefix string, ttl time.Duration, reason ui
 }
 
 func fwBuild(cfg *DefenseConfig, mut func(*fwInputs)) fwhelper.Rules {
+	r, _ := fwBuildWithTruncation(cfg, mut)
+	return r
+}
+
+func fwBuildWithTruncation(cfg *DefenseConfig, mut func(*fwInputs)) (fwhelper.Rules, bool) {
 	in := fwInputs{Cfg: cfg, Now: fwNow, Served: []int{443, 8443}}
 	if mut != nil {
 		mut(&in)
@@ -205,6 +210,52 @@ func TestFirewallNeverBlockCapAndOrder(t *testing.T) {
 	}
 	if _, err := r.Compile(fwNow); err != nil {
 		t.Fatalf("满额的文件助手必须认：%v", err)
+	}
+}
+
+// 放行名单装不下全部认证来源时，内核层必须整层退化成「只标记、不丢包」：
+// 被挤掉的那些来源在内核里没有豁免，而 deny / 扫描判定照样会丢它们的新连接，那就违反 I1
+// （认证成功过的来源不该被打断）。宁可这一刻不拦，也不能赌溢出的是哪些来源。
+func TestFirewallNeverBlockOverflowFailsSafe(t *testing.T) {
+	var good []netip.Addr
+	for i := 0; i < fwhelper.MaxNeverBlock+1; i++ {
+		good = append(good, netip.AddrFrom4([4]byte{11 + byte(i>>16), byte(i >> 8), byte(i), 7}))
+	}
+	cfg := fwCfg(DefenseEnforce, DefenseEnforce)
+	ents := []defrules.Entry{fwEntry(1, 4, "203.0.113.0/24", time.Hour, 0)}
+	r, truncated := fwBuildWithTruncation(cfg, func(in *fwInputs) {
+		in.Good = good
+		in.Entries = ents
+	})
+	if !truncated {
+		t.Fatal("超出上限应报告截断")
+	}
+	if r.Scan.Drop {
+		t.Error("截断时内核不该继续丢包")
+	}
+	if len(r.Deny) != 0 {
+		t.Errorf("截断时不该下发任何 deny 规则，得到 %v", r.Deny)
+	}
+	if len(r.NeverBlock) != fwhelper.MaxNeverBlock {
+		t.Errorf("放行名单仍应写满上限，得到 %d", len(r.NeverBlock))
+	}
+	if _, err := r.Compile(fwNow); err != nil {
+		t.Fatalf("退化后的文件助手必须认：%v", err)
+	}
+
+	// 刚好放得下（固定网段 + 配置条目 + 认证来源）时不该退化。
+	exact := fwhelper.MaxNeverBlock - len(fwAlwaysNever) - 1
+	good = good[:exact]
+	cfg.NeverBlock = []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}
+	r, truncated = fwBuildWithTruncation(cfg, func(in *fwInputs) {
+		in.Good = good
+		in.Entries = ents
+	})
+	if truncated {
+		t.Fatal("刚好放得下不该报告截断")
+	}
+	if !r.Scan.Drop || len(r.Deny) != 1 {
+		t.Errorf("没溢出时应照常丢包：drop=%v deny=%v", r.Scan.Drop, r.Deny)
 	}
 }
 

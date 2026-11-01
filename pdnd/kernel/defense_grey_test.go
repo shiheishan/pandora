@@ -27,8 +27,13 @@ func applyRules(t *testing.T, consumer string, k rulesKit, b defrules.Bundle) {
 	}
 }
 
+// scoreOf 持分片锁读分数：entryOf 返回的指针出了锁就会被入站 goroutine 改写。
 func scoreOf(g *sourceGuard, ip string) float64 {
-	if e := entryOf(g, ip); e != nil {
+	k := keyOf(ip)
+	s := g.shard(k)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if e := s.entries[k]; e != nil {
 		return e.score
 	}
 	return -1

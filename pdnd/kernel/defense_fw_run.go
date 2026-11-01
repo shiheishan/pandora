@@ -169,9 +169,19 @@ func canonicalRules(r fwhelper.Rules) []byte {
 // syncRules 合成规则，内容与上次不同才写。关闭时：从没启用过且文件不存在就什么都不做；否则把文件改成 enabled=false，让助手拆表。
 func (b *fwBridge) syncRules(cfg *DefenseConfig) {
 	now := b.now()
-	rules := buildFirewallRules(fwInputs{
-		Cfg: cfg, Now: now, Served: b.served(), Good: b.good(), Entries: b.entries(now),
+	good := b.good()
+	rules, truncated := buildFirewallRules(fwInputs{
+		Cfg: cfg, Now: now, Served: b.served(), Good: good, Entries: b.entries(now),
 	})
+	// 认证来源多到装不进助手的放行名单时，buildFirewallRules 会把这一轮退化成只标记不丢。
+	// 这必须让运维看得见：内核层此刻不再拦截，和「以为在拦」是两回事。
+	if truncated {
+		b.warnOnce("neverblock-truncated",
+			"内核层放行名单已满：认证来源超过上限，本轮内核只标记不丢包（进程内防御不受影响）",
+			"上限", fwhelper.MaxNeverBlock, "认证来源", len(good))
+	} else {
+		b.warnOnce("neverblock-truncated", "")
+	}
 	canon := canonicalRules(rules)
 	if bytes.Equal(canon, b.last) {
 		return

@@ -159,6 +159,7 @@ QUIC 栈是 sagernet/quic-go（经 sing-quic 与 `internal/nativewire` 的 hy2 /
 - 节点侧只做两件事：把「本机配置 + 各面板规则表 + 认证成功过的来源 + 自己在服务的 TCP 端口」合成助手认的 `fwhelper.Rules`（纯函数 `buildFirewallRules`），内容变化才原子写出（0600，最短间隔 `fwMinWrite`=15 秒）；读助手的 `status.json` 与 `scanners.json`，把新标记的来源作为 `syn_scan` 信号（权重 30，一次到 L2）送进来源守卫与上报窗口。`main.go` 里 `go kernel.RunKernelFirewall(ctx, log)`，本机配置没开时每轮只是一次原子读。
 - 开关只看本机文件 `defense.json` 的 `kernel_fw.enabled`（缺省关；面板打不开它）。`fwActive`：`kernel_fw` 开且 L4 或 L5 的生效状态不是 off。关闭（含从开到关、含上个进程留下启用文件而这次关着）时把文件改写成 `enabled:false`，助手据此拆表；从没用过且没有文件就什么都不写。节点退出不拆表：重启期间内核里的丢弃继续有效，条目自带 TTL。
 - 映射：L4 enforce → 扫描判定会丢（`Scan.Drop`）；monitor → 只标记；deny 只收 L4/L5 级、该级生效状态是 enforce、没带 `ReasonObserve`、没过期的条目，到期时刻取规则自己的墙钟 `Deadline.Unix()`（同一份规则每次合成结果一致，不会因取整抖动被当成「变了」），条数超过上限留到期最晚的。never-block 先放固定网段（本机、内网、链路本地、组播）、本机配置 `never_block`，再放认证成功过的来源（IPv4 /32、IPv6 /64，排序后截断到助手的 8192）。没有任何服务端口时扫描判定关掉（否则每个 SYN 都算打到没监听的端口）。
+- **放行名单溢出必须整层退化**（I1）：认证来源超过 `fwhelper.MaxNeverBlock` 时，被截断的那些在内核里没有豁免，而 deny 与扫描判定照样会丢它们的新连接。所以 `fwNeverBlock` 返回「是否截断」，`buildFirewallRules` 在截断时把 `Scan.Drop` 置 false 并清空 `Deny`——这一轮内核只标记、不丢包；`syncRules` 用 `warnOnce("neverblock-truncated", …)` 记一条 WARN（同一条只记一次）。**不要**把这里改回「照样丢」：宁可这一刻不拦，也不能赌溢出的是哪些来源。进程内防御按来源逐条判，没有这个上限，不受影响。守卫 `TestFirewallNeverBlockOverflowFailsSafe`、`TestChaosNeverBlockOverflowFailsSafe`，变异体 `c-never-truncation-not-reported`、`c-never-overflow-still-drops`。
 - 助手的 never-block 不设前缀宽度下限（放得再宽也只会少丢，且 `fc00::/7` 本来就比 deny 的 /16 下限宽）；deny 仍是 IPv4 ≥/8、IPv6 ≥/16。
 - 助手没装、目录不可写、快照过期都只记一条日志（同一条错误只记一次，恢复后清掉），不影响进程内的防御。`FirewallStatsNow()` 给诊断用，面板侧还没展示（DEF-701）。
 - 真内核端到端 `TestKernelFirewallEndToEnd`（root + nft，新网络命名空间，回环上加几个源地址）：扫描者被标记并发信号、之后什么都被丢；普通新用户、宿主上别的服务（节点不知道的端口）、认证过的用户、本机回环不受影响；L4 规则丢与撤；规则覆盖认证过的用户时他仍放行；只观察与 monitor 不进内核；关闭后表被拆。变异检查 `docs/node-defense/mutate-fwbridge.sh`（root 下跑，不得有 SURVIVED）。
@@ -175,3 +176,11 @@ QUIC 栈是 sagernet/quic-go（经 sing-quic 与 `internal/nativewire` 的 hy2 /
 - `denyBySourceRules` 先查丢弃规则（命中且该级为 enforce 才丢），放行后再 `greylistBySourceRules`：多个面板的表取最高级（同级时真处置压过只观察），守卫关着 / 熄火、该级 off、never-block 都不动；带 `ReasonObserve` 只计 `wouldGrey`；否则 `seedFloor` 把来源分数抬到该级门槛（`sourceDegradeFails` / `sourceTarpitScore`），**只抬不降、不累加**，认证成功过的来源不动，并记 `peak` 让最短停留期生效。之后的限制全部走已有的 L2 / L3 逻辑（只限制未认证连接、半衰期回落），灰名单自己不丢连接。
 - `seedFloor` 自带 `recover`，守卫自己出 panic 时放行并计入熄火阈值；没命中的热路径零分配（`TestGreylistLookupAllocatesNothing`）。计数 `GreyStatsNow()`（Applied / Observed）。
 - 规则包里有 Grey 操作时旧版节点整包拒收（见 module-node.md「外部情报灰名单」的发布顺序）。变异检查 `docs/node-defense/mutate-greylist.sh` 不得有 SURVIVED。
+
+## 对抗与混沌套件（DEF-801 / DEF-802，`kernel/defense_adversarial_test.go`、`defense_chaos_test.go`）
+- 对抗套件把设计 §7 的六种扫描行为经**真实入站**重放，断言只有两件事：来源被处置到哪一级（`levelOfSource`）、耗时量级（3 秒上界）。新增协议或改接入点时，在 `defense_adversarial_test.go` 里补一条对应的真实入站用例；不要用直接灌信号代替（`TestAdversarialMultiPortSweep` 是唯一例外，它走的是生产同一条失败漏斗）。每条攻击性用例都要有对照面：`TestAdversarialRealClientFromNoisyRangeStaysClean` 守「不抓错」，`TestAdversarialSharedNATProtectsRealUser` 守「`markGood` 不能被拿掉」——后者是取舍的钉子，改 NAT 相关逻辑前先看它。
+- 混沌套件的统一手法：先造故障，再让真实客户端走一次完整往返（TLS + Trojan 认证 + 双向字节）。注入故障时只能用**配置、文件、时钟、内存上限**这几类手段，不要去换全局引擎（见下条）。空规则包是合法的「只同步 key」，不是坏包，别往坏包表里加。
+- **测试夹具的全局引擎约束**：`withDefense` / `newTestGuard` 会换掉进程级 `defaultSourceGuard`，`newFWHarness().setCfg` 也走这条路；而生产入站 goroutine 直接读这个全局（`inbound_tls.go` 的 `withHandshakeDeadline`）。所以**入站一旦开始接客，就不得再调 `withDefense` / `setCfg`**——`-race` 会报「测试换全局 vs 入站读全局」。需要在同一用例里同时要防火墙桥接和防御层时，用 `newTestGuard(t, mutate)` 一次装好（`chaosEnforce` 里带 `KernelFW`），桥接读的就是这份配置。
+- 读来源条目必须持分片锁：`entryOf` 只适合「确认条目存在」，拿到指针后在锁外读任何字段（`levelOf`、`hs`、`score`）都会与 `signal()` 竞争。用 `levelOfSource` / `handshakesOf` / `scoreOf` 这类持锁辅助。
+- `mutate-guard.sh` 的 `runp8` 跑 `TestAdversarial|TestChaos` 全量（不加 `-short`）；改这两个套件或改引擎的处置路径后，整个脚本（现在 39 个变异体）必须零 SURVIVED。变异体被杀死不算完——若某个变异体暴露的是**断言缺口**（测试本不该通过却通过），先补断言再算通过。
+
