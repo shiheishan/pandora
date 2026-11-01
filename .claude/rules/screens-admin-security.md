@@ -32,3 +32,4 @@ paths:
   - 账号排行手机上只留「账号」「与他人共用 IP」两列，关联 IP 与登录次数挪到账号下一行（`m-only`；四列时账号列只剩一个字宽）。
   - 排序都是降序、由后端排（`SUB_SORTS` / `ACC_SORTS`，列 key 与 sort 值一致）；订阅排行的「地区数」只在本页内排（`sortByRegions`）。
   - schema 与 `identity/handler/trace.go` 的 DTO 逐键一致、全部必有；假后端在 `dev/mock/admin/security-trace.ts`，由审计行与拉取日志现算（与访问日志、审计页对得上，口径与不同处见 frontend-mock），校验文案与 Go 相同。
+- 设备策略「接近或超出上限的订阅」（`users/DevicePolicy.tsx`）点行直接按后端每行带的 `user_id` 打开用户抽屉的订阅页签（`GET v1/devices` 的 `user_id`，schema 里必填，`ops.test.ts` 守着），不再按邮箱搜一遍；用户已被删时抽屉自己提示找不到。

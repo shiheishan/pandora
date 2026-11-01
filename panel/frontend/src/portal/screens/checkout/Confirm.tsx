@@ -206,6 +206,8 @@ function Priced({
   const required = target.kind === 'new' && nameRequired(h.held, target.planId)
   const [name, setName] = useState(() => (target.kind === 'new' && h.held.some((s) => s.plan_id === target.planId) ? (nameIdeas(h.held, null, NEW_COPY_IDEAS)[0] ?? '') : ''))
   const [updated, setUpdated] = useState(false)
+  // 提交时发现所选价格刚下架：报价与订阅已重新拉，默认改选同周期的在售价格，预览里标「原价格已调整」
+  const [priceGone, setPriceGone] = useState(false)
   const [refusal, setRefusal] = useState<RefusalInfo | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -227,6 +229,7 @@ function Priced({
   async function submit() {
     if (blocked || target.kind === 'choose') return
     setRefusal(null)
+    setPriceGone(false)
     const request = orderRequest({ target, quote, row, split, coupon, label: target.kind === 'new' ? name : undefined, newCopy: target.kind === 'new' && h.held.length > 0 })
     const intent = intentOf(request)
     const ctx = doneQuery({
@@ -257,6 +260,12 @@ function Priced({
       if (kind === 'quote_changed') {
         setUpdated(true)
         await refetch()
+      } else if (kind === 'price_gone') {
+        setPriceGone(true)
+        setUpdated(false)
+        setPriceId(null)
+        // 订阅里记的续费价格也可能已不可用：连订阅一起重拉，默认档才会落到同周期的在售价格
+        await client.invalidateQueries({ queryKey: ['portal'] })
       } else {
         setRefusal(refusalOf(e, kind))
       }
@@ -358,6 +367,7 @@ function Priced({
         refusal={refusal}
         onRefusalCleared={() => setRefusal(null)}
         updated={updated}
+        priceGone={priceGone}
         busy={busy}
         blocked={blocked}
         onSubmit={() => void submit()}

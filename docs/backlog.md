@@ -6,15 +6,12 @@
 
 ## 前端
 
-1. **设备策略「接近上限」按邮箱找用户**
-   - 要做：改为按 `user_id` 直接打开用户抽屉。
-   - 现状：后端 `GET v1/devices` 每行已带 `user_id`（`panel/internal/module/node/handler/devices.go` 的 `UserID` 字段），但 `panel/frontend/src/admin/screens/users/DevicePolicy.tsx` 仍用 `find(row.email)` 搜索后再打开。
-   - 出处：§8.2「其他发现」（后台-03 用户 · 设备策略）。
+1. **设备策略「接近上限」按邮箱找用户——已做（2026-11-01）**
+   - 后端 `GET v1/devices` 每行本来就带 `user_id`；前端 schema 加上必填的 `user_id`，点行直接按它打开用户抽屉的订阅页签，不再按邮箱搜。真浏览器验证：点行后地址直达 `/users/list/<user_id>/sub`，没有多余的用户搜索请求。
 
-2. **续费下单遇 409「所选价格已下架」不切换到改价视图**
-   - 要做：续费提交回 409 价格已下架时，重新拉取订阅，进入改价视图：只列当前有效价格，默认选同周期，订单预览显示「原价格已调整」。
-   - 现状：下单页在 `panel/frontend/src/portal/screens/checkout/Confirm.tsx` 的提交逻辑里只对 `quote_changed` 重新拉报价，其他 409（包括 catalog 的 `ErrPriceArchived`「该价格已下架」，见 `panel/internal/module/catalog/service/service.go`）经 `refusalOf` 显示后端原话。
-   - 出处：§4 门户-03「POST v1/me/subscriptions/{id}/renew」待补·前端。
+2. **续费下单遇 409「所选价格已下架」不切换到改价视图——已做（2026-11-01）**
+   - 后端：`ErrRenewPriceGone`、`ErrPriceArchived` 两个 409 现在带 `fields.reason = "price_gone"`（`catalog.ReasonPriceGone`）。前端 `purchaseRefusal` 按它认，确认页在这种情况下清掉所选档、连订阅一起重拉报价，默认选同周期的在售价格，账单里标「原价格已调整」并说明「看一眼金额再点一次」。
+   - 真浏览器验证（拦截一次续费请求回这个 409）：重新报价一次、标签与说明出现、窄屏不折行；金额变化后用户自己再点一次提交。还没做：线上真的有价格下架时的端到端（只在假后端里验证过）。
 
 ## 安全
 

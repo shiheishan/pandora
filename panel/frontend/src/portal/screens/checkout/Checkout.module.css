@@ -465,6 +465,8 @@
   color: var(--warn);
   font-size: var(--fs-caption);
   vertical-align: 3px;
+  white-space: nowrap;
+  display: inline-block;
 }
 
 .refuse {

@@ -372,3 +372,8 @@ WSL 下 `-race` 约一半概率失败（`服务端应以 FIN 关闭 … i/o time
 - backlog 第 1、2 条（设备策略按 user_id 打开抽屉、续费 409 价格已下架的改价视图）、第 5 条的三项后续没动。
 - 后端内核助手状态还看不到（需要协议加字段）。
 
+### V-23 backlog 第 1、2 条（2026-11-01，未部署）待验证
+1. 设备策略「接近上限」点行按 `user_id` 直开用户抽屉（`DevicePolicy.tsx`、`api.ts` schema、假后端 `GET /v1/devices` 补 `user_id`）。真浏览器验证过（地址直达、无用户搜索请求），schema 单测守着必填。
+2. 续费 / 新购遇「所选价格已下架」：Go `ErrRenewPriceGone`、`ErrPriceArchived` 的 409 带 `fields.reason=price_gone`（`gate_test.go` 守着）；前端 `purchaseRefusal` 新增 `price_gone`，`Confirm.tsx` 清掉所选档并重拉报价与订阅，`Bill.tsx` 标「原价格已调整」+ 说明。真浏览器验证（拦截一次续费回该 409）：1 次重报价、标签与说明出现、桌面与 390 宽都不折行。Go `./...` 与前端 tsc / eslint / knip 通过，vitest 仅剩 4 条已知 Windows 路径用例。
+   - **没验证**：线上真的有价格被下架时的完整路径（只在假后端 + 拦截响应里验证）；重试提交成功后跳付款页这一步在假后端里被种子里已有的「待付续费单」挡住（回「去付款 / 取消它」），不是本功能的问题，但没有看到成功跳转。
+

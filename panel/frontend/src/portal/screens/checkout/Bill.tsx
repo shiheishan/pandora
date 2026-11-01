@@ -33,6 +33,8 @@ export interface BillProps {
   refusal: RefusalInfo | null
   onRefusalCleared: () => void
   updated: boolean
+  /** 提交时所选价格刚下架：已重新报价，标「原价格已调整」 */
+  priceGone: boolean
   busy: boolean
   blocked: string | null
   onSubmit: () => void
@@ -50,6 +52,7 @@ export function Bill({
   refusal,
   onRefusalCleared,
   updated,
+  priceGone,
   busy,
   blocked,
   onSubmit,
@@ -99,8 +102,14 @@ export function Bill({
         {pay.sum.strong && <b>{pay.sum.strong}</b>}
         {pay.sum.after}
         {updated && <span className={css.updated}>已更新</span>}
+        {priceGone && <span className={css.updated}>原价格已调整</span>}
       </p>
       {updated && <p className={css.dueN}>金额刚变了，已按最新的算好，再点一次就行。</p>}
+      {priceGone && (
+        <p className={css.dueN} id="price-gone-note" role="status">
+          你选的那档价格刚刚下架了，已按现在在售的价格重新算好，默认选了同样长的一档。看一眼金额，再点一次就行。
+        </p>
+      )}
       {pay.keptNote && (
         <p className={css.dueN} id="min-pay-note">
           {pay.keptNote}

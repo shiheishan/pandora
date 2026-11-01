@@ -127,6 +127,7 @@ export const bulkMailSchema = z.object({ queued: count, skipped: count })
 // ---------------------------------------------------------------------------
 const onlineDeviceSchema = z.object({
   subscription_id: z.string(),
+  user_id: z.string(),
   email: z.string(),
   plan: z.string(),
   // 生效值，0 表示不限

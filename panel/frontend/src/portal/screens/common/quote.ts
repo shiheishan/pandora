@@ -47,10 +47,14 @@ export function expectation(quote: Quote, row: QuoteRow, split: BalanceSplit) {
 /** 门户新开一份到了每人份数上限（409）：报价、建单都回，原话显示，不当加载失败 */
 export const isSubscriptionLimit = (e: unknown) => isApiError(e, 'subscription_limit_reached')
 
-/** 建单被拒的两种购买特有情形（设计稿 2.2 / 2.4，httpx.CodeQuoteChanged / CodeOrderPending，都是 409），按码认 */
-export function purchaseRefusal(error: unknown): 'quote_changed' | 'order_pending' | null {
+/**
+ * 建单被拒的三种购买特有情形，都是 409，按码认：金额变了（quote_changed）、同款已有待付单（order_pending）、
+ * 所选价格刚下架（conflict + fields.reason = price_gone，Go catalog 的 ReasonPriceGone；不按文案认）。
+ */
+export function purchaseRefusal(error: unknown): 'quote_changed' | 'order_pending' | 'price_gone' | null {
   if (isApiError(error, 'quote_changed')) return 'quote_changed'
   if (isApiError(error, 'order_pending')) return 'order_pending'
+  if (isApiError(error, 'conflict') && error.fields.reason === 'price_gone') return 'price_gone'
   return null
 }
 

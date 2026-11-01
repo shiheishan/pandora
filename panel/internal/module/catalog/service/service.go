@@ -95,11 +95,11 @@ var (
 	// ErrNoPublishedVersion 是套餐还没有发布过版本。
 	ErrNoPublishedVersion = errs.Newf(errs.Conflict, "该套餐尚未发布可用版本")
 	// ErrPriceArchived 是价格已归档。
-	ErrPriceArchived = errs.Newf(errs.Conflict, "该价格已下架")
+	ErrPriceArchived = priceGoneError("该价格已下架")
 	// ErrRenewalNotAllowed 是套餐关了续费或已归档（归档后老用户不能续费，到期结束）。
 	ErrRenewalNotAllowed = errs.Newf(errs.Conflict, "该套餐当前不允许续费")
 	// ErrRenewPriceGone 是续费选的价格不能用了（下架、不属于这个套餐）。
-	ErrRenewPriceGone = errs.Newf(errs.Conflict, "所选价格已下架，请重新选择")
+	ErrRenewPriceGone = priceGoneError("所选价格已下架，请重新选择")
 	// ErrChangeNotAllowed 是目标套餐关了变更；一次性套餐续费也报它（一次性不能续费）。
 	ErrChangeNotAllowed = errs.Newf(errs.Conflict, "目标套餐不允许变更")
 	// ErrStackNotAllowed 是叠加的不是一次性套餐（只有一次性套餐再买同一个才叠加）。

@@ -5,7 +5,7 @@ import { useApi } from '../../../shell/runtime'
 import { RadioCards, SectionTitle } from '../../kit'
 import { Button, Card, Empty, Input, QueryView, Select, Table, Tag, useToast, type TableColumn } from '../../../ui'
 import { useFailure } from '../../actions'
-import { DEVICE_WINDOWS, okSchema, useDevices, useFindUserByEmail, useInvalidateUsers, type DeviceMode, type DeviceWindow, type OnlineDevice } from './api'
+import { DEVICE_WINDOWS, okSchema, useDevices, useInvalidateUsers, type DeviceMode, type DeviceWindow, type OnlineDevice } from './api'
 import { devicePolicyBody, nearLimit, pips } from './model'
 import signupCss from './Signup.module.css'
 
@@ -170,19 +170,8 @@ function pipClass(p: 'on' | 'over' | 'off', exceeded: boolean): string | undefin
 }
 
 function HotList({ rows, now }: { rows: OnlineDevice[]; now: Date }) {
-  const toast = useToast()
-  const fail = useFailure()
-  const find = useFindUserByEmail()
-  // 这里只有 subscription_id 与邮箱：按邮箱找到用户再打开抽屉的「订阅」标签
-  const open = async (row: OnlineDevice) => {
-    try {
-      const user = await find(row.email)
-      if (user) navigate(`/users/list/${encodeURIComponent(user.id)}/sub`)
-      else toast('找不到这个用户，可能已被删除', 'danger')
-    } catch (e) {
-      fail(e)
-    }
-  }
+  // 后端每行带 user_id：直接打开用户抽屉的「订阅」标签（不再按邮箱搜一遍；用户已删时抽屉自己提示找不到）
+  const open = (row: OnlineDevice) => navigate(`/users/list/${encodeURIComponent(row.user_id)}/sub`)
   const columns: TableColumn<OnlineDevice>[] = [
     {
       key: 'who',
@@ -243,5 +232,5 @@ function HotList({ rows, now }: { rows: OnlineDevice[]; now: Date }) {
       render: (d) => <span className={signupCss.dpMuted}>{d.last_seen_at ? relativeTime(d.last_seen_at, now) : '—'}</span>,
     },
   ]
-  return <Table label="接近或超出上限的订阅" columns={columns} rows={rows} rowKey={(d) => d.subscription_id} onRowClick={(d) => void open(d)} />
+  return <Table label="接近或超出上限的订阅" columns={columns} rows={rows} rowKey={(d) => d.subscription_id} onRowClick={open} />
 }

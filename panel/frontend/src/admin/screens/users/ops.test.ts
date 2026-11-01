@@ -142,7 +142,7 @@ describe('批量生成', () => {
 })
 
 describe('设备策略', () => {
-  const d = (online: number, limit: number): OnlineDevice => ({ subscription_id: `${online}-${limit}`, email: 'a@b.c', plan: '标准版', limit, online, nodes: 1, overridden: false, exceeded: false, last_seen_at: null })
+  const d = (online: number, limit: number): OnlineDevice => ({ subscription_id: `${online}-${limit}`, user_id: 'u', email: 'a@b.c', plan: '标准版', limit, online, nodes: 1, overridden: false, exceeded: false, last_seen_at: null })
   it('有上限且在线已到上限才算「接近或超出」；不限（0）不算', () => {
     expect(nearLimit([d(3, 3), d(2, 3), d(9, 0), d(5, 3)]).map((x) => x.subscription_id)).toEqual(['3-3', '5-3'])
   })
@@ -191,9 +191,13 @@ describe('schema', () => {
   })
 
   it('设备：模式只有 loose / strict，last_seen_at 可为 null', () => {
-    const row = { subscription_id: 's', email: 'a@b.c', plan: '标准版', limit: 3, online: 3, nodes: 1, overridden: false, exceeded: false, last_seen_at: null }
+    const row = { subscription_id: 's', user_id: 'u', email: 'a@b.c', plan: '标准版', limit: 3, online: 3, nodes: 1, overridden: false, exceeded: false, last_seen_at: null }
     expect(devicesSchema.safeParse({ devices: [row], mode: 'strict', grace: 1, window_minutes: 30 }).success).toBe(true)
     expect(devicesSchema.safeParse({ devices: [row], mode: 'kick', grace: 1, window_minutes: 5 }).success).toBe(false)
+    // 点行直接按 user_id 开用户抽屉，后端不带它就是契约坏了
+    const noUser: Partial<typeof row> = { ...row }
+    delete noUser.user_id
+    expect(devicesSchema.safeParse({ devices: [noUser], mode: 'strict', grace: 1, window_minutes: 30 }).success).toBe(false)
     // R103：窗口只有 5 / 10 / 30 / 60 四档
     expect(devicesSchema.safeParse({ devices: [row], mode: 'strict', grace: 1, window_minutes: 15 }).success).toBe(false)
     expect(devicesSchema.safeParse({ devices: [row], mode: 'strict', grace: 1 }).success).toBe(false)

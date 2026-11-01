@@ -455,6 +455,7 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
           const limit = store.effectiveLimit(s)
           return {
             subscription_id: s.id,
+            user_id: u.id,
             email: u.email,
             plan: s.plan_name,
             limit,

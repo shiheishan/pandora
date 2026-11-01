@@ -3,7 +3,8 @@ import { periodOf, periodUnit, type Price } from '../common/catalog'
 import { payReturnUrl, paySuccessText } from '../common/PayFlow'
 import { makeNaming } from '../common/purchase'
 import { rebuyQuery } from '../common/orders'
-import { balanceSplit } from '../common/quote'
+import { ApiError } from '../../../core/api'
+import { balanceSplit, purchaseRefusal } from '../common/quote'
 import { BASIC, GIB, ONCE, PLANS as BASE_PLANS, quote, row, split, STD, sub } from '../common/testing'
 import { changeFormula, confirmCopy, payCopy, tierNote } from './copy'
 import { defaultTier, intentOf, landingChoice, landingHref, orderRequest, parseTarget, quoteRequest, sortTiers } from './model'
@@ -311,5 +312,17 @@ describe('改用余额付：按原单重下的确认页参数', () => {
     expect(rebuyQuery({ kind: 'traffic_reset', subscription_id: 's1', items: item('p1', null) })).toEqual({ reset: 's1' })
     expect(rebuyQuery({ kind: 'topup', subscription_id: null, items: item(null, null) })).toBeNull()
     expect(rebuyQuery({ kind: 'new', subscription_id: null, items: [] })).toBeNull()
+  })
+})
+
+describe('建单被拒的认法', () => {
+  const conflict = (code: 'conflict' | 'quote_changed' | 'order_pending', fields?: Record<string, string>) => new ApiError({ status: 409, code, message: 'x', fields })
+  it('价格刚下架认 fields.reason，不认文案；别的 409 不算', () => {
+    expect(purchaseRefusal(conflict('conflict', { reason: 'price_gone' }))).toBe('price_gone')
+    expect(purchaseRefusal(conflict('conflict'))).toBeNull()
+    expect(purchaseRefusal(conflict('conflict', { reason: 'other' }))).toBeNull()
+    expect(purchaseRefusal(new ApiError({ status: 409, code: 'conflict', message: '所选价格已下架，请重新选择' }))).toBeNull()
+    expect(purchaseRefusal(conflict('quote_changed'))).toBe('quote_changed')
+    expect(purchaseRefusal(conflict('order_pending'))).toBe('order_pending')
   })
 })

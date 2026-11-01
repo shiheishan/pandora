@@ -84,6 +84,17 @@ func planRefusal(p Plan, use Use, v viewer, manual bool) error {
 	return nil
 }
 
+// ReasonPriceGone 是「所选价格已下架」这类 409 在 fields.reason 里的值：门户据此重新报价并在预览里标「原价格已调整」，
+// 不按文案认（文案可以改）。前端 portal/screens/common/quote.ts 的 purchaseRefusal 认同一个值。
+const ReasonPriceGone = "price_gone"
+
+// priceGoneError 构造「价格不能用了」的 409：文案原样给用户，fields.reason 给前端分支用。
+func priceGoneError(message string) *errs.Error {
+	e := errs.Newf(errs.Conflict, message)
+	e.Fields = map[string]string{"reason": ReasonPriceGone}
+	return e
+}
+
 // priceRefusal 按用途判断价格能否使用，nil 表示能用；续费时归档一律报 ErrRenewPriceGone。
 func priceRefusal(p Price, use Use) error {
 	if p.Status != PriceActive {

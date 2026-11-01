@@ -203,6 +203,13 @@ func TestPriceRefusal(t *testing.T) {
 			t.Fatalf("got %v, want ErrRenewPriceGone", err)
 		}
 	})
+	t.Run("价格下架的 409 带 fields.reason=price_gone，门户据此重新报价", func(t *testing.T) {
+		for _, e := range []*errs.Error{ErrRenewPriceGone, ErrPriceArchived} {
+			if e.Code != errs.Conflict || e.Fields["reason"] != ReasonPriceGone || ReasonPriceGone != "price_gone" {
+				t.Fatalf("%v: code=%s fields=%v", e, e.Code, e.Fields)
+			}
+		}
+	})
 	t.Run("归档价格新购报 ErrPriceArchived", func(t *testing.T) {
 		p := activePrice(KindSubscription)
 		p.Status = PriceArchived
