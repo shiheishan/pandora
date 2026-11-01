@@ -170,11 +170,12 @@ func defenseRankOf(alias, col string) string {
 }
 
 // effectiveDefenseQuery 返回一条 SELECT，每台服务器一行有效开关。
-// all 为真取全部未删服务器，否则取会话临时表 pg_temp.defense_eff_servers（调用方先灌好）。
+// all 为真取全部未删服务器，否则取调用方给的 id：SQL 里有两处引用服务器范围，各带一个 JSON 数组参数（?）。
+// 不能用临时表：运行角色没有 TEMPORARY 权限（deploy/configure-app-role.sql 明确收回）。
 // 合并规则与 pdnd 的 defense_panel.go 一致：全局与它挂着的各池覆盖，逐级取最保守的一档；
 // 没有覆盖的服务器就是全局那一档。
 func effectiveDefenseQuery(all bool) string {
-	src := "SELECT sv.id AS server_id FROM servers sv JOIN pg_temp.defense_eff_servers t ON t.server_id = sv.id WHERE sv.deleted_at IS NULL"
+	src := "SELECT sv.id AS server_id FROM servers sv WHERE sv.deleted_at IS NULL AND sv.id IN (SELECT (jsonb_array_elements_text((?)::jsonb))::uuid)"
 	if all {
 		src = "SELECT id AS server_id FROM servers WHERE deleted_at IS NULL"
 	}
@@ -236,22 +237,15 @@ func (r *Repo) EffectiveDefenseAll(ctx context.Context) (map[uuid.UUID]DefenseEf
 func (r *Repo) effective(ctx context.Context, all bool, ids []uuid.UUID) ([]DefenseEffRow, error) {
 	var out []DefenseEffRow
 	db := r.d.Conn(ctx)
-	if !all {
-		// 传进来的 id 先灌进会话临时表：gorm 的 ? 展开会把每个占位符当成元组，数组参数在这个位置用不了。
-		if err := db.Exec(`CREATE TEMPORARY TABLE IF NOT EXISTS defense_eff_servers (server_id uuid PRIMARY KEY) ON COMMIT DELETE ROWS`).Error; err != nil {
-			return nil, err
-		}
-		if err := db.Exec(`DELETE FROM pg_temp.defense_eff_servers`).Error; err != nil {
-			return nil, err
-		}
-		raw, err := json.Marshal(ids)
-		if err != nil {
-			return nil, err
-		}
-		if err := db.Exec(`INSERT INTO pg_temp.defense_eff_servers (server_id) SELECT (jsonb_array_elements_text((?)::jsonb))::uuid`, string(raw)).Error; err != nil {
-			return nil, err
-		}
+	if all {
+		err := db.Raw(effectiveDefenseQuery(true)).Scan(&out).Error
+		return out, err
 	}
-	err := db.Raw(effectiveDefenseQuery(all)).Scan(&out).Error
+	// id 作为一个 JSON 数组参数传入：gorm 的 ? 展开会把切片当成元组，数组参数在这个位置用不了。
+	raw, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	err = db.Raw(effectiveDefenseQuery(false), string(raw), string(raw)).Scan(&out).Error
 	return out, err
 }

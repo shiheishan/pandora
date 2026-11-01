@@ -1425,7 +1425,7 @@ sudo journalctl -u pandora-native | grep -i '规则包\|rules' | tail -n 30
 
 1. 「节点防御 › 开关设置」把各级处置调到「仅观察」（面板侧与节点侧取较小者，节点本地设了关闭时面板调不上来）。
 2. 还不行：「拦截规则」把国内机房策略与外部情报灰名单都切到「关闭」，等一分钟让新规则包下发（日志里 `defense rules published` 的 seq 会加一）。
-3. 还要更彻底：在节点机上把 `/etc/pandora/defense.json` 的总开关改成 `off` 后重启节点；这只影响这一台。
+3. 还要更彻底：在节点机上把 `/etc/pandora-native/defense.json`（与节点配置文件同目录；文件不存在时就是缺省，要新建）的总开关改成 `off` 后重启节点；这只影响这一台。
 4. 内核层防御（装了的话）出问题：在节点机上执行安装脚本的 `--uninstall-kernel-defense`（见第 11 章），拆掉 nft 表与助手单元。
 
 ## 19. 登录被人机验证挡住 / 在 Cloudflare 上开托管质询

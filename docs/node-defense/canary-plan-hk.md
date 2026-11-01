@@ -27,7 +27,7 @@ DESIGN.md 的节奏：香港先 monitor 一周 → 再开 L2/L3 enforce → 日�
 | P3 | 节点二进制在本机编译（`pdnd/release/build.sh`），服务器不编译 | 记下版本号与 SHA256 |
 | P4 | 香港现网二进制备份存在 | `/usr/local/bin/pandora-native.bak-*` 有一份当前版本 |
 | P5 | 面板设置已是：`mode=monitor`，L2–L5 全部 monitor | 后台「节点防御 › 开关设置」 |
-| P6 | 香港节点本地 `/etc/pandora/defense.json` 不是 `off`（`off` 会盖过面板） | 登录节点只读查看 |
+| P6 | 香港节点本地 `/etc/pandora-native/defense.json` 不是 `off`（`off` 会盖过面板；文件不存在即缺省，也行） | 登录节点只读查看 |
 | P7 | 内核层（nft + root 助手）**不装**，本轮只测节点进程内的防御 | 不执行安装脚本的内核防御选项 |
 | P8 | 用户明确授权 | 聊天里的明确答复 |
 
@@ -76,7 +76,7 @@ L4 临时封禁与内核层（nft）风险更高，每项单独出方案、单�
 
 1. 面板"开关设置"把各级调回 monitor（节点本地设了 off 时面板调不上来）。
 2. "拦截规则"把国内机房策略与外部情报灰名单切到"关闭"，等一分钟让新规则包下发（日志 `defense rules published` 的 seq 加一）。
-3. 在香港机把 `/etc/pandora/defense.json` 的总开关改成 `off`，重启节点。只影响这一台。
+3. 在香港机把 `/etc/pandora-native/defense.json` 的总开关改成 `off`（文件不存在要新建），重启节点。只影响这一台。
 4. 以上都不行，换回旧二进制：
 
 ```bash
