@@ -577,3 +577,5 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **没验证**：没在浏览器里看到真实页面；没拿管理员令牌调过新接口，上面的清单是推出来的，不是接口返回值。
 - 对 soak 的影响：面板进程因上线重启过两次（12:02、12:50、12:57 UTC 共三次含 c6b96035 那次），面板 RSS 曲线从这里重新起算；两台节点进程没动。
 - 回滚：`cp -p /root/pandora-predeploy-20261102/pandora.c481f61a /opt/pandora/bin/pandora && systemctl restart pandora-worker pandora-serve`（无迁移，不必回退库）。
+- **V-35 续（用户说「先配必做项」时发现并修）**：上线清单的「支付渠道」把系统自带的线下收款（`adapter=offline`，后台「标记已支付」用的人工记账渠道，永远启用、不收新单）算成了启用的渠道，所以线上被判成「要处理」；实际上只有它时用户仍没法自己付款，应是「还没配」。现在 `setup.go` 跳过 `AdapterOffline`（新增 `TestSetupChecklistOfflineChannelDoesNotCount`）。已上线 `79575926`（SHA256 `48d84c08…`，备份 `…T131233Z`，旧件 `pandora.ae5b38c5`），检查同上：healthcheck 通过、readyz 均 200、新接口无令牌 401、3 个节点 running、日志 0 error / warn。预期清单里支付渠道应是「还没配」。
+- 部署脚本（本机 `~/ai/tmp/`）：`deploy-panel.sh <提交号>` 构建上传并核哈希，`swap-panel.sh <提交号> <上一版提交号>` 备份、替换、重启并复检。
