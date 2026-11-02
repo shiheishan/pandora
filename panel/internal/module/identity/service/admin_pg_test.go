@@ -314,9 +314,16 @@ func TestPGDeleteGroupInUse(t *testing.T) {
 			t.Fatalf("引用 %+v 时删组应 409，得到 %v", u, err)
 		}
 	}
+	if len(f.groups.released) != 0 {
+		t.Fatalf("被挡下的删组不该释放归档套餐的可见名单：%v", f.groups.released)
+	}
 	delete(f.groups.usage, gid)
+	f.groups.releaseN = 2
 	if err := e.svc.DeleteGroup(actx, gid); err != nil {
 		t.Fatalf("无引用时应能删：%v", err)
+	}
+	if len(f.groups.released) != 1 || f.groups.released[0] != gid {
+		t.Fatalf("删组时应释放这个组在归档套餐里的可见名单：%v", f.groups.released)
 	}
 }
 

@@ -226,7 +226,7 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
       const pool = store.exclusivePools(g.id)[0]
       if (pool) return ctx.fail(409, 'conflict', `节点池「${pool.name}」限定了这个分组，先在节点池里把它移出名单再删`)
       if (users.some((u) => u.group_id === g.id)) return ctx.fail(409, 'conflict', '这个分组下还有用户，先把他们移出去')
-      if (g.plans > 0) return ctx.fail(409, 'conflict', '还有套餐按这个分组控制可见性，先解除')
+      if (g.plans > 0) return ctx.fail(409, 'conflict', '还有在售或草稿套餐按这个分组控制可见性，先解除')
       if (g.coupons > 0) return ctx.fail(409, 'conflict', '还有优惠券限定了这个分组，先解除')
       groups.splice(k, 1)
       ctx.send(200, { ok: true })

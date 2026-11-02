@@ -164,8 +164,13 @@ func (s *Service) DeleteGroup(ctx context.Context, id uuid.UUID) error {
 		if n > 0 {
 			return errs.Newf(errs.Conflict, "这个分组下还有用户，先把他们移出去")
 		}
-		// 套餐可见名单对组是级联删除，外键兜不住：删了套餐就对谁都不可见，所以先查引用
+		// 套餐可见名单对组是级联删除，外键兜不住：删了套餐就对谁都不可见，所以先查引用（只算草稿与在售套餐）
 		if err := s.ensureGroupUnused(ctx, id); err != nil {
+			return err
+		}
+		// 归档套餐不能编辑、也不占组：它们可见名单里的这个组在同一事务里放掉（照删池，用户 11-02 定）。
+		released, err := s.releaseArchivedPlanVisibility(ctx, id)
+		if err != nil {
 			return err
 		}
 		// 已注销账号不算组内用户，也不能再改组（AssignGroup 回 409），删组时在同一事务里解绑。
@@ -183,6 +188,7 @@ func (s *Service) DeleteGroup(ctx context.Context, id uuid.UUID) error {
 			Action:       ActionUserGroupDeleted,
 			ResourceType: ResourceUserGroup,
 			ResourceID:   &id,
+			Data:         map[string]any{"released_archived_plans": released},
 		})
 	})
 }
@@ -261,9 +267,18 @@ func (s *Service) ensureGroupUnused(ctx context.Context, id uuid.UUID) error {
 		}
 		return errs.Newf(errs.Conflict, "节点池"+strings.Join(names, "、")+"限定了这个分组，先把它从这些池的名单里移除")
 	case u.Plans > 0:
-		return errs.Newf(errs.Conflict, "还有套餐按这个分组控制可见性，先解除")
+		return errs.Newf(errs.Conflict, "还有在售或草稿套餐按这个分组控制可见性，先解除")
 	case u.Coupons > 0:
 		return errs.Newf(errs.Conflict, "还有优惠券限定了这个分组，先解除")
 	}
 	return nil
+}
+
+// releaseArchivedPlanVisibility 放掉归档套餐可见名单里对这个组的引用，返回涉及的套餐数。
+func (s *Service) releaseArchivedPlanVisibility(ctx context.Context, id uuid.UUID) (int, error) {
+	gu, err := s.needGroupUsage()
+	if err != nil {
+		return 0, err
+	}
+	return gu.ReleaseArchivedPlanVisibility(ctx, id)
 }

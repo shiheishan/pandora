@@ -104,7 +104,7 @@ type PoolRef struct {
 
 // GroupUsage 是一个用户组被别处引用的情况。
 type GroupUsage struct {
-	// Plans 是把该组列入可见名单的套餐数（含已归档）
+	// Plans 是把该组列入可见名单的草稿与在售套餐数（归档套餐不算，删组时一并释放）
 	Plans int64
 	// Coupons 是限定该组的优惠券数（不分状态）
 	Coupons int64
@@ -130,6 +130,8 @@ type OpsTelegram interface {
 type OpsGroupUsage interface {
 	// GroupUsage 返回各用户组被引用的情况；没有任何引用的组不在结果里。
 	GroupUsage(ctx context.Context) (map[uuid.UUID]GroupUsage, error)
+	// ReleaseArchivedPlanVisibility 删掉已归档套餐可见名单里对这个组的引用（删组时同一事务里调），返回涉及的套餐数。
+	ReleaseArchivedPlanVisibility(ctx context.Context, groupID uuid.UUID) (int, error)
 }
 
 // UseOpsWallets 只在启动装配时调用（不并发安全）。
