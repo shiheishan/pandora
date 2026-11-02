@@ -113,7 +113,7 @@ describe('describeEvent', () => {
   it('announcements：恒回 /content/announce', () => {
     expect(describeEvent(ev('announcements.changed', { table: 'announcements', op: 'UPDATE', id: ID }), 14, at())).toMatchObject({
       title: '公告已更新',
-      meta: `内容与外观 · ${ID.slice(0, 8)}`,
+      meta: `公告与知识库 · ${ID.slice(0, 8)}`,
       path: '/content/announce',
       lookup: null,
     })

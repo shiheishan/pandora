@@ -554,3 +554,11 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 验证：`healthcheck.sh` 重启后 6 秒时报「调度器没有心跳」，约 1 分钟后复检无输出（通过）；9000 / 9001 `/readyz` 均 200；3 个节点 `runtime_status=running`；serve 日志重启后 0 条 error / warn；soak 采样照常，两台节点进程没被重启（运行时长连续）。入口页引用新的前端资源。
 - **没验证**：没有在浏览器里看过「防御档位」卡的实际渲染（切档位、展开高级、保存确认框、窄屏）。
 - 回滚：`cp -p /root/pandora-predeploy-20261102/pandora.049caac3 /opt/pandora/bin/pandora && systemctl restart pandora-worker pandora-serve`（无迁移）。
+
+### V-33 后台导航重排：混合方案（2026-11-02，用户：「功能都要保留、做好分配」「参考 Xboard」「混合方案」；未部署）待验证
+- 只改前端，功能一个不删。分组改成：（无标题）仪表盘 / 用户与客服（用户、工单、公告与知识库）/ 销售与财务（套餐、订单与收款、营销）/ 网络（节点与服务器、节点防御）/ 系统（系统设置、安全与运维）。
+- 页签挪位：佣金与提现 营销 → 订单与收款（`/billing/commission`）；注册防护 安全与运维 → 营销（`/marketing/protect`）；主题与插槽 内容与外观 → 系统设置（`/system/theme`，原「通知与插件」改名「系统设置」）；`content` 改名「公告与知识库」。节点页签改成 服务器 → 节点 → 节点池 → 路由 → 订阅下发；安全与运维改成 风控 → 溯源总览 → 访问日志 → 审计日志 → 降级开关。
+- 旧地址（`/marketing/commission…`、`/security/signup`、`/content/theme`）由 `modules.ts` 的 `LEGACY_TABS` 在 `resolveRoute` 里改写，后面的路径段保留；侧栏徽标把「提现待审核」并进订单与收款；仪表盘、通知文案、快速入门文档里的旧叫法同步改掉。
+- 验证：`src/admin` 46 个测试文件 862 条通过（新增旧地址改写与节点页签顺序两条），typecheck、eslint + knip 通过。**没有在浏览器里看过实际渲染**：侧栏分组、各页签能否打开、旧地址是否真的自动跳转，上线前要走一遍。
+- 参考：Xboard 源码在 `~/.zcode/workspace/default/xboard-ref/src`，它的后台菜单文字不在源码里（前端单独编译），分组是按路由组加印象整理的，没逐字核对。
+- 未部署：线上仍是 `c6b96035`。

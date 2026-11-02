@@ -172,7 +172,7 @@ describe('todoBoard', () => {
     expect(card).toMatchObject({
       count: 3,
       meta: '佣金挂在没付的订单上 2 · 订阅到期没停 1 等 3 项',
-      target: { module: 'marketing', tab: 'commission' },
+      target: { module: 'billing', tab: 'commission' },
     })
     expect(integrityLabel('future_check')).toBe('future_check')
     expect(integrityLabel('payment_unsettled')).toBe('收款了订单却没付')

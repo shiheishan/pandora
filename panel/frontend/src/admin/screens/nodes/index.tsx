@@ -9,8 +9,12 @@ import { SubscriptionTab } from './SubscriptionTab'
 
 export default function Nodes({ tab, rest }: AdminScreenProps) {
   switch (tab) {
-    case 'servers':
-      return rest[0] ? <ServerDetailPage id={rest[0]} /> : <ServersTab />
+    case 'nodes':
+      return rest[0] ? (
+        <NodeDetailPage id={rest[0]} tab={DETAIL_TABS.find(([k]) => k === rest[1])?.[0] ?? 'metrics'} />
+      ) : (
+        <NodesTab />
+      )
     case 'pools':
       return <PoolsTab />
     case 'routing':
@@ -18,10 +22,6 @@ export default function Nodes({ tab, rest }: AdminScreenProps) {
     case 'subscription':
       return <SubscriptionTab />
     default:
-      return rest[0] ? (
-        <NodeDetailPage id={rest[0]} tab={DETAIL_TABS.find(([k]) => k === rest[1])?.[0] ?? 'metrics'} />
-      ) : (
-        <NodesTab />
-      )
+      return rest[0] ? <ServerDetailPage id={rest[0]} /> : <ServersTab />
   }
 }

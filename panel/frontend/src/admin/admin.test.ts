@@ -54,6 +54,21 @@ describe('resolveRoute', () => {
     expect(resolveRoute('/marketing/toString').canonical).toBe('/marketing/coupons')
   })
 
+  it('旧地址自动改写到挪过位置的页签，后面的路径段保留', () => {
+    expect(resolveRoute('/marketing/commission/review')).toEqual({ module: 'billing', tab: 'commission', rest: ['review'], canonical: '/billing/commission/review' })
+    expect(resolveRoute('/marketing/commission').canonical).toBe('/billing/commission')
+    expect(resolveRoute('/security/signup').canonical).toBe('/marketing/protect')
+    expect(resolveRoute('/content/theme').canonical).toBe('/system/theme')
+    // 没挪的页签不受影响
+    expect(resolveRoute('/marketing/coupons/c1').canonical).toBe('/marketing/coupons/c1')
+    expect(resolveRoute('/security/risk').canonical).toBe('/security/risk')
+  })
+
+  it('节点页签按上机器的顺序：服务器在前，模块默认落在服务器', () => {
+    expect(MODULES.nodes.tabs!.map(([k]) => k)).toEqual(['servers', 'nodes', 'pools', 'routing', 'subscription'])
+    expect(modulePath('nodes')).toBe('/nodes/servers')
+  })
+
   it('modulePath builds canonical links and falls back to the first tab', () => {
     expect(modulePath('billing')).toBe('/billing/orders')
     expect(modulePath('billing', 'arrears')).toBe('/billing/arrears')
@@ -248,7 +263,18 @@ describe('dashboard/tasks', () => {
       as_of: '2026-09-24T08:00:00Z',
       items: [{ kind: 'withdrawals_pending', count: 3, amount: 12000 }],
     }).items
-    expect(navBadges(withdrawals)).toEqual({ marketing: { count: 3, label: '提现待审核 3 笔' } })
+    expect(navBadges(withdrawals)).toEqual({ billing: { count: 3, label: '提现待审核 3 笔' } })
+    const both = tasksSchema.parse({
+      as_of: '2026-09-24T08:00:00Z',
+      items: [
+        { kind: 'orders_pending_stale', count: 2, threshold_seconds: 3600 },
+        { kind: 'withdrawals_pending', count: 3, amount: 12000 },
+      ],
+    }).items
+    expect(navBadges(both).billing).toEqual({
+      count: 5,
+      label: '超时未支付订单 2 个：下单超过 60 分钟还没到账，与「待处理到账」无关；提现待审核 3 笔',
+    })
     expect(navBadges(undefined)).toEqual({})
   })
 

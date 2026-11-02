@@ -68,7 +68,7 @@ export interface NavBadge {
 }
 
 /**
- * 侧栏徽标：工单 = tickets_open（红）、订单与收款 = orders_pending_stale、营销 = withdrawals_pending、节点与服务器 = nodes_offline；为 0 的不返回。
+ * 侧栏徽标：工单 = tickets_open（红）、订单与收款 = orders_pending_stale + withdrawals_pending、节点与服务器 = nodes_offline；为 0 的不返回。
  * 证书异常只在仪表盘出卡，不进侧栏徽标。订单与收款的数字与仪表盘「超时未支付订单」同口径，不含「待处理到账」（钱到了没对上订单，另一回事）
  */
 export function navBadges(items: readonly TaskItem[] | undefined): Partial<Record<ModuleKey, NavBadge>> {
@@ -76,13 +76,19 @@ export function navBadges(items: readonly TaskItem[] | undefined): Partial<Recor
   const out: Partial<Record<ModuleKey, NavBadge>> = {}
   const tickets = taskCount(items, 'tickets_open')
   if (tickets > 0) out.tickets = { count: tickets, label: `待处理工单 ${tickets} 个`, hot: true }
+  // 订单与收款的徽标合并两项：超时未支付订单（出了页签「订单」）与提现待审核（出了页签「佣金与提现」，11-02 从营销挪来）
   const stale = items.find((i): i is Extract<TaskItem, { kind: 'orders_pending_stale' }> => i.kind === 'orders_pending_stale')
-  if (stale && stale.count > 0) {
-    const minutes = Math.round(stale.threshold_seconds / 60)
-    out.billing = { count: stale.count, label: `超时未支付订单 ${stale.count} 个：下单超过 ${minutes} 分钟还没到账，与「待处理到账」无关` }
-  }
+  const staleCount = stale?.count ?? 0
   const withdrawals = taskCount(items, 'withdrawals_pending')
-  if (withdrawals > 0) out.marketing = { count: withdrawals, label: `提现待审核 ${withdrawals} 笔` }
+  if (staleCount + withdrawals > 0) {
+    const parts: string[] = []
+    if (stale && staleCount > 0) {
+      const minutes = Math.round(stale.threshold_seconds / 60)
+      parts.push(`超时未支付订单 ${staleCount} 个：下单超过 ${minutes} 分钟还没到账，与「待处理到账」无关`)
+    }
+    if (withdrawals > 0) parts.push(`提现待审核 ${withdrawals} 笔`)
+    out.billing = { count: staleCount + withdrawals, label: parts.join('；') }
+  }
   const nodes = taskCount(items, 'nodes_offline')
   if (nodes > 0) out.nodes = { count: nodes, label: `离线节点 ${nodes} 个` }
   return out

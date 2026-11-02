@@ -54,3 +54,9 @@ paths:
   - `Button` 的 `variant="danger"` 在后台是红字红框；图标按钮用 `IconButton({ label, icon, size?: 'md'|'sm'|'xs' })`（`label` 同时是 aria-label 与 title）
   - `Switch` 另有 `tone="danger"`（打开是红色，危险开关用）；`Checkbox`、`Tabs`、`Segmented`、`Tag`、`StatStrip` 的外观已按样稿，页面不要再覆盖它们的颜色与尺寸
 - 金额只有人民币：`formatMoney(minor)` 只收一个参数；带币种的两参写法是过渡用的 `@deprecated` 重载，改到哪个模块就去掉哪里的第二个参数，全部改完删重载。
+- 导航分组与页签归属（2026-11-02 用户定，参考 Xboard 的后台骨架；全部功能保留，只挪位置）：
+  - 分组：（无标题）仪表盘 / 用户与客服（用户、工单、公告与知识库）/ 销售与财务（套餐、订单与收款、营销）/ 网络（节点与服务器、节点防御）/ 系统（系统设置、安全与运维）。分组与页签都登记在 `admin/modules.ts`。
+  - 挪过位置的页签：佣金与提现 营销 → 订单与收款（`/billing/commission`，页面组件仍在 `screens/marketing/`，由 billing 引入）；注册防护 安全与运维 → 营销（`/marketing/protect`，原 tab 键 `signup` 与营销自己的 `signup` 重名，所以改键 `protect`）；主题与插槽 内容与外观 → 系统设置（`/system/theme`，系统设置模块原名「通知与插件」）。`content` 模块改名「公告与知识库」，只剩公告、知识库。
+  - 旧地址由 `modules.ts` 的 `LEGACY_TABS` 在 `resolveRoute` 里改写（后面的路径段保留，外框再 replace 成规范地址），守卫在 `admin.test.ts`。以后再挪页签照这里登记，不要直接丢旧地址。
+  - 节点与服务器的页签按上机器的顺序：服务器 → 节点 → 节点池 → 路由 → 订阅下发，模块默认落在服务器；安全与运维按 风控 → 溯源总览 → 访问日志 → 审计日志 → 降级开关，默认落在风控。
+  - 侧栏徽标：订单与收款合并「超时未支付订单」与「提现待审核」两项（`tasks.ts` 的 `navBadges`）。
