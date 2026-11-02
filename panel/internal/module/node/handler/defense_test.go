@@ -13,7 +13,6 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
-	"github.com/aegispanel/aegis/internal/module/node/repo"
 	"github.com/aegispanel/aegis/internal/module/node/service"
 	"github.com/aegispanel/aegis/internal/pkg/defprofile"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -201,7 +200,7 @@ func TestDefenseOverviewShape(t *testing.T) {
 			{Source: "203.0.113.7", Events: 9, MaxLevel: 2, Scenarios: []string{"port_scan"}, Servers: 1, FirstSeen: at, LastSeen: at},
 			{Source: "2001:db8:1:2::", Events: 3, MaxLevel: 1, FirstSeen: at, LastSeen: at, ObserveOnly: true},
 		},
-		Servers: []repo.DefenseServerRow{{ServerID: id, ServerName: "hk-1", ReportedAt: at, Mode: "enforce",
+		Servers: []service.DefenseServerView{{ServerID: id, ServerName: "hk-1", ReportedAt: at, Mode: "enforce",
 			EffectiveLevels: "L1:enforce,L2:enforce", AppliedRevision: 3, KernelFW: "helper_error", KernelFWScanFlags: 4}},
 	}
 	resp := defenseOverviewFrom(v)

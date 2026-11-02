@@ -24,8 +24,6 @@ import (
 const (
 	// UserDefenseMaxIPs 是一次查询最多处理的 IP 数（用户画像里的 IP 列表本身有上限，这里再兜一层）。
 	UserDefenseMaxIPs = 50
-	// userDefenseRecentRules 是每个 IP 最多列出的规则条数。
-	userDefenseRecentRules = 3
 )
 
 // UserDefenseSource 是一个 IP 在防御层的现状。

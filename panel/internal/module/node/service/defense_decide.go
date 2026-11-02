@@ -189,10 +189,10 @@ func (s *Service) insertAutoRule(ctx context.Context, pfx netip.Prefix, d defpro
 		reason = RuleReasonRepeat
 	}
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
-		ttl := int32(d.TTL / time.Second)
+		ttl := int32(d.TTL / time.Second) //nolint:gosec // TTL 最长 24 小时，秒数远小于 int32
 		id, ok, err := s.repo.InsertDefenseRule(ctx, repo.DefenseRuleRow{
 			Prefix: pfx.String(), Level: DefenseLevelTemp, Reason: reason, Origin: RuleOriginAuto, Status: RuleStatusActive,
-			Evidence: ev, Strikes: int32(d.Strikes), TTLSeconds: ttl, CreatedAt: now, ExpiresAt: now.Add(d.TTL), ActivatedAt: &now,
+			Evidence: ev, Strikes: int32(d.Strikes), TTLSeconds: ttl, CreatedAt: now, ExpiresAt: now.Add(d.TTL), ActivatedAt: &now, //nolint:gosec // 封禁次数按 30 天窗口计，是小整数
 		})
 		if err != nil || !ok {
 			return err
@@ -208,7 +208,7 @@ func (s *Service) insertAutoRule(ctx context.Context, pfx netip.Prefix, d defpro
 		pttl := int32(defprofile.ProposalTTL / time.Second)
 		pid, pok, err := s.repo.InsertDefenseRule(ctx, repo.DefenseRuleRow{
 			Prefix: pfx.String(), Level: DefenseLevelLong, Reason: RuleReasonRepeat, Origin: RuleOriginAuto, Status: RuleStatusPending,
-			Evidence: ev, Strikes: int32(d.Strikes), TTLSeconds: pttl, CreatedAt: now, ExpiresAt: now.Add(defenseProposalTTL),
+			Evidence: ev, Strikes: int32(d.Strikes), TTLSeconds: pttl, CreatedAt: now, ExpiresAt: now.Add(defenseProposalTTL), //nolint:gosec // 封禁次数按 30 天窗口计，是小整数
 		})
 		if err != nil || !pok {
 			return err

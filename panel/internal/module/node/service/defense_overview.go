@@ -40,6 +40,9 @@ func DefenseScenarioName(n int) string {
 	return "scenario_" + strconv.Itoa(n)
 }
 
+// DefenseServerView 是总览里一台服务器的最近一份防御上报（与库里一行同形）；handler 经它取类型，不碰 repo。
+type DefenseServerView = repo.DefenseServerRow
+
 // DefenseOverviewView 是总览页要的读数。
 type DefenseOverviewView struct {
 	WindowHours int
@@ -48,7 +51,7 @@ type DefenseOverviewView struct {
 	Scenarios   []DefenseScenarioView
 	Hours       []repo.DefenseHourRow
 	Sources     []DefenseSourceView
-	Servers     []repo.DefenseServerRow
+	Servers     []DefenseServerView
 	// Effective 是每台服务器的有效开关（全局与所在池覆盖取最保守的一档）。总览页的「期望」列用它，
 	// 而不是全局那一份——否则有池覆盖的节点会被误判成「待应用」。读失败时为空，页面退回按全局显示。
 	Effective map[uuid.UUID]repo.DefenseEffRow

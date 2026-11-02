@@ -317,7 +317,7 @@ func outboundToProto(o service.Outbound) []*nodev1.SessionResponse {
 	case service.OutDefenseSettings:
 		d := o.Defense
 		return []*nodev1.SessionResponse{{Body: &nodev1.SessionResponse_DefenseSettings{DefenseSettings: &nodev1.DefenseSettings{
-			Revision: uint64(max(d.Revision, 0)), Mode: d.Mode, Level2: d.Level2, Level3: d.Level3, Level4: d.Level4, Level5: d.Level5,
+			Revision: uint64(max(d.Revision, 0)), Mode: d.Mode, Level2: d.Level2, Level3: d.Level3, Level4: d.Level4, Level5: d.Level5, //nolint:gosec // max(…, 0) 后非负
 		}}}}
 	case service.OutConfig:
 		nodes := make([]*nodev1.NodeConfig, 0, len(o.Config.Nodes))

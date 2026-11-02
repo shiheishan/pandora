@@ -113,12 +113,12 @@ func (s *Service) IngestDefense(ctx context.Context, serverID uuid.UUID, r Defen
 		st := r.Stats
 		return s.repo.UpsertDefenseStatus(ctx, repo.DefenseStatusRow{
 			ServerID: serverID, BootID: r.BootID, ReportedAt: batch.ReceivedAt, Mode: clipString(st.Mode, 16),
-			TrackedSources: int32(min(st.TrackedSources, 1<<30)), ThrottledHandshakes: clampI64(st.ThrottledHandshakes),
+			TrackedSources: int32(min(st.TrackedSources, 1<<30)), ThrottledHandshakes: clampI64(st.ThrottledHandshakes), //nolint:gosec // 已封顶到 1<<30
 			RefusedFallbacks: clampI64(st.RefusedFallbacks), Tarpitted: clampI64(st.Tarpitted), UDPObserved: clampI64(st.UDPObserved),
 			WouldDegrade: clampI64(st.WouldDegrade), WouldTarpit: clampI64(st.WouldTarpit), DegradedEvents: clampI64(st.DegradedEvents),
 			Panics: clampI64(st.Panics), Tripped: st.Tripped, DroppedBuckets: clampI64(r.DroppedBuckets),
 			EffectiveLevels: clipString(st.EffectiveLevels, 96), AppliedRevision: clampI64(st.AppliedSettingsRevision),
-			RulesSeq: clampI64(st.AppliedRulesSeq), RulesActive: int32(min(st.RulesActive, 1<<30)), RulesRejected: clampI64(st.RulesRejected),
+			RulesSeq: clampI64(st.AppliedRulesSeq), RulesActive: int32(min(st.RulesActive, 1<<30)), RulesRejected: clampI64(st.RulesRejected), //nolint:gosec // 已封顶到 1<<30
 			BreakerTrips: clampI64(st.BreakerTrips), RuleDrops: clampI64(st.RuleDrops), WouldRuleDrop: clampI64(st.WouldRuleDrop),
 			GreyApplied: clampI64(st.GreyApplied), WouldGrey: clampI64(st.WouldGrey),
 			KernelFW: kernelFWCode(st.KernelFW), KernelFWScanFlags: clampI64(st.KernelFWScanFlags),
@@ -168,17 +168,18 @@ func mergeDefenseBuckets(in []DefenseBucket, now time.Time) []repo.DefenseEventR
 		if last.Before(first) {
 			first, last = last, first
 		}
-		cnt := int32(min(b.Count, defenseMaxCount))
-		lvl := int16(min(max(b.Level, 0), 5))
+		// 下面的转换都先夹过范围：计数 ≤ defenseMaxCount（1<<30），cnt ≥ 1（上面丢了零计数），pairs ≥ same ≥ 0。
+		cnt := int32(min(b.Count, defenseMaxCount)) //nolint:gosec // 见上
+		lvl := int16(min(max(b.Level, 0), 5))       //nolint:gosec // 夹在 [0, 5]
 		// n 个连接至多比较 n-1 对；超出的是节点缺陷或伪造，按上限截。
-		pairs := int32(min(b.PortPairs, uint32(cnt-1)))
-		same := int32(min(b.PortSame, uint32(pairs)))
-		seq := int32(min(b.PortSeq, uint32(pairs-same)))
+		pairs := int32(min(b.PortPairs, uint32(cnt-1)))  //nolint:gosec // 见上
+		same := int32(min(b.PortSame, uint32(pairs)))    //nolint:gosec // 见上
+		seq := int32(min(b.PortSeq, uint32(pairs-same))) //nolint:gosec // 见上
 		if row := merged[k]; row != nil {
-			row.Count = int32(min(int64(row.Count)+int64(cnt), defenseMaxCount))
-			row.PortPairs = int32(min(int64(row.PortPairs)+int64(pairs), defenseMaxCount))
-			row.PortSame = int32(min(int64(row.PortSame)+int64(same), defenseMaxCount))
-			row.PortSeq = int32(min(int64(row.PortSeq)+int64(seq), defenseMaxCount))
+			row.Count = int32(min(int64(row.Count)+int64(cnt), defenseMaxCount))           //nolint:gosec // 封顶 defenseMaxCount
+			row.PortPairs = int32(min(int64(row.PortPairs)+int64(pairs), defenseMaxCount)) //nolint:gosec // 同上
+			row.PortSame = int32(min(int64(row.PortSame)+int64(same), defenseMaxCount))    //nolint:gosec // 同上
+			row.PortSeq = int32(min(int64(row.PortSeq)+int64(seq), defenseMaxCount))       //nolint:gosec // 同上
 			if first.Before(row.FirstAt) {
 				row.FirstAt = first
 			}

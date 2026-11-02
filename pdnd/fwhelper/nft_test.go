@@ -10,11 +10,8 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
-
-	"golang.org/x/sys/unix"
 )
 
 func TestListeningTCPPorts(t *testing.T) {
@@ -109,12 +106,12 @@ func inNetns(t *testing.T, fn func(t *testing.T)) {
 			return
 		}
 		defer orig.Close()
-		if err := syscall.Unshare(syscall.CLONE_NEWNET); err != nil {
+		if err := unshareNet(); err != nil {
 			skip, restored = "不能 unshare 网络命名空间："+err.Error(), true
 			return
 		}
 		defer func() {
-			if err := unix.Setns(int(orig.Fd()), unix.CLONE_NEWNET); err != nil {
+			if err := setNetns(int(orig.Fd())); err != nil {
 				skip = "切不回原命名空间：" + err.Error()
 				return
 			}

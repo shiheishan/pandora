@@ -40,7 +40,7 @@ func ParseIP2ASN(r io.Reader, lim ParseLimits) (*Table, error) {
 		if i, ok := metaIdx[k]; ok {
 			return i
 		}
-		i := uint32(len(t.metas))
+		i := uint32(len(t.metas)) //nolint:gosec // 元数据条数受 ParseLimits.MaxRows（200 万）约束
 		t.metas = append(t.metas, k)
 		metaIdx[k] = i
 		return i

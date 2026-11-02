@@ -192,7 +192,7 @@ func (s *Service) refreshIPIntelLocked(ctx context.Context) (bool, error) {
 	}
 	var prevStats ipintel.Stats
 	if hasPrev {
-		prevStats = ipintel.Stats{Rows4: prev.Rows4, Rows6: prev.Rows6, ASNs: prev.ASNs, Addrs4: uint64(max(prev.Addrs4, 0))}
+		prevStats = ipintel.Stats{Rows4: prev.Rows4, Rows6: prev.Rows6, ASNs: prev.ASNs, Addrs4: uint64(max(prev.Addrs4, 0))} //nolint:gosec // max(…, 0) 后非负
 	}
 	st := table.Stats()
 	if err := ipintel.CheckReplace(prevStats, st, floor); err != nil {
@@ -200,7 +200,7 @@ func (s *Service) refreshIPIntelLocked(ctx context.Context) (bool, error) {
 	}
 	meta := repo.IPIntelDatasetMeta{
 		ID: uuid.New(), Source: IPIntelSource, FetchedAt: now, SourceETag: got.etag, SourceModified: got.modified,
-		SHA256: digest, SizeBytes: len(got.body), Rows4: st.Rows4, Rows6: st.Rows6, ASNs: st.ASNs, Addrs4: int64(st.Addrs4), Active: true,
+		SHA256: digest, SizeBytes: len(got.body), Rows4: st.Rows4, Rows6: st.Rows6, ASNs: st.ASNs, Addrs4: int64(st.Addrs4), Active: true, //nolint:gosec // IPv4 地址数不超过 2^32
 	}
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
 		if err := s.repo.StoreIPIntelDataset(ctx, repo.IPIntelDatasetInsert{IPIntelDatasetMeta: meta, Data: got.body}); err != nil {

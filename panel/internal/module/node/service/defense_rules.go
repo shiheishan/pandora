@@ -142,8 +142,8 @@ func (s *Service) CreateDefenseRule(ctx context.Context, in DefenseRuleInput) (D
 		}
 		exp := now.Add(ttl)
 		row := repo.DefenseRuleRow{
-			Prefix: p.String(), Level: int16(in.Level), Reason: RuleReasonManual, Origin: RuleOriginManual, Status: RuleStatusActive,
-			Note: note, Evidence: evidenceJSON(nil), Strikes: 1, TTLSeconds: int32(ttl / time.Second), CreatedBy: by, CreatedAt: now,
+			Prefix: p.String(), Level: int16(in.Level), Reason: RuleReasonManual, Origin: RuleOriginManual, Status: RuleStatusActive, //nolint:gosec // 上面已校验级别只能是 4 或 5
+			Note: note, Evidence: evidenceJSON(nil), Strikes: 1, TTLSeconds: int32(ttl / time.Second), CreatedBy: by, CreatedAt: now, //nolint:gosec // TTL 最长 30 天，秒数远小于 int32
 			ExpiresAt: exp, ActivatedAt: &now, ConfirmedBy: by, ConfirmedAt: &now,
 		}
 		id, ok, err := s.repo.InsertDefenseRule(ctx, row)
@@ -218,7 +218,7 @@ func (s *Service) ConfirmDefenseRule(ctx context.Context, id int64, ttl time.Dur
 		} else if reason != "" {
 			return errs.Newf(errs.Conflict, "该前缀现在与豁免重叠，不能封："+reason)
 		}
-		okAct, err := s.repo.ActivateDefenseRule(ctx, id, by, now, int32(use/time.Second))
+		okAct, err := s.repo.ActivateDefenseRule(ctx, id, by, now, int32(use/time.Second)) //nolint:gosec // 同上
 		if err != nil {
 			return err
 		}
@@ -226,7 +226,7 @@ func (s *Service) ConfirmDefenseRule(ctx context.Context, id int64, ttl time.Dur
 			return errs.Newf(errs.Conflict, "这条提议已经处理过或已过期")
 		}
 		row.Status, row.ActivatedAt, row.ConfirmedBy, row.ConfirmedAt = RuleStatusActive, &now, by, &now
-		row.TTLSeconds, row.ExpiresAt = int32(use/time.Second), now.Add(use)
+		row.TTLSeconds, row.ExpiresAt = int32(use/time.Second), now.Add(use) //nolint:gosec // TTL 最长 30 天，秒数远小于 int32
 		out, _ = ruleFromRow(row)
 		return s.audit.Write(ctx, auditsvc.Event{
 			Action: ActionDefenseRuleConfirm, ResourceType: "node_defense_rule",

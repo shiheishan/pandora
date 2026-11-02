@@ -175,7 +175,7 @@ func (s *Service) refreshList(ctx context.Context, src ipListSource, c *http.Cli
 	}
 	meta := repo.IPIntelDatasetMeta{
 		ID: uuid.New(), Source: src.Name, FetchedAt: now, SourceETag: got.etag, SourceModified: got.modified,
-		SHA256: digest, SizeBytes: gz.Len(), Rows4: st.Rows4, Rows6: st.Rows6, Addrs4: int64(st.Addrs4), Active: true,
+		SHA256: digest, SizeBytes: gz.Len(), Rows4: st.Rows4, Rows6: st.Rows6, Addrs4: int64(st.Addrs4), Active: true, //nolint:gosec // IPv4 地址数不超过 2^32
 	}
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
 		if err := s.repo.StoreIPIntelDataset(ctx, repo.IPIntelDatasetInsert{IPIntelDatasetMeta: meta, Data: gz.Bytes()}); err != nil {

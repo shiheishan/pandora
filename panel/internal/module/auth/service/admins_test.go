@@ -161,7 +161,7 @@ func TestAdminIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 不看账号状态：停用的管理员也在名单里（账号是否 active 由订阅与节点名单另判）
-	if len(ids) != 2 || !(ids[0] == a || ids[1] == a) || !(ids[0] == b || ids[1] == b) {
+	if len(ids) != 2 || (ids[0] != a && ids[1] != a) || (ids[0] != b && ids[1] != b) {
 		t.Fatalf("AdminIDs=%v，期望 a、b 两个", ids)
 	}
 }

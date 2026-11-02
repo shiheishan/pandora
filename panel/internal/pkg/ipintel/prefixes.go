@@ -94,7 +94,7 @@ func excludeRuns(ps []netip.Prefix) (v4, v6 []run) {
 		if a.Is4() {
 			b := a.As4()
 			s := u128{0, uint64(b[0])<<24 | uint64(b[1])<<16 | uint64(b[2])<<8 | uint64(b[3])}
-			v4 = append(v4, run{s, u128{0, s.lo | (1<<uint(32-p.Bits()) - 1)}})
+			v4 = append(v4, run{s, u128{0, s.lo | (1<<uint(32-p.Bits()) - 1)}}) //nolint:gosec // p.Bits() 在 [0, 32]
 			continue
 		}
 		b := a.As16()
@@ -210,7 +210,7 @@ func (a u128) orHostBits(n int) u128 {
 		a.lo = ^uint64(0)
 	default:
 		a.lo = ^uint64(0)
-		a.hi |= 1<<uint(n-64) - 1
+		a.hi |= 1<<uint(n-64) - 1 //nolint:gosec // 这一支 n 在 (64, 128)
 	}
 	return a
 }
@@ -219,11 +219,11 @@ func (a u128) addPow2(k int) u128 {
 	var lo, hi uint64
 	var carry uint64
 	if k < 64 {
-		lo, carry = bits.Add64(a.lo, 1<<uint(k), 0)
+		lo, carry = bits.Add64(a.lo, 1<<uint(k), 0) //nolint:gosec // 这一支 k 在 [0, 64)
 		hi, _ = bits.Add64(a.hi, 0, carry)
 	} else {
 		lo = a.lo
-		hi, _ = bits.Add64(a.hi, 1<<uint(k-64), 0)
+		hi, _ = bits.Add64(a.hi, 1<<uint(k-64), 0) //nolint:gosec // 这一支 k 在 [64, 128)
 	}
 	return u128{hi, lo}
 }
@@ -249,8 +249,8 @@ func (a u128) floorLog2() int {
 func (a u128) addr() netip.Addr {
 	var b [16]byte
 	for i := 0; i < 8; i++ {
-		b[i] = byte(a.hi >> (56 - 8*uint(i)))
-		b[8+i] = byte(a.lo >> (56 - 8*uint(i)))
+		b[i] = byte(a.hi >> (56 - 8*uint(i)))   //nolint:gosec // i 在 [0, 8)
+		b[8+i] = byte(a.lo >> (56 - 8*uint(i))) //nolint:gosec // 同上
 	}
 	return netip.AddrFrom16(b)
 }

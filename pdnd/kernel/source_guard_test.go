@@ -235,6 +235,12 @@ func TestSourceGuardIPv6Grouping(t *testing.T) {
 		}
 		rels = append(rels, r)
 	}
+	// 名额在断言期间一直占着，测完统一归还。
+	defer func() {
+		for _, r := range rels {
+			r()
+		}
+	}()
 	if _, ok := hs(g, "2001:db8:1:2::78"); ok {
 		t.Fatal("同一 /64 的信号应合并计数，L2 后并发应为 4")
 	}

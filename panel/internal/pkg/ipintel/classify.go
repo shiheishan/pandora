@@ -145,7 +145,7 @@ func hkMoTw(s string) bool {
 // tokens 把 AS 名按非字母数字切成大写的词。
 func tokens(name string) []string {
 	return strings.FieldsFunc(strings.ToUpper(name), func(r rune) bool {
-		return !(r >= 'A' && r <= 'Z' || r >= '0' && r <= '9')
+		return (r < 'A' || r > 'Z') && (r < '0' || r > '9')
 	})
 }
 

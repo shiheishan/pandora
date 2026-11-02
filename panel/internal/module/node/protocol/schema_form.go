@@ -127,21 +127,6 @@ func mkcpFields() []FormField {
 	}
 }
 
-func certFields(showIf map[string][]string) []FormField {
-	certPh := nodeCertificateDir + "example.com/fullchain.pem"
-	keyPh := nodeCertificateDir + "example.com/privkey.pem"
-	out := []FormField{
-		{Path: "cert_path", Label: "证书路径", Placeholder: certPh},
-		{Path: "key_path", Label: "私钥路径", Placeholder: keyPh},
-	}
-	if showIf != nil {
-		for i := range out {
-			out[i].ShowIf = showIf
-		}
-	}
-	return out
-}
-
 func certModeFields(showIf map[string][]string) []FormField {
 	certPh := nodeCertificateDir + "example.com/fullchain.pem"
 	keyPh := nodeCertificateDir + "example.com/privkey.pem"

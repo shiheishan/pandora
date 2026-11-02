@@ -123,7 +123,7 @@ func (s *Service) UseGreylist(cfg GreylistConfig, hc *http.Client) error {
 	for _, l := range cfg.Lists {
 		extra = append(extra, ipListSource{
 			Name: "grey_" + l.Name, Short: l.Name, URL: l.URL, Parse: ipintel.ParsePrefixList,
-			MinRows: greyListMinRows, MaxShrink: greyListMaxShrink, Grey: uint8(l.Level),
+			MinRows: greyListMinRows, MaxShrink: greyListMaxShrink, Grey: uint8(l.Level), //nolint:gosec // 配置校验只收级别 2 或 3
 		})
 	}
 	s.lists.refreshMu.Lock()
@@ -277,7 +277,7 @@ func (s *Service) compileGrey(ctx context.Context, in compileInputs, out *compil
 			reason |= defrules.ReasonObserve
 		}
 		n++
-		out.rules = append(out.rules, defrules.Rule{Op: defrules.Grey, Level: c.level, Prefix: c.prefix, TTL: greyRuleTTL, ID: greyRuleIDBase + uint64(n), Reason: reason})
+		out.rules = append(out.rules, defrules.Rule{Op: defrules.Grey, Level: c.level, Prefix: c.prefix, TTL: greyRuleTTL, ID: greyRuleIDBase + uint64(n), Reason: reason}) //nolint:gosec // n 是计数，非负
 	}
 	out.grey = n
 	out.notes = append(out.notes, fmt.Sprintf("灰名单策略 %s：下发 %d 条（只降级，不丢弃）", in.greyMode, n))

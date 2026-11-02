@@ -197,7 +197,7 @@ func (s *Service) compile(ctx context.Context, in compileInputs, now time.Time) 
 			continue // 马上到期，不值得下发
 		}
 		ttl = min(ttl, defrules.MaxTTL)
-		out.rules = append(out.rules, defrules.Rule{Op: defrules.Deny, Level: uint8(r.Level), Prefix: p, TTL: ttl, ID: uint64(r.ID), Reason: uint16(r.Reason)})
+		out.rules = append(out.rules, defrules.Rule{Op: defrules.Deny, Level: uint8(r.Level), Prefix: p, TTL: ttl, ID: uint64(r.ID), Reason: uint16(r.Reason)}) //nolint:gosec // 库里 CHECK 限定级别 4/5
 		explicit[p] = struct{}{}
 		if r.Origin == RuleOriginManual {
 			out.manual++
@@ -260,7 +260,7 @@ func (s *Service) compilePolicy(ctx context.Context, in compileInputs, explicit 
 		reason |= defrules.ReasonObserve
 	}
 	for i, p := range kept {
-		out.rules = append(out.rules, defrules.Rule{Op: defrules.Deny, Level: DefenseLevelTemp, Prefix: p, TTL: policyRuleTTL, ID: policyRuleIDBase + uint64(i) + 1, Reason: reason})
+		out.rules = append(out.rules, defrules.Rule{Op: defrules.Deny, Level: DefenseLevelTemp, Prefix: p, TTL: policyRuleTTL, ID: policyRuleIDBase + uint64(i) + 1, Reason: reason}) //nolint:gosec // i 是切片下标，非负
 	}
 	out.policy = len(kept)
 	return nil
@@ -305,7 +305,7 @@ func appendSplit(out []netip.Prefix, p netip.Prefix, target int) []netip.Prefix 
 		return append(out, p)
 	}
 	a := p.Addr()
-	step := 1 << uint(target-p.Bits())
+	step := 1 << uint(target-p.Bits()) //nolint:gosec // 上面已判 target > Bits，差在 (0, 128]
 	for i := 0; i < step; i++ {
 		sub := netip.PrefixFrom(addToPrefix(a, p.Bits(), target, i), target)
 		out = append(out, sub)
@@ -322,8 +322,8 @@ func addToPrefix(a netip.Addr, bits, target, idx int) netip.Addr {
 	}
 	for k := 0; k < target-bits; k++ {
 		bitPos := off + bits + k
-		if idx>>(uint(target-bits-1-k))&1 == 1 {
-			raw[bitPos/8] |= 1 << uint(7-bitPos%8)
+		if idx>>(uint(target-bits-1-k))&1 == 1 { //nolint:gosec // k < target-bits，移位量非负
+			raw[bitPos/8] |= 1 << uint(7-bitPos%8) //nolint:gosec // bitPos%8 在 [0, 7]
 		}
 	}
 	if a.Is4() {
@@ -379,15 +379,15 @@ func (s *Service) PublishDefenseRules(ctx context.Context) (PublishResult, error
 		if havePrev {
 			seq = prev.Seq + 1
 		}
-		raw, err := defrules.Encode(defrules.Bundle{Kind: defrules.Snapshot, Seq: uint64(seq), Issued: now, Rules: cb.rules})
+		raw, err := defrules.Encode(defrules.Bundle{Kind: defrules.Snapshot, Seq: uint64(seq), Issued: now, Rules: cb.rules}) //nolint:gosec // seq ≥ 1
 		if err != nil {
 			return fmt.Errorf("编码规则包: %w", err)
 		}
 		notes, _ := json.Marshal(append([]string{}, cb.notes...))
 		ok, err := s.repo.SaveDefenseBundle(ctx, repo.DefenseBundleRow{
 			Seq: seq, ContentHash: hash, Bundle: raw, Signature: sg.sign(raw), KeyID: sg.keyID, IssuedAt: now,
-			RuleCount: int32(len(cb.rules)), ManualCount: int32(cb.manual), AutoCount: int32(cb.auto), PolicyCount: int32(cb.policy),
-			SkippedCount: int32(cb.skipped), PolicyMode: in.policyMode, Notes: string(notes),
+			RuleCount: int32(len(cb.rules)), ManualCount: int32(cb.manual), AutoCount: int32(cb.auto), PolicyCount: int32(cb.policy), //nolint:gosec // 规则数受策略、灰名单与在途规则上限约束，远小于 int32
+			SkippedCount: int32(cb.skipped), PolicyMode: in.policyMode, Notes: string(notes), //nolint:gosec // 同上
 		})
 		if err != nil {
 			return err

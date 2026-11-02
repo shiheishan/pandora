@@ -30,7 +30,7 @@ func authSourceRow(source string, c ipintel.Class) repo.AuthSourceRow {
 
 func classFromRow(r repo.AuthSourceRow) ipintel.Class {
 	return ipintel.Class{Kind: ipintel.Kind(r.Kind), Confidence: ipintel.Confidence(r.Confidence), Domestic: r.Domestic,
-		ASN: uint32(r.ASN), ASName: r.ASName, Country: r.Country}
+		ASN: uint32(r.ASN), ASName: r.ASName, Country: r.Country} //nolint:gosec // ASN 入库前就是 uint32
 }
 
 const (

@@ -78,7 +78,7 @@ func TestAdminRevealValidation(t *testing.T) {
 func TestAdminRevealRevoked(t *testing.T) {
 	de, ctx, _, sub := rotateSetup(t)
 	admin := newUser(t, de.env, ctx)
-	de.env.exec(t, ctx, `UPDATE subscription_credentials SET status = 'revoked', revoked_reason = 'test', revoked_at = now() WHERE subscription_id = ?`, sub.ID)
+	de.exec(t, ctx, `UPDATE subscription_credentials SET status = 'revoked', revoked_reason = 'test', revoked_at = now() WHERE subscription_id = ?`, sub.ID)
 	if _, err := de.svc.AdminReveal(adminCtx(ctx, admin), sub.ID, "排查用户连不上"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("已吊销: %v", err)
 	}
