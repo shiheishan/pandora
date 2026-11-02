@@ -586,9 +586,10 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
   - **没验证**：没对真实易支付网关发过一笔真实支付（没有商户号与密钥），所以「真实网关能不能跳转并回调成功」是测试覆盖、没有真机证据；收款后订单开通、佣金这条链路只在测试里走过。
   - **和 Xboard 的差距**：Xboard 自带的网关还有支付宝当面付（AlipayF2f）、Coinbase、MGate；我们只有易支付、BTCPay、CoinPayments（加线下收款）。要用这三种之一得新加适配器。
 
-### V-36 支付网关补齐 · 第一步 Coinbase Commerce（2026-11-02，用户：「xboard 不是有易支付的吗，还有各种币圈的链，你都集成一下」；未部署）
+### V-36 支付网关补齐 · 第一步 Coinbase Commerce（2026-11-02，用户：「xboard 不是有易支付的吗，还有各种币圈的链，你都集成一下」；未部署）待验证
 - 核对：Xboard 自带的网关是 易支付、BTCPay、CoinPayments、Coinbase、MGate、支付宝当面付；我们原来有 易支付、BTCPay、CoinPayments（加线下收款），缺 Coinbase、MGate、支付宝当面付。本步补 Coinbase；MGate 与当面付还没做。
-- 新增适配器 （建 charge、验签、回查、不支持查单）、迁移 00083（adapter CHECK 放宽到 coinbase / mgate / alipay_f2f，Down 在有这三类渠道时拒绝回退）、service 装配与校验（Coinbase 不要商户号、要 Webhook 密钥）、后台表单（不画商户号栏、画 Webhook 密钥与回调说明）、假后端、invariants.sql。
+- 新增适配器 `payment/provider/coinbase`（建 charge、验签、回查、不支持查单）、迁移 00083（adapter CHECK 放宽到 coinbase / mgate / alipay_f2f，Down 在有这三类渠道时拒绝回退）、service 装配与校验（Coinbase 不要商户号、要 Webhook 密钥）、后台表单（不画商户号栏、画 Webhook 密钥与回调说明）、假后端、invariants.sql。
 - 比 Xboard 严的地方：只认回查到的 COMPLETED；Xboard 的 Coinbase 插件对 charge:created 等任何验过签的事件都标已付款。
-- 验证：新适配器 12 条用例、service 3 条 PG 用例；payment/... 全部包通过（含本机 PG）；迁移往返测试通过；前端  与假后端用例 887 条通过，typecheck、eslint + knip 通过。
+- 验证：新适配器 12 条用例、service 3 条 PG 用例；payment/... 全部包通过（含本机 PG）；迁移往返测试通过；前端 `src/admin` 与假后端用例 887 条通过，typecheck、eslint + knip 通过。
 - **没验证**：没对 Coinbase 沙箱或真账号发过请求；响应字段（hosted_url、pricing.local、timeline[].status）与 Webhook 事件结构是照 Xboard 插件和公开文档写的。**没在浏览器里看过表单**。迁移 00083 还没在线上跑。
+- 易支付的支付方式只收 alipay、wxpay（`EpayMethods`），所以「兼容易支付接口的 USDT 网关」目前接不进来，要接得先放开 EPay 的方式白名单。
