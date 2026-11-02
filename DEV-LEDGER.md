@@ -579,3 +579,9 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 回滚：`cp -p /root/pandora-predeploy-20261102/pandora.c481f61a /opt/pandora/bin/pandora && systemctl restart pandora-worker pandora-serve`（无迁移，不必回退库）。
 - **V-35 续（用户说「先配必做项」时发现并修）**：上线清单的「支付渠道」把系统自带的线下收款（`adapter=offline`，后台「标记已支付」用的人工记账渠道，永远启用、不收新单）算成了启用的渠道，所以线上被判成「要处理」；实际上只有它时用户仍没法自己付款，应是「还没配」。现在 `setup.go` 跳过 `AdapterOffline`（新增 `TestSetupChecklistOfflineChannelDoesNotCount`）。已上线 `79575926`（SHA256 `48d84c08…`，备份 `…T131233Z`，旧件 `pandora.ae5b38c5`），检查同上：healthcheck 通过、readyz 均 200、新接口无令牌 401、3 个节点 running、日志 0 error / warn。预期清单里支付渠道应是「还没配」。
 - 部署脚本（本机 `~/ai/tmp/`）：`deploy-panel.sh <提交号>` 构建上传并核哈希，`swap-panel.sh <提交号> <上一版提交号>` 备份、替换、重启并复检。
+- **V-35 续二（用户：「就默认名字」；「支付渠道你自己验证检查一下，实现应该和 xboard 差不多」）**：
+  - 站点名从必做降为可选（留默认的 Pandora 也能运营）。已上线 `8cfdd455`（SHA256 `13d52cf7…`，备份 `…T132359Z`，旧件 `pandora.79575926`），检查同前：healthcheck 通过、readyz 均 200、新接口无令牌 401、3 个节点 running、日志 0 error / warn。预期清单：必做 3 项（支付渠道、在售套餐、节点）已配好 2 项。
+  - 支付渠道核对（对照本机 Xboard 源码 `plugins-core/Epay`、`Guest/PaymentController`）：我们的 EPay 适配器（`payment/provider/epay`）比 Xboard 严——Xboard 只比对 MD5 签名（`!==`），不核对金额、商户号 pid、`trade_status`；我们验签用常量时间比较，另核对 pid、解析并核对金额（金额对不上走挂账）、按 `trade_status` 区分成功 / 失败 / 退款、事件 id = `trade_no:状态` 保幂等、回执只回纯文本 success；建单与查单走 SSRF 防护的客户端、要求 https、查单里的商户密钥不进错误与日志。MD5 签名规则与 Xboard 一致（非空参数按名升序拼 `k=v&…` 后直接接密钥，不做 URL 编码）。
+  - 验证：`payment/...` 与 `order/...` 全部包测试通过（含本机 PG 18 的 PG 用例，库在线，没有被跳过）。线上：公网网关上三个回调路径 `/v1/webhooks/payments/<渠道码>` 都能路由（现在回 404「未知的支付渠道」是因为还没建在线渠道）；`public_base_url` 已配；订单 5 张、已支付 0 张，说明线上从没真实收过款。
+  - **没验证**：没对真实易支付网关发过一笔真实支付（没有商户号与密钥），所以「真实网关能不能跳转并回调成功」是测试覆盖、没有真机证据；收款后订单开通、佣金这条链路只在测试里走过。
+  - **和 Xboard 的差距**：Xboard 自带的网关还有支付宝当面付（AlipayF2f）、Coinbase、MGate；我们只有易支付、BTCPay、CoinPayments（加线下收款）。要用这三种之一得新加适配器。
