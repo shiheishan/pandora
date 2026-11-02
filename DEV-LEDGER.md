@@ -503,3 +503,10 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
   - 香港、日本经 Komari 手动装了一次（旧件 `pandora-native.bak-20261102-3a1b0ce1`），端口不变、会话与防御开关正常、不再报「不支持在线升级」；后台服务器 DTO 两台都是 `upgrade.reason = up_to_date`。
   - **以后升级节点**：本机按同参数编新版本（新提交 → 新 serial）→ 传到面板机替换 `/opt/pandora/pdnd-dist/` 的两个二进制与清单 → 跑 `pdnd-sign-dist` → 后台「服务器」勾选、点在线升级。
   - 回滚：节点 `cp -p /usr/local/bin/pandora-native.bak-20261102-3a1b0ce1 /usr/local/bin/pandora-native && systemctl restart pandora-native`；分发目录换回 `.bak-20261102-3a1b0ce1`。
+
+### V-29 面板更新上线（2026-11-02，用户：「第一个做 Pandora 的更新发布」）
+- 版本：main `c7206de5`（本机 go1.26.10 编，嵌入与 654c7ff5 同一份前端产物；前端源码与迁移在此区间都没变），SHA256 `f831fc3f…`。内容：lint 注解、7 个依赖升级、用户组含注销账号删不掉的修复。
+- 步骤：`pandora-backup.service` 出加密备份 `pandora-postgres-20261102T051211Z.dump.age`（26 MB，verify 通过）；`migrate status` 无待执行；旧件 `/root/pandora-predeploy-20261102/pandora.2026.11.01-654c7ff5`（`92e4404a…`）；原子替换后重启 worker 与 serve（06:12:31 CET）。
+- 验证：两个 `/readyz` 200，`healthcheck.sh` 通过，重启后 serve / worker 日志 0 条 error / warn，香港、日本 1 分钟内心跳恢复。
+- 用户组修复线上生效：临时组 `tmpjptest` 人数从 1（注销账号）变 0。但仍删不掉：**已归档的临时套餐可见范围还指着它，而归档套餐不能编辑**（409「已归档套餐不能编辑」+「还有套餐按这个分组控制可见性」），又一个死循环。节点池有先例（用户 10-16 定：归档套餐的绑定不挡删池，删池时一并释放）；用户组要不要照办待用户定，组已停用、无成员，留着无害。
+- 回滚：`cp -p /root/pandora-predeploy-20261102/pandora.2026.11.01-654c7ff5 /opt/pandora/bin/pandora && systemctl restart pandora-worker pandora-serve`（无迁移，不必回退库）。
