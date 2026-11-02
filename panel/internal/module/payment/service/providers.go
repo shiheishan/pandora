@@ -10,6 +10,7 @@ import (
 	"github.com/aegispanel/aegis/internal/module/payment/model"
 	"github.com/aegispanel/aegis/internal/module/payment/provider"
 	btcpay "github.com/aegispanel/aegis/internal/module/payment/provider/btcpay"
+	coinbase "github.com/aegispanel/aegis/internal/module/payment/provider/coinbase"
 	coinpayments "github.com/aegispanel/aegis/internal/module/payment/provider/coinpayments"
 	"github.com/aegispanel/aegis/internal/module/payment/provider/epay"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -119,6 +120,13 @@ func (s *Service) buildAdapter(p providerRecord) (provider.Provider, error) {
 		return btcpay.New(btcpay.Config{
 			BaseURL:          p.BaseURL,
 			StoreID:          p.Creds.MerchantID,
+			APIKey:           p.Creds.Key,
+			WebhookSecret:    p.Creds.WebhookSecret,
+			AllowPrivateHost: s.cfg.AllowPrivateHosts && p.AllowPrivateHost,
+		})
+	case AdapterCoinbase:
+		return coinbase.New(coinbase.Config{
+			BaseURL:          p.BaseURL,
 			APIKey:           p.Creds.Key,
 			WebhookSecret:    p.Creds.WebhookSecret,
 			AllowPrivateHost: s.cfg.AllowPrivateHosts && p.AllowPrivateHost,

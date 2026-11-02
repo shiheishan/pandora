@@ -19,7 +19,7 @@ import {
   toggleMethod,
   type ProviderForm,
 } from './model'
-import { BTCPayNote, CoinPaymentsNote, FeeFields } from './ProviderFields'
+import { BTCPayNote, CoinbaseNote, CoinPaymentsNote, FeeFields } from './ProviderFields'
 
 /** 新建（editing 为空）或编辑在线渠道。每次打开都是一张新表单，也是一次新的写意图 */
 export function ProviderDialog({ open, editing, onClose }: { open: boolean; editing: Provider | null; onClose: () => void }) {
@@ -69,10 +69,10 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
 
   const cred = credentialLabels(form.adapter)
   const keepHint = editing?.has_credentials ? '已配置，不回显；留空表示不改' : undefined
-  const baseLabel = form.adapter === 'btcpay' ? 'BTCPay 服务地址' : form.adapter === 'coinpayments' ? 'API 地址' : '站点地址'
+  const baseLabel = form.adapter === 'btcpay' ? 'BTCPay 服务地址' : form.adapter === 'coinpayments' || form.adapter === 'coinbase' ? 'API 地址' : '站点地址'
   const basePlaceholder =
     form.adapter === 'btcpay' ? 'https://btcpay.example.com' : form.adapter === 'coinpayments' ? 'https://a-api.coinpayments.net' : 'https://pay.example.com'
-  const baseHint = form.adapter === 'coinpayments' ? '留空用官方地址' : undefined
+  const baseHint = form.adapter === 'coinpayments' || form.adapter === 'coinbase' ? '留空用官方地址' : undefined
 
   return (
     <Modal
@@ -164,16 +164,18 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
           </>
         )}
         <div className={css.grid2}>
-          <Input
-            label={cred.merchant}
-            mono
-            autoComplete="off"
-            placeholder={editing?.has_credentials ? '留空表示不改' : undefined}
-            hint={keepHint}
-            value={form.merchant_id}
-            onChange={(e) => set('merchant_id', e.target.value)}
-            error={errors.merchant_id}
-          />
+          {cred.merchant !== '' && (
+            <Input
+              label={cred.merchant}
+              mono
+              autoComplete="off"
+              placeholder={editing?.has_credentials ? '留空表示不改' : undefined}
+              hint={keepHint}
+              value={form.merchant_id}
+              onChange={(e) => set('merchant_id', e.target.value)}
+              error={errors.merchant_id}
+            />
+          )}
           <Input
             label={cred.key}
             type="password"
@@ -186,7 +188,7 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
             error={errors.key}
           />
         </div>
-        {form.adapter === 'btcpay' && (
+        {(form.adapter === 'btcpay' || form.adapter === 'coinbase') && (
           <Input
             label="Webhook 密钥"
             type="password"
@@ -200,6 +202,7 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
           />
         )}
         {form.adapter === 'btcpay' && <BTCPayNote notifyUrl={editing?.notify_url ?? ''} />}
+        {form.adapter === 'coinbase' && <CoinbaseNote notifyUrl={editing?.notify_url ?? ''} />}
         {form.adapter === 'coinpayments' && <CoinPaymentsNote />}
         <FeeFields form={form} errors={errors} set={set} />
         <Input

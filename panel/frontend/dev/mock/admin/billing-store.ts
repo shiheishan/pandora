@@ -601,7 +601,7 @@ export function providerView(p: Provider) {
     .filter((i) => i.provider_code === p.code && Date.parse(i.created_at) >= since && ['succeeded', 'cancelled', 'expired'].includes(i.status))
   const last = pays.map((x) => x.paid_at).sort().at(-1) ?? null
   const sec = providerSecrets.get(p.id)
-  const has_webhook_secret = p.adapter === 'btcpay' && !!sec?.webhook_secret
+  const has_webhook_secret = (p.adapter === 'btcpay' || p.adapter === 'coinbase') && !!sec?.webhook_secret
   const fee_percent = /^\d+(\.\d{1,2})?$/.test(p.fee_percent) ? Number(p.fee_percent).toFixed(2) : p.fee_percent
   return {
     ...p,

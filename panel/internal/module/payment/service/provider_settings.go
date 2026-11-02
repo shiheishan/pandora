@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	coinbase "github.com/aegispanel/aegis/internal/module/payment/provider/coinbase"
 	coinpayments "github.com/aegispanel/aegis/internal/module/payment/provider/coinpayments"
 	"github.com/aegispanel/aegis/internal/pkg/money"
 	"github.com/shopspring/decimal"
@@ -60,6 +61,9 @@ func normalizeSettings(in ProviderSettings, adapter string, allowPrivate bool) (
 	baseURL := strings.TrimRight(strings.TrimSpace(in.BaseURL), "/")
 	if adapter == AdapterCoinPayments && baseURL == "" {
 		baseURL = coinpayments.DefaultBaseURL
+	}
+	if adapter == AdapterCoinbase && baseURL == "" {
+		baseURL = coinbase.DefaultBaseURL
 	}
 	if containsNUL(in.BaseURL) {
 		fields["base_url"] = "不能包含控制字符"

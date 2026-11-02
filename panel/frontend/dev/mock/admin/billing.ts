@@ -47,8 +47,9 @@ const purchaseLimits = { max_unpaid_orders: 0, max_subscriptions: 0 }
 // ---- 支付渠道写入：照 billing/provider_admin.go / dto.go ----
 // 用户 2026-10-07 定：易支付只出支付宝和微信
 const EPAY_METHODS = ['alipay', 'wxpay']
-const ONLINE_ADAPTERS = ['epay', 'btcpay', 'coinpayments'] as const
+const ONLINE_ADAPTERS = ['epay', 'btcpay', 'coinpayments', 'coinbase'] as const
 const COINPAYMENTS_DEFAULT = 'https://a-api.coinpayments.net'
+const COINBASE_DEFAULT = 'https://api.commerce.coinbase.com'
 const PROVIDER_SETTINGS = [
   'display_name',
   'base_url',
@@ -118,6 +119,7 @@ function providerSettings(body: Json, adapter: string): { ok: ProviderSettings }
   const allow = body.allow_private_host === true
   let base_url = str(body.base_url).trim().replace(/\/+$/, '')
   if (adapter === 'coinpayments' && !base_url) base_url = COINPAYMENTS_DEFAULT.replace(/\/+$/, '')
+  if (adapter === 'coinbase' && !base_url) base_url = COINBASE_DEFAULT
   const needBase = adapter === 'epay' || adapter === 'btcpay'
   const url = base_url ? parseURL(base_url) : null
   if (needBase) {
@@ -657,10 +659,10 @@ export const billing: MockModule = {
         const code = str(body.code).trim()
         if (!/^[a-z][a-z0-9_-]{1,31}$/.test(code)) f.code = '编码需为 2–32 位小写字母、数字、- 或 _，以字母开头'
         else if (code === 'offline') f.code = 'offline 是系统内置渠道的编码'
-        if (!ONLINE_ADAPTERS.includes(adapter as (typeof ONLINE_ADAPTERS)[number])) f.adapter = '只支持易支付（epay）、BTCPay（btcpay）、CoinPayments（coinpayments）'
-        if (!str(body.merchant_id).trim()) f.merchant_id = '必填'
+        if (!ONLINE_ADAPTERS.includes(adapter as (typeof ONLINE_ADAPTERS)[number])) f.adapter = '只支持易支付（epay）、BTCPay（btcpay）、CoinPayments（coinpayments）、Coinbase Commerce（coinbase）'
+        if (!str(body.merchant_id).trim() && adapter !== 'coinbase') f.merchant_id = '必填'
         if (!str(body.key).trim()) f.key = '必填'
-        if (adapter === 'btcpay' && !str(body.webhook_secret).trim()) f.webhook_secret = '必填'
+        if ((adapter === 'btcpay' || adapter === 'coinbase') && !str(body.webhook_secret).trim()) f.webhook_secret = '必填'
         if (Object.keys(f).length || !('ok' in parsed)) return invalid(f)
         if (providers.some((p) => p.code === code)) return err(409, 'conflict', '渠道编码已存在，请换一个')
         const p: Provider = {
@@ -679,7 +681,7 @@ export const billing: MockModule = {
         providerSecrets.set(p.id, {
           merchant_id: parsed.ok.merchant_id,
           key: parsed.ok.key,
-          ...(adapter === 'btcpay' && parsed.ok.webhook_secret ? { webhook_secret: parsed.ok.webhook_secret } : {}),
+          ...((adapter === 'btcpay' || adapter === 'coinbase') && parsed.ok.webhook_secret ? { webhook_secret: parsed.ok.webhook_secret } : {}),
         })
         return { status: 201, body: { id: p.id, code, credentials_changed: true } }
       })
@@ -707,9 +709,9 @@ export const billing: MockModule = {
           webhook_secret: parsed.ok.webhook_secret || current.webhook_secret,
         }
         const missing: Record<string, string> = {}
-        if (!next.merchant_id) missing.merchant_id = '该渠道还没有商户号，需填写'
+        if (!next.merchant_id && p.adapter !== 'coinbase') missing.merchant_id = '该渠道还没有商户号，需填写'
         if (!next.key) missing.key = '该渠道还没有密钥，需填写'
-        if (p.adapter === 'btcpay' && !next.webhook_secret) missing.webhook_secret = '该渠道还没有 Webhook 密钥，需填写'
+        if ((p.adapter === 'btcpay' || p.adapter === 'coinbase') && !next.webhook_secret) missing.webhook_secret = '该渠道还没有 Webhook 密钥，需填写'
         if (Object.keys(missing).length) return invalid(missing)
         const changed = next.merchant_id !== current.merchant_id || next.key !== current.key || next.webhook_secret !== current.webhook_secret
         const fee_fixed = body.fee_fixed !== undefined ? parsed.ok.fee_fixed : p.fee_fixed
