@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { evidenceLine, riskText, riskTone, sortedEvidence, asnLine, barSpanHours, buildGroupBody, buildGroupDelete, buildSettingsBody, changeLines, classTitle, evidenceText, intelNote, kindText, kindTone, listsNote, effectiveMode, formOf, hourBars, levelLabel, NOTE_MAX, parseEffective, scenarioLabel, serverSync, kernelFWView, STALE_MS, weakens, desiredFor, groupSummary, type SettingsForm } from './logic'
+import { evidenceLine, riskText, riskTone, sortedEvidence, asnLine, barSpanHours, buildGroupBody, buildGroupDelete, buildSettingsBody, changeLines, classTitle, effectiveLine, presetOf, PRESETS, evidenceText, intelNote, kindText, kindTone, listsNote, effectiveMode, formOf, hourBars, levelLabel, NOTE_MAX, parseEffective, scenarioLabel, serverSync, kernelFWView, STALE_MS, weakens, desiredFor, groupSummary, type SettingsForm } from './logic'
 import type { DefenseIntel, DefenseList, DefenseServer, DefenseSettings, SourceClass, SourceRisk } from './schemas'
 
 const NOW = new Date('2026-10-30T12:00:00Z')
@@ -47,6 +47,28 @@ describe('effectiveMode', () => {
     expect(effectiveMode({ ...f, mode: 'off' }, 'level2')).toBe('off')
     expect(effectiveMode({ ...f, level2: 'off' }, 'level2')).toBe('off')
     expect(effectiveMode(f, 'level3')).toBe('monitor')
+  })
+})
+
+describe('预设档位', () => {
+  const byKey = (k: string) => PRESETS.find((p) => p.key === k)!.form
+  it('四个预设两两不同，并能从表单认回来', () => {
+    expect(new Set(PRESETS.map((p) => JSON.stringify(p.form))).size).toBe(PRESETS.length)
+    for (const p of PRESETS) expect(presetOf(p.form)?.key).toBe(p.key)
+  })
+  it('标准是香港现状：L2、L3 强制，L4、L5 只观察', () => {
+    expect(byKey('standard')).toEqual({ mode: 'enforce', level2: 'enforce', level3: 'enforce', level4: 'monitor', level5: 'monitor' })
+  })
+  it('严格全部强制，关闭全部关，观察全部仅观察', () => {
+    expect(Object.values(byKey('strict')).every((m) => m === 'enforce')).toBe(true)
+    expect(Object.values(byKey('off')).every((m) => m === 'off')).toBe(true)
+    expect(Object.values(byKey('monitor')).every((m) => m === 'monitor')).toBe(true)
+  })
+  it('改过任何一项就是自定义，说明按总开关取较低的一档', () => {
+    const custom = { ...byKey('standard'), level4: 'enforce' as const }
+    expect(presetOf(custom)).toBeNull()
+    expect(effectiveLine({ ...custom, mode: 'monitor' })).toBe('L2 仅观察，L3 仅观察，L4 仅观察，L5 仅观察')
+    expect(effectiveLine(custom)).toBe('L2 强制执行，L3 强制执行，L4 强制执行，L5 仅观察')
   })
 })
 
