@@ -11,6 +11,7 @@ type AdminScreen = LazyExoticComponent<ComponentType<AdminScreenProps>>
 
 export const SCREENS: Readonly<Record<ModuleKey, AdminScreen>> = {
   dash: lazy(() => import('./dash')),
+  setup: lazy(() => import('./setup')),
   tickets: lazy(() => import('./tickets')),
   users: lazy(() => import('./users')),
   plans: lazy(() => import('./plans')),

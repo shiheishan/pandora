@@ -1,4 +1,4 @@
-export type ModuleKey = 'dash' | 'tickets' | 'users' | 'plans' | 'billing' | 'marketing' | 'nodes' | 'defense' | 'content' | 'system' | 'security'
+export type ModuleKey = 'dash' | 'setup' | 'tickets' | 'users' | 'plans' | 'billing' | 'marketing' | 'nodes' | 'defense' | 'content' | 'system' | 'security'
 
 interface ModuleDef {
   title: string
@@ -18,6 +18,7 @@ interface ModuleDef {
 // ---------------------------------------------------------------------------
 export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
   dash: { title: '仪表盘', group: '工作台', ownHead: true },
+  setup: { title: '上线清单', group: '工作台' },
   tickets: { title: '工单', group: '用户与客服', fullBleed: true },
   users: {
     title: '用户',
@@ -106,7 +107,7 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
  * 侧栏导航分组：第一组无标题；非 null 的组标题与组内模块的 group 相同（测试核对）。
  */
 export const NAV_GROUPS: ReadonlyArray<readonly [string | null, readonly ModuleKey[]]> = [
-  [null, ['dash']],
+  [null, ['dash', 'setup']],
   ['用户与客服', ['users', 'tickets', 'content']],
   ['销售与财务', ['plans', 'billing', 'marketing']],
   ['网络', ['nodes', 'defense']],

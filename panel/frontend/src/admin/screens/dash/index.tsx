@@ -6,6 +6,7 @@ import css from './Dash.module.css'
 import { Kpis } from './Kpis'
 import { greeting } from './model'
 import { Section } from './parts'
+import { SetupHint } from './SetupHint'
 import { SystemStatus } from './SystemStatus'
 import { Tasks } from './Tasks'
 import { TrafficRank } from './TrafficRank'
@@ -29,6 +30,7 @@ export default function Dash() {
         <span className={css.spacer} />
         {help && <PageHelpTip help={help} />}
       </div>
+      <SetupHint />
       <Tasks />
       <Kpis overview={overview} />
       <Trend />

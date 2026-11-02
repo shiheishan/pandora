@@ -1,4 +1,5 @@
 import { adminMeSchema } from '../../src/admin/me'
+import { setupSchema } from '../../src/admin/screens/setup/schemas'
 import { tasksSchema } from '../../src/admin/tasks'
 import { adjustmentsSchema, latePaymentsSchema, orderResponseSchema, ordersSchema, paymentHistorySchema, providersSchema } from '../../src/admin/screens/billing/schemas'
 import { announcementsResponse, pageResponse, pagesResponse, planCatalogResponse, siteSettingsSchema, slotsResponse, themesResponse } from '../../src/admin/screens/content/schemas'
@@ -55,6 +56,7 @@ const rows: Row[] = [
   { at: 'dash/api.ts', seed: 'nodesim 经会话上报流量', path: 'v1/dashboard/traffic/nodes', query: { range: '24h', limit: 10 }, schema: nodeTrafficSchema },
   { at: 'dash/api.ts', seed: 'nodesim 经会话上报流量', path: 'v1/dashboard/traffic/users', query: { range: '24h', limit: 10 }, schema: userTrafficSchema },
   { at: 'dash/api.ts', path: 'v1/system/status', schema: systemStatusSchema },
+  { at: 'setup/queries.ts', path: 'v1/dashboard/setup', schema: setupSchema },
   { at: 'dash/api.ts', path: 'v1/stats/timeseries', query: { days: 14 }, schema: activitySchema },
 
   // ---- 工单 ----

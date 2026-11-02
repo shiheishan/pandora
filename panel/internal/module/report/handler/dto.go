@@ -618,3 +618,28 @@ func systemStatusFrom(s service.SystemStatus) systemStatusResponse {
 		Components: comps,
 	}
 }
+
+// 上线清单（GET /dashboard/setup）：module / tab 是后台页面地址，tab 为空串表示模块没有页签。
+type setupItemResponse struct {
+	Key    string `json:"key"`
+	Level  string `json:"level"`
+	Title  string `json:"title"`
+	State  string `json:"state"`
+	Hint   string `json:"hint"`
+	Module string `json:"module"`
+	Tab    string `json:"tab"`
+}
+
+type setupResponse struct {
+	Items []setupItemResponse `json:"items"`
+	Done  int                 `json:"done"`
+	Total int                 `json:"total"`
+}
+
+func setupFrom(l service.SetupChecklist) setupResponse {
+	items := make([]setupItemResponse, len(l.Items))
+	for i, it := range l.Items {
+		items[i] = setupItemResponse{Key: it.Key, Level: it.Level, Title: it.Title, State: it.State, Hint: it.Hint, Module: it.Module, Tab: it.Tab}
+	}
+	return setupResponse{Items: items, Done: l.Done, Total: l.Total}
+}

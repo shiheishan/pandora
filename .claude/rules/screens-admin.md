@@ -60,3 +60,4 @@ paths:
   - 旧地址由 `modules.ts` 的 `LEGACY_TABS` 在 `resolveRoute` 里改写（后面的路径段保留，外框再 replace 成规范地址），守卫在 `admin.test.ts`。以后再挪页签照这里登记，不要直接丢旧地址。
   - 节点与服务器的页签按上机器的顺序：服务器 → 节点 → 节点池 → 路由 → 订阅下发，模块默认落在服务器；安全与运维按 风控 → 溯源总览 → 访问日志 → 审计日志 → 降级开关，默认落在风控。
   - 侧栏徽标：订单与收款合并「超时未支付订单」与「提现待审核」两项（`tasks.ts` 的 `navBadges`）。
+- 上线清单（`screens/setup/`，模块 `setup`，工作台分组，无页签）：读 `GET v1/dashboard/setup`，按必做 / 建议 / 可选分三组，每项给状态点、原因与「去设置」链接（`model.ts` 的 `itemPath` 用 `modulePath`，后端给了不认识的模块就不画链接）。仪表盘顶部的 `SetupHint` 在必做与建议还有没配好的项时出一行提示。查询键 `['admin','setup']`，没有实时事件，靠 `staleTime` 15 秒与窗口聚焦重取。

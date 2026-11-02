@@ -562,3 +562,9 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 验证：`src/admin` 46 个测试文件 862 条通过（新增旧地址改写与节点页签顺序两条），typecheck、eslint + knip 通过。**没有在浏览器里看过实际渲染**：侧栏分组、各页签能否打开、旧地址是否真的自动跳转，上线前要走一遍。
 - 参考：Xboard 源码在 `~/.zcode/workspace/default/xboard-ref/src`，它的后台菜单文字不在源码里（前端单独编译），分组是按路由组加印象整理的，没逐字核对。
 - 未部署：线上仍是 `c6b96035`。
+
+### V-34 上线清单（2026-11-02，用户确认导航方案后做；未部署）待验证
+- 新接口 `GET /v1/dashboard/setup`（report 模块，`service/setup.go`）：十项配置检查，必做 4（站点名、支付渠道、在售套餐、节点）、建议 4（邮件、主域名、订阅域名、数据库备份）、可选 2（Telegram、注册人机验证）；单项读失败标 `unknown`；备份目录配了但面板读不到不算「没做」。report 的 `Deps` 加 `Plans`（catalog），`Settings`、`Payments`、`Subscriptions` 三个端口各加几个只读方法，`wire.go` 装配。
+- 前端：新模块「上线清单」（工作台分组，`screens/setup/`），按三档分组、每项带状态点、原因和「去设置」链接；仪表盘顶部加一行 `SetupHint`；dev 假后端、smoke 表、页面帮助同步。
+- 验证：report 与 app 包 Go 测试通过（新增 5 条服务用例、1 条路由形状用例），golangci-lint 0 issues；前端 `src/admin` 47 个测试文件 867 条通过，typecheck、eslint + knip 通过，新增假后端用例 2 条。**没有在浏览器里看过页面**，**没有对线上真实数据跑过**（线上设置表只配了订阅路径前缀，预计会列出不少「还没配」）。
+- 未部署：线上仍是 `c6b96035`；这条要后端发布才有，前端单独上不了。
