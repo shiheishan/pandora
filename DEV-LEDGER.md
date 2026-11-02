@@ -491,3 +491,9 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **依赖**（`3a340519`）：合入 dependabot #1-#5、#7、#8（x/net 0.62、decimal 1.6、grpc 1.85、yaml/v3 3.0.6、go-proxyproto 0.16、lego 5.6），go 指令仍 1.26.10；关掉 #6（sing-shadowsocks 0.2.9，Mihomo 互通失败）与 #9（sing 0.9.6，破坏性改动），sagernet 系列照 10-21 的决定继续钉版本。lego 5.6 后对齐门 21 家 DNS 托管商一致。
 - **缺陷修复**（`dc6a1b03`）：用户组里有已注销账号时删不掉组——组内人数不再算已注销账号，删组时同一事务解绑（`TestPGDeleteGroupWithDeletedMember`，两处变异验证）。线上的临时组 `tmpjptest` 要等面板升级到含这个修复的版本后才能删。
 - **CI 现状**（main `dc6a1b03`）：通过——Go 漏洞报告、订阅 E2E、panel PG 全量测试（-race）、节点通道 E2E、新二进制 E2E、Linux/ARM64 race、互通（H3、Xray、AnyTLS、Mihomo）、发布构建与清单、协议对齐。失败——所有要 `npm ci` 的 job（前端冒烟、前端 lint/构建/嵌入、pdnd lint、frontend schemas）：仓库没配 `HUGEICONS_NPM_TOKEN`（Hugeicons Pro 私有包令牌），只能由维护者在 GitHub 仓库 secrets 里配；发版另需 `PDND_SIGNING_KEY`。panel lint 本身 0 issues 但冷缓存下超过配置的 5 分钟超时，已在 workflow 参数里加 `--timeout=15m`。
+
+### V-28 换成自己的节点发版签名钥匙（2026-11-02，用户要求「重新做一个」）
+- 原内置公钥 `release-1ea70b68f454920e.pub` 是上游作者的，私钥不在我们手里；换成本仓库自己生成的 ed25519 钥匙，`key_id 0e40dc11eb0b7671`（`pdnd/upgrade/keys/release-0e40dc11eb0b7671.pub`）。**不保留旧公钥**：留着等于我们的节点也接受上游签的包，而我们用不了那把私钥。
+- 私钥：GitHub environment `release-signing` 的 secret `PDND_SIGNING_KEY`（11-02 写入；环境只允许 `v*` 标签部署，免费版私有仓库不支持审批人）；维护者本机副本在被忽略的 `ops-local/pdnd-signing/`。
+- 验证：新私钥签测试清单、`signmanifest -verify` 用内置公钥核对通过；改一个字节被拒（signature_invalid）；`pdnd/upgrade`、`release/signmanifest` 测试通过。
+- **对现网节点的影响**：香港、日本现在跑的是本机构建（`buildSerial=0`，日志「本机不支持在线升级」），本来就不走在线升级，换钥匙不影响它们运行。要让节点能在后台一键升级，需要先用含新公钥的**正式发布包**（在 main 上打 `v*` 标签，release.yml 构建并签名）把节点装一次；之后的升级才会用新钥匙验签。
