@@ -1,4 +1,4 @@
-import { PlusSignIcon } from '@hugeicons-pro/core-stroke-rounded'
+import { PlusSignIcon } from '@hugeicons/core-free-icons'
 import { useState, type ReactNode } from 'react'
 import { Button, Input, Select, TextArea, useToast } from '../../../ui'
 import { OUTBOUND_TYPES, outboundToRow, routeToRow, rowsToOutbounds, rowsToRoutes, rulesUsing, type OutboundRow, type RuleRow } from './logic'

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Add01Icon } from '@hugeicons-pro/core-stroke-rounded'
+import { Add01Icon } from '@hugeicons/core-free-icons'
 import { navigate, useHashLocation } from '../../../core/router'
 import { Button, Empty, FilterTabs, IconClose, Modal, QueryView, Table, Tag, Toolbar } from '../../../ui'
 import { PageActions } from '../../kit'

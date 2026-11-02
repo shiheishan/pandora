@@ -1,4 +1,4 @@
-import { ArrowUp01Icon } from '@hugeicons-pro/core-stroke-rounded'
+import { ArrowUp01Icon } from '@hugeicons/core-free-icons'
 import { href } from '../../../core/router'
 import { Button } from '../../../ui'
 import type { TicketDetail } from './api'

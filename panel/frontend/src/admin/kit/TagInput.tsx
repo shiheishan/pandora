@@ -1,4 +1,4 @@
-import { Cancel01Icon } from '@hugeicons-pro/core-stroke-rounded'
+import { Cancel01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { mergeTags, splitTagInput } from './tag-input'

@@ -1,4 +1,4 @@
-import { PauseCircleIcon, PlayCircleIcon } from '@hugeicons-pro/core-stroke-rounded'
+import { PauseCircleIcon, PlayCircleIcon } from '@hugeicons/core-free-icons'
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { isApiError } from '../../../core/api'

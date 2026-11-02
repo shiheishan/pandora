@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowRight02Icon, Shield01Icon, ViewIcon, ViewOffSlashIcon } from '@hugeicons-pro/core-stroke-rounded'
+import { ArrowRight02Icon, Shield01Icon, ViewIcon, ViewOffSlashIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { z } from 'zod'
 import { Logo } from '../shell/Logo'

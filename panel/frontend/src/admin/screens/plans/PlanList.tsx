@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { PlusSignIcon } from '@hugeicons-pro/core-stroke-rounded'
+import { PlusSignIcon } from '@hugeicons/core-free-icons'
 import { Button, Empty, FilterTabs, QueryView, SearchField, Select, Table, Tag, Toolbar, type TableColumn } from '../../../ui'
 import { PageActions } from '../../kit'
 import { usePlans, type PlanKind, type PlanRow } from './api'

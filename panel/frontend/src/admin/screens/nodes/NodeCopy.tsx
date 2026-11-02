@@ -1,4 +1,4 @@
-import { Copy01Icon } from '@hugeicons-pro/core-stroke-rounded'
+import { Copy01Icon } from '@hugeicons/core-free-icons'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { navigate, useHashLocation } from '../../../core/router'

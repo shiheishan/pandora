@@ -1,4 +1,4 @@
-import { CalendarAdd01Icon, ChartHistogramIcon, Wallet01Icon } from '@hugeicons-pro/core-stroke-rounded'
+import { CalendarAdd01Icon, ChartHistogramIcon, Wallet01Icon } from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 import { formatDateTime } from '../../../core/format'
 import { navigate } from '../../../core/router'

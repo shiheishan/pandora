@@ -1,4 +1,4 @@
-import { ArrowRight01Icon } from '@hugeicons-pro/core-stroke-rounded'
+import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { formatCount } from '../../../core/format'
 import { Card } from '../../../ui'

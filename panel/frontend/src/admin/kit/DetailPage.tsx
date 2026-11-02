@@ -1,4 +1,4 @@
-import { ArrowLeft01Icon } from '@hugeicons-pro/core-stroke-rounded'
+import { ArrowLeft01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import type { ReactNode } from 'react'
 import { Tabs } from '../../ui'

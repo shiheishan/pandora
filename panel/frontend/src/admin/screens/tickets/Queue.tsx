@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { Clock01Icon, MoreHorizontalIcon, Settings01Icon } from '@hugeicons-pro/core-stroke-rounded'
+import { Clock01Icon, MoreHorizontalIcon, Settings01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { href } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'

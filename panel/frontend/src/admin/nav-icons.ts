@@ -19,7 +19,7 @@ import {
   TelegramIcon,
   UserMultipleIcon,
   ViewIcon,
-} from '@hugeicons-pro/core-stroke-rounded'
+} from '@hugeicons/core-free-icons'
 import type { ModuleKey } from './modules'
 
 /** 侧栏每个模块的图标 */

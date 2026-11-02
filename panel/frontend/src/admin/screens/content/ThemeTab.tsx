@@ -1,4 +1,4 @@
-import { Add01Icon } from '@hugeicons-pro/core-stroke-rounded'
+import { Add01Icon } from '@hugeicons/core-free-icons'
 import { useMutation } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { Row, RowList } from '../../kit'

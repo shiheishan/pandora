@@ -1,4 +1,4 @@
-import { RefreshIcon, Tick02Icon } from '@hugeicons-pro/core-stroke-rounded'
+import { RefreshIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 import { isApiError } from '../../../core/api'
 import { formatDateTime, formatMoney } from '../../../core/format'

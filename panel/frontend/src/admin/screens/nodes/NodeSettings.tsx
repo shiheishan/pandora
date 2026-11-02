@@ -1,4 +1,4 @@
-import { PencilEdit01Icon } from '@hugeicons-pro/core-stroke-rounded'
+import { PencilEdit01Icon } from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 import { KvList, KvRow, SectionTitle } from '../../kit'
 import { formatBytes } from '../../../core/format'
