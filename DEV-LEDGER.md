@@ -610,3 +610,8 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **没有真连覆盖的（skip 是渲染器按规则不写，已在 `render/matrix_test.go` 登记；两列真连都是 skip 或 -）**：juicity、mkcp、vless-xhttp（reality 之外）、vmess-xhttp、带 CDN 主机名的 grpc、trojan-grpc 带 SNI、anytls-nocert（后台校验不过，本来就不该渲染）；naive 三项在 sing-box 里**这次没跑**（构建不带 cronet，CI 里会跑）；mieru 在 sing-box 没有真连。
 - **这套验证的边界**：客户端信任了本次的自签证书、REALITY 的目的站换成了本地站、`node.example.com` 指到 127.0.0.1，所以「通了」不等于真环境能用；真节点要靠 `livecheck`（HK、JP 已做过，见 V-26）。三类静态列（clash、premium、uri）只核对格式，不算连通。
 - 没有验证：没跑 `--online` 的 CI 口径、没在真实手机或电脑客户端（Clash Verge、sing-box 官方客户端、Shadowrocket 等）里导入订阅看一眼。
+
+### V-39 订阅流量显示 0/0（2026-11-02，用户导入真客户端发现）
+- 根因：套餐「月付100G」的版本 v1 没有流量定义，3 个生效订阅没有流量配额行，响应头 total=0、用量也无处累计。
+- 数据：已给这 3 个订阅各补一行 traffic.bytes cycle 配额（100 GiB，周期 = 订阅创建时刻到当前到期），线上即时生效。**套餐本身仍没有流量定义**，需在后台给「月付100G」设 100 GiB 并发布新版本，新订阅才会自带额度（待用户操作）。
+- 代码：不限量（Total 为 0）时响应头不写 total（`handler/subscribe.go`），加了用例；本地提交、未部署。

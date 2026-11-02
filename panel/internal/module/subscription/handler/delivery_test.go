@@ -439,3 +439,16 @@ func TestSubscribeIPLimit(t *testing.T) {
 		t.Fatalf("第 3 次应被限流: %d", w.Code)
 	}
 }
+
+// 不限量（Total 为 0）不写 total，免得客户端画成「0B / 0B」。
+func TestSubscribeUnlimitedOmitsTotal(t *testing.T) {
+	f := &deliverySvc{pullRes: service.PullResult{
+		Body:        []byte("x"),
+		ContentType: "text/plain; charset=utf-8",
+		Userinfo:    service.Userinfo{Download: 5, Expire: 1700000000},
+	}}
+	w := do(rootEngine(f), http.MethodGet, "/a1b2c3d4e5f6/tok", "")
+	if got := w.Header().Get("Subscription-Userinfo"); got != "upload=0; download=5; expire=1700000000" {
+		t.Fatalf("不限量不该有 total: %q", got)
+	}
+}
