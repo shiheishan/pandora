@@ -602,3 +602,11 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **没验证**：没在浏览器里看后台「新建渠道」里 Coinbase Commerce 的表单；没对 Coinbase 真账号发过请求。
 - 回滚：二进制 `cp -p /root/pandora-predeploy-20261102/pandora.8cfdd455 /opt/pandora/bin/pandora && systemctl restart pandora-worker pandora-serve`；00083 的 Down 只在没有 coinbase / mgate / alipay_f2f 渠道时才放行，目前一个都没有，必要时 `migrate down` 一步即可。旧二进制在新 CHECK 下照常跑（只是放宽）。
 - 本机部署脚本 `~/ai/tmp/deploy-panel.sh`（构建上传核哈希）与 `swap-panel.sh`（备份、替换、重启、复检）；有迁移时按上面步骤手动加 migrate up 与 grants。
+
+### V-38 订阅下发验真客户端（2026-11-02，用户：「订阅下发验真客户端」；只验证，没改代码）
+- 做法：按 `subscription-e2e` skill 在本机 WSL 跑 `run.sh`（go1.26.10，main `74ba60c8` 的代码），官方 mihomo `v1.19.32`（下载包 SHA-256 `8451100836c9…5d10` 核对通过，可执行文件 SHA-256 `3122d100…26a8`）放在 WSL 的 `/root/sube2e-tools/`，结果在 `/root/sube2e/results/`。因为本机 Go 模块缓存里没有 cronet-go，用了 `--no-naive`（skill 允许的口径）。
+- 结果：**退出码 0，没有 FAIL 与 WARN**。夹具 56 个（后台表单形状 51、额外 5），每个渲染成 clash / clash-premium / sing-box / uri 四种；下发给节点的配置文档 56 个，被拒 0 个。按列：mihomo 真连 OK 43 / skip 13；sing-box 校验 OK 41 / skip 12；sing-box 真连 OK 41 / skip 12；uri 静态 OK 47 / skip 9；clash 静态 OK 43 / skip 13；premium 静态 OK 17 / skip 39。
+- **真连通的（真客户端内核连本地 NativeCore）**：vless（tcp、ws、grpc、httpupgrade、h2、REALITY 的 vision / grpc / h2 / multi）、vmess（tcp、ws、grpc、h2、httpupgrade）、trojan（tls、ws、grpc、h2、httpupgrade、REALITY、回落）、shadowsocks（经典与 2022）、hysteria2、tuic、anytls、shadowtls、socks、http；mihomo 额外真连了 mieru。
+- **没有真连覆盖的（skip 是渲染器按规则不写，已在 `render/matrix_test.go` 登记；两列真连都是 skip 或 -）**：juicity、mkcp、vless-xhttp（reality 之外）、vmess-xhttp、带 CDN 主机名的 grpc、trojan-grpc 带 SNI、anytls-nocert（后台校验不过，本来就不该渲染）；naive 三项在 sing-box 里**这次没跑**（构建不带 cronet，CI 里会跑）；mieru 在 sing-box 没有真连。
+- **这套验证的边界**：客户端信任了本次的自签证书、REALITY 的目的站换成了本地站、`node.example.com` 指到 127.0.0.1，所以「通了」不等于真环境能用；真节点要靠 `livecheck`（HK、JP 已做过，见 V-26）。三类静态列（clash、premium、uri）只核对格式，不算连通。
+- 没有验证：没跑 `--online` 的 CI 口径、没在真实手机或电脑客户端（Clash Verge、sing-box 官方客户端、Shadowrocket 等）里导入订阅看一眼。
