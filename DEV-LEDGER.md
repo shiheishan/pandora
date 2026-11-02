@@ -547,3 +547,10 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 原来的总开关 + 分级处置收进「高级：总开关与分级开关」（原生 `details`，预设时收起），节点池覆盖单独收进「高级：按节点池覆盖」，说明里补一句：池的设置不能比全局更严。「修改原因」与保存条保持在外面，保存流程、二次认证、降档确认不变。
 - 验证：新增 4 条预设单测，防御目录与 `admin.test.ts` 共 112 条通过，typecheck、eslint + knip 通过；全量 vitest 4 条失败仍是 Windows 路径拼接那 4 条（与本次无关）。**没有在浏览器里看过实际渲染**（项目规定网页测试用 ego-browser，本轮没接），上线前要走一遍：切档位、展开高级、保存确认框、窄屏。
 - 未部署：线上面板仍是 `049caac3`，前端要随下次面板发布一起上线。
+
+### V-32 面板更新上线：防御设置页预设档位（2026-11-02，用户：「先发布」）
+- 版本：main `c6b96035`（本机 WSL go1.26.10，前端用 `PANDORA_RELEASE=2026.11.02-c6b96035` 构建并嵌入；无迁移，无后端改动），SHA256 `b157153f…`，奥地利 `/root/pandora-deploy-c6b96035/pandora`。
+- 步骤：`pandora-backup.service` 出加密备份 `pandora-postgres-20261102T120202Z.dump.age`；旧件存 `/root/pandora-predeploy-20261102/pandora.049caac3`；原子替换后重启 worker 与 serve（12:02:29 UTC）。
+- 验证：`healthcheck.sh` 重启后 6 秒时报「调度器没有心跳」，约 1 分钟后复检无输出（通过）；9000 / 9001 `/readyz` 均 200；3 个节点 `runtime_status=running`；serve 日志重启后 0 条 error / warn；soak 采样照常，两台节点进程没被重启（运行时长连续）。入口页引用新的前端资源。
+- **没验证**：没有在浏览器里看过「防御档位」卡的实际渲染（切档位、展开高级、保存确认框、窄屏）。
+- 回滚：`cp -p /root/pandora-predeploy-20261102/pandora.049caac3 /opt/pandora/bin/pandora && systemctl restart pandora-worker pandora-serve`（无迁移）。
