@@ -136,7 +136,7 @@ export const dash: MockModule = {
     'GET /v1/dashboard/setup': (ctx) => {
       const items = [
         { key: 'site_name', level: 'required', title: '站点名', state: 'done', hint: '', module: 'system', tab: 'theme' },
-        { key: 'payment', level: 'required', title: '支付渠道', state: 'done', hint: '', module: 'billing', tab: 'providers' },
+        { key: 'payment', level: 'required', title: '支付渠道', state: 'todo', hint: '还没有在线支付渠道（易支付、BTCPay、CoinPayments），用户没法自己付款；线下收款只能管理员手工标记已支付', module: 'billing', tab: 'providers' },
         { key: 'plan', level: 'required', title: '在售套餐', state: 'done', hint: '', module: 'plans', tab: '' },
         { key: 'node', level: 'required', title: '节点', state: 'warn', hint: '有节点但全部离线，用户连不上', module: 'nodes', tab: 'servers' },
         { key: 'mail', level: 'recommended', title: '邮件发信', state: 'todo', hint: '没配 SMTP：注册验证、找回密码、到期提醒的邮件都发不出去', module: 'system', tab: 'notify' },

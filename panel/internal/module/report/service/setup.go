@@ -4,6 +4,7 @@ import (
 	"context"
 
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
+	paymentsvc "github.com/aegispanel/aegis/internal/module/payment/service"
 )
 
 // defaultSiteName 与 settings 的缺省站点名同值（settings 里未导出）；没改过的站点名清单里算没做。
@@ -77,6 +78,10 @@ func (s *Service) SetupChecklist(ctx context.Context) (SetupChecklist, error) {
 	default:
 		usable, enabled := 0, 0
 		for _, p := range providers {
+			// 线下收款是系统自带的人工记账渠道（后台「标记已支付」用），不是给用户付款的渠道，不算
+			if p.Adapter == paymentsvc.AdapterOffline {
+				continue
+			}
 			if p.Enabled {
 				enabled++
 				if p.AcceptingNew && p.HasCredentials {
@@ -90,7 +95,7 @@ func (s *Service) SetupChecklist(ctx context.Context) (SetupChecklist, error) {
 		case enabled > 0:
 			payment.State, payment.Hint = SetupWarn, "有渠道启用了，但没有一个能收新订单（缺密钥，或没开「接受新订单」）"
 		default:
-			payment.State, payment.Hint = SetupTodo, "还没有启用的支付渠道，用户没法付款"
+			payment.State, payment.Hint = SetupTodo, "还没有在线支付渠道（易支付、BTCPay、CoinPayments），用户没法自己付款；线下收款只能管理员手工标记已支付"
 		}
 		add(payment)
 	}

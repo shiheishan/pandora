@@ -59,7 +59,7 @@ func TestSetupChecklistAllDone(t *testing.T) {
 	e.ports.setup = setupFakes{
 		siteName: "星河", siteURL: "https://example.test", mailOK: true, captcha: "turnstile", plans: 2, domains: 1,
 		telegram:  settingssvc.Telegram{Enabled: true, HasToken: true},
-		providers: []paymentsvc.ProviderView{{Enabled: true, AcceptingNew: true, HasCredentials: true}},
+		providers: []paymentsvc.ProviderView{{Adapter: "epay", Enabled: true, AcceptingNew: true, HasCredentials: true}},
 	}
 	e.ports.nodeCounts = nodesvc.ReportNodeCounts{Total: 3, Online: 3}
 	c, err := e.svc.SetupChecklist(context.Background())
@@ -74,11 +74,26 @@ func TestSetupChecklistAllDone(t *testing.T) {
 	}
 }
 
+func TestSetupChecklistOfflineChannelDoesNotCount(t *testing.T) {
+	e := newTestEnv()
+	// 线下收款是系统自带、人工记账用的渠道：只有它时用户仍然没法自己付款
+	e.ports.setup.providers = []paymentsvc.ProviderView{{Adapter: paymentsvc.AdapterOffline, Enabled: true, AcceptingNew: false, HasCredentials: false}}
+	c, _ := e.svc.SetupChecklist(context.Background())
+	if st := setupItem(t, c, "payment").State; st != SetupTodo {
+		t.Errorf("只有线下渠道应是 todo，实际 %s", st)
+	}
+	e.ports.setup.providers = append(e.ports.setup.providers, paymentsvc.ProviderView{Adapter: "epay", Enabled: true, AcceptingNew: true, HasCredentials: true})
+	c, _ = e.svc.SetupChecklist(context.Background())
+	if st := setupItem(t, c, "payment").State; st != SetupDone {
+		t.Errorf("有一个能收新单的在线渠道应是 done，实际 %s", st)
+	}
+}
+
 func TestSetupChecklistPaymentAndNodeNuances(t *testing.T) {
 	e := newTestEnv()
 	e.ports.setup.providers = []paymentsvc.ProviderView{
-		{Enabled: true, AcceptingNew: false, HasCredentials: true},
-		{Enabled: false, AcceptingNew: true, HasCredentials: true},
+		{Adapter: "epay", Enabled: true, AcceptingNew: false, HasCredentials: true},
+		{Adapter: "epay", Enabled: false, AcceptingNew: true, HasCredentials: true},
 	}
 	e.ports.nodeCounts = nodesvc.ReportNodeCounts{Total: 2, Online: 0}
 	c, _ := e.svc.SetupChecklist(context.Background())
