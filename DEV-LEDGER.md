@@ -568,3 +568,12 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 前端：新模块「上线清单」（工作台分组，`screens/setup/`），按三档分组、每项带状态点、原因和「去设置」链接；仪表盘顶部加一行 `SetupHint`；dev 假后端、smoke 表、页面帮助同步。
 - 验证：report 与 app 包 Go 测试通过（新增 5 条服务用例、1 条路由形状用例），golangci-lint 0 issues；前端 `src/admin` 47 个测试文件 867 条通过，typecheck、eslint + knip 通过，新增假后端用例 2 条。**没有在浏览器里看过页面**，**没有对线上真实数据跑过**（线上设置表只配了订阅路径前缀，预计会列出不少「还没配」）。
 - 未部署：线上仍是 `c6b96035`；这条要后端发布才有，前端单独上不了。
+
+### V-35 面板更新上线：导航重排 + 上线清单（2026-11-02，用户：「发布并检查」）
+- 版本：main `ae5b38c5`（含 V-33 导航重排、V-34 上线清单、清单里主域名降为可选的修正；本机 WSL go1.26.10，前端 `PANDORA_RELEASE=2026.11.02-ae5b38c5`；无迁移），SHA256 `20452d95…`。构建上传与替换整套脚本在本机 `~/ai/tmp/deploy-panel.sh <提交号>`（含哈希核对）。
+- 步骤：两次上线（先 `c481f61a`，核对真实数据时发现主域名误标成「建议」，修后又上 `ae5b38c5`），每次都先 `pandora-backup.service` 出加密备份（`…T125012Z`、`…T125720Z`），旧件存 `/root/pandora-predeploy-20261102/pandora.c6b96035`、`pandora.c481f61a`，原子替换后重启 worker 与 serve。
+- 验证：`healthcheck.sh` 重启后 70 秒复检通过；9000 / 9001 `/readyz` 均 200；新接口 `/v1/dashboard/setup` 未带令牌回 401（鉴权在）；3 个节点 running；serve、worker 日志 0 条 error / warn。
+- **真实数据核对（没有用管理员令牌调接口，是按库里的事实推出清单应有的样子）**：站点名未设（库里没有 `site.name`，等于缺省 Pandora）→ 必做「还没配」；支付渠道只有一个 `offline`，启用但 `accepting_new=false` → 必做「要处理」；在售套餐 1 个 → 已配好；活跃节点 3 个且都在线 → 已配好；邮件没配 → 建议「还没配」；订阅域名 0 个 → 建议「还没配」；备份目录有最近一份，没配异地 → 建议「要处理」；Telegram、注册人机验证没开 → 可选；主域名没填（回落配置值）→ 可选。预期进度「必做和建议共 7 项，已配好 2 项」。
+- **没验证**：没在浏览器里看到真实页面；没拿管理员令牌调过新接口，上面的清单是推出来的，不是接口返回值。
+- 对 soak 的影响：面板进程因上线重启过两次（12:02、12:50、12:57 UTC 共三次含 c6b96035 那次），面板 RSS 曲线从这里重新起算；两台节点进程没动。
+- 回滚：`cp -p /root/pandora-predeploy-20261102/pandora.c481f61a /opt/pandora/bin/pandora && systemctl restart pandora-worker pandora-serve`（无迁移，不必回退库）。
