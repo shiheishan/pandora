@@ -68,7 +68,8 @@ jobs:
           # 配置校验要在线拉 JSON schema，偶发超时会把整个 lint 判红；配置写错 golangci-lint run 本身也会报错
           verify: false
           working-directory: panel
-          args: ./internal/pkg/... ./internal/app/... ./internal/module/... ./cmd/pandora/... ./db/...
+          # 配置里的 5m 在冷缓存时不够（11-02 实测「0 issues」后仍超时判红）；命令行参数优先于配置
+          args: --timeout=15m ./internal/pkg/... ./internal/app/... ./internal/module/... ./cmd/pandora/... ./db/...
       # 从 cmd/pandora 与 tools/ 下的各个 main 出发，只剩测试在调的函数也算死代码；误报写进 panel/.deadcode-ignore
       - name: Dead code
         working-directory: .

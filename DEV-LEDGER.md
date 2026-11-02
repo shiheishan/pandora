@@ -484,3 +484,10 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **操作失误（需要知道）**：撤销临时管理员时写了一条 `runuser -u pandora -- env $(… secrets.env | xargs) pandora admin revoke …`，这会把 `secrets.env` 里的值放进那个进程的命令行参数，运行期间（不到一秒）同机 `ps` 可见；没有输出到会话或文件。面板机只有 root 与服务账号登录，风险低，但违反了「口令不出现在命令行参数」的规矩。是否轮换这些密钥由用户定。
 - **回滚**：日本 L4 → 后台「节点防御 › 分组覆盖」把日本池 L4 调回仅观察，或把全局 L4 调回仅观察（香港有覆盖，不受影响）；更彻底按上面演练过的第 3、4 步。
 - **没验证**：没有构造能触发 L4 的来源（没有内核助手时端口扫描只看得到本机监听端口，爆破要求无成功认证，国内机房来源要国内机器），所以"L4 真的会丢弃坏来源"只有单测证据；日本、香港都没有真实用户，误伤真实用户的证明力仍然有限；L5、内核层没动。
+
+### V-27 main 统一与 CI 恢复（2026-11-02）
+- **分支**：`main` 已整体替换为原 `dev/xboard-parity` 的内容，作为唯一工作分支；旧的 8 月 `main` 归档为标签 `archive/main-2026-08`；远端与本地的 `dev/xboard-parity`、本地 `dev/admin-reveal-link`、`claude/pensive-knuth-276a4a` 都已删除。历史改写对照见维护者本机资产库。
+- **lint 与跨平台 vet**（`5ad11f96`）：panel 34 处、pdnd 1 处 lint 问题清零，pdnd 跨平台 vet（darwin、freebsd、linux/386、linux/arm）恢复。gosec G115 全部是已先夹过范围的转换，逐处 nolint 写明上界，不改行为；删了两处死代码（`certFields`、`userDefenseRecentRules`）；handler 测试不再 import repo（service 导出别名 `DefenseServerView`）；`fwhelper` 的 `Unshare`/`Setns` 抽到 `netns_linux_test.go`。
+- **依赖**（`3a340519`）：合入 dependabot #1-#5、#7、#8（x/net 0.62、decimal 1.6、grpc 1.85、yaml/v3 3.0.6、go-proxyproto 0.16、lego 5.6），go 指令仍 1.26.10；关掉 #6（sing-shadowsocks 0.2.9，Mihomo 互通失败）与 #9（sing 0.9.6，破坏性改动），sagernet 系列照 10-21 的决定继续钉版本。lego 5.6 后对齐门 21 家 DNS 托管商一致。
+- **缺陷修复**（`dc6a1b03`）：用户组里有已注销账号时删不掉组——组内人数不再算已注销账号，删组时同一事务解绑（`TestPGDeleteGroupWithDeletedMember`，两处变异验证）。线上的临时组 `tmpjptest` 要等面板升级到含这个修复的版本后才能删。
+- **CI 现状**（main `dc6a1b03`）：通过——Go 漏洞报告、订阅 E2E、panel PG 全量测试（-race）、节点通道 E2E、新二进制 E2E、Linux/ARM64 race、互通（H3、Xray、AnyTLS、Mihomo）、发布构建与清单、协议对齐。失败——所有要 `npm ci` 的 job（前端冒烟、前端 lint/构建/嵌入、pdnd lint、frontend schemas）：仓库没配 `HUGEICONS_NPM_TOKEN`（Hugeicons Pro 私有包令牌），只能由维护者在 GitHub 仓库 secrets 里配；发版另需 `PDND_SIGNING_KEY`。panel lint 本身 0 issues 但冷缓存下超过配置的 5 分钟超时，已在 workflow 参数里加 `--timeout=15m`。
