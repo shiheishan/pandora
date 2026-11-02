@@ -615,3 +615,4 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 根因：套餐「月付100G」的版本 v1 没有流量定义，3 个生效订阅没有流量配额行，响应头 total=0、用量也无处累计。
 - 数据：已给这 3 个订阅各补一行 traffic.bytes cycle 配额（100 GiB，周期 = 订阅创建时刻到当前到期），线上即时生效。**套餐本身仍没有流量定义**，需在后台给「月付100G」设 100 GiB 并发布新版本，新订阅才会自带额度（待用户操作）。
 - 代码：不限量（Total 为 0）时响应头不写 total（`handler/subscribe.go`），加了用例；本地提交、未部署。
+- 2026-11-02 已部署 e7b58edb（无迁移；库已备份；healthcheck、readyz 9000/9001 通过，3 节点 running）。未用真实订阅链接复核响应头，靠单测。
