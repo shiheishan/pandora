@@ -510,3 +510,4 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 验证：两个 `/readyz` 200，`healthcheck.sh` 通过，重启后 serve / worker 日志 0 条 error / warn，香港、日本 1 分钟内心跳恢复。
 - 用户组修复线上生效：临时组 `tmpjptest` 人数从 1（注销账号）变 0。但仍删不掉：**已归档的临时套餐可见范围还指着它，而归档套餐不能编辑**（409「已归档套餐不能编辑」+「还有套餐按这个分组控制可见性」），又一个死循环。节点池有先例（用户 10-16 定：归档套餐的绑定不挡删池，删池时一并释放）；用户组要不要照办待用户定，组已停用、无成员，留着无害。
 - 回滚：`cp -p /root/pandora-predeploy-20261102/pandora.2026.11.01-654c7ff5 /opt/pandora/bin/pandora && systemctl restart pandora-worker pandora-serve`（无迁移，不必回退库）。
+- **11-02 续：归档套餐不再挡删用户组（用户：「照节点池改」），已上线 `049caac3`**。组的套餐引用只算草稿与在售；删组时 catalog `ReleaseArchivedGroupVisibility` 在同一事务里放掉归档套餐的可见引用，审计带 `released_archived_plans`。上线同 V-29 流程（备份 `pandora-postgres-20261102T053022Z.dump.age` 校验通过、无迁移、旧件 `/root/pandora-predeploy-20261102/pandora.c7206de5`），healthcheck 通过、重启后 0 条 error/warn、两台节点心跳正常。临时组 `tmpjptest` 已经后台接口删除，审计 `user_group.deleted {"released_archived_plans": 1}`。V-26 的临时测试产物至此全部清理完。
