@@ -57,13 +57,13 @@ func (s *Service) SetupChecklist(ctx context.Context) (SetupChecklist, error) {
 	}
 
 	// 必做 -----------------------------------------------------------------
-	siteName := SetupItem{Key: "site_name", Level: SetupRequired, Title: "站点名", Module: "system", Tab: "theme"}
+	siteName := SetupItem{Key: "site_name", Level: SetupOptional, Title: "站点名", Module: "system", Tab: "theme"}
 	site, siteErr := s.deps.Settings.Site(ctx)
 	switch {
 	case siteErr != nil:
 		add(unknown(siteName))
 	case site.Name == "" || site.Name == defaultSiteName:
-		siteName.State, siteName.Hint = SetupTodo, "还是默认的「"+defaultSiteName+"」，用户端和邮件里会显示它，先改成你自己的名字"
+		siteName.State, siteName.Hint = SetupTodo, "现在是默认的「"+defaultSiteName+"」，用户端标题和邮件里会显示它；想用自己的品牌名就在这里改，留着也能运营"
 		add(siteName)
 	default:
 		siteName.State = SetupDone

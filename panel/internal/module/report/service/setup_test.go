@@ -37,8 +37,8 @@ func TestSetupChecklistFreshInstall(t *testing.T) {
 		}
 	}
 	// 默认站点名也算没做；可选项不计入总数
-	if c.Done != 0 || c.Total != 7 {
-		t.Fatalf("Done/Total = %d/%d，期望 0/7", c.Done, c.Total)
+	if c.Done != 0 || c.Total != 6 {
+		t.Fatalf("Done/Total = %d/%d，期望 0/6", c.Done, c.Total)
 	}
 	for _, it := range c.Items {
 		if it.Level == SetupRequired && it.Hint == "" {
