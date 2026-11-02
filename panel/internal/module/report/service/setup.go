@@ -136,17 +136,6 @@ func (s *Service) SetupChecklist(ctx context.Context) (SetupChecklist, error) {
 		add(mail)
 	}
 
-	siteURL := SetupItem{Key: "site_url", Level: SetupRecommended, Title: "主域名", Module: "system", Tab: "theme"}
-	if siteErr != nil {
-		add(unknown(siteURL))
-	} else if site.URL == "" {
-		siteURL.State, siteURL.Hint = SetupTodo, "没填：邮件里的链接、Telegram 回调会用访问时的地址，容易不对"
-		add(siteURL)
-	} else {
-		siteURL.State = SetupDone
-		add(siteURL)
-	}
-
 	domain := SetupItem{Key: "sub_domain", Level: SetupRecommended, Title: "订阅域名", Module: "nodes", Tab: "subscription"}
 	if cfg, err := s.deps.Subscriptions.AdminDomainConfig(ctx); err != nil {
 		add(unknown(domain))
@@ -184,6 +173,17 @@ func (s *Service) SetupChecklist(ctx context.Context) (SetupChecklist, error) {
 	add(backup)
 
 	// 可选 -----------------------------------------------------------------
+	siteURL := SetupItem{Key: "site_url", Level: SetupOptional, Title: "主域名", Module: "system", Tab: "theme"}
+	if siteErr != nil {
+		add(unknown(siteURL))
+	} else if site.URL == "" {
+		siteURL.State, siteURL.Hint = SetupTodo, "没在后台填：现在用配置文件里的 public_base_url，不影响使用；以后换域名时在这里填，旧域名 30 天内仍认"
+		add(siteURL)
+	} else {
+		siteURL.State = SetupDone
+		add(siteURL)
+	}
+
 	tg := SetupItem{Key: "telegram", Level: SetupOptional, Title: "Telegram 通知", Module: "system", Tab: "notify"}
 	if t, err := s.deps.Settings.Telegram(ctx); err != nil {
 		add(unknown(tg))
