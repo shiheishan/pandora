@@ -594,3 +594,11 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **没验证**：没对 Coinbase 沙箱或真账号发过请求；响应字段（hosted_url、pricing.local、timeline[].status）与 Webhook 事件结构是照 Xboard 插件和公开文档写的。**没在浏览器里看过表单**。迁移 00083 还没在线上跑。
 - 易支付的支付方式只收 alipay、wxpay（`EpayMethods`），所以「兼容易支付接口的 USDT 网关」目前接不进来，要接得先放开 EPay 的方式白名单。
 - **V-36 续（用户：「xboard 实现的易支付里面包含微信和支付宝了，你仔细验证」）**：新增 `payment/service/epay_methods_pg_test.go`，用**真的易支付适配器**（不是替身）走完 建渠道（支付宝 + 微信，默认支付宝）→ 用户选方式下单 → 收银台地址（`type`、`pid`、`money`、`out_trade_no`、签名能被同一把密钥验过、地址里没有商户密钥）→ 渠道回调（签名伪造、金额被改、交易关闭都不入账；真回调入账、`payments.method` 记下用户选的方式、回纯文本 `success`；重发同一条不重复入账）支付宝与微信各一遍；另测没选方式取默认、选渠道没开的方式（qqpay）被拒、门户可选方式正好是支付宝与微信。把适配器的 `method` 临时改成固定 alipay，微信那一遍变红，改回后通过（证明测试真的在测）。前端门户的付款方式选择与「支付宝 / 微信支付」叫法也核过。**没验证**：没有真实易支付网关与商户号，没发过真实支付；易支付 `type=wxpay` 是彩虹易支付的通行写法，具体站点若用别的写法（如 `wechat`）要在后台改方式白名单（目前只放行 alipay、wxpay）。
+
+### V-37 面板更新上线：Coinbase 渠道 + 迁移 00083（2026-11-02，用户：「先把现在的改动上线」）
+- 版本：main `b6b25b8d`（含 V-36 Coinbase Commerce、易支付两种方式端到端用例；本机 WSL go1.26.10，前端 `PANDORA_RELEASE=2026.11.02-b6b25b8d`），SHA256 `ad5d8622…`。
+- 步骤：`pandora-backup.service` 出加密备份 `…T142027Z`；二进制先放 `/opt/pandora/bin/pandora.new`（**不能放 /root：迁移以 pandora 用户跑，读不到 /root**），`systemd-run --uid=pandora … migrate status` 确认只有 00083 待执行 → `migrate up` → `/opt/pandora/deploy/bootstrap.sh grants`（手工迁移后必跑）；旧件存 `/root/pandora-predeploy-20261102/pandora.8cfdd455`；原子替换后重启 worker 与 serve（14:21:49 UTC）。
+- 验证：迁移后库里 `payment_providers_adapter_check` 为 7 种类型；healthcheck 通过；readyz 均 200；新接口无令牌 401；3 个节点 running；serve、worker 日志 0 error / warn；线上渠道仍只有内置线下收款（没建任何在线渠道，所以没有真实支付动过）。
+- **没验证**：没在浏览器里看后台「新建渠道」里 Coinbase Commerce 的表单；没对 Coinbase 真账号发过请求。
+- 回滚：二进制 `cp -p /root/pandora-predeploy-20261102/pandora.8cfdd455 /opt/pandora/bin/pandora && systemctl restart pandora-worker pandora-serve`；00083 的 Down 只在没有 coinbase / mgate / alipay_f2f 渠道时才放行，目前一个都没有，必要时 `migrate down` 一步即可。旧二进制在新 CHECK 下照常跑（只是放宽）。
+- 本机部署脚本 `~/ai/tmp/deploy-panel.sh`（构建上传核哈希）与 `swap-panel.sh`（备份、替换、重启、复检）；有迁移时按上面步骤手动加 migrate up 与 grants。
