@@ -497,3 +497,9 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 私钥：GitHub environment `release-signing` 的 secret `PDND_SIGNING_KEY`（11-02 写入；环境只允许 `v*` 标签部署，免费版私有仓库不支持审批人）；维护者本机副本在被忽略的 `ops-local/pdnd-signing/`。
 - 验证：新私钥签测试清单、`signmanifest -verify` 用内置公钥核对通过；改一个字节被拒（signature_invalid）；`pdnd/upgrade`、`release/signmanifest` 测试通过。
 - **对现网节点的影响**：香港、日本现在跑的是本机构建（`buildSerial=0`，日志「本机不支持在线升级」），本来就不走在线升级，换钥匙不影响它们运行。要让节点能在后台一键升级，需要先用含新公钥的**正式发布包**（在 main 上打 `v*` 标签，release.yml 构建并签名）把节点装一次；之后的升级才会用新钥匙验签。
+- **11-02 续：改为面板机自己签名、后台一键升级（用户：「让他们自己面板处理，不经手其他地方，秘钥存面板」）**。不走 GitHub Release（发版要构建前端，缺 Hugeicons 令牌；用户不要 Hugeicons）。
+  - 面板机：私钥 `/etc/pandora/pdnd-signing.key`（root 0600）；签名工具 `/opt/pandora/bin/pdnd-signmanifest`（本机 go1.26.10 编的 `release/signmanifest`）；一键脚本 `/usr/local/sbin/pdnd-sign-dist`（给 `/opt/pandora/pdnd-dist/pdnd-manifest.json` 签名并用内置公钥核对）。
+  - 第一版可在线升级的节点端：`2026.11.02-f8a1fa6a`，serial 1793595266（提交时间），amd64 `9e22d13e…`、arm64 `40506509…`，按 `build-release.sh` 同参数编。分发目录旧件备份 `/opt/pandora/pdnd-dist.bak-20261102-3a1b0ce1`。
+  - 香港、日本经 Komari 手动装了一次（旧件 `pandora-native.bak-20261102-3a1b0ce1`），端口不变、会话与防御开关正常、不再报「不支持在线升级」；后台服务器 DTO 两台都是 `upgrade.reason = up_to_date`。
+  - **以后升级节点**：本机按同参数编新版本（新提交 → 新 serial）→ 传到面板机替换 `/opt/pandora/pdnd-dist/` 的两个二进制与清单 → 跑 `pdnd-sign-dist` → 后台「服务器」勾选、点在线升级。
+  - 回滚：节点 `cp -p /usr/local/bin/pandora-native.bak-20261102-3a1b0ce1 /usr/local/bin/pandora-native && systemctl restart pandora-native`；分发目录换回 `.bak-20261102-3a1b0ce1`。
