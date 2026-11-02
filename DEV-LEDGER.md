@@ -511,3 +511,32 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 用户组修复线上生效：临时组 `tmpjptest` 人数从 1（注销账号）变 0。但仍删不掉：**已归档的临时套餐可见范围还指着它，而归档套餐不能编辑**（409「已归档套餐不能编辑」+「还有套餐按这个分组控制可见性」），又一个死循环。节点池有先例（用户 10-16 定：归档套餐的绑定不挡删池，删池时一并释放）；用户组要不要照办待用户定，组已停用、无成员，留着无害。
 - 回滚：`cp -p /root/pandora-predeploy-20261102/pandora.2026.11.01-654c7ff5 /opt/pandora/bin/pandora && systemctl restart pandora-worker pandora-serve`（无迁移，不必回退库）。
 - **11-02 续：归档套餐不再挡删用户组（用户：「照节点池改」），已上线 `049caac3`**。组的套餐引用只算草稿与在售；删组时 catalog `ReleaseArchivedGroupVisibility` 在同一事务里放掉归档套餐的可见引用，审计带 `released_archived_plans`。上线同 V-29 流程（备份 `pandora-postgres-20261102T053022Z.dump.age` 校验通过、无迁移、旧件 `/root/pandora-predeploy-20261102/pandora.c7206de5`），healthcheck 通过、重启后 0 条 error/warn、两台节点心跳正常。临时组 `tmpjptest` 已经后台接口删除，审计 `user_group.deleted {"released_archived_plans": 1}`。V-26 的临时测试产物至此全部清理完。
+
+### V-30 P8 收尾：图标换免费包、DEF-804 基准与 soak、DEF-803/805 核对（2026-11-02，用户：「5 个一起弄」；真扫描器验证用户留到最后自己测）
+- **前端图标**（第 5 项）：`@hugeicons-pro/core-stroke-rounded` 换成公开的 `@hugeicons/core-free-icons` 4.4.0（`17dd89b3`）。用到的 58 个图标在免费包里同名都有，只改导入路径；三个工作流删掉私有源 `npm.collectui.pro` 与 `HUGEICONS_NPM_TOKEN`。本机 typecheck、lint（eslint + knip）、build 通过；vitest 1871/1875，失败的 4 条都是 `tests/mock-portal-wording.test.ts` 在 Windows 上把路径拼成 `C:\C:\…`，与本次无关，以 Linux CI 为准。
+- **DEF-804 热路径与内存基准**（本机 WSL，go1.26.10，i7-13700K 24 线程，各 3 轮）：
+
+  | 项 | 结果 |
+  |---|---|
+  | 规则表查询 `Set.Lookup`（1259 条 = 线上实际 / 10 万条），命中 | 约 1.0 ns/op，0 分配（两档一样） |
+  | 同上，未命中 | 1.3–1.7 ns/op，0 分配 |
+  | 规则表内存（10 万条，九成 /32 一成 /24） | 每条约 75 字节（约 7 MiB / 10 万条） |
+  | 新来源握手（地址数为表容量 4 倍，含新建与表满淘汰） | 约 165 ns/op，1 次分配 240 B |
+  | 认证失败信号（同上轮换来源） | 约 550 ns/op，0 次分配（摊销的表增长约 250 B/op） |
+  | 已认证来源握手（既有基准，24 线程并行、同一来源） | 约 180 ns/op，0 分配 |
+  | 来源表满载（缺省上限 65536 个来源） | 堆约 20 MiB，每来源约 320 字节 |
+
+  新文件 `nodeapi/defrules/matcher_bench_test.go`、`pdnd/kernel/defense_perf_test.go`；两个内存测试带宽松上界（每条规则 ≤256 B、来源表满载 ≤64 MiB）防退化，`-short` 跳过。结论：防御层每条新连接的开销在亚微秒级，与 TLS 握手（毫秒级）相比可忽略；满载内存 20 MiB + 规则表个位数 MiB，节点现网 RSS 约 40 MB。
+- **DEF-804 soak（进行中）**：奥地利 `/root/pandora-soak/sample.sh`，cron 每 10 分钟经 Komari 只读采香港、日本 `pandora-native` 的 RSS / 线程 / fd / 运行时长，以及面板 serve / worker 的 RSS / 线程 / fd，写 `/root/pandora-soak/soak.log`；到 2026-11-05 11:00 UTC 满 72 小时自动删掉 cron。起点（10:47 UTC）：香港 RSS 40.2 MB、7 线程、7 fd；日本 38.9 MB、7 线程、9 fd；serve 47 MB、worker 122 MB。**72 小时后看曲线才能判「无泄漏」**，判定口径：RSS 不单调增长、fd 与线程不随时间增长、期间进程没重启（uptime 连续）。
+- **DEF-803 门禁对照**（features.json 三步）：
+  1. 两台节点 enforce 下 livecheck 通过 —— 已满足：香港 L2+L3（V-26 阶段 2）、日本 L2+L3+L4（阶段 3 续），每级一轮全 `ok:true`。
+  2. 字节对账一致 —— 已满足：下行逐字节相等；上行 ±24 字节已证明是跨上报窗口（两轮合计相等），AnyTLS 少的 24/48 字节是目标地址头（10-30 已记）。
+  3. 回滚演练 —— 已满足：日本做过本机 `off` 与换回旧二进制两种，都在 1 秒内恢复。
+  - **与方案不一致、`passes` 仍保持 false 的理由**：方案要求「每台先 monitor 一周」，香港 monitor 约半天就开了 enforce，日本几乎没有 monitor 期；两台都没有真实用户，"不误伤真实用户"只有测试账号证据；构造攻击来源验证 L2 降级、L3 拖延、L4 丢弃这一块用户决定留到最后亲自测。
+- **DEF-805 阻断项现状**（V-20 的五条）：
+  1. 放行名单 8192 截断 —— 已修（V-17）。
+  2. **共享 NAT 整 IP 免限可被借道 —— 仍未处理**。审计原话「在量化前 L4 只能 monitor」，而日本池现在 L4=enforce（用户 11-02 授权"日本L4"）。日本无真实用户、免限只放过攻击者不会误伤用户，风险方向是「可能漏拦」不是「误封」；但这条审计意见与线上状态不一致，需要用户知情。
+  3. DEF-803 真实灰度 —— 大部分已做（见上），缺真实用户与构造攻击。
+  4. root 助手与 nft 只在 WSL 验证 —— 仍未处理：两台节点都没装内核层（canary P7 刻意不装）。
+  5. 已知 flaky —— 已找到根因并修（`93a12a29`，`inNetns` 线程复用）；`-race -short` 历史失败没有再复现记录，按已修看待，待 CI 多跑几轮确认。
+  - `features.json` 里 DEF-805 仍 `false`：第 2、4 条没解决之前，审计结论「不可上线」不变。
