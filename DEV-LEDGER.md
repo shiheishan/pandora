@@ -1,5 +1,7 @@
 # Pandora 二次开发账本（接手者先读这个）
 
+> 文中 `<AT-PANEL>`、`<HK-NODE>`、`<JP-NODE>` 是线上机器的别名（仓库公开，不写真实地址）；真实值在维护者本机 `ops-local/assets/servers.md`。
+
 > 仓库：/root/projects/pandora（git）｜分支 dev/admin-reveal-link｜基线 d63fc66 = 官方 v2026.10.23
 > 项目台账：/root/.hermes/opsbrain/projects/项目-Pandora面板.md｜运维 skill：pandora-panel-ops
 > 角色约定：Claude Code/其他智能体唯一写代码；Hermes 监督并独立验收。进度只认真实源码变化+测试+复验。
