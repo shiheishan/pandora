@@ -168,6 +168,10 @@ func (s *Service) DeleteGroup(ctx context.Context, id uuid.UUID) error {
 		if err := s.ensureGroupUnused(ctx, id); err != nil {
 			return err
 		}
+		// 已注销账号不算组内用户，也不能再改组（AssignGroup 回 409），删组时在同一事务里解绑。
+		if _, err := s.repo.DetachDeletedFromGroup(ctx, id); err != nil {
+			return err
+		}
 		ok, err = s.repo.DeleteGroup(ctx, id)
 		if err != nil {
 			return err
