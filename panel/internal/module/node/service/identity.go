@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"net/url"
 	"time"
 
 	"github.com/google/uuid"
@@ -24,6 +25,8 @@ type InstallTarget struct {
 type enrollState struct {
 	ca      *CA
 	install InstallTarget
+	// comm 返回后台存的通信域名（scheme://host[:port]，空 = 没设，用 install 里的配置值）
+	comm func(ctx context.Context) string
 }
 
 // server_identities.status 的取值。
@@ -214,4 +217,23 @@ func (s *Service) tombstone(serverID uuid.UUID, reason string) {
 	if s.sessions != nil {
 		s.sessions.Tombstone(serverID, reason)
 	}
+}
+
+// UseCommURL 接上后台设的通信域名（启动装配时调用，不并发安全）：设了以后新签的安装命令用它下载脚本、连 gRPC，
+// gRPC 服务端证书的 SAN 也带上它（grpc 包的 ExtraHosts）；没设沿用配置的 public_base_url 与 grpc.node.public_host。
+func (s *Service) UseCommURL(get func(ctx context.Context) string) { s.enroll.comm = get }
+
+// installTarget 是现在签安装命令该用的地址：后台设了通信域名就用它（下载地址 = 它，gRPC 主机 = 它的主机名，端口不变）。
+func (s *Service) installTarget(ctx context.Context) InstallTarget {
+	t := s.enroll.install
+	if s.enroll.comm == nil {
+		return t
+	}
+	u, err := url.Parse(s.enroll.comm(ctx))
+	if err != nil || u.Hostname() == "" {
+		return t
+	}
+	t.BaseURL = u.Scheme + "://" + u.Host
+	t.Host = u.Hostname()
+	return t
 }

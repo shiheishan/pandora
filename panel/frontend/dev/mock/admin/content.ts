@@ -527,6 +527,8 @@ let siteAllowIndexing = false
 // 保存前的连通核对假后端发不了真请求：主机名以 .invalid 结尾的一律当「打不开本面板」，页面上能走到 422 那一支
 const SITE_URL_FALLBACK = 'https://panel.example.test'
 let siteURL = ''
+let nodeURL = ''
+const domainsView = () => ({ node: { url: nodeURL || SITE_URL_FALLBACK, stored: nodeURL, fallback: SITE_URL_FALLBACK } })
 const SITE_URL_FORMAT = '请填写完整的地址，如 https://panel.example.com，不带路径和查询串'
 const normalizeSiteURL = (raw: string): { url: string } | { error: string } => {
   const v = raw.trim()
@@ -706,6 +708,21 @@ export const content: MockModule = {
         savedSlots.set(key, { content: clean, enabled: body.enabled === true, updated_at: stamp() })
         return { status: 200, body: { saved: true, dropped } }
       })
+    },
+
+    'GET /v1/settings/domains': (ctx) => {
+      ctx.send(200, domainsView())
+    },
+    'POST /v1/settings/domains': async (ctx) => {
+      if (!ctx.requireReauth()) return
+      const decoded = await decode(ctx, { node_url: 'string' })
+      if (!decoded.ok) return reply(ctx, decoded.result)
+      const raw = typeof decoded.body.node_url === 'string' ? decoded.body.node_url.trim() : undefined
+      if (raw !== undefined) {
+        if (raw !== '' && !/^https:\/\/[a-z0-9.-]+(:\d+)?\/?$/i.test(raw)) return invalid({ url: '请填写完整的地址，如 https://panel.example.com，不带路径和查询串' })
+        nodeURL = raw.replace(/\/$/, '').toLowerCase()
+      }
+      ctx.send(200, domainsView())
     },
 
     'GET /v1/settings/site': (ctx) => {

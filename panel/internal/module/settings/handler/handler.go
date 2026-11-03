@@ -15,6 +15,10 @@ type Settings interface {
 	SetSite(ctx context.Context, u service.SiteUpdate) error
 	// SiteURLFallback 是配置的 public_base_url：主域名一栏留空时用它
 	SiteURLFallback() string
+	// 通信域名（节点连面板的域名）：NodeURL 是生效值，NodeURLStored 是后台存的（空 = 用配置值）
+	NodeURL(ctx context.Context) string
+	NodeURLStored(ctx context.Context) string
+	SetNodeURL(ctx context.Context, raw string) error
 	RegistrationPolicy(ctx context.Context) (service.Registration, error)
 	MailConfigured(ctx context.Context) (bool, error)
 	Switches(ctx context.Context) ([]service.Switch, error)
@@ -60,6 +64,8 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/login-config", h.loginConfig)
 	v1.GET("/settings/site", k.RequireAuth, h.getSite)
 	v1.POST("/settings/site", k.RequireAuth, k.RecentReauth, h.setSite)
+	v1.GET("/settings/domains", k.RequireAuth, h.getDomains)
+	v1.POST("/settings/domains", k.RequireAuth, k.RecentReauth, h.setDomains)
 	v1.GET("/switches", k.RequireAuth, h.listSwitches)
 	v1.POST("/switches/:code", k.RequireAuth, k.RecentReauth, h.setSwitch)
 	v1.GET("/settings/signup", k.RequireAuth, h.getSignup)

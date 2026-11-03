@@ -43,3 +43,9 @@ paths:
 - 写：沿用 `POST /v1/settings/site`（RecentReauth）。新值非空且与存的不同时，事务外先经 `internal/pkg/safehttp`（生产拦内网与回环）GET `<新地址>/v1/site-config`：5 秒、不跟随跳转、200 + `application/json` + 带 `registration_mode`，不过回 422 `fields.url`「这个地址打不开本面板」；清空不核对。改动另写审计 `site.url_changed`（新旧值与生效值，域名不是秘密），同时把改之前的生效值写进 `site.url_previous`、把「认到什么时候」（改时 + 30 天，`siteURLPreviousFor`）写进 `site.url_previous_until`；过期或缺期限的旧值不进别名（旧域名停续后可能被别人注册）。
 - 读：进程内快照，本进程提交后（`tx.AfterCommit`）立即失效，worker 等别的进程最多晚 30 秒（`siteURLTTL`）；读库失败回落配置值并 Warn，不缓存失败。用 `testkit.TxCtx` 的用例提交钩子不跑，改值之前别先读 `SiteURL`。
 - nginx、面板证书、节点连面板的地址（`node_channel.go`、`UsePdndDist`）只看配置的 `public_base_url`，不跟主域名走；`grep -rn PublicBaseURL panel/internal` 只该剩 config、`wire.go` 的 `UseSiteURLConfig`、这两处与测试。运维顺序见 `panel/deploy/RUNBOOK.md` 第 15 章。
+
+## 域名分工（2026-11-03，用户定：官网不走通信，通信不能开官网，订阅只给订阅用）
+- 三类域名：官网（`site.url`，用户端与后台）、订阅（订阅域名分组，`subscription` 模块，没登记就沿用官网域名；配置的私有 DoH 域名也算订阅类）、通信（`domain.node`，节点一键安装 `/pdnd/` 与节点 gRPC 的连接地址；空 = 配置的 `public_base_url`）。三类缺省都是安装时的那一个域名，分工不起作用。
+- 强制在应用层：`internal/pkg/domainrole` 按路径把请求分成官网 / 订阅（`/<12 位十六进制>/<令牌>[/dns-query|/e]`、`/v1/sub-probe`）/ 通信（`/pdnd/…`），主机属于某一类却不属于请求要的那一类 → 回与「路径不存在」同形的 404；主机不属于任何一类（回环、IP、DoH 转发机）放行，`/healthz`、`/readyz` 不管。两个引擎（public、admin）都挂（`serve.go` 的 `roles`），主机表是 `internal/app/domain_roles.go` 的进程内快照 5 秒，数据来自 `settings.SiteURLAliases`、`settings.NodeURL`、`subscription.DomainBaseURLs`。
+- 通信域名：`settings/service/node_domain.go`（`NodeURL` 生效值、`NodeURLStored` 存的值、`SetNodeURL`，格式规则同主域名但不做连通核对——它不该回应官网接口；写审计 `domain.node_changed`，快照 30 秒、本进程写后立即失效）；`GET/POST /v1/settings/domains`（写要重认证）。设了以后新签的安装命令用它（`node/service` 的 `installTarget`：下载地址 = 它，gRPC 主机 = 它的主机名），gRPC 服务端证书的 SAN 带上它（`grpc.Options.ExtraHosts`，握手时发现主机列表变了就重签）；没设仍用配置值。已装好的节点按安装时写的地址连，不受影响。
+- nginx：官网与订阅域名早有；通信域名另有 `PANDORA_NODE_DOMAINS`（`render-nginx.sh`，只放行 `/pdnd/` 三个 GET 路径，证书 `/etc/pandora/tls/node/<域名>/`）。把域名真的分开要三步：DNS 指到本机、配证书、在 deploy.env 登记并重渲染 nginx，再到后台填。分工只在应用层拦错域名，不替代这三步。

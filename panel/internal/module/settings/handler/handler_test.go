@@ -31,10 +31,17 @@ type fakeSettings struct {
 
 	supportRules service.SupportRules
 	fallback     string
+	nodeURL      string
 	signup       service.Signup
 }
 
-func (f *fakeSettings) SiteURLFallback() string { return f.fallback }
+func (f *fakeSettings) SiteURLFallback() string              { return f.fallback }
+func (f *fakeSettings) NodeURL(context.Context) string       { return f.nodeURL }
+func (f *fakeSettings) NodeURLStored(context.Context) string { return f.nodeURL }
+func (f *fakeSettings) SetNodeURL(_ context.Context, raw string) error {
+	f.nodeURL = raw
+	return nil
+}
 
 func (f *fakeSettings) Site(ctx context.Context) (service.Site, error) {
 	return f.site, nil

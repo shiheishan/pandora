@@ -7,6 +7,7 @@ import { timezoneOptions } from './logic'
 import { useFailure, useInvalidateContent, useSiteSettings } from './queries'
 import { siteSettingsSchema } from './schemas'
 import { DownloadsCard } from './DownloadsCard'
+import { DomainsCard } from './DomainsCard'
 import { HomeCard } from './HomeCard'
 import css from './theme.module.css'
 
@@ -17,6 +18,8 @@ export function SiteTab() {
       <Card title="站点设置">
         <SiteCard />
       </Card>
+
+      <DomainsCard />
 
       <HomeCard />
 
@@ -181,7 +184,7 @@ function SiteCard() {
           label="主域名"
           mono
           placeholder={urlFallback || 'https://panel.example.com'}
-          hint={`只影响链接：邮件里的链接、支付回调与付完回跳、订阅链接、Telegram 机器人。nginx 和证书不会跟着变，要先把新域名配好；节点连面板的地址也不变。留空就用安装时的地址${urlFallback ? ` ${urlFallback}` : ''}。保存前会检查新地址能不能打开本面板`}
+          hint={`只影响链接：邮件里的链接、支付回调与付完回跳、订阅链接、Telegram 机器人。nginx 和证书不会跟着变，要先把新域名配好；节点连面板的域名在下面的「域名分工」里单独设。留空就用安装时的地址${urlFallback ? ` ${urlFallback}` : ''}。保存前会检查新地址能不能打开本面板`}
           value={urlValue}
           maxLength={200}
           inputMode="url"

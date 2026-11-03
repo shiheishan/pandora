@@ -270,10 +270,22 @@ func (c *CA) issueClientCert(pub *ecdsa.PublicKey, serverID uuid.UUID, now time.
 	}, nil
 }
 
-// IssueServerCert 给 gRPC 服务端签一张证书（内存持有）。
-func (c *CA) IssueServerCert(host string, now time.Time) (*tls.Certificate, error) {
-	host = strings.TrimSpace(host)
-	if host == "" {
+// IssueServerCert 给 gRPC 服务端签一张证书（内存持有）；hosts 里的每个主机名或 IP 都进 SAN（通信域名可改，旧地址在改后继续能连）。
+func (c *CA) IssueServerCert(hosts []string, now time.Time) (*tls.Certificate, error) {
+	var dns []string
+	var ips []net.IP
+	for _, h := range hosts {
+		h = strings.TrimSpace(h)
+		if h == "" {
+			continue
+		}
+		if ip := net.ParseIP(h); ip != nil {
+			ips = append(ips, ip)
+		} else {
+			dns = append(dns, h)
+		}
+	}
+	if len(dns) == 0 && len(ips) == 0 {
 		return nil, errors.New("node: 服务端证书 host 为空")
 	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -294,11 +306,7 @@ func (c *CA) IssueServerCert(host string, now time.Time) (*tls.Certificate, erro
 		BasicConstraintsValid: true,
 		IsCA:                  false,
 	}
-	if ip := net.ParseIP(host); ip != nil {
-		tpl.IPAddresses = []net.IP{ip}
-	} else {
-		tpl.DNSNames = []string{host}
-	}
+	tpl.IPAddresses, tpl.DNSNames = ips, dns
 	leafDER, err := x509.CreateCertificate(rand.Reader, tpl, c.cert, &key.PublicKey, c.key)
 	if err != nil {
 		return nil, err

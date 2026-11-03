@@ -34,6 +34,7 @@ import (
 	supporth "github.com/aegispanel/aegis/internal/module/support/handler"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
 	"github.com/aegispanel/aegis/internal/pkg/config"
+	"github.com/aegispanel/aegis/internal/pkg/domainrole"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/httpx"
 	"github.com/aegispanel/aegis/internal/pkg/metrics"
@@ -263,14 +264,17 @@ func newEngines(r *runtime, svc *services, hub *realtime.Hub, httpm *metrics.HTT
 		realtimeh.New(hub, r.cfg.Auth.AccessTTL),
 	}
 
+	roles := domainrole.Middleware(newDomainRoles(svc.settings, svc.sub, r.cfg.Subscription.DoHBaseURL).hosts, httpx.NoRoute)
 	publicEng := newEngine(r, r.cfg.HTTP.Public, httpm.Middleware("public"),
 		authH.Authenticate(authn.AudiencePublic),
 		authH.DomainGuard(authn.AudiencePublic),
+		roles,
 	)
 	adminEng := newEngine(r, r.cfg.HTTP.Admin, httpm.Middleware("admin"),
 		settingsH.AdminWritesGate(),
 		authH.Authenticate(authn.AudienceAdmin),
 		authH.DomainGuard(authn.AudienceAdmin),
+		roles,
 	)
 	// 前端页面：门户与后台各自的构建产物挂在各自引擎的 / 与 /assets/*；
 	// 开了人机验证时两个入口页的 CSP 都按设置追加那一家的来源（门户的注册、找回、登录，后台的登录都要用）；
