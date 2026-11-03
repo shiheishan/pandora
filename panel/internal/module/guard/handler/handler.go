@@ -57,14 +57,18 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 func (h *Handler) RegisterPublic(*gin.RouterGroup, route.Kit) {}
 
 type settingsDTO struct {
-	Mode           string    `json:"mode"`
-	SubIPPerMinute int       `json:"sub_ip_per_minute"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	Mode            string    `json:"mode"`
+	SubIPPerMinute  int       `json:"sub_ip_per_minute"`
+	BlockDatacenter bool      `json:"block_datacenter"`
+	BlockScanner    bool      `json:"block_scanner"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 type settingsRequest struct {
-	Mode           string `json:"mode"`
-	SubIPPerMinute int    `json:"sub_ip_per_minute"`
+	Mode            string `json:"mode"`
+	SubIPPerMinute  int    `json:"sub_ip_per_minute"`
+	BlockDatacenter bool   `json:"block_datacenter"`
+	BlockScanner    bool   `json:"block_scanner"`
 }
 
 func (h *Handler) getSettings(c *gin.Context) {
@@ -82,7 +86,7 @@ func (h *Handler) putSettings(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	st, err := h.svc.SaveSettings(c.Request.Context(), service.Settings{Mode: req.Mode, SubIPPerMinute: req.SubIPPerMinute})
+	st, err := h.svc.SaveSettings(c.Request.Context(), service.Settings{Mode: req.Mode, SubIPPerMinute: req.SubIPPerMinute, BlockDatacenter: req.BlockDatacenter, BlockScanner: req.BlockScanner})
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -177,6 +181,8 @@ type eventDTO struct {
 	Reason    string    `json:"reason"`
 	IP        string    `json:"ip"`
 	UserAgent string    `json:"user_agent"`
+	// Detail 是命中时的补充：按来源网络判的写 AS 名
+	Detail string `json:"detail"`
 	// TokenHash 只给前 12 位，够认同一个令牌、又拼不出名单条目
 	TokenHash string `json:"token_hash"`
 }
@@ -199,7 +205,7 @@ func (h *Handler) listEvents(c *gin.Context) {
 	}
 	out := eventsResponse{Events: make([]eventDTO, 0, len(rows)), Total: total}
 	for _, e := range rows {
-		d := eventDTO{ID: e.ID, At: e.At, Scope: e.Scope, Verdict: e.Verdict, Reason: e.Reason, IP: e.IP, UserAgent: e.UserAgent, TokenHash: e.TokenHash}
+		d := eventDTO{ID: e.ID, At: e.At, Scope: e.Scope, Verdict: e.Verdict, Reason: e.Reason, IP: e.IP, UserAgent: e.UserAgent, TokenHash: e.TokenHash, Detail: e.Detail}
 		if len(d.TokenHash) > 12 {
 			d.TokenHash = d.TokenHash[:12]
 		}

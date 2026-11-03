@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/aegispanel/aegis/internal/module/guard/model"
+	"github.com/aegispanel/aegis/internal/pkg/ipintel"
 	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
 )
 
@@ -21,7 +22,7 @@ func rule(kind, action, scope, value string) model.Rule {
 
 func newTestService(mode string, subIPPerMin int, lim Limiter, rules ...model.Rule) *Service {
 	s := New(nil, nil, lim)
-	s.snap.Store(buildSnapshot(mode, subIPPerMin, rules))
+	s.snap.Store(buildSnapshot(model.Settings{Mode: mode, SubIPPerMinute: subIPPerMin}, rules))
 	s.now = func() time.Time { return time.Date(2026, 11, 3, 10, 30, 0, 0, time.UTC) }
 	return s
 }
@@ -159,3 +160,51 @@ func TestCheckRateByIP(t *testing.T) {
 }
 
 func parseAddr(s string) (netip.Addr, error) { return netip.ParseAddr(s) }
+
+type fakeClass struct{ cl ipintel.Class }
+
+func (f fakeClass) ClassifySource(context.Context, netip.Addr) ipintel.Class { return f.cl }
+
+func TestCheckByNetworkClass(t *testing.T) {
+	ctx := context.Background()
+	mk := func(mode string, dc, scan bool, cl ipintel.Class) *Service {
+		s := New(nil, nil, nil)
+		s.snap.Store(buildSnapshot(model.Settings{Mode: mode, BlockDatacenter: dc, BlockScanner: scan}, nil))
+		s.UseIPClass(fakeClass{cl})
+		return s
+	}
+	dc := ipintel.Class{Kind: ipintel.KindDatacenter, Confidence: ipintel.ConfHigh, ASName: "EXAMPLE-CLOUD"}
+	if !mk(ModeEnforce, true, false, dc).Check(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
+		t.Fatal("开着机房开关、高把握的机房来源应被拦")
+	}
+	if mk(ModeEnforce, false, true, dc).Check(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
+		t.Fatal("机房开关关着不该拦")
+	}
+	if mk(ModeEnforce, true, false, ipintel.Class{Kind: ipintel.KindDatacenter, Confidence: ipintel.ConfMedium}).Check(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
+		t.Fatal("中把握的分类不动")
+	}
+	if mk(ModeEnforce, true, true, ipintel.Class{Kind: ipintel.KindISP, Confidence: ipintel.ConfHigh}).Check(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
+		t.Fatal("住宅宽带不该拦")
+	}
+	if !mk(ModeEnforce, false, true, ipintel.Class{Kind: ipintel.KindScanner, Confidence: ipintel.ConfHigh}).Check(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
+		t.Fatal("开着扫描器开关应拦扫描器")
+	}
+	if mk(ModeEnforce, true, true, dc).Check(ctx, ScopeSite, "1.1.1.1", "clash", "") {
+		t.Fatal("按来源网络只管订阅")
+	}
+	mon := mk(ModeMonitor, true, false, dc)
+	if mon.Check(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
+		t.Fatal("监控模式只记录")
+	}
+	ev := <-mon.events
+	if ev.Reason != ReasonDatacenterIP || ev.Verdict != VerdictWouldBlock || ev.Detail != "EXAMPLE-CLOUD" {
+		t.Fatalf("事件应记机房来源与 AS 名，得到 %+v", ev)
+	}
+	// 白名单压过按来源网络
+	allow := New(nil, nil, nil)
+	allow.snap.Store(buildSnapshot(model.Settings{Mode: ModeEnforce, BlockDatacenter: true}, []model.Rule{rule(KindIP, ActionAllow, ScopeAll, "1.1.1.1")}))
+	allow.UseIPClass(fakeClass{dc})
+	if allow.Check(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
+		t.Fatal("IP 白名单应压过机房判定")
+	}
+}

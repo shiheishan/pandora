@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addBody, addProblems, addResultText, emptyAddForm, modeBanner, rateText, rates, reasonRows, ruleValueText, settingsProblems, splitValues, trendBars } from './logic'
+import { addBody, addProblems, addResultText, emptyAddForm, modeBanner, rateText, rates, reasonLabel, reasonRows, ruleValueText, settingsProblems, splitValues, trendBars } from './logic'
 import type { ScopeStats } from './schemas'
 
 const stats = (over: Partial<ScopeStats> = {}): ScopeStats => ({
@@ -67,10 +67,17 @@ describe('名单表单', () => {
 
 describe('设置表单', () => {
   it('每分钟上限填 0 到 100000 的整数', () => {
-    expect(settingsProblems({ mode: 'monitor', perMinute: '0' })).toEqual({})
-    expect(settingsProblems({ mode: 'monitor', perMinute: '100000' })).toEqual({})
-    expect(Object.keys(settingsProblems({ mode: 'monitor', perMinute: '-1' }))).toEqual(['sub_ip_per_minute'])
-    expect(Object.keys(settingsProblems({ mode: 'monitor', perMinute: '1.5' }))).toEqual(['sub_ip_per_minute'])
-    expect(Object.keys(settingsProblems({ mode: 'monitor', perMinute: '' }))).toEqual(['sub_ip_per_minute'])
+    expect(settingsProblems({ mode: 'monitor', perMinute: '0', blockDatacenter: false, blockScanner: false })).toEqual({})
+    expect(settingsProblems({ mode: 'monitor', perMinute: '100000', blockDatacenter: false, blockScanner: false })).toEqual({})
+    expect(Object.keys(settingsProblems({ mode: 'monitor', perMinute: '-1', blockDatacenter: false, blockScanner: false }))).toEqual(['sub_ip_per_minute'])
+    expect(Object.keys(settingsProblems({ mode: 'monitor', perMinute: '1.5', blockDatacenter: false, blockScanner: false }))).toEqual(['sub_ip_per_minute'])
+    expect(Object.keys(settingsProblems({ mode: 'monitor', perMinute: '', blockDatacenter: false, blockScanner: false }))).toEqual(['sub_ip_per_minute'])
+  })
+})
+
+describe('原因文案', () => {
+  it('按来源网络判的原因有中文说明', () => {
+    expect(reasonLabel('datacenter_ip')).toBe('来源是机房或云厂商')
+    expect(reasonLabel('scanner_ip')).toBe('来源是公开的扫描器')
   })
 })

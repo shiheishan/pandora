@@ -24,11 +24,13 @@ func (Rule) TableName() string { return "guard_rules" }
 
 // Settings 是 guard_settings 的唯一一行（ID 恒为 1）。
 type Settings struct {
-	ID             int16      `gorm:"column:id;primaryKey"`
-	Mode           string     `gorm:"column:mode"`
-	SubIPPerMinute int        `gorm:"column:sub_ip_per_minute"`
-	UpdatedBy      *uuid.UUID `gorm:"column:updated_by;type:uuid"`
-	UpdatedAt      time.Time  `gorm:"column:updated_at;autoUpdateTime"`
+	ID              int16      `gorm:"column:id;primaryKey"`
+	Mode            string     `gorm:"column:mode"`
+	SubIPPerMinute  int        `gorm:"column:sub_ip_per_minute"`
+	BlockDatacenter bool       `gorm:"column:block_datacenter"`
+	BlockScanner    bool       `gorm:"column:block_scanner"`
+	UpdatedBy       *uuid.UUID `gorm:"column:updated_by;type:uuid"`
+	UpdatedAt       time.Time  `gorm:"column:updated_at;autoUpdateTime"`
 }
 
 // TableName 固定表名。
@@ -44,6 +46,7 @@ type Event struct {
 	IP        string    `gorm:"column:ip"`
 	UserAgent string    `gorm:"column:user_agent"`
 	TokenHash string    `gorm:"column:token_hash"`
+	Detail    string    `gorm:"column:detail"`
 }
 
 // TableName 固定表名。

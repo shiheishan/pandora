@@ -12,6 +12,8 @@ export const REASON_LABEL: Record<string, string> = {
   ua_deny: '客户端标识在拦截名单里',
   token_deny: '令牌在拦截名单里',
   rate_ip: '同一来源 IP 拉得太频繁',
+  datacenter_ip: '来源是机房或云厂商',
+  scanner_ip: '来源是公开的扫描器',
 }
 export const reasonLabel = (r: string): string => REASON_LABEL[r] ?? r
 
@@ -130,6 +132,8 @@ export function addResultText(r: { added: number; existing: number; invalid: rea
 export interface SettingsForm {
   mode: GuardMode
   perMinute: string
+  blockDatacenter: boolean
+  blockScanner: boolean
 }
 
 export function settingsProblems(f: SettingsForm): Record<string, string> {
