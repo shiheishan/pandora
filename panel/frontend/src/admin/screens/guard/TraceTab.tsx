@@ -36,12 +36,12 @@ function SearchCard() {
           setQ(text.trim())
         }}
       >
-        <div className={css.formRow}>
           <Input label="搜索" value={text} onChange={(e) => setText(e.target.value)} placeholder="203.0.113.7 或 name@example.com" />
+          <div>
           <Button variant="primary" type="submit" disabled={text.trim().length < 2}>
             搜索
           </Button>
-        </div>
+          </div>
       </form>
       {q.length >= 2 && (
         <QueryView query={search} rows={2} isEmpty={(d) => d.hits.length === 0} empty={<p className={css.faint}>没有找到。</p>}>

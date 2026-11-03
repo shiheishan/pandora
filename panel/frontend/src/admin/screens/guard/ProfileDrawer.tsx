@@ -29,7 +29,7 @@ export function ProfileDrawer({ start, onClose }: { start: ProfileTarget | null;
   const acc = useAccountProfile(cur?.kind === 'account' ? cur.key : null)
   const title = cur?.kind === 'ip' ? `来源 ${cur.key}` : acc.data ? acc.data.email || '账号' : '账号'
   return (
-    <Drawer open={start !== null} onClose={onClose} title={title} width={560} extra={back ? <Button size="sm" onClick={back}>返回上一个</Button> : undefined}>
+    <Drawer open={start !== null} onClose={onClose} title={title} width={640} extra={back ? <Button size="sm" onClick={back}>返回上一个</Button> : undefined}>
       {cur?.kind === 'ip' && (
         <QueryView query={ip} rows={5} isEmpty={() => false} empty={null}>
           {(p) => <IPBody p={p} onOpen={open} />}
