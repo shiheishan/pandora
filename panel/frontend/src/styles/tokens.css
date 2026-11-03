@@ -131,6 +131,8 @@
 :root {
   /* 后台整体放大的系数（admin/scale.ts 在 <html> 上写它）：zoom 会把 vh 一并放大，所以 vh 一律写成 calc(100vh / var(--ui-zoom, 1)) */
   --ui-zoom: 1;
+  /* 后台侧栏在大屏上比主内容再多放大的倍数（同上，admin/scale.ts 写它；侧栏自己 zoom 一次） */
+  --side-zoom: 1;
 
   /* --- 字体：中文回落 PingFang SC → 冬青黑 → Noto Sans SC → 微软雅黑 ---- */
   --font-sans: 'Geist', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;

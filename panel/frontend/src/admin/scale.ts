@@ -26,16 +26,18 @@ export function parseScalePref(value: string | null | undefined): ScalePref {
 }
 
 /**
- * 自动档：按屏幕的物理像素（CSS 宽度 × 系统缩放比例）定「总放大倍数」，再扣掉系统已经放大的部分。
- * 1K（1920×1080）总放大 1.1，2K（2560×1440）1.3，4K（3840×2160）1.75；1366、1536 这类笔记本屏保持 1。
- * 所以 4K 屏不管系统缩放设成 100%、125%、150% 还是 200%，字实际显示的大小都差不多：
- * 系统缩放 100% → 页面放大 1.75；150%（最常见）→ 1.15；200% → 不再放大（系统已经放大够了）。
+ * 自动档（主内容）：按屏幕的物理像素（CSS 宽度 × 系统缩放比例）定「总放大倍数」，再扣掉系统已经放大的部分。
+ * 2K（2560×1440）总放大 1.2，4K（3840×2160）1.5；1K 及以下、笔记本屏保持 1（用户 11-03 要主内容停在 1 倍，
+ * 详细数据放大了就太大）。4K 屏系统缩放 100% → 页面放大 1.5；125% → 1.2；150%（最常见）及以上 → 不再放大。
+ * 侧栏另算：大屏（物理宽 ≥ 1800）上再多放大 SIDEBAR_BOOST，侧栏的字才不会比主内容小一截。
  */
 export const TOTAL_SCALE_TIERS: ReadonlyArray<readonly [minPhysicalWidth: number, total: number]> = [
-  [3600, 1.75],
-  [2400, 1.3],
-  [1800, 1.1],
+  [3600, 1.5],
+  [2400, 1.2],
 ]
+
+export const SIDEBAR_BOOST = 1.15
+const SIDEBAR_BOOST_MIN_WIDTH = 1800
 
 export function autoScale(width: number, dpr: number): number {
   const ratio = dpr > 0 ? dpr : 1
@@ -44,6 +46,12 @@ export function autoScale(width: number, dpr: number): number {
   const zoom = total / ratio
   // 差不到 4% 就不动；其余取 0.05 的整数倍，免得出现 1.0833 这种放大后字体发虚的倍数
   return zoom < 1.04 ? 1 : Math.round(zoom * 20) / 20
+}
+
+/** 侧栏比主内容多放大的倍数：物理宽度 ≥ 1800 的大屏是 SIDEBAR_BOOST，其余 1。 */
+export function sidebarBoost(width: number, dpr: number): number {
+  const ratio = dpr > 0 ? dpr : 1
+  return width * ratio >= SIDEBAR_BOOST_MIN_WIDTH ? SIDEBAR_BOOST : 1
 }
 
 export function resolveScale(pref: ScalePref, width: number, dpr: number): number {
@@ -82,13 +90,13 @@ export function useScalePref(): ScalePref {
   return useSyncExternalStore(subscribe, read, () => 'auto')
 }
 
-/** 把缩放系数写到 <html>：zoom 本身 + 供 CSS 补偿 vh 的 --ui-zoom；1 倍时两样都清掉。 */
-export function applyScale(scale: number, root: HTMLElement = document.documentElement): void {
-  if (scale === 1) {
-    root.style.removeProperty('zoom')
-    root.style.removeProperty('--ui-zoom')
-    return
-  }
-  root.style.setProperty('zoom', String(scale))
-  root.style.setProperty('--ui-zoom', String(scale))
+/**
+ * 把缩放写到 <html>：主内容的 zoom 与供 CSS 补偿 vh 的 --ui-zoom，以及侧栏多放大的 --side-zoom
+ * （侧栏在自己身上再 zoom 一次，所以侧栏实际放大 = scale × boost）；等于 1 的都清掉。
+ */
+export function applyScale(scale: number, boost = 1, root: HTMLElement = document.documentElement): void {
+  const set = (name: string, value: number) => (value === 1 ? root.style.removeProperty(name) : root.style.setProperty(name, String(value)))
+  set('zoom', scale)
+  set('--ui-zoom', scale)
+  set('--side-zoom', boost)
 }

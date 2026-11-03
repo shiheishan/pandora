@@ -1,27 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { applyScale, autoScale, parseScalePref, resolveScale, SCALE_CHOICES } from './scale'
+import { applyScale, autoScale, parseScalePref, resolveScale, SCALE_CHOICES, sidebarBoost } from './scale'
 
 describe('界面大小', () => {
-  it('1K、2K、4K 在系统缩放 100% 下分别放大 1.1、1.3、1.75，笔记本小屏不放大', () => {
+  it('主内容：1K 及以下不放大，2K 放大 1.2，4K 放大 1.5（系统缩放 100% 时）', () => {
     expect(autoScale(1366, 1)).toBe(1)
     expect(autoScale(1536, 1)).toBe(1)
     expect(autoScale(1440, 1)).toBe(1)
-    expect(autoScale(1920, 1)).toBe(1.1)
-    expect(autoScale(2560, 1)).toBe(1.3)
-    expect(autoScale(3840, 1)).toBe(1.75)
+    expect(autoScale(1920, 1)).toBe(1)
+    expect(autoScale(2560, 1)).toBe(1.2)
+    expect(autoScale(3840, 1)).toBe(1.5)
   })
 
   it('4K 屏不管系统缩放设多少，实际字大小都差不多：系统放大了多少就少放大多少', () => {
     // 4K = 3840×2160 物理像素：CSS 宽度 = 3840 / 缩放比例
-    expect(autoScale(3840 / 1, 1)).toBe(1.75)
-    expect(autoScale(3840 / 1.25, 1.25)).toBe(1.4)
-    // 最常见的 4K + Windows 150%：CSS 宽度 2560。1.35 时用户嫌主内容太大，现在放大 1.15
-    expect(autoScale(3840 / 1.5, 1.5)).toBe(1.15)
+    expect(autoScale(3840 / 1, 1)).toBe(1.5)
+    expect(autoScale(3840 / 1.25, 1.25)).toBe(1.2)
+    // 最常见的 4K + Windows 150%：CSS 宽度 2560。用户要主内容停在 1 倍（1.15、1.35 都嫌大），所以不放大
+    expect(autoScale(3840 / 1.5, 1.5)).toBe(1)
     expect(autoScale(3840 / 2, 2)).toBe(1)
   })
 
   it('2K 与 1K 屏设了系统缩放时同样扣掉系统放大的部分', () => {
-    expect(autoScale(2560 / 1.25, 1.25)).toBe(1.05)
+    expect(autoScale(2560 / 1.25, 1.25)).toBe(1)
     expect(autoScale(2560 / 1.5, 1.5)).toBe(1)
     // 1080p 笔记本常设 125%、150%：系统已经比 1.1 大，不再放大
     expect(autoScale(1920 / 1.25, 1.25)).toBe(1)
@@ -39,15 +39,15 @@ describe('界面大小', () => {
   })
 
   it('取不到缩放比例时按 1 算', () => {
-    expect(autoScale(2560, 0)).toBe(1.3)
-    expect(autoScale(2560, Number.NaN)).toBe(1.3)
+    expect(autoScale(2560, 0)).toBe(1.2)
+    expect(autoScale(2560, Number.NaN)).toBe(1.2)
   })
 
   it('手选的档位直接用，不看屏幕', () => {
     expect(resolveScale('1', 3840, 1)).toBe(1)
     expect(resolveScale('1.5', 1366, 1)).toBe(1.5)
     expect(resolveScale('2', 1366, 1)).toBe(2)
-    expect(resolveScale('auto', 2560, 1)).toBe(1.3)
+    expect(resolveScale('auto', 2560, 1)).toBe(1.2)
   })
 
   it('偏好只认固定的几个值，别的一律回到自动', () => {
@@ -58,7 +58,17 @@ describe('界面大小', () => {
     expect(parseScalePref('<script>')).toBe('auto')
   })
 
-  it('applyScale 写 zoom 与 --ui-zoom，1 倍时都清掉', () => {
+  it('侧栏在大屏（物理宽 ≥ 1800）上比主内容多放大 1.15，笔记本小屏不放大', () => {
+    expect(sidebarBoost(1366, 1)).toBe(1)
+    expect(sidebarBoost(1536, 1)).toBe(1)
+    expect(sidebarBoost(1920, 1)).toBe(1.15)
+    expect(sidebarBoost(2560, 1.5)).toBe(1.15)
+    // 1080p 笔记本设 125%：CSS 宽 1536、物理 1920，也算大屏
+    expect(sidebarBoost(1536, 1.25)).toBe(1.15)
+    expect(sidebarBoost(2560, 0)).toBe(1.15)
+  })
+
+  it('applyScale 写 zoom、--ui-zoom 与 --side-zoom，等于 1 的都清掉', () => {
     const props = new Map<string, string>()
     const root = {
       style: {
@@ -67,11 +77,16 @@ describe('界面大小', () => {
         getPropertyValue: (k: string) => props.get(k) ?? '',
       },
     } as unknown as HTMLElement
-    applyScale(1.3, root)
-    expect(root.style.getPropertyValue('zoom')).toBe('1.3')
-    expect(root.style.getPropertyValue('--ui-zoom')).toBe('1.3')
-    applyScale(1, root)
+    applyScale(1.2, 1.15, root)
+    expect(root.style.getPropertyValue('zoom')).toBe('1.2')
+    expect(root.style.getPropertyValue('--ui-zoom')).toBe('1.2')
+    expect(root.style.getPropertyValue('--side-zoom')).toBe('1.15')
+    // 主内容 1 倍、侧栏仍多放大：只留 --side-zoom
+    applyScale(1, 1.15, root)
     expect(root.style.getPropertyValue('zoom')).toBe('')
     expect(root.style.getPropertyValue('--ui-zoom')).toBe('')
+    expect(root.style.getPropertyValue('--side-zoom')).toBe('1.15')
+    applyScale(1, 1, root)
+    expect(root.style.getPropertyValue('--side-zoom')).toBe('')
   })
 })

@@ -22,7 +22,7 @@ import { pageHelp } from './page-help'
 import { PageHelpTip } from './PageHelp'
 import { SCREENS } from './screens'
 import css from './Shell.module.css'
-import { applyScale, resolveScale, useScalePref } from './scale'
+import { applyScale, resolveScale, sidebarBoost, useScalePref } from './scale'
 import { Sidebar } from './Sidebar'
 import { useAdminSiteName } from './site'
 import { tabBadges, useDashboardTasks } from './tasks'
@@ -125,7 +125,11 @@ export function Shell() {
   // 大屏整体放大：偏好或窗口变了重算，外框卸载（退出登录）时还原
   const scalePref = useScalePref()
   useEffect(() => {
-    const apply = () => applyScale(resolveScale(scalePref, window.innerWidth, window.devicePixelRatio))
+    const apply = () =>
+      applyScale(
+        resolveScale(scalePref, window.innerWidth, window.devicePixelRatio),
+        sidebarBoost(window.innerWidth, window.devicePixelRatio),
+      )
     apply()
     window.addEventListener('resize', apply)
     return () => {

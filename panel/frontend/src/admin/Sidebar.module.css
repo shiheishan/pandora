@@ -2,7 +2,9 @@
   --side-w: 232px;
   position: sticky;
   top: 0;
-  height: calc(100vh / var(--ui-zoom, 1));
+  /* 大屏上侧栏比主内容再放大一档（admin/scale.ts 的 --side-zoom）；vh 要把两层 zoom 一起除掉 */
+  zoom: var(--side-zoom, 1);
+  height: calc(100vh / var(--ui-zoom, 1) / var(--side-zoom, 1));
   display: flex;
   flex-direction: column;
   width: var(--side-w);
