@@ -41,3 +41,31 @@
   color: var(--text-2);
   min-width: 0;
 }
+
+/* 订阅导入页统计卡（ImportStats.tsx） */
+.importLead {
+  margin: 0;
+  padding: var(--space-12) var(--space-16);
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
+.importShares {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-16);
+  padding: 0 var(--space-16) var(--space-12);
+}
+
+.importList {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.importList li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: 3px 0;
+}

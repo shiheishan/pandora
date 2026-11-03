@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"crypto/rand"
 	"encoding/base64"
 	"errors"
 	"io"
@@ -63,6 +64,10 @@ func subscribeTarget(c *gin.Context) string {
 func (h *Handler) subscribe(c *gin.Context) {
 	// 订阅正文与伪装 404 都不该被收录；所有两段路径都进这里，所以带不带这个头分不出真假路径。
 	c.Header("X-Robots-Tag", "noindex, nofollow")
+	if subscribeTarget(c) == "" && wantsImportPage(c.GetHeader("Accept"), c.Request.UserAgent(), c.GetHeader("Sec-Fetch-Dest"), c.GetHeader("Sec-Fetch-Mode")) {
+		h.importPage(c)
+		return
+	}
 	ctx := c.Request.Context()
 	res, err := h.svc.Pull(ctx, service.PullRequest{
 		Host:   c.Request.Host,
@@ -165,4 +170,42 @@ func (h *Handler) honeypot(c *gin.Context) {
 		c.Header("Content-Disposition", res.ContentDisposition)
 	}
 	c.Data(http.StatusOK, res.ContentType, res.Body)
+}
+
+// importPage 是浏览器打开订阅链接时的导入页（import_page.go）。失败与订阅拉取同一份伪装 404；
+// 页面不走 Pull，所以不渲染节点、不占拉取限流额度、不写拉取日志。
+func (h *Handler) importPage(c *gin.Context) {
+	ctx := c.Request.Context()
+	view, err := h.svc.ImportPage(ctx, service.ImportRequest{Host: c.Request.Host, Prefix: c.Param("prefix"), Token: c.Param("token")})
+	if err != nil {
+		if errors.Is(err, service.ErrDeliveryUnavailable) {
+			httpx.Fail(c, err)
+			return
+		}
+		if !errors.Is(err, service.ErrPullDenied) {
+			plog.From(ctx).Error("订阅导入页失败", zap.Error(err))
+		}
+		writeDecoy(c)
+		return
+	}
+	var raw [16]byte
+	_, _ = rand.Read(raw[:])
+	nonce := base64.RawURLEncoding.EncodeToString(raw[:])
+	body, err := renderImportPage(view, nonce)
+	if err != nil {
+		plog.From(ctx).Error("订阅导入页渲染失败", zap.Error(err))
+		writeDecoy(c)
+		return
+	}
+	h.svc.NoteImportView(ctx, importDevice(c.Request.UserAgent()))
+	c.Header("Cache-Control", "no-store")
+	c.Header("Referrer-Policy", "no-referrer")
+	c.Data(http.StatusOK, "text/html; charset=utf-8", body)
+}
+
+// importEvent 收导入页脚本报上来的点击（复制、一键导入）：只记统计，任何情况都回 204，不暴露路径真假。
+func (h *Handler) importEvent(c *gin.Context) {
+	body, _ := io.ReadAll(io.LimitReader(c.Request.Body, 65))
+	h.svc.NoteImportEvent(c.Request.Context(), c.Param("prefix"), c.Param("token"), string(body))
+	httpx.NoContent(c)
 }

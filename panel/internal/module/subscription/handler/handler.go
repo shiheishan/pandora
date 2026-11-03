@@ -37,6 +37,10 @@ type Service interface {
 	AdminResetTraffic(ctx context.Context, subID uuid.UUID, note string) (int64, error)
 	AdminSetDeviceLimit(ctx context.Context, subID uuid.UUID, limit *int) error
 	Pull(ctx context.Context, req service.PullRequest) (service.PullResult, error)
+	ImportPage(ctx context.Context, req service.ImportRequest) (service.ImportView, error)
+	NoteImportView(ctx context.Context, device string)
+	NoteImportEvent(ctx context.Context, prefix, token, event string)
+	ImportStats(ctx context.Context, days int) ([]service.ImportDay, error)
 	Decoy(ctx context.Context, req service.DecoyRequest) (service.PullResult, error)
 	ResolveDoH(ctx context.Context, req service.DoHRequest) ([]byte, error)
 	MyLinks(ctx context.Context) ([]service.Link, error)
@@ -165,6 +169,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	// 订阅域名分组：整份替换，影响之后新生成的所有订阅链接；保存要近期重认证（审计在 service）
 	v1.GET("/subscription-domains", k.RequireAuth, h.adminDomains)
 	v1.PUT("/subscription-domains", k.RequireAuth, k.RecentReauth, h.adminSaveDomains)
+	v1.GET("/subscription-import-stats", k.RequireAuth, h.adminImportStats)
 }
 
 // RegisterRoot 注册订阅链接拉取 GET /:prefix/:token：公开、不在 /v1 下（链接里出现 /v1/subscribe 这样的字样等于自带指纹）。
@@ -179,6 +184,10 @@ func (h *Handler) RegisterRoot(r gin.IRoutes) {
 		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_doh_ip", 4*h.pullPerMinPerIP), Key: ratelimit.ByIP},
 		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_doh_net", 32*h.pullPerMinPerIP), Key: ratelimit.ByIPPrefix},
 	)
+	// 导入页的点击统计（页面脚本 sendBeacon）：只记数，任何情况回 204
+	r.POST("/:prefix/:token/e", h.limit(
+		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_import_ev_ip", 30), Key: ratelimit.ByIP},
+	), h.importEvent)
 	blockDoH := h.guardCheck(httpx.NoRoute, httpx.NoRoute)
 	r.GET("/:prefix/:token/dns-query", blockDoH, doh, h.doh)
 	r.POST("/:prefix/:token/dns-query", blockDoH, doh, h.doh)

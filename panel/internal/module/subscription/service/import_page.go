@@ -1,0 +1,82 @@
+package service
+
+// 订阅导入页：用浏览器打开订阅链接时看到的页面（Xboard 同类的「一键导入」）。
+// 认证与拉取同一套（失败一律 ErrPullDenied，handler 回伪装 404），但不渲染节点、不占拉取限流额度、不写拉取日志：
+// 打开页面不是一次订阅拉取，混进去会让「在线设备」「来源数」之类的统计失真。
+
+import (
+	"context"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/aegispanel/aegis/internal/module/subscription/render"
+)
+
+// ImportRequest 是一次导入页请求。
+type ImportRequest struct {
+	Host   string
+	Prefix string
+	Token  string
+}
+
+// ImportView 是导入页要显示的内容。
+type ImportView struct {
+	SiteName    string
+	ProfileName string
+	PlanName    string
+	Link        string // 订阅链接（按用户组的订阅域名生成，与门户里复制到的一致）
+	SiteURL     string
+	RenewURL    string // 过期且还能续费时才有
+	Used, Total int64  // Total = 0 表示不限量
+	Expire      time.Time
+	ExpireText  string
+	Expired     bool
+}
+
+// ImportPage 认证后返回导入页内容。
+func (s *Service) ImportPage(ctx context.Context, req ImportRequest) (ImportView, error) {
+	d, err := s.needDelivery()
+	if err != nil {
+		return ImportView{}, err
+	}
+	auth, err := s.authenticate(ctx, d, req.Prefix, req.Token, "browser")
+	if err != nil {
+		return ImportView{}, err
+	}
+	row, owner := auth.row, auth.owner
+	site, err := s.settings.Site(ctx)
+	if err != nil {
+		return ImportView{}, err
+	}
+	plans, err := s.catalog.PlansByIDs(ctx, []uuid.UUID{row.PlanID})
+	if err != nil {
+		return ImportView{}, err
+	}
+	ex, err := s.extras.get(ctx, d.Extras, extrasSource{s}, s.clock())
+	if err != nil {
+		return ImportView{}, err
+	}
+	label := ""
+	if row.Label != nil {
+		label = *row.Label
+	}
+	info := userinfoOf(row)
+	loc := siteLocation(site.Timezone)
+	v := ImportView{
+		SiteName:    site.Name,
+		ProfileName: render.ProfileName(site.Name, label, plans[row.PlanID].Name),
+		PlanName:    plans[row.PlanID].Name,
+		Link:        subscribeURLFor(ex, owner.UserGroupID, d.siteBase(ctx), req.Prefix, auth.token),
+		SiteURL:     d.siteBase(ctx),
+		Used:        info.Download,
+		Total:       info.Total,
+		Expire:      row.PeriodEnd,
+		ExpireText:  row.PeriodEnd.In(loc).Format("2006-01-02"),
+		Expired:     auth.verdict == pullExpired,
+	}
+	if v.Expired {
+		v.RenewURL = renewalPageURL(v.SiteURL, row.SubscriptionID)
+	}
+	return v, nil
+}

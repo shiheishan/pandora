@@ -260,6 +260,21 @@ function validate(list: RawGroup[]): { ok: true; groups: Omit<DomainGroup, 'id'>
 
 export const subscriptionDomainsModule: MockModule = {
   routes: {
+    'GET /v1/subscription-import-stats': (ctx) => {
+      const days = Number(ctx.query.get('days') ?? '7')
+      if (!Number.isInteger(days) || days < 1 || days > 30) return reply(ctx, invalid({ days: '填 1 到 30' }))
+      const today = Date.now()
+      ctx.send(200, {
+        days: Array.from({ length: days }, (_, i) => ({
+          date: new Date(today - i * 86_400_000).toISOString().slice(0, 10),
+          views: { ios: 6 + (i % 4), android: 3 + (i % 3), windows: 5, mac: 2, other: i % 2 },
+          copies: 2 + (i % 3),
+          opens: { shadowrocket: 4, 'clash-verge': 5, stash: 2, hiddify: 1 + (i % 2) },
+        })),
+        devices: ['ios', 'android', 'mac', 'windows'],
+        apps: ['clash-verge', 'clash-meta-android', 'shadowrocket', 'stash', 'hiddify', 'sing-box'],
+      })
+    },
     'GET /v1/subscription-domains': (ctx) => {
       ctx.send(200, view())
     },

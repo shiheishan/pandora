@@ -13,6 +13,7 @@ import {
 } from './subscription'
 import { useFailure, useInvalidateSubscription, useSubscriptionExtras } from './subscriptionQueries'
 import { CoverHosts } from './CoverHosts'
+import { ImportStats } from './ImportStats'
 import { SubscriptionDomains } from './SubscriptionDomains'
 import { SubscriptionTemplates } from './SubscriptionTemplates'
 import css from './subscription.module.css'
@@ -23,6 +24,7 @@ export function SubscriptionTab() {
       <ExtrasSection />
       <SubscriptionTemplates />
       <SubscriptionDomains />
+      <ImportStats />
       <CoverHosts />
     </div>
   )

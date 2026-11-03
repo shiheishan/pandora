@@ -1,0 +1,77 @@
+package handler
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/aegispanel/aegis/internal/module/subscription/service"
+)
+
+const (
+	chromeUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36"
+	iosUA    = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148"
+)
+
+func TestWantsImportPage(t *testing.T) {
+	cases := []struct {
+		name                   string
+		accept, ua, dest, mode string
+		want                   bool
+	}{
+		{"浏览器导航", "text/html,*/*", chromeUA, "document", "navigate", true},
+		{"没有 Fetch 元数据但接受 html", "text/html", chromeUA, "", "", true},
+		{"Clash 客户端", "*/*", "clash-verge/v2.0.3", "", "", false},
+		{"Shadowrocket 即使带 Mozilla", "text/html", "Mozilla/5.0 Shadowrocket/2.2", "", "", false},
+		{"脚本", "*/*", "curl/8.4.0", "", "", false},
+		{"空 UA", "text/html", "", "", "", false},
+		{"fetch 请求", "*/*", chromeUA, "empty", "cors", false},
+	}
+	for _, c := range cases {
+		if got := wantsImportPage(c.accept, c.ua, c.dest, c.mode); got != c.want {
+			t.Errorf("%s：应为 %v", c.name, c.want)
+		}
+	}
+}
+
+func TestImportDevice(t *testing.T) {
+	for ua, want := range map[string]string{iosUA: "ios", chromeUA: "windows", "Mozilla/5.0 (Linux; Android 14)": "android", "Mozilla/5.0 (Macintosh; Intel Mac OS X)": "mac", "x": "other"} {
+		if got := importDevice(ua); got != want {
+			t.Errorf("%q：应为 %s，得到 %s", ua, want, got)
+		}
+	}
+}
+
+func TestRenderImportPage(t *testing.T) {
+	v := service.ImportView{
+		SiteName: `站点<script>alert(1)</script>`, ProfileName: "站点 · 手机", PlanName: "年付",
+		Link: "https://sub.example.test/pfx/abcdefghijklmnop?x=1&y=\"2\"", SiteURL: "https://example.test",
+		Used: 5 << 30, Total: 10 << 30, Expire: time.Now(), ExpireText: "2027-01-02",
+	}
+	out, err := renderImportPage(v, "NONCE123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	if strings.Contains(s, "<script>alert(1)") {
+		t.Fatal("站点名没有转义")
+	}
+	for _, want := range []string{`nonce="NONCE123"`, `data-pct="50"`, "2027-01-02", "&amp;y=&#34;2&#34;"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("页面缺 %q", want)
+		}
+	}
+	if strings.Contains(s, "去续费") {
+		t.Error("没过期不该有续费入口")
+	}
+	v.Expired, v.RenewURL = true, "https://example.test/#/checkout?renew=x"
+	out, _ = renderImportPage(v, "N")
+	if !strings.Contains(string(out), "去续费") {
+		t.Error("过期应有续费入口")
+	}
+	v.Total, v.Expired = 0, false
+	out, _ = renderImportPage(v, "N")
+	if !strings.Contains(string(out), "不限量") {
+		t.Error("不限量应写明")
+	}
+}
