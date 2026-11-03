@@ -723,3 +723,5 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 部署时 `npm ci` 在 Windows 上被拒（EPERM，`rolldown-binding.node` 被占用）：占用者是我之前用预览工具启动、`preview_stop` 没清掉的 vite 开发服务器（PID 171868，命令行 `--prefix panel/frontend run dev:admin --port 5174`，经 worktree 的 node_modules 链接占着主仓库的文件）。结束了这条进程链（我自己留下的）后重装成功；别的项目（7Board、squoosh）的 vite 进程没动。以后预览用完核对一下 `netstat` 里 5174 / 5175 有没有残留。
 
 - V-56（2026-11-03）：套餐说明排版复刻 Xboard 套餐内容——`- ` 列表带对勾、`## ` 小标题、`**加粗**`，用户端卡片与后台预览共用 `ui/RichText`；字段与接口不变，无迁移。d698dbf6 上线（备份、readyz 9000/9001 200、日志无错误、3 节点 running）。
+
+- V-59（2026-11-03）：伪装域名（订阅里节点写伪装域名，真实 IP 只由订阅链接下的私有 DoH 解析）；Clash Meta 与 sing-box（内核 ≥1.12）生效；后台「订阅下发」页加「伪装域名」卡；迁移 00084 `node_cover_hosts`。0cf47954 上线（备份 `…T062555Z`、`migrate up` 只跑 00084 + `bootstrap.sh grants`、readyz 9000/9001 200、日志 0 error/warn、3 节点 running）。**线上还没设任何伪装域名，订阅输出与之前一致**；订阅域名为 0，nginx 的 DoH 路径未重渲染（配了订阅域名后要重跑 `render-nginx.sh`）。PoC 仍在腾讯云香港 1 号机，待删。
