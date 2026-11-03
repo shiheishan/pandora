@@ -76,3 +76,31 @@ func TestCoverHostSkippedNodeNotListed(t *testing.T) {
 		t.Fatalf("没有写出任何使用伪装域名的节点，就不该有 dns 段:\n%s", body)
 	}
 }
+
+func TestLoonCoverHost(t *testing.T) {
+	covers := map[string]string{"203.0.113.10": "cdn.example.org"}
+	body, ct, count := RenderRequest(Request{
+		Format: FormatLoon, Nodes: coverFixtureNodes(), ProxyUUID: fixtureUUID, Covers: covers, DoHURL: testDoH,
+	})
+	s := string(body)
+	if count != 3 || !strings.HasPrefix(ct, "text/plain") {
+		t.Fatalf("count = %d, content-type = %q", count, ct)
+	}
+	if strings.Contains(s, "203.0.113.10") {
+		t.Fatalf("订阅里不该出现真实入口 IP:\n%s", s)
+	}
+	if !strings.HasPrefix(s, "[Host]\ncdn.example.org = server:"+testDoH+"\n\n[Proxy]\n") {
+		t.Fatalf("[Host] 段不对:\n%s", s)
+	}
+	if got := strings.Count(s, "cdn.example.org,"); got != 2 {
+		t.Fatalf("两个同地址节点都该用伪装域名，得到 %d 个:\n%s", got, s)
+	}
+	if !strings.Contains(s, "jp.example.net,") {
+		t.Fatalf("没配伪装域名的节点保持原 server:\n%s", s)
+	}
+	// 没有伪装域名：仍是只有节点行的原写法
+	plain, _, _ := RenderRequest(Request{Format: FormatLoon, Nodes: coverFixtureNodes(), ProxyUUID: fixtureUUID})
+	if strings.Contains(string(plain), "[Host]") || strings.Contains(string(plain), "[Proxy]") {
+		t.Fatalf("没有伪装域名时不该分段:\n%s", plain)
+	}
+}
