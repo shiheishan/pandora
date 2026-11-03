@@ -78,7 +78,7 @@ describe('XSS · 令牌不能从页面里被读走', () => {
   const all = files(SRC)
 
   it('localStorage 只用于登录标志、主题与最近操作时间', () => {
-    const allowed = new Set(['core/token.ts', 'core/theme.ts', 'admin/idle.ts', 'portal/appearance.ts', 'portal/screens/subs/probe.ts', 'ui/usePasswordReveal.ts'])
+    const allowed = new Set(['core/token.ts', 'core/theme.ts', 'admin/idle.ts', 'admin/scale.ts', 'portal/appearance.ts', 'portal/screens/subs/probe.ts', 'ui/usePasswordReveal.ts'])
     const hits = all.filter((p) => /\blocalStorage\b/.test(read(p))).map(rel)
     expect(hits.sort()).toEqual([...allowed].sort())
   })
@@ -105,6 +105,10 @@ describe('XSS · 令牌不能从页面里被读走', () => {
     const theme = read(join(SRC, 'core/theme.ts'))
     expect(theme).toContain("THEME_STORAGE_KEY = 'pandora-theme'")
     expect(/setItem\(THEME_STORAGE_KEY, theme\)/.test(theme)).toBe(true)
+    const scale = read(join(SRC, 'admin/scale.ts'))
+    // 界面大小只存五个固定字符串里的一个
+    expect(scale).toContain("SCALE_STORAGE_KEY = 'pandora-admin-scale'")
+    expect(scale).toContain('setItem(SCALE_STORAGE_KEY, pref)')
     const idle = read(join(SRC, 'admin/idle.ts'))
     // 写进去的必须是 String(last) 这样的时间戳（last 由 now() 得到，缺省 Date.now）
     expect(idle).toContain('setItem(ACTIVITY_KEY, String(last))')
