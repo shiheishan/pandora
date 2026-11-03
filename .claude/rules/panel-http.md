@@ -42,3 +42,7 @@ paths:
 ## 限流
 - `panel/internal/pkg/ratelimit`：缺省 GCRA（`PerMinute` / `PerWindow`）；产品写死的严格上限（如「每天 5 次」）用 `FixedWindow` 或 `Cooldown`。Redis 故障时普通规则放行，`StrictMode()` 的规则拒绝（注册、找回密码这类用它）。
 - 中间件 `Limiter.Middleware(dims...)` 按声明顺序判，首个超限即停：「间隔」要声明在「总次数」前面。按 IP 的键用 `ByIP` / `ByIPPrefix` / `ByRoute`，不要拿原始路径做键。
+
+## 防御中心（guard，2026-11-03）
+- 订阅拉取与私有 DoH 在限流之前先过 `guard`：`subscription/handler` 的 `Guard` 接口（`Check(ctx, scope, ip, ua, token) bool`，`UseGuard` 注入，`serve.go` 装配），被拦时回与失败同形的响应（拉取 = 伪装 404，DoH = `httpx.NoRoute`）。判定只读进程内快照（`guard/service/snapshot.go`，原子替换），不查库；事件与小时计数由 `Run` 每 10 秒批量落库、30 秒重读名单、每小时清保留期（事件 30 天、汇总 400 天），只在 serve 里跑。缺省 `monitor`（只记「本应拦」不拦），切 `enforce` 是后台的写（要重认证）。名单优先级：任一 allow 命中放行；否则令牌、IP、UA 的 deny 命中即拦；再看按来源 IP 每分钟上限（0 = 不额外限）。令牌只存 sha256。
+- 后台接口 `GET v1/guard/{overview,settings,rules,events}`、`PUT v1/guard/settings`、`POST v1/guard/rules`（`values` 最多 1000 行）、`DELETE v1/guard/rules/:id`；写要近期重认证，不挂幂等（名单有唯一约束，重发不会重复加）。表在 `00085_guard.sql`。

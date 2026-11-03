@@ -63,13 +63,16 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
     ],
   },
   defense: {
-    title: '节点防御',
+    title: '防御',
     group: '网络',
     tabs: [
-      ['overview', '总览'],
-      ['settings', '开关设置'],
-      ['rules', '拦截规则'],
-      ['exempt', '误判与豁免'],
+      ['sub', '订阅防御'],
+      ['lists', '名单'],
+      ['guardset', '防御设置'],
+      ['overview', '节点总览'],
+      ['settings', '节点开关'],
+      ['rules', '节点规则'],
+      ['exempt', '节点豁免'],
     ],
   },
   content: {

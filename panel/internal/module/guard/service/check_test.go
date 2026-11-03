@@ -1,0 +1,161 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"testing"
+	"time"
+
+	"github.com/aegispanel/aegis/internal/module/guard/model"
+	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
+)
+
+func rule(kind, action, scope, value string) model.Rule {
+	v, ok := NormalizeRuleValue(kind, value)
+	if !ok {
+		panic("bad rule " + value)
+	}
+	return model.Rule{Kind: kind, Action: action, Scope: scope, Value: v}
+}
+
+func newTestService(mode string, subIPPerMin int, lim Limiter, rules ...model.Rule) *Service {
+	s := New(nil, nil, lim)
+	s.snap.Store(buildSnapshot(mode, subIPPerMin, rules))
+	s.now = func() time.Time { return time.Date(2026, 11, 3, 10, 30, 0, 0, time.UTC) }
+	return s
+}
+
+func TestNormalizeRuleValue(t *testing.T) {
+	cases := []struct {
+		kind, in, want string
+		ok             bool
+	}{
+		{KindIP, " 1.2.3.4 ", "1.2.3.4", true},
+		{KindIP, "10.1.2.3/8", "10.0.0.0/8", true},
+		{KindIP, "::ffff:1.2.3.4", "1.2.3.4", true},
+		{KindIP, "not-an-ip", "", false},
+		{KindUA, " Python-Requests ", "python-requests", true},
+		{KindUA, "x", "", false},
+		{KindToken, "abcdefgh-token", TokenHash("abcdefgh-token"), true},
+		{KindToken, TokenHash("t"), TokenHash("t"), true},
+		{KindToken, "short", "", false},
+		{"bogus", "x", "", false},
+	}
+	for _, c := range cases {
+		got, ok := NormalizeRuleValue(c.kind, c.in)
+		if ok != c.ok || got != c.want {
+			t.Fatalf("%s %q：应为 (%q, %v)，得到 (%q, %v)", c.kind, c.in, c.want, c.ok, got, ok)
+		}
+	}
+}
+
+func TestIPSetMatchesAddressesAndNetworks(t *testing.T) {
+	s := newIPSet()
+	s.add("203.0.113.7")
+	s.add("198.51.100.0/24")
+	s.add("2001:db8::/32")
+	s.seal()
+	for ip, want := range map[string]bool{
+		"203.0.113.7": true, "203.0.113.8": false, "198.51.100.99": true, "198.51.101.1": false,
+		"2001:db8:abcd::1": true, "2001:dead::1": false, "::ffff:203.0.113.7": true,
+	} {
+		a, _ := parseAddr(ip)
+		if got := s.has(a); got != want {
+			t.Fatalf("%s：应为 %v", ip, want)
+		}
+	}
+}
+
+func TestCheckPriorityAndModes(t *testing.T) {
+	ctx := context.Background()
+	rules := []model.Rule{
+		rule(KindIP, ActionDeny, ScopeAll, "203.0.113.0/24"),
+		rule(KindIP, ActionAllow, ScopeAll, "203.0.113.9"),
+		rule(KindUA, ActionDeny, ScopeSubscription, "python-requests"),
+		rule(KindToken, ActionDeny, ScopeSubscription, "leaked-token-value"),
+		rule(KindToken, ActionAllow, ScopeSubscription, "vip-token-value"),
+		rule(KindIP, ActionDeny, ScopeSite, "192.0.2.1"),
+	}
+	enforce := newTestService(ModeEnforce, 0, nil, rules...)
+	monitor := newTestService(ModeMonitor, 0, nil, rules...)
+
+	type tc struct {
+		name, scope, ip, ua, token string
+		blocked                    bool
+		reason                     string
+	}
+	cases := []tc{
+		{"网段内被拦", ScopeSubscription, "203.0.113.5", "clash", "tok-a-aaaaaaaa", true, ReasonIPDeny},
+		{"IP 白名单压过网段黑名单", ScopeSubscription, "203.0.113.9", "clash", "tok-a-aaaaaaaa", false, ""},
+		{"UA 命中（不分大小写）", ScopeSubscription, "1.1.1.1", "Python-Requests/2.31", "tok-a-aaaaaaaa", true, ReasonUADeny},
+		{"令牌黑名单", ScopeSubscription, "1.1.1.1", "clash", "leaked-token-value", true, ReasonTokenDeny},
+		{"令牌白名单压过 UA 黑名单", ScopeSubscription, "1.1.1.1", "python-requests", "vip-token-value", false, ""},
+		{"UA 规则只管订阅", ScopeSite, "1.1.1.1", "python-requests", "", false, ""},
+		{"范围只在网站的 IP 规则", ScopeSite, "192.0.2.1", "x", "", true, ReasonIPDeny},
+		{"订阅里不受网站 IP 规则影响", ScopeSubscription, "192.0.2.1", "clash", "tok-a-aaaaaaaa", false, ""},
+		{"正常请求放行", ScopeSubscription, "8.8.8.8", "clash.meta", "tok-a-aaaaaaaa", false, ""},
+	}
+	for _, c := range cases {
+		if got := enforce.Check(ctx, c.scope, c.ip, c.ua, c.token); got != c.blocked {
+			t.Fatalf("拦截模式 %s：应为 %v", c.name, c.blocked)
+		}
+		// 监控模式从不拦
+		if monitor.Check(ctx, c.scope, c.ip, c.ua, c.token) {
+			t.Fatalf("监控模式 %s：不该拦", c.name)
+		}
+	}
+	// 监控模式下命中的算「本应拦」，拦截模式算「已拦」
+	enforce.mu.Lock()
+	monitor.mu.Lock()
+	defer enforce.mu.Unlock()
+	defer monitor.mu.Unlock()
+	var wouldBlock, blocked int64
+	for k, n := range monitor.counters {
+		if k.verdict == VerdictWouldBlock {
+			wouldBlock += n
+		}
+	}
+	for k, n := range enforce.counters {
+		if k.verdict == VerdictBlocked {
+			blocked += n
+		}
+	}
+	if wouldBlock != 4 || blocked != 4 {
+		t.Fatalf("监控本应拦 %d、拦截已拦 %d，各应为 4", wouldBlock, blocked)
+	}
+	if len(enforce.events) != 4 {
+		t.Fatalf("拦截事件应有 4 条，得到 %d", len(enforce.events))
+	}
+	ev := <-enforce.events
+	if ev.TokenHash == "" || len(ev.TokenHash) != 64 {
+		t.Fatal("事件带令牌哈希、不带令牌明文")
+	}
+}
+
+type fakeLimiter struct{ deny bool }
+
+func (f fakeLimiter) Allow(context.Context, ratelimit.Rule, string) error {
+	if f.deny {
+		return errors.New("limited")
+	}
+	return nil
+}
+
+func TestCheckRateByIP(t *testing.T) {
+	ctx := context.Background()
+	if newTestService(ModeEnforce, 0, fakeLimiter{deny: true}).Check(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
+		t.Fatal("上限为 0 表示不额外限流")
+	}
+	if !newTestService(ModeEnforce, 30, fakeLimiter{deny: true}).Check(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
+		t.Fatal("超限的来源 IP 应被拦")
+	}
+	if newTestService(ModeEnforce, 30, fakeLimiter{}).Check(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
+		t.Fatal("没超限不该拦")
+	}
+	if newTestService(ModeEnforce, 30, fakeLimiter{deny: true}).Check(ctx, ScopeSite, "1.1.1.1", "clash", "") {
+		t.Fatal("额外限流只管订阅")
+	}
+}
+
+func parseAddr(s string) (netip.Addr, error) { return netip.ParseAddr(s) }

@@ -143,3 +143,9 @@ func (h *Handler) doh(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	c.Data(http.StatusOK, "application/dns-message", out)
 }
+
+// blockDecoy 是防御中心拦下订阅拉取时的响应：与所有失败请求同一份伪装 404（带同样的 X-Robots-Tag）。
+func (h *Handler) blockDecoy(c *gin.Context) {
+	c.Header("X-Robots-Tag", "noindex, nofollow")
+	writeDecoy(c)
+}

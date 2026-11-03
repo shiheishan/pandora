@@ -22,6 +22,8 @@ import (
 	contentsvc "github.com/aegispanel/aegis/internal/module/content/service"
 	giftcardrepo "github.com/aegispanel/aegis/internal/module/giftcard/repo"
 	giftcardsvc "github.com/aegispanel/aegis/internal/module/giftcard/service"
+	guardrepo "github.com/aegispanel/aegis/internal/module/guard/repo"
+	guardsvc "github.com/aegispanel/aegis/internal/module/guard/service"
 	idemrepo "github.com/aegispanel/aegis/internal/module/idempotency/repo"
 	idemsvc "github.com/aegispanel/aegis/internal/module/idempotency/service"
 	identityrepo "github.com/aegispanel/aegis/internal/module/identity/repo"
@@ -77,6 +79,7 @@ type services struct {
 	order      *ordersvc.Service
 	commission *commissionsvc.Service
 	giftcard   *giftcardsvc.Service
+	guard      *guardsvc.Service
 	node       *nodesvc.Service
 	content    *contentsvc.Service
 	appearance *appearancesvc.Service
@@ -206,6 +209,8 @@ func buildServices(r *runtime) (*services, error) {
 	nodeSvc.UseGeo(geo)
 	subSvc.UseGeo(geo)
 	giftcardSvc := giftcardsvc.New(giftcardrepo.New(r.db), txm, auditSvc, idemSvc, catalogSvc, subSvc, ledgerSvc, identitySvc, keys, sealer)
+	// 防御中心：名单、模式、拦截事件与统计；判定在进程内，由订阅拉取等入口直接调 Check
+	guardSvc := guardsvc.New(guardrepo.New(r.db), auditSvc, limiter)
 	// 内容页：发版经 catalog 校验限定套餐、门户经 subscription 取生效套餐、后台经 identity 显示作者
 	contentSvc := contentsvc.New(contentrepo.New(r.db), txm, auditSvc, catalogSvc, subSvc, identitySvc)
 	// 外观：插槽更新时间按 settings 的站点时区显示
@@ -400,6 +405,7 @@ func buildServices(r *runtime) (*services, error) {
 		order:      orderSvc,
 		commission: commissionSvc,
 		giftcard:   giftcardSvc,
+		guard:      guardSvc,
 		node:       nodeSvc,
 		content:    contentSvc,
 		appearance: appearanceSvc,

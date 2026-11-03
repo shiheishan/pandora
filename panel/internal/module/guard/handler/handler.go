@@ -1,0 +1,260 @@
+// Package handler 是 guard（防御中心）模块的 HTTP 层：后台的总览统计、设置、名单与拦截事件。
+// 判定本身不走 HTTP：订阅拉取等入口直接调 service 的 Check。
+package handler
+
+import (
+	"context"
+	"strconv"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+
+	"github.com/aegispanel/aegis/internal/module/guard/service"
+	"github.com/aegispanel/aegis/internal/pkg/errs"
+	"github.com/aegispanel/aegis/internal/pkg/httpx"
+	"github.com/aegispanel/aegis/internal/pkg/pagination"
+	"github.com/aegispanel/aegis/internal/pkg/route"
+)
+
+// Service 是 handler 用到的 guard service 方法；*service.Service 实现它。
+type Service interface {
+	GetSettings(ctx context.Context) (service.Settings, error)
+	SaveSettings(ctx context.Context, in service.Settings) (service.Settings, error)
+	ListRules(ctx context.Context, f service.RuleFilter) ([]service.Rule, int64, error)
+	AddRules(ctx context.Context, in service.AddRulesInput) (service.AddRulesResult, error)
+	DeleteRule(ctx context.Context, id uuid.UUID) error
+	ListEvents(ctx context.Context, f service.EventFilter) ([]service.Event, int64, error)
+	Overview(ctx context.Context, hours int) (service.Overview, error)
+}
+
+var _ Service = (*service.Service)(nil)
+var _ route.Module = (*Handler)(nil)
+
+const (
+	listDefault = 50
+	listMax     = 200
+)
+
+// Handler 是 guard 模块的 HTTP 入口。
+type Handler struct{ svc Service }
+
+// New 构造 Handler。
+func New(svc Service) *Handler { return &Handler{svc: svc} }
+
+// RegisterAdmin 注册后台路由。改设置、改名单会影响线上的拦截，要近期重认证；读不要。
+func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
+	v1.GET("/guard/overview", k.RequireAuth, h.overview)
+	v1.GET("/guard/settings", k.RequireAuth, h.getSettings)
+	v1.PUT("/guard/settings", k.RequireAuth, k.RecentReauth, h.putSettings)
+	v1.GET("/guard/rules", k.RequireAuth, h.listRules)
+	v1.POST("/guard/rules", k.RequireAuth, k.RecentReauth, h.addRules)
+	v1.DELETE("/guard/rules/:id", k.RequireAuth, k.RecentReauth, h.deleteRule)
+	v1.GET("/guard/events", k.RequireAuth, h.listEvents)
+}
+
+// RegisterPublic 没有门户路由。
+func (h *Handler) RegisterPublic(*gin.RouterGroup, route.Kit) {}
+
+type settingsDTO struct {
+	Mode           string    `json:"mode"`
+	SubIPPerMinute int       `json:"sub_ip_per_minute"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+type settingsRequest struct {
+	Mode           string `json:"mode"`
+	SubIPPerMinute int    `json:"sub_ip_per_minute"`
+}
+
+func (h *Handler) getSettings(c *gin.Context) {
+	st, err := h.svc.GetSettings(c.Request.Context())
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, settingsDTO(st))
+}
+
+func (h *Handler) putSettings(c *gin.Context) {
+	var req settingsRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	st, err := h.svc.SaveSettings(c.Request.Context(), service.Settings{Mode: req.Mode, SubIPPerMinute: req.SubIPPerMinute})
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, settingsDTO(st))
+}
+
+type ruleDTO struct {
+	ID        uuid.UUID `json:"id"`
+	Kind      string    `json:"kind"`
+	Action    string    `json:"action"`
+	Scope     string    `json:"scope"`
+	Value     string    `json:"value"`
+	Note      string    `json:"note"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type rulesResponse struct {
+	Rules []ruleDTO `json:"rules"`
+	Total int64     `json:"total"`
+}
+
+func (h *Handler) listRules(c *gin.Context) {
+	limit, offset, err := pagination.Parse(c, listDefault, listMax)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	rows, total, err := h.svc.ListRules(c.Request.Context(), service.RuleFilter{
+		Kind: c.Query("kind"), Action: c.Query("action"), Scope: c.Query("scope"), Q: c.Query("q"), Limit: limit, Offset: offset,
+	})
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	out := rulesResponse{Rules: make([]ruleDTO, 0, len(rows)), Total: total}
+	for _, r := range rows {
+		out.Rules = append(out.Rules, ruleDTO(r))
+	}
+	httpx.OK(c, out)
+}
+
+type addRulesRequest struct {
+	Kind   string   `json:"kind"`
+	Action string   `json:"action"`
+	Scope  string   `json:"scope"`
+	Note   string   `json:"note"`
+	Values []string `json:"values"`
+}
+
+type addRulesResponse struct {
+	Added    int      `json:"added"`
+	Existing int      `json:"existing"`
+	Invalid  []string `json:"invalid"`
+}
+
+func (h *Handler) addRules(c *gin.Context) {
+	var req addRulesRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	res, err := h.svc.AddRules(c.Request.Context(), service.AddRulesInput{Kind: req.Kind, Action: req.Action, Scope: req.Scope, Note: req.Note, Values: req.Values})
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	if res.Invalid == nil {
+		res.Invalid = []string{}
+	}
+	httpx.Created(c, addRulesResponse(res))
+}
+
+func (h *Handler) deleteRule(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		httpx.Fail(c, errs.New(errs.NotFound))
+		return
+	}
+	if err := h.svc.DeleteRule(c.Request.Context(), id); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.NoContent(c)
+}
+
+type eventDTO struct {
+	ID        uuid.UUID `json:"id"`
+	At        time.Time `json:"at"`
+	Scope     string    `json:"scope"`
+	Verdict   string    `json:"verdict"`
+	Reason    string    `json:"reason"`
+	IP        string    `json:"ip"`
+	UserAgent string    `json:"user_agent"`
+	// TokenHash 只给前 12 位，够认同一个令牌、又拼不出名单条目
+	TokenHash string `json:"token_hash"`
+}
+
+type eventsResponse struct {
+	Events []eventDTO `json:"events"`
+	Total  int64      `json:"total"`
+}
+
+func (h *Handler) listEvents(c *gin.Context) {
+	limit, offset, err := pagination.Parse(c, listDefault, listMax)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	rows, total, err := h.svc.ListEvents(c.Request.Context(), service.EventFilter{Scope: c.Query("scope"), Verdict: c.Query("verdict"), Limit: limit, Offset: offset})
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	out := eventsResponse{Events: make([]eventDTO, 0, len(rows)), Total: total}
+	for _, e := range rows {
+		d := eventDTO{ID: e.ID, At: e.At, Scope: e.Scope, Verdict: e.Verdict, Reason: e.Reason, IP: e.IP, UserAgent: e.UserAgent, TokenHash: e.TokenHash}
+		if len(d.TokenHash) > 12 {
+			d.TokenHash = d.TokenHash[:12]
+		}
+		out.Events = append(out.Events, d)
+	}
+	httpx.OK(c, out)
+}
+
+type totalsDTO struct {
+	Pass       int64 `json:"pass"`
+	WouldBlock int64 `json:"would_block"`
+	Blocked    int64 `json:"blocked"`
+}
+
+type trendDTO struct {
+	Hour       time.Time `json:"hour"`
+	Pass       int64     `json:"pass"`
+	WouldBlock int64     `json:"would_block"`
+	Blocked    int64     `json:"blocked"`
+}
+
+type scopeStatsDTO struct {
+	Totals  totalsDTO        `json:"totals"`
+	Trend   []trendDTO       `json:"trend"`
+	Reasons map[string]int64 `json:"reasons"`
+}
+
+type overviewDTO struct {
+	Mode  string                   `json:"mode"`
+	Hours int                      `json:"hours"`
+	Scope map[string]scopeStatsDTO `json:"scope"`
+}
+
+func (h *Handler) overview(c *gin.Context) {
+	hours := 24
+	if raw := c.Query("hours"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			httpx.Fail(c, errs.Invalid(map[string]string{"hours": "格式不正确"}))
+			return
+		}
+		hours = v
+	}
+	ov, err := h.svc.Overview(c.Request.Context(), hours)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	out := overviewDTO{Mode: ov.Mode, Hours: ov.Hours, Scope: map[string]scopeStatsDTO{}}
+	for name, ss := range ov.Scope {
+		d := scopeStatsDTO{Totals: totalsDTO(ss.Totals), Trend: make([]trendDTO, 0, len(ss.Trend)), Reasons: ss.Reasons}
+		for _, p := range ss.Trend {
+			d.Trend = append(d.Trend, trendDTO(p))
+		}
+		out.Scope[name] = d
+	}
+	httpx.OK(c, out)
+}

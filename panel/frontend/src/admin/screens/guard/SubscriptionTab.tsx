@@ -1,0 +1,167 @@
+import { useState } from 'react'
+import { formatDateTime } from '../../../core/format'
+import { navigate } from '../../../core/router'
+import { Card, Pager, QueryView, Segmented, Select, StatStrip, Table, Tag, type TableColumn } from '../../../ui'
+import { StatusBanner } from '../../kit'
+import { countText, modeBanner, rates, rateText, reasonLabel, reasonRows, trendBars, VERDICT_LABEL } from './logic'
+import { useGuardEvents, useGuardOverview } from './queries'
+import type { GuardEvent, ScopeStats } from './schemas'
+import css from './guard.module.css'
+
+const WINDOWS = [
+  { value: '24', label: '24 小时' },
+  { value: '168', label: '7 天' },
+  { value: '720', label: '30 天' },
+] as const
+
+const PAGE = 20
+
+/** 订阅防御：订阅拉取入口的统计、命中原因与最近被拦（或本应被拦）的请求 */
+export function SubscriptionTab() {
+  const [hours, setHours] = useState(24)
+  const overview = useGuardOverview(hours)
+  return (
+    <div className={css.stack}>
+      <div className={css.toolbar}>
+        <Segmented label="统计窗口" options={WINDOWS} value={String(hours)} onChange={(v) => setHours(Number(v))} />
+        <span className={css.spacer} />
+        <span className={css.faint}>订阅拉取与私有 DoH 都算在这里</span>
+      </div>
+      <QueryView query={overview} rows={5} isEmpty={() => false} empty={null}>
+        {(o) => (
+          <>
+            {(() => {
+              const b = modeBanner(o.mode, o.scope.subscription.totals.would_block)
+              return <StatusBanner tone={b.tone} title={b.title} body={b.body} action={{ label: '防御设置', onClick: () => navigate('/defense/guardset') }} />
+            })()}
+            <Stats s={o.scope.subscription} mode={o.mode} />
+            <Trend s={o.scope.subscription} hours={o.hours} />
+            <Reasons s={o.scope.subscription} />
+          </>
+        )}
+      </QueryView>
+      <Events />
+    </div>
+  )
+}
+
+function Stats({ s, mode }: { s: ScopeStats; mode: 'monitor' | 'enforce' }) {
+  const r = rates(s)
+  return (
+    <StatStrip
+      label="订阅防御统计"
+      count={4}
+      items={[
+        { label: '请求总数', value: countText(r.total) },
+        { label: '放行', value: countText(s.totals.pass) },
+        mode === 'enforce' ? { label: '已拦截', value: countText(s.totals.blocked) } : { label: '本应拦截（没拦）', value: countText(s.totals.would_block) },
+        { label: '命中占比', value: rateText(r) },
+      ]}
+    />
+  )
+}
+
+function Trend({ s, hours }: { s: ScopeStats; hours: number }) {
+  const bars = trendBars(s)
+  if (bars.length === 0) return null
+  return (
+    <Card flush title="请求趋势" subtitle={`最近 ${hours} 小时，每根柱一小时；柱下半截的橙色是命中规则的请求`}>
+      <div className={css.bars} role="img" aria-label={`最近 ${hours} 小时的订阅请求数`}>
+        {bars.map((b) => (
+          <span key={b.hour} className={css.barCell} title={`${formatDateTime(b.hour)} · 共 ${b.total} 次，命中 ${b.hit} 次`}>
+            <span className={css.bar} style={{ height: `${b.pct}%` }}>
+              <span className={css.barHit} style={{ height: `${b.hitPct}%` }} />
+            </span>
+          </span>
+        ))}
+      </div>
+      <div className={css.axis}>
+        <span>{formatDateTime(bars[0]!.hour)}</span>
+        <span>现在</span>
+      </div>
+      <div className={css.legend}>
+        <span>
+          <i className={css.dot} />
+          全部请求
+        </span>
+        <span>
+          <i className={`${css.dot} ${css.dotHit}`} />
+          命中规则
+        </span>
+      </div>
+    </Card>
+  )
+}
+
+function Reasons({ s }: { s: ScopeStats }) {
+  const rows = reasonRows(s)
+  return (
+    <Card flush title="为什么命中" subtitle="被拦或本应被拦的请求，按原因分">
+      {rows.length === 0 ? (
+        <p className={css.reasonRow}>
+          <span className={css.muted}>这段时间没有请求命中规则。</span>
+        </p>
+      ) : (
+        rows.map((r) => (
+          <div key={r.reason} className={css.reasonRow}>
+            <span>{r.label}</span>
+            <span className={css.mono}>{countText(r.n)}</span>
+          </div>
+        ))
+      )}
+    </Card>
+  )
+}
+
+const VERDICT_OPTIONS = [
+  { value: 'would_block', label: VERDICT_LABEL.would_block },
+  { value: 'blocked', label: VERDICT_LABEL.blocked },
+]
+
+function Events() {
+  const [offset, setOffset] = useState(0)
+  const [verdict, setVerdict] = useState('')
+  const list = useGuardEvents({ scope: 'subscription', ...(verdict ? { verdict } : {}), limit: PAGE, offset })
+  const columns: TableColumn<GuardEvent>[] = [
+    { key: 'at', header: '时间', width: '150px', render: (e) => <span className={css.mono}>{formatDateTime(e.at)}</span> },
+    { key: 'ip', header: '来源 IP', render: (e) => <span className={css.mono}>{e.ip || '—'}</span> },
+    { key: 'ua', header: '客户端标识', hideOnMobile: true, render: (e) => <span className={`${css.ellipsis} ${css.muted}`}>{e.user_agent || '—'}</span> },
+    { key: 'reason', header: '原因', render: (e) => reasonLabel(e.reason) },
+    { key: 'token', header: '令牌', width: '130px', hideOnMobile: true, render: (e) => <span className={`${css.mono} ${css.muted}`}>{e.token_hash ? `${e.token_hash}…` : '—'}</span> },
+    { key: 'verdict', header: '结果', width: '88px', render: (e) => <Tag tone={e.verdict === 'blocked' ? 'danger' : 'warn'}>{VERDICT_LABEL[e.verdict]}</Tag> },
+  ]
+  return (
+    <Card
+      flush
+      title="最近命中的请求"
+      subtitle="只保留 30 天；放行的请求只计数，不逐条记录"
+      extra={
+        <Select
+          size="sm"
+          aria-label="按结果筛选"
+          emptyOption="全部结果"
+          options={VERDICT_OPTIONS}
+          value={verdict}
+          onChange={(e) => {
+            setVerdict(e.target.value)
+            setOffset(0)
+          }}
+        />
+      }
+    >
+      <QueryView query={list} rows={5} isEmpty={(d) => d.events.length === 0} empty={<p className={css.reasonRow}><span className={css.muted}>还没有请求命中规则。</span></p>}>
+        {(d) => (
+          <Table<GuardEvent>
+            label="最近命中的请求"
+            columns={columns}
+            rows={d.events}
+            rowKey={(e) => e.id}
+            footer={
+              d.total > PAGE ? <Pager inline total={d.total} limit={PAGE} offset={offset} onChange={setOffset} /> : <span className={css.footText}>共 {countText(d.total)} 条</span>
+            }
+          />
+        )}
+      </QueryView>
+    </Card>
+  )
+}

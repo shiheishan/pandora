@@ -19,7 +19,7 @@ import {
 } from './modules'
 import { pageHelp } from './page-help'
 import { PageHelpTip } from './PageHelp'
-import { SCREENS } from './screens'
+import { preloadScreens, SCREENS } from './screens'
 import css from './Shell.module.css'
 import { applyScale, resolveScale, sidebarBoost, useScalePref } from './scale'
 import { Sidebar } from './Sidebar'
@@ -89,6 +89,8 @@ export function Shell() {
 
   // 2 小时无操作自动退出（后台轮询会让服务端的空闲计时一直续上，见 idle.ts）
   useEffect(() => startIdleWatch({ timeoutMs: ADMIN_IDLE_MS, onIdle: () => void signOut(runtime) }), [runtime])
+  // 空闲时把各模块的分包都预取回来，之后切模块不再等下载
+  useEffect(() => preloadScreens(), [])
 
   // 未知模块、缺省标签一律改写成规范地址，刷新与分享都落在同一处；
   // 模块认得时查询串（页面的筛选条件）跟着走，落回仪表盘时丢掉
