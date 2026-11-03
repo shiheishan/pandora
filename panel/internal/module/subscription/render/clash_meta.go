@@ -27,16 +27,32 @@ const defaultClashMetaTemplate = `mixed-port: 7890
 allow-lan: false
 mode: rule
 log-level: info
+ipv6: false
 unified-delay: true
+tcp-concurrent: true
 profile:
   store-selected: true
+  store-fake-ip: true
+
+sniffer:
+  enable: true
+  force-dns-mapping: true
+  parse-pure-ip: false
+  override-destination: true
+  sniff:
+    TLS: {ports: [443, 8443], override-destination: true}
+    HTTP: {ports: [80, 8080-8880], override-destination: true}
+    QUIC: {ports: [443]}
+  skip-domain: ['Mijia Cloud', dlg.io.mi.com]
 
 dns:
   enable: true
   ipv6: false
   enhanced-mode: fake-ip
   fake-ip-range: 198.18.0.1/16
-  fake-ip-filter: ['*.lan', '*.local', localhost.ptlogin2.qq.com, '+.msftconnecttest.com', '+.msftncsi.com', 'stun.*.*', 'stun.*.*.*', '+.stun.*.*', time.*.com, ntp.*.com, '+.pool.ntp.org', '+.market.xiaomi.com']
+  use-hosts: true
+  use-system-hosts: false
+  fake-ip-filter: ['*.lan', '*.local', '*.arpa', localhost.ptlogin2.qq.com, '+.msftconnecttest.com', '+.msftncsi.com', 'stun.*.*', 'stun.*.*.*', '+.stun.*.*', time.*.com, ntp.*.com, time.*.gov, time.*.edu.cn, '+.pool.ntp.org', '+.market.xiaomi.com']
   default-nameserver: [223.5.5.5, 119.29.29.29]
   nameserver: ` + clashMetaDoH + `
   proxy-server-nameserver: ` + clashMetaDoH + `
@@ -50,9 +66,12 @@ rules:
 {{rules}}
 `
 
-// clashMetaRules 是内置分流规则，从上到下匹配：内网与苹果、微软、国内常用站点直连，AI 服务单独成组，广告拦截，最后 GEOIP,CN 直连、其余走节点选择。
-// 里面的域名都是后缀匹配，不用关键字（关键字会误伤，例如含 usage 的任何域名）。
-const clashMetaRules = `  - DOMAIN-SUFFIX,lan,DIRECT
+// clashMetaRules 是内置分流规则，从上到下匹配：内网与几条广告域名，AI 服务与流媒体（上游规则，由 tools/clashrulesgen 生成，
+// 在 clash_meta_rules_data.go），苹果、微软、国内常用站点直连，最后 GEOIP,CN 直连、其余走节点选择。
+// 自己写的部分只用域名后缀，不用关键字（关键字会误伤，例如含 usage 的任何域名）。
+const clashMetaRules = clashMetaRulesHead + "\n" + clashMetaAIRules + "\n" + clashMetaStreamRules + "\n" + clashMetaRulesTail
+
+const clashMetaRulesHead = `  - DOMAIN-SUFFIX,lan,DIRECT
   - DOMAIN-SUFFIX,local,DIRECT
   - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
   - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
@@ -61,15 +80,6 @@ const clashMetaRules = `  - DOMAIN-SUFFIX,lan,DIRECT
   - IP-CIDR,100.64.0.0/10,DIRECT,no-resolve
   - IP-CIDR,224.0.0.0/4,DIRECT,no-resolve
   - IP-CIDR6,fe80::/10,DIRECT,no-resolve
-  - DOMAIN-SUFFIX,openai.com,AI 服务
-  - DOMAIN-SUFFIX,chatgpt.com,AI 服务
-  - DOMAIN-SUFFIX,oaistatic.com,AI 服务
-  - DOMAIN-SUFFIX,oaiusercontent.com,AI 服务
-  - DOMAIN-SUFFIX,ai.com,AI 服务
-  - DOMAIN-SUFFIX,anthropic.com,AI 服务
-  - DOMAIN-SUFFIX,claude.ai,AI 服务
-  - DOMAIN-SUFFIX,claudeusercontent.com,AI 服务
-  - DOMAIN-KEYWORD,openai,AI 服务
   - DOMAIN-SUFFIX,doubleclick.net,REJECT
   - DOMAIN-SUFFIX,googlesyndication.com,REJECT
   - DOMAIN-SUFFIX,googleadservices.com,REJECT
@@ -77,8 +87,9 @@ const clashMetaRules = `  - DOMAIN-SUFFIX,lan,DIRECT
   - DOMAIN-SUFFIX,umeng.com,REJECT
   - DOMAIN-SUFFIX,umengcloud.com,REJECT
   - DOMAIN-SUFFIX,vungle.com,REJECT
-  - DOMAIN-SUFFIX,mopub.com,REJECT
-  - DOMAIN-SUFFIX,apple.com,DIRECT
+  - DOMAIN-SUFFIX,mopub.com,REJECT`
+
+const clashMetaRulesTail = `  - DOMAIN-SUFFIX,apple.com,DIRECT
   - DOMAIN-SUFFIX,icloud.com,DIRECT
   - DOMAIN-SUFFIX,icloud-content.com,DIRECT
   - DOMAIN-SUFFIX,me.com,DIRECT
@@ -188,12 +199,13 @@ func clashMetaDNSPolicy(used map[string]struct{}, dohURL string) string {
 	return b.String()
 }
 
-// clashMetaGroups 生成 Meta 的策略组：节点选择（手动，含信息节点）、自动选择（测速取最快）、故障转移（按顺序取可用的）、AI 服务（默认跟节点选择，可单独指定节点）。
-// 没有真实节点时节点选择只含 DIRECT，AI 服务跟它走。
+// clashMetaGroups 生成 Meta 的策略组：节点选择（手动，含信息节点）、自动选择（测速取最快）、AI 服务与流媒体（默认跟节点选择，可单独指定节点）。
+// 没有真实节点时节点选择只含 DIRECT，另外两个跟它走。
 func clashMetaGroups(realNames, infoNames []string) string {
 	if len(realNames) == 0 {
 		return "  - {name: 节点选择, type: select, proxies: [DIRECT]}\n" +
-			"  - {name: AI 服务, type: select, proxies: [节点选择]}"
+			"  - {name: AI 服务, type: select, proxies: [节点选择]}\n" +
+			"  - {name: 流媒体, type: select, proxies: [节点选择]}"
 	}
 	nodes := joinQuoted(realNames)
 	selectNames := nodes
@@ -201,8 +213,8 @@ func clashMetaGroups(realNames, infoNames []string) string {
 		selectNames = joinQuoted(infoNames) + ", " + nodes
 	}
 	const probe = "url: 'http://www.gstatic.com/generate_204', interval: 300"
-	return "  - {name: 节点选择, type: select, proxies: [自动选择, 故障转移, " + selectNames + "]}\n" +
+	return "  - {name: 节点选择, type: select, proxies: [自动选择, " + selectNames + "]}\n" +
 		"  - {name: 自动选择, type: url-test, " + probe + ", tolerance: 50, proxies: [" + nodes + "]}\n" +
-		"  - {name: 故障转移, type: fallback, " + probe + ", proxies: [" + nodes + "]}\n" +
-		"  - {name: AI 服务, type: select, proxies: [节点选择, " + nodes + "]}"
+		"  - {name: AI 服务, type: select, proxies: [节点选择, " + nodes + "]}\n" +
+		"  - {name: 流媒体, type: select, proxies: [节点选择, " + nodes + "]}"
 }
