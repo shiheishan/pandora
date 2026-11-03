@@ -37,6 +37,15 @@ var FilterStatuses = []string{
 	StatusPending, StatusPaid, StatusFulfilled, StatusCancelled, StatusExpired,
 }
 
+// FilterKinds 是后台列表按类型筛选接受的订单种类（库里的 6 种）。
+var FilterKinds = []string{KindNew, KindRenewal, KindUpgrade, KindStack, KindTopup, KindTrafficReset}
+
+// 订单列表的排序键：缺省按创建时间，也可按订单总额。
+const (
+	SortCreated = "created"
+	SortAmount  = "amount"
+)
+
 // 预留状态。
 const (
 	ReservationHeld     = "held"
@@ -123,6 +132,8 @@ var (
 	ErrPaymentLapsed      = errs.Newf(errs.OrderLapsed, "这张订单已超过付款期限，请取消后重新下单")
 	ErrMarkPaidZero       = errs.Newf(errs.Conflict, "这张订单不需要支付")
 	ErrUnknownStatus      = errs.Newf(errs.BadRequest, "不支持的订单状态")
+	ErrUnknownKind        = errs.Newf(errs.BadRequest, "不支持的订单类型")
+	ErrUnknownSort        = errs.Newf(errs.BadRequest, "不支持的排序方式")
 	ErrPlanChangeSamePlan = errs.Newf(errs.Conflict, "与当前套餐相同，请使用续费或叠加")
 	// ErrResetNotSold 是这份订阅的套餐不卖流量重置（Plan.ResetPrice 为空）
 	ErrResetNotSold = errs.Newf(errs.Conflict, "这个套餐不提供流量重置")
@@ -433,6 +444,9 @@ type ItemRow struct {
 // Q 匹配订单号（包含，不分大小写）或用户邮箱（包含）；From、To 按 created_at 左闭右开。
 type ListFilter struct {
 	Statuses []string
+	Kinds    []string // 只后台列表用：按订单种类筛选
+	Sort     string   // 只后台列表用：SortCreated（缺省）或 SortAmount
+	Asc      bool     // 升序；缺省降序
 	UserID   *uuid.UUID
 	Q        string
 	From     *time.Time

@@ -109,3 +109,9 @@
   font-size: 12.5px;
 }
 
+
+.noCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

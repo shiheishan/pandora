@@ -1,20 +1,40 @@
 import { PlusSignIcon } from '@hugeicons/core-free-icons'
 import { useCallback, useEffect, useState } from 'react'
-import { formatMoney, relativeTime } from '../../../core/format'
+import { formatDateTime, formatMoney } from '../../../core/format'
 import { href, navigate, useHashLocation, type RouteQuery } from '../../../core/router'
-import { Button, Empty, FilterTabs, IconClose, Pager, QueryView, SearchField, Table, Tag, Toolbar, type TableColumn } from '../../../ui'
-import { PageActions } from '../../kit'
+import { Button, Empty, FilterTabs, IconClose, Pager, QueryView, SearchField, Select, Table, Tag, Toolbar, type TableColumn } from '../../../ui'
+import { CopyButton, PageActions } from '../../kit'
 import { ORDERS_PAGE, useOrders, type OrderRow } from './api'
 import { ManualOrder } from './ManualOrder'
 import { OrderPage } from './OrderPage'
 import { PurchaseLimitsDialog } from './PurchaseLimitsDialog'
 import css from './Orders.module.css'
-import { channelLabel, filterStatuses, isOrderFilter, ORDER_FILTERS, ORDER_STATUS_VIEW, orderWhat, type OrderFilter } from './model'
+import {
+  channelLabel,
+  DEFAULT_ORDER_SORT,
+  filterStatuses,
+  isOrderFilter,
+  isOrderKindFilter,
+  nextOrderSort,
+  ORDER_FILTERS,
+  ORDER_KIND_FILTERS,
+  ORDER_STATUS_VIEW,
+  orderCycle,
+  orderKindLabel,
+  orderPlanText,
+  orderWhat,
+  parseOrderSort,
+  type OrderFilter,
+  type OrderKindFilter,
+  type OrderSort,
+} from './model'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 interface ListState {
   filter: OrderFilter
+  kind: OrderKindFilter
+  sort: OrderSort
   q: string
   offset: number
   userId: string
@@ -22,16 +42,29 @@ interface ListState {
 
 /** 查询串：默认值不写进地址 */
 function query(st: ListState, extra: RouteQuery = {}): RouteQuery {
-  return { s: st.filter === 'all' ? undefined : st.filter, q: st.q || undefined, o: st.offset || undefined, user_id: st.userId || undefined, ...extra }
+  const sorted = st.sort.key !== DEFAULT_ORDER_SORT.key || st.sort.dir !== DEFAULT_ORDER_SORT.dir
+  return {
+    s: st.filter === 'all' ? undefined : st.filter,
+    k: st.kind === 'all' ? undefined : st.kind,
+    sort: sorted ? st.sort.key : undefined,
+    dir: sorted ? st.sort.dir : undefined,
+    q: st.q || undefined,
+    o: st.offset || undefined,
+    user_id: st.userId || undefined,
+    ...extra,
+  }
 }
 const path = (id: string | null) => (id ? `/billing/orders/${encodeURIComponent(id)}` : '/billing/orders')
 
 export function OrdersTab({ rest, now }: { rest: string[]; now: Date }) {
   const location = useHashLocation()
   const s = location.query.get('s')
+  const k = location.query.get('k')
   const userParam = (location.query.get('user_id') ?? '').trim()
   const state: ListState = {
     filter: isOrderFilter(s) ? s : 'all',
+    kind: isOrderKindFilter(k) ? k : 'all',
+    sort: parseOrderSort(location.query.get('sort'), location.query.get('dir')),
     q: location.query.get('q') ?? '',
     offset: Math.max(0, Number.parseInt(location.query.get('o') ?? '', 10) || 0),
     // 非法 uuid 后端回 400：不带上去，筛选标签也不画
@@ -59,7 +92,6 @@ export function OrdersTab({ rest, now }: { rest: string[]; now: Date }) {
       manualFor={manualFor}
       entrySubscription={entrySubscription}
       manualOpen={manualOpen}
-      now={now}
     />
   )
 }
@@ -69,23 +101,21 @@ function OrdersList({
   manualFor,
   entrySubscription,
   manualOpen,
-  now,
 }: {
   state: ListState
   manualFor: string | null
   entrySubscription: string | null
   manualOpen: boolean
-  now: Date
 }) {
   const change = useCallback(
     (next: Partial<ListState>) => navigate(path(null), { replace: true, query: query({ ...state, ...next }) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- state 由地址派生，按其原始值比较
-    [state.filter, state.q, state.offset, state.userId],
+    [state.filter, state.kind, state.sort.key, state.sort.dir, state.q, state.offset, state.userId],
   )
 
-  const orders = useOrders({ q: state.q.trim() || undefined, status: filterStatuses(state.filter), user_id: state.userId || undefined, offset: state.offset })
+  const orders = useOrders({ q: state.q.trim() || undefined, status: filterStatuses(state.filter), kind: state.kind === 'all' ? undefined : state.kind, sort: state.sort.key, dir: state.sort.dir, user_id: state.userId || undefined, offset: state.offset })
   const total = orders.data?.total ?? 0
-  const filtered = state.q !== '' || state.filter !== 'all' || state.userId !== ''
+  const filtered = state.q !== '' || state.filter !== 'all' || state.kind !== 'all' || state.userId !== ''
   const [limitsOpen, setLimitsOpen] = useState(false)
   // 标签上的邮箱取当前结果的第一行；翻到空页或还没回来时退回 uuid 前 8 位
   const userLabel = orders.data?.orders[0]?.user_email ?? `用户 #${state.userId.slice(0, 8)}`
@@ -109,6 +139,13 @@ function OrdersList({
           items={ORDER_FILTERS.map(([value, label]) => ({ value, label }))}
           value={state.filter}
           onChange={(filter) => change({ filter, offset: 0 })}
+        />
+        <Select
+          size="sm"
+          aria-label="订单类型"
+          options={ORDER_KIND_FILTERS.map(([value, label]) => ({ value, label }))}
+          value={state.kind}
+          onChange={(e) => change({ kind: e.target.value as OrderKindFilter, offset: 0 })}
         />
         {state.userId && (
           <span className={css.chip}>
@@ -134,7 +171,9 @@ function OrdersList({
         {(d) => (
           <Table
             label="订单列表"
-            columns={columns(now)}
+            columns={columns()}
+            sort={{ key: state.sort.key, dir: state.sort.dir }}
+            onSortChange={(key) => change({ sort: nextOrderSort(state.sort, key as OrderSort['key']), offset: 0 })}
             rows={d.orders}
             rowKey={(o) => o.id}
             boxed
@@ -173,16 +212,22 @@ function OrdersList({
   )
 }
 
-function columns(now: Date): TableColumn<OrderRow>[] {
+function columns(): TableColumn<OrderRow>[] {
   return [
     {
       key: 'no',
       header: '订单号',
-      width: '190px',
+      width: '250px',
       mono: true,
       render: (o) => (
         <>
-          {o.order_no}
+          <span className={css.noCell}>
+            {o.order_no}
+            {/* 复制按钮自己拦住点击，不会同时打开详情 */}
+            <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+              <CopyButton value={o.order_no} label="复制订单号" />
+            </span>
+          </span>
           {o.manual && (
             <Tag tone="neutral" className={css.manualTag}>
               人工
@@ -195,13 +240,22 @@ function columns(now: Date): TableColumn<OrderRow>[] {
       ),
     },
     { key: 'user', header: '用户', hideOnMobile: true, render: (o) => <span className={css.ellipsis}>{o.user_email}</span> },
-    { key: 'what', header: '内容', hideOnMobile: true, render: (o) => <span className={`${css.muted} ${css.ellipsis}`}>{orderWhat(o)}</span> },
+    {
+      key: 'kind',
+      header: '类型',
+      width: '88px',
+      hideOnMobile: true,
+      render: (o) => <Tag tone="neutral">{orderKindLabel(o.kind) || o.kind}</Tag>,
+    },
+    { key: 'plan', header: '套餐', hideOnMobile: true, render: (o) => <span className={`${css.ellipsis} ${o.plan_name ? '' : css.muted}`}>{orderPlanText(o)}</span> },
+    { key: 'cycle', header: '周期', width: '90px', hideOnMobile: true, render: (o) => <span className={css.muted}>{orderCycle(o) || '—'}</span> },
     {
       key: 'amount',
       header: '金额',
-      width: '100px',
+      width: '110px',
       align: 'right',
       mono: true,
+      sortable: true,
       render: (o) => (
         <>
           {formatMoney(o.total_amount)}
@@ -222,7 +276,15 @@ function columns(now: Date): TableColumn<OrderRow>[] {
         return <Tag tone={v.tone}>{v.label}</Tag>
       },
     },
-    { key: 'at', header: '创建时间', width: '90px', align: 'right', hideOnMobile: true, render: (o) => <span className={css.small}>{relativeTime(o.created_at, now)}</span> },
+    {
+      key: 'created',
+      header: '创建时间',
+      width: '150px',
+      align: 'right',
+      hideOnMobile: true,
+      sortable: true,
+      render: (o) => <span className={css.small}>{formatDateTime(o.created_at)}</span>,
+    },
   ]
 }
 

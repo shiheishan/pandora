@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -79,6 +80,15 @@ func toItem(it model.Item) ItemRow {
 
 // normalizeStatuses 校验并去重状态筛选；不认识的值回 ErrUnknownStatus。
 func normalizeStatuses(in []string) ([]string, error) {
+	return normalizeAmong(in, FilterStatuses, ErrUnknownStatus)
+}
+
+// normalizeKinds 校验并去重种类筛选；不认识的值回 ErrUnknownKind。
+func normalizeKinds(in []string) ([]string, error) {
+	return normalizeAmong(in, FilterKinds, ErrUnknownKind)
+}
+
+func normalizeAmong(in, allowed []string, unknown error) ([]string, error) {
 	if len(in) == 0 {
 		return nil, nil
 	}
@@ -89,15 +99,8 @@ func normalizeStatuses(in []string) ([]string, error) {
 		if st == "" || seen[st] {
 			continue
 		}
-		known := false
-		for _, f := range FilterStatuses {
-			if f == st {
-				known = true
-				break
-			}
-		}
-		if !known {
-			return nil, ErrUnknownStatus
+		if !slices.Contains(allowed, st) {
+			return nil, unknown
 		}
 		seen[st] = true
 		out = append(out, st)
@@ -344,6 +347,13 @@ func (s *Service) AdminOrders(ctx context.Context, f ListFilter) (AdminOrderList
 	if err != nil {
 		return AdminOrderList{}, err
 	}
+	kinds, err := normalizeKinds(f.Kinds)
+	if err != nil {
+		return AdminOrderList{}, err
+	}
+	if f.Sort != "" && f.Sort != SortCreated && f.Sort != SortAmount {
+		return AdminOrderList{}, ErrUnknownSort
+	}
 	q := strings.TrimSpace(f.Q)
 	if err := rejectNUL("q", q); err != nil {
 		return AdminOrderList{}, err
@@ -352,6 +362,9 @@ func (s *Service) AdminOrders(ctx context.Context, f ListFilter) (AdminOrderList
 	p := repo.ListParams{
 		UserID:   f.UserID,
 		Statuses: statuses,
+		Kinds:    kinds,
+		ByAmount: f.Sort == SortAmount,
+		Asc:      f.Asc,
 		From:     f.From,
 		To:       f.To,
 		Limit:    limit,

@@ -124,12 +124,22 @@ const KIND_LABELS: Readonly<Record<string, string>> = {
 /** 续费、变更、叠加单在「买了什么」前标出类型，不然和新购长得一样 */
 const KIND_PREFIXED: ReadonlySet<string> = new Set(['renewal', 'upgrade', 'stack'])
 
+/** 订单种类的中文名（后台订单列表的「类型」列）；没写到的种类退回空串 */
+export function orderKindLabel(kind: string): string {
+  return KIND_LABELS[kind] ?? ''
+}
+
+/** 订单周期：月付、3 × 月付、一次性；没有周期（充值单）为空串 */
+export function orderCycle(o: Pick<OrderRow, 'interval' | 'interval_count'>): string {
+  const every = INTERVAL_LABELS[o.interval]
+  return every ? (o.interval_count > 1 ? `${o.interval_count} × ${every}` : every) : ''
+}
+
 /** 订单「买了什么」：[类型 ·] 套餐名 · 周期（多项时提示还有几项）；充值单没有套餐名 */
 export function orderWhat(o: Pick<OrderRow, 'plan_name' | 'interval' | 'interval_count' | 'item_count'> & { kind: string }): string {
   const tag = o.plan_name && KIND_PREFIXED.has(o.kind) ? KIND_LABELS[o.kind] : ''
   const name = o.plan_name || KIND_LABELS[o.kind] || ''
-  const every = INTERVAL_LABELS[o.interval]
-  const cycle = every ? (o.interval_count > 1 ? `${o.interval_count} × ${every}` : every) : ''
+  const cycle = orderCycle(o)
   const more = o.item_count > 1 ? ` 等 ${o.item_count} 项` : ''
   return [tag, name, cycle].filter(Boolean).join(' · ') + more
 }

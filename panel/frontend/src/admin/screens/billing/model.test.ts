@@ -4,6 +4,12 @@ import { classifyFailure } from '../../actions'
 import type { PlanRow, PriceRow } from '../plans/schemas'
 import {
   LATE_KIND_LABELS,
+  isOrderKindFilter,
+  nextOrderSort,
+  orderCycle,
+  orderKindLabel,
+  orderPlanText,
+  parseOrderSort,
   adapterLabel,
   adjustBody,
   adjustmentView,
@@ -662,5 +668,35 @@ describe('manualCreatedToast', () => {
     expect(manualCreatedToast({ ...changed, balance_refund: 0 }, 'offline', 'change')).toBe('订单 NO1 已在原订阅上换套餐，订阅链接不变')
     expect(manualCreatedToast({ ...changed, status: 'pending_payment', balance_refund: 0 }, 'pending', 'change')).toContain('在原订阅上换套餐')
     expect(manualCreatedToast(base, 'grant', 'change')).toBe('订单 NO1 已在原订阅上换套餐，订阅链接不变')
+  })
+})
+
+describe('订单列表的类型筛选与排序', () => {
+  it('类型下拉：缺省全部，只认后端的订单种类', () => {
+    expect(isOrderKindFilter('renewal')).toBe(true)
+    expect(isOrderKindFilter('all')).toBe(true)
+    expect(isOrderKindFilter('addon')).toBe(false)
+    expect(isOrderKindFilter(null)).toBe(false)
+  })
+
+  it('排序参数：缺省按创建时间新的在前，非法值退回缺省', () => {
+    expect(parseOrderSort(null, null)).toEqual({ key: 'created', dir: 'desc' })
+    expect(parseOrderSort('amount', 'asc')).toEqual({ key: 'amount', dir: 'asc' })
+    expect(parseOrderSort('bogus', 'sideways')).toEqual({ key: 'created', dir: 'desc' })
+  })
+
+  it('点表头：同列翻转，换列从大到小', () => {
+    expect(nextOrderSort({ key: 'created', dir: 'desc' }, 'created')).toEqual({ key: 'created', dir: 'asc' })
+    expect(nextOrderSort({ key: 'created', dir: 'asc' }, 'amount')).toEqual({ key: 'amount', dir: 'desc' })
+  })
+
+  it('套餐列与周期列：充值单没有套餐与周期', () => {
+    expect(orderPlanText({ plan_name: '', item_count: 1 })).toBe('—')
+    expect(orderPlanText({ plan_name: '标准版', item_count: 1 })).toBe('标准版')
+    expect(orderPlanText({ plan_name: '标准版', item_count: 3 })).toBe('标准版 等 3 项')
+    expect(orderCycle({ interval: 'month', interval_count: 3 })).toBe('3 × 月付')
+    expect(orderCycle({ interval: 'one_time', interval_count: 1 })).toBe('一次性')
+    expect(orderCycle({ interval: '', interval_count: 0 })).toBe('')
+    expect(orderKindLabel('upgrade')).toBe('变更套餐')
   })
 })

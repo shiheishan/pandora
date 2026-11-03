@@ -1,11 +1,11 @@
 import { formatDateTime, formatMoney, relativeTime, trimPercent } from '../../../core/format'
 import { periodLabel } from '../plans/model'
 import type { PlanRow } from '../plans/schemas'
-import { ORDER_STATUS_VIEW, orderWhat, parseYuan, REASON_MIN, type Tone } from '../users/model'
+import { ORDER_STATUS_VIEW, orderCycle, orderKindLabel, orderWhat, parseYuan, REASON_MIN, type Tone } from '../users/model'
 import type { PlacementChoice } from './placement'
 import type { Adjustment, LateCase, LateKind, LateStatus, ManualCreated, OrderQueried, OrderDetail, OrderRow, OrderStatus, PaymentHistory, Placement, Provider, PurchaseLimits } from './schemas'
 
-export { ORDER_STATUS_VIEW, orderWhat }
+export { ORDER_STATUS_VIEW, orderCycle, orderKindLabel, orderWhat }
 
 type Fields = Record<string, string>
 const chars = (s: string) => [...s.trim()].length
@@ -31,6 +31,46 @@ export function isOrderFilter(v: string | null): v is OrderFilter {
 
 export function filterStatuses(f: OrderFilter): string | undefined {
   return ORDER_FILTERS.find(([k]) => k === f)?.[2] || undefined
+}
+
+/** 类型下拉：「全部类型」不带参数；值就是后端的订单种类 */
+export const ORDER_KIND_FILTERS = [
+  ['all', '全部类型'],
+  ['new', '新购'],
+  ['renewal', '续费'],
+  ['upgrade', '变更套餐'],
+  ['stack', '叠加'],
+  ['topup', '余额充值'],
+  ['traffic_reset', '流量重置'],
+] as const
+export type OrderKindFilter = (typeof ORDER_KIND_FILTERS)[number][0]
+
+export function isOrderKindFilter(v: string | null): v is OrderKindFilter {
+  return ORDER_KIND_FILTERS.some(([k]) => k === v)
+}
+
+/** 列表排序：缺省按创建时间新的在前；可改按金额。地址上只写偏离缺省的部分 */
+export type OrderSortKey = 'created' | 'amount'
+export interface OrderSort {
+  key: OrderSortKey
+  dir: 'asc' | 'desc'
+}
+export const DEFAULT_ORDER_SORT: OrderSort = { key: 'created', dir: 'desc' }
+
+export function parseOrderSort(sort: string | null, dir: string | null): OrderSort {
+  const key: OrderSortKey = sort === 'amount' ? 'amount' : 'created'
+  return { key, dir: dir === 'asc' ? 'asc' : 'desc' }
+}
+
+/** 点表头：同一列翻转方向，换列时金额从大到小、时间从新到旧 */
+export function nextOrderSort(cur: OrderSort, key: OrderSortKey): OrderSort {
+  return cur.key === key ? { key, dir: cur.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: 'desc' }
+}
+
+/** 「套餐」列：充值单没有套餐写「—」；一单多项时提示还有几项 */
+export function orderPlanText(o: Pick<OrderRow, 'plan_name' | 'item_count'>): string {
+  if (!o.plan_name) return '—'
+  return o.item_count > 1 ? `${o.plan_name} 等 ${o.item_count} 项` : o.plan_name
 }
 
 const METHOD_LABELS: Readonly<Record<string, string>> = { alipay: '支付宝', wxpay: '微信支付', offline: '线下收款' }
