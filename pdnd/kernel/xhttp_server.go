@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"io"
 	"math/rand/v2"
 	"net"
@@ -113,7 +114,7 @@ func (s XHTTPServer) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
 		return
 	}
 	// host、path 对不上：不带任何附加头的 404（Xray 在写 CORS 与填充之前就回）。
-	if !requestHostMatches(req.Host, s.Config.Host) || !s.Config.pathMatches(req.URL.Path) {
+	if !base.RequestHostMatches(req.Host, s.Config.Host) || !s.Config.pathMatches(req.URL.Path) {
 		rw.WriteHeader(http.StatusNotFound)
 		return
 	}

@@ -18,7 +18,8 @@ paths:
 
 ## 传输子包
 
-- `kernel/transport/mkcp`（`Listen`、`ParseConfig`、`ParseMask`、`IsNetwork`）是第一个拆出的传输包，只依赖 `kernel/base` 与 `internal/nativewire`；配置取值的小工具（`base.RawValue`、`RawString`、`RawInt`、`StringValue`、`StringList`）在 `kernel/base/raw_config.go`。h2、grpc、xhttp、reality 还在 kernel 包内（h2 与 grpc 的测试共用 `h2cTestTransport`，xhttp 与 reality 互相引用，要成对拆），目前由分层守卫管方向。
+- `kernel/transport/httpstream`（`H2Handler`、`GRPCHandler`、`GRPCHostsHandler`、`ParseH2Transport`、`ParseGRPCPath`、`IsH2Network`）是 h2 与 gRPC gun 的传输包，只提供 `http.Handler`，由 `kernel/http_serve.go`（装配文件）挂到统一构造的 `http.Server` 上（握手限时、空闲回收、错误日志留在内核）。host 匹配与帧缓冲池在 `kernel/base`。
+- `kernel/transport/mkcp`（`Listen`、`ParseConfig`、`ParseMask`、`IsNetwork`）是第一个拆出的传输包，只依赖 `kernel/base` 与 `internal/nativewire`；配置取值的小工具（`base.RawValue`、`RawString`、`RawInt`、`StringValue`、`StringList`）在 `kernel/base/raw_config.go`。xhttp、reality 还在 kernel 包内（互相引用，要成对拆），目前由分层守卫管方向。
 
 ## 接客骨架
 

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/aegispanel/nodeagent/kernel/base"
+	"github.com/aegispanel/nodeagent/kernel/transport/httpstream"
 	"github.com/aegispanel/nodeagent/kernel/transport/mkcp"
 	"io"
 	"net"
@@ -104,11 +105,11 @@ func (a *vmessAdapter) Validate(spec InboundSpec) error {
 		return fmt.Errorf("vmess port is invalid")
 	}
 	network, _ := spec.Config.Raw["network"].(string)
-	if network != "" && !strings.EqualFold(network, "tcp") && !strings.EqualFold(network, "ws") && !strings.EqualFold(network, "httpupgrade") && !strings.EqualFold(network, "grpc") && !isH2Network(network) && !strings.EqualFold(network, "xhttp") && !strings.EqualFold(network, "xhttp-h3") && !mkcp.IsNetwork(network) {
+	if network != "" && !strings.EqualFold(network, "tcp") && !strings.EqualFold(network, "ws") && !strings.EqualFold(network, "httpupgrade") && !strings.EqualFold(network, "grpc") && !httpstream.IsH2Network(network) && !strings.EqualFold(network, "xhttp") && !strings.EqualFold(network, "xhttp-h3") && !mkcp.IsNetwork(network) {
 		return fmt.Errorf("native vmess currently accepts tcp/ws/httpupgrade/grpc/h2/xhttp/xhttp-h3 only")
 	}
-	if isH2Network(network) {
-		if _, _, err := parseH2Transport(spec.Config.Raw); err != nil {
+	if httpstream.IsH2Network(network) {
+		if _, _, err := httpstream.ParseH2Transport(spec.Config.Raw); err != nil {
 			return err
 		}
 	}
@@ -335,7 +336,7 @@ func (a *vmessAdapter) Start(parent context.Context, spec InboundSpec, hooks Ada
 		return nil
 	}
 	if strings.EqualFold(network, "grpc") {
-		path, host, pathErr := parseGRPCPath(spec.Config.Raw)
+		path, host, pathErr := httpstream.ParseGRPCPath(spec.Config.Raw)
 		if pathErr != nil {
 			_ = ln.Close()
 			a.cancel()
@@ -380,8 +381,8 @@ func (a *vmessAdapter) Start(parent context.Context, spec InboundSpec, hooks Ada
 		a.mu.Unlock()
 		return nil
 	}
-	if isH2Network(network) {
-		path, hosts, pathErr := parseH2Transport(spec.Config.Raw)
+	if httpstream.IsH2Network(network) {
+		path, hosts, pathErr := httpstream.ParseH2Transport(spec.Config.Raw)
 		if pathErr != nil {
 			_ = ln.Close()
 			a.cancel()

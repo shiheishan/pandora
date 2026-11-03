@@ -1,4 +1,4 @@
-package kernel
+package base
 
 import "sync"
 
@@ -8,9 +8,9 @@ const framePoolSize = 64<<10 + 64
 
 var framePool = sync.Pool{New: func() any { b := make([]byte, framePoolSize); return &b }}
 
-// getFrameBuf 借一块至少 n 字节的缓冲；返回的 *[]byte 为 nil 表示是临时分配的，
+// GetFrameBuf 借一块至少 n 字节的缓冲；返回的 *[]byte 为 nil 表示是临时分配的，
 // 不用还。
-func getFrameBuf(n int) (*[]byte, []byte) {
+func GetFrameBuf(n int) (*[]byte, []byte) {
 	if n <= framePoolSize {
 		bp := framePool.Get().(*[]byte)
 		return bp, (*bp)[:n]
@@ -18,7 +18,7 @@ func getFrameBuf(n int) (*[]byte, []byte) {
 	return nil, make([]byte, n)
 }
 
-func putFrameBuf(bp *[]byte) {
+func PutFrameBuf(bp *[]byte) {
 	if bp != nil {
 		framePool.Put(bp)
 	}

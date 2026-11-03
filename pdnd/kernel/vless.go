@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/aegispanel/nodeagent/kernel/base"
+	"github.com/aegispanel/nodeagent/kernel/transport/httpstream"
 	"github.com/aegispanel/nodeagent/kernel/transport/mkcp"
 	"io"
 	"net"
@@ -70,11 +71,11 @@ func (a *vlessAdapter) Validate(spec InboundSpec) error {
 		return fmt.Errorf("vless 端口无效")
 	}
 	network, _ := spec.Config.Raw["network"].(string)
-	if network != "" && !strings.EqualFold(network, "tcp") && !strings.EqualFold(network, "ws") && !strings.EqualFold(network, "httpupgrade") && !strings.EqualFold(network, "grpc") && !isH2Network(network) && !strings.EqualFold(network, "xhttp") && !strings.EqualFold(network, "xhttp-h3") && !mkcp.IsNetwork(network) {
+	if network != "" && !strings.EqualFold(network, "tcp") && !strings.EqualFold(network, "ws") && !strings.EqualFold(network, "httpupgrade") && !strings.EqualFold(network, "grpc") && !httpstream.IsH2Network(network) && !strings.EqualFold(network, "xhttp") && !strings.EqualFold(network, "xhttp-h3") && !mkcp.IsNetwork(network) {
 		return fmt.Errorf("原生 vless 当前只接受 tcp/ws/httpupgrade/grpc/h2/xhttp/xhttp-h3")
 	}
-	if isH2Network(network) {
-		if _, _, err := parseH2Transport(spec.Config.Raw); err != nil {
+	if httpstream.IsH2Network(network) {
+		if _, _, err := httpstream.ParseH2Transport(spec.Config.Raw); err != nil {
 			return err
 		}
 	}
@@ -84,7 +85,7 @@ func (a *vlessAdapter) Validate(spec InboundSpec) error {
 		}
 	}
 	if strings.EqualFold(network, "grpc") {
-		if _, _, err := parseGRPCPath(spec.Config.Raw); err != nil {
+		if _, _, err := httpstream.ParseGRPCPath(spec.Config.Raw); err != nil {
 			return err
 		}
 	}
@@ -268,11 +269,11 @@ func (a *vlessAdapter) Start(parent context.Context, spec InboundSpec, hooks Ada
 			ReadBufferSize:  32 * 1024,
 			WriteBufferSize: 32 * 1024,
 			CheckOrigin: func(req *http.Request) bool {
-				return requestHostMatches(req.Host, host)
+				return base.RequestHostMatches(req.Host, host)
 			},
 		}
 		handler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			if req.URL == nil || req.URL.Path != path || !requestHostMatches(req.Host, host) {
+			if req.URL == nil || req.URL.Path != path || !base.RequestHostMatches(req.Host, host) {
 				http.NotFound(w, req)
 				return
 			}
@@ -370,7 +371,7 @@ func (a *vlessAdapter) Start(parent context.Context, spec InboundSpec, hooks Ada
 		return nil
 	}
 	if strings.EqualFold(network, "grpc") {
-		path, host, pathErr := parseGRPCPath(spec.Config.Raw)
+		path, host, pathErr := httpstream.ParseGRPCPath(spec.Config.Raw)
 		if pathErr != nil {
 			_ = listener.Close()
 			a.cancel()
@@ -418,8 +419,8 @@ func (a *vlessAdapter) Start(parent context.Context, spec InboundSpec, hooks Ada
 		a.mu.Unlock()
 		return nil
 	}
-	if isH2Network(network) {
-		path, hosts, pathErr := parseH2Transport(spec.Config.Raw)
+	if httpstream.IsH2Network(network) {
+		path, hosts, pathErr := httpstream.ParseH2Transport(spec.Config.Raw)
 		if pathErr != nil {
 			_ = listener.Close()
 			a.cancel()

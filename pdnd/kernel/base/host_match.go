@@ -1,11 +1,11 @@
-package kernel
+package base
 
 import (
 	"net"
 	"strings"
 )
 
-// requestHostMatches 判断 HTTP 承载（WebSocket、HTTP Upgrade、gRPC、XHTTP）
+// RequestHostMatches 判断 HTTP 承载（WebSocket、HTTP Upgrade、gRPC、XHTTP）
 // 请求里的 Host 是否就是入站配置要求的那个。
 //
 // 只比主机名、不比端口：客户端在非默认端口上会按 RFC 9110 把端口带进 Host
@@ -14,7 +14,7 @@ import (
 // 安全语义不变：配了 host 就仍然只放行这个主机名（大小写不敏感），只是不再
 // 因为端口误杀；没配 host 时照旧不检查。IPv6 字面量带方括号（[2001:db8::1]:443
 // 或 [2001:db8::1]），两种都去掉括号再比。
-func requestHostMatches(requestHost, want string) bool {
+func RequestHostMatches(requestHost, want string) bool {
 	want = normalizeHostForMatch(want)
 	if want == "" {
 		return true
@@ -22,14 +22,14 @@ func requestHostMatches(requestHost, want string) bool {
 	return strings.EqualFold(normalizeHostForMatch(requestHost), want)
 }
 
-// requestHostMatchesAny 是 requestHostMatches 的多名字版：任一匹配即放行，
+// RequestHostMatchesAny 是 RequestHostMatches 的多名字版：任一匹配即放行，
 // 名单里有空串（没配 host）或名单为空时不检查。
-func requestHostMatchesAny(requestHost string, wants []string) bool {
+func RequestHostMatchesAny(requestHost string, wants []string) bool {
 	if len(wants) == 0 {
 		return true
 	}
 	for _, want := range wants {
-		if requestHostMatches(requestHost, want) {
+		if RequestHostMatches(requestHost, want) {
 			return true
 		}
 	}

@@ -1,4 +1,4 @@
-package kernel
+package httpstream
 
 import (
 	"context"
@@ -19,18 +19,18 @@ import (
 // 承载：TLS 连接按 ALPN 协商 h2（同时宣告 http/1.1，那条路上的请求一律 404，像普通网站）；
 // REALITY 解出的流与明文由客户端直接发 HTTP/2 连接前言（prior knowledge），见 inboundH2Protocols。
 
-// isH2Network 报告 network 是不是 h2 传输。
-func isH2Network(network string) bool { return strings.EqualFold(strings.TrimSpace(network), "h2") }
+// IsH2Network 报告 network 是不是 h2 传输。
+func IsH2Network(network string) bool { return strings.EqualFold(strings.TrimSpace(network), "h2") }
 
 const (
 	h2MaxPathBytes = 512
 	h2MaxHosts     = 16
 )
 
-// parseH2Transport 取 path（缺省 "/"）与允许的 :authority 名单。名单为空表示不检查。
+// ParseH2Transport 取 path（缺省 "/"）与允许的 :authority 名单。名单为空表示不检查。
 // host 可以写几个，逗号分隔，与 Xray 的 host 列表同义；没有退回 server_name 的做法（ws 有，h2 没有）：
 // 客户端不配 host 时 :authority 就是 SNI，服务端没配 host 也就不查，退回只会误拒配了不同 host 的客户端。
-func parseH2Transport(raw map[string]any) (path string, hosts []string, err error) {
+func ParseH2Transport(raw map[string]any) (path string, hosts []string, err error) {
 	path = strings.TrimSpace(base.RawString(raw, "path"))
 	if path == "" {
 		path = "/"
@@ -54,11 +54,11 @@ func parseH2Transport(raw map[string]any) (path string, hosts []string, err erro
 	return path, hosts, nil
 }
 
-// h2Addr 是 h2 连接的地址。远端地址必须是真实的客户端地址：设备数限制与在线上报按它归并。
-type h2Addr string
+// H2Addr 是 h2 连接的地址。远端地址必须是真实的客户端地址：设备数限制与在线上报按它归并。
+type H2Addr string
 
-func (a h2Addr) Network() string { return "tcp" }
-func (a h2Addr) String() string  { return string(a) }
+func (a H2Addr) Network() string { return "tcp" }
+func (a H2Addr) String() string  { return string(a) }
 
 // h2DuplexConn 把一个 HTTP/2 流（请求体读、响应体写）包成 net.Conn。
 type h2DuplexConn struct {
@@ -141,15 +141,16 @@ func (c *h2DuplexConn) stopTimer() {
 	c.mu.Unlock()
 }
 
-// serveNativeH2 在 listener 上起 h2 承载。path 与 hosts 对不上、或不是 HTTP/2 的请求回 404
+// H2Handler 返回 h2 承载的 http.Handler。path 与 hosts 对不上、或不是 HTTP/2 的请求回 404
 // （HTTP/1.1 流不了双向数据，也没有任何标准客户端会这样来）。onConn 阻塞到会话结束：
 // 处理函数一返回，这条流就结束了。
-func serveNativeH2(listener net.Listener, path string, hosts []string, onConn func(context.Context, net.Conn)) (*http.Server, error) {
-	if listener == nil || onConn == nil {
-		return nil, fmt.Errorf("native h2 server requires listener and handler")
+// onConn 为 nil 时返回 nil（调用方据此拒绝）。
+func H2Handler(path string, hosts []string, onConn func(context.Context, net.Conn)) http.Handler {
+	if onConn == nil {
+		return nil
 	}
-	handler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if req.ProtoMajor < 2 || req.URL == nil || req.URL.Path != path || !requestHostMatchesAny(req.Host, hosts) {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.ProtoMajor < 2 || req.URL == nil || req.URL.Path != path || !base.RequestHostMatchesAny(req.Host, hosts) {
 			http.NotFound(w, req)
 			return
 		}
@@ -160,12 +161,8 @@ func serveNativeH2(listener net.Listener, path string, hosts []string, onConn fu
 		}
 		local, _ := req.Context().Value(http.LocalAddrContextKey).(net.Addr)
 		if local == nil {
-			local = h2Addr("pandora-h2")
+			local = H2Addr("pandora-h2")
 		}
-		onConn(req.Context(), newH2DuplexConn(req.Context(), req.Body, w, local, h2Addr(req.RemoteAddr)))
+		onConn(req.Context(), newH2DuplexConn(req.Context(), req.Body, w, local, H2Addr(req.RemoteAddr)))
 	})
-	server := newInboundHTTPServer(handler, 64<<10)
-	server.Protocols = inboundH2Protocols()
-	go func() { _ = server.Serve(listener) }()
-	return server, nil
 }
