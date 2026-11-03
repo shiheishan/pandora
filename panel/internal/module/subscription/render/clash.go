@@ -93,6 +93,17 @@ func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 	}
 	proxiesVal := w.b.String()
 
+	// Clash Meta 用自己的完整模板（clash_meta.go）；Premium 与 Stash 仍用精简模板
+	if kind == clashMeta {
+		body := fillTemplate(defaultClashMetaTemplate, map[string]string{
+			phProxies:     proxiesVal,
+			phProxyGroups: clashMetaGroups(realNames, infoNames),
+			phDNSPolicy:   clashMetaDNSPolicy(covers, rc.dohURL),
+			phRules:       clashMetaRules,
+		})
+		return body, "text/yaml; charset=utf-8", len(realProxies)
+	}
+
 	var proxyGroupsVal string
 
 	if len(realProxies) == 0 {
@@ -115,8 +126,6 @@ func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 
 	if kind == clashStash {
 		body = withStashCoverDNS(body, covers, rc.dohURL)
-	} else {
-		body = withClashCoverDNS(body, covers, rc.dohURL)
 	}
 	return body, "text/yaml; charset=utf-8", len(realProxies)
 }

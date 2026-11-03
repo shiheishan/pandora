@@ -1,0 +1,208 @@
+package render
+
+// Clash Meta（mihomo）内置模板：通用选项、dns、分组与分流规则一并给出，不再只有一条 GEOIP,CN。
+// Clash Premium 与 Stash 不认其中的一部分写法（fake-ip 之外的 mihomo 专有字段、proxy-server-nameserver 的 DoH 等），仍用 defaultClashTemplate。
+//
+// 依据 mihomo 文档（wiki.metacubex.one）：
+//   - dns 里设了 proxy-server-nameserver 时，节点域名只按它与 proxy-server-nameserver-policy 解析，nameserver-policy 对节点域名不生效；
+//   - default-nameserver 只能写 IP，用来解析 DoH 服务器自己的域名；
+//   - unified-delay 去掉握手差异，延迟数字在不同协议之间可比；
+//   - 不用 geosite 与外部规则集：移动端内核启动时要下载文件，慢或失败都会让 VPN 起不来。
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+)
+
+const (
+	phDNSPolicy = "{{dns_policy}}"
+	phRules     = "{{rules}}"
+)
+
+// 国内 DoH：用 IP 写地址，免去先解析 DoH 域名；节点域名也用它们解析（不用 system，避免被本地网络污染）。
+const clashMetaDoH = `["https://223.5.5.5/dns-query", "https://doh.pub/dns-query"]`
+
+const defaultClashMetaTemplate = `mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: info
+unified-delay: true
+profile:
+  store-selected: true
+
+dns:
+  enable: true
+  ipv6: false
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  fake-ip-filter: ['*.lan', '*.local', localhost.ptlogin2.qq.com, '+.msftconnecttest.com', '+.msftncsi.com', 'stun.*.*', 'stun.*.*.*', '+.stun.*.*', time.*.com, ntp.*.com, '+.pool.ntp.org', '+.market.xiaomi.com']
+  default-nameserver: [223.5.5.5, 119.29.29.29]
+  nameserver: ` + clashMetaDoH + `
+  proxy-server-nameserver: ` + clashMetaDoH + `
+{{dns_policy}}
+{{proxies}}
+
+proxy-groups:
+{{proxy_groups}}
+
+rules:
+{{rules}}
+`
+
+// clashMetaRules 是内置分流规则，从上到下匹配：内网与苹果、微软、国内常用站点直连，AI 服务单独成组，广告拦截，最后 GEOIP,CN 直连、其余走节点选择。
+// 里面的域名都是后缀匹配，不用关键字（关键字会误伤，例如含 usage 的任何域名）。
+const clashMetaRules = `  - DOMAIN-SUFFIX,lan,DIRECT
+  - DOMAIN-SUFFIX,local,DIRECT
+  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+  - IP-CIDR,100.64.0.0/10,DIRECT,no-resolve
+  - IP-CIDR,224.0.0.0/4,DIRECT,no-resolve
+  - IP-CIDR6,fe80::/10,DIRECT,no-resolve
+  - DOMAIN-SUFFIX,openai.com,AI 服务
+  - DOMAIN-SUFFIX,chatgpt.com,AI 服务
+  - DOMAIN-SUFFIX,oaistatic.com,AI 服务
+  - DOMAIN-SUFFIX,oaiusercontent.com,AI 服务
+  - DOMAIN-SUFFIX,ai.com,AI 服务
+  - DOMAIN-SUFFIX,anthropic.com,AI 服务
+  - DOMAIN-SUFFIX,claude.ai,AI 服务
+  - DOMAIN-SUFFIX,claudeusercontent.com,AI 服务
+  - DOMAIN-KEYWORD,openai,AI 服务
+  - DOMAIN-SUFFIX,doubleclick.net,REJECT
+  - DOMAIN-SUFFIX,googlesyndication.com,REJECT
+  - DOMAIN-SUFFIX,googleadservices.com,REJECT
+  - DOMAIN-SUFFIX,mmstat.com,REJECT
+  - DOMAIN-SUFFIX,umeng.com,REJECT
+  - DOMAIN-SUFFIX,umengcloud.com,REJECT
+  - DOMAIN-SUFFIX,vungle.com,REJECT
+  - DOMAIN-SUFFIX,mopub.com,REJECT
+  - DOMAIN-SUFFIX,apple.com,DIRECT
+  - DOMAIN-SUFFIX,icloud.com,DIRECT
+  - DOMAIN-SUFFIX,icloud-content.com,DIRECT
+  - DOMAIN-SUFFIX,me.com,DIRECT
+  - DOMAIN-SUFFIX,mzstatic.com,DIRECT
+  - DOMAIN-SUFFIX,aaplimg.com,DIRECT
+  - DOMAIN-SUFFIX,cdn-apple.com,DIRECT
+  - DOMAIN-SUFFIX,apple-cloudkit.com,DIRECT
+  - DOMAIN-SUFFIX,apple-mapkit.com,DIRECT
+  - DOMAIN-SUFFIX,microsoft.com,DIRECT
+  - DOMAIN-SUFFIX,microsoftonline.com,DIRECT
+  - DOMAIN-SUFFIX,office.com,DIRECT
+  - DOMAIN-SUFFIX,office365.com,DIRECT
+  - DOMAIN-SUFFIX,windowsupdate.com,DIRECT
+  - DOMAIN-SUFFIX,msftconnecttest.com,DIRECT
+  - DOMAIN-SUFFIX,cn,DIRECT
+  - DOMAIN-SUFFIX,126.com,DIRECT
+  - DOMAIN-SUFFIX,126.net,DIRECT
+  - DOMAIN-SUFFIX,127.net,DIRECT
+  - DOMAIN-SUFFIX,163.com,DIRECT
+  - DOMAIN-SUFFIX,360buyimg.com,DIRECT
+  - DOMAIN-SUFFIX,36kr.com,DIRECT
+  - DOMAIN-SUFFIX,acfun.tv,DIRECT
+  - DOMAIN-SUFFIX,alicdn.com,DIRECT
+  - DOMAIN-SUFFIX,alipay.com,DIRECT
+  - DOMAIN-SUFFIX,alipayobjects.com,DIRECT
+  - DOMAIN-SUFFIX,aliyun.com,DIRECT
+  - DOMAIN-SUFFIX,aliyuncs.com,DIRECT
+  - DOMAIN-SUFFIX,amap.com,DIRECT
+  - DOMAIN-SUFFIX,autonavi.com,DIRECT
+  - DOMAIN-SUFFIX,baidu.com,DIRECT
+  - DOMAIN-SUFFIX,baidustatic.com,DIRECT
+  - DOMAIN-SUFFIX,bcebos.com,DIRECT
+  - DOMAIN-SUFFIX,bdimg.com,DIRECT
+  - DOMAIN-SUFFIX,bdstatic.com,DIRECT
+  - DOMAIN-SUFFIX,bilibili.com,DIRECT
+  - DOMAIN-SUFFIX,bilivideo.com,DIRECT
+  - DOMAIN-SUFFIX,hdslb.com,DIRECT
+  - DOMAIN-SUFFIX,bytedance.com,DIRECT
+  - DOMAIN-SUFFIX,bytedns.net,DIRECT
+  - DOMAIN-SUFFIX,csdn.net,DIRECT
+  - DOMAIN-SUFFIX,ctrip.com,DIRECT
+  - DOMAIN-SUFFIX,dianping.com,DIRECT
+  - DOMAIN-SUFFIX,douban.com,DIRECT
+  - DOMAIN-SUFFIX,doubanio.com,DIRECT
+  - DOMAIN-SUFFIX,douyin.com,DIRECT
+  - DOMAIN-SUFFIX,douyincdn.com,DIRECT
+  - DOMAIN-SUFFIX,douyinpic.com,DIRECT
+  - DOMAIN-SUFFIX,ele.me,DIRECT
+  - DOMAIN-SUFFIX,gtimg.com,DIRECT
+  - DOMAIN-SUFFIX,huawei.com,DIRECT
+  - DOMAIN-SUFFIX,hicloud.com,DIRECT
+  - DOMAIN-SUFFIX,iqiyi.com,DIRECT
+  - DOMAIN-SUFFIX,ixigua.com,DIRECT
+  - DOMAIN-SUFFIX,jd.com,DIRECT
+  - DOMAIN-SUFFIX,jianshu.com,DIRECT
+  - DOMAIN-SUFFIX,kuaishou.com,DIRECT
+  - DOMAIN-SUFFIX,meituan.com,DIRECT
+  - DOMAIN-SUFFIX,meituan.net,DIRECT
+  - DOMAIN-SUFFIX,mi.com,DIRECT
+  - DOMAIN-SUFFIX,miui.com,DIRECT
+  - DOMAIN-SUFFIX,netease.com,DIRECT
+  - DOMAIN-SUFFIX,pinduoduo.com,DIRECT
+  - DOMAIN-SUFFIX,pstatp.com,DIRECT
+  - DOMAIN-SUFFIX,qcloud.com,DIRECT
+  - DOMAIN-SUFFIX,qiniu.com,DIRECT
+  - DOMAIN-SUFFIX,qq.com,DIRECT
+  - DOMAIN-SUFFIX,qpic.cn,DIRECT
+  - DOMAIN-SUFFIX,smzdm.com,DIRECT
+  - DOMAIN-SUFFIX,snssdk.com,DIRECT
+  - DOMAIN-SUFFIX,sogou.com,DIRECT
+  - DOMAIN-SUFFIX,sohu.com,DIRECT
+  - DOMAIN-SUFFIX,sspai.com,DIRECT
+  - DOMAIN-SUFFIX,taobao.com,DIRECT
+  - DOMAIN-SUFFIX,tencent.com,DIRECT
+  - DOMAIN-SUFFIX,tenpay.com,DIRECT
+  - DOMAIN-SUFFIX,tmall.com,DIRECT
+  - DOMAIN-SUFFIX,toutiao.com,DIRECT
+  - DOMAIN-SUFFIX,wechat.com,DIRECT
+  - DOMAIN-SUFFIX,weibo.com,DIRECT
+  - DOMAIN-SUFFIX,xiaohongshu.com,DIRECT
+  - DOMAIN-SUFFIX,xhscdn.com,DIRECT
+  - DOMAIN-SUFFIX,ximalaya.com,DIRECT
+  - DOMAIN-SUFFIX,xunlei.com,DIRECT
+  - DOMAIN-SUFFIX,youku.com,DIRECT
+  - DOMAIN-SUFFIX,zhihu.com,DIRECT
+  - DOMAIN-SUFFIX,zhimg.com,DIRECT
+  - GEOIP,CN,DIRECT
+  - MATCH,节点选择`
+
+// clashMetaDNSPolicy 生成 dns 段末尾的 proxy-server-nameserver-policy：每个伪装域名只经这份订阅专属的私有 DoH 解析。
+// 私有 DoH 不通时 mihomo 连不上、不回落公网解析，所以不会把握手发给伪装域名背后的真实站点。
+// used 是这份订阅里实际写进节点的伪装域名，排序保证输出稳定；没有时返回空串。
+func clashMetaDNSPolicy(used map[string]struct{}, dohURL string) string {
+	if len(used) == 0 {
+		return ""
+	}
+	names := make([]string, 0, len(used))
+	for n := range used {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	var b strings.Builder
+	b.WriteString("  proxy-server-nameserver-policy:\n")
+	for _, n := range names {
+		b.WriteString("    " + strconv.Quote(n) + ": [" + strconv.Quote(dohURL) + "]\n")
+	}
+	return b.String()
+}
+
+// clashMetaGroups 生成 Meta 的策略组：节点选择（手动，含信息节点）、自动选择（测速取最快）、故障转移（按顺序取可用的）、AI 服务（默认跟节点选择，可单独指定节点）。
+// 没有真实节点时节点选择只含 DIRECT，AI 服务跟它走。
+func clashMetaGroups(realNames, infoNames []string) string {
+	if len(realNames) == 0 {
+		return "  - {name: 节点选择, type: select, proxies: [DIRECT]}\n" +
+			"  - {name: AI 服务, type: select, proxies: [节点选择]}"
+	}
+	nodes := joinQuoted(realNames)
+	selectNames := nodes
+	if len(infoNames) > 0 {
+		selectNames = joinQuoted(infoNames) + ", " + nodes
+	}
+	const probe = "url: 'http://www.gstatic.com/generate_204', interval: 300"
+	return "  - {name: 节点选择, type: select, proxies: [自动选择, 故障转移, " + selectNames + "]}\n" +
+		"  - {name: 自动选择, type: url-test, " + probe + ", tolerance: 50, proxies: [" + nodes + "]}\n" +
+		"  - {name: 故障转移, type: fallback, " + probe + ", proxies: [" + nodes + "]}\n" +
+		"  - {name: AI 服务, type: select, proxies: [节点选择, " + nodes + "]}"
+}

@@ -1,45 +1,15 @@
 package render
 
-// Clash Meta 的伪装域名：节点 server 写伪装域名，真实入口 IP 只由这个用户专属的私有 DoH 解析。
-//
-// 必须用 proxy-server-nameserver-policy：模板里设了 proxy-server-nameserver 时，nameserver-policy 对节点域名不生效
-// （mihomo v1.19 实测）。私有 DoH 不通时 mihomo 直接连不上、不会回落到公网解析，所以不会把握手发给伪装域名背后的真实站点。
+// 伪装域名在 Stash 里的写法。Clash Meta 的 dns 段在 clash_meta.go（proxy-server-nameserver-policy）。
 
 import (
 	"bytes"
 	"net/netip"
-	"slices"
 	"strconv"
-	"strings"
 )
 
-// coverLogLevelLine 是内置 Clash 模板里 dns 段要插在后面的那一行。
+// coverLogLevelLine 是精简 Clash 模板（Premium、Stash）里 dns 段要插在后面的那一行。
 const coverLogLevelLine = "log-level: info\n"
-
-// clashCoverDNS 生成 dns 段：只管节点域名的解析；nameserver 取 system，与没有 dns 段时客户端的行为一致。
-// used 是这份订阅里实际写进节点的伪装域名；排序保证输出稳定。
-func clashCoverDNS(used map[string]struct{}, dohURL string) string {
-	names := make([]string, 0, len(used))
-	for n := range used {
-		names = append(names, n)
-	}
-	slices.Sort(names)
-	var b strings.Builder
-	b.WriteString("unified-delay: true\ndns:\n  enable: true\n  default-nameserver: [223.5.5.5, 119.29.29.29]\n  nameserver: [system]\n  proxy-server-nameserver: [system]\n  proxy-server-nameserver-policy:\n")
-	for _, n := range names {
-		b.WriteString("    " + strconv.Quote(n) + ": [" + strconv.Quote(dohURL) + "]\n")
-	}
-	return b.String()
-}
-
-// withClashCoverDNS 把 dns 段插在内置模板的 log-level 行后面；没有伪装域名时原样返回。
-func withClashCoverDNS(body []byte, used map[string]struct{}, dohURL string) []byte {
-	if len(used) == 0 {
-		return body
-	}
-	block := clashCoverDNS(used, dohURL)
-	return bytes.Replace(body, []byte(coverLogLevelLine), []byte(coverLogLevelLine+block), 1)
-}
 
 // stashCoverUsable 判断能不能给 Stash 写伪装域名：Stash 的 dns 段只有整份 proxy-server-nameserver（没有按域名指定的写法），
 // 所有代理服务器域名都会去问私有 DoH，而它只认伪装域名，所以只在每个节点的地址要么是 IP 字面量、要么是伪装域名时才用。

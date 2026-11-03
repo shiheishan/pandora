@@ -33,9 +33,12 @@ func TestClashMetaCoverHost(t *testing.T) {
 	if !strings.Contains(s, `server: "jp.example.net"`) {
 		t.Fatalf("没配伪装域名的节点保持原 server:\n%s", s)
 	}
-	want := "unified-delay: true\ndns:\n  enable: true\n  default-nameserver: [223.5.5.5, 119.29.29.29]\n  nameserver: [system]\n  proxy-server-nameserver: [system]\n  proxy-server-nameserver-policy:\n    \"cdn.example.org\": [\"" + testDoH + "\"]\n"
-	if !strings.Contains(s, "log-level: info\n"+want+"\nproxies:") {
-		t.Fatalf("dns 段位置或内容不对:\n%s", s)
+	want := "  proxy-server-nameserver: [\"https://223.5.5.5/dns-query\", \"https://doh.pub/dns-query\"]\n  proxy-server-nameserver-policy:\n    \"cdn.example.org\": [\"" + testDoH + "\"]\n\nproxies:"
+	if !strings.Contains(s, want) {
+		t.Fatalf("proxy-server-nameserver-policy 的位置或内容不对:\n%s", s)
+	}
+	if strings.Count(s, "proxy-server-nameserver-policy") != 1 {
+		t.Fatalf("policy 只该出现一次:\n%s", s)
 	}
 }
 
@@ -72,8 +75,8 @@ func TestCoverHostSkippedNodeNotListed(t *testing.T) {
 		Format: FormatClash, Nodes: nodes, ProxyUUID: fixtureUUID,
 		Covers: map[string]string{"203.0.113.10": "cdn.example.org"}, DoHURL: testDoH,
 	})
-	if strings.Contains(string(body), "dns:") {
-		t.Fatalf("没有写出任何使用伪装域名的节点，就不该有 dns 段:\n%s", body)
+	if strings.Contains(string(body), "proxy-server-nameserver-policy") {
+		t.Fatalf("没有写出任何使用伪装域名的节点，就不该有 policy:\n%s", body)
 	}
 }
 
