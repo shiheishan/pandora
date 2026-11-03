@@ -83,15 +83,16 @@ func (s *Service) ResolveDoH(ctx context.Context, req DoHRequest) ([]byte, error
 	if s.nodes == nil {
 		return nil, ErrDeliveryUnavailable
 	}
-	if len(req.Msg) == 0 || len(req.Msg) > dohMaxMsg {
-		return nil, ErrBadDNS
-	}
 	auth, err := s.authenticate(ctx, d, req.Prefix, req.Token, render.UAFamily(reqmeta.From(ctx).UserAgent))
 	if err != nil {
 		return nil, err
 	}
 	if auth.verdict != pullLive {
 		return nil, ErrPullDenied
+	}
+	// 报文不合法放在认证之后：没有有效令牌的探测者不论发什么都只得到「路径不存在」
+	if len(req.Msg) == 0 || len(req.Msg) > dohMaxMsg {
+		return nil, ErrBadDNS
 	}
 	if err := d.Limiter.Allow(ctx, ratelimit.FixedWindow("sub_doh", dohLimitPerHour, time.Hour), auth.row.CredentialID.String()); err != nil {
 		return nil, err
