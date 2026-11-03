@@ -29,6 +29,8 @@ const (
 	InfoHMACSubProbe = "pandora/hmac/sub-probe/v1"
 	// InfoHMACRefresh 派生每一代 refresh 随机串（auth 的 refreshSecret）：宽限内能重算出当前那一枚，旧代再出现认得出真伪
 	InfoHMACRefresh = "pandora/hmac/refresh/v1"
+	// InfoHMACSubWatermark 是订阅水印：每份凭据一个固定的标记，嵌进订阅正文，泄露出去的配置据此查回账号
+	InfoHMACSubWatermark = "pandora/hmac/sub-watermark/v1"
 )
 
 const minMasterLen = 32

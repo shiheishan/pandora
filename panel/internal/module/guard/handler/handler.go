@@ -84,6 +84,7 @@ type settingsDTO struct {
 	SiteBlockScanner    bool      `json:"site_block_scanner"`
 	SiteChallenge       bool      `json:"site_challenge"`
 	SubEnumLimit        int       `json:"sub_enum_limit"`
+	SubWatermark        bool      `json:"sub_watermark"`
 	AlertHitsPerHour    int       `json:"alert_hits_per_hour"`
 	AlertLeakIPs        int       `json:"alert_leak_ips"`
 	UpdatedAt           time.Time `json:"updated_at"`
@@ -102,6 +103,7 @@ type settingsRequest struct {
 	SiteBlockScanner    bool   `json:"site_block_scanner"`
 	SiteChallenge       bool   `json:"site_challenge"`
 	SubEnumLimit        int    `json:"sub_enum_limit"`
+	SubWatermark        bool   `json:"sub_watermark"`
 	AlertHitsPerHour    int    `json:"alert_hits_per_hour"`
 	AlertLeakIPs        int    `json:"alert_leak_ips"`
 }
@@ -124,7 +126,7 @@ func (h *Handler) putSettings(c *gin.Context) {
 	st, err := h.svc.SaveSettings(c.Request.Context(), service.Settings{
 		Mode: req.Mode, SubIPPerMinute: req.SubIPPerMinute, BlockDatacenter: req.BlockDatacenter, BlockScanner: req.BlockScanner,
 		ScoreObserve: req.ScoreObserve, ScoreHoneypot: req.ScoreHoneypot, ScoreBlock: req.ScoreBlock,
-		SiteIPPerMinute: req.SiteIPPerMinute, SiteBlockDatacenter: req.SiteBlockDatacenter, SiteBlockScanner: req.SiteBlockScanner, SiteChallenge: req.SiteChallenge, SubEnumLimit: req.SubEnumLimit,
+		SiteIPPerMinute: req.SiteIPPerMinute, SiteBlockDatacenter: req.SiteBlockDatacenter, SiteBlockScanner: req.SiteBlockScanner, SiteChallenge: req.SiteChallenge, SubEnumLimit: req.SubEnumLimit, SubWatermark: req.SubWatermark,
 		AlertHitsPerHour: req.AlertHitsPerHour, AlertLeakIPs: req.AlertLeakIPs,
 	})
 	if err != nil {

@@ -36,8 +36,8 @@ func TestAdminRoutesRequireLogin(t *testing.T) {
 		// 人机验证挑战：被要求验证的人正是进不了登录的人，所以不登录；只回服务商与 site key，令牌核对失败回 422
 		"GET /v1/guard/challenge":  true,
 		"POST /v1/guard/challenge": true,
-		"GET /healthz":         true,
-		"GET /readyz":          true,
+		"GET /healthz":             true,
+		"GET /readyz":              true,
 		// 前端静态页面（pkg/webapp）匿名可取，数据经下面带登录检查的 /v1 接口拉
 		"GET /":                  true,
 		"HEAD /":                 true,

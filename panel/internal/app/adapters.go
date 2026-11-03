@@ -518,3 +518,18 @@ func (a guardFetches) FetchByUser(ctx context.Context, userID uuid.UUID, since t
 	rows, err := a.s.FetchByUser(ctx, userID, since, limit)
 	return fetchRowsOf(rows), err
 }
+
+// guardMarks 让防御中心按订阅水印标记查回账号：标记由订阅模块按凭据算，这里只换类型。
+type guardMarks struct{ s *subsvc.Service }
+
+func (a guardMarks) MarkOwners(ctx context.Context, text string) ([]guardsvc.MarkRef, error) {
+	owners, err := a.s.MarkOwners(ctx, text)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]guardsvc.MarkRef, 0, len(owners))
+	for _, o := range owners {
+		out = append(out, guardsvc.MarkRef{Mark: o.Mark, UserID: o.UserID, CredentialID: o.CredentialID, Revoked: o.Revoked})
+	}
+	return out, nil
+}

@@ -19,6 +19,7 @@ type ProfileService interface {
 	Search(ctx context.Context, q string) ([]service.SearchHit, error)
 	IPProfileOf(ctx context.Context, ip string) (service.IPProfile, error)
 	AccountProfileOf(ctx context.Context, userID uuid.UUID) (service.AccountProfile, error)
+	TraceMark(ctx context.Context, text string) ([]service.MarkHit, error)
 }
 
 var _ ProfileService = (*service.Service)(nil)
@@ -27,6 +28,7 @@ func (h *Handler) registerProfile(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/guard/search", k.RequireAuth, h.search)
 	v1.GET("/guard/profile/ip", k.RequireAuth, h.ipProfile)
 	v1.GET("/guard/profile/account/:user_id", k.RequireAuth, h.accountProfile)
+	v1.POST("/guard/trace-mark", k.RequireAuth, k.RecentReauth, h.traceMark)
 }
 
 type searchHitDTO struct {
@@ -202,4 +204,39 @@ func (h *Handler) accountProfile(c *gin.Context) {
 		out.Recent = append(out.Recent, recentFetchDTO{At: x.At, IP: x.IP, UserAgent: x.UserAgent, Family: x.Family, Result: x.Result})
 	}
 	httpx.OK(c, out)
+}
+
+type traceMarkRequest struct {
+	Text string `json:"text"`
+}
+
+type markHitDTO struct {
+	Mark         string    `json:"mark"`
+	UserID       uuid.UUID `json:"user_id"`
+	Email        string    `json:"email"`
+	CredentialID uuid.UUID `json:"credential_id"`
+	Revoked      bool      `json:"revoked"`
+}
+
+type traceMarkResponse struct {
+	Hits []markHitDTO `json:"hits"`
+}
+
+// traceMark 按订阅内容里的水印标记查回账号；查人是敏感读，要近期重认证。
+func (h *Handler) traceMark(c *gin.Context) {
+	var req traceMarkRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	hits, err := h.svc.TraceMark(c.Request.Context(), req.Text)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	out := make([]markHitDTO, 0, len(hits))
+	for _, x := range hits {
+		out = append(out, markHitDTO(x))
+	}
+	httpx.OK(c, traceMarkResponse{Hits: out})
 }

@@ -152,6 +152,7 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 		Covers:       covers, DoHURL: dohURLFor(d.DoHBase, req.Prefix, token, subscribeURL, covers),
 		Now: now,
 	}))
+	body = s.applyWatermark(d, body, format, credID)
 	res.Body, res.ContentType = body, contentType
 	res.UpdateIntervalHours = updateIntervalHours
 	// 读取与渲染都完成后才占限流额度：失败的请求不占

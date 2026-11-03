@@ -146,6 +146,7 @@ type snapshot struct {
 	alertHitsPerHour, alertLeakIPs int
 	// 猜链接检测：同一来源 10 分钟内试了这么多个不存在的令牌就命中；0 = 不启用
 	enumLimit int
+	watermark bool
 	policy    map[string]scopePolicy
 	scopes    map[string]*scopeRules
 }
@@ -153,7 +154,7 @@ type snapshot struct {
 func buildSnapshot(st model.Settings, rules []model.Rule) *snapshot {
 	snap := &snapshot{
 		mode: st.Mode, scoreObserve: st.ScoreObserve, scoreHoneypot: st.ScoreHoneypot, scoreBlock: st.ScoreBlock,
-		alertHitsPerHour: st.AlertHitsPerHour, alertLeakIPs: st.AlertLeakIPs, enumLimit: st.SubEnumLimit,
+		alertHitsPerHour: st.AlertHitsPerHour, alertLeakIPs: st.AlertLeakIPs, enumLimit: st.SubEnumLimit, watermark: st.SubWatermark,
 		policy: map[string]scopePolicy{
 			ScopeSubscription: {ipPerMin: st.SubIPPerMinute, blockDC: st.BlockDatacenter, blockScanner: st.BlockScanner},
 			ScopeSite:         {ipPerMin: st.SiteIPPerMinute, blockDC: st.SiteBlockDatacenter, blockScanner: st.SiteBlockScanner, challenge: st.SiteChallenge},
