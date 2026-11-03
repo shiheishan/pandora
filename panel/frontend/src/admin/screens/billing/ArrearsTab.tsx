@@ -105,7 +105,7 @@ export function ArrearsTab({ now }: { now: Date }) {
           <Empty
             bare
             title={filter === 'suspense' ? '没有待处理的到账' : filter === 'applied' ? '还没有转入余额的记录' : '没有待处理到账'}
-            description="系统会把晚到或多扣的钱记在这里，等你处理。"
+            description="这里空着是好事：只有「钱已经到账、却找不到可以对应的订单」才会出现，例如订单取消后才到账、续费时订阅已结束。出现后点「转入余额」，这笔钱记给用户。"
           />
         }
       >

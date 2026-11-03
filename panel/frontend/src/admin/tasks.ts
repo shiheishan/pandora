@@ -94,6 +94,30 @@ export function navBadges(items: readonly TaskItem[] | undefined): Partial<Recor
   return out
 }
 
+/**
+ * 页签上的数字：把侧栏徽标拆回各页签，加起来就是侧栏那个数。键是「模块:页签」，为 0 的不返回。
+ * 订单与收款 = 订单（超时未支付）+ 佣金与提现（提现待审核）；节点与服务器 = 节点（离线）。
+ * 「待处理到账」没有数字：它和侧栏徽标是两回事，也不进待办。
+ */
+export interface TabBadge {
+  count: number
+  label: string
+}
+
+export function tabBadges(items: readonly TaskItem[] | undefined): Record<string, TabBadge> {
+  if (!items) return {}
+  const out: Record<string, TabBadge> = {}
+  const stale = items.find((i): i is Extract<TaskItem, { kind: 'orders_pending_stale' }> => i.kind === 'orders_pending_stale')
+  if (stale && stale.count > 0) {
+    out['billing:orders'] = { count: stale.count, label: `超时未支付订单 ${stale.count} 个：下单超过 ${Math.round(stale.threshold_seconds / 60)} 分钟还没到账` }
+  }
+  const withdrawals = taskCount(items, 'withdrawals_pending')
+  if (withdrawals > 0) out['billing:commission'] = { count: withdrawals, label: `提现待审核 ${withdrawals} 笔` }
+  const offline = taskCount(items, 'nodes_offline')
+  if (offline > 0) out['nodes:nodes'] = { count: offline, label: `离线节点 ${offline} 个` }
+  return out
+}
+
 /** 离线节点名（待办 nodes_offline 的 sample，最多 3 个）；条目缺席时为空，仪表盘系统状态用来点名 */
 export function offlineNodeNames(items: readonly TaskItem[] | undefined): string[] {
   const item = items?.find((i): i is Extract<TaskItem, { kind: 'nodes_offline' }> => i.kind === 'nodes_offline')

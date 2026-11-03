@@ -7,7 +7,7 @@ import { hasOwnHead, isDetailRoute, isFullBleed, MODULES, modulePath, NAV_GROUPS
 import { PAGE_HELP, pageHelp } from './page-help'
 import { createReauthController } from './reauth'
 import { documentSiteName } from './site-name'
-import { formatWait, navBadges, offlineNodeNames, taskCount, tasksSchema, ticketAlert } from './tasks'
+import { formatWait, navBadges, offlineNodeNames, tabBadges, taskCount, tasksSchema, ticketAlert } from './tasks'
 
 describe('documentSiteName', () => {
   it('reads the server-written application-name meta and falls back to Pandora', () => {
@@ -281,6 +281,30 @@ describe('dashboard/tasks', () => {
       label: '超时未支付订单 2 个：下单超过 60 分钟还没到账，与「待处理到账」无关；提现待审核 3 笔',
     })
     expect(navBadges(undefined)).toEqual({})
+  })
+
+  it('tabBadges：把侧栏徽标拆回页签，加起来等于侧栏的数，为 0 省略', () => {
+    const items = tasksSchema.parse({
+      as_of: '2026-09-24T08:00:00Z',
+      items: [
+        { kind: 'orders_pending_stale', count: 2, threshold_seconds: 3600 },
+        { kind: 'withdrawals_pending', count: 3, amount: 12000 },
+        { kind: 'nodes_offline', count: 1, sample: [], longest_offline_seconds: null },
+      ],
+    }).items
+    const tabs = tabBadges(items)
+    expect(tabs).toEqual({
+      'billing:orders': { count: 2, label: '超时未支付订单 2 个：下单超过 60 分钟还没到账' },
+      'billing:commission': { count: 3, label: '提现待审核 3 笔' },
+      'nodes:nodes': { count: 1, label: '离线节点 1 个' },
+    })
+    // 页签上的数加起来就是侧栏徽标的数
+    const nav = navBadges(items)
+    expect(tabs['billing:orders']!.count + tabs['billing:commission']!.count).toBe(nav.billing!.count)
+    expect(tabs['nodes:nodes']!.count).toBe(nav.nodes!.count)
+    const zero = tasksSchema.parse({ as_of: '2026-09-24T08:00:00Z', items: [{ kind: 'withdrawals_pending', count: 0, amount: 0 }] }).items
+    expect(tabBadges(zero)).toEqual({})
+    expect(tabBadges(undefined)).toEqual({})
   })
 
   it('offlineNodeNames：取 nodes_offline 的样例名，缺席为空', () => {

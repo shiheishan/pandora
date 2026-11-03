@@ -24,6 +24,7 @@ import { SCREENS } from './screens'
 import css from './Shell.module.css'
 import { Sidebar } from './Sidebar'
 import { useAdminSiteName } from './site'
+import { tabBadges, useDashboardTasks } from './tasks'
 import { TelegramBindDialog } from './TelegramBindDialog'
 import { Topbar } from './Topbar'
 
@@ -120,6 +121,7 @@ export function Shell() {
 
   const go = (module: ModuleKey, tab?: string | null) => navigate(modulePath(module, tab))
   const tabs = def.tabs ?? []
+  const tabCounts = tabBadges(useDashboardTasks().data?.items)
   const help = pageHelp(route.module, route.tab)
   const pending = isPendingTab(route.module, route.tab)
 
@@ -159,7 +161,10 @@ export function Shell() {
                   <Tabs
                     className={css.tabs}
                     label={def.title}
-                    items={tabs.map(([value, label]) => ({ value, label }))}
+                    items={tabs.map(([value, label]) => {
+                      const b = tabCounts[`${route.module}:${value}`]
+                      return { value, label, ...(b ? { badge: <span aria-hidden="true" title={b.label}>{b.count}</span> } : {}) }
+                    })}
                     value={route.tab}
                     onChange={(tab) => go(route.module, tab)}
                   />
