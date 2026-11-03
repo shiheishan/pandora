@@ -102,10 +102,10 @@ export function NodeSettings({ node, baseRate }: { node: NodeRow; baseRate: numb
           访问
         </SectionTitle>
         <KvList boxed>
-          <KvRow label="节点池">
+          <KvRow label="权限组">
             {node.pool_name ?? (
               <>
-                <span className={css.faint}>未划入节点池</span>
+                <span className={css.faint}>未划入权限组</span>
                 <span className={css.faint}> · 不服务任何用户</span>
               </>
             )}

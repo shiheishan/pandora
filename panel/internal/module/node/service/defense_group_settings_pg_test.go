@@ -1,6 +1,6 @@
 package service
 
-// 防御开关按节点池覆盖（DEF-701「按节点组开关」，迁移 00081）的 PostgreSQL 集成测试。
+// 防御开关按权限组覆盖（DEF-701「按节点组开关」，迁移 00081）的 PostgreSQL 集成测试。
 //
 // 合并规则与 pdnd 的 defense_panel.go 一致：一台服务器的有效开关 = 全局与它挂着的每个池覆盖，
 // 逐级取最保守的一档（off < monitor < enforce）。修订号取全局与命中覆盖里最大的下发修订号。
@@ -16,7 +16,7 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
-// seedDefensePool 建一个节点池并挂一个服务器 id 为 nil 的草稿节点（node 必须有归属才能进池）。
+// seedDefensePool 建一个权限组并挂一个服务器 id 为 nil 的草稿节点（node 必须有归属才能进池）。
 // 返回池 id；节点可以在测试里再挪到别的池。
 func seedDefensePool(t *testing.T, ctx context.Context, e *trafficEnv, status string) (uuid.UUID, uuid.UUID) {
 	t.Helper()

@@ -23,7 +23,7 @@ const (
 	maxValidityDays = 36500
 	// maxResetLimit 是流量重置次数上限的上界（与库里 CHECK 一致）。
 	maxResetLimit = 1000
-	// maxPlanPools 是一个套餐最多绑的节点池数（与 node 的 MaxPlanPools 一致）。
+	// maxPlanPools 是一个套餐最多绑的权限组数（与 node 的 MaxPlanPools 一致）。
 	maxPlanPools = 500
 	maxNameRunes = 120
 	maxDescRunes = 2000
@@ -207,7 +207,7 @@ func validateOneTime(in OneTimeInput, fields map[string]string) {
 // validatePoolIDs 校验线路：不含空 UUID、不重复、不超过 500 个。
 func validatePoolIDs(ids []uuid.UUID, fields map[string]string) {
 	if len(ids) > maxPlanPools {
-		fields["pool_ids"] = fmt.Sprintf("一个套餐最多绑定 %d 个节点池", maxPlanPools)
+		fields["pool_ids"] = fmt.Sprintf("一个套餐最多绑定 %d 个权限组", maxPlanPools)
 		return
 	}
 	seen := map[uuid.UUID]bool{}

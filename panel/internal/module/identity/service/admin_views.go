@@ -96,7 +96,7 @@ type TelegramRef struct {
 
 // ---- 用户组引用 ----
 
-// PoolRef 是一个节点池的 id 与名称。
+// PoolRef 是一个权限组的 id 与名称。
 type PoolRef struct {
 	ID   uuid.UUID
 	Name string
@@ -108,7 +108,7 @@ type GroupUsage struct {
 	Plans int64
 	// Coupons 是限定该组的优惠券数（不分状态）
 	Coupons int64
-	// ExclusivePools 是把该组列入「仅限用户组」名单的节点池，按名称、id 升序
+	// ExclusivePools 是把该组列入「仅限用户组」名单的权限组，按名称、id 升序
 	ExclusivePools []PoolRef
 }
 

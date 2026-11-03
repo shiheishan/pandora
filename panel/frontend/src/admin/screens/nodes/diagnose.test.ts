@@ -51,17 +51,17 @@ describe('diagnose', () => {
   })
 
   it('flags a node without a pool', () => {
-    const d = diagnose({ ...healthy, pool_id: null, delivered_to_users: false, delivery_note: '未划入节点池，不服务任何用户' }, null, null)
-    expect(d).toMatchObject({ tone: 'warn', text: '未划入节点池', action: { path: '/nodes/nodes/n1/settings' } })
+    const d = diagnose({ ...healthy, pool_id: null, delivered_to_users: false, delivery_note: '未划入权限组，不服务任何用户' }, null, null)
+    expect(d).toMatchObject({ tone: 'warn', text: '未划入权限组', action: { path: '/nodes/nodes/n1/settings' } })
   })
 
   it('falls back to the first clause of the backend delivery note', () => {
     const d = diagnose(
-      { ...healthy, delivered_to_users: false, delivery_note: '所在节点池没有绑定任何套餐，不会出现在任何用户的订阅里' },
+      { ...healthy, delivered_to_users: false, delivery_note: '所在权限组没有绑定任何套餐，不会出现在任何用户的订阅里' },
       null,
       null,
     )
-    expect(d?.text).toBe('所在节点池没有绑定任何套餐')
+    expect(d?.text).toBe('所在权限组没有绑定任何套餐')
     expect(d?.detail).toContain('不会出现在任何用户的订阅里')
   })
 
@@ -92,7 +92,7 @@ describe('bannerOf', () => {
   const full: BannerInput = { ...healthy, online_users: 12, pool_name: '亚太精选' }
 
   it('says healthy in plain words with who is online', () => {
-    expect(bannerOf(full, run('ok', '运行中'), null)).toEqual({ tone: 'ok', title: '正常服务中', body: '12 人在线 · 节点池「亚太精选」', action: null })
+    expect(bannerOf(full, run('ok', '运行中'), null)).toEqual({ tone: 'ok', title: '正常服务中', body: '12 人在线 · 权限组「亚太精选」', action: null })
     expect(bannerOf({ ...full, online_users: 0, pool_name: null }, null, null).body).toBe('暂时没有人在线')
   })
 
@@ -102,8 +102,8 @@ describe('bannerOf', () => {
   })
 
   it('carries the diagnosis with the full backend sentence and the next step', () => {
-    const b = bannerOf({ ...full, pool_id: null, delivered_to_users: false, delivery_note: '未划入节点池，不服务任何用户' }, null, null)
-    expect(b).toMatchObject({ tone: 'warn', title: '未划入节点池', body: '未划入节点池，不服务任何用户', action: { path: '/nodes/nodes/n1/settings' } })
+    const b = bannerOf({ ...full, pool_id: null, delivered_to_users: false, delivery_note: '未划入权限组，不服务任何用户' }, null, null)
+    expect(b).toMatchObject({ tone: 'warn', title: '未划入权限组', body: '未划入权限组，不服务任何用户', action: { path: '/nodes/nodes/n1/settings' } })
   })
 
   it('tells a draft how to go live', () => {

@@ -245,17 +245,17 @@ export function passwordProblem(p: string): string | null {
 // 专属价格不拦：没卖过的随组删除，卖过的由后端 409 拒绝（提示改用停用）
 // ===========================================================================
 export function groupBlocker(g: Pick<UserGroup, 'users' | 'plans' | 'coupons' | 'exclusive_pools'>): string | null {
-  // R104：与后端 409 同一顺序，先看节点池名单（删了会让那个池悄悄对所有人开放）
+  // R104：与后端 409 同一顺序，先看权限组名单（删了会让那个池悄悄对所有人开放）
   const pool = g.exclusive_pools[0]
-  if (pool) return `节点池「${pool.name}」限定了这个组，先在节点池里把它移出名单`
+  if (pool) return `权限组「${pool.name}」限定了这个组，先在权限组里把它移出名单`
   if (g.users > 0) return `组内还有 ${g.users} 位用户，先把他们移出去`
   if (g.plans > 0) return `还有 ${g.plans} 个套餐按这个组控制可见性，先解除`
   if (g.coupons > 0) return `还有 ${g.coupons} 张优惠券限定了这个组，先解除`
   return null
 }
 
-/** R104「可用节点池」列：把这个组列入限定名单的池；空 = 只能用未限定的池（显示「—」，悬停说明） */
-export const EXCLUSIVE_NONE_HINT = '只能用未限定的节点池'
+/** R104「可用权限组」列：把这个组列入限定名单的池；空 = 只能用未限定的池（显示「—」，悬停说明） */
+export const EXCLUSIVE_NONE_HINT = '只能用未限定的权限组'
 export const exclusivePoolsLabel = (g: Pick<UserGroup, 'exclusive_pools'>) => (g.exclusive_pools.length ? g.exclusive_pools.map((p) => p.name).join('、') : '—')
 
 /**
@@ -285,7 +285,7 @@ export function assignableGroups<T extends { id: string; status: string }>(group
   return groups.filter((g) => g.status !== 'disabled' || keep.includes(g.id))
 }
 /** 停用确认的正文 */
-export const GROUP_DISABLE_NOTICE = '已有成员不受影响，照样看到这个组的套餐、节点池和订阅域名。停用后不能再把用户加进这个组，后台各处的分配下拉里也不再出现它；可以随时重新启用。'
+export const GROUP_DISABLE_NOTICE = '已有成员不受影响，照样看到这个组的套餐、权限组和订阅域名。停用后不能再把用户加进这个组，后台各处的分配下拉里也不再出现它；可以随时重新启用。'
 /** 删组确认的正文 */
 export const GROUP_DELETE_NOTICE = '删除后无法恢复。这个组已经没有成员，也没有套餐或优惠券引用它。'
 

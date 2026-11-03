@@ -1,4 +1,4 @@
-// 节点池与池的用户组名单（池限定用户组的判定在 service.poolAdmits，名单与线路共用）。
+// 权限组与池的用户组名单（池限定用户组的判定在 service.poolAdmits，名单与线路共用）。
 package repo
 
 import (
@@ -12,15 +12,15 @@ import (
 )
 
 var (
-	// ErrPoolCodeTaken 是节点池标识重复（node_pools_code_key）。
-	ErrPoolCodeTaken = errors.New("node: 节点池标识已存在")
+	// ErrPoolCodeTaken 是权限组标识重复（node_pools_code_key）。
+	ErrPoolCodeTaken = errors.New("node: 权限组标识已存在")
 	// ErrPoolReferenced 是删池时仍被引用（外键 RESTRICT：节点或套餐版本）。
-	ErrPoolReferenced = errors.New("node: 节点池仍被引用")
+	ErrPoolReferenced = errors.New("node: 权限组仍被引用")
 	// ErrPoolGroupMissing 是名单里的用户组不存在（外键）。
 	ErrPoolGroupMissing = errors.New("node: 用户组不存在")
 )
 
-// 节点池写库的约束违例按调用处译成不同哨兵；外键 RESTRICT（删被引用的行）回 23001，与 23503 同样处理。
+// 权限组写库的约束违例按调用处译成不同哨兵；外键 RESTRICT（删被引用的行）回 23001，与 23503 同样处理。
 var (
 	poolCodeErrs  = db.ConstraintErrors{ByCode: map[string]error{db.CodeUnique: ErrPoolCodeTaken}}
 	poolGroupErrs = db.ConstraintErrors{ByCode: map[string]error{db.CodeForeignKey: ErrPoolGroupMissing, db.CodeRestrict: ErrPoolGroupMissing}}
@@ -61,7 +61,7 @@ type poolIDRow struct {
 	ID uuid.UUID `gorm:"column:id"`
 }
 
-// ListPools 返回全部节点池。
+// ListPools 返回全部权限组。
 func (r *Repo) ListPools(ctx context.Context) ([]model.NodePool, error) {
 	var pools []model.NodePool
 	err := r.d.Conn(ctx).Order("name, created_at, id").Find(&pools).Error
@@ -175,13 +175,13 @@ func (r *Repo) PoolUserGroupIDs(ctx context.Context, poolIDs []uuid.UUID) (map[u
 	return out, nil
 }
 
-// InsertPool 插入节点池（回填 ID 与时间）。
+// InsertPool 插入权限组（回填 ID 与时间）。
 func (r *Repo) InsertPool(ctx context.Context, p *model.NodePool) error {
 	err := r.d.Conn(ctx).Create(p).Error
 	return poolCodeErrs.Map(err)
 }
 
-// PoolByIDForUpdate 按 id 加行锁读取节点池。
+// PoolByIDForUpdate 按 id 加行锁读取权限组。
 func (r *Repo) PoolByIDForUpdate(ctx context.Context, id uuid.UUID) (model.NodePool, bool, error) {
 	var p model.NodePool
 	err := r.d.Conn(ctx).Raw("SELECT * FROM node_pools WHERE id = ? FOR UPDATE", id).Scan(&p).Error
@@ -194,7 +194,7 @@ func (r *Repo) PoolByIDForUpdate(ctx context.Context, id uuid.UUID) (model.NodeP
 	return p, true, nil
 }
 
-// UpdatePool 更新节点池展示字段。
+// UpdatePool 更新权限组展示字段。
 func (r *Repo) UpdatePool(ctx context.Context, id uuid.UUID, name, region, status string) error {
 	return r.d.Conn(ctx).Exec(
 		`UPDATE node_pools SET name = ?, region = ?, status = ?, updated_at = now() WHERE id = ?`,
@@ -237,7 +237,7 @@ func (r *Repo) DetachDeletedPoolNodes(ctx context.Context, poolID uuid.UUID) err
 	).Error
 }
 
-// DeletePool 删除节点池；删到一行返回 true。
+// DeletePool 删除权限组；删到一行返回 true。
 func (r *Repo) DeletePool(ctx context.Context, id uuid.UUID) (bool, error) {
 	res := r.d.Conn(ctx).Exec("DELETE FROM node_pools WHERE id = ?", id)
 	if res.Error != nil {

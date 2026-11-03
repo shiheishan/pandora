@@ -164,7 +164,7 @@ func TestQueryNodesDelivery(t *testing.T) {
 	if _, err := e.svc.ActivateNode(ctx, np.ID, np.RowVersion); err != nil {
 		t.Fatal(err)
 	}
-	if r := invFindRow(t, e, ctx, np.ID); r.Delivered || r.DeliveryNote != "未划入节点池，不服务任何用户" {
+	if r := invFindRow(t, e, ctx, np.ID); r.Delivered || r.DeliveryNote != "未划入权限组，不服务任何用户" {
 		t.Fatalf("没划池：%v %q", r.Delivered, r.DeliveryNote)
 	}
 

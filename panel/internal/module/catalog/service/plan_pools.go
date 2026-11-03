@@ -1,6 +1,6 @@
 package service
 
-// 套餐绑定的节点池（表 plan_node_pools，属主 catalog）。池归 node：绑池时由 node 在同一事务里按 id 升序锁池并检查存在、未停用（PoolGuard.LockAssignablePools）；
+// 套餐绑定的权限组（表 plan_node_pools，属主 catalog）。池归 node：绑池时由 node 在同一事务里按 id 升序锁池并检查存在、未停用（PoolGuard.LockAssignablePools）；
 // 改绑立即对在用订阅生效，所以改完调 PoolGuard.MarkUsersChanged，由 node 在事务提交后推进名单纪元。
 
 import (
@@ -23,7 +23,7 @@ type PoolGuard interface {
 // UsePoolGuard 只在启动装配时调用（不并发安全）。
 func (s *Service) UsePoolGuard(g PoolGuard) { s.pools = g }
 
-// PoolBinding 是一个节点池与套餐的单条绑定。
+// PoolBinding 是一个权限组与套餐的单条绑定。
 type PoolBinding struct {
 	PlanID   uuid.UUID
 	PlanName string
@@ -35,7 +35,7 @@ type PoolBinding struct {
 	VersionIDs []uuid.UUID
 }
 
-// PoolUsage 是一个节点池被套餐引用的情况。
+// PoolUsage 是一个权限组被套餐引用的情况。
 // Plans 是绑定了这个池的未归档套餐数（草稿与在售；挡删池、后台「被 N 个套餐使用」都用它）。
 // PlanNames 同口径（未归档的名字，去重升序，永不为 nil）。
 // Bindings 是全部绑定（含归档，带 Archived），给 node 判断有没有人在用，永不为 nil。
@@ -190,7 +190,7 @@ func addedPools(before, next []uuid.UUID) []uuid.UUID {
 func (s *Service) replacePoolsTx(ctx context.Context, planID uuid.UUID, poolIDs, added []uuid.UUID) error {
 	if len(added) > 0 {
 		if s.pools == nil {
-			return errs.Newf(errs.Unavailable, "节点池模块未装配，暂时不能绑定线路")
+			return errs.Newf(errs.Unavailable, "权限组模块未装配，暂时不能绑定线路")
 		}
 		ids := append([]uuid.UUID(nil), added...)
 		sort.Slice(ids, func(i, j int) bool { return ids[i].String() < ids[j].String() })

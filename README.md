@@ -135,7 +135,7 @@ panel/internal/
 
 - 仪表盘：收入、用户、订单、订阅、节点、流量、工单统计；收入调整；趋势；节点 / 用户流量排行。
 - 用户（含批量建用户、风控与 IP 归属地）、套餐、订单、优惠券、礼品卡、支付渠道、待复核佣金与提现。
-- 服务器与节点（gRPC 接入、一键安装命令、会话状态）、节点池、路由、在线设备与设备数限制。节点入站证书缺省由节点端自动向 Let's Encrypt 申请并续期（要节点机的 80 端口），也可以手填节点机上已有证书的路径（见 docs/node-certificates.md）。
+- 服务器与节点（gRPC 接入、一键安装命令、会话状态）、权限组、路由、在线设备与设备数限制。节点入站证书缺省由节点端自动向 Let's Encrypt 申请并续期（要节点机的 80 端口），也可以手填节点机上已有证书的路径（见 docs/node-certificates.md）。
 - 公告、知识库、主题、插件、工单、审计日志、降级开关。
 - 后台权限只分有和没有：是管理员就能做全部后台操作；会话绝对寿命 7 天、空闲 2 小时退出；管理后台路径是安装时生成的高熵串。
 
@@ -405,7 +405,7 @@ nginx 只反代门户与后台的 HTTP；节点 gRPC（9443）由面板直接对
 /opt/pandora/deploy/update-cloudflare-realip.sh && nginx -t && systemctl reload nginx
 ```
 
-节点接入：后台建服务器后生成一次性安装命令（`curl -fsSL '<面板地址>/pdnd/install.sh' | sudo bash -s -- --panel '<gRPC 主机>:9443' --ca-sha256 'sha256:<指纹>' --token '<令牌>'`），节点按 CA 指纹钉住面板、用令牌经 gRPC 换来客户端证书。没划进节点池的节点不服务任何人。
+节点接入：后台建服务器后生成一次性安装命令（`curl -fsSL '<面板地址>/pdnd/install.sh' | sudo bash -s -- --panel '<gRPC 主机>:9443' --ca-sha256 'sha256:<指纹>' --token '<令牌>'`），节点按 CA 指纹钉住面板、用令牌经 gRPC 换来客户端证书。没划进权限组的节点不服务任何人。
 
 排障按症状查 [panel/deploy/RUNBOOK.md](panel/deploy/RUNBOOK.md)。
 

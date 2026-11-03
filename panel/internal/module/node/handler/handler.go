@@ -1,4 +1,4 @@
-// Package handler 是 node 模块的 HTTP 层：服务器、节点、节点池、套餐绑池的后台接口，以及节点端一键安装的公开下载。
+// Package handler 是 node 模块的 HTTP 层：服务器、节点、权限组、套餐绑池的后台接口，以及节点端一键安装的公开下载。
 // 节点通道不走 HTTP（gRPC，见 grpc/）。
 //
 // 后台不分权限（docs/architecture.md 第 9 节）：每条路由都挂 k.RequireAuth；

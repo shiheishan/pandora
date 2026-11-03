@@ -39,7 +39,7 @@ function activationServeToast(
   const poolName = node.pool_name ?? pool.name
   const names = pool.plan_names
   const listed = names.length <= 3 ? names.join('、') : `${names.slice(0, 3).join('、')}等 ${names.length} 个`
-  return `已上线：节点进入服务。节点池「${poolName}」绑定的套餐（${listed}）的用户更新订阅后就能用到这条线路`
+  return `已上线：节点进入服务。权限组「${poolName}」绑定的套餐（${listed}）的用户更新订阅后就能用到这条线路`
 }
 
 /** 详情页头部：上线 / 停用 */
@@ -247,7 +247,7 @@ function NodeServerBinding({
       {bound && (
         <DangerRow
           title="解绑服务器"
-          description="这台服务器不再运行这个节点，端口随之释放；协议配置、节点池与路由都保留，之后可以再绑定。"
+          description="这台服务器不再运行这个节点，端口随之释放；协议配置、权限组与路由都保留，之后可以再绑定。"
           actionLabel="解绑"
           busy={unbindBusy}
           disabled={block !== null}
@@ -427,7 +427,7 @@ export function NodeOps({ node }: { node: NodeRow }) {
         open={confirm === 'unbind'}
         tone="danger"
         title={`解绑「${node.name}」的服务器？`}
-        body="解绑后这台服务器不再运行这个节点，端口随之释放；协议配置、节点池与路由都保留，之后可以再绑定到任意服务器。"
+        body="解绑后这台服务器不再运行这个节点，端口随之释放；协议配置、权限组与路由都保留，之后可以再绑定到任意服务器。"
         confirmLabel="解绑"
         onConfirm={() => {
           setConfirm(null)

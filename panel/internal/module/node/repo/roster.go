@@ -11,7 +11,7 @@ import (
 type ServedNodeRow struct {
 	ServerID uuid.UUID  `gorm:"column:server_id"`
 	NodeID   *uuid.UUID `gorm:"column:node_id"`
-	// PoolID 为 nil 是节点没划进节点池（不服务任何人）
+	// PoolID 为 nil 是节点没划进权限组（不服务任何人）
 	PoolID *uuid.UUID `gorm:"column:pool_id"`
 }
 

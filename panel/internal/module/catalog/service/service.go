@@ -1,4 +1,4 @@
-// Package service 是 catalog 模块的业务层：两类套餐（订阅 / 一次性）、套餐版本（用量）、价格、流量重置、线路（节点池绑定），
+// Package service 是 catalog 模块的业务层：两类套餐（订阅 / 一次性）、套餐版本（用量）、价格、流量重置、线路（权限组绑定），
 // 以及给 order、subscription、giftcard、promo、node 用的下单快照与批量读。
 //
 // 后台写用例拆两段：事务外的 validate* 规整与校验，事务里的 *Tx 假定输入已校验；
@@ -154,7 +154,7 @@ func catalogErr(err error) error {
 	case errors.Is(err, repo.ErrDuplicate):
 		return errs.Newf(errs.Conflict, "目录对象已存在或在售价格发生冲突")
 	case errors.Is(err, repo.ErrForeignKey):
-		return errs.Invalid(map[string]string{"reference": "关联对象（用户组、节点池）不存在或已被删除"})
+		return errs.Invalid(map[string]string{"reference": "关联对象（用户组、权限组）不存在或已被删除"})
 	case errors.Is(err, repo.ErrCheck):
 		return errs.Newf(errs.ValidationFailed, "目录语义校验未通过")
 	}

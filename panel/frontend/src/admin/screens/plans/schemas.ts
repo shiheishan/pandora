@@ -100,7 +100,7 @@ export type PlanDetail = z.output<typeof planDetailSchema>
 
 // ---------------------------------------------------------------------------
 // GET v1/plans/{id}/pools（node 模块注册）：绑池选择器，列出未停用的池与是否已绑。
-// active_nodes 是生命周期 active 且定了协议的节点数（与节点池列表同口径）；deliverable_nodes 是其中
+// active_nodes 是生命周期 active 且定了协议的节点数（与权限组列表同口径）；deliverable_nodes 是其中
 // 真能写进订阅的（服务器就绪、在役、见过心跳、协议稳定、有地址，后端 subscription.DeliverableNodeSQL）
 // ---------------------------------------------------------------------------
 export const planPoolsSchema = z.object({

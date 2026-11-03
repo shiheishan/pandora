@@ -125,7 +125,7 @@ describe('serverSync', () => {
   })
   it('does not call a level capped just because the master switch already lowers it', () => {
     const off = { ...desired, mode: 'off' as const }
-    // desired_* 也要跟着改：面板要求是按服务器算的（带节点池覆盖时与全局不同）
+    // desired_* 也要跟着改：面板要求是按服务器算的（带权限组覆盖时与全局不同）
     const srv = server({ effective_levels: 'L2=off,L3=off,L4=off,L5=off', desired_mode: 'off', desired_levels: 'L2=enforce,L3=monitor,L4=monitor,L5=monitor' })
     expect(serverSync(srv, off, NOW).kind).toBe('synced')
   })
@@ -138,7 +138,7 @@ describe('serverSync', () => {
     const srv = server({ effective_levels: 'L2=enforce,L3=off,L4=monitor,L5=monitor', desired_mode: 'enforce', desired_levels: 'L2=enforce,L3=off,L4=monitor,L5=monitor', pools: 1 })
     const v = serverSync(srv, desired, NOW)
     expect(v.kind).toBe('synced')
-    expect(v.detail).toContain('节点池覆盖')
+    expect(v.detail).toContain('权限组覆盖')
   })
   it('reads the desired mode from the server report, not the global switch', () => {
     const d = desiredFor(server({ desired_mode: 'monitor', desired_levels: 'L2=monitor,L3=off,L4=monitor,L5=monitor', pools: 2 }), desired)

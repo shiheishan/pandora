@@ -76,11 +76,13 @@ describe('lineLabel', () => {
   ])
   it('一两个池写名字，多了写「等 N 个」', () => {
     expect(lineLabel(row({ pool_ids: ['a'] }), names).text).toBe('香港优化')
-    expect(lineLabel(row({ pool_ids: ['a', 'b'] }), names).text).toBe('香港优化、日本直连')
+    expect(lineLabel(row({ pool_ids: ['a', 'b'] }), names).text).toBe('全部权限组')
+    expect(lineLabel(row({ pool_ids: ['a'] }), new Map([...names, ['b', '日本直连']])).text).toBe('香港优化')
+
     expect(lineLabel(row({ pool_ids: ['a', 'b', 'c'] }), names).text).toBe('香港优化、日本直连 等 3 个')
   })
-  it('池名没取到时退回个数；没绑线路与没有可服务节点标警示，已归档不警示', () => {
-    expect(lineLabel(row({ pool_ids: ['x', 'y'] }), names).text).toBe('2 个节点池')
+  it('池名没取到时退回个数；没绑权限组与没有可服务节点标警示，已归档不警示', () => {
+    expect(lineLabel(row({ pool_ids: ['x', 'y'] }), names).text).toBe('2 个权限组')
     expect(lineLabel(row({ pool_ids: [] }), names)).toEqual({ text: '未绑定', warn: true })
     expect(lineLabel(row({ pool_ids: ['a'], node_count: 0 }), names).warn).toBe(true)
     expect(lineLabel(row({ pool_ids: [], status: 'archived' }), names).warn).toBe(false)
@@ -135,7 +137,7 @@ describe('pendingNote 与 rowMenu', () => {
 })
 
 describe('copyForm', () => {
-  it('订阅套餐：带上在售价格、额度、线路与重置包，名字加「副本」，默认直接上架', () => {
+  it('订阅套餐：带上在售价格、额度、权限组与重置包，名字加「副本」，默认直接上架', () => {
     const f = copyForm(
       detail({
         prices: [price({ unit_amount: 2500 }), price({ id: 'y', billing_interval: 'year', unit_amount: 25000 }), price({ id: 'x', interval_count: 3, status: 'archived', unit_amount: 1 })],

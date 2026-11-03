@@ -143,7 +143,7 @@ func (s *Service) GrantAdmin(ctx context.Context, userID uuid.UUID) error {
 		}); err != nil {
 			return err
 		}
-		// 管理员的订阅从此进每个节点池的名单，提交后推进名单纪元
+		// 管理员的订阅从此进每个权限组的名单，提交后推进名单纪元
 		s.users.NotifyRosterChanged(ctx, userID)
 		return s.revokeSessions(ctx, userID, "", revokePublic)
 	})

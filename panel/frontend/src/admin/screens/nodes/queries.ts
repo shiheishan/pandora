@@ -83,9 +83,9 @@ export function useProtocolSchemas() {
 }
 
 /**
- * 服务器与节点池：各自一条查询，节点表单的下拉与服务器、节点池两个标签共用。
+ * 服务器与权限组：各自一条查询，节点表单的下拉与服务器、权限组两个标签共用。
  * 它们的计数（下属节点、在役数、组内成员）跟着节点变，所以也挂 nodes.changed；
- * 服务器与节点池本身没有表变更通知，写后按 NK 前缀失效
+ * 服务器与权限组本身没有表变更通知，写后按 NK 前缀失效
  */
 export function useServers() {
   const api = useApi()

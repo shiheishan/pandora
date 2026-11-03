@@ -46,7 +46,7 @@ const userGroupSchema = z.object({
   users: count,
   plans: count,
   coupons: count,
-  // R104：把这个组列入「仅限用户组」名单的节点池（只读）；Go 的 nil 切片可能编成 null，归一成 []
+  // R104：把这个组列入「仅限用户组」名单的权限组（只读）；Go 的 nil 切片可能编成 null，归一成 []
   exclusive_pools: z
     .array(z.object({ id: z.string(), name: z.string() }))
     .nullable()

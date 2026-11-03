@@ -50,6 +50,12 @@ function CreateBody({ initialKind, initial, onClose, onCreated }: { initialKind:
   const [errors, setErrors] = useState<Fields>({})
   const [busy, setBusy] = useState(false)
 
+  const [poolsDefaulted, setPoolsDefaulted] = useState(initial !== null)
+  if (!poolsDefaulted && pools.data) {
+    setPoolsDefaulted(true)
+    if (form.poolIds.length === 0) setForm((f) => ({ ...f, poolIds: (pools.data ?? []).map((p) => p.id) }))
+  }
+
   const set = (patch: Partial<CreateForm>) => {
     setForm((f) => ({ ...f, ...patch }))
     setErrors({})
@@ -314,7 +320,7 @@ function OnceSection({ form, errors, set }: { form: CreateForm; errors: Fields; 
 }
 
 // ---------------------------------------------------------------------------
-// 线路小节：每个节点池一行开关
+// 权限组小节：每个权限组一行开关
 // ---------------------------------------------------------------------------
 function PoolSection({
   form,
@@ -329,16 +335,15 @@ function PoolSection({
 }) {
   let body: ReactNode
   if (pools.isPending) {
-    body = <p className={css.sectionNote}>载入节点池…</p>
+    body = <p className={css.sectionNote}>载入权限组…</p>
   } else if (!pools.data || pools.data.length === 0) {
-    body = <p className={css.sectionNote}>还没有可用的节点池，先到「节点与服务器 › 节点池」建一个。</p>
+    body = <p className={css.sectionNote}>还没有可用的权限组，先到「节点与服务器 › 权限组」建一个。</p>
   } else {
     body = (
       <>
         {pools.data.map((p) => (
           <div key={p.id} className={css.poolRow}>
             <Switch checked={form.poolIds.includes(p.id)} onChange={() => onToggle(p.id)} label={p.name} />
-            <span className={css.poolMeta}>{p.active_nodes} 个节点</span>
           </div>
         ))}
       </>
@@ -346,8 +351,8 @@ function PoolSection({
   }
   return (
     <section className={css.section}>
-      <h3 className={css.sectionTitle}>线路</h3>
-      <p className={css.sectionNote}>勾选节点池：用户买了这个套餐才能拿到这些池里的节点；一个都不勾，买了会拿到一份空订阅。</p>
+      <h3 className={css.sectionTitle}>权限组</h3>
+      <p className={css.sectionNote}>默认选中全部权限组：用户买了这个套餐，就能用这些权限组里的节点。只有要限制范围的套餐才取消勾选；一个都不选，买了会拿到一份空订阅。</p>
       {body}
       {error && (
         <p className={css.formError} role="alert">

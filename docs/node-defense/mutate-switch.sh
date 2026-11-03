@@ -48,7 +48,7 @@ run note-not-trimmed panel/internal/module/node/service defense_settings.go "$P"
 run note-not-persisted panel/internal/module/node/service defense_settings.go "$P" 's/Level5: in.Level5, Note: note}/Level5: in.Level5, Note: ""}/'
 run note-missing-from-audit panel/internal/module/node/service defense_settings.go "$P" 's/"reason": note,//'
 run note-not-returned panel/internal/module/node/service defense_settings.go "$P" 's/Note: r.Note, UpdatedAt: r.UpdatedAt.UTC()/UpdatedAt: r.UpdatedAt.UTC()/'
-# 面板：节点池覆盖（DEF-701-b）。合并与下发修订号的逻辑在 repo 的 SQL 里，测试在 service 包，所以第 6 个参数指过去。
+# 面板：权限组覆盖（DEF-701-b）。合并与下发修订号的逻辑在 repo 的 SQL 里，测试在 service 包，所以第 6 个参数指过去。
 G='TestDefenseGroup|TestEffectiveDefense'
 S=panel/internal/module/node/service
 R=panel/internal/module/node/repo

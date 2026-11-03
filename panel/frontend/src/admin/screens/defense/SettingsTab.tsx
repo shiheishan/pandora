@@ -158,14 +158,14 @@ function SettingsEditor({ saved }: { saved: DefenseSettings }) {
       />
 
       <details className={css.advanced}>
-        <summary className={css.advancedHead}>高级：按节点池覆盖</summary>
+        <summary className={css.advancedHead}>高级：按权限组覆盖</summary>
         <GroupOverrides saved={saved} />
       </details>
     </div>
   )
 }
 
-/** 节点池覆盖：一个池可以单独把某几级收紧或放宽；同一台服务器挂多个池时逐级取最保守的一档。 */
+/** 权限组覆盖：一个池可以单独把某几级收紧或放宽；同一台服务器挂多个池时逐级取最保守的一档。 */
 function GroupOverrides({ saved }: { saved: DefenseSettings }) {
   const groups = useDefenseGroups()
   const api = useApi()
@@ -196,7 +196,7 @@ function GroupOverrides({ saved }: { saved: DefenseSettings }) {
 
   return (
     <Card
-      title="按节点池覆盖"
+      title="按权限组覆盖"
       subtitle="一个池可以单独设档；同一台服务器挂着多个池时，每一级取最保守的那一档。没写覆盖的池跟随上面的全局开关。池的设置不能比全局更严：全局是仅观察时，池里设成强制也不会生效。"
       extra={
         <Button size="sm" variant="secondary" onClick={() => setEditing('new')}>
@@ -205,7 +205,7 @@ function GroupOverrides({ saved }: { saved: DefenseSettings }) {
       }
       flush
     >
-      <QueryView query={groups} rows={2} isEmpty={(d) => d.length === 0} empty={<div className={css.noteQuiet}>还没有节点池覆盖：所有节点都按上面的全局开关运行。</div>}>
+      <QueryView query={groups} rows={2} isEmpty={(d) => d.length === 0} empty={<div className={css.noteQuiet}>还没有权限组覆盖：所有节点都按上面的全局开关运行。</div>}>
         {(list) => (
           <>
             {list.map((g) => (
@@ -284,7 +284,7 @@ function GroupDialog({ group, base, pools, taken, onClose }: GroupDialogProps) {
     try {
       await api.put('v1/node-defense/groups', groupSchema, { body: built.body, idempotencyKey: intent.keyFor(built.body) })
       intent.reset()
-      toast(group ? `已更新「${group.pool_name}」的覆盖` : '已新增节点池覆盖')
+      toast(group ? `已更新「${group.pool_name}」的覆盖` : '已新增权限组覆盖')
       onClose()
     } catch (e) {
       fail(e, { fields: setErrors, intent })
@@ -299,7 +299,7 @@ function GroupDialog({ group, base, pools, taken, onClose }: GroupDialogProps) {
       open
       onClose={onClose}
       eyebrow="敏感操作 · 需要重新认证"
-      title={group ? `修改「${group.pool_name}」的覆盖` : '新增节点池覆盖'}
+      title={group ? `修改「${group.pool_name}」的覆盖` : '新增权限组覆盖'}
       subtitle="覆盖只作用于这个池里的节点；要写原因，会进审计"
       size={560}
       dismissible={!busy}
@@ -317,10 +317,10 @@ function GroupDialog({ group, base, pools, taken, onClose }: GroupDialogProps) {
       <form onSubmit={(e) => void submit(e)} noValidate className={css.form}>
         {group === undefined && (
           <Select
-            label="节点池"
+            label="权限组"
             options={options}
             value={poolID}
-            placeholder="选一个节点池"
+            placeholder="选一个权限组"
             error={errors.pool_id}
             onChange={(e) => {
               setPoolID(e.target.value)

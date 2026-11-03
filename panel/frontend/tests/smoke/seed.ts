@@ -227,7 +227,7 @@ const admin = str(await call(ADM, '/v1/auth/login', { body: { email: ADMIN_EMAIL
 
 const GB = 1024 ** 3
 
-step('节点池')
+step('权限组')
 const poolId = str(await call(ADM, '/v1/node-pools', { token: admin, body: { name: 'Smoke Pool', code: 'smoke-pool' }, expect: [200, 201] }), 'id')
 
 step('订阅套餐（草稿，暂不发布）：月付与季付两档')
@@ -359,7 +359,7 @@ if (!listed) throw new Error('节点列表里找不到刚建的节点')
 const activated = await call(ADM, `/v1/nodes/${nodeId}/activate`, { token: admin, idem: true, body: { row_version: num(listed, 'row_version') } })
 if (activated.serving_status !== 'active') throw new Error(`上线后状态不对：${JSON.stringify(activated).slice(0, 300)}`)
 // 两个套餐此刻还是草稿（下一步才发布），池还没被在用套餐绑定，上线只该带这一条提示
-const poolUnbound = '所在节点池没有绑定任何套餐，暂时不服务任何用户'
+const poolUnbound = '所在权限组没有绑定任何套餐，暂时不服务任何用户'
 const warnings = (activated.warnings as string[] | undefined) ?? []
 if (warnings.some((w) => w !== poolUnbound)) throw new Error(`上线带了提示：${JSON.stringify(warnings)}`)
 

@@ -83,7 +83,7 @@ export function GroupsTab() {
       await api.delete(`v1/user-groups/${encodeURIComponent(deleting.id)}`, okSchema)
       toast(`已删除用户组「${deleting.name}」`)
     } catch (e) {
-      // 409 的原文说清了是成员、节点池、套餐、优惠券挡住，还是专属价已经有人买过
+      // 409 的原文说清了是成员、权限组、套餐、优惠券挡住，还是专属价已经有人买过
       fail(e)
     }
     setDeleting(null)
@@ -125,7 +125,7 @@ export function GroupsTab() {
     {
       key: 'pools',
       hideOnMobile: true,
-      header: '可用节点池',
+      header: '可用权限组',
       width: '140px',
       render: (g) => (
         <span className={gcss.muted} title={g.exclusive_pools.length ? undefined : EXCLUSIVE_NONE_HINT}>

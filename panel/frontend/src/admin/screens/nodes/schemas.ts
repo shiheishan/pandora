@@ -238,7 +238,7 @@ export const serverUpgradeResponse = z.object({
 export type ServerUpgradeResponse = z.output<typeof serverUpgradeResponse>
 
 // ---------------------------------------------------------------------------
-// 节点池（GET v1/node-pools）：members 不含已销毁节点，plan_names 去重（两者 SQL 里 coalesce 过，恒为数组）；
+// 权限组（GET v1/node-pools）：members 不含已销毁节点，plan_names 去重（两者 SQL 里 coalesce 过，恒为数组）；
 // allowed_user_groups 是 R104「仅限用户组」名单（空 = 不限定），Go 的 nil 切片可能编成 null，归一成 []
 // ---------------------------------------------------------------------------
 export const POOL_STATUSES = ['active', 'draining', 'disabled'] as const

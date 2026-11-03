@@ -378,9 +378,9 @@
 已知缺口：这次只给「总开关与各级开关」补了原因；内核层助手状态、按节点组开关、用户详情防御视图仍未做（DEF-701 其余两项）。
 下一个：DEF-701-b 按节点组开关、DEF-701-c 用户详情防御视图。
 
-## 2026-11-01 DEF-701-b：防御开关按节点池覆盖（未部署）
+## 2026-11-01 DEF-701-b：防御开关按权限组覆盖（未部署）
 
-I5 要求「面板按级、按节点组开关」。项目里唯一有归属关系、后台可见的「节点组」是节点池（`node_pools` + `nodes.pool_id`）：服务器表没有分组字段，而一台服务器上常挂多个池的节点。所以按池覆盖，一台服务器挂多个池时逐级取最保守的一档——与 pdnd 的 `defense_panel.go`「多个面板取最保守」同一条规则。
+I5 要求「面板按级、按节点组开关」。项目里唯一有归属关系、后台可见的「节点组」是权限组（`node_pools` + `nodes.pool_id`）：服务器表没有分组字段，而一台服务器上常挂多个池的节点。所以按池覆盖，一台服务器挂多个池时逐级取最保守的一档——与 pdnd 的 `defense_panel.go`「多个面板取最保守」同一条规则。
 
 - 迁移 `00081_node_defense_group_settings.sql`：新表按 `pool_id` 主键（删池级联删覆盖），五个档位 + 版号 + 原因 + 操作人；另建共享序列 `node_defense_settings_push_seq`，全局行与每个覆盖行都有 `push_revision`，全局行还有 `group_revision`（有覆盖变动就加一）。
 - **为什么要有 push_revision**：节点只接受比已发更大的修订号。若每个池各自从 1 数，加覆盖 / 撤覆盖会让某台服务器的有效修订号跳来跳去、甚至倒退，会话层就会把真实变化挡掉。所以所有开关行共用一条只增序列，有效修订号取「全局」与「命中覆盖」里较大的那个；撤覆盖时 `BumpDefenseGroupRevision` 同时推进全局那一行，保证四种动作（加、改、撤、改全局）对每台服务器都严格递增。`revision` 仍是各行的展示版号（后台「第 N 版」）。
@@ -388,11 +388,11 @@ I5 要求「面板按级、按节点组开关」。项目里唯一有归属关�
 - 下发改成按服务器：新增 `DefenseSettingsForBackend`（`DefenseSettingsFor(ctx, serverID)`），会话层优先用它；只实现了旧的全局 `DefenseSettingsBackend` 时退回全局（对没有覆盖的服务器就是正确答案）。`pushDefenseAll` 现在每台服务器读一次，按 `serverID` 去重。
 - 查询：`repo.EffectiveDefense` 一条 SQL 算完——`pool_rows` 展开每台服务器命中的覆盖，每级取 `min`（映射成 0/1/2 再取，SQL 里字符串比较是字典序），再与全局取最小；修订号取 `GREATEST`。传进来的服务器 id 先灌进会话临时表（gorm 的 `?` 展开会把数组参数当元组，`unnest(?::uuid[])` 在 gorm 里用不了）。不存在的服务器不返回，`DefenseSettingsFor` 据此 404。
 - 接口：`GET /v1/node-defense/groups`（读，要登录）、`PUT /v1/node-defense/groups`（写，重新认证 + 幂等 + 原因）、`DELETE /v1/node-defense/groups/:pool_id`（撤，同样重新认证 + 幂等 + 原因）。总览的服务器行多了 `pools` / `desired_mode` / `desired_levels`，是这台服务器覆盖后的有效档位。
-- 前端：`SettingsTab` 新增「按节点池覆盖」卡片（列出覆盖 + 与全局的差异一句话摘要 + 原因 + 修改 / 撤销），新增覆盖弹窗（选池、五档、原因，池下拉排除已覆盖与已停用的池），撤销弹窗（必须写原因）。`logic.ts` 新增 `buildGroupBody` / `buildGroupDelete` / `groupSummary` / `desiredFor`；`serverSync` 改用 `desiredFor`，所以带覆盖的节点不会被误判成「待应用」。总览的节点表新增「面板要求」列与「节点池覆盖 N」标记。
+- 前端：`SettingsTab` 新增「按权限组覆盖」卡片（列出覆盖 + 与全局的差异一句话摘要 + 原因 + 修改 / 撤销），新增覆盖弹窗（选池、五档、原因，池下拉排除已覆盖与已停用的池），撤销弹窗（必须写原因）。`logic.ts` 新增 `buildGroupBody` / `buildGroupDelete` / `groupSummary` / `desiredFor`；`serverSync` 改用 `desiredFor`，所以带覆盖的节点不会被误判成「待应用」。总览的节点表新增「面板要求」列与「权限组覆盖 N」标记。
 - 审计动作名进 `security/logic.ts`（`TestAuditActionsMatchFrontend` 会拦）。
 - 测试：服务 PG（增改撤与审计、内容没变不推进、两台服务器两个池的逐级合并、撤覆盖后回到全局且修订号不倒退、不存在服务器 404、停用池拒绝写入、`group_revision` 递增）、handler（登录 / 重新认证 / 池 ID 非法 / DTO 形状）、前端单测（`buildGroupBody` / `buildGroupDelete` / `groupSummary` / `desiredFor` / 覆盖后不算本地压低）、假后端端到端（必填、存档、总览跟随、撤销 404）。
 - 变异检查 `mutate-switch.sh` 新增 9 个（合并取最大、撤覆盖不推进下发修订号、覆盖版号不递增、停用池可写、有效修订号忽略覆盖、原因不必填、原因不进审计、没变化也推进、撤覆盖不写原因），全部杀死；运行器支持第 6 个参数指定测试包（repo 的 SQL 由 service 包的 PG 测试覆盖）。顺手修了 `note-not-returned` 与两个 NO-CHANGE 变异体。
-- 真实渲染：浅色 / 深色 × 桌面 1440 / 窄屏 390；新增时池与原因各报字段错误、保存后卡片出现「L3 拖延 仅观察 → 关闭」与原因、撤销必须写原因、撤销后该池消失、总览节点表出现「面板要求」列与「节点池覆盖 1」。无水平溢出、无页面错误。
+- 真实渲染：浅色 / 深色 × 桌面 1440 / 窄屏 390；新增时池与原因各报字段错误、保存后卡片出现「L3 拖延 仅观察 → 关闭」与原因、撤销必须写原因、撤销后该池消失、总览节点表出现「面板要求」列与「权限组覆盖 1」。无水平溢出、无页面错误。
 - 发现并修掉一个真 bug：撤销覆盖的 `DELETE` 没带幂等键，路由上的 `Idempotency` 直接 400，界面上表现为「撤销没反应」。
 
 已知缺口：内核层助手状态仍未在后台展示；用户详情的防御视图未做（DEF-701-c）。

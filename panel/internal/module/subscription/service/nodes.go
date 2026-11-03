@@ -17,7 +17,7 @@ type NodeQuery struct {
 	SubscriptionID, UserID, PlanVersionID uuid.UUID
 	// PlanID 是订阅所属套餐；线路池按套餐绑定（catalog.PlanPools）
 	PlanID uuid.UUID
-	// UserGroupID 是订阅主人所在的用户组（节点池可以限定用户组）；没有分组为 nil
+	// UserGroupID 是订阅主人所在的用户组（权限组可以限定用户组）；没有分组为 nil
 	UserGroupID *uuid.UUID
 	// Admin 为真表示订阅主人是管理员：拿全部池里满足可下发条件的节点，不看套餐、池的用户组（admin_nodes.go）
 	Admin bool

@@ -264,7 +264,7 @@ const store: Node[] = [
   ),
   node({ name: '新加坡 03（草稿）', node_type: 'anytls', serving_status: 'draft', country_code: 'SG', protocol_config: {} }, 2),
   node({ name: '台北 01', node_type: 'vmess', serving_status: 'retired', country_code: 'TW', protocol_config: { network: 'ws', tls: 0 } }, 5),
-  // R105：在役但没划进节点池，不服务任何用户
+  // R105：在役但没划进权限组，不服务任何用户
   node({ name: '香港 03（未入池）', node_type: 'shadowsocks', serving_status: 'active', country_code: 'HK', server_port: 8389, pool_id: null, protocol_config: { cipher: 'aes-256-gcm' } }, 0),
   // R108：新服务器（大阪，草稿）上刚接入完的草稿节点，等「上线」一步推到 active
   node({ name: '大阪 01（待上线）', node_type: 'shadowsocks', serving_status: 'draft', country_code: 'JP', server_port: 8388, pool_id: pools[1]!.id, protocol_config: { cipher: 'aes-256-gcm' } }, 7),
@@ -300,7 +300,7 @@ const store: Node[] = [
 ]
 store[0]!.routing = { outbounds: [], routes: [{ priority: 10, matcher: { domain_suffix: ['openai.com'] }, outbound_tag: 'US-LAX-01', enabled: true, note: '' }] }
 
-const NO_POOL_NOTE = '未划入节点池，不服务任何用户'
+const NO_POOL_NOTE = '未划入权限组，不服务任何用户'
 
 // 服务器状态机里能进 ready 的状态（已 ready 的不动）
 const SERVER_TO_READY = ['draft', 'draining', 'maintenance']
@@ -315,7 +315,7 @@ const protocolReady = (n: Node): boolean => Boolean(n.node_type && n.server_host
 /** 上线成功但不会服务任何人的提示（与 delivery_note 同口径，R105 / R113；见 node/service 的 nodeNoPoolWarning） */
 function activationWarnings(n: Node): string[] {
   if (n.pool_id === null) return [NO_POOL_NOTE]
-  return pools.find((p) => p.id === n.pool_id)?.plans.length ? [] : ['所在节点池没有绑定任何套餐，暂时不服务任何用户']
+  return pools.find((p) => p.id === n.pool_id)?.plans.length ? [] : ['所在权限组没有绑定任何套餐，暂时不服务任何用户']
 }
 
 // subscription.DeliveryState / NodeDeliveryFacts.Refine 的文案，与 Go 一字不差
@@ -323,8 +323,8 @@ const DELIVERY_NOTES = {
   unbound: '未绑定服务器，不下发：先在节点详情「身份与操作」里绑定服务器，再上线',
   notActive: '节点不在服务中（草稿、已停用或已退役）',
   noPool: NO_POOL_NOTE,
-  poolInactive: '所在节点池未启用，不下发',
-  poolUnbound: '所在节点池没有绑定任何套餐，不会出现在任何用户的订阅里',
+  poolInactive: '所在权限组未启用，不下发',
+  poolUnbound: '所在权限组没有绑定任何套餐，不会出现在任何用户的订阅里',
   neverSeen: '所在服务器从未上报过心跳，不下发 —— 多半是还没在机器上安装节点端。发出去就是一条必然连不上的线路',
   exceeded: XB_EXCEEDED_NOTE,
   nodeNotReady: '协议、端口或可连地址不完整，不下发',
@@ -341,7 +341,7 @@ function deliverable(n: Node): boolean {
 /** 套餐页 GET v1/plans/{id}/pools 的 deliverable_nodes：池里节点自身可下发的个数 */
 export const deliverableNodesInPool = (poolId: string): number => store.filter((n) => n.pool_id === poolId && deliverable(n)).length
 
-/** 防御开关的节点池覆盖要按服务器算有效档位：这台服务器上有哪些池的节点（与 Go 按 nodes.pool_id 合并同口径） */
+/** 防御开关的权限组覆盖要按服务器算有效档位：这台服务器上有哪些池的节点（与 Go 按 nodes.pool_id 合并同口径） */
 export const poolIDsOfServer = (serverId: string): string[] =>
   [...new Set(store.filter((n) => !n.deleted && n.server_id === serverId && n.pool_id !== null).map((n) => n.pool_id as string))]
 
@@ -624,7 +624,7 @@ function patchErrors(n: Node, set: Json): Record<string, string> | null {
   if ('pool_id' in set) {
     const pid = text(set.pool_id)
     if (pid && !pools.some((p) => p.id === pid)) f.pool_id = '资源池不存在'
-    if (!pid && n.serving_status === 'active') f.pool_id = '在役节点必须属于一个节点池；不选池则不服务任何用户，先停用节点再移出'
+    if (!pid && n.serving_status === 'active') f.pool_id = '在役节点必须属于一个权限组；不选池则不服务任何用户，先停用节点再移出'
   }
   if ('traffic_rate' in set && !(Number(set.traffic_rate) > 0)) f.traffic_rate = '必须大于 0'
   const xbBody: Json = {}
@@ -752,7 +752,7 @@ export const nodes: MockModule = {
       const touched = ['node_type', 'server_host', 'server_port', 'protocol_config'].some((k) => body[k] !== undefined)
       const fields = { ...basicErrors(body, false), ...(touched ? validateProtocol(nodeType, config) : {}), ...xbErrors(body) }
       // node/service 的 PatchNode：在役节点不许清空池（无池节点不服务任何用户），草稿等仍可无池
-      if (body.pool_id !== undefined && !text(body.pool_id) && n.serving_status === 'active') fields.pool_id = '在役节点必须属于一个节点池；不选池则不服务任何用户，先停用节点再移出'
+      if (body.pool_id !== undefined && !text(body.pool_id) && n.serving_status === 'active') fields.pool_id = '在役节点必须属于一个权限组；不选池则不服务任何用户，先停用节点再移出'
       // 对外地址可以清空，但在役节点上线前必须填
       if (body.server_host !== undefined && !text(body.server_host) && n.serving_status === 'active') fields.server_host = '必填：上线前要填对外地址'
       if (Object.keys(fields).length) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', fields)

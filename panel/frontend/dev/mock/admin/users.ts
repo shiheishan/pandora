@@ -80,8 +80,8 @@ export interface Group {
   coupons: number
 }
 
-// 节点池的「仅限用户组」名单归节点假后端（nodes-infra.ts）：它经 setPoolSource 登记回来，
-// 用户组列表的 exclusive_pools 与删组的 409 就与节点池页同一份数据（R104）；没登记时视为没有限定
+// 权限组的「仅限用户组」名单归节点假后端（nodes-infra.ts）：它经 setPoolSource 登记回来，
+// 用户组列表的 exclusive_pools 与删组的 409 就与权限组页同一份数据（R104）；没登记时视为没有限定
 type PoolRef = { id: string; name: string }
 let poolSource: (groupId: string) => PoolRef[] = () => []
 export function setPoolSource(fn: (groupId: string) => PoolRef[]): void {

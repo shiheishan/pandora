@@ -33,7 +33,7 @@ export function NodeAccess({ node }: { node: NodeRow }) {
   )
 }
 
-/** 节点池：从编辑表单挪出来的独立保存段，一次 PATCH 只带改过的 pool_id */
+/** 权限组：从编辑表单挪出来的独立保存段，一次 PATCH 只带改过的 pool_id */
 function NodePoolSection({ node }: { node: NodeRow }) {
   const api = useApi()
   const toast = useToast()
@@ -62,7 +62,7 @@ function NodePoolSection({ node }: { node: NodeRow }) {
       }),
     onSuccess: () => {
       const name = (pools.data ?? []).find((p) => p.id === picked)?.name ?? ''
-      toast(`已改到节点池「${name}」，约 30 秒内下发`)
+      toast(`已改到权限组「${name}」，约 30 秒内下发`)
       void invalidate()
     },
     onError: (e) => {
@@ -91,13 +91,13 @@ function NodePoolSection({ node }: { node: NodeRow }) {
   return (
     <Card>
       <div className={css.cardTitleRow}>
-        <div className={css.sectionTitle}>节点池</div>
+        <div className={css.sectionTitle}>权限组</div>
       </div>
-      <div className={css.cardDesc}>节点只服务所在节点池绑定的套餐；不在任何节点池里的节点不服务任何用户。</div>
+      <div className={css.cardDesc}>节点只服务所在权限组绑定的套餐；不在任何权限组里的节点不服务任何用户。</div>
       <div>
         <Select
-          label="节点池"
-          placeholder={pools.data && pools.data.length === 0 ? '还没有节点池，先到「节点池」新建' : '选择节点池'}
+          label="权限组"
+          placeholder={pools.data && pools.data.length === 0 ? '还没有权限组，先到「权限组」新建' : '选择权限组'}
           hint={NO_POOL_HINT}
           value={picked}
           error={error}
