@@ -725,3 +725,5 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - V-56（2026-11-03）：套餐说明排版复刻 Xboard 套餐内容——`- ` 列表带对勾、`## ` 小标题、`**加粗**`，用户端卡片与后台预览共用 `ui/RichText`；字段与接口不变，无迁移。d698dbf6 上线（备份、readyz 9000/9001 200、日志无错误、3 节点 running）。
 
 - V-59（2026-11-03）：伪装域名（订阅里节点写伪装域名，真实 IP 只由订阅链接下的私有 DoH 解析）；Clash Meta 与 sing-box（内核 ≥1.12）生效；后台「订阅下发」页加「伪装域名」卡；迁移 00084 `node_cover_hosts`。0cf47954 上线（备份 `…T062555Z`、`migrate up` 只跑 00084 + `bootstrap.sh grants`、readyz 9000/9001 200、日志 0 error/warn、3 节点 running）。**线上还没设任何伪装域名，订阅输出与之前一致**；订阅域名为 0，nginx 的 DoH 路径未重渲染（配了订阅域名后要重跑 `render-nginx.sh`）。PoC 仍在腾讯云香港 1 号机，待删。
+- V-57（2026-11-03）：套餐预览去掉线路行（内部节点池名不给用户看）2c4e0bd0 上线。
+- V-58（2026-11-03）：订单列表对照 Xboard 重排——类型/套餐/周期三列、具体创建时间、订单号可复制、类型筛选、金额与时间排序；后端 `GET v1/orders` 加 `kind`/`sort`/`dir`（无迁移）。75a3bbe0 上线（备份、readyz 9000/9001 200、日志无错误、3 节点 running）。
