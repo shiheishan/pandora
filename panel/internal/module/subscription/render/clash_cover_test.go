@@ -55,7 +55,7 @@ func TestClashCoverNeedsBothInputs(t *testing.T) {
 
 func TestCoverHostOnlyForClashMeta(t *testing.T) {
 	covers := map[string]string{"203.0.113.10": "cdn.example.org"}
-	for _, f := range []Format{FormatClashPremium, FormatStash, FormatSingbox, FormatURI} {
+	for _, f := range []Format{FormatClashPremium, FormatStash, FormatSurge, FormatURI} {
 		body, _, _ := RenderRequest(Request{
 			Format: f, Nodes: coverFixtureNodes(), ProxyUUID: fixtureUUID, Covers: covers, DoHURL: testDoH,
 		})

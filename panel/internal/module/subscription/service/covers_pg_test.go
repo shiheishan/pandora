@@ -112,3 +112,33 @@ func TestResolveDoHUnavailableWithoutNodes(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// sing-box 官方客户端拉取：出站写伪装域名并带 domain_resolver，dns 里多一个私有 DoH 服务器；
+// 认不出内核的客户端（如 Hiddify）照旧拿真实地址。
+func TestPullSingboxCoverHost(t *testing.T) {
+	de, ctx, _, _, token := setupPull(t)
+	useCoverNodes(de)
+	official := pullCtx(ctx, "198.51.100.7", "SFA/1.14.2 (614; sing-box 1.14.2; language zh_CN)")
+	res, err := pull(de, official, token, testPrefix)
+	if err != nil {
+		t.Fatalf("拉取: %v", err)
+	}
+	body := string(res.Body)
+	for _, want := range []string{`"server": "cdn.example.org"`, `"domain_resolver"`, `"tag": "dns-cover"`, "/" + testPrefix + "/" + token + "/dns-query"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("缺 %s:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "203.0.113.10") {
+		t.Fatalf("订阅里不该出现真实入口 IP:\n%s", body)
+	}
+
+	hiddify := pullCtx(ctx, "198.51.100.7", "HiddifyNext/2.5.7 (windows) sing-box")
+	res, err = pull(de, hiddify, token, testPrefix)
+	if err != nil {
+		t.Fatalf("拉取: %v", err)
+	}
+	if strings.Contains(string(res.Body), "cdn.example.org") || !strings.Contains(string(res.Body), "203.0.113.10") {
+		t.Fatalf("认不出内核版本的客户端应拿真实地址:\n%s", res.Body)
+	}
+}

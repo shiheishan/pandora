@@ -29,16 +29,33 @@ func renderSingbox(rc renderCtx) ([]byte, string, int) {
 		used[n.Name] = true
 	}
 
+	cover := singboxCoverFor(rc)
+	coverUsed := false
 	for _, n := range realNodes {
-		o, _ := nodeToSingbox(n, rc.uuid)
+		// dial 是实际写进订阅的节点：命中伪装域名时 server 换成伪装域名（singbox_cover.go）
+		dial, covered := n, false
+		if cover != nil {
+			if c := rc.covers[n.Host]; c != "" {
+				dial.Host, covered = c, true
+			}
+		}
+		o, _ := nodeToSingbox(dial, rc.uuid)
 		if o == nil {
 			continue
 		}
+		dialer := o
 		if n.Type == "shadowtls" {
 			// 外层出站的 tag 要避开所有节点名与内置名，否则两个出站同名
 			stlsTag := uniqueTag(n.Name+" · shadowtls", used)
 			o["detour"] = stlsTag
-			helpers = append(helpers, singboxShadowTLSOutbound(n, stlsTag))
+			helper := singboxShadowTLSOutbound(dial, stlsTag)
+			helpers = append(helpers, helper)
+			// 真正去连服务器的是外层出站，domain_resolver 写在它上面
+			dialer = helper
+		}
+		if covered {
+			dialer["domain_resolver"] = singboxCoverResolver()
+			coverUsed = true
 		}
 		outs = append(outs, o)
 		tags = append(tags, n.Name)
@@ -78,7 +95,10 @@ func renderSingbox(rc renderCtx) ([]byte, string, int) {
 	all = append(all, map[string]any{"type": "direct", "tag": "direct"})
 
 	// 入站、DNS 与路由模板见 singbox_template.go
-	body, err := json.MarshalIndent(singboxFrame(all, finalOutbound, ruleSetVia, dialect, rc.opt.Singbox), "", "  ")
+	if !coverUsed {
+		cover = nil
+	}
+	body, err := json.MarshalIndent(singboxFrame(all, finalOutbound, ruleSetVia, dialect, rc.opt.Singbox, cover), "", "  ")
 	if err != nil {
 		return []byte("{}"), "application/json; charset=utf-8", 0
 	}

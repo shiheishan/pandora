@@ -124,7 +124,7 @@ function CoverHostsView({ list }: { list: CoverHost[] }) {
         </Button>
       </div>
       <p className={css.note}>
-        同一个入口地址上的节点和中转线路共用一个伪装域名，端口各自不同。只对 Clash Meta 生效，其它客户端的订阅仍写真实地址；
+        同一个入口地址上的节点和中转线路共用一个伪装域名，端口各自不同。只对 Clash Meta 和 sing-box（内核 1.12 及以上的官方客户端）生效，其它客户端的订阅仍写真实地址；
         同一个地址再保存就是改写。改写或移除后，已经拉取过订阅的客户端要更新订阅才能继续连接。
       </p>
       <Table
