@@ -88,6 +88,10 @@ func (s *ScopedCore) ApplyInboundWithUsers(cfg *InboundConfig, routing *Routing,
 	return s.inner.ApplyInboundWithUsers(s.retag(cfg), routing, users)
 }
 
+func (s *ScopedCore) SetRouting(tag string, cfg *Routing) error {
+	return s.inner.SetRouting(s.scoped(tag), cfg)
+}
+
 func (s *ScopedCore) DelInbound(tag string) error { return s.inner.DelInbound(s.scoped(tag)) }
 
 func (s *ScopedCore) AddUsers(tag string, users []User) error {
