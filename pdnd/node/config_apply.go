@@ -1,6 +1,7 @@
 package node
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -62,6 +63,21 @@ func (n *Node) applyConfigOnce(cfg map[string]any, nodeType string) error {
 	previousUsers := make([]core.User, 0, len(n.known))
 	for _, user := range n.known {
 		previousUsers = append(previousUsers, user)
+	}
+
+	// 只有分流（outbounds、routes、final）变了、入站本身的参数一个字没变：只热换分流，不重建入站，
+	// 在线连接不断、用户表不动。Build 在换之前整份校验，分流被拒时旧分流原样保留。
+	if n.started && previous != nil && previousType == strings.TrimSpace(nodeType) && routingOnlyChange(previous, snapshot) {
+		routing, err := parseRouting(cfg)
+		if err != nil {
+			return err
+		}
+		if err := n.kernel.SetRouting(n.tag, routing); err != nil {
+			return err
+		}
+		n.activeConfig = snapshot
+		n.log.Info("分流已热更新，入站未重建")
+		return nil
 	}
 
 	prepared := n.prepareInstallUsers()
@@ -243,4 +259,25 @@ func errInvalidPort(port int) error {
 func intFrom(m map[string]any, key string) int {
 	n, _ := confnum.Int(m[key])
 	return n
+}
+
+// routingKeys 是配置里只属于分流的键（parseRouting 读的那三个）；其余键都属于入站本身。
+var routingKeys = map[string]bool{"outbounds": true, "routes": true, "final": true}
+
+// routingOnlyChange 报告 next 与 prev 是不是只在分流上不同。两份都是 cloneConfigMap 的结果（同一种数字类型），
+// 去掉分流键后按 JSON 规范序列化（键有序）比较。
+func routingOnlyChange(prev, next map[string]any) bool {
+	a, errA := inboundPart(prev)
+	b, errB := inboundPart(next)
+	return errA == nil && errB == nil && bytes.Equal(a, b)
+}
+
+func inboundPart(cfg map[string]any) ([]byte, error) {
+	m := make(map[string]any, len(cfg))
+	for k, v := range cfg {
+		if !routingKeys[k] {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
 }

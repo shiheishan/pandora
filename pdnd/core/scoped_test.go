@@ -88,6 +88,14 @@ func (c *recordingCore) OnlineIPs(tag string) map[int64][]string {
 	defer c.mu.Unlock()
 	return c.online[tag]
 }
+func (c *recordingCore) SetRouting(tag string, r *Routing) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.inbounds[tag] == nil {
+		return errors.New("not published")
+	}
+	return nil
+}
 func (c *recordingCore) InboundReady(tag string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
