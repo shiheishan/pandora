@@ -115,3 +115,10 @@
   align-items: center;
   gap: 4px;
 }
+
+/* 订单详情「订单号」一行：号码与复制按钮并排 */
+.inlineRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}

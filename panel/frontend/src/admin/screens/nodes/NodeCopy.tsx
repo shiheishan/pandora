@@ -16,16 +16,28 @@ import { adminNodeSchema, type NodeRow } from './schemas'
  * 「身份与操作」并打开绑定弹窗，因为下一步一定是选服务器。
  */
 export function NodeCopyAction({ node }: { node: NodeRow }) {
+  const [open, setOpen] = useState(false)
+  const block = copyBlock(node)
+  return (
+    <>
+      <Button size="sm" variant="secondary" icon={Copy01Icon} disabled={block !== null} title={block ?? undefined} onClick={() => setOpen(true)}>
+        复制节点
+      </Button>
+      <NodeCopyDialog node={node} open={open} onClose={() => setOpen(false)} />
+    </>
+  )
+}
+
+/** 复制节点的弹窗本体：详情页头的按钮与节点列表的行菜单共用，由调用方管开合 */
+export function NodeCopyDialog({ node, open, onClose }: { node: NodeRow; open: boolean; onClose: () => void }) {
   const api = useApi()
   const toast = useToast()
   const fail = useFailure()
   const invalidate = useInvalidateNodes()
   const location = useHashLocation()
   const intent = useIntentKey()
-  const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const block = copyBlock(node)
 
   const copy = useMutation({
     mutationFn: (body: ReturnType<typeof copyBody>) =>
@@ -33,7 +45,7 @@ export function NodeCopyAction({ node }: { node: NodeRow }) {
     onSuccess: (r) => {
       intent.reset()
       toast(nodeCopiedToast(r.name))
-      setOpen(false)
+      onClose()
       void invalidate()
       const query: Record<string, string> = { bind: '1' }
       location.query.forEach((value, key) => {
@@ -46,7 +58,7 @@ export function NodeCopyAction({ node }: { node: NodeRow }) {
 
   const close = () => {
     if (copy.isPending) return
-    setOpen(false)
+    onClose()
     setName('')
     setErrors({})
   }
@@ -59,9 +71,6 @@ export function NodeCopyAction({ node }: { node: NodeRow }) {
 
   return (
     <>
-      <Button size="sm" variant="secondary" icon={Copy01Icon} disabled={block !== null} title={block ?? undefined} onClick={() => setOpen(true)}>
-        复制节点
-      </Button>
       <Modal open={open} onClose={close} size="md" title={`复制节点 · ${node.name}`}>
         <div className={css.stack}>
           <p className={css.faint}>

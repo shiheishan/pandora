@@ -46,6 +46,8 @@ type Node struct {
 	appliedAt time.Time
 	// healthPending 表示 switched 已报、health_passed 还没送到面板。
 	healthPending bool
+	// hotRouting 为真表示最近一次装配置只热换了分流、入站没重建（config_apply.go），只用来选完成日志的说法。
+	hotRouting bool
 	// failed 是最近一个装不上的配置版本（坏版本台账），见 server_config.go。
 	failed *applyFailure
 	// lastApplyErr 是最近一次配置应用失败的原因（成功即清空），心跳的 reason 用它。

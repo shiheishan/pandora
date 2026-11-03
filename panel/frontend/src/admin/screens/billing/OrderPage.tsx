@@ -6,7 +6,7 @@ import { href } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Button, QueryView, Skeleton, Tag, useToast } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
-import { Callout, DetailPage, KvList, KvRow, Row, RowList, SectionTitle, SideFact, SideFacts } from '../../kit'
+import { Callout, CopyButton, DetailPage, KvList, KvRow, Row, RowList, SectionTitle } from '../../kit'
 import { useInvalidateUsers } from '../users/api'
 import { CancelDialog, MarkPaidDialogs } from './OrderActions'
 import { orderQueriedSchema, useInvalidateBilling, useOrder, useOrderPayments, type OrderDetail } from './api'
@@ -18,7 +18,8 @@ import {
   canQueryChannel,
   orderAmountFacts,
   orderMeta,
-  orderSideFacts,
+  orderBasicFacts,
+  orderTimeFacts,
   paymentLines,
   queriedView,
 } from './model'
@@ -90,26 +91,26 @@ function OrderView({
           </>
         }
         actions={actions}
-        side={
-          <>
-            <SectionTitle>详情</SectionTitle>
-            <SideFacts label="订单详情">
-              {orderSideFacts(o, now).map((f) => (
-                <SideFact key={f.k} label={f.k}>
-                  {f.userLink ? (
-                    <a href={href(`/users/list/${encodeURIComponent(o.user_id)}`)}>{f.v}</a>
-                  ) : (
-                    f.v
-                  )}
-                  {f.hint != null && <span className={css.muted}> · {f.hint}</span>}
-                </SideFact>
-              ))}
-            </SideFacts>
-          </>
-        }
       >
         <section>
-          <SectionTitle>金额</SectionTitle>
+          <SectionTitle>基本信息</SectionTitle>
+          <KvList boxed>
+            <KvRow label="订单号">
+              <span className={css.inlineRow}>
+                <span className={css.mono}>{o.order_no}</span>
+                <CopyButton value={o.order_no} label="复制订单号" />
+              </span>
+            </KvRow>
+            {orderBasicFacts(o).map((f) => (
+              <KvRow key={f.k} label={f.k}>
+                {f.userLink ? <a href={href(`/users/list/${encodeURIComponent(o.user_id)}`)}>{f.v}</a> : f.v}
+              </KvRow>
+            ))}
+          </KvList>
+        </section>
+
+        <section>
+          <SectionTitle>金额信息</SectionTitle>
           <KvList boxed>
             {orderAmountFacts(o).map(([k, v]) => (
               <KvRow key={k} label={k}>
@@ -134,6 +135,18 @@ function OrderView({
             </KvList>
           </section>
         )}
+
+        <section>
+          <SectionTitle>时间信息</SectionTitle>
+          <KvList boxed>
+            {orderTimeFacts(o, now).map((f) => (
+              <KvRow key={f.k} label={f.k}>
+                {f.v}
+                {f.hint != null && <span className={css.muted}> · {f.hint}</span>}
+              </KvRow>
+            ))}
+          </KvList>
+        </section>
 
         <PaymentsSection id={o.id} />
 

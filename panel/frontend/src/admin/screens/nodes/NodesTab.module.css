@@ -54,7 +54,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: 28px minmax(200px, 1.5fr) 90px minmax(100px, 0.8fr) 56px 110px 90px minmax(150px, 1.1fr) 84px;
+  grid-template-columns: 28px minmax(200px, 1.5fr) 90px minmax(100px, 0.8fr) 56px 110px 90px minmax(150px, 1.1fr) 184px;
   gap: var(--space-12);
   align-items: center;
   min-width: 1040px;
@@ -226,7 +226,8 @@
 
 .stateCell {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  white-space: nowrap;
   align-items: center;
   gap: 6px;
 }
@@ -333,3 +334,30 @@
   }
 }
 
+
+/* 状态格里没有启停开关的行（草稿、已退役）留一个同宽的空位，状态文字与有开关的行左对齐 */
+.toggleSpacer {
+  display: inline-block;
+  width: 30px;
+  height: 1px;
+  flex: none;
+}
+
+/* 行末「⋯」菜单的触发按钮（同优惠券列表） */
+.menuTrigger {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.menuTrigger:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}

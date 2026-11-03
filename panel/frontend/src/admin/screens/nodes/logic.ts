@@ -1085,3 +1085,39 @@ export function protocolSummary(schema: ProtocolSchema | undefined, node: Pick<N
   }
   return rows
 }
+
+// ---------------------------------------------------------------------------
+// 行内启用 / 停用开关（照 Xboard 节点列表的「显示」开关）：只有在役与已停用的节点有；草稿要走「上线」（有检查与提示），退役不可逆
+// ---------------------------------------------------------------------------
+export interface RowToggle {
+  /** 开关现在是开的（在役） */
+  on: boolean
+  /** 不能点的原因；null = 能点 */
+  reason: string | null
+}
+
+export function rowToggle(n: Pick<NodeRow, 'serving_status' | 'server_id'>): RowToggle | null {
+  if (n.serving_status === 'active') return { on: true, reason: null }
+  if (n.serving_status === 'disabled') return { on: false, reason: n.server_id == null ? '没绑服务器，先在详情里绑定' : null }
+  return null
+}
+
+// ---------------------------------------------------------------------------
+// 列表行末「⋯」菜单：只放跳转与复制（启停有行内开关，上线、绑定、退役在详情页有检查与确认）
+// ---------------------------------------------------------------------------
+export type NodeRowKey = 'detail' | 'copy' | 'ops'
+
+export interface NodeRowEntry {
+  key: NodeRowKey
+  label: string
+  /** 灰着的原因；null = 能点 */
+  reason: string | null
+}
+
+export function nodeRowEntries(n: Pick<NodeRow, 'node_type'>): NodeRowEntry[] {
+  return [
+    { key: 'detail', label: '打开详情', reason: null },
+    { key: 'copy', label: '复制节点', reason: copyBlock(n) },
+    { key: 'ops', label: '身份与操作（绑定、退役）', reason: null },
+  ]
+}

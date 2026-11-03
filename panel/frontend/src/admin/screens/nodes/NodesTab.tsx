@@ -1,11 +1,11 @@
 import { ArrowUpDownIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { useMutation } from '@tanstack/react-query'
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatBytes, formatCount } from '../../../core/format'
 import { href, navigate, parseHash, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { BulkAction, BulkBar, PageActions, useNow } from '../../kit'
-import { Button, Checkbox, Empty, Menu, Pager, QueryView, SearchField, Segmented, Tag, useToast } from '../../../ui'
+import { Button, Checkbox, Empty, Menu, Pager, QueryView, SearchField, Segmented, Switch, Tag, useToast } from '../../../ui'
 import {
   addressLabel,
   batchPlan,
@@ -13,10 +13,13 @@ import {
   moveItem,
   nodeCounts,
   nodeState,
+  nodeRowEntries,
+  type NodeRowKey,
   onlineUsersView,
   orderItems,
   parseNodeFilter,
   protocolLabel,
+  rowToggle,
   sameNodeLine,
   tagOptions,
   type NodeFilter,
@@ -26,6 +29,7 @@ import { diagnose, type Diagnosis } from './diagnose'
 import { nodeCreatedToast } from './infra'
 import { runState, certBadge, sameRunState, type RunState } from './runtime'
 import { NodeBatchEdit } from './NodeBatchEdit'
+import { NodeCopyDialog } from './NodeCopy'
 import { NodeCreateWizard } from './NodeForm'
 import css from './nodes.module.css'
 import s from './NodesTab.module.css'
@@ -152,6 +156,39 @@ export function NodesTab() {
     },
   })
 
+  // 行内开关：和批量启停同一个接口，只提交这一个节点；成功后列表刷新，失败回原样
+  const toggleIntent = useIntentKey()
+  const [togglingId, setTogglingId] = useState<string | null>(null)
+  const nodesRef = useRef<NodeRow[]>([])
+  useEffect(() => {
+    nodesRef.current = loaded ?? list.data?.nodes ?? []
+  }, [loaded, list.data?.nodes])
+  const toggle = useMutation({
+    mutationFn: ({ row, to }: { row: NodeRow; to: 'active' | 'disabled' }) => {
+      const body = { items: [{ id: row.id, row_version: row.row_version }], serving_status: to }
+      return api.post('v1/nodes/status:batch', batchStatusResponse, { body, idempotencyKey: toggleIntent.keyFor(body) }).then(() => ({ name: row.name, to }))
+    },
+    onMutate: ({ row }) => setTogglingId(row.id),
+    onSuccess: ({ name, to }) => {
+      toggleIntent.reset()
+      toast(to === 'active' ? `已启用 ${name}，用户更新订阅后就能用到` : `已停用 ${name}，不再下发给用户`)
+    },
+    onError: (e) => fail(e, { intent: toggleIntent }),
+    onSettled: () => {
+      setTogglingId(null)
+      void invalidate()
+    },
+  })
+  const onToggle = useCallback(
+    (id: string) => {
+      const row = nodesRef.current.find((n) => n.id === id)
+      const t = row ? rowToggle(row) : null
+      if (!row || !t || t.reason) return
+      toggle.mutate({ row, to: t.on ? 'disabled' : 'active' })
+    },
+    [toggle],
+  )
+
   const saveOrder = useMutation({
     mutationFn: (items: ReturnType<typeof orderItems>) => api.put('v1/nodes/order', okUpdated, { body: { items } }),
     onSuccess: () => {
@@ -186,6 +223,16 @@ export function NodesTab() {
   const openNode = useCallback((id: string) => {
     navigate(`/nodes/nodes/${id}`, { query: Object.fromEntries(parseHash(window.location.hash).query) })
   }, [])
+
+  const [copyTarget, setCopyTarget] = useState<NodeRow | null>(null)
+  const onRowAction = useCallback(
+    (id: string, key: NodeRowKey) => {
+      if (key === 'detail') return openNode(id)
+      if (key === 'ops') return navigate(`/nodes/nodes/${id}/ops`, { query: Object.fromEntries(parseHash(window.location.hash).query) })
+      setCopyTarget(nodesRef.current.find((n) => n.id === id) ?? null)
+    },
+    [openNode],
+  )
 
   const moveNode = useCallback((index: number, d: -1 | 1) => setSorting((prev) => (prev ? moveItem(prev, index, d) : prev)), [])
 
@@ -338,6 +385,9 @@ export function NodesTab() {
                 onPick={togglePick}
                 onOpen={openNode}
                 onMove={moveNode}
+                onToggle={onToggle}
+                onAction={onRowAction}
+                toggling={togglingId === n.id}
                 first={i === 0}
                 last={i === rows.length - 1}
               />
@@ -385,6 +435,7 @@ export function NodesTab() {
           navigate(`/nodes/nodes/${saved.id}/proto`)
         }}
       />
+      {copyTarget && <NodeCopyDialog node={copyTarget} open onClose={() => setCopyTarget(null)} />}
     </div>
   )
 }
@@ -399,11 +450,14 @@ interface NodeLineProps {
   onPick: (id: string, on: boolean) => void
   onOpen: (id: string) => void
   onMove: (index: number, d: -1 | 1) => void
+  onToggle: (id: string) => void
+  onAction: (id: string, key: NodeRowKey) => void
+  toggling: boolean
   first: boolean
   last: boolean
 }
 
-const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sorting, onPick, onOpen, onMove, first, last }: NodeLineProps) {
+const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sorting, onPick, onOpen, onMove, onToggle, onAction, toggling, first, last }: NodeLineProps) {
   const state = nodeState(n)
   const diag = diagnose(n, run, certBadge(n.cert, now))
   const cpu = n.cpu_percent
@@ -415,6 +469,7 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
   const percent = trafficPercent(n.traffic)
   const isTrafficWarn = percent !== null && percent >= 90
   const online = onlineUsersView(n)
+  const toggleState = rowToggle(n)
   const mobileSummary = `${protocolLabel(n.node_type)}${state.filter === 'online' && n.online_users ? ` · 在线 ${formatCount(n.online_users)}` : ''}${online.note ? ` · ${online.note}` : ''} · ${formatBytes(n.traffic_bytes_24h)}`
 
   return (
@@ -483,11 +538,29 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
           </>
         ) : (
           <>
+            {!toggleState && <span className={s.toggleSpacer} aria-hidden="true" />}
+            {toggleState && (
+              <Switch
+                aria-label={`${toggleState.on ? '停用' : '启用'} ${n.name}`}
+                title={toggleState.reason ?? (toggleState.on ? '点一下停用（不再下发给用户）' : '点一下启用')}
+                checked={toggleState.on}
+                disabled={toggling || toggleState.reason !== null}
+                onChange={() => onToggle(n.id)}
+              />
+            )}
             <span className={css.state}>
               <span className={`${css.dot} ${css[`dot_${state.tone}`]}`} aria-hidden="true" />
               {state.label}
             </span>
             {state.note && <Tag tone={state.note === '排空中' ? 'warn' : 'neutral'}>{state.note}</Tag>}
+            <Menu
+              label={`${n.name} 的操作`}
+              triggerLabel={`${n.name} 的操作`}
+              triggerClassName={s.menuTrigger}
+              trigger={<span aria-hidden="true">⋯</span>}
+              align="end"
+              entries={nodeRowEntries(n).map((e) => ({ kind: 'item' as const, key: e.key, label: e.label, disabled: e.reason !== null, hint: e.reason ?? undefined, onSelect: () => onAction(n.id, e.key) }))}
+            />
           </>
         )}
       </span>
@@ -523,6 +596,9 @@ function sameLineProps(a: NodeLineProps, b: NodeLineProps): boolean {
     a.onPick === b.onPick &&
     a.onOpen === b.onOpen &&
     a.onMove === b.onMove &&
+    a.onToggle === b.onToggle &&
+    a.onAction === b.onAction &&
+    a.toggling === b.toggling &&
     sameRunState(a.run, b.run) &&
     sameNodeLine(a.node, b.node)
   )

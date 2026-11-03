@@ -46,7 +46,8 @@ import {
   markPaidToast,
   orderAmountFacts,
   orderMeta,
-  orderSideFacts,
+  orderBasicFacts,
+  orderTimeFacts,
   payChannel,
   paymentLines,
   parseFeeFixed,
@@ -165,7 +166,8 @@ describe('orders', () => {
     expect(amount.has('其中会员折扣')).toBe(false)
     expect(amount.has('币种')).toBe(false)
 
-    const side = orderSideFacts(detail(), new Date('2026-09-23T10:00:00Z'))
+    const sideOf = (o: OrderDetail, at: Date) => [...orderBasicFacts(o), ...orderTimeFacts(o, at)]
+    const side = sideOf(detail(), new Date('2026-09-23T10:00:00Z'))
     const sideMap = new Map(side.map((f) => [f.k, f.v]))
     expect(sideMap.get('来源')).toBe('人工开单 · ops@example.test')
     expect(sideMap.get('渠道')).toBe('人工')
@@ -174,7 +176,7 @@ describe('orders', () => {
     expect(userFact?.userLink).toBe(true)
 
     const now = new Date('2026-09-23T10:04:00Z')
-    const portalSide = orderSideFacts(
+    const portalSide = sideOf(
       detail({ manual_reason: null, created_by_email: null, status: 'pending_payment', expires_at: '2026-09-23T10:30:00Z' }),
       now,
     )
@@ -185,12 +187,12 @@ describe('orders', () => {
     expect(deadline).toBeDefined()
     expect(deadline?.hint).toBe('还剩 26 分钟')
 
-    expect(new Map(orderSideFacts(detail({ created_by_email: null }), now).map((f) => [f.k, f.v])).get('来源')).toBe(
+    expect(new Map(sideOf(detail({ created_by_email: null }), now).map((f) => [f.k, f.v])).get('来源')).toBe(
       '人工开单 · 已删除的管理员',
     )
-    const gone = new Map(orderSideFacts(detail({ status: 'cancelled', cancelled_at: '2026-09-23T11:00:00Z', cancel_reason: 'account_deleted' }), now).map((f) => [f.k, f.v]))
+    const gone = new Map(sideOf(detail({ status: 'cancelled', cancelled_at: '2026-09-23T11:00:00Z', cancel_reason: 'account_deleted' }), now).map((f) => [f.k, f.v]))
     expect(gone.get('取消原因')).toBe('账号已注销')
-    expect(new Map(orderSideFacts(detail({ cancel_reason: '用户来信要求取消' }), now).map((f) => [f.k, f.v])).get('取消原因')).toBe('用户来信要求取消')
+    expect(new Map(sideOf(detail({ cancel_reason: '用户来信要求取消' }), now).map((f) => [f.k, f.v])).get('取消原因')).toBe('用户来信要求取消')
   })
 
   it('builds order meta for portal vs manual', () => {
@@ -698,5 +700,29 @@ describe('订单列表的类型筛选与排序', () => {
     expect(orderCycle({ interval: 'one_time', interval_count: 1 })).toBe('一次性')
     expect(orderCycle({ interval: '', interval_count: 0 })).toBe('')
     expect(orderKindLabel('upgrade')).toBe('变更套餐')
+  })
+})
+
+describe('订单详情的三块（基本信息、金额信息、时间信息）', () => {
+  const base = orderDetailSchema.parse({
+    id: 'o1', order_no: 'PD2609230001', user_email: 'user@example.test', kind: 'renewal', status: 'fulfilled',
+    total_amount: 4500, payable_amount: 4500, paid_amount: 4500, balance_applied: 0,
+    created_at: '2026-09-23T10:00:00Z', paid_at: '2026-09-23T10:02:00Z', provider_code: 'p', provider_name: '支付宝', method: 'alipay',
+    plan_name: '专业版', interval: 'quarter', interval_count: 1, item_count: 1, manual: false,
+    user_id: 'u1', state_version: 4, subtotal_amount: 4500, discount_amount: 0, coupon_id: null, manual_reason: null,
+    created_by: null, created_by_email: null, subscription_id: 's1', expires_at: null,
+    fulfilled_at: '2026-09-23T10:02:05Z', cancelled_at: null, expired_at: null, cancel_reason: null,
+    updated_at: '2026-09-23T10:02:05Z', items: [],
+  })
+
+  it('基本信息有类型与周期，用户带链接', () => {
+    const facts = orderBasicFacts(base)
+    expect(facts.map((f) => f.k)).toEqual(['类型', '周期', '用户', '渠道', '来源'])
+    expect(facts.find((f) => f.k === '用户')?.userLink).toBe(true)
+  })
+
+  it('时间信息按先后列：下单、支付、开通、最后更新；没发生的不列', () => {
+    const keys = orderTimeFacts(base, new Date('2026-09-23T11:00:00Z')).map((f) => f.k)
+    expect(keys).toEqual(['下单时间', '支付时间', '开通时间', '最后更新'])
   })
 })
