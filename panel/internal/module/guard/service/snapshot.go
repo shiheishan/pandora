@@ -1,0 +1,215 @@
+package service
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"net/netip"
+	"sort"
+	"strings"
+
+	"github.com/aegispanel/aegis/internal/module/guard/model"
+)
+
+// 名单类型、动作、范围、判定结果与原因。
+const (
+	KindIP    = "ip"
+	KindUA    = "ua"
+	KindToken = "token"
+
+	ActionDeny  = "deny"
+	ActionAllow = "allow"
+
+	ScopeSubscription = "subscription"
+	ScopeSite         = "site"
+	ScopeAll          = "all"
+
+	VerdictPass       = "pass"
+	VerdictWouldBlock = "would_block"
+	VerdictBlocked    = "blocked"
+
+	ModeMonitor = "monitor"
+	ModeEnforce = "enforce"
+
+	ReasonTokenDeny = "token_deny"
+	ReasonIPDeny    = "ip_deny"
+	ReasonUADeny    = "ua_deny"
+	ReasonRateIP    = "rate_ip"
+)
+
+// ipSet 是 IP 与网段的集合：单个地址走 map，网段按前缀长度分层，查一次只做「长度种数」次 map 查找。
+type ipSet struct {
+	addrs map[netip.Addr]struct{}
+	nets  map[int]map[netip.Prefix]struct{}
+	bits  []int // nets 里出现过的前缀长度，从长到短
+}
+
+func newIPSet() *ipSet {
+	return &ipSet{addrs: map[netip.Addr]struct{}{}, nets: map[int]map[netip.Prefix]struct{}{}}
+}
+
+func (s *ipSet) add(value string) {
+	if p, err := netip.ParsePrefix(value); err == nil {
+		p = p.Masked()
+		m := s.nets[p.Bits()]
+		if m == nil {
+			m = map[netip.Prefix]struct{}{}
+			s.nets[p.Bits()] = m
+		}
+		m[p] = struct{}{}
+		return
+	}
+	if a, err := netip.ParseAddr(value); err == nil {
+		s.addrs[a.Unmap()] = struct{}{}
+	}
+}
+
+func (s *ipSet) seal() {
+	s.bits = s.bits[:0]
+	for b := range s.nets {
+		s.bits = append(s.bits, b)
+	}
+	sort.Sort(sort.Reverse(sort.IntSlice(s.bits)))
+}
+
+func (s *ipSet) has(a netip.Addr) bool {
+	if s == nil || !a.IsValid() {
+		return false
+	}
+	a = a.Unmap()
+	if _, ok := s.addrs[a]; ok {
+		return true
+	}
+	for _, b := range s.bits {
+		p, err := a.Prefix(b)
+		if err != nil {
+			continue
+		}
+		if _, ok := s.nets[b][p]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// scopeRules 是某个范围（订阅或网站）里生效的全部名单。
+type scopeRules struct {
+	ipAllow, ipDeny *ipSet
+	uaAllow, uaDeny []string // 小写子串
+	tokAllow        map[string]struct{}
+	tokDeny         map[string]struct{}
+}
+
+func newScopeRules() *scopeRules {
+	return &scopeRules{
+		ipAllow: newIPSet(), ipDeny: newIPSet(),
+		tokAllow: map[string]struct{}{}, tokDeny: map[string]struct{}{},
+	}
+}
+
+// snapshot 是只读的判定快照，原子替换；热路径只读它，不查库。
+type snapshot struct {
+	mode        string
+	subIPPerMin int
+	scopes      map[string]*scopeRules
+}
+
+func buildSnapshot(mode string, subIPPerMin int, rules []model.Rule) *snapshot {
+	snap := &snapshot{mode: mode, subIPPerMin: subIPPerMin, scopes: map[string]*scopeRules{
+		ScopeSubscription: newScopeRules(), ScopeSite: newScopeRules(),
+	}}
+	for _, r := range rules {
+		for name, sr := range snap.scopes {
+			if r.Scope != ScopeAll && r.Scope != name {
+				continue
+			}
+			sr.add(r)
+		}
+	}
+	for _, sr := range snap.scopes {
+		sr.ipAllow.seal()
+		sr.ipDeny.seal()
+	}
+	return snap
+}
+
+func (sr *scopeRules) add(r model.Rule) {
+	deny := r.Action == ActionDeny
+	switch r.Kind {
+	case KindIP:
+		if deny {
+			sr.ipDeny.add(r.Value)
+		} else {
+			sr.ipAllow.add(r.Value)
+		}
+	case KindUA:
+		if deny {
+			sr.uaDeny = append(sr.uaDeny, r.Value)
+		} else {
+			sr.uaAllow = append(sr.uaAllow, r.Value)
+		}
+	case KindToken:
+		if deny {
+			sr.tokDeny[r.Value] = struct{}{}
+		} else {
+			sr.tokAllow[r.Value] = struct{}{}
+		}
+	}
+}
+
+func containsAny(ua string, needles []string) bool {
+	for _, n := range needles {
+		if strings.Contains(ua, n) {
+			return true
+		}
+	}
+	return false
+}
+
+// TokenHash 是令牌的 sha256 十六进制；名单里只存它，不存令牌明文。
+func TokenHash(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+// NormalizeRuleValue 校验并规整一条名单值：IP 或网段写成规范形式，UA 转小写（至少 2 个字符），
+// 令牌可以填 64 位十六进制哈希，也可以填明文（转成哈希）。不合法返回 ok=false。
+func NormalizeRuleValue(kind, raw string) (string, bool) {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return "", false
+	}
+	switch kind {
+	case KindIP:
+		if p, err := netip.ParsePrefix(v); err == nil {
+			return p.Masked().String(), true
+		}
+		if a, err := netip.ParseAddr(v); err == nil {
+			return a.Unmap().String(), true
+		}
+		return "", false
+	case KindUA:
+		v = strings.ToLower(v)
+		if len([]rune(v)) < 2 || len(v) > 200 {
+			return "", false
+		}
+		return v, true
+	case KindToken:
+		if len(v) == 64 && isHex(v) {
+			return strings.ToLower(v), true
+		}
+		if len(v) < 8 || len(v) > 200 {
+			return "", false
+		}
+		return TokenHash(v), true
+	}
+	return "", false
+}
+
+func isHex(s string) bool {
+	for _, r := range s {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') && (r < 'A' || r > 'F') {
+			return false
+		}
+	}
+	return true
+}

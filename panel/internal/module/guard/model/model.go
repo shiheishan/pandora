@@ -1,0 +1,62 @@
+// Package model 是 guard 模块的 GORM 结构体，只有字段与标签。
+package model
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// Rule 是 guard_rules 的一行。
+type Rule struct {
+	ID        uuid.UUID  `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
+	Kind      string     `gorm:"column:kind"`
+	Action    string     `gorm:"column:action"`
+	Scope     string     `gorm:"column:scope"`
+	Value     string     `gorm:"column:value"`
+	Note      string     `gorm:"column:note"`
+	CreatedBy *uuid.UUID `gorm:"column:created_by;type:uuid"`
+	CreatedAt time.Time  `gorm:"column:created_at;autoCreateTime"`
+}
+
+// TableName 固定表名。
+func (Rule) TableName() string { return "guard_rules" }
+
+// Settings 是 guard_settings 的唯一一行（ID 恒为 1）。
+type Settings struct {
+	ID             int16      `gorm:"column:id;primaryKey"`
+	Mode           string     `gorm:"column:mode"`
+	SubIPPerMinute int        `gorm:"column:sub_ip_per_minute"`
+	UpdatedBy      *uuid.UUID `gorm:"column:updated_by;type:uuid"`
+	UpdatedAt      time.Time  `gorm:"column:updated_at;autoUpdateTime"`
+}
+
+// TableName 固定表名。
+func (Settings) TableName() string { return "guard_settings" }
+
+// Event 是 guard_events 的一行（只有被拦与本应被拦的请求）。
+type Event struct {
+	ID        uuid.UUID `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
+	At        time.Time `gorm:"column:at"`
+	Scope     string    `gorm:"column:scope"`
+	Verdict   string    `gorm:"column:verdict"`
+	Reason    string    `gorm:"column:reason"`
+	IP        string    `gorm:"column:ip"`
+	UserAgent string    `gorm:"column:user_agent"`
+	TokenHash string    `gorm:"column:token_hash"`
+}
+
+// TableName 固定表名。
+func (Event) TableName() string { return "guard_events" }
+
+// Hourly 是 guard_hourly 的一行。
+type Hourly struct {
+	Hour    time.Time `gorm:"column:hour;primaryKey"`
+	Scope   string    `gorm:"column:scope;primaryKey"`
+	Verdict string    `gorm:"column:verdict;primaryKey"`
+	Reason  string    `gorm:"column:reason;primaryKey"`
+	N       int64     `gorm:"column:n"`
+}
+
+// TableName 固定表名。
+func (Hourly) TableName() string { return "guard_hourly" }

@@ -16,6 +16,7 @@ import (
 	commissionh "github.com/aegispanel/aegis/internal/module/commission/handler"
 	contenth "github.com/aegispanel/aegis/internal/module/content/handler"
 	giftcardh "github.com/aegispanel/aegis/internal/module/giftcard/handler"
+	guardh "github.com/aegispanel/aegis/internal/module/guard/handler"
 	idemh "github.com/aegispanel/aegis/internal/module/idempotency/handler"
 	identityh "github.com/aegispanel/aegis/internal/module/identity/handler"
 	ledgerh "github.com/aegispanel/aegis/internal/module/ledger/handler"
@@ -117,6 +118,12 @@ func runServe(ctx context.Context, configPath string) error {
 	// 开关缓存按纪元失效：监听变更，随 gctx 结束（监听端口失败也会收尾）
 	g.Go(func() error {
 		svc.settings.WatchSwitches(gctx)
+		return nil
+	})
+
+	// 防御中心：落库、重读名单、清保留期；只在 serve 里跑（判定在这里）
+	g.Go(func() error {
+		svc.guard.Run(gctx)
 		return nil
 	})
 
@@ -227,6 +234,8 @@ func newEngines(r *runtime, svc *services, hub *realtime.Hub, httpm *metrics.HTT
 		Idempotency:  idemH.Middleware,
 		Switch:       settingsH.Switch,
 	}
+	subH := subh.New(svc.sub, svc.limiter, r.cfg.RateLimit.IPPerMin)
+	subH.UseGuard(svc.guard)
 	mods := []route.Module{
 		settingsH,
 		audith.New(svc.audit),
@@ -236,11 +245,12 @@ func newEngines(r *runtime, svc *services, hub *realtime.Hub, httpm *metrics.HTT
 		ledgerh.New(svc.ledger),
 		catalogH,
 		promoh.New(svc.promo),
-		subh.New(svc.sub, svc.limiter, r.cfg.RateLimit.IPPerMin),
+		subH,
 		nodeh.New(svc.node),
 		paymenth.New(svc.payment, svc.limiter),
 		orderh.New(svc.order, svc.limiter),
 		giftcardh.New(svc.giftcard, svc.limiter),
+		guardh.New(svc.guard),
 		commissionh.New(svc.commission),
 		contenth.New(svc.content),
 		appearanceh.New(svc.appearance),

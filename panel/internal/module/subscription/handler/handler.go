@@ -12,6 +12,8 @@ import (
 
 	"github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
+	"github.com/aegispanel/aegis/internal/pkg/httpx"
+	"github.com/aegispanel/aegis/internal/pkg/reqmeta"
 	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
 	"github.com/aegispanel/aegis/internal/pkg/route"
 )
@@ -53,12 +55,39 @@ var (
 	_ route.RootModule = (*Handler)(nil)
 )
 
+// Guard 是防御中心的判定面：返回 true 表示该拦（只有拦截模式下命中才为 true，监控模式只记录）。*guardsvc.Service 满足。
+type Guard interface {
+	Check(ctx context.Context, scope, ip, userAgent, token string) bool
+}
+
+// guardScope 是订阅拉取在防御中心里的范围名（与 guard 模块的 ScopeSubscription 同值）。
+const guardScope = "subscription"
+
 // Handler 是 subscription 模块的 HTTP 入口。
 type Handler struct {
 	svc Service
+	guard Guard // nil 时不接防御（单测用）
 	lim *ratelimit.Limiter // nil 时不挂限流（单测用）
 	// pullPerMinPerIP 是订阅拉取按来源 IP 每分钟的上限（配置 ratelimit.ip_per_min）；网段上限是它的 8 倍
 	pullPerMinPerIP int
+}
+
+// UseGuard 接上防御中心；订阅拉取与私有 DoH 在限流之前先过它。
+func (h *Handler) UseGuard(g Guard) { h.guard = g }
+
+// guardCheck 返回挂在订阅入口前的防御中间件；被拦时调 onBlock 写响应（与该入口失败时同形，不露出被拦这件事）。
+func (h *Handler) guardCheck(onBlock gin.HandlerFunc) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if h.guard != nil {
+			ctx := c.Request.Context()
+			if h.guard.Check(ctx, guardScope, reqmeta.From(ctx).IP, c.Request.UserAgent(), c.Param("token")) {
+				c.Abort()
+				onBlock(c)
+				return
+			}
+		}
+		c.Next()
+	}
 }
 
 // New 构造 Handler；pullPerMinPerIP 见 Handler。
@@ -128,7 +157,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 // RegisterRoot 注册订阅链接拉取 GET /:prefix/:token：公开、不在 /v1 下（链接里出现 /v1/subscribe 这样的字样等于自带指纹）。
 // 前缀写在每条链接里、不是秘密，所以按来源 IP 与网段限流（限流键 pub_ip、pub_net），挡住拿前缀乱试令牌对库的放大。
 func (h *Handler) RegisterRoot(r gin.IRoutes) {
-	r.GET("/:prefix/:token", h.limit(
+	r.GET("/:prefix/:token", h.guardCheck(h.blockDecoy), h.limit(
 		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_pull_ip", h.pullPerMinPerIP), Key: ratelimit.ByIP},
 		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_pull_net", 8*h.pullPerMinPerIP), Key: ratelimit.ByIPPrefix},
 	), h.subscribe)
@@ -137,8 +166,9 @@ func (h *Handler) RegisterRoot(r gin.IRoutes) {
 		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_doh_ip", 4*h.pullPerMinPerIP), Key: ratelimit.ByIP},
 		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_doh_net", 32*h.pullPerMinPerIP), Key: ratelimit.ByIPPrefix},
 	)
-	r.GET("/:prefix/:token/dns-query", doh, h.doh)
-	r.POST("/:prefix/:token/dns-query", doh, h.doh)
+	blockDoH := h.guardCheck(httpx.NoRoute)
+	r.GET("/:prefix/:token/dns-query", blockDoH, doh, h.doh)
+	r.POST("/:prefix/:token/dns-query", blockDoH, doh, h.doh)
 }
 
 // utc 把时间转成 UTC 输出。

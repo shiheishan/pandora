@@ -1,0 +1,168 @@
+// Package repo 是 guard 模块唯一使用 GORM 的数据访问层。
+package repo
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"github.com/aegispanel/aegis/internal/module/guard/model"
+	"github.com/aegispanel/aegis/internal/pkg/db"
+)
+
+// Repo 是 guard 相关表的 GORM 访问入口。
+type Repo struct{ d *db.DB }
+
+// New 构造 Repo。
+func New(d *db.DB) *Repo { return &Repo{d: d} }
+
+// RuleFilter 是名单列表的筛选；零值不参与过滤。
+type RuleFilter struct {
+	Kind, Action, Scope string
+	Q                   string
+	Limit, Offset       int
+}
+
+// AllRules 读出全部名单（构建内存快照用）。
+func (r *Repo) AllRules(ctx context.Context) ([]model.Rule, error) {
+	var rows []model.Rule
+	if err := r.d.Conn(ctx).Order("created_at, id").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+// ListRules 分页列名单，新的在前；返回满足条件的总数。
+func (r *Repo) ListRules(ctx context.Context, f RuleFilter) ([]model.Rule, int64, error) {
+	q := r.d.Conn(ctx).Model(&model.Rule{})
+	if f.Kind != "" {
+		q = q.Where("kind = ?", f.Kind)
+	}
+	if f.Action != "" {
+		q = q.Where("action = ?", f.Action)
+	}
+	if f.Scope != "" {
+		q = q.Where("scope = ?", f.Scope)
+	}
+	if f.Q != "" {
+		pat := db.ContainsPattern(f.Q)
+		q = q.Where("(value ILIKE ? ESCAPE '\\' OR note ILIKE ? ESCAPE '\\')", pat, pat)
+	}
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var rows []model.Rule
+	err := q.Order("created_at DESC, id DESC").Limit(f.Limit).Offset(f.Offset).Find(&rows).Error
+	return rows, total, err
+}
+
+// InsertRules 批量加名单；已存在的（同类型、动作、范围、值）跳过，返回真正新增的条数。
+func (r *Repo) InsertRules(ctx context.Context, rows []model.Rule) (int64, error) {
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	res := r.d.Conn(ctx).Clauses(clause.OnConflict{DoNothing: true}).CreateInBatches(&rows, 500)
+	return res.RowsAffected, res.Error
+}
+
+// DeleteRule 删一条名单；返回被删的那一行，没有时 ok=false。
+func (r *Repo) DeleteRule(ctx context.Context, id uuid.UUID) (model.Rule, bool, error) {
+	var row model.Rule
+	res := r.d.Conn(ctx).Clauses(clause.Returning{}).Where("id = ?", id).Delete(&row)
+	if res.Error != nil {
+		return model.Rule{}, false, res.Error
+	}
+	return row, res.RowsAffected == 1, nil
+}
+
+// GetSettings 读唯一一行设置。
+func (r *Repo) GetSettings(ctx context.Context) (model.Settings, error) {
+	var s model.Settings
+	err := r.d.Conn(ctx).Where("id = 1").Take(&s).Error
+	return s, err
+}
+
+// SaveSettings 写唯一一行设置。
+func (r *Repo) SaveSettings(ctx context.Context, s model.Settings) error {
+	res := r.d.Conn(ctx).Model(&model.Settings{}).Where("id = 1").Updates(map[string]any{
+		"mode":              s.Mode,
+		"sub_ip_per_minute": s.SubIPPerMinute,
+		"updated_by":        s.UpdatedBy,
+		"updated_at":        time.Now(),
+	})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected != 1 {
+		return errors.New("guard: 设置行不存在")
+	}
+	return nil
+}
+
+// InsertEvents 批量写拦截事件。
+func (r *Repo) InsertEvents(ctx context.Context, rows []model.Event) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	return r.d.Conn(ctx).CreateInBatches(&rows, 500).Error
+}
+
+// AddHourly 把一批小时计数累加进汇总表（存在就加）。
+func (r *Repo) AddHourly(ctx context.Context, rows []model.Hourly) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	return r.d.Conn(ctx).Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "hour"}, {Name: "scope"}, {Name: "verdict"}, {Name: "reason"}},
+		DoUpdates: clause.Assignments(map[string]any{"n": gorm.Expr("guard_hourly.n + EXCLUDED.n")}),
+	}).CreateInBatches(&rows, 500).Error
+}
+
+// EventFilter 是事件列表的筛选。
+type EventFilter struct {
+	Scope, Verdict string
+	Limit, Offset  int
+}
+
+// ListEvents 分页列事件，新的在前。
+func (r *Repo) ListEvents(ctx context.Context, f EventFilter) ([]model.Event, int64, error) {
+	q := r.d.Conn(ctx).Model(&model.Event{})
+	if f.Scope != "" {
+		q = q.Where("scope = ?", f.Scope)
+	}
+	if f.Verdict != "" {
+		q = q.Where("verdict = ?", f.Verdict)
+	}
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var rows []model.Event
+	err := q.Order("at DESC, id DESC").Limit(f.Limit).Offset(f.Offset).Find(&rows).Error
+	return rows, total, err
+}
+
+// HourlySince 读 since 之后的小时汇总。
+func (r *Repo) HourlySince(ctx context.Context, since time.Time) ([]model.Hourly, error) {
+	var rows []model.Hourly
+	err := r.d.Conn(ctx).Where("hour >= ?", since).Order("hour").Find(&rows).Error
+	return rows, err
+}
+
+// PurgeEvents 分批删 before 之前的事件，每批最多 limit 行；返回本批删了多少。
+func (r *Repo) PurgeEvents(ctx context.Context, before time.Time, limit int) (int64, error) {
+	res := r.d.Conn(ctx).Exec(
+		`DELETE FROM guard_events WHERE id IN (SELECT id FROM guard_events WHERE at < ? LIMIT ?)`, before, limit)
+	return res.RowsAffected, res.Error
+}
+
+// PurgeHourly 删 before 之前的小时汇总。
+func (r *Repo) PurgeHourly(ctx context.Context, before time.Time) (int64, error) {
+	res := r.d.Conn(ctx).Where("hour < ?", before).Delete(&model.Hourly{})
+	return res.RowsAffected, res.Error
+}

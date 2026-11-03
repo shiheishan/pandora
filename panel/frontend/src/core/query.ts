@@ -42,7 +42,10 @@ export function createQueryClient(): QueryClient {
     defaultOptions: {
       queries: {
         retry: shouldRetryQuery,
-        staleTime: 30_000,
+        // 缓存放长：切页签、切模块再回来直接用缓存、不闪骨架。数据变了靠 SSE 事件按 topic 失效，
+        // 不走 SSE 的页面自己设 refetchInterval 或更短的 staleTime；窗口重新聚焦时过期的才重取
+        staleTime: 120_000,
+        gcTime: 30 * 60_000,
       },
       mutations: { retry: false },
     },
