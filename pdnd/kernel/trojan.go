@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/aegispanel/nodeagent/kernel/base"
+	"github.com/aegispanel/nodeagent/kernel/transport/mkcp"
 	"io"
 	"net"
 	"net/http"
@@ -76,7 +77,7 @@ func (a *trojanAdapter) Validate(spec InboundSpec) error {
 		return fmt.Errorf("trojan port is invalid")
 	}
 	network, _ := spec.Config.Raw["network"].(string)
-	if network != "" && !strings.EqualFold(network, "tcp") && !strings.EqualFold(network, "ws") && !strings.EqualFold(network, "httpupgrade") && !strings.EqualFold(network, "grpc") && !isH2Network(network) && !isMKCPNetwork(network) {
+	if network != "" && !strings.EqualFold(network, "tcp") && !strings.EqualFold(network, "ws") && !strings.EqualFold(network, "httpupgrade") && !strings.EqualFold(network, "grpc") && !isH2Network(network) && !mkcp.IsNetwork(network) {
 		return fmt.Errorf("native trojan currently accepts tcp/ws/httpupgrade/grpc/h2 only")
 	}
 	if isH2Network(network) {
@@ -88,7 +89,7 @@ func (a *trojanAdapter) Validate(spec InboundSpec) error {
 		if _, _, err := parseWebSocketTransport(spec.Config.Raw); err != nil {
 			return err
 		}
-		if strings.EqualFold(rawString(spec.Config.Raw, "security"), "reality") {
+		if strings.EqualFold(base.RawString(spec.Config.Raw, "security"), "reality") {
 			return fmt.Errorf("native trojan websocket cannot stack REALITY")
 		}
 	}
@@ -164,10 +165,10 @@ func (a *trojanAdapter) Start(parent context.Context, spec InboundSpec, hooks Ad
 			realityListener.SetHandshakeErrorHandler(a.connErr.realityHandshake)
 			listener = realityListener
 		}
-	} else if isMKCPNetwork(network) {
+	} else if mkcp.IsNetwork(network) {
 		// mKCP 跑在 UDP 上，但对上层就是个 net.Listener——下面 TLS、
 		// 分片读写那些代码一行都不用改。
-		listener, err = ListenMKCP(address, spec.Config.Raw)
+		listener, err = mkcp.Listen(address, spec.Config.Raw)
 	} else {
 		listener, err = net.Listen("tcp", address)
 	}
@@ -355,7 +356,7 @@ func (a *trojanAdapter) Start(parent context.Context, spec InboundSpec, hooks Ad
 			a.listener = listener
 			a.mu.Unlock()
 		}
-		if len(hosts) > 0 && strings.EqualFold(rawString(spec.Config.Raw, "security"), "reality") {
+		if len(hosts) > 0 && strings.EqualFold(base.RawString(spec.Config.Raw, "security"), "reality") {
 			// REALITY 下客户端的 :authority 是 REALITY server name（同 VLESS），它已由握手对照 server_names 校验过。
 			if realitySpec, err := ParseRealityServerConfig(spec.Config.Raw); err == nil {
 				for name := range realitySpec.ServerNames {

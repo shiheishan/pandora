@@ -70,13 +70,13 @@ func (a *tuicAdapter) Validate(spec InboundSpec) error {
 	if spec.Config.Port < 1 || spec.Config.Port > 65535 {
 		return fmt.Errorf("tuic port is invalid")
 	}
-	if network := strings.TrimSpace(rawString(spec.Config.Raw, "network")); network != "" && !strings.EqualFold(network, "udp") {
+	if network := strings.TrimSpace(base.RawString(spec.Config.Raw, "network")); network != "" && !strings.EqualFold(network, "udp") {
 		return fmt.Errorf("tuic requires UDP transport, got %q", network)
 	}
 	if err := checkInboundCertificate(spec.Config.Raw); err != nil {
 		return fmt.Errorf("tuic %w", err)
 	}
-	if cc := strings.ToLower(strings.TrimSpace(rawString(spec.Config.Raw, "congestion_control"))); cc != "" && cc != "cubic" && cc != "new_reno" && cc != "bbr" {
+	if cc := strings.ToLower(strings.TrimSpace(base.RawString(spec.Config.Raw, "congestion_control"))); cc != "" && cc != "cubic" && cc != "new_reno" && cc != "bbr" {
 		return fmt.Errorf("tuic unsupported congestion_control %q", cc)
 	}
 	for _, key := range []string{"auth_timeout", "heartbeat", "udp_timeout"} {
@@ -136,7 +136,7 @@ func (a *tuicAdapter) Start(parent context.Context, spec InboundSpec, hooks Adap
 	//
 	// 解析放在 WithCancel 之前：这里的出错分支会直接 return，夹在
 	// context 创建之后就会漏掉 cancel。
-	alpn, err := stringList(spec.Config.Raw["alpn"])
+	alpn, err := base.StringList(spec.Config.Raw["alpn"])
 	if err != nil {
 		return fmt.Errorf("tuic alpn: %w", err)
 	}
@@ -149,7 +149,7 @@ func (a *tuicAdapter) Start(parent context.Context, spec InboundSpec, hooks Adap
 		MinVersion:     tls.VersionTLS13,
 		NextProtos:     alpn,
 	}}
-	congestionControl := strings.ToLower(strings.TrimSpace(rawString(spec.Config.Raw, "congestion_control")))
+	congestionControl := strings.ToLower(strings.TrimSpace(base.RawString(spec.Config.Raw, "congestion_control")))
 	zeroRTT, _ := spec.Config.Raw["zero_rtt"].(bool)
 	authTimeout, heartbeat, udpTimeout := 3*time.Second, 10*time.Second, 5*time.Minute
 	if value, exists := spec.Config.Raw["auth_timeout"]; exists {

@@ -1,4 +1,4 @@
-package kernel
+package mkcp
 
 import (
 	"strings"
@@ -10,19 +10,19 @@ func TestIsMKCPNetwork(t *testing.T) {
 	// "kcp" 也要认：面板里存的是 mkcp，但客户端配置文件导出的是 kcp，
 	// 用户直接把那段贴过来是常事。
 	for _, name := range []string{"mkcp", "kcp", "MKCP", " kcp ", "m-kcp"} {
-		if !isMKCPNetwork(name) {
+		if !IsNetwork(name) {
 			t.Errorf("%q 没被认成 mKCP", name)
 		}
 	}
 	for _, name := range []string{"", "tcp", "ws", "grpc", "quic", "kcpx"} {
-		if isMKCPNetwork(name) {
+		if IsNetwork(name) {
 			t.Errorf("%q 被误认成 mKCP", name)
 		}
 	}
 }
 
 func TestParseMKCPConfigDefaults(t *testing.T) {
-	config, err := ParseMKCPConfig(map[string]any{"network": "mkcp"})
+	config, err := ParseConfig(map[string]any{"network": "mkcp"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestParseMKCPConfigDefaults(t *testing.T) {
 }
 
 func TestParseMKCPConfigReadsSettings(t *testing.T) {
-	config, err := ParseMKCPConfig(map[string]any{
+	config, err := ParseConfig(map[string]any{
 		"mtu":               1200,
 		"tti":               20,
 		"uplink_capacity":   10,
@@ -74,7 +74,7 @@ func TestParseMKCPConfigReadsSettings(t *testing.T) {
 
 // 面板存扁平字段，客户端配置是嵌套在 kcpSettings 里的。两种都得认。
 func TestParseMKCPConfigAcceptsNestedSettings(t *testing.T) {
-	config, err := ParseMKCPConfig(map[string]any{
+	config, err := ParseConfig(map[string]any{
 		"network": "mkcp",
 		"kcpSettings": map[string]any{
 			"mtu": 1400, "tti": 30, "congestion": true,
@@ -107,7 +107,7 @@ func TestParseMKCPConfigRejectsOutOfRange(t *testing.T) {
 		"mtu 不是数字":        {"mtu": "big"},
 		"congestion 不是布尔": {"congestion": "yes"},
 	} {
-		if _, err := ParseMKCPConfig(raw); err == nil {
+		if _, err := ParseConfig(raw); err == nil {
 			t.Errorf("%s：应当报错却通过了", name)
 		}
 	}
@@ -116,20 +116,20 @@ func TestParseMKCPConfigRejectsOutOfRange(t *testing.T) {
 // seed 和伪装头我们暂不支持。必须明确报错——静默忽略的话，客户端套了
 // 掩码发来的包我们一个都认不出，表现是「连上了但什么都传不了」。
 func TestParseMKCPConfigRejectsUnsupportedMasking(t *testing.T) {
-	if _, err := ParseMKCPConfig(map[string]any{"seed": "hunter2"}); err == nil {
+	if _, err := ParseConfig(map[string]any{"seed": "hunter2"}); err == nil {
 		t.Error("配了 seed 却没报错")
 	} else if !strings.Contains(err.Error(), "finalmask") {
 		t.Errorf("错误信息没指出去处：%v", err)
 	}
 
-	if _, err := ParseMKCPConfig(map[string]any{
+	if _, err := ParseConfig(map[string]any{
 		"header": map[string]any{"type": "srtp"},
 	}); err == nil {
 		t.Error("配了伪装头却没报错")
 	}
 
 	// none 是我们支持的那种，不该被拦
-	if _, err := ParseMKCPConfig(map[string]any{
+	if _, err := ParseConfig(map[string]any{
 		"header": map[string]any{"type": "none"},
 	}); err != nil {
 		t.Errorf("header none 被误拒：%v", err)
@@ -158,7 +158,7 @@ func TestMKCPInFlightMatchesUpstreamFormula(t *testing.T) {
 
 // 掩码的扁平写法（面板存的形式）。
 func TestParseMKCPMaskFlat(t *testing.T) {
-	name, pw, err := ParseMKCPMask(map[string]any{
+	name, pw, err := ParseMask(map[string]any{
 		"network": "mkcp", "mask": "mkcp-aes128gcm", "mask_password": "hunter2",
 	})
 	if err != nil {
@@ -171,7 +171,7 @@ func TestParseMKCPMaskFlat(t *testing.T) {
 
 // 嵌套写法：xray 的 streamSettings.finalmask，从客户端配置直接抄过来。
 func TestParseMKCPMaskNestedFinalmask(t *testing.T) {
-	name, pw, err := ParseMKCPMask(map[string]any{
+	name, pw, err := ParseMask(map[string]any{
 		"network": "mkcp",
 		"finalmask": map[string]any{
 			"udp": []any{map[string]any{
@@ -196,7 +196,7 @@ func TestParseMKCPMaskEmptyIsAllowed(t *testing.T) {
 		{"network": "mkcp", "mask": "none"},
 		{"network": "mkcp", "mask": "mkcp-original"},
 	} {
-		name, _, err := ParseMKCPMask(raw)
+		name, _, err := ParseMask(raw)
 		if err != nil {
 			t.Errorf("%v 应当合法，却报错 %v", raw, err)
 		}
@@ -207,15 +207,15 @@ func TestParseMKCPMaskEmptyIsAllowed(t *testing.T) {
 // 配错要在启动时就失败，不能等到「连上了但传不了数据」。
 func TestParseMKCPMaskRejectsBadConfig(t *testing.T) {
 	// 加密掩码不给密码：密钥会退化成 sha256("")，谁都算得出来
-	if _, _, err := ParseMKCPMask(map[string]any{"mask": "mkcp-aes128gcm"}); err == nil {
+	if _, _, err := ParseMask(map[string]any{"mask": "mkcp-aes128gcm"}); err == nil {
 		t.Error("aes128gcm 不给密码却通过了")
 	}
 	// 不认识的类型不能静默忽略——那会让节点裸奔而管理员以为加着密
-	if _, _, err := ParseMKCPMask(map[string]any{"mask": "header-srtp"}); err == nil {
+	if _, _, err := ParseMask(map[string]any{"mask": "header-srtp"}); err == nil {
 		t.Error("未知掩码类型却通过了")
 	}
 	// 多层叠加暂不支持，要明说
-	if _, _, err := ParseMKCPMask(map[string]any{
+	if _, _, err := ParseMask(map[string]any{
 		"finalmask": map[string]any{"udp": []any{
 			map[string]any{"type": "mkcp-aes128gcm", "settings": map[string]any{"password": "a"}},
 			map[string]any{"type": "mkcp-aes128gcm", "settings": map[string]any{"password": "b"}},

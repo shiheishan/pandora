@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"net"
 	"strings"
 	"time"
@@ -24,14 +25,14 @@ type RealityServerConfig struct {
 
 func ParseRealityServerConfig(raw map[string]any) (RealityServerConfig, error) {
 	var out RealityServerConfig
-	out.Dest = strings.TrimSpace(stringValue(raw["dest"]))
+	out.Dest = strings.TrimSpace(base.StringValue(raw["dest"]))
 	if out.Dest == "" {
 		return out, fmt.Errorf("reality 需要 dest")
 	}
 	if _, _, err := net.SplitHostPort(out.Dest); err != nil {
 		return out, fmt.Errorf("reality dest 必须是 host:port: %w", err)
 	}
-	names, err := stringList(raw["server_names"])
+	names, err := base.StringList(raw["server_names"])
 	if err != nil || len(names) == 0 {
 		if err != nil {
 			return out, fmt.Errorf("reality server_names: %w", err)
@@ -46,7 +47,7 @@ func ParseRealityServerConfig(raw map[string]any) (RealityServerConfig, error) {
 		}
 		out.ServerNames[name] = true
 	}
-	privateKey, err := decodeKey(stringValue(raw["private_key"]))
+	privateKey, err := decodeKey(base.StringValue(raw["private_key"]))
 	if err != nil {
 		return out, fmt.Errorf("reality private_key: %w", err)
 	}
@@ -100,7 +101,7 @@ func decodeKey(value string) ([]byte, error) {
 }
 
 func parseShortIDs(v any) (map[[8]byte]bool, error) {
-	values, err := stringList(v)
+	values, err := base.StringList(v)
 	if err != nil {
 		return nil, fmt.Errorf("reality short_ids: %w", err)
 	}

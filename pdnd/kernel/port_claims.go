@@ -3,6 +3,8 @@ package kernel
 import (
 	"errors"
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/base"
+	"github.com/aegispanel/nodeagent/kernel/transport/mkcp"
 	"sort"
 	"strconv"
 	"strings"
@@ -56,19 +58,19 @@ func inboundPortKeys(cfg *core.InboundConfig) []portKey {
 	case "hysteria2", "hy2", "tuic", "juicity":
 		return []portKey{{port: port, l4: "udp"}}
 	case "vless", "vmess":
-		if network == "xhttp-h3" || isMKCPNetwork(network) {
+		if network == "xhttp-h3" || mkcp.IsNetwork(network) {
 			return []portKey{{port: port, l4: "udp"}}
 		}
 		return []portKey{{port: port, l4: "tcp"}}
 	case "trojan":
-		if isMKCPNetwork(network) {
+		if mkcp.IsNetwork(network) {
 			return []portKey{{port: port, l4: "udp"}}
 		}
 		return []portKey{{port: port, l4: "tcp"}}
 	case "shadowsocks", "ss":
 		return []portKey{{port: port, l4: "tcp"}, {port: port, l4: "udp"}}
 	case "mieru":
-		if strings.EqualFold(rawString(cfg.Raw, "transport"), "udp") {
+		if strings.EqualFold(base.RawString(cfg.Raw, "transport"), "udp") {
 			return []portKey{{port: port, l4: "udp"}}
 		}
 		return []portKey{{port: port, l4: "tcp"}}

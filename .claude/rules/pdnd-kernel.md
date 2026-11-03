@@ -16,6 +16,10 @@ paths:
 
 - `kernel/layering_test.go` 的 `TestKernelLayering` 钉住同包文件之间的依赖方向：底座（其余文件）← 传输（xhttp、grpc_stream、h2_transport、mkcp_transport、reality、websocket_netconn、httpupgrade_netconn、native_transport_server）← 协议（anytls、hysteria2、tuic、juicity、mieru、naive、shadowsocks、shadowtls、trojan、vless、vmess、proxy）。底座不得引用传输或协议的顶层声明，传输不得引用协议，协议之间互不引用（唯一例外 shadowtls→shadowsocks）；`adapter_registry.go` 是装配根，不受限。新增协议或传输文件前缀要同步加进测试里的两张表。几个协议共用的东西放底座文件（如 `dest_addr.go`、`user_password.go`、`datagram_*`、`quic_common.go`），不要放进某个协议文件让别的协议去引用。防御层（`defense_*`、`source_guard.go`）留在 kernel 包内（2026-11-03 定，用户选：它不依赖任何协议或传输，搬成独立包要连带改二十多个集成测试），方向由本测试守着。
 
+## 传输子包
+
+- `kernel/transport/mkcp`（`Listen`、`ParseConfig`、`ParseMask`、`IsNetwork`）是第一个拆出的传输包，只依赖 `kernel/base` 与 `internal/nativewire`；配置取值的小工具（`base.RawValue`、`RawString`、`RawInt`、`StringValue`、`StringList`）在 `kernel/base/raw_config.go`。h2、grpc、xhttp、reality 还在 kernel 包内（h2 与 grpc 的测试共用 `h2cTestTransport`，xhttp 与 reality 互相引用，要成对拆），目前由分层守卫管方向。
+
 ## 接客骨架
 
 - TCP 类入站的 accept 循环一律走 `accept_loop.go` 的 `runAcceptLoop`（RealityListener 也是）。传进去的 handle 必须立刻返回：循环里只登记连接、起 goroutine，TLS / REALITY 握手一律放在连接自己的 goroutine 里。否则一条只连不说话的连接能让整个入站在握手超时内接不进新连接（`accept_silent_test.go`）。

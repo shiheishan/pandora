@@ -78,10 +78,10 @@ func (a *anyTLSAdapter) Validate(spec InboundSpec) error {
 	if spec.Config.Port < 1 || spec.Config.Port > 65535 {
 		return fmt.Errorf("anytls port is invalid")
 	}
-	if network := strings.TrimSpace(rawString(spec.Config.Raw, "network")); network != "" && !strings.EqualFold(network, "tcp") {
+	if network := strings.TrimSpace(base.RawString(spec.Config.Raw, "network")); network != "" && !strings.EqualFold(network, "tcp") {
 		return fmt.Errorf("anytls requires TCP transport, got %q", network)
 	}
-	security := strings.ToLower(strings.TrimSpace(rawString(spec.Config.Raw, "security")))
+	security := strings.ToLower(strings.TrimSpace(base.RawString(spec.Config.Raw, "security")))
 	if security != "" && security != "none" && security != "reality" {
 		return fmt.Errorf("anytls rejects unsupported security %q", security)
 	}
@@ -142,7 +142,7 @@ func (a *anyTLSAdapter) Start(parent context.Context, spec InboundSpec, hooks Ad
 		return err
 	}
 	ctx, cancel := context.WithCancel(parent)
-	reality := strings.EqualFold(rawString(spec.Config.Raw, "security"), "reality")
+	reality := strings.EqualFold(base.RawString(spec.Config.Raw, "security"), "reality")
 	var tlsConfig *hysteria2TLSConfig
 	if !reality && inboundHasCertificate(spec.Config.Raw) {
 		getCert, err := inboundCertificate(spec.Config.Raw, hooks.Certs)

@@ -3,6 +3,7 @@ package kernel
 import (
 	"context"
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"io"
 	"net"
 	"net/http"
@@ -30,14 +31,14 @@ const (
 // host 可以写几个，逗号分隔，与 Xray 的 host 列表同义；没有退回 server_name 的做法（ws 有，h2 没有）：
 // 客户端不配 host 时 :authority 就是 SNI，服务端没配 host 也就不查，退回只会误拒配了不同 host 的客户端。
 func parseH2Transport(raw map[string]any) (path string, hosts []string, err error) {
-	path = strings.TrimSpace(rawString(raw, "path"))
+	path = strings.TrimSpace(base.RawString(raw, "path"))
 	if path == "" {
 		path = "/"
 	}
 	if !strings.HasPrefix(path, "/") || strings.ContainsAny(path, "\r\n") || len(path) > h2MaxPathBytes {
 		return "", nil, fmt.Errorf("h2 path must begin with / , contain no control characters and be at most %d bytes", h2MaxPathBytes)
 	}
-	for _, host := range strings.Split(rawString(raw, "host"), ",") {
+	for _, host := range strings.Split(base.RawString(raw, "host"), ",") {
 		host = strings.TrimSpace(host)
 		if host == "" {
 			continue

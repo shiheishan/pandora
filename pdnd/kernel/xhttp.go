@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"io"
 	"net/http"
 	"net/url"
@@ -65,37 +66,37 @@ func ParseXHTTPConfig(raw map[string]any) (XHTTPConfig, error) {
 		UplinkHTTPMethod: "POST", UplinkDataPlacement: "body", UplinkDataKey: "data",
 		ServerMaxHeaderBytes: 8192,
 	}
-	if v := rawString(raw, "host"); v != "" {
+	if v := base.RawString(raw, "host"); v != "" {
 		c.Host = v
 	}
-	path, err := normalizeXHTTPPath(rawString(raw, "path"))
+	path, err := normalizeXHTTPPath(base.RawString(raw, "path"))
 	if err != nil {
 		return XHTTPConfig{}, err
 	}
 	c.Path = path
-	if mode := strings.ToLower(strings.TrimSpace(rawString(raw, "mode"))); mode != "" {
+	if mode := strings.ToLower(strings.TrimSpace(base.RawString(raw, "mode"))); mode != "" {
 		c.Mode = XHTTPMode(mode)
 	}
 	if !validXHTTPMode(c.Mode) {
 		return XHTTPConfig{}, fmt.Errorf("xhttp mode %q 不受支持", c.Mode)
 	}
-	if headers, err := parseXHTTPHeaders(rawValue(raw, "headers")); err != nil {
+	if headers, err := parseXHTTPHeaders(base.RawValue(raw, "headers")); err != nil {
 		return XHTTPConfig{}, err
 	} else {
 		for key, value := range headers {
 			c.Headers[key] = value
 		}
 	}
-	if c.MaxPost, err = parseXHTTPRange(rawValue(raw, "sc_max_each_post_bytes"), c.MaxPost, 1, 64<<20); err != nil {
+	if c.MaxPost, err = parseXHTTPRange(base.RawValue(raw, "sc_max_each_post_bytes"), c.MaxPost, 1, 64<<20); err != nil {
 		return XHTTPConfig{}, fmt.Errorf("xhttp sc_max_each_post_bytes: %w", err)
 	}
-	if c.MinIntervalMS, err = parseXHTTPRange(rawValue(raw, "sc_min_posts_interval_ms"), c.MinIntervalMS, 0, 24*60*60*1000); err != nil {
+	if c.MinIntervalMS, err = parseXHTTPRange(base.RawValue(raw, "sc_min_posts_interval_ms"), c.MinIntervalMS, 0, 24*60*60*1000); err != nil {
 		return XHTTPConfig{}, fmt.Errorf("xhttp sc_min_posts_interval_ms: %w", err)
 	}
-	if c.StreamUpServerSecs, err = parseXHTTPRange(rawValue(raw, "sc_stream_up_server_secs"), c.StreamUpServerSecs, 0, 24*60*60); err != nil {
+	if c.StreamUpServerSecs, err = parseXHTTPRange(base.RawValue(raw, "sc_stream_up_server_secs"), c.StreamUpServerSecs, 0, 24*60*60); err != nil {
 		return XHTTPConfig{}, fmt.Errorf("xhttp sc_stream_up_server_secs: %w", err)
 	}
-	if v, ok := rawInt(rawValue(raw, "sc_max_buffered_posts")); ok {
+	if v, ok := base.RawInt(base.RawValue(raw, "sc_max_buffered_posts")); ok {
 		if v < 0 || v > 10000 {
 			return XHTTPConfig{}, fmt.Errorf("xhttp sc_max_buffered_posts 超出范围")
 		}
@@ -106,7 +107,7 @@ func ParseXHTTPConfig(raw map[string]any) (XHTTPConfig, error) {
 		"seq_placement": &c.SeqPlacement, "seq_key": &c.SeqKey,
 		"uplink_data_placement": &c.UplinkDataPlacement, "uplink_data_key": &c.UplinkDataKey,
 	} {
-		if value := rawString(raw, key); value != "" {
+		if value := base.RawString(raw, key); value != "" {
 			*dst = value
 		}
 	}
@@ -117,7 +118,7 @@ func ParseXHTTPConfig(raw map[string]any) (XHTTPConfig, error) {
 			return XHTTPConfig{}, fmt.Errorf("xhttp %s=%q 无效", placement.name, placement.value)
 		}
 	}
-	if method := rawString(raw, "uplink_http_method"); method != "" {
+	if method := base.RawString(raw, "uplink_http_method"); method != "" {
 		c.UplinkHTTPMethod = strings.ToUpper(method)
 	}
 	if c.UplinkHTTPMethod != http.MethodPost && c.UplinkHTTPMethod != http.MethodGet {
@@ -127,10 +128,10 @@ func ParseXHTTPConfig(raw map[string]any) (XHTTPConfig, error) {
 		// GET 没有请求体：上行数据只能放请求头或 Cookie（Xray 同样拒绝这种组合）。
 		return XHTTPConfig{}, fmt.Errorf("xhttp uplink_http_method=GET 需要 uplink_data_placement 为 header 或 cookie")
 	}
-	if c.UplinkChunkSize, err = parseXHTTPRange(rawValue(raw, "uplink_chunk_size"), XHTTPRange{From: c.MaxPost.From, To: c.MaxPost.To}, 64, 64<<20); err != nil {
+	if c.UplinkChunkSize, err = parseXHTTPRange(base.RawValue(raw, "uplink_chunk_size"), XHTTPRange{From: c.MaxPost.From, To: c.MaxPost.To}, 64, 64<<20); err != nil {
 		return XHTTPConfig{}, fmt.Errorf("xhttp uplink_chunk_size: %w", err)
 	}
-	if v, ok := rawInt(rawValue(raw, "server_max_header_bytes")); ok {
+	if v, ok := base.RawInt(base.RawValue(raw, "server_max_header_bytes")); ok {
 		if v < 1024 || v > 1<<20 {
 			return XHTTPConfig{}, fmt.Errorf("xhttp server_max_header_bytes 超出范围")
 		}
@@ -478,11 +479,11 @@ func parseXHTTPRange(value any, fallback XHTTPRange, minValue, maxValue int) (XH
 	switch v := value.(type) {
 	case map[string]any:
 		var ok bool
-		from, ok = rawInt(v["from"])
+		from, ok = base.RawInt(v["from"])
 		if !ok {
 			return XHTTPRange{}, fmt.Errorf("from 必须是整数")
 		}
-		to, ok = rawInt(v["to"])
+		to, ok = base.RawInt(v["to"])
 		if !ok {
 			return XHTTPRange{}, fmt.Errorf("to 必须是整数")
 		}

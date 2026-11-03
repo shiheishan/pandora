@@ -25,7 +25,7 @@ type mieruAdapter struct {
 }
 
 func newMieruAdapter(spec InboundSpec) (Adapter, error) {
-	transport := strings.TrimSpace(rawString(spec.Config.Raw, "transport"))
+	transport := strings.TrimSpace(base.RawString(spec.Config.Raw, "transport"))
 	if transport == "" {
 		transport = "TCP"
 	}
@@ -41,7 +41,7 @@ func (a *mieruAdapter) Validate(spec InboundSpec) error {
 	if spec.Config.Port < 1 || spec.Config.Port > 65535 {
 		return fmt.Errorf("mieru port is invalid")
 	}
-	transport := strings.ToLower(strings.TrimSpace(rawString(spec.Config.Raw, "transport")))
+	transport := strings.ToLower(strings.TrimSpace(base.RawString(spec.Config.Raw, "transport")))
 	if transport != "" && transport != "tcp" && transport != "udp" {
 		return fmt.Errorf("native mieru transport must be tcp or udp")
 	}

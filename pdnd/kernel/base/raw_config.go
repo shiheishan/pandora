@@ -1,4 +1,4 @@
-package kernel
+package base
 
 import (
 	"fmt"
@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-func rawValue(raw map[string]any, key string) any {
+func RawValue(raw map[string]any, key string) any {
 	if value, ok := raw[key]; ok {
 		return value
 	}
@@ -19,22 +19,22 @@ func rawValue(raw map[string]any, key string) any {
 	return nil
 }
 
-func rawString(raw map[string]any, key string) string {
-	value, _ := rawValue(raw, key).(string)
+func RawString(raw map[string]any, key string) string {
+	value, _ := RawValue(raw, key).(string)
 	return strings.TrimSpace(value)
 }
 
-// rawInt 读一个整数字段，数值形态的归一见 confnum。
-func rawInt(value any) (int, bool) {
+// RawInt 读一个整数字段，数值形态的归一见 confnum。
+func RawInt(value any) (int, bool) {
 	return confnum.Int(value)
 }
 
-func stringValue(v any) string {
+func StringValue(v any) string {
 	s, _ := v.(string)
 	return s
 }
 
-func stringList(v any) ([]string, error) {
+func StringList(v any) ([]string, error) {
 	switch value := v.(type) {
 	case string:
 		if strings.TrimSpace(value) == "" {
@@ -59,16 +59,4 @@ func stringList(v any) ([]string, error) {
 		}
 		return nil, fmt.Errorf("必须是字符串或字符串列表")
 	}
-}
-
-// isMKCPNetwork 判断配置里的 network 是不是 mKCP。
-//
-// 认三种写法：面板里存的是 "mkcp"，而客户端配置文件（v2rayN 之类）
-// 导出的是 "kcp"，用户直接把那段贴过来是常事。
-func isMKCPNetwork(network string) bool {
-	switch strings.ToLower(strings.TrimSpace(network)) {
-	case "mkcp", "kcp", "m-kcp":
-		return true
-	}
-	return false
 }

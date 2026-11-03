@@ -103,7 +103,7 @@ func (a *hysteria2Adapter) Validate(spec InboundSpec) error {
 	if spec.Config.Port < 1 || spec.Config.Port > 65535 {
 		return fmt.Errorf("hysteria2 port is invalid")
 	}
-	if network := strings.TrimSpace(rawString(spec.Config.Raw, "network")); network != "" && !strings.EqualFold(network, "udp") {
+	if network := strings.TrimSpace(base.RawString(spec.Config.Raw, "network")); network != "" && !strings.EqualFold(network, "udp") {
 		return fmt.Errorf("hysteria2 requires UDP transport, got %q", network)
 	}
 	if err := checkInboundCertificate(spec.Config.Raw); err != nil {
@@ -114,11 +114,11 @@ func (a *hysteria2Adapter) Validate(spec InboundSpec) error {
 		if !ok {
 			return fmt.Errorf("hysteria2 obfs must be an object")
 		}
-		typ := strings.ToLower(strings.TrimSpace(rawString(obj, "type")))
+		typ := strings.ToLower(strings.TrimSpace(base.RawString(obj, "type")))
 		if typ != string(hy2.ObfsTypeSalamander) {
 			return fmt.Errorf("hysteria2 only supports salamander obfs, got %q", typ)
 		}
-		if strings.TrimSpace(rawString(obj, "password")) == "" {
+		if strings.TrimSpace(base.RawString(obj, "password")) == "" {
 			return fmt.Errorf("hysteria2 salamander password is required")
 		}
 	}
@@ -174,7 +174,7 @@ func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks
 
 	var salamander string
 	if obj, ok := spec.Config.Raw["obfs"].(map[string]any); ok {
-		salamander = strings.TrimSpace(rawString(obj, "password"))
+		salamander = strings.TrimSpace(base.RawString(obj, "password"))
 	}
 	up, _ := nonNegativeInt(spec.Config.Raw["up_mbps"])
 	down, _ := nonNegativeInt(spec.Config.Raw["down_mbps"])

@@ -1,12 +1,13 @@
-package kernel
+package mkcp
 
 import (
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"net"
 	"strings"
 	"time"
 
-	"github.com/aegispanel/nodeagent/internal/nativewire/mkcp"
+	kcp "github.com/aegispanel/nodeagent/internal/nativewire/mkcp"
 	"github.com/aegispanel/nodeagent/internal/nativewire/udpmask"
 )
 
@@ -28,22 +29,22 @@ const (
 	mkcpMaxCapacity = 1000 // MB/s，够到万兆
 )
 
-// ParseMKCPConfig 从节点配置里解析 mKCP 参数。
+// ParseConfig 从节点配置里解析 mKCP 参数。
 //
 // 字段名跟随 xray 的 kcpSettings，这样从客户端配置直接抄过来能用。
 // 支持扁平（面板存的形式）和嵌套在 kcpSettings 里两种写法。
-func ParseMKCPConfig(raw map[string]any) (*mkcp.Config, error) {
+func ParseConfig(raw map[string]any) (*kcp.Config, error) {
 	// 嵌套优先：显式写了 kcpSettings 说明用户是照着 xray 的格式配的，
 	// 那一层里的值应当盖过外面可能残留的同名字段。
 	settings := raw
-	if nested, ok := rawValue(raw, "kcp_settings").(map[string]any); ok {
+	if nested, ok := base.RawValue(raw, "kcp_settings").(map[string]any); ok {
 		settings = nested
 	}
 
-	config := mkcp.DefaultConfig()
+	config := kcp.DefaultConfig()
 
-	if v := rawValue(settings, "mtu"); v != nil {
-		mtu, ok := rawInt(v)
+	if v := base.RawValue(settings, "mtu"); v != nil {
+		mtu, ok := base.RawInt(v)
 		if !ok {
 			return nil, fmt.Errorf("mkcp: mtu 必须是整数")
 		}
@@ -55,8 +56,8 @@ func ParseMKCPConfig(raw map[string]any) (*mkcp.Config, error) {
 	}
 
 	tti := int(config.Tick / time.Millisecond)
-	if v := rawValue(settings, "tti"); v != nil {
-		n, ok := rawInt(v)
+	if v := base.RawValue(settings, "tti"); v != nil {
+		n, ok := base.RawInt(v)
 		if !ok {
 			return nil, fmt.Errorf("mkcp: tti 必须是整数")
 		}
@@ -81,7 +82,7 @@ func ParseMKCPConfig(raw map[string]any) (*mkcp.Config, error) {
 	config.InFlightSize = mkcpInFlight(uplink, config.MTU, uint32(tti))
 	config.ReceivingWindowSize = mkcpInFlight(downlink, config.MTU, uint32(tti))
 
-	if v := rawValue(settings, "congestion"); v != nil {
+	if v := base.RawValue(settings, "congestion"); v != nil {
 		enabled, ok := v.(bool)
 		if !ok {
 			return nil, fmt.Errorf("mkcp: congestion 必须是布尔值")
@@ -90,15 +91,15 @@ func ParseMKCPConfig(raw map[string]any) (*mkcp.Config, error) {
 	}
 
 	// readBufferSize / writeBufferSize 的单位是 MB。
-	if v := rawValue(settings, "write_buffer_size"); v != nil {
-		mb, ok := rawInt(v)
+	if v := base.RawValue(settings, "write_buffer_size"); v != nil {
+		mb, ok := base.RawInt(v)
 		if !ok || mb <= 0 {
 			return nil, fmt.Errorf("mkcp: writeBufferSize 必须是正整数（单位 MB）")
 		}
 		config.SendingWindowSize = uint32(mb) * 1024 * 1024 / config.MTU
 	}
-	if v := rawValue(settings, "read_buffer_size"); v != nil {
-		mb, ok := rawInt(v)
+	if v := base.RawValue(settings, "read_buffer_size"); v != nil {
+		mb, ok := base.RawInt(v)
 		if !ok || mb <= 0 {
 			return nil, fmt.Errorf("mkcp: readBufferSize 必须是正整数（单位 MB）")
 		}
@@ -117,12 +118,12 @@ func ParseMKCPConfig(raw map[string]any) (*mkcp.Config, error) {
 	// 启动时就失败，比让运维对着一个静默不通的节点查半天强。
 	//
 	// 将来要支持不用动 mkcp 包——finalmask 作用在 PacketConn 上，
-	// mkcp.NewListener 收的正是 net.PacketConn，套一层就行。
-	if seed := rawString(settings, "seed"); seed != "" {
+	// kcp.NewListener 收的正是 net.PacketConn，套一层就行。
+	if seed := base.RawString(settings, "seed"); seed != "" {
 		return nil, fmt.Errorf("mkcp: seed 已被上游移除，请改用 finalmask 的 mkcp-aes128gcm（本节点配置里写 mask + mask_password）")
 	}
-	if header, ok := rawValue(settings, "header").(map[string]any); ok {
-		if t := rawString(header, "type"); t != "" && !strings.EqualFold(t, "none") {
+	if header, ok := base.RawValue(settings, "header").(map[string]any); ok {
+		if t := base.RawString(header, "type"); t != "" && !strings.EqualFold(t, "none") {
 			return nil, fmt.Errorf("mkcp: 暂不支持伪装头 %q（上游已迁移为 finalmask 的 header-%s），请改用 none", t, t)
 		}
 	}
@@ -130,7 +131,7 @@ func ParseMKCPConfig(raw map[string]any) (*mkcp.Config, error) {
 	return config, nil
 }
 
-// ParseMKCPMask 从节点配置里读掩码设置。
+// ParseMask 从节点配置里读掩码设置。
 //
 // 认两种写法。扁平的是面板存的形式：
 //
@@ -144,18 +145,18 @@ func ParseMKCPConfig(raw map[string]any) (*mkcp.Config, error) {
 // 上游的 finalmask.udp 是个数组，可以叠好几层。我们只取第一层——多层
 // 叠加的收益很小（第二层看到的已经是随机字节了），而每多一层就多一份
 // 每包开销和一次拷贝。真需要的时候再说，现在支持了也没人配得对。
-func ParseMKCPMask(raw map[string]any) (name, password string, err error) {
+func ParseMask(raw map[string]any) (name, password string, err error) {
 	settings := raw
-	if nested, ok := rawValue(raw, "kcp_settings").(map[string]any); ok {
+	if nested, ok := base.RawValue(raw, "kcp_settings").(map[string]any); ok {
 		settings = nested
 	}
 
-	name = rawString(settings, "mask")
-	password = rawString(settings, "mask_password")
+	name = base.RawString(settings, "mask")
+	password = base.RawString(settings, "mask_password")
 
 	// 嵌套写法优先：显式写了 finalmask 说明是照着上游格式配的。
-	if fm, ok := rawValue(raw, "finalmask").(map[string]any); ok {
-		udp, _ := rawValue(fm, "udp").([]any)
+	if fm, ok := base.RawValue(raw, "finalmask").(map[string]any); ok {
+		udp, _ := base.RawValue(fm, "udp").([]any)
 		if len(udp) > 1 {
 			return "", "", fmt.Errorf("mkcp: finalmask.udp 目前只支持一层，收到 %d 层", len(udp))
 		}
@@ -164,9 +165,9 @@ func ParseMKCPMask(raw map[string]any) (name, password string, err error) {
 			if !ok {
 				return "", "", fmt.Errorf("mkcp: finalmask.udp[0] 不是对象")
 			}
-			name = rawString(entry, "type")
-			if inner, ok := rawValue(entry, "settings").(map[string]any); ok {
-				password = rawString(inner, "password")
+			name = base.RawString(entry, "type")
+			if inner, ok := base.RawValue(entry, "settings").(map[string]any); ok {
+				password = base.RawString(inner, "password")
 			}
 		}
 	}
@@ -181,11 +182,11 @@ func ParseMKCPMask(raw map[string]any) (name, password string, err error) {
 
 // mkcpCapacity 读一个以 MB/s 为单位的容量字段。
 func mkcpCapacity(settings map[string]any, key string, fallback int) (int, error) {
-	v := rawValue(settings, key)
+	v := base.RawValue(settings, key)
 	if v == nil {
 		return fallback, nil
 	}
-	n, ok := rawInt(v)
+	n, ok := base.RawInt(v)
 	if !ok {
 		return 0, fmt.Errorf("mkcp: %s 必须是整数", key)
 	}
@@ -212,7 +213,7 @@ func mkcpInFlight(capacityMBps int, mtu, ttiMillis uint32) uint32 {
 	return size
 }
 
-// ListenMKCP 在给定地址上开一个 mKCP 监听器。
+// Listen 在给定地址上开一个 mKCP 监听器。
 //
 // 返回的是标准 net.Listener，上层协议不需要知道底下是 UDP——TLS、
 // REALITY 之类都能照常往上套。
@@ -220,12 +221,12 @@ func mkcpInFlight(capacityMBps int, mtu, ttiMillis uint32) uint32 {
 // 掩码套在 PacketConn 上，位置在 mKCP 之下：mKCP 看到的永远是明文段，
 // 线上跑的是掩码后的字节。这个顺序不能反——反过来的话掩码只能盖住
 // 载荷，mKCP 的头还是明文，会话号那些特征照样露在外面。
-func ListenMKCP(address string, raw map[string]any) (net.Listener, error) {
-	config, err := ParseMKCPConfig(raw)
+func Listen(address string, raw map[string]any) (net.Listener, error) {
+	config, err := ParseConfig(raw)
 	if err != nil {
 		return nil, err
 	}
-	maskName, maskPassword, err := ParseMKCPMask(raw)
+	maskName, maskPassword, err := ParseMask(raw)
 	if err != nil {
 		return nil, err
 	}
@@ -248,8 +249,8 @@ func ListenMKCP(address string, raw map[string]any) (net.Listener, error) {
 		_ = packet.Close()
 		return nil, err
 	}
-	// 不用 mkcp.Listen：它自己开 socket，掩码就没地方插。
-	return mkcp.NewListener(masked, config), nil
+	// 不用 kcp.Listen：它自己开 socket，掩码就没地方插。
+	return kcp.NewListener(masked, config), nil
 }
 
 // tuneMKCPSocketBuffer 放大 UDP socket 收发缓冲。
@@ -293,4 +294,16 @@ func checkMKCPMTUFitsMask(mtu uint32, overhead int) error {
 			limit, overhead, mtu, mtu)
 	}
 	return nil
+}
+
+// IsNetwork 判断配置里的 network 是不是 mKCP。
+//
+// 认三种写法：面板里存的是 "mkcp"，而客户端配置文件（v2rayN 之类）
+// 导出的是 "kcp"，用户直接把那段贴过来是常事。
+func IsNetwork(network string) bool {
+	switch strings.ToLower(strings.TrimSpace(network)) {
+	case "mkcp", "kcp", "m-kcp":
+		return true
+	}
+	return false
 }

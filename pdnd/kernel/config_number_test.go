@@ -3,6 +3,7 @@ package kernel
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/aegispanel/nodeagent/kernel/transport/mkcp"
 	"testing"
 	"time"
 
@@ -90,7 +91,7 @@ func TestDeliveredConfigNumericFieldsAccepted(t *testing.T) {
 
 	t.Run("mkcp 数值", func(t *testing.T) {
 		raw := decodeDeliveredRaw(t, `{"mtu":1350,"tti":20,"uplink_capacity":5,"downlink_capacity":20,"read_buffer_size":2,"write_buffer_size":2}`)
-		cfg, err := ParseMKCPConfig(raw)
+		cfg, err := mkcp.ParseConfig(raw)
 		if err != nil {
 			t.Fatal(err)
 		}

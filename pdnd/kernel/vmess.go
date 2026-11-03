@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/aegispanel/nodeagent/kernel/base"
+	"github.com/aegispanel/nodeagent/kernel/transport/mkcp"
 	"io"
 	"net"
 	"net/http"
@@ -103,7 +104,7 @@ func (a *vmessAdapter) Validate(spec InboundSpec) error {
 		return fmt.Errorf("vmess port is invalid")
 	}
 	network, _ := spec.Config.Raw["network"].(string)
-	if network != "" && !strings.EqualFold(network, "tcp") && !strings.EqualFold(network, "ws") && !strings.EqualFold(network, "httpupgrade") && !strings.EqualFold(network, "grpc") && !isH2Network(network) && !strings.EqualFold(network, "xhttp") && !strings.EqualFold(network, "xhttp-h3") && !isMKCPNetwork(network) {
+	if network != "" && !strings.EqualFold(network, "tcp") && !strings.EqualFold(network, "ws") && !strings.EqualFold(network, "httpupgrade") && !strings.EqualFold(network, "grpc") && !isH2Network(network) && !strings.EqualFold(network, "xhttp") && !strings.EqualFold(network, "xhttp-h3") && !mkcp.IsNetwork(network) {
 		return fmt.Errorf("native vmess currently accepts tcp/ws/httpupgrade/grpc/h2/xhttp/xhttp-h3 only")
 	}
 	if isH2Network(network) {
@@ -173,10 +174,10 @@ func (a *vmessAdapter) Start(parent context.Context, spec InboundSpec, hooks Ada
 	}
 	var ln net.Listener
 	var err error
-	if isMKCPNetwork(network) {
+	if mkcp.IsNetwork(network) {
 		// mKCP 跑在 UDP 上，但对上层就是个 net.Listener——下面 TLS、
 		// 分片读写那些代码一行都不用改。
-		ln, err = ListenMKCP(net.JoinHostPort(listen, strconv.Itoa(spec.Config.Port)), spec.Config.Raw)
+		ln, err = mkcp.Listen(net.JoinHostPort(listen, strconv.Itoa(spec.Config.Port)), spec.Config.Raw)
 		if err != nil {
 			a.cancel()
 			a.mu.Unlock()

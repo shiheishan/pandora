@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/aegispanel/nodeagent/kernel/base"
+	"github.com/aegispanel/nodeagent/kernel/transport/mkcp"
 	"io"
 	"net"
 	"net/http"
@@ -69,7 +70,7 @@ func (a *vlessAdapter) Validate(spec InboundSpec) error {
 		return fmt.Errorf("vless 端口无效")
 	}
 	network, _ := spec.Config.Raw["network"].(string)
-	if network != "" && !strings.EqualFold(network, "tcp") && !strings.EqualFold(network, "ws") && !strings.EqualFold(network, "httpupgrade") && !strings.EqualFold(network, "grpc") && !isH2Network(network) && !strings.EqualFold(network, "xhttp") && !strings.EqualFold(network, "xhttp-h3") && !isMKCPNetwork(network) {
+	if network != "" && !strings.EqualFold(network, "tcp") && !strings.EqualFold(network, "ws") && !strings.EqualFold(network, "httpupgrade") && !strings.EqualFold(network, "grpc") && !isH2Network(network) && !strings.EqualFold(network, "xhttp") && !strings.EqualFold(network, "xhttp-h3") && !mkcp.IsNetwork(network) {
 		return fmt.Errorf("原生 vless 当前只接受 tcp/ws/httpupgrade/grpc/h2/xhttp/xhttp-h3")
 	}
 	if isH2Network(network) {
@@ -91,7 +92,7 @@ func (a *vlessAdapter) Validate(spec InboundSpec) error {
 		if _, err := ParseXHTTPConfig(spec.Config.Raw); err != nil {
 			return err
 		}
-		if strings.EqualFold(network, "xhttp-h3") && !strings.EqualFold(stringValue(spec.Config.Raw["security"]), "reality") {
+		if strings.EqualFold(network, "xhttp-h3") && !strings.EqualFold(base.StringValue(spec.Config.Raw["security"]), "reality") {
 			if err := checkInboundCertificate(spec.Config.Raw); err != nil {
 				return fmt.Errorf("vless xhttp-h3 %w", err)
 			}
@@ -236,10 +237,10 @@ func (a *vlessAdapter) Start(parent context.Context, spec InboundSpec, hooks Ada
 			realityListener.SetHandshakeErrorHandler(a.connErr.realityHandshake)
 		}
 		listener, err = realityListener, realityErr
-	} else if isMKCPNetwork(network) {
+	} else if mkcp.IsNetwork(network) {
 		// mKCP 跑在 UDP 上，但对上层就是个 net.Listener——下面 TLS、
 		// 分片读写那些代码一行都不用改。
-		listener, err = ListenMKCP(address, spec.Config.Raw)
+		listener, err = mkcp.Listen(address, spec.Config.Raw)
 	} else {
 		listener, err = net.Listen("tcp", address)
 	}

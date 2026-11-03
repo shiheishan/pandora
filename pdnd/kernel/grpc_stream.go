@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/binary"
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"io"
 	"net"
 	"net/http"
@@ -185,8 +186,8 @@ func (c *grpcDuplexConn) SetReadDeadline(time.Time) error  { return nil }
 func (c *grpcDuplexConn) SetWriteDeadline(time.Time) error { return nil }
 
 func parseGRPCPath(raw map[string]any) (string, string, error) {
-	path := strings.TrimSpace(rawString(raw, "grpc_path"))
-	service := strings.TrimSpace(rawString(raw, "grpc_service_name"))
+	path := strings.TrimSpace(base.RawString(raw, "grpc_path"))
+	service := strings.TrimSpace(base.RawString(raw, "grpc_service_name"))
 	if path == "" {
 		if service == "" {
 			service = "GunService"
@@ -196,7 +197,7 @@ func parseGRPCPath(raw map[string]any) (string, string, error) {
 	if !strings.HasPrefix(path, "/") || strings.ContainsAny(path, "\r\n") || len(path) > 512 {
 		return "", "", fmt.Errorf("grpc path is invalid")
 	}
-	host := strings.TrimSpace(rawString(raw, "host"))
+	host := strings.TrimSpace(base.RawString(raw, "host"))
 	if strings.ContainsAny(host, "\r\n") {
 		return "", "", fmt.Errorf("grpc host contains control characters")
 	}

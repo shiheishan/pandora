@@ -25,7 +25,7 @@ var protocolFilePrefixes = []string{
 }
 
 var transportFilePrefixes = []string{
-	"xhttp", "grpc_stream", "h2_transport", "mkcp_transport", "reality",
+	"xhttp", "grpc_stream", "h2_transport", "reality",
 	"websocket_netconn", "httpupgrade_netconn", "native_transport_server",
 }
 
