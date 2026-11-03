@@ -173,7 +173,7 @@ EOF
   if [[ "$has_cert" -eq 1 ]]; then
     cat <<EOF
 
-# 订阅域名 $d 的 443：只放行订阅拉取（GET /<12 位十六进制前缀>/<令牌>）、私有 DoH（<订阅链接>/dns-query）与门户探测接口 /v1/sub-probe（GET/HEAD 回 204），
+# 订阅域名 $d 的 443：只放行订阅拉取（GET /<12 位十六进制前缀>/<令牌>）、私有 DoH（<订阅链接>/dns-query）、导入页点击上报（POST <订阅链接>/e）与门户探测接口 /v1/sub-probe（GET/HEAD 回 204），
 # 门户、后台、其余 API 一律 404（订阅域名不暴露后台前缀与登录入口）
 server {
     listen 0.0.0.0:443 ssl;
@@ -253,6 +253,22 @@ server {
         proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_connect_timeout 5s;
         proxy_read_timeout 10s;
+    }
+
+    location ~ ^/[0-9a-f]{12}/[A-Za-z0-9_-]{16,}(\.[a-z]{2,4})?/e$ {
+        # 订阅导入页脚本上报点击（POST，正文是「copy」或「open:<app>」，只记统计，回 204）
+        limit_except POST { deny all; }
+        limit_req zone=pandora_api burst=20 nodelay;
+        client_max_body_size 128;
+        proxy_pass http://pandora_public;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host              \$host;
+        proxy_set_header X-Real-IP         \$remote_addr;
+        proxy_set_header X-Forwarded-For   \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 5s;
     }
 
     location / {

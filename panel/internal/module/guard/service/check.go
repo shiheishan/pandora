@@ -20,11 +20,44 @@ const distinctWindow = 24 * time.Hour
 // UseRedis 接上 Redis：用 HyperLogLog 数同一令牌 24 小时内的不同来源 IP（评分的一条线索）。nil 时这条线索不加分。
 func (s *Service) UseRedis(r redis.Cmdable) { s.redis = r }
 
+// 同一（令牌，来源 IP）短时间内重复拉取很常见（客户端定时更新）：5 分钟内不再问 Redis，直接用上次的估计数。
+// 新来源 IP 第一次出现必然走 Redis，所以「不同 IP 数」增长不会被缓存挡住；表满了整体清空，内存有上限。
+const (
+	distinctMemoTTL = 5 * time.Minute
+	distinctMemoMax = 50000
+)
+
+type distinctMemo struct {
+	n   int
+	exp time.Time
+}
+
 // distinctIPs 把这次的来源 IP 记进令牌的 HLL，返回当前不同 IP 的估计数；失败返回 0（不加分，不挡请求）。
 func (s *Service) distinctIPs(ctx context.Context, hash, ip string) int {
 	if s.redis == nil || hash == "" || ip == "" {
 		return 0
 	}
+	memoKey := hash[:16] + "|" + ip
+	now := s.clock()
+	s.memoMu.Lock()
+	m, ok := s.memo[memoKey]
+	s.memoMu.Unlock()
+	if ok && now.Before(m.exp) {
+		return m.n
+	}
+	n := s.distinctFromRedis(ctx, hash, ip)
+	if n > 0 {
+		s.memoMu.Lock()
+		if len(s.memo) >= distinctMemoMax {
+			s.memo = make(map[string]distinctMemo, 1024)
+		}
+		s.memo[memoKey] = distinctMemo{n: n, exp: now.Add(distinctMemoTTL)}
+		s.memoMu.Unlock()
+	}
+	return n
+}
+
+func (s *Service) distinctFromRedis(ctx context.Context, hash, ip string) int {
 	key := "guard:tip:" + hash[:16]
 	pipe := s.redis.Pipeline()
 	pipe.PFAdd(ctx, key, ip)

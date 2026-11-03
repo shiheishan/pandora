@@ -250,6 +250,8 @@ func buildServices(r *runtime) (*services, error) {
 	})
 	// 订阅域名分数（有效权重 = 基础权重 × 分数）放 Redis，多进程共享；Redis 不可用时按基础权重
 	subSvc.UseDomainScores(r.redis)
+	// 订阅导入页的打开、点击统计（可选；不接就不统计）
+	subSvc.UseImportStats(r.redis)
 	// 订阅里影响节点名单的事实变了（开通、续期、换套餐…），提交后推进节点名单纪元
 	subSvc.UseRosterNotifier(nodeSvc)
 	// 管理员名单归 auth：主人是管理员的订阅拿全部在线节点（授予、取消管理员时 auth 经 identity 推进名单纪元）

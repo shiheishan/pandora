@@ -29,6 +29,7 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
 	"github.com/aegispanel/aegis/internal/pkg/tx"
 	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
 )
 
 // txRunner 是 *tx.Manager 的事务入口。
@@ -123,6 +124,8 @@ type Service struct {
 	// geo 是 IP 归属地查询（ip2region），订阅域名分数按访客的省份与运营商分桶用；装配时经 UseGeo 注入，
 	// nil 时一律只记、只读全国一级（domain_region.go）
 	geo geoLocator
+	// importRDB 是导入页统计的 Redis（import_stats.go）；nil 时不统计
+	importRDB redis.Cmdable
 }
 
 // New 构造 subscription service。catalog 一般是 catalog service，users 是 identity service，sealer 是 crypto.Keys.Sealer()。

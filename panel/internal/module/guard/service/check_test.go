@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	"github.com/alicebob/miniredis/v2"
+	"github.com/redis/go-redis/v9"
 	"net/netip"
 	"testing"
 	"time"
@@ -212,4 +214,22 @@ func TestCheckByNetworkClass(t *testing.T) {
 // blockedCheck 把判定结果折成「是否被拦」，旧用例沿用。
 func (s *Service) blockedCheck(ctx context.Context, scope, ip, ua, token string) bool {
 	return s.Check(ctx, scope, ip, ua, token) == DecisionBlock
+}
+
+func TestDistinctIPsMemoSkipsRedisForRepeatSource(t *testing.T) {
+	mr := miniredis.RunT(t)
+	s := newTestService(ModeMonitor, 0, nil)
+	s.UseRedis(redis.NewClient(&redis.Options{Addr: mr.Addr()}))
+	ctx := context.Background()
+	hash := TokenHash("a-subscription-token")
+	if n := s.distinctIPs(ctx, hash, "198.51.100.1"); n != 1 {
+		t.Fatalf("第一个来源应为 1，得到 %d", n)
+	}
+	mr.FlushAll() // 之后同一来源再来，必须直接用本地缓存，不再碰 Redis
+	if n := s.distinctIPs(ctx, hash, "198.51.100.1"); n != 1 || len(mr.Keys()) != 0 {
+		t.Fatalf("重复来源不该再问 Redis：n=%d keys=%v", n, mr.Keys())
+	}
+	if n := s.distinctIPs(ctx, hash, "198.51.100.2"); n != 1 || len(mr.Keys()) == 0 {
+		t.Fatalf("新来源必须问 Redis：n=%d", n)
+	}
 }

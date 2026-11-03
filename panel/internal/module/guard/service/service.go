@@ -85,13 +85,16 @@ type Service struct {
 	counters map[counterKey]int64
 	// hits 是各小时命中的请求数（告警用），只留最近两个小时
 	hits map[int64]int64
+	// memo 是「同一令牌的不同来源 IP 数」的短期本地缓存（见 check.go）
+	memoMu sync.Mutex
+	memo   map[string]distinctMemo
 	// now 是测试用的时钟，nil 表示 time.Now。
 	now func() time.Time
 }
 
 // New 构造 guard service；lim 为 nil 时不做按来源 IP 的额外限流。
 func New(r *repo.Repo, audit *auditsvc.Service, lim Limiter) *Service {
-	s := &Service{repo: r, audit: audit, lim: lim, events: make(chan model.Event, eventQueueSize), counters: map[counterKey]int64{}, hits: map[int64]int64{}, leaks: make(chan leakEvent, 64)}
+	s := &Service{repo: r, audit: audit, lim: lim, events: make(chan model.Event, eventQueueSize), counters: map[counterKey]int64{}, hits: map[int64]int64{}, memo: map[string]distinctMemo{}, leaks: make(chan leakEvent, 64)}
 	s.snap.Store(buildSnapshot(model.Settings{Mode: ModeMonitor}, nil))
 	return s
 }
