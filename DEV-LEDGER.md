@@ -719,3 +719,5 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 验证：`previewModel.test.ts` 6 条；`src` 与 `tests` 全目录除 `mock-portal-wording` 4 条（Windows 路径）外全过，typecheck、eslint、knip 通过；假数据后台里：空表单预览写「套餐名称、价格待定、不限流量…」，填名称、月付、年付、流量、设备、勾线路后预览实时变成 ¥25.00 / 月、月付与年付小标签、200 GB / 周期、3 台设备、线路亚太精选；专业版详情右栏预览文字对。
 - **没验证**：真后端；手机宽度（弹窗里预览那一节的排版）；预览与用户端真实卡片的差异（只是文字版示意）。
 - 套餐页三步方案（V-53 / V-54 / V-55）到此全部提交，待一并部署。
+- 2026-11-03 已部署 30ce890e（V-52 去版本戳 + V-53 / V-54 / V-55 套餐页三步；含 catalog 列表接口多两个字段的后端改动，无迁移；库已备份；healthcheck、readyz 9000/9001 通过，3 节点 running）。真后端的开关与保存后立即发布待用户实测。
+- 部署时 `npm ci` 在 Windows 上被拒（EPERM，`rolldown-binding.node` 被占用）：占用者是我之前用预览工具启动、`preview_stop` 没清掉的 vite 开发服务器（PID 171868，命令行 `--prefix panel/frontend run dev:admin --port 5174`，经 worktree 的 node_modules 链接占着主仓库的文件）。结束了这条进程链（我自己留下的）后重装成功；别的项目（7Board、squoosh）的 vite 进程没动。以后预览用完核对一下 `netstat` 里 5174 / 5175 有没有残留。
