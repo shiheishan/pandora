@@ -25,15 +25,24 @@ export function parseScalePref(value: string | null | undefined): ScalePref {
 }
 
 /**
- * 自动档：按屏幕的 CSS 宽度分档。系统已经放大过（缩放比例 ≥ 1.5，例如 4K 屏设了 150%）时不再叠加。
- * 1920 宽（常见 1080p）放大一点点，2560（27 寸 2K）放大到 1.3 倍，4K 不缩放时放大到 1.5 倍。
+ * 自动档：按屏幕的物理像素（CSS 宽度 × 系统缩放比例）定「总放大倍数」，再扣掉系统已经放大的部分。
+ * 1K（1920×1080）总放大 1.1，2K（2560×1440）1.3，4K（3840×2160）1.5；1366、1536 这类笔记本屏保持 1。
+ * 所以 4K 屏不管系统缩放设成 100%、125%、150% 还是 200%，字实际显示的大小都差不多：
+ * 系统缩放 100% → 页面放大 1.5；125% → 1.2；150% 及以上 → 不再放大（系统已经放大过了）。
  */
+export const TOTAL_SCALE_TIERS: ReadonlyArray<readonly [minPhysicalWidth: number, total: number]> = [
+  [3600, 1.5],
+  [2400, 1.3],
+  [1800, 1.1],
+]
+
 export function autoScale(width: number, dpr: number): number {
-  if (dpr >= 1.5) return 1
-  if (width >= 3200) return 1.5
-  if (width >= 2400) return 1.3
-  if (width >= 1800) return 1.1
-  return 1
+  const ratio = dpr > 0 ? dpr : 1
+  const physical = width * ratio
+  const total = TOTAL_SCALE_TIERS.find(([min]) => physical >= min)?.[1] ?? 1
+  const zoom = total / ratio
+  // 差不到 4% 就不动；其余取 0.05 的整数倍，免得出现 1.0833 这种放大后字体发虚的倍数
+  return zoom < 1.04 ? 1 : Math.round(zoom * 20) / 20
 }
 
 export function resolveScale(pref: ScalePref, width: number, dpr: number): number {

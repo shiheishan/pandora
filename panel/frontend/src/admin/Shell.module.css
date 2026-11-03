@@ -18,8 +18,8 @@
 }
 
 .col {
-  /* 窄屏保持 1120；屏越宽内容越宽，最多 1560（按放大前的宽度算，所以除以 --ui-zoom） */
-  max-width: clamp(1120px, calc(72vw / var(--ui-zoom, 1)), 1560px);
+  /* 窄屏保持 1120；屏越宽内容越宽，最多 1680（按放大前的宽度算，所以除以 --ui-zoom） */
+  max-width: clamp(1120px, calc(72vw / var(--ui-zoom, 1)), 1680px);
   margin: 0 auto;
 }
 
