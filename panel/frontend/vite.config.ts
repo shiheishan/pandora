@@ -61,12 +61,9 @@ function themeBoot(): Plugin {
 // 开发期后端：设了 PANDORA_API（如 http://127.0.0.1:8081）就把 /v1 代理过去，
 // 否则挂 dev/mock-api.ts 的假后端（只在 serve 时加入插件列表，构建产物里没有它）。
 // ---------------------------------------------------------------------------
-const define = { __APP_RELEASE__: JSON.stringify(process.env.PANDORA_RELEASE || 'dev') }
-
 export default defineConfig(({ mode, command }) => {
   if (mode === 'test') {
     return {
-      define,
       plugins: [react()],
       test: {
         root: here('.'),
@@ -87,7 +84,6 @@ export default defineConfig(({ mode, command }) => {
     // 后台挂在 nginx 高熵前缀后面，入口与资源一律相对引用
     base: './',
     publicDir: false,
-    define,
     plugins: [react(), themeBoot(), ...(command === 'serve' && isApp(entry) && !apiTarget ? [mockApi(entry)] : [])],
     server: apiTarget ? { proxy: { '/v1': { target: apiTarget, changeOrigin: true } } } : undefined,
     build: {
