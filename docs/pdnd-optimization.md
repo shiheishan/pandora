@@ -1,0 +1,70 @@
+# pdnd 优化与协议模块化计划
+
+2026-11-03 用户要求：节点端 pdnd 要二次开发，优化性能、负载能力、二进制体积、调度；协议参数补全（我们模仿 Xboard node，参数和性能不够）；每个协议模块化，增删改协议不影响底层，底层优化不影响协议；mihomo 兼容客户端是主要目标，参数要在面板下发订阅时实现、后端联动。本文是计划与基线，**还没改任何代码**。
+
+决定（用户同日）：
+
+- 先做第 1、2 步，再做第 3 步（见下面「阶段」）。
+- 继续用 Go。Rust 版本（含面板）是**以后**的独立基线：等 Go 版本打磨好之后单独开发。所以协议的「单一事实源」要做成与语言无关的数据（见「模块化方案」），日后 Rust 版直接读同一份。
+
+## 基线（2026-11-03 实测，Go 1.26.10，linux/amd64，`-trimpath -ldflags="-s -w"`）
+
+| 项 | 数字 |
+|---|---|
+| 非测试 Go 代码 | 约 11.1 万行；测试约 6.5 万行 |
+| `kernel` 包 | 109 个非测试文件（279 个含测试），协议、防御、传输同在一个包 |
+| 二进制，默认构建 | 47.0 MB（`.text` 21.9 MB、`.gopclntab` 16.6 MB、`.rodata` 7.4 MB） |
+| 二进制，`-tags slim`（去 5 家大 DNS SDK） | 32.2 MB |
+| 依赖模块 | 108 个；包数最多：grpc 64、lego 59（slim 53）、protobuf 33、sing 29、mieru 22、两份 quic-go fork 各 21 |
+| 常驻内存 | 约 26–30 MB（账本 V-03、V-13，未重测） |
+| 吞吐与延迟 | 与同版本 xray-core 回环对比同量级、无赢家（账本）；hy2 的 GSO、recvmmsg、冷热缓冲等已做 |
+
+重测命令：`go build -trimpath -ldflags="-s -w" -o pdnd .`（加 `-tags slim` 得瘦身版）；段大小用 `readelf -S -W`。`go tool nm -size` 的 `crypto/internal/fips140/drbg.memory` 33 MB 在 `.noptrbss`，不占文件体积，别被它带偏。
+
+体积构成的判断：`.gopclntab` 占 35%，说明代码量本身（依赖）是主因，不是数据；去依赖比任何链接器参数都有效。UPX 不用（压缩后内存与启动更差、杀软误报）。
+
+## 协议参数缺口（对照 mihomo 官方文档与我们的 schema / 下发 / 节点端）
+
+mihomo 文档来源：wiki.metacubex.one 的 proxies 各页。分两类：
+
+- **A 类：纯客户端参数**，只改面板订阅渲染与后台表单，节点端不动。
+- **B 类：服务端也要支持**，节点端、面板 schema、订阅一起做。
+
+| 协议 | mihomo 有、我们缺的 | 类 |
+|---|---|---|
+| VLESS | `encryption`（mlkem768x25519plus 后量子）| B |
+| | `packet-encoding: xudp`（节点端已有 XUDP）、完整 `xhttp-opts`、`smux`、证书钉扎 `fingerprint`、`name-cert-verify` | A（xudp 先核对节点端口径） |
+| Hysteria2 | 端口跳跃 `ports` + `hop-interval`（服务端要多端口监听或 DNAT） | B |
+| | `obfs: gecko` + `obfs-min/max-packet-size` | B |
+| | `bbr-profile`（standard/conservative/aggressive）、`up/down`、窗口参数、`alpn` | A |
+| TUIC | `heartbeat-interval`、`reduce-rtt`、`udp-relay-mode`、`congestion-controller`、`bbr-profile`、`max-udp-relay-packet-size`、`fast-open`、`max-open-streams`、`request-timeout`、`disable-sni` | 大多 A，udp-relay-mode 等要核对服务端 |
+| AnyTLS | `idle-session-check-interval`、`idle-session-timeout`、`min-idle-session`、`client-fingerprint`；mihomo 的 AnyTLS 没有 REALITY（已按此跳过） | A |
+| **mieru** | 节点端写死 `trafficpattern.NewConfig(nil)`（缺省流量形态）、单端口绑定（`core/mieru/mieru.go`）；schema 只有 `transport`。mihomo 有：`port-range`（端口段）、`multiplexing`（OFF/LOW/MIDDLE/HIGH）、`handshake-mode`（STANDARD/NO_WAIT 即 0-RTT）、`traffic-pattern`（base64，服务端与客户端要一致） | `multiplexing`、`handshake-mode` 是 A；`port-range`、`traffic-pattern` 是 B |
+| **naive** | 节点端只有 HTTPS CONNECT（HTTP/2）+ 回落；schema 只有 tls、证书、fallback。mihomo **没有 naive 出站**，Clash Meta 用户拿不到这类节点。sing-box 1.13 的 naive 出站有：`quic`、`quic_congestion_control`（bbr/bbr2/cubic/reno）、`extra_headers`、`insecure_concurrency`、`stream_receive_window`、`quic_session_receive_window`、`udp_over_tcp`；TLS 只认 `server_name`、`certificate`、`ech` | 客户端参数 A；`quic`（HTTP/3 naive）要节点端支持 B；对 mihomo 用户要给出替代协议（AnyTLS 等） |
+| 通用 | `tfo`、`mptcp`、`ip-version`、`dialer-proxy`、`interface-name`、`routing-mark`、`smux` | A |
+| Shadowsocks、Trojan、VMess、juicity、socks、http、shadowtls | 还没逐页读 mihomo / sing-box / Xray 对应文档 | 待补 |
+
+还要读的文档（逐协议核对，补全这张表）：mihomo 的 vmess、trojan、ss、transport、tls、smux、common 页；sing-box 与 Xray 的对应协议；Xboard node 的协议参数；各原生协议自己的文档（mieru、naive、hysteria2、tuic、anytls、REALITY）。
+
+## 模块化方案
+
+目标：增删改一个协议不影响底层，底层优化不影响协议；节点端、面板、订阅渲染共用一份协议定义。
+
+- 每个协议一个目录，里面一份**协议描述**（与语言无关的数据，JSON 或 YAML，用 embed 读入）：名字、传输与安全能力、参数表（键、类型、枚举、提示、是否敏感、服务端参数还是客户端参数、适用的订阅格式与映射到的键名）。放进已经共用的 `nodeapi` 模块。
+- 简单的字段映射用数据表达；复杂的推导（例如 REALITY 与 h2、SS2022 密码）留在各协议目录里的代码里，作为纯函数。
+- 描述文件同时附一组**一致性向量**（给定节点配置，期望的 mihomo、sing-box 等输出），Go 版与以后的 Rust 版共用同一批向量。
+- 底层只暴露稳定接口：数据面拨号与监听（`DataPlane`）、认证与用户表、计量、限速、在线设备、防御钩子。协议只依赖这些，用 depguard 钉住，反向也不许。
+- 能力矩阵、面板 schema、下发名单、订阅渲染都从描述生成或读取，`check_native_panel_parity.py` 这类防漂移脚本随之删除（不留双轨）。
+- 迁移按协议渐进：socks、http → trojan、shadowsocks → vless、vmess、anytls → hysteria2、tuic、juicity、mieru、naive、shadowtls；REALITY 与 QUIC 类最后。每一步都靠现有的互通测试门与 6.5 万行测试兜底。
+
+## 阶段
+
+1. **基线**：本文的数字入库；二进制体积预算（CI 里超预算报红）；用 `pdnd/tests/perf` 性能闸门记下当前数据，pprof 看 inuse 与分配，再决定性能优化项。不动功能。
+2. **协议单一事实源与参数补全**：先建协议描述与向量，迁一两个协议验证；然后补 A 类纯订阅参数（hy2 的 `bbr-profile`、TUIC 与 AnyTLS 的客户端参数、通用 `tfo` 等），再补 B 类（mieru、hy2 端口跳跃、VLESS `encryption` 等，节点端与面板一起）。
+3. **体积瘦身**：DNS 挑战中转（面板代写 TXT 记录，节点不再带 21 家 SDK 与托管商凭据，私钥仍只在节点）；合并两份 quic-go fork；清间接依赖。
+4. **`kernel` 按协议拆目录**。
+5. **性能与调度**：按基线数据优化；调度（节点上报负载、面板按负载权重与故障转移）等用户给出具体效果再设计。
+
+## Rust 版本（以后）
+
+Go 版打磨好之后，单独开发 Rust 版节点端与面板。先做一个只覆盖一个协议的小实验，用同一批一致性向量与互通测试对比，再决定范围。判断条件：大量机器小于 256 MB 内存，或实测 GC 抖动影响吞吐。Go 版的 slim 构建 32 MB、常驻约 28 MB，在 512 MB 机器上没有压力。
