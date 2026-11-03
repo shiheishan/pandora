@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"sync"
 )
 
@@ -63,5 +64,5 @@ func (q *udpSessionQuota) release(userID int64) {
 
 // udpSessionLimitError 是 UDP 会话数到上限的拒绝原因，归 limit 分类。
 func udpSessionLimitError(protocol string) error {
-	return markConnError(connErrLimit, fmt.Errorf("%s UDP session limit", protocol))
+	return base.MarkConnError(base.ConnErrLimit, fmt.Errorf("%s UDP session limit", protocol))
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"io"
 	"net"
 	"net/http"
@@ -146,7 +147,7 @@ func (a *naiveAdapter) serveHTTP(w http.ResponseWriter, req *http.Request) {
 		// 认证失败也交给回落，不回 407：407 加 Proxy-Authenticate 就是在
 		// 告诉探测方「这里是代理」（Caddy forwardproxy 的 probe_resistance
 		// 同样把它当普通请求交给下一个 handler）。
-		a.connErr.request(StageSession, req.RemoteAddr, markConnError(connErrAuth, fmt.Errorf("naive credentials rejected")))
+		a.connErr.request(StageSession, req.RemoteAddr, base.MarkConnError(base.ConnErrAuth, fmt.Errorf("naive credentials rejected")))
 		a.fallback.ServeHTTP(w, req)
 		return
 	}
@@ -233,7 +234,7 @@ func (a *naiveAdapter) handleStream(ctx context.Context, conn net.Conn, user cor
 	defer sess.close()
 	ip := remoteIP(conn.RemoteAddr())
 	if !a.online.enter(user, ip) {
-		return deviceLimitError("naive")
+		return base.DeviceLimitError("naive")
 	}
 	defer a.online.leave(user, ip)
 	sourceIP, _ := netip.ParseAddr(ip)

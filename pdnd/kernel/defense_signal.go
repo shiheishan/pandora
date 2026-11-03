@@ -8,6 +8,7 @@ package kernel
 import (
 	"context"
 	"errors"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"net"
 	"net/netip"
 	"sync/atomic"
@@ -83,12 +84,12 @@ func scenarioFor(ev ConnError) Scenario {
 	if errors.Is(ev.Err, context.Canceled) {
 		return ScenarioNone
 	}
-	category := classifyConnError(ev.Err)
+	category := base.ClassifyConnError(ev.Err)
 	switch category {
-	case connErrLimit, connErrUpstream:
+	case base.ConnErrLimit, base.ConnErrUpstream:
 		return ScenarioNone
-	case connErrAuth:
-		var replayed *replayedError
+	case base.ConnErrAuth:
+		var replayed *base.ReplayedError
 		if errors.As(ev.Err, &replayed) {
 			return ScenarioReplayHit
 		}
@@ -96,17 +97,17 @@ func scenarioFor(ev ConnError) Scenario {
 	}
 	if ev.Stage == StageTLSHandshake {
 		switch category {
-		case connErrTimeout:
+		case base.ConnErrTimeout:
 			return ScenarioSlowHandshake
-		case connErrReset, connErrTruncated:
+		case base.ConnErrReset, base.ConnErrTruncated:
 			return ScenarioHandshakeReset
 		}
 		return ScenarioTLSGarbage
 	}
 	switch category {
-	case connErrTimeout:
+	case base.ConnErrTimeout:
 		return ScenarioSlowHandshake
-	case connErrReset, connErrTruncated:
+	case base.ConnErrReset, base.ConnErrTruncated:
 		return ScenarioHandshakeReset
 	}
 	return ScenarioProtocolGarbage

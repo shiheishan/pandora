@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"net"
 	"strconv"
 	"strings"
@@ -220,7 +221,7 @@ func (a *tuicAdapter) Start(parent context.Context, spec InboundSpec, hooks Adap
 func markTUICAuthError(err error) error {
 	msg := err.Error()
 	if strings.Contains(msg, "authentication: unknown user") || strings.Contains(msg, "authentication: token mismatch") {
-		return markConnError(connErrAuth, err)
+		return base.MarkConnError(base.ConnErrAuth, err)
 	}
 	return err
 }
@@ -362,7 +363,7 @@ func (a *tuicAdapter) NewConnectionEx(ctx context.Context, conn net.Conn, source
 		}
 		epoch := a.sessions.epoch()
 		index, user, ok := a.userFromContext(ctx)
-		if admitErr := admissionError("tuic", ok, ok && a.online.enter(user, source.AddrString())); admitErr != nil {
+		if admitErr := base.AdmissionError("tuic", ok, ok && a.online.enter(user, source.AddrString())); admitErr != nil {
 			a.connErr.addr(StageSession, source.UDPAddr(), admitErr)
 			return
 		}
@@ -404,7 +405,7 @@ func (a *tuicAdapter) NewPacketConnectionEx(ctx context.Context, conn N.PacketCo
 		// epoch 要在查用户之前取，见 userSessions 的竞态说明。
 		epoch := a.sessions.epoch()
 		_, user, ok := a.userFromContext(ctx)
-		if admitErr := admissionError("tuic", ok, ok && a.online.enter(user, source.AddrString())); admitErr != nil {
+		if admitErr := base.AdmissionError("tuic", ok, ok && a.online.enter(user, source.AddrString())); admitErr != nil {
 			a.connErr.addr(StageSession, source.UDPAddr(), admitErr)
 			return
 		}

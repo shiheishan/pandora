@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"io"
 	"net"
 	"net/http"
@@ -184,7 +185,7 @@ func (a *proxyAdapter) serveConn(ctx context.Context, conn net.Conn) error {
 	defer sess.close()
 	ip := remoteIP(conn.RemoteAddr())
 	if !a.online.enter(user, ip) {
-		return deviceLimitError(a.protocol)
+		return base.DeviceLimitError(a.protocol)
 	}
 	defer a.online.leave(user, ip)
 	if a.protocol == "socks" && command == 3 {
@@ -262,7 +263,7 @@ func (a *proxyAdapter) readSOCKS(reader *bufio.Reader, conn net.Conn) (core.User
 	}
 	if !found {
 		_, _ = conn.Write([]byte{5, 0xff})
-		return core.User{}, out, 0, 0, markConnError(connErrAuth, fmt.Errorf("socks5 authentication method rejected"))
+		return core.User{}, out, 0, 0, base.MarkConnError(base.ConnErrAuth, fmt.Errorf("socks5 authentication method rejected"))
 	}
 	if _, err := conn.Write([]byte{5, auth}); err != nil {
 		return core.User{}, out, 0, 0, err
@@ -288,7 +289,7 @@ func (a *proxyAdapter) readSOCKS(reader *bufio.Reader, conn net.Conn) (core.User
 		user, ok = a.lookupCredential(string(name), string(password))
 		if !ok {
 			_, _ = conn.Write([]byte{1, 1})
-			return core.User{}, out, 0, 0, markConnError(connErrAuth, fmt.Errorf("socks5 credentials rejected"))
+			return core.User{}, out, 0, 0, base.MarkConnError(base.ConnErrAuth, fmt.Errorf("socks5 credentials rejected"))
 		}
 		if _, err := conn.Write([]byte{1, 0}); err != nil {
 			return core.User{}, out, 0, 0, err
@@ -344,7 +345,7 @@ func (a *proxyAdapter) readSOCKS4(reader *bufio.Reader, conn net.Conn) (core.Use
 		user, ok := a.lookupCredential(name, name)
 		if !ok {
 			_ = writeSOCKS4Reply(conn, 93, out)
-			return core.User{}, out, 0, markConnError(connErrAuth, fmt.Errorf("socks4 credentials rejected"))
+			return core.User{}, out, 0, base.MarkConnError(base.ConnErrAuth, fmt.Errorf("socks4 credentials rejected"))
 		}
 		return user, out, 1, nil
 	}
@@ -357,7 +358,7 @@ func (a *proxyAdapter) readSOCKS4(reader *bufio.Reader, conn net.Conn) (core.Use
 	user, ok := a.lookupCredential(name, name)
 	if !ok {
 		_ = writeSOCKS4Reply(conn, 93, out)
-		return core.User{}, out, 0, markConnError(connErrAuth, fmt.Errorf("socks4 credentials rejected"))
+		return core.User{}, out, 0, base.MarkConnError(base.ConnErrAuth, fmt.Errorf("socks4 credentials rejected"))
 	}
 	return user, out, 1, nil
 }
@@ -417,13 +418,13 @@ func (a *proxyAdapter) readHTTP(reader *bufio.Reader, conn net.Conn) (core.User,
 	}
 	if !ok {
 		_, _ = io.WriteString(conn, "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=Pandora\r\nConnection: close\r\n\r\n")
-		return core.User{}, out, nil, markConnError(connErrAuth, fmt.Errorf("http proxy authentication required"))
+		return core.User{}, out, nil, base.MarkConnError(base.ConnErrAuth, fmt.Errorf("http proxy authentication required"))
 	}
 	if user, valid := a.lookupCredential(name, password); valid {
 		return user, out, req, nil
 	}
 	_, _ = io.WriteString(conn, "HTTP/1.1 407 Proxy Authentication Required\r\nConnection: close\r\n\r\n")
-	return core.User{}, out, nil, markConnError(connErrAuth, fmt.Errorf("http proxy credentials rejected"))
+	return core.User{}, out, nil, base.MarkConnError(base.ConnErrAuth, fmt.Errorf("http proxy credentials rejected"))
 }
 
 func proxyHostPort(raw string, getDefault bool) (string, string, error) {

@@ -16,6 +16,7 @@ package kernel
 
 import (
 	"crypto/tls"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"io"
 	"net"
 	"net/netip"
@@ -297,7 +298,7 @@ func TestAdversarialMultiPortSweep(t *testing.T) {
 	g, _ := newTestGuard(t)
 	before := ScenarioCounts()
 	for _, tag := range []string{"in-443", "in-8443", "in-2053"} {
-		reportAdapterConnErrorAddr(nil, tag, "trojan", StageSession, tcpAddr("198.51.100.66"), markConnError(connErrAuth, io.ErrUnexpectedEOF))
+		reportAdapterConnErrorAddr(nil, tag, "trojan", StageSession, tcpAddr("198.51.100.66"), base.MarkConnError(base.ConnErrAuth, io.ErrUnexpectedEOF))
 	}
 	if got := ScenarioCounts()[ScenarioMultiPort] - before[ScenarioMultiPort]; got != 1 {
 		t.Fatalf("碰了 3 个入站应合成 1 条 multi_port，实际 %d", got)
@@ -309,7 +310,7 @@ func TestAdversarialMultiPortSweep(t *testing.T) {
 	// 同一入站重复失败不再合成
 	before = ScenarioCounts()
 	for i := 0; i < 5; i++ {
-		reportAdapterConnErrorAddr(nil, "in-443", "trojan", StageSession, tcpAddr("198.51.100.66"), markConnError(connErrAuth, io.ErrUnexpectedEOF))
+		reportAdapterConnErrorAddr(nil, "in-443", "trojan", StageSession, tcpAddr("198.51.100.66"), base.MarkConnError(base.ConnErrAuth, io.ErrUnexpectedEOF))
 	}
 	if got := ScenarioCounts()[ScenarioMultiPort] - before[ScenarioMultiPort]; got != 0 {
 		t.Fatalf("同一个入站重复失败不该再合成 multi_port，实际 %d", got)

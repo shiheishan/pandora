@@ -3,6 +3,7 @@ package kernel
 import (
 	"context"
 	"errors"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"io"
 	"net"
 	"net/http"
@@ -243,7 +244,7 @@ func fallbackCapNotifier(req *http.Request) func() {
 	if remote == "" {
 		return nil
 	}
-	return func() { noteFallbackAbuse(stringAddr(remote)) }
+	return func() { noteFallbackAbuse(base.StringAddr(remote)) }
 }
 
 // uploadCapNotifier 包住 http.MaxBytesReader：请求体超过上行上限时记一次信号，行为不变。

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"log/slog"
 	"net"
 	"sync"
@@ -88,7 +89,7 @@ func (p *routedDataPlane) DialTCP(ctx context.Context, meta route.Meta, destinat
 		return nil, fmt.Errorf("入站路由 runtime 尚未就绪")
 	}
 	conn, err := r.DialTCP(ctx, meta, destination)
-	return conn, markConnError(connErrUpstream, err)
+	return conn, base.MarkConnError(base.ConnErrUpstream, err)
 }
 
 func (p *routedDataPlane) ListenUDP(ctx context.Context, meta route.Meta, destination M.Socksaddr) (net.PacketConn, error) {
@@ -99,7 +100,7 @@ func (p *routedDataPlane) ListenUDP(ctx context.Context, meta route.Meta, destin
 		return nil, fmt.Errorf("入站路由 runtime 尚未就绪")
 	}
 	conn, err := r.ListenUDP(ctx, meta, destination)
-	return conn, markConnError(connErrUpstream, err)
+	return conn, base.MarkConnError(base.ConnErrUpstream, err)
 }
 
 // NewNativeCoreWithLogger 是生产入口：main.go 把 installLogger 装好的 logger 直接传进来，

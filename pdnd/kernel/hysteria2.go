@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"net"
 	"net/http"
 	"strconv"
@@ -245,7 +246,7 @@ func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks
 func hysteria2RejectHandler(connErr connErrorReporter) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost && r.Host == "hysteria" && r.URL != nil && r.URL.Path == "/auth" {
-			connErr.request(StageSession, r.RemoteAddr, markConnError(connErrAuth, fmt.Errorf("hysteria2 auth rejected")))
+			connErr.request(StageSession, r.RemoteAddr, base.MarkConnError(base.ConnErrAuth, fmt.Errorf("hysteria2 auth rejected")))
 		} else {
 			connErr.request(StageSession, r.RemoteAddr, fmt.Errorf("hysteria2 non-auth HTTP/3 request"))
 		}
@@ -390,7 +391,7 @@ func (a *hysteria2Adapter) NewConnectionEx(ctx context.Context, conn net.Conn, s
 		}
 		epoch := a.sessions.epoch()
 		index, user, ok := a.userFromContext(ctx)
-		if admitErr := admissionError("hysteria2", ok, ok && a.online.enter(user, source.AddrString())); admitErr != nil {
+		if admitErr := base.AdmissionError("hysteria2", ok, ok && a.online.enter(user, source.AddrString())); admitErr != nil {
 			a.connErr.addr(StageSession, source.UDPAddr(), admitErr)
 			if hs, ok := conn.(N.HandshakeFailure); ok {
 				_ = hs.HandshakeFailure(fmt.Errorf("hysteria2 user is not authorized"))
@@ -443,7 +444,7 @@ func (a *hysteria2Adapter) NewPacketConnectionEx(ctx context.Context, conn N.Pac
 		// epoch 要在查用户之前取，见 userSessions 的竞态说明。
 		epoch := a.sessions.epoch()
 		_, user, ok := a.userFromContext(ctx)
-		if admitErr := admissionError("hysteria2", ok, ok && a.online.enter(user, source.AddrString())); admitErr != nil {
+		if admitErr := base.AdmissionError("hysteria2", ok, ok && a.online.enter(user, source.AddrString())); admitErr != nil {
 			a.connErr.addr(StageSession, source.UDPAddr(), admitErr)
 			return
 		}

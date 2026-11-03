@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"io"
 	"net"
 	"net/http"
@@ -482,7 +483,7 @@ func (a *trojanAdapter) serveConn(ctx context.Context, conn net.Conn, realitySes
 	defer sess.close()
 	ip := remoteIP(conn.RemoteAddr())
 	if !a.online.enter(user, ip) {
-		return deviceLimitError("trojan")
+		return base.DeviceLimitError("trojan")
 	}
 	defer a.online.leave(user, ip)
 	if destination.Command == trojanCommandUDP {
@@ -518,7 +519,7 @@ func readTrojanRequest(conn io.Reader, lookup func(string) (core.User, bool)) (c
 	}
 	user, ok := lookup(string(proof[:56]))
 	if !ok {
-		return core.User{}, destination, markConnError(connErrAuth, errTrojanUserRejected)
+		return core.User{}, destination, base.MarkConnError(base.ConnErrAuth, errTrojanUserRejected)
 	}
 	if recorder, ok := conn.(*trojanPreAuthRecorder); ok {
 		recorder.authenticated()

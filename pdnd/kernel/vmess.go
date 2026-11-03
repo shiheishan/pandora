@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"io"
 	"net"
 	"net/http"
@@ -505,7 +506,7 @@ func (a *vmessAdapter) serveConn(ctx context.Context, conn net.Conn) error {
 	}
 	// 重放检查放在清读截止时间之前：重放的请求头与认证失败一样读到对端关。
 	if !a.acceptAuthID(bodyState.authID) {
-		return drainAfterReport{markReplay(fmt.Errorf("vmess replayed request"))}
+		return drainAfterReport{base.MarkReplay(fmt.Errorf("vmess replayed request"))}
 	}
 	_ = conn.SetReadDeadline(time.Time{})
 	sess := a.sessions.open(user, epoch, conn)
@@ -515,7 +516,7 @@ func (a *vmessAdapter) serveConn(ctx context.Context, conn net.Conn) error {
 	defer sess.close()
 	ip := remoteIP(conn.RemoteAddr())
 	if !a.online.enter(user, ip) {
-		return deviceLimitError("vmess")
+		return base.DeviceLimitError("vmess")
 	}
 	defer a.online.leave(user, ip)
 	if bodyState.command == vmessUDP {

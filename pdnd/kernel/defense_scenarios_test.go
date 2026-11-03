@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"io"
 	"net"
 	"net/http"
@@ -317,7 +318,7 @@ func TestDefenseReplayScenarioThroughSSAdapter(t *testing.T) {
 
 // 防回归：普通认证失败不能被当成重放。
 func TestDefensePlainAuthFailureIsNotReplay(t *testing.T) {
-	err := markConnError(connErrAuth, fmt.Errorf("replay protection mentioned in text only"))
+	err := base.MarkConnError(base.ConnErrAuth, fmt.Errorf("replay protection mentioned in text only"))
 	if got := scenarioFor(ConnError{Stage: StageSession, Err: err}); got != ScenarioAuthFail {
 		t.Fatalf("文本里带 replay 的普通认证失败应是 auth_fail，实际 %s", got)
 	}

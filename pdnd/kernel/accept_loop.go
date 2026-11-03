@@ -159,7 +159,7 @@ func recoverConnPanic(conn io.Closer) {
 	if conn != nil {
 		_ = conn.Close()
 	}
-	// 日志不带对端地址：用户 IP 不落盘（见 maskRemoteAddr 的口径），panic 现场
+	// 日志不带对端地址：用户 IP 不落盘（见 base.MaskRemoteAddr 的口径），panic 现场
 	// 定位靠调用栈就够。
 	slog.Error("连接处理发生 panic，已断开该连接", "panic", r, "累计", connHandlerPanics.Load(),
 		"stack", string(debug.Stack()))

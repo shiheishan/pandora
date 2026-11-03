@@ -3,6 +3,7 @@ package kernel
 import (
 	"crypto/ed25519"
 	"errors"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"net"
 	"net/netip"
 	"sync/atomic"
@@ -458,7 +459,7 @@ func TestNeverBlockedAddressKinds(t *testing.T) {
 		t.Error("普通公网地址不是 never-block")
 	}
 	// 取对端地址：4in6 还原成 v4
-	if a, ok := remoteAddr(tcpConn("::ffff:203.0.113.9")); !ok || !a.Is4() || a.String() != "203.0.113.9" {
+	if a, ok := base.RemoteAddr(tcpConn("::ffff:203.0.113.9")); !ok || !a.Is4() || a.String() != "203.0.113.9" {
 		t.Errorf("应还原成 v4：%v %v", a, ok)
 	}
 }

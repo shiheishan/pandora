@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"io"
 	"os"
 	"path/filepath"
@@ -21,10 +22,10 @@ func TestScenarioFor(t *testing.T) {
 		ev   ConnError
 		want Scenario
 	}{
-		{"auth", ConnError{Stage: StageSession, Err: markConnError(connErrAuth, errors.New("trojan user proof rejected"))}, ScenarioAuthFail},
-		{"replay", ConnError{Stage: StageSession, Err: markReplay(errors.New("vmess: replayed auth id"))}, ScenarioReplayHit},
-		{"limit", ConnError{Stage: StageSession, Err: deviceLimitError("vless")}, ScenarioNone},
-		{"upstream", ConnError{Stage: StageSession, Err: markConnError(connErrUpstream, errors.New("dial"))}, ScenarioNone},
+		{"auth", ConnError{Stage: StageSession, Err: base.MarkConnError(base.ConnErrAuth, errors.New("trojan user proof rejected"))}, ScenarioAuthFail},
+		{"replay", ConnError{Stage: StageSession, Err: base.MarkReplay(errors.New("vmess: replayed auth id"))}, ScenarioReplayHit},
+		{"limit", ConnError{Stage: StageSession, Err: base.DeviceLimitError("vless")}, ScenarioNone},
+		{"upstream", ConnError{Stage: StageSession, Err: base.MarkConnError(base.ConnErrUpstream, errors.New("dial"))}, ScenarioNone},
 		{"tls garbage", ConnError{Stage: StageTLSHandshake, Err: hello}, ScenarioTLSGarbage},
 		{"handshake timeout", ConnError{Stage: StageTLSHandshake, Err: os.ErrDeadlineExceeded}, ScenarioSlowHandshake},
 		{"handshake reset", ConnError{Stage: StageTLSHandshake, Err: syscall.ECONNRESET}, ScenarioHandshakeReset},
@@ -51,9 +52,9 @@ func TestScenarioFor(t *testing.T) {
 // 漏斗：适配器上报的失败（即使没挂观测钩子）会变成信号。
 func TestConnErrorFunnelEmitsSignals(t *testing.T) {
 	g, _ := newTestGuard(t)
-	reportAdapterConnErrorAddr(nil, "in-a", "trojan", StageSession, tcpAddr("198.51.100.90"), markConnError(connErrAuth, errors.New("bad")))
+	reportAdapterConnErrorAddr(nil, "in-a", "trojan", StageSession, tcpAddr("198.51.100.90"), base.MarkConnError(base.ConnErrAuth, errors.New("bad")))
 	reportAdapterConnErrorAddr(nil, "in-a", "trojan", StageSession, tcpAddr("198.51.100.90"), io.EOF)
-	reportAdapterConnErrorAddr(nil, "in-a", "trojan", StageSession, tcpAddr("198.51.100.90"), deviceLimitError("trojan"))
+	reportAdapterConnErrorAddr(nil, "in-a", "trojan", StageSession, tcpAddr("198.51.100.90"), base.DeviceLimitError("trojan"))
 	e := entryOf(g, "198.51.100.90")
 	if e == nil || e.score != scenarioWeights[ScenarioAuthFail] {
 		t.Fatalf("只有认证失败应计分，条目 %+v", e)

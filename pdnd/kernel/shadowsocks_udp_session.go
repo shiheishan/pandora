@@ -11,6 +11,7 @@ package kernel
 
 import (
 	"context"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"net"
 	"net/netip"
 	"sync"
@@ -120,7 +121,7 @@ func (h *ssUDPHub) getOrOpenUDPSession(key ssUDPKey, client netip.AddrPort, user
 	ip := client.Addr().String()
 	if !h.udpOnline.enter(coreUser, ip) {
 		h.udpQuota.release(user.ID)
-		return nil, deviceLimitError(h.udpProto)
+		return nil, base.DeviceLimitError(h.udpProto)
 	}
 	ctx, cancel := context.WithCancel(h.udpCtx)
 	s := &ssUDPSession{

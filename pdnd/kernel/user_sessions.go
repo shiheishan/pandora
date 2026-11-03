@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"errors"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"io"
 	"net"
 	"sync"
@@ -65,7 +66,7 @@ type userSession struct {
 }
 
 // errSessionRevoked：认证之后、登记之前，这个用户被移出了名单。
-var errSessionRevoked = markConnError(connErrAuth, errors.New("用户已被移出名单"))
+var errSessionRevoked = base.MarkConnError(base.ConnErrAuth, errors.New("用户已被移出名单"))
 
 // revokedKeep 是撤销记号的保留时长：只用来挡「认证中」的连接，握手有 10 秒级
 // 的截止时间，留 2 分钟足够。

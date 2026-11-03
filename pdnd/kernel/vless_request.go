@@ -3,6 +3,7 @@ package kernel
 import (
 	"encoding/binary"
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"io"
 	"net/netip"
 
@@ -18,7 +19,7 @@ func readVLESSRequest(conn io.Reader, lookup func(string) (core.User, bool)) (co
 		return core.User{}, out, fmt.Errorf("vless version 无效: %w", err)
 	}
 	if version[0] != vlessVersion {
-		return core.User{}, out, markConnError(connErrProtocol, errVLESSVersionRejected)
+		return core.User{}, out, base.MarkConnError(base.ConnErrProtocol, errVLESSVersionRejected)
 	}
 	var id [16]byte
 	if _, err := io.ReadFull(conn, id[:]); err != nil {
@@ -26,7 +27,7 @@ func readVLESSRequest(conn io.Reader, lookup func(string) (core.User, bool)) (co
 	}
 	user, ok := lookup(uuid.UUID(id).String())
 	if !ok {
-		return core.User{}, out, markConnError(connErrAuth, errVLESSUserRejected)
+		return core.User{}, out, base.MarkConnError(base.ConnErrAuth, errVLESSUserRejected)
 	}
 	if recorder, ok := conn.(*vlessPreAuthRecorder); ok {
 		recorder.authenticated()

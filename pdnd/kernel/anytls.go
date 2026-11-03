@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"io"
 	"net"
 	"strings"
@@ -444,12 +445,12 @@ func (a *anyTLSAdapter) NewConnectionEx(ctx context.Context, conn net.Conn, sour
 		epoch := a.sessions.epoch()
 		name, ok := auth.UserFromContext[string](ctx)
 		if !ok {
-			a.connErr.addr(StageSession, remote, markConnError(connErrAuth, fmt.Errorf("anytls stream has no authenticated user")))
+			a.connErr.addr(StageSession, remote, base.MarkConnError(base.ConnErrAuth, fmt.Errorf("anytls stream has no authenticated user")))
 			return
 		}
 		user, ok := a.lookupUser(name)
 		if !ok {
-			a.connErr.addr(StageSession, remote, markConnError(connErrAuth, fmt.Errorf("anytls user is no longer active")))
+			a.connErr.addr(StageSession, remote, base.MarkConnError(base.ConnErrAuth, fmt.Errorf("anytls user is no longer active")))
 			return
 		}
 		// 登记子流与它所在的外层会话：用户被移出名单时整条 AnyTLS 会话断开。
@@ -460,7 +461,7 @@ func (a *anyTLSAdapter) NewConnectionEx(ctx context.Context, conn net.Conn, sour
 		}
 		defer sess.close()
 		if !a.online.enter(user, source.AddrString()) {
-			a.connErr.addr(StageSession, remote, deviceLimitError("anytls"))
+			a.connErr.addr(StageSession, remote, base.DeviceLimitError("anytls"))
 			return
 		}
 		defer a.online.leave(user, source.AddrString())

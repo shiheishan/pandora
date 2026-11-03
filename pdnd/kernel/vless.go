@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"io"
 	"net"
 	"net/http"
@@ -635,7 +636,7 @@ func (a *vlessAdapter) serveConnSession(ctx context.Context, conn net.Conn, real
 	defer sess.close()
 	ip := remoteIP(conn.RemoteAddr())
 	if !a.online.enter(user, ip) {
-		return deviceLimitError("vless")
+		return base.DeviceLimitError("vless")
 	}
 	defer a.online.leave(user, ip)
 	if _, err := conn.Write([]byte{vlessVersion, 0}); err != nil {

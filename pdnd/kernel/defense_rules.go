@@ -13,6 +13,7 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -199,7 +200,7 @@ func denyBySourceRules(conn net.Conn) (deny bool) {
 			deny = false
 		}
 	}()
-	addr, ok := remoteAddr(conn)
+	addr, ok := base.RemoteAddr(conn)
 	if !ok {
 		return false
 	}

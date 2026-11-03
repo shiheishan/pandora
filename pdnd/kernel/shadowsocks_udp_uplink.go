@@ -3,6 +3,7 @@ package kernel
 import (
 	"context"
 	"errors"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"net"
 	"net/netip"
 	"time"
@@ -118,7 +119,7 @@ func (h *ssUDPHub) forwardUDP(s *ssUDPSession, dest vlessDestination, payload []
 			return nil // 会话已在收尾（devDone），不是设备超限
 		}
 		s.cancel()
-		return deviceLimitError(h.udpProto)
+		return base.DeviceLimitError(h.udpProto)
 	}
 	if !s.ready.Load() && s.enqueuePending(dest, payload) {
 		return nil

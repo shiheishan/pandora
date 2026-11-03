@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/base"
 	"log/slog"
 	"net"
 	"strings"
@@ -82,9 +83,9 @@ func (a *mieruAdapter) OnlineIPs() map[int64][]string                { return a.
 func markMieruConnError(err error) error {
 	switch {
 	case errors.Is(err, mieru.ErrUserRevoked):
-		return markConnError(connErrAuth, err)
+		return base.MarkConnError(base.ConnErrAuth, err)
 	case errors.Is(err, mieru.ErrDeviceLimit):
-		return markConnError(connErrLimit, err)
+		return base.MarkConnError(base.ConnErrLimit, err)
 	}
 	return err
 }
