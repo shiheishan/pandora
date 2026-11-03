@@ -54,3 +54,4 @@ func writeHTTPUpgradeResponse(rw *bufio.ReadWriter) error {
 	}
 	return rw.Flush()
 }
+func (c *hijackedNetConn) CloseWrite() error { return closeWriteOf(c.Conn) }

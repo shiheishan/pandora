@@ -44,11 +44,6 @@ type proxyAdapter struct {
 	wg       sync.WaitGroup
 }
 
-type proxyUser struct {
-	user     core.User
-	password string
-}
-
 func newSOCKSAdapter(spec InboundSpec) (Adapter, error) {
 	return newProxyAdapter("socks", spec)
 }
@@ -640,3 +635,4 @@ func (a *proxyAdapter) stopAccepting() { closeListener(&a.mu, &a.listener) }
 func (a *proxyAdapter) usersBeforeStart() {}
 
 func (a *proxyAdapter) userSessionTable() *userSessions { return &a.sessions }
+func (c *bufferedNetConn) CloseWrite() error            { return closeWriteOf(c.Conn) }

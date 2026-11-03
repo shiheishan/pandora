@@ -12,6 +12,10 @@ paths:
 
 - 适配器契约类型（`InboundSpec`、`DataPlane`、`AdapterHooks`、`ConnError`、`Adapter`、`AdapterFactory`、Stage 常量）与连接错误的分类、脱敏、对端地址处理（`MarkConnError`、`ClassifyConnError`、`MarkReplay`、`MaskRemoteAddr`、`SanitizeConnErrorReason` 等）定义在 `kernel/base`，kernel 包用类型别名重新导出契约类型。base 不得 import kernel 或任何协议、传输；往里加东西只加纯类型和纯函数。批 3 往下拆的方向：防御、用户会话、传输逐个搬到 base 之上，协议再迁出（见 `docs/pdnd-optimization.md`）。
 
+## 分层守卫
+
+- `kernel/layering_test.go` 的 `TestKernelLayering` 钉住同包文件之间的依赖方向：底座（其余文件）← 传输（xhttp、grpc_stream、h2_transport、mkcp_transport、reality、websocket_netconn、httpupgrade_netconn、native_transport_server）← 协议（anytls、hysteria2、tuic、juicity、mieru、naive、shadowsocks、shadowtls、trojan、vless、vmess、proxy）。底座不得引用传输或协议的顶层声明，传输不得引用协议，协议之间互不引用（唯一例外 shadowtls→shadowsocks）；`adapter_registry.go` 是装配根，不受限。新增协议或传输文件前缀要同步加进测试里的两张表。几个协议共用的东西放底座文件（如 `dest_addr.go`、`user_password.go`、`datagram_*`、`quic_common.go`），不要放进某个协议文件让别的协议去引用。防御层（`defense_*`、`source_guard.go`）留在 kernel 包内（2026-11-03 定，用户选：它不依赖任何协议或传输，搬成独立包要连带改二十多个集成测试），方向由本测试守着。
+
 ## 接客骨架
 
 - TCP 类入站的 accept 循环一律走 `accept_loop.go` 的 `runAcceptLoop`（RealityListener 也是）。传进去的 handle 必须立刻返回：循环里只登记连接、起 goroutine，TLS / REALITY 握手一律放在连接自己的 goroutine 里。否则一条只连不说话的连接能让整个入站在握手超时内接不进新连接（`accept_silent_test.go`）。
