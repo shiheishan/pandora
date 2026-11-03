@@ -98,11 +98,11 @@ func TestCheckPriorityAndModes(t *testing.T) {
 		{"正常请求放行", ScopeSubscription, "8.8.8.8", "clash.meta", "tok-a-aaaaaaaa", false, ""},
 	}
 	for _, c := range cases {
-		if got := enforce.Check(ctx, c.scope, c.ip, c.ua, c.token); got != c.blocked {
+		if got := enforce.blockedCheck(ctx, c.scope, c.ip, c.ua, c.token); got != c.blocked {
 			t.Fatalf("拦截模式 %s：应为 %v", c.name, c.blocked)
 		}
 		// 监控模式从不拦
-		if monitor.Check(ctx, c.scope, c.ip, c.ua, c.token) {
+		if monitor.blockedCheck(ctx, c.scope, c.ip, c.ua, c.token) {
 			t.Fatalf("监控模式 %s：不该拦", c.name)
 		}
 	}
@@ -145,16 +145,16 @@ func (f fakeLimiter) Allow(context.Context, ratelimit.Rule, string) error {
 
 func TestCheckRateByIP(t *testing.T) {
 	ctx := context.Background()
-	if newTestService(ModeEnforce, 0, fakeLimiter{deny: true}).Check(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
+	if newTestService(ModeEnforce, 0, fakeLimiter{deny: true}).blockedCheck(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
 		t.Fatal("上限为 0 表示不额外限流")
 	}
-	if !newTestService(ModeEnforce, 30, fakeLimiter{deny: true}).Check(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
+	if !newTestService(ModeEnforce, 30, fakeLimiter{deny: true}).blockedCheck(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
 		t.Fatal("超限的来源 IP 应被拦")
 	}
-	if newTestService(ModeEnforce, 30, fakeLimiter{}).Check(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
+	if newTestService(ModeEnforce, 30, fakeLimiter{}).blockedCheck(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
 		t.Fatal("没超限不该拦")
 	}
-	if newTestService(ModeEnforce, 30, fakeLimiter{deny: true}).Check(ctx, ScopeSite, "1.1.1.1", "clash", "") {
+	if newTestService(ModeEnforce, 30, fakeLimiter{deny: true}).blockedCheck(ctx, ScopeSite, "1.1.1.1", "clash", "") {
 		t.Fatal("额外限流只管订阅")
 	}
 }
@@ -174,26 +174,26 @@ func TestCheckByNetworkClass(t *testing.T) {
 		return s
 	}
 	dc := ipintel.Class{Kind: ipintel.KindDatacenter, Confidence: ipintel.ConfHigh, ASName: "EXAMPLE-CLOUD"}
-	if !mk(ModeEnforce, true, false, dc).Check(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
+	if !mk(ModeEnforce, true, false, dc).blockedCheck(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
 		t.Fatal("开着机房开关、高把握的机房来源应被拦")
 	}
-	if mk(ModeEnforce, false, true, dc).Check(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
+	if mk(ModeEnforce, false, true, dc).blockedCheck(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
 		t.Fatal("机房开关关着不该拦")
 	}
-	if mk(ModeEnforce, true, false, ipintel.Class{Kind: ipintel.KindDatacenter, Confidence: ipintel.ConfMedium}).Check(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
+	if mk(ModeEnforce, true, false, ipintel.Class{Kind: ipintel.KindDatacenter, Confidence: ipintel.ConfMedium}).blockedCheck(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
 		t.Fatal("中把握的分类不动")
 	}
-	if mk(ModeEnforce, true, true, ipintel.Class{Kind: ipintel.KindISP, Confidence: ipintel.ConfHigh}).Check(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
+	if mk(ModeEnforce, true, true, ipintel.Class{Kind: ipintel.KindISP, Confidence: ipintel.ConfHigh}).blockedCheck(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
 		t.Fatal("住宅宽带不该拦")
 	}
-	if !mk(ModeEnforce, false, true, ipintel.Class{Kind: ipintel.KindScanner, Confidence: ipintel.ConfHigh}).Check(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
+	if !mk(ModeEnforce, false, true, ipintel.Class{Kind: ipintel.KindScanner, Confidence: ipintel.ConfHigh}).blockedCheck(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
 		t.Fatal("开着扫描器开关应拦扫描器")
 	}
-	if mk(ModeEnforce, true, true, dc).Check(ctx, ScopeSite, "1.1.1.1", "clash", "") {
+	if mk(ModeEnforce, true, true, dc).blockedCheck(ctx, ScopeSite, "1.1.1.1", "clash", "") {
 		t.Fatal("按来源网络只管订阅")
 	}
 	mon := mk(ModeMonitor, true, false, dc)
-	if mon.Check(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
+	if mon.blockedCheck(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
 		t.Fatal("监控模式只记录")
 	}
 	ev := <-mon.events
@@ -204,7 +204,12 @@ func TestCheckByNetworkClass(t *testing.T) {
 	allow := New(nil, nil, nil)
 	allow.snap.Store(buildSnapshot(model.Settings{Mode: ModeEnforce, BlockDatacenter: true}, []model.Rule{rule(KindIP, ActionAllow, ScopeAll, "1.1.1.1")}))
 	allow.UseIPClass(fakeClass{dc})
-	if allow.Check(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
+	if allow.blockedCheck(ctx, ScopeSubscription, "1.1.1.1", "clash", "tok-a-aaaaaaaa") {
 		t.Fatal("IP 白名单应压过机房判定")
 	}
+}
+
+// blockedCheck 把判定结果折成「是否被拦」，旧用例沿用。
+func (s *Service) blockedCheck(ctx context.Context, scope, ip, ua, token string) bool {
+	return s.Check(ctx, scope, ip, ua, token) == DecisionBlock
 }

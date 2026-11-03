@@ -89,14 +89,7 @@ func (r *Repo) GetSettings(ctx context.Context) (model.Settings, error) {
 
 // SaveSettings 写唯一一行设置。
 func (r *Repo) SaveSettings(ctx context.Context, s model.Settings) error {
-	res := r.d.Conn(ctx).Model(&model.Settings{}).Where("id = 1").Updates(map[string]any{
-		"mode":              s.Mode,
-		"sub_ip_per_minute": s.SubIPPerMinute,
-		"block_datacenter":  s.BlockDatacenter,
-		"block_scanner":     s.BlockScanner,
-		"updated_by":        s.UpdatedBy,
-		"updated_at":        time.Now(),
-	})
+	res := r.d.Conn(ctx).Model(&model.Settings{}).Where("id = 1").Updates(settingsUpdates(s))
 	if res.Error != nil {
 		return res.Error
 	}
@@ -167,4 +160,24 @@ func (r *Repo) PurgeEvents(ctx context.Context, before time.Time, limit int) (in
 func (r *Repo) PurgeHourly(ctx context.Context, before time.Time) (int64, error) {
 	res := r.d.Conn(ctx).Where("hour < ?", before).Delete(&model.Hourly{})
 	return res.RowsAffected, res.Error
+}
+
+// settingsUpdates 是设置行要写的全部列；repo_test.go 核对它覆盖了 model.Settings 的每一列，加列漏写这里会让测试失败。
+func settingsUpdates(s model.Settings) map[string]any {
+	return map[string]any{
+		"mode":                  s.Mode,
+		"sub_ip_per_minute":     s.SubIPPerMinute,
+		"block_datacenter":      s.BlockDatacenter,
+		"block_scanner":         s.BlockScanner,
+		"score_observe":         s.ScoreObserve,
+		"score_honeypot":        s.ScoreHoneypot,
+		"score_block":           s.ScoreBlock,
+		"site_ip_per_minute":    s.SiteIPPerMinute,
+		"site_block_datacenter": s.SiteBlockDatacenter,
+		"site_block_scanner":    s.SiteBlockScanner,
+		"alert_hits_per_hour":   s.AlertHitsPerHour,
+		"alert_leak_ips":        s.AlertLeakIPs,
+		"updated_by":            s.UpdatedBy,
+		"updated_at":            time.Now(),
+	}
 }

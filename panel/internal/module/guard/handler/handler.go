@@ -26,6 +26,7 @@ type Service interface {
 	DeleteRule(ctx context.Context, id uuid.UUID) error
 	ListEvents(ctx context.Context, f service.EventFilter) ([]service.Event, int64, error)
 	Overview(ctx context.Context, hours int) (service.Overview, error)
+	Analyze(ctx context.Context, days int) (service.Analysis, error)
 }
 
 var _ Service = (*service.Service)(nil)
@@ -51,24 +52,41 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/guard/rules", k.RequireAuth, k.RecentReauth, h.addRules)
 	v1.DELETE("/guard/rules/:id", k.RequireAuth, k.RecentReauth, h.deleteRule)
 	v1.GET("/guard/events", k.RequireAuth, h.listEvents)
+	v1.GET("/guard/ip-analysis", k.RequireAuth, h.ipAnalysis)
 }
 
 // RegisterPublic 没有门户路由。
 func (h *Handler) RegisterPublic(*gin.RouterGroup, route.Kit) {}
 
 type settingsDTO struct {
-	Mode            string    `json:"mode"`
-	SubIPPerMinute  int       `json:"sub_ip_per_minute"`
-	BlockDatacenter bool      `json:"block_datacenter"`
-	BlockScanner    bool      `json:"block_scanner"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	Mode                string    `json:"mode"`
+	SubIPPerMinute      int       `json:"sub_ip_per_minute"`
+	BlockDatacenter     bool      `json:"block_datacenter"`
+	BlockScanner        bool      `json:"block_scanner"`
+	ScoreObserve        int       `json:"score_observe"`
+	ScoreHoneypot       int       `json:"score_honeypot"`
+	ScoreBlock          int       `json:"score_block"`
+	SiteIPPerMinute     int       `json:"site_ip_per_minute"`
+	SiteBlockDatacenter bool      `json:"site_block_datacenter"`
+	SiteBlockScanner    bool      `json:"site_block_scanner"`
+	AlertHitsPerHour    int       `json:"alert_hits_per_hour"`
+	AlertLeakIPs        int       `json:"alert_leak_ips"`
+	UpdatedAt           time.Time `json:"updated_at"`
 }
 
 type settingsRequest struct {
-	Mode            string `json:"mode"`
-	SubIPPerMinute  int    `json:"sub_ip_per_minute"`
-	BlockDatacenter bool   `json:"block_datacenter"`
-	BlockScanner    bool   `json:"block_scanner"`
+	Mode                string `json:"mode"`
+	SubIPPerMinute      int    `json:"sub_ip_per_minute"`
+	BlockDatacenter     bool   `json:"block_datacenter"`
+	BlockScanner        bool   `json:"block_scanner"`
+	ScoreObserve        int    `json:"score_observe"`
+	ScoreHoneypot       int    `json:"score_honeypot"`
+	ScoreBlock          int    `json:"score_block"`
+	SiteIPPerMinute     int    `json:"site_ip_per_minute"`
+	SiteBlockDatacenter bool   `json:"site_block_datacenter"`
+	SiteBlockScanner    bool   `json:"site_block_scanner"`
+	AlertHitsPerHour    int    `json:"alert_hits_per_hour"`
+	AlertLeakIPs        int    `json:"alert_leak_ips"`
 }
 
 func (h *Handler) getSettings(c *gin.Context) {
@@ -86,7 +104,12 @@ func (h *Handler) putSettings(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	st, err := h.svc.SaveSettings(c.Request.Context(), service.Settings{Mode: req.Mode, SubIPPerMinute: req.SubIPPerMinute, BlockDatacenter: req.BlockDatacenter, BlockScanner: req.BlockScanner})
+	st, err := h.svc.SaveSettings(c.Request.Context(), service.Settings{
+		Mode: req.Mode, SubIPPerMinute: req.SubIPPerMinute, BlockDatacenter: req.BlockDatacenter, BlockScanner: req.BlockScanner,
+		ScoreObserve: req.ScoreObserve, ScoreHoneypot: req.ScoreHoneypot, ScoreBlock: req.ScoreBlock,
+		SiteIPPerMinute: req.SiteIPPerMinute, SiteBlockDatacenter: req.SiteBlockDatacenter, SiteBlockScanner: req.SiteBlockScanner,
+		AlertHitsPerHour: req.AlertHitsPerHour, AlertLeakIPs: req.AlertLeakIPs,
+	})
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -215,16 +238,22 @@ func (h *Handler) listEvents(c *gin.Context) {
 }
 
 type totalsDTO struct {
-	Pass       int64 `json:"pass"`
-	WouldBlock int64 `json:"would_block"`
-	Blocked    int64 `json:"blocked"`
+	Pass          int64 `json:"pass"`
+	WouldBlock    int64 `json:"would_block"`
+	Blocked       int64 `json:"blocked"`
+	Observe       int64 `json:"observe"`
+	WouldHoneypot int64 `json:"would_honeypot"`
+	Honeypot      int64 `json:"honeypot"`
 }
 
 type trendDTO struct {
-	Hour       time.Time `json:"hour"`
-	Pass       int64     `json:"pass"`
-	WouldBlock int64     `json:"would_block"`
-	Blocked    int64     `json:"blocked"`
+	Hour          time.Time `json:"hour"`
+	Pass          int64     `json:"pass"`
+	WouldBlock    int64     `json:"would_block"`
+	Blocked       int64     `json:"blocked"`
+	Observe       int64     `json:"observe"`
+	WouldHoneypot int64     `json:"would_honeypot"`
+	Honeypot      int64     `json:"honeypot"`
 }
 
 type scopeStatsDTO struct {
@@ -263,4 +292,51 @@ func (h *Handler) overview(c *gin.Context) {
 		out.Scope[name] = d
 	}
 	httpx.OK(c, out)
+}
+
+type bucketDTO struct {
+	Key     string `json:"key"`
+	Name    string `json:"name"`
+	IPs     int    `json:"ips"`
+	Fetches int    `json:"fetches"`
+}
+
+type analysisDTO struct {
+	Days      int         `json:"days"`
+	IPs       int         `json:"ips"`
+	Fetches   int         `json:"fetches"`
+	Truncated bool        `json:"truncated"`
+	Kinds     []bucketDTO `json:"kinds"`
+	Regions   []bucketDTO `json:"regions"`
+	TopASNs   []bucketDTO `json:"top_asns"`
+	Countries []bucketDTO `json:"countries"`
+}
+
+func bucketsFrom(in []service.Bucket) []bucketDTO {
+	out := make([]bucketDTO, 0, len(in))
+	for _, b := range in {
+		out = append(out, bucketDTO(b))
+	}
+	return out
+}
+
+func (h *Handler) ipAnalysis(c *gin.Context) {
+	days := 7
+	if raw := c.Query("days"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			httpx.Fail(c, errs.Invalid(map[string]string{"days": "格式不正确"}))
+			return
+		}
+		days = v
+	}
+	a, err := h.svc.Analyze(c.Request.Context(), days)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, analysisDTO{
+		Days: a.Days, IPs: a.IPs, Fetches: a.Fetches, Truncated: a.Truncated,
+		Kinds: bucketsFrom(a.Kinds), Regions: bucketsFrom(a.Regions), TopASNs: bucketsFrom(a.TopASNs), Countries: bucketsFrom(a.Countries),
+	})
 }

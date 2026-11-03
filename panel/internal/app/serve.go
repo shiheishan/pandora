@@ -17,6 +17,7 @@ import (
 	contenth "github.com/aegispanel/aegis/internal/module/content/handler"
 	giftcardh "github.com/aegispanel/aegis/internal/module/giftcard/handler"
 	guardh "github.com/aegispanel/aegis/internal/module/guard/handler"
+	guardsvc "github.com/aegispanel/aegis/internal/module/guard/service"
 	idemh "github.com/aegispanel/aegis/internal/module/idempotency/handler"
 	identityh "github.com/aegispanel/aegis/internal/module/identity/handler"
 	ledgerh "github.com/aegispanel/aegis/internal/module/ledger/handler"
@@ -38,6 +39,7 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/metrics"
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
 	"github.com/aegispanel/aegis/internal/pkg/redisx"
+	"github.com/aegispanel/aegis/internal/pkg/reqmeta"
 	"github.com/aegispanel/aegis/internal/pkg/route"
 	"github.com/aegispanel/aegis/internal/pkg/webapp"
 	"github.com/aegispanel/aegis/web"
@@ -233,6 +235,7 @@ func newEngines(r *runtime, svc *services, hub *realtime.Hub, httpm *metrics.HTT
 		RecentReauth: authH.RecentReauth(),
 		Idempotency:  idemH.Middleware,
 		Switch:       settingsH.Switch,
+		Guard:        siteGuard(svc.guard),
 	}
 	subH := subh.New(svc.sub, svc.limiter, r.cfg.RateLimit.IPPerMin)
 	subH.UseGuard(svc.guard)
@@ -378,4 +381,18 @@ func startPprofServer(addr string) *http.Server {
 	mux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
 	mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
 	return &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+}
+
+// siteGuard 是防御中心对网站入口的判定：命中且处于拦截模式时回统一的「操作太频繁」，不说明是哪条规则；监控模式只记录、照常放行。
+func siteGuard(g *guardsvc.Service) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		ctx := c.Request.Context()
+		meta := reqmeta.From(ctx)
+		if g.Check(ctx, guardsvc.ScopeSite, meta.IP, meta.UserAgent, "") != guardsvc.DecisionPass {
+			httpx.Fail(c, errs.Newf(errs.RateLimited, "操作太频繁，请稍后再试"))
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
 }

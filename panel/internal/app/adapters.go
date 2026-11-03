@@ -9,6 +9,7 @@ import (
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
 	commissionsvc "github.com/aegispanel/aegis/internal/module/commission/service"
 	contentsvc "github.com/aegispanel/aegis/internal/module/content/service"
+	guardsvc "github.com/aegispanel/aegis/internal/module/guard/service"
 	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
 	ledgersvc "github.com/aegispanel/aegis/internal/module/ledger/service"
 	nodesvc "github.com/aegispanel/aegis/internal/module/node/service"
@@ -416,6 +417,32 @@ func (a opsDefenseAdapter) UserDefense(ctx context.Context, ips []string) (ident
 			}
 		}
 		out.Sources = append(out.Sources, row)
+	}
+	return out, nil
+}
+
+// guardAlerts 让防御中心的告警经 notify 往管理员群组排提醒（群组没配时 notify 什么都不写、返回 false）。
+type guardAlerts struct{ n *notifysvc.Service }
+
+// NotifyAdminsDefense 转给 notify；两边的字段一一对应。
+func (a guardAlerts) NotifyAdminsDefense(ctx context.Context, d guardsvc.Alert) (bool, error) {
+	return a.n.NotifyAdminsDefense(ctx, notifysvc.DefenseAlert{Key: d.Key, Title: d.Title, Server: d.Server, Detail: d.Detail, Advice: d.Advice})
+}
+
+// guardFetches 把订阅拉取日志按来源 IP 聚合的头部交给防御中心做归属分析（经 subscription 现成的溯源读）。
+type guardFetches struct{ s *subsvc.Service }
+
+// FetchIPs 取时间窗内拉取次数最多的 limit 个来源 IP（明文）。
+func (a guardFetches) FetchIPs(ctx context.Context, since time.Time, limit int) ([]guardsvc.FetchIP, error) {
+	set, err := a.s.TraceFetchIPs(ctx, identitysvc.TraceFetchIPQuery{Since: since, Limit: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]guardsvc.FetchIP, 0, len(set.Rows))
+	for _, r := range set.Rows {
+		if r.IP != "" {
+			out = append(out, guardsvc.FetchIP{IP: r.IP, Fetches: r.Fetches})
+		}
 	}
 	return out, nil
 }

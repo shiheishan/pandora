@@ -1,5 +1,5 @@
 import { formatCount } from '../../../core/format'
-import type { GuardMode, GuardRule, RuleAction, RuleKind, RuleScope, ScopeStats } from './schemas'
+import type { GuardBucket, GuardMode, GuardRule, GuardSettings, RuleAction, RuleKind, RuleScope, ScopeStats } from './schemas'
 
 export const MODE_LABEL: Record<GuardMode, string> = { monitor: '只记录，不拦', enforce: '开始拦截' }
 
@@ -14,25 +14,41 @@ export const REASON_LABEL: Record<string, string> = {
   rate_ip: '同一来源 IP 拉得太频繁',
   datacenter_ip: '来源是机房或云厂商',
   scanner_ip: '来源是公开的扫描器',
+  score_observe: '风险分到了观察线',
+  score_honeypot: '风险分到了蜜罐线',
+  score_block: '风险分到了拦截线',
 }
 export const reasonLabel = (r: string): string => REASON_LABEL[r] ?? r
 
-export const VERDICT_LABEL = { would_block: '本应拦', blocked: '已拦' } as const
+export const VERDICT_LABEL = {
+  would_block: '本应拦',
+  blocked: '已拦',
+  observe: '观察',
+  would_honeypot: '本应给假订阅',
+  honeypot: '给了假订阅',
+} as const
+
+export const VERDICT_TONE = { would_block: 'warn', blocked: 'danger', observe: 'neutral', would_honeypot: 'warn', honeypot: 'danger' } as const
 
 /** 名单值怎么显示：令牌只给哈希的前 12 位（名单里存的本来就是哈希，不是令牌） */
 export function ruleValueText(r: Pick<GuardRule, 'kind' | 'value'>): string {
   return r.kind === 'token' ? `${r.value.slice(0, 12)}…` : r.value
 }
 
+/** 命中规则、已处置或本该处置的请求数（观察只记录，不算命中） */
+export function hitCount(t: ScopeStats['totals']): number {
+  return t.would_block + t.blocked + t.would_honeypot + t.honeypot
+}
+
 export interface Rates {
   total: number
-  /** 被拦或本应被拦的占比，0–100，保留一位小数 */
+  /** 命中的占比，0–100，保留一位小数 */
   hitPct: number
 }
 
 export function rates(s: ScopeStats): Rates {
-  const hit = s.totals.would_block + s.totals.blocked
-  const total = s.totals.pass + hit
+  const hit = hitCount(s.totals)
+  const total = s.totals.pass + hit + s.totals.observe
   return { total, hitPct: total === 0 ? 0 : Math.round((hit / total) * 1000) / 10 }
 }
 
@@ -52,7 +68,10 @@ export interface Bar {
 
 /** 趋势柱：每小时一根；最高的那根当 100% */
 export function trendBars(s: ScopeStats): Bar[] {
-  const rows = s.trend.map((p) => ({ hour: p.hour, total: p.pass + p.would_block + p.blocked, hit: p.would_block + p.blocked }))
+  const rows = s.trend.map((p) => {
+    const hit = p.would_block + p.blocked + p.would_honeypot + p.honeypot
+    return { hour: p.hour, total: p.pass + p.observe + hit, hit }
+  })
   const top = rows.reduce((m, r) => Math.max(m, r.total), 0)
   return rows.map((r) => ({
     ...r,
@@ -61,7 +80,7 @@ export function trendBars(s: ScopeStats): Bar[] {
   }))
 }
 
-/** 拦截原因按次数从多到少 */
+/** 命中原因按次数从多到少 */
 export function reasonRows(s: ScopeStats): Array<{ reason: string; label: string; n: number }> {
   return Object.entries(s.reasons)
     .map(([reason, n]) => ({ reason, label: reasonLabel(reason), n }))
@@ -73,17 +92,22 @@ export function countText(n: number): string {
 }
 
 /** 模式横幅：监控模式要一句话讲清「现在不拦、只记」 */
-export function modeBanner(mode: GuardMode, wouldBlock: number): { tone: 'warn' | 'ok'; title: string; body: string } {
+export function modeBanner(mode: GuardMode, wouldAct: number, scope: 'subscription' | 'site'): { tone: 'warn' | 'ok'; title: string; body: string } {
+  const where = scope === 'subscription' ? '订阅' : '网站入口'
   if (mode === 'enforce') {
-    return { tone: 'ok', title: '防御已开启拦截', body: '命中名单的请求会收到和「不存在」一样的页面。拦错了到「名单」里删掉那条或加一条放行。' }
+    return {
+      tone: 'ok',
+      title: `${where}防御已开启拦截`,
+      body: scope === 'subscription' ? '命中的请求会收到和「不存在」一样的页面。拦错了到「名单」里删掉那条或加一条放行。' : '命中的请求会收到「操作太频繁」。拦错了到「名单」里加一条放行，或在「防御设置」里放宽。',
+    }
   }
   return {
     tone: 'warn',
     title: '现在只记录，不拦截',
     body:
-      wouldBlock > 0
-        ? `这段时间有 ${formatCount(wouldBlock)} 次请求本该被拦下。先看「订阅防御」里的事件，确认里面没有付费用户，再到「防御设置」切到拦截。`
-        : '还没有请求命中规则。加好名单后，先观察几天再切到拦截。',
+      wouldAct > 0
+        ? `这段时间有 ${formatCount(wouldAct)} 次${where}请求本该被处置。先看下面的事件，确认里面没有付费用户，再到「防御设置」切到拦截。`
+        : `还没有${where}请求命中规则。加好名单或打开开关后，先观察几天再切到拦截。`,
   }
 }
 
@@ -129,15 +153,126 @@ export function addResultText(r: { added: number; existing: number; invalid: rea
   return { text: parts.join('，'), tone: r.invalid.length > 0 ? 'danger' : 'ok' }
 }
 
+// ---------------------------------------------------------------------------
+// 防御设置表单：数字一律用字符串编辑，校验后再转整数
+// ---------------------------------------------------------------------------
 export interface SettingsForm {
   mode: GuardMode
-  perMinute: string
+  subPerMinute: string
   blockDatacenter: boolean
   blockScanner: boolean
+  scoreObserve: string
+  scoreHoneypot: string
+  scoreBlock: string
+  sitePerMinute: string
+  siteBlockDatacenter: boolean
+  siteBlockScanner: boolean
+  alertHits: string
+  alertLeakIPs: string
+}
+
+export function settingsToForm(s: GuardSettings): SettingsForm {
+  return {
+    mode: s.mode,
+    subPerMinute: String(s.sub_ip_per_minute),
+    blockDatacenter: s.block_datacenter,
+    blockScanner: s.block_scanner,
+    scoreObserve: String(s.score_observe),
+    scoreHoneypot: String(s.score_honeypot),
+    scoreBlock: String(s.score_block),
+    sitePerMinute: String(s.site_ip_per_minute),
+    siteBlockDatacenter: s.site_block_datacenter,
+    siteBlockScanner: s.site_block_scanner,
+    alertHits: String(s.alert_hits_per_hour),
+    alertLeakIPs: String(s.alert_leak_ips),
+  }
+}
+
+const int = (v: string): number | null => {
+  const t = v.trim()
+  return /^\d+$/.test(t) ? Number(t) : null
 }
 
 export function settingsProblems(f: SettingsForm): Record<string, string> {
-  const n = Number(f.perMinute)
-  if (f.perMinute.trim() === '' || !Number.isInteger(n) || n < 0 || n > 100000) return { sub_ip_per_minute: '填 0 到 100000 的整数，0 表示不额外限制' }
-  return {}
+  const out: Record<string, string> = {}
+  const range = (key: string, v: string, max: number, hint: string) => {
+    const n = int(v)
+    if (n === null || n > max) out[key] = hint
+    return n
+  }
+  range('sub_ip_per_minute', f.subPerMinute, 100000, '填 0 到 100000 的整数，0 表示不额外限制')
+  range('site_ip_per_minute', f.sitePerMinute, 100000, '填 0 到 100000 的整数，0 表示不额外限制')
+  const obs = range('score_observe', f.scoreObserve, 1000, '填 0 到 1000，0 表示不启用这一档')
+  const hp = range('score_honeypot', f.scoreHoneypot, 1000, '填 0 到 1000，0 表示不启用这一档')
+  const blk = range('score_block', f.scoreBlock, 1000, '填 0 到 1000，0 表示不启用这一档')
+  range('alert_hits_per_hour', f.alertHits, 10_000_000, '填 0 到 10000000，0 表示不告警')
+  range('alert_leak_ips', f.alertLeakIPs, 1000, '填 0 到 1000，0 表示不告警')
+  if (obs !== null && hp !== null && blk !== null && Object.keys(out).length === 0) {
+    if (obs > 0 && hp > 0 && obs > hp) out.score_honeypot = '观察线不能高于蜜罐线'
+    else if (hp > 0 && blk > 0 && hp > blk) out.score_block = '蜜罐线不能高于拦截线'
+    else if (obs > 0 && blk > 0 && obs > blk) out.score_block = '观察线不能高于拦截线'
+  }
+  return out
+}
+
+export function settingsBody(f: SettingsForm) {
+  return {
+    mode: f.mode,
+    sub_ip_per_minute: Number(f.subPerMinute),
+    block_datacenter: f.blockDatacenter,
+    block_scanner: f.blockScanner,
+    score_observe: Number(f.scoreObserve),
+    score_honeypot: Number(f.scoreHoneypot),
+    score_block: Number(f.scoreBlock),
+    site_ip_per_minute: Number(f.sitePerMinute),
+    site_block_datacenter: f.siteBlockDatacenter,
+    site_block_scanner: f.siteBlockScanner,
+    alert_hits_per_hour: Number(f.alertHits),
+    alert_leak_ips: Number(f.alertLeakIPs),
+  }
+}
+
+/** 表单与已保存的设置是否有差别（保存按钮是否可点） */
+export function settingsDirty(f: SettingsForm, saved: GuardSettings): boolean {
+  const base = settingsToForm(saved)
+  return (Object.keys(base) as Array<keyof SettingsForm>).some((k) => f[k] !== base[k])
+}
+
+// ---------------------------------------------------------------------------
+// IP 归属分析
+// ---------------------------------------------------------------------------
+export const NETWORK_KIND_LABEL: Record<string, string> = {
+  isp: '住宅与固网宽带',
+  mobile: '移动网络',
+  datacenter: '机房与云厂商',
+  education: '教育科研网',
+  scanner: '公开的扫描器',
+  tor: 'Tor 出口',
+  private: '内网与保留地址',
+  unknown: '认不出',
+}
+export const REGION_LABEL: Record<string, string> = { domestic: '中国大陆', overseas: '境外', private: '内网与保留地址', unknown: '认不出' }
+
+export function kindLabel(key: string): string {
+  return NETWORK_KIND_LABEL[key] ?? key
+}
+
+export interface ShareRow {
+  key: string
+  label: string
+  ips: number
+  fetches: number
+  /** 占拉取总次数的百分比，一位小数 */
+  pct: number
+}
+
+/** 汇总行：按拉取次数占比，标签优先用传入的映射，其次桶自带的名字 */
+export function shareRows(buckets: readonly GuardBucket[], total: number, labels: Record<string, string> = {}): ShareRow[] {
+  return buckets.map((b) => ({
+    key: b.key,
+    label: labels[b.key] ?? (b.name ? `${b.name}${/^\d+$/.test(b.key) ? `（AS${b.key}）` : ''}` : b.key),
+    ips: b.ips,
+    fetches: b.fetches,
+    pct: total === 0 ? 0 : Math.round((b.fetches / total) * 1000) / 10,
+  }))
 }

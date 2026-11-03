@@ -20,7 +20,21 @@ interface Rule {
   created_at: string
 }
 
-const settings = { mode: 'monitor' as 'monitor' | 'enforce', sub_ip_per_minute: 0, block_datacenter: true, block_scanner: false, updated_at: new Date(Date.now() - 2 * 86_400_000).toISOString() }
+const settings = {
+  mode: 'monitor' as 'monitor' | 'enforce',
+  sub_ip_per_minute: 0,
+  block_datacenter: true,
+  block_scanner: false,
+  score_observe: 30,
+  score_honeypot: 60,
+  score_block: 90,
+  site_ip_per_minute: 0,
+  site_block_datacenter: false,
+  site_block_scanner: false,
+  alert_hits_per_hour: 0,
+  alert_leak_ips: 8,
+  updated_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+}
 
 const rules: Rule[] = [
   { id: randomUUID(), kind: 'ip', action: 'deny', scope: 'all', value: '203.0.113.0/24', note: '机房段，反复扫订阅', created_at: new Date(Date.now() - 5 * 86_400_000).toISOString() },
@@ -30,7 +44,7 @@ const rules: Rule[] = [
   { id: randomUUID(), kind: 'token', action: 'deny', scope: 'subscription', value: sha('leaked-token-example'), note: '已泄露的链接', created_at: new Date(Date.now() - 86_400_000).toISOString() },
 ]
 
-const REASONS = ['ip_deny', 'ua_deny', 'token_deny', 'rate_ip', 'datacenter_ip'] as const
+const REASONS = ['ip_deny', 'ua_deny', 'token_deny', 'rate_ip', 'datacenter_ip', 'score_honeypot'] as const
 const AS_NAMES = ['EXAMPLE-CLOUD-1', 'EXAMPLE-HOSTING-AS', 'DEMO-IDC-NET']
 const UAS = ['python-requests/2.31.0', 'Go-http-client/1.1', 'curl/8.4.0', 'okhttp/4.12.0']
 const IPS = ['203.0.113.45', '203.0.113.77', '192.0.2.88', '198.51.100.141']
@@ -39,7 +53,7 @@ interface Event {
   id: string
   at: string
   scope: 'subscription' | 'site'
-  verdict: 'would_block' | 'blocked'
+  verdict: 'would_block' | 'blocked' | 'observe' | 'would_honeypot' | 'honeypot'
   reason: string
   ip: string
   user_agent: string
@@ -50,34 +64,49 @@ interface Event {
 const events: Event[] = Array.from({ length: 36 }, (_, i) => ({
   id: randomUUID(),
   at: new Date(Date.now() - (i * 37 + 3) * 60_000).toISOString(),
-  scope: 'subscription' as const,
-  verdict: 'would_block' as const,
+  scope: (i % 6 === 5 ? 'site' : 'subscription') as 'subscription' | 'site',
+  verdict: (REASONS[i % REASONS.length] === 'score_honeypot' ? 'would_honeypot' : 'would_block') as Event['verdict'],
   reason: REASONS[i % REASONS.length]!,
   ip: IPS[i % IPS.length]!,
   user_agent: UAS[i % UAS.length]!,
   token_hash: sha(`tok-${i % 7}`).slice(0, 12),
-  detail: REASONS[i % REASONS.length] === 'datacenter_ip' ? AS_NAMES[i % AS_NAMES.length]! : '',
+  detail: REASONS[i % REASONS.length] === 'datacenter_ip' ? AS_NAMES[i % AS_NAMES.length]! : REASONS[i % REASONS.length] === 'score_honeypot' ? '65 分：ua_script、datacenter' : '',
 }))
 
 function overview(hours: number) {
   const now = Date.now()
   const start = Math.floor(now / HOUR) * HOUR - (hours - 1) * HOUR
-  const sub = { totals: { pass: 0, would_block: 0, blocked: 0 }, trend: [] as unknown[], reasons: {} as Record<string, number> }
+  const zero = () => ({ pass: 0, would_block: 0, blocked: 0, observe: 0, would_honeypot: 0, honeypot: 0 })
+  const sub = { totals: zero(), trend: [] as unknown[], reasons: {} as Record<string, number> }
   for (let i = 0; i < hours; i++) {
     const h = start + i * HOUR
     const day = new Date(h).getUTCHours()
     const pass = 40 + ((i * 17) % 55) + (day >= 12 && day <= 22 ? 60 : 0)
     const would = i % 5 === 0 ? 0 : 1 + (i % 4)
+    const hp = i % 7 === 0 ? 1 : 0
+    const obs = i % 3 === 0 ? 2 : 0
     sub.totals.pass += pass
     sub.totals.would_block += would
+    sub.totals.would_honeypot += hp
+    sub.totals.observe += obs
     if (would > 0) {
-      const r = REASONS[i % REASONS.length]!
+      const r = REASONS[i % 5]!
       sub.reasons[r] = (sub.reasons[r] ?? 0) + would
     }
-    sub.trend.push({ hour: new Date(h).toISOString(), pass, would_block: would, blocked: 0 })
+    if (hp > 0) sub.reasons.score_honeypot = (sub.reasons.score_honeypot ?? 0) + hp
+    if (obs > 0) sub.reasons.score_observe = (sub.reasons.score_observe ?? 0) + obs
+    sub.trend.push({ hour: new Date(h).toISOString(), ...zero(), pass, would_block: would, would_honeypot: hp, observe: obs })
   }
-  const site = { totals: { pass: 0, would_block: 0, blocked: 0 }, trend: [] as unknown[], reasons: {} as Record<string, number> }
-  for (let i = 0; i < hours; i++) site.trend.push({ hour: new Date(start + i * HOUR).toISOString(), pass: 0, would_block: 0, blocked: 0 })
+  const site = { totals: zero(), trend: [] as unknown[], reasons: {} as Record<string, number> }
+  for (let i = 0; i < hours; i++) {
+    const h = start + i * HOUR
+    const pass = 6 + ((i * 5) % 14)
+    const would = i % 9 === 0 ? 1 : 0
+    site.totals.pass += pass
+    site.totals.would_block += would
+    if (would > 0) site.reasons.ip_deny = (site.reasons.ip_deny ?? 0) + would
+    site.trend.push({ hour: new Date(h).toISOString(), ...zero(), pass, would_block: would })
+  }
   return { mode: settings.mode, hours, scope: { subscription: sub, site } }
 }
 
@@ -106,17 +135,24 @@ export const guard: MockModule = {
       const body = (await ctx.body()) ?? {}
       const mode = body.mode
       const per = body.sub_ip_per_minute
-      const dc = body.block_datacenter
-      const scan = body.block_scanner
+      const flags = ['block_datacenter', 'block_scanner', 'site_block_datacenter', 'site_block_scanner'] as const
+      const nums = ['score_observe', 'score_honeypot', 'score_block', 'site_ip_per_minute', 'alert_hits_per_hour', 'alert_leak_ips'] as const
       const fields: Record<string, string> = {}
       if (mode !== 'monitor' && mode !== 'enforce') fields.mode = '只能是监控或拦截'
       if (typeof per !== 'number' || !Number.isInteger(per) || per < 0 || per > 100000) fields.sub_ip_per_minute = '填 0 到 100000，0 表示不额外限制'
-      if (typeof dc !== 'boolean' || typeof scan !== 'boolean') fields.block_datacenter = '格式不正确'
       if (Object.keys(fields).length > 0) return ctx.fail(422, 'validation_failed', '请求参数不合法', fields)
       settings.mode = mode as 'monitor' | 'enforce'
       settings.sub_ip_per_minute = per as number
-      settings.block_datacenter = dc as boolean
-      settings.block_scanner = scan as boolean
+      for (const k of flags) {
+        if (typeof body[k] !== 'boolean') fields[k] = '格式不正确'
+      }
+      for (const k of nums) {
+        const v = body[k]
+        if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) fields[k] = '格式不正确'
+      }
+      if (Object.keys(fields).length > 0) return ctx.fail(422, 'validation_failed', '请求参数不合法', fields)
+      for (const k of flags) settings[k] = body[k] as boolean
+      for (const k of nums) settings[k] = body[k] as number
       settings.updated_at = new Date().toISOString()
       recordAdminAudit(ctx, { action: 'guard.settings.save', resource_type: 'guard_settings', resource_id: null })
       ctx.send(200, { ...settings })
@@ -179,6 +215,21 @@ export const guard: MockModule = {
       const [gone] = rules.splice(i, 1)
       recordAdminAudit(ctx, { action: 'guard.rule.delete', resource_type: 'guard_rule', resource_id: gone!.id })
       ctx.send(204)
+    },
+    'GET /v1/guard/ip-analysis': (ctx) => {
+      const days = Number(ctx.query.get('days') ?? '7')
+      if (!Number.isInteger(days) || days < 1 || days > 30) return ctx.fail(422, 'validation_failed', '请求参数不合法', { days: '填 1 到 30' })
+      const k = (key: string, ips: number, fetches: number, name = '') => ({ key, name, ips: ips * days, fetches: fetches * days })
+      ctx.send(200, {
+        days,
+        ips: 640 * days,
+        fetches: 9200 * days,
+        truncated: false,
+        kinds: [k('isp', 420, 6100), k('mobile', 130, 2100), k('datacenter', 60, 640), k('education', 20, 240), k('unknown', 10, 120)],
+        regions: [k('domestic', 500, 7600), k('overseas', 135, 1600), k('unknown', 5, 0)],
+        top_asns: [k('4134', 160, 2200, 'CHINANET-BACKBONE'), k('4837', 120, 1700, 'CHINA169-BACKBONE'), k('9808', 90, 1300, 'CMNET'), k('16509', 30, 330, 'AMAZON-02'), k('13335', 8, 60, 'CLOUDFLARENET')],
+        countries: [k('CN', 500, 7600), k('US', 60, 700), k('JP', 40, 450), k('HK', 25, 330), k('SG', 10, 120)],
+      })
     },
     'GET /v1/guard/events': (ctx) => {
       const scope = ctx.query.get('scope') ?? ''

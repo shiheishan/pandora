@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { eventsResponse, overviewResponse, rulesResponse, settingsSchema, type RuleAction, type RuleKind, type RuleScope } from './schemas'
+import { analysisResponse, eventsResponse, overviewResponse, rulesResponse, settingsSchema, type RuleAction, type RuleKind, type RuleScope } from './schemas'
 
 export { useFailure } from '../../actions'
 
@@ -66,4 +66,14 @@ export function useGuardEvents(params: EventQuery) {
 export function useInvalidateGuard() {
   const client = useQueryClient()
   return useCallback((...scope: string[]) => client.invalidateQueries({ queryKey: [...GK, ...scope] }), [client])
+}
+
+export function useGuardAnalysis(days: number) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...GK, 'analysis', days],
+    queryFn: ({ signal }) => api.get('v1/guard/ip-analysis', analysisResponse, { query: { days }, signal }),
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60_000,
+  })
 }

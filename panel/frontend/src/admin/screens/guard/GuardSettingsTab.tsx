@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { formatDateTime } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
 import { Button, Card, ConfirmModal, Input, QueryView, useToast } from '../../../ui'
 import { Callout, RadioCards, SettingRow } from '../../kit'
-import { MODE_LABEL, settingsProblems, type SettingsForm } from './logic'
+import { MODE_LABEL, settingsBody, settingsDirty, settingsProblems, settingsToForm, type SettingsForm } from './logic'
 import { useFailure, useGuardSettings, useInvalidateGuard } from './queries'
 import { settingsSchema, type GuardMode, type GuardSettings } from './schemas'
 import css from './guard.module.css'
@@ -13,7 +13,7 @@ export function GuardSettingsTab() {
   const settings = useGuardSettings()
   return (
     <div className={css.stack}>
-      <Callout>防御先记录、后拦截：新规则都建议在「只记录」下观察几天，看「订阅防御」里没有付费用户被命中，再切到拦截。</Callout>
+      <Callout>防御先记录、后拦截：新规则都建议在「只记录」下观察几天，看事件里没有付费用户被命中，再切到拦截。处置方式对订阅和网站入口同时生效，各自的开关与上限在下面分开设。</Callout>
       <QueryView query={settings} rows={4} isEmpty={() => false} empty={null}>
         {(s) => <Form key={s.updated_at} saved={s} />}
       </QueryView>
@@ -21,22 +21,26 @@ export function GuardSettingsTab() {
   )
 }
 
+function NumberField({ label, hint, value, error, onChange }: { label: string; hint: ReactNode; value: string; error: string | undefined; onChange: (v: string) => void }) {
+  return <Input label={label} inputMode="numeric" value={value} onChange={(e) => onChange(e.target.value)} error={error} hint={hint} />
+}
+
 function Form({ saved }: { saved: GuardSettings }) {
   const api = useApi()
   const toast = useToast()
   const fail = useFailure()
   const invalidate = useInvalidateGuard()
-  const [form, setForm] = useState<SettingsForm>({ mode: saved.mode, perMinute: String(saved.sub_ip_per_minute), blockDatacenter: saved.block_datacenter, blockScanner: saved.block_scanner })
+  const [form, setForm] = useState<SettingsForm>(() => settingsToForm(saved))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [confirming, setConfirming] = useState(false)
-  const dirty =
-    form.mode !== saved.mode ||
-    form.perMinute !== String(saved.sub_ip_per_minute) ||
-    form.blockDatacenter !== saved.block_datacenter ||
-    form.blockScanner !== saved.block_scanner
+  const dirty = settingsDirty(form, saved)
+  const set = (patch: Partial<SettingsForm>) => {
+    setForm((f) => ({ ...f, ...patch }))
+    setErrors({})
+  }
 
   const save = useMutation({
-    mutationFn: () => api.put('v1/guard/settings', settingsSchema, { body: { mode: form.mode, sub_ip_per_minute: Number(form.perMinute), block_datacenter: form.blockDatacenter, block_scanner: form.blockScanner } }),
+    mutationFn: () => api.put('v1/guard/settings', settingsSchema, { body: settingsBody(form) }),
     onSuccess: () => {
       toast('防御设置已保存')
       void invalidate()
@@ -53,56 +57,104 @@ function Form({ saved }: { saved: GuardSettings }) {
   }
 
   return (
-    <Card
-      title="订阅防御"
-      subtitle={`上次保存 ${formatDateTime(saved.updated_at)}`}
-      footer={
-        <Button variant="primary" disabled={!dirty} busy={save.isPending} onClick={submit}>
-          保存
-        </Button>
-      }
-    >
-      <div className={css.settingBlock}>
-        <RadioCards<GuardMode>
-          label="处置方式"
-          columns={2}
-          value={form.mode}
-          onChange={(mode) => setForm((f) => ({ ...f, mode }))}
-          options={[
-            { value: 'monitor', title: MODE_LABEL.monitor, description: '命中名单的请求照常放行，只在统计和事件里记一笔「本应拦」。新规则先用这个。' },
-            { value: 'enforce', title: MODE_LABEL.enforce, description: '命中拦截名单的请求直接收到「不存在」页面，不进认证、不占限流。' },
-          ]}
-        />
-        <Input
-          label="同一来源 IP 每分钟最多拉取（次）"
-          inputMode="numeric"
-          value={form.perMinute}
-          onChange={(e) => {
-            setForm((f) => ({ ...f, perMinute: e.target.value }))
-            setErrors({})
-          }}
-          error={errors.sub_ip_per_minute}
-          hint="0 表示不额外限制。这是在面板原有的按 IP、网段限流之外再加的一道，超了按上面的处置方式记录或拦截。"
-        />
-        <div>
-          <SettingRow
-            title="按来源网络：机房与云厂商"
-            description="来源地址属于机房或云厂商（把握高的才算）时判为命中。真人的客户端一般在家宽或手机网络，机器脚本多在机房；但自己挂在云主机上的客户端也会被命中，请把它的 IP 加进名单放行。"
-            checked={form.blockDatacenter}
-            onChange={(v) => setForm((f) => ({ ...f, blockDatacenter: v }))}
-          />
-          <SettingRow
-            title="按来源网络：公开的扫描器"
-            description="来源是公开的研究型扫描器时判为命中。"
-            checked={form.blockScanner}
-            onChange={(v) => setForm((f) => ({ ...f, blockScanner: v }))}
+    <div className={css.stack}>
+      <Card
+        title="处置方式"
+        subtitle={`上次保存 ${formatDateTime(saved.updated_at)}`}
+        footer={
+          <Button variant="primary" disabled={!dirty} busy={save.isPending} onClick={submit}>
+            保存全部设置
+          </Button>
+        }
+      >
+        <div className={css.settingBlock}>
+          <RadioCards<GuardMode>
+            label="命中规则的请求怎么办"
+            columns={2}
+            value={form.mode}
+            onChange={(mode) => set({ mode })}
+            options={[
+              { value: 'monitor', title: MODE_LABEL.monitor, description: '命中的请求照常放行，只在统计和事件里记一笔「本应处置」。新规则先用这个。' },
+              { value: 'enforce', title: MODE_LABEL.enforce, description: '订阅请求收到「不存在」页面或假订阅，网站入口收到「操作太频繁」；不进认证、不占限流。' },
+            ]}
           />
         </div>
-      </div>
+      </Card>
+
+      <Card title="订阅防御" subtitle="订阅拉取与私有 DoH 的判定">
+        <div className={css.settingBlock}>
+          <NumberField
+            label="同一来源 IP 每分钟最多拉取（次）"
+            value={form.subPerMinute}
+            onChange={(v) => set({ subPerMinute: v })}
+            error={errors.sub_ip_per_minute}
+            hint="0 表示不额外限制。这是在面板原有的按 IP、网段限流之外再加的一道。"
+          />
+          <div>
+            <SettingRow
+              title="按来源网络：机房与云厂商"
+              description="来源地址属于机房或云厂商（把握高的才算）时判为命中。真人的客户端一般在家宽或手机网络，机器脚本多在机房；但自己挂在云主机上的客户端也会被命中，请把它的 IP 加进名单放行。"
+              checked={form.blockDatacenter}
+              onChange={(v) => set({ blockDatacenter: v })}
+            />
+            <SettingRow title="按来源网络：公开的扫描器" description="来源是公开的研究型扫描器时判为命中。" checked={form.blockScanner} onChange={(v) => set({ blockScanner: v })} />
+          </div>
+        </div>
+      </Card>
+
+      <Card title="风险评分" subtitle="把几条线索的分数加起来，到了线就处置；三个都填 0 表示不评分">
+        <div className={css.settingBlock}>
+          <p className={css.faint}>
+            线索与分值：客户端标识为空 40、脚本库 50、浏览器 25、认不出 15（已知订阅客户端 0）；来源是机房 40、公开扫描器 80、Tor 出口 25；同一份订阅 24 小时内来自 6 个以上不同 IP 40。
+          </p>
+          <div className={css.formRow}>
+            <NumberField label="观察线（只记录）" value={form.scoreObserve} onChange={(v) => set({ scoreObserve: v })} error={errors.score_observe} hint="到了只记一笔，不处置" />
+            <NumberField label="蜜罐线（给假订阅）" value={form.scoreHoneypot} onChange={(v) => set({ scoreHoneypot: v })} error={errors.score_honeypot} hint="到了返回一份假订阅，真实节点不露" />
+            <NumberField label="拦截线" value={form.scoreBlock} onChange={(v) => set({ scoreBlock: v })} error={errors.score_block} hint="到了返回「不存在」页面" />
+          </div>
+          <p className={css.faint}>建议起步：观察 30、蜜罐 60、拦截 90，先在「只记录」下看分布。</p>
+        </div>
+      </Card>
+
+      <Card title="网站防御" subtitle="登录、注册、找回密码、邮件登录、后台登录这些公开入口">
+        <div className={css.settingBlock}>
+          <NumberField
+            label="同一来源 IP 每分钟最多请求（次）"
+            value={form.sitePerMinute}
+            onChange={(v) => set({ sitePerMinute: v })}
+            error={errors.site_ip_per_minute}
+            hint="0 表示不额外限制。这是在各接口原有限流之外再加的一道，按来源 IP 合计。"
+          />
+          <div>
+            <SettingRow
+              title="按来源网络：机房与云厂商"
+              description="用户可能开着 VPN 登录，VPN 出口多在机房，打开前先在「只记录」下看会误伤多少。"
+              checked={form.siteBlockDatacenter}
+              onChange={(v) => set({ siteBlockDatacenter: v })}
+            />
+            <SettingRow title="按来源网络：公开的扫描器" description="来源是公开的研究型扫描器时判为命中。" checked={form.siteBlockScanner} onChange={(v) => set({ siteBlockScanner: v })} />
+          </div>
+          <p className={css.faint}>你自己登录后台的 IP 如果被命中会被挡在外面：拦截模式下先把自己的出口 IP 加进放行名单（范围选「网站」或「订阅与网站」）。</p>
+        </div>
+      </Card>
+
+      <Card title="告警" subtitle="经 Telegram 管理员群组发出；没配群组时不发">
+        <div className={css.settingBlock}>
+          <NumberField label="每小时命中数告警线" value={form.alertHits} onChange={(v) => set({ alertHits: v })} error={errors.alert_hits_per_hour} hint="订阅防御一小时内命中规则的请求数到了这个数就告警一次，0 表示不告警" />
+          <NumberField
+            label="疑似泄露：同一份订阅 24 小时内的不同来源 IP 数"
+            value={form.alertLeakIPs}
+            onChange={(v) => set({ alertLeakIPs: v })}
+            error={errors.alert_leak_ips}
+            hint="到了这个数就告警（每份订阅每天一次），告警里只有令牌指纹；0 表示不告警。建议 8 起步，家庭宽带加手机一般不超过 4 个。"
+          />
+        </div>
+      </Card>
+
       <ConfirmModal
         open={confirming}
         title="开始拦截？"
-        body="保存后，命中拦截名单、限流或来源网络规则的订阅请求会立即收到「不存在」页面。请先确认「订阅防御」里本应拦截的请求里没有付费用户。"
+        body="保存后，命中名单、限流、来源网络或风险评分规则的请求会立即被处置：订阅请求收到「不存在」页面或假订阅，网站入口收到「操作太频繁」。请先确认事件里本应处置的请求里没有付费用户。"
         confirmLabel="开始拦截"
         tone="danger"
         onConfirm={async () => {
@@ -111,6 +163,6 @@ function Form({ saved }: { saved: GuardSettings }) {
         }}
         onCancel={() => setConfirming(false)}
       />
-    </Card>
+    </div>
   )
 }

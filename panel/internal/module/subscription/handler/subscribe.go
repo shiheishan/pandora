@@ -149,3 +149,20 @@ func (h *Handler) blockDecoy(c *gin.Context) {
 	c.Header("X-Robots-Tag", "noindex, nofollow")
 	writeDecoy(c)
 }
+
+// honeypot 是防御中心要求「给假订阅」时的响应：格式与真订阅一样，节点是占位线路；渲染失败退回伪装 404。
+func (h *Handler) honeypot(c *gin.Context) {
+	c.Header("X-Robots-Tag", "noindex, nofollow")
+	res, err := h.svc.Decoy(c.Request.Context(), service.DecoyRequest{Target: subscribeTarget(c)})
+	if err != nil {
+		writeDecoy(c)
+		return
+	}
+	c.Header("Subscription-Userinfo", formatUserinfo(res.Userinfo))
+	c.Header("Profile-Update-Interval", strconv.Itoa(res.UpdateIntervalHours))
+	c.Header("Cache-Control", "no-store, no-cache, must-revalidate")
+	if res.ContentDisposition != "" {
+		c.Header("Content-Disposition", res.ContentDisposition)
+	}
+	c.Data(http.StatusOK, res.ContentType, res.Body)
+}
