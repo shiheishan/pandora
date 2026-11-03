@@ -35,7 +35,7 @@ func guardedUpstream(t *testing.T) net.PacketConn {
 // WriteTo 同语义），策略放开后同一条批量通道照常送达；收方向经出站给的收包器收（只能收，不是裸 socket）。
 //
 // 非 Linux 上强制打开批量开关（x/net 每次只收发一包），批量逻辑在本机也有覆盖；
-// Linux 上不强制的情形见 hysteria2_udp_guard_linux_test.go。
+// Linux 上不强制的情形见 datagram_guard_linux_test.go。
 func TestHy2GuardedUpstreamUsesCheckedBatch(t *testing.T) {
 	supported := hy2UDPBatchSupported
 	defer func() { hy2UDPBatchSupported = supported }()

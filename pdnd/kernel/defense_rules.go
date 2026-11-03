@@ -186,20 +186,6 @@ func neverBlocked(a netip.Addr, cfg *DefenseConfig) bool {
 	return false
 }
 
-// remoteAddr 取连接对端的 IP；不是 TCP 或取不到返回 false。
-func remoteAddr(conn net.Conn) (netip.Addr, bool) {
-	if conn == nil {
-		return netip.Addr{}, false
-	}
-	ra := conn.RemoteAddr()
-	if ta, ok := ra.(*net.TCPAddr); ok && ta != nil {
-		if a, ok := netip.AddrFromSlice(ta.IP); ok {
-			return a.Unmap().WithZone(""), true
-		}
-	}
-	return netip.Addr{}, false
-}
-
 // denyBySourceRules 在 accept 之后、握手之前调用：命中且按该级开关要处置时返回 true，调用方立即关连接。
 // 没有任何规则时只有一次原子读；任何 panic 都当作未命中（I2）。
 func denyBySourceRules(conn net.Conn) (deny bool) {

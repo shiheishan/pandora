@@ -2,8 +2,10 @@ package kernel
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -23,7 +25,7 @@ import (
 //     凑批发出；上游能批量时 Linux 走 sendmmsg，一次系统调用发一批；
 //   - 下行（上游 → 客户端）：上游交出收包器（internal/udprecv）时 Linux 走 recvmmsg
 //     批量收，否则逐包读；
-//   - 空闲会话不常驻收发缓冲（hysteria2_udp_relay.go）：批量缓冲只在真正收发的
+//   - 空闲会话不常驻收发缓冲（datagram_relay.go）：批量缓冲只在真正收发的
 //     那一刻从共享池借用，空闲时上行零拷贝地等会话队列、下行只等上游 socket 可读；
 //   - 目标地址按上一包缓存，域名目标不再逐包解析；
 //   - 流量直接原子累加到会话所属用户的计数器（userSession），不抢适配器的锁；
@@ -200,7 +202,7 @@ func relayHy2UDP(ctx context.Context, conn N.PacketConn, upstream net.PacketConn
 
 // hy2BatchWriter 攒一批上行包：上游能批量且目标都是 IPv4 时走 WriteBatch
 // （Linux 上即 sendmmsg），同一目标的连续包再合成一条 GSO 消息（见
-// hysteria2_udp_gso.go）；否则逐包 WriteTo。
+// datagram_gso.go）；否则逐包 WriteTo。
 type hy2BatchWriter struct {
 	upstream net.PacketConn
 	batch    hy2UDPBatchIO
@@ -303,4 +305,21 @@ func (w *hy2BatchWriter) flushBatch(from int) (int64, error) {
 		}
 	}
 	return written, nil
+}
+
+func resolveUDPAddr(ctx context.Context, destination M.Socksaddr) (*net.UDPAddr, error) {
+	if destination.IsIP() {
+		return destination.UDPAddr(), nil
+	}
+	if strings.TrimSpace(destination.Fqdn) == "" {
+		return nil, fmt.Errorf("invalid UDP destination")
+	}
+	addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip", destination.Fqdn)
+	if err != nil || len(addrs) == 0 {
+		if err == nil {
+			err = fmt.Errorf("no address")
+		}
+		return nil, err
+	}
+	return &net.UDPAddr{IP: net.IP(addrs[0].AsSlice()), Port: int(destination.Port), Zone: addrs[0].Zone()}, nil
 }

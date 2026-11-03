@@ -264,3 +264,17 @@ func maskRemoteAddr(addr net.Addr) string {
 	}
 	return prefix.String()
 }
+
+// remoteAddr 取连接对端的 IP；不是 TCP 或取不到返回 false。
+func remoteAddr(conn net.Conn) (netip.Addr, bool) {
+	if conn == nil {
+		return netip.Addr{}, false
+	}
+	ra := conn.RemoteAddr()
+	if ta, ok := ra.(*net.TCPAddr); ok && ta != nil {
+		if a, ok := netip.AddrFromSlice(ta.IP); ok {
+			return a.Unmap().WithZone(""), true
+		}
+	}
+	return netip.Addr{}, false
+}

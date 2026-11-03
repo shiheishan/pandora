@@ -271,3 +271,7 @@ func shadowRawBool(raw map[string]any, key string, fallback bool) bool {
 
 // innerAdapter 让关停排空与测试看到内层 Shadowsocks 的用户连接表。
 func (a *shadowTLSAdapter) innerAdapter() Adapter { return a.inner }
+
+func (a *shadowTLSAdapter) stopAccepting() { closeListener(&a.mu, &a.listener) }
+
+func (a *shadowTLSAdapter) usersBeforeStart() {}

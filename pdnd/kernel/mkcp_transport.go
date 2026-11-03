@@ -18,18 +18,6 @@ import (
 //
 // 对上层协议来说它就是一个 net.Listener，和 TCP 没有区别。
 
-// isMKCPNetwork 判断配置里的 network 是不是 mKCP。
-//
-// 认三种写法：面板里存的是 "mkcp"，而客户端配置文件（v2rayN 之类）
-// 导出的是 "kcp"，用户直接把那段贴过来是常事。
-func isMKCPNetwork(network string) bool {
-	switch strings.ToLower(strings.TrimSpace(network)) {
-	case "mkcp", "kcp", "m-kcp":
-		return true
-	}
-	return false
-}
-
 // mKCP 参数的取值范围。超出范围的配置一律拒绝而不是夹到边界——
 // 悄悄改写用户填的值，会让他在面板上看到的和实际生效的对不上。
 const (

@@ -668,3 +668,9 @@ func (a *shadowsocksAdapter) removeActive(conn net.Conn) {
 	delete(a.active, conn)
 	a.mu.Unlock()
 }
+
+func (a *shadowsocksAdapter) stopAccepting() { closeListener(&a.mu, &a.listener) }
+
+func (a *shadowsocksAdapter) usersBeforeStart() {}
+
+func (a *shadowsocksAdapter) userSessionTable() *userSessions { return &a.sessions }

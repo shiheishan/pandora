@@ -9,8 +9,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-
-	"github.com/aegispanel/nodeagent/internal/confnum"
 )
 
 // XHTTPMode is the wire scheduling mode. The values intentionally follow the
@@ -470,29 +468,6 @@ func readXHTTPMeta(req *http.Request, placement, key string) string {
 		}
 	}
 	return ""
-}
-
-func rawValue(raw map[string]any, key string) any {
-	if value, ok := raw[key]; ok {
-		return value
-	}
-	camel := strings.ReplaceAll(key, "_", "")
-	for candidate, value := range raw {
-		if strings.EqualFold(strings.ReplaceAll(candidate, "_", ""), camel) {
-			return value
-		}
-	}
-	return nil
-}
-
-func rawString(raw map[string]any, key string) string {
-	value, _ := rawValue(raw, key).(string)
-	return strings.TrimSpace(value)
-}
-
-// rawInt 读一个整数字段，数值形态的归一见 confnum。
-func rawInt(value any) (int, bool) {
-	return confnum.Int(value)
 }
 
 func parseXHTTPRange(value any, fallback XHTTPRange, minValue, maxValue int) (XHTTPRange, error) {

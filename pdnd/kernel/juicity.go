@@ -545,3 +545,7 @@ func sourceFromAddr(addr net.Addr) (netip.Addr, uint16) {
 	n, _ := strconv.ParseUint(port, 10, 16)
 	return ip, uint16(n)
 }
+
+func (a *juicityAdapter) usersBeforeStart() {}
+
+func (a *juicityAdapter) userSessionTable() *userSessions { return &a.sessions }

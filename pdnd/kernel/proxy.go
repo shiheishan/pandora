@@ -633,3 +633,9 @@ type bufferedNetConn struct {
 }
 
 func (c *bufferedNetConn) Read(p []byte) (int, error) { return c.reader.Read(p) }
+
+func (a *proxyAdapter) stopAccepting() { closeListener(&a.mu, &a.listener) }
+
+func (a *proxyAdapter) usersBeforeStart() {}
+
+func (a *proxyAdapter) userSessionTable() *userSessions { return &a.sessions }

@@ -15,13 +15,13 @@ import (
 //
 // 原先每个会话一建好就各自分配下行 32×64KB、上行 32×16KB 的批量缓冲，共约 2.6MB，
 // 一直占到会话结束；每用户 1024 个会话就是约 2.6GB。现在：
-//   - 下行（hysteria2_udp_downlink.go）：空闲时等 socket 可读、不占缓冲，可读了才借
+//   - 下行（datagram_downlink.go）：空闲时等 socket 可读、不占缓冲，可读了才借
 //     收包缓冲（internal/udprecv）；包来得密时转为持有小组阻塞读，一段时间没包再
 //     还回去；
 //   - 上行：零拷贝地等会话队列里的第一条（WaitReadPacket 直接交出消息自己的缓冲），
 //     要凑批时才借缓冲取走积压的消息，发完即还（hy2UplinkUDP）。
 //
-// 缓冲从存货表借还（hysteria2_udp_stock.go）。借来的缓冲同一时刻只被一个会话用：
+// 缓冲从存货表借还（datagram_stock.go）。借来的缓冲同一时刻只被一个会话用：
 // 下行写回客户端时 WritePacket 同步编码并复制（nativewire 的 SendDatagram 自带
 // 复制），上行在 flush 返回后才归还，归还后不再有引用。借出的总量随「同时在收发
 // 的会话数」走，而不是随会话总数走。

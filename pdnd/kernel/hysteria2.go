@@ -22,11 +22,6 @@ import (
 	aTLS "github.com/sagernet/sing/common/tls"
 )
 
-// hysteria2TLSConfig keeps the protocol adapter independent from sing-box's
-// certificate loader while satisfying sing-quic's small TLS configuration
-// contract. The QUIC service upgrades this config with HTTP/3 ALPN itself.
-type hysteria2TLSConfig struct{ std *tls.Config }
-
 func (c *hysteria2TLSConfig) ServerName() string     { return c.std.ServerName }
 func (c *hysteria2TLSConfig) SetServerName(v string) { c.std.ServerName = v }
 func (c *hysteria2TLSConfig) NextProtos() []string   { return append([]string(nil), c.std.NextProtos...) }
@@ -532,28 +527,6 @@ func nonNegativeInt(value any) (int, bool) {
 	return n, ok && n >= 0
 }
 
-// parseHysteriaDuration 读一个时长字段：数字按整秒，字符串按 Go 时长语法。
-func parseHysteriaDuration(value any) (time.Duration, error) {
-	d, ok := confnum.Duration(value)
-	if !ok {
-		return 0, fmt.Errorf("must be a duration or seconds")
-	}
-	return d, nil
-}
+func (a *hysteria2Adapter) usersBeforeStart() {}
 
-func resolveUDPAddr(ctx context.Context, destination M.Socksaddr) (*net.UDPAddr, error) {
-	if destination.IsIP() {
-		return destination.UDPAddr(), nil
-	}
-	if strings.TrimSpace(destination.Fqdn) == "" {
-		return nil, fmt.Errorf("invalid UDP destination")
-	}
-	addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip", destination.Fqdn)
-	if err != nil || len(addrs) == 0 {
-		if err == nil {
-			err = fmt.Errorf("no address")
-		}
-		return nil, err
-	}
-	return &net.UDPAddr{IP: net.IP(addrs[0].AsSlice()), Port: int(destination.Port), Zone: addrs[0].Zone()}, nil
-}
+func (a *hysteria2Adapter) userSessionTable() *userSessions { return &a.sessions }

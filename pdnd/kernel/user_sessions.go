@@ -264,18 +264,6 @@ type sessionTracker interface {
 	userSessionTable() *userSessions
 }
 
-func (a *vlessAdapter) userSessionTable() *userSessions       { return &a.sessions }
-func (a *vmessAdapter) userSessionTable() *userSessions       { return &a.sessions }
-func (a *trojanAdapter) userSessionTable() *userSessions      { return &a.sessions }
-func (a *shadowsocksAdapter) userSessionTable() *userSessions { return &a.sessions }
-func (a *ss2022Adapter) userSessionTable() *userSessions      { return &a.sessions }
-func (a *proxyAdapter) userSessionTable() *userSessions       { return &a.sessions }
-func (a *naiveAdapter) userSessionTable() *userSessions       { return &a.sessions }
-func (a *anyTLSAdapter) userSessionTable() *userSessions      { return &a.sessions }
-func (a *hysteria2Adapter) userSessionTable() *userSessions   { return &a.sessions }
-func (a *tuicAdapter) userSessionTable() *userSessions        { return &a.sessions }
-func (a *juicityAdapter) userSessionTable() *userSessions     { return &a.sessions }
-
 // liveSessionsOf 是适配器当前已登记的在途会话数；没有连接表的适配器返回 0。
 func liveSessionsOf(a Adapter) int {
 	switch v := a.(type) {

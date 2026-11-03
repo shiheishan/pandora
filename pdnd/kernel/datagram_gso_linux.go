@@ -9,7 +9,7 @@ import (
 )
 
 // hy2UDPGSOSupported：UDP_SEGMENT 只在 Linux 上有；内核太老时第一次发送失败
-// 即按会话关掉（见 hysteria2_udp_gso.go）。
+// 即按会话关掉（见 datagram_gso.go）。
 const hy2UDPGSOSupported = true
 
 // udpSegmentOption 是 linux/udp.h 的 UDP_SEGMENT（层级 SOL_UDP = IPPROTO_UDP）。

@@ -384,3 +384,9 @@ func (a *ss2022Adapter) removeActive(conn net.Conn) {
 	delete(a.active, conn)
 	a.mu.Unlock()
 }
+
+func (a *ss2022Adapter) stopAccepting() { closeListener(&a.mu, &a.listener) }
+
+func (a *ss2022Adapter) usersBeforeStart() {}
+
+func (a *ss2022Adapter) userSessionTable() *userSessions { return &a.sessions }

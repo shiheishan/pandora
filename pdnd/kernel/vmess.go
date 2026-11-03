@@ -46,13 +46,6 @@ const (
 
 var vmessKDFRoot = []byte("VMess AEAD KDF")
 
-var vmessAddressSerializer = M.NewSerializer(
-	M.AddressFamilyByte(0x01, M.AddressFamilyIPv4),
-	M.AddressFamilyByte(0x03, M.AddressFamilyIPv6),
-	M.AddressFamilyByte(0x02, M.AddressFamilyFqdn),
-	M.PortThenAddress(),
-)
-
 type vmessAdapter struct {
 	spec  InboundSpec
 	mu    sync.RWMutex
@@ -674,3 +667,9 @@ func (a *vmessAdapter) acceptAuthID(id [16]byte) bool {
 	})
 	return a.replay.check(id[:], time.Now())
 }
+
+func (a *vmessAdapter) stopAccepting() { closeListener(&a.mu, &a.listener) }
+
+func (a *vmessAdapter) usersBeforeStart() {}
+
+func (a *vmessAdapter) userSessionTable() *userSessions { return &a.sessions }

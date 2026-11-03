@@ -501,3 +501,9 @@ type naiveAddr string
 
 func (a naiveAddr) Network() string { return "tcp" }
 func (a naiveAddr) String() string  { return string(a) }
+
+func (a *naiveAdapter) stopAccepting() { closeListener(&a.mu, &a.listener) }
+
+func (a *naiveAdapter) usersBeforeStart() {}
+
+func (a *naiveAdapter) userSessionTable() *userSessions { return &a.sessions }

@@ -621,3 +621,9 @@ func anyTLSOuterConn(ctx context.Context) io.Closer {
 	}
 	return nil
 }
+
+func (a *anyTLSAdapter) stopAccepting() { closeListener(&a.mu, &a.listener) }
+
+func (a *anyTLSAdapter) usersBeforeStart() {}
+
+func (a *anyTLSAdapter) userSessionTable() *userSessions { return &a.sessions }

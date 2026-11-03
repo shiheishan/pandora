@@ -720,3 +720,9 @@ func trojanPasswordProof(password string) string {
 	sum := sha256.Sum224([]byte(password))
 	return strings.ToLower(hex.EncodeToString(sum[:]))
 }
+
+func (a *trojanAdapter) stopAccepting() { closeListener(&a.mu, &a.listener) }
+
+func (a *trojanAdapter) usersBeforeStart() {}
+
+func (a *trojanAdapter) userSessionTable() *userSessions { return &a.sessions }
