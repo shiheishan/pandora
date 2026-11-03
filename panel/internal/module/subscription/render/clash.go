@@ -30,25 +30,28 @@ const defaultClashTemplate = "mixed-port: 7890\nallow-lan: false\nmode: rule\nlo
 func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 	// 伪装域名只给 Clash Meta：Premium 与 Stash 不认 proxy-server-nameserver-policy（clash_cover.go）
 	covers := map[string]struct{}{}
+	infoNodes, realNodes := rc.splitInfo()
+	// Clash Meta 用 proxy-server-nameserver-policy 只给伪装域名指定 DoH；Stash 只有整份 proxy-server-nameserver，
+	// 所有代理服务器域名都会问这个 DoH（它只认伪装域名），所以只在没有别的域名节点时才写（clash_cover.go）
+	useCover := rc.dohURL != "" && (kind == clashMeta || (kind == clashStash && stashCoverUsable(realNodes, infoNodes, rc.covers)))
 	convert := func(n Node) map[string]any {
-		if kind == clashStash {
-			p, _ := nodeToStash(n, rc.uuid)
-			return p
-		}
 		cover := ""
-		if kind == clashMeta && rc.dohURL != "" {
+		if useCover {
 			if cover = rc.covers[n.Host]; cover != "" {
 				n.Host = cover
 			}
 		}
-		p, _ := nodeToClash(n, rc.uuid, kind == clashPremium)
+		var p map[string]any
+		if kind == clashStash {
+			p, _ = nodeToStash(n, rc.uuid)
+		} else {
+			p, _ = nodeToClash(n, rc.uuid, kind == clashPremium)
+		}
 		if p != nil && cover != "" {
 			covers[cover] = struct{}{}
 		}
 		return p
 	}
-
-	infoNodes, realNodes := rc.splitInfo()
 
 	realProxies := make([]map[string]any, 0, len(realNodes))
 	realNames := make([]string, 0, len(realNodes))
@@ -110,7 +113,12 @@ func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 		phProxyGroups: proxyGroupsVal,
 	})
 
-	return withClashCoverDNS(body, covers, rc.dohURL), "text/yaml; charset=utf-8", len(realProxies)
+	if kind == clashStash {
+		body = withStashCoverDNS(body, covers, rc.dohURL)
+	} else {
+		body = withClashCoverDNS(body, covers, rc.dohURL)
+	}
+	return body, "text/yaml; charset=utf-8", len(realProxies)
 }
 
 // nodeToClash 返回一条 proxy；不能渲染时返回 nil 和跳过原因。

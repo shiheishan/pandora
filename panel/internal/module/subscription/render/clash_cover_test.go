@@ -55,7 +55,7 @@ func TestClashCoverNeedsBothInputs(t *testing.T) {
 
 func TestCoverHostOnlyForClashMeta(t *testing.T) {
 	covers := map[string]string{"203.0.113.10": "cdn.example.org"}
-	for _, f := range []Format{FormatClashPremium, FormatStash, FormatSurge, FormatURI} {
+	for _, f := range []Format{FormatClashPremium, FormatSurge, FormatURI} {
 		body, _, _ := RenderRequest(Request{
 			Format: f, Nodes: coverFixtureNodes(), ProxyUUID: fixtureUUID, Covers: covers, DoHURL: testDoH,
 		})
@@ -102,5 +102,32 @@ func TestLoonCoverHost(t *testing.T) {
 	plain, _, _ := RenderRequest(Request{Format: FormatLoon, Nodes: coverFixtureNodes(), ProxyUUID: fixtureUUID})
 	if strings.Contains(string(plain), "[Host]") || strings.Contains(string(plain), "[Proxy]") {
 		t.Fatalf("没有伪装域名时不该分段:\n%s", plain)
+	}
+}
+
+func TestStashCoverHost(t *testing.T) {
+	covers := map[string]string{"203.0.113.10": "cdn.example.org"}
+	ipOnly := []Node{
+		{Name: "香港 01", Type: "shadowsocks", Host: "203.0.113.10", Port: 8388, Config: map[string]any{"method": "aes-128-gcm"}},
+		{Name: "新加坡 01", Type: "shadowsocks", Host: "203.0.113.20", Port: 8388, Config: map[string]any{"method": "aes-128-gcm"}},
+	}
+	body, _, count := RenderRequest(Request{Format: FormatStash, Nodes: ipOnly, ProxyUUID: fixtureUUID, Covers: covers, DoHURL: testDoH})
+	s := string(body)
+	if count != 2 {
+		t.Fatalf("节点数 = %d", count)
+	}
+	if strings.Contains(s, "203.0.113.10") || !strings.Contains(s, `server: "cdn.example.org"`) {
+		t.Fatalf("命中的节点该写伪装域名:\n%s", s)
+	}
+	if !strings.Contains(s, "203.0.113.20") {
+		t.Fatalf("没配伪装域名的 IP 节点保持原样:\n%s", s)
+	}
+	if !strings.Contains(s, "log-level: info\ndns:\n  default-nameserver: [223.5.5.5, 119.29.29.29]\n  proxy-server-nameserver: [\""+testDoH+"\"]\n") {
+		t.Fatalf("dns 段不对:\n%s", s)
+	}
+	// 有别的域名节点时整份不写：proxy-server-nameserver 会让那个域名也去问只认伪装域名的 DoH
+	body, _, _ = RenderRequest(Request{Format: FormatStash, Nodes: coverFixtureNodes(), ProxyUUID: fixtureUUID, Covers: covers, DoHURL: testDoH})
+	if strings.Contains(string(body), "cdn.example.org") || strings.Contains(string(body), "dns-query") {
+		t.Fatalf("含别的域名节点时 Stash 不该写伪装域名:\n%s", body)
 	}
 }
