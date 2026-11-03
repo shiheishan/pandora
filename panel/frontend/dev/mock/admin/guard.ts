@@ -31,6 +31,7 @@ const settings = {
   site_ip_per_minute: 0,
   site_block_datacenter: false,
   site_block_scanner: false,
+  site_challenge: false,
   alert_hits_per_hour: 0,
   alert_leak_ips: 8,
   updated_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
@@ -53,7 +54,7 @@ interface Event {
   id: string
   at: string
   scope: 'subscription' | 'site'
-  verdict: 'would_block' | 'blocked' | 'observe' | 'would_honeypot' | 'honeypot'
+  verdict: 'would_block' | 'blocked' | 'observe' | 'would_honeypot' | 'honeypot' | 'challenged'
   reason: string
   ip: string
   user_agent: string
@@ -76,7 +77,7 @@ const events: Event[] = Array.from({ length: 36 }, (_, i) => ({
 function overview(hours: number) {
   const now = Date.now()
   const start = Math.floor(now / HOUR) * HOUR - (hours - 1) * HOUR
-  const zero = () => ({ pass: 0, would_block: 0, blocked: 0, observe: 0, would_honeypot: 0, honeypot: 0 })
+  const zero = () => ({ pass: 0, would_block: 0, blocked: 0, observe: 0, would_honeypot: 0, honeypot: 0, challenged: 0 })
   const sub = { totals: zero(), trend: [] as unknown[], reasons: {} as Record<string, number> }
   for (let i = 0; i < hours; i++) {
     const h = start + i * HOUR
@@ -124,6 +125,12 @@ function normalize(kind: string, raw: string): string | null {
 
 export const guard: MockModule = {
   routes: {
+    'GET /v1/guard/challenge': (ctx) => {
+      ctx.send(200, { captcha: null })
+    },
+    'POST /v1/guard/challenge': (ctx) => {
+      ctx.fail(403, 'captcha_required', '请先完成人机验证')
+    },
     'GET /v1/guard/overview': (ctx) => {
       const n = Number(ctx.query.get('hours') ?? '24')
       if (!Number.isInteger(n) || n < 1 || n > 720) return ctx.fail(422, 'validation_failed', '请求参数不合法', { hours: '填 1 到 720' })
@@ -135,7 +142,7 @@ export const guard: MockModule = {
       const body = (await ctx.body()) ?? {}
       const mode = body.mode
       const per = body.sub_ip_per_minute
-      const flags = ['block_datacenter', 'block_scanner', 'site_block_datacenter', 'site_block_scanner'] as const
+      const flags = ['block_datacenter', 'block_scanner', 'site_block_datacenter', 'site_block_scanner', 'site_challenge'] as const
       const nums = ['score_observe', 'score_honeypot', 'score_block', 'site_ip_per_minute', 'alert_hits_per_hour', 'alert_leak_ips'] as const
       const fields: Record<string, string> = {}
       if (mode !== 'monitor' && mode !== 'enforce') fields.mode = '只能是监控或拦截'

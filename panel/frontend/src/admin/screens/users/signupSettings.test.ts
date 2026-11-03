@@ -11,6 +11,7 @@ import {
 const saved: SignupSettings = {
   captcha_provider: '',
   captcha_site_key: '',
+  captcha_mode: 'always',
   has_captcha_secret: false,
   recaptcha_v3_threshold: 0.5,
   email_suffix_whitelist_enabled: false,

@@ -60,3 +60,6 @@ paths:
 - `ApiError.intercepted` 为真时不要给「重试」按钮：重试只会再被拦一次。页面上用 `QueryView` 的拦截分支（「请求被安全验证拦截」），全局用 `shell/InterceptedDialog.tsx`（刷新页面 / 退出登录 / 稍后再说）。弹窗由两个入口在 `App.tsx` 各挂一次，状态在 `runtime.interception`。
 - 没有信封且带 `cf-ray` 响应头的响应，`ApiError.edgeRay` 记下 Ray ID（取 `-` 前的十六进制段，格式不符一律当没有，不往界面塞任意文字）；拦截弹窗显示「排障编号」，让用户抄给管理员去 Cloudflare 安全事件里查是哪条规则拦的。**5xx 永远不算拦截**，哪怕带 `cf-ray` / `server: cloudflare`：Cloudflare 的 502 / 503 / 504 页多半是源站真挂了，提示「完成人机验证」会误导；这类只记 Ray ID，不弹拦截弹窗。
 - 5xx 与带信封的 403 不算拦截：前者更像服务真挂了，后者是业务权限错误。改判定前先确认生产上真实的拦截页形状（响应头 `cf-mitigated` / `server: cloudflare` 比正文可靠）。
+
+## 人机验证挑战（2026-11-03）
+- 403 `captcha_required`（防御中心要求这个来源先过人机验证）在 `core/api.ts` 与 reauth 同样处理：先调 `requestChallenge`（`createAppRuntime` 为两个入口都建好，`shell/challenge.ts` 的控制器，并发的请求共用一次弹框），通过就重放原请求一次，取消或第二次仍被要求就把原错误抛出。弹窗 `shell/ChallengeDialog.tsx`（两个入口的 `App.tsx` 各挂一次）取 `GET v1/guard/challenge` 渲染 `ui/Captcha` 的 `useCaptcha`，令牌交给 `POST v1/guard/challenge`（action `guard_challenge`，与后端同值），失败在框内显示并重置部件。CSP 已为所选服务商放行来源（`portal_csp.go` 按是否开了人机验证），前端不改。守卫：`core/api.test.ts` 的 captcha_required、`shell/challenge.test.ts`。

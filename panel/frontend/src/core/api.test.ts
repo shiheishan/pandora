@@ -740,3 +740,38 @@ describe('requestRaw', () => {
     expect(error.message).toBe('该批次已导出，完整卡码不可再次获取')
   })
 })
+
+describe('captcha_required（防御中心要求先过人机验证）', () => {
+  const captchaRequired = () => envelope(403, 'captcha_required', '请先完成人机验证')
+
+  it('asks once, then replays the original request unchanged', async () => {
+    const requestChallenge = vi.fn(async () => true)
+    const env = setup([captchaRequired(), json(200, { ok: true })], { requestChallenge })
+    await expect(env.client.post('v1/auth/login', ok, { auth: false, body: { email: 'a@example.test' } })).resolves.toEqual({ ok: true })
+    expect(requestChallenge).toHaveBeenCalledTimes(1)
+    expect(env.calls).toHaveLength(2)
+    expect(env.calls[1]!.body).toEqual(env.calls[0]!.body)
+  })
+
+  it('a cancelled prompt surfaces the original error and sends nothing more', async () => {
+    const env = setup([captchaRequired()], { requestChallenge: async () => false })
+    const error = await rejection(env.client.post('v1/auth/login', ok, { auth: false, body: {} }))
+    expect(error).toMatchObject({ status: 403, code: 'captcha_required' })
+    expect(env.calls).toHaveLength(1)
+  })
+
+  it('replays only once: a second captcha_required is thrown', async () => {
+    const requestChallenge = vi.fn(async () => true)
+    const env = setup([captchaRequired(), captchaRequired()], { requestChallenge })
+    const error = await rejection(env.client.post('v1/auth/login', ok, { auth: false, body: {} }))
+    expect(error).toMatchObject({ code: 'captcha_required' })
+    expect(requestChallenge).toHaveBeenCalledTimes(1)
+    expect(env.calls).toHaveLength(2)
+  })
+
+  it('without a handler the error is thrown as is', async () => {
+    const env = setup([captchaRequired()])
+    const error = await rejection(env.client.get('v1/me', ok))
+    expect(error).toMatchObject({ code: 'captcha_required' })
+  })
+})

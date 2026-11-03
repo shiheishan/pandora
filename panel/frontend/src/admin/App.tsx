@@ -4,6 +4,7 @@ import { LoginPage } from './LoginPage'
 import { ReauthDialog } from './ReauthDialog'
 import type { ReauthController } from './reauth'
 import { InterceptedDialog } from '../shell/InterceptedDialog'
+import { ChallengeDialog } from '../shell/ChallengeDialog'
 import { ShellLoader } from './ShellLoader'
 
 export function App({ runtime, reauth }: { runtime: AppRuntime; reauth: ReauthController }) {
@@ -12,6 +13,7 @@ export function App({ runtime, reauth }: { runtime: AppRuntime; reauth: ReauthCo
       <Root />
       <ReauthDialog controller={reauth} />
       <InterceptedDialog controller={runtime.interception} />
+      <ChallengeDialog controller={runtime.challenge} />
     </RuntimeProvider>
   )
 }

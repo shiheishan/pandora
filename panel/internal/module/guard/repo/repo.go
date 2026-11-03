@@ -175,6 +175,7 @@ func settingsUpdates(s model.Settings) map[string]any {
 		"site_ip_per_minute":    s.SiteIPPerMinute,
 		"site_block_datacenter": s.SiteBlockDatacenter,
 		"site_block_scanner":    s.SiteBlockScanner,
+		"site_challenge":        s.SiteChallenge,
 		"alert_hits_per_hour":   s.AlertHitsPerHour,
 		"alert_leak_ips":        s.AlertLeakIPs,
 		"updated_by":            s.UpdatedBy,

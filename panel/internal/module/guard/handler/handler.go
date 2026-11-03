@@ -27,6 +27,8 @@ type Service interface {
 	ListEvents(ctx context.Context, f service.EventFilter) ([]service.Event, int64, error)
 	Overview(ctx context.Context, hours int) (service.Overview, error)
 	Analyze(ctx context.Context, days int) (service.Analysis, error)
+	ChallengeConfig(ctx context.Context) (provider, siteKey string, ok bool, err error)
+	SolveChallenge(ctx context.Context, ip, token string) error
 }
 
 var _ Service = (*service.Service)(nil)
@@ -53,10 +55,17 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.DELETE("/guard/rules/:id", k.RequireAuth, k.RecentReauth, h.deleteRule)
 	v1.GET("/guard/events", k.RequireAuth, h.listEvents)
 	v1.GET("/guard/ip-analysis", k.RequireAuth, h.ipAnalysis)
+	h.registerChallenge(v1)
 }
 
-// RegisterPublic 没有门户路由。
-func (h *Handler) RegisterPublic(*gin.RouterGroup, route.Kit) {}
+// registerChallenge 挂挑战接口：不要登录、不经防御判定（被要求验证的人正是进不了登录的人）。
+func (h *Handler) registerChallenge(v1 *gin.RouterGroup) {
+	v1.GET("/guard/challenge", h.challengeConfig)
+	v1.POST("/guard/challenge", h.solveChallenge)
+}
+
+// RegisterPublic 门户的挑战接口。
+func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, _ route.Kit) { h.registerChallenge(v1) }
 
 type settingsDTO struct {
 	Mode                string    `json:"mode"`
@@ -69,6 +78,7 @@ type settingsDTO struct {
 	SiteIPPerMinute     int       `json:"site_ip_per_minute"`
 	SiteBlockDatacenter bool      `json:"site_block_datacenter"`
 	SiteBlockScanner    bool      `json:"site_block_scanner"`
+	SiteChallenge       bool      `json:"site_challenge"`
 	AlertHitsPerHour    int       `json:"alert_hits_per_hour"`
 	AlertLeakIPs        int       `json:"alert_leak_ips"`
 	UpdatedAt           time.Time `json:"updated_at"`
@@ -85,6 +95,7 @@ type settingsRequest struct {
 	SiteIPPerMinute     int    `json:"site_ip_per_minute"`
 	SiteBlockDatacenter bool   `json:"site_block_datacenter"`
 	SiteBlockScanner    bool   `json:"site_block_scanner"`
+	SiteChallenge       bool   `json:"site_challenge"`
 	AlertHitsPerHour    int    `json:"alert_hits_per_hour"`
 	AlertLeakIPs        int    `json:"alert_leak_ips"`
 }
@@ -107,7 +118,7 @@ func (h *Handler) putSettings(c *gin.Context) {
 	st, err := h.svc.SaveSettings(c.Request.Context(), service.Settings{
 		Mode: req.Mode, SubIPPerMinute: req.SubIPPerMinute, BlockDatacenter: req.BlockDatacenter, BlockScanner: req.BlockScanner,
 		ScoreObserve: req.ScoreObserve, ScoreHoneypot: req.ScoreHoneypot, ScoreBlock: req.ScoreBlock,
-		SiteIPPerMinute: req.SiteIPPerMinute, SiteBlockDatacenter: req.SiteBlockDatacenter, SiteBlockScanner: req.SiteBlockScanner,
+		SiteIPPerMinute: req.SiteIPPerMinute, SiteBlockDatacenter: req.SiteBlockDatacenter, SiteBlockScanner: req.SiteBlockScanner, SiteChallenge: req.SiteChallenge,
 		AlertHitsPerHour: req.AlertHitsPerHour, AlertLeakIPs: req.AlertLeakIPs,
 	})
 	if err != nil {

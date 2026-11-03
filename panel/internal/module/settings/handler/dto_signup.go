@@ -9,6 +9,7 @@ import (
 type signupResponse struct {
 	CaptchaProvider             string   `json:"captcha_provider"`
 	CaptchaSiteKey              string   `json:"captcha_site_key"`
+	CaptchaMode                 string   `json:"captcha_mode"`
 	HasCaptchaSecret            bool     `json:"has_captcha_secret"`
 	RecaptchaV3Threshold        float64  `json:"recaptcha_v3_threshold"`
 	EmailSuffixWhitelistEnabled bool     `json:"email_suffix_whitelist_enabled"`
@@ -28,6 +29,7 @@ type signupResponse struct {
 type setSignupRequest struct {
 	CaptchaProvider             *string   `json:"captcha_provider"`
 	CaptchaSiteKey              *string   `json:"captcha_site_key"`
+	CaptchaMode                 *string   `json:"captcha_mode"`
 	CaptchaSecret               *string   `json:"captcha_secret"`
 	RecaptchaV3Threshold        *float64  `json:"recaptcha_v3_threshold"`
 	EmailSuffixWhitelistEnabled *bool     `json:"email_suffix_whitelist_enabled"`
@@ -60,7 +62,7 @@ func (h *Handler) loginConfig(c *gin.Context) {
 		return
 	}
 	var captcha *signupConfigCaptcha
-	if signup.CaptchaEnabled() {
+	if signup.CaptchaRequired() {
 		captcha = &signupConfigCaptcha{Provider: signup.CaptchaProvider, SiteKey: signup.CaptchaSiteKey}
 	}
 	httpx.OK(c, loginConfigResponse{Captcha: captcha})
@@ -85,6 +87,7 @@ func signupToResponse(s service.Signup, mailConfigured bool) signupResponse {
 	return signupResponse{
 		CaptchaProvider:             s.CaptchaProvider,
 		CaptchaSiteKey:              s.CaptchaSiteKey,
+		CaptchaMode:                 s.CaptchaMode,
 		HasCaptchaSecret:            s.HasCaptchaSecret,
 		RecaptchaV3Threshold:        s.RecaptchaV3Threshold,
 		EmailSuffixWhitelistEnabled: s.EmailSuffixWhitelistEnabled,
@@ -127,6 +130,7 @@ func (h *Handler) setSignup(c *gin.Context) {
 	if err := h.svc.SetSignup(ctx, service.SignupUpdate{
 		CaptchaProvider:             req.CaptchaProvider,
 		CaptchaSiteKey:              req.CaptchaSiteKey,
+		CaptchaMode:                 req.CaptchaMode,
 		CaptchaSecret:               req.CaptchaSecret,
 		RecaptchaV3Threshold:        req.RecaptchaV3Threshold,
 		EmailSuffixWhitelistEnabled: req.EmailSuffixWhitelistEnabled,
@@ -176,7 +180,7 @@ func (h *Handler) signupConfig(c *gin.Context) {
 	}
 
 	var captcha *signupConfigCaptcha
-	if signup.CaptchaEnabled() {
+	if signup.CaptchaRequired() {
 		captcha = &signupConfigCaptcha{
 			Provider: signup.CaptchaProvider,
 			SiteKey:  signup.CaptchaSiteKey,

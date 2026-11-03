@@ -63,7 +63,7 @@ function Stats({ s, mode }: { s: ScopeStats; mode: 'monitor' | 'enforce' }) {
   const items = [
     { label: '请求总数', value: countText(r.total) },
     { label: '放行', value: countText(s.totals.pass + s.totals.observe) },
-    mode === 'enforce' ? { label: '已处置', value: countText(s.totals.blocked + s.totals.honeypot) } : { label: '本应处置（没动）', value: countText(s.totals.would_block + s.totals.would_honeypot) },
+    mode === 'enforce' ? { label: '已处置', value: countText(s.totals.blocked + s.totals.honeypot + s.totals.challenged) } : { label: '本应处置（没动）', value: countText(s.totals.would_block + s.totals.would_honeypot) },
     { label: '命中占比', value: rateText(r) },
   ]
   if (s.totals.observe > 0) items.splice(2, 0, { label: '只观察', value: countText(s.totals.observe) })
