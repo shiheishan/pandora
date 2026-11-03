@@ -51,6 +51,10 @@ type Request struct {
 	Status    Status
 	// SubscribeURL 是这份订阅的链接，Surfboard 与 Surge 的 #!MANAGED-CONFIG 用；空串时去掉含它的行
 	SubscribeURL string
+	// Covers 是「入口 IPv4 → 伪装域名」，DoHURL 是这个用户专属的私有 DoH 地址；两者都有时，
+	// Clash Meta 把地址命中的节点的 server 写成伪装域名，并带上 DoH 解析配置（clash.go）。只读。
+	Covers map[string]string
+	DoHURL string
 }
 
 // renderCtx 是前处理之后交给各格式的输入。
@@ -62,6 +66,8 @@ type renderCtx struct {
 	opt          Options
 	status       Status
 	subscribeURL string
+	covers       map[string]string
+	dohURL       string
 }
 
 // clashKind 是 renderClash 要出的 Clash 系变体。
@@ -232,6 +238,8 @@ func prepare(r Request) renderCtx {
 		opt:          r.Options,
 		status:       r.Status,
 		subscribeURL: r.SubscribeURL,
+		covers:       r.Covers,
+		dohURL:       r.DoHURL,
 	}
 }
 

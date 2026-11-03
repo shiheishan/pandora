@@ -28,12 +28,23 @@ const defaultClashTemplate = "mixed-port: 7890\nallow-lan: false\nmode: rule\nlo
 // 信息节点（剩余流量等）排在最前，仅进手动选择组（节点选择），不进自动选择组（自动选择）；
 // 当没有真实节点时，不输出信息节点，节点数只计真实节点。
 func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
+	// 伪装域名只给 Clash Meta：Premium 与 Stash 不认 proxy-server-nameserver-policy（clash_cover.go）
+	covers := map[string]struct{}{}
 	convert := func(n Node) map[string]any {
 		if kind == clashStash {
 			p, _ := nodeToStash(n, rc.uuid)
 			return p
 		}
+		cover := ""
+		if kind == clashMeta && rc.dohURL != "" {
+			if cover = rc.covers[n.Host]; cover != "" {
+				n.Host = cover
+			}
+		}
 		p, _ := nodeToClash(n, rc.uuid, kind == clashPremium)
+		if p != nil && cover != "" {
+			covers[cover] = struct{}{}
+		}
 		return p
 	}
 
@@ -99,7 +110,7 @@ func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 		phProxyGroups: proxyGroupsVal,
 	})
 
-	return body, "text/yaml; charset=utf-8", len(realProxies)
+	return withClashCoverDNS(body, covers, rc.dohURL), "text/yaml; charset=utf-8", len(realProxies)
 }
 
 // nodeToClash 返回一条 proxy；不能渲染时返回 nil 和跳过原因。

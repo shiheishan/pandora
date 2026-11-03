@@ -99,3 +99,10 @@ paths:
 
 ## 数据巡检（2026-10-20）
 - `service/integrity.go` / `repo/integrity.go`：`CheckExpireOverdue`（到期早于 now − `IntegrityGrace`（10 分钟）仍 active，走 `subscriptions_active_end_idx`）与 `CheckCloseOverdue`（expired、`renewal_closed_at` 为空、到期早于 now − `RenewalWindow` − 宽限，走 `subscriptions_expired_open_idx`），由 report:integrity 每 30 分钟调（规则见 `module-report-audit.md`「数据巡检」）。改到期扫描 `subscription:expire` 的节奏或单轮上限时，同步宽限与运维手册第 16 章。
+
+## 私有 DoH（`<订阅链接>/dns-query`，2026-11-03）
+- 路由 `GET|POST /:prefix/:token/dns-query`（`handler/handler.go` 的 `RegisterRoot`，处理在 `handler/subscribe.go` 的 `doh`，RFC 8484 的 `?dns=` 与 POST 报文）：令牌就是订阅令牌，不另发密钥，换链接即吊销；认证与拉取共用 `Service.authenticate`（前缀、令牌、凭据、订阅状态、主人账号，失败都 `ErrPullDenied` 并按来源采样记日志），线路共用 `deliverableNodes`。**订阅已过期也不答**（`verdict != pullLive` 回 `ErrPullDenied`）。
+- 失败一律回 `httpx.NoRoute`（与别的三段路径落到引擎 NoRoute 的响应同形），**不回订阅的伪装页**：否则探测者能分出这条路径存在。限流 429、分发没装配 503、DNS 报文不合法 400 例外。
+- 只回答这份订阅自己线路对应的伪装域名（`ResolveDoH` 用 `deliverableNodes` 的 `Host` 经伪装域名表反查）：别的套餐的入口地址不会泄露，查别的名字回 NXDOMAIN；只有 A 记录（AAAA 与其它类型回空答案 NOERROR），TTL 120 秒（`dohTTL`，也是改入口 IP 后的生效时间）；每份凭据每小时 1800 次（`sub_doh`），IP 与网段另有 `sub_doh_ip`、`sub_doh_net`。DNS 报文处理是纯函数 `answerCover`（`service/doh_dns.go`，用 `golang.org/x/net/dns/dnsmessage`）。
+- 伪装域名表进程内快照 30 秒（`coverCache`，刷新失败沿用旧快照，从没成功过才报错）；拉取时 `dohURLFor` 用与 `SubscribeURL` 同一个域名拼 `/dns-query`，所以订阅域名的 nginx 要放行这条路径（`deploy/render-nginx.sh`）。
+- 测试：`service/covers_pg_test.go`（拉取写伪装域名与 DoH 地址、DoH 回答、认证失败、不泄露别的地址）、`service/doh_dns_test.go`、`handler/doh_test.go`（含「失败与路径不存在同形」）。端到端用 mihomo 真连测过（dns 段原样、DoH 路径与令牌、解析到桩地址）。

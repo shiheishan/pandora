@@ -66,3 +66,10 @@ paths:
 ## 与 subscription 模块的边界
 - 配置名：`render.ProfileName` + `render.ContentDisposition`（`render/profile.go`，调用处 `service/pull.go`、`service/portal.go`）；门户 `client_name` 同口径。改名不 `notifyRoster`
 - 主人账号非 active：拉取 `ErrPullDenied`（伪装 404），不给过期提示（`service/pull.go`）
+
+## 伪装域名与私有 DoH（Clash Meta，迁移 00084）
+- 目的：订阅文件里不出现入口 IP。`Request.Covers`（入口 IPv4 → 伪装域名）与 `Request.DoHURL`（这份订阅专属的 DoH 地址）都有时，**只有 Clash Meta**（`FormatClash`）把 `n.Host` 命中的节点 `server` 写成伪装域名，并在内置模板的 `log-level: info` 行后插一段 `dns:`（`render/clash_cover.go`）：`enable: true`、`default-nameserver`、`nameserver: [system]`、`proxy-server-nameserver: [system]`、`proxy-server-nameserver-policy: {伪装域名: [DoH 地址]}`。没有伪装域名时输出与原来逐字节相同（内置模板与 golden 不动）。
+- **必须是 `proxy-server-nameserver-policy`**：模板设了 `proxy-server-nameserver` 时，`nameserver-policy` 对节点域名不生效（mihomo v1.19 实测）。私有 DoH 不通时 mihomo 连不上、不回落公网解析（实测），所以不会把握手发给伪装域名背后的真实站点。`system` 让没命中的域名解析与没有 dns 段时一致。
+- 只有成功写出的节点才把它的伪装域名记进 dns 段（跳过的节点不记）；Premium、Stash、sing-box 与其它格式不写伪装域名也不写 dns 段（`TestCoverHostOnlyForClashMeta` 守着），它们仍是真实地址，要支持得先实测各自的解析写法。
+- 伪装域名挂在入口地址上（表 `node_cover_hosts`，node 模块），按 `Node.Host` 匹配，所以同一地址的节点与中转线路共用一个伪装域名、端口各自不同；Host 不是 IPv4 字面量时匹配不到。表由 subscription 经 `NodeSource.CoverHosts` 取，不进 node 的线路缓存。
+- 渲染包对 `Covers` 只读不改；节点副本改 `Host` 只在 `renderClash` 的 `convert` 里发生。

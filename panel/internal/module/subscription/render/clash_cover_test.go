@@ -1,0 +1,78 @@
+package render
+
+import (
+	"strings"
+	"testing"
+)
+
+const testDoH = "https://panel.example.com/pfx/tok0123456789abcdef/dns-query"
+
+func coverFixtureNodes() []Node {
+	return []Node{
+		{Name: "香港 01", Type: "shadowsocks", Host: "203.0.113.10", Port: 8388, Config: map[string]any{"method": "aes-128-gcm"}},
+		{Name: "香港 02", Type: "shadowsocks", Host: "203.0.113.10", Port: 8389, Config: map[string]any{"method": "aes-128-gcm"}},
+		{Name: "日本 01", Type: "shadowsocks", Host: "jp.example.net", Port: 8388, Config: map[string]any{"method": "aes-128-gcm"}},
+	}
+}
+
+func TestClashMetaCoverHost(t *testing.T) {
+	body, _, count := RenderRequest(Request{
+		Format: FormatClash, Nodes: coverFixtureNodes(), ProxyUUID: fixtureUUID,
+		Covers: map[string]string{"203.0.113.10": "cdn.example.org"}, DoHURL: testDoH,
+	})
+	s := string(body)
+	if count != 3 {
+		t.Fatalf("节点数 = %d", count)
+	}
+	if strings.Contains(s, "203.0.113.10") {
+		t.Fatalf("订阅里不该出现真实入口 IP:\n%s", s)
+	}
+	if got := strings.Count(s, `server: "cdn.example.org"`); got != 2 {
+		t.Fatalf("两个同地址节点都该用伪装域名，得到 %d 个:\n%s", got, s)
+	}
+	if !strings.Contains(s, `server: "jp.example.net"`) {
+		t.Fatalf("没配伪装域名的节点保持原 server:\n%s", s)
+	}
+	want := "dns:\n  enable: true\n  default-nameserver: [223.5.5.5, 119.29.29.29]\n  nameserver: [system]\n  proxy-server-nameserver: [system]\n  proxy-server-nameserver-policy:\n    \"cdn.example.org\": [\"" + testDoH + "\"]\n"
+	if !strings.Contains(s, "log-level: info\n"+want+"\nproxies:") {
+		t.Fatalf("dns 段位置或内容不对:\n%s", s)
+	}
+}
+
+func TestClashCoverNeedsBothInputs(t *testing.T) {
+	plain, _, _ := RenderRequest(Request{Format: FormatClash, Nodes: coverFixtureNodes(), ProxyUUID: fixtureUUID})
+	for name, req := range map[string]Request{
+		"只有 Covers": {Format: FormatClash, Nodes: coverFixtureNodes(), ProxyUUID: fixtureUUID, Covers: map[string]string{"203.0.113.10": "cdn.example.org"}},
+		"只有 DoHURL": {Format: FormatClash, Nodes: coverFixtureNodes(), ProxyUUID: fixtureUUID, DoHURL: testDoH},
+		"没有命中的地址":   {Format: FormatClash, Nodes: coverFixtureNodes(), ProxyUUID: fixtureUUID, Covers: map[string]string{"198.51.100.1": "x.example.org"}, DoHURL: testDoH},
+	} {
+		body, _, _ := RenderRequest(req)
+		if string(body) != string(plain) {
+			t.Errorf("%s：输出应与不带伪装域名时逐字节相同", name)
+		}
+	}
+}
+
+func TestCoverHostOnlyForClashMeta(t *testing.T) {
+	covers := map[string]string{"203.0.113.10": "cdn.example.org"}
+	for _, f := range []Format{FormatClashPremium, FormatStash, FormatSingbox, FormatURI} {
+		body, _, _ := RenderRequest(Request{
+			Format: f, Nodes: coverFixtureNodes(), ProxyUUID: fixtureUUID, Covers: covers, DoHURL: testDoH,
+		})
+		if strings.Contains(string(body), "cdn.example.org") || strings.Contains(string(body), "dns-query") {
+			t.Errorf("%s 不该带伪装域名与 DoH 配置", f)
+		}
+	}
+}
+
+func TestCoverHostSkippedNodeNotListed(t *testing.T) {
+	// 节点写不出（不支持的组合）时，它的伪装域名不进 dns 段
+	nodes := []Node{{Name: "坏", Type: "nosuchproto", Host: "203.0.113.10", Port: 1}}
+	body, _, _ := RenderRequest(Request{
+		Format: FormatClash, Nodes: nodes, ProxyUUID: fixtureUUID,
+		Covers: map[string]string{"203.0.113.10": "cdn.example.org"}, DoHURL: testDoH,
+	})
+	if strings.Contains(string(body), "dns:") {
+		t.Fatalf("没有写出任何使用伪装域名的节点，就不该有 dns 段:\n%s", body)
+	}
+}

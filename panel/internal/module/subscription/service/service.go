@@ -116,6 +116,8 @@ type Service struct {
 	failures *failureSampler
 	// extras 是拉取用的订阅附加设置与订阅域名分组的进程内快照（pull_extras.go），30 秒过期。
 	extras pullExtras
+	// covers 是伪装域名表的进程内快照（covers.go），30 秒过期。
+	covers coverCache
 	// scores 是订阅域名的分数（Redis，domain_scores.go）；装配时经 UseDomainScores 注入，nil 时一律按基础权重
 	scores *domainScores
 	// geo 是 IP 归属地查询（ip2region），订阅域名分数按访客的省份与运营商分桶用；装配时经 UseGeo 注入，

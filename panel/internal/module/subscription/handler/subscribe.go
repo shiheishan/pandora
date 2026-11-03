@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"encoding/base64"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -101,4 +103,40 @@ func (h *Handler) subscribe(c *gin.Context) {
 		c.Header("Content-Disposition", res.ContentDisposition)
 	}
 	c.Data(http.StatusOK, res.ContentType, res.Body)
+}
+
+// dohMaxQuery 是 GET ?dns= 参数的长度上限（base64url，对应 512 字节的报文）。
+const dohMaxQuery = 700
+
+// doh 是私有 DoH（GET|POST /:prefix/:token/dns-query）：认证与拉取同一条路径。失败一律回与「路径不存在」同一份 404（httpx.NoRoute），
+// 不回订阅的伪装页：别的三段路径落到 NoRoute，这样探测者分不出这条路径存在。
+func (h *Handler) doh(c *gin.Context) {
+	ctx := c.Request.Context()
+	var msg []byte
+	if c.Request.Method == http.MethodPost {
+		msg, _ = io.ReadAll(io.LimitReader(c.Request.Body, 513))
+	} else if q := c.Query("dns"); len(q) <= dohMaxQuery {
+		msg, _ = base64.RawURLEncoding.DecodeString(q)
+	}
+	out, err := h.svc.ResolveDoH(ctx, service.DoHRequest{Prefix: c.Param("prefix"), Token: c.Param("token"), Msg: msg})
+	if err != nil {
+		var he *errs.Error
+		switch {
+		case errors.Is(err, service.ErrPullDenied):
+			httpx.NoRoute(c)
+		case errors.As(err, &he) && he.Code == errs.RateLimited:
+			c.Header("Retry-After", strconv.Itoa(max(he.RetryAfterSeconds, 1)))
+			c.Data(http.StatusTooManyRequests, "text/plain; charset=utf-8", []byte("too many requests\n"))
+		case errors.Is(err, service.ErrDeliveryUnavailable):
+			httpx.Fail(c, err)
+		case errors.Is(err, service.ErrBadDNS):
+			c.Data(http.StatusBadRequest, "text/plain; charset=utf-8", []byte("bad request\n"))
+		default:
+			plog.From(ctx).Error("私有 DoH 失败", zap.Error(err))
+			httpx.NoRoute(c)
+		}
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.Data(http.StatusOK, "application/dns-message", out)
 }

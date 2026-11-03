@@ -208,3 +208,9 @@ paths:
 - **写操作一律要原因**（设计文档 §6「配置误操作」）：开关、池覆盖、策略、新建规则、确认 L5、驳回 / 撤销规则、增 / 删豁免，全部 `requireDefenseReason`（`defense_rules_types.go`：trim 后非空、≤200 rune）或同口径的内联校验，原因进审计的 `reason` 键（审计列表「原因」列读的就是它）。新增任何影响真实流量的写接口时照这个办：`RecentReauth` + `Idempotency` + 原因 + 审计四件套。
 - 「没改动就不写审计」不算违反上一条：开关、池覆盖、策略在内容与现状相同时直接回现值、不推进修订号。判据是「有没有改动」，不是「有没有带原因」。
 - 删豁免的审计同时带 `added_note`（当初登记的备注）与 `reason`（这次删的原因），两个键别合并。
+
+## 订阅伪装域名（`node_cover_hosts`，迁移 00084，2026-11-03）
+- 表属 node 模块：`address`（IPv4 字面量，主键）→ `cover_host`（小写点分域名，全库唯一），库里 CHECK 与 `service/covers.go` 的校验同口径（改一边改另一边）。伪装域名挂在入口地址上，节点与中转线路按各自 `server_host` 共用，不动 `nodes`、`node_relays` 的写路径。
+- 后台接口：`GET /v1/node-cover-hosts`、`PUT|DELETE /v1/node-cover-hosts/:address`（改与删要重认证；审计 `node.cover_host_put` / `node.cover_host_delete`）。**还没有前端界面**，现在只能走接口。
+- 读：`Service.CoverHosts` 给 subscription 的 `NodeSource`；不经线路缓存、也不推纪元，订阅侧自己快照 30 秒。订阅怎么用见 `subscription-render.md`「伪装域名与私有 DoH」。
+- 单元的写在同一个事务里时，唯一冲突会让事务作废（测试共用事务时把冲突用例放最后，见 `service/covers_pg_test.go`）。

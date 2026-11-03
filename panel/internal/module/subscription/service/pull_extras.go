@@ -138,7 +138,10 @@ type liveInput struct {
 	Filter       string // 查询参数 filter 原文
 	Loc          *time.Location
 	SubscribeURL string
-	Now          time.Time
+	// Covers 与 DoHURL 见 render.Request：伪装域名表与这份订阅专属的私有 DoH 地址
+	Covers map[string]string
+	DoHURL string
+	Now    time.Time
 }
 
 // liveRequest 组 render.Request。
@@ -172,6 +175,8 @@ func liveRequest(in liveInput) render.Request {
 		InfoLines:      infoLines,
 		Status:         st,
 		SubscribeURL:   in.SubscribeURL,
+		Covers:         in.Covers,
+		DoHURL:         in.DoHURL,
 	}
 }
 

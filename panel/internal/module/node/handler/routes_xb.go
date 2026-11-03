@@ -26,4 +26,8 @@ func (h *Handler) registerXB(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/nodes/:id/ech", k.RequireAuth, k.RecentReauth, k.Idempotency("node_ech_generate"), h.generateNodeECH)
 	// 停用 ECH（重认证）
 	v1.DELETE("/nodes/:id/ech", k.RequireAuth, k.RecentReauth, h.disableNodeECH)
+	// 订阅伪装域名：入口 IPv4 → 订阅里替它出面的域名（改与删要重认证）
+	v1.GET("/node-cover-hosts", k.RequireAuth, h.listCoverHosts)
+	v1.PUT("/node-cover-hosts/:address", k.RequireAuth, k.RecentReauth, h.putCoverHost)
+	v1.DELETE("/node-cover-hosts/:address", k.RequireAuth, k.RecentReauth, h.deleteCoverHost)
 }

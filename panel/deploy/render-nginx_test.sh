@@ -218,7 +218,10 @@ refute -Fq 'sub-b.example.test/privkey.pem' "$TEST_DIR/sub.conf"
 [[ "$(grep -c 'location = /v1/sub-probe' "$TEST_DIR/sub.conf")" -eq 1 ]]
 # 探测页、票据、上报只走门户主域名，订阅域名上不放行
 refute -Fq 'sub-probe/' "$TEST_DIR/sub.conf"
-[[ "$(grep -cE 'location ~ \^/\[0-9a-f\]\{12\}/' "$TEST_DIR/sub.conf")" -eq 1 ]]
+# 订阅拉取与私有 DoH 两条正则 location；DoH 那条只放行 GET、POST
+[[ "$(grep -cE 'location ~ \^/\[0-9a-f\]\{12\}/' "$TEST_DIR/sub.conf")" -eq 2 ]]
+[[ "$(grep -c 'dns-query\$ {' "$TEST_DIR/sub.conf")" -eq 1 ]]
+[[ "$(grep -c 'limit_except GET POST { deny all; }' "$TEST_DIR/sub.conf")" -eq 1 ]]
 
 [[ "$(grep -c "$path" "$TEST_DIR/sub.conf")" -eq "$(grep -c "$path" "$OUT")" ]]
 refute -Fq '__PANDORA_' "$TEST_DIR/sub.conf"

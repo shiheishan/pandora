@@ -1,0 +1,111 @@
+package service
+
+// 订阅伪装域名与私有 DoH：订阅里节点 server 写伪装域名，真实入口 IPv4 只由订阅链接下的 DoH 解析出来。
+//
+//   - 链接形状 <订阅链接>/dns-query：令牌就是订阅令牌，不另发密钥，换链接即吊销，认证与拉取同一条路径（authenticate）。
+//   - 只回答这份订阅自己线路对应的伪装域名：别的套餐的入口地址不会经这里泄露。
+//   - 伪装域名表属 node 模块，经 NodeSource.CoverHosts 取，本进程快照 30 秒。
+
+import (
+	"context"
+	"net/netip"
+	"sync"
+	"time"
+
+	"github.com/aegispanel/aegis/internal/module/subscription/render"
+	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
+	"github.com/aegispanel/aegis/internal/pkg/reqmeta"
+)
+
+const (
+	coverTTL = 30 * time.Second
+	// dohLimitPerHour 是每份凭据每小时的 DoH 查询上限：客户端每次连节点域名最多查 A 与 AAAA 两条，解析结果会按 TTL 缓存。
+	dohLimitPerHour = 1800
+	// dohMaxMsg 是一条 DNS 查询报文的上限（字节）；正常查询几十字节。
+	dohMaxMsg = 512
+	dohPath   = "/dns-query"
+)
+
+// coverCache 是伪装域名表的进程内快照。零值可用。刷新失败时沿用旧快照，从没成功过才报错。
+type coverCache struct {
+	mu   sync.Mutex
+	m    map[string]string
+	at   time.Time
+	have bool
+}
+
+func (c *coverCache) get(ctx context.Context, src NodeSource, now time.Time) (map[string]string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.have && now.Sub(c.at) < coverTTL {
+		return c.m, nil
+	}
+	m, err := src.CoverHosts(ctx)
+	if err != nil {
+		if c.have {
+			return c.m, nil
+		}
+		return nil, err
+	}
+	c.m, c.at, c.have = m, now, true
+	return m, nil
+}
+
+// dohURLFor 在有伪装域名时给出这份订阅专属的 DoH 地址；没有伪装域名返回空串。
+func dohURLFor(subscribeURL string, covers map[string]string) string {
+	if len(covers) == 0 || subscribeURL == "" {
+		return ""
+	}
+	return subscribeURL + dohPath
+}
+
+// DoHRequest 是一次私有 DoH 查询：订阅链接的前缀与令牌，加 DNS 查询报文。
+type DoHRequest struct {
+	Prefix string
+	Token  string
+	Msg    []byte
+}
+
+// ResolveDoH 回答一次私有 DoH 查询。认证不过（含订阅已过期）一律 ErrPullDenied，由 handler 回伪装 404；
+// 超限返回 errs.RateLimited；报文不合法返回错误（handler 回 400）。
+func (s *Service) ResolveDoH(ctx context.Context, req DoHRequest) ([]byte, error) {
+	d, err := s.needDelivery()
+	if err != nil {
+		return nil, err
+	}
+	if s.nodes == nil {
+		return nil, ErrDeliveryUnavailable
+	}
+	if len(req.Msg) == 0 || len(req.Msg) > dohMaxMsg {
+		return nil, ErrBadDNS
+	}
+	auth, err := s.authenticate(ctx, d, req.Prefix, req.Token, render.UAFamily(reqmeta.From(ctx).UserAgent))
+	if err != nil {
+		return nil, err
+	}
+	if auth.verdict != pullLive {
+		return nil, ErrPullDenied
+	}
+	if err := d.Limiter.Allow(ctx, ratelimit.FixedWindow("sub_doh", dohLimitPerHour, time.Hour), auth.row.CredentialID.String()); err != nil {
+		return nil, err
+	}
+	covers, err := s.covers.get(ctx, s.nodes, s.clock())
+	if err != nil {
+		return nil, err
+	}
+	nodes, err := s.deliverableNodes(ctx, auth.row, auth.owner)
+	if err != nil {
+		return nil, err
+	}
+	byName := make(map[string]netip.Addr)
+	for _, n := range nodes {
+		cover := covers[n.Host]
+		if cover == "" {
+			continue
+		}
+		if a, err := netip.ParseAddr(n.Host); err == nil && a.Is4() {
+			byName[cover] = a
+		}
+	}
+	return answerCover(req.Msg, byName)
+}

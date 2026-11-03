@@ -27,6 +27,8 @@ type NodeQuery struct {
 // 实现只读，不回调本模块的写方法。
 type NodeSource interface {
 	DeliverableNodes(ctx context.Context, q NodeQuery) ([]render.Node, error)
+	// CoverHosts 是「入口 IPv4 → 伪装域名」：订阅里命中的节点 server 写伪装域名，真实地址由私有 DoH 解析（covers.go）
+	CoverHosts(ctx context.Context) (map[string]string, error)
 }
 
 // UseNodeSource 只在启动装配时调用（不并发安全）。没装配时拉取与线路预览回 ErrDeliveryUnavailable（503）。

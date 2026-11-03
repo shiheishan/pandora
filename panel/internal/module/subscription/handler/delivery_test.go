@@ -39,6 +39,14 @@ type deliverySvc struct {
 	adminOut    service.AdminRotateResult
 	revealOut   service.AdminRevealResult
 	revealErr   error
+	dohOut      []byte
+	dohErr      error
+	dohReq      service.DoHRequest
+}
+
+func (f *deliverySvc) ResolveDoH(_ context.Context, req service.DoHRequest) ([]byte, error) {
+	f.dohReq = req
+	return f.dohOut, f.dohErr
 }
 
 func (f *deliverySvc) Pull(_ context.Context, req service.PullRequest) (service.PullResult, error) {

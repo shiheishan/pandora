@@ -18,6 +18,7 @@ import (
 
 	"github.com/google/uuid"
 
+	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
 	"github.com/aegispanel/aegis/internal/module/subscription/render"
 	"github.com/aegispanel/aegis/internal/module/subscription/repo"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -76,44 +77,12 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 	ua := reqmeta.From(ctx).UserAgent
 	family := render.UAFamily(ua)
 	format := render.DetectFormat(ua, req.Target)
-	token := req.Token
-	for _, ext := range tokenExts {
-		token = strings.TrimSuffix(token, ext)
-	}
-
-	ok, err := s.matchPrefix(ctx, d, req.Prefix)
+	auth, err := s.authenticate(ctx, d, req.Prefix, req.Token, family)
 	if err != nil {
 		return PullResult{}, err
 	}
-	if !ok || len(token) < minTokenLen {
-		s.recordUnauthenticated(ctx, d, family)
-		return PullResult{}, ErrPullDenied
-	}
-	sum := sha256.Sum256([]byte(token))
+	row, owner, verdict, token := auth.row, auth.owner, auth.verdict, auth.token
 	now := s.clock()
-	row, found, err := s.repo.PullByTokenHash(ctx, sum[:], now)
-	if err != nil {
-		return PullResult{}, subErr(err)
-	}
-	verdict := pullDenied
-	// 库里按唯一索引等值查到之后，再做一次定时安全比较
-	if found && hmac.Equal(row.TokenHash, sum[:]) {
-		verdict = verdictOf(row.CredentialStatus, row.GraceUntil, StateAt(row.Status, row.PeriodEnd, row.RenewalClosedAt, now), now)
-	}
-	if verdict == pullDenied {
-		s.recordUnauthenticated(ctx, d, family)
-		return PullResult{}, ErrPullDenied
-	}
-	// 主人账号停用、封禁：按「不在服务」处理（与节点名单不收他的订阅同一口径），过期提示也不给；
-	// 凭据不吊销，恢复后原链接照常可用。线路要的用户组也取自这一次读取，不再另读
-	owner, err := d.Owners.Get(ctx, row.UserID)
-	if err != nil {
-		return PullResult{}, err
-	}
-	if owner.Status != ownerActive {
-		s.recordUnauthenticated(ctx, d, family)
-		return PullResult{}, ErrPullDenied
-	}
 	if verdict == pullLive && s.nodes == nil {
 		return PullResult{}, ErrDeliveryUnavailable
 	}
@@ -161,14 +130,7 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 		return res, nil
 	}
 
-	admin, err := s.isAdmin(ctx, row.UserID)
-	if err != nil {
-		return fail(err)
-	}
-	nodes, err := s.nodes.DeliverableNodes(ctx, NodeQuery{
-		SubscriptionID: subID, UserID: row.UserID, PlanID: row.PlanID, PlanVersionID: row.PlanVersionID, UserGroupID: owner.UserGroupID,
-		Admin: admin,
-	})
+	nodes, err := s.deliverableNodes(ctx, row, owner)
 	if err != nil {
 		return fail(err)
 	}
@@ -177,12 +139,18 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 	if err != nil {
 		return fail(err)
 	}
+	covers, err := s.covers.get(ctx, s.nodes, now)
+	if err != nil {
+		return fail(err)
+	}
+	subscribeURL := subscribeURLFor(ex, owner.UserGroupID, d.siteBase(ctx), req.Prefix, token)
 	// 按 UA 选客户端内核认得的写法。nodes 可能来自 node 模块的进程内缓存、被别的请求共享：只读不改（前处理只改副本）
 	body, contentType, count := render.RenderRequest(liveRequest(liveInput{
 		Format: format, Nodes: nodes, Row: row, UA: ua, Options: d.Render, Extras: ex,
 		Types: req.Types, Filter: req.Filter, Loc: siteLocation(site.Timezone),
-		SubscribeURL: subscribeURLFor(ex, owner.UserGroupID, d.siteBase(ctx), req.Prefix, token),
-		Now:          now,
+		SubscribeURL: subscribeURL,
+		Covers:       covers, DoHURL: dohURLFor(subscribeURL, covers),
+		Now: now,
 	}))
 	res.Body, res.ContentType = body, contentType
 	res.UpdateIntervalHours = updateIntervalHours
@@ -200,6 +168,70 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 		s.scores.NoteSuccess(ctx, base, credID.String(), func() domainRegion { return s.regionOf(reqmeta.From(ctx).IP) }, now)
 	}
 	return res, nil
+}
+
+// pullAuth 是一次认证通过的结果。
+type pullAuth struct {
+	row     repo.PullRow
+	owner   identitysvc.User
+	verdict pullVerdict
+	// token 是去掉扩展名之后的令牌（拼订阅链接用）
+	token string
+}
+
+// authenticate 是订阅拉取与私有 DoH 共用的认证：前缀、令牌、凭据、订阅状态、主人账号。
+// 任何一步不过都回 ErrPullDenied，并已按来源采样记过日志；认证从不缓存。
+func (s *Service) authenticate(ctx context.Context, d *Delivery, prefix, rawToken, family string) (pullAuth, error) {
+	token := rawToken
+	for _, ext := range tokenExts {
+		token = strings.TrimSuffix(token, ext)
+	}
+	ok, err := s.matchPrefix(ctx, d, prefix)
+	if err != nil {
+		return pullAuth{}, err
+	}
+	if !ok || len(token) < minTokenLen {
+		s.recordUnauthenticated(ctx, d, family)
+		return pullAuth{}, ErrPullDenied
+	}
+	sum := sha256.Sum256([]byte(token))
+	now := s.clock()
+	row, found, err := s.repo.PullByTokenHash(ctx, sum[:], now)
+	if err != nil {
+		return pullAuth{}, subErr(err)
+	}
+	verdict := pullDenied
+	// 库里按唯一索引等值查到之后，再做一次定时安全比较
+	if found && hmac.Equal(row.TokenHash, sum[:]) {
+		verdict = verdictOf(row.CredentialStatus, row.GraceUntil, StateAt(row.Status, row.PeriodEnd, row.RenewalClosedAt, now), now)
+	}
+	if verdict == pullDenied {
+		s.recordUnauthenticated(ctx, d, family)
+		return pullAuth{}, ErrPullDenied
+	}
+	// 主人账号停用、封禁：按「不在服务」处理（与节点名单不收他的订阅同一口径），过期提示也不给；
+	// 凭据不吊销，恢复后原链接照常可用。线路要的用户组也取自这一次读取，不再另读
+	owner, err := d.Owners.Get(ctx, row.UserID)
+	if err != nil {
+		return pullAuth{}, err
+	}
+	if owner.Status != ownerActive {
+		s.recordUnauthenticated(ctx, d, family)
+		return pullAuth{}, ErrPullDenied
+	}
+	return pullAuth{row: row, owner: owner, verdict: verdict, token: token}, nil
+}
+
+// deliverableNodes 取这份订阅能拿的线路（拉取与私有 DoH 同一口径）。返回的切片可能被缓存共享，只读不改。
+func (s *Service) deliverableNodes(ctx context.Context, row repo.PullRow, owner identitysvc.User) ([]render.Node, error) {
+	admin, err := s.isAdmin(ctx, row.UserID)
+	if err != nil {
+		return nil, err
+	}
+	return s.nodes.DeliverableNodes(ctx, NodeQuery{
+		SubscriptionID: row.SubscriptionID, UserID: row.UserID, PlanID: row.PlanID, PlanVersionID: row.PlanVersionID,
+		UserGroupID: owner.UserGroupID, Admin: admin,
+	})
 }
 
 // allowFetch 按凭据每小时的上限限流（成功与过期提示各算各的）；超限记一条 rate_limited 日志并交回 429。

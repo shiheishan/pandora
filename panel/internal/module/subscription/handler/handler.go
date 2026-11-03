@@ -35,6 +35,7 @@ type Service interface {
 	AdminResetTraffic(ctx context.Context, subID uuid.UUID, note string) (int64, error)
 	AdminSetDeviceLimit(ctx context.Context, subID uuid.UUID, limit *int) error
 	Pull(ctx context.Context, req service.PullRequest) (service.PullResult, error)
+	ResolveDoH(ctx context.Context, req service.DoHRequest) ([]byte, error)
 	MyLinks(ctx context.Context) ([]service.Link, error)
 	MyRotate(ctx context.Context, subID uuid.UUID) (string, error)
 	MyNodes(ctx context.Context, subID uuid.UUID) ([]service.NodePreview, error)
@@ -131,6 +132,13 @@ func (h *Handler) RegisterRoot(r gin.IRoutes) {
 		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_pull_ip", h.pullPerMinPerIP), Key: ratelimit.ByIP},
 		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_pull_net", 8*h.pullPerMinPerIP), Key: ratelimit.ByIPPrefix},
 	), h.subscribe)
+	// 私有 DoH：订阅链接 + /dns-query，给订阅里的伪装域名解析真实入口（GET ?dns= 与 POST 都按 RFC 8484）
+	doh := h.limit(
+		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_doh_ip", 4*h.pullPerMinPerIP), Key: ratelimit.ByIP},
+		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_doh_net", 32*h.pullPerMinPerIP), Key: ratelimit.ByIPPrefix},
+	)
+	r.GET("/:prefix/:token/dns-query", doh, h.doh)
+	r.POST("/:prefix/:token/dns-query", doh, h.doh)
 }
 
 // utc 把时间转成 UTC 输出。
