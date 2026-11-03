@@ -721,3 +721,5 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 套餐页三步方案（V-53 / V-54 / V-55）到此全部提交，待一并部署。
 - 2026-11-03 已部署 30ce890e（V-52 去版本戳 + V-53 / V-54 / V-55 套餐页三步；含 catalog 列表接口多两个字段的后端改动，无迁移；库已备份；healthcheck、readyz 9000/9001 通过，3 节点 running）。真后端的开关与保存后立即发布待用户实测。
 - 部署时 `npm ci` 在 Windows 上被拒（EPERM，`rolldown-binding.node` 被占用）：占用者是我之前用预览工具启动、`preview_stop` 没清掉的 vite 开发服务器（PID 171868，命令行 `--prefix panel/frontend run dev:admin --port 5174`，经 worktree 的 node_modules 链接占着主仓库的文件）。结束了这条进程链（我自己留下的）后重装成功；别的项目（7Board、squoosh）的 vite 进程没动。以后预览用完核对一下 `netstat` 里 5174 / 5175 有没有残留。
+
+- V-56（2026-11-03）：套餐说明排版复刻 Xboard 套餐内容——`- ` 列表带对勾、`## ` 小标题、`**加粗**`，用户端卡片与后台预览共用 `ui/RichText`；字段与接口不变，无迁移。d698dbf6 上线（备份、readyz 9000/9001 200、日志无错误、3 节点 running）。
