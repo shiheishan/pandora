@@ -75,4 +75,5 @@ paths:
 - 伪装域名挂在入口地址上（表 `node_cover_hosts`，node 模块），按 `Node.Host` 匹配，所以同一地址的节点与中转线路共用一个伪装域名、端口各自不同；Host 不是 IPv4 字面量时匹配不到。表由 subscription 经 `NodeSource.CoverHosts` 取，不进 node 的线路缓存。
 - **Loon**（`render/loon_cover.go`，依据 nsloon.app 的 Subscription Node Configuration）：命中的节点 `server` 写伪装域名，输出改成带 `[Host]`、`[Proxy]` 两段的订阅文件，`[Host]` 里每个伪装域名一行 `域名 = server:<DoH 地址>`；文档写明订阅节点的服务器域名先按订阅文件的 `[Host]` 解析、选定节点专用 DNS 后失败不回落。没有伪装域名时仍是只有节点行的无分段写法。**没有真机验证**，`[Host]` 对「订阅文件里的节点」生效的写法取自文档；上线后要用真机的 Loon 导入一次。
 - **Stash**（`withStashCoverDNS`，依据 stash.wiki 内置 DNS 服务）：Stash 的 dns 段没有按域名指定的写法，只有整份 `proxy-server-nameserver`（专门解析代理服务器域名、不走代理规则、支持 DoH）与只能写 IP 的 `default-nameserver`。所有代理服务器域名都会问这个 DoH，而它只认伪装域名，所以只在每个节点地址要么是 IP 字面量、要么是伪装域名时才写（`stashCoverUsable`），否则整份保持真实地址。**没有真机验证**，且文档没写 `proxy-server-nameserver` 失败时是否回落，上线后要用真机的 Stash 导入一次。
+- **Nextin 不写伪装域名**（`clashCoverIgnoredBy`，UA 含 `nextin`）：2026-11-03 同一份订阅在 Clash Verge 能连、在 Nextin（iOS，内核 mihomo）里伪装域名的节点连不上，后台也没看到它向私有 DoH 发过查询，推断它不按订阅里的 dns 段解析节点域名；官方文档没写。它拿真实地址，查清楚怎么让它认 dns 段之前不改。
 - 渲染包对 `Covers` 只读不改；节点副本改 `Host` 只在 `renderClash` 的 `convert` 里发生。

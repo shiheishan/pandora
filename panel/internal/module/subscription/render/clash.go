@@ -33,7 +33,7 @@ func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 	infoNodes, realNodes := rc.splitInfo()
 	// Clash Meta 用 proxy-server-nameserver-policy 只给伪装域名指定 DoH；Stash 只有整份 proxy-server-nameserver，
 	// 所有代理服务器域名都会问这个 DoH（它只认伪装域名），所以只在没有别的域名节点时才写（clash_cover.go）
-	useCover := rc.dohURL != "" && (kind == clashMeta || (kind == clashStash && stashCoverUsable(realNodes, infoNodes, rc.covers)))
+	useCover := rc.dohURL != "" && !clashCoverIgnoredBy(rc.ua) && (kind == clashMeta || (kind == clashStash && stashCoverUsable(realNodes, infoNodes, rc.covers)))
 	convert := func(n Node) map[string]any {
 		cover := ""
 		if useCover {

@@ -131,3 +131,15 @@ func TestStashCoverHost(t *testing.T) {
 		t.Fatalf("含别的域名节点时 Stash 不该写伪装域名:\n%s", body)
 	}
 }
+
+func TestClashCoverIgnoredByNextin(t *testing.T) {
+	covers := map[string]string{"203.0.113.10": "cdn.example.org"}
+	body, _, count := RenderRequest(Request{
+		Format: FormatClash, UA: "meta/nextin/1.3.1(179)", Nodes: coverFixtureNodes(), ProxyUUID: fixtureUUID,
+		Covers: covers, DoHURL: testDoH,
+	})
+	s := string(body)
+	if count != 3 || strings.Contains(s, "cdn.example.org") || strings.Contains(s, "dns-query") || !strings.Contains(s, "203.0.113.10") {
+		t.Fatalf("Nextin 该拿真实地址、不带 dns 段:\n%s", s)
+	}
+}
