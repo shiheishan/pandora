@@ -27,3 +27,14 @@ func TestStripClientParams(t *testing.T) {
 		t.Fatalf("strip: %v", doc)
 	}
 }
+
+func TestCertModeSelfValidates(t *testing.T) {
+	cfg := `{"network":"udp","cert_mode":"self"}`
+	if _, fields := Validate("hysteria2", 443, json.RawMessage(cfg)); len(fields) != 0 {
+		t.Fatalf("cert_mode=self 被拒: %v", fields)
+	}
+	bad := `{"network":"udp","cert_mode":"self","cert_path":"/a","key_path":"/b"}`
+	if _, fields := Validate("hysteria2", 443, json.RawMessage(bad)); fields["protocol_config.cert_path"] == "" {
+		t.Fatalf("self 带路径应报错: %v", fields)
+	}
+}

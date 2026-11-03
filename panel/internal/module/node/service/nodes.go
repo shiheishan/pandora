@@ -191,6 +191,9 @@ func (s *Service) createNode(ctx context.Context, in NodeInput, auditExtra map[s
 		}
 		s.nodeChanged(ctx, realtime.OpInsert, n.ID)
 		id = n.ID
+		if err := s.ensureSelfCert(ctx, n.ID, nodeType, host, raw); err != nil {
+			return err
+		}
 		var serverID any
 		if in.ServerID != nil {
 			serverID = in.ServerID.String()
@@ -394,6 +397,9 @@ func (s *Service) patchNodeTx(ctx context.Context, id uuid.UUID, in NodePatch) (
 		protocolChanged = newType != oldType || host != nodeStr(before.ServerHost) ||
 			port != nodeInt(before.ServerPort) ||
 			version != before.ProtocolSchemaVersion || !nodeSameJSON(raw, stored)
+		if err := s.ensureSelfCert(ctx, id, newType, host, raw); err != nil {
+			return nil, err
+		}
 	}
 
 	// 同机端口门禁：锁序 节点行 → 服务器行

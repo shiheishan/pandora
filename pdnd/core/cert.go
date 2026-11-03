@@ -15,6 +15,8 @@ import (
 const (
 	CertModeACME = "acme"
 	CertModeFile = "file"
+	// CertModeSelf：面板生成的长期自签证书，配置文档里内联 cert_pem / key_pem（私钥只在面板与本机内存）
+	CertModeSelf = "self"
 )
 
 // 自动申请证书的验证方式（配置文档的 cert_challenge，只在 cert_mode 为 acme 时有意义）：
@@ -47,10 +49,13 @@ const (
 )
 
 // InboundCertMode 返回入站配置的证书来源：cert_mode 是 acme（不分大小写、去首尾空白）时为
-// CertModeACME，其余（含缺省、非字符串）一律 CertModeFile。
+// CertModeACME，是 self 时为 CertModeSelf，其余（含缺省、非字符串）一律 CertModeFile。
 func InboundCertMode(raw map[string]any) string {
 	if mode, ok := raw["cert_mode"].(string); ok && strings.EqualFold(strings.TrimSpace(mode), CertModeACME) {
 		return CertModeACME
+	}
+	if mode, ok := raw["cert_mode"].(string); ok && strings.EqualFold(strings.TrimSpace(mode), CertModeSelf) {
+		return CertModeSelf
 	}
 	return CertModeFile
 }

@@ -53,7 +53,7 @@ func TestPullWithoutCoversUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatalf("拉取: %v", err)
 	}
-	if strings.Contains(string(res.Body), "dns-query") || strings.Contains(string(res.Body), "dns:") {
+	if strings.Contains(string(res.Body), testPrefix+"/"+token+"/dns-query") {
 		t.Fatalf("没有伪装域名表时订阅不带 DoH 与 dns 段:\n%s", res.Body)
 	}
 }

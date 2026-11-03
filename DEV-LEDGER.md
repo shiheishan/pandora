@@ -752,3 +752,9 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - V-68（2026-11-03）：节点列表加行内启用 / 停用开关（照 Xboard 的「显示」开关；在役开、已停用关，草稿与退役无开关；没绑服务器的停用节点置灰写原因），点一下走批量启停同一接口；假数据后台里点开关，状态与提示正确。前端改动，无后端、无迁移。
 - V-69（2026-11-03）：订单详情整页重排成 基本信息 / 金额信息 / 时间信息 三块（照 Xboard 订单弹窗），单栏；新增订单号一键复制、类型与周期、开通时间、最后更新。前端改动，无后端、无迁移。
 - V-70（2026-11-03）：网站防御异常来源先过人机验证（而不是直接拦）。迁移 00088（`guard_settings.site_challenge`、verdict 加 `challenged`）；后端：guard `Check` 返回 challenge、`captcha_required` 错误码、`GET/POST /v1/guard/challenge`、identity `ChallengeConfig/VerifyChallenge`、注册设置 `captcha_mode`；前端：api 层重放、全局 `ChallengeDialog`、防御设置开关、注册防护触发方式。缺省全关，线上行为不变：要用须先配好人机验证（营销 › 注册防护）、再开「只在异常来源上验证」与防御里的挑战开关、并把防御切到拦截。
+
+## V-61 pdnd 优化批 1：自签证书加指纹钉扎、client_* 订阅参数（2026-11-03，本地提交，未部署）
+- 目标/范围/验收见 `docs/pdnd-optimization.md`「一次性执行计划」批 1。已做：`cert_mode=self`（新建缺省，面板生成 ECDSA 自签证书 10 年，迁移 00089 `node_self_certs`，私钥封存，配置文档内联 PEM，pdnd 认识 `self`）；订阅 Clash 写 `fingerprint`（+`skip-cert-verify` 兜底），sing-box 只写 `insecure`；8 个 `client_*` 参数进 Clash，tuic/anytls 的对应参数进 sing-box。
+- 决定：证书由面板生成而非节点（不改 gRPC，面板立刻知道指纹）；地址变了不重签（钉扎不看名字）。
+- 验证：node/subscription/app/db 迁移与 PG 用例、pdnd core/kernel/node/certs 单测、对齐门、mihomo `-t` 全过。未验证：真机 mihomo 连通 self 节点、旧版 pdnd 遇 self 的表现（须先升级节点）、sing-box 1.13+ 公钥钉扎（暂不写）。
+- 上线顺序：先 `migrate up` + `bootstrap.sh grants`，升级 pdnd，再让节点用 self；回滚：self 节点改回 acme/file 后再回滚迁移。

@@ -126,6 +126,9 @@ func deliverableFromRows(rows []repo.DeliveryNodeRow, userGroupID *uuid.UUID, no
 		if err := applySS2022ServerPSK(psk, row.ID, row.NodeType, kernel); err != nil {
 			return nil, fmt.Errorf("node: 节点 %s: %w", row.ID, err)
 		}
+		if row.SelfCertFingerprint != "" && protocol.CertMode(row.NodeType, kernel) == protocol.CertModeSelf {
+			kernel["cert_fingerprint"] = row.SelfCertFingerprint
+		}
 		var echConfigList []byte
 		if len(row.ECHConfigList) > 0 && protocol.ECHCapable(row.NodeType, kernel) {
 			echConfigList = row.ECHConfigList

@@ -41,6 +41,8 @@ type DeliveryNodeRow struct {
 	RateSchedule string
 	// ECHConfigList 是当前有效 ECH 钥的公开配置列表字节（nil 表示未开）
 	ECHConfigList []byte
+	// SelfCertFingerprint 是自签证书的指纹（小写 hex）；没有自签证书为空
+	SelfCertFingerprint string
 	// Relays 是已启用的中转列表
 	Relays []DeliveryRelay
 	// HeartbeatFresh 是服务器心跳不早于 freshSince
@@ -62,6 +64,7 @@ type deliveryNodeScan struct {
 	TrafficRate    decimal.Decimal `gorm:"column:traffic_rate"`
 	RateSchedule   string          `gorm:"column:rate_schedule"`
 	ECHConfigList  []byte          `gorm:"column:ech_config_list"`
+	SelfCertFP     string          `gorm:"column:self_cert_fp"`
 	Relays         string          `gorm:"column:relays"`
 	HeartbeatFresh bool            `gorm:"column:heartbeat_fresh"`
 	Degraded       bool            `gorm:"column:degraded"`
@@ -86,6 +89,7 @@ func (r *Repo) DeliveryNodes(ctx context.Context, poolIDs []uuid.UUID, freshSinc
 		       n.protocol_config, n.traffic_rate,
 		       n.traffic_rate_schedule::text AS rate_schedule,
 		       (SELECT k.config_list FROM node_ech_keys k WHERE k.node_id = n.id AND k.superseded_at IS NULL) AS ech_config_list,
+		       coalesce((SELECT c.fingerprint FROM node_self_certs c WHERE c.node_id = n.id), '') AS self_cert_fp,
 		       coalesce((SELECT jsonb_agg(jsonb_build_object('name', r.name, 'host', r.server_host, 'port', r.server_port,
 		                                                     'sni', r.sni, 'host_header', r.host_header)
 		                                 ORDER BY r.sort_order, r.id)
@@ -116,7 +120,7 @@ func (r *Repo) DeliveryNodes(ctx context.Context, poolIDs []uuid.UUID, freshSinc
 		out[i] = DeliveryNodeRow{
 			ID: row.ID, PoolID: row.PoolID, Name: row.Name, NodeType: row.NodeType,
 			Host: row.Host, Port: row.Port, ProtocolConfig: row.ProtocolConfig, TrafficRate: row.TrafficRate,
-			RateSchedule: row.RateSchedule, ECHConfigList: row.ECHConfigList, Relays: relays,
+			RateSchedule: row.RateSchedule, ECHConfigList: row.ECHConfigList, SelfCertFingerprint: row.SelfCertFP, Relays: relays,
 			HeartbeatFresh: row.HeartbeatFresh, Degraded: row.Degraded, PoolGroupIDs: groups,
 		}
 	}

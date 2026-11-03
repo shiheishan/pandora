@@ -77,3 +77,7 @@ paths:
 - **Stash**（`withStashCoverDNS`，依据 stash.wiki 内置 DNS 服务）：Stash 的 dns 段没有按域名指定的写法，只有整份 `proxy-server-nameserver`（专门解析代理服务器域名、不走代理规则、支持 DoH）与只能写 IP 的 `default-nameserver`。所有代理服务器域名都会问这个 DoH，而它只认伪装域名，所以只在每个节点地址要么是 IP 字面量、要么是伪装域名时才写（`stashCoverUsable`），否则整份保持真实地址。**没有真机验证**，且文档没写 `proxy-server-nameserver` 失败时是否回落，上线后要用真机的 Stash 导入一次。
 - **Nextin**（iOS/macOS，内核 mihomo，UA 缺省 `clash/nextin`、`meta/nextin`）：用户 2026-11-03 实测能用伪装域名；它没连上 VPN 时测不出延迟、连上才有（官方文档说没连也能测，实际不是），不是订阅的问题。曾一度因为后台日志里分不出 DoH 查询是谁发的、把它排除出伪装域名（`1e4ef5ea`），证据不足，已撤销（用户要求 Nextin 也要隐藏真实 IP）。
 - 渲染包对 `Covers` 只读不改；节点副本改 `Host` 只在 `renderClash` 的 `convert` 里发生。
+
+## 自签证书指纹与 client_* 参数（2026-11-03）
+- 线路 Config 带 `cert_fingerprint` 且 `cert_mode=self` 时（`selfCertPin`），`tlsHints` / `streamOpts` 的 `CertPin` 非空并让 `Insecure` 为真：Clash 系写 `fingerprint`（mihomo 按它钉扎）加 `skip-cert-verify`（Stash 等不钉扎的客户端兜底）；其余格式按 `Insecure` 跳过校验，行为同手填自签。sing-box 暂不写钉扎字段（`certificate_public_key_sha256` 要 1.13+）。
+- `client_*` 参数（面板 `protocol/client_params.go`）：Clash 在 `clash_client_params.go` 翻成 mihomo 字段；sing-box 翻 tuic 的 `udp_relay_mode` / `zero_rtt_handshake`、anytls 的 `idle_session_*` / `min_idle_session`。

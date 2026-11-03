@@ -18,9 +18,9 @@ const certPathHint = "绝对路径，放在 " + nodeCertificateDir + " 下，例
 const keyPathHint = "绝对路径，放在 " + nodeCertificateDir + " 下，例如 " +
 	nodeCertificateDir + "example.com/privkey.pem。"
 
-const certModeHint = "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。" +
-	"证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。" +
-	"选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。"
+const certModeHint = "自签（缺省）：面板自动生成长期自签证书，订阅带指纹，客户端只认这一张，全程不用填。" +
+	"自动申请：节点向 Let's Encrypt 申请并续期（缺省 HTTP-01，要 80 端口通公网；证书名用客户端 SNI，没填用节点地址），选它即同意其订户协议（https://letsencrypt.org/repository/）。" +
+	"手填：自己把证书放到节点机，填路径。"
 
 const certChallengeHint = "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。" +
 	"DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。"

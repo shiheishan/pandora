@@ -12,6 +12,8 @@ import (
 const (
 	CertModeACME = "acme"
 	CertModeFile = "file"
+	// CertModeSelf：面板生成长期自签证书，随配置文档内联下发，订阅用指纹钉扎（node_self_certs）
+	CertModeSelf = "self"
 )
 
 var certIdentifierCGNAT = netip.MustParsePrefix("100.64.0.0/10")
@@ -45,7 +47,7 @@ func UsesCertificate(nodeType string, kernel map[string]any) bool {
 }
 
 // CertMode 返回节点实际的证书来源：UsesCertificate 为假返回 ""；
-// cert_mode 是字符串 "acme" 返回 CertModeACME；其余（含缺省）返回 CertModeFile。
+// cert_mode 是字符串 "acme" 返回 CertModeACME，"self" 返回 CertModeSelf；其余（含缺省）返回 CertModeFile。
 func CertMode(nodeType string, kernel map[string]any) string {
 	if !UsesCertificate(nodeType, kernel) {
 		return ""
@@ -53,6 +55,9 @@ func CertMode(nodeType string, kernel map[string]any) string {
 	mode, _ := kernel["cert_mode"].(string)
 	if strings.EqualFold(strings.TrimSpace(mode), CertModeACME) {
 		return CertModeACME
+	}
+	if strings.EqualFold(strings.TrimSpace(mode), CertModeSelf) {
+		return CertModeSelf
 	}
 	return CertModeFile
 }
@@ -159,15 +164,15 @@ func certModeOf(fields map[string]string, mode, certPath, keyPath string) bool {
 	if mode == "" {
 		return false
 	}
-	if strings.EqualFold(mode, CertModeACME) {
+	if strings.EqualFold(mode, CertModeACME) || strings.EqualFold(mode, CertModeSelf) {
 		if strings.TrimSpace(certPath) != "" || strings.TrimSpace(keyPath) != "" {
-			fields["protocol_config.cert_path"] = "自动申请证书时不填证书路径"
+			fields["protocol_config.cert_path"] = "自动申请或自签证书时不填证书路径"
 		}
 		return true
 	}
 	if strings.EqualFold(mode, CertModeFile) {
 		return false
 	}
-	fields["protocol_config.cert_mode"] = "只能是 acme（自动申请）或 file（手填路径）"
+	fields["protocol_config.cert_mode"] = "只能是 self（自签）、acme（自动申请）或 file（手填路径）"
 	return false
 }

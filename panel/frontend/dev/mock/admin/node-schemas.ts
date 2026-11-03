@@ -40,6 +40,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "dns"
         ],
         "cert_mode": [
+          "self",
           "acme",
           "file"
         ],
@@ -101,7 +102,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
       ],
       "hints": {
         "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
-        "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
+        "cert_mode": "自签（缺省）：面板自动生成长期自签证书，订阅带指纹，客户端只认这一张，全程不用填。自动申请：节点向 Let's Encrypt 申请并续期（缺省 HTTP-01，要 80 端口通公网；证书名用客户端 SNI，没填用节点地址），选它即同意其订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
         "client_idle_session_check_interval": "只进订阅，mihomo 客户端多久检查一次空闲会话；留空用客户端默认（30）。",
         "client_idle_session_timeout": "只进订阅，空闲超过这个时间的会话在检查时被关掉；留空用客户端默认（30）。",
@@ -154,10 +155,11 @@ export const NODE_PROTOCOL_SCHEMAS = {
               ""
             ]
           },
-          "default": "acme",
+          "default": "self",
           "option_labels": {
             "acme": "自动申请（Let's Encrypt）",
-            "file": "手填证书路径"
+            "file": "手填证书路径",
+            "self": "自签（自动，客户端按指纹校验）"
           }
         },
         {
@@ -393,6 +395,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "dns"
         ],
         "cert_mode": [
+          "self",
           "acme",
           "file"
         ],
@@ -435,7 +438,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
       ],
       "hints": {
         "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
-        "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
+        "cert_mode": "自签（缺省）：面板自动生成长期自签证书，订阅带指纹，客户端只认这一张，全程不用填。自动申请：节点向 Let's Encrypt 申请并续期（缺省 HTTP-01，要 80 端口通公网；证书名用客户端 SNI，没填用节点地址），选它即同意其订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
         "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
@@ -464,10 +467,11 @@ export const NODE_PROTOCOL_SCHEMAS = {
               "true"
             ]
           },
-          "default": "acme",
+          "default": "self",
           "option_labels": {
             "acme": "自动申请（Let's Encrypt）",
-            "file": "手填证书路径"
+            "file": "手填证书路径",
+            "self": "自签（自动，客户端按指纹校验）"
           }
         },
         {
@@ -609,6 +613,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "dns"
         ],
         "cert_mode": [
+          "self",
           "acme",
           "file"
         ],
@@ -661,7 +666,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "bandwidth.down": "下行带宽上限（Mbps），留空不限；不懂就留空。",
         "bandwidth.up": "上行带宽上限（Mbps），留空不限；不懂就留空。",
         "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
-        "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
+        "cert_mode": "自签（缺省）：面板自动生成长期自签证书，订阅带指纹，客户端只认这一张，全程不用填。自动申请：节点向 Let's Encrypt 申请并续期（缺省 HTTP-01，要 80 端口通公网；证书名用客户端 SNI，没填用节点地址），选它即同意其订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
         "client_bbr_profile": "只进订阅，给 mihomo 客户端选 BBR 拥塞控制的激进程度；不填用客户端默认。仅在不设带宽（走 BBR）时有意义。",
         "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
@@ -683,10 +688,11 @@ export const NODE_PROTOCOL_SCHEMAS = {
         {
           "path": "cert_mode",
           "label": "证书来源",
-          "default": "acme",
+          "default": "self",
           "option_labels": {
             "acme": "自动申请（Let's Encrypt）",
-            "file": "手填证书路径"
+            "file": "手填证书路径",
+            "self": "自签（自动，客户端按指纹校验）"
           }
         },
         {
@@ -854,6 +860,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "dns"
         ],
         "cert_mode": [
+          "self",
           "acme",
           "file"
         ],
@@ -897,7 +904,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
       ],
       "hints": {
         "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
-        "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
+        "cert_mode": "自签（缺省）：面板自动生成长期自签证书，订阅带指纹，客户端只认这一张，全程不用填。自动申请：节点向 Let's Encrypt 申请并续期（缺省 HTTP-01，要 80 端口通公网；证书名用客户端 SNI，没填用节点地址），选它即同意其订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
         "congestion_control": "拥塞控制算法，不懂就保持默认；bbr 在高延迟线路上通常更快。",
         "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
@@ -915,10 +922,11 @@ export const NODE_PROTOCOL_SCHEMAS = {
         {
           "path": "cert_mode",
           "label": "证书来源",
-          "default": "acme",
+          "default": "self",
           "option_labels": {
             "acme": "自动申请（Let's Encrypt）",
-            "file": "手填证书路径"
+            "file": "手填证书路径",
+            "self": "自签（自动，客户端按指纹校验）"
           }
         },
         {
@@ -1100,6 +1108,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "dns"
         ],
         "cert_mode": [
+          "self",
           "acme",
           "file"
         ],
@@ -1143,7 +1152,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
       ],
       "hints": {
         "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
-        "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
+        "cert_mode": "自签（缺省）：面板自动生成长期自签证书，订阅带指纹，客户端只认这一张，全程不用填。自动申请：节点向 Let's Encrypt 申请并续期（缺省 HTTP-01，要 80 端口通公网；证书名用客户端 SNI，没填用节点地址），选它即同意其订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
         "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
@@ -1170,10 +1179,11 @@ export const NODE_PROTOCOL_SCHEMAS = {
         {
           "path": "cert_mode",
           "label": "证书来源",
-          "default": "acme",
+          "default": "self",
           "option_labels": {
             "acme": "自动申请（Let's Encrypt）",
-            "file": "手填证书路径"
+            "file": "手填证书路径",
+            "self": "自签（自动，客户端按指纹校验）"
           }
         },
         {
@@ -1439,6 +1449,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "dns"
         ],
         "cert_mode": [
+          "self",
           "acme",
           "file"
         ],
@@ -1482,7 +1493,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
       ],
       "hints": {
         "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
-        "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
+        "cert_mode": "自签（缺省）：面板自动生成长期自签证书，订阅带指纹，客户端只认这一张，全程不用填。自动申请：节点向 Let's Encrypt 申请并续期（缺省 HTTP-01，要 80 端口通公网；证书名用客户端 SNI，没填用节点地址），选它即同意其订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
         "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
@@ -1510,10 +1521,11 @@ export const NODE_PROTOCOL_SCHEMAS = {
               "true"
             ]
           },
-          "default": "acme",
+          "default": "self",
           "option_labels": {
             "acme": "自动申请（Let's Encrypt）",
-            "file": "手填证书路径"
+            "file": "手填证书路径",
+            "self": "自签（自动，客户端按指纹校验）"
           }
         },
         {
@@ -1671,6 +1683,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "dns"
         ],
         "cert_mode": [
+          "self",
           "acme",
           "file"
         ],
@@ -1742,7 +1755,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
       ],
       "hints": {
         "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
-        "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
+        "cert_mode": "自签（缺省）：面板自动生成长期自签证书，订阅带指纹，客户端只认这一张，全程不用填。自动申请：节点向 Let's Encrypt 申请并续期（缺省 HTTP-01，要 80 端口通公网；证书名用客户端 SNI，没填用节点地址），选它即同意其订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
         "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
@@ -1798,10 +1811,11 @@ export const NODE_PROTOCOL_SCHEMAS = {
               "1"
             ]
           },
-          "default": "acme",
+          "default": "self",
           "option_labels": {
             "acme": "自动申请（Let's Encrypt）",
-            "file": "手填证书路径"
+            "file": "手填证书路径",
+            "self": "自签（自动，客户端按指纹校验）"
           }
         },
         {
@@ -2177,6 +2191,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "dns"
         ],
         "cert_mode": [
+          "self",
           "acme",
           "file"
         ],
@@ -2227,7 +2242,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
       ],
       "hints": {
         "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
-        "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
+        "cert_mode": "自签（缺省）：面板自动生成长期自签证书，订阅带指纹，客户端只认这一张，全程不用填。自动申请：节点向 Let's Encrypt 申请并续期（缺省 HTTP-01，要 80 端口通公网；证书名用客户端 SNI，没填用节点地址），选它即同意其订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
         "client_reduce_rtt": "只进订阅，让客户端用 0-RTT 更快建连，代价是重放风险稍高；需要服务端也开 0-RTT。",
         "client_udp_relay_mode": "只进订阅。native 延迟低、quic 能穿过会丢 UDP 的网络；不懂就留空。",
@@ -2250,10 +2265,11 @@ export const NODE_PROTOCOL_SCHEMAS = {
         {
           "path": "cert_mode",
           "label": "证书来源",
-          "default": "acme",
+          "default": "self",
           "option_labels": {
             "acme": "自动申请（Let's Encrypt）",
-            "file": "手填证书路径"
+            "file": "手填证书路径",
+            "self": "自签（自动，客户端按指纹校验）"
           }
         },
         {
@@ -2458,6 +2474,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "dns"
         ],
         "cert_mode": [
+          "self",
           "acme",
           "file"
         ],
@@ -2572,7 +2589,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
       ],
       "hints": {
         "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
-        "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
+        "cert_mode": "自签（缺省）：面板自动生成长期自签证书，订阅带指纹，客户端只认这一张，全程不用填。自动申请：节点向 Let's Encrypt 申请并续期（缺省 HTTP-01，要 80 端口通公网；证书名用客户端 SNI，没填用节点地址），选它即同意其订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
         "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
@@ -2784,10 +2801,11 @@ export const NODE_PROTOCOL_SCHEMAS = {
               "1"
             ]
           },
-          "default": "acme",
+          "default": "self",
           "option_labels": {
             "acme": "自动申请（Let's Encrypt）",
-            "file": "手填证书路径"
+            "file": "手填证书路径",
+            "self": "自签（自动，客户端按指纹校验）"
           }
         },
         {
@@ -3218,6 +3236,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "dns"
         ],
         "cert_mode": [
+          "self",
           "acme",
           "file"
         ],
@@ -3330,7 +3349,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
       ],
       "hints": {
         "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
-        "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
+        "cert_mode": "自签（缺省）：面板自动生成长期自签证书，订阅带指纹，客户端只认这一张，全程不用填。自动申请：节点向 Let's Encrypt 申请并续期（缺省 HTTP-01，要 80 端口通公网；证书名用客户端 SNI，没填用节点地址），选它即同意其订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
         "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
@@ -3461,10 +3480,11 @@ export const NODE_PROTOCOL_SCHEMAS = {
               "1"
             ]
           },
-          "default": "acme",
+          "default": "self",
           "option_labels": {
             "acme": "自动申请（Let's Encrypt）",
-            "file": "手填证书路径"
+            "file": "手填证书路径",
+            "self": "自签（自动，客户端按指纹校验）"
           }
         },
         {

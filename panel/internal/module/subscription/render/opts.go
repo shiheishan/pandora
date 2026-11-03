@@ -33,6 +33,8 @@ type streamOpts struct {
 	// 空则客户端用服务器地址）。
 	SNI      string
 	Insecure bool
+	// CertPin 见 tlsHints
+	CertPin string
 	// Fingerprint 是 uTLS 指纹：后台配的 utls，没配时 REALITY 与普通 TLS 都用 chrome。
 	Fingerprint string
 	PublicKey   string
@@ -80,7 +82,8 @@ func parseStream(n Node, uuid string) streamOpts {
 		}
 	} else if o.TLS {
 		o.SNI = strings.TrimSpace(cfgStr(cfg, "server_name", ""))
-		o.Insecure = cfgBool(cfg, "allow_insecure")
+		o.CertPin = selfCertPin(cfg)
+		o.Insecure = cfgBool(cfg, "allow_insecure") || o.CertPin != ""
 		if o.Fingerprint == "" {
 			o.Fingerprint = defaultFingerprint
 		}
@@ -203,6 +206,17 @@ func pickForUser(values []string, uuid string, n Node, purpose string) string {
 type tlsHints struct {
 	SNI      string
 	Insecure bool
+	// CertPin 是自签证书的指纹（小写 hex，cert_mode=self 时面板下发）；非空时 Insecure 也为真，
+	// 能钉扎的客户端（mihomo）按指纹校验，不能钉扎的退回跳过校验
+	CertPin string
+}
+
+// selfCertPin 返回自签证书的指纹：cert_mode 是 self 且面板下发了 cert_fingerprint 才有值。
+func selfCertPin(cfg map[string]any) string {
+	if !strings.EqualFold(cfgStr(cfg, "cert_mode", ""), "self") {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSpace(cfgStr(cfg, "cert_fingerprint", "")))
 }
 
 // anyTLSFingerprint 是 AnyTLS 的 uTLS 指纹：后台配的 utls（内核名 fingerprint），
@@ -214,7 +228,8 @@ func anyTLSFingerprint(cfg map[string]any) string {
 func parseTLSHints(cfg map[string]any) tlsHints {
 	return tlsHints{
 		SNI:      strings.TrimSpace(cfgStr(cfg, "server_name", "")),
-		Insecure: cfgBool(cfg, "allow_insecure"),
+		Insecure: cfgBool(cfg, "allow_insecure") || selfCertPin(cfg) != "",
+		CertPin:  selfCertPin(cfg),
 	}
 }
 

@@ -15,11 +15,11 @@ func TestBuildNodeConfigDocDeterministic(t *testing.T) {
 	id := uuid.MustParse("018f0000-0000-7000-8000-000000000099")
 	proto := `{"dest":"www.apple.com:443","network":"tcp","security":"reality"}`
 	layers := []routingLayer{{source: RoutingSource{Scope: routingScopeGlobal}}}
-	d1, err := buildNodeConfigDoc(id, "vless", 443, "node.example.com", proto, layers, nil, nil)
+	d1, err := buildNodeConfigDoc(id, "vless", 443, "node.example.com", proto, layers, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	d2, err := buildNodeConfigDoc(id, "vless", 443, "node.example.com", proto, layers, nil, nil)
+	d2, err := buildNodeConfigDoc(id, "vless", 443, "node.example.com", proto, layers, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,11 +37,11 @@ func TestBuildNodeConfigDocKeyOrderInvariantDigest(t *testing.T) {
 	layers := []routingLayer{{source: RoutingSource{Scope: routingScopeGlobal}}}
 	a := `{"dest":"www.apple.com:443","network":"tcp","security":"reality","short_ids":["0a1b2c3d"]}`
 	b := `{"security":"reality","network":"tcp","dest":"www.apple.com:443","short_ids":["0a1b2c3d"]}`
-	d1, err := buildNodeConfigDoc(id, "vless", 443, "node.example.com", a, layers, nil, nil)
+	d1, err := buildNodeConfigDoc(id, "vless", 443, "node.example.com", a, layers, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	d2, err := buildNodeConfigDoc(id, "vless", 443, "node.example.com", b, layers, nil, nil)
+	d2, err := buildNodeConfigDoc(id, "vless", 443, "node.example.com", b, layers, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestBuildNodeConfigDocNoRoutingKeys(t *testing.T) {
 		source: RoutingSource{Scope: routingScopeGlobal},
 		routes: []RoutingRule{{Matcher: json.RawMessage(`{"domain":["x"]}`), OutboundTag: "direct", Enabled: false}},
 	}}
-	doc, err := buildNodeConfigDoc(id, "vless", 443, "node.example.com", `{}`, layers, nil, nil)
+	doc, err := buildNodeConfigDoc(id, "vless", 443, "node.example.com", `{}`, layers, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestBuildNodeConfigDocWithRoutingKeys(t *testing.T) {
 		source: RoutingSource{Scope: routingScopeGlobal},
 		routes: []RoutingRule{{Matcher: json.RawMessage(`{"domain":["x.com"]}`), OutboundTag: "direct", Enabled: true}},
 	}}
-	doc, err := buildNodeConfigDoc(id, "vless", 443, "node.example.com", `{}`, layers, nil, nil)
+	doc, err := buildNodeConfigDoc(id, "vless", 443, "node.example.com", `{}`, layers, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestBuildNodeConfigDocShadowtlsServerPort(t *testing.T) {
 	inbound := 2080
 	// 协议配置里夹带的保留键（outbounds）不能进文档
 	proto := `{"server":"example.com","server_port":8443,"password":"x","version":3,"outbounds":[{"tag":"x","type":"block"}]}`
-	doc, err := buildNodeConfigDoc(id, "shadowtls", inbound, "node.example.com", proto, nil, nil, nil)
+	doc, err := buildNodeConfigDoc(id, "shadowtls", inbound, "node.example.com", proto, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestBuildNodeConfigDocShadowtlsServerPort(t *testing.T) {
 
 func TestBuildNodeConfigDocNoAdminFields(t *testing.T) {
 	id := uuid.New()
-	doc, err := buildNodeConfigDoc(id, "vless", 443, "node.example.com", `{"network":"tcp"}`, nil, nil, nil)
+	doc, err := buildNodeConfigDoc(id, "vless", 443, "node.example.com", `{"network":"tcp"}`, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestBuildNodeConfigDocNoAdminFields(t *testing.T) {
 }
 
 func TestBuildNodeConfigDocProtocolNotObject(t *testing.T) {
-	_, err := buildNodeConfigDoc(uuid.New(), "vless", 443, "node.example.com", `[]`, nil, nil, nil)
+	_, err := buildNodeConfigDoc(uuid.New(), "vless", 443, "node.example.com", `[]`, nil, nil, nil, nil)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -148,11 +148,11 @@ func TestBuildNodeConfigDocProtocolNotObject(t *testing.T) {
 func TestBuildNodeConfigDocProtocolInDigest(t *testing.T) {
 	id := uuid.New()
 	// 同一份配置换协议，摘要必须不同；协议配置里夹带的 protocol 不能顶替
-	a, err := buildNodeConfigDoc(id, "vless", 443, "node.example.com", `{"protocol":"trojan"}`, nil, nil, nil)
+	a, err := buildNodeConfigDoc(id, "vless", 443, "node.example.com", `{"protocol":"trojan"}`, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := buildNodeConfigDoc(id, "trojan", 443, "node.example.com", `{"protocol":"trojan"}`, nil, nil, nil)
+	b, err := buildNodeConfigDoc(id, "trojan", 443, "node.example.com", `{"protocol":"trojan"}`, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func TestBuildNodeConfigDocECH(t *testing.T) {
 	}
 	ech := []echDocKey{{Config: key.Config, PrivateKey: key.PrivateKey, SendAsRetry: true}}
 
-	doc, err := buildNodeConfigDoc(id, "trojan", 443, "node.example.com", trojanTLS, nil, ech, nil)
+	doc, err := buildNodeConfigDoc(id, "trojan", 443, "node.example.com", trojanTLS, nil, ech, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +214,7 @@ func TestBuildNodeConfigDocECH(t *testing.T) {
 		{"vless reality", "vless", vlessReality},
 		{"shadowsocks", "shadowsocks", ss},
 	} {
-		doc, err := buildNodeConfigDoc(id, tc.typ, 443, "node.example.com", tc.cfg, nil, ech, nil)
+		doc, err := buildNodeConfigDoc(id, tc.typ, 443, "node.example.com", tc.cfg, nil, ech, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -227,7 +227,7 @@ func TestBuildNodeConfigDocECH(t *testing.T) {
 		}
 	}
 
-	doc, err = buildNodeConfigDoc(id, "trojan", 443, "node.example.com", withReserved, nil, ech, nil)
+	doc, err = buildNodeConfigDoc(id, "trojan", 443, "node.example.com", withReserved, nil, ech, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +253,7 @@ func TestBuildNodeConfigDocACMEIdentifier(t *testing.T) {
 
 	// 1. hysteria2 {"cert_mode":"acme"}，host "Node1.Example.com"：文档 JSON 里 cert_mode=="acme"、cert_identifier=="node1.example.com"，没有 cert_path
 	{
-		doc, err := buildNodeConfigDoc(id, "hysteria2", 443, "Node1.Example.com", `{"cert_mode":"acme"}`, nil, nil, nil)
+		doc, err := buildNodeConfigDoc(id, "hysteria2", 443, "Node1.Example.com", `{"cert_mode":"acme"}`, nil, nil, nil, nil)
 		if err != nil {
 			t.Fatalf("case 1 err: %v", err)
 		}
@@ -274,7 +274,7 @@ func TestBuildNodeConfigDocACMEIdentifier(t *testing.T) {
 
 	// 2. 同上，但带 {"cert_mode":"acme","tls_settings":{"server_name":"sni.example.com"}}：cert_identifier=="sni.example.com"
 	{
-		doc, err := buildNodeConfigDoc(id, "hysteria2", 443, "Node1.Example.com", `{"cert_mode":"acme","tls_settings":{"server_name":"sni.example.com"}}`, nil, nil, nil)
+		doc, err := buildNodeConfigDoc(id, "hysteria2", 443, "Node1.Example.com", `{"cert_mode":"acme","tls_settings":{"server_name":"sni.example.com"}}`, nil, nil, nil, nil)
 		if err != nil {
 			t.Fatalf("case 2 err: %v", err)
 		}
@@ -292,7 +292,7 @@ func TestBuildNodeConfigDocACMEIdentifier(t *testing.T) {
 
 	// 3. trojan {"tls":1,"cert_mode":"acme"}，host "192.0.2.10"：cert_identifier=="192.0.2.10"
 	{
-		doc, err := buildNodeConfigDoc(id, "trojan", 443, "192.0.2.10", `{"tls":1,"cert_mode":"acme"}`, nil, nil, nil)
+		doc, err := buildNodeConfigDoc(id, "trojan", 443, "192.0.2.10", `{"tls":1,"cert_mode":"acme"}`, nil, nil, nil, nil)
 		if err != nil {
 			t.Fatalf("case 3 err: %v", err)
 		}
@@ -310,7 +310,7 @@ func TestBuildNodeConfigDocACMEIdentifier(t *testing.T) {
 
 	// 4. hysteria2 acme，host ""：返回错误
 	{
-		_, err := buildNodeConfigDoc(id, "hysteria2", 443, "", `{"cert_mode":"acme"}`, nil, nil, nil)
+		_, err := buildNodeConfigDoc(id, "hysteria2", 443, "", `{"cert_mode":"acme"}`, nil, nil, nil, nil)
 		if err == nil {
 			t.Fatal("case 4 should fail")
 		}
@@ -318,7 +318,7 @@ func TestBuildNodeConfigDocACMEIdentifier(t *testing.T) {
 
 	// 5. hysteria2 acme，host "10.0.0.1"：返回错误
 	{
-		_, err := buildNodeConfigDoc(id, "hysteria2", 443, "10.0.0.1", `{"cert_mode":"acme"}`, nil, nil, nil)
+		_, err := buildNodeConfigDoc(id, "hysteria2", 443, "10.0.0.1", `{"cert_mode":"acme"}`, nil, nil, nil, nil)
 		if err == nil {
 			t.Fatal("case 5 should fail")
 		}
@@ -327,7 +327,7 @@ func TestBuildNodeConfigDocACMEIdentifier(t *testing.T) {
 	// 6. hysteria2 {"cert_mode":"file","cert_path":"/etc/pandora-native/certs/a/fullchain.pem","key_path":"/etc/pandora-native/certs/a/privkey.pem"}：没有 cert_identifier
 	{
 		proto := `{"cert_mode":"file","cert_path":"/etc/pandora-native/certs/a/fullchain.pem","key_path":"/etc/pandora-native/certs/a/privkey.pem"}`
-		doc, err := buildNodeConfigDoc(id, "hysteria2", 443, "node.example.com", proto, nil, nil, nil)
+		doc, err := buildNodeConfigDoc(id, "hysteria2", 443, "node.example.com", proto, nil, nil, nil, nil)
 		if err != nil {
 			t.Fatalf("case 6 err: %v", err)
 		}
@@ -343,7 +343,7 @@ func TestBuildNodeConfigDocACMEIdentifier(t *testing.T) {
 	// 7. 协议配置夹带 {"cert_identifier":"evil.example.com","cert_mode":"file",…路径}：文档里没有 cert_identifier
 	{
 		proto := `{"cert_identifier":"evil.example.com","cert_mode":"file","cert_path":"/etc/pandora-native/certs/a/fullchain.pem","key_path":"/etc/pandora-native/certs/a/privkey.pem"}`
-		doc, err := buildNodeConfigDoc(id, "hysteria2", 443, "node.example.com", proto, nil, nil, nil)
+		doc, err := buildNodeConfigDoc(id, "hysteria2", 443, "node.example.com", proto, nil, nil, nil, nil)
 		if err != nil {
 			t.Fatalf("case 7 err: %v", err)
 		}
@@ -377,7 +377,7 @@ func TestAssembleServerConfigsSkipsBadNode(t *testing.T) {
 		{ServerID: sC, NodeID: nil},
 	}
 
-	out, skips := assembleServerConfigs(rows, map[uuid.UUID][]routingLayer{}, map[uuid.UUID][]echDocKey{}, map[uuid.UUID]string{}, nil)
+	out, skips := assembleServerConfigs(rows, map[uuid.UUID][]routingLayer{}, map[uuid.UUID][]echDocKey{}, map[uuid.UUID]string{}, nil, nil)
 
 	if len(out[sA]) != 1 || out[sA][0].NodeID != n1 {
 		t.Fatalf("sA docs: %+v, want only n1", out[sA])

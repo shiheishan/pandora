@@ -136,7 +136,7 @@ func requireAnyTLSCertificate(nodeType string, kernelShape map[string]any, field
 		return
 	}
 	mode, _ := kernelShape["cert_mode"].(string)
-	if strings.EqualFold(strings.TrimSpace(mode), CertModeACME) {
+	if strings.EqualFold(strings.TrimSpace(mode), CertModeACME) || strings.EqualFold(strings.TrimSpace(mode), CertModeSelf) {
 		return
 	}
 	cert, _ := kernelShape["cert_path"].(string)

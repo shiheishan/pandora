@@ -25,7 +25,7 @@ import (
 var configDocReservedKeys = []string{
 	"server_port", "protocol",
 	"outbounds", "routes", "final",
-	"ech_keys", "cert_identifier",
+	"ech_keys", "cert_identifier", "cert_pem", "key_pem",
 }
 
 // ServerConfigs 一次算出这些服务器上每个该跑的节点（repo.ServedOnServerCond）的生效配置文档：
@@ -95,7 +95,19 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 		echBad = map[uuid.UUID]string{}
 	}
 
-	out, skips = assembleServerConfigs(rows, layersByNode, echByNode, echBad, s.psk)
+	selfByNode := map[uuid.UUID]selfCertDoc{}
+	if len(nodeIDs) > 0 {
+		var selfBad map[uuid.UUID]string
+		selfByNode, selfBad, err = s.selfCertDocs(ctx, nodeIDs)
+		if err != nil {
+			return nil, nil, err
+		}
+		for id, reason := range selfBad {
+			echBad[id] = reason
+		}
+	}
+
+	out, skips = assembleServerConfigs(rows, layersByNode, echByNode, echBad, s.psk, selfByNode)
 	return out, skips, nil
 }
 
@@ -103,7 +115,7 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 // 记进返回的跳过集合（节点 id → 所在服务器与错误摘要），不让整批失败：建流对齐与配置纪元都是一批服务器一起算，
 // 一台节点的坏配置不能让同批其他服务器都拿不到配置。
 // 被跳过的节点不在这次下发的文档里，节点端会按文档集合停掉它的入站，直到配置修好；后台列表把它显示为失败。
-func assembleServerConfigs(rows []repo.ConfigNodeRow, layersByNode map[uuid.UUID][]routingLayer, echByNode map[uuid.UUID][]echDocKey, echBad map[uuid.UUID]string, psk PSKDeriver) (map[uuid.UUID][]NodeConfigDoc, map[uuid.UUID]configSkip) {
+func assembleServerConfigs(rows []repo.ConfigNodeRow, layersByNode map[uuid.UUID][]routingLayer, echByNode map[uuid.UUID][]echDocKey, echBad map[uuid.UUID]string, psk PSKDeriver, selfByNode map[uuid.UUID]selfCertDoc) (map[uuid.UUID][]NodeConfigDoc, map[uuid.UUID]configSkip) {
 	out := make(map[uuid.UUID][]NodeConfigDoc)
 	skips := make(map[uuid.UUID]configSkip)
 	for _, row := range rows {
@@ -136,7 +148,11 @@ func assembleServerConfigs(rows []repo.ConfigNodeRow, layersByNode map[uuid.UUID
 		}
 		layers := layersByNode[*row.NodeID]
 		ech := echByNode[*row.NodeID]
-		doc, err := buildNodeConfigDoc(*row.NodeID, nodeType, port, host, protoCfg, layers, ech, psk)
+		var self *selfCertDoc
+		if c, ok := selfByNode[*row.NodeID]; ok {
+			self = &c
+		}
+		doc, err := buildNodeConfigDoc(*row.NodeID, nodeType, port, host, protoCfg, layers, ech, psk, self)
 		if err != nil {
 			skips[*row.NodeID] = configSkip{ServerID: row.ServerID, Reason: err.Error()}
 			continue
@@ -153,7 +169,7 @@ func assembleServerConfigs(rows []repo.ConfigNodeRow, layersByNode map[uuid.UUID
 
 // buildNodeConfigDoc 组装一个节点的配置文档：协议字段经 protocol.KernelConfig 翻译后摊平在顶层，
 // 加 server_port（入站端口），shadowsocks 2022 方法加 password（服务端身份密钥，ss2022.go）；acme 证书的节点加 cert_identifier（SNI，没有就用节点地址；节点端按它申请与取证书）；有路由时加 outbounds / routes / final；协议支持且提供了密钥时加 ech_keys。
-func buildNodeConfigDoc(nodeID uuid.UUID, nodeType string, port int, host string, protocolConfig string, layers []routingLayer, ech []echDocKey, psk PSKDeriver) (NodeConfigDoc, error) {
+func buildNodeConfigDoc(nodeID uuid.UUID, nodeType string, port int, host string, protocolConfig string, layers []routingLayer, ech []echDocKey, psk PSKDeriver, self *selfCertDoc) (NodeConfigDoc, error) {
 	storedText := protocolConfig
 	if strings.TrimSpace(protocolConfig) == "" {
 		storedText = "{}"
@@ -197,6 +213,19 @@ func buildNodeConfigDoc(nodeID uuid.UUID, nodeType string, port int, host string
 			delete(doc, "dns_provider")
 			delete(doc, "dns_env")
 		}
+	} else if protocol.CertMode(nodeType, doc) == protocol.CertModeSelf {
+		// 自签：证书与私钥由 assembleServerConfigs 内联（cert_pem / key_pem），不走路径
+		doc["cert_mode"] = protocol.CertModeSelf
+		if self == nil {
+			return NodeConfigDoc{}, fmt.Errorf("节点 %s：cert_mode=self 但还没有自签证书", nodeID)
+		}
+		doc["cert_pem"] = self.CertPEM
+		doc["key_pem"] = self.KeyPEM
+		delete(doc, "cert_path")
+		delete(doc, "key_path")
+		delete(doc, "cert_challenge")
+		delete(doc, "dns_provider")
+		delete(doc, "dns_env")
 	} else {
 		// 非 acme（手填路径、不用证书的协议）带着这几个键没有意义，且 dns_env 含凭据，不能多下发一份
 		delete(doc, "cert_challenge")

@@ -239,3 +239,6 @@ paths:
 - `defense.json` 里 `kernel_fw` 由 `pandora_set_kernel_fw` 维护：只改安装器自己写的紧凑形式 `"kernel_fw":{"enabled":…}`，管理员手写的不碰只提示；新建与改写都是 root:pandora 0640、先写 `.new` 再 mv。卸载先关 kernel_fw，再等节点把规则文件改成 `enabled:false`（最多 30 秒，节点没在运行就不等），然后才删单元与目录；兜底 `nft delete table inet pandora_defense`。
 - 规则目录 `/var/lib/pandora-native/defense` 归 pandora（0750），里面的文件按惯例以 pandora 身份删（root 不在 pandora 可写的目录里动文件）。主 unit 的 `ReadWritePaths` 已含 `/var/lib/pandora-native`，不需要改。
 - 变异检查 `docs/node-defense/mutate-installer.sh`（26 个，不得有 SURVIVED，需 bash 4+）；真 systemd 演练 `docs/node-defense/lab/installer-defense-e2e.sh`（一次性机器，root；它会拒绝在已有这些路径或 pandora 用户的机器上运行）。
+
+## 配置文档的 cert_mode=self（2026-11-03）
+- `cert_mode: "self"` 时文档带 `cert_pem` / `key_pem`（面板生成的自签证书，PEM 文本），不带 cert_path / key_path；`core.InboundCertMode` 返回 `CertModeSelf`，`kernel/inbound_cert.go` 入站启动时 `tls.X509KeyPair` 解析一次，各协议共用。私钥只在面板（封存）、mTLS 通道与节点内存里，日志不得打印配置文档。

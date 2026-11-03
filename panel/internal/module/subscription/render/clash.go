@@ -351,6 +351,9 @@ func setClashStream(p map[string]any, n Node, o streamOpts, premium bool) {
 		if o.Insecure {
 			p["skip-cert-verify"] = true
 		}
+		if o.CertPin != "" && !premium {
+			p["fingerprint"] = o.CertPin
+		}
 		if o.Fingerprint != "" && !premium {
 			p["client-fingerprint"] = o.Fingerprint
 		}
@@ -409,6 +412,9 @@ func setClashTLSHints(p map[string]any, h tlsHints) {
 	}
 	if h.Insecure {
 		p["skip-cert-verify"] = true
+	}
+	if h.CertPin != "" {
+		p["fingerprint"] = h.CertPin
 	}
 }
 

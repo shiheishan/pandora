@@ -134,7 +134,7 @@ func certModeFields(showIf map[string][]string) []FormField {
 	acmeIf := mergeShowIf(showIf, showCertModeACME)
 	dnsIf := mergeShowIf(acmeIf, showCertChallengeDNS)
 	out := []FormField{
-		{Path: "cert_mode", Label: "证书来源", Default: "acme", OptionLabels: map[string]string{"acme": "自动申请（Let's Encrypt）", "file": "手填证书路径"}},
+		{Path: "cert_mode", Label: "证书来源", Default: "self", OptionLabels: map[string]string{"self": "自签（自动，客户端按指纹校验）", "acme": "自动申请（Let's Encrypt）", "file": "手填证书路径"}},
 		{Path: "cert_challenge", Label: "验证方式", Default: CertChallengeHTTP, ShowIf: acmeIf, OptionLabels: map[string]string{
 			"": "默认（HTTP-01）", CertChallengeHTTP: "HTTP-01（要 80 端口）", CertChallengeDNS: "DNS-01（托管商 API，免 80 端口）"}},
 		{Path: "dns_provider", Label: "DNS 托管商", ShowIf: dnsIf, OptionLabels: dnsProviderLabels()},

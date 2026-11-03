@@ -1,5 +1,7 @@
 package render
 
+import "strconv"
+
 // 客户端专属参数（面板 protocol/client_params.go 定义，键都以 client_ 开头）：
 // 节点端不读，只在这里翻成 mihomo 的字段。键名两边一一对应，取值范围由面板保存时校验过。
 var clashClientParams = map[string][]clashClientParam{
@@ -53,5 +55,20 @@ func setClashClientParams(p map[string]any, nodeType string, cfg map[string]any)
 				p[cp.clashKey] = int(f)
 			}
 		}
+	}
+}
+
+// setSingboxAnyTLSIdle 把 AnyTLS 的空闲会话参数写进 sing-box 出站（时长字段是带单位的字符串）。
+func setSingboxAnyTLSIdle(o map[string]any, cfg map[string]any) {
+	for key, field := range map[string]string{
+		"client_idle_session_check_interval": "idle_session_check_interval",
+		"client_idle_session_timeout":        "idle_session_timeout",
+	} {
+		if f, ok := cfg[key].(float64); ok {
+			o[field] = strconv.Itoa(int(f)) + "s"
+		}
+	}
+	if f, ok := cfg["client_min_idle_session"].(float64); ok {
+		o["min_idle_session"] = int(f)
 	}
 }

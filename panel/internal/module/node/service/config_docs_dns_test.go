@@ -12,7 +12,7 @@ const dnsCredsJSON = `"cert_challenge":"dns","dns_provider":"cloudflare","dns_en
 
 func dnsDoc(t *testing.T, nodeType, host, proto string) (map[string]any, error) {
 	t.Helper()
-	doc, err := buildNodeConfigDoc(uuid.New(), nodeType, 443, host, proto, nil, nil, nil)
+	doc, err := buildNodeConfigDoc(uuid.New(), nodeType, 443, host, proto, nil, nil, nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +122,7 @@ func TestBuildNodeConfigDocDNSChallenge(t *testing.T) {
 	t.Run("dns 的文档摘要随凭据变化", func(t *testing.T) {
 		build := func(token string) string {
 			doc, err := buildNodeConfigDoc(uuid.New(), "hysteria2", 443, "node1.example.com",
-				`{"cert_mode":"acme","cert_challenge":"dns","dns_provider":"cloudflare","dns_env":{"CLOUDFLARE_DNS_API_TOKEN":"`+token+`"}}`, nil, nil, nil)
+				`{"cert_mode":"acme","cert_challenge":"dns","dns_provider":"cloudflare","dns_env":{"CLOUDFLARE_DNS_API_TOKEN":"`+token+`"}}`, nil, nil, nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

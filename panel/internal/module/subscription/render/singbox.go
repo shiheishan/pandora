@@ -176,6 +176,12 @@ func nodeToSingbox(n Node, uuid string) (map[string]any, string) {
 		t := singboxTLS(parseTLSHints(n.Config))
 		t["alpn"] = []string{"h3"}
 		o["tls"] = t
+		if mode := cfgStr(n.Config, "client_udp_relay_mode", ""); mode != "" {
+			o["udp_relay_mode"] = mode
+		}
+		if cfgBool(n.Config, "client_reduce_rtt") {
+			o["zero_rtt_handshake"] = true
+		}
 
 	case "anytls":
 		if isAnyTLSReality(n.Config) {
@@ -196,6 +202,7 @@ func nodeToSingbox(n Node, uuid string) (map[string]any, string) {
 			t["ech"] = singboxECH(n.ECHConfigList)
 		}
 		o["tls"] = t
+		setSingboxAnyTLSIdle(o, n.Config)
 
 	case "naive":
 		h := parseTLSHints(n.Config)

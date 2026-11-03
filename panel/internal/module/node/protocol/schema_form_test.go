@@ -74,7 +74,7 @@ func TestSchemaFormSpotChecks(t *testing.T) {
 		t.Fatalf("hysteria2 obfs.password 的 show_if=%#v，期望 %#v", f.ShowIf, want)
 	}
 
-	assertFieldDefault(t, hy2, "cert_mode", "acme")
+	assertFieldDefault(t, hy2, "cert_mode", "self")
 	assertFieldShowIf(t, hy2, "cert_path", map[string][]string{"cert_mode": {"file"}})
 	assertFieldShowIf(t, hy2, "tls_settings.allow_insecure", map[string][]string{"cert_mode": {"file"}})
 
@@ -99,8 +99,8 @@ func TestSchemaFormSpotChecks(t *testing.T) {
 	for _, typ := range certModeTypes {
 		s := byType[typ]
 		enums := s.Enums["cert_mode"]
-		if !reflect.DeepEqual(enums, []string{"acme", "file"}) {
-			t.Fatalf("协议 %s：cert_mode 枚举=%#v，期望 [acme file]", typ, enums)
+		if !reflect.DeepEqual(enums, []string{"self", "acme", "file"}) {
+			t.Fatalf("协议 %s：cert_mode 枚举=%#v，期望 [self acme file]", typ, enums)
 		}
 		if !containsString(s.Required, "cert_mode") {
 			t.Fatalf("协议 %s：Required 应含 cert_mode", typ)

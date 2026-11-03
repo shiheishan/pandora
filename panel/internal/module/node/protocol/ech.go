@@ -193,7 +193,7 @@ func ECHUnsupportedReason(nodeType string, kernel map[string]any) string {
 		}
 		cert, _ := kernel["cert_path"].(string)
 		mode, _ := kernel["cert_mode"].(string)
-		if strings.TrimSpace(cert) == "" && !strings.EqualFold(strings.TrimSpace(mode), CertModeACME) {
+		if strings.TrimSpace(cert) == "" && !strings.EqualFold(strings.TrimSpace(mode), CertModeACME) && !strings.EqualFold(strings.TrimSpace(mode), CertModeSelf) {
 			return "只有开启 TLS 的节点能用 ECH"
 		}
 		return ""
