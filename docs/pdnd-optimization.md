@@ -42,7 +42,10 @@ mihomo 文档来源：wiki.metacubex.one 的 proxies 各页。分两类：
 | **mieru** | 节点端写死 `trafficpattern.NewConfig(nil)`（缺省流量形态）、单端口绑定（`core/mieru/mieru.go`）；schema 只有 `transport`。mihomo 有：`port-range`（端口段）、`multiplexing`（OFF/LOW/MIDDLE/HIGH）、`handshake-mode`（STANDARD/NO_WAIT 即 0-RTT）、`traffic-pattern`（base64，服务端与客户端要一致） | `multiplexing`、`handshake-mode` 是 A；`port-range`、`traffic-pattern` 是 B |
 | **naive** | 节点端只有 HTTPS CONNECT（HTTP/2）+ 回落；schema 只有 tls、证书、fallback。mihomo **没有 naive 出站**，Clash Meta 用户拿不到这类节点。sing-box 1.13 的 naive 出站有：`quic`、`quic_congestion_control`（bbr/bbr2/cubic/reno）、`extra_headers`、`insecure_concurrency`、`stream_receive_window`、`quic_session_receive_window`、`udp_over_tcp`；TLS 只认 `server_name`、`certificate`、`ech` | 客户端参数 A；`quic`（HTTP/3 naive）要节点端支持 B；对 mihomo 用户要给出替代协议（AnyTLS 等） |
 | 通用 | `tfo`、`mptcp`、`ip-version`、`dialer-proxy`、`interface-name`、`routing-mark`、`smux` | A |
-| Shadowsocks、Trojan、VMess、juicity、socks、http、shadowtls | 还没逐页读 mihomo / sing-box / Xray 对应文档 | 待补 |
+| **juicity** | 节点端已实现（`kernel/juicity*.go`，TCP 与 UDP 转发），schema 只有证书与 `congestion_control`。**mihomo 文档的协议列表里没有 juicity，sing-box 也没有**，订阅里 Clash Meta 与 sing-box 都只能跳过（现状已是），只剩 `juicity://` 分享链接与官方客户端。上游服务端有、我们没有的：`disable_outbound_udp443`（上游推荐开，挡掉 QUIC 对 CPU 与内存的消耗）、`fwmark`、`send_through`、`dialer_link`（出站走上游代理，我们路由里已有出站概念）。链接参数 `sni`、`allow_insecure`、`pinned_certchain_sha256`（证书链 SHA-256 钉扎，与自签加指纹钉扎的方案对口）我们没有下发 | 服务端参数 B；链接参数 A；要不要继续投入看有没有用户在用官方客户端 |
+| Shadowsocks、Trojan、VMess、socks、http、shadowtls | 还没逐页读 mihomo / sing-box / Xray 对应文档 | 待补 |
+
+**mihomo 文档列出、我们节点端没有的协议**（2026-11-03 读 wiki.metacubex.one 的 proxies 目录）：Sudoku、MASQUE、TrustTunnel、ShadowQUIC、Snell、WireGuard、ShadowsocksR、Hysteria（v1）等。我们服务的协议里 mihomo 没有的是 naive、juicity。主要客户端是 mihomo 系，所以这批协议里哪些值得做（候选：Sudoku、MASQUE、ShadowQUIC），在第 2 步之后单独评估，不在这一轮。
 
 还要读的文档（逐协议核对，补全这张表）：mihomo 的 vmess、trojan、ss、transport、tls、smux、common 页；sing-box 与 Xray 的对应协议；Xboard node 的协议参数；各原生协议自己的文档（mieru、naive、hysteria2、tuic、anytls、REALITY）。
 

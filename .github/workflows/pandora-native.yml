@@ -425,6 +425,11 @@ jobs:
           grep -q '"route53"' <<<"${full}"
           grep -q '"build":"slim"' <<<"${slim}"
           if grep -q '"route53"' <<<"${slim}"; then echo "slim release binary still contains route53" >&2; exit 1; fi
+      - name: Binary size budget
+        # 体积预算在 pdnd/release/size-budget.env（基线与理由见 docs/pdnd-optimization.md）：新增依赖让二进制超预算就红
+        run: |
+          bash pdnd/release/check_size_budget_test.sh
+          bash pdnd/release/check_size_budget.sh "$RUNNER_TEMP/pandora-release"
       - name: Isolated staging acceptance
         run: |
           bash pdnd/release/staging-acceptance.sh \
