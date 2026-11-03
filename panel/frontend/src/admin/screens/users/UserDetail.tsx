@@ -2,8 +2,8 @@ import { CalendarAdd01Icon, ChartHistogramIcon, Wallet01Icon } from '@hugeicons/
 import { useState } from 'react'
 import { formatDateTime } from '../../../core/format'
 import { navigate } from '../../../core/router'
-import { Button, QueryView, Tag } from '../../../ui'
-import { Avatar, Callout, CopyButton, DetailPage, StatusDot } from '../../kit'
+import { Button, Menu, QueryView, Tag } from '../../../ui'
+import { Avatar, Callout, CopyButton, DetailPage, StatusBanner, StatusDot } from '../../kit'
 import { useInvalidateUsers, useUser, type UserDetail as UserDetailData } from './api'
 import css from './Detail.module.css'
 import { dotTone, headerTarget } from './detail'
@@ -13,6 +13,8 @@ import { RiskTab } from './RiskTab'
 import { OrdersTab, SubscriptionsTab } from './tabs'
 import { initial, shortId, USER_STATUS_VIEW, userLabel } from './model'
 import { UserSide } from './UserSide'
+import { userBanner } from './userBanner'
+import { UserDialogs, userMenuEntries, type UserDialogKey } from './UserMore'
 
 export type DetailTab = 'profile' | 'sub' | 'orders' | 'risk'
 
@@ -44,10 +46,21 @@ export function UserDetail({ id, tab, onTab, backHref, now }: { id: string; tab:
 function Body({ d, tab, onTab, backHref, now }: { d: UserDetailData; tab: DetailTab; onTab: (t: DetailTab) => void; backHref: string; now: Date }) {
   const [balanceOpen, setBalanceOpen] = useState(false)
   const [grantOpen, setGrantOpen] = useState(false)
+  const [dialog, setDialog] = useState<UserDialogKey | null>(null)
   const invalidate = useInvalidateUsers()
   const deleted = d.status === 'deleted'
   const st = USER_STATUS_VIEW[d.status]
   const { target, renewLabel, reason } = headerTarget(d.subscriptions)
+
+  const banner = userBanner(d, now)
+  const bannerAction = banner.action
+  const runBanner = () => {
+    if (!bannerAction) return
+    if (bannerAction.kind === 'enable') return setDialog('status')
+    // 续费：有生效的那份就给那一份开单，没有就普通开单（分配订单）
+    if (bannerAction.kind === 'renew' && target) return navigate('/billing/orders', { query: { new: d.id, sub: target.id } })
+    navigate('/billing/orders', { query: { new: d.id } })
+  }
 
   const adjustBalance = () => {
     setBalanceOpen(true)
@@ -83,25 +96,32 @@ function Body({ d, tab, onTab, backHref, now }: { d: UserDetailData; tab: Detail
                 <Button size="sm" icon={Wallet01Icon} onClick={adjustBalance}>
                   调整余额
                 </Button>
+                <Menu
+                  label="更多操作"
+                  trigger={<>更多操作 ▾</>}
+                  triggerClassName={css.moreTrigger}
+                  align="end"
+                  entries={userMenuEntries(d, setDialog)}
+                />
               </>
             )
         }
         tabs={{ label: '用户详情', items: DETAIL_TABS, value: tab, onChange: onTab }}
         side={<UserSide d={d} now={now} onAdjustBalance={adjustBalance} />}
       >
-        {deleted && (
-          <Callout>
-            {d.deleted_at
-              ? `该账号已于 ${formatDateTime(d.deleted_at).slice(0, 10)} 注销，资料已匿名化；订单与账本保留。`
-              : '该账号已注销，资料已匿名化；订单与账本保留。'}
-          </Callout>
-        )}
+        <StatusBanner
+          tone={banner.tone}
+          title={banner.title}
+          body={deleted && d.deleted_at ? `已于 ${formatDateTime(d.deleted_at).slice(0, 10)} 注销，资料已匿名化；订单与账本保留，没有任何写操作。` : banner.body}
+          action={bannerAction ? { label: bannerAction.label, onClick: runBanner } : null}
+        />
         {d.admin_note && <Callout>备注：{d.admin_note}</Callout>}
         {tab === 'profile' && <ProfileTab d={d} now={now} onViewOrders={() => onTab('orders')} />}
         {tab === 'sub' && <SubscriptionsTab d={d} now={now} />}
         {tab === 'orders' && <OrdersTab d={d} now={now} balanceOpen={balanceOpen} onBalanceOpen={setBalanceOpen} />}
         {tab === 'risk' && <RiskTab d={d} now={now} />}
       </DetailPage>
+      <UserDialogs d={d} dialog={dialog} onClose={() => setDialog(null)} />
       <GrantTrafficDialog user={d} subscription={grantOpen ? target ?? null : null} onClose={() => setGrantOpen(false)} onDone={() => void invalidate()} />
     </>
   )

@@ -17,6 +17,7 @@ import {
   SideFacts,
   StatusDot,
   type StatusTone,
+  StatusBanner,
 } from '../../kit'
 import {
   meterEmptyText,
@@ -42,7 +43,6 @@ import {
 import x from './infra.module.css'
 import { InstallModal } from './InstallModal'
 import { serverBanner } from './serverBanner'
-import { StatusBanner } from './StatusBanner'
 import { addressLabel, heartbeatLabel, nodeState, protocolLabel, type Tone } from './logic'
 import css from './nodes.module.css'
 import { useFailure, useInvalidateNodes, useNodes, useServers } from './queries'

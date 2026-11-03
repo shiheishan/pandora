@@ -44,6 +44,7 @@ paths:
   - `BulkBar({ count, onClear, children })` + `BulkAction({ onClick, disabled?, busy?, children })`：勾选后出现的墨色批量条，`count` 为 0 不渲染
   - `SaveBar({ dirty, onSave, onReset, busy?, message?, hint?, saveLabel?, resetLabel? })`：有未保存改动时吸底的保存条
   - `PageActions({ children })` / `PageCount({ value })`：见上面「外框」
+  - `StatusBanner({ tone, title, body?, action? })`：详情页顶部的状态横幅（一句话说现状 + 右边一个下一步，`action` 给 `href` 或 `onClick`），节点、服务器、用户详情共用；各页用自己的纯函数（`diagnose.ts` 的 `bannerOf`、`serverBanner.ts`、`userBanner.ts`）算内容，组件只管画
 - 共用组件（都从 `ui/index.ts` 取）：
   - `Modal`：`size` 取 `'sm'|'md'|'lg'`（400 / 560 / 720）或 `ModalWidth` 数值（400、440、480、520、560、640、680、720、760），另有 `subtitle`、`headExtra`、`footerStart`、`tall`、`divided`、`bodyClassName`；结构是头 / 体 / 底，体内滚动
   - `Select`：自绘 listbox，props 与旧的原生版兼容，`onChange` 的 `e.target.value` 照旧可用；不要再往里塞 `<option>`

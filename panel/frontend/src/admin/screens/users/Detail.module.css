@@ -104,12 +104,6 @@
 }
 
 /* --- 处置区：两项之间隔 12px ---------------------------------------------- */
-.disposal {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
 /* --- 风控页：共享 IP 聚类的关联账号列表 ------------------------------------ */
 .sharedWrap {
   display: flex;
@@ -195,4 +189,21 @@
 
 .dim {
   color: var(--text-3);
+}
+
+/* 页头「更多操作」菜单按钮：与 size=sm 的次要按钮同高同样式 */
+.moreTrigger {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.moreTrigger:hover {
+  background: var(--surface-2);
 }

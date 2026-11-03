@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { formatMoney, relativeTime } from '../../../core/format'
-import { Avatar, PageCount, StatusDot } from '../../kit'
+import { navigate } from '../../../core/router'
+import { Avatar, BulkAction, BulkBar, PageCount, StatusDot } from '../../kit'
 import {
   Button,
   Empty,
+  Menu,
   QueryView,
   SearchField,
   Select,
@@ -12,7 +14,8 @@ import {
   Toolbar,
   type TableColumn,
 } from '../../../ui'
-import { useUserGroups, useUsers, USERS_PAGE, type UserRow } from './api'
+import { useInvalidateUsers, useUserGroups, useUsers, USERS_PAGE, type UserRow } from './api'
+import type { DetailTab } from './UserDetail'
 import { dotTone, listStatusView } from './detail'
 import {
   deviceView,
@@ -27,6 +30,8 @@ import {
   userLabel,
   type StatusFilter,
 } from './model'
+import { bulkPlan, rowActions, type BulkKind, type RowAction } from './rowActions'
+import { BulkDialog, RowActionHost, type DialogAction, type RowTarget } from './UserActions'
 import listCss from './List.module.css'
 
 export interface ListState {
@@ -46,10 +51,37 @@ export function UserList({
 }: {
   state: ListState
   onChange: (next: Partial<ListState>) => void
-  openUser: (id: string) => void
+  openUser: (id: string, tab?: DetailTab) => void
   now: Date
 }) {
   const users = useUsers(listParams(state.filter, state.group, state.q, state.offset))
+  const invalidate = useInvalidateUsers()
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
+  const [rowTarget, setRowTarget] = useState<RowTarget | null>(null)
+  const [bulk, setBulk] = useState<BulkKind | null>(null)
+  // 换筛选、搜索、翻页就清掉勾选：看不见的人不能被批量操作碰到
+  const listKey = `${state.filter}|${state.group}|${state.q}|${state.offset}`
+  const [seenKey, setSeenKey] = useState(listKey)
+  if (seenKey !== listKey) {
+    setSeenKey(listKey)
+    setPicked(new Set())
+  }
+  const pickedRows = useMemo(() => (users.data?.users ?? []).filter((u) => picked.has(u.id)), [users.data, picked])
+
+  const runRowAction = (u: UserRow, a: RowAction) => {
+    switch (a.key) {
+      case 'detail':
+        return openUser(u.id)
+      case 'traffic':
+        return openUser(u.id, 'sub')
+      case 'order':
+        return navigate('/billing/orders', { query: { new: u.id } })
+      case 'orders':
+        return navigate('/billing/orders', { query: { user_id: u.id } })
+      default:
+        return setRowTarget({ id: u.id, action: a.key as DialogAction })
+    }
+  }
   const groups = useUserGroups()
   const total = users.data?.total ?? 0
   const pageFrom = total === 0 ? 0 : state.offset + 1
@@ -79,6 +111,15 @@ export function UserList({
   return (
     <>
       <PageCount value={users.data?.total ?? null} />
+      {picked.size > 0 ? (
+        <BulkBar count={picked.size} onClear={() => setPicked(new Set())}>
+          {(['disable', 'enable', 'group', 'delete'] as const).map((k) => (
+            <BulkAction key={k} onClick={() => setBulk(k)} disabled={bulkPlan(pickedRows, k).todo.length === 0}>
+              {BULK_BAR_LABEL[k]}
+            </BulkAction>
+          ))}
+        </BulkBar>
+      ) : (
       <Toolbar
         end={<span className={listCss.sortHint}>注册时间 · 新的在前</span>}
       >
@@ -107,6 +148,7 @@ export function UserList({
           onChange={(e) => onChange({ group: e.target.value, offset: 0 })}
         />
       </Toolbar>
+      )}
       <QueryView
         query={users}
         rows={8}
@@ -127,7 +169,9 @@ export function UserList({
           <Table
             boxed
             label="用户列表"
-            columns={columns(now)}
+            overflowVisible
+            selection={{ selected: picked, onChange: (next) => setPicked(next as Set<string>) }}
+            columns={columns(now, runRowAction)}
             rows={d.users}
             rowKey={(u) => u.id}
             onRowClick={(u) => openUser(u.id)}
@@ -135,11 +179,15 @@ export function UserList({
           />
         )}
       </QueryView>
+      <RowActionHost target={rowTarget} onClose={() => setRowTarget(null)} />
+      <BulkDialog kind={bulk} rows={pickedRows} onClose={() => setBulk(null)} onDone={() => { setPicked(new Set()); void invalidate() }} />
     </>
   )
 }
 
-function columns(now: Date): TableColumn<UserRow>[] {
+const BULK_BAR_LABEL: Readonly<Record<BulkKind, string>> = { disable: '禁用', enable: '启用', group: '调整用户组', delete: '注销' }
+
+function columns(now: Date, run: (u: UserRow, a: RowAction) => void): TableColumn<UserRow>[] {
   return [
     {
       key: 'user',
@@ -255,7 +303,34 @@ function columns(now: Date): TableColumn<UserRow>[] {
         <span className={listCss.muted}>{u.last_login_at ? relativeTime(u.last_login_at, now) : '从未'}</span>
       ),
     },
+    {
+      key: 'actions',
+      header: '',
+      width: '56px',
+      align: 'right',
+      render: (u) => <RowMenu user={u} run={run} />,
+    },
   ]
+}
+
+/** 行末「⋯」：点它不进详情（点击与按键都拦在这一格里） */
+function RowMenu({ user, run }: { user: UserRow; run: (u: UserRow, a: RowAction) => void }) {
+  const label = userLabel(user)
+  return (
+    <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <Menu
+        label={`${label}的操作`}
+        triggerLabel={`${label}的操作`}
+        triggerClassName={listCss.menuTrigger}
+        trigger={<span aria-hidden="true">⋯</span>}
+        align="end"
+        entries={rowActions(user).flatMap((a) => [
+          ...(a.separator ? [{ kind: 'separator' as const, key: `sep-${a.key}` }] : []),
+          { kind: 'item' as const, key: a.key, label: a.label, danger: a.danger, disabled: a.reason !== null, hint: a.reason ?? undefined, onSelect: () => run(user, a) },
+        ])}
+      />
+    </span>
+  )
 }
 
 /** 搜索框：输入 300ms 后才回写地址；地址被外部改了（前进后退）跟着地址走 */
