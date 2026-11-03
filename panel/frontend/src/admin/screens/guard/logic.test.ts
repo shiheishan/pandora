@@ -46,6 +46,8 @@ const saved: GuardSettings = {
   site_block_datacenter: false,
   site_block_scanner: false,
   site_challenge: false,
+  sub_enum_limit: 0,
+  sub_watermark: false,
   alert_hits_per_hour: 0,
   alert_leak_ips: 8,
   updated_at: '2026-11-03T10:00:00Z',
@@ -126,6 +128,8 @@ describe('设置表单', () => {
       site_block_scanner: false,
       site_challenge: false,
       alert_hits_per_hour: 0,
+      sub_enum_limit: 0,
+      sub_watermark: false,
       alert_leak_ips: 8,
     })
     // 请求体的键与已保存设置的键一一对应（除 updated_at）

@@ -24,6 +24,8 @@ import css from './Shell.module.css'
 import { applyScale, resolveScale, sidebarBoost, useScalePref } from './scale'
 import { Sidebar } from './Sidebar'
 import { useAdminSiteName } from './site'
+import { guardBadges } from './screens/guard/behaviorLogic'
+import { useGuardAttention } from './screens/guard/behaviorQueries'
 import { tabBadges, useDashboardTasks } from './tasks'
 import { TelegramBindDialog } from './TelegramBindDialog'
 import { Topbar } from './Topbar'
@@ -140,7 +142,7 @@ export function Shell() {
       applyScale(1)
     }
   }, [scalePref])
-  const tabCounts = tabBadges(useDashboardTasks().data?.items)
+  const tabCounts = { ...tabBadges(useDashboardTasks().data?.items), ...guardBadges(useGuardAttention().data).tabs }
   const help = pageHelp(route.module, route.tab)
   const pending = isPendingTab(route.module, route.tab)
 

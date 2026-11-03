@@ -4,6 +4,7 @@ import { formatDateTime } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
 import { Button, Card, ConfirmModal, Input, QueryView, useToast } from '../../../ui'
 import { Callout, RadioCards, SettingRow } from '../../kit'
+import { SimulateCard } from './SimulateCard'
 import { MODE_LABEL, settingsBody, settingsDirty, settingsProblems, settingsToForm, type SettingsForm } from './logic'
 import { useFailure, useGuardSettings, useInvalidateGuard } from './queries'
 import { settingsSchema, type GuardMode, type GuardSettings } from './schemas'
@@ -99,6 +100,19 @@ function Form({ saved }: { saved: GuardSettings }) {
             />
             <SettingRow title="按来源网络：公开的扫描器" description="来源是公开的研究型扫描器时判为命中。" checked={form.blockScanner} onChange={(v) => set({ blockScanner: v })} />
           </div>
+          <NumberField
+            label="猜链接：10 分钟内试了多少个不存在的订阅令牌就判命中（个）"
+            value={form.subEnumLimit}
+            onChange={(v) => set({ subEnumLimit: v })}
+            error={errors.sub_enum_limit}
+            hint="同一来源 IP 反复试不存在的订阅链接，多半是在猜。0 表示不启用；建议 10 起步，真人输错链接一般不会超过 3 个。"
+          />
+          <SettingRow
+            title="订阅水印"
+            description="每份订阅链接在配置里嵌入一个固定的标记（Clash、Surge、sing-box 类客户端看不出）。订阅被贴到网上或转给别人时，到「溯源」页粘贴内容，就能查到是哪个账号的链接。换链接后标记跟着变；URI 列表、Loon、Quantumult X 不加。"
+            checked={form.subWatermark}
+            onChange={(v) => set({ subWatermark: v })}
+          />
           <SettingRow
             title="命中后先要求人机验证，不直接拦"
             description="同一来源 IP 超过每分钟上限、或来源是机房与扫描器时，登录与注册弹出人机验证，通过后这个来源 15 分钟内不再被这三类规则挡；名单里的拦截不受影响。要先在「营销 › 注册防护」里配好人机验证，没配好时仍直接拦。"
@@ -143,6 +157,8 @@ function Form({ saved }: { saved: GuardSettings }) {
           <p className={css.faint}>你自己登录后台的 IP 如果被命中会被挡在外面：拦截模式下先把自己的出口 IP 加进放行名单（范围选「网站」或「订阅与网站」）。</p>
         </div>
       </Card>
+
+      <SimulateCard form={form} />
 
       <Card title="告警" subtitle="经 Telegram 管理员群组发出；没配群组时不发">
         <div className={css.settingBlock}>

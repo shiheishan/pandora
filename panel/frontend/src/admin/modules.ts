@@ -68,6 +68,9 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
     tabs: [
       ['sub', '订阅防御'],
       ['site', '网站防御'],
+      ['behavior', '行为判定'],
+      ['cases', '案件'],
+      ['trace', '溯源'],
       ['lists', '名单'],
       ['geo', 'IP 归属'],
       ['guardset', '防御设置'],

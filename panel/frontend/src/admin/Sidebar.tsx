@@ -18,7 +18,9 @@ import {
   THEME_ICONS,
 } from './nav-icons'
 import { useAdminSiteName } from './site'
-import { formatWait, navBadges, ticketAlert, useDashboardTasks } from './tasks'
+import { guardBadges } from './screens/guard/behaviorLogic'
+import { useGuardAttention } from './screens/guard/behaviorQueries'
+import { formatWait, navBadges, ticketAlert, useDashboardTasks, type NavBadge } from './tasks'
 import css from './Sidebar.module.css'
 
 export interface SidebarProps {
@@ -43,7 +45,8 @@ export function Sidebar(p: SidebarProps) {
   const email = me?.email ?? ''
 
   const { data } = useDashboardTasks()
-  const badges = navBadges(data?.items)
+  const guardNav = guardBadges(useGuardAttention().data).nav
+  const badges: Partial<Record<ModuleKey, NavBadge>> = { ...navBadges(data?.items), ...(guardNav ? { defense: guardNav } : {}) }
   const alert = ticketAlert(data?.items)
 
   const icon = (el: typeof PASSWORD_ICON) => (

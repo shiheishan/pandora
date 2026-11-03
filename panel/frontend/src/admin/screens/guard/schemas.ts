@@ -25,6 +25,8 @@ export const settingsSchema = z.object({
   site_block_datacenter: z.boolean(),
   site_block_scanner: z.boolean(),
   site_challenge: z.boolean(),
+  sub_enum_limit: z.number().int(),
+  sub_watermark: z.boolean(),
   alert_hits_per_hour: z.number().int(),
   alert_leak_ips: z.number().int(),
   updated_at: z.string(),
