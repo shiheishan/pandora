@@ -38,20 +38,6 @@ NAMES=(
   pandora-h3-probe-linux-amd64
   pandora-h3-probe-linux-arm64
 )
-# The slim pair (build.sh with PANDORA_BUILD_SLIM=1) is optional, but a manifest that lists it must list both
-# architectures and both must verify.
-slim_listed=0
-for slim_arch in amd64 arm64; do
-  if grep -q "\"name\":\"pandora-native-slim-linux-${slim_arch}\"" "${MANIFEST}"; then
-    slim_listed=$((slim_listed + 1))
-  fi
-done
-case "${slim_listed}" in
-  0) ;;
-  2) NAMES+=(pandora-native-slim-linux-amd64 pandora-native-slim-linux-arm64) ;;
-  *) echo "manifest lists only one slim artifact; the slim amd64/arm64 pair must be complete" >&2; exit 1 ;;
-esac
-
 for name in "${NAMES[@]}"; do
   path="${RELEASE_DIR}/${name}"
   if [[ "${OSTYPE:-}" == linux* ]]; then
@@ -65,7 +51,7 @@ for name in "${NAMES[@]}"; do
   [[ "${#expected}" -eq 64 ]] || { echo "manifest hash missing for ${name}" >&2; exit 1; }
   actual="$(sha256sum "${path}" | awk '{print $1}')"
   [[ "${actual}" == "${expected}" ]] || { echo "hash mismatch for ${name}" >&2; exit 1; }
-  if command -v file >/dev/null 2>&1 && [[ "${name}" == pandora-native-linux-* || "${name}" == pandora-native-slim-linux-* ]]; then
+  if command -v file >/dev/null 2>&1 && [[ "${name}" == pandora-native-linux-* ]]; then
     description="$(file -b "${path}")"
     case "${name}" in
       *-amd64) [[ "${description}" == *"x86-64"* ]] || { echo "architecture mismatch for ${name}: ${description}" >&2; exit 1; } ;;

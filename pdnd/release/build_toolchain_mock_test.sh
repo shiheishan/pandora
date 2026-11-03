@@ -106,32 +106,12 @@ grep -q "\"go_toolchain\": \"go$TC_VERSION\"" "$T/out/manifest.json" || fail "la
 # verify.sh 读同一份 go.mod：同样的管道提前退出问题会让它以 141 静默退出（没有任何输出）
 if [ "$have_gnu_sed" = 1 ]; then run_verify || { cat "$T/vstderr" >&2; fail 'verify.sh failed with a large go.mod'; }; fi
 
-# --- 7. 瘦身制品是可选的一对：缺省构建与 manifest 不变，PANDORA_BUILD_SLIM=1 才多出 slim 的两份 ---
+# --- 7. 只有一种构建：没有瘦身制品，也不认 PANDORA_BUILD_SLIM ---
 printf 'module example.test/pdnd\n\ngo %s\n' "$TC_VERSION" >"$T/pdnd/go.mod"
 : >"$T/go.args"
 run_build FAKE_GO_ARGS="$T/go.args" || { cat "$T/stderr" >&2; fail 'default build failed'; }
-[ "$(grep -c '^build|' "$T/go.log")" = 4 ] || fail 'default build must run exactly four go builds'
-if grep -q 'slim' "$T/out/manifest.json" "$T/go.args"; then fail 'default build or manifest mentions slim'; fi
-run_build PANDORA_BUILD_SLIM=2 && fail 'an invalid PANDORA_BUILD_SLIM was accepted'
-grep -q 'PANDORA_BUILD_SLIM must be 0 or 1' "$T/stderr" || fail "slim switch message missing: $(cat "$T/stderr")"
-: >"$T/go.args"
-run_build FAKE_GO_ARGS="$T/go.args" PANDORA_BUILD_SLIM=1 || { cat "$T/stderr" >&2; fail 'slim build failed'; }
-[ "$(grep -c '^build|' "$T/go.log")" = 6 ] || fail 'slim build must run six go builds'
-[ "$(grep -c -- '-tags slim' "$T/go.args")" = 2 ] || fail "exactly the two slim builds must pass -tags slim: $(cat "$T/go.args")"
-grep -- '-tags slim' "$T/go.args" | grep -q 'pandora-native-slim-linux-amd64' || fail 'slim amd64 build missing'
-grep -- '-tags slim' "$T/go.args" | grep -q 'pandora-native-slim-linux-arm64' || fail 'slim arm64 build missing'
-grep -q '"name":"pandora-native-slim-linux-amd64"' "$T/out/manifest.json" || fail 'manifest lacks slim amd64'
-grep -q '"name":"pandora-native-slim-linux-arm64"' "$T/out/manifest.json" || fail 'manifest lacks slim arm64'
-entries="$(grep -c '"name":' "$T/out/manifest.json")"
-commas="$(grep -c '"sha256":"[0-9a-f]*"},$' "$T/out/manifest.json")"
-{ [ "$entries" = 6 ] && [ "$commas" = 5 ]; } || fail "manifest list must be valid JSON (entries=$entries commas=$commas)"
-if [ "$have_gnu_sed" = 1 ]; then
-  run_verify || { cat "$T/vstderr" >&2; fail 'verify.sh rejected a correct slim release'; }
-  grep -q 'verified pandora-native-slim-linux-arm64' "$T/vstdout" || fail 'verify.sh did not check the slim artifacts'
-  sed -i.bak '/pandora-native-slim-linux-arm64/d' "$T/out/manifest.json" && rm -f "$T/out/manifest.json.bak"
-  if run_verify; then fail 'verify.sh accepted a manifest with only one slim artifact'; fi
-  grep -q 'slim amd64/arm64 pair must be complete' "$T/vstderr" || fail "slim pair message missing: $(cat "$T/vstderr")"
-fi
+[ "$(grep -c '^build|' "$T/go.log")" = 4 ] || fail 'build must run exactly four go builds'
+if grep -q 'slim' "$T/out/manifest.json" "$T/go.args"; then fail 'build or manifest mentions slim'; fi
 
 # --- 8. 内核层防御的 systemd 模板：随发布包出、manifest 记哈希、verify.sh 校验（三个要么都列要么都不列） ---
 printf 'module example.test/pdnd\n\ngo %s\n' "$TC_VERSION" >"$T/pdnd/go.mod"

@@ -196,14 +196,10 @@ systemctl restart pandora-native
 接入顺序是主面板、`panels` 数组、抽屉文件（按文件名），同机端口先到先得，顺序决定冲突时谁占端口。不同面板各用各的端口；
 两个面板碰巧用了同一个节点 id 或用户 id 也不会串账。只有主面板声明在线升级（一个进程只有一个二进制可换）。
 
-## 瘦身制品（可选，手工安装）
+## 构建信息
 
-`PANDORA_BUILD_SLIM=1 ./release/build.sh <输出目录> <版本>` 在默认制品之外多出 `pandora-native-slim-linux-{amd64,arm64}`（`go build -tags slim`）。
-它与默认制品协议功能、数据面性能完全一样，只是不含 Route 53、Azure DNS、Google Cloud DNS、华为云、Linode 这五家 DNS-01 托管商的 SDK
-（其余 16 家照常），二进制小约 13.8 MB，空闲常驻内存少约 8.6 MB（多是可回收的文件映射页）。选了这五家的配置，节点端会明确拒绝，
-管理页看到的原因码是 `dns_config_invalid`。适合内存很小的机器；不带这个环境变量时产物与 manifest 和以前完全一致。
-`pandora-native --build-info` 打印 `{"version","build":"full|slim","dns_providers":[...]}`，可以确认手里的是哪一种。
-瘦身制品不在面板的在线升级包里：瘦身节点被在线升级后会变成完整版。
+`pandora-native --build-info` 打印 `{"version","dns_providers":[...]}`，可以确认手里二进制的版本和能用的 DNS-01 托管商（16 家；
+带云 SDK 的 Route 53、Azure DNS、Google Cloud DNS、华为云、Linode 已于 2026-11-03 去掉，二进制因此比以前小约 14 MB）。只有这一种构建。
 
 ## External XHTTP/REALITY boundary
 

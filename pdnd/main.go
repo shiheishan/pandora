@@ -240,7 +240,7 @@ func main() {
 	flag.BoolVar(&showVersion, "version", false, "打印版本并退出")
 	flag.BoolVar(&showCapabilities, "capabilities", false, "打印 NativeCore 能力矩阵并退出")
 	flag.BoolVar(&showSelfCheck, "self-check", false, "check native capability registry")
-	flag.BoolVar(&showBuildInfo, "build-info", false, "打印版本、构建风味（full/slim）与可用的 DNS-01 托管商并退出")
+	flag.BoolVar(&showBuildInfo, "build-info", false, "打印版本、与可用的 DNS-01 托管商并退出")
 	flag.Parse()
 	if showVersion {
 		fmt.Println(buildVersion)
@@ -319,9 +319,9 @@ func run(cfg *config, log *slog.Logger) error {
 	// 内核层防火墙助手的节点侧：本机配置 kernel_fw.enabled 没打开时每一轮只是一次原子读，什么都不写。
 	go kernel.RunKernelFirewall(ctx, log)
 	if multi {
-		log.Info("内核已启动", append([]any{"kernel", kernel.Type(), "version", buildVersion, "panels", len(tenants)}, slimLogFields()...)...)
+		log.Info("内核已启动", "kernel", kernel.Type(), "version", buildVersion, "panels", len(tenants))
 	} else {
-		log.Info("内核已启动", append([]any{"kernel", kernel.Type(), "version", buildVersion, "server", tenants[0].identity.ServerID()}, slimLogFields()...)...)
+		log.Info("内核已启动", "kernel", kernel.Type(), "version", buildVersion, "server", tenants[0].identity.ServerID())
 	}
 
 	for i, t := range tenants {

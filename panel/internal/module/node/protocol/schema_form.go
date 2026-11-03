@@ -155,7 +155,6 @@ func dnsProviderLabels() map[string]string {
 		"namecheap": "Namecheap", "namesilo": "NameSilo", "digitalocean": "DigitalOcean", "hetzner": "Hetzner",
 		"gandi": "Gandi", "porkbun": "Porkbun", "netlify": "Netlify", "vultr": "Vultr", "desec": "deSEC",
 		"duckdns": "DuckDNS", "bunny": "Bunny", "ovh": "OVH",
-		"route53": "AWS Route 53", "azuredns": "Azure DNS", "gcloud": "Google Cloud DNS", "huaweicloud": "华为云 DNS", "linode": "Linode",
 	}
 	out := make(map[string]string, len(DNSProviders)+1)
 	out[""] = "请选择托管商"

@@ -32,14 +32,7 @@ func TestBuildInfoReportsFlavorAndProviders(t *testing.T) {
 	if !slices.Equal(got.DNSProviders, certs.DNSProviderNames()) {
 		t.Fatalf("dns_providers = %v，应等于 DNSProviderNames %v", got.DNSProviders, certs.DNSProviderNames())
 	}
-	wantBuild, wantCount := "full", 21
-	if certs.SlimBuild() {
-		wantBuild, wantCount = "slim", 16
-	}
-	if got.Build != wantBuild || len(got.DNSProviders) != wantCount {
-		t.Fatalf("build=%q 托管商 %d 家，期望 %q %d 家", got.Build, len(got.DNSProviders), wantBuild, wantCount)
-	}
-	if certs.SlimBuild() == slices.Contains(got.DNSProviders, "route53") {
-		t.Fatalf("route53 是否在清单里应与构建风味相反：build=%s %v", got.Build, got.DNSProviders)
+	if len(got.DNSProviders) != 16 || slices.Contains(got.DNSProviders, "route53") {
+		t.Fatalf("托管商应是 16 家且不含 route53：%v", got.DNSProviders)
 	}
 }

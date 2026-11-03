@@ -758,3 +758,8 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 决定：证书由面板生成而非节点（不改 gRPC，面板立刻知道指纹）；地址变了不重签（钉扎不看名字）。
 - 验证：node/subscription/app/db 迁移与 PG 用例、pdnd core/kernel/node/certs 单测、对齐门、mihomo `-t` 全过。未验证：真机 mihomo 连通 self 节点、旧版 pdnd 遇 self 的表现（须先升级节点）、sing-box 1.13+ 公钥钉扎（暂不写）。
 - 上线顺序：先 `migrate up` + `bootstrap.sh grants`，升级 pdnd，再让节点用 self；回滚：self 节点改回 acme/file 后再回滚迁移。
+
+## V-62 pdnd 优化批 2：去掉带云 SDK 的五家 DNS 托管商，只留一种构建（2026-11-03，本地提交，未部署）
+- 决定（偏离原计划的“面板中转”）：线上查到没有任何节点用 DNS-01（0 个），所以不做中转，直接删 Route 53、Azure DNS、Google Cloud DNS、华为云、Linode（面板名单、节点实现、瘦身构建机制、发布脚本、CI 一并删）。需要时再做“面板代写 TXT 中转”，不再把 SDK 链回节点。
+- 数字：linux/amd64 发布二进制 46,993,570 → 32,161,954 字节（−14.8 MB，−31%）；体积预算 33,200,000，只剩一个 `MAX_BYTES`。托管商 21 → 16 家。
+- 没做：合并两份 quic-go fork（apernet 供 hysteria2、sagernet 供 tuic/sing，API 不兼容，收益约 1 MB，风险大）；`go mod tidy`（本机离线，go.mod 里留着不再用的 lego/云 SDK 依赖，不进二进制，需在有网的机器上 tidy 一次）。

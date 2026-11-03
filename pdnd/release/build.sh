@@ -3,21 +3,10 @@ set -Eeuo pipefail
 
 # Reproducible, CGO-free Linux release builder for Pandora NativeCore.
 # Run from any directory: ./release/build.sh [output-dir] [version].
-#
-# PANDORA_BUILD_SLIM=1 additionally builds pandora-native-slim-linux-{amd64,arm64} (go build -tags slim):
-# same protocols and performance, but without the Route 53 / Azure DNS / Google Cloud DNS / Huawei Cloud /
-# Linode DNS-01 providers, so the binary and resident memory are smaller. The default artifacts and the
-# default manifest are identical with or without it; the slim pair is for hand-installing on small hosts
-# and is never part of the panel's online-upgrade package.
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 OUTPUT_DIR="${1:-${ROOT_DIR}/release/dist}"
 VERSION="${2:-dev}"
-BUILD_SLIM="${PANDORA_BUILD_SLIM:-0}"
-if [[ "${BUILD_SLIM}" != 0 && "${BUILD_SLIM}" != 1 ]]; then
-  echo "PANDORA_BUILD_SLIM must be 0 or 1, got '${BUILD_SLIM}'" >&2
-  exit 1
-fi
 bash "${ROOT_DIR}/release/check_native_stdout.sh"
 mkdir -p "${OUTPUT_DIR}"
 # Resolve relative staging paths before the per-architecture build changes
@@ -112,18 +101,6 @@ ARTIFACTS=(
   pandora-h3-probe-linux-amd64
   pandora-h3-probe-linux-arm64
 )
-if [[ "${BUILD_SLIM}" == 1 ]]; then
-  for arch in amd64 arm64; do
-    target="${OUTPUT_DIR}/pandora-native-slim-linux-${arch}"
-    echo "building slim linux/${arch} -> ${target}"
-    (cd "${ROOT_DIR}" && CGO_ENABLED=0 GOOS=linux GOARCH="${arch}" \
-      go build -mod=readonly -trimpath -tags slim -ldflags "-s -w -X main.buildVersion=${VERSION}" \
-      -o "${target}" .)
-    chmod 0755 "${target}"
-    require_binary_toolchain "${target}"
-    ARTIFACTS+=("pandora-native-slim-linux-${arch}")
-  done
-fi
 
 # 内核层防御的 systemd 模板（面板安装器里的 heredoc 与它们逐行一致，面板测试钉住）：随发布包一起出，manifest 记哈希，
 # verify.sh 校验。助手本身就是 pandora-native 的 defense-apply 子命令，哈希已含在上面的制品里。

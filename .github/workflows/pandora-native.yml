@@ -207,20 +207,13 @@ jobs:
           printf '%s\n' "${report}" | tee native-self-check.json
           grep -q '"status": "ok"' <<<"${report}"
           grep -q '"capability_count": 13' <<<"${report}"
-      - name: Build flavors (full keeps all 21 DNS providers, slim drops the five heavy ones)
-        # 缺省构建是发布的主制品，功能必须是全的；-tags slim 是可选的瘦身制品（不含 Route 53、Azure DNS、
-        # Google Cloud DNS、华为云、Linode），协议功能一样。两种风味都要 vet 过、托管商清单对得上。
+      - name: Build info (16 DNS providers, no cloud-SDK vendors)
         run: |
-          full="$(go run . --build-info)"
-          printf '%s\n' "${full}" | tee native-build-info-full.json
-          grep -q '"build":"full"' <<<"${full}"
-          grep -q '"route53"' <<<"${full}"
-          slim="$(go run -tags slim . --build-info)"
-          printf '%s\n' "${slim}" | tee native-build-info-slim.json
-          grep -q '"build":"slim"' <<<"${slim}"
-          if grep -q '"route53"' <<<"${slim}"; then echo "slim build still contains route53" >&2; exit 1; fi
-          go vet -mod=readonly -tags slim ./certs .
-          go test -mod=readonly -tags slim -count=1 ./certs ./panel
+          info="$(go run . --build-info)"
+          printf '%s
+' "${info}" | tee native-build-info.json
+          grep -q '"cloudflare"' <<<"${info}"
+          if grep -q '"route53"' <<<"${info}"; then echo "build still contains route53" >&2; exit 1; fi
       - name: Default dependency boundary
         run: |
           # 发布物与全部测试都不许链 sing-box（它在 Go 1.27 下用 go:linkname 取 x/net 的私有符号，链接失败）。
@@ -410,21 +403,17 @@ jobs:
         # build.sh / verify.sh 固定 GOTOOLCHAIN 为 go.mod 的版本、版本不符即失败：桩 go 实跑
         run: bash pdnd/release/build_toolchain_mock_test.sh
       - name: Build and verify release directory
-        # PANDORA_BUILD_SLIM=1：同时出可选的瘦身制品对（pandora-native-slim-linux-*），manifest 与 verify 一并覆盖；
-        # 缺省不带这个变量时产物与 manifest 和以前完全一致。
         run: |
-          PANDORA_BUILD_SLIM=1 bash pdnd/release/build.sh "$RUNNER_TEMP/pandora-release" ci
+          bash pdnd/release/build.sh "$RUNNER_TEMP/pandora-release" ci
           bash pdnd/release/verify.sh "$RUNNER_TEMP/pandora-release" ci
-      - name: Release binaries report the right flavor
+      - name: Release binary reports its DNS providers
         run: |
           test "$(uname -m)" = x86_64
-          full="$("$RUNNER_TEMP/pandora-release/pandora-native-linux-amd64" --build-info)"
-          slim="$("$RUNNER_TEMP/pandora-release/pandora-native-slim-linux-amd64" --build-info)"
-          printf '%s\n%s\n' "${full}" "${slim}"
-          grep -q '"build":"full"' <<<"${full}"
-          grep -q '"route53"' <<<"${full}"
-          grep -q '"build":"slim"' <<<"${slim}"
-          if grep -q '"route53"' <<<"${slim}"; then echo "slim release binary still contains route53" >&2; exit 1; fi
+          info="$("$RUNNER_TEMP/pandora-release/pandora-native-linux-amd64" --build-info)"
+          printf '%s
+' "${info}"
+          grep -q '"cloudflare"' <<<"${info}"
+          if grep -q '"route53"' <<<"${info}"; then echo "release binary still contains route53" >&2; exit 1; fi
       - name: Binary size budget
         # 体积预算在 pdnd/release/size-budget.env（基线与理由见 docs/pdnd-optimization.md）：新增依赖让二进制超预算就红
         run: |

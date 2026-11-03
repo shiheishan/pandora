@@ -38,7 +38,7 @@ const FeatureCertACME = "cert_acme_v1"
 
 // FeatureDNSProviders 是 Hello 里「同一个 features 列表里带着本二进制能用的 DNS-01 托管商清单」的标记；
 // 清单是各项 DNSProviderPrefix+正名。没有这个标记的旧版节点端清单未知，面板不得据此判断它不支持某家。
-// 瘦身构建（pdnd/certs/dnsvendors_slim.go）的清单里没有 Route 53、Azure DNS、Google Cloud DNS、华为云、Linode。
+// 带云 SDK 的 Route 53、Azure DNS、Google Cloud DNS、华为云、Linode 已不在清单里（2026-11-03 删）。
 const FeatureDNSProviders = "dns_providers_v1"
 
 // DNSProviderPrefix 是清单里每一项的前缀，例如 "dns:cloudflare"。

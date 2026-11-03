@@ -167,12 +167,9 @@ paths:
   在服务的证书过期报 DEGRADED `cert_expired`。Tombstone 时 `Purge` 删掉账户与全部证书。node 包只认 `CertManager` 接口，不 import `certs` 与 `kernel`。
 - 装配（`main.go`）：内核 `SetCertSource` 与 `node.Options.Certs` 在冷启动之前就位；Manager 建不起来只记错，手填证书的节点照常服务。
   config.json 的 `acme` 段（`directory_url` 只收 https、`http_port`、`ca_file`）只给验收与测试，生产不写。Hello 声明 `cert_acme_v1`。
-- DNS-01（`certs/dnsproviders.go`、`dnswant.go`）：`core.InboundCertWant` 从配置文档取 `cert_challenge` / `dns_provider` / `dns_env`，经 `CertManager.Want([]core.CertWant)` 交给 Manager；内置 21 家托管商（lego provider，注册表键与面板 `protocol.DNSProviders` 一致，对齐门 `check_native_panel_parity.py` 读 `dnsProviders` 的声明写法，别改）。
-  其中 Route 53、Azure DNS、Google Cloud DNS、华为云、Linode 五家 SDK 体积大，实现放在 `dnsvendors_full.go`（`!slim`，缺省构建，发布的主制品，21 家齐全）；
-  `go build -tags slim`（`dnsvendors_slim.go`）是可选的瘦身制品，这五家只剩名字、选了它们节点端明确拒绝（`dns_config_invalid`，详情是 ASCII 英文——`cleanDetail` 只留 ASCII，中文会被抹掉）。协议功能与性能不受影响。
+- DNS-01（`certs/dnsproviders.go`、`dnswant.go`）：`core.InboundCertWant` 从配置文档取 `cert_challenge` / `dns_provider` / `dns_env`，经 `CertManager.Want([]core.CertWant)` 交给 Manager；内置 16 家托管商（带云 SDK 的 Route 53、Azure DNS、Google Cloud DNS、华为云、Linode 2026-11-03 已删，二进制小约 14 MB，只有一种构建）（lego provider，注册表键与面板 `protocol.DNSProviders` 一致，对齐门 `check_native_panel_parity.py` 读 `dnsProviders` 的声明写法，别改）。
   Hello 的 features 追加 `dns_providers_v1` 加每家 `dns:<正名>`（`panel.DNSProviderFeatures`）；面板 `session_dns.go` 解析后，下发了节点端二进制不含的托管商配置时记一条 WARN（配置照发，由节点端拒绝）。
-  没有 `dns_providers_v1` 标记的旧版节点端清单未知，面板不据此判断不支持。`pandora-native --build-info` 打印 `{"version","build":"full|slim","dns_providers":[...]}`。
-  瘦身制品只手工安装：面板在线升级包里只有完整版，瘦身节点在线升级后会变成完整版。`build.sh` 加 `PANDORA_BUILD_SLIM=1` 才出 `pandora-native-slim-linux-{amd64,arm64}`，`verify.sh` 要求 manifest 里这一对成对出现。
+  没有 `dns_providers_v1` 标记的旧版节点端清单未知，面板不据此判断不支持。`pandora-native --build-info` 打印 `{"version","dns_providers":[...]}`。
   凭据**只在内存**：申请期间由 `withDNSEnv` 串行设为进程环境变量（lego 的 provider 从环境读），结束后还原；不落盘、不进心跳、错误详情里值被抹成 `***`（`scrubSecrets`）。变量名不合规 → `dns_config_invalid`；托管商写记录失败或等待时限内不可见 → `dns_provider_failed`（`dnsIssueError`）。
   DNS 配置变了（`sameDNS`）立刻清退避重试；IP 标识符拒绝走 DNS-01；同一 Manager 里 HTTP-01 与 DNS-01 的件可并存。面板「不下发证书」的口径不变：下发的是**托管商凭据**，不是证书或私钥，私钥仍只在节点机。
 - 测试：`certs/` 用进程内 pebble + 假 DNS（`testca_test.go`；DNS-01 用 `dns_test.go` 的假托管商把 TXT 写进假 DNS），不联网；`node/certs_test.go` 用 fake 管理器。
