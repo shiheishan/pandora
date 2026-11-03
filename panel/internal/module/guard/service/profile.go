@@ -17,7 +17,9 @@ import (
 // 全部是读：拉取日志（31 天）、防御事件（30 天）、规则命中、每日汇总。令牌只露哈希前缀。
 
 const (
-	profileDays   = 31
+	profileDays = 31
+	// IP 画像按 ip_hash 查拉取日志，没有索引，只看最近 7 天（31 天的整窗扫描在大表上要几秒到十几秒）
+	ipProfileDays = 7
 	profileRows   = 5000
 	profileTopN   = 50
 	profileRecent = 30
@@ -122,7 +124,7 @@ func (s *Service) IPProfileOf(ctx context.Context, ip string) (IPProfile, error)
 	if s.class != nil {
 		out.Net = netInfo(s.class.ClassifySource(ctx, addr))
 	}
-	rows, err := s.behavior.FetchByIP(ctx, out.IP, s.clock().Add(-profileDays*24*time.Hour), profileRows)
+	rows, err := s.behavior.FetchByIP(ctx, out.IP, s.clock().Add(-ipProfileDays*24*time.Hour), profileRows)
 	if err != nil {
 		return IPProfile{}, err
 	}

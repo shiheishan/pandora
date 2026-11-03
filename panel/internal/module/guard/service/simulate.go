@@ -13,7 +13,7 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
-// 配置模拟：拿最近几天的订阅拉取日志，按一份拟用的设置（加现有名单）逐条重放，数一数会有多少请求被处置、涉及多少来源和账号。
+// 配置模拟：拿最近几天（最多 14 天，拉取日志按时间窗扫描，窗口越大越慢）的订阅拉取日志，按一份拟用的设置（加现有名单）逐条重放，数一数会有多少请求被处置、涉及多少来源和账号。
 // 切到拦截或收紧阈值之前先看一眼，比「观察 7 天看事件」直接。
 //
 // 重放的是订阅范围，网站入口没有历史可放。两处和线上判定不同，结果是估计：
@@ -56,10 +56,10 @@ type SimResult struct {
 	Top           []SimSource
 }
 
-// Simulate 按 in 这份设置重放最近 days 天（1 到 30）的订阅拉取。
+// Simulate 按 in 这份设置重放最近 days 天（1 到 14）的订阅拉取。
 func (s *Service) Simulate(ctx context.Context, in Settings, days int) (SimResult, error) {
-	if days < 1 || days > 30 {
-		return SimResult{}, errs.Invalid(map[string]string{"days": "填 1 到 30"})
+	if days < 1 || days > 14 {
+		return SimResult{}, errs.Invalid(map[string]string{"days": "填 1 到 14"})
 	}
 	if fields := validateSettings(in); len(fields) > 0 {
 		return SimResult{}, errs.Invalid(fields)

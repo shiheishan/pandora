@@ -13,8 +13,7 @@ SET LOCAL lock_timeout = '5s';
 -- 猜链接检测：同一来源 10 分钟内试了多少个不存在的订阅令牌就判命中（0 = 不启用）。
 ALTER TABLE guard_settings ADD COLUMN sub_enum_limit integer NOT NULL DEFAULT 0 CHECK (sub_enum_limit BETWEEN 0 AND 200);
 
--- 按来源 IP 和按用户查拉取日志、按 IP 查防御事件（溯源抽屉用）。拉取日志是追加写的热表，建索引会短暂挡写入；当前行数很小，瞬间完成。
-CREATE INDEX subscription_fetch_log_ip_idx ON subscription_fetch_log (ip_hash, fetched_at DESC) WHERE ip_hash IS NOT NULL;
+-- 按 IP 查防御事件（溯源抽屉用）。拉取日志不加 ip_hash 索引（最热的写路径，见 module-subscription.md），IP 画像只看最近 7 天。
 CREATE INDEX guard_events_ip_idx ON guard_events (ip, at DESC) WHERE ip <> '';
 
 CREATE TABLE guard_pull_daily (
@@ -86,7 +85,6 @@ CREATE TRIGGER guard_case_snapshots_no_update BEFORE UPDATE ON guard_case_snapsh
 
 -- +goose Down
 DROP INDEX guard_events_ip_idx;
-DROP INDEX subscription_fetch_log_ip_idx;
 ALTER TABLE guard_settings DROP COLUMN sub_enum_limit;
 DROP TABLE guard_case_snapshots;
 DROP TABLE guard_cases;
