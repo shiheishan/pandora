@@ -32,6 +32,11 @@ paths:
 - `Validate` 的 422 键已映射回表单路径（如 REALITY 报 `protocol_config.reality_settings.server_name`，不是内核的 `server_names`），假后端照这个键写。
 - 表单表里的额外说明经 `withForms` 补进 `Hints`（只补没有的键）；`schema_form_test.go` 钉住：路径集合与 `AllowedProperties` 相同、必填不能高级、`show_if` / `option_labels` / `default` 的取值合乎枚举与类型。加字段要同时登记表单元数据。
 
+## 字段说明（2026-11-03，用户：「协议参数说明」）
+- 每个常用（非高级）字段都要有一句大白话说明，守卫 `TestEveryPrimaryFieldHasHint`（非空、≤260 字）。通用说明按字段路径写在 `protocol/schema_field_hints.go` 的 `fieldHintDefaults`，个别协议用 `fieldHintOverrides` 覆盖（vless / vmess / trojan 的传输方式讲套 CDN，hysteria2 / tuic / juicity 的传输方式写固定 UDP，vmess 的加密方式，trojan 的 tls，tuic 的拥塞控制，mieru 的传输方式）；`withForms` 末尾调 `withFieldHints`，只补还没有的键，`schema.go` 与 `protocolForms` 里单独写的说明优先。新加协议字段要么有通用路径、要么在 `protocolForms` 的 hints 里写，否则这条守卫红。
+- 说明只写能确认的事实；拿不准的字段写「不懂就保持默认」，不编效果。改 schema 说明后要 `-update` 重导前端假后端 `node-schemas.ts`。
+- 后台节点详情「协议参数」只读摘要每一项下面也显示这句说明（`SummaryRow.hint`，来自 schema hints），编辑表单里本来就显示。
+
 ## 其它
 - 前端假后端的 `panel/frontend/dev/mock/admin/node-schemas.ts` 是 schema 响应的原样导出：改了 schema 或 handler 的 DTO，`TestMockNodeSchemasMatchGo`（node/handler）会红，按它的提示加 `-update` 重导。
 - 表单说明在 schema `Hints`（`schema_hints.go`）；`policy_test.go` 的 `TestSchemaEnumsMatchPolicyLists` 要求 hint 指向真实字段。

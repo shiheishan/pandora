@@ -1038,6 +1038,8 @@ export interface SummaryRow {
   label: string
   value: string
   muted?: boolean
+  /** 后端给的这一项的大白话说明（schema hints），没有就不显示 */
+  hint?: string
 }
 
 /**
@@ -1059,13 +1061,13 @@ export function protocolSummary(schema: ProtocolSchema | undefined, node: Pick<N
   const rows: SummaryRow[] = [...head]
   for (const f of visible) {
     if (f.sensitive) {
-      rows.push({ label: f.label, value: '不回显', muted: true })
+      rows.push({ label: f.label, value: '不回显', muted: true, ...(f.hint ? { hint: f.hint } : {}) })
       continue
     }
     const raw = (values[f.path] ?? '').trim()
     if (!raw) {
       if (f.advanced) continue
-      rows.push({ label: f.label, value: '未设置', muted: true })
+      rows.push({ label: f.label, value: '未设置', muted: true, ...(f.hint ? { hint: f.hint } : {}) })
       continue
     }
     let value = raw
@@ -1079,7 +1081,7 @@ export function protocolSummary(schema: ProtocolSchema | undefined, node: Pick<N
       }
       if (value.length > 60) value = `${value.slice(0, 60)}…`
     }
-    rows.push({ label: f.label, value })
+    rows.push({ label: f.label, value, ...(f.hint ? { hint: f.hint } : {}) })
   }
   return rows
 }

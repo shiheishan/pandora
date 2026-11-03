@@ -101,10 +101,14 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "fallback": "选填，host:port。回落目标是一个明文 HTTP 站点，认证失败的探测会被转过去，让节点看起来像个普通网站；可以填本机（如 127.0.0.1:80 的本机 nginx），不能填内网地址。留空时回一个中性的 404 页面。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
+        "network": "传输方式，一般保持默认，不用改。",
         "reality_settings.dest": "借用握手的真实公网站点，域名:端口，例如 www.apple.com:443；dest 需支持 TLS 1.3 + X25519。不能填 IP、localhost 或内网域名。",
+        "reality_settings.private_key": "REALITY 私钥：只保存在面板和节点上，读接口不再回显，不要外传。点「生成密钥对」会自动生成；编辑时留空表示不改。",
+        "reality_settings.public_key": "与私钥配对的公钥，会写进用户订阅。点「生成密钥对」时与私钥一起更新，不要手改。",
         "reality_settings.server_name": "可填多个，用逗号分隔；每个用户的订阅按固定规则分到其中一个，分散特征。",
         "reality_settings.short_id": "必填，可填多个（逗号分隔），每个不超过 16 位十六进制；每个用户的订阅分到其中一个。",
         "security": "缺省是证书 TLS（要证书）；选 REALITY 则不要证书，客户端需 sing-box 内核（mihomo 的 AnyTLS 暂无 REALITY）。",
+        "tls": "打开后节点用证书做 TLS 加密，下面要配证书（可以自动申请）。不懂就保持默认。",
         "tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
         "tls_settings.server_name": "只进订阅，告诉客户端握手用的域名。",
         "utls": "客户端模仿的浏览器 TLS 指纹，订阅三种格式都会下发；留空按 chrome。"
@@ -408,7 +412,10 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
         "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
-        "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。"
+        "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
+        "network": "传输方式，一般保持默认，不用改。",
+        "security": "加密层，不懂就保持默认。",
+        "tls": "打开后节点用证书做 TLS 加密，下面要配证书（可以自动申请）。不懂就保持默认。"
       },
       "note": "开 TLS 时需要证书：默认自动申请，也可以手填路径。",
       "fields": [
@@ -618,12 +625,17 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "dns_env"
       ],
       "hints": {
+        "bandwidth.down": "下行带宽上限（Mbps），留空不限；不懂就留空。",
+        "bandwidth.up": "上行带宽上限（Mbps），留空不限；不懂就留空。",
         "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
         "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
         "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
+        "network": "这个协议固定走 UDP，不用改。",
+        "obfs.password": "混淆密码，客户端要填同一个。",
+        "obfs.type": "salamander 会把 UDP 包混淆成随机字节，抗识别；选了要填混淆密码。留空表示不混淆。",
         "tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
         "tls_settings.server_name": "只进订阅，告诉客户端握手用的域名。"
       },
@@ -845,9 +857,11 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
         "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
+        "congestion_control": "拥塞控制算法，不懂就保持默认；bbr 在高延迟线路上通常更快。",
         "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
-        "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。"
+        "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
+        "network": "这个协议固定走 UDP，不用改。"
       },
       "note": "走 UDP；证书默认自动申请（HTTP-01 要 80 端口，也可改用 DNS-01），也可以手填路径。",
       "fields": [
@@ -972,6 +986,9 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "UDP"
         ]
       },
+      "hints": {
+        "transport": "TCP 或 UDP，缺省 TCP；客户端要选同一种。"
+      },
       "note": "只有传输方式一项。",
       "fields": [
         {
@@ -1060,6 +1077,9 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "fallback": "选填，host:port。回落目标是一个明文 HTTP 站点，认证失败的探测会被转过去，让节点看起来像个普通网站；可以填本机（如 127.0.0.1:80 的本机 nginx），不能填内网地址。留空时回一个中性的 404 页面。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
+        "network": "传输方式，一般保持默认，不用改。",
+        "security": "加密层，不懂就保持默认。",
+        "tls": "打开后节点用证书做 TLS 加密，下面要配证书（可以自动申请）。不懂就保持默认。",
         "tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
         "tls_settings.server_name": "只进订阅，告诉客户端握手用的域名。"
       },
@@ -1267,6 +1287,12 @@ export const NODE_PROTOCOL_SCHEMAS = {
       ],
       "hints": {
         "handshake_server": "被借用握手的真实站点。",
+        "method": "内层 Shadowsocks 的加密方式，客户端要选一样的。",
+        "network": "传输方式，一般保持默认，不用改。",
+        "password": "客户端连这个节点用的密码，请用足够长的随机串。",
+        "server_port": "被借用握手的站点端口，缺省 443。",
+        "strict": "ShadowTLS 严格模式：只接受 TLS 1.3 握手，更安全，但要求握手站点支持 TLS 1.3；不懂就保持默认。",
+        "version": "ShadowTLS 协议版本，缺省 3，客户端也要选同一个版本。",
         "wildcard_sni": "打开后服务端用客户端给的 SNI 当握手目标，等于认证用户能让节点去连任意主机的 443；默认 off。"
       },
       "note": "借用一个真实站点的 TLS 握手，外面再套一层 Shadowsocks。",
@@ -1388,7 +1414,10 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
         "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
-        "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。"
+        "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
+        "network": "传输方式，一般保持默认，不用改。",
+        "security": "加密层，不懂就保持默认。",
+        "tls": "打开后节点用证书做 TLS 加密，下面要配证书（可以自动申请）。不懂就保持默认。"
       },
       "note": "开 TLS 时需要证书：默认自动申请，也可以手填路径。",
       "fields": [
@@ -1649,9 +1678,18 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "grpc_path": "旧字段名，与 serviceName 二选一即可。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
         "mask": "把 UDP 包变成随机字节，盖掉 mKCP 自身的特征。",
+        "mask_password": "mKCP 掩码选 mkcp-aes128gcm 时用的密码，客户端要填同一个。",
+        "network": "数据在网络上的传输方式，不懂就保持默认。改成 ws、httpupgrade、grpc、xhttp 通常是为了套 CDN；客户端会从订阅里自动拿到同样的设置。",
+        "network_settings.headers.Host": "请求头里的域名。套 CDN 时填 CDN 上绑定的域名，客户端会带上这个 Host。",
+        "network_settings.mode": "XHTTP 的上下行传输方式，不懂就选 auto。",
+        "network_settings.path": "WebSocket、HTTP 升级、XHTTP 的请求路径，例如 /ws。套 CDN 或反代时要和那边配的路径一致，客户端从订阅里自动拿到。",
+        "network_settings.serviceName": "gRPC 服务名，节点和客户端必须相同；套 CDN 时与 CDN 上的 gRPC 路径一致。",
         "reality_settings.dest": "借用握手的真实公网站点，域名:端口，例如 www.apple.com:443；dest 需支持 TLS 1.3 + X25519。不能填 IP、localhost 或内网域名。",
+        "reality_settings.private_key": "REALITY 私钥：只保存在面板和节点上，读接口不再回显，不要外传。点「生成密钥对」会自动生成；编辑时留空表示不改。",
+        "reality_settings.public_key": "与私钥配对的公钥，会写进用户订阅。点「生成密钥对」时与私钥一起更新，不要手改。",
         "reality_settings.server_name": "可填多个，用逗号分隔；每个用户的订阅按固定规则分到其中一个，分散特征。",
         "reality_settings.short_id": "必填，可填多个（逗号分隔），每个不超过 16 位十六进制；每个用户的订阅分到其中一个。",
+        "tls": "选 1 · TLS 要证书（自动申请或手填）；选 2 · REALITY 借用真实站点的握手、不要证书。不懂就保持默认。",
         "tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
         "tls_settings.server_name": "只进订阅，告诉客户端握手用的域名。",
         "utls": "客户端模仿的浏览器 TLS 指纹，订阅三种格式都会下发；留空按 chrome。",
@@ -2112,11 +2150,14 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
         "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
+        "congestion_control": "拥塞控制算法，缺省 cubic；bbr 在高延迟线路上通常更快。",
         "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
+        "network": "这个协议固定走 UDP，不用改。",
         "tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
-        "tls_settings.server_name": "只进订阅，告诉客户端握手用的域名。"
+        "tls_settings.server_name": "只进订阅，告诉客户端握手用的域名。",
+        "zero_rtt": "0-RTT：省一次握手往返、连接更快，但有被重放的理论风险；不懂就保持默认。"
       },
       "note": "走 UDP；证书默认自动申请（HTTP-01 要 80 端口，也可改用 DNS-01），也可以手填路径。",
       "fields": [
@@ -2446,7 +2487,15 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "grpc_path": "旧字段名，与 serviceName 二选一即可。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
         "mask": "把 UDP 包变成随机字节，盖掉 mKCP 自身的特征。",
+        "mask_password": "mKCP 掩码选 mkcp-aes128gcm 时用的密码，客户端要填同一个。",
+        "network": "数据在网络上的传输方式，不懂就保持默认。改成 ws、httpupgrade、grpc、xhttp 通常是为了套 CDN；客户端会从订阅里自动拿到同样的设置。",
+        "network_settings.headers.Host": "请求头里的域名。套 CDN 时填 CDN 上绑定的域名，客户端会带上这个 Host。",
+        "network_settings.mode": "XHTTP 的上下行传输方式，不懂就选 auto。",
+        "network_settings.path": "WebSocket、HTTP 升级、XHTTP 的请求路径，例如 /ws。套 CDN 或反代时要和那边配的路径一致，客户端从订阅里自动拿到。",
+        "network_settings.serviceName": "gRPC 服务名，节点和客户端必须相同；套 CDN 时与 CDN 上的 gRPC 路径一致。",
         "reality_settings.dest": "借用握手的真实公网站点，域名:端口，例如 www.apple.com:443；dest 需支持 TLS 1.3 + X25519。不能填 IP、localhost 或内网域名。",
+        "reality_settings.private_key": "REALITY 私钥：只保存在面板和节点上，读接口不再回显，不要外传。点「生成密钥对」会自动生成；编辑时留空表示不改。",
+        "reality_settings.public_key": "与私钥配对的公钥，会写进用户订阅。点「生成密钥对」时与私钥一起更新，不要手改。",
         "reality_settings.server_name": "可填多个，用逗号分隔；每个用户的订阅按固定规则分到其中一个，分散特征。",
         "reality_settings.short_id": "必填，可填多个（逗号分隔），每个不超过 16 位十六进制；每个用户的订阅分到其中一个。",
         "tls": "缺省 2 · REALITY。选 1 · TLS 要证书（自动申请或手填）且传输不能是 xhttp；选 0 · 不加密时传输不能是 tcp，否则保存会被拒绝。",
@@ -3194,7 +3243,13 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "grpc_path": "旧字段名，与 serviceName 二选一即可。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
         "mask": "把 UDP 包变成随机字节，盖掉 mKCP 自身的特征。",
+        "mask_password": "mKCP 掩码选 mkcp-aes128gcm 时用的密码，客户端要填同一个。",
         "network": "VMess 不开 TLS 时：建议用 ws / httpupgrade / grpc / xhttp 并套 CDN 或 TLS 反代；裸 tcp 能保存，但特征明显、容易被识别封锁。选 1 · 普通 TLS 后由节点自己带证书。",
+        "network_settings.headers.Host": "请求头里的域名。套 CDN 时填 CDN 上绑定的域名，客户端会带上这个 Host。",
+        "network_settings.mode": "XHTTP 的上下行传输方式，不懂就选 auto。",
+        "network_settings.path": "WebSocket、HTTP 升级、XHTTP 的请求路径，例如 /ws。套 CDN 或反代时要和那边配的路径一致，客户端从订阅里自动拿到。",
+        "network_settings.serviceName": "gRPC 服务名，节点和客户端必须相同；套 CDN 时与 CDN 上的 gRPC 路径一致。",
+        "security": "VMess 的数据加密算法，缺省 auto 即可，客户端会自动协商。",
         "tls": "VMess 不支持 REALITY，只有 0 · 不加密 与 1 · TLS 两项；选 1 · TLS 要证书（自动申请或手填）。",
         "tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
         "tls_settings.server_name": "只进订阅，告诉客户端握手用的域名。",

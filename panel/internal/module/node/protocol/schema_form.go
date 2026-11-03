@@ -397,21 +397,13 @@ func withForms(in []Schema) []Schema {
 		}
 		out[i].Note = spec.note
 		out[i].Fields = pruneShowIf(s, cloneFields(spec.fields))
-		if len(spec.hints) == 0 {
-			continue
-		}
-		hints := out[i].Hints
-		if hints == nil {
-			hints = make(map[string]string, len(spec.hints))
-		} else {
-			hints = cloneStringMap(hints)
-		}
+		hints := cloneStringMap(out[i].Hints)
 		for k, v := range spec.hints {
 			if _, exists := hints[k]; !exists {
 				hints[k] = v
 			}
 		}
-		out[i].Hints = hints
+		out[i].Hints = withFieldHints(s.NodeType, out[i].Fields, hints)
 	}
 	return out
 }

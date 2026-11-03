@@ -633,3 +633,8 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 验证：`serverBanner.test.ts` 7 条；`src/admin` 与假后端 913 条、typecheck、eslint、knip 通过；假数据后台里 8 台服务器的横幅逐个看过，颜色与文案对。
 - **没验证**：线上真实数据、手机宽度。
 - 2026-11-03 已部署 9de91379（V-41 节点横幅 + V-42 服务器横幅；无迁移；库已备份；healthcheck、readyz 9000/9001 通过，3 节点 running）。线上真实数据下的横幅待用户肉眼确认。
+
+### V-43 协议参数字段说明（2026-11-03，用户：「协议参数说明」；未部署）待验证
+- 做了：后端协议 schema 给约 60 个原来没说明的常用字段补了大白话说明（传输方式、TLS、REALITY 公私钥、path / Host / serviceName / XHTTP 模式、mKCP 掩码密码、hysteria2 混淆与带宽、tuic / juicity 拥塞控制与 0-RTT、ShadowTLS 各项、vmess 加密方式、mieru 传输等），新增守卫测试保证以后每个常用字段都有说明；前端协议参数只读摘要每项下面显示说明；重导前端假后端 schema。
+- 验证：Go 协议、handler、grpc 包测试通过（含新守卫与假后端一致性）；前端 914 条、typecheck、eslint、knip 通过；假数据后台里看了 VLESS 的协议参数页。
+- **没验证**：说明文字的技术准确性我按 sing-box / ShadowTLS / hysteria2 的通常语义写，未对每个内核版本逐条核对（拿不准的写「不懂就保持默认」）；其它协议（hysteria2、tuic、shadowtls）的页面没逐个在浏览器里看；线上未部署。
