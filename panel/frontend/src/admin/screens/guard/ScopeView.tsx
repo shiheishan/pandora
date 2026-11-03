@@ -5,7 +5,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useApi } from '../../../shell/runtime'
 import { Card, Menu, Pager, QueryView, Segmented, Select, StatStrip, Table, Tag, useToast, type TableColumn } from '../../../ui'
 import { StatusBanner } from '../../kit'
-import { countText, modeBanner, rates, rateText, reasonLabel, reasonRows, trendBars, VERDICT_LABEL } from './logic'
+import { countText, hitCount, modeBanner, rates, rateText, reasonLabel, reasonRows, trendBars, VERDICT_LABEL, VERDICT_TONE } from './logic'
 import { useFailure, useGuardEvents, useGuardOverview, useInvalidateGuard } from './queries'
 import { addRulesResponse, type GuardEvent, type RuleAction, type ScopeStats } from './schemas'
 import css from './guard.module.css'
@@ -18,8 +18,18 @@ const WINDOWS = [
 
 const PAGE = 20
 
-/** 订阅防御：订阅拉取入口的统计、命中原因与最近被拦（或本应被拦）的请求 */
+type Scope = 'subscription' | 'site'
+
 export function SubscriptionTab() {
+  return <ScopeView scope="subscription" />
+}
+
+export function SiteTab() {
+  return <ScopeView scope="site" />
+}
+
+/** 一个范围（订阅拉取入口、网站入口）的统计、命中原因与最近命中的请求；两个范围共用，统计互不混 */
+function ScopeView({ scope }: { scope: Scope }) {
   const [hours, setHours] = useState(24)
   const overview = useGuardOverview(hours)
   return (
@@ -27,45 +37,42 @@ export function SubscriptionTab() {
       <div className={css.toolbar}>
         <Segmented label="统计窗口" options={WINDOWS} value={String(hours)} onChange={(v) => setHours(Number(v))} />
         <span className={css.spacer} />
-        <span className={css.faint}>订阅拉取与私有 DoH 都算在这里</span>
+        <span className={css.faint}>{scope === 'subscription' ? '订阅拉取与私有 DoH 都算在这里' : '登录、注册、找回密码、邮件登录、后台登录这些公开入口'}</span>
       </div>
       <QueryView query={overview} rows={5} isEmpty={() => false} empty={null}>
         {(o) => (
           <>
             {(() => {
-              const b = modeBanner(o.mode, o.scope.subscription.totals.would_block)
+              const st = o.scope[scope]
+              const b = modeBanner(o.mode, st.totals.would_block + st.totals.would_honeypot, scope)
               return <StatusBanner tone={b.tone} title={b.title} body={b.body} action={{ label: '防御设置', onClick: () => navigate('/defense/guardset') }} />
             })()}
-            <Stats s={o.scope.subscription} mode={o.mode} />
-            <Trend s={o.scope.subscription} hours={o.hours} />
-            <Reasons s={o.scope.subscription} />
+            <Stats s={o.scope[scope]} mode={o.mode} />
+            <Trend s={o.scope[scope]} hours={o.hours} />
+            <Reasons s={o.scope[scope]} />
           </>
         )}
       </QueryView>
-      <Events />
+      <Events scope={scope} />
     </div>
   )
 }
 
 function Stats({ s, mode }: { s: ScopeStats; mode: 'monitor' | 'enforce' }) {
   const r = rates(s)
-  return (
-    <StatStrip
-      label="订阅防御统计"
-      count={4}
-      items={[
-        { label: '请求总数', value: countText(r.total) },
-        { label: '放行', value: countText(s.totals.pass) },
-        mode === 'enforce' ? { label: '已拦截', value: countText(s.totals.blocked) } : { label: '本应拦截（没拦）', value: countText(s.totals.would_block) },
-        { label: '命中占比', value: rateText(r) },
-      ]}
-    />
-  )
+  const items = [
+    { label: '请求总数', value: countText(r.total) },
+    { label: '放行', value: countText(s.totals.pass + s.totals.observe) },
+    mode === 'enforce' ? { label: '已处置', value: countText(s.totals.blocked + s.totals.honeypot) } : { label: '本应处置（没动）', value: countText(s.totals.would_block + s.totals.would_honeypot) },
+    { label: '命中占比', value: rateText(r) },
+  ]
+  if (s.totals.observe > 0) items.splice(2, 0, { label: '只观察', value: countText(s.totals.observe) })
+  return <StatStrip label="防御统计" count={items.length} items={items} />
 }
 
 function Trend({ s, hours }: { s: ScopeStats; hours: number }) {
   const bars = trendBars(s)
-  if (bars.length === 0) return null
+  if (bars.length === 0 || hitCount(s.totals) + s.totals.pass + s.totals.observe === 0) return null
   return (
     <Card flush title="请求趋势" subtitle={`最近 ${hours} 小时，每根柱一小时；柱下半截的橙色是命中规则的请求`}>
       <div className={css.bars} role="img" aria-label={`最近 ${hours} 小时的订阅请求数`}>
@@ -115,12 +122,9 @@ function Reasons({ s }: { s: ScopeStats }) {
   )
 }
 
-const VERDICT_OPTIONS = [
-  { value: 'would_block', label: VERDICT_LABEL.would_block },
-  { value: 'blocked', label: VERDICT_LABEL.blocked },
-]
+const VERDICT_OPTIONS = (Object.keys(VERDICT_LABEL) as Array<keyof typeof VERDICT_LABEL>).map((v) => ({ value: v, label: VERDICT_LABEL[v] }))
 
-function Events() {
+function Events({ scope }: { scope: Scope }) {
   const [offset, setOffset] = useState(0)
   const api = useApi()
   const toast = useToast()
@@ -129,7 +133,7 @@ function Events() {
   // 从事件直接把来源 IP 加进名单：一键，不用再去名单页贴
   const addIP = useMutation({
     mutationFn: (v: { ip: string; action: RuleAction }) =>
-      api.post('v1/guard/rules', addRulesResponse, { body: { kind: 'ip', action: v.action, scope: 'subscription', values: [v.ip], note: '从订阅防御事件加入' } }),
+      api.post('v1/guard/rules', addRulesResponse, { body: { kind: 'ip', action: v.action, scope, values: [v.ip], note: scope === 'site' ? '从网站防御事件加入' : '从订阅防御事件加入' } }),
     onSuccess: (r, v) => {
       toast(r.added > 0 ? `${v.ip} 已加入${v.action === 'deny' ? '拦截' : '放行'}名单` : `${v.ip} 已经在名单里`)
       void invalidate('rules')
@@ -137,7 +141,7 @@ function Events() {
     onError: (error) => fail(error),
   })
   const [verdict, setVerdict] = useState('')
-  const list = useGuardEvents({ scope: 'subscription', ...(verdict ? { verdict } : {}), limit: PAGE, offset })
+  const list = useGuardEvents({ scope, ...(verdict ? { verdict } : {}), limit: PAGE, offset })
   const columns: TableColumn<GuardEvent>[] = [
     { key: 'at', header: '时间', width: '150px', render: (e) => <span className={css.mono}>{formatDateTime(e.at)}</span> },
     { key: 'ip', header: '来源 IP', render: (e) => <span className={css.mono}>{e.ip || '—'}</span> },
@@ -153,7 +157,7 @@ function Events() {
       ),
     },
     { key: 'token', header: '令牌', width: '130px', hideOnMobile: true, render: (e) => <span className={`${css.mono} ${css.muted}`}>{e.token_hash ? `${e.token_hash}…` : '—'}</span> },
-    { key: 'verdict', header: '结果', width: '88px', render: (e) => <Tag tone={e.verdict === 'blocked' ? 'danger' : 'warn'}>{VERDICT_LABEL[e.verdict]}</Tag> },
+    { key: 'verdict', header: '结果', width: '120px', render: (e) => <Tag tone={VERDICT_TONE[e.verdict]}>{VERDICT_LABEL[e.verdict]}</Tag> },
     {
       key: 'actions',
       header: '',

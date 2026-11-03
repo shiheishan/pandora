@@ -16,6 +16,17 @@ type Kit struct {
 	Idempotency func(scope string) gin.HandlerFunc
 	// Switch 要求功能开关打开。
 	Switch func(code string) gin.HandlerFunc
+	// Guard 是防御中心对网站入口（登录、注册、找回密码等公开接口）的判定；命中且处于拦截模式时直接回拒绝，监控模式只记录。
+	// 模块里用 Site()，Guard 没装配（单测）时它是空操作。
+	Guard gin.HandlerFunc
+}
+
+// Site 返回网站入口的防御中间件；没装配时放行。
+func (k Kit) Site() gin.HandlerFunc {
+	if k.Guard != nil {
+		return k.Guard
+	}
+	return func(c *gin.Context) { c.Next() }
 }
 
 // Module 由每个业务模块的 handler 包实现；不挂某个域就留空实现。

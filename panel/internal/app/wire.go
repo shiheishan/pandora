@@ -212,6 +212,9 @@ func buildServices(r *runtime) (*services, error) {
 	// 防御中心：名单、模式、拦截事件与统计；判定在进程内，由订阅拉取等入口直接调 Check
 	guardSvc := guardsvc.New(guardrepo.New(r.db), auditSvc, limiter)
 	guardSvc.UseIPClass(nodeSvc)
+	guardSvc.UseRedis(r.redis)
+	guardSvc.UseAlerter(guardAlerts{n: notifySvc})
+	guardSvc.UseFetchSource(guardFetches{s: subSvc})
 	// 内容页：发版经 catalog 校验限定套餐、门户经 subscription 取生效套餐、后台经 identity 显示作者
 	contentSvc := contentsvc.New(contentrepo.New(r.db), txm, auditSvc, catalogSvc, subSvc, identitySvc)
 	// 外观：插槽更新时间按 settings 的站点时区显示

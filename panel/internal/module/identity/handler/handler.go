@@ -81,10 +81,10 @@ func New(svc Service, limiter *ratelimit.Limiter, authPerMin int) *Handler {
 
 // RegisterPublic 注册门户路由。
 func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
-	v1.POST("/auth/register/start", h.strict("reg_start", true, false), h.registerStart)
-	v1.POST("/auth/register/complete", h.strict("reg_complete", true, true), h.registerComplete)
-	v1.POST("/auth/password-reset/start", h.strict("pwreset_start", true, true), h.passwordResetStart)
-	v1.POST("/auth/password-reset/complete", h.strict("pwreset_complete", false, true), h.passwordResetComplete)
+	v1.POST("/auth/register/start", k.Site(), h.strict("reg_start", true, false), h.registerStart)
+	v1.POST("/auth/register/complete", k.Site(), h.strict("reg_complete", true, true), h.registerComplete)
+	v1.POST("/auth/password-reset/start", k.Site(), h.strict("pwreset_start", true, true), h.passwordResetStart)
+	v1.POST("/auth/password-reset/complete", k.Site(), h.strict("pwreset_complete", false, true), h.passwordResetComplete)
 	v1.GET("/me", k.RequireAuth, h.me)
 	v1.POST("/me/password", k.RequireAuth, h.mePasswordLimit(), h.changePassword)
 	v1.GET("/me/invite", k.RequireAuth, h.myInvite)

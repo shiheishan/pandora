@@ -83,8 +83,8 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 		ratelimit.Dimension{Rule: ratelimit.PerWindow("auth_net", n*6, 10*time.Minute).StrictMode(), Key: ratelimit.ByIPPrefix},
 	)
 	// 登录类接口会下发 HttpOnly 的 refresh cookie：挡跨站（防登录 CSRF）
-	v1.POST("/auth/login", h.sameOrigin, authLimit, h.login(authn.AudiencePublic))
-	v1.POST("/auth/quick-login", h.sameOrigin, authLimit, h.consumeQuickLogin)
+	v1.POST("/auth/login", k.Site(), h.sameOrigin, authLimit, h.login(authn.AudiencePublic))
+	v1.POST("/auth/quick-login", k.Site(), h.sameOrigin, authLimit, h.consumeQuickLogin)
 	v1.POST("/auth/refresh", h.sameOrigin,
 		h.limit(ratelimit.Dimension{Rule: ratelimit.PerMinute("auth_refresh", n*6).StrictMode(), Key: ratelimit.ByIP}),
 		h.refresh(authn.AudiencePublic))
@@ -93,14 +93,14 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/me/quick-login", k.RequireAuth, h.issueQuickLogin)
 	v1.GET("/me/sessions", k.RequireAuth, h.listSessions)
 	v1.DELETE("/me/sessions/:id", k.RequireAuth, h.revokeSession)
-	v1.POST("/auth/mail-link/start", authLimit, h.startMailLink)
-	v1.POST("/auth/mail-link/login", h.sameOrigin, authLimit, h.consumeMailLink)
+	v1.POST("/auth/mail-link/start", k.Site(), authLimit, h.startMailLink)
+	v1.POST("/auth/mail-link/login", k.Site(), h.sameOrigin, authLimit, h.consumeMailLink)
 }
 
 // RegisterAdmin 注册管理端路由。/auth/login、/auth/refresh、/auth/logout、/auth/reauth 不能改名：后台只读模式按这几个模板放行。
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	n := h.opt.AuthPerMin
-	v1.POST("/auth/login", h.sameOrigin,
+	v1.POST("/auth/login", k.Site(), h.sameOrigin,
 		h.limit(ratelimit.Dimension{Rule: ratelimit.PerMinute("adm_auth", n).StrictMode(), Key: ratelimit.ByRoute}),
 		h.login(authn.AudienceAdmin))
 	v1.POST("/auth/refresh", h.sameOrigin,

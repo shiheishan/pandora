@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
@@ -68,23 +69,29 @@ type counterKey struct {
 
 // Service 是 guard 模块对外的业务入口。
 type Service struct {
-	repo  *repo.Repo
-	audit auditWriter
-	lim   Limiter
-	class IPClassifier
+	repo    *repo.Repo
+	audit   auditWriter
+	lim     Limiter
+	class   IPClassifier
+	redis   redis.Cmdable
+	alerter Alerter
+	fetches FetchSource
+	leaks   chan leakEvent
 
 	snap   atomic.Pointer[snapshot]
 	events chan model.Event
 
 	mu       sync.Mutex
 	counters map[counterKey]int64
+	// hits 是各小时命中的请求数（告警用），只留最近两个小时
+	hits map[int64]int64
 	// now 是测试用的时钟，nil 表示 time.Now。
 	now func() time.Time
 }
 
 // New 构造 guard service；lim 为 nil 时不做按来源 IP 的额外限流。
 func New(r *repo.Repo, audit *auditsvc.Service, lim Limiter) *Service {
-	s := &Service{repo: r, audit: audit, lim: lim, events: make(chan model.Event, eventQueueSize), counters: map[counterKey]int64{}}
+	s := &Service{repo: r, audit: audit, lim: lim, events: make(chan model.Event, eventQueueSize), counters: map[counterKey]int64{}, hits: map[int64]int64{}, leaks: make(chan leakEvent, 64)}
 	s.snap.Store(buildSnapshot(model.Settings{Mode: ModeMonitor}, nil))
 	return s
 }
@@ -113,95 +120,13 @@ func (s *Service) Reload(ctx context.Context) error {
 	return nil
 }
 
-// Check 判定一次请求，返回是否应当拦截（只有 enforce 模式下命中才返回 true）。
-// token 是订阅链接里的原始令牌（只用来算哈希，不落任何地方）；网站入口传空串。
-func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string) bool {
-	snap := s.snap.Load()
-	sr := snap.scopes[scope]
-	if sr == nil {
-		return false
-	}
-	addr, _ := netip.ParseAddr(ip)
-	ua := strings.ToLower(userAgent)
-	hash := ""
-	if token != "" && (len(sr.tokAllow) > 0 || len(sr.tokDeny) > 0) {
-		hash = TokenHash(token)
-	}
-
-	reason, detail := "", ""
-	allowed := false
-	if hash != "" {
-		_, allowed = sr.tokAllow[hash]
-	}
-	allowed = allowed || sr.ipAllow.has(addr) || containsAny(ua, sr.uaAllow)
-	if !allowed {
-		switch {
-		case hash != "" && has(sr.tokDeny, hash):
-			reason = ReasonTokenDeny
-		case sr.ipDeny.has(addr):
-			reason = ReasonIPDeny
-		case containsAny(ua, sr.uaDeny):
-			reason = ReasonUADeny
-		}
-		if reason == "" && scope == ScopeSubscription && s.class != nil && addr.IsValid() && (snap.blockDC || snap.blockScanner) {
-			reason, detail = s.classReason(ctx, snap, addr)
-		}
-		if reason == "" && scope == ScopeSubscription && snap.subIPPerMin > 0 && s.lim != nil && ip != "" {
-			if err := s.lim.Allow(ctx, ratelimit.PerMinute("guard_sub_ip", snap.subIPPerMin), ip); err != nil {
-				reason = ReasonRateIP
-			}
-		}
-	}
-	if reason == "" {
-		s.count(scope, VerdictPass, "")
-		return false
-	}
-	verdict := VerdictWouldBlock
-	if snap.mode == ModeEnforce {
-		verdict = VerdictBlocked
-	}
-	s.count(scope, verdict, reason)
-	if hash == "" && token != "" {
-		hash = TokenHash(token)
-	}
-	if len(userAgent) > maxUALen {
-		userAgent = userAgent[:maxUALen]
-	}
-	select {
-	case s.events <- model.Event{At: s.clock(), Scope: scope, Verdict: verdict, Reason: reason, IP: ip, UserAgent: userAgent, TokenHash: hash, Detail: detail}:
-	default: // 队列满了就只计数，不挡请求
-	}
-	return verdict == VerdictBlocked
-}
-
-// classReason 按来源网络的性质判定；只认高把握的分类（名字里带 IDC 这类中把握的不动），分类宁可漏判也不误伤。
-func (s *Service) classReason(ctx context.Context, snap *snapshot, addr netip.Addr) (reason, detail string) {
-	cl := s.class.ClassifySource(ctx, addr)
-	if cl.Confidence != ipintel.ConfHigh {
-		return "", ""
-	}
-	name := cl.ASName
-	if len(name) > 120 {
-		name = name[:120]
-	}
-	switch {
-	case snap.blockDC && cl.Kind == ipintel.KindDatacenter:
-		return ReasonDatacenterIP, name
-	case snap.blockScanner && cl.Kind == ipintel.KindScanner:
-		return ReasonScannerIP, name
-	}
-	return "", ""
-}
-
-func has(m map[string]struct{}, k string) bool {
-	_, ok := m[k]
-	return ok
-}
-
 func (s *Service) count(scope, verdict, reason string) {
 	hour := s.clock().Truncate(time.Hour).Unix()
 	s.mu.Lock()
 	s.counters[counterKey{hour, scope, verdict, reason}]++
+	if hitVerdict(verdict) {
+		s.hits[hour]++
+	}
 	s.mu.Unlock()
 }
 
@@ -261,6 +186,7 @@ func (s *Service) Run(ctx context.Context) {
 			return
 		case <-flushT.C:
 			s.flush(ctx)
+			s.checkAlerts(ctx)
 		case <-reloadT.C:
 			if err := s.Reload(ctx); err != nil {
 				plog.From(ctx).Warn("防御名单重读失败，沿用旧快照", zap.Error(err))
@@ -298,7 +224,15 @@ type Settings struct {
 	SubIPPerMinute  int
 	BlockDatacenter bool
 	BlockScanner    bool
-	UpdatedAt       time.Time
+	// 风险评分的三档线；0 = 这一档不启用
+	ScoreObserve, ScoreHoneypot, ScoreBlock int
+	// 网站入口（登录、注册等）
+	SiteIPPerMinute     int
+	SiteBlockDatacenter bool
+	SiteBlockScanner    bool
+	// 告警阈值：每小时命中数、同一令牌 24 小时内不同来源 IP 数；0 = 不告警
+	AlertHitsPerHour, AlertLeakIPs int
+	UpdatedAt                      time.Time
 }
 
 // GetSettings 读设置。
@@ -307,7 +241,7 @@ func (s *Service) GetSettings(ctx context.Context) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
-	return Settings{Mode: st.Mode, SubIPPerMinute: st.SubIPPerMinute, BlockDatacenter: st.BlockDatacenter, BlockScanner: st.BlockScanner, UpdatedAt: st.UpdatedAt}, nil
+	return settingsFrom(st), nil
 }
 
 // SaveSettings 写设置并立即刷新快照。
@@ -319,6 +253,25 @@ func (s *Service) SaveSettings(ctx context.Context, in Settings) (Settings, erro
 	if in.SubIPPerMinute < 0 || in.SubIPPerMinute > 100000 {
 		fields["sub_ip_per_minute"] = "填 0 到 100000，0 表示不额外限制"
 	}
+	if in.SiteIPPerMinute < 0 || in.SiteIPPerMinute > 100000 {
+		fields["site_ip_per_minute"] = "填 0 到 100000，0 表示不额外限制"
+	}
+	if in.AlertHitsPerHour < 0 || in.AlertHitsPerHour > 10_000_000 {
+		fields["alert_hits_per_hour"] = "填 0 到 10000000，0 表示不告警"
+	}
+	if in.AlertLeakIPs < 0 || in.AlertLeakIPs > 1000 {
+		fields["alert_leak_ips"] = "填 0 到 1000，0 表示不告警"
+	}
+	for name, v := range map[string]int{"score_observe": in.ScoreObserve, "score_honeypot": in.ScoreHoneypot, "score_block": in.ScoreBlock} {
+		if v < 0 || v > 1000 {
+			fields[name] = "填 0 到 1000，0 表示不启用这一档"
+		}
+	}
+	if len(fields) == 0 {
+		if msg := scoreOrderProblem(in.ScoreObserve, in.ScoreHoneypot, in.ScoreBlock); msg != "" {
+			fields["score_honeypot"] = msg
+		}
+	}
 	if len(fields) > 0 {
 		return Settings{}, errs.Invalid(fields)
 	}
@@ -326,7 +279,12 @@ func (s *Service) SaveSettings(ctx context.Context, in Settings) (Settings, erro
 	if err != nil {
 		return Settings{}, err
 	}
-	next := model.Settings{Mode: in.Mode, SubIPPerMinute: in.SubIPPerMinute, BlockDatacenter: in.BlockDatacenter, BlockScanner: in.BlockScanner}
+	next := model.Settings{
+		Mode: in.Mode, SubIPPerMinute: in.SubIPPerMinute, BlockDatacenter: in.BlockDatacenter, BlockScanner: in.BlockScanner,
+		ScoreObserve: in.ScoreObserve, ScoreHoneypot: in.ScoreHoneypot, ScoreBlock: in.ScoreBlock,
+		SiteIPPerMinute: in.SiteIPPerMinute, SiteBlockDatacenter: in.SiteBlockDatacenter, SiteBlockScanner: in.SiteBlockScanner,
+		AlertHitsPerHour: in.AlertHitsPerHour, AlertLeakIPs: in.AlertLeakIPs,
+	}
 	if p, ok := authn.From(ctx); ok {
 		id := p.UserID
 		next.UpdatedBy = &id
@@ -335,8 +293,8 @@ func (s *Service) SaveSettings(ctx context.Context, in Settings) (Settings, erro
 		return Settings{}, err
 	}
 	if err := s.audit.Write(ctx, auditsvc.Event{Action: ActionSettingsSave, ResourceType: "guard_settings", Data: map[string]any{
-		"before": map[string]any{"mode": before.Mode, "sub_ip_per_minute": before.SubIPPerMinute, "block_datacenter": before.BlockDatacenter, "block_scanner": before.BlockScanner},
-		"after":  map[string]any{"mode": next.Mode, "sub_ip_per_minute": next.SubIPPerMinute, "block_datacenter": next.BlockDatacenter, "block_scanner": next.BlockScanner},
+		"before": settingsAudit(before),
+		"after":  settingsAudit(next),
 	}}); err != nil {
 		return Settings{}, err
 	}
@@ -344,6 +302,39 @@ func (s *Service) SaveSettings(ctx context.Context, in Settings) (Settings, erro
 		return Settings{}, err
 	}
 	return s.GetSettings(ctx)
+}
+
+func settingsFrom(st model.Settings) Settings {
+	return Settings{
+		Mode: st.Mode, SubIPPerMinute: st.SubIPPerMinute, BlockDatacenter: st.BlockDatacenter, BlockScanner: st.BlockScanner,
+		ScoreObserve: st.ScoreObserve, ScoreHoneypot: st.ScoreHoneypot, ScoreBlock: st.ScoreBlock,
+		SiteIPPerMinute: st.SiteIPPerMinute, SiteBlockDatacenter: st.SiteBlockDatacenter, SiteBlockScanner: st.SiteBlockScanner,
+		AlertHitsPerHour: st.AlertHitsPerHour, AlertLeakIPs: st.AlertLeakIPs,
+		UpdatedAt: st.UpdatedAt,
+	}
+}
+
+func settingsAudit(st model.Settings) map[string]any {
+	return map[string]any{
+		"mode": st.Mode, "sub_ip_per_minute": st.SubIPPerMinute, "block_datacenter": st.BlockDatacenter, "block_scanner": st.BlockScanner,
+		"score_observe": st.ScoreObserve, "score_honeypot": st.ScoreHoneypot, "score_block": st.ScoreBlock,
+		"site_ip_per_minute": st.SiteIPPerMinute, "site_block_datacenter": st.SiteBlockDatacenter, "site_block_scanner": st.SiteBlockScanner,
+		"alert_hits_per_hour": st.AlertHitsPerHour, "alert_leak_ips": st.AlertLeakIPs,
+	}
+}
+
+// scoreOrderProblem 要求启用的几档线从低到高：观察 <= 蜜罐 <= 拦截，否则低的那档永远轮不到。
+func scoreOrderProblem(observe, honeypot, block int) string {
+	if observe > 0 && honeypot > 0 && observe > honeypot {
+		return "观察线不能高于蜜罐线"
+	}
+	if honeypot > 0 && block > 0 && honeypot > block {
+		return "蜜罐线不能高于拦截线"
+	}
+	if observe > 0 && block > 0 && observe > block {
+		return "观察线不能高于拦截线"
+	}
+	return ""
 }
 
 // Rule 是名单的一条。
@@ -509,13 +500,13 @@ func (s *Service) ListEvents(ctx context.Context, f EventFilter) ([]Event, int64
 
 // Totals 是一个范围在统计窗口里的合计。
 type Totals struct {
-	Pass, WouldBlock, Blocked int64
+	Pass, WouldBlock, Blocked, Observe, WouldHoneypot, Honeypot int64
 }
 
 // TrendPoint 是一个小时的合计。
 type TrendPoint struct {
-	Hour                      time.Time
-	Pass, WouldBlock, Blocked int64
+	Hour                                                        time.Time
+	Pass, WouldBlock, Blocked, Observe, WouldHoneypot, Honeypot int64
 }
 
 // ScopeStats 是一个范围的统计。
@@ -582,6 +573,18 @@ func (s *Service) Overview(ctx context.Context, hours int) (Overview, error) {
 			ss.Totals.Blocked += r.N
 			pt.Blocked += r.N
 			ss.Reasons[r.Reason] += r.N
+		case VerdictObserve:
+			ss.Totals.Observe += r.N
+			pt.Observe += r.N
+			ss.Reasons[r.Reason] += r.N
+		case VerdictWouldHoneypot:
+			ss.Totals.WouldHoneypot += r.N
+			pt.WouldHoneypot += r.N
+			ss.Reasons[r.Reason] += r.N
+		case VerdictHoneypot:
+			ss.Totals.Honeypot += r.N
+			pt.Honeypot += r.N
+			ss.Reasons[r.Reason] += r.N
 		}
 		out.Scope[r.Scope] = ss
 	}
@@ -602,8 +605,15 @@ func (s *Service) Overview(ctx context.Context, hours int) (Overview, error) {
 
 // MissingPorts 返回还没注入的必需端口名（见 panel-architecture.md）：来源网络分类漏接，两个按来源网络的开关会悄悄不生效。
 func (s *Service) MissingPorts() []string {
+	var missing []string
 	if s.class == nil {
-		return []string{"IPClassifier"}
+		missing = append(missing, "IPClassifier")
 	}
-	return nil
+	if s.alerter == nil {
+		missing = append(missing, "Alerter")
+	}
+	if s.fetches == nil {
+		missing = append(missing, "FetchSource")
+	}
+	return missing
 }

@@ -67,7 +67,9 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
     group: '网络',
     tabs: [
       ['sub', '订阅防御'],
+      ['site', '网站防御'],
       ['lists', '名单'],
+      ['geo', 'IP 归属'],
       ['guardset', '防御设置'],
       ['overview', '节点总览'],
       ['settings', '节点开关'],

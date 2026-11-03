@@ -1,0 +1,160 @@
+package service
+
+import (
+	"context"
+	"net/netip"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+
+	"github.com/aegispanel/aegis/internal/module/guard/model"
+	"github.com/aegispanel/aegis/internal/pkg/ipintel"
+	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
+)
+
+// distinctWindow 是「同一令牌的不同来源 IP 数」的统计窗口。
+const distinctWindow = 24 * time.Hour
+
+// UseRedis 接上 Redis：用 HyperLogLog 数同一令牌 24 小时内的不同来源 IP（评分的一条线索）。nil 时这条线索不加分。
+func (s *Service) UseRedis(r redis.Cmdable) { s.redis = r }
+
+// distinctIPs 把这次的来源 IP 记进令牌的 HLL，返回当前不同 IP 的估计数；失败返回 0（不加分，不挡请求）。
+func (s *Service) distinctIPs(ctx context.Context, hash, ip string) int {
+	if s.redis == nil || hash == "" || ip == "" {
+		return 0
+	}
+	key := "guard:tip:" + hash[:16]
+	pipe := s.redis.Pipeline()
+	pipe.PFAdd(ctx, key, ip)
+	pipe.Expire(ctx, key, distinctWindow)
+	cnt := pipe.PFCount(ctx, key)
+	if _, err := pipe.Exec(ctx); err != nil {
+		return 0
+	}
+	return int(cnt.Val())
+}
+
+// Check 判定一次请求，返回 DecisionPass / DecisionBlock / DecisionHoneypot；只有 enforce 模式下命中才不是放行。
+// token 是订阅链接里的原始令牌（只用来算哈希，不落任何地方）；网站入口传空串。
+//
+// 顺序：任一 allow 名单命中直接放行；然后是名单（令牌、IP、UA 的 deny），按来源网络的开关，按来源 IP 的每分钟上限，
+// 最后（只订阅）风险评分。每个请求都计数，命中的另记一条事件。
+func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string) string {
+	snap := s.snap.Load()
+	sr := snap.scopes[scope]
+	if sr == nil {
+		return DecisionPass
+	}
+	pol := snap.policy[scope]
+	addr, _ := netip.ParseAddr(ip)
+	ua := strings.ToLower(userAgent)
+	hash := ""
+	if token != "" {
+		hash = TokenHash(token)
+	}
+
+	scoring := snap.scoreObserve > 0 || snap.scoreHoneypot > 0 || snap.scoreBlock > 0
+	distinct := 0
+	if scope == ScopeSubscription && hash != "" && (scoring || snap.alertLeakIPs > 0) {
+		distinct = s.distinctIPs(ctx, hash, ip)
+		if snap.alertLeakIPs > 0 && distinct >= snap.alertLeakIPs {
+			s.noteLeak(ctx, hash, ip, distinct)
+		}
+	}
+	reason, detail, kind := "", "", kindBlock
+	allowed := false
+	if hash != "" {
+		_, allowed = sr.tokAllow[hash]
+	}
+	allowed = allowed || sr.ipAllow.has(addr) || containsAny(ua, sr.uaAllow)
+	if !allowed {
+		switch {
+		case hash != "" && has(sr.tokDeny, hash):
+			reason = ReasonTokenDeny
+		case sr.ipDeny.has(addr):
+			reason = ReasonIPDeny
+		case containsAny(ua, sr.uaDeny):
+			reason = ReasonUADeny
+		}
+		if reason == "" && s.class != nil && addr.IsValid() && (pol.blockDC || pol.blockScanner) {
+			reason, detail = s.classReason(ctx, pol, addr)
+		}
+		if reason == "" && pol.ipPerMin > 0 && s.lim != nil && ip != "" {
+			if err := s.lim.Allow(ctx, ratelimit.PerMinute("guard_"+scope+"_ip", pol.ipPerMin), ip); err != nil {
+				reason = ReasonRateIP
+			}
+		}
+		if reason == "" && scope == ScopeSubscription && scoring {
+			reason, detail, kind = s.scoreReason(ctx, snap, userAgent, addr, distinct)
+		}
+	}
+	if reason == "" {
+		s.count(scope, VerdictPass, "")
+		return DecisionPass
+	}
+
+	enforce := snap.mode == ModeEnforce
+	verdict, decision := VerdictObserve, DecisionPass
+	switch kind {
+	case kindBlock:
+		verdict = VerdictWouldBlock
+		if enforce {
+			verdict, decision = VerdictBlocked, DecisionBlock
+		}
+	case kindHoneypot:
+		verdict = VerdictWouldHoneypot
+		if enforce {
+			verdict, decision = VerdictHoneypot, DecisionHoneypot
+		}
+	}
+	s.count(scope, verdict, reason)
+	if len(userAgent) > maxUALen {
+		userAgent = userAgent[:maxUALen]
+	}
+	select {
+	case s.events <- model.Event{At: s.clock(), Scope: scope, Verdict: verdict, Reason: reason, IP: ip, UserAgent: userAgent, TokenHash: hash, Detail: detail}:
+	default: // 队列满了就只计数，不挡请求
+	}
+	return decision
+}
+
+// classReason 按来源网络的性质判定；只认高把握的分类（名字里带 IDC 这类中把握的不动），分类宁可漏判也不误伤。
+func (s *Service) classReason(ctx context.Context, pol scopePolicy, addr netip.Addr) (reason, detail string) {
+	cl := s.class.ClassifySource(ctx, addr)
+	if cl.Confidence != ipintel.ConfHigh {
+		return "", ""
+	}
+	name := cl.ASName
+	if len(name) > 120 {
+		name = name[:120]
+	}
+	switch {
+	case pol.blockDC && cl.Kind == ipintel.KindDatacenter:
+		return ReasonDatacenterIP, name
+	case pol.blockScanner && cl.Kind == ipintel.KindScanner:
+		return ReasonScannerIP, name
+	}
+	return "", ""
+}
+
+// scoreReason 算风险分并按分数线挑处置；detail 写「分数 + 命中的线索」。
+func (s *Service) scoreReason(ctx context.Context, snap *snapshot, rawUA string, addr netip.Addr, distinct int) (reason, detail, kind string) {
+	in := scoreInput{ua: rawUA}
+	if s.class != nil && addr.IsValid() {
+		in.class = s.class.ClassifySource(ctx, addr)
+	}
+	in.distinctIPs = distinct
+	total, why := score(in)
+	reason, kind = scoreVerdict(total, snap.scoreObserve, snap.scoreHoneypot, snap.scoreBlock)
+	if reason == "" {
+		return "", "", ""
+	}
+	return reason, strconv.Itoa(total) + " 分：" + strings.Join(why, "、"), kind
+}
+
+func has(m map[string]struct{}, k string) bool {
+	_, ok := m[k]
+	return ok
+}

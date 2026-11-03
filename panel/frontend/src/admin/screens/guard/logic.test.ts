@@ -1,23 +1,64 @@
 import { describe, expect, it } from 'vitest'
-import { addBody, addProblems, addResultText, emptyAddForm, modeBanner, rateText, rates, reasonLabel, reasonRows, ruleValueText, settingsProblems, splitValues, trendBars } from './logic'
-import type { ScopeStats } from './schemas'
+import {
+  addBody,
+  addProblems,
+  addResultText,
+  emptyAddForm,
+  hitCount,
+  modeBanner,
+  rateText,
+  rates,
+  reasonLabel,
+  reasonRows,
+  ruleValueText,
+  settingsBody,
+  settingsDirty,
+  settingsProblems,
+  settingsToForm,
+  shareRows,
+  splitValues,
+  trendBars,
+} from './logic'
+import type { GuardSettings, ScopeStats } from './schemas'
+
+const zero = { pass: 0, would_block: 0, blocked: 0, observe: 0, would_honeypot: 0, honeypot: 0 }
 
 const stats = (over: Partial<ScopeStats> = {}): ScopeStats => ({
-  totals: { pass: 90, would_block: 8, blocked: 2 },
+  totals: { ...zero, pass: 90, would_block: 8, blocked: 2 },
   trend: [
-    { hour: '2026-11-03T08:00:00Z', pass: 10, would_block: 0, blocked: 0 },
-    { hour: '2026-11-03T09:00:00Z', pass: 30, would_block: 5, blocked: 5 },
-    { hour: '2026-11-03T10:00:00Z', pass: 0, would_block: 0, blocked: 0 },
+    { hour: '2026-11-03T08:00:00Z', ...zero, pass: 10 },
+    { hour: '2026-11-03T09:00:00Z', ...zero, pass: 30, would_block: 5, blocked: 5 },
+    { hour: '2026-11-03T10:00:00Z', ...zero },
   ],
   reasons: { ua_deny: 3, ip_deny: 7 },
   ...over,
 })
 
+const saved: GuardSettings = {
+  mode: 'monitor',
+  sub_ip_per_minute: 0,
+  block_datacenter: false,
+  block_scanner: false,
+  score_observe: 30,
+  score_honeypot: 60,
+  score_block: 90,
+  site_ip_per_minute: 20,
+  site_block_datacenter: false,
+  site_block_scanner: false,
+  alert_hits_per_hour: 0,
+  alert_leak_ips: 8,
+  updated_at: '2026-11-03T10:00:00Z',
+}
+
 describe('统计', () => {
-  it('命中占比包含本应拦与已拦，没有请求写「—」', () => {
+  it('命中包含本应拦、已拦、本应给假订阅、给了假订阅；观察不算命中', () => {
+    expect(hitCount({ ...zero, would_block: 1, blocked: 2, would_honeypot: 3, honeypot: 4, observe: 9, pass: 9 })).toBe(10)
+  })
+
+  it('命中占比，没有请求写「—」', () => {
     expect(rates(stats())).toEqual({ total: 100, hitPct: 10 })
     expect(rateText(rates(stats()))).toBe('10%')
-    expect(rateText(rates(stats({ totals: { pass: 0, would_block: 0, blocked: 0 } })))).toBe('—')
+    expect(rateText(rates(stats({ totals: zero })))).toBe('—')
   })
 
   it('趋势柱以最高的一根为 100%，有数据至少 4%，命中占柱的比例', () => {
@@ -29,12 +70,15 @@ describe('统计', () => {
   it('原因按次数从多到少，认不出的代号原样显示', () => {
     expect(reasonRows(stats({ reasons: { ua_deny: 3, ip_deny: 7, new_code: 1 } })).map((r) => [r.reason, r.n])).toEqual([['ip_deny', 7], ['ua_deny', 3], ['new_code', 1]])
     expect(reasonRows(stats({ reasons: { new_code: 1 } }))[0]?.label).toBe('new_code')
+    expect(reasonLabel('datacenter_ip')).toBe('来源是机房或云厂商')
+    expect(reasonLabel('score_honeypot')).toBe('风险分到了蜜罐线')
   })
 
-  it('监控模式的横幅讲清「现在不拦」，有本应拦的写出数量', () => {
-    expect(modeBanner('monitor', 0).tone).toBe('warn')
-    expect(modeBanner('monitor', 1234).body).toContain('1,234')
-    expect(modeBanner('enforce', 0).tone).toBe('ok')
+  it('监控模式的横幅讲清「现在不拦」，订阅与网站说法不同', () => {
+    expect(modeBanner('monitor', 0, 'subscription').tone).toBe('warn')
+    expect(modeBanner('monitor', 1234, 'subscription').body).toContain('1,234')
+    expect(modeBanner('monitor', 5, 'site').body).toContain('网站入口')
+    expect(modeBanner('enforce', 0, 'site').body).toContain('操作太频繁')
   })
 })
 
@@ -66,18 +110,62 @@ describe('名单表单', () => {
 })
 
 describe('设置表单', () => {
-  it('每分钟上限填 0 到 100000 的整数', () => {
-    expect(settingsProblems({ mode: 'monitor', perMinute: '0', blockDatacenter: false, blockScanner: false })).toEqual({})
-    expect(settingsProblems({ mode: 'monitor', perMinute: '100000', blockDatacenter: false, blockScanner: false })).toEqual({})
-    expect(Object.keys(settingsProblems({ mode: 'monitor', perMinute: '-1', blockDatacenter: false, blockScanner: false }))).toEqual(['sub_ip_per_minute'])
-    expect(Object.keys(settingsProblems({ mode: 'monitor', perMinute: '1.5', blockDatacenter: false, blockScanner: false }))).toEqual(['sub_ip_per_minute'])
-    expect(Object.keys(settingsProblems({ mode: 'monitor', perMinute: '', blockDatacenter: false, blockScanner: false }))).toEqual(['sub_ip_per_minute'])
+  it('已保存的设置转成表单再转回请求体，字段一个不丢', () => {
+    const body = settingsBody(settingsToForm(saved))
+    expect(body).toEqual({
+      mode: 'monitor',
+      sub_ip_per_minute: 0,
+      block_datacenter: false,
+      block_scanner: false,
+      score_observe: 30,
+      score_honeypot: 60,
+      score_block: 90,
+      site_ip_per_minute: 20,
+      site_block_datacenter: false,
+      site_block_scanner: false,
+      alert_hits_per_hour: 0,
+      alert_leak_ips: 8,
+    })
+    // 请求体的键与已保存设置的键一一对应（除 updated_at）
+    expect(Object.keys(body).sort()).toEqual(Object.keys(saved).filter((k) => k !== 'updated_at').sort())
+  })
+
+  it('没改不算有改动，改了任一项才可保存', () => {
+    const f = settingsToForm(saved)
+    expect(settingsDirty(f, saved)).toBe(false)
+    expect(settingsDirty({ ...f, alertLeakIPs: '9' }, saved)).toBe(true)
+    expect(settingsDirty({ ...f, siteBlockScanner: true }, saved)).toBe(true)
+  })
+
+  it('数字填 0 到上限的整数', () => {
+    const f = settingsToForm(saved)
+    expect(settingsProblems(f)).toEqual({})
+    expect(Object.keys(settingsProblems({ ...f, subPerMinute: '-1' }))).toEqual(['sub_ip_per_minute'])
+    expect(Object.keys(settingsProblems({ ...f, sitePerMinute: '1.5' }))).toEqual(['site_ip_per_minute'])
+    expect(Object.keys(settingsProblems({ ...f, scoreBlock: '1001' }))).toEqual(['score_block'])
+    expect(Object.keys(settingsProblems({ ...f, alertHits: '' }))).toEqual(['alert_hits_per_hour'])
+  })
+
+  it('评分线启用的几档必须从低到高，0 的不参与', () => {
+    const f = settingsToForm(saved)
+    expect(settingsProblems({ ...f, scoreObserve: '70', scoreHoneypot: '60' })).toEqual({ score_honeypot: '观察线不能高于蜜罐线' })
+    expect(settingsProblems({ ...f, scoreHoneypot: '95' })).toEqual({ score_block: '蜜罐线不能高于拦截线' })
+    expect(settingsProblems({ ...f, scoreObserve: '0', scoreHoneypot: '60', scoreBlock: '0' })).toEqual({})
   })
 })
 
-describe('原因文案', () => {
-  it('按来源网络判的原因有中文说明', () => {
-    expect(reasonLabel('datacenter_ip')).toBe('来源是机房或云厂商')
-    expect(reasonLabel('scanner_ip')).toBe('来源是公开的扫描器')
+describe('IP 归属', () => {
+  it('按拉取次数算占比，标签优先用映射，AS 带编号', () => {
+    const rows = shareRows(
+      [
+        { key: '4134', name: 'CHINANET', ips: 2, fetches: 15 },
+        { key: 'isp', name: '', ips: 1, fetches: 5 },
+      ],
+      20,
+      { isp: '住宅与固网宽带' },
+    )
+    expect(rows[0]).toMatchObject({ label: 'CHINANET（AS4134）', pct: 75 })
+    expect(rows[1]).toMatchObject({ label: '住宅与固网宽带', pct: 25 })
+    expect(shareRows([{ key: 'x', name: '', ips: 1, fetches: 1 }], 0)[0]?.pct).toBe(0)
   })
 })

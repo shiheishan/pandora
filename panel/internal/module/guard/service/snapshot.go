@@ -26,6 +26,15 @@ const (
 	VerdictPass       = "pass"
 	VerdictWouldBlock = "would_block"
 	VerdictBlocked    = "blocked"
+	// 评分：到了观察线只记录；蜜罐线给假订阅（监控模式只记「本应给」）
+	VerdictObserve       = "observe"
+	VerdictWouldHoneypot = "would_honeypot"
+	VerdictHoneypot      = "honeypot"
+
+	// Check 的返回：放行、拦截（订阅回伪装 404）、给假订阅
+	DecisionPass     = "pass"
+	DecisionBlock    = "block"
+	DecisionHoneypot = "honeypot"
 
 	ModeMonitor = "monitor"
 	ModeEnforce = "enforce"
@@ -37,6 +46,10 @@ const (
 	// 来源网络的性质（分类来自 node 模块的 IP 情报）：机房 / 云厂商、公开的扫描器
 	ReasonDatacenterIP = "datacenter_ip"
 	ReasonScannerIP    = "scanner_ip"
+	// 风险评分：到了观察线 / 蜜罐线 / 拦截线
+	ReasonScoreObserve  = "score_observe"
+	ReasonScoreHoneypot = "score_honeypot"
+	ReasonScoreBlock    = "score_block"
 )
 
 // ipSet 是 IP 与网段的集合：单个地址走 map，网段按前缀长度分层，查一次只做「长度种数」次 map 查找。
@@ -110,18 +123,34 @@ func newScopeRules() *scopeRules {
 }
 
 // snapshot 是只读的判定快照，原子替换；热路径只读它，不查库。
-type snapshot struct {
-	mode         string
-	subIPPerMin  int
+// scopePolicy 是一个范围里除名单之外的策略：按来源 IP 的每分钟上限、按来源网络的两个开关。
+type scopePolicy struct {
+	ipPerMin     int
 	blockDC      bool
 	blockScanner bool
-	scopes       map[string]*scopeRules
+}
+
+// snapshot 是只读的判定快照，原子替换；热路径只读它，不查库。
+type snapshot struct {
+	mode string
+	// 评分线：0 = 这一档不启用
+	scoreObserve, scoreHoneypot, scoreBlock int
+	// 告警阈值：0 = 不告警
+	alertHitsPerHour, alertLeakIPs int
+	policy                         map[string]scopePolicy
+	scopes                         map[string]*scopeRules
 }
 
 func buildSnapshot(st model.Settings, rules []model.Rule) *snapshot {
-	snap := &snapshot{mode: st.Mode, subIPPerMin: st.SubIPPerMinute, blockDC: st.BlockDatacenter, blockScanner: st.BlockScanner, scopes: map[string]*scopeRules{
-		ScopeSubscription: newScopeRules(), ScopeSite: newScopeRules(),
-	}}
+	snap := &snapshot{
+		mode: st.Mode, scoreObserve: st.ScoreObserve, scoreHoneypot: st.ScoreHoneypot, scoreBlock: st.ScoreBlock,
+		alertHitsPerHour: st.AlertHitsPerHour, alertLeakIPs: st.AlertLeakIPs,
+		policy: map[string]scopePolicy{
+			ScopeSubscription: {ipPerMin: st.SubIPPerMinute, blockDC: st.BlockDatacenter, blockScanner: st.BlockScanner},
+			ScopeSite:         {ipPerMin: st.SiteIPPerMinute, blockDC: st.SiteBlockDatacenter, blockScanner: st.SiteBlockScanner},
+		},
+		scopes: map[string]*scopeRules{ScopeSubscription: newScopeRules(), ScopeSite: newScopeRules()},
+	}
 	for _, r := range rules {
 		for name, sr := range snap.scopes {
 			if r.Scope != ScopeAll && r.Scope != name {

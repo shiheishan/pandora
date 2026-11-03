@@ -18,6 +18,14 @@ export const settingsSchema = z.object({
   sub_ip_per_minute: z.number().int(),
   block_datacenter: z.boolean(),
   block_scanner: z.boolean(),
+  score_observe: z.number().int(),
+  score_honeypot: z.number().int(),
+  score_block: z.number().int(),
+  site_ip_per_minute: z.number().int(),
+  site_block_datacenter: z.boolean(),
+  site_block_scanner: z.boolean(),
+  alert_hits_per_hour: z.number().int(),
+  alert_leak_ips: z.number().int(),
   updated_at: z.string(),
 })
 export type GuardSettings = z.output<typeof settingsSchema>
@@ -40,7 +48,7 @@ const eventSchema = z.object({
   id: z.string(),
   at: z.string(),
   scope: z.enum(['subscription', 'site']),
-  verdict: z.enum(['would_block', 'blocked']),
+  verdict: z.enum(['would_block', 'blocked', 'observe', 'would_honeypot', 'honeypot']),
   reason: z.string(),
   ip: z.string(),
   user_agent: z.string(),
@@ -51,12 +59,33 @@ const eventSchema = z.object({
 export type GuardEvent = z.output<typeof eventSchema>
 export const eventsResponse = z.object({ events: z.array(eventSchema), total: z.number().int() })
 
-const totalsSchema = z.object({ pass: z.number().int(), would_block: z.number().int(), blocked: z.number().int() })
-const trendSchema = z.object({ hour: z.string(), pass: z.number().int(), would_block: z.number().int(), blocked: z.number().int() })
+const counts = {
+  pass: z.number().int(),
+  would_block: z.number().int(),
+  blocked: z.number().int(),
+  observe: z.number().int(),
+  would_honeypot: z.number().int(),
+  honeypot: z.number().int(),
+}
+const totalsSchema = z.object(counts)
+const trendSchema = z.object({ hour: z.string(), ...counts })
 const scopeStatsSchema = z.object({ totals: totalsSchema, trend: z.array(trendSchema), reasons: z.record(z.string(), z.number().int()) })
 export type ScopeStats = z.output<typeof scopeStatsSchema>
 export const overviewResponse = z.object({
   mode: z.enum(GUARD_MODES),
   hours: z.number().int(),
   scope: z.object({ subscription: scopeStatsSchema, site: scopeStatsSchema }),
+})
+
+const bucketSchema = z.object({ key: z.string(), name: z.string(), ips: z.number().int(), fetches: z.number().int() })
+export type GuardBucket = z.output<typeof bucketSchema>
+export const analysisResponse = z.object({
+  days: z.number().int(),
+  ips: z.number().int(),
+  fetches: z.number().int(),
+  truncated: z.boolean(),
+  kinds: z.array(bucketSchema),
+  regions: z.array(bucketSchema),
+  top_asns: z.array(bucketSchema),
+  countries: z.array(bucketSchema),
 })

@@ -24,13 +24,21 @@ func (Rule) TableName() string { return "guard_rules" }
 
 // Settings 是 guard_settings 的唯一一行（ID 恒为 1）。
 type Settings struct {
-	ID              int16      `gorm:"column:id;primaryKey"`
-	Mode            string     `gorm:"column:mode"`
-	SubIPPerMinute  int        `gorm:"column:sub_ip_per_minute"`
-	BlockDatacenter bool       `gorm:"column:block_datacenter"`
-	BlockScanner    bool       `gorm:"column:block_scanner"`
-	UpdatedBy       *uuid.UUID `gorm:"column:updated_by;type:uuid"`
-	UpdatedAt       time.Time  `gorm:"column:updated_at;autoUpdateTime"`
+	ID                  int16      `gorm:"column:id;primaryKey"`
+	Mode                string     `gorm:"column:mode"`
+	SubIPPerMinute      int        `gorm:"column:sub_ip_per_minute"`
+	BlockDatacenter     bool       `gorm:"column:block_datacenter"`
+	BlockScanner        bool       `gorm:"column:block_scanner"`
+	ScoreObserve        int        `gorm:"column:score_observe"`
+	ScoreHoneypot       int        `gorm:"column:score_honeypot"`
+	ScoreBlock          int        `gorm:"column:score_block"`
+	SiteIPPerMinute     int        `gorm:"column:site_ip_per_minute"`
+	SiteBlockDatacenter bool       `gorm:"column:site_block_datacenter"`
+	SiteBlockScanner    bool       `gorm:"column:site_block_scanner"`
+	AlertHitsPerHour    int        `gorm:"column:alert_hits_per_hour"`
+	AlertLeakIPs        int        `gorm:"column:alert_leak_ips"`
+	UpdatedBy           *uuid.UUID `gorm:"column:updated_by;type:uuid"`
+	UpdatedAt           time.Time  `gorm:"column:updated_at;autoUpdateTime"`
 }
 
 // TableName 固定表名。

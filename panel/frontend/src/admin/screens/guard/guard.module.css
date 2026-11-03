@@ -159,3 +159,48 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* IP 归属：一行 标签 | 占比条 | 百分比 | IP 数 */
+.shareRow {
+  display: grid;
+  grid-template-columns: minmax(120px, 220px) 1fr 56px 90px;
+  align-items: center;
+  gap: var(--space-12);
+  padding: 10px var(--space-16);
+  border-top: 1px solid var(--border);
+}
+
+.shareRow:first-child {
+  border-top: 0;
+}
+
+.shareLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shareBar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.shareFill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--text-2);
+}
+
+@media (max-width: 639px) {
+  .shareRow {
+    grid-template-columns: 1fr 56px;
+  }
+
+  .shareBar,
+  .shareRow > :last-child {
+    display: none;
+  }
+}
