@@ -112,3 +112,7 @@ paths:
 - 认证走同一套 `authenticate`，失败一律伪装 404；**不渲染节点、不占凭据拉取限流额度、不写拉取日志**（混进去会让在线设备、来源数、溯源失真）。过期可救回的也给页面，显示「已到期」与续费入口。内容：站点名、套餐、已用/总量、到期日（站点时区）、按设备（自动判，可切）列 App 的一键导入深链（写法与门户 `clients.ts` 一致，改一边同步另一边）、复制链接。订阅链接用 `subscribeURLFor`（与门户复制到的同域名口径）。
 - 页面单文件：样式与脚本内联，页内 `<meta>` CSP 按每请求随机 nonce 放行（`default-src 'none'`，`connect-src 'self'` 给上报用，**禁内联 style 属性**，进度条宽度由脚本经 CSSOM 设）；节点内容与名字经 `html/template` 转义，脚本用 `textContent` 建节点。`Cache-Control: no-store`、`Referrer-Policy: no-referrer`。
 - 统计（`service/import_stats.go`）：Redis 按天哈希 `sub:import:<站点时区日期>`，字段 `view:<设备>`、`copy`、`open:<app>`，TTL 40 天；`UseImportStats(redis)` 可选端口（不进 MissingPorts，不接就不统计）。打开次数在服务端记；点击由页面 `sendBeacon` 报 `POST /:prefix/:token/e`（正文 `copy` 或 `open:<app>`，只核前缀与令牌长度，不查库，事件名白名单，按 IP 每分钟 30 次，任何情况回 204）。后台读 `GET /v1/subscription-import-stats?days=1..30`（`handler/import_stats.go`）。**订阅域名的 nginx 要放行这条 POST**（`render-nginx.sh` 的 `/e$` location，只放 POST、正文 128 字节）。
+
+## 订阅水印（2026-11-03）
+- `render/watermark.go`：Clash 系、Stash、Surge、Surfboard 在第一行之后加一行 `# pdwm-…` 注释（Surge 托管头必须留第一行），sing-box 在 outbounds 里加一个没人引用的 direct、标记当 tag；URI 列表、Loon、Quantumult X、SIP008 不加（要加只能塞假节点，用户看得到）。标记按凭据 id 固定，换链接后变。
+- `service/watermark.go`：`UseWatermark`（可选端口，不进 MissingPorts）、`applyWatermark` 在 `Pull` 渲染之后、记日志之前；`MarkOwners(ctx, text)` 提取文本里的标记并查回凭据（含已吊销的，`Revoked`）。
