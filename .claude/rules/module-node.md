@@ -211,6 +211,6 @@ paths:
 
 ## 订阅伪装域名（`node_cover_hosts`，迁移 00084，2026-11-03）
 - 表属 node 模块：`address`（IPv4 字面量，主键）→ `cover_host`（小写点分域名，全库唯一），库里 CHECK 与 `service/covers.go` 的校验同口径（改一边改另一边）。伪装域名挂在入口地址上，节点与中转线路按各自 `server_host` 共用，不动 `nodes`、`node_relays` 的写路径。
-- 后台接口：`GET /v1/node-cover-hosts`、`PUT|DELETE /v1/node-cover-hosts/:address`（改与删要重认证；审计 `node.cover_host_put` / `node.cover_host_delete`）。**还没有前端界面**，现在只能走接口。
+- 后台接口：`GET /v1/node-cover-hosts`、`PUT|DELETE /v1/node-cover-hosts/:address`（改与删要重认证；审计 `node.cover_host_put` / `node.cover_host_delete`）。前端在「节点与服务器 › 订阅下发」页的「伪装域名」卡（见 `screens-admin-nodes-routing.md`）。
 - 读：`Service.CoverHosts` 给 subscription 的 `NodeSource`；不经线路缓存、也不推纪元，订阅侧自己快照 30 秒。订阅怎么用见 `subscription-render.md`「伪装域名与私有 DoH」。
 - 单元的写在同一个事务里时，唯一冲突会让事务作废（测试共用事务时把冲突用例放最后，见 `service/covers_pg_test.go`）。

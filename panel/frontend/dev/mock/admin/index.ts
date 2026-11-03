@@ -5,6 +5,7 @@ import { dash } from './dash.ts'
 import { defense } from './defense.ts'
 import { commissionOverrides } from './commission-overrides.ts'
 import { marketing } from './marketing.ts'
+import { nodeCoverHostsModule } from './node-cover-hosts.ts'
 import { nodes } from './nodes.ts'
 import { plans } from './plans.ts'
 import { security } from './security.ts'
@@ -33,4 +34,5 @@ export const ADMIN_MODULES: readonly MockModule[] = [
   subscriptionModule,
   commissionOverrides,
   subscriptionDomainsModule,
+  nodeCoverHostsModule,
 ]
