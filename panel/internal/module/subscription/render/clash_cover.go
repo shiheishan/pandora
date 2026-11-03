@@ -67,11 +67,3 @@ func withStashCoverDNS(body []byte, used map[string]struct{}, dohURL string) []b
 	block := "dns:\n  default-nameserver: [223.5.5.5, 119.29.29.29]\n  proxy-server-nameserver: [" + strconv.Quote(dohURL) + "]\n"
 	return bytes.Replace(body, []byte(coverLogLevelLine), []byte(coverLogLevelLine+block), 1)
 }
-
-// clashCoverIgnoredBy 列出确认不按订阅里 dns 段解析节点域名的 Clash 系客户端：写了伪装域名它们会把域名解析到
-// 伪装域名背后的真实站点、节点连不上，所以这些客户端照旧拿真实地址。
-// Nextin（星拓，iOS）：2026-11-03 实测同一份订阅在 Clash Verge 能连、在 Nextin 里伪装域名的节点连不上，
-// 且 Nextin 没有向私有 DoH 发过查询；它的文档只说缺 dns 段时会补默认值，没写订阅里的 dns 是否生效。
-func clashCoverIgnoredBy(ua string) bool {
-	return strings.Contains(strings.ToLower(ua), "nextin")
-}
