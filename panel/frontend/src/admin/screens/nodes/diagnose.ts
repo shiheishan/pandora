@@ -58,7 +58,12 @@ export function diagnose(n: DiagnoseInput, run: RunState | null, cert: CertBadge
     }
   }
   if (n.stale) {
-    return { tone: 'danger', text: '心跳超时', detail: n.delivery_note, action: toServer('看服务器') }
+    return {
+      tone: 'danger',
+      text: '心跳超时',
+      detail: '节点端和面板失联了：先查这台服务器是否开机、节点端服务是否在跑。同套餐还有在线节点时，订阅里会先不给它。',
+      action: toServer('看服务器'),
+    }
   }
   if (run && run.tone === 'danger') return { tone: 'danger', text: run.label, detail: run.detail || run.label, action: toServer('看服务器') }
   if (n.traffic.exceeded_at !== null) {
@@ -81,4 +86,37 @@ export function diagnose(n: DiagnoseInput, run: RunState | null, cert: CertBadge
     return { tone: 'warn', text: 'CPU 偏高', detail: `CPU ${Math.round(n.cpu_percent)}%：用户多时会变慢，考虑加机器或把用户分流到别的节点`, action: null }
   }
   return null
+}
+
+/**
+ * 节点详情页顶部的状态横幅：用大白话说「现在怎么样、该做什么」。
+ * 有问题就是诊断的那一条（说明取完整句子），没问题按状态说一句，管理员不用先读右栏一堆字段。
+ */
+export interface Banner {
+  tone: 'ok' | 'warn' | 'danger' | 'info' | 'neutral'
+  title: string
+  body: string
+  action: DiagnosisAction | null
+}
+
+export type BannerInput = DiagnoseInput & Pick<NodeRow, 'online_users' | 'pool_name'>
+
+export function bannerOf(n: BannerInput, run: RunState | null, cert: CertBadge | null): Banner {
+  if (n.serving_status === 'retired') {
+    return { tone: 'neutral', title: '已退役', body: '不再下发给用户，身份已吊销；历史流量与审计保留，不能恢复。', action: null }
+  }
+  if (n.serving_status === 'disabled') {
+    return { tone: 'neutral', title: '已停用', body: '不会下发给用户。要恢复服务，点右上角「启用」。', action: null }
+  }
+  const d = diagnose(n, run, cert)
+  if (d) {
+    return {
+      tone: d.tone,
+      title: d.text,
+      body: n.serving_status === 'draft' ? d.detail : d.detail && d.detail !== d.text ? d.detail : '',
+      action: d.action,
+    }
+  }
+  const who = n.online_users > 0 ? `${n.online_users} 人在线` : '暂时没有人在线'
+  return { tone: 'ok', title: '正常服务中', body: `${who}${n.pool_name ? ` · 节点池「${n.pool_name}」` : ''}`, action: null }
 }

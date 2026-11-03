@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { diagnose, noteHead, type DiagnoseInput } from './diagnose'
+import { bannerOf, diagnose, noteHead, type BannerInput, type DiagnoseInput } from './diagnose'
 import type { CertBadge, RunState } from './runtime'
 
 const healthy: DiagnoseInput = {
@@ -85,5 +85,30 @@ describe('noteHead', () => {
     expect(noteHead('所在服务器从未上报过心跳，不下发 —— 多半是还没装')).toBe('所在服务器从未上报过心跳')
     expect(noteHead('没有分隔')).toBe('没有分隔')
     expect(noteHead('')).toBe('')
+  })
+})
+
+describe('bannerOf', () => {
+  const full: BannerInput = { ...healthy, online_users: 12, pool_name: '亚太精选' }
+
+  it('says healthy in plain words with who is online', () => {
+    expect(bannerOf(full, run('ok', '运行中'), null)).toEqual({ tone: 'ok', title: '正常服务中', body: '12 人在线 · 节点池「亚太精选」', action: null })
+    expect(bannerOf({ ...full, online_users: 0, pool_name: null }, null, null).body).toBe('暂时没有人在线')
+  })
+
+  it('explains stopped and retired nodes without a diagnosis', () => {
+    expect(bannerOf({ ...full, serving_status: 'disabled' }, null, null)).toMatchObject({ tone: 'neutral', title: '已停用' })
+    expect(bannerOf({ ...full, serving_status: 'retired' }, null, null)).toMatchObject({ tone: 'neutral', title: '已退役', action: null })
+  })
+
+  it('carries the diagnosis with the full backend sentence and the next step', () => {
+    const b = bannerOf({ ...full, pool_id: null, delivered_to_users: false, delivery_note: '未划入节点池，不服务任何用户' }, null, null)
+    expect(b).toMatchObject({ tone: 'warn', title: '未划入节点池', body: '未划入节点池，不服务任何用户', action: { path: '/nodes/nodes/n1/settings' } })
+  })
+
+  it('tells a draft how to go live', () => {
+    const b = bannerOf({ ...full, serving_status: 'draft' }, null, null)
+    expect(b.title).toBe('草稿')
+    expect(b.body).toContain('上线')
   })
 })
