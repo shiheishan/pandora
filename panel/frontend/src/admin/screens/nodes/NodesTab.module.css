@@ -333,3 +333,11 @@
   }
 }
 
+
+/* 状态格里没有启停开关的行（草稿、已退役）留一个同宽的空位，状态文字与有开关的行左对齐 */
+.toggleSpacer {
+  display: inline-block;
+  width: 30px;
+  height: 1px;
+  flex: none;
+}

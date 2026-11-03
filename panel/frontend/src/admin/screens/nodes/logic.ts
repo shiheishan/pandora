@@ -1085,3 +1085,19 @@ export function protocolSummary(schema: ProtocolSchema | undefined, node: Pick<N
   }
   return rows
 }
+
+// ---------------------------------------------------------------------------
+// 行内启用 / 停用开关（照 Xboard 节点列表的「显示」开关）：只有在役与已停用的节点有；草稿要走「上线」（有检查与提示），退役不可逆
+// ---------------------------------------------------------------------------
+export interface RowToggle {
+  /** 开关现在是开的（在役） */
+  on: boolean
+  /** 不能点的原因；null = 能点 */
+  reason: string | null
+}
+
+export function rowToggle(n: Pick<NodeRow, 'serving_status' | 'server_id'>): RowToggle | null {
+  if (n.serving_status === 'active') return { on: true, reason: null }
+  if (n.serving_status === 'disabled') return { on: false, reason: n.server_id == null ? '没绑服务器，先在详情里绑定' : null }
+  return null
+}
