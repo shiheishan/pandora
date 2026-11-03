@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { formatMoney } from '../../../core/format'
 import { Button, ConfirmModal, Input, QueryView, Select, Switch, Tag, useToast } from '../../../ui'
 import { Callout, DangerRow, DetailPage, KvList, KvRow, Row, RowList, SectionTitle, SideFact, SideFacts, StatusBanner } from '../../kit'
-import { usePlan, usePlanPools, type PlanDetail } from './api'
+import { usePlan, usePlanPools, usePoolOptions, type PlanDetail } from './api'
 import css from './Detail.module.css'
+import { PlanPreview } from './PlanPreview'
+import { previewFromPlan } from './previewModel'
 import { BasicModal, OnceModal, ResetModal, SalesModal, UsageModal, usePlanWrite } from './EditModals'
 import {
   activeTierPrice,
@@ -56,6 +58,8 @@ export function PlanDetailPage({
   const draft = plan ? draftVersion(plan) : undefined
   const { busy, run } = usePlanWrite()
   const toast = useToast()
+  const pools = usePoolOptions(true)
+  const poolNames = new Map((pools.data ?? []).map((p) => [p.id, p.name]))
 
   const [editGroup, setEditGroup] = useState<OverviewGroupKey | null>(null)
   const [archiveOpen, setArchiveOpen] = useState(false)
@@ -131,6 +135,8 @@ export function PlanDetailPage({
         }}
         side={
           <div className={css.stack}>
+            <SectionTitle>用户端预览</SectionTitle>
+            <PlanPreview data={previewFromPlan(plan, poolNames)} />
             <SectionTitle
               action={
                 live ? (

@@ -4,6 +4,8 @@ import { Button, Input, Modal, Segmented, Switch, TextArea, useToast } from '../
 import { useIntentKey } from '../../actions'
 import { planResponseSchema, useApplyPlan, usePlans, usePoolOptions, type PlanKind } from './api'
 import { useCatalogFailure } from './failure'
+import { PlanPreview } from './PlanPreview'
+import { previewFromForm } from './previewModel'
 import {
   codeHint,
   createBody,
@@ -43,6 +45,7 @@ function CreateBody({ initialKind, initial, onClose, onCreated }: { initialKind:
   const applyPlan = useApplyPlan()
   const allPlans = usePlans()
   const pools = usePoolOptions(true)
+  const poolNames = new Map((pools.data ?? []).map((p) => [p.id, p.name]))
   const [form, setForm] = useState<CreateForm>(() => initial ?? emptyCreate(initialKind))
   const [errors, setErrors] = useState<Fields>({})
   const [busy, setBusy] = useState(false)
@@ -122,6 +125,7 @@ function CreateBody({ initialKind, initial, onClose, onCreated }: { initialKind:
         {form.kind === 'subscription' ? <TierSection form={form} errors={errors} setTier={setTier} /> : <OnceSection form={form} errors={errors} set={set} />}
         <section className={css.section}>
           <h3 className={css.sectionTitle}>额度</h3>
+          <p className={css.sectionNote}>用户买了以后每份订阅能用多少流量、最多几台设备同时在线；留空就是不限。</p>
           {form.kind === 'subscription' && (
             <div className={css.resetKind}>
               <span className={css.resetKindLabel}>流量清零方式</span>
@@ -190,6 +194,11 @@ function CreateBody({ initialKind, initial, onClose, onCreated }: { initialKind:
               />
             </div>
           )}
+        </section>
+        <section className={css.section}>
+          <h3 className={css.sectionTitle}>预览</h3>
+          <p className={css.sectionNote}>用户端卡片大致会这样展示，随你填的内容实时变化。</p>
+          <PlanPreview data={previewFromForm(form, poolNames)} />
         </section>
         <section className={css.section}>
           <h3 className={css.sectionTitle}>上架</h3>
@@ -337,6 +346,7 @@ function PoolSection({
   return (
     <section className={css.section}>
       <h3 className={css.sectionTitle}>线路</h3>
+      <p className={css.sectionNote}>勾选节点池：用户买了这个套餐才能拿到这些池里的节点；一个都不勾，买了会拿到一份空订阅。</p>
       {body}
       {error && (
         <p className={css.formError} role="alert">
