@@ -64,6 +64,8 @@ var (
 // 监控模式下命中也只返回 "pass"。*guardsvc.Service 满足。
 type Guard interface {
 	Check(ctx context.Context, scope, ip, userAgent, token string) string
+	// NoteDenied 记一次令牌不存在或已失效的拉取（猜链接检测用）
+	NoteDenied(ctx context.Context, ip, token string)
 }
 
 // 防御中心 Check 的返回值（与 guard 模块的 Decision* 同值）。
@@ -203,4 +205,11 @@ func utcPtr(t *time.Time) *time.Time {
 	}
 	u := t.UTC()
 	return &u
+}
+
+// noteDenied 把一次令牌无效的拉取告诉防御中心（猜链接检测）。
+func (h *Handler) noteDenied(c *gin.Context) {
+	if h.guard != nil {
+		h.guard.NoteDenied(c.Request.Context(), reqmeta.From(c.Request.Context()).IP, c.Param("token"))
+	}
 }

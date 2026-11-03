@@ -53,8 +53,9 @@ func TestPullWithoutCoversUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatalf("拉取: %v", err)
 	}
-	if strings.Contains(string(res.Body), "dns-query") || strings.Contains(string(res.Body), "dns:") {
-		t.Fatalf("没有伪装域名表时订阅不带 DoH 与 dns 段:\n%s", res.Body)
+	// 模板自带的公共 DNS 段（da3a6278）不算；没有伪装域名表时不该出现这份订阅专属的私有 DoH，也不该有 proxy-server-nameserver
+	if strings.Contains(string(res.Body), "/"+testPrefix+"/"+token+"/dns-query") || strings.Contains(string(res.Body), "proxy-server-nameserver") {
+		t.Fatalf("没有伪装域名表时订阅不带私有 DoH:\n%s", res.Body)
 	}
 }
 

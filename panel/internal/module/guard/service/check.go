@@ -114,6 +114,9 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 		if reason == "" && s.class != nil && addr.IsValid() && (pol.blockDC || pol.blockScanner) {
 			reason, detail = s.classReason(ctx, pol, addr)
 		}
+		if reason == "" && scope == ScopeSubscription && snap.enumLimit > 0 && ip != "" && s.enum.count(ip, s.clock()) >= snap.enumLimit {
+			reason = ReasonTokenEnum
+		}
 		if reason == "" && pol.ipPerMin > 0 && s.lim != nil && ip != "" {
 			if err := s.lim.Allow(ctx, ratelimit.PerMinute("guard_"+scope+"_ip", pol.ipPerMin), ip); err != nil {
 				reason = ReasonRateIP

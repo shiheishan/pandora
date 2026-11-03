@@ -217,6 +217,8 @@ func buildServices(r *runtime) (*services, error) {
 	guardSvc.UseRedis(r.redis)
 	guardSvc.UseAlerter(guardAlerts{n: notifySvc})
 	guardSvc.UseFetchSource(guardFetches{s: subSvc})
+	guardSvc.UseBehavior(guardFetches{s: subSvc}, identitySvc, guardAccounts{id: identitySvc})
+	guardSvc.UseTx(txm)
 	// 内容页：发版经 catalog 校验限定套餐、门户经 subscription 取生效套餐、后台经 identity 显示作者
 	contentSvc := contentsvc.New(contentrepo.New(r.db), txm, auditSvc, catalogSvc, subSvc, identitySvc)
 	// 外观：插槽更新时间按 settings 的站点时区显示

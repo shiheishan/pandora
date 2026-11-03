@@ -47,6 +47,8 @@ const (
 	ReasonIPDeny    = "ip_deny"
 	ReasonUADeny    = "ua_deny"
 	ReasonRateIP    = "rate_ip"
+	// 猜链接：同一来源短时间试了很多个不存在的订阅令牌
+	ReasonTokenEnum = "token_enum"
 	// 来源网络的性质（分类来自 node 模块的 IP 情报）：机房 / 云厂商、公开的扫描器
 	ReasonDatacenterIP = "datacenter_ip"
 	ReasonScannerIP    = "scanner_ip"
@@ -142,14 +144,16 @@ type snapshot struct {
 	scoreObserve, scoreHoneypot, scoreBlock int
 	// 告警阈值：0 = 不告警
 	alertHitsPerHour, alertLeakIPs int
-	policy                         map[string]scopePolicy
-	scopes                         map[string]*scopeRules
+	// 猜链接检测：同一来源 10 分钟内试了这么多个不存在的令牌就命中；0 = 不启用
+	enumLimit int
+	policy    map[string]scopePolicy
+	scopes    map[string]*scopeRules
 }
 
 func buildSnapshot(st model.Settings, rules []model.Rule) *snapshot {
 	snap := &snapshot{
 		mode: st.Mode, scoreObserve: st.ScoreObserve, scoreHoneypot: st.ScoreHoneypot, scoreBlock: st.ScoreBlock,
-		alertHitsPerHour: st.AlertHitsPerHour, alertLeakIPs: st.AlertLeakIPs,
+		alertHitsPerHour: st.AlertHitsPerHour, alertLeakIPs: st.AlertLeakIPs, enumLimit: st.SubEnumLimit,
 		policy: map[string]scopePolicy{
 			ScopeSubscription: {ipPerMin: st.SubIPPerMinute, blockDC: st.BlockDatacenter, blockScanner: st.BlockScanner},
 			ScopeSite:         {ipPerMin: st.SiteIPPerMinute, blockDC: st.SiteBlockDatacenter, blockScanner: st.SiteBlockScanner, challenge: st.SiteChallenge},
