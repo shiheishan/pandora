@@ -87,7 +87,7 @@ function CoverHostsView({ list }: { list: CoverHost[] }) {
   }
 
   return (
-    <Card title="伪装域名" subtitle="订阅里写域名，不写入口 IP；客户端经订阅链接下的私有 DoH 解析出真实地址" flush>
+    <Card title="伪装域名" subtitle="订阅里写域名，真实地址由私有 DoH 解析" flush>
       <div className={css.addRow}>
         <Input
           aria-label="入口地址"
@@ -133,8 +133,18 @@ function CoverHostsView({ list }: { list: CoverHost[] }) {
         rowKey={(r) => r.address}
         empty="还没有伪装域名，订阅里写的是节点的真实地址。"
         columns={[
-          { key: 'address', header: '入口地址', mono: true, render: (r) => r.address },
-          { key: 'cover', header: '伪装域名', mono: true, render: (r) => r.cover_host },
+          { key: 'address', header: '入口地址', mono: true, hideOnMobile: true, render: (r) => r.address },
+          {
+            key: 'cover',
+            header: '伪装域名',
+            mono: true,
+            render: (r) => (
+              <span className={css.cover}>
+                {r.cover_host}
+                <span className={`${css.addrSub} m-only`}>{r.address}</span>
+              </span>
+            ),
+          },
           {
             key: 'actions',
             header: '',

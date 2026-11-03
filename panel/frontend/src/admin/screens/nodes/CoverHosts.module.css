@@ -31,6 +31,19 @@
   border-bottom: 1px solid var(--border);
 }
 
+/* 伪装域名列：很长的域名在窄屏上折行，不撑出横向滚动 */
+.cover {
+  overflow-wrap: anywhere;
+}
+
+/* 手机上入口地址列收起，挪到伪装域名下面一行（全局类 m-only 控制只在 ≤639 出现） */
+.addrSub {
+  margin-top: 2px;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
 @media (max-width: 639px) {
   .addRow {
     flex-direction: column;
