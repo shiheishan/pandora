@@ -85,3 +85,4 @@ paths:
   - order：`CheckPaidUnfulfilled`（提交后还停在 `paid`）、`CheckReservations`（held 预留挂在非待付单上，或待付单的预留不是 held）、`UnsettledAmong`（给 payment / commission 那两项核订单状态，数组以文本字面量传）。
   - commission：`EntriesSince`（近窗口没作废的条目 → 订单；作废是运维手册里这项的修法，作废后不再算）。
   - 改结算、预留、冻结、计提的写路径时，对照这几项看会不会造出合法的中间态被误报；`repo/integrity.go` 的条件改了，同步运维手册 `panel/deploy/RUNBOOK.md` 第 16 章对应小节的确认 SQL。
+- 后台订单列表筛选与排序（2026-11-03）：`GET v1/orders` 在 `q / status / user_id / from / to` 之外多收 `kind`（逗号分隔，只认库里 6 种，`FilterKinds`，不认的回 400 `ErrUnknownKind`）、`sort`（`created` 缺省 / `amount`，其余回 400 `ErrUnknownSort`）与 `dir`（`asc`，缺省降序）；排序表达式只由白名单拼（`repo/list.go` 的 `listOrderBy`，金额排序以创建时间、id 兜底让翻页稳定）。门户列表不收这三项。按金额排序没有索引，订单表是百万行以内的量级，不为它加迁移。

@@ -4,6 +4,8 @@ import { Button, Input, Modal, Segmented, Switch, TextArea, useToast } from '../
 import { useIntentKey } from '../../actions'
 import { planResponseSchema, useApplyPlan, usePlans, usePoolOptions, type PlanKind } from './api'
 import { useCatalogFailure } from './failure'
+import { PlanPreview } from './PlanPreview'
+import { previewFromForm } from './previewModel'
 import {
   codeHint,
   createBody,
@@ -20,15 +22,23 @@ import {
   type CreateForm,
   type Fields,
   type TierKey,
+  DESCRIPTION_HINT,
 } from './model'
 import css from './Plans.module.css'
 
-export function CreateModal(props: { open: boolean; initialKind: PlanKind; onClose: () => void; onCreated: (id: string) => void }) {
+export function CreateModal(props: {
+  open: boolean
+  initialKind: PlanKind
+  /** 复制套餐时给：用它预填整张表单；不给就是空表单 */
+  initial?: CreateForm | null
+  onClose: () => void
+  onCreated: (id: string) => void
+}) {
   // 每次打开都从初值开始（key 重置状态）
-  return props.open ? <CreateBody key={props.initialKind} {...props} /> : null
+  return props.open ? <CreateBody key={`${props.initialKind}:${props.initial?.name ?? ''}`} {...props} /> : null
 }
 
-function CreateBody({ initialKind, onClose, onCreated }: { initialKind: PlanKind; onClose: () => void; onCreated: (id: string) => void }) {
+function CreateBody({ initialKind, initial, onClose, onCreated }: { initialKind: PlanKind; initial?: CreateForm | null; onClose: () => void; onCreated: (id: string) => void }) {
   const api = useApi()
   const toast = useToast()
   const fail = useCatalogFailure()
@@ -36,7 +46,7 @@ function CreateBody({ initialKind, onClose, onCreated }: { initialKind: PlanKind
   const applyPlan = useApplyPlan()
   const allPlans = usePlans()
   const pools = usePoolOptions(true)
-  const [form, setForm] = useState<CreateForm>(() => emptyCreate(initialKind))
+  const [form, setForm] = useState<CreateForm>(() => initial ?? emptyCreate(initialKind))
   const [errors, setErrors] = useState<Fields>({})
   const [busy, setBusy] = useState(false)
 
@@ -105,8 +115,9 @@ function CreateBody({ initialKind, onClose, onCreated }: { initialKind: PlanKind
           />
           <TextArea
             label="说明（选填）"
-            placeholder="用户端卡片上展示的一句话"
-            rows={3}
+            placeholder={'- 100 GB 流量\n- 最多 3 台设备\n- 解锁流媒体'}
+            hint={DESCRIPTION_HINT}
+            rows={5}
             value={form.description}
             error={errors.description}
             onChange={(e) => set({ description: e.target.value })}
@@ -115,6 +126,7 @@ function CreateBody({ initialKind, onClose, onCreated }: { initialKind: PlanKind
         {form.kind === 'subscription' ? <TierSection form={form} errors={errors} setTier={setTier} /> : <OnceSection form={form} errors={errors} set={set} />}
         <section className={css.section}>
           <h3 className={css.sectionTitle}>额度</h3>
+          <p className={css.sectionNote}>用户买了以后每份订阅能用多少流量、最多几台设备同时在线；留空就是不限。</p>
           {form.kind === 'subscription' && (
             <div className={css.resetKind}>
               <span className={css.resetKindLabel}>流量清零方式</span>
@@ -185,9 +197,14 @@ function CreateBody({ initialKind, onClose, onCreated }: { initialKind: PlanKind
           )}
         </section>
         <section className={css.section}>
+          <h3 className={css.sectionTitle}>预览</h3>
+          <p className={css.sectionNote}>用户端卡片大致会这样展示，随你填的内容实时变化。</p>
+          <PlanPreview data={previewFromForm(form)} />
+        </section>
+        <section className={css.section}>
           <h3 className={css.sectionTitle}>上架</h3>
           <Switch checked={form.publish} onChange={(e) => set({ publish: e.target.checked })} label="创建后立即上架" />
-          <p className={css.sectionNote}>关掉就先存为草稿，之后在详情的「版本」里发布。</p>
+          <p className={css.sectionNote}>关掉就先存着、不上架，之后在详情页顶部点「发布」。</p>
         </section>
         {otherErrors.length > 0 && (
           <p className={css.formError} role="alert">
@@ -330,6 +347,7 @@ function PoolSection({
   return (
     <section className={css.section}>
       <h3 className={css.sectionTitle}>线路</h3>
+      <p className={css.sectionNote}>勾选节点池：用户买了这个套餐才能拿到这些池里的节点；一个都不勾，买了会拿到一份空订阅。</p>
       {body}
       {error && (
         <p className={css.formError} role="alert">

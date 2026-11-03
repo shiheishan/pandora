@@ -7,6 +7,9 @@ export type Fields = Record<string, string>
 /** 契约：GB = 字节 ÷ 1024³（与后端一致） */
 export const GiB = 1024 ** 3
 
+/** 套餐说明的写法（对照 Xboard 的套餐内容）：用户端与预览用 `ui/richTextParse.ts` 排版 */
+export const DESCRIPTION_HINT = '每行一条特性，行首写 “- ” 会显示成带对勾的列表；“## ”开头是小标题，**文字** 加粗；最多 2000 字'
+
 // ===========================================================================
 // 常量与文案
 // ===========================================================================
@@ -130,13 +133,13 @@ export function throttleLabel(kbps: number | null): string {
 }
 
 /** 分 → 元的文本，去掉多余的零（重置价、一次性价的表单初值） */
-const yuanText = (cents: number): string => {
+export const yuanText = (cents: number): string => {
   const whole = Math.floor(cents / 100)
   const frac = String(cents % 100).padStart(2, '0').replace(/0+$/, '')
   return frac ? `${whole}.${frac}` : String(whole)
 }
 
-const strOrNull = (n: number | null): string => (n === null ? '' : String(n))
+export const strOrNull = (n: number | null): string => (n === null ? '' : String(n))
 
 // ===========================================================================
 // 列表
@@ -244,7 +247,7 @@ export function detailTabs(p: PlanDetail): Array<{ value: DetailTab; label: stri
   const out: Array<{ value: DetailTab; label: string; count?: number }> = [{ value: 'overview', label: '概览' }]
   if (p.kind === 'subscription') out.push({ value: 'prices', label: '价格', count: activePrices(p.prices).length })
   out.push({ value: 'pools', label: '线路', count: p.pool_ids.length })
-  out.push({ value: 'versions', label: '版本', count: p.versions.length })
+  out.push({ value: 'versions', label: '发布记录', count: p.versions.length })
   return out
 }
 
@@ -258,46 +261,66 @@ export function draftVersion(p: PlanDetail): VersionRow | undefined {
   return p.versions.find((v) => v.status === 'draft')
 }
 
-export type OverviewNote = { text: string; action?: { label: string; tab: DetailTab } }
+/** 提示的下一步：跳到某个页签，或直接发布待发布的改动 */
+export type NoteAction = { label: string; tab: DetailTab } | { label: string; publish: true }
 
-/** 概览顶部的提示，按严重程度排序 */
+/** title 是横幅标题，text 是说明；tone：warn 要处理、info 提醒、neutral 只是说明 */
+export type OverviewNote = { title: string; text: string; tone: 'warn' | 'info' | 'neutral'; action?: NoteAction }
+
+/** 详情页提示，按严重程度排序：待发布的改动最前（改了不发布等于没改），再是线路，再是已关闭新购 */
 export function overviewNotes(p: PlanDetail): OverviewNote[] {
   const out: OverviewNote[] = []
   if (p.status === 'archived') {
-    out.push({ text: '已归档：用户端不再展示、不能新购，老用户不能续费，已有订阅到期后结束。' })
-  } else {
-    if (p.pool_ids.length === 0) {
-      out.push({
-        text: '还没有绑定线路：买了这个套餐的用户会拿到一份空订阅。到「线路」里选择节点池。',
-        action: { label: '去线路', tab: 'pools' },
-      })
-    } else if (p.node_count === 0) {
-      out.push({
-        text: '绑定的节点池里没有可下发的节点：这个套餐的订阅里将是 0 个节点。',
-        action: { label: '去线路', tab: 'pools' },
-      })
+    out.push({ title: '已归档', tone: 'neutral', text: '用户端不再展示、不能新购，老用户不能续费，已有订阅到期后结束。' })
+    return out
+  }
+  const draft = draftVersion(p)
+  if (draft) {
+    const action = { label: `发布 v${draft.version}`, publish: true as const }
+    if (p.status === 'draft') {
+      out.push({ title: '还没上架', tone: 'warn', text: `v${draft.version} 还没发布，发布后才开始售卖。`, action })
+    } else if (p.kind === 'subscription') {
+      out.push({ title: `有改动待发布 v${draft.version}`, tone: 'warn', text: `新买的人现在用的还是旧版本；发布后新购使用新版本，老用户下个周期切换。`, action })
+    } else {
+      out.push({ title: `有改动待发布 v${draft.version}`, tone: 'warn', text: `新买的人现在用的还是旧版本；发布后新购使用新版本，已买的不受影响。`, action })
     }
   }
-  if (p.status !== 'archived' && !p.allow_new_purchase) {
+  if (p.pool_ids.length === 0) {
     out.push({
+      title: '还没有绑定线路',
+      tone: 'warn',
+      text: '还没有绑定线路：买了这个套餐的用户会拿到一份空订阅。到「线路」里选择节点池。',
+      action: { label: '去线路', tab: 'pools' },
+    })
+  } else if (p.node_count === 0) {
+    out.push({
+      title: '线路里没有可下发的节点',
+      tone: 'warn',
+      text: '绑定的节点池里没有可下发的节点：这个套餐的订阅里将是 0 个节点。',
+      action: { label: '去线路', tab: 'pools' },
+    })
+  }
+  if (!p.allow_new_purchase) {
+    out.push({
+      title: '已关闭新购',
+      tone: 'info',
       text:
         p.kind === 'subscription'
           ? '已关闭新购：用户端看得到但买不了，已有订阅照常续费。'
           : '已关闭新购：用户端看得到但买不了，已买的照常用到期。',
     })
   }
-  const draft = draftVersion(p)
-  if (draft) {
-    const publish = { label: '去发布', tab: 'versions' as const }
-    if (p.status === 'draft') {
-      out.push({ text: `还没上架：发布草稿 v${draft.version} 后开始售卖。`, action: publish })
-    } else if (p.kind === 'subscription') {
-      out.push({ text: `有一个未发布的草稿 v${draft.version}：发布后新购使用它，老用户下个周期切换。`, action: publish })
-    } else {
-      out.push({ text: `有一个未发布的草稿 v${draft.version}：发布后新购使用它，已买的不受影响。`, action: publish })
-    }
-  }
   return out
+}
+
+/** 详情页顶部横幅：取最要紧的一条提示；没有提示就是「在售中」，写有效订阅数与新购、续费状态 */
+export function planBanner(p: PlanDetail): { tone: 'ok' | 'warn' | 'info' | 'neutral'; title: string; body: string; action?: NoteAction } {
+  const top = overviewNotes(p)[0]
+  // 只有「已关闭新购」这类提醒时，仍然是在售中，只是把提醒放上来
+  if (top && top.tone !== 'info') return { tone: top.tone, title: top.title, body: top.text, action: top.action }
+  const parts = [`${formatCount(p.active_subscriptions)} 个有效订阅`, p.allow_new_purchase ? '新购开放' : '新购已关闭']
+  if (p.kind === 'subscription') parts.push(p.allow_renewal ? '续费开放' : '续费已关闭')
+  return { tone: top ? 'info' : 'ok', title: '在售中', body: parts.join(' · ') }
 }
 
 export type OverviewGroupKey = 'basic' | 'usage' | 'reset' | 'sales' | 'once'
@@ -330,7 +353,7 @@ export function overviewGroups(p: PlanDetail): Array<{ key: OverviewGroupKey; ti
         { k: '限速', v: throttleLabel(p.throttle_kbps) },
         {
           k: '版本',
-          v: p.version === null ? '未发布' : `v${p.version}${draft ? ` · 草稿 v${draft.version} 待发布` : ''}`,
+          v: p.version === null ? '未发布' : `v${p.version}${draft ? ` · 待发布 v${draft.version}` : ''}`,
         },
       ],
     },
@@ -494,7 +517,7 @@ export function poolMeta(pool: { active_nodes: number; deliverable_nodes: number
   return `${pool.deliverable_nodes} / ${pool.active_nodes} 个节点可下发`
 }
 
-/** 版本行的展示：versions 原顺序（降序）；草稿 warn、当前 ok、历史 neutral */
+/** 发布记录行的展示：versions 原顺序（降序）；待发布 warn、当前 ok、历史 neutral */
 export function versionListRows(p: PlanDetail): Array<{ id: string; n: number; label: string; tone: Tone; at: string; summary: string; by: string | null; isDraft: boolean }> {
   return p.versions.map((v) => {
     const isDraft = v.status === 'draft'
@@ -505,7 +528,7 @@ export function versionListRows(p: PlanDetail): Array<{ id: string; n: number; l
     return {
       id: v.id,
       n: v.version,
-      label: isDraft ? '草稿' : isCurrent ? '当前' : '历史',
+      label: isDraft ? '待发布' : isCurrent ? '当前' : '历史',
       tone: isDraft ? 'warn' : isCurrent ? 'ok' : 'neutral',
       at: formatDateTime(v.published_at ?? v.created_at).slice(0, 10),
       summary: parts.join(' · '),
@@ -556,7 +579,7 @@ export function basicBody(f: BasicForm, rowVersion: number) {
   }
 }
 
-// --- 用量：PUT v1/plans/:id/usage（写进草稿版本，没有就新建） ---
+// --- 用量：PUT v1/plans/:id/usage（写进待发布的版本，没有就新建；保存时可以勾「立即发布」） ---
 export interface UsageForm {
   gb: string
   devices: string
@@ -882,5 +905,5 @@ export function codeHint(name: string, taken: readonly string[]): string {
 }
 
 export function createdToast(publish: boolean): string {
-  return publish ? '已创建并上架' : '已保存为草稿'
+  return publish ? '已创建并上架' : '已保存，还没上架'
 }

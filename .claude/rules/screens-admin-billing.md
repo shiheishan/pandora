@@ -32,3 +32,4 @@ paths:
 - 人工开单（落点、最低付款额、赠送 / 线下已收款）的页面文字或结构改了，同改 `panel/frontend/tests/browser/admin.spec.ts`（按角色与可见文字选元素、按页面文字断言，见 `frontend-browser-e2e.md`），否则要等 CI 的浏览器步骤红了才发现。
 - 只有人民币（10-16）：schema、页面、假后端都没有 `currency` / `currencies`，`formatMoney` 只传一个参数；收入调整不按币种筛。
 - 订单详情的 `discount_amount` 是全部减免（券与赠送），没有会员折扣。
+- 订单列表对照 Xboard 重排（2026-11-03，用户：「订单页面不合理，以 Xboard 的使用体验为基准」第一步）：列是 订单号（后面带复制图标，点图标不进详情）/ 用户 / 类型（Tag，`orderKindLabel`）/ 套餐（`orderPlanText`，充值单「—」）/ 周期（`orderCycle`）/ 金额（可排序）/ 渠道 / 状态 / 创建时间（具体时间 `formatDateTime`，可排序；不再写「N 分钟」这种相对时间）。工具栏在状态分段后多一个「全部类型」下拉（`ORDER_KIND_FILTERS`，值是后端订单种类）。地址查询串：`k`（类型）、`sort`（`amount`，缺省不写＝按创建时间）、`dir`（`asc`，缺省不写＝降序），`parseOrderSort` / `nextOrderSort` 管解析与点表头（同列翻转，换列从大到小）。手机仍只留订单号与金额两列，「用户 · 内容」「状态」补在那两格里。没做周期筛选（周期在订单行 `order_items` 上，要联表，没有必要）。

@@ -269,7 +269,6 @@ export function LoginPage() {
 
           <div className={css.asideFooter}>
             <p className={css.asideText}>用户、套餐、订单、节点和工单都在这里。改动前看得到影响，改动后查得到记录。</p>
-            <p className={css.asideRelease}>管理控制台 · {__APP_RELEASE__}</p>
           </div>
         </aside>
       </div>

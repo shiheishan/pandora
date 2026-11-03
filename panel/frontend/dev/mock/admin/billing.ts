@@ -37,6 +37,7 @@ import { plans } from './plans-store.ts'
 import { userStore } from './users.ts'
 
 const STATUSES = ['pending_payment', 'paid', 'fulfilled', 'cancelled', 'expired']
+const KINDS = ['new', 'renewal', 'upgrade', 'stack', 'topup', 'traffic_reset']
 const LATE = ['', 'suspense', 'applied']
 const chars = (v: unknown) => (typeof v === 'string' ? [...v.trim()].length : 0)
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
@@ -243,6 +244,14 @@ export const billing: MockModule = {
       if (statuses.some((s) => !STATUSES.includes(s))) return ctx.fail(400, 'bad_request', '不支持的订单状态')
       const userId = (qs.get('user_id') ?? '').trim()
       if (userId && !isUuid(userId)) return ctx.fail(400, 'bad_request', '用户 ID 格式不正确')
+      const kinds = (qs.get('kind') ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+      if (kinds.some((k) => !KINDS.includes(k))) return ctx.fail(400, 'bad_request', '不支持的订单类型')
+      const sortKey = qs.get('sort') ?? ''
+      if (sortKey !== '' && sortKey !== 'created' && sortKey !== 'amount') return ctx.fail(400, 'bad_request', '不支持的排序方式')
+      const asc = qs.get('dir') === 'asc'
       const q = (qs.get('q') ?? '').trim().toLowerCase()
       const from = day(qs.get('from'), false)
       const to = day(qs.get('to'), true)
@@ -254,11 +263,16 @@ export const billing: MockModule = {
           (o) =>
             (!q || o.order_no.toLowerCase().includes(q) || o.user_email.toLowerCase().includes(q)) &&
             (!statuses.length || statuses.includes(o.status)) &&
+            (!kinds.length || kinds.includes(o.kind)) &&
             (!userId || o.user_id === userId) &&
             (from === null || Date.parse(o.created_at) >= from) &&
             (to === null || Date.parse(o.created_at) < to),
         )
-        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .sort((a, b) => {
+          const byTime = asc ? a.created_at.localeCompare(b.created_at) : b.created_at.localeCompare(a.created_at)
+          if (sortKey !== 'amount') return byTime
+          return (asc ? a.total_amount - b.total_amount : b.total_amount - a.total_amount) || b.created_at.localeCompare(a.created_at)
+        })
       ctx.send(200, { orders: rows.slice(offset, offset + limit).map(orderRow), total: rows.length })
     },
 

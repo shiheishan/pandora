@@ -437,6 +437,8 @@ export function listRow(p: Plan) {
     status: p.status,
     visibility: p.visibility,
     recommended: p.recommended,
+    allow_new_purchase: p.allow_new_purchase,
+    allow_renewal: p.allow_renewal,
     prices: activePrices,
     traffic_bytes: usageVersion?.traffic_bytes ?? null,
     max_devices: usageVersion?.max_devices ?? null,
@@ -466,8 +468,6 @@ export function detail(p: Plan) {
     ...row,
     prices: allPrices,
     visible_group_ids: p.visible_group_ids,
-    allow_new_purchase: p.allow_new_purchase,
-    allow_renewal: p.allow_renewal,
     allow_upgrade: p.allow_upgrade,
     versions: allVersions,
   }

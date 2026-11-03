@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Eyebrow, Icon, Num, Sticker, cx } from '../../kit'
+import { RichText } from '../../../ui'
 import {
   gb,
   headlinePrice,
@@ -234,7 +235,7 @@ export function PlanCard({
       {badge && <span className={cx(css.badge, badge.tone === 'solid' && css.badgeSolid)}>{badge.text}</span>}
       <Eyebrow>{site}</Eyebrow>
       <Sticker as="h3">{plan.name}</Sticker>
-      {plan.description && <p className={css.desc}>{plan.description}</p>}
+      {plan.description && <RichText source={plan.description} className={css.desc} />}
       {price ? (
         <div className={css.price}>
           <span className={css.cur}>¥</span>

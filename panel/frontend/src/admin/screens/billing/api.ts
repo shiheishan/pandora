@@ -15,6 +15,11 @@ interface OrdersParams {
   q?: string
   /** 逗号分隔的后端状态（R63 多值白名单） */
   status?: string
+  /** 逗号分隔的订单种类 */
+  kind?: string
+  /** created（缺省）或 amount；dir 缺省 desc */
+  sort?: string
+  dir?: string
   user_id?: string
   offset: number
 }

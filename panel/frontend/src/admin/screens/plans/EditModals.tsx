@@ -11,6 +11,7 @@ import {
   basicBody,
   basicForm,
   basicProblems,
+  draftVersion,
   onceBody,
   onceForm,
   onceProblems,
@@ -18,6 +19,7 @@ import {
   resetForm,
   resetLimitLabel,
   resetProblems,
+  rowVersionBody,
   salesBody,
   salesForm,
   salesProblems,
@@ -31,6 +33,7 @@ import {
   type ResetForm,
   type SalesForm,
   type UsageForm,
+  DESCRIPTION_HINT,
 } from './model'
 
 export function usePlanWrite(): {
@@ -159,7 +162,8 @@ function BasicModalBody({ plan, open, onClose }: { plan: PlanDetail; open: boole
         />
         <TextArea
           label="说明"
-          rows={3}
+          hint={DESCRIPTION_HINT}
+          rows={6}
           value={form.description}
           onChange={(e) => {
             setForm((f) => ({ ...f, description: e.target.value }))
@@ -181,11 +185,13 @@ function UsageModalBody({ plan, open, onClose }: { plan: PlanDetail; open: boole
   const { busy, run } = usePlanWrite()
   const [form, setForm] = useState<UsageForm>(() => usageForm(plan))
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // 已经上架的套餐默认保存后立即发布：不发布，新买的人用的还是旧用量，改了等于没改；还没上架的先存着
+  const [publishNow, setPublishNow] = useState(() => plan.status !== 'draft')
 
   const subtitle =
     plan.kind === 'subscription'
-      ? '改动存为草稿版本，发布后新购使用，老用户下个周期切换'
-      : '改动存为草稿版本，发布后新购使用，已买的不受影响'
+      ? '保存后可以立即发布：新购马上用新用量，老用户下个周期切换'
+      : '保存后可以立即发布：新购马上用新用量，已买的不受影响'
 
   const save = async () => {
     const problems = usageProblems(form)
@@ -195,10 +201,21 @@ function UsageModalBody({ plan, open, onClose }: { plan: PlanDetail; open: boole
     }
     const body = usageBody(form, plan.row_version)
     const res = await run('put', `v1/plans/${encodeURIComponent(plan.id)}/usage`, body, { onFields: setErrors })
-    if (res) {
-      toast(`已存入草稿 v${res.draft_version}`)
+    if (!res) return
+    const pending = draftVersion(res)
+    if (!publishNow || !pending) {
+      toast(`改动已保存，待发布 v${res.draft_version}`)
       onClose()
+      return
     }
+    const done = await run('post', `v1/plans/${encodeURIComponent(plan.id)}/versions/${pending.id}/publish`, rowVersionBody(res.row_version))
+    if (done) {
+      toast(plan.kind === 'subscription' ? `已发布 v${pending.version}：新买的人马上用，老用户下个周期切换` : `已发布 v${pending.version}：新买的人马上用，已买的不受影响`)
+    } else {
+      // 保存成功了、发布没成功（原因 run 已经提示过）：说清现状，页面顶部横幅有「发布」可重试
+      toast(`用量已保存为 v${pending.version}，但还没发布：到页面顶部点「发布」重试`, 'danger')
+    }
+    onClose()
   }
 
   return (
@@ -256,6 +273,11 @@ function UsageModalBody({ plan, open, onClose }: { plan: PlanDetail; open: boole
             setErrors({})
           }}
           error={errors.throttle_kbps}
+        />
+        <Switch
+          label={plan.status === 'draft' ? '保存后立即发布（发布后套餐开始售卖）' : '保存后立即发布（推荐）'}
+          checked={publishNow}
+          onChange={(e) => setPublishNow(e.target.checked)}
         />
       </div>
     </Modal>

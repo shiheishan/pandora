@@ -325,16 +325,19 @@ type versionRow struct {
 
 // planRow 是后台套餐列表与详情共用的主体；version、draft_version、draft_version_id 与用量三项可为 null。
 type planRow struct {
-	ID                  string     `json:"id"`
-	RowVersion          int64      `json:"row_version"`
-	Code                string     `json:"code"`
-	Name                string     `json:"name"`
-	Description         *string    `json:"description"`
-	Kind                string     `json:"kind"`
-	TrafficReset        string     `json:"traffic_reset"`
-	Status              string     `json:"status"`
-	Visibility          string     `json:"visibility"`
-	Recommended         bool       `json:"recommended"`
+	ID           string  `json:"id"`
+	RowVersion   int64   `json:"row_version"`
+	Code         string  `json:"code"`
+	Name         string  `json:"name"`
+	Description  *string `json:"description"`
+	Kind         string  `json:"kind"`
+	TrafficReset string  `json:"traffic_reset"`
+	Status       string  `json:"status"`
+	Visibility   string  `json:"visibility"`
+	Recommended  bool    `json:"recommended"`
+	// AllowNewPurchase、AllowRenewal 是销售开关：列表行里直接给，后台列表的「新购」「续费」开关不用再逐行取详情。
+	AllowNewPurchase    bool       `json:"allow_new_purchase"`
+	AllowRenewal        bool       `json:"allow_renewal"`
 	Prices              []priceRow `json:"prices"`
 	TrafficBytes        *int64     `json:"traffic_bytes"`
 	MaxDevices          *int       `json:"max_devices"`
@@ -351,11 +354,9 @@ type planRow struct {
 // planDetailResponse 是后台套餐详情：planRow 的全部字段 + 销售细节与版本历史。
 type planDetailResponse struct {
 	planRow
-	VisibleGroupIDs  []string     `json:"visible_group_ids"`
-	AllowNewPurchase bool         `json:"allow_new_purchase"`
-	AllowRenewal     bool         `json:"allow_renewal"`
-	AllowUpgrade     bool         `json:"allow_upgrade"`
-	Versions         []versionRow `json:"versions"`
+	VisibleGroupIDs []string     `json:"visible_group_ids"`
+	AllowUpgrade    bool         `json:"allow_upgrade"`
+	Versions        []versionRow `json:"versions"`
 }
 
 type listPlansResponse struct {
@@ -455,6 +456,8 @@ func planRowFrom(s service.PlanSummary, activeSubs, nodeCount int64) planRow {
 		Status:              p.Status,
 		Visibility:          p.Visibility,
 		Recommended:         p.Recommended,
+		AllowNewPurchase:    p.AllowNewPurchase,
+		AllowRenewal:        p.AllowRenewal,
 		Prices:              priceRowsFrom(s.Prices),
 		TrafficBytes:        s.TrafficBytes,
 		MaxDevices:          s.MaxDevices,
@@ -473,12 +476,10 @@ func planRowFrom(s service.PlanSummary, activeSubs, nodeCount int64) planRow {
 func planDetailFrom(d service.PlanDetail) planDetailResponse {
 	row := planRowFrom(service.PlanSummary{Plan: d.Plan, PlanUsage: d.PlanUsage, Prices: d.Prices}, 0, 0)
 	return planDetailResponse{
-		planRow:          row,
-		VisibleGroupIDs:  uuidsToStrings(d.VisibleGroupIDs),
-		AllowNewPurchase: d.AllowNewPurchase,
-		AllowRenewal:     d.AllowRenewal,
-		AllowUpgrade:     d.AllowUpgrade,
-		Versions:         versionRowsFrom(d.Versions),
+		planRow:         row,
+		VisibleGroupIDs: uuidsToStrings(d.VisibleGroupIDs),
+		AllowUpgrade:    d.AllowUpgrade,
+		Versions:        versionRowsFrom(d.Versions),
 	}
 }
 

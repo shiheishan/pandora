@@ -60,7 +60,6 @@ export function Sidebar(p: SidebarProps) {
       <div className={css.team}>
         <Logo size={22} wordmark={false} />
         <b title={siteName}>{siteName}</b>
-        <span className={css.badge}>{__APP_RELEASE__}</span>
       </div>
 
       <button type="button" className={css.find} onClick={onOpenPalette} aria-label="搜索或跳转（⌘K）">

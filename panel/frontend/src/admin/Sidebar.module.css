@@ -33,18 +33,6 @@
   font-weight: 600;
 }
 
-.badge {
-  font-size: 12px;
-  font-weight: var(--fw-medium);
-  padding: 0 6px;
-  height: 18px;
-  line-height: 16px;
-  border-radius: 99px;
-  color: var(--text-2);
-  border: 1px solid var(--border-strong);
-  flex: none;
-}
-
 .find {
   display: flex;
   align-items: center;

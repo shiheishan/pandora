@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { formatMoney } from '../../../core/format'
 import { Button, ConfirmModal, Input, QueryView, Select, Switch, Tag, useToast } from '../../../ui'
-import { Callout, DangerRow, DetailPage, KvList, KvRow, Row, RowList, SectionTitle, SideFact, SideFacts } from '../../kit'
+import { Callout, DangerRow, DetailPage, KvList, KvRow, Row, RowList, SectionTitle, SideFact, SideFacts, StatusBanner } from '../../kit'
 import { usePlan, usePlanPools, type PlanDetail } from './api'
 import css from './Detail.module.css'
+import { PlanPreview } from './PlanPreview'
+import { previewFromPlan } from './previewModel'
 import { BasicModal, OnceModal, ResetModal, SalesModal, UsageModal, usePlanWrite } from './EditModals'
 import {
   activeTierPrice,
@@ -15,6 +17,7 @@ import {
   overviewGroups,
   overviewNotes,
   parseAmount,
+  planBanner,
   PLAN_STATUS_VIEW,
   planSubtitle,
   poolBindingWarning,
@@ -100,6 +103,15 @@ export function PlanDetailPage({
   const activeTab = tabs.some((t) => t.value === tab) ? tab : 'overview'
   const statusView = PLAN_STATUS_VIEW[plan.status]
   const publishConfirm = publishN !== null ? publishCopy(plan, publishN) : null
+  const banner = planBanner(plan)
+  const step = banner.action
+  // 横幅右边的下一步：发布走确认框，跳页签就跳；已归档不给
+  const bannerAction =
+    step && live
+      ? 'publish' in step
+        ? { label: step.label, onClick: () => draft && setPublishN(draft.version), disabled: busy }
+        : { label: step.label, onClick: () => onTab(step.tab) }
+      : null
 
   return (
     <>
@@ -113,13 +125,6 @@ export function PlanDetailPage({
             <span>{planSubtitle(plan)}</span>
           </>
         }
-        actions={
-          live && draft ? (
-            <Button variant="primary" size="sm" disabled={busy} onClick={() => setPublishN(draft.version)}>
-              {`发布 v${draft.version}`}
-            </Button>
-          ) : undefined
-        }
         tabs={{
           label: '套餐详情',
           items: tabs.map((t) => ({ value: t.value, label: t.label, badge: t.count })),
@@ -128,6 +133,8 @@ export function PlanDetailPage({
         }}
         side={
           <div className={css.stack}>
+            <SectionTitle>用户端预览</SectionTitle>
+            <PlanPreview data={previewFromPlan(plan)} />
             <SectionTitle
               action={
                 live ? (
@@ -150,6 +157,12 @@ export function PlanDetailPage({
           </div>
         }
       >
+        <StatusBanner
+          tone={banner.tone}
+          title={banner.title}
+          body={banner.body}
+          action={bannerAction}
+        />
         {activeTab === 'overview' && (
           <OverviewTab
             plan={plan}
@@ -222,12 +235,13 @@ function OverviewTab({
 }) {
   return (
     <>
-      {overviewNotes(plan).map((n) => {
+      {/* 第一条已经在页面顶部的横幅里，这里只列其余的 */}
+      {overviewNotes(plan).slice(1).map((n) => {
         const action = n.action
         return (
           <Callout
             key={n.text}
-            action={action ? <Button size="sm" onClick={() => onTab(action.tab)}>{action.label}</Button> : undefined}
+            action={action && 'tab' in action ? <Button size="sm" onClick={() => onTab(action.tab)}>{action.label}</Button> : undefined}
           >
             {n.text}
           </Callout>
@@ -482,7 +496,7 @@ function PoolsTab({
   )
 }
 
-/** 版本记录：草稿可发布，live 时可新建版本（打开用量弹窗） */
+/** 发布记录：待发布的版本可发布，live 时可改用量（打开用量弹窗，保存时可以勾立即发布） */
 function VersionsTab({
   plan,
   busy,
@@ -506,17 +520,17 @@ function VersionsTab({
             <Button
               size="sm"
               disabled={draft !== undefined}
-              title={draft ? `已有草稿 v${draft.version}，先发布它` : undefined}
+              title={draft ? `已有待发布的 v${draft.version}，先发布它` : undefined}
               onClick={onNewVersion}
             >
-              新建版本
+              改用量
             </Button>
           ) : undefined
         }
       >
-        版本记录
+        发布记录
       </SectionTitle>
-      <RowList label="版本记录">
+      <RowList label="发布记录">
         {rows.map((row) => (
           <Row
             key={row.id}

@@ -1,17 +1,25 @@
 import { useState } from 'react'
 import { PlusSignIcon } from '@hugeicons/core-free-icons'
-import { Button, Empty, FilterTabs, QueryView, SearchField, Select, Table, Tag, Toolbar, type TableColumn } from '../../../ui'
+import { useApi } from '../../../shell/runtime'
+import { Button, ConfirmModal, Empty, FilterTabs, Menu, QueryView, SearchField, Select, Switch, Table, Tag, Toolbar, useToast, type TableColumn } from '../../../ui'
 import { PageActions } from '../../kit'
-import { usePlans, type PlanKind, type PlanRow } from './api'
+import { planResponseSchema, usePlans, usePoolOptions, type PlanDetail, type PlanKind, type PlanRow } from './api'
 import { CreateModal } from './CreateModal'
+import { usePlanWrite } from './EditModals'
+import { useCatalogFailure } from './failure'
+import { copyForm, flippedSalesBody, lineLabel, pendingNote, priceChips, rowMenu, switchView, type RowMenuKey, type SwitchKey } from './listActions'
 import {
+  ARCHIVE_BODY,
   filterPlans,
   kindCounts,
   KIND_LABELS,
   PLAN_STATUS_VIEW,
   planListView,
+  rowVersionBody,
   STATUS_FILTER_OPTIONS,
   isStatusFilter,
+  type CreateForm,
+  type DetailTab,
   type KindFilter,
   type StatusFilter,
 } from './model'
@@ -31,19 +39,81 @@ const KIND_TABS: ReadonlyArray<readonly [Exclude<KindFilter, 'all'>, string]> = 
 export function PlanList(props: {
   state: ListState
   onChange: (next: Partial<ListState>) => void
-  onOpen: (id: string) => void
+  onOpen: (id: string, tab?: DetailTab) => void
 }) {
   const { state, onChange, onOpen } = props
+  const api = useApi()
+  const toast = useToast()
+  const fail = useCatalogFailure()
+  const { run } = usePlanWrite()
   const plans = usePlans()
-  const [creating, setCreating] = useState(false)
+  const pools = usePoolOptions(true)
+  const [creating, setCreating] = useState<{ kind: PlanKind; initial: CreateForm | null } | null>(null)
+  const [archiving, setArchiving] = useState<PlanRow | null>(null)
+  // 正在写的行（开关、复制取详情）：同一行同时只做一件事
+  const [busyId, setBusyId] = useState<string | null>(null)
   const counts = plans.data ? kindCounts(plans.data, state.status) : null
   const initialKind: PlanKind = state.kind === 'one_time' ? 'one_time' : 'subscription'
+  const poolNames = new Map((pools.data ?? []).map((p) => [p.id, p.name]))
+
+  const fetchDetail = (id: string): Promise<PlanDetail> =>
+    api.get(`v1/plans/${encodeURIComponent(id)}`, planResponseSchema).then((r) => r.plan)
+
+  // 行内开关：取最新详情，翻转那一项，整体写回销售设置（接口是整体替换）
+  const flip = async (row: PlanRow, key: SwitchKey) => {
+    setBusyId(row.id)
+    try {
+      const detail = await fetchDetail(row.id)
+      const res = await run('put', `v1/plans/${encodeURIComponent(row.id)}/sales`, flippedSalesBody(detail, key))
+      if (res) toast(key === 'new' ? (res.allow_new_purchase ? `「${row.name}」已开放新购` : `「${row.name}」已停止新购`) : res.allow_renewal ? `「${row.name}」已开放续费` : `「${row.name}」已停止续费`)
+    } catch (e) {
+      fail(e)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const copy = async (row: PlanRow) => {
+    setBusyId(row.id)
+    try {
+      const detail = await fetchDetail(row.id)
+      setCreating({ kind: detail.kind, initial: copyForm(detail) })
+    } catch (e) {
+      fail(e)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const archive = async () => {
+    if (!archiving) return
+    const res = await run('post', `v1/plans/${encodeURIComponent(archiving.id)}/archive`, rowVersionBody(archiving.row_version))
+    if (res) {
+      toast('已归档')
+      setArchiving(null)
+    }
+  }
+
+  const onMenu = (row: PlanRow, key: RowMenuKey) => {
+    switch (key) {
+      case 'edit':
+        return onOpen(row.id)
+      case 'prices':
+        return onOpen(row.id, row.kind === 'subscription' ? 'prices' : 'overview')
+      case 'pools':
+        return onOpen(row.id, 'pools')
+      case 'copy':
+        return void copy(row)
+      case 'archive':
+        return setArchiving(row)
+    }
+  }
 
   return (
     <div className={css.page}>
       {/* 「新建」进外框页头右侧的操作插槽 */}
       <PageActions>
-        <Button variant="primary" icon={PlusSignIcon} onClick={() => setCreating(true)}>
+        <Button variant="primary" icon={PlusSignIcon} onClick={() => setCreating({ kind: initialKind, initial: null })}>
           新建
         </Button>
       </PageActions>
@@ -80,55 +150,111 @@ export function PlanList(props: {
         isEmpty={(rows) => rows.length === 0}
         empty={<Empty bare title="还没有套餐" description="点「新建」建第一个套餐" />}
       >
-        {(rows) => <PlanTable rows={filterPlans(rows, state)} onOpen={onOpen} hasAny={rows.length > 0} />}
+        {(rows) => (
+          <PlanTable
+            rows={filterPlans(rows, state)}
+            hasAny={rows.length > 0}
+            poolNames={poolNames}
+            busyId={busyId}
+            onOpen={onOpen}
+            onFlip={(row, key) => void flip(row, key)}
+            onMenu={onMenu}
+          />
+        )}
       </QueryView>
 
-      <CreateModal
-        open={creating}
-        initialKind={initialKind}
-        onClose={() => setCreating(false)}
-        onCreated={(id) => {
-          setCreating(false)
-          onOpen(id)
-        }}
-      />
+      {creating && (
+        <CreateModal
+          open
+          initialKind={creating.kind}
+          initial={creating.initial}
+          onClose={() => setCreating(null)}
+          onCreated={(id) => {
+            setCreating(null)
+            onOpen(id)
+          }}
+        />
+      )}
+
+      {archiving && (
+        <ConfirmModal
+          open
+          tone="danger"
+          title={`归档「${archiving.name}」？`}
+          body={ARCHIVE_BODY}
+          confirmLabel="归档"
+          onCancel={() => setArchiving(null)}
+          onConfirm={archive}
+        />
+      )}
     </div>
   )
 }
 
-function PlanTable({ rows, onOpen, hasAny }: { rows: readonly PlanRow[]; onOpen: (id: string) => void; hasAny: boolean }) {
+function PlanTable({
+  rows,
+  hasAny,
+  poolNames,
+  busyId,
+  onOpen,
+  onFlip,
+  onMenu,
+}: {
+  rows: readonly PlanRow[]
+  hasAny: boolean
+  poolNames: ReadonlyMap<string, string>
+  busyId: string | null
+  onOpen: (id: string, tab?: DetailTab) => void
+  onFlip: (row: PlanRow, key: SwitchKey) => void
+  onMenu: (row: PlanRow, key: RowMenuKey) => void
+}) {
+  const flipCell = (r: PlanRow, key: SwitchKey) => {
+    const v = switchView(r, key)
+    return (
+      // 开关与菜单所在格自己拦住点击与按键，不会顺带进详情
+      <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} title={v.reason ?? undefined}>
+        <Switch
+          aria-label={`${r.name}${key === 'new' ? '新购' : '续费'}`}
+          checked={v.checked}
+          disabled={v.disabled || busyId === r.id}
+          onChange={() => onFlip(r, key)}
+        />
+      </span>
+    )
+  }
+
   const columns: TableColumn<PlanRow>[] = [
     {
       key: 'name',
       header: '名称',
-      render: (r) => (
-        <span className={css.cellName}>
-          <span className={css.nameRow}>
-            <span className={css.nameText}>{r.name}</span>
-            {r.recommended && <Tag tone="info">推荐</Tag>}
+      render: (r) => {
+        const note = pendingNote(r)
+        return (
+          <span className={css.cellName}>
+            <span className={css.nameRow}>
+              <span className={css.nameText}>{r.name}</span>
+              {r.recommended && <Tag tone="info">推荐</Tag>}
+              {note && <Tag tone="warn">{note}</Tag>}
+            </span>
+            <span className={`${css.subText} ${css.mono}`}>
+              {r.code} · {KIND_LABELS[r.kind]}
+            </span>
           </span>
-          <span className={`${css.subText} ${css.mono}`}>{r.code}</span>
-        </span>
-      ),
-    },
-    {
-      key: 'kind',
-      hideOnMobile: true,
-      header: '类型',
-      render: (r) => <span className={css.nowrap}>{KIND_LABELS[r.kind]}</span>,
+        )
+      },
     },
     {
       key: 'price',
       header: '价格',
-      render: (r) => {
-        const view = planListView(r)
-        return (
-          <span className={css.cellName}>
-            <span className={`${css.monoText} ${css.nowrap}`}>{view.price}</span>
-            {view.priceSub && <span className={css.subText}>{view.priceSub}</span>}
-          </span>
-        )
-      },
+      render: (r) => (
+        <span className={css.chips}>
+          {priceChips(r).map((c) => (
+            <span key={c} className={css.chip}>
+              {c}
+            </span>
+          ))}
+        </span>
+      ),
     },
     {
       key: 'quota',
@@ -149,8 +275,8 @@ function PlanTable({ rows, onOpen, hasAny }: { rows: readonly PlanRow[]; onOpen:
       hideOnMobile: true,
       header: '线路',
       render: (r) => {
-        const view = planListView(r)
-        return <span className={view.linesWarn ? css.warnText : undefined}>{view.lines}</span>
+        const l = lineLabel(r, poolNames)
+        return <span className={l.warn ? css.warnText : undefined}>{l.text}</span>
       },
     },
     {
@@ -160,6 +286,8 @@ function PlanTable({ rows, onOpen, hasAny }: { rows: readonly PlanRow[]; onOpen:
       align: 'right',
       render: (r) => <span className={css.monoText}>{planListView(r).subs}</span>,
     },
+    { key: 'new', hideOnMobile: true, header: '新购', width: '64px', render: (r) => flipCell(r, 'new') },
+    { key: 'renewal', hideOnMobile: true, header: '续费', width: '64px', render: (r) => flipCell(r, 'renewal') },
     {
       key: 'status',
       header: '状态',
@@ -168,6 +296,27 @@ function PlanTable({ rows, onOpen, hasAny }: { rows: readonly PlanRow[]; onOpen:
         const view = PLAN_STATUS_VIEW[r.status]
         return <Tag tone={view.tone}>{view.label}</Tag>
       },
+    },
+    {
+      key: 'actions',
+      header: '',
+      width: '56px',
+      align: 'right',
+      render: (r) => (
+        <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          <Menu
+            label={`${r.name}的操作`}
+            triggerLabel={`${r.name}的操作`}
+            triggerClassName={css.menuTrigger}
+            trigger={<span aria-hidden="true">⋯</span>}
+            align="end"
+            entries={rowMenu(r).flatMap((m) => [
+              ...(m.separator ? [{ kind: 'separator' as const, key: `sep-${m.key}` }] : []),
+              { kind: 'item' as const, key: m.key, label: m.label, danger: m.danger, disabled: m.reason !== null, hint: m.reason ?? undefined, onSelect: () => onMenu(r, m.key) },
+            ])}
+          />
+        </span>
+      ),
     },
   ]
 
@@ -182,6 +331,7 @@ function PlanTable({ rows, onOpen, hasAny }: { rows: readonly PlanRow[]; onOpen:
       rowKey={(r) => r.id}
       onRowClick={(r) => onOpen(r.id)}
       boxed
+      overflowVisible
       rowClassName={(r) => (r.status === 'archived' ? css.archivedRow : undefined)}
     />
   )
