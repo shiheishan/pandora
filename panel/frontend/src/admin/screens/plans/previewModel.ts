@@ -5,7 +5,7 @@ import { parseAmount, parseOptionalInt, planListView, TIERS, type CreateForm } f
 
 // ---------------------------------------------------------------------------
 // 用户端卡片预览：新建时边填边看、详情页右栏看现状。写套餐的人最想知道的是「用户会看到什么」。
-// 只做文字版的大致样子（名称、说明、一句话价格、各周期价、额度与线路），不照搬用户端像素。
+// 只做文字版的大致样子（名称、说明、一句话价格、各周期价、额度；线路是内部的节点池名，不给用户看，不放进预览），不照搬用户端像素。
 // ---------------------------------------------------------------------------
 export interface PlanPreviewData {
   /** 名称；还没填时是占位文字，titleEmpty 为 true 界面画成灰色 */
@@ -16,7 +16,7 @@ export interface PlanPreviewData {
   headline: string
   /** 各周期价格小标签 */
   cycles: string[]
-  /** 额度与线路几行 */
+  /** 额度几行 */
   facts: string[]
   recommended: boolean
 }
@@ -32,9 +32,6 @@ interface PreviewInput {
   quota: string
   maxDevices: number | null
   throttleKbps: number | null
-  /** 绑定的节点池名字；个数 poolCount 可能比名字多（已停用的池取不到名字） */
-  lineNames: readonly string[]
-  poolCount: number
 }
 
 function facts(i: PreviewInput): string[] {
@@ -42,8 +39,6 @@ function facts(i: PreviewInput): string[] {
   out.push(i.maxDevices === null ? '设备数不限' : `${i.maxDevices} 台设备同时在线`)
   out.push(i.throttleKbps === null ? '不限速' : `限速 ${i.throttleKbps / 1000} Mbps`)
   if (i.reset) out.push(`可付费重置已用流量（${formatMoney(i.reset.price)} / 次）`)
-  if (i.poolCount === 0) out.push('还没选线路：买了会拿到一份空订阅')
-  else out.push(i.lineNames.length > 0 ? `线路：${i.lineNames.join('、')}` : `线路：${i.poolCount} 个节点池`)
   return out
 }
 
@@ -73,7 +68,7 @@ function build(i: PreviewInput): PlanPreviewData {
 }
 
 /** 从详情（或列表行）看现状：用的是当前生效的额度，和列表同一份文案 */
-export function previewFromPlan(p: PlanRow | PlanDetail, poolNames: ReadonlyMap<string, string>): PlanPreviewData {
+export function previewFromPlan(p: PlanRow | PlanDetail): PlanPreviewData {
   return build({
     kind: p.kind,
     name: p.name,
@@ -84,13 +79,11 @@ export function previewFromPlan(p: PlanRow | PlanDetail, poolNames: ReadonlyMap<
     quota: planListView(p).quota,
     maxDevices: p.max_devices,
     throttleKbps: p.throttle_kbps,
-    lineNames: p.pool_ids.map((id) => poolNames.get(id)).filter((n): n is string => n !== undefined),
-    poolCount: p.pool_ids.length,
   })
 }
 
 /** 从新建表单边填边看：没填或填错的价格档不显示，额度没填写「不限流量」 */
-export function previewFromForm(f: CreateForm, poolNames: ReadonlyMap<string, string>): PlanPreviewData {
+export function previewFromForm(f: CreateForm): PlanPreviewData {
   const prices: PriceRow[] = []
   if (f.kind === 'subscription') {
     for (const t of TIERS) {
@@ -118,8 +111,6 @@ export function previewFromForm(f: CreateForm, poolNames: ReadonlyMap<string, st
     quota: planListView({ ...previewRowBase, ...quotaRow }).quota,
     maxDevices: quotaRow.max_devices,
     throttleKbps: null,
-    lineNames: f.poolIds.map((id) => poolNames.get(id)).filter((n): n is string => n !== undefined),
-    poolCount: f.poolIds.length,
   })
 }
 

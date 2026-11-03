@@ -4,10 +4,6 @@ import { emptyCreate } from './model'
 import { previewFromForm, previewFromPlan } from './previewModel'
 
 const GiB = 1024 ** 3
-const names = new Map([
-  ['a', '香港优化'],
-  ['b', '日本直连'],
-])
 
 const price = (over: Partial<PriceRow> = {}): PriceRow => ({
   id: 'p',
@@ -51,19 +47,19 @@ const plan = (over: Partial<PlanDetail> = {}): PlanDetail => ({
 })
 
 describe('previewFromPlan', () => {
-  it('订阅套餐：一句话价格取最短周期，各周期价、额度、设备、重置包、线路都写出来', () => {
-    expect(previewFromPlan(plan(), names)).toEqual({
+  it('订阅套餐：一句话价格取最短周期，各周期价、额度、设备、重置包都写出来', () => {
+    expect(previewFromPlan(plan())).toEqual({
       title: '标准版',
       titleEmpty: false,
       description: '日常浏览与流媒体',
       headline: '¥25.00 / 月',
       cycles: ['月付 ¥25.00', '年付 ¥250.00'],
-      facts: ['200 GB / 周期', '3 台设备同时在线', '不限速', '可付费重置已用流量（¥10.00 / 次）', '线路：香港优化、日本直连'],
+      facts: ['200 GB / 周期', '3 台设备同时在线', '不限速', '可付费重置已用流量（¥10.00 / 次）'],
       recommended: true,
     })
   })
 
-  it('一次性套餐：价格与有效期；不限设备、限速、没选线路也要说清', () => {
+  it('一次性套餐：价格与有效期；不限设备、限速要说清', () => {
     const p = plan({
       kind: 'one_time',
       prices: [price({ billing_interval: 'one_time', unit_amount: 19900, validity_days: 365 })],
@@ -74,26 +70,25 @@ describe('previewFromPlan', () => {
       reset: null,
       recommended: false,
     })
-    const v = previewFromPlan(p, names)
+    const v = previewFromPlan(p)
     expect(v.headline).toBe('¥199.00 一次性 · 有效 365 天')
     expect(v.cycles).toEqual(['一次性 ¥199.00'])
-    expect(v.facts).toEqual(['不限流量', '设备数不限', '限速 100 Mbps', '还没选线路：买了会拿到一份空订阅'])
+    expect(v.facts).toEqual(['不限流量', '设备数不限', '限速 100 Mbps'])
   })
 
-  it('池名取不到时退回个数；没定价写「价格待定」', () => {
-    expect(previewFromPlan(plan({ pool_ids: ['x', 'y'], prices: [] }), names)).toMatchObject({ headline: '价格待定', cycles: [] })
-    expect(previewFromPlan(plan({ pool_ids: ['x', 'y'] }), names).facts.at(-1)).toBe('线路：2 个节点池')
+  it('没定价写「价格待定」', () => {
+    expect(previewFromPlan(plan({ pool_ids: ['x', 'y'], prices: [] }))).toMatchObject({ headline: '价格待定', cycles: [] })
   })
 })
 
 describe('previewFromForm', () => {
-  it('空表单：名称占位、价格待定、不限额度、没选线路', () => {
-    const v = previewFromForm(emptyCreate('subscription'), names)
+  it('空表单：名称占位、价格待定、不限额度', () => {
+    const v = previewFromForm(emptyCreate('subscription'))
     expect(v).toMatchObject({ title: '套餐名称', titleEmpty: true, headline: '价格待定', cycles: [], recommended: false })
-    expect(v.facts).toEqual(['不限流量', '设备数不限', '不限速', '还没选线路：买了会拿到一份空订阅'])
+    expect(v.facts).toEqual(['不限流量', '设备数不限', '不限速'])
   })
 
-  it('边填边看：只显示填对了的价格档，额度、设备、重置包、线路跟着变', () => {
+  it('边填边看：只显示填对了的价格档，额度、设备、重置包跟着变', () => {
     const f = emptyCreate('subscription')
     f.name = ' 标准版 '
     f.description = '一句话'
@@ -105,9 +100,9 @@ describe('previewFromForm', () => {
     f.resetOn = true
     f.resetPrice = '10'
     f.poolIds = ['a']
-    const v = previewFromForm(f, names)
+    const v = previewFromForm(f)
     expect(v).toMatchObject({ title: '标准版', titleEmpty: false, description: '一句话', headline: '¥25.00 / 月', cycles: ['月付 ¥25.00', '年付 ¥250.00'] })
-    expect(v.facts).toEqual(['200 GB / 周期', '3 台设备同时在线', '不限速', '可付费重置已用流量（¥10.00 / 次）', '线路：香港优化'])
+    expect(v.facts).toEqual(['200 GB / 周期', '3 台设备同时在线', '不限速', '可付费重置已用流量（¥10.00 / 次）'])
   })
 
   it('一次性：金额与有效天数；每月重置的订阅套餐写「每月」', () => {
@@ -115,10 +110,10 @@ describe('previewFromForm', () => {
     once.amount = '199'
     once.days = '30'
     once.gb = '50'
-    expect(previewFromForm(once, names)).toMatchObject({ headline: '¥199.00 一次性 · 有效 30 天', facts: expect.arrayContaining(['50.0 GB 总量']) })
+    expect(previewFromForm(once)).toMatchObject({ headline: '¥199.00 一次性 · 有效 30 天', facts: expect.arrayContaining(['50.0 GB 总量']) })
     const month = emptyCreate('subscription')
     month.trafficReset = 'month'
     month.gb = '100'
-    expect(previewFromForm(month, names).facts[0]).toBe('100 GB / 月')
+    expect(previewFromForm(month).facts[0]).toBe('100 GB / 月')
   })
 })

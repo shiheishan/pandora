@@ -46,7 +46,6 @@ function CreateBody({ initialKind, initial, onClose, onCreated }: { initialKind:
   const applyPlan = useApplyPlan()
   const allPlans = usePlans()
   const pools = usePoolOptions(true)
-  const poolNames = new Map((pools.data ?? []).map((p) => [p.id, p.name]))
   const [form, setForm] = useState<CreateForm>(() => initial ?? emptyCreate(initialKind))
   const [errors, setErrors] = useState<Fields>({})
   const [busy, setBusy] = useState(false)
@@ -200,7 +199,7 @@ function CreateBody({ initialKind, initial, onClose, onCreated }: { initialKind:
         <section className={css.section}>
           <h3 className={css.sectionTitle}>预览</h3>
           <p className={css.sectionNote}>用户端卡片大致会这样展示，随你填的内容实时变化。</p>
-          <PlanPreview data={previewFromForm(form, poolNames)} />
+          <PlanPreview data={previewFromForm(form)} />
         </section>
         <section className={css.section}>
           <h3 className={css.sectionTitle}>上架</h3>
