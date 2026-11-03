@@ -29,7 +29,10 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "reality_settings.short_id",
         "cert_challenge",
         "dns_provider",
-        "dns_env"
+        "dns_env",
+        "client_idle_session_check_interval",
+        "client_idle_session_timeout",
+        "client_min_idle_session"
       ],
       "enums": {
         "cert_challenge": [
@@ -82,6 +85,9 @@ export const NODE_PROTOCOL_SCHEMAS = {
         ]
       },
       "property_types": {
+        "client_idle_session_check_interval": "number",
+        "client_idle_session_timeout": "number",
+        "client_min_idle_session": "number",
         "dns_env": "json",
         "padding_scheme": "json",
         "reality_settings.server_name": "list",
@@ -97,6 +103,9 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
         "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
+        "client_idle_session_check_interval": "只进订阅，mihomo 客户端多久检查一次空闲会话；留空用客户端默认（30）。",
+        "client_idle_session_timeout": "只进订阅，空闲超过这个时间的会话在检查时被关掉；留空用客户端默认（30）。",
+        "client_min_idle_session": "只进订阅，检查时至少保留几条空闲会话以便快速复用；留空用客户端默认（0）。",
         "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "fallback": "选填，host:port。回落目标是一个明文 HTTP 站点，认证失败的探测会被转过去，让节点看起来像个普通网站；可以填本机（如 127.0.0.1:80 的本机 nginx），不能填内网地址。留空时回一个中性的 404 页面。",
@@ -339,6 +348,24 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "path": "fallback",
           "label": "回落地址",
           "placeholder": "127.0.0.1:80"
+        },
+        {
+          "path": "client_idle_session_check_interval",
+          "label": "空闲会话检查间隔（秒）",
+          "advanced": true,
+          "placeholder": "留空用客户端默认"
+        },
+        {
+          "path": "client_idle_session_timeout",
+          "label": "空闲会话超时（秒）",
+          "advanced": true,
+          "placeholder": "留空用客户端默认"
+        },
+        {
+          "path": "client_min_idle_session",
+          "label": "最少保留空闲会话数",
+          "advanced": true,
+          "placeholder": "留空用客户端默认"
         }
       ]
     },
@@ -573,7 +600,8 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "tls_settings.allow_insecure",
         "cert_challenge",
         "dns_provider",
-        "dns_env"
+        "dns_env",
+        "client_bbr_profile"
       ],
       "enums": {
         "cert_challenge": [
@@ -583,6 +611,11 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "cert_mode": [
           "acme",
           "file"
+        ],
+        "client_bbr_profile": [
+          "standard",
+          "conservative",
+          "aggressive"
         ],
         "dns_provider": [
           "alidns",
@@ -630,6 +663,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
         "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
+        "client_bbr_profile": "只进订阅，给 mihomo 客户端选 BBR 拥塞控制的激进程度；不填用客户端默认。仅在不设带宽（走 BBR）时有意义。",
         "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
@@ -783,6 +817,14 @@ export const NODE_PROTOCOL_SCHEMAS = {
             "cert_mode": [
               "file"
             ]
+          }
+        },
+        {
+          "path": "client_bbr_profile",
+          "label": "BBR 档位（客户端）",
+          "advanced": true,
+          "option_labels": {
+            "": "留空（standard）"
           }
         }
       ]
@@ -978,15 +1020,29 @@ export const NODE_PROTOCOL_SCHEMAS = {
       "status": "stable",
       "required": [],
       "allowed_properties": [
-        "transport"
+        "transport",
+        "client_multiplexing",
+        "client_handshake_mode"
       ],
       "enums": {
+        "client_handshake_mode": [
+          "HANDSHAKE_STANDARD",
+          "HANDSHAKE_NO_WAIT"
+        ],
+        "client_multiplexing": [
+          "MULTIPLEXING_OFF",
+          "MULTIPLEXING_LOW",
+          "MULTIPLEXING_MIDDLE",
+          "MULTIPLEXING_HIGH"
+        ],
         "transport": [
           "TCP",
           "UDP"
         ]
       },
       "hints": {
+        "client_handshake_mode": "只进订阅。NO_WAIT 是 0-RTT 握手，更快但重放风险更高；不懂就留空。",
+        "client_multiplexing": "只进订阅，客户端把多少连接合并进一条底层连接；不懂就留空。",
         "transport": "TCP 或 UDP，缺省 TCP；客户端要选同一种。"
       },
       "note": "只有传输方式一项。",
@@ -995,6 +1051,22 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "path": "transport",
           "label": "传输方式",
           "default": "TCP"
+        },
+        {
+          "path": "client_multiplexing",
+          "label": "多路复用（客户端）",
+          "advanced": true,
+          "option_labels": {
+            "": "留空（LOW）"
+          }
+        },
+        {
+          "path": "client_handshake_mode",
+          "label": "握手模式（客户端）",
+          "advanced": true,
+          "option_labels": {
+            "": "留空（STANDARD）"
+          }
         }
       ]
     },
@@ -2095,7 +2167,9 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "tls_settings.allow_insecure",
         "cert_challenge",
         "dns_provider",
-        "dns_env"
+        "dns_env",
+        "client_udp_relay_mode",
+        "client_reduce_rtt"
       ],
       "enums": {
         "cert_challenge": [
@@ -2105,6 +2179,10 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "cert_mode": [
           "acme",
           "file"
+        ],
+        "client_udp_relay_mode": [
+          "native",
+          "quic"
         ],
         "congestion_control": [
           "cubic",
@@ -2139,6 +2217,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
         ]
       },
       "property_types": {
+        "client_reduce_rtt": "boolean",
         "dns_env": "json",
         "tls_settings.allow_insecure": "boolean",
         "zero_rtt": "boolean"
@@ -2150,6 +2229,8 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
         "cert_mode": "自动申请：节点端向 Let's Encrypt 申请并自动续期，验证方式见下一项（缺省 HTTP-01，要用本机 80 端口并能从公网访问）。证书名字用「客户端 SNI」，没填就用节点的连接地址，可以是公网 IP（证书约 6 天一换）或域名（约 90 天）。选自动申请即视为同意 Let's Encrypt 订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机上，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
+        "client_reduce_rtt": "只进订阅，让客户端用 0-RTT 更快建连，代价是重放风险稍高；需要服务端也开 0-RTT。",
+        "client_udp_relay_mode": "只进订阅。native 延迟低、quic 能穿过会丢 UDP 的网络；不懂就留空。",
         "congestion_control": "拥塞控制算法，缺省 cubic；bbr 在高延迟线路上通常更快。",
         "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
@@ -2301,6 +2382,19 @@ export const NODE_PROTOCOL_SCHEMAS = {
               "file"
             ]
           }
+        },
+        {
+          "path": "client_udp_relay_mode",
+          "label": "UDP 转发模式（客户端）",
+          "advanced": true,
+          "option_labels": {
+            "": "留空（客户端默认）"
+          }
+        },
+        {
+          "path": "client_reduce_rtt",
+          "label": "0-RTT（客户端）",
+          "advanced": true
         }
       ]
     },

@@ -172,6 +172,8 @@ func buildNodeConfigDoc(nodeID uuid.UUID, nodeType string, port int, host string
 	for _, k := range configDocReservedKeys {
 		delete(doc, k)
 	}
+	// 客户端专属参数只给订阅用，不下发到节点
+	protocol.StripClientParams(doc)
 	if protocol.CertMode(nodeType, doc) == protocol.CertModeACME {
 		id := protocol.CertIdentifier(doc, host)
 		if id == "" {

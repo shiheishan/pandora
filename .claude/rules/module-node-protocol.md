@@ -56,3 +56,7 @@ paths:
 - 证书名字是 IP 时 dns 不可用：`ValidateCertIdentity` 与 `config_docs.go` 都查（`CertDNSProblem`）。
 - `dns_env` 是敏感键（`sensitiveProtocolKey`）：读接口抹掉，`preserveSecrets` 在编辑时补回，但受 `secretGates` 约束——`cert_challenge` 或 `dns_provider` 变了、或不再是 acme，就不补，免得旧凭据被带进 http 或别的托管商。前端 `REDACTED_KEYS` 同步含 `dns_env`。
 - 配置文档只在 acme+dns 时带这三个键，其余一律删（`buildNodeConfigDoc`），凭据不会多下发。
+
+## 客户端专属参数 client_*（2026-11-03，pdnd 优化步骤 2）
+- 只进订阅、节点端不读的参数，键一律以 `client_` 开头，表在 `protocol/client_params.go` 的 `clientParams`（按协议：键、中文名、说明、取值范围，取值抄 mihomo 文档）。`withClientParams` 补进 schema（允许的键、枚举、类型、说明），`clientParamFields` 补进表单（全部高级参数）；`validateForm` 用 `takeClientParams` 先剥出来单独校验（别的协议的 `client_*` 键报错），再交严格解码的内核校验器；`buildNodeConfigDoc` 调 `StripClientParams`，不下发到节点。
+- 现有：hysteria2 `client_bbr_profile`；tuic `client_udp_relay_mode`、`client_reduce_rtt`；anytls `client_idle_session_check_interval`、`client_idle_session_timeout`、`client_min_idle_session`；mieru `client_multiplexing`、`client_handshake_mode`。渲染侧对应表在 `subscription/render/clash_client_params.go`（只输出填了的，非 Premium），键名两边一一对应；加参数两处一起改，再 `-update` 重导前端假后端。

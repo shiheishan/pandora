@@ -250,7 +250,7 @@ func stableSchemas() []Schema {
 		},
 	}
 	for i := range out {
-		out[i] = withDNSChallenge(out[i])
+		out[i] = withClientParams(withDNSChallenge(out[i]))
 	}
 	sort.Slice(out, func(a, b int) bool { return out[a].NodeType < out[b].NodeType })
 	return out

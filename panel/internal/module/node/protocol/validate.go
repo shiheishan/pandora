@@ -54,6 +54,10 @@ func validateForm(nodeType string, port int, raw json.RawMessage) (int, map[stri
 	hintFields := takeClientTLSHints(canonical, kernelShape)
 	// 证书验证方式与 DNS 凭据（cert_challenge / dns_provider / dns_env）同理：只给节点端证书管理用。
 	challengeFields, _ := takeCertChallenge(canonical, kernelShape)
+	// 客户端专属参数（client_*）同理，只给订阅渲染用。
+	for key, msg := range takeClientParams(canonical, kernelShape) {
+		challengeFields[key] = msg
+	}
 	kernelRaw, err := json.Marshal(kernelShape)
 	if err != nil {
 		return 0, map[string]string{"protocol_config": "协议配置无法序列化"}

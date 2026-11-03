@@ -263,6 +263,9 @@ func nodeToClash(n Node, uuid string, premium bool) (map[string]any, string) {
 			p["ech-opts"] = clashECHOpts(n.ECHConfigList)
 		}
 	}
+	if !premium {
+		setClashClientParams(p, n.Type, n.Config)
+	}
 	return p, ""
 }
 
