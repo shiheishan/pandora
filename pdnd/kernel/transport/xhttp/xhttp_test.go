@@ -1,4 +1,4 @@
-package kernel
+package xhttp
 
 import (
 	"context"
@@ -23,14 +23,14 @@ import (
 )
 
 func TestParseXHTTPConfigAndRequestMeta(t *testing.T) {
-	c, err := ParseXHTTPConfig(map[string]any{
+	c, err := ParseConfig(map[string]any{
 		"path": "/xhttp", "mode": "stream-one", "host": "edge.example",
 		"headers":           map[string]any{"X-Pandora": "native"},
 		"session_placement": "query", "seq_placement": "path", "session_key": "sid",
 		"sc_max_each_post_bytes": map[string]any{"from": float64(1024), "to": float64(2048)},
 	})
 	if err != nil {
-		t.Fatalf("ParseXHTTPConfig: %v", err)
+		t.Fatalf("ParseConfig: %v", err)
 	}
 	req, err := http.NewRequest(http.MethodPost, "https://edge.example/", nil)
 	if err != nil {
@@ -54,14 +54,14 @@ func TestParseXHTTPRejectsUnsafeConfig(t *testing.T) {
 		{"headers": map[string]any{"X-Bad": "a\nb"}},
 		{"sc_max_each_post_bytes": map[string]any{"from": float64(5), "to": float64(4)}},
 	} {
-		if _, err := ParseXHTTPConfig(raw); err == nil {
+		if _, err := ParseConfig(raw); err == nil {
 			t.Fatalf("unsafe config accepted: %#v", raw)
 		}
 	}
 }
 
 func TestXHTTPPacketDownlinkAllowsMissingSequenceWithQuerySession(t *testing.T) {
-	c, err := ParseXHTTPConfig(map[string]any{
+	c, err := ParseConfig(map[string]any{
 		"path": "/xhttp", "mode": "stream-down", "session_placement": "query", "session_key": "sid",
 	})
 	if err != nil {
@@ -75,17 +75,17 @@ func TestXHTTPPacketDownlinkAllowsMissingSequenceWithQuerySession(t *testing.T) 
 }
 
 func TestXHTTPPacketQueueOrdersRetriesAndResume(t *testing.T) {
-	queue, err := NewXHTTPPacketQueue(3)
+	queue, err := NewPacketQueue(3)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := queue.Push(XHTTPPacket{Seq: 1, Payload: []byte("one")}); err != nil {
+	if err := queue.Push(Packet{Seq: 1, Payload: []byte("one")}); err != nil {
 		t.Fatal(err)
 	}
-	if err := queue.Push(XHTTPPacket{Seq: 0, Payload: []byte("zero")}); err != nil {
+	if err := queue.Push(Packet{Seq: 0, Payload: []byte("zero")}); err != nil {
 		t.Fatal(err)
 	}
-	if err := queue.Push(XHTTPPacket{Seq: 1, Payload: []byte("one")}); err != nil {
+	if err := queue.Push(Packet{Seq: 1, Payload: []byte("one")}); err != nil {
 		t.Fatal(err)
 	}
 	packet, err := queue.Read(context.Background())
@@ -105,7 +105,7 @@ func TestXHTTPPacketQueueOrdersRetriesAndResume(t *testing.T) {
 }
 
 func TestXHTTPPacketBrokerReconnectAndGC(t *testing.T) {
-	broker, err := NewXHTTPPacketBroker(4, time.Minute)
+	broker, err := NewPacketBroker(4, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestXHTTPPacketBrokerReconnectAndGC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := first.Push(XHTTPPacket{Seq: 0, Payload: []byte("persisted")}); err != nil {
+	if err := first.Push(Packet{Seq: 0, Payload: []byte("persisted")}); err != nil {
 		t.Fatal(err)
 	}
 	reconnected, err := broker.Open("session-a")
@@ -135,14 +135,14 @@ func TestXHTTPPacketBrokerReconnectAndGC(t *testing.T) {
 }
 
 func TestXHTTPServerH1Session(t *testing.T) {
-	c, err := ParseXHTTPConfig(map[string]any{
+	c, err := ParseConfig(map[string]any{
 		"path": "/xhttp", "session_placement": "query", "seq_placement": "path", "session_key": "sid",
 		"headers": map[string]any{"X-Pandora": "native"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := XHTTPServer{Config: c, Handler: func(_ context.Context, session XHTTPSession) error {
+	server := Server{Config: c, Handler: func(_ context.Context, session Session) error {
 		payload := session.Payload
 		if payload == nil {
 			var err error
@@ -164,11 +164,11 @@ func TestXHTTPServerH1Session(t *testing.T) {
 }
 
 func TestXHTTPServerStreamOneBasePath(t *testing.T) {
-	c, err := ParseXHTTPConfig(map[string]any{"path": "/xhttp", "mode": "stream-one"})
+	c, err := ParseConfig(map[string]any{"path": "/xhttp", "mode": "stream-one"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := XHTTPServer{Config: c, Handler: func(_ context.Context, session XHTTPSession) error {
+	server := Server{Config: c, Handler: func(_ context.Context, session Session) error {
 		if session.ID != "" || session.Seq != "" {
 			t.Fatalf("stream-one metadata=%q,%q", session.ID, session.Seq)
 		}
@@ -190,12 +190,12 @@ func TestXHTTPServerStreamOneBasePath(t *testing.T) {
 }
 
 func TestXHTTPServerRejectsOversizedBody(t *testing.T) {
-	c, err := ParseXHTTPConfig(map[string]any{"path": "/xhttp", "sc_max_each_post_bytes": map[string]any{"from": float64(1), "to": float64(4)}})
+	c, err := ParseConfig(map[string]any{"path": "/xhttp", "sc_max_each_post_bytes": map[string]any{"from": float64(1), "to": float64(4)}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	called := false
-	server := XHTTPServer{Config: c, Handler: func(context.Context, XHTTPSession) error {
+	server := Server{Config: c, Handler: func(context.Context, Session) error {
 		called = true
 		return nil
 	}}
@@ -208,7 +208,7 @@ func TestXHTTPServerRejectsOversizedBody(t *testing.T) {
 }
 
 func TestXHTTPServerH2CSession(t *testing.T) {
-	c, err := ParseXHTTPConfig(map[string]any{"path": "/xhttp"})
+	c, err := ParseConfig(map[string]any{"path": "/xhttp"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func TestXHTTPServerH2CSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := XHTTPServer{Config: c, Handler: func(_ context.Context, session XHTTPSession) error {
+	server := Server{Config: c, Handler: func(_ context.Context, session Session) error {
 		payload := session.Payload
 		if payload == nil {
 			var err error
@@ -227,7 +227,7 @@ func TestXHTTPServerH2CSession(t *testing.T) {
 		_, err := session.Writer.Write(payload)
 		return err
 	}}
-	httpServer, err := server.Serve(listener)
+	httpServer, err := serveXHTTP(server, listener)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +251,7 @@ func TestXHTTPServerH2CSession(t *testing.T) {
 }
 
 func TestXHTTPServerH3Session(t *testing.T) {
-	c, err := ParseXHTTPConfig(map[string]any{"path": "/xhttp"})
+	c, err := ParseConfig(map[string]any{"path": "/xhttp"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestXHTTPServerH3Session(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer packet.Close()
-	server := XHTTPServer{Config: c, Handler: func(_ context.Context, session XHTTPSession) error {
+	server := Server{Config: c, Handler: func(_ context.Context, session Session) error {
 		payload := session.Payload
 		if payload == nil {
 			var err error

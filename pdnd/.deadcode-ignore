@@ -5,3 +5,7 @@
 # 本仓库没用到的上游函数不删
 ^internal/(reality|realityquic)/
 ^internal/nativewire/(shadowtls|anytls|hysteria2|tuic)/
+
+# xhttp 会话中转的账目快照：只有 kernel 包里的跨包集成测试（内存封顶、会话回收）读它，
+# 生产代码不用；这些断言需要真协议入站当 harness，没法搬进 xhttp 包
+^kernel/transport/xhttp/budget.go:[0-9]+:[0-9]+: unreachable func: .*Stats$

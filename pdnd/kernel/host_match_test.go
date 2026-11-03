@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"github.com/aegispanel/nodeagent/kernel/transport/xhttp"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -26,8 +27,8 @@ func TestHTTPUpgradeAcceptsHostWithPort(t *testing.T) {
 }
 
 func TestXHTTPServerAcceptsHostWithPort(t *testing.T) {
-	server := XHTTPServer{Config: XHTTPConfig{Host: "node.example.com", UplinkHTTPMethod: http.MethodPost},
-		Handler: func(context.Context, XHTTPSession) error { return nil }}
+	server := xhttp.Server{Config: xhttp.Config{Host: "node.example.com", UplinkHTTPMethod: http.MethodPost},
+		Handler: func(context.Context, xhttp.Session) error { return nil }}
 	for _, c := range []struct {
 		host     string
 		rejected bool

@@ -1,4 +1,4 @@
-package kernel
+package xhttp
 
 import (
 	"context"
@@ -7,17 +7,17 @@ import (
 	"time"
 )
 
-// XHTTPPacket is one ordered uplink/downlink unit. Sequence numbers are
+// Packet is one ordered uplink/downlink unit. Sequence numbers are
 // monotonic per XHTTP session and start at zero, matching the wire clients.
-type XHTTPPacket struct {
+type Packet struct {
 	Seq     uint64
 	Payload []byte
 }
 
-// XHTTPPacketQueue is the bounded scheduling primitive used by packet-up and
+// PacketQueue is the bounded scheduling primitive used by packet-up and
 // reconnecting XHTTP sessions. Push is idempotent for a retransmitted
 // sequence, while Read returns packets strictly in sequence order.
-type XHTTPPacketQueue struct {
+type PacketQueue struct {
 	mu         sync.Mutex
 	next       uint64
 	pending    map[uint64][]byte
@@ -37,14 +37,14 @@ type XHTTPPacketQueue struct {
 	byteLimit int64
 }
 
-func NewXHTTPPacketQueue(maxPending int) (*XHTTPPacketQueue, error) {
+func NewPacketQueue(maxPending int) (*PacketQueue, error) {
 	if maxPending <= 0 {
 		return nil, fmt.Errorf("xhttp packet queue max_pending must be positive")
 	}
-	return &XHTTPPacketQueue{pending: make(map[uint64][]byte), maxPending: maxPending, notify: make(chan struct{})}, nil
+	return &PacketQueue{pending: make(map[uint64][]byte), maxPending: maxPending, notify: make(chan struct{})}, nil
 }
 
-func (q *XHTTPPacketQueue) Push(packet XHTTPPacket) error {
+func (q *PacketQueue) Push(packet Packet) error {
 	if q == nil {
 		return fmt.Errorf("xhttp packet queue is nil")
 	}
@@ -75,7 +75,7 @@ func (q *XHTTPPacketQueue) Push(packet XHTTPPacket) error {
 
 // chargeLocked 为一段待入队负载记账；会话未认证且超出单会话上限或入站共享预算
 // 时返回 false。
-func (q *XHTTPPacketQueue) chargeLocked(n int) bool {
+func (q *PacketQueue) chargeLocked(n int) bool {
 	if q.budget != nil {
 		if q.bytes+int64(n) > q.byteLimit || !q.budget.take(int64(n)) {
 			return false
@@ -86,14 +86,14 @@ func (q *XHTTPPacketQueue) chargeLocked(n int) bool {
 }
 
 // releaseLocked 归还已读出（或丢弃）的负载字节。
-func (q *XHTTPPacketQueue) releaseLocked(n int) {
+func (q *PacketQueue) releaseLocked(n int) {
 	q.bytes -= int64(n)
 	if q.budget != nil {
 		q.budget.give(int64(n))
 	}
 }
 
-func (q *XHTTPPacketQueue) storeLocked(packet XHTTPPacket) {
+func (q *PacketQueue) storeLocked(packet Packet) {
 	q.pending[packet.Seq] = append([]byte(nil), packet.Payload...)
 	if packet.Seq >= q.tail {
 		q.tail = packet.Seq + 1
@@ -102,14 +102,14 @@ func (q *XHTTPPacketQueue) storeLocked(packet XHTTPPacket) {
 }
 
 // useBudget 让这个队列的待读字节计入共享预算（会话建立、尚未认证时）。
-func (q *XHTTPPacketQueue) useBudget(budget *xhttpByteBudget, byteLimit int64) {
+func (q *PacketQueue) useBudget(budget *xhttpByteBudget, byteLimit int64) {
 	q.mu.Lock()
 	q.budget, q.byteLimit = budget, byteLimit
 	q.mu.Unlock()
 }
 
 // leaveBudget 在会话认证后调用：已记的字节还给共享预算，此后不再受未认证上限约束。
-func (q *XHTTPPacketQueue) leaveBudget() {
+func (q *PacketQueue) leaveBudget() {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.budget != nil {
@@ -120,7 +120,7 @@ func (q *XHTTPPacketQueue) leaveBudget() {
 }
 
 // discard 在会话结束、不会再有人读时丢掉全部待读负载并归还预算。
-func (q *XHTTPPacketQueue) discard() {
+func (q *PacketQueue) discard() {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for seq, payload := range q.pending {
@@ -136,13 +136,13 @@ func (q *XHTTPPacketQueue) discard() {
 //
 // 本端产生的流（下行、stream-up 的上行）必须靠它限速：Push 在满时直接报错，
 // 下载稍快于客户端取走的速度，连接就被「队列已满」打断。
-func (q *XHTTPPacketQueue) PushWait(ctx context.Context, packet XHTTPPacket) error {
+func (q *PacketQueue) PushWait(ctx context.Context, packet Packet) error {
 	return q.waitStore(ctx, packet.Payload, func() (uint64, bool) { return packet.Seq, true })
 }
 
 // AppendWait 把一段负载按下一个序号排进队列（stream-up 的流式上行没有线上序号），
 // 队列满时等待。序号在确定能入队的那一刻才分配：等待中被取消不会留下空洞。
-func (q *XHTTPPacketQueue) AppendWait(ctx context.Context, payload []byte) error {
+func (q *PacketQueue) AppendWait(ctx context.Context, payload []byte) error {
 	return q.waitStore(ctx, payload, func() (uint64, bool) {
 		seq := q.tail
 		if seq < q.next {
@@ -154,7 +154,7 @@ func (q *XHTTPPacketQueue) AppendWait(ctx context.Context, payload []byte) error
 
 // waitStore 等到有位置（且未认证会话的字节预算够）再入队。seqOf 在锁内调用；
 // fixed 为真表示序号来自线上（重复、过期的序号按 Push 的规则处理）。
-func (q *XHTTPPacketQueue) waitStore(ctx context.Context, payload []byte, seqOf func() (uint64, bool)) error {
+func (q *PacketQueue) waitStore(ctx context.Context, payload []byte, seqOf func() (uint64, bool)) error {
 	if q == nil {
 		return fmt.Errorf("xhttp packet queue is nil")
 	}
@@ -180,7 +180,7 @@ func (q *XHTTPPacketQueue) waitStore(ctx context.Context, payload []byte, seqOf 
 			}
 		}
 		if len(q.pending) < q.maxPending && q.chargeLocked(len(payload)) {
-			q.storeLocked(XHTTPPacket{Seq: seq, Payload: payload})
+			q.storeLocked(Packet{Seq: seq, Payload: payload})
 			q.mu.Unlock()
 			return nil
 		}
@@ -200,9 +200,9 @@ func (q *XHTTPPacketQueue) waitStore(ctx context.Context, payload []byte, seqOf 
 	}
 }
 
-func (q *XHTTPPacketQueue) Read(ctx context.Context) (XHTTPPacket, error) {
+func (q *PacketQueue) Read(ctx context.Context) (Packet, error) {
 	if q == nil {
-		return XHTTPPacket{}, fmt.Errorf("xhttp packet queue is nil")
+		return Packet{}, fmt.Errorf("xhttp packet queue is nil")
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -210,7 +210,7 @@ func (q *XHTTPPacketQueue) Read(ctx context.Context) (XHTTPPacket, error) {
 	for {
 		q.mu.Lock()
 		if payload, ok := q.pending[q.next]; ok {
-			packet := XHTTPPacket{Seq: q.next, Payload: append([]byte(nil), payload...)}
+			packet := Packet{Seq: q.next, Payload: append([]byte(nil), payload...)}
 			delete(q.pending, q.next)
 			q.next++
 			q.releaseLocked(len(payload))
@@ -223,13 +223,13 @@ func (q *XHTTPPacketQueue) Read(ctx context.Context) (XHTTPPacket, error) {
 		if q.closed {
 			err := q.closeErrOrDefault()
 			q.mu.Unlock()
-			return XHTTPPacket{}, err
+			return Packet{}, err
 		}
 		notify := q.notify
 		q.mu.Unlock()
 		select {
 		case <-ctx.Done():
-			return XHTTPPacket{}, ctx.Err()
+			return Packet{}, ctx.Err()
 		case <-notify:
 		}
 	}
@@ -238,7 +238,7 @@ func (q *XHTTPPacketQueue) Read(ctx context.Context) (XHTTPPacket, error) {
 // ResumeFrom drops packets below the acknowledged sequence and makes that
 // sequence the next packet to read. It is used when a reconnect carries an
 // explicit receive checkpoint.
-func (q *XHTTPPacketQueue) ResumeFrom(seq uint64) error {
+func (q *PacketQueue) ResumeFrom(seq uint64) error {
 	if q == nil {
 		return fmt.Errorf("xhttp packet queue is nil")
 	}
@@ -261,7 +261,7 @@ func (q *XHTTPPacketQueue) ResumeFrom(seq uint64) error {
 	return nil
 }
 
-func (q *XHTTPPacketQueue) Expected() uint64 {
+func (q *PacketQueue) Expected() uint64 {
 	if q == nil {
 		return 0
 	}
@@ -270,7 +270,7 @@ func (q *XHTTPPacketQueue) Expected() uint64 {
 	return q.next
 }
 
-func (q *XHTTPPacketQueue) Close(err error) error {
+func (q *PacketQueue) Close(err error) error {
 	if q == nil {
 		return nil
 	}
@@ -284,12 +284,12 @@ func (q *XHTTPPacketQueue) Close(err error) error {
 	return nil
 }
 
-func (q *XHTTPPacketQueue) signalLocked() {
+func (q *PacketQueue) signalLocked() {
 	close(q.notify)
 	q.notify = make(chan struct{})
 }
 
-func (q *XHTTPPacketQueue) closeErrOrDefault() error {
+func (q *PacketQueue) closeErrOrDefault() error {
 	if q.closeErr != nil {
 		return q.closeErr
 	}
@@ -297,41 +297,41 @@ func (q *XHTTPPacketQueue) closeErrOrDefault() error {
 }
 
 type xhttpPacketSession struct {
-	uplink   *XHTTPPacketQueue
-	downlink *XHTTPPacketQueue
+	uplink   *PacketQueue
+	downlink *PacketQueue
 	lastSeen time.Time
 	// unauth：会话还没通过协议层认证，计入 broker.unauth 与共享字节预算。
 	unauth bool
 }
 
-type XHTTPPacketDuplex struct {
-	Uplink   *XHTTPPacketQueue
-	Downlink *XHTTPPacketQueue
+type PacketDuplex struct {
+	Uplink   *PacketQueue
+	Downlink *PacketQueue
 }
 
-// XHTTPPacketBroker keeps packet queues alive across independent HTTP
+// PacketBroker keeps packet queues alive across independent HTTP
 // requests, allowing a client to reconnect without losing ordered state.
 // Endpoint parsing and VLESS tunnel wiring consume this broker in the next
 // transport slice; the broker itself is protocol-agnostic and bounded.
-type XHTTPPacketBroker struct {
+type PacketBroker struct {
 	mu          sync.Mutex
 	sessions    map[string]*xhttpPacketSession
 	maxPending  int
 	idleTimeout time.Duration
 	// limits 为零值时不设上限（单测直接构造的 broker）；入站用的 broker 经
-	// newXHTTPSessionBroker 设好，见 xhttp_budget.go。
+	// NewSessionBroker 设好，见 xhttp_budget.go。
 	limits xhttpSessionLimits
 	unauth int
 }
 
-func NewXHTTPPacketBroker(maxPending int, idleTimeout time.Duration) (*XHTTPPacketBroker, error) {
+func NewPacketBroker(maxPending int, idleTimeout time.Duration) (*PacketBroker, error) {
 	if maxPending <= 0 || idleTimeout <= 0 {
 		return nil, fmt.Errorf("xhttp packet broker limits must be positive")
 	}
-	return &XHTTPPacketBroker{sessions: make(map[string]*xhttpPacketSession), maxPending: maxPending, idleTimeout: idleTimeout}, nil
+	return &PacketBroker{sessions: make(map[string]*xhttpPacketSession), maxPending: maxPending, idleTimeout: idleTimeout}, nil
 }
 
-func (b *XHTTPPacketBroker) Open(id string) (*XHTTPPacketQueue, error) {
+func (b *PacketBroker) Open(id string) (*PacketQueue, error) {
 	duplex, err := b.OpenDuplex(id)
 	if err != nil {
 		return nil, err
@@ -339,7 +339,7 @@ func (b *XHTTPPacketBroker) Open(id string) (*XHTTPPacketQueue, error) {
 	return duplex.Uplink, nil
 }
 
-func (b *XHTTPPacketBroker) OpenDuplex(id string) (*XHTTPPacketDuplex, error) {
+func (b *PacketBroker) OpenDuplex(id string) (*PacketDuplex, error) {
 	if b == nil || id == "" {
 		return nil, fmt.Errorf("xhttp packet session id is required")
 	}
@@ -347,16 +347,16 @@ func (b *XHTTPPacketBroker) OpenDuplex(id string) (*XHTTPPacketDuplex, error) {
 	defer b.mu.Unlock()
 	if session := b.sessions[id]; session != nil {
 		session.lastSeen = time.Now()
-		return &XHTTPPacketDuplex{Uplink: session.uplink, Downlink: session.downlink}, nil
+		return &PacketDuplex{Uplink: session.uplink, Downlink: session.downlink}, nil
 	}
 	if err := b.limits.admit(len(b.sessions), b.unauth); err != nil {
 		return nil, err
 	}
-	uplink, err := NewXHTTPPacketQueue(b.maxPending)
+	uplink, err := NewPacketQueue(b.maxPending)
 	if err != nil {
 		return nil, err
 	}
-	downlink, err := NewXHTTPPacketQueue(b.maxPending)
+	downlink, err := NewPacketQueue(b.maxPending)
 	if err != nil {
 		return nil, err
 	}
@@ -367,10 +367,10 @@ func (b *XHTTPPacketBroker) OpenDuplex(id string) (*XHTTPPacketDuplex, error) {
 		b.unauth++
 	}
 	b.sessions[id] = session
-	return &XHTTPPacketDuplex{Uplink: uplink, Downlink: downlink}, nil
+	return &PacketDuplex{Uplink: uplink, Downlink: downlink}, nil
 }
 
-func (b *XHTTPPacketBroker) Touch(id string) error {
+func (b *PacketBroker) Touch(id string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if session := b.sessions[id]; session != nil {
@@ -382,7 +382,7 @@ func (b *XHTTPPacketBroker) Touch(id string) error {
 
 // Close 结束并删除会话：关队列，丢掉上行待读负载（读上行的是会话 worker，它已经
 // 退出），归还未认证预算。
-func (b *XHTTPPacketBroker) Close(id string, err error) error {
+func (b *PacketBroker) Close(id string, err error) error {
 	b.mu.Lock()
 	session := b.sessions[id]
 	delete(b.sessions, id)
@@ -400,15 +400,15 @@ func (b *XHTTPPacketBroker) Close(id string, err error) error {
 	return nil
 }
 
-func (b *XHTTPPacketBroker) GC(now time.Time) int {
+func (b *PacketBroker) GC(now time.Time) int {
 	if b == nil {
 		return 0
 	}
 	b.mu.Lock()
-	var expired []*XHTTPPacketDuplex
+	var expired []*PacketDuplex
 	for id, session := range b.sessions {
 		if now.Sub(session.lastSeen) >= b.idleTimeout {
-			expired = append(expired, &XHTTPPacketDuplex{Uplink: session.uplink, Downlink: session.downlink})
+			expired = append(expired, &PacketDuplex{Uplink: session.uplink, Downlink: session.downlink})
 			delete(b.sessions, id)
 			if session.unauth {
 				b.unauth--

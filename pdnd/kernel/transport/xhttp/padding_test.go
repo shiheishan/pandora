@@ -1,4 +1,4 @@
-package kernel
+package xhttp
 
 import (
 	"context"
@@ -17,21 +17,21 @@ import (
 //     只在请求体为空时带 Cache-Control: no-store；其余不设 Content-Type；
 //   - OPTIONS 预检回 200；host、path 对不上回不带填充的 404。
 
-func newPaddingTestServer(t *testing.T, raw map[string]any) XHTTPServer {
+func newPaddingTestServer(t *testing.T, raw map[string]any) Server {
 	t.Helper()
-	c, err := ParseXHTTPConfig(raw)
+	c, err := ParseConfig(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return XHTTPServer{Config: c, Handler: func(_ context.Context, session XHTTPSession) error {
-		if session.Kind == XHTTPRequestDuplex {
+	return Server{Config: c, Handler: func(_ context.Context, session Session) error {
+		if session.Kind == RequestDuplex {
 			_, _ = io.Copy(io.Discard, session.Body)
 		}
 		return nil
 	}}
 }
 
-func serveRecorded(server XHTTPServer, method, target string, body string, header http.Header) *httptest.ResponseRecorder {
+func serveRecorded(server Server, method, target string, body string, header http.Header) *httptest.ResponseRecorder {
 	var reader io.Reader
 	if body != "" {
 		reader = strings.NewReader(body)

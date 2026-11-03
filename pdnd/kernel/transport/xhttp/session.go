@@ -1,10 +1,11 @@
-package kernel
+package xhttp
 
 import (
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"sync"
@@ -14,9 +15,9 @@ import (
 // xhttpStreamUpChunk 是 stream-up 上行流每次读入、排进上行队列的块大小。
 const xhttpStreamUpChunk = 16 << 10
 
-// xhttpUnattachedGrace：会话建起来后这么久还没接上下行 GET 就回收（Xray 同为 30 秒）。
+// UnattachedGrace：会话建起来后这么久还没接上下行 GET 就回收（Xray 同为 30 秒）。
 // 只送上行包、始终不来取下行的会话，否则会一直占着上游连接。
-var xhttpUnattachedGrace = 30 * time.Second
+var UnattachedGrace = 30 * time.Second
 
 // xhttpReconnectGrace：显式 packet-up / stream-down 节点的下行 GET 断开后，等客户端
 // 重连下行的时长（Pandora 的下行续接能力）。超时不来就回收会话。
@@ -24,20 +25,20 @@ const xhttpReconnectGrace = 30 * time.Second
 
 var errXHTTPSessionReaped = errors.New("xhttp 会话已回收：下行没有接上或已断开")
 
-// xhttpDownlinkGrace 是下行 GET 断开后保留会话的时长。auto / stream-up 照 Xray：
+// DownlinkGrace 是下行 GET 断开后保留会话的时长。auto / stream-up 照 Xray：
 // 下行 GET 结束即连接结束，立刻回收；显式 packet-up / stream-down 保留续接窗口。
-func xhttpDownlinkGrace(mode XHTTPMode) time.Duration {
+func DownlinkGrace(mode Mode) time.Duration {
 	switch mode {
-	case XHTTPPacketUp, XHTTPStreamDown:
+	case PacketUp, StreamDown:
 		return xhttpReconnectGrace
 	}
 	return 0
 }
 
-// xhttpSession 是跨多个 HTTP 请求的一条 XHTTP 连接（packet-up / stream-up 共用），
+// SessionConn 是跨多个 HTTP 请求的一条 XHTTP 连接（packet-up / stream-up 共用），
 // vless / vmess 共用。
-type xhttpSession struct {
-	duplex *XHTTPPacketDuplex
+type SessionConn struct {
+	duplex *PacketDuplex
 	once   sync.Once
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -48,32 +49,32 @@ type xhttpSession struct {
 	// uplink 是这个会话已认定的上行形态（0 未定、packet-up、stream-up）：一个会话
 	// 只许一种上行，stream-up 只许一条。否则知道会话 id 的第三方能往别人的上行
 	// 里插数据（审查 X5；Xray 对第二条 stream-up 回 409）。
-	uplink XHTTPRequestKind
+	uplink RequestKind
 }
 
 // claimUplink 登记一次上行请求；与已认定的上行形态冲突时返回 errXHTTPConflict。
-func (s *xhttpSession) claimUplink(kind XHTTPRequestKind) error {
+func (s *SessionConn) claimUplink(kind RequestKind) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch {
 	case s.uplink == 0:
 		s.uplink = kind
 		return nil
-	case s.uplink == XHTTPRequestPacket && kind == XHTTPRequestPacket:
+	case s.uplink == RequestPacket && kind == RequestPacket:
 		return nil
 	default:
 		return errXHTTPConflict
 	}
 }
 
-func newXHTTPSession(duplex *XHTTPPacketDuplex, ctx context.Context, cancel context.CancelFunc) *xhttpSession {
-	s := &xhttpSession{duplex: duplex, ctx: ctx, cancel: cancel}
-	s.reap = time.AfterFunc(xhttpUnattachedGrace, s.reapIfDetached)
+func NewSessionConn(duplex *PacketDuplex, ctx context.Context, cancel context.CancelFunc) *SessionConn {
+	s := &SessionConn{duplex: duplex, ctx: ctx, cancel: cancel}
+	s.reap = time.AfterFunc(UnattachedGrace, s.reapIfDetached)
 	return s
 }
 
 // attachDownlink 登记一个正在服务的下行 GET，返回的函数在 GET 结束时调用。
-func (s *xhttpSession) attachDownlink(grace time.Duration) func() {
+func (s *SessionConn) attachDownlink(grace time.Duration) func() {
 	s.mu.Lock()
 	s.downlinks++
 	if s.reap != nil {
@@ -98,7 +99,7 @@ func (s *xhttpSession) attachDownlink(grace time.Duration) func() {
 	}
 }
 
-func (s *xhttpSession) reapIfDetached() {
+func (s *SessionConn) reapIfDetached() {
 	s.mu.Lock()
 	detached := s.downlinks == 0
 	s.mu.Unlock()
@@ -108,14 +109,14 @@ func (s *xhttpSession) reapIfDetached() {
 }
 
 // shutdown 结束会话：取消会话 worker，并关掉上下行队列唤醒所有等待方。
-func (s *xhttpSession) shutdown() {
+func (s *SessionConn) shutdown() {
 	s.cancel()
 	_ = s.duplex.Uplink.Close(errXHTTPSessionReaped)
 	_ = s.duplex.Downlink.Close(errXHTTPSessionReaped)
 }
 
-// stopReaper 在会话正常结束时停掉回收定时器。
-func (s *xhttpSession) stopReaper() {
+// StopReaper 在会话正常结束时停掉回收定时器。
+func (s *SessionConn) StopReaper() {
 	s.mu.Lock()
 	if s.reap != nil {
 		s.reap.Stop()
@@ -124,7 +125,7 @@ func (s *xhttpSession) stopReaper() {
 	s.mu.Unlock()
 }
 
-// serveXHTTPSessionRequest 处理会话型 XHTTP 请求，vless / vmess 共用：
+// ServeSessionRequest 处理会话型 XHTTP 请求，vless / vmess 共用：
 //
 //   - 下行 GET：把会话下行队列里的数据按序写回响应体；
 //   - packet-up 上行包：整包读完按线上序号排进上行队列；
@@ -132,9 +133,9 @@ func (s *xhttpSession) stopReaper() {
 //     上行半关闭。
 //
 // open 取（必要时创建并启动）该会话；grace 是下行 GET 断开后保留会话的时长。
-func serveXHTTPSessionRequest(ctx context.Context, session XHTTPSession, grace time.Duration, open func() (*xhttpSession, error)) error {
+func ServeSessionRequest(ctx context.Context, session Session, grace time.Duration, open func() (*SessionConn, error)) error {
 	switch session.Kind {
-	case XHTTPRequestDownlink:
+	case RequestDownlink:
 		xs, err := open()
 		if err != nil {
 			return err
@@ -155,12 +156,12 @@ func serveXHTTPSessionRequest(ctx context.Context, session XHTTPSession, grace t
 				flusher.Flush()
 			}
 		}
-	case XHTTPRequestStreamUp:
+	case RequestStreamUp:
 		xs, err := open()
 		if err != nil {
 			return err
 		}
-		if err := xs.claimUplink(XHTTPRequestStreamUp); err != nil {
+		if err := xs.claimUplink(RequestStreamUp); err != nil {
 			return err
 		}
 		// 认下这条上行之后才回 200，第二条拿到的是 409。
@@ -172,7 +173,7 @@ func serveXHTTPSessionRequest(ctx context.Context, session XHTTPSession, grace t
 			return nil
 		}
 		return err
-	case XHTTPRequestPacket:
+	case RequestPacket:
 		if session.Seq == "" {
 			return fmt.Errorf("xhttp packet uplink sequence is required")
 		}
@@ -190,10 +191,10 @@ func serveXHTTPSessionRequest(ctx context.Context, session XHTTPSession, grace t
 		if err != nil {
 			return err
 		}
-		if err := xs.claimUplink(XHTTPRequestPacket); err != nil {
+		if err := xs.claimUplink(RequestPacket); err != nil {
 			return err
 		}
-		return xs.duplex.Uplink.Push(XHTTPPacket{Seq: seq, Payload: payload})
+		return xs.duplex.Uplink.Push(Packet{Seq: seq, Payload: payload})
 	default:
 		return fmt.Errorf("xhttp 请求类型 %d 不是会话请求", session.Kind)
 	}
@@ -202,7 +203,7 @@ func serveXHTTPSessionRequest(ctx context.Context, session XHTTPSession, grace t
 // pumpXHTTPStreamUp 把 stream-up 的请求体按块排进上行队列，直到请求体读完
 // （上行半关闭，返回 io.EOF）或出错。无论哪种结束都关上行：中途失败（请求被
 // 取消、AppendWait 等位置时被打断）若不关，会话的读端会永远等下一块。
-func pumpXHTTPStreamUp(ctx context.Context, body io.Reader, uplink *XHTTPPacketQueue) error {
+func pumpXHTTPStreamUp(ctx context.Context, body io.Reader, uplink *PacketQueue) error {
 	buf := make([]byte, xhttpStreamUpChunk)
 	for {
 		n, readErr := body.Read(buf)
@@ -218,4 +219,14 @@ func pumpXHTTPStreamUp(ctx context.Context, body io.Reader, uplink *XHTTPPacketQ
 			return readErr
 		}
 	}
+}
+
+// Once 只执行一次 fn：同一会话的第一条请求负责起协议处理 goroutine。
+func (s *SessionConn) Once(fn func()) { s.once.Do(fn) }
+
+// Abort 取消会话并关掉上下行队列（适配器关闭时用）。
+func (s *SessionConn) Abort() {
+	s.cancel()
+	_ = s.duplex.Uplink.Close(net.ErrClosed)
+	_ = s.duplex.Downlink.Close(net.ErrClosed)
 }

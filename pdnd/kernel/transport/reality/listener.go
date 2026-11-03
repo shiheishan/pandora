@@ -1,4 +1,4 @@
-package kernel
+package reality
 
 import (
 	"context"
@@ -8,21 +8,22 @@ import (
 	"sync"
 	"time"
 
-	reality "github.com/aegispanel/nodeagent/internal/reality"
+	ireality "github.com/aegispanel/nodeagent/internal/reality"
 )
 
-// RealityDialContext is intentionally explicit. REALITY needs a fallback
+// DialContext is intentionally explicit. REALITY needs a fallback
 // destination to produce a browser-compatible server flight; the native
 // listener owns the authenticated handoff after the handshake completes.
-type RealityDialContext func(context.Context, string, string) (net.Conn, error)
+type DialContext func(context.Context, string, string) (net.Conn, error)
 
-// RealityListener owns the socket, handshake worker and authenticated
+// Listener owns the socket, handshake worker and authenticated
 // connection queue. Clients rejected before authentication are relayed to
 // the configured dest (upstream REALITY fallback) by the handoff worker and
 // never reach a protocol adapter.
-type RealityListener struct {
+type Listener struct {
+	host    Host
 	inner   net.Listener
-	config  *reality.Config
+	config  *ireality.Config
 	conns   chan net.Conn
 	done    chan struct{}
 	workers sync.WaitGroup
@@ -45,7 +46,7 @@ type RealityListener struct {
 // 都没有，只能猜是 short-id 错了、SNI 错了还是公钥错了。
 //
 // 必须在 Serve/Accept 之前调用。
-func (l *RealityListener) SetHandshakeErrorHandler(fn func(net.Addr, error)) {
+func (l *Listener) SetHandshakeErrorHandler(fn func(net.Addr, error)) {
 	if l == nil {
 		return
 	}
@@ -54,7 +55,7 @@ func (l *RealityListener) SetHandshakeErrorHandler(fn func(net.Addr, error)) {
 	l.mu.Unlock()
 }
 
-func (l *RealityListener) reportHandshakeError(remote net.Addr, err error) {
+func (l *Listener) reportHandshakeError(remote net.Addr, err error) {
 	l.mu.RLock()
 	fn := l.onHandshakeError
 	l.mu.RUnlock()
@@ -63,7 +64,7 @@ func (l *RealityListener) reportHandshakeError(remote net.Addr, err error) {
 	}
 }
 
-type RealitySession struct {
+type Session struct {
 	Conn          net.Conn
 	RemoteAddr    net.Addr
 	ClientVersion [3]byte
@@ -71,26 +72,26 @@ type RealitySession struct {
 	ShortID       [8]byte
 }
 
-type realitySessionContextKey struct{}
+type sessionContextKey struct{}
 
-func withRealitySession(ctx context.Context, session RealitySession) context.Context {
-	return context.WithValue(ctx, realitySessionContextKey{}, session)
+func WithSession(ctx context.Context, session Session) context.Context {
+	return context.WithValue(ctx, sessionContextKey{}, session)
 }
 
-func RealitySessionFromContext(ctx context.Context) (RealitySession, bool) {
+func SessionFromContext(ctx context.Context) (Session, bool) {
 	if ctx == nil {
-		return RealitySession{}, false
+		return Session{}, false
 	}
-	session, ok := ctx.Value(realitySessionContextKey{}).(RealitySession)
+	session, ok := ctx.Value(sessionContextKey{}).(Session)
 	return session, ok && session.Conn != nil
 }
 
-func InspectRealityConn(conn net.Conn) (RealitySession, bool) {
-	realityConn, ok := conn.(*reality.Conn)
+func Inspect(conn net.Conn) (Session, bool) {
+	realityConn, ok := conn.(*ireality.Conn)
 	if !ok || realityConn == nil {
-		return RealitySession{}, false
+		return Session{}, false
 	}
-	return RealitySession{
+	return Session{
 		Conn:          conn,
 		RemoteAddr:    conn.RemoteAddr(),
 		ClientVersion: realityConn.ClientVer,
@@ -99,7 +100,7 @@ func InspectRealityConn(conn net.Conn) (RealitySession, bool) {
 	}, true
 }
 
-func (l *RealityListener) Serve(ctx context.Context, handler func(context.Context, RealitySession) error) error {
+func (l *Listener) Serve(ctx context.Context, handler func(context.Context, Session) error) error {
 	if ctx == nil {
 		return fmt.Errorf("reality serve context 不能为空")
 	}
@@ -123,44 +124,63 @@ func (l *RealityListener) Serve(ctx context.Context, handler func(context.Contex
 			}
 			return err
 		}
-		session, ok := InspectRealityConn(conn)
+		session, ok := Inspect(conn)
 		if !ok {
 			_ = conn.Close()
 			continue
 		}
 		go func() {
 			defer conn.Close()
-			_ = handler(withRealitySession(ctx, session), session)
+			_ = handler(WithSession(ctx, session), session)
 		}()
 	}
 }
 
-func ListenReality(network, address string, spec RealityServerConfig, dial RealityDialContext) (*RealityListener, error) {
+func Listen(network, address string, spec ServerConfig, dial DialContext, host Host) (*Listener, error) {
+	if host == nil {
+		return nil, fmt.Errorf("reality 需要宿主 Host")
+	}
 	if network == "" {
 		return nil, fmt.Errorf("reality network 不能为空")
 	}
 	if address == "" {
 		return nil, fmt.Errorf("reality listen address 不能为空")
 	}
-	if err := validateRealityServerConfig(spec); err != nil {
+	if err := ValidateServerConfig(spec); err != nil {
 		return nil, err
 	}
 	inner, err := net.Listen(network, address)
 	if err != nil {
 		return nil, fmt.Errorf("reality 监听 %s/%s: %w", network, address, err)
 	}
+	listener, err := ListenOn(inner, network, spec, dial, host)
+	if err != nil {
+		_ = inner.Close()
+		return nil, err
+	}
+	return listener, nil
+}
+
+// ListenOn 在已有的底层监听器上起 REALITY 监听器（Listen 的后半；底层监听器的所有权交给返回值）。
+func ListenOn(inner net.Listener, network string, spec ServerConfig, dial DialContext, host Host) (*Listener, error) {
+	if host == nil {
+		return nil, fmt.Errorf("reality 需要宿主 Host")
+	}
+	if err := ValidateServerConfig(spec); err != nil {
+		return nil, err
+	}
 	if dial == nil {
 		// dest 拨不通时别让握手 worker 挂在系统级 TCP 超时上。
-		dialer := &net.Dialer{Timeout: inboundHandshakeTimeout}
+		dialer := &net.Dialer{Timeout: host.HandshakeTimeout()}
 		dial = dialer.DialContext
 	}
-	config := &reality.Config{
+	config := &ireality.Config{
 		DialContext: dial,
 		Type:        network,
 		Dest:        spec.Dest,
-		ServerNames: cloneRealityNames(spec.ServerNames),
+		ServerNames: CloneNames(spec.ServerNames),
 		PrivateKey:  append([]byte(nil), spec.PrivateKey...),
-		ShortIds:    cloneRealityShortIDs(spec.ShortIDs),
+		ShortIds:    CloneShortIDs(spec.ShortIDs),
 		MaxTimeDiff: spec.MaxTimeDiff,
 		Xver:        spec.Xver,
 	}
@@ -169,8 +189,8 @@ func ListenReality(network, address string, spec RealityServerConfig, dial Reali
 	// 假定 payload 只有一字节，真票据经它一改就成了非法握手消息，对端
 	// 直接回 unexpected_message。
 	config.SessionTicketsDisabled = true
-	config.OnClientHello = observeRealityHello
-	listener := &RealityListener{inner: inner, config: config, conns: make(chan net.Conn), done: make(chan struct{})}
+	config.OnClientHello = host.ObserveClientHello
+	listener := &Listener{host: host, inner: inner, config: config, conns: make(chan net.Conn), done: make(chan struct{})}
 	go listener.acceptHandoff()
 	return listener, nil
 }
@@ -179,9 +199,9 @@ func ListenReality(network, address string, spec RealityServerConfig, dial Reali
 // 出错（包括 EMFILE 这种过一会儿就好的）都会关掉 conns，整个入站永久停止
 // 接客直到重启；现在走 runAcceptLoop 的退避，只有 Close 或底层监听器已关
 // 才退出。
-func (l *RealityListener) acceptHandoff() {
+func (l *Listener) acceptHandoff() {
 	var lastErr error
-	runAcceptLoop(l.done, func() (net.Conn, error) {
+	l.host.RunAcceptLoop(l.done, func() (net.Conn, error) {
 		raw, err := l.inner.Accept()
 		lastErr = err
 		return raw, err
@@ -196,10 +216,10 @@ func (l *RealityListener) acceptHandoff() {
 }
 
 // startHandshake 登记原始连接并起握手 worker，立刻返回。
-func (l *RealityListener) startHandshake(raw net.Conn) {
+func (l *Listener) startHandshake(raw net.Conn) {
 	// 握手并发按来源限：超限的连接直接关，不登记、不起 worker。
-	var hsSlot guardSlot
-	if !defaultSourceGuard.acquireHandshake(raw.RemoteAddr(), &hsSlot) {
+	hsRelease, ok := l.host.AcquireHandshake(raw.RemoteAddr())
+	if !ok {
 		_ = raw.Close()
 		return
 	}
@@ -207,7 +227,7 @@ func (l *RealityListener) startHandshake(raw net.Conn) {
 	select {
 	case <-l.done:
 		l.mu.Unlock()
-		hsSlot.release()
+		hsRelease()
 		_ = raw.Close()
 		return
 	default:
@@ -220,17 +240,16 @@ func (l *RealityListener) startHandshake(raw net.Conn) {
 	l.mu.Unlock()
 	go func(raw net.Conn) {
 		defer l.workers.Done()
-		defer hsSlot.release()
+		defer hsRelease()
 		// L3 来源在握手前被固定延迟；延迟期间连接已登记在 handshaking 里，Close 照样关得到。
-		var tpSlot guardSlot
-		if d := defaultSourceGuard.tarpit(raw.RemoteAddr(), &tpSlot); d > 0 {
+		if d, tpRelease := l.host.Tarpit(raw.RemoteAddr()); d > 0 {
 			timer := time.NewTimer(d)
 			select {
 			case <-timer.C:
 			case <-l.done:
 				timer.Stop()
 			}
-			tpSlot.release()
+			tpRelease()
 		}
 		defer func() {
 			l.mu.Lock()
@@ -241,7 +260,7 @@ func (l *RealityListener) startHandshake(raw net.Conn) {
 		// deadline is cleared only after the authenticated handoff succeeds.
 		_ = raw.SetDeadline(time.Now().Add(15 * time.Second))
 		remote := raw.RemoteAddr()
-		conn, err := reality.ServerHandoff(context.Background(), raw, l.config)
+		conn, err := ireality.ServerHandoff(context.Background(), raw, l.config)
 		if err != nil {
 			// 原来这里是光秃秃一个 return：错误丢掉，raw 也不关。
 			// 前者让「客户端连不上」变成无从查起，后者在被扫描时
@@ -255,21 +274,14 @@ func (l *RealityListener) startHandshake(raw net.Conn) {
 				l.reportHandshakeError(remote, err)
 			}
 			// 转发 dest 可能长达数分钟，握手名额此刻就还。
-			hsSlot.release()
+			hsRelease()
 			// 认证判定之前被拒（探测、错 SNI、明文 HTTP、错公钥）：与上游
 			// XTLS/REALITY 一样把连接整个转给 dest，探测方看到的就是 dest
 			// 本身。raw 仍登记在 handshaking 里，Close 照样关得到。
-			var rejected *reality.RejectedError
+			var rejected *ireality.RejectedError
 			if errors.As(err, &rejected) && rejected.Target != nil {
 				if !closing {
-					var fbSlot guardSlot
-					if defaultSourceGuard.acquireFallback(remote, &fbSlot) {
-						if acquireProbeFallbackSlot() {
-							relayProbeFallback(raw, nil, rejected.Target)
-							releaseProbeFallbackSlot()
-						}
-						fbSlot.release()
-					}
+					l.host.Fallback(remote, raw, rejected.Target)
 				}
 				_ = rejected.Target.Close()
 			}
@@ -285,7 +297,7 @@ func (l *RealityListener) startHandshake(raw net.Conn) {
 	}(raw)
 }
 
-func validateRealityServerConfig(spec RealityServerConfig) error {
+func ValidateServerConfig(spec ServerConfig) error {
 	if spec.Dest == "" || len(spec.PrivateKey) != 32 || len(spec.ServerNames) == 0 || len(spec.ShortIDs) == 0 {
 		return fmt.Errorf("reality 服务端配置不完整")
 	}
@@ -295,7 +307,7 @@ func validateRealityServerConfig(spec RealityServerConfig) error {
 	return nil
 }
 
-func cloneRealityNames(src map[string]bool) map[string]bool {
+func CloneNames(src map[string]bool) map[string]bool {
 	dst := make(map[string]bool, len(src))
 	for name, enabled := range src {
 		dst[name] = enabled
@@ -303,7 +315,7 @@ func cloneRealityNames(src map[string]bool) map[string]bool {
 	return dst
 }
 
-func cloneRealityShortIDs(src map[[8]byte]bool) map[[8]byte]bool {
+func CloneShortIDs(src map[[8]byte]bool) map[[8]byte]bool {
 	dst := make(map[[8]byte]bool, len(src))
 	for id, enabled := range src {
 		dst[id] = enabled
@@ -311,7 +323,7 @@ func cloneRealityShortIDs(src map[[8]byte]bool) map[[8]byte]bool {
 	return dst
 }
 
-func (l *RealityListener) Accept() (net.Conn, error) {
+func (l *Listener) Accept() (net.Conn, error) {
 	if l == nil || l.inner == nil || l.conns == nil {
 		return nil, fmt.Errorf("reality listener 未初始化")
 	}
@@ -328,14 +340,14 @@ func (l *RealityListener) Accept() (net.Conn, error) {
 	return conn, nil
 }
 
-func (l *RealityListener) Addr() net.Addr {
+func (l *Listener) Addr() net.Addr {
 	if l == nil || l.inner == nil {
 		return nil
 	}
 	return l.inner.Addr()
 }
 
-func (l *RealityListener) Close() error {
+func (l *Listener) Close() error {
 	if l == nil {
 		return nil
 	}

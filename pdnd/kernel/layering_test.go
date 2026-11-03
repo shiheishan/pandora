@@ -25,7 +25,7 @@ var protocolFilePrefixes = []string{
 }
 
 var transportFilePrefixes = []string{
-	"xhttp", "reality",
+
 	"websocket_netconn", "httpupgrade_netconn", "native_transport_server",
 }
 
@@ -36,7 +36,7 @@ var allowedProtocolEdges = map[string]string{
 }
 
 // 装配根：把全部协议注册进注册表，天然引用所有协议。
-var assemblyFiles = map[string]bool{"adapter_registry.go": true, "http_serve.go": true}
+var assemblyFiles = map[string]bool{"adapter_registry.go": true, "http_serve.go": true, "transport_glue.go": true}
 
 func layerOf(file string) (layer, group string) {
 	name := strings.TrimSuffix(file, ".go")

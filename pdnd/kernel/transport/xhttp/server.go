@@ -1,4 +1,4 @@
-package kernel
+package xhttp
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/aegispanel/nodeagent/kernel/base"
+	"github.com/aegispanel/nodeagent/kernel/transport/reality"
 	"io"
 	"math/rand/v2"
 	"net"
@@ -18,28 +19,28 @@ import (
 	"github.com/apernet/quic-go/http3"
 )
 
-// XHTTPRequestKind 是一次 XHTTP 请求在会话里扮演的角色，由 XHTTPServer 按
+// RequestKind 是一次 XHTTP 请求在会话里扮演的角色，由 Server 按
 // 节点配置的 mode 与请求形状判定，适配器只按它分派，不再自己看 mode。
-type XHTTPRequestKind uint8
+type RequestKind uint8
 
 const (
-	// XHTTPRequestDuplex：stream-one，请求体是上行、响应体是下行，一个请求就是一条连接。
-	XHTTPRequestDuplex XHTTPRequestKind = iota
-	// XHTTPRequestDownlink：带会话、不带序号的 GET，承载该会话的下行（packet-up / stream-up 共用）。
-	XHTTPRequestDownlink
-	// XHTTPRequestPacket：带会话与序号的上行包（packet-up）。
-	XHTTPRequestPacket
-	// XHTTPRequestStreamUp：带会话、不带序号的上行流（stream-up），请求体持续送上行。
-	XHTTPRequestStreamUp
+	// RequestDuplex：stream-one，请求体是上行、响应体是下行，一个请求就是一条连接。
+	RequestDuplex RequestKind = iota
+	// RequestDownlink：带会话、不带序号的 GET，承载该会话的下行（packet-up / stream-up 共用）。
+	RequestDownlink
+	// RequestPacket：带会话与序号的上行包（packet-up）。
+	RequestPacket
+	// RequestStreamUp：带会话、不带序号的上行流（stream-up），请求体持续送上行。
+	RequestStreamUp
 )
 
-// XHTTPSession is the H1 session boundary. The handler owns protocol
+// Session is the H1 session boundary. The handler owns protocol
 // decoding and may stream from Body to Writer; no xray transport object is
 // involved.
-type XHTTPSession struct {
+type Session struct {
 	ID      string
 	Seq     string
-	Kind    XHTTPRequestKind
+	Kind    RequestKind
 	Request *http.Request
 	Body    io.ReadCloser
 	Writer  http.ResponseWriter
@@ -54,7 +55,7 @@ type xhttpDuplexConn struct {
 	writer http.ResponseWriter
 }
 
-func newXHTTPDuplexConn(ctx context.Context, body io.ReadCloser, writer http.ResponseWriter) net.Conn {
+func NewDuplexConn(ctx context.Context, body io.ReadCloser, writer http.ResponseWriter) net.Conn {
 	return &xhttpDuplexConn{ctx: ctx, body: body, writer: writer}
 }
 
@@ -92,19 +93,19 @@ type xhttpAddr string
 func (a xhttpAddr) Network() string { return "xhttp" }
 func (a xhttpAddr) String() string  { return string(a) }
 
-type XHTTPHandler func(context.Context, XHTTPSession) error
+type Handler func(context.Context, Session) error
 
-// XHTTPServer is an HTTP/1.1 native session endpoint. HTTP/2 and HTTP/3 use
+// Server is an HTTP/1.1 native session endpoint. HTTP/2 and HTTP/3 use
 // the same ServeHTTP contract once their listener/ALPN front ends are added;
 // they do not require a second protocol parser.
-type XHTTPServer struct {
-	Config  XHTTPConfig
-	Handler XHTTPHandler
+type Server struct {
+	Config  Config
+	Handler Handler
 }
 
 // ServeHTTP 只回状态码、不写错误文本：Go 的错误文本是现成的指纹（Xray 只回状态
 // 码，审查 X8）。
-func (s XHTTPServer) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
+func (s Server) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
 	if req == nil || req.URL == nil {
 		rw.WriteHeader(http.StatusBadRequest)
 		return
@@ -139,7 +140,7 @@ func (s XHTTPServer) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
 		}
 	}
 	var payload []byte
-	if kind == XHTTPRequestPacket {
+	if kind == RequestPacket {
 		// sc_max_each_post_bytes 只约束 packet-up 的单个上行包（与 Xray 一致）。
 		// stream-one / stream-up 的请求体是整条连接的上行，套上它会把超过 1MB 的
 		// 上传截断。
@@ -152,7 +153,7 @@ func (s XHTTPServer) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
 			return
 		}
 	}
-	if req.ProtoMajor == 1 && (kind == XHTTPRequestDuplex || kind == XHTTPRequestStreamUp) {
+	if req.ProtoMajor == 1 && (kind == RequestDuplex || kind == RequestStreamUp) {
 		// HTTP/1.1 上边读请求体边写响应：不开全双工的话，响应头一冲出去请求体
 		// 就读不动了（审查 X2）。
 		_ = http.NewResponseController(rw).EnableFullDuplex()
@@ -161,10 +162,10 @@ func (s XHTTPServer) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
 	setXHTTPKindHeaders(w.Header(), kind, req)
 	// 双工与下行先把响应头冲出去，客户端据此开始收下行；stream-up 等会话认下这条
 	// 上行再回（冲突时回 409）；上行包等包收下再回 200。
-	if kind == XHTTPRequestDuplex || kind == XHTTPRequestDownlink {
+	if kind == RequestDuplex || kind == RequestDownlink {
 		w.Flush()
 	}
-	if err := s.Handler(req.Context(), XHTTPSession{ID: sessionID, Seq: seq, Kind: kind, Request: req, Body: req.Body, Writer: w, Payload: payload}); err != nil && !w.wrote {
+	if err := s.Handler(req.Context(), Session{ID: sessionID, Seq: seq, Kind: kind, Request: req, Body: req.Body, Writer: w, Payload: payload}); err != nil && !w.wrote {
 		w.WriteHeader(xhttpErrorStatus(err))
 	}
 }
@@ -184,7 +185,7 @@ var xhttpPaddingSource = strings.Repeat("X", xhttpPaddingMax)
 // 请求侧的填充校验（Xray 对不合法的 x_padding 回 400）刻意不做：sing-box
 // 1.13 没有 XHTTP 客户端，无法确认三家现行客户端都会发合法填充，校验会让
 // 现有客户端连不上。
-func (c XHTTPConfig) writeXrayResponseHeaders(h http.Header, req *http.Request) {
+func (c Config) writeXrayResponseHeaders(h http.Header, req *http.Request) {
 	if origin := req.Header.Get("Origin"); origin != "" {
 		h.Set("Access-Control-Allow-Origin", origin)
 	} else {
@@ -215,16 +216,16 @@ func headerOr(value, fallback string) string {
 //   - packet-up：请求体为空（数据放在请求头或 Cookie）时只带 Cache-Control:
 //     no-store，没有请求体的方法默认会被缓存；
 //   - 其余不设 Content-Type，与 Xray 一样由 net/http 按正文决定。
-func setXHTTPKindHeaders(h http.Header, kind XHTTPRequestKind, req *http.Request) {
+func setXHTTPKindHeaders(h http.Header, kind RequestKind, req *http.Request) {
 	switch kind {
-	case XHTTPRequestDuplex, XHTTPRequestDownlink:
+	case RequestDuplex, RequestDownlink:
 		h.Set("X-Accel-Buffering", "no")
 		h.Set("Cache-Control", "no-store")
 		h.Set("Content-Type", "text/event-stream")
-	case XHTTPRequestStreamUp:
+	case RequestStreamUp:
 		h.Set("X-Accel-Buffering", "no")
 		h.Set("Cache-Control", "no-store")
-	case XHTTPRequestPacket:
+	case RequestPacket:
 		if req.ContentLength == 0 {
 			h.Set("Cache-Control", "no-store")
 		}
@@ -271,31 +272,10 @@ func (w *xhttpResponseWriter) Flush() {
 
 func (w *xhttpResponseWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
-// Serve starts the H1 server with the protocol's explicit header-size limit.
-// The caller owns the returned server and should call Shutdown/Close.
-func (s XHTTPServer) Serve(listener net.Listener) (*http.Server, error) {
-	if listener == nil {
-		return nil, fmt.Errorf("xhttp listener 不能为空")
-	}
-	if s.Handler == nil {
-		return nil, fmt.Errorf("xhttp handler 不能为空")
-	}
-	server := newInboundHTTPServer(s, s.Config.ServerMaxHeaderBytes)
-	server.Protocols = inboundH2Protocols()
-	server.ConnContext = func(ctx context.Context, conn net.Conn) context.Context {
-		if session, ok := InspectRealityConn(conn); ok {
-			return withRealitySession(ctx, session)
-		}
-		return ctx
-	}
-	go func() { _ = server.Serve(listener) }()
-	return server, nil
-}
-
 // ServeH3 starts the same Pandora-owned XHTTP handler on an HTTP/3/QUIC
 // packet listener. The caller owns the packet listener and the returned
 // server, and must provide a certificate-capable TLS configuration.
-func (s XHTTPServer) ServeH3(packet net.PacketConn, tlsConfig *tls.Config) (*http3.Server, error) {
+func (s Server) ServeH3(packet net.PacketConn, tlsConfig *tls.Config) (*http3.Server, error) {
 	if packet == nil {
 		return nil, fmt.Errorf("xhttp h3 packet listener 不能为空")
 	}
@@ -314,14 +294,14 @@ func (s XHTTPServer) ServeH3(packet net.PacketConn, tlsConfig *tls.Config) (*htt
 // REALITY QUIC handshake. The method is intentionally separate from ServeH3:
 // a standard TLS Config is not wire-equivalent to REALITY and must never be
 // silently substituted.
-func (s XHTTPServer) ServeH3Reality(packet net.PacketConn, spec RealityServerConfig, dial RealityDialContext) (*realityhttp3.Server, error) {
+func (s Server) ServeH3Reality(packet net.PacketConn, spec reality.ServerConfig, dial reality.DialContext) (*realityhttp3.Server, error) {
 	if packet == nil {
 		return nil, fmt.Errorf("xhttp reality h3 packet listener cannot be nil")
 	}
 	if s.Handler == nil {
 		return nil, fmt.Errorf("xhttp handler cannot be nil")
 	}
-	if err := validateRealityServerConfig(spec); err != nil {
+	if err := reality.ValidateServerConfig(spec); err != nil {
 		return nil, err
 	}
 	if dial == nil {
@@ -332,9 +312,9 @@ func (s XHTTPServer) ServeH3Reality(packet net.PacketConn, spec RealityServerCon
 		DialContext: dial,
 		Type:        "tcp",
 		Dest:        spec.Dest,
-		ServerNames: cloneRealityNames(spec.ServerNames),
+		ServerNames: reality.CloneNames(spec.ServerNames),
 		PrivateKey:  append([]byte(nil), spec.PrivateKey...),
-		ShortIds:    cloneRealityShortIDs(spec.ShortIDs),
+		ShortIds:    reality.CloneShortIDs(spec.ShortIDs),
 		MaxTimeDiff: spec.MaxTimeDiff,
 		Xver:        spec.Xver,
 	}

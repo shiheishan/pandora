@@ -1,4 +1,4 @@
-package kernel
+package xhttp
 
 import (
 	"encoding/base64"
@@ -12,35 +12,35 @@ import (
 	"strings"
 )
 
-// XHTTPMode is the wire scheduling mode. The values intentionally follow the
+// Mode is the wire scheduling mode. The values intentionally follow the
 // published XHTTP names while the session implementation remains Pandora
 // owned.
-type XHTTPMode string
+type Mode string
 
 const (
-	XHTTPAuto       XHTTPMode = "auto"
-	XHTTPPacketUp   XHTTPMode = "packet-up"
-	XHTTPStreamUp   XHTTPMode = "stream-up"
-	XHTTPStreamOne  XHTTPMode = "stream-one"
-	XHTTPStreamDown XHTTPMode = "stream-down"
+	Auto       Mode = "auto"
+	PacketUp   Mode = "packet-up"
+	StreamUp   Mode = "stream-up"
+	StreamOne  Mode = "stream-one"
+	StreamDown Mode = "stream-down"
 )
 
-type XHTTPRange struct {
+type Range struct {
 	From int
 	To   int
 }
 
-// XHTTPConfig is a typed, immutable-at-runtime representation of the XHTTP
+// Config is a typed, immutable-at-runtime representation of the XHTTP
 // surface. It contains no xray protobuf or transport object.
-type XHTTPConfig struct {
+type Config struct {
 	Host               string
 	Path               string
-	Mode               XHTTPMode
+	Mode               Mode
 	Headers            map[string]string
-	MaxPost            XHTTPRange
-	MinIntervalMS      XHTTPRange
+	MaxPost            Range
+	MinIntervalMS      Range
 	MaxBufferedPosts   int
-	StreamUpServerSecs XHTTPRange
+	StreamUpServerSecs Range
 
 	SessionPlacement     string
 	SessionKey           string
@@ -49,18 +49,18 @@ type XHTTPConfig struct {
 	UplinkHTTPMethod     string
 	UplinkDataPlacement  string
 	UplinkDataKey        string
-	UplinkChunkSize      XHTTPRange
+	UplinkChunkSize      Range
 	ServerMaxHeaderBytes int
 }
 
-func ParseXHTTPConfig(raw map[string]any) (XHTTPConfig, error) {
-	c := XHTTPConfig{
-		Mode:               XHTTPAuto,
+func ParseConfig(raw map[string]any) (Config, error) {
+	c := Config{
+		Mode:               Auto,
 		Headers:            make(map[string]string),
-		MaxPost:            XHTTPRange{From: 1_000_000, To: 1_000_000},
-		MinIntervalMS:      XHTTPRange{From: 30, To: 30},
+		MaxPost:            Range{From: 1_000_000, To: 1_000_000},
+		MinIntervalMS:      Range{From: 30, To: 30},
 		MaxBufferedPosts:   30,
-		StreamUpServerSecs: XHTTPRange{From: 20, To: 80},
+		StreamUpServerSecs: Range{From: 20, To: 80},
 		SessionPlacement:   "path", SessionKey: "session",
 		SeqPlacement: "path", SeqKey: "seq",
 		UplinkHTTPMethod: "POST", UplinkDataPlacement: "body", UplinkDataKey: "data",
@@ -71,34 +71,34 @@ func ParseXHTTPConfig(raw map[string]any) (XHTTPConfig, error) {
 	}
 	path, err := normalizeXHTTPPath(base.RawString(raw, "path"))
 	if err != nil {
-		return XHTTPConfig{}, err
+		return Config{}, err
 	}
 	c.Path = path
 	if mode := strings.ToLower(strings.TrimSpace(base.RawString(raw, "mode"))); mode != "" {
-		c.Mode = XHTTPMode(mode)
+		c.Mode = Mode(mode)
 	}
 	if !validXHTTPMode(c.Mode) {
-		return XHTTPConfig{}, fmt.Errorf("xhttp mode %q 不受支持", c.Mode)
+		return Config{}, fmt.Errorf("xhttp mode %q 不受支持", c.Mode)
 	}
 	if headers, err := parseXHTTPHeaders(base.RawValue(raw, "headers")); err != nil {
-		return XHTTPConfig{}, err
+		return Config{}, err
 	} else {
 		for key, value := range headers {
 			c.Headers[key] = value
 		}
 	}
 	if c.MaxPost, err = parseXHTTPRange(base.RawValue(raw, "sc_max_each_post_bytes"), c.MaxPost, 1, 64<<20); err != nil {
-		return XHTTPConfig{}, fmt.Errorf("xhttp sc_max_each_post_bytes: %w", err)
+		return Config{}, fmt.Errorf("xhttp sc_max_each_post_bytes: %w", err)
 	}
 	if c.MinIntervalMS, err = parseXHTTPRange(base.RawValue(raw, "sc_min_posts_interval_ms"), c.MinIntervalMS, 0, 24*60*60*1000); err != nil {
-		return XHTTPConfig{}, fmt.Errorf("xhttp sc_min_posts_interval_ms: %w", err)
+		return Config{}, fmt.Errorf("xhttp sc_min_posts_interval_ms: %w", err)
 	}
 	if c.StreamUpServerSecs, err = parseXHTTPRange(base.RawValue(raw, "sc_stream_up_server_secs"), c.StreamUpServerSecs, 0, 24*60*60); err != nil {
-		return XHTTPConfig{}, fmt.Errorf("xhttp sc_stream_up_server_secs: %w", err)
+		return Config{}, fmt.Errorf("xhttp sc_stream_up_server_secs: %w", err)
 	}
 	if v, ok := base.RawInt(base.RawValue(raw, "sc_max_buffered_posts")); ok {
 		if v < 0 || v > 10000 {
-			return XHTTPConfig{}, fmt.Errorf("xhttp sc_max_buffered_posts 超出范围")
+			return Config{}, fmt.Errorf("xhttp sc_max_buffered_posts 超出范围")
 		}
 		c.MaxBufferedPosts = v
 	}
@@ -115,32 +115,32 @@ func ParseXHTTPConfig(raw map[string]any) (XHTTPConfig, error) {
 		{"session_placement", c.SessionPlacement}, {"seq_placement", c.SeqPlacement}, {"uplink_data_placement", c.UplinkDataPlacement},
 	} {
 		if !validXHTTPPlacement(placement.value, placement.name == "uplink_data_placement") {
-			return XHTTPConfig{}, fmt.Errorf("xhttp %s=%q 无效", placement.name, placement.value)
+			return Config{}, fmt.Errorf("xhttp %s=%q 无效", placement.name, placement.value)
 		}
 	}
 	if method := base.RawString(raw, "uplink_http_method"); method != "" {
 		c.UplinkHTTPMethod = strings.ToUpper(method)
 	}
 	if c.UplinkHTTPMethod != http.MethodPost && c.UplinkHTTPMethod != http.MethodGet {
-		return XHTTPConfig{}, fmt.Errorf("xhttp uplink_http_method 仅支持 GET 或 POST")
+		return Config{}, fmt.Errorf("xhttp uplink_http_method 仅支持 GET 或 POST")
 	}
 	if c.UplinkHTTPMethod == http.MethodGet && c.UplinkDataPlacement == "body" {
 		// GET 没有请求体：上行数据只能放请求头或 Cookie（Xray 同样拒绝这种组合）。
-		return XHTTPConfig{}, fmt.Errorf("xhttp uplink_http_method=GET 需要 uplink_data_placement 为 header 或 cookie")
+		return Config{}, fmt.Errorf("xhttp uplink_http_method=GET 需要 uplink_data_placement 为 header 或 cookie")
 	}
-	if c.UplinkChunkSize, err = parseXHTTPRange(base.RawValue(raw, "uplink_chunk_size"), XHTTPRange{From: c.MaxPost.From, To: c.MaxPost.To}, 64, 64<<20); err != nil {
-		return XHTTPConfig{}, fmt.Errorf("xhttp uplink_chunk_size: %w", err)
+	if c.UplinkChunkSize, err = parseXHTTPRange(base.RawValue(raw, "uplink_chunk_size"), Range{From: c.MaxPost.From, To: c.MaxPost.To}, 64, 64<<20); err != nil {
+		return Config{}, fmt.Errorf("xhttp uplink_chunk_size: %w", err)
 	}
 	if v, ok := base.RawInt(base.RawValue(raw, "server_max_header_bytes")); ok {
 		if v < 1024 || v > 1<<20 {
-			return XHTTPConfig{}, fmt.Errorf("xhttp server_max_header_bytes 超出范围")
+			return Config{}, fmt.Errorf("xhttp server_max_header_bytes 超出范围")
 		}
 		c.ServerMaxHeaderBytes = v
 	}
 	return c, nil
 }
 
-func (c XHTTPConfig) RequestPath(sessionID, seq string) (string, error) {
+func (c Config) RequestPath(sessionID, seq string) (string, error) {
 	path := c.Path
 	if c.SessionPlacement == "path" {
 		if strings.TrimSpace(sessionID) == "" {
@@ -157,7 +157,7 @@ func (c XHTTPConfig) RequestPath(sessionID, seq string) (string, error) {
 	return path, nil
 }
 
-func (c XHTTPConfig) ApplyRequestMeta(req *http.Request, sessionID, seq string) error {
+func (c Config) ApplyRequestMeta(req *http.Request, sessionID, seq string) error {
 	if req == nil || req.URL == nil {
 		return fmt.Errorf("xhttp request 不能为空")
 	}
@@ -181,29 +181,29 @@ func (c XHTTPConfig) ApplyRequestMeta(req *http.Request, sessionID, seq string) 
 	return nil
 }
 
-func (c XHTTPConfig) ExtractRequestMeta(req *http.Request) (sessionID, seq string, err error) {
+func (c Config) ExtractRequestMeta(req *http.Request) (sessionID, seq string, err error) {
 	return c.extractRequestMeta(req, false)
 }
 
-func (c XHTTPConfig) extractRequestMeta(req *http.Request, allowMissingSeq bool) (sessionID, seq string, err error) {
+func (c Config) extractRequestMeta(req *http.Request, allowMissingSeq bool) (sessionID, seq string, err error) {
 	return c.extractRequestMetaOptions(req, false, allowMissingSeq)
 }
 
 // extractRequestMetaOptions handles packet metadata and stream-one clients.
 // Stream-one deliberately uses the base path and carries no path metadata.
 // basePath 是配置路径去掉查询串与末尾斜杠。
-func (c XHTTPConfig) basePath() string {
+func (c Config) basePath() string {
 	path, _, _ := strings.Cut(c.Path, "?")
 	return strings.TrimSuffix(path, "/")
 }
 
 // pathMatches 报告请求路径是否落在配置路径之下（等于它或以它加斜杠开头）。
-func (c XHTTPConfig) pathMatches(requestPath string) bool {
+func (c Config) pathMatches(requestPath string) bool {
 	path := c.basePath()
 	return path == "" || requestPath == path || strings.HasPrefix(requestPath, path+"/")
 }
 
-func (c XHTTPConfig) extractRequestMetaOptions(req *http.Request, allowMissingSession, allowMissingSeq bool) (sessionID, seq string, err error) {
+func (c Config) extractRequestMetaOptions(req *http.Request, allowMissingSession, allowMissingSeq bool) (sessionID, seq string, err error) {
 	if req == nil || req.URL == nil {
 		return "", "", fmt.Errorf("xhttp request 不能为空")
 	}
@@ -273,7 +273,7 @@ var (
 // splithttp 服务端）：body 读请求体；header 拼接 {key}-0、{key}-1… 请求头；cookie
 // 拼接 {key}_0、{key}_1… Cookie；auto 三者依次拼接。请求头与 Cookie 里是
 // base64url（无填充）。超过 sc_max_each_post_bytes 即拒。
-func (c XHTTPConfig) uplinkPayload(req *http.Request) ([]byte, error) {
+func (c Config) uplinkPayload(req *http.Request) ([]byte, error) {
 	limit := int64(c.MaxPost.To)
 	var out []byte
 	placement := c.UplinkDataPlacement
@@ -337,16 +337,16 @@ func (c XHTTPConfig) uplinkPayload(req *http.Request) ([]byte, error) {
 //     都收：不带会话的上行请求是 stream-one；带会话的 GET 是下行；带会话与序号
 //     的上行请求是 packet-up；带会话不带序号的上行请求是 stream-up。stream-up
 //     模式不收 packet-up（与 Xray 一致）。
-func (c XHTTPConfig) classifyRequest(req *http.Request) (XHTTPRequestKind, string, string, error) {
+func (c Config) classifyRequest(req *http.Request) (RequestKind, string, string, error) {
 	uplinkMethod := req.Method == c.UplinkHTTPMethod
 	switch c.Mode {
-	case XHTTPStreamOne:
+	case StreamOne:
 		if !uplinkMethod {
 			return 0, "", "", errXHTTPMethodNotAllowed
 		}
 		sessionID, seq, err := c.extractRequestMetaOptions(req, true, true)
-		return XHTTPRequestDuplex, sessionID, seq, err
-	case XHTTPPacketUp, XHTTPStreamDown:
+		return RequestDuplex, sessionID, seq, err
+	case PacketUp, StreamDown:
 		get := req.Method == http.MethodGet
 		if !uplinkMethod && !get {
 			return 0, "", "", errXHTTPMethodNotAllowed
@@ -354,9 +354,9 @@ func (c XHTTPConfig) classifyRequest(req *http.Request) (XHTTPRequestKind, strin
 		sessionID, seq, err := c.extractRequestMetaOptions(req, false, get)
 		// 上行方法配成 GET 时，带序号的 GET 是上行包，不带序号的才是下行（审查 X6）。
 		if get && (!uplinkMethod || seq == "") {
-			return XHTTPRequestDownlink, sessionID, seq, err
+			return RequestDownlink, sessionID, seq, err
 		}
-		return XHTTPRequestPacket, sessionID, seq, err
+		return RequestPacket, sessionID, seq, err
 	}
 	get := req.Method == http.MethodGet
 	if !uplinkMethod && !get {
@@ -370,30 +370,30 @@ func (c XHTTPConfig) classifyRequest(req *http.Request) (XHTTPRequestKind, strin
 		if !uplinkMethod || seq != "" {
 			return 0, "", "", fmt.Errorf("xhttp stream-one 请求不应带序号")
 		}
-		return XHTTPRequestDuplex, "", "", nil
+		return RequestDuplex, "", "", nil
 	}
 	// 上行方法配成 GET 时，带序号的 GET 才是上行包（Xray 同此判定）。
 	if get && (seq == "" || !uplinkMethod) {
-		return XHTTPRequestDownlink, sessionID, "", nil
+		return RequestDownlink, sessionID, "", nil
 	}
 	if seq == "" {
-		return XHTTPRequestStreamUp, sessionID, "", nil
+		return RequestStreamUp, sessionID, "", nil
 	}
-	if c.Mode == XHTTPStreamUp {
+	if c.Mode == StreamUp {
 		return 0, "", "", fmt.Errorf("xhttp stream-up 模式不接受 packet-up 上行")
 	}
-	return XHTTPRequestPacket, sessionID, seq, nil
+	return RequestPacket, sessionID, seq, nil
 }
 
-// xhttpUsesSessions 表示这个 mode 下会出现跨请求的会话（需要会话中转）。
+// UsesSessions 表示这个 mode 下会出现跨请求的会话（需要会话中转）。
 // 只有 stream-one 是一请求一连接。
-func xhttpUsesSessions(mode XHTTPMode) bool {
-	return mode != XHTTPStreamOne
+func UsesSessions(mode Mode) bool {
+	return mode != StreamOne
 }
 
-func validXHTTPMode(mode XHTTPMode) bool {
+func validXHTTPMode(mode Mode) bool {
 	switch mode {
-	case XHTTPAuto, XHTTPPacketUp, XHTTPStreamUp, XHTTPStreamOne, XHTTPStreamDown:
+	case Auto, PacketUp, StreamUp, StreamOne, StreamDown:
 		return true
 	}
 	return false
@@ -471,7 +471,7 @@ func readXHTTPMeta(req *http.Request, placement, key string) string {
 	return ""
 }
 
-func parseXHTTPRange(value any, fallback XHTTPRange, minValue, maxValue int) (XHTTPRange, error) {
+func parseXHTTPRange(value any, fallback Range, minValue, maxValue int) (Range, error) {
 	if value == nil {
 		return fallback, nil
 	}
@@ -481,19 +481,19 @@ func parseXHTTPRange(value any, fallback XHTTPRange, minValue, maxValue int) (XH
 		var ok bool
 		from, ok = base.RawInt(v["from"])
 		if !ok {
-			return XHTTPRange{}, fmt.Errorf("from 必须是整数")
+			return Range{}, fmt.Errorf("from 必须是整数")
 		}
 		to, ok = base.RawInt(v["to"])
 		if !ok {
-			return XHTTPRange{}, fmt.Errorf("to 必须是整数")
+			return Range{}, fmt.Errorf("to 必须是整数")
 		}
 	default:
-		return XHTTPRange{}, fmt.Errorf("必须是 {from,to}")
+		return Range{}, fmt.Errorf("必须是 {from,to}")
 	}
 	if from < minValue || to < from || to > maxValue {
-		return XHTTPRange{}, fmt.Errorf("范围无效")
+		return Range{}, fmt.Errorf("范围无效")
 	}
-	return XHTTPRange{From: from, To: to}, nil
+	return Range{From: from, To: to}, nil
 }
 
 func parseXHTTPHeaders(value any) (map[string]string, error) {

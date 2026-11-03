@@ -10,6 +10,7 @@ import (
 	"github.com/aegispanel/nodeagent/kernel/base"
 	"github.com/aegispanel/nodeagent/kernel/transport/httpstream"
 	"github.com/aegispanel/nodeagent/kernel/transport/mkcp"
+	"github.com/aegispanel/nodeagent/kernel/transport/xhttp"
 	"io"
 	"net"
 	"net/http"
@@ -62,7 +63,7 @@ type vmessAdapter struct {
 	packet         net.PacketConn
 	httpServer     *http.Server
 	h3Server       interface{ Close() error }
-	xhttpConfig    XHTTPConfig
+	xhttpConfig    xhttp.Config
 	tlsConfig      *tls.Config
 	plane          DataPlane
 	connErr        connErrorReporter
@@ -76,8 +77,8 @@ type vmessAdapter struct {
 	replayOnce     sync.Once
 	// headerTimeout 只给测试缩短读请求头的截止时间，零值为 10 秒。
 	headerTimeout time.Duration
-	xhttpBroker   *XHTTPPacketBroker
-	xhttpSessions map[string]*xhttpSession
+	xhttpBroker   *xhttp.PacketBroker
+	xhttpSessions map[string]*xhttp.SessionConn
 	wg            sync.WaitGroup
 }
 
@@ -92,7 +93,7 @@ type vmessUser struct {
 }
 
 func newVMessAdapter(spec InboundSpec) (Adapter, error) {
-	return &vmessAdapter{spec: spec, users: make(map[string]vmessUser), active: make(map[net.Conn]struct{}), xhttpSessions: make(map[string]*xhttpSession)}, nil
+	return &vmessAdapter{spec: spec, users: make(map[string]vmessUser), active: make(map[net.Conn]struct{}), xhttpSessions: make(map[string]*xhttp.SessionConn)}, nil
 }
 
 func (a *vmessAdapter) Protocol() string { return "vmess" }
@@ -119,7 +120,7 @@ func (a *vmessAdapter) Validate(spec InboundSpec) error {
 		}
 	}
 	if strings.EqualFold(network, "xhttp") || strings.EqualFold(network, "xhttp-h3") {
-		_, err := ParseXHTTPConfig(spec.Config.Raw)
+		_, err := xhttp.ParseConfig(spec.Config.Raw)
 		if err != nil {
 			return err
 		}
@@ -159,7 +160,7 @@ func (a *vmessAdapter) Start(parent context.Context, spec InboundSpec, hooks Ada
 		a.active = make(map[net.Conn]struct{})
 	}
 	if a.xhttpSessions == nil {
-		a.xhttpSessions = make(map[string]*xhttpSession)
+		a.xhttpSessions = make(map[string]*xhttp.SessionConn)
 	}
 	var tlsErr error
 	a.tlsConfig, _, tlsErr = loadInboundTLSConfig(spec.Config.Raw, hooks.Certs)
@@ -198,7 +199,7 @@ func (a *vmessAdapter) Start(parent context.Context, spec InboundSpec, hooks Ada
 	}
 	a.mu.Unlock()
 	if strings.EqualFold(network, "xhttp-h3") {
-		xhttpConfig, parseErr := ParseXHTTPConfig(spec.Config.Raw)
+		xhttpConfig, parseErr := xhttp.ParseConfig(spec.Config.Raw)
 		if parseErr != nil {
 			a.cancel()
 			return parseErr
@@ -216,8 +217,8 @@ func (a *vmessAdapter) Start(parent context.Context, spec InboundSpec, hooks Ada
 		a.mu.Lock()
 		a.packet = packet
 		a.xhttpConfig = xhttpConfig
-		if xhttpUsesSessions(xhttpConfig.Mode) {
-			a.xhttpBroker, parseErr = newXHTTPSessionBroker(xhttpConfig)
+		if xhttp.UsesSessions(xhttpConfig.Mode) {
+			a.xhttpBroker, parseErr = xhttp.NewSessionBroker(xhttpConfig)
 			if parseErr != nil {
 				a.mu.Unlock()
 				_ = packet.Close()
@@ -226,11 +227,11 @@ func (a *vmessAdapter) Start(parent context.Context, spec InboundSpec, hooks Ada
 			}
 		}
 		a.mu.Unlock()
-		handler := XHTTPServer{Config: xhttpConfig, Handler: func(ctx context.Context, session XHTTPSession) error {
-			if session.Kind != XHTTPRequestDuplex {
+		handler := xhttp.Server{Config: xhttpConfig, Handler: func(ctx context.Context, session xhttp.Session) error {
+			if session.Kind != xhttp.RequestDuplex {
 				return a.xhttpPacketHandler(ctx, session)
 			}
-			conn := newXHTTPDuplexConn(ctx, session.Body, session.Writer)
+			conn := xhttp.NewDuplexConn(ctx, session.Body, session.Writer)
 			defer conn.Close()
 			return a.handleConn(ctx, conn)
 		}}
@@ -246,7 +247,7 @@ func (a *vmessAdapter) Start(parent context.Context, spec InboundSpec, hooks Ada
 		return nil
 	}
 	if strings.EqualFold(network, "xhttp") {
-		xhttpConfig, parseErr := ParseXHTTPConfig(spec.Config.Raw)
+		xhttpConfig, parseErr := xhttp.ParseConfig(spec.Config.Raw)
 		if parseErr != nil {
 			_ = ln.Close()
 			a.cancel()
@@ -260,8 +261,8 @@ func (a *vmessAdapter) Start(parent context.Context, spec InboundSpec, hooks Ada
 		}
 		a.mu.Lock()
 		a.xhttpConfig = xhttpConfig
-		if xhttpUsesSessions(xhttpConfig.Mode) {
-			a.xhttpBroker, parseErr = newXHTTPSessionBroker(xhttpConfig)
+		if xhttp.UsesSessions(xhttpConfig.Mode) {
+			a.xhttpBroker, parseErr = xhttp.NewSessionBroker(xhttpConfig)
 			if parseErr != nil {
 				a.mu.Unlock()
 				_ = ln.Close()
@@ -270,15 +271,15 @@ func (a *vmessAdapter) Start(parent context.Context, spec InboundSpec, hooks Ada
 			}
 		}
 		a.mu.Unlock()
-		handler := XHTTPServer{Config: xhttpConfig, Handler: func(ctx context.Context, session XHTTPSession) error {
-			if session.Kind != XHTTPRequestDuplex {
+		handler := xhttp.Server{Config: xhttpConfig, Handler: func(ctx context.Context, session xhttp.Session) error {
+			if session.Kind != xhttp.RequestDuplex {
 				return a.xhttpPacketHandler(ctx, session)
 			}
-			conn := newXHTTPDuplexConn(ctx, session.Body, session.Writer)
+			conn := xhttp.NewDuplexConn(ctx, session.Body, session.Writer)
 			defer conn.Close()
 			return a.handleConn(ctx, conn)
 		}}
-		server, serveErr := handler.Serve(ln)
+		server, serveErr := serveXHTTP(handler, ln)
 		if serveErr != nil {
 			_ = ln.Close()
 			a.cancel()
@@ -623,7 +624,7 @@ func (a *vmessAdapter) Close() error {
 	for c := range a.active {
 		active = append(active, c)
 	}
-	packetSessions := make([]*xhttpSession, 0, len(a.xhttpSessions))
+	packetSessions := make([]*xhttp.SessionConn, 0, len(a.xhttpSessions))
 	for _, session := range a.xhttpSessions {
 		packetSessions = append(packetSessions, session)
 	}
@@ -644,9 +645,7 @@ func (a *vmessAdapter) Close() error {
 		_ = c.Close()
 	}
 	for _, session := range packetSessions {
-		session.cancel()
-		_ = session.duplex.Uplink.Close(net.ErrClosed)
-		_ = session.duplex.Downlink.Close(net.ErrClosed)
+		session.Abort()
 	}
 	a.wg.Wait()
 	return nil

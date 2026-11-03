@@ -1,4 +1,4 @@
-package kernel
+package xhttp
 
 import (
 	"context"
@@ -11,10 +11,10 @@ import (
 	"time"
 )
 
-type xhttpPacketConn struct {
+type PacketConn struct {
 	ctx      context.Context
-	uplink   *XHTTPPacketQueue
-	downlink *XHTTPPacketQueue
+	uplink   *PacketQueue
+	downlink *PacketQueue
 	mu       sync.Mutex
 	readBuf  []byte
 	writeSeq uint64
@@ -31,11 +31,11 @@ type xhttpPacketConn struct {
 	readDeadline atomic.Int64
 }
 
-func newXHTTPPacketConn(ctx context.Context, duplex *XHTTPPacketDuplex) *xhttpPacketConn {
-	return &xhttpPacketConn{ctx: ctx, uplink: duplex.Uplink, downlink: duplex.Downlink}
+func NewPacketConn(ctx context.Context, duplex *PacketDuplex) *PacketConn {
+	return &PacketConn{ctx: ctx, uplink: duplex.Uplink, downlink: duplex.Downlink}
 }
 
-func (c *xhttpPacketConn) Read(p []byte) (int, error) {
+func (c *PacketConn) Read(p []byte) (int, error) {
 	for len(c.readBuf) == 0 {
 		ctx := c.ctx
 		if deadline := c.readDeadline.Load(); deadline != 0 {
@@ -63,7 +63,7 @@ func (c *xhttpPacketConn) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-func (c *xhttpPacketConn) Write(p []byte) (int, error) {
+func (c *PacketConn) Write(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
@@ -79,13 +79,13 @@ func (c *xhttpPacketConn) Write(p []byte) (int, error) {
 	c.mu.Unlock()
 	// 下行满了就等客户端的 GET 取走，不报错：上游比客户端快是常态。
 	// 锁不跨这次等待，Close 才能随时关队列把它唤醒。
-	if err := c.downlink.PushWait(c.ctx, XHTTPPacket{Seq: seq, Payload: p}); err != nil {
+	if err := c.downlink.PushWait(c.ctx, Packet{Seq: seq, Payload: p}); err != nil {
 		return 0, err
 	}
 	return len(p), nil
 }
 
-func (c *xhttpPacketConn) Close() error {
+func (c *PacketConn) Close() error {
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
@@ -98,14 +98,14 @@ func (c *xhttpPacketConn) Close() error {
 	return nil
 }
 
-func (c *xhttpPacketConn) LocalAddr() net.Addr              { return xhttpAddr("pandora-xhttp-packet") }
-func (c *xhttpPacketConn) RemoteAddr() net.Addr             { return xhttpAddr("xhttp-client") }
-func (c *xhttpPacketConn) SetDeadline(t time.Time) error    { return c.SetReadDeadline(t) }
-func (c *xhttpPacketConn) SetWriteDeadline(time.Time) error { return nil }
+func (c *PacketConn) LocalAddr() net.Addr              { return xhttpAddr("pandora-xhttp-packet") }
+func (c *PacketConn) RemoteAddr() net.Addr             { return xhttpAddr("xhttp-client") }
+func (c *PacketConn) SetDeadline(t time.Time) error    { return c.SetReadDeadline(t) }
+func (c *PacketConn) SetWriteDeadline(time.Time) error { return nil }
 
 // SetReadDeadline 设读截止。协议层（vless / vmess）读请求头前设 10 秒截止、认证
 // 通过后清零：清掉一个已设的截止即视为认证完成，会话从此不再计入未认证上限。
-func (c *xhttpPacketConn) SetReadDeadline(t time.Time) error {
+func (c *PacketConn) SetReadDeadline(t time.Time) error {
 	if t.IsZero() {
 		if c.readDeadline.Swap(0) != 0 && c.onAuth != nil {
 			c.authOnce.Do(c.onAuth)
@@ -115,3 +115,6 @@ func (c *xhttpPacketConn) SetReadDeadline(t time.Time) error {
 	}
 	return nil
 }
+
+// SetOnAuth 设置协议层读完请求头、清掉读截止时的回调（只调用一次），须在读写之前调用。
+func (c *PacketConn) SetOnAuth(fn func()) { c.onAuth = fn }

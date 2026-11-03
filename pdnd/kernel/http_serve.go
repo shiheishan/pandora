@@ -7,6 +7,8 @@ import (
 	"net/http"
 
 	"github.com/aegispanel/nodeagent/kernel/transport/httpstream"
+	"github.com/aegispanel/nodeagent/kernel/transport/reality"
+	"github.com/aegispanel/nodeagent/kernel/transport/xhttp"
 )
 
 // 本文件是传输包与内核之间的胶水（分层守卫里的装配文件）：h2 与 gRPC 传输只提供
@@ -38,4 +40,25 @@ func serveNativeGRPC(listener net.Listener, path, host string, maxFrame uint32, 
 // serveNativeGRPCHosts 同 serveNativeGRPC，:authority 可以是几个名字之一。
 func serveNativeGRPCHosts(listener net.Listener, path string, hosts []string, maxFrame uint32, onConn func(context.Context, net.Conn)) (*http.Server, error) {
 	return serveInboundHTTP(listener, httpstream.GRPCHostsHandler(path, hosts, maxFrame, onConn))
+}
+
+// serveXHTTP 在 listener 上起 XHTTP 承载（HTTP/1.1 与 h2，REALITY 解出的流把会话信息挂进请求上下文）。
+// 调用方负责返回的 http.Server 的关闭。
+func serveXHTTP(s xhttp.Server, listener net.Listener) (*http.Server, error) {
+	if listener == nil {
+		return nil, fmt.Errorf("xhttp listener 不能为空")
+	}
+	if s.Handler == nil {
+		return nil, fmt.Errorf("xhttp handler 不能为空")
+	}
+	server := newInboundHTTPServer(s, s.Config.ServerMaxHeaderBytes)
+	server.Protocols = inboundH2Protocols()
+	server.ConnContext = func(ctx context.Context, conn net.Conn) context.Context {
+		if session, ok := InspectRealityConn(conn); ok {
+			return reality.WithSession(ctx, session)
+		}
+		return ctx
+	}
+	go func() { _ = server.Serve(listener) }()
+	return server, nil
 }

@@ -1,4 +1,4 @@
-package kernel
+package xhttp
 
 import (
 	"errors"
@@ -78,9 +78,9 @@ func (l xhttpSessionLimits) admit(sessions, unauth int) error {
 	return nil
 }
 
-// newXHTTPSessionBroker 建入站用的会话中转，按配置的单包上限算未认证预算。
-func newXHTTPSessionBroker(cfg XHTTPConfig) (*XHTTPPacketBroker, error) {
-	broker, err := NewXHTTPPacketBroker(cfg.MaxBufferedPosts, xhttpBrokerIdle)
+// NewSessionBroker 建入站用的会话中转，按配置的单包上限算未认证预算。
+func NewSessionBroker(cfg Config) (*PacketBroker, error) {
+	broker, err := NewPacketBroker(cfg.MaxBufferedPosts, xhttpBrokerIdle)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +98,7 @@ func newXHTTPSessionBroker(cfg XHTTPConfig) (*XHTTPPacketBroker, error) {
 }
 
 // Authenticated 在协议层认证通过后调用：会话不再计入未认证上限与字节预算。
-func (b *XHTTPPacketBroker) Authenticated(id string) {
+func (b *PacketBroker) Authenticated(id string) {
 	b.mu.Lock()
 	session := b.sessions[id]
 	if session == nil || !session.unauth {
@@ -109,4 +109,36 @@ func (b *XHTTPPacketBroker) Authenticated(id string) {
 	b.unauth--
 	b.mu.Unlock()
 	session.uplink.leaveBudget()
+}
+
+// BrokerStats 是会话中转的账目快照，给跨包的集成测试核对内存封顶与会话回收用。
+type BrokerStats struct {
+	Sessions          int   // 中转里的会话数
+	PinnedBytes       int64 // 全部会话上行队列里待处理的字节
+	MaxSessionBytes   int64 // 其中最大的单个会话
+	SessionBytesLimit int64 // 未认证会话的单会话上限
+	BudgetUsed        int64 // 入站预算已用
+	BudgetLimit       int64 // 入站预算上限
+}
+
+// Stats 返回当前账目。
+func (b *PacketBroker) Stats() BrokerStats {
+	b.mu.Lock()
+	st := BrokerStats{Sessions: len(b.sessions), SessionBytesLimit: b.limits.unauthSessionBytes}
+	for _, session := range b.sessions {
+		session.uplink.mu.Lock()
+		st.PinnedBytes += session.uplink.bytes
+		if session.uplink.bytes > st.MaxSessionBytes {
+			st.MaxSessionBytes = session.uplink.bytes
+		}
+		session.uplink.mu.Unlock()
+	}
+	budget := b.limits.budget
+	b.mu.Unlock()
+	if budget != nil {
+		budget.mu.Lock()
+		st.BudgetUsed, st.BudgetLimit = budget.used, budget.limit
+		budget.mu.Unlock()
+	}
+	return st
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"github.com/aegispanel/nodeagent/kernel/transport/mkcp"
+	"github.com/aegispanel/nodeagent/kernel/transport/xhttp"
 	"testing"
 	"time"
 
@@ -80,11 +81,11 @@ func TestDeliveredConfigNumericFieldsAccepted(t *testing.T) {
 	t.Run("xhttp 数值与范围", func(t *testing.T) {
 		raw := decodeDeliveredRaw(t, `{"path":"/x","sc_max_buffered_posts":7,"server_max_header_bytes":4096,`+
 			`"sc_max_each_post_bytes":{"from":1000,"to":2000}}`)
-		cfg, err := ParseXHTTPConfig(raw)
+		cfg, err := xhttp.ParseConfig(raw)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cfg.MaxBufferedPosts != 7 || cfg.ServerMaxHeaderBytes != 4096 || cfg.MaxPost != (XHTTPRange{From: 1000, To: 2000}) {
+		if cfg.MaxBufferedPosts != 7 || cfg.ServerMaxHeaderBytes != 4096 || cfg.MaxPost != (xhttp.Range{From: 1000, To: 2000}) {
 			t.Fatalf("xhttp = %+v", cfg)
 		}
 	})

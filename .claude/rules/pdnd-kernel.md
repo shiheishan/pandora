@@ -14,12 +14,12 @@ paths:
 
 ## 分层守卫
 
-- `kernel/layering_test.go` 的 `TestKernelLayering` 钉住同包文件之间的依赖方向：底座（其余文件）← 传输（xhttp、grpc_stream、h2_transport、mkcp_transport、reality、websocket_netconn、httpupgrade_netconn、native_transport_server）← 协议（anytls、hysteria2、tuic、juicity、mieru、naive、shadowsocks、shadowtls、trojan、vless、vmess、proxy）。底座不得引用传输或协议的顶层声明，传输不得引用协议，协议之间互不引用（唯一例外 shadowtls→shadowsocks）；`adapter_registry.go` 是装配根，不受限。新增协议或传输文件前缀要同步加进测试里的两张表。几个协议共用的东西放底座文件（如 `dest_addr.go`、`user_password.go`、`datagram_*`、`quic_common.go`），不要放进某个协议文件让别的协议去引用。防御层（`defense_*`、`source_guard.go`）留在 kernel 包内（2026-11-03 定，用户选：它不依赖任何协议或传输，搬成独立包要连带改二十多个集成测试），方向由本测试守着。
+- `kernel/layering_test.go` 的 `TestKernelLayering` 钉住同包文件之间的依赖方向：底座（其余文件）← 传输（仍在包内的 websocket_netconn、httpupgrade_netconn、native_transport_server；其余传输已是 `kernel/transport/*` 子包，由编译器管）← 协议（anytls、hysteria2、tuic、juicity、mieru、naive、shadowsocks、shadowtls、trojan、vless、vmess、proxy）。底座不得引用传输或协议的顶层声明，传输不得引用协议，协议之间互不引用（唯一例外 shadowtls→shadowsocks）；`adapter_registry.go`、`http_serve.go`、`transport_glue.go` 是装配文件，不受限。新增协议或传输文件前缀要同步加进测试里的两张表。几个协议共用的东西放底座文件（如 `dest_addr.go`、`user_password.go`、`datagram_*`、`quic_common.go`），不要放进某个协议文件让别的协议去引用。防御层（`defense_*`、`source_guard.go`）留在 kernel 包内（2026-11-03 定，用户选：它不依赖任何协议或传输，搬成独立包要连带改二十多个集成测试），方向由本测试守着。
 
 ## 传输子包
 
 - `kernel/transport/httpstream`（`H2Handler`、`GRPCHandler`、`GRPCHostsHandler`、`ParseH2Transport`、`ParseGRPCPath`、`IsH2Network`）是 h2 与 gRPC gun 的传输包，只提供 `http.Handler`，由 `kernel/http_serve.go`（装配文件）挂到统一构造的 `http.Server` 上（握手限时、空闲回收、错误日志留在内核）。host 匹配与帧缓冲池在 `kernel/base`。
-- `kernel/transport/mkcp`（`Listen`、`ParseConfig`、`ParseMask`、`IsNetwork`）是第一个拆出的传输包，只依赖 `kernel/base` 与 `internal/nativewire`；配置取值的小工具（`base.RawValue`、`RawString`、`RawInt`、`StringValue`、`StringList`）在 `kernel/base/raw_config.go`。xhttp、reality 还在 kernel 包内（互相引用，要成对拆），目前由分层守卫管方向。
+- `kernel/transport/mkcp`（`Listen`、`ParseConfig`、`ParseMask`、`IsNetwork`）是最早拆出的传输包，只依赖 `kernel/base` 与 `internal/nativewire`；配置取值的小工具（`base.RawValue`、`RawString`、`RawInt`、`StringValue`、`StringList`）在 `kernel/base/raw_config.go`。`kernel/transport/reality`（`Listen`、`ListenOn`、`Host` 接口：来源防御的握手名额与拖延、回落转发、ClientHello 观测、接客循环由内核经 `kernel/transport_glue.go` 的 `realityHost` 提供）与 `kernel/transport/xhttp`（`Server`、`Config`、会话中转 `PacketBroker`、`SessionConn`；`http.Server` 的托管在 `kernel/http_serve.go` 的 `serveXHTTP`）也已拆出。内核里原来的 `RealitySession`、`ListenReality` 等名字由 `transport_glue.go` 用别名保留。需要读写传输内部状态的测试放在各传输包里；必须用真协议入站当 harness 的（如 xhttp 的内存封顶）留在 kernel，通过 `PacketBroker.Stats()` 读账目。
 
 ## 接客骨架
 

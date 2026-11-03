@@ -1,4 +1,4 @@
-package kernel
+package reality
 
 import (
 	"encoding/base64"
@@ -12,9 +12,9 @@ import (
 	"github.com/aegispanel/nodeagent/internal/confnum"
 )
 
-// RealityServerConfig is Pandora's protocol-level REALITY configuration. It
+// ServerConfig is Pandora's protocol-level REALITY configuration. It
 // intentionally contains no xray Instance, router, or statistics objects.
-type RealityServerConfig struct {
+type ServerConfig struct {
 	Dest        string
 	ServerNames map[string]bool
 	PrivateKey  []byte
@@ -23,8 +23,8 @@ type RealityServerConfig struct {
 	Xver        byte
 }
 
-func ParseRealityServerConfig(raw map[string]any) (RealityServerConfig, error) {
-	var out RealityServerConfig
+func ParseServerConfig(raw map[string]any) (ServerConfig, error) {
+	var out ServerConfig
 	out.Dest = strings.TrimSpace(base.StringValue(raw["dest"]))
 	if out.Dest == "" {
 		return out, fmt.Errorf("reality 需要 dest")
