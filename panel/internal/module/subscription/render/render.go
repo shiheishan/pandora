@@ -177,7 +177,7 @@ func DetectFormat(ua, explicit string) Format {
 	// Clash 内核系。
 	case strings.Contains(l, "clash"), strings.Contains(l, "mihomo"),
 		strings.Contains(l, "meta"), strings.Contains(l, "flclash"),
-		strings.Contains(l, "nyanpasu"):
+		strings.Contains(l, "nyanpasu"), strings.Contains(l, "nextin"):
 		return clashFlavor(l)
 
 	default:
@@ -194,7 +194,7 @@ func DetectFormat(ua, explicit string) Format {
 func clashFlavor(lowerUA string) Format {
 	for _, marker := range []string{
 		"meta", "mihomo", "verge", "flclash", "nyanpasu", "openclash",
-		"koala", "clashmi",
+		"koala", "clashmi", "nextin",
 	} {
 		if strings.Contains(lowerUA, marker) {
 			return FormatClash

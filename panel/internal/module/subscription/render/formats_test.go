@@ -179,10 +179,14 @@ func TestDetectFormatCoversCommonClients(t *testing.T) {
 		"Karing/1.0.0":        FormatSingbox,
 
 		// Clash Meta（mihomo）系
-		"clash-verge/v1.7.7":              FormatClash,
-		"mihomo/1.19.10":                  FormatClash,
-		"FlClash/0.8.60":                  FormatClash,
-		"clash-nyanpasu/1.5.1":            FormatClash,
+		"clash-verge/v1.7.7":   FormatClash,
+		"mihomo/1.19.10":       FormatClash,
+		"FlClash/0.8.60":       FormatClash,
+		"clash-nyanpasu/1.5.1": FormatClash,
+		// Nextin（星拓，iOS/macOS，内核 mihomo）：官方文档的节点 UA 缺省是 clash/nextin 或 meta/nextin，不能因为带 clash 就当 Premium
+		"clash/nextin":                    FormatClash,
+		"meta/nextin":                     FormatClash,
+		"Nextin/1.2 (iOS 18.1)":           FormatClash,
 		"ClashMetaForAndroid/2.11.5.Meta": FormatClash,
 		"ClashX Meta/1.4.0":               FormatClash,
 		"Clash.Meta":                      FormatClash,
@@ -355,7 +359,7 @@ func TestDetectFormatEveryBranch(t *testing.T) {
 }
 
 func TestClashFlavorMarkers(t *testing.T) {
-	metaMarkers := []string{"meta", "mihomo", "verge", "flclash", "nyanpasu", "stash", "openclash", "koala", "clashmi"}
+	metaMarkers := []string{"meta", "mihomo", "verge", "flclash", "nyanpasu", "stash", "openclash", "koala", "clashmi", "nextin"}
 	for _, m := range metaMarkers {
 		if got := clashFlavor(m); got != FormatClash {
 			t.Errorf("clashFlavor(%q) = %s, want Meta", m, got)
