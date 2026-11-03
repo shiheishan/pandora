@@ -60,6 +60,7 @@ func (n *Node) applyConfigOnce(cfg map[string]any, nodeType string) error {
 	}
 	previous := n.activeConfig
 	previousType := n.nodeType
+	n.hotRouting = false
 	previousUsers := make([]core.User, 0, len(n.known))
 	for _, user := range n.known {
 		previousUsers = append(previousUsers, user)
@@ -76,7 +77,7 @@ func (n *Node) applyConfigOnce(cfg map[string]any, nodeType string) error {
 			return err
 		}
 		n.activeConfig = snapshot
-		n.log.Info("分流已热更新，入站未重建")
+		n.hotRouting = true
 		return nil
 	}
 

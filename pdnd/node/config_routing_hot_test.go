@@ -32,6 +32,9 @@ func TestRoutingOnlyChangeSwapsRoutingWithoutRebuildingInbound(t *testing.T) {
 	ts.config(nodeConfig(t, "n1", "vless", with(map[string]any{
 		"routes": []any{map[string]any{"matcher": map[string]any{"ip_cidr": []any{"192.0.2.1/32"}}, "outbound": "direct"}},
 	})))
+	if !ts.node(t, "n1").hotRouting {
+		t.Fatal("只改分流应记为热换")
+	}
 	if k.addInboundCalls != built {
 		t.Fatalf("只改分流不该重建入站：%d → %d", built, k.addInboundCalls)
 	}
@@ -58,6 +61,9 @@ func TestRoutingOnlyChangeSwapsRoutingWithoutRebuildingInbound(t *testing.T) {
 
 	// 入站参数变了（端口）：走整代重建
 	ts.config(nodeConfig(t, "n1", "vless", with(map[string]any{"server_port": 18082})))
+	if ts.node(t, "n1").hotRouting {
+		t.Fatal("整代重建后不该还记为热换")
+	}
 	if k.addInboundCalls == built {
 		t.Fatal("端口变了应当重建入站")
 	}
