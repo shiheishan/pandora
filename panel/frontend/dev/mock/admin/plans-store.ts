@@ -169,7 +169,7 @@ export const plans: Plan[] = [
     row_version: 5,
     code: 'pro',
     name: '专业版',
-    description: '高流量与低延迟线路，包含亚太精选与全部线路。',
+    description: '高流量与低延迟权限组，包含亚太精选与全部权限组。',
     kind: 'subscription',
     traffic_reset: 'month',
     status: 'active',
@@ -304,7 +304,7 @@ export const plans: Plan[] = [
     row_version: 5,
     code: 'enterprise-line',
     name: '企业专线',
-    description: '对公结算，专属线路与 SLA。',
+    description: '对公结算，专属权限组与 SLA。',
     kind: 'subscription',
     traffic_reset: 'cycle',
     status: 'draft',
@@ -669,10 +669,10 @@ export function poolProblems(ids: unknown): string | null {
     return '必须是无重复的 UUID 列表'
   }
   if (ids.length > maxPlanPools) {
-    return `一个套餐最多绑定 ${maxPlanPools} 个节点池`
+    return `一个套餐最多绑定 ${maxPlanPools} 个权限组`
   }
   if (ids.some((x) => !livePool(x as string))) {
-    return '包含不存在或已停用的节点池'
+    return '包含不存在或已停用的权限组'
   }
   return null
 }
@@ -683,11 +683,11 @@ export function publishProblems(p: { prices: Price[]; pool_ids: string[] }): Rec
     return { prices: '发布前至少设一档在售价格' }
   }
   if (p.pool_ids.length === 0) {
-    return { pool_ids: '发布前至少绑定一个节点池' }
+    return { pool_ids: '发布前至少绑定一个权限组' }
   }
   const assignable = p.pool_ids.filter(livePool)
   if (assignable.length === 0) {
-    return { pool_ids: '绑定的节点池都已停用：先在「节点与服务器 › 节点池」里启用，或换绑一个启用中的池' }
+    return { pool_ids: '绑定的权限组都已停用：先在「节点与服务器 › 权限组」里启用，或换绑一个启用中的池' }
   }
   const totalActiveNodes = p.pool_ids.reduce((sum, pid) => sum + activeNodesInPool(pid), 0)
   if (totalActiveNodes === 0) {

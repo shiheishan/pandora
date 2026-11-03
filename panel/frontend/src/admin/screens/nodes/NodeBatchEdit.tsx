@@ -173,7 +173,7 @@ export function NodeBatchEdit({
 
   const poolOptions = [
     ...(pools.data ?? []).map((p) => ({ value: p.id, label: p.name })),
-    { value: '', label: '不划入节点池' },
+    { value: '', label: '不划入权限组' },
   ]
 
   return (
@@ -202,11 +202,11 @@ export function NodeBatchEdit({
       }
     >
       <div className={css.batchForm}>
-        {/* 节点池 */}
+        {/* 权限组 */}
         <div className={css.batchItem}>
           <div className={css.batchCheck}>
             <Checkbox
-              label="节点池"
+              label="权限组"
               checked={editPool}
               disabled={mutateBatch.isPending}
               onChange={(e) => setEditPool(e.target.checked)}
@@ -216,7 +216,7 @@ export function NodeBatchEdit({
             <Select
               options={poolOptions}
               value={poolId}
-              aria-label="节点池"
+              aria-label="权限组"
               disabled={!editPool || mutateBatch.isPending}
               onChange={(e) => setPoolId(e.target.value)}
               hint="在役节点必须属于一个池"

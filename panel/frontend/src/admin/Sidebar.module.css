@@ -10,7 +10,7 @@
   width: var(--side-w);
   border-right: 1px solid var(--border);
   background: var(--bg);
-  /* 侧栏里的弹层（实时动态、账户菜单）要盖住右边内容里的定位元素 */
+  /* 侧栏里的弹层（账户菜单）要盖住右边内容里的定位元素 */
   z-index: 20;
 }
 

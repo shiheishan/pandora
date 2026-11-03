@@ -139,7 +139,7 @@ const serverSchema = z.object({
   kernel_fw: z.string(),
   /** 内核层累计标记的端口扫描来源数 */
   kernel_fw_scan_flags: z.number().int(),
-  /** 这台服务器参与合并的节点池覆盖条数；>0 时 desired_* 是覆盖后的有效档位 */
+  /** 这台服务器参与合并的权限组覆盖条数；>0 时 desired_* 是覆盖后的有效档位 */
   pools: z.number().int(),
   desired_mode: z.string(),
   /** 形如 L2=enforce,L3=monitor,L4=monitor,L5=monitor */
@@ -354,7 +354,7 @@ export const rulesResponse = z.object({
 export type RulesOverview = z.output<typeof rulesResponse>
 
 // ---------------------------------------------------------------------------
-// 节点池开关覆盖（node/handler/defense_rules.go：defenseGroupsResponse、defenseGroupDTO）
+// 权限组开关覆盖（node/handler/defense_rules.go：defenseGroupsResponse、defenseGroupDTO）
 // ---------------------------------------------------------------------------
 export const groupSchema = z.object({
   pool_id: z.string(),

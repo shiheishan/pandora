@@ -9,7 +9,7 @@ export interface UsersStore {
   current(u: User): Sub | undefined
   hasSubState(u: User, state: string): boolean
   effectiveLimit(s: Sub): number
-  /** 把这个组列入「仅限用户组」名单的节点池（R104，来自节点假后端） */
+  /** 把这个组列入「仅限用户组」名单的权限组（R104，来自节点假后端） */
   exclusivePools(groupId: string): Array<{ id: string; name: string }>
 }
 
@@ -217,14 +217,14 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
       ctx.send(200, { ok: true })
     },
 
-    // 删除：节点池名单、成员、套餐可见性、优惠券限定任一不为 0 回 409；专属价没卖过的随组删除，卖过的回 409（提示改用停用）
+    // 删除：权限组名单、成员、套餐可见性、优惠券限定任一不为 0 回 409；专属价没卖过的随组删除，卖过的回 409（提示改用停用）
     'DELETE /v1/user-groups/:id': (ctx) => {
       const k = groups.findIndex((x) => x.id === ctx.params.id)
       if (k < 0) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
       const g = groups[k]!
-      // R104：先看节点池的限定名单（否则名单变空会让池悄悄对所有人开放），再看成员与各类引用
+      // R104：先看权限组的限定名单（否则名单变空会让池悄悄对所有人开放），再看成员与各类引用
       const pool = store.exclusivePools(g.id)[0]
-      if (pool) return ctx.fail(409, 'conflict', `节点池「${pool.name}」限定了这个分组，先在节点池里把它移出名单再删`)
+      if (pool) return ctx.fail(409, 'conflict', `权限组「${pool.name}」限定了这个分组，先在权限组里把它移出名单再删`)
       if (users.some((u) => u.group_id === g.id)) return ctx.fail(409, 'conflict', '这个分组下还有用户，先把他们移出去')
       if (g.plans > 0) return ctx.fail(409, 'conflict', '还有在售或草稿套餐按这个分组控制可见性，先解除')
       if (g.coupons > 0) return ctx.fail(409, 'conflict', '还有优惠券限定了这个分组，先解除')

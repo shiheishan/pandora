@@ -146,7 +146,7 @@ type defenseServerDTO struct {
 	// KernelFWScanFlags 是内核层累计标记的端口扫描来源数。
 	KernelFW          string `json:"kernel_fw"`
 	KernelFWScanFlags int64  `json:"kernel_fw_scan_flags"`
-	// Pools 是这台服务器上参与合并的节点池覆盖条数；>0 时 desired_* 是覆盖后的有效档位（不再是全局那一份）。
+	// Pools 是这台服务器上参与合并的权限组覆盖条数；>0 时 desired_* 是覆盖后的有效档位（不再是全局那一份）。
 	Pools         int64  `json:"pools"`
 	DesiredMode   string `json:"desired_mode"`
 	DesiredLevels string `json:"desired_levels"`

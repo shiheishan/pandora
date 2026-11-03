@@ -1,4 +1,4 @@
-// Package service 是 node 模块的业务层：服务器与节点的后台编排、节点池、
+// Package service 是 node 模块的业务层：服务器与节点的后台编排、权限组、
 // 节点通道（接入、会话、名单与配置下发、流量入账），以及给 subscription 的可下发线路。
 //
 // 状态机写成转换表加 CanTransition（docs/architecture.md 第 5.4 节）；影响节点下发的写，

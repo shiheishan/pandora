@@ -53,7 +53,7 @@ async function putSettings(ctx: MockContext): Promise<MockResult> {
 }
 
 // ---------------------------------------------------------------------------
-// 按节点池覆盖（镜像 node/handler/defense_rules.go 的 groups 路由与 service 的合并规则）
+// 按权限组覆盖（镜像 node/handler/defense_rules.go 的 groups 路由与 service 的合并规则）
 // ---------------------------------------------------------------------------
 interface GroupRow {
   pool_id: string
@@ -72,7 +72,7 @@ const groupRows: GroupRow[] = []
 const findPool = (id: string) => pools.find((p) => p.id === id)
 const groupDTO = (g: GroupRow) => ({
   ...g,
-  pool_name: findPool(g.pool_id)?.name ?? '未知节点池',
+  pool_name: findPool(g.pool_id)?.name ?? '未知权限组',
   disabled: findPool(g.pool_id)?.status === 'disabled',
 })
 
@@ -105,7 +105,7 @@ function putGroup(ctx: MockContext): MockResult | Promise<MockResult> {
     const fields: Record<string, string> = {}
     const poolId = typeof body.pool_id === 'string' ? body.pool_id : ''
     const p = findPool(poolId)
-    if (!p || p.status === 'disabled') fields.pool_id = '节点池不存在或已停用'
+    if (!p || p.status === 'disabled') fields.pool_id = '权限组不存在或已停用'
     for (const f of FIELDS) if (!(MODES as readonly unknown[]).includes(body[f])) fields[f] = '取值只能是 off、monitor 或 enforce'
     const note = typeof body.note === 'string' ? body.note.trim() : ''
     if (note === '') fields.note = '必填：写明为什么改（会进审计）'

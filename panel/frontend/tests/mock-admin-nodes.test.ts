@@ -457,7 +457,7 @@ describe('mock api · admin nodes · phase 4 step 3 (R104 R105 R106 R107 R108)',
 
   it('R105: an active node without a pool is not delivered and says so', async () => {
     const row = (await list()).find((n) => n.name === '香港 03（未入池）')!
-    expect(row).toMatchObject({ pool_id: null, delivered_to_users: false, delivery_note: '未划入节点池，不服务任何用户' })
+    expect(row).toMatchObject({ pool_id: null, delivered_to_users: false, delivery_note: '未划入权限组，不服务任何用户' })
   })
 
   it('R106 / R107: PATCH keeps absent secrets, honours explicit null, and mask_password follows mask', async () => {
@@ -499,14 +499,14 @@ describe('mock api · admin nodes · phase 4 step 3 (R104 R105 R106 R107 R108)',
     // 同键重放拿到同一结果；已是 active 再上线是 200 不改动，且先于版本号判断（带过期版本号也回 200）
     expect(adminNodeSchema.parse(await (await call('POST', `/v1/nodes/${n.id}/activate`, { row_version: n.row_version }, 'act-1')).json())).toEqual(body)
     expect((await call('POST', `/v1/nodes/${n.id}/activate`, { row_version: n.row_version }, 'act-2')).status).toBe(200)
-    // 无池的在役节点：200 并带「未划入节点池」提示
+    // 无池的在役节点：200 并带「未划入权限组」提示
     const noPool = (await list()).find((x) => x.pool_id === null && x.serving_status === 'active')!
     const warned = adminNodeSchema.parse(await (await call('POST', `/v1/nodes/${noPool.id}/activate`, { row_version: noPool.row_version }, 'act-5')).json())
-    expect(warned.warnings).toEqual(['未划入节点池，不服务任何用户'])
+    expect(warned.warnings).toEqual(['未划入权限组，不服务任何用户'])
     // 首次搭建：池还没绑套餐，上线成功并带提示
     const fresh = (await list()).find((x) => x.name === '大阪 02（新池待上线）')!
     const unbound = adminNodeSchema.parse(await (await call('POST', `/v1/nodes/${fresh.id}/activate`, { row_version: fresh.row_version }, 'act-8')).json())
-    expect(unbound).toMatchObject({ serving_status: 'active', warnings: ['所在节点池没有绑定任何套餐，暂时不服务任何用户'] })
+    expect(unbound).toMatchObject({ serving_status: 'active', warnings: ['所在权限组没有绑定任何套餐，暂时不服务任何用户'] })
     // 版本号非法先回 422（httpx.Invalid）
     expect((await call('POST', `/v1/nodes/${n.id}/activate`, { row_version: 0 }, 'act-6')).status).toBe(422)
     const srv = serversResponse.parse(await (await call('GET', '/v1/servers')).json()).servers.find((s) => s.id === n.server_id)!
@@ -545,11 +545,11 @@ describe('mock api · admin nodes · phase 4 step 3 (R104 R105 R106 R107 R108)',
     // R108 的用例已把大阪 02 推上线：在役、有心跳、服务器已就绪，但池没绑任何套餐
     const unbound = (await list()).find((x) => x.name === '大阪 02（新池待上线）')!
     // 照 Go nodeDeliveryVerdict 的 poolUnbound 说明（与上线时的 warnings 是两句话）
-    expect(unbound).toMatchObject({ serving_status: 'active', delivered_to_users: false, delivery_note: '所在节点池没有绑定任何套餐，不会出现在任何用户的订阅里' })
+    expect(unbound).toMatchObject({ serving_status: 'active', delivered_to_users: false, delivery_note: '所在权限组没有绑定任何套餐，不会出现在任何用户的订阅里' })
     const serving = (await list()).find((x) => x.name === '香港 01 · 原生')!
     const refused = await call('PATCH', `/v1/nodes/${serving.id}`, { row_version: serving.row_version, pool_id: null })
     expect(refused.status).toBe(422)
-    expect(await refused.json()).toMatchObject({ error: { fields: { pool_id: expect.stringContaining('在役节点必须属于一个节点池') } } })
+    expect(await refused.json()).toMatchObject({ error: { fields: { pool_id: expect.stringContaining('在役节点必须属于一个权限组') } } })
     // 草稿可以无池
     const draft = (await list()).find((x) => x.name === '新加坡 03（草稿）')!
     const cleared = await call('PATCH', `/v1/nodes/${draft.id}`, { row_version: draft.row_version, pool_id: null })

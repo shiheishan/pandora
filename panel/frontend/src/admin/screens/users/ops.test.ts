@@ -28,15 +28,15 @@ import {
 
 describe('用户组', () => {
   const g = { status: 'active' as const, users: 0, plans: 0, coupons: 0, exclusive_pools: [] as Array<{ id: string; name: string }> }
-  it('按后端 409 的先后顺序说明为什么不能删（R104 节点池名单排最前）', () => {
+  it('按后端 409 的先后顺序说明为什么不能删（R104 权限组名单排最前）', () => {
     expect(groupBlocker(g)).toBeNull()
-    expect(groupBlocker({ ...g, users: 3, exclusive_pools: [{ id: 'p', name: '专属线路 A' }] })).toBe('节点池「专属线路 A」限定了这个组，先在节点池里把它移出名单')
+    expect(groupBlocker({ ...g, users: 3, exclusive_pools: [{ id: 'p', name: '专属线路 A' }] })).toBe('权限组「专属线路 A」限定了这个组，先在权限组里把它移出名单')
     expect(groupBlocker({ ...g, users: 3, plans: 1 })).toBe('组内还有 3 位用户，先把他们移出去')
     expect(groupBlocker({ ...g, plans: 2, coupons: 1 })).toBe('还有 2 个套餐按这个组控制可见性，先解除')
     expect(groupBlocker({ ...g, coupons: 4 })).toContain('4 张优惠券')
   })
 
-  it('R104「可用节点池」：列名单里的池，空是破折号', () => {
+  it('R104「可用权限组」：列名单里的池，空是破折号', () => {
     expect(exclusivePoolsLabel(g)).toBe('—')
     expect(exclusivePoolsLabel({ exclusive_pools: [{ id: 'a', name: '专线 A' }, { id: 'b', name: '灰度' }] })).toBe('专线 A、灰度')
     expect(userGroupsSchema.parse({ groups: [{ id: 'g', code: 'vip', name: 'VIP', description: '', status: 'active', users: 0, plans: 0, coupons: 0, exclusive_pools: null }] }).groups[0]!.exclusive_pools).toEqual([])

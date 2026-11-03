@@ -883,14 +883,14 @@ describe('parseNodeFilter and nodeCounts', () => {
 
 describe('activationHint and NO_POOL_HINT', () => {
   it('returns updated hint when node is not assigned to a pool', () => {
-    expect(activationHint('未划入节点池，不服务任何用户')).toBe(
-      '已上线。节点还没划入节点池，不服务任何用户——下一步在「设置」页签的「访问」里点「编辑」选一个节点池。',
+    expect(activationHint('未划入权限组，不服务任何用户')).toBe(
+      '已上线。节点还没划入权限组，不服务任何用户——下一步在「设置」页签的「访问」里点「编辑」选一个权限组。',
     )
   })
 
   it('keeps pool not bound to plans hint intact', () => {
-    expect(activationHint('所在节点池没有绑定任何套餐，暂时不服务任何用户')).toBe(
-      '已上线。所在节点池还没绑定套餐，暂时不服务用户——下一步到「套餐」页，在套餐版本里选上这个节点池并发布。',
+    expect(activationHint('所在权限组没有绑定任何套餐，暂时不服务任何用户')).toBe(
+      '已上线。所在权限组还没绑定套餐，暂时不服务用户——下一步到「套餐」页，在套餐版本里选上这个权限组并发布。',
     )
   })
 
@@ -899,7 +899,7 @@ describe('activationHint and NO_POOL_HINT', () => {
   })
 
   it('NO_POOL_HINT matches standard node pool wording', () => {
-    expect(NO_POOL_HINT).toBe('选择节点池：不在任何节点池里的节点不服务任何用户')
+    expect(NO_POOL_HINT).toBe('选择权限组：不在任何权限组里的节点不服务任何用户')
   })
 })
 

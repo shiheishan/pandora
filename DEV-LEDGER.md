@@ -729,3 +729,8 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - V-58（2026-11-03）：订单列表对照 Xboard 重排——类型/套餐/周期三列、具体创建时间、订单号可复制、类型筛选、金额与时间排序；后端 `GET v1/orders` 加 `kind`/`sort`/`dir`（无迁移）。75a3bbe0 上线（备份、readyz 9000/9001 200、日志无错误、3 节点 running）。
 
 - V-60（2026-11-03）：私有 DoH 改走专用域名。配置 `subscription.doh_base_url`（线上已设 `https://ddoohh.<自有域名>`，写在 `/etc/pandora/config.yaml`，旧文件备份 `/root/pandora-predeploy-20261102/config.yaml.20261103`），订阅里不再出现面板域名；DoH 缓存 120→600 秒；Clash 的 dns 段加 `unified-delay: true`；DoH 先认证再校验报文（没令牌的探测者只得到 404）。7b55218c 上线（备份、readyz 200、日志 0 error/warn、3 节点 running）。链路：客户端 → 美国机 nginx（只转发 `/<前缀>/<令牌>/dns-query` 一条路径、不记访问日志，Let's Encrypt 证书经 certbot webroot）→ 面板；奥地利面板 nginx 对美国机地址 `set_real_ip_from`、`real_ip_header X-Forwarded-For`（旧配置备份 `<面板域名>.conf.bak-doh-20261103`），限流按真实客户端 IP。DNS 记录在 Cloudflare（仅 DNS、不代理）。线上三个节点入口地址已设伪装域名（直接写库，无审计）。**没验证**：真实订阅在 Clash Meta 里的连通与首连延迟；美国机到国内的 DoH 往返；证书续期钩子没单独核对。
+- V-59（2026-11-03）：优惠券、礼品卡码、公告、知识库列表加勾选批量与行末「⋯」菜单（批量启停 / 复制码 / 批量停用恢复 / 批量撤回 / 批量归档，均为前端循环调现有接口，无后端改动、无迁移）。69e2aa66 上线（备份、readyz 9000/9001 200、日志无错误、3 节点 running）。
+- V-60（2026-11-03）：删除后台「实时动态」面板（侧栏第一项、手机顶栏按钮及其数据源与逐条查询）；SSE 推送保留，仍驱动页面数据自动刷新。无后端改动、无迁移。
+- V-60 上线：d5b67940（备份、readyz 9000/9001 200、日志无错误、3 节点 running）。
+- V-61（2026-11-03）：用户要求清理生产测试数据、套餐线路改权限组。生产库一次性清理（备份 pandora-postgres-20261103T065429Z 后，事务内）：删 3 个已归档测试套餐（jp、jp-2、plan 及其版本、价格、权限组绑定）、其 2 份订阅与 2 张订单（均为 0 元人工单，无账本、无支付）、2 个已注销占位账号、2 个临时测试账号；只关涉及表的用户触发器，事后 `enable trigger user` 并核对无残留禁用触发器；2 个测试池改名为「香港」「日本」（code 同步改 hk、jp）。干跑（rollback）先过，再提交。代码：全站「节点池」「线路」→「权限组」，套餐新建默认全选，列表写「全部权限组」，缺省不含已归档。
+- V-61 上线：3d15c41c（备份、readyz 9000/9001 200、日志无错误、3 节点 running）。订阅网关并入面板的计划写在 `docs/defense-integration-plan.md`（未开工，待 4 个决定点）。

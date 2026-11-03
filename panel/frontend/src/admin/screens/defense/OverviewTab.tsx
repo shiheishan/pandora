@@ -246,8 +246,8 @@ function ServerTable({ rows, settings }: { rows: DefenseServer[]; settings: Defe
         <span className={css.net}>
           <span>{nodeModeLabel(r.desired_mode)}</span>
           {r.pools > 0 && (
-            <Tag tone="info" title="这台服务器上挂着设了覆盖的节点池，每一级取最保守的一档">
-              节点池覆盖 {r.pools}
+            <Tag tone="info" title="这台服务器上挂着设了覆盖的权限组，每一级取最保守的一档">
+              权限组覆盖 {r.pools}
             </Tag>
           )}
         </span>

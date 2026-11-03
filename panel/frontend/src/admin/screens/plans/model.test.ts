@@ -44,7 +44,6 @@ import {
   planListView,
   planSubtitle,
   poolBindingWarning,
-  poolMeta,
   poolsBody,
   priceListRows,
   publishCopy,
@@ -216,8 +215,10 @@ describe('list filters', () => {
     const rows = [
       planRow({ id: 'a', name: '标准 Standard', kind: 'subscription', status: 'active' }),
       planRow({ id: 'b', code: 'once-30', kind: 'one_time', status: 'draft' }),
+      planRow({ id: 'z', kind: 'subscription', status: 'archived' }),
     ]
     expect(filterPlans(rows, { kind: 'all', status: 'all', q: '' })).toHaveLength(2)
+    expect(filterPlans(rows, { kind: 'all', status: 'archived', q: '' }).map((r) => r.id)).toEqual(['z'])
     expect(filterPlans(rows, { kind: 'one_time', status: 'all', q: '' }).map((r) => r.id)).toEqual(['b'])
     expect(filterPlans(rows, { kind: 'all', status: 'active', q: '' }).map((r) => r.id)).toEqual(['a'])
     expect(filterPlans(rows, { kind: 'all', status: 'all', q: 'standard' }).map((r) => r.id)).toEqual(['a'])
@@ -232,6 +233,7 @@ describe('list filters', () => {
     ]
     expect(kindCounts(rows, 'active')).toEqual({ all: 2, subscription: 1, one_time: 1 })
     expect(kindCounts(rows, 'all')).toEqual({ all: 3, subscription: 2, one_time: 1 })
+    expect(kindCounts([...rows, planRow({ id: 'd', kind: 'subscription', status: 'archived' })], 'all')).toEqual({ all: 3, subscription: 2, one_time: 1 })
   })
 })
 
@@ -255,7 +257,7 @@ describe('planListView', () => {
     expect(v.priceSub).toBe('另有 1 个周期')
     expect(v.quota).toBe('10.0 GB / 周期')
     expect(v.quotaSub).toBe('3 台设备')
-    expect(v.lines).toBe('1 个节点池')
+    expect(v.lines).toBe('1 个权限组')
     expect(v.linesWarn).toBe(false)
     expect(v.subs).toBe('12')
   })
@@ -333,10 +335,10 @@ describe('overviewNotes', () => {
   })
 
   it('warns about empty lines and no deliverable nodes', () => {
-    expect(overviewNotes(planDetail({ pool_ids: [] }))[0]!.text).toContain('还没有绑定线路')
-    expect(overviewNotes(planDetail({ pool_ids: [] }))[0]!.action).toEqual({ label: '去线路', tab: 'pools' })
+    expect(overviewNotes(planDetail({ pool_ids: [] }))[0]!.text).toContain('还没有绑定权限组')
+    expect(overviewNotes(planDetail({ pool_ids: [] }))[0]!.action).toEqual({ label: '去权限组', tab: 'pools' })
     expect(overviewNotes(planDetail({ node_count: 0 }))[0]!.text).toContain('没有可下发的节点')
-    expect(overviewNotes(planDetail({ node_count: 0 }))[0]!.action).toEqual({ label: '去线路', tab: 'pools' })
+    expect(overviewNotes(planDetail({ node_count: 0 }))[0]!.action).toEqual({ label: '去权限组', tab: 'pools' })
   })
 
   it('explains closed new purchase per kind', () => {
@@ -352,9 +354,9 @@ describe('overviewNotes', () => {
     expect(overviewNotes(live)[0]).toMatchObject({ title: '有改动待发布 v2', action: { label: '发布 v2', publish: true } })
     expect(overviewNotes(live)[0]!.text).toContain('老用户下个周期切换')
     expect(overviewNotes(planDetail({ kind: 'one_time', versions: [version(), draft], draft_version: 2 }))[0]!.text).toContain('已买的不受影响')
-    // 待发布排在线路提醒前面：改了不发布等于没改
+    // 待发布排在权限组提醒前面：改了不发布等于没改
     const both = planDetail({ pool_ids: [], versions: [version(), draft], draft_version: 2 })
-    expect(overviewNotes(both).map((n) => n.title)).toEqual(['有改动待发布 v2', '还没有绑定线路'])
+    expect(overviewNotes(both).map((n) => n.title)).toEqual(['有改动待发布 v2', '还没有绑定权限组'])
   })
 })
 
@@ -528,10 +530,6 @@ describe('pools', () => {
   it('toggles pool ids', () => {
     expect(togglePool(['a', 'b'], 'c')).toEqual(['a', 'b', 'c'])
     expect(togglePool(['a', 'b'], 'a')).toEqual(['b'])
-  })
-
-  it('describes pool capacity', () => {
-    expect(poolMeta({ active_nodes: 10, deliverable_nodes: 4 })).toBe('4 / 10 个节点可下发')
   })
 
   it('warns on bindings without deliverable nodes', () => {
@@ -869,9 +867,9 @@ describe('planBanner', () => {
     expect(b.body).toContain('新买的人现在用的还是旧版本')
   })
 
-  it('没线路或没节点：黄色，下一步是去线路；新购关了只是提醒，仍写在售中', () => {
-    expect(planBanner(planDetail({ pool_ids: [] }))).toMatchObject({ tone: 'warn', title: '还没有绑定线路', action: { tab: 'pools' } })
-    expect(planBanner(planDetail({ node_count: 0 })).title).toBe('线路里没有可下发的节点')
+  it('没权限组或没节点：黄色，下一步是去权限组；新购关了只是提醒，仍写在售中', () => {
+    expect(planBanner(planDetail({ pool_ids: [] }))).toMatchObject({ tone: 'warn', title: '还没有绑定权限组', action: { tab: 'pools' } })
+    expect(planBanner(planDetail({ node_count: 0 })).title).toBe('权限组里没有可下发的节点')
     expect(planBanner(planDetail({ allow_new_purchase: false }))).toMatchObject({ tone: 'info', title: '在售中', body: expect.stringContaining('新购已关闭') })
   })
 

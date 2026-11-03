@@ -15,7 +15,7 @@ import {
 } from './model'
 
 // ---------------------------------------------------------------------------
-// 套餐列表的行内操作：价格标签、线路名、新购 / 续费开关、待发布提示、行菜单、复制成新套餐。
+// 套餐列表的行内操作：价格标签、权限组名、新购 / 续费开关、待发布提示、行菜单、复制成新套餐。
 // 全是纯函数，配单测；调接口与弹窗在 PlanList.tsx。
 // ---------------------------------------------------------------------------
 
@@ -44,17 +44,19 @@ export function priceChips(row: Pick<PlanRow, 'kind' | 'prices' | 'reset'>): str
   return chips
 }
 
-/** 线路列：写节点池名字（最多两个，多的写「等 N 个」）；没绑写「未绑定」并标警示；names 里查不到的是已停用的池 */
+/** 权限组列：写权限组名字（最多两个，多的写「等 N 个」）；没绑写「未绑定」并标警示；names 里查不到的是已停用的池 */
 export function lineLabel(
   row: Pick<PlanRow, 'status' | 'pool_ids' | 'node_count'>,
   names: ReadonlyMap<string, string>,
 ): { text: string; warn: boolean } {
   if (row.pool_ids.length === 0) return { text: '未绑定', warn: row.status !== 'archived' }
+  // 绑着全部（未停用的）权限组：写「全部权限组」，不把名字一个个列出来
+  if (names.size > 0 && row.pool_ids.length === names.size && row.pool_ids.every((id) => names.has(id))) return { text: '全部权限组', warn: row.status !== 'archived' && row.node_count === 0 }
   const known = row.pool_ids.map((id) => names.get(id)).filter((n): n is string => n !== undefined)
   const hidden = row.pool_ids.length - known.length
   const shown = known.slice(0, 2).join('、')
   const rest = row.pool_ids.length - Math.min(known.length, 2)
-  let text = shown === '' ? `${row.pool_ids.length} 个节点池` : rest > 0 ? `${shown} 等 ${row.pool_ids.length} 个` : shown
+  let text = shown === '' ? `${row.pool_ids.length} 个权限组` : rest > 0 ? `${shown} 等 ${row.pool_ids.length} 个` : shown
   if (shown !== '' && hidden > 0 && rest === 0) text = shown
   return { text, warn: row.status !== 'archived' && row.node_count === 0 }
 }
@@ -105,20 +107,20 @@ export interface RowMenuItem {
   separator?: boolean
 }
 
-/** 行末「⋯」菜单：编辑、改价格、改线路、复制成新套餐，最后是归档（红字，已归档的灰着） */
+/** 行末「⋯」菜单：编辑、改价格、改权限组、复制成新套餐，最后是归档（红字，已归档的灰着） */
 export function rowMenu(row: Pick<PlanRow, 'status'>): RowMenuItem[] {
   const archived = row.status === 'archived'
   const frozen = archived ? '已归档的套餐不能改' : null
   return [
     { key: 'edit', label: '查看与编辑', reason: null },
     { key: 'prices', label: '改价格', reason: frozen },
-    { key: 'pools', label: '改线路', reason: frozen },
+    { key: 'pools', label: '改权限组', reason: frozen },
     { key: 'copy', label: '复制成新套餐', reason: null, separator: true },
     { key: 'archive', label: '归档', reason: archived ? '已经归档' : null, danger: true, separator: true },
   ]
 }
 
-/** 复制成新套餐：用现有套餐的类型、说明、在售价格、额度、线路和重置包预填新建表单，名字加「副本」。限速新建表单没有，不带。 */
+/** 复制成新套餐：用现有套餐的类型、说明、在售价格、额度、权限组和重置包预填新建表单，名字加「副本」。限速新建表单没有，不带。 */
 export function copyForm(detail: PlanDetail): CreateForm {
   const f = emptyCreate(detail.kind)
   f.trafficReset = detail.kind === 'subscription' ? detail.traffic_reset : 'cycle'

@@ -69,7 +69,7 @@ describe('form controls', () => {
   it('Select renders a disabled placeholder and every option', () => {
     const out = html(
       <Select
-        label="节点池"
+        label="权限组"
         placeholder="请选择"
         defaultValue=""
         options={[

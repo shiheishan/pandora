@@ -205,7 +205,7 @@ func (s *Service) nodeLockPool(ctx context.Context, poolID *uuid.UUID) error {
 		return err
 	}
 	if !found || status == "disabled" {
-		return inventoryInvalid("pool_id", "节点池不存在或已停用")
+		return inventoryInvalid("pool_id", "权限组不存在或已停用")
 	}
 	return nil
 }

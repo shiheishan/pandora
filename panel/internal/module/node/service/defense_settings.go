@@ -140,7 +140,7 @@ func (s *Service) UpdateDefenseSettings(ctx context.Context, in DefenseSettingsI
 	return out, nil
 }
 
-// DefenseGroupSettings 是一个节点池的防御开关覆盖。Revision 是这一行的版号，Effective 是下发用的修订号。
+// DefenseGroupSettings 是一个权限组的防御开关覆盖。Revision 是这一行的版号，Effective 是下发用的修订号。
 type DefenseGroupSettings struct {
 	PoolID    uuid.UUID
 	PoolName  string
@@ -219,7 +219,7 @@ func (s *Service) UpsertDefenseGroupSettings(ctx context.Context, in DefenseGrou
 		return DefenseGroupSettings{}, err
 	}
 	if !ok {
-		return DefenseGroupSettings{}, errs.Invalid(map[string]string{"pool_id": "节点池不存在或已停用"})
+		return DefenseGroupSettings{}, errs.Invalid(map[string]string{"pool_id": "权限组不存在或已停用"})
 	}
 	by := actorID(ctx)
 	now := s.now().UTC().Truncate(time.Microsecond)

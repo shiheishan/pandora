@@ -34,7 +34,7 @@ export function keepAlive<T extends { last_heartbeat_at: string | null }>(rows: 
   setInterval(() => rows.forEach((r) => r.last_heartbeat_at && Date.now() - new Date(r.last_heartbeat_at).getTime() < 60_000 && alive(r) && (r.last_heartbeat_at = ago(5))), 10_000).unref()
 }
 
-/** nodes.ts 的节点存储里服务器与节点池逻辑要读写的字段（结构类型，nodes.ts 的 Node 满足它） */
+/** nodes.ts 的节点存储里服务器与权限组逻辑要读写的字段（结构类型，nodes.ts 的 Node 满足它） */
 export interface InfraNode {
   id: string
   node_no: number
@@ -355,7 +355,7 @@ const touchServer = (s: MockServer) => {
 }
 
 // ---------------------------------------------------------------------------
-// 节点池：plans 是绑定的套餐版本（假数据写死），pendingTokens 模拟只有后端知道的删除阻碍
+// 权限组：plans 是绑定的套餐版本（假数据写死），pendingTokens 模拟只有后端知道的删除阻碍
 // ---------------------------------------------------------------------------
 interface MockPool {
   id: string
@@ -375,7 +375,7 @@ export const pools: MockPool[] = [
   pool('global', '全部线路', null, ['标准版', '专业版', '家庭版']),
   pool('beta', '灰度池', null, [], 0, [GROUPS[0]!.id]),
   pool('enterprise', '企业专线', 'CN', [], 1, [GROUPS[1]!.id]),
-  // 首次搭建：新建的池还没绑套餐，上线大阪 02 会带「所在节点池没有绑定任何套餐」（R113）
+  // 首次搭建：新建的池还没绑套餐，上线大阪 02 会带「所在权限组没有绑定任何套餐」（R113）
   pool('kansai', '关西新线路', 'JP', []),
 ]
 
@@ -390,7 +390,7 @@ setPoolSource((groupId) => pools.filter((p) => p.groups.includes(groupId)).map((
 function poolGroupIds(raw: unknown): string[] | MockResult {
   const bad = (msg: string) => invalid({ allowed_user_group_ids: msg })
   if (!Array.isArray(raw)) return bad('必须是无重复的用户组 UUID 列表')
-  if (raw.length > 100) return bad('一个节点池最多限定 100 个用户组')
+  if (raw.length > 100) return bad('一个权限组最多限定 100 个用户组')
   if (raw.some((x) => typeof x !== 'string' || !UUID.test(x))) return bad('必须是无重复的用户组 UUID 列表')
   const ids = (raw as string[]).map((x) => x.toLowerCase()).sort()
   if (new Set(ids).size !== ids.length) return bad('必须是无重复的用户组 UUID 列表')
@@ -757,7 +757,7 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
       })
     },
 
-    // ---- 节点池 ----
+    // ---- 权限组 ----
     'GET /v1/node-pools': (ctx) => {
       const rows = [...pools]
         .sort((a, b) => a.name.localeCompare(b.name, 'zh'))

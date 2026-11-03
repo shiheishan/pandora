@@ -2,7 +2,7 @@ package service
 
 // 服务器与节点 PG 测试的夹具。没有 PANDORA_TEST_DATABASE_URL 时 testkit.DB 自动跳过。
 // 回滚环境（newInvEnv）里提交后钩子不执行；要核对纪元通知用真提交环境（newInvEnvCommitted），
-// 它按每个用例唯一的 tag 在结束时删掉本用例建的节点、服务器与节点池。
+// 它按每个用例唯一的 tag 在结束时删掉本用例建的节点、服务器与权限组。
 
 import (
 	"context"
@@ -136,7 +136,7 @@ func (e *invEnv) readyServer(t *testing.T, ctx context.Context, name string) Ser
 	return got
 }
 
-// pool 用 SQL 建一个节点池。
+// pool 用 SQL 建一个权限组。
 func (e *invEnv) pool(t *testing.T, ctx context.Context, status string) uuid.UUID {
 	t.Helper()
 	e.pools++
@@ -144,7 +144,7 @@ func (e *invEnv) pool(t *testing.T, ctx context.Context, status string) uuid.UUI
 	var id uuid.UUID
 	if err := e.row(ctx, `INSERT INTO node_pools (code, name, status) VALUES (?, ?, ?) RETURNING id`,
 		code, code, status).Scan(&id); err != nil {
-		t.Fatalf("建节点池: %v", err)
+		t.Fatalf("建权限组: %v", err)
 	}
 	return id
 }

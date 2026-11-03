@@ -273,7 +273,7 @@ function PlanTable({
     {
       key: 'lines',
       hideOnMobile: true,
-      header: '线路',
+      header: '权限组',
       render: (r) => {
         const l = lineLabel(r, poolNames)
         return <span className={l.warn ? css.warnText : undefined}>{l.text}</span>

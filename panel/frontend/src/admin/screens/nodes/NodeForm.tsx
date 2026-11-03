@@ -463,8 +463,8 @@ export function NodeCreateWizard({
   const selectedPool = basic.poolId ? (pools.data ?? []).find((p) => p.id === basic.poolId) : undefined
   const poolHint =
     selectedPool && selectedPool.plan_names.length === 0
-      ? '这个节点池还没绑套餐：节点上线后暂不服务用户，到「套餐」详情的「线路」页签里打开它'
-      : '节点只服务所在节点池绑定的套餐'
+      ? '这个权限组还没绑套餐：节点上线后暂不服务用户，到「套餐」详情的「线路」页签里打开它'
+      : '节点只服务所在权限组绑定的套餐'
 
   return (
     <Modal
@@ -640,9 +640,9 @@ export function NodeCreateWizard({
               </div>
               <div className={css.span2}>
                 <Select
-                  label="节点池"
+                  label="权限组"
                   hint={poolHint}
-                  placeholder={pools.data && pools.data.length === 0 ? '还没有节点池，先到「节点池」新建' : '选择节点池'}
+                  placeholder={pools.data && pools.data.length === 0 ? '还没有权限组，先到「权限组」新建' : '选择权限组'}
                   value={basic.poolId}
                   error={errors.pool_id}
                   disabled={disabled}

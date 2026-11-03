@@ -11,7 +11,7 @@ import { useFailure, useIntentKey, useInvalidateNodes } from './queries'
 import { adminNodeSchema, type NodeRow } from './schemas'
 
 /**
- * 详情页头部的「复制节点」：复制协议参数、节点池、倍率与时段倍率、标签、流量上限，新建一份草稿。
+ * 详情页头部的「复制节点」：复制协议参数、权限组、倍率与时段倍率、标签、流量上限，新建一份草稿。
  * 不带服务器、地址、端口与中转（端口按服务器占用，地址要对得上具体那台机器）；成功后跳到新节点的
  * 「身份与操作」并打开绑定弹窗，因为下一步一定是选服务器。
  */
@@ -65,7 +65,7 @@ export function NodeCopyAction({ node }: { node: NodeRow }) {
       <Modal open={open} onClose={close} size="md" title={`复制节点 · ${node.name}`}>
         <div className={css.stack}>
           <p className={css.faint}>
-            协议参数（含密钥）、节点池、倍率、标签和流量上限会一起复制。服务器、地址、端口和中转不带，复制出来是一份草稿。
+            协议参数（含密钥）、权限组、倍率、标签和流量上限会一起复制。服务器、地址、端口和中转不带，复制出来是一份草稿。
           </p>
           <Input
             label="新节点名称"

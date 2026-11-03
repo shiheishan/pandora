@@ -1,6 +1,6 @@
 package repo
 
-// 防御层后台开关（迁移 00072_node_defense_settings.sql，单行表）与按节点池的覆盖
+// 防御层后台开关（迁移 00072_node_defense_settings.sql，单行表）与按权限组的覆盖
 // （迁移 00081_node_defense_group_settings.sql）。
 
 import (
@@ -27,7 +27,7 @@ type DefenseSettingsRow struct {
 	Note          string     `gorm:"column:note"`
 }
 
-// DefenseGroupSettingsRow 是一个节点池对防御开关的覆盖。
+// DefenseGroupSettingsRow 是一个权限组对防御开关的覆盖。
 type DefenseGroupSettingsRow struct {
 	PoolID       uuid.UUID  `gorm:"column:pool_id"`
 	PoolName     string     `gorm:"column:pool_name"`
@@ -70,7 +70,7 @@ func (r *Repo) UpdateDefenseSettings(ctx context.Context, in DefenseSettingsRow,
 	return out, err
 }
 
-// ListDefenseGroupSettings 读全部节点池覆盖（按池名排序）。池被停用（disabled）时覆盖仍然保留，
+// ListDefenseGroupSettings 读全部权限组覆盖（按池名排序）。池被停用（disabled）时覆盖仍然保留，
 // 但池里的节点已经不再服务，所以列表里带上池状态由服务层决定怎么展示；这里只排除已删除的池（外键已级联）。
 func (r *Repo) ListDefenseGroupSettings(ctx context.Context) ([]DefenseGroupSettingsRow, error) {
 	var out []DefenseGroupSettingsRow

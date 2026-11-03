@@ -20,7 +20,7 @@ func (h *Handler) registerDefenseRules(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/node-defense/rules/:id/confirm", k.RequireAuth, k.RecentReauth, k.Idempotency("node_defense_rule_confirm"), h.confirmDefenseRule)
 	v1.DELETE("/node-defense/rules/:id", k.RequireAuth, k.RecentReauth, k.Idempotency("node_defense_rule_revoke"), h.revokeDefenseRule)
 	v1.PUT("/node-defense/policy", k.RequireAuth, k.RecentReauth, k.Idempotency("node_defense_policy_update"), h.updateDefensePolicy)
-	// 节点池覆盖：读要登录；写同全局开关（重新认证 + 防重试），原因必填
+	// 权限组覆盖：读要登录；写同全局开关（重新认证 + 防重试），原因必填
 	v1.GET("/node-defense/groups", k.RequireAuth, h.defenseGroups)
 	v1.PUT("/node-defense/groups", k.RequireAuth, k.RecentReauth, k.Idempotency("node_defense_group_settings"), h.putDefenseGroup)
 	v1.DELETE("/node-defense/groups/:pool_id", k.RequireAuth, k.RecentReauth, k.Idempotency("node_defense_group_settings_delete"), h.deleteDefenseGroup)
@@ -335,7 +335,7 @@ func (h *Handler) updateDefensePolicy(c *gin.Context) {
 	})
 }
 
-// defenseGroupDTO 是一个节点池的开关覆盖；pool_name 来自节点池表，disabled 表示池已停用。
+// defenseGroupDTO 是一个权限组的开关覆盖；pool_name 来自权限组表，disabled 表示池已停用。
 type defenseGroupDTO struct {
 	PoolID    string    `json:"pool_id"`
 	PoolName  string    `json:"pool_name"`
@@ -377,7 +377,7 @@ func defenseGroupFrom(g service.DefenseGroupSettings) defenseGroupDTO {
 	}
 }
 
-// defenseGroups 返回全部节点池的开关覆盖（GET /v1/node-defense/groups；没有覆盖时 groups 是 []）。
+// defenseGroups 返回全部权限组的开关覆盖（GET /v1/node-defense/groups；没有覆盖时 groups 是 []）。
 func (h *Handler) defenseGroups(c *gin.Context) {
 	groups, err := h.svc.DefenseGroupSettings(c.Request.Context())
 	if err != nil {
@@ -401,7 +401,7 @@ func (h *Handler) putDefenseGroup(c *gin.Context) {
 	}
 	poolID, err := uuid.Parse(req.PoolID)
 	if err != nil {
-		httpx.Fail(c, errs.Invalid(map[string]string{"pool_id": "不是合法的节点池 ID"}))
+		httpx.Fail(c, errs.Invalid(map[string]string{"pool_id": "不是合法的权限组 ID"}))
 		return
 	}
 	g, err := h.svc.UpsertDefenseGroupSettings(c.Request.Context(), service.DefenseGroupInput{

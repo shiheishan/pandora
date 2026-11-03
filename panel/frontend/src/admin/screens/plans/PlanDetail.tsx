@@ -21,7 +21,6 @@ import {
   PLAN_STATUS_VIEW,
   planSubtitle,
   poolBindingWarning,
-  poolMeta,
   poolsBody,
   priceListRows,
   publishCopy,
@@ -433,7 +432,7 @@ function PricesTab({
   )
 }
 
-/** 线路：按详情里的 pool_ids 画开关，改动立即生效 */
+/** 权限组：按详情里的 pool_ids 画开关，改动立即生效 */
 function PoolsTab({
   plan,
   busy,
@@ -457,7 +456,7 @@ function PoolsTab({
 
   return (
     <section>
-      <SectionTitle hint={`已选 ${plan.pool_ids.length} 个 · 改动立即生效`}>可用线路</SectionTitle>
+      <SectionTitle hint={`已选 ${plan.pool_ids.length} 个 · 改动立即生效`}>可用权限组</SectionTitle>
       <QueryView query={poolsQuery} rows={4} empty={null} isEmpty={() => false}>
         {(pools) => {
           const warning = live ? poolBindingWarning(pools, plan.pool_ids) : null
@@ -465,16 +464,15 @@ function PoolsTab({
             <>
               {warning && <Callout>{warning}</Callout>}
               {pools.length === 0 ? (
-                <p className={css.mutedSmall}>还没有可用的节点池，先到「节点与服务器 › 节点池」建一个。</p>
+                <p className={css.mutedSmall}>还没有可用的权限组，先到「节点与服务器 › 权限组」建一个。</p>
               ) : (
-                <RowList label="可用线路">
+                <RowList label="可用权限组">
                   {pools.map((pool) => {
                     const on = plan.pool_ids.includes(pool.id)
                     return (
                       <Row
                         key={pool.id}
                         title={pool.name}
-                        meta={poolMeta(pool)}
                         actions={
                           <Switch
                             aria-label={pool.name}

@@ -132,7 +132,7 @@ func TestActivateNodeReadiesServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.ServingStatus != NodeActive || len(got.Warnings) != 1 || got.Warnings[0] != "未划入节点池，不服务任何用户" {
+	if got.ServingStatus != NodeActive || len(got.Warnings) != 1 || got.Warnings[0] != "未划入权限组，不服务任何用户" {
 		t.Fatalf("上线结果不对：%s %v", got.ServingStatus, got.Warnings)
 	}
 	s, err := e.svc.GetServer(ctx, srv.ID)

@@ -1,6 +1,6 @@
 package service
 
-// 管理员的订阅拿全部在线节点：不看套餐、节点池、用户组，也不因流量用尽被移出节点名单（管理员流量沿用现有统计，不设配额）。
+// 管理员的订阅拿全部在线节点：不看套餐、权限组、用户组，也不因流量用尽被移出节点名单（管理员流量沿用现有统计，不设配额）。
 // 名单（node 的 Rosters）与线路（node 的 DeliverableNodes）都按订阅主人是不是管理员分叉：
 // 这里只负责把「是管理员」带出去（ServingSubscription.Admin、NodeQuery.Admin），节点放行的口径仍在 node 模块。
 // 管理员身份归 auth，经 AdminDirectory 端口取，不直接读 admins 表。

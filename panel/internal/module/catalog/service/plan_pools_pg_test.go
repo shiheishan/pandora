@@ -342,7 +342,7 @@ func TestCreatePlanWithoutGuardRollback(t *testing.T) {
 			t.Errorf("清理套餐线路: %v", err)
 		}
 		if err := e.exec(context.Background(), `DELETE FROM node_pools WHERE id = ?`, p1); err != nil {
-			t.Errorf("清理节点池: %v", err)
+			t.Errorf("清理权限组: %v", err)
 		}
 	})
 	name := "无guard回滚" + uniqCode(t, "ng")
@@ -555,7 +555,7 @@ func TestSetPlanPoolsPublishedRunsGate(t *testing.T) {
 			t.Errorf("清理套餐线路: %v", err)
 		}
 		if err := e.exec(context.Background(), `DELETE FROM node_pools WHERE id = ?`, p1); err != nil {
-			t.Errorf("清理节点池: %v", err)
+			t.Errorf("清理权限组: %v", err)
 		}
 	})
 	plan := publishedPlan(t, ctx, e, publishedPlanOpts{PoolIDs: []uuid.UUID{p1}})

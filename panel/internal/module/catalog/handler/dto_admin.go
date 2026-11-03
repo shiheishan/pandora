@@ -27,7 +27,7 @@ type createPlanRequest struct {
 	ValidityDays *int   `json:"validity_days"`
 	// 用量（流量字节、设备数、限速 kbps）与请求体平铺，nil = 不限。
 	usageInput
-	// PoolIDs 是要绑定的节点池。
+	// PoolIDs 是要绑定的权限组。
 	PoolIDs []string `json:"pool_ids"`
 	// Reset 是流量重置，空 = 不卖。
 	Reset *resetInput `json:"reset"`

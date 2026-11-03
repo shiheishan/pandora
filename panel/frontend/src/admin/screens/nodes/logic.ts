@@ -233,7 +233,7 @@ export const copyBody = (raw: string) => ({ name: raw.trim() })
 
 /** 复制成功的提示：复制出来是草稿，不带服务器、地址和端口；上线要服务器、端口和地址都有（后端 nodeProtocolReady） */
 export const nodeCopiedToast = (name: string) =>
-  `已复制为草稿「${name}」：协议参数、节点池、倍率与标签都带过来了；服务器、端口和地址没带，先绑定服务器，再到「设置」里填地址，然后上线`
+  `已复制为草稿「${name}」：协议参数、权限组、倍率与标签都带过来了；服务器、端口和地址没带，先绑定服务器，再到「设置」里填地址，然后上线`
 
 /** 绑定 / 改绑 / 解绑置灰的原因；能操作时返回 null。退役单独说，其余只看后端给的 movable */
 export function bindBlock(n: Pick<NodeRow, 'serving_status' | 'movable'>): string | null {
@@ -311,8 +311,8 @@ export function bindBody(n: Pick<NodeRow, 'row_version'>, serverId: string, port
  * 先上线节点，再去套餐页发布绑了这个池的版本。只认 node/service 上线（nodeNoPoolWarning）与未绑套餐的两条提示原文，其余原样接在后面
  */
 export function activationHint(warning: string): string {
-  if (warning === '所在节点池没有绑定任何套餐，暂时不服务任何用户') return '已上线。所在节点池还没绑定套餐，暂时不服务用户——下一步到「套餐」页，在套餐版本里选上这个节点池并发布。'
-  if (warning === '未划入节点池，不服务任何用户') return '已上线。节点还没划入节点池，不服务任何用户——下一步在「设置」页签的「访问」里点「编辑」选一个节点池。'
+  if (warning === '所在权限组没有绑定任何套餐，暂时不服务任何用户') return '已上线。所在权限组还没绑定套餐，暂时不服务用户——下一步到「套餐」页，在套餐版本里选上这个权限组并发布。'
+  if (warning === '未划入权限组，不服务任何用户') return '已上线。节点还没划入权限组，不服务任何用户——下一步在「设置」页签的「访问」里点「编辑」选一个权限组。'
   return `已上线。${warning}`
 }
 
@@ -614,8 +614,8 @@ export interface BasicForm {
   country: string
 }
 
-/** 节点池必填的说明：下拉的提示与校验文案同一句 */
-export const NO_POOL_HINT = '选择节点池：不在任何节点池里的节点不服务任何用户'
+/** 权限组必填的说明：下拉的提示与校验文案同一句 */
+export const NO_POOL_HINT = '选择权限组：不在任何权限组里的节点不服务任何用户'
 
 export const emptyBasic = (): BasicForm => ({ name: '', displayName: '', serverId: '', poolId: '', nodeType: '', host: '', port: '443', rate: '1', country: '' })
 
@@ -641,7 +641,7 @@ export function validateBasic(b: BasicForm, creating: boolean, live = false): Re
   const e: Record<string, string> = {}
   if (!b.name.trim()) e.name = '必填'
   else if ([...b.name.trim()].length > 120) e.name = '不超过 120 字'
-  // 新建必须选节点池（R104）；编辑时节点池在详情『访问』里单独改，协议表单不再校验它
+  // 新建必须选权限组（R104）；编辑时权限组在详情『访问』里单独改，协议表单不再校验它
   if (creating && !b.poolId) e.pool_id = NO_POOL_HINT
   if (creating && !b.nodeType) e.node_type = '选择协议'
   if (live && !b.host.trim()) e.server_host = '必填：在役节点要有对外地址'

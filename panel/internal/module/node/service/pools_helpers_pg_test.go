@@ -1,6 +1,6 @@
 package service
 
-// 节点池 PG 测试的环境、假端口与夹具。catalog、identity 用假实现（各自的行为在它们模块里测），
+// 权限组 PG 测试的环境、假端口与夹具。catalog、identity 用假实现（各自的行为在它们模块里测），
 // 端到端的发布检查另用真 catalog（plan_pools_e2e_pg_test.go）。
 
 import (
@@ -230,7 +230,7 @@ func seedPoolGroup(t *testing.T, ctx context.Context, e *poolEnv, name string) u
 	return id
 }
 
-// seedPoolRow 直接插一个节点池。
+// seedPoolRow 直接插一个权限组。
 func seedPoolRow(t *testing.T, ctx context.Context, e *poolEnv, status string) uuid.UUID {
 	t.Helper()
 	code := poolRandName(t, "p")

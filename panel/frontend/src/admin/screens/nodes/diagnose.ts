@@ -69,7 +69,7 @@ export function diagnose(n: DiagnoseInput, run: RunState | null, cert: CertBadge
   if (n.traffic.exceeded_at !== null) {
     return { tone: 'danger', text: '本周期流量已达上限', detail: n.delivery_note, action: toSettings('调上限') }
   }
-  if (!n.pool_id) return { tone: 'warn', text: '未划入节点池', detail: n.delivery_note, action: toSettings('去划入') }
+  if (!n.pool_id) return { tone: 'warn', text: '未划入权限组', detail: n.delivery_note, action: toSettings('去划入') }
   if (cert && (cert.tone === 'danger' || cert.tone === 'warn')) {
     return { tone: cert.tone, text: cert.label, detail: cert.detail || cert.label, action: toServer('看服务器') }
   }
@@ -118,5 +118,5 @@ export function bannerOf(n: BannerInput, run: RunState | null, cert: CertBadge |
     }
   }
   const who = n.online_users > 0 ? `${n.online_users} 人在线` : '暂时没有人在线'
-  return { tone: 'ok', title: '正常服务中', body: `${who}${n.pool_name ? ` · 节点池「${n.pool_name}」` : ''}`, action: null }
+  return { tone: 'ok', title: '正常服务中', body: `${who}${n.pool_name ? ` · 权限组「${n.pool_name}」` : ''}`, action: null }
 }

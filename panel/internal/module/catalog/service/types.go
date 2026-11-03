@@ -170,7 +170,7 @@ type PlanUsage struct {
 	TrafficBytes *int64
 	MaxDevices   *int
 	ThrottleKbps *int
-	// PoolIDs 是套餐绑定的节点池（按 id 升序），永不为 nil。
+	// PoolIDs 是套餐绑定的权限组（按 id 升序），永不为 nil。
 	PoolIDs []uuid.UUID
 }
 

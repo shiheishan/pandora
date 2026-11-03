@@ -317,7 +317,7 @@ export function capacityMinimum(fields: Readonly<Record<string, string>>): numbe
 }
 
 // ---------------------------------------------------------------------------
-// 节点池
+// 权限组
 // ---------------------------------------------------------------------------
 export const POOL_STATUS: Readonly<Record<PoolStatus, { label: string; tone: Tone }>> = {
   active: { label: '启用', tone: 'ok' },

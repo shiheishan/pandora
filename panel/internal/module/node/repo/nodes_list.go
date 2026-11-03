@@ -25,7 +25,7 @@ type NodeListFilter struct {
 	Detail             bool // true 时读 protocol_config，否则该列给 NULL
 }
 
-// NodeListRow 是后台节点列表的一行读模型：节点本身加所在服务器、节点池的展示字段。
+// NodeListRow 是后台节点列表的一行读模型：节点本身加所在服务器、权限组的展示字段。
 type NodeListRow struct {
 	ID                    uuid.UUID       `gorm:"column:id"`
 	NodeNo                int64           `gorm:"column:node_no"`

@@ -155,11 +155,12 @@ export function isStatusFilter(v: string | null): v is StatusFilter {
   return v === 'all' || v === 'draft' || v === 'active' || v === 'archived'
 }
 
+/** 「在售与草稿」是缺省视图，不含已归档（归档的套餐不能删，不让它们占着列表；要看选「已归档」） */
 export function filterPlans(rows: readonly PlanRow[], f: { kind: KindFilter; status: StatusFilter; q: string }): PlanRow[] {
   const q = f.q.trim().toLowerCase()
   return rows.filter((r) => {
     if (f.kind !== 'all' && r.kind !== f.kind) return false
-    if (f.status !== 'all' && r.status !== f.status) return false
+    if (f.status === 'all' ? r.status === 'archived' : r.status !== f.status) return false
     if (q && !r.name.toLowerCase().includes(q) && !r.code.toLowerCase().includes(q)) return false
     return true
   })
@@ -169,7 +170,7 @@ export function filterPlans(rows: readonly PlanRow[], f: { kind: KindFilter; sta
 export function kindCounts(rows: readonly PlanRow[], status: StatusFilter): Record<KindFilter, number> {
   const out: Record<KindFilter, number> = { all: 0, subscription: 0, one_time: 0 }
   for (const r of rows) {
-    if (status !== 'all' && r.status !== status) continue
+    if (status === 'all' ? r.status === 'archived' : r.status !== status) continue
     out.all++
     out[r.kind]++
   }
@@ -177,7 +178,7 @@ export function kindCounts(rows: readonly PlanRow[], status: StatusFilter): Reco
 }
 
 export const STATUS_FILTER_OPTIONS = [
-  { value: 'all', label: '全部状态' },
+  { value: 'all', label: '在售与草稿' },
   { value: 'active', label: '在售' },
   { value: 'draft', label: '草稿' },
   { value: 'archived', label: '已归档' },
@@ -228,7 +229,7 @@ export function planListView(row: PlanRow): {
         ? `${formatBytes(row.traffic_bytes)} / ${trafficSuffix(row.traffic_reset)}`
         : `${formatBytes(row.traffic_bytes)} 总量`
   const quotaSub = `${row.max_devices === null ? '设备不限' : `${row.max_devices} 台设备`}${row.reset ? ' · 可重置' : ''}`
-  const lines = row.pool_ids.length === 0 ? '未绑定' : `${row.pool_ids.length} 个节点池`
+  const lines = row.pool_ids.length === 0 ? '未绑定' : `${row.pool_ids.length} 个权限组`
   const linesWarn = row.status !== 'archived' && (row.pool_ids.length === 0 || row.node_count === 0)
   return { kind: KIND_LABELS[row.kind], price, priceSub, quota, quotaSub, lines, linesWarn, subs: formatCount(row.active_subscriptions) }
 }
@@ -246,7 +247,7 @@ export function isDetailTab(v: string | undefined): v is DetailTab {
 export function detailTabs(p: PlanDetail): Array<{ value: DetailTab; label: string; count?: number }> {
   const out: Array<{ value: DetailTab; label: string; count?: number }> = [{ value: 'overview', label: '概览' }]
   if (p.kind === 'subscription') out.push({ value: 'prices', label: '价格', count: activePrices(p.prices).length })
-  out.push({ value: 'pools', label: '线路', count: p.pool_ids.length })
+  out.push({ value: 'pools', label: '权限组', count: p.pool_ids.length })
   out.push({ value: 'versions', label: '发布记录', count: p.versions.length })
   return out
 }
@@ -267,7 +268,7 @@ export type NoteAction = { label: string; tab: DetailTab } | { label: string; pu
 /** title 是横幅标题，text 是说明；tone：warn 要处理、info 提醒、neutral 只是说明 */
 export type OverviewNote = { title: string; text: string; tone: 'warn' | 'info' | 'neutral'; action?: NoteAction }
 
-/** 详情页提示，按严重程度排序：待发布的改动最前（改了不发布等于没改），再是线路，再是已关闭新购 */
+/** 详情页提示，按严重程度排序：待发布的改动最前（改了不发布等于没改），再是权限组，再是已关闭新购 */
 export function overviewNotes(p: PlanDetail): OverviewNote[] {
   const out: OverviewNote[] = []
   if (p.status === 'archived') {
@@ -287,17 +288,17 @@ export function overviewNotes(p: PlanDetail): OverviewNote[] {
   }
   if (p.pool_ids.length === 0) {
     out.push({
-      title: '还没有绑定线路',
+      title: '还没有绑定权限组',
       tone: 'warn',
-      text: '还没有绑定线路：买了这个套餐的用户会拿到一份空订阅。到「线路」里选择节点池。',
-      action: { label: '去线路', tab: 'pools' },
+      text: '还没有绑定权限组：买了这个套餐的用户会拿到一份空订阅。到「权限组」里选择权限组。',
+      action: { label: '去权限组', tab: 'pools' },
     })
   } else if (p.node_count === 0) {
     out.push({
-      title: '线路里没有可下发的节点',
+      title: '权限组里没有可下发的节点',
       tone: 'warn',
-      text: '绑定的节点池里没有可下发的节点：这个套餐的订阅里将是 0 个节点。',
-      action: { label: '去线路', tab: 'pools' },
+      text: '绑定的权限组里没有可下发的节点：这个套餐的订阅里将是 0 个节点。',
+      action: { label: '去权限组', tab: 'pools' },
     })
   }
   if (!p.allow_new_purchase) {
@@ -499,22 +500,18 @@ export function tierHint(amountText: string, tier: TierKey, monthText: string): 
 }
 
 /**
- * 按所选节点池的可下发节点数给出「0 节点」提示，没问题时返回 null。
+ * 按所选权限组的可下发节点数给出「0 节点」提示，没问题时返回 null。
  * 可下发数与订阅下载同一口径（后端 subscription.DeliverableNodeSQL）。
  */
 export function poolBindingWarning(pools: ReadonlyArray<{ id: string; deliverable_nodes: number }>, picked: readonly string[]): string | null {
-  if (picked.length === 0) return '还没绑定节点池：此套餐的订阅里将是 0 个节点。'
+  if (picked.length === 0) return '还没绑定权限组：此套餐的订阅里将是 0 个节点。'
   const total = pools.filter((p) => picked.includes(p.id)).reduce((sum, p) => sum + p.deliverable_nodes, 0)
   if (total > 0) return null
-  return '所选节点池里没有可下发的节点：此套餐的订阅里将是 0 个节点。检查池里的节点是否在役、上报过心跳、服务器已就绪、协议与地址已配好。'
+  return '所选权限组里没有可下发的节点：此套餐的订阅里将是 0 个节点。检查池里的节点是否在役、上报过心跳、服务器已就绪、协议与地址已配好。'
 }
 
 export function togglePool(ids: readonly string[], id: string): string[] {
   return ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]
-}
-
-export function poolMeta(pool: { active_nodes: number; deliverable_nodes: number }): string {
-  return `${pool.deliverable_nodes} / ${pool.active_nodes} 个节点可下发`
 }
 
 /** 发布记录行的展示：versions 原顺序（降序）；待发布 warn、当前 ok、历史 neutral */
@@ -723,7 +720,7 @@ export function tierPriceBody(rowVersion: number, tier: TierKey, amount: number 
   }
 }
 
-// --- 线路：PUT v1/plans/:id/pools（整体替换） ---
+// --- 权限组：PUT v1/plans/:id/pools（整体替换） ---
 export function poolsBody(rowVersion: number, ids: readonly string[]) {
   return { expected_row_version: rowVersion, pool_ids: [...ids] }
 }

@@ -20,8 +20,8 @@ const nodeStatusBatchMax = 100
 
 // nodeNoPoolWarning、nodePoolUnboundWarning 是上线成功但不服务任何人的提示（前端 activationHint 按原文配下一步）。
 const (
-	nodeNoPoolWarning      = "未划入节点池，不服务任何用户"
-	nodePoolUnboundWarning = "所在节点池没有绑定任何套餐，暂时不服务任何用户"
+	nodeNoPoolWarning      = "未划入权限组，不服务任何用户"
+	nodePoolUnboundWarning = "所在权限组没有绑定任何套餐，暂时不服务任何用户"
 )
 
 // serverNoActiveNodeMsg 是服务器没有在役节点却要进 ready 时的提示：服务器随节点「上线」自动投入服务。
@@ -247,7 +247,7 @@ func (s *Service) activationWarnings(ctx context.Context, poolID *uuid.UUID) []s
 	}
 	plans, err := s.poolLivePlans(ctx, []uuid.UUID{*poolID})
 	if err != nil {
-		plog.From(ctx).Warn("上线后读节点池套餐失败，不出提示", zap.Error(err))
+		plog.From(ctx).Warn("上线后读权限组套餐失败，不出提示", zap.Error(err))
 		return nil
 	}
 	if len(plans[*poolID]) == 0 {

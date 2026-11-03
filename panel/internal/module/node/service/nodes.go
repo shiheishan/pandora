@@ -340,7 +340,7 @@ func (s *Service) patchNodeTx(ctx context.Context, id uuid.UUID, in NodePatch) (
 	if in.PoolID.Set {
 		next.PoolID = in.PoolID.Value
 		if next.PoolID == nil && before.ServingStatus == NodeActive {
-			return nil, inventoryInvalid("pool_id", "在役节点必须属于一个节点池；不选池则不服务任何用户，先停用节点再移出")
+			return nil, inventoryInvalid("pool_id", "在役节点必须属于一个权限组；不选池则不服务任何用户，先停用节点再移出")
 		}
 		poolChanged = !nodeSameUUID(before.PoolID, next.PoolID)
 		if poolChanged {

@@ -25,7 +25,7 @@ export function PoolsTab() {
   const remove = useMutation({
     mutationFn: (p: Pool) => api.delete(`v1/node-pools/${p.id}`, okResponse).then(() => p),
     onSuccess: (p) => {
-      toast(`节点池「${p.name}」已删除`)
+      toast(`权限组「${p.name}」已删除`)
       void invalidate()
     },
     onError: (error) => {
@@ -38,21 +38,21 @@ export function PoolsTab() {
     <div className={css.stack}>
       <PageActions>
         <Button variant="primary" icon={PlusSignIcon} onClick={() => setEditing('new')}>
-          新建节点池
+          新建权限组
         </Button>
       </PageActions>
       <div className={x.bar}>
-        <span>{pools.data ? `${pools.data.length} 个节点池 · 节点归入池，套餐绑定池` : '节点池'}</span>
+        <span>{pools.data ? `${pools.data.length} 个权限组 · 节点归入池，套餐绑定池` : '权限组'}</span>
       </div>
 
-      <QueryView query={pools} rows={4} isEmpty={(d) => d.length === 0} empty={<Empty title="还没有节点池" description="新建一个节点池，再在节点里选它、在套餐里绑定它。" />}>
+      <QueryView query={pools} rows={4} isEmpty={(d) => d.length === 0} empty={<Empty title="还没有权限组" description="新建一个权限组，再在节点里选它、在套餐里绑定它。" />}>
         {(list) => (
           <div className={x.cards}>
             {list.map((p) => {
               const block = poolDeleteBlock(p)
               const groups = poolGroupsLabel(p)
               return (
-                <section key={p.id} className={x.card} aria-label={`节点池 ${p.name}`}>
+                <section key={p.id} className={x.card} aria-label={`权限组 ${p.name}`}>
                   <div className={x.ch}>
                     <b>{p.name}</b>
                     <span className={css.faint}>{p.nodes} 个节点</span>
@@ -64,7 +64,7 @@ export function PoolsTab() {
                   </div>
                   <div className={x.chips}>
                     {p.members.length === 0 ? (
-                      <span className={css.faint}>没有节点。在节点详情「设置 › 访问」里把节点池选成它。</span>
+                      <span className={css.faint}>没有节点。在节点详情「设置 › 访问」里把权限组选成它。</span>
                     ) : (
                       p.members.map((m) => (
                         <button key={m.id} type="button" className={`${x.memberChip} ${x.chipButton}`} onClick={() => navigate(`/nodes/nodes/${m.id}`)} aria-label={`打开节点 ${m.name}`}>
@@ -108,9 +108,9 @@ export function PoolsTab() {
       {editing !== null && <PoolModal pool={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
       <ConfirmModal
         open={removing !== null}
-        title={`删除节点池「${removing?.name ?? ''}」？`}
+        title={`删除权限组「${removing?.name ?? ''}」？`}
         body="删除后不能恢复。"
-        confirmLabel="删除节点池"
+        confirmLabel="删除权限组"
         tone="danger"
         onConfirm={() => {
           if (removing) remove.mutate(removing)
@@ -139,9 +139,9 @@ function PoolModal({ pool, onClose }: { pool: Pool | null; onClose: () => void }
       else await api.post('v1/node-pools', poolCreated, { body })
     },
     onSuccess: () => {
-      toast(pool ? '节点池已保存' : '节点池已创建')
+      toast(pool ? '权限组已保存' : '权限组已创建')
       void invalidate()
-      // 用户组列表的「可用节点池」来自这份名单
+      // 用户组列表的「可用权限组」来自这份名单
       void queryClient.invalidateQueries({ queryKey: [...UK, 'groups'] })
       onClose()
     },
@@ -162,7 +162,7 @@ function PoolModal({ pool, onClose }: { pool: Pool | null; onClose: () => void }
       open
       onClose={onClose}
       size={440}
-      title={pool ? '编辑节点池' : '新建节点池'}
+      title={pool ? '编辑权限组' : '新建权限组'}
       actions={
         <>
           <Button size="dialog" variant="ghost" onClick={onClose}>

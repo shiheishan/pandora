@@ -103,7 +103,7 @@ export function NodeDetailPage({ id, tab }: { id: string; tab: DetailTab }) {
             )}
           </SideFact>
           <SideFact label="地区">{regionLabel(row.country_code)}</SideFact>
-          <SideFact label="节点池">{row.pool_name ?? '未划入节点池'}</SideFact>
+          <SideFact label="权限组">{row.pool_name ?? '未划入权限组'}</SideFact>
           <SideFact label="是否下发">
             {row.delivered_to_users ? (
               // 下发中但带说明（心跳超时仍下发、运行降级时兜底下发）：说明用警告色原样显示，不说「正在下发」了事

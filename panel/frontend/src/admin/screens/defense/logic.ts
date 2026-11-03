@@ -154,7 +154,7 @@ export function parseEffective(raw: string): Partial<Record<LevelDef['code'], De
   return out
 }
 
-/** 这台服务器实际该按哪一档运行：有节点池覆盖时用覆盖后的档位（desired_*），否则用全局开关 */
+/** 这台服务器实际该按哪一档运行：有权限组覆盖时用覆盖后的档位（desired_*），否则用全局开关 */
 export function desiredFor(server: DefenseServer, global: DefenseSettings): { mode: DefenseMode; levels: DefenseForm; revision: number } {
   const mode = (DEFENSE_MODES as readonly string[]).includes(server.desired_mode) ? (server.desired_mode as DefenseMode) : global.mode
   const parsed = parseEffective(server.desired_levels)
@@ -180,7 +180,7 @@ export function serverSync(server: DefenseServer, desired: DefenseSettings, now:
       kind: 'pending',
       label: '待应用',
       tone: 'info',
-      detail: `面板这台的开关是第 ${want.revision} 版${server.pools > 0 ? `（含 ${server.pools} 个节点池覆盖）` : ''}，节点停在第 ${server.applied_revision} 版；它在线时会很快跟上。`,
+      detail: `面板这台的开关是第 ${want.revision} 版${server.pools > 0 ? `（含 ${server.pools} 个权限组覆盖）` : ''}，节点停在第 ${server.applied_revision} 版；它在线时会很快跟上。`,
     }
   }
   const eff = parseEffective(server.effective_levels)
@@ -198,7 +198,7 @@ export function serverSync(server: DefenseServer, desired: DefenseSettings, now:
     kind: 'synced',
     label: '已同步',
     tone: 'ok',
-    detail: `节点已应用第 ${server.applied_revision} 版开关${server.pools > 0 ? `（含 ${server.pools} 个节点池覆盖）` : ''}。`,
+    detail: `节点已应用第 ${server.applied_revision} 版开关${server.pools > 0 ? `（含 ${server.pools} 个权限组覆盖）` : ''}。`,
   }
 }
 
@@ -465,7 +465,7 @@ export function sortedEvidence(r: SourceRisk): RiskEvidence[] {
 }
 
 // ---------------------------------------------------------------------------
-// 节点池覆盖（DEF-701「按节点组开关」）
+// 权限组覆盖（DEF-701「按节点组开关」）
 // ---------------------------------------------------------------------------
 export interface GroupForm {
   pool_id: string
@@ -478,7 +478,7 @@ export type BuiltGroup = { ok: true; body: Record<string, string> } | { ok: fals
 /** 写池覆盖：池与五档都要给，原因必填；服务端同口径校验 */
 export function buildGroupBody(f: GroupForm): BuiltGroup {
   const errors: Record<string, string> = {}
-  if (f.pool_id === '') errors.pool_id = '必填：选一个节点池'
+  if (f.pool_id === '') errors.pool_id = '必填：选一个权限组'
   const note = f.note.trim()
   if (note === '') errors.note = '必填：写明为什么改（会进审计）'
   else if ([...note].length > NOTE_MAX) errors.note = `原因最多 ${NOTE_MAX} 字`
