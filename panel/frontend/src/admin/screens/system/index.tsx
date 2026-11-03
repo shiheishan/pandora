@@ -1,4 +1,5 @@
 import type { AdminScreenProps } from '../index'
+import { SiteTab } from '../content/SiteTab'
 import { ThemeTab } from '../content/ThemeTab'
 import { ChannelsTab } from './ChannelsTab'
 import { HooksTab } from './HooksTab'
@@ -12,7 +13,9 @@ export default function System({ tab }: AdminScreenProps) {
       return <TemplatesTab />
     case 'hooks':
       return <HooksTab />
-    default:
+    case 'theme':
       return <ThemeTab />
+    default:
+      return <SiteTab />
   }
 }

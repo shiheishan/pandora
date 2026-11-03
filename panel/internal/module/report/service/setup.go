@@ -57,7 +57,7 @@ func (s *Service) SetupChecklist(ctx context.Context) (SetupChecklist, error) {
 	}
 
 	// 必做 -----------------------------------------------------------------
-	siteName := SetupItem{Key: "site_name", Level: SetupOptional, Title: "站点名", Module: "system", Tab: "theme"}
+	siteName := SetupItem{Key: "site_name", Level: SetupOptional, Title: "站点名", Module: "system", Tab: "site"}
 	site, siteErr := s.deps.Settings.Site(ctx)
 	switch {
 	case siteErr != nil:
@@ -178,7 +178,7 @@ func (s *Service) SetupChecklist(ctx context.Context) (SetupChecklist, error) {
 	add(backup)
 
 	// 可选 -----------------------------------------------------------------
-	siteURL := SetupItem{Key: "site_url", Level: SetupOptional, Title: "主域名", Module: "system", Tab: "theme"}
+	siteURL := SetupItem{Key: "site_url", Level: SetupOptional, Title: "主域名", Module: "system", Tab: "site"}
 	if siteErr != nil {
 		add(unknown(siteURL))
 	} else if site.URL == "" {

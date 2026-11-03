@@ -36,7 +36,7 @@ describe('setup checklist model', () => {
   it('去处：空页签落到模块默认页；不认识的模块不给链接', () => {
     expect(itemPath(item({ module: 'billing', tab: 'providers' }))).toBe('/billing/providers')
     expect(itemPath(item({ module: 'plans', tab: '' }))).toBe('/plans')
-    expect(itemPath(item({ module: 'system', tab: 'theme' }))).toBe('/system/theme')
+    expect(itemPath(item({ module: 'system', tab: 'site' }))).toBe('/system/site')
     expect(itemPath(item({ module: 'nodes', tab: 'servers' }))).toBe('/nodes/servers')
     expect(itemPath(item({ module: 'nope', tab: '' }))).toBeNull()
     expect(itemPath(item({ module: 'toString', tab: '' }))).toBeNull()

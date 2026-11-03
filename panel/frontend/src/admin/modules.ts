@@ -84,6 +84,7 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
     title: '系统设置',
     group: '系统',
     tabs: [
+      ['site', '站点设置'],
       ['theme', '主题与插槽'],
       ['notify', '通知渠道'],
       ['templates', '邮件模板'],

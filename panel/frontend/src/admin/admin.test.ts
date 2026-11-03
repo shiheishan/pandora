@@ -64,6 +64,11 @@ describe('resolveRoute', () => {
     expect(resolveRoute('/security/risk').canonical).toBe('/security/risk')
   })
 
+  it('系统设置先是站点设置，主题与插槽单独一页，模块默认落在站点设置', () => {
+    expect(MODULES.system.tabs!.map(([k]) => k)).toEqual(['site', 'theme', 'notify', 'templates', 'hooks'])
+    expect(modulePath('system')).toBe('/system/site')
+  })
+
   it('节点页签按上机器的顺序：服务器在前，模块默认落在服务器', () => {
     expect(MODULES.nodes.tabs!.map(([k]) => k)).toEqual(['servers', 'nodes', 'pools', 'routing', 'subscription'])
     expect(modulePath('nodes')).toBe('/nodes/servers')
