@@ -5,7 +5,6 @@ import { parseScalePref, resolveScale, SCALE_CHOICES, setScalePref, useScalePref
 import { Logo } from '../shell/Logo'
 import { signOut, useRuntime } from '../shell/runtime'
 import { IconButton, Menu } from '../ui'
-import { EventsTrigger } from './EventsCapsule'
 import { Avatar, cx } from './kit'
 import { useAdminMe } from './me'
 import { MODULES, NAV_GROUPS, modulePath, type ModuleKey } from './modules'
@@ -69,7 +68,6 @@ export function Sidebar(p: SidebarProps) {
       </button>
 
       <nav aria-label="主导航" className={css.nav}>
-        <EventsTrigger variant="nav" />
         {NAV_GROUPS.map(([title, keys]) => (
           <div key={title ?? '_'}>
             {title != null && <p className={css.grp}>{title}</p>}

@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { navigate, parseHash, useHashLocation } from '../core/router'
 import { ScreenFrame } from '../shell/ScreenFrame'
-import { signOut, useRuntime } from '../shell/runtime'
+import { signOut, useRealtime, useRuntime } from '../shell/runtime'
 import { Empty, Tabs } from '../ui'
 import { ChangePasswordDialog } from './ChangePasswordDialog'
 import { CommandPalette } from './CommandPalette'
-import { EventsProvider } from './EventsCapsule'
 import { ADMIN_IDLE_MS, startIdleWatch } from './idle'
 import { cx, PageActionsProvider } from './kit'
 import {
@@ -46,6 +45,8 @@ function useMedia(query: string): boolean {
 }
 
 export function Shell() {
+  // 后台的实时推送只用来让页面数据自己刷新（查询的 meta.topics 声明关心哪些事件）；没有单独的「动态」面板
+  useRealtime(true)
   const location = useHashLocation()
   const site = useAdminSiteName()
   const route = resolveRoute(location.path)
@@ -148,58 +149,56 @@ export function Shell() {
   const showTabs = !detail && !bleed && tabs.length > 0
 
   return (
-    <EventsProvider onOpen={(path) => navigate(path)}>
-      <PageActionsProvider slots={slots}>
-        <div className={css.frame}>
-          <Sidebar
-            current={route.module}
-            open={navOpen}
-            offscreen={narrow && !drawer}
-            onOpenPalette={() => setPalette(true)}
-            onChangePassword={() => setPassword(true)}
-            onBindTelegram={() => setTelegram(true)}
-          />
-          {navOpen && <div className={css.scrim} onClick={() => setDrawer(false)} aria-hidden="true" />}
-          <div className={css.main}>
-            <Topbar title={def.title} navOpen={navOpen} onOpenNav={() => setDrawer(true)} actionsRef={setTopActions} />
-            <main className={cx(css.page, bleed && css.bleed)}>
-              <div className={bleed ? css.bleedCol : css.col}>
-                {showTitle && (
-                  <div className={css.head}>
-                    <h1 className={css.title}>{def.title}</h1>
-                    <span ref={setCountSlot} className={css.count} />
-                    <span className={css.spacer} />
-                    {help && <PageHelpTip help={help} />}
-                    <div ref={setHeadActions} className={css.actions} />
-                  </div>
-                )}
-                {showTabs && route.tab != null && (
-                  <Tabs
-                    className={css.tabs}
-                    label={def.title}
-                    items={tabs.map(([value, label]) => {
-                      const b = tabCounts[`${route.module}:${value}`]
-                      return { value, label, ...(b ? { badge: <span aria-hidden="true" title={b.label}>{b.count}</span> } : {}) }
-                    })}
-                    value={route.tab}
-                    onChange={(tab) => go(route.module, tab)}
-                  />
-                )}
-                {pending ? (
-                  <Empty title="这一页正在按新设计重做" description="暂时还不能用，做好后会出现在这里。" />
-                ) : (
-                  <ScreenFrame resetKey={route.canonical}>
-                    <Screen tab={route.tab} rest={route.rest} />
-                  </ScreenFrame>
-                )}
-              </div>
-            </main>
-          </div>
-          <CommandPalette open={palette} onClose={() => setPalette(false)} onPick={(item) => go(item.module, item.tab)} />
-          <ChangePasswordDialog open={password} onClose={() => setPassword(false)} />
-          <TelegramBindDialog open={telegram} onClose={() => setTelegram(false)} />
+    <PageActionsProvider slots={slots}>
+      <div className={css.frame}>
+        <Sidebar
+          current={route.module}
+          open={navOpen}
+          offscreen={narrow && !drawer}
+          onOpenPalette={() => setPalette(true)}
+          onChangePassword={() => setPassword(true)}
+          onBindTelegram={() => setTelegram(true)}
+        />
+        {navOpen && <div className={css.scrim} onClick={() => setDrawer(false)} aria-hidden="true" />}
+        <div className={css.main}>
+          <Topbar title={def.title} navOpen={navOpen} onOpenNav={() => setDrawer(true)} actionsRef={setTopActions} />
+          <main className={cx(css.page, bleed && css.bleed)}>
+            <div className={bleed ? css.bleedCol : css.col}>
+              {showTitle && (
+                <div className={css.head}>
+                  <h1 className={css.title}>{def.title}</h1>
+                  <span ref={setCountSlot} className={css.count} />
+                  <span className={css.spacer} />
+                  {help && <PageHelpTip help={help} />}
+                  <div ref={setHeadActions} className={css.actions} />
+                </div>
+              )}
+              {showTabs && route.tab != null && (
+                <Tabs
+                  className={css.tabs}
+                  label={def.title}
+                  items={tabs.map(([value, label]) => {
+                    const b = tabCounts[`${route.module}:${value}`]
+                    return { value, label, ...(b ? { badge: <span aria-hidden="true" title={b.label}>{b.count}</span> } : {}) }
+                  })}
+                  value={route.tab}
+                  onChange={(tab) => go(route.module, tab)}
+                />
+              )}
+              {pending ? (
+                <Empty title="这一页正在按新设计重做" description="暂时还不能用，做好后会出现在这里。" />
+              ) : (
+                <ScreenFrame resetKey={route.canonical}>
+                  <Screen tab={route.tab} rest={route.rest} />
+                </ScreenFrame>
+              )}
+            </div>
+          </main>
         </div>
-      </PageActionsProvider>
-    </EventsProvider>
+        <CommandPalette open={palette} onClose={() => setPalette(false)} onPick={(item) => go(item.module, item.tab)} />
+        <ChangePasswordDialog open={password} onClose={() => setPassword(false)} />
+        <TelegramBindDialog open={telegram} onClose={() => setTelegram(false)} />
+      </div>
+  </PageActionsProvider>
   )
 }
