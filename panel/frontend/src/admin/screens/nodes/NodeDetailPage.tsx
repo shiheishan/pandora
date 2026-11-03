@@ -2,6 +2,7 @@ import { href, navigate, useHashLocation } from '../../../core/router'
 import { formatBytes } from '../../../core/format'
 import { Empty, QueryView, Tag } from '../../../ui'
 import { bannerOf } from './diagnose'
+import { StatusBanner } from './StatusBanner'
 import { DetailPage, SideFact, SideFacts, StatusDot, useNow, type StatusTone } from '../../kit'
 import css from './detail.module.css'
 import { addressLabel, nodeState, protocolLabel, regionLabel } from './logic'
@@ -143,17 +144,12 @@ export function NodeDetailPage({ id, tab }: { id: string; tab: DetailTab }) {
         </SideFacts>
       }
     >
-      <div className={`${css.banner} ${css[`banner_${banner.tone}`]}`} role="status">
-        <div className={css.bannerText}>
-          <strong>{banner.title}</strong>
-          {banner.body && <span>{banner.body}</span>}
-        </div>
-        {banner.action && (
-          <a className={css.bannerAction} href={href(banner.action.path, { ...listQuery, ...banner.action.query })}>
-            {banner.action.label} →
-          </a>
-        )}
-      </div>
+      <StatusBanner
+        tone={banner.tone}
+        title={banner.title}
+        body={banner.body}
+        action={banner.action && { label: banner.action.label, href: href(banner.action.path, { ...listQuery, ...banner.action.query }) }}
+      />
       {/* 换页签时子组件状态重置 */}
       <div key={`${id}-${tab}`} className={css.stack}>
         {tab === 'metrics' && <NodeMonitor node={row} />}
