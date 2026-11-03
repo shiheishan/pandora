@@ -129,6 +129,15 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 	}
 
 	enforce := snap.mode == ModeEnforce
+	if enforce && scope == ScopeSite && pol.challenge && kind == kindBlock && challengeable(reason) {
+		if s.isSolved(ctx, ip) {
+			s.count(scope, VerdictPass, "")
+			return DecisionPass
+		}
+		if s.challengeAvailable(ctx) {
+			return s.record(scope, VerdictChallenged, DecisionChallenge, reason, detail, ip, userAgent, hash)
+		}
+	}
 	verdict, decision := VerdictObserve, DecisionPass
 	switch kind {
 	case kindBlock:
@@ -142,13 +151,18 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 			verdict, decision = VerdictHoneypot, DecisionHoneypot
 		}
 	}
+	return s.record(scope, verdict, decision, reason, detail, ip, userAgent, hash)
+}
+
+// record 记一次命中：计数加一，另记一条事件（队列满了就只计数，不挡请求），返回处置。
+func (s *Service) record(scope, verdict, decision, reason, detail, ip, userAgent, hash string) string {
 	s.count(scope, verdict, reason)
 	if len(userAgent) > maxUALen {
 		userAgent = userAgent[:maxUALen]
 	}
 	select {
 	case s.events <- model.Event{At: s.clock(), Scope: scope, Verdict: verdict, Reason: reason, IP: ip, UserAgent: userAgent, TokenHash: hash, Detail: detail}:
-	default: // 队列满了就只计数，不挡请求
+	default:
 	}
 	return decision
 }

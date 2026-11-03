@@ -24,6 +24,7 @@ export const settingsSchema = z.object({
   site_ip_per_minute: z.number().int(),
   site_block_datacenter: z.boolean(),
   site_block_scanner: z.boolean(),
+  site_challenge: z.boolean(),
   alert_hits_per_hour: z.number().int(),
   alert_leak_ips: z.number().int(),
   updated_at: z.string(),
@@ -48,7 +49,7 @@ const eventSchema = z.object({
   id: z.string(),
   at: z.string(),
   scope: z.enum(['subscription', 'site']),
-  verdict: z.enum(['would_block', 'blocked', 'observe', 'would_honeypot', 'honeypot']),
+  verdict: z.enum(['would_block', 'blocked', 'observe', 'would_honeypot', 'honeypot', 'challenged']),
   reason: z.string(),
   ip: z.string(),
   user_agent: z.string(),
@@ -66,6 +67,7 @@ const counts = {
   observe: z.number().int(),
   would_honeypot: z.number().int(),
   honeypot: z.number().int(),
+  challenged: z.number().int(),
 }
 const totalsSchema = z.object(counts)
 const trendSchema = z.object({ hour: z.string(), ...counts })

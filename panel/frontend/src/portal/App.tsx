@@ -10,6 +10,7 @@ import { authTabFromPath, isHomePath, LOGIN_PATH, mailLoginTokenFromHash, quickL
 import { hasServerHome, setHomeHidden } from './home'
 import { consumeMailLogin } from './MailLinkLogin'
 import { InterceptedDialog } from '../shell/InterceptedDialog'
+import { ChallengeDialog } from '../shell/ChallengeDialog'
 import { ShellLoader } from './ShellLoader'
 
 export function App({ runtime, invite }: { runtime: AppRuntime; invite: string | null }) {
@@ -17,6 +18,7 @@ export function App({ runtime, invite }: { runtime: AppRuntime; invite: string |
     <RuntimeProvider runtime={runtime}>
       <Root invite={invite} />
       <InterceptedDialog controller={runtime.interception} />
+      <ChallengeDialog controller={runtime.challenge} />
     </RuntimeProvider>
   )
 }

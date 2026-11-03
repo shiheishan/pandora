@@ -26,6 +26,8 @@ export const SERVER_ERROR_CODES = [
   'service_unavailable',
   'internal_error',
   'reauth_required',
+  // 403：防御中心要求这个来源先过人机验证（通过后重放原请求）
+  'captcha_required',
   // 购买模型（设计稿 2.2 / 2.4）：都是 409。确认下单时金额与报价不符 / 同一套餐已有一张未付款的新购单 /
   // 发起支付时这张单已超过付款期限 / 发起支付时同一张单上一次还在去渠道建单
   'quote_changed',
@@ -272,6 +274,11 @@ export interface ApiClientOptions {
    * 门户没有 reauth，不传。并发的多个请求共用同一次弹框。
    */
   requestReauth?: () => Promise<boolean>
+  /**
+   * 防御中心把这个来源判为异常、回 403 captcha_required 时调用：界面弹人机验证，通过 resolve true（原请求重放一次），取消 resolve false。
+   * 并发的多个请求共用同一次弹框。两个入口都传。
+   */
+  requestChallenge?: () => Promise<boolean>
   /** 边缘防护拦截（无错误信封的 403 / 429）时调用：入口据此弹「刷新页面完成人机验证」。 */
   onIntercepted?: (error: ApiError) => void
   /** 会话失效（非口令接口的 401）时，在令牌已清空之后调用。 */
@@ -360,6 +367,20 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         pendingReauth = null
       })
     return pendingReauth
+  }
+
+  // 同一时刻只弹一次人机验证
+  let pendingChallenge: Promise<boolean> | null = null
+  function awaitChallenge(): Promise<boolean> {
+    const ask = options.requestChallenge
+    if (!ask) return Promise.resolve(false)
+    pendingChallenge ??= Promise.resolve()
+      .then(ask)
+      .catch(() => false)
+      .finally(() => {
+        pendingChallenge = null
+      })
+    return pendingChallenge
   }
 
   const refreshLockName = options.refreshLockName
@@ -476,6 +497,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     const replayable = method === 'GET' || key !== undefined
     let networkRetries = 0
     let replayedAfterReauth = false
+    let replayedAfterChallenge = false
     let replayedAfterRefresh = false
 
     for (;;) {
@@ -520,6 +542,11 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         // 发出后别处已经换过令牌（另一个请求刚完成重新验证）：直接用新令牌重放
         const refreshed = tokens.get() !== token && tokens.get() !== null
         if (refreshed || (await awaitReauth())) continue
+      }
+      // captcha_required 是防御中心在处理器之前拦下的：没执行、幂等键没消耗，可以重放；只重放一次
+      if (error.code === 'captcha_required' && !replayedAfterChallenge) {
+        replayedAfterChallenge = true
+        if (await awaitChallenge()) continue
       }
       throw error
     }

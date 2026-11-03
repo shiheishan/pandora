@@ -392,7 +392,13 @@ func siteGuard(g *guardsvc.Service) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx := c.Request.Context()
 		meta := reqmeta.From(ctx)
-		if g.Check(ctx, guardsvc.ScopeSite, meta.IP, meta.UserAgent, "") != guardsvc.DecisionPass {
+		switch g.Check(ctx, guardsvc.ScopeSite, meta.IP, meta.UserAgent, "") {
+		case guardsvc.DecisionChallenge:
+			httpx.Fail(c, errs.New(errs.CaptchaRequired))
+			c.Abort()
+			return
+		case guardsvc.DecisionPass:
+		default:
 			httpx.Fail(c, errs.Newf(errs.RateLimited, "操作太频繁，请稍后再试"))
 			c.Abort()
 			return

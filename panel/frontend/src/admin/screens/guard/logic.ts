@@ -26,9 +26,10 @@ export const VERDICT_LABEL = {
   observe: '观察',
   would_honeypot: '本应给假订阅',
   honeypot: '给了假订阅',
+  challenged: '要求先验证',
 } as const
 
-export const VERDICT_TONE = { would_block: 'warn', blocked: 'danger', observe: 'neutral', would_honeypot: 'warn', honeypot: 'danger' } as const
+export const VERDICT_TONE = { would_block: 'warn', blocked: 'danger', observe: 'neutral', would_honeypot: 'warn', honeypot: 'danger', challenged: 'warn' } as const
 
 /** 名单值怎么显示：令牌只给哈希的前 12 位（名单里存的本来就是哈希，不是令牌） */
 export function ruleValueText(r: Pick<GuardRule, 'kind' | 'value'>): string {
@@ -37,7 +38,7 @@ export function ruleValueText(r: Pick<GuardRule, 'kind' | 'value'>): string {
 
 /** 命中规则、已处置或本该处置的请求数（观察只记录，不算命中） */
 export function hitCount(t: ScopeStats['totals']): number {
-  return t.would_block + t.blocked + t.would_honeypot + t.honeypot
+  return t.would_block + t.blocked + t.would_honeypot + t.honeypot + t.challenged
 }
 
 export interface Rates {
@@ -69,7 +70,7 @@ export interface Bar {
 /** 趋势柱：每小时一根；最高的那根当 100% */
 export function trendBars(s: ScopeStats): Bar[] {
   const rows = s.trend.map((p) => {
-    const hit = p.would_block + p.blocked + p.would_honeypot + p.honeypot
+    const hit = p.would_block + p.blocked + p.would_honeypot + p.honeypot + p.challenged
     return { hour: p.hour, total: p.pass + p.observe + hit, hit }
   })
   const top = rows.reduce((m, r) => Math.max(m, r.total), 0)
@@ -167,6 +168,7 @@ export interface SettingsForm {
   sitePerMinute: string
   siteBlockDatacenter: boolean
   siteBlockScanner: boolean
+  siteChallenge: boolean
   alertHits: string
   alertLeakIPs: string
 }
@@ -183,6 +185,7 @@ export function settingsToForm(s: GuardSettings): SettingsForm {
     sitePerMinute: String(s.site_ip_per_minute),
     siteBlockDatacenter: s.site_block_datacenter,
     siteBlockScanner: s.site_block_scanner,
+    siteChallenge: s.site_challenge,
     alertHits: String(s.alert_hits_per_hour),
     alertLeakIPs: String(s.alert_leak_ips),
   }
@@ -227,6 +230,7 @@ export function settingsBody(f: SettingsForm) {
     site_ip_per_minute: Number(f.sitePerMinute),
     site_block_datacenter: f.siteBlockDatacenter,
     site_block_scanner: f.siteBlockScanner,
+    site_challenge: f.siteChallenge,
     alert_hits_per_hour: Number(f.alertHits),
     alert_leak_ips: Number(f.alertLeakIPs),
   }

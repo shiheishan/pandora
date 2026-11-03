@@ -69,14 +69,16 @@ type counterKey struct {
 
 // Service 是 guard 模块对外的业务入口。
 type Service struct {
-	repo    *repo.Repo
-	audit   auditWriter
-	lim     Limiter
-	class   IPClassifier
-	redis   redis.Cmdable
-	alerter Alerter
-	fetches FetchSource
-	leaks   chan leakEvent
+	repo       *repo.Repo
+	audit      auditWriter
+	lim        Limiter
+	class      IPClassifier
+	redis      redis.Cmdable
+	alerter    Alerter
+	fetches    FetchSource
+	leaks      chan leakEvent
+	challenger Challenger
+	avail      availMemo
 
 	snap   atomic.Pointer[snapshot]
 	events chan model.Event
@@ -233,6 +235,8 @@ type Settings struct {
 	SiteIPPerMinute     int
 	SiteBlockDatacenter bool
 	SiteBlockScanner    bool
+	// SiteChallenge：网站入口命中后不直接拦，先要求人机验证（需要人机验证已配好；没配好退回直接拦）
+	SiteChallenge bool
 	// 告警阈值：每小时命中数、同一令牌 24 小时内不同来源 IP 数；0 = 不告警
 	AlertHitsPerHour, AlertLeakIPs int
 	UpdatedAt                      time.Time
@@ -285,7 +289,7 @@ func (s *Service) SaveSettings(ctx context.Context, in Settings) (Settings, erro
 	next := model.Settings{
 		Mode: in.Mode, SubIPPerMinute: in.SubIPPerMinute, BlockDatacenter: in.BlockDatacenter, BlockScanner: in.BlockScanner,
 		ScoreObserve: in.ScoreObserve, ScoreHoneypot: in.ScoreHoneypot, ScoreBlock: in.ScoreBlock,
-		SiteIPPerMinute: in.SiteIPPerMinute, SiteBlockDatacenter: in.SiteBlockDatacenter, SiteBlockScanner: in.SiteBlockScanner,
+		SiteIPPerMinute: in.SiteIPPerMinute, SiteBlockDatacenter: in.SiteBlockDatacenter, SiteBlockScanner: in.SiteBlockScanner, SiteChallenge: in.SiteChallenge,
 		AlertHitsPerHour: in.AlertHitsPerHour, AlertLeakIPs: in.AlertLeakIPs,
 	}
 	if p, ok := authn.From(ctx); ok {
@@ -311,7 +315,7 @@ func settingsFrom(st model.Settings) Settings {
 	return Settings{
 		Mode: st.Mode, SubIPPerMinute: st.SubIPPerMinute, BlockDatacenter: st.BlockDatacenter, BlockScanner: st.BlockScanner,
 		ScoreObserve: st.ScoreObserve, ScoreHoneypot: st.ScoreHoneypot, ScoreBlock: st.ScoreBlock,
-		SiteIPPerMinute: st.SiteIPPerMinute, SiteBlockDatacenter: st.SiteBlockDatacenter, SiteBlockScanner: st.SiteBlockScanner,
+		SiteIPPerMinute: st.SiteIPPerMinute, SiteBlockDatacenter: st.SiteBlockDatacenter, SiteBlockScanner: st.SiteBlockScanner, SiteChallenge: st.SiteChallenge,
 		AlertHitsPerHour: st.AlertHitsPerHour, AlertLeakIPs: st.AlertLeakIPs,
 		UpdatedAt: st.UpdatedAt,
 	}
@@ -321,7 +325,7 @@ func settingsAudit(st model.Settings) map[string]any {
 	return map[string]any{
 		"mode": st.Mode, "sub_ip_per_minute": st.SubIPPerMinute, "block_datacenter": st.BlockDatacenter, "block_scanner": st.BlockScanner,
 		"score_observe": st.ScoreObserve, "score_honeypot": st.ScoreHoneypot, "score_block": st.ScoreBlock,
-		"site_ip_per_minute": st.SiteIPPerMinute, "site_block_datacenter": st.SiteBlockDatacenter, "site_block_scanner": st.SiteBlockScanner,
+		"site_ip_per_minute": st.SiteIPPerMinute, "site_block_datacenter": st.SiteBlockDatacenter, "site_block_scanner": st.SiteBlockScanner, "site_challenge": st.SiteChallenge,
 		"alert_hits_per_hour": st.AlertHitsPerHour, "alert_leak_ips": st.AlertLeakIPs,
 	}
 }
@@ -617,6 +621,9 @@ func (s *Service) MissingPorts() []string {
 	}
 	if s.fetches == nil {
 		missing = append(missing, "FetchSource")
+	}
+	if s.challenger == nil {
+		missing = append(missing, "Challenger")
 	}
 	return missing
 }

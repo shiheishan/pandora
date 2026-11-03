@@ -47,7 +47,7 @@ func (s *Service) noteLeak(ctx context.Context, hash, ip string, n int) {
 
 // hitVerdict 报告这个结果算不算「命中」（统计与告警都用）：被拦、本应拦、给了假订阅、本应给假订阅。
 func hitVerdict(v string) bool {
-	return v == VerdictBlocked || v == VerdictWouldBlock || v == VerdictHoneypot || v == VerdictWouldHoneypot
+	return v == VerdictBlocked || v == VerdictChallenged || v == VerdictWouldBlock || v == VerdictHoneypot || v == VerdictWouldHoneypot
 }
 
 // checkAlerts 由后台循环定时调：把积下的疑似泄露发出去，再看这个小时的命中数有没有到阈值。

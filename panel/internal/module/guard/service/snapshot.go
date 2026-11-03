@@ -30,11 +30,15 @@ const (
 	VerdictObserve       = "observe"
 	VerdictWouldHoneypot = "would_honeypot"
 	VerdictHoneypot      = "honeypot"
+	// 网站入口命中后被要求先过人机验证
+	VerdictChallenged = "challenged"
 
 	// Check 的返回：放行、拦截（订阅回伪装 404）、给假订阅
 	DecisionPass     = "pass"
 	DecisionBlock    = "block"
 	DecisionHoneypot = "honeypot"
+	// 要求先过人机验证（只网站入口）
+	DecisionChallenge = "challenge"
 
 	ModeMonitor = "monitor"
 	ModeEnforce = "enforce"
@@ -128,6 +132,7 @@ type scopePolicy struct {
 	ipPerMin     int
 	blockDC      bool
 	blockScanner bool
+	challenge    bool // 命中后先要求人机验证（只网站范围用）
 }
 
 // snapshot 是只读的判定快照，原子替换；热路径只读它，不查库。
@@ -147,7 +152,7 @@ func buildSnapshot(st model.Settings, rules []model.Rule) *snapshot {
 		alertHitsPerHour: st.AlertHitsPerHour, alertLeakIPs: st.AlertLeakIPs,
 		policy: map[string]scopePolicy{
 			ScopeSubscription: {ipPerMin: st.SubIPPerMinute, blockDC: st.BlockDatacenter, blockScanner: st.BlockScanner},
-			ScopeSite:         {ipPerMin: st.SiteIPPerMinute, blockDC: st.SiteBlockDatacenter, blockScanner: st.SiteBlockScanner},
+			ScopeSite:         {ipPerMin: st.SiteIPPerMinute, blockDC: st.SiteBlockDatacenter, blockScanner: st.SiteBlockScanner, challenge: st.SiteChallenge},
 		},
 		scopes: map[string]*scopeRules{ScopeSubscription: newScopeRules(), ScopeSite: newScopeRules()},
 	}

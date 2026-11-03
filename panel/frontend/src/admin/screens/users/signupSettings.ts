@@ -7,6 +7,7 @@ const CAPTCHA_PROVIDERS = ['', 'recaptcha_v2', 'recaptcha_v3', 'turnstile'] as c
 export const signupSettingsSchema = z.object({
   captcha_provider: z.enum(CAPTCHA_PROVIDERS),
   captcha_site_key: z.string(),
+  captcha_mode: z.enum(['always', 'suspicious']),
   has_captcha_secret: z.boolean(),
   recaptcha_v3_threshold: z.number(),
   email_suffix_whitelist_enabled: z.boolean(),
@@ -27,6 +28,7 @@ export type SignupSettings = z.output<typeof signupSettingsSchema>
 export interface SignupForm {
   captcha_provider: SignupSettings['captcha_provider']
   captcha_site_key: string
+  captcha_mode: SignupSettings['captcha_mode']
   captcha_secret: string
   clear_secret: boolean
   recaptcha_v3_threshold: string
@@ -88,6 +90,7 @@ export function signupFormFrom(s: SignupSettings): SignupForm {
   return {
     captcha_provider: s.captcha_provider,
     captcha_site_key: s.captcha_site_key,
+    captcha_mode: s.captcha_mode,
     captcha_secret: '',
     clear_secret: false,
     recaptcha_v3_threshold: String(s.recaptcha_v3_threshold),
@@ -135,6 +138,7 @@ export function signupBody(form: SignupForm, saved: SignupSettings): { body: Rec
 
   if (form.captcha_provider !== saved.captcha_provider) body.captcha_provider = form.captcha_provider
   if (form.captcha_site_key !== saved.captcha_site_key) body.captcha_site_key = form.captcha_site_key
+  if (form.captcha_mode !== saved.captcha_mode) body.captcha_mode = form.captcha_mode
 
   if (form.clear_secret) {
     body.captcha_secret = ''

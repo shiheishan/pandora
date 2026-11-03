@@ -212,6 +212,8 @@ func buildServices(r *runtime) (*services, error) {
 	// 防御中心：名单、模式、拦截事件与统计；判定在进程内，由订阅拉取等入口直接调 Check
 	guardSvc := guardsvc.New(guardrepo.New(r.db), auditSvc, limiter)
 	guardSvc.UseIPClass(nodeSvc)
+	// 异常来源先过人机验证：配置与核对都走 identity 已有的人机验证（与登录、注册同一套服务商与密钥）
+	guardSvc.UseChallenger(identitySvc)
 	guardSvc.UseRedis(r.redis)
 	guardSvc.UseAlerter(guardAlerts{n: notifySvc})
 	guardSvc.UseFetchSource(guardFetches{s: subSvc})

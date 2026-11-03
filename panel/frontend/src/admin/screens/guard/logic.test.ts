@@ -21,7 +21,7 @@ import {
 } from './logic'
 import type { GuardSettings, ScopeStats } from './schemas'
 
-const zero = { pass: 0, would_block: 0, blocked: 0, observe: 0, would_honeypot: 0, honeypot: 0 }
+const zero = { pass: 0, would_block: 0, blocked: 0, observe: 0, would_honeypot: 0, honeypot: 0, challenged: 0 }
 
 const stats = (over: Partial<ScopeStats> = {}): ScopeStats => ({
   totals: { ...zero, pass: 90, would_block: 8, blocked: 2 },
@@ -45,6 +45,7 @@ const saved: GuardSettings = {
   site_ip_per_minute: 20,
   site_block_datacenter: false,
   site_block_scanner: false,
+  site_challenge: false,
   alert_hits_per_hour: 0,
   alert_leak_ips: 8,
   updated_at: '2026-11-03T10:00:00Z',
@@ -123,6 +124,7 @@ describe('设置表单', () => {
       site_ip_per_minute: 20,
       site_block_datacenter: false,
       site_block_scanner: false,
+      site_challenge: false,
       alert_hits_per_hour: 0,
       alert_leak_ips: 8,
     })

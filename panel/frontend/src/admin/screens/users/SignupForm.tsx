@@ -26,6 +26,11 @@ import {
 
 export type SignupSection = 'growth' | 'security'
 
+const CAPTCHA_MODE_OPTIONS = [
+  { value: 'always' as const, title: '每次都验证', description: '注册、找回密码、邮件登录、口令登录每次都要过验证' },
+  { value: 'suspicious' as const, title: '只在异常来源上验证', description: '平时不弹；防御中心判为异常的来源（请求太频繁、机房出口、扫描器）才弹。要在「防御 › 防御设置 › 网站防御」里打开「先要求人机验证」' },
+]
+
 type CaptchaChoice = 'turnstile' | 'recaptcha_v3' | 'recaptcha_v2'
 
 const CAPTCHA_RADIO_OPTIONS = [
@@ -144,6 +149,14 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
                   setLastProvider(v)
                   edit({ captcha_provider: v })
                 }}
+              />
+              <p className={styles.fieldLabel}>触发方式</p>
+              <RadioCards
+                label="触发方式"
+                options={CAPTCHA_MODE_OPTIONS}
+                value={form.captcha_mode}
+                columns={2}
+                onChange={(v) => edit({ captcha_mode: v })}
               />
               <div className={styles.fieldGrid}>
                 <Input
