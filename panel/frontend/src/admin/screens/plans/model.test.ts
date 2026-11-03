@@ -36,6 +36,7 @@ import {
   onceProblems,
   overviewGroups,
   overviewNotes,
+  planBanner,
   parseAmount,
   parseOptionalInt,
   periodLabel,
@@ -328,7 +329,7 @@ describe('detail shell', () => {
 describe('overviewNotes', () => {
   it('describes archived plans', () => {
     const notes = overviewNotes(planDetail({ status: 'archived', pool_ids: [], allow_new_purchase: false }))
-    expect(notes).toEqual([{ text: '已归档：用户端不再展示、不能新购，老用户不能续费，已有订阅到期后结束。' }])
+    expect(notes).toEqual([{ title: '已归档', tone: 'neutral', text: '用户端不再展示、不能新购，老用户不能续费，已有订阅到期后结束。' }])
   })
 
   it('warns about empty lines and no deliverable nodes', () => {
@@ -346,14 +347,14 @@ describe('overviewNotes', () => {
   it('explains draft versions', () => {
     const draft = version({ id: 'v2', version: 2, status: 'draft', published_at: null })
     const p = planDetail({ status: 'draft', versions: [draft], version: null })
-    expect(overviewNotes(p).map((n) => n.text)).toContain('还没上架：发布草稿 v2 后开始售卖。')
-    expect(overviewNotes(p)[0]!.action).toEqual({ label: '去发布', tab: 'versions' })
+    expect(overviewNotes(p)[0]).toMatchObject({ title: '还没上架', tone: 'warn', action: { label: '发布 v2', publish: true } })
     const live = planDetail({ versions: [version(), draft], draft_version: 2 })
-    expect(overviewNotes(live).map((n) => n.text)).toContain('有一个未发布的草稿 v2：发布后新购使用它，老用户下个周期切换。')
-    expect(overviewNotes(live).find((n) => n.text.includes('未发布的草稿'))!.action).toEqual({ label: '去发布', tab: 'versions' })
-    expect(overviewNotes(planDetail({ kind: 'one_time', versions: [version(), draft], draft_version: 2 })).map((n) => n.text)).toContain(
-      '有一个未发布的草稿 v2：发布后新购使用它，已买的不受影响。',
-    )
+    expect(overviewNotes(live)[0]).toMatchObject({ title: '有改动待发布 v2', action: { label: '发布 v2', publish: true } })
+    expect(overviewNotes(live)[0]!.text).toContain('老用户下个周期切换')
+    expect(overviewNotes(planDetail({ kind: 'one_time', versions: [version(), draft], draft_version: 2 }))[0]!.text).toContain('已买的不受影响')
+    // 待发布排在线路提醒前面：改了不发布等于没改
+    const both = planDetail({ pool_ids: [], versions: [version(), draft], draft_version: 2 })
+    expect(overviewNotes(both).map((n) => n.title)).toEqual(['有改动待发布 v2', '还没有绑定线路'])
   })
 })
 
@@ -391,7 +392,7 @@ describe('overviewGroups', () => {
     ])
     const sales = groups.find((g) => g.key === 'sales')!
     expect(sales.rows[0]).toEqual({ k: '可见范围', v: '指定用户组可见 · 2 个用户组' })
-    expect(groups[0]!.rows[4]).toEqual({ k: '版本', v: 'v1 · 草稿 v2 待发布' })
+    expect(groups[0]!.rows[4]).toEqual({ k: '版本', v: 'v1 · 待发布 v2' })
   })
 
   it('says 每月 and shows the reset kind row for a monthly-reset plan, but no such row for one-time', () => {
@@ -555,7 +556,7 @@ describe('version list and copies', () => {
       ],
     })
     const rows = versionListRows(p)
-    expect(rows.map((r) => r.label)).toEqual(['草稿', '当前', '历史'])
+    expect(rows.map((r) => r.label)).toEqual(['待发布', '当前', '历史'])
     expect(rows.map((r) => r.tone)).toEqual(['warn', 'ok', 'neutral'])
     expect(rows[0]).toMatchObject({ at: '2026-03-01', summary: '不限流量 · 设备不限 · 限速 2 Mbps', isDraft: true, by: 'admin@example.com' })
     expect(rows[2]!.at).toBe('2026-01-02')
@@ -850,6 +851,32 @@ describe('autoCode', () => {
 
   it('tells created toasts', () => {
     expect(createdToast(true)).toBe('已创建并上架')
-    expect(createdToast(false)).toBe('已保存为草稿')
+    expect(createdToast(false)).toBe('已保存，还没上架')
+  })
+})
+
+describe('planBanner', () => {
+  const draft = version({ id: 'v2', version: 2, status: 'draft', published_at: null })
+
+  it('在售中：写有效订阅数、新购与续费状态', () => {
+    expect(planBanner(planDetail({ active_subscriptions: 13 }))).toEqual({ tone: 'ok', title: '在售中', body: '13 个有效订阅 · 新购开放 · 续费开放' })
+    expect(planBanner(planDetail({ kind: 'one_time', active_subscriptions: 4 })).body).toBe('4 个有效订阅 · 新购开放')
+  })
+
+  it('有改动待发布：黄色，下一步是发布', () => {
+    const b = planBanner(planDetail({ versions: [version(), draft], draft_version: 2 }))
+    expect(b).toMatchObject({ tone: 'warn', title: '有改动待发布 v2', action: { label: '发布 v2', publish: true } })
+    expect(b.body).toContain('新买的人现在用的还是旧版本')
+  })
+
+  it('没线路或没节点：黄色，下一步是去线路；新购关了只是提醒，仍写在售中', () => {
+    expect(planBanner(planDetail({ pool_ids: [] }))).toMatchObject({ tone: 'warn', title: '还没有绑定线路', action: { tab: 'pools' } })
+    expect(planBanner(planDetail({ node_count: 0 })).title).toBe('线路里没有可下发的节点')
+    expect(planBanner(planDetail({ allow_new_purchase: false }))).toMatchObject({ tone: 'info', title: '在售中', body: expect.stringContaining('新购已关闭') })
+  })
+
+  it('已归档：灰色，没有下一步', () => {
+    expect(planBanner(planDetail({ status: 'archived' }))).toMatchObject({ tone: 'neutral', title: '已归档' })
+    expect(planBanner(planDetail({ status: 'archived' })).action).toBeUndefined()
   })
 })

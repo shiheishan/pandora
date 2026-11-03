@@ -194,7 +194,7 @@ function CreateBody({ initialKind, initial, onClose, onCreated }: { initialKind:
         <section className={css.section}>
           <h3 className={css.sectionTitle}>上架</h3>
           <Switch checked={form.publish} onChange={(e) => set({ publish: e.target.checked })} label="创建后立即上架" />
-          <p className={css.sectionNote}>关掉就先存为草稿，之后在详情的「版本」里发布。</p>
+          <p className={css.sectionNote}>关掉就先存着、不上架，之后在详情页顶部点「发布」。</p>
         </section>
         {otherErrors.length > 0 && (
           <p className={css.formError} role="alert">
