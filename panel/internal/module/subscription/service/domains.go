@@ -466,3 +466,21 @@ func (s *Service) AdminSaveDomainConfig(ctx context.Context, in []DomainGroupInp
 	s.extras.invalidate()
 	return s.AdminDomainConfig(ctx)
 }
+
+// DomainBaseURLs 返回所有订阅域名分组里登记的基址（读拉取快照，30 秒内的新值）。域名分工用它定「哪些主机是订阅域名」；
+// 一个都没登记（订阅链接用面板对外地址）或读不到快照时返回空。
+func (s *Service) DomainBaseURLs(ctx context.Context) []string {
+	d, err := s.needDelivery()
+	if err != nil {
+		return nil
+	}
+	ex, err := s.extras.get(ctx, d.Extras, extrasSource{s}, s.clock())
+	if err != nil || ex == nil {
+		return nil
+	}
+	out := make([]string, 0, len(ex.domains.known))
+	for u := range ex.domains.known {
+		out = append(out, u)
+	}
+	return out
+}

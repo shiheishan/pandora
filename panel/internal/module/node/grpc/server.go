@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,7 +23,7 @@ import (
 // CertAuthority 是 gRPC 服务端要的 CA 能力（*service.CA 实现）。
 type CertAuthority interface {
 	Certificate() *x509.Certificate
-	IssueServerCert(host string, now time.Time) (*tls.Certificate, error)
+	IssueServerCert(hosts []string, now time.Time) (*tls.Certificate, error)
 }
 
 var _ CertAuthority = (*service.CA)(nil)
@@ -34,6 +35,8 @@ const serverCertRenewBefore = 10 * 24 * time.Hour
 type Options struct {
 	Addr       string // 监听地址（grpc.node.addr）
 	PublicHost string // 服务端证书 SAN（grpc.node.public_host），必填
+	// ExtraHosts 返回另外要进证书 SAN 的主机（后台设的通信域名）；每次握手都会问，要便宜；可为 nil
+	ExtraHosts func() []string
 	CA         CertAuthority
 	Service    *service.Service
 	// Limiter 为 nil 时 Enroll 不限流（只给测试用）
@@ -74,7 +77,7 @@ func NewServer(o Options) (*Server, error) {
 const maxConcurrentStreams = 16
 
 func newServer(o Options, enr enroller, auth sessionAuthorizer, ctrl nodev1.ControlServiceServer) (*Server, error) {
-	certs := &certSource{ca: o.CA, host: o.PublicHost, now: time.Now, log: o.Logger}
+	certs := &certSource{ca: o.CA, host: o.PublicHost, extra: o.ExtraHosts, now: time.Now, log: o.Logger}
 	if _, err := certs.get(nil); err != nil {
 		return nil, err
 	}
@@ -152,12 +155,27 @@ func (s *Server) Shutdown(ctx context.Context) error {
 }
 
 type certSource struct {
-	ca   CertAuthority
-	host string
-	now  func() time.Time
-	log  *zap.Logger
-	mu   sync.Mutex
-	cur  *tls.Certificate
+	ca    CertAuthority
+	host  string
+	extra func() []string
+	now   func() time.Time
+	log   *zap.Logger
+	mu    sync.Mutex
+	cur   *tls.Certificate
+	sans  string // cur 签的时候的主机列表（换了就重签）
+}
+
+// hosts 是现在该进证书的主机：配置的 public_host 在前，后台设的通信域名跟在后面（去重）。
+func (c *certSource) hosts() []string {
+	out := []string{c.host}
+	if c.extra != nil {
+		for _, h := range c.extra() {
+			if h != "" && h != c.host {
+				out = append(out, h)
+			}
+		}
+	}
+	return out
 }
 
 func (c *certSource) get(_ *tls.ClientHelloInfo) (*tls.Certificate, error) {
@@ -165,8 +183,10 @@ func (c *certSource) get(_ *tls.ClientHelloInfo) (*tls.Certificate, error) {
 	defer c.mu.Unlock()
 
 	now := c.now()
-	if c.cur == nil || now.After(c.cur.Leaf.NotAfter.Add(-serverCertRenewBefore)) {
-		nc, err := c.ca.IssueServerCert(c.host, now)
+	hosts := c.hosts()
+	sans := strings.Join(hosts, ",")
+	if c.cur == nil || sans != c.sans || now.After(c.cur.Leaf.NotAfter.Add(-serverCertRenewBefore)) {
+		nc, err := c.ca.IssueServerCert(hosts, now)
 		if err != nil {
 			if c.cur != nil && now.Before(c.cur.Leaf.NotAfter) {
 				c.log.Warn("续签节点 gRPC 服务端证书失败，继续使用旧证书", zap.Error(err))
@@ -174,7 +194,7 @@ func (c *certSource) get(_ *tls.ClientHelloInfo) (*tls.Certificate, error) {
 				return nil, err
 			}
 		} else {
-			c.cur = nc
+			c.cur, c.sans = nc, sans
 			c.log.Info("节点 gRPC 服务端证书已更新", zap.Time("not_after", nc.Leaf.NotAfter))
 		}
 	}

@@ -87,6 +87,9 @@ type Service struct {
 
 	// su 是主域名的配置值、变更监听与进程内快照，见 site_url.go。
 	su siteURLState
+
+	// nu 是通信域名的进程内快照，见 node_domain.go。
+	nu nodeURLState
 }
 
 // New 构造 settings service。sealer 用于封存 SMTP 口令；rdb 用于开关缓存失效的 pub/sub；

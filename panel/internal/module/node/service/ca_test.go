@@ -287,7 +287,7 @@ func TestIssueServerCert(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tc, err := ca.IssueServerCert("node.example.test", now)
+	tc, err := ca.IssueServerCert([]string{"node.example.test"}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +298,7 @@ func TestIssueServerCert(t *testing.T) {
 		t.Fatalf("IP 应为空: %v", tc.Leaf.IPAddresses)
 	}
 
-	tcIP, err := ca.IssueServerCert("203.0.113.7", now)
+	tcIP, err := ca.IssueServerCert([]string{"203.0.113.7"}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +328,7 @@ func TestIssueServerCert(t *testing.T) {
 		t.Fatalf("Verify DNS: %v", err)
 	}
 
-	if _, err := ca.IssueServerCert("", now); err == nil {
+	if _, err := ca.IssueServerCert([]string{" "}, now); err == nil {
 		t.Fatal("空 host 应报错")
 	}
 }
@@ -340,4 +340,26 @@ func mustURL(t *testing.T, s string) *url.URL {
 		t.Fatal(err)
 	}
 	return u
+}
+
+func TestIssueServerCertMultipleHosts(t *testing.T) {
+	now := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	ca, _, err := generateCA(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tc, err := ca.IssueServerCert([]string{"node.example.test", "203.0.113.7", "link.example.test"}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tc.Leaf.DNSNames) != 2 || len(tc.Leaf.IPAddresses) != 1 {
+		t.Fatalf("SAN: %v %v", tc.Leaf.DNSNames, tc.Leaf.IPAddresses)
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(ca.cert)
+	for _, name := range []string{"node.example.test", "link.example.test"} {
+		if _, err := tc.Leaf.Verify(x509.VerifyOptions{Roots: roots, DNSName: name, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, CurrentTime: now}); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
 }

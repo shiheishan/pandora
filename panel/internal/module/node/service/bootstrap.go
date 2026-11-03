@@ -120,7 +120,7 @@ func (s *Service) IssueBootstrapToken(ctx context.Context, serverID uuid.UUID, t
 		out = BootstrapTokenIssued{
 			Token:          token,
 			ExpiresAt:      exp,
-			InstallCommand: buildInstallCommand(s.enroll.install, s.enroll.ca.Fingerprint(), token),
+			InstallCommand: buildInstallCommand(s.installTarget(ctx), s.enroll.ca.Fingerprint(), token),
 		}
 		// 响应里有令牌明文和整条安装命令：幂等认领在业务事务里完成成「不可重放」，响应体不落进幂等表
 		// （否则明文令牌会在库里存到幂等记录过期，而 bootstrap_tokens 刻意只存哈希）。重放回 409，管理员重新签一张即可。

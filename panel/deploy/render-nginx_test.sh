@@ -261,6 +261,29 @@ PANDORA_SUB_TLS_DIR="$TEST_DIR/subtls" reject_render "$TEST_DIR/config.yaml" "$T
 printf 'PANDORA_ADMIN_PATH=%s\nPANDORA_SUB_DOMAINS=a.example.test\nPANDORA_SUB_DOMAINS=b.example.test\n' "$path" >"$TEST_DIR/sub-rej-multi.env"
 PANDORA_SUB_TLS_DIR="$TEST_DIR/subtls" reject_render "$TEST_DIR/config.yaml" "$TEST_DIR/sub-rej-multi.env" "$TEST_DIR/rej.conf" "$TEST_DIR/rej-realip.conf"
 
+# 通信域名（域名分工）：只放行 /pdnd/ 的三个路径；缺证书只渲染 80；不能等于面板域名或订阅域名
+mkdir -p "$TEST_DIR/nodetls/node-a.example.test"
+printf 'cert-dummy\n' >"$TEST_DIR/nodetls/node-a.example.test/fullchain.pem"
+printf 'key-dummy\n' >"$TEST_DIR/nodetls/node-a.example.test/privkey.pem"
+printf 'PANDORA_ADMIN_PATH=%s\nPANDORA_NODE_DOMAINS= node-a.example.test , NODE-B.example.test\n' "$path" >"$TEST_DIR/node-deploy.env"
+PANDORA_NODE_TLS_DIR="$TEST_DIR/nodetls" "$SCRIPT_DIR/render-nginx.sh" \
+  "$TEST_DIR/config.yaml" "$TEST_DIR/node-deploy.env" "$TEST_DIR/node.conf" "$REALIP" 2>"$TEST_DIR/node.err" >/dev/null
+[[ "$(grep -c 'server_name node-a.example.test;' "$TEST_DIR/node.conf")" -eq 2 ]]
+[[ "$(grep -c 'server_name node-b.example.test;' "$TEST_DIR/node.conf")" -eq 1 ]]
+grep -Fq 'no certificate for node domain node-b.example.test' "$TEST_DIR/node.err"
+[[ "$(grep -c 'location ~ ^/pdnd/' "$TEST_DIR/node.conf")" -eq 1 ]]
+# 通信域名的 443 不放订阅、探测与后台
+node_443="$(awk '/# 通信域名 node-a.example.test 的 443/{f=1} f' "$TEST_DIR/node.conf")"
+printf '%s' "$node_443" | grep -Fq 'return 404;'
+! printf '%s' "$node_443" | grep -Fq 'sub-probe'
+
+printf 'PANDORA_ADMIN_PATH=%s\nPANDORA_NODE_DOMAINS=panel.example.test\n' "$path" >"$TEST_DIR/node-rej-panel.env"
+PANDORA_NODE_TLS_DIR="$TEST_DIR/nodetls" reject_render "$TEST_DIR/config.yaml" "$TEST_DIR/node-rej-panel.env" "$TEST_DIR/rej.conf" "$TEST_DIR/rej-realip.conf"
+printf 'PANDORA_ADMIN_PATH=%s\nPANDORA_SUB_DOMAINS=both.example.test\nPANDORA_NODE_DOMAINS=both.example.test\n' "$path" >"$TEST_DIR/node-rej-sub.env"
+PANDORA_SUB_TLS_DIR="$TEST_DIR/subtls" PANDORA_NODE_TLS_DIR="$TEST_DIR/nodetls" reject_render "$TEST_DIR/config.yaml" "$TEST_DIR/node-rej-sub.env" "$TEST_DIR/rej.conf" "$TEST_DIR/rej-realip.conf"
+printf 'PANDORA_ADMIN_PATH=%s\nPANDORA_NODE_DOMAINS=203.0.113.9\n' "$path" >"$TEST_DIR/node-rej-ip.env"
+PANDORA_NODE_TLS_DIR="$TEST_DIR/nodetls" reject_render "$TEST_DIR/config.yaml" "$TEST_DIR/node-rej-ip.env" "$TEST_DIR/rej.conf" "$TEST_DIR/rej-realip.conf"
+
 # 说明：deploy.env 按行读（awk + mapfile），真换行进不了同一个值；
 # 第二行另起一个键会被忽略（上面 sub-rej-multi 已覆盖同名键出现两次会 die 的情况）。
 # 下面是 PANDORA_SUB_DOMAINS 的非法值反例，全部必须被拒绝。
