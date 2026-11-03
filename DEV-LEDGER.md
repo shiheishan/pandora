@@ -723,3 +723,6 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 部署时 `npm ci` 在 Windows 上被拒（EPERM，`rolldown-binding.node` 被占用）：占用者是我之前用预览工具启动、`preview_stop` 没清掉的 vite 开发服务器（PID 171868，命令行 `--prefix panel/frontend run dev:admin --port 5174`，经 worktree 的 node_modules 链接占着主仓库的文件）。结束了这条进程链（我自己留下的）后重装成功；别的项目（7Board、squoosh）的 vite 进程没动。以后预览用完核对一下 `netstat` 里 5174 / 5175 有没有残留。
 
 - V-56（2026-11-03）：套餐说明排版复刻 Xboard 套餐内容——`- ` 列表带对勾、`## ` 小标题、`**加粗**`，用户端卡片与后台预览共用 `ui/RichText`；字段与接口不变，无迁移。d698dbf6 上线（备份、readyz 9000/9001 200、日志无错误、3 节点 running）。
+
+- V-57（2026-11-03）：套餐预览去掉线路行（内部节点池名不给用户看）2c4e0bd0 上线。
+- V-58（2026-11-03）：订单列表对照 Xboard 重排——类型/套餐/周期三列、具体创建时间、订单号可复制、类型筛选、金额与时间排序；后端 `GET v1/orders` 加 `kind`/`sort`/`dir`（无迁移）。75a3bbe0 上线（备份、readyz 9000/9001 200、日志无错误、3 节点 running）。
