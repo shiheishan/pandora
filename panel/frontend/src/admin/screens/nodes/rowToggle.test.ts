@@ -14,3 +14,15 @@ describe('行内启用开关', () => {
     expect(rowToggle({ serving_status: 'active', server_id: null })?.reason).toBeNull()
   })
 })
+
+describe('行末菜单', () => {
+  it('三项：详情、复制、身份与操作；没配协议的草稿复制灰着并写原因', async () => {
+    const { nodeRowEntries } = await import('./logic')
+    expect(nodeRowEntries({ node_type: 'vless' }).map((e) => [e.key, e.reason])).toEqual([
+      ['detail', null],
+      ['copy', null],
+      ['ops', null],
+    ])
+    expect(nodeRowEntries({ node_type: '' }).find((e) => e.key === 'copy')?.reason).toContain('协议')
+  })
+})

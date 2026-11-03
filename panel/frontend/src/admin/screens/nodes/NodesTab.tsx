@@ -13,6 +13,8 @@ import {
   moveItem,
   nodeCounts,
   nodeState,
+  nodeRowEntries,
+  type NodeRowKey,
   onlineUsersView,
   orderItems,
   parseNodeFilter,
@@ -27,6 +29,7 @@ import { diagnose, type Diagnosis } from './diagnose'
 import { nodeCreatedToast } from './infra'
 import { runState, certBadge, sameRunState, type RunState } from './runtime'
 import { NodeBatchEdit } from './NodeBatchEdit'
+import { NodeCopyDialog } from './NodeCopy'
 import { NodeCreateWizard } from './NodeForm'
 import css from './nodes.module.css'
 import s from './NodesTab.module.css'
@@ -221,6 +224,16 @@ export function NodesTab() {
     navigate(`/nodes/nodes/${id}`, { query: Object.fromEntries(parseHash(window.location.hash).query) })
   }, [])
 
+  const [copyTarget, setCopyTarget] = useState<NodeRow | null>(null)
+  const onRowAction = useCallback(
+    (id: string, key: NodeRowKey) => {
+      if (key === 'detail') return openNode(id)
+      if (key === 'ops') return navigate(`/nodes/nodes/${id}/ops`, { query: Object.fromEntries(parseHash(window.location.hash).query) })
+      setCopyTarget(nodesRef.current.find((n) => n.id === id) ?? null)
+    },
+    [openNode],
+  )
+
   const moveNode = useCallback((index: number, d: -1 | 1) => setSorting((prev) => (prev ? moveItem(prev, index, d) : prev)), [])
 
   const allPicked = rows.length > 0 && rows.every((n) => picked.has(n.id))
@@ -373,6 +386,7 @@ export function NodesTab() {
                 onOpen={openNode}
                 onMove={moveNode}
                 onToggle={onToggle}
+                onAction={onRowAction}
                 toggling={togglingId === n.id}
                 first={i === 0}
                 last={i === rows.length - 1}
@@ -421,6 +435,7 @@ export function NodesTab() {
           navigate(`/nodes/nodes/${saved.id}/proto`)
         }}
       />
+      {copyTarget && <NodeCopyDialog node={copyTarget} open onClose={() => setCopyTarget(null)} />}
     </div>
   )
 }
@@ -436,12 +451,13 @@ interface NodeLineProps {
   onOpen: (id: string) => void
   onMove: (index: number, d: -1 | 1) => void
   onToggle: (id: string) => void
+  onAction: (id: string, key: NodeRowKey) => void
   toggling: boolean
   first: boolean
   last: boolean
 }
 
-const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sorting, onPick, onOpen, onMove, onToggle, toggling, first, last }: NodeLineProps) {
+const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sorting, onPick, onOpen, onMove, onToggle, onAction, toggling, first, last }: NodeLineProps) {
   const state = nodeState(n)
   const diag = diagnose(n, run, certBadge(n.cert, now))
   const cpu = n.cpu_percent
@@ -537,6 +553,14 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
               {state.label}
             </span>
             {state.note && <Tag tone={state.note === '排空中' ? 'warn' : 'neutral'}>{state.note}</Tag>}
+            <Menu
+              label={`${n.name} 的操作`}
+              triggerLabel={`${n.name} 的操作`}
+              triggerClassName={s.menuTrigger}
+              trigger={<span aria-hidden="true">⋯</span>}
+              align="end"
+              entries={nodeRowEntries(n).map((e) => ({ kind: 'item' as const, key: e.key, label: e.label, disabled: e.reason !== null, hint: e.reason ?? undefined, onSelect: () => onAction(n.id, e.key) }))}
+            />
           </>
         )}
       </span>
@@ -573,6 +597,7 @@ function sameLineProps(a: NodeLineProps, b: NodeLineProps): boolean {
     a.onOpen === b.onOpen &&
     a.onMove === b.onMove &&
     a.onToggle === b.onToggle &&
+    a.onAction === b.onAction &&
     a.toggling === b.toggling &&
     sameRunState(a.run, b.run) &&
     sameNodeLine(a.node, b.node)
