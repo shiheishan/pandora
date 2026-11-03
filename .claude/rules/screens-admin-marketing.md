@@ -24,3 +24,4 @@ paths:
 - 页面级说明在 `admin/page-help.ts` 的 `marketing:coupons` / `marketing:gifts` / `billing:commission`，页面里不写段落说明。
 - 10-16 设计稿没画、但不在删除清单里的现有能力保留：单独佣金设置、提现方式、「导出当前筛选」、使用记录按模板筛选。
 - 礼品卡（av4）：页头「新建」（模板）在三个子视图都显示；模板是 `RowList`（面额块 + 名称与类型标签 + 一行说明 + 生成卡码 / 暂停恢复）；批次、卡码、使用记录都是 ui `Table`，批次第二行写建批时间与建批人邮箱（`created_by_email`）；批次与卡码表尾同优惠券（一页「共 N 批 / 张」，多页 `<Pager inline>`）；照样稿 `.h-m` 把次要列设 `hideOnMobile`。
+- 勾选批量与行末「⋯」菜单（2026-11-03，用户：「对照 Xboard 看其他地方好不好用」第二步）：优惠券列表（`couponActions.ts`）可勾选，BulkBar 有「批量启用 / 批量停用 / 复制优惠码」，行末菜单 查看规则与兑换记录 / 复制优惠码 / 启用或停用（已过期、已用完灰着写原因）；批量启停是前端循环调 `POST v1/coupons/:id/status`（`users/rowActions.ts` 的 `runBulk`，并发 3，结果一句话 toast，已是目标状态或不能切换的跳过）。**没有删除**：后端没有删除接口，券有兑换记录与账本引用，停用就是作废，不要加。礼品卡批次下的卡码列表（`giftModel.ts` 的 `codeBulkPlan`）可勾选批量停用 / 恢复（只动未使用 / 已停用的卡，一页内勾选，换筛选与翻页清空），同样循环调 `POST v1/gift-cards/codes/:id/toggle`、不要 reauth。
