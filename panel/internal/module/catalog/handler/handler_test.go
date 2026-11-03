@@ -555,3 +555,41 @@ func TestServiceConflictMapsTo409(t *testing.T) {
 		t.Fatalf("code %s", env.Error.Code)
 	}
 }
+
+// 列表行与详情都带销售开关：后台列表的「新购」「续费」开关直接读它，不用逐行再取详情。
+func TestPlanRowCarriesSalesSwitches(t *testing.T) {
+	detail := samplePlanDetail()
+	off := detail.Plan
+	off.AllowNewPurchase = false
+	off.AllowRenewal = true
+	f := &fakeSvc{
+		getPlanOut: detail,
+		listPlans:  []service.PlanSummary{{Plan: off, PlanUsage: detail.PlanUsage}},
+	}
+	h := New(f)
+
+	w := doJSON(newAdminEngine(h, nil), http.MethodGet, "/v1/plans", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d %s", w.Code, w.Body)
+	}
+	var list struct {
+		Plans []map[string]any `json:"plans"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Plans) != 1 || list.Plans[0]["allow_new_purchase"] != false || list.Plans[0]["allow_renewal"] != true {
+		t.Fatalf("列表行的销售开关 %+v", list.Plans)
+	}
+
+	w2 := doJSON(newAdminEngine(h, nil), http.MethodGet, "/v1/plans/"+detail.ID.String(), "")
+	var one struct {
+		Plan map[string]any `json:"plan"`
+	}
+	if err := json.Unmarshal(w2.Body.Bytes(), &one); err != nil {
+		t.Fatal(err)
+	}
+	if one.Plan["allow_new_purchase"] != true || one.Plan["allow_renewal"] != true || one.Plan["allow_upgrade"] != true {
+		t.Fatalf("详情的销售开关 %+v", one.Plan)
+	}
+}

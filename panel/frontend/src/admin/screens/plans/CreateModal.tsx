@@ -23,12 +23,19 @@ import {
 } from './model'
 import css from './Plans.module.css'
 
-export function CreateModal(props: { open: boolean; initialKind: PlanKind; onClose: () => void; onCreated: (id: string) => void }) {
+export function CreateModal(props: {
+  open: boolean
+  initialKind: PlanKind
+  /** 复制套餐时给：用它预填整张表单；不给就是空表单 */
+  initial?: CreateForm | null
+  onClose: () => void
+  onCreated: (id: string) => void
+}) {
   // 每次打开都从初值开始（key 重置状态）
-  return props.open ? <CreateBody key={props.initialKind} {...props} /> : null
+  return props.open ? <CreateBody key={`${props.initialKind}:${props.initial?.name ?? ''}`} {...props} /> : null
 }
 
-function CreateBody({ initialKind, onClose, onCreated }: { initialKind: PlanKind; onClose: () => void; onCreated: (id: string) => void }) {
+function CreateBody({ initialKind, initial, onClose, onCreated }: { initialKind: PlanKind; initial?: CreateForm | null; onClose: () => void; onCreated: (id: string) => void }) {
   const api = useApi()
   const toast = useToast()
   const fail = useCatalogFailure()
@@ -36,7 +43,7 @@ function CreateBody({ initialKind, onClose, onCreated }: { initialKind: PlanKind
   const applyPlan = useApplyPlan()
   const allPlans = usePlans()
   const pools = usePoolOptions(true)
-  const [form, setForm] = useState<CreateForm>(() => emptyCreate(initialKind))
+  const [form, setForm] = useState<CreateForm>(() => initial ?? emptyCreate(initialKind))
   const [errors, setErrors] = useState<Fields>({})
   const [busy, setBusy] = useState(false)
 

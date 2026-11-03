@@ -55,6 +55,9 @@ export const planRowSchema = z.object({
   status: z.enum(PLAN_STATUSES),
   visibility: z.enum(VISIBILITIES),
   recommended: z.boolean(),
+  // 销售开关：列表行里直接给，列表上的「新购」「续费」开关读它
+  allow_new_purchase: z.boolean(),
+  allow_renewal: z.boolean(),
   prices: z.array(priceRowSchema),
   traffic_bytes: int.positive().nullable(),
   max_devices: int.positive().nullable(),
@@ -89,8 +92,6 @@ export type VersionRow = z.output<typeof versionRowSchema>
 
 export const planDetailSchema = planRowSchema.extend({
   visible_group_ids: z.array(z.string()),
-  allow_new_purchase: z.boolean(),
-  allow_renewal: z.boolean(),
   allow_upgrade: z.boolean(),
   versions: z.array(versionRowSchema),
 })

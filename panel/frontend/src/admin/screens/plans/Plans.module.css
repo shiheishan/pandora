@@ -235,3 +235,37 @@
   color: var(--danger);
   font-size: var(--fs-body-sm);
 }
+
+/* 列表价格列：每个在售周期一枚小标签 */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.chip {
+  padding: 1px 8px;
+  border-radius: var(--radius-tag);
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* 行末「⋯」菜单按钮 */
+.menuTrigger {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.menuTrigger:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}

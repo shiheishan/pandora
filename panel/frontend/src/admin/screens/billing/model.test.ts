@@ -274,6 +274,8 @@ describe('write forms', () => {
     status: 'active',
     visibility: 'public',
     recommended: false,
+    allow_new_purchase: true,
+    allow_renewal: true,
     prices: [],
     traffic_bytes: null,
     max_devices: 3,

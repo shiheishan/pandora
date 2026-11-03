@@ -130,13 +130,13 @@ export function throttleLabel(kbps: number | null): string {
 }
 
 /** 分 → 元的文本，去掉多余的零（重置价、一次性价的表单初值） */
-const yuanText = (cents: number): string => {
+export const yuanText = (cents: number): string => {
   const whole = Math.floor(cents / 100)
   const frac = String(cents % 100).padStart(2, '0').replace(/0+$/, '')
   return frac ? `${whole}.${frac}` : String(whole)
 }
 
-const strOrNull = (n: number | null): string => (n === null ? '' : String(n))
+export const strOrNull = (n: number | null): string => (n === null ? '' : String(n))
 
 // ===========================================================================
 // 列表

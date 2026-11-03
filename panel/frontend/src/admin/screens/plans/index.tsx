@@ -52,7 +52,7 @@ export default function Plans({ rest }: AdminScreenProps) {
     <PlanList
       state={state}
       onChange={onChange}
-      onOpen={(id) => navigate(path(id), { query: query(state) })}
+      onOpen={(id, t) => navigate(path(id, t), { query: query(state) })}
     />
   )
 }

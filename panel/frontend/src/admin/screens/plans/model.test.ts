@@ -105,6 +105,8 @@ const planRow = (over: Partial<PlanRow> = {}): PlanRow => ({
   status: 'active',
   visibility: 'public',
   recommended: false,
+  allow_new_purchase: true,
+  allow_renewal: true,
   prices: [price()],
   traffic_bytes: 10 * GiB,
   max_devices: 3,
