@@ -22,6 +22,7 @@ import {
   type CreateForm,
   type Fields,
   type TierKey,
+  DESCRIPTION_HINT,
 } from './model'
 import css from './Plans.module.css'
 
@@ -115,8 +116,9 @@ function CreateBody({ initialKind, initial, onClose, onCreated }: { initialKind:
           />
           <TextArea
             label="说明（选填）"
-            placeholder="用户端卡片上展示的一句话"
-            rows={3}
+            placeholder={'- 100 GB 流量\n- 最多 3 台设备\n- 解锁流媒体'}
+            hint={DESCRIPTION_HINT}
+            rows={5}
             value={form.description}
             error={errors.description}
             onChange={(e) => set({ description: e.target.value })}

@@ -1,3 +1,4 @@
+import { RichText } from '../../../ui'
 import type { PlanPreviewData } from './previewModel'
 import css from './PlanPreview.module.css'
 
@@ -9,7 +10,7 @@ export function PlanPreview({ data }: { data: PlanPreviewData }) {
         <span className={data.titleEmpty ? css.titleEmpty : css.title}>{data.title}</span>
         {data.recommended && <span className={css.tag}>推荐</span>}
       </div>
-      {data.description && <p className={css.desc}>{data.description}</p>}
+      {data.description && <RichText source={data.description} className={css.desc} />}
       <div className={css.headline}>{data.headline}</div>
       {data.cycles.length > 1 && (
         <div className={css.cycles}>

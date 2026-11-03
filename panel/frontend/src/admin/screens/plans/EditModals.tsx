@@ -33,6 +33,7 @@ import {
   type ResetForm,
   type SalesForm,
   type UsageForm,
+  DESCRIPTION_HINT,
 } from './model'
 
 export function usePlanWrite(): {
@@ -161,7 +162,8 @@ function BasicModalBody({ plan, open, onClose }: { plan: PlanDetail; open: boole
         />
         <TextArea
           label="说明"
-          rows={3}
+          hint={DESCRIPTION_HINT}
+          rows={6}
           value={form.description}
           onChange={(e) => {
             setForm((f) => ({ ...f, description: e.target.value }))

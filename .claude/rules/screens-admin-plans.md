@@ -20,3 +20,4 @@ paths:
 - 写失败走 `failure.ts` 的 `useCatalogFailure`：只有 422 的 `fields` 给表单（没有表单可标的写把 fields 的话 Toast 出来）；409 的 `fields` 是乐观锁现值，Toast 信封原文，并重拉数据。不要直接用通用 `useFailure`。
 - 文案、换算、校验、请求体都在 `model.ts`（配 `model.test.ts`），组件只摆放。金额只有人民币；界面的 GB 是 GiB（与后端一致），限速按 Mbps 填、发 kbps（×1000）。
 - 别的模块在用：`api.ts` 的 `usePlans`（订单页人工开单）、`planOptionsKey`（用户、内容）、`model.ts` 的 `periodLabel(interval: string, count)`（订单页）、`schemas.ts` 的 `PlanRow` / `PriceRow`（订单页）。改这些先看引用方。
+- 套餐说明的排版（2026-11-03，用户：「套餐介绍完全复刻 Xboard」）：说明字段仍是纯文本（上限 2000 字，库和接口不变），写法对照 Xboard 的套餐内容——每行 `- ` 一条特性（用户端显示带对勾的列表）、`## ` 小标题、`**加粗**`、其余成段。解析在 `ui/richTextParse.ts`（纯函数，只产出数据，不产出 HTML 字符串，不引 Markdown 库），渲染在 `ui/RichText.tsx`（按文本渲染，尖括号照字面显示，不增 `dangerouslySetInnerHTML`）；用户端 `PlanCard` 与后台预览 `PlanPreview` 共用。编辑框提示文案是 `model.ts` 的 `DESCRIPTION_HINT`。文件名注意：逻辑文件叫 `richTextParse.ts`，不能是 `richText.ts`（与组件只差大小写）。
