@@ -174,22 +174,32 @@ export interface SideFactView {
   userLink?: boolean
 }
 
-/** 详情右栏：用户、渠道、来源、下单时间、支付截止、开单原因、支付 / 取消 / 过期时间、取消原因 */
-export function orderSideFacts(o: OrderDetail, now: Date): SideFactView[] {
-  const facts: SideFactView[] = [
+/** 详情「基本信息」块（照 Xboard 订单弹窗的三块：基本信息、金额信息、时间信息）：类型、周期、用户、渠道、来源、开单原因、取消原因 */
+export function orderBasicFacts(o: OrderDetail): SideFactView[] {
+  const facts: SideFactView[] = [{ k: '类型', v: orderKindLabel(o.kind) || '—' }]
+  const cycle = orderCycle(o)
+  if (cycle) facts.push({ k: '周期', v: cycle })
+  facts.push(
     { k: '用户', v: o.user_email, userLink: true },
     { k: '渠道', v: channelLabel(o, o.manual_reason !== null) },
     { k: '来源', v: sourceLabel(o) },
-    { k: '下单时间', v: formatDateTime(o.created_at) },
-  ]
+  )
+  if (o.manual_reason) facts.push({ k: '开单原因', v: o.manual_reason })
+  if (o.cancel_reason) facts.push({ k: '取消原因', v: cancelReasonLabel(o.cancel_reason) })
+  return facts
+}
+
+/** 详情「时间信息」块：下单、支付截止（待支付时带剩余时间）、支付、开通、取消、过期、最后更新 */
+export function orderTimeFacts(o: OrderDetail, now: Date): SideFactView[] {
+  const facts: SideFactView[] = [{ k: '下单时间', v: formatDateTime(o.created_at) }]
   if (PENDING.includes(o.status) && o.expires_at) {
     facts.push({ k: '支付截止', v: formatDateTime(o.expires_at), hint: deadlineLeft(o.expires_at, now) })
   }
-  if (o.manual_reason) facts.push({ k: '开单原因', v: o.manual_reason })
   if (o.paid_at) facts.push({ k: '支付时间', v: formatDateTime(o.paid_at) })
+  if (o.fulfilled_at) facts.push({ k: '开通时间', v: formatDateTime(o.fulfilled_at) })
   if (o.cancelled_at) facts.push({ k: '取消时间', v: formatDateTime(o.cancelled_at) })
   if (o.expired_at) facts.push({ k: '过期时间', v: formatDateTime(o.expired_at) })
-  if (o.cancel_reason) facts.push({ k: '取消原因', v: cancelReasonLabel(o.cancel_reason) })
+  facts.push({ k: '最后更新', v: formatDateTime(o.updated_at) })
   return facts
 }
 
