@@ -20,7 +20,7 @@ interface Rule {
   created_at: string
 }
 
-const settings = { mode: 'monitor' as 'monitor' | 'enforce', sub_ip_per_minute: 0, updated_at: new Date(Date.now() - 2 * 86_400_000).toISOString() }
+const settings = { mode: 'monitor' as 'monitor' | 'enforce', sub_ip_per_minute: 0, block_datacenter: true, block_scanner: false, updated_at: new Date(Date.now() - 2 * 86_400_000).toISOString() }
 
 const rules: Rule[] = [
   { id: randomUUID(), kind: 'ip', action: 'deny', scope: 'all', value: '203.0.113.0/24', note: '机房段，反复扫订阅', created_at: new Date(Date.now() - 5 * 86_400_000).toISOString() },
@@ -30,7 +30,8 @@ const rules: Rule[] = [
   { id: randomUUID(), kind: 'token', action: 'deny', scope: 'subscription', value: sha('leaked-token-example'), note: '已泄露的链接', created_at: new Date(Date.now() - 86_400_000).toISOString() },
 ]
 
-const REASONS = ['ip_deny', 'ua_deny', 'token_deny', 'rate_ip'] as const
+const REASONS = ['ip_deny', 'ua_deny', 'token_deny', 'rate_ip', 'datacenter_ip'] as const
+const AS_NAMES = ['EXAMPLE-CLOUD-1', 'EXAMPLE-HOSTING-AS', 'DEMO-IDC-NET']
 const UAS = ['python-requests/2.31.0', 'Go-http-client/1.1', 'curl/8.4.0', 'okhttp/4.12.0']
 const IPS = ['203.0.113.45', '203.0.113.77', '192.0.2.88', '198.51.100.141']
 
@@ -43,6 +44,7 @@ interface Event {
   ip: string
   user_agent: string
   token_hash: string
+  detail: string
 }
 
 const events: Event[] = Array.from({ length: 36 }, (_, i) => ({
@@ -54,6 +56,7 @@ const events: Event[] = Array.from({ length: 36 }, (_, i) => ({
   ip: IPS[i % IPS.length]!,
   user_agent: UAS[i % UAS.length]!,
   token_hash: sha(`tok-${i % 7}`).slice(0, 12),
+  detail: REASONS[i % REASONS.length] === 'datacenter_ip' ? AS_NAMES[i % AS_NAMES.length]! : '',
 }))
 
 function overview(hours: number) {
@@ -103,12 +106,17 @@ export const guard: MockModule = {
       const body = (await ctx.body()) ?? {}
       const mode = body.mode
       const per = body.sub_ip_per_minute
+      const dc = body.block_datacenter
+      const scan = body.block_scanner
       const fields: Record<string, string> = {}
       if (mode !== 'monitor' && mode !== 'enforce') fields.mode = '只能是监控或拦截'
       if (typeof per !== 'number' || !Number.isInteger(per) || per < 0 || per > 100000) fields.sub_ip_per_minute = '填 0 到 100000，0 表示不额外限制'
+      if (typeof dc !== 'boolean' || typeof scan !== 'boolean') fields.block_datacenter = '格式不正确'
       if (Object.keys(fields).length > 0) return ctx.fail(422, 'validation_failed', '请求参数不合法', fields)
       settings.mode = mode as 'monitor' | 'enforce'
       settings.sub_ip_per_minute = per as number
+      settings.block_datacenter = dc as boolean
+      settings.block_scanner = scan as boolean
       settings.updated_at = new Date().toISOString()
       recordAdminAudit(ctx, { action: 'guard.settings.save', resource_type: 'guard_settings', resource_id: null })
       ctx.send(200, { ...settings })

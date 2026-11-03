@@ -16,6 +16,8 @@ export type RuleScope = (typeof RULE_SCOPES)[number]
 export const settingsSchema = z.object({
   mode: z.enum(GUARD_MODES),
   sub_ip_per_minute: z.number().int(),
+  block_datacenter: z.boolean(),
+  block_scanner: z.boolean(),
   updated_at: z.string(),
 })
 export type GuardSettings = z.output<typeof settingsSchema>
@@ -43,6 +45,8 @@ const eventSchema = z.object({
   ip: z.string(),
   user_agent: z.string(),
   token_hash: z.string(),
+  /** 按来源网络判的写 AS 名，其余为空串 */
+  detail: z.string(),
 })
 export type GuardEvent = z.output<typeof eventSchema>
 export const eventsResponse = z.object({ events: z.array(eventSchema), total: z.number().int() })

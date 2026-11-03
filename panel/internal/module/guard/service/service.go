@@ -21,6 +21,7 @@ import (
 	"github.com/aegispanel/aegis/internal/module/guard/repo"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
+	"github.com/aegispanel/aegis/internal/pkg/ipintel"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
 )
@@ -33,6 +34,12 @@ type auditWriter interface {
 // Limiter 是限流器的判定面；*ratelimit.Limiter 满足。nil 时不做额外限流。
 type Limiter interface {
 	Allow(ctx context.Context, rule ratelimit.Rule, key string) error
+}
+
+// IPClassifier 给来源地址分类（机房、云、扫描器、住宅……）；node 模块的 IP 情报满足它，guard 不另存一份地址段。
+// nil 时两个「按来源网络」的开关不生效。
+type IPClassifier interface {
+	ClassifySource(ctx context.Context, addr netip.Addr) ipintel.Class
 }
 
 // 审计动作名。
@@ -64,6 +71,7 @@ type Service struct {
 	repo  *repo.Repo
 	audit auditWriter
 	lim   Limiter
+	class IPClassifier
 
 	snap   atomic.Pointer[snapshot]
 	events chan model.Event
@@ -77,9 +85,12 @@ type Service struct {
 // New 构造 guard service；lim 为 nil 时不做按来源 IP 的额外限流。
 func New(r *repo.Repo, audit *auditsvc.Service, lim Limiter) *Service {
 	s := &Service{repo: r, audit: audit, lim: lim, events: make(chan model.Event, eventQueueSize), counters: map[counterKey]int64{}}
-	s.snap.Store(buildSnapshot(ModeMonitor, 0, nil))
+	s.snap.Store(buildSnapshot(model.Settings{Mode: ModeMonitor}, nil))
 	return s
 }
+
+// UseIPClass 接上来源网络分类（app 装配时传 node service）。
+func (s *Service) UseIPClass(c IPClassifier) { s.class = c }
 
 func (s *Service) clock() time.Time {
 	if s.now != nil {
@@ -98,7 +109,7 @@ func (s *Service) Reload(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	s.snap.Store(buildSnapshot(st.Mode, st.SubIPPerMinute, rules))
+	s.snap.Store(buildSnapshot(st, rules))
 	return nil
 }
 
@@ -117,7 +128,7 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 		hash = TokenHash(token)
 	}
 
-	reason := ""
+	reason, detail := "", ""
 	allowed := false
 	if hash != "" {
 		_, allowed = sr.tokAllow[hash]
@@ -131,7 +142,11 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 			reason = ReasonIPDeny
 		case containsAny(ua, sr.uaDeny):
 			reason = ReasonUADeny
-		case scope == ScopeSubscription && snap.subIPPerMin > 0 && s.lim != nil && ip != "":
+		}
+		if reason == "" && scope == ScopeSubscription && s.class != nil && addr.IsValid() && (snap.blockDC || snap.blockScanner) {
+			reason, detail = s.classReason(ctx, snap, addr)
+		}
+		if reason == "" && scope == ScopeSubscription && snap.subIPPerMin > 0 && s.lim != nil && ip != "" {
 			if err := s.lim.Allow(ctx, ratelimit.PerMinute("guard_sub_ip", snap.subIPPerMin), ip); err != nil {
 				reason = ReasonRateIP
 			}
@@ -153,10 +168,29 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 		userAgent = userAgent[:maxUALen]
 	}
 	select {
-	case s.events <- model.Event{At: s.clock(), Scope: scope, Verdict: verdict, Reason: reason, IP: ip, UserAgent: userAgent, TokenHash: hash}:
+	case s.events <- model.Event{At: s.clock(), Scope: scope, Verdict: verdict, Reason: reason, IP: ip, UserAgent: userAgent, TokenHash: hash, Detail: detail}:
 	default: // 队列满了就只计数，不挡请求
 	}
 	return verdict == VerdictBlocked
+}
+
+// classReason 按来源网络的性质判定；只认高把握的分类（名字里带 IDC 这类中把握的不动），分类宁可漏判也不误伤。
+func (s *Service) classReason(ctx context.Context, snap *snapshot, addr netip.Addr) (reason, detail string) {
+	cl := s.class.ClassifySource(ctx, addr)
+	if cl.Confidence != ipintel.ConfHigh {
+		return "", ""
+	}
+	name := cl.ASName
+	if len(name) > 120 {
+		name = name[:120]
+	}
+	switch {
+	case snap.blockDC && cl.Kind == ipintel.KindDatacenter:
+		return ReasonDatacenterIP, name
+	case snap.blockScanner && cl.Kind == ipintel.KindScanner:
+		return ReasonScannerIP, name
+	}
+	return "", ""
 }
 
 func has(m map[string]struct{}, k string) bool {
@@ -260,9 +294,11 @@ func (s *Service) purge(ctx context.Context) {
 
 // Settings 是防御设置。
 type Settings struct {
-	Mode           string
-	SubIPPerMinute int
-	UpdatedAt      time.Time
+	Mode            string
+	SubIPPerMinute  int
+	BlockDatacenter bool
+	BlockScanner    bool
+	UpdatedAt       time.Time
 }
 
 // GetSettings 读设置。
@@ -271,7 +307,7 @@ func (s *Service) GetSettings(ctx context.Context) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
-	return Settings{Mode: st.Mode, SubIPPerMinute: st.SubIPPerMinute, UpdatedAt: st.UpdatedAt}, nil
+	return Settings{Mode: st.Mode, SubIPPerMinute: st.SubIPPerMinute, BlockDatacenter: st.BlockDatacenter, BlockScanner: st.BlockScanner, UpdatedAt: st.UpdatedAt}, nil
 }
 
 // SaveSettings 写设置并立即刷新快照。
@@ -290,7 +326,7 @@ func (s *Service) SaveSettings(ctx context.Context, in Settings) (Settings, erro
 	if err != nil {
 		return Settings{}, err
 	}
-	next := model.Settings{Mode: in.Mode, SubIPPerMinute: in.SubIPPerMinute}
+	next := model.Settings{Mode: in.Mode, SubIPPerMinute: in.SubIPPerMinute, BlockDatacenter: in.BlockDatacenter, BlockScanner: in.BlockScanner}
 	if p, ok := authn.From(ctx); ok {
 		id := p.UserID
 		next.UpdatedBy = &id
@@ -299,8 +335,8 @@ func (s *Service) SaveSettings(ctx context.Context, in Settings) (Settings, erro
 		return Settings{}, err
 	}
 	if err := s.audit.Write(ctx, auditsvc.Event{Action: ActionSettingsSave, ResourceType: "guard_settings", Data: map[string]any{
-		"before": map[string]any{"mode": before.Mode, "sub_ip_per_minute": before.SubIPPerMinute},
-		"after":  map[string]any{"mode": next.Mode, "sub_ip_per_minute": next.SubIPPerMinute},
+		"before": map[string]any{"mode": before.Mode, "sub_ip_per_minute": before.SubIPPerMinute, "block_datacenter": before.BlockDatacenter, "block_scanner": before.BlockScanner},
+		"after":  map[string]any{"mode": next.Mode, "sub_ip_per_minute": next.SubIPPerMinute, "block_datacenter": next.BlockDatacenter, "block_scanner": next.BlockScanner},
 	}}); err != nil {
 		return Settings{}, err
 	}
@@ -449,6 +485,7 @@ type Event struct {
 	IP        string
 	UserAgent string
 	TokenHash string
+	Detail    string
 }
 
 // EventFilter 是事件列表的筛选。
@@ -465,7 +502,7 @@ func (s *Service) ListEvents(ctx context.Context, f EventFilter) ([]Event, int64
 	}
 	out := make([]Event, 0, len(rows))
 	for _, e := range rows {
-		out = append(out, Event{ID: e.ID, At: e.At, Scope: e.Scope, Verdict: e.Verdict, Reason: e.Reason, IP: e.IP, UserAgent: e.UserAgent, TokenHash: e.TokenHash})
+		out = append(out, Event{ID: e.ID, At: e.At, Scope: e.Scope, Verdict: e.Verdict, Reason: e.Reason, IP: e.IP, UserAgent: e.UserAgent, TokenHash: e.TokenHash, Detail: e.Detail})
 	}
 	return out, total, nil
 }

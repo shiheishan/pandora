@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { formatDateTime } from '../../../core/format'
 import { navigate } from '../../../core/router'
-import { Card, Pager, QueryView, Segmented, Select, StatStrip, Table, Tag, type TableColumn } from '../../../ui'
+import { useMutation } from '@tanstack/react-query'
+import { useApi } from '../../../shell/runtime'
+import { Card, Menu, Pager, QueryView, Segmented, Select, StatStrip, Table, Tag, useToast, type TableColumn } from '../../../ui'
 import { StatusBanner } from '../../kit'
 import { countText, modeBanner, rates, rateText, reasonLabel, reasonRows, trendBars, VERDICT_LABEL } from './logic'
-import { useGuardEvents, useGuardOverview } from './queries'
-import type { GuardEvent, ScopeStats } from './schemas'
+import { useFailure, useGuardEvents, useGuardOverview, useInvalidateGuard } from './queries'
+import { addRulesResponse, type GuardEvent, type RuleAction, type ScopeStats } from './schemas'
 import css from './guard.module.css'
 
 const WINDOWS = [
@@ -120,15 +122,58 @@ const VERDICT_OPTIONS = [
 
 function Events() {
   const [offset, setOffset] = useState(0)
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const invalidate = useInvalidateGuard()
+  // 从事件直接把来源 IP 加进名单：一键，不用再去名单页贴
+  const addIP = useMutation({
+    mutationFn: (v: { ip: string; action: RuleAction }) =>
+      api.post('v1/guard/rules', addRulesResponse, { body: { kind: 'ip', action: v.action, scope: 'subscription', values: [v.ip], note: '从订阅防御事件加入' } }),
+    onSuccess: (r, v) => {
+      toast(r.added > 0 ? `${v.ip} 已加入${v.action === 'deny' ? '拦截' : '放行'}名单` : `${v.ip} 已经在名单里`)
+      void invalidate('rules')
+    },
+    onError: (error) => fail(error),
+  })
   const [verdict, setVerdict] = useState('')
   const list = useGuardEvents({ scope: 'subscription', ...(verdict ? { verdict } : {}), limit: PAGE, offset })
   const columns: TableColumn<GuardEvent>[] = [
     { key: 'at', header: '时间', width: '150px', render: (e) => <span className={css.mono}>{formatDateTime(e.at)}</span> },
     { key: 'ip', header: '来源 IP', render: (e) => <span className={css.mono}>{e.ip || '—'}</span> },
     { key: 'ua', header: '客户端标识', hideOnMobile: true, render: (e) => <span className={`${css.ellipsis} ${css.muted}`}>{e.user_agent || '—'}</span> },
-    { key: 'reason', header: '原因', render: (e) => reasonLabel(e.reason) },
+    {
+      key: 'reason',
+      header: '原因',
+      render: (e) => (
+        <>
+          {reasonLabel(e.reason)}
+          {e.detail && <span className={`${css.ellipsis} ${css.faint}`}>{e.detail}</span>}
+        </>
+      ),
+    },
     { key: 'token', header: '令牌', width: '130px', hideOnMobile: true, render: (e) => <span className={`${css.mono} ${css.muted}`}>{e.token_hash ? `${e.token_hash}…` : '—'}</span> },
     { key: 'verdict', header: '结果', width: '88px', render: (e) => <Tag tone={e.verdict === 'blocked' ? 'danger' : 'warn'}>{VERDICT_LABEL[e.verdict]}</Tag> },
+    {
+      key: 'actions',
+      header: '',
+      width: '56px',
+      align: 'right',
+      render: (e) =>
+        e.ip ? (
+          <Menu
+            label={`${e.ip} 的操作`}
+            triggerLabel={`${e.ip} 的操作`}
+            triggerClassName={css.menuTrigger}
+            trigger={<span aria-hidden="true">⋯</span>}
+            align="end"
+            entries={[
+              { kind: 'item', key: 'deny', label: '把这个 IP 加入拦截名单', onSelect: () => addIP.mutate({ ip: e.ip, action: 'deny' }) },
+              { kind: 'item', key: 'allow', label: '把这个 IP 加入放行名单', onSelect: () => addIP.mutate({ ip: e.ip, action: 'allow' }) },
+            ]}
+          />
+        ) : null,
+    },
   ]
   return (
     <Card

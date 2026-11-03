@@ -34,6 +34,9 @@ const (
 	ReasonIPDeny    = "ip_deny"
 	ReasonUADeny    = "ua_deny"
 	ReasonRateIP    = "rate_ip"
+	// 来源网络的性质（分类来自 node 模块的 IP 情报）：机房 / 云厂商、公开的扫描器
+	ReasonDatacenterIP = "datacenter_ip"
+	ReasonScannerIP    = "scanner_ip"
 )
 
 // ipSet 是 IP 与网段的集合：单个地址走 map，网段按前缀长度分层，查一次只做「长度种数」次 map 查找。
@@ -108,13 +111,15 @@ func newScopeRules() *scopeRules {
 
 // snapshot 是只读的判定快照，原子替换；热路径只读它，不查库。
 type snapshot struct {
-	mode        string
-	subIPPerMin int
-	scopes      map[string]*scopeRules
+	mode         string
+	subIPPerMin  int
+	blockDC      bool
+	blockScanner bool
+	scopes       map[string]*scopeRules
 }
 
-func buildSnapshot(mode string, subIPPerMin int, rules []model.Rule) *snapshot {
-	snap := &snapshot{mode: mode, subIPPerMin: subIPPerMin, scopes: map[string]*scopeRules{
+func buildSnapshot(st model.Settings, rules []model.Rule) *snapshot {
+	snap := &snapshot{mode: st.Mode, subIPPerMin: st.SubIPPerMinute, blockDC: st.BlockDatacenter, blockScanner: st.BlockScanner, scopes: map[string]*scopeRules{
 		ScopeSubscription: newScopeRules(), ScopeSite: newScopeRules(),
 	}}
 	for _, r := range rules {

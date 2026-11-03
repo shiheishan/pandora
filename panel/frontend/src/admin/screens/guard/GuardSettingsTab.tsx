@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { formatDateTime } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
 import { Button, Card, ConfirmModal, Input, QueryView, useToast } from '../../../ui'
-import { Callout, RadioCards } from '../../kit'
+import { Callout, RadioCards, SettingRow } from '../../kit'
 import { MODE_LABEL, settingsProblems, type SettingsForm } from './logic'
 import { useFailure, useGuardSettings, useInvalidateGuard } from './queries'
 import { settingsSchema, type GuardMode, type GuardSettings } from './schemas'
@@ -26,13 +26,17 @@ function Form({ saved }: { saved: GuardSettings }) {
   const toast = useToast()
   const fail = useFailure()
   const invalidate = useInvalidateGuard()
-  const [form, setForm] = useState<SettingsForm>({ mode: saved.mode, perMinute: String(saved.sub_ip_per_minute) })
+  const [form, setForm] = useState<SettingsForm>({ mode: saved.mode, perMinute: String(saved.sub_ip_per_minute), blockDatacenter: saved.block_datacenter, blockScanner: saved.block_scanner })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [confirming, setConfirming] = useState(false)
-  const dirty = form.mode !== saved.mode || form.perMinute !== String(saved.sub_ip_per_minute)
+  const dirty =
+    form.mode !== saved.mode ||
+    form.perMinute !== String(saved.sub_ip_per_minute) ||
+    form.blockDatacenter !== saved.block_datacenter ||
+    form.blockScanner !== saved.block_scanner
 
   const save = useMutation({
-    mutationFn: () => api.put('v1/guard/settings', settingsSchema, { body: { mode: form.mode, sub_ip_per_minute: Number(form.perMinute) } }),
+    mutationFn: () => api.put('v1/guard/settings', settingsSchema, { body: { mode: form.mode, sub_ip_per_minute: Number(form.perMinute), block_datacenter: form.blockDatacenter, block_scanner: form.blockScanner } }),
     onSuccess: () => {
       toast('防御设置已保存')
       void invalidate()
@@ -80,11 +84,25 @@ function Form({ saved }: { saved: GuardSettings }) {
           error={errors.sub_ip_per_minute}
           hint="0 表示不额外限制。这是在面板原有的按 IP、网段限流之外再加的一道，超了按上面的处置方式记录或拦截。"
         />
+        <div>
+          <SettingRow
+            title="按来源网络：机房与云厂商"
+            description="来源地址属于机房或云厂商（把握高的才算）时判为命中。真人的客户端一般在家宽或手机网络，机器脚本多在机房；但自己挂在云主机上的客户端也会被命中，请把它的 IP 加进名单放行。"
+            checked={form.blockDatacenter}
+            onChange={(v) => setForm((f) => ({ ...f, blockDatacenter: v }))}
+          />
+          <SettingRow
+            title="按来源网络：公开的扫描器"
+            description="来源是公开的研究型扫描器时判为命中。"
+            checked={form.blockScanner}
+            onChange={(v) => setForm((f) => ({ ...f, blockScanner: v }))}
+          />
+        </div>
       </div>
       <ConfirmModal
         open={confirming}
         title="开始拦截？"
-        body="保存后，命中拦截名单与限流的订阅请求会立即收到「不存在」页面。请先确认「订阅防御」里本应拦截的请求里没有付费用户。"
+        body="保存后，命中拦截名单、限流或来源网络规则的订阅请求会立即收到「不存在」页面。请先确认「订阅防御」里本应拦截的请求里没有付费用户。"
         confirmLabel="开始拦截"
         tone="danger"
         onConfirm={async () => {

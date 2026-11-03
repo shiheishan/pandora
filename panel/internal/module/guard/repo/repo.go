@@ -92,6 +92,8 @@ func (r *Repo) SaveSettings(ctx context.Context, s model.Settings) error {
 	res := r.d.Conn(ctx).Model(&model.Settings{}).Where("id = 1").Updates(map[string]any{
 		"mode":              s.Mode,
 		"sub_ip_per_minute": s.SubIPPerMinute,
+		"block_datacenter":  s.BlockDatacenter,
+		"block_scanner":     s.BlockScanner,
 		"updated_by":        s.UpdatedBy,
 		"updated_at":        time.Now(),
 	})
