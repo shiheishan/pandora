@@ -2,25 +2,26 @@ import { describe, expect, it } from 'vitest'
 import { applyScale, autoScale, parseScalePref, resolveScale, SCALE_CHOICES } from './scale'
 
 describe('界面大小', () => {
-  it('1K、2K、4K 在系统缩放 100% 下分别放大 1.1、1.3、1.5，笔记本小屏不放大', () => {
+  it('1K、2K、4K 在系统缩放 100% 下分别放大 1.1、1.4、2，笔记本小屏不放大', () => {
     expect(autoScale(1366, 1)).toBe(1)
     expect(autoScale(1536, 1)).toBe(1)
     expect(autoScale(1440, 1)).toBe(1)
     expect(autoScale(1920, 1)).toBe(1.1)
-    expect(autoScale(2560, 1)).toBe(1.3)
-    expect(autoScale(3840, 1)).toBe(1.5)
+    expect(autoScale(2560, 1)).toBe(1.4)
+    expect(autoScale(3840, 1)).toBe(2)
   })
 
   it('4K 屏不管系统缩放设多少，实际字大小都差不多：系统放大了多少就少放大多少', () => {
     // 4K = 3840×2160 物理像素：CSS 宽度 = 3840 / 缩放比例
-    expect(autoScale(3840 / 1, 1)).toBe(1.5)
-    expect(autoScale(3840 / 1.25, 1.25)).toBe(1.2)
-    expect(autoScale(3840 / 1.5, 1.5)).toBe(1)
+    expect(autoScale(3840 / 1, 1)).toBe(2)
+    expect(autoScale(3840 / 1.25, 1.25)).toBe(1.6)
+    // 最常见的 4K + Windows 150%：CSS 宽度 2560，这正是用户看到「没变化」的那种屏，现在放大 1.35
+    expect(autoScale(3840 / 1.5, 1.5)).toBe(1.35)
     expect(autoScale(3840 / 2, 2)).toBe(1)
   })
 
   it('2K 与 1K 屏设了系统缩放时同样扣掉系统放大的部分', () => {
-    expect(autoScale(2560 / 1.25, 1.25)).toBe(1.05)
+    expect(autoScale(2560 / 1.25, 1.25)).toBe(1.1)
     expect(autoScale(2560 / 1.5, 1.5)).toBe(1)
     // 1080p 笔记本常设 125%、150%：系统已经比 1.1 大，不再放大
     expect(autoScale(1920 / 1.25, 1.25)).toBe(1)
@@ -38,14 +39,15 @@ describe('界面大小', () => {
   })
 
   it('取不到缩放比例时按 1 算', () => {
-    expect(autoScale(2560, 0)).toBe(1.3)
-    expect(autoScale(2560, Number.NaN)).toBe(1.3)
+    expect(autoScale(2560, 0)).toBe(1.4)
+    expect(autoScale(2560, Number.NaN)).toBe(1.4)
   })
 
   it('手选的档位直接用，不看屏幕', () => {
     expect(resolveScale('1', 3840, 1)).toBe(1)
-    expect(resolveScale('1.4', 1366, 1)).toBe(1.4)
-    expect(resolveScale('auto', 2560, 1)).toBe(1.3)
+    expect(resolveScale('1.5', 1366, 1)).toBe(1.5)
+    expect(resolveScale('2', 1366, 1)).toBe(2)
+    expect(resolveScale('auto', 2560, 1)).toBe(1.4)
   })
 
   it('偏好只认固定的几个值，别的一律回到自动', () => {

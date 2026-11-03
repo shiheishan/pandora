@@ -1,7 +1,7 @@
 import { HugeiconsIcon } from '@hugeicons/react'
 import { href } from '../core/router'
 import { setTheme, useTheme } from '../core/theme'
-import { parseScalePref, SCALE_CHOICES, setScalePref, useScalePref } from './scale'
+import { parseScalePref, resolveScale, SCALE_CHOICES, setScalePref, useScalePref } from './scale'
 import { Logo } from '../shell/Logo'
 import { signOut, useRuntime } from '../shell/runtime'
 import { IconButton, Menu } from '../ui'
@@ -159,7 +159,11 @@ export function Sidebar(p: SidebarProps) {
               kind: 'choice',
               key: 'scale',
               label: '界面大小',
-              options: SCALE_CHOICES.map((c) => ({ value: c.value, label: c.label })),
+              // 「自动」后面写出现在实际放大几倍，看不出变化时一眼就知道是没放大还是放大了不够
+              options: SCALE_CHOICES.map((c) => ({
+                value: c.value,
+                label: c.value === 'auto' ? `自动 ${resolveScale('auto', window.innerWidth, window.devicePixelRatio)}×` : c.label,
+              })),
               value: scalePref,
               onChange: (v) => setScalePref(parseScalePref(v)),
             },

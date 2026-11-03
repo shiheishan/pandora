@@ -7,16 +7,17 @@ import { useSyncExternalStore } from 'react'
 // 缩放只在后台外框挂上期间生效（Shell 挂载时调 useApplyUiScale），登录页与用户端不受影响。
 // 偏好存 localStorage，取值只有下面五个固定字符串，不含任何秘密。
 // ---------------------------------------------------------------------------
-export type ScalePref = 'auto' | '1' | '1.2' | '1.4' | '1.6'
+export type ScalePref = 'auto' | '1' | '1.25' | '1.5' | '1.75' | '2'
 
 export const SCALE_STORAGE_KEY = 'pandora-admin-scale'
 
 export const SCALE_CHOICES: ReadonlyArray<{ value: ScalePref; label: string }> = [
   { value: 'auto', label: '自动' },
   { value: '1', label: '标准' },
-  { value: '1.2', label: '大' },
-  { value: '1.4', label: '特大' },
-  { value: '1.6', label: '超大' },
+  { value: '1.25', label: '大' },
+  { value: '1.5', label: '特大' },
+  { value: '1.75', label: '超大' },
+  { value: '2', label: '最大' },
 ]
 
 /** 任何不认识的值（缺失、旧值、被篡改）都按自动。 */
@@ -26,13 +27,13 @@ export function parseScalePref(value: string | null | undefined): ScalePref {
 
 /**
  * 自动档：按屏幕的物理像素（CSS 宽度 × 系统缩放比例）定「总放大倍数」，再扣掉系统已经放大的部分。
- * 1K（1920×1080）总放大 1.1，2K（2560×1440）1.3，4K（3840×2160）1.5；1366、1536 这类笔记本屏保持 1。
+ * 1K（1920×1080）总放大 1.1，2K（2560×1440）1.4，4K（3840×2160）2；1366、1536 这类笔记本屏保持 1。
  * 所以 4K 屏不管系统缩放设成 100%、125%、150% 还是 200%，字实际显示的大小都差不多：
- * 系统缩放 100% → 页面放大 1.5；125% → 1.2；150% 及以上 → 不再放大（系统已经放大过了）。
+ * 系统缩放 100% → 页面放大 2；150%（最常见）→ 1.35；200% → 不再放大（系统已经放大够了）。
  */
 export const TOTAL_SCALE_TIERS: ReadonlyArray<readonly [minPhysicalWidth: number, total: number]> = [
-  [3600, 1.5],
-  [2400, 1.3],
+  [3600, 2],
+  [2400, 1.4],
   [1800, 1.1],
 ]
 
