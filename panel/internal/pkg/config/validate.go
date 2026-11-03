@@ -168,6 +168,10 @@ func (c *Config) Validate() error {
 		}
 	}
 
+	if err := validateDoHBase(c.Subscription.DoHBaseURL); err != nil {
+		errs = append(errs, err)
+	}
+
 	if c.Pdnd.DistDir == "" || !path.IsAbs(c.Pdnd.DistDir) {
 		errs = append(errs, errors.New("pdnd.dist_dir 必须是绝对路径"))
 	}
@@ -272,6 +276,20 @@ func isLoopbackHost(host string) bool {
 	default:
 		return false
 	}
+}
+
+// validateDoHBase 校验私有 DoH 的对外地址前缀：只收 https://主机[:端口]，不带路径、查询与账号；空值表示沿用订阅链接的域名。
+func validateDoHBase(raw string) error {
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
+		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" ||
+		strings.ContainsAny(raw, "\"\\ \t\r\n") {
+		return errors.New("subscription.doh_base_url 必须是 https://主机[:端口] 形式（不带路径、查询与片段）")
+	}
+	return nil
 }
 
 // validateRuleSetPrefix 校验规则集地址前缀：客户端直接拿它拼文件名下载，写错整份配置起不来。

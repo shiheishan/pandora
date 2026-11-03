@@ -52,8 +52,15 @@ func (c *coverCache) get(ctx context.Context, src NodeSource, now time.Time) (ma
 }
 
 // dohURLFor 在有伪装域名时给出这份订阅专属的 DoH 地址；没有伪装域名返回空串。
-func dohURLFor(subscribeURL string, covers map[string]string) string {
-	if len(covers) == 0 || subscribeURL == "" {
+// 配了 dohBase（配置 subscription.doh_base_url）就用它拼，订阅里不出现面板或订阅域名；没配沿用订阅链接。
+func dohURLFor(dohBase, prefix, token, subscribeURL string, covers map[string]string) string {
+	if len(covers) == 0 {
+		return ""
+	}
+	if dohBase != "" {
+		return linkURL(dohBase, prefix, token) + dohPath
+	}
+	if subscribeURL == "" {
 		return ""
 	}
 	return subscribeURL + dohPath

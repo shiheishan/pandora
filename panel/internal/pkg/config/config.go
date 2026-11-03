@@ -183,7 +183,9 @@ type Log struct {
 
 // Subscription 是订阅渲染的可配项。
 type Subscription struct {
-	Singbox Singbox `mapstructure:"singbox"`
+	// DoHBaseURL 是伪装域名私有 DoH 对外的 https 地址前缀（只到主机与端口）；空时 DoH 走订阅链接所在的域名
+	DoHBaseURL string  `mapstructure:"doh_base_url"`
+	Singbox    Singbox `mapstructure:"singbox"`
 }
 
 // Singbox 是 sing-box 订阅附带模板的可配项；规则集前缀为空用缺省（SagerNet 公开发布的规则集）。

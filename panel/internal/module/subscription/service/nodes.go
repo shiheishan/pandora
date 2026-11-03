@@ -64,6 +64,8 @@ type Delivery struct {
 	Limiter  FetchLimiter
 	// Render 是渲染的可配项（配置 subscription.singbox），启动时定一次
 	Render render.Options
+	// DoHBase 是私有 DoH 对外的地址前缀（配置 subscription.doh_base_url，不带末尾 /）；空表示沿用订阅链接
+	DoHBase string
 	// Extras 是订阅附加设置（信息节点、协议前缀）的读取面；nil 时全部按缺省（关）
 	Extras ExtrasSettings
 }

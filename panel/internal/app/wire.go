@@ -231,7 +231,8 @@ func buildServices(r *runtime) (*services, error) {
 		Hasher:   keys,
 		Limiter:  limiter,
 		// 订阅附加设置（信息节点、协议前缀）也在 settings；订阅域名分组是 subscription 自己的表
-		Extras: settingsSvc,
+		Extras:  settingsSvc,
+		DoHBase: cfg.Subscription.DoHBaseURL,
 		Render: render.Options{Singbox: render.SingboxTemplate{
 			GeositeURLPrefix: cfg.Subscription.Singbox.GeositeURLPrefix,
 			GeoIPURLPrefix:   cfg.Subscription.Singbox.GeoIPURLPrefix,

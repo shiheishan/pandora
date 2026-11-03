@@ -434,3 +434,33 @@ func TestGeoIPDefaults(t *testing.T) {
 		t.Fatalf("环境变量覆盖得到 %+v", cfg.GeoIP)
 	}
 }
+
+func TestDoHBaseURL(t *testing.T) {
+	setMinimalValidEnv(t)
+	t.Setenv("PANDORA_SUBSCRIPTION_DOH_BASE_URL", "https://doh.example.net:2096")
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Subscription.DoHBaseURL != "https://doh.example.net:2096" {
+		t.Fatalf("得到 %q", cfg.Subscription.DoHBaseURL)
+	}
+}
+
+func TestDoHBaseURLRejected(t *testing.T) {
+	for _, bad := range []string{
+		"http://doh.example.net",
+		"https://doh.example.net/pfx",
+		"https://doh.example.net?x=1",
+		"https://user@doh.example.net",
+		"https://",
+	} {
+		t.Run(bad, func(t *testing.T) {
+			setMinimalValidEnv(t)
+			t.Setenv("PANDORA_SUBSCRIPTION_DOH_BASE_URL", bad)
+			if _, err := Load(""); err == nil {
+				t.Fatal("应拒绝")
+			}
+		})
+	}
+}

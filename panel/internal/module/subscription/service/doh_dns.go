@@ -11,7 +11,8 @@ import (
 )
 
 // dohTTL 是 A 记录的缓存秒数：客户端按它复用解析结果，也决定改入口 IP 后多久生效。
-const dohTTL = 120
+// 取 600 秒：大于内置模板自动选择的测速间隔（300 秒），测速时解析结果总是热的，延迟数字里不带 DoH 往返。
+const dohTTL = 600
 
 // ErrBadDNS 是 DoH 收到的 DNS 报文不合法（handler 回 400）。
 var ErrBadDNS = errors.New("subscription: DNS 报文不合法")

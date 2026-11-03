@@ -33,7 +33,7 @@ func TestClashMetaCoverHost(t *testing.T) {
 	if !strings.Contains(s, `server: "jp.example.net"`) {
 		t.Fatalf("没配伪装域名的节点保持原 server:\n%s", s)
 	}
-	want := "dns:\n  enable: true\n  default-nameserver: [223.5.5.5, 119.29.29.29]\n  nameserver: [system]\n  proxy-server-nameserver: [system]\n  proxy-server-nameserver-policy:\n    \"cdn.example.org\": [\"" + testDoH + "\"]\n"
+	want := "unified-delay: true\ndns:\n  enable: true\n  default-nameserver: [223.5.5.5, 119.29.29.29]\n  nameserver: [system]\n  proxy-server-nameserver: [system]\n  proxy-server-nameserver-policy:\n    \"cdn.example.org\": [\"" + testDoH + "\"]\n"
 	if !strings.Contains(s, "log-level: info\n"+want+"\nproxies:") {
 		t.Fatalf("dns 段位置或内容不对:\n%s", s)
 	}

@@ -24,7 +24,7 @@ func clashCoverDNS(used map[string]struct{}, dohURL string) string {
 	}
 	slices.Sort(names)
 	var b strings.Builder
-	b.WriteString("dns:\n  enable: true\n  default-nameserver: [223.5.5.5, 119.29.29.29]\n  nameserver: [system]\n  proxy-server-nameserver: [system]\n  proxy-server-nameserver-policy:\n")
+	b.WriteString("unified-delay: true\ndns:\n  enable: true\n  default-nameserver: [223.5.5.5, 119.29.29.29]\n  nameserver: [system]\n  proxy-server-nameserver: [system]\n  proxy-server-nameserver-policy:\n")
 	for _, n := range names {
 		b.WriteString("    " + strconv.Quote(n) + ": [" + strconv.Quote(dohURL) + "]\n")
 	}

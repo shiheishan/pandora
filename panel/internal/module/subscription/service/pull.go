@@ -149,7 +149,7 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 		Format: format, Nodes: nodes, Row: row, UA: ua, Options: d.Render, Extras: ex,
 		Types: req.Types, Filter: req.Filter, Loc: siteLocation(site.Timezone),
 		SubscribeURL: subscribeURL,
-		Covers:       covers, DoHURL: dohURLFor(subscribeURL, covers),
+		Covers:       covers, DoHURL: dohURLFor(d.DoHBase, req.Prefix, token, subscribeURL, covers),
 		Now: now,
 	}))
 	res.Body, res.ContentType = body, contentType

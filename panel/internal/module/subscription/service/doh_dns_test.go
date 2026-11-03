@@ -125,10 +125,14 @@ func TestAnswerCover(t *testing.T) {
 }
 
 func TestDoHURLFor(t *testing.T) {
-	if got := dohURLFor("https://p.example.com/pfx/tok", map[string]string{"203.0.113.10": "c.example.org"}); got != "https://p.example.com/pfx/tok/dns-query" {
+	cv := map[string]string{"203.0.113.10": "c.example.org"}
+	if got := dohURLFor("", "pfx", "tok", "https://p.example.com/pfx/tok", cv); got != "https://p.example.com/pfx/tok/dns-query" {
 		t.Fatalf("got %q", got)
 	}
-	if dohURLFor("https://p.example.com/pfx/tok", nil) != "" || dohURLFor("", map[string]string{"a": "b"}) != "" {
+	if got := dohURLFor("https://d.example.net/", "pfx", "tok", "https://p.example.com/pfx/tok", cv); got != "https://d.example.net/pfx/tok/dns-query" {
+		t.Fatalf("配了 DoH 前缀时订阅链接的域名不该出现：%q", got)
+	}
+	if dohURLFor("", "pfx", "tok", "https://p.example.com/pfx/tok", nil) != "" || dohURLFor("", "pfx", "tok", "", cv) != "" {
 		t.Fatal("没有伪装域名或没有订阅链接时不该给 DoH 地址")
 	}
 }
