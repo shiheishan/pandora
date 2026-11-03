@@ -599,3 +599,11 @@ func (s *Service) Overview(ctx context.Context, hours int) (Overview, error) {
 	}
 	return out, nil
 }
+
+// MissingPorts 返回还没注入的必需端口名（见 panel-architecture.md）：来源网络分类漏接，两个按来源网络的开关会悄悄不生效。
+func (s *Service) MissingPorts() []string {
+	if s.class == nil {
+		return []string{"IPClassifier"}
+	}
+	return nil
+}
