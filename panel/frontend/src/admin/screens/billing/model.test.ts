@@ -4,6 +4,7 @@ import { classifyFailure } from '../../actions'
 import type { PlanRow, PriceRow } from '../plans/schemas'
 import {
   LATE_KIND_LABELS,
+  adapterLabel,
   adjustBody,
   adjustmentView,
   adjustProblems,
@@ -521,6 +522,20 @@ describe('late payments, providers and adjustments', () => {
     expect(credentialLabels('epay').merchant).toBe('商户号（pid）')
     const cp = { ...emptyProviderForm('coinpayments'), code: 'c1', merchant_id: 'm', key: 'k', base_url: '' }
     expect(providerProblems(cp, 'create').base_url).toBeUndefined()
+  })
+
+  it('coinbase has no merchant id: needs the API key and a webhook secret, the address may stay blank', () => {
+    const cb = { ...emptyProviderForm('coinbase'), code: 'cb1', key: 'k', webhook_secret: 's' }
+    expect(credentialLabels('coinbase')).toEqual({ merchant: '', key: 'API Key' })
+    expect(providerProblems(cb, 'create')).toEqual({})
+    expect(providerProblems({ ...cb, key: '' }, 'create').key).toBe('必填')
+    expect(providerProblems({ ...cb, webhook_secret: '' }, 'create').webhook_secret).toBe('必填')
+    expect(providerProblems({ ...cb, merchant_id: '' }, 'create').merchant_id).toBeUndefined()
+    expect(providerProblems({ ...cb, base_url: 'http://x.example.com' }, 'create').base_url).toBeDefined()
+    expect(providerProblems({ ...cb, key: '', webhook_secret: '' }, 'edit', true, true)).toEqual({})
+    expect(providerProblems({ ...cb, webhook_secret: '' }, 'edit', true, false).webhook_secret).toBeDefined()
+    expect(providerBody(cb, 'create')).toMatchObject({ code: 'cb1', adapter: 'coinbase', key: 'k', webhook_secret: 's', base_url: '' })
+    expect(adapterLabel('coinbase')).toBe('Coinbase Commerce')
   })
 
   it('warns before submit from what preview says (due / below_minimum / min_payment), without reading channels', () => {

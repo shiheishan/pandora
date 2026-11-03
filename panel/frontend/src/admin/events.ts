@@ -159,7 +159,7 @@ const TOPICS: Record<string, TopicSpec> = {
   'announcements.changed': {
     tab: 'other',
     tone: 'info',
-    area: '内容与外观',
+    area: '公告与知识库',
     title: titles('新公告', '公告已更新', '公告已删除'),
     path: () => '/content/announce',
     metaId: (p) => shortId(p.id),

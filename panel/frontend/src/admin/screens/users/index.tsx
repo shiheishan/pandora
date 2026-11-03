@@ -56,7 +56,7 @@ function ListTab({ rest, now }: { rest: string[]; now: Date }) {
     <UserList
       state={state}
       onChange={onChange}
-      openUser={(id) => navigate(path(id), { query: query(state) })}
+      openUser={(id, t) => navigate(path(id, t), { query: query(state) })}
       now={now}
     />
   )

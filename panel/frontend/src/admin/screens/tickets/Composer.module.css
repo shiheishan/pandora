@@ -245,7 +245,7 @@
 .macroList {
   display: flex;
   flex-direction: column;
-  max-height: max(160px, calc(100vh - 360px));
+  max-height: max(160px, calc(100vh / var(--ui-zoom, 1) - 360px));
   margin: 0;
   padding: 0;
   overflow-y: auto;

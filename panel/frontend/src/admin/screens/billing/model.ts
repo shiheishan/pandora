@@ -484,7 +484,7 @@ export function providerTags(p: Provider): Array<{ label: string; tone: Tone }> 
   else if (mode === 'paused') tags.push({ label: '已停止新单', tone: 'warn' })
   else tags.push({ label: '已完全停用', tone: 'danger' })
   if (!p.has_credentials) tags.push({ label: '未配置凭据', tone: 'warn' })
-  if (p.adapter === 'btcpay' && !p.has_webhook_secret) tags.push({ label: '未配置 Webhook 密钥', tone: 'warn' })
+  if ((p.adapter === 'btcpay' || p.adapter === 'coinbase') && !p.has_webhook_secret) tags.push({ label: '未配置 Webhook 密钥', tone: 'warn' })
   return tags
 }
 
@@ -502,7 +502,7 @@ export function providerNote(p: Provider, now: Date): { text: string; tone: Tone
 }
 
 // ===========================================================================
-// 支付渠道的新建与编辑：易支付、BTCPay、CoinPayments 可在后台建 / 改；code 与类型建后不可改；
+// 支付渠道的新建与编辑：易支付、BTCPay、CoinPayments、Coinbase Commerce 可在后台建 / 改；code 与类型建后不可改；
 // 凭据只写不读，编辑时留空 = 不改。规则照 payment/service provider_admin.go 的
 // normalizeSettings，后端仍是最终裁判（字段错误原样标回表单）。
 // ===========================================================================
@@ -510,6 +510,7 @@ export const PROVIDER_ADAPTERS = [
   { value: 'epay', label: '易支付' },
   { value: 'btcpay', label: 'BTCPay Server' },
   { value: 'coinpayments', label: 'CoinPayments' },
+  { value: 'coinbase', label: 'Coinbase Commerce' },
 ] as const
 export type ProviderAdapter = (typeof PROVIDER_ADAPTERS)[number]['value']
 
@@ -600,7 +601,9 @@ export function feeLabel(p: Pick<Provider, 'fee_fixed' | 'fee_percent'>): string
   return parts.length ? `向用户加收 ${parts.join(' + ')}` : ''
 }
 
+/** merchant 为空串表示这类渠道没有商户号这一项（界面不画输入框）。 */
 export function credentialLabels(adapter: ProviderAdapter): { merchant: string; key: string } {
+  if (adapter === 'coinbase') return { merchant: '', key: 'API Key' }
   if (adapter === 'btcpay') return { merchant: 'Store ID', key: 'API Key' }
   if (adapter === 'coinpayments') return { merchant: 'Client ID', key: 'Client Secret' }
   return { merchant: '商户号（pid）', key: '商户密钥' }
@@ -622,6 +625,17 @@ export const emptyProviderForm = (adapter: ProviderAdapter = 'epay'): ProviderFo
     return {
       ...base,
       display_name: 'BTCPay',
+      base_url: '',
+      submit_path: '',
+      api_path: '',
+      methods: [],
+      default_method: '',
+    }
+  }
+  if (adapter === 'coinbase') {
+    return {
+      ...base,
+      display_name: 'Coinbase',
       base_url: '',
       submit_path: '',
       api_path: '',
@@ -723,8 +737,8 @@ export function providerProblems(f: ProviderForm, mode: 'create' | 'edit', hasCr
   if (feePct === null) out.fee_percent = '写成百分数，如 2.5，范围 0 到 100，最多两位小数'
   const base = f.base_url.trim()
   const url = base ? parseURL(base) : null
-  // CoinPayments 的地址可留空（后端用官方地址），其余必填；填了就按同一规则校验
-  if (base || f.adapter !== 'coinpayments') {
+  // CoinPayments、Coinbase 的地址可留空（后端用官方地址），其余必填；填了就按同一规则校验
+  if (base || (f.adapter !== 'coinpayments' && f.adapter !== 'coinbase')) {
     if (!url || (url.protocol !== 'https:' && url.protocol !== 'http:') || url.search || url.hash || url.username)
       out.base_url = '请填写完整的站点地址，如 https://pay.example.com'
     else if (url.protocol !== 'https:' && !f.allow_private_host) out.base_url = '站点地址必须使用 https'
@@ -740,9 +754,9 @@ export function providerProblems(f: ProviderForm, mode: 'create' | 'edit', hasCr
   // 留空 = 不传：编辑时保留原值、新建按默认 ¥1.00（后端口径）；填了就要合法，不会把空值当 0 发出去
   if (f.min_amount.trim() !== '' && parseMinAmount(f.min_amount) === null) out.min_amount = '写成元，如 1 或 0.50，范围 0.01 到 1000'
   const needCreds = mode === 'create' || !hasCredentials
-  if (needCreds && !f.merchant_id.trim()) out.merchant_id = mode === 'create' ? '必填' : '该渠道还没有商户号，需填写'
+  if (needCreds && f.adapter !== 'coinbase' && !f.merchant_id.trim()) out.merchant_id = mode === 'create' ? '必填' : '该渠道还没有商户号，需填写'
   if (needCreds && !f.key.trim()) out.key = mode === 'create' ? '必填' : '该渠道还没有密钥，需填写'
-  if (f.adapter === 'btcpay') {
+  if (f.adapter === 'btcpay' || f.adapter === 'coinbase') {
     const needHook = mode === 'create' || !hasWebhookSecret
     if (needHook && !f.webhook_secret.trim())
       out.webhook_secret = mode === 'create' ? '必填' : '该渠道还没有 Webhook 密钥，需填写'
@@ -778,7 +792,7 @@ export function providerBody(f: ProviderForm, mode: 'create' | 'edit') {
   }
   const crypto = {
     ...common,
-    ...(f.adapter === 'btcpay' ? { webhook_secret: f.webhook_secret.trim() } : {}),
+    ...(f.adapter === 'btcpay' || f.adapter === 'coinbase' ? { webhook_secret: f.webhook_secret.trim() } : {}),
   }
   return mode === 'create' ? { code: f.code.trim(), adapter: f.adapter, ...crypto } : crypto
 }

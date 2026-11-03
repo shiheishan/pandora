@@ -934,6 +934,26 @@ describe('protocolSummary', () => {
     expect(rows.some((r) => r.label === '流控')).toBe(true)
   })
 
+  it('carries the backend hint of each row, secret and unset ones included', () => {
+    const schema = miniSchema({
+      node_type: 'shadowsocks',
+      allowed_properties: ['cipher', 'password', 'flag'],
+      enums: { cipher: ['aes-256-gcm'] },
+      property_types: { flag: 'boolean' },
+      hints: { cipher: '加密方式说明', password: '密码说明', flag: '开关说明' },
+      fields: [
+        { path: 'cipher', label: '加密' },
+        { path: 'password', label: '密码' },
+        { path: 'flag', label: 'UDP' },
+      ],
+    })
+    const rows = protocolSummary(schema, row({ node_type: 'shadowsocks', server_port: 1, protocol_config: { cipher: 'aes-256-gcm', password: 'x' } }))
+    expect(rows.find((r) => r.label === '加密')?.hint).toBe('加密方式说明')
+    expect(rows.find((r) => r.label === '密码')).toMatchObject({ value: '不回显', hint: '密码说明' })
+    expect(rows.find((r) => r.label === 'UDP')).toMatchObject({ value: '未设置', hint: '开关说明' })
+    expect(rows[0]).not.toHaveProperty('hint')
+  })
+
   it('hides fields when show_if fails and only two rows without schema', () => {
     const hidden = row({
       node_type: 'shadowsocks',

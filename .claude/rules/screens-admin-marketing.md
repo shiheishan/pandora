@@ -5,7 +5,7 @@ paths:
 
 # 后台 · 营销
 
-- 地址：`/marketing/coupons[/<券 id>]?status=active|paused`（详情弹窗）、`/marketing/gifts/<templates|batches|usages>[/<批次 id>]`、`/marketing/commission/<review|withdraw|settings>?status=open|done|all`、`/marketing/signup`。「注册试用与邀请」直接挂 users 模块的 `SignupGrowth`（无 props，样式自带），本模块不改 users/ 下的文件。
+- 地址：`/marketing/coupons[/<券 id>]?status=active|paused`（详情弹窗）、`/marketing/gifts/<templates|batches|usages>[/<批次 id>]`、`/billing/commission/<review|withdraw|settings>?status=open|done|all`、`/marketing/signup`。「注册试用与邀请」直接挂 users 模块的 `SignupGrowth`（无 props，样式自带），本模块不改 users/ 下的文件。
 - 文件分工：`logic.ts` 放输入换算与优惠券，`giftModel.ts` 放礼品卡，`commissionModel.ts` 放提现与复核，`levelsModel.ts` 放佣金规则表单与单独设置；各配单测（`marketing.test.ts` / `gifts.test.ts` / `commissionModel.test.ts` / `levelsModel.test.ts`）。
 - 只有人民币：券、礼品卡、佣金、提现都没有币种，`formatMoney` 单参。
 - 优惠券（10-16）：「新建」「批量生成」在页头 `PageActions`，都在弹窗里（`CouponFormModal`）；列表是 ui `Table boxed`，表尾只有一页时写「共 N 张」、超过一页换成 `<Pager inline>`；手机上适用套餐 / 使用 / 有效期三列 `hideOnMobile`，使用与有效期挪到优惠码下一行（全局类 `m-only`），不可切换的券（已过期、已用完）整行淡显、灰标签（`rowClassName`）；详情（规则 + 最近 200 条兑换）也是弹窗。有开始时间 `valid_from`（空 = 创建即生效）；没有「限定时长」，后端也已删 `applicable_intervals`。批量上限前端 500（`COUPON_BATCH_MAX`），后端 1000，保持现状。
@@ -21,6 +21,6 @@ paths:
 - 佣金规则合成一张表单（`CommissionSettings.tsx`，`levelsModel.ts` 的 `settingsToForm` / `buildSettingsConfig`）：返佣比例、冻结期、计佣范围、三级分销开关与三级比例、开放提现开关、最低提现、提现方式，一次 `POST v1/commission/config` 发全部 10 个字段。三级之和与开启全 0 的错误都挂 `distribution_l1`；提现方式开关两种状态都至少选一种（关着时留着的方式在重新开放时直接生效）。关闭提现 = 佣金解冻即自动转入余额。文件名 `levelsModel.ts` 不要和组件文件只差大小写。
 - 单独佣金设置（`CommissionOverrides.tsx`，放在规则设置页签表单下面）：按邮箱设，比例或范围留空 = 跟全局，再保存整行覆盖；增删都要 reauth、不带幂等键。
 - 打 USDT 提现的款：流水号填链上交易哈希（前端只看形状），实付 USDT 数量可选、十进制字符串；面板不发起链上转账，文案不要暗示会自动打款。
-- 页面级说明在 `admin/page-help.ts` 的 `marketing:coupons` / `marketing:gifts` / `marketing:commission`，页面里不写段落说明。
+- 页面级说明在 `admin/page-help.ts` 的 `marketing:coupons` / `marketing:gifts` / `billing:commission`，页面里不写段落说明。
 - 10-16 设计稿没画、但不在删除清单里的现有能力保留：单独佣金设置、提现方式、「导出当前筛选」、使用记录按模板筛选。
 - 礼品卡（av4）：页头「新建」（模板）在三个子视图都显示；模板是 `RowList`（面额块 + 名称与类型标签 + 一行说明 + 生成卡码 / 暂停恢复）；批次、卡码、使用记录都是 ui `Table`，批次第二行写建批时间与建批人邮箱（`created_by_email`）；批次与卡码表尾同优惠券（一页「共 N 批 / 张」，多页 `<Pager inline>`）；照样稿 `.h-m` 把次要列设 `hideOnMobile`。

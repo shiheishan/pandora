@@ -1,4 +1,4 @@
-export type ModuleKey = 'dash' | 'tickets' | 'users' | 'plans' | 'billing' | 'marketing' | 'nodes' | 'defense' | 'content' | 'system' | 'security'
+export type ModuleKey = 'dash' | 'setup' | 'tickets' | 'users' | 'plans' | 'billing' | 'marketing' | 'nodes' | 'defense' | 'content' | 'system' | 'security'
 
 interface ModuleDef {
   title: string
@@ -13,47 +13,50 @@ interface ModuleDef {
 
 // ---------------------------------------------------------------------------
 // 后台不分权限：登录了就是管理员，侧栏、⌘K、页签栏列出全部模块与页签。
-// 结构照 10-16 设计稿：用户只剩三个页签，套餐没有页签，营销与安全各加一个 signup。
+// 结构照 10-16 设计稿；11-02 起按「用户与客服 / 销售与财务 / 网络 / 系统」重排分组（参考 Xboard 的后台骨架），
+// 页签挪了位置：佣金与提现 → 订单与收款，注册防护 → 营销，主题与插槽 → 系统设置；旧地址见 LEGACY_TABS。
 // ---------------------------------------------------------------------------
 export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
   dash: { title: '仪表盘', group: '工作台', ownHead: true },
-  tickets: { title: '工单', group: '工作台', fullBleed: true },
+  setup: { title: '上线清单', group: '工作台' },
+  tickets: { title: '工单', group: '用户与客服', fullBleed: true },
   users: {
     title: '用户',
-    group: '业务',
+    group: '用户与客服',
     tabs: [
       ['list', '用户列表'],
       ['groups', '用户组'],
       ['bulk', '批量运营'],
     ],
   },
-  plans: { title: '套餐', group: '业务' },
+  plans: { title: '套餐', group: '销售与财务' },
   billing: {
     title: '订单与收款',
-    group: '业务',
+    group: '销售与财务',
     tabs: [
       ['orders', '订单'],
       ['arrears', '待处理到账'],
-      ['providers', '支付渠道'],
       ['adjust', '收入调整'],
+      ['commission', '佣金与提现'],
+      ['providers', '支付渠道'],
     ],
   },
   marketing: {
     title: '营销',
-    group: '业务',
+    group: '销售与财务',
     tabs: [
       ['coupons', '优惠券'],
       ['gifts', '礼品卡'],
-      ['commission', '佣金与提现'],
       ['signup', '注册试用与邀请'],
+      ['protect', '注册防护'],
     ],
   },
   nodes: {
     title: '节点与服务器',
     group: '网络',
     tabs: [
-      ['nodes', '节点'],
       ['servers', '服务器'],
+      ['nodes', '节点'],
       ['pools', '节点池'],
       ['routing', '路由'],
       ['subscription', '订阅下发'],
@@ -70,18 +73,19 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
     ],
   },
   content: {
-    title: '内容与外观',
-    group: '设置',
+    title: '公告与知识库',
+    group: '用户与客服',
     tabs: [
       ['announce', '公告'],
       ['kb', '知识库'],
-      ['theme', '主题与插槽'],
     ],
   },
   system: {
-    title: '通知与插件',
-    group: '设置',
+    title: '系统设置',
+    group: '系统',
     tabs: [
+      ['site', '站点设置'],
+      ['theme', '主题与插槽'],
       ['notify', '通知渠道'],
       ['templates', '邮件模板'],
       ['hooks', 'Webhook 钩子'],
@@ -89,13 +93,12 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
   },
   security: {
     title: '安全与运维',
-    group: '设置',
+    group: '系统',
     tabs: [
-      ['audit', '审计日志'],
-      ['access', '访问日志'],
       ['risk', '风控'],
       ['trace', '溯源总览'],
-      ['signup', '注册防护'],
+      ['access', '访问日志'],
+      ['audit', '审计日志'],
       ['switches', '降级开关'],
     ],
   },
@@ -105,11 +108,22 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
  * 侧栏导航分组：第一组无标题；非 null 的组标题与组内模块的 group 相同（测试核对）。
  */
 export const NAV_GROUPS: ReadonlyArray<readonly [string | null, readonly ModuleKey[]]> = [
-  [null, ['dash', 'tickets']],
-  ['业务', ['users', 'plans', 'billing', 'marketing']],
+  [null, ['dash', 'setup']],
+  ['用户与客服', ['users', 'tickets', 'content']],
+  ['销售与财务', ['plans', 'billing', 'marketing']],
   ['网络', ['nodes', 'defense']],
-  ['设置', ['content', 'system', 'security']],
+  ['系统', ['system', 'security']],
 ]
+
+/**
+ * 11-02 挪过位置的页签：旧地址（书签、收藏、邮件里的链接）自动改写到新位置，后面的路径段与查询串原样保留。
+ * 键 = 旧「模块/页签」，值 = 新「模块/页签」。
+ */
+const LEGACY_TABS: Readonly<Record<string, string>> = {
+  'marketing/commission': 'billing/commission',
+  'security/signup': 'marketing/protect',
+  'content/theme': 'system/theme',
+}
 
 /**
  * 已登记、但页面还没接上的页签（「模块:页签」）：外框直接画空状态，不交给模块页面分发。
@@ -142,7 +156,7 @@ const PALETTE_EXTRAS: ReadonlyArray<readonly [ModuleKey, string | null, string]>
   ['plans', null, '新建套餐 / 价格 / 线路 / 版本'],
   ['billing', 'orders', '人工开单 / 标记已支付'],
   ['billing', 'adjust', '收入调整登记与冲销'],
-  ['marketing', 'commission', '提现审核 / 打款'],
+  ['billing', 'commission', '提现审核 / 打款'],
   ['marketing', 'signup', '注册试用 / 邀请码上限'],
   ['nodes', 'nodes', 'REALITY 密钥 / 吊销身份'],
   ['nodes', 'servers', '安装命令 / 安装令牌'],
@@ -150,7 +164,7 @@ const PALETTE_EXTRAS: ReadonlyArray<readonly [ModuleKey, string | null, string]>
   ['system', 'templates', '实发测试信'],
   ['security', 'risk', '共享 IP 聚类 / 设备策略'],
   ['security', 'trace', 'IP 访问排行 / 订阅更新排行 / 账号综合排行'],
-  ['security', 'signup', '人机验证 / 邮箱后缀'],
+  ['marketing', 'protect', '人机验证 / 邮箱后缀'],
 ]
 
 const isModule = (value: string): value is ModuleKey => Object.hasOwn(MODULES, value)
@@ -187,7 +201,13 @@ function decodeSegments(segments: string[]): string[] | null {
  * 合法地址后面的 rest 原样保留，只去掉空段并重新编码。
  */
 export function resolveRoute(path: string): AdminRoute {
-  const [, head = '', ...tail] = path.split('/')
+  let [, head = '', ...tail] = path.split('/')
+  const moved = LEGACY_TABS[`${head}/${tail[0] ?? ''}`]
+  if (moved) {
+    const [newHead = '', newTab = ''] = moved.split('/')
+    head = newHead
+    tail = [newTab, ...tail.slice(1)]
+  }
   if (!isModule(head)) return { module: 'dash', tab: null, rest: [], canonical: '/dash' }
   const module = head
   const tabs = MODULES[module].tabs

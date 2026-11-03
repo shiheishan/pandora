@@ -71,3 +71,10 @@ paths:
 - `TraceIPs`（按来源 IP 聚合，只算 actor_kind 为 user / anonymous、带 ip_hash 的事件；窗口总数用窗口函数随行带回）与 `TraceUsers`（按用户聚合，带每人最多 100 个 IP 与是否和别人共用）。取头部（Limit > 0）各一条 SQL，走 `audit_events_time_idx`；按 IP 的那条先窄聚合到 (ip_hash, user_agent, actor_kind, actor_id) 再按 IP 合并（直接在原表上 count(DISTINCT) 会让规划器顺着 `audit_events_ip_idx` 逐行回表，30 天 113 万行 4.4 秒 → 1.1 秒）；按用户的那条先在原表窄聚合到 (actor_id, ip_hash, user_agent)，后面几个 CTE 都从它派生，不让整窗原始行因被引用两次而物化。只补查（Limit = 0）走另一条窄 SQL：按 ip_hash 过滤（`audit_events_ip_idx`）或按操作者过滤（`audit_events_actor_idx`，共用 IP 用 EXISTS 回查），不算全窗总数（为 0）。排序列只从 repo 的白名单取（`traceUserSort`），拼进 SQL 的不是用户输入。
 - 按明文补查的 IP 在这里做 `netip` 规范写法再算 `InfoHMACIP`；数组参数以文本字面量传（`CAST(? AS text[])`），GORM 会把切片展开成列表。
 - 「显示」明文 IP 记 `security.source_ip_viewed`，`data.view` = `ViewTrace`（`"trace"`），`data.filter` 里是打码串 `masked` 与 `ip_hash`（`InfoHMACIP` 的小写 hex，与 `audit_events.ip_hash` 同口径，可按哈希对上是哪个 IP），不记明文。
+
+## 上线清单（2026-11-02）
+
+- `GET /v1/dashboard/setup`（`report/service/setup.go` 的 `SetupChecklist`，handler `setup`）：把「还没配好」的配置列出来。十项分三档：必做（支付渠道、在售套餐、节点）、建议（邮件、订阅域名、数据库备份）、可选（站点名、主域名、Telegram、注册人机验证；主域名没填会回落配置的 public_base_url，不影响使用；站点名留着默认 Pandora 也能运营，用户 11-02 定不改）；`done` 与 `total` 只数必做与建议。数据全部经属主 service 的只读读取：settings 的 `Site` / `MailConfigured` / `Telegram` / `SignupCaptchaProvider`、payment 的 `ListProviders`、catalog 的 `ListPlans`（`Deps.Plans`）、subscription 的 `AdminDomainConfig`、node 的 `ReportNodeCounts`，备份读 `probeBackup`；report 不读别人的表。
+- 单项读失败只把这一项标 `unknown`，不让整份清单失败（`TestSetupChecklistOneFailureDoesNotSinkTheList`）。备份目录配了但面板读不到也是 `unknown`，不是 `todo`：沙箱读不到不代表备份没跑（`TestSetupChecklistUnreadableBackupDirIsNotReportedAsMissing`）。
+- 站点名「没改」的判据是等于缺省 `Pandora`；这个常量在 settings 里未导出，report 的 `setup.go` 里留了同值的 `defaultSiteName`，settings 改缺省时要同改。
+- 加一项检查：在 `SetupChecklist` 里按现有写法加一段（要新端口就加进对应的 Deps 接口与 `fakePorts`），`module`/`tab` 写后台页面地址（前端 `modulePath`），同步前端 `dev/mock/admin/dash.ts` 的假数据与 `screens/setup` 的说明。前端页面在 `screens/setup/`，仪表盘顶部的提示在 `screens/dash/SetupHint.tsx`。

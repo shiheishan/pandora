@@ -8,6 +8,7 @@ import { marketing } from './marketing.ts'
 import { nodes } from './nodes.ts'
 import { plans } from './plans.ts'
 import { security } from './security.ts'
+import { setup } from './setup.ts'
 import { signupSettings } from './signup-settings.ts'
 import { subscriptionModule } from './subscription.ts'
 import { subscriptionDomainsModule } from './subscription-domains.ts'
@@ -17,6 +18,7 @@ import { users } from './users.ts'
 
 export const ADMIN_MODULES: readonly MockModule[] = [
   dash,
+  setup,
   tickets,
   users,
   plans,

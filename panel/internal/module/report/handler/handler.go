@@ -24,6 +24,7 @@ type Service interface {
 	UserTraffic(ctx context.Context, q service.TrafficQuery) (service.UserTraffic, error)
 	NotificationBacklog(ctx context.Context) (service.NotificationBacklog, error)
 	Tasks(ctx context.Context) (service.Tasks, error)
+	SetupChecklist(ctx context.Context) (service.SetupChecklist, error)
 	SystemStatus(ctx context.Context) (service.SystemStatus, error)
 	ActivityTimeseries(ctx context.Context, days int) ([]service.ActivityPoint, error)
 }
@@ -57,6 +58,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/dashboard/traffic/users", k.RequireAuth, h.userTraffic)
 	v1.GET("/dashboard/backlog/notifications", k.RequireAuth, h.notificationBacklog)
 	v1.GET("/dashboard/tasks", k.RequireAuth, h.tasks)
+	v1.GET("/dashboard/setup", k.RequireAuth, h.setup)
 	v1.GET("/system/status", k.RequireAuth, h.systemStatus)
 	v1.GET("/stats/timeseries", k.RequireAuth, h.activityTimeseries)
 }
@@ -208,6 +210,15 @@ func (h *Handler) tasks(c *gin.Context) {
 		return
 	}
 	httpx.OK(c, resp)
+}
+
+func (h *Handler) setup(c *gin.Context) {
+	list, err := h.svc.SetupChecklist(c.Request.Context())
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, setupFrom(list))
 }
 
 func (h *Handler) systemStatus(c *gin.Context) {

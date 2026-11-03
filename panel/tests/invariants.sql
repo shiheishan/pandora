@@ -714,6 +714,22 @@ SELECT _accept('PAY-FEE', 'coinpayments 渠道应当通过', $sql$
   VALUES ('inv-cps', 'coinpayments', 'Inv CPS');
 $sql$);
 
+-- 00083：Coinbase、MGate、支付宝当面付
+SELECT _accept('PAY-FEE', 'coinbase 渠道应当通过', $sql$
+  INSERT INTO payment_providers (code, adapter, display_name)
+  VALUES ('inv-cb', 'coinbase', 'Inv Coinbase');
+$sql$);
+
+SELECT _accept('PAY-FEE', 'mgate 渠道应当通过', $sql$
+  INSERT INTO payment_providers (code, adapter, display_name)
+  VALUES ('inv-mg', 'mgate', 'Inv MGate');
+$sql$);
+
+SELECT _accept('PAY-FEE', 'alipay_f2f 渠道应当通过', $sql$
+  INSERT INTO payment_providers (code, adapter, display_name)
+  VALUES ('inv-af', 'alipay_f2f', 'Inv Alipay F2F');
+$sql$);
+
 SELECT _reject('PAY-FEE', '未知渠道类型必须拒绝', $sql$
   INSERT INTO payment_providers (code, adapter, display_name)
   VALUES ('inv-unk', 'stripe', 'Inv Unknown');

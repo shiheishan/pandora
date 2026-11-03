@@ -44,6 +44,7 @@ paths:
   - `BulkBar({ count, onClear, children })` + `BulkAction({ onClick, disabled?, busy?, children })`：勾选后出现的墨色批量条，`count` 为 0 不渲染
   - `SaveBar({ dirty, onSave, onReset, busy?, message?, hint?, saveLabel?, resetLabel? })`：有未保存改动时吸底的保存条
   - `PageActions({ children })` / `PageCount({ value })`：见上面「外框」
+  - `StatusBanner({ tone, title, body?, action? })`：详情页顶部的状态横幅（一句话说现状 + 右边一个下一步，`action` 给 `href` 或 `onClick`），节点、服务器、用户详情共用；各页用自己的纯函数（`diagnose.ts` 的 `bannerOf`、`serverBanner.ts`、`userBanner.ts`）算内容，组件只管画
 - 共用组件（都从 `ui/index.ts` 取）：
   - `Modal`：`size` 取 `'sm'|'md'|'lg'`（400 / 560 / 720）或 `ModalWidth` 数值（400、440、480、520、560、640、680、720、760），另有 `subtitle`、`headExtra`、`footerStart`、`tall`、`divided`、`bodyClassName`；结构是头 / 体 / 底，体内滚动
   - `Select`：自绘 listbox，props 与旧的原生版兼容，`onChange` 的 `e.target.value` 照旧可用；不要再往里塞 `<option>`
@@ -54,3 +55,11 @@ paths:
   - `Button` 的 `variant="danger"` 在后台是红字红框；图标按钮用 `IconButton({ label, icon, size?: 'md'|'sm'|'xs' })`（`label` 同时是 aria-label 与 title）
   - `Switch` 另有 `tone="danger"`（打开是红色，危险开关用）；`Checkbox`、`Tabs`、`Segmented`、`Tag`、`StatStrip` 的外观已按样稿，页面不要再覆盖它们的颜色与尺寸
 - 金额只有人民币：`formatMoney(minor)` 只收一个参数；带币种的两参写法是过渡用的 `@deprecated` 重载，改到哪个模块就去掉哪里的第二个参数，全部改完删重载。
+- 导航分组与页签归属（2026-11-02 用户定，参考 Xboard 的后台骨架；全部功能保留，只挪位置）：
+  - 分组：（无标题）仪表盘 / 用户与客服（用户、工单、公告与知识库）/ 销售与财务（套餐、订单与收款、营销）/ 网络（节点与服务器、节点防御）/ 系统（系统设置、安全与运维）。分组与页签都登记在 `admin/modules.ts`。
+  - 挪过位置的页签：佣金与提现 营销 → 订单与收款（`/billing/commission`，页面组件仍在 `screens/marketing/`，由 billing 引入）；注册防护 安全与运维 → 营销（`/marketing/protect`，原 tab 键 `signup` 与营销自己的 `signup` 重名，所以改键 `protect`）；主题与插槽 内容与外观 → 系统设置（`/system/theme`，系统设置模块原名「通知与插件」）。`content` 模块改名「公告与知识库」，只剩公告、知识库。
+  - 旧地址由 `modules.ts` 的 `LEGACY_TABS` 在 `resolveRoute` 里改写（后面的路径段保留，外框再 replace 成规范地址），守卫在 `admin.test.ts`。以后再挪页签照这里登记，不要直接丢旧地址。
+  - 节点与服务器的页签按上机器的顺序：服务器 → 节点 → 节点池 → 路由 → 订阅下发，模块默认落在服务器；安全与运维按 风控 → 溯源总览 → 访问日志 → 审计日志 → 降级开关，默认落在风控。
+  - 侧栏徽标：订单与收款合并「超时未支付订单」与「提现待审核」两项（`tasks.ts` 的 `navBadges`）。
+- 系统设置的页签（2026-11-03 起）：站点设置（`content/SiteTab.tsx`：站点名 / 时区 / 主域名 / 搜索收录、用户端首页、客户端下载）→ 主题与插槽（`content/ThemeTab.tsx`：主题、前端插槽）→ 通知渠道 → 邮件模板 → Webhook 钩子；默认落在站点设置。原来「主题与插槽」一页把站点设置、首页、下载、主题、插槽五类塞在一个长页里，页签名只对得上最后两块。上线清单里站点名、主域名两项链到 `/system/site`（Go 的 `setup.go` 与假后端 `dev/mock/admin/setup.ts`）；旧地址 `/system/theme` 照常打开主题页，`/content/theme` 仍由 `LEGACY_TABS` 改写到它。
+- 上线清单（`screens/setup/`，模块 `setup`，工作台分组，无页签）：读 `GET v1/dashboard/setup`，按必做 / 建议 / 可选分三组，每项给状态点、原因与「去设置」链接（`model.ts` 的 `itemPath` 用 `modulePath`，后端给了不认识的模块就不画链接）。仪表盘顶部的 `SetupHint` 在必做与建议还有没配好的项时出一行提示。查询键 `['admin','setup']`，没有实时事件，靠 `staleTime` 15 秒与窗口聚焦重取。

@@ -50,6 +50,7 @@ type fakeSvc struct {
 
 	backlog service.NotificationBacklog
 	tasks   service.Tasks
+	setup   service.SetupChecklist
 	system  service.SystemStatus
 
 	activityPts []service.ActivityPoint
@@ -310,6 +311,7 @@ func TestRoutesRegistered(t *testing.T) {
 	adm := routesOf(newAdminEngine(&fakeSvc{}, nil, nil))
 	want := []string{
 		"GET /v1/dashboard/backlog/notifications",
+		"GET /v1/dashboard/setup",
 		"GET /v1/dashboard/tasks",
 		"GET /v1/dashboard/traffic/nodes",
 		"GET /v1/dashboard/traffic/users",
@@ -324,4 +326,8 @@ func TestRoutesRegistered(t *testing.T) {
 	if strings.Join(adm, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("路由:\n%s", strings.Join(adm, "\n"))
 	}
+}
+
+func (f *fakeSvc) SetupChecklist(context.Context) (service.SetupChecklist, error) {
+	return f.setup, nil
 }

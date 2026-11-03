@@ -1,7 +1,8 @@
 import { href, navigate, useHashLocation } from '../../../core/router'
 import { formatBytes } from '../../../core/format'
 import { Empty, QueryView, Tag } from '../../../ui'
-import { DetailPage, SideFact, SideFacts, StatusDot, useNow, type StatusTone } from '../../kit'
+import { bannerOf } from './diagnose'
+import { DetailPage, SideFact, SideFacts, StatusDot, useNow, type StatusTone, StatusBanner } from '../../kit'
 import css from './detail.module.css'
 import { addressLabel, nodeState, protocolLabel, regionLabel } from './logic'
 import { NodeCopyAction } from './NodeCopy'
@@ -59,6 +60,7 @@ export function NodeDetailPage({ id, tab }: { id: string; tab: DetailTab }) {
   const state = nodeState(row)
   const run = runState(row)
   const cert = certBadge(row.cert, now)
+  const banner = bannerOf(row, run, cert)
 
   return (
     <DetailPage
@@ -141,6 +143,12 @@ export function NodeDetailPage({ id, tab }: { id: string; tab: DetailTab }) {
         </SideFacts>
       }
     >
+      <StatusBanner
+        tone={banner.tone}
+        title={banner.title}
+        body={banner.body}
+        action={banner.action && { label: banner.action.label, href: href(banner.action.path, { ...listQuery, ...banner.action.query }) }}
+      />
       {/* 换页签时子组件状态重置 */}
       <div key={`${id}-${tab}`} className={css.stack}>
         {tab === 'metrics' && <NodeMonitor node={row} />}

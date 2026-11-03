@@ -57,6 +57,39 @@ export const formOf = (s: DefenseSettings): SettingsForm => ({ mode: s.mode, lev
 export const sameForm = (a: SettingsForm, b: SettingsForm): boolean =>
   a.mode === b.mode && a.level2 === b.level2 && a.level3 === b.level3 && a.level4 === b.level4 && a.level5 === b.level5
 
+// ---------------------------------------------------------------------------
+// 预设档位：把总开关加四级的 3^5 种组合收成四个常用档（用户 2026-11-02 定）；只是填表的快捷方式，接口与存储不变
+// ---------------------------------------------------------------------------
+export type PresetKey = 'monitor' | 'standard' | 'strict' | 'off'
+
+export interface PresetDef {
+  key: PresetKey
+  label: string
+  /** 一句话：这一档下节点会做什么 */
+  summary: string
+  form: SettingsForm
+}
+
+const allLevels = (mode: DefenseMode): SettingsForm => ({ mode, level2: mode, level3: mode, level4: mode, level5: mode })
+
+export const PRESETS: readonly PresetDef[] = [
+  { key: 'monitor', label: '观察', summary: '只记账，不动任何连接；“如果执行会怎样”的计数照常统计。', form: allLevels('monitor') },
+  {
+    key: 'standard',
+    label: '标准（推荐）',
+    summary: '自动给可疑来源降级限速、拖进慢速应答；封禁只记账，不真丢连接。',
+    form: { mode: 'enforce', level2: 'enforce', level3: 'enforce', level4: 'monitor', level5: 'monitor' },
+  },
+  { key: 'strict', label: '严格', summary: '在标准的基础上，按「拦截规则」里的规则真正丢弃来源（含人工确认的长期封禁）。', form: allLevels('enforce') },
+  { key: 'off', label: '关闭', summary: '应急用：节点只收集信息，不做任何处置。', form: allLevels('off') },
+]
+
+/** 当前表单正好等于哪个预设；都不等于返回 null（页面显示“自定义”） */
+export const presetOf = (f: SettingsForm): PresetDef | null => PRESETS.find((p) => sameForm(p.form, f)) ?? null
+
+/** 自定义时的一句话：每级实际生效的档（已按总开关取较低） */
+export const effectiveLine = (f: SettingsForm): string => LEVELS.map((l) => `${l.code} ${MODE_LABEL[effectiveMode(f, l.key)]}`).join('，')
+
 /** 备注与原因的长度上限（按字符计，Go 侧按 rune 数校验） */
 export const NOTE_MAX = 200
 

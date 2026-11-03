@@ -1,8 +1,8 @@
 /* 新建向导与节点详情协议表单（10-16 设计稿） */
 
 .wizardPanel {
-  height: min(600px, calc(100vh - 32px));
-  max-height: min(600px, calc(100vh - 32px));
+  height: min(600px, calc(100vh / var(--ui-zoom, 1) - 32px));
+  max-height: min(600px, calc(100vh / var(--ui-zoom, 1) - 32px));
 }
 
 .wizardBody {

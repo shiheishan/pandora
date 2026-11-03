@@ -17,6 +17,7 @@ import {
   SideFacts,
   StatusDot,
   type StatusTone,
+  StatusBanner,
 } from '../../kit'
 import {
   meterEmptyText,
@@ -32,8 +33,6 @@ import {
   serverFormFrom,
   serverMeters,
   serverNodeLines,
-  serverNotes,
-  serverNextStep,
   serverSubtitle,
   upgradeBlockNote,
   upgradeOffer,
@@ -43,6 +42,7 @@ import {
 } from './infra'
 import x from './infra.module.css'
 import { InstallModal } from './InstallModal'
+import { serverBanner } from './serverBanner'
 import { addressLabel, heartbeatLabel, nodeState, protocolLabel, type Tone } from './logic'
 import css from './nodes.module.css'
 import { useFailure, useInvalidateNodes, useNodes, useServers } from './queries'
@@ -267,14 +267,13 @@ function ServerDetailBody({
   const status = useSetServerStatus()
   const remove = useDeleteServer(() => navigate('/nodes/servers'))
   const toggle = quickToggle(s.status)
-  const nextStep = serverNextStep(s)
+  const banner = serverBanner(s)
   const actionBusy = (token.isPending && token.variables?.id === s.id) || (status.isPending && status.variables?.server.id === s.id)
 
   const meters = serverMeters(s)
   const allMetersNull = meters.every((m) => m.percent === null)
   const lines = serverNodeLines(nodes, s.id)
   const canRetire = nextServerStatuses(s.status).includes('retired')
-  const notes = serverNotes(s)
   const offer = upgradeOffer(s)
   const blockNote = upgradeBlockNote(s)
   const lastUp = lastUpgradeDetail(s)
@@ -360,13 +359,21 @@ function ServerDetailBody({
           </SideFacts>
         }
       >
+        <StatusBanner
+          tone={banner.tone}
+          title={banner.title}
+          body={banner.body}
+          action={
+            banner.action?.kind === 'token'
+              ? { label: banner.action.label, onClick: () => token.mutate(s), disabled: actionBusy }
+              : banner.action?.kind === 'new-node'
+                ? { label: banner.action.label, href: href('/nodes/nodes', { new: s.id }) }
+                : null
+          }
+        />
         <div className={css.stack}>
           <SectionTitle>占用</SectionTitle>
-          {nextStep ? <Callout>{nextStep}</Callout> : null}
           {allMetersNull ? <Callout>{meterEmptyText(s)}</Callout> : <Meters meters={meters} />}
-          {notes.map((note) => (
-            <Callout key={note}>{note}</Callout>
-          ))}
           <SectionTitle hint={`在役 ${s.serving_node_count} / 容量 ${s.capacity_nodes}`}>节点</SectionTitle>
           {lines.length === 0 ? (
             <div className={css.faint}>没有在役节点</div>

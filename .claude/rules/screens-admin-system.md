@@ -3,7 +3,7 @@ paths:
   - "panel/frontend/src/admin/screens/system/**"
 ---
 
-# 后台 · 通知与插件
+# 后台 · 系统设置（原「通知与插件」，11-02 并入主题与插槽）
 
 - 邮件设置的 SMTP 六字段每次整体覆盖：「注册与验证」卡保存时必须带「已保存」的 SMTP 字段（不是 SMTP 卡里没保存的输入），密码不带。
 - Webhook 钩子按 code upsert、省略的字段写成零值：新建时生成避开现有 code 的 code（撞上会静默覆盖），编辑与启停都从现有行回填全字段（`logic.ts` 的请求体构建）。

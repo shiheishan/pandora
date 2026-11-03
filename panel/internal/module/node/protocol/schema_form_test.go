@@ -379,3 +379,21 @@ func setNestedMapValue(m map[string]any, path string, val any) {
 	}
 	cur[parts[len(parts)-1]] = val
 }
+
+// 每个常用（非高级）字段都要有一句大白话说明：新加字段忘了写说明会在这里红。
+func TestEveryPrimaryFieldHasHint(t *testing.T) {
+	for _, s := range Schemas() {
+		for _, f := range s.Fields {
+			if f.Advanced {
+				continue
+			}
+			text := strings.TrimSpace(s.Hints[f.Path])
+			if text == "" {
+				t.Errorf("协议 %s 字段 %s（%s）没有说明", s.NodeType, f.Path, f.Label)
+			}
+			if n := len([]rune(text)); n > 260 {
+				t.Errorf("协议 %s 字段 %s 的说明有 %d 字，太长，表单放不下", s.NodeType, f.Path, n)
+			}
+		}
+	}
+}

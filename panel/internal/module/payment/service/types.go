@@ -127,11 +127,12 @@ const (
 	AdapterEpay         = "epay"
 	AdapterBTCPay       = "btcpay"
 	AdapterCoinPayments = "coinpayments"
+	AdapterCoinbase     = "coinbase"
 	AdapterOffline      = "offline"
 )
 
 // OnlineAdapters 是后台能新建、编辑的在线渠道类型。
-var OnlineAdapters = []string{AdapterEpay, AdapterBTCPay, AdapterCoinPayments}
+var OnlineAdapters = []string{AdapterEpay, AdapterBTCPay, AdapterCoinPayments, AdapterCoinbase}
 
 // OfflineProviderCode 是迁移里种下的线下收款渠道。
 const OfflineProviderCode = "offline"
@@ -189,10 +190,10 @@ type ProviderSettings struct {
 	FeeFixed *decimal.Decimal
 	// FeePercent 比例手续费（%，0–100，最多两位小数）；nil 同上。
 	FeePercent *decimal.Decimal
-	// MerchantID 与 Key 只写不读：易支付是 pid 与商户密钥，BTCPay 是 Store ID 与 API Key，CoinPayments 是 Client ID 与 Client Secret；新建必填、编辑留空表示不改。
+	// MerchantID 与 Key 只写不读：易支付是 pid 与商户密钥，BTCPay 是 Store ID 与 API Key，CoinPayments 是 Client ID 与 Client Secret，Coinbase 没有商户号（只有 Key = API Key）；新建必填、编辑留空表示不改。
 	MerchantID string
 	Key        string
-	// WebhookSecret 只写不读：BTCPay 的 Webhook 密钥；编辑留空表示不改。
+	// WebhookSecret 只写不读：BTCPay、Coinbase 的 Webhook 密钥；编辑留空表示不改。
 	WebhookSecret string
 }
 

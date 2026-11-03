@@ -1,6 +1,7 @@
 import { HugeiconsIcon } from '@hugeicons/react'
 import { href } from '../core/router'
 import { setTheme, useTheme } from '../core/theme'
+import { parseScalePref, resolveScale, SCALE_CHOICES, setScalePref, useScalePref } from './scale'
 import { Logo } from '../shell/Logo'
 import { signOut, useRuntime } from '../shell/runtime'
 import { IconButton, Menu } from '../ui'
@@ -36,6 +37,7 @@ export function Sidebar(p: SidebarProps) {
   const { current, open, offscreen, onOpenPalette, onChangePassword, onBindTelegram } = p
   const siteName = useAdminSiteName()
   const theme = useTheme()
+  const scalePref = useScalePref()
   const runtime = useRuntime()
   const me = useAdminMe().data
   const name = me?.display_name || me?.email.split('@')[0] || '管理员'
@@ -152,6 +154,18 @@ export function Sidebar(p: SidebarProps) {
               ],
               value: theme,
               onChange: (v) => setTheme(v === 'dark' ? 'dark' : 'light'),
+            },
+            {
+              kind: 'choice',
+              key: 'scale',
+              label: '界面大小',
+              // 「自动」后面写出现在实际放大几倍，看不出变化时一眼就知道是没放大还是放大了不够
+              options: SCALE_CHOICES.map((c) => ({
+                value: c.value,
+                label: c.value === 'auto' ? `自动 ${resolveScale('auto', window.innerWidth, window.devicePixelRatio)}×` : c.label,
+              })),
+              value: scalePref,
+              onChange: (v) => setScalePref(parseScalePref(v)),
             },
             { kind: 'separator', key: 'sep' },
             {

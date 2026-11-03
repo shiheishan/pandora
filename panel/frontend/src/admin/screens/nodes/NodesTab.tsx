@@ -2,7 +2,7 @@ import { ArrowUpDownIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { useMutation } from '@tanstack/react-query'
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { formatBytes, formatCount } from '../../../core/format'
-import { navigate, parseHash, useHashLocation } from '../../../core/router'
+import { href, navigate, parseHash, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { BulkAction, BulkBar, PageActions, useNow } from '../../kit'
 import { Button, Checkbox, Empty, Menu, Pager, QueryView, SearchField, Segmented, Tag, useToast } from '../../../ui'
@@ -22,6 +22,7 @@ import {
   type NodeFilter,
   type NodeLineData,
 } from './logic'
+import { diagnose, type Diagnosis } from './diagnose'
 import { nodeCreatedToast } from './infra'
 import { runState, certBadge, sameRunState, type RunState } from './runtime'
 import { NodeBatchEdit } from './NodeBatchEdit'
@@ -307,6 +308,7 @@ export function NodesTab() {
           <span className={`${css.right} ${s.colHideMobile}`}>在线</span>
           <span className={s.colHideMobile}>负载</span>
           <span className={`${css.right} ${s.colHideMobile}`}>24h 流量</span>
+          <span className={s.colHideMobile}>诊断</span>
           <span>状态</span>
         </div>
         <QueryView
@@ -403,13 +405,7 @@ interface NodeLineProps {
 
 const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sorting, onPick, onOpen, onMove, first, last }: NodeLineProps) {
   const state = nodeState(n)
-  const cert = certBadge(n.cert, now)
-  // 运行状态已说清的不重复：「等待证书」配「证书申请中」、两边都是「证书已过期」；申请失败照样标出来
-  const showCertTag =
-    cert &&
-    cert.tone !== 'ok' &&
-    !(run?.label === '等待证书' && cert.label === '证书申请中') &&
-    !(run?.label === '证书已过期' && cert.label === '证书已过期')
+  const diag = diagnose(n, run, certBadge(n.cert, now))
   const cpu = n.cpu_percent
   const tagList = n.tags
   const visibleTags = tagList.slice(0, 3)
@@ -418,7 +414,6 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
   const showPeriodTraffic = n.traffic.limit_bytes !== null
   const percent = trafficPercent(n.traffic)
   const isTrafficWarn = percent !== null && percent >= 90
-  const isTrafficExceeded = n.traffic.exceeded_at !== null
   const online = onlineUsersView(n)
   const mobileSummary = `${protocolLabel(n.node_type)}${state.filter === 'online' && n.online_users ? ` · 在线 ${formatCount(n.online_users)}` : ''}${online.note ? ` · ${online.note}` : ''} · ${formatBytes(n.traffic_bytes_24h)}`
 
@@ -447,6 +442,7 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
             {n.ech_enabled && <Tag tone="neutral">ECH</Tag>}
           </div>
           <div className={s.mobileSummary}>{mobileSummary}</div>
+          {diag && <div className={`${s.mobileDiag} ${s[`diag_${diag.tone}`]}`}>{diag.text}</div>}
         </div>
       </button>
       <span className={`${css.muted} ${s.colHideMobile}`}>{protocolLabel(n.node_type)}</span>
@@ -474,6 +470,7 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
           </span>
         )}
       </span>
+      <span className={`${s.diagCell} ${s.colHideMobile}`}>{diag && <DiagnosisView diag={diag} />}</span>
       <span className={s.stateCell}>
         {sorting ? (
           <>
@@ -491,34 +488,29 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
               {state.label}
             </span>
             {state.note && <Tag tone={state.note === '排空中' ? 'warn' : 'neutral'}>{state.note}</Tag>}
-            {isTrafficExceeded ? (
-              <Tag tone="danger" title={n.delivery_note}>
-                超限
-              </Tag>
-            ) : (
-              state.filter === 'online' &&
-              !n.delivered_to_users && (
-                <Tag tone="warn" title={n.delivery_note}>
-                  不下发
-                </Tag>
-              )
-            )}
-            {run && run.tone !== 'ok' && (
-              <Tag tone={run.tone} title={run.detail || run.label} className={s.runTag}>
-                {run.label}
-              </Tag>
-            )}
-            {showCertTag && (
-              <Tag tone={cert.tone} title={cert.detail || cert.label} className={s.runTag}>
-                {cert.label}
-              </Tag>
-            )}
           </>
         )}
       </span>
     </div>
   )
 }, sameLineProps)
+
+/** 诊断列：一句话 + 下一步链接；悬停看完整说明 */
+function DiagnosisView({ diag }: { diag: Diagnosis }) {
+  const { action } = diag
+  return (
+    <>
+      <span className={`${s.diagText} ${s[`diag_${diag.tone}`]}`} title={diag.detail || diag.text}>
+        {diag.text}
+      </span>
+      {action && (
+        <a className={s.diagAction} href={href(action.path, action.query)}>
+          {action.label} →
+        </a>
+      )}
+    </>
+  )
+}
 
 function sameLineProps(a: NodeLineProps, b: NodeLineProps): boolean {
   return (

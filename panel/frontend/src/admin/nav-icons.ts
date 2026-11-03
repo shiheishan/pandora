@@ -1,6 +1,7 @@
 import type { IconSvgElement } from '@hugeicons/react'
 import {
   BubbleChatIcon,
+  CheckListIcon,
   CreditCardIcon,
   DashboardSquare01Icon,
   File01Icon,
@@ -25,6 +26,7 @@ import type { ModuleKey } from './modules'
 /** 侧栏每个模块的图标 */
 export const NAV_ICONS: Readonly<Record<ModuleKey, IconSvgElement>> = {
   dash: DashboardSquare01Icon,
+  setup: CheckListIcon,
   tickets: BubbleChatIcon,
   users: UserMultipleIcon,
   plans: PackageIcon,

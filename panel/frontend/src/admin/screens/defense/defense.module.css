@@ -270,3 +270,33 @@
   display: grid;
   gap: 4px;
 }
+
+/* 档位卡：选择条 + 一句话说明 */
+.presetBox {
+  display: grid;
+  gap: var(--space-12);
+  justify-items: start;
+}
+
+/* 高级区：原生 details 折叠，默认收起 */
+.advanced {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.advanced[open] {
+  padding-bottom: var(--space-12);
+}
+
+.advancedHead {
+  cursor: pointer;
+  padding: var(--space-12) var(--space-16);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: var(--fw-medium);
+}
+
+.advanced > :not(summary) {
+  margin: 0 var(--space-12);
+}

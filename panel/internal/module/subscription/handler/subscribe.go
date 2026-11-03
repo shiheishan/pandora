@@ -39,7 +39,10 @@ func formatUserinfo(u service.Userinfo) string {
 	var b strings.Builder
 	b.WriteString("upload=" + strconv.FormatInt(u.Upload, 10))
 	b.WriteString("; download=" + strconv.FormatInt(u.Download, 10))
-	b.WriteString("; total=" + strconv.FormatInt(u.Total, 10))
+	// 不限量（或没有流量额度）不写 total：写 0 会被客户端画成「0B / 0B」。
+	if u.Total > 0 {
+		b.WriteString("; total=" + strconv.FormatInt(u.Total, 10))
+	}
 	if u.Expire > 0 {
 		b.WriteString("; expire=" + strconv.FormatInt(u.Expire, 10))
 	}

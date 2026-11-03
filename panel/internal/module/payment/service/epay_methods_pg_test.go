@@ -1,0 +1,194 @@
+package service
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/aegispanel/aegis/internal/module/payment/provider"
+	"github.com/aegispanel/aegis/internal/module/payment/provider/epay"
+	"github.com/aegispanel/aegis/internal/pkg/errs"
+	"github.com/google/uuid"
+)
+
+// 易支付里支付宝与微信支付是同一个渠道下的两种方式（type=alipay / wxpay）：
+// 用真的易支付适配器（不是替身）走完 建渠道 → 用户选方式 → 生成收银台地址 → 渠道回调 → 入账，
+// 两种方式各一遍。适配器只是拼地址与验签，不联网，所以不需要真网关。
+
+const (
+	epayTestPid = "1001"
+	epayTestKey = "epay-test-merchant-key"
+)
+
+// mkEpay 建一个真的易支付渠道（支付宝 + 微信，默认支付宝）并打开收新单。
+func (e *env) mkEpay(t *testing.T, ctx context.Context) string {
+	t.Helper()
+	code := "epay-" + uuid.New().String()[:8]
+	if _, err := e.svc.CreateProvider(ctx, CreateProviderInput{
+		Code:    code,
+		Adapter: AdapterEpay,
+		ProviderSettings: ProviderSettings{
+			DisplayName:   "易支付",
+			BaseURL:       "https://pay.example.test",
+			Methods:       []string{"alipay", "wxpay"},
+			DefaultMethod: "alipay",
+			MerchantID:    epayTestPid,
+			Key:           epayTestKey,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.exec(ctx, `UPDATE payment_providers SET accepting_new = true WHERE code = ?`, code); err != nil {
+		t.Fatal(err)
+	}
+	return code
+}
+
+// signedNotify 按易支付规则造一条渠道回调（GET，参数在查询串里）。
+func signedNotify(outTradeNo, tradeNo, method, money, status string) provider.Inbound {
+	params := map[string]string{
+		"pid": epayTestPid, "trade_no": tradeNo, "out_trade_no": outTradeNo,
+		"type": method, "name": "测试订单", "money": money, "trade_status": status,
+	}
+	q := url.Values{}
+	for k, v := range params {
+		q.Set(k, v)
+	}
+	q.Set("sign", epay.Sign(params, epayTestKey))
+	q.Set("sign_type", "MD5")
+	return provider.Inbound{Method: http.MethodGet, Query: q}
+}
+
+func TestEpayAlipayAndWechatEndToEnd(t *testing.T) {
+	for _, method := range []string{"alipay", "wxpay"} {
+		t.Run(method, func(t *testing.T) {
+			e, ctx := newEnv(t)
+			user := e.mkUser(t, ctx)
+			code := e.mkEpay(t, ctx)
+			orderID, orderNo := e.mkOrder(t, ctx, user)
+
+			// 用户选了这种方式下单
+			in := e.intentInput(code, orderID, orderNo, user)
+			in.Method = method
+			res, err := e.svc.CreateIntent(ctx, in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			u, err := url.Parse(res.RedirectURL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := u.Query()
+			if u.Host != "pay.example.test" || u.Path != "/submit.php" {
+				t.Fatalf("收银台地址不对: %s", res.RedirectURL)
+			}
+			if q.Get("type") != method || q.Get("pid") != epayTestPid || q.Get("money") != "9.90" || q.Get("out_trade_no") != res.OutTradeNo {
+				t.Fatalf("下单参数不对（type=%q money=%q）: %s", q.Get("type"), q.Get("money"), res.RedirectURL)
+			}
+			// 发给渠道的签名必须能被同一把密钥验过（渠道就是这样验我们的）
+			flat := map[string]string{}
+			for k := range q {
+				flat[k] = q.Get(k)
+			}
+			if !epay.VerifySign(flat, epayTestKey) {
+				t.Fatal("下单地址的签名对不上")
+			}
+			if strings.Contains(res.RedirectURL, epayTestKey) {
+				t.Fatal("收银台地址里不能出现商户密钥")
+			}
+
+			// 渠道回调：伪造的、金额被改的都不入账
+			forged := signedNotify(res.OutTradeNo, "EP-"+method, method, "9.90", "TRADE_SUCCESS")
+			forged.Query.Set("sign", "00000000000000000000000000000000")
+			if ack, err := e.svc.HandleWebhook(ctx, code, forged); err == nil && string(ack.Body) == "success" {
+				t.Fatal("签名错误的回调不能回 success")
+			}
+			tampered := signedNotify(res.OutTradeNo, "EP-bad-"+method, method, "0.01", "TRADE_SUCCESS")
+			if ack, err := e.svc.HandleWebhook(ctx, code, tampered); err == nil && string(ack.Body) == "success" {
+				t.Fatal("金额不符的回调不能回 success")
+			}
+			if e.settler.calls.Load() != 0 {
+				t.Fatalf("伪造与篡改的回调不该触发结算，实际 %d 次", e.settler.calls.Load())
+			}
+			// 未付款状态（TRADE_CLOSED 等）不入账
+			closed := signedNotify(res.OutTradeNo, "EP-closed-"+method, method, "9.90", "TRADE_CLOSED")
+			_, _ = e.svc.HandleWebhook(ctx, code, closed)
+			if e.settler.calls.Load() != 0 {
+				t.Fatal("交易关闭的回调不该触发结算")
+			}
+
+			// 真回调：入账、记下用户选的方式、回纯文本 success
+			good := signedNotify(res.OutTradeNo, "EP-"+method, method, "9.90", "TRADE_SUCCESS")
+			ack, err := e.svc.HandleWebhook(ctx, code, good)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ack.HTTPStatus != http.StatusOK || string(ack.Body) != "success" || !strings.HasPrefix(ack.ContentType, "text/plain") {
+				t.Fatalf("回执不对: %d %q %q", ack.HTTPStatus, ack.ContentType, ack.Body)
+			}
+			if e.settler.calls.Load() != 1 || !e.settler.last.Amount.Equal(dec("9.90")) {
+				t.Fatalf("应结算 1 次 9.90，实际 %d 次 %s", e.settler.calls.Load(), e.settler.last.Amount)
+			}
+			var gotMethod, ref string
+			if err := e.row(ctx, `SELECT method, provider_payment_id FROM payments WHERE order_id = ?`, orderID).Scan(&gotMethod, &ref); err != nil {
+				t.Fatal(err)
+			}
+			if gotMethod != method || ref != "EP-"+method {
+				t.Fatalf("收款里记的方式 %q 流水 %q，期望 %q EP-%s", gotMethod, ref, method, method)
+			}
+
+			// 渠道重发同一条：仍回 success，不重复入账
+			again, err := e.svc.HandleWebhook(ctx, code, good)
+			if err != nil || string(again.Body) != "success" {
+				t.Fatalf("重发应回 success: %v %q", err, again.Body)
+			}
+			if n := e.count(t, ctx, `SELECT count(*) FROM payments WHERE order_id = ?`, orderID); n != 1 {
+				t.Fatalf("重发不该多出收款，实际 %d 条", n)
+			}
+		})
+	}
+}
+
+// 用户没选方式时取渠道默认；选了渠道没开的方式（如 qqpay）被拒绝；PaymentMethods 里两种方式都在。
+func TestEpayMethodSelection(t *testing.T) {
+	e, ctx := newEnv(t)
+	user := e.mkUser(t, ctx)
+	code := e.mkEpay(t, ctx)
+
+	orderID, orderNo := e.mkOrder(t, ctx, user)
+	res, err := e.svc.CreateIntent(ctx, e.intentInput(code, orderID, orderNo, user))
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(res.RedirectURL)
+	if got := u.Query().Get("type"); got != "alipay" {
+		t.Fatalf("没选方式应取默认 alipay，实际 %q", got)
+	}
+
+	orderID2, orderNo2 := e.mkOrder(t, ctx, user)
+	bad := e.intentInput(code, orderID2, orderNo2, user)
+	bad.Method = "qqpay"
+	_, err = e.svc.CreateIntent(ctx, bad)
+	if err == nil {
+		t.Fatal("渠道没开的支付方式应被拒绝")
+	}
+	if got := errs.As(err); got.Fields["method"] == "" {
+		t.Fatalf("应标在 method 字段: %v", err)
+	}
+
+	methods, err := e.svc.PaymentMethods(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, m := range methods {
+		if m.Provider == code {
+			seen[m.Method] = true
+		}
+	}
+	if !seen["alipay"] || !seen["wxpay"] || len(seen) != 2 {
+		t.Fatalf("门户可选方式应正好是支付宝与微信: %v", seen)
+	}
+}

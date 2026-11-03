@@ -1,0 +1,138 @@
+import type { UserRow } from './api'
+
+// ---------------------------------------------------------------------------
+// 用户列表的行菜单与批量操作：哪一项该给、哪一项灰着（说原因）、批量时谁能做谁要跳过。
+// 全是纯函数；执行（弹窗、调接口）在 UserActions.tsx。
+// ---------------------------------------------------------------------------
+
+export type RowActionKey =
+  | 'detail'
+  | 'order'
+  | 'reveal'
+  | 'rotate'
+  | 'orders'
+  | 'traffic'
+  | 'resetTraffic'
+  | 'disable'
+  | 'enable'
+  | 'delete'
+
+export interface RowAction {
+  key: RowActionKey
+  label: string
+  /** 灰着的原因；null 表示能点 */
+  reason: string | null
+  danger?: boolean
+  /** 前面插一条分隔线 */
+  separator?: boolean
+}
+
+type RowForActions = Pick<UserRow, 'status' | 'current_subscription'>
+
+const NO_SUB = '这个用户没有订阅'
+
+/** 行菜单：照 Xboard 的一键操作排，全部保留；不能用的灰着并写清原因 */
+export function rowActions(u: RowForActions): RowAction[] {
+  const deleted = u.status === 'deleted'
+  const disabled = u.status === 'suspended' || u.status === 'banned'
+  const gone = deleted ? '账号已注销' : null
+  const sub = u.current_subscription
+  const noSub = gone ?? (sub ? null : NO_SUB)
+  return [
+    { key: 'detail', label: '查看与编辑', reason: null },
+    { key: 'order', label: '分配订单', reason: gone },
+    { key: 'reveal', label: '复制订阅链接', reason: noSub, separator: true },
+    { key: 'rotate', label: '重置订阅链接', reason: noSub },
+    { key: 'orders', label: 'TA 的订单', reason: null, separator: true },
+    { key: 'traffic', label: 'TA 的流量与设备', reason: null },
+    { key: 'resetTraffic', label: '重置流量', reason: noSub },
+    disabled
+      ? { key: 'enable', label: '启用账号', reason: gone, separator: true }
+      : { key: 'disable', label: '禁用账号', reason: gone ?? (u.status === 'active' ? null : '只有正常的账号才能禁用'), separator: true },
+    { key: 'delete', label: '注销账号', reason: gone, danger: true },
+  ]
+}
+
+export type BulkKind = 'disable' | 'enable' | 'group' | 'delete'
+
+export const BULK_LABEL: Readonly<Record<BulkKind, string>> = {
+  disable: '禁用',
+  enable: '启用',
+  group: '调整用户组',
+  delete: '注销',
+}
+
+export interface BulkPlan<T> {
+  /** 能做的 */
+  todo: T[]
+  /** 跳过的：已经是目标状态、已注销、不适用 */
+  skipped: T[]
+}
+
+/**
+ * 批量时谁能做：禁用只给正常的；启用只给已停用或封禁的；注销只给没注销的；调整用户组给没注销的。
+ * 管理员账号、最后一个管理员这类只有后端知道，做的时候由后端拒绝、计入失败。
+ */
+export function bulkPlan<T extends Pick<UserRow, 'status'>>(rows: readonly T[], kind: BulkKind): BulkPlan<T> {
+  const ok = (u: T): boolean => {
+    switch (kind) {
+      case 'disable':
+        return u.status === 'active'
+      case 'enable':
+        return u.status === 'suspended' || u.status === 'banned'
+      case 'group':
+      case 'delete':
+        return u.status !== 'deleted'
+    }
+  }
+  return { todo: rows.filter(ok), skipped: rows.filter((u) => !ok(u)) }
+}
+
+/** 一批操作的结果：成功几个、失败几个（附前几条原因，免得整页是红的） */
+export interface BulkOutcome {
+  done: number
+  failed: Array<{ label: string; message: string }>
+}
+
+export function outcomeSummary(kind: BulkKind, o: BulkOutcome, skipped: number): { text: string; tone: 'ok' | 'danger' } {
+  const parts = [`${BULK_LABEL[kind]}成功 ${o.done} 个`]
+  if (skipped > 0) parts.push(`跳过 ${skipped} 个（不适用）`)
+  if (o.failed.length > 0) {
+    const first = o.failed
+      .slice(0, 2)
+      .map((f) => `${f.label}：${f.message}`)
+      .join('；')
+    parts.push(`失败 ${o.failed.length} 个${first ? `（${first}${o.failed.length > 2 ? '…' : ''}）` : ''}`)
+  }
+  return { text: parts.join('，'), tone: o.failed.length > 0 ? 'danger' : 'ok' }
+}
+
+/**
+ * 并发数受限地逐个执行：不一次打出几十个请求；任何一个失败不影响其余。
+ * run 抛出的错误经 describe 转成一句话。
+ */
+export async function runBulk<T>(
+  rows: readonly T[],
+  run: (row: T) => Promise<void>,
+  label: (row: T) => string,
+  describe: (error: unknown) => string,
+  concurrency = 3,
+): Promise<BulkOutcome> {
+  const out: BulkOutcome = { done: 0, failed: [] }
+  let next = 0
+  const worker = async () => {
+    for (;;) {
+      const i = next++
+      if (i >= rows.length) return
+      const row = rows[i]!
+      try {
+        await run(row)
+        out.done += 1
+      } catch (e) {
+        out.failed.push({ label: label(row), message: describe(e) })
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, rows.length) }, worker))
+  return out
+}

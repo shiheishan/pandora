@@ -93,7 +93,7 @@ function TelegramBindForm({ onClose }: { onClose: () => void }) {
       <QueryView query={telegram} rows={2} empty={null}>
         {(t) => {
           if (!t.enabled && !t.bound) {
-            return <p className={css.muted}>站点未启用 Telegram 通知，先到「通知与插件 → 渠道」启用。</p>
+            return <p className={css.muted}>站点未启用 Telegram 通知，先到「系统设置 › 通知渠道」启用。</p>
           }
           if (t.bound) {
             return (

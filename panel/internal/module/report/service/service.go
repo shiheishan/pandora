@@ -17,12 +17,14 @@ import (
 	"github.com/shopspring/decimal"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
+	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
 	commissionsvc "github.com/aegispanel/aegis/internal/module/commission/service"
 	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
 	ledgersvc "github.com/aegispanel/aegis/internal/module/ledger/service"
 	nodesvc "github.com/aegispanel/aegis/internal/module/node/service"
 	notifysvc "github.com/aegispanel/aegis/internal/module/notify/service"
 	ordersvc "github.com/aegispanel/aegis/internal/module/order/service"
+	paymentsvc "github.com/aegispanel/aegis/internal/module/payment/service"
 	"github.com/aegispanel/aegis/internal/module/report/model"
 	"github.com/aegispanel/aegis/internal/module/report/repo"
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
@@ -80,9 +82,13 @@ type store interface {
 
 var _ store = (*repo.Repo)(nil)
 
-// Settings 给站点时区；*settingssvc.Service 直接满足。
+// Settings 给站点时区与上线清单要看的几项配置；*settingssvc.Service 直接满足。
 type Settings interface {
 	Site(ctx context.Context) (settingssvc.Site, error)
+	// 以下三项只给上线清单（setup.go）：邮件有没有配、Telegram 开没开、注册人机验证用哪家（空 = 没开）。
+	MailConfigured(ctx context.Context) (bool, error)
+	Telegram(ctx context.Context) (settingssvc.Telegram, error)
+	SignupCaptchaProvider(ctx context.Context) (string, error)
 }
 
 // Users 是 identity 的聚合读；*identitysvc.Service 直接满足。
@@ -99,6 +105,8 @@ type Subscriptions interface {
 	ActiveUsersByDay(ctx context.Context, from, to time.Time) ([]subsvc.ActiveUsersDay, error)
 	CheckExpireOverdue(ctx context.Context, now time.Time) (integrity.Result, error)
 	CheckCloseOverdue(ctx context.Context, now time.Time) (integrity.Result, error)
+	// AdminDomainConfig 只给上线清单：订阅域名配了几个。
+	AdminDomainConfig(ctx context.Context) (subsvc.DomainConfigView, error)
 }
 
 // Nodes 是 node 的聚合读；*nodesvc.Service 直接满足。
@@ -133,6 +141,13 @@ type Orders interface {
 type Payments interface {
 	StuckCallbackCount(ctx context.Context, receivedBefore time.Time) (int64, error)
 	SettledPaymentsSince(ctx context.Context, since time.Time) ([]integrity.OrderRef, error)
+	// ListProviders 只给上线清单：有没有能收新订单的支付渠道。
+	ListProviders(ctx context.Context) ([]paymentsvc.ProviderView, error)
+}
+
+// Plans 是 catalog 的只读列表，只给上线清单看有没有在售套餐；*catalogsvc.Service 直接满足。
+type Plans interface {
+	ListPlans(ctx context.Context, f catalogsvc.PlanFilter) ([]catalogsvc.PlanSummary, error)
 }
 
 // Commissions 是 commission 的聚合读；*commissionsvc.Service 直接满足。
@@ -183,6 +198,7 @@ type Deps struct {
 	Ledger        Ledger
 	Orders        Orders
 	Payments      Payments
+	Plans         Plans
 	Commissions   Commissions
 	Giftcards     Giftcards
 	Tickets       Tickets
@@ -242,6 +258,7 @@ func (s *Service) MissingPorts() []string {
 		{"Ledger", d.Ledger != nil},
 		{"Orders", d.Orders != nil},
 		{"Payments", d.Payments != nil},
+		{"Plans", d.Plans != nil},
 		{"Commissions", d.Commissions != nil},
 		{"Giftcards", d.Giftcards != nil},
 		{"Tickets", d.Tickets != nil},

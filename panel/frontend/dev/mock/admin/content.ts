@@ -452,7 +452,7 @@ function checkTheme(body: Json, fields: Record<string, string>): { tokens: MockT
   }
   for (const k of Object.keys(rawBranding)) {
     if (k === 'site_name') {
-      fields['branding.site_name'] = '站点名不在主题里设置：到「内容与外观 → 主题与插槽」的站点设置里改'
+      fields['branding.site_name'] = '站点名不在主题里设置：到「系统设置 → 站点设置」里改'
     } else if (k !== 'tagline') {
       fields.branding = `不认识的品牌字段：${k}（只允许标语）`
     }

@@ -134,7 +134,7 @@ func (s *Service) buildProviderView(
 		callbackURL = notifyURL(notifyBase, m.Code)
 	}
 	var hasWebhookSecret bool
-	if m.Adapter == AdapterBTCPay {
+	if m.Adapter == AdapterBTCPay || m.Adapter == AdapterCoinbase {
 		creds, err := s.openCredentials(m.ID, m.CredentialsSealed)
 		if err == nil {
 			hasWebhookSecret = creds.WebhookSecret != ""
@@ -176,15 +176,16 @@ func (s *Service) CreateProvider(ctx context.Context, in CreateProviderInput) (P
 		fields["code"] = "offline 是系统内置渠道的编码"
 	}
 	if !slices.Contains(OnlineAdapters, adapter) {
-		fields["adapter"] = "只支持易支付（epay）、BTCPay（btcpay）、CoinPayments（coinpayments）"
+		fields["adapter"] = "只支持易支付（epay）、BTCPay（btcpay）、CoinPayments（coinpayments）、Coinbase Commerce（coinbase）"
 	}
-	if norm.merchantID == "" {
+	// Coinbase Commerce 没有商户号这个概念（只有 API Key 与 Webhook 密钥）
+	if norm.merchantID == "" && adapter != AdapterCoinbase {
 		fields["merchant_id"] = "必填"
 	}
 	if norm.key == "" {
 		fields["key"] = "必填"
 	}
-	if adapter == AdapterBTCPay && norm.webhookSecret == "" {
+	if (adapter == AdapterBTCPay || adapter == AdapterCoinbase) && norm.webhookSecret == "" {
 		fields["webhook_secret"] = "必填"
 	}
 	if len(fields) > 0 {
@@ -288,13 +289,13 @@ func (s *Service) UpdateProvider(ctx context.Context, code string, in ProviderSe
 		if norm.baseURL != before.BaseURL && norm.key == "" {
 			missing["key"] = "改了站点地址，需要重新填写密钥"
 		}
-		if creds.MerchantID == "" {
+		if creds.MerchantID == "" && m.Adapter != AdapterCoinbase {
 			missing["merchant_id"] = "该渠道还没有商户号，需填写"
 		}
 		if creds.Key == "" {
 			missing["key"] = "该渠道还没有密钥，需填写"
 		}
-		if m.Adapter == AdapterBTCPay && creds.WebhookSecret == "" {
+		if (m.Adapter == AdapterBTCPay || m.Adapter == AdapterCoinbase) && creds.WebhookSecret == "" {
 			missing["webhook_secret"] = "该渠道还没有 Webhook 密钥，需填写"
 		}
 		if len(missing) > 0 {

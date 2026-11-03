@@ -14,6 +14,12 @@
   overflow-x: auto;
 }
 
+/* 行里有弹出菜单：不裁切（Table 的 overflowVisible） */
+.boxed.visible,
+.scroll.visible {
+  overflow: visible;
+}
+
 .table {
   width: 100%;
   min-width: 560px;

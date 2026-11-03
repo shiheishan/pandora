@@ -56,6 +56,8 @@ export interface TableProps<T> {
   stickyHeader?: boolean
   /** 装进盒子（样稿 .box）：白底、1px 描边、圆角 12、溢出裁切；列表页一般都开 */
   boxed?: boolean
+  /** 行里有弹出菜单时开：不裁切溢出（默认的横向滚动容器会把菜单切掉）；只在列放得下、不需要横向滚动的表上用 */
+  overflowVisible?: boolean
   /** 给某一行加 className（如「当前选中」「已归档置灰」）；返回 undefined 不加 */
   rowClassName?: (row: T) => string | undefined
   /** 展开行：`keys` 里的行下面多一行占满整宽的细节（配合 `onRowClick` 切换）；行上带 aria-expanded */
@@ -79,6 +81,7 @@ export function Table<T>({
   footer,
   stickyHeader,
   boxed,
+  overflowVisible,
   rowClassName,
   expanded,
 }: TableProps<T>) {
@@ -95,8 +98,8 @@ export function Table<T>({
   const span = columns.length + (selection ? 1 : 0)
 
   return (
-    <div className={cn(css.root, boxed && css.boxed, footer != null && css.hasFooter)}>
-      <div className={css.scroll}>
+    <div className={cn(css.root, boxed && css.boxed, overflowVisible && css.visible, footer != null && css.hasFooter)}>
+      <div className={cn(css.scroll, overflowVisible && css.visible)}>
         <table className={cn(css.table, columns.some((c) => c.hideOnMobile) && css.fitMobile)} aria-label={label} aria-busy={loading || undefined}>
           <colgroup>
             {selection && <col className={css.pickCol} />}

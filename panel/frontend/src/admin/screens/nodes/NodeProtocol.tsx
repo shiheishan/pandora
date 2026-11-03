@@ -56,6 +56,7 @@ export function NodeProtocol({ node, detail }: { node: NodeRow; detail: QueryLik
                 ).map((r) => (
                   <KvRow key={r.label} label={r.label}>
                     {r.muted ? <span className={css.muted}>{r.value}</span> : r.value}
+                    {r.hint && <span className={detailCss.hintLine}>{r.hint}</span>}
                   </KvRow>
                 ))}
               </KvList>

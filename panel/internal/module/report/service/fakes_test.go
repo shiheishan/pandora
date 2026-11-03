@@ -268,6 +268,9 @@ type fakePorts struct {
 	alerts         []notifysvc.IntegrityAlert
 	noGroup        bool
 
+	// 上线清单（setup.go）要看的配置读数
+	setup setupFakes
+
 	errFor map[string]error
 }
 
@@ -287,7 +290,7 @@ func newFakePorts() *fakePorts {
 func (f *fakePorts) err(name string) error { return f.errFor[name] }
 
 func (f *fakePorts) Site(context.Context) (settingssvc.Site, error) {
-	return settingssvc.Site{Timezone: f.tz}, f.err("Site")
+	return settingssvc.Site{Timezone: f.tz, Name: f.setup.siteName, URL: f.setup.siteURL}, f.err("Site")
 }
 
 func (f *fakePorts) ReportUserCounts(context.Context, time.Time, time.Time) (identitysvc.ReportUserCounts, error) {
@@ -435,7 +438,7 @@ func newTestEnv() *testEnv {
 	tx := &fakeTx{}
 	rd := &fakeRedis{}
 	deps := Deps{
-		Settings: p, Users: p, Subscriptions: p, Nodes: p, Ledger: p, Orders: p, Payments: p,
+		Settings: p, Users: p, Subscriptions: p, Nodes: p, Ledger: p, Orders: p, Payments: p, Plans: p,
 		Commissions: p, Giftcards: p, Tickets: p, Notices: p, Activity: p, Redis: rd,
 	}
 	svc := newService(st, tx, au, deps, Options{})

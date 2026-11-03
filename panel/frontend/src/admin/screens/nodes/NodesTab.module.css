@@ -54,10 +54,10 @@
 
 .grid {
   display: grid;
-  grid-template-columns: 28px minmax(200px, 1.6fr) 100px minmax(110px, 1fr) 64px 120px 90px 150px;
+  grid-template-columns: 28px minmax(200px, 1.5fr) 90px minmax(100px, 0.8fr) 56px 110px 90px minmax(150px, 1.1fr) 84px;
   gap: var(--space-12);
   align-items: center;
-  min-width: 920px;
+  min-width: 1040px;
   padding: 0 var(--space-16);
 }
 
@@ -231,11 +231,50 @@
   gap: 6px;
 }
 
-.runTag {
-  max-width: 220px;
+.diagCell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.diagText {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-weight: 500;
+}
+
+.diag_danger {
+  color: var(--danger);
+}
+
+.diag_warn {
+  color: var(--warn);
+}
+
+.diag_info {
+  color: var(--info);
+}
+
+.diagAction {
+  color: var(--info);
+  text-decoration: none;
+}
+
+.diagAction:hover {
+  text-decoration: underline;
+}
+
+.mobileDiag {
+  display: none;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .relayCount {
@@ -275,6 +314,10 @@
   }
 
   .mobileSummary {
+    display: block;
+  }
+
+  .mobileDiag {
     display: block;
   }
 
