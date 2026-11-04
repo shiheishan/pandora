@@ -22,7 +22,7 @@ export function ProbesTab() {
     { key: 'hits', header: '次数', width: '90px', align: 'right', render: (r) => <span className={css.mono}>{countText(r.hits)}</span> },
     { key: 'sources', header: '来源数', width: '90px', align: 'right', hideOnMobile: true, render: (r) => <span className={css.mono}>{r.sources > 0 ? `≈${countText(r.sources)}` : '—'}</span> },
     { key: 'classes', header: '客户端', width: '240px', hideOnMobile: true, render: (r) => <span className={`${css.ellipsis} ${css.muted}`}>{r.classes.slice(0, 3).map((c) => `${c.name} ${c.n}`).join('、')}</span> },
-    { key: 'last', header: '最近一次', width: '150px', hideOnMobile: true, render: (r) => <span className={css.mono}>{formatDateTime(r.last_at)}</span> },
+    { key: 'last', header: '最近一次', width: '170px', hideOnMobile: true, render: (r) => <span className={css.mono}>{formatDateTime(r.last_at)}</span> },
   ]
   return (
     <div className={css.stack}>
