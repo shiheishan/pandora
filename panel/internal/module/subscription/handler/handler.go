@@ -66,6 +66,8 @@ type Guard interface {
 	Check(ctx context.Context, scope, ip, userAgent, token string) string
 	// NoteDenied 记一次令牌不存在或已失效的拉取（猜链接检测用）
 	NoteDenied(ctx context.Context, ip, token string)
+	// NoteProbe 记一次打到订阅路径形状上的探测（前缀不是订阅前缀），只统计净化后的路径（探测路径统计用）
+	NoteProbe(ctx context.Context, ip, ua, rawPath string)
 }
 
 // 防御中心 Check 的返回值（与 guard 模块的 Decision* 同值）。
@@ -210,6 +212,25 @@ func utcPtr(t *time.Time) *time.Time {
 // noteDenied 把一次令牌无效的拉取告诉防御中心（猜链接检测）。
 func (h *Handler) noteDenied(c *gin.Context) {
 	if h.guard != nil {
+		ctx := c.Request.Context()
+		if !isSubPrefix(c.Param("prefix")) {
+			// 第一段不是订阅前缀：这是别的探测（/phpmyadmin/x 之类）撞进了两段路径，记进探测路径统计，不当作猜令牌
+			h.guard.NoteProbe(ctx, reqmeta.From(ctx).IP, c.Request.UserAgent(), c.Request.URL.Path)
+			return
+		}
 		h.guard.NoteDenied(c.Request.Context(), reqmeta.From(c.Request.Context()).IP, c.Param("token"))
 	}
+}
+
+// isSubPrefix 判断路径第一段是不是订阅前缀的形状（12 位十六进制）。
+func isSubPrefix(s string) bool {
+	if len(s) != 12 {
+		return false
+	}
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') && (c < 'A' || c > 'F') {
+			return false
+		}
+	}
+	return true
 }

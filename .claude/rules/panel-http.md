@@ -63,4 +63,5 @@ paths:
 
 ## 防御中心：探测路径（V-75，2026-11-04，迁移 00091）
 - 公开引擎（public）的 NoRoute 先调 `guard.NoteProbe(ctx, ip, ua, path)` 再回统一 404（`serve.go`，只记公开引擎；域名分工拦下的请求不记）。`guard/service/probe.go`：路径净化 `sanitizeProbePath`（令牌形状的段换 `***`、≤6 段、≤128 字符、非 ASCII 换 `?`）、UA 归成固定类别（工具关键词 / browser / empty / other），热路径只动进程内缓冲（≤2000 键）和一次 Redis PFADD（键 `guard:probe:<日>:<哈希>`，72 小时过期，不存 IP），`Run` 每 10 秒 `flushProbes` 落 `guard_probe_daily`（每天最多 500 个新 (路径, 类别)，超出丢弃并记 Warn），每小时清 30 天前的行。
+- 订阅入口 `/:prefix/:token` 吃掉所有两段 GET 路径：失败时第一段不是 12 位十六进制（不是订阅前缀）的，`noteDenied` 改记探测路径、不再算猜令牌；是订阅前缀形状的仍走猜链接检测。
 - `GET v1/guard/probes?days=1..30`（只读，登录即可）：合计次数、客户端类别占比、前 100 个路径（次数、来源数〔单日最大值，估算〕、类别分布、最近一次）。只统计，不进判定、不自动封。
