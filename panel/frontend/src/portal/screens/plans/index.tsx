@@ -3,7 +3,7 @@ import { navigate, useHashLocation } from '../../../core/router'
 import { Empty, Segmented, Skeleton, type SegmentedOption } from '../../../ui'
 import { PageHeadAside } from '../../head'
 import { Btn } from '../../kit'
-import { LoadError, Slot } from '../common/Blocks'
+import { LoadError, SlotNotice } from '../common/Blocks'
 import { listable, usePlans, type PlanKind } from '../common/catalog'
 import { useHoldings, type Holdings } from '../common/holdings'
 import { PlanCard } from '../common/PlanCard'
@@ -54,7 +54,7 @@ export default function Plans() {
   const list = shown.filter((p) => p.kind === kind)
   return (
     <div>
-      <Slot name="portal.plans.notice" />
+      <SlotNotice name="portal.plans.notice" />
       {showTabs && (
         <PageHeadAside>
           <Segmented label="套餐类型" size="md" value={kind} onChange={setKind} options={KIND_OPTIONS} />
