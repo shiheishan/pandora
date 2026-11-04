@@ -219,11 +219,12 @@ func (s *Service) tombstone(serverID uuid.UUID, reason string) {
 	}
 }
 
-// UseCommURL 接上后台设的通信域名（启动装配时调用，不并发安全）：设了以后新签的安装命令用它下载脚本、连 gRPC，
-// gRPC 服务端证书的 SAN 也带上它（grpc 包的 ExtraHosts）；没设沿用配置的 public_base_url 与 grpc.node.public_host。
+// UseCommURL 接上后台设的通信域名（启动装配时调用，不并发安全）：设了以后新签的安装命令用它下载脚本；
+// gRPC 连接地址仍是配置的 grpc.node.public_host（通信域名可以走 CDN 代理，代理不透传 mTLS 与 gRPC 端口，所以连接地址不跟它走）。
+// gRPC 服务端证书的 SAN 仍带上它（grpc 包的 ExtraHosts），通信域名直连时节点也连得上。
 func (s *Service) UseCommURL(get func(ctx context.Context) string) { s.enroll.comm = get }
 
-// installTarget 是现在签安装命令该用的地址：后台设了通信域名就用它（下载地址 = 它，gRPC 主机 = 它的主机名，端口不变）。
+// installTarget 是现在签安装命令该用的地址：后台设了通信域名就用它当下载地址；gRPC 主机与端口不变（2026-11-04，用户定：通信域名走 CDN，只用于下载）。
 func (s *Service) installTarget(ctx context.Context) InstallTarget {
 	t := s.enroll.install
 	if s.enroll.comm == nil {
@@ -234,6 +235,5 @@ func (s *Service) installTarget(ctx context.Context) InstallTarget {
 		return t
 	}
 	t.BaseURL = u.Scheme + "://" + u.Host
-	t.Host = u.Hostname()
 	return t
 }
