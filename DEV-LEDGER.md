@@ -956,3 +956,10 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **验收**：41 台全部 up_to_date 于新版本；83 节点 running；面板 0 error/warn；金丝雀与第二波用自己的订阅在 Clash 与 sing-box 各真连一次（含一个 self 证书节点，补上「真机 mihomo 连 self 节点」这条未验证项）；账本记版本、serial、每波时间与结果。
 - **未验证 / 风险**：真机连 self 节点；40 台机器各自的内核与端口组合只在 1 台测试机跑过闸门（单测与 interop 全过）；瘦身版经在线升级回到完整版的路径；CI 的 golangci/deadcode 本机没跑。下发期间被升级的那台上的连接会断一次（现在没有在线用户，影响≈0）。
 - **需要用户定**：① 是否现在发；② 是否一次发完 41 台还是只发金丝雀与第二波先观察一段；③ 是否借这次把 `cert_mode=self` 用在 1 个新建测试节点上做真连验证。
+
+## pdnd 节点端发布：金丝雀（2026-11-04，用户「先发金丝雀」，进行中）
+- 制品：`2026.11.04-6bdbc017`，serial 1793809341（提交时间），amd64 32,305,278 字节（预算 33,200,000 内）sha256 `8e67e70e…`、arm64 29,950,078 字节 `7718a09c…`；`--self-check` ok。已替换 `/opt/pandora/pdnd-dist`，旧件备份 `/opt/pandora/pdnd-dist.bak-20261104-bcbe02c9`，已用 `pdnd-sign-dist` 签名。
+- **发现并修了一个面板缺陷（V-78 域名分工的副作用）**：在线升级下发给节点的下载地址原来是配置的 `public_base_url`，域名分工后它属于官网类，官网域名上的 `/pdnd/` 回 404，升级报 `download_failed`（HTTP 404）。修复：升级下载地址与一键安装同一口径（设了通信域名用它），`pdndDownloadBase`，面板 `ffe009d7` 已部署（无迁移，healthcheck 通过，0 error/warn，83 节点 running，部署前备份 `pandora-postgres-20261104T163040Z`，回滚件 `/root/pandora-predeploy-20261102/pandora.1494be5e`）。
+- **发现一个线路问题**：通信域名现在走 Cloudflare 橙云（DNS 解析到 CF 地址），韩国 CN2 原生机经 CF 下载只有约 90 KB/s（40 秒 3.7 MB），32 MB 要约 6 分钟，超过节点端 5 分钟下载上限，升级报 `download_failed`（context deadline exceeded）；香港机同一地址 3.5 秒下完。节点没受影响（失败只是没升级）。原定「通信走小黄云（只用于下载）」，现状是橙云。**处理办法待用户定**：把通信域名改成 DNS only（Cloudflare 里点灰云），或韩国这类机器改别的办法升级。
+- 金丝雀改选 `hk-bage-1-year`（3 个节点：香港01、日本家宽1、墨西哥家宽）：17:40（奥地利时间）在线升级，12 秒 `succeeded`，节点端 `2026.11.04-6bdbc017` 运行，会话重连、防御开关与 1259 条规则已应用，83 个节点仍全部 running，面板 0 error/warn。**观察中**；**未验证**：用自己的订阅真连一次（含 self 证书节点）。
+- 下一步：观察 30 分钟无异常 → 第二波（含唯一的 arm64 netcup 美国建站、香港 2-77-8T 12 个节点）；韩国原生这类到 CF 慢的机器要先解决下载路径。
