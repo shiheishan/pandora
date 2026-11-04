@@ -63,7 +63,7 @@ paths:
 - 门户限频：`handler/delivery.go` 的 `rotateRules`（间隔 10 分钟、每份 24h 5 次、账号 24h 20 次）；后台 `AdminRotate` 不限频、要原因进审计
 - 后台换链接通知属主（用户 10-21 定）：`AdminRotate` 在同一事务里调 `LinkNotifier.LinkRotatedByAdmin`（`service/link_notify.go`，app 适配到 notify 的 `NotifyLinkRotated`，模板 `subscription.link_rotated`），返回错误时换链接一起回滚；门户 `MyRotate` 不通知。加时长、加流量、重置流量不通知。`LinkNotifier` 在 `MissingPorts` 里
 - 备注名：`NormalizeLabel`（`service/label.go`），配置名 `render.ProfileName`（`render/profile.go`）；路由 `sub_rename` 每分钟 10 次（`handler/handler.go`）
-- 复制订阅链接的审计（2026-11-04，替代 ez-theme 的 `plugin/audit/sub-copy`）：门户复制按钮成功后调 `POST v1/me/subscriptions/:id/link-copied`（`handler/public.go` 的 `linkCopied`，204，按账号每分钟 20 次 `sub_link_copied`），`Service.NoteLinkCopied` 只认本人的份（别人的、不存在的都回 404）并写审计 `subscription.link_copied`（`ActionLinkCopied`，不带链接与令牌，来源 IP 与 UA 由审计层统一附带）。前端 `common/subscriptions.ts` 的 `useReportLinkCopied`，复制的四处（我的套餐、LinkBox、导入页两处）成功后上报，失败不打扰用户；主题（skin）不做这件事。
+- 复制订阅链接的审计（2026-11-04，替代 ez-theme 的 `plugin/audit/sub-copy`）：门户复制按钮成功后调 `POST v1/me/subscriptions/:id/link-copied`（`handler/public.go` 的 `linkCopied`，204，按账号每分钟 20 次 `sub_link_copied`），`Service.NoteLinkCopied` 只认本人的份（别人的、不存在的都回 404）并写审计 `subscription.link_copied`（`ActionLinkCopied`，不带链接与令牌，来源 IP 与 UA 由审计层统一附带）。前端 `common/subscriptions.ts` 的 `useReportLinkCopied`，复制的四处（我的套餐、LinkBox、导入页两处）成功后上报，失败不打扰用户；主题（skin）不做这件事。守卫：`service/link_copied_pg_test.go`（本人上报记一条且不含令牌、别人的份与不存在的回 404 不写审计、未登录 401）。
 
 ## 到期与续费窗口
 - `RenewalWindow` = 30 天（`service/types.go`）；`ExpireDue`：到期改 `expired`（不动凭据）→ 满窗写 `renewal_closed_at` 并吊销凭据（`service/expire.go`）
