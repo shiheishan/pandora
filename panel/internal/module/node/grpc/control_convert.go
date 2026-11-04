@@ -13,6 +13,7 @@ import (
 	nodev1 "github.com/aegispanel/nodeapi/pandora/node/v1"
 	"github.com/google/uuid"
 
+	accesssvc "github.com/aegispanel/aegis/internal/module/access/service"
 	"github.com/aegispanel/aegis/internal/module/node/service"
 )
 
@@ -338,6 +339,10 @@ func outboundToProto(o service.Outbound) []*nodev1.SessionResponse {
 		return []*nodev1.SessionResponse{{Body: &nodev1.SessionResponse_TrafficAck{TrafficAck: &nodev1.TrafficAck{
 			ReportId: o.ReportID,
 		}}}}
+	case service.OutAccessAck:
+		return []*nodev1.SessionResponse{{Body: &nodev1.SessionResponse_AccessAck{AccessAck: &nodev1.AccessAck{
+			ReportId: o.ReportID,
+		}}}}
 	case service.OutCertificate:
 		return []*nodev1.SessionResponse{{Body: &nodev1.SessionResponse_Certificate{Certificate: &nodev1.Certificate{
 			CertChainPem: o.CertChainPEM, CaBundlePem: o.CAPEM,
@@ -373,3 +378,33 @@ var (
 	certUnixMin = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC).Unix()
 	certUnixMax = time.Date(2200, 1, 1, 0, 0, 0, 0, time.UTC).Unix()
 )
+
+// accessFromProto 转访问留证上报；来源地址解析不了的桶带零值地址过去，由 access 模块按不合规桶计数跳过（不在这里静默丢）。
+func accessFromProto(a *nodev1.AccessReport) accesssvc.Report {
+	out := accesssvc.Report{Windows: make([]accesssvc.Window, 0, len(a.GetWindows()))}
+	if st := a.GetStats(); st != nil {
+		out.Stats = &accesssvc.Stats{
+			Queued: st.GetQueued(), LostQueueFull: st.GetLostQueueFull(), LostDisk: st.GetLostDisk(),
+			WindowsWritten: st.GetWindowsWritten(), WriteErrors: st.GetWriteErrors(), PendingBuckets: st.GetPendingBuckets(),
+		}
+	}
+	for _, w := range a.GetWindows() {
+		win := accesssvc.Window{
+			Start: time.UnixMilli(w.GetStartUnixMs()).UTC(), End: time.UnixMilli(w.GetEndUnixMs()).UTC(),
+			Buckets: make([]accesssvc.Bucket, 0, len(w.GetBuckets())),
+		}
+		for _, g := range w.GetGaps() {
+			win.Gaps = append(win.Gaps, accesssvc.Gap{Reason: g.GetReason(), Lost: g.GetLost()})
+		}
+		for _, b := range w.GetBuckets() {
+			ip, _ := netip.ParseAddr(strings.TrimSpace(b.GetSrc()))
+			win.Buckets = append(win.Buckets, accesssvc.Bucket{
+				NodeUID: b.GetUid(), Src: ip, Inbound: b.GetInbound(), Dst: b.GetDst(), Port: b.GetPort(), Network: b.GetNetwork(),
+				Conns: b.GetConns(), Fail: b.GetFail(),
+				First: time.UnixMilli(b.GetFirstUnixMs()).UTC(), Last: time.UnixMilli(b.GetLastUnixMs()).UTC(),
+			})
+		}
+		out.Windows = append(out.Windows, win)
+	}
+	return out
+}

@@ -111,6 +111,8 @@ const (
 	OutUpgrade
 	OutDefenseSettings
 	OutDefenseRules
+	// OutAccessAck：访问留证入库确认（ReportID）
+	OutAccessAck
 )
 
 // Welcome 是对 Hello 的应答。

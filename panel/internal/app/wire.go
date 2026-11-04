@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	accessrepo "github.com/aegispanel/aegis/internal/module/access/repo"
+	accesssvc "github.com/aegispanel/aegis/internal/module/access/service"
 	appearancerepo "github.com/aegispanel/aegis/internal/module/appearance/repo"
 	appearancesvc "github.com/aegispanel/aegis/internal/module/appearance/service"
 	auditrepo "github.com/aegispanel/aegis/internal/module/audit/repo"
@@ -187,6 +189,8 @@ func buildServices(r *runtime) (*services, error) {
 	// 节点端一键安装：二进制从发布包的 pdnd-dist 目录发，安装脚本里写入面板地址
 	nodeSvc.UsePdndDist(cfg.Pdnd.DistDir, cfg.PublicBaseURL)
 	nodeSvc.UseIdempotency(idemSvc)
+	// 节点访问留证（access_v1）：入账在 access 模块，node 的会话只负责协商与回 ack
+	nodeSvc.UseAccess(accesssvc.New(accessrepo.New(r.db), txm))
 	// 外部情报灰名单（DEF-602）：配置不合法直接启动失败，比悄悄不生效好；密钥不进日志
 	greyCfg := nodesvc.GreylistConfig{CrowdSecURL: cfg.Defense.Greylist.CrowdSec.URL, CrowdSecKey: cfg.Defense.Greylist.CrowdSec.APIKey.Reveal()}
 	for _, l := range cfg.Defense.Greylist.Lists {

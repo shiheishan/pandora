@@ -37,6 +37,9 @@ type Service struct {
 	rdb   *redis.Client
 	now   func() time.Time
 
+	// access 是访问留证的入账端口（access.go 的 UseAccess）；可选，没装配就不声明 access_v1
+	access AccessSink
+
 	// 目录与用户组的读写面（pools_ports.go 的 UseCatalog、UseUserGroups、UseVersionsInUse）
 	catalog Catalog
 	groups  UserGroups

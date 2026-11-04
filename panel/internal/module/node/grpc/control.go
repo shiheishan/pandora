@@ -199,6 +199,8 @@ func recvLoop(ctx context.Context, stream nodev1.ControlService_SessionServer, s
 			sess.HandleTraffic(ctx, r)
 		case *nodev1.SessionRequest_Online:
 			sess.HandleOnline(ctx, onlineFromProto(body.Online))
+		case *nodev1.SessionRequest_AccessReport:
+			sess.HandleAccess(ctx, body.AccessReport.GetReportId(), accessFromProto(body.AccessReport))
 		case *nodev1.SessionRequest_DefenseReport:
 			sess.HandleDefense(ctx, defenseFromProto(body.DefenseReport))
 		case *nodev1.SessionRequest_ConfigAck:
