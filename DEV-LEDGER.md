@@ -916,3 +916,12 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 回滚：旧二进制与新迁移兼容（repo 按 SQLSTATE 映射，不认约束名；DoH 忽略 IPv6 行），只换回二进制即可；要退迁移用 Down（会删 IPv6 行）。
 - **已上线（2026-11-04 16:05，奥地利面板）**：分支 `claude/doh-dual-stack`（从 main 单独摘出，提交 `e8c997fe`，版本 `2026.11.04-e8c997fe`，二进制 sha256 前 16 位 `63d7c02fc1e8cfa1`）。步骤：本机构建、上传校验、`migrate up`（94 已应用）+ grants、部署前加密备份（`/var/backups/pandora/pandora-postgres-20261104T150439Z.dump.age`）、替换并重启；`healthcheck` 通过，serve/worker 近 6 分钟无 error/warn，80 个节点仍全部 running。回滚件 `/root/pandora-predeploy-20261102/pandora.39fa784e`（换回二进制即可，迁移向后兼容）。
 - 后台已加 awsjp 的 IPv6 行（`static-a7.jiandaoyun.com` 同时挂 203.0.113.127 与其 IPv6，审计 `node.cover_host_put`）。私有 DoH 实测（等进程内快照 30 秒刷新后）：A → 203.0.113.127，AAAA → 该 IPv6，TXT 空答案 NOERROR。**未验证**：真客户端（Clash Meta / sing-box 含星拓）拿到 AAAA 后的连接表现，尤其本机 IPv6 不通时是否回落 IPv4；改 DoH 记录后最多 30 秒（快照）加 TTL 600 秒客户端才跟上。
+
+### V-77 决定（2026-11-04，用户定）
+- 订阅网关上游先不切、保持指向七七云；等「七七云整体切到 Pandora」时一起做。到时先核实两处：网关的 `identity_source`（是否直接读七七云数据库认令牌，Pandora 新注册用户的令牌网关认不认）、网关从七七云拉审计数据的 `feed_url` 切换后怎么办（均未验证）。
+- 现状：Pandora 里账号、余额、邀请关系、订阅（3527 条）、83 个在役节点都已就绪，旧订阅地址 `/api/v1/client/subscribe?token=` 在 Pandora 回环实测可用；七七云照常服务，未改动。
+
+### V-78 新域名与设置即时生效（2026-11-04，用户提出，进行中）
+- 用户定四个域名（官网、订阅、通信、支付），都在同一个新根域名下，具体域名只记在本机 `ops-local/domains/plan.md`，不入库。站点名已改成「七七云」。
+- 通信域名走现有机制（`domain.node` + nginx 的 `PANDORA_NODE_DOMAINS`）。支付域名要新做：回调地址前缀已有设置（`payment.notify_base_url`），再加一个「支付」域名角色，只放行 `/v1/webhooks/payments/…`，官网域名上这些路径回 404，规则同三类域名分工。DNS（Cloudflare）、证书、nginx 要同批做。
+- 用户新要求：后台改参数要即时生效，输入框离开焦点时保存。范围待定（全部设置页，还是先从站点设置开始），涉及要重新认证的设置怎么处理也待定。
