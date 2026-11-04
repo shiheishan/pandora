@@ -337,3 +337,21 @@ export function deliveryRow(d: Delivery): { at: string; event: string; code: str
     attempts: d.attempts > 0 ? String(d.attempts) : '—',
   }
 }
+
+export interface RegistrationForm {
+  mode: RegistrationMode
+  verify: boolean
+}
+
+/** 注册与验证选中即存：没改给 null；开邮箱验证前必须已保存发信配置，否则给错误、不发请求 */
+export function registrationAutoBuild(
+  form: RegistrationForm,
+  base: RegistrationForm,
+  saved: MailSettings,
+): { body: ReturnType<typeof registrationBody> } | { errors: Record<string, string> } | null {
+  if (form.mode === base.mode && form.verify === base.verify) return null
+  if (form.verify && !base.verify && (!saved.smtp_host || !saved.from_address)) {
+    return { errors: { email_verification: '开启邮箱验证前请先在「SMTP 邮件」弹窗里填好服务器与发件人地址并保存' } }
+  }
+  return { body: registrationBody(saved, form.mode, form.verify) }
+}

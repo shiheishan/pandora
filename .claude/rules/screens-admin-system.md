@@ -16,3 +16,5 @@ paths:
 - 钩子用弹窗新建，投递记录有表头（时间 / 事件 / 响应 / 耗时 / 次数）；页面不提供测试投递（后端接口仍在），不显示成功率与排队数；行内健康字样按 `hookHealth`（近 7 天失败数）。
 - 注册行与注册弹窗的状态还读降级开关（`ChannelsTab.tsx` 的 `signupSwitches` / `registrationSummary`，借 `security/queries` 的 `useSwitches`，报告 2.3-12）：「暂停新用户注册」打开（`auth.registration` 停用或没有这一行，同 Go `RegistrationPolicy`）时写「已暂停新用户注册（降级开关）· 设置为…」、灰色；「暂停邮件投递」打开、要验证邮箱且注册没关时追加「邮件已暂停，新用户暂时注册不了」、警示色。卡下说明照这两个开关的中文名写。
 - av4（样稿 admin-v4）：通知渠道三节 `SectionTitle variant="group"`；发送渠道与注册行是 `Card flush` + `RowList`，右侧「配置」按钮打开弹窗（行本身不可点）；注册行写全「…注册 · 需验证邮箱 / 不验证邮箱」（页面与注册弹窗两处）。管理员提醒是开关行卡片。邮件模板表 `Table boxed`；「新建钩子」在页头 `PageActions`，钩子列表 `RowList`（`StatusDot` 状态点、端点 mono、事件、开关与「投递记录 / 编辑 / 删除」），投递记录展开在行下方（`role="listitem"` 的块，与 Row 同级）；编辑弹窗与删除确认框挂在列表外（`HooksTab` 持有状态），`RowList` 里只放 listitem。
+
+- 通知渠道页的「注册与验证」弹窗（2026-11-04）：注册模式、「注册时验证邮箱」选中即存，没有保存按钮、不再有「未保存」标记（`ChannelsTab.tsx` 的 `RegistrationForm`，`logic.ts` 的 `registrationAutoBuild`）；没配好发信时开邮箱验证被拦、在开关下标错。SMTP、Telegram 弹窗含密钥与令牌，仍用保存按钮。

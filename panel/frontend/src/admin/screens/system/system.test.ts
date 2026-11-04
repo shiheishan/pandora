@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  registrationAutoBuild,
   adminAlertBody,
   deliveryRow,
   durationLabel,
@@ -182,5 +183,16 @@ describe('hooks', () => {
     expect(deliveriesResponse.parse({ deliveries: null }).deliveries).toBeNull()
     expect(hooksResponse.parse({ hooks: [hook], events: [{ name: 'order.paid', desc: '订单支付成功' }] }).hooks).toHaveLength(1)
     expect(() => hooksResponse.parse({ hooks: [hook], events: [{ Name: 'x', Desc: 'y' }] })).toThrow()
+  })
+})
+
+describe('registrationAutoBuild', () => {
+  const base = { mode: 'closed' as const, verify: false }
+  it('没改给 null，改了带已保存的 SMTP 字段', () => {
+    expect(registrationAutoBuild(base, base, mail)).toBeNull()
+    expect(registrationAutoBuild({ ...base, mode: 'open' }, base, mail)).toEqual({ body: expect.objectContaining({ registration_mode: 'open', smtp_host: 'smtp.qq.com', email_verification: false }) })
+  })
+  it('没配发信时不能开邮箱验证', () => {
+    expect(registrationAutoBuild({ ...base, verify: true }, base, { ...mail, smtp_host: '' })).toHaveProperty('errors.email_verification')
   })
 })

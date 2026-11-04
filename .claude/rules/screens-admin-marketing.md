@@ -24,3 +24,5 @@ paths:
 - 页面级说明在 `admin/page-help.ts` 的 `marketing:coupons` / `marketing:gifts` / `marketing:commission`，页面里不写段落说明。
 - 10-16 设计稿没画、但不在删除清单里的现有能力保留：单独佣金设置、提现方式、「导出当前筛选」、使用记录按模板筛选。
 - 礼品卡（av4）：页头「新建」（模板）在三个子视图都显示；模板是 `RowList`（面额块 + 名称与类型标签 + 一行说明 + 生成卡码 / 暂停恢复）；批次、卡码、使用记录都是 ui `Table`，批次第二行写建批时间与建批人邮箱（`created_by_email`）；批次与卡码表尾同优惠券（一页「共 N 批 / 张」，多页 `<Pager inline>`）；照样稿 `.h-m` 把次要列设 `hideOnMobile`。
+
+- 返佣设置（`CommissionSettings.tsx`，2026-11-04）：「三级分销」「开放提现」两个开关选中即存（`levelsModel.ts` 的 `commissionToggleBuild`：其余数字用已保存的值发完整配置，开提现却没选方式时标错、不发请求）；返佣比例、冻结期、各级比例、最低提现、提现方式涉钱，仍填完点「保存设置」。
