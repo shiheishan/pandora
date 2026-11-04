@@ -65,6 +65,8 @@ type importReport struct {
 	Balances                      int
 	BalanceCents, CommissionCents int64
 	Referrers, ReferrerMissing    int
+	// fresh 是本次新建的账号（只有它们补邀请关系，已迁账号的邀请关系不再动）
+	fresh map[int64]bool
 }
 
 type planRef struct {
@@ -152,7 +154,7 @@ func unixPtr(v *int64) *time.Time {
 
 // runXbImport 在一个事务里迁入全部用户；apply 为假时最后回滚。账号以邮箱判重（已有的跳过，重跑安全）。
 func runXbImport(ctx context.Context, svc *services, users []xbUser, plans map[int64]uuid.UUID, apply, accountsOnly bool) (importReport, error) {
-	var rep importReport
+	rep := importReport{fresh: map[int64]bool{}}
 	admins, err := svc.auth.AdminIDs(ctx)
 	if err != nil {
 		return rep, err
@@ -247,6 +249,7 @@ func importOneXbUser(ctx context.Context, svc *services, u xbUser, refs map[int6
 		return err
 	}
 	rep.Users++
+	rep.fresh[u.ID] = true
 	imported[u.ID] = nu.ID
 
 	if total := u.Balance + u.CommissionBalance; total > 0 {
@@ -298,6 +301,9 @@ func importXbSubscription(ctx context.Context, svc *services, u xbUser, userID u
 func importXbReferrers(ctx context.Context, svc *services, users []xbUser, imported map[int64]uuid.UUID, rep *importReport) error {
 	for _, u := range users {
 		if u.InviteUserID == nil {
+			continue
+		}
+		if !rep.fresh[u.ID] {
 			continue
 		}
 		me, ok := imported[u.ID]
