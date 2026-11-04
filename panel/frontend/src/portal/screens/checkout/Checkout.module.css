@@ -542,12 +542,10 @@
   border-radius: 16px;
 }
 
-:global(:root[data-skin='qiqiyun']) /* 右栏账单卡 */
-.bill {
+:global(:root[data-skin='qiqiyun']) .bill {
   border-radius: 16px;
 }
 
-:global(:root[data-skin='qiqiyun']) /* 放到哪里 / 通用卡片 */
-.card {
+:global(:root[data-skin='qiqiyun']) .card {
   border-radius: 16px;
 }

@@ -296,14 +296,11 @@
 }
 
 /* 七七云界面：大圆角收到 16px（取自 ez-theme） */
-:global(:root[data-skin='qiqiyun']) /* 账号安全页（样稿 #p-security） */
-
-.acct {
+:global(:root[data-skin='qiqiyun']) .acct {
   border-radius: 16px;
 }
 
-:global(:root[data-skin='qiqiyun']) /* 快捷登录弹层 */
-.qrBox {
+:global(:root[data-skin='qiqiyun']) .qrBox {
   border-radius: 16px;
 }
 

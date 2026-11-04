@@ -510,24 +510,20 @@
 }
 
 /* 七七云界面：大圆角收到 16px（取自 ez-theme） */
-:global(:root[data-skin='qiqiyun']) /* ===========================================================================
- * 邀请卡（样稿 .inv）
- * ========================================================================= */
-.inv {
-  border-radius: 16px;
-}
-
-:global(:root[data-skin='qiqiyun']) /* ===========================================================================
- * 佣金卡（样稿 .comm，沿用钱包余额卡的样子）
- * ========================================================================= */
-.comm {
-  border-radius: 16px;
-}
-
 :global(:root[data-skin='qiqiyun']) .inv {
   border-radius: 16px;
 }
 
 :global(:root[data-skin='qiqiyun']) .comm {
   border-radius: 16px;
+}
+
+/* 七七云界面：三步说明与三格统计改由顶部的 QiqiyunOverview 展示 */
+:global(:root[data-skin='qiqiyun']) .how,
+:global(:root[data-skin='qiqiyun']) .stats {
+  display: none;
+}
+
+:global(:root[data-skin='qiqiyun']) .inv {
+  padding-bottom: 28px;
 }

@@ -255,13 +255,6 @@
   border-radius: 16px;
 }
 
-:global(:root[data-skin='qiqiyun']) /* ---------------------------------------------------------------------------
- * 一次性：行列表（OnceList，样稿 .once .on-row）
- * ------------------------------------------------------------------------- */
-.once {
-  border-radius: 16px;
-}
-
 :global(:root[data-skin='qiqiyun']) .once {
   border-radius: 16px;
 }
