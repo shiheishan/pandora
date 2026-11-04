@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  smtpAutoBuild,
+  telegramAutoBuild,
+  extrasAutoBuild,
   registrationAutoBuild,
   adminAlertBody,
   deliveryRow,
@@ -194,5 +197,28 @@ describe('registrationAutoBuild', () => {
   })
   it('没配发信时不能开邮箱验证', () => {
     expect(registrationAutoBuild({ ...base, verify: true }, base, { ...mail, smtp_host: '' })).toHaveProperty('errors.email_verification')
+  })
+})
+
+describe('改完即存的构造函数', () => {
+  it('smtpAutoBuild：没改 null；端口不对给错误；改了带完整六字段', () => {
+    const base = smtpFormFrom(mail)
+    expect(smtpAutoBuild(base, base)).toBeNull()
+    expect(smtpAutoBuild({ ...base, port: '99999' }, base)).toHaveProperty('errors.smtp_port')
+    expect(smtpAutoBuild({ ...base, host: 'smtp.example.test' }, base)).toEqual({ body: expect.objectContaining({ smtp_host: 'smtp.example.test', smtp_port: 465 }) })
+  })
+  it('telegramAutoBuild：启用要有 Bot 用户名，没改 null', () => {
+    const saved = { enabled: false, bot_username: '', has_token: false, admin_chat_id: null }
+    const base = telegramFormFrom(saved)
+    expect(telegramAutoBuild(base, base, saved)).toBeNull()
+    expect(telegramAutoBuild({ ...base, enabled: true }, base, saved)).toHaveProperty('errors.bot_username')
+    expect(telegramAutoBuild({ ...base, enabled: true, username: '@bot' }, base, saved)).toEqual({ body: { enabled: true, bot_username: 'bot', bot_token: '' } })
+  })
+  it('extrasAutoBuild：没改 null，chat id 格式不对给错误', () => {
+    const extras = { sub_command_enabled: false, start_message: '', admin_paid_notify: true, admin_ticket_notify: false, join_review_enabled: false, user_group_chat_id: null, discuss_link: '' }
+    const base = extrasFormFrom(extras)
+    expect(extrasAutoBuild(base, base, extras)).toBeNull()
+    expect(extrasAutoBuild({ ...base, userGroupChatId: '5' }, base, extras)).toHaveProperty('errors.user_group_chat_id')
+    expect(extrasAutoBuild({ ...base, joinReview: true }, base, extras)).toEqual({ body: { ...extras, join_review_enabled: true } })
   })
 })

@@ -22,11 +22,6 @@
   margin-top: 12px;
 }
 
-.siteSave {
-  justify-self: start;
-  align-self: flex-start;
-}
-
 .hint {
   margin: 8px 0 0;
   color: var(--text-3);

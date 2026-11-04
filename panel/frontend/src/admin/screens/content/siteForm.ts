@@ -7,6 +7,8 @@ export interface SiteForm {
   seo_keywords: string
   seo_description: string
   allow_indexing: boolean
+  /** 主域名；留空 = 用安装时的地址 */
+  url: string
 }
 
 export type SiteBody = Partial<SiteForm>
@@ -18,6 +20,7 @@ export function siteFormFrom(s: SiteSettings): SiteForm {
     seo_keywords: s.seo_keywords ?? '',
     seo_description: s.seo_description ?? '',
     allow_indexing: s.allow_indexing ?? false,
+    url: s.url ?? '',
   }
 }
 
@@ -49,6 +52,9 @@ export function siteBody(form: SiteForm, saved: SiteForm): { body: SiteBody } | 
     else body.seo_description = description
   }
   if (form.allow_indexing !== saved.allow_indexing) body.allow_indexing = form.allow_indexing
+  // 主域名的格式与连通都由服务端核对（开发环境也收 http），不通的 422 fields.url 显示在这一栏下面
+  const url = form.url.trim()
+  if (url !== saved.url) body.url = url
   if (Object.keys(errors).length > 0) return { errors }
   return Object.keys(body).length > 0 ? { body } : null
 }

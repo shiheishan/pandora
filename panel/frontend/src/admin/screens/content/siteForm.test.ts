@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { siteBody, type SiteForm } from './siteForm'
 
-const saved: SiteForm = { name: '示例站', timezone: 'Asia/Shanghai', seo_keywords: '', seo_description: '', allow_indexing: false }
+const saved: SiteForm = { name: '示例站', timezone: 'Asia/Shanghai', seo_keywords: '', seo_description: '', allow_indexing: false, url: '' }
 
 describe('siteBody', () => {
   it('没改动返回 null', () => {
@@ -10,6 +10,10 @@ describe('siteBody', () => {
   it('只带改了的键并去掉首尾空白', () => {
     expect(siteBody({ ...saved, name: ' 新名 ' }, saved)).toEqual({ body: { name: '新名' } })
     expect(siteBody({ ...saved, allow_indexing: true }, saved)).toEqual({ body: { allow_indexing: true } })
+  })
+  it('主域名只 trim、不预校验，交服务端核对', () => {
+    expect(siteBody({ ...saved, url: ' https://panel.example.test ' }, saved)).toEqual({ body: { url: 'https://panel.example.test' } })
+    expect(siteBody({ ...saved, url: '  ' }, { ...saved, url: 'https://a.example.test' })).toEqual({ body: { url: '' } })
   })
   it('校验失败给错误、不给请求体', () => {
     expect(siteBody({ ...saved, name: ' ' }, saved)).toEqual({ errors: { name: '站点名必填' } })

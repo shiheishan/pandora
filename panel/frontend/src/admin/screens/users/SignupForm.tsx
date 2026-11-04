@@ -4,20 +4,21 @@ import {
   MailRemove01Icon,
   Robot01Icon,
 } from '@hugeicons/core-free-icons'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useId, useMemo, useState } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { Card, Checkbox, Input, QueryView, Select, Switch, useToast } from '../../../ui'
-import { RadioCards, SaveBar, SectionTitle, SettingRow, TagInput, useAutoSave } from '../../kit'
+import { Card, Checkbox, Input, QueryView, Select, Switch } from '../../../ui'
+import { RadioCards, SectionTitle, SettingRow, TagInput, useAutoSave } from '../../kit'
 import { useFailure } from '../../actions'
 import { UK, usePlanOptions, useSignupSettings } from './api'
 import styles from './Signup.module.css'
 import {
+  CAPTCHA_KEYS,
   EMAIL_SUFFIX_MAX,
   captchaEnabled,
   isEmailSuffix,
   normalizeEmailSuffix,
-  signupBody,
+  signupAutoBuild,
   signupFormFrom,
   signupSettingsSchema,
   type SignupForm,
@@ -60,13 +61,9 @@ export function SignupSettingsPanel({ section }: { section: SignupSection }) {
 
 function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section: SignupSection }) {
   const api = useApi()
-  const toast = useToast()
   const fail = useFailure()
   const client = useQueryClient()
   const plans = usePlanOptions()
-  // 人机验证带密钥，要重新认证：保留草稿 + 保存条；其余项改完即存
-  const [cap, setCap] = useState<Partial<SignupForm> | null>(null)
-  const [capErrors, setCapErrors] = useState<Record<string, string>>({})
   const [lastProvider, setLastProvider] = useState<CaptchaChoice>(() =>
     saved.captcha_provider === 'recaptcha_v3' || saved.captcha_provider === 'recaptcha_v2' || saved.captcha_provider === 'turnstile'
       ? saved.captcha_provider
@@ -79,44 +76,25 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
 
   const auto = useAutoSave({
     saved: () => baseline,
-    build: (f: SignupForm) => {
-      const r = signupBody(f, saved)
-      if ('errors' in r) return r
-      return Object.keys(r.body).length > 0 ? r : null
-    },
+    build: (f: SignupForm) => signupAutoBuild(f, saved),
     send: async (body: Record<string, unknown>) => {
       await api.post('v1/settings/signup', signupSettingsSchema, { body })
       await refresh()
     },
     fail,
   })
-  const form = { ...auto.form, ...cap }
-  const errors = { ...auto.errors, ...capErrors }
-  const dirty = cap !== null && JSON.stringify({ ...baseline, ...cap }) !== JSON.stringify(baseline)
-  const edit = (patch: Partial<SignupForm>) => setCap({ ...cap, ...patch })
+  const form = auto.form
+  const errors = auto.errors
+  // 人机验证的键一起提交：开启要等密钥填齐（离开输入框时一并保存），免得先开后补把注册与登录锁住
+  const commitCaptcha = (patch?: Partial<SignupForm>) => void auto.commit([...CAPTCHA_KEYS], patch)
+  const captchaText = (key: 'captcha_site_key' | 'captcha_secret' | 'recaptcha_v3_threshold') => ({ ...auto.text(key), onBlur: () => commitCaptcha() })
 
   const planOptions = useMemo(
     () => (plans.data ?? []).filter((p) => p.status !== 'archived').map((p) => ({ value: p.id, label: p.name })),
     [plans.data],
   )
 
-  const save = useMutation({
-    mutationFn: (body: Record<string, unknown>) => api.post('v1/settings/signup', signupSettingsSchema, { body }),
-    onSuccess: () => {
-      toast('注册防护设置已保存')
-      void refresh().then(() => setCap(null))
-    },
-    onError: (e) => fail(e, (f) => setCapErrors(f)),
-  })
-
-  const submit = () => {
-    const r = signupBody({ ...baseline, ...cap }, saved)
-    if ('errors' in r) return setCapErrors(r.errors)
-    setCapErrors({})
-    save.mutate(r.body)
-  }
-
-  const disabled = save.isPending
+  const disabled = auto.isBusy('captcha_provider')
   const mailLinkDisabled = !saved.mail_configured && !form.mail_link_login
   const captchaOn = captchaEnabled(form)
   const captchaProvider: CaptchaChoice =
@@ -144,10 +122,10 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
             onChange={(on) => {
               if (!on) {
                 if (form.captcha_provider) setLastProvider(form.captcha_provider as CaptchaChoice)
-                edit({ captcha_provider: '' })
+                commitCaptcha({ captcha_provider: '' })
                 return
               }
-              edit({ captcha_provider: lastProvider })
+              commitCaptcha({ captcha_provider: lastProvider })
             }}
           >
             <div className={styles.revealStack}>
@@ -159,7 +137,7 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
                 columns={3}
                 onChange={(v) => {
                   setLastProvider(v)
-                  edit({ captcha_provider: v })
+                  commitCaptcha({ captcha_provider: v })
                 }}
               />
               <div className={styles.fieldGrid}>
@@ -167,21 +145,16 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
                   label="站点密钥"
                   mono
                   hint="site key，会下发到用户端页面"
-                  value={form.captcha_site_key}
-                  error={errors.captcha_site_key}
-                  disabled={disabled}
-                  onChange={(e) => edit({ captcha_site_key: e.target.value })}
+                  {...captchaText('captcha_site_key')}
                 />
                 <Input
                   label="服务端密钥"
                   type="password"
                   autoComplete="off"
-                  hint="secret，只能写入，保存后不再显示"
-                  value={form.captcha_secret}
+                  hint="secret，只能写入，保存后不再显示；离开输入框就会保存"
+                  {...captchaText('captcha_secret')}
                   placeholder={saved.has_captcha_secret ? '已保存，留空不改' : '未设置'}
-                  error={errors.captcha_secret}
-                  disabled={disabled || form.clear_secret}
-                  onChange={(e) => edit({ captcha_secret: e.target.value })}
+                  disabled={auto.isBusy('captcha_secret') || form.clear_secret}
                 />
               </div>
               {saved.has_captcha_secret && (
@@ -190,7 +163,7 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
                   checked={form.clear_secret}
                   disabled={disabled}
                   onChange={(e) =>
-                    edit({
+                    commitCaptcha({
                       clear_secret: e.target.checked,
                       captcha_secret: e.target.checked ? '' : form.captcha_secret,
                     })
@@ -203,15 +176,17 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
                   mono
                   inputMode="decimal"
                   hint="0–1，低于这个分数拒绝；0.5 是 Google 建议的起点"
-                  value={form.recaptcha_v3_threshold}
-                  error={errors.recaptcha_v3_threshold}
                   className={styles.inputThreshold}
-                  disabled={disabled}
-                  onChange={(e) => edit({ recaptcha_v3_threshold: e.target.value })}
+                  {...captchaText('recaptcha_v3_threshold')}
                 />
               )}
             </div>
           </SettingRow>
+          {errors.captcha_provider && (
+            <p className={styles.alert} role="alert">
+              {errors.captcha_provider}
+            </p>
+          )}
         </Card>
 
         <SectionTitle variant="group">注册限制</SectionTitle>
@@ -275,17 +250,6 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
             <p className={styles.hint}>分钟 1–1440，次数 1–1000</p>
           </SettingRow>
         </Card>
-
-        <SaveBar
-          dirty={dirty}
-          busy={save.isPending}
-          hint="人机验证含密钥，保存时要再验证一次身份；下面的注册限制改完即存"
-          onSave={submit}
-          onReset={() => {
-            setCap(null)
-            setCapErrors({})
-          }}
-        />
       </div>
     )
   }

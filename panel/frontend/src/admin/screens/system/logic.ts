@@ -355,3 +355,28 @@ export function registrationAutoBuild(
   }
   return { body: registrationBody(saved, form.mode, form.verify) }
 }
+
+/** SMTP 改完即存：没改给 null；端口、发件人格式不对给错误、不发请求 */
+export function smtpAutoBuild(form: SmtpForm, base: SmtpForm): { body: ReturnType<typeof smtpBody> } | { errors: Record<string, string> } | null {
+  if (JSON.stringify(form) === JSON.stringify(base)) return null
+  const errors = validateSmtp(form)
+  return Object.keys(errors).length > 0 ? { errors } : { body: smtpBody(form) }
+}
+
+type TelegramMainBody = Exclude<ReturnType<typeof telegramBody>, { error: string }>
+
+/** Telegram 主设置改完即存：没改给 null；启用前要有 Bot 用户名，群组 chat id 格式不对给错误、不发请求 */
+export function telegramAutoBuild(form: TelegramForm, base: TelegramForm, saved: TelegramSettings): { body: TelegramMainBody } | { errors: Record<string, string> } | null {
+  if (JSON.stringify(form) === JSON.stringify(base)) return null
+  const body = telegramBody(form, saved)
+  if ('error' in body) return { errors: { admin_chat_id: body.error } }
+  if (form.enabled && !body.bot_username) return { errors: { bot_username: '启用前要填 Bot 用户名，用户要靠它找到你的 bot' } }
+  return { body }
+}
+
+/** Telegram 扩展设置改完即存：没改给 null，chat id 格式不对给错误 */
+export function extrasAutoBuild(form: ExtrasForm, base: ExtrasForm, saved: TelegramExtras): { body: TelegramExtras } | { errors: Record<string, string> } | null {
+  if (JSON.stringify(form) === JSON.stringify(base)) return null
+  const body = extrasBody(form, saved)
+  return 'error' in body ? { errors: body.error } : { body }
+}

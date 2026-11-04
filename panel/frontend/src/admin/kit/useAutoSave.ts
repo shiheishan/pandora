@@ -22,6 +22,8 @@ export function useAutoSave<F extends object, B>(deps: AutoSaveDeps<F, B>) {
     errors: snap.errors,
     statusOf,
     isBusy: (key: keyof F) => snap.pending.has(key),
+    /** 还有没存下去的内容（保存中，或校验没过留着的输入）：发送测试这类要用已保存配置的操作据此禁用 */
+    dirty: snap.pending.size > 0 || Object.keys(snap.draft).length > 0,
     /** 文本框 / 文本域：失焦存，Enter（单行）存，Esc 还原；errorKey 是请求里的字段名（缺省同 key） */
     text: (key: keyof F & string, errorKey: string = key) => ({
       value: form[key] as string,
