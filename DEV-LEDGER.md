@@ -763,3 +763,9 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 决定（偏离原计划的“面板中转”）：线上查到没有任何节点用 DNS-01（0 个），所以不做中转，直接删 Route 53、Azure DNS、Google Cloud DNS、华为云、Linode（面板名单、节点实现、瘦身构建机制、发布脚本、CI 一并删）。需要时再做“面板代写 TXT 中转”，不再把 SDK 链回节点。
 - 数字：linux/amd64 发布二进制 46,993,570 → 32,161,954 字节（−14.8 MB，−31%）；体积预算 33,200,000，只剩一个 `MAX_BYTES`。托管商 21 → 16 家。
 - 没做：合并两份 quic-go fork（apernet 供 hysteria2、sagernet 供 tuic/sing，API 不兼容，收益约 1 MB，风险大）；`go mod tidy`（本机离线，go.mod 里留着不再用的 lego/云 SDK 依赖，不进二进制，需在有网的机器上 tidy 一次）。
+
+## V-63 pdnd 优化批 3：协议模块化（2026-11-03，本地提交，未部署，零行为改动）
+- 做了：①`pdnd/kernel/base`（适配器契约类型、连接错误分类与脱敏、配置取值工具、host 匹配、帧缓冲池）；②传输拆成独立包 `kernel/transport/{mkcp,httpstream(h2+gRPC),reality,xhttp}`，宿主能力（来源防御、回落、接客循环）经 `reality.Host` 与 `kernel/http_serve.go`、`transport_glue.go` 注入；③`kernel/layering_test.go` 钉住包内文件方向（底座←传输←协议，协议互不引用，唯一例外 shadowtls→shadowsocks）；④协议描述数据化：`nodeapi/protocols/protocols.json`（协议名单、能力、DNS 托管商及凭据方案）成为单一事实源，pdnd 能力矩阵与面板 `stableTypes`、`DNSProviders` 都读它，`check_native_panel_parity.py` 及 CI 的 `panel-native-parity` 作业删除（改由 Go 测试对照）。
+- 决定（用户选）：防御层留在 kernel 包（它不依赖协议与传输；独立成包要改二十多个集成测试）；协议留在 kernel 包内不物理拆（协议要用约 35 个底座服务，与防御层缠在一起，收益主要是编译器代替守卫），转做协议描述数据化。
+- 验证：`pdnd` 全量 `go test`、interop/interop_external/interop_mihomo/race 各 tag 的 `go vet`、面板 node/subscription/app 测试（含 PG）、nodeapi 测试通过。**没验证**：CI 的 golangci 与 deadcode（本机离线）；`.deadcode-ignore` 新增的 `PacketBroker.Stats` 一条的匹配格式；GitHub 上若把 “NativeCore and panel protocol parity” 设成了必过检查，要去掉。
+- 没做：一致性向量（给定节点配置 → 期望的 mihomo/sing-box 输出，供以后 Rust 版共用）——现有向量散在面板订阅渲染的 golden 测试里，导出成语言无关文件是单独一批；协议逐个物理拆包。

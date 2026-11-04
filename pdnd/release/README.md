@@ -68,13 +68,7 @@ MIHOMO_BIN=/path/to/mihomo MIHOMO_SHA256=<64位hex> go test -mod=readonly -tags 
 
 发布脚本会同时产出节点二进制和 `pandora-h3-probe-linux-{amd64,arm64}` 两个诊断客户端，并将四个文件的 SHA-256 写入同一份 manifest；`verify.sh` 会逐项校验，避免只验证文件存在。
 
-面板稳定 Schema、NativeCore 能力矩阵和 serving allowlist 由同一静态门禁校验，避免新增协议只更新一层：
-
-```bash
-python3 pdnd/release/check_native_panel_parity.py
-```
-
-该检查只读取源码，不启动 Go、监听端口或任何节点进程。
+协议名单、NativeCore 能力矩阵和面板 serving allowlist 读自同一份数据（`nodeapi/protocols/protocols.json`），面板稳定 Schema 与节点端 DNS 托管商表由各自的 Go 测试对照它，避免新增协议只更新一层。
 
 `build.sh` 生成不依赖 CGO 的 Linux x64 与 ARM64 产物，并写出包含 `runtime:pandora-native`、版本、提交、Go 工具链和 SHA-256 的 `manifest.json`；脚本会拒绝发布物依赖 sing-box。
 

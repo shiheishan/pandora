@@ -167,7 +167,7 @@ paths:
   在服务的证书过期报 DEGRADED `cert_expired`。Tombstone 时 `Purge` 删掉账户与全部证书。node 包只认 `CertManager` 接口，不 import `certs` 与 `kernel`。
 - 装配（`main.go`）：内核 `SetCertSource` 与 `node.Options.Certs` 在冷启动之前就位；Manager 建不起来只记错，手填证书的节点照常服务。
   config.json 的 `acme` 段（`directory_url` 只收 https、`http_port`、`ca_file`）只给验收与测试，生产不写。Hello 声明 `cert_acme_v1`。
-- DNS-01（`certs/dnsproviders.go`、`dnswant.go`）：`core.InboundCertWant` 从配置文档取 `cert_challenge` / `dns_provider` / `dns_env`，经 `CertManager.Want([]core.CertWant)` 交给 Manager；内置 16 家托管商（带云 SDK 的 Route 53、Azure DNS、Google Cloud DNS、华为云、Linode 2026-11-03 已删，二进制小约 14 MB，只有一种构建）（lego provider，注册表键与面板 `protocol.DNSProviders` 一致，对齐门 `check_native_panel_parity.py` 读 `dnsProviders` 的声明写法，别改）。
+- DNS-01（`certs/dnsproviders.go`、`dnswant.go`）：`core.InboundCertWant` 从配置文档取 `cert_challenge` / `dns_provider` / `dns_env`，经 `CertManager.Want([]core.CertWant)` 交给 Manager；内置 16 家托管商（带云 SDK 的 Route 53、Azure DNS、Google Cloud DNS、华为云、Linode 2026-11-03 已删，二进制小约 14 MB，只有一种构建）（lego provider，注册表键与面板 `protocol.DNSProviders` 一致，节点端测试 `certs/dnsproviders_names_test.go` 读 `dnsProviders` 的声明写法，别改）。
   Hello 的 features 追加 `dns_providers_v1` 加每家 `dns:<正名>`（`panel.DNSProviderFeatures`）；面板 `session_dns.go` 解析后，下发了节点端二进制不含的托管商配置时记一条 WARN（配置照发，由节点端拒绝）。
   没有 `dns_providers_v1` 标记的旧版节点端清单未知，面板不据此判断不支持。`pandora-native --build-info` 打印 `{"version","dns_providers":[...]}`。
   凭据**只在内存**：申请期间由 `withDNSEnv` 串行设为进程环境变量（lego 的 provider 从环境读），结束后还原；不落盘、不进心跳、错误详情里值被抹成 `***`（`scrubSecrets`）。变量名不合规 → `dns_config_invalid`；托管商写记录失败或等待时限内不可见 → `dns_provider_failed`（`dnsIssueError`）。

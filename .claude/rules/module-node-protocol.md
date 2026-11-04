@@ -1,14 +1,13 @@
 ---
 paths:
   - "panel/internal/module/node/protocol/**"
-  - "pdnd/release/check_native_panel_parity.py"
 ---
 
 # 节点协议配置
 
-## 对齐门（CI）
-- `pdnd/release/check_native_panel_parity.py` 按路径与正则读 Go：`stableSchemas` 稳定项须保持 `{NodeType: "…", Version: 1, Status: "stable"` 字面形状；`stableTypes` 须保持 `var stableTypes = [...]string{` 写法（`protocol/schema.go`）。挪文件或改声明方式对齐门会 `PARITY_INPUT_ERROR`。
-- 三份名单必须相同：`pdnd/kernel/capabilities.go`、`protocol/schema.go` 的 `stableSchemas` 与 `stableTypes`；加协议三处一起改。
+## 协议名单的单一事实源
+- 协议名单、传输与安全能力、DNS-01 托管商及凭据方案在 `nodeapi/protocols/protocols.json`（语言无关数据，`nodeapi/protocols` 包 embed 读入）。pdnd 的 `kernel/capabilities.go`、面板的 `stableTypes`、`DNSProviders` 都从它读，不再各存一份，也没有源码正则对齐脚本。
+- 加协议：改 `protocols.json`、`protocol/schema.go` 加 `stableSchemas` 项、pdnd 注册适配器；`protocol/helpers_test.go` 检查名单与 schema 一致，`kernel` 的自检检查名单与适配器注册表一致。加 DNS 托管商：改 `protocols.json` 与 pdnd `certs/dnsproviders.go`（`certs/dnsproviders_names_test.go` 检查）。
 
 ## 敏感键与 PATCH
 - 读接口用 `Redact`（`protocol/protocol.go`），键表 `sensitiveProtocolKey`（`schema.go`）；须覆盖各 schema 的 `SensitiveProperties`（`schema_test.go` 的 `TestSensitivePropertiesAreRedacted`）。
@@ -51,7 +50,7 @@ paths:
 - `protocol/cert.go`：`UsesCertificate` / `CertMode` / `CertIdentifier`（SNI 否则节点地址）/ `NormalizeCertIdentifier`（与 pdnd `core` 同口径）/ `CertIdentifierProblem`（拦内网与保留 IP、单段名、通配符、内网后缀）/ `ValidateCertIdentity`（service 保存节点时按地址再查）。
 
 ## DNS-01 验证 cert_challenge / dns_provider / dns_env
-- 只在 `cert_mode=acme` 的 10 个协议上有：`cert_challenge`（`http` 缺省 / `dns`）、`dns_provider`（`protocol/cert_dns.go` 的 `DNSProviders`，16 家，键与 pdnd `certs/dnsproviders.go` 一致，对齐门 `check_native_panel_parity.py` 守着）、`dns_env`（JSON 对象：环境变量名 → 密钥）。三个属性由 `withDNSChallenge` 统一补进 schema（含 `Enums` / `PropertyTypes=json` / `SensitiveProperties` / `Hints`），不写进各协议字面量。
+- 只在 `cert_mode=acme` 的 10 个协议上有：`cert_challenge`（`http` 缺省 / `dns`）、`dns_provider`（`protocol/cert_dns.go` 的 `DNSProviders`，读自 `nodeapi/protocols/protocols.json`，16 家，键与 pdnd `certs/dnsproviders.go` 一致，节点端测试守着）、`dns_env`（JSON 对象：环境变量名 → 密钥）。三个属性由 `withDNSChallenge` 统一补进 schema（含 `Enums` / `PropertyTypes=json` / `SensitiveProperties` / `Hints`），不写进各协议字面量。
 - 内核校验器是严格解码，不认这三个键：`validateForm` 先 `takeCertChallenge` 剥出来单独校验（同 `takeClientTLSHints`），错误键直接用表单路径。规则：file 模式带它们报错；`dns` 必须选托管商并带齐该托管商某一组必填变量（`dnsCredentialsComplete`，变量名取自 lego v5.5.2 源码）；变量名 `^[A-Z][A-Z0-9_]{0,63}$` 且不是进程级变量（`dnsEnvDenied`，与 pdnd `certs/dnsproviders.go` 同口径），≤16 项、值是 ≤2048 字节的字符串；选 http 时不许带 `dns_provider` / `dns_env`。
 - 证书名字是 IP 时 dns 不可用：`ValidateCertIdentity` 与 `config_docs.go` 都查（`CertDNSProblem`）。
 - `dns_env` 是敏感键（`sensitiveProtocolKey`）：读接口抹掉，`preserveSecrets` 在编辑时补回，但受 `secretGates` 约束——`cert_challenge` 或 `dns_provider` 变了、或不再是 acme，就不补，免得旧凭据被带进 http 或别的托管商。前端 `REDACTED_KEYS` 同步含 `dns_env`。

@@ -204,11 +204,7 @@ go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.5.0 run ./...
 
 `anytls, http, hysteria2, juicity, mieru, naive, shadowsocks, shadowtls, socks, trojan, tuic, vless, vmess`
 
-对齐检查不需要 Go：
-
-```bash
-python pdnd/release/check_native_panel_parity.py   # 期望输出 NATIVE_PANEL_PARITY_OK
-```
+协议名单的单一事实源是 `nodeapi/protocols/protocols.json`，节点端能力矩阵与面板下发名单都读它，对齐由 Go 测试检查。
 
 ### 分层
 

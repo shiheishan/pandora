@@ -33,8 +33,7 @@ import (
 // DNS-01 支持的托管商：每家的凭据环境变量名见 lego 文档（https://go-acme.github.io/lego/dns/<名字>/）。
 // 带整套云 SDK 的 Route 53、Azure DNS、Google Cloud DNS、华为云、Linode 不在名单里（2026-11-03 删，二进制小 15 MB，线上没有节点用）：
 // 要用时走面板代写 TXT 记录的中转，不再把 SDK 链进节点。
-// 这份名单与面板 panel/internal/module/node/protocol/cert_dns.go 的 DNSProviders 必须一致，
-// 对齐门 pdnd/release/check_native_panel_parity.py 按这里的写法读（别改声明方式）。
+// 这份名单的键必须与 nodeapi/protocols/protocols.json 的 dns_providers 一致（dnsproviders_names_test.go 检查）。
 var dnsProviders = map[string]func() (challenge.Provider, error){
 	"alidns":       dnsCtor(alidns.NewDNSProvider),
 	"bunny":        dnsCtor(bunny.NewDNSProvider),

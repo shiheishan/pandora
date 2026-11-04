@@ -36,14 +36,6 @@ defaults:
     shell: bash
 
 jobs:
-  panel-native-parity:
-    name: NativeCore and panel protocol parity
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Check capability/schema/serving parity
-        run: python3 pdnd/release/check_native_panel_parity.py
-
   panel-web-contract:
     name: Panel embedded UI contracts
     runs-on: ubuntu-latest

@@ -1,7 +1,7 @@
 package protocol
 
 // 协议 schema 里的表单说明与 REALITY 多值字段。单独成文件，免得
-// schema.go 的字面量被说明文字淹没（对齐门按正则读那份字面量）。
+// schema.go 的字面量被说明文字淹没。
 
 // ss2022CipherHint 是 Shadowsocks 加密方式的说明：2022 方法的密钥谁来管、哪些客户端不支持。
 const ss2022CipherHint = "2022 开头的是 Shadowsocks 2022：服务端密钥由面板按节点生成，用户密钥跟随各自的订阅链接，不用填密码；Clash Premium、Surfboard、Loon、Stash 不支持，这几种订阅里会略过该节点。"

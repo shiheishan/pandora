@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"github.com/aegispanel/nodeapi/protocols"
 	"net"
 	"regexp"
 	"sort"
@@ -20,30 +21,13 @@ const (
 // 变量名取自 lego v5.5.2 各托管商 NewDNSProvider 的读取逻辑，已逐家核对过源码；
 // 可选变量（区域、TTL、传播超时等）不在名单里，管理员想加可以直接填进凭据，只要变量名合规。
 //
-// 这份名单的键与 pdnd/certs/dnsproviders.go 的 dnsProviders 必须一致，对齐门 pdnd/release/check_native_panel_parity.py 按
-// 这里的写法读（别改声明方式）。
-var DNSProviders = map[string][][]string{
-	"alidns":       {{"ALICLOUD_ACCESS_KEY", "ALICLOUD_SECRET_KEY"}, {"ALICLOUD_RAM_ROLE"}},
-	"bunny":        {{"BUNNY_API_KEY"}},
-	"cloudflare":   {{"CLOUDFLARE_DNS_API_TOKEN"}, {"CLOUDFLARE_EMAIL", "CLOUDFLARE_API_KEY"}},
-	"desec":        {{"DESEC_TOKEN"}},
-	"digitalocean": {{"DO_AUTH_TOKEN"}},
-	"duckdns":      {{"DUCKDNS_TOKEN"}},
-	"gandi":        {{"GANDI_API_KEY"}},
-	"godaddy":      {{"GODADDY_API_KEY", "GODADDY_API_SECRET"}},
-	"hetzner":      {{"HETZNER_API_TOKEN"}},
-	"namecheap":    {{"NAMECHEAP_API_USER", "NAMECHEAP_API_KEY"}},
-	"namesilo":     {{"NAMESILO_API_KEY"}},
-	"netlify":      {{"NETLIFY_TOKEN"}},
-	"ovh":          {{"OVH_APPLICATION_KEY", "OVH_APPLICATION_SECRET", "OVH_CONSUMER_KEY"}, {"OVH_CLIENT_ID", "OVH_CLIENT_SECRET"}, {"OVH_ACCESS_TOKEN"}},
-	"porkbun":      {{"PORKBUN_API_KEY", "PORKBUN_SECRET_API_KEY"}},
-	"tencentcloud": {{"TENCENTCLOUD_SECRET_ID", "TENCENTCLOUD_SECRET_KEY"}},
-	"vultr":        {{"VULTR_API_KEY"}},
-}
+// 数据来自 nodeapi/protocols 的描述文件（单一事实源）；节点端 pdnd/certs/dnsproviders.go 的 dnsProviders
+// 键必须与它一致（节点端的测试检查）。
+var DNSProviders = protocols.DNSProviders()
 
 // withDNSChallenge 给能选「自动申请」的协议（Enums 里有 cert_mode 的）补上 DNS-01 的三个属性。
 // 集中在这里做而不是写进每个 schema 字面量：八个协议的字面量只在证书这一块完全相同，
-// 分散写八份容易漏一份；对齐门读 schema.go 的字面量只看协议名，不受影响。
+// 分散写八份容易漏一份。
 func withDNSChallenge(s Schema) Schema {
 	if _, ok := s.Enums["cert_mode"]; !ok {
 		return s

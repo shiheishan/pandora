@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"encoding/json"
+	"github.com/aegispanel/nodeapi/protocols"
 	"sort"
 	"strings"
 )
@@ -26,14 +27,12 @@ var sensitiveProtocolKey = map[string]struct{}{
 // schemaVersion 是唯一能进下发路径的协议 schema 版本。
 const schemaVersion = 1
 
-// stableTypes 是可下发的稳定协议名单，与 pdnd kernel/capabilities.go、stableSchemas 的
-// 稳定项三份完全相同（pdnd/release/check_native_panel_parity.py 按这个字面写法读，别改声明方式）。
-var stableTypes = [...]string{
-	"anytls", "http", "hysteria2", "juicity", "mieru", "naive", "shadowsocks", "shadowtls", "socks", "trojan", "tuic", "vless", "vmess",
-}
+// stableTypes 是可下发的稳定协议名单，来自 nodeapi/protocols 的协议描述（节点端的能力矩阵读同一份）；
+// stableSchemas 的每一项必须在名单里、名单里的每个协议必须有 schema（schema_test.go 检查）。
+var stableTypes = protocols.Names()
 
 // stableSchemas 是全部稳定协议的 schema，按 node_type 排序。每项开头必须保持
-// NodeType、Version: 1、Status: "stable" 依次写在同一个字面量里：对齐门按正则读这个文件。
+// NodeType、Version: 1、Status: "stable" 依次写在同一个字面量里（schema_test.go 的名单核对按 Schema 值读，不依赖字面写法）。
 func stableSchemas() []Schema {
 	streamNetworks := []string{"tcp", "ws", "httpupgrade", "grpc", "h2", "xhttp", "xhttp-h3", "mkcp"}
 	// 字段名跟 xboard：传输参数收在 network_settings 里，uTLS 指纹叫 utls。
