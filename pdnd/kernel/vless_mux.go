@@ -154,7 +154,7 @@ func (s *vlessMuxSession) forwardTCP(stream *vlessMuxStream, remoteIPValue strin
 		s.removeStream(stream.sessionID, true)
 		return
 	}
-	meta := route.Meta{Domain: stream.dest.Fqdn, IP: stream.dest.Addr, Port: stream.dest.Port, Network: "tcp", Protocol: "vless-mux"}
+	meta := route.Meta{Domain: stream.dest.Fqdn, IP: stream.dest.Addr, Port: stream.dest.Port, Network: "tcp", Protocol: "vless-mux", UserID: s.user.ID}
 	if reality {
 		meta.Protocol = "vless-reality-mux"
 	}
@@ -191,7 +191,7 @@ func (s *vlessMuxSession) forwardUDP(stream *vlessMuxStream, payload []byte) err
 	if !stream.dest.IsValid() {
 		return fmt.Errorf("vless mux UDP destination missing")
 	}
-	meta := route.Meta{Domain: stream.dest.Fqdn, IP: stream.dest.Addr, Port: stream.dest.Port, Network: "udp", Protocol: "vless-mux"}
+	meta := route.Meta{Domain: stream.dest.Fqdn, IP: stream.dest.Addr, Port: stream.dest.Port, Network: "udp", Protocol: "vless-mux", UserID: s.user.ID}
 	upstream, err := s.adapter.plane.ListenUDP(s.ctx, meta, stream.dest)
 	if err != nil {
 		return err

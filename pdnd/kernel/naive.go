@@ -238,7 +238,7 @@ func (a *naiveAdapter) handleStream(ctx context.Context, conn net.Conn, user cor
 	}
 	defer a.online.leave(user, ip)
 	sourceIP, _ := netip.ParseAddr(ip)
-	meta := route.Meta{Domain: destination.Domain, IP: destination.IP, Port: destination.Port, Network: "tcp", Protocol: "naive", SourceIP: sourceIP}
+	meta := route.Meta{Domain: destination.Domain, IP: destination.IP, Port: destination.Port, Network: "tcp", Protocol: "naive", SourceIP: sourceIP, UserID: user.ID}
 	upstream, err := a.plane.DialTCP(ctx, meta, M.ParseSocksaddrHostPort(destination.Host, destination.Port))
 	if err != nil {
 		return err

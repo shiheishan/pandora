@@ -502,7 +502,7 @@ func (a *trojanAdapter) serveConn(ctx context.Context, conn net.Conn, realitySes
 	if realitySession != nil {
 		protocol = "trojan-reality"
 	}
-	meta := route.Meta{Domain: destination.Domain, IP: destination.IP, Port: destination.Port, Network: "tcp", Protocol: protocol, SourceIP: sourceIP, SourcePort: sourcePort}
+	meta := route.Meta{Domain: destination.Domain, IP: destination.IP, Port: destination.Port, Network: "tcp", Protocol: protocol, SourceIP: sourceIP, SourcePort: sourcePort, UserID: user.ID}
 	upstream, err := a.plane.DialTCP(ctx, meta, M.ParseSocksaddrHostPort(destination.Host, destination.Port))
 	if err != nil {
 		return err

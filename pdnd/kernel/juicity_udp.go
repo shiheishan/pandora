@@ -97,7 +97,7 @@ func (r *juicityUDPRoute) resolve(ctx context.Context) (*net.UDPAddr, error) {
 
 func (a *juicityAdapter) handleUDPStream(ctx context.Context, conn *quic.Conn, stream *quic.Stream, user core.User, ip string, initial juicityAddress) {
 	sourceIP, sourcePort := sourceFromAddr(conn.RemoteAddr())
-	baseMeta := route.Meta{Network: "udp", Protocol: "juicity", SourceIP: sourceIP, SourcePort: sourcePort}
+	baseMeta := route.Meta{Network: "udp", Protocol: "juicity", SourceIP: sourceIP, SourcePort: sourcePort, UserID: user.ID}
 	routes := &juicityUDPRoutes{m: make(map[string]*juicityUDPRoute)}
 	var writeMu sync.Mutex
 	streamCtx, cancel := context.WithCancel(ctx)

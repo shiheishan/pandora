@@ -671,7 +671,7 @@ func (a *vlessAdapter) serveConnSession(ctx context.Context, conn net.Conn, real
 			sourcePort = uint16(parsed)
 		}
 	}
-	meta := route.Meta{Domain: destination.Domain, IP: destination.IP, Port: destination.Port, Network: "tcp", Protocol: "vless", SourceIP: sourceIP, SourcePort: sourcePort}
+	meta := route.Meta{Domain: destination.Domain, IP: destination.IP, Port: destination.Port, Network: "tcp", Protocol: "vless", SourceIP: sourceIP, SourcePort: sourcePort, UserID: user.ID}
 	if realitySession != nil {
 		// Keep the authenticated transport boundary explicit for future policy
 		// hooks; the route contract remains protocol-agnostic.

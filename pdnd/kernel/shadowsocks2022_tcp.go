@@ -73,7 +73,7 @@ func (a *ss2022Adapter) serveConn(ctx context.Context, conn net.Conn) error {
 	}
 	meta := route.Meta{
 		Domain: destination.Domain, IP: destination.IP, Port: destination.Port,
-		Network: "tcp", Protocol: "shadowsocks-2022", SourceIP: sourceIP, SourcePort: sourcePort,
+		Network: "tcp", Protocol: "shadowsocks-2022", SourceIP: sourceIP, SourcePort: sourcePort, UserID: user.ID,
 	}
 	upstream, err := a.plane.DialTCP(ctx, meta, M.ParseSocksaddrHostPort(destination.Host, destination.Port))
 	if err != nil {

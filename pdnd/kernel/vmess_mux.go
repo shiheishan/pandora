@@ -150,7 +150,7 @@ func (s *vmessMuxSession) forwardMuxTCP(stream *vmessMuxStream) {
 		s.removeStream(stream.sessionID, true)
 		return
 	}
-	meta := route.Meta{Domain: stream.dest.Fqdn, IP: stream.dest.Addr, Port: stream.dest.Port, Network: "tcp", Protocol: "vmess-mux"}
+	meta := route.Meta{Domain: stream.dest.Fqdn, IP: stream.dest.Addr, Port: stream.dest.Port, Network: "tcp", Protocol: "vmess-mux", UserID: s.user.ID}
 	upstream, err := s.adapter.plane.DialTCP(s.ctx, meta, stream.dest)
 	if err != nil {
 		_ = s.writeClose(stream.sessionID, true)
@@ -181,7 +181,7 @@ func (s *vmessMuxSession) forwardMuxUDP(stream *vmessMuxStream, dest M.Socksaddr
 	if !dest.IsValid() {
 		return fmt.Errorf("vmess mux UDP destination missing")
 	}
-	meta := route.Meta{Domain: dest.Fqdn, IP: dest.Addr, Port: dest.Port, Network: "udp", Protocol: "vmess-mux"}
+	meta := route.Meta{Domain: dest.Fqdn, IP: dest.Addr, Port: dest.Port, Network: "udp", Protocol: "vmess-mux", UserID: s.user.ID}
 	upstream, err := s.adapter.plane.ListenUDP(s.ctx, meta, dest)
 	if err != nil {
 		return err

@@ -374,7 +374,7 @@ func (a *tuicAdapter) NewConnectionEx(ctx context.Context, conn net.Conn, source
 			return
 		}
 		defer sess.close()
-		meta := route.Meta{Domain: destination.Fqdn, IP: destination.Addr, Port: destination.Port, Network: "tcp", Protocol: "tuic", SourceIP: source.Addr, SourcePort: source.Port}
+		meta := route.Meta{Domain: destination.Fqdn, IP: destination.Addr, Port: destination.Port, Network: "tcp", Protocol: "tuic", SourceIP: source.Addr, SourcePort: source.Port, UserID: user.ID}
 		upstream, err := a.plane.DialTCP(ctx, meta, destination)
 		if err != nil {
 			a.connErr.addr(StageSession, source.UDPAddr(), err)
@@ -415,7 +415,7 @@ func (a *tuicAdapter) NewPacketConnectionEx(ctx context.Context, conn N.PacketCo
 			return
 		}
 		defer a.udpQuota.release(user.ID)
-		meta := route.Meta{Domain: destination.Fqdn, IP: destination.Addr, Port: destination.Port, Network: "udp", Protocol: "tuic", SourceIP: source.Addr, SourcePort: source.Port}
+		meta := route.Meta{Domain: destination.Fqdn, IP: destination.Addr, Port: destination.Port, Network: "udp", Protocol: "tuic", SourceIP: source.Addr, SourcePort: source.Port, UserID: user.ID}
 		upstream, err := a.plane.ListenUDP(ctx, meta, destination)
 		if err != nil {
 			a.connErr.addr(StageSession, source.UDPAddr(), err)

@@ -535,7 +535,7 @@ func (a *vmessAdapter) serveConn(ctx context.Context, conn net.Conn) error {
 			sourcePort = uint16(n)
 		}
 	}
-	meta := route.Meta{Domain: destination.Domain, IP: destination.IP, Port: destination.Port, Network: "tcp", Protocol: "vmess", SourceIP: sourceIP, SourcePort: sourcePort}
+	meta := route.Meta{Domain: destination.Domain, IP: destination.IP, Port: destination.Port, Network: "tcp", Protocol: "vmess", SourceIP: sourceIP, SourcePort: sourcePort, UserID: user.ID}
 	upstream, err := a.plane.DialTCP(ctx, meta, M.ParseSocksaddrHostPort(destination.Host, destination.Port))
 	if err != nil {
 		return err
@@ -555,7 +555,7 @@ func (a *vmessAdapter) serveConn(ctx context.Context, conn net.Conn) error {
 func (a *vmessAdapter) handleUDP(ctx context.Context, conn net.Conn, user core.User, destination vmessDestination, body *vmessBodyReader, security byte) error {
 	ip := remoteIP(conn.RemoteAddr())
 	sourceIP, _ := netip.ParseAddr(ip)
-	meta := route.Meta{Domain: destination.Domain, IP: destination.IP, Port: destination.Port, Network: "udp", Protocol: "vmess", SourceIP: sourceIP}
+	meta := route.Meta{Domain: destination.Domain, IP: destination.IP, Port: destination.Port, Network: "udp", Protocol: "vmess", SourceIP: sourceIP, UserID: user.ID}
 	upstream, err := a.plane.ListenUDP(ctx, meta, M.ParseSocksaddrHostPort(destination.Host, destination.Port))
 	if err != nil {
 		return err

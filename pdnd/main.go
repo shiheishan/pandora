@@ -194,6 +194,9 @@ const defaultConfigPath = "/etc/pandora-native/config.json"
 // defenseConfigPath 是防御层本地配置文件，与 config.json 同目录；空串表示不监视（测试）。
 var defenseConfigPath string
 
+// accessConfigPath 是访问留证本地配置，与 config.json 同目录；空串表示不留证（测试）。
+var accessConfigPath string
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "enroll" {
 		if err := enrollCommand(os.Args[2:], os.Stdin); err != nil {
@@ -284,6 +287,7 @@ func main() {
 	}
 	log := installLogger(cfg.LogLevel, os.Stdout)
 	defenseConfigPath = filepath.Join(filepath.Dir(path), "defense.json")
+	accessConfigPath = filepath.Join(filepath.Dir(path), "access.json")
 	cfg.Runtime.apply(log)
 	if err := run(cfg, log); err != nil {
 		log.Error(err.Error())
@@ -316,6 +320,8 @@ func run(cfg *config, log *slog.Logger) error {
 		return fmt.Errorf("启动内核失败: %w", err)
 	}
 	defer kernel.Close()
+	stopAccess := startAccess(ctx, kernel, cfg, log)
+	defer stopAccess()
 	// 内核层防火墙助手的节点侧：本机配置 kernel_fw.enabled 没打开时每一轮只是一次原子读，什么都不写。
 	go kernel.RunKernelFirewall(ctx, log)
 	if multi {

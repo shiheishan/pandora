@@ -161,6 +161,7 @@ func (h *ssUDPHub) getOrOpenUDPSession(key ssUDPKey, client netip.AddrPort, user
 func (h *ssUDPHub) establishUDPSession(s *ssUDPSession) (net.PacketConn, error) {
 	firstDest := s.firstDest
 	meta := h.udpRouteMeta(firstDest, s.clientAddr())
+	meta.UserID = s.coreUser.ID
 	s.routeTag, s.routeOK = selectUDPRoute(h.udpPlane, meta)
 	s.routedDest = ssUDPTarget(firstDest)
 	upstream, err := h.udpPlane.ListenUDP(s.ctx, meta, s.routedDest)

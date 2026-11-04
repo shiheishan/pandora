@@ -477,7 +477,7 @@ func (a *anyTLSAdapter) NewConnectionEx(ctx context.Context, conn net.Conn, sour
 			}
 			return
 		}
-		meta := route.Meta{Domain: destination.Fqdn, IP: destination.Addr, Port: destination.Port, Network: "tcp", Protocol: "anytls", SourceIP: source.Addr, SourcePort: source.Port}
+		meta := route.Meta{Domain: destination.Fqdn, IP: destination.Addr, Port: destination.Port, Network: "tcp", Protocol: "anytls", SourceIP: source.Addr, SourcePort: source.Port, UserID: user.ID}
 		upstream, err := a.plane.DialTCP(ctx, meta, destination)
 		if err != nil {
 			a.connErr.addr(StageSession, remote, err)
@@ -498,7 +498,7 @@ func (a *anyTLSAdapter) NewConnectionEx(ctx context.Context, conn net.Conn, sour
 // 上（它占着该用户的计数器，与 TCP 的 relay 同一份），按 UDP 负载字节随收随记，
 // 口径与 hysteria2 / TUIC 的 UDP 一致。
 func (a *anyTLSAdapter) handleUOT(ctx context.Context, conn net.Conn, source M.Socksaddr, version2 bool, user core.User, sess *userSession) error {
-	meta := route.Meta{Network: "udp", Protocol: "anytls", SourceIP: source.Addr, SourcePort: source.Port}
+	meta := route.Meta{Network: "udp", Protocol: "anytls", SourceIP: source.Addr, SourcePort: source.Port, UserID: user.ID}
 	remote := source.TCPAddr()
 	routed := newUOTRoutedPacketConn(ctx, a.plane, meta, uotUDPLimits{
 		quota: &a.udpQuota, userID: user.ID,

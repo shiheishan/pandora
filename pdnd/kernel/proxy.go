@@ -190,7 +190,7 @@ func (a *proxyAdapter) serveConn(ctx context.Context, conn net.Conn) error {
 		return a.handleHTTPForward(ctx, conn, user, destination, httpRequest, ip)
 	}
 	sourceIP, _ := netip.ParseAddr(ip)
-	meta := route.Meta{Domain: destination.Domain, IP: destination.IP, Port: destination.Port, Network: "tcp", Protocol: a.protocol, SourceIP: sourceIP}
+	meta := route.Meta{Domain: destination.Domain, IP: destination.IP, Port: destination.Port, Network: "tcp", Protocol: a.protocol, SourceIP: sourceIP, UserID: user.ID}
 	upstream, err := a.plane.DialTCP(ctx, meta, M.ParseSocksaddrHostPort(destination.Host, destination.Port))
 	if err != nil {
 		if a.protocol == "http" {
@@ -435,7 +435,7 @@ func proxyHostPort(raw string, getDefault bool) (string, string, error) {
 
 func (a *proxyAdapter) handleHTTPForward(ctx context.Context, conn net.Conn, user core.User, destination vlessDestination, req *http.Request, ip string) error {
 	sourceIP, _ := netip.ParseAddr(ip)
-	meta := route.Meta{Domain: destination.Domain, IP: destination.IP, Port: destination.Port, Network: "tcp", Protocol: "http", SourceIP: sourceIP}
+	meta := route.Meta{Domain: destination.Domain, IP: destination.IP, Port: destination.Port, Network: "tcp", Protocol: "http", SourceIP: sourceIP, UserID: user.ID}
 	upstream, err := a.plane.DialTCP(ctx, meta, M.ParseSocksaddrHostPort(destination.Host, destination.Port))
 	if err != nil {
 		return err

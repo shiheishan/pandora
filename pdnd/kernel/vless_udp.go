@@ -35,6 +35,7 @@ func (a *vlessAdapter) handleVLESSUDP(ctx context.Context, conn net.Conn, user c
 		Network:  "udp",
 		Protocol: "vless",
 		SourceIP: sourceIP,
+		UserID:   user.ID,
 	}
 	if realitySession != nil {
 		meta.Protocol = "vless-reality"

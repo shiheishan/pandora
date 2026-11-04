@@ -34,6 +34,9 @@ type Meta struct {
 	SourcePort uint16
 	Network    string // tcp / udp
 	Protocol   string // 探测出的应用层协议，可能为空
+	// UserID 是发起这条连接的账号（面板下发的整数用户号）；0 表示账号未知（回落、握手拨号、没有账号的入站）。
+	// 路由规则不读它，只供访问留证（access 包）在数据面入口记账用。
+	UserID int64
 }
 
 // Rule 是一条编译好的规则。
