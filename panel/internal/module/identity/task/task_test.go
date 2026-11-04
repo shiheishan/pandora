@@ -161,3 +161,7 @@ func TestReconcileHandler(t *testing.T) {
 		t.Fatalf("runs=%d", f.reconRuns)
 	}
 }
+
+func (f *retentionFake) PurgeLegacyPasswords(context.Context, time.Time, int) (int, error) {
+	return 0, nil
+}

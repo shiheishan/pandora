@@ -311,3 +311,12 @@ func siteLocation(name string) *time.Location {
 	}
 	return time.UTC
 }
+
+// PathPrefix 取订阅路径前缀（旧版订阅地址兼容入口用：旧链接没有前缀，由入口补上再走同一条拉取）。
+func (s *Service) PathPrefix(ctx context.Context) (string, error) {
+	d, err := s.needDelivery()
+	if err != nil {
+		return "", err
+	}
+	return s.pathPrefix(ctx, d)
+}

@@ -32,6 +32,9 @@ func Classify(path string) Role {
 		return Node
 	case path == "/v1/sub-probe":
 		return Subscription
+	case path == "/api/v1/client/subscribe":
+		// 旧版（Xboard）订阅地址兼容入口
+		return Subscription
 	case isSubscriptionPath(path):
 		return Subscription
 	}

@@ -116,3 +116,6 @@ paths:
 ## 订阅水印（2026-11-03）
 - `render/watermark.go`：Clash 系、Stash、Surge、Surfboard 在第一行之后加一行 `# pdwm-…` 注释（Surge 托管头必须留第一行），sing-box 在 outbounds 里加一个没人引用的 direct、标记当 tag；URI 列表、Loon、Quantumult X、SIP008 不加（要加只能塞假节点，用户看得到）。标记按凭据 id 固定，换链接后变。
 - `service/watermark.go`：`UseWatermark`（可选端口，不进 MissingPorts）、`applyWatermark` 在 `Pull` 渲染之后、记日志之前；`MarkOwners(ctx, text)` 提取文本里的标记并查回凭据（含已吊销的，`Revoked`）。
+
+## 旧版订阅地址兼容（V-77，2026-11-04，迁入 Xboard 用户用）
+- `GET /api/v1/client/subscribe?token=<令牌>`（`handler/legacy.go`，挂在订阅根路由上）：Xboard 的旧订阅链接。迁入的凭据保留原令牌，入口只补上配置的路径前缀（`Service.PathPrefix`）与 `token` 路由参数，之后与 `/:prefix/:token` 完全同一条链（防御中心、限流、拉取、伪装 404）；没有 token 或超过 128 字符回伪装 404。`flag`、`target`、`type` 查询参数照旧当客户端类型。`domainrole.Classify` 把这条路径归为订阅类（订阅域名与官网域名分开时只在订阅域名上有）。用户原来的订阅网关把请求转发到面板的回环地址即可；`render-nginx.sh` 生成的订阅域名块还没放行这条路径（线上面板走共享 nginx 与回环转发，不经它），要用时同批补。迁移结束后连同兼容代码一起删除。

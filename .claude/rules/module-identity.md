@@ -71,3 +71,7 @@ paths:
 - 用户画像 `UserProfile`：每个 IP 读时 `locate` 出归属地与网络类型；近 90 天与别的账号共用（`Accounts > 1`）时按 `clusterRisk` 给 `Risk`（与风控聚类同一条规则），顶层 `Risk` 取最高一档（`higherRisk`）。`users.risk_level` 列从没有代码写，10-21 迁移 00067 删列。
 - 读访问明细、聚类列表、画像**不记** `security.source_ip_viewed`（用户 10-21 定：访问日志 5 秒轮询会把审计刷满；代价是事后查不到谁翻看过用户 IP）。只有溯源总览「显示」明文 IP 记（见上一节 `TraceReveal`）。守卫 `ops_risk_pg_test.go` 断言读画像后计数为 0。
 - 给用户端看的邮箱打码只有 `MaskEmail`（`invite.go`）一套：邀请记录与 commission 的佣金来源（`From`）都经它；已注销账号的占位邮箱（`DeletedEmail`，`reservedEmail` 判）写「已注销的账号」（`DeletedAccountLabel`），用户端不露占位邮箱、也不给别人的短 id（后台另写「已注销 #短id」）。notify 的管理员群组提醒与 report 的流量排行各有自己的后台打码，不给用户看。
+
+## 迁入账号的旧口令（V-77，2026-11-04，迁移 00093，迁移专用、限期）
+- 从 Xboard 迁来的账号口令是 bcrypt，`user_passwords.phc` 仍只收 Argon2id；迁入的 bcrypt 哈希放 `user_legacy_passwords`（只收 `$2a/b/x/y$`）。`Authenticate` 在账号没有 Argon2id 口令、但有旧哈希时走 `authenticateLegacy`（`service/legacy_password.go`）：用 bcrypt 验（口令超过 72 字节照 PHP 截断），验过先判账号状态（停用回 `ErrAccountInactive`、不换哈希），再在同一个并发名额里算 Argon2id、写 `user_passwords`，触发器 `user_passwords_clear_legacy`（INSERT/UPDATE/DELETE 都触发）同时删旧哈希——所以改密、重置、清除口令之后旧口令不再可用。
+- 旧哈希保留 `LegacyPasswordRetentionDays`（90）天，`retention:identity` 清理；超期没登录的账号走找回密码。迁入工具经 `ImportLegacyBcrypt` 写入（账号已有 Argon2id 口令时不要写）。迁移结束、旧哈希清空后，这套兼容代码与表整体删除（不留长期双轨）。

@@ -37,6 +37,7 @@ type Service interface {
 	AdminResetTraffic(ctx context.Context, subID uuid.UUID, note string) (int64, error)
 	AdminSetDeviceLimit(ctx context.Context, subID uuid.UUID, limit *int) error
 	Pull(ctx context.Context, req service.PullRequest) (service.PullResult, error)
+	PathPrefix(ctx context.Context) (string, error)
 	ImportPage(ctx context.Context, req service.ImportRequest) (service.ImportView, error)
 	NoteImportView(ctx context.Context, device string)
 	NoteImportEvent(ctx context.Context, prefix, token, event string)
@@ -180,6 +181,11 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 // 前缀写在每条链接里、不是秘密，所以按来源 IP 与网段限流（限流键 pub_ip、pub_net），挡住拿前缀乱试令牌对库的放大。
 func (h *Handler) RegisterRoot(r gin.IRoutes) {
 	r.GET("/:prefix/:token", h.guardCheck(h.blockDecoy, h.honeypot), h.limit(
+		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_pull_ip", h.pullPerMinPerIP), Key: ratelimit.ByIP},
+		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_pull_net", 8*h.pullPerMinPerIP), Key: ratelimit.ByIPPrefix},
+	), h.subscribe)
+	// 旧版订阅地址兼容：补上前缀后与上面同一条链（legacy.go）
+	r.GET(legacySubscribePath, h.legacyParams, h.guardCheck(h.blockDecoy, h.honeypot), h.limit(
 		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_pull_ip", h.pullPerMinPerIP), Key: ratelimit.ByIP},
 		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_pull_net", 8*h.pullPerMinPerIP), Key: ratelimit.ByIPPrefix},
 	), h.subscribe)

@@ -460,3 +460,35 @@ func TestSubscribeUnlimitedOmitsTotal(t *testing.T) {
 		t.Fatalf("不限量不该有 total: %q", got)
 	}
 }
+
+func (f *deliverySvc) PathPrefix(context.Context) (string, error) { return "a1b2c3d4e5f6", nil }
+
+// 旧版（Xboard）订阅地址：补上配置的前缀后走同一条拉取，查询串里的 flag 照常当客户端类型。
+func TestLegacySubscribePathFillsPrefix(t *testing.T) {
+	f := &deliverySvc{pullRes: service.PullResult{Body: []byte("proxies: []\n"), ContentType: "text/yaml; charset=utf-8"}}
+	w := do(rootEngine(f), http.MethodGet, "/api/v1/client/subscribe?token=0123456789abcdef0123456789abcdef&flag=meta", "")
+	if w.Code != http.StatusOK || w.Body.String() != "proxies: []\n" {
+		t.Fatalf("%d body=%q", w.Code, w.Body.String())
+	}
+	if f.pullReq.Prefix != "a1b2c3d4e5f6" || f.pullReq.Token != "0123456789abcdef0123456789abcdef" || f.pullReq.Target != "meta" {
+		t.Fatalf("拉取请求：%+v", f.pullReq)
+	}
+}
+
+// 没有令牌、令牌超长：回与失败同形的伪装 404，不进拉取。
+func TestLegacySubscribePathRejectsBadToken(t *testing.T) {
+	for _, path := range []string{
+		"/api/v1/client/subscribe",
+		"/api/v1/client/subscribe?token=",
+		"/api/v1/client/subscribe?token=" + strings.Repeat("a", legacyMaxToken+1),
+	} {
+		f := &deliverySvc{}
+		w := do(rootEngine(f), http.MethodGet, path, "")
+		if w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), "Not Found") {
+			t.Fatalf("%s：%d %q", path, w.Code, w.Body.String())
+		}
+		if f.pullReq.Token != "" {
+			t.Fatalf("%s 不该进拉取", path)
+		}
+	}
+}
