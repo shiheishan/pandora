@@ -62,6 +62,6 @@ paths:
 
 ## 自签证书 cert_mode=self（2026-11-03，新建节点的缺省）
 - `cert_mode` 取值 `self` / `acme` / `file`，表单与新建缺省是 `self`（存量节点不动，没有 cert_mode 的旧数据仍按 file）。`certModeOf` 对 self 与 acme 都返回 true（都不要证书路径），带路径报错；self 不能带 DNS 验证三件套（`takeCertChallenge` 只许 acme）。
-- 证书由面板生成，不是节点：`node/service/self_cert.go`（ECDSA P-256、10 年、私钥经 echSealer 封存，表 `node_self_certs`，迁移 00089）。节点保存（建、改协议配置）时 `ensureSelfCert` 在事务里生成，**只在没有证书时生成，节点地址变了不重签**（客户端按指纹钉扎、不看名字，重签会换指纹）。配置文档 `cert_mode=self` + 内联 `cert_pem` / `key_pem`（保留键，协议配置不能顶替）；没有证书的 self 节点文档生成失败，该节点被跳过。
+- 证书由面板生成，不是节点：`node/service/self_cert.go`（ECDSA P-256、10 年、私钥经 echSealer 封存，表 `node_self_certs`，迁移 00095）。节点保存（建、改协议配置）时 `ensureSelfCert` 在事务里生成，**只在没有证书时生成，节点地址变了不重签**（客户端按指纹钉扎、不看名字，重签会换指纹）。配置文档 `cert_mode=self` + 内联 `cert_pem` / `key_pem`（保留键，协议配置不能顶替）；没有证书的 self 节点文档生成失败，该节点被跳过。
 - 订阅：线路 Config 带 `cert_fingerprint`（证书 DER 的 SHA-256 小写 hex，`repo.DeliveryNodes` 标量子查询取），渲染侧 `selfCertPin`：Clash 写 `fingerprint`，同时 `skip-cert-verify: true` 兜底给不能钉扎的客户端；sing-box 只写 `insecure`（`certificate_public_key_sha256` 要 1.13+，老核心见到未知字段整份失败，暂不写）。
 - 节点端（pdnd）需要认识 `self`：旧版 pdnd 把它当 file，会因缺路径起不来入站，所以 self 节点所在服务器须先升级 pdnd。

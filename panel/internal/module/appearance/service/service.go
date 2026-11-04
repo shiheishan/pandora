@@ -65,7 +65,7 @@ const (
 	ActionSlotSave      = "appearance.slot.save"
 )
 
-// 用户端界面（site_themes.skin，与迁移 00090 的 CHECK 一致）。
+// 用户端界面（site_themes.skin，与迁移 00096 的 CHECK 一致）。
 const (
 	SkinClassic = "classic"
 	SkinQiqiyun = "qiqiyun"

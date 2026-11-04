@@ -21,7 +21,9 @@ func useCoverNodes(de *deliveryEnv) {
 		Config: map[string]any{"method": "aes-128-gcm"}, TrafficRate: 1,
 	}}
 	// 198.51.100.20 的伪装域名在表里，但这份订阅的线路里没有它：DoH 不能把它给出去
-	de.nodes.covers = map[string]string{"203.0.113.10": "cdn.example.org", "198.51.100.20": "other.example.org"}
+	de.nodes.covers = map[string]string{"203.0.113.10": "cdn.example.org", "198.51.100.20": "other.example.org",
+		// 同一个伪装域名挂的 IPv6：AAAA 只回它；另一个域名的 IPv6 不在这份订阅线路里，不能出去
+		"2001:db8::10": "cdn.example.org", "2001:db8::20": "other.example.org"}
 }
 
 func TestPullWritesCoverHostAndDoHURL(t *testing.T) {
@@ -76,6 +78,16 @@ func TestResolveDoH(t *testing.T) {
 	}
 	if a := ans[0].Body.(*dnsmessage.AResource); netip.AddrFrom4(a.A) != netip.MustParseAddr("203.0.113.10") {
 		t.Fatalf("地址不对: %v", a.A)
+	}
+
+	out, err = ask("cdn.example.org.", dnsmessage.TypeAAAA, testPrefix, token)
+	if err != nil {
+		t.Fatalf("AAAA 查询: %v", err)
+	}
+	if h, ans := parseReply(t, out); h.RCode != dnsmessage.RCodeSuccess || len(ans) != 1 {
+		t.Fatalf("AAAA: rcode=%v 答案=%d", h.RCode, len(ans))
+	} else if a := ans[0].Body.(*dnsmessage.AAAAResource); netip.AddrFrom16(a.AAAA) != netip.MustParseAddr("2001:db8::10") {
+		t.Fatalf("AAAA 地址不对: %v", a.AAAA)
 	}
 
 	// 表里有、但不在这份订阅线路里的伪装域名：NXDOMAIN，不泄露别的入口地址

@@ -454,7 +454,7 @@ func TestAppearanceRejectsLogoPG(t *testing.T) {
 	}
 }
 
-// 十月后的迁移 00090：内置「七七云」主题带 qiqiyun 界面、不生效；另存为不指定界面时是 classic，编辑保持原界面。
+// 十月后的迁移 00096：内置「七七云」主题带 qiqiyun 界面、不生效；另存为不指定界面时是 classic，编辑保持原界面。
 func TestAppearanceThemeSkin(t *testing.T) {
 	e := newApEnv(t)
 	ctx := e.txCtx()
