@@ -161,3 +161,83 @@
 7. 保留与清理任务（90 天）；名单与阈值改由面板下发。
 8. 后台账号完整时间线、IP 反查、查询审计与重认证。
 9. 总体验收（含面板失联后节点缓冲与重放、重发不重复）。
+
+## 步骤 1 核实结果（2026-11-04，只读；按代码静态阅读，没有跑测试，没有改任何代码）
+
+### 1. 记录点：出站数据面是单一漏斗，但路由元数据里没有账号
+
+- 所有入站适配器的 TCP / UDP 出站都经 `DataPlane`（`kernel/base/base.go`）的 `DialTCP(ctx, route.Meta, 目标)` 与 `ListenUDP(...)`，生产实现是 `routedDataPlane`（`kernel/nativecore.go:84`、`:95`），每个入站一份、知道自己的入站标签。
+- `route.Meta`（`route/rule.go:29`）有：目标域名、目标 IP、目标端口、来源 IP、来源端口、网络（tcp/udp）、`Protocol`（**是入站协议名如 "trojan"，不是嗅探出的应用层协议**）。**没有账号**。
+- 账号在各适配器里已知：每个协议在认证后都调 `online.enter(user, ip)`（`kernel/online_devices.go`，设备键按 IPv4 地址 / IPv6 /64，设备数限制就在这里），随后构造 Meta 调 `plane.DialTCP`；这些调用点里 `user` 和 `ip` 都在作用域。
+- **建议做法**：给 `route.Meta` 加 `UserID int64`，各调用点（见下表，约 25 处）构造 Meta 时填上；记录点放在 `routedDataPlane` 一处，只在转发路径上做一次对桶的累加。这是机械式小改，但会碰到每个协议文件，阶段一单元测试要逐协议覆盖。
+
+### 2. 各协议能拿到什么（调用点来自 `plane.DialTCP / ListenUDP` 的全部出现位置）
+
+| 协议 | TCP 调用点 | UDP 调用点 | 账号 | 备注 |
+|---|---|---|---|---|
+| socks / http 代理 | `proxy.go:194`、`:439` | `proxy_udp.go:116` | 有 | |
+| vless | `vless.go:680`、mux `vless_mux.go:164` | `vless_udp.go:50`、mux `vless_mux.go:195` | 有 | mux 子流各自一条，要各记 |
+| vmess | `vmess.go:539`、mux `vmess_mux.go:154` | `vmess.go:559`、mux `vmess_mux.go:185` | 有 | 同上 |
+| trojan | `trojan.go:506` | `trojan_udp.go:100` | 有 | |
+| shadowsocks / SS2022 | `shadowsocks.go:263`、`shadowsocks2022_tcp.go:78` | SS UDP 会话（`shadowsocks_udp_session.go`，Meta 由 `udpRouteMeta` 构造） | 有 | SS UDP 目标变化时按目标再查路由，每个新目标要各记 |
+| hysteria2 | `hysteria2.go:409` | `hysteria2.go:458` | 有 | |
+| tuic | `tuic.go:378` | `tuic.go:419` | 有 | |
+| anytls | `anytls.go:481` | 经 `uot_bridge.go:119` | 有 | |
+| juicity | `juicity.go:291` | `juicity_udp.go:138` | 有 | |
+| naive | `naive.go:242` | — | 有 | |
+| **mieru** | `mieru.go:96`（`mieruTransport` 只转调，内层不传账号） | `mieru.go:100` | **拿不到** | 缺口：要么改内层传账号，要么阶段一不覆盖 mieru 的账号维度 |
+| shadowtls | `shadowtls.go:169` | — | 不适用 | 这是对伪装站点的握手拨号，**不是用户流量，必须排除**，内层 SS 另按 SS 记 |
+
+### 3. 目标域名：节点没有嗅探
+
+- 域名只来自客户端请求里携带的目标；客户端自己解析后发 IP（常见于部分 TUN 模式）时，节点只有 IP。
+- 全仓没有 SNI / HTTP Host 嗅探（搜索 sniff 无命中，`Meta.Protocol` 只是入站协议名）。
+- **缺口与选项**：(a) 阶段一只记「客户端给的域名，没有就记 IP」，不加嗅探（默认，不改转发行为）；(b) 另加嗅探：读首包的 TLS SNI / HTTP Host，会延迟首包转发、增加每连接开销，要单独性能评估。**需要你决定要不要 (b)。** 这决定了「访问了哪个网站」的覆盖率。
+
+### 4. 字节：现有只有「每账号累计」，没有每连接 / 每桶
+
+- 现有计数（`userSession.relay` → `core.RelayOptions.Up/Down`，`core/relay.go:92`）是每账号一对原子计数，面板拿来算 `TrafficReport`。UDP、mux 子流走 `userSessions.add`。
+- 每桶字节要么在 `RelayOptions` 里多带一对桶计数（热路径每块多两次原子加），要么包装连接计数——**包装必须实现 `TransparentConn`**（`core/relay.go:114`），否则 `core.Relay` 的无缓冲快路径失效，性能会退化。
+- 做法留到阶段一步骤 2 实测后定，两种都过性能闸门比较。
+
+### 5. 客户端指纹：只有扫描器分类，不保存
+
+- `kernel/defense_fp.go` 只在 TLS / REALITY 入站解析 ClientHello，**只把命中已知扫描工具的发成 `scanner_fp` 信号**，不保存指纹；QUIC（hy2、tuic）、SS、vmess 无明文 ClientHello。
+- **结论**：阶段一**不做每桶客户端指纹**（计划原写「拿得到才记」，核实后确认拿不到统一口径），只记入站协议；扫描工具指纹继续走防御事件。
+
+### 6. 六类重要事件：哪些节点现在就能产，哪些该交面板
+
+| 事件 | 节点现状 | 建议 |
+|---|---|---|
+| 1 新来源 IP / 国家变化 | 节点没有账号的历史 IP，也没有 GeoIP 常驻判断 | **交面板**（面板有历史与 GeoIP；节点只带 IP，符合「去重整理交面板」） |
+| 2 超设备数在线 | `online.enter` 超限时已拒绝并返回 `DeviceLimitError`，现成触发点 | 节点直接产事件 |
+| 3 命中风控目标 | 节点没有目标名单；路由规则能把域名 / IP 路到 `block` 出站，敏感端口可在 `Meta.Port` 判断 | 节点产「命中 block 出站」与「敏感端口（25 / 465 / 587 …）」事件；黑名单由面板用现有路由规则下发，不另造名单机制 |
+| 4 扫描类（目标 / 端口基数） | 无，要新写窗口内每账号目标数、端口数统计 | 节点产（与高基数保护共用同一份基数计数） |
+| 5 异常流量（超历史常态） | 节点无历史基线 | **交面板**（节点给桶即可） |
+| 6 探测与握手异常 | 防御层已有 13 个场景（`defense_signal.go`），按来源聚合，已上报 `DefenseReport` | 复用，不重复造；见下一条的隐私不变量 |
+
+### 7. 上报通道与不变量
+
+- 节点 ↔ 面板是 gRPC 双向流（`proto/pandora/node/v1/node.proto`，`SessionRequest.body` 的 oneof）。**`TrafficReport`（`report_id` + 面板 `UNIQUE(server, report_id)` 落库后回 `TrafficAck`、重连后按原 id 重发，`node/report.go`）正是「至少一次 + 幂等」的范式，访问桶上报直接照它做**；`DefenseReport` 则是「发出后不重发，丢了就丢」，不适合证据类数据。
+- 新增 `AccessReport` 消息、`Welcome.features` 加 `access_v1`，旧面板不认就不发（与 `defense_v1` 同样的协商）。
+- **不变量冲突要处理**：`docs/node-defense/DESIGN.md` 的 I9 规定防御上报「不含 UUID、口令、载荷」。访问桶上报要带账号的整数号 `uid`（订阅的整数用户号，不是 UUID，不是口令；节点今天已经在 `OnlineIPs` 里把 `uid` 与来源地址每个周期报给面板）。结论：**新消息独立，不碰 `DefenseReport`，I9 对防御上报继续有效**；DESIGN 里补一句「访问留证（`AccessReport`）不受 I9 约束，它的隐私约束见 `docs/pdnd-access-log.md`」。
+- **多面板**：一个 pdnd 进程可同时服务多个面板（`ScopedCore`，按面板前缀隔离流量与防御窗口，`core/scoped.go`）。留证必须按面板分目录，本机命令行与上报都不得跨面板；每个面板只收自己用户的记录。
+
+### 8. 落盘位置
+
+节点状态目录是 `/var/lib/pandora-native`（systemd `StateDirectory`，`node/cache.go`）。拟放 `access/<面板标识>/YYYY-MM-DD.ndjson.gz`，0600、目录 0700；需要在阶段一步骤 2 前确认单元文件对该目录的写权限与磁盘预算。
+
+### 9. 体积估算（**一个小样本，低置信，仅作量级**）
+
+- 采样：香港节点 `hk-bage`（1 核，32 条已建立连接），读 `/proc/net/snmp` 前后 60 秒：TCP `ActiveOpens` +88、`PassiveOpens` +29，即转发出去的新连接约 **1.5 条/秒**（约 12.7 万条/天）。只读，没有改任何东西。
+- 放大估算（假设每桶去重后约 100–250 个键，**这是假设，不是实测**）：每天约 3–7 万个桶，每桶约 200 字节 → 约 6–14 MB/天，gzip 约 1–3 MB/天，30 天约 30–90 MB。
+- 这个节点很小，高并发节点（每秒几百条新连接）会大两个数量级，所以总量上限与桶数上限要按节点规模配置，且**阶段一步骤 2 要在节点上先跑只计数不落盘的版本，用真实数据定上限**。日本节点没有直连别名，没采样。
+
+### 10. 缺口清单与需要你决定的
+
+1. **要不要加 SNI / Host 嗅探**（第 3 节）：不加则「访问了哪个网站」对客户端发 IP 的连接只有 IP；加则有性能与延迟代价。我的建议：阶段一先不加，实测域名覆盖率后再定。
+2. **新 IP / 异常流量两类交面板**（第 6 节），节点只产 2、3、4、6 四类。
+3. **mieru 阶段一先不覆盖账号维度**（第 2 节），记为已知缺口；要覆盖需改内层。
+4. **客户端指纹阶段一不做**（第 5 节）。
+5. **每桶字节的计数方式**留到实测后定（第 4 节），两种都过闸门。
+6. **用户保留 30 天 / 90 天、仅管理员可查、IP 默认掩码**这几项仍待你对隐私与告知方式的确认。
