@@ -73,8 +73,9 @@ type IPProfile struct {
 	Families []Count
 	Daily    []DayCount
 	Events   []Event
-	Listed   string // allow / deny / 空：订阅范围的名单里有没有这个地址
-	Owner    string // 归属单位（纯真库），没有数据时为空
+	Listed   string      // allow / deny / 空：订阅范围的名单里有没有这个地址
+	Owner    string      // 归属单位（纯真库），没有数据时为空
+	Node     *NodeIPView // 节点侧：防御现状与用过它的账号；没装配或没有记录为 nil
 }
 
 func topCounts(m map[string]int, n int) []Count {
@@ -128,6 +129,7 @@ func (s *Service) IPProfileOf(ctx context.Context, ip string) (IPProfile, error)
 	if s.owner != nil {
 		out.Owner = s.owner.Lookup(addr)
 	}
+	out.Node = s.nodeIPOf(ctx, out.IP)
 	rows, err := s.behavior.FetchByIP(ctx, out.IP, s.clock().Add(-ipProfileDays*24*time.Hour), profileRows)
 	if err != nil {
 		return IPProfile{}, err
@@ -215,6 +217,7 @@ type AccountProfile struct {
 	Families []Count
 	Daily    []PullDay // 长期汇总，最近 90 天
 	Recent   []FetchRow
+	Node     *NodeUsage // 节点侧使用；没装配为 nil
 }
 
 // AccountProfileOf 画一个账号：判定与命中的规则、案件、用过的来源、客户端、每日拉取、最近的拉取。
@@ -297,6 +300,7 @@ func (s *Service) AccountProfileOf(ctx context.Context, userID uuid.UUID) (Accou
 		rows = rows[:profileRecent]
 	}
 	out.Recent = rows
+	out.Node = s.nodeUsageOf(ctx, userID, list)
 	return out, nil
 }
 

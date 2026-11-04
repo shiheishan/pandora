@@ -94,6 +94,7 @@ type ipProfileResponse struct {
 	Events   []eventDTO     `json:"events"`
 	Listed   string         `json:"listed"`
 	Owner    string         `json:"owner"`
+	Node     *nodeIPDTO     `json:"node"`
 }
 
 func counts(in []service.Count) []countDTO {
@@ -127,7 +128,7 @@ func (h *Handler) ipProfile(c *gin.Context) {
 	}
 	out := ipProfileResponse{IP: p.IP, Net: netDTO(p.Net), Pulls: p.Pulls, Failures: p.Failures, First: timePtr(p.First), Last: timePtr(p.Last),
 		Accounts: make([]ipAccountDTO, 0, len(p.Accounts)), Families: counts(p.Families), Daily: make([]dayCountDTO, 0, len(p.Daily)),
-		Events: make([]eventDTO, 0, len(p.Events)), Listed: p.Listed, Owner: p.Owner}
+		Events: make([]eventDTO, 0, len(p.Events)), Listed: p.Listed, Owner: p.Owner, Node: nodeIPToDTO(p.Node)}
 	for _, a := range p.Accounts {
 		out.Accounts = append(out.Accounts, ipAccountDTO(a))
 	}
@@ -164,6 +165,7 @@ type accountProfileResponse struct {
 	Families []countDTO       `json:"families"`
 	Daily    []pullDayDTO     `json:"daily"`
 	Recent   []recentFetchDTO `json:"recent"`
+	Node     *nodeUsageDTO    `json:"node"`
 }
 
 func verdictToDTO(v service.VerdictView) verdictDTO {
@@ -187,7 +189,7 @@ func (h *Handler) accountProfile(c *gin.Context) {
 		return
 	}
 	out := accountProfileResponse{UserID: p.UserID, Email: p.Email, Cases: make([]caseDTO, 0, len(p.Cases)), IPs: make([]accountIPDTO, 0, len(p.IPs)),
-		Families: counts(p.Families), Daily: make([]pullDayDTO, 0, len(p.Daily)), Recent: make([]recentFetchDTO, 0, len(p.Recent))}
+		Families: counts(p.Families), Daily: make([]pullDayDTO, 0, len(p.Daily)), Recent: make([]recentFetchDTO, 0, len(p.Recent)), Node: nodeUsageToDTO(p.Node)}
 	if p.Verdict != nil {
 		v := verdictToDTO(*p.Verdict)
 		out.Verdict = &v

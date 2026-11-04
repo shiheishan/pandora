@@ -56,3 +56,7 @@ paths:
 - 行为判定是定时任务按拉取日志算：11 条规则（`service/behavior_rules.go`，另 5 条需要注册/登录 IP 的没做，原因写在文件头），只标记「关注 / 建议封禁」，不自动封号；复核为误报 30 天内不再算待处理。案件快照 `guard_case_snapshots` 有 SHA-256，追加写（BEFORE UPDATE 触发器 `deny_mutation`）。
 - 猜链接：同一来源 10 分钟内试了 `sub_enum_limit` 个不存在的令牌就命中 `token_enum`（进程内计数，订阅 handler 未认证失败时 `NoteDenied` 上报）。
 - 订阅水印：`guard_settings.sub_watermark`；标记 = `pdwm-` + HMAC(`InfoHMACSubWatermark`, 凭据 id) 的 base32，嵌法见 `module-subscription.md`。订阅 service 经可选端口 `Watermarker`（guard 的 `WatermarkOn`，读快照）决定是否加；查人经 guard 的 `MarkTracer`（`app/adapters.go` 的 `guardMarks` 包订阅的 `MarkOwners`，一条 SQL 取全部凭据再比对，只给后台用）。
+
+## 防御中心：节点侧（V-73，2026-11-04）
+- `guard/service/node_side.go` 的可选端口 `NodeSide`（`UseNodeSide`，app 的 `guard_node.go` 适配 node 的 `UserDefense` / `DeviceHolders` / `AccountUsage` / `RuleFacts` 与 subscription 的 `OwnersBySubscription` / `ByUser`；没装配时画像不带节点侧、节点类规则不跑，不算 MissingPorts）。IP 画像多 `node`（该来源在节点防御层的现状 + 用过它的账号），账号画像多 `node`（每日设备数/节点数/流量、各节点、拉取来源里被节点防御层记过的）；没数据为 null，读失败只记警告。
+- 行为规则多三条「节点」家族（都不是强证据，进不了「建议封禁」）：`node_multi_device`（20 分）、`node_shared_device`（10 分）、`node_scanner_link`（30 分）。作业读不到节点侧事实就整轮放弃重试，避免把已有的节点类命中当过期清掉。

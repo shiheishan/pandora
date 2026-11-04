@@ -218,3 +218,8 @@ paths:
 ## 节点端：只换分流不重建入站（2026-11-03）
 - `pdnd/node/config_apply.go` 的 `applyConfigOnce`：节点已在服务、节点类型没变、新旧配置去掉分流键（`outbounds`、`routes`、`final`）后规范序列化相同（`routingOnlyChange`）→ 只调内核 `SetRouting` 热换分流，不重建入站（在线连接不断、用户表不动、不重装名单）。`Core` 接口新增 `SetRouting`（`ScopedCore` 加前缀转给内核；内核原来就有，整份 `Build` 校验通过才换，被拒时旧分流原样保留）。其余任何键变了（端口、协议参数、证书、限速等）仍整代重建。
 - 分流被拒走原有的坏版本台账（旧配置继续服务、按退避重试，重试不会重建入站）。动机：2026-11-03 实测在后台改一条路由，节点日志出现「入站已就绪」（入站被重建），在线用户会瞬间重连。守卫：`node/config_routing_hot_test.go`。
+
+## 节点侧使用与扫描关联（V-73，迁移 00090，2026-11-04）
+- `node_usage_daily`（日、节点、订阅、设备键 HMAC 摘要；首次/最近在线、刷新次数）给 `node_alive_ips` 补上历史，保留 90 天（`UsageRetentionDays`，`RetentionTables` 末尾；表不是追加写，清理走普通分批 DELETE）。`IngestOnline` 在写完 alive 之后顺带写它，节奏同 `aliveRefresh`（2 分钟内不重写），失败只记警告不挡上报。一天按北京时间（`usageLoc`，和 guard 的每日拉取同口径）。
+- 读接口在 `service/usage.go`，给防御中心用：`DeviceHolders(ip, days)`（现算该来源的设备键摘要去反查订阅，**只有 IP → 订阅这个方向**，摘要不能还原成 IP）、`AccountUsage(subIDs, days)`（每日设备数、节点数、流量〔`node_user_traffic_hourly`，北京时间分天〕，各节点分布）、`RuleFacts`（近 7 天：每订阅「一天 ≥10 个不同设备键」的天数、设备键被 ≥3 个订阅共用、扫描关联）。扫描关联 = 防御小时汇总里近 7 天出现过场景 9/11/12（多端口、内核端口扫描、扫描工具指纹）且 ≥3 条事件的来源，现算摘要去在线历史里找哪些订阅用过；握手失败、认证失败这类场景真用户也会触发，不用来关联账号（`TestAccountUsageAndRuleFactsPG` 钉住，做过变异：把场景 3 加进去会变红）。
+- 设备键就是来源地址（IPv4 按地址、IPv6 按 /64），手机换网会增加，公司出口会被多个账号共用，所以这些信号都只是弱信号，规则分低且不算强证据。

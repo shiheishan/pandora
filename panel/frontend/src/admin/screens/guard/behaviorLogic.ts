@@ -54,3 +54,6 @@ export function guardBadges(a: Attention | undefined): { nav: { count: number; l
   const total = attentionTotal(a)
   return { nav: total > 0 ? { count: total, label: attentionLabel(a) } : null, tabs }
 }
+
+/** 节点防御层的来源画像档位 */
+export const BAND_NAME: Record<string, string> = { low: '低', watch: '观察', elevated: '偏高', high: '高', severe: '严重' }

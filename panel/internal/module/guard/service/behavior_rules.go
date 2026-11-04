@@ -19,7 +19,7 @@ import (
 //   - foreign_paid_no_activity_48h（境外注册付款后无使用）、entry_ip_change_subscription_correlation（面板与订阅换地址）：
 //     需要注册 / 登录时的来源，审计里 IP 只存哈希与密文，规则作业不该批量解封；
 //   - device_tz_country_mismatch（时区与 IP 国家不符）：客户端不上报时区；
-//   - account_multi_device、device_multi_account：面板的设备数由设备策略单独管，没有设备指纹。
+//   - account_multi_device、device_multi_account：没有设备指纹；用节点上的在线来源地址近似，见 node_side.go 的三条「节点」家族规则。
 
 // 判定线与窗口。数值是经验值，规则作业和后台说明都读这里。
 const (
@@ -72,6 +72,9 @@ var RuleDefs = []RuleDef{
 	{RuleMultiNetwork, "多国家或多网络", "来源", 20, false, "近 7 天的来源横跨很多国家或网络", "≥ 3 个国家或 ≥ 6 个 AS"},
 	{RuleDatacenterSource, "机房 / 代理来源", "来源", 15, false, "相当比例的拉取来自机房、云厂商或 Tor 出口", "占比 ≥ 30% 且 ≥ 3 次"},
 	{RulePullWithoutUse, "只拉订阅不用流量", "使用", 20, false, "订阅有效却一直在拉，近 7 天一点流量都没用", "有效订阅、开通 ≥ 3 天、≥ 20 次拉取、流量为 0"},
+	{RuleNodeMultiDevice, "节点多设备在线", "节点", 20, false, "同一个账号在节点上一天里用了很多不同的来源地址（设备键就是来源地址，手机换网也会增加，所以分不高）", "近 7 天内 ≥ 2 天、每天 ≥ 10 个不同来源地址"},
+	{RuleNodeSharedDevice, "节点来源被多个账号共用", "节点", 10, false, "账号在节点上用过的来源地址，同时被其他多个账号使用（可能是共享出口，也可能是同一个人开了多个号）", "同一来源地址 ≥ 3 个账号"},
+	{RuleNodeScannerLink, "节点来源被标过扫描", "节点", 30, false, "账号在节点上用过的来源地址，被节点防御层标过多端口探测、端口扫描或扫描工具指纹", "近 7 天 ≥ 3 条扫描类事件"},
 }
 
 var ruleByCode = func() map[string]RuleDef {

@@ -75,6 +75,7 @@ type Service struct {
 	lim        Limiter
 	class      IPClassifier
 	owner      OwnerLookup
+	node       NodeSide
 	redis      redis.Cmdable
 	alerter    Alerter
 	fetches    FetchSource

@@ -1,0 +1,164 @@
+package app
+
+import (
+	"context"
+	"time"
+
+	"github.com/google/uuid"
+
+	guardsvc "github.com/aegispanel/aegis/internal/module/guard/service"
+	nodesvc "github.com/aegispanel/aegis/internal/module/node/service"
+	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
+)
+
+// guardNode 把 node 的防御与在线使用读接口适配成防御中心要的节点侧端口，订阅换成账号这一步用 subscription 的主人查询。
+type guardNode struct {
+	n *nodesvc.Service
+	s *subsvc.Service
+}
+
+// SourceFacts 取来源地址在节点防御层的现状；没有事件也没有生效规则的地址不返回。
+func (a guardNode) SourceFacts(ctx context.Context, ips []string) ([]guardsvc.NodeSourceFacts, error) {
+	v := a.n.UserDefense(ctx, ips)
+	out := make([]guardsvc.NodeSourceFacts, 0, len(v.Sources))
+	for _, s := range v.Sources {
+		if s.Events == 0 && !s.Blocked {
+			continue
+		}
+		f := guardsvc.NodeSourceFacts{IP: s.Source, Events: s.Events, Blocked: s.Blocked, Level: s.Level}
+		if s.Risk != nil {
+			f.Score = s.Risk.Score
+			f.Band = string(s.Risk.Band)
+		}
+		if s.LastSeen != "" {
+			if t, err := time.Parse(time.RFC3339, s.LastSeen); err == nil {
+				f.LastSeen = &t
+			}
+		}
+		out = append(out, f)
+	}
+	return out, nil
+}
+
+// Holders 反查用过这个来源地址的账号：设备键摘要 → 订阅 → 主人，同一账号的多个订阅合并。
+func (a guardNode) Holders(ctx context.Context, ip string, days int) ([]guardsvc.NodeHolder, error) {
+	hs, err := a.n.DeviceHolders(ctx, ip, days)
+	if err != nil || len(hs) == 0 {
+		return nil, err
+	}
+	subs := make([]uuid.UUID, 0, len(hs))
+	for _, h := range hs {
+		subs = append(subs, h.SubscriptionID)
+	}
+	owners, err := a.s.OwnersBySubscription(ctx, subs)
+	if err != nil {
+		return nil, err
+	}
+	byUser := map[uuid.UUID]*guardsvc.NodeHolder{}
+	var order []uuid.UUID
+	for _, h := range hs {
+		uid, ok := owners[h.SubscriptionID]
+		if !ok {
+			continue
+		}
+		cur := byUser[uid]
+		if cur == nil {
+			cur = &guardsvc.NodeHolder{UserID: uid, First: h.First, Last: h.Last}
+			byUser[uid] = cur
+			order = append(order, uid)
+		}
+		cur.Nodes = max(cur.Nodes, h.Nodes)
+		cur.Days = max(cur.Days, h.Days)
+		cur.Hits += h.Hits
+		if h.First.Before(cur.First) {
+			cur.First = h.First
+		}
+		if h.Last.After(cur.Last) {
+			cur.Last = h.Last
+		}
+	}
+	out := make([]guardsvc.NodeHolder, 0, len(order))
+	for _, uid := range order {
+		out = append(out, *byUser[uid])
+	}
+	return out, nil
+}
+
+// Usage 取账号（所有订阅合起来）近 days 天在节点上的使用。
+func (a guardNode) Usage(ctx context.Context, userID uuid.UUID, days int) (guardsvc.NodeUsage, error) {
+	us, err := a.s.ByUser(ctx, userID)
+	if err != nil {
+		return guardsvc.NodeUsage{}, err
+	}
+	ids := make([]uuid.UUID, 0, len(us.Subscriptions))
+	for _, s := range us.Subscriptions {
+		ids = append(ids, s.ID)
+	}
+	u, err := a.n.AccountUsage(ctx, ids, days)
+	if err != nil {
+		return guardsvc.NodeUsage{}, err
+	}
+	out := guardsvc.NodeUsage{Days: make([]guardsvc.NodeUsageDay, 0, len(u.Days)), Nodes: make([]guardsvc.NodeUsageNode, 0, len(u.Nodes))}
+	for _, d := range u.Days {
+		out.Days = append(out.Days, guardsvc.NodeUsageDay{Day: d.Day.Format("2006-01-02"), Devices: d.Devices, Nodes: d.Nodes, Bytes: d.Bytes})
+	}
+	for _, n := range u.Nodes {
+		out.Nodes = append(out.Nodes, guardsvc.NodeUsageNode(n))
+	}
+	return out, nil
+}
+
+// RuleFacts 把按订阅算的节点侧事实换成按账号，同一账号多个订阅取最大值。
+func (a guardNode) RuleFacts(ctx context.Context) (map[uuid.UUID]guardsvc.NodeRuleFact, error) {
+	f, err := a.n.RuleFacts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[uuid.UUID]struct{}{}
+	for id := range f.DeviceDays {
+		seen[id] = struct{}{}
+	}
+	for id := range f.SharedWith {
+		seen[id] = struct{}{}
+	}
+	for id := range f.Scanner {
+		seen[id] = struct{}{}
+	}
+	out := map[uuid.UUID]guardsvc.NodeRuleFact{}
+	if len(seen) == 0 {
+		return out, nil
+	}
+	subs := make([]uuid.UUID, 0, len(seen))
+	for id := range seen {
+		subs = append(subs, id)
+	}
+	owners := map[uuid.UUID]uuid.UUID{}
+	for i := 0; i < len(subs); i += ownersBatch { // OwnersBySubscription 每批不超过 5000
+		end := min(i+ownersBatch, len(subs))
+		part, err := a.s.OwnersBySubscription(ctx, subs[i:end])
+		if err != nil {
+			return nil, err
+		}
+		for k, v := range part {
+			owners[k] = v
+		}
+	}
+	for _, sub := range subs {
+		uid, ok := owners[sub]
+		if !ok {
+			continue
+		}
+		cur := out[uid]
+		cur.DeviceDays = max(cur.DeviceDays, f.DeviceDays[sub])
+		cur.MaxDevices = max(cur.MaxDevices, f.MaxDevices[sub])
+		cur.SharedWith = max(cur.SharedWith, f.SharedWith[sub])
+		if sc, ok := f.Scanner[sub]; ok && sc.Events > cur.ScannerEvents {
+			cur.ScannerEvents = sc.Events
+			cur.ScannerScenarios = sc.Scenarios
+		}
+		out[uid] = cur
+	}
+	return out, nil
+}
+
+const ownersBatch = 5000

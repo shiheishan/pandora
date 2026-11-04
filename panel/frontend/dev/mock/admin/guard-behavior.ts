@@ -252,6 +252,12 @@ export const guardBehavior: MockModule = {
         events: [],
         listed: '',
         owner: ip.startsWith('198.51.100') ? '示例省示例市 示例大学计算中心' : '',
+        node: ip.startsWith('198.51.100')
+          ? {
+              defense: { ip, events: 6, last_seen: iso(7_200_000), blocked: false, level: 0, band: 'watch', score: 35 },
+              holders: users.slice(0, 2).map((u) => ({ user_id: u.id, email: u.email, nodes: 2, days: 3, hits: 41, first: iso(3 * DAY), last: iso(3_600_000) })),
+            }
+          : null,
       })
     },
     'GET /v1/guard/profile/account/:user_id': (ctx) => {
@@ -266,6 +272,14 @@ export const guardBehavior: MockModule = {
         families: [{ name: 'clash', n: 30 }],
         daily: [{ day: '2026-11-02', pulls: 30, failures: 0, ips: 6 }],
         recent: [],
+        node: {
+          days: [
+            { day: '2026-11-02', devices: 3, nodes: 2, bytes: 5_368_709_120 },
+            { day: '2026-11-03', devices: 11, nodes: 3, bytes: 12_884_901_888 },
+          ],
+          nodes: [{ node_id: '00000000-0000-4000-8000-0000000000a1', name: '日本 东京 01', devices: 11, days: 2, last: iso(3_600_000), bytes: 18_253_611_008 }],
+          flagged: [{ ip: '203.0.113.45', events: 6, last_seen: iso(7_200_000), blocked: true, level: 4, band: 'severe', score: 85 }],
+        },
       })
     },
     'POST /v1/guard/trace-mark': async (ctx) => {

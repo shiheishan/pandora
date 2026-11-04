@@ -92,6 +92,15 @@ export const simulateResponse = z.object({
 
 export const searchResponse = z.object({ hits: z.array(z.object({ kind: z.string(), key: z.string(), label: z.string() })) })
 
+const nodeSourceSchema = z.object({
+  ip: z.string(),
+  events: z.number().int(),
+  last_seen: z.string().nullable(),
+  blocked: z.boolean(),
+  level: z.number().int(),
+  band: z.string(),
+  score: z.number().int(),
+})
 const netSchema = z.object({ kind: z.string(), confidence: z.string(), asn: z.number(), as_name: z.string(), country: z.string(), domestic: z.boolean() })
 const countSchema = z.object({ name: z.string(), n: z.number().int() })
 const dayCountSchema = z.object({ day: z.string(), n: z.number().int() })
@@ -120,6 +129,12 @@ export const ipProfileResponse = z.object({
   events: z.array(profileEventSchema),
   listed: z.string(),
   owner: z.string(),
+  node: z
+    .object({
+      defense: nodeSourceSchema.nullable(),
+      holders: z.array(z.object({ user_id: z.string(), email: z.string(), nodes: z.number().int(), days: z.number().int(), hits: z.number().int(), first: z.string(), last: z.string() })),
+    })
+    .nullable(),
 })
 export type IPProfile = z.output<typeof ipProfileResponse>
 
@@ -132,6 +147,13 @@ export const accountProfileResponse = z.object({
   families: z.array(countSchema),
   daily: z.array(pullDaySchema),
   recent: z.array(z.object({ at: z.string(), ip: z.string(), user_agent: z.string(), family: z.string(), result: z.string() })),
+  node: z
+    .object({
+      days: z.array(z.object({ day: z.string(), devices: z.number().int(), nodes: z.number().int(), bytes: z.number() })),
+      nodes: z.array(z.object({ node_id: z.string(), name: z.string(), devices: z.number().int(), days: z.number().int(), last: z.string(), bytes: z.number() })),
+      flagged: z.array(nodeSourceSchema),
+    })
+    .nullable(),
 })
 export type AccountProfile = z.output<typeof accountProfileResponse>
 

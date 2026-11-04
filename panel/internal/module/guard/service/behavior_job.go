@@ -89,14 +89,20 @@ func (s *Service) RunBehavior(ctx context.Context) error {
 		shared[ip] = len(m)
 	}
 
+	// 节点侧事实读不到就整轮放弃（下一轮重试）：带着缺失的节点数据去重算，会把已有的节点类命中当成过期清掉
+	var nodeFacts map[uuid.UUID]NodeRuleFact
+	if s.node != nil {
+		if nodeFacts, err = s.node.RuleFacts(ctx); err != nil {
+			return err
+		}
+	}
+
 	evaluated := make([]uuid.UUID, 0, len(byUser))
 	var hitRows []model.RuleHit
 	var verdicts []model.Verdict
-	for id, a := range byUser {
-		evaluated = append(evaluated, id)
-		hits := evalAccount(*a, shared, now)
+	record := func(id uuid.UUID, hits []Hit) {
 		if len(hits) == 0 {
-			continue
+			return
 		}
 		for _, h := range hits {
 			ev, _ := json.Marshal(h.Evidence)
@@ -105,6 +111,18 @@ func (s *Service) RunBehavior(ctx context.Context) error {
 		if j := judge(hits); j.Verdict != "" {
 			verdicts = append(verdicts, model.Verdict{UserID: id, Verdict: j.Verdict, Score: j.Score, Rules: j.Rules, Strong: j.Strong, UpdatedAt: now})
 		}
+	}
+	for id, a := range byUser {
+		evaluated = append(evaluated, id)
+		record(id, append(evalAccount(*a, shared, now), evalNode(nodeFacts[id])...))
+	}
+	// 只有节点侧事实、近 7 天没拉过订阅的账号
+	for id, f := range nodeFacts {
+		if _, ok := byUser[id]; ok {
+			continue
+		}
+		evaluated = append(evaluated, id)
+		record(id, evalNode(f))
 	}
 	if err := s.repo.ReplaceRuleHits(ctx, evaluated, hitRows, verdicts); err != nil {
 		return err

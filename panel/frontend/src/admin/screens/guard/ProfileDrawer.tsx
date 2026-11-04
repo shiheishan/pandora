@@ -8,6 +8,7 @@ import { KvList, KvRow } from '../../kit'
 import { caseSchema, type AccountProfile, type IPProfile } from './behaviorSchemas'
 import { useAccountProfile, useIPProfile } from './behaviorQueries'
 import { CASE_STATUS, evidenceText, NET_KIND, VERDICT_NAME } from './behaviorLogic'
+import { NodeIPCard, NodeUsageCards } from './NodeSideCards'
 import { reasonLabel } from './logic'
 import { useFailure, useInvalidateGuard } from './queries'
 import css from './guard.module.css'
@@ -69,6 +70,7 @@ function IPBody({ p, onOpen }: { p: IPProfile; onOpen: (t: ProfileTarget) => voi
       <Card title="客户端" flush>
         <p className={css.reasonRow}>{p.families.length ? p.families.map((f) => `${f.name} ${f.n}`).join(' · ') : '没有记录'}</p>
       </Card>
+      {p.node && <NodeIPCard node={p.node} onOpen={onOpen} />}
       <EventList events={p.events} />
     </div>
   )
@@ -160,6 +162,7 @@ function AccountBody({ p, onOpen }: { p: AccountProfile; onOpen: (t: ProfileTarg
           ]}
         />
       </Card>
+      {p.node && <NodeUsageCards node={p.node} onOpen={onOpen} />}
       <Card title="每日拉取" subtitle="最近 31 天" flush>
         <Table<AccountProfile['daily'][number]>
           label="每日拉取"

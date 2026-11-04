@@ -231,6 +231,7 @@ func buildServices(r *runtime) (*services, error) {
 	guardSvc.UseBehavior(guardFetches{s: subSvc}, identitySvc, guardAccounts{id: identitySvc})
 	// 订阅水印：开关在防御设置里，订阅拉取读开关；溯源按标记查回凭据
 	guardSvc.UseMarkTracer(guardMarks{s: subSvc})
+	guardSvc.UseNodeSide(guardNode{n: nodeSvc, s: subSvc})
 	subSvc.UseWatermark(guardSvc)
 	guardSvc.UseTx(txm)
 	// 内容页：发版经 catalog 校验限定套餐、门户经 subscription 取生效套餐、后台经 identity 显示作者
