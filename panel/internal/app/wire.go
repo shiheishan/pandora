@@ -377,7 +377,7 @@ func buildServices(r *runtime) (*services, error) {
 	reportSvc := reportsvc.New(reportrepo.New(r.db), txm, auditSvc, reportsvc.Deps{
 		Settings: settingsSvc, Users: identitySvc, Subscriptions: subSvc, Nodes: nodeSvc, Ledger: ledgerSvc,
 		Orders: orderSvc, Payments: paymentSvc, Plans: catalogSvc, Commissions: commissionSvc, Giftcards: giftcardSvc, Tickets: supportSvc,
-		Notices: notifySvc, Activity: auditSvc, Redis: reportRedis{c: r.redis},
+		Notices: notifySvc, Activity: auditSvc, Redis: reportRedis{c: r.redis}, Domains: reportDomains{st: settingsSvc, sub: subSvc},
 	}, reportsvc.Options{BackupDir: cfg.Backup.Dir})
 	reportSvc.UseCache(r.redis)
 

@@ -109,3 +109,10 @@ SELECT f.fetched_at AS at, f.ip_enc, f.ua_enc, f.ua_family, f.result, c.user_id
  LIMIT ?`, userID, since, limit).Scan(&rows).Error
 	return rows, mapErr(err)
 }
+
+// LatestFetchAt 取订阅拉取日志里最近一条的时间；日志是空的返回 nil。
+func (r *Repo) LatestFetchAt(ctx context.Context) (*time.Time, error) {
+	var at *time.Time
+	err := r.d.Conn(ctx).Raw(`SELECT max(fetched_at) FROM subscription_fetch_log`).Scan(&at).Error
+	return at, err
+}
