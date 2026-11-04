@@ -7,8 +7,8 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useMemo, useState } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, Checkbox, Input, QueryView, Select, Switch, useToast } from '../../../ui'
-import { RadioCards, SaveBar, SectionTitle, SettingRow, TagInput } from '../../kit'
+import { Card, Checkbox, Input, QueryView, Select, Switch, useToast } from '../../../ui'
+import { RadioCards, SaveBar, SectionTitle, SettingRow, TagInput, useAutoSave } from '../../kit'
 import { useFailure } from '../../actions'
 import { UK, usePlanOptions, useSignupSettings } from './api'
 import styles from './Signup.module.css'
@@ -64,19 +64,36 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
   const fail = useFailure()
   const client = useQueryClient()
   const plans = usePlanOptions()
-  const [draft, setDraft] = useState<SignupForm | null>(null)
-  const [errors, setErrors] = useState<Record<string, string>>({})
+  // 人机验证带密钥，要重新认证：保留草稿 + 保存条；其余项改完即存
+  const [cap, setCap] = useState<Partial<SignupForm> | null>(null)
+  const [capErrors, setCapErrors] = useState<Record<string, string>>({})
   const [lastProvider, setLastProvider] = useState<CaptchaChoice>(() =>
-    saved.captcha_provider === 'recaptcha_v2' || saved.captcha_provider === 'recaptcha_v3' || saved.captcha_provider === 'turnstile'
+    saved.captcha_provider === 'recaptcha_v3' || saved.captcha_provider === 'recaptcha_v2' || saved.captcha_provider === 'turnstile'
       ? saved.captcha_provider
       : 'turnstile',
   )
   const inviteNeverId = useId()
   const mailLinkId = useId()
   const baseline = signupFormFrom(saved)
-  const form = draft ?? baseline
-  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(baseline)
-  const edit = (patch: Partial<SignupForm>) => setDraft({ ...form, ...patch })
+  const refresh = () => client.invalidateQueries({ queryKey: [...UK, 'signup-settings'] })
+
+  const auto = useAutoSave({
+    saved: () => baseline,
+    build: (f: SignupForm) => {
+      const r = signupBody(f, saved)
+      if ('errors' in r) return r
+      return Object.keys(r.body).length > 0 ? r : null
+    },
+    send: async (body: Record<string, unknown>) => {
+      await api.post('v1/settings/signup', signupSettingsSchema, { body })
+      await refresh()
+    },
+    fail,
+  })
+  const form = { ...auto.form, ...cap }
+  const errors = { ...auto.errors, ...capErrors }
+  const dirty = cap !== null && JSON.stringify({ ...baseline, ...cap }) !== JSON.stringify(baseline)
+  const edit = (patch: Partial<SignupForm>) => setCap({ ...cap, ...patch })
 
   const planOptions = useMemo(
     () => (plans.data ?? []).filter((p) => p.status !== 'archived').map((p) => ({ value: p.id, label: p.name })),
@@ -86,16 +103,16 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
   const save = useMutation({
     mutationFn: (body: Record<string, unknown>) => api.post('v1/settings/signup', signupSettingsSchema, { body }),
     onSuccess: () => {
-      toast(section === 'security' ? '注册防护设置已保存' : '注册试用与邀请设置已保存')
-      void client.invalidateQueries({ queryKey: [...UK, 'signup-settings'] }).then(() => setDraft(null))
+      toast('注册防护设置已保存')
+      void refresh().then(() => setCap(null))
     },
-    onError: (e) => fail(e, (f) => setErrors(f)),
+    onError: (e) => fail(e, (f) => setCapErrors(f)),
   })
 
   const submit = () => {
-    const r = signupBody(form, saved)
-    if ('errors' in r) return setErrors(r.errors)
-    setErrors({})
+    const r = signupBody({ ...baseline, ...cap }, saved)
+    if ('errors' in r) return setCapErrors(r.errors)
+    setCapErrors({})
     save.mutate(r.body)
   }
 
@@ -203,20 +220,18 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
             icon={Mail01Icon}
             title="邮箱后缀白名单"
             description="只允许这些后缀的邮箱注册；关闭时不限"
-            checked={form.email_suffix_whitelist_enabled}
-            disabled={disabled}
-            onChange={(on) => edit({ email_suffix_whitelist_enabled: on })}
+            {...auto.row('email_suffix_whitelist_enabled')}
           >
             <TagInput
               label="邮箱后缀"
-              values={form.email_suffixes}
+              values={auto.form.email_suffixes}
               max={EMAIL_SUFFIX_MAX}
               placeholder="输入后缀，回车添加"
               normalize={normalizeEmailSuffix}
               validate={isEmailSuffix}
               hint="粘贴多个时用逗号或换行分隔"
-              disabled={disabled || !form.email_suffix_whitelist_enabled}
-              onChange={(next) => edit({ email_suffixes: next })}
+              disabled={auto.isBusy('email_suffixes') || !auto.form.email_suffix_whitelist_enabled}
+              onChange={(next) => void auto.commit(['email_suffixes'], { email_suffixes: next })}
             />
             {errors.email_suffixes && (
               <p className={styles.alert} role="alert">
@@ -228,17 +243,13 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
             icon={MailRemove01Icon}
             title="禁止 Gmail 别名"
             description="拦掉 gmail.com、googlemail.com 里带「.」或「+」的地址，例如 k.liu+1@gmail.com"
-            checked={form.gmail_alias_block}
-            disabled={disabled}
-            onChange={(on) => edit({ gmail_alias_block: on })}
+            {...auto.row('gmail_alias_block')}
           />
           <SettingRow
             icon={Globe02Icon}
             title="注册 IP 限额"
             description="同一个 IP 短时间内注册太多次就拒绝"
-            checked={form.ip_limit_enabled}
-            disabled={disabled}
-            onChange={(on) => edit({ ip_limit_enabled: on })}
+            {...auto.row('ip_limit_enabled')}
           >
             <div className={styles.sent}>
               同一 IP 每
@@ -246,22 +257,18 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
                 aria-label="分钟"
                 mono
                 inputMode="numeric"
-                value={form.ip_limit_window_minutes}
-                error={errors.ip_limit_window_minutes}
                 className={styles.inputMinutes}
-                disabled={disabled || !form.ip_limit_enabled}
-                onChange={(e) => edit({ ip_limit_window_minutes: e.target.value })}
+                {...auto.text('ip_limit_window_minutes')}
+                disabled={auto.isBusy('ip_limit_window_minutes') || !auto.form.ip_limit_enabled}
               />
               分钟内最多注册
               <Input
                 aria-label="次数"
                 mono
                 inputMode="numeric"
-                value={form.ip_limit_count}
-                error={errors.ip_limit_count}
                 className={styles.inputCount}
-                disabled={disabled || !form.ip_limit_enabled}
-                onChange={(e) => edit({ ip_limit_count: e.target.value })}
+                {...auto.text('ip_limit_count')}
+                disabled={auto.isBusy('ip_limit_count') || !auto.form.ip_limit_enabled}
               />
               次
             </div>
@@ -272,11 +279,11 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
         <SaveBar
           dirty={dirty}
           busy={save.isPending}
-          hint="保存时要再验证一次身份"
+          hint="人机验证含密钥，保存时要再验证一次身份；下面的注册限制改完即存"
           onSave={submit}
           onReset={() => {
-            setDraft(null)
-            setErrors({})
+            setCap(null)
+            setCapErrors({})
           }}
         />
       </div>
@@ -290,20 +297,14 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
           <Select
             label="试用套餐"
             emptyOption="不试用"
-            value={form.trial_plan_id}
             options={planOptions}
-            error={errors.trial_plan_id}
-            disabled={disabled}
-            onChange={(e) => edit({ trial_plan_id: e.target.value })}
+            {...auto.pick('trial_plan_id')}
           />
           <Input
             label="试用时长（小时）"
             mono
             inputMode="numeric"
-            value={form.trial_hours}
-            error={errors.trial_hours}
-            disabled={disabled}
-            onChange={(e) => edit({ trial_hours: e.target.value })}
+            {...auto.text('trial_hours')}
           />
         </div>
         <p className={styles.hint}>0 表示关闭；每人只发一次，不建订单</p>
@@ -311,26 +312,14 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
 
       <Card
         title="邀请与登录"
-        footer={
-          <div className={styles.growthFooter}>
-            {dirty && <span className={styles.footerHint}>有未保存的改动</span>}
-            <span className={styles.footerSpacer} />
-            <Button size="sm" variant="primary" disabled={!dirty} busy={save.isPending} onClick={submit}>
-              保存
-            </Button>
-          </div>
-        }
       >
         <div className={styles.growthBody}>
           <Input
             label="每人最多同时持有的邀请码"
             mono
             inputMode="numeric"
-            value={form.invite_max_codes}
-            error={errors.invite_max_codes}
             className={styles.inputInviteMax}
-            disabled={disabled}
-            onChange={(e) => edit({ invite_max_codes: e.target.value })}
+            {...auto.text('invite_max_codes')}
           />
           <div className={styles.swr}>
             <div className={styles.swrText}>
@@ -338,10 +327,8 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
               <span className={styles.swrDesc}>关闭后每个个人邀请码只能邀请 1 人，有人用它注册后就失效，用户可以再生成新的；用户端邀请页会写明这一点。后台发的码不受影响</span>
             </div>
             <Switch
-              checked={form.invite_never_expire}
-              disabled={disabled}
               aria-labelledby={inviteNeverId}
-              onChange={(e) => edit({ invite_never_expire: e.target.checked })}
+              {...auto.toggle('invite_never_expire')}
             />
           </div>
           <div className={styles.swr}>
@@ -350,10 +337,9 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
               <span className={styles.swrDesc}>{mailLinkDesc}</span>
             </div>
             <Switch
-              checked={form.mail_link_login}
-              disabled={disabled || mailLinkDisabled}
               aria-labelledby={mailLinkId}
-              onChange={(e) => edit({ mail_link_login: e.target.checked })}
+              {...auto.toggle('mail_link_login')}
+              disabled={auto.isBusy('mail_link_login') || mailLinkDisabled}
             />
           </div>
           {errors.mail_link_login && (

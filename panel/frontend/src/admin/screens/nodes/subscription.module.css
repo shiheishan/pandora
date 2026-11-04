@@ -1,4 +1,4 @@
-/* 订阅下发页共用样式。附加设置卡（SubscriptionTab.tsx）用 stack / extrasActions / extrasField / faint；
+/* 订阅下发页共用样式。附加设置卡（SubscriptionTab.tsx）用 stack / extrasField / faint；
    订阅模板表（SubscriptionTemplates.tsx）用 clients / cell2。 */
 
 .stack {
@@ -19,14 +19,6 @@
   border-top: 1px solid var(--border);
 }
 
-.extrasActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-8);
-  width: 100%;
-}
 
 /* 模板表客户端列：名称 + （fallback 行的）「默认」标签 */
 .clients {

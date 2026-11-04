@@ -54,3 +54,6 @@ paths:
   - `Button` 的 `variant="danger"` 在后台是红字红框；图标按钮用 `IconButton({ label, icon, size?: 'md'|'sm'|'xs' })`（`label` 同时是 aria-label 与 title）
   - `Switch` 另有 `tone="danger"`（打开是红色，危险开关用）；`Checkbox`、`Tabs`、`Segmented`、`Tag`、`StatStrip` 的外观已按样稿，页面不要再覆盖它们的颜色与尺寸
 - 金额只有人民币：`formatMoney(minor)` 只收一个参数；带币种的两参写法是过渡用的 `@deprecated` 重载，改到哪个模块就去掉哪里的第二个参数，全部改完删重载。
+
+- 简单设置「改完即存」（2026-11-04，用户定）：后台设置页的普通项不再要「保存」按钮——文本框失焦或按 Enter 存、Esc 还原，开关与下拉选中即存。用 kit 的 `useAutoSave({ saved, build, send, fail })`（核心是框架无关的 `kit/autosave.ts` 的 `AutoSaver`，配单测）：`build(候选表单, 已保存表单)` 复用页面原有的请求体构造函数，只提交真正改了的键，本地校验不过只在字段下标错、不发请求，没改动返回 null；`text(key, errorKey?)` / `toggle(key)`（ui 的 Switch）/ `row(key)`（kit 的 SettingRow）/ `pick(key)`（Select）/ `commit(keys, patch)`（RadioCards、TagInput 这类自己调）给出控件属性。请求串行排队，保存中的那个控件禁用并在标签行右侧显示「保存中…」「已保存」（`ui/Field` 的 `status`，Input / TextArea / Select 都能传），成功不弹 Toast；失败：422 带 fields 的文本保留输入并标错，其余（含开关）回滚显示值并 Toast。`send` 要等缓存刷新完再返回（`await invalidate()`）。
+  - 仍保留保存按钮（或确认流程）的：域名类（站点主域名、支付回调前缀）、密钥与口令（人机验证密钥、SMTP、Telegram 令牌）、涉钱（购买限制、支付渠道）、全网节点防御开关（要写原因、有确认框）、整组列表（首页常见问题、客户端下载、订阅域名与模板）。新做的设置项按这条分：普通项用 `useAutoSave`，敏感项留按钮。

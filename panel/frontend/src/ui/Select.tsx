@@ -52,6 +52,7 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
   {
     label,
     hint,
+    status,
     error,
     options,
     value: controlledValue,
@@ -315,6 +316,7 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
       label={label}
       hint={hint}
       error={error}
+      status={status}
       controlId={controlId}
       messageId={messageId}
       className={fieldClassName}
