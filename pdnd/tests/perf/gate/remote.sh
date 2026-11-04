@@ -320,6 +320,10 @@ cmd_pdnd_config() {
   mkdir -m 700 -p "$RUN/pdnd"
   printf '%s\n' "{\"log_level\":\"warn\",\"cache_dir\":\"$RUN/pdnd/state\",\"panel\":{\"address\":\"$panel\",\"identity_dir\":\"$RUN/pdnd/identity\"},\"runtime\":{\"allow_private_destinations\":true}}" >"$RUN/pdnd/config.json"
   chmod 600 "$RUN/pdnd/config.json"
+  # 测访问留证开销：测试机上有标记文件 $R/access-on 时同目录写 access.json 打开留证（缺省关闭）
+  if [[ -e "$R/access-on" ]]; then
+    printf '%s\n' "{\"enabled\":true,\"dir\":\"$RUN/pdnd/access\"}" >"$RUN/pdnd/access.json"
+  fi
 }
 
 cmd_enroll() {
