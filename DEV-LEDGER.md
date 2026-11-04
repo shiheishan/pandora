@@ -925,3 +925,6 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 用户定四个域名（官网、订阅、通信、支付），都在同一个新根域名下，具体域名只记在本机 `ops-local/domains/plan.md`，不入库。站点名已改成「七七云」。
 - 通信域名走现有机制（`domain.node` + nginx 的 `PANDORA_NODE_DOMAINS`）。支付域名要新做：回调地址前缀已有设置（`payment.notify_base_url`），再加一个「支付」域名角色，只放行 `/v1/webhooks/payments/…`，官网域名上这些路径回 404，规则同三类域名分工。DNS（Cloudflare）、证书、nginx 要同批做。
 - 用户新要求：后台改参数要即时生效，输入框离开焦点时保存。范围待定（全部设置页，还是先从站点设置开始），涉及要重新认证的设置怎么处理也待定。
+
+## 2026-11-04 并回 main
+- `claude/exciting-herschel-a19fa8`（V-61～V-71、七七云主题等，已合入 main 与 DoH 双栈分支，迁移 94～97）已快进并回本地 `main`（`cb1d2905` 起），**未推送、未部署**；线上仍是 DoH 双栈那一版（迁移 94）。上线前要跑迁移 95、96、97，且 V-71 闸门（建连 p99）、V-63 批 1–3 的结论还没过。七七云 Windows 客户端是独立项目，不并入 Pandora（用户 11-04 定）。主目录工作区里有别的会话未提交的 `domain_roles.go`、`domainrole.go` 改动，我没碰。
