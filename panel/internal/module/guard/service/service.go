@@ -25,6 +25,7 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/ipintel"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
+	"github.com/aegispanel/aegis/internal/pkg/tx"
 )
 
 // auditWriter 是 audit service 的写入面。
@@ -69,16 +70,35 @@ type counterKey struct {
 
 // Service 是 guard 模块对外的业务入口。
 type Service struct {
-	repo       *repo.Repo
-	audit      auditWriter
-	lim        Limiter
-	class      IPClassifier
+	repo  *repo.Repo
+	audit auditWriter
+	lim   Limiter
+	class IPClassifier
+	owner OwnerLookup
+	node  NodeSide
+	paid  PaidSource
+
+	// 探测路径缓冲（probe.go）：没匹配路由的请求按净化后的路径和客户端类别累加，flush 时落库
+	pmu      sync.Mutex
+	probes   map[probeKey]*probeAgg
+	pdropped int
+
+	// 账号登录与注册来源缓冲（login_source.go）
+	lmu        sync.Mutex
+	lsrc       map[loginKey]*loginAgg
+	ldropped   int
 	redis      redis.Cmdable
 	alerter    Alerter
 	fetches    FetchSource
 	leaks      chan leakEvent
 	challenger Challenger
 	avail      availMemo
+	behavior   BehaviorSource
+	enum       *enumTracker
+	dir        UserDirectory
+	actions    AccountActions
+	marks      MarkTracer
+	tx         *tx.Manager
 
 	snap   atomic.Pointer[snapshot]
 	events chan model.Event
@@ -96,13 +116,21 @@ type Service struct {
 
 // New 构造 guard service；lim 为 nil 时不做按来源 IP 的额外限流。
 func New(r *repo.Repo, audit *auditsvc.Service, lim Limiter) *Service {
-	s := &Service{repo: r, audit: audit, lim: lim, events: make(chan model.Event, eventQueueSize), counters: map[counterKey]int64{}, hits: map[int64]int64{}, memo: map[string]distinctMemo{}, leaks: make(chan leakEvent, 64)}
+	s := &Service{repo: r, audit: audit, lim: lim, events: make(chan model.Event, eventQueueSize), counters: map[counterKey]int64{}, hits: map[int64]int64{}, memo: map[string]distinctMemo{}, leaks: make(chan leakEvent, 64), enum: newEnumTracker(), probes: map[probeKey]*probeAgg{}, lsrc: map[loginKey]*loginAgg{}}
 	s.snap.Store(buildSnapshot(model.Settings{Mode: ModeMonitor}, nil))
 	return s
 }
 
 // UseIPClass 接上来源网络分类（app 装配时传 node service）。
 func (s *Service) UseIPClass(c IPClassifier) { s.class = c }
+
+// OwnerLookup 查来源 IP 的归属单位文本（纯真库）；只给后台画像看，不参与判定。可选端口：没放数据文件就不注入，画像里该栏为空，所以不算 MissingPorts。
+type OwnerLookup interface {
+	Lookup(addr netip.Addr) string
+}
+
+// UseOwner 接上归属单位查询。
+func (s *Service) UseOwner(o OwnerLookup) { s.owner = o }
 
 func (s *Service) clock() time.Time {
 	if s.now != nil {
@@ -179,6 +207,18 @@ func (s *Service) Run(ctx context.Context) {
 	flushT := time.NewTicker(flushEvery)
 	reloadT := time.NewTicker(reloadEvery)
 	purgeT := time.NewTicker(purgeEvery)
+	behaviorT := time.NewTicker(behaviorEvery)
+	dailyT := time.NewTicker(pullDailyEvery)
+	defer behaviorT.Stop()
+	defer dailyT.Stop()
+	go s.runJob(ctx, "pull_daily", s.RunPullDaily)
+	go func() {
+		select {
+		case <-time.After(30 * time.Second):
+			s.runJob(ctx, "behavior", s.RunBehavior)
+		case <-ctx.Done():
+		}
+	}()
 	defer flushT.Stop()
 	defer reloadT.Stop()
 	defer purgeT.Stop()
@@ -187,10 +227,14 @@ func (s *Service) Run(ctx context.Context) {
 		case <-ctx.Done():
 			final, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			s.flush(final)
+			s.flushProbes(final)
+			s.flushLoginSources(final)
 			cancel()
 			return
 		case <-flushT.C:
 			s.flush(ctx)
+			s.flushProbes(ctx)
+			s.flushLoginSources(ctx)
 			s.checkAlerts(ctx)
 		case <-reloadT.C:
 			if err := s.Reload(ctx); err != nil {
@@ -198,6 +242,12 @@ func (s *Service) Run(ctx context.Context) {
 			}
 		case <-purgeT.C:
 			s.purge(ctx)
+			s.purgeProbes(ctx)
+			s.purgeLoginSources(ctx)
+		case <-behaviorT.C:
+			s.runJob(ctx, "behavior", s.RunBehavior)
+		case <-dailyT.C:
+			s.runJob(ctx, "pull_daily", s.RunPullDaily)
 		}
 	}
 }
@@ -237,6 +287,10 @@ type Settings struct {
 	SiteBlockScanner    bool
 	// SiteChallenge：网站入口命中后不直接拦，先要求人机验证（需要人机验证已配好；没配好退回直接拦）
 	SiteChallenge bool
+	// SubEnumLimit：同一来源 10 分钟内试了多少个不存在的订阅令牌就判命中（猜链接）；0 = 不启用
+	SubEnumLimit int
+	// SubWatermark：订阅正文里嵌入每份凭据固定的标记（Clash 系、Surge 系、sing-box），订阅被转贴时可以查回是哪个账号
+	SubWatermark bool
 	// 告警阈值：每小时命中数、同一令牌 24 小时内不同来源 IP 数；0 = 不告警
 	AlertHitsPerHour, AlertLeakIPs int
 	UpdatedAt                      time.Time
@@ -253,6 +307,18 @@ func (s *Service) GetSettings(ctx context.Context) (Settings, error) {
 
 // SaveSettings 写设置并立即刷新快照。
 func (s *Service) SaveSettings(ctx context.Context, in Settings) (Settings, error) {
+	if fields := validateSettings(in); len(fields) > 0 {
+		return Settings{}, errs.Invalid(fields)
+	}
+	before, err := s.repo.GetSettings(ctx)
+	if err != nil {
+		return Settings{}, err
+	}
+	return s.saveValidated(ctx, in, before)
+}
+
+// validateSettings 校验一份设置，返回字段名到提示；空 = 合法。保存和配置模拟共用。
+func validateSettings(in Settings) map[string]string {
 	fields := map[string]string{}
 	if in.Mode != ModeMonitor && in.Mode != ModeEnforce {
 		fields["mode"] = "只能是监控或拦截"
@@ -262,6 +328,9 @@ func (s *Service) SaveSettings(ctx context.Context, in Settings) (Settings, erro
 	}
 	if in.SiteIPPerMinute < 0 || in.SiteIPPerMinute > 100000 {
 		fields["site_ip_per_minute"] = "填 0 到 100000，0 表示不额外限制"
+	}
+	if in.SubEnumLimit < 0 || in.SubEnumLimit > 200 {
+		fields["sub_enum_limit"] = "填 0 到 200，0 表示不启用"
 	}
 	if in.AlertHitsPerHour < 0 || in.AlertHitsPerHour > 10_000_000 {
 		fields["alert_hits_per_hour"] = "填 0 到 10000000，0 表示不告警"
@@ -279,17 +348,14 @@ func (s *Service) SaveSettings(ctx context.Context, in Settings) (Settings, erro
 			fields["score_honeypot"] = msg
 		}
 	}
-	if len(fields) > 0 {
-		return Settings{}, errs.Invalid(fields)
-	}
-	before, err := s.repo.GetSettings(ctx)
-	if err != nil {
-		return Settings{}, err
-	}
+	return fields
+}
+
+func (s *Service) saveValidated(ctx context.Context, in Settings, before model.Settings) (Settings, error) {
 	next := model.Settings{
 		Mode: in.Mode, SubIPPerMinute: in.SubIPPerMinute, BlockDatacenter: in.BlockDatacenter, BlockScanner: in.BlockScanner,
 		ScoreObserve: in.ScoreObserve, ScoreHoneypot: in.ScoreHoneypot, ScoreBlock: in.ScoreBlock,
-		SiteIPPerMinute: in.SiteIPPerMinute, SiteBlockDatacenter: in.SiteBlockDatacenter, SiteBlockScanner: in.SiteBlockScanner, SiteChallenge: in.SiteChallenge,
+		SiteIPPerMinute: in.SiteIPPerMinute, SiteBlockDatacenter: in.SiteBlockDatacenter, SiteBlockScanner: in.SiteBlockScanner, SiteChallenge: in.SiteChallenge, SubEnumLimit: in.SubEnumLimit, SubWatermark: in.SubWatermark,
 		AlertHitsPerHour: in.AlertHitsPerHour, AlertLeakIPs: in.AlertLeakIPs,
 	}
 	if p, ok := authn.From(ctx); ok {
@@ -315,7 +381,7 @@ func settingsFrom(st model.Settings) Settings {
 	return Settings{
 		Mode: st.Mode, SubIPPerMinute: st.SubIPPerMinute, BlockDatacenter: st.BlockDatacenter, BlockScanner: st.BlockScanner,
 		ScoreObserve: st.ScoreObserve, ScoreHoneypot: st.ScoreHoneypot, ScoreBlock: st.ScoreBlock,
-		SiteIPPerMinute: st.SiteIPPerMinute, SiteBlockDatacenter: st.SiteBlockDatacenter, SiteBlockScanner: st.SiteBlockScanner, SiteChallenge: st.SiteChallenge,
+		SiteIPPerMinute: st.SiteIPPerMinute, SiteBlockDatacenter: st.SiteBlockDatacenter, SiteBlockScanner: st.SiteBlockScanner, SiteChallenge: st.SiteChallenge, SubEnumLimit: st.SubEnumLimit, SubWatermark: st.SubWatermark,
 		AlertHitsPerHour: st.AlertHitsPerHour, AlertLeakIPs: st.AlertLeakIPs,
 		UpdatedAt: st.UpdatedAt,
 	}
@@ -325,7 +391,7 @@ func settingsAudit(st model.Settings) map[string]any {
 	return map[string]any{
 		"mode": st.Mode, "sub_ip_per_minute": st.SubIPPerMinute, "block_datacenter": st.BlockDatacenter, "block_scanner": st.BlockScanner,
 		"score_observe": st.ScoreObserve, "score_honeypot": st.ScoreHoneypot, "score_block": st.ScoreBlock,
-		"site_ip_per_minute": st.SiteIPPerMinute, "site_block_datacenter": st.SiteBlockDatacenter, "site_block_scanner": st.SiteBlockScanner, "site_challenge": st.SiteChallenge,
+		"site_ip_per_minute": st.SiteIPPerMinute, "site_block_datacenter": st.SiteBlockDatacenter, "site_block_scanner": st.SiteBlockScanner, "site_challenge": st.SiteChallenge, "sub_enum_limit": st.SubEnumLimit, "sub_watermark": st.SubWatermark,
 		"alert_hits_per_hour": st.AlertHitsPerHour, "alert_leak_ips": st.AlertLeakIPs,
 	}
 }
@@ -488,13 +554,13 @@ type Event struct {
 
 // EventFilter 是事件列表的筛选。
 type EventFilter struct {
-	Scope, Verdict string
-	Limit, Offset  int
+	Scope, Verdict, IP string
+	Limit, Offset      int
 }
 
 // ListEvents 分页列事件。
 func (s *Service) ListEvents(ctx context.Context, f EventFilter) ([]Event, int64, error) {
-	rows, total, err := s.repo.ListEvents(ctx, repo.EventFilter{Scope: f.Scope, Verdict: f.Verdict, Limit: f.Limit, Offset: f.Offset})
+	rows, total, err := s.repo.ListEvents(ctx, repo.EventFilter{Scope: f.Scope, Verdict: f.Verdict, IP: f.IP, Limit: f.Limit, Offset: f.Offset})
 	if err != nil {
 		return nil, 0, err
 	}
@@ -624,6 +690,15 @@ func (s *Service) MissingPorts() []string {
 	}
 	if s.challenger == nil {
 		missing = append(missing, "Challenger")
+	}
+	if s.behavior == nil {
+		missing = append(missing, "BehaviorSource")
+	}
+	if s.dir == nil {
+		missing = append(missing, "UserDirectory")
+	}
+	if s.actions == nil {
+		missing = append(missing, "AccountActions")
 	}
 	return missing
 }

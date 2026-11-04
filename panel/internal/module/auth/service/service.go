@@ -96,7 +96,17 @@ type Service struct {
 	mailLimiter  *ratelimit.Limiter
 
 	loginCaptcha MailLinkCaptcha
+
+	observer LoginObserver // 可选：门户登录成功后通知防御中心记来源，nil 时不记
 }
+
+// LoginObserver 在门户登录成功后收到通知（防御中心记登录来源）；来源 IP 在 ctx 的请求信息里。
+type LoginObserver interface {
+	NoteLogin(ctx context.Context, userID uuid.UUID)
+}
+
+// UseLoginObserver 接上登录观察者（可选）。
+func (s *Service) UseLoginObserver(o LoginObserver) { s.observer = o }
 
 // New 构造 auth service。public、admin 是两个域各自的签发器（不同密钥）；users 是 identity service。
 func New(r *repo.Repo, txm *tx.Manager, rdb *redis.Client, keys *crypto.Keys,

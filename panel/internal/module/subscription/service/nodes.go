@@ -66,6 +66,8 @@ type Delivery struct {
 	Render render.Options
 	// DoHBase 是私有 DoH 对外的地址前缀（配置 subscription.doh_base_url，不带末尾 /）；空表示沿用订阅链接
 	DoHBase string
+	// DoHLimitPerHour 是每份凭据每小时的私有 DoH 查询上限（配置 subscription.doh_limit_per_hour）；0 用缺省 DefaultDoHLimitPerHour
+	DoHLimitPerHour int
 	// Extras 是订阅附加设置（信息节点、协议前缀）的读取面；nil 时全部按缺省（关）
 	Extras ExtrasSettings
 }

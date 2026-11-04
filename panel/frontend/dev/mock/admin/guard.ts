@@ -32,6 +32,8 @@ const settings = {
   site_block_datacenter: false,
   site_block_scanner: false,
   site_challenge: false,
+  sub_enum_limit: 0,
+  sub_watermark: false,
   alert_hits_per_hour: 0,
   alert_leak_ips: 8,
   updated_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
@@ -142,8 +144,8 @@ export const guard: MockModule = {
       const body = (await ctx.body()) ?? {}
       const mode = body.mode
       const per = body.sub_ip_per_minute
-      const flags = ['block_datacenter', 'block_scanner', 'site_block_datacenter', 'site_block_scanner', 'site_challenge'] as const
-      const nums = ['score_observe', 'score_honeypot', 'score_block', 'site_ip_per_minute', 'alert_hits_per_hour', 'alert_leak_ips'] as const
+      const flags = ['block_datacenter', 'block_scanner', 'site_block_datacenter', 'site_block_scanner', 'site_challenge', 'sub_watermark'] as const
+      const nums = ['score_observe', 'score_honeypot', 'score_block', 'site_ip_per_minute', 'alert_hits_per_hour', 'alert_leak_ips', 'sub_enum_limit'] as const
       const fields: Record<string, string> = {}
       if (mode !== 'monitor' && mode !== 'enforce') fields.mode = '只能是监控或拦截'
       if (typeof per !== 'number' || !Number.isInteger(per) || per < 0 || per > 100000) fields.sub_ip_per_minute = '填 0 到 100000，0 表示不额外限制'
@@ -236,6 +238,31 @@ export const guard: MockModule = {
         regions: [k('domestic', 500, 7600), k('overseas', 135, 1600), k('unknown', 5, 0)],
         top_asns: [k('4134', 160, 2200, 'CHINANET-BACKBONE'), k('4837', 120, 1700, 'CHINA169-BACKBONE'), k('9808', 90, 1300, 'CMNET'), k('16509', 30, 330, 'AMAZON-02'), k('13335', 8, 60, 'CLOUDFLARENET')],
         countries: [k('CN', 500, 7600), k('US', 60, 700), k('JP', 40, 450), k('HK', 25, 330), k('SG', 10, 120)],
+      })
+    },
+    'GET /v1/guard/probes': (ctx) => {
+      const days = Number(ctx.query.get('days') ?? '7')
+      if (!Number.isInteger(days) || days < 1 || days > 30) return ctx.fail(422, 'validation_failed', '请求参数不合法', { days: '填 1 到 30' })
+      const now = Date.now()
+      const row = (path: string, hits: number, sources: number, classes: [string, number][], ago: number) => ({
+        path,
+        hits: hits * days,
+        sources: Math.min(sources * days, hits * days),
+        classes: classes.map(([name, n]) => ({ name, n: n * days })),
+        last_at: new Date(now - ago * 60_000).toISOString(),
+      })
+      const paths = [
+        row('/.env', 120, 34, [['zgrab', 70], ['curl', 50]], 4),
+        row('/wp-login.php', 80, 21, [['python-requests', 60], ['empty', 20]], 12),
+        row('/phpmyadmin/index.php', 41, 9, [['curl', 41]], 55),
+        row('/***/***', 16, 3, [['browser', 16]], 190),
+        row('/actuator/health', 9, 5, [['go-http-client', 9]], 340),
+      ]
+      ctx.send(200, {
+        days,
+        hits: paths.reduce((s, p) => s + p.hits, 0),
+        classes: [{ name: 'zgrab', n: 70 * days }, { name: 'curl', n: 91 * days }, { name: 'python-requests', n: 60 * days }, { name: 'empty', n: 20 * days }, { name: 'browser', n: 16 * days }, { name: 'go-http-client', n: 9 * days }].sort((a, b) => b.n - a.n),
+        paths,
       })
     },
     'GET /v1/guard/events': (ctx) => {

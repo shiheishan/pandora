@@ -48,6 +48,7 @@ func Execute() int {
 	root.AddCommand(newMigrateCmd(&configPath))
 	root.AddCommand(newAdminCmd(&configPath))
 	root.AddCommand(newBackupCmd(&configPath))
+	root.AddCommand(newImportXboardCmd(&configPath))
 
 	if err := root.ExecuteContext(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, err)

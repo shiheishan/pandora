@@ -79,6 +79,7 @@ func (h *Handler) subscribe(c *gin.Context) {
 	})
 	if err != nil {
 		if errors.Is(err, service.ErrPullDenied) {
+			h.noteDenied(c)
 			writeDecoy(c)
 			return
 		}
@@ -182,7 +183,9 @@ func (h *Handler) importPage(c *gin.Context) {
 			httpx.Fail(c, err)
 			return
 		}
-		if !errors.Is(err, service.ErrPullDenied) {
+		if errors.Is(err, service.ErrPullDenied) {
+			h.noteDenied(c)
+		} else {
 			plog.From(ctx).Error("订阅导入页失败", zap.Error(err))
 		}
 		writeDecoy(c)

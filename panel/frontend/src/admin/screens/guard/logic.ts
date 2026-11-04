@@ -17,6 +17,7 @@ export const REASON_LABEL: Record<string, string> = {
   score_observe: '风险分到了观察线',
   score_honeypot: '风险分到了蜜罐线',
   score_block: '风险分到了拦截线',
+  token_enum: '反复试不存在的订阅链接（猜链接）',
 }
 export const reasonLabel = (r: string): string => REASON_LABEL[r] ?? r
 
@@ -169,6 +170,8 @@ export interface SettingsForm {
   siteBlockDatacenter: boolean
   siteBlockScanner: boolean
   siteChallenge: boolean
+  subEnumLimit: string
+  subWatermark: boolean
   alertHits: string
   alertLeakIPs: string
 }
@@ -186,6 +189,8 @@ export function settingsToForm(s: GuardSettings): SettingsForm {
     siteBlockDatacenter: s.site_block_datacenter,
     siteBlockScanner: s.site_block_scanner,
     siteChallenge: s.site_challenge,
+    subEnumLimit: String(s.sub_enum_limit),
+    subWatermark: s.sub_watermark,
     alertHits: String(s.alert_hits_per_hour),
     alertLeakIPs: String(s.alert_leak_ips),
   }
@@ -210,6 +215,7 @@ export function settingsProblems(f: SettingsForm): Record<string, string> {
   const blk = range('score_block', f.scoreBlock, 1000, '填 0 到 1000，0 表示不启用这一档')
   range('alert_hits_per_hour', f.alertHits, 10_000_000, '填 0 到 10000000，0 表示不告警')
   range('alert_leak_ips', f.alertLeakIPs, 1000, '填 0 到 1000，0 表示不告警')
+  range('sub_enum_limit', f.subEnumLimit, 200, '填 0 到 200 的整数，0 表示不启用')
   if (obs !== null && hp !== null && blk !== null && Object.keys(out).length === 0) {
     if (obs > 0 && hp > 0 && obs > hp) out.score_honeypot = '观察线不能高于蜜罐线'
     else if (hp > 0 && blk > 0 && hp > blk) out.score_block = '蜜罐线不能高于拦截线'
@@ -231,6 +237,8 @@ export function settingsBody(f: SettingsForm) {
     site_block_datacenter: f.siteBlockDatacenter,
     site_block_scanner: f.siteBlockScanner,
     site_challenge: f.siteChallenge,
+    sub_enum_limit: Number(f.subEnumLimit),
+    sub_watermark: f.subWatermark,
     alert_hits_per_hour: Number(f.alertHits),
     alert_leak_ips: Number(f.alertLeakIPs),
   }

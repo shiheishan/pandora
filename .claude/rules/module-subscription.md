@@ -104,7 +104,7 @@ paths:
 ## 私有 DoH（`<订阅链接>/dns-query`，2026-11-03）
 - 路由 `GET|POST /:prefix/:token/dns-query`（`handler/handler.go` 的 `RegisterRoot`，处理在 `handler/subscribe.go` 的 `doh`，RFC 8484 的 `?dns=` 与 POST 报文）：令牌就是订阅令牌，不另发密钥，换链接即吊销；认证与拉取共用 `Service.authenticate`（前缀、令牌、凭据、订阅状态、主人账号，失败都 `ErrPullDenied` 并按来源采样记日志），线路共用 `deliverableNodes`。**订阅已过期也不答**（`verdict != pullLive` 回 `ErrPullDenied`）。
 - 失败一律回 `httpx.NoRoute`（与别的三段路径落到引擎 NoRoute 的响应同形），**不回订阅的伪装页**：否则探测者能分出这条路径存在。限流 429、分发没装配 503、DNS 报文不合法 400 例外。
-- 只回答这份订阅自己线路对应的伪装域名（`ResolveDoH` 用 `deliverableNodes` 的 `Host` 经伪装域名表反查）：别的套餐的入口地址不会泄露，查别的名字回 NXDOMAIN；只有 A 记录（AAAA 与其它类型回空答案 NOERROR），TTL 600 秒（`dohTTL`，也是改入口 IP 后的生效时间；大于内置模板自动选择的 300 秒测速间隔，测速时解析结果总是热的）；每份凭据每小时 1800 次（`sub_doh`），IP 与网段另有 `sub_doh_ip`、`sub_doh_net`。DNS 报文处理是纯函数 `answerCover`（`service/doh_dns.go`，用 `golang.org/x/net/dns/dnsmessage`）。
+- 只回答这份订阅自己线路对应的伪装域名（`ResolveDoH` 用 `deliverableNodes` 的 `Host` 经伪装域名表反查）：别的套餐的入口地址不会泄露，查别的名字回 NXDOMAIN；只有 A 记录（AAAA 与其它类型回空答案 NOERROR），TTL 600 秒（`dohTTL`，也是改入口 IP 后的生效时间；大于内置模板自动选择的 300 秒测速间隔，测速时解析结果总是热的）；每份凭据每小时默认 1800 次（`sub_doh`，配置 `subscription.doh_limit_per_hour` 可调，1–1000000；多人共用一份凭据时要调大，2026-11-04 七七云共用令牌一小时 1.3 万次被限流），IP 与网段另有 `sub_doh_ip`、`sub_doh_net`。DNS 报文处理是纯函数 `answerCover`（`service/doh_dns.go`，用 `golang.org/x/net/dns/dnsmessage`）。
 - 伪装域名表进程内快照 30 秒（`coverCache`，刷新失败沿用旧快照，从没成功过才报错）；拉取时 `dohURLFor` 拼 DoH 地址：配了 `subscription.doh_base_url`（配置文件或 `PANDORA_SUBSCRIPTION_DOH_BASE_URL`，只收 `https://主机[:端口]`）就用它加 `/<前缀>/<令牌>/dns-query`，订阅文件里不出现面板与订阅域名；没配沿用订阅链接的域名（这时订阅域名的 nginx 要放行这条路径，`deploy/render-nginx.sh`）。专用 DoH 域名放在别的机器上时，那台机器的 nginx 只转发这一条路径回面板，并把客户端真实 IP 经 X-Forwarded-For 带回，面板这边的 nginx 对那台机器的地址 `set_real_ip_from`，限流才按真实客户端算。
 - 测试：`service/covers_pg_test.go`（拉取写伪装域名与 DoH 地址、DoH 回答、认证失败、不泄露别的地址）、`service/doh_dns_test.go`、`handler/doh_test.go`（含「失败与路径不存在同形」）。端到端用 mihomo 真连测过（dns 段原样、DoH 路径与令牌、解析到桩地址）。
 
@@ -113,3 +113,11 @@ paths:
 - 认证走同一套 `authenticate`，失败一律伪装 404；**不渲染节点、不占凭据拉取限流额度、不写拉取日志**（混进去会让在线设备、来源数、溯源失真）。过期可救回的也给页面，显示「已到期」与续费入口。内容：站点名、套餐、已用/总量、到期日（站点时区）、按设备（自动判，可切）列 App 的一键导入深链（写法与门户 `clients.ts` 一致，改一边同步另一边）、复制链接。订阅链接用 `subscribeURLFor`（与门户复制到的同域名口径）。
 - 页面单文件：样式与脚本内联，页内 `<meta>` CSP 按每请求随机 nonce 放行（`default-src 'none'`，`connect-src 'self'` 给上报用，**禁内联 style 属性**，进度条宽度由脚本经 CSSOM 设）；节点内容与名字经 `html/template` 转义，脚本用 `textContent` 建节点。`Cache-Control: no-store`、`Referrer-Policy: no-referrer`。
 - 统计（`service/import_stats.go`）：Redis 按天哈希 `sub:import:<站点时区日期>`，字段 `view:<设备>`、`copy`、`open:<app>`，TTL 40 天；`UseImportStats(redis)` 可选端口（不进 MissingPorts，不接就不统计）。打开次数在服务端记；点击由页面 `sendBeacon` 报 `POST /:prefix/:token/e`（正文 `copy` 或 `open:<app>`，只核前缀与令牌长度，不查库，事件名白名单，按 IP 每分钟 30 次，任何情况回 204）。后台读 `GET /v1/subscription-import-stats?days=1..30`（`handler/import_stats.go`）。**订阅域名的 nginx 要放行这条 POST**（`render-nginx.sh` 的 `/e$` location，只放 POST、正文 128 字节）。
+
+## 订阅水印（2026-11-03）
+- `render/watermark.go`：Clash 系、Stash、Surge、Surfboard 在第一行之后加一行 `# pdwm-…` 注释（Surge 托管头必须留第一行），sing-box 在 outbounds 里加一个没人引用的 direct、标记当 tag；URI 列表、Loon、Quantumult X、SIP008 不加（要加只能塞假节点，用户看得到）。标记按凭据 id 固定，换链接后变。
+- `service/watermark.go`：`UseWatermark`（可选端口，不进 MissingPorts）、`applyWatermark` 在 `Pull` 渲染之后、记日志之前；`MarkOwners(ctx, text)` 提取文本里的标记并查回凭据（含已吊销的，`Revoked`）。
+
+## 旧版订阅地址兼容（V-77，2026-11-04，迁入 Xboard 用户用）
+- `GET /api/v1/client/subscribe?token=<令牌>`（`handler/legacy.go`，挂在订阅根路由上）：Xboard 的旧订阅链接。迁入的凭据保留原令牌，入口只补上配置的路径前缀（`Service.PathPrefix`）与 `token` 路由参数，之后与 `/:prefix/:token` 完全同一条链（防御中心、限流、拉取、伪装 404）；没有 token 或超过 128 字符回伪装 404。`flag`、`target`、`type` 查询参数照旧当客户端类型。`domainrole.Classify` 把这条路径归为订阅类（订阅域名与官网域名分开时只在订阅域名上有）。用户原来的订阅网关把请求转发到面板的回环地址即可；`render-nginx.sh` 生成的订阅域名块还没放行这条路径（线上面板走共享 nginx 与回环转发，不经它），要用时同批补。迁移结束后连同兼容代码一起删除。
+- 迁入订阅（`service/import.go` 的 `ImportSubscription`，`pandora import-xboard` 用）：沿用旧令牌（`Provision.importToken`，不对外）、不保留旧代理 uuid；价格快照 0 元；订阅套餐必须带到期时间（没有回 `ErrNeedExpiry`，工具列出让人处理），一次性套餐没有到期 = 永久；流量上限与已用按旧系统写，按月重置的套餐把本月窗口对齐旧系统的下次重置；已过期当场转 `expired`。迁入账号是 identity 的 `ImportUser`（邮箱视为已验证，只带 bcrypt 旧口令）。命令在 `app/import_xboard.go`：整批一个事务，默认演练后回滚，`--apply` 才提交，按邮箱判重。迁移结束后连同旧订阅地址兼容一起删。

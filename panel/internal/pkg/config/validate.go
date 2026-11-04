@@ -171,6 +171,9 @@ func (c *Config) Validate() error {
 	if err := validateDoHBase(c.Subscription.DoHBaseURL); err != nil {
 		errs = append(errs, err)
 	}
+	if n := c.Subscription.DoHLimitPerHour; n < 1 || n > 1_000_000 {
+		errs = append(errs, errors.New("subscription.doh_limit_per_hour 必须在 1 到 1000000 之间"))
+	}
 
 	if c.Pdnd.DistDir == "" || !path.IsAbs(c.Pdnd.DistDir) {
 		errs = append(errs, errors.New("pdnd.dist_dir 必须是绝对路径"))

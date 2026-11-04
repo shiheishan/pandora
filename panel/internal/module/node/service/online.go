@@ -12,9 +12,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 
 	"github.com/aegispanel/aegis/internal/module/node/repo"
 	"github.com/aegispanel/aegis/internal/pkg/crypto"
+	plog "github.com/aegispanel/aegis/internal/pkg/log"
 )
 
 // aliveRefresh 是在线记录 last_seen_at 的刷新粒度，必须远小于最短的设备识别窗口（5 分钟，settings 的 devices.window_minutes
@@ -80,6 +82,10 @@ func (s *Service) IngestOnline(ctx context.Context, serverID uuid.UUID, entries 
 	rows := aliveRows(kept, subs, func(b []byte) []byte { return s.keys.HMAC(crypto.InfoHMACNodeDevice, b) })
 	if err := s.repo.UpsertAliveIPs(ctx, s.now().UTC().Truncate(time.Microsecond), aliveRefresh, rows); err != nil {
 		return err
+	}
+	// 每日历史是遥测里的遥测：记不上不挡在线上报，下一分钟补
+	if err := s.recordUsageDaily(ctx, rows); err != nil {
+		plog.From(ctx).Warn("记录在线设备每日历史失败", zap.Error(err))
 	}
 	s.recordAuthSources(ctx, kept)
 	return nil

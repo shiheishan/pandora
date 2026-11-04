@@ -154,6 +154,11 @@ const componentSchema = z.discriminatedUnion('key', [
   z.object({ key: z.literal('mail'), ...componentBase, metrics: queueMetrics }),
   z.object({ key: z.literal('telegram'), ...componentBase, metrics: queueMetrics }),
   z.object({ key: z.literal('sse'), ...componentBase, metrics: z.object({ connections: count.optional() }) }),
+  // 运维看板类（后端 report/service/system_extra.go）：磁盘、后台作业、订阅拉取、对外证书
+  z.object({ key: z.literal('disk'), ...componentBase, metrics: z.object({ used_percent: count.optional(), free_bytes: count.optional() }) }),
+  z.object({ key: z.literal('jobs'), ...componentBase, metrics: z.object({ last_run_minutes: count.optional() }) }),
+  z.object({ key: z.literal('subscription_pull'), ...componentBase, metrics: z.object({ last_pull_minutes: count.optional() }) }),
+  z.object({ key: z.literal('tls_certs'), ...componentBase, metrics: z.object({ domains: count.optional(), min_days_left: z.number().int().optional() }) }),
   z.object({
     key: z.literal('backup'),
     ...componentBase,

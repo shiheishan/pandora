@@ -58,6 +58,10 @@ const COMPONENT_NAMES: Record<SystemComponent['key'], string> = {
   telegram: 'Telegram',
   sse: 'SSE 推送',
   backup: '数据库备份',
+  disk: '磁盘空间',
+  jobs: '后台作业',
+  subscription_pull: '订阅拉取',
+  tls_certs: '对外证书',
 }
 
 const ROW_ACTIONS: Partial<Record<SystemComponent['key'], Target>> = {
@@ -157,6 +161,14 @@ function computeMetric(c: SystemComponent): string {
       return `${num(c.metrics.connections)} 连接`
     case 'backup':
       return ''
+    case 'disk':
+      return c.metrics.used_percent == null ? '—' : `已用 ${c.metrics.used_percent}%`
+    case 'jobs':
+      return c.metrics.last_run_minutes == null ? '—' : `${c.metrics.last_run_minutes} 分钟前运行`
+    case 'subscription_pull':
+      return c.metrics.last_pull_minutes == null ? '—' : `最近一次 ${c.metrics.last_pull_minutes} 分钟前`
+    case 'tls_certs':
+      return c.metrics.min_days_left == null ? '—' : `最短剩 ${c.metrics.min_days_left} 天`
   }
 }
 

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"time"
 
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
 	paymentsvc "github.com/aegispanel/aegis/internal/module/payment/service"
@@ -44,3 +45,6 @@ func (f *fakePorts) AdminDomainConfig(context.Context) (subsvc.DomainConfigView,
 	g := subsvc.DomainGroupView{Domains: make([]subsvc.DomainView, f.setup.domains)}
 	return subsvc.DomainConfigView{Groups: []subsvc.DomainGroupView{g}}, f.err("AdminDomainConfig")
 }
+
+// LatestFetchAt 假实现：没有拉取记录（系统状态里该项为 unknown，不影响整体状态）。
+func (f *fakePorts) LatestFetchAt(context.Context) (*time.Time, error) { return nil, nil }

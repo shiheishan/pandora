@@ -36,6 +36,8 @@ type Settings struct {
 	SiteBlockDatacenter bool       `gorm:"column:site_block_datacenter"`
 	SiteBlockScanner    bool       `gorm:"column:site_block_scanner"`
 	SiteChallenge       bool       `gorm:"column:site_challenge"`
+	SubEnumLimit        int        `gorm:"column:sub_enum_limit"`
+	SubWatermark        bool       `gorm:"column:sub_watermark"`
 	AlertHitsPerHour    int        `gorm:"column:alert_hits_per_hour"`
 	AlertLeakIPs        int        `gorm:"column:alert_leak_ips"`
 	UpdatedBy           *uuid.UUID `gorm:"column:updated_by;type:uuid"`

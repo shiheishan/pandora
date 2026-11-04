@@ -464,3 +464,44 @@ func TestDoHBaseURLRejected(t *testing.T) {
 		})
 	}
 }
+
+// 纯真库路径缺省为标准路径，环境变量可覆盖。
+func TestQQWryDefault(t *testing.T) {
+	setMinimalValidEnv(t)
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.GeoIP.QQWryDB != "/opt/pandora/geoip/qqwry.dat" {
+		t.Fatalf("QQWryDB 缺省 %q", cfg.GeoIP.QQWryDB)
+	}
+	t.Setenv("PANDORA_GEOIP_QQWRY_DB", "/data/q.dat")
+	if cfg, err = Load(""); err != nil || cfg.GeoIP.QQWryDB != "/data/q.dat" {
+		t.Fatalf("环境变量覆盖失败 %q %v", cfg.GeoIP.QQWryDB, err)
+	}
+}
+
+func TestDoHLimitPerHour(t *testing.T) {
+	setMinimalValidEnv(t)
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Subscription.DoHLimitPerHour != 1800 {
+		t.Fatalf("缺省应为 1800，得到 %d", cfg.Subscription.DoHLimitPerHour)
+	}
+	t.Setenv("PANDORA_SUBSCRIPTION_DOH_LIMIT_PER_HOUR", "60000")
+	cfg, err = Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Subscription.DoHLimitPerHour != 60000 {
+		t.Fatalf("得到 %d", cfg.Subscription.DoHLimitPerHour)
+	}
+	for _, bad := range []string{"0", "-5", "1000001"} {
+		t.Setenv("PANDORA_SUBSCRIPTION_DOH_LIMIT_PER_HOUR", bad)
+		if _, err := Load(""); err == nil {
+			t.Fatalf("%s 应拒绝", bad)
+		}
+	}
+}

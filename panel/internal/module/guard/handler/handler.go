@@ -19,6 +19,9 @@ import (
 
 // Service 是 handler 用到的 guard service 方法；*service.Service 实现它。
 type Service interface {
+	BehaviorService
+	ProfileService
+	ProbeService
 	GetSettings(ctx context.Context) (service.Settings, error)
 	SaveSettings(ctx context.Context, in service.Settings) (service.Settings, error)
 	ListRules(ctx context.Context, f service.RuleFilter) ([]service.Rule, int64, error)
@@ -47,6 +50,8 @@ func New(svc Service) *Handler { return &Handler{svc: svc} }
 
 // RegisterAdmin 注册后台路由。改设置、改名单会影响线上的拦截，要近期重认证；读不要。
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
+	h.registerBehavior(v1, k)
+	h.registerProfile(v1, k)
 	v1.GET("/guard/overview", k.RequireAuth, h.overview)
 	v1.GET("/guard/settings", k.RequireAuth, h.getSettings)
 	v1.PUT("/guard/settings", k.RequireAuth, k.RecentReauth, h.putSettings)
@@ -55,6 +60,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.DELETE("/guard/rules/:id", k.RequireAuth, k.RecentReauth, h.deleteRule)
 	v1.GET("/guard/events", k.RequireAuth, h.listEvents)
 	v1.GET("/guard/ip-analysis", k.RequireAuth, h.ipAnalysis)
+	v1.GET("/guard/probes", k.RequireAuth, h.probes)
 	h.registerChallenge(v1)
 }
 
@@ -79,6 +85,8 @@ type settingsDTO struct {
 	SiteBlockDatacenter bool      `json:"site_block_datacenter"`
 	SiteBlockScanner    bool      `json:"site_block_scanner"`
 	SiteChallenge       bool      `json:"site_challenge"`
+	SubEnumLimit        int       `json:"sub_enum_limit"`
+	SubWatermark        bool      `json:"sub_watermark"`
 	AlertHitsPerHour    int       `json:"alert_hits_per_hour"`
 	AlertLeakIPs        int       `json:"alert_leak_ips"`
 	UpdatedAt           time.Time `json:"updated_at"`
@@ -96,6 +104,8 @@ type settingsRequest struct {
 	SiteBlockDatacenter bool   `json:"site_block_datacenter"`
 	SiteBlockScanner    bool   `json:"site_block_scanner"`
 	SiteChallenge       bool   `json:"site_challenge"`
+	SubEnumLimit        int    `json:"sub_enum_limit"`
+	SubWatermark        bool   `json:"sub_watermark"`
 	AlertHitsPerHour    int    `json:"alert_hits_per_hour"`
 	AlertLeakIPs        int    `json:"alert_leak_ips"`
 }
@@ -118,7 +128,7 @@ func (h *Handler) putSettings(c *gin.Context) {
 	st, err := h.svc.SaveSettings(c.Request.Context(), service.Settings{
 		Mode: req.Mode, SubIPPerMinute: req.SubIPPerMinute, BlockDatacenter: req.BlockDatacenter, BlockScanner: req.BlockScanner,
 		ScoreObserve: req.ScoreObserve, ScoreHoneypot: req.ScoreHoneypot, ScoreBlock: req.ScoreBlock,
-		SiteIPPerMinute: req.SiteIPPerMinute, SiteBlockDatacenter: req.SiteBlockDatacenter, SiteBlockScanner: req.SiteBlockScanner, SiteChallenge: req.SiteChallenge,
+		SiteIPPerMinute: req.SiteIPPerMinute, SiteBlockDatacenter: req.SiteBlockDatacenter, SiteBlockScanner: req.SiteBlockScanner, SiteChallenge: req.SiteChallenge, SubEnumLimit: req.SubEnumLimit, SubWatermark: req.SubWatermark,
 		AlertHitsPerHour: req.AlertHitsPerHour, AlertLeakIPs: req.AlertLeakIPs,
 	})
 	if err != nil {

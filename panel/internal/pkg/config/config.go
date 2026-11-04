@@ -184,8 +184,10 @@ type Log struct {
 // Subscription 是订阅渲染的可配项。
 type Subscription struct {
 	// DoHBaseURL 是伪装域名私有 DoH 对外的 https 地址前缀（只到主机与端口）；空时 DoH 走订阅链接所在的域名
-	DoHBaseURL string  `mapstructure:"doh_base_url"`
-	Singbox    Singbox `mapstructure:"singbox"`
+	DoHBaseURL string `mapstructure:"doh_base_url"`
+	// DoHLimitPerHour 是每份订阅凭据每小时的私有 DoH 查询上限；多人共用一份凭据时调大
+	DoHLimitPerHour int     `mapstructure:"doh_limit_per_hour"`
+	Singbox         Singbox `mapstructure:"singbox"`
 }
 
 // Singbox 是 sing-box 订阅附带模板的可配项；规则集前缀为空用缺省（SagerNet 公开发布的规则集）。
@@ -213,6 +215,8 @@ type Backup struct {
 type GeoIP struct {
 	IPv4DB string `mapstructure:"ipv4_db"`
 	IPv6DB string `mapstructure:"ipv6_db"`
+	// QQWryDB 是纯真 qqwry.dat 路径，只用于后台 IP 画像的「归属单位」；空或文件不在就不显示。
+	QQWryDB string `mapstructure:"qqwry_db"`
 }
 
 // Observability 是 serve 进程的观测配置。

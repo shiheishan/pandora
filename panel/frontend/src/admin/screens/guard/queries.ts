@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { analysisResponse, eventsResponse, overviewResponse, rulesResponse, settingsSchema, type RuleAction, type RuleKind, type RuleScope } from './schemas'
+import { analysisResponse, probesResponse, eventsResponse, overviewResponse, rulesResponse, settingsSchema, type RuleAction, type RuleKind, type RuleScope } from './schemas'
 
 export { useFailure } from '../../actions'
 
@@ -75,5 +75,15 @@ export function useGuardAnalysis(days: number) {
     queryFn: ({ signal }) => api.get('v1/guard/ip-analysis', analysisResponse, { query: { days }, signal }),
     placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
+  })
+}
+
+export function useGuardProbes(days: number) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...GK, 'probes', days],
+    queryFn: ({ signal }) => api.get('v1/guard/probes', probesResponse, { query: { days }, signal }),
+    placeholderData: keepPreviousData,
+    refetchInterval: OVERVIEW_POLL_MS,
   })
 }

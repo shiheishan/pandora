@@ -57,6 +57,7 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/crypto"
 	"github.com/aegispanel/aegis/internal/pkg/geoip"
 	"github.com/aegispanel/aegis/internal/pkg/jwtx"
+	"github.com/aegispanel/aegis/internal/pkg/qqwry"
 	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
 	"github.com/aegispanel/aegis/internal/pkg/redisx"
@@ -217,11 +218,30 @@ func buildServices(r *runtime) (*services, error) {
 	// 防御中心：名单、模式、拦截事件与统计；判定在进程内，由订阅拉取等入口直接调 Check
 	guardSvc := guardsvc.New(guardrepo.New(r.db), auditSvc, limiter)
 	guardSvc.UseIPClass(nodeSvc)
+	// 纯真库（归属单位，只给后台 IP 画像看）：没放文件只记 Info，文件在却打不开才 Warn，都不影响启动
+	if p := strings.TrimSpace(cfg.GeoIP.QQWryDB); p != "" {
+		if _, statErr := os.Stat(p); errors.Is(statErr, fs.ErrNotExist) {
+			r.log.Info("没有纯真库文件，IP 画像不显示归属单位", zap.String("qqwry_db", p))
+		} else if q, err := qqwry.Open(p); err != nil {
+			r.log.Warn("打开纯真库失败，IP 画像不显示归属单位", zap.String("qqwry_db", p), zap.Error(err))
+		} else {
+			guardSvc.UseOwner(q)
+		}
+	}
 	// 异常来源先过人机验证：配置与核对都走 identity 已有的人机验证（与登录、注册同一套服务商与密钥）
 	guardSvc.UseChallenger(identitySvc)
 	guardSvc.UseRedis(r.redis)
 	guardSvc.UseAlerter(guardAlerts{n: notifySvc})
 	guardSvc.UseFetchSource(guardFetches{s: subSvc})
+	guardSvc.UseBehavior(guardFetches{s: subSvc}, identitySvc, guardAccounts{id: identitySvc})
+	// 订阅水印：开关在防御设置里，订阅拉取读开关；溯源按标记查回凭据
+	guardSvc.UseMarkTracer(guardMarks{s: subSvc})
+	guardSvc.UseNodeSide(guardNode{n: nodeSvc, s: subSvc})
+	guardSvc.UsePaid(orderSvc)
+	authSvc.UseLoginObserver(guardSources{g: guardSvc})
+	identitySvc.UseRegistrationObserver(guardSources{g: guardSvc})
+	subSvc.UseWatermark(guardSvc)
+	guardSvc.UseTx(txm)
 	// 内容页：发版经 catalog 校验限定套餐、门户经 subscription 取生效套餐、后台经 identity 显示作者
 	contentSvc := contentsvc.New(contentrepo.New(r.db), txm, auditSvc, catalogSvc, subSvc, identitySvc)
 	// 外观：插槽更新时间按 settings 的站点时区显示
@@ -247,8 +267,9 @@ func buildServices(r *runtime) (*services, error) {
 		Hasher:   keys,
 		Limiter:  limiter,
 		// 订阅附加设置（信息节点、协议前缀）也在 settings；订阅域名分组是 subscription 自己的表
-		Extras:  settingsSvc,
-		DoHBase: cfg.Subscription.DoHBaseURL,
+		Extras:          settingsSvc,
+		DoHBase:         cfg.Subscription.DoHBaseURL,
+		DoHLimitPerHour: cfg.Subscription.DoHLimitPerHour,
 		Render: render.Options{Singbox: render.SingboxTemplate{
 			GeositeURLPrefix: cfg.Subscription.Singbox.GeositeURLPrefix,
 			GeoIPURLPrefix:   cfg.Subscription.Singbox.GeoIPURLPrefix,
@@ -365,7 +386,7 @@ func buildServices(r *runtime) (*services, error) {
 	reportSvc := reportsvc.New(reportrepo.New(r.db), txm, auditSvc, reportsvc.Deps{
 		Settings: settingsSvc, Users: identitySvc, Subscriptions: subSvc, Nodes: nodeSvc, Ledger: ledgerSvc,
 		Orders: orderSvc, Payments: paymentSvc, Plans: catalogSvc, Commissions: commissionSvc, Giftcards: giftcardSvc, Tickets: supportSvc,
-		Notices: notifySvc, Activity: auditSvc, Redis: reportRedis{c: r.redis},
+		Notices: notifySvc, Activity: auditSvc, Redis: reportRedis{c: r.redis}, Domains: reportDomains{st: settingsSvc, sub: subSvc},
 	}, reportsvc.Options{BackupDir: cfg.Backup.Dir})
 	reportSvc.UseCache(r.redis)
 

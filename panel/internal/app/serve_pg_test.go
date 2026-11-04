@@ -33,7 +33,7 @@ func TestAdminRoutesRequireLogin(t *testing.T) {
 		"POST /v1/auth/logout":  true,
 		// 登录页登录前要知道开没开人机验证：只回服务商与 site key（site key 本来就印在页面上），不含 secret
 		"GET /v1/login-config": true,
-		// 网站防御的人机验证挑战：被拦的匿名访客要先过验证，接口自己核令牌
+		// 人机验证挑战：被要求验证的人正是进不了登录的人，所以不登录；只回服务商与 site key，令牌核对失败回 422
 		"GET /v1/guard/challenge":  true,
 		"POST /v1/guard/challenge": true,
 		"GET /healthz":             true,

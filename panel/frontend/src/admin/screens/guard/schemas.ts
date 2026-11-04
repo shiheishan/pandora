@@ -25,6 +25,8 @@ export const settingsSchema = z.object({
   site_block_datacenter: z.boolean(),
   site_block_scanner: z.boolean(),
   site_challenge: z.boolean(),
+  sub_enum_limit: z.number().int(),
+  sub_watermark: z.boolean(),
   alert_hits_per_hour: z.number().int(),
   alert_leak_ips: z.number().int(),
   updated_at: z.string(),
@@ -90,4 +92,20 @@ export const analysisResponse = z.object({
   regions: z.array(bucketSchema),
   top_asns: z.array(bucketSchema),
   countries: z.array(bucketSchema),
+})
+
+const probeClassSchema = z.object({ name: z.string(), n: z.number().int() })
+const probePathSchema = z.object({
+  path: z.string(),
+  hits: z.number().int(),
+  sources: z.number().int(),
+  classes: z.array(probeClassSchema),
+  last_at: z.string(),
+})
+export type GuardProbePath = z.output<typeof probePathSchema>
+export const probesResponse = z.object({
+  days: z.number().int(),
+  hits: z.number().int(),
+  classes: z.array(probeClassSchema),
+  paths: z.array(probePathSchema),
 })

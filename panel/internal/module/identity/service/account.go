@@ -67,6 +67,12 @@ func (s *Service) Authenticate(ctx context.Context, audience, email, password st
 		return User{}, err
 	}
 
+	if found && cred.PHC == nil {
+		if u, handled, lerr := s.authenticateLegacy(ctx, cred, password, release); handled {
+			return u, lerr
+		}
+	}
+
 	if !found || cred.PHC == nil {
 		dummyVerify(password)
 		release()

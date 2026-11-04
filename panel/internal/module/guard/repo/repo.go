@@ -120,8 +120,8 @@ func (r *Repo) AddHourly(ctx context.Context, rows []model.Hourly) error {
 
 // EventFilter 是事件列表的筛选。
 type EventFilter struct {
-	Scope, Verdict string
-	Limit, Offset  int
+	Scope, Verdict, IP string
+	Limit, Offset      int
 }
 
 // ListEvents 分页列事件，新的在前。
@@ -132,6 +132,9 @@ func (r *Repo) ListEvents(ctx context.Context, f EventFilter) ([]model.Event, in
 	}
 	if f.Verdict != "" {
 		q = q.Where("verdict = ?", f.Verdict)
+	}
+	if f.IP != "" {
+		q = q.Where("ip = ?", f.IP)
 	}
 	var total int64
 	if err := q.Count(&total).Error; err != nil {
@@ -176,9 +179,18 @@ func settingsUpdates(s model.Settings) map[string]any {
 		"site_block_datacenter": s.SiteBlockDatacenter,
 		"site_block_scanner":    s.SiteBlockScanner,
 		"site_challenge":        s.SiteChallenge,
+		"sub_enum_limit":        s.SubEnumLimit,
+		"sub_watermark":         s.SubWatermark,
 		"alert_hits_per_hour":   s.AlertHitsPerHour,
 		"alert_leak_ips":        s.AlertLeakIPs,
 		"updated_by":            s.UpdatedBy,
 		"updated_at":            time.Now(),
 	}
+}
+
+// ListEventsByTokenPrefix 按令牌哈希前缀（十六进制）找事件，新的在前。
+func (r *Repo) ListEventsByTokenPrefix(ctx context.Context, prefix string, limit int) ([]model.Event, int64, error) {
+	var rows []model.Event
+	err := r.d.Conn(ctx).Where("token_hash LIKE ?", prefix+"%").Order("at DESC, id DESC").Limit(limit).Find(&rows).Error
+	return rows, int64(len(rows)), err
 }

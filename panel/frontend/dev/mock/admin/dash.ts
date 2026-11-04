@@ -291,6 +291,10 @@ export const dash: MockModule = {
           { key: 'telegram', state: 'ok', metrics: { queued: 48, retrying: 0, failed_total: 0 } },
           { key: 'sse', state: 'ok', metrics: { connections: 38 } },
           { key: 'backup', state: 'warn', metrics: { latest_age_hours: 5, stale: false, identity_configured: true, offsite_configured: false } },
+          { key: 'disk', state: 'ok', metrics: { used_percent: 30, free_bytes: 339_000_000_000 } },
+          { key: 'jobs', state: 'ok', metrics: { last_run_minutes: 12 } },
+          { key: 'subscription_pull', state: 'ok', metrics: { last_pull_minutes: 1 } },
+          { key: 'tls_certs', state: 'warn', metrics: { domains: 3, min_days_left: 9 }, message: '证书需要关注：example.test（剩 9 天）' },
         ],
       })
     },

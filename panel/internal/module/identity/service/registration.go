@@ -290,6 +290,9 @@ func (s *Service) CompleteRegistration(ctx context.Context, token, code, passwor
 	if rejected {
 		return User{}, ErrRegistrationUnavailable
 	}
+	if s.sources != nil && out.ID != uuid.Nil {
+		s.sources.NoteRegistration(ctx, out.ID)
+	}
 	return out, nil
 }
 
@@ -334,3 +337,11 @@ func truncateToPtr(s string, maxBytes int) *string {
 	}
 	return &s
 }
+
+// RegistrationObserver 在注册成功后收到通知（防御中心记注册来源）；来源 IP 在 ctx 的请求信息里。
+type RegistrationObserver interface {
+	NoteRegistration(ctx context.Context, userID uuid.UUID)
+}
+
+// UseRegistrationObserver 接上注册观察者（可选）。
+func (s *Service) UseRegistrationObserver(o RegistrationObserver) { s.sources = o }

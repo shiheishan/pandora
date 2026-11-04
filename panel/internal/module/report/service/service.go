@@ -107,6 +107,8 @@ type Subscriptions interface {
 	CheckCloseOverdue(ctx context.Context, now time.Time) (integrity.Result, error)
 	// AdminDomainConfig 只给上线清单：订阅域名配了几个。
 	AdminDomainConfig(ctx context.Context) (subsvc.DomainConfigView, error)
+	// LatestFetchAt 给系统状态：订阅拉取日志最近一条的时间，没有为 nil。
+	LatestFetchAt(ctx context.Context) (*time.Time, error)
 }
 
 // Nodes 是 node 的聚合读；*nodesvc.Service 直接满足。
@@ -205,6 +207,8 @@ type Deps struct {
 	Notices       Notices
 	Activity      Activity
 	Redis         Pinger
+	// Domains 给系统状态的证书探测：对外域名清单；可为 nil（该项显示状态未知）
+	Domains PanelDomains
 }
 
 // Options 是 report 的可配项。
@@ -223,6 +227,7 @@ type Service struct {
 	now     func() time.Time
 	rdb     *redis.Client
 	streams StreamCounter
+	certs   certCache
 }
 
 // New 构造 report service。

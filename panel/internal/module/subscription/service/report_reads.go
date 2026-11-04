@@ -81,3 +81,12 @@ func (s *Service) ActiveUsersByDay(ctx context.Context, from, to time.Time) ([]A
 	}
 	return out, nil
 }
+
+// LatestFetchAt 给系统状态：订阅拉取日志最近一条的时间，没有记录为 nil。
+func (s *Service) LatestFetchAt(ctx context.Context) (*time.Time, error) {
+	at, err := s.repo.LatestFetchAt(ctx)
+	if err != nil {
+		return nil, subErr(err)
+	}
+	return at, nil
+}

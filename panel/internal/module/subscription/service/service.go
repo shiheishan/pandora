@@ -121,6 +121,8 @@ type Service struct {
 	covers coverCache
 	// scores 是订阅域名的分数（Redis，domain_scores.go）；装配时经 UseDomainScores 注入，nil 时一律按基础权重
 	scores *domainScores
+	// wm 决定订阅正文要不要加水印（watermark.go）；可选端口，nil 不加
+	wm Watermarker
 	// geo 是 IP 归属地查询（ip2region），订阅域名分数按访客的省份与运营商分桶用；装配时经 UseGeo 注入，
 	// nil 时一律只记、只读全国一级（domain_region.go）
 	geo geoLocator

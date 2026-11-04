@@ -1,0 +1,182 @@
+import { useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
+import { noContent } from '../../../core/api'
+import { formatDateTime } from '../../../core/format'
+import { useApi } from '../../../shell/runtime'
+import { Button, Card, Drawer, QueryView, Table, Tag, useToast, type TableColumn } from '../../../ui'
+import { KvList, KvRow } from '../../kit'
+import { caseSchema, type AccountProfile, type IPProfile } from './behaviorSchemas'
+import { useAccountProfile, useIPProfile } from './behaviorQueries'
+import { CASE_STATUS, evidenceText, NET_KIND, VERDICT_NAME } from './behaviorLogic'
+import { LoginSourcesCard, NodeIPCard, NodeUsageCards } from './NodeSideCards'
+import { reasonLabel } from './logic'
+import { useFailure, useInvalidateGuard } from './queries'
+import css from './guard.module.css'
+
+export type ProfileTarget = { kind: 'ip' | 'account'; key: string }
+
+/** 溯源抽屉：IP 画像与账号画像互相跳转，记着走过的路，能退回上一个 */
+export function ProfileDrawer({ start, onClose }: { start: ProfileTarget | null; onClose: () => void }) {
+  const [trail, setTrail] = useState<ProfileTarget[]>([])
+  const [seen, setSeen] = useState<ProfileTarget | null>(null)
+  if (start !== seen) {
+    setSeen(start)
+    setTrail(start ? [start] : [])
+  }
+  const cur = trail[trail.length - 1] ?? null
+  const open = (t: ProfileTarget) => setTrail((s) => [...s, t])
+  const back = trail.length > 1 ? () => setTrail((s) => s.slice(0, -1)) : null
+  const ip = useIPProfile(cur?.kind === 'ip' ? cur.key : null)
+  const acc = useAccountProfile(cur?.kind === 'account' ? cur.key : null)
+  const title = cur?.kind === 'ip' ? `来源 ${cur.key}` : acc.data ? acc.data.email || '账号' : '账号'
+  return (
+    <Drawer open={start !== null} onClose={onClose} title={title} width={640} extra={back ? <Button size="sm" onClick={back}>返回上一个</Button> : undefined}>
+      {cur?.kind === 'ip' && (
+        <QueryView query={ip} rows={5} isEmpty={() => false} empty={null}>
+          {(p) => <IPBody p={p} onOpen={open} />}
+        </QueryView>
+      )}
+      {cur?.kind === 'account' && (
+        <QueryView query={acc} rows={5} isEmpty={() => false} empty={null}>
+          {(p) => <AccountBody p={p} onOpen={open} />}
+        </QueryView>
+      )}
+    </Drawer>
+  )
+}
+
+function IPBody({ p, onOpen }: { p: IPProfile; onOpen: (t: ProfileTarget) => void }) {
+  return (
+    <div className={css.stack}>
+      <KvList boxed>
+        {p.owner && <KvRow label="归属单位">{p.owner}</KvRow>}
+        <KvRow label="网络">{NET_KIND[p.net.kind] ?? p.net.kind}{p.net.as_name ? `（AS${p.net.asn} ${p.net.as_name}）` : ''}{p.net.country ? ` · ${p.net.country}` : ''}</KvRow>
+        <KvRow label="拉取（近 7 天）">{p.pulls} 次，失败 {p.failures} 次</KvRow>
+        <KvRow label="首次 / 最近">{p.first ? formatDateTime(p.first) : '—'} / {p.last ? formatDateTime(p.last) : '—'}</KvRow>
+        <KvRow label="名单">{p.listed || '不在名单里'}</KvRow>
+      </KvList>
+      <Card title="用过它的账号" subtitle="点邮箱看这个账号的全部来源" flush>
+        <Table<IPProfile['accounts'][number]>
+          label="来源上的账号"
+          rows={p.accounts}
+          rowKey={(a) => a.user_id}
+          columns={[
+            { key: 'email', header: '账号', render: (a) => <button type="button" className={css.link} onClick={() => onOpen({ kind: 'account', key: a.user_id })}>{a.email || a.user_id.slice(0, 8)}</button> },
+            { key: 'pulls', header: '次数', width: '70px', render: (a) => a.pulls },
+            { key: 'v', header: '判定', width: '90px', render: (a) => (a.verdict ? <Tag tone="warn">{VERDICT_NAME[a.verdict] ?? a.verdict}</Tag> : '—') },
+          ]}
+        />
+      </Card>
+      <Card title="客户端" flush>
+        <p className={css.reasonRow}>{p.families.length ? p.families.map((f) => `${f.name} ${f.n}`).join(' · ') : '没有记录'}</p>
+      </Card>
+      {p.node && <NodeIPCard node={p.node} onOpen={onOpen} />}
+      <EventList events={p.events} />
+    </div>
+  )
+}
+
+function EventList({ events }: { events: IPProfile['events'] }) {
+  const columns: TableColumn<IPProfile['events'][number]>[] = [
+    { key: 'at', header: '时间', width: '140px', render: (e) => <span className={css.mono}>{formatDateTime(e.at)}</span> },
+    { key: 'reason', header: '原因', render: (e) => reasonLabel(e.reason) },
+  ]
+  return (
+    <Card title="防御事件" subtitle="最近 30 天" flush>
+      <Table label="防御事件" columns={columns} rows={events} rowKey={(e) => e.id} />
+    </Card>
+  )
+}
+
+function AccountBody({ p, onOpen }: { p: AccountProfile; onOpen: (t: ProfileTarget) => void }) {
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const invalidate = useInvalidateGuard()
+  const review = useMutation({
+    mutationFn: (value: string) => api.post(`v1/guard/verdicts/${p.user_id}/review`, noContent, { body: { review: value } }),
+    onSuccess: () => {
+      toast('已记录')
+      void invalidate()
+    },
+    onError: (e) => fail(e),
+  })
+  const openCase = useMutation({
+    mutationFn: () => api.post('v1/guard/cases', caseSchema, { body: { user_id: p.user_id, title: '', note: '' } }),
+    onSuccess: () => {
+      toast('已立案，到「案件」页继续处理')
+      void invalidate()
+    },
+    onError: (e) => fail(e),
+  })
+  const v = p.verdict
+  return (
+    <div className={css.stack}>
+      <Card
+        title="行为判定"
+        extra={v ? <Tag tone={v.verdict === 'would_ban' ? 'danger' : 'warn'}>{VERDICT_NAME[v.verdict] ?? v.verdict}</Tag> : undefined}
+        footer={
+          v ? (
+            <>
+              <Button size="sm" busy={review.isPending} onClick={() => review.mutate('confirmed')}>确认违规</Button>
+              <Button size="sm" busy={review.isPending} onClick={() => review.mutate('false_positive')}>标记误报（30 天）</Button>
+              {v.review && <Button size="sm" busy={review.isPending} onClick={() => review.mutate('')}>撤销复核</Button>}
+              {!v.open_case && <Button size="sm" variant="primary" busy={openCase.isPending} onClick={() => openCase.mutate()}>立案</Button>}
+            </>
+          ) : undefined
+        }
+      >
+        {v ? (
+          <div className={css.stack}>
+            <p className={css.faint}>风险分 {v.score}，命中 {v.rules} 条{v.strong ? '（含强信号）' : ''}。{v.review ? `已复核：${v.review === 'confirmed' ? '确认违规' : '误报'}。` : ''}</p>
+            {v.hits.map((h) => (
+              <div key={h.code}>
+                <strong>{h.name}</strong> <span className={css.muted}>{h.family} · +{h.score} · 自 {formatDateTime(h.since)}</span>
+                <p className={`${css.faint} ${css.mono}`}>{evidenceText(h.evidence)}</p>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className={css.faint}>目前没有被行为规则标记。</p>
+        )}
+      </Card>
+      {p.cases.length > 0 && (
+        <Card title="案件" flush>
+          <p className={css.reasonRow}>
+            {p.cases.map((c) => (
+              <span key={c.id}>{c.title || '未命名案件'}（{CASE_STATUS[c.status] ?? c.status}）</span>
+            ))}
+          </p>
+        </Card>
+      )}
+      <Card title="来源 IP" subtitle="点 IP 看它还被谁用过" flush>
+        <Table<AccountProfile['ips'][number]>
+          label="账号的来源"
+          rows={p.ips}
+          rowKey={(i) => i.ip}
+          columns={[
+            { key: 'ip', header: 'IP', render: (i) => <button type="button" className={`${css.link} ${css.mono}`} onClick={() => onOpen({ kind: 'ip', key: i.ip })}>{i.ip}</button> },
+            { key: 'net', header: '网络', hideOnMobile: true, render: (i) => NET_KIND[i.net.kind] ?? i.net.kind },
+            { key: 'pulls', header: '次数', width: '70px', render: (i) => i.pulls },
+            { key: 'last', header: '最近', width: '140px', render: (i) => <span className={css.mono}>{formatDateTime(i.last)}</span> },
+          ]}
+        />
+      </Card>
+      {p.node && <NodeUsageCards node={p.node} onOpen={onOpen} />}
+      {p.logins.length > 0 && <LoginSourcesCard logins={p.logins} />}
+      <Card title="每日拉取" subtitle="最近 31 天" flush>
+        <Table<AccountProfile['daily'][number]>
+          label="每日拉取"
+          rows={p.daily}
+          rowKey={(d) => d.day}
+          columns={[
+            { key: 'day', header: '日期', render: (d) => d.day },
+            { key: 'p', header: '拉取', render: (d) => d.pulls },
+            { key: 'f', header: '失败', render: (d) => d.failures },
+            { key: 'i', header: '不同 IP', render: (d) => d.ips },
+          ]}
+        />
+      </Card>
+    </div>
+  )
+}

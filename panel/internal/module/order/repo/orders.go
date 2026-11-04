@@ -194,3 +194,17 @@ SELECT r.order_id FROM order_reservations r
 	}
 	return ids, nil
 }
+
+// PaidUsersAmong 从给定的用户里挑出付过钱的（口径同 HasPaidOrder），一条 SQL。
+func (r *Repo) PaidUsersAmong(ctx context.Context, userIDs []uuid.UUID) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	err := r.d.Conn(ctx).Raw(`
+SELECT DISTINCT user_id FROM orders
+ WHERE user_id = ANY(CAST(? AS uuid[]))
+   AND status IN ('paid', 'fulfilled')
+   AND payable_amount > 0`, uuidArray(userIDs)).Scan(&out).Error
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return out, nil
+}
