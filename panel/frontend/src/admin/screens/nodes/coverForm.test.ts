@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { ADDRESS_MSG, COVER_MSG, checkCoverForm, existingCover, type CoverHost } from './coverForm'
 
 describe('checkCoverForm', () => {
-  it('accepts an IPv4 address and a dotted domain, trimming and lowercasing', () => {
+  it('accepts an IPv4 or IPv6 address and a dotted domain, trimming and lowercasing', () => {
     expect(checkCoverForm(' 203.0.113.10 ', ' CDN.Example.org ')).toEqual({ ok: true, address: '203.0.113.10', coverHost: 'cdn.example.org' })
     expect(checkCoverForm('198.51.100.1', 'a-b.c1.example.test')).toMatchObject({ ok: true })
+    expect(checkCoverForm(' 2001:DB8::10 ', 'cdn.example.org')).toEqual({ ok: true, address: '2001:db8::10', coverHost: 'cdn.example.org' })
   })
 
-  it('rejects addresses that are not IPv4', () => {
-    for (const bad of ['', 'not-an-ip', '2001:db8::1', '203.0.113.256', '203.0.113', '203.0.113.1.5', '01.2.3.4', '203.0.113.1:80']) {
+  it('rejects addresses that are neither IPv4 nor IPv6', () => {
+    for (const bad of ['', 'not-an-ip', 'fe80::1%eth0', '2001:db8::g', '2001:db8:::1', '[2001:db8::1]', '203.0.113.256', '203.0.113', '203.0.113.1.5', '01.2.3.4', '203.0.113.1:80']) {
       expect(checkCoverForm(bad, 'cdn.example.org')).toEqual({ ok: false, errors: { address: ADDRESS_MSG } })
     }
   })

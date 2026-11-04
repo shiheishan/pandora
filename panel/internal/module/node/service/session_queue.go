@@ -36,7 +36,7 @@ type Session struct {
 	dnsProviders map[string]bool
 	dnsKnown     bool
 	// defenseV1 是建流时协商出的 defense_v1（会话期间不变）；defenseSent 是已发给节点的开关修订号（持 mu 读写）。
-	defenseV1   bool
+	defenseV1 bool
 	// accessV1 是建流时协商出的 access_v1（会话期间不变；面板没装配入账端口就不会协商）。
 	accessV1    bool
 	defenseSent int64

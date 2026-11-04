@@ -1,6 +1,6 @@
 package service
 
-// 订阅伪装域名与私有 DoH：订阅里节点 server 写伪装域名，真实入口 IPv4 只由订阅链接下的 DoH 解析出来。
+// 订阅伪装域名与私有 DoH：订阅里节点 server 写伪装域名，真实入口地址（IPv4、IPv6）只由订阅链接下的 DoH 解析出来。
 //
 //   - 链接形状 <订阅链接>/dns-query：令牌就是订阅令牌，不另发密钥，换链接即吊销，认证与拉取同一条路径（authenticate）。
 //   - 只回答这份订阅自己线路对应的伪装域名：别的套餐的入口地址不会经这里泄露。
@@ -66,6 +66,16 @@ func dohURLFor(dohBase, prefix, token, subscribeURL string, covers map[string]st
 	return subscribeURL + dohPath
 }
 
+// appendAddr 去重追加；同一个地址不会因为既是线路地址又在表里而答两遍。
+func appendAddr(list []netip.Addr, a netip.Addr) []netip.Addr {
+	for _, x := range list {
+		if x == a {
+			return list
+		}
+	}
+	return append(list, a)
+}
+
 // DoHRequest 是一次私有 DoH 查询：订阅链接的前缀与令牌，加 DNS 查询报文。
 type DoHRequest struct {
 	Prefix string
@@ -105,14 +115,23 @@ func (s *Service) ResolveDoH(ctx context.Context, req DoHRequest) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	byName := make(map[string]netip.Addr)
+	byName := make(map[string][]netip.Addr)
 	for _, n := range nodes {
 		cover := covers[n.Host]
 		if cover == "" {
 			continue
 		}
-		if a, err := netip.ParseAddr(n.Host); err == nil && a.Is4() {
-			byName[cover] = a
+		if a, err := netip.ParseAddr(n.Host); err == nil {
+			byName[cover] = appendAddr(byName[cover], a)
+		}
+	}
+	// 同一个伪装域名在表里挂的另一族地址（IPv6）也答出去：只补这份订阅已命中的域名，不泄露别的条目
+	for addr, cover := range covers {
+		if _, hit := byName[cover]; !hit {
+			continue
+		}
+		if a, err := netip.ParseAddr(addr); err == nil {
+			byName[cover] = appendAddr(byName[cover], a)
 		}
 	}
 	return answerCover(req.Msg, byName)

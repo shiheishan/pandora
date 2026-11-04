@@ -46,7 +46,7 @@ func parseReply(t *testing.T, msg []byte) (dnsmessage.Header, []dnsmessage.Resou
 }
 
 func TestAnswerCover(t *testing.T) {
-	byName := map[string]netip.Addr{"cdn.example.org": netip.MustParseAddr("203.0.113.10")}
+	byName := map[string][]netip.Addr{"cdn.example.org": {netip.MustParseAddr("203.0.113.10")}}
 
 	t.Run("A 记录回地址，ID 与递归位照抄", func(t *testing.T) {
 		out, err := answerCover(dnsQuery(t, "cdn.example.org.", dnsmessage.TypeA), byName)
@@ -61,7 +61,7 @@ func TestAnswerCover(t *testing.T) {
 			t.Fatalf("答案数 = %d", len(ans))
 		}
 		a, ok := ans[0].Body.(*dnsmessage.AResource)
-		if !ok || netip.AddrFrom4(a.A) != byName["cdn.example.org"] || ans[0].Header.TTL != dohTTL {
+		if !ok || netip.AddrFrom4(a.A) != byName["cdn.example.org"][0] || ans[0].Header.TTL != dohTTL {
 			t.Fatalf("答案不对: %+v", ans[0])
 		}
 	})
@@ -76,8 +76,42 @@ func TestAnswerCover(t *testing.T) {
 		}
 	})
 
-	t.Run("AAAA 空答案 NOERROR", func(t *testing.T) {
+	t.Run("只有 IPv4 时 AAAA 空答案 NOERROR", func(t *testing.T) {
 		out, err := answerCover(dnsQuery(t, "cdn.example.org.", dnsmessage.TypeAAAA), byName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, ans := parseReply(t, out)
+		if h.RCode != dnsmessage.RCodeSuccess || len(ans) != 0 {
+			t.Fatalf("rcode=%v 答案=%d", h.RCode, len(ans))
+		}
+	})
+
+	t.Run("双栈：A 回 IPv4、AAAA 回 IPv6", func(t *testing.T) {
+		dual := map[string][]netip.Addr{"cdn.example.org": {netip.MustParseAddr("203.0.113.10"), netip.MustParseAddr("2001:db8::10")}}
+		out, err := answerCover(dnsQuery(t, "cdn.example.org.", dnsmessage.TypeAAAA), dual)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, ans := parseReply(t, out)
+		if len(ans) != 1 {
+			t.Fatalf("答案数 = %d", len(ans))
+		}
+		aaaa, ok := ans[0].Body.(*dnsmessage.AAAAResource)
+		if !ok || netip.AddrFrom16(aaaa.AAAA) != dual["cdn.example.org"][1] || ans[0].Header.TTL != dohTTL {
+			t.Fatalf("答案不对: %+v", ans[0])
+		}
+		out, err = answerCover(dnsQuery(t, "cdn.example.org.", dnsmessage.TypeA), dual)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ans := parseReply(t, out); len(ans) != 1 {
+			t.Fatalf("A 答案数 = %d", len(ans))
+		}
+	})
+
+	t.Run("其它类型空答案 NOERROR", func(t *testing.T) {
+		out, err := answerCover(dnsQuery(t, "cdn.example.org.", dnsmessage.TypeTXT), byName)
 		if err != nil {
 			t.Fatal(err)
 		}
