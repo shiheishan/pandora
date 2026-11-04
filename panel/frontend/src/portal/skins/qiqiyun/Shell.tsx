@@ -23,6 +23,19 @@ interface NavItem {
 }
 
 // 导航五项：仪表盘 = 我的套餐、商店 = 选购、邀请 = 邀请返利、文档 = 帮助中心、更多 = 「我的」页（订单、钱包、消息、工单、账号安全都从那里进）
+// 标题卡里的页面说明（ez-theme 每页标题下都有一行）；子页经 usePageHead 换了标题就不显示
+const SUBTITLES: Readonly<Partial<Record<PageKey, string>>> = {
+  subs: '查看套餐用量，管理订阅链接',
+  plans: '选择适合你的套餐',
+  orders: '查看和管理你的订单',
+  wallet: '余额、充值与礼品卡',
+  referral: '邀请好友注册使用，获取佣金收入',
+  tickets: '遇到问题？提交工单联系我们',
+  messages: '站内公告与通知',
+  help: '使用教程与常见问题',
+  account: '管理登录、设备与安全设置',
+}
+
 const NAV: readonly NavItem[] = [
   { page: 'subs', label: '仪表盘', icon: 'desk' },
   { page: 'plans', label: '商店', icon: 'plans' },
@@ -169,7 +182,10 @@ export function Shell() {
             </button>
           )}
           <div className={css.titleCard}>
-            <h1 className={css.title}>{title}</h1>
+            <div className={css.titleText}>
+              <h1 className={css.title}>{title}</h1>
+              {!head && SUBTITLES[page] && <p className={css.subtitle}>{SUBTITLES[page]}</p>}
+            </div>
             <div ref={setAside} className={css.headAside} />
           </div>
           <ScreenFrame resetKey={canonical}>

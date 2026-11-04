@@ -132,3 +132,26 @@
 :global(:root[data-skin='qiqiyun']) .card {
   border-radius: 16px;
 }
+
+:global(:root[data-skin='qiqiyun']) .card {
+  padding: 24px 22px 20px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  box-shadow: 0 2px 12px -4px color-mix(in srgb, var(--shade) 14%, transparent), 0 0 0 1px var(--border);
+}
+
+:global(:root[data-skin='qiqiyun']) .current {
+  background: color-mix(in srgb, var(--brand-tint) 70%, var(--surface));
+  box-shadow: 0 2px 12px -4px color-mix(in srgb, var(--shade) 14%, transparent), 0 0 0 1.5px var(--brand);
+}
+
+:global(:root[data-skin='qiqiyun']) .priceNum {
+  font-size: 34px;
+}
+
+:global(:root[data-skin='qiqiyun']) .cur {
+  font-size: 20px;
+}
+
+:global(:root[data-skin='qiqiyun']) .badgeSolid {
+  background: var(--brand);
+}

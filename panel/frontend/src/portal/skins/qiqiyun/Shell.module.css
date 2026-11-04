@@ -237,6 +237,16 @@
   font-weight: 600;
 }
 
+.titleText {
+  min-width: 0;
+}
+
+.subtitle {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
 .headAside:empty {
   display: none;
 }
