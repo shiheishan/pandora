@@ -20,7 +20,7 @@ import (
 // LegacyPasswordRetentionDays 天后清掉，那之后没登录过的账号走找回密码。
 
 // LegacyPasswordRetentionDays 是旧口令哈希的保留天数。
-const LegacyPasswordRetentionDays = 365
+const LegacyPasswordRetentionDays = 730
 
 // legacyBcryptMaxBytes 是 bcrypt 只看的口令字节数：PHP 的 password_hash 超出部分静默截断，Go 的实现会报错，这里照 PHP 截。
 const legacyBcryptMaxBytes = 72
