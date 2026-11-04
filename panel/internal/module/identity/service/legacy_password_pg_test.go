@@ -109,3 +109,31 @@ func TestLegacyBcryptClearedByPasswordWriteAndPurge(t *testing.T) {
 		t.Fatal("超期旧哈希该被清掉")
 	}
 }
+
+// 迁入工具建账号：邮箱已验证、保留原注册时间、只带 bcrypt；登录一次后换 Argon2id；同邮箱再迁入回 Conflict。
+func TestImportUserThenLogin(t *testing.T) {
+	e, ctx := newEnv(t)
+	raw, _ := bcrypt.GenerateFromPassword([]byte("OldPass123"), 4)
+	created := time.Now().AddDate(-1, 0, 0).UTC().Truncate(time.Second)
+	u, err := e.svc.ImportUser(ctx, ImportedUser{
+		Email: "Imported-User@Example.test", BcryptHash: "$2y$" + strings.TrimPrefix(string(raw), "$2a$"), CreatedAt: created,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Email != "imported-user@example.test" || u.Status != StatusActive {
+		t.Fatalf("账号不对：%+v", u)
+	}
+	if !u.CreatedAt.Equal(created) {
+		t.Fatalf("应保留原注册时间：%v want %v", u.CreatedAt, created)
+	}
+	if _, err := e.svc.Authenticate(ctx, authn.AudiencePublic, "imported-user@example.test", "OldPass123"); err != nil {
+		t.Fatalf("旧口令登录: %v", err)
+	}
+	if legacyCount(t, e, ctx, "user_passwords", u.ID) != 1 {
+		t.Fatal("登录后该有 Argon2id")
+	}
+	if _, err := e.svc.ImportUser(ctx, ImportedUser{Email: "imported-user@example.test", BcryptHash: "x", CreatedAt: created}); err == nil {
+		t.Fatal("同邮箱再迁入该报错")
+	}
+}

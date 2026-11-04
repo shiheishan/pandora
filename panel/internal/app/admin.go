@@ -228,7 +228,12 @@ const adminTimeout = 60 * time.Second
 
 // withServices 打开运行时与业务服务，执行 fn 后关闭。
 func withServices(ctx context.Context, configPath string, fn func(context.Context, *services) error) error {
-	ctx, cancel := context.WithTimeout(ctx, adminTimeout)
+	return withServicesFor(ctx, configPath, adminTimeout, fn)
+}
+
+// withServicesFor 同 withServices，总时限由调用方定（迁入这类批量命令用）。
+func withServicesFor(ctx context.Context, configPath string, limit time.Duration, fn func(context.Context, *services) error) error {
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	r, err := openRuntime(ctx, configPath)
 	if err != nil {
