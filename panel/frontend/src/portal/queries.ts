@@ -21,6 +21,8 @@ export const appearanceSchema = z.object({
   site_name: z.string().catch('Pandora'),
   theme: z
     .object({
+      /** 用户端界面：classic 现有界面，qiqiyun 七七云主题；缺省或不认识的值按 classic */
+      skin: z.enum(['classic', 'qiqiyun']).optional().catch(undefined),
       tokens: z
         .object({ light: z.record(z.string(), z.string()).optional(), dark: z.record(z.string(), z.string()).optional() })
         .partial()

@@ -77,6 +77,7 @@ describe('mock api · admin content', () => {
     const themes = themesResponse.parse(await (await call('GET', '/v1/themes')).json()).themes!
     expect(themes.map((t) => [t.code, t.is_builtin, t.is_active])).toEqual([
       ['paper', true, true],
+      ['qiqiyun', true, false],
       ['night-sea', false, false],
     ])
     expect(themes[0]).toMatchObject({ code: 'paper', is_active: true })
@@ -217,6 +218,19 @@ describe('mock api · admin content', () => {
     expect((await call('DELETE', '/v1/themes/paper')).status).toBe(422)
     expect((await call('POST', '/v1/themes/paper/activate')).status).toBe(200)
     expect(await (await call('DELETE', '/v1/themes/autumn')).json()).toEqual({ deleted: true })
-    expect((await list()).map((t) => t.code)).toEqual(['paper', 'night-sea'])
+    expect((await list()).map((t) => t.code)).toEqual(['paper', 'qiqiyun', 'night-sea'])
+  })
+
+  it('carries the portal skin through save and rejects unknown skins', async () => {
+    const list = async () => themesResponse.parse(await (await call('GET', '/v1/themes')).json()).themes!
+    const body = { code: 'my-qq', name: '我的七七云', create: true, skin: 'qiqiyun', tokens: { light: {}, dark: {} }, branding: {} }
+    expect(await (await call('POST', '/v1/themes', body, 'k-1')).json()).toEqual({ saved: true })
+    expect((await list()).find((t) => t.code === 'my-qq')).toMatchObject({ skin: 'qiqiyun' })
+    // 编辑时不带 skin 保持原界面
+    const noSkin: Record<string, unknown> = { ...body }
+    delete noSkin.skin
+    expect((await call('POST', '/v1/themes', { ...noSkin, create: false, name: '改名' }, 'k-2')).status).toBe(200)
+    expect((await list()).find((t) => t.code === 'my-qq')).toMatchObject({ name: '改名', skin: 'qiqiyun' })
+    expect(await (await call('POST', '/v1/themes', { ...body, code: 'bad-skin', skin: 'nope' }, 'k-3')).json()).toMatchObject({ error: { fields: { skin: expect.any(String) } } })
   })
 })

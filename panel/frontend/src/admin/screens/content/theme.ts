@@ -94,6 +94,7 @@ interface ThemeRequest {
   code: string
   name: string
   create: boolean
+  skin: Theme['skin']
   tokens: Record<'light' | 'dark', Record<string, string>>
   branding: { tagline?: string }
 }
@@ -130,7 +131,7 @@ export function buildThemeRequest(form: ThemeForm, target: ThemeTarget): { ok: t
   if (dark) Object.assign(tokens.dark, dark)
   const branding: ThemeRequest['branding'] = {}
   if (form.tagline.trim()) branding.tagline = form.tagline.trim()
-  return { ok: true, body: { code: creating ? form.code.trim().toLowerCase() : target.theme.code, name: form.name.trim(), create: creating, tokens, branding } }
+  return { ok: true, body: { code: creating ? form.code.trim().toLowerCase() : target.theme.code, name: form.name.trim(), create: creating, skin: source?.skin ?? 'classic', tokens, branding } }
 }
 
 /** 主题列表行上的 5 个色块：浅色组取值，缺键回退当前界面令牌 */

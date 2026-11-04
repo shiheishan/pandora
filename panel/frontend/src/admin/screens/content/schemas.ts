@@ -95,6 +95,8 @@ const themeSchema = z.object({
   code: z.string(),
   name: z.string(),
   is_builtin: z.boolean(),
+  /** 用户端界面（site_themes.skin）：classic 是现有界面，qiqiyun 是七七云主题 */
+  skin: z.enum(['classic', 'qiqiyun']).catch('classic'),
   is_active: z.boolean(),
   tokens: z.object({ light: tokenGroup.default({}), dark: tokenGroup.default({}) }).strict(),
   branding: z.record(z.string(), z.unknown()).catch({}),

@@ -399,18 +399,21 @@ interface MockTheme {
   name: string
   is_builtin: boolean
   is_active: boolean
+  skin: 'classic' | 'qiqiyun'
   tokens: { light: Record<string, string>; dark: Record<string, string> }
   branding: Record<string, string>
 }
 // 种子：内置「默认 · 森林绿」生效，另有一套自定义「夜海」演示切换（标语不同）
 const themes: MockTheme[] = [
-  { id: randomUUID(), code: 'paper', name: '默认 · 森林绿', is_builtin: true, is_active: true, tokens: { light: tokenGroup('light'), dark: tokenGroup('dark') }, branding: {} },
+  { id: randomUUID(), code: 'paper', name: '默认 · 森林绿', is_builtin: true, is_active: true, skin: 'classic', tokens: { light: tokenGroup('light'), dark: tokenGroup('dark') }, branding: {} },
+  { id: randomUUID(), code: 'qiqiyun', name: '七七云', is_builtin: true, is_active: false, skin: 'qiqiyun', tokens: { light: { ...tokenGroup('light'), '--brand': '#355cc2', '--brand-hover': '#2c4ea8', '--brand-ink': '#243f87', '--brand-soft': '#e3eafa', '--brand-tint': '#f3f6fd', '--brand-deep': '#243f87', '--brand-line': '#bccaec', '--brand-mark': '#5b86e5' }, dark: { ...tokenGroup('dark'), ...darkBrandTokens('#355cc2') } }, branding: { tagline: '七七云高速网络服务' } },
   {
     id: randomUUID(),
     code: 'night-sea',
     name: '夜海',
     is_builtin: false,
     is_active: false,
+    skin: 'classic',
     tokens: {
       light: { ...tokenGroup('light'), '--brand': '#2b6cb9', '--brand-hover': '#235a9c', '--brand-ink': '#1d4a80', '--brand-soft': '#dfeaf7', '--brand-tint': '#f1f6fc', '--bg': '#f2f5f8' },
       dark: { ...tokenGroup('dark'), ...darkBrandTokens('#2b6cb9'), '--bg': '#0f1216' },
@@ -471,7 +474,7 @@ export function shareAppearance(): void {
 }
 
 async function saveTheme(ctx: MockContext): Promise<MockResult> {
-  const decoded = await decode(ctx, { code: 'string', name: 'string', create: 'boolean', tokens: 'object', branding: 'object' })
+  const decoded = await decode(ctx, { code: 'string', name: 'string', create: 'boolean', skin: 'string', tokens: 'object', branding: 'object' })
   if (!decoded.ok) return decoded.result
   const body = decoded.body
   const code = str(body.code).trim().toLowerCase()
@@ -480,13 +483,15 @@ async function saveTheme(ctx: MockContext): Promise<MockResult> {
   if (!code) fields.code = '主题标识必填'
   else if (!/^[a-z][a-z0-9_-]{1,38}$/.test(code)) fields.code = '主题标识须以小写字母开头，只含小写字母、数字、- 与 _，共 2–39 个字符'
   if (!name || runes(name) > 60) fields.name = '主题名称必填，最多 60 个字'
+  const skin = str(body.skin).trim()
+  if (skin && skin !== 'classic' && skin !== 'qiqiyun') fields.skin = '用户端界面只能是 classic 或 qiqiyun'
   const { tokens, branding } = checkTheme(body, fields)
   if (Object.keys(fields).length > 0) return invalid(fields)
   const existing = themes.find((t) => t.code === code)
   if (existing?.is_builtin) return err(422, 'validation_failed', '内置主题不能直接改，请用另一个标识另存为自定义主题')
   if (existing && body.create === true) return err(409, 'conflict', '主题标识已被占用', { code: `主题标识「${code}」已被占用，换一个` })
-  if (existing) Object.assign(existing, { name, tokens, branding })
-  else themes.push({ id: randomUUID(), code, name, is_builtin: false, is_active: false, tokens, branding })
+  if (existing) Object.assign(existing, { name, tokens, branding, ...(skin ? { skin: skin as MockTheme['skin'] } : {}) })
+  else themes.push({ id: randomUUID(), code, name, is_builtin: false, is_active: false, skin: (skin || 'classic') as MockTheme['skin'], tokens, branding })
   themes.sort((a, b) => Number(b.is_builtin) - Number(a.is_builtin) || a.code.localeCompare(b.code))
   if (existing?.is_active) shareAppearance()
   return { status: 200, body: { saved: true } }
@@ -719,7 +724,7 @@ export const content: MockModule = {
       if (!decoded.ok) return reply(ctx, decoded.result)
       const raw = typeof decoded.body.node_url === 'string' ? decoded.body.node_url.trim() : undefined
       if (raw !== undefined) {
-        if (raw !== '' && !/^https:\/\/[a-z0-9.-]+(:\d+)?\/?$/i.test(raw)) return invalid({ url: '请填写完整的地址，如 https://panel.example.com，不带路径和查询串' })
+        if (raw !== '' && !/^https:\/\/[a-z0-9.-]+(:\d+)?\/?$/i.test(raw)) return reply(ctx, invalid({ url: '请填写完整的地址，如 https://panel.example.com，不带路径和查询串' }))
         nodeURL = raw.replace(/\/$/, '').toLowerCase()
       }
       ctx.send(200, domainsView())

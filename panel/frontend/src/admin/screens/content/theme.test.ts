@@ -10,6 +10,7 @@ const theme = (patch: Partial<Theme> = {}): Theme => ({
   code: 'paper',
   name: '默认 · 森林绿',
   is_builtin: true,
+  skin: 'classic',
   is_active: true,
   tokens: { light: { '--bg': '#f5f4f0', '--text': '#1c1c1f', '--brand': '#b9442b' }, dark: { '--brand': '#e46e52' } },
   branding: { tagline: '一路畅通' },
@@ -225,5 +226,17 @@ describe('theme rows', () => {
     expect(activateNotice(night)).toBe('用户端所有用户看到的都会换成「夜海」，明暗两组随用户切换，正在使用的主题会被替换。站点名不随主题变化，在本页的「站点设置」里改。')
     expect(themeTagline(theme({ branding: { tagline: '  ' } }))).toBeNull()
     expect(themeTagline(theme())).toBe('一路畅通')
+  })
+})
+
+describe('主题的用户端界面', () => {
+  it('另存为和编辑都带上来源主题的界面', () => {
+    const qq = theme({ code: 'qiqiyun', name: '七七云', skin: 'qiqiyun' })
+    const copy = buildThemeRequest({ ...themeToForm({ kind: 'create', from: qq }), code: 'qq-copy' }, { kind: 'create', from: qq })
+    expect(copy.ok && copy.body.skin).toBe('qiqiyun')
+    const edit = buildThemeRequest(themeToForm({ kind: 'edit', theme: qq }), { kind: 'edit', theme: qq })
+    expect(edit.ok && edit.body.skin).toBe('qiqiyun')
+    const fresh = buildThemeRequest({ ...themeToForm({ kind: 'create', from: null }), code: 'plain', name: '素色' }, { kind: 'create', from: null })
+    expect(fresh.ok && fresh.body.skin).toBe('classic')
   })
 })
