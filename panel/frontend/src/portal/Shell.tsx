@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
 } from 'react'
 import { formatMoney } from '../core/format'
-import { href, navigate, parseHash, useHashLocation } from '../core/router'
+import { href } from '../core/router'
 import { setTheme, useTheme } from '../core/theme'
 import { ScreenFrame } from '../shell/ScreenFrame'
 import { signOut, useRealtime, useRuntime } from '../shell/runtime'
@@ -22,7 +22,6 @@ import {
   TAB_PAGES,
   WIDE_PAGES,
   pagePath,
-  resolvePage,
   sideOwner,
   tabLabel,
   tabOwner,
@@ -37,6 +36,7 @@ import {
   useUnreadCount,
 } from './queries'
 import { SCREENS } from './screens'
+import { useShellRoute } from './shell-route'
 import css from './Shell.module.css'
 import { SiteBrand } from './SiteBrand'
 
@@ -241,9 +241,8 @@ function AccountMenu({
 }
 
 export function Shell() {
-  const location = useHashLocation()
   const desktop = useDesktop()
-  const { page, rest, canonical } = resolvePage(location.path, { desktop })
+  const { location, page, rest, canonical, goBack } = useShellRoute(desktop)
   const me = usePortalMe()
   const balance = useBalance()
   const plan = useActivePlanName()
@@ -251,26 +250,7 @@ export function Shell() {
   const unread = useUnreadCount()
   const [head, setHead] = useState<PageHead | null>(null)
   const [aside, setAside] = useState<HTMLElement | null>(null)
-  const steps = useRef(-1)
   useRealtime(true)
-
-  useEffect(() => {
-    steps.current += 1
-  }, [location.path, location.query])
-
-  // 外框是懒加载的：挂上前地址可能已经又变了，这次渲染的地址已过时就不改写，交给下一次渲染（同后台外框）
-  useEffect(() => {
-    if (location.path === canonical) return
-    if (parseHash(window.location.hash).path !== location.path) return
-    navigate(canonical, {
-      replace: true,
-      query: location.path.split('/')[1] === page ? Object.fromEntries(location.query) : undefined,
-    })
-  }, [location, canonical, page])
-
-  useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [location.path])
 
   const name = displayName(me.data)
   const balanceLabel = balance.data ? formatMoney(balance.data.balance) : null
@@ -279,10 +259,7 @@ export function Shell() {
   const tab = tabOwner(page)
   const meTabAlert = unread > 0 || (pending != null && pending > 0)
 
-  const back = () => {
-    if (steps.current > 0) window.history.back()
-    else navigate(head?.parent ?? pagePath(HOME_PAGE))
-  }
+  const back = () => goBack(head?.parent ?? pagePath(HOME_PAGE))
 
   return (
     <div className={css.app}>

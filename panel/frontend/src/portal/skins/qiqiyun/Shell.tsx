@@ -1,0 +1,199 @@
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { formatMoney } from '../../../core/format'
+import { href } from '../../../core/router'
+import { setTheme, useTheme } from '../../../core/theme'
+import { ScreenFrame } from '../../../shell/ScreenFrame'
+import { signOut, useRealtime, useRuntime } from '../../../shell/runtime'
+import { PageHeadProvider, type PageHead } from '../../head'
+import { Avatar, Icon, Num, cx, type IconName } from '../../kit'
+import { HOME_PAGE, PAGES, pagePath, type PageKey } from '../../pages'
+import { displayName, useBalance, usePendingOrderCount, usePortalMe, useUnreadCount } from '../../queries'
+import { SCREENS } from '../../screens'
+import { useShellRoute } from '../../shell-route'
+import { SiteBrand } from '../../SiteBrand'
+import css from './Shell.module.css'
+import './skin.css'
+
+// 七七云外框：顶部胶囊导航（手机在底部）+ 居中的内容列。页面与 classic 共用同一批页面组件，
+// 这套外框只决定「在哪导航、内容列多宽」，页面外观由 <html data-skin="qiqiyun"> 下的样式决定。
+interface NavItem {
+  page: PageKey
+  label: string
+  icon: IconName
+}
+
+// 导航五项：仪表盘 = 我的套餐、商店 = 选购、邀请 = 邀请返利、文档 = 帮助中心、更多 = 「我的」页（订单、钱包、消息、工单、账号安全都从那里进）
+const NAV: readonly NavItem[] = [
+  { page: 'subs', label: '仪表盘', icon: 'desk' },
+  { page: 'plans', label: '商店', icon: 'plans' },
+  { page: 'referral', label: '邀请', icon: 'user' },
+  { page: 'help', label: '文档', icon: 'help' },
+  { page: 'me', label: '更多', icon: 'plus' },
+]
+
+/** 导航高亮：确认页算商店；订单、钱包、消息、工单、账号安全都收在「更多」里 */
+export function navOwner(page: PageKey): PageKey {
+  if (page === 'checkout') return 'plans'
+  if (page === 'orders' || page === 'wallet' || page === 'messages' || page === 'tickets' || page === 'account') return 'me'
+  return page
+}
+
+function AccountButton({ name, email, balance, path }: { name: string; email: string; balance: string | null; path: string }) {
+  const runtime = useRuntime()
+  const menuId = useId()
+  // 记下在哪一页打开的：换页后自然算收起
+  const [openOn, setOpenOn] = useState<string | null>(null)
+  const open = openOn === path
+  const setOpen = useCallback((next: boolean) => setOpenOn(next ? path : null), [path])
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (e: PointerEvent) => {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [open, setOpen])
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      setOpen(false)
+      triggerRef.current?.focus()
+    }
+  }
+
+  return (
+    <div ref={wrapRef} className={css.acct} onKeyDown={onKeyDown}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={cx(css.round, css.roundBrand)}
+        aria-label="账户"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="user" size={19} />
+      </button>
+      {open && (
+        <div id={menuId} role="menu" aria-label="账户" className={css.menu}>
+          <div className={css.menuHead}>
+            <Avatar name={name || email} size="sm" />
+            <span>
+              <b>{name}</b>
+              <small>{email}</small>
+            </span>
+          </div>
+          <a role="menuitem" href={href('/wallet')} className={css.menuItem} onClick={() => setOpen(false)}>
+            <Icon name="wallet" size={17} />
+            钱包
+            {balance && <Num className={css.menuValue}>{balance}</Num>}
+          </a>
+          <a role="menuitem" href={href('/account')} className={css.menuItem} onClick={() => setOpen(false)}>
+            <Icon name="shield" size={17} />
+            账号安全
+          </a>
+          <button type="button" role="menuitem" className={cx(css.menuItem, css.menuOut)} onClick={() => void signOut(runtime)}>
+            <Icon name="logout" size={17} />
+            退出登录
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function Shell() {
+  const { location, page, rest, canonical, goBack } = useShellRoute(false)
+  const me = usePortalMe()
+  const balance = useBalance()
+  const pending = usePendingOrderCount()
+  const unread = useUnreadCount()
+  const theme = useTheme()
+  const [head, setHead] = useState<PageHead | null>(null)
+  const [aside, setAside] = useState<HTMLElement | null>(null)
+  useRealtime(true)
+
+  const name = displayName(me.data)
+  const balanceLabel = balance.data ? formatMoney(balance.data.balance) : null
+  const Screen = SCREENS[page]
+  const owner = navOwner(page)
+  const moreAlert = unread > 0 || (pending != null && pending > 0)
+  const title = head?.title ?? PAGES[page]
+
+  return (
+    <div className={css.app}>
+      <header className={css.top}>
+        <a href={href(pagePath(HOME_PAGE))} className={css.brand} aria-label="仪表盘">
+          <SiteBrand size={22} />
+        </a>
+        <nav className={css.pills} aria-label="主导航">
+          {NAV.map((item) => (
+            <a
+              key={item.page}
+              href={href(pagePath(item.page))}
+              className={cx(css.pill, owner === item.page && css.pillOn)}
+              aria-current={owner === item.page ? 'page' : undefined}
+            >
+              <Icon name={item.icon} size={17} />
+              {item.label}
+              {item.page === 'me' && moreAlert && <span className={css.dot} aria-hidden="true" />}
+            </a>
+          ))}
+        </nav>
+        <div className={css.tools}>
+          <button
+            type="button"
+            className={css.round}
+            aria-label={theme === 'dark' ? '切换到浅色' : '切换到深色'}
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          >
+            <Icon name="moon" size={19} />
+          </button>
+          <a href={href('/wallet')} className={cx(css.round, css.roundBrand, css.hideM)} aria-label="钱包与礼品卡">
+            <Icon name="gift" size={19} />
+          </a>
+          <AccountButton name={name} email={me.data?.email ?? ''} balance={balanceLabel} path={location.path} />
+        </div>
+      </header>
+
+      <main className={css.main}>
+        <div key={page} className={css.col}>
+          {head?.parent && (
+            <button type="button" className={css.back} onClick={() => goBack(head.parent ?? pagePath(HOME_PAGE))}>
+              ‹ 返回
+            </button>
+          )}
+          <div className={css.titleCard}>
+            <h1 className={css.title}>{title}</h1>
+            <div ref={setAside} className={css.headAside} />
+          </div>
+          <ScreenFrame resetKey={canonical}>
+            <PageHeadProvider set={setHead} aside={aside}>
+              <Screen rest={rest} />
+            </PageHeadProvider>
+          </ScreenFrame>
+        </div>
+      </main>
+
+      <nav className={css.tabbar} aria-label="底部导航">
+        {NAV.map((item) => (
+          <a
+            key={item.page}
+            href={href(pagePath(item.page))}
+            className={cx(css.tab, owner === item.page && css.tabOn)}
+            aria-current={owner === item.page ? 'page' : undefined}
+          >
+            <Icon name={item.icon} size={20} />
+            {item.label}
+            {item.page === 'me' && moreAlert && <span className={css.dot} aria-hidden="true" />}
+          </a>
+        ))}
+      </nav>
+    </div>
+  )
+}

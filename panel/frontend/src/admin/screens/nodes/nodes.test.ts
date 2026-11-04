@@ -398,7 +398,7 @@ describe('protocol form', () => {
       const tls = fields.find((f) => f.path === 'tls')!
       expect(tls.options).toContain('1')
       const mode = fields.find((f) => f.path === 'cert_mode')!
-      expect(mode.options).toEqual(['acme', 'file'])
+      expect(mode.options).toEqual(['self', 'acme', 'file'])
       expect(fieldVisible(mode, { tls: '1' })).toBe(true)
       expect(fieldVisible(mode, { tls: '0' })).toBe(false)
       expect(fieldVisible(mode, { tls: '2' })).toBe(false)

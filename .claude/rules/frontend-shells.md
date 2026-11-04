@@ -81,3 +81,10 @@ paths:
 - 多条订阅时，主订阅取 `pickPrimary`：生效订阅里 `current_period_end` 最晚的那条。账户菜单与「我的」页的套餐 chip、选购页都按它
 - 未读数没有 SSE 推送，按契约 60 秒轮询一次 `limit=1`
 - 门户外框（`*.module.css`）只用 960 与 640 两个断点；外框的手机布局都在 959 以下
+
+## 门户界面（skin，2026-11-04）：classic 与七七云
+
+- 生效主题的 `skin`（`portal/skin.ts`，`GET v1/appearance` 的 `theme.skin`）决定外框：`classic` 是上面写的左侧导航外框；`qiqiyun` 是 `portal/skins/qiqiyun/Shell.tsx` 的顶部胶囊导航（手机底部悬浮标签栏五项：仪表盘 = 我的套餐、商店 = 选购、邀请 = 邀请返利、文档 = 帮助中心、更多 = `#/me`，订单、钱包、消息、工单、账号安全从「更多」进，`navOwner` 管高亮；七七云外框 `useShellRoute(false)`，`#/me` 桌面也可用）。页面组件两套共用，外观差异靠 `<html data-skin="qiqiyun">` 下的样式。
+- `data-skin` 由 `useSkin()` 写（classic 不写属性，现有样式一条不受影响）；`App.tsx` 在界面确定前不画（接口没回来、`localStorage` 的 `pandora-portal-skin` 缓存也没有时返回 null，一次请求的事），接口失败按 classic；`main.tsx` 冷启动按缓存预载对应外框分包。守卫：`portal/skin.test.ts`、`tests/xss-sinks.test.ts`（缓存键只存 `classic` / `qiqiyun`）。
+- 七七云的全局覆盖在 `portal/skins/qiqiyun/skin.css`（覆盖 `roles.css` 里门户的角色令牌：控件高度、圆角、实心蓝按钮、弹窗、页面渐变底），`useSkin` 在界面是七七云时动态 import（classic 站点不下载）；外框自己的样式在 `Shell.module.css`。要让某一页在七七云下长得不一样：在那一页的 module.css 里加 `:global(:root[data-skin='qiqiyun']) .类名 { … }`，不改 classic 的规则，不复制页面逻辑。
+- 两套外框共用 `portal/shell-route.ts` 的 `useShellRoute`（解析页面、规范地址、换页回顶、返回步数）。

@@ -21,7 +21,8 @@ VALUES ('qiqiyun', '七七云', true, false, 'qiqiyun',
     "light":{
       "--brand":"#355cc2","--brand-hover":"#2c4ea8","--brand-ink":"#243f87",
       "--brand-soft":"#e3eafa","--brand-tint":"#f3f6fd","--brand-deep":"#243f87",
-      "--brand-line":"#bccaec","--brand-mark":"#5b86e5","--on-brand":"#fff"
+      "--brand-line":"#bccaec","--brand-mark":"#5b86e5","--on-brand":"#fff",
+      "--bg":"#f5f7fa","--text":"#333333","--text-2":"#666666","--border":"#e8e8e8"
     },
     "dark":{}
   }'::jsonb,
