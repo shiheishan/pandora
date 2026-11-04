@@ -49,6 +49,7 @@ type Service struct {
 	repo     *repo.Repo
 	tx       txRunner
 	events   pluginevents.Emitter // 插件钩子出站事件，装配时注入（plugin_events.go）
+	sources  RegistrationObserver // 可选：注册成功后通知防御中心记注册来源，nil 时不记
 	settings settingsReader
 	audit    auditWriter
 	keys     *crypto.Keys

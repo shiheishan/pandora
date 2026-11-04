@@ -166,6 +166,7 @@ type accountProfileResponse struct {
 	Daily    []pullDayDTO     `json:"daily"`
 	Recent   []recentFetchDTO `json:"recent"`
 	Node     *nodeUsageDTO    `json:"node"`
+	Logins   []loginSourceDTO `json:"logins"`
 }
 
 func verdictToDTO(v service.VerdictView) verdictDTO {
@@ -189,7 +190,10 @@ func (h *Handler) accountProfile(c *gin.Context) {
 		return
 	}
 	out := accountProfileResponse{UserID: p.UserID, Email: p.Email, Cases: make([]caseDTO, 0, len(p.Cases)), IPs: make([]accountIPDTO, 0, len(p.IPs)),
-		Families: counts(p.Families), Daily: make([]pullDayDTO, 0, len(p.Daily)), Recent: make([]recentFetchDTO, 0, len(p.Recent)), Node: nodeUsageToDTO(p.Node)}
+		Families: counts(p.Families), Daily: make([]pullDayDTO, 0, len(p.Daily)), Recent: make([]recentFetchDTO, 0, len(p.Recent)), Node: nodeUsageToDTO(p.Node), Logins: make([]loginSourceDTO, 0, len(p.Logins))}
+	for _, x := range p.Logins {
+		out.Logins = append(out.Logins, loginSourceDTO(x))
+	}
 	if p.Verdict != nil {
 		v := verdictToDTO(*p.Verdict)
 		out.Verdict = &v
@@ -242,4 +246,15 @@ func (h *Handler) traceMark(c *gin.Context) {
 		out = append(out, markHitDTO(x))
 	}
 	httpx.OK(c, traceMarkResponse{Hits: out})
+}
+
+type loginSourceDTO struct {
+	ASN        int64     `json:"asn"`
+	Country    string    `json:"country"`
+	Kind       string    `json:"kind"`
+	Domestic   bool      `json:"domestic"`
+	Registered bool      `json:"registered"`
+	Hits       int       `json:"hits"`
+	FirstAt    time.Time `json:"first_at"`
+	LastAt     time.Time `json:"last_at"`
 }

@@ -201,6 +201,9 @@ func (s *Service) login(ctx context.Context, audience, email, password, eh strin
 	if err := s.users.TouchLastLogin(ctx, u.ID); err != nil {
 		plog.From(ctx).Warn("更新最后登录时间失败", zap.Error(err))
 	}
+	if audience == authn.AudiencePublic && s.observer != nil {
+		s.observer.NoteLogin(ctx, u.ID)
+	}
 
 	return Tokens{
 		AccessToken:    access,

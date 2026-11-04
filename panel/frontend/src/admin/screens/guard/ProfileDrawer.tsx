@@ -8,7 +8,7 @@ import { KvList, KvRow } from '../../kit'
 import { caseSchema, type AccountProfile, type IPProfile } from './behaviorSchemas'
 import { useAccountProfile, useIPProfile } from './behaviorQueries'
 import { CASE_STATUS, evidenceText, NET_KIND, VERDICT_NAME } from './behaviorLogic'
-import { NodeIPCard, NodeUsageCards } from './NodeSideCards'
+import { LoginSourcesCard, NodeIPCard, NodeUsageCards } from './NodeSideCards'
 import { reasonLabel } from './logic'
 import { useFailure, useInvalidateGuard } from './queries'
 import css from './guard.module.css'
@@ -163,6 +163,7 @@ function AccountBody({ p, onOpen }: { p: AccountProfile; onOpen: (t: ProfileTarg
         />
       </Card>
       {p.node && <NodeUsageCards node={p.node} onOpen={onOpen} />}
+      {p.logins.length > 0 && <LoginSourcesCard logins={p.logins} />}
       <Card title="每日拉取" subtitle="最近 31 天" flush>
         <Table<AccountProfile['daily'][number]>
           label="每日拉取"

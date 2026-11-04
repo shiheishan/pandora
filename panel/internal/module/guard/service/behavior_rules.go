@@ -16,8 +16,8 @@ import (
 //
 // 网关原有 16 条规则里，这里做了 11 条：用面板已有的数据（拉取日志、来源网络分类、订阅开通时间、流量）能算的都做了。
 // 没做的 5 条及原因：
-//   - foreign_paid_no_activity_48h（境外注册付款后无使用）、entry_ip_change_subscription_correlation（面板与订阅换地址）：
-//     需要注册 / 登录时的来源，审计里 IP 只存哈希与密文，规则作业不该批量解封；
+//   - foreign_paid_no_activity_48h、entry_ip_change_subscription_correlation：V-76 已做成「入口」家族（login_source_rules.go），
+//     登录、注册成功时在内存里归类来源、只存归类结果，不解封审计里的 IP；
 //   - device_tz_country_mismatch（时区与 IP 国家不符）：客户端不上报时区；
 //   - account_multi_device、device_multi_account：没有设备指纹；用节点上的在线来源地址近似，见 node_side.go 的三条「节点」家族规则。
 
@@ -75,6 +75,8 @@ var RuleDefs = []RuleDef{
 	{RuleNodeMultiDevice, "节点多设备在线", "节点", 20, false, "同一个账号在节点上一天里用了很多不同的来源地址（设备键就是来源地址，手机换网也会增加，所以分不高）", "近 7 天内 ≥ 2 天、每天 ≥ 10 个不同来源地址"},
 	{RuleNodeSharedDevice, "节点来源被多个账号共用", "节点", 10, false, "账号在节点上用过的来源地址，同时被其他多个账号使用（可能是共享出口，也可能是同一个人开了多个号）", "同一来源地址 ≥ 3 个账号"},
 	{RuleNodeScannerLink, "节点来源被标过扫描", "节点", 30, false, "账号在节点上用过的来源地址，被节点防御层标过多端口探测、端口扫描或扫描工具指纹", "近 7 天 ≥ 3 条扫描类事件"},
+	{RuleForeignPaidIdle, "境外注册付款后没有使用", "入口", 25, false, "从境外注册、已经付了钱，开通 48 小时后订阅一次都没拉成功、流量也是 0", "境外注册 + 已付款 + 开通 ≥ 48 小时 + 近 7 天无成功拉取 + 流量为 0（只对上线后登录或注册的账号生效）"},
+	{RuleEntryMismatch, "登录地与订阅拉取地对不上", "入口", 15, false, "近 7 天登录面板的国家，和拉订阅的国家没有一个相同（拉订阅经代理时也会这样，所以分低）", "有登录来源、≥ 3 次成功拉取，两边国家没有交集（只算认得出国家的）"},
 }
 
 var ruleByCode = func() map[string]RuleDef {

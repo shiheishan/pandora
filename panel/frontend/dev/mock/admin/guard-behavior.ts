@@ -280,6 +280,10 @@ export const guardBehavior: MockModule = {
           nodes: [{ node_id: '00000000-0000-4000-8000-0000000000a1', name: '日本 东京 01', devices: 11, days: 2, last: iso(3_600_000), bytes: 18_253_611_008 }],
           flagged: [{ ip: '203.0.113.45', events: 6, last_seen: iso(7_200_000), blocked: true, level: 4, band: 'severe', score: 85 }],
         },
+        logins: [
+          { asn: 4134, country: 'CN', kind: 'isp', domestic: true, registered: true, hits: 3, first_at: iso(9 * DAY), last_at: iso(2 * DAY) },
+          { asn: 16509, country: 'US', kind: 'datacenter', domestic: false, registered: false, hits: 5, first_at: iso(3 * DAY), last_at: iso(3_600_000) },
+        ],
       })
     },
     'POST /v1/guard/trace-mark': async (ctx) => {

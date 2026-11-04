@@ -97,6 +97,12 @@ func (s *Service) RunBehavior(ctx context.Context) error {
 		}
 	}
 
+	// 登录来源与付费状态读不到同样整轮放弃重试
+	entry, err := s.entryHits(ctx, now, factOf, byUser)
+	if err != nil {
+		return err
+	}
+
 	evaluated := make([]uuid.UUID, 0, len(byUser))
 	var hitRows []model.RuleHit
 	var verdicts []model.Verdict
@@ -114,7 +120,7 @@ func (s *Service) RunBehavior(ctx context.Context) error {
 	}
 	for id, a := range byUser {
 		evaluated = append(evaluated, id)
-		record(id, append(evalAccount(*a, shared, now), evalNode(nodeFacts[id])...))
+		record(id, append(append(evalAccount(*a, shared, now), evalNode(nodeFacts[id])...), entry[id]...))
 	}
 	// 只有节点侧事实、近 7 天没拉过订阅的账号
 	for id, f := range nodeFacts {
@@ -122,7 +128,18 @@ func (s *Service) RunBehavior(ctx context.Context) error {
 			continue
 		}
 		evaluated = append(evaluated, id)
-		record(id, evalNode(f))
+		record(id, append(evalNode(f), entry[id]...))
+	}
+	// 既没拉过订阅、节点上也没有事实，只有登录来源命中的账号
+	for id, hits := range entry {
+		if _, ok := byUser[id]; ok {
+			continue
+		}
+		if _, ok := nodeFacts[id]; ok {
+			continue
+		}
+		evaluated = append(evaluated, id)
+		record(id, hits)
 	}
 	if err := s.repo.ReplaceRuleHits(ctx, evaluated, hitRows, verdicts); err != nil {
 		return err

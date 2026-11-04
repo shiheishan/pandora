@@ -3,6 +3,7 @@ import { Card, Table, Tag } from '../../../ui'
 import { KvList, KvRow } from '../../kit'
 import type { AccountProfile, IPProfile } from './behaviorSchemas'
 import { BAND_NAME } from './behaviorLogic'
+import { kindLabel } from './logic'
 import type { ProfileTarget } from './ProfileDrawer'
 import css from './guard.module.css'
 
@@ -83,5 +84,26 @@ export function NodeUsageCards({ node, onOpen }: { node: NodeUsage; onOpen: (t: 
         />
       </Card>
     </>
+  )
+}
+
+/** 账号画像的登录与注册来源：只有归类结果（运营商、国家、网络性质），没有 IP */
+export function LoginSourcesCard({ logins }: { logins: AccountProfile['logins'] }) {
+  return (
+    <Card title="登录与注册来源" subtitle="登录或注册成功时按离线库归类后记下，不存 IP；只有功能上线之后的登录才有记录" flush>
+      <Table<AccountProfile['logins'][number]>
+        label="登录与注册来源"
+        rows={logins}
+        rowKey={(l) => `${l.asn}-${l.country}`}
+        columns={[
+          { key: 'asn', header: '运营商号', width: '110px', render: (l) => <span className={css.mono}>{l.asn > 0 ? `AS${l.asn}` : '—'}</span> },
+          { key: 'country', header: '国家', width: '80px', render: (l) => l.country || '—' },
+          { key: 'kind', header: '网络', hideOnMobile: true, render: (l) => kindLabel(l.kind) },
+          { key: 'registered', header: '', width: '70px', render: (l) => (l.registered ? <Tag>注册</Tag> : null) },
+          { key: 'hits', header: '次数', width: '70px', render: (l) => l.hits },
+          { key: 'last', header: '最近', width: '150px', render: (l) => <span className={css.mono}>{formatDateTime(l.last_at)}</span> },
+        ]}
+      />
+    </Card>
   )
 }

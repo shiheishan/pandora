@@ -217,7 +217,8 @@ type AccountProfile struct {
 	Families []Count
 	Daily    []PullDay // 长期汇总，最近 90 天
 	Recent   []FetchRow
-	Node     *NodeUsage // 节点侧使用；没装配为 nil
+	Node     *NodeUsage        // 节点侧使用；没装配为 nil
+	Logins   []LoginSourceView // 登录与注册来源（只有归类结果）
 }
 
 // AccountProfileOf 画一个账号：判定与命中的规则、案件、用过的来源、客户端、每日拉取、最近的拉取。
@@ -301,6 +302,7 @@ func (s *Service) AccountProfileOf(ctx context.Context, userID uuid.UUID) (Accou
 	}
 	out.Recent = rows
 	out.Node = s.nodeUsageOf(ctx, userID, list)
+	out.Logins = s.loginSourcesOf(ctx, userID)
 	return out, nil
 }
 

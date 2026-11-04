@@ -154,6 +154,18 @@ export const accountProfileResponse = z.object({
       flagged: z.array(nodeSourceSchema),
     })
     .nullable(),
+  logins: z.array(
+    z.object({
+      asn: z.number().int(),
+      country: z.string(),
+      kind: z.string(),
+      domestic: z.boolean(),
+      registered: z.boolean(),
+      hits: z.number().int(),
+      first_at: z.string(),
+      last_at: z.string(),
+    }),
+  ),
 })
 export type AccountProfile = z.output<typeof accountProfileResponse>
 
