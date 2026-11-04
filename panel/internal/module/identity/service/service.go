@@ -88,6 +88,8 @@ type Service struct {
 	telegram   OpsTelegram
 	groupUsage OpsGroupUsage
 	defense    OpsDefense
+	// nodeAccess 是节点访问留证的读端口（node_access.go），装配时注入；没装配时「节点访问」回 503
+	nodeAccess OpsNodeAccess
 
 	geo *geoip.Resolver
 
@@ -241,6 +243,7 @@ func (s *Service) MissingPorts() []string {
 		{"OpsTelegram", s.telegram != nil},
 		{"OpsGroupUsage", s.groupUsage != nil},
 		{"OpsDefense", s.defense != nil},
+		{"OpsNodeAccess", s.nodeAccess != nil},
 		{"JobQueue", s.queue != nil},
 		{"PluginEvents", s.events != nil},
 		{"TrialGranter", s.trials != nil},

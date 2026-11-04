@@ -41,6 +41,7 @@ type opsFake struct {
 	lastExportLim int
 	lastGenIn     service.GenerateInput
 	lastProfile   uuid.UUID
+	lastNodeAcc   service.NodeAccessQuery
 	lastAccess    service.AccessLogQuery
 	lastInclRev   bool
 	lastRevKey    string

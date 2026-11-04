@@ -184,6 +184,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['route_group.create', '新建路由组'],
   ['route_group.delete', '删除路由组'],
   ['route_group.update', '改路由组'],
+  ['security.node_access_viewed', '查看账号节点访问'],
   ['security.source_ip_viewed', '查看明文 IP'],
   ['server.create', '新建服务器'],
   ['server.delete', '删除服务器'],
@@ -211,6 +212,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   // 不是审计动作，是访问日志给订阅拉取行起的名字
   ['subscription.fetch', '拉取订阅'],
   ['subscription.label_changed', '用户改订阅备注'],
+  ['subscription.link_copied', '用户复制订阅链接'],
   ['subscription.link_revealed_by_admin', '后台查看订阅链接'],
   ['subscription.link_rotated', '用户换新订阅链接'],
   ['subscription.link_rotated_by_admin', '后台换发订阅链接'],

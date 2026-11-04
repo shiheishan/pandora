@@ -27,6 +27,7 @@ type fakeOpsSubs struct {
 	admin       map[uuid.UUID]AdminUserSubs
 	adminCalls  int
 	adminIDs    [][]uuid.UUID
+	nodeUIDs    map[uuid.UUID][]int64
 }
 
 var _ OpsSubscriptions = (*fakeOpsSubs)(nil)
@@ -55,6 +56,10 @@ func (f *fakeOpsSubs) Fetches(_ context.Context, q FetchQuery) ([]FetchRecord, e
 
 func (f *fakeOpsSubs) UserFetches(_ context.Context, _ uuid.UUID) ([]FetchRecord, int, error) {
 	return f.userFetches, f.sources, nil
+}
+
+func (f *fakeOpsSubs) NodeUIDsByUser(_ context.Context, id uuid.UUID) ([]int64, error) {
+	return f.nodeUIDs[id], nil
 }
 
 func (f *fakeOpsSubs) AdminSubs(_ context.Context, userIDs []uuid.UUID) (map[uuid.UUID]AdminUserSubs, error) {

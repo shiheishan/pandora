@@ -234,6 +234,16 @@ func (s *Service) RecordSourceIPView(ctx context.Context, view string, userID *u
 	return s.Write(ctx, e)
 }
 
+// RecordNodeAccessView 记录后台查询某账号节点访问留证的审计：只记账号、日期范围、筛选是否使用和返回条数，不记 IP 与目标。
+func (s *Service) RecordNodeAccessView(ctx context.Context, userID uuid.UUID, filter map[string]any) error {
+	return s.Write(ctx, Event{
+		Action:       "security.node_access_viewed",
+		ResourceType: "user",
+		ResourceID:   &userID,
+		Data:         map[string]any{"filter": filter},
+	})
+}
+
 // CSVSafe 防止表格软件把单元格当公式（identity 用户导出复用）。
 func CSVSafe(str string) string {
 	return csvSafe(str)

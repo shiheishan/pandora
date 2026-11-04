@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,6 +16,20 @@ import (
 )
 
 var _ identitysvc.OpsSubscriptions = (*Service)(nil)
+
+// NodeUIDsByUser 实现 identity 的 OpsSubscriptions：用户全部订阅的节点用户号（升序、去重）。
+func (s *Service) NodeUIDsByUser(ctx context.Context, userID uuid.UUID) ([]int64, error) {
+	rows, err := s.repo.SubscriptionsByUsers(ctx, []uuid.UUID{userID})
+	if err != nil {
+		return nil, subErr(err)
+	}
+	out := make([]int64, 0, len(rows))
+	for _, m := range rows {
+		out = append(out, m.NodeUID)
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
 
 // UserIDsBySubFilter 按订阅条件给出用户 id 与排除语义。
 func (s *Service) UserIDsBySubFilter(ctx context.Context, f identitysvc.SubFilter) (ids []uuid.UUID, exclude bool, err error) {

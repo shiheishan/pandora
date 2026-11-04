@@ -170,6 +170,7 @@ giftcard ─► order ─► catalog
 commission ─► order（PaidHook 与 PaidOrder 类型）, ledger, identity, settings, audit
              （order 只经 PaidHook 接口回调 commission，不 import 它，不成环）
 node ─► subscription, catalog, settings, access（会话收到访问留证上报后调 access 入账）
+identity ─► access（后台账号的节点访问读）
 notify, support, content, appearance, plugin ─► identity, settings
 identity, auth ─► settings, audit
 所有模块 ─► audit, idempotency, settings（三者不依赖任何业务模块）

@@ -190,7 +190,8 @@ func buildServices(r *runtime) (*services, error) {
 	nodeSvc.UsePdndDist(cfg.Pdnd.DistDir, cfg.PublicBaseURL)
 	nodeSvc.UseIdempotency(idemSvc)
 	// 节点访问留证（access_v1）：入账在 access 模块，node 的会话只负责协商与回 ack
-	nodeSvc.UseAccess(accesssvc.New(accessrepo.New(r.db), txm))
+	accessSvc := accesssvc.New(accessrepo.New(r.db), txm)
+	nodeSvc.UseAccess(accessSvc)
 	// 外部情报灰名单（DEF-602）：配置不合法直接启动失败，比悄悄不生效好；密钥不进日志
 	greyCfg := nodesvc.GreylistConfig{CrowdSecURL: cfg.Defense.Greylist.CrowdSec.URL, CrowdSecKey: cfg.Defense.Greylist.CrowdSec.APIKey.Reveal()}
 	for _, l := range cfg.Defense.Greylist.Lists {
@@ -271,6 +272,7 @@ func buildServices(r *runtime) (*services, error) {
 	// notify 群发经已注入的 Directory（identitySvc）取收件人；后台用户列表/详情/用户组的余额、Telegram 绑定、组引用
 	// 分别经 ledger、notify、catalog/promo/node 取。
 	identitySvc.UseOpsSubscriptions(subSvc)
+	identitySvc.UseOpsNodeAccess(accessSvc)
 	identitySvc.UseOpsOrders(opsOrderAdapter{s: orderSvc})
 	identitySvc.UseOpsWallets(opsWalletAdapter{l: ledgerSvc})
 	identitySvc.UseOpsTelegram(notifySvc)

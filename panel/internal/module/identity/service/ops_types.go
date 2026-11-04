@@ -351,6 +351,8 @@ type OpsSubscriptions interface {
 	// AdminSubs 批量取用户的全部订阅（后台用户列表、详情）；每个入参用户都在结果里（没有订阅的是空列表）。
 	// 查询条数与用户数无关。
 	AdminSubs(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]AdminUserSubs, error)
+	// NodeUIDsByUser 是用户全部订阅（含已到期、停用的）的节点用户号，节点访问留证按它对应到账号。
+	NodeUIDsByUser(ctx context.Context, userID uuid.UUID) ([]int64, error)
 }
 
 // OrderStat 是一个用户的订单总数与实付金额汇总。
@@ -380,6 +382,8 @@ type auditOps interface {
 	MarkClusterNormal(ctx context.Context, key, note string) (time.Time, error)
 	MarkClusterDisabled(ctx context.Context, key, note string) (uuid.UUID, error)
 	RecordSourceIPView(ctx context.Context, view string, userID *uuid.UUID, filter map[string]any) error
+	// RecordNodeAccessView 记录后台查询某账号的节点访问留证（audit/service/ops.go）。
+	RecordNodeAccessView(ctx context.Context, userID uuid.UUID, filter map[string]any) error
 	// 溯源总览的两个聚合读（audit/service/trace_reads.go）
 	TraceIPs(ctx context.Context, q auditsvc.TraceIPQuery) (auditsvc.TraceIPSet, error)
 	TraceUsers(ctx context.Context, q auditsvc.TraceUserQuery) ([]auditsvc.TraceUser, error)
