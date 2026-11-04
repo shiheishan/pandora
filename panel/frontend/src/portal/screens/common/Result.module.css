@@ -95,3 +95,17 @@
     border-radius: 20px;
   }
 }
+
+/* 七七云界面：大圆角收到 16px（取自 ez-theme） */
+:global(:root[data-skin='qiqiyun']) .next {
+  border-radius: 16px;
+}
+
+:global(:root[data-skin='qiqiyun']) .card {
+  border-radius: 16px;
+}
+
+:global(:root[data-skin='qiqiyun']) .next,
+:global(:root[data-skin='qiqiyun']) .card {
+  border-radius: 16px;
+}

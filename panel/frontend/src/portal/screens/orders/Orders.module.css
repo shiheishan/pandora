@@ -503,3 +503,8 @@
     display: none;
   }
 }
+
+/* 七七云界面：大圆角收到 16px（取自 ez-theme） */
+:global(:root[data-skin='qiqiyun']) .pend {
+  border-radius: 16px;
+}

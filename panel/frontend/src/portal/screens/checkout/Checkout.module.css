@@ -532,3 +532,22 @@
     padding: 14px 16px;
   }
 }
+
+/* 七七云界面：大圆角收到 16px（取自 ez-theme） */
+:global(:root[data-skin='qiqiyun']) .item {
+  border-radius: 16px;
+}
+
+:global(:root[data-skin='qiqiyun']) .swap {
+  border-radius: 16px;
+}
+
+:global(:root[data-skin='qiqiyun']) /* 右栏账单卡 */
+.bill {
+  border-radius: 16px;
+}
+
+:global(:root[data-skin='qiqiyun']) /* 放到哪里 / 通用卡片 */
+.card {
+  border-radius: 16px;
+}

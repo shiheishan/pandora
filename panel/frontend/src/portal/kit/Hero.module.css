@@ -256,3 +256,73 @@
     justify-content: space-between;
   }
 }
+
+/* 七七云界面：卡片更平、圆角 16、字体用系统无衬线（取自 ez-theme） */
+:global(:root[data-skin='qiqiyun']) .hero {
+  border-radius: 16px;
+  padding: 24px 26px 22px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  box-shadow: 0 2px 12px -4px color-mix(in srgb, var(--shade) 14%, transparent), 0 0 0 1px var(--border);
+}
+
+:global(:root[data-skin='qiqiyun']) .heroOff {
+  background: var(--surface-2);
+}
+
+:global(:root[data-skin='qiqiyun']) .sticker {
+  background: transparent;
+  box-shadow: none;
+  text-shadow: none;
+  font-weight: 700;
+  border-radius: 0;
+  padding: 0;
+  margin: 6px 0 0;
+}
+
+:global(:root[data-skin='qiqiyun']) .stickerLg {
+  font-size: 24px;
+}
+
+:global(:root[data-skin='qiqiyun']) .bigNumVal {
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+:global(:root[data-skin='qiqiyun']) .sizeXl .bigNumVal {
+  font-size: 48px;
+}
+
+:global(:root[data-skin='qiqiyun']) .sizeLg .bigNumVal {
+  font-size: 40px;
+}
+
+:global(:root[data-skin='qiqiyun']) .sizeMd .bigNumVal {
+  font-size: 32px;
+}
+
+:global(:root[data-skin='qiqiyun']) .bar {
+  height: 8px;
+  box-shadow: none;
+}
+
+:global(:root[data-skin='qiqiyun']) .barFill {
+  background: var(--brand);
+  box-shadow: none;
+}
+
+:global(:root[data-skin='qiqiyun']) .linkChip {
+  border-radius: 10px;
+  height: 44px;
+}
+
+@media (max-width: 959px) {
+  :global(:root[data-skin='qiqiyun']) .hero {
+    border-radius: 16px;
+    padding: 20px 18px;
+  }
+
+  :global(:root[data-skin='qiqiyun']) .sizeXl .bigNumVal {
+    font-size: 42px;
+  }
+}

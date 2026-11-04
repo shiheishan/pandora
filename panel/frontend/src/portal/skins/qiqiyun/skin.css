@@ -2,6 +2,8 @@
  * 门户的控件、按钮、弹窗外观都经角色令牌（styles/roles.css 的 :root[data-app='portal']），这里整体覆盖一遍：
  * 取自 Xboard 的 ez-theme——圆角更小的蓝色实心按钮、半透明卡片、柔和的渐变底。颜色只来自主题令牌。 */
 :root[data-app='portal'][data-skin='qiqiyun'] {
+  --font-display: var(--font-ui);
+  --font-serif: var(--font-ui);
   --radius-control: 10px;
   --radius-card: 16px;
   --h-control: 44px;

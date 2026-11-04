@@ -460,3 +460,18 @@
     flex: 1;
   }
 }
+
+/* 七七云界面：大圆角收到 16px（取自 ez-theme） */
+:global(:root[data-skin='qiqiyun']) /* 目录卡：按分类分组；分组线画在下沿，最后一道被卡片圆角裁掉 */
+.toc {
+  border-radius: 16px;
+}
+
+:global(:root[data-skin='qiqiyun']) /* 文章卡与指南卡：页面上各自的唯一 <article> */
+.ha {
+  border-radius: 16px;
+}
+
+:global(:root[data-skin='qiqiyun']) .ha {
+  border-radius: 16px;
+}

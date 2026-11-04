@@ -132,3 +132,17 @@
     animation-duration: 1.6s;
   }
 }
+
+/* 七七云界面：hot 与 primary 同为纯色实心（ez-theme 没有渐变按钮） */
+:global(:root[data-skin='qiqiyun']) .hot {
+  background: var(--brand);
+}
+
+:global(:root[data-skin='qiqiyun']) .sm {
+  border-radius: 8px;
+}
+
+:global(:root[data-skin='qiqiyun']) .soft {
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
