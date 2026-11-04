@@ -8,7 +8,7 @@ import { Chips, ChoiceList, flowCss } from './Flow'
 import css from './ImportSheet.module.css'
 import type { Naming } from './purchase'
 import { QrCode } from './qr'
-import type { Subscription } from './subscriptions'
+import { useReportLinkCopied, type Subscription } from './subscriptions'
 
 // ---------------------------------------------------------------------------
 // 弹层「把这份添加到 App」（原型 sheetImport，我的套餐与结果页共用）：
@@ -68,6 +68,7 @@ function Ask({ sub, onPick }: { sub: Subscription; onPick: (s: Step) => void }) 
 
 function Here({ sub, url, onOther, onDone }: { sub: Subscription; url: string; onOther: () => void; onDone: () => void }) {
   const toast = useToast()
+  const reportCopied = useReportLinkCopied()
   const [guess] = useState<Device>(() => detectDevice(navigator.userAgent, navigator.maxTouchPoints))
   const [device, setDevice] = useState<Device | null>(null)
   const [picking, setPicking] = useState(false)
@@ -78,6 +79,7 @@ function Here({ sub, url, onOther, onDone }: { sub: Subscription; url: string; o
 
   async function copy(app?: ClientApp) {
     const ok = await copyText(url)
+    if (ok) reportCopied(sub.id)
     toast(ok ? (app ? `已复制链接，打开 ${app.name}，在添加配置的地方粘贴` : '已复制链接，打开 App 粘贴就能添加') : '复制失败，请长按链接手动复制', ok ? 'ok' : 'danger')
   }
 
@@ -158,6 +160,7 @@ function Here({ sub, url, onOther, onDone }: { sub: Subscription; url: string; o
 
 function Other({ sub, url, onHere }: { sub: Subscription; url: string; onHere: () => void }) {
   const toast = useToast()
+  const reportCopied = useReportLinkCopied()
   const [device, setDevice] = useState<Device>(() => guessDeviceFromName(sub.label))
   const [copied, setCopied] = useState(false)
   const downloads = useClientDownloads().data ?? []
@@ -166,7 +169,10 @@ function Other({ sub, url, onHere }: { sub: Subscription; url: string; onHere: (
 
   async function copy(again: boolean) {
     const ok = await copyText(message)
-    if (ok) setCopied(true)
+    if (ok) {
+      setCopied(true)
+      reportCopied(sub.id)
+    }
     toast(ok ? (again ? '已复制这段话' : '已复制链接和说明') : '复制失败，请长按下面的文字手动复制', ok ? 'ok' : 'danger')
   }
 

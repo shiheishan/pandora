@@ -6,6 +6,7 @@ import type { PortalScreenProps } from '../index'
 import { LoadError, Slot } from '../common/Blocks'
 import { flowCss } from '../common/Flow'
 import { useHoldings } from '../common/holdings'
+import { useReportLinkCopied } from '../common/subscriptions'
 import { LinkBox } from '../common/LinkBox'
 import { ResultView } from '../common/Result'
 import { UpdateHelpLink } from '../common/UpdateHelp'
@@ -42,6 +43,7 @@ export default function Subs({ rest }: PortalScreenProps) {
 function MySubs() {
   useSubDomainProbe()
   const h = useHoldings()
+  const reportCopied = useReportLinkCopied()
   const { actions, sheets } = useSheets(h)
   const { query } = useHashLocation()
 
@@ -127,6 +129,7 @@ function MySubs() {
               link={h.linkOf(sub.id)}
               site={h.site}
               actions={actions}
+              onCopied={(s) => reportCopied(s.id)}
               hidden={multi && sub.id !== selected}
               tabId={multi ? `tab-${sub.id}` : undefined}
             />

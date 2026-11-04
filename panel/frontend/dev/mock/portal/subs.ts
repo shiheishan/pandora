@@ -30,6 +30,12 @@ export const subs: MockModule = {
     },
 
     // 设计稿 2.8：改名不推进节点纪元；空串或 null 清除；同一用户下不区分大小写唯一，冲突 409
+    // 复制订阅链接成功后的上报（面板记审计）：只认本人的份，回 204
+    'POST /v1/me/subscriptions/:id/link-copied': (ctx) => {
+      if (!portalState(ctx.user.userId).subs.some((s) => s.id === ctx.params.id)) return ctx.fail(404, 'not_found', '资源不存在')
+      ctx.send(204)
+    },
+
     'PATCH /v1/me/subscriptions/:id': async (ctx) => {
       const body = await readStrict(ctx, ['label'])
       if (!body) return

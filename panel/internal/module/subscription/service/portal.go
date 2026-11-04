@@ -9,6 +9,7 @@ import (
 
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
 	"github.com/aegispanel/aegis/internal/module/subscription/render"
+	"github.com/aegispanel/aegis/internal/module/subscription/repo"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
@@ -187,4 +188,19 @@ func (s *Service) labelTaken(ctx context.Context, userID, subID uuid.UUID, label
 	e := errs.Newf(errs.Conflict, msg)
 	e.Fields = map[string]string{"label": msg}
 	return e
+}
+
+// NoteLinkCopied 记本人复制了某一份的订阅链接（门户复制按钮成功后上报）。只写审计、不碰订阅；不是本人的份回 404。
+func (s *Service) NoteLinkCopied(ctx context.Context, subID uuid.UUID) error {
+	p, err := principal(ctx)
+	if err != nil {
+		return err
+	}
+	return s.tx.Do(ctx, func(ctx context.Context) error {
+		m, err := s.loadSub(ctx, subID, &p.UserID, repo.NoLock)
+		if err != nil {
+			return err
+		}
+		return s.writeAudit(ctx, ActionLinkCopied, m.ID, nil)
+	})
 }

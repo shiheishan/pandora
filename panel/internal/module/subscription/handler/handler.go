@@ -28,10 +28,14 @@ const (
 // renamePerMinute 是门户改名按账号每分钟的次数上限。
 const renamePerMinute = 10
 
+// linkCopiedPerMinute 是门户上报「复制了订阅链接」按账号每分钟的次数上限（审计表只追加，挡住刷写）。
+const linkCopiedPerMinute = 20
+
 // Service 是 handler 用到的 subscription service 方法；*service.Service 实现它。
 type Service interface {
 	MySubscriptions(ctx context.Context) (service.MySubscriptions, error)
 	SetMyLabel(ctx context.Context, subID uuid.UUID, label *string) (service.LabelResult, error)
+	NoteLinkCopied(ctx context.Context, subID uuid.UUID) error
 	AdminExtend(ctx context.Context, subID uuid.UUID, days int, reason string) (service.AdminExtendResult, error)
 	AdminGrantTraffic(ctx context.Context, subID uuid.UUID, bytes int64, reason string) (service.AdminTrafficGrantResult, error)
 	AdminResetTraffic(ctx context.Context, subID uuid.UUID, note string) (int64, error)
@@ -136,6 +140,10 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	v1.PATCH("/me/subscriptions/:id", k.RequireAuth,
 		h.limit(ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_rename", renamePerMinute), Key: byAccount}),
 		h.renameSubscription)
+	// 复制订阅链接的审计：门户复制成功后上报，只记谁复制了哪一份，回 204
+	v1.POST("/me/subscriptions/:id/link-copied", k.RequireAuth,
+		h.limit(ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_link_copied", linkCopiedPerMinute), Key: byAccount}),
+		h.linkCopied)
 	v1.GET("/me/subscription-links", k.RequireAuth, h.mySubscriptionLinks)
 	// 换链接按份限频：每份间隔 10 分钟、每份每天 5 次，加按账号每天 20 次（rotateLimit）
 	v1.POST("/me/subscriptions/:id/rotate", k.RequireAuth, h.rotateLimit(), h.rotateSubscriptionLink)

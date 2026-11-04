@@ -48,12 +48,14 @@ export function Copy(props: {
   /** 站点名（眉标用） */
   site: string
   actions: CopyActions
+  /** 复制链接成功后的回调（页面接上报审计；测试渲染不接） */
+  onCopied?: (sub: Subscription) => void
   /** 多份时只显示选中的那份：其余的整块 hidden（浏览器测试靠 hidden 判断看不见） */
   hidden?: boolean
   /** 多份时由切换条控制：给了就加 role="tabpanel" aria-labelledby={tabId} */
   tabId?: string
 }) {
-  const { sub, naming, link, site, actions, hidden, tabId } = props
+  const { sub, naming, link, site, actions, hidden, tabId, onCopied } = props
   const toast = useToast()
   const now = new Date()
 
@@ -67,6 +69,7 @@ export function Copy(props: {
   async function copy() {
     if (!link?.url) return
     const ok = await copyText(link.url)
+    if (ok) onCopied?.(sub)
     toast(
       ok ? `已复制「${naming.sn(sub)}」的链接（····${tail}）` : '复制失败，请稍后再试',
       ok ? 'ok' : 'danger',

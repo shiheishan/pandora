@@ -24,6 +24,7 @@ type fakeSvc struct {
 	Service
 	mine        service.MySubscriptions
 	renameID    uuid.UUID
+	copiedID    uuid.UUID
 	renameLabel *string
 	extendDays  int
 	extendOut   service.AdminExtendResult
@@ -40,6 +41,11 @@ func (f *fakeSvc) MySubscriptions(context.Context) (service.MySubscriptions, err
 func (f *fakeSvc) SetMyLabel(_ context.Context, id uuid.UUID, label *string) (service.LabelResult, error) {
 	f.renameID, f.renameLabel = id, label
 	return service.LabelResult{Label: label, ClientName: "Pandora · 基础版"}, nil
+}
+
+func (f *fakeSvc) NoteLinkCopied(_ context.Context, id uuid.UUID) error {
+	f.copiedID = id
+	return nil
 }
 
 func (f *fakeSvc) AdminExtend(_ context.Context, id uuid.UUID, days int, _ string) (service.AdminExtendResult, error) {
@@ -208,6 +214,18 @@ func TestRename(t *testing.T) {
 	}
 	if got := decMap(t, w); got["client_name"] != "Pandora · 基础版" {
 		t.Fatalf("body: %v", got)
+	}
+}
+
+func TestLinkCopied(t *testing.T) {
+	f := &fakeSvc{}
+	e := newEngine(f, false)
+	if w := do(e, http.MethodPost, "/v1/me/subscriptions/not-a-uuid/link-copied", ""); w.Code != http.StatusNotFound {
+		t.Fatalf("坏 id: %d", w.Code)
+	}
+	id := uuid.New()
+	if w := do(e, http.MethodPost, "/v1/me/subscriptions/"+id.String()+"/link-copied", ""); w.Code != http.StatusNoContent || f.copiedID != id {
+		t.Fatalf("上报: %d %v", w.Code, f.copiedID)
 	}
 }
 
