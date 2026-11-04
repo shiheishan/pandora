@@ -286,6 +286,7 @@ func (s *Service) RequestUpgrades(ctx context.Context, serverIDs []uuid.UUID) (U
 
 		tx.AfterCommit(ctx, "node:upgrade_dispatch", func(ctx context.Context) {
 			log := plog.From(ctx)
+			base := s.pdndDownloadBase(ctx)
 			for _, serverID := range dispatchIDs {
 				jobID := created[serverID]
 				file := createdFiles[serverID]
@@ -293,7 +294,7 @@ func (s *Service) RequestUpgrades(ctx context.Context, serverIDs []uuid.UUID) (U
 					JobID:            jobID,
 					Manifest:         t.Manifest,
 					Signature:        t.Signature,
-					BinaryURL:        s.pdnd.origin + "/pdnd/bin/" + file,
+					BinaryURL:        base + "/pdnd/bin/" + file,
 					ConfirmWithinSec: UpgradeConfirmWithinSec,
 				}
 				sent := s.sessions != nil && s.sessions.SendUpgrade(serverID, cmd)
@@ -407,4 +408,13 @@ func (s *Service) WatchUpgrades(ctx context.Context) (int, error) {
 		s.serverChanged(ctx, realtime.OpUpdate, id)
 	}
 	return len(ids), nil
+}
+
+// pdndDownloadBase 是在线升级下发给节点的下载地址前缀，与一键安装同一个口径：设了通信域名就用它
+// （域名分工后，官网域名上的 /pdnd/ 回 404），没设用配置的 public_base_url。
+func (s *Service) pdndDownloadBase(ctx context.Context) string {
+	if base := s.installTarget(ctx).BaseURL; base != "" {
+		return base
+	}
+	return s.pdnd.origin
 }
