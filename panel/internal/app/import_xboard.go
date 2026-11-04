@@ -25,6 +25,9 @@ import (
 // importTimeout 是一次迁入的总时限：几千个账号在同一个事务里写完。
 const importTimeout = 30 * time.Minute
 
+// noExpiryGrantYears 是七七云里订阅套餐却没有到期时间的用户，迁入时从导入日起给的年数（用户 11-04 定两年）。
+const noExpiryGrantYears = 2
+
 // errImportDryRun 让演练的事务回滚；它不是失败。
 var errImportDryRun = errors.New("import-xboard: 演练，回滚")
 
@@ -55,8 +58,10 @@ type xbUser struct {
 type importReport struct {
 	Users, Existing, StaffSkipped, Invalid int
 	Subscriptions, ExpiredSubs, Permanent  int
-	// NoSubscription 是订阅套餐却没有到期时间、没建订阅的 Xboard 用户 id
-	NoSubscription                []int64
+	// GrantedExpiry 是订阅套餐却没有到期时间、按约定补了到期（导入日起 noExpiryGrantYears 年）的 Xboard 用户 id
+	GrantedExpiry []int64
+	// AddedSubs 是补订阅模式下给已有账号新建的订阅数
+	AddedSubs                     int
 	Balances                      int
 	BalanceCents, CommissionCents int64
 	Referrers, ReferrerMissing    int
@@ -69,7 +74,7 @@ type planRef struct {
 
 func newImportXboardCmd(configPath *string) *cobra.Command {
 	var file, planMap string
-	var apply bool
+	var apply, accountsOnly bool
 	cmd := &cobra.Command{
 		Use:   "import-xboard",
 		Short: "把 Xboard 导出的用户迁入（默认只演练：全部做完再回滚；--apply 才提交）",
@@ -86,7 +91,7 @@ func newImportXboardCmd(configPath *string) *cobra.Command {
 				return err
 			}
 			return withServicesFor(c.Context(), *configPath, importTimeout, func(ctx context.Context, svc *services) error {
-				rep, err := runXbImport(ctx, svc, users, plans, apply)
+				rep, err := runXbImport(ctx, svc, users, plans, apply, accountsOnly)
 				printImportReport(c.OutOrStdout(), rep, apply)
 				return err
 			})
@@ -95,6 +100,7 @@ func newImportXboardCmd(configPath *string) *cobra.Command {
 	cmd.Flags().StringVar(&file, "file", "", "用户导出文件（NDJSON，必填）")
 	cmd.Flags().StringVar(&planMap, "plan-map", "", "Xboard 套餐 id → 面板套餐 id 的 JSON 文件（必填）")
 	cmd.Flags().BoolVar(&apply, "apply", false, "提交；不带则演练后回滚")
+	cmd.Flags().BoolVar(&accountsOnly, "accounts-only", false, "只迁账号、余额与邀请关系，不建订阅；之后不带它再跑一遍，给已迁账号补订阅")
 	return cmd
 }
 
@@ -145,7 +151,7 @@ func unixPtr(v *int64) *time.Time {
 }
 
 // runXbImport 在一个事务里迁入全部用户；apply 为假时最后回滚。账号以邮箱判重（已有的跳过，重跑安全）。
-func runXbImport(ctx context.Context, svc *services, users []xbUser, plans map[int64]uuid.UUID, apply bool) (importReport, error) {
+func runXbImport(ctx context.Context, svc *services, users []xbUser, plans map[int64]uuid.UUID, apply, accountsOnly bool) (importReport, error) {
 	var rep importReport
 	admins, err := svc.auth.AdminIDs(ctx)
 	if err != nil {
@@ -181,7 +187,7 @@ func runXbImport(ctx context.Context, svc *services, users []xbUser, plans map[i
 	imported := map[int64]uuid.UUID{}
 	err = svc.tx.Do(ctx, func(ctx context.Context) error {
 		for _, u := range users {
-			if err := importOneXbUser(ctx, svc, u, refs, imported, &rep); err != nil {
+			if err := importOneXbUser(ctx, svc, u, refs, imported, accountsOnly, &rep); err != nil {
 				return fmt.Errorf("Xboard 用户 %d: %w", u.ID, err)
 			}
 		}
@@ -196,11 +202,11 @@ func runXbImport(ctx context.Context, svc *services, users []xbUser, plans map[i
 	if errors.Is(err, errImportDryRun) {
 		err = nil
 	}
-	sort.Slice(rep.NoSubscription, func(i, j int) bool { return rep.NoSubscription[i] < rep.NoSubscription[j] })
+	sort.Slice(rep.GrantedExpiry, func(i, j int) bool { return rep.GrantedExpiry[i] < rep.GrantedExpiry[j] })
 	return rep, err
 }
 
-func importOneXbUser(ctx context.Context, svc *services, u xbUser, refs map[int64]planRef, imported map[int64]uuid.UUID, rep *importReport) error {
+func importOneXbUser(ctx context.Context, svc *services, u xbUser, refs map[int64]planRef, imported map[int64]uuid.UUID, accountsOnly bool, rep *importReport) error {
 	if u.IsAdmin != 0 || u.IsStaff != 0 {
 		rep.StaffSkipped++
 		return nil
@@ -210,8 +216,23 @@ func importOneXbUser(ctx context.Context, svc *services, u xbUser, refs map[int6
 		return nil
 	}
 	if ex, err := svc.identity.FindByEmail(ctx, u.Email); err == nil {
+		// 账号已迁入：只在「补订阅」模式下给还没有订阅的账号补上订阅，余额与口令不再动
 		rep.Existing++
 		imported[u.ID] = ex.ID
+		if accountsOnly || u.PlanID == nil {
+			return nil
+		}
+		have, err := svc.sub.ByUser(ctx, ex.ID)
+		if err != nil {
+			return err
+		}
+		if len(have.Subscriptions) > 0 {
+			return nil
+		}
+		if err := importXbSubscription(ctx, svc, u, ex.ID, refs, rep); err != nil {
+			return err
+		}
+		rep.AddedSubs++
 		return nil
 	} else if !isNotFound(err) {
 		return err
@@ -239,18 +260,27 @@ func importOneXbUser(ctx context.Context, svc *services, u xbUser, refs map[int6
 		rep.BalanceCents += u.Balance
 		rep.CommissionCents += u.CommissionBalance
 	}
-	if u.PlanID == nil {
+	if u.PlanID == nil || accountsOnly {
 		return nil
 	}
+	return importXbSubscription(ctx, svc, u, nu.ID, refs, rep)
+}
+
+// importXbSubscription 给已建好的账号开迁入的订阅。订阅套餐却没有到期时间的，从导入日起给 noExpiryGrantYears 年。
+func importXbSubscription(ctx context.Context, svc *services, u xbUser, userID uuid.UUID, refs map[int64]planRef, rep *importReport) error {
 	ref := refs[*u.PlanID]
 	end := unixPtr(u.ExpiredAt)
-	sub, err := svc.sub.ImportSubscription(ctx, subsvc.ImportedSubscription{
-		UserID: nu.ID, PlanID: ref.id, PlanVersionID: ref.version, Token: u.Token, End: end,
+	in := subsvc.ImportedSubscription{
+		UserID: userID, PlanID: ref.id, PlanVersionID: ref.version, Token: u.Token, End: end,
 		TrafficLimit: u.TransferEnable, TrafficUsed: u.U + u.D, NextReset: unixPtr(u.NextResetAt),
-	})
+	}
+	sub, err := svc.sub.ImportSubscription(ctx, in)
 	if errors.Is(err, subsvc.ErrNeedExpiry) {
-		rep.NoSubscription = append(rep.NoSubscription, u.ID)
-		return nil
+		granted := time.Now().UTC().AddDate(noExpiryGrantYears, 0, 0)
+		end, in.End = &granted, &granted
+		if sub, err = svc.sub.ImportSubscription(ctx, in); err == nil {
+			rep.GrantedExpiry = append(rep.GrantedExpiry, u.ID)
+		}
 	}
 	if err != nil {
 		return err
@@ -298,6 +328,6 @@ func printImportReport(w io.Writer, r importReport, applied bool) {
 		mode = "已提交"
 	}
 	fmt.Fprintf(w, "模式：%s\n新建账号 %d，已存在跳过 %d，管理员/员工跳过 %d，邮箱不合格跳过 %d\n", mode, r.Users, r.Existing, r.StaffSkipped, r.Invalid)
-	fmt.Fprintf(w, "订阅 %d（其中已过期 %d，永久 %d）；订阅套餐却无到期时间未建订阅 %d 人：%v\n", r.Subscriptions, r.ExpiredSubs, r.Permanent, len(r.NoSubscription), r.NoSubscription)
+	fmt.Fprintf(w, "订阅 %d（其中已过期 %d，永久 %d）；订阅套餐无到期时间、已补 %d 年到期 %d 人；补订阅模式新建 %d\n", r.Subscriptions, r.ExpiredSubs, r.Permanent, noExpiryGrantYears, len(r.GrantedExpiry), r.AddedSubs)
 	fmt.Fprintf(w, "入账 %d 人，余额合计 %d 分，佣金合计 %d 分\n邀请关系 %d，邀请人未迁入 %d\n", r.Balances, r.BalanceCents, r.CommissionCents, r.Referrers, r.ReferrerMissing)
 }
