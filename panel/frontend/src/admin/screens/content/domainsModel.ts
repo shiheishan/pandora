@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
-// 域名分工：官网域名（站点设置里的主域名）、订阅域名（订阅下发里的分组）、通信域名（节点连面板）。
-// 这里只管通信域名的读写，另两类只读显示、去各自的页面改。
+// 域名分工：官网域名（站点设置里的主域名）、订阅域名（订阅下发里的分组）、通信域名（安装下载）、支付域名（支付回调前缀）。
+// 四类都能在这里改：官网、通信、支付各一个输入框；订阅只有一个分组、一个域名时也能直接改，多分组或多域名去订阅下发页管理。
 
 export const domainsSchema = z.object({
   node: z.object({
@@ -14,10 +14,43 @@ export const domainsSchema = z.object({
   }),
 })
 
-/** 订阅域名接口里这里用到的部分：各组的域名基址 */
+/** 订阅域名接口里这里用到的部分：各组与各组的域名基址（整份 PUT 时要原样带回其余字段） */
 export const subscriptionHostsSchema = z.object({
-  groups: z.array(z.object({ domains: z.array(z.object({ base_url: z.string() })) })),
+  groups: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      is_default: z.boolean(),
+      domains: z.array(z.object({ base_url: z.string(), weight: z.number().int() })),
+      user_group_ids: z.array(z.string()),
+    }),
+  ),
 })
+export type SubscriptionGroups = z.output<typeof subscriptionHostsSchema>['groups']
+
+/** 支付回调地址前缀（GET/PUT v1/payment-settings）：空 = 用官网域名 */
+export const paymentBaseSchema = z.object({
+  notify_base_url: z.string(),
+  effective_base: z.string(),
+  public_base_url: z.string(),
+})
+
+/** 订阅域名能不能在这里直接改：没有分组，或只有一个分组且至多一个域名；返回当前基址（没有为空串） */
+export function simpleSubscription(groups: SubscriptionGroups): { editable: boolean; baseUrl: string } {
+  if (groups.length === 0) return { editable: true, baseUrl: '' }
+  const only = groups.length === 1 ? groups[0] : undefined
+  if (only && only.domains.length <= 1) return { editable: true, baseUrl: only.domains[0]?.base_url ?? '' }
+  return { editable: false, baseUrl: '' }
+}
+
+/** 把唯一的一个域名改成 baseUrl（空串 = 清掉，订阅回到沿用官网域名）后的整份 PUT 内容；没有分组时建一个默认组 */
+export function subscriptionSaveBody(groups: SubscriptionGroups, baseUrl: string) {
+  const domains = baseUrl ? [{ base_url: baseUrl, weight: groups[0]?.domains[0]?.weight ?? 100 }] : []
+  if (groups.length === 0) return { groups: domains.length ? [{ name: '默认', is_default: true, domains, user_group_ids: [] as string[] }] : [] }
+  const g = groups[0]
+  if (!g) return { groups: [] }
+  return { groups: [{ name: g.name, is_default: g.is_default, domains, user_group_ids: g.user_group_ids }] }
+}
 
 /** 取地址里的主机名（小写、去协议与端口）；取不出来为空 */
 export function hostOf(url: string): string {
@@ -28,7 +61,7 @@ export function hostOf(url: string): string {
 }
 
 /** 订阅域名：各组域名去重后的主机名，按出现顺序；没有登记返回空数组（订阅链接用官网域名） */
-export function subscriptionHosts(groups: z.infer<typeof subscriptionHostsSchema>['groups']): string[] {
+export function subscriptionHosts(groups: { domains: { base_url: string }[] }[]): string[] {
   const out: string[] = []
   for (const g of groups) {
     for (const d of g.domains) {
@@ -43,20 +76,22 @@ export interface DomainRoles {
   site: string
   subscription: string[]
   node: string
-  /** 三类是不是同一个域名：是的话分工没有区别 */
+  payment: string
+  /** 四类是不是同一个域名：是的话分工没有区别 */
   same: boolean
 }
 
-/** 三类域名的汇总；subscription 为空时订阅沿用官网域名 */
-export function domainRoles(siteUrl: string, subHosts: readonly string[], nodeUrl: string): DomainRoles {
+/** 四类域名的汇总；subscription 为空时订阅沿用官网域名；payUrl 为空时支付回调沿用官网域名 */
+export function domainRoles(siteUrl: string, subHosts: readonly string[], nodeUrl: string, payUrl = ''): DomainRoles {
   const site = hostOf(siteUrl)
   const node = hostOf(nodeUrl)
+  const payment = hostOf(payUrl) || site
   const subscription = subHosts.length > 0 ? [...subHosts] : site ? [site] : []
-  const same = subscription.every((h) => h === site) && node === site
-  return { site, subscription, node, same }
+  const same = subscription.every((h) => h === site) && node === site && payment === site
+  return { site, subscription, node, payment, same }
 }
 
-/** 通信域名输入的本地校验，口径同后端（只收 https 的 scheme://host[:port]，开发环境后端也收 http）；空串合法（恢复安装时的地址） */
+/** 域名输入的本地校验（通信、官网、支付三个输入框共用），口径同后端（只收 https 的 scheme://host[:port]，开发环境后端也收 http）；空串合法（恢复安装时的地址） */
 export function nodeUrlProblem(raw: string): string | undefined {
   const v = raw.trim()
   if (v === '') return undefined
