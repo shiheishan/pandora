@@ -19,8 +19,9 @@ import (
 
 const (
 	coverTTL = 30 * time.Second
-	// dohLimitPerHour 是每份凭据每小时的 DoH 查询上限：客户端每次连节点域名最多查 A 与 AAAA 两条，解析结果会按 TTL 缓存。
-	dohLimitPerHour = 1800
+	// DefaultDoHLimitPerHour 是每份凭据每小时的 DoH 查询上限缺省值：客户端每次连节点域名最多查 A 与 AAAA 两条，解析结果会按 TTL 缓存。
+	// 多人共用一份凭据（如把令牌写进第三方面板的模板）时不够用，可经配置 subscription.doh_limit_per_hour 放宽。
+	DefaultDoHLimitPerHour = 1800
 	// dohMaxMsg 是一条 DNS 查询报文的上限（字节）；正常查询几十字节。
 	dohMaxMsg = 512
 	dohPath   = "/dns-query"
@@ -94,7 +95,11 @@ func (s *Service) ResolveDoH(ctx context.Context, req DoHRequest) ([]byte, error
 	if len(req.Msg) == 0 || len(req.Msg) > dohMaxMsg {
 		return nil, ErrBadDNS
 	}
-	if err := d.Limiter.Allow(ctx, ratelimit.FixedWindow("sub_doh", dohLimitPerHour, time.Hour), auth.row.CredentialID.String()); err != nil {
+	limit := d.DoHLimitPerHour
+	if limit <= 0 {
+		limit = DefaultDoHLimitPerHour
+	}
+	if err := d.Limiter.Allow(ctx, ratelimit.FixedWindow("sub_doh", limit, time.Hour), auth.row.CredentialID.String()); err != nil {
 		return nil, err
 	}
 	covers, err := s.covers.get(ctx, s.nodes, s.clock())

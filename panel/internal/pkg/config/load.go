@@ -169,6 +169,7 @@ func defaults(v *viper.Viper) {
 	v.SetDefault("log.compress", true)
 
 	v.SetDefault("subscription.doh_base_url", "")
+	v.SetDefault("subscription.doh_limit_per_hour", 1800)
 	v.SetDefault("subscription.singbox.geosite_url_prefix", "")
 	v.SetDefault("subscription.singbox.geoip_url_prefix", "")
 	v.SetDefault("subscription.singbox.block_ads", false)

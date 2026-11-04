@@ -480,3 +480,28 @@ func TestQQWryDefault(t *testing.T) {
 		t.Fatalf("环境变量覆盖失败 %q %v", cfg.GeoIP.QQWryDB, err)
 	}
 }
+
+func TestDoHLimitPerHour(t *testing.T) {
+	setMinimalValidEnv(t)
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Subscription.DoHLimitPerHour != 1800 {
+		t.Fatalf("缺省应为 1800，得到 %d", cfg.Subscription.DoHLimitPerHour)
+	}
+	t.Setenv("PANDORA_SUBSCRIPTION_DOH_LIMIT_PER_HOUR", "60000")
+	cfg, err = Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Subscription.DoHLimitPerHour != 60000 {
+		t.Fatalf("得到 %d", cfg.Subscription.DoHLimitPerHour)
+	}
+	for _, bad := range []string{"0", "-5", "1000001"} {
+		t.Setenv("PANDORA_SUBSCRIPTION_DOH_LIMIT_PER_HOUR", bad)
+		if _, err := Load(""); err == nil {
+			t.Fatalf("%s 应拒绝", bad)
+		}
+	}
+}
