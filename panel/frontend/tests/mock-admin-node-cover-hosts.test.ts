@@ -48,10 +48,10 @@ describe('mock api · admin node cover hosts', () => {
   })
 
   it('validates address and domain with the Go messages', async () => {
-    for (const addr of ['not-an-ip', '2001:db8::1', '203.0.113.256', '01.2.3.4']) {
+    for (const addr of ['not-an-ip', 'fe80::1%eth0', '203.0.113.256', '01.2.3.4']) {
       const res = await call('PUT', `/v1/node-cover-hosts/${encodeURIComponent(addr)}`, { cover_host: 'ok.example.org' })
       expect(res.status).toBe(422)
-      expect(await json(res)).toMatchObject({ error: { code: 'validation_failed', fields: { address: '入口地址要写 IPv4 地址' } } })
+      expect(await json(res)).toMatchObject({ error: { code: 'validation_failed', fields: { address: '入口地址要写 IPv4 或 IPv6 地址' } } })
     }
     for (const host of ['', 'nodots', 'a..b.com', '-a.example.org', 'under_score.example.org', 'a b.example.org']) {
       const res = await call('PUT', '/v1/node-cover-hosts/203.0.113.31', { cover_host: host })
@@ -67,7 +67,7 @@ describe('mock api · admin node cover hosts', () => {
     const before = await list()
     const res = await call('PUT', '/v1/node-cover-hosts/203.0.113.32', { cover_host: 'cdn.example.com' })
     expect(res.status).toBe(409)
-    expect(await json(res)).toMatchObject({ error: { code: 'conflict', message: '这个伪装域名已用于别的地址' } })
+    expect(await json(res)).toMatchObject({ error: { code: 'conflict', message: '这个伪装域名已用于同类（IPv4 或 IPv6）的别的地址' } })
     expect(await list()).toEqual(before)
     // 同一个地址改写成自己现有的域名不算冲突
     expect((await call('PUT', '/v1/node-cover-hosts/192.0.2.10', { cover_host: 'cdn.example.com' })).status).toBe(200)

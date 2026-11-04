@@ -11,7 +11,7 @@ import (
 )
 
 var (
-	// ErrCoverHostTaken 表示这个伪装域名已被别的地址占用（node_cover_hosts_cover_key）。
+	// ErrCoverHostTaken 表示这个伪装域名已被同一地址族的别的地址占用（node_cover_hosts_cover_v4_key / _v6_key）。
 	ErrCoverHostTaken = errors.New("node: 伪装域名已被占用")
 	// ErrCoverHostCheck 表示地址或伪装域名不满足库 CHECK 约束（23514）。
 	ErrCoverHostCheck = errors.New("node: 伪装域名数据不满足库约束")

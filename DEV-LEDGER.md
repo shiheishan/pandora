@@ -851,3 +851,8 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 上游已死的 3 条（美国03、美国300M、英国01：上游 socks 超时/拒连，Xboard 里近 7 天也几乎没流量）已退役，不下发坏线路；香港01、日本01 的上游偶发握手 EOF，保留，需继续观察。
 - 「墨西哥家宽」：Xboard 里它的家宽代理已失效，迁过来的是机器自身出口（不是墨西哥家宽 IP），补过一次出站后又撤回；待用户定去留。
 - 当前在役节点 74，全部 running。仍未迁：近 7 天流量最大的是日本三网tuic1（约 660 GB，之前因内存余量不足跳过）、美国bage1 两条（约 116 GB）、香港IEPL02、三个 vmess CF 节点、韩国KT家宽、台湾中转-AI专属。
+
+## 伪装域名 DoH 双栈（2026-11-04）
+- 用户要「一个域名都能解析绑定两个 IP」：awsjp 中转（七七云日本入口）有 IPv4 与 IPv6。迁移 `00094_node_cover_hosts_dual_stack`：地址 CHECK 放宽到 IPv6，`cover_host` 全库唯一改成每个地址族内唯一（两条部分唯一索引），Down 删 IPv6 行后恢复单栈；后台 PUT 收 IPv6（规范小写、IPv4 映射按 IPv4、不收区域）；`ResolveDoH` 对 A 回 IPv4、对 AAAA 回 IPv6，只补这份订阅已命中的域名；前端校验与假后端同口径。
+- 从 main（线上 39fa784e）单独摘出这一项发布，不带 `claude/exciting-herschel-a19fa8` 分支上的其它改动（V-61～V-71 等，该分支与 main 已分叉，迁移号 00089/00090/00094 与 main 冲突，合并前要先理顺）。
+- 回滚：旧二进制与新迁移兼容（repo 按 SQLSTATE 映射，不认约束名；DoH 忽略 IPv6 行），只换回二进制即可；要退迁移用 Down（会删 IPv6 行）。

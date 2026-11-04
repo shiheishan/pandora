@@ -1,6 +1,6 @@
 package service
 
-// 订阅伪装域名（node_cover_hosts）的业务层：订阅里节点 server 写伪装域名，真实入口 IPv4 只由
+// 订阅伪装域名（node_cover_hosts）的业务层：订阅里节点 server 写伪装域名，真实入口地址（IPv4、IPv6）只由
 // 订阅链接下的私有 DoH 解析出来。伪装域名挂在入口地址上，同一地址的节点与中转线路共用一个。
 
 import (
@@ -32,13 +32,14 @@ func coverFromModel(m model.NodeCoverHost) CoverHost {
 	return CoverHost{Address: m.Address, CoverHost: m.CoverHost, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}
 }
 
-// coverCheckAddress 只收 IPv4 字面量（DoH 只回 A 记录）；返回规范写法。
+// coverCheckAddress 收 IPv4 或 IPv6 字面量（DoH 对 A 回 IPv4、对 AAAA 回 IPv6）；返回规范写法。
+// IPv4 映射的 IPv6 写法按 IPv4 收，带区域（%eth0）的不收。
 func coverCheckAddress(raw string) (string, error) {
 	a, err := netip.ParseAddr(strings.TrimSpace(raw))
-	if err != nil || !a.Is4() {
-		return "", inventoryInvalid("address", "入口地址要写 IPv4 地址")
+	if err != nil || a.Zone() != "" {
+		return "", inventoryInvalid("address", "入口地址要写 IPv4 或 IPv6 地址")
 	}
-	return a.String(), nil
+	return a.Unmap().String(), nil
 }
 
 // coverCheckHost 校验伪装域名并转小写。
@@ -53,7 +54,7 @@ func coverCheckHost(raw string) (string, error) {
 func coverMapDBErr(err error) error {
 	switch {
 	case errors.Is(err, repo.ErrCoverHostTaken):
-		return errs.Newf(errs.Conflict, "这个伪装域名已用于别的地址")
+		return errs.Newf(errs.Conflict, "这个伪装域名已用于同类（IPv4 或 IPv6）的别的地址")
 	case errors.Is(err, repo.ErrCoverHostCheck):
 		return errs.Newf(errs.ValidationFailed, "伪装域名数据不合法")
 	}

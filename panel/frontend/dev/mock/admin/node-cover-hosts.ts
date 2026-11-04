@@ -5,14 +5,14 @@ import { recordAdminAudit } from './security.ts'
 // 订阅伪装域名（镜像 node/handler/covers.go + service/covers.go + repo/covers.go，迁移 00084）：
 // GET /v1/node-cover-hosts、PUT /v1/node-cover-hosts/:address、DELETE /v1/node-cover-hosts/:address。
 // 写：RequireAuth + RecentReauth，没有幂等中间件（PUT 是改写、DELETE 删两次第二次 404）。
-// 地址只收 IPv4 字面量，伪装域名是小写点分域名且全库唯一；唯一冲突回 409 conflict。
+// 地址收 IPv4 或 IPv6 字面量，伪装域名是小写点分域名，在每个地址族里唯一（可各挂一个 IPv4 与一个 IPv6）；唯一冲突回 409 conflict。
 // ---------------------------------------------------------------------------
 
 const err = (status: number, code: string, message: string, fields?: Record<string, string>): MockResult => ({ status, body: { error: { code, message, ...(fields ? { fields } : {}) } } })
 const invalid = (fields: Record<string, string>) => err(422, 'validation_failed', '请求参数校验未通过', fields)
 const reply = (ctx: MockContext, r: MockResult) => ctx.send(r.status, r.body)
 
-const ADDRESS_MSG = '入口地址要写 IPv4 地址'
+const ADDRESS_MSG = '入口地址要写 IPv4 或 IPv6 地址'
 const COVER_MSG = '伪装域名要写成 a.example.com 这样的域名'
 
 const OCTET = '(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)'
@@ -37,8 +37,19 @@ let covers: Cover[] = [
 
 const sorted = () => [...covers].sort((a, b) => (a.address < b.address ? -1 : a.address > b.address ? 1 : 0))
 
-/** coverCheckAddress：trim 后必须是 IPv4（netip.ParseAddr 不收前导零，与这里的八位组正则同口径） */
-const checkAddress = (raw: string): string | null => (IPV4_RE.test(raw.trim()) ? raw.trim() : null)
+/** coverCheckAddress：trim 后必须是 IPv4（八位组正则，不收前导零）或 IPv6 字面量（能作 URL 主机名解析；规范写法取小写） */
+const isIPv6 = (a: string): boolean => {
+  if (!a.includes(':')) return false
+  try {
+    return new URL(`http://[${a}]`).hostname.length > 2
+  } catch {
+    return false
+  }
+}
+const checkAddress = (raw: string): string | null => {
+  const a = raw.trim()
+  return IPV4_RE.test(a) || isIPv6(a) ? a.toLowerCase() : null
+}
 /** coverCheckHost：trim、转小写，长度 ≤ 253 且符合域名正则 */
 const checkHost = (raw: string): string | null => {
   const h = raw.trim().toLowerCase()
@@ -62,9 +73,10 @@ export const nodeCoverHostsModule: MockModule = {
       if (!address) return reply(ctx, invalid({ address: ADDRESS_MSG }))
       const host = checkHost(typeof body.cover_host === 'string' ? body.cover_host : '')
       if (!host) return reply(ctx, invalid({ cover_host: COVER_MSG }))
-      // 唯一约束：伪装域名不能给两个地址用
-      if (covers.some((c) => c.cover_host === host && c.address !== address)) {
-        return reply(ctx, err(409, 'conflict', '这个伪装域名已用于别的地址'))
+      // 唯一约束：伪装域名在同一地址族里不能给两个地址用
+      const family = (a: string) => (a.includes(':') ? 6 : 4)
+      if (covers.some((c) => c.cover_host === host && c.address !== address && family(c.address) === family(address))) {
+        return reply(ctx, err(409, 'conflict', '这个伪装域名已用于同类（IPv4 或 IPv6）的别的地址'))
       }
       const now = new Date().toISOString()
       const found = covers.find((c) => c.address === address)
