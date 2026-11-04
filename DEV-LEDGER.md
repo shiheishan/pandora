@@ -856,4 +856,4 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 新增并用完整订阅配置实测通过（出口 IP 正确、检测域名直连、3MB 下载）：日本三网tuic1（近 7 天约 660 GB，最大的一条，机器与另一台 Mac 共用同一公网 IP，远程执行要按 Komari 名称而不是 IP）、美国01 tuic、美国01-中转（美国bage1 机器按排除法认定为 bage美国洛杉矶1，端口已在机上核对）、台湾中转-AI专属、香港IEPL02。
 - 香港IEPL02 在 Xboard 里是「同一个节点配置挂在两台机器上做负载均衡」（两台同端口都在听），Pandora 里拆成两个节点：香港IEPL02、香港IEPL02 B，各在一台机器上。
 - 仍未迁：三个 vmess CF 节点（约 58 GB/7d，走 Cloudflare 的 vmess，Pandora 这边没做）、韩国KT家宽 reality（它的对外地址是失效的 DDNS，已有同机的「韩国KT家宽 IEPL」）。
-- 在役节点 82（含当天前面的 ISP 批次）。
+- 在役节点 80，全部 running（含当天前面的 ISP 批次）。
