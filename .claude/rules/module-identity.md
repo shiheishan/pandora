@@ -74,4 +74,4 @@ paths:
 
 ## 迁入账号的旧口令（V-77，2026-11-04，迁移 00093，迁移专用、限期）
 - 从 Xboard 迁来的账号口令是 bcrypt，`user_passwords.phc` 仍只收 Argon2id；迁入的 bcrypt 哈希放 `user_legacy_passwords`（只收 `$2a/b/x/y$`）。`Authenticate` 在账号没有 Argon2id 口令、但有旧哈希时走 `authenticateLegacy`（`service/legacy_password.go`）：用 bcrypt 验（口令超过 72 字节照 PHP 截断），验过先判账号状态（停用回 `ErrAccountInactive`、不换哈希），再在同一个并发名额里算 Argon2id、写 `user_passwords`，触发器 `user_passwords_clear_legacy`（INSERT/UPDATE/DELETE 都触发）同时删旧哈希——所以改密、重置、清除口令之后旧口令不再可用。
-- 旧哈希保留 `LegacyPasswordRetentionDays`（90）天，`retention:identity` 清理；超期没登录的账号走找回密码。迁入工具经 `ImportLegacyBcrypt` 写入（账号已有 Argon2id 口令时不要写）。迁移结束、旧哈希清空后，这套兼容代码与表整体删除（不留长期双轨）。
+- 旧哈希保留 `LegacyPasswordRetentionDays`（365）天，`retention:identity` 清理；超期没登录的账号走找回密码。迁入工具经 `ImportLegacyBcrypt` 写入（账号已有 Argon2id 口令时不要写）。迁移结束、旧哈希清空后，这套兼容代码与表整体删除（不留长期双轨）。
