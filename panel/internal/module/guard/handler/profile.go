@@ -93,6 +93,7 @@ type ipProfileResponse struct {
 	Daily    []dayCountDTO  `json:"daily"`
 	Events   []eventDTO     `json:"events"`
 	Listed   string         `json:"listed"`
+	Owner    string         `json:"owner"`
 }
 
 func counts(in []service.Count) []countDTO {
@@ -126,7 +127,7 @@ func (h *Handler) ipProfile(c *gin.Context) {
 	}
 	out := ipProfileResponse{IP: p.IP, Net: netDTO(p.Net), Pulls: p.Pulls, Failures: p.Failures, First: timePtr(p.First), Last: timePtr(p.Last),
 		Accounts: make([]ipAccountDTO, 0, len(p.Accounts)), Families: counts(p.Families), Daily: make([]dayCountDTO, 0, len(p.Daily)),
-		Events: make([]eventDTO, 0, len(p.Events)), Listed: p.Listed}
+		Events: make([]eventDTO, 0, len(p.Events)), Listed: p.Listed, Owner: p.Owner}
 	for _, a := range p.Accounts {
 		out.Accounts = append(out.Accounts, ipAccountDTO(a))
 	}

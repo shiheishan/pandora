@@ -464,3 +464,19 @@ func TestDoHBaseURLRejected(t *testing.T) {
 		})
 	}
 }
+
+// 纯真库路径缺省为标准路径，环境变量可覆盖。
+func TestQQWryDefault(t *testing.T) {
+	setMinimalValidEnv(t)
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.GeoIP.QQWryDB != "/opt/pandora/geoip/qqwry.dat" {
+		t.Fatalf("QQWryDB 缺省 %q", cfg.GeoIP.QQWryDB)
+	}
+	t.Setenv("PANDORA_GEOIP_QQWRY_DB", "/data/q.dat")
+	if cfg, err = Load(""); err != nil || cfg.GeoIP.QQWryDB != "/data/q.dat" {
+		t.Fatalf("环境变量覆盖失败 %q %v", cfg.GeoIP.QQWryDB, err)
+	}
+}

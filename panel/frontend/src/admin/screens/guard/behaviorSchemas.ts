@@ -119,6 +119,7 @@ export const ipProfileResponse = z.object({
   daily: z.array(dayCountSchema),
   events: z.array(profileEventSchema),
   listed: z.string(),
+  owner: z.string(),
 })
 export type IPProfile = z.output<typeof ipProfileResponse>
 

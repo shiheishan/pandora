@@ -74,6 +74,7 @@ type Service struct {
 	audit      auditWriter
 	lim        Limiter
 	class      IPClassifier
+	owner      OwnerLookup
 	redis      redis.Cmdable
 	alerter    Alerter
 	fetches    FetchSource
@@ -110,6 +111,14 @@ func New(r *repo.Repo, audit *auditsvc.Service, lim Limiter) *Service {
 
 // UseIPClass 接上来源网络分类（app 装配时传 node service）。
 func (s *Service) UseIPClass(c IPClassifier) { s.class = c }
+
+// OwnerLookup 查来源 IP 的归属单位文本（纯真库）；只给后台画像看，不参与判定。可选端口：没放数据文件就不注入，画像里该栏为空，所以不算 MissingPorts。
+type OwnerLookup interface {
+	Lookup(addr netip.Addr) string
+}
+
+// UseOwner 接上归属单位查询。
+func (s *Service) UseOwner(o OwnerLookup) { s.owner = o }
 
 func (s *Service) clock() time.Time {
 	if s.now != nil {

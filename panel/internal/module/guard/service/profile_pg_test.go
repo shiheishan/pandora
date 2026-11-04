@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -51,9 +52,13 @@ func TestProfilesAndSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	e.svc.UseOwner(fakeOwner{})
 	ip, err := e.svc.IPProfileOf(e.ctx, "198.51.100.10")
 	if err != nil || ip.Pulls != 2 || len(ip.Accounts) != 2 || ip.Net.ASN != 64510 {
 		t.Fatalf("IP 画像：%+v %v", ip, err)
+	}
+	if ip.Owner != "示例单位" {
+		t.Fatalf("归属单位应来自注入的查询：%q", ip.Owner)
 	}
 	foundVerdict := false
 	for _, a := range ip.Accounts {
@@ -84,4 +89,14 @@ func TestProfilesAndSearch(t *testing.T) {
 	if _, err := e.svc.Search(e.ctx, "x"); !isCode(err, errs.ValidationFailed) {
 		t.Fatalf("太短应报校验错误：%v", err)
 	}
+}
+
+// fakeOwner 给 198.51.100.x 返回一个固定单位，其余查不到。
+type fakeOwner struct{}
+
+func (fakeOwner) Lookup(a netip.Addr) string {
+	if a == netip.MustParseAddr("198.51.100.10") {
+		return "示例单位"
+	}
+	return ""
 }

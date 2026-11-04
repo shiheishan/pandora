@@ -74,6 +74,7 @@ type IPProfile struct {
 	Daily    []DayCount
 	Events   []Event
 	Listed   string // allow / deny / 空：订阅范围的名单里有没有这个地址
+	Owner    string // 归属单位（纯真库），没有数据时为空
 }
 
 func topCounts(m map[string]int, n int) []Count {
@@ -123,6 +124,9 @@ func (s *Service) IPProfileOf(ctx context.Context, ip string) (IPProfile, error)
 	out := IPProfile{IP: addr.String()}
 	if s.class != nil {
 		out.Net = netInfo(s.class.ClassifySource(ctx, addr))
+	}
+	if s.owner != nil {
+		out.Owner = s.owner.Lookup(addr)
 	}
 	rows, err := s.behavior.FetchByIP(ctx, out.IP, s.clock().Add(-ipProfileDays*24*time.Hour), profileRows)
 	if err != nil {

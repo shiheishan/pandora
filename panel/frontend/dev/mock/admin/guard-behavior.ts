@@ -251,6 +251,7 @@ export const guardBehavior: MockModule = {
         daily: [{ day: '2026-11-02', n: 20 }],
         events: [],
         listed: '',
+        owner: ip.startsWith('198.51.100') ? '示例省示例市 示例大学计算中心' : '',
       })
     },
     'GET /v1/guard/profile/account/:user_id': (ctx) => {

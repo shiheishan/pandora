@@ -213,6 +213,8 @@ type Backup struct {
 type GeoIP struct {
 	IPv4DB string `mapstructure:"ipv4_db"`
 	IPv6DB string `mapstructure:"ipv6_db"`
+	// QQWryDB 是纯真 qqwry.dat 路径，只用于后台 IP 画像的「归属单位」；空或文件不在就不显示。
+	QQWryDB string `mapstructure:"qqwry_db"`
 }
 
 // Observability 是 serve 进程的观测配置。

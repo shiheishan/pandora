@@ -55,6 +55,7 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/crypto"
 	"github.com/aegispanel/aegis/internal/pkg/geoip"
 	"github.com/aegispanel/aegis/internal/pkg/jwtx"
+	"github.com/aegispanel/aegis/internal/pkg/qqwry"
 	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
 	"github.com/aegispanel/aegis/internal/pkg/redisx"
@@ -212,6 +213,16 @@ func buildServices(r *runtime) (*services, error) {
 	// 防御中心：名单、模式、拦截事件与统计；判定在进程内，由订阅拉取等入口直接调 Check
 	guardSvc := guardsvc.New(guardrepo.New(r.db), auditSvc, limiter)
 	guardSvc.UseIPClass(nodeSvc)
+	// 纯真库（归属单位，只给后台 IP 画像看）：没放文件只记 Info，文件在却打不开才 Warn，都不影响启动
+	if p := strings.TrimSpace(cfg.GeoIP.QQWryDB); p != "" {
+		if _, statErr := os.Stat(p); errors.Is(statErr, fs.ErrNotExist) {
+			r.log.Info("没有纯真库文件，IP 画像不显示归属单位", zap.String("qqwry_db", p))
+		} else if q, err := qqwry.Open(p); err != nil {
+			r.log.Warn("打开纯真库失败，IP 画像不显示归属单位", zap.String("qqwry_db", p), zap.Error(err))
+		} else {
+			guardSvc.UseOwner(q)
+		}
+	}
 	// 异常来源先过人机验证：配置与核对都走 identity 已有的人机验证（与登录、注册同一套服务商与密钥）
 	guardSvc.UseChallenger(identitySvc)
 	guardSvc.UseRedis(r.redis)
