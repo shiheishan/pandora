@@ -73,6 +73,7 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
       ['trace', '溯源'],
       ['lists', '名单'],
       ['geo', 'IP 归属'],
+      ['probes', '探测路径'],
       ['guardset', '防御设置'],
       ['overview', '节点总览'],
       ['settings', '节点开关'],

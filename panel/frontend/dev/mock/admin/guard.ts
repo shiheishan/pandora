@@ -240,6 +240,31 @@ export const guard: MockModule = {
         countries: [k('CN', 500, 7600), k('US', 60, 700), k('JP', 40, 450), k('HK', 25, 330), k('SG', 10, 120)],
       })
     },
+    'GET /v1/guard/probes': (ctx) => {
+      const days = Number(ctx.query.get('days') ?? '7')
+      if (!Number.isInteger(days) || days < 1 || days > 30) return ctx.fail(422, 'validation_failed', '请求参数不合法', { days: '填 1 到 30' })
+      const now = Date.now()
+      const row = (path: string, hits: number, sources: number, classes: [string, number][], ago: number) => ({
+        path,
+        hits: hits * days,
+        sources: Math.min(sources * days, hits * days),
+        classes: classes.map(([name, n]) => ({ name, n: n * days })),
+        last_at: new Date(now - ago * 60_000).toISOString(),
+      })
+      const paths = [
+        row('/.env', 120, 34, [['zgrab', 70], ['curl', 50]], 4),
+        row('/wp-login.php', 80, 21, [['python-requests', 60], ['empty', 20]], 12),
+        row('/phpmyadmin/index.php', 41, 9, [['curl', 41]], 55),
+        row('/***/***', 16, 3, [['browser', 16]], 190),
+        row('/actuator/health', 9, 5, [['go-http-client', 9]], 340),
+      ]
+      ctx.send(200, {
+        days,
+        hits: paths.reduce((s, p) => s + p.hits, 0),
+        classes: [{ name: 'zgrab', n: 70 * days }, { name: 'curl', n: 91 * days }, { name: 'python-requests', n: 60 * days }, { name: 'empty', n: 20 * days }, { name: 'browser', n: 16 * days }, { name: 'go-http-client', n: 9 * days }].sort((a, b) => b.n - a.n),
+        paths,
+      })
+    },
     'GET /v1/guard/events': (ctx) => {
       const scope = ctx.query.get('scope') ?? ''
       const verdict = ctx.query.get('verdict') ?? ''

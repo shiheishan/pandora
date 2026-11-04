@@ -70,12 +70,17 @@ type counterKey struct {
 
 // Service 是 guard 模块对外的业务入口。
 type Service struct {
-	repo       *repo.Repo
-	audit      auditWriter
-	lim        Limiter
-	class      IPClassifier
-	owner      OwnerLookup
-	node       NodeSide
+	repo  *repo.Repo
+	audit auditWriter
+	lim   Limiter
+	class IPClassifier
+	owner OwnerLookup
+	node  NodeSide
+
+	// 探测路径缓冲（probe.go）：没匹配路由的请求按净化后的路径和客户端类别累加，flush 时落库
+	pmu        sync.Mutex
+	probes     map[probeKey]*probeAgg
+	pdropped   int
 	redis      redis.Cmdable
 	alerter    Alerter
 	fetches    FetchSource
@@ -105,7 +110,7 @@ type Service struct {
 
 // New 构造 guard service；lim 为 nil 时不做按来源 IP 的额外限流。
 func New(r *repo.Repo, audit *auditsvc.Service, lim Limiter) *Service {
-	s := &Service{repo: r, audit: audit, lim: lim, events: make(chan model.Event, eventQueueSize), counters: map[counterKey]int64{}, hits: map[int64]int64{}, memo: map[string]distinctMemo{}, leaks: make(chan leakEvent, 64), enum: newEnumTracker()}
+	s := &Service{repo: r, audit: audit, lim: lim, events: make(chan model.Event, eventQueueSize), counters: map[counterKey]int64{}, hits: map[int64]int64{}, memo: map[string]distinctMemo{}, leaks: make(chan leakEvent, 64), enum: newEnumTracker(), probes: map[probeKey]*probeAgg{}}
 	s.snap.Store(buildSnapshot(model.Settings{Mode: ModeMonitor}, nil))
 	return s
 }
@@ -216,10 +221,12 @@ func (s *Service) Run(ctx context.Context) {
 		case <-ctx.Done():
 			final, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			s.flush(final)
+			s.flushProbes(final)
 			cancel()
 			return
 		case <-flushT.C:
 			s.flush(ctx)
+			s.flushProbes(ctx)
 			s.checkAlerts(ctx)
 		case <-reloadT.C:
 			if err := s.Reload(ctx); err != nil {
@@ -227,6 +234,7 @@ func (s *Service) Run(ctx context.Context) {
 			}
 		case <-purgeT.C:
 			s.purge(ctx)
+			s.purgeProbes(ctx)
 		case <-behaviorT.C:
 			s.runJob(ctx, "behavior", s.RunBehavior)
 		case <-dailyT.C:

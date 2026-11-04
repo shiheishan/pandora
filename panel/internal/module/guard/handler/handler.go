@@ -21,6 +21,7 @@ import (
 type Service interface {
 	BehaviorService
 	ProfileService
+	ProbeService
 	GetSettings(ctx context.Context) (service.Settings, error)
 	SaveSettings(ctx context.Context, in service.Settings) (service.Settings, error)
 	ListRules(ctx context.Context, f service.RuleFilter) ([]service.Rule, int64, error)
@@ -59,6 +60,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.DELETE("/guard/rules/:id", k.RequireAuth, k.RecentReauth, h.deleteRule)
 	v1.GET("/guard/events", k.RequireAuth, h.listEvents)
 	v1.GET("/guard/ip-analysis", k.RequireAuth, h.ipAnalysis)
+	v1.GET("/guard/probes", k.RequireAuth, h.probes)
 	h.registerChallenge(v1)
 }
 

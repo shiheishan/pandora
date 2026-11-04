@@ -60,3 +60,7 @@ paths:
 ## 防御中心：节点侧（V-73，2026-11-04）
 - `guard/service/node_side.go` 的可选端口 `NodeSide`（`UseNodeSide`，app 的 `guard_node.go` 适配 node 的 `UserDefense` / `DeviceHolders` / `AccountUsage` / `RuleFacts` 与 subscription 的 `OwnersBySubscription` / `ByUser`；没装配时画像不带节点侧、节点类规则不跑，不算 MissingPorts）。IP 画像多 `node`（该来源在节点防御层的现状 + 用过它的账号），账号画像多 `node`（每日设备数/节点数/流量、各节点、拉取来源里被节点防御层记过的）；没数据为 null，读失败只记警告。
 - 行为规则多三条「节点」家族（都不是强证据，进不了「建议封禁」）：`node_multi_device`（20 分）、`node_shared_device`（10 分）、`node_scanner_link`（30 分）。作业读不到节点侧事实就整轮放弃重试，避免把已有的节点类命中当过期清掉。
+
+## 防御中心：探测路径（V-75，2026-11-04，迁移 00091）
+- 公开引擎（public）的 NoRoute 先调 `guard.NoteProbe(ctx, ip, ua, path)` 再回统一 404（`serve.go`，只记公开引擎；域名分工拦下的请求不记）。`guard/service/probe.go`：路径净化 `sanitizeProbePath`（令牌形状的段换 `***`、≤6 段、≤128 字符、非 ASCII 换 `?`）、UA 归成固定类别（工具关键词 / browser / empty / other），热路径只动进程内缓冲（≤2000 键）和一次 Redis PFADD（键 `guard:probe:<日>:<哈希>`，72 小时过期，不存 IP），`Run` 每 10 秒 `flushProbes` 落 `guard_probe_daily`（每天最多 500 个新 (路径, 类别)，超出丢弃并记 Warn），每小时清 30 天前的行。
+- `GET v1/guard/probes?days=1..30`（只读，登录即可）：合计次数、客户端类别占比、前 100 个路径（次数、来源数〔单日最大值，估算〕、类别分布、最近一次）。只统计，不进判定、不自动封。

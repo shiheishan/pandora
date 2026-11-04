@@ -93,3 +93,19 @@ export const analysisResponse = z.object({
   top_asns: z.array(bucketSchema),
   countries: z.array(bucketSchema),
 })
+
+const probeClassSchema = z.object({ name: z.string(), n: z.number().int() })
+const probePathSchema = z.object({
+  path: z.string(),
+  hits: z.number().int(),
+  sources: z.number().int(),
+  classes: z.array(probeClassSchema),
+  last_at: z.string(),
+})
+export type GuardProbePath = z.output<typeof probePathSchema>
+export const probesResponse = z.object({
+  days: z.number().int(),
+  hits: z.number().int(),
+  classes: z.array(probeClassSchema),
+  paths: z.array(probePathSchema),
+})
