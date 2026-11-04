@@ -82,6 +82,7 @@ type Stats struct {
 	WriteErrors    uint64
 	PendingBuckets int64 // 写盘失败暂存在内存里、还没落盘的桶数
 	PrunedFiles    uint64
+	ReadErrors     uint64 // 上报读文件时遇到的损坏成员数
 }
 
 // Recorder 是访问记录器。零值不可用，用 New 建；nil *Recorder 是关闭状态，Record 什么都不做。
@@ -319,6 +320,6 @@ func (r *Recorder) Stats() Stats {
 	return Stats{
 		Queued: r.queued.Load(), LostQueueFull: r.lostTotal.Load(), LostDisk: r.lostDisk.Load(),
 		WindowsWritten: r.store.windows.Load(), WriteErrors: r.store.writeErrors.Load(),
-		PendingBuckets: r.pending.Load(), PrunedFiles: r.store.pruned.Load(),
+		PendingBuckets: r.pending.Load(), PrunedFiles: r.store.pruned.Load(), ReadErrors: r.store.readErrors.Load(),
 	}
 }

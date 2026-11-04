@@ -23,11 +23,13 @@ const (
 	DefaultWindow        = 5 * time.Minute
 	DefaultRetentionDays = 30
 	DefaultMaxBytes      = int64(2) << 30
-	DefaultSealBuckets   = 50000
-	DefaultQueueSize     = 65536
-	DefaultMaxPending    = 200000
-	minWindow            = time.Minute
-	maxWindow            = time.Hour
+	DefaultSealBuckets   = 10000
+	// MaxSealBuckets 是封存阈值的上限：一个窗口的桶数不超过它，一份上报才装得下整个窗口（窗口不拆）。
+	MaxSealBuckets    = 10000
+	DefaultQueueSize  = 65536
+	DefaultMaxPending = 200000
+	minWindow         = time.Minute
+	maxWindow         = time.Hour
 )
 
 // Config 是本机配置（与 config.json 同目录的 access.json）。缺省关闭：文件不存在或 enabled 为 false 时节点不留证。
@@ -41,7 +43,7 @@ type Config struct {
 	RetentionDays int `json:"retention_days"`
 	// MaxBytes 是留证目录总量上限（字节），缺省 2 GiB；超限先删最旧的天。
 	MaxBytes int64 `json:"max_bytes"`
-	// SealBuckets 是内存里桶数的封存阈值，缺省 50000：到了就提前封存当前窗口落盘，不丢也不合并（同一个键可以出现在相邻的几个窗口里，由面板合并）。
+	// SealBuckets 是内存里桶数的封存阈值，缺省与上限都是 10000（上报按整个窗口装，窗口不拆）：到了就提前封存当前窗口落盘，不丢也不合并（同一个键可以出现在相邻的几个窗口里，由面板合并）。
 	SealBuckets int `json:"seal_buckets"`
 	// QueueSize 是转发路径到聚合协程的队列长度，缺省 65536；队列瞬时满时转发路径绝不等待，这一条记入缺口并上报。
 	QueueSize int `json:"queue_size"`
@@ -87,8 +89,8 @@ func (c Config) normalized() (Config, error) {
 	if c.SealBuckets == 0 {
 		c.SealBuckets = DefaultSealBuckets
 	}
-	if c.SealBuckets < 1 {
-		return Config{}, fmt.Errorf("access.json: seal_buckets %d must be positive", c.SealBuckets)
+	if c.SealBuckets < 1 || c.SealBuckets > MaxSealBuckets {
+		return Config{}, fmt.Errorf("access.json: seal_buckets %d out of range [1, %d]", c.SealBuckets, MaxSealBuckets)
 	}
 	if c.QueueSize == 0 {
 		c.QueueSize = DefaultQueueSize

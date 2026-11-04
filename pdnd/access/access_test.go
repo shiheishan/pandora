@@ -108,7 +108,7 @@ func TestAggregatesSameKey(t *testing.T) {
 
 // 不省略：同一账号 2000 个不同目标全部各自成桶，没有「其他」桶、没有丢弃。
 func TestNothingIsMergedOrDropped(t *testing.T) {
-	r, _, _ := newRec(t, Config{SealBuckets: 1 << 30, QueueSize: 4096})
+	r, _, _ := newRec(t, Config{SealBuckets: MaxSealBuckets, QueueSize: 4096})
 	for i := 0; i < 2000; i++ {
 		r.Record(key(9, fmt.Sprintf("h%d.example", i)), false)
 	}
@@ -531,7 +531,7 @@ func TestLoadConfig(t *testing.T) {
 
 // BenchmarkRecord 量转发路径上的开销：有聚合协程在消费时，Record 的入队成本。
 func BenchmarkRecord(b *testing.B) {
-	r, err := New(Config{SealBuckets: 1 << 30}, filepath.Join(b.TempDir(), "a"), quiet())
+	r, err := New(Config{SealBuckets: MaxSealBuckets}, filepath.Join(b.TempDir(), "a"), quiet())
 	if err != nil {
 		b.Fatal(err)
 	}

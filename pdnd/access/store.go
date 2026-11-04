@@ -57,6 +57,7 @@ type store struct {
 	windows     atomic.Uint64
 	writeErrors atomic.Uint64
 	pruned      atomic.Uint64
+	readErrors  atomic.Uint64 // 上报读文件时遇到的损坏成员数
 	// diskFull 为真表示最近一次写盘因目录到总量上限被拒（目录不够用时不删已有证据，新记录进暂存并告警）。
 	diskFull atomic.Bool
 }

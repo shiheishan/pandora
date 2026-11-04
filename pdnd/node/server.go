@@ -84,10 +84,13 @@ type Server struct {
 	// defenseNegotiated 为真表示当前流的 Welcome.features 含 defense_v1；defense 是待发的防御上报，跨流保留。
 	defenseNegotiated bool
 	defense           *defenseReporter
-	upgradeBusy       bool // 有一次暂存在后台跑
-	upgradeDone       chan upgradeOutcome
-	pendingUpgrade    *nodev1.UpgradeReport // 没发出去的 STAGED/FAILED 回报
-	runCtx            context.Context       // Run 的 ctx，后台暂存用
+	// accessNegotiated 为真表示当前流的 Welcome.features 含 access_v1；access 是留证上报的在途状态（见 access_report.go）。
+	accessNegotiated bool
+	access           *accessReporter
+	upgradeBusy      bool // 有一次暂存在后台跑
+	upgradeDone      chan upgradeOutcome
+	pendingUpgrade   *nodev1.UpgradeReport // 没发出去的 STAGED/FAILED 回报
+	runCtx           context.Context       // Run 的 ctx，后台暂存用
 
 	// nodes 按节点 id 记；order 是面板 ServerConfig 里的顺序（冷启动时是缓存里的顺序），
 	// 装入站、心跳、上报都按它走，同机端口冲突时赢家因此固定。
@@ -135,6 +138,7 @@ func New(o Options) *Server {
 		upgrader:          o.Upgrader,
 		upgradeDone:       make(chan upgradeOutcome, 1),
 		defense:           newDefenseReporter(),
+		access:            newAccessReporter(),
 	}
 	if o.CacheDir != "" {
 		s.cache = newServerCache(o.CacheDir, o.ServerID)
@@ -233,6 +237,7 @@ func (s *Server) handleEvent(ev panel.Event) {
 		s.onWelcome(ev.Welcome)
 		s.onWelcomeUpgrade(ev.Welcome, ev.HelloUpgrade)
 		s.onWelcomeDefense(ev.Welcome)
+		s.onWelcomeAccess(ev.Welcome)
 	case panel.EventUpgrade:
 		s.onUpgrade(ev.Upgrade)
 	case panel.EventConfig:
@@ -243,6 +248,8 @@ func (s *Server) handleEvent(ev panel.Event) {
 		s.onUsersDelta(ev.UsersDelta)
 	case panel.EventTrafficAck:
 		s.onTrafficAck(ev.ReportID)
+	case panel.EventAccessAck:
+		s.onAccessAck(ev.ReportID)
 	case panel.EventDefenseSettings:
 		s.onDefenseSettings(ev.DefenseSettings)
 	case panel.EventDefenseRules:
@@ -251,10 +258,12 @@ func (s *Server) handleEvent(ev panel.Event) {
 		s.connected = false
 		s.upgradeNegotiated = false
 		s.defenseNegotiated = false
+		s.resetAccess()
 	case panel.EventTombstone:
 		s.connected = false
 		s.upgradeNegotiated = false
 		s.defenseNegotiated = false
+		s.resetAccess()
 		s.stopAllForTombstone(ev.Reason)
 	}
 }

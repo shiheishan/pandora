@@ -103,6 +103,9 @@ func sessionFeatures(up node.Upgrader) []string {
 	if up != nil {
 		features = append(features, panel.FeatureUpgrade)
 	}
+	if accessFeatureOn() {
+		features = append(features, panel.FeatureAccess)
+	}
 	return append(features, panel.DNSProviderFeatures(certs.DNSProviderNames())...)
 }
 

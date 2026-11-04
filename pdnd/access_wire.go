@@ -45,3 +45,12 @@ func startAccess(ctx context.Context, kernel *nativekernel.NativeCore, cfg *conf
 	log.Info("访问留证已开启", "dir", dir, "window_seconds", ac.WindowSeconds, "retention_days", ac.RetentionDays)
 	return func() { cancel(); wg.Wait() }
 }
+
+// accessFeatureOn 告诉 Hello 要不要声明 access_v1：只有本机 access.json 开着才声明，没开的节点面板不会发 ack 也不会等它的上报。
+func accessFeatureOn() bool {
+	if accessConfigPath == "" {
+		return false
+	}
+	ac, err := access.LoadConfig(accessConfigPath)
+	return err == nil && ac.Enabled
+}

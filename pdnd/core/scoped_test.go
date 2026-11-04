@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/aegispanel/nodeagent/access"
 )
 
 // recordingCore 是按 tag 记账的假内核，同时记下收到的每个 tag，用来检查视图加前缀的方式。
@@ -259,3 +261,30 @@ func TestScopedCoreFilterSplitsDrainedTraffic(t *testing.T) {
 		t.Fatal("空表应拆出空表")
 	}
 }
+
+// 多面板：留证目录名取自 tag 前缀，两个面板的游标互不相干。
+func TestScopedCoreAccessUsesPanelPrefix(t *testing.T) {
+	src := &accessSpy{}
+	a := NewScopedCore(src, TagScopePrefix("srv-a"))
+	b := NewScopedCore(src, TagScopePrefix("srv-b"))
+	_, _ = a.PendingAccess(10)
+	_ = b.AckAccess(access.Cursor{Through: 5})
+	if want := TagScopePrefix("srv-a"); src.pending != want[:len(want)-1] {
+		t.Fatalf("pending panel = %q", src.pending)
+	}
+	if want := TagScopePrefix("srv-b"); src.acked != want[:len(want)-1] {
+		t.Fatalf("acked panel = %q", src.acked)
+	}
+}
+
+type accessSpy struct {
+	Core
+	pending, acked string
+}
+
+func (s *accessSpy) AccessPending(panel string, _ int) (access.Pending, error) {
+	s.pending = panel
+	return access.Pending{}, nil
+}
+func (s *accessSpy) AccessAck(panel string, _ access.Cursor) error { s.acked = panel; return nil }
+func (s *accessSpy) AccessStats() access.Stats                     { return access.Stats{} }

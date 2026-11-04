@@ -75,6 +75,8 @@ message SessionRequest {
     UpgradeReport upgrade_report = 17;
     // 防御层的信号汇总。只发给 Welcome.features 里有 "defense_v1" 的面板。
     DefenseReport defense_report = 18;
+    // 访问留证（各账号的访问桶）。只发给 Welcome.features 里有 "access_v1" 的面板；收到 AccessAck 才算交付。
+    AccessReport access_report = 19;
   }
 }
 
@@ -273,6 +275,8 @@ message SessionResponse {
     DefenseRules defense_rules = 17;
     // 防御层的开关（面板后台设的期望模式）。只发给 Hello.features 里有 "defense_v1" 的节点。
     DefenseSettings defense_settings = 18;
+    // 访问留证已入库的确认。只发给 Hello.features 里有 "access_v1" 的节点。
+    AccessAck access_ack = 19;
   }
 }
 
@@ -522,4 +526,64 @@ message DefenseSettings {
   string level3 = 4;
   string level4 = 5;
   string level5 = 6;
+}
+
+// AccessReport 是节点访问留证的若干个已封存窗口（docs/pdnd-access-log.md）。节点只如实记录事实：窗口里的桶不合并、不省略，
+// 记不全的地方写成缺口。面板按 (服务器, 窗口起止) 幂等入库，提交后回 AccessAck；节点收到 ack 才推进本地游标，
+// 没收到就按同一游标重发，所以同一个窗口可能到达多次，面板必须去重。没有窗口的报告只带 stats（让面板看到记录器是否健康）。
+message AccessReport {
+  // 1–64 个 [A-Za-z0-9._:-]，节点内唯一，只用来配对 ack。
+  string report_id = 1;
+  repeated AccessWindow windows = 2;
+  AccessStats stats = 3;
+}
+
+// AccessWindow 是一个封存的时间窗；窗口可以因内存阈值提前封存，起止就是实际起止。
+message AccessWindow {
+  int64 start_unix_ms = 1;
+  int64 end_unix_ms = 2;
+  repeated AccessBucket buckets = 3;
+  repeated AccessGap gaps = 4;
+}
+
+// AccessBucket 是窗口里一个 (账号, 来源, 入站, 目标, 端口, 网络) 的连接累计。
+message AccessBucket {
+  // 订阅的整数用户号（名单里的 User.uid）。
+  int64 uid = 1;
+  // 来源 IP 的文本（完整地址）。
+  string src = 2;
+  // 面板自己的入站标签（多面板前缀已去掉）。
+  string inbound = 3;
+  // 目标域名（小写）；没有域名时是目标 IP 的文本。
+  string dst = 4;
+  uint32 port = 5;
+  // tcp / udp。
+  string network = 6;
+  uint32 conns = 7;
+  // 其中上游没拨通的次数。
+  uint32 fail = 8;
+  int64 first_unix_ms = 9;
+  int64 last_unix_ms = 10;
+}
+
+// AccessGap 说明这个窗口记录不完整：lost 是少记的连接次数。
+message AccessGap {
+  // queue_full / disk_error / disk_full。
+  string reason = 1;
+  uint64 lost = 2;
+}
+
+// AccessStats 是记录器自进程启动起的累计计数。
+message AccessStats {
+  uint64 queued = 1;
+  uint64 lost_queue_full = 2;
+  uint64 lost_disk = 3;
+  uint64 windows_written = 4;
+  uint64 write_errors = 5;
+  int64 pending_buckets = 6;
+}
+
+// AccessAck 在访问留证入库提交后才发。
+message AccessAck {
+  string report_id = 1;
 }
