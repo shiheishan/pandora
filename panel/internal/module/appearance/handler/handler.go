@@ -72,7 +72,7 @@ func (h *Handler) saveTheme(c *gin.Context) {
 		return
 	}
 	err := h.svc.SaveTheme(c.Request.Context(), service.SaveThemeInput{
-		Code: req.Code, Name: req.Name, Create: req.Create,
+		Code: req.Code, Name: req.Name, Create: req.Create, Skin: req.Skin,
 		Tokens: req.Tokens, Branding: req.Branding,
 	})
 	if err != nil {

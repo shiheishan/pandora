@@ -453,3 +453,52 @@ func TestAppearanceRejectsLogoPG(t *testing.T) {
 		t.Fatalf("库里不应存在该主题，count=%d", count)
 	}
 }
+
+// 十月后的迁移 00090：内置「七七云」主题带 qiqiyun 界面、不生效；另存为不指定界面时是 classic，编辑保持原界面。
+func TestAppearanceThemeSkin(t *testing.T) {
+	e := newApEnv(t)
+	ctx := e.txCtx()
+	actx := apAdminCtx(ctx, apNewUser(t, e, ctx))
+
+	themes, err := e.svc.ListThemes(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	skins := map[string]Theme{}
+	for _, th := range themes {
+		skins[th.Code] = th
+	}
+	if p := skins["paper"]; p.Skin != SkinClassic || !p.IsActive {
+		t.Fatalf("paper: %+v", p)
+	}
+	if q := skins["qiqiyun"]; q.Skin != SkinQiqiyun || !q.IsBuiltin || q.IsActive {
+		t.Fatalf("qiqiyun: %+v", q)
+	}
+
+	if err := e.svc.SaveTheme(actx, SaveThemeInput{Code: "my-qq", Name: "我的七七云", Create: true, Skin: SkinQiqiyun}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.SaveTheme(actx, SaveThemeInput{Code: "my-plain", Name: "我的经典", Create: true}); err != nil {
+		t.Fatal(err)
+	}
+	// 编辑时不带 skin：保持原界面
+	if err := e.svc.SaveTheme(actx, SaveThemeInput{Code: "my-qq", Name: "改名"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.ActivateTheme(actx, "my-qq"); err != nil {
+		t.Fatal(err)
+	}
+	pub, err := e.svc.Public(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pub.Theme == nil || pub.Theme.Code != "my-qq" || pub.Theme.Skin != SkinQiqiyun {
+		t.Fatalf("public theme: %+v", pub.Theme)
+	}
+	themes, _ = e.svc.ListThemes(ctx)
+	for _, th := range themes {
+		if th.Code == "my-plain" && th.Skin != SkinClassic {
+			t.Fatalf("my-plain: %+v", th)
+		}
+	}
+}
