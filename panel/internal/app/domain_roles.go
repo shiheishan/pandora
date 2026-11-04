@@ -8,11 +8,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	"github.com/aegispanel/aegis/internal/pkg/domainrole"
 )
 
 // 域名分工的主机表：官网域名来自 settings 的主域名（含改域名后 30 天内的旧地址与配置值），通信域名来自 settings，
-// 订阅域名来自订阅域名分组（一个都没登记时订阅链接走官网域名，所以订阅类也认官网域名），配置的私有 DoH 域名也算订阅类。
+// 订阅域名来自订阅域名分组（一个都没登记时订阅链接走官网域名，所以订阅类也认官网域名），配置的私有 DoH 域名也算订阅类，
+// 支付域名来自支付回调地址前缀（没设时回调走官网域名，所以支付类也认官网域名）。
 // 进程内快照 domainRolesTTL：后台改完域名最多这么久生效，同一刻只有一个请求去重算，别的先用旧表。
 
 const domainRolesTTL = 5 * time.Second
@@ -20,6 +22,7 @@ const domainRolesTTL = 5 * time.Second
 type roleSettings interface {
 	SiteURLAliases(ctx context.Context) []string
 	NodeURL(ctx context.Context) string
+	PaymentCallback(ctx context.Context) (settingssvc.PaymentCallback, error)
 }
 
 type roleSubscriptions interface {
@@ -75,5 +78,12 @@ func (d *domainRoles) build(ctx context.Context) *domainrole.Hosts {
 	if h := domainrole.HostOf(d.dohBase); h != "" {
 		sub[h] = struct{}{}
 	}
-	return &domainrole.Hosts{Site: site, Subscription: sub, Node: domainrole.Set(d.settings.NodeURL(ctx))}
+	pay := domainrole.Set()
+	if cb, err := d.settings.PaymentCallback(ctx); err == nil {
+		pay = domainrole.Set(cb.NotifyBaseURL)
+	}
+	if len(pay) == 0 {
+		pay = domainrole.Set(d.settings.SiteURLAliases(ctx)...)
+	}
+	return &domainrole.Hosts{Site: site, Subscription: sub, Node: domainrole.Set(d.settings.NodeURL(ctx)), Payment: pay}
 }

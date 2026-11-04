@@ -44,7 +44,8 @@ paths:
 - 读：进程内快照，本进程提交后（`tx.AfterCommit`）立即失效，worker 等别的进程最多晚 30 秒（`siteURLTTL`）；读库失败回落配置值并 Warn，不缓存失败。用 `testkit.TxCtx` 的用例提交钩子不跑，改值之前别先读 `SiteURL`。
 - nginx、面板证书、节点连面板的地址（`node_channel.go`、`UsePdndDist`）只看配置的 `public_base_url`，不跟主域名走；`grep -rn PublicBaseURL panel/internal` 只该剩 config、`wire.go` 的 `UseSiteURLConfig`、这两处与测试。运维顺序见 `panel/deploy/RUNBOOK.md` 第 15 章。
 
-## 域名分工（2026-11-03，用户定：官网不走通信，通信不能开官网，订阅只给订阅用）
+## 域名分工（2026-11-03，用户定：官网不走通信，通信不能开官网，订阅只给订阅用；2026-11-04 加支付）
+- 支付域名（第四类）：支付回调地址前缀 `payment.notify_base_url` 的主机，没设就沿用官网域名；只收渠道的异步回调 `/v1/webhooks/payments/…`（用户付款后的回跳仍回官网）。设了独立支付域名后，官网域名上的回调路径回 404、支付域名上的其他路径也回 404，所以要先在各渠道后台把回调地址换成新域名、再设前缀，顺序反了回调会被拒。下面「三类」按「四类」读，数据来源多一个 `settings.PaymentCallback`。
 - 三类域名：官网（`site.url`，用户端与后台）、订阅（订阅域名分组，`subscription` 模块，没登记就沿用官网域名；配置的私有 DoH 域名也算订阅类）、通信（`domain.node`，节点一键安装 `/pdnd/` 与节点 gRPC 的连接地址；空 = 配置的 `public_base_url`）。三类缺省都是安装时的那一个域名，分工不起作用。
 - 强制在应用层：`internal/pkg/domainrole` 按路径把请求分成官网 / 订阅（`/<12 位十六进制>/<令牌>[/dns-query|/e]`、`/v1/sub-probe`）/ 通信（`/pdnd/…`），主机属于某一类却不属于请求要的那一类 → 回与「路径不存在」同形的 404；主机不属于任何一类（回环、IP、DoH 转发机）放行，`/healthz`、`/readyz` 不管。两个引擎（public、admin）都挂（`serve.go` 的 `roles`），主机表是 `internal/app/domain_roles.go` 的进程内快照 5 秒，数据来自 `settings.SiteURLAliases`、`settings.NodeURL`、`subscription.DomainBaseURLs`。
 - 通信域名：`settings/service/node_domain.go`（`NodeURL` 生效值、`NodeURLStored` 存的值、`SetNodeURL`，格式规则同主域名但不做连通核对——它不该回应官网接口；写审计 `domain.node_changed`，快照 30 秒、本进程写后立即失效）；`GET/POST /v1/settings/domains`（写要重认证）。设了以后新签的安装命令用它（`node/service` 的 `installTarget`：下载地址 = 它，gRPC 主机 = 它的主机名），gRPC 服务端证书的 SAN 带上它（`grpc.Options.ExtraHosts`，握手时发现主机列表变了就重签）；没设仍用配置值。已装好的节点按安装时写的地址连，不受影响。

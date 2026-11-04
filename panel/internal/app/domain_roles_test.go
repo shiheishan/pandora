@@ -8,12 +8,20 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 )
 
-type fakeRoleSettings struct{ site, node []string }
+type fakeRoleSettings struct {
+	site, node []string
+	payBase    string
+}
 
 func (f *fakeRoleSettings) SiteURLAliases(context.Context) []string { return f.site }
 func (f *fakeRoleSettings) NodeURL(context.Context) string          { return f.node[0] }
+func (f *fakeRoleSettings) PaymentCallback(context.Context) (settingssvc.PaymentCallback, error) {
+	return settingssvc.PaymentCallback{NotifyBaseURL: f.payBase}, nil
+}
 
 type fakeRoleSubs struct{ urls []string }
 
@@ -34,6 +42,19 @@ func TestDomainRolesBuild(t *testing.T) {
 	if _, ok := h.Node["node.example.test"]; !ok || len(h.Node) != 1 {
 		t.Errorf("通信类：%v", h.Node)
 	}
+	// 支付回调前缀没设：支付类沿用官网域名
+	for _, host := range []string{"www.example.test", "old.example.test"} {
+		if _, ok := h.Payment[host]; !ok {
+			t.Errorf("支付类缺 %s", host)
+		}
+	}
+	// 设了回调前缀：支付类只有它的主机，官网域名不再算
+	st.payBase = "https://pay.example.test"
+	h = newDomainRoles(st, &fakeRoleSubs{}, "").build(ctx)
+	if _, ok := h.Payment["pay.example.test"]; !ok || len(h.Payment) != 1 {
+		t.Errorf("支付类：%v", h.Payment)
+	}
+	st.payBase = ""
 
 	// 登记了订阅域名：订阅类只有它们（加 DoH），官网域名不再算订阅
 	d = newDomainRoles(st, &fakeRoleSubs{urls: []string{"https://sub.example.test"}}, "")

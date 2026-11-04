@@ -1,9 +1,9 @@
-// Package domainrole 是域名分工：官网域名只给用户与后台，订阅域名只给订阅拉取，通信域名只给节点。
+// Package domainrole 是域名分工：官网域名只给用户与后台，订阅域名只给订阅拉取，通信域名只给节点，支付域名只收支付渠道的回调。
 // 请求落到哪一类由路径定（Classify），哪些主机属于哪一类由后台配置定（Hosts）。
 //
 // 规则：请求的主机属于某一类的域名、却不属于这个请求要的那一类，一律拒绝（回与「路径不存在」同形的 404）；
 // 主机不在任何一类里（回环地址、直接用 IP 访问、健康检查）放行，那一层归 nginx 管。
-// 三类域名是同一个时，请求的主机在每一类里都有，所以分工不起作用，缺省行为与分工之前相同。
+// 四类域名是同一个时，请求的主机在每一类里都有，所以分工不起作用，缺省行为与分工之前相同。
 package domainrole
 
 import (
@@ -23,6 +23,8 @@ const (
 	Subscription
 	// Node 是通信：节点端一键安装（/pdnd/…）。节点 gRPC 不经 HTTP，在自己的端口上。
 	Node
+	// Payment 是支付：支付渠道的异步回调（/v1/webhooks/payments/…）。用户付款后的回跳仍回官网。
+	Payment
 )
 
 // Classify 按方法之外的路径判断请求要哪一类域名。
@@ -30,6 +32,8 @@ func Classify(path string) Role {
 	switch {
 	case strings.HasPrefix(path, "/pdnd/"):
 		return Node
+	case strings.HasPrefix(path, "/v1/webhooks/payments/"):
+		return Payment
 	case path == "/v1/sub-probe":
 		return Subscription
 	case path == "/api/v1/client/subscribe":
@@ -67,9 +71,9 @@ func isHex(s string) bool {
 	return true
 }
 
-// Hosts 是三类域名各自的主机集合（小写，不带端口）。
+// Hosts 是四类域名各自的主机集合（小写，不带端口）。
 type Hosts struct {
-	Site, Subscription, Node map[string]struct{}
+	Site, Subscription, Node, Payment map[string]struct{}
 }
 
 // HostOf 取一个 URL 或 Host 头里的主机名：小写、去端口、去末尾的点；取不出来返回空。
@@ -105,6 +109,8 @@ func (h *Hosts) of(r Role) map[string]struct{} {
 		return h.Subscription
 	case Node:
 		return h.Node
+	case Payment:
+		return h.Payment
 	}
 	return h.Site
 }
@@ -118,7 +124,7 @@ func (h *Hosts) Allow(r Role, host string) bool {
 	if _, ok := h.of(r)[host]; ok {
 		return true
 	}
-	for _, other := range []Role{Site, Subscription, Node} {
+	for _, other := range []Role{Site, Subscription, Node, Payment} {
 		if other == r {
 			continue
 		}

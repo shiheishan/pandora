@@ -18,6 +18,9 @@ func TestClassify(t *testing.T) {
 		"/api/v1/client/subscribe/x":                  Site,
 		"/v1/sub-probe/frame":                         Site,
 		"/pdnd/install.sh":                            Node,
+		"/v1/webhooks/payments/epay":                  Payment,
+		"/v1/webhooks/payments":                       Site,
+		"/v1/webhooks":                                Site,
 		"/pdnd/bin/pdnd-linux-amd":                    Node,
 		"/0123456789ab/tok_en-16xxxxxxxxxx":           Subscription,
 		"/0123456789ab/tok_en-16xxxxxxxxxx.yaml":      Subscription,
@@ -50,7 +53,7 @@ func TestHostOf(t *testing.T) {
 }
 
 func TestAllowSeparatedAndShared(t *testing.T) {
-	sep := &Hosts{Site: Set("https://www.example.test"), Subscription: Set("https://sub.example.test"), Node: Set("https://node.example.test")}
+	sep := &Hosts{Site: Set("https://www.example.test"), Subscription: Set("https://sub.example.test"), Node: Set("https://node.example.test"), Payment: Set("https://pay.example.test")}
 	for _, c := range []struct {
 		role Role
 		host string
@@ -63,6 +66,9 @@ func TestAllowSeparatedAndShared(t *testing.T) {
 		{Subscription, "www.example.test", false},
 		{Node, "node.example.test", true},
 		{Node, "www.example.test", false},
+		{Payment, "pay.example.test", true},
+		{Payment, "www.example.test", false},
+		{Site, "pay.example.test", false},
 		{Site, "127.0.0.1:9000", true}, // 不在任何一类里：放行
 		{Subscription, "198.51.100.7", true},
 	} {
@@ -71,8 +77,8 @@ func TestAllowSeparatedAndShared(t *testing.T) {
 		}
 	}
 	one := Set("https://only.example.test")
-	same := &Hosts{Site: one, Subscription: one, Node: one}
-	for _, r := range []Role{Site, Subscription, Node} {
+	same := &Hosts{Site: one, Subscription: one, Node: one, Payment: one}
+	for _, r := range []Role{Site, Subscription, Node, Payment} {
 		if !same.Allow(r, "only.example.test") {
 			t.Errorf("三类是同一个域名时不该拦：%v", r)
 		}
@@ -81,12 +87,13 @@ func TestAllowSeparatedAndShared(t *testing.T) {
 
 func TestMiddleware(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	hosts := &Hosts{Site: Set("www.example.test"), Subscription: Set("sub.example.test"), Node: Set("node.example.test")}
+	hosts := &Hosts{Site: Set("www.example.test"), Subscription: Set("sub.example.test"), Node: Set("node.example.test"), Payment: Set("pay.example.test")}
 	e := gin.New()
 	e.Use(Middleware(func(*gin.Context) *Hosts { return hosts }, func(c *gin.Context) { c.Status(http.StatusNotFound) }))
 	ok := func(c *gin.Context) { c.Status(http.StatusOK) }
 	e.GET("/v1/ping", ok)
 	e.GET("/pdnd/install.sh", ok)
+	e.GET("/v1/webhooks/payments/:code", ok)
 	e.GET("/:prefix/:token", ok)
 	e.GET("/readyz", ok)
 
@@ -108,6 +115,9 @@ func TestMiddleware(t *testing.T) {
 		{"www.example.test", "/pdnd/install.sh", 404},
 		{"sub.example.test", "/0123456789ab/tokentokentoken1", 200},
 		{"www.example.test", "/0123456789ab/tokentokentoken1", 404},
+		{"pay.example.test", "/v1/webhooks/payments/epay", 200},
+		{"www.example.test", "/v1/webhooks/payments/epay", 404},
+		{"pay.example.test", "/v1/ping", 404},
 		{"sub.example.test", "/readyz", 200},
 		{"127.0.0.1:9000", "/v1/ping", 200},
 	} {
