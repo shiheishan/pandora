@@ -769,3 +769,4 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 决定（用户选）：防御层留在 kernel 包（它不依赖协议与传输；独立成包要改二十多个集成测试）；协议留在 kernel 包内不物理拆（协议要用约 35 个底座服务，与防御层缠在一起，收益主要是编译器代替守卫），转做协议描述数据化。
 - 验证：`pdnd` 全量 `go test`、interop/interop_external/interop_mihomo/race 各 tag 的 `go vet`、面板 node/subscription/app 测试（含 PG）、nodeapi 测试通过。**没验证**：CI 的 golangci 与 deadcode（本机离线）；`.deadcode-ignore` 新增的 `PacketBroker.Stats` 一条的匹配格式；GitHub 上若把 “NativeCore and panel protocol parity” 设成了必过检查，要去掉。
 - 没做：一致性向量（给定节点配置 → 期望的 mihomo/sing-box 输出，供以后 Rust 版共用）——现有向量散在面板订阅渲染的 golden 测试里，导出成语言无关文件是单独一批；协议逐个物理拆包。
+- V-63 续（2026-11-03）：订阅渲染的一致性向量（夹具 `nodes.json` + `golden/` 期望输出与 manifest）从面板 `render/testdata` 搬到 `nodeapi/vectors/subscription`，附 README 说明格式，面板渲染测试与 `node/protocol` 的内核配置对照测试都读它，`nodeapi/vectors` 自带完整性测试；以后 Rust 版直接读同一批。没做：节点配置文档向量（面板下发 → 节点端解析）与表单到内核形状的翻译向量仍在面板测试里。
