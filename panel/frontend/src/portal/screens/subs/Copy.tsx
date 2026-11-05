@@ -178,6 +178,10 @@ export function Copy(props: {
               </Btn>
             </div>
           )}
+          <Btn tone="soft" full className={css.copyBig} disabled={!link?.url} onClick={() => void copy()} id="btn-copy-link">
+            复制链接
+            {link?.url && <code className={css.copyTail}>····{tail}</code>}
+          </Btn>
           <div className={css.heroFoot}>
             <Btn tone="hot" grow disabled={!link?.url} onClick={() => actions.onImport(sub)}>
               添加到 App

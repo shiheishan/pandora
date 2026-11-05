@@ -111,6 +111,28 @@
   flex: 1;
 }
 
+/* 大号复制按钮：尾号当区分（多份套餐时认是哪一份） */
+.copyBig {
+  margin-top: 22px;
+  min-height: 58px;
+  font-size: 17px;
+}
+
+.copyTail {
+  margin-left: 10px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--surface-3);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.copyBig + .heroFoot {
+  margin-top: 12px;
+}
+
 .heroFoot {
   display: flex;
   gap: 12px;
