@@ -38,6 +38,7 @@ func (s *Service) UserProfile(ctx context.Context, userID uuid.UUID) (UserProfil
 		RegisteredIP:   activity.RegisteredIP,
 		FetchSources7d: 0,
 	}
+	out.RegisteredGeo, out.RegisteredOverseas = s.registeredPlace(activity.RegisteredIP)
 	for _, e := range activity.Events {
 		out.Events = append(out.Events, ProfileEvent{
 			Action:    e.Action,

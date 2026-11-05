@@ -285,13 +285,15 @@ func generationJobsFrom(js []service.GenerationJob) generationJobsResponse {
 
 // userProfileResponse 是后台用户风控画像。
 type userProfileResponse struct {
-	Events         []profileEventResponse `json:"events"`
-	IPs            []profileIPResponse    `json:"ips"`
-	Related        []profileUserResponse  `json:"related"`
-	Fetches        []profileFetchResponse `json:"fetches"`
-	FetchSources7d int                    `json:"fetch_sources_7d"`
-	RegisteredIP   string                 `json:"registered_ip"`
-	Risk           string                 `json:"risk"`
+	Events             []profileEventResponse `json:"events"`
+	IPs                []profileIPResponse    `json:"ips"`
+	Related            []profileUserResponse  `json:"related"`
+	Fetches            []profileFetchResponse `json:"fetches"`
+	FetchSources7d     int                    `json:"fetch_sources_7d"`
+	RegisteredIP       string                 `json:"registered_ip"`
+	RegisteredGeo      string                 `json:"registered_geo"`
+	RegisteredOverseas bool                   `json:"registered_overseas"`
+	Risk               string                 `json:"risk"`
 	// Defense 是这些 IP 在节点防御层的现状；没装配时 sources 为空数组、worst 为空串
 	Defense defenseViewResponse `json:"defense"`
 }
@@ -472,7 +474,7 @@ func profileFrom(p service.UserProfile) userProfileResponse {
 	}
 	return userProfileResponse{
 		Events: events, IPs: ips, Related: related, Fetches: fetches,
-		FetchSources7d: p.FetchSources7d, RegisteredIP: p.RegisteredIP, Risk: p.Risk,
+		FetchSources7d: p.FetchSources7d, RegisteredIP: p.RegisteredIP, RegisteredGeo: p.RegisteredGeo, RegisteredOverseas: p.RegisteredOverseas, Risk: p.Risk,
 		Defense: defenseViewFrom(p.Defense),
 	}
 }

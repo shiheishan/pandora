@@ -1035,6 +1035,8 @@ function profileOf(u: User) {
     fetches: fetchesOut,
     fetch_sources_7d,
     registered_ip,
+    registered_geo: '',
+    registered_overseas: false,
     risk,
     defense,
   }
