@@ -147,7 +147,7 @@ var EpayMethods = []string{"alipay", "wxpay"}
 // 渠道
 // ---------------------------------------------------------------------------
 
-// ProviderView 是后台渠道卡的一行。商户号与密钥只写不读，这里只有 HasCredentials。
+// ProviderView 是后台渠道卡的一行。商户号、密钥与 Webhook 密钥照 Xboard 的做法回显给管理员（用户 2026-11-05 定，不加二次认证与审计护栏）；仍然只在后台渠道接口出现，不进日志与审计快照。
 type ProviderView struct {
 	ID               uuid.UUID
 	Code             string
@@ -166,6 +166,8 @@ type ProviderView struct {
 	FeeFixed         decimal.Decimal
 	FeePercent       decimal.Decimal
 	HasWebhookSecret bool
+	// MerchantID、Key、WebhookSecret 是解封后的凭据明文，编辑弹窗打开就填好；解不开时留空，HasCredentials 仍照实。
+	MerchantID, Key, WebhookSecret string
 	NotifyURL        string // 渠道回调地址，按回调前缀设置拼好；线下渠道为空
 	// Today 是站点时区今天成功入账的金额。
 	Today decimal.Decimal

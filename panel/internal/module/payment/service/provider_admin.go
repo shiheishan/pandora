@@ -133,13 +133,14 @@ func (s *Service) buildProviderView(
 	if m.Adapter != AdapterOffline {
 		callbackURL = notifyURL(notifyBase, m.Code)
 	}
-	var hasWebhookSecret bool
-	if m.Adapter == AdapterBTCPay || m.Adapter == AdapterCoinbase {
-		creds, err := s.openCredentials(m.ID, m.CredentialsSealed)
-		if err == nil {
-			hasWebhookSecret = creds.WebhookSecret != ""
+	var creds credentials
+	if m.Adapter != AdapterOffline {
+		// 解不开（密钥轮换后遗留等）时当没有，不让整个列表读失败
+		if c, err := s.openCredentials(m.ID, m.CredentialsSealed); err == nil {
+			creds = c
 		}
 	}
+	hasWebhookSecret := creds.WebhookSecret != ""
 	return ProviderView{
 		ID:               m.ID,
 		Code:             m.Code,
@@ -158,6 +159,9 @@ func (s *Service) buildProviderView(
 		FeeFixed:         m.FeeFixed,
 		FeePercent:       m.FeePercent,
 		HasWebhookSecret: hasWebhookSecret,
+		MerchantID:       creds.MerchantID,
+		Key:              creds.Key,
+		WebhookSecret:    creds.WebhookSecret,
 		NotifyURL:        callbackURL,
 		Today:            today,
 		SuccessRate24h:   rate,

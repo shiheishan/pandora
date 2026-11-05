@@ -253,7 +253,7 @@ const providerSchema = z.object({
   accepting_new: z.boolean(),
   has_credentials: z.boolean(),
   base_url: z.string(),
-  // 编辑表单回填用的非机密配置；商户号与密钥只写不读，只有 has_credentials
+  // 编辑表单回填用的配置
   submit_path: z.string(),
   api_path: z.string(),
   methods: z.array(z.string()),
@@ -264,6 +264,10 @@ const providerSchema = z.object({
   fee_fixed: count,
   fee_percent: z.string(),
   has_webhook_secret: z.boolean(),
+  // 商户号、密钥、Webhook 密钥照 Xboard 回显给管理员，编辑弹窗打开就填好（用户 2026-11-05 定）
+  merchant_id: z.string(),
+  key: z.string(),
+  webhook_secret: z.string(),
   notify_url: z.string(),
   // 今日成交金额（分）
   today: count,

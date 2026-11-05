@@ -4,6 +4,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"net/netip"
 	"strings"
 	"testing"
@@ -466,5 +467,49 @@ func TestUpsertAuthSourceRefreshesClassPG(t *testing.T) {
 	}
 	if !r.LastSeen.Equal(now.Add(-2 * time.Hour)) {
 		t.Fatalf("最近时间不该倒退：%v", r.LastSeen)
+	}
+}
+
+// 填了 DDNS 域名的服务器：自家地址按域名现解析，不信库里记的旧 IP；解析不出来才退回库里的；解析结果会缓存。
+func TestInfraAddrsFollowDDNSPG(t *testing.T) {
+	svc, e, ctx, _ := newDefenseSettingsEnv(t)
+	srv := seedTrafficServer(t, ctx, e)
+	e.mustExec(t, ctx, `UPDATE servers SET public_ipv4 = '198.51.100.7', ddns_host = 'home.example.com' WHERE id = ?`, srv)
+	calls := 0
+	svc.lookupIP = func(_ context.Context, host string) ([]netip.Addr, error) {
+		calls++
+		if host != "home.example.com" {
+			t.Fatalf("解析了不该解析的域名 %s", host)
+		}
+		return []netip.Addr{netip.MustParseAddr("203.0.113.40")}, nil
+	}
+	got, err := svc.infraAddrs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	has := map[string]bool{}
+	for _, a := range got {
+		has[a] = true
+	}
+	if !has["203.0.113.40"] || has["198.51.100.7"] {
+		t.Fatalf("应只用域名解析出的地址，不用库里的旧 IP：%v", got)
+	}
+	if _, err := svc.infraAddrs(ctx); err != nil || calls != 1 {
+		t.Fatalf("第二次应走缓存：calls=%d err=%v", calls, err)
+	}
+
+	// 解析失败退回库里记的
+	svc.ddns = ddnsCache{}
+	svc.lookupIP = func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("nxdomain") }
+	got, err = svc.infraAddrs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	has = map[string]bool{}
+	for _, a := range got {
+		has[a] = true
+	}
+	if !has["198.51.100.7"] {
+		t.Fatalf("解析失败应退回库里的地址：%v", got)
 	}
 }

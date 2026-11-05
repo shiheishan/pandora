@@ -226,6 +226,7 @@ export interface ServerForm {
   name: string
   region: string
   hostname: string
+  ddnsHost: string
   publicIpv4: string
   publicIpv6: string
   privateIpv4: string
@@ -239,6 +240,7 @@ export interface ServerForm {
 const TEXT_FIELDS = [
   ['region', 'region', 64],
   ['hostname', 'hostname', 253],
+  ['ddnsHost', 'ddns_host', 253],
   ['publicIpv4', 'public_ipv4', 0],
   ['publicIpv6', 'public_ipv6', 0],
   ['privateIpv4', 'private_ipv4', 0],
@@ -247,13 +249,14 @@ const TEXT_FIELDS = [
   ['notes', 'notes', 2000],
 ] as const satisfies ReadonlyArray<readonly [keyof ServerForm, string, number]>
 
-export const emptyServerForm = (): ServerForm => ({ name: '', region: '', hostname: '', publicIpv4: '', publicIpv6: '', privateIpv4: '', architecture: '', osName: '', capacity: '32', notes: '' })
+export const emptyServerForm = (): ServerForm => ({ name: '', region: '', hostname: '', ddnsHost: '', publicIpv4: '', publicIpv6: '', privateIpv4: '', architecture: '', osName: '', capacity: '32', notes: '' })
 
 export function serverFormFrom(s: Server): ServerForm {
   return {
     name: s.name,
     region: s.region ?? '',
     hostname: s.hostname ?? '',
+    ddnsHost: s.ddns_host ?? '',
     publicIpv4: s.public_ipv4 ?? '',
     publicIpv6: s.public_ipv6 ?? '',
     privateIpv4: s.private_ipv4 ?? '',
@@ -265,6 +268,8 @@ export function serverFormFrom(s: Server): ServerForm {
 }
 
 const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/
+/** 与迁移 00104 的 CHECK 同口径：至少两段的域名 */
+const DDNS = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/
 function isIpv6(v: string): boolean {
   if (!v.includes(':') || IPV4.test(v)) return false
   try {
@@ -283,6 +288,8 @@ export function validateServerForm(f: ServerForm): Record<string, string> {
     const v = f[key].trim()
     if (limit && [...v].length > limit) errors[field] = `内容过长，最多允许 ${limit} 个字符`
   }
+  const ddns = f.ddnsHost.trim().toLowerCase()
+  if (ddns && !DDNS.test(ddns)) errors.ddns_host = '填完整的域名，例如 home.example.com'
   if (f.publicIpv4.trim() && !IPV4.test(f.publicIpv4.trim())) errors.public_ipv4 = 'IP 地址格式不正确'
   if (f.privateIpv4.trim() && !IPV4.test(f.privateIpv4.trim())) errors.private_ipv4 = 'IP 地址格式不正确'
   if (f.publicIpv6.trim() && !isIpv6(f.publicIpv6.trim())) errors.public_ipv6 = 'IP 地址格式不正确'

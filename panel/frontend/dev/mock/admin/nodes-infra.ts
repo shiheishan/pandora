@@ -74,6 +74,7 @@ export interface MockServer {
   row_version: number
   region: string | null
   hostname: string | null
+  ddns_host: string | null
   public_ipv4: string | null
   public_ipv6: string | null
   private_ipv4: string | null
@@ -121,6 +122,7 @@ function server(name: string, region: string, ip: string, opts: Partial<MockServ
     row_version: 3,
     region,
     hostname: `${name}.pandora.internal`,
+    ddns_host: null,
     public_ipv4: ip,
     public_ipv6: null,
     private_ipv4: null,
@@ -172,6 +174,7 @@ servers.push(
     status: 'draft',
     public_ipv4: null,
     hostname: null,
+    ddns_host: null,
     architecture: null,
     os_name: null,
     agent_version: null,
@@ -326,6 +329,7 @@ const SERVER_EDGES: Readonly<Record<string, readonly string[]>> = {
 const SERVER_TEXT: ReadonlyArray<readonly [string, number]> = [
   ['region', 64],
   ['hostname', 253],
+  ['ddns_host', 253],
   ['architecture', 32],
   ['os_name', 120],
   ['notes', 2000],
@@ -346,7 +350,7 @@ function serverFieldErrors(body: Json, creating: boolean): Record<string, string
   if (body.capacity_nodes !== undefined && !(Number.isInteger(body.capacity_nodes) && (body.capacity_nodes as number) > 0)) f.capacity_nodes = '必须大于 0'
   return f
 }
-const SERVER_FIELDS = ['name', 'region', 'hostname', 'public_ipv4', 'public_ipv6', 'private_ipv4', 'architecture', 'os_name', 'capacity_nodes', 'notes']
+const SERVER_FIELDS = ['name', 'region', 'hostname', 'ddns_host', 'public_ipv4', 'public_ipv6', 'private_ipv4', 'architecture', 'os_name', 'capacity_nodes', 'notes']
 const serverConflict = (s: MockServer) => err(409, 'conflict', '服务器已被其他管理员修改，请刷新后重试', { row_version: `current=${s.row_version}` })
 const findServer = (id: string | undefined) => (id && UUID.test(id) ? servers.find((s) => s.id === id) : undefined)
 const touchServer = (s: MockServer) => {
@@ -550,6 +554,7 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
         status: 'draft',
         region: opt('region'),
         hostname: opt('hostname'),
+        ddns_host: opt('ddns_host')?.toLowerCase() ?? null,
         public_ipv4: opt('public_ipv4'),
         public_ipv6: opt('public_ipv6'),
         private_ipv4: opt('private_ipv4'),
@@ -649,7 +654,7 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
       const name = text(body.name).trim()
       if (name && servers.some((x) => x !== s && x.name === name)) return ctx.fail(409, 'conflict', '服务器名称已存在')
       if (name) s.name = name
-      for (const k of ['region', 'hostname', 'public_ipv4', 'public_ipv6', 'private_ipv4', 'architecture', 'os_name', 'notes'] as const) if (typeof body[k] === 'string') s[k] = text(body[k]).trim() || null
+      for (const k of ['region', 'hostname', 'ddns_host', 'public_ipv4', 'public_ipv6', 'private_ipv4', 'architecture', 'os_name', 'notes'] as const) if (typeof body[k] === 'string') s[k] = text(body[k]).trim() || null
       if (body.capacity_nodes !== undefined) s.capacity_nodes = body.capacity_nodes as number
       touchServer(s)
       ctx.send(200, serverOut(s, nodes))

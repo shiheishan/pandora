@@ -27,6 +27,7 @@ type Server struct {
 	RowVersion   int64
 	Region       *string
 	Hostname     *string
+	DDNSHost     *string
 	PublicIPv4   *string
 	PublicIPv6   *string
 	PrivateIPv4  *string
@@ -77,6 +78,7 @@ type ServerInput struct {
 	Name          string
 	Region        string
 	Hostname      string
+	DDNSHost      string
 	PublicIPv4    string
 	PublicIPv6    string
 	PrivateIPv4   string
@@ -92,6 +94,7 @@ type ServerPatch struct {
 	Name          *string
 	Region        *string
 	Hostname      *string
+	DDNSHost      *string
 	PublicIPv4    *string
 	PublicIPv6    *string
 	PrivateIPv4   *string

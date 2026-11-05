@@ -265,3 +265,28 @@ func TestSourceNet(t *testing.T) {
 		}
 	}
 }
+
+func TestEventsDedupWithinMinute(t *testing.T) {
+	s := newTestService(ModeEnforce, 0, nil)
+	for i := 0; i < 5; i++ {
+		s.RejectIPv6("2001:db8::9", "ua", true)
+	}
+	if len(s.events) != 1 {
+		t.Fatalf("一分钟内重复只落 1 条事件，得 %d", len(s.events))
+	}
+	n := int64(0)
+	s.mu.Lock()
+	for k, v := range s.counters {
+		if k.reason == ReasonIPv6Rejected {
+			n += v
+		}
+	}
+	s.mu.Unlock()
+	if n != 5 {
+		t.Fatalf("计数不能丢，得 %d", n)
+	}
+	s.RejectIPv6("2001:db8::a", "ua", true)
+	if len(s.events) != 2 {
+		t.Fatalf("不同来源各记一条，得 %d", len(s.events))
+	}
+}

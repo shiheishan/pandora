@@ -18,6 +18,7 @@ type serverCreateRequest struct {
 	Name          string `json:"name"`
 	Region        string `json:"region"`
 	Hostname      string `json:"hostname"`
+	DDNSHost      string `json:"ddns_host"`
 	PublicIPv4    string `json:"public_ipv4"`
 	PublicIPv6    string `json:"public_ipv6"`
 	PrivateIPv4   string `json:"private_ipv4"`
@@ -32,6 +33,7 @@ type serverPatchRequest struct {
 	Name          *string `json:"name"`
 	Region        *string `json:"region"`
 	Hostname      *string `json:"hostname"`
+	DDNSHost      *string `json:"ddns_host"`
 	PublicIPv4    *string `json:"public_ipv4"`
 	PublicIPv6    *string `json:"public_ipv6"`
 	PrivateIPv4   *string `json:"private_ipv4"`
@@ -80,6 +82,7 @@ type serverResponse struct {
 	RowVersion         int64                       `json:"row_version"`
 	Region             *string                     `json:"region"`
 	Hostname           *string                     `json:"hostname"`
+	DDNSHost           *string                     `json:"ddns_host"`
 	PublicIPv4         *string                     `json:"public_ipv4"`
 	PublicIPv6         *string                     `json:"public_ipv6"`
 	PrivateIPv4        *string                     `json:"private_ipv4"`
@@ -140,6 +143,7 @@ func serverFrom(s service.Server) serverResponse {
 		RowVersion:         s.RowVersion,
 		Region:             s.Region,
 		Hostname:           s.Hostname,
+		DDNSHost:           s.DDNSHost,
 		PublicIPv4:         s.PublicIPv4,
 		PublicIPv6:         s.PublicIPv6,
 		PrivateIPv4:        s.PrivateIPv4,

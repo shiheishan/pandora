@@ -168,6 +168,9 @@ type providerResponse struct {
 	FeeFixed         int64      `json:"fee_fixed"`
 	FeePercent       string     `json:"fee_percent"`
 	HasWebhookSecret bool       `json:"has_webhook_secret"`
+	MerchantID       string     `json:"merchant_id"`
+	Key              string     `json:"key"`
+	WebhookSecret    string     `json:"webhook_secret"`
 	NotifyURL        string     `json:"notify_url"`
 	Today            int64      `json:"today"`
 	SuccessRate24h   *float64   `json:"success_rate_24h"`
@@ -199,6 +202,7 @@ func providerFrom(v service.ProviderView) (providerResponse, error) {
 		DefaultMethod: v.DefaultMethod, AllowPrivateHost: v.AllowPrivateHost,
 		MinAmount: minAmt, FeeFixed: feeFixed, FeePercent: v.FeePercent.StringFixed(2),
 		HasWebhookSecret: v.HasWebhookSecret, NotifyURL: v.NotifyURL,
+		MerchantID: v.MerchantID, Key: v.Key, WebhookSecret: v.WebhookSecret,
 		Today:          today,
 		SuccessRate24h: v.SuccessRate24h, LastCallbackAt: v.LastCallbackAt,
 	}, nil

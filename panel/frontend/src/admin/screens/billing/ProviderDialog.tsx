@@ -42,7 +42,7 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
   }
 
   const submit = async () => {
-    const problems = providerProblems(form, mode, editing?.has_credentials ?? false, editing?.has_webhook_secret ?? false)
+    const problems = providerProblems(form, mode)
     if (Object.keys(problems).length) return setErrors(problems)
     const body = providerBody(form, mode)
     setBusy(true)
@@ -68,7 +68,6 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
   }
 
   const cred = credentialLabels(form.adapter)
-  const keepHint = editing?.has_credentials ? '已配置，不回显；留空表示不改' : undefined
   const baseLabel = form.adapter === 'btcpay' ? 'BTCPay 服务地址' : form.adapter === 'coinpayments' || form.adapter === 'coinbase' ? 'API 地址' : '站点地址'
   const basePlaceholder =
     form.adapter === 'btcpay' ? 'https://btcpay.example.com' : form.adapter === 'coinpayments' ? 'https://a-api.coinpayments.net' : 'https://pay.example.com'
@@ -81,7 +80,7 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
       onClose={onClose}
       dismissible={!busy}
       title={editing ? `编辑 ${editing.display_name}` : `新建${adapterLabel(form.adapter)}渠道`}
-      subtitle={editing ? '凭据留空表示不改' : '保存后默认不收新单，确认无误再打开'}
+      subtitle={editing ? '商户号与密钥按现值显示，改完保存即生效' : '保存后默认不收新单，确认无误再打开'}
       actions={
         <>
           <Button size="dialog" onClick={onClose} disabled={busy}>
@@ -169,8 +168,6 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
               label={cred.merchant}
               mono
               autoComplete="off"
-              placeholder={editing?.has_credentials ? '留空表示不改' : undefined}
-              hint={keepHint}
               value={form.merchant_id}
               onChange={(e) => set('merchant_id', e.target.value)}
               error={errors.merchant_id}
@@ -178,11 +175,8 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
           )}
           <Input
             label={cred.key}
-            type="password"
             mono
-            autoComplete="new-password"
-            placeholder={editing?.has_credentials ? '留空表示不改' : undefined}
-            hint={keepHint}
+            autoComplete="off"
             value={form.key}
             onChange={(e) => set('key', e.target.value)}
             error={errors.key}
@@ -191,11 +185,8 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
         {(form.adapter === 'btcpay' || form.adapter === 'coinbase') && (
           <Input
             label="Webhook 密钥"
-            type="password"
             mono
-            autoComplete="new-password"
-            placeholder={editing?.has_webhook_secret ? '留空表示不改' : undefined}
-            hint={editing?.has_webhook_secret ? '已配置，不回显；留空表示不改' : undefined}
+            autoComplete="off"
             value={form.webhook_secret}
             onChange={(e) => set('webhook_secret', e.target.value)}
             error={errors.webhook_secret}

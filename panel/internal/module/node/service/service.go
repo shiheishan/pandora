@@ -7,6 +7,7 @@ package service
 
 import (
 	"context"
+	"net/netip"
 	"sync/atomic"
 	"time"
 
@@ -36,6 +37,10 @@ type Service struct {
 	audit auditWriter
 	rdb   *redis.Client
 	now   func() time.Time
+
+	// DDNS 域名的解析与缓存（ddns.go）；lookupIP 为空用系统解析器，测试里换成桩
+	ddns     ddnsCache
+	lookupIP func(ctx context.Context, host string) ([]netip.Addr, error)
 
 	// access 是访问留证的入账端口（access.go 的 UseAccess）；可选，没装配就不声明 access_v1
 	access AccessSink

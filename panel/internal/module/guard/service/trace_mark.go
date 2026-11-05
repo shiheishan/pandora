@@ -56,10 +56,7 @@ func (s *Service) RejectIPv6(ip, userAgent string, event bool) {
 	if len(userAgent) > maxUALen {
 		userAgent = userAgent[:maxUALen]
 	}
-	select {
-	case s.events <- model.Event{At: s.clock(), Scope: ScopeSite, Verdict: VerdictBlocked, Reason: ReasonIPv6Rejected, IP: ip, UserAgent: userAgent}:
-	default:
-	}
+	s.enqueueEvent(model.Event{At: s.clock(), Scope: ScopeSite, Verdict: VerdictBlocked, Reason: ReasonIPv6Rejected, IP: ip, UserAgent: userAgent})
 }
 
 // MarkHit 是一个标记的溯源结果。

@@ -22,7 +22,9 @@ type Server struct {
 	CapacityNodes int       `gorm:"column:capacity_nodes"`
 	Notes         *string   `gorm:"column:notes"`
 	// 以下由节点通道写（节点自报）；后台建、改服务器时也可录入 hostname、os_name、architecture
-	Hostname        *string    `gorm:"column:hostname"`
+	Hostname *string `gorm:"column:hostname"`
+	// DDNSHost 是后台录入的动态域名（家宽机器），不是节点自报的；自家基础设施的 IP 按它现解析
+	DDNSHost        *string    `gorm:"column:ddns_host"`
 	OSName          *string    `gorm:"column:os_name"`
 	Architecture    *string    `gorm:"column:architecture"`
 	AgentVersion    *string    `gorm:"column:agent_version"`
