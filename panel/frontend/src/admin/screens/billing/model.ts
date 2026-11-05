@@ -73,7 +73,17 @@ export function orderPlanText(o: Pick<OrderRow, 'plan_name' | 'item_count'>): st
   return o.item_count > 1 ? `${o.plan_name} 等 ${o.item_count} 项` : o.plan_name
 }
 
-const METHOD_LABELS: Readonly<Record<string, string>> = { alipay: '支付宝', wxpay: '微信支付', offline: '线下收款' }
+const METHOD_LABELS: Readonly<Record<string, string>> = {
+  alipay: '支付宝',
+  wxpay: '微信支付',
+  qqpay: 'QQ 钱包',
+  'usdt.binance': 'USDT（BSC）',
+  'usdt.polygon': 'USDT（Polygon）',
+  'usdt.tron': 'USDT（TRC20）',
+  'usdt.solana': 'USDT（Solana）',
+  'usdt.ethereum': 'USDT（以太坊）',
+  offline: '线下收款',
+}
 
 /** 支付方式的中文名；不认识的原样显示 */
 export function methodLabel(method: string): string {
@@ -568,10 +578,21 @@ export function adapterLabel(a: string): string {
   return PROVIDER_ADAPTERS.find((x) => x.value === a)?.label ?? a
 }
 
-export const EPAY_METHODS = [
-  { value: 'alipay', label: '支付宝' },
-  { value: 'wxpay', label: '微信支付' },
-] as const
+/** 支付类型的写法（与后端 ValidEpayMethod 同口径）：小写字母开头，只含小写字母、数字、下划线，至多一个点（usdt.binance），至多 32 位，offline 保留 */
+const METHOD_CODE = /^[a-z][a-z0-9_]*([.][a-z0-9_]+)?$/
+export const isMethodCode = (m: string) => m.length <= 32 && m !== 'offline' && METHOD_CODE.test(m)
+
+/** 把文本框里的「alipay, wxpay」拆成数组：逗号（中英文）与空白分隔，去重保序 */
+export function parseMethods(text: string): string[] {
+  return [...new Set(text.split(/[,，\s]+/).filter((m) => m !== ''))]
+}
+
+/** 编辑「支付类型」文本：同步方式数组，默认方式不在新列表里就改成第一个 */
+export function setMethodsText(f: ProviderForm, text: string): ProviderForm {
+  const methods = parseMethods(text)
+  const default_method = methods.includes(f.default_method) ? f.default_method : (methods[0] ?? '')
+  return { ...f, methods_text: text, methods, default_method }
+}
 
 /** 门户实际会列出的方式：config.methods 非空用它，否则 default_method（与 PaymentMethods 的 SQL 同口径） */
 export function effectiveMethods(p: Pick<Provider, 'methods' | 'default_method'>): string[] {
@@ -590,6 +611,8 @@ export interface ProviderForm {
   submit_path: string
   api_path: string
   methods: string[]
+  /** 「支付类型」文本框原样（逗号分隔）；methods 由它解析而来，两者用 setMethodsText 一起改 */
+  methods_text: string
   default_method: string
   allow_private_host: boolean
   /** 最低付款额，元（文本框原样）；提交时换成分 */
@@ -679,6 +702,7 @@ export const emptyProviderForm = (adapter: ProviderAdapter = 'epay'): ProviderFo
       submit_path: '',
       api_path: '',
       methods: [],
+      methods_text: '',
       default_method: '',
     }
   }
@@ -690,6 +714,7 @@ export const emptyProviderForm = (adapter: ProviderAdapter = 'epay'): ProviderFo
       submit_path: '',
       api_path: '',
       methods: [],
+      methods_text: '',
       default_method: '',
     }
   }
@@ -701,6 +726,7 @@ export const emptyProviderForm = (adapter: ProviderAdapter = 'epay'): ProviderFo
       submit_path: '',
       api_path: '',
       methods: [],
+      methods_text: '',
       default_method: '',
     }
   }
@@ -711,6 +737,7 @@ export const emptyProviderForm = (adapter: ProviderAdapter = 'epay'): ProviderFo
     submit_path: '/submit.php',
     api_path: '/api.php',
     methods: ['alipay', 'wxpay'],
+    methods_text: 'alipay, wxpay',
     default_method: 'alipay',
   }
 }
@@ -731,7 +758,7 @@ export function switchAdapter(f: ProviderForm, adapter: ProviderAdapter): Provid
 /** 编辑回填：凭据一律空（只写不读）；旧渠道没有 methods 时用 default_method 起步 */
 export function providerFormFrom(p: Provider): ProviderForm {
   const adapter: ProviderAdapter = PROVIDER_ADAPTERS.some((a) => a.value === p.adapter) ? (p.adapter as ProviderAdapter) : 'epay'
-  const methods = adapter === 'epay' ? effectiveMethods(p).filter((m) => EPAY_METHODS.some((x) => x.value === m)) : []
+  const methods = adapter === 'epay' ? effectiveMethods(p) : []
   const picked = methods.length ? methods : adapter === 'epay' ? ['alipay'] : []
   return {
     adapter,
@@ -741,6 +768,7 @@ export function providerFormFrom(p: Provider): ProviderForm {
     submit_path: adapter === 'epay' ? p.submit_path || '/submit.php' : '',
     api_path: adapter === 'epay' ? p.api_path || '/api.php' : '',
     methods: picked,
+    methods_text: picked.join(', '),
     default_method: adapter === 'epay' ? (picked.includes(p.default_method) ? p.default_method : picked[0]!) : '',
     allow_private_host: p.allow_private_host,
     // 旧渠道没配过最低额时后端按默认值算，表单也从默认值起步
@@ -751,13 +779,6 @@ export function providerFormFrom(p: Provider): ProviderForm {
     key: p.key,
     webhook_secret: p.webhook_secret,
   }
-}
-
-/** 勾选 / 取消一种方式；默认方式被取消时改成剩下的第一个 */
-export function toggleMethod(f: ProviderForm, method: string, on: boolean): ProviderForm {
-  const methods = on ? EPAY_METHODS.map((m) => m.value).filter((m) => m === method || f.methods.includes(m)) : f.methods.filter((m) => m !== method)
-  const default_method = methods.includes(f.default_method) ? f.default_method : (methods[0] ?? '')
-  return { ...f, methods, default_method }
 }
 
 /** 解析失败或空串回 null */
@@ -798,8 +819,10 @@ export function providerProblems(f: ProviderForm, mode: 'create' | 'edit'): Fiel
       const v = f[key].trim()
       if (v && (!PROVIDER_PATH.test(v) || v.startsWith('//'))) out[key] = '路径需以 / 开头，只含字母、数字与 . _ ~ / -'
     }
-    if (f.methods.length === 0) out.methods = '至少选一种支付方式'
-    else if (!f.methods.includes(f.default_method)) out.default_method = '默认方式必须是已勾选的方式之一'
+    if (f.methods.length === 0) out.methods = '至少填一种支付类型'
+    else if (f.methods.length > 8) out.methods = '最多 8 种'
+    else if (f.methods.some((m) => !isMethodCode(m))) out.methods = '类型写成小写字母开头的代号，如 alipay、wxpay、usdt.binance（只含小写字母、数字、下划线，至多一个点）'
+    else if (!f.methods.includes(f.default_method)) out.default_method = '默认方式必须是已填类型之一'
   }
   // 留空 = 不传：编辑时保留原值、新建按默认 ¥1.00（后端口径）；填了就要合法，不会把空值当 0 发出去
   if (f.min_amount.trim() !== '' && parseMinAmount(f.min_amount) === null) out.min_amount = '写成元，如 1 或 0.50，范围 0.01 到 1000'

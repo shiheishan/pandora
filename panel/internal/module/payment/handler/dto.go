@@ -15,6 +15,12 @@ var paymentMethodLabels = map[string]string{
 	"alipay": "支付宝",
 	"wxpay":  "微信支付",
 	"qqpay":  "QQ 钱包",
+	// 自建 USDT 网关（GMPay）的「币.链」选择器；链名是 GMPay 里的网络名（binance 即 BSC）
+	"usdt.binance":  "USDT（BSC）",
+	"usdt.polygon":  "USDT（Polygon）",
+	"usdt.tron":     "USDT（TRC20）",
+	"usdt.solana":   "USDT（Solana）",
+	"usdt.ethereum": "USDT（以太坊）",
 }
 
 // paymentMethodsResponse 对应 GET /v1/payment-methods。
@@ -24,11 +30,13 @@ type paymentMethodsResponse struct {
 
 // paymentMethodResponse 是门户可选的一种支付方式。
 type paymentMethodResponse struct {
-	Provider   string `json:"provider"`
-	Method     string `json:"method"`
-	Label      string `json:"label"`
-	FeeFixed   int64  `json:"fee_fixed"`
-	FeePercent string `json:"fee_percent"`
+	Provider string `json:"provider"`
+	// ProviderName 是渠道的显示名（后台「显示名」），门户收银台按它分组：先选渠道，再选渠道下的支付类型
+	ProviderName string `json:"provider_name"`
+	Method       string `json:"method"`
+	Label        string `json:"label"`
+	FeeFixed     int64  `json:"fee_fixed"`
+	FeePercent   string `json:"fee_percent"`
 	// MinAmount 渠道最低付款额（分）：订单应付低于它时这个方式付不了。
 	MinAmount int64  `json:"min_amount"`
 	Fee       *int64 `json:"fee,omitempty"`
@@ -49,7 +57,7 @@ func paymentMethodFrom(m service.PaymentMethod) (paymentMethodResponse, error) {
 		return paymentMethodResponse{}, err
 	}
 	out := paymentMethodResponse{
-		Provider: m.Provider, Method: m.Method, Label: label,
+		Provider: m.Provider, ProviderName: m.DisplayName, Method: m.Method, Label: label,
 		FeeFixed: feeFixed, FeePercent: m.FeePercent.StringFixed(2),
 		MinAmount: minAmount,
 	}

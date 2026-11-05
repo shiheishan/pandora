@@ -453,8 +453,8 @@ describe('mock api · admin billing', () => {
       error: { code: 'validation_failed', fields: { code: expect.any(String), adapter: expect.any(String), merchant_id: '必填', key: '必填' } },
     })
     // 支付方式只有易支付才校验（同 Go 的 normalizeSettings）：类型不认识时不报 methods，易支付勾了不认识的方式才报
-    expect(await json(await post(admin, 'payment-providers', { code: 'epay-bad', adapter: 'epay', ...settings, methods: ['paypal'], merchant_id: '2009', key: 'k' }, 'prov-0m'))).toMatchObject({
-      error: { code: 'validation_failed', fields: { methods: '支付方式只能从支付宝、微信支付中选' } },
+    expect(await json(await post(admin, 'payment-providers', { code: 'epay-bad', adapter: 'epay', ...settings, methods: ['Pay Pal'], merchant_id: '2009', key: 'k' }, 'prov-0m'))).toMatchObject({
+      error: { code: 'validation_failed', fields: { methods: '支付类型写成小写字母开头的代号，如 alipay、wxpay、usdt.binance（只含小写字母、数字、下划线，至多一个点）' } },
     })
     const created = await post(admin, 'payment-providers', { code: 'epay3', adapter: 'epay', ...settings, merchant_id: '2001', key: 'secret-2001' }, 'prov-1')
     expect(created.status).toBe(201)
@@ -468,10 +468,13 @@ describe('mock api · admin billing', () => {
 
     // 编辑：不收 code / adapter；凭据留空 = 不改
     expect((await put(admin, 'payment-providers/epay3', { code: 'other', ...settings, merchant_id: '', key: '' }, 'prov-3')).status).toBe(400)
-    // 易支付只出支付宝和微信：勾 QQ 钱包被拒
-    expect(await json(await put(admin, 'payment-providers/epay3', { ...settings, methods: ['alipay', 'qqpay'], default_method: 'qqpay', merchant_id: '', key: '' }, 'prov-4q'))).toMatchObject({
-      error: { fields: { methods: '支付方式只能从支付宝、微信支付中选' } },
+    // 支付类型自由填写：QQ 钱包、带点号的币.链选择器都能存；带空格与大写的被拒
+    expect((await put(admin, 'payment-providers/epay3', { ...settings, methods: ['alipay', 'qqpay', 'usdt.binance'], default_method: 'qqpay', merchant_id: '', key: '' }, 'prov-4q')).status).toBe(200)
+    expect(await json(await put(admin, 'payment-providers/epay3', { ...settings, methods: ['alipay', 'Qq Pay'], default_method: 'alipay', merchant_id: '', key: '' }, 'prov-4r'))).toMatchObject({
+      error: { fields: { methods: '支付类型写成小写字母开头的代号，如 alipay、wxpay、usdt.binance（只含小写字母、数字、下划线，至多一个点）' } },
     })
+    // 改回去，后面的用例照原来的方式列表往下走
+    expect((await put(admin, 'payment-providers/epay3', { ...settings, merchant_id: '', key: '' }, 'prov-4s')).status).toBe(200)
     // 最低付款额：1–100000 分，越界 422 标在 min_amount；不是整数在解码时就 400；新建不带按默认 100
     const minOf = async (code: string) => providersSchema.parse(await json(await get(admin, 'payment-providers'))).providers.find((p) => p.code === code)!.min_amount
     for (const bad of [100_001, -1]) {

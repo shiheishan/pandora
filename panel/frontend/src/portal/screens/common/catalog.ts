@@ -36,6 +36,8 @@ export function usePlans() {
 // ---------------------------------------------------------------------------
 export const paymentMethodSchema = z.object({
   provider: z.string(),
+  /** 渠道的显示名（后台「显示名」）：收银台先按它分组选渠道，再选渠道下的支付类型 */
+  provider_name: z.string(),
   method: z.string(),
   label: z.string(),
   fee_fixed: z.number().int().nonnegative(),
@@ -47,6 +49,22 @@ export const paymentMethodSchema = z.object({
 export type PaymentMethod = z.output<typeof paymentMethodSchema>
 
 export const methodKey = (m: Pick<PaymentMethod, 'provider' | 'method'>) => `${m.provider}:${m.method}`
+
+/** 同一个渠道下的支付方式（保持接口给的顺序）：收银台先选渠道，渠道下有多个支付类型再选类型 */
+export interface MethodGroup {
+  provider: string
+  name: string
+  methods: PaymentMethod[]
+}
+export function methodGroups(list: readonly PaymentMethod[]): MethodGroup[] {
+  const out: MethodGroup[] = []
+  for (const m of list) {
+    const g = out.find((x) => x.provider === m.provider)
+    if (g) g.methods.push(m)
+    else out.push({ provider: m.provider, name: m.provider_name || m.label, methods: [m] })
+  }
+  return out
+}
 
 /** 这个方式付不了这笔钱：应付（分，不含手续费）低于它的最低额。应付未知或为 0 时不算付不了 */
 export const belowMethodMinimum = (m: Pick<PaymentMethod, 'min_amount'>, amount: number | undefined): boolean =>

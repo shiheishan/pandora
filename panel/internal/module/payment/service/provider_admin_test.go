@@ -48,7 +48,7 @@ func TestNormalizeSettingsRejects(t *testing.T) {
 		allow  bool
 		field  string
 	}{
-		{"qqpay method", func(s *ProviderSettings) { s.Methods = []string{"alipay", "qqpay"} }, false, "methods"},
+		{"bad method code", func(s *ProviderSettings) { s.Methods = []string{"alipay", "Bad Type"} }, false, "methods"},
 		{"default outside methods", func(s *ProviderSettings) {
 			s.Methods = []string{"alipay"}
 			s.DefaultMethod = "wxpay"
@@ -107,8 +107,8 @@ func TestResolveMethod(t *testing.T) {
 		{"default outside falls back first", providerRecord{
 			Adapter: AdapterEpay, Methods: []string{"wxpay"}, DefaultMethod: "alipay",
 		}, "", "wxpay", false},
-		{"stored qqpay dropped", providerRecord{
-			Adapter: AdapterEpay, Methods: []string{"qqpay", "wxpay"}, DefaultMethod: "qqpay",
+		{"stored bad code dropped", providerRecord{
+			Adapter: AdapterEpay, Methods: []string{"Bad Type", "wxpay"}, DefaultMethod: "Bad Type",
 		}, "", "wxpay", false},
 		{"legacy default only", legacy, "alipay", "alipay", false},
 		{"legacy rejects other", legacy, "wxpay", "", true},
@@ -131,7 +131,7 @@ func TestResolveMethod(t *testing.T) {
 }
 
 func TestProviderMethods(t *testing.T) {
-	fromMethods := providerRecord{Methods: []string{"wxpay", "alipay", "qqpay"}}
+	fromMethods := providerRecord{Methods: []string{"wxpay", "alipay", "Bad Type"}}
 	got := providerMethods(fromMethods)
 	if len(got) != 2 || got[0] != "wxpay" || got[1] != "alipay" {
 		t.Fatalf("got=%v", got)

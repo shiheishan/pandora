@@ -103,8 +103,8 @@ func normalizeSettings(in ProviderSettings, adapter string, allowPrivate bool) (
 		methods = make([]string, 0, len(in.Methods))
 		for _, m := range in.Methods {
 			m = strings.TrimSpace(m)
-			if !slices.Contains(EpayMethods, m) {
-				fields["methods"] = "支付方式只能从支付宝、微信支付中选"
+			if !ValidEpayMethod(m) {
+				fields["methods"] = "支付类型写成小写字母开头的代号，如 alipay、wxpay、usdt.binance（只含小写字母、数字、下划线，至多一个点）"
 				continue
 			}
 			if !slices.Contains(methods, m) {

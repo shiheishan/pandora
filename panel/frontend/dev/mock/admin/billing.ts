@@ -47,7 +47,9 @@ const purchaseLimits = { max_unpaid_orders: 0, max_subscriptions: 0 }
 
 // ---- 支付渠道写入：照 billing/provider_admin.go / dto.go ----
 // 用户 2026-10-07 定：易支付只出支付宝和微信
-const EPAY_METHODS = ['alipay', 'wxpay']
+// 支付类型自由填写（与 Go 的 ValidEpayMethod 同口径）
+const METHOD_CODE = /^[a-z][a-z0-9_]*([.][a-z0-9_]+)?$/
+const validMethod = (m: string) => m.length <= 32 && m !== 'offline' && METHOD_CODE.test(m)
 const ONLINE_ADAPTERS = ['epay', 'btcpay', 'coinpayments', 'coinbase'] as const
 const COINPAYMENTS_DEFAULT = 'https://a-api.coinpayments.net'
 const COINBASE_DEFAULT = 'https://api.commerce.coinbase.com'
@@ -142,12 +144,12 @@ function providerSettings(body: Json, adapter: string): { ok: ProviderSettings }
     api_path = paths.api_path
     const raw = Array.isArray(body.methods) ? body.methods.map((m) => str(m).trim()) : []
     for (const m of raw) {
-      if (!EPAY_METHODS.includes(m)) f.methods = '支付方式只能从支付宝、微信支付中选'
+      if (!validMethod(m)) f.methods = '支付类型写成小写字母开头的代号，如 alipay、wxpay、usdt.binance（只含小写字母、数字、下划线，至多一个点）'
       else if (!methods.includes(m)) methods.push(m)
     }
-    if (methods.length === 0 && !f.methods) f.methods = '至少选一种支付方式'
+    if (methods.length === 0 && !f.methods) f.methods = '至少填一种支付类型'
     default_method = str(body.default_method).trim() || (methods[0] ?? '')
-    if (!f.methods && !methods.includes(default_method)) f.default_method = '默认方式必须是已勾选的方式之一'
+    if (!f.methods && !methods.includes(default_method)) f.default_method = '默认方式必须是已填类型之一'
   }
   const min_amount = typeof rawMin === 'number' && rawMin !== 0 ? rawMin : null
   if (min_amount !== null && (min_amount < 1 || min_amount > 100_000)) f.min_amount = '最低付款额需在 ¥0.01 到 ¥1000.00 之间'
