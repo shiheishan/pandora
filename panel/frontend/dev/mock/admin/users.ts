@@ -93,7 +93,7 @@ export const exclusivePoolsOf = (groupId: string) => poolSource(groupId)
 // 用户画像（GET v1/users/:id/profile）由审计与订阅拉取算出，数据归 security.ts：它经 setProfileSource 登记回来，
 // 与审计日志、访问日志、风控聚类是同一份数据；没登记时回空画像（形状照 identity/handler 的 userProfileResponse）
 type ProfileSource = (u: User) => Record<string, unknown>
-let profileSource: ProfileSource = () => ({ events: [], ips: [], related: [], fetches: [], fetch_sources_7d: 0, registered_ip: '', risk: '' })
+let profileSource: ProfileSource = () => ({ events: [], ips: [], related: [], fetches: [], fetch_sources_7d: 0, registered_ip: '', registered_geo: '', registered_overseas: false, risk: '' })
 export function setProfileSource(fn: ProfileSource): void {
   profileSource = fn
 }

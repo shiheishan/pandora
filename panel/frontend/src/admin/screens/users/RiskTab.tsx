@@ -42,6 +42,12 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
                 </KvRow>
                 <KvRow label="注册 IP">
                   <span className={css.mono}>{p.registered_ip || '无记录'}</span>
+                  {p.registered_geo && <span className={css.muted}> {p.registered_geo}</span>}{' '}
+                  {p.registered_overseas && (
+                    <Tag tone="warn" title="注册 IP 在境外。用户开着 VPN 注册很常见，所以只是观察线索，不改风险等级；结合共用 IP、拉取来源数一起判断。">
+                      境外注册
+                    </Tag>
+                  )}
                 </KvRow>
                 <KvRow label="近 7 天用过的 IP">
                   <span className={ipWarn ? css.warn : undefined}>{ipCount} 个</span>

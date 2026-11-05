@@ -145,6 +145,9 @@ export const profileSchema = z.object({
   fetches: z.array(z.object({ ip: z.string(), ua: z.string(), family: z.string(), result: z.string(), format: z.string(), at: time })),
   fetch_sources_7d: count,
   registered_ip: z.string(),
+  /** 注册 IP 的归属地；registered_overseas 为真是境外注册（观察线索，不改风险等级） */
+  registered_geo: z.string(),
+  registered_overseas: z.boolean(),
   /** 各 IP 风险里最高的一档（与风控聚类同一条规则）；空串 = 没有和别的账号共用 IP */
   risk: profileRisk,
   /** 这些 IP 在节点防御层的现状（node 侧按 IP 算）；没装配时 sources 为空 */

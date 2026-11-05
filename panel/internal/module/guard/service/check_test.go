@@ -250,3 +250,18 @@ func TestRejectIPv6CountsWithoutHit(t *testing.T) {
 		t.Fatalf("计数 %d、告警命中 %v、事件 %d", n, s.hits, len(s.events))
 	}
 }
+
+func TestSourceNet(t *testing.T) {
+	cases := map[string]string{
+		"203.0.113.9":                      "203.0.113.9",
+		"2001:db8:1:2:aaaa:bbbb:cccc:dddd": "2001:db8:1:2::/64",
+		"2001:db8:1:2::1":                  "2001:db8:1:2::/64",
+		"::ffff:203.0.113.9":               "::ffff:203.0.113.9",
+		"bad":                              "bad",
+	}
+	for in, want := range cases {
+		if got := sourceNet(in); got != want {
+			t.Errorf("%s: got %s want %s", in, got, want)
+		}
+	}
+}

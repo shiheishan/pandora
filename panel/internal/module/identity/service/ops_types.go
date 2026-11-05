@@ -157,6 +157,9 @@ type UserProfile struct {
 	Fetches        []FetchRecord
 	FetchSources7d int
 	RegisteredIP   string
+	// RegisteredGeo 是注册 IP 的归属地（读时按 IP 库现算）；RegisteredOverseas 为真是注册地在境外（观察线索，不改风险等级）
+	RegisteredGeo      string
+	RegisteredOverseas bool
 	// Risk 各 IP 风险里最高的一档；没有共用 IP 为空串
 	Risk string
 	// Defense 是这些 IP 在节点防御层的现状；没装配时为空。

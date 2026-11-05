@@ -458,7 +458,7 @@ func TestOpsUserProfileShape(t *testing.T) {
 		t.Fatalf("profile id %v", f.lastProfile)
 	}
 	got := decodeMap(t, w.Body.Bytes())
-	assertKeys(t, got, "defense", "events", "fetch_sources_7d", "fetches", "ips", "registered_ip", "related", "risk")
+	assertKeys(t, got, "defense", "events", "fetch_sources_7d", "fetches", "ips", "registered_geo", "registered_ip", "registered_overseas", "related", "risk")
 	related, _ := got["related"].([]any)
 	if related == nil || len(related) != 0 {
 		t.Fatalf("related %v", related)

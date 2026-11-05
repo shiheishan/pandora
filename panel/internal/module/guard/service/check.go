@@ -37,6 +37,7 @@ func (s *Service) distinctIPs(ctx context.Context, hash, ip string) int {
 	if s.redis == nil || hash == "" || ip == "" {
 		return 0
 	}
+	ip = sourceNet(ip)
 	memoKey := hash[:16] + "|" + ip
 	now := s.clock()
 	s.memoMu.Lock()
@@ -55,6 +56,20 @@ func (s *Service) distinctIPs(ctx context.Context, hash, ip string) int {
 		s.memoMu.Unlock()
 	}
 	return n
+}
+
+// sourceNet 把来源 IP 归到「一个家庭/一台设备」的粒度：IPv6 取 /64 前缀（隐私扩展会让同一台设备在 /64 里不停换地址，
+// 按完整地址数会把一个人的手机数成几十个来源，误报泄露），IPv4 原样。解析不了的原样返回。
+func sourceNet(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil || !a.Is6() || a.Is4In6() {
+		return ip
+	}
+	p, err := a.Prefix(64)
+	if err != nil {
+		return ip
+	}
+	return p.String()
 }
 
 func (s *Service) distinctFromRedis(ctx context.Context, hash, ip string) int {

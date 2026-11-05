@@ -84,3 +84,4 @@ paths:
 - 每个同源 IP 聚类多带 `registered`（在这个来源 IP 上注册 `user.registered` 的账号数，审计保留期内；`audit/repo/ops.go` 的 `Clusters` 在聚合里用相关子查询取，走 `(ip_hash, occurred_at)` 索引）。注册数达到 `auditsvc.SharedEgressRegistrations`（20）的是**共用出口**（CDN、公司、移动网络出口）：`clusterRisk` 一律 low、响应 `shared_egress` 为真、排在列表最后（SQL 的 ORDER BY 第一键），免得它们占满 50 个名额把真正的批量注册（3–19 个）挤出去；前端标「共用出口 · 注册 N 个」，3 个以上标「同 IP 注册 N 个」。
 - 风险档新口径：账号数 ≥5 → high；账号数 ≥3 **或机房出口** → mid（以前机房出口直接判 high，机房本身不等于批量注册）；2 个 → low。用户画像里每个 IP 的 Risk 同一口径（`ActivityIP.Registered`）。
 - 阈值 20 是订阅网关按它的线上观察定的，上线后用 Pandora 自己的数据再校准（常量，没进设置）。
+- 用户画像带注册地（`registered_geo`）与「境外注册」线索（`registered_overseas`：注册 IP 国家不是中国、香港、澳门；查不到归属地不算）。只是观察线索，开 VPN 注册很常见，所以不改风险等级、不自动处置（2026-11-05 定的规则）。
