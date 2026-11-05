@@ -36,6 +36,8 @@ type nodeAccessItemResponse struct {
 	Fail        int64  `json:"fail"`
 	FirstAt     string `json:"first_at"`
 	LastAt      string `json:"last_at"`
+	// Active 是当天（UTC）有过这条连接的分钟区间 [起, 止]（含两端，UTC 0 点起算的序号 0..1439）；旧行为空数组
+	Active [][2]int `json:"active"`
 }
 
 type nodeAccessGapResponse struct {
@@ -113,13 +115,21 @@ func nodeAccessFrom(p service.NodeAccessPage) nodeAccessResponse {
 		out.Items = append(out.Items, nodeAccessItemResponse{
 			ServerID: it.ServerID.String(), Day: it.Day.Format(time.DateOnly), SrcMasked: it.SrcMasked, Reveal: it.Token, Geo: it.Geo,
 			NetworkKind: it.NetworkKind, Inbound: it.Inbound, Dst: it.Dst, Port: it.Port, Network: it.Network,
-			Conns: it.Conns, Fail: it.Fail, FirstAt: it.FirstAt.Format(time.RFC3339), LastAt: it.LastAt.Format(time.RFC3339),
+			Conns: it.Conns, Fail: it.Fail, FirstAt: it.FirstAt.Format(time.RFC3339), LastAt: it.LastAt.Format(time.RFC3339), Active: activeOf(it.Spans),
 		})
 	}
 	for _, g := range p.Gaps {
 		out.Gaps = append(out.Gaps, nodeAccessGapResponse{
 			ServerID: g.ServerID.String(), Day: g.Day.Format(time.DateOnly), Reason: g.Reason, Windows: g.Windows, Lost: g.Lost,
 		})
+	}
+	return out
+}
+
+func activeOf(in []service.AccessSpan) [][2]int {
+	out := make([][2]int, len(in))
+	for i, s := range in {
+		out[i] = [2]int{s.From, s.To}
 	}
 	return out
 }

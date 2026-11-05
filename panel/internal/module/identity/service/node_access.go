@@ -44,7 +44,12 @@ type NodeAccessItem struct {
 	Conns, Fail int64
 	FirstAt     time.Time
 	LastAt      time.Time
+	// Spans 是当天（UTC）有过这条连接的分钟区间，分钟是 UTC 0 点起算的序号
+	Spans []AccessSpan
 }
+
+// AccessSpan 是活跃分钟的一段（含两端）。
+type AccessSpan struct{ From, To int }
 
 // NodeAccessGap 说明某台服务器某天记录不完整。
 type NodeAccessGap struct {
@@ -125,11 +130,19 @@ func (s *Service) UserNodeAccess(ctx context.Context, userID uuid.UUID, q NodeAc
 		out.Items = append(out.Items, NodeAccessItem{
 			ServerID: it.ServerID, Day: it.Day, SrcMasked: maskIP(src), Token: traceToken(sealer, p.UserID, src, now),
 			Geo: loc.Display, NetworkKind: string(loc.Kind), Inbound: it.Inbound, Dst: it.Dst, Port: it.Port, Network: it.Network,
-			Conns: it.Conns, Fail: it.Fail, FirstAt: it.FirstAt, LastAt: it.LastAt,
+			Conns: it.Conns, Fail: it.Fail, FirstAt: it.FirstAt, LastAt: it.LastAt, Spans: spansOf(it.Spans),
 		})
 	}
 	for _, g := range page.Gaps {
 		out.Gaps = append(out.Gaps, NodeAccessGap{ServerID: g.ServerID, Day: g.Day, Reason: g.Reason, Windows: g.Windows, Lost: g.Lost})
 	}
 	return out, nil
+}
+
+func spansOf(in []accesssvc.Span) []AccessSpan {
+	out := make([]AccessSpan, len(in))
+	for i, s := range in {
+		out[i] = AccessSpan{From: s.From, To: s.To}
+	}
+	return out
 }

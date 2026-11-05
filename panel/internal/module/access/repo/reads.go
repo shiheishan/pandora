@@ -33,6 +33,8 @@ type DailyRead struct {
 	Fail     int64     `gorm:"column:fail"`
 	FirstAt  time.Time `gorm:"column:first_at"`
 	LastAt   time.Time `gorm:"column:last_at"`
+	// Minutes 是活跃分钟位图的文本（1440 个 0/1）
+	Minutes string `gorm:"column:minutes"`
 }
 
 // GapRead 是一个窗口的缺口说明（按服务器、日期、原因汇总）。
@@ -67,7 +69,7 @@ func (r *Repo) ListDaily(ctx context.Context, f DailyFilter) ([]DailyRead, int64
 	}
 	var rows []DailyRead
 	err := r.d.Conn(ctx).Raw(`
-		SELECT server_id, node_uid, day::text AS day, host(src) AS src, inbound, dst, port, network, conns, fail, first_at, last_at
+		SELECT server_id, node_uid, day::text AS day, host(src) AS src, inbound, dst, port, network, conns, fail, first_at, last_at, minutes::text AS minutes
 		  FROM access_daily WHERE `+where+`
 		 ORDER BY day DESC, last_at DESC, node_uid, dst, port
 		 LIMIT ? OFFSET ?`, append(args, f.Limit, f.Offset)...).Scan(&rows).Error

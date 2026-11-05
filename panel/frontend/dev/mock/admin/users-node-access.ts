@@ -82,6 +82,7 @@ export function nodeAccessRoutes(deps: { users: User[] }): Record<string, MockRo
             fail: Math.min(t.fail, conns),
             first_at: new Date(day + 3 * 3_600_000).toISOString(),
             last_at: new Date(day + (20 + i) * 3_600_000).toISOString(),
+            active: i === 0 ? [] : [[3 * 60 + 5, 3 * 60 + 9], [(20 + i) * 60, (20 + i) * 60]],
           })
         }
         if (dayNo % 5 === 0) gaps.push({ server_id: SERVER, day: dayText, reason: 'queue_full', windows: 1, lost: 4 })

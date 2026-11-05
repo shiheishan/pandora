@@ -7,7 +7,7 @@ import { Callout, SectionTitle } from '../../kit'
 import { useTraceReveal } from '../security/queries'
 import { NODE_ACCESS_PAGE, useNodeAccess, type UserDetail } from './api'
 import css from './Detail.module.css'
-import { ACCESS_RANGES, accessRange, accessSourceText, accessTarget, gapLines, type AccessRange } from './nodeAccess'
+import { ACCESS_RANGES, accessRange, activeText, accessSourceText, accessTarget, gapLines, type AccessRange } from './nodeAccess'
 
 export function NodeAccessTab({ d, now }: { d: UserDetail; now: Date }) {
   const [days, setDays] = useState<AccessRange>('7')
@@ -112,7 +112,16 @@ export function NodeAccessTab({ d, now }: { d: UserDetail; now: Date }) {
                     hideOnMobile: true,
                     render: (r) => (r.fail > 0 ? <span className={css.warn}>{formatCount(r.fail)}</span> : '0'),
                   },
-                  { key: 'last', header: '最近', width: '136px', hideOnMobile: true, render: (r) => <span className={css.muted}>{formatDateTime(r.last_at)}</span> },
+                  {
+                    key: 'active',
+                    header: '活跃时段',
+                    width: '190px',
+                    hideOnMobile: true,
+                    render: (r) => {
+                      const t = activeText(r.day, r.active)
+                      return <span className={css.muted}>{t || `${formatDateTime(r.first_at)} – ${formatDateTime(r.last_at)}`}</span>
+                    },
+                  },
                 ]}
                 footer={
                   page.total > NODE_ACCESS_PAGE ? (

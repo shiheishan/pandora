@@ -45,6 +45,8 @@ type Daily struct {
 	Conns, Fail int64
 	FirstAt     time.Time
 	LastAt      time.Time
+	// Spans 是当天（UTC）有过这条连接的分钟区间；迁移前入账的旧行为空
+	Spans []Span
 }
 
 // GapDay 说明某台服务器某一天记录不完整：这一天有 Windows 个窗口少记了共 Lost 次连接。
@@ -86,7 +88,7 @@ func (s *Service) ListDaily(ctx context.Context, q DailyQuery) (DailyPage, error
 		src, _ := netip.ParseAddr(r.Src)
 		page.Items = append(page.Items, Daily{
 			ServerID: r.ServerID, NodeUID: r.NodeUID, Day: day, Src: src, Inbound: r.Inbound, Dst: r.Dst, Port: r.Port,
-			Network: r.Network, Conns: r.Conns, Fail: r.Fail, FirstAt: r.FirstAt.UTC(), LastAt: r.LastAt.UTC(),
+			Network: r.Network, Conns: r.Conns, Fail: r.Fail, FirstAt: r.FirstAt.UTC(), LastAt: r.LastAt.UTC(), Spans: SpansFromBits(r.Minutes),
 		})
 	}
 	for _, g := range gaps {
