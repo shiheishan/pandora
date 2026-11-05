@@ -228,7 +228,7 @@ function RecordsList() {
 
   return (
     <QueryView query={commission} rows={4} empty={
-        <Rows>
+        <Rows className={css.emptyBox}>
           <Empty bare title="还没有佣金记录" description="好友通过你的链接注册并付费后，佣金会记在这里。" />
         </Rows>
       }>

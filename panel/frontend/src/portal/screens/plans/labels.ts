@@ -40,7 +40,7 @@ export function planCardView(plan: Plan, held: readonly Subscription[], naming: 
 
   const tag = owner
     ? {
-        text: `${naming.multi ? `「${naming.sn(owner)}」在用` : '你在用'}${(() => {
+        text: `${naming.multi ? (owner.label ? `「${owner.label}」在用` : `在用 ····${naming.tail(owner)}`) : '你在用'}${(() => {
           const left = daysLeft(owner.current_period_end, now)
           return left !== null && left <= 0 ? ' · 已过期' : ''
         })()}`,
