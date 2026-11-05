@@ -82,7 +82,7 @@ function Form({ saved }: { saved: GuardSettings }) {
         </div>
       </Card>
 
-      <Card title="订阅防御" subtitle="订阅拉取与私有 DoH 的判定">
+      <Card title="订阅防御" subtitle="只管客户端拉取订阅链接和私有 DoH 的请求，不影响用户登录面板">
         <div className={css.settingBlock}>
           <NumberField
             label="同一来源 IP 每分钟最多拉取（次）"
@@ -119,12 +119,6 @@ function Form({ saved }: { saved: GuardSettings }) {
             checked={form.siteChallenge}
             onChange={(v) => set({ siteChallenge: v })}
           />
-          <SettingRow
-            title="用户登录与使用面板只接受 IPv4"
-            description="打开后，IPv6 网络的用户不能登录、注册、找回密码，已登录的也不能继续使用，页面会提示切换到 IPv4。订阅链接的拉取、支付回调不受影响，后台也不受影响。打开前确认用户里 IPv6 的比例可以接受。"
-            checked={form.siteRequireIpv4}
-            onChange={(v) => set({ siteRequireIpv4: v })}
-          />
         </div>
       </Card>
 
@@ -142,7 +136,7 @@ function Form({ saved }: { saved: GuardSettings }) {
         </div>
       </Card>
 
-      <Card title="网站防御" subtitle="登录、注册、找回密码、邮件登录、后台登录这些公开入口">
+      <Card title="面板入口防御" subtitle="只管用户端与后台的登录、注册、找回密码、邮件登录这些公开入口，不影响订阅拉取">
         <div className={css.settingBlock}>
           <NumberField
             label="同一来源 IP 每分钟最多请求（次）"
@@ -161,6 +155,17 @@ function Form({ saved }: { saved: GuardSettings }) {
             <SettingRow title="按来源网络：公开的扫描器" description="来源是公开的研究型扫描器时判为命中。" checked={form.siteBlockScanner} onChange={(v) => set({ siteBlockScanner: v })} />
           </div>
           <p className={css.faint}>你自己登录后台的 IP 如果被命中会被挡在外面：拦截模式下先把自己的出口 IP 加进放行名单（范围选「网站」或「订阅与网站」）。</p>
+        </div>
+      </Card>
+
+      <Card title="用户端网络要求" subtitle="只管用户在面板（用户端）里的登录和使用；订阅拉取、支付回调、后台都不受这个开关影响。不受上面的处置方式影响，开了就直接生效">
+        <div className={css.settingBlock}>
+          <SettingRow
+            title="用户登录与使用面板只接受 IPv4"
+            description="打开后，用 IPv6 网络访问的用户：不能登录、注册、找回密码，已登录的也不能继续操作，页面提示他切换到 IPv4 网络再试。不影响：订阅链接拉取（客户端走 IPv6 照常更新）、支付回调、节点通信、后台登录。打开前先看用户里 IPv6 的比例能不能接受；随时可以关，关了立即恢复。"
+            checked={form.siteRequireIpv4}
+            onChange={(v) => set({ siteRequireIpv4: v })}
+          />
         </div>
       </Card>
 
