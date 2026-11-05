@@ -11,6 +11,7 @@ package kernel
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -62,13 +63,23 @@ type profileTarget struct {
 	addr   string
 	header []byte // 建连后先发的协议头
 	skip   int    // 回包前缀字节数（VLESS 响应头 2 字节）
+	tls    bool   // 客户端先握手 TLS（自签证书，不校验）
 }
 
 func startProfileTrojan(t *testing.T, echo net.Listener) profileTarget {
 	t.Helper()
+	return startProfileTrojanTLS(t, echo, false)
+}
+
+func startProfileTrojanTLS(t *testing.T, echo net.Listener, withTLS bool) profileTarget {
+	t.Helper()
 	port := freePort(t)
 	adapter := &trojanAdapter{users: make(map[string]trojanUser), active: make(map[net.Conn]struct{})}
 	spec := InboundSpec{Config: core.InboundConfig{Protocol: "trojan", Listen: "127.0.0.1", Port: port}}
+	if withTLS {
+		c, k := selfPEMPair(t)
+		spec.Config.Raw = map[string]any{"tls": true, "cert_mode": "self", "cert_pem": c, "key_pem": k}
+	}
 	if err := adapter.Validate(spec); err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +99,11 @@ func startProfileTrojan(t *testing.T, echo net.Listener) profileTarget {
 	binary.BigEndian.PutUint16(p[:], 443)
 	header = append(header, p[:]...)
 	header = append(header, '\r', '\n')
-	return profileTarget{name: "trojan", addr: fmt.Sprintf("127.0.0.1:%d", port), header: header}
+	name := "trojan"
+	if withTLS {
+		name = "trojan+tls"
+	}
+	return profileTarget{name: name, addr: fmt.Sprintf("127.0.0.1:%d", port), header: header, tls: withTLS}
 }
 
 func startProfileVLESS(t *testing.T, echo net.Listener) profileTarget {
@@ -117,6 +132,20 @@ func startProfileVLESS(t *testing.T, echo net.Listener) profileTarget {
 	return profileTarget{name: "vless", addr: fmt.Sprintf("127.0.0.1:%d", port), header: vlessTCPRequestHeader(id), skip: 2}
 }
 
+// dial 建一条到入站的客户端连接；tls 为真时先做 TLS 握手（自签证书，测试里不校验）。
+func (p profileTarget) dial() (net.Conn, error) {
+	c, err := net.Dial("tcp", p.addr)
+	if err != nil || !p.tls {
+		return c, err
+	}
+	tc := tls.Client(c, &tls.Config{InsecureSkipVerify: true})
+	if err := tc.Handshake(); err != nil {
+		_ = c.Close()
+		return nil, err
+	}
+	return tc, nil
+}
+
 // bulk：conns 条长连接，每条一个写 goroutine 灌 64KB 块、一个读 goroutine 收回声。
 func runProfileBulk(t *testing.T, target profileTarget, conns int) {
 	var total atomic.Int64
@@ -126,7 +155,7 @@ func runProfileBulk(t *testing.T, target profileTarget, conns int) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			c, err := net.Dial("tcp", target.addr)
+			c, err := target.dial()
 			if err != nil {
 				return
 			}
@@ -155,7 +184,9 @@ func runProfileBulk(t *testing.T, target profileTarget, conns int) {
 					return
 				}
 			}
-			_ = c.(*net.TCPConn).CloseWrite()
+			if cw, ok := c.(interface{ CloseWrite() error }); ok {
+				_ = cw.CloseWrite()
+			}
 			time.Sleep(200 * time.Millisecond)
 		}()
 	}
@@ -175,7 +206,7 @@ func runProfileChurn(t *testing.T, target profileTarget, workers int) {
 			defer wg.Done()
 			buf := make([]byte, target.skip+len(payload))
 			for time.Now().Before(deadline) {
-				c, err := net.Dial("tcp", target.addr)
+				c, err := target.dial()
 				if err != nil {
 					failed.Add(1)
 					continue
@@ -202,7 +233,11 @@ func runProfileChurn(t *testing.T, target profileTarget, workers int) {
 
 func TestProfileLoad(t *testing.T) {
 	echo := startProfileEcho(t)
-	for _, start := range []func(*testing.T, net.Listener) profileTarget{startProfileTrojan, startProfileVLESS} {
+	starters := []func(*testing.T, net.Listener) profileTarget{
+		startProfileTrojan, startProfileVLESS,
+		func(t *testing.T, e net.Listener) profileTarget { return startProfileTrojanTLS(t, e, true) },
+	}
+	for _, start := range starters {
 		target := start(t, echo)
 		runProfileBulk(t, target, 4)
 		runProfileChurn(t, target, 32)
