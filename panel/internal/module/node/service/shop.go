@@ -93,8 +93,6 @@ type ProductPatch struct {
 
 func priceKey(interval string, count int) string { return interval + ":" + strconv.Itoa(count) }
 
-
-
 var priceTiers = map[string]bool{"month:1": true, "month:3": true, "month:6": true, "year:1": true}
 
 func checkPriceInputs(in []PriceInput) error {

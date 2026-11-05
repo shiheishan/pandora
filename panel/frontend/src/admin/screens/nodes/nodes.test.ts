@@ -92,8 +92,7 @@ const row = (over: Partial<Record<string, unknown>> = {}): NodeDetail =>
     serving_status: 'active',
     server_id: 's1',
     server_name: 'hk-hkg-edge-1',
-    pool_id: null,
-    pool_name: null,
+    pools: [],
     agent_version: null,
     hostname: null,
     public_ipv4: null,
@@ -495,7 +494,7 @@ describe('basic info and PATCH', () => {
     name: 'A',
     displayName: '',
     serverId: 's',
-    poolId: 'p1',
+    poolIds: ['p1'],
     nodeType: 'shadowsocks',
     host: 'h',
     port: '443',
@@ -517,8 +516,8 @@ describe('basic info and PATCH', () => {
   })
 
   it('requires a pool on create only', () => {
-    expect(validateBasic({ ...filled, poolId: '' }, true)).toEqual({ pool_id: NO_POOL_HINT })
-    expect(validateBasic({ ...filled, poolId: '' }, false).pool_id).toBeUndefined()
+    expect(validateBasic({ ...filled, poolIds: [] }, true)).toEqual({ pool_ids: NO_POOL_HINT })
+    expect(validateBasic({ ...filled, poolIds: [] }, false).pool_ids).toBeUndefined()
   })
 
   it('emptyBasic defaults port to 443', () => {
@@ -526,8 +525,8 @@ describe('basic info and PATCH', () => {
   })
 
   it('creates with only filled optionals, uppercasing the country', () => {
-    const body = createBody({ ...filled, poolId: 'p1', port: '8388', rate: '1.5', country: 'hk' }, { cipher: 'aes-256-gcm' })
-    expect(body).toMatchObject({ name: 'A', server_id: 's', server_port: 8388, country_code: 'HK', pool_id: 'p1' })
+    const body = createBody({ ...filled, poolIds: ['p1'], port: '8388', rate: '1.5', country: 'hk' }, { cipher: 'aes-256-gcm' })
+    expect(body).toMatchObject({ name: 'A', server_id: 's', server_port: 8388, country_code: 'HK', pool_ids: ['p1'] })
   })
 
   it('validateBasic: unbound create allows empty server, port and host', () => {
@@ -610,8 +609,8 @@ describe('basic info and PATCH', () => {
 
   it('sends only changed fields and leaves protocol_config out unless the protocol changed', () => {
     const n = row()
-    const b = { ...basicFromRow(n), name: '香港 01 · 新', country: '', poolId: 'p1' }
-    expect(patchBody(n, b, { changed: false, config: { x: 1 } })).toEqual({ row_version: 5, name: '香港 01 · 新', pool_id: 'p1', country_code: null })
+    const b = { ...basicFromRow(n), name: '香港 01 · 新', country: '', poolIds: ['p1'] }
+    expect(patchBody(n, b, { changed: false, config: { x: 1 } })).toEqual({ row_version: 5, name: '香港 01 · 新', pool_ids: ['p1'], country_code: null })
     expect(patchBody(n, basicFromRow(n), { changed: true, config: { network: 'ws' } })).toEqual({ row_version: 5, protocol_config: { network: 'ws' } })
   })
 
@@ -899,7 +898,7 @@ describe('activationHint and NO_POOL_HINT', () => {
   })
 
   it('NO_POOL_HINT matches standard node pool wording', () => {
-    expect(NO_POOL_HINT).toBe('选择权限组：不在任何权限组里的节点不服务任何用户')
+    expect(NO_POOL_HINT).toBe('至少选一个权限组：不在任何权限组里的节点不服务任何用户')
   })
 })
 

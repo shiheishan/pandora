@@ -22,7 +22,7 @@ func (e *invEnv) richSource(t *testing.T, ctx context.Context, srvID uuid.UUID, 
 	limit := int64(500) << 30
 	day := 7
 	n, err := e.svc.CreateNode(ctx, NodeInput{
-		Name: e.name(name), ServerID: &srvID, PoolID: &pool, NodeType: "hysteria2",
+		Name: e.name(name), ServerID: &srvID, PoolIDs: []uuid.UUID{pool}, NodeType: "hysteria2",
 		ServerHost: "203.0.113.10", ServerPort: 22301, ProtocolConfig: json.RawMessage(invHy2SecretField),
 		TrafficRate: &rate, DisplayName: "大阪 01", CountryCode: "jp", SortOrder: 7,
 		Tags: []string{"vip", "game"}, TrafficLimitBytes: &limit, TrafficResetDay: &day,
@@ -55,8 +55,8 @@ func TestCopyNodeCarriesConfigAndDropsBinding(t *testing.T) {
 	if got.ServerID != nil || got.ServerHost != nil || got.ServerPort != nil {
 		t.Fatalf("不带服务器、地址、端口：%v %v %v", got.ServerID, got.ServerHost, got.ServerPort)
 	}
-	if got.PoolID == nil || *got.PoolID != pool {
-		t.Fatalf("池应一并带上：%v", got.PoolID)
+	if len(got.PoolIDs) != 1 || got.PoolIDs[0] != pool {
+		t.Fatalf("池应一并带上：%v", got.PoolIDs)
 	}
 	if got.NodeType == nil || *got.NodeType != "hysteria2" {
 		t.Fatalf("协议类型：%v", got.NodeType)

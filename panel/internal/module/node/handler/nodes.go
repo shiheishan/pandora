@@ -85,7 +85,7 @@ func (h *Handler) createNode(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	poolID, err := nodeParseOptionalID("pool_id", req.PoolID)
+	poolIDs, err := nodeParsePoolIDs(req.PoolIDs)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -93,7 +93,7 @@ func (h *Handler) createNode(c *gin.Context) {
 	n, err := h.svc.CreateNode(c.Request.Context(), service.NodeInput{
 		Name:                req.Name,
 		ServerID:            serverID,
-		PoolID:              poolID,
+		PoolIDs:             poolIDs,
 		NodeType:            req.NodeType,
 		ServerHost:          req.ServerHost,
 		ServerPort:          req.ServerPort,
@@ -148,16 +148,13 @@ func (h *Handler) patchNode(c *gin.Context) {
 		sched := rateRangesToService(*req.TrafficRateSchedule)
 		in.TrafficRateSchedule = &sched
 	}
-	if req.PoolID.Set {
-		in.PoolID.Set = true
-		if req.PoolID.Value != nil {
-			pool, err := nodeParseOptionalID("pool_id", *req.PoolID.Value)
-			if err != nil {
-				httpx.Fail(c, err)
-				return
-			}
-			in.PoolID.Value = pool
+	if req.PoolIDs != nil {
+		pools, err := nodeParsePoolIDs(*req.PoolIDs)
+		if err != nil {
+			httpx.Fail(c, err)
+			return
 		}
+		in.PoolIDs = &pools
 	}
 	if req.ProtocolConfig != nil {
 		if _, ok := nodeJSONObject(req.ProtocolConfig); !ok {

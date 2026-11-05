@@ -100,8 +100,9 @@ func (r *Repo) PoolNodeCounts(ctx context.Context, poolIDs []uuid.UUID) (map[uui
 	}
 	var rows []poolNodeCountRow
 	err := r.d.Conn(ctx).Raw(
-		`SELECT pool_id, count(*) AS nodes, count(*) FILTER (WHERE serving_status = 'active') AS active
-		 FROM nodes WHERE pool_id IN ? AND deleted_at IS NULL GROUP BY pool_id`,
+		`SELECT m.pool_id, count(*) AS nodes, count(*) FILTER (WHERE n.serving_status = 'active') AS active
+		 FROM node_pool_members m JOIN nodes n ON n.id = m.node_id
+		 WHERE m.pool_id IN ? AND n.deleted_at IS NULL GROUP BY m.pool_id`,
 		poolIDs,
 	).Scan(&rows).Error
 	if err != nil {
@@ -121,8 +122,8 @@ func (r *Repo) DeliverableCountsByPool(ctx context.Context, poolIDs []uuid.UUID)
 	}
 	var rows []poolDeliverableCountRow
 	err := r.d.Conn(ctx).Raw(
-		`SELECT n.pool_id, count(*) AS n FROM nodes n JOIN servers s ON s.id = n.server_id
-		 WHERE n.pool_id IN ? AND `+DeliverableNodeCond+` GROUP BY n.pool_id`,
+		`SELECT m.pool_id, count(*) AS n FROM node_pool_members m JOIN nodes n ON n.id = m.node_id JOIN servers s ON s.id = n.server_id
+		 WHERE m.pool_id IN ? AND `+DeliverableNodeCond+` GROUP BY m.pool_id`,
 		poolIDs,
 	).Scan(&rows).Error
 	if err != nil {
@@ -142,7 +143,8 @@ func (r *Repo) PoolMembers(ctx context.Context, poolIDs []uuid.UUID) (map[uuid.U
 	}
 	var rows []PoolMemberRow
 	err := r.d.Conn(ctx).Raw(
-		`SELECT pool_id, id, name, node_no FROM nodes WHERE pool_id IN ? AND deleted_at IS NULL ORDER BY sort_order, node_no`,
+		`SELECT m.pool_id, n.id, n.name, n.node_no FROM node_pool_members m JOIN nodes n ON n.id = m.node_id
+		 WHERE m.pool_id IN ? AND n.deleted_at IS NULL ORDER BY n.sort_order, n.node_no`,
 		poolIDs,
 	).Scan(&rows).Error
 	if err != nil {
@@ -223,7 +225,7 @@ func (r *Repo) ReplacePoolUserGroups(ctx context.Context, poolID uuid.UUID, grou
 func (r *Repo) LivePoolNodeCount(ctx context.Context, poolID uuid.UUID) (int64, error) {
 	var n int64
 	err := r.d.Conn(ctx).Raw(
-		`SELECT count(*) FROM nodes WHERE pool_id = ? AND deleted_at IS NULL`,
+		`SELECT count(*) FROM node_pool_members m JOIN nodes n ON n.id = m.node_id WHERE m.pool_id = ? AND n.deleted_at IS NULL`,
 		poolID,
 	).Scan(&n).Error
 	return n, err
@@ -232,7 +234,7 @@ func (r *Repo) LivePoolNodeCount(ctx context.Context, poolID uuid.UUID) (int64, 
 // DetachDeletedPoolNodes 将已软删节点从池中解绑，否则外键会挡住删池。
 func (r *Repo) DetachDeletedPoolNodes(ctx context.Context, poolID uuid.UUID) error {
 	return r.d.Conn(ctx).Exec(
-		`UPDATE nodes SET pool_id = NULL WHERE pool_id = ? AND deleted_at IS NOT NULL`,
+		`DELETE FROM node_pool_members m USING nodes n WHERE m.pool_id = ? AND n.id = m.node_id AND n.deleted_at IS NOT NULL`,
 		poolID,
 	).Error
 }
@@ -273,7 +275,7 @@ func (r *Repo) HasDeliverableNode(ctx context.Context, poolIDs []uuid.UUID) (boo
 	}
 	var rows []poolIDRow
 	err := r.d.Conn(ctx).Raw(
-		`SELECT n.id FROM nodes n JOIN servers s ON s.id = n.server_id WHERE n.pool_id IN ? AND `+DeliverableNodeCond+
+		`SELECT n.id FROM nodes n JOIN servers s ON s.id = n.server_id WHERE n.id IN (SELECT m.node_id FROM node_pool_members m WHERE m.pool_id IN ?) AND `+DeliverableNodeCond+
 			` ORDER BY n.id LIMIT 1 FOR SHARE OF n, s`,
 		poolIDs,
 	).Scan(&rows).Error

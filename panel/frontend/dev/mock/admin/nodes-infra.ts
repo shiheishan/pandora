@@ -43,7 +43,7 @@ export interface InfraNode {
   deleted: boolean
   serving_status: string
   server_id: string | null
-  pool_id: string | null
+  pool_ids: string[]
   node_type: string | null
   server_host: string | null
   server_port: number | null
@@ -488,7 +488,7 @@ const revisionOf = () => createHash('sha256').update(JSON.stringify({ outbounds:
 // 节点存储由 nodes.ts 经 infraRoutes 交进来；按池统计的在线节点数给套餐假后端用，
 // 与 GET v1/node-pools 的 active_nodes 同一口径（生命周期 active 且已定协议）
 let nodeStore: readonly InfraNode[] = []
-export const activeNodesInPool = (poolId: string): number => nodeStore.filter((n) => n.pool_id === poolId && n.serving_status === 'active' && n.node_type).length
+export const activeNodesInPool = (poolId: string): number => nodeStore.filter((n) => n.pool_ids.includes(poolId) && n.serving_status === 'active' && n.node_type).length
 
 export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
   nodeStore = nodes
@@ -767,7 +767,7 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
       const rows = [...pools]
         .sort((a, b) => a.name.localeCompare(b.name, 'zh'))
         .map((p) => {
-          const mine = nodes.filter((n) => n.pool_id === p.id)
+          const mine = nodes.filter((n) => n.pool_ids.includes(p.id))
           const members = mine
             .filter((n) => !n.deleted)
             .sort((a, b) => a.sort_order - b.sort_order || a.node_no - b.node_no)
@@ -829,7 +829,7 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
     'DELETE /v1/node-pools/:id': (ctx) => {
       const p = pools.find((x) => x.id === ctx.params.id)
       if (!p) return reply(ctx, notFound())
-      if (nodes.some((n) => n.pool_id === p.id)) return ctx.fail(409, 'conflict', '这个分组下还有节点，先把节点移到别的分组再删')
+      if (nodes.some((n) => n.pool_ids.includes(p.id))) return ctx.fail(409, 'conflict', '这个分组下还有节点，先把节点移到别的分组再删')
       if (p.plans.length) return ctx.fail(409, 'conflict', '还有套餐绑定着这个分组，先解除绑定再删')
       if (p.pendingTokens) return ctx.fail(409, 'conflict', '还有未使用的引导令牌绑定这个分组，请等待令牌过期后再删除')
       pools.splice(pools.indexOf(p), 1)

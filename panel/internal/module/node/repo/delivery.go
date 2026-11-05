@@ -27,8 +27,7 @@ type DeliveryRelay struct {
 
 // DeliveryNodeRow 是一条候选线路：池里满足 DeliverableNodeCond 的节点。
 type DeliveryNodeRow struct {
-	ID     uuid.UUID
-	PoolID uuid.UUID
+	ID uuid.UUID
 	// Name 是 display_name，空则用 name
 	Name     string
 	NodeType string
@@ -49,13 +48,15 @@ type DeliveryNodeRow struct {
 	HeartbeatFresh bool
 	// Degraded 按 NodeDegradedCond
 	Degraded bool
-	// PoolGroupIDs 是所在池的「仅限用户组」名单（空 = 不限定）
+	// Tags 是节点标签（只用于订阅 filter 参数的精确匹配，不出现在订阅内容里）
+	Tags []string
+	// PoolGroupIDs 是这次取线路所用的那些池（节点所属池 ∩ 取线路的池）的「仅限用户组」并集；
+	// 其中只要有一个池不限定组就不限定（空 = 不限定）
 	PoolGroupIDs []uuid.UUID
 }
 
 type deliveryNodeScan struct {
 	ID             uuid.UUID       `gorm:"column:id"`
-	PoolID         uuid.UUID       `gorm:"column:pool_id"`
 	Name           string          `gorm:"column:name"`
 	NodeType       string          `gorm:"column:node_type"`
 	Host           string          `gorm:"column:host"`
@@ -69,34 +70,52 @@ type deliveryNodeScan struct {
 	HeartbeatFresh bool            `gorm:"column:heartbeat_fresh"`
 	Degraded       bool            `gorm:"column:degraded"`
 	PoolGroupIDs   string          `gorm:"column:pool_group_ids"`
+	Tags           string          `gorm:"column:tags"`
 }
 
 // DeliveryNodes 一条 SQL 取这些池里能发给用户的节点（DeliverableNodeCond），带分层事实与池的用户组名单，
-// 按 sort_order、node_no 排序。节点按 nodes_pool_idx 取，池的名单按 node_pool_user_groups 主键前缀取。
+// 按 sort_order、node_no 排序。节点按 node_pool_members_pool_idx 取（一个节点属于多个所取的池也只出一行），
+// 池的名单按 node_pool_user_groups 主键前缀取。
 // SQL 中附带：
 // 1. rate_schedule：时段倍率（jsonb 文本）
 // 2. ech_config_list：走 node_ech_keys_current_key 索引取得的当前有效公开 ECH 配置列表字节
 // 3. relays：走 node_relays_parent_idx 索引聚合的已启用中转线路 JSON 数组
 func (r *Repo) DeliveryNodes(ctx context.Context, poolIDs []uuid.UUID, freshSince time.Time) ([]DeliveryNodeRow, error) {
-	return r.deliveryNodesWhere(ctx, "n.pool_id IN ?", poolIDs, freshSince)
+	return r.deliveryNodesWhere(ctx, "n.id IN (SELECT pm.node_id FROM node_pool_members pm WHERE pm.pool_id IN ?)", poolIDs, poolIDs, freshSince)
 }
 
 // DeliveryNodesByIDs 取这些节点里可下发的（独立节点授权用）：同一条 SQL、同一个可下发条件，只是不看池；
 // 返回行里的 PoolGroupIDs 是节点所在池的用户组限定，授权调用方要忽略它。
 func (r *Repo) DeliveryNodesByIDs(ctx context.Context, nodeIDs []uuid.UUID, freshSince time.Time) ([]DeliveryNodeRow, error) {
-	return r.deliveryNodesWhere(ctx, "n.id IN ?", nodeIDs, freshSince)
+	return r.deliveryNodesWhere(ctx, "n.id IN ?", nodeIDs, nil, freshSince)
 }
 
-func (r *Repo) deliveryNodesWhere(ctx context.Context, cond string, ids []uuid.UUID, freshSince time.Time) ([]DeliveryNodeRow, error) {
+// deliveryNodesWhere 的 groupPools 是算「仅限用户组」时用的池：节点属于其中几个池就看那几个；为空不算（取空名单）。
+func (r *Repo) deliveryNodesWhere(ctx context.Context, cond string, ids, groupPools []uuid.UUID, freshSince time.Time) ([]DeliveryNodeRow, error) {
 	if len(ids) == 0 {
 		return []DeliveryNodeRow{}, nil
 	}
+	groupsExpr := `''`
+	args := []any{freshSince}
+	if len(groupPools) > 0 {
+		// 所取的池里只要有一个不限定组，这个节点就对所有组开放（空名单）；都限定时取它们名单的并集
+		groupsExpr = `CASE WHEN EXISTS (SELECT 1 FROM node_pool_members gm
+		                                WHERE gm.node_id = n.id AND gm.pool_id IN ?
+		                                  AND NOT EXISTS (SELECT 1 FROM node_pool_user_groups g0 WHERE g0.pool_id = gm.pool_id))
+		              THEN ''
+		              ELSE array_to_string(ARRAY(SELECT DISTINCT g.user_group_id::text FROM node_pool_members gm
+		                                           JOIN node_pool_user_groups g ON g.pool_id = gm.pool_id
+		                                          WHERE gm.node_id = n.id AND gm.pool_id IN ? ORDER BY 1), ',')
+		         END`
+		args = append(args, groupPools, groupPools)
+	}
+	args = append(args, ids)
 	var rows []deliveryNodeScan
 	err := r.d.Conn(ctx).Raw(`
-		SELECT n.id, n.pool_id,
+		SELECT n.id,
 		       coalesce(nullif(n.display_name, ''), n.name) AS name,
 		       n.node_type, n.server_host AS host, n.server_port AS port,
-		       n.protocol_config, n.traffic_rate,
+		       n.protocol_config, n.traffic_rate, n.tags::text AS tags,
 		       n.traffic_rate_schedule::text AS rate_schedule,
 		       (SELECT k.config_list FROM node_ech_keys k WHERE k.node_id = n.id AND k.superseded_at IS NULL) AS ech_config_list,
 		       coalesce((SELECT c.fingerprint FROM node_self_certs c WHERE c.node_id = n.id), '') AS self_cert_fp,
@@ -106,12 +125,11 @@ func (r *Repo) deliveryNodesWhere(ctx context.Context, cond string, ids []uuid.U
 		                  FROM node_relays r WHERE r.parent_node_id = n.id AND r.enabled), '[]'::jsonb)::text AS relays,
 		       coalesce(s.last_heartbeat_at >= ?, false) AS heartbeat_fresh,
 		       `+NodeDegradedCond+` AS degraded,
-		       array_to_string(ARRAY(SELECT g.user_group_id::text FROM node_pool_user_groups g
-		                              WHERE g.pool_id = n.pool_id ORDER BY 1), ',') AS pool_group_ids
+		       `+groupsExpr+` AS pool_group_ids
 		  FROM nodes n
 		  JOIN servers s ON s.id = n.server_id
 		 WHERE `+cond+` AND `+DeliverableNodeCond+`
-		 ORDER BY n.sort_order, n.node_no`, freshSince, ids).Scan(&rows).Error
+		 ORDER BY n.sort_order, n.node_no`, args...).Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
@@ -121,6 +139,12 @@ func (r *Repo) deliveryNodesWhere(ctx context.Context, cond string, ids []uuid.U
 		if err != nil {
 			return nil, err
 		}
+		var tags []string
+		if row.Tags != "" {
+			if err := json.Unmarshal([]byte(row.Tags), &tags); err != nil {
+				return nil, fmt.Errorf("node: 标签解析失败: %w", err)
+			}
+		}
 		var relays []DeliveryRelay
 		if row.Relays != "" {
 			if err := json.Unmarshal([]byte(row.Relays), &relays); err != nil {
@@ -128,10 +152,10 @@ func (r *Repo) deliveryNodesWhere(ctx context.Context, cond string, ids []uuid.U
 			}
 		}
 		out[i] = DeliveryNodeRow{
-			ID: row.ID, PoolID: row.PoolID, Name: row.Name, NodeType: row.NodeType,
+			ID: row.ID, Name: row.Name, NodeType: row.NodeType,
 			Host: row.Host, Port: row.Port, ProtocolConfig: row.ProtocolConfig, TrafficRate: row.TrafficRate,
 			RateSchedule: row.RateSchedule, ECHConfigList: row.ECHConfigList, SelfCertFingerprint: row.SelfCertFP, Relays: relays,
-			HeartbeatFresh: row.HeartbeatFresh, Degraded: row.Degraded, PoolGroupIDs: groups,
+			HeartbeatFresh: row.HeartbeatFresh, Degraded: row.Degraded, PoolGroupIDs: groups, Tags: tags,
 		}
 	}
 	return out, nil

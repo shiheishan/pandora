@@ -281,13 +281,14 @@ func TestUnboundNodeNotDeliveredPG(t *testing.T) {
 
 	// fixture 的 n1 在 p1（已绑套餐、不限组），把未绑节点放进同一个池
 	var pool uuid.UUID
-	if err := e.row(ctx, `SELECT pool_id FROM nodes WHERE id = ?`, f.n1).Scan(&pool); err != nil {
+	if err := e.row(ctx, `SELECT pool_id FROM node_pool_members WHERE node_id = ?`, f.n1).Scan(&pool); err != nil {
 		t.Fatal(err)
 	}
-	id := e.insertID(t, ctx, `INSERT INTO nodes (name, display_name, pool_id, serving_status, node_type, server_host,
+	id := e.insertID(t, ctx, `INSERT INTO nodes (name, display_name, serving_status, node_type, server_host,
 		server_port, listen_l4, protocol_schema_version, protocol_config)
-		VALUES (?, 'unbound', ?, 'draft', 'vless', 'node.example.test', 23012, 'tcp', 1,
-		'{"flow":"xtls-rprx-vision"}'::jsonb) RETURNING id`, poolRandName(t, "unbound"), pool)
+		VALUES (?, 'unbound', 'draft', 'vless', 'node.example.test', 23012, 'tcp', 1,
+		'{"flow":"xtls-rprx-vision"}'::jsonb) RETURNING id`, poolRandName(t, "unbound"))
+	e.mustExec(t, ctx, `INSERT INTO node_pool_members (node_id, pool_id) VALUES (?, ?)`, id, pool)
 
 	nodes, err := e.svc.DeliverableNodes(ctx, subsvc.NodeQuery{
 		SubscriptionID: f.uA.ID, UserID: f.userA, PlanVersionID: f.v, UserGroupID: &f.gA,

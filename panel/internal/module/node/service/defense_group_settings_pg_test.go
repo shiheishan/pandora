@@ -26,7 +26,7 @@ func seedDefensePool(t *testing.T, ctx context.Context, e *trafficEnv, status st
 		t.Fatal(err)
 	}
 	var node uuid.UUID
-	if err := e.row(ctx, `INSERT INTO nodes (name, pool_id) VALUES (?, ?) RETURNING id`, poolRandName(t, "dnode"), pool).Scan(&node); err != nil {
+	if err := e.row(ctx, `WITH n AS (INSERT INTO nodes (name) VALUES (?) RETURNING id), m AS (INSERT INTO node_pool_members (node_id, pool_id) SELECT id, ?::uuid FROM n) SELECT id FROM n`, poolRandName(t, "dnode"), pool).Scan(&node); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.exec(ctx, `UPDATE nodes SET server_id = NULL WHERE id = ?`, node); err != nil {
@@ -114,10 +114,10 @@ func TestEffectiveDefenseMergesPoolsPG(t *testing.T) {
 	sa := seedTrafficServer(t, ctx, e)
 	sb := seedTrafficServer(t, ctx, e)
 	var na, nb uuid.UUID
-	if err := e.row(ctx, `INSERT INTO nodes (name, server_id, pool_id) VALUES (?, ?, ?) RETURNING id`, poolRandName(t, "n"), sa, g1).Scan(&na); err != nil {
+	if err := e.row(ctx, `WITH n AS (INSERT INTO nodes (name, server_id) VALUES (?, ?) RETURNING id), m AS (INSERT INTO node_pool_members (node_id, pool_id) SELECT id, ?::uuid FROM n) SELECT id FROM n`, poolRandName(t, "n"), sa, g1).Scan(&na); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.row(ctx, `INSERT INTO nodes (name, server_id, pool_id) VALUES (?, ?, ?) RETURNING id`, poolRandName(t, "n"), sa, g2).Scan(&nb); err != nil {
+	if err := e.row(ctx, `WITH n AS (INSERT INTO nodes (name, server_id) VALUES (?, ?) RETURNING id), m AS (INSERT INTO node_pool_members (node_id, pool_id) SELECT id, ?::uuid FROM n) SELECT id FROM n`, poolRandName(t, "n"), sa, g2).Scan(&nb); err != nil {
 		t.Fatal(err)
 	}
 	before, err := svc.EffectiveDefenseSettings(ctx, []uuid.UUID{sa, sb})

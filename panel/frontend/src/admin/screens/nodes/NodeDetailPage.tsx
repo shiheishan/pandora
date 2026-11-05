@@ -4,7 +4,7 @@ import { Empty, QueryView, Tag } from '../../../ui'
 import { bannerOf } from './diagnose'
 import { DetailPage, SideFact, SideFacts, StatusDot, useNow, type StatusTone, StatusBanner } from '../../kit'
 import css from './detail.module.css'
-import { addressLabel, nodeState, protocolLabel, regionLabel } from './logic'
+import { addressLabel, nodeState, poolNamesText, protocolLabel, regionLabel } from './logic'
 import { NodeCopyAction } from './NodeCopy'
 import { NodeIdentity } from './NodeIdentity'
 import { NodeMonitor } from './NodeMonitor'
@@ -103,7 +103,7 @@ export function NodeDetailPage({ id, tab }: { id: string; tab: DetailTab }) {
             )}
           </SideFact>
           <SideFact label="地区">{regionLabel(row.country_code)}</SideFact>
-          <SideFact label="权限组">{row.pool_name ?? '未划入权限组'}</SideFact>
+          <SideFact label="权限组">{poolNamesText(row.pools) ?? '未划入权限组'}</SideFact>
           <SideFact label="是否下发">
             {row.delivered_to_users ? (
               // 下发中但带说明（心跳超时仍下发、运行降级时兜底下发）：说明用警告色原样显示，不说「正在下发」了事

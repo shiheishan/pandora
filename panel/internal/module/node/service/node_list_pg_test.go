@@ -23,7 +23,7 @@ func invPooledActive(t *testing.T, e *invEnv, ctx context.Context, srvName, name
 	e.enroll(t, ctx, srv.ID)
 	pool := e.pool(t, ctx, "active")
 	n := e.ssNode(t, ctx, srv.ID, name, port)
-	n, err := e.svc.PatchNode(ctx, n.ID, NodePatch{RowVersion: n.RowVersion, PoolID: OptionalUUID{Set: true, Value: &pool}})
+	n, err := e.svc.PatchNode(ctx, n.ID, NodePatch{RowVersion: n.RowVersion, PoolIDs: &[]uuid.UUID{pool}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +225,7 @@ func TestQueryNodesCertStatePG(t *testing.T) {
 
 	makeActiveNode := func(name string, port int) AdminNode {
 		n := e.ssNode(t, ctx, srv.ID, name, port)
-		n, err := e.svc.PatchNode(ctx, n.ID, NodePatch{RowVersion: n.RowVersion, PoolID: OptionalUUID{Set: true, Value: &pool}})
+		n, err := e.svc.PatchNode(ctx, n.ID, NodePatch{RowVersion: n.RowVersion, PoolIDs: &[]uuid.UUID{pool}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -283,5 +283,47 @@ func TestQueryNodesCertStatePG(t *testing.T) {
 	// 校验非法状态
 	if _, _, err := e.svc.QueryNodes(ctx, NodeQuery{State: "bogus", Limit: 10}); err == nil {
 		t.Fatal("State=bogus 期望校验报错")
+	}
+}
+
+// TestNodeMultiPoolPG：节点可同时属于多个权限组——改归属整体替换、去重并按 id 排序，列表行带全部所属组，
+// 不存在或已停用的组回 422 pool_ids，清空后列表为空。
+func TestNodeMultiPoolPG(t *testing.T) {
+	e, _, ctx := newInvListEnv(t)
+	srv := e.server(t, ctx, "mp-srv")
+	n := e.ssNode(t, ctx, srv.ID, "mp", 22051)
+	p1, p2 := e.pool(t, ctx, "active"), e.pool(t, ctx, "active")
+	off := e.pool(t, ctx, "disabled")
+
+	n, err := e.svc.PatchNode(ctx, n.ID, NodePatch{RowVersion: n.RowVersion, PoolIDs: &[]uuid.UUID{p2, p1, p2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []uuid.UUID{p1, p2}
+	if want[0].String() > want[1].String() {
+		want[0], want[1] = want[1], want[0]
+	}
+	if len(n.PoolIDs) != 2 || n.PoolIDs[0] != want[0] || n.PoolIDs[1] != want[1] {
+		t.Fatalf("归属应去重并按 id 升序：%v，期望 %v", n.PoolIDs, want)
+	}
+	row := invFindRow(t, e, ctx, n.ID)
+	if len(row.Pools) != 2 {
+		t.Fatalf("列表行应带两个权限组：%+v", row.Pools)
+	}
+
+	_, err = e.svc.PatchNode(ctx, n.ID, NodePatch{RowVersion: n.RowVersion, PoolIDs: &[]uuid.UUID{p1, off}})
+	ee := invWantCode(t, err, errs.ValidationFailed)
+	if ee.Fields["pool_ids"] == "" {
+		t.Fatalf("停用的组应回 pool_ids：%v", ee.Fields)
+	}
+	_, err = e.svc.PatchNode(ctx, n.ID, NodePatch{RowVersion: n.RowVersion, PoolIDs: &[]uuid.UUID{uuid.New()}})
+	_ = invWantCode(t, err, errs.ValidationFailed)
+
+	n, err = e.svc.PatchNode(ctx, n.ID, NodePatch{RowVersion: n.RowVersion, PoolIDs: &[]uuid.UUID{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(n.PoolIDs) != 0 || len(invFindRow(t, e, ctx, n.ID).Pools) != 0 {
+		t.Fatalf("清空后不应再有归属：%v", n.PoolIDs)
 	}
 }

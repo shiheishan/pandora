@@ -110,8 +110,8 @@ func (s *Service) nodeListExtrasFor(ctx context.Context, rows []repo.NodeListRow
 		if row.ServerID != nil {
 			serverIDs = append(serverIDs, *row.ServerID)
 		}
-		if row.PoolID != nil {
-			poolIDs = append(poolIDs, *row.PoolID)
+		for _, p := range listPools(row) {
+			poolIDs = append(poolIDs, p.ID)
 		}
 	}
 	serverIDs = dedupeUUIDs(serverIDs)
@@ -206,14 +206,25 @@ func nodeRowFromList(row repo.NodeListRow, now time.Time, detail bool, x nodeLis
 	hb := row.ServerLastHeartbeatAt
 	stale := hb == nil || now.Sub(*hb) >= NodeStaleAfter
 
-	poolActive := row.PoolID != nil && row.PoolStatus != nil && *row.PoolStatus == "active"
+	pools := listPools(row)
+	poolActive := false
+	poolBound := false
+	var grantedPlans []string
+	for _, p := range pools {
+		if p.Status == "active" {
+			poolActive = true
+		}
+		if names := x.livePlans[p.ID]; len(names) > 0 {
+			poolBound = true
+			for _, n := range names {
+				if !slices.Contains(grantedPlans, n) {
+					grantedPlans = append(grantedPlans, n)
+				}
+			}
+		}
+	}
 	everSeen := hb != nil
 	beatFresh := everSeen && now.Sub(*hb) < nodeDeliveryFreshWindow
-
-	poolBound := false
-	if row.PoolID != nil {
-		poolBound = len(x.livePlans[*row.PoolID]) > 0
-	}
 
 	var desired *string
 	if sha, ok := x.desired[row.ID]; ok {
@@ -223,7 +234,7 @@ func nodeRowFromList(row repo.NodeListRow, now time.Time, detail bool, x nodeLis
 	facts := nodeDeliveryFacts{
 		Bound:           row.ServerID != nil,
 		Serving:         row.ServingStatus,
-		Pooled:          row.PoolID != nil,
+		Pooled:          len(pools) > 0,
 		PoolActive:      poolActive,
 		PoolBound:       poolBound,
 		EverSeen:        everSeen,
@@ -247,8 +258,7 @@ func nodeRowFromList(row repo.NodeListRow, now time.Time, detail bool, x nodeLis
 		ServingStatus:     row.ServingStatus,
 		ServerID:          row.ServerID,
 		ServerName:        row.ServerName,
-		PoolID:            row.PoolID,
-		PoolName:          row.PoolName,
+		Pools:             pools,
 		AgentVersion:      row.AgentVersion,
 		Hostname:          row.Hostname,
 		PublicIPv4:        row.PublicIPv4,
@@ -317,10 +327,9 @@ func nodeRowFromList(row repo.NodeListRow, now time.Time, detail bool, x nodeLis
 			nr.IdentitySerial = &v
 		}
 	}
-	if row.PoolID != nil {
-		if names, ok := x.livePlans[*row.PoolID]; ok && len(names) > 0 {
-			nr.GrantedPlans = slices.Clone(names)
-		}
+	if len(grantedPlans) > 0 {
+		slices.Sort(grantedPlans)
+		nr.GrantedPlans = grantedPlans
 	}
 
 	if detail {
@@ -345,4 +354,24 @@ func nodeRowFromList(row repo.NodeListRow, now time.Time, detail bool, x nodeLis
 		}
 	}
 	return nr
+}
+
+// listPools 解出列表行里节点所属的权限组（读库已按名称排序）；库里写的是合法 JSON，解不出来当没有。
+func listPools(row repo.NodeListRow) []NodePoolRef {
+	out := []NodePoolRef{}
+	if row.Pools == "" || row.Pools == "[]" {
+		return out
+	}
+	var raw []struct {
+		ID     uuid.UUID `json:"id"`
+		Name   string    `json:"name"`
+		Status string    `json:"status"`
+	}
+	if err := json.Unmarshal([]byte(row.Pools), &raw); err != nil {
+		return out
+	}
+	for _, p := range raw {
+		out = append(out, NodePoolRef{ID: p.ID, Name: p.Name, Status: p.Status})
+	}
+	return out
 }

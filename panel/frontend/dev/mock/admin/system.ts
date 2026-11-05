@@ -419,6 +419,21 @@ export const system: MockModule = {
       if (!ctx.requireReauth()) return
       reply(ctx, await saveTelegramExtras(ctx))
     },
+    // 管理员自己的订阅链接（账号菜单「我的订阅」）
+    'GET /v1/me/subscription-links': (ctx) => {
+      ctx.send(200, {
+        links: [
+          {
+            subscription_id: '0198a7c0-0000-7000-8000-00000000a001',
+            url: 'https://sub.example.test/0123456789ab/mock-admin-token',
+            fetch_count: 12,
+            last_fetched_at: new Date(Date.now() - 3_600_000).toISOString(),
+            distinct_sources_24h: 2,
+            expired: false,
+          },
+        ],
+      })
+    },
     'GET /v1/me/telegram': (ctx) => {
       settleAdminTelegram()
       const bound = adminTelegram.username !== null

@@ -115,7 +115,7 @@ type AdminNode struct {
 	RowVersion            int64
 	Name                  string
 	ServerID              *uuid.UUID
-	PoolID                *uuid.UUID
+	PoolIDs               []uuid.UUID
 	ServingStatus         string
 	NodeType              *string
 	ServerHost            *string
@@ -149,13 +149,13 @@ type NodeTrafficLimit struct {
 	ExceededAt *time.Time
 }
 
-// NodeInput 是新建节点的输入。TrafficRate 为 nil 取 1.00；PoolID 为 nil 不划池。
+// NodeInput 是新建节点的输入。TrafficRate 为 nil 取 1.00；PoolIDs 为空不划池（节点可同时属于多个权限组）。
 // ServerID 为 nil = 暂不绑定服务器（节点先作为配置存着，上线前再绑定）；没绑服务器时端口、地址都可以先空着。
 // Tags、TrafficLimitBytes、TrafficResetDay、TrafficRateSchedule 都可不给（没有标签、不限、不自动重置、没有时段倍率）。
 type NodeInput struct {
 	Name           string
 	ServerID       *uuid.UUID
-	PoolID         *uuid.UUID
+	PoolIDs        []uuid.UUID
 	NodeType       string
 	ServerHost     string
 	ServerPort     int
@@ -183,12 +183,6 @@ type OptionalInt struct {
 	Value *int
 }
 
-// OptionalUUID 区分「没给」与「给了 null」：Set 为 false 不改；Set 且 Value 为 nil 表示清空。
-type OptionalUUID struct {
-	Set   bool
-	Value *uuid.UUID
-}
-
 // OptionalString 区分「没给」与「给了 null」：Set 为 false 不改；Set 且 Value 为 nil 或空串表示清空。
 type OptionalString struct {
 	Set   bool
@@ -199,7 +193,7 @@ type OptionalString struct {
 type NodePatch struct {
 	RowVersion     int64
 	Name           *string
-	PoolID         OptionalUUID
+	PoolIDs        *[]uuid.UUID // nil = 不改；给了就整体替换（空 = 清空）
 	NodeType       *string
 	ServerHost     *string
 	ServerPort     *int
@@ -249,7 +243,7 @@ type NodeBatchEdit struct {
 // NodeBatchFields 是批量修改可改的字段（与 Xboard batchUpdate 取交集后再加本项目的上限、标签、时段倍率）：
 // 池、倍率、标签、服务状态、流量上限与重置日、时段倍率。语义与 NodePatch 的同名字段相同；全都没给回 422。
 type NodeBatchFields struct {
-	PoolID              OptionalUUID
+	PoolIDs             *[]uuid.UUID // nil = 不改；给了就整体替换（空 = 清空）
 	TrafficRate         *decimal.Decimal
 	Tags                *[]string
 	ServingStatus       string
@@ -311,8 +305,7 @@ type NodeRow struct {
 	ServingStatus string
 	ServerID      *uuid.UUID
 	ServerName    *string
-	PoolID        *uuid.UUID
-	PoolName      *string
+	Pools         []NodePoolRef
 	// 以下取自所在服务器（心跳与主机信息是服务器级的）
 	AgentVersion    *string
 	Hostname        *string
@@ -407,4 +400,11 @@ func inventoryConflict(message string) error { return errs.Newf(errs.Conflict, m
 // inventoryInvalid 是单个字段的 422。
 func inventoryInvalid(field, message string) error {
 	return errs.Invalid(map[string]string{field: message})
+}
+
+// NodePoolRef 是节点所属的一个权限组（列表展示用）。
+type NodePoolRef struct {
+	ID     uuid.UUID
+	Name   string
+	Status string
 }

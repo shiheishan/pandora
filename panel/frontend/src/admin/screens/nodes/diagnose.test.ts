@@ -7,7 +7,7 @@ const healthy: DiagnoseInput = {
   serving_status: 'active',
   stale: false,
   server_id: 's1',
-  pool_id: 'p1',
+  pools: [{ id: 'p1', name: '亚太精选', status: 'active' }],
   delivered_to_users: true,
   delivery_note: '',
   traffic: { limit_bytes: null, reset_day: null, used_bytes: 0, reset_at: '2026-11-01T00:00:00Z', exceeded_at: null },
@@ -35,12 +35,12 @@ describe('diagnose', () => {
   })
 
   it('puts a lost heartbeat first and links to the server', () => {
-    const d = diagnose({ ...healthy, stale: true, pool_id: null }, run('danger', '生效失败'), null)
+    const d = diagnose({ ...healthy, stale: true, pools: [] }, run('danger', '生效失败'), null)
     expect(d).toMatchObject({ tone: 'danger', text: '心跳超时', action: { path: '/nodes/servers/s1' } })
   })
 
   it('reports run failures before pool and cert problems', () => {
-    const d = diagnose({ ...healthy, pool_id: null }, run('danger', '生效失败：端口 443/TCP 被本机其他服务占用'), cert('danger', '证书已过期'))
+    const d = diagnose({ ...healthy, pools: [] }, run('danger', '生效失败：端口 443/TCP 被本机其他服务占用'), cert('danger', '证书已过期'))
     expect(d?.text).toBe('生效失败：端口 443/TCP 被本机其他服务占用')
   })
 
@@ -51,7 +51,7 @@ describe('diagnose', () => {
   })
 
   it('flags a node without a pool', () => {
-    const d = diagnose({ ...healthy, pool_id: null, delivered_to_users: false, delivery_note: '未划入权限组，不服务任何用户' }, null, null)
+    const d = diagnose({ ...healthy, pools: [], delivered_to_users: false, delivery_note: '未划入权限组，不服务任何用户' }, null, null)
     expect(d).toMatchObject({ tone: 'warn', text: '未划入权限组', action: { path: '/nodes/nodes/n1/settings' } })
   })
 
@@ -89,11 +89,11 @@ describe('noteHead', () => {
 })
 
 describe('bannerOf', () => {
-  const full: BannerInput = { ...healthy, online_users: 12, pool_name: '亚太精选' }
+  const full: BannerInput = { ...healthy, online_users: 12, pools: [{ id: 'p1', name: '亚太精选', status: 'active' }] }
 
   it('says healthy in plain words with who is online', () => {
     expect(bannerOf(full, run('ok', '运行中'), null)).toEqual({ tone: 'ok', title: '正常服务中', body: '12 人在线 · 权限组「亚太精选」', action: null })
-    expect(bannerOf({ ...full, online_users: 0, pool_name: null }, null, null).body).toBe('暂时没有人在线')
+    expect(bannerOf({ ...full, online_users: 0 }, null, null).body).toBe('暂时没有人在线 · 权限组「亚太精选」')
   })
 
   it('explains stopped and retired nodes without a diagnosis', () => {
@@ -102,7 +102,7 @@ describe('bannerOf', () => {
   })
 
   it('carries the diagnosis with the full backend sentence and the next step', () => {
-    const b = bannerOf({ ...full, pool_id: null, delivered_to_users: false, delivery_note: '未划入权限组，不服务任何用户' }, null, null)
+    const b = bannerOf({ ...full, pools: [], delivered_to_users: false, delivery_note: '未划入权限组，不服务任何用户' }, null, null)
     expect(b).toMatchObject({ tone: 'warn', title: '未划入权限组', body: '未划入权限组，不服务任何用户', action: { path: '/nodes/nodes/n1/settings' } })
   })
 

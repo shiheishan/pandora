@@ -193,7 +193,7 @@ paths:
 - 前端 `defense/SettingsTab.tsx` 的「修改原因」卡片与 `logic.ts` 的 `buildSettingsBody(f, note)` 一一对应（`{ok, body} | {ok, errors}`，形状同 `buildPolicyBody`）；本地校验不过就不开确认框，直接在字段上报错。`NOTE_MAX` 在 `logic.ts` 定义，`rules.ts` 重新导出供既有引用。mock 在 `dev/mock/admin/defense.ts`，会把原因写进 `recordAdminAudit(..., reason)`。
 
 ## 防御开关按权限组覆盖（防御体系 DEF-701-b，迁移 00081）
-- 「节点组」在本项目里落地为权限组（`nodes.pool_id`）：服务器表没有分组字段，而一台服务器上常挂多个池的节点。一台服务器挂多个池时逐级取最保守的一档（与 pdnd 的 `defense_panel.go`「多面板取最保守」同一规则），实现在 `repo.EffectiveDefense` 那一条 SQL 的 `min` 聚合里，不要在 Go 里再写一遍。
+- 「节点组」在本项目里落地为权限组（`node_pool_members`）：服务器表没有分组字段，而一台服务器上常挂多个池的节点。一台服务器挂多个池时逐级取最保守的一档（与 pdnd 的 `defense_panel.go`「多面板取最保守」同一规则），实现在 `repo.EffectiveDefense` 那一条 SQL 的 `min` 聚合里，不要在 Go 里再写一遍。
 - 所有开关行（全局 `node_defense_settings` 与每个 `node_defense_group_settings`）共用序列 `node_defense_settings_push_seq`，`push_revision` 只增不减。**节点的 `applied_revision` 认的是 `push_revision`，不是 `revision`**：`revision` 只是后台显示的「第 N 版」。加 / 改 / 撤覆盖都必须经 `BumpDefenseGroupRevision`（它同时推进全局那一行的 `push_revision`），否则撤覆盖会让有效修订号倒退、会话层的「只发更大的」把真实变化挡掉。
 - 下发改成按服务器：`SessionBackend` 若实现 `DefenseSettingsForBackend` 就用 `DefenseSettingsFor(ctx, serverID)`；只实现旧的 `DefenseSettingsBackend` 时退回全局（对没覆盖的服务器是正确答案）。新增下发路径时别绕开这个接口。
 - 接口 `GET/PUT /v1/node-defense/groups`、`DELETE /v1/node-defense/groups/:pool_id`：读要登录，写与撤都要 `RecentReauth` + `Idempotency` + 原因必填（≤200 字）。前端调 `DELETE` 也必须带幂等键，漏了会被 400 挡下（曾经就是这样显示的「撤销没反应」）。
@@ -224,3 +224,8 @@ paths:
 - 读接口在 `service/usage.go`，给防御中心用：`DeviceHolders(ip, days)`（现算该来源的设备键摘要去反查订阅，**只有 IP → 订阅这个方向**，摘要不能还原成 IP）、`AccountUsage(subIDs, days)`（每日设备数、节点数、流量〔`node_user_traffic_hourly`，北京时间分天〕，各节点分布）、`RuleFacts`（近 7 天：每订阅「一天 ≥10 个不同设备键」的天数、设备键被 ≥3 个订阅共用、扫描关联）。扫描关联 = 防御小时汇总里近 7 天出现过场景 9/11/12（多端口、内核端口扫描、扫描工具指纹）且 ≥3 条事件的来源，现算摘要去在线历史里找哪些订阅用过；握手失败、认证失败这类场景真用户也会触发，不用来关联账号（`TestAccountUsageAndRuleFactsPG` 钉住，做过变异：把场景 3 加进去会变红）。
 - 设备键就是来源地址（IPv4 按地址、IPv6 按 /64），手机换网会增加，公司出口会被多个账号共用，所以这些信号都只是弱信号，规则分低且不算强证据。
 - 服务器 DDNS 域名（11-05，迁移 00104，用户定家宽一律用域名）：`servers.ddns_host`（后台录入，节点通道不碰；库里 CHECK 小写域名至少两段）。自家基础设施防御豁免（`loadExemptions`、`ExemptionOverview`）经 `service/ddns.go` 的 `infraAddrs`：填了域名的按域名现解析（系统解析器、3 秒超时、进程内缓存 5 分钟，失败也缓存），解析不出来才退回库里记的 IP；没填的照旧。接入时回填的 `public_ipv4` 对家宽会过期，所以不再当家宽的依据。后台服务器编辑框多「动态域名」，详情侧栏显示。
+
+- 节点可同时属于多个权限组（2026-11-05，用户定，对齐 Xboard 的 `server.group_ids`；迁移 00111）：表 `node_pool_members(node_id, pool_id)` 取代 `nodes.pool_id`（已删列与索引），`model.Node.PoolIDs`（`[]uuid.UUID`，gorm `serializer:json`，读库经 `repo.nodePoolIDsCol` 聚合、只读）；写走 `repo.SetNodePools`（先清后写，调用方在事务里）。`CreateNode` 的 `NodeInput.PoolIDs`、`PatchNode` 的 `NodePatch.PoolIDs`（`*[]uuid.UUID`：nil 不改，给了整体替换，空 = 清空）、批量修改的 `NodeBatchFields.PoolIDs` 都经 `nodeLockPools`（去重、按 id 升序、≤64 个、`LockAssignablePools` 全部要存在且未停用，否则 422 `pool_ids`）；在役节点不许清空（422 `pool_ids`）。接口一律 `pool_ids`（请求数组、`AdminNode.pool_ids`），列表行是 `pools:[{id,name,status}]`（按名称排序）。
+  - 下发：`DeliveryNodes(poolIDs)` 用 `node_pool_members` 子查询，一个节点在多个所取的池里也只出一行；池的「仅限用户组」只看「节点所属 ∩ 套餐所取」的那些池——其中有不限组的池就对所有组开放，否则取各池名单并集（`deliveryNodesWhere` 的 `groupsExpr`）。名单 `Rosters`：节点的名单是它所属各池名单按 UID 去重的并集（`nodePoolRoster`，同一组池共用一份结果；单池仍共用池名单切片，只读）。防御开关的池覆盖按「这台服务器上各节点所属的池」合并（`effectiveDefenseQuery`）。`activationWarnings`、列表的 `Pooled/PoolActive/PoolBound/GrantedPlans` 都按「任一所属池」判。
+  - 权限组就是 Xboard 的 server_group（低级、企业、试用、高级、软路由、boos 等基础组），不再拼「A + B + C」组合池；套餐绑的是这些基础组。boos 是管理员专用的权限组（管理员订阅本来就拿全部在线节点，见上一条）。「客户端」不做权限组：对应 Xboard 的节点标签 `tags`，极速系列节点打「客户端」标签，客户端订阅用 `?filter=客户端` 取（节点名子串或标签整串相等，见 `module-subscription.md`）。
+  - 守卫：`delivery_multipool_pg_test.go`（线路只出一次、限组口径、名单并集）、`node_list_pg_test.go` 的 `TestNodeMultiPoolPG`。

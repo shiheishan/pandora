@@ -175,3 +175,33 @@ func surfboardAutoSelectRefs(body string) []string {
 	}
 	return nil
 }
+
+// filter 与 Xboard 同口径：关键字是节点名子串，或整串等于某个标签；标签不进订阅内容。
+func TestFilterNodesMatchesNameOrTag(t *testing.T) {
+	nodes := []Node{
+		{Name: "香港 01", Type: "vless", Tags: []string{"客户端", "IEPL"}},
+		{Name: "日本 02", Type: "vless"},
+		{Name: "美国 客户端测试", Type: "vless"},
+		{Name: "德国 03", Type: "vless", Tags: []string{"客户端专线"}},
+	}
+	names := func(kw ...string) []string {
+		var out []string
+		for _, n := range filterNodes(nodes, nil, ParseKeywords(strings.Join(kw, "|"))) {
+			out = append(out, n.Name)
+		}
+		return out
+	}
+	// 标签整串相等才算：「客户端」命中带该标签的节点，也命中名字里含这三个字的；「客户」不命中标签，只按名字子串
+	if got := names("客户端"); !reflect.DeepEqual(got, []string{"香港 01", "美国 客户端测试"}) {
+		t.Fatalf("按标签或名字过滤：%v", got)
+	}
+	if got := names("iepl"); !reflect.DeepEqual(got, []string{"香港 01"}) {
+		t.Fatalf("标签按小写比较：%v", got)
+	}
+	if got := names("客户"); !reflect.DeepEqual(got, []string{"美国 客户端测试"}) {
+		t.Fatalf("标签不做子串匹配：%v", got)
+	}
+	if got := names("日本", "iepl"); !reflect.DeepEqual(got, []string{"香港 01", "日本 02"}) {
+		t.Fatalf("多个关键字取并集：%v", got)
+	}
+}

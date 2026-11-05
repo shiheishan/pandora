@@ -109,7 +109,7 @@ func inventoryExpectKeys(t *testing.T, got []string, want []string) {
 var (
 	inventoryNodeRowKeys = []string{
 		"id", "node_no", "row_version", "name", "serving_status", "server_id", "server_name",
-		"pool_id", "pool_name", "agent_version", "hostname", "public_ipv4", "cpu_cores", "memory_mb", "disk_gb",
+		"pools", "agent_version", "hostname", "public_ipv4", "cpu_cores", "memory_mb", "disk_gb",
 		"last_heartbeat_at", "stale", "delivered_to_users", "delivery_note", "identity_serial", "movable", "created_at", "node_type", "server_host",
 		"server_port", "display_name", "country_code", "sort_order", "online_users", "online_ips",
 		"traffic_bytes_24h", "cpu_percent", "mem_percent", "metrics_at", "granted_plans",
@@ -121,7 +121,7 @@ var (
 		"traffic_rate", "protocol_config", "protocol_schema_version", "config_validated_at",
 	}
 	inventoryAdminNodeKeys = []string{
-		"id", "row_version", "name", "server_id", "pool_id", "serving_status", "node_type",
+		"id", "row_version", "name", "server_id", "pool_ids", "serving_status", "node_type",
 		"server_host", "server_port", "traffic_rate", "display_name", "country_code", "protocol_config",
 		"protocol_schema_version", "config_validated_at", "sort_order", "created_at", "updated_at",
 		"tags", "traffic", "traffic_rate_schedule",
@@ -216,7 +216,7 @@ func TestInventoryFrontendBodiesBind(t *testing.T) {
 	// 建节点：名字为空，绑定通过后在 service 校验处回 422 name
 	w := doInventory(e, http.MethodPost, "/v1/nodes", `{"name":"","server_id":"`+id+`","node_type":"shadowsocks",
 		"server_host":"203.0.113.10","server_port":8388,"protocol_config":{},"traffic_rate":1,
-		"pool_id":"`+id+`","display_name":"x","country_code":"HK"}`)
+		"pool_ids":["`+id+`"],"display_name":"x","country_code":"HK"}`)
 	inventoryExpectErr(t, w, errs.ValidationFailed, "name")
 	// 建节点不绑服务器：不给 server_id、给空串都能绑定，服务器可选，绑定通过后走到 service 的校验（名字为空）
 	for _, body := range []string{`{"name":""}`, `{"name":"","server_id":""}`} {
@@ -225,7 +225,7 @@ func TestInventoryFrontendBodiesBind(t *testing.T) {
 	}
 	// 改节点：版本号为 0，在 service 预检处回 422 row_version
 	w = doInventory(e, http.MethodPatch, "/v1/nodes/"+id, `{"row_version":0,"name":"a","display_name":"",
-		"pool_id":null,"node_type":"vless","server_host":"h.example","server_port":443,
+		"pool_ids":null,"node_type":"vless","server_host":"h.example","server_port":443,
 		"traffic_rate":1.5,"country_code":null,"protocol_config":{}}`)
 	inventoryExpectErr(t, w, errs.ValidationFailed, "row_version")
 	// 建服务器：容量为负
@@ -264,8 +264,8 @@ func TestNodeRequestFieldValidation(t *testing.T) {
 	}{
 		{"建节点不绑服务器也能走到协议校验", http.MethodPost, "/v1/nodes", `{"name":"a"}`, "node_type"},
 		{"建节点服务器 id 坏", http.MethodPost, "/v1/nodes", `{"name":"a","server_id":"x"}`, "server_id"},
-		{"建权限组 id 坏", http.MethodPost, "/v1/nodes", `{"name":"a","server_id":"` + id + `","pool_id":"x"}`, "pool_id"},
-		{"改权限组 id 坏", http.MethodPatch, "/v1/nodes/" + id, `{"row_version":1,"pool_id":"x"}`, "pool_id"},
+		{"建权限组 id 坏", http.MethodPost, "/v1/nodes", `{"name":"a","server_id":"` + id + `","pool_ids":["x"]}`, "pool_ids"},
+		{"改权限组 id 坏", http.MethodPatch, "/v1/nodes/" + id, `{"row_version":1,"pool_ids":["x"]}`, "pool_ids"},
 		{"改节点协议给 null", http.MethodPatch, "/v1/nodes/" + id, `{"row_version":1,"protocol_config":null}`, "protocol_config"},
 		{"改节点协议给数组", http.MethodPatch, "/v1/nodes/" + id, `{"row_version":1,"protocol_config":[]}`, "protocol_config"},
 		{"绑定缺服务器", http.MethodPost, "/v1/nodes/" + id + "/bind", `{"row_version":1}`, "server_id"},
@@ -440,14 +440,14 @@ func TestNodeOptStringTriState(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"row_version":1}`), &req); err != nil {
 		t.Fatal(err)
 	}
-	if req.PoolID.Set || req.CountryCode.Set {
+	if req.PoolIDs != nil || req.CountryCode.Set {
 		t.Fatal("没给的字段不应 Set")
 	}
-	if err := json.Unmarshal([]byte(`{"pool_id":null,"country_code":"HK"}`), &req); err != nil {
+	if err := json.Unmarshal([]byte(`{"pool_ids":null,"country_code":"HK"}`), &req); err != nil {
 		t.Fatal(err)
 	}
-	if !req.PoolID.Set || req.PoolID.Value != nil {
-		t.Fatalf("null 应为 Set 且 Value=nil：%+v", req.PoolID)
+	if req.PoolIDs != nil {
+		t.Fatalf("pool_ids 给 null 应视为没给：%+v", req.PoolIDs)
 	}
 	if !req.CountryCode.Set || req.CountryCode.Value == nil || *req.CountryCode.Value != "HK" {
 		t.Fatalf("字符串应为 Set 且有值：%+v", req.CountryCode)

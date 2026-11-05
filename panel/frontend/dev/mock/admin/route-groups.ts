@@ -144,7 +144,7 @@ export function routeGroupRoutes(nodes: RoutedNode[]): Record<string, MockRoute>
   setDanglingSource(() => danglingRefs(nodes))
   // 种子成员：香港两台进解锁组，东京进中转组
   if (routeGroups.every((g) => g.members.length === 0)) {
-    routeGroups[0]!.members = nodes.filter((n) => n.name.startsWith('香港 0') && n.pool_id).map((n) => n.id)
+    routeGroups[0]!.members = nodes.filter((n) => n.name.startsWith('香港 0') && n.pool_ids.length > 0).map((n) => n.id)
     routeGroups[1]!.members = nodes.filter((n) => n.name.startsWith('东京')).map((n) => n.id)
   }
   const findGroup = (id: string | undefined) => (id && UUID.test(id) ? routeGroups.find((g) => g.id === id) : undefined)

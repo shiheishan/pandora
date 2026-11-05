@@ -154,7 +154,7 @@ describe('mock api · admin nodes', () => {
     const first = await call('POST', `/v1/nodes/${src.id}/copy`, {}, 'copy-1')
     expect(first.status).toBe(201)
     const copy = adminNodeSchema.parse(await first.json())
-    expect(copy).toMatchObject({ name: `${src.name} 副本`, serving_status: 'draft', server_id: null, server_host: null, server_port: null, node_type: src.node_type, pool_id: src.pool_id })
+    expect(copy).toMatchObject({ name: `${src.name} 副本`, serving_status: 'draft', server_id: null, server_host: null, server_port: null, node_type: src.node_type, pool_ids: src.pools.map((p) => p.id) })
     expect(copy.id).not.toBe(src.id)
     expect(copy.traffic.used_bytes).toBe(0)
     // 列表里是未绑定的草稿；源节点没变
@@ -457,7 +457,7 @@ describe('mock api · admin nodes · phase 4 step 3 (R104 R105 R106 R107 R108)',
 
   it('R105: an active node without a pool is not delivered and says so', async () => {
     const row = (await list()).find((n) => n.name === '香港 03（未入池）')!
-    expect(row).toMatchObject({ pool_id: null, delivered_to_users: false, delivery_note: '未划入权限组，不服务任何用户' })
+    expect(row).toMatchObject({ pools: [], delivered_to_users: false, delivery_note: '未划入权限组，不服务任何用户' })
   })
 
   it('R106 / R107: PATCH keeps absent secrets, honours explicit null, and mask_password follows mask', async () => {
@@ -500,7 +500,7 @@ describe('mock api · admin nodes · phase 4 step 3 (R104 R105 R106 R107 R108)',
     expect(adminNodeSchema.parse(await (await call('POST', `/v1/nodes/${n.id}/activate`, { row_version: n.row_version }, 'act-1')).json())).toEqual(body)
     expect((await call('POST', `/v1/nodes/${n.id}/activate`, { row_version: n.row_version }, 'act-2')).status).toBe(200)
     // 无池的在役节点：200 并带「未划入权限组」提示
-    const noPool = (await list()).find((x) => x.pool_id === null && x.serving_status === 'active')!
+    const noPool = (await list()).find((x) => x.pools.length === 0 && x.serving_status === 'active')!
     const warned = adminNodeSchema.parse(await (await call('POST', `/v1/nodes/${noPool.id}/activate`, { row_version: noPool.row_version }, 'act-5')).json())
     expect(warned.warnings).toEqual(['未划入权限组，不服务任何用户'])
     // 首次搭建：池还没绑套餐，上线成功并带提示
@@ -547,15 +547,15 @@ describe('mock api · admin nodes · phase 4 step 3 (R104 R105 R106 R107 R108)',
     // 照 Go nodeDeliveryVerdict 的 poolUnbound 说明（与上线时的 warnings 是两句话）
     expect(unbound).toMatchObject({ serving_status: 'active', delivered_to_users: false, delivery_note: '所在权限组没有绑定任何套餐，不会出现在任何用户的订阅里' })
     const serving = (await list()).find((x) => x.name === '香港 01 · 原生')!
-    const refused = await call('PATCH', `/v1/nodes/${serving.id}`, { row_version: serving.row_version, pool_id: null })
+    const refused = await call('PATCH', `/v1/nodes/${serving.id}`, { row_version: serving.row_version, pool_ids: [] })
     expect(refused.status).toBe(422)
-    expect(await refused.json()).toMatchObject({ error: { fields: { pool_id: expect.stringContaining('在役节点必须属于一个权限组') } } })
+    expect(await refused.json()).toMatchObject({ error: { fields: { pool_ids: expect.stringContaining('在役节点必须属于至少一个权限组') } } })
     // 草稿可以无池
     const draft = (await list()).find((x) => x.name === '新加坡 03（草稿）')!
-    const cleared = await call('PATCH', `/v1/nodes/${draft.id}`, { row_version: draft.row_version, pool_id: null })
+    const cleared = await call('PATCH', `/v1/nodes/${draft.id}`, { row_version: draft.row_version, pool_ids: [] })
     expect(cleared.status).toBe(200)
     const after = adminNodeSchema.parse(await cleared.json())
-    expect(after.pool_id).toBeNull()
-    expect((await call('PATCH', `/v1/nodes/${draft.id}`, { row_version: after.row_version, pool_id: draft.pool_id })).status).toBe(200)
+    expect(after.pool_ids).toEqual([])
+    expect((await call('PATCH', `/v1/nodes/${draft.id}`, { row_version: after.row_version, pool_ids: draft.pools.map((p) => p.id) })).status).toBe(200)
   })
 })

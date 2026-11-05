@@ -4,6 +4,7 @@ import { ScreenFrame } from '../shell/ScreenFrame'
 import { signOut, useRealtime, useRuntime } from '../shell/runtime'
 import { Empty, Tabs } from '../ui'
 import { ChangePasswordDialog } from './ChangePasswordDialog'
+import { MySubscriptionDialog } from './MySubscriptionDialog'
 import { CommandPalette } from './CommandPalette'
 import { ADMIN_IDLE_MS, startIdleWatch } from './idle'
 import { cx, PageActionsProvider } from './kit'
@@ -61,6 +62,7 @@ export function Shell() {
   const [palette, setPalette] = useState(false)
   const [password, setPassword] = useState(false)
   const [telegram, setTelegram] = useState(false)
+  const [mySub, setMySub] = useState(false)
 
   // 页头插槽（见 kit/PageActions）：手机上操作格换成顶栏右侧那格，标题行整行隐藏
   const [headActions, setHeadActions] = useState<HTMLElement | null>(null)
@@ -161,6 +163,7 @@ export function Shell() {
           offscreen={narrow && !drawer}
           onOpenPalette={() => setPalette(true)}
           onChangePassword={() => setPassword(true)}
+          onMySubscription={() => setMySub(true)}
           onBindTelegram={() => setTelegram(true)}
         />
         {navOpen && <div className={css.scrim} onClick={() => setDrawer(false)} aria-hidden="true" />}
@@ -202,6 +205,7 @@ export function Shell() {
         <CommandPalette open={palette} onClose={() => setPalette(false)} onPick={(item) => go(item.module, item.tab)} />
         <ChangePasswordDialog open={password} onClose={() => setPassword(false)} />
         <TelegramBindDialog open={telegram} onClose={() => setTelegram(false)} />
+        <MySubscriptionDialog open={mySub} onClose={() => setMySub(false)} />
       </div>
   </PageActionsProvider>
   )
