@@ -103,7 +103,7 @@
 .plans {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px;
+  gap: 0 24px;
 }
 
 /* 节点与每天用量两块 */
