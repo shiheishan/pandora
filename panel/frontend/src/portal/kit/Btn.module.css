@@ -4,10 +4,12 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: var(--h-control);
+  height: auto;
   /* 竖排的 flex 容器里 .grow 的 flex-basis 0 会让 height 失效、压成一行字高，min-height 兜住 */
   min-height: var(--h-control);
-  padding: 0 24px;
+  padding: 8px 24px;
+  max-width: 100%;
+  box-sizing: border-box;
   border-radius: var(--radius-control);
   border: 1px solid var(--button-primary-border);
   background: var(--button-primary-bg);
@@ -16,8 +18,9 @@
   font-family: var(--font-ui);
   font-size: var(--button-font-size);
   font-weight: var(--button-strong-weight);
-  line-height: 1;
-  white-space: nowrap;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
   text-decoration: none;
   cursor: pointer;
   transition: transform 0.15s ease, filter 0.2s ease;
