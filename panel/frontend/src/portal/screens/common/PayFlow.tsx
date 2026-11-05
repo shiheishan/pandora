@@ -293,6 +293,11 @@ export function PayMethodPicker({
               })}
             </div>
           )}
+          {selected !== null && selected.method.startsWith('usdt') && (
+            <p className={css.hint} data-screen="usdt-fee-note">
+              用币安转出 USDT 时，币安会从你填的金额里扣掉提现手续费，到账就会少。请在收银台显示的应付数额之外，再多转出一笔手续费（以币安提现页显示的「手续费」为准，各条链不同，从几美分到约 4 USDT 不等），少转了会收不到足额款项。
+            </p>
+          )}
         </>
       )}
     </div>
