@@ -1034,7 +1034,7 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 未验证：响应头/CSP、Nginx 层、上传接口、依赖漏洞实扫、动态渗透。详细版在共享笔记 `security-assessment-2026-11-05.md`。
 - **安全评估更正与跟进（2026-11-05）**：管理员登录限流原本就是"路由+客户端 IP"为键，不是全站共用，先前"可被占满额度"的说法不成立。已补同网段 10 分钟总量上限（与门户一致，`adm_auth_net`）。仍在的缺口：按账号 10 次/15 分钟的锁定可被分布式来源故意触发（暂不改，改了会削弱防爆破）；管理员 2FA 未做。未上线，随下次发版。
 
-### V-80 币安/欧易交易所收款（2026-11-05，计划，待用户确认后动手）
+### V-81 币安/欧易交易所收款（2026-11-05，计划，待用户确认后动手）
 - **目标**：用户用 USDT 在 TRC20、Polygon、BSC、Solana 四条链上付款，钱直接进用户自己的币安/欧易账户；面板只持只读 API 密钥，不碰私钥。
 - **用户已定**：收款方式＝交易所收款地址＋只读密钥（不用币安 Pay / 欧易 Pay 官方商户支付，不自建钱包监听）；链＝TRC20、Polygon、BSC、Solana（"sol"按 Solana 理解，推测）。
 - **做法**：
@@ -1053,8 +1053,8 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 范围（用户口头同意"我们这边实现"）：**第一批**＝建议书第 4 节（旧链接归因，迁移 00100）、第 1 节（批量注册 + 共用出口排除）。**第二批**（待做）＝第 5 节 /64 归并（审计加列的迁移，要写预检）、第 2 节团伙视图。**先不做**＝第 3 节海外注册观察名单（产品规则，待用户定）、第 6 节账号级叠加评分（大改动）、第 7 节溯源体验（可选）；**不做**＝令牌明文显示、WebRTC 探针。
 - 状态：第一批已上线（线上 `c82348fc`，上一版 `5fcf85e6`，回滚换二进制；00100 只放宽 CHECK）；线上验证：约束已含 revoked、`v1/ip-clusters` 带 `registered` 与 `shared_egress`。旧链接 revoked 的真实拉取尚未在线上触发过（未验证）。
 - 验收：PG 用例——旧链接宽限外落一条 revoked、同来源去重、随机令牌仍是匿名 not_found；聚类里共用出口排在批量注册之后、风险档按新口径；迁移 up→down→up 通过。
-- **V-80 方向调整（2026-11-05，用户提出"gmpay+易支付"，评估后建议改走这条）**：GMPay（原 Epusdt，开源 GPL-3.0、自建、不托管私钥、有第三方审计）已经支持 TRC20 / Polygon / BSC / Solana 的 USDT，机制与 V-80 原计划相同（同地址靠金额尾数 0.0001 递增、10 分钟锁定区分订单），并带易支付兼容入口 `/payments/epay/v1/order/create-transaction/submit.php`；不指定链时由它自己的收银台让用户选链。收款地址只需填地址，不要私钥，**可以填币安/欧易的充值地址**，钱照样进交易所账户。所以不再自写交易所只读密钥轮询（省掉一整套新渠道、新表、密钥托管面）。V-80 原计划**搁置，未写任何代码**。
-- **走 GMPay 还要核实（未验证）**：易支付签名与回调应答是否和我们现有 epay 适配器一致（官方页面没写清签名算法与回调回复文本）；金额折算汇率来源；`type` 取 `alipay` 兼容值时门户会显示"支付宝"字样，需要给这个渠道单独的显示名与方式标签；GMPay 部署位置与回调可达性；小额真实充值一次。
+- **V-81 方向调整（2026-11-05，用户提出"gmpay+易支付"，评估后建议改走这条）**：GMPay（原 Epusdt，开源 GPL-3.0、自建、不托管私钥、有第三方审计）已经支持 TRC20 / Polygon / BSC / Solana 的 USDT，机制与 V-80 原计划相同（同地址靠金额尾数 0.0001 递增、10 分钟锁定区分订单），并带易支付兼容入口 `/payments/epay/v1/order/create-transaction/submit.php`；不指定链时由它自己的收银台让用户选链。收款地址只需填地址，不要私钥，**可以填币安/欧易的充值地址**，钱照样进交易所账户。所以不再自写交易所只读密钥轮询（省掉一整套新渠道、新表、密钥托管面）。V-80 原计划**搁置，未写任何代码**。
+- **V-81 走 GMPay 还要核实（未验证）**：易支付签名与回调应答是否和我们现有 epay 适配器一致（官方页面没写清签名算法与回调回复文本）；金额折算汇率来源；`type` 取 `alipay` 兼容值时门户会显示"支付宝"字样，需要给这个渠道单独的显示名与方式标签；GMPay 部署位置与回调可达性；小额真实充值一次。
 
 ## 11-05 三项收尾（hy2 用例、访问留证 V-71、批 4）
 - **hy2 本机互通 3 条用例**：失败不是 WSL 网络问题，是并行子测试对进程级 `outbound.SetBlockPrivateDestinations` 的竞争（各自记"之前的值"再还原，最后一个把全局永久留在 false，污染后面的 TestHy2Guarded*）。修为 `allowLoopbackTargets` 引用计数（b8bc1254），本机全量跑过。
@@ -1062,5 +1062,11 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **批 4 调度**：结论不改，理由见上表；有指标再开。
 - **待发**：pdnd 新版（含 `defense-apply` 在内核层未启用时不报错的修复）与面板新版，按"先金丝雀再全量"发。
 - **V-71 真节点联调（11-05）**：金丝雀 `hk-bage-1-year`（香港01，当时无真实用户）本机写 `/etc/pandora-native/access.json`（`enabled:true, window_seconds:60`）重启 pdnd；面板协商 `access_v1`、`access_status` 有上报。用测试账号 pandora-test1（后台“查看订阅地址”，写审计，原因“访问留证真节点联调”）经 livecheck 连香港01 拉 3MB，约 3 分钟后：`access_windows` 1 条、`access_daily` 1 行（speed.cloudflare.com:443 tcp，连接 2，失败 0，与客户端一致），`GET /v1/users/:id/node-access` 返回该行（来源打码、归属地、reveal 令牌、缺口空），节点端 queued=0 / lost=0 / write_errors=0。**说明**：节点无流量时窗口为空不落盘，所以联调必须有真实连接；订阅里香港01的地址是入口别名、从奥地利直连不通，测试时临时改成节点直连地址（未写入任何文件）。**状态**：金丝雀上访问留证现为开（观察资源与稳定性；要关就删 access.json 重启）；其余 40 台仍关。**未验证**：健康告警在线上的触发（面板新版未部署）、高流量节点的落盘量与性能闸门。
-- **V-80 GMPay 已部署（2026-11-05，奥地利机，未接入面板）**：容器 `gmpay`（镜像 `gmwallet/epusdt:latest` v2.0.0，目录 `/opt/gmpay`，宿主只听 `127.0.0.1:18300`），域名 GMPay 专用子域名（具体域名见维护者本机 `ops-local/`；Cloudflare 橙云，证书 `certbot` DNS-01，续期钩子 `/etc/letsencrypt/renewal-hooks/deploy/gm-reload.sh`，nginx 配置 `/home/web/conf.d/` 下以该域名命名的 conf）。管理员账号密码在服务器 `/opt/gmpay/admin-credentials.txt`（0600，初始密码已改）。已配：只留 tron / solana / binance(BSC) / polygon 四条链的 USDT，其余链和代币已停；汇率模式 auto，源 `cdn.jsdelivr.net/npm/@fawazahmed0/currency-api`（当前 1 USDT≈6.67 元，与 frankfurter、open.er-api 的 USD→CNY 6.67 一致）。回滚：`docker compose down`，删 nginx 配置与 Cloudflare 上对应记录。
-- **V-80 还差（未验证）**：①用户提供四条链的 USDT 收款地址（币安/欧易的充值地址）填入 GMPay 钱包；②GMPay 建商户密钥并加到 Pandora 后台易支付渠道（提交路径 `/payments/epay/v1/order/create-transaction/submit.php`；GMPay 易支付用 MD5 签名、GET 回调、回复 `success`，与现有适配器一致；它没有 `api.php?act=order` 查单，主动查单会失败，巡检日志会有告警）；③门户该渠道的显示名（避免显示"支付宝"）；④真实小额充值一次。
+- **V-81 GMPay 已部署（2026-11-05，奥地利机，未接入面板）**：容器 `gmpay`（镜像 `gmwallet/epusdt:latest` v2.0.0，目录 `/opt/gmpay`，宿主只听 `127.0.0.1:18300`），域名 GMPay 专用子域名（具体域名见维护者本机 `ops-local/`；Cloudflare 橙云，证书 `certbot` DNS-01，续期钩子 `/etc/letsencrypt/renewal-hooks/deploy/gm-reload.sh`，nginx 配置 `/home/web/conf.d/` 下以该域名命名的 conf）。管理员账号密码在服务器 `/opt/gmpay/admin-credentials.txt`（0600，初始密码已改）。已配：只留 tron / solana / binance(BSC) / polygon 四条链的 USDT，其余链和代币已停；汇率模式 auto，源 `cdn.jsdelivr.net/npm/@fawazahmed0/currency-api`（当前 1 USDT≈6.67 元，与 frankfurter、open.er-api 的 USD→CNY 6.67 一致）。回滚：`docker compose down`，删 nginx 配置与 Cloudflare 上对应记录。
+- **V-81 还差（未验证）**：①用户提供四条链的 USDT 收款地址（币安/欧易的充值地址）填入 GMPay 钱包；②GMPay 建商户密钥并加到 Pandora 后台易支付渠道（提交路径 `/payments/epay/v1/order/create-transaction/submit.php`；GMPay 易支付用 MD5 签名、GET 回调、回复 `success`，与现有适配器一致；它没有 `api.php?act=order` 查单，主动查单会失败，巡检日志会有告警）；③门户该渠道的显示名（避免显示"支付宝"）；④真实小额充值一次。
+
+### 防御与监管盘点（2026-11-05，用户问"用户行为统计、面板操作记录、雷池 WAF、订阅网关功能人用是否一眼明了"；只读，未改线上）
+- **在假后端上用浏览器逐页看过**（防御的订阅防御/行为判定/节点总览、安全与运维的审计日志；数据是假数据，不代表线上）：总览页有指标卡、趋势图、命中原因、最近命中，行为判定有待处理表和规则表，节点总览有场景分布与来源排行，**能一眼看明白**。没有与订阅网关原版总览并排对照（原版是私有项目，没打开）。
+- **节点侧用户行为**：已有——节点防御事件（线上在跑）、`node_usage_daily`（V-73，线上没有在线用户，0 行）、用户详情「节点访问」页签与访问留证（V-71，只在金丝雀联调过，默认关）。**缺口**：没有一个"节点使用人"总览页（谁在用哪些节点、从哪来、流量），只能进到单个用户或 IP 画像里看。
+- **面板用户操作记录**：审计日志已记登录、登录失败、注册、改密码、重新认证、会话撤销、绑定 Telegram、订阅拉取、支付入账；**下单、取消订单、充值、提交/回复工单、重置订阅令牌、兑换礼品卡、生成邀请码、提现申请**等用户操作没有逐条进审计（订单、工单本身在业务表里有记录，但没有统一的"某用户做过什么"时间线）。审计页是一张扁平表，登录占绝大多数。**建议**：在用户详情加「操作时间线」，先把上面缺的几类补进审计；这是新功能，要先写计划。
+- **雷池 WAF 的看法**：面板侧已有 nginx 限速、站点防御、探测路径统计、猜链接拦截，注入面代码核查未发现可利用点；WAF 的边际收益主要在扫描器与 CC，现有层已覆盖大半。奥地利机上 nginx 同时服务十几个机场站点，在前面加 WAF 影响面大，且要给支付回调、订阅拉取、节点通道留放行。**建议先不上**；要上就只挂在面板自己的域名上、先观察模式、跑一周看误报再定。未实际评估雷池当前版本的资源占用与规则（属常识性判断，未验证）。
