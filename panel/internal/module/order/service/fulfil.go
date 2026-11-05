@@ -140,6 +140,10 @@ func (s *Service) fulfil(ctx context.Context, o model.Order, at time.Time, actor
 		}); err != nil {
 			return model.Order{}, err
 		}
+	case KindNode:
+		if err := s.fulfilNode(ctx, o, at); err != nil {
+			return model.Order{}, err
+		}
 	case KindTrafficReset:
 		if o.SubscriptionID == nil {
 			return model.Order{}, fmt.Errorf("order: 流量重置订单缺订阅 %s", o.ID)
