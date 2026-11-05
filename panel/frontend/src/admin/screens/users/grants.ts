@@ -36,14 +36,6 @@ export function useUserGrants(userId: string) {
   })
 }
 
-export function useNodeGrants(nodeId: string) {
-  const api = useApi()
-  return useQuery({
-    queryKey: [...GK, 'node', nodeId],
-    queryFn: ({ signal }) => api.get(`v1/nodes/${encodeURIComponent(nodeId)}/grants`, grantListSchema, { signal }),
-  })
-}
-
 /** 写成功后：两处列表一起重拉（用户页与节点页看的是同一批授权） */
 export function useInvalidateGrants() {
   const client = useQueryClient()
