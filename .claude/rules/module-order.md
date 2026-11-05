@@ -86,3 +86,10 @@ paths:
   - commission：`EntriesSince`（近窗口没作废的条目 → 订单；作废是运维手册里这项的修法，作废后不再算）。
   - 改结算、预留、冻结、计提的写路径时，对照这几项看会不会造出合法的中间态被误报；`repo/integrity.go` 的条件改了，同步运维手册 `panel/deploy/RUNBOOK.md` 第 16 章对应小节的确认 SQL。
 - 后台订单列表筛选与排序（2026-11-03）：`GET v1/orders` 在 `q / status / user_id / from / to` 之外多收 `kind`（逗号分隔，只认库里 6 种，`FilterKinds`，不认的回 400 `ErrUnknownKind`）、`sort`（`created` 缺省 / `amount`，其余回 400 `ErrUnknownSort`）与 `dir`（`asc`，缺省降序）；排序表达式只由白名单拼（`repo/list.go` 的 `listOrderBy`，金额排序以创建时间、id 兜底让翻页稳定）。门户列表不收这三项。按金额排序没有索引，订单表是百万行以内的量级，不为它加迁移。
+
+## 迁入的旧站历史订单（V-79，2026-11-05，迁移 00098）
+- 七七云（Xboard）的历史订单进只读表 `legacy_orders`（order 模块属主，`model.LegacyOrder`、`repo/legacy.go`、`service/legacy.go`、`handler/legacy.go`），**不进 `orders`**：旧单没有价格档、预留、支付记录和账本交易，硬塞会违反约束、让数据巡检报警、把迁移前收入灌进收入曲线。不进账本、不进巡检、不计佣；`commission_amount` / `referrer_user_id` 只是留档（这一单当时给邀请人的佣金）。
+- 状态 `completed` / `cancelled` / `offset`（Xboard 2/3/4：已取消、已完成、已折抵），种类 `new` / `renewal` / `upgrade` / `reset_traffic`（Xboard type 1–4）；(来源, 订单 id) 与 (来源, 订单号) 各自唯一，重跑跳过。
+- 读口：门户 `GET v1/legacy-orders`（本人，响应不带用户信息，不收 q）、后台 `GET v1/legacy-orders`（`q` 搜订单号或邮箱，带 `user_id` / `user_email`）；金额整数分。
+- 报表接入：仪表盘销售拆分 `SalesBreakdown` 把 `legacy_orders` 并进去（口径同 `salesOrderCond`：已完成或已折抵、新购/续费/升级、按 `paid_at`；套餐按名字归并）；到期前瞻在订阅没有面板付费订单时用 `LegacyLastPaidByUser`（所有者最近一笔新购或续费）估续费额。
+- 迁入命令 `pandora import-xboard-history --file orders-all.ndjson [--apply]`（`app/import_xboard_history.go`，默认演练后回滚）：订单、佣金记录（按订单号挂到订单上）和邀请码一起写；邮箱对不上账号的行跳过并计数。

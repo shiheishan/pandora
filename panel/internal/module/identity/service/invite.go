@@ -185,7 +185,8 @@ func (s *Service) RecordInviteVisit(ctx context.Context, code string) error {
 		return nil
 	}
 	for i := 0; i < len(code); i++ {
-		if !strings.ContainsRune(inviteCodeAlphabet, rune(code[i])) {
+		// 迁入的旧码可能含 0/1/I/L/O，所以只要求字母数字
+		if c := code[i]; !(c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') {
 			return nil
 		}
 	}

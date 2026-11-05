@@ -250,6 +250,7 @@ type fakePorts struct {
 	orderCounts  ordersvc.ReportOrderCounts
 	sales        ordersvc.SalesBreakdown
 	lastPaid     map[uuid.UUID]decimal.Decimal
+	legacyPaid   map[uuid.UUID]decimal.Decimal // 用户 id → 旧订单最近一笔
 	expiring     []subsvc.ExpiringSubscription
 	pendingStale int64
 	stuck        int64
@@ -341,6 +342,16 @@ func (f *fakePorts) ExpiringLive(context.Context, time.Time, time.Time) ([]subsv
 
 func (f *fakePorts) SalesBreakdown(context.Context, time.Time, time.Time) (ordersvc.SalesBreakdown, error) {
 	return f.sales, f.err("SalesBreakdown")
+}
+
+func (f *fakePorts) LegacyLastPaidByUser(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]decimal.Decimal, error) {
+	out := map[uuid.UUID]decimal.Decimal{}
+	for _, id := range ids {
+		if v, ok := f.legacyPaid[id]; ok {
+			out[id] = v
+		}
+	}
+	return out, f.err("LegacyLastPaidByUser")
 }
 
 func (f *fakePorts) LastPaidAmounts(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]decimal.Decimal, error) {

@@ -99,3 +99,29 @@ type ReservationEvent struct {
 
 // TableName 固定表名。
 func (ReservationEvent) TableName() string { return "order_reservation_events" }
+
+// LegacyOrder 是 legacy_orders 表的一行：迁入的旧系统历史订单，只读留档（迁移 00098）。
+type LegacyOrder struct {
+	ID               uuid.UUID       `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
+	Source           string          `gorm:"column:source"`
+	SourceOrderID    int64           `gorm:"column:source_order_id"`
+	TradeNo          string          `gorm:"column:trade_no"`
+	UserID           uuid.UUID       `gorm:"column:user_id;type:uuid"`
+	Kind             string          `gorm:"column:kind"`
+	Status           string          `gorm:"column:status"`
+	PlanName         *string         `gorm:"column:plan_name"`
+	Period           string          `gorm:"column:period"`
+	TotalAmount      decimal.Decimal `gorm:"column:total_amount"`
+	DiscountAmount   decimal.Decimal `gorm:"column:discount_amount"`
+	HandlingAmount   decimal.Decimal `gorm:"column:handling_amount"`
+	BalanceAmount    decimal.Decimal `gorm:"column:balance_amount"`
+	PaymentName      *string         `gorm:"column:payment_name"`
+	CommissionAmount decimal.Decimal `gorm:"column:commission_amount"`
+	ReferrerUserID   *uuid.UUID      `gorm:"column:referrer_user_id;type:uuid"`
+	CreatedAt        time.Time       `gorm:"column:created_at"`
+	PaidAt           *time.Time      `gorm:"column:paid_at"`
+	ImportedAt       time.Time       `gorm:"column:imported_at;autoCreateTime"`
+}
+
+// TableName 固定表名。
+func (LegacyOrder) TableName() string { return "legacy_orders" }

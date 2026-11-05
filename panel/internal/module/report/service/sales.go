@@ -104,6 +104,32 @@ func (s *Service) loadSalesInsight(ctx context.Context, days int) (SalesInsight,
 	if err != nil {
 		return SalesInsight{}, err
 	}
+	// 面板里没有付费订单的订阅（多半是迁入的），按所有者在旧系统最近一笔新购或续费估
+	var missing []uuid.UUID
+	for _, id := range ids {
+		if _, ok := paid[id]; !ok {
+			missing = append(missing, id)
+		}
+	}
+	if len(missing) > 0 {
+		owners, err := s.deps.Subscriptions.OwnersBySubscription(ctx, missing)
+		if err != nil {
+			return SalesInsight{}, err
+		}
+		ownerIDs := make([]uuid.UUID, 0, len(owners))
+		for _, u := range owners {
+			ownerIDs = append(ownerIDs, u)
+		}
+		legacy, err := s.deps.Orders.LegacyLastPaidByUser(ctx, ownerIDs)
+		if err != nil {
+			return SalesInsight{}, err
+		}
+		for sub, u := range owners {
+			if amount, ok := legacy[u]; ok {
+				paid[sub] = amount
+			}
+		}
+	}
 	out.Expiring = make([]ExpiringBucket, len(expiringHorizons))
 	for i, d := range expiringHorizons {
 		out.Expiring[i] = ExpiringBucket{WithinDays: d, Estimate: decimal.Zero}

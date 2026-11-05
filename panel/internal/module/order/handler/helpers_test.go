@@ -40,6 +40,8 @@ type fakeSvc struct {
 	adminOrders   func(service.ListFilter) (service.AdminOrderList, error)
 	adminOrder    func(uuid.UUID) (service.AdminOrderDetail, error)
 	adminPayments func(uuid.UUID) (paymentsvc.OrderHistory, error)
+	myLegacy      func(service.LegacyFilter) (service.LegacyOrderList, error)
+	adminLegacy   func(service.LegacyFilter) (service.LegacyOrderList, error)
 }
 
 func (f *fakeSvc) Quote(_ context.Context, in service.QuoteInput) (service.QuoteResult, error) {
@@ -285,4 +287,12 @@ func mustContain(t *testing.T, got []string, want string) {
 		}
 	}
 	t.Fatalf("%v 里没有 %q", got, want)
+}
+
+func (f *fakeSvc) MyLegacyOrders(_ context.Context, lf service.LegacyFilter) (service.LegacyOrderList, error) {
+	return f.myLegacy(lf)
+}
+
+func (f *fakeSvc) AdminLegacyOrders(_ context.Context, lf service.LegacyFilter) (service.LegacyOrderList, error) {
+	return f.adminLegacy(lf)
 }

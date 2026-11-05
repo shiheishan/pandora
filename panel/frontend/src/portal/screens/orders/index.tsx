@@ -15,6 +15,7 @@ import {
 } from '../common/orders'
 import { PaymentModal, type PayState } from '../common/PayFlow'
 import type { PortalScreenProps } from '../index'
+import { LegacyOrders } from './Legacy'
 import { PendingOrders } from './Pending'
 import { Receipt } from './Receipt'
 import css from './Orders.module.css'
@@ -36,6 +37,7 @@ export default function Orders({ rest }: PortalScreenProps) {
     <div className={css.page}>
       <PendingOrders onPay={setPay} />
       <OrderList filter={filter} onFilter={setFilter} selected={selected} />
+      <LegacyOrders />
       <PaymentModal state={state} onClose={closePay} />
     </div>
   )

@@ -34,6 +34,8 @@ type Service interface {
 	MarkPaid(ctx context.Context, in service.MarkPaidInput) (service.MarkPaidResult, error)
 	Cancel(ctx context.Context, in service.CancelInput) (service.CancelResult, error)
 	MyOrders(ctx context.Context, f service.ListFilter) (service.MyOrderList, error)
+	MyLegacyOrders(ctx context.Context, f service.LegacyFilter) (service.LegacyOrderList, error)
+	AdminLegacyOrders(ctx context.Context, f service.LegacyFilter) (service.LegacyOrderList, error)
 	MyOrder(ctx context.Context, id uuid.UUID) (service.MyOrderDetail, error)
 	AdminOrders(ctx context.Context, f service.ListFilter) (service.AdminOrderList, error)
 	AdminOrder(ctx context.Context, id uuid.UUID) (service.AdminOrderDetail, error)
@@ -101,12 +103,15 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	// 查单不挂 checkout 开关（开关只停新支付）；按账号每分钟 6 次
 	v1.POST("/orders/:id/query", k.RequireAuth, h.query)
 	v1.GET("/orders", k.RequireAuth, h.myOrders)
+	// 迁入的旧系统历史订单，只读；路径不放在 /orders 下，免得与 /orders/:id 抢路由
+	v1.GET("/legacy-orders", k.RequireAuth, h.myLegacyOrders)
 	v1.GET("/orders/:id", k.RequireAuth, h.myOrder)
 }
 
 // RegisterAdmin 注册后台路由。
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/orders", k.RequireAuth, h.adminOrders)
+	v1.GET("/legacy-orders", k.RequireAuth, h.adminLegacyOrders)
 	// 人工单动真金白银或真权益（线下已收款直接记收入）：与标记已支付同门槛，重认证加幂等键；
 	// 作用域与新购同为 order_create（人工单本来就是一次建单）。预览只读，不要重认证与幂等键
 	v1.POST("/orders/manual", k.RequireAuth, k.RecentReauth, k.Idempotency(ScopeOrderCreate), h.createManualOrder)

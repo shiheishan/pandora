@@ -235,6 +235,17 @@ const isOneTime = (plan: unknown, price?: { billing_interval: string }) => (plan
 export const billing: MockModule = {
   routes: {
     // ---- 订单 ---------------------------------------------------------------
+    // 迁入的旧站订单（只读留档）
+    'GET /v1/legacy-orders': (ctx) => {
+      const rows = [
+        { id: '0190a000-0000-7000-8000-000000000001', trade_no: '2025090712300011223', kind: 'renewal', status: 'completed', plan_name: '年卡', period: 'yearly', total_amount: 9900, payment_name: '支付宝', commission_amount: 990, created_at: '2025-09-07T04:30:00Z', paid_at: '2025-09-07T04:31:00Z', user_id: '0190a000-0000-7000-8000-0000000000a1', user_email: 'legacy@example.test' },
+        { id: '0190a000-0000-7000-8000-000000000002', trade_no: '2025030115200099887', kind: 'new', status: 'cancelled', plan_name: '年卡', period: 'monthly', total_amount: 1500, payment_name: null, commission_amount: 0, created_at: '2025-03-01T07:20:00Z', paid_at: null, user_id: '0190a000-0000-7000-8000-0000000000a1', user_email: 'legacy@example.test' },
+      ]
+      const q = (ctx.query.get('q') ?? '').toLowerCase()
+      const hit = rows.filter((r) => !q || r.trade_no.includes(q) || r.user_email.includes(q))
+      ctx.send(200, { orders: hit, total: hit.length })
+    },
+
     'GET /v1/orders': (ctx) => {
       const qs = ctx.query
       const statuses = (qs.get('status') ?? '')
