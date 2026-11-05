@@ -32,7 +32,6 @@ import (
 const (
 	defaultSubmitPath = "/submit.php"
 	defaultAPIPath    = "/api.php"
-	defaultMAPIPath   = "/mapi.php"
 )
 
 // Config 是单个易支付商户的接入配置。
@@ -126,69 +125,12 @@ func (p *Provider) CreatePayment(ctx context.Context, req provider.CreateRequest
 		q.Set(k, v)
 	}
 
-	submitURL := p.cfg.BaseURL + p.cfg.SubmitPath + "?" + q.Encode()
-	// 优先走 API 下单（mapi.php）拿渠道侧真正的付款链接：扫它直接进支付宝 / 微信付款；
-	// 收银台地址（submit.php）扫出来只是个网页。渠道不支持或出错时退回收银台地址。
-	if link := p.apiPayLink(ctx, params); link != "" {
-		return provider.CreateResponse{HTTPMethod: http.MethodGet, RedirectURL: link, FormFields: params}, nil
-	}
-	return provider.CreateResponse{HTTPMethod: http.MethodGet, RedirectURL: submitURL, FormFields: params}, nil
-}
-
-type mapiResponse struct {
-	Code    json.Number `json:"code"`
-	PayURL  string      `json:"payurl"`
-	QRCode  string      `json:"qrcode"`
-	TradeNo string      `json:"trade_no"`
-}
-
-// apiPayLink 调易支付的 mapi.php 下单，返回 https 的付款链接（qrcode 优先，其次 payurl）；任何失败返回空串。
-// 没有客户端 IP 时不走（mapi 要求带 clientip）。失败不往上抛：退回收银台地址照样能付。
-func (p *Provider) apiPayLink(ctx context.Context, base map[string]string) string {
-	if base["clientip"] == "" {
-		return ""
-	}
-	signed := make(map[string]string, len(base)+3)
-	for k, v := range base {
-		if k != "sign" && k != "sign_type" {
-			signed[k] = v
-		}
-	}
-	signed["device"] = "pc"
-	signed["sign"] = Sign(signed, p.cfg.Key)
-	signed["sign_type"] = "MD5"
-	form := url.Values{}
-	for k, v := range signed {
-		form.Set(k, v)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.cfg.BaseURL+defaultMAPIPath, strings.NewReader(form.Encode()))
-	if err != nil {
-		return ""
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
-	resp, err := p.client.Do(req)
-	if err != nil {
-		return ""
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return ""
-	}
-	body, err := safehttp.ReadBody(resp.Body)
-	if err != nil {
-		return ""
-	}
-	var r mapiResponse
-	if json.Unmarshal(body, &r) != nil || r.Code.String() != "1" {
-		return ""
-	}
-	for _, link := range []string{r.QRCode, r.PayURL} {
-		if strings.HasPrefix(link, "https://") && len(link) <= 2048 {
-			return link
-		}
-	}
-	return ""
+	// 照 Xboard：只给收银台地址（submit.php），由用户端整页跳转过去，不在面板里画付款码
+	return provider.CreateResponse{
+		HTTPMethod:  http.MethodGet,
+		RedirectURL: p.cfg.BaseURL + p.cfg.SubmitPath + "?" + q.Encode(),
+		FormFields:  params,
+	}, nil
 }
 
 // ParseNotification 解析并验签异步通知。
