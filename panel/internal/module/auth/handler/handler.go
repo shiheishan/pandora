@@ -101,7 +101,11 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	n := h.opt.AuthPerMin
 	v1.POST("/auth/login", k.Site(), h.sameOrigin,
-		h.limit(ratelimit.Dimension{Rule: ratelimit.PerMinute("adm_auth", n).StrictMode(), Key: ratelimit.ByRoute}),
+		// 与门户一致：单 IP 每分钟 n 次，再加同网段 10 分钟总量，同网段内轮换 IP 也会撞到上限
+		h.limit(
+			ratelimit.Dimension{Rule: ratelimit.PerMinute("adm_auth", n).StrictMode(), Key: ratelimit.ByRoute},
+			ratelimit.Dimension{Rule: ratelimit.PerWindow("adm_auth_net", n*6, 10*time.Minute).StrictMode(), Key: ratelimit.ByIPPrefix},
+		),
 		h.login(authn.AudienceAdmin))
 	v1.POST("/auth/refresh", h.sameOrigin,
 		h.limit(ratelimit.Dimension{Rule: ratelimit.PerMinute("adm_refresh", n*6).StrictMode(), Key: ratelimit.ByIP}),
