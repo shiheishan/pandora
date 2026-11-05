@@ -7,7 +7,6 @@ import (
 
 	"github.com/google/uuid"
 
-
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
 	noderepo "github.com/aegispanel/aegis/internal/module/node/repo"
 	nodesvc "github.com/aegispanel/aegis/internal/module/node/service"
