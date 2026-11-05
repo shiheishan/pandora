@@ -172,16 +172,13 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 	return s.record(scope, verdict, decision, reason, detail, ip, userAgent, hash)
 }
 
-// record 记一次命中：计数加一，另记一条事件（队列满了就只计数，不挡请求），返回处置。
+// record 记一次命中：计数加一，另记一条事件（队列满了、或一分钟内同一条已记过就只计数，不挡请求），返回处置。
 func (s *Service) record(scope, verdict, decision, reason, detail, ip, userAgent, hash string) string {
 	s.count(scope, verdict, reason)
 	if len(userAgent) > maxUALen {
 		userAgent = userAgent[:maxUALen]
 	}
-	select {
-	case s.events <- model.Event{At: s.clock(), Scope: scope, Verdict: verdict, Reason: reason, IP: ip, UserAgent: userAgent, TokenHash: hash, Detail: detail}:
-	default:
-	}
+	s.enqueueEvent(model.Event{At: s.clock(), Scope: scope, Verdict: verdict, Reason: reason, IP: ip, UserAgent: userAgent, TokenHash: hash, Detail: detail})
 	return decision
 }
 

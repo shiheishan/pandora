@@ -267,6 +267,7 @@ type totalsDTO struct {
 	Observe       int64 `json:"observe"`
 	WouldHoneypot int64 `json:"would_honeypot"`
 	Honeypot      int64 `json:"honeypot"`
+	Challenged    int64 `json:"challenged"`
 }
 
 type trendDTO struct {
@@ -277,6 +278,7 @@ type trendDTO struct {
 	Observe       int64     `json:"observe"`
 	WouldHoneypot int64     `json:"would_honeypot"`
 	Honeypot      int64     `json:"honeypot"`
+	Challenged    int64     `json:"challenged"`
 }
 
 type scopeStatsDTO struct {

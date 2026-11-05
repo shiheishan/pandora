@@ -107,6 +107,8 @@ type Service struct {
 	counters map[counterKey]int64
 	// hits 是各小时命中的请求数（告警用），只留最近两个小时
 	hits map[int64]int64
+	// evSeen 记着同一条事件最近一次入队的时刻（event_dedup.go），一分钟内重复的只计数、不再逐条落事件
+	evSeen map[eventKey]time.Time
 	// memo 是「同一令牌的不同来源 IP 数」的短期本地缓存（见 check.go）
 	memoMu sync.Mutex
 	memo   map[string]distinctMemo
@@ -116,7 +118,7 @@ type Service struct {
 
 // New 构造 guard service；lim 为 nil 时不做按来源 IP 的额外限流。
 func New(r *repo.Repo, audit *auditsvc.Service, lim Limiter) *Service {
-	s := &Service{repo: r, audit: audit, lim: lim, events: make(chan model.Event, eventQueueSize), counters: map[counterKey]int64{}, hits: map[int64]int64{}, memo: map[string]distinctMemo{}, leaks: make(chan leakEvent, 64), enum: newEnumTracker(), probes: map[probeKey]*probeAgg{}, lsrc: map[loginKey]*loginAgg{}}
+	s := &Service{repo: r, audit: audit, lim: lim, events: make(chan model.Event, eventQueueSize), counters: map[counterKey]int64{}, hits: map[int64]int64{}, evSeen: map[eventKey]time.Time{}, memo: map[string]distinctMemo{}, leaks: make(chan leakEvent, 64), enum: newEnumTracker(), probes: map[probeKey]*probeAgg{}, lsrc: map[loginKey]*loginAgg{}}
 	s.snap.Store(buildSnapshot(model.Settings{Mode: ModeMonitor}, nil))
 	return s
 }
@@ -575,13 +577,13 @@ func (s *Service) ListEvents(ctx context.Context, f EventFilter) ([]Event, int64
 
 // Totals 是一个范围在统计窗口里的合计。
 type Totals struct {
-	Pass, WouldBlock, Blocked, Observe, WouldHoneypot, Honeypot int64
+	Pass, WouldBlock, Blocked, Observe, WouldHoneypot, Honeypot, Challenged int64
 }
 
 // TrendPoint 是一个小时的合计。
 type TrendPoint struct {
-	Hour                                                        time.Time
-	Pass, WouldBlock, Blocked, Observe, WouldHoneypot, Honeypot int64
+	Hour                                                                    time.Time
+	Pass, WouldBlock, Blocked, Observe, WouldHoneypot, Honeypot, Challenged int64
 }
 
 // ScopeStats 是一个范围的统计。
@@ -659,6 +661,10 @@ func (s *Service) Overview(ctx context.Context, hours int) (Overview, error) {
 		case VerdictHoneypot:
 			ss.Totals.Honeypot += r.N
 			pt.Honeypot += r.N
+			ss.Reasons[r.Reason] += r.N
+		case VerdictChallenged:
+			ss.Totals.Challenged += r.N
+			pt.Challenged += r.N
 			ss.Reasons[r.Reason] += r.N
 		}
 		out.Scope[r.Scope] = ss
