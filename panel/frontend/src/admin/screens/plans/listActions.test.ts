@@ -74,12 +74,23 @@ describe('lineLabel', () => {
     ['a', '香港优化'],
     ['b', '日本直连'],
   ])
-  it('一两个池写名字，多了写「等 N 个」', () => {
+  it('池名写成「低级 + 企业」时按成员去重列出，超过 4 个写「等 N 项」；其余写池名', () => {
     expect(lineLabel(row({ pool_ids: ['a'] }), names).text).toBe('香港优化')
     expect(lineLabel(row({ pool_ids: ['a', 'b'] }), names).text).toBe('全部权限组')
     expect(lineLabel(row({ pool_ids: ['a'] }), new Map([...names, ['b', '日本直连']])).text).toBe('香港优化')
 
-    expect(lineLabel(row({ pool_ids: ['a', 'b', 'c'] }), names).text).toBe('香港优化、日本直连 等 3 个')
+    expect(lineLabel(row({ pool_ids: ['a', 'b', 'c'] }), names).text).toBe('香港优化、日本直连')
+  })
+  it('组合池按成员并集显示', () => {
+    const combo = new Map([
+      ['p1', '低级 + 企业 + 高级 + boos'],
+      ['p2', '低级 + 高级 + boos'],
+      ['p3', '企业 + 救济'],
+      ['p4', '试用'],
+    ])
+    expect(lineLabel(row({ pool_ids: ['p1', 'p2'] }), combo).text).toBe('低级、企业、高级、boos')
+    expect(lineLabel(row({ pool_ids: ['p1', 'p3'] }), combo).text).toBe('低级、企业、高级、boos 等 5 项')
+    expect(lineLabel(row({ pool_ids: ['p4'] }), combo).text).toBe('试用')
   })
   it('池名没取到时退回个数；没绑权限组与没有可服务节点标警示，已归档不警示', () => {
     expect(lineLabel(row({ pool_ids: ['x', 'y'] }), names).text).toBe('2 个权限组')
