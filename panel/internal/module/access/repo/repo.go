@@ -107,3 +107,12 @@ func (r *Repo) UpsertStatus(ctx context.Context, s StatusRow) error {
 		  write_errors = EXCLUDED.write_errors, pending_buckets = EXCLUDED.pending_buckets`,
 		s.ServerID, s.ReportedAt, s.Queued, s.LostQueueFull, s.LostDisk, s.WindowsWritten, s.WriteErrors, s.PendingBuckets).Error
 }
+
+// StatusRows 读全部服务器最近一份报告带来的记录器健康数（每台服务器一行，数据量等于装了留证的服务器数）。
+func (r *Repo) StatusRows(ctx context.Context) ([]StatusRow, error) {
+	var out []StatusRow
+	err := r.d.Conn(ctx).Raw(`
+		SELECT server_id, reported_at, queued, lost_queue_full, lost_disk, windows_written, write_errors, pending_buckets
+		  FROM access_status`).Scan(&out).Error
+	return out, err
+}

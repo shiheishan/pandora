@@ -83,6 +83,9 @@ type Service struct {
 	repo *repo.Repo
 	tx   txRunner
 	now  func() time.Time
+	// 健康告警的端口（可选，health.go 的 UseHealthAlerts）
+	alerts AlertSender
+	names  ServerNamer
 }
 
 // New 构造 Service。

@@ -1,4 +1,4 @@
-// Package task 是 access 模块的 asynq 任务：节点访问留证的保留期清理。
+// Package task 是 access 模块的 asynq 任务：节点访问留证的保留期清理与记录器健康评估。
 package task
 
 import (
@@ -14,6 +14,9 @@ import (
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 )
 
+// TypeHealth 是记录器健康评估任务类型：节点留证记不全、或很久没上报时给管理员群组提醒。
+const TypeHealth = "access:health"
+
 // TypeRetention 是访问留证保留期清理任务类型。
 const TypeRetention = "retention:access"
 
@@ -25,6 +28,8 @@ const (
 // Service 是任务用到的 access service 方法。
 type Service interface {
 	PurgeRetention(ctx context.Context, table string, now time.Time, batch int) (int64, error)
+	// EvaluateHealth：评估记录器健康并经 notify 排给管理员群组；同一次事件只发一次。
+	EvaluateHealth(ctx context.Context) (service.HealthResult, error)
 }
 
 // Module 注册 access 相关的 asynq 任务与定时调度。
@@ -41,20 +46,45 @@ func New(svc Service) *Module {
 // Register 把任务处理函数挂到 mux。
 func (m *Module) Register(mux *asynq.ServeMux) {
 	mux.HandleFunc(TypeRetention, m.retention)
+	mux.HandleFunc(TypeHealth, m.health)
 }
 
-// Periodic 声明访问留证保留期清理（每天凌晨）。
+// Periodic 声明访问留证保留期清理（每天凌晨）与记录器健康评估（每 10 分钟；告警自带去重键，重复评估不重发）。
 func (m *Module) Periodic() []jobs.Periodic {
-	return []jobs.Periodic{{
-		Cronspec: "52 3 * * *",
-		Type:     TypeRetention,
-		Opts: []asynq.Option{
-			asynq.Queue("low"),
-			asynq.MaxRetry(0),
-			asynq.Timeout(10 * time.Minute),
-			asynq.Unique(23 * time.Hour),
+	return []jobs.Periodic{
+		{
+			Cronspec: "52 3 * * *",
+			Type:     TypeRetention,
+			Opts: []asynq.Option{
+				asynq.Queue("low"),
+				asynq.MaxRetry(0),
+				asynq.Timeout(10 * time.Minute),
+				asynq.Unique(23 * time.Hour),
+			},
 		},
-	}}
+		{
+			Cronspec: "@every 10m",
+			Type:     TypeHealth,
+			Opts: []asynq.Option{
+				asynq.Queue("low"),
+				asynq.MaxRetry(0),
+				asynq.Timeout(1 * time.Minute),
+				asynq.Unique(9 * time.Minute),
+			},
+		},
+	}
+}
+
+// health 评估一轮记录器健康；有告警成立时记一条信息日志，出错包装返回（MaxRetry 0，下一轮再来）。
+func (m *Module) health(ctx context.Context, _ *asynq.Task) error {
+	res, err := m.svc.EvaluateHealth(ctx)
+	if res.Raised > 0 {
+		plog.From(ctx).Info("access health alerts", zap.Int("raised", res.Raised), zap.Int("sent", res.Sent))
+	}
+	if err != nil {
+		return fmt.Errorf("访问留证健康评估: %w", err)
+	}
+	return nil
 }
 
 func (m *Module) retention(ctx context.Context, _ *asynq.Task) error {

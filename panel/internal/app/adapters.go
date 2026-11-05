@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	accesssvc "github.com/aegispanel/aegis/internal/module/access/service"
 	authsvc "github.com/aegispanel/aegis/internal/module/auth/service"
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
 	commissionsvc "github.com/aegispanel/aegis/internal/module/commission/service"
@@ -533,3 +534,14 @@ func (a guardMarks) MarkOwners(ctx context.Context, text string) ([]guardsvc.Mar
 	}
 	return out, nil
 }
+
+// accessHealthAlerts 让 access 的记录器健康告警经 notify 往管理员群组排提醒（群组没配时 notify 什么都不写、返回 false）。
+// 复用 notify 的「节点类告警」通道与去重（键前缀 defense:），文案由 access 自己写。
+type accessHealthAlerts struct{ n *notifysvc.Service }
+
+// NotifyAdmins 转给 notify；两边的字段一一对应。
+func (a accessHealthAlerts) NotifyAdmins(ctx context.Context, d accesssvc.Alert) (bool, error) {
+	return a.n.NotifyAdminsDefense(ctx, notifysvc.DefenseAlert{Key: d.Key, Title: d.Title, Server: d.Server, Detail: d.Detail, Advice: d.Advice})
+}
+
+var _ accesssvc.AlertSender = accessHealthAlerts{}

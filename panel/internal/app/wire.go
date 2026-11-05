@@ -368,6 +368,7 @@ func buildServices(r *runtime) (*services, error) {
 	supportSvc.UseAdminNotifier(supportAdminNotifier{n: notifySvc})
 	// 节点防御告警（规则包被拒收、断路器、防御层熄火、事件激增）经 notify 往管理员群组排提醒
 	nodeSvc.UseDefenseAlerts(nodeDefenseAlerts{n: notifySvc})
+	accessSvc.UseHealthAlerts(accessHealthAlerts{n: notifySvc}, nodeSvc)
 	// 知识库占位变量：站点名与主域名经 settings，订阅链接经 subscription
 	contentSvc.UseSite(settingsSvc)
 	contentSvc.UseSubscribeLinks(contentSubscribeLinks{s: subSvc})

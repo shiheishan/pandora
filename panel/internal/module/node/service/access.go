@@ -64,3 +64,16 @@ func (s *Session) HandleAccess(ctx context.Context, reportID string, r accesssvc
 	}
 	s.enqueue(Outbound{Kind: OutAccessAck, ReportID: reportID})
 }
+
+// ServerNames 按 id 取服务器名（未删除的；找不到的不在结果里）。访问留证的健康告警用它把服务器 id 写成人看得懂的名字。
+func (s *Service) ServerNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {
+	rows, err := s.repo.ServersByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]string, len(rows))
+	for _, r := range rows {
+		out[r.ID] = r.Name
+	}
+	return out, nil
+}
