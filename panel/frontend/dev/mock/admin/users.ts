@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { MockContext, MockModule } from '../types.ts'
 import { editRoutes } from './users-edit.ts'
 import { ledgerRoutes, recordAdjust, type LedgerDeps } from './users-ledger.ts'
+import { nodeAccessRoutes } from './users-node-access.ts'
 import { opsRoutes } from './users-ops.ts'
 import { subEditRoutes } from './users-sub-edit.ts'
 
@@ -619,6 +620,8 @@ const users_: MockModule = {
     ...subEditRoutes({ users }),
     // 余额流水（只读，users-ledger.ts）
     ...ledgerRoutes(ledgerDeps),
+    // 节点访问日汇总（只读，users-node-access.ts）
+    ...nodeAccessRoutes({ users }),
   },
 }
 

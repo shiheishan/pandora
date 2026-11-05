@@ -6,7 +6,7 @@ import { planOptionsKey } from '../plans/api'
 import { exactEmail } from './model'
 import { signupSettingsSchema } from './signupSettings'
 import { bulkBanSchema, generationJobSchema, generationJobsSchema } from './opsSchemas'
-import { balanceEntriesSchema, profileSchema, quotaSchema, userDetailSchema, usersSchema } from './schemas'
+import { balanceEntriesSchema, nodeAccessSchema, profileSchema, quotaSchema, userDetailSchema, usersSchema } from './schemas'
 export { bulkBanSchema }
 
 // 订单的封闭枚举与列表行归订单与收款模块（后台-05），用户详情「最近订单」同形
@@ -291,5 +291,23 @@ export function useSignupSettings() {
   return useQuery({
     queryKey: [...UK, 'signup-settings'],
     queryFn: ({ signal }) => api.get('v1/settings/signup', signupSettingsSchema, { signal }),
+  })
+}
+
+export const NODE_ACCESS_PAGE = 50
+
+/** 账号的节点访问日汇总（只读，新的在前）；每次查询后端都会写一条审计，所以不自动重取 */
+export function useNodeAccess(id: string, query: { from: string; to: string; dst: string; offset: number }) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...UK, 'node-access', id, query],
+    queryFn: ({ signal }) =>
+      api.get(`v1/users/${encodeURIComponent(id)}/node-access`, nodeAccessSchema, {
+        signal,
+        query: { from: query.from, to: query.to, ...(query.dst ? { dst: query.dst } : {}), limit: NODE_ACCESS_PAGE, offset: query.offset },
+      }),
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
   })
 }

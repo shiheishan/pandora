@@ -16,4 +16,4 @@ paths:
 - 表：`access_windows`（去重，保留 35 天，须不短于节点本地 30 天）、`access_daily`（保留 90 天）、`access_gaps`（保留 90 天；迁移 00100 去掉了到窗口的外键，不再随窗口级联删除）、`access_status`。保留期清理是 `access/task` 的 `retention:access`（每天 03:52，`service/retention.go` 的 `PurgeRetention` 按表分批删，守卫 `retention_pg_test.go`）。
 - 守卫：`service/service_pg_test.go`（幂等、合并、归档日、无效桶、拒收、仅 stats），`node/service/session_access_test.go`（协商与 ack 规则）。
 - 读（切片 3）：access 只提供 `ListDaily`（按节点用户号、UTC 日期范围 ≤ 31 天、精确来源、目标包含匹配；缺口只带这个账号用过的服务器）。账号到节点用户号的对应、打码与审计在 identity：`GET /v1/users/:id/node-access`（`identity/service/node_access.go`），用户的全部订阅（含到期、停用）经 subscription 的 `NodeUIDsByUser`。来源 IP 只给打码串和「显示」令牌，明文走溯源总览同一套 `/v1/trace/reveal`（那里写 `security.source_ip_viewed`）；每次查询先写 `security.node_access_viewed`（只记账号、日期范围、返回条数、是否带筛选，不记 IP 与目标），审计写不进去就不给数据。注意：这是用户 11-04 确认的隐私默认值，与访问日志、画像读取不记审计（10-21）不同，不要照那个口径去掉。
-- 前端还没有「节点访问」页签（接口已有，页面后做）。
+- 前端：用户详情的「节点访问」页签（`frontend/src/admin/screens/users/NodeAccessTab.tsx`，纯函数 `nodeAccess.ts`，假后端 `dev/mock/admin/users-node-access.ts`）：时间范围分段（今天 / 近 3 / 7 / 31 天，按 UTC 日）+ 目标搜索，表列 日期 / 目标 / 来源（打码，「显示」走 `useTraceReveal`）/ 连接 / 失败 / 最近；缺口合并成一条 Callout 说明「这段时间记录不完整」。查询不自动重取（每次查询后端都写审计）。

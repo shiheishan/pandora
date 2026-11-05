@@ -173,3 +173,33 @@ const balanceEntrySchema = z.object({
   at: time,
 })
 export const balanceEntriesSchema = z.object({ entries: z.array(balanceEntrySchema), total: count })
+
+// ---------------------------------------------------------------------------
+// GET v1/users/{id}/node-access：账号的节点访问日汇总（identity handler 的 nodeAccessResponse，字段都无 omitempty）
+// 来源 IP 只给打码串与「显示」令牌（明文走 v1/trace/reveal）；gaps 是这段时间记录不完整的说明
+// ---------------------------------------------------------------------------
+const nodeAccessItemSchema = z.object({
+  server_id: z.string(),
+  day: z.string(),
+  src_masked: z.string(),
+  reveal: z.string(),
+  geo: z.string(),
+  network_kind: z.string(),
+  inbound: z.string(),
+  dst: z.string(),
+  port: int,
+  network: z.string(),
+  conns: count,
+  fail: count,
+  first_at: time,
+  last_at: time,
+})
+const nodeAccessGapSchema = z.object({ server_id: z.string(), day: z.string(), reason: z.string(), windows: count, lost: count })
+export const nodeAccessSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  total: count,
+  items: z.array(nodeAccessItemSchema),
+  gaps: z.array(nodeAccessGapSchema),
+})
+export type NodeAccessItem = z.output<typeof nodeAccessItemSchema>

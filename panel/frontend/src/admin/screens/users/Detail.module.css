@@ -207,3 +207,17 @@
 .moreTrigger:hover {
   background: var(--surface-2);
 }
+
+/* 节点访问页签：时间范围与目标搜索同一行，缺口说明的列表紧凑 */
+.accessBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.gapList {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}

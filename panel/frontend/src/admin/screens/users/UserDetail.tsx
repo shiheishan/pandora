@@ -9,6 +9,7 @@ import css from './Detail.module.css'
 import { dotTone, headerTarget } from './detail'
 import { GrantTrafficDialog } from './GrantTrafficDialog'
 import { ProfileTab } from './ProfileTab'
+import { NodeAccessTab } from './NodeAccessTab'
 import { RiskTab } from './RiskTab'
 import { OrdersTab, SubscriptionsTab } from './tabs'
 import { initial, shortId, USER_STATUS_VIEW, userLabel } from './model'
@@ -16,10 +17,10 @@ import { UserSide } from './UserSide'
 import { userBanner } from './userBanner'
 import { UserDialogs, userMenuEntries, type UserDialogKey } from './UserMore'
 
-export type DetailTab = 'profile' | 'sub' | 'orders' | 'risk'
+export type DetailTab = 'profile' | 'sub' | 'orders' | 'risk' | 'access'
 
 export function isDetailTab(v: string | undefined): v is DetailTab {
-  return v === 'profile' || v === 'sub' || v === 'orders' || v === 'risk'
+  return v === 'profile' || v === 'sub' || v === 'orders' || v === 'risk' || v === 'access'
 }
 
 const DETAIL_TABS: ReadonlyArray<{ value: DetailTab; label: string }> = [
@@ -27,6 +28,7 @@ const DETAIL_TABS: ReadonlyArray<{ value: DetailTab; label: string }> = [
   { value: 'sub', label: '订阅与设备' },
   { value: 'orders', label: '订单与余额' },
   { value: 'risk', label: '风控' },
+  { value: 'access', label: '节点访问' },
 ]
 
 /** 用户详情整页（kit DetailPage）：加载 / 出错 / 404 由 QueryView 接住，拿到数据进 Body */
@@ -120,6 +122,7 @@ function Body({ d, tab, onTab, backHref, now }: { d: UserDetailData; tab: Detail
         {tab === 'sub' && <SubscriptionsTab d={d} now={now} />}
         {tab === 'orders' && <OrdersTab d={d} now={now} balanceOpen={balanceOpen} onBalanceOpen={setBalanceOpen} />}
         {tab === 'risk' && <RiskTab d={d} now={now} />}
+        {tab === 'access' && <NodeAccessTab d={d} now={now} />}
       </DetailPage>
       <UserDialogs d={d} dialog={dialog} onClose={() => setDialog(null)} />
       <GrantTrafficDialog user={d} subscription={grantOpen ? target ?? null : null} onClose={() => setGrantOpen(false)} onDone={() => void invalidate()} />
