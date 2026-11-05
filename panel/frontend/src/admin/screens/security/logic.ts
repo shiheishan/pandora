@@ -172,6 +172,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['payment.quarantined', '付款隔离待查'],
   ['payment.succeeded', '付款成功入账'],
   ['payment_provider.create', '新建支付渠道'],
+  ['payment_provider.reorder', '支付渠道排序'],
   ['payment_provider.toggle', '支付渠道启停'],
   ['payment_provider.update', '改支付渠道'],
   ['plan.archive', '归档套餐'],

@@ -23,6 +23,7 @@ type Service interface {
 	CreateProvider(ctx context.Context, in service.CreateProviderInput) (service.ProviderWriteResult, error)
 	UpdateProvider(ctx context.Context, code string, in service.ProviderSettings) (service.ProviderWriteResult, error)
 	ToggleProvider(ctx context.Context, code string, enabled, acceptingNew bool) error
+	ReorderProviders(ctx context.Context, codes []string) error
 	ListLatePayments(ctx context.Context, status string, limit, offset int) (service.LateList, error)
 	ApplyLatePayment(ctx context.Context, caseID uuid.UUID, reason string) (uuid.UUID, error)
 }
@@ -63,6 +64,7 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/payment-providers", k.RequireAuth, h.listProviders)
 	v1.POST("/payment-providers/:code/toggle", k.RequireAuth, k.RecentReauth, h.toggleProvider)
+	v1.POST("/payment-providers/order", k.RequireAuth, k.RecentReauth, h.reorderProviders)
 	v1.POST("/payment-providers", k.RequireAuth, k.RecentReauth, k.Idempotency(CreateProviderScope), h.createProvider)
 	v1.PUT("/payment-providers/:code", k.RequireAuth, k.RecentReauth, k.Idempotency(UpdateProviderScope), h.updateProvider)
 	v1.GET("/late-payments", k.RequireAuth, h.listLatePayments)

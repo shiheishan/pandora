@@ -172,3 +172,17 @@ func (h *Handler) putPaymentSettings(c *gin.Context) {
 		SiteURL:       st.SiteURL,
 	})
 }
+
+// reorderProviders 调整渠道显示顺序（收银台与后台列表同序）。
+func (h *Handler) reorderProviders(c *gin.Context) {
+	var req reorderProvidersRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	if err := h.svc.ReorderProviders(c.Request.Context(), req.Codes); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, toggleProviderResponse{OK: true})
+}
