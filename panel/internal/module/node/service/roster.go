@@ -41,7 +41,18 @@ func (s *Service) Rosters(ctx context.Context, serverIDs []uuid.UUID) (map[uuid.
 	}
 	slices.SortFunc(pools, compareUUID)
 	pools = slices.Compact(pools)
-	byPool, err := s.poolRosters(ctx, pools)
+	byPool, entries, err := s.poolRosters(ctx, pools)
+	if err != nil {
+		return nil, err
+	}
+	// 独立节点授权：节点自己的有效授权用户并进这个节点的名单（池名单之外的补充），授权不看池与用户组
+	var servedNodes []uuid.UUID
+	for _, r := range rows {
+		if r.NodeID != nil {
+			servedNodes = append(servedNodes, *r.NodeID)
+		}
+	}
+	grants, err := s.repo.ActiveGrantsByNodes(ctx, servedNodes, s.now())
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +67,11 @@ func (s *Service) Rosters(ctx context.Context, serverIDs []uuid.UUID) (map[uuid.
 			if r.PoolID != nil {
 				pr = byPool[*r.PoolID]
 			}
-			list = append(list, NodeRoster{NodeID: *r.NodeID, Version: pr.version, Users: pr.users})
+			users, version := pr.users, pr.version
+			if g := grants[*r.NodeID]; len(g) > 0 {
+				users, version = withGrantedUsers(pr, g, entries)
+			}
+			list = append(list, NodeRoster{NodeID: *r.NodeID, Version: version, Users: users})
 		}
 		out[r.ServerID] = list
 	}
@@ -77,18 +92,18 @@ type poolRoster struct {
 // 主人是管理员的订阅（sub.Admin）例外，进每一个池。
 // 每个池都有结果（没人可放行的是空名单）；pools 为空时不查库。strict 模式下跨节点去重后超限的订阅整条不下发
 // （设备数字段两种模式照样下发，节点端各自限）。
-func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID) (map[uuid.UUID]poolRoster, error) {
+func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID) (map[uuid.UUID]poolRoster, map[uuid.UUID][]RosterUser, error) {
 	out := make(map[uuid.UUID]poolRoster, len(pools))
 	if len(pools) == 0 {
-		return out, nil
+		return out, nil, nil
 	}
 	poolGroups, err := s.repo.PoolUserGroupIDs(ctx, pools)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	subs, err := s.subs.ServingSubscriptions(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	userIDs := make([]uuid.UUID, 0, len(subs))
 	versionIDs := make([]uuid.UUID, 0)
@@ -103,11 +118,11 @@ func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID) (map[uuid.
 
 	groups, err := s.users.ActiveUserGroups(ctx, userIDs)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	versions, err := s.versions.VersionsByIDs(ctx, versionIDs)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// 订阅按版本找到所属套餐，再取套餐绑的池
 	var planIDs []uuid.UUID
@@ -118,7 +133,7 @@ func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID) (map[uuid.
 	planIDs = slices.Compact(planIDs)
 	planPools, err := s.catalog.PlanPools(ctx, planIDs)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// strict：周期任务算好的超限订阅不进任何池的名单（devices.go）；loose 或集合缺失时为 nil
 	excluded := s.strictExcluded(ctx)
@@ -128,6 +143,8 @@ func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID) (map[uuid.
 		wanted[p] = true
 	}
 	users := make(map[uuid.UUID][]RosterUser, len(pools))
+	// entries 是每个用户（非管理员、账号 active、没被 strict 排除）名下可服务订阅的名单项，独立节点授权并名单时用
+	entries := make(map[uuid.UUID][]RosterUser)
 	// subs 已按 NodeUID 升序，追加后每个池的名单天然有序
 	for _, sub := range subs {
 		if excluded[sub.ID] {
@@ -151,6 +168,7 @@ func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID) (map[uuid.
 		}
 		speed, devices := rosterLimits(sub.DeviceLimit, v)
 		u := RosterUser{UID: sub.NodeUID, UUID: sub.ProxyUUID, SpeedLimitKbps: speed, DeviceLimit: devices}
+		entries[sub.UserID] = append(entries[sub.UserID], u)
 		for _, p := range planPools[v.PlanID] {
 			if wanted[p] && poolAdmits(poolGroups[p], group) {
 				users[p] = append(users[p], u)
@@ -166,7 +184,30 @@ func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID) (map[uuid.
 		slices.SortFunc(list, compareRosterUser)
 		out[p] = poolRoster{users: list, version: rosterVersion(list)}
 	}
-	return out, nil
+	return out, entries, nil
+}
+
+// withGrantedUsers 在池名单之外并上这个节点的独立节点授权用户（他们名下可服务的订阅），去重、保持按 UID 升序，重算版本。
+// 池名单的切片被同池节点共用，这里复制后再改，不动它。
+func withGrantedUsers(pr poolRoster, granted []uuid.UUID, entries map[uuid.UUID][]RosterUser) ([]RosterUser, string) {
+	have := make(map[int64]bool, len(pr.users))
+	for _, u := range pr.users {
+		have[u.UID] = true
+	}
+	merged := slices.Clone(pr.users)
+	for _, uid := range granted {
+		for _, u := range entries[uid] {
+			if !have[u.UID] {
+				have[u.UID] = true
+				merged = append(merged, u)
+			}
+		}
+	}
+	if len(merged) == len(pr.users) {
+		return pr.users, pr.version
+	}
+	slices.SortFunc(merged, compareRosterUser)
+	return merged, rosterVersion(merged)
 }
 
 // adminDeviceLimit 是管理员订阅的设备数：只认订阅上的覆盖，没有就不限（0）。
