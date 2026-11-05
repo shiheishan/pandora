@@ -84,6 +84,7 @@ type services struct {
 	giftcard   *giftcardsvc.Service
 	guard      *guardsvc.Service
 	node       *nodesvc.Service
+	access     *accesssvc.Service
 	content    *contentsvc.Service
 	appearance *appearancesvc.Service
 	support    *supportsvc.Service
@@ -443,6 +444,7 @@ func buildServices(r *runtime) (*services, error) {
 		giftcard:   giftcardSvc,
 		guard:      guardSvc,
 		node:       nodeSvc,
+		access:     accessSvc,
 		content:    contentSvc,
 		appearance: appearanceSvc,
 		support:    supportSvc,

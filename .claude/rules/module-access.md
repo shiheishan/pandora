@@ -13,7 +13,7 @@ paths:
 - 幂等键是（服务器，窗口起止），不是 report_id：节点重启后同一批窗口可能装进不同的 report_id。已登记过的窗口整个跳过。回 ack 的规则：入账成功或上报本身不合规（`ErrReportInvalid`）都回；临时失败不回，节点 2 分钟后按同一游标重发。
 - 校验（`IngestAccess`）：整份不合规直接拒（窗口时间不对、长于 2 小时、比 35 天更旧、比面板快 10 分钟以上、超过 64 个窗口或 20000 个桶）；单个桶不合规（用户号、来源、连接数、目标、网络取值不对）跳过并计数，能修的（失败数超过连接数、首末颠倒、文本超长）修正不丢。
 - 日汇总按窗口结束前一纳秒所在的 UTC 日归档，与节点端文件同口径；来源 IP 存完整地址（不并 /64），目标不合并。`node_uid` 是名单里的订阅整数号，换成账号走 subscription。
-- 表：`access_windows`（去重，保留 35 天，须不短于节点本地 30 天）、`access_daily`（保留 90 天）、`access_gaps`、`access_status`。保留期清理是切片 4，还没做。
+- 表：`access_windows`（去重，保留 35 天，须不短于节点本地 30 天）、`access_daily`（保留 90 天）、`access_gaps`（保留 90 天；迁移 00100 去掉了到窗口的外键，不再随窗口级联删除）、`access_status`。保留期清理是 `access/task` 的 `retention:access`（每天 03:52，`service/retention.go` 的 `PurgeRetention` 按表分批删，守卫 `retention_pg_test.go`）。
 - 守卫：`service/service_pg_test.go`（幂等、合并、归档日、无效桶、拒收、仅 stats），`node/service/session_access_test.go`（协商与 ack 规则）。
 - 读（切片 3）：access 只提供 `ListDaily`（按节点用户号、UTC 日期范围 ≤ 31 天、精确来源、目标包含匹配；缺口只带这个账号用过的服务器）。账号到节点用户号的对应、打码与审计在 identity：`GET /v1/users/:id/node-access`（`identity/service/node_access.go`），用户的全部订阅（含到期、停用）经 subscription 的 `NodeUIDsByUser`。来源 IP 只给打码串和「显示」令牌，明文走溯源总览同一套 `/v1/trace/reveal`（那里写 `security.source_ip_viewed`）；每次查询先写 `security.node_access_viewed`（只记账号、日期范围、返回条数、是否带筛选，不记 IP 与目标），审计写不进去就不给数据。注意：这是用户 11-04 确认的隐私默认值，与访问日志、画像读取不记审计（10-21）不同，不要照那个口径去掉。
 - 前端还没有「节点访问」页签（接口已有，页面后做）。

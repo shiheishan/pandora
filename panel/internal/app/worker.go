@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	accesstask "github.com/aegispanel/aegis/internal/module/access/task"
 	audittask "github.com/aegispanel/aegis/internal/module/audit/task"
 	commissiontask "github.com/aegispanel/aegis/internal/module/commission/task"
 	idemtask "github.com/aegispanel/aegis/internal/module/idempotency/task"
@@ -159,6 +160,7 @@ func modules(svc *services) []jobs.Module {
 		commissiontask.New(svc.commission),
 		subtask.New(svc.sub),
 		nodetask.New(svc.node),
+		accesstask.New(svc.access),
 		supporttask.New(svc.support),
 		plugintask.New(svc.plugin),
 		reporttask.New(svc.report),
