@@ -26,12 +26,16 @@ func TestSalesInsightFoldsPlansAndBucketsExpiry(t *testing.T) {
 		Plans: plans,
 	}
 
-	paid, unpaid, later := uuid.New(), uuid.New(), uuid.New()
+	paid, unpaid, later, orphan, owner := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	e.ports.expiring = []subsvc.ExpiringSubscription{
 		{ID: paid, PeriodEnd: testNow.Add(2 * 24 * time.Hour)},
 		{ID: unpaid, PeriodEnd: testNow.Add(5 * 24 * time.Hour)},
 		{ID: later, PeriodEnd: testNow.Add(20 * 24 * time.Hour)},
+		{ID: orphan, PeriodEnd: testNow.Add(25 * 24 * time.Hour)},
 	}
+	// unpaid 在面板里没有付费订单，但所有者在旧系统有一笔 50；orphan 两边都没有
+	e.ports.owners = map[uuid.UUID]uuid.UUID{unpaid: owner}
+	e.ports.legacyPaid = map[uuid.UUID]decimal.Decimal{owner: d("50")}
 	e.ports.lastPaid = map[uuid.UUID]decimal.Decimal{paid: d("30"), later: d("100")}
 
 	got, err := e.svc.SalesInsight(ctx, 30)
@@ -46,8 +50,8 @@ func TestSalesInsightFoldsPlansAndBucketsExpiry(t *testing.T) {
 	}
 	want := []ExpiringBucket{
 		{WithinDays: 3, Count: 1, Estimate: d("30"), NoHistory: 0},
-		{WithinDays: 7, Count: 2, Estimate: d("30"), NoHistory: 1},
-		{WithinDays: 30, Count: 3, Estimate: d("130"), NoHistory: 1},
+		{WithinDays: 7, Count: 2, Estimate: d("80"), NoHistory: 0},
+		{WithinDays: 30, Count: 4, Estimate: d("180"), NoHistory: 1},
 	}
 	for i, w := range want {
 		g := got.Expiring[i]

@@ -142,6 +142,8 @@ type Orders interface {
 	// SalesBreakdown 与 LastPaidAmounts 给销售看板：窗口内套餐销售的拆分、订阅最近一笔付费。
 	SalesBreakdown(ctx context.Context, from, to time.Time) (ordersvc.SalesBreakdown, error)
 	LastPaidAmounts(ctx context.Context, subIDs []uuid.UUID) (map[uuid.UUID]decimal.Decimal, error)
+	// LegacyLastPaidByUser 是迁入的旧订单里每个用户最近一笔新购或续费的总额：订阅在面板里没有付费订单时用它估续费额。
+	LegacyLastPaidByUser(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]decimal.Decimal, error)
 }
 
 // Payments 是 payment 的聚合读；*paymentsvc.Service 直接满足。

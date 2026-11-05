@@ -145,3 +145,15 @@ func (r *Repo) Invitees(ctx context.Context, referrerID uuid.UUID, limit int) ([
 	}
 	return rows, nil
 }
+
+// InsertImportedInvite 写一个迁入的邀请码；码已存在（citext 唯一）不算插入。
+func (r *Repo) InsertImportedInvite(ctx context.Context, ownerID uuid.UUID, code string, visits int64, channel string, createdAt time.Time) (bool, error) {
+	res := r.d.Conn(ctx).Exec(
+		"INSERT INTO invite_codes (code, owner_user_id, visit_count, channel, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+		code, ownerID, visits, channel, createdAt,
+	)
+	if res.Error != nil {
+		return false, mapErr(res.Error)
+	}
+	return res.RowsAffected > 0, nil
+}

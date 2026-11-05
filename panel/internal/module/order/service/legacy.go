@@ -1,0 +1,201 @@
+package service
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
+
+	"github.com/aegispanel/aegis/internal/module/order/model"
+	"github.com/aegispanel/aegis/internal/module/order/repo"
+)
+
+// 迁入的旧系统历史订单（V-79）：只读留档，不进账本与巡检；种类与状态是迁入时归一后的取值，见迁移 00098。
+var (
+	legacyKinds    = []string{"new", "renewal", "upgrade", "reset_traffic"}
+	legacyStatuses = []string{"completed", "cancelled", "offset"}
+)
+
+// LegacyOrderInput 是迁入工具给出的一条历史订单。
+type LegacyOrderInput struct {
+	Source           string
+	SourceOrderID    int64
+	TradeNo          string
+	UserID           uuid.UUID
+	Kind             string
+	Status           string
+	PlanName         string
+	Period           string
+	TotalAmount      decimal.Decimal
+	DiscountAmount   decimal.Decimal
+	HandlingAmount   decimal.Decimal
+	BalanceAmount    decimal.Decimal
+	PaymentName      string
+	CommissionAmount decimal.Decimal
+	ReferrerUserID   *uuid.UUID
+	CreatedAt        time.Time
+	PaidAt           *time.Time
+}
+
+// ImportLegacyOrders 批量写入历史订单，已存在的（同来源同订单 id 或订单号）跳过，返回新写入的条数。在 ctx 的事务里执行。
+func (s *Service) ImportLegacyOrders(ctx context.Context, in []LegacyOrderInput) (int64, error) {
+	rows := make([]model.LegacyOrder, len(in))
+	for i, o := range in {
+		rows[i] = model.LegacyOrder{
+			Source: o.Source, SourceOrderID: o.SourceOrderID, TradeNo: o.TradeNo, UserID: o.UserID,
+			Kind: o.Kind, Status: o.Status, PlanName: optStr(o.PlanName), Period: o.Period,
+			TotalAmount: o.TotalAmount, DiscountAmount: o.DiscountAmount, HandlingAmount: o.HandlingAmount,
+			BalanceAmount: o.BalanceAmount, PaymentName: optStr(o.PaymentName),
+			CommissionAmount: o.CommissionAmount, ReferrerUserID: o.ReferrerUserID,
+			CreatedAt: o.CreatedAt, PaidAt: o.PaidAt,
+		}
+	}
+	return s.repo.InsertLegacyOrders(ctx, rows)
+}
+
+// optStr 把空串变成 nil。
+func optStr(v string) *string {
+	if v == "" {
+		return nil
+	}
+	return &v
+}
+
+// LegacyOrderView 是一条历史订单的显示形状。
+type LegacyOrderView struct {
+	ID               uuid.UUID
+	TradeNo          string
+	Kind             string
+	Status           string
+	PlanName         *string
+	Period           string
+	TotalAmount      decimal.Decimal
+	DiscountAmount   decimal.Decimal
+	HandlingAmount   decimal.Decimal
+	BalanceAmount    decimal.Decimal
+	PaymentName      *string
+	CommissionAmount decimal.Decimal
+	CreatedAt        time.Time
+	PaidAt           *time.Time
+	// UserID 与 UserEmail 只有后台列表填
+	UserID    uuid.UUID
+	UserEmail string
+}
+
+// LegacyOrderList 是历史订单的一页。
+type LegacyOrderList struct {
+	Orders []LegacyOrderView
+	Total  int64
+}
+
+// LegacyFilter 是历史订单列表的筛选；Q 在后台按订单号或邮箱匹配。
+type LegacyFilter struct {
+	Statuses []string
+	Kinds    []string
+	Q        string
+	Limit    int
+	Offset   int
+}
+
+func legacyView(o model.LegacyOrder) LegacyOrderView {
+	return LegacyOrderView{
+		ID: o.ID, TradeNo: o.TradeNo, Kind: o.Kind, Status: o.Status, PlanName: o.PlanName, Period: o.Period,
+		TotalAmount: o.TotalAmount, DiscountAmount: o.DiscountAmount, HandlingAmount: o.HandlingAmount,
+		BalanceAmount: o.BalanceAmount, PaymentName: o.PaymentName, CommissionAmount: o.CommissionAmount,
+		CreatedAt: o.CreatedAt, PaidAt: o.PaidAt, UserID: o.UserID,
+	}
+}
+
+func legacyParams(f LegacyFilter) (repo.LegacyListParams, error) {
+	statuses, err := normalizeAmong(f.Statuses, legacyStatuses, ErrUnknownStatus)
+	if err != nil {
+		return repo.LegacyListParams{}, err
+	}
+	kinds, err := normalizeAmong(f.Kinds, legacyKinds, ErrUnknownKind)
+	if err != nil {
+		return repo.LegacyListParams{}, err
+	}
+	limit, offset := page(f.Limit, f.Offset)
+	return repo.LegacyListParams{Statuses: statuses, Kinds: kinds, Limit: limit, Offset: offset}, nil
+}
+
+// MyLegacyOrders 门户「迁移前的订单」：本人的历史订单分页，新的在前。
+func (s *Service) MyLegacyOrders(ctx context.Context, f LegacyFilter) (LegacyOrderList, error) {
+	userID, err := portalUser(ctx)
+	if err != nil {
+		return LegacyOrderList{}, err
+	}
+	p, err := legacyParams(f)
+	if err != nil {
+		return LegacyOrderList{}, err
+	}
+	p.UserID = &userID
+	return s.legacyPage(ctx, p, false)
+}
+
+// AdminLegacyOrders 后台历史订单列表：可按订单号或邮箱搜。
+func (s *Service) AdminLegacyOrders(ctx context.Context, f LegacyFilter) (LegacyOrderList, error) {
+	if _, err := adminPrincipal(ctx); err != nil {
+		return LegacyOrderList{}, err
+	}
+	p, err := legacyParams(f)
+	if err != nil {
+		return LegacyOrderList{}, err
+	}
+	q := strings.TrimSpace(f.Q)
+	if err := rejectNUL("q", q); err != nil {
+		return LegacyOrderList{}, err
+	}
+	if q != "" {
+		ids, err := s.users.IDsByEmail(ctx, q, adminEmailMatchMax)
+		if err != nil {
+			return LegacyOrderList{}, err
+		}
+		p.TradeNoLike = q
+		p.UserIDs = ids
+	}
+	return s.legacyPage(ctx, p, true)
+}
+
+func (s *Service) legacyPage(ctx context.Context, p repo.LegacyListParams, withUser bool) (LegacyOrderList, error) {
+	rows, total, err := s.repo.ListLegacyOrders(ctx, p)
+	if err != nil {
+		return LegacyOrderList{}, err
+	}
+	out := LegacyOrderList{Orders: make([]LegacyOrderView, 0, len(rows)), Total: total}
+	var emails map[uuid.UUID]string
+	if withUser && len(rows) > 0 {
+		ids := make([]uuid.UUID, len(rows))
+		for i, r := range rows {
+			ids[i] = r.UserID
+		}
+		if emails, err = s.users.Emails(ctx, ids); err != nil {
+			return LegacyOrderList{}, err
+		}
+	}
+	for _, r := range rows {
+		v := legacyView(r)
+		if withUser {
+			v.UserEmail = emails[r.UserID]
+		} else {
+			v.UserID = uuid.Nil
+		}
+		out.Orders = append(out.Orders, v)
+	}
+	return out, nil
+}
+
+// LegacyLastPaidByUser 取每个用户最近一笔历史新购或续费的总额，给仪表盘到期前瞻在没有面板订单时估续费额。
+func (s *Service) LegacyLastPaidByUser(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]decimal.Decimal, error) {
+	rows, err := s.repo.LegacyLastPaidByUser(ctx, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]decimal.Decimal, len(rows))
+	for _, r := range rows {
+		out[r.UserID] = r.Amount
+	}
+	return out, nil
+}

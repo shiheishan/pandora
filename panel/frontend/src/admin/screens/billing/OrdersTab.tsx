@@ -5,6 +5,7 @@ import { href, navigate, useHashLocation, type RouteQuery } from '../../../core/
 import { Button, Empty, FilterTabs, IconClose, Pager, QueryView, SearchField, Select, Table, Tag, Toolbar, type TableColumn } from '../../../ui'
 import { CopyButton, PageActions } from '../../kit'
 import { ORDERS_PAGE, useOrders, type OrderRow } from './api'
+import { LegacyOrdersList } from './LegacyOrdersList'
 import { ManualOrder } from './ManualOrder'
 import { OrderPage } from './OrderPage'
 import { PurchaseLimitsDialog } from './PurchaseLimitsDialog'
@@ -72,6 +73,7 @@ export function OrdersTab({ rest, now }: { rest: string[]; now: Date }) {
   }
   // 详情是整页（外框 DETAIL_ROUTES 登记了 billing:orders）；列表的查询串留在地址上，返回链接带回去
   const selected = rest[0] ?? null
+  if (location.query.get('src') === 'legacy') return <LegacyOrdersList back={{}} />
 
   if (selected) {
     return (
@@ -123,6 +125,7 @@ function OrdersList({
   return (
     <div className={css.page}>
       <PageActions>
+        <Button onClick={() => navigate(path(null), { query: { src: 'legacy' } })}>迁移前订单</Button>
         <Button onClick={() => setLimitsOpen(true)}>购买限制</Button>
         <Button
           variant="primary"

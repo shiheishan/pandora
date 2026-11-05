@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"sort"
 	"time"
 
 	"github.com/google/uuid"
@@ -66,13 +67,41 @@ func (s *Service) SalesBreakdown(ctx context.Context, from, to time.Time) (Sales
 	if err != nil {
 		return SalesBreakdown{}, err
 	}
-	out := SalesBreakdown{Kinds: make([]KindSales, len(kinds)), Plans: make([]PlanSales, len(plans))}
-	for i, k := range kinds {
-		out.Kinds[i] = KindSales{Kind: k.Kind, Amount: k.Amount, Orders: k.Orders}
+	legacyKindRows, err := s.repo.LegacySalesByKind(ctx, from, to)
+	if err != nil {
+		return SalesBreakdown{}, err
 	}
-	for i, p := range plans {
-		out.Plans[i] = PlanSales{PlanID: p.PlanID, Name: p.Name, Amount: p.Amount, Orders: p.Orders}
+	legacyPlanRows, err := s.repo.LegacySalesByPlan(ctx, from, to)
+	if err != nil {
+		return SalesBreakdown{}, err
 	}
+	out := SalesBreakdown{Kinds: make([]KindSales, 0, len(kinds)+len(legacyKindRows)), Plans: make([]PlanSales, 0, len(plans)+len(legacyPlanRows))}
+	kindIdx := map[string]int{}
+	for _, k := range append(kinds, legacyKindRows...) {
+		if i, ok := kindIdx[k.Kind]; ok {
+			out.Kinds[i].Amount = out.Kinds[i].Amount.Add(k.Amount)
+			out.Kinds[i].Orders += k.Orders
+			continue
+		}
+		kindIdx[k.Kind] = len(out.Kinds)
+		out.Kinds = append(out.Kinds, KindSales{Kind: k.Kind, Amount: k.Amount, Orders: k.Orders})
+	}
+	// 迁入的历史订单没有面板的套餐 id，按名字并进同名的面板套餐（迁入时套餐名保持一致），对不上的单列、PlanID 为零值
+	planIdx := map[string]int{}
+	for _, p := range plans {
+		planIdx[p.Name] = len(out.Plans)
+		out.Plans = append(out.Plans, PlanSales{PlanID: p.PlanID, Name: p.Name, Amount: p.Amount, Orders: p.Orders})
+	}
+	for _, p := range legacyPlanRows {
+		if i, ok := planIdx[p.Name]; ok {
+			out.Plans[i].Amount = out.Plans[i].Amount.Add(p.Amount)
+			out.Plans[i].Orders += p.Orders
+			continue
+		}
+		planIdx[p.Name] = len(out.Plans)
+		out.Plans = append(out.Plans, PlanSales{Name: p.Name, Amount: p.Amount, Orders: p.Orders})
+	}
+	sort.SliceStable(out.Plans, func(i, j int) bool { return out.Plans[i].Amount.GreaterThan(out.Plans[j].Amount) })
 	return out, nil
 }
 
