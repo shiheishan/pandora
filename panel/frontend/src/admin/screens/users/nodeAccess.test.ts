@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accessRange, accessSourceText, accessTarget, gapLines, gapReasonText } from './nodeAccess'
+import { accessRange, accessSourceText, activeText, accessTarget, gapLines, gapReasonText } from './nodeAccess'
 
 describe('节点访问页签的纯函数', () => {
   it('区间按 UTC 日算，含今天', () => {
@@ -33,5 +33,13 @@ describe('节点访问页签的纯函数', () => {
     expect(accessTarget({ dst: '203.0.113.9', port: 0, network: 'udp' })).toBe('203.0.113.9 · UDP')
     expect(accessSourceText({ src_masked: '203.0.113.*', geo: '', network_kind: '' })).toBe('203.0.113.*')
     expect(accessSourceText({ src_masked: '203.0.113.*', geo: '香港', network_kind: 'datacenter' })).toBe('203.0.113.*（香港 · 机房）')
+  })
+})
+
+describe('活跃时段', () => {
+  it('UTC 分钟区间按给定时区显示，单分钟不写区间，超过 3 段写总数，旧行为空串', () => {
+    expect(activeText('2026-11-05', [[185, 189], [1200, 1200]], 'UTC')).toBe('03:05–03:09、20:00')
+    expect(activeText('2026-11-05', [[0, 0], [60, 60], [120, 120], [180, 180]], 'UTC')).toBe('00:00、01:00、02:00 等 4 段')
+    expect(activeText('2026-11-05', [], 'UTC')).toBe('')
   })
 })

@@ -201,3 +201,29 @@ func TestIngestAccessStatsOnlyPG(t *testing.T) {
 		t.Fatalf("不该有窗口，得 %d", n)
 	}
 }
+
+// 活跃分钟：同键的桶合并成一行，只留有过连接的分钟（两个桶各占 2 分钟，共 4 分钟），重发同一窗口不改变它。
+func TestIngestAccessKeepsActiveMinutesPG(t *testing.T) {
+	e, ctx, server := newEnv(t)
+	end := e.now.Add(-10 * time.Minute)
+	w1 := window(end, bucket(7, "203.0.113.9", "example.com", 3, 0, end))
+	w2 := window(end.Add(5*time.Minute), bucket(7, "203.0.113.9", "example.com", 2, 0, end.Add(5*time.Minute)))
+	if _, err := e.svc.IngestAccess(ctx, server, Report{Windows: []Window{w1, w2}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.IngestAccess(ctx, server, Report{Windows: []Window{w1}}); err != nil {
+		t.Fatal(err)
+	}
+	var bits string
+	if err := e.row(ctx, `SELECT minutes::text FROM access_daily WHERE server_id = ?`, server).Scan(&bits); err != nil {
+		t.Fatal(err)
+	}
+	spans := SpansFromBits(bits)
+	n := 0
+	for _, s := range spans {
+		n += s.To - s.From + 1
+	}
+	if n != 4 || len(spans) != 2 {
+		t.Fatalf("应有 2 段共 4 分钟，得 %v", spans)
+	}
+}

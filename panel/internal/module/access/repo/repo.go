@@ -30,6 +30,8 @@ type DailyRow struct {
 	Fail    int64     `json:"fail"`
 	FirstAt time.Time `json:"first_at"`
 	LastAt  time.Time `json:"last_at"`
+	// Minutes 是当天活跃分钟的位图，360 个十六进制字符（180 字节，高位在前，第 0 位是 UTC 0 点那一分钟）
+	Minutes string `json:"minutes"`
 }
 
 // GapRow 是一条缺口说明。
@@ -70,15 +72,16 @@ func (r *Repo) UpsertDaily(ctx context.Context, serverID uuid.UUID, rows []Daily
 		return err
 	}
 	return r.d.Conn(ctx).Exec(`
-		INSERT INTO access_daily (server_id, node_uid, day, src, inbound, dst, port, network, conns, fail, first_at, last_at)
-		SELECT ?::uuid, c.node_uid, c.day::date, c.src::inet, c.inbound, c.dst, c.port, c.network, c.conns, c.fail, c.first_at, c.last_at
+		INSERT INTO access_daily (server_id, node_uid, day, src, inbound, dst, port, network, conns, fail, first_at, last_at, minutes)
+		SELECT ?::uuid, c.node_uid, c.day::date, c.src::inet, c.inbound, c.dst, c.port, c.network, c.conns, c.fail, c.first_at, c.last_at, ('x' || c.minutes)::bit(1440)
 		FROM jsonb_to_recordset(?::jsonb) AS c(node_uid bigint, day text, src text, inbound text, dst text, port int, network text,
-		                                       conns bigint, fail bigint, first_at timestamptz, last_at timestamptz)
+		                                       conns bigint, fail bigint, first_at timestamptz, last_at timestamptz, minutes text)
 		ON CONFLICT (server_id, node_uid, day, src, inbound, dst, port, network) DO UPDATE SET
 		  conns    = access_daily.conns + EXCLUDED.conns,
 		  fail     = access_daily.fail + EXCLUDED.fail,
 		  first_at = LEAST(access_daily.first_at, EXCLUDED.first_at),
-		  last_at  = GREATEST(access_daily.last_at, EXCLUDED.last_at)`,
+		  last_at  = GREATEST(access_daily.last_at, EXCLUDED.last_at),
+		  minutes  = access_daily.minutes | EXCLUDED.minutes`,
 		serverID, string(raw)).Error
 }
 

@@ -196,6 +196,8 @@ const nodeAccessItemSchema = z.object({
   fail: count,
   first_at: time,
   last_at: time,
+  /** 当天（UTC）有过这条连接的分钟区间 [起, 止]，UTC 0 点起算的序号 0..1439；上线前的旧行为空 */
+  active: z.array(z.tuple([z.number().int(), z.number().int()])),
 })
 const nodeAccessGapSchema = z.object({ server_id: z.string(), day: z.string(), reason: z.string(), windows: count, lost: count })
 export const nodeAccessSchema = z.object({

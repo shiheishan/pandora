@@ -40,7 +40,7 @@ func TestNodeAccessShapeAndQuery(t *testing.T) {
 	got := decodeMap(t, w.Body.Bytes())
 	assertKeys(t, got, "from", "gaps", "items", "to", "total")
 	it, _ := got["items"].([]any)[0].(map[string]any)
-	assertKeys(t, it, "conns", "day", "dst", "fail", "first_at", "geo", "inbound", "last_at", "network", "network_kind", "port", "reveal", "server_id", "src_masked")
+	assertKeys(t, it, "conns", "day", "dst", "fail", "first_at", "geo", "active", "inbound", "last_at", "network", "network_kind", "port", "reveal", "server_id", "src_masked")
 	if _, leaked := it["src"]; leaked {
 		t.Fatal("响应里不能有明文来源 IP")
 	}

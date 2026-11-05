@@ -13,6 +13,23 @@ export type AccessRange = (typeof ACCESS_RANGES)[number]['value']
 
 const DAY_MS = 86_400_000
 
+const hhmm = (ms: number, tz?: string): string =>
+  new Date(ms).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz })
+
+/**
+ * 把一行的活跃分钟区间显示成本地时间：「09:12–09:15、13:40」，最多列 3 段，其余写「等 N 段」。
+ * day 是 UTC 日期，区间是 UTC 分钟序号；旧行（没有分钟信息）返回空串，由调用方退回显示首末时间。
+ */
+export function activeText(day: string, active: ReadonlyArray<readonly [number, number]>, tz?: string): string {
+  const base = Date.parse(day + 'T00:00:00Z')
+  const seg = (s: readonly [number, number]) => {
+    const a = hhmm(base + s[0] * 60_000, tz)
+    return s[0] === s[1] ? a : a + '–' + hhmm(base + s[1] * 60_000, tz)
+  }
+  const shown = active.slice(0, 3).map(seg).join('、')
+  return active.length > 3 ? shown + ` 等 ${active.length} 段` : shown
+}
+
 function utcDay(t: number): string {
   return new Date(t).toISOString().slice(0, 10)
 }

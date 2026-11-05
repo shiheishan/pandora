@@ -123,6 +123,7 @@ func (s *Service) IngestAccess(ctx context.Context, serverID uuid.UUID, r Report
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
 		skipped = 0
 		merged := map[dailyKey]*repo.DailyRow{}
+		marks := map[dailyKey]*bitmap{}
 		for _, w := range r.Windows {
 			fresh, err := s.repo.InsertWindow(ctx, serverID, w.Start.UTC(), w.End.UTC(), received, len(w.Buckets))
 			if err != nil {
@@ -140,6 +141,10 @@ func (s *Service) IngestAccess(ctx context.Context, serverID uuid.UUID, r Report
 					continue
 				}
 				k := dailyKey{row.NodeUID, row.Day, row.Src, row.Inbound, row.Dst, row.Port, row.Network}
+				if marks[k] == nil {
+					marks[k] = &bitmap{}
+				}
+				marks[k].markBucket(row.Day, row.FirstAt, row.LastAt)
 				if have := merged[k]; have != nil {
 					have.Conns += row.Conns
 					have.Fail += row.Fail
@@ -158,7 +163,8 @@ func (s *Service) IngestAccess(ctx context.Context, serverID uuid.UUID, r Report
 			}
 		}
 		rows := make([]repo.DailyRow, 0, len(merged))
-		for _, row := range merged {
+		for k, row := range merged {
+			row.Minutes = marks[k].hex()
 			rows = append(rows, *row)
 		}
 		if err := s.repo.UpsertDaily(ctx, serverID, rows); err != nil {
