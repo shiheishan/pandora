@@ -46,6 +46,8 @@ const cluster: Cluster = {
   geo: '中国 广东 移动',
   network_kind: 'mobile',
   risk: 'high',
+  registered: 3,
+  shared_egress: false,
   key: 'ab12',
   accounts: 3,
   events: 21,
@@ -190,7 +192,7 @@ describe('access log', () => {
     expect(accessOutcomeLabel({ outcome: 'failure' })).toBe('失败')
     expect(accessOutcomeLabel({ outcome: 'rate_limited' })).toBe('被限流')
     expect(accessOutcomeLabel({ outcome: 'error' })).toBe('失败')
-    expect(accessOutcomeLabel({ outcome: 'revoked' })).toBe('revoked')
+    expect(accessOutcomeLabel({ outcome: 'revoked' })).toBe('旧链接仍被拉取')
     expect(accessOutcomeLabel({ outcome: 'weird' })).toBe('weird')
     expect(accessOutcomeLabel({})).toBe('—')
   })

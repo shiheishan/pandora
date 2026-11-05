@@ -54,17 +54,23 @@ func auditCategoryFilter(category string) (include, exclude []string, ok bool) {
 	return nil, nil, false
 }
 
-// clusterRisk 给同源 IP 聚类定风险等级（机房出口或账号数偏多判高）。
-func clusterRisk(accounts int, kind string) string {
+// clusterRisk 给同源 IP 聚类定风险等级。registered 是在这个 IP 上注册的账号数：达到共用出口界线（CDN、公司或移动网络出口）
+// 时不判人，一律 low、由 SharedEgress 标出；其余账号数多判高，机房出口至少判中（机房本身不等于批量注册，真正的批量注册靠账号数）。
+func clusterRisk(accounts int, kind string, registered int) string {
 	switch {
-	case accounts >= 5 || kind == "datacenter":
+	case isSharedEgress(registered):
+		return "low"
+	case accounts >= 5:
 		return "high"
-	case accounts >= 3:
+	case accounts >= 3 || kind == "datacenter":
 		return "mid"
 	default:
 		return "low"
 	}
 }
+
+// isSharedEgress 报告一个来源 IP 上的注册数是否达到共用出口的界线。
+func isSharedEgress(registered int) bool { return registered >= auditsvc.SharedEgressRegistrations }
 
 // accessTarget 只认登录失败，别的匿名事件（如 session.refresh_reuse）不挂到人身上。
 func accessTarget(a auditsvc.AccessEvent) *uuid.UUID {

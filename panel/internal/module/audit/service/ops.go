@@ -62,6 +62,7 @@ func (s *Service) UserActivity(ctx context.Context, userID uuid.UUID) (Activity,
 			Last:       row.LastAt,
 			Accounts:   row.Accounts,
 			AccountIDs: ids,
+			Registered: row.Registered,
 		})
 	}
 	return out, nil
@@ -112,7 +113,7 @@ func (s *Service) AccessEvents(ctx context.Context, q AccessQuery) ([]AccessEven
 // IPClusters 列出近窗内同源 IP 聚类。
 func (s *Service) IPClusters(ctx context.Context, includeReviewed bool) ([]Cluster, error) {
 	since := time.Now().Add(-ClusterWindow)
-	rows, err := s.repo.Clusters(ctx, since, includeReviewed, ClusterListLimit)
+	rows, err := s.repo.Clusters(ctx, since, includeReviewed, SharedEgressRegistrations, ClusterListLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -126,6 +127,7 @@ func (s *Service) IPClusters(ctx context.Context, includeReviewed bool) ([]Clust
 			First:      row.FirstSeen,
 			Last:       row.LastSeen,
 			AccountIDs: splitAccountIDs(row.AccountIDs),
+			Registered: row.Registered,
 		}
 		if row.Decision != nil && row.DecidedAt != nil {
 			c.Review = &ClusterReview{

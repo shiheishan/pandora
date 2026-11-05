@@ -390,18 +390,20 @@ type ipClustersResponse struct {
 
 // ipClusterResponse 是一个同源 IP 聚类。
 type ipClusterResponse struct {
-	IP          string                 `json:"ip"`
-	Geo         string                 `json:"geo"`
-	NetworkKind string                 `json:"network_kind"`
-	Risk        string                 `json:"risk"`
-	Key         string                 `json:"key"`
-	Accounts    int                    `json:"accounts"`
-	Events      int                    `json:"events"`
-	First       time.Time              `json:"first"`
-	Last        time.Time              `json:"last"`
-	Emails      []string               `json:"emails"`
-	Users       []clusterUserResponse  `json:"users"`
-	Review      *clusterReviewResponse `json:"review"`
+	IP           string                 `json:"ip"`
+	Geo          string                 `json:"geo"`
+	NetworkKind  string                 `json:"network_kind"`
+	Risk         string                 `json:"risk"`
+	Registered   int                    `json:"registered"`
+	SharedEgress bool                   `json:"shared_egress"`
+	Key          string                 `json:"key"`
+	Accounts     int                    `json:"accounts"`
+	Events       int                    `json:"events"`
+	First        time.Time              `json:"first"`
+	Last         time.Time              `json:"last"`
+	Emails       []string               `json:"emails"`
+	Users        []clusterUserResponse  `json:"users"`
+	Review       *clusterReviewResponse `json:"review"`
 }
 
 // clusterUserResponse 是聚类里的一个账号。
@@ -558,6 +560,7 @@ func clusterFrom(c service.IPCluster) ipClusterResponse {
 	}
 	return ipClusterResponse{
 		IP: c.IP, Geo: c.Geo, NetworkKind: c.NetworkKind, Risk: c.Risk, Key: c.Key,
+		Registered: c.Registered, SharedEgress: c.SharedEgress,
 		Accounts: c.Accounts, Events: c.Events, First: c.First, Last: c.Last,
 		Emails: emails, Users: users, Review: review,
 	}

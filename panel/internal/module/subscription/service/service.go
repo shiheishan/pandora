@@ -115,6 +115,8 @@ type Service struct {
 	prefix atomic.Pointer[string]
 	// failures 给未认证失败的拉取日志采样（fetchlog.go）。
 	failures *failureSampler
+	// revoked 给「旧链接仍被拉取」的拉取日志采样（fetchlog.go 的 recordRevoked）。
+	revoked *failureSampler
 	// extras 是拉取用的订阅附加设置与订阅域名分组的进程内快照（pull_extras.go），30 秒过期。
 	extras pullExtras
 	// covers 是伪装域名表的进程内快照（covers.go），30 秒过期。
@@ -142,6 +144,7 @@ func New(r *repo.Repo, txm *tx.Manager, audit *auditsvc.Service, settings SiteSe
 		sealer:   sealer,
 		now:      time.Now,
 		failures: newFailureSampler(failureSampleWindow, failureSamplesPerWindow),
+		revoked:  newFailureSampler(revokedSampleWindow, revokedSamplesPerWindow),
 	}
 }
 

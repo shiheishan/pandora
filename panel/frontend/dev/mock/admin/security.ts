@@ -868,7 +868,7 @@ function clusterJson(c: MockCluster) {
     .map((u) => ({ id: u.id, email: u.email, status: u.status, active_plan: activePlan(u) }))
     .sort((a, b) => a.email.localeCompare(b.email))
   const g = geoOf(c.ip)
-  return { ip: c.ip, geo: g.geo, network_kind: g.kind, risk: riskOf(c.members.length, g.kind), key: c.key, accounts: c.members.length, events: c.events, first: c.first, last: c.last, emails: users.map((u) => u.email), users, review: c.review }
+  return { ip: c.ip, geo: g.geo, network_kind: g.kind, risk: riskOf(c.members.length, g.kind), registered: c.members.length >= 3 ? c.members.length : 0, shared_egress: false, key: c.key, accounts: c.members.length, events: c.events, first: c.first, last: c.last, emails: users.map((u) => u.email), users, review: c.review }
 }
 
 /** ParseClusterKey：不是非空 hex 即 404；视图里没有也是 404 */

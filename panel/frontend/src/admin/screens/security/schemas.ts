@@ -86,6 +86,9 @@ const clusterSchema = z.object({
   geo: z.string(),
   network_kind: z.string(),
   risk: z.enum(RISKS),
+  /** 在这个来源 IP 上注册的账号数；shared_egress 为真是共用出口（CDN、公司、移动网络），不判人 */
+  registered: z.number().int(),
+  shared_egress: z.boolean(),
   /** source_ip_hash 的 hex，处置接口用它定位 */
   key: z.string(),
   accounts: z.number().int(),

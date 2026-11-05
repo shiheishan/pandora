@@ -48,6 +48,9 @@ const (
 	pullExpired
 )
 
+// credRevoked 是凭据状态「已吊销」（subscription_credentials.status）。
+const credRevoked = "revoked"
+
 // verdictOf 判定按哈希取回的凭据与订阅能不能拉：
 //   - 凭据 active，或已吊销但还在宽限期内（grace_until 晚于 now），才算有效；否则 denied；
 //   - 凭据有效时按订阅的状态口径：生效 → live；可救回（过期、续费窗口没关）→ expired；已停用 → denied。
@@ -207,7 +210,12 @@ func (s *Service) authenticate(ctx context.Context, d *Delivery, prefix, rawToke
 		verdict = verdictOf(row.CredentialStatus, row.GraceUntil, StateAt(row.Status, row.PeriodEnd, row.RenewalClosedAt, now), now)
 	}
 	if verdict == pullDenied {
-		s.recordUnauthenticated(ctx, d, family)
+		if found && row.CredentialStatus == credRevoked {
+			// 重置过的旧链接过了宽限期仍在被拉：归到凭据上，查是谁的旧链接、从哪来；对外与不存在的链接一样
+			s.recordRevoked(ctx, d, row, family)
+		} else {
+			s.recordUnauthenticated(ctx, d, family)
+		}
 		return pullAuth{}, ErrPullDenied
 	}
 	// 主人账号停用、封禁：按「不在服务」处理（与节点名单不收他的订阅同一口径），过期提示也不给；

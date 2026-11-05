@@ -154,6 +154,11 @@ function ClusterCard({ cluster: c, onMark, onDisable }: { cluster: Cluster; onMa
         <span className={css.geo}>{clusterPlace(c)}</span>
         <Tag tone={RISK_TONE[c.risk]} title={TERM_HINT.clusterRisk}>{RISK_LABEL[c.risk]}</Tag>
         <span className={css.accCount}>{c.accounts} 个账号</span>
+        {c.shared_egress ? (
+          <Tag tone="neutral" title={TERM_HINT.sharedEgress}>共用出口 · 注册 {c.registered} 个</Tag>
+        ) : (
+          c.registered >= 3 && <Tag tone="warn" title={TERM_HINT.batchRegistration}>同 IP 注册 {c.registered} 个</Tag>
+        )}
         <span className={css.sp} />
         {canMark && (
           <Button size="sm" onClick={onMark}>
