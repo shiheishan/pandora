@@ -4,9 +4,12 @@ package handler
 // 以及和订阅拉取的根路由 /:prefix/:token 挂在同一个引擎上不冲突。
 
 import (
+	"compress/gzip"
 	"crypto/sha256"
 	"fmt"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,5 +109,39 @@ func TestPdndRoutesCoexistWithSubscription(t *testing.T) {
 	w := doPool(newPdndEngine(t, "https://panel.example.com"), http.MethodGet, "/abc/def", "")
 	if w.Code != http.StatusOK || w.Body.String() != "sub" {
 		t.Fatalf("状态码 %d body %q", w.Code, w.Body)
+	}
+}
+
+// 带 Accept-Encoding: gzip 的节点端拿到压缩表示（Content-Encoding: gzip、独立 ETag），解压后与原文一致；
+// 不带的（curl 一键安装）照旧收原文。
+func TestPdndBinaryGzip(t *testing.T) {
+	e := newPdndEngine(t, "")
+	get := func(ae string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/pdnd/bin/"+service.PdndArtifactAMD64, nil)
+		if ae != "" {
+			req.Header.Set("Accept-Encoding", ae)
+		}
+		w := httptest.NewRecorder()
+		e.ServeHTTP(w, req)
+		return w
+	}
+	plain := get("")
+	if plain.Header().Get("Content-Encoding") != "" || plain.Body.String() != pdndTestBinary {
+		t.Fatalf("无 Accept-Encoding 应收原文：%q %q", plain.Header().Get("Content-Encoding"), plain.Body.String())
+	}
+	if get("gzip;q=0").Header().Get("Content-Encoding") != "" {
+		t.Fatal("q=0 不应压缩")
+	}
+	z := get("br, gzip")
+	if z.Header().Get("Content-Encoding") != "gzip" || z.Header().Get("ETag") == plain.Header().Get("ETag") {
+		t.Fatalf("应收 gzip 表示且 ETag 独立：%v", z.Header())
+	}
+	r, err := gzip.NewReader(z.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := io.ReadAll(r)
+	if string(got) != pdndTestBinary {
+		t.Fatalf("解压后不一致：%q", got)
 	}
 }

@@ -4,7 +4,9 @@
 package handler
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -43,6 +45,20 @@ func (h *Handler) pdndBinary(c *gin.Context) {
 	c.Header("Cache-Control", "no-cache")
 	c.Header("ETag", `"`+a.SHA256+`"`)
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%s", name))
+	c.Header("Vary", "Accept-Encoding")
+	if acceptsGzip(c.GetHeader("Accept-Encoding")) {
+		if z, err := gzipArtifact(a.SHA256, a.File); err == nil {
+			// 压缩表示用另一个 ETag，缓存里原文与压缩版互不串
+			c.Header("ETag", `"`+a.SHA256+`-gzip"`)
+			c.Header("Content-Encoding", "gzip")
+			http.ServeContent(c.Writer, c.Request, name, a.ModTime, bytes.NewReader(z))
+			return
+		}
+		if _, err := a.File.Seek(0, io.SeekStart); err != nil {
+			httpx.Fail(c, err)
+			return
+		}
+	}
 	http.ServeContent(c.Writer, c.Request, name, a.ModTime, a.File)
 }
 
