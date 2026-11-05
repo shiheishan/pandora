@@ -447,7 +447,7 @@ describe('mock api · admin billing', () => {
     expect(epay).toMatchObject({ enabled: true, accepting_new: false })
   })
 
-  it('creates and edits an epay provider; secrets are write-only', async () => {
+  it('creates and edits an epay provider; secrets are echoed to the admin', async () => {
     const settings = { display_name: '易支付 · 新', base_url: 'https://pay3.example.com', submit_path: '', api_path: '', methods: ['wxpay', 'alipay'], default_method: '', allow_private_host: false }
     expect(await json(await post(admin, 'payment-providers', { code: 'offline', adapter: 'paypal', ...settings, methods: ['paypal'], merchant_id: '', key: '' }, 'prov-0'))).toMatchObject({
       error: { code: 'validation_failed', fields: { code: expect.any(String), adapter: expect.any(String), merchant_id: '必填', key: '必填' } },
@@ -463,10 +463,8 @@ describe('mock api · admin billing', () => {
 
     const listed = await get(admin, 'payment-providers')
     const raw = await listed.text()
-    expect(raw).not.toContain('secret-2001')
-    expect(raw).not.toContain('"merchant_id"')
     const epay3 = providersSchema.parse(JSON.parse(raw)).providers.find((p) => p.code === 'epay3')!
-    expect(epay3).toMatchObject({ enabled: true, accepting_new: false, has_credentials: true, methods: ['wxpay', 'alipay'], default_method: 'wxpay', submit_path: '/submit.php' })
+    expect(epay3).toMatchObject({ enabled: true, accepting_new: false, has_credentials: true, methods: ['wxpay', 'alipay'], default_method: 'wxpay', submit_path: '/submit.php', merchant_id: '2001', key: 'secret-2001' })
 
     // 编辑：不收 code / adapter；凭据留空 = 不改
     expect((await put(admin, 'payment-providers/epay3', { code: 'other', ...settings, merchant_id: '', key: '' }, 'prov-3')).status).toBe(400)

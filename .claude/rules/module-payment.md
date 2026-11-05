@@ -43,7 +43,7 @@ paths:
   - `archived_plan`（迁移 00058，用户 2026-10-16 定）：订单行套餐已归档。线上收款走 `afterSettleArchived`（`service/archived.go`）：调 `Settler.CloseArchivedOrder`，在 order 释放券之后、释放余额冻结之前回调里记挂账，紧接着 `applyLateCase`（与后台 `ApplyLatePayment` 共用：`late_payment_applied` 分录、案转 `applied`、`resolution_reason` 固定为 `archivedApplyReason`、审计 `late_payment.applied`；转入时用 `systemActorCtx` 清掉登录主体与请求元数据，审计与账本 actor 固定为系统）。不记订单收入；surcharge 照记手续费收入、不退，挂账与转入余额都只有 实收 − surcharge（用户 2026-10-16 定「手续费不退」，用例 `TestWebhookArchivedPlanFeeAndSurcharge` 钉住两笔分录）。不新增账本种类，不发站内信（挂账本来就不发）。线下收款（`RecordOffline`）回 `ErrArchivedPlanOffline`（409「套餐已归档，不能开通」），不挂账。同一笔收款重放按 (渠道, 流水号) 去重，不会二次入余额；订单关掉后别的收款再到按 `released_order` 挂账等后台处理。
   - 订单结清后自动作废该订单名下其他在途意图（`CloseOrderIntents`）。
 - 安全与查单约定：
-  - 渠道凭据经 AAD 加密封存（`sealer.Seal` / `Open`），数据库不存明文密钥。
+  - 渠道凭据经 AAD 加密封存（`sealer.Seal` / `Open`），数据库不存明文密钥。后台渠道列表（`GET /v1/payment-providers`）把解封后的商户号、密钥、Webhook 密钥明文回显给管理员（2026-11-05 用户定，照 Xboard；无二次认证与审计护栏，解不开时留空不让列表失败）；日志与审计快照里仍不放明文。
   - 外部 HTTP 客户端统一用 `safehttp.Client(allowPrivate)`（包级两个共用客户端，适配器重建时复用连接）：不走环境代理、不跟随跳转、在拨号层执行 `safehttp.CheckDialAddr`，按解析后的真实 IP 拦截内网、环回与元数据地址（防 SSRF 与 DNS 重绑定），响应用 `safehttp.ReadBody` 限 256 KiB；单请求超时 `safehttp.Timeout` 6 秒（易支付与巡检查单也受它约束）；生产环境严禁开启 `AllowPrivateHost`。
   - 主动查单（`Query`）禁止在外部事务内或持有订单锁时调用，避免与回调入账加锁顺序交叉死锁。后台查单必须落审计记录。
 - 给 order 的读接口（`service/history.go`）：`OrderHistory` 是一张单的支付尝试与收款（意图带用户选的 `Method`，收款的 `Method` 渠道没回时取意图的）；`OrderSummaries` 一批订单一条 SQL（`repo.OrderSummaries`），给 HasIntent、渠道（有收款取最近一笔收款的，否则最近一次意图的）与 `Method`（只取最近一笔收款的方式，线下收款是 `offline`，没有收款为 nil）。后台订单列表的「渠道」列靠它，不许改成逐单查。

@@ -389,6 +389,9 @@ describe('late payments, providers and adjustments', () => {
     fee_fixed: 0,
     fee_percent: '0.00',
     has_webhook_secret: false,
+    merchant_id: '1001',
+    key: 'k-1001',
+    webhook_secret: '',
     notify_url: 'https://pay.example.test/v1/webhooks/payments/epay',
     today: 0,
     success_rate_24h: null,
@@ -457,7 +460,7 @@ describe('late payments, providers and adjustments', () => {
     expect(providerKind(provider({ adapter: 'epay' }))).toBe('易支付')
   })
 
-  it('prefills the provider form without secrets and falls back to default_method', () => {
+  it('prefills the provider form with the stored credentials and falls back to default_method', () => {
     expect(effectiveMethods(provider({ methods: [], default_method: 'alipay' }))).toEqual(['alipay'])
     expect(effectiveMethods(provider({ methods: [], default_method: '' }))).toEqual([])
     expect(isEditableProvider(provider({}))).toBe(true)
@@ -466,7 +469,7 @@ describe('late payments, providers and adjustments', () => {
     expect(emptyProviderForm()).toMatchObject({ adapter: 'epay', fee_fixed: '0', fee_percent: '0', webhook_secret: '' })
     expect(emptyProviderForm('btcpay')).toMatchObject({ display_name: 'BTCPay', methods: [], webhook_secret: '' })
     const legacy = providerFormFrom(provider({ methods: [], default_method: 'wxpay', submit_path: '', base_url: 'https://pay.example.com' }))
-    expect(legacy).toMatchObject({ methods: ['wxpay'], default_method: 'wxpay', submit_path: '/submit.php', merchant_id: '', key: '' })
+    expect(legacy).toMatchObject({ methods: ['wxpay'], default_method: 'wxpay', submit_path: '/submit.php', merchant_id: '1001', key: 'k-1001' })
   })
 
   it('edits the minimum payment in yuan and sends it in cents (min_amount)', () => {
@@ -525,8 +528,8 @@ describe('late payments, providers and adjustments', () => {
     expect(providerBody(btcpay, 'create')).not.toHaveProperty('submit_path')
     expect(providerProblems(btcpay, 'create')).toEqual({})
     expect(providerProblems({ ...btcpay, webhook_secret: '' }, 'create').webhook_secret).toBe('必填')
-    expect(providerProblems({ ...btcpay, key: '', webhook_secret: '' }, 'edit', true, true).webhook_secret).toBeUndefined()
-    expect(providerProblems({ ...btcpay, webhook_secret: '' }, 'edit', true, false).webhook_secret).toBeDefined()
+    expect(providerProblems({ ...btcpay, webhook_secret: '' }, 'edit').webhook_secret).toBe('必填')
+    expect(providerProblems(btcpay, 'edit')).toEqual({})
     expect(credentialLabels('btcpay')).toEqual({ merchant: 'Store ID', key: 'API Key' })
     expect(credentialLabels('coinpayments')).toEqual({ merchant: 'Client ID', key: 'Client Secret' })
     expect(credentialLabels('epay').merchant).toBe('商户号（pid）')
@@ -542,8 +545,8 @@ describe('late payments, providers and adjustments', () => {
     expect(providerProblems({ ...cb, webhook_secret: '' }, 'create').webhook_secret).toBe('必填')
     expect(providerProblems({ ...cb, merchant_id: '' }, 'create').merchant_id).toBeUndefined()
     expect(providerProblems({ ...cb, base_url: 'http://x.example.com' }, 'create').base_url).toBeDefined()
-    expect(providerProblems({ ...cb, key: '', webhook_secret: '' }, 'edit', true, true)).toEqual({})
-    expect(providerProblems({ ...cb, webhook_secret: '' }, 'edit', true, false).webhook_secret).toBeDefined()
+    expect(providerProblems(cb, 'edit')).toEqual({})
+    expect(providerProblems({ ...cb, key: '', webhook_secret: '' }, 'edit')).toMatchObject({ key: '必填', webhook_secret: '必填' })
     expect(providerBody(cb, 'create')).toMatchObject({ code: 'cb1', adapter: 'coinbase', key: 'k', webhook_secret: 's', base_url: '' })
     expect(adapterLabel('coinbase')).toBe('Coinbase Commerce')
   })
@@ -582,8 +585,9 @@ describe('late payments, providers and adjustments', () => {
     expect(providerProblems({ ...good, submit_path: '//evil.example.com/x' }, 'create').submit_path).toBeDefined()
     expect(providerProblems({ ...good, methods: [] }, 'create').methods).toBe('至少选一种支付方式')
     expect(providerProblems({ ...good, merchant_id: '', key: '' }, 'create')).toMatchObject({ merchant_id: '必填', key: '必填' })
-    expect(providerProblems({ ...good, merchant_id: '', key: '' }, 'edit', true)).toEqual({})
-    expect(Object.keys(providerProblems({ ...good, merchant_id: '', key: '' }, 'edit', false))).toEqual(['merchant_id', 'key'])
+    // 编辑弹窗把现值填好，清空不能保存
+    expect(Object.keys(providerProblems({ ...good, merchant_id: '', key: '' }, 'edit'))).toEqual(['merchant_id', 'key'])
+    expect(providerProblems(good, 'edit')).toEqual({})
 
     expect(providerBody(good, 'create')).toMatchObject({ code: 'epay2', adapter: 'epay', merchant_id: '1001' })
     const edit = providerBody({ ...good, merchant_id: ' ', key: '' }, 'edit')

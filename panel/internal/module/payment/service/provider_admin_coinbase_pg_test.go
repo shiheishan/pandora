@@ -31,6 +31,10 @@ func TestCreateCoinbaseProviderWithoutMerchantID(t *testing.T) {
 	if v.Adapter != AdapterCoinbase || !v.HasCredentials || !v.HasWebhookSecret || v.BaseURL != "https://api.commerce.coinbase.com" {
 		t.Fatalf("view %+v", v)
 	}
+	// 后台列表把凭据明文回显（用户 2026-11-05 定，编辑弹窗打开就填好）
+	if v.Key != "fake-api-key" || v.WebhookSecret != "fake-hook-secret" || v.MerchantID != "" {
+		t.Fatalf("列表应回显凭据: %+v", v)
+	}
 	if v.AcceptingNew || len(v.Methods) != 0 {
 		t.Fatalf("新建应暂停收新单且没有支付方式: %+v", v)
 	}
@@ -98,5 +102,43 @@ func TestUpdateCoinbaseProvider(t *testing.T) {
 	}
 	if rec.Creds.Key != "k2" || rec.Creds.WebhookSecret != "s1" {
 		t.Fatalf("只换 API Key，Webhook 密钥应保留")
+	}
+}
+
+// 易支付编辑：列表回显商户号与密钥，原样提交不算改了凭据；清空必填项不能保存。
+func TestEpayCredentialsEchoedAndRequired(t *testing.T) {
+	e, ctx := newEnv(t)
+	code := "ep-" + uuid.New().String()[:8]
+	settings := ProviderSettings{
+		DisplayName: "易支付", BaseURL: "https://pay.example.com", SubmitPath: "/submit.php", APIPath: "/api.php",
+		Methods: []string{"alipay", "wxpay"}, DefaultMethod: "alipay", MerchantID: "1001", Key: "secret-key-1",
+	}
+	if _, err := e.svc.CreateProvider(ctx, CreateProviderInput{Code: code, Adapter: AdapterEpay, ProviderSettings: settings}); err != nil {
+		t.Fatal(err)
+	}
+	views, err := e.svc.ListProviders(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := findProvider(t, views, code)
+	if v.MerchantID != "1001" || v.Key != "secret-key-1" {
+		t.Fatalf("列表应回显商户号与密钥: %+v", v)
+	}
+	// 弹窗把回显的值原样交回：没有凭据变化
+	res, err := e.svc.UpdateProvider(ctx, code, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.CredentialsChanged {
+		t.Fatalf("原样提交不应算改了凭据")
+	}
+	// 换了密钥才算改了，且回显的是新值
+	settings.Key = "secret-key-2"
+	if res, err = e.svc.UpdateProvider(ctx, code, settings); err != nil || !res.CredentialsChanged {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	views, _ = e.svc.ListProviders(ctx)
+	if got := findProvider(t, views, code); got.Key != "secret-key-2" {
+		t.Fatalf("回显的不是新密钥: %+v", got)
 	}
 }
