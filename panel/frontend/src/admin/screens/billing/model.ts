@@ -42,6 +42,7 @@ export const ORDER_KIND_FILTERS = [
   ['stack', '叠加'],
   ['topup', '余额充值'],
   ['traffic_reset', '流量重置'],
+  ['node', '节点购买'],
 ] as const
 export type OrderKindFilter = (typeof ORDER_KIND_FILTERS)[number][0]
 
@@ -234,9 +235,11 @@ export function markPaidConfirm(o: Pick<OrderDetail, 'order_no' | 'payable_amoun
   const tail =
     o.kind === 'topup'
       ? '余额立即入账。'
-      : o.kind === 'traffic_reset'
-        ? '这一份的本期流量将立即清零。'
-        : '订阅将立即开通。'
+      : o.kind === 'node'
+        ? '节点将立即授权给买家。'
+        : o.kind === 'traffic_reset'
+          ? '这一份的本期流量将立即清零。'
+          : '订阅将立即开通。'
   return `${o.order_no} · ${formatMoney(o.payable_amount)}，凭证 ${reference.trim()}。${tail}同一张凭证不能用于别的订单。`
 }
 
@@ -244,6 +247,7 @@ export function markPaidConfirm(o: Pick<OrderDetail, 'order_no' | 'payable_amoun
 export function markPaidToast(kind: OrderDetail['kind']): string {
   if (kind === 'topup') return '已标记为已支付，余额已入账'
   if (kind === 'traffic_reset') return '已标记为已支付，本期流量已清零'
+  if (kind === 'node') return '已标记为已支付，节点已授权'
   return '已标记为已支付，订阅已开通'
 }
 

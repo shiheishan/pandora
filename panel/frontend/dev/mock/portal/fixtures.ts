@@ -94,12 +94,13 @@ export type OrderEffect =
   | { type: 'stack'; subId: string; priceId: string }
   | { type: 'reset'; subId: string }
   | { type: 'topup'; amount: number }
+  | { type: 'node' }
   | { type: 'none' }
 
 export interface OrderFixture {
   id: string
   order_no: string
-  kind: 'new' | 'renewal' | 'topup' | 'stack' | 'upgrade' | 'traffic_reset'
+  kind: 'new' | 'renewal' | 'topup' | 'stack' | 'upgrade' | 'traffic_reset' | 'node'
   status: string
   plan_name?: string
   item_name?: string
