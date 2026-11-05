@@ -59,6 +59,7 @@ const server = (over: Partial<Record<string, unknown>> = {}): Server =>
     row_version: 4,
     region: '香港',
     hostname: null,
+    ddns_host: null,
     public_ipv4: '192.0.2.8',
     public_ipv6: null,
     private_ipv4: null,

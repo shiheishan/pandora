@@ -139,7 +139,7 @@ func (s *Service) loadExemptions(ctx context.Context, now time.Time, withLearned
 			set.manual = append(set.manual, ex)
 		}
 	}
-	addrs, err := s.repo.ServerPublicAddrs(ctx)
+	addrs, err := s.infraAddrs(ctx)
 	if err != nil {
 		return set, err
 	}
@@ -178,7 +178,7 @@ func (s *Service) ExemptionOverview(ctx context.Context) (ExemptionOverview, err
 			out.Manual = append(out.Manual, ex)
 		}
 	}
-	addrs, err := s.repo.ServerPublicAddrs(ctx)
+	addrs, err := s.infraAddrs(ctx)
 	if err != nil {
 		return out, err
 	}

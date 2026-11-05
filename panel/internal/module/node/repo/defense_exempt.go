@@ -112,18 +112,20 @@ func (r *Repo) DeleteExemption(ctx context.Context, id uuid.UUID) (ExemptionRow,
 	return out[0], true, nil
 }
 
-// ServerPublicAddrs 列出所有服务器的公网地址（IPv4 与 IPv6 文本），自家基础设施豁免由它推导。
-func (r *Repo) ServerPublicAddrs(ctx context.Context) ([]string, error) {
-	var out []struct {
-		Addr string `gorm:"column:addr"`
-	}
+// ServerAddrRow 是一台服务器记的公网地址与 DDNS 域名（都可能为空串）。
+type ServerAddrRow struct {
+	IPv4     string `gorm:"column:ipv4"`
+	IPv6     string `gorm:"column:ipv6"`
+	DDNSHost string `gorm:"column:ddns_host"`
+}
+
+// ServerPublicAddrs 列出未删除、未退役服务器记的公网地址与 DDNS 域名，自家基础设施豁免由它推导（域名的解析在 service 层）。
+func (r *Repo) ServerPublicAddrs(ctx context.Context) ([]ServerAddrRow, error) {
+	var out []ServerAddrRow
 	err := r.d.Conn(ctx).Raw(`
-		SELECT host(public_ipv4) AS addr FROM servers WHERE public_ipv4 IS NOT NULL
-		UNION
-		SELECT host(public_ipv6) AS addr FROM servers WHERE public_ipv6 IS NOT NULL`).Scan(&out).Error
-	addrs := make([]string, 0, len(out))
-	for _, o := range out {
-		addrs = append(addrs, o.Addr)
-	}
-	return addrs, err
+		SELECT COALESCE(host(public_ipv4), '') AS ipv4, COALESCE(host(public_ipv6), '') AS ipv6, COALESCE(ddns_host, '') AS ddns_host
+		  FROM servers
+		 WHERE (public_ipv4 IS NOT NULL OR public_ipv6 IS NOT NULL OR ddns_host IS NOT NULL)
+		   AND deleted_at IS NULL AND retired_at IS NULL`).Scan(&out).Error
+	return out, err
 }

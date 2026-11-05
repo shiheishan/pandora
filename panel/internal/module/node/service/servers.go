@@ -168,6 +168,7 @@ func (s *Service) CreateServer(ctx context.Context, in ServerInput) (Server, err
 		Name:          in.Name,
 		Region:        serverOptText(in.Region),
 		Hostname:      serverOptText(in.Hostname),
+		DDNSHost:      serverOptText(in.DDNSHost),
 		PublicIPv4:    serverOptText(in.PublicIPv4),
 		PublicIPv6:    serverOptText(in.PublicIPv6),
 		PrivateIPv4:   serverOptText(in.PrivateIPv4),
@@ -234,6 +235,7 @@ func (s *Service) PatchServer(ctx context.Context, id uuid.UUID, in ServerPatch)
 		}{
 			{in.Region, &m.Region},
 			{in.Hostname, &m.Hostname},
+			{in.DDNSHost, &m.DDNSHost},
 			{in.PublicIPv4, &m.PublicIPv4},
 			{in.PublicIPv6, &m.PublicIPv6},
 			{in.PrivateIPv4, &m.PrivateIPv4},

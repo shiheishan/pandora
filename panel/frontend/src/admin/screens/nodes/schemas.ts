@@ -194,6 +194,8 @@ export const serverSchema = z.object({
   row_version: z.number(),
   region: z.string().nullable(),
   hostname: z.string().nullable(),
+  /** 动态地址（家宽）机器的 DDNS 域名，后台录入；自家基础设施的 IP 按它现解析 */
+  ddns_host: z.string().nullable(),
   public_ipv4: z.string().nullable(),
   public_ipv6: z.string().nullable(),
   private_ipv4: z.string().nullable(),
