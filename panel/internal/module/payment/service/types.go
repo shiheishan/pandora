@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/aegispanel/aegis/internal/module/payment/provider"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
@@ -266,6 +267,8 @@ type IntentResult struct {
 	ExpiresAt   *time.Time
 	// Reused 为 true 表示复用了同渠道、同方式的在途意图。
 	Reused bool
+	// Display 非空表示付款信息要在页内显示（链上 USDT）；取不到时为空，用户端退回收银台地址。
+	Display *provider.Display
 }
 
 // RecordResult 是一笔收款（回调、查单补记、线下收款）的入账结果。

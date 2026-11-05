@@ -417,6 +417,18 @@ type payResponse struct {
 	Amount      int64             `json:"amount"`    // 这次要付的总额（含手续费），分
 	Surcharge   int64             `json:"surcharge"` // amount 里包含的支付手续费，分
 	Reused      bool              `json:"reused"`
+	// Display 只在链上 USDT 一类要在页内显示付款信息的渠道上有（收款地址、数量、链、到期）
+	Display *payDisplay `json:"display,omitempty"`
+}
+
+// payDisplay 是页内显示的链上付款信息；amount 是币的数量，字符串原样，别当浮点处理。
+type payDisplay struct {
+	Address   string     `json:"address"`
+	Amount    string     `json:"amount"`
+	Token     string     `json:"token"`
+	Network   string     `json:"network"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	Expired   bool       `json:"expired"`
 }
 
 func payFrom(r paymentsvc.IntentResult) (payResponse, error) {
@@ -433,6 +445,14 @@ func payFrom(r paymentsvc.IntentResult) (payResponse, error) {
 		Amount:      cc.of(r.Amount),
 		Surcharge:   cc.of(r.Surcharge),
 		Reused:      r.Reused,
+	}
+	if d := r.Display; d != nil {
+		pd := payDisplay{Address: d.Address, Amount: d.Amount, Token: d.Token, Network: d.Network, Expired: d.Expired}
+		if !d.ExpiresAt.IsZero() {
+			exp := d.ExpiresAt
+			pd.ExpiresAt = &exp
+		}
+		out.Display = &pd
 	}
 	return out, cc.err
 }

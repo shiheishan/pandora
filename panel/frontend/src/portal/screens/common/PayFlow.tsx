@@ -14,6 +14,7 @@ import { queryFailure, queryOutcome, useQueryOrderPayment, type QueryOutcome } f
 import css from './PayFlow.module.css'
 import { archivedRefundText, isPlanArchivedRefund, orderTitle, PAID_STATUSES, rebuyQuery, useCancelOrder, useOrder, type OrderDetail } from './orders'
 import { afterOrderCheck, payFailureAction, PAY_IN_PROGRESS_MAX_RETRIES } from './payRetry'
+import { OnChainPay } from './OnChainPay'
 import { formatDate } from './traffic'
 
 export type PayState =
@@ -55,6 +56,10 @@ const intentSchema = z.object({
   amount: z.number().int(),
   surcharge: z.number().int().nonnegative().default(0),
   reused: z.boolean(),
+  /** 链上 USDT 一类要在页内显示付款信息的渠道才有（后端 order/handler payDisplay） */
+  display: z
+    .object({ address: z.string(), amount: z.string(), token: z.string(), network: z.string(), expires_at: z.string().nullish(), expired: z.boolean() })
+    .nullish(),
 })
 
 /** 回跳后要刷新的读数：余额、套餐、订单全在 portal 前缀下 */
@@ -483,12 +488,14 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
   }, [paid]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const redirect = pay.data?.http_method === 'GET' ? pay.data.redirect_url : null
+  // 页内显示付款信息（链上 USDT）时不开收银台窗口：地址、数量、倒计时都在本页
+  const display = pay.data?.display ?? null
   useEffect(() => {
-    if (!redirect || jumpedOrders.has(orderId)) return
+    if (!redirect || display || jumpedOrders.has(orderId)) return
     jumpedOrders.add(orderId)
     // 新窗口打开收银台，本页留着等结果；浏览器拦了弹窗就靠下面的按钮
     openPayWindow(redirect)
-  }, [redirect, orderId])
+  }, [redirect, display, orderId])
   const unsupported = pay.data?.http_method === 'POST'
   const inProgressWaiting = pay.isError && isApiError(pay.error, 'payment_in_progress') && attempts < PAY_IN_PROGRESS_MAX_RETRIES
   // below_method_minimum：换一种付款方式才能付，不给重试，靠「换个付款方式」；final 为真时不显示「重试」按钮，错误区走 payErrorText 显示后端原话
@@ -541,7 +548,7 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
         <Num>{formatMoney(finalAmount)}</Num>
       </div>
       {note && <div className={css.hint}>{note}</div>}
-      {usdtNote && <div className={css.hint}>{usdtNote}</div>}
+      {usdtNote && !display && <div className={css.hint}>{usdtNote}</div>}
       {inProgressWaiting ? (
         <div className={css.hint}>正在发起支付，请稍候…</div>
       ) : error ? (
@@ -567,6 +574,11 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
         </>
       ) : !redirect ? (
         <div className={css.hint}>正在准备付款…</div>
+      ) : display ? (
+        <>
+          <OnChainPay display={display} cashierUrl={redirect} onRefresh={retryPay} refreshing={pay.isPending} />
+          <p className={css.hint}>转完回到这里会自动更新（链上确认要几分钟）；没更新再点下面的「我已付款」。</p>
+        </>
       ) : (
         <>
           <Btn

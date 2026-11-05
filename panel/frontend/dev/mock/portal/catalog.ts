@@ -272,6 +272,7 @@ export const PAY_METHODS: readonly PayMethod[] = [
   { provider: 'epay', provider_name: '易支付', method: 'alipay', label: '支付宝', httpMethod: 'GET', fee_fixed: 0, fee_percent: '0.00', min_amount: 100 },
   { provider: 'epay', provider_name: '易支付', method: 'wxpay', label: '微信支付', httpMethod: 'GET', fee_fixed: 0, fee_percent: '0.00', min_amount: 100 },
   { provider: 'legacy', provider_name: '其他支付', method: 'qqpay', label: 'QQ 钱包', httpMethod: 'POST', fee_fixed: 0, fee_percent: '0.00', min_amount: 100 },
+  { provider: 'epay-usdt', provider_name: 'USDT 收款（链上）', method: 'usdt.polygon', label: 'USDT（Polygon）', httpMethod: 'GET', fee_fixed: 0, fee_percent: '0.00', min_amount: 100 },
   { provider: 'btcpay', provider_name: 'BTCPay', method: '', label: 'BTCPay', httpMethod: 'GET', fee_fixed: 0, fee_percent: '1.00', min_amount: 2000 },
 ]
 
