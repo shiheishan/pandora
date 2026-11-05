@@ -120,6 +120,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['guard.trace_mark', '按水印查订阅归属'],
   ['guard.verdict.review', '复核行为判定'],
   ['home.settings_changed', '改门户首页设置'],
+  ['invite.code_created', '生成邀请码'],
   ['late_payment.applied', '处理迟到付款'],
   ['mail.settings_changed', '改邮件设置'],
   ['node.activate', '上线节点'],

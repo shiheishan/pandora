@@ -27,6 +27,11 @@ type fakeSvc struct {
 	lastListP   service.Page
 	lastExportF service.Filter
 
+	lastTimelineUser     uuid.UUID
+	lastTimelineCategory string
+	lastTimelinePage     service.Page
+	timelineErr          error
+
 	listRows  []service.Row
 	listTotal int64
 
@@ -38,6 +43,11 @@ func (f *fakeSvc) List(ctx context.Context, filter service.Filter, page service.
 	f.lastListF = filter
 	f.lastListP = page
 	return f.listRows, f.listTotal, nil
+}
+
+func (f *fakeSvc) Timeline(ctx context.Context, userID uuid.UUID, category string, page service.Page) ([]service.Row, int64, error) {
+	f.lastTimelineUser, f.lastTimelineCategory, f.lastTimelinePage = userID, category, page
+	return f.listRows, f.listTotal, f.timelineErr
 }
 
 func (f *fakeSvc) ExportCSV(ctx context.Context, filter service.Filter, open func() io.Writer) error {

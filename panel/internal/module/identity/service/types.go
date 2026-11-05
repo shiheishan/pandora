@@ -34,6 +34,7 @@ const (
 	ActionRegistered             = "user.registered"
 	ActionCreated                = "user.created"
 	ActionPasswordChanged        = "user.password_changed"
+	ActionInviteCodeCreated      = "invite.code_created"
 	ActionPasswordResetRequest   = "user.password_reset_requested"
 	ActionPasswordReset          = "user.password_reset"
 	ActionPasswordResetByAdmin   = "user.password_reset_by_admin"

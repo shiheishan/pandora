@@ -217,6 +217,22 @@
   margin-bottom: 12px;
 }
 
+/* 操作记录：一格两行，主行是做了什么，小字是对象与原因 */
+.tlCell {
+  display: block;
+  max-width: 420px;
+}
+
+.tlMain {
+  display: block;
+}
+
+.tlSub {
+  display: block;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
 .gapList {
   margin: 4px 0 0;
   padding-left: 18px;

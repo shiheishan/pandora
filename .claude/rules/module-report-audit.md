@@ -84,3 +84,5 @@ paths:
 - 磁盘读数用 `statfs` 变量（测试替换，`system_extra_test.go` 的 `init` 让它默认读不到，别的用例不依赖跑测试那台机器的盘）。新增组件要同步前端 `dash/api.ts` 的 schema、`dash/system.ts` 的名字与指标、假后端 `dev/mock/admin/dash.ts`。
 
 - `GET /v1/dashboard/sales`（`report/service/sales.go` 的 `SalesInsight`，缓存 30 秒；11-05）：`days` 7 / 30 / 90（缺省 30，其余 422）。销售拆分经 order 的 `SalesBreakdown`（`orders` 里 paid / fulfilled、kind 为 new / renewal / upgrade、paid_at 在窗口内，按类型与按套餐——一单多行时按行金额占比分摊实付，名称取订单行快照），到期前瞻经 subscription 的 `ExpiringLive`（生效订阅未来 30 天内到期）加 order 的 `LastPaidAmounts`（每份订阅最近一笔新购或续费的实付）；报表不读别人的表。金额一律整数分。`overview.nodes.online_users` 是此刻在线用户数（node 的 `ReportNodeCounts`，设备识别窗口内有在线来源的订阅去重）。
+
+- 用户时间线（11-05，V-82）：`audit/service/timeline.go` 的 `Timeline` 取「操作者是该用户，或对象是该用户（`resource_type='user'`）」的事件，类别按动作前缀归并（`timelinePrefixes`，admin 类按 `actor_kind='admin'`），排除 `subscription.fetch`；路由 `GET /v1/users/:id/timeline`（只要登录，不要重认证）；来源 IP 口径同审计列表（用户 10-21 定读取不记）。加新的用户侧动作时，动作代号要进 `security/logic.ts` 的中文名表，并想清楚它归哪个类别（不在任何前缀里就只出现在「全部」）。
