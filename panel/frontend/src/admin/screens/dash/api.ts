@@ -63,7 +63,7 @@ export const overviewSchema = z.object({
   revenue: revenueRowSchema,
   orders: z.object({ paid_today: count, pending: count, failed_today: count }),
   ledger_drift_accounts: count,
-  nodes: z.object({ total: count, online: count }),
+  nodes: z.object({ total: count, online: count, online_users: count }),
 })
 export type Overview = z.output<typeof overviewSchema>
 

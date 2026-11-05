@@ -70,8 +70,9 @@ type orderCountsResponse struct {
 }
 
 type nodeCountsResponse struct {
-	Total  int64 `json:"total"`
-	Online int64 `json:"online"`
+	Total       int64 `json:"total"`
+	Online      int64 `json:"online"`
+	OnlineUsers int64 `json:"online_users"`
 }
 
 type revenueRowResponse struct {
@@ -332,7 +333,7 @@ func overviewFrom(o service.Overview) (overviewResponse, error) {
 			PaidToday: o.Orders.PaidToday, Pending: o.Orders.Pending, FailedToday: o.Orders.FailedToday,
 		},
 		LedgerDriftAccounts: o.LedgerDriftAccounts,
-		Nodes:               nodeCountsResponse{Total: o.Nodes.Total, Online: o.Nodes.Online},
+		Nodes:               nodeCountsResponse{Total: o.Nodes.Total, Online: o.Nodes.Online, OnlineUsers: o.Nodes.OnlineUsers},
 	}, nil
 }
 

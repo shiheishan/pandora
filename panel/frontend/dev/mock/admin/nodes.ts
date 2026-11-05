@@ -1066,10 +1066,10 @@ export const nodes: MockModule = {
 const nodeDisplayName = (n: Node) => n.display_name || n.name
 
 /** 照 Go ReportNodeCounts：未删除且在役节点数；online 为心跳未超时的在役节点 */
-export function reportNodeCounts(): { total: number; online: number } {
+export function reportNodeCounts(): { total: number; online: number; online_users: number } {
   const active = store.filter((n) => !n.deleted && n.serving_status === 'active')
-  const online = active.filter((n) => !heartbeatStale(hbOf(n))).length
-  return { total: active.length, online }
+  const live = active.filter((n) => !heartbeatStale(hbOf(n)))
+  return { total: active.length, online: live.length, online_users: live.reduce((sum, n) => sum + n.online_users, 0) }
 }
 
 /** 照 Go OfflineNodes：在役且心跳超时，按心跳升序（无心跳排最后）、同序按 id */

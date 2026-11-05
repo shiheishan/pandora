@@ -129,7 +129,7 @@
 /* 今天 */
 .kpis {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .kp {
@@ -185,12 +185,18 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .kp:nth-child(2) {
+  .kp:nth-child(2),
+  .kp:nth-child(4),
+  .kp:nth-child(5) {
     border-right: 0;
   }
 
-  .kp:nth-child(-n + 2) {
+  .kp:nth-child(-n + 4) {
     border-bottom: 1px solid var(--border);
+  }
+
+  .kp:nth-child(5) {
+    grid-column: 1 / -1;
   }
 
   .two {
