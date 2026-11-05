@@ -398,3 +398,42 @@ func (s *Service) ToggleProvider(ctx context.Context, code string, enabled, acce
 		})
 	})
 }
+
+// ReorderProviders 按给定的渠道代码顺序重排显示顺序（sort_order = 10、20、30…）。
+// 必须恰好是现有全部渠道各出现一次，列表已被别人改过（多了、少了）回 422，让前端刷新后再排。
+func (s *Service) ReorderProviders(ctx context.Context, codes []string) error {
+	return s.tx.Do(ctx, func(ctx context.Context) error {
+		rows, err := s.repo.ListProviders(ctx)
+		if err != nil {
+			return err
+		}
+		byCode := make(map[string]model.Provider, len(rows))
+		for _, r := range rows {
+			byCode[r.Code] = r
+		}
+		seen := make(map[string]bool, len(codes))
+		for _, c := range codes {
+			if _, ok := byCode[c]; !ok || seen[c] {
+				return errs.Invalid(map[string]string{"codes": "渠道列表已变化，请刷新后再排序"})
+			}
+			seen[c] = true
+		}
+		if len(seen) != len(rows) {
+			return errs.Invalid(map[string]string{"codes": "渠道列表已变化，请刷新后再排序"})
+		}
+		before := make([]string, 0, len(rows))
+		for _, r := range rows {
+			before = append(before, r.Code)
+		}
+		for i, c := range codes {
+			if _, err := s.repo.UpdateProviderFields(ctx, byCode[c].ID, map[string]any{"sort_order": (i + 1) * 10}); err != nil {
+				return err
+			}
+		}
+		return s.audit.Write(ctx, auditsvc.Event{
+			Action:       "payment_provider.reorder",
+			ResourceType: "payment_provider",
+			Data:         map[string]any{"before": before, "after": codes},
+		})
+	})
+}
