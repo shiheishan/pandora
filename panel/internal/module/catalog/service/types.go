@@ -10,7 +10,7 @@ import (
 
 // 套餐类型：建好后不可改（价格经复合外键钉住）。
 const (
-	// KindSubscription 是订阅套餐：按时间算，月 / 季 / 半年 / 年四档价，每周期一份流量、新周期清零。
+	// KindSubscription 是订阅套餐：按时间算，月 / 季 / 半年 / 年 / 2 年 / 3 年六档价，每周期一份流量、新周期清零。
 	KindSubscription = "subscription"
 	// KindOneTime 是一次性套餐：按流量算，一个价格 + 一份总流量，不清零；有效天数可选，空为永久；不能续费。
 	KindOneTime = "one_time"
@@ -43,7 +43,7 @@ const (
 	VisibilityHidden        = "hidden"
 )
 
-// 价格周期。订阅套餐只有 (month,1) (month,3) (month,6) (year,1) 四档；一次性套餐只有 (one_time,1)。
+// 价格周期。订阅套餐只有 (month,1) (month,3) (month,6) (year,1) (year,2) (year,3) 六档；一次性套餐只有 (one_time,1)。
 const (
 	IntervalMonth   = "month"
 	IntervalYear    = "year"
@@ -199,7 +199,7 @@ type PlanFilter struct {
 	Q      string
 }
 
-// TierInput 是订阅套餐的一档价：周期必须是四档之一。
+// TierInput 是订阅套餐的一档价：周期必须是六档之一。
 type TierInput struct {
 	BillingInterval string
 	IntervalCount   int

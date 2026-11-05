@@ -49,7 +49,7 @@ export const VISIBILITY_LABELS: Record<Visibility, string> = {
   hidden: '隐藏',
 }
 
-export type TierKey = 'month:1' | 'month:3' | 'month:6' | 'year:1'
+export type TierKey = 'month:1' | 'month:3' | 'month:6' | 'year:1' | 'year:2' | 'year:3'
 
 export interface Tier {
   key: TierKey
@@ -60,22 +60,24 @@ export interface Tier {
   months: number
 }
 
-/** 订阅套餐的四档周期价，顺序即展示顺序 */
+/** 订阅套餐的六档周期价，顺序即展示顺序 */
 export const TIERS: readonly Tier[] = [
   { key: 'month:1', interval: 'month', count: 1, label: '每月', short: '月', months: 1 },
   { key: 'month:3', interval: 'month', count: 3, label: '每季度', short: '季', months: 3 },
   { key: 'month:6', interval: 'month', count: 6, label: '每半年', short: '半年', months: 6 },
   { key: 'year:1', interval: 'year', count: 1, label: '每年', short: '年', months: 12 },
+  { key: 'year:2', interval: 'year', count: 2, label: '每两年', short: '2 年', months: 24 },
+  { key: 'year:3', interval: 'year', count: 3, label: '每三年', short: '3 年', months: 36 },
 ]
 
-/** (interval, count) 是四档之一时给出它的 key，否则 null */
+/** (interval, count) 是六档之一时给出它的 key，否则 null */
 export function tierOf(interval: string, count: number): TierKey | null {
   return TIERS.find((t) => t.interval === interval && t.count === count)?.key ?? null
 }
 
 const PERIOD_UNITS: Record<string, string> = { day: '天', week: '周', month: '个月', quarter: '个季度', year: '年' }
 
-/** 周期文案：四档给设计稿的 label，其它（订单页会传旧周期）写「每 N 个单位」 */
+/** 周期文案：六档给设计稿的 label，其它（订单页会传旧周期）写「每 N 个单位」 */
 export function periodLabel(interval: string, count: number): string {
   if (interval === 'one_time') return '一次性'
   const key = tierOf(interval, count)
@@ -755,7 +757,7 @@ export function emptyCreate(kind: PlanKind = 'subscription'): CreateForm {
     trafficReset: 'cycle',
     name: '',
     description: '',
-    tiers: { 'month:1': '', 'month:3': '', 'month:6': '', 'year:1': '' },
+    tiers: { 'month:1': '', 'month:3': '', 'month:6': '', 'year:1': '', 'year:2': '', 'year:3': '' },
     amount: '',
     days: '',
     gb: '',

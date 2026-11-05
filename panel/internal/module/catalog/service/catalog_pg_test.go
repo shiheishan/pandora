@@ -5,6 +5,7 @@ package service
 import (
 	"context"
 	"errors"
+	"sort"
 	"strings"
 	"testing"
 
@@ -361,4 +362,36 @@ func scanString(t *testing.T, ctx context.Context, e *env, q string, args ...any
 		t.Fatal(err)
 	}
 	return s
+}
+
+// 2 年付、3 年付两档能建、能入库（00109 放宽了 prices_offer_shape），三档都在售。
+func TestCreateSubscriptionLongYearTiers(t *testing.T) {
+	e, ctx := newEnv(t)
+	ctx, _ = seedAdmin(t, ctx, e)
+
+	detail, err := e.svc.CreatePlan(ctx, PlanCreate{
+		Kind: KindSubscription,
+		Name: "长年套餐",
+		Tiers: []TierInput{
+			{BillingInterval: IntervalYear, IntervalCount: 3, UnitAmount: decimal.RequireFromString("600")},
+			{BillingInterval: IntervalYear, IntervalCount: 1, UnitAmount: decimal.RequireFromString("250")},
+			{BillingInterval: IntervalYear, IntervalCount: 2, UnitAmount: decimal.RequireFromString("450")},
+		},
+		Usage:   UsageInput{TrafficBytes: int64Ptr(10 << 30)},
+		Sales:   SalesInput{Visibility: VisibilityPublic, AllowNewPurchase: true, AllowRenewal: true, AllowUpgrade: true},
+		Publish: false,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var counts []int
+	for _, p := range detail.Prices {
+		if p.Status == PriceActive {
+			counts = append(counts, p.IntervalCount)
+		}
+	}
+	sort.Ints(counts)
+	if len(counts) != 3 || counts[0] != 1 || counts[1] != 2 || counts[2] != 3 {
+		t.Fatalf("在售档应为 1、2、3 年，得 %v", counts)
+	}
 }

@@ -1,7 +1,7 @@
 package service
 
 // 独立节点商品（node_products）：一个商品 = 一个节点，用户在门户买了加进自己的订阅线路（V-84 二期）。
-// 价格只许月 / 季 / 半年 / 年四档，只追加：改价 = 归档旧档、新建一档，订单行指向下单时那一档。
+// 价格只许月 / 季 / 半年 / 年 / 2 年 / 3 年六档，只追加：改价 = 归档旧档、新建一档，订单行指向下单时那一档。
 // 购买落到独立节点授权（grants.go）：没有有效授权就新建（来源 order），已有就在原到期日上顺延一个周期。
 // 商品下架后不能再买，已购的授权不受影响；本文件的 PurchaseOffer / ApplyPurchase 是 order 模块下单与履约调用的口。
 
@@ -95,7 +95,7 @@ func priceKey(interval string, count int) string { return interval + ":" + strco
 
 
 
-var priceTiers = map[string]bool{"month:1": true, "month:3": true, "month:6": true, "year:1": true}
+var priceTiers = map[string]bool{"month:1": true, "month:3": true, "month:6": true, "year:1": true, "year:2": true, "year:3": true}
 
 func checkPriceInputs(in []PriceInput) error {
 	if len(in) == 0 {

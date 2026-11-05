@@ -394,6 +394,8 @@ const tierOrderKey = (p: Price): number => {
   if (p.billing_interval === 'month' && p.interval_count === 3) return 2
   if (p.billing_interval === 'month' && p.interval_count === 6) return 3
   if (p.billing_interval === 'year' && p.interval_count === 1) return 4
+  if (p.billing_interval === 'year' && p.interval_count === 2) return 4.5
+  if (p.billing_interval === 'year' && p.interval_count === 3) return 4.6
   if (p.billing_interval === 'one_time' && p.interval_count === 1) return 5
   return 99
 }

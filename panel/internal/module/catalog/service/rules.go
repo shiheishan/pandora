@@ -32,15 +32,15 @@ const (
 // maxAmountYuan 是价格与重置价的上界（元），换成分不会溢出 int64。
 var maxAmountYuan = decimal.New(1_000_000, 0)
 
-// subscriptionTiers 是订阅套餐允许的四档周期（月 / 季 / 半年 / 年），顺序即展示顺序。
+// subscriptionTiers 是订阅套餐允许的六档周期（月 / 季 / 半年 / 年 / 2 年 / 3 年），顺序即展示顺序。
 var subscriptionTiers = []struct {
 	Interval string
 	Count    int
 }{
-	{IntervalMonth, 1}, {IntervalMonth, 3}, {IntervalMonth, 6}, {IntervalYear, 1},
+	{IntervalMonth, 1}, {IntervalMonth, 3}, {IntervalMonth, 6}, {IntervalYear, 1}, {IntervalYear, 2}, {IntervalYear, 3},
 }
 
-// isSubscriptionTier 报告 (interval, count) 是不是订阅套餐的四档之一。
+// isSubscriptionTier 报告 (interval, count) 是不是订阅套餐的六档之一。
 func isSubscriptionTier(interval string, count int) bool {
 	for _, t := range subscriptionTiers {
 		if t.Interval == interval && t.Count == count {
@@ -148,7 +148,7 @@ func validateUsage(in UsageInput, fields map[string]string) {
 	}
 }
 
-// validateTiers 校验新建订阅套餐的价格档：至少一档，每档是四档之一且不重复，金额合法。
+// validateTiers 校验新建订阅套餐的价格档：至少一档，每档是六档之一且不重复，金额合法。
 func validateTiers(tiers []TierInput, fields map[string]string) {
 	if len(tiers) == 0 {
 		fields["prices"] = "订阅套餐至少设一档价格"
@@ -171,7 +171,7 @@ func validateTiers(tiers []TierInput, fields map[string]string) {
 	}
 }
 
-// validateTierChanges 校验订阅套餐改价：至少一档，每档是四档之一且不重复；金额为空表示不卖这一档。
+// validateTierChanges 校验订阅套餐改价：至少一档，每档是六档之一且不重复；金额为空表示不卖这一档。
 func validateTierChanges(changes []TierChange, fields map[string]string) {
 	if len(changes) == 0 {
 		fields["prices"] = "至少给出一档价格"

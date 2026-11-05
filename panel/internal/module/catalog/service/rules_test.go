@@ -243,7 +243,7 @@ func TestValidateTierChanges(t *testing.T) {
 			t.Fatalf("fields=%v", f)
 		}
 	})
-	t.Run("周期不在四档", func(t *testing.T) {
+	t.Run("周期不在六档", func(t *testing.T) {
 		f := map[string]string{}
 		validateTierChanges([]TierChange{{BillingInterval: IntervalMonth, IntervalCount: 2}}, f)
 		if f["prices.0"] == "" {

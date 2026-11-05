@@ -20,7 +20,7 @@ type createPlanRequest struct {
 	TrafficReset string  `json:"traffic_reset"`
 	Name         string  `json:"name"`
 	Description  *string `json:"description"`
-	// Prices 只给订阅套餐：四档周期价。
+	// Prices 只给订阅套餐：六档周期价。
 	Prices *[]tierRequest `json:"prices"`
 	// UnitAmount、ValidityDays 只给一次性套餐；validity_days 空 = 永久。
 	UnitAmount   *int64 `json:"unit_amount"`

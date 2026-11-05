@@ -20,6 +20,8 @@ const PERIOD_ALT_NAMES: Readonly<Record<string, string>> = {
   '3m': '季付',
   '6m': '半年',
   '12m': '年付',
+  '24m': '两年付',
+  '36m': '三年付',
 }
 
 function altPeriodName(key: string): string {
