@@ -25,7 +25,6 @@ type Service interface {
 	SetPlanPools(ctx context.Context, planID uuid.UUID, in service.PoolsUpdate) (service.PlanDetail, error)
 	UpdateUsage(ctx context.Context, planID uuid.UUID, in service.UsageUpdate) (service.PlanDetail, error)
 	PublishVersion(ctx context.Context, planID, versionID uuid.UUID, expected int64) (service.PlanDetail, error)
-	ArchivePlan(ctx context.Context, planID uuid.UUID, expected int64) (service.PlanDetail, error)
 	PortalCatalog(ctx context.Context, userID *uuid.UUID) ([]service.OfferPlan, error)
 }
 
@@ -77,7 +76,6 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.PUT("/plans/:id/pools", k.RequireAuth, k.RecentReauth, k.Idempotency("catalog_plan_pools"), h.updatePools)
 	v1.PUT("/plans/:id/usage", k.RequireAuth, k.RecentReauth, k.Idempotency("catalog_plan_usage"), h.updateUsage)
 	v1.POST("/plans/:id/versions/:versionID/publish", k.RequireAuth, k.RecentReauth, k.Idempotency("catalog_plan_version_publish"), h.publishVersion)
-	v1.POST("/plans/:id/archive", k.RequireAuth, k.RecentReauth, k.Idempotency("catalog_plan_archive"), h.archivePlan)
 }
 
 // counts 一次批量取列表或单个套餐的在用订阅数与可服务节点数；端口没装配时计数为 0。

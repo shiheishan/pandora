@@ -161,11 +161,6 @@ func (a groupUsageAdapter) GroupUsage(ctx context.Context) (map[uuid.UUID]identi
 	return out, nil
 }
 
-func (a groupUsageAdapter) ReleaseArchivedPlanVisibility(ctx context.Context, groupID uuid.UUID) (int, error) {
-	ids, err := a.catalog.ReleaseArchivedGroupVisibility(ctx, groupID)
-	return len(ids), err
-}
-
 // supportOrders 让 support 经 order 校验门户用户关联的订单：MyOrder 按 ctx 里的门户主体限定本人，
 // 不存在或不是本人的回 errs.NotFound。
 type supportOrders struct{ o *ordersvc.Service }

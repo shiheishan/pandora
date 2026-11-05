@@ -21,7 +21,7 @@ import (
 // maxQRunes 是列表搜索词的最大长度。
 const maxQRunes = 100
 
-// ListPlans 后台套餐列表（含已归档）：每个套餐一行摘要 + 在售价格（按周期从短到长）。
+// ListPlans 后台套餐列表：每个套餐一行摘要 + 在售价格（按周期从短到长）。
 func (s *Service) ListPlans(ctx context.Context, f PlanFilter) ([]PlanSummary, error) {
 	fields := map[string]string{}
 	switch f.Kind {
@@ -30,7 +30,7 @@ func (s *Service) ListPlans(ctx context.Context, f PlanFilter) ([]PlanSummary, e
 		fields["kind"] = "不支持的套餐类型"
 	}
 	switch f.Status {
-	case "", PlanDraft, PlanActive, PlanArchived:
+	case "", PlanDraft, PlanActive:
 	default:
 		fields["status"] = "不支持的套餐状态"
 	}
@@ -404,44 +404,6 @@ func (s *Service) UpdateSales(ctx context.Context, planID uuid.UUID, in SalesUpd
 				"allow_renewal": in.Sales.AllowRenewal, "allow_upgrade": in.Sales.AllowUpgrade,
 				"recommended": in.Sales.Recommended, "row_version": in.ExpectedRowVersion + 1,
 			},
-		})
-	})
-	if err != nil {
-		return PlanDetail{}, catalogErr(err)
-	}
-	return s.GetPlan(ctx, planID)
-}
-
-// ArchivePlan 归档套餐（不可恢复）：线路不动，老用户到期前照常用。
-func (s *Service) ArchivePlan(ctx context.Context, planID uuid.UUID, expected int64) (PlanDetail, error) {
-	if err := checkExpected(expected); err != nil {
-		return PlanDetail{}, err
-	}
-	err := s.tx.Do(ctx, func(ctx context.Context) error {
-		cur, found, err := s.repo.PlanByID(ctx, planID, repo.ForUpdate)
-		if err != nil {
-			return err
-		}
-		if !found {
-			return ErrNotFound
-		}
-		if cur.RowVersion != expected {
-			return rowConflict("套餐", cur.RowVersion)
-		}
-		if !CanTransitionPlan(cur.Status, PlanArchived) {
-			return ErrPlanArchived
-		}
-		ok, err := s.repo.ArchivePlan(ctx, planID, expected)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return rowConflict("套餐", cur.RowVersion)
-		}
-		s.catalogChanged(ctx, rtTablePlans, realtime.OpUpdate, planID)
-		return s.writeAudit(ctx, ActionPlanArchive, ResourcePlan, planID, map[string]any{
-			"before": map[string]any{"status": cur.Status, "row_version": cur.RowVersion},
-			"after":  map[string]any{"status": PlanArchived, "row_version": expected + 1},
 		})
 	})
 	if err != nil {

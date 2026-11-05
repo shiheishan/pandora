@@ -436,30 +436,4 @@ describe('mock api · admin plans (two-kind redesign)', () => {
     const targetPool = poolsRes.pools.find((p) => p.id === live)!
     expect(targetPool.bound).toBe(true)
   })
-
-  // 10. archive
-  it('10. archiving plan locks it from future edits with 409', async () => {
-    let d = await detailOf(STD)
-    const archRes = await send(
-      'POST',
-      `/v1/plans/${STD}/archive`,
-      { expected_row_version: d.row_version },
-      'arch-std',
-    )
-    expect(archRes.status).toBe(200)
-    d = planResponseSchema.parse(await archRes.json()).plan
-    expect(d.status).toBe('archived')
-
-    // 归档后任何写都 409 已归档套餐不能编辑
-    const tryEdit = await send(
-      'PUT',
-      `/v1/plans/${STD}/basic`,
-      { expected_row_version: d.row_version, name: '改名已归档' },
-      'edit-archived',
-    )
-    expect(tryEdit.status).toBe(409)
-    expect(await tryEdit.json()).toMatchObject({
-      error: { message: '已归档套餐不能编辑' },
-    })
-  })
 })

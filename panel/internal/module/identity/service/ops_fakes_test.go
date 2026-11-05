@@ -112,10 +112,8 @@ func (f *fakeTelegram) AdminTelegramBinding(_ context.Context, userID uuid.UUID)
 
 // fakeGroupUsage 是 OpsGroupUsage 的测试替身。
 type fakeGroupUsage struct {
-	usage    map[uuid.UUID]GroupUsage
-	calls    int
-	released []uuid.UUID // ReleaseArchivedPlanVisibility 收到的组
-	releaseN int         // ReleaseArchivedPlanVisibility 回的套餐数
+	usage map[uuid.UUID]GroupUsage
+	calls int
 }
 
 var _ OpsGroupUsage = (*fakeGroupUsage)(nil)
@@ -123,11 +121,6 @@ var _ OpsGroupUsage = (*fakeGroupUsage)(nil)
 func (f *fakeGroupUsage) GroupUsage(_ context.Context) (map[uuid.UUID]GroupUsage, error) {
 	f.calls++
 	return f.usage, nil
-}
-
-func (f *fakeGroupUsage) ReleaseArchivedPlanVisibility(_ context.Context, groupID uuid.UUID) (int, error) {
-	f.released = append(f.released, groupID)
-	return f.releaseN, nil
 }
 
 // fakeOpsDefense 是 OpsDefense 的测试替身：记录被问过哪些 IP，回固定视图。

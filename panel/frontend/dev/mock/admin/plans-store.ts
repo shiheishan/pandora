@@ -64,7 +64,7 @@ export interface Plan {
   description: string | null
   kind: 'subscription' | 'one_time'
   traffic_reset: 'cycle' | 'month'
-  status: 'draft' | 'active' | 'archived'
+  status: 'draft' | 'active'
   visibility: 'public' | 'authenticated' | 'group' | 'hidden'
   visible_group_ids: string[]
   allow_new_purchase: boolean
@@ -269,8 +269,8 @@ export const plans: Plan[] = [
     description: '新用户体验。',
     kind: 'one_time',
     traffic_reset: 'cycle',
-    status: 'archived',
-    visibility: 'public',
+    status: 'active',
+    visibility: 'hidden',
     visible_group_ids: [],
     allow_new_purchase: false,
     allow_renewal: false,

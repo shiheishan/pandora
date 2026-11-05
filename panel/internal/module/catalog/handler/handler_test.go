@@ -89,9 +89,6 @@ func (f *fakeSvc) UpdateUsage(_ context.Context, _ uuid.UUID, in service.UsageUp
 func (f *fakeSvc) PublishVersion(context.Context, uuid.UUID, uuid.UUID, int64) (service.PlanDetail, error) {
 	panic("PublishVersion")
 }
-func (f *fakeSvc) ArchivePlan(context.Context, uuid.UUID, int64) (service.PlanDetail, error) {
-	panic("ArchivePlan")
-}
 
 type fakeSubs struct {
 	counts map[uuid.UUID]int64
@@ -259,7 +256,6 @@ func TestRegisteredRoutes(t *testing.T) {
 		"PUT /v1/plans/:id/pools",
 		"PUT /v1/plans/:id/usage",
 		"POST /v1/plans/:id/versions/:versionID/publish",
-		"POST /v1/plans/:id/archive",
 	}
 	for _, w := range want {
 		if !containsRoute(admin, w) {

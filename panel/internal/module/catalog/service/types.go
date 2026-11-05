@@ -16,11 +16,10 @@ const (
 	KindOneTime = "one_time"
 )
 
-// 套餐状态：draft → active（首个版本发布即上架）→ archived；draft 也可直接归档。归档不可恢复。
+// 套餐状态：draft → active（首个版本发布即上架）。不显示、不卖、不续费由三个开关控制（visibility、allow_new_purchase、allow_renewal），没有归档。
 const (
-	PlanDraft    = "draft"
-	PlanActive   = "active"
-	PlanArchived = "archived"
+	PlanDraft  = "draft"
+	PlanActive = "active"
 )
 
 // 版本状态：draft → published（发布即冻结）。

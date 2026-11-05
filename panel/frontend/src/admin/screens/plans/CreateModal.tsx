@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { Button, Input, Modal, Segmented, Switch, TextArea, useToast } from '../../../ui'
+import { Button, Input, Modal, Segmented, Select, Switch, TextArea, useToast } from '../../../ui'
 import { useIntentKey } from '../../actions'
 import { planResponseSchema, useApplyPlan, usePlans, usePoolOptions, type PlanKind } from './api'
 import { useCatalogFailure } from './failure'
@@ -16,7 +16,7 @@ import {
   resetLimitLabel,
   tierHint,
   TIERS,
-  togglePool,
+  pickPool,
   TRAFFIC_RESET_OPTIONS,
   trafficFieldLabel,
   type CreateForm,
@@ -49,12 +49,6 @@ function CreateBody({ initialKind, initial, onClose, onCreated }: { initialKind:
   const [form, setForm] = useState<CreateForm>(() => initial ?? emptyCreate(initialKind))
   const [errors, setErrors] = useState<Fields>({})
   const [busy, setBusy] = useState(false)
-
-  const [poolsDefaulted, setPoolsDefaulted] = useState(initial !== null)
-  if (!poolsDefaulted && pools.data) {
-    setPoolsDefaulted(true)
-    if (form.poolIds.length === 0) setForm((f) => ({ ...f, poolIds: (pools.data ?? []).map((p) => p.id) }))
-  }
 
   const set = (patch: Partial<CreateForm>) => {
     setForm((f) => ({ ...f, ...patch }))
@@ -173,7 +167,7 @@ function CreateBody({ initialKind, initial, onClose, onCreated }: { initialKind:
             />
           </div>
         </section>
-        <PoolSection form={form} pools={pools} error={errors.pool_ids} onToggle={(id) => set({ poolIds: togglePool(form.poolIds, id) })} />
+        <PoolSection form={form} pools={pools} error={errors.pool_ids} onPick={(id) => set({ poolIds: pickPool(id) })} />
         <section className={css.section}>
           <h3 className={css.sectionTitle}>流量重置</h3>
           <div className={css.switchRow}>
@@ -326,33 +320,33 @@ function PoolSection({
   form,
   pools,
   error,
-  onToggle,
+  onPick,
 }: {
   form: CreateForm
   pools: { data: ReadonlyArray<{ id: string; name: string; active_nodes: number }> | undefined; isPending: boolean }
   error: string | undefined
-  onToggle: (id: string) => void
+  onPick: (id: string) => void
 }) {
   let body: ReactNode
   if (pools.isPending) {
-    body = <p className={css.sectionNote}>载入权限组…</p>
+    body = <p className={css.sectionNote}>载入服务器分组…</p>
   } else if (!pools.data || pools.data.length === 0) {
-    body = <p className={css.sectionNote}>还没有可用的权限组，先到「节点与服务器 › 权限组」建一个。</p>
+    body = <p className={css.sectionNote}>还没有可用的服务器分组，先到「节点与服务器 › 权限组」建一个。</p>
   } else {
     body = (
-      <>
-        {pools.data.map((p) => (
-          <div key={p.id} className={css.poolRow}>
-            <Switch checked={form.poolIds.includes(p.id)} onChange={() => onToggle(p.id)} label={p.name} />
-          </div>
-        ))}
-      </>
+      <Select
+        label="服务器分组"
+        placeholder="请选择"
+        options={pools.data.map((p) => ({ value: p.id, label: p.name }))}
+        value={form.poolIds.length === 1 ? form.poolIds[0] : ''}
+        onChange={(e) => onPick(e.target.value)}
+      />
     )
   }
   return (
     <section className={css.section}>
-      <h3 className={css.sectionTitle}>权限组</h3>
-      <p className={css.sectionNote}>默认选中全部权限组：用户买了这个套餐，就能用这些权限组里的节点。只有要限制范围的套餐才取消勾选；一个都不选，买了会拿到一份空订阅。</p>
+      <h3 className={css.sectionTitle}>服务器分组</h3>
+      <p className={css.sectionNote}>用户买了这个套餐，就能用这个分组里的节点。</p>
       {body}
       {error && (
         <p className={css.formError} role="alert">

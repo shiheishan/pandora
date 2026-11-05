@@ -6,7 +6,7 @@ import { z } from 'zod'
 // catalog 的切片都由 make / 空切片构造，不会编成 null，所以这些数组字段不放宽成 nullable。
 // ---------------------------------------------------------------------------
 export const PLAN_KINDS = ['subscription', 'one_time'] as const
-const PLAN_STATUSES = ['draft', 'active', 'archived'] as const
+const PLAN_STATUSES = ['draft', 'active'] as const
 export const VISIBILITIES = ['public', 'authenticated', 'group', 'hidden'] as const
 const VERSION_STATUSES = ['draft', 'published'] as const
 const BILLING_INTERVALS = ['month', 'year', 'one_time'] as const

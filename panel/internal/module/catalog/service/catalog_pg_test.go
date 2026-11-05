@@ -4,7 +4,6 @@ package service
 
 import (
 	"context"
-	"errors"
 	"sort"
 	"strings"
 	"testing"
@@ -210,9 +209,6 @@ func TestOptimisticLockConflicts(t *testing.T) {
 	_, err = e.svc.UpdateBasic(ctx, base.ID, BasicUpdate{ExpectedRowVersion: stale, Name: "新名"})
 	assertRowVersionConflict(t, err)
 
-	_, err = e.svc.ArchivePlan(ctx, base.ID, stale)
-	assertRowVersionConflict(t, err)
-
 	_, err = e.svc.UpdateSales(ctx, base.ID, SalesUpdate{
 		ExpectedRowVersion: stale,
 		Sales:              SalesInput{Visibility: VisibilityPublic, AllowNewPurchase: true, AllowRenewal: true, AllowUpgrade: true},
@@ -257,31 +253,6 @@ func assertRowVersionConflict(t *testing.T, err error) {
 	}
 	if errFields(err)["row_version"] == "" {
 		t.Fatal("fields 缺 row_version")
-	}
-}
-
-func TestArchivePlan(t *testing.T) {
-	e, ctx := newEnv(t)
-	ctx, _ = seedAdmin(t, ctx, e)
-	plan := publishedPlan(t, ctx, e, publishedPlanOpts{})
-	detail, _ := e.svc.GetPlan(ctx, plan.ID)
-
-	archived, err := e.svc.ArchivePlan(ctx, plan.ID, detail.RowVersion)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if archived.Status != PlanArchived {
-		t.Fatalf("status=%s", archived.Status)
-	}
-
-	_, err = e.svc.ArchivePlan(ctx, plan.ID, archived.RowVersion)
-	if !errors.Is(err, ErrPlanArchived) && errCode(err) != errs.Conflict {
-		t.Fatalf("重复归档: %v", err)
-	}
-
-	_, err = e.svc.UpdateBasic(ctx, plan.ID, BasicUpdate{ExpectedRowVersion: archived.RowVersion, Name: "x"})
-	if !errors.Is(err, ErrPlanArchived) {
-		t.Fatalf("归档后改基本信息: %v", err)
 	}
 }
 

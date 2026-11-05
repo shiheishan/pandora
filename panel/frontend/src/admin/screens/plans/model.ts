@@ -15,8 +15,7 @@ export const DESCRIPTION_HINT = '每行一条特性，行首写 “- ” 会显�
 // ===========================================================================
 export const PLAN_STATUS_VIEW: Record<PlanStatus, { label: string; tone: Tone }> = {
   draft: { label: '草稿', tone: 'warn' },
-  active: { label: '在售', tone: 'ok' },
-  archived: { label: '已归档', tone: 'neutral' },
+  active: { label: '已发布', tone: 'ok' },
 }
 
 export const KIND_LABELS: Record<PlanKind, string> = {
@@ -154,15 +153,15 @@ export function isKindFilter(v: string | null): v is KindFilter {
 }
 
 export function isStatusFilter(v: string | null): v is StatusFilter {
-  return v === 'all' || v === 'draft' || v === 'active' || v === 'archived'
+  return v === 'all' || v === 'draft' || v === 'active'
 }
 
-/** 「在售与草稿」是缺省视图，不含已归档（归档的套餐不能删，不让它们占着列表；要看选「已归档」） */
+/** 状态筛选：全部、已发布、草稿；类型与搜索词叠加 */
 export function filterPlans(rows: readonly PlanRow[], f: { kind: KindFilter; status: StatusFilter; q: string }): PlanRow[] {
   const q = f.q.trim().toLowerCase()
   return rows.filter((r) => {
     if (f.kind !== 'all' && r.kind !== f.kind) return false
-    if (f.status === 'all' ? r.status === 'archived' : r.status !== f.status) return false
+    if (f.status !== 'all' && r.status !== f.status) return false
     if (q && !r.name.toLowerCase().includes(q) && !r.code.toLowerCase().includes(q)) return false
     return true
   })
@@ -172,7 +171,7 @@ export function filterPlans(rows: readonly PlanRow[], f: { kind: KindFilter; sta
 export function kindCounts(rows: readonly PlanRow[], status: StatusFilter): Record<KindFilter, number> {
   const out: Record<KindFilter, number> = { all: 0, subscription: 0, one_time: 0 }
   for (const r of rows) {
-    if (status === 'all' ? r.status === 'archived' : r.status !== status) continue
+    if (status !== 'all' && r.status !== status) continue
     out.all++
     out[r.kind]++
   }
@@ -180,10 +179,9 @@ export function kindCounts(rows: readonly PlanRow[], status: StatusFilter): Reco
 }
 
 export const STATUS_FILTER_OPTIONS = [
-  { value: 'all', label: '在售与草稿' },
-  { value: 'active', label: '在售' },
+  { value: 'all', label: '全部' },
+  { value: 'active', label: '已发布' },
   { value: 'draft', label: '草稿' },
-  { value: 'archived', label: '已归档' },
 ] as const
 /** 在售价：按 TIERS 顺序排（one_time 排最后） */
 export function activePrices(prices: readonly PriceRow[]): PriceRow[] {
@@ -232,7 +230,7 @@ export function planListView(row: PlanRow): {
         : `${formatBytes(row.traffic_bytes)} 总量`
   const quotaSub = `${row.max_devices === null ? '设备不限' : `${row.max_devices} 台设备`}${row.reset ? ' · 可重置' : ''}`
   const lines = row.pool_ids.length === 0 ? '未绑定' : `${row.pool_ids.length} 个权限组`
-  const linesWarn = row.status !== 'archived' && (row.pool_ids.length === 0 || row.node_count === 0)
+  const linesWarn = row.pool_ids.length === 0 || row.node_count === 0
   return { kind: KIND_LABELS[row.kind], price, priceSub, quota, quotaSub, lines, linesWarn, subs: formatCount(row.active_subscriptions) }
 }
 
@@ -258,8 +256,6 @@ export function planSubtitle(p: PlanDetail): string {
   return `${KIND_LABELS[p.kind]} · ${formatCount(p.active_subscriptions)} 个有效订阅`
 }
 
-export const isLive = (p: PlanDetail): boolean => p.status !== 'archived'
-
 export function draftVersion(p: PlanDetail): VersionRow | undefined {
   return p.versions.find((v) => v.status === 'draft')
 }
@@ -273,10 +269,6 @@ export type OverviewNote = { title: string; text: string; tone: 'warn' | 'info' 
 /** 详情页提示，按严重程度排序：待发布的改动最前（改了不发布等于没改），再是权限组，再是已关闭新购 */
 export function overviewNotes(p: PlanDetail): OverviewNote[] {
   const out: OverviewNote[] = []
-  if (p.status === 'archived') {
-    out.push({ title: '已归档', tone: 'neutral', text: '用户端不再展示、不能新购，老用户不能续费，已有订阅到期后结束。' })
-    return out
-  }
   const draft = draftVersion(p)
   if (draft) {
     const action = { label: `发布 v${draft.version}`, publish: true as const }
@@ -321,9 +313,10 @@ export function planBanner(p: PlanDetail): { tone: 'ok' | 'warn' | 'info' | 'neu
   const top = overviewNotes(p)[0]
   // 只有「已关闭新购」这类提醒时，仍然是在售中，只是把提醒放上来
   if (top && top.tone !== 'info') return { tone: top.tone, title: top.title, body: top.text, action: top.action }
-  const parts = [`${formatCount(p.active_subscriptions)} 个有效订阅`, p.allow_new_purchase ? '新购开放' : '新购已关闭']
+  const parts = [`${formatCount(p.active_subscriptions)} 个有效订阅`, p.visibility === 'hidden' ? '用户端不显示' : '用户端显示', p.allow_new_purchase ? '新购开放' : '新购已关闭']
   if (p.kind === 'subscription') parts.push(p.allow_renewal ? '续费开放' : '续费已关闭')
-  return { tone: top ? 'info' : 'ok', title: '在售中', body: parts.join(' · ') }
+  const selling = p.allow_new_purchase && p.visibility !== 'hidden'
+  return { tone: top ? 'info' : 'ok', title: selling ? '在售中' : '已发布，未对外售卖', body: parts.join(' · ') }
 }
 
 export type OverviewGroupKey = 'basic' | 'usage' | 'reset' | 'sales' | 'once'
@@ -512,8 +505,9 @@ export function poolBindingWarning(pools: ReadonlyArray<{ id: string; deliverabl
   return '所选权限组里没有可下发的节点：此套餐的订阅里将是 0 个节点。检查池里的节点是否在役、上报过心跳、服务器已就绪、协议与地址已配好。'
 }
 
-export function togglePool(ids: readonly string[], id: string): string[] {
-  return ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]
+/** 套餐只绑一个服务器分组（照 Xboard）：选定即替换成它 */
+export function pickPool(id: string): string[] {
+  return id === '' ? [] : [id]
 }
 
 /** 发布记录行的展示：versions 原顺序（降序）；待发布 warn、当前 ok、历史 neutral */
@@ -544,9 +538,6 @@ export function publishCopy(p: PlanDetail, n: number): { title: string; body: st
       : '发布后新购使用这个版本，已买的老用户不受影响。已发布的版本不能再改。'
   return { title: `发布 v${n}？`, body: p.status === 'draft' ? `首个版本发布后套餐开始售卖。${body}` : body }
 }
-
-export const ARCHIVE_BODY =
-  '用户端不再展示、不能新购；老用户不能续费，已有订阅到期后结束。归档后不能恢复；只想暂停售卖，请在「销售」里关闭新购。'
 
 // ===========================================================================
 // 表单（字符串状态）+ 校验 + 请求体；校验键名 = 后端 422 的 fields 键
@@ -727,7 +718,7 @@ export function poolsBody(rowVersion: number, ids: readonly string[]) {
   return { expected_row_version: rowVersion, pool_ids: [...ids] }
 }
 
-// --- 发布、归档：只带乐观锁 ---
+// --- 发布：只带乐观锁 ---
 export function rowVersionBody(rowVersion: number) {
   return { expected_row_version: rowVersion }
 }
@@ -774,6 +765,7 @@ export function createProblems(f: CreateForm): Fields {
   const out: Fields = {}
   const name = [...f.name.trim()].length
   if (name < 1 || name > 120) out.name = '请填写名称，最多 120 个字'
+  if (f.poolIds.length === 0) out.pool_ids = '请选一个服务器分组'
   if (f.kind === 'subscription') {
     let filled = 0
     for (const t of TIERS) {

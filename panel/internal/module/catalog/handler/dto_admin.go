@@ -110,7 +110,7 @@ type usageUpdateRequest struct {
 	usageInput
 }
 
-// expectedRowVersionRequest 是发布、归档这类只带乐观锁的写请求。
+// expectedRowVersionRequest 是发布这类只带乐观锁的写请求。
 type expectedRowVersionRequest struct {
 	ExpectedRowVersion int64 `json:"expected_row_version"`
 }

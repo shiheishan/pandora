@@ -105,28 +105,6 @@ func (r *Repo) PlansByIDs(ctx context.Context, ids []uuid.UUID) ([]model.Plan, e
 	return plans, nil
 }
 
-// planStatusRow 是 PlanStatuses 查询的一行。
-type planStatusRow struct {
-	ID     uuid.UUID `gorm:"column:id"`
-	Status string    `gorm:"column:status"`
-}
-
-// PlanStatuses 批量取套餐状态（一条 SQL，只读 id 与 status）：套餐 id → 状态；不存在的 id 不在 map 里。
-func (r *Repo) PlanStatuses(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {
-	out := make(map[uuid.UUID]string, len(ids))
-	if len(ids) == 0 {
-		return out, nil
-	}
-	var rows []planStatusRow
-	if err := r.d.Conn(ctx).Raw(`SELECT id, status FROM plans WHERE id IN ?`, ids).Scan(&rows).Error; err != nil {
-		return nil, mapErr(err)
-	}
-	for _, row := range rows {
-		out[row.ID] = row.Status
-	}
-	return out, nil
-}
-
 // InsertPlan 插入套餐，回填 ID 等列（用 Create）；有重置价时写前 money.Check。
 func (r *Repo) InsertPlan(ctx context.Context, p *model.Plan) error {
 	if p.ResetPrice != nil {
@@ -175,21 +153,6 @@ func (r *Repo) BumpPlanRow(ctx context.Context, id uuid.UUID, expected int64) (b
 // execOne 执行一条 UPDATE，返回是否恰好改了一行。
 func (r *Repo) execOne(ctx context.Context, q string, args ...any) (bool, error) {
 	res := r.d.Conn(ctx).Exec(q, args...)
-	if res.Error != nil {
-		return false, mapErr(res.Error)
-	}
-	return res.RowsAffected == 1, nil
-}
-
-// ArchivePlan 归档：status='archived', allow_new_purchase=false, row_version+1, updated_at=now()；
-// 条件 id = ? AND row_version = expected AND status IN ('draft','active')。
-func (r *Repo) ArchivePlan(ctx context.Context, id uuid.UUID, expected int64) (bool, error) {
-	res := r.d.Conn(ctx).Exec(`UPDATE plans SET
-		status = 'archived', allow_new_purchase = false,
-		row_version = row_version + 1, updated_at = now()
-		WHERE id = ? AND row_version = ? AND status IN ('draft', 'active')`,
-		id, expected,
-	)
 	if res.Error != nil {
 		return false, mapErr(res.Error)
 	}

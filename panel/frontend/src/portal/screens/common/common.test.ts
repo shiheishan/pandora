@@ -291,9 +291,11 @@ describe('subscriptions', () => {
 
   it('疑似泄露：近 24 小时来源超过设备上限，过期的不提示', () => {
     const l = { subscription_id: 's1', url: 'u', fetch_count: 12, last_fetched_at: null, distinct_sources_24h: 7, expired: false }
-    expect(leakSources(sub({ device_limit: 2 }), l)).toBe(7)
-    expect(leakSources(sub({ device_limit: 8 }), l)).toBeNull()
-    expect(leakSources(sub({ device_limit: null }), l)).toBeNull()
+    // leakSources 按真实当前时间判过期，到期时间写远一点，别让用例随日期过期
+    const far = { current_period_end: '2099-01-01T00:00:00Z' }
+    expect(leakSources(sub({ ...far, device_limit: 2 }), l)).toBe(7)
+    expect(leakSources(sub({ ...far, device_limit: 8 }), l)).toBeNull()
+    expect(leakSources(sub({ ...far, device_limit: null }), l)).toBeNull()
     expect(leakSources(sub({ device_limit: 2, status: 'expired' }), l)).toBeNull()
   })
 })

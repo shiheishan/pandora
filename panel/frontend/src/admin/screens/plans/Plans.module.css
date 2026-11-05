@@ -69,11 +69,6 @@
   color: var(--warn);
 }
 
-/* 已归档：整行半透明（Table 的 rowClassName） */
-.archivedRow > td {
-  opacity: 0.5;
-}
-
 /* 窄屏防竖排：主文字单行不换行 */
 .nowrap {
   white-space: nowrap;

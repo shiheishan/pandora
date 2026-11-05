@@ -42,9 +42,6 @@ function checkExpected(expected: unknown): Record<string, string> | null {
 }
 
 function lockEditablePlan(p: Plan, expected: number): MockResult | null {
-  if (p.status === 'archived') {
-    return err(409, 'conflict', '已归档套餐不能编辑')
-  }
   if (p.row_version !== expected) {
     return stale(p.row_version)
   }
@@ -90,7 +87,7 @@ const routes: Record<string, MockRoute> = {
     if (kind !== '' && kind !== 'subscription' && kind !== 'one_time') {
       fields.kind = '不支持的套餐类型'
     }
-    if (status !== '' && status !== 'draft' && status !== 'active' && status !== 'archived') {
+    if (status !== '' && status !== 'draft' && status !== 'active') {
       fields.status = '不支持的套餐状态'
     }
     if ([...q].length > 100) {
@@ -678,23 +675,6 @@ const routes: Record<string, MockRoute> = {
       }
       p.row_version += 1
       recordAdminAudit(ctx, { action: 'plan_version.publish', resource_type: 'plan_version', resource_id: versionId })
-      return { status: 200, body: { plan: detail(p) } }
-    })
-  },
-
-  // 11. POST /v1/plans/:id/archive
-  'POST /v1/plans/:id/archive': async (ctx) => {
-    await withPlan(ctx, 'catalog_plan_archive', (p, b) => {
-      const bad = unknownField(b, ['expected_row_version'])
-      if (bad) return bad
-      const expErr = checkExpected(b.expected_row_version)
-      if (expErr) return invalid(expErr)
-      const lockErr = lockEditablePlan(p, b.expected_row_version as number)
-      if (lockErr) return lockErr
-
-      p.status = 'archived'
-      p.row_version += 1
-      recordAdminAudit(ctx, { action: 'plan.archive', resource_type: 'plan', resource_id: p.id })
       return { status: 200, body: { plan: detail(p) } }
     })
   },

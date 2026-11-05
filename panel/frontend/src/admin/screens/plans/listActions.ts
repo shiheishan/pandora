@@ -48,15 +48,15 @@ export function priceChips(row: Pick<PlanRow, 'kind' | 'prices' | 'reset'>): str
 
 /** 权限组列：写权限组名字（最多两个，多的写「等 N 个」）；没绑写「未绑定」并标警示；names 里查不到的是已停用的池 */
 export function lineLabel(
-  row: Pick<PlanRow, 'status' | 'pool_ids' | 'node_count'>,
+  row: Pick<PlanRow, 'pool_ids' | 'node_count'>,
   names: ReadonlyMap<string, string>,
 ): { text: string; warn: boolean } {
-  if (row.pool_ids.length === 0) return { text: '未绑定', warn: row.status !== 'archived' }
+  if (row.pool_ids.length === 0) return { text: '未绑定', warn: true }
   // 绑着全部（未停用的）权限组：写「全部权限组」，不把名字一个个列出来
-  if (names.size > 0 && row.pool_ids.length === names.size && row.pool_ids.every((id) => names.has(id))) return { text: '全部权限组', warn: row.status !== 'archived' && row.node_count === 0 }
+  if (names.size > 0 && row.pool_ids.length === names.size && row.pool_ids.every((id) => names.has(id))) return { text: '全部权限组', warn: row.node_count === 0 }
   const known = row.pool_ids.map((id) => names.get(id)).filter((n): n is string => n !== undefined)
   const text = known.length === 0 ? `${row.pool_ids.length} 个权限组` : known.length > LINE_SHOWN ? `${known.slice(0, LINE_SHOWN).join('、')} 等 ${known.length} 项` : known.join('、')
-  return { text, warn: row.status !== 'archived' && row.node_count === 0 }
+  return { text, warn: row.node_count === 0 }
 }
 
 const LINE_SHOWN = 4
@@ -70,10 +70,9 @@ export interface SwitchView {
   reason: string | null
 }
 
-/** 行内「新购」「续费」开关：已归档、还没发布、一次性套餐的续费都灰着并说原因 */
+/** 行内「新购」「续费」开关：还没发布、一次性套餐的续费灰着并说原因 */
 export function switchView(row: Pick<PlanRow, 'status' | 'kind' | 'allow_new_purchase' | 'allow_renewal'>, key: SwitchKey): SwitchView {
   const checked = key === 'new' ? row.allow_new_purchase : row.allow_renewal
-  if (row.status === 'archived') return { checked, disabled: true, reason: '已归档的套餐不能再改销售设置' }
   if (key === 'renewal' && row.kind === 'one_time') return { checked: false, disabled: true, reason: '一次性套餐不能续费' }
   if (row.status === 'draft') return { checked, disabled: true, reason: '还没发布：发布后才会上架，再来开' }
   return { checked, disabled: false, reason: null }
@@ -96,27 +95,21 @@ export function pendingNote(row: Pick<PlanRow, 'status' | 'draft_version'>): str
   return row.status === 'draft' ? `还没上架，v${row.draft_version} 待发布` : `有改动待发布 v${row.draft_version}`
 }
 
-export type RowMenuKey = 'edit' | 'prices' | 'pools' | 'copy' | 'archive'
+export type RowMenuKey = 'edit' | 'prices' | 'pools' | 'copy'
 
 export interface RowMenuItem {
   key: RowMenuKey
   label: string
-  /** 灰着的原因；null 能点 */
-  reason: string | null
-  danger?: boolean
   separator?: boolean
 }
 
-/** 行末「⋯」菜单：编辑、改价格、改权限组、复制成新套餐，最后是归档（红字，已归档的灰着） */
-export function rowMenu(row: Pick<PlanRow, 'status'>): RowMenuItem[] {
-  const archived = row.status === 'archived'
-  const frozen = archived ? '已归档的套餐不能改' : null
+/** 行末「⋯」菜单：编辑、改价格、改权限组、复制成新套餐 */
+export function rowMenu(): RowMenuItem[] {
   return [
-    { key: 'edit', label: '查看与编辑', reason: null },
-    { key: 'prices', label: '改价格', reason: frozen },
-    { key: 'pools', label: '改权限组', reason: frozen },
-    { key: 'copy', label: '复制成新套餐', reason: null, separator: true },
-    { key: 'archive', label: '归档', reason: archived ? '已经归档' : null, danger: true, separator: true },
+    { key: 'edit', label: '查看与编辑' },
+    { key: 'prices', label: '改价格' },
+    { key: 'pools', label: '改权限组' },
+    { key: 'copy', label: '复制成新套餐', separator: true },
   ]
 }
 

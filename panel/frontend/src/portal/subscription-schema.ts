@@ -65,7 +65,7 @@ export const subscriptionSchema = z.object({
   reset_price: z.number().int().nullable(),
   /** 下次流量清零（订阅套餐本期末）；一次性套餐为 null */
   next_reset_at: z.string().nullable(),
-  /** 能续费：没停用、订阅套餐、套餐没归档且允许续费（一次性永远 false） */
+  /** 能续费：没停用、订阅套餐、套餐允许续费（一次性永远 false） */
   renewable: z.boolean(),
   /** 能叠加：没停用、一次性套餐、套餐在售且接受新购 */
   stackable: z.boolean(),
