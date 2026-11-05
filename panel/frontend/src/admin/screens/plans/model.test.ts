@@ -57,7 +57,7 @@ import {
   tierHint,
   tierOf,
   tierPriceBody,
-  togglePool,
+  pickPool,
   trafficFieldLabel,
   usageBody,
   usageForm,
@@ -509,9 +509,9 @@ describe('price lists', () => {
 })
 
 describe('pools', () => {
-  it('toggles pool ids', () => {
-    expect(togglePool(['a', 'b'], 'c')).toEqual(['a', 'b', 'c'])
-    expect(togglePool(['a', 'b'], 'a')).toEqual(['b'])
+  it('picks a single pool', () => {
+    expect(pickPool('c')).toEqual(['c'])
+    expect(pickPool('')).toEqual([])
   })
 
   it('warns on bindings without deliverable nodes', () => {
@@ -693,14 +693,20 @@ describe('create', () => {
   })
 
   it('validates subscription tiers', () => {
-    const f = { ...emptyCreate(), name: '' }
+    const f = { ...emptyCreate(), poolIds: ['pool-a'], name: '' }
     expect(createProblems(f)['tier.month:1']).toBe('至少填一个周期的价格')
     const f2 = { ...f, name: '标准', tiers: { ...f.tiers, 'month:1': '25', 'year:1': 'x' } }
     expect(createProblems(f2)).toEqual({ 'tier.year:1': '填数字，最多两位小数' })
   })
 
+  it('requires a server group', () => {
+    const f = { ...emptyCreate(), name: '标准', tiers: { ...emptyCreate().tiers, 'month:1': '25' } }
+    expect(createProblems(f)).toEqual({ pool_ids: '请选一个服务器分组' })
+    expect(createProblems({ ...f, poolIds: ['pool-a'] })).toEqual({})
+  })
+
   it('validates one-time and usage fields', () => {
-    const f = { ...emptyCreate('one_time'), name: '一次', amount: '', days: '0', gb: 'x', devices: '-1' }
+    const f = { ...emptyCreate('one_time'), poolIds: ['pool-a'], name: '一次', amount: '', days: '0', gb: 'x', devices: '-1' }
     expect(createProblems(f)).toEqual({
       unit_amount: '填价格，最多两位小数',
       validity_days: '填 1–36500 的天数，或留空为永久',
@@ -710,12 +716,12 @@ describe('create', () => {
   })
 
   it('accepts a valid one-time validity', () => {
-    const f = { ...emptyCreate('one_time'), name: '年度买断', amount: '199', days: '365' }
+    const f = { ...emptyCreate('one_time'), poolIds: ['pool-a'], name: '年度买断', amount: '199', days: '365' }
     expect(createProblems(f)).toEqual({})
   })
 
   it('validates reset only when on', () => {
-    const off = { ...emptyCreate(), name: '标准', tiers: { ...emptyCreate().tiers, 'month:1': '25' } }
+    const off = { ...emptyCreate(), poolIds: ['pool-a'], name: '标准', tiers: { ...emptyCreate().tiers, 'month:1': '25' } }
     expect(createProblems(off)).toEqual({})
     const on = { ...off, resetOn: true, resetPrice: '', resetLimit: '0' }
     expect(createProblems(on)).toEqual({

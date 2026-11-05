@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { formatMoney } from '../../../core/format'
-import { Button, ConfirmModal, Input, QueryView, Select, Switch, Tag, useToast } from '../../../ui'
+import { Button, ConfirmModal, Input, QueryView, Select, Tag, useToast } from '../../../ui'
 import { Callout, DetailPage, KvList, KvRow, Row, RowList, SectionTitle, SideFact, SideFacts, StatusBanner } from '../../kit'
 import { usePlan, usePlanPools, type PlanDetail } from './api'
 import css from './Detail.module.css'
@@ -25,7 +25,7 @@ import {
   rowVersionBody,
   tierPriceBody,
   TIERS,
-  togglePool,
+  pickPool,
   versionListRows,
   type DetailTab,
   type OverviewGroupKey,
@@ -377,7 +377,7 @@ function PricesTab({
   )
 }
 
-/** 权限组：按详情里的 pool_ids 画开关，改动立即生效 */
+/** 服务器分组：照 Xboard 一个下拉选一个，改动立即生效 */
 function PoolsTab({
   plan,
   busy,
@@ -390,45 +390,36 @@ function PoolsTab({
   const toast = useToast()
   const poolsQuery = usePlanPools(plan.id)
 
-  const handleToggle = async (poolId: string, poolName: string, currentlyBound: boolean) => {
-    const nextIds = togglePool(plan.pool_ids, poolId)
-    const res = await run('put', `v1/plans/${encodeURIComponent(plan.id)}/pools`, poolsBody(plan.row_version, nextIds))
-    if (res) {
-      toast(currentlyBound ? `已移除「${poolName}」` : `已加入「${poolName}」`)
-    }
+  const handlePick = async (poolId: string, poolName: string) => {
+    const res = await run('put', `v1/plans/${encodeURIComponent(plan.id)}/pools`, poolsBody(plan.row_version, pickPool(poolId)))
+    if (res) toast(`已改为「${poolName}」`)
   }
 
   return (
     <section>
-      <SectionTitle hint={`已选 ${plan.pool_ids.length} 个 · 改动立即生效`}>可用权限组</SectionTitle>
-      <QueryView query={poolsQuery} rows={4} empty={null} isEmpty={() => false}>
+      <SectionTitle hint="改动立即生效">服务器分组</SectionTitle>
+      <QueryView query={poolsQuery} rows={2} empty={null} isEmpty={() => false}>
         {(pools) => {
           const warning = poolBindingWarning(pools, plan.pool_ids)
+          const many = plan.pool_ids.length > 1
           return (
             <>
               {warning && <Callout>{warning}</Callout>}
+              {many && <Callout>这个套餐现在绑了 {plan.pool_ids.length} 个分组（旧数据）。在下面选一个，就改成只绑它。</Callout>}
               {pools.length === 0 ? (
-                <p className={css.mutedSmall}>还没有可用的权限组，先到「节点与服务器 › 权限组」建一个。</p>
+                <p className={css.mutedSmall}>还没有可用的服务器分组，先到「节点与服务器 › 权限组」建一个。</p>
               ) : (
-                <RowList label="可用权限组">
-                  {pools.map((pool) => {
-                    const on = plan.pool_ids.includes(pool.id)
-                    return (
-                      <Row
-                        key={pool.id}
-                        title={pool.name}
-                        actions={
-                          <Switch
-                            aria-label={pool.name}
-                            checked={on}
-                            disabled={busy}
-                            onChange={() => void handleToggle(pool.id, pool.name, on)}
-                          />
-                        }
-                      />
-                    )
-                  })}
-                </RowList>
+                <Select
+                  label="服务器分组"
+                  placeholder="请选择"
+                  disabled={busy}
+                  options={pools.map((pool) => ({ value: pool.id, label: pool.name }))}
+                  value={plan.pool_ids.length === 1 ? plan.pool_ids[0] : ''}
+                  onChange={(e) => {
+                    const pool = pools.find((x) => x.id === e.target.value)
+                    if (pool) void handlePick(pool.id, pool.name)
+                  }}
+                />
               )}
             </>
           )

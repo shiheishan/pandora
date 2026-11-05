@@ -505,8 +505,9 @@ export function poolBindingWarning(pools: ReadonlyArray<{ id: string; deliverabl
   return '所选权限组里没有可下发的节点：此套餐的订阅里将是 0 个节点。检查池里的节点是否在役、上报过心跳、服务器已就绪、协议与地址已配好。'
 }
 
-export function togglePool(ids: readonly string[], id: string): string[] {
-  return ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]
+/** 套餐只绑一个服务器分组（照 Xboard）：选定即替换成它 */
+export function pickPool(id: string): string[] {
+  return id === '' ? [] : [id]
 }
 
 /** 发布记录行的展示：versions 原顺序（降序）；待发布 warn、当前 ok、历史 neutral */
@@ -764,6 +765,7 @@ export function createProblems(f: CreateForm): Fields {
   const out: Fields = {}
   const name = [...f.name.trim()].length
   if (name < 1 || name > 120) out.name = '请填写名称，最多 120 个字'
+  if (f.poolIds.length === 0) out.pool_ids = '请选一个服务器分组'
   if (f.kind === 'subscription') {
     let filled = 0
     for (const t of TIERS) {
