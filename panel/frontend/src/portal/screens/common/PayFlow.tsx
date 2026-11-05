@@ -9,7 +9,7 @@ import { useApi } from '../../../shell/runtime'
 import { Skeleton, useToast } from '../../../ui'
 import { Btn, cx, Icon, Num, Sheet } from '../../kit'
 import { methodGroups, methodKey, usePaymentMethods, belowMethodMinimum, usableMethods, type MethodGroup, type PaymentMethod } from './catalog'
-import { feeLine, minLine, surchargeNote } from './fee'
+import { feeLine, minLine, surchargeNote, usdtTransferNote } from './fee'
 import { queryFailure, queryOutcome, useQueryOrderPayment, type QueryOutcome } from './order-query'
 import css from './PayFlow.module.css'
 import { archivedRefundText, isPlanArchivedRefund, orderTitle, PAID_STATUSES, rebuyQuery, useCancelOrder, useOrder, type OrderDetail } from './orders'
@@ -531,6 +531,7 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
   }
 
   const finalAmount = pay.data?.amount ?? method.total ?? amount
+  const usdtNote = usdtTransferNote(method)
   const note = pay.data ? surchargeNote(pay.data.surcharge, pay.data.amount) : method.fee && method.fee > 0 ? feeLine(method) : ''
 
   return (
@@ -540,6 +541,7 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
         <Num>{formatMoney(finalAmount)}</Num>
       </div>
       {note && <div className={css.hint}>{note}</div>}
+      {usdtNote && <div className={css.hint}>{usdtNote}</div>}
       {inProgressWaiting ? (
         <div className={css.hint}>正在发起支付，请稍候…</div>
       ) : error ? (
