@@ -41,6 +41,7 @@ export interface Provider {
   accepting_new: boolean
   has_credentials: boolean
   base_url: string
+  notify_domain: string
   // 非机密配置（Go 无 omitempty）：methods 是 config.methods 原样，没配为空数组
   submit_path: string
   api_path: string
@@ -66,13 +67,13 @@ export function notifyUrlForProvider(code: string): string {
   if (code === 'offline') return ''
   return `${effectiveNotifyBase()}/v1/webhooks/payments/${code}`
 }
-const epayPaths = { submit_path: '/submit.php', api_path: '/api.php', allow_private_host: false, min_amount: 100 }
-const noConfig = { submit_path: '', api_path: '', methods: [], default_method: '', allow_private_host: false, min_amount: 0 }
+const epayPaths = { notify_domain: '', submit_path: '/submit.php', api_path: '/api.php', allow_private_host: false, min_amount: 100 }
+const noConfig = { notify_domain: '', submit_path: '', api_path: '', methods: [], default_method: '', allow_private_host: false, min_amount: 0 }
 export const providers: Provider[] = [
   { id: randomUUID(), code: 'epay', adapter: 'epay', display_name: '聚合收银台', enabled: true, accepting_new: true, has_credentials: true, base_url: 'https://pay.example.com', ...epayPaths, methods: ['alipay', 'wxpay'], default_method: 'alipay', fee_fixed: 0, fee_percent: '0.00' },
   // payctl 早期建的渠道：只有 default_method、没有 methods
   { id: randomUUID(), code: 'epay_backup', adapter: 'epay', display_name: '易支付 · 备用', enabled: true, accepting_new: false, has_credentials: false, base_url: 'https://pay2.example.com', ...epayPaths, methods: [], default_method: 'alipay', fee_fixed: 0, fee_percent: '0.00' },
-  { id: randomUUID(), code: 'btcpay', adapter: 'btcpay', display_name: 'BTCPay', enabled: true, accepting_new: false, has_credentials: true, base_url: 'https://btcpay.example.com', submit_path: '', api_path: '', methods: [], default_method: '', allow_private_host: false, min_amount: 100, fee_fixed: 0, fee_percent: '1.00' },
+  { id: randomUUID(), code: 'btcpay', adapter: 'btcpay', display_name: 'BTCPay', enabled: true, accepting_new: false, has_credentials: true, base_url: 'https://btcpay.example.com', notify_domain: '', submit_path: '', api_path: '', methods: [], default_method: '', allow_private_host: false, min_amount: 100, fee_fixed: 0, fee_percent: '1.00' },
   { id: randomUUID(), code: 'offline', adapter: 'offline', display_name: '线下收款', enabled: true, accepting_new: false, has_credentials: true, base_url: '', ...noConfig, fee_fixed: 0, fee_percent: '0.00' },
 ]
 /** 站点最低付款额（分，billing.minPaymentSQL）：启用且收新单的渠道里最小的 min_amount；一个都没有为 0 */

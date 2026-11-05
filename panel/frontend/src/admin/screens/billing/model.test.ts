@@ -383,6 +383,7 @@ describe('late payments, providers and adjustments', () => {
     accepting_new: true,
     has_credentials: true,
     base_url: '',
+    notify_domain: '',
     submit_path: '/submit.php',
     api_path: '/api.php',
     methods: ['alipay', 'wxpay'],

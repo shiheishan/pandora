@@ -56,6 +56,7 @@ const COINBASE_DEFAULT = 'https://api.commerce.coinbase.com'
 const PROVIDER_SETTINGS = [
   'display_name',
   'base_url',
+  'notify_domain',
   'submit_path',
   'api_path',
   'methods',
@@ -84,7 +85,7 @@ function parseURL(raw: string): URL | null {
 interface ProviderSettings {
   config: Pick<
     Provider,
-    'display_name' | 'base_url' | 'submit_path' | 'api_path' | 'methods' | 'default_method' | 'allow_private_host' | 'fee_fixed' | 'fee_percent'
+    'display_name' | 'base_url' | 'notify_domain' | 'submit_path' | 'api_path' | 'methods' | 'default_method' | 'allow_private_host' | 'fee_fixed' | 'fee_percent'
   >
   min_amount: number | null
   fee_fixed: number
@@ -133,6 +134,12 @@ function providerSettings(body: Json, adapter: string): { ok: ProviderSettings }
     if (!url || (url.protocol !== 'https:' && url.protocol !== 'http:') || url.search || url.hash || url.username) f.base_url = '请填写完整的站点地址，如 https://pay.example.com'
     else if (url.protocol !== 'https:' && !allow) f.base_url = '站点地址必须使用 https'
   }
+  const notify_domain = str(body.notify_domain).trim().replace(/\/+$/, '').toLowerCase()
+  if (notify_domain) {
+    const nu = parseURL(notify_domain)
+    if (!nu || nu.pathname !== '/' || nu.search || nu.hash || nu.username || notify_domain.length > 200) f.notify_domain = '请填写完整的域名地址，如 https://pay-cb.example.com，不带路径'
+    else if (nu.protocol !== 'https:' && !allow) f.notify_domain = '通知域名必须使用 https'
+  }
   let submit_path = ''
   let api_path = ''
   const methods: string[] = []
@@ -169,6 +176,7 @@ function providerSettings(body: Json, adapter: string): { ok: ProviderSettings }
       config: {
         display_name,
         base_url,
+        notify_domain,
         submit_path,
         api_path,
         methods,

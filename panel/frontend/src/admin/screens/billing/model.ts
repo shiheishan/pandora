@@ -622,6 +622,8 @@ export interface ProviderForm {
   code: string
   display_name: string
   base_url: string
+  /** 通知域名：渠道异步回调发到它，空 = 全局回调前缀 */
+  notify_domain: string
   submit_path: string
   api_path: string
   methods: string[]
@@ -707,6 +709,7 @@ export const emptyProviderForm = (adapter: ProviderAdapter = 'epay'): ProviderFo
     merchant_id: '',
     key: '',
     webhook_secret: '',
+    notify_domain: '',
   }
   if (adapter === 'btcpay') {
     return {
@@ -779,6 +782,7 @@ export function providerFormFrom(p: Provider): ProviderForm {
     code: p.code,
     display_name: p.display_name,
     base_url: p.base_url,
+    notify_domain: p.notify_domain,
     submit_path: adapter === 'epay' ? p.submit_path || '/submit.php' : '',
     api_path: adapter === 'epay' ? p.api_path || '/api.php' : '',
     methods: picked,
@@ -855,6 +859,7 @@ export function providerBody(f: ProviderForm, mode: 'create' | 'edit') {
   const common = {
     display_name: f.display_name.trim(),
     base_url: f.base_url.trim(),
+    notify_domain: f.notify_domain.trim(),
     allow_private_host: f.allow_private_host,
     merchant_id: f.merchant_id.trim(),
     key: f.key.trim(),

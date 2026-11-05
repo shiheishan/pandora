@@ -39,6 +39,7 @@ type normalized struct {
 	feeFixed, feePercent                      decimal.Decimal
 	feeFixedSet, feePercentSet                bool
 	merchantID, key, webhookSecret            string
+	notifyDomain                              string
 }
 
 func containsNUL(s string) bool {
@@ -167,6 +168,17 @@ func normalizeSettings(in ProviderSettings, adapter string, allowPrivate bool) (
 		}
 	}
 
+	if nd := strings.TrimRight(strings.TrimSpace(in.NotifyDomain), "/"); nd != "" {
+		u, err := url.Parse(nd)
+		switch {
+		case containsNUL(nd) || err != nil || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || len(nd) > 200:
+			fields["notify_domain"] = "请填写完整的域名地址，如 https://pay-cb.example.com，不带路径"
+		case u.Scheme != "https" && !(allowPrivate && u.Scheme == "http"):
+			fields["notify_domain"] = "通知域名必须使用 https"
+		default:
+			out.notifyDomain = strings.ToLower(nd)
+		}
+	}
 	out.baseURL = baseURL
 	out.submitPath = submitPath
 	out.apiPath = apiPath

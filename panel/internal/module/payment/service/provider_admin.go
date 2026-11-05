@@ -29,6 +29,7 @@ func providerAuditSnapshot(p providerRecord, extra map[string]any) map[string]an
 		"fee_percent":        p.FeePercent.StringFixed(2),
 		"enabled":            p.Enabled,
 		"accepting_new":      p.AcceptingNew,
+		"notify_domain":      p.NotifyDomain,
 	}
 	for k, v := range extra {
 		d[k] = v
@@ -49,6 +50,7 @@ func recordFromNormalized(code, adapter string, norm normalized, creds credentia
 		Methods:          norm.methods,
 		DefaultMethod:    norm.defaultMethod,
 		AllowPrivateHost: norm.allowPrivateHost,
+		NotifyDomain:     norm.notifyDomain,
 		MinAmount:        minAmt,
 		FeeFixed:         feeFixed,
 		FeePercent:       feePercent,
@@ -132,6 +134,9 @@ func (s *Service) buildProviderView(
 	var callbackURL string
 	if m.Adapter != AdapterOffline {
 		callbackURL = notifyURL(notifyBase, m.Code)
+		if m.NotifyDomain != "" {
+			callbackURL = notifyURL(m.NotifyDomain, m.Code)
+		}
 	}
 	var creds credentials
 	if m.Adapter != AdapterOffline {
@@ -163,6 +168,7 @@ func (s *Service) buildProviderView(
 		Key:              creds.Key,
 		WebhookSecret:    creds.WebhookSecret,
 		NotifyURL:        callbackURL,
+		NotifyDomain:     m.NotifyDomain,
 		Today:            today,
 		SuccessRate24h:   rate,
 		LastCallbackAt:   last,
@@ -218,6 +224,7 @@ func (s *Service) CreateProvider(ctx context.Context, in CreateProviderInput) (P
 			Methods:           norm.methods,
 			DefaultMethod:     norm.defaultMethod,
 			AllowPrivateHost:  norm.allowPrivateHost,
+			NotifyDomain:      norm.notifyDomain,
 			MinAmount:         norm.minAmount,
 			FeeFixed:          norm.feeFixed,
 			FeePercent:        norm.feePercent,
@@ -331,6 +338,7 @@ func (s *Service) UpdateProvider(ctx context.Context, code string, in ProviderSe
 			"methods":            norm.methods,
 			"default_method":     norm.defaultMethod,
 			"allow_private_host": norm.allowPrivateHost,
+			"notify_domain":      norm.notifyDomain,
 			"min_amount":         minAmt,
 			"fee_fixed":          feeFixed,
 			"fee_percent":        feePercent,
