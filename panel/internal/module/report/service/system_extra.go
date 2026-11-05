@@ -248,3 +248,37 @@ func certDaysLeft(ctx context.Context, host string, now time.Time) (int, error) 
 	}
 	return int(certs[0].NotAfter.Sub(now).Hours() / 24), nil
 }
+
+// AccessHealth 列出此刻成立的节点访问留证健康问题（久未上报、记不全）的服务器名，由 app 装配（属主是 access 模块）。
+type AccessHealth interface {
+	AccessIssues(ctx context.Context) (stale, lossy []string, err error)
+}
+
+// accessComponent：节点访问留证记录器的健康。告警就在这里（不另发外部通知）；只会是 ok / warn，不判不可用。
+func (s *Service) accessComponent(ctx context.Context) Component {
+	c := Component{Key: "node_access", State: StateUnknown, Metrics: map[string]any{}}
+	if s.deps.Access == nil {
+		c.Message = "没有接入节点访问留证"
+		return c
+	}
+	stale, lossy, err := s.deps.Access.AccessIssues(ctx)
+	if err != nil {
+		c.Message = "读不到节点访问留证状态"
+		return c
+	}
+	c.Metrics["stale"], c.Metrics["lossy"] = len(stale), len(lossy)
+	if len(stale)+len(lossy) == 0 {
+		c.State = StateOK
+		return c
+	}
+	c.State = StateWarn
+	parts := []string{}
+	if len(stale) > 0 {
+		parts = append(parts, "很久没上报："+strings.Join(stale, "、"))
+	}
+	if len(lossy) > 0 {
+		parts = append(parts, "记不全："+strings.Join(lossy, "、"))
+	}
+	c.Message = "节点访问留证需要关注（" + strings.Join(parts, "；") + "）"
+	return c
+}

@@ -317,6 +317,7 @@ export const dash: MockModule = {
           { key: 'jobs', state: 'ok', metrics: { last_run_minutes: 12 } },
           { key: 'subscription_pull', state: 'ok', metrics: { last_pull_minutes: 1 } },
           { key: 'tls_certs', state: 'warn', metrics: { domains: 3, min_days_left: 9 }, message: '证书需要关注：example.test（剩 9 天）' },
+          { key: 'node_access', state: 'warn', metrics: { stale: 1, lossy: 0 }, message: '节点访问留证需要关注（很久没上报：示例节点）' },
         ],
       })
     },

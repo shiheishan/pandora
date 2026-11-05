@@ -100,3 +100,21 @@ func TestEvaluateHealthPG(t *testing.T) {
 		t.Fatalf("查不到名字应退回 id 前 8 位：%+v %v", sender.got, err)
 	}
 }
+
+// CurrentIssues 与告警同一套判断：久未上报算 Stale，名字端口没装配退回 id 前 8 位。
+func TestCurrentIssuesPG(t *testing.T) {
+	e, ctx, server := newEnv(t)
+	e.svc.now = func() time.Time { return healthNow }
+	if err := e.svc.repo.UpsertStatus(ctx, repo.StatusRow{ServerID: server, ReportedAt: healthNow.Add(-9 * time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.svc.CurrentIssues(ctx)
+	if err != nil || len(got) != 1 || !got[0].Stale || got[0].Server != server.String()[:8] {
+		t.Fatalf("无名字端口：%+v %v", got, err)
+	}
+	e.svc.UseHealthAlerts(&fakeSender{}, fakeNames{server: "测试机甲"})
+	got, err = e.svc.CurrentIssues(ctx)
+	if err != nil || len(got) != 1 || got[0].Server != "测试机甲" {
+		t.Fatalf("有名字端口：%+v %v", got, err)
+	}
+}

@@ -159,6 +159,7 @@ const componentSchema = z.discriminatedUnion('key', [
   z.object({ key: z.literal('jobs'), ...componentBase, metrics: z.object({ last_run_minutes: count.optional() }) }),
   z.object({ key: z.literal('subscription_pull'), ...componentBase, metrics: z.object({ last_pull_minutes: count.optional() }) }),
   z.object({ key: z.literal('tls_certs'), ...componentBase, metrics: z.object({ domains: count.optional(), min_days_left: z.number().int().optional() }) }),
+  z.object({ key: z.literal('node_access'), ...componentBase, metrics: z.object({ stale: count.optional(), lossy: count.optional() }) }),
   z.object({
     key: z.literal('backup'),
     ...componentBase,

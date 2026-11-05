@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -134,4 +135,41 @@ func humanAge(d time.Duration) string {
 		return fmt.Sprintf("%d 天", int(d.Hours()/24))
 	}
 	return fmt.Sprintf("%d 小时", int(d.Hours()))
+}
+
+// Issue 是此刻成立的一条记录器健康问题，给后台仪表盘「系统状态」卡显示（不发外部通知）。
+type Issue struct {
+	Stale  bool // 真：很久没上报；假：记不全
+	Server string
+}
+
+// CurrentIssues 返回此刻成立的健康问题，与 EvaluateHealth 同一套判断。名字端口没装配时 Server 退回 id 前 8 位。
+func (s *Service) CurrentIssues(ctx context.Context) ([]Issue, error) {
+	rows, err := s.repo.StatusRows(ctx)
+	if err != nil {
+		return nil, err
+	}
+	specs := healthAlerts(rows, s.now().UTC())
+	if len(specs) == 0 {
+		return nil, nil
+	}
+	ids := make([]uuid.UUID, 0, len(specs))
+	for _, sp := range specs {
+		ids = append(ids, sp.serverID)
+	}
+	var names map[uuid.UUID]string
+	if s.names != nil {
+		if names, err = s.names.ServerNames(ctx, ids); err != nil {
+			return nil, err
+		}
+	}
+	out := make([]Issue, 0, len(specs))
+	for _, sp := range specs {
+		name := names[sp.serverID]
+		if name == "" {
+			name = sp.serverID.String()[:8]
+		}
+		out = append(out, Issue{Stale: strings.HasPrefix(sp.Key, "access-stale:"), Server: name})
+	}
+	return out, nil
 }

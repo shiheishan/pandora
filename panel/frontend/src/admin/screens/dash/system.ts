@@ -62,6 +62,7 @@ const COMPONENT_NAMES: Record<SystemComponent['key'], string> = {
   jobs: '后台作业',
   subscription_pull: '订阅拉取',
   tls_certs: '对外证书',
+  node_access: '节点访问留证',
 }
 
 const ROW_ACTIONS: Partial<Record<SystemComponent['key'], Target>> = {
@@ -167,6 +168,10 @@ function computeMetric(c: SystemComponent): string {
       return c.metrics.last_run_minutes == null ? '—' : `${c.metrics.last_run_minutes} 分钟前运行`
     case 'subscription_pull':
       return c.metrics.last_pull_minutes == null ? '—' : `最近一次 ${c.metrics.last_pull_minutes} 分钟前`
+    case 'node_access': {
+      const n = (c.metrics.stale ?? 0) + (c.metrics.lossy ?? 0)
+      return n === 0 ? '全部正常' : `${n} 台需关注`
+    }
     case 'tls_certs':
       return c.metrics.min_days_left == null ? '—' : `最短剩 ${c.metrics.min_days_left} 天`
   }

@@ -215,3 +215,16 @@ describe('修订 R52：down / unknown 时 metrics 字段可缺', () => {
     expect(systemView(parsed.data!).rows.find((r) => r.key === 'postgres')?.metric).toBe('1 ms · —/— 连接')
   })
 })
+
+describe('node_access 行', () => {
+  it('有问题时算 attention、指标写台数；没问题时全部正常', () => {
+    const bad: SystemStatus = {
+      ...STATUS_BASE,
+      components: [{ key: 'node_access', state: 'warn', metrics: { stale: 1, lossy: 2 }, message: '节点访问留证需要关注（很久没上报：甲机）' }],
+    }
+    const row = systemView(bad).rows.find((r) => r.key === 'node_access')
+    expect(row).toMatchObject({ name: '节点访问留证', tone: 'warn', attention: true, metric: '3 台需关注' })
+    const ok: SystemStatus = { ...STATUS_BASE, components: [{ key: 'node_access', state: 'ok', metrics: { stale: 0, lossy: 0 } }] }
+    expect(systemView(ok).rows.find((r) => r.key === 'node_access')).toMatchObject({ tone: 'ok', attention: false, metric: '全部正常' })
+  })
+})

@@ -216,6 +216,8 @@ type Deps struct {
 	Redis         Pinger
 	// Domains 给系统状态的证书探测：对外域名清单；可为 nil（该项显示状态未知）
 	Domains PanelDomains
+	// Access 给系统状态的节点访问留证一项：久未上报、记不全的服务器名；可为 nil（该项显示状态未知）
+	Access AccessHealth
 }
 
 // Options 是 report 的可配项。
