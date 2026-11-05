@@ -170,6 +170,7 @@ export interface SettingsForm {
   siteBlockDatacenter: boolean
   siteBlockScanner: boolean
   siteChallenge: boolean
+  siteRequireIpv4: boolean
   subEnumLimit: string
   subWatermark: boolean
   alertHits: string
@@ -189,6 +190,7 @@ export function settingsToForm(s: GuardSettings): SettingsForm {
     siteBlockDatacenter: s.site_block_datacenter,
     siteBlockScanner: s.site_block_scanner,
     siteChallenge: s.site_challenge,
+    siteRequireIpv4: s.site_require_ipv4,
     subEnumLimit: String(s.sub_enum_limit),
     subWatermark: s.sub_watermark,
     alertHits: String(s.alert_hits_per_hour),
@@ -237,6 +239,7 @@ export function settingsBody(f: SettingsForm) {
     site_block_datacenter: f.siteBlockDatacenter,
     site_block_scanner: f.siteBlockScanner,
     site_challenge: f.siteChallenge,
+    site_require_ipv4: f.siteRequireIpv4,
     sub_enum_limit: Number(f.subEnumLimit),
     sub_watermark: f.subWatermark,
     alert_hits_per_hour: Number(f.alertHits),

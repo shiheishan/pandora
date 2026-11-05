@@ -119,6 +119,12 @@ function Form({ saved }: { saved: GuardSettings }) {
             checked={form.siteChallenge}
             onChange={(v) => set({ siteChallenge: v })}
           />
+          <SettingRow
+            title="用户登录与使用面板只接受 IPv4"
+            description="打开后，IPv6 网络的用户不能登录、注册、找回密码，已登录的也不能继续使用，页面会提示切换到 IPv4。订阅链接的拉取、支付回调不受影响，后台也不受影响。打开前确认用户里 IPv6 的比例可以接受。"
+            checked={form.siteRequireIpv4}
+            onChange={(v) => set({ siteRequireIpv4: v })}
+          />
         </div>
       </Card>
 

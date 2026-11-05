@@ -287,6 +287,8 @@ type Settings struct {
 	SiteBlockScanner    bool
 	// SiteChallenge：网站入口命中后不直接拦，先要求人机验证（需要人机验证已配好；没配好退回直接拦）
 	SiteChallenge bool
+	// SiteRequireIPv4：用户登录与登录后使用面板必须走 IPv4，IPv6 来源被拒（只管用户门户，不管后台、订阅拉取和节点通道）
+	SiteRequireIPv4 bool
 	// SubEnumLimit：同一来源 10 分钟内试了多少个不存在的订阅令牌就判命中（猜链接）；0 = 不启用
 	SubEnumLimit int
 	// SubWatermark：订阅正文里嵌入每份凭据固定的标记（Clash 系、Surge 系、sing-box），订阅被转贴时可以查回是哪个账号
@@ -355,7 +357,7 @@ func (s *Service) saveValidated(ctx context.Context, in Settings, before model.S
 	next := model.Settings{
 		Mode: in.Mode, SubIPPerMinute: in.SubIPPerMinute, BlockDatacenter: in.BlockDatacenter, BlockScanner: in.BlockScanner,
 		ScoreObserve: in.ScoreObserve, ScoreHoneypot: in.ScoreHoneypot, ScoreBlock: in.ScoreBlock,
-		SiteIPPerMinute: in.SiteIPPerMinute, SiteBlockDatacenter: in.SiteBlockDatacenter, SiteBlockScanner: in.SiteBlockScanner, SiteChallenge: in.SiteChallenge, SubEnumLimit: in.SubEnumLimit, SubWatermark: in.SubWatermark,
+		SiteIPPerMinute: in.SiteIPPerMinute, SiteBlockDatacenter: in.SiteBlockDatacenter, SiteBlockScanner: in.SiteBlockScanner, SiteChallenge: in.SiteChallenge, SiteRequireIPv4: in.SiteRequireIPv4, SubEnumLimit: in.SubEnumLimit, SubWatermark: in.SubWatermark,
 		AlertHitsPerHour: in.AlertHitsPerHour, AlertLeakIPs: in.AlertLeakIPs,
 	}
 	if p, ok := authn.From(ctx); ok {
@@ -381,7 +383,7 @@ func settingsFrom(st model.Settings) Settings {
 	return Settings{
 		Mode: st.Mode, SubIPPerMinute: st.SubIPPerMinute, BlockDatacenter: st.BlockDatacenter, BlockScanner: st.BlockScanner,
 		ScoreObserve: st.ScoreObserve, ScoreHoneypot: st.ScoreHoneypot, ScoreBlock: st.ScoreBlock,
-		SiteIPPerMinute: st.SiteIPPerMinute, SiteBlockDatacenter: st.SiteBlockDatacenter, SiteBlockScanner: st.SiteBlockScanner, SiteChallenge: st.SiteChallenge, SubEnumLimit: st.SubEnumLimit, SubWatermark: st.SubWatermark,
+		SiteIPPerMinute: st.SiteIPPerMinute, SiteBlockDatacenter: st.SiteBlockDatacenter, SiteBlockScanner: st.SiteBlockScanner, SiteChallenge: st.SiteChallenge, SiteRequireIPv4: st.SiteRequireIPv4, SubEnumLimit: st.SubEnumLimit, SubWatermark: st.SubWatermark,
 		AlertHitsPerHour: st.AlertHitsPerHour, AlertLeakIPs: st.AlertLeakIPs,
 		UpdatedAt: st.UpdatedAt,
 	}
@@ -391,7 +393,7 @@ func settingsAudit(st model.Settings) map[string]any {
 	return map[string]any{
 		"mode": st.Mode, "sub_ip_per_minute": st.SubIPPerMinute, "block_datacenter": st.BlockDatacenter, "block_scanner": st.BlockScanner,
 		"score_observe": st.ScoreObserve, "score_honeypot": st.ScoreHoneypot, "score_block": st.ScoreBlock,
-		"site_ip_per_minute": st.SiteIPPerMinute, "site_block_datacenter": st.SiteBlockDatacenter, "site_block_scanner": st.SiteBlockScanner, "site_challenge": st.SiteChallenge, "sub_enum_limit": st.SubEnumLimit, "sub_watermark": st.SubWatermark,
+		"site_ip_per_minute": st.SiteIPPerMinute, "site_block_datacenter": st.SiteBlockDatacenter, "site_block_scanner": st.SiteBlockScanner, "site_challenge": st.SiteChallenge, "site_require_ipv4": st.SiteRequireIPv4, "sub_enum_limit": st.SubEnumLimit, "sub_watermark": st.SubWatermark,
 		"alert_hits_per_hour": st.AlertHitsPerHour, "alert_leak_ips": st.AlertLeakIPs,
 	}
 }

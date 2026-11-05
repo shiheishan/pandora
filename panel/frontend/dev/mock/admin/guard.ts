@@ -32,6 +32,7 @@ const settings = {
   site_block_datacenter: false,
   site_block_scanner: false,
   site_challenge: false,
+  site_require_ipv4: false,
   sub_enum_limit: 0,
   sub_watermark: false,
   alert_hits_per_hour: 0,
@@ -144,7 +145,7 @@ export const guard: MockModule = {
       const body = (await ctx.body()) ?? {}
       const mode = body.mode
       const per = body.sub_ip_per_minute
-      const flags = ['block_datacenter', 'block_scanner', 'site_block_datacenter', 'site_block_scanner', 'site_challenge', 'sub_watermark'] as const
+      const flags = ['block_datacenter', 'block_scanner', 'site_block_datacenter', 'site_block_scanner', 'site_challenge', 'site_require_ipv4', 'sub_watermark'] as const
       const nums = ['score_observe', 'score_honeypot', 'score_block', 'site_ip_per_minute', 'alert_hits_per_hour', 'alert_leak_ips', 'sub_enum_limit'] as const
       const fields: Record<string, string> = {}
       if (mode !== 'monitor' && mode !== 'enforce') fields.mode = '只能是监控或拦截'
