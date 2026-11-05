@@ -144,6 +144,7 @@ type Service struct {
 	hook     PaidHook        // UsePaidHook 注入，可为 nil
 	limits   PurchaseLimits  // UsePurchaseLimits 注入；nil 时不限（测试）
 	pending  PendingNotifier // UsePendingNotifier 注入（manual_notify.go）
+	nodes    NodeShop        // UseNodeShop 注入（node_order.go）；nil 时不卖独立节点
 	now      func() time.Time
 	rt       *realtime.Publisher // 实时推送，装配时注入（realtime.go）；nil 时不推
 }

@@ -65,6 +65,7 @@ func toItem(it model.Item) ItemRow {
 		PriceID:       it.PriceID,
 		PlanID:        it.PlanID,
 		PlanVersionID: it.PlanVersionID,
+		NodeProductID: it.NodeProductID,
 		Name:          it.SnapshotName,
 		PlanVersion:   it.SnapshotPlanVersion,
 		Interval:      it.SnapshotInterval,
@@ -218,7 +219,7 @@ func (e enriched) adminView(o model.Order) AdminOrderView {
 		first := items[0]
 		v.Interval = first.SnapshotInterval
 		v.IntervalCount = first.SnapshotIntervalCount
-		if first.PlanID != nil {
+		if first.PlanID != nil || first.NodeProductID != nil {
 			name := first.SnapshotName
 			v.PlanName = &name
 		}

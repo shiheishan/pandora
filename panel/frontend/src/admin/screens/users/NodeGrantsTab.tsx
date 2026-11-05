@@ -1,0 +1,193 @@
+// 用户详情「独立节点」页签：把某个节点单独授权给这个账号（不看权限组）。授权的节点只出现在他的订阅里，只放行他；
+// 他仍须有生效订阅，流量并入套餐流量。可以设到期日，也可以随时收回。
+import { useState } from 'react'
+import { formatDateTime } from '../../../core/format'
+import { useApi } from '../../../shell/runtime'
+import { Button, Empty, Input, QueryView, Select, Table, Tag, TextArea, useToast } from '../../../ui'
+import { useFailure, useIntentKey } from '../../actions'
+import { Callout, SectionTitle } from '../../kit'
+import { useNodes } from '../nodes/queries'
+import type { UserDetail } from './api'
+import { ActionModal } from './dialogs'
+import { expiryFromDate, GRANT_NOTE_MAX, grantableNodes, grantFormErrors, grantRevokedSchema, grantSchema, grantState, sortGrants, useInvalidateGrants, useUserGrants, type Grant } from './grants'
+import css from './Users.module.css'
+
+export function NodeGrantsTab({ d, now }: { d: UserDetail; now: Date }) {
+  const q = useUserGrants(d.id)
+  const [adding, setAdding] = useState(false)
+  const [revoking, setRevoking] = useState<Grant | null>(null)
+  const deleted = d.status === 'deleted'
+  const hasSub = d.subscriptions.some((s) => s.status === 'active')
+
+  return (
+    <section>
+      <SectionTitle
+        hint="单独授权给这个账号的节点，只出现在他的订阅里 · 流量并入套餐流量"
+        action={
+          !deleted && (
+            <Button size="sm" variant="primary" onClick={() => setAdding(true)}>
+              添加节点
+            </Button>
+          )
+        }
+      >
+        独立节点
+      </SectionTitle>
+      {!hasSub && !deleted && <Callout>这个账号目前没有生效的订阅。独立节点要和订阅一起用：订阅生效后才会出现在他的订阅里、才放行。</Callout>}
+      <QueryView
+        query={q}
+        rows={3}
+        isEmpty={(p) => p.grants.length === 0}
+        empty={<Empty bare title="还没有独立节点" description="点「添加节点」把某个节点单独给这个账号，不用改他的套餐。" />}
+      >
+        {(page) => (
+          <Table
+            boxed
+            label="独立节点"
+            rowKey={(r) => r.id}
+            rows={sortGrants(page.grants)}
+            columns={[
+              { key: 'node', header: '节点', render: (r) => <strong>{r.node_name}</strong> },
+              {
+                key: 'state',
+                header: '状态',
+                width: '110px',
+                render: (r) => {
+                  const s = grantState(r, now)
+                  return <Tag tone={s.tone}>{s.label}</Tag>
+                },
+              },
+              { key: 'exp', header: '到期', width: '150px', render: (r) => <span className={css.muted}>{r.expires_at ? formatDateTime(r.expires_at) : '长期有效'}</span> },
+              { key: 'note', header: '备注', hideOnMobile: true, render: (r) => <span className={css.muted}>{r.note || '—'}</span> },
+              { key: 'at', header: '授权时间', width: '150px', hideOnMobile: true, render: (r) => <span className={css.muted}>{formatDateTime(r.created_at)}</span> },
+              {
+                key: 'op',
+                header: '',
+                width: '80px',
+                align: 'right',
+                render: (r) =>
+                  r.effective && !deleted ? (
+                    <Button size="sm" variant="link" onClick={() => setRevoking(r)}>
+                      收回
+                    </Button>
+                  ) : null,
+              },
+            ]}
+            footer={<span>共 {page.grants.length} 条</span>}
+          />
+        )}
+      </QueryView>
+      <AddGrantDialog d={d} open={adding} grants={q.data?.grants ?? []} now={now} onClose={() => setAdding(false)} />
+      <RevokeGrantDialog grant={revoking} onClose={() => setRevoking(null)} />
+    </section>
+  )
+}
+
+function AddGrantDialog({ d, open, grants, now, onClose }: { d: UserDetail; open: boolean; grants: readonly Grant[]; now: Date; onClose: () => void }) {
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const intent = useIntentKey()
+  const invalidate = useInvalidateGrants()
+  const nodes = useNodes()
+  const [nodeId, setNodeId] = useState('')
+  const [expiry, setExpiry] = useState('')
+  const [note, setNote] = useState('')
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const choices = grantableNodes(nodes.data?.nodes ?? [], grants)
+
+  const close = () => {
+    setNodeId('')
+    setExpiry('')
+    setNote('')
+    setErrors({})
+    intent.reset()
+    onClose()
+  }
+  const submit = async () => {
+    const local = grantFormErrors({ nodeId, expiry, note }, now)
+    if (Object.keys(local).length) return setErrors(local)
+    const body = { node_id: nodeId, expires_at: expiryFromDate(expiry), note: note.trim() }
+    setBusy(true)
+    try {
+      const r = await api.post(`v1/users/${encodeURIComponent(d.id)}/node-grants`, grantSchema, { body, idempotencyKey: intent.keyFor([d.id, body]) })
+      intent.reset()
+      toast(`已把「${r.node_name}」授权给 ${r.user_email}`)
+      void invalidate()
+      close()
+    } catch (e) {
+      fail(e, { fields: setErrors, intent })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <ActionModal open={open} title="添加独立节点" busy={busy} confirm="确认授权" disabled={choices.length === 0} onCancel={close} onConfirm={() => void submit()}>
+      <p className={css.dialogText}>授权后这个节点会出现在他的订阅里，并放行他连接。他需要有生效的订阅；流量记在他的套餐流量里。</p>
+      <Select
+        label="节点"
+        value={nodeId}
+        onChange={(e) => {
+          setNodeId(e.target.value)
+          setErrors((f) => ({ ...f, node_id: '' }))
+        }}
+        options={[{ value: '', label: choices.length ? '请选择…' : '没有可授权的节点' }, ...choices.map((n) => ({ value: n.id, label: n.display_name || n.name }))]}
+        error={errors.node_id || undefined}
+      />
+      <Input
+        label="到期日"
+        type="date"
+        value={expiry}
+        onChange={(e) => {
+          setExpiry(e.target.value)
+          setErrors((f) => ({ ...f, expires_at: '' }))
+        }}
+        error={errors.expires_at || undefined}
+        hint="留空为长期有效；到期当天结束后自动收回"
+      />
+      <TextArea
+        label="备注"
+        rows={2}
+        value={note}
+        onChange={(e) => {
+          setNote(e.target.value)
+          setErrors((f) => ({ ...f, note: '' }))
+        }}
+        error={errors.note || undefined}
+        hint={`选填，最多 ${GRANT_NOTE_MAX} 字`}
+      />
+    </ActionModal>
+  )
+}
+
+function RevokeGrantDialog({ grant, onClose }: { grant: Grant | null; onClose: () => void }) {
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const intent = useIntentKey()
+  const invalidate = useInvalidateGrants()
+  const [busy, setBusy] = useState(false)
+  const submit = async () => {
+    if (!grant) return
+    setBusy(true)
+    try {
+      await api.delete(`v1/node-grants/${encodeURIComponent(grant.id)}`, grantRevokedSchema, { idempotencyKey: intent.keyFor([grant.id]) })
+      intent.reset()
+      toast(`已收回「${grant.node_name}」`)
+      void invalidate()
+      onClose()
+    } catch (e) {
+      fail(e, { intent })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <ActionModal open={grant !== null} title="收回独立节点" busy={busy} confirm="确认收回" tone="danger" onCancel={onClose} onConfirm={() => void submit()}>
+      <p className={css.dialogText}>
+        收回后「{grant?.node_name}」立刻从 {grant?.user_email} 的订阅里消失，也不再放行他连接。需要的话可以重新授权。
+      </p>
+    </ActionModal>
+  )
+}

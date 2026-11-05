@@ -153,6 +153,9 @@ type createRenewalRequest struct {
 // createStackRequest 是 POST /me/subscriptions/:id/stack；price_id 为空取套餐当前在售价。
 type createStackRequest = createRenewalRequest
 
+// createNodeOrderRequest 是 POST /me/node-orders：price_id 是节点商品的价格档。
+type createNodeOrderRequest = createRenewalRequest
+
 // createTopupRequest 是 POST /me/topups：金额是分。
 type createTopupRequest struct {
 	Amount int64 `json:"amount"`
@@ -241,6 +244,7 @@ func topupReply(t service.TopupCreated) (idemsvc.Response, error) {
 // quoteRequest 是 POST /me/checkout/quote。
 type quoteRequest struct {
 	Action         string `json:"action"`
+	NodeProductID  string `json:"node_product_id"`
 	SubscriptionID string `json:"subscription_id"`
 	PlanID         string `json:"plan_id"`
 	CouponCode     string `json:"coupon_code"`
@@ -277,6 +281,7 @@ type creditDetailResponse struct {
 type quoteRowResponse struct {
 	SubscriptionID *string               `json:"subscription_id"`
 	PlanID         *string               `json:"plan_id"`
+	NodeProductID  *string               `json:"node_product_id"`
 	PriceID        *string               `json:"price_id"`
 	Interval       string                `json:"interval"`
 	IntervalCount  int                   `json:"interval_count"`
@@ -328,6 +333,7 @@ func quoteFrom(q service.QuoteResult) (quoteResponse, error) {
 		row := quoteRowResponse{
 			SubscriptionID: idStr(r.SubscriptionID),
 			PlanID:         idStr(r.PlanID),
+			NodeProductID:  idStr(r.NodeProductID),
 			PriceID:        idStr(r.PriceID),
 			Interval:       r.Interval,
 			IntervalCount:  r.IntervalCount,

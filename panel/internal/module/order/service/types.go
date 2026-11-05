@@ -21,6 +21,8 @@ const (
 	KindStack = "stack"
 	// KindTrafficReset 是用户自己买的「流量重置」：付款后把目标订阅当期已用流量清零（xb-order #32）
 	KindTrafficReset = "traffic_reset"
+	// KindNode 是独立节点购买（V-84 二期）：付款后把节点授权给买家，加进他自己的订阅线路；不挂订阅、不用优惠券
+	KindNode = "node"
 )
 
 // 订单状态：库里只写这五种。StatusPaid 只在结算事务内短暂出现（随后同一事务转 fulfilled）。
@@ -37,8 +39,8 @@ var FilterStatuses = []string{
 	StatusPending, StatusPaid, StatusFulfilled, StatusCancelled, StatusExpired,
 }
 
-// FilterKinds 是后台列表按类型筛选接受的订单种类（库里的 6 种）。
-var FilterKinds = []string{KindNew, KindRenewal, KindUpgrade, KindStack, KindTopup, KindTrafficReset}
+// FilterKinds 是后台列表按类型筛选接受的订单种类（库里的 7 种）。
+var FilterKinds = []string{KindNew, KindRenewal, KindUpgrade, KindStack, KindTopup, KindTrafficReset, KindNode}
 
 // 订单列表的排序键：缺省按创建时间，也可按订单总额。
 const (
@@ -217,6 +219,13 @@ type NewOrderInput struct {
 	Reply CreatedReply
 }
 
+// NodeOrderInput 是门户买独立节点（POST /v1/orders/node）。PriceID 是节点商品的价格档；不支持优惠码。
+type NodeOrderInput struct {
+	PriceID uuid.UUID
+	Checkout
+	Reply CreatedReply
+}
+
 // RenewalOrderInput 是门户续费（POST /v1/me/subscriptions/{id}/renew）。只许订阅套餐。
 type RenewalOrderInput struct {
 	SubscriptionID uuid.UUID
@@ -282,8 +291,10 @@ type QuoteInput struct {
 	Action         string
 	SubscriptionID *uuid.UUID
 	PlanID         *uuid.UUID
-	CouponCode     string
-	NewCopy        bool
+	// NodeProductID 是 QuoteNode 要报价的独立节点商品
+	NodeProductID *uuid.UUID
+	CouponCode    string
+	NewCopy       bool
 }
 
 // 报价动作。
@@ -291,7 +302,9 @@ const (
 	QuoteNew   = "new"
 	QuoteRenew = "renew"
 	// QuoteStack 是一次性套餐叠加到这一份：一条（套餐唯一的在售价），期末按 subscription.StackEnd 算
-	QuoteStack  = "stack"
+	QuoteStack = "stack"
+	// QuoteNode 是买（或续）一个独立节点商品：商品每个在售价格档一条，期末从现在（续费从原授权到期日）起算
+	QuoteNode   = "node"
 	QuoteChange = "change"
 	// QuoteReset 是买流量重置：这份订阅不卖重置时 Quotes 为空
 	QuoteReset = "reset"
@@ -309,9 +322,11 @@ type QuoteResult struct {
 type Quote struct {
 	SubscriptionID *uuid.UUID
 	PlanID         *uuid.UUID
-	PriceID        *uuid.UUID
-	Interval       string
-	IntervalCount  int
+	// NodeProductID 只在独立节点报价上有值（此时 PriceID 是节点商品的价格档）
+	NodeProductID *uuid.UUID
+	PriceID       *uuid.UUID
+	Interval      string
+	IntervalCount int
 	// ValidityDays 是一次性价的有效天数（nil = 永久，订阅价也为 nil）
 	ValidityDays *int
 	Subtotal     decimal.Decimal
@@ -428,6 +443,7 @@ type ItemRow struct {
 	PriceID       *uuid.UUID
 	PlanID        *uuid.UUID
 	PlanVersionID *uuid.UUID
+	NodeProductID *uuid.UUID
 	Name          string
 	PlanVersion   *int
 	Interval      *string

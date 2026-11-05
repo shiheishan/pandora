@@ -19,6 +19,9 @@ const TypeRetention = "retention:node"
 // TypeDevicesStrict 是 strict 设备模式的重新判定任务类型。
 const TypeDevicesStrict = "devices:strict"
 
+// TypeGrantExpire 是独立节点授权到期巡检任务类型：把到期的有效授权翻成 expired 并推进名单纪元（每分钟）。
+const TypeGrantExpire = "node:grant_expire"
+
 // TypeTrafficReset 是节点流量按重置日清零的任务类型。
 const TypeTrafficReset = "node:traffic_reset"
 
@@ -56,6 +59,8 @@ type Service interface {
 	PurgeRetention(ctx context.Context, table string, now time.Time, batch int) (int64, error)
 	// RecheckStrictDevices：strict 模式下重算超限订阅集合，变了推进名单纪元；loose 时什么都不做。
 	RecheckStrictDevices(ctx context.Context) error
+	// ExpireGrants：把到期的独立节点授权翻成 expired，翻了就推进名单纪元；返回翻了几条。
+	ExpireGrants(ctx context.Context) (int64, error)
 	// ResetDueNodeTraffic：对设了重置日的节点按周期起点清零用量。
 	ResetDueNodeTraffic(ctx context.Context) (int, error)
 	// PurgeRetiredECHKeys：删除过渡期已过的旧 ECH 密钥。
@@ -92,6 +97,7 @@ func (m *Module) Register(mux *asynq.ServeMux) {
 	mux.HandleFunc(TypeRetention, m.retention)
 	mux.HandleFunc(TypeDevicesStrict, m.devicesStrict)
 	mux.HandleFunc(TypeTrafficReset, m.trafficReset)
+	mux.HandleFunc(TypeGrantExpire, m.grantExpire)
 	mux.HandleFunc(TypeECHPurge, m.echPurge)
 	mux.HandleFunc(TypeUpgradeWatch, m.upgradeWatch)
 	mux.HandleFunc(TypeIPIntelRefresh, m.ipIntelRefresh)
@@ -235,7 +241,25 @@ func (m *Module) Periodic() []jobs.Periodic {
 				asynq.Unique(50 * time.Second),
 			},
 		},
+		{
+			Cronspec: "@every 1m",
+			Type:     TypeGrantExpire,
+			Opts: []asynq.Option{
+				asynq.Queue("low"),
+				asynq.MaxRetry(0),
+				asynq.Timeout(30 * time.Second),
+				asynq.Unique(50 * time.Second),
+			},
+		},
 	}
+}
+
+// grantExpire 把到期的独立节点授权翻成 expired；出错原样包装返回（下一分钟再来）。
+func (m *Module) grantExpire(ctx context.Context, _ *asynq.Task) error {
+	if _, err := m.svc.ExpireGrants(ctx); err != nil {
+		return fmt.Errorf("独立节点授权到期巡检: %w", err)
+	}
+	return nil
 }
 
 func (m *Module) retention(ctx context.Context, _ *asynq.Task) error {

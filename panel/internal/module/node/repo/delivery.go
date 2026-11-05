@@ -78,7 +78,17 @@ type deliveryNodeScan struct {
 // 2. ech_config_list：走 node_ech_keys_current_key 索引取得的当前有效公开 ECH 配置列表字节
 // 3. relays：走 node_relays_parent_idx 索引聚合的已启用中转线路 JSON 数组
 func (r *Repo) DeliveryNodes(ctx context.Context, poolIDs []uuid.UUID, freshSince time.Time) ([]DeliveryNodeRow, error) {
-	if len(poolIDs) == 0 {
+	return r.deliveryNodesWhere(ctx, "n.pool_id IN ?", poolIDs, freshSince)
+}
+
+// DeliveryNodesByIDs 取这些节点里可下发的（独立节点授权用）：同一条 SQL、同一个可下发条件，只是不看池；
+// 返回行里的 PoolGroupIDs 是节点所在池的用户组限定，授权调用方要忽略它。
+func (r *Repo) DeliveryNodesByIDs(ctx context.Context, nodeIDs []uuid.UUID, freshSince time.Time) ([]DeliveryNodeRow, error) {
+	return r.deliveryNodesWhere(ctx, "n.id IN ?", nodeIDs, freshSince)
+}
+
+func (r *Repo) deliveryNodesWhere(ctx context.Context, cond string, ids []uuid.UUID, freshSince time.Time) ([]DeliveryNodeRow, error) {
+	if len(ids) == 0 {
 		return []DeliveryNodeRow{}, nil
 	}
 	var rows []deliveryNodeScan
@@ -100,8 +110,8 @@ func (r *Repo) DeliveryNodes(ctx context.Context, poolIDs []uuid.UUID, freshSinc
 		                              WHERE g.pool_id = n.pool_id ORDER BY 1), ',') AS pool_group_ids
 		  FROM nodes n
 		  JOIN servers s ON s.id = n.server_id
-		 WHERE n.pool_id IN ? AND `+DeliverableNodeCond+`
-		 ORDER BY n.sort_order, n.node_no`, freshSince, poolIDs).Scan(&rows).Error
+		 WHERE `+cond+` AND `+DeliverableNodeCond+`
+		 ORDER BY n.sort_order, n.node_no`, freshSince, ids).Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}

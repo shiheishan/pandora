@@ -43,6 +43,8 @@ export function orderTitle(o: Pick<OrderRow, 'kind' | 'plan_name' | 'item_name' 
       return `${plan} · ${period ? `${period}续费` : '续费'}`
     case 'stack':
       return `叠加 · ${plan || o.item_name}`
+    case 'node':
+      return `节点购买 · ${o.item_name}${period ? ` · ${period}` : ''}`
     default:
       return period ? `${plan} · ${period}` : plan
   }
@@ -305,6 +307,7 @@ export function orderResult(o: Pick<OrderDetail, 'status' | 'kind' | 'cancel_rea
       if (o.kind === 'stack') return '已叠加，总流量加上了'
       if (o.kind === 'traffic_reset') return '本期流量已清零'
       if (o.kind === 'upgrade') return '已换好套餐，链接不变'
+      if (o.kind === 'node') return '节点已加进你的套餐，在 App 里更新一下就能用'
       if (o.kind === 'renewal') return `已续上${until}`
       return `已开通${until}`
     case 'expired':

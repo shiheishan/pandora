@@ -258,3 +258,54 @@
 :global(:root[data-skin='qiqiyun']) .once {
   border-radius: 16px;
 }
+
+/* ---------------------------------------------------------------------------
+ * 独立节点：行列表（NodeList），沿用一次性套餐行列表的底板
+ * ------------------------------------------------------------------------- */
+.nodes {
+  margin-top: 22px;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--lift);
+  overflow: hidden;
+}
+
+.nodeRow {
+  display: grid;
+  grid-template-columns: 1fr 236px;
+  align-items: center;
+  gap: 20px;
+  padding: 22px 26px;
+}
+
+.nodeRow + .nodeRow {
+  box-shadow: 0 -1px 0 var(--border);
+}
+
+.nodeRow[data-current='true'] {
+  background: radial-gradient(420px 160px at 0% 50%, var(--brand-soft), transparent 75%);
+}
+
+.nodeT {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.nodeNote {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+@media (max-width: 959px) {
+  .nodes {
+    border-radius: 20px;
+  }
+
+  .nodeRow {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 18px;
+  }
+}

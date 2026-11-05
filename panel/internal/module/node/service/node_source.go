@@ -20,8 +20,9 @@ import (
 //
 // 订阅生效、账号 active 由拉取路径先判过，这里只管节点：套餐版本所属套餐绑的池里满足 repo.DeliverableNodeCond 的节点，
 // 经 poolAdmits 按订阅主人的用户组过滤，再按 preferFresh 分层。
-// 结果只取决于 q.PlanVersionID、q.UserGroupID 与 q.Admin（SubscriptionID、UserID 不参与），按这三项缓存 deliveryCacheTTL
-// （delivery_cache.go）：返回的切片与其中的 Config 被所有命中者共享，调用方只读不改。永不为 nil。
+// 套餐线路只取决于 q.PlanVersionID、q.UserGroupID 与 q.Admin（SubscriptionID 不参与），按这三项缓存 deliveryCacheTTL
+// （delivery_cache.go）；在它之后再并上该用户的独立节点授权（withGrantedNodes，按用户，不进缓存）。
+// 没有授权时返回的切片与其中的 Config 被所有命中者共享，有授权时是新切片但 Config 仍共享：调用方只读不改。永不为 nil。
 //
 // q.Admin（订阅主人是管理员）拿全部池里满足 repo.DeliverableNodeCond 的节点，不看套餐绑池、池的用户组限定，
 // 缓存键单独一个（adminDeliveryKey）：不带这个标记会把管理员的全节点列表缓存给同版本的普通用户。
@@ -33,9 +34,57 @@ func (s *Service) DeliverableNodes(ctx context.Context, q subsvc.NodeQuery) ([]r
 		return s.lineCache.get(ctx, adminDeliveryKey, s.loadAdminDeliverableNodes)
 	}
 	versionID, groupID := q.PlanVersionID, q.UserGroupID
-	return s.lineCache.get(ctx, deliveryKey(versionID, groupID), func(ctx context.Context) ([]render.Node, error) {
+	base, err := s.lineCache.get(ctx, deliveryKey(versionID, groupID), func(ctx context.Context) ([]render.Node, error) {
 		return s.loadDeliverableNodes(ctx, versionID, groupID)
 	})
+	if err != nil {
+		return nil, err
+	}
+	return s.withGrantedNodes(ctx, base, q.UserID)
+}
+
+// withGrantedNodes 在套餐线路之后并上这个用户的独立节点授权（node_grants）：有效（未收回、未到期）且满足可下发条件的节点，
+// 不看池与池的用户组限定，已经在套餐线路里的不重复。授权是按用户的，不能进共享缓存，所以每次拉取单读一次（没有授权时只多一条走索引的查询）。
+// base 是共享缓存里的切片，只读：有要并的就新建切片返回，没有就原样返回。
+func (s *Service) withGrantedNodes(ctx context.Context, base []render.Node, userID uuid.UUID) ([]render.Node, error) {
+	if userID == uuid.Nil {
+		return base, nil
+	}
+	ids, err := s.repo.ActiveGrantNodeIDs(ctx, userID, s.now())
+	if err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		return base, nil
+	}
+	rows, err := s.repo.DeliveryNodesByIDs(ctx, ids, s.now().Add(-HeartbeatFreshWindow))
+	if err != nil {
+		return nil, err
+	}
+	for i := range rows {
+		rows[i].PoolGroupIDs = nil
+	}
+	granted, err := s.deliverableFromRowsLoc(ctx, rows, nil)
+	if err != nil {
+		return nil, err
+	}
+	type lineKey struct {
+		name, host string
+		port       int
+	}
+	have := make(map[lineKey]bool, len(base))
+	for _, n := range base {
+		have[lineKey{n.Name, n.Host, n.Port}] = true
+	}
+	out := make([]render.Node, 0, len(base)+len(granted))
+	out = append(out, base...)
+	for _, n := range granted {
+		if k := (lineKey{n.Name, n.Host, n.Port}); !have[k] {
+			have[k] = true
+			out = append(out, n)
+		}
+	}
+	return out, nil
 }
 
 // loadDeliverableNodes 现算一份线路，不经缓存。三次读：版本取套餐（catalog）、套餐绑池（catalog）、候选节点（一条 SQL）。永不为 nil。
@@ -87,10 +136,15 @@ func (s *Service) deliverableFromPools(ctx context.Context, pools []uuid.UUID, u
 			rows[i].PoolGroupIDs = nil
 		}
 	}
-	// 只有候选节点里有人配了时段倍率才读站点时区；没配的节点不看时区（effectiveRate 直接回基础倍率）
+	return s.deliverableFromRowsLoc(ctx, rows, userGroupID)
+}
+
+// deliverableFromRowsLoc 把候选节点翻成线路。只有候选节点里有人配了时段倍率才读站点时区；没配的节点不看时区（effectiveRate 直接回基础倍率）。
+func (s *Service) deliverableFromRowsLoc(ctx context.Context, rows []repo.DeliveryNodeRow, userGroupID *uuid.UUID) ([]render.Node, error) {
 	var loc *time.Location
 	for _, row := range rows {
 		if rateScheduleSet(row.RateSchedule) {
+			var err error
 			if loc, err = s.siteLoc(ctx); err != nil {
 				return nil, err
 			}

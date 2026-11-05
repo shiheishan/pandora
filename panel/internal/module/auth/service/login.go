@@ -86,8 +86,8 @@ func (s *Service) Login(ctx context.Context, audience, email, password string) (
 }
 
 // login 是名额占好之后的登录本体。counted 为 true 表示这是一次算数的凭据失败（口令错、账号不存在、
-// 停用、登后台的不是管理员；停用账号口令对时对外回 errAccountDisabled（后台只对管理员））；
-// 其余错误（故障、后台人员登门户等口令其实是对的）由调用方退回名额。
+// 停用、登后台的不是管理员、后台人员登门户；停用账号口令对时对外回 errAccountDisabled（后台只对管理员））；
+// 其余错误（故障等）由调用方退回名额。
 func (s *Service) login(ctx context.Context, audience, email, password, eh string, uid0 uuid.UUID) (Tokens, bool, error) {
 	now := s.now()
 	// 纪元在验口令之前读：验口令到建会话之间改了密，建会话会被拒
@@ -156,7 +156,8 @@ func (s *Service) login(ctx context.Context, audience, email, password, eh strin
 		}
 	} else if admin {
 		s.loginFailed(ctx, audience, eh, knownUID, reasonStaffPortal)
-		return Tokens{}, false, ErrStaffPortalLogin
+		// 与口令错完全相同的回应（也占失败名额），不透露这是管理账号；审计里仍记 staff_portal_blocked 供排查
+		return Tokens{}, true, errInvalidCredentials
 	}
 
 	rec, refresh, err := s.newSession(ctx, u.ID, audience, []string{amrPassword}, epoch0, true, now)
@@ -311,7 +312,7 @@ func (s *Service) ConsumeQuickLogin(ctx context.Context, token string) (Tokens, 
 		return Tokens{}, errs.Wrap(errs.Internal, err)
 	}
 	if admin {
-		return Tokens{}, ErrStaffPortalLogin
+		return Tokens{}, errQuickLoginInvalid
 	}
 
 	rec, refresh, err := s.newSession(ctx, uid, authn.AudiencePublic, []string{amrQuickLogin}, epoch, false, now)

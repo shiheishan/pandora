@@ -57,6 +57,7 @@ const KIND_ICON: Record<OrderRow['kind'], IconName> = {
   upgrade: 'swap',
   stack: 'plus',
   traffic_reset: 'reset',
+  node: 'plans',
 }
 
 function OrderList({

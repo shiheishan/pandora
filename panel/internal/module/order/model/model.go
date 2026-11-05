@@ -45,11 +45,14 @@ func (Order) TableName() string { return "orders" }
 
 // Item 是 order_items 表的一行（只插不改）。PlanID 库里 NOT NULL：买套餐（新购、续费、叠加、换套餐）带价格档与周期，流量重置没有。
 type Item struct {
-	ID                    uuid.UUID       `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
-	OrderID               uuid.UUID       `gorm:"column:order_id;type:uuid"`
-	PriceID               *uuid.UUID      `gorm:"column:price_id;type:uuid"`
-	PlanID                *uuid.UUID      `gorm:"column:plan_id;type:uuid"`
-	PlanVersionID         *uuid.UUID      `gorm:"column:plan_version_id;type:uuid"`
+	ID            uuid.UUID  `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
+	OrderID       uuid.UUID  `gorm:"column:order_id;type:uuid"`
+	PriceID       *uuid.UUID `gorm:"column:price_id;type:uuid"`
+	PlanID        *uuid.UUID `gorm:"column:plan_id;type:uuid"`
+	PlanVersionID *uuid.UUID `gorm:"column:plan_version_id;type:uuid"`
+	// NodeProductID、NodePriceID 是独立节点购买单的订单行：指向节点商品与下单时那一档价格，此时套餐相关列都为空
+	NodeProductID         *uuid.UUID      `gorm:"column:node_product_id;type:uuid"`
+	NodePriceID           *uuid.UUID      `gorm:"column:node_price_id;type:uuid"`
 	SnapshotName          string          `gorm:"column:snapshot_name"`
 	SnapshotPlanVersion   *int            `gorm:"column:snapshot_plan_version"`
 	SnapshotInterval      *string         `gorm:"column:snapshot_interval"`

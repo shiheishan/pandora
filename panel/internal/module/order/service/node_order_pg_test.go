@@ -1,0 +1,215 @@
+package service
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+
+	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
+	noderepo "github.com/aegispanel/aegis/internal/module/node/repo"
+	nodesvc "github.com/aegispanel/aegis/internal/module/node/service"
+	"github.com/aegispanel/aegis/internal/pkg/errs"
+	"github.com/aegispanel/aegis/internal/pkg/money"
+	"github.com/aegispanel/aegis/internal/pkg/testkit"
+)
+
+// nodeShopEnv 在订单测试环境上接一个真的 node service（同一个库与事务）。
+func nodeShopEnv(t *testing.T, e *env) *nodesvc.Service {
+	t.Helper()
+	d := testkit.DB(t)
+	_, rdb := testkit.Redis(t)
+	ns := nodesvc.New(noderepo.New(d), e.txm, e.svc.audit.(*auditsvc.Service), rdb)
+	ns.UseDevices(nil, nil, e.users, nil)
+	e.svc.UseNodeShop(ns)
+	return ns
+}
+
+// mkNode 插一个服务中的节点，返回 id。
+func (e *env) mkNode(t *testing.T, ctx context.Context, name string) uuid.UUID {
+	t.Helper()
+	var server, node uuid.UUID
+	if err := e.row(ctx, `INSERT INTO servers (name, status, last_heartbeat_at) VALUES (?, 'ready', now()) RETURNING id`, "srv-"+randHex(8)).Scan(&server); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.row(ctx, `INSERT INTO nodes (name, display_name, server_id, serving_status, node_type, server_host, server_port, listen_l4,
+		protocol_schema_version, protocol_config) VALUES (?, ?, ?, 'active', 'vless', 'node.example.test', 24001, 'tcp', 1, '{}'::jsonb) RETURNING id`,
+		name+"-"+randHex(6), name, server).Scan(&node); err != nil {
+		t.Fatal(err)
+	}
+	return node
+}
+
+func grantEnd(t *testing.T, e *env, ctx context.Context, ns *nodesvc.Service, user uuid.UUID) (*time.Time, string) {
+	t.Helper()
+	list, err := ns.ListUserGrants(ctx, user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range list {
+		if g.Effective {
+			return g.ExpiresAt, g.Source
+		}
+	}
+	return nil, ""
+}
+
+// TestNodeOrderLifecyclePG：买独立节点的完整链路——报价、下单、付款履约、续费顺延、商品下架后到账不开通。
+func TestNodeOrderLifecyclePG(t *testing.T) {
+	e, ctx := newEnv(t)
+	ns := nodeShopEnv(t, e)
+	e.mkPayProvider(t, ctx, "epay-node")
+
+	node := e.mkNode(t, ctx, "日本专线")
+	prod, err := ns.CreateProduct(ctx, nodesvc.ProductInput{
+		NodeID: node, Name: "日本专线", Description: "独享", AllowNew: true, AllowRenewal: true,
+		Prices: []nodesvc.PriceInput{
+			{Interval: "month", IntervalCount: 1, Amount: dec("10")},
+			{Interval: "month", IntervalCount: 3, Amount: dec("27")},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var monthPrice, quarterPrice uuid.UUID
+	for _, p := range prod.Prices {
+		if p.IntervalCount == 1 {
+			monthPrice = p.ID
+		} else {
+			quarterPrice = p.ID
+		}
+	}
+
+	// 没有生效订阅：报价与下单都拒
+	noSub := e.mkUser(t, ctx)
+	if _, err := e.svc.Quote(asUser(ctx, noSub), QuoteInput{Action: QuoteNode, NodeProductID: &prod.ID}); codeOf(err) != errs.Conflict {
+		t.Fatalf("无订阅报价应 409，得 %v", err)
+	}
+	if _, err := e.svc.CreateNodeOrder(asUser(ctx, noSub), NodeOrderInput{PriceID: monthPrice}); err == nil {
+		t.Fatal("无订阅下单应失败")
+	}
+
+	// 有订阅的买家
+	user := e.mkUser(t, ctx)
+	planID, versionID, planPrice := e.mkPlan(t, ctx, 3000, "month")
+	e.provision(t, ctx, user, planID, versionID, planPrice, 3000)
+
+	q, err := e.svc.Quote(asUser(ctx, user), QuoteInput{Action: QuoteNode, NodeProductID: &prod.ID})
+	if err != nil || len(q.Quotes) != 2 {
+		t.Fatalf("报价 %+v %v", q, err)
+	}
+	for _, line := range q.Quotes {
+		if line.NodeProductID == nil || line.PlanID != nil || line.PeriodEnd == nil || line.PreviousEnd != nil {
+			t.Fatalf("报价行 %+v", line)
+		}
+	}
+	// 优惠码给了：报价不失败，写明原因
+	qc, err := e.svc.Quote(asUser(ctx, user), QuoteInput{Action: QuoteNode, NodeProductID: &prod.ID, CouponCode: "ANY"})
+	if err != nil || qc.Quotes[0].CouponError == nil {
+		t.Fatalf("带优惠码的报价 %+v %v", qc, err)
+	}
+	if _, err := e.svc.CreateNodeOrder(asUser(ctx, user), NodeOrderInput{PriceID: monthPrice, Checkout: Checkout{CouponCode: "ANY"}}); err == nil {
+		t.Fatal("节点购买带优惠码应被拒")
+	}
+
+	// 下单
+	c, err := e.svc.CreateNodeOrder(asUser(ctx, user), NodeOrderInput{PriceID: monthPrice})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustEq(t, "Total", c.Total, dec("10"))
+	o := e.order(t, ctx, c.OrderID)
+	if o.Kind != KindNode || o.SubscriptionID != nil {
+		t.Fatalf("订单形状 %+v", o)
+	}
+	// 同一商品已有待付单：拒
+	if _, err := e.svc.CreateNodeOrder(asUser(ctx, user), NodeOrderInput{PriceID: quarterPrice}); codeOf(err) != errs.OrderPending {
+		t.Fatalf("重复下单应 order_pending，得 %v", err)
+	}
+
+	// 付款：节点出现在买家名下，来源 order，到期约一个月后
+	if !ackOK(e.payAndNotify(t, ctx, user, c.OrderID, "epay-node", "ref-node-1")) {
+		t.Fatal("回调未确认")
+	}
+	if got := e.order(t, ctx, c.OrderID); got.Status != StatusFulfilled {
+		t.Fatalf("订单状态 %s", got.Status)
+	}
+	end1, src := grantEnd(t, e, ctx, ns, user)
+	if end1 == nil || src != nodesvc.GrantSourceOrder {
+		t.Fatalf("授权 end=%v source=%s", end1, src)
+	}
+	if d := time.Until(*end1); d < 27*24*time.Hour || d > 32*24*time.Hour {
+		t.Fatalf("到期应在一个月后，还剩 %s", d)
+	}
+	shop, err := ns.ShopList(ctx, user)
+	if err != nil || len(shop) != 1 || !shop[0].Held {
+		t.Fatalf("商品列表 %+v %v", shop, err)
+	}
+
+	// 续费：报价从原到期日起算；付款后在原到期日上顺延一个季度
+	q2, err := e.svc.Quote(asUser(ctx, user), QuoteInput{Action: QuoteNode, NodeProductID: &prod.ID})
+	if err != nil || q2.Quotes[0].PreviousEnd == nil {
+		t.Fatalf("续费报价 %+v %v", q2, err)
+	}
+	c2, err := e.svc.CreateNodeOrder(asUser(ctx, user), NodeOrderInput{PriceID: quarterPrice})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ackOK(e.payAndNotify(t, ctx, user, c2.OrderID, "epay-node", "ref-node-2")) {
+		t.Fatal("续费回调未确认")
+	}
+	end2, _ := grantEnd(t, e, ctx, ns, user)
+	if end2 == nil || end2.Sub(*end1) < 88*24*time.Hour || end2.Sub(*end1) > 93*24*time.Hour {
+		t.Fatalf("续费应在原到期日上加一个季度：%v → %v", end1, end2)
+	}
+	if n := e.count(t, ctx, `SELECT count(*) FROM node_grants WHERE user_id = ? AND status = 'active'`, user); n != 1 {
+		t.Fatalf("同一用户同一节点应只有一条有效授权，得 %d", n)
+	}
+
+	// 下架：新买被拒；下架前已发起支付的待付单到账后不开通，钱转余额；下架后才想付的直接拒
+	other := e.mkUser(t, ctx)
+	e.provision(t, ctx, other, planID, versionID, planPrice, 3000)
+	c3, err := e.svc.CreateNodeOrder(asUser(ctx, other), NodeOrderInput{PriceID: monthPrice})
+	if err != nil {
+		t.Fatal(err)
+	}
+	intent, err := e.svc.Pay(asUser(ctx, other), PayInput{OrderID: c3.OrderID, Provider: "epay-node"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	late := e.mkUser(t, ctx)
+	e.provision(t, ctx, late, planID, versionID, planPrice, 3000)
+	c4, err := e.svc.CreateNodeOrder(asUser(ctx, late), NodeOrderInput{PriceID: monthPrice})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ns.ArchiveProduct(ctx, prod.ID, prod.RowVersion); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Pay(asUser(ctx, late), PayInput{OrderID: c4.OrderID, Provider: "epay-node"}); codeOf(err) != errs.OrderLapsed {
+		t.Fatalf("下架后发起支付应 order_lapsed，得 %v", err)
+	}
+	third := e.mkUser(t, ctx)
+	e.provision(t, ctx, third, planID, versionID, planPrice, 3000)
+	if _, err := e.svc.CreateNodeOrder(asUser(ctx, third), NodeOrderInput{PriceID: monthPrice}); err == nil {
+		t.Fatal("下架后不能新买")
+	}
+	before := e.balanceOf(t, ctx, other)
+	cents, err := money.ToCents(intent.Amount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.payments.HandleWebhook(ctx, "epay-node", epayInbound("ref-node-3", intent.OutTradeNo, cents)); err != nil {
+		t.Fatalf("回调: %v", err)
+	}
+	if got := e.order(t, ctx, c3.OrderID); got.Status == StatusFulfilled {
+		t.Fatalf("下架后到账的订单不该开通，状态 %s", got.Status)
+	}
+	if end, _ := grantEnd(t, e, ctx, ns, other); end != nil {
+		t.Fatal("下架后到账不该授权")
+	}
+	mustEq(t, "余额转入", e.balanceOf(t, ctx, other).Sub(before), dec("10"))
+	e.assertNoDrift(t, ctx)
+}

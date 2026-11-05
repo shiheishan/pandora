@@ -55,8 +55,8 @@ func TestGrantAdminRevokesPortal(t *testing.T) {
 	}
 
 	// 授予后登门户被拦，登后台成功
-	if _, err := h.S.Login(ctx, authn.AudiencePublic, "grant@example.com", "pass"); !errors.Is(err, ErrStaffPortalLogin) {
-		t.Fatalf("管理员登门户应 403: %v", err)
+	if _, err := h.S.Login(ctx, authn.AudiencePublic, "grant@example.com", "pass"); !errors.Is(err, errInvalidCredentials) {
+		t.Fatalf("管理员登门户应与口令错相同: %v", err)
 	}
 	if _, err := h.S.Login(ctx, authn.AudienceAdmin, "grant@example.com", "pass"); err != nil {
 		t.Fatalf("管理员登后台: %v", err)
