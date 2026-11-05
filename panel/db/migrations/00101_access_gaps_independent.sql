@@ -8,7 +8,7 @@
 -- 失败回滚：整个迁移一个事务，失败即全部回滚，重跑即可。
 SET LOCAL lock_timeout = '5s';
 
-ALTER TABLE access_gaps DROP CONSTRAINT access_gaps_server_id_window_start_window_end_fkey;
+ALTER TABLE access_gaps DROP CONSTRAINT IF EXISTS access_gaps_server_id_window_start_window_end_fkey;
 
 -- +goose Down
 -- 回退要重新加外键：先删掉窗口行已被清理的缺口（它们本来就会被级联删除），否则加外键会失败。不可恢复的只是这些缺口说明。
