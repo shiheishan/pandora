@@ -72,3 +72,4 @@ paths:
 - 两条规则都不是强证据（`login_source_rules.go`）：`foreign_paid_no_activity_48h`（25 分：境外注册 + 已付款〔order 的 `PaidUsers`，口径同 `HasPaidOrder`，经 `UsePaid` 注入，没接就不跑〕+ 开通 ≥ 48 小时 + 近 7 天无成功拉取 + 流量 0）、`entry_ip_change_subscription_correlation`（15 分：近 7 天登录来源国家与成功拉取来源国家没有交集，拉取 ≥ 3 次，只算认得出国家的；拉订阅经代理时也会命中，所以分低）。只对功能上线之后的登录与注册生效，没有回填。读不到登录来源或付费状态时规则作业整轮放弃重试（同节点侧事实）。
 - 账号画像多 `logins`（登录与注册来源列表，没有 IP）。
 - 防御总览合计与趋势必须带齐每种处置结果（含 `challenged`），否则前端 zod 约定不符、整页「读取失败」（11-03 加 challenged 时漏了总览，`handler/overview_shape_test.go` 守着）；事件落库按（范围、结果、原因、来源 IP、令牌）一分钟内去重（`service/event_dedup.go`），重复的只进计数，事件列表不被重试与扫描淹没。
+- 收银台付款方式两步选（11-05，用户指出「先选渠道再出详情」）：`GET /v1/payment-methods` 每项多 `provider_name`（渠道显示名）；前端 `PayMethodPicker` 按渠道分组（`catalog.ts` 的 `methodGroups`）：先选渠道（momo、奈何桥、USDT…各一张卡），渠道下有多个支付类型（支付宝/微信，USDT 的各条链）才出第二步类型胶囊；只有一个类型的渠道不出。选中的仍是具体方式，后面付款流程不变。

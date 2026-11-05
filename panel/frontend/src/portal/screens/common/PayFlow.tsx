@@ -8,7 +8,7 @@ import { useBalance } from '../../queries'
 import { useApi } from '../../../shell/runtime'
 import { Skeleton, useToast } from '../../../ui'
 import { Btn, cx, Icon, Num, Sheet } from '../../kit'
-import { methodKey, usePaymentMethods, belowMethodMinimum, usableMethods, type PaymentMethod } from './catalog'
+import { methodGroups, methodKey, usePaymentMethods, belowMethodMinimum, usableMethods, type MethodGroup, type PaymentMethod } from './catalog'
 import { detectDevice } from './clients'
 import { feeLine, minLine, surchargeNote } from './fee'
 import { queryFailure, queryOutcome, useQueryOrderPayment, type QueryOutcome } from './order-query'
@@ -172,7 +172,28 @@ export function MethodMark({ method }: { method: string | undefined }) {
   )
 }
 
-/** 样稿 .sh-lbl + .pays：付款方式单选行（钱包充值、订单页去支付共用） */
+/** 单选组里按方向键移动：在可用项里循环，选中并把焦点交给新选中的按钮 */
+function moveRadio<T>(e: KeyboardEvent<HTMLDivElement>, usable: readonly T[], isCurrent: (x: T) => boolean, pick: (x: T) => void) {
+  if (usable.length === 0) return
+  const vertical = e.key === 'ArrowDown' || e.key === 'ArrowUp'
+  const horizontal = e.key === 'ArrowRight' || e.key === 'ArrowLeft'
+  if (!vertical && !horizontal) return
+  e.preventDefault()
+  const idx = usable.findIndex(isCurrent)
+  const cur = idx >= 0 ? idx : 0
+  const forward = e.key === 'ArrowDown' || e.key === 'ArrowRight'
+  const ni = forward ? (cur + 1) % usable.length : (cur - 1 + usable.length) % usable.length
+  const nx = usable[ni]
+  if (nx === undefined) return
+  pick(nx)
+  e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]:not([disabled])')[ni]?.focus()
+}
+
+/**
+ * 付款方式两步选：先选渠道（momo、奈何桥、USDT…，一个渠道一张卡），渠道下有多个支付类型（支付宝 / 微信，USDT 的各条链）
+ * 再选类型；只有一个类型的渠道不出第二步。选中的仍是一个具体方式（provider + method），后面的付款流程不变。
+ * 钱包充值、订单页去支付共用。
+ */
 export function PayMethodPicker({
   methods,
   selected,
@@ -188,29 +209,17 @@ export function PayMethodPicker({
   amount?: number
 }) {
   const labelId = useId()
-  const list = methods.data ?? []
-  const selectedKey = selected ? methodKey(selected) : ''
-
-  const onRadiogroupKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const usable = usableMethods(list, amount)
-    if (usable.length === 0) return
-    const vertical = e.key === 'ArrowDown' || e.key === 'ArrowUp'
-    const horizontal = e.key === 'ArrowRight' || e.key === 'ArrowLeft'
-    if (!vertical && !horizontal) return
-    e.preventDefault()
-    const idx = usable.findIndex((m) => methodKey(m) === selectedKey)
-    const cur = idx >= 0 ? idx : 0
-    const next =
-      e.key === 'ArrowDown' || e.key === 'ArrowRight' ? (cur + 1) % usable.length : (cur - 1 + usable.length) % usable.length
-    const m = usable[next]
-    if (!m) return
-    onSelect(m)
-    const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]:not([disabled])')
-    const focusIdx = usable.findIndex((u) => methodKey(u) === methodKey(m))
-    buttons[focusIdx]?.focus()
+  const kindsId = useId()
+  const groups = methodGroups(methods.data ?? [])
+  const selectedGroup = selected ? groups.find((g) => g.provider === selected.provider) : undefined
+  const groupOff = (g: MethodGroup) => g.methods.every((m) => belowMethodMinimum(m, amount))
+  const firstUsable = (g: MethodGroup) => g.methods.find((m) => !belowMethodMinimum(m, amount))
+  const usableGroups = groups.filter((g) => !groupOff(g))
+  const firstUsableIdx = groups.findIndex((g) => !groupOff(g))
+  const pickGroup = (g: MethodGroup) => {
+    const m = firstUsable(g)
+    if (m) onSelect(m)
   }
-
-  const firstUsableIdx = list.findIndex((m) => !belowMethodMinimum(m, amount))
 
   return (
     <div className={css.picker}>
@@ -224,45 +233,74 @@ export function PayMethodPicker({
             重试
           </button>
         </div>
-      ) : list.length === 0 ? (
+      ) : groups.length === 0 ? (
         <div className={css.hint}>暂无可用的支付方式，请稍后再试。</div>
       ) : (
-        <div className={css.pays} role="radiogroup" aria-labelledby={labelId} onKeyDown={onRadiogroupKeyDown}>
-          {list.map((m, i) => {
-            const off = belowMethodMinimum(m, amount)
-            const on = !off && selected !== null && methodKey(m) === methodKey(selected)
-            const line = off ? minLine(m) : feeLine(m)
-            const tab = on || (selected === null && i === firstUsableIdx) ? 0 : -1
-            return (
-              <button
-                key={methodKey(m)}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                aria-disabled={off ? 'true' : undefined}
-                disabled={off}
-                tabIndex={tab}
-                className={cx(css.pay, on && css.payOn, off && css.payOff)}
-                onClick={() => !off && onSelect(m)}
-              >
-                <MethodMark method={m.method} />
-                <span className={css.pt}>
-                  {m.label}
-                  {line && <small>{line}</small>}
-                </span>
-                <span className={css.dot} aria-hidden="true" />
-              </button>
-            )
-          })}
-        </div>
+        <>
+          <div
+            className={css.pays}
+            role="radiogroup"
+            aria-labelledby={labelId}
+            onKeyDown={(e) => moveRadio(e, usableGroups, (g) => g.provider === selectedGroup?.provider, pickGroup)}
+          >
+            {groups.map((g, i) => {
+              const off = groupOff(g)
+              const on = !off && selectedGroup?.provider === g.provider
+              const head = g.methods[0]
+              const line = head ? (off ? minLine(head) : feeLine(head)) : ''
+              const tab = on || (selectedGroup === undefined && i === firstUsableIdx) ? 0 : -1
+              return (
+                <button
+                  key={g.provider}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  aria-disabled={off ? 'true' : undefined}
+                  disabled={off}
+                  tabIndex={tab}
+                  className={cx(css.pay, on && css.payOn, off && css.payOff)}
+                  onClick={() => !off && pickGroup(g)}
+                >
+                  <MethodMark method={g.methods.length === 1 ? head?.method : undefined} />
+                  <span className={css.pt}>
+                    {g.name}
+                    {line && <small>{line}</small>}
+                  </span>
+                  <span className={css.dot} aria-hidden="true" />
+                </button>
+              )
+            })}
+          </div>
+          {selectedGroup && selectedGroup.methods.length > 1 && (
+            <div className={css.kinds} role="radiogroup" aria-labelledby={kindsId} onKeyDown={(e) => moveRadio(e, selectedGroup.methods.filter((m) => !belowMethodMinimum(m, amount)), (m) => selected !== null && methodKey(m) === methodKey(selected), onSelect)}>
+              <span className={css.kindsLabel} id={kindsId}>选支付类型</span>
+              {selectedGroup.methods.map((m) => {
+                const off = belowMethodMinimum(m, amount)
+                const on = !off && selected !== null && methodKey(m) === methodKey(selected)
+                return (
+                  <button
+                    key={methodKey(m)}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    disabled={off}
+                    tabIndex={on ? 0 : -1}
+                    className={cx(css.kind, on && css.kindOn)}
+                    onClick={() => !off && onSelect(m)}
+                  >
+                    <MethodMark method={m.method} />
+                    {m.label}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </>
       )}
     </div>
   )
 }
 
-// ---------------------------------------------------------------------------
-// 选支付方式：列当前可用的方式（GET v1/payment-methods，修订 R61）
-// ---------------------------------------------------------------------------
 function Choose({ state, onPick, onLater }: { state: Extract<PayState, { phase: 'choose' }>; onPick: (m: PaymentMethod) => void; onLater: () => void }) {
   const methods = usePaymentMethods(state.amount)
   const order = useOrder(state.orderId)

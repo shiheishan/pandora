@@ -258,6 +258,7 @@ export const COUPONS: Readonly<Record<string, CatalogCoupon>> = {
 // ---------------------------------------------------------------------------
 export interface PayMethod {
   provider: string
+  provider_name: string
   method: string
   label: string
   httpMethod: 'GET' | 'POST'
@@ -268,10 +269,10 @@ export interface PayMethod {
 }
 
 export const PAY_METHODS: readonly PayMethod[] = [
-  { provider: 'epay', method: 'alipay', label: '支付宝', httpMethod: 'GET', fee_fixed: 0, fee_percent: '0.00', min_amount: 100 },
-  { provider: 'epay', method: 'wxpay', label: '微信支付', httpMethod: 'GET', fee_fixed: 0, fee_percent: '0.00', min_amount: 100 },
-  { provider: 'legacy', method: 'qqpay', label: 'QQ 钱包', httpMethod: 'POST', fee_fixed: 0, fee_percent: '0.00', min_amount: 100 },
-  { provider: 'btcpay', method: '', label: 'BTCPay', httpMethod: 'GET', fee_fixed: 0, fee_percent: '1.00', min_amount: 2000 },
+  { provider: 'epay', provider_name: '易支付', method: 'alipay', label: '支付宝', httpMethod: 'GET', fee_fixed: 0, fee_percent: '0.00', min_amount: 100 },
+  { provider: 'epay', provider_name: '易支付', method: 'wxpay', label: '微信支付', httpMethod: 'GET', fee_fixed: 0, fee_percent: '0.00', min_amount: 100 },
+  { provider: 'legacy', provider_name: '其他支付', method: 'qqpay', label: 'QQ 钱包', httpMethod: 'POST', fee_fixed: 0, fee_percent: '0.00', min_amount: 100 },
+  { provider: 'btcpay', provider_name: 'BTCPay', method: '', label: 'BTCPay', httpMethod: 'GET', fee_fixed: 0, fee_percent: '1.00', min_amount: 2000 },
 ]
 
 /** 站点最低付款额（分）：启用且接单的在线渠道里最小的 min_amount（Go payment repo.MinAcceptingAmount）。报价、建单按它判；发起支付按所选方式自己的 min_amount 判 */
