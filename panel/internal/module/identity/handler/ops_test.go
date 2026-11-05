@@ -531,7 +531,7 @@ func TestOpsIPClustersShape(t *testing.T) {
 	got := decodeMap(t, w.Body.Bytes())
 	assertKeys(t, got, "clusters")
 	c0, _ := got["clusters"].([]any)[0].(map[string]any)
-	assertKeys(t, c0, "accounts", "emails", "events", "first", "geo", "ip", "key", "last", "network_kind", "review", "risk", "users")
+	assertKeys(t, c0, "accounts", "emails", "events", "first", "geo", "ip", "key", "last", "network_kind", "registered", "review", "risk", "shared_egress", "users")
 	if c0["review"] != nil {
 		t.Fatalf("review %v", c0["review"])
 	}

@@ -287,11 +287,14 @@ type IPCluster struct {
 	Geo         string
 	NetworkKind string
 	// Risk 是 high / mid / low
-	Risk     string
-	Accounts int
-	Events   int
-	First    time.Time
-	Last     time.Time
+	Risk string
+	// Registered 是在这个来源 IP 上注册的账号数；SharedEgress 为真是共用出口（CDN、公司、移动网络），不判人
+	Registered   int
+	SharedEgress bool
+	Accounts     int
+	Events       int
+	First        time.Time
+	Last         time.Time
 	// Emails、Users 按邮箱升序，永不为 nil
 	Emails []string
 	Users  []ClusterUser

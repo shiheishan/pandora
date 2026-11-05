@@ -11,6 +11,7 @@ import (
 
 	"github.com/aegispanel/aegis/internal/module/subscription/model"
 	"github.com/aegispanel/aegis/internal/module/subscription/render"
+	"github.com/aegispanel/aegis/internal/module/subscription/repo"
 	"github.com/aegispanel/aegis/internal/pkg/crypto"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 	"github.com/aegispanel/aegis/internal/pkg/reqmeta"
@@ -23,6 +24,8 @@ const (
 	FetchRateLimited = "rate_limited"
 	FetchError       = "error"
 	FetchNotFound    = "not_found"
+	// FetchRevoked 是凭据已吊销、过了宽限期后旧链接仍被拉取（带凭据与订阅，对外照旧伪装 404；迁移 00100）。
+	FetchRevoked = "revoked"
 )
 
 const (
@@ -33,6 +36,10 @@ const (
 	// 后台仍能看到「有人在扫、从哪些来源扫」，写入量与扫描速度脱钩。
 	failureSampleWindow     = time.Minute
 	failureSamplesPerWindow = 60
+
+	// revokedSampleWindow 与 revokedSamplesPerWindow：旧链接拉取每个（凭据，来源）每小时最多 1 行，全局每小时最多 500 行。
+	revokedSampleWindow     = time.Hour
+	revokedSamplesPerWindow = 500
 
 	// fetchLogAAD 是封存拉取日志里 IP、UA 的附加数据：与审计、订阅凭据的密文隔开，互换密文解不开。
 	fetchLogAAD = "sub-fetch-log"
@@ -136,6 +143,22 @@ func (s *Service) recordUnauthenticated(ctx context.Context, d *Delivery, family
 	}
 	if admit {
 		s.logFetch(ctx, d, fetchEntry{result: FetchNotFound, family: family})
+	}
+}
+
+// recordRevoked 记一条旧链接被拉取：凭据已吊销且过了宽限期。带上凭据与订阅，归因到是谁的旧链接；
+// 同一个（凭据，来源）每小时只记一次，全局每小时有上限，旧链接被扫描器刷不满日志。对外响应不变（调用方仍回拒绝）。
+func (s *Service) recordRevoked(ctx context.Context, d *Delivery, row repo.PullRow, family string) {
+	key := row.CredentialID.String()
+	if ip := reqmeta.From(ctx).IP; ip != "" {
+		key += "|" + string(d.Hasher.HMAC(crypto.InfoHMACSubAudit, []byte(ip)))
+	}
+	admit, dropped := s.revoked.admit(key)
+	if dropped > 0 {
+		plog.From(ctx).Warn("旧链接拉取超出采样额度，上一窗口未落库", zap.Int64("dropped", dropped))
+	}
+	if admit {
+		s.logFetch(ctx, d, fetchEntry{credID: &row.CredentialID, subID: &row.SubscriptionID, result: FetchRevoked, family: family})
 	}
 }
 

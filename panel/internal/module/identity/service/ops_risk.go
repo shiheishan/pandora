@@ -52,7 +52,7 @@ func (s *Service) UserProfile(ctx context.Context, userID uuid.UUID) (UserProfil
 		geo, kind := s.locate(ip.IP)
 		risk := ""
 		if ip.Accounts > 1 {
-			risk = clusterRisk(ip.Accounts, kind)
+			risk = clusterRisk(ip.Accounts, kind, ip.Registered)
 		}
 		out.IPs = append(out.IPs, ProfileIP{
 			IP:          ip.IP,
@@ -182,17 +182,19 @@ func (s *Service) IPClusters(ctx context.Context, includeReviewed bool) ([]IPClu
 	for _, c := range clusters {
 		geo, kind := s.locate(c.IP)
 		ic := IPCluster{
-			Key:         c.Key,
-			IP:          c.IP,
-			Geo:         geo,
-			NetworkKind: kind,
-			Risk:        clusterRisk(c.Accounts, kind),
-			Accounts:    c.Accounts,
-			Events:      c.Events,
-			First:       c.First,
-			Last:        c.Last,
-			Emails:      []string{},
-			Users:       []ClusterUser{},
+			Key:          c.Key,
+			IP:           c.IP,
+			Geo:          geo,
+			NetworkKind:  kind,
+			Risk:         clusterRisk(c.Accounts, kind, c.Registered),
+			Registered:   c.Registered,
+			SharedEgress: isSharedEgress(c.Registered),
+			Accounts:     c.Accounts,
+			Events:       c.Events,
+			First:        c.First,
+			Last:         c.Last,
+			Emails:       []string{},
+			Users:        []ClusterUser{},
 		}
 		if c.Review != nil {
 			ic.Review = &ClusterReview{

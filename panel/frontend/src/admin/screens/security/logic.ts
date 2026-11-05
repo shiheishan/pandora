@@ -89,6 +89,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['commission.config_changed', '改佣金设置'],
   ['commission.entry_approved', '通过待复核佣金'],
   ['commission.entry_voided', '作废佣金'],
+  ['commission.opening_imported', '迁入期初佣金'],
   ['commission.override_removed', '删单独佣金设置'],
   ['commission.override_set', '设单独佣金'],
   ['commission.transferred_to_balance', '佣金转余额'],
@@ -448,8 +449,8 @@ export const CATEGORY_LABEL: Record<AccessCategory, string> = {
   subscribe: '订阅',
 }
 
-/** 订阅拉取的 result（迁移 00017 CHECK）：ok / expired / rate_limited / error / not_found */
-const FETCH_RESULT: Record<string, string> = { ok: '成功', expired: '已过期提示', rate_limited: '被限流', error: '失败', not_found: '链接无效' }
+/** 订阅拉取的 result（迁移 00017 CHECK）：ok / expired / rate_limited / error / not_found / revoked（00100） */
+const FETCH_RESULT: Record<string, string> = { ok: '成功', expired: '已过期提示', rate_limited: '被限流', error: '失败', not_found: '链接无效', revoked: '旧链接仍被拉取' }
 
 export type AccessTone = 'ok' | 'warn' | 'bad' | 'none'
 
@@ -740,5 +741,7 @@ export const TERM_HINT = {
   uaKinds: '用过几种不同的客户端标识（User-Agent：某个浏览器、Clash、sing-box 各算一种），登录等行为与订阅拉取两路各自去重后相加',
   sharedIps: '这些 IP 也被别的账号用过（两路合并去重）：可能是一家人或同一公司出口，也可能是共享、倒卖账号',
   linkedIps: '登录等行为用过的 IP 与订阅拉取用过的 IP 合并去重后的个数',
-  clusterRisk: '机房出口或 5 个以上账号为高风险，3–4 个为中风险，2 个为低风险',
+  clusterRisk: '5 个以上账号为高风险，3–4 个账号或机房出口为中风险，2 个为低风险；注册数达到 20 个的共用出口不判人，一律低风险',
+  sharedEgress: '同一个来源 IP 上注册了 20 个以上账号，多半是 CDN、公司或移动网络的共用出口，不判人，排在列表最后',
+  batchRegistration: '同一个来源 IP 上注册了 3–19 个账号，疑似批量注册；只是线索，是否处置由你判断',
 } as const
