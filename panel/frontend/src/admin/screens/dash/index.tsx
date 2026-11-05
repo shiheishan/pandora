@@ -6,6 +6,7 @@ import css from './Dash.module.css'
 import { Kpis } from './Kpis'
 import { greeting } from './model'
 import { Section } from './parts'
+import { Sales } from './Sales'
 import { SetupHint } from './SetupHint'
 import { SystemStatus } from './SystemStatus'
 import { Tasks } from './Tasks'
@@ -34,6 +35,7 @@ export default function Dash() {
       <Tasks />
       <Kpis overview={overview} />
       <Trend />
+      <Sales />
       <Section id="dash-ops" title="节点与系统">
         <div className={css.two}>
           <TrafficRank nodes={nodeTraffic} nodesOnline={overview.data?.nodes} />

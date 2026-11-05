@@ -54,6 +54,7 @@ type fakeSvc struct {
 	system  service.SystemStatus
 
 	activityPts []service.ActivityPoint
+	sales       service.SalesInsight
 	activityErr error
 	lastDays    int
 
@@ -109,6 +110,11 @@ func (f *fakeSvc) SystemStatus(context.Context) (service.SystemStatus, error) {
 func (f *fakeSvc) ActivityTimeseries(_ context.Context, days int) ([]service.ActivityPoint, error) {
 	f.lastDays = days
 	return f.activityPts, f.activityErr
+}
+
+func (f *fakeSvc) SalesInsight(_ context.Context, days int) (service.SalesInsight, error) {
+	f.lastDays = days
+	return f.sales, nil
 }
 
 type kitHooks struct {
@@ -311,6 +317,7 @@ func TestRoutesRegistered(t *testing.T) {
 	adm := routesOf(newAdminEngine(&fakeSvc{}, nil, nil))
 	want := []string{
 		"GET /v1/dashboard/backlog/notifications",
+		"GET /v1/dashboard/sales",
 		"GET /v1/dashboard/setup",
 		"GET /v1/dashboard/tasks",
 		"GET /v1/dashboard/traffic/nodes",

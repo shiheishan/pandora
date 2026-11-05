@@ -371,6 +371,37 @@ func TestShapeStatsTimeseries(t *testing.T) {
 	}
 }
 
+func TestShapeDashboardSales(t *testing.T) {
+	d := decimal.New(1234, -2)
+	f := &fakeSvc{sales: service.SalesInsight{
+		Days:     30,
+		Kinds:    []service.KindSales{{Kind: "new", Amount: d, Orders: 2}},
+		Plans:    []service.PlanSales{{PlanID: uuid.New(), Name: "月付", Amount: d, Orders: 2}, {Name: "其它套餐", Amount: d, Orders: 1}},
+		Expiring: []service.ExpiringBucket{{WithinDays: 3, Count: 4, Estimate: d, NoHistory: 1}},
+	}}
+	w := do(newAdminEngine(f, nil, nil), http.MethodGet, "/v1/dashboard/sales?days=30", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d", w.Code)
+	}
+	var root map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &root); err != nil {
+		t.Fatal(err)
+	}
+	wantKeys(t, "sales", root, "days", "kinds", "plans", "expiring")
+	wantKeys(t, "kind", root["kinds"].([]any)[0].(map[string]any), "kind", "amount", "orders")
+	plans := root["plans"].([]any)
+	wantKeys(t, "plan", plans[0].(map[string]any), "plan_id", "name", "amount", "orders")
+	if plans[1].(map[string]any)["plan_id"] != nil {
+		t.Fatalf("其它套餐的 plan_id 应为 null: %v", plans[1])
+	}
+	exp := root["expiring"].([]any)[0].(map[string]any)
+	wantKeys(t, "expiring", exp, "within_days", "count", "estimate_amount", "no_history")
+	assertInt(t, "estimate_amount", exp["estimate_amount"])
+	if exp["estimate_amount"].(float64) != 1234 {
+		t.Fatalf("estimate_amount 应为分: %v", exp["estimate_amount"])
+	}
+}
+
 func fullOverview() service.Overview {
 	d := decimal.New(1, 0)
 	row := service.RevenueRow{

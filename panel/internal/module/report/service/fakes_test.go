@@ -248,6 +248,9 @@ type fakePorts struct {
 	drift        int64 // CheckDrift 的计数（checks 里登记了 CheckDrift 时以 checks 为准）
 
 	orderCounts  ordersvc.ReportOrderCounts
+	sales        ordersvc.SalesBreakdown
+	lastPaid     map[uuid.UUID]decimal.Decimal
+	expiring     []subsvc.ExpiringSubscription
 	pendingStale int64
 	stuck        int64
 	withdrawals  commissionsvc.PendingWithdrawalSum
@@ -330,6 +333,24 @@ func (f *fakePorts) OwnersBySubscription(_ context.Context, ids []uuid.UUID) (ma
 
 func (f *fakePorts) ActiveUsersByDay(context.Context, time.Time, time.Time) ([]subsvc.ActiveUsersDay, error) {
 	return f.activeUsers, f.err("ActiveUsersByDay")
+}
+
+func (f *fakePorts) ExpiringLive(context.Context, time.Time, time.Time) ([]subsvc.ExpiringSubscription, error) {
+	return f.expiring, f.err("ExpiringLive")
+}
+
+func (f *fakePorts) SalesBreakdown(context.Context, time.Time, time.Time) (ordersvc.SalesBreakdown, error) {
+	return f.sales, f.err("SalesBreakdown")
+}
+
+func (f *fakePorts) LastPaidAmounts(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]decimal.Decimal, error) {
+	out := map[uuid.UUID]decimal.Decimal{}
+	for _, id := range ids {
+		if v, ok := f.lastPaid[id]; ok {
+			out[id] = v
+		}
+	}
+	return out, f.err("LastPaidAmounts")
 }
 
 func (f *fakePorts) ReportNodeCounts(context.Context, time.Time) (nodesvc.ReportNodeCounts, error) {

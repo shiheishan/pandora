@@ -17,7 +17,7 @@
 | DoH 双栈 | **已上线**，awsjp 的 v6 行已加，AAAA 实测正常 | 真客户端（Clash Meta / sing-box / 星拓）遇到 v6 的表现未验证 |
 | awsjp 中转（七七云日本） | v4 已切 203.0.113.127，zou1 A+AAAA，DoH A+AAAA | 旧 IP 收尾（ANY 面板、AWS 控制台）要用户确认；Hermes 台账（奥地利）未同步；`awsjp-switch-ip.py.bak-v6` 稳定后可清 |
 | pdnd 批 4 | 11-05 用本地 Linux 做完第二轮 pprof（含 TLS）：Go 代码无 ≥5% 热点，不优化；见 `docs/pdnd-optimization.md` | 调度：用户还没给具体效果与指标，没法设计；REALITY/hy2/tuic 端到端要真客户端与公网链路 |
-| 仪表盘改进（11-05，用户定「视觉 + 缺项」） | 视觉与「此刻在线」已做（折线、五档纵轴、第五格；后端 overview 加 `nodes.online_users`）；**缺项按优先级未做**：①实时总带宽卡（需节点上报带宽汇总）②到期与流失前瞻（7 天内到期按金额估算）③收入按套餐、新购/续费拆分④节点负载走势⑤注册→付费漏斗 | 用户点名要哪项再做；①②价值最高 |
+| 仪表盘改进（11-05，用户定「视觉 + 缺项」） | 已做：视觉、「此刻在线」、「到期前瞻」、「收入按类型与套餐拆分」（`GET v1/dashboard/sales`）。**还没做**：实时总带宽卡（要节点上报带宽汇总）、节点负载走势、注册到付费漏斗 | 用户点名要哪项再做 |
 | 其它 | 未做 | 七七云登录/注册页；`gate-local.sh` 闸门结束后删；vite/预览服务器 |
 
 **怎么发版（本机，不推 GitHub）**：本机先 `git merge-base` 确认要发的分支包含线上版本（线上 = main 线），不含就先合 main；`bash ~/ai/tmp/deploy-wt.sh <8位提交号>`（脚本里写死了 worktree 路径，换分支要先改）本机构建前端 + WSL 编译 + 上传校验 → `ssh austria 'bash -s <提交号>' < ~/ai/tmp/mig-remote.sh`（migrate up + grants）→ `~/ai/tmp/swap-panel.sh <提交号> <上一版提交号>`（加密备份、替换、重启、healthcheck）。加伪装域名行等后台写操作用 `~/ai/tmp/admin-run.sh`（口令从 `~/ai/secrets/pandora-admin.txt` 经 stdin，不进命令行）。DoH 记录有 30 秒进程内快照，改完等一下再验。

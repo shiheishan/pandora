@@ -109,6 +109,8 @@ type Subscriptions interface {
 	AdminDomainConfig(ctx context.Context) (subsvc.DomainConfigView, error)
 	// LatestFetchAt 给系统状态：订阅拉取日志最近一条的时间，没有为 nil。
 	LatestFetchAt(ctx context.Context) (*time.Time, error)
+	// ExpiringLive 给销售看板的到期前瞻：周期在 (now, until] 内结束的生效订阅。
+	ExpiringLive(ctx context.Context, now, until time.Time) ([]subsvc.ExpiringSubscription, error)
 }
 
 // Nodes 是 node 的聚合读；*nodesvc.Service 直接满足。
@@ -137,6 +139,9 @@ type Orders interface {
 	CheckPaidUnfulfilled(ctx context.Context) (integrity.Result, error)
 	CheckReservations(ctx context.Context) (integrity.Result, error)
 	UnsettledAmong(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
+	// SalesBreakdown 与 LastPaidAmounts 给销售看板：窗口内套餐销售的拆分、订阅最近一笔付费。
+	SalesBreakdown(ctx context.Context, from, to time.Time) (ordersvc.SalesBreakdown, error)
+	LastPaidAmounts(ctx context.Context, subIDs []uuid.UUID) (map[uuid.UUID]decimal.Decimal, error)
 }
 
 // Payments 是 payment 的聚合读；*paymentsvc.Service 直接满足。
