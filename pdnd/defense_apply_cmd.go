@@ -33,6 +33,10 @@ func defenseApplyCommand(args []string, geteuid func() int, stdout io.Writer) er
 		return err
 	}
 	st, err := os.ReadFile(h.StatusFile)
+	if errors.Is(err, os.ErrNotExist) {
+		// 节点没启用内核层（没有规则文件、也没有状态）时 Run 静默退出，这里也不报错，免得定时器每分钟让单元失败
+		return nil
+	}
 	if err != nil {
 		return err
 	}
