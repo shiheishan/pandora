@@ -29,7 +29,7 @@ function titleOf(t: Target, h: Holdings, plans: readonly Plan[]): string {
     case 'change':
       return `换成${plans.find((p) => p.id === t.planId)?.name ?? '别的套餐'}`
     case 'new':
-      return h.held.length ? '再买一份' : `买${plans.find((p) => p.id === t.planId)?.name ?? '套餐'}`
+      return h.held.length ? '再买一份' : `购买${plans.find((p) => p.id === t.planId)?.name ?? '套餐'}`
     case 'stack':
       return '叠加'
     case 'reset':
