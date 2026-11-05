@@ -93,3 +93,10 @@ paths:
 - 读口：门户 `GET v1/legacy-orders`（本人，响应不带用户信息，不收 q）、后台 `GET v1/legacy-orders`（`q` 搜订单号或邮箱，带 `user_id` / `user_email`）；金额整数分。
 - 报表接入：仪表盘销售拆分 `SalesBreakdown` 把 `legacy_orders` 并进去（口径同 `salesOrderCond`：已完成或已折抵、新购/续费/升级、按 `paid_at`；套餐按名字归并）；到期前瞻在订阅没有面板付费订单时用 `LegacyLastPaidByUser`（所有者最近一笔新购或续费）估续费额。
 - 迁入命令 `pandora import-xboard-history --file orders-all.ndjson [--apply]`（`app/import_xboard_history.go`，默认演练后回滚）：订单、佣金记录（按订单号挂到订单上）和邀请码一起写；邮箱对不上账号的行跳过并计数。
+
+## 迁入账号的期初可提现佣金（V-79，2026-11-05，迁移 00099；用户定「余额和邀请佣金分开，佣金可提现」）
+- 旧站佣金没有面板订单，造不出合法的 `commission_entries`（条目必须挂订单与计提流水）。所以另有只追加表 `commission_openings`（commission 模块属主，每人每个来源最多一行，`id` 即账本交易来源 id），账本新增交易类型 `commission_opening`（借 用户余额 / 贷 可提现佣金，同来源只记一笔，进 `ledger_transactions_source_once_key`）。
+- 唯一的可用佣金口径多一项：`available = 已解冻 + 期初佣金 − 在途提现 − 已打款 − 已转余额 − 注销作废`（`availableFrom`）；门户汇总的 `TotalEarned` 也加上它。提现、转余额、注销作废都读这个口径，期初佣金与普通可提现佣金同池、不区分。
+- 写入口 `Service.ImportOpening(ctx, userID, amount, source)`（`service/opening.go`）：`LockUser` → 拒已注销 → 已迁过则跳过 → 一笔分录同时锁余额与可提现佣金（锁序同手动转余额）→ 写 `commission_openings` → 审计 `commission.opening_imported`。余额不够搬时回 409 `ErrOpeningInsufficient`（迁入的钱已被花掉，需人工核对）。
+- 迁入命令 `pandora import-xboard-commission --file users-new.ndjson [--apply]`（`app/import_xboard_commission.go`，默认演练回滚，重跑安全）：给已迁入、旧站有佣金余额的账号把那部分从余额搬回佣金科目。
+- 门户佣金记录列表（entries）看不到期初佣金，只在「可提现」金额里体现。
