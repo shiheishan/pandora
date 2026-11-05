@@ -1153,3 +1153,5 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 起因：奥地利机访问 stat.ripe.net 超时，监控的"目标 IP 归属核验"全判 unknown，hkt2-vv 一直 `changed_ip_not_healthy`。
 - 改动（监控机 `libexec/komari_cn_targets.py`，见资产库）：RIPEstat 不可用时回落 Team Cymru（DNS TXT `origin.asn.cymru.com`，经两家 DoH 必须一致）核验"国家=CN 且单一 ASN 属阿里/腾讯"，仍宁缺毋滥；目标机 ping 改 16 线程并发（原串行最坏 >200 秒，超过 80 秒轮询上限）。单测 9 通过；核验目标已恢复 verified 13 域。
 - 未验证：hkt2-vv 探针此刻离线（Komari 返回 No clients connected，IP 已变且 ping 不通），端到端探测待机器回来后复测。回滚：`/root/hktvv2-switch-20261105/komari_cn_targets.py.pre-par` 及 `.orig`。
+
+- **权限组口径与客户端标签（2026-11-05，用户定；线上已做两件小事）**：①Xboard 的做法已查清（七七云只读）：权限组是独立表（低级/企业/试用/高级/软路由/boos/至尊/救济）；**套餐和用户各一个组号，节点 `group_ids` 可属多个组**，用户看到「节点所属组含自己组号」的节点；节点标签 `tags` 只是展示用的自由文本（现仅「IEPL」18 条），不影响权限。②用户定：权限组应是单个基础组（不是「A + B + C」组合池）；**boos 是管理员专用权限组，管理员后台也要有一份订阅**；「客户端」不做权限组，改成**节点标签**，极速系列节点都打「客户端」标签。③线上已执行：删空池「客户端」（无节点无套餐，删除成功）；给现有唯一的极速节点「奥地利极速01」打标签「客户端」（Xboard 里名称含极速的有 48 条，Pandora 目前只迁了 1 条，其余迁来时同样打标签）。④发现：Pandora 现有 83 个节点标签全为空，Xboard 的「IEPL」标签（18 条）迁移时没带过来，待补。⑤**未做、待用户确认方案**：节点—权限组改多对多（节点多选组、套餐选组）、展开并删除 10 个组合池、管理员订阅（boos）、boos 是否改名 boss；要先写计划再动手，验收口径是迁移前后每个在售套餐可见节点集合逐一一致，带 Down 与加密库备份。
