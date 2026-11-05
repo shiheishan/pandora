@@ -371,8 +371,8 @@ export function SwitchToBalance({ order, onLeave }: { order: OrderDetail; onLeav
 
 // ---------------------------------------------------------------------------
 // 付款面板（原型 pay）：确认页的付款页与订单页、钱包的支付弹窗共用。
-//   跳转收银台（照 Xboard：不在面板里画二维码，不自己拼付款码）：拿到收银台地址就自动整页跳过去（每张单只自动跳一次），
-//         没跳转就点主按钮「前往付款」；收银台页面上自己有码或会拉起 App，手机电脑都一样。
+//   跳转收银台（照 Xboard：不在面板里画二维码，不自己拼付款码）：拿到收银台地址就自动在新窗口打开（每张单只自动开一次），
+//         窗口被浏览器拦了就点主按钮「前往付款」（同样新窗口）；收银台页面上自己有码或会拉起 App。
 //   付完回到这里会自动更新（每 3 秒查一次订单）；没更新再点「我已付款」主动查单。
 // pay 不幂等，但服务层对同渠道复用在途意图（reused=true），重进页面是安全的。
 // ---------------------------------------------------------------------------
@@ -473,7 +473,9 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
   useEffect(() => {
     if (!redirect || jumpedOrders.has(orderId)) return
     jumpedOrders.add(orderId)
-    window.location.assign(redirect)
+    // 新窗口打开收银台，本页留着等结果；浏览器拦了弹窗就靠下面的按钮
+    const w = window.open(redirect, '_blank')
+    if (w) w.opener = null
   }, [redirect, orderId])
   const unsupported = pay.data?.http_method === 'POST'
   const inProgressWaiting = pay.isError && isApiError(pay.error, 'payment_in_progress') && attempts < PAY_IN_PROGRESS_MAX_RETRIES
@@ -553,10 +555,10 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
         <div className={css.hint}>正在准备付款…</div>
       ) : (
         <>
-          <Btn href={redirect} tone="hot" full onClick={() => setOpened(true)} id="btn-open-pay">
+          <Btn href={redirect} target="_blank" rel="noopener noreferrer" tone="hot" full onClick={() => setOpened(true)} id="btn-open-pay">
             前往{method.label}付款
           </Btn>
-          <p className={css.hint}>{opened ? '付款页已打开，' : '正在为你跳转到付款页，没跳转就点上面的按钮；'}付完会回到这里。</p>
+          <p className={css.hint}>付款页会在新窗口打开，没打开就点上面的按钮；付完回到这个页面，会自动更新。</p>
           {after}
         </>
       )}
