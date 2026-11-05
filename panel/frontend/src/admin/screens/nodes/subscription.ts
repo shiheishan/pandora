@@ -113,3 +113,11 @@ export const CLIENT_FORMATS: readonly ClientFormat[] = [
     fallback: true,
   },
 ]
+
+/** 改完即存用：校验失败给错误，没有真正的改动给 null；校验口径同 `fetchLimitError` */
+export function extrasAutoBuild(form: ExtrasForm, saved: SubscriptionExtras): { body: Partial<SubscriptionExtras> } | { errors: Record<string, string> } | null {
+  const msg = form.fetchLimit.trim() !== String(saved.fetch_limit_per_hour) ? fetchLimitError(form.fetchLimit) : null
+  if (msg) return { errors: { fetch_limit_per_hour: msg } }
+  const { body } = extrasBody(form, saved)
+  return Object.keys(body).length > 0 ? { body } : null
+}

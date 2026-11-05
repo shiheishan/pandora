@@ -31,6 +31,7 @@ import {
   subExpiryView,
   trafficView,
   userLabel,
+  devicePolicyAutoBuild,
 } from './model'
 
 const NOW = new Date('2026-09-24T12:00:00Z')
@@ -334,5 +335,18 @@ describe('余额流水原因列', () => {
     expect(balanceEntryNote('balance_hold', '')).toBe('')
     expect(balanceEntryNote('balance_adjusted', 'refund1')).toBe('refund1')
     expect(balanceEntryNote('balance_topup', '余额充值')).toBe('余额充值')
+  })
+})
+
+describe('devicePolicyAutoBuild', () => {
+  const saved = { mode: 'strict' as const, grace: '1', window: '5' }
+  it('没改动给 null', () => {
+    expect(devicePolicyAutoBuild({ ...saved, grace: ' 1 ' }, saved)).toBeNull()
+  })
+  it('改窗口只带 window_minutes（strict 同时带 grace）', () => {
+    expect(devicePolicyAutoBuild({ ...saved, window: '10' }, saved)).toEqual({ body: { mode: 'strict', grace: 1, window_minutes: 10 } })
+  })
+  it('宽容值不合法给错误', () => {
+    expect(devicePolicyAutoBuild({ ...saved, grace: '9' }, saved)).toEqual({ errors: { grace: '宽容值是 0 到 5 的整数' } })
   })
 })
