@@ -126,18 +126,25 @@ type IntentFill struct {
 	RedirectURL string
 	FormFields  map[string]string
 	ProviderRef *string
+	// ExpiresAt 非空时同时改写意图的到期时间（渠道锁定收款数量的期限比默认的短，如链上 USDT 约 10 分钟）
+	ExpiresAt *time.Time
 }
 
 // FillPlaceholderIntent 把占位意图（requires_action 且 redirect_url 为空）补上收银台信息；返回是否更新到一行（0 行 = 占位已被作废）。
 func (r *Repo) FillPlaceholderIntent(ctx context.Context, id uuid.UUID, f IntentFill) (bool, error) {
+	cols := []string{"http_method", "redirect_url", "form_fields", "provider_ref", "updated_at"}
+	if f.ExpiresAt != nil {
+		cols = append(cols, "expires_at")
+	}
 	res := r.d.Conn(ctx).Model(&model.Intent{}).
 		Where("id = ? AND status = 'requires_action' AND redirect_url = ''", id).
-		Select("http_method", "redirect_url", "form_fields", "provider_ref", "updated_at").
+		Select(cols).
 		Updates(&model.Intent{
 			HTTPMethod:  f.HTTPMethod,
 			RedirectURL: f.RedirectURL,
 			FormFields:  f.FormFields,
 			ProviderRef: f.ProviderRef,
+			ExpiresAt:   f.ExpiresAt,
 			UpdatedAt:   time.Now(),
 		})
 	if err := mapErr(res.Error); err != nil {

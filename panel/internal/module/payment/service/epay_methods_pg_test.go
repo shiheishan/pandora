@@ -3,9 +3,12 @@ package service
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aegispanel/aegis/internal/module/payment/provider"
 	"github.com/aegispanel/aegis/internal/module/payment/provider/epay"
@@ -213,6 +216,21 @@ func TestEpayFreeFormMethods(t *testing.T) {
 	if err := e.exec(ctx, `UPDATE payment_providers SET accepting_new = true WHERE code = ?`, code); err != nil {
 		t.Fatal(err)
 	}
+	// 链上 USDT 由服务端替用户打开 submit.php 取付款信息：用一个假网关接住
+	var gotType string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/submit.php", func(w http.ResponseWriter, r *http.Request) {
+		gotType = r.URL.Query().Get("type")
+		http.Redirect(w, r, "/pay/checkout-counter/T1", http.StatusFound)
+	})
+	mux.HandleFunc("/pay/checkout-counter-resp/T1", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"status_code":200,"data":{"actual_amount":1.38,"token":"usdt","network":"polygon","receive_address":"0xabc","status":1,"expiration_time":` + strconv.FormatInt(time.Now().Add(10*time.Minute).UnixMilli(), 10) + `}}`))
+	})
+	gw := httptest.NewServer(mux)
+	defer gw.Close()
+	if err := e.exec(ctx, `UPDATE payment_providers SET base_url = ?, allow_private_host = true WHERE code = ?`, gw.URL, code); err != nil {
+		t.Fatal(err)
+	}
 	orderID, orderNo := e.mkOrder(t, ctx, user)
 	in := e.intentInput(code, orderID, orderNo, user)
 	in.Method = "usdt.polygon"
@@ -220,12 +238,14 @@ func TestEpayFreeFormMethods(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u, err := url.Parse(res.RedirectURL)
-	if err != nil {
-		t.Fatal(err)
+	if gotType != "usdt.polygon" {
+		t.Fatalf("发给渠道的 type=%q，期望 usdt.polygon", gotType)
 	}
-	if got := u.Query().Get("type"); got != "usdt.polygon" {
-		t.Fatalf("发给渠道的 type=%q，期望 usdt.polygon: %s", got, res.RedirectURL)
+	if res.Display == nil || res.Display.Address != "0xabc" || res.Display.Amount != "1.38" {
+		t.Fatalf("应带页内付款信息: %+v", res.Display)
+	}
+	if res.ExpiresAt == nil || time.Until(*res.ExpiresAt) > 11*time.Minute {
+		t.Fatalf("意图到期时间应收紧到渠道锁定期限: %v", res.ExpiresAt)
 	}
 	ack, err := e.svc.HandleWebhook(ctx, code, signedNotify(res.OutTradeNo, "EP-usdt", "usdt.polygon", "9.90", "TRADE_SUCCESS"))
 	if err != nil || string(ack.Body) != "success" {

@@ -331,6 +331,10 @@ export const checkout: MockModule = {
       order.hasIntent = true
       intents.set(intentId, { userId: ctx.user.userId, orderId: order.id, returnUrl, provider: channel.provider, method: channel.method })
       const surcharge = surchargeOf(order.payable_amount, channel)
+      // 链上 USDT：页内显示付款信息（对应后端 order/handler 的 payDisplay）；假地址与按 7.2 折的数量，10 分钟后到期
+      const display = channel.method.startsWith('usdt')
+        ? { address: '0x0000000000000000000000000000000000000001', amount: ((order.payable_amount + surcharge) / 100 / 7.2).toFixed(4), token: 'USDT', network: 'polygon', expires_at: new Date(Date.now() + 10 * 60_000).toISOString(), expired: false }
+        : undefined
       ctx.send(201, {
         intent_id: intentId,
         http_method: channel.httpMethod,
@@ -339,6 +343,7 @@ export const checkout: MockModule = {
         amount: order.payable_amount + surcharge,
         surcharge,
         reused: existing !== undefined,
+        ...(display ? { display } : {}),
       })
     },
   },

@@ -1176,3 +1176,9 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **去归档已上线（11-05，线上 `e83f6aee`，上一版 `267ea0aa`，库迁移到 113）**：部署前备份沿用 swap-panel 的加密库备份；迁移 00113 与权限收敛（`bootstrap.sh grants`）已手动跑过，healthcheck 通过。线上 22 个套餐都是 active（至尊、软路由×2、年卡-20g、测评专用、救济、月付×2 隐藏且不新购），另有 6 条同名重复草稿（早先迁移多出来的，没人用，版本被库里钉死删不掉；要清走一次性运维脚本）。**教训**：swap-panel.sh 不跑迁移也不收敛权限，上线有迁移的版本要手动补这两步（命令见本次会话，`migrate up` 用 `PANDORA_DATABASE_MIGRATION_URL`，再 `PANDORA_ETC_DIR=/etc/pandora bash /opt/pandora/deploy/bootstrap.sh grants`）。
 - **重复草稿已清（11-05，用户「清掉重复草稿」）**：先做加密库备份 `pandora-postgres-20261105T104536Z.dump.age`，再用迁移账号在一个事务里关掉 plan_versions / prices / entitlements / quota_definitions 的用户触发器、按外键顺序删掉 6 条没人引用的同名草稿套餐（及其版本、价格、权益、配额），事务内恢复触发器并核对 8 个触发器都是启用状态；结果线上套餐 22 个全部在用、0 个草稿。
 - **hkt1 连不上的原因（11-05 查，运维，不在仓库代码里）**：hkt1（香港hkt独立1，域名解析到的 IP 与 Komari 一致）的 IP 已被墙：它自己 ping 国内阿里 / 腾讯目标 13 个域名全部不通（监控探测判 `blocked`），本机成都移动 22/443 也连不上，奥地利机却通；同在香港的 hkt1-vv、hkt2-vv 都是 healthy。**没换 IP 的原因**：DDNS 监控对 hkt1 一直报 `unknown: current_ip_unavailable`（最近 3 小时 59 次），因为它换 IP 要登录 PVE 面板（secrets.json 里的 `pve_panels.hkt1`，面板地址见资产库），登录返回 401，凭据已失效，所以既读不到当前 IP，也换不了。通用默认密码试过也不对。待：用户给 PVE 面板的新密码（或在面板里手动换 IP），更新 secrets.json 后监控会自动判 blocked 并轮换。另：监控对 `unknown` 只静默跳过，没有告警，这种长期 unknown 应该报警（未做）。
+
+### 链上 USDT 页内显示（2026-11-05，用户：「USDT 页内显示」「币安手续费提醒按建议来」）
+- **做了**：USDT（GMPay，渠道 `epay-usdt`）付款不再跳收银台，改在门户自己的付款面板里显示收款地址、转账数量、链、倒计时，带复制按钮；提醒里写「金额以币安提现页显示的为准」，不写具体手续费数字（会变；GMPay 项目里没有这类数字）。后端：易支付适配器对 `usdt*` 方式服务端取收银台数据（`epay/onchain.go`），`pay` 回包多 `display`，意图到期收紧到渠道锁定期限；无迁移。
+- **没做**：二维码（不引新依赖）；支付宝、微信仍是新窗口收银台（它们的收银台页面不能嵌进别的站，已探测）；ProviderRef 不存（见 module-payment.md）。
+- **未验证**：真实小额链上收款一次（地址、数量、倒计时、到账识别）。上线前后只做了本地假后端与单测验证，线上未实测。
+- **回滚**：换回上一版二进制即可，无迁移。
