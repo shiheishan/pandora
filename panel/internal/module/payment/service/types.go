@@ -175,6 +175,7 @@ type ProviderView struct {
 	HasWebhookSecret bool
 	// MerchantID、Key、WebhookSecret 是解封后的凭据明文，编辑弹窗打开就填好；解不开时留空，HasCredentials 仍照实。
 	MerchantID, Key, WebhookSecret string
+	NotifyDomain                   string // 渠道单独的回调域名，空 = 全局前缀
 	NotifyURL                      string // 渠道回调地址，按回调前缀设置拼好；线下渠道为空
 	// Today 是站点时区今天成功入账的金额。
 	Today decimal.Decimal
@@ -204,6 +205,8 @@ type ProviderSettings struct {
 	Key        string
 	// WebhookSecret 只写不读：BTCPay、Coinbase 的 Webhook 密钥；编辑留空表示不改。
 	WebhookSecret string
+	// NotifyDomain 是这个渠道单独的回调域名（scheme://host[:port]，不带路径）；空 = 沿用全局回调前缀。
+	NotifyDomain string
 }
 
 // CreateProviderInput 是新建渠道的入参。新建的渠道「已启用、暂停收新单」。

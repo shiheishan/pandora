@@ -527,3 +527,8 @@
 :global(:root[data-skin='qiqiyun']) .inv {
   padding-bottom: 28px;
 }
+
+/* 空状态卡：与上面的切换条隔开 */
+.emptyBox {
+  margin-top: 16px;
+}

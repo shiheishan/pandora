@@ -93,6 +93,7 @@ type providerSettingsRequest struct {
 	MerchantID       string   `json:"merchant_id"`
 	Key              string   `json:"key"`
 	WebhookSecret    string   `json:"webhook_secret"`
+	NotifyDomain     string   `json:"notify_domain"`
 }
 
 func (r providerSettingsRequest) settings() (service.ProviderSettings, error) {
@@ -104,6 +105,7 @@ func (r providerSettingsRequest) settings() (service.ProviderSettings, error) {
 		MinAmount:        money.FromCents(r.MinAmount),
 		MerchantID:       r.MerchantID, Key: r.Key,
 		WebhookSecret: r.WebhookSecret,
+		NotifyDomain:  r.NotifyDomain,
 	}
 	if r.FeeFixed != nil {
 		if *r.FeeFixed < 0 {
@@ -180,6 +182,7 @@ type providerResponse struct {
 	Key              string     `json:"key"`
 	WebhookSecret    string     `json:"webhook_secret"`
 	NotifyURL        string     `json:"notify_url"`
+	NotifyDomain     string     `json:"notify_domain"`
 	Today            int64      `json:"today"`
 	SuccessRate24h   *float64   `json:"success_rate_24h"`
 	LastCallbackAt   *time.Time `json:"last_callback_at"`
@@ -209,7 +212,7 @@ func providerFrom(v service.ProviderView) (providerResponse, error) {
 		SubmitPath: v.SubmitPath, APIPath: v.APIPath, Methods: methods,
 		DefaultMethod: v.DefaultMethod, AllowPrivateHost: v.AllowPrivateHost,
 		MinAmount: minAmt, FeeFixed: feeFixed, FeePercent: v.FeePercent.StringFixed(2),
-		HasWebhookSecret: v.HasWebhookSecret, NotifyURL: v.NotifyURL,
+		HasWebhookSecret: v.HasWebhookSecret, NotifyURL: v.NotifyURL, NotifyDomain: v.NotifyDomain,
 		MerchantID: v.MerchantID, Key: v.Key, WebhookSecret: v.WebhookSecret,
 		Today:          today,
 		SuccessRate24h: v.SuccessRate24h, LastCallbackAt: v.LastCallbackAt,

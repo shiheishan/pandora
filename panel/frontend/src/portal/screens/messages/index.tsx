@@ -82,7 +82,7 @@ function NotificationList() {
       rows={3}
       isEmpty={(d) => d.notifications.length === 0}
       empty={
-        <Rows>
+        <Rows className={css.emptyBox}>
           <Empty bare title="还没有通知" description="订单支付、工单回复、套餐到期与流量提醒会发到这里。" />
         </Rows>
       }
@@ -140,7 +140,7 @@ function AnnouncementList() {
       query={announcements}
       rows={3}
       empty={
-        <Rows>
+        <Rows className={css.emptyBox}>
           <Empty bare title="暂时没有公告" description="维护通知与活动会在这里发布。" />
         </Rows>
       }

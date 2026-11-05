@@ -63,7 +63,7 @@ export function Sticker({
   const Component = as
   return (
     <div className={css.stickerRow}>
-      <Component className={cx(css.sticker, size === 'md' ? css.stickerMd : css.stickerLg, className)}>
+      <Component className={cx(css.sticker, size === 'md' ? css.stickerMd : css.stickerLg, typeof children === 'string' && children.length > 10 && css.stickerLong, className)}>
         {children}
       </Component>
     </div>

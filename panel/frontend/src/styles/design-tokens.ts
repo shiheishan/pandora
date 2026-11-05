@@ -30,8 +30,8 @@ export const COLOR_TOKENS: readonly ColorToken[] = [
   c('neutral', '--border-strong', '#d5dcd7', '#2f3832', '输入框和次按钮的描边'),
   c('neutral', '--border-hover', '#b9c3bc', '#46524a', '描边悬停、关闭态开关'),
   c('neutral', '--text', '#141715', '#e7ebe7', '正文、标题、Toast 底、后台主按钮'),
-  c('neutral', '--text-2', '#6a706b', '#9ba59e', '辅助说明、未选中导航'),
-  c('neutral', '--text-3', '#969b96', '#7a847d', '占位符、表头、时间戳、箭头'),
+  c('neutral', '--text-2', '#596059', '#9ba59e', '辅助说明、未选中导航'),
+  c('neutral', '--text-3', '#6a706b', '#8a948d', '占位符、表头、时间戳、箭头'),
 
   c('brand', '--brand', '#2c5a3f', '#5cbf83', '门户主按钮、链接、选中图标、焦点框'),
   c('brand', '--brand-hover', '#244c35', '#72cc95', '悬停和按下'),

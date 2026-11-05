@@ -254,6 +254,8 @@ const providerSchema = z.object({
   has_credentials: z.boolean(),
   base_url: z.string(),
   // 编辑表单回填用的配置
+  /** 渠道单独的回调域名；空 = 沿用全局回调前缀 */
+  notify_domain: z.string(),
   submit_path: z.string(),
   api_path: z.string(),
   methods: z.array(z.string()),

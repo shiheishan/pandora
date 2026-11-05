@@ -36,6 +36,7 @@ type providerRecord struct {
 	AllowPrivateHost                      bool
 	MinAmount                             decimal.Decimal
 	FeeFixed, FeePercent                  decimal.Decimal
+	NotifyDomain                          string
 	NotifyURLs                            []string // 验签可接受的回调地址，adapterFor 填
 	Creds                                 credentials
 }
@@ -89,6 +90,7 @@ func (s *Service) record(m model.Provider) (providerRecord, error) {
 		MinAmount:        m.MinAmount,
 		FeeFixed:         m.FeeFixed,
 		FeePercent:       m.FeePercent,
+		NotifyDomain:     m.NotifyDomain,
 		Creds:            creds,
 	}, nil
 }
@@ -157,7 +159,7 @@ func (s *Service) adapterFor(ctx context.Context, code string, forNew bool) (pro
 	}
 	// 只有 CoinPayments 的回调签名里带回调地址；别的渠道不多读一次设置
 	if p.Adapter == AdapterCoinPayments {
-		if p.NotifyURLs, err = s.notifyURLCandidates(ctx, p.Code); err != nil {
+		if p.NotifyURLs, err = s.notifyURLCandidates(ctx, p.Code, p.NotifyDomain); err != nil {
 			return providerRecord{}, nil, err
 		}
 	}

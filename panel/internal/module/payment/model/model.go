@@ -13,6 +13,7 @@ type Provider struct {
 	ID                uuid.UUID       `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
 	Code              string          `gorm:"column:code"`
 	SortOrder         int             `gorm:"column:sort_order;default:100"`
+	NotifyDomain      string          `gorm:"column:notify_domain"`
 	Adapter           string          `gorm:"column:adapter"`
 	DisplayName       string          `gorm:"column:display_name"`
 	CredentialsSealed []byte          `gorm:"column:credentials_sealed"`

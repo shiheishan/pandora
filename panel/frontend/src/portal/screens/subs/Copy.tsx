@@ -7,6 +7,7 @@ import {
   Chip,
   Eyebrow,
   Hero,
+  Icon,
   Meta,
   Row,
   Rows,
@@ -170,14 +171,6 @@ export function Copy(props: {
               </Btn>
             </div>
           )}
-          {showNameNudge && (
-            <div className={css.nudge}>
-              <span>起个名字，好分清是谁的</span>
-              <Btn tone="soft" size="sm" onClick={() => actions.onRename(sub)}>
-                起名字
-              </Btn>
-            </div>
-          )}
           <div className={css.heroFoot}>
             <Btn tone="hot" grow disabled={!link?.url} onClick={() => actions.onImport(sub)}>
               添加到 App
@@ -193,6 +186,19 @@ export function Copy(props: {
               </Btn>
             )}
           </div>
+          <Btn tone="soft" full className={css.copyBig} disabled={!link?.url} onClick={() => void copy()} id="btn-copy-link">
+            <Icon name="link" size={20} />
+            复制链接
+            {link?.url && <code className={css.copyTail}>····{tail}</code>}
+          </Btn>
+          {showNameNudge && (
+            <div className={css.nudge}>
+              <span>起个名字，好分清是谁的</span>
+              <Btn tone="soft" size="sm" onClick={() => actions.onRename(sub)}>
+                起名字
+              </Btn>
+            </div>
+          )}
         </Hero>
       ) : (
         /* B. 已到期的那份 */

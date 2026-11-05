@@ -123,6 +123,15 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
           onChange={(e) => set('base_url', e.target.value)}
           error={errors.base_url}
         />
+        <Input
+          label="通知域名"
+          mono
+          placeholder="https://pay-cb.example.com"
+          hint="可不填，沿用「回调地址」卡里的全局前缀。渠道把付款结果通知到这个域名；要在渠道后台加白的域名就填这里，只写 https://域名，不带路径"
+          value={form.notify_domain}
+          onChange={(e) => set('notify_domain', e.target.value)}
+          error={errors.notify_domain}
+        />
         {form.adapter === 'epay' && (
           <>
             <div className={css.grid2}>

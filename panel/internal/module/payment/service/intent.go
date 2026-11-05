@@ -85,7 +85,7 @@ func (s *Service) BeginIntent(ctx context.Context, in CreateIntentInput) (Intent
 		return IntentDraft{}, errs.Wrap(errs.Internal, err)
 	}
 
-	base, err := s.notifyBase(ctx)
+	base, err := s.notifyBaseFor(ctx, p.NotifyDomain)
 	if err != nil {
 		return IntentDraft{}, err
 	}

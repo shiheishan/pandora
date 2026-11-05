@@ -54,7 +54,7 @@ describe('theme form', () => {
     expect(edit.code).toBe('paper')
     expect(edit.name).toBe('默认 · 森林绿')
     expect(edit.tagline).toBe('一路畅通')
-    expect(edit.colors).toEqual({ bg: '#f5f4f0', line: '#e4e8e5', muted: '#6a706b', ink: '#1c1c1f', accent: '#b9442b' })
+    expect(edit.colors).toEqual({ bg: '#f5f4f0', line: '#e4e8e5', muted: '#596059', ink: '#1c1c1f', accent: '#b9442b' })
 
     // 复制：code = 来源 code + -copy（截到 39 字符），name = 来源名 + 副本（截到 60 字）
     const long = theme({ code: 'a'.repeat(40), name: '长'.repeat(70) })
@@ -216,7 +216,7 @@ describe('theme form', () => {
 
 describe('theme rows', () => {
   it('returns five light swatches in THEME_COLORS order with fallbacks', () => {
-    expect(themeSwatches(theme())).toEqual(['#f5f4f0', '#e4e8e5', '#6a706b', '#1c1c1f', '#b9442b'])
+    expect(themeSwatches(theme())).toEqual(['#f5f4f0', '#e4e8e5', '#596059', '#1c1c1f', '#b9442b'])
     // 缺的令牌回退设计规范默认浅色，与编辑表单一致
     expect(themeSwatches({ tokens: { light: {}, dark: {} } }).some((v) => v.startsWith('var('))).toBe(false)
   })
