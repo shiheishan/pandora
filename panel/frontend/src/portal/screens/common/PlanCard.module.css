@@ -19,10 +19,17 @@
   box-shadow: var(--lift), 0 0 0 1.5px var(--brand-line);
 }
 
+/* 眉标与徽标同一行，徽标不再浮在标题上 */
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 30px;
+}
+
 .badge {
-  position: absolute;
-  top: 26px;
-  right: 24px;
+  flex: none;
   font-size: 13px;
   padding: 5px 12px;
   border-radius: 99px;

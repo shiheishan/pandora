@@ -234,9 +234,11 @@ export function PlanCard({
 
   return (
     <section className={cx(css.card, current && css.current)} id={`plan-${plan.id}`}>
-      {badge && <span className={cx(css.badge, badge.tone === 'solid' && css.badgeSolid)}>{badge.text}</span>}
       <div className={css.head}>
-        <Eyebrow>{site}</Eyebrow>
+        <div className={css.top}>
+          <Eyebrow>{site}</Eyebrow>
+          {badge && <span className={cx(css.badge, badge.tone === 'solid' && css.badgeSolid)}>{badge.text}</span>}
+        </div>
         <Sticker as="h3">{plan.name}</Sticker>
         {plan.description && <RichText source={plan.description} className={css.desc} />}
       </div>
