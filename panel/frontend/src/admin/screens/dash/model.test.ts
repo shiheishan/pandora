@@ -36,7 +36,7 @@ const OVERVIEW: Overview = {
   revenue: REVENUE_ROW,
   orders: { paid_today: 4, pending: 1, failed_today: 0 },
   ledger_drift_accounts: 0,
-  nodes: { total: 10, online: 9 },
+  nodes: { total: 10, online: 9, online_users: 321 },
 }
 
 const TRAFFIC_24H: NodeTraffic = {
@@ -293,13 +293,14 @@ describe('targetPath', () => {
 })
 
 describe('kpiTiles', () => {
-  it('四格顺序、收入拆分与 compare', () => {
+  it('五格顺序、收入拆分与 compare', () => {
     const tiles = kpiTiles(OVERVIEW)
-    expect(tiles.map((t) => t.key)).toEqual(['revenue', 'orders', 'signups', 'subs'])
+    expect(tiles.map((t) => t.key)).toEqual(['revenue', 'orders', 'signups', 'subs', 'online'])
     expect(tiles[0]).toMatchObject({ value: '¥0', cents: '.01', compare: { label: '昨天全天', value: '¥0.01' } })
     expect(tiles[1]).toMatchObject({ compare: { label: '待支付', value: '1' } })
     expect(tiles[2]).toMatchObject({ compare: { label: '近 7 天', value: '10' } })
     expect(tiles[3]).toMatchObject({ compare: { label: '7 天内到期', value: '3' } })
+    expect(tiles[4]).toMatchObject({ value: '321', compare: { label: '节点在线', value: '9/10' } })
   })
 })
 
@@ -314,7 +315,7 @@ describe('schema 守住契约形状', () => {
     const full = {
       users: { total: 1, active: 1, today: 0, last_7_days: 0 },
       subscriptions: { active: 1, expiring_7_days: 0, expired: 0, new_7_days: 0 },
-      nodes: { total: 2, online: 1 },
+      nodes: { total: 2, online: 1, online_users: 0 },
       revenue: REVENUE_ROW,
       orders: { paid_today: 0, pending: 0, failed_today: 0 },
       ledger_drift_accounts: 0,

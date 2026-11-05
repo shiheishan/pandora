@@ -39,7 +39,7 @@ type SubscriptionCounts struct {
 
 // NodeCounts 是节点计数。
 type NodeCounts struct {
-	Total, Online int64
+	Total, Online, OnlineUsers int64
 }
 
 // OrderCounts 是订单计数；「今天」按站点时区。

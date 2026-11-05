@@ -67,6 +67,7 @@ func TestShapeOverview(t *testing.T) {
 	wantKeys(t, "overview", root, "users", "subscriptions", "revenue", "orders", "ledger_drift_accounts", "nodes")
 	wantKeys(t, "users", root["users"].(map[string]any), "total", "active", "today", "last_7_days")
 	wantKeys(t, "subscriptions", root["subscriptions"].(map[string]any), "active", "expiring_7_days", "expired", "new_7_days")
+	wantKeys(t, "nodes", root["nodes"].(map[string]any), "total", "online", "online_users")
 	rev, ok := root["revenue"].(map[string]any)
 	if !ok {
 		t.Fatalf("revenue 应为对象，得 %T", root["revenue"])

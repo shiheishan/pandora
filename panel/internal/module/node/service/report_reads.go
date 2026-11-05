@@ -11,16 +11,18 @@ import (
 type ReportNodeCounts struct {
 	Total  int64 // 未删除、未退役且 serving_status='active' 的节点
 	Online int64 // 其中所在服务器心跳在 NodeStaleAfter 之内（与节点列表的 online 筛选同口径）
+	// OnlineUsers 是此刻在线的用户（订阅）数，窗口与节点列表的在线用户同一个（设备识别窗口）
+	OnlineUsers int64
 }
 
 // ReportNodeCounts 一条 SQL 数出活跃节点总数与在线数。
 func (s *Service) ReportNodeCounts(ctx context.Context, now time.Time) (ReportNodeCounts, error) {
 	onlineSince := now.Add(-NodeStaleAfter)
-	row, err := s.repo.ReportNodeCounts(ctx, onlineSince)
+	row, err := s.repo.ReportNodeCounts(ctx, onlineSince, now.Add(-s.onlineWindow(ctx)))
 	if err != nil {
 		return ReportNodeCounts{}, err
 	}
-	return ReportNodeCounts{Total: row.Total, Online: row.Online}, nil
+	return ReportNodeCounts{Total: row.Total, Online: row.Online, OnlineUsers: row.OnlineUsers}, nil
 }
 
 // NodeRef 是失联节点的样例。

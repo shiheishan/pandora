@@ -11,16 +11,20 @@ import (
 type ReportNodeCountsRow struct {
 	Total  int64 `gorm:"column:total"`
 	Online int64 `gorm:"column:online"`
+	// OnlineUsers 是 aliveSince 之后有在线来源的订阅数（去重）
+	OnlineUsers int64 `gorm:"column:online_users"`
 }
 
-// ReportNodeCounts 一条 SQL 数出未删除、未退役且 serving_status='active' 的节点总数与在线数（active 且服务器心跳在 onlineSince 之后）。
-func (r *Repo) ReportNodeCounts(ctx context.Context, onlineSince time.Time) (ReportNodeCountsRow, error) {
+// ReportNodeCounts 一条 SQL 数出未删除、未退役且 serving_status='active' 的节点总数与在线数（active 且服务器心跳在 onlineSince 之后），
+// 以及 aliveSince 之后在线的订阅数。
+func (r *Repo) ReportNodeCounts(ctx context.Context, onlineSince, aliveSince time.Time) (ReportNodeCountsRow, error) {
 	var out ReportNodeCountsRow
 	err := r.d.Conn(ctx).Raw(`
 SELECT count(*) AS total,
-       count(*) FILTER (WHERE s.last_heartbeat_at >= ?) AS online
+       count(*) FILTER (WHERE s.last_heartbeat_at >= ?) AS online,
+       (SELECT count(DISTINCT subscription_id) FROM node_alive_ips WHERE last_seen_at > ?) AS online_users
   FROM nodes n LEFT JOIN servers s ON s.id = n.server_id
- WHERE n.deleted_at IS NULL AND n.serving_status = 'active'`, onlineSince).Scan(&out).Error
+ WHERE n.deleted_at IS NULL AND n.serving_status = 'active'`, onlineSince, aliveSince).Scan(&out).Error
 	if err != nil {
 		return ReportNodeCountsRow{}, err
 	}

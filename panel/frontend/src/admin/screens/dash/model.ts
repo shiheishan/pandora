@@ -280,7 +280,7 @@ export function todoBoard(items: readonly TaskItem[] | undefined, asOf?: string)
 // ===========================================================================
 
 export interface KpiTile {
-  key: 'revenue' | 'orders' | 'signups' | 'subs'
+  key: 'revenue' | 'orders' | 'signups' | 'subs' | 'online'
   label: string
   value: string
   cents?: string
@@ -321,6 +321,12 @@ export function kpiTiles(o: Overview): KpiTile[] {
       label: '有效订阅',
       value: formatCount(o.subscriptions.active),
       compare: { label: '7 天内到期', value: formatCount(o.subscriptions.expiring_7_days) },
+    },
+    {
+      key: 'online',
+      label: '此刻在线',
+      value: formatCount(o.nodes.online_users),
+      compare: { label: '节点在线', value: `${formatCount(o.nodes.online)}/${formatCount(o.nodes.total)}` },
     },
   ]
 }
