@@ -12,6 +12,11 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/reqmeta"
 )
 
+type fakePolicy struct{ on bool }
+
+func (f fakePolicy) RequireIPv4() bool             { return f.on }
+func (fakePolicy) RejectIPv6(string, string, bool) {}
+
 func TestRequireIPv4(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	run := func(on bool, ip, method, path string, authed bool) int {
@@ -21,7 +26,7 @@ func TestRequireIPv4(t *testing.T) {
 			if authed {
 				authn.Set(c, authn.Principal{Audience: authn.AudiencePublic})
 			}
-		}, requireIPv4(func() bool { return on }))
+		}, requireIPv4(fakePolicy{on}))
 		e.Any("/*p", func(c *gin.Context) { c.Status(http.StatusOK) })
 		w := httptest.NewRecorder()
 		e.ServeHTTP(w, httptest.NewRequest(method, path, nil))

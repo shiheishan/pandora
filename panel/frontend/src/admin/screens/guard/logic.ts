@@ -18,6 +18,7 @@ export const REASON_LABEL: Record<string, string> = {
   score_honeypot: '风险分到了蜜罐线',
   score_block: '风险分到了拦截线',
   token_enum: '反复试不存在的订阅链接（猜链接）',
+  ipv6_rejected: '用户用 IPv6 网络登录或使用面板，被拒绝',
 }
 export const reasonLabel = (r: string): string => REASON_LABEL[r] ?? r
 
