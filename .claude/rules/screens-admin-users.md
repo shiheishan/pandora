@@ -5,7 +5,7 @@ paths:
 
 # 后台 · 用户
 
-- 用户详情的页签有五个：资料、订阅与设备、订单与余额、风控、节点访问（11-05 加，见 `module-access.md`；`DetailTab` / `isDetailTab` 在 `UserDetail.tsx`）。
+- 用户详情的页签有六个：资料、订阅与设备、订单与余额、操作记录、风控、节点访问（节点访问 11-05 加，见 `module-access.md`；`DetailTab` / `isDetailTab` 在 `UserDetail.tsx`）。「操作记录」（`TimelineTab.tsx`、纯函数 `timeline.ts`、假后端 `dev/mock/admin/users-timeline.ts`）读 `GET v1/users/:id/timeline`（audit 模块，与审计列表同形）：本人做的加管理员对该账号做的，6 个类别筛选，订阅拉取不在内；行展开复用审计页的 `AuditDetailView`；mock 测试里的类别清单要与后端 `audit/service/timeline.go` 一致。
 - 页签只有三个：用户列表、用户组、批量运营（10-16 设计稿）。注册设置与设备策略是本目录导出的组件，由别的模块接：`SignupGrowth`（营销）、`SignupSecurity`（安全）、`DevicePolicy`（安全），组件头注释写着用途与 props；用户模块的 `index.tsx` 不再接它们。会员折扣、流量重置统计页与重置历史、用户级「加时长」「加流量包」已删（10-16）。
 - 保留规则 2 贯穿整个模块：后台默认看不到订阅地址，唯一的例外是「复制订阅地址」（2026-10-29，`POST v1/subscriptions/{id}/reveal`，见 module-subscription）。列表、详情、画像都不含令牌，也不显示地址；「订阅与设备」页签顶部 Callout 说明默认仅本人可见、管理员可在那一份的「操作」里复制。例外的写法：`RevealDialog`（`dialogs.tsx`）要填原因（≥ 5 字）并 reauth，响应 `revealedSchema`（`api.ts`，`{user_email, url}`，`.strict()`）取回后直接写进剪贴板、toast 提示「这次查看已写入审计」，地址不进 React state、不进缓存、不显示；只有浏览器拒绝写剪贴板时才把地址放进一个只读输入框让管理员手动复制，关掉对话框就清空（截图验证过这条回退）。换发订阅链接的响应 schema 用 `.strict()` 守住「不回令牌」（`model.test.ts` 断言带令牌即判不符），成功后提示让用户到用户端重新复制。换发会连节点密码一起换（2026-10-07），对话框写明旧链接和已导入的节点立即失效、用户所有设备要重新更新订阅；后台换发不限频。换发从订阅表那一行的「操作」菜单进（`RotateDialog` 的 `subscriptionId`），候选口径仍是 `rotatableSubscriptions`。
 - 明文注册 IP 只从风控画像接口取。

@@ -58,6 +58,9 @@ func TestPGInviteCodes(t *testing.T) {
 	if _, err = e.svc.CreateInviteCode(uctx, u.ID); codeOf(err) != errs.Conflict {
 		t.Fatalf("third active over max: %v", err)
 	}
+	if n := e.auditCount(ctx, ActionInviteCodeCreated, u.ID); n != 1 {
+		t.Fatalf("生成邀请码应记 1 条审计（超上限被拒的不记），实际 %d", n)
+	}
 
 	list, err := e.svc.MyInviteCodes(uctx, u.ID)
 	if err != nil {

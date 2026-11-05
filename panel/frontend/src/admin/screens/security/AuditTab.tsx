@@ -120,7 +120,7 @@ const columns: TableColumn<AuditEvent>[] = [
 ]
 
 /** 展开一行后的细节：完整时间、代号、来源与认证（手机上这些列是收起的），再列改前 → 改后与其余字段 */
-function AuditDetailView({ e }: { e: AuditEvent }) {
+export function AuditDetailView({ e }: { e: AuditEvent }) {
   const { changes, facts } = auditDetail(e.data)
   const auth = authLabel(e.auth_context)
   const meta = [formatDateTime(e.occurred_at), e.action, e.source_ip && `来源 IP ${e.source_ip}`, `认证：${auth.label}`, e.resource_id && `对象 ID ${e.resource_id}`].filter(Boolean)

@@ -3,6 +3,7 @@ import type { MockContext, MockModule } from '../types.ts'
 import { editRoutes } from './users-edit.ts'
 import { ledgerRoutes, recordAdjust, type LedgerDeps } from './users-ledger.ts'
 import { nodeAccessRoutes } from './users-node-access.ts'
+import { userTimelineRoutes } from './users-timeline.ts'
 import { opsRoutes } from './users-ops.ts'
 import { subEditRoutes } from './users-sub-edit.ts'
 
@@ -622,6 +623,8 @@ const users_: MockModule = {
     ...ledgerRoutes(ledgerDeps),
     // 节点访问日汇总（只读，users-node-access.ts）
     ...nodeAccessRoutes({ users }),
+    // 操作时间线（只读，users-timeline.ts）
+    ...userTimelineRoutes({ users }),
   },
 }
 

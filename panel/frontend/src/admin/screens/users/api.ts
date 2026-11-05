@@ -3,10 +3,12 @@ import { useCallback } from 'react'
 import { z } from 'zod'
 import { useApi } from '../../../shell/runtime'
 import { planOptionsKey } from '../plans/api'
+import { auditResponse } from '../security/schemas'
 import { exactEmail } from './model'
 import { signupSettingsSchema } from './signupSettings'
 import { bulkBanSchema, generationJobSchema, generationJobsSchema } from './opsSchemas'
 import { balanceEntriesSchema, nodeAccessSchema, profileSchema, quotaSchema, userDetailSchema, usersSchema } from './schemas'
+import { TIMELINE_PAGE } from './timeline'
 export { bulkBanSchema }
 
 // 订单的封闭枚举与列表行归订单与收款模块（后台-05），用户详情「最近订单」同形
@@ -291,6 +293,20 @@ export function useSignupSettings() {
   return useQuery({
     queryKey: [...UK, 'signup-settings'],
     queryFn: ({ signal }) => api.get('v1/settings/signup', signupSettingsSchema, { signal }),
+  })
+}
+
+/** 账号的操作时间线（只读，新的在前）：本人做的加别人对这个账号做的；与审计列表同形 */
+export function useUserTimeline(id: string, category: string, offset: number) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...UK, 'timeline', id, category, offset],
+    queryFn: ({ signal }) =>
+      api.get(`v1/users/${encodeURIComponent(id)}/timeline`, auditResponse, {
+        signal,
+        query: { ...(category ? { category } : {}), limit: TIMELINE_PAGE, offset },
+      }),
+    placeholderData: keepPreviousData,
   })
 }
 

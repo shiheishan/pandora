@@ -11,22 +11,24 @@ import { GrantTrafficDialog } from './GrantTrafficDialog'
 import { ProfileTab } from './ProfileTab'
 import { NodeAccessTab } from './NodeAccessTab'
 import { RiskTab } from './RiskTab'
+import { TimelineTab } from './TimelineTab'
 import { OrdersTab, SubscriptionsTab } from './tabs'
 import { initial, shortId, USER_STATUS_VIEW, userLabel } from './model'
 import { UserSide } from './UserSide'
 import { userBanner } from './userBanner'
 import { UserDialogs, userMenuEntries, type UserDialogKey } from './UserMore'
 
-export type DetailTab = 'profile' | 'sub' | 'orders' | 'risk' | 'access'
+export type DetailTab = 'profile' | 'sub' | 'orders' | 'timeline' | 'risk' | 'access'
 
 export function isDetailTab(v: string | undefined): v is DetailTab {
-  return v === 'profile' || v === 'sub' || v === 'orders' || v === 'risk' || v === 'access'
+  return v === 'profile' || v === 'sub' || v === 'orders' || v === 'timeline' || v === 'risk' || v === 'access'
 }
 
 const DETAIL_TABS: ReadonlyArray<{ value: DetailTab; label: string }> = [
   { value: 'profile', label: '资料' },
   { value: 'sub', label: '订阅与设备' },
   { value: 'orders', label: '订单与余额' },
+  { value: 'timeline', label: '操作记录' },
   { value: 'risk', label: '风控' },
   { value: 'access', label: '节点访问' },
 ]
@@ -121,6 +123,7 @@ function Body({ d, tab, onTab, backHref, now }: { d: UserDetailData; tab: Detail
         {tab === 'profile' && <ProfileTab d={d} now={now} onViewOrders={() => onTab('orders')} />}
         {tab === 'sub' && <SubscriptionsTab d={d} now={now} />}
         {tab === 'orders' && <OrdersTab d={d} now={now} balanceOpen={balanceOpen} onBalanceOpen={setBalanceOpen} />}
+        {tab === 'timeline' && <TimelineTab d={d} />}
         {tab === 'risk' && <RiskTab d={d} now={now} />}
         {tab === 'access' && <NodeAccessTab d={d} now={now} />}
       </DetailPage>
