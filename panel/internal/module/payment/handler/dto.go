@@ -285,3 +285,8 @@ type paymentSettingsResponse struct {
 type paymentSettingsRequest struct {
 	NotifyBaseURL string `json:"notify_base_url"`
 }
+
+// reorderProvidersRequest 是渠道排序请求体：全部渠道代码，按想要的显示顺序。
+type reorderProvidersRequest struct {
+	Codes []string `json:"codes" binding:"required,min=1,max=64"`
+}

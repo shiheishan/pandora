@@ -613,7 +613,7 @@ export const billing: MockModule = {
 
     // ---- 支付渠道 -------------------------------------------------------------
     'GET /v1/payment-providers': (ctx) => {
-      ctx.send(200, { providers: [...providers].sort((a, b) => a.code.localeCompare(b.code)).map(providerView) })
+      ctx.send(200, { providers: providers.map(providerView) })
     },
 
     'GET /v1/payment-settings': (ctx) => {
@@ -655,6 +655,16 @@ export const billing: MockModule = {
       purchaseLimits.max_unpaid_orders = u as number
       purchaseLimits.max_subscriptions = s as number
       ctx.send(200, { ...purchaseLimits })
+    },
+
+    // 排序：reauth；全部渠道代码按新顺序
+    'POST /v1/payment-providers/order': async (ctx) => {
+      if (!ctx.requireReauth()) return
+      const body = await ctx.body()
+      const codes = Array.isArray(body?.codes) ? (body.codes as string[]) : []
+      if (codes.length !== providers.length || !codes.every((c) => providers.some((p) => p.code === c))) return ctx.fail(422, 'validation_failed', '渠道列表已变化，请刷新后再排序')
+      providers.sort((a, b) => codes.indexOf(a.code) - codes.indexOf(b.code))
+      ctx.send(200, { ok: true })
     },
 
     // 启停：reauth，没有幂等；两个布尔漏传按 false

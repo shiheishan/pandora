@@ -498,6 +498,16 @@ export function providerMode(p: Pick<Provider, 'enabled' | 'accepting_new'>): Pr
   return p.accepting_new ? 'on' : 'paused'
 }
 
+/** 把某个渠道在列表里挪一位，返回新的代码顺序；已在头 / 尾或找不到返回 null */
+export function moveCode(rows: readonly { code: string }[], code: string, dir: -1 | 1): string[] | null {
+  const codes = rows.map((r) => r.code)
+  const i = codes.indexOf(code)
+  const j = i + dir
+  if (i < 0 || j < 0 || j >= codes.length) return null
+  ;[codes[i], codes[j]] = [codes[j]!, codes[i]!]
+  return codes
+}
+
 /** 开 = 收新单，关 = 停止新单但回调照常（设计的「停用」）；完全停用连回调也不处理 */
 export function toggleBody(target: ProviderMode): { enabled: boolean; accepting_new: boolean } {
   if (target === 'on') return { enabled: true, accepting_new: true }

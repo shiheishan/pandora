@@ -1153,3 +1153,9 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
   **不做**：赠送与指定受赠账号、兑换码、自动退款与按天折算、套餐捆绑节点、商品组合包、优惠券（先不支持，二期不碰折扣口径；要的话再单独定）。**要买家同时有生效订阅**（一期已定），没订阅时购买页提示先买套餐。
   **验收**：买家付款后该节点出现在他的订阅里且只放行他；到期自动消失；续费顺延；订单列表标「节点购买」；下架商品不能新购但已购的不受影响；没订阅不能买；重复支付/回调不重复授权；全程有审计。**未定的细节**：优惠券是否要支持；余额是否可付（默认沿用现有订单流程，可付）。
 - **刘大拿 NY 面板换域名完成（11-05）**：凭据从用户指的谷歌文档取（文档地址在奥地利 `/root/airport-ops/secure/payment-channel-credentials-google.json`，文本导出可直接拉，刘大拿条目在“监控与工具面板”一节，格式“用户 x / 密码”）。该面板共 92 条规则，旧域名只有 3990（🇭🇰香港HKT3家宽，61019）一条，已改成新域名，复核旧域名 0 条、状态 Normal；规则 2617 现已不在列表里。改前快照 `/root/hktvv2-switch-20261105/liudana-rules-before.json`；临时凭据文件已删。至此转发面板（七七转发、刘大拿）与 ANY 都已处理完。
+- **hkt2-vv 换域名收尾核查（11-05）**：①hy2 指纹：qiqiyun 证书固定插件里只有 `新域名:46003` 一行，46003 端口现在没有任何服务在听，是旧条目；该机现在的 hysteria 在 443/udp（xboard-node）和 24444/udp（Pandora，自签证书 CN 仍是旧域名，用指纹/不校验的客户端不受影响），没发现需要更新的指纹。该机其实没有被抹盘（/etc 里还有 80 多个 xboard-node 目录，只是 1 小时前重启过），所以 pdnd、探针都在。②监控报 `changed_ip_not_healthy` 的原因：监控的大陆探针要先核验阿里/腾讯云目标 IP 的归属，核验用 stat.ripe.net，从奥地利现在读超时（16 个目标只核验成 2 个，每厂商至少要 2 个才出结论），所以探针一律 unknown，监控按设计不动 IP 变化的节点；不是换域名造成的，hkt1-vv 在 RIPE 可达时是 healthy。**影响**：RIPE 不通期间 hkt2-vv 的 IP 若再被服务商轮换，DNS 不会自动跟上（当前 DNS 与服务商 IP 一致，已核对）。**未处理**：是否给核验加备用源，待用户定。
+
+### 2026-11-05 DDNS 墙检测加公开备用数据源（运维，不在仓库代码里）
+- 起因：奥地利机访问 stat.ripe.net 超时，监控的"目标 IP 归属核验"全判 unknown，hkt2-vv 一直 `changed_ip_not_healthy`。
+- 改动（监控机 `libexec/komari_cn_targets.py`，见资产库）：RIPEstat 不可用时回落 Team Cymru（DNS TXT `origin.asn.cymru.com`，经两家 DoH 必须一致）核验"国家=CN 且单一 ASN 属阿里/腾讯"，仍宁缺毋滥；目标机 ping 改 16 线程并发（原串行最坏 >200 秒，超过 80 秒轮询上限）。单测 9 通过；核验目标已恢复 verified 13 域。
+- 未验证：hkt2-vv 探针此刻离线（Komari 返回 No clients connected，IP 已变且 ping 不通），端到端探测待机器回来后复测。回滚：`/root/hktvv2-switch-20261105/komari_cn_targets.py.pre-par` 及 `.orig`。

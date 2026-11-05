@@ -3,6 +3,7 @@ import { ApiError } from '../../../core/api'
 import { classifyFailure } from '../../actions'
 import type { PlanRow, PriceRow } from '../plans/schemas'
 import {
+  moveCode,
   LATE_KIND_LABELS,
   isOrderKindFilter,
   nextOrderSort,
@@ -741,5 +742,18 @@ describe('订单详情的三块（基本信息、金额信息、时间信息）'
   it('时间信息按先后列：下单、支付、开通、最后更新；没发生的不列', () => {
     const keys = orderTimeFacts(base, new Date('2026-09-23T11:00:00Z')).map((f) => f.k)
     expect(keys).toEqual(['下单时间', '支付时间', '开通时间', '最后更新'])
+  })
+})
+
+describe('moveCode', () => {
+  const rows = [{ code: 'a' }, { code: 'b' }, { code: 'c' }]
+  it('swaps with the neighbour', () => {
+    expect(moveCode(rows, 'b', -1)).toEqual(['b', 'a', 'c'])
+    expect(moveCode(rows, 'b', 1)).toEqual(['a', 'c', 'b'])
+  })
+  it('refuses at the ends and for unknown codes', () => {
+    expect(moveCode(rows, 'a', -1)).toBeNull()
+    expect(moveCode(rows, 'c', 1)).toBeNull()
+    expect(moveCode(rows, 'x', 1)).toBeNull()
   })
 })
