@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CLIENT_FORMATS, extrasBody, extrasFormFrom, fetchLimitError, type SubscriptionExtras } from './subscription'
+import { CLIENT_FORMATS, extrasAutoBuild, extrasBody, extrasFormFrom, fetchLimitError, type SubscriptionExtras } from './subscription'
 
 const saved: SubscriptionExtras = {
   info_nodes: false,
@@ -64,5 +64,17 @@ describe('CLIENT_FORMATS', () => {
     expect(qx?.format).toBe('Quantumult X')
     const fallback = CLIENT_FORMATS[CLIENT_FORMATS.length - 1]
     expect(fallback?.clients).not.toContain('Quantumult X')
+  })
+})
+
+describe('extrasAutoBuild', () => {
+  const s: SubscriptionExtras = { info_nodes: false, protocol_prefix: false, fetch_limit_per_hour: 60 }
+  const f = extrasFormFrom(s)
+  it('没改动给 null，只带改了的键', () => {
+    expect(extrasAutoBuild(f, s)).toBeNull()
+    expect(extrasAutoBuild({ ...f, protocolPrefix: true }, s)).toEqual({ body: { protocol_prefix: true } })
+  })
+  it('拉取上限不合法时给错误、不发请求', () => {
+    expect(extrasAutoBuild({ ...f, fetchLimit: '0' }, s)).toEqual({ errors: { fetch_limit_per_hour: '每小时拉取上限要在 1 到 10000 之间' } })
   })
 })
