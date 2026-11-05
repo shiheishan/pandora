@@ -4,7 +4,7 @@ import { APP_UPDATE, guideApps, parseGuideDevice } from './app-update'
 import { appLink, CLIENTS, DEVICES, detectDevice, guessDeviceFromName, protocolLabel, rateLabel, shareMessage } from './clients'
 import { throttleNote } from './catalog'
 import { createPlacedOrder, recallPayable } from './intent'
-import { archivedPaidText, isPaymentLapsed, lapsedCancelLabel, payHereNote } from './PayFlow'
+import { archivedPaidText, isPaymentLapsed, lapsedCancelLabel } from './PayFlow'
 import { refusalOf } from './quote'
 import { ApiError } from '../../../core/api'
 import { orderQuerySchema, queryFailure, queryOutcome } from './order-query'
@@ -484,11 +484,6 @@ describe('在 App 里点一次更新（按 App 的帮助）', () => {
 })
 
 describe('付款与建单被拒', () => {
-  it('电脑上的次按钮写清是干什么的', () => {
-    expect(payHereNote({ method: 'alipay', label: '支付宝' })).toBe('没带手机？在这台电脑上用支付宝网页付')
-    expect(payHereNote({ method: 'wxpay', label: '微信支付' })).toBe('没带手机？在这台电脑上打开微信支付付款页，按页面提示付')
-  })
-
   it('发起支付超过付款期限按码认（409 order_lapsed），同样文案的普通 409 不算', () => {
     expect(isPaymentLapsed(new ApiError({ status: 409, code: 'order_lapsed', message: '随便什么话' }))).toBe(true)
     expect(isPaymentLapsed(new ApiError({ status: 409, code: 'conflict', message: '这张订单已超过付款期限，请取消后重新下单' }))).toBe(false)

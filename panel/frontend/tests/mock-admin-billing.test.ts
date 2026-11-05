@@ -433,14 +433,14 @@ describe('mock api · admin billing', () => {
 
   it('lists providers with card stats and toggles accepting_new (R66)', async () => {
     const list = providersSchema.parse(await json(await get(admin, 'payment-providers'))).providers
-    expect(list.map((p) => p.code)).toEqual(['btcpay', 'epay', 'epay_backup', 'offline'])
+    expect(list.map((p) => p.code)).toEqual(['epay', 'epay_backup', 'btcpay', 'offline'])
     const btcpay = list.find((p) => p.code === 'btcpay')!
     expect(btcpay).toMatchObject({ has_webhook_secret: true, fee_percent: '1.00' })
     expect(btcpay.notify_url.endsWith('/v1/webhooks/payments/btcpay')).toBe(true)
     expect(list.find((p) => p.code === 'epay')!.today).toBeGreaterThan(0)
     expect(typeof list.find((p) => p.code === 'epay')!.today).toBe('number')
     // 最低付款额（分）：易支付默认 ¥1.00，线下渠道没有这个概念回 0
-    expect(list.map((p) => [p.code, p.min_amount])).toEqual([['btcpay', 100], ['epay', 100], ['epay_backup', 100], ['offline', 0]])
+    expect(list.map((p) => [p.code, p.min_amount])).toEqual([['epay', 100], ['epay_backup', 100], ['btcpay', 100], ['offline', 0]])
     expect((await post(admin, 'payment-providers/nope/toggle', { enabled: true, accepting_new: true })).status).toBe(404)
     expect((await post(admin, 'payment-providers/epay/toggle', { enabled: true })).status).toBe(200)
     const epay = providersSchema.parse(await json(await get(admin, 'payment-providers'))).providers.find((p) => p.code === 'epay')!

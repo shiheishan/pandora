@@ -9,13 +9,11 @@ import { useApi } from '../../../shell/runtime'
 import { Skeleton, useToast } from '../../../ui'
 import { Btn, cx, Icon, Num, Sheet } from '../../kit'
 import { methodGroups, methodKey, usePaymentMethods, belowMethodMinimum, usableMethods, type MethodGroup, type PaymentMethod } from './catalog'
-import { detectDevice } from './clients'
 import { feeLine, minLine, surchargeNote } from './fee'
 import { queryFailure, queryOutcome, useQueryOrderPayment, type QueryOutcome } from './order-query'
 import css from './PayFlow.module.css'
 import { archivedRefundText, isPlanArchivedRefund, orderTitle, PAID_STATUSES, rebuyQuery, useCancelOrder, useOrder, type OrderDetail } from './orders'
 import { afterOrderCheck, payFailureAction, PAY_IN_PROGRESS_MAX_RETRIES } from './payRetry'
-import { QrCode } from './qr'
 import { formatDate } from './traffic'
 
 export type PayState =
@@ -373,9 +371,8 @@ export function SwitchToBalance({ order, onLeave }: { order: OrderDetail; onLeav
 
 // ---------------------------------------------------------------------------
 // 付款面板（原型 pay）：确认页的付款页与订单页、钱包的支付弹窗共用。
-//   手机：主按钮「打开支付宝付款」（顶层 GET 跳收银台），二维码收进「用另一台手机扫码」；
-//   电脑：直接给收银台地址的二维码，用手机扫；下面是次按钮「在这台电脑上付款」（没带手机时用）；放不进二维码（易支付地址带签名、回跳与商品名，常常很长）
-//         时退回「打开付款页」，收银台页面上自己有码。
+//   跳转收银台（照 Xboard：不在面板里画二维码，不自己拼付款码）：拿到收银台地址就自动整页跳过去（每张单只自动跳一次），
+//         没跳转就点主按钮「前往付款」；收银台页面上自己有码或会拉起 App，手机电脑都一样。
 //   付完回到这里会自动更新（每 3 秒查一次订单）；没更新再点「我已付款」主动查单。
 // pay 不幂等，但服务层对同渠道复用在途意图（reused=true），重进页面是安全的。
 // ---------------------------------------------------------------------------
@@ -410,6 +407,9 @@ interface PayPanelProps {
   afterCancel?: () => void
 }
 
+/** 已经自动跳过收银台的订单：从付款页点返回回到这里时不再弹第二次 */
+const jumpedOrders = new Set<string>()
+
 export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayable, onOtherMethod, onLater, afterCancel }: PayPanelProps) {
   const cancel = useCancelOrder()
   const api = useApi()
@@ -425,10 +425,6 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
   const query = useQueryOrderPayment()
   const paid = order.data !== undefined && PAID_STATUSES.has(order.data.status)
   const closed = order.data?.status === 'cancelled' || order.data?.status === 'expired'
-  const phone = (() => {
-    const d = detectDevice(navigator.userAgent, navigator.maxTouchPoints)
-    return d === 'ios' || d === 'android'
-  })()
   const pay = useMutation({
     mutationFn: () => api.post(`v1/orders/${encodeURIComponent(orderId)}/pay`, intentSchema, { body: { provider: method.provider, method: method.method, return_url: returnUrl } }),
     onError: (e) => {
@@ -474,6 +470,11 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
   }, [paid]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const redirect = pay.data?.http_method === 'GET' ? pay.data.redirect_url : null
+  useEffect(() => {
+    if (!redirect || jumpedOrders.has(orderId)) return
+    jumpedOrders.add(orderId)
+    window.location.assign(redirect)
+  }, [redirect, orderId])
   const unsupported = pay.data?.http_method === 'POST'
   const inProgressWaiting = pay.isError && isApiError(pay.error, 'payment_in_progress') && attempts < PAY_IN_PROGRESS_MAX_RETRIES
   // below_method_minimum：换一种付款方式才能付，不给重试，靠「换个付款方式」；final 为真时不显示「重试」按钮，错误区走 payErrorText 显示后端原话
@@ -509,7 +510,6 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
           ? payErrorText(pay.error)
           : null
   const after = <p className={css.hint}>{opened ? '正在等付款结果……' : ''}付完回到这里会自动更新；没更新再点下面的「我已付款」。</p>
-  const qr = redirect ? <QrCode value={redirect} label={`用${method.label}扫码付款`} className={css.qr} /> : null
 
   function check() {
     setOutcome(null)
@@ -551,35 +551,12 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
         </>
       ) : !redirect ? (
         <div className={css.hint}>正在准备付款…</div>
-      ) : phone ? (
-        <>
-          <Btn href={redirect} tone="hot" full onClick={() => setOpened(true)} id="btn-open-pay">
-            打开{method.label}付款
-          </Btn>
-          {after}
-          <details className={css.others}>
-            <summary>用另一台手机扫码</summary>
-            {qr ?? <p className={css.hint}>这个付款地址太长，放不进二维码，请直接点上面的按钮。</p>}
-          </details>
-        </>
-      ) : qr ? (
-        <>
-          {qr}
-          <p>
-            <b>用手机{method.label}扫码付款</b>
-          </p>
-          {after}
-          <a className={css.openHere} href={redirect} onClick={() => setOpened(true)} id="btn-open-pay-here">
-            在这台电脑上付款
-            <small>{payHereNote(method)}</small>
-          </a>
-        </>
       ) : (
         <>
           <Btn href={redirect} tone="hot" full onClick={() => setOpened(true)} id="btn-open-pay">
-            打开{method.label}付款页
+            前往{method.label}付款
           </Btn>
-          <p className={css.hint}>付款页上有二维码，用手机{method.label}扫一下。</p>
+          <p className={css.hint}>{opened ? '付款页已打开，' : '正在为你跳转到付款页，没跳转就点上面的按钮；'}付完会回到这里。</p>
           {after}
         </>
       )}
@@ -611,11 +588,6 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
       <p className={css.hint}>30 分钟内没付，订单自动取消，不会扣钱。</p>
     </div>
   )
-}
-
-/** 电脑上的次按钮写清它是干什么的：没带手机时直接在这台电脑上付（二维码仍是主路径） */
-export function payHereNote(method: Pick<PaymentMethod, 'method' | 'label'>): string {
-  return method.method === 'alipay' ? '没带手机？在这台电脑上用支付宝网页付' : `没带手机？在这台电脑上打开${method.label}付款页，按页面提示付`
 }
 
 function payErrorText(error: unknown): string {
