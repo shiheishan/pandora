@@ -27,18 +27,17 @@ type NodeListFilter struct {
 
 // NodeListRow 是后台节点列表的一行读模型：节点本身加所在服务器、权限组的展示字段。
 type NodeListRow struct {
-	ID                    uuid.UUID       `gorm:"column:id"`
-	NodeNo                int64           `gorm:"column:node_no"`
-	RowVersion            int64           `gorm:"column:row_version"`
-	Name                  string          `gorm:"column:name"`
-	ServingStatus         string          `gorm:"column:serving_status"`
-	ServerID              *uuid.UUID      `gorm:"column:server_id"`
-	ServerName            *string         `gorm:"column:server_name"`
-	ServerStatus          *string         `gorm:"column:server_status"`
-	ServerLastHeartbeatAt *time.Time      `gorm:"column:server_last_heartbeat_at"`
-	PoolID                *uuid.UUID      `gorm:"column:pool_id"`
-	PoolName              *string         `gorm:"column:pool_name"`
-	PoolStatus            *string         `gorm:"column:pool_status"`
+	ID                    uuid.UUID  `gorm:"column:id"`
+	NodeNo                int64      `gorm:"column:node_no"`
+	RowVersion            int64      `gorm:"column:row_version"`
+	Name                  string     `gorm:"column:name"`
+	ServingStatus         string     `gorm:"column:serving_status"`
+	ServerID              *uuid.UUID `gorm:"column:server_id"`
+	ServerName            *string    `gorm:"column:server_name"`
+	ServerStatus          *string    `gorm:"column:server_status"`
+	ServerLastHeartbeatAt *time.Time `gorm:"column:server_last_heartbeat_at"`
+	// Pools 是节点所属权限组的 JSON 数组文本（[{"id","name","status"}]，按名称排序），空数组是没划进任何组
+	Pools                 string          `gorm:"column:pools"`
 	AgentVersion          *string         `gorm:"column:agent_version"`
 	Hostname              *string         `gorm:"column:hostname"`
 	PublicIPv4            *string         `gorm:"column:public_ipv4"`
@@ -142,7 +141,8 @@ func (r *Repo) ListNodePage(ctx context.Context, f NodeListFilter) ([]NodeListRo
    LIMIT ? OFFSET ?)
 SELECT n.id, n.node_no, n.row_version, n.name, n.serving_status, n.server_id,
        s.name AS server_name, s.status AS server_status, s.last_heartbeat_at AS server_last_heartbeat_at,
-       n.pool_id, p.name AS pool_name, p.status AS pool_status,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'status', p.status) ORDER BY p.name, p.id), '[]'::jsonb)
+          FROM node_pool_members m JOIN node_pools p ON p.id = m.pool_id WHERE m.node_id = n.id)::text AS pools,
        s.agent_version, s.hostname, host(s.public_ipv4) AS public_ipv4, s.cpu_cores, s.memory_mb, s.disk_gb,
        n.node_type, n.server_host, n.server_port, n.display_name, n.country_code, n.sort_order, n.created_at,
        n.runtime_status, n.runtime_reason, n.runtime_state_at, ro.name AS runtime_reason_node,
@@ -158,7 +158,6 @@ SELECT n.id, n.node_no, n.row_version, n.name, n.serving_status, n.server_id,
        pg.total
   FROM page pg JOIN nodes n ON n.id = pg.id
   LEFT JOIN servers s ON s.id = n.server_id
-  LEFT JOIN node_pools p ON p.id = n.pool_id
   LEFT JOIN nodes ro ON ro.id = n.runtime_reason_node_id
  ORDER BY pg.sort_order, pg.node_no, pg.id`
 	pageArgs := append(append([]any{}, args...), f.Limit, f.Offset)

@@ -232,28 +232,30 @@ func (s *Service) ActivateNode(ctx context.Context, id uuid.UUID, rowVersion int
 	if err != nil {
 		return AdminNode{}, err
 	}
-	out.Warnings = s.activationWarnings(ctx, out.PoolID)
+	out.Warnings = s.activationWarnings(ctx, out.PoolIDs)
 	return out, nil
 }
 
-// activationWarnings 是上线成功后「不服务任何人」的提示：没划池，或所在池没被在用套餐绑定（与列表下发说明同一口径）。
+// activationWarnings 是上线成功后「不服务任何人」的提示：没划池，或所在的池都没被在用套餐绑定（与列表下发说明同一口径）。
 // 上线已经提交，读池套餐失败只记警告、不提示，不把成功的上线报成失败；没装配 catalog 时不查池套餐。
-func (s *Service) activationWarnings(ctx context.Context, poolID *uuid.UUID) []string {
-	if poolID == nil {
+func (s *Service) activationWarnings(ctx context.Context, poolIDs []uuid.UUID) []string {
+	if len(poolIDs) == 0 {
 		return []string{nodeNoPoolWarning}
 	}
 	if s.catalog == nil || s.inUse == nil {
 		return nil
 	}
-	plans, err := s.poolLivePlans(ctx, []uuid.UUID{*poolID})
+	plans, err := s.poolLivePlans(ctx, poolIDs)
 	if err != nil {
 		plog.From(ctx).Warn("上线后读权限组套餐失败，不出提示", zap.Error(err))
 		return nil
 	}
-	if len(plans[*poolID]) == 0 {
-		return []string{nodePoolUnboundWarning}
+	for _, id := range poolIDs {
+		if len(plans[id]) > 0 {
+			return nil
+		}
 	}
-	return nil
+	return []string{nodePoolUnboundWarning}
 }
 
 // RetireNode 退役一个节点（不可逆）：同机端口随之释放。

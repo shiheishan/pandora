@@ -42,6 +42,7 @@ import {
 } from './logic'
 import { serverPublicIp, wizardServerHint } from './infra'
 import css from './form.module.css'
+import { PoolPicker } from './PoolPicker'
 import { endsIntent, useFailure, useIntentKey, useInvalidateNodes, useNodes, usePools, useProtocolSchemas, useServers } from './queries'
 import { adminNodeSchema, realityKeypairResponse, type AdminNode, type NodeDetail, type ProtocolSchema } from './schemas'
 
@@ -460,11 +461,11 @@ export function NodeCreateWizard({
 
   const selectedServer = basic.serverId ? (servers.data ?? []).find((sv) => sv.id === basic.serverId) : undefined
   const serverHint = !basic.serverId ? UNBOUND_HINT : wizardServerHint(selectedServer)
-  const selectedPool = basic.poolId ? (pools.data ?? []).find((p) => p.id === basic.poolId) : undefined
+  const selectedPools = (pools.data ?? []).filter((p) => basic.poolIds.includes(p.id))
   const poolHint =
-    selectedPool && selectedPool.plan_names.length === 0
-      ? '这个权限组还没绑套餐：节点上线后暂不服务用户，到「套餐」详情的「线路」页签里打开它'
-      : '节点只服务所在权限组绑定的套餐'
+    selectedPools.length > 0 && selectedPools.every((p) => p.plan_names.length === 0)
+      ? '所选权限组都还没绑套餐：节点上线后暂不服务用户，到「套餐」详情的权限组里打开它'
+      : '节点可同时属于多个权限组，只服务绑定了其中任一组的套餐'
 
   return (
     <Modal
@@ -639,18 +640,17 @@ export function NodeCreateWizard({
                 />
               </div>
               <div className={css.span2}>
-                <Select
-                  label="权限组"
+                <PoolPicker
                   hint={poolHint}
-                  placeholder={pools.data && pools.data.length === 0 ? '还没有权限组，先到「权限组」新建' : '选择权限组'}
-                  value={basic.poolId}
-                  error={errors.pool_id}
+                  value={basic.poolIds}
+                  error={errors.pool_ids}
                   disabled={disabled}
-                  onChange={(e) => setBasicKey('poolId', e.target.value)}
-                  options={(pools.data ?? []).map((p) => ({
-                    value: p.id,
-                    label: p.plan_names.length === 0 ? `${p.name} · 没绑套餐，暂不服务用户` : p.name,
-                    disabled: p.status === 'disabled',
+                  onChange={(ids) => setBasicKey('poolIds', ids)}
+                  pools={(pools.data ?? []).map((p) => ({
+                    id: p.id,
+                    name: p.name,
+                    status: p.status,
+                    note: p.plan_names.length === 0 ? '没绑套餐，暂不服务用户' : undefined,
                   }))}
                 />
               </div>

@@ -55,10 +55,11 @@ export function planCardView(plan: Plan, held: readonly Subscription[], naming: 
       ? '续费'
       : owner.plan_kind === 'one_time' && owner.stackable
         ? '再买一份'
-        : '买这个'
-    : '买这个'
+        : '购买'
+    : '购买'
 
-  const cta = label === '续费' ? `续费${plan.name}` : label === '买这个' ? `买${plan.name}` : label
+  // 按钮字写动作，不带套餐名（名字已在卡片标题上，长名字会撑破按钮）
+  const cta = label
 
   const hrefOut = held.length === 0 ? href('/checkout', { new: plan.id }) : href('/checkout', { plan: plan.id })
 

@@ -168,6 +168,8 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 
 // RegisterAdmin 注册后台路由。加时长、加流量每执行一次多一份，要近期重认证与独立的幂等作用域。
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
+	// 管理员自己的订阅链接（后台账号菜单「我的订阅」）：与门户同一个 handler，按登录主体取本人名下的订阅，不是「复制别人的」，不写查看审计
+	v1.GET("/me/subscription-links", k.RequireAuth, h.mySubscriptionLinks)
 	v1.POST("/subscriptions/:id/extend", k.RequireAuth, k.RecentReauth, k.Idempotency(ExtendIdempotencyScope), h.adminExtend)
 	// 加本期流量：路径沿用前端在用的 /traffic-pack
 	v1.POST("/subscriptions/:id/traffic-pack", k.RequireAuth, k.RecentReauth, k.Idempotency(TrafficGrantIdempotencyScope), h.adminGrantTraffic)

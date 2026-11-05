@@ -159,7 +159,7 @@ func TestActivateNodeWithPoolNoWarning(t *testing.T) {
 	e.enroll(t, ctx, srv.ID)
 	pool := e.pool(t, ctx, "active")
 	n := e.ssNode(t, ctx, srv.ID, "n", 21006)
-	n, err := e.svc.PatchNode(ctx, n.ID, NodePatch{RowVersion: n.RowVersion, PoolID: OptionalUUID{Set: true, Value: &pool}})
+	n, err := e.svc.PatchNode(ctx, n.ID, NodePatch{RowVersion: n.RowVersion, PoolIDs: &[]uuid.UUID{pool}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +302,7 @@ func TestActivateNodePoolUnboundWarningPG(t *testing.T) {
 	activate := func(name string, port int, pool uuid.UUID) AdminNode {
 		t.Helper()
 		n := e.ssNode(t, ctx, srv.ID, name, port)
-		n, err := e.svc.PatchNode(ctx, n.ID, NodePatch{RowVersion: n.RowVersion, PoolID: OptionalUUID{Set: true, Value: &pool}})
+		n, err := e.svc.PatchNode(ctx, n.ID, NodePatch{RowVersion: n.RowVersion, PoolIDs: &[]uuid.UUID{pool}})
 		if err != nil {
 			t.Fatal(err)
 		}

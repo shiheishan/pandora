@@ -32,10 +32,11 @@ export interface SidebarProps {
   onOpenPalette: () => void
   onChangePassword: () => void
   onBindTelegram: () => void
+  onMySubscription: () => void
 }
 
 export function Sidebar(p: SidebarProps) {
-  const { current, open, offscreen, onOpenPalette, onChangePassword, onBindTelegram } = p
+  const { current, open, offscreen, onOpenPalette, onChangePassword, onBindTelegram, onMySubscription } = p
   const siteName = useAdminSiteName()
   const theme = useTheme()
   const scalePref = useScalePref()
@@ -132,6 +133,12 @@ export function Sidebar(p: SidebarProps) {
             </div>
           }
           entries={[
+            {
+              key: 'my-subscription',
+              label: '我的订阅',
+              icon: icon(PORTAL_ICON),
+              onSelect: onMySubscription,
+            },
             {
               key: 'password',
               label: '修改密码',

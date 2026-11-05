@@ -4,7 +4,7 @@ import { KvList, KvRow, SectionTitle } from '../../kit'
 import { formatBytes } from '../../../core/format'
 import { Button, Modal, QueryView } from '../../../ui'
 import css from './detail.module.css'
-import { ruleSummary } from './logic'
+import { poolNamesText, ruleSummary } from './logic'
 import { NodeAccess } from './NodeAccess'
 import { NodeRouting } from './NodeRouting'
 import { NodeTraffic } from './NodeTraffic'
@@ -103,7 +103,7 @@ export function NodeSettings({ node, baseRate }: { node: NodeRow; baseRate: numb
         </SectionTitle>
         <KvList boxed>
           <KvRow label="权限组">
-            {node.pool_name ?? (
+            {poolNamesText(node.pools) ?? (
               <>
                 <span className={css.faint}>未划入权限组</span>
                 <span className={css.faint}> · 不服务任何用户</span>

@@ -262,18 +262,21 @@ func seedPoolNode(t *testing.T, ctx context.Context, e *poolEnv, poolID uuid.UUI
 	var err error
 	switch serving {
 	case "active", "disabled":
-		err = e.row(ctx, `INSERT INTO nodes (name, pool_id, server_id, serving_status, node_type, server_host,
+		err = e.row(ctx, `INSERT INTO nodes (name, server_id, serving_status, node_type, server_host,
 			server_port, listen_l4, protocol_schema_version)
-			VALUES (?, ?, ?, ?, 'vless', 'node.example.test', ?, 'tcp', 1) RETURNING id`,
-			poolRandName(t, "n"), poolID, serverID, serving, port).Scan(&id)
+			VALUES (?, ?, ?, 'vless', 'node.example.test', ?, 'tcp', 1) RETURNING id`,
+			poolRandName(t, "n"), serverID, serving, port).Scan(&id)
 	case "retired":
-		err = e.row(ctx, `INSERT INTO nodes (name, pool_id, server_id, serving_status, retired_at)
-			VALUES (?, ?, ?, 'retired', now()) RETURNING id`, poolRandName(t, "n"), poolID, serverID).Scan(&id)
+		err = e.row(ctx, `INSERT INTO nodes (name, server_id, serving_status, retired_at)
+			VALUES (?, ?, 'retired', now()) RETURNING id`, poolRandName(t, "n"), serverID).Scan(&id)
 	default:
-		err = e.row(ctx, `INSERT INTO nodes (name, pool_id, server_id) VALUES (?, ?, ?) RETURNING id`,
-			poolRandName(t, "n"), poolID, serverID).Scan(&id)
+		err = e.row(ctx, `INSERT INTO nodes (name, server_id) VALUES (?, ?) RETURNING id`,
+			poolRandName(t, "n"), serverID).Scan(&id)
 	}
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.exec(ctx, `INSERT INTO node_pool_members (node_id, pool_id) VALUES (?, ?)`, id, poolID); err != nil {
 		t.Fatal(err)
 	}
 	e.nodes = append(e.nodes, id)

@@ -250,7 +250,7 @@ func filterNodes(nodes []Node, types, keywords []string) []Node {
 		if len(types) > 0 && !containsStr(types, n.Type) {
 			continue
 		}
-		if len(keywords) > 0 && !nameMatches(n.Name, keywords) {
+		if len(keywords) > 0 && !nodeMatches(n, keywords) {
 			continue
 		}
 		out = append(out, n)
@@ -258,11 +258,17 @@ func filterNodes(nodes []Node, types, keywords []string) []Node {
 	return out
 }
 
-func nameMatches(name string, keywords []string) bool {
-	l := strings.ToLower(name)
+// nodeMatches 与 Xboard 的 filter 同口径：关键字是节点名的子串（不分大小写），或等于节点的某个标签（整串相等；关键字已转小写，标签也按小写比）。
+func nodeMatches(n Node, keywords []string) bool {
+	l := strings.ToLower(n.Name)
 	for _, k := range keywords {
 		if strings.Contains(l, k) {
 			return true
+		}
+		for _, t := range n.Tags {
+			if strings.ToLower(t) == k {
+				return true
+			}
 		}
 	}
 	return false

@@ -337,10 +337,10 @@ func TestRevokeSkipsExpiredTokenPG(t *testing.T) {
 func TestQueryNodesHookFieldsPG(t *testing.T) {
 	e, cat, ctx := newInvListEnv(t)
 	srv, n := invPooledActive(t, e, ctx, "hook-srv", "hook", 23011)
-	if n.PoolID == nil {
+	if len(n.PoolIDs) == 0 {
 		t.Fatal("夹具节点应划了池")
 	}
-	pool := *n.PoolID
+	pool := n.PoolIDs[0]
 	cat.plans[pool] = []string{"甲", "乙"}
 
 	if err := e.svc.repo.InsertMetric(ctx, repo.MetricRow{

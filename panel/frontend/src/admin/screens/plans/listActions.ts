@@ -55,14 +55,10 @@ export function lineLabel(
   // 绑着全部（未停用的）权限组：写「全部权限组」，不把名字一个个列出来
   if (names.size > 0 && row.pool_ids.length === names.size && row.pool_ids.every((id) => names.has(id))) return { text: '全部权限组', warn: row.status !== 'archived' && row.node_count === 0 }
   const known = row.pool_ids.map((id) => names.get(id)).filter((n): n is string => n !== undefined)
-  // 池名可以是「低级 + 企业」这样的组合：套餐的实际可用范围是各池成员的并集，按成员去重后列出，不让人去猜「组合 1·2·4·6」是什么
-  const members = [...new Set(known.flatMap((n) => n.split(POOL_NAME_JOINER).map((m) => m.trim()).filter((m) => m !== '')))]
-  const text = members.length === 0 ? `${row.pool_ids.length} 个权限组` : members.length > LINE_SHOWN ? `${members.slice(0, LINE_SHOWN).join('、')} 等 ${members.length} 项` : members.join('、')
+  const text = known.length === 0 ? `${row.pool_ids.length} 个权限组` : known.length > LINE_SHOWN ? `${known.slice(0, LINE_SHOWN).join('、')} 等 ${known.length} 项` : known.join('、')
   return { text, warn: row.status !== 'archived' && row.node_count === 0 }
 }
 
-/** 权限组池名里分隔成员的符号（节点池按组合划分时，名字写成「低级 + 企业 + 高级」） */
-export const POOL_NAME_JOINER = ' + '
 const LINE_SHOWN = 4
 
 export type SwitchKey = 'new' | 'renewal'

@@ -127,3 +127,5 @@ paths:
 - 采样：每个（凭据，来源）每小时 1 行、全局每小时 ≤500 行（`revoked` 采样器，`revokedSampleWindow` / `revokedSamplesPerWindow`），旧链接被扫描器刷不满日志；窗口内丢的条数只记 Warn。
 - 读口不用改：按 `result = 'ok'` 的统计不含它，`result <> 'ok'` 的失败统计与按凭据的明细会带上它（后台访问明细把 `revoked` 显示为「旧链接仍被拉取」）；只看用户画像/拉取记录就能认出「这个人重置过链接，旧链接还在被谁拉」。不给用户本人看。
 - 回滚：Down 以 NOT VALID 加回旧 CHECK（已写入的 revoked 行改不掉），回滚代码前别回滚迁移。
+- 订阅 `filter` 参数与 Xboard 同口径（2026-11-05）：关键字（`|`、`,`、`｜` 分隔，≤20 字，小写化）命中节点名子串，或等于节点的某个标签（整串相等，按小写比；`render.Node.Tags` 由 node 的 `DeliveryNodeRow.Tags` 带出，只用于过滤，不写进任何订阅格式；`render/request.go` 的 `nodeMatches`）。标签仍只在后台编辑，订阅与门户不显示（用户 10-14 定的口径没变）。守卫：`render/request_test.go` 的 `TestFilterNodesMatchesNameOrTag`。
+- 管理员自己的订阅链接（2026-11-05，用户：「管理员直接在后台显示订阅链接」）：`RegisterAdmin` 多挂一条 `GET /v1/me/subscription-links`（与门户同一个 handler，按登录主体取本人名下的订阅，不写查看审计）；后台账号菜单「我的订阅」（`admin/MySubscriptionDialog.tsx`，不缓存）显示并复制；账号名下没有订阅时提示去「用户」里开通一份。管理员订阅拿全部在线节点（含只给管理员用的权限组 boos）。

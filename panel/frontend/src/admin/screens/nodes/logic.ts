@@ -122,7 +122,7 @@ export const NODE_LINE_FIELDS = [
   'node_type',
   'server_id',
   'server_name',
-  'pool_id',
+  'pools',
   'online_users',
   'online_ips',
   'cpu_percent',
@@ -606,7 +606,7 @@ export interface BasicForm {
   name: string
   displayName: string
   serverId: string
-  poolId: string
+  poolIds: string[]
   nodeType: string
   host: string
   port: string
@@ -614,20 +614,26 @@ export interface BasicForm {
   country: string
 }
 
-/** 权限组必填的说明：下拉的提示与校验文案同一句 */
-export const NO_POOL_HINT = '选择权限组：不在任何权限组里的节点不服务任何用户'
+/** 权限组必填的说明：选择框的提示与校验文案同一句 */
+export const NO_POOL_HINT = '至少选一个权限组：不在任何权限组里的节点不服务任何用户'
 
-export const emptyBasic = (): BasicForm => ({ name: '', displayName: '', serverId: '', poolId: '', nodeType: '', host: '', port: '443', rate: '1', country: '' })
+/** 节点所属权限组的名字，用「、」连起来；没有返回 null */
+export function poolNamesText(pools: readonly { name: string }[]): string | null {
+  return pools.length === 0 ? null : pools.map((p) => p.name).join('、')
+}
+
+
+export const emptyBasic = (): BasicForm => ({ name: '', displayName: '', serverId: '', poolIds: [], nodeType: '', host: '', port: '443', rate: '1', country: '' })
 
 /** 新建向导第 2 步：这些键的校验错误落在「连接信息」 */
-export const BASIC_STEP_KEYS = ['name', 'country_code', 'server_host', 'server_port', 'server_id', 'pool_id', 'capacity_nodes'] as const
+export const BASIC_STEP_KEYS = ['name', 'country_code', 'server_host', 'server_port', 'server_id', 'pool_ids', 'capacity_nodes'] as const
 
 export function basicFromRow(n: NodeDetail): BasicForm {
   return {
     name: n.name,
     displayName: n.display_name ?? '',
     serverId: n.server_id ?? '',
-    poolId: n.pool_id ?? '',
+    poolIds: n.pools.map((p) => p.id),
     nodeType: n.node_type ?? '',
     host: n.server_host ?? '',
     port: n.server_port ? String(n.server_port) : '',
@@ -642,7 +648,7 @@ export function validateBasic(b: BasicForm, creating: boolean, live = false): Re
   if (!b.name.trim()) e.name = '必填'
   else if ([...b.name.trim()].length > 120) e.name = '不超过 120 字'
   // 新建必须选权限组（R104）；编辑时权限组在详情『访问』里单独改，协议表单不再校验它
-  if (creating && !b.poolId) e.pool_id = NO_POOL_HINT
+  if (creating && b.poolIds.length === 0) e.pool_ids = NO_POOL_HINT
   if (creating && !b.nodeType) e.node_type = '选择协议'
   if (live && !b.host.trim()) e.server_host = '必填：在役节点要有对外地址'
   const portTrim = b.port.trim()
@@ -668,7 +674,7 @@ export function createBody(b: BasicForm, config: Record<string, unknown>): Recor
     traffic_rate: Number(b.rate),
     ...(b.serverId ? { server_id: b.serverId } : {}),
     ...(b.port.trim() ? { server_port: Number(b.port) } : {}),
-    ...(b.poolId ? { pool_id: b.poolId } : {}),
+    ...(b.poolIds.length > 0 ? { pool_ids: b.poolIds } : {}),
     ...(b.displayName.trim() ? { display_name: b.displayName.trim() } : {}),
     ...(b.country.trim() ? { country_code: b.country.trim().toUpperCase() } : {}),
   }
@@ -683,7 +689,7 @@ export function patchBody(row: NodeDetail, b: BasicForm, protocol: { changed: bo
   const body: Record<string, unknown> = { row_version: row.row_version }
   if (b.name.trim() !== before.name) body.name = b.name.trim()
   if (b.displayName.trim() !== before.displayName) body.display_name = b.displayName.trim()
-  if (b.poolId !== before.poolId) body.pool_id = b.poolId || null
+  if (!sameIds(b.poolIds, before.poolIds)) body.pool_ids = b.poolIds
   if (b.nodeType !== before.nodeType) body.node_type = b.nodeType
   if (b.host.trim() !== before.host) body.server_host = b.host.trim()
   if (b.port.trim() !== '' && b.port !== before.port) body.server_port = Number(b.port)

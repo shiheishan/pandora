@@ -5,6 +5,7 @@ package service
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 )
@@ -35,8 +36,8 @@ func (s *Service) Rosters(ctx context.Context, serverIDs []uuid.UUID) (map[uuid.
 	}
 	var pools []uuid.UUID
 	for _, r := range rows {
-		if r.NodeID != nil && r.PoolID != nil {
-			pools = append(pools, *r.PoolID)
+		if r.NodeID != nil {
+			pools = append(pools, r.PoolIDs...)
 		}
 	}
 	slices.SortFunc(pools, compareUUID)
@@ -57,16 +58,15 @@ func (s *Service) Rosters(ctx context.Context, serverIDs []uuid.UUID) (map[uuid.
 		return nil, err
 	}
 	empty := poolRoster{users: []RosterUser{}, version: rosterVersion(nil)}
+	// 属于多个池的节点，名单是这些池名单的并集；同一组池的节点共用一份合并结果
+	merged := make(map[string]poolRoster)
 	for _, r := range rows {
 		list, ok := out[r.ServerID]
 		if !ok {
 			list = []NodeRoster{}
 		}
 		if r.NodeID != nil {
-			pr := empty
-			if r.PoolID != nil {
-				pr = byPool[*r.PoolID]
-			}
+			pr := nodePoolRoster(r.PoolIDs, byPool, empty, merged)
 			users, version := pr.users, pr.version
 			if g := grants[*r.NodeID]; len(g) > 0 {
 				users, version = withGrantedUsers(pr, g, entries)
@@ -221,4 +221,40 @@ func adminDeviceLimit(subDeviceLimit *int) uint32 {
 // UsersChanged 实现 identity 的 RosterNotifier：账号状态或用户组变了（已在提交后调用），推进名单纪元。
 func (s *Service) UsersChanged(ctx context.Context, _ []uuid.UUID) {
 	s.bump(ctx, UsersEpochKey, "users")
+}
+
+// nodePoolRoster 取节点的池名单：没有池是空名单，一个池直接用它的名单（切片共用、只读），
+// 多个池按 UID 去重合并（用户在每个池里的名单项一致）；merged 按池组合缓存合并结果。
+func nodePoolRoster(poolIDs []uuid.UUID, byPool map[uuid.UUID]poolRoster, empty poolRoster, merged map[string]poolRoster) poolRoster {
+	switch len(poolIDs) {
+	case 0:
+		return empty
+	case 1:
+		return byPool[poolIDs[0]]
+	}
+	var key strings.Builder
+	for _, id := range poolIDs {
+		key.WriteString(id.String())
+		key.WriteByte(',')
+	}
+	if pr, ok := merged[key.String()]; ok {
+		return pr
+	}
+	seen := make(map[int64]bool)
+	var users []RosterUser
+	for _, id := range poolIDs {
+		for _, u := range byPool[id].users {
+			if !seen[u.UID] {
+				seen[u.UID] = true
+				users = append(users, u)
+			}
+		}
+	}
+	if users == nil {
+		users = []RosterUser{}
+	}
+	slices.SortFunc(users, compareRosterUser)
+	pr := poolRoster{users: users, version: rosterVersion(users)}
+	merged[key.String()] = pr
+	return pr
 }

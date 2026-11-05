@@ -295,7 +295,7 @@ const nodeId = str(
     body: {
       name: 'smoke-node-1',
       server_id: serverId,
-      pool_id: poolId,
+      pool_ids: [poolId],
       node_type: 'shadowsocks',
       server_host: 'edge.example.test',
       server_port: 8388,
@@ -697,7 +697,7 @@ writeFileSync(
     {
       portal: { email: userEmail, password: userPassword, user_id: userId },
       invitee_id: inviteeId,
-      pool_id: poolId,
+      pool_ids: [poolId],
       server_id: serverId,
       node_id: nodeId,
       plan_id: planId,

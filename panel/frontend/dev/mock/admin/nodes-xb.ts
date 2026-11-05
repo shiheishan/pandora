@@ -530,7 +530,7 @@ export function xbRoutes(deps: XBRoutesDeps): Record<string, MockRoute> {
         if (extra) return err(400, 'bad_request', `请求体包含未知字段 "${extra}"`)
         const items = Array.isArray(body.items) ? (body.items as Json[]) : []
         const set = body.set && typeof body.set === 'object' && !Array.isArray(body.set) ? (body.set as Json) : {}
-        const setExtra = unknownField(set, ['pool_id', 'traffic_rate', 'tags', 'serving_status', 'traffic_limit_bytes', 'traffic_reset_day', 'traffic_rate_schedule'])
+        const setExtra = unknownField(set, ['pool_ids', 'traffic_rate', 'tags', 'serving_status', 'traffic_limit_bytes', 'traffic_reset_day', 'traffic_rate_schedule'])
         if (setExtra) return err(400, 'bad_request', `请求体包含未知字段 "${setExtra}"`)
         if (items.length < 1 || items.length > 100) return invalid({ items: '必须包含 1 到 100 个节点，ID 不重复且带 row_version' })
         const ids = new Set<string>()
@@ -542,7 +542,7 @@ export function xbRoutes(deps: XBRoutesDeps): Record<string, MockRoute> {
         const reason = validateReason(body.reason)
         if (typeof reason !== 'string') return invalid({ reason: '最多 500 个字符' })
         const hasSet =
-          'pool_id' in set ||
+          'pool_ids' in set ||
           'traffic_rate' in set ||
           'tags' in set ||
           'serving_status' in set ||

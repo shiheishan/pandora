@@ -42,7 +42,7 @@ export interface ConfirmCopy {
   item?: ConfirmItem
   /** 换套餐：「现在 → 换成」两格（样稿 .ck-swap） */
   swap?: { from: ConfirmItem; to: ConfirmItem }
-  /** 主按钮的动作：「续费」「换成进阶版」「买一份新的」「叠加」 */
+  /** 主按钮的动作：「续费」「换成进阶版」「购买」「叠加」 */
   verb: string
   callout: string[]
   rows: Array<{ k: string; v: string; ok?: boolean; calc?: string }>
@@ -262,8 +262,8 @@ export function confirmCopy(c: ConfirmCtx): ConfirmCopy {
     const tierLabel = once ? '一次性' : tier(row)
     return {
       item: { name: plan.name, facts: `${once ? '一次性 · ' : ''}${planTraffic(plan)} · ${devicesFact(plan.max_devices)}` },
-      title: held.length ? '再买一份' : `买${plan.name}`,
-      verb: held.length ? '买一份新的' : `买${plan.name}`,
+      title: held.length ? '再买一份' : `购买${plan.name}`,
+      verb: held.length ? '购买' : '购买',
       callout: [held.length ? `会得到一个新链接，要在用它的设备上添加到 App。${existing}不受影响，各自到期、各自算流量。` : '会得到一个链接，在要用的设备上添加到 App 就能用。'],
       rows: [{ k: `${plan.name} · ${tierLabel}`, v: money(row.subtotal) }, ...coupon(row), endRow, { k: '流量', v: `${planTraffic(plan)}，从 0 开始` }],
       notes: [],

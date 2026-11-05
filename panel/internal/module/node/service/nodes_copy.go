@@ -38,7 +38,7 @@ func (s *Service) CopyNode(ctx context.Context, id uuid.UUID, name string) (Admi
 	}
 	rate := src.TrafficRate
 	in := NodeInput{
-		PoolID:              src.PoolID,
+		PoolIDs:             nodePoolIDs(src.PoolIDs),
 		NodeType:            *src.NodeType,
 		TrafficRate:         &rate,
 		DisplayName:         nodeStr(src.DisplayName),

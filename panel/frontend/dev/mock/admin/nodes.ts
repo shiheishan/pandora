@@ -62,7 +62,7 @@ interface Node {
   deleted: boolean
   serving_status: string
   server_id: string | null
-  pool_id: string | null
+  pool_ids: string[]
   node_type: string | null
   server_host: string | null
   server_port: number | null
@@ -108,7 +108,7 @@ function node(p: Partial<Node> & Pick<Node, 'name' | 'node_type' | 'serving_stat
     row_version: 3,
     deleted: false,
     server_id: serverAt(server).id,
-    pool_id: pools[0]!.id,
+    pool_ids: [pools[0]!.id],
     server_host: `n${nodeNo}.example.test`,
     server_port: 443,
     traffic_rate: 1,
@@ -240,14 +240,14 @@ const store: Node[] = [
     },
     2,
   ),
-  node({ name: '洛杉矶 01', node_type: 'vless', serving_status: 'active', country_code: 'US', pool_id: pools[1]!.id, online_users: 96, online_ips: 110, traffic_bytes_24h: 540 * GB, protocol_config: { network: 'ws', tls: 0, ws_path: '/ws' }, xb: { ...xbDefaults(), tags: ['流媒体'], limit_bytes: 500 * GI, used_bytes: 540 * GI, reset_day: 20, exceeded_at: ago(86400) } }, 3),
+  node({ name: '洛杉矶 01', node_type: 'vless', serving_status: 'active', country_code: 'US', pool_ids: [pools[1]!.id], online_users: 96, online_ips: 110, traffic_bytes_24h: 540 * GB, protocol_config: { network: 'ws', tls: 0, ws_path: '/ws' }, xb: { ...xbDefaults(), tags: ['流媒体'], limit_bytes: 500 * GI, used_bytes: 540 * GI, reset_day: 20, exceeded_at: ago(86400) } }, 3),
   node(
     {
       name: '首尔 01 · 灰度',
       node_type: 'tuic',
       serving_status: 'disabled',
       country_code: 'KR',
-      pool_id: pools[2]!.id,
+      pool_ids: [pools[2]!.id],
       protocol_config: { cert_mode: 'acme' },
       // IP 证书申请失败：80 端口没放行
       cert: {
@@ -266,11 +266,11 @@ const store: Node[] = [
   node({ name: '新加坡 03（草稿）', node_type: 'anytls', serving_status: 'draft', country_code: 'SG', protocol_config: {} }, 2),
   node({ name: '台北 01', node_type: 'vmess', serving_status: 'retired', country_code: 'TW', protocol_config: { network: 'ws', tls: 0 } }, 5),
   // R105：在役但没划进权限组，不服务任何用户
-  node({ name: '香港 03（未入池）', node_type: 'shadowsocks', serving_status: 'active', country_code: 'HK', server_port: 8389, pool_id: null, protocol_config: { cipher: 'aes-256-gcm' } }, 0),
+  node({ name: '香港 03（未入池）', node_type: 'shadowsocks', serving_status: 'active', country_code: 'HK', server_port: 8389, pool_ids: [], protocol_config: { cipher: 'aes-256-gcm' } }, 0),
   // R108：新服务器（大阪，草稿）上刚接入完的草稿节点，等「上线」一步推到 active
-  node({ name: '大阪 01（待上线）', node_type: 'shadowsocks', serving_status: 'draft', country_code: 'JP', server_port: 8388, pool_id: pools[1]!.id, protocol_config: { cipher: 'aes-256-gcm' } }, 7),
+  node({ name: '大阪 01（待上线）', node_type: 'shadowsocks', serving_status: 'draft', country_code: 'JP', server_port: 8388, pool_ids: [pools[1]!.id], protocol_config: { cipher: 'aes-256-gcm' } }, 7),
   // R113：同一台新服务器上、划进还没绑套餐的新池的节点——首次搭建的常态，上线成功但带 warnings
-  node({ name: '大阪 02（新池待上线）', node_type: 'shadowsocks', serving_status: 'draft', country_code: 'JP', server_port: 8389, pool_id: pools[4]!.id, protocol_config: { cipher: 'aes-256-gcm' } }, 7),
+  node({ name: '大阪 02（新池待上线）', node_type: 'shadowsocks', serving_status: 'draft', country_code: 'JP', server_port: 8389, pool_ids: [pools[4]!.id], protocol_config: { cipher: 'aes-256-gcm' } }, 7),
   node(
     {
       name: '法兰克福 01 · ECH',
@@ -315,8 +315,8 @@ const protocolReady = (n: Node): boolean => Boolean(n.node_type && n.server_host
 
 /** 上线成功但不会服务任何人的提示（与 delivery_note 同口径，R105 / R113；见 node/service 的 nodeNoPoolWarning） */
 function activationWarnings(n: Node): string[] {
-  if (n.pool_id === null) return [NO_POOL_NOTE]
-  return pools.find((p) => p.id === n.pool_id)?.plans.length ? [] : ['所在权限组没有绑定任何套餐，暂时不服务任何用户']
+  if (n.pool_ids.length === 0) return [NO_POOL_NOTE]
+  return pools.some((p) => n.pool_ids.includes(p.id) && p.plans.length) ? [] : ['所在权限组没有绑定任何套餐，暂时不服务任何用户']
 }
 
 // subscription.DeliveryState / NodeDeliveryFacts.Refine 的文案，与 Go 一字不差
@@ -340,21 +340,21 @@ function deliverable(n: Node): boolean {
 }
 
 /** 套餐页 GET v1/plans/{id}/pools 的 deliverable_nodes：池里节点自身可下发的个数 */
-export const deliverableNodesInPool = (poolId: string): number => store.filter((n) => n.pool_id === poolId && deliverable(n)).length
+export const deliverableNodesInPool = (poolId: string): number => store.filter((n) => n.pool_ids.includes(poolId) && deliverable(n)).length
 
-/** 防御开关的权限组覆盖要按服务器算有效档位：这台服务器上有哪些池的节点（与 Go 按 nodes.pool_id 合并同口径） */
+/** 防御开关的权限组覆盖要按服务器算有效档位：这台服务器上有哪些池的节点（与 Go 按 node_pool_members 合并同口径） */
 export const poolIDsOfServer = (serverId: string): string[] =>
-  [...new Set(store.filter((n) => !n.deleted && n.server_id === serverId && n.pool_id !== null).map((n) => n.pool_id as string))]
+  [...new Set(store.filter((n) => !n.deleted && n.server_id === serverId).flatMap((n) => n.pool_ids))]
 
 /** 后台节点列表的 delivered_to_users / delivery_note：按 Go nodeDeliveryVerdict 顺序判定 */
 function deliveryOf(n: Node): { delivered: boolean; note: string } {
   // 删服务器时退役的节点也没有服务器，但已不能再绑，照「未在役」说（同 Go nodeDeliveryVerdict）
   if (!n.server_id && n.serving_status !== 'retired') return { delivered: false, note: DELIVERY_NOTES.unbound }
   if (n.serving_status !== 'active') return { delivered: false, note: DELIVERY_NOTES.notActive }
-  if (n.pool_id === null) return { delivered: false, note: DELIVERY_NOTES.noPool }
-  const pool = pools.find((p) => p.id === n.pool_id)
-  if (pool?.status !== 'active') return { delivered: false, note: DELIVERY_NOTES.poolInactive }
-  if (!pool?.plans.length) return { delivered: false, note: DELIVERY_NOTES.poolUnbound }
+  if (n.pool_ids.length === 0) return { delivered: false, note: DELIVERY_NOTES.noPool }
+  const own = pools.filter((p) => n.pool_ids.includes(p.id))
+  if (!own.some((p) => p.status === 'active')) return { delivered: false, note: DELIVERY_NOTES.poolInactive }
+  if (!own.some((p) => p.plans.length)) return { delivered: false, note: DELIVERY_NOTES.poolUnbound }
   const hb = hbOf(n)
   if (!hb) return { delivered: false, note: DELIVERY_NOTES.neverSeen }
   if (n.xb.exceeded_at) return { delivered: false, note: DELIVERY_NOTES.exceeded }
@@ -368,7 +368,7 @@ function deliveryOf(n: Node): { delivered: boolean; note: string } {
 
 function listRow(n: Node) {
   const srv = serverById(n.server_id)
-  const pool = pools.find((p) => p.id === n.pool_id)
+  const own = pools.filter((p) => n.pool_ids.includes(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'zh'))
   const hb = hbOf(n)
   const stale = heartbeatStale(hb)
   const { delivered, note } = deliveryOf(n)
@@ -381,8 +381,7 @@ function listRow(n: Node) {
     serving_status: n.serving_status,
     server_id: n.server_id,
     server_name: srv?.name ?? null,
-    pool_id: n.pool_id,
-    pool_name: pool?.name ?? null,
+    pools: own.map((p) => ({ id: p.id, name: p.name, status: p.status })),
     agent_version: srv?.agent_version ?? null,
     hostname: srv?.hostname ?? null,
     public_ipv4: srv?.public_ipv4 ?? null,
@@ -409,7 +408,7 @@ function listRow(n: Node) {
     cpu_percent: m?.cpu_percent ?? null,
     mem_percent: m?.mem_percent ?? null,
     metrics_at: m?.at ?? null,
-    granted_plans: pool?.plans.length ? [...pool.plans].sort() : [],
+    granted_plans: [...new Set(own.flatMap((p) => p.plans))].sort(),
     cert: n.cert,
     ...xbRow(n.xb),
   }
@@ -502,7 +501,7 @@ function redact(value: unknown): unknown {
 function adminNode(n: Node, warnings?: string[]) {
   const pick = <K extends keyof Node>(...keys: K[]) => Object.fromEntries(keys.map((k) => [k, n[k]]))
   return {
-    ...pick('id', 'row_version', 'name', 'server_id', 'pool_id', 'serving_status', 'node_type', 'server_host', 'server_port', 'traffic_rate', 'display_name', 'country_code', 'protocol_schema_version', 'sort_order', 'created_at', 'updated_at'),
+    ...pick('id', 'row_version', 'name', 'server_id', 'pool_ids', 'serving_status', 'node_type', 'server_host', 'server_port', 'traffic_rate', 'display_name', 'country_code', 'protocol_schema_version', 'sort_order', 'created_at', 'updated_at'),
     protocol_config: redact(n.protocol_config),
     config_validated_at: n.updated_at,
     ...(warnings?.length ? { warnings } : {}),
@@ -577,7 +576,7 @@ function basicErrors(body: Json, creating: boolean): Record<string, string> {
   const serverId = text(body.server_id)
   const serverExists = !serverId || servers.some((s) => s.id === serverId)
   if (creating && !serverExists) f.server_id = '服务器不存在'
-  if (body.pool_id && !pools.some((p) => p.id === body.pool_id)) f.pool_id = '资源池不存在'
+  if (Array.isArray(body.pool_ids) && body.pool_ids.some((id) => !pools.some((p) => p.id === id))) f.pool_ids = '包含不存在或已停用的权限组'
   // 地址任何时候都可以空，给了才校验格式
   const host = text(body.server_host)
   if ((creating || body.server_host !== undefined) && host !== '' && !/^[A-Za-z0-9.-]+$/.test(host)) f.server_host = '必须是 IP 或 ASCII 主机名'
@@ -619,13 +618,12 @@ function validateListTag(raw: string): { ok: true; tag: string } | { ok: false; 
   return { ok: true, tag }
 }
 
-/** 批量/PATCH 共用的可改字段校验（pool_id、traffic_rate、XB 字段） */
+/** 批量/PATCH 共用的可改字段校验（pool_ids、traffic_rate、XB 字段） */
 function patchErrors(n: Node, set: Json): Record<string, string> | null {
   const f: Record<string, string> = {}
-  if ('pool_id' in set) {
-    const pid = text(set.pool_id)
-    if (pid && !pools.some((p) => p.id === pid)) f.pool_id = '资源池不存在'
-    if (!pid && n.serving_status === 'active') f.pool_id = '在役节点必须属于一个权限组；不选池则不服务任何用户，先停用节点再移出'
+  if (Array.isArray(set.pool_ids)) {
+    if (set.pool_ids.some((id) => !pools.some((p) => p.id === id))) f.pool_ids = '包含不存在或已停用的权限组'
+    else if (set.pool_ids.length === 0 && n.serving_status === 'active') f.pool_ids = '在役节点必须属于至少一个权限组；不选则不服务任何用户，先停用节点再移出'
   }
   if ('traffic_rate' in set && !(Number(set.traffic_rate) > 0)) f.traffic_rate = '必须大于 0'
   const xbBody: Json = {}
@@ -635,7 +633,7 @@ function patchErrors(n: Node, set: Json): Record<string, string> | null {
 }
 
 function patchApply(n: Node, set: Json): void {
-  if ('pool_id' in set) n.pool_id = set.pool_id === null || set.pool_id === '' ? null : text(set.pool_id)
+  if (Array.isArray(set.pool_ids)) n.pool_ids = [...new Set(set.pool_ids.map((id) => text(id)))].sort()
   if ('traffic_rate' in set) n.traffic_rate = Number(set.traffic_rate)
   applyXB(n.xb, set)
 }
@@ -715,7 +713,7 @@ export const nodes: MockModule = {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       await ctx.idempotent('node_create', () => {
-        const extra = unknownField(body, ['name', 'server_id', 'node_type', 'server_host', 'server_port', 'protocol_config', 'pool_id', 'traffic_rate', 'display_name', 'sort_order', 'country_code', ...XB_BODY_KEYS])
+        const extra = unknownField(body, ['name', 'server_id', 'node_type', 'server_host', 'server_port', 'protocol_config', 'pool_ids', 'traffic_rate', 'display_name', 'sort_order', 'country_code', ...XB_BODY_KEYS])
         if (extra) return err(400, 'bad_request', `请求体包含未知字段 "${extra}"`)
         const fields = { ...basicErrors(body, true), ...validateProtocol(text(body.node_type), body.protocol_config), ...xbErrors(body) }
         if (Object.keys(fields).length) return invalid(fields)
@@ -729,7 +727,7 @@ export const nodes: MockModule = {
           serving_status: 'draft',
           server_host: text(body.server_host),
           server_port: int(body.server_port),
-          pool_id: text(body.pool_id) || null,
+          pool_ids: Array.isArray(body.pool_ids) ? [...new Set(body.pool_ids.map((id) => text(id)))].sort() : [],
           traffic_rate: Number(body.traffic_rate) > 0 ? Number(body.traffic_rate) : 1,
           display_name: text(body.display_name) || null,
           country_code: text(body.country_code).toUpperCase() || null,
@@ -745,7 +743,7 @@ export const nodes: MockModule = {
     'PATCH /v1/nodes/:id': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
-      const extra = unknownField(body, ['row_version', 'name', 'pool_id', 'node_type', 'server_host', 'server_port', 'traffic_rate', 'display_name', 'protocol_config', 'country_code', ...XB_BODY_KEYS])
+      const extra = unknownField(body, ['row_version', 'name', 'pool_ids', 'node_type', 'server_host', 'server_port', 'traffic_rate', 'display_name', 'protocol_config', 'country_code', ...XB_BODY_KEYS])
       if (extra) return ctx.fail(400, 'bad_request', `请求体包含未知字段 "${extra}"`)
       const n = findNode(ctx.params.id)
       if (!n) return reply(ctx, notFound('节点不存在'))
@@ -757,13 +755,13 @@ export const nodes: MockModule = {
       const touched = ['node_type', 'server_host', 'server_port', 'protocol_config'].some((k) => body[k] !== undefined)
       const fields = { ...basicErrors(body, false), ...(touched ? validateProtocol(nodeType, config) : {}), ...xbErrors(body) }
       // node/service 的 PatchNode：在役节点不许清空池（无池节点不服务任何用户），草稿等仍可无池
-      if (body.pool_id !== undefined && !text(body.pool_id) && n.serving_status === 'active') fields.pool_id = '在役节点必须属于一个权限组；不选池则不服务任何用户，先停用节点再移出'
+      if (Array.isArray(body.pool_ids) && body.pool_ids.length === 0 && n.serving_status === 'active') fields.pool_ids = '在役节点必须属于至少一个权限组；不选则不服务任何用户，先停用节点再移出'
       // 对外地址可以清空，但在役节点上线前必须填
       if (body.server_host !== undefined && !text(body.server_host) && n.serving_status === 'active') fields.server_host = '必填：上线前要填对外地址'
       if (Object.keys(fields).length) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', fields)
       if (body.name !== undefined && store.some((x) => x !== n && x.name === text(body.name).trim())) return ctx.fail(409, 'conflict', '节点名称已存在')
       if (body.name !== undefined) n.name = text(body.name).trim()
-      if (body.pool_id !== undefined) n.pool_id = text(body.pool_id) || null
+      if (Array.isArray(body.pool_ids)) n.pool_ids = [...new Set(body.pool_ids.map((id) => text(id)))].sort()
       if (body.node_type !== undefined) n.node_type = nodeType
       if (body.server_host !== undefined) n.server_host = text(body.server_host)
       if (body.server_port !== undefined) n.server_port = int(body.server_port)
@@ -805,7 +803,7 @@ export const nodes: MockModule = {
           serving_status: 'draft',
           server_host: null,
           server_port: null,
-          pool_id: src.pool_id,
+          pool_ids: [...src.pool_ids],
           traffic_rate: src.traffic_rate,
           display_name: src.display_name,
           country_code: src.country_code,

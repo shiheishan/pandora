@@ -44,7 +44,7 @@ func (o *nodeOptString) UnmarshalJSON(b []byte) error {
 type nodeCreateRequest struct {
 	Name                string                 `json:"name"`
 	ServerID            string                 `json:"server_id"`
-	PoolID              string                 `json:"pool_id"`
+	PoolIDs             []string               `json:"pool_ids"`
 	NodeType            string                 `json:"node_type"`
 	ServerHost          string                 `json:"server_host"`
 	ServerPort          int                    `json:"server_port"`
@@ -62,7 +62,7 @@ type nodeCreateRequest struct {
 type nodePatchRequest struct {
 	RowVersion          int64                   `json:"row_version"`
 	Name                *string                 `json:"name"`
-	PoolID              nodeOptString           `json:"pool_id"`
+	PoolIDs             *[]string               `json:"pool_ids"`
 	NodeType            *string                 `json:"node_type"`
 	ServerHost          *string                 `json:"server_host"`
 	ServerPort          *int                    `json:"server_port"`
@@ -143,6 +143,34 @@ func nodeParseOptionalID(field, raw string) (*uuid.UUID, error) {
 	return &id, nil
 }
 
+// nodeParsePoolIDs 解析请求体里的权限组 id 列表；格式不对回 422 pool_ids。
+func nodeParsePoolIDs(raw []string) ([]uuid.UUID, error) {
+	out := make([]uuid.UUID, 0, len(raw))
+	for _, r := range raw {
+		id, err := uuid.Parse(strings.TrimSpace(r))
+		if err != nil {
+			return nil, errs.Invalid(map[string]string{"pool_ids": "权限组 ID 格式不正确"})
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+// nodePoolRefResponse 是节点所属的一个权限组（列表行用）。
+type nodePoolRefResponse struct {
+	ID     uuid.UUID `json:"id"`
+	Name   string    `json:"name"`
+	Status string    `json:"status"`
+}
+
+func nodePoolRefsFrom(in []service.NodePoolRef) []nodePoolRefResponse {
+	out := make([]nodePoolRefResponse, len(in))
+	for i, p := range in {
+		out[i] = nodePoolRefResponse{ID: p.ID, Name: p.Name, Status: p.Status}
+	}
+	return out
+}
+
 // nodeParseRequiredID 解析请求体里必填的 uuid 字段。
 func nodeParseRequiredID(field, raw string) (uuid.UUID, error) {
 	id, err := nodeParseOptionalID(field, raw)
@@ -204,8 +232,7 @@ type nodeRowResponse struct {
 	ServingStatus       string                    `json:"serving_status"`
 	ServerID            *uuid.UUID                `json:"server_id"`
 	ServerName          *string                   `json:"server_name"`
-	PoolID              *uuid.UUID                `json:"pool_id"`
-	PoolName            *string                   `json:"pool_name"`
+	Pools               []nodePoolRefResponse     `json:"pools"`
 	AgentVersion        *string                   `json:"agent_version"`
 	Hostname            *string                   `json:"hostname"`
 	PublicIPv4          *string                   `json:"public_ipv4"`
@@ -273,7 +300,7 @@ type adminNodeResponse struct {
 	RowVersion            int64                    `json:"row_version"`
 	Name                  string                   `json:"name"`
 	ServerID              *uuid.UUID               `json:"server_id"`
-	PoolID                *uuid.UUID               `json:"pool_id"`
+	PoolIDs               []uuid.UUID              `json:"pool_ids"`
 	ServingStatus         string                   `json:"serving_status"`
 	NodeType              *string                  `json:"node_type"`
 	ServerHost            *string                  `json:"server_host"`
@@ -385,8 +412,7 @@ func nodeRowFrom(r service.NodeRow) nodeRowResponse {
 		ServingStatus:       r.ServingStatus,
 		ServerID:            r.ServerID,
 		ServerName:          r.ServerName,
-		PoolID:              r.PoolID,
-		PoolName:            r.PoolName,
+		Pools:               nodePoolRefsFrom(r.Pools),
 		AgentVersion:        r.AgentVersion,
 		Hostname:            r.Hostname,
 		PublicIPv4:          r.PublicIPv4,
@@ -468,7 +494,7 @@ func adminNodeFrom(n service.AdminNode) adminNodeResponse {
 		RowVersion:            n.RowVersion,
 		Name:                  n.Name,
 		ServerID:              n.ServerID,
-		PoolID:                n.PoolID,
+		PoolIDs:               n.PoolIDs,
 		ServingStatus:         n.ServingStatus,
 		NodeType:              n.NodeType,
 		ServerHost:            n.ServerHost,

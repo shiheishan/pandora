@@ -32,7 +32,7 @@ func adminNodeFromModel(n model.Node) AdminNode {
 		RowVersion:            n.RowVersion,
 		Name:                  n.Name,
 		ServerID:              n.ServerID,
-		PoolID:                n.PoolID,
+		PoolIDs:               nodePoolIDs(n.PoolIDs),
 		ServingStatus:         n.ServingStatus,
 		NodeType:              n.NodeType,
 		ServerHost:            n.ServerHost,
@@ -154,7 +154,8 @@ func (s *Service) createNode(ctx context.Context, in NodeInput, auditExtra map[s
 				return err
 			}
 		}
-		if err := s.nodeLockPool(ctx, in.PoolID); err != nil {
+		pools, err := s.nodeLockPools(ctx, in.PoolIDs)
+		if err != nil {
 			return err
 		}
 		now := s.now()
@@ -167,7 +168,6 @@ func (s *Service) createNode(ctx context.Context, in NodeInput, auditExtra map[s
 		}
 		n := model.Node{
 			ServerID:              in.ServerID,
-			PoolID:                in.PoolID,
 			Name:                  name,
 			DisplayName:           display,
 			CountryCode:           country,
@@ -188,6 +188,9 @@ func (s *Service) createNode(ctx context.Context, in NodeInput, auditExtra map[s
 		}
 		if err := s.repo.InsertNode(ctx, &n); err != nil {
 			return nodeWriteErr(err, port, l4)
+		}
+		if err := s.repo.SetNodePools(ctx, n.ID, pools); err != nil {
+			return err
 		}
 		s.nodeChanged(ctx, realtime.OpInsert, n.ID)
 		id = n.ID
@@ -340,17 +343,17 @@ func (s *Service) patchNodeTx(ctx context.Context, id uuid.UUID, in NodePatch) (
 
 	// 池
 	poolChanged := false
-	if in.PoolID.Set {
-		next.PoolID = in.PoolID.Value
-		if next.PoolID == nil && before.ServingStatus == NodeActive {
-			return nil, inventoryInvalid("pool_id", "在役节点必须属于一个权限组；不选池则不服务任何用户，先停用节点再移出")
+	nextPools := nodePoolIDs(before.PoolIDs)
+	if in.PoolIDs != nil {
+		if len(*in.PoolIDs) == 0 && before.ServingStatus == NodeActive {
+			return nil, inventoryInvalid("pool_ids", "在役节点必须属于至少一个权限组；不选则不服务任何用户，先停用节点再移出")
 		}
-		poolChanged = !nodeSameUUID(before.PoolID, next.PoolID)
-		if poolChanged {
-			if err := s.nodeLockPool(ctx, next.PoolID); err != nil {
-				return nil, err
-			}
+		pools, err := s.nodeLockPools(ctx, *in.PoolIDs)
+		if err != nil {
+			return nil, err
 		}
+		poolChanged = !nodeSamePools(before.PoolIDs, pools)
+		nextPools = pools
 	}
 
 	// 协议
@@ -452,12 +455,17 @@ func (s *Service) patchNodeTx(ctx context.Context, id uuid.UUID, in NodePatch) (
 		return warnings, nodeVersionConflict(before.RowVersion)
 	}
 	s.nodeChanged(ctx, realtime.OpUpdate, id)
-	var poolID any
-	if next.PoolID != nil {
-		poolID = next.PoolID.String()
+	if poolChanged {
+		if err := s.repo.SetNodePools(ctx, id, nextPools); err != nil {
+			return warnings, err
+		}
+	}
+	poolIDs := make([]string, len(nextPools))
+	for i, p := range nextPools {
+		poolIDs[i] = p.String()
 	}
 	if err := s.nodeAudit(ctx, "node.update", id, map[string]any{
-		"before_row_version": in.RowVersion, "name": next.Name, "pool_id": poolID,
+		"before_row_version": in.RowVersion, "name": next.Name, "pool_ids": poolIDs,
 		"schema_version": next.ProtocolSchemaVersion, "country_code": nodeStr(next.CountryCode),
 		"protocol_changed":      protocolChanged,
 		"tags":                  decodeNodeTags(next.Tags),

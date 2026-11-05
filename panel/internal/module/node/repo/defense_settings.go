@@ -187,10 +187,11 @@ func effectiveDefenseQuery(all bool) string {
 	return "WITH base AS (SELECT " + defenseSettingsCols + " FROM node_defense_settings WHERE id),\n" +
 		"pool_rows AS (\n" +
 		"  SELECT n.server_id, g.mode, g.level2, g.level3, g.level4, g.level5, g.push_revision\n" +
-		"    FROM (SELECT DISTINCT n.server_id, n.pool_id\n" +
+		"    FROM (SELECT DISTINCT n.server_id, m.pool_id\n" +
 		"            FROM nodes n\n" +
+		"            JOIN node_pool_members m ON m.node_id = n.id\n" +
 		"            JOIN (" + src + ") s2 ON s2.server_id = n.server_id\n" +
-		"           WHERE n.deleted_at IS NULL AND n.pool_id IS NOT NULL) n\n" +
+		"           WHERE n.deleted_at IS NULL) n\n" +
 		"    JOIN node_defense_group_settings g ON g.pool_id = n.pool_id\n" +
 		")\n" +
 		"SELECT s.server_id,\n" +

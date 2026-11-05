@@ -11,11 +11,11 @@ import {
   Input,
   Modal,
   QueryView,
-  Select,
   Switch,
   useToast,
 } from '../../../ui'
-import { NO_POOL_HINT } from './logic'
+import { NO_POOL_HINT, sameIds } from './logic'
+import { PoolPicker } from './PoolPicker'
 import { useFailure, useIntentKey, useInvalidateNodes, usePools } from './queries'
 import { adminNodeSchema, deletedResponse, relaySchema, type NodeRow, type Relay } from './schemas'
 import { RELAYS_PER_NODE_MAX } from './xb'
@@ -33,7 +33,7 @@ export function NodeAccess({ node }: { node: NodeRow }) {
   )
 }
 
-/** 权限组：从编辑表单挪出来的独立保存段，一次 PATCH 只带改过的 pool_id */
+/** 权限组：从编辑表单挪出来的独立保存段，一次 PATCH 只带改过的 pool_ids（节点可同时属于多个权限组） */
 function NodePoolSection({ node }: { node: NodeRow }) {
   const api = useApi()
   const toast = useToast()
@@ -42,27 +42,29 @@ function NodePoolSection({ node }: { node: NodeRow }) {
   const pools = usePools()
   const retired = node.serving_status === 'retired'
 
-  const [picked, setPicked] = useState(node.pool_id ?? '')
+  const current = node.pools.map((p) => p.id)
+  const [picked, setPicked] = useState<string[]>(current)
   const [error, setError] = useState('')
-  // 保存成功、列表刷新后 node.pool_id 变了，把选中值跟过去
-  const [lastPoolId, setLastPoolId] = useState(node.pool_id)
-  if (lastPoolId !== node.pool_id) {
-    setLastPoolId(node.pool_id)
-    setPicked(node.pool_id ?? '')
+  // 保存成功、列表刷新后节点的权限组变了，把选中值跟过去
+  const currentKey = [...current].sort().join(',')
+  const [lastKey, setLastKey] = useState(currentKey)
+  if (lastKey !== currentKey) {
+    setLastKey(currentKey)
+    setPicked(current)
     setError('')
   }
 
-  const changed = picked !== (node.pool_id ?? '')
+  const changed = !sameIds(picked, current)
 
   const save = useMutation({
     mutationFn: () =>
       api.request(`v1/nodes/${node.id}`, adminNodeSchema, {
         method: 'PATCH',
-        body: { row_version: node.row_version, pool_id: picked },
+        body: { row_version: node.row_version, pool_ids: picked },
       }),
     onSuccess: () => {
-      const name = (pools.data ?? []).find((p) => p.id === picked)?.name ?? ''
-      toast(`已改到权限组「${name}」，约 30 秒内下发`)
+      const names = (pools.data ?? []).filter((p) => picked.includes(p.id)).map((p) => p.name)
+      toast(names.length > 0 ? `已改到权限组「${names.join('、')}」，约 30 秒内下发` : '已移出全部权限组，约 30 秒内下发')
       void invalidate()
     },
     onError: (e) => {
@@ -72,8 +74,8 @@ function NodePoolSection({ node }: { node: NodeRow }) {
         void invalidate()
         return
       }
-      if (isApiError(e) && e.status === 422 && e.fields.pool_id) {
-        setError(e.fields.pool_id)
+      if (isApiError(e) && e.status === 422 && e.fields.pool_ids) {
+        setError(e.fields.pool_ids)
         return
       }
       fail(e)
@@ -81,7 +83,7 @@ function NodePoolSection({ node }: { node: NodeRow }) {
   })
 
   const submit = () => {
-    if (!picked) {
+    if (picked.length === 0 && node.serving_status === 'active') {
       setError(NO_POOL_HINT)
       return
     }
@@ -93,20 +95,18 @@ function NodePoolSection({ node }: { node: NodeRow }) {
       <div className={css.cardTitleRow}>
         <div className={css.sectionTitle}>权限组</div>
       </div>
-      <div className={css.cardDesc}>节点只服务所在权限组绑定的套餐；不在任何权限组里的节点不服务任何用户。</div>
+      <div className={css.cardDesc}>节点可以同时属于多个权限组，只服务绑定了其中任一组的套餐；不在任何权限组里的节点不服务任何用户。</div>
       <div>
-        <Select
-          label="权限组"
-          placeholder={pools.data && pools.data.length === 0 ? '还没有权限组，先到「权限组」新建' : '选择权限组'}
-          hint={NO_POOL_HINT}
+        <PoolPicker
+          pools={pools.data ?? []}
           value={picked}
+          hint={NO_POOL_HINT}
           error={error}
           disabled={retired || save.isPending}
-          onChange={(e) => {
-            setPicked(e.target.value)
+          onChange={(next) => {
+            setPicked(next)
             setError('')
           }}
-          options={(pools.data ?? []).map((p) => ({ value: p.id, label: p.name, disabled: p.status === 'disabled' }))}
         />
         <div className={css.formFooter}>
           <Button size="sm" variant="primary" busy={save.isPending} disabled={!changed || retired} onClick={submit}>

@@ -143,10 +143,14 @@ func (e *deliveryEnv) dServer(t *testing.T, ctx context.Context, status string, 
 
 // dNode 插一个写全协议列的节点（active 或 disabled），display 是线路里的名字。
 func (e *deliveryEnv) dNode(t *testing.T, ctx context.Context, pool *uuid.UUID, server uuid.UUID, serving string, port int, display string) uuid.UUID {
-	return e.insertID(t, ctx, `INSERT INTO nodes (name, display_name, pool_id, server_id, serving_status, node_type, server_host,
+	id := e.insertID(t, ctx, `INSERT INTO nodes (name, display_name, server_id, serving_status, node_type, server_host,
 		server_port, listen_l4, protocol_schema_version, protocol_config)
-		VALUES (?, ?, ?, ?, ?, 'vless', 'node.example.test', ?, 'tcp', 1, '{"flow":"xtls-rprx-vision"}'::jsonb) RETURNING id`,
-		poolRandName(t, "n"), display, pool, server, serving, port)
+		VALUES (?, ?, ?, ?, 'vless', 'node.example.test', ?, 'tcp', 1, '{"flow":"xtls-rprx-vision"}'::jsonb) RETURNING id`,
+		poolRandName(t, "n"), display, server, serving, port)
+	if pool != nil {
+		e.mustExec(t, ctx, `INSERT INTO node_pool_members (node_id, pool_id) VALUES (?, ?)`, id, *pool)
+	}
+	return id
 }
 
 // dVersion 建一个套餐与它的版本 1，并把池绑到套餐上。

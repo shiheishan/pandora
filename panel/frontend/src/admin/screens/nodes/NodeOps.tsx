@@ -29,15 +29,15 @@ type Pending = 'toggle' | 'retire' | 'revoke' | 'unbind' | null
 
 /** 上线成功 toast：池绑了套餐时说明影响范围 */
 function activationServeToast(
-  node: Pick<NodeRow, 'pool_id' | 'pool_name'>,
+  node: Pick<NodeRow, 'pools'>,
   pools: readonly { id: string; name: string; plan_names: string[] }[] | undefined,
 ): string {
   const fallback = '已上线：节点进入服务，服务器已就绪'
-  if (!node.pool_id) return fallback
-  const pool = pools?.find((p) => p.id === node.pool_id)
-  if (!pool?.plan_names.length) return fallback
-  const poolName = node.pool_name ?? pool.name
-  const names = pool.plan_names
+  if (node.pools.length === 0) return fallback
+  const ids = new Set(node.pools.map((p) => p.id))
+  const names = [...new Set((pools ?? []).filter((p) => ids.has(p.id)).flatMap((p) => p.plan_names))]
+  if (names.length === 0) return fallback
+  const poolName = node.pools.map((p) => p.name).join('、')
   const listed = names.length <= 3 ? names.join('、') : `${names.slice(0, 3).join('、')}等 ${names.length} 个`
   return `已上线：节点进入服务。权限组「${poolName}」绑定的套餐（${listed}）的用户更新订阅后就能用到这条线路`
 }

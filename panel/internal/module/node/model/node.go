@@ -11,10 +11,11 @@ import (
 //
 // protocol_config 是 jsonb，用 string 承载 JSON 文本，由 service 编解码。
 type Node struct {
-	ID                    uuid.UUID       `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
-	NodeNo                int64           `gorm:"column:node_no;->"`
-	ServerID              *uuid.UUID      `gorm:"column:server_id;type:uuid"`
-	PoolID                *uuid.UUID      `gorm:"column:pool_id;type:uuid"`
+	ID       uuid.UUID  `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
+	NodeNo   int64      `gorm:"column:node_no;->"`
+	ServerID *uuid.UUID `gorm:"column:server_id;type:uuid"`
+	// PoolIDs 是节点所属的权限组（node_pool_members，按 id 升序）；只读列，写走 SetNodePools
+	PoolIDs               []uuid.UUID     `gorm:"column:pool_ids;->;serializer:json"`
 	Name                  string          `gorm:"column:name"`
 	DisplayName           *string         `gorm:"column:display_name"`
 	CountryCode           *string         `gorm:"column:country_code"`
