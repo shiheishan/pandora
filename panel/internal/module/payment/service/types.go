@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"time"
 
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -140,8 +141,14 @@ const OfflineProviderCode = "offline"
 // OfflineMethod 是线下收款记在 payments.method 上的方式。
 const OfflineMethod = "offline"
 
-// EpayMethods 是易支付可用的方式（用户 2026-10-07 定：只出支付宝和微信）。
-var EpayMethods = []string{"alipay", "wxpay"}
+// ValidEpayMethod 判断易支付的「支付类型」写得对不对。类型自由填写（用户 2026-11-05 定，照 Xboard）：
+// alipay、wxpay、qqpay，或接 GMPay 这类自建 USDT 网关时的「币.链」选择器（usdt.binance、usdt.polygon）。
+// 小写字母开头，只含小写字母、数字、下划线，至多一个点号，总长至多 32；offline 是线下收款的保留值，不能当渠道方式。
+func ValidEpayMethod(m string) bool {
+	return len(m) <= 32 && m != OfflineMethod && epayMethodPattern.MatchString(m)
+}
+
+var epayMethodPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*([.][a-z0-9_]+)?$`)
 
 // ---------------------------------------------------------------------------
 // 渠道
@@ -168,7 +175,7 @@ type ProviderView struct {
 	HasWebhookSecret bool
 	// MerchantID、Key、WebhookSecret 是解封后的凭据明文，编辑弹窗打开就填好；解不开时留空，HasCredentials 仍照实。
 	MerchantID, Key, WebhookSecret string
-	NotifyURL        string // 渠道回调地址，按回调前缀设置拼好；线下渠道为空
+	NotifyURL                      string // 渠道回调地址，按回调前缀设置拼好；线下渠道为空
 	// Today 是站点时区今天成功入账的金额。
 	Today decimal.Decimal
 	// SuccessRate24h 是近 24 小时进入终态的意图里成功的比例；没有样本为 nil。

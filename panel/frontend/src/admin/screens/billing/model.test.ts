@@ -74,7 +74,9 @@ import {
   todayLabel,
   todayLocal,
   toggleBody,
-  toggleMethod,
+  isMethodCode,
+  parseMethods,
+  setMethodsText,
 } from './model'
 import { adjustmentSchema, cancelledSchema, latePaymentsSchema, manualCreatedSchema, markedPaidSchema, orderDetailSchema, orderQueriedSchema, type OrderDetail, type PaymentHistory, type Provider } from './schemas'
 
@@ -567,11 +569,22 @@ describe('late payments, providers and adjustments', () => {
     expect(classifyFailure(e, true)).toEqual({ kind: 'fields', fields: { settlement: '应付金额低于支付渠道的最低付款额' } })
   })
 
-  it('keeps methods in canonical order and moves the default off an unticked method', () => {
-    const f = { ...emptyProviderForm(), methods: ['wxpay'], default_method: 'wxpay' }
-    expect(toggleMethod(f, 'alipay', true)).toMatchObject({ methods: ['alipay', 'wxpay'], default_method: 'wxpay' })
-    expect(toggleMethod(f, 'wxpay', false)).toMatchObject({ methods: [], default_method: '' })
-    expect(toggleMethod({ ...f, methods: ['alipay', 'wxpay'] }, 'wxpay', false)).toMatchObject({ methods: ['alipay'], default_method: 'alipay' })
+  it('支付类型自由填写：拆分、去重、保序，默认方式不在新列表里就改成第一个', () => {
+    expect(parseMethods('alipay, wxpay')).toEqual(['alipay', 'wxpay'])
+    expect(parseMethods(' usdt.binance，usdt.polygon  usdt.binance ')).toEqual(['usdt.binance', 'usdt.polygon'])
+    expect(parseMethods('  ')).toEqual([])
+    const f = emptyProviderForm()
+    expect(setMethodsText(f, 'wxpay, qqpay')).toMatchObject({ methods: ['wxpay', 'qqpay'], methods_text: 'wxpay, qqpay', default_method: 'wxpay' })
+    expect(setMethodsText(f, 'wxpay,alipay')).toMatchObject({ default_method: 'alipay' })
+    expect(setMethodsText(f, '')).toMatchObject({ methods: [], default_method: '' })
+  })
+
+  it('支付类型的写法与后端一致', () => {
+    for (const ok of ['alipay', 'wxpay', 'qqpay', 'usdt.binance', 'usdt_trc.tron']) expect(isMethodCode(ok), ok).toBe(true)
+    for (const bad of ['', 'Alipay', 'usdt.', '.tron', 'usdt.a.b', '1abc', 'offline', 'a b', 'usdt/tron', 'a'.repeat(33)]) expect(isMethodCode(bad), bad).toBe(false)
+    const f = emptyProviderForm()
+    expect(providerProblems({ ...f, ...setMethodsText(f, 'alipay, Bad Type'), merchant_id: '1', key: 'k', base_url: 'https://pay.example.com' }, 'create').methods).toContain('小写字母开头')
+    expect(providerProblems({ ...f, ...setMethodsText(f, 'usdt.binance, usdt.polygon'), merchant_id: '1', key: 'k', base_url: 'https://pay.example.com', code: 'gm' }, 'create')).toEqual({})
   })
 
   it('validates the provider form like the backend and leaves blank secrets blank', () => {
@@ -583,7 +596,7 @@ describe('late payments, providers and adjustments', () => {
     expect(providerProblems({ ...good, base_url: 'http://127.0.0.1:8080', allow_private_host: true }, 'create')).toEqual({})
     expect(providerProblems({ ...good, base_url: 'https://pay.example.com?a=1' }, 'create').base_url).toBeDefined()
     expect(providerProblems({ ...good, submit_path: '//evil.example.com/x' }, 'create').submit_path).toBeDefined()
-    expect(providerProblems({ ...good, methods: [] }, 'create').methods).toBe('至少选一种支付方式')
+    expect(providerProblems({ ...good, methods: [] }, 'create').methods).toBe('至少填一种支付类型')
     expect(providerProblems({ ...good, merchant_id: '', key: '' }, 'create')).toMatchObject({ merchant_id: '必填', key: '必填' })
     // 编辑弹窗把现值填好，清空不能保存
     expect(Object.keys(providerProblems({ ...good, merchant_id: '', key: '' }, 'edit'))).toEqual(['merchant_id', 'key'])

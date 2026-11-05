@@ -15,6 +15,12 @@ var paymentMethodLabels = map[string]string{
 	"alipay": "支付宝",
 	"wxpay":  "微信支付",
 	"qqpay":  "QQ 钱包",
+	// 自建 USDT 网关（GMPay）的「币.链」选择器；链名是 GMPay 里的网络名（binance 即 BSC）
+	"usdt.binance":  "USDT（BSC）",
+	"usdt.polygon":  "USDT（Polygon）",
+	"usdt.tron":     "USDT（TRC20）",
+	"usdt.solana":   "USDT（Solana）",
+	"usdt.ethereum": "USDT（以太坊）",
 }
 
 // paymentMethodsResponse 对应 GET /v1/payment-methods。

@@ -179,7 +179,7 @@ func providerMethods(p providerRecord) []string {
 	} else if p.DefaultMethod != "" {
 		out = []string{p.DefaultMethod}
 	}
-	return slices.DeleteFunc(out, func(m string) bool { return !slices.Contains(EpayMethods, m) })
+	return slices.DeleteFunc(out, func(m string) bool { return !ValidEpayMethod(m) })
 }
 
 func resolveMethod(p providerRecord, requested string) (string, error) {

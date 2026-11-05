@@ -192,3 +192,69 @@ func TestEpayMethodSelection(t *testing.T) {
 		t.Fatalf("门户可选方式应正好是支付宝与微信: %v", seen)
 	}
 }
+
+// 支付类型自由填写：接 GMPay 这类自建 USDT 网关时，类型是 usdt.binance、usdt.polygon 这样的「币.链」选择器。
+// 渠道、下单地址、回调入账、收款记录里的方式串都要认得带点号的类型（迁移 00105 放宽了库里的约束）。
+func TestEpayFreeFormMethods(t *testing.T) {
+	e, ctx := newEnv(t)
+	user := e.mkUser(t, ctx)
+	code := "epay-" + uuid.New().String()[:8]
+	if _, err := e.svc.CreateProvider(ctx, CreateProviderInput{
+		Code:    code,
+		Adapter: AdapterEpay,
+		ProviderSettings: ProviderSettings{
+			DisplayName: "USDT 收款", BaseURL: "https://gm.example.test",
+			Methods: []string{"usdt.binance", "usdt.polygon"}, DefaultMethod: "usdt.binance",
+			MerchantID: epayTestPid, Key: epayTestKey,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.exec(ctx, `UPDATE payment_providers SET accepting_new = true WHERE code = ?`, code); err != nil {
+		t.Fatal(err)
+	}
+	orderID, orderNo := e.mkOrder(t, ctx, user)
+	in := e.intentInput(code, orderID, orderNo, user)
+	in.Method = "usdt.polygon"
+	res, err := e.svc.CreateIntent(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(res.RedirectURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := u.Query().Get("type"); got != "usdt.polygon" {
+		t.Fatalf("发给渠道的 type=%q，期望 usdt.polygon: %s", got, res.RedirectURL)
+	}
+	ack, err := e.svc.HandleWebhook(ctx, code, signedNotify(res.OutTradeNo, "EP-usdt", "usdt.polygon", "9.90", "TRADE_SUCCESS"))
+	if err != nil || string(ack.Body) != "success" {
+		t.Fatalf("回调应入账并回 success: %v %q", err, ack.Body)
+	}
+	var gotMethod string
+	if err := e.row(ctx, `SELECT method FROM payments WHERE order_id = ?`, orderID).Scan(&gotMethod); err != nil {
+		t.Fatal(err)
+	}
+	if gotMethod != "usdt.polygon" {
+		t.Fatalf("收款里记的方式 %q，期望 usdt.polygon", gotMethod)
+	}
+	// 没登记的类型不能下单
+	in2 := e.intentInput(code, orderID, orderNo, user)
+	in2.Method = "alipay"
+	if _, err := e.svc.CreateIntent(ctx, in2); err == nil {
+		t.Fatal("渠道没登记 alipay，不该能用它下单")
+	}
+}
+
+func TestValidEpayMethod(t *testing.T) {
+	for _, ok := range []string{"alipay", "wxpay", "qqpay", "usdt.binance", "usdt.polygon", "usdt_trc.tron", "a"} {
+		if !ValidEpayMethod(ok) {
+			t.Errorf("%q 应合法", ok)
+		}
+	}
+	for _, bad := range []string{"", "Alipay", "usdt.", ".tron", "usdt.a.b", "1abc", "offline", "a b", "alipay,wxpay", "usdt/tron", strings.Repeat("a", 33)} {
+		if ValidEpayMethod(bad) {
+			t.Errorf("%q 应不合法", bad)
+		}
+	}
+}

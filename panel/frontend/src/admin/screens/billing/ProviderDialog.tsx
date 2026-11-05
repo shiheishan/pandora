@@ -5,7 +5,6 @@ import { useFailure, useIntentKey } from '../../actions'
 import { providerWrittenSchema, useInvalidateBilling, type Provider } from './api'
 import css from './Billing.module.css'
 import {
-  EPAY_METHODS,
   PROVIDER_ADAPTERS,
   adapterLabel,
   credentialLabels,
@@ -16,7 +15,7 @@ import {
   providerFormFrom,
   providerProblems,
   switchAdapter,
-  toggleMethod,
+  setMethodsText,
   type ProviderForm,
 } from './model'
 import { BTCPayNote, CoinbaseNote, CoinPaymentsNote, FeeFields } from './ProviderFields'
@@ -130,27 +129,19 @@ function ProviderFormModal({ editing, onClose }: { editing: Provider | null; onC
               <Input label="下单路径" mono value={form.submit_path} onChange={(e) => set('submit_path', e.target.value)} error={errors.submit_path} />
               <Input label="查询接口路径" mono value={form.api_path} onChange={(e) => set('api_path', e.target.value)} error={errors.api_path} />
             </div>
-            <fieldset className={`${css.stack} ${css.fieldset}`} aria-describedby={errors.methods ? 'provider-methods-error' : undefined}>
-              <legend className={css.fieldLabel}>支付方式（结账页按勾选顺序列出）</legend>
-              <div className={css.toolbar}>
-                {EPAY_METHODS.map((m) => (
-                  <Checkbox
-                    key={m.value}
-                    label={m.label}
-                    checked={form.methods.includes(m.value)}
-                    onChange={(e) => {
-                      setForm((f) => toggleMethod(f, m.value, e.target.checked))
-                      setErrors({})
-                    }}
-                  />
-                ))}
-              </div>
-              {errors.methods && (
-                <span id="provider-methods-error" role="alert" className={`${css.small} ${css.tone_danger}`}>
-                  {errors.methods}
-                </span>
-              )}
-            </fieldset>
+            <Input
+              label="支付类型"
+              mono
+              autoComplete="off"
+              placeholder="alipay, wxpay"
+              hint="发给支付网关的 type，多个用逗号分隔，结账页按这个顺序列出。如 alipay、wxpay、qqpay；接 GMPay 填 usdt.binance, usdt.polygon"
+              value={form.methods_text}
+              onChange={(e) => {
+                setForm((f) => setMethodsText(f, e.target.value))
+                setErrors({})
+              }}
+              error={errors.methods}
+            />
             <Select
               label="默认方式"
               hint="用户没选方式时用它"
