@@ -235,24 +235,32 @@ export function PlanCard({
   return (
     <section className={cx(css.card, current && css.current)} id={`plan-${plan.id}`}>
       {badge && <span className={cx(css.badge, badge.tone === 'solid' && css.badgeSolid)}>{badge.text}</span>}
-      <Eyebrow>{site}</Eyebrow>
-      <Sticker as="h3">{plan.name}</Sticker>
-      {plan.description && <RichText source={plan.description} className={css.desc} />}
-      {price ? (
-        <div className={css.price}>
-          <span className={css.cur}>¥</span>
-          <Num className={css.priceNum}>{moneyShort(price.unit_amount).replace(/^¥/, '')}</Num>
-          <small>{plan.kind === 'one_time' ? '一次' : periodUnit(periodOf(price))}</small>
-        </div>
-      ) : (
-        <div className={css.price}>—</div>
-      )}
-      <PlanAltPrices plan={plan} />
-      <div className={css.rule} />
-      <PlanFacts plan={plan} />
-      {factsNote && <p className={css.factsNote}>{factsNote}</p>}
-      <div className={css.act}>{action}</div>
-      {note && <p className={css.next}>{note}</p>}
+      <div className={css.head}>
+        <Eyebrow>{site}</Eyebrow>
+        <Sticker as="h3">{plan.name}</Sticker>
+        {plan.description && <RichText source={plan.description} className={css.desc} />}
+      </div>
+      <div className={css.priceBox}>
+        {price ? (
+          <div className={css.price}>
+            <span className={css.cur}>¥</span>
+            <Num className={css.priceNum}>{moneyShort(price.unit_amount).replace(/^¥/, '')}</Num>
+            <small>{plan.kind === 'one_time' ? '一次' : periodUnit(periodOf(price))}</small>
+          </div>
+        ) : (
+          <div className={css.price}>—</div>
+        )}
+        <PlanAltPrices plan={plan} />
+      </div>
+      <div className={css.body}>
+        <div className={css.rule} />
+        <PlanFacts plan={plan} />
+        {factsNote && <p className={css.factsNote}>{factsNote}</p>}
+      </div>
+      <div className={css.foot}>
+        <div className={css.act}>{action}</div>
+        {note && <p className={css.next}>{note}</p>}
+      </div>
     </section>
   )
 }

@@ -1,9 +1,14 @@
+/* 卡片放在 3 列网格里，占 4 行并用子网格：同一排的卡，标题、价格、特性、按钮各自对齐，不因标题折行或少一行价格而错位。
+   网格的行距要设 0，卡与卡之间的间距用 margin-bottom */
 .card {
   position: relative;
   border-radius: 26px;
   padding: 30px 28px 26px;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+  margin-bottom: 24px;
   background: linear-gradient(180deg, var(--surface) 0%, var(--surface-2) 50%, var(--surface-3) 100%);
   box-shadow: var(--lift);
 }
@@ -81,7 +86,14 @@
   list-style: none;
   padding: 0;
   margin: 0 0 28px;
-  flex: 1;
+}
+
+.body {
+  min-width: 0;
+}
+
+.foot {
+  align-self: end;
 }
 
 .factItem {

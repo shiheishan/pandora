@@ -17,6 +17,12 @@
   border-radius: 99px;
   margin-left: 6px;
   vertical-align: 2px;
+  /* 名字很长时不折成多行，超出显示省略号 */
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .soft {
