@@ -15,10 +15,10 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
-// planOrder 报告订单是否买套餐（订单行带套餐）：新购、续费、叠加、换套餐。
+// planOrder 报告订单是否买商品（订单行带套餐或节点商品）：新购、续费、叠加、换套餐、节点购买。
 func planOrder(kind string) bool {
 	switch kind {
-	case KindNew, KindRenewal, KindStack, KindUpgrade:
+	case KindNew, KindRenewal, KindStack, KindUpgrade, KindNode:
 		return true
 	default:
 		return false
@@ -28,6 +28,12 @@ func planOrder(kind string) bool {
 // planArchivedFor 读订单行套餐此刻是否已归档（catalog 的 PlanStatuses，一条只取状态的 SQL；不锁套餐行，与归档并发时以先提交的为准）。
 // 订单行没有套餐时回 false，由后面的检查处理。
 func (s *Service) planArchivedFor(ctx context.Context, it model.Item) (bool, error) {
+	if it.NodeProductID != nil {
+		if s.nodes == nil {
+			return false, errNodeShopMissing
+		}
+		return s.nodes.ProductArchived(ctx, *it.NodeProductID)
+	}
 	if it.PlanID == nil {
 		return false, nil
 	}

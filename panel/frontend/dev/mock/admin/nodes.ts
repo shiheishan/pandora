@@ -17,6 +17,7 @@ import {
   validateRouting,
 } from './nodes-infra.ts'
 import { NODE_PROTOCOL_SCHEMAS } from './node-schemas.ts'
+import { nodeShopRoutes } from './node-shop.ts'
 import { groupRefsOfNode, routeGroupRoutes, visibleTagsForNode } from './route-groups.ts'
 import {
   applyXB,
@@ -672,6 +673,10 @@ export const nodes: MockModule = {
   routes: {
     ...infraRoutes(store),
     ...routeGroupRoutes(store),
+    ...nodeShopRoutes(
+      (id) => findNode(id),
+      () => store.filter((n) => !n.deleted && n.serving_status !== 'retired').map((n) => n.id),
+    ),
     ...xbRoutes({
       find: (id) => (id === undefined ? undefined : findNode(id)),
       list: () => store.filter((n) => !n.deleted) as XBHost[],

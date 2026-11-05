@@ -3,6 +3,7 @@ import type { MockModule, MockResult } from '../types.ts'
 import { assertNoOpenChange, BillingError, createdView, fulfill, isUuid, placeOrder, readStrict, sweepExpired } from './billing.ts'
 import { findPlan, PAY_METHODS, type PayMethod } from './catalog.ts'
 import { gate, isLiveSub, isRevivable, portalState, type PortalState } from './fixtures.ts'
+import { shopForUser } from '../admin/node-shop.ts'
 import { normalizeLabel, profileName } from './purchase.ts'
 import { assertNoPendingNew, quoteRows, quoteTime, settle } from './quote.ts'
 
@@ -164,6 +165,38 @@ export const checkout: MockModule = {
             price,
             effect: { type: 'new', planId: plan.id, priceId: price.id, label },
           })
+          return { status: 201, body: createdView(order) }
+        }),
+      )
+    },
+
+    'GET /v1/me/node-shop': async (ctx) => {
+      if (!(await gate(ctx))) return
+      ctx.send(200, { items: shopForUser(ctx.user.userId) })
+    },
+
+    'POST /v1/me/node-orders': async (ctx) => {
+      const body = await readStrict(ctx, ['price_id', 'use_balance', 'as_of', 'expect'])
+      if (!body) return
+      await ctx.idempotent('node_order_create', () =>
+        guard(() => {
+          const state = portalState(ctx.user.userId)
+          const item = shopForUser(ctx.user.userId).find((i) => i.prices.some((p) => p.id === body.price_id))
+          if (!item) throw new BillingError(409, 'conflict', '所选价格已下架，请重新选择', { reason: 'price_gone' })
+          const rows = quoteRows(state, { action: 'node', node_product_id: item.id, user_id: ctx.user.userId }, quoteTime(body), true)
+          const { row, balance } = settle(state, rows, body.price_id as string, body)
+          const order = placeOrder(state, {
+            kind: 'node',
+            subtotal: row.subtotal,
+            discount: 0,
+            total: row.total,
+            applied: balance.applied,
+            waived: balance.waived,
+            itemName: item.name,
+            effect: { type: 'node' },
+          })
+          order.interval = row.interval
+          order.interval_count = row.interval_count
           return { status: 201, body: createdView(order) }
         }),
       )

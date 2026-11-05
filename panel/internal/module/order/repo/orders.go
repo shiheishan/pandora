@@ -208,3 +208,21 @@ SELECT DISTINCT user_id FROM orders
 	}
 	return out, nil
 }
+
+// PendingNodeOrder 找用户在某个节点商品下最近一笔待支付的节点购买单。
+func (r *Repo) PendingNodeOrder(ctx context.Context, userID, productID uuid.UUID) (model.Order, bool, error) {
+	var o model.Order
+	err := r.d.Conn(ctx).Raw(`
+SELECT * FROM orders
+ WHERE kind = 'node' AND status = 'pending_payment' AND user_id = ?
+   AND EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = orders.id AND oi.node_product_id = ?)
+ ORDER BY created_at DESC
+ LIMIT 1`, userID, productID).Scan(&o).Error
+	if err != nil {
+		return model.Order{}, false, mapErr(err)
+	}
+	if o.ID == uuid.Nil {
+		return model.Order{}, false, nil
+	}
+	return o, true, nil
+}

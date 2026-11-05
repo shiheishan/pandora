@@ -172,6 +172,30 @@ func (h *Handler) createStack(c *gin.Context) {
 	writeCreated(c, created)
 }
 
+// createNodeOrder 门户买（或续）一个独立节点：price_id 是节点商品的价格档，必填。
+func (h *Handler) createNodeOrder(c *gin.Context) {
+	var req createNodeOrderRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	priceID, err := parseID("price_id", req.PriceID)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	created, err := h.svc.CreateNodeOrder(c.Request.Context(), service.NodeOrderInput{
+		PriceID:  priceID,
+		Checkout: req.checkout(),
+		Reply:    createdReply,
+	})
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	writeCreated(c, created)
+}
+
 // landings 买某个套餐时的落点选项（query plan_id）。
 func (h *Handler) landings(c *gin.Context) {
 	planRaw := strings.TrimSpace(c.Query("plan_id"))
@@ -233,6 +257,10 @@ func (h *Handler) quote(c *gin.Context) {
 		return
 	}
 	if in.PlanID, err = optID("plan_id", req.PlanID); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	if in.NodeProductID, err = optID("node_product_id", req.NodeProductID); err != nil {
 		httpx.Fail(c, err)
 		return
 	}

@@ -22,6 +22,7 @@ type Service interface {
 	CreateNewOrder(ctx context.Context, in service.NewOrderInput) (service.Created, error)
 	CreateRenewalOrder(ctx context.Context, in service.RenewalOrderInput) (service.Created, error)
 	CreateStackOrder(ctx context.Context, in service.StackOrderInput) (service.Created, error)
+	CreateNodeOrder(ctx context.Context, in service.NodeOrderInput) (service.Created, error)
 	CreateResetOrder(ctx context.Context, in service.ResetOrderInput) (service.Created, error)
 	Landings(ctx context.Context, planID uuid.UUID) (service.Landings, error)
 	CreatePlanChangeOrder(ctx context.Context, in service.PlanChangeOrderInput) (service.Created, error)
@@ -50,6 +51,7 @@ const (
 	ScopeOrderCreate      = "order_create"
 	ScopeRenewalCreate    = "subscription_renewal_create"
 	ScopeStackCreate      = "subscription_stack_create"
+	ScopeNodeOrderCreate  = "node_order_create"
 	ScopePlanChangeCreate = "subscription_change_plan_create"
 	ScopeTopupCreate      = "balance_topup_create"
 	ScopeAdminCancel      = "admin_order_cancel"
@@ -91,6 +93,8 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/me/subscriptions/:id/change-plan", k.RequireAuth, checkout, k.Idempotency(ScopePlanChangeCreate), h.createPlanChange)
 	// 一次性套餐叠加：金额走统一报价的 action=stack
 	v1.POST("/me/subscriptions/:id/stack", k.RequireAuth, checkout, k.Idempotency(ScopeStackCreate), h.createStack)
+	// 买（或续）一个独立节点：金额走统一报价的 action=node
+	v1.POST("/me/node-orders", k.RequireAuth, checkout, k.Idempotency(ScopeNodeOrderCreate), h.createNodeOrder)
 	// 买流量重置（xb-order #32）：重置哪一份由路径给出，金额走统一报价的 action=reset
 	v1.POST("/me/subscriptions/:id/traffic-reset", k.RequireAuth, checkout, k.Idempotency(ScopeOrderCreate), h.createResetOrder)
 	v1.POST("/me/topups", k.RequireAuth, checkout, k.Idempotency(ScopeTopupCreate), h.createTopup)

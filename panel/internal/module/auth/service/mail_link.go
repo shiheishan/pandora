@@ -195,7 +195,7 @@ func (s *Service) ConsumeMailLogin(ctx context.Context, token string) (Tokens, e
 		return Tokens{}, errs.Wrap(errs.Internal, err)
 	}
 	if admin {
-		return Tokens{}, ErrStaffPortalLogin
+		return Tokens{}, errMailLinkInvalid
 	}
 
 	now := s.now()

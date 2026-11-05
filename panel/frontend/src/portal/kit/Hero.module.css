@@ -89,6 +89,28 @@
   padding: 4px 10px 5px;
 }
 
+/* 套餐名很长（「IEPL-Plus-企业专线套餐（不可叠加流量）」）：缩小字号，别撑成四行 */
+.sticker {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+}
+
+/* 大贴纸左边有 -10px 外边距，最大宽度要补回来，否则右边伸出卡片 */
+.stickerLg {
+  max-width: calc(100% + 10px);
+}
+
+.stickerLg.stickerLong {
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+.stickerMd.stickerLong {
+  font-size: 16px;
+  line-height: 1.2;
+}
+
 /* 大数字 */
 .bigNumber {
   display: flex;

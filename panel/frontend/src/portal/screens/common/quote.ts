@@ -14,8 +14,9 @@ export { type BalanceSplit, type Quote, type QuoteRow } from './quote-schema'
 import { quoteSchema, type BalanceSplit, type Quote, type QuoteRow } from './quote-schema'
 
 export interface QuoteRequest {
-  action: 'new' | 'renew' | 'stack' | 'change' | 'reset'
+  action: 'new' | 'renew' | 'stack' | 'change' | 'reset' | 'node'
   subscription_id?: string
+  node_product_id?: string
   plan_id?: string
   coupon_code?: string
   new_copy?: boolean

@@ -70,7 +70,7 @@ describe('resolveRoute', () => {
   })
 
   it('节点页签按上机器的顺序：服务器在前，模块默认落在服务器', () => {
-    expect(MODULES.nodes.tabs!.map(([k]) => k)).toEqual(['servers', 'nodes', 'pools', 'routing', 'subscription'])
+    expect(MODULES.nodes.tabs!.map(([k]) => k)).toEqual(['servers', 'nodes', 'pools', 'products', 'routing', 'subscription'])
     expect(modulePath('nodes')).toBe('/nodes/servers')
   })
 

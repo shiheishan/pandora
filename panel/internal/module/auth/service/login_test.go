@@ -199,28 +199,30 @@ func TestLoginStaffPortalBlocked(t *testing.T) {
 	uid := h.Users.addUser("staff@example.com", "pass", UserStatusActive)
 	h.Store.addAdmin(uid)
 
-	// 口令是对的：不占失败名额，超过阈值次数也不会被暂停
-	for i := 0; i < failureThreshold+2; i++ {
+	// 口令是对的但回应与口令错完全相同（不透露是管理账号），也占失败名额，超过阈值后同样被暂停
+	for i := 0; i < failureThreshold; i++ {
 		ctx := testCtx(fmt.Sprintf("203.0.113.%d", i+10))
 		_, err := h.S.Login(ctx, authn.AudiencePublic, "staff@example.com", "pass")
-		if !errors.Is(err, ErrStaffPortalLogin) {
+		if !errors.Is(err, errInvalidCredentials) {
 			t.Fatalf("第 %d 次: %v", i+1, err)
 		}
-		if errs.As(err).Code != errs.Forbidden {
-			t.Fatalf("应为 Forbidden")
+		if errs.As(err).Code != errs.Unauthorized {
+			t.Fatalf("应为 Unauthorized")
 		}
 	}
+	// 审计里仍记 staff_portal_blocked，供运维排查
 	blocked := 0
 	for _, r := range h.Audit.events {
 		if r.ev.Action == auditsvc.ActionLoginFailed && r.ev.Data["reason"] == reasonStaffPortal {
 			blocked++
 		}
 	}
-	if blocked != failureThreshold+2 {
-		t.Fatalf("staff_portal_blocked 审计=%d want %d", blocked, failureThreshold+2)
+	if blocked != failureThreshold {
+		t.Fatalf("staff_portal_blocked 审计=%d want %d", blocked, failureThreshold)
 	}
-	if n, _ := h.RDB.Get(testCtx("203.0.113.1"), failureKey(uid, "")).Int(); n != 0 {
-		t.Fatalf("后台人员登门户不应留下失败计数，得 %d", n)
+	_, err := h.S.Login(testCtx("203.0.113.99"), authn.AudiencePublic, "staff@example.com", "pass")
+	if errs.As(err).Code != errs.RateLimited {
+		t.Fatalf("超过阈值应被暂停: %v", err)
 	}
 }
 

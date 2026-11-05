@@ -10,6 +10,7 @@ import { dotTone, headerTarget } from './detail'
 import { GrantTrafficDialog } from './GrantTrafficDialog'
 import { ProfileTab } from './ProfileTab'
 import { NodeAccessTab } from './NodeAccessTab'
+import { NodeGrantsTab } from './NodeGrantsTab'
 import { RiskTab } from './RiskTab'
 import { TimelineTab } from './TimelineTab'
 import { OrdersTab, SubscriptionsTab } from './tabs'
@@ -18,10 +19,10 @@ import { UserSide } from './UserSide'
 import { userBanner } from './userBanner'
 import { UserDialogs, userMenuEntries, type UserDialogKey } from './UserMore'
 
-export type DetailTab = 'profile' | 'sub' | 'orders' | 'timeline' | 'risk' | 'access'
+export type DetailTab = 'profile' | 'sub' | 'orders' | 'timeline' | 'risk' | 'access' | 'grants'
 
 export function isDetailTab(v: string | undefined): v is DetailTab {
-  return v === 'profile' || v === 'sub' || v === 'orders' || v === 'timeline' || v === 'risk' || v === 'access'
+  return v === 'profile' || v === 'sub' || v === 'orders' || v === 'timeline' || v === 'risk' || v === 'access' || v === 'grants'
 }
 
 const DETAIL_TABS: ReadonlyArray<{ value: DetailTab; label: string }> = [
@@ -30,6 +31,7 @@ const DETAIL_TABS: ReadonlyArray<{ value: DetailTab; label: string }> = [
   { value: 'orders', label: '订单与余额' },
   { value: 'timeline', label: '操作记录' },
   { value: 'risk', label: '风控' },
+  { value: 'grants', label: '独立节点' },
   { value: 'access', label: '节点访问' },
 ]
 
@@ -125,6 +127,7 @@ function Body({ d, tab, onTab, backHref, now }: { d: UserDetailData; tab: Detail
         {tab === 'orders' && <OrdersTab d={d} now={now} balanceOpen={balanceOpen} onBalanceOpen={setBalanceOpen} />}
         {tab === 'timeline' && <TimelineTab d={d} />}
         {tab === 'risk' && <RiskTab d={d} now={now} />}
+        {tab === 'grants' && <NodeGrantsTab d={d} now={now} />}
         {tab === 'access' && <NodeAccessTab d={d} now={now} />}
       </DetailPage>
       <UserDialogs d={d} dialog={dialog} onClose={() => setDialog(null)} />

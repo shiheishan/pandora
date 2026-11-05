@@ -465,8 +465,21 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
     pay.mutate()
   }, [pay])
 
+  // 收银台窗口：付完（本页查到已支付）自动关掉；close() 跨域也允许
+  const payWin = useRef<Window | null>(null)
+  const openPayWindow = (url: string) => {
+    if (payWin.current && !payWin.current.closed) {
+      payWin.current.focus()
+      return
+    }
+    const w = window.open(url, '_blank')
+    if (w) w.opener = null
+    payWin.current = w
+  }
   useEffect(() => {
-    if (paid) onPaid()
+    if (!paid) return
+    payWin.current?.close()
+    onPaid()
   }, [paid]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const redirect = pay.data?.http_method === 'GET' ? pay.data.redirect_url : null
@@ -474,8 +487,7 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
     if (!redirect || jumpedOrders.has(orderId)) return
     jumpedOrders.add(orderId)
     // 新窗口打开收银台，本页留着等结果；浏览器拦了弹窗就靠下面的按钮
-    const w = window.open(redirect, '_blank')
-    if (w) w.opener = null
+    openPayWindow(redirect)
   }, [redirect, orderId])
   const unsupported = pay.data?.http_method === 'POST'
   const inProgressWaiting = pay.isError && isApiError(pay.error, 'payment_in_progress') && attempts < PAY_IN_PROGRESS_MAX_RETRIES
@@ -555,7 +567,19 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
         <div className={css.hint}>正在准备付款…</div>
       ) : (
         <>
-          <Btn href={redirect} target="_blank" rel="noopener noreferrer" tone="hot" full onClick={() => setOpened(true)} id="btn-open-pay">
+          <Btn
+            href={redirect}
+            target="_blank"
+            rel="noopener noreferrer"
+            tone="hot"
+            full
+            onClick={(e) => {
+              e.preventDefault()
+              setOpened(true)
+              openPayWindow(redirect)
+            }}
+            id="btn-open-pay"
+          >
             前往{method.label}付款
           </Btn>
           <p className={css.hint}>付款页会在新窗口打开，没打开就点上面的按钮；付完回到这个页面，会自动更新。</p>

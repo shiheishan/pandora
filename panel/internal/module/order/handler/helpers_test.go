@@ -296,3 +296,7 @@ func (f *fakeSvc) MyLegacyOrders(_ context.Context, lf service.LegacyFilter) (se
 func (f *fakeSvc) AdminLegacyOrders(_ context.Context, lf service.LegacyFilter) (service.LegacyOrderList, error) {
 	return f.adminLegacy(lf)
 }
+
+func (f *fakeSvc) CreateNodeOrder(_ context.Context, _ service.NodeOrderInput) (service.Created, error) {
+	return service.Created{}, nil
+}
