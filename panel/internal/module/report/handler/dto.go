@@ -7,6 +7,7 @@ import (
 
 	"github.com/aegispanel/aegis/internal/module/report/service"
 	"github.com/aegispanel/aegis/internal/pkg/money"
+	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 )
 
@@ -643,4 +644,68 @@ func setupFrom(l service.SetupChecklist) setupResponse {
 		items[i] = setupItemResponse{Key: it.Key, Level: it.Level, Title: it.Title, State: it.State, Hint: it.Hint, Module: it.Module, Tab: it.Tab}
 	}
 	return setupResponse{Items: items, Done: l.Done, Total: l.Total}
+}
+
+type kindSalesResponse struct {
+	Kind   string `json:"kind"`
+	Amount int64  `json:"amount"`
+	Orders int64  `json:"orders"`
+}
+
+type planSalesResponse struct {
+	// PlanID 为空的一行是「其它套餐」
+	PlanID *uuid.UUID `json:"plan_id"`
+	Name   string     `json:"name"`
+	Amount int64      `json:"amount"`
+	Orders int64      `json:"orders"`
+}
+
+type expiringBucketResponse struct {
+	WithinDays     int   `json:"within_days"`
+	Count          int64 `json:"count"`
+	EstimateAmount int64 `json:"estimate_amount"`
+	NoHistory      int64 `json:"no_history"`
+}
+
+type salesInsightResponse struct {
+	Days     int                      `json:"days"`
+	Kinds    []kindSalesResponse      `json:"kinds"`
+	Plans    []planSalesResponse      `json:"plans"`
+	Expiring []expiringBucketResponse `json:"expiring"`
+}
+
+func salesInsightFrom(s service.SalesInsight) (salesInsightResponse, error) {
+	out := salesInsightResponse{
+		Days:     s.Days,
+		Kinds:    make([]kindSalesResponse, 0, len(s.Kinds)),
+		Plans:    make([]planSalesResponse, 0, len(s.Plans)),
+		Expiring: make([]expiringBucketResponse, 0, len(s.Expiring)),
+	}
+	for _, k := range s.Kinds {
+		n, err := cents(k.Amount)
+		if err != nil {
+			return salesInsightResponse{}, err
+		}
+		out.Kinds = append(out.Kinds, kindSalesResponse{Kind: k.Kind, Amount: n, Orders: k.Orders})
+	}
+	for _, p := range s.Plans {
+		n, err := cents(p.Amount)
+		if err != nil {
+			return salesInsightResponse{}, err
+		}
+		row := planSalesResponse{Name: p.Name, Amount: n, Orders: p.Orders}
+		if p.PlanID != uuid.Nil {
+			id := p.PlanID
+			row.PlanID = &id
+		}
+		out.Plans = append(out.Plans, row)
+	}
+	for _, b := range s.Expiring {
+		n, err := cents(b.Estimate)
+		if err != nil {
+			return salesInsightResponse{}, err
+		}
+		out.Expiring = append(out.Expiring, expiringBucketResponse{WithinDays: b.WithinDays, Count: b.Count, EstimateAmount: n, NoHistory: b.NoHistory})
+	}
+	return out, nil
 }

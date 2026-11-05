@@ -5,7 +5,7 @@ paths:
 
 # 后台 · 仪表盘
 
-- 版式（样稿 admin-v4 `#p-dash`，外框 `ownHead` 模式：页面自己画页头）：问候行（日期 +「下午好，<me 的名字>」+ 右侧「?」`PageHelpTip`）→ **要处理** → **今天** → **趋势** → **节点与系统**。分节标题在卡片外（`parts.tsx` 的 `Section`），卡片用 ui 的 `Card`，分段切换用 ui 的 `Segmented`。
+- 版式（样稿 admin-v4 `#p-dash`，外框 `ownHead` 模式：页面自己画页头）：问候行（日期 +「下午好，<me 的名字>」+ 右侧「?」`PageHelpTip`）→ **要处理** → **今天** → **趋势** → **销售与续费** → **节点与系统**。分节标题在卡片外（`parts.tsx` 的 `Section`），卡片用 ui 的 `Card`，分段切换用 ui 的 `Segmented`。
 - 要处理（`Tasks.tsx`，`model.ts` 的 `todoBoard`）：固定三格等宽——待处理工单、提现待审核、超时未支付订单（条目缺席按 0）；数据巡检（`integrity` 条目，每项 `code / count / checked_at`，后端 `report:integrity` 每 30 分钟写）有违例、或某项 `checked_at` 比接口的 `as_of` 早 2 小时以上（`INTEGRITY_STALE_MS`，巡检没在跑或该项每轮失败）时才出第四格「数据巡检」：标红，数字是出问题的检查项数（各项违例单位不同，不相加），小字列前两项「中文名 违例数」、多的写「等 N 项」，有没更新的再接「巡检没在跑：N 项超过 2 小时没更新」，去处跟第一项有违例的检查走（只有没更新的去账务页）。代号到中文名与去处的表是 `model.ts` 的 `INTEGRITY_CHECKS`，与后端 `report/service/integrity.go` 的常量与中文名逐项对应（加检查两边一起改，前端不认识的代号原样显示、排最后）。工单格与巡检格有事时顶部红线、数字标红；工单格去 `#/tickets?f=todo`（与侧栏提醒卡同口径，数字与工单页「待处理」筛选对得上）。证书异常格（`node_certs`，有才出）的去处：只有 1 个且 sample 带 id 时直接打开那个节点（`#/nodes/nodes/<id>`，小字直接写节点名、不加「如」），多于 1 个去 `#/nodes/nodes?f=cert`（节点列表的证书筛选）。离线节点、通知积压**不进**要处理（归系统状态）。分节小字「N 项 · M 项紧急」（紧急 = 工单与数据巡检），全为 0 时「没有待处理的事」。
 - 去处 `Target`（`model.ts`）：`{ module, tab, query?, id? }`，`id` = 打开某一条，由 `targetPath` 拼在 `modulePath(module, tab)` 后面（编码后），只用于 `DETAIL_ROUTES` 登记过的「模块:页签」；`parts.tsx` 的 `targetHref` 经它拼 href。
 - 今天（`Kpis.tsx`，`kpiTiles`）：收入 / 付费订单 / 新注册 / 有效订阅 / 此刻在线五格（11-05 加第五格：`nodes.online_users`，近设备识别窗口内有在线来源的订阅数，去重；对照「节点在线 6/7」；手机两列、第五格独占一行），各带一行对照（昨天全天、待支付、近 7 天、7 天内到期），全部取 `GET v1/overview`；分节小字「截至 HH:mm」，右侧「看订单 ›」。没有近 24 小时流量格。
@@ -25,3 +25,4 @@ paths:
 - 用户流量排行只显示脱敏邮箱（`email_masked`）。
 - 页面说明放 `admin/page-help.ts` 的 `PAGE_HELP['dash']`，不写在页面里。
 - 趋势图（11-05）：收入与日活用折线连点（`pathThrough(points, false)`），不再画 Catmull-Rom 曲线——每天是离散值，曲线会把起伏画得比真实的夸张；纵轴五档（0 / 25 / 50 / 75 / 100%），刻度与横轴字号 12px。节点页的带宽图（`NodeMonitor`）仍用平滑曲线。
+- 销售与续费（11-05，`Sales.tsx`，纯函数 `salesModel.ts`，`GET v1/dashboard/sales?days=7|30|90`）：左卡「收入构成」——新购 / 续费 / 换套餐三段占比条加图例，下面按套餐的金额条（前 6 个套餐，其余并进「其它套餐」，`plan_id` 为 null）；右卡「到期前瞻」——3 / 7 / 30 天内到期的生效订阅数与预计续费额（累计口径，每份订阅取最近一笔新购或续费订单的实付，没有付费记录的不估、写明有几份没算）。只算套餐新购、续费、换套餐，不含充值与流量包；金额是订单实付（含余额支付），不是账本净额，所以和趋势卡的「净收入」不会逐分相等。文件名不能叫 `sales.ts`（Windows 上和 `Sales.tsx` 大小写冲突）。

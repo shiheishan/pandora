@@ -27,6 +27,7 @@ type Service interface {
 	SetupChecklist(ctx context.Context) (service.SetupChecklist, error)
 	SystemStatus(ctx context.Context) (service.SystemStatus, error)
 	ActivityTimeseries(ctx context.Context, days int) ([]service.ActivityPoint, error)
+	SalesInsight(ctx context.Context, days int) (service.SalesInsight, error)
 }
 
 var _ Service = (*service.Service)(nil)
@@ -61,6 +62,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/dashboard/setup", k.RequireAuth, h.setup)
 	v1.GET("/system/status", k.RequireAuth, h.systemStatus)
 	v1.GET("/stats/timeseries", k.RequireAuth, h.activityTimeseries)
+	v1.GET("/dashboard/sales", k.RequireAuth, h.salesInsight)
 }
 
 func (h *Handler) overview(c *gin.Context) {
@@ -242,6 +244,25 @@ func (h *Handler) activityTimeseries(c *gin.Context) {
 		return
 	}
 	httpx.OK(c, activityTimeseriesFrom(pts))
+}
+
+func (h *Handler) salesInsight(c *gin.Context) {
+	var q daysQuery
+	if err := httpx.BindQuery(c, &q); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	s, err := h.svc.SalesInsight(c.Request.Context(), q.Days)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	resp, err := salesInsightFrom(s)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, resp)
 }
 
 func bindTrafficQuery(c *gin.Context) (service.TrafficQuery, error) {

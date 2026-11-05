@@ -90,3 +90,22 @@ func (s *Service) LatestFetchAt(ctx context.Context) (*time.Time, error) {
 	}
 	return at, nil
 }
+
+// ExpiringSubscription 是一份快到期的生效订阅。
+type ExpiringSubscription struct {
+	ID        uuid.UUID
+	PeriodEnd time.Time
+}
+
+// ExpiringLive 列出周期在 (now, until] 内结束的生效订阅，按到期时间升序，给看板的到期前瞻。
+func (s *Service) ExpiringLive(ctx context.Context, now, until time.Time) ([]ExpiringSubscription, error) {
+	rows, err := s.repo.ExpiringLive(ctx, now, until)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ExpiringSubscription, len(rows))
+	for i, r := range rows {
+		out[i] = ExpiringSubscription{ID: r.ID, PeriodEnd: r.PeriodEnd}
+	}
+	return out, nil
+}

@@ -3,6 +3,9 @@ package service
 import (
 	"context"
 	"time"
+
+	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 )
 
 // ReportOrderCounts 是看板的订单计数。
@@ -30,4 +33,58 @@ func (s *Service) ReportOrderCounts(ctx context.Context, since, staleBefore time
 // PendingStaleCount 查超过 staleBefore 仍未支付的订单数。
 func (s *Service) PendingStaleCount(ctx context.Context, staleBefore time.Time) (int64, error) {
 	return s.repo.PendingStaleCount(ctx, staleBefore)
+}
+
+// KindSales 是窗口内一种订单类型的销售额。
+type KindSales struct {
+	Kind   string
+	Amount decimal.Decimal
+	Orders int64
+}
+
+// PlanSales 是窗口内一个套餐的销售额。
+type PlanSales struct {
+	PlanID uuid.UUID
+	Name   string
+	Amount decimal.Decimal
+	Orders int64
+}
+
+// SalesBreakdown 是窗口内套餐销售（新购、续费、换套餐，不含充值与流量包）按类型与按套餐的拆分。
+type SalesBreakdown struct {
+	Kinds []KindSales
+	Plans []PlanSales // 实付从高到低
+}
+
+// SalesBreakdown 汇总 paid_at 落在 [from, to) 的套餐订单实付。
+func (s *Service) SalesBreakdown(ctx context.Context, from, to time.Time) (SalesBreakdown, error) {
+	kinds, err := s.repo.SalesByKind(ctx, from, to)
+	if err != nil {
+		return SalesBreakdown{}, err
+	}
+	plans, err := s.repo.SalesByPlan(ctx, from, to)
+	if err != nil {
+		return SalesBreakdown{}, err
+	}
+	out := SalesBreakdown{Kinds: make([]KindSales, len(kinds)), Plans: make([]PlanSales, len(plans))}
+	for i, k := range kinds {
+		out.Kinds[i] = KindSales{Kind: k.Kind, Amount: k.Amount, Orders: k.Orders}
+	}
+	for i, p := range plans {
+		out.Plans[i] = PlanSales{PlanID: p.PlanID, Name: p.Name, Amount: p.Amount, Orders: p.Orders}
+	}
+	return out, nil
+}
+
+// LastPaidAmounts 取每份订阅最近一笔新购或续费订单的实付；没有付费记录的订阅不在结果里。
+func (s *Service) LastPaidAmounts(ctx context.Context, subIDs []uuid.UUID) (map[uuid.UUID]decimal.Decimal, error) {
+	rows, err := s.repo.LastPaidBySubscription(ctx, subIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]decimal.Decimal, len(rows))
+	for _, r := range rows {
+		out[r.SubscriptionID] = r.Amount
+	}
+	return out, nil
 }

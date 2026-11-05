@@ -190,6 +190,28 @@ export const dash: MockModule = {
       ctx.send(200, { days, points, previous_total: sumNet(days, days * 2) })
     },
 
+    // 套餐销售拆分与到期前瞻：形状与 Go salesInsightFrom 一致，金额是分；days 只收 7 / 30 / 90，缺省 30
+    'GET /v1/dashboard/sales': (ctx) => {
+      const daysRaw = ctx.query.get('days')
+      const days = daysRaw === null ? 30 : isInt(daysRaw) ? Number(daysRaw) : 0
+      if (![7, 30, 90].includes(days)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { days: '只支持 7、30、90' })
+      const k = days / 30
+      const kinds = [
+        { kind: 'new', amount: Math.round(3_180_000 * k), orders: Math.round(212 * k) },
+        { kind: 'renewal', amount: Math.round(6_920_000 * k), orders: Math.round(486 * k) },
+        { kind: 'upgrade', amount: Math.round(310_000 * k), orders: Math.round(19 * k) },
+      ]
+      const planAmounts = [['月付 100G', 3_900_000], ['季付 300G', 2_700_000], ['年付 1T', 1_900_000], ['月付 500G', 1_300_000], ['一次性 200G', 420_000]]
+      const plans = planAmounts.map(([name, amount], i) => ({ plan_id: `00000000-0000-4000-8000-00000000010${i}`, name: name as string, amount: Math.round((amount as number) * k), orders: Math.round((300 - i * 50) * k) }))
+      plans.push({ plan_id: null as unknown as string, name: '其它套餐', amount: Math.round(190_000 * k), orders: Math.round(26 * k) })
+      const expiring = [
+        { within_days: 3, count: 148, estimate_amount: 3_560_000, no_history: 6 },
+        { within_days: 7, count: 731, estimate_amount: 16_840_000, no_history: 22 },
+        { within_days: 30, count: 2_906, estimate_amount: 65_210_000, no_history: 94 },
+      ]
+      ctx.send(200, { days, kinds, plans, expiring })
+    },
+
     'GET /v1/dashboard/traffic/nodes': (ctx) => {
       const w = trafficWindow(ctx)
       if (!w) return

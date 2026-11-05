@@ -267,3 +267,25 @@ export function useActivity(days: RevenueDays) {
     placeholderData: keepPreviousData,
   })
 }
+
+// ---------------------------------------------------------------------------
+// GET v1/dashboard/sales（report handler salesInsight）：套餐销售的类型与套餐拆分，加未来 30 天的到期前瞻。金额都是分。
+// plan_id 为 null 的一行是「其它套餐」；kind 是 Go 订单类型里算销售的三种
+// ---------------------------------------------------------------------------
+export const salesSchema = z.object({
+  days: count,
+  kinds: z.array(z.object({ kind: z.enum(['new', 'renewal', 'upgrade']), amount: int, orders: count })),
+  plans: z.array(z.object({ plan_id: z.string().nullable(), name: z.string(), amount: int, orders: count })),
+  expiring: z.array(z.object({ within_days: count, count, estimate_amount: int, no_history: count })),
+})
+export type Sales = z.output<typeof salesSchema>
+
+export function useSales(days: RevenueDays) {
+  const api = useApi()
+  return useQuery({
+    queryKey: ['admin', 'dash', 'sales', days],
+    queryFn: ({ signal }) => api.get('v1/dashboard/sales', salesSchema, { signal, query: { days } }),
+    meta: { topics: ['orders.changed'] },
+    placeholderData: keepPreviousData,
+  })
+}
