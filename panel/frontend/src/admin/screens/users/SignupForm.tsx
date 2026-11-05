@@ -95,7 +95,7 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
   const captchaText = (key: 'captcha_site_key' | 'captcha_secret' | 'recaptcha_v3_threshold') => ({ ...auto.text(key), onBlur: () => commitCaptcha() })
 
   const planOptions = useMemo(
-    () => (plans.data ?? []).filter((p) => p.status !== 'archived').map((p) => ({ value: p.id, label: p.name })),
+    () => (plans.data ?? []).map((p) => ({ value: p.id, label: p.name })),
     [plans.data],
   )
 

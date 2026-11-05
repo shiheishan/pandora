@@ -54,7 +54,7 @@ func (s *Service) SettlePayment(ctx context.Context, in paymentsvc.SettleInput) 
 		if item, err = s.onlyItem(ctx, o); err != nil {
 			return err
 		}
-		archived, err := s.planArchivedFor(ctx, item)
+		archived, err := s.productArchivedFor(ctx, item)
 		if err != nil {
 			return err
 		}

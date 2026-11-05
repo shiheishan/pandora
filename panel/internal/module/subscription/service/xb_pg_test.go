@@ -77,16 +77,6 @@ func TestPGSignupTrialSkips(t *testing.T) {
 		}
 	}
 
-	user2 := newUser(t, e, ctx)
-	planArchived, verArchived := newPlan(t, e, ctx, quotaSpec{MetricTraffic, PeriodCycle, i64(gib)})
-	e.exec(t, ctx, `UPDATE plans SET current_version_id = ?, status = 'archived' WHERE id = ?`, verArchived, planArchived)
-	if err := e.svc.GrantSignupTrial(ctx, user2, planArchived, 24); err != nil {
-		t.Fatal(err)
-	}
-	if n := countRows(t, e, ctx, `SELECT count(*) FROM subscriptions WHERE user_id = ?`, user2); n != 0 {
-		t.Fatal("归档套餐不应开通")
-	}
-
 	user3 := newUser(t, e, ctx)
 	planDraft, _ := newPlan(t, e, ctx, quotaSpec{MetricTraffic, PeriodCycle, i64(gib)})
 	if err := e.svc.GrantSignupTrial(ctx, user3, planDraft, 24); err != nil {

@@ -44,7 +44,7 @@ func visibleTo(p Plan, v viewer) bool {
 }
 
 // planRefusal 按用途判断套餐能否使用，nil 表示能用；不可见与不存在统一报 ErrNotFound（不暴露存在与否）。
-//   - 续费：只许订阅套餐；归档或关了续费报 ErrRenewalNotAllowed；不看可见性；
+//   - 续费：只许订阅套餐；关了续费报 ErrRenewalNotAllowed；不看可见性；
 //   - 新购、换套餐、叠加：套餐在售、对这个人可见（后台开单跳过可见性），再看各自的开关；
 //   - 最后要求有当前发布版本。
 func planRefusal(p Plan, use Use, v viewer, manual bool) error {
@@ -52,9 +52,6 @@ func planRefusal(p Plan, use Use, v viewer, manual bool) error {
 	case UseRenewal:
 		if p.Kind != KindSubscription {
 			return ErrChangeNotAllowed
-		}
-		if p.Status == PlanArchived {
-			return ErrRenewalNotAllowed
 		}
 		if !p.AllowRenewal {
 			return ErrRenewalNotAllowed

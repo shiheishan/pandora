@@ -130,8 +130,6 @@ type OpsTelegram interface {
 type OpsGroupUsage interface {
 	// GroupUsage 返回各用户组被引用的情况；没有任何引用的组不在结果里。
 	GroupUsage(ctx context.Context) (map[uuid.UUID]GroupUsage, error)
-	// ReleaseArchivedPlanVisibility 删掉已归档套餐可见名单里对这个组的引用（删组时同一事务里调），返回涉及的套餐数。
-	ReleaseArchivedPlanVisibility(ctx context.Context, groupID uuid.UUID) (int, error)
 }
 
 // UseOpsWallets 只在启动装配时调用（不并发安全）。

@@ -89,8 +89,8 @@ func mySubscription(sm Summary, plan catalogsvc.Plan, prices map[uuid.UUID]catal
 	}
 	v.NextResetAt = nextResetAt(sm.Quotas)
 	v.Changeable = sm.State.AcceptsChange()
-	v.Renewable = v.Changeable && plan.Kind == catalogsvc.KindSubscription && plan.Status != catalogsvc.PlanArchived && plan.AllowRenewal
-	v.Stackable = v.Changeable && plan.Kind == catalogsvc.KindOneTime && plan.Status != catalogsvc.PlanArchived && plan.AllowNewPurchase
+	v.Renewable = v.Changeable && plan.Kind == catalogsvc.KindSubscription && plan.AllowRenewal
+	v.Stackable = v.Changeable && plan.Kind == catalogsvc.KindOneTime && plan.AllowNewPurchase
 	if sm.Price.PriceID != nil {
 		if pr, ok := prices[*sm.Price.PriceID]; ok {
 			v.RenewalPrice = &RenewalPrice{

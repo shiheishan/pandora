@@ -177,7 +177,7 @@ export function renewText(sub: Subscription, now: Date = new Date()): string | n
   return `续费，恢复使用 · 续到 ${day(sub.renew_until, now)}`
 }
 
-/** 订阅套餐生效中但不再续费（归档、关了续费）：到期后结束，给「换个套餐」的出路 */
+/** 订阅套餐生效中但不再续费（关了续费）：到期后结束，给「换个套餐」的出路 */
 export function noRenewNote(sub: Subscription, now: Date = new Date()): string | null {
   return sub.plan_kind === 'subscription' && !isExpiredNow(sub, now) && !sub.renewable ? '这个套餐不再续费，到期后结束，可以换个套餐。' : null
 }

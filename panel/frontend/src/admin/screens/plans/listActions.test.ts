@@ -93,11 +93,10 @@ describe('lineLabel', () => {
     expect(lineLabel(row({ pool_ids: ['p1', 'p2'] }), many).text).toBe('低级、企业')
     expect(lineLabel(row({ pool_ids: ['p1', 'p2', 'p3', 'p4', 'p5'] }), many).text).toBe('低级、企业、高级、软路由 等 5 项')
   })
-  it('池名没取到时退回个数；没绑权限组与没有可服务节点标警示，已归档不警示', () => {
+  it('池名没取到时退回个数；没绑权限组与没有可服务节点标警示，没有权限组一律警示', () => {
     expect(lineLabel(row({ pool_ids: ['x', 'y'] }), names).text).toBe('2 个权限组')
     expect(lineLabel(row({ pool_ids: [] }), names)).toEqual({ text: '未绑定', warn: true })
     expect(lineLabel(row({ pool_ids: ['a'], node_count: 0 }), names).warn).toBe(true)
-    expect(lineLabel(row({ pool_ids: [], status: 'archived' }), names).warn).toBe(false)
   })
 })
 
@@ -106,10 +105,9 @@ describe('switchView', () => {
     expect(switchView(row({ allow_new_purchase: false }), 'new')).toEqual({ checked: false, disabled: false, reason: null })
     expect(switchView(row(), 'renewal')).toEqual({ checked: true, disabled: false, reason: null })
   })
-  it('一次性套餐的续费、已归档、还没发布的灰着并说原因', () => {
+  it('一次性套餐的续费、还没发布的灰着并说原因', () => {
     expect(switchView(row({ kind: 'one_time' }), 'renewal')).toMatchObject({ checked: false, disabled: true, reason: '一次性套餐不能续费' })
     expect(switchView(row({ kind: 'one_time' }), 'new').disabled).toBe(false)
-    expect(switchView(row({ status: 'archived' }), 'new')).toMatchObject({ disabled: true, reason: '已归档的套餐不能再改销售设置' })
     expect(switchView(row({ status: 'draft' }), 'new')).toMatchObject({ disabled: true })
   })
 })
@@ -139,12 +137,8 @@ describe('pendingNote 与 rowMenu', () => {
     expect(pendingNote({ status: 'draft', draft_version: 1 })).toBe('还没上架，v1 待发布')
     expect(pendingNote({ status: 'active', draft_version: null })).toBeNull()
   })
-  it('菜单五项，归档红字；已归档的只能看与复制', () => {
-    expect(rowMenu({ status: 'active' }).map((m) => m.key)).toEqual(['edit', 'prices', 'pools', 'copy', 'archive'])
-    expect(rowMenu({ status: 'active' }).every((m) => m.reason === null)).toBe(true)
-    const archived = rowMenu({ status: 'archived' })
-    expect(archived.filter((m) => m.reason === null).map((m) => m.key)).toEqual(['edit', 'copy'])
-    expect(archived.find((m) => m.key === 'archive')?.danger).toBe(true)
+  it('菜单四项，没有归档', () => {
+    expect(rowMenu().map((m) => m.key)).toEqual(['edit', 'prices', 'pools', 'copy'])
   })
 })
 

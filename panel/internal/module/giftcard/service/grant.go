@@ -213,9 +213,6 @@ func (s *Service) preparePlanTarget(ctx context.Context, user uuid.UUID, t Templ
 		if plan.Kind != catalogsvc.KindSubscription {
 			return planPrep{}, ErrChoiceStale
 		}
-		if plan.Status == catalogsvc.PlanArchived {
-			return planPrep{}, ErrRenewArchived
-		}
 		return planPrep{plan: plan, sub: sub}, nil
 	case KindStack:
 		if opt.SubscriptionID == nil {

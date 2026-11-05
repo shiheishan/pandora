@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PlanDetail, PlanRow, PriceRow, VersionRow } from './schemas'
 import {
-  ARCHIVE_BODY,
   GiB,
   KIND_LABELS,
   STATUS_FILTER_OPTIONS,
@@ -26,7 +25,6 @@ import {
   filterPlans,
   formatTraffic,
   isDetailTab,
-  isLive,
   isKindFilter,
   isStatusFilter,
   kbpsToMbps,
@@ -141,7 +139,7 @@ describe('constants', () => {
   })
 
   it('lists status filter options', () => {
-    expect(STATUS_FILTER_OPTIONS.map((o) => o.value)).toEqual(['all', 'active', 'draft', 'archived'])
+    expect(STATUS_FILTER_OPTIONS.map((o) => o.value)).toEqual(['all', 'active', 'draft'])
   })
 
   it('keeps the four tiers in display order', () => {
@@ -215,10 +213,8 @@ describe('list filters', () => {
     const rows = [
       planRow({ id: 'a', name: '标准 Standard', kind: 'subscription', status: 'active' }),
       planRow({ id: 'b', code: 'once-30', kind: 'one_time', status: 'draft' }),
-      planRow({ id: 'z', kind: 'subscription', status: 'archived' }),
     ]
     expect(filterPlans(rows, { kind: 'all', status: 'all', q: '' })).toHaveLength(2)
-    expect(filterPlans(rows, { kind: 'all', status: 'archived', q: '' }).map((r) => r.id)).toEqual(['z'])
     expect(filterPlans(rows, { kind: 'one_time', status: 'all', q: '' }).map((r) => r.id)).toEqual(['b'])
     expect(filterPlans(rows, { kind: 'all', status: 'active', q: '' }).map((r) => r.id)).toEqual(['a'])
     expect(filterPlans(rows, { kind: 'all', status: 'all', q: 'standard' }).map((r) => r.id)).toEqual(['a'])
@@ -233,7 +229,6 @@ describe('list filters', () => {
     ]
     expect(kindCounts(rows, 'active')).toEqual({ all: 2, subscription: 1, one_time: 1 })
     expect(kindCounts(rows, 'all')).toEqual({ all: 3, subscription: 2, one_time: 1 })
-    expect(kindCounts([...rows, planRow({ id: 'd', kind: 'subscription', status: 'archived' })], 'all')).toEqual({ all: 3, subscription: 2, one_time: 1 })
   })
 })
 
@@ -293,12 +288,6 @@ describe('planListView', () => {
     expect(planListView(planRow({ kind: 'one_time' })).quota).toBe('10.0 GB 总量')
   })
 
-  it('does not warn on archived plans', () => {
-    const v = planListView(planRow({ status: 'archived', pool_ids: [], node_count: 0 }))
-    expect(v.lines).toBe('未绑定')
-    expect(v.linesWarn).toBe(false)
-  })
-
   it('warns when nothing is bound or no node is deliverable', () => {
     expect(planListView(planRow({ pool_ids: [] })).linesWarn).toBe(true)
     expect(planListView(planRow({ node_count: 0 })).linesWarn).toBe(true)
@@ -318,10 +307,8 @@ describe('detail shell', () => {
     expect(once.map((t) => t.value)).toEqual(['overview', 'pools', 'versions'])
   })
 
-  it('builds subtitle and liveness', () => {
+  it('builds subtitle', () => {
     expect(planSubtitle(planDetail())).toBe('订阅套餐 · 12 个有效订阅')
-    expect(isLive(planDetail())).toBe(true)
-    expect(isLive(planDetail({ status: 'archived' }))).toBe(false)
     expect(draftVersion(planDetail())).toBeUndefined()
     const p = planDetail({ versions: [version({ id: 'v1' }), version({ id: 'v2', version: 2, status: 'draft', published_at: null })] })
     expect(draftVersion(p)?.id).toBe('v2')
@@ -329,11 +316,6 @@ describe('detail shell', () => {
 })
 
 describe('overviewNotes', () => {
-  it('describes archived plans', () => {
-    const notes = overviewNotes(planDetail({ status: 'archived', pool_ids: [], allow_new_purchase: false }))
-    expect(notes).toEqual([{ title: '已归档', tone: 'neutral', text: '用户端不再展示、不能新购，老用户不能续费，已有订阅到期后结束。' }])
-  })
-
   it('warns about empty lines and no deliverable nodes', () => {
     expect(overviewNotes(planDetail({ pool_ids: [] }))[0]!.text).toContain('还没有绑定权限组')
     expect(overviewNotes(planDetail({ pool_ids: [] }))[0]!.action).toEqual({ label: '去权限组', tab: 'pools' })
@@ -567,7 +549,6 @@ describe('version list and copies', () => {
     expect(once.body).toBe('发布后新购使用这个版本，已买的老用户不受影响。已发布的版本不能再改。')
     const first = publishCopy(planDetail({ status: 'draft', version: null }), 1)
     expect(first.body.startsWith('首个版本发布后套餐开始售卖。')).toBe(true)
-    expect(ARCHIVE_BODY).toContain('归档后不能恢复')
   })
 })
 
@@ -857,8 +838,8 @@ describe('planBanner', () => {
   const draft = version({ id: 'v2', version: 2, status: 'draft', published_at: null })
 
   it('在售中：写有效订阅数、新购与续费状态', () => {
-    expect(planBanner(planDetail({ active_subscriptions: 13 }))).toEqual({ tone: 'ok', title: '在售中', body: '13 个有效订阅 · 新购开放 · 续费开放' })
-    expect(planBanner(planDetail({ kind: 'one_time', active_subscriptions: 4 })).body).toBe('4 个有效订阅 · 新购开放')
+    expect(planBanner(planDetail({ active_subscriptions: 13 }))).toEqual({ tone: 'ok', title: '在售中', body: '13 个有效订阅 · 用户端显示 · 新购开放 · 续费开放' })
+    expect(planBanner(planDetail({ kind: 'one_time', active_subscriptions: 4 })).body).toBe('4 个有效订阅 · 用户端显示 · 新购开放')
   })
 
   it('有改动待发布：黄色，下一步是发布', () => {
@@ -870,11 +851,6 @@ describe('planBanner', () => {
   it('没权限组或没节点：黄色，下一步是去权限组；新购关了只是提醒，仍写在售中', () => {
     expect(planBanner(planDetail({ pool_ids: [] }))).toMatchObject({ tone: 'warn', title: '还没有绑定权限组', action: { tab: 'pools' } })
     expect(planBanner(planDetail({ node_count: 0 })).title).toBe('权限组里没有可下发的节点')
-    expect(planBanner(planDetail({ allow_new_purchase: false }))).toMatchObject({ tone: 'info', title: '在售中', body: expect.stringContaining('新购已关闭') })
-  })
-
-  it('已归档：灰色，没有下一步', () => {
-    expect(planBanner(planDetail({ status: 'archived' }))).toMatchObject({ tone: 'neutral', title: '已归档' })
-    expect(planBanner(planDetail({ status: 'archived' })).action).toBeUndefined()
+    expect(planBanner(planDetail({ allow_new_purchase: false }))).toMatchObject({ tone: 'info', title: '已发布，未对外售卖', body: expect.stringContaining('新购已关闭') })
   })
 })

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { PlusSignIcon } from '@hugeicons/core-free-icons'
 import { useApi } from '../../../shell/runtime'
-import { Button, ConfirmModal, Empty, FilterTabs, Menu, QueryView, SearchField, Select, Switch, Table, Tag, Toolbar, useToast, type TableColumn } from '../../../ui'
+import { Button, Empty, FilterTabs, Menu, QueryView, SearchField, Select, Switch, Table, Tag, Toolbar, useToast, type TableColumn } from '../../../ui'
 import { PageActions } from '../../kit'
 import { planResponseSchema, usePlans, usePoolOptions, type PlanDetail, type PlanKind, type PlanRow } from './api'
 import { CreateModal } from './CreateModal'
@@ -9,13 +9,11 @@ import { usePlanWrite } from './EditModals'
 import { useCatalogFailure } from './failure'
 import { copyForm, flippedSalesBody, lineLabel, pendingNote, priceChips, rowMenu, switchView, type RowMenuKey, type SwitchKey } from './listActions'
 import {
-  ARCHIVE_BODY,
   filterPlans,
   kindCounts,
   KIND_LABELS,
   PLAN_STATUS_VIEW,
   planListView,
-  rowVersionBody,
   STATUS_FILTER_OPTIONS,
   isStatusFilter,
   type CreateForm,
@@ -49,7 +47,6 @@ export function PlanList(props: {
   const plans = usePlans()
   const pools = usePoolOptions(true)
   const [creating, setCreating] = useState<{ kind: PlanKind; initial: CreateForm | null } | null>(null)
-  const [archiving, setArchiving] = useState<PlanRow | null>(null)
   // 正在写的行（开关、复制取详情）：同一行同时只做一件事
   const [busyId, setBusyId] = useState<string | null>(null)
   const counts = plans.data ? kindCounts(plans.data, state.status) : null
@@ -85,15 +82,6 @@ export function PlanList(props: {
     }
   }
 
-  const archive = async () => {
-    if (!archiving) return
-    const res = await run('post', `v1/plans/${encodeURIComponent(archiving.id)}/archive`, rowVersionBody(archiving.row_version))
-    if (res) {
-      toast('已归档')
-      setArchiving(null)
-    }
-  }
-
   const onMenu = (row: PlanRow, key: RowMenuKey) => {
     switch (key) {
       case 'edit':
@@ -104,8 +92,6 @@ export function PlanList(props: {
         return onOpen(row.id, 'pools')
       case 'copy':
         return void copy(row)
-      case 'archive':
-        return setArchiving(row)
     }
   }
 
@@ -173,18 +159,6 @@ export function PlanList(props: {
             setCreating(null)
             onOpen(id)
           }}
-        />
-      )}
-
-      {archiving && (
-        <ConfirmModal
-          open
-          tone="danger"
-          title={`归档「${archiving.name}」？`}
-          body={ARCHIVE_BODY}
-          confirmLabel="归档"
-          onCancel={() => setArchiving(null)}
-          onConfirm={archive}
         />
       )}
     </div>
@@ -310,9 +284,9 @@ function PlanTable({
             triggerClassName={css.menuTrigger}
             trigger={<span aria-hidden="true">⋯</span>}
             align="end"
-            entries={rowMenu(r).flatMap((m) => [
+            entries={rowMenu().flatMap((m) => [
               ...(m.separator ? [{ kind: 'separator' as const, key: `sep-${m.key}` }] : []),
-              { kind: 'item' as const, key: m.key, label: m.label, danger: m.danger, disabled: m.reason !== null, hint: m.reason ?? undefined, onSelect: () => onMenu(r, m.key) },
+              { kind: 'item' as const, key: m.key, label: m.label, onSelect: () => onMenu(r, m.key) },
             ])}
           />
         </span>
@@ -332,7 +306,6 @@ function PlanTable({
       onRowClick={(r) => onOpen(r.id)}
       boxed
       overflowVisible
-      rowClassName={(r) => (r.status === 'archived' ? css.archivedRow : undefined)}
     />
   )
 }

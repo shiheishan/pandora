@@ -74,7 +74,6 @@ func TestVisibleTo(t *testing.T) {
 		{"未知可见性", "bogus", nil, viewer{LoggedIn: true}, PlanActive, false},
 		// 非 active 状态
 		{"draft 不可见", VisibilityPublic, nil, viewer{LoggedIn: true}, PlanDraft, false},
-		{"archived 不可见", VisibilityPublic, nil, viewer{LoggedIn: true}, PlanArchived, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -97,13 +96,6 @@ func TestPlanRefusal(t *testing.T) {
 		p := activeOneTimePlan()
 		if err := planRefusal(p, UseRenewal, viewer{}, false); !errors.Is(err, ErrChangeNotAllowed) {
 			t.Fatalf("got %v, want ErrChangeNotAllowed", err)
-		}
-	})
-	t.Run("续费已归档报 ErrRenewalNotAllowed", func(t *testing.T) {
-		p := activeSubscriptionPlan()
-		p.Status = PlanArchived
-		if err := planRefusal(p, UseRenewal, viewer{}, false); !errors.Is(err, ErrRenewalNotAllowed) {
-			t.Fatalf("got %v, want ErrRenewalNotAllowed", err)
 		}
 	})
 	t.Run("续费关续费报 ErrRenewalNotAllowed", func(t *testing.T) {

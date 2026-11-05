@@ -76,7 +76,6 @@ const (
 	ActionPlanPrices     = "plan.prices_update"
 	ActionPlanPools      = "plan.pools_update"
 	ActionPlanUsage      = "plan.usage_update"
-	ActionPlanArchive    = "plan.archive"
 	ActionVersionPublish = "plan_version.publish"
 )
 
@@ -104,31 +103,9 @@ var (
 	ErrChangeNotAllowed = errs.Newf(errs.Conflict, "目标套餐不允许变更")
 	// ErrStackNotAllowed 是叠加的不是一次性套餐（只有一次性套餐再买同一个才叠加）。
 	ErrStackNotAllowed = errs.Newf(errs.Conflict, "只有一次性套餐可以叠加")
-	// ErrPlanArchived 是改到了已归档的套餐（归档不可恢复、不可编辑）。
-	ErrPlanArchived = errs.Newf(errs.Conflict, "已归档套餐不能编辑")
 	// ErrSnapshotFrozen 是改到了已发布的目录快照（库里触发器拒绝时也映射成它）。
 	ErrSnapshotFrozen = errs.Newf(errs.Conflict, "已发布目录快照不可修改")
 )
-
-// 状态转换表（docs/architecture.md 第 5.4 节）：repo 的状态更新带 WHERE status = 旧状态，影响 0 行当并发冲突。
-var (
-	planTransitions = map[string][]string{
-		PlanDraft:  {PlanActive, PlanArchived},
-		PlanActive: {PlanActive, PlanArchived},
-	}
-)
-
-func canTransition(table map[string][]string, from, to string) bool {
-	for _, t := range table[from] {
-		if t == to {
-			return true
-		}
-	}
-	return false
-}
-
-// CanTransitionPlan 报告套餐能否从 from 变到 to（active → active 是发布新版本）。
-func CanTransitionPlan(from, to string) bool { return canTransition(planTransitions, from, to) }
 
 // rowConflict 是乐观锁冲突：409，fields 带当前值（前端只 Toast 信封原文）。
 func rowConflict(kind string, current int64) error {
@@ -180,9 +157,6 @@ func (s *Service) lockEditablePlan(ctx context.Context, planID uuid.UUID, expect
 	}
 	if !found {
 		return model.Plan{}, ErrNotFound
-	}
-	if cur.Status == PlanArchived {
-		return model.Plan{}, ErrPlanArchived
 	}
 	if cur.RowVersion != expected {
 		return model.Plan{}, rowConflict("套餐", cur.RowVersion)

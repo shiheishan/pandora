@@ -96,7 +96,7 @@ function FilterSection({ now }: { now: Date }) {
                 label="套餐"
                 size="sm"
                 emptyOption="不限"
-                options={(plans.data ?? []).map((p) => ({ value: p.id, label: p.status === 'archived' ? `${p.name}（已归档）` : p.name }))}
+                options={(plans.data ?? []).map((p) => ({ value: p.id, label: p.name }))}
                 value={form.plan}
                 onChange={(e) => set({ plan: e.target.value })}
               />

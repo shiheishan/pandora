@@ -275,27 +275,3 @@ func (h *Handler) publishVersion(c *gin.Context) {
 	}
 	httpx.OK(c, getPlanResponse{Plan: plan})
 }
-
-func (h *Handler) archivePlan(c *gin.Context) {
-	planID, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		httpx.Fail(c, errs.New(errs.NotFound))
-		return
-	}
-	var req expectedRowVersionRequest
-	if err := httpx.BindJSON(c, &req); err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	d, err := h.svc.ArchivePlan(c.Request.Context(), planID, req.ExpectedRowVersion)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	plan, err := h.planDetailResponse(c.Request.Context(), d)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	httpx.OK(c, getPlanResponse{Plan: plan})
-}

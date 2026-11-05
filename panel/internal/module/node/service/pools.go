@@ -408,11 +408,7 @@ func (s *Service) DeletePool(ctx context.Context, id uuid.UUID) error {
 			return err
 		}
 		if usage[id].Plans > 0 {
-			return errs.Newf(errs.Conflict, "还有在售或草稿套餐绑定着这个权限组，先在套餐的线路里去掉它再删")
-		}
-		released, err := s.catalog.ReleaseArchivedPoolBindings(ctx, id)
-		if err != nil {
-			return err
+			return errs.Newf(errs.Conflict, "还有套餐绑定着这个权限组，先在套餐的线路里去掉它再删")
 		}
 		if err := s.repo.DetachDeletedPoolNodes(ctx, id); err != nil {
 			return err
@@ -427,13 +423,8 @@ func (s *Service) DeletePool(ctx context.Context, id uuid.UUID) error {
 		if !ok {
 			return errs.New(errs.NotFound)
 		}
-		releasedIDs := make([]string, 0, len(released))
-		for _, rid := range released {
-			releasedIDs = append(releasedIDs, rid.String())
-		}
 		return s.auditPool(ctx, ActionPoolDeleted, id, map[string]any{
 			"code": cur.Code, "name": cur.Name,
-			"released_archived_plans": releasedIDs,
 		})
 	})
 }
