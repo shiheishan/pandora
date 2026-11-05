@@ -25,6 +25,8 @@ const TIER_LABEL: Readonly<Record<TierKey, string>> = {
   'month:3': '季付',
   'month:6': '半年付',
   'year:1': '年付',
+  'year:2': '两年付',
+  'year:3': '三年付',
 }
 
 /** 价格列的小标签：每个在售周期一枚，最后是重置包；没定价写「未定价」 */

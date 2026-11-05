@@ -90,7 +90,7 @@ export function usePaymentMethods(amount?: number) {
 }
 
 // ---------------------------------------------------------------------------
-// 价格档：订阅套餐只有 (month,1) (month,3) (month,6) (year,1) 四档；一次性套餐只有 (one_time,1)
+// 价格档：订阅套餐只有 (month,1) (month,3) (month,6) (year,1) (year,2) (year,3) 六档；一次性套餐只有 (one_time,1)
 // ---------------------------------------------------------------------------
 export type PeriodKey = '1m' | '3m' | '6m' | '12m' | 'once' | string
 
@@ -101,6 +101,8 @@ export function periodOf(p: { billing_interval: string; interval_count: number }
   if (i === 'month' && n === 3) return '3m'
   if (i === 'month' && n === 6) return '6m'
   if ((i === 'year' && n === 1) || (i === 'month' && n === 12)) return '12m'
+  if ((i === 'year' && n === 2) || (i === 'month' && n === 24)) return '24m'
+  if ((i === 'year' && n === 3) || (i === 'month' && n === 36)) return '36m'
   return `${i}:${n}`
 }
 
@@ -110,6 +112,8 @@ const NAMED: Readonly<Record<string, [string, number]>> = {
   '3m': ['季', 3],
   '6m': ['半年', 6],
   '12m': ['年', 12],
+  '24m': ['两年', 24],
+  '36m': ['三年', 36],
 }
 
 /** 价签后缀「/ 月」「/ 季」「/ 半年」「/ 年」；一次性没有后缀 */

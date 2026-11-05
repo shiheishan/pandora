@@ -16,6 +16,8 @@ const NAMED_PERIODS: Readonly<Record<string, string>> = {
   'month:6': '半年付',
   'month:12': '年付',
   'year:1': '年付',
+  'year:2': '两年付',
+  'year:3': '三年付',
 }
 const PERIOD_UNITS: Readonly<Record<string, string>> = { day: '天', week: '周', month: '个月', quarter: '个季度', year: '年' }
 

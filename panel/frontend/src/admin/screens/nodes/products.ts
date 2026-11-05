@@ -61,7 +61,7 @@ export interface ProductForm {
 }
 
 export function emptyProductForm(): ProductForm {
-  return { nodeId: '', name: '', description: '', allowNew: true, allowRenewal: true, sortOrder: '0', tiers: { 'month:1': '', 'month:3': '', 'month:6': '', 'year:1': '' } }
+  return { nodeId: '', name: '', description: '', allowNew: true, allowRenewal: true, sortOrder: '0', tiers: { 'month:1': '', 'month:3': '', 'month:6': '', 'year:1': '', 'year:2': '', 'year:3': '' } }
 }
 
 export function productFormFrom(p: Product): ProductForm {

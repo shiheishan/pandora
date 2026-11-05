@@ -328,6 +328,10 @@ func tierName(interval string, count int) (name, unit string, ok bool) {
 		return "半年付", "半年", true
 	case (interval == catalogsvc.IntervalYear && count == 1) || (interval == catalogsvc.IntervalMonth && count == 12):
 		return "年付", "年", true
+	case interval == catalogsvc.IntervalYear && count == 2:
+		return "两年付", "两年", true
+	case interval == catalogsvc.IntervalYear && count == 3:
+		return "三年付", "三年", true
 	default:
 		return "", "", false
 	}

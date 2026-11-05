@@ -145,7 +145,7 @@ describe('constants', () => {
   })
 
   it('keeps the four tiers in display order', () => {
-    expect(TIERS.map((t) => t.key)).toEqual(['month:1', 'month:3', 'month:6', 'year:1'])
+    expect(TIERS.map((t) => t.key)).toEqual(['month:1', 'month:3', 'month:6', 'year:1', 'year:2', 'year:3'])
     expect(tierOf('month', 3)).toBe('month:3')
     expect(tierOf('year', 1)).toBe('year:1')
     expect(tierOf('one_time', 1)).toBeNull()
@@ -748,7 +748,7 @@ describe('create', () => {
       ...emptyCreate(),
       name: ' 标准套餐 ',
       description: '  ',
-      tiers: { 'month:1': '25', 'month:3': '', 'month:6': '50', 'year:1': '' },
+      tiers: { 'month:1': '25', 'month:3': '', 'month:6': '50', 'year:1': '', 'year:2': '', 'year:3': '' },
       gb: '10',
       devices: '3',
       poolIds: ['pool-a'],
@@ -810,7 +810,7 @@ describe('create', () => {
   })
 
   it('maps server price keys back to tier keys', () => {
-    const f = { ...emptyCreate(), tiers: { 'month:1': '', 'month:3': '30', 'month:6': '', 'year:1': '258' } }
+    const f = { ...emptyCreate(), tiers: { 'month:1': '', 'month:3': '30', 'month:6': '', 'year:1': '258', 'year:2': '', 'year:3': '' } }
     expect(createFieldKey('prices.0.unit_amount', f)).toBe('tier.month:3')
     expect(createFieldKey('prices.1', f)).toBe('tier.year:1')
     expect(createFieldKey('prices.2.unit_amount', f)).toBe('prices.2.unit_amount')

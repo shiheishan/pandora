@@ -15,7 +15,7 @@ function product(over: Partial<Product> = {}): Product {
 }
 
 describe('productFormErrors', () => {
-  const ok = () => ({ ...emptyProductForm(), nodeId: 'n1', name: '专线', tiers: { 'month:1': '10', 'month:3': '', 'month:6': '', 'year:1': '' } })
+  const ok = () => ({ ...emptyProductForm(), nodeId: 'n1', name: '专线', tiers: { 'month:1': '10', 'month:3': '', 'month:6': '', 'year:1': '', 'year:2': '', 'year:3': '' } })
   it('合法', () => expect(productFormErrors(ok(), true)).toEqual({}))
   it('创建要选节点，编辑不用', () => {
     const f = { ...ok(), nodeId: '' }
