@@ -3,10 +3,12 @@ package service
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
+	"github.com/aegispanel/aegis/internal/module/guard/model"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
@@ -36,6 +38,29 @@ func (s *Service) UseMarkTracer(t MarkTracer) { s.marks = t }
 
 // WatermarkOn 报告订阅水印开关（订阅模块拉取时读，读进程内快照，不查库）。
 func (s *Service) WatermarkOn() bool { return s.snap.Load().watermark }
+
+// RequireIPv4 报告是否要求用户门户只接受 IPv4 来源（设置 site_require_ipv4，热路径只读快照）。
+func (s *Service) RequireIPv4() bool { return s.snap.Load().requireIPv4 }
+
+// RejectIPv6 记一次 IPv6 来源被拒（网站范围、已拦、原因 ipv6_rejected），防御总览的原因分布和命中趋势里能看到被拒次数，
+// 用来判断这条规则挡掉了多少人。已登录用户的每个请求都会被拒，所以只有 event 为真（登录、注册这类尝试）才另记一条事件；
+// 计数不进「每小时命中数告警」，免得一条常开的规则把告警刷出来。
+func (s *Service) RejectIPv6(ip, userAgent string, event bool) {
+	hour := s.clock().Truncate(time.Hour).Unix()
+	s.mu.Lock()
+	s.counters[counterKey{hour, ScopeSite, VerdictBlocked, ReasonIPv6Rejected}]++
+	s.mu.Unlock()
+	if !event {
+		return
+	}
+	if len(userAgent) > maxUALen {
+		userAgent = userAgent[:maxUALen]
+	}
+	select {
+	case s.events <- model.Event{At: s.clock(), Scope: ScopeSite, Verdict: VerdictBlocked, Reason: ReasonIPv6Rejected, IP: ip, UserAgent: userAgent}:
+	default:
+	}
+}
 
 // MarkHit 是一个标记的溯源结果。
 type MarkHit struct {

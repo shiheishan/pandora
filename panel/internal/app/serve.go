@@ -268,6 +268,7 @@ func newEngines(r *runtime, svc *services, hub *realtime.Hub, httpm *metrics.HTT
 	publicEng := newEngine(r, r.cfg.HTTP.Public, httpm.Middleware("public"),
 		authH.Authenticate(authn.AudiencePublic),
 		authH.DomainGuard(authn.AudiencePublic),
+		requireIPv4(svc.guard),
 		roles,
 	)
 	adminEng := newEngine(r, r.cfg.HTTP.Admin, httpm.Middleware("admin"),

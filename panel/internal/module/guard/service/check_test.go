@@ -233,3 +233,20 @@ func TestDistinctIPsMemoSkipsRedisForRepeatSource(t *testing.T) {
 		t.Fatalf("新来源必须问 Redis：n=%d", n)
 	}
 }
+
+func TestRejectIPv6CountsWithoutHit(t *testing.T) {
+	s := newTestService(ModeEnforce, 0, nil)
+	s.RejectIPv6("2001:db8::1", "ua", true)
+	s.RejectIPv6("2001:db8::1", "ua", false)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var n int64
+	for k, v := range s.counters {
+		if k.reason == ReasonIPv6Rejected && k.scope == ScopeSite && k.verdict == VerdictBlocked {
+			n += v
+		}
+	}
+	if n != 2 || len(s.hits) != 0 || len(s.events) != 1 {
+		t.Fatalf("计数 %d、告警命中 %v、事件 %d", n, s.hits, len(s.events))
+	}
+}

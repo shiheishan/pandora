@@ -179,6 +179,7 @@ func settingsUpdates(s model.Settings) map[string]any {
 		"site_block_datacenter": s.SiteBlockDatacenter,
 		"site_block_scanner":    s.SiteBlockScanner,
 		"site_challenge":        s.SiteChallenge,
+		"site_require_ipv4":     s.SiteRequireIPv4,
 		"sub_enum_limit":        s.SubEnumLimit,
 		"sub_watermark":         s.SubWatermark,
 		"alert_hits_per_hour":   s.AlertHitsPerHour,

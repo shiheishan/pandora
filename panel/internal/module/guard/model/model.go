@@ -36,6 +36,7 @@ type Settings struct {
 	SiteBlockDatacenter bool       `gorm:"column:site_block_datacenter"`
 	SiteBlockScanner    bool       `gorm:"column:site_block_scanner"`
 	SiteChallenge       bool       `gorm:"column:site_challenge"`
+	SiteRequireIPv4     bool       `gorm:"column:site_require_ipv4"`
 	SubEnumLimit        int        `gorm:"column:sub_enum_limit"`
 	SubWatermark        bool       `gorm:"column:sub_watermark"`
 	AlertHitsPerHour    int        `gorm:"column:alert_hits_per_hour"`
