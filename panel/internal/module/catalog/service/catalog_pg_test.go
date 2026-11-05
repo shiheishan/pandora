@@ -364,7 +364,7 @@ func scanString(t *testing.T, ctx context.Context, e *env, q string, args ...any
 	return s
 }
 
-// 2 年付、3 年付两档能建、能入库（00109 放宽了 prices_offer_shape），三档都在售。
+// 2 年付、3 年付两档能建、能入库（00111 放宽了 prices_offer_shape），三档都在售。
 func TestCreateSubscriptionLongYearTiers(t *testing.T) {
 	e, ctx := newEnv(t)
 	ctx, _ = seedAdmin(t, ctx, e)
