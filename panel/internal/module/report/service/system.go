@@ -21,8 +21,9 @@ const (
 	probeTimeout     = 5 * time.Second
 )
 
-// offsiteConfigPaths 是异地备份（WebDAV）配置的位置：pandora backup webdav-upload 读它，备份脚本见它在才上传。单测可替换。
-var offsiteConfigPaths = []string{dbbackup.DefaultWebDAVConfigPath}
+// offsiteConfigPaths 是异地备份（WebDAV）配置的位置，任一在就算配了：pandora backup webdav-upload 读 backup-webdav.json，备份脚本见它在才上传；
+// backup-offsite.env 是备份脚本的远端钩子（PANDORA_BACKUP_REMOTE_HOOK，/opt/pandora/offsite/upload-webdav.sh，传到 123 网盘 WebDAV）读的凭据文件。单测可替换。
+var offsiteConfigPaths = []string{dbbackup.DefaultWebDAVConfigPath, "/etc/pandora/backup-offsite.env"}
 
 // SystemStatus 逐项探测数据库、Redis、节点、支付回调、邮件与 Telegram 投递、实时推送、备份。
 // 任何一项失败只把那一项标成 down / unknown，不让整个接口报错：系统状态页恰恰要在部分组件坏掉时还能打开。

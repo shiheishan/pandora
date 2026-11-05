@@ -128,7 +128,7 @@ func TestProbeBackupLatestNeedsChecksumAndSeal(t *testing.T) {
 
 // 异地备份配置的固定位置与 pandora backup webdav-upload 的缺省一致；读不到备份目录时提示新服务名。
 func TestOffsiteConfigPathAndServiceName(t *testing.T) {
-	if len(offsiteConfigPaths) != 1 || offsiteConfigPaths[0] != "/etc/pandora/backup-webdav.json" {
+	if len(offsiteConfigPaths) != 2 || offsiteConfigPaths[0] != "/etc/pandora/backup-webdav.json" || offsiteConfigPaths[1] != "/etc/pandora/backup-offsite.env" {
 		t.Fatalf("offsiteConfigPaths=%v", offsiteConfigPaths)
 	}
 	e := newTestEnv()
