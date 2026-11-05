@@ -58,6 +58,7 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
       ['servers', '服务器'],
       ['nodes', '节点'],
       ['pools', '权限组'],
+      ['products', '独立节点商品'],
       ['routing', '路由'],
       ['subscription', '订阅下发'],
     ],

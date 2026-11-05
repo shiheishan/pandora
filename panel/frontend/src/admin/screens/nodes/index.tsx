@@ -2,6 +2,7 @@ import type { AdminScreenProps } from '../index'
 import { DETAIL_TABS, NodeDetailPage } from './NodeDetailPage'
 import { NodesTab } from './NodesTab'
 import { PoolsTab } from './PoolsTab'
+import { ProductsTab } from './ProductsTab'
 import { RoutingTab } from './RoutingTab'
 import { ServerDetailPage } from './ServerDetailPage'
 import { ServersTab } from './ServersTab'
@@ -15,6 +16,8 @@ export default function Nodes({ tab, rest }: AdminScreenProps) {
       ) : (
         <NodesTab />
       )
+    case 'products':
+      return <ProductsTab />
     case 'pools':
       return <PoolsTab />
     case 'routing':
