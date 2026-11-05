@@ -128,7 +128,7 @@ func (r *Repo) LegacyLastPaidByUser(ctx context.Context, ids []uuid.UUID) ([]Leg
 		SELECT DISTINCT ON (user_id) user_id, total_amount AS amount
 		  FROM legacy_orders
 		 WHERE user_id IN ? AND kind IN ('new', 'renewal') AND status = 'completed' AND total_amount > 0
-		 ORDER BY user_id, paid_at DESC`, ids).Scan(&out).Error
+		 ORDER BY user_id, paid_at DESC, source_order_id DESC`, ids).Scan(&out).Error
 	if err != nil {
 		return nil, mapErr(err)
 	}

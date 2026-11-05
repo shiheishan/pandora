@@ -1,0 +1,75 @@
+package service
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
+)
+
+// 迁入的历史订单：重复导入跳过；门户只看自己的；后台可按邮箱搜；销售拆分与续费估算读得到。
+func TestLegacyOrders(t *testing.T) {
+	e, ctx := newEnv(t)
+	a, b := e.mkUser(t, ctx), e.mkUser(t, ctx)
+	paid := time.Now().UTC().Add(-48 * time.Hour)
+	mk := func(id int64, user uuid.UUID, kind, status, total string) LegacyOrderInput {
+		in := LegacyOrderInput{
+			Source: "xboard", SourceOrderID: id, TradeNo: "T" + total + kind + status + user.String()[:4], UserID: user,
+			Kind: kind, Status: status, PlanName: "年卡", Period: "yearly",
+			TotalAmount: decimal.RequireFromString(total), CreatedAt: paid,
+		}
+		if status != "cancelled" {
+			in.PaidAt = &paid
+		}
+		return in
+	}
+	in := []LegacyOrderInput{
+		mk(1, a, "new", "completed", "10.00"),
+		mk(2, a, "renewal", "completed", "20.00"),
+		mk(3, a, "renewal", "cancelled", "99.00"),
+		mk(4, b, "new", "offset", "5.00"),
+	}
+	n, err := e.svc.ImportLegacyOrders(ctx, in)
+	if err != nil || n != 4 {
+		t.Fatalf("导入 n=%d err=%v", n, err)
+	}
+	if n, err = e.svc.ImportLegacyOrders(ctx, in); err != nil || n != 0 {
+		t.Fatalf("重复导入应跳过 n=%d err=%v", n, err)
+	}
+
+	mine, err := e.svc.MyLegacyOrders(asUser(ctx, a), LegacyFilter{Limit: 10})
+	if err != nil || mine.Total != 3 || len(mine.Orders) != 3 || mine.Orders[0].UserID != uuid.Nil {
+		t.Fatalf("门户 %+v err=%v", mine, err)
+	}
+	done, err := e.svc.MyLegacyOrders(asUser(ctx, a), LegacyFilter{Statuses: []string{"completed"}, Limit: 10})
+	if err != nil || done.Total != 2 {
+		t.Fatalf("按状态筛选 %+v err=%v", done, err)
+	}
+	if _, err := e.svc.MyLegacyOrders(asUser(ctx, a), LegacyFilter{Statuses: []string{"bogus"}}); err == nil {
+		t.Fatal("不认识的状态应报错")
+	}
+
+	admin := e.mkUser(t, ctx)
+	list, err := e.svc.AdminLegacyOrders(asAdmin(ctx, admin), LegacyFilter{Q: e.users.emails[b], Limit: 10})
+	if err != nil || list.Total != 1 || list.Orders[0].UserEmail != e.users.emails[b] {
+		t.Fatalf("后台按邮箱搜 %+v err=%v", list, err)
+	}
+
+	sb, err := e.svc.SalesBreakdown(ctx, paid.Add(-time.Hour), time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := decimal.Zero
+	for _, k := range sb.Kinds {
+		total = total.Add(k.Amount)
+	}
+	if !total.Equal(decimal.RequireFromString("35.00")) { // 已取消的 99 不算
+		t.Fatalf("销售合计 %s", total)
+	}
+
+	last, err := e.svc.LegacyLastPaidByUser(ctx, []uuid.UUID{a, b})
+	if err != nil || !last[a].Equal(decimal.RequireFromString("20.00")) || len(last) != 1 {
+		t.Fatalf("最近一笔 %v err=%v", last, err)
+	}
+}
