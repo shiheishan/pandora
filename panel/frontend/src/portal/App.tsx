@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { isApiError } from '../core/api'
 import { navigate, parseHash, useHashLocation } from '../core/router'
@@ -11,16 +11,19 @@ import { AuthPage, consumeQuickLogin } from './AuthPage'
 import { authTabFromPath, isHomePath, LOGIN_PATH, mailLoginTokenFromHash, quickLoginTokenFromHash } from './entry-links'
 import { hasServerHome, setHomeHidden } from './home'
 import { consumeMailLogin } from './MailLinkLogin'
-import { InterceptedDialog } from '../shell/InterceptedDialog'
-import { ChallengeDialog } from '../shell/ChallengeDialog'
 import { ShellLoader } from './ShellLoader'
+
+const LazyInterceptedDialog = lazy(() => import('../shell/InterceptedDialog').then(({ InterceptedDialog: Component }) => ({ default: Component })))
+const LazyChallengeDialog = lazy(() => import('../shell/ChallengeDialog').then(({ ChallengeDialog: Component }) => ({ default: Component })))
 
 export function App({ runtime, invite }: { runtime: AppRuntime; invite: string | null }) {
   return (
     <RuntimeProvider runtime={runtime}>
       <Root invite={invite} />
-      <InterceptedDialog controller={runtime.interception} />
-      <ChallengeDialog controller={runtime.challenge} />
+      <Suspense fallback={null}>
+        <LazyInterceptedDialog controller={runtime.interception} />
+        <LazyChallengeDialog controller={runtime.challenge} />
+      </Suspense>
     </RuntimeProvider>
   )
 }
