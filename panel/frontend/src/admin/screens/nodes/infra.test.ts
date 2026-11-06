@@ -97,6 +97,7 @@ const node = (over: Partial<Record<string, unknown>>): NodeRow =>
     id: 'n',
     node_no: 1,
     row_version: 1,
+    allow_standalone_sale: false,
     name: 'n',
     serving_status: 'active',
     server_id: 's1',

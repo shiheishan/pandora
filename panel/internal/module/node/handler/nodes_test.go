@@ -108,6 +108,7 @@ func inventoryExpectKeys(t *testing.T, got []string, want []string) {
 // 以下键表照抄前端 schemas.ts，前端改了这里同改。
 var (
 	inventoryNodeRowKeys = []string{
+		"allow_standalone_sale",
 		"id", "node_no", "row_version", "name", "serving_status", "server_id", "server_name",
 		"pools", "agent_version", "hostname", "public_ipv4", "cpu_cores", "memory_mb", "disk_gb",
 		"last_heartbeat_at", "stale", "delivered_to_users", "delivery_note", "identity_serial", "movable", "created_at", "node_type", "server_host",
@@ -121,6 +122,7 @@ var (
 		"traffic_rate", "protocol_config", "protocol_schema_version", "config_validated_at",
 	}
 	inventoryAdminNodeKeys = []string{
+		"allow_standalone_sale",
 		"id", "row_version", "name", "server_id", "pool_ids", "serving_status", "node_type",
 		"server_host", "server_port", "traffic_rate", "display_name", "country_code", "protocol_config",
 		"protocol_schema_version", "config_validated_at", "sort_order", "created_at", "updated_at",

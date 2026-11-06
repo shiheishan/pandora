@@ -88,6 +88,7 @@ const row = (over: Partial<Record<string, unknown>> = {}): NodeDetail =>
     id: 'n1',
     node_no: 101,
     row_version: 5,
+    allow_standalone_sale: false,
     name: '香港 01',
     serving_status: 'active',
     server_id: 's1',
@@ -154,7 +155,7 @@ describe('schemas', () => {
 describe('node line memo', () => {
   it('ignores fields the line does not show and catches the ones it does', () => {
     const a = row()
-    const beat: NodeDetail = { ...a, last_heartbeat_at: '2026-09-24T10:00:30Z', agent_version: 'core r54', row_version: 6 }
+    const beat: NodeDetail = { ...a, last_heartbeat_at: '2026-09-24T10:00:30Z', agent_version: 'core r54' }
     expect(sameNodeLine(a, beat)).toBe(true)
     for (const k of NODE_LINE_FIELDS) {
       const changed = { ...a, [k]: k === 'stale' || k === 'delivered_to_users' ? !a[k] : `${String(a[k])}-x` }

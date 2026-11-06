@@ -9,17 +9,18 @@ import (
 
 // NodeProduct 是 node_products 表的一行：独立节点商品（一个商品 = 一个节点，用户买了加进自己的订阅线路）。
 type NodeProduct struct {
-	ID               uuid.UUID `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
-	NodeID           uuid.UUID `gorm:"column:node_id;type:uuid"`
-	Name             string    `gorm:"column:name"`
-	Description      string    `gorm:"column:description"`
-	Status           string    `gorm:"column:status"`
-	AllowNewPurchase bool      `gorm:"column:allow_new_purchase"`
-	AllowRenewal     bool      `gorm:"column:allow_renewal"`
-	SortOrder        int       `gorm:"column:sort_order"`
-	RowVersion       int64     `gorm:"column:row_version;default:1"`
-	CreatedAt        time.Time `gorm:"column:created_at;default:now()"`
-	UpdatedAt        time.Time `gorm:"column:updated_at;default:now()"`
+	ID               uuid.UUID  `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
+	PlanID           *uuid.UUID `gorm:"column:plan_id;type:uuid"`
+	NodeID           uuid.UUID  `gorm:"column:node_id;type:uuid"`
+	Name             string     `gorm:"column:name"`
+	Description      string     `gorm:"column:description"`
+	Status           string     `gorm:"column:status"`
+	AllowNewPurchase bool       `gorm:"column:allow_new_purchase"`
+	AllowRenewal     bool       `gorm:"column:allow_renewal"`
+	SortOrder        int        `gorm:"column:sort_order"`
+	RowVersion       int64      `gorm:"column:row_version;default:1"`
+	CreatedAt        time.Time  `gorm:"column:created_at;default:now()"`
+	UpdatedAt        time.Time  `gorm:"column:updated_at;default:now()"`
 }
 
 // TableName 固定表名。

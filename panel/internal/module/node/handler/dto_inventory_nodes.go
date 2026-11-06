@@ -69,6 +69,7 @@ type nodePatchRequest struct {
 	TrafficRate         *float64                `json:"traffic_rate"`
 	DisplayName         *string                 `json:"display_name"`
 	CountryCode         nodeOptString           `json:"country_code"`
+	AllowStandaloneSale *bool                   `json:"allow_standalone_sale"`
 	ProtocolConfig      json.RawMessage         `json:"protocol_config"`
 	Tags                *[]string               `json:"tags"`
 	TrafficLimitBytes   nodeOptInt64            `json:"traffic_limit_bytes"`
@@ -251,6 +252,7 @@ type nodeRowResponse struct {
 	ServerPort          *int                      `json:"server_port"`
 	DisplayName         *string                   `json:"display_name"`
 	CountryCode         *string                   `json:"country_code"`
+	AllowStandaloneSale bool                      `json:"allow_standalone_sale"`
 	SortOrder           int                       `json:"sort_order"`
 	OnlineUsers         int                       `json:"online_users"`
 	OnlineIPs           int                       `json:"online_ips"`
@@ -308,6 +310,7 @@ type adminNodeResponse struct {
 	TrafficRate           float64                  `json:"traffic_rate"`
 	DisplayName           *string                  `json:"display_name"`
 	CountryCode           *string                  `json:"country_code"`
+	AllowStandaloneSale   bool                     `json:"allow_standalone_sale"`
 	ProtocolConfig        json.RawMessage          `json:"protocol_config"`
 	ProtocolSchemaVersion int                      `json:"protocol_schema_version"`
 	ConfigValidatedAt     *time.Time               `json:"config_validated_at"`
@@ -429,6 +432,7 @@ func nodeRowFrom(r service.NodeRow) nodeRowResponse {
 		ServerPort:          r.ServerPort,
 		DisplayName:         r.DisplayName,
 		CountryCode:         r.CountryCode,
+		AllowStandaloneSale: r.AllowStandaloneSale,
 		SortOrder:           r.SortOrder,
 		IdentitySerial:      r.IdentitySerial,
 		Movable:             r.Movable,
@@ -502,6 +506,7 @@ func adminNodeFrom(n service.AdminNode) adminNodeResponse {
 		TrafficRate:           n.TrafficRate.InexactFloat64(),
 		DisplayName:           n.DisplayName,
 		CountryCode:           n.CountryCode,
+		AllowStandaloneSale:   n.AllowStandaloneSale,
 		ProtocolConfig:        cfg,
 		ProtocolSchemaVersion: n.ProtocolSchemaVersion,
 		ConfigValidatedAt:     n.ConfigValidatedAt,

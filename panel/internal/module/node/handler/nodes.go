@@ -126,14 +126,15 @@ func (h *Handler) patchNode(c *gin.Context) {
 		return
 	}
 	in := service.NodePatch{
-		RowVersion:  req.RowVersion,
-		Name:        req.Name,
-		NodeType:    req.NodeType,
-		ServerHost:  req.ServerHost,
-		ServerPort:  req.ServerPort,
-		TrafficRate: nodeRate(req.TrafficRate),
-		DisplayName: req.DisplayName,
-		CountryCode: service.OptionalString{Set: req.CountryCode.Set, Value: req.CountryCode.Value},
+		RowVersion:          req.RowVersion,
+		Name:                req.Name,
+		NodeType:            req.NodeType,
+		ServerHost:          req.ServerHost,
+		ServerPort:          req.ServerPort,
+		TrafficRate:         nodeRate(req.TrafficRate),
+		DisplayName:         req.DisplayName,
+		CountryCode:         service.OptionalString{Set: req.CountryCode.Set, Value: req.CountryCode.Value},
+		AllowStandaloneSale: req.AllowStandaloneSale,
 	}
 	if req.Tags != nil {
 		in.Tags = req.Tags

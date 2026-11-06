@@ -25,8 +25,9 @@ var (
 var productErrs = db.ConstraintErrors{
 	ByCode: map[string]error{db.CodeCheck: ErrProductCheck},
 	ByName: map[string]error{
-		"node_products_active_node_uidx":  ErrProductExists,
-		"node_product_prices_active_uidx": ErrPriceExists,
+		"node_products_active_plan_node_uidx":   ErrProductExists,
+		"node_products_active_legacy_node_uidx": ErrProductExists,
+		"node_product_prices_active_uidx":       ErrPriceExists,
 	},
 }
 
@@ -40,7 +41,7 @@ type ProductRow struct {
 
 const productSelect = `
 	SELECT p.*, coalesce(nullif(n.display_name, ''), n.name) AS node_name,
-	       (n.retired_at IS NULL AND n.deleted_at IS NULL) AS node_live
+	       (n.retired_at IS NULL AND n.deleted_at IS NULL AND (p.plan_id IS NULL OR n.allow_standalone_sale)) AS node_live
 	  FROM node_products p JOIN nodes n ON n.id = p.node_id`
 
 // ListProducts 列出全部商品（含已下架的），排序值小的在前。永不为 nil。

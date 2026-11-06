@@ -115,6 +115,8 @@ export function batchEditBody(rows: readonly NodeRow[], set: Record<string, unkn
  */
 export const NODE_LINE_FIELDS = [
   'id',
+  'row_version',
+  'allow_standalone_sale',
   'name',
   'country_code',
   'server_host',

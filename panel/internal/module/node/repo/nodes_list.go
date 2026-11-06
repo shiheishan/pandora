@@ -33,6 +33,7 @@ type NodeListRow struct {
 	Name                  string     `gorm:"column:name"`
 	ServingStatus         string     `gorm:"column:serving_status"`
 	ServerID              *uuid.UUID `gorm:"column:server_id"`
+	AllowStandaloneSale   bool       `gorm:"column:allow_standalone_sale"`
 	ServerName            *string    `gorm:"column:server_name"`
 	ServerStatus          *string    `gorm:"column:server_status"`
 	ServerLastHeartbeatAt *time.Time `gorm:"column:server_last_heartbeat_at"`
@@ -139,7 +140,7 @@ func (r *Repo) ListNodePage(ctx context.Context, f NodeListFilter) ([]NodeListRo
    WHERE ` + where + `
    ORDER BY n.sort_order, n.node_no, n.id
    LIMIT ? OFFSET ?)
-SELECT n.id, n.node_no, n.row_version, n.name, n.serving_status, n.server_id,
+SELECT n.id, n.node_no, n.row_version, n.name, n.serving_status, n.server_id, n.allow_standalone_sale,
        s.name AS server_name, s.status AS server_status, s.last_heartbeat_at AS server_last_heartbeat_at,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'status', p.status) ORDER BY p.name, p.id), '[]'::jsonb)
           FROM node_pool_members m JOIN node_pools p ON p.id = m.pool_id WHERE m.node_id = n.id)::text AS pools,

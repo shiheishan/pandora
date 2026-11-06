@@ -20,12 +20,14 @@ import { useFailure, useIntentKey, useInvalidateNodes, usePools } from './querie
 import { adminNodeSchema, deletedResponse, relaySchema, type NodeRow, type Relay } from './schemas'
 import { RELAYS_PER_NODE_MAX } from './xb'
 import { useNodeRelays } from './xbQueries'
+import { StandaloneSale } from './StandaloneSale'
 import { NodeECH } from './NodeECH'
 import css from './xb.module.css'
 
 export function NodeAccess({ node }: { node: NodeRow }) {
   return (
     <div className={css.stack}>
+      <StandaloneSale node={node} />
       <NodePoolSection node={node} />
       <NodeRelaysSection node={node} />
       <NodeECH node={node} />

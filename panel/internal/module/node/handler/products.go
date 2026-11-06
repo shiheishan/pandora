@@ -25,6 +25,7 @@ type productPriceResponse struct {
 }
 
 type productResponse struct {
+	PlanID           *uuid.UUID             `json:"plan_id"`
 	ID               string                 `json:"id"`
 	NodeID           string                 `json:"node_id"`
 	NodeName         string                 `json:"node_name"`
@@ -51,6 +52,7 @@ type priceRequest struct {
 }
 
 type productCreateRequest struct {
+	PlanID           string         `json:"plan_id"`
 	NodeID           string         `json:"node_id"`
 	Name             string         `json:"name"`
 	Description      string         `json:"description"`
@@ -84,7 +86,7 @@ func priceInputs(in []priceRequest) []service.PriceInput {
 
 func productFrom(p service.Product) (productResponse, error) {
 	out := productResponse{
-		ID: p.ID.String(), NodeID: p.NodeID.String(), NodeName: p.NodeName, NodeLive: p.NodeLive, Name: p.Name,
+		ID: p.ID.String(), PlanID: p.PlanID, NodeID: p.NodeID.String(), NodeName: p.NodeName, NodeLive: p.NodeLive, Name: p.Name,
 		Description: p.Description, Status: p.Status, AllowNewPurchase: p.AllowNew, AllowRenewal: p.AllowRenewal,
 		SortOrder: p.SortOrder, RowVersion: p.RowVersion, CreatedAt: p.CreatedAt, Prices: make([]productPriceResponse, len(p.Prices)),
 	}
@@ -122,6 +124,11 @@ func (h *Handler) createProduct(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
+	planID, err := nodeParseRequiredID("plan_id", req.PlanID)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
 	nodeID, err := uuid.Parse(req.NodeID)
 	if err != nil {
 		httpx.Fail(c, errs.Invalid(map[string]string{"node_id": "请选一个节点"}))
@@ -135,7 +142,7 @@ func (h *Handler) createProduct(c *gin.Context) {
 		allowRenew = *req.AllowRenewal
 	}
 	p, err := h.svc.CreateProduct(c.Request.Context(), service.ProductInput{
-		NodeID: nodeID, Name: req.Name, Description: req.Description, AllowNew: allowNew, AllowRenewal: allowRenew,
+		PlanID: planID, NodeID: nodeID, Name: req.Name, Description: req.Description, AllowNew: allowNew, AllowRenewal: allowRenew,
 		SortOrder: req.SortOrder, Prices: priceInputs(req.Prices),
 	})
 	if err != nil {

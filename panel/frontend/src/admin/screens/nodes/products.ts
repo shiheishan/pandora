@@ -18,6 +18,7 @@ export const productPriceSchema = z.object({
 
 export const productSchema = z.object({
   id: z.string(),
+  plan_id: z.string().nullable(),
   node_id: z.string(),
   node_name: z.string(),
   node_live: z.boolean(),
@@ -39,11 +40,11 @@ export const PRODUCT_DESC_MAX = 1000
 
 const PK = ['admin', 'node-products'] as const
 
-export function useProducts() {
+export function useProducts(planId?: string) {
   const api = useApi()
   return useQuery({
-    queryKey: [...PK, 'list'],
-    queryFn: ({ signal }) => api.get('v1/node-products', productListSchema, { signal }),
+    queryKey: [...PK, 'list', planId ?? null],
+    queryFn: ({ signal }) => api.get('v1/node-products', productListSchema, { signal }).then((d) => ({ products: planId ? d.products.filter((p) => p.plan_id === planId) : d.products })),
   })
 }
 
@@ -110,8 +111,9 @@ function priceBody(f: ProductForm) {
   return out
 }
 
-export function createProductBody(f: ProductForm) {
+export function createProductBody(f: ProductForm, planId: string) {
   return {
+    plan_id: planId,
     node_id: f.nodeId,
     name: f.name.trim(),
     description: f.description.trim(),
@@ -151,13 +153,13 @@ export interface ProductState {
 /** 商品状态：已下架 / 节点已退役（不卖） / 在售（新购、续费开关写在旁边） */
 export function productState(p: Pick<Product, 'status' | 'node_live' | 'allow_new_purchase'>): ProductState {
   if (p.status === 'archived') return { label: '已下架', tone: 'neutral' }
-  if (!p.node_live) return { label: '节点已退役', tone: 'warn' }
+  if (!p.node_live) return { label: '节点不可售', tone: 'warn' }
   if (!p.allow_new_purchase) return { label: '暂停新购', tone: 'warn' }
   return { label: '在售', tone: 'ok' }
 }
 
 /** 已被商品占着（在售）的节点不再给选；下架的不占 */
-export function sellableNodes<N extends { id: string; serving_status: string }>(nodes: readonly N[], products: readonly Product[]): N[] {
+export function sellableNodes<N extends { id: string; serving_status: string; allow_standalone_sale: boolean }>(nodes: readonly N[], products: readonly Product[]): N[] {
   const taken = new Set(products.filter((p) => p.status === 'active').map((p) => p.node_id))
-  return nodes.filter((n) => n.serving_status !== 'retired' && !taken.has(n.id))
+  return nodes.filter((n) => n.allow_standalone_sale && n.serving_status !== 'retired' && !taken.has(n.id))
 }

@@ -58,7 +58,6 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
       ['servers', '服务器'],
       ['nodes', '节点'],
       ['pools', '权限组'],
-      ['products', '独立节点商品'],
       ['routing', '路由'],
       ['subscription', '订阅下发'],
     ],
@@ -211,6 +210,7 @@ function decodeSegments(segments: string[]): string[] | null {
  * 合法地址后面的 rest 原样保留，只去掉空段并重新编码。
  */
 export function resolveRoute(path: string): AdminRoute {
+  if (path === '/nodes/products') return { module: 'plans', tab: null, rest: [], canonical: '/plans' }
   let [, head = '', ...tail] = path.split('/')
   const moved = LEGACY_TABS[`${head}/${tail[0] ?? ''}`]
   if (moved) {

@@ -302,9 +302,9 @@ describe('detail shell', () => {
     expect(isDetailTab('prices')).toBe(true)
     expect(isDetailTab('nope')).toBe(false)
     expect(isDetailTab(undefined)).toBe(false)
-    expect(detailTabs(planDetail()).map((t) => t.value)).toEqual(['overview', 'prices', 'pools', 'versions'])
+    expect(detailTabs(planDetail()).map((t) => t.value)).toEqual(['overview', 'prices', 'pools', 'nodes', 'versions'])
     const once = detailTabs(planDetail({ kind: 'one_time', versions: [version(), version({ id: 'v2', version: 2, status: 'draft' })] }))
-    expect(once.map((t) => t.value)).toEqual(['overview', 'pools', 'versions'])
+    expect(once.map((t) => t.value)).toEqual(['overview', 'pools', 'nodes', 'versions'])
   })
 
   it('builds subtitle', () => {

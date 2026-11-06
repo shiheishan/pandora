@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { useApi } from '../../../shell/runtime'
 import { Button, Checkbox, Empty, Input, QueryView, Select, Table, Tag, TextArea, useToast } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
-import { PageActions } from '../../kit'
+import { SectionTitle } from '../../kit'
 import { TIERS } from '../plans/model'
 import { ActionModal } from '../users/dialogs'
 import css from './nodes.module.css'
@@ -29,18 +29,14 @@ import {
 } from './products'
 import { useNodes } from './queries'
 
-export function ProductsTab() {
-  const q = useProducts()
+export function ProductsTab({ planId }: { planId: string }) {
+  const q = useProducts(planId)
   const [editing, setEditing] = useState<Product | 'new' | null>(null)
   const [archiving, setArchiving] = useState<Product | null>(null)
   return (
     <div className={css.stack}>
-      <PageActions>
-        <Button variant="primary" icon={PlusSignIcon} onClick={() => setEditing('new')}>
-          上架节点商品
-        </Button>
-      </PageActions>
-      <div className={css.faint}>把节点单独卖给用户：买家需同时有生效的套餐订阅，付款后节点加进他自己的订阅，到期自动消失；不能赠送，不自动退款。</div>
+      <SectionTitle action={<Button variant="primary" icon={PlusSignIcon} onClick={() => setEditing('new')}>上架节点商品</Button>}>独立节点商品</SectionTitle>
+      <div className={css.faint}>把节点单独卖给本套餐的用户：买家需持有本套餐且正在生效，付款后节点加进他自己的订阅，到期自动消失；不能赠送，不自动退款。</div>
       <QueryView
         query={q}
         rows={4}
@@ -109,7 +105,7 @@ export function ProductsTab() {
           />
         )}
       </QueryView>
-      {editing !== null && <ProductModal product={editing === 'new' ? null : editing} products={q.data?.products ?? []} onClose={() => setEditing(null)} />}
+      {editing !== null && <ProductModal planId={planId} product={editing === 'new' ? null : editing} products={q.data?.products ?? []} onClose={() => setEditing(null)} />}
       <ArchiveModal product={archiving} onClose={() => setArchiving(null)} />
     </div>
   )
@@ -120,7 +116,7 @@ function useInvalidateProducts() {
   return () => client.invalidateQueries({ queryKey: PRODUCT_KEY })
 }
 
-function ProductModal({ product, products, onClose }: { product: Product | null; products: readonly Product[]; onClose: () => void }) {
+function ProductModal({ planId, product, products, onClose }: { planId: string; product: Product | null; products: readonly Product[]; onClose: () => void }) {
   const api = useApi()
   const toast = useToast()
   const fail = useFailure()
@@ -146,7 +142,7 @@ function ProductModal({ product, products, onClose }: { product: Product | null;
     if (Object.keys(local).length) return setErrors(local)
     setBusy(true)
     try {
-      const body = creating ? createProductBody(form) : patchProductBody(form, product.row_version)
+      const body = creating ? createProductBody(form, planId) : patchProductBody(form, product.row_version)
       const r = creating
         ? await api.post('v1/node-products', productSchema, { body, idempotencyKey: intent.keyFor(body) })
         : await api.request(`v1/node-products/${encodeURIComponent(product.id)}`, productSchema, { method: 'PATCH', body, idempotencyKey: intent.keyFor([product.id, body]) })
@@ -168,7 +164,7 @@ function ProductModal({ product, products, onClose }: { product: Product | null;
           label="节点"
           value={form.nodeId}
           onChange={(e) => set({ nodeId: e.target.value }, 'node_id')}
-          options={[{ value: '', label: choices.length ? '请选择…' : '没有可上架的节点' }, ...choices.map((n) => ({ value: n.id, label: n.display_name || n.name }))]}
+          options={[{ value: '', label: choices.length ? '请选择…' : '先在节点列表打开独立售卖' }, ...choices.map((n) => ({ value: n.id, label: n.display_name || n.name }))]}
           error={errors.node_id || undefined}
         />
       ) : (

@@ -54,7 +54,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: 28px minmax(200px, 1.5fr) 90px minmax(100px, 0.8fr) 56px 110px 90px minmax(150px, 1.1fr) 184px;
+  grid-template-columns: 28px minmax(200px, 1.5fr) 90px minmax(100px, 0.8fr) 56px 110px 90px minmax(150px, 1.1fr) 300px;
   gap: var(--space-12);
   align-items: center;
   min-width: 1040px;

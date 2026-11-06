@@ -47,6 +47,7 @@ type ProductPrice struct {
 // Product 是一个独立节点商品（后台与门户列表共用）。
 type Product struct {
 	ID           uuid.UUID
+	PlanID       *uuid.UUID
 	NodeID       uuid.UUID
 	NodeName     string
 	NodeLive     bool
@@ -71,6 +72,7 @@ type PriceInput struct {
 
 // ProductInput 是新建商品的入参。
 type ProductInput struct {
+	PlanID       uuid.UUID
 	NodeID       uuid.UUID
 	Name         string
 	Description  string
@@ -130,7 +132,7 @@ func checkProductText(name, desc string) (string, string, error) {
 func productView(r repo.ProductRow, prices []model.NodeProductPrice) Product {
 	p := r.NodeProduct
 	out := Product{
-		ID: p.ID, NodeID: p.NodeID, NodeName: r.NodeName, NodeLive: r.NodeLive, Name: p.Name, Description: p.Description,
+		ID: p.ID, PlanID: p.PlanID, NodeID: p.NodeID, NodeName: r.NodeName, NodeLive: r.NodeLive, Name: p.Name, Description: p.Description,
 		Status: p.Status, AllowNew: p.AllowNewPurchase, AllowRenewal: p.AllowRenewal, SortOrder: p.SortOrder,
 		RowVersion: p.RowVersion, CreatedAt: p.CreatedAt, Prices: make([]ProductPrice, len(prices)),
 	}
@@ -179,6 +181,19 @@ func shopMapDBErr(err error) error {
 
 // CreateProduct 把一个节点上架成商品。节点不存在或已退役回校验错误；这个节点已有在售商品回 Conflict。
 func (s *Service) CreateProduct(ctx context.Context, in ProductInput) (Product, error) {
+	if in.PlanID == uuid.Nil {
+		return Product{}, inventoryInvalid("plan_id", "请选择所属套餐")
+	}
+	if s.catalog == nil {
+		return Product{}, errs.New(errs.Unavailable)
+	}
+	plans, err := s.catalog.PlansByIDs(ctx, []uuid.UUID{in.PlanID})
+	if err != nil {
+		return Product{}, err
+	}
+	if _, ok := plans[in.PlanID]; !ok {
+		return Product{}, inventoryInvalid("plan_id", "套餐不存在")
+	}
 	name, desc, err := checkProductText(in.Name, in.Description)
 	if err != nil {
 		return Product{}, err
@@ -188,14 +203,18 @@ func (s *Service) CreateProduct(ctx context.Context, in ProductInput) (Product, 
 	}
 	var out Product
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
-		node, ok, err := s.repo.NodeByID(ctx, in.NodeID, false)
+		node, ok, err := s.repo.NodeByID(ctx, in.NodeID, true)
 		if err != nil {
 			return err
 		}
 		if !ok || node.RetiredAt != nil {
 			return inventoryInvalid("node_id", "节点不存在或已退役")
 		}
+		if !node.AllowStandaloneSale {
+			return inventoryInvalid("node_id", "请先在节点列表打开独立售卖")
+		}
 		p := &model.NodeProduct{
+			PlanID: &in.PlanID,
 			NodeID: in.NodeID, Name: name, Description: desc, Status: ProductActive,
 			AllowNewPurchase: in.AllowNew, AllowRenewal: in.AllowRenewal, SortOrder: in.SortOrder,
 		}
@@ -210,7 +229,7 @@ func (s *Service) CreateProduct(ctx context.Context, in ProductInput) (Product, 
 		}
 		if err := s.audit.Write(ctx, auditsvc.Event{
 			Action: "node.product_create", ResourceType: "node_product", ResourceID: &p.ID,
-			Data: map[string]any{"node_id": in.NodeID.String(), "name": name, "prices": priceAudit(in.Prices)},
+			Data: map[string]any{"plan_id": in.PlanID.String(), "node_id": in.NodeID.String(), "name": name, "prices": priceAudit(in.Prices)},
 		}); err != nil {
 			return err
 		}
@@ -408,9 +427,13 @@ func (s *Service) ShopList(ctx context.Context, userID uuid.UUID) ([]ShopItem, e
 	if err != nil {
 		return nil, err
 	}
+	allowed, err := s.shopPlanIDs(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 	live := rows[:0:0]
 	for _, r := range rows {
-		if r.Status == ProductActive && r.NodeLive {
+		if r.Status == ProductActive && r.NodeLive && (r.PlanID == nil || allowed[*r.PlanID]) {
 			live = append(live, r)
 		}
 	}
@@ -488,6 +511,15 @@ func (s *Service) PurchaseOffer(ctx context.Context, userID, priceID uuid.UUID, 
 	}
 	if p.Status != ProductActive || price.Status != ProductActive || !p.NodeLive {
 		return PurchaseOffer{}, priceGone("这个节点已下架或价格已调整，请重新选择")
+	}
+	if p.PlanID != nil {
+		allowed, err := s.shopPlanIDs(ctx, userID)
+		if err != nil {
+			return PurchaseOffer{}, err
+		}
+		if !allowed[*p.PlanID] {
+			return PurchaseOffer{}, errs.Newf(errs.Conflict, "需要先有这个商品所属的生效套餐")
+		}
 	}
 	now := s.now()
 	g, held, err := s.repo.ActiveGrantFor(ctx, p.NodeID, userID)
@@ -619,5 +651,5 @@ func (s *Service) ProductArchived(ctx context.Context, productID uuid.UUID) (boo
 	if err != nil {
 		return false, err
 	}
-	return !ok || r.Status != ProductActive, nil
+	return !ok || r.Status != ProductActive || !r.NodeLive, nil
 }

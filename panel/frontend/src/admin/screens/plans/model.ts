@@ -237,10 +237,10 @@ export function planListView(row: PlanRow): {
 // ===========================================================================
 // 详情
 // ===========================================================================
-export type DetailTab = 'overview' | 'prices' | 'pools' | 'versions'
+export type DetailTab = 'overview' | 'prices' | 'pools' | 'versions' | 'nodes'
 
 export function isDetailTab(v: string | undefined): v is DetailTab {
-  return v === 'overview' || v === 'prices' || v === 'pools' || v === 'versions'
+  return v === 'overview' || v === 'prices' || v === 'pools' || v === 'versions' || v === 'nodes'
 }
 
 /** 详情页签：一次性套餐没有「价格」页签（价格在概览的「价格与有效期」组里改） */
@@ -248,6 +248,7 @@ export function detailTabs(p: PlanDetail): Array<{ value: DetailTab; label: stri
   const out: Array<{ value: DetailTab; label: string; count?: number }> = [{ value: 'overview', label: '概览' }]
   if (p.kind === 'subscription') out.push({ value: 'prices', label: '价格', count: activePrices(p.prices).length })
   out.push({ value: 'pools', label: '权限组', count: p.pool_ids.length })
+  out.push({ value: 'nodes', label: '独立节点商品' })
   out.push({ value: 'versions', label: '发布记录', count: p.versions.length })
   return out
 }

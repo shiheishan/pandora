@@ -46,9 +46,10 @@ type Service struct {
 	access AccessSink
 
 	// 目录与用户组的读写面（pools_ports.go 的 UseCatalog、UseUserGroups、UseVersionsInUse）
-	catalog Catalog
-	groups  UserGroups
-	inUse   VersionsInUse
+	shopSubs ShopSubscriptions
+	catalog  Catalog
+	groups   UserGroups
+	inUse    VersionsInUse
 
 	// 会话管理（*Sessions 经 channel.go 的 UseSessions 注入）
 	sessions SessionControl
@@ -130,6 +131,7 @@ func (s *Service) MissingPorts() []string {
 		ok   bool
 	}{
 		{"Catalog", s.catalog != nil},
+		{"ShopSubscriptions", s.shopSubs != nil},
 		{"UserGroups", s.groups != nil},
 		{"VersionsInUse", s.inUse != nil},
 		{"IdemCompleter", s.idem != nil},

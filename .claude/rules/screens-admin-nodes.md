@@ -5,6 +5,8 @@ paths:
 
 # 后台 · 节点与服务器
 
+- 独立售卖（2026-11-06）：节点列表行末与访问编辑区共用 `StandaloneSale.tsx`，PATCH 只带 `row_version` 与 `allow_standalone_sale`，普通节点 PATCH 不带幂等键。关闭只停新套餐所属商品的销售，不删除商品或授权；遗留无套餐商品不受此开关影响。价格与销售配置放在套餐详情 `/plans/<id>/nodes`。行 memo 包含 `row_version` 与开关，避免按钮提交旧版本。
+
 节点协议表单（`NodeForm.tsx` + `logic.ts`）的后端口径，改表单或 PATCH 体前必读：
 
 - `protocol_config` 写入是整体替换（普通键缺席即删除）；读接口按名字在任意深度抹掉敏感键（`password`、`private_key`、`psk`、`mask_password`…，见 `logic.ts` 的 `REDACTED_KEYS`），PATCH 里缺席的敏感键后端按原路径补回。所以 PATCH 只在协议字段真的改了（或换了协议）才带 `protocol_config`。

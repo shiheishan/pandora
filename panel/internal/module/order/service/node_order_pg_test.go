@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
+	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
 	noderepo "github.com/aegispanel/aegis/internal/module/node/repo"
 	nodesvc "github.com/aegispanel/aegis/internal/module/node/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -22,6 +23,7 @@ func nodeShopEnv(t *testing.T, e *env) *nodesvc.Service {
 	_, rdb := testkit.Redis(t)
 	ns := nodesvc.New(noderepo.New(d), e.txm, e.svc.audit.(*auditsvc.Service), rdb)
 	ns.UseDevices(nil, nil, e.users, nil)
+	ns.UseShopSubscriptions(e.svc.subs)
 	e.svc.UseNodeShop(ns)
 	return ns
 }
@@ -62,7 +64,13 @@ func TestNodeOrderLifecyclePG(t *testing.T) {
 	e.mkPayProvider(t, ctx, "epay-node")
 
 	node := e.mkNode(t, ctx, "日本专线")
+	planID, versionID, planPrice := e.mkPlan(t, ctx, 3000, "month")
+	ns.UseCatalog(e.svc.catalog.(*catalogsvc.Service))
+	if err := e.exec(ctx, `UPDATE nodes SET allow_standalone_sale = true WHERE id = ?`, node); err != nil {
+		t.Fatal(err)
+	}
 	prod, err := ns.CreateProduct(ctx, nodesvc.ProductInput{
+		PlanID: planID,
 		NodeID: node, Name: "日本专线", Description: "独享", AllowNew: true, AllowRenewal: true,
 		Prices: []nodesvc.PriceInput{
 			{Interval: "month", IntervalCount: 1, Amount: dec("10")},
@@ -71,6 +79,9 @@ func TestNodeOrderLifecyclePG(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := ns.CreateProduct(ctx, nodesvc.ProductInput{NodeID: node}); codeOf(err) != errs.ValidationFailed {
+		t.Fatalf("新商品缺套餐应拒绝，得 %v", err)
 	}
 	var monthPrice, quarterPrice uuid.UUID
 	for _, p := range prod.Prices {
@@ -90,9 +101,54 @@ func TestNodeOrderLifecyclePG(t *testing.T) {
 		t.Fatal("无订阅下单应失败")
 	}
 
+	// 遗留商品不强行归属，节点总开关默认关闭也保持旧购买规则。
+	var legacyProduct, legacyPrice uuid.UUID
+	if err := e.row(ctx, `INSERT INTO node_products (node_id, name) VALUES (?, '旧节点商品') RETURNING id`, node).Scan(&legacyProduct); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.row(ctx, `INSERT INTO node_product_prices (product_id, billing_interval, interval_count, unit_amount) VALUES (?, 'month', 1, 10) RETURNING id`, legacyProduct).Scan(&legacyPrice); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.exec(ctx, `UPDATE nodes SET allow_standalone_sale = false WHERE id = ?`, node); err != nil {
+		t.Fatal(err)
+	}
+	if archived, err := ns.ProductArchived(ctx, legacyProduct); err != nil || archived {
+		t.Fatalf("旧商品不应停卖：%v %v", archived, err)
+	}
+	if err := e.exec(ctx, `UPDATE nodes SET allow_standalone_sale = true WHERE id = ?`, node); err != nil {
+		t.Fatal(err)
+	}
+
+	// 持有别的套餐也不能跨套餐购买。
+	other := e.mkUser(t, ctx)
+	otherPlan, otherVersion, otherPrice := e.mkPlan(t, ctx, 2000, "month")
+	e.provision(t, ctx, other, otherPlan, otherVersion, otherPrice, 2000)
+	if _, err := ns.PurchaseOffer(ctx, other, monthPrice, false); codeOf(err) != errs.Conflict {
+		t.Fatalf("跨套餐购买应 409，得 %v", err)
+	}
+	items, err := ns.ShopList(ctx, other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range items {
+		if item.ID == prod.ID {
+			t.Fatal("商品不应对其他套餐买家展示")
+		}
+	}
+
+	// 节点总开关关闭后不出售，商品记录不删除。
+	if err := e.exec(ctx, `UPDATE nodes SET allow_standalone_sale = false WHERE id = ?`, node); err != nil {
+		t.Fatal(err)
+	}
+	if archived, err := ns.ProductArchived(ctx, prod.ID); err != nil || !archived {
+		t.Fatalf("关闭后应阻止付款：%v %v", archived, err)
+	}
+	if err := e.exec(ctx, `UPDATE nodes SET allow_standalone_sale = true WHERE id = ?`, node); err != nil {
+		t.Fatal(err)
+	}
+
 	// 有订阅的买家
 	user := e.mkUser(t, ctx)
-	planID, versionID, planPrice := e.mkPlan(t, ctx, 3000, "month")
 	e.provision(t, ctx, user, planID, versionID, planPrice, 3000)
 
 	q, err := e.svc.Quote(asUser(ctx, user), QuoteInput{Action: QuoteNode, NodeProductID: &prod.ID})
@@ -143,8 +199,17 @@ func TestNodeOrderLifecyclePG(t *testing.T) {
 		t.Fatalf("到期应在一个月后，还剩 %s", d)
 	}
 	shop, err := ns.ShopList(ctx, user)
-	if err != nil || len(shop) != 1 || !shop[0].Held {
-		t.Fatalf("商品列表 %+v %v", shop, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundProduct := false
+	for _, item := range shop {
+		if item.ID == prod.ID {
+			foundProduct = item.Held
+		}
+	}
+	if !foundProduct {
+		t.Fatal("已购买商品应显示持有")
 	}
 
 	// 续费：报价从原到期日起算；付款后在原到期日上顺延一个季度
@@ -168,7 +233,7 @@ func TestNodeOrderLifecyclePG(t *testing.T) {
 	}
 
 	// 下架：新买被拒；下架前已发起支付的待付单到账后不开通，钱转余额；下架后才想付的直接拒
-	other := e.mkUser(t, ctx)
+	other = e.mkUser(t, ctx)
 	e.provision(t, ctx, other, planID, versionID, planPrice, 3000)
 	c3, err := e.svc.CreateNodeOrder(asUser(ctx, other), NodeOrderInput{PriceID: monthPrice})
 	if err != nil {

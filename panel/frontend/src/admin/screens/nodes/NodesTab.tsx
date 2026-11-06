@@ -28,6 +28,7 @@ import {
 import { diagnose, type Diagnosis } from './diagnose'
 import { nodeCreatedToast } from './infra'
 import { runState, certBadge, sameRunState, type RunState } from './runtime'
+import { StandaloneSale } from './StandaloneSale'
 import { NodeBatchEdit } from './NodeBatchEdit'
 import { NodeCopyDialog } from './NodeCopy'
 import { NodeCreateWizard } from './NodeForm'
@@ -553,6 +554,7 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
               {state.label}
             </span>
             {state.note && <Tag tone={state.note === '排空中' ? 'warn' : 'neutral'}>{state.note}</Tag>}
+            <StandaloneSale node={n} />
             <Menu
               label={`${n.name} 的操作`}
               triggerLabel={`${n.name} 的操作`}

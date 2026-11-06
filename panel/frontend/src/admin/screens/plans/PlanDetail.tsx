@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ProductsTab } from '../nodes/ProductsTab'
 import { formatMoney } from '../../../core/format'
 import { Button, ConfirmModal, Input, QueryView, Select, Tag, useToast } from '../../../ui'
 import { Callout, DetailPage, KvList, KvRow, Row, RowList, SectionTitle, SideFact, SideFacts, StatusBanner } from '../../kit'
@@ -151,6 +152,7 @@ export function PlanDetailPage({
           <OverviewTab plan={plan} onEdit={setEditGroup} onTab={onTab} />
         )}
         {activeTab === 'prices' && <PricesTab plan={plan} busy={busy} run={run} />}
+        {activeTab === 'nodes' && <ProductsTab planId={plan.id} />}
         {activeTab === 'pools' && <PoolsTab plan={plan} busy={busy} run={run} />}
         {activeTab === 'versions' && (
           <VersionsTab

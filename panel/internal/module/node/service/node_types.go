@@ -115,6 +115,7 @@ type AdminNode struct {
 	RowVersion            int64
 	Name                  string
 	ServerID              *uuid.UUID
+	AllowStandaloneSale   bool
 	PoolIDs               []uuid.UUID
 	ServingStatus         string
 	NodeType              *string
@@ -191,16 +192,17 @@ type OptionalString struct {
 
 // NodePatch 是改节点的输入：指针为 nil = 不改；ProtocolConfig 为 nil = 不改（给了就整体替换）。
 type NodePatch struct {
-	RowVersion     int64
-	Name           *string
-	PoolIDs        *[]uuid.UUID // nil = 不改；给了就整体替换（空 = 清空）
-	NodeType       *string
-	ServerHost     *string
-	ServerPort     *int
-	TrafficRate    *decimal.Decimal
-	DisplayName    *string
-	CountryCode    OptionalString
-	ProtocolConfig json.RawMessage
+	RowVersion          int64
+	Name                *string
+	PoolIDs             *[]uuid.UUID // nil = 不改；给了就整体替换（空 = 清空）
+	NodeType            *string
+	ServerHost          *string
+	ServerPort          *int
+	TrafficRate         *decimal.Decimal
+	DisplayName         *string
+	CountryCode         OptionalString
+	AllowStandaloneSale *bool
+	ProtocolConfig      json.RawMessage
 
 	// Tags 为 nil 不改，给了就整体替换（空切片 = 清空）
 	Tags *[]string
@@ -298,14 +300,15 @@ type NodeCertState struct {
 
 // NodeRow 是后台节点列表的一行。在线、流量、指标、身份序号、授权套餐按当前页批量取，不逐行查。
 type NodeRow struct {
-	ID            uuid.UUID
-	NodeNo        int64
-	RowVersion    int64
-	Name          string
-	ServingStatus string
-	ServerID      *uuid.UUID
-	ServerName    *string
-	Pools         []NodePoolRef
+	ID                  uuid.UUID
+	NodeNo              int64
+	RowVersion          int64
+	Name                string
+	ServingStatus       string
+	ServerID            *uuid.UUID
+	AllowStandaloneSale bool
+	ServerName          *string
+	Pools               []NodePoolRef
 	// 以下取自所在服务器（心跳与主机信息是服务器级的）
 	AgentVersion    *string
 	Hostname        *string

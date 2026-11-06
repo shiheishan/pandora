@@ -3,7 +3,7 @@ import { createProductBody, emptyProductForm, patchProductBody, productFormError
 
 function product(over: Partial<Product> = {}): Product {
   return {
-    id: 'p1', node_id: 'n1', node_name: '日本专线', node_live: true, name: '日本专线', description: '独享', status: 'active',
+    id: 'p1', plan_id: 'plan1', node_id: 'n1', node_name: '日本专线', node_live: true, name: '日本专线', description: '独享', status: 'active',
     allow_new_purchase: true, allow_renewal: true, sort_order: 0, row_version: 3, created_at: '2026-11-05T00:00:00Z',
     prices: [
       { id: 'a', interval: 'month', interval_count: 1, amount: 1000, status: 'active' },
@@ -41,7 +41,7 @@ describe('productFormFrom / body', () => {
   })
   it('创建与修改的请求体：价格是分，空档不发', () => {
     const f = productFormFrom(product())
-    expect(createProductBody(f).prices).toEqual([
+    expect(createProductBody(f, 'plan1').prices).toEqual([
       { interval: 'month', interval_count: 1, amount: 1000 },
       { interval: 'month', interval_count: 3, amount: 2700 },
     ])
@@ -57,7 +57,7 @@ describe('productPriceChips / productState', () => {
   it('状态', () => {
     expect(productState(product()).label).toBe('在售')
     expect(productState(product({ status: 'archived' })).label).toBe('已下架')
-    expect(productState(product({ node_live: false })).label).toBe('节点已退役')
+    expect(productState(product({ node_live: false })).label).toBe('节点不可售')
     expect(productState(product({ allow_new_purchase: false })).label).toBe('暂停新购')
   })
 })
@@ -65,10 +65,10 @@ describe('productPriceChips / productState', () => {
 describe('sellableNodes', () => {
   it('在售商品占着的节点和退役节点不给选，下架的商品不占', () => {
     const nodes = [
-      { id: 'n1', serving_status: 'active' },
-      { id: 'n2', serving_status: 'active' },
-      { id: 'n3', serving_status: 'retired' },
-      { id: 'n4', serving_status: 'active' },
+      { id: 'n1', serving_status: 'active', allow_standalone_sale: true },
+      { id: 'n2', serving_status: 'active', allow_standalone_sale: true },
+      { id: 'n3', serving_status: 'retired', allow_standalone_sale: true },
+      { id: 'n4', serving_status: 'active', allow_standalone_sale: true },
     ]
     const products = [product({ node_id: 'n1' }), product({ id: 'p2', node_id: 'n4', status: 'archived' })]
     expect(sellableNodes(nodes, products).map((n) => n.id)).toEqual(['n2', 'n4'])
