@@ -6,6 +6,10 @@
 > 项目台账：/root/.hermes/opsbrain/projects/项目-Pandora面板.md｜运维 skill：pandora-panel-ops
 > 角色约定：Claude Code/其他智能体唯一写代码；Hermes 监督并独立验收。进度只认真实源码变化+测试+复验。
 
+## ★★ 最新总览（2026-11-06，以这一节为准；下面「当前状态」一页纸是 11-04 的，部分已过期）
+- **本次已上线（2026-11-06）**：`main` 提交 `0cfd136`（含 `b32dfeeb` 的按套餐管理独立节点商品）已部署到奥地利面板；线上二进制 SHA256 `280ceb4e0fbc49a58b274ca101dce2b73703dff47dd6aa7826bb0ded01800227`，数据库迁移到 114（`00114_node_standalone_sale`），`pandora_app` 权限已重新收敛。备份 `/var/backups/pandora/pandora-postgres-20261106T042222Z.dump.age` 已生成并成功异地上传。部署后 `pandora-serve` / `pandora-worker` active，9000/9001 `/readyz` 均 200，healthcheck 退出码 0，重启后 4 分钟日志无 error/warn。回滚二进制为 `/root/pandora-predeploy-20261102/pandora.1a3c3765`；待部署件留在 `/root/pandora-deploy-0cfd136/pandora`。
+- **独立节点商品线上数据**：00114 后 `plan_id IS NULL` 存量商品 1 条，`plan_id IS NOT NULL` 新商品 0 条，节点 `allow_standalone_sale = true` 为 0；存量未迁移、未删除、未强行归属。真实后台页面验收未完成：后台入口可打开，但本机保存的管理员凭据登录返回“邮箱或密码不正确”，未继续尝试。
+
 ## ★★ 最新总览（2026-11-05 晚，以这一节为准；下面「当前状态」一页纸是 11-04 的，部分已过期）
 - **线上**：面板 `fffa3cfb`（main 线，库迁移到 105），节点 41 台 ready / 83 节点 running，pdnd `2026.11.05-b8bc1254` 全部升完，访问留证 41/41 台已开。下面这些都已上线：V-79 七七云迁入、V-80 订阅网关借鉴第一批、门户只接受 IPv4（已打开）、访问留证与分钟位图、服务器 DDNS 域名、防御总览修复与事件去重、V-82 用户操作时间线、V-83 第一批 A1 与第三批（支付类型自由填写）、GMPay 部署（只留 BSC 与 Polygon，渠道 `epay-usdt` 已建、收新单关着）。
 - **没有真实用户**：全网 24 小时流量为 0，面板还没正式切换；所有「真实流量下」的数字（访问留证体积、位图、性能）都未验证。
