@@ -361,6 +361,33 @@
 }
 
 @media (max-width: 959px) {
+  .group a,
+  .unlink,
+  .manual summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+
+  .manual summary {
+    justify-content: center;
+    width: 100%;
+  }
+
+  .pfCell > label {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .pfCell input {
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 44px;
+    height: 44px;
+  }
+
   .card {
     padding: 16px;
   }

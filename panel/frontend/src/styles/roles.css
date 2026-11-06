@@ -94,6 +94,16 @@
   --button-danger-hover-bg: var(--danger);
 }
 
+@media (max-width: 959px) {
+  :root[data-app='portal'] {
+    --h-control-sm: 44px;
+    --h-control-xs: 44px;
+    --h-dialog-action: 50px;
+    --segment-h: 44px;
+    --segment-h-sm: 44px;
+  }
+}
+
 /* ===========================================================================
  * 后台：Vercel 式黑白灰（样稿 v4）。主按钮墨色，蓝色只给链接、焦点圈与进行中
  * ========================================================================= */

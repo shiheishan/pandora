@@ -186,6 +186,7 @@
 
 .subject {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: 19px;
   font-weight: 600;
   line-height: 1.35;
@@ -465,6 +466,11 @@
  * 手机（样稿 862–875 行）：列表与会话分两屏
  * ------------------------------------------------------------------------- */
 @media (max-width: 959px) {
+  .cat {
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+
   .tk {
     grid-template-columns: 1fr;
   }
@@ -481,8 +487,16 @@
     display: none;
   }
 
+  .help a,
+  .endLink {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
   .back {
     display: inline-flex;
+    min-height: 44px;
     align-items: center;
     gap: 4px;
     font-size: 14px;
@@ -504,6 +518,7 @@
 
   .head {
     flex-direction: column;
+    align-items: stretch;
     gap: 12px;
     padding: 18px 18px 16px;
   }

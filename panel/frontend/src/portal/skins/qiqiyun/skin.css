@@ -1,6 +1,6 @@
 /* 七七云界面（skin = qiqiyun）：只在 <html data-skin="qiqiyun"> 下生效，classic 不受影响。
  * 门户的控件、按钮、弹窗外观都经角色令牌（styles/roles.css 的 :root[data-app='portal']），这里整体覆盖一遍：
- * 取自 Xboard 的 ez-theme——圆角更小的蓝色实心按钮、半透明卡片、柔和的渐变底。颜色只来自主题令牌。 */
+ * 取自七七云的紧凑圆角与实心品牌按钮，颜色统一跟随生效主题的品牌令牌。 */
 :root[data-app='portal'][data-skin='qiqiyun'] {
   --font-display: var(--font-ui);
   --font-serif: var(--font-ui);
@@ -14,15 +14,18 @@
   --button-primary-bg: var(--brand);
   --button-primary-hover-bg: var(--brand-hover);
   --button-primary-border: transparent;
-  --button-primary-shadow: 0 8px 18px -10px color-mix(in srgb, var(--brand) 80%, transparent);
+  --button-primary-shadow: 0 2px 8px -5px color-mix(in srgb, var(--shade) 28%, transparent);
   --button-hover-filter: none;
   --dialog-radius: 16px;
   --dialog-title-size: 16px;
   --segment-radius: 10px;
   --segment-option-radius: 8px;
-  --page-bg:
-    radial-gradient(60vw 50vh at 10% 6%, color-mix(in srgb, var(--brand) 9%, transparent), transparent 70%),
-    radial-gradient(50vw 50vh at 94% 72%, color-mix(in srgb, var(--brand) 7%, #a855f7 5%), transparent 70%),
-    radial-gradient(40vw 40vh at 30% 95%, color-mix(in srgb, var(--ok) 5%, transparent), transparent 70%),
-    var(--bg);
+  --page-bg: var(--bg);
+}
+
+@media (max-width: 959px) {
+  :root[data-app='portal'][data-skin='qiqiyun'] {
+    --h-control-sm: 44px;
+    --h-dialog-action: 44px;
+  }
 }

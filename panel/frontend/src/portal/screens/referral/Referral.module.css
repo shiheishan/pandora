@@ -441,6 +441,20 @@
  * 手机（max-width: 959px，样稿第 841–860 行）
  * ========================================================================= */
 @media (max-width: 959px) {
+  .txAct,
+  .all {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .more,
+  .am {
+    min-height: 44px;
+  }
+
   .inv {
     padding: 24px 22px 0;
     border-radius: 24px;

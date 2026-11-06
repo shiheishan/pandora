@@ -1,4 +1,4 @@
-/* 门户按钮：外观经角色令牌 --button-*（与 ui/Button 在门户里一致），hot 的品牌三色渐变只写在这里 */
+/* 门户按钮：外观经角色令牌 --button-*（与 ui/Button 在门户里一致），hot 用可读的品牌深浅渐变 */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -42,7 +42,7 @@
 }
 
 .hot {
-  background: linear-gradient(90deg, var(--brand-deep) 0%, var(--brand) 45%, var(--brand-mark) 100%);
+  background: linear-gradient(90deg, var(--brand-deep), var(--brand));
 }
 
 .hot:hover {
@@ -137,15 +137,15 @@
 }
 
 /* 七七云界面：hot 与 primary 同为纯色实心（ez-theme 没有渐变按钮） */
-:global(:root[data-skin='qiqiyun']) .hot {
+:global(:where(:root[data-skin='qiqiyun'])) .hot {
   background: var(--brand);
 }
 
-:global(:root[data-skin='qiqiyun']) .sm {
+:global(:where(:root[data-skin='qiqiyun'])) .sm {
   border-radius: 8px;
 }
 
-:global(:root[data-skin='qiqiyun']) .soft {
+:global(:where(:root[data-skin='qiqiyun'])) .soft {
   border: 1px solid var(--border);
   box-shadow: none;
 }

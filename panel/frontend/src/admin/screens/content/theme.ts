@@ -139,6 +139,10 @@ export function themeSwatches(t: Pick<Theme, 'tokens'>): string[] {
   return THEME_COLORS.map(([, token]) => t.tokens.light[token] ?? LIGHT_DEFAULT[token] ?? `var(${token})`)
 }
 
+export function themeSkinLabel(t: Pick<Theme, 'skin'>): string {
+  return t.skin === 'qiqiyun' ? '七七云界面' : '经典界面'
+}
+
 /** 激活确认框：先说后果。站点名只认系统设置（site.name），不随生效主题变化，在「站点设置」里改 */
 export function activateNotice(target: Theme): string {
   return `用户端所有用户看到的都会换成「${target.name}」，明暗两组随用户切换，正在使用的主题会被替换。站点名不随主题变化，在本页的「站点设置」里改。`

@@ -256,6 +256,14 @@
 
 /* 窄屏覆盖（959px 以下） */
 @media (max-width: 959px) {
+  .linkChip > button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
   .hero {
     padding: 26px 22px 24px;
     border-radius: 24px;

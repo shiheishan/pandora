@@ -290,6 +290,13 @@
 }
 
 @media (max-width: 959px) {
+  .capLink {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
+
   .acct {
     padding: 18px;
   }

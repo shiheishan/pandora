@@ -17,10 +17,6 @@
     grid-template-columns: 1fr;
     gap: 18px;
   }
-
-  .bill {
-    position: static;
-  }
 }
 
 .left {
@@ -525,6 +521,38 @@
 /* 一个都选不了时列表下面的去处按钮 */
 .landAct {
   margin-top: 14px;
+}
+
+@media (max-width: 959px) {
+  .bill {
+    position: static;
+  }
+
+  .cpnToggle,
+  .idea,
+  .blCalc summary,
+  .walletLink,
+  .alt a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    box-sizing: border-box;
+  }
+
+  .bal > label {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .bal input {
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 44px;
+    height: 44px;
+  }
 }
 
 @media (max-width: 639px) {

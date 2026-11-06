@@ -7,7 +7,7 @@ import { Button, Card, ConfirmModal, Empty, QueryView, Switch, Tag, TextArea, us
 import { droppedMessage, slotDirty } from './logic'
 import { useFailure, useIntentKey, useInvalidateContent, useSlots, useThemes } from './queries'
 import { slotSaved, themeActivated, themeDeleted, type Slot, type Theme } from './schemas'
-import { activateNotice, themeSwatches, themeTagline, type ThemeTarget } from './theme'
+import { activateNotice, themeSkinLabel, themeSwatches, themeTagline, type ThemeTarget } from './theme'
 import { ThemeEditor } from './ThemeEditor'
 import css from './theme.module.css'
 
@@ -92,13 +92,7 @@ function ThemeRow({
 }) {
   const swatches = themeSwatches(t)
   const tagline = themeTagline(t)
-  const meta = [
-    t.skin === 'qiqiyun' ? '界面：七七云' : '',
-    tagline ? `标语「${tagline}」` : '没有标语',
-    t.is_active ? '用户端所有用户看到的都是这一套' : '',
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const meta = [themeSkinLabel(t), tagline ? `标语「${tagline}」` : '没有标语', t.is_active ? '用户端所有用户看到的都是这一套' : ''].filter(Boolean).join(' · ')
 
   return (
     <Row

@@ -26,7 +26,7 @@ paths:
 |---|---|---|
 | `Icon({ name, size=20, className, label })` | `svg.i` | Hugeicons 描边 1.7。`name` 是下面的语义名；没有 `label` 时 aria-hidden，有则 `role="img"` |
 | `ICONS`、`type IconName` | `#i-*` | 语义名 → Hugeicons 组件的表（`kit/icons.ts`） |
-| `Btn({ tone='primary', size='md', grow, full, href?, busy?, … })` | `.btn` `.hot` `.soft` `.danger` `.sm` `.grow` `.full` | tone：primary 竖向渐变（默认）、hot 横向渐变（每屏最主要的一个动作，如「添加到 App」「充值」）、soft 白底、danger 红。给 `href` 渲染 `<a>`，否则 `<button type="button">`；`busy` 时禁用并转圈。md 50 高、sm 38 高 |
+| `Btn({ tone='primary', size='md', grow, full, href?, busy?, … })` | `.btn` `.hot` `.soft` `.danger` `.sm` `.grow` `.full` | tone：primary 竖向渐变（默认）、hot 深品牌色到品牌色的横向渐变（每屏最主要的一个动作；不混入白字对比度不足的 `--brand-mark`）、soft 白底、danger 红。给 `href` 渲染 `<a>`，否则 `<button type="button">`；`busy` 时禁用并转圈。md 50 高、sm 桌面 38 / 手机至少 44；七七云取实心品牌底 |
 | `Hero({ tone='live', pill, pillTone, as, … })` | `.hero` `.hero.off` `.hero.empty` `.pill` `.pill.bad` `.balance` | 主卡：我的套餐每份一张（`as="article"`，浏览器测试按 article 找卡片）、钱包余额卡同款。off = 已到期，empty = 没有套餐。**不带外边距**，页面给 |
 | `Eyebrow` | `.eyebrow` | 档位名上方的小字（站点名 · 档位） |
 | `Sticker({ as='div', size='lg' })` | `.tag` | 档位名白底贴纸（serif 900）。卡片标题要能被读屏当标题时 `as="h2"`；md 是确认页 `.ck-item .tag` 的 20px |
@@ -78,7 +78,7 @@ key Key01 · desk Computer · phone SmartPhone01 · send Telegram · mail Mail01
 | `body` 点阵底纹 | 角色令牌 `--page-bg`（外框 `.app` 已用） |
 
 - 不写死色值：样稿里写死的 `#fff` 一律 `--surface`，深色模式才成立。语义绿 `#e4f1e8 / #23603c`（已支付、成功）用 `--ok-soft / --ok`。
-- 断点只有 `max-width: 959px`（手机细节都写在这里）与 `639px`。
+- 断点只有 `max-width: 959px`（手机细节都写在这里）与 `639px`。959 以下小按钮、分段选项与文字操作的点击区至少 44×44；桌面继续使用原有紧凑尺寸。七七云按钮装饰用 `:where` 限制皮肤选择器优先级，不覆盖 disabled / busy 状态。
 - 动效（rise 进场、进度条）都要在 `prefers-reduced-motion: reduce` 下关掉。
 
 ## 角色令牌（ui/ 组件在门户里的样子）

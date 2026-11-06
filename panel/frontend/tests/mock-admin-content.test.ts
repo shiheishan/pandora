@@ -83,6 +83,7 @@ describe('mock api · admin content', () => {
     expect(themes[0]).toMatchObject({ code: 'paper', is_active: true })
     expect(themes[0]).not.toHaveProperty('custom_css')
     expect(Object.keys(themes[0]!.tokens.light)).toHaveLength(48)
+    expect(themes.find((t) => t.code === 'qiqiyun')!.tokens.light).toMatchObject({ '--brand': '#2c5a3f', '--bg': '#f5f7fa', '--text': '#333333', '--text-2': '#666666', '--border': '#e8e8e8' })
     const nightSea = themes.find((t) => t.code === 'night-sea')!
     expect(nightSea.tokens.dark['--brand']).toBe(darkBrandTokens('#2b6cb9')!['--brand'])
     expect(slotsResponse.parse(await (await call('GET', '/v1/slots')).json()).slots).toHaveLength(5)

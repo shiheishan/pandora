@@ -276,6 +276,20 @@
     padding: 14px 16px 8px;
   }
 
+  .brand {
+    height: 44px;
+  }
+
+  .round {
+    width: 44px;
+    height: 44px;
+  }
+
+  .menuItem,
+  .back {
+    min-height: 44px;
+  }
+
   .pills {
     display: none;
   }

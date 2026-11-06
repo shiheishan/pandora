@@ -406,7 +406,7 @@ interface MockTheme {
 // 种子：内置「默认 · 森林绿」生效，另有一套自定义「夜海」演示切换（标语不同）
 const themes: MockTheme[] = [
   { id: randomUUID(), code: 'paper', name: '默认 · 森林绿', is_builtin: true, is_active: true, skin: 'classic', tokens: { light: tokenGroup('light'), dark: tokenGroup('dark') }, branding: {} },
-  { id: randomUUID(), code: 'qiqiyun', name: '七七云', is_builtin: true, is_active: false, skin: 'qiqiyun', tokens: { light: { ...tokenGroup('light'), '--brand': '#355cc2', '--brand-hover': '#2c4ea8', '--brand-ink': '#243f87', '--brand-soft': '#e3eafa', '--brand-tint': '#f3f6fd', '--brand-deep': '#243f87', '--brand-line': '#bccaec', '--brand-mark': '#5b86e5', '--bg': '#f5f7fa', '--text': '#333333', '--text-2': '#666666', '--border': '#e8e8e8' }, dark: { ...tokenGroup('dark'), ...darkBrandTokens('#355cc2') } }, branding: { tagline: '七七云高速网络服务' } },
+  { id: randomUUID(), code: 'qiqiyun', name: '七七云', is_builtin: true, is_active: false, skin: 'qiqiyun', tokens: { light: { ...tokenGroup('light'), '--brand': '#2c5a3f', '--brand-hover': '#244c35', '--brand-ink': '#1f3d2b', '--brand-soft': '#dfe8e1', '--brand-tint': '#f3f7f4', '--brand-deep': '#1f3d2b', '--brand-line': '#b4c8ba', '--brand-mark': '#4cbb72', '--on-brand': '#ffffff', '--bg': '#f5f7fa', '--text': '#333333', '--text-2': '#666666', '--border': '#e8e8e8' }, dark: { ...tokenGroup('dark'), ...darkBrandTokens('#2c5a3f') } }, branding: { tagline: '七七云高速网络服务' } },
   {
     id: randomUUID(),
     code: 'night-sea',

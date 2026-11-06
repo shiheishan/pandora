@@ -29,6 +29,13 @@
   background: var(--surface-2);
 }
 
+@media (max-width: 959px) {
+  .idea {
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+}
+
 .faint {
   margin: 0;
   font-size: 12.5px;

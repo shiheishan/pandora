@@ -233,3 +233,12 @@
 .altButton:hover {
   text-decoration: underline;
 }
+
+@media (max-width: 959px) {
+  .chip,
+  .textButton,
+  .altButton {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

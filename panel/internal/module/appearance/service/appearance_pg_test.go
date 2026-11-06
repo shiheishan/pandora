@@ -474,6 +474,13 @@ func TestAppearanceThemeSkin(t *testing.T) {
 	if q := skins["qiqiyun"]; q.Skin != SkinQiqiyun || !q.IsBuiltin || q.IsActive {
 		t.Fatalf("qiqiyun: %+v", q)
 	}
+	var qiqiyunBrand string
+	if err := e.row(ctx, `SELECT tokens->'light'->>'--brand' FROM site_themes WHERE code = ?`, "qiqiyun").Scan(&qiqiyunBrand); err != nil {
+		t.Fatal(err)
+	}
+	if qiqiyunBrand != "#2c5a3f" {
+		t.Fatalf("qiqiyun brand: %s", qiqiyunBrand)
+	}
 
 	if err := e.svc.SaveTheme(actx, SaveThemeInput{Code: "my-qq", Name: "我的七七云", Create: true, Skin: SkinQiqiyun}); err != nil {
 		t.Fatal(err)

@@ -240,6 +240,9 @@ button.nt:focus-visible {
 
 /* 窄屏（样稿手机样式在 959 以下） */
 @media (max-width: 959px) {
+  .readAll {
+    min-height: 44px;
+  }
   .nt,
   button.nt {
     padding: 14px 16px;

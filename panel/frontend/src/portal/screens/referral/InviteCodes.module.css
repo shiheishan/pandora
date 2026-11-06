@@ -62,6 +62,11 @@
 }
 
 @media (max-width: 959px) {
+  .actL {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
   .cd {
     min-width: 0;
     font-size: 15.5px;

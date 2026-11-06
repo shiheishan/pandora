@@ -384,6 +384,19 @@
   border-radius: 4px;
 }
 
+@media (max-width: 959px) {
+  .lnk,
+  .copy,
+  .rcFoot a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+}
+
 /* 空状态 */
 .empty {
   text-align: center;
@@ -447,6 +460,10 @@
 }
 
 @media (max-width: 959px) {
+  .more {
+    min-height: 44px;
+  }
+
   .pend {
     padding: 18px 18px 16px;
     border-radius: 20px;

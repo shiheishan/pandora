@@ -60,6 +60,11 @@ function AccountButton({ name, email, balance, path }: { name: string; email: st
   const setOpen = useCallback((next: boolean) => setOpenOn(next ? path : null), [path])
   const wrapRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (open) menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -70,16 +75,31 @@ function AccountButton({ name, email, balance, path }: { name: string; email: st
     return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [open, setOpen])
 
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+  const onMenuKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape') {
       e.preventDefault()
       setOpen(false)
       triggerRef.current?.focus()
+      return
+    }
+    if (e.key === 'Tab') {
+      setOpen(false)
+      return
+    }
+    const items = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
+    const i = items.indexOf(document.activeElement as HTMLElement)
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      const delta = e.key === 'ArrowDown' ? 1 : -1
+      items[(i + delta + items.length) % items.length]?.focus()
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault()
+      items[e.key === 'Home' ? 0 : items.length - 1]?.focus()
     }
   }
 
   return (
-    <div ref={wrapRef} className={css.acct} onKeyDown={onKeyDown}>
+    <div ref={wrapRef} className={css.acct}>
       <button
         ref={triggerRef}
         type="button"
@@ -89,11 +109,17 @@ function AccountButton({ name, email, balance, path }: { name: string; email: st
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen(!open)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault()
+            setOpen(true)
+          }
+        }}
       >
         <Icon name="user" size={19} />
       </button>
       {open && (
-        <div id={menuId} role="menu" aria-label="账户" className={css.menu}>
+        <div ref={menuRef} id={menuId} role="menu" aria-label="账户" className={css.menu} onKeyDown={onMenuKeyDown}>
           <div className={css.menuHead}>
             <Avatar name={name || email} size="sm" />
             <span>
@@ -101,16 +127,16 @@ function AccountButton({ name, email, balance, path }: { name: string; email: st
               <small>{email}</small>
             </span>
           </div>
-          <a role="menuitem" href={href('/wallet')} className={css.menuItem} onClick={() => setOpen(false)}>
+          <a role="menuitem" tabIndex={-1} href={href('/wallet')} className={css.menuItem} onClick={() => setOpen(false)}>
             <Icon name="wallet" size={17} />
             钱包
             {balance && <Num className={css.menuValue}>{balance}</Num>}
           </a>
-          <a role="menuitem" href={href('/account')} className={css.menuItem} onClick={() => setOpen(false)}>
+          <a role="menuitem" tabIndex={-1} href={href('/account')} className={css.menuItem} onClick={() => setOpen(false)}>
             <Icon name="shield" size={17} />
             账号安全
           </a>
-          <button type="button" role="menuitem" className={cx(css.menuItem, css.menuOut)} onClick={() => void signOut(runtime)}>
+          <button type="button" role="menuitem" tabIndex={-1} className={cx(css.menuItem, css.menuOut)} onClick={() => void signOut(runtime)}>
             <Icon name="logout" size={17} />
             退出登录
           </button>

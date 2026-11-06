@@ -51,6 +51,13 @@
   outline-offset: 2px;
 }
 
+@media (max-width: 959px) {
+  .more {
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+}
+
 /* 充值弹层 */
 .topup {
   display: flex;

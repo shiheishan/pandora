@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -57,6 +58,65 @@ func TestRoundTrip(t *testing.T) {
 	for _, v := range st {
 		if !v.Applied {
 			t.Fatalf("migration %d %s not applied", v.Version, v.Name)
+		}
+	}
+}
+
+func TestQiqiyunBrandMigration(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	if err := Up(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	transaction, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = transaction.Rollback() }()
+	if _, err := transaction.ExecContext(ctx, `INSERT INTO site_themes (code, name, skin, tokens) VALUES ('audit-custom', '自定义主题', 'qiqiyun', '{"light":{"--brand":"#355cc2","--bg":"#123456"},"dark":{"--text":"#fff"}}')`); err != nil {
+		t.Fatal(err)
+	}
+	read := func(code string) string {
+		t.Helper()
+		var value string
+		if err := transaction.QueryRowContext(ctx, `SELECT tokens::text FROM site_themes WHERE code = $1`, code).Scan(&value); err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	custom := read("audit-custom")
+	paper := read("paper")
+	green := read("qiqiyun")
+	source, err := files.ReadFile("00115_qiqiyun_brand_green.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(string(source), "-- +goose Down")
+	if !ok {
+		t.Fatal("missing down migration")
+	}
+	for _, step := range []struct {
+		name, sql, brand, onBrand string
+	}{
+		{"down", down, "#355cc2", "#fff"},
+		{"up", up, "#2c5a3f", "#ffffff"},
+		{"up again", up, "#2c5a3f", "#ffffff"},
+	} {
+		if _, err := transaction.ExecContext(ctx, step.sql); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		var brand, onBrand, bg, ink, muted, border, dark string
+		if err := transaction.QueryRowContext(ctx, `SELECT tokens->'light'->>'--brand', tokens->'light'->>'--on-brand', tokens->'light'->>'--bg', tokens->'light'->>'--text', tokens->'light'->>'--text-2', tokens->'light'->>'--border', (tokens->'dark')::text FROM site_themes WHERE code = 'qiqiyun'`).Scan(&brand, &onBrand, &bg, &ink, &muted, &border, &dark); err != nil {
+			t.Fatal(err)
+		}
+		if brand != step.brand || onBrand != step.onBrand || bg != "#f5f7fa" || ink != "#333333" || muted != "#666666" || border != "#e8e8e8" || dark != "{}" {
+			t.Fatalf("%s: tokens changed unexpectedly: %s", step.name, read("qiqiyun"))
+		}
+		if read("audit-custom") != custom || read("paper") != paper {
+			t.Fatalf("%s changed another theme", step.name)
+		}
+		if step.name != "down" && read("qiqiyun") != green {
+			t.Fatalf("%s did not restore the complete token group", step.name)
 		}
 	}
 }
