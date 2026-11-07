@@ -52,12 +52,18 @@
   background: var(--surface);
 }
 
+/* 行菜单是绝对定位的弹层：表格横向滚动（overflow-x 会把纵向也变成裁剪）时，短列表给它留够高度，免得被底边裁掉 */
+.box:has([aria-expanded='true']) {
+  min-height: 300px;
+}
+
 .grid {
   display: grid;
-  grid-template-columns: 28px minmax(200px, 1.5fr) 90px minmax(100px, 0.8fr) 56px 110px 90px minmax(150px, 1.1fr) 300px;
-  gap: var(--space-12);
+  /* 勾选 | 节点 | 服务器 | 权限组 | 在线 | 负载 | 24h 流量 | 诊断 | 启用 | 状态 | 菜单 */
+  grid-template-columns: 28px minmax(200px, 1.6fr) minmax(84px, 0.8fr) minmax(100px, 0.9fr) 56px 76px 84px minmax(120px, 1fr) 44px 76px 32px;
+  gap: 8px;
   align-items: center;
-  min-width: 1040px;
+  min-width: 1020px;
   padding: 0 var(--space-16);
 }
 
@@ -73,6 +79,11 @@
   border-bottom: 1px solid var(--border);
   content-visibility: auto;
   contain-intrinsic-block-size: auto 60px;
+}
+
+/* content-visibility: auto 自带绘制裁剪与独立层叠，行内「⋯」菜单会被本行底边裁掉、还被下一行盖住；菜单打开时这一行放开 */
+.line:has([aria-expanded='true']) {
+  content-visibility: visible;
 }
 
 .line:last-of-type {
@@ -147,6 +158,17 @@
   text-align: center;
 }
 
+.addrRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 26px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-3);
+}
+
 .nsub {
   display: flex;
   flex-wrap: wrap;
@@ -157,6 +179,10 @@
   font-size: 12px;
   color: var(--text-3);
   min-width: 0;
+}
+
+.nsub:empty {
+  display: none;
 }
 
 .nsubAddr {
@@ -224,12 +250,41 @@
   color: var(--warn);
 }
 
+/* 状态区（启用开关 | 状态 | 菜单）：桌面是三个独立的网格列，手机上叠成一列 */
 .stateCell {
+  display: contents;
+}
+
+.switchCell,
+.statusCell,
+.menuCell {
   display: flex;
-  flex-wrap: nowrap;
-  white-space: nowrap;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.menuCell {
+  justify-content: flex-end;
+}
+
+.poolCell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.proto {
+  flex: none;
+  padding: 0 5px;
+  border-radius: var(--radius-tag);
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 18px;
 }
 
 .diagCell {
@@ -314,6 +369,10 @@
     display: none !important;
   }
 
+  .proto {
+    display: none;
+  }
+
   .mobileSummary {
     display: block;
   }
@@ -323,9 +382,15 @@
   }
 
   .stateCell {
+    display: flex;
     flex-direction: column;
     align-items: flex-end;
     gap: 4px;
+  }
+
+  .statusCell {
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
   .head > span:last-child,
@@ -334,14 +399,6 @@
   }
 }
 
-
-/* 状态格里没有启停开关的行（草稿、已退役）留一个同宽的空位，状态文字与有开关的行左对齐 */
-.toggleSpacer {
-  display: inline-block;
-  width: 30px;
-  height: 1px;
-  flex: none;
-}
 
 /* 行末「⋯」菜单的触发按钮（同优惠券列表） */
 .menuTrigger {
