@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PlusSignIcon } from '@hugeicons/core-free-icons'
 import { navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { Button, Checkbox, ConfirmModal, Empty, Menu, Modal, QueryView, SearchField, Segmented, Tag, useToast } from '../../../ui'
+import { formatCount } from '../../../core/format'
+import { Button, Checkbox, ConfirmModal, Empty, Menu, Modal, QueryView, SearchField, Segmented, StatStrip, Tag, useToast, type StatItem } from '../../../ui'
 import { BulkAction, BulkBar, PageActions, StatusDot, useNow } from '../../kit'
 import {
   meterEmptyText,
@@ -24,6 +25,7 @@ import {
   serverMeters,
   serverNotes,
   serverNextStep,
+  serverStats,
   serverSubtitle,
   upgradeBlockNote,
   upgradeConfirmBody,
@@ -32,6 +34,7 @@ import {
   upgradeTarget,
   validateServerForm,
   type ServerFilter,
+  type ServerStats,
 } from './infra'
 import { InstallModal } from './InstallModal'
 import x from './infra.module.css'
@@ -41,6 +44,16 @@ import { useFailure, useInvalidateNodes, useNodes, useServers } from './queries'
 import { serverSchema, type Server } from './schemas'
 import { Meters, serverStatusTone, ServerFields } from './ServerDetailPage'
 import { useDeleteServer, useIssueServerToken, useSetServerStatus, useUpgradeServers, type InstallSecret } from './serverActions'
+
+function serverStatItems(st: ServerStats): StatItem[] {
+  return [
+    { label: '服务器总数', value: formatCount(st.total) },
+    { label: '在线', value: formatCount(st.online) },
+    { label: '离线 / 失联', value: formatCount(st.offline) },
+    { label: '高负载', value: formatCount(st.highLoad) },
+    { label: '在役节点', value: formatCount(st.servingNodes) },
+  ]
+}
 
 /** 搜索框停手多久再写回地址 */
 const SEARCH_DEBOUNCE_MS = 300
@@ -112,6 +125,7 @@ export function ServersTab() {
           添加服务器
         </Button>
       </PageActions>
+      <StatStrip label="服务器统计" count={5} items={servers.data ? serverStatItems(serverStats(list)) : undefined} />
       {target && live.size > 0 ? (
         <BulkBar count={live.size} onClear={() => setPicked(new Set())}>
           <BulkAction busy={upgrade.isPending} onClick={() => setConfirmUpgrade(true)}>
