@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { MockContext, MockModule } from '../types.ts'
 import { editRoutes } from './users-edit.ts'
-import { matchesIdentity, parseUsersFilter } from './users-filter.ts'
+import { matchesIdentity, matchesSubMoney, parseUserSort, parseUsersFilter, sortUsers } from './users-filter.ts'
 import { ledgerRoutes, recordAdjust, type LedgerDeps } from './users-ledger.ts'
 import { nodeAccessRoutes } from './users-node-access.ts'
 import { userTimelineRoutes } from './users-timeline.ts'
@@ -478,6 +478,8 @@ const users_: MockModule = {
       // 筛选条件整个在 filter 里（JSON），旧的 q / status / group_id / sub_state 散参数已去掉
       const parsed = parseUsersFilter(qs.get('filter') ?? '')
       if (!parsed.ok) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', parsed.fields)
+      const order = parseUserSort(qs.get('sort') ?? '', qs.get('dir') ?? '')
+      if (!order.ok) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', order.fields)
       const f = parsed.filter
       const group = f.group_id
       const subState = f.sub_state
@@ -503,7 +505,18 @@ const users_: MockModule = {
         .filter((u) => !group || (group === 'none' ? u.group_id === null : u.group_id === group))
         .filter((u) => !subState || hasSubState(u, subState))
         .filter((u) => matchesIdentity(u, f, inviteeCount, byId))
-        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .filter((u) => matchesSubMoney(u, f, current(u)))
+      const sortValue = {
+        created: (u: User) => Date.parse(u.created_at),
+        last_login: (u: User) => (u.last_login_at === null ? null : Date.parse(u.last_login_at)),
+        expire: (u: User) => {
+          const end = current(u)?.current_period_end
+          return end ? Date.parse(end) : null
+        },
+        balance: (u: User) => u.balance,
+        invitees: (u: User) => inviteeCount(u.id),
+      }[order.key]
+      const sorted = sortUsers(hits, sortValue, order.desc)
       const listRow = (u: User) => {
         const ref = u.referrer === null ? undefined : byId(u.referrer)
         return {
@@ -513,7 +526,7 @@ const users_: MockModule = {
           admin_note: u.admin_note ?? null,
         }
       }
-      ctx.send(200, { users: hits.slice(offset, offset + limit).map(listRow), total: hits.length })
+      ctx.send(200, { users: sorted.slice(offset, offset + limit).map(listRow), total: sorted.length })
     },
 
     'GET /v1/user-groups': (ctx) => {

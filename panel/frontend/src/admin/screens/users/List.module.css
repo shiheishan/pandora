@@ -119,10 +119,9 @@
   white-space: nowrap;
 }
 
-.sortHint {
-  color: var(--text-3);
-  font-size: var(--fs-caption);
-  white-space: nowrap;
+/* 工具栏右端的排序下拉：最长的一项是「邀请人数 · 多的在前」 */
+.sortSelect {
+  width: 190px;
 }
 
 .search {

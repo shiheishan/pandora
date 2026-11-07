@@ -173,6 +173,9 @@ export interface UsersParams {
   offset: number
   /** 每页条数；不给用缺省 USERS_PAGE */
   limit?: number
+  /** 排序键与方向；不给是注册时间、新的在前 */
+  sort?: string
+  dir?: string
 }
 
 export function useUsers(params: UsersParams) {
@@ -180,7 +183,7 @@ export function useUsers(params: UsersParams) {
   return useQuery({
     queryKey: [...UK, 'list', params],
     queryFn: ({ signal }) =>
-      api.get('v1/users', usersSchema, { signal, query: { filter: filterParam(params.filter), offset: params.offset, limit: params.limit ?? USERS_PAGE } }),
+      api.get('v1/users', usersSchema, { signal, query: { filter: filterParam(params.filter), offset: params.offset, limit: params.limit ?? USERS_PAGE, sort: params.sort, dir: params.dir } }),
     meta: { topics: ['subscriptions.changed', 'orders.changed'] },
     placeholderData: keepPreviousData,
   })

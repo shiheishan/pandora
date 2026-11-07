@@ -118,6 +118,10 @@ func (a opsWalletAdapter) UserBalances(ctx context.Context, userIDs []uuid.UUID)
 	return a.l.Balances(ctx, userIDs)
 }
 
+func (a opsWalletAdapter) UserIDsByBalance(ctx context.Context, lo, hi *decimal.Decimal) ([]uuid.UUID, bool, error) {
+	return a.l.UserIDsByBalance(ctx, lo, hi)
+}
+
 // groupUsageAdapter 组合 catalog、promo、node 的组引用统计，供 identity 后台用户组列表 OpsGroupUsage。
 type groupUsageAdapter struct {
 	catalog *catalogsvc.Service

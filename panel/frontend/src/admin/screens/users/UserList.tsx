@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { isApiError } from '../../../core/api'
 import { formatDateTime, formatMoney, relativeTime } from '../../../core/format'
 import { navigate } from '../../../core/router'
 import { Avatar, BulkAction, BulkBar, PageCount, StatusDot } from '../../kit'
@@ -17,7 +18,7 @@ import {
   Toolbar,
   type TableColumn,
 } from '../../../ui'
-import { useInvalidateUsers, useUserGroups, useUsers, type UserRow } from './api'
+import { useInvalidateUsers, usePlanOptions, useUserGroups, useUsers, type UserRow } from './api'
 import type { DetailTab } from './UserDetail'
 import { dotTone, listStatusView } from './detail'
 import {
@@ -27,12 +28,16 @@ import {
   isStatusFilter,
   listParams,
   shortId,
+  sortFromOption,
+  SORT_OPTIONS,
+  sortOption,
   STATUS_FILTERS,
   subExpiryView,
   trafficView,
   userLabel,
   USERS_PAGE_SIZES,
   type StatusFilter,
+  type UserSort,
 } from './model'
 import { bulkPlan, isDialogAction, rowActions, type BulkKind, type RowAction } from './rowActions'
 import { AdvancedChips, AdvancedFilterPanel } from './AdvancedFilter'
@@ -48,8 +53,9 @@ export interface ListState {
   offset: number
   /** 每页条数，取值见 USERS_PAGE_SIZES */
   limit: number
-  /** 高级筛选（身份类条件），键见 userFilter.ts */
+  /** 高级筛选（身份、订阅与余额条件），键见 userFilter.ts */
   adv: AdvState
+  sort: UserSort
 }
 
 const statusSelectOptions = STATUS_FILTERS.filter(([k]) => k !== 'all').map(([value, label]) => ({ value, label }))
@@ -65,16 +71,22 @@ export function UserList({
   openUser: (id: string, tab?: DetailTab) => void
   now: Date
 }) {
-  const users = useUsers(listParams(state.filter, state.group, state.q, state.adv, state.offset, state.limit))
+  const users = useUsers(listParams(state.filter, state.group, state.q, state.adv, state.offset, state.limit, state.sort))
   const invalidate = useInvalidateUsers()
-  const chips = useMemo(() => advChips(state.adv), [state.adv])
+  const plans = usePlanOptions()
+  // 排序超出后端能处理的人数（422 fields.sort）：错误信封的总述不说原因，把字段里的话直接写出来
+  const refusal = isApiError(users.error) && users.error.status === 422 ? (users.error.fields.sort ?? users.error.fields.filter) : undefined
+  const chips = useMemo(
+    () => advChips(state.adv, (id) => plans.data?.find((p) => p.id === id)?.name),
+    [state.adv, plans.data],
+  )
   // 地址上带着高级筛选打开时面板直接展开；之后由用户自己收放
   const [panelOpen, setPanelOpen] = useState(chips.length > 0)
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const [rowTarget, setRowTarget] = useState<RowTarget | null>(null)
   const [bulk, setBulk] = useState<BulkKind | null>(null)
   // 换筛选、搜索、翻页就清掉勾选：看不见的人不能被批量操作碰到
-  const listKey = `${state.filter}|${state.group}|${state.q}|${JSON.stringify(state.adv)}|${state.offset}|${state.limit}`
+  const listKey = `${state.filter}|${state.group}|${state.q}|${JSON.stringify(state.adv)}|${state.offset}|${state.limit}|${sortOption(state.sort)}`
   const [seenKey, setSeenKey] = useState(listKey)
   if (seenKey !== listKey) {
     setSeenKey(listKey)
@@ -137,7 +149,19 @@ export function UserList({
         </BulkBar>
       ) : (
       <Toolbar
-        end={<span className={listCss.sortHint}>注册时间 · 新的在前</span>}
+        end={
+          <Select
+            size="sm"
+            aria-label="排序"
+            options={SORT_OPTIONS}
+            value={sortOption(state.sort)}
+            fieldClassName={listCss.sortSelect}
+            onChange={(e) => {
+              const next = sortFromOption(e.target.value)
+              if (next) onChange({ sort: next, offset: 0 })
+            }}
+          />
+        }
       >
         <div className={listCss.search}>
           <SearchBox value={state.q} onChange={(q) => onChange({ q, offset: 0 })} />
@@ -183,33 +207,37 @@ export function UserList({
       {!panelOpen && (
         <AdvancedChips chips={chips} onRemove={(c) => patchAdvanced(Object.fromEntries(c.keys.map((k) => [k, undefined])))} onClear={clearAdvanced} />
       )}
-      <QueryView
-        query={users}
-        rows={8}
-        isEmpty={(d) => d.users.length === 0}
-        empty={
-          <Empty
-            bare
-            title={hasFilter ? '没有符合条件的用户' : '还没有用户'}
-            description={hasFilter ? '换个关键词或筛选条件再看看。' : '用户在用户端注册后会出现在这里。'}
-          />
-        }
-      >
-        {(d) => (
-          <Table
-            boxed
-            label="用户列表"
-            overflowVisible
-            fixedMobile
-            selection={{ selected: picked, onChange: (next) => setPicked(next as Set<string>) }}
-            columns={columns(now, runRowAction)}
-            rows={d.users}
-            rowKey={(u) => u.id}
-            onRowClick={(u) => openUser(u.id)}
-            footer={tableFooter}
-          />
-        )}
-      </QueryView>
+      {refusal ? (
+        <Empty bare title="这样查不了" description={refusal} />
+      ) : (
+        <QueryView
+          query={users}
+          rows={8}
+          isEmpty={(d) => d.users.length === 0}
+          empty={
+            <Empty
+              bare
+              title={hasFilter ? '没有符合条件的用户' : '还没有用户'}
+              description={hasFilter ? '换个关键词或筛选条件再看看。' : '用户在用户端注册后会出现在这里。'}
+            />
+          }
+        >
+          {(d) => (
+            <Table
+              boxed
+              label="用户列表"
+              overflowVisible
+              fixedMobile
+              selection={{ selected: picked, onChange: (next) => setPicked(next as Set<string>) }}
+              columns={columns(now, runRowAction)}
+              rows={d.users}
+              rowKey={(u) => u.id}
+              onRowClick={(u) => openUser(u.id)}
+              footer={tableFooter}
+            />
+          )}
+        </QueryView>
+      )}
       <RowActionHost target={rowTarget} onClose={() => setRowTarget(null)} />
       <BulkDialog kind={bulk} rows={pickedRows} onClose={() => setBulk(null)} onDone={() => { setPicked(new Set()); void invalidate() }} />
     </>

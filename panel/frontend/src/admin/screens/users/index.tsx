@@ -4,7 +4,7 @@ import { href, navigate, useHashLocation } from '../../../core/router'
 import type { AdminScreenProps } from '../index'
 import { BulkTab } from './BulkTab'
 import { GroupsTab } from './GroupsTab'
-import { isStatusFilter, parsePageSize, USERS_PAGE } from './model'
+import { DEFAULT_SORT, isStatusFilter, parsePageSize, parseSort, USERS_PAGE } from './model'
 import { isDetailTab, UserDetail, type DetailTab } from './UserDetail'
 import { UserList, type ListState } from './UserList'
 import { advQuery, parseAdv } from './userFilter'
@@ -29,6 +29,7 @@ function ListTab({ rest, now }: { rest: string[]; now: Date }) {
     offset: Math.floor(rawOffset / limit) * limit,
     limit,
     adv: parseAdv(location.query),
+    sort: parseSort(location.query.get('s'), location.query.get('so')),
   }
   const advKey = JSON.stringify(state.adv)
   const selected = rest[0] ?? null
@@ -42,6 +43,8 @@ function ListTab({ rest, now }: { rest: string[]; now: Date }) {
       q: s.q || undefined,
       o: s.offset || undefined,
       n: s.limit === USERS_PAGE ? undefined : s.limit,
+      s: s.sort.key === DEFAULT_SORT.key ? undefined : s.sort.key,
+      so: s.sort.dir === DEFAULT_SORT.dir ? undefined : s.sort.dir,
       ...advQuery(s.adv),
     }),
     [],
@@ -51,7 +54,7 @@ function ListTab({ rest, now }: { rest: string[]; now: Date }) {
   const onChange = useCallback(
     (next: Partial<ListState>) => navigate('/users/list', { replace: true, query: query({ ...state, ...next }) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- state 由地址派生，按其原始值比较
-    [state.filter, state.group, state.q, state.offset, state.limit, advKey, query],
+    [state.filter, state.group, state.q, state.offset, state.limit, state.sort.key, state.sort.dir, advKey, query],
   )
 
   if (selected) {

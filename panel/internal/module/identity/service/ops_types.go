@@ -46,11 +46,15 @@ type SubFilter struct {
 	PlanID *uuid.UUID
 	// ExpiresWithinDays 大于 0 时：当前订阅的到期时间在 [now, now+N 天) 内
 	ExpiresWithinDays int
+	// ExpireFrom / ExpireTo 限定当前订阅的到期时间区间 [ExpireFrom, ExpireTo)，哪端为 nil 就不限那端；
+	// 与 ExpiresWithinDays 是同一件事的两种写法，不同时给
+	ExpireFrom, ExpireTo *time.Time
 }
 
 // Empty 报告是否没有任何订阅条件。
 func (f SubFilter) Empty() bool {
-	return f.State == "" && f.HasLive == nil && f.PlanID == nil && f.ExpiresWithinDays <= 0
+	return f.State == "" && f.HasLive == nil && f.PlanID == nil && f.ExpiresWithinDays <= 0 &&
+		f.ExpireFrom == nil && f.ExpireTo == nil
 }
 
 // CurrentSub 是一个用户的「当前订阅」摘要，口径与 subscription 的 UserSubscriptions.Current 相同
@@ -348,6 +352,8 @@ type OpsSubscriptions interface {
 	// UserIDsBySubFilter 按订阅条件给出用户 id：exclude 为 false 时只保留 ids 里的用户，为 true 时排除 ids 里的用户。
 	// 调用方只在 f 非空时调用。
 	UserIDsBySubFilter(ctx context.Context, f SubFilter) (ids []uuid.UUID, exclude bool, err error)
+	// TrialUserIDs 是领过注册试用的全部用户 id（后台用户列表的「领过试用」筛选）。
+	TrialUserIDs(ctx context.Context) ([]uuid.UUID, error)
 	// CurrentSubs 批量取用户的当前订阅；没有订阅的用户不在结果里。
 	CurrentSubs(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]CurrentSub, error)
 	// Fetches 是访问明细里的订阅拉取，按拉取时间倒序。

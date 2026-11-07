@@ -19,15 +19,23 @@ export interface MockUserFilter {
   invitees_min: number
   has_note?: boolean
   note: string
+  plan_id: string
+  expire_from?: number
+  expire_to?: number
+  trial?: boolean
+  /** 余额区间，整数分 */
+  balance_min?: number
+  balance_max?: number
 }
 
 const KEYS = [
   'q', 'status', 'group_id', 'sub_state', 'email_verified', 'email_domain', 'created_from', 'created_to',
   'last_login_from', 'last_login_to', 'never_logged_in', 'has_referrer', 'referrer', 'invitees_min', 'has_note', 'note',
+  'plan_id', 'expire_from', 'expire_to', 'trial', 'balance_min', 'balance_max',
 ] as const
-const TIME_KEYS = ['created_from', 'created_to', 'last_login_from', 'last_login_to'] as const
-const BOOL_KEYS = ['email_verified', 'never_logged_in', 'has_referrer', 'has_note'] as const
-const STRING_KEYS = ['q', 'group_id', 'sub_state', 'email_domain', 'referrer', 'note'] as const
+const TIME_KEYS = ['created_from', 'created_to', 'last_login_from', 'last_login_to', 'expire_from', 'expire_to'] as const
+const BOOL_KEYS = ['email_verified', 'never_logged_in', 'has_referrer', 'has_note', 'trial'] as const
+const STRING_KEYS = ['q', 'group_id', 'sub_state', 'email_domain', 'referrer', 'note', 'plan_id'] as const
 const USER_STATUSES = ['active', 'suspended', 'banned', 'deleted']
 const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/
 const TEXT_MAX = 200
@@ -54,7 +62,7 @@ export function parseUsersFilter(raw: string): ParsedFilter {
       if (typeof v !== 'string') return bad
     } else if ((BOOL_KEYS as readonly string[]).includes(k)) {
       if (typeof v !== 'boolean') return bad
-    } else if (k === 'invitees_min') {
+    } else if (k === 'invitees_min' || k === 'balance_min' || k === 'balance_max') {
       if (typeof v !== 'number' || !Number.isInteger(v)) return bad
     } else if (k === 'status') {
       if (!Array.isArray(v) || v.some((s) => typeof s !== 'string')) return bad
@@ -66,6 +74,8 @@ export function parseUsersFilter(raw: string): ParsedFilter {
 
   const group = str('group_id')
   if (group && group !== 'none' && !/^[0-9a-f-]{36}$/i.test(group)) fields.group_id = '用户组必须是 uuid 或 none'
+  const plan = str('plan_id')
+  if (plan && !/^[0-9a-f-]{36}$/i.test(plan)) fields.plan_id = '套餐必须是 uuid'
   const times: Partial<Record<(typeof TIME_KEYS)[number], number>> = {}
   for (const k of TIME_KEYS) {
     const v = str(k)
@@ -95,6 +105,13 @@ export function parseUsersFilter(raw: string): ParsedFilter {
   if (domain && (domain.length > 253 || !/^[a-z0-9.-]+$/.test(domain))) fields.email_domain = '邮箱域名只能含字母、数字、点和短横线，最长 253 个字符'
   const min = typeof obj.invitees_min === 'number' ? obj.invitees_min : 0
   if (min < 0 || min > 1_000_000) fields.invitees_min = '邀请人数只能是 1–1000000'
+  if (times.expire_from !== undefined && times.expire_to !== undefined && times.expire_from >= times.expire_to) fields.expire_to = '结束时间要晚于开始时间'
+  if (subState === 'none' && (plan || times.expire_from !== undefined || times.expire_to !== undefined)) fields.sub_state = '选了「没有订阅」就不能再按套餐或到期时间筛'
+  const balMin = typeof obj.balance_min === 'number' ? obj.balance_min : undefined
+  const balMax = typeof obj.balance_max === 'number' ? obj.balance_max : undefined
+  if (balMin !== undefined && balMin < 0) fields.balance_min = '余额不会是负数'
+  if (balMax !== undefined && balMax < 0) fields.balance_max = '余额不会是负数'
+  if (balMin !== undefined && balMax !== undefined && balMin > balMax) fields.balance_max = '上限不能小于下限'
   if (Object.keys(fields).length) return { ok: false, fields }
 
   return {
@@ -116,8 +133,50 @@ export function parseUsersFilter(raw: string): ParsedFilter {
       invitees_min: min,
       has_note: hasNote,
       note: str('note').trim().toLowerCase(),
+      plan_id: plan.toLowerCase(),
+      expire_from: times.expire_from,
+      expire_to: times.expire_to,
+      trial: bool('trial'),
+      balance_min: balMin,
+      balance_max: balMax,
     },
   }
+}
+
+/** 订阅与余额类条件是否都满足（对应 Go 里经 subscription、ledger 端口圈人的几项）；cur 是用户的当前订阅 */
+export function matchesSubMoney(u: User, f: MockUserFilter, cur: { plan_id: string; current_period_end: string | null } | undefined): boolean {
+  if (f.plan_id && cur?.plan_id.toLowerCase() !== f.plan_id) return false
+  if (f.expire_from !== undefined || f.expire_to !== undefined) {
+    const end = cur?.current_period_end ? Date.parse(cur.current_period_end) : Number.NaN
+    if (Number.isNaN(end)) return false
+    if (f.expire_from !== undefined && end < f.expire_from) return false
+    if (f.expire_to !== undefined && end >= f.expire_to) return false
+  }
+  if (f.trial !== undefined && u.subs.some((s) => s.trial === true) !== f.trial) return false
+  if (f.balance_min !== undefined && u.balance < f.balance_min) return false
+  if (f.balance_max !== undefined && u.balance > f.balance_max) return false
+  return true
+}
+
+export const USER_SORT_KEYS = ['created', 'last_login', 'expire', 'balance', 'invitees'] as const
+export type UserSortKey = (typeof USER_SORT_KEYS)[number]
+
+/** sort、dir 两个查询参数：不合法回 422，字段键照 Go（sort 在 service 校验，dir 在绑定处） */
+export function parseUserSort(sort: string, dir: string): { ok: true; key: UserSortKey; desc: boolean } | { ok: false; fields: Record<string, string> } {
+  if (dir !== '' && dir !== 'asc' && dir !== 'desc') return { ok: false, fields: { dir: '排序方向只能是 asc 或 desc' } }
+  if (sort !== '' && !(USER_SORT_KEYS as readonly string[]).includes(sort)) {
+    return { ok: false, fields: { sort: '排序只能按注册时间、最近登录、到期时间、余额或邀请人数' } }
+  }
+  return { ok: true, key: (sort || 'created') as UserSortKey, desc: dir !== 'asc' }
+}
+
+/** 并列保持注册时间倒序；没有值（没登录过、没订阅）的永远排最后，不论升降 */
+export function sortUsers<T extends { created_at: string }>(rows: T[], value: (u: T) => number | null, desc: boolean): T[] {
+  return [...rows].sort((a, b) => {
+    const [x, y] = [value(a), value(b)]
+    if (x === null || y === null) return x === y ? b.created_at.localeCompare(a.created_at) : x === null ? 1 : -1
+    return (desc ? y - x : x - y) || b.created_at.localeCompare(a.created_at)
+  })
 }
 
 /** 身份类条件是否都满足（搜索词、状态、用户组、订阅态由列表接口自己判） */

@@ -20,6 +20,9 @@ import {
   isPermanent,
   isRescue,
   listParams,
+  parseSort,
+  sortFromOption,
+  SORT_OPTIONS,
   parsePageSize,
   ORDER_STATUS_VIEW,
   loginIps7d,
@@ -62,6 +65,34 @@ describe('状态分段 → 后端 query', () => {
     expect(parsePageSize('50')).toBe(50)
     expect(parsePageSize('100')).toBe(100)
     for (const bad of ['', '0', '30', '101', '1000', '-50', '50x', '5e1', 'abc']) expect(parsePageSize(bad)).toBe(25)
+  })
+})
+
+describe('列表排序', () => {
+  it('缺省（注册时间、新的在前）不带 sort 与 dir，其余带上变了的那一项', () => {
+    expect(listParams('all', '', '', {}, 0, 25, { key: 'created', dir: 'desc' })).toEqual({ filter: {}, offset: 0 })
+    expect(listParams('all', '', '', {}, 0, 25, { key: 'balance', dir: 'desc' })).toEqual({ filter: {}, offset: 0, sort: 'balance' })
+    expect(listParams('all', '', '', {}, 0, 25, { key: 'created', dir: 'asc' })).toEqual({ filter: {}, offset: 0, dir: 'asc' })
+    expect(listParams('all', '', '', {}, 25, 50, { key: 'expire', dir: 'asc' })).toEqual({ filter: {}, offset: 25, limit: 50, sort: 'expire', dir: 'asc' })
+  })
+
+  it('地址里的排序：不认识的键和方向回缺省', () => {
+    expect(parseSort(null, null)).toEqual({ key: 'created', dir: 'desc' })
+    expect(parseSort('invitees', 'asc')).toEqual({ key: 'invitees', dir: 'asc' })
+    expect(parseSort('last_login', 'whatever')).toEqual({ key: 'last_login', dir: 'desc' })
+    expect(parseSort('email', 'asc')).toEqual({ key: 'created', dir: 'asc' })
+  })
+
+  it('下拉的每一项都能还原成排序，下拉外的值不接受', () => {
+    expect(SORT_OPTIONS).toHaveLength(10)
+    for (const o of SORT_OPTIONS) {
+      const back = sortFromOption(o.value)
+      expect(back && `${back.key}:${back.dir}`).toBe(o.value)
+    }
+    expect(sortFromOption('balance:desc')).toEqual({ key: 'balance', dir: 'desc' })
+    expect(sortFromOption('balance')).toBeNull()
+    expect(sortFromOption('email:asc')).toBeNull()
+    expect(SORT_OPTIONS[0]).toEqual({ value: 'created:desc', label: '注册时间 · 新的在前' })
   })
 })
 

@@ -118,6 +118,9 @@ type GroupUsage struct {
 type OpsWallets interface {
 	// UserBalances 返回这批用户的可用余额（每个入参都有值，没有科目的为 0）。
 	UserBalances(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]decimal.Decimal, error)
+	// UserIDsByBalance 按余额闭区间圈人（lo、hi 哪端为 nil 就不限那端）：exclude 为 false 时只保留 ids 里的用户，
+	// 为 true 时排除 ids 里的用户（没有科目的用户余额按 0 算，所以区间含 0 时给的是排除名单）。
+	UserIDsByBalance(ctx context.Context, lo, hi *decimal.Decimal) (ids []uuid.UUID, exclude bool, err error)
 }
 
 // OpsTelegram 由 notify 实现。

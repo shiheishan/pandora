@@ -23,7 +23,24 @@ type UserListQuery struct {
 	SubIDs     []uuid.UUID // subscription 按订阅条件给出的用户 id
 	SubExclude bool        // true 时排除 SubIDs，false 时只保留 SubIDs
 	Identity   IdentityCond
+	// Sets 是别的模块按各自条件圈出的用户 id 集合（余额、领过试用…），每个都要满足
+	Sets []IDSet
+	// SortKey 是 ListUsers 的排序键（SortCreated 缺省、SortLastLogin）；别的键由 service 取到别模块的数据后自己排
+	SortKey  string
+	SortDesc bool
 }
+
+// IDSet 是一组用户 id 与它的语义：Exclude 为 false 时只保留这些人，为 true 时排除这些人。
+type IDSet struct {
+	IDs     []uuid.UUID
+	Exclude bool
+}
+
+// 列表能直接在 SQL 里排的键。
+const (
+	SortCreated   = "created"
+	SortLastLogin = "last_login"
+)
 
 // UserListRow 是列表的一行：users 的列加组名（左连 user_groups）。
 type UserListRow struct {
@@ -203,7 +220,7 @@ func (r *Repo) ListUsers(ctx context.Context, q UserListQuery, limit, offset int
 	err := applyUserListWhere(r.d.Conn(ctx).Table("users u"), q).
 		Select("u.*, g.name AS group_name").
 		Joins("LEFT JOIN user_groups g ON g.id = u.user_group_id").
-		Order("u.created_at DESC, u.id DESC").
+		Order(listOrderBy(q.SortKey, q.SortDesc)).
 		Limit(limit).Offset(offset).
 		Scan(&rows).Error
 	if err != nil {
@@ -213,6 +230,29 @@ func (r *Repo) ListUsers(ctx context.Context, q UserListQuery, limit, offset int
 		return []UserListRow{}, nil
 	}
 	return rows, nil
+}
+
+// MatchingIDs 按创建时间倒序取命中的用户 id，最多 limit 个（多取一个就能知道有没有超）。
+func (r *Repo) MatchingIDs(ctx context.Context, q UserListQuery, limit int) ([]uuid.UUID, error) {
+	ids := []uuid.UUID{}
+	err := applyUserListWhere(r.d.Conn(ctx).Table("users u"), q).
+		Order("u.created_at DESC, u.id DESC").Limit(limit).Pluck("u.id", &ids).Error
+	return ids, err
+}
+
+// listOrderBy 只由白名单拼排序；每个键都以创建时间、id 兜底，翻页稳定。没有最近登录的排最后，不论升降。
+func listOrderBy(key string, desc bool) string {
+	if key == "" {
+		return "u.created_at DESC, u.id DESC"
+	}
+	dir := "ASC"
+	if desc {
+		dir = "DESC"
+	}
+	if key == SortLastLogin {
+		return "u.last_login_at " + dir + " NULLS LAST, u.created_at DESC, u.id DESC"
+	}
+	return "u.created_at " + dir + ", u.id " + dir
 }
 
 // Referrer 查被邀请人的上级（读生效视图：后台改过邀请人的以最新一条为准）。
@@ -263,6 +303,9 @@ func applyUserListWhere(tx *gorm.DB, q UserListQuery) *gorm.DB {
 		tx = tx.Where("u.user_group_id IS NULL")
 	}
 	tx = applyIdentityWhere(tx, q.Identity)
+	for _, s := range q.Sets {
+		tx = applySubIDs(tx, true, s.IDs, s.Exclude)
+	}
 	return applySubIDs(tx, q.SubFilter, q.SubIDs, q.SubExclude)
 }
 
