@@ -19,6 +19,7 @@ import {
   isPermanent,
   isRescue,
   listParams,
+  parsePageSize,
   ORDER_STATUS_VIEW,
   loginIps7d,
   orderWhat,
@@ -45,6 +46,16 @@ describe('状态分段 → 后端 query', () => {
     expect(listParams('disabled', 'none', '', 0)).toEqual({ offset: 0, group_id: 'none', status: 'suspended,banned' })
     expect(listParams('expired', 'g1', '', 0)).toEqual({ offset: 0, group_id: 'g1', sub_state: 'expired' })
     expect(listParams('deleted', '', '', 0)).toEqual({ offset: 0, status: 'deleted' })
+    // 每页条数：缺省值不带 limit，其余带上
+    expect(listParams('all', '', '', 0, 25)).toEqual({ offset: 0 })
+    expect(listParams('all', '', '', 100, 50)).toEqual({ offset: 100, limit: 50 })
+  })
+
+  it('地址里的每页条数：只认 25 / 50 / 100，其余回缺省', () => {
+    expect(parsePageSize(null)).toBe(25)
+    expect(parsePageSize('50')).toBe(50)
+    expect(parsePageSize('100')).toBe(100)
+    for (const bad of ['', '0', '30', '101', '1000', '-50', '50x', '5e1', 'abc']) expect(parsePageSize(bad)).toBe(25)
   })
 })
 

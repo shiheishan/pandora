@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { useApi } from '../../../shell/runtime'
 import { planOptionsKey } from '../plans/api'
 import { auditResponse } from '../security/schemas'
-import { exactEmail } from './model'
+import { exactEmail, USERS_PAGE } from './model'
 import { signupSettingsSchema } from './signupSettings'
 import { bulkBanSchema, generationJobSchema, generationJobsSchema } from './opsSchemas'
 import { balanceEntriesSchema, nodeAccessSchema, profileSchema, quotaSchema, userDetailSchema, usersSchema } from './schemas'
@@ -163,7 +163,6 @@ export const planOptionsSchema = z.object({ plans: z.array(z.object({ id: z.stri
 // 查询
 // ---------------------------------------------------------------------------
 export const UK = ['admin', 'users'] as const
-export const USERS_PAGE = 25
 /** 后台余额流水每页条数，与 Go 缺省一致 */
 export const BALANCE_ENTRIES_PAGE = 20
 
@@ -173,13 +172,15 @@ export interface UsersParams {
   group_id?: string
   sub_state?: 'active' | 'expired' | 'none'
   offset: number
+  /** 每页条数；不给用缺省 USERS_PAGE */
+  limit?: number
 }
 
 export function useUsers(params: UsersParams) {
   const api = useApi()
   return useQuery({
     queryKey: [...UK, 'list', params],
-    queryFn: ({ signal }) => api.get('v1/users', usersSchema, { signal, query: { ...params, limit: USERS_PAGE } }),
+    queryFn: ({ signal }) => api.get('v1/users', usersSchema, { signal, query: { ...params, limit: params.limit ?? USERS_PAGE } }),
     meta: { topics: ['subscriptions.changed', 'orders.changed'] },
     placeholderData: keepPreviousData,
   })

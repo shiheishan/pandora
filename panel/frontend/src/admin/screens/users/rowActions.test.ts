@@ -1,23 +1,43 @@
 import { describe, expect, it } from 'vitest'
 import type { UserStatus } from './schemas'
-import { BULK_LABEL, bulkPlan, outcomeSummary, rowActions, runBulk } from './rowActions'
+import { BULK_LABEL, bulkPlan, isDialogAction, outcomeSummary, rowActions, runBulk } from './rowActions'
 
-const sub = { id: 's1' } as never
-const row = (status: string, withSub = true) => ({ status, current_subscription: withSub ? sub : null }) as never
+const row = (status: UserStatus, hasSub = true) => ({ status, hasSub })
 
 describe('rowActions', () => {
-  it('正常账号：照 Xboard 的一键操作排，全部能点（没订阅的订阅类灰着写原因）', () => {
+  it('正常账号：行菜单与详情页共用这一份，顺序固定，全部能点（没订阅的订阅类灰着写原因）', () => {
     const a = rowActions(row('active'))
-    expect(a.map((x) => x.key)).toEqual(['detail', 'order', 'reveal', 'rotate', 'orders', 'traffic', 'resetTraffic', 'disable', 'delete'])
+    expect(a.map((x) => x.key)).toEqual([
+      'detail',
+      'email',
+      'note',
+      'referrer',
+      'password',
+      'order',
+      'reveal',
+      'rotate',
+      'resetTraffic',
+      'orders',
+      'traffic',
+      'disable',
+      'delete',
+    ])
     expect(a.every((x) => x.reason === null)).toBe(true)
     const none = rowActions(row('active', false))
     expect(none.find((x) => x.key === 'reveal')?.reason).toBe('这个用户没有订阅')
+    expect(none.find((x) => x.key === 'rotate')?.reason).toBe('这个用户没有订阅')
     expect(none.find((x) => x.key === 'resetTraffic')?.reason).toBe('这个用户没有订阅')
     expect(none.find((x) => x.key === 'order')?.reason).toBeNull()
+    expect(none.find((x) => x.key === 'email')?.reason).toBeNull()
+  })
+
+  it('分隔线：查看 / 资料 / 订阅与订单 / 流量 / 账号处置 五组', () => {
+    const a = rowActions(row('active'))
+    expect(a.filter((x) => x.separator).map((x) => x.key)).toEqual(['email', 'order', 'orders', 'disable'])
   })
 
   it('停用或封禁的账号：「禁用」换成「启用」', () => {
-    for (const status of ['suspended', 'banned']) {
+    for (const status of ['suspended', 'banned'] as const) {
       const keys = rowActions(row(status)).map((x) => x.key)
       expect(keys).toContain('enable')
       expect(keys).not.toContain('disable')
@@ -29,10 +49,17 @@ describe('rowActions', () => {
     const enabled = a.filter((x) => x.reason === null).map((x) => x.key)
     expect(enabled).toEqual(['detail', 'orders', 'traffic'])
     expect(a.find((x) => x.key === 'delete')).toMatchObject({ danger: true, reason: '账号已注销' })
+    expect(a.find((x) => x.key === 'password')?.reason).toBe('账号已注销')
   })
 
   it('待审核、未激活这类账号不能直接禁用', () => {
     expect(rowActions(row('pending')).find((x) => x.key === 'disable')?.reason).toBe('只有正常的账号才能禁用')
+  })
+
+  it('要弹对话框的与只是跳转的分得清', () => {
+    const dialogs = rowActions(row('active')).filter((x) => isDialogAction(x.key)).map((x) => x.key)
+    expect(dialogs).toEqual(['email', 'note', 'referrer', 'password', 'reveal', 'rotate', 'resetTraffic', 'disable', 'delete'])
+    for (const nav of ['detail', 'order', 'orders', 'traffic'] as const) expect(isDialogAction(nav)).toBe(false)
   })
 })
 

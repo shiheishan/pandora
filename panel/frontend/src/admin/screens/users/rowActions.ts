@@ -1,21 +1,35 @@
-import type { UserRow } from './api'
+import type { UserStatus } from './schemas'
 
 // ---------------------------------------------------------------------------
-// 用户列表的行菜单与批量操作：哪一项该给、哪一项灰着（说原因）、批量时谁能做谁要跳过。
-// 全是纯函数；执行（弹窗、调接口）在 UserActions.tsx。
+// 账号级操作清单：用户列表的行菜单与详情页「更多操作」共用这一份（以后加操作只改这里），
+// 另有批量操作：哪一项该给、哪一项灰着（说原因）、批量时谁能做谁要跳过。
+// 全是纯函数；执行（弹窗、跳转、调接口）在 UserMore.tsx / UserActions.tsx。
 // ---------------------------------------------------------------------------
 
 export type RowActionKey =
   | 'detail'
+  | 'email'
+  | 'note'
+  | 'referrer'
+  | 'password'
   | 'order'
   | 'reveal'
   | 'rotate'
+  | 'resetTraffic'
   | 'orders'
   | 'traffic'
-  | 'resetTraffic'
   | 'disable'
   | 'enable'
   | 'delete'
+
+/** 要弹对话框的几项（对话框由 UserMore.tsx 的 UserDialogs 统一挂载）；其余是跳转 */
+export type DialogAction = Extract<RowActionKey, 'email' | 'note' | 'referrer' | 'password' | 'reveal' | 'rotate' | 'resetTraffic' | 'disable' | 'enable' | 'delete'>
+
+const DIALOG_ACTIONS: ReadonlySet<RowActionKey> = new Set<DialogAction>(['email', 'note', 'referrer', 'password', 'reveal', 'rotate', 'resetTraffic', 'disable', 'enable', 'delete'])
+
+export function isDialogAction(key: RowActionKey): key is DialogAction {
+  return DIALOG_ACTIONS.has(key)
+}
 
 export interface RowAction {
   key: RowActionKey
@@ -27,25 +41,32 @@ export interface RowAction {
   separator?: boolean
 }
 
-type RowForActions = Pick<UserRow, 'status' | 'current_subscription'>
+/** 清单只看账号状态与有没有订阅：列表行的 current_subscription 与详情的 subscriptions 数组都能折成这两样 */
+export interface ActionSubject {
+  status: UserStatus
+  hasSub: boolean
+}
 
 const NO_SUB = '这个用户没有订阅'
 
-/** 行菜单：照 Xboard 的一键操作排，全部保留；不能用的灰着并写清原因 */
-export function rowActions(u: RowForActions): RowAction[] {
+/** 账号级操作：分组依次是 查看 / 资料 / 订阅与订单 / 流量 / 账号处置；不能用的灰着并写清原因 */
+export function rowActions(u: ActionSubject): RowAction[] {
   const deleted = u.status === 'deleted'
   const disabled = u.status === 'suspended' || u.status === 'banned'
   const gone = deleted ? '账号已注销' : null
-  const sub = u.current_subscription
-  const noSub = gone ?? (sub ? null : NO_SUB)
+  const noSub = gone ?? (u.hasSub ? null : NO_SUB)
   return [
     { key: 'detail', label: '查看与编辑', reason: null },
-    { key: 'order', label: '分配订单', reason: gone },
-    { key: 'reveal', label: '复制订阅链接', reason: noSub, separator: true },
+    { key: 'email', label: '修改邮箱', reason: gone, separator: true },
+    { key: 'note', label: '显示名与备注', reason: gone },
+    { key: 'referrer', label: '修改邀请人', reason: gone },
+    { key: 'password', label: '重置登录密码', reason: gone },
+    { key: 'order', label: '分配订单', reason: gone, separator: true },
+    { key: 'reveal', label: '复制订阅链接', reason: noSub },
     { key: 'rotate', label: '重置订阅链接', reason: noSub },
+    { key: 'resetTraffic', label: '重置流量', reason: noSub },
     { key: 'orders', label: 'TA 的订单', reason: null, separator: true },
     { key: 'traffic', label: 'TA 的流量与设备', reason: null },
-    { key: 'resetTraffic', label: '重置流量', reason: noSub },
     disabled
       ? { key: 'enable', label: '启用账号', reason: gone, separator: true }
       : { key: 'disable', label: '禁用账号', reason: gone ?? (u.status === 'active' ? null : '只有正常的账号才能禁用'), separator: true },
@@ -73,7 +94,7 @@ export interface BulkPlan<T> {
  * 批量时谁能做：禁用只给正常的；启用只给已停用或封禁的；注销只给没注销的；调整用户组给没注销的。
  * 管理员账号、最后一个管理员这类只有后端知道，做的时候由后端拒绝、计入失败。
  */
-export function bulkPlan<T extends Pick<UserRow, 'status'>>(rows: readonly T[], kind: BulkKind): BulkPlan<T> {
+export function bulkPlan<T extends { status: UserStatus }>(rows: readonly T[], kind: BulkKind): BulkPlan<T> {
   const ok = (u: T): boolean => {
     switch (kind) {
       case 'disable':

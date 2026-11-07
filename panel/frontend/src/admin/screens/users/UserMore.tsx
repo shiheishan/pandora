@@ -2,47 +2,35 @@ import { type MenuEntry } from '../../../ui'
 import { useInvalidateUsers, type UserDetail } from './api'
 import { RevealDialog, ResetPasswordDialog, RotateDialog, StatusDialog } from './dialogs'
 import { currentSubscription } from './model'
+import { rowActions, type DialogAction, type RowAction, type RowActionKey } from './rowActions'
 import { ResetTrafficDialog } from './SubEditDialogs'
 import { DeleteDialog, EmailDialog, NoteDialog, ReferrerDialog } from './UserEditDialogs'
 
 // ---------------------------------------------------------------------------
-// 用户详情页头的「更多操作」菜单：把原来散在右栏小链接、资料页底部处置区、订阅表菜单里的账号级操作
-// 收在一处，顺序是 资料 → 订阅 → 账号处置（危险的放最后、红字）。
-// 对话框是原来就有的那些，这里只负责按菜单选了什么挂哪一个。
+// 账号级操作的菜单与对话框：用户列表的行菜单与详情页「更多操作」用同一份清单（rowActions.ts），
+// 菜单项由 actionEntries 生成，选中要弹对话框的由 UserDialogs 统一挂载（行菜单取到详情后也交给它）。
 // ---------------------------------------------------------------------------
-export type UserDialogKey = 'email' | 'note' | 'referrer' | 'password' | 'status' | 'delete' | 'reveal' | 'rotate' | 'resetTraffic'
 
-const NO_SUB = '这个用户没有订阅'
+/** 清单 → 菜单项：灰着的写原因，分隔线不出现在最前面 */
+export function actionEntries(actions: readonly RowAction[], run: (a: RowAction) => void): MenuEntry[] {
+  const out: MenuEntry[] = []
+  for (const a of actions) {
+    if (a.separator && out.length > 0) out.push({ kind: 'separator', key: `sep-${a.key}` })
+    out.push({ kind: 'item', key: a.key, label: a.label, danger: a.danger, disabled: a.reason !== null, hint: a.reason ?? undefined, onSelect: () => run(a) })
+  }
+  return out
+}
 
-export function userMenuEntries(d: UserDetail, open: (key: UserDialogKey) => void): MenuEntry[] {
-  const hasSub = currentSubscription(d.subscriptions) !== undefined
-  const item = (key: UserDialogKey, label: string, extra: { danger?: boolean; disabled?: boolean; hint?: string } = {}): MenuEntry => ({
-    kind: 'item',
-    key,
-    label,
-    onSelect: () => open(key),
-    ...extra,
-  })
-  const subOnly = (key: UserDialogKey, label: string) => item(key, label, hasSub ? {} : { disabled: true, hint: NO_SUB })
-  const disabled = d.status === 'suspended' || d.status === 'banned'
-  return [
-    item('email', '修改邮箱'),
-    item('note', '显示名与备注'),
-    item('referrer', '修改邀请人'),
-    item('password', '重置登录密码'),
-    { kind: 'separator', key: 'sep-sub' },
-    subOnly('reveal', '复制订阅链接'),
-    subOnly('rotate', '重置订阅链接'),
-    subOnly('resetTraffic', '重置流量'),
-    { kind: 'separator', key: 'sep-account' },
-    item('status', disabled ? '启用账号' : '禁用账号'),
-    // 管理员账号不给注销（与原资料页一致）
-    ...(d.is_admin ? [] : [item('delete', '注销账号', { danger: true })]),
-  ]
+/** 详情页的「更多操作」：同一份清单去掉「查看与编辑」（本来就在详情里）；管理员不给注销 */
+export function userMenuEntries(d: UserDetail, run: (key: RowActionKey) => void): MenuEntry[] {
+  const actions = rowActions({ status: d.status, hasSub: currentSubscription(d.subscriptions) !== undefined }).filter(
+    (a) => a.key !== 'detail' && !(a.key === 'delete' && d.is_admin),
+  )
+  return actionEntries(actions, (a) => run(a.key))
 }
 
 /** 菜单选中的那一个对话框；dialog 为 null 时什么都不挂 */
-export function UserDialogs({ d, dialog, onClose }: { d: UserDetail; dialog: UserDialogKey | null; onClose: () => void }) {
+export function UserDialogs({ d, dialog, onClose }: { d: UserDetail; dialog: DialogAction | null; onClose: () => void }) {
   const invalidate = useInvalidateUsers()
   if (dialog === null) return null
   const done = () => void invalidate()
@@ -56,7 +44,8 @@ export function UserDialogs({ d, dialog, onClose }: { d: UserDetail; dialog: Use
       return <ReferrerDialog user={d} open onClose={onClose} onDone={done} />
     case 'password':
       return <ResetPasswordDialog user={d} open onClose={onClose} />
-    case 'status':
+    case 'disable':
+    case 'enable':
       return <StatusDialog user={d} open onClose={onClose} onDone={done} />
     case 'delete':
       return <DeleteDialog user={d} open onClose={onClose} onDone={done} />

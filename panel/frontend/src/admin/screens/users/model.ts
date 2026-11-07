@@ -22,9 +22,20 @@ export function isStatusFilter(v: string | null): v is StatusFilter {
   return STATUS_FILTERS.some(([k]) => k === v)
 }
 
-/** 「已过期」是订阅态（sub_state），不是账号状态；「全部用户组」不带 group_id，「未分组」传 none */
-export function listParams(filter: StatusFilter, group: string, q: string, offset: number): UsersParams {
+/** 列表每页条数：缺省 25，可选 25 / 50 / 100（后端上限 100） */
+export const USERS_PAGE = 25
+export const USERS_PAGE_SIZES = [25, 50, 100] as const
+
+/** 地址里的每页条数；不在档位里（含乱写）一律回缺省 */
+export function parsePageSize(raw: string | null): number {
+  const n = raw !== null && /^\d{1,3}$/.test(raw) ? Number.parseInt(raw, 10) : NaN
+  return (USERS_PAGE_SIZES as readonly number[]).includes(n) ? n : USERS_PAGE
+}
+
+/** 「已过期」是订阅态（sub_state），不是账号状态；「全部用户组」不带 group_id，「未分组」传 none；每页条数是缺省值时不带 limit */
+export function listParams(filter: StatusFilter, group: string, q: string, offset: number, limit: number = USERS_PAGE): UsersParams {
   const params: UsersParams = { offset }
+  if (limit !== USERS_PAGE) params.limit = limit
   const text = q.trim()
   if (text) params.q = text
   if (group) params.group_id = group
