@@ -258,6 +258,26 @@ export function serverMeters(s: Pick<Server, 'cpu_bp' | 'mem_used_mb' | 'mem_tot
   ].map(([label, percent]) => ({ label: label as string, percent: percent as number | null, level: percent === null ? 'normal' : meterLevel(percent as number) }))
 }
 
+/** 列表顶上的统计卡（照 Xboard）：总数不含已退役；离线 = 服务中但心跳断了；高负载 = CPU 红档（> 85%，与占用条同口径）；节点数 = 各台在役节点之和 */
+export interface ServerStats {
+  total: number
+  online: number
+  offline: number
+  highLoad: number
+  servingNodes: number
+}
+
+export function serverStats(list: readonly Pick<Server, 'status' | 'heartbeat_online' | 'cpu_bp' | 'serving_node_count'>[]): ServerStats {
+  const live = list.filter((s) => s.status !== 'retired')
+  return {
+    total: live.length,
+    online: live.filter((s) => s.status === 'ready' && s.heartbeat_online).length,
+    offline: live.filter((s) => s.status === 'ready' && !s.heartbeat_online).length,
+    highLoad: live.filter((s) => s.cpu_bp !== null && meterLevel(Math.min(100, Math.round(s.cpu_bp / 100))) === 'hot').length,
+    servingNodes: live.reduce((sum, s) => sum + s.serving_node_count, 0),
+  }
+}
+
 /** 卡片节点标签：GET v1/nodes 按 server_id 分组（契约：不逐台调 /servers/{id}/nodes），已退役的不列 */
 export function nodesByServer(nodes: readonly NodeRow[]): Map<string, string[]> {
   const out = new Map<string, string[]>()

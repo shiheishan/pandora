@@ -49,6 +49,7 @@ import {
   filterServers,
   parseServerFilter,
   serverMatchesFilter,
+  serverStats,
 } from './infra'
 import { nodeRowSchema, poolsResponse, serverSchema, serversResponse, UPGRADE_STATUSES, type NodeRow, type Server } from './schemas'
 
@@ -554,6 +555,22 @@ describe('安装命令的内核层防御开关', () => {
     const odd = cmd.replace("'tok'", "'a --kernel-defense b'")
     expect(installCommandWith(odd, false)).toBe(odd)
     expect(installCommandWith(`${cmd}\n`, true)).toBe(`${cmd} --kernel-defense`)
+  })
+})
+
+describe('服务器统计卡', () => {
+  it('总数不含已退役；离线只算服务中心跳断的；高负载是 CPU 红档；节点数是在役之和', () => {
+    const stats = serverStats([
+      server({ status: 'ready', heartbeat_online: true, cpu_bp: 9000, serving_node_count: 3 }),
+      server({ status: 'ready', heartbeat_online: false, cpu_bp: 8500, serving_node_count: 2 }),
+      server({ status: 'draft', heartbeat_online: false, cpu_bp: null, serving_node_count: 0 }),
+      server({ status: 'draining', heartbeat_online: true, cpu_bp: 1000, serving_node_count: 1 }),
+      server({ status: 'retired', heartbeat_online: false, cpu_bp: 9900, serving_node_count: 7 }),
+    ])
+    expect(stats).toEqual({ total: 4, online: 1, offline: 1, highLoad: 1, servingNodes: 6 })
+  })
+  it('没有服务器时全是 0', () => {
+    expect(serverStats([])).toEqual({ total: 0, online: 0, offline: 0, highLoad: 0, servingNodes: 0 })
   })
 })
 
