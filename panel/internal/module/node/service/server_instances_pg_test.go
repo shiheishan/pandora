@@ -100,6 +100,18 @@ func TestRenewStaysWithinInstancePG(t *testing.T) {
 	}
 }
 
+// 拿 A 服务器的证书去连 B 服务器：建流校验按（服务器, 序列号）找，对不上就拒。
+func TestCertOfOtherServerRejectedPG(t *testing.T) {
+	e, ctx := newIdentEnv(t, false)
+	a := seedIdentServer(t, ctx, e, "ready")
+	b := seedIdentServer(t, ctx, e, "ready")
+	serialA := identEnroll(t, ctx, e, a)
+	identEnroll(t, ctx, e, b)
+	if _, err := e.svc.AuthorizeInstance(ctx, b, serialA); err == nil {
+		t.Fatal("A 服务器的证书不应通过 B 服务器的建流校验")
+	}
+}
+
 // 单台吊销：只作废这一台的身份并只断它的流，服务器与另一台照旧。
 func TestRevokeInstanceOnlyThatOnePG(t *testing.T) {
 	// 要看提交后的 Tombstone，用真提交环境

@@ -18,6 +18,7 @@ paths:
 - 表 `server_instances`（主实例 id 等于服务器 id，存量与重新接入的那台；加进来的机器各有新 uuid）；`server_identities.instance_id`，active / pending 唯一索引按（server_id, instance_id）；`bootstrap_tokens.join_instance` 为真是「加机器」令牌（`IssueBootstrapToken(ctx, serverID, ttl, join)`，接口体 `join: true`）：接入后新建实例、不动已有身份；为假仍是重新接入，只取代**主实例**的旧身份（`SupersedeIdentity` 带实例号）。续期沿用同一实例（按持有的证书序列号找实例），转正只取代这台实例的旧证书。
 - 会话登记表按实例（`Sessions` 的 `sessionsOf`、`primary`）：同一实例的新流踢旧流，不同实例并存；纪元推送与防御下发给该服务器全部实例；在线升级、按服务器的 `Tombstone` 仍对应主实例 / 全部实例（吊销服务器身份全部断开，`TombstoneInstance` 只断一台）。实例号经 ctx（`withInstance`）传，`SessionBackend` 签名不变；鉴权拦截器用 `AuthorizeInstance` 取实例号。
 - 后台：`GET /v1/servers/:id/instances` 列机器（在线按最近心跳 `NodeStaleAfter`）、`POST /v1/servers/:id/instances/:instance_id/revoke` 单台吊销（重认证，审计 `server.instance.revoke`，只作废这台并只断它的流；没有有效身份 409）。
+- 审查后补（11-07）：`RecordHello` 里服务器行的版本、摘要与在线升级对账只认主实例（实例号等于服务器 id 或 ctx 里没有实例），加进来的机器只写自己的实例行与心跳；重新接入（非 join）只取代主实例，怀疑泄露要逐台吊销，前端「机器」段的说明已写明。已知遗留：防御状态一行按服务器、两台交替上报可能让告警重发；库里没有「身份的实例属于同一服务器」的复合外键；实例数无上限。
 - **刻意没动**：流量、配置回执、节点运行状态仍按服务器记，多台同时上报会合并到同一行，指标曲线、实例级告警、按实例升级都是后续批次。守卫：`server_instances_pg_test.go`、`session_instances_test.go`。
 
 ## 下发纪元（Redis）
