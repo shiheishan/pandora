@@ -227,7 +227,7 @@ export function UserList({
               boxed
               label="用户列表"
               overflowVisible
-              fixedMobile
+              fixedLayout
               selection={{ selected: picked, onChange: (next) => setPicked(next as Set<string>) }}
               columns={columns(now, runRowAction)}
               rows={d.users}
@@ -255,7 +255,7 @@ function columns(now: Date, run: (u: UserRow, a: RowAction) => void): TableColum
         <div className={listCss.who}>
           <Avatar text={u.status === 'deleted' ? '#' : initial(u.email, u.display_name)} />
           <div className={listCss.whoText}>
-            <span className={listCss.name}>{userLabel(u)}</span>
+            <span className={listCss.name} title={userLabel(u)}>{userLabel(u)}</span>
             <span className={listCss.id}>{shortId(u.id)}</span>
             {/* 手机上套餐列隐藏，套餐与到期并进这一格（样稿 m-only） */}
             <span className={`${listCss.small} m-only`}>
