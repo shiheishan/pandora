@@ -1,6 +1,6 @@
 import { formatBytes, formatMoney } from '../../../core/format'
 import type { OnlineDevice, OrderRow, OrderStatus, ProfileIpActivity, ProfileRisk, Quota, SubscriptionRow, SubStatus, UserGroup, UserRow, UserStatus, UsersParams } from './api'
-import { advBody, type AdvKey, type AdvState, type UserFilterBody } from './userFilter'
+import { advBody, advQuery, parseAdv, type AdvKey, type AdvState, type UserFilterBody } from './userFilter'
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'info' | 'neutral'
 
@@ -380,11 +380,12 @@ export const GROUP_DELETE_NOTICE = '删除后无法恢复。这个组已经没�
 
 // ===========================================================================
 // 批量运营：筛选与用户列表是同一套（filter JSON，条件在面板里），这里管工具栏的几项
-// 「已禁用」在批量运营里只能单值：停用与封禁分成两项；「已过期」是订阅态；批量运营不圈已注销，没有「已注销」
+// 「已禁用」（停用 + 封禁）在批量运营里也有一项，让列表的「已禁用」能原样带过来；另外停用与封禁各一项；「已过期」是订阅态；批量运营不圈已注销，没有「已注销」
 // ===========================================================================
 // 「全部」是 Select 的 emptyOption（空串），不在表里
 export const BULK_STATUS = [
   ['active', '正常'],
+  ['disabled', '停用或封禁'],
   ['suspended', '已停用'],
   ['banned', '已封禁'],
   ['expired', '订阅已过期'],
@@ -411,8 +412,29 @@ export function bulkFilter(f: BulkForm): UserFilterBody {
   if (text) body.q = text
   if (f.group) body.group_id = f.group
   if (f.status === 'expired') body.sub_state = 'expired'
+  else if (f.status === 'disabled') body.status = ['suspended', 'banned']
   else if (f.status) body.status = [f.status]
   return { ...body, ...advBody(f.adv) }
+}
+
+/** 批量运营页能认的地址状态值：与列表的 f 同名（all 与 deleted 不带过去；批量运营不圈已注销） */
+const BULK_LINK_STATUS: readonly string[] = ['active', 'disabled', 'expired']
+
+/** 从列表带过来的地址读出批量运营的初始筛选：键与列表一致（f、g、q 加高级筛选短键），不认识的值当没写 */
+export function bulkFormFromQuery(query: URLSearchParams): BulkForm {
+  const f = query.get('f') ?? ''
+  return {
+    q: query.get('q') ?? '',
+    status: BULK_LINK_STATUS.includes(f) ? (f as BulkStatus) : '',
+    group: query.get('g') ?? '',
+    adv: parseAdv(query),
+  }
+}
+
+/** 列表当前筛选 → 批量运营页的地址查询串；筛选里有「已注销」时没有对应的批量运营，返回 null */
+export function bulkLinkQuery(s: { filter: StatusFilter; group: string; q: string; adv: AdvState }): Record<string, string | undefined> | null {
+  if (s.filter === 'deleted') return null
+  return { f: s.filter === 'all' ? undefined : s.filter, g: s.group || undefined, q: s.q.trim() || undefined, ...advQuery(s.adv) }
 }
 
 /** 本地时区的 YYYY-MM-DD */
