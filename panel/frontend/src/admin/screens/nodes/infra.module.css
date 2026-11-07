@@ -133,11 +133,6 @@
   min-width: 0;
 }
 
-.pick {
-  display: inline-flex;
-  margin-right: 6px;
-}
-
 .ch b {
   font-weight: var(--fw-medium);
 }
@@ -260,6 +255,197 @@
 @media (max-width: 639px) {
   .cards {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ---- 服务器列表（一行一台，照 Xboard 的服务器管理：名称 / 负载 / 节点数 / 最后心跳 / 操作） ---- */
+.sfilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 不设 overflow：行末「⋯」菜单是绝对定位的弹层，容器一裁就被切掉 */
+.stbl {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.srow {
+  display: grid;
+  /* 勾选 | 服务器 | 负载 | 节点 | 心跳 | 操作 */
+  grid-template-columns: 28px minmax(220px, 1.7fr) minmax(150px, 1fr) minmax(150px, 1fr) 76px minmax(96px, auto);
+  gap: 12px;
+  align-items: center;
+  padding: 12px var(--space-16);
+  border-bottom: 1px solid var(--border);
+}
+
+.shead {
+  padding-top: 0;
+  padding-bottom: 0;
+  height: 36px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.sline:hover {
+  background: var(--surface-2);
+}
+
+.spicked,
+.sline.spicked:hover {
+  background: var(--surface-3);
+}
+
+.spick {
+  display: inline-flex;
+}
+
+/* 名称格：第一行 状态点 + 名称 + 标签，下面是「地区 · IP · agent」与提示行 */
+.sname {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.snameBtn {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+
+.snameBtn:hover .snameText {
+  text-decoration: underline;
+}
+
+.snameText {
+  overflow-wrap: anywhere;
+}
+
+.ssub {
+  flex-basis: 100%;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.snote {
+  flex-basis: 100%;
+  color: var(--warn);
+  font-size: 12.5px;
+}
+
+.sload {
+  min-width: 0;
+  font-size: 12px;
+}
+
+.snodes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+
+.nodeChip {
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sbeat {
+  color: var(--text-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.sbeatBad {
+  color: var(--danger);
+}
+
+.sact {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* 行末「⋯」菜单的触发按钮（同节点列表） */
+.menuBtn {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.menuBtn:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.sfoot {
+  padding: 12px var(--space-16);
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+/* 窄屏：表头撤掉，一台一块——名称与操作一行，下面是负载与节点，心跳不单列 */
+@media (max-width: 959px) {
+  .shead {
+    display: none;
+  }
+
+  .srow {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    grid-template-areas:
+      'pick name act'
+      '. load load'
+      '. nodes nodes';
+    row-gap: 8px;
+  }
+
+  .spick {
+    grid-area: pick;
+  }
+
+  .sname {
+    grid-area: name;
+  }
+
+  .sload {
+    grid-area: load;
+  }
+
+  .snodes {
+    grid-area: nodes;
+  }
+
+  .sact {
+    grid-area: act;
+  }
+
+  .sbeat {
+    display: none;
   }
 }
 

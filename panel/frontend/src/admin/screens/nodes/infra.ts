@@ -56,6 +56,57 @@ export function serverDeleteBlock(s: Pick<Server, 'status'>): string | null {
   return canDeleteServer(s) ? null : '只有草稿或已退役的服务器能删除'
 }
 
+// ---------------------------------------------------------------------------
+// 列表筛选与搜索（照 Xboard 服务器管理的搜索框 + 状态筛选）
+// ---------------------------------------------------------------------------
+export type ServerFilter = 'all' | 'online' | 'offline' | 'draft' | 'maintenance' | 'retired'
+
+export const SERVER_FILTERS: ReadonlyArray<{ value: ServerFilter; label: string }> = [
+  { value: 'all', label: '全部' },
+  { value: 'online', label: '在线' },
+  { value: 'offline', label: '离线' },
+  { value: 'draft', label: '草稿' },
+  { value: 'maintenance', label: '维护' },
+  { value: 'retired', label: '已退役' },
+]
+
+export function parseServerFilter(raw: string | null): ServerFilter {
+  return SERVER_FILTERS.find((f) => f.value === raw)?.value ?? 'all'
+}
+
+/** 在线 / 离线只看服务中（ready）的服务器，按心跳判；维护含「维护中」与「停机维护」 */
+export function serverMatchesFilter(s: Pick<Server, 'status' | 'heartbeat_online'>, f: ServerFilter): boolean {
+  switch (f) {
+    case 'all':
+      return true
+    case 'online':
+      return s.status === 'ready' && s.heartbeat_online
+    case 'offline':
+      return s.status === 'ready' && !s.heartbeat_online
+    case 'draft':
+      return s.status === 'draft'
+    case 'maintenance':
+      return s.status === 'draining' || s.status === 'maintenance'
+    case 'retired':
+      return s.status === 'retired'
+  }
+}
+
+/** 搜索词（不分大小写、空白分词都要命中）搜名称、地区、IP、主机名、备注；「全部」不带搜索词时藏掉已退役的（与节点列表同口径，要看去「已退役」） */
+export function filterServers<T extends Pick<Server, 'name' | 'region' | 'hostname' | 'public_ipv4' | 'public_ipv6' | 'notes' | 'status' | 'heartbeat_online'>>(
+  list: readonly T[],
+  f: ServerFilter,
+  query: string,
+): T[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  return list.filter((s) => {
+    if (!serverMatchesFilter(s, f)) return false
+    if (f === 'all' && s.status === 'retired' && words.length === 0) return false
+    const hay = [s.name, s.region, s.hostname, s.public_ipv4, s.public_ipv6, s.notes].join('\n').toLowerCase()
+    return words.every((w) => hay.includes(w))
+  })
+}
+
 /** 服务器的公网 IP：有 IPv4 用 IPv4，没有就用 IPv6（双栈机器接入时走 IPv6，面板只回填了 IPv6）；都没有返回 '' */
 export function serverPublicIp(s: Pick<Server, 'public_ipv4' | 'public_ipv6'>): string {
   return s.public_ipv4?.trim() || s.public_ipv6?.trim() || ''

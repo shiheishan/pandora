@@ -46,6 +46,9 @@ import {
   validateServerForm,
   meterEmptyText,
   installCommandWith,
+  filterServers,
+  parseServerFilter,
+  serverMatchesFilter,
 } from './infra'
 import { nodeRowSchema, poolsResponse, serverSchema, serversResponse, UPGRADE_STATUSES, type NodeRow, type Server } from './schemas'
 
@@ -551,5 +554,45 @@ describe('安装命令的内核层防御开关', () => {
     const odd = cmd.replace("'tok'", "'a --kernel-defense b'")
     expect(installCommandWith(odd, false)).toBe(odd)
     expect(installCommandWith(`${cmd}\n`, true)).toBe(`${cmd} --kernel-defense`)
+  })
+})
+
+describe('服务器列表筛选与搜索', () => {
+  const list = [
+    server({ id: 'a', name: 'hk-edge-1', region: '香港', public_ipv4: '192.0.2.8' }),
+    server({ id: 'b', name: 'jp-edge-2', region: '日本', public_ipv4: '192.0.2.9', heartbeat_online: false }),
+    server({ id: 'c', name: 'sg-new', region: null, public_ipv4: null, status: 'draft', heartbeat_online: false, notes: '新加坡备用' }),
+    server({ id: 'd', name: 'us-old', region: '美国', public_ipv4: '198.51.100.4', status: 'retired', heartbeat_online: false }),
+    server({ id: 'e', name: 'tw-1', region: '台湾', public_ipv4: '203.0.113.5', status: 'draining' }),
+  ]
+  const ids = (f: Parameters<typeof filterServers>[1], q = '') => filterServers(list, f, q).map((s) => s.id)
+
+  it('筛选值认不出时回「全部」', () => {
+    expect(parseServerFilter('offline')).toBe('offline')
+    expect(parseServerFilter('nope')).toBe('all')
+    expect(parseServerFilter(null)).toBe('all')
+  })
+
+  it('在线 / 离线只看服务中的，按心跳；维护含维护中与停机维护', () => {
+    expect(ids('online')).toEqual(['a'])
+    expect(ids('offline')).toEqual(['b'])
+    expect(ids('draft')).toEqual(['c'])
+    expect(ids('maintenance')).toEqual(['e'])
+    expect(ids('retired')).toEqual(['d'])
+    expect(serverMatchesFilter({ status: 'maintenance', heartbeat_online: false }, 'maintenance')).toBe(true)
+  })
+
+  it('「全部」藏已退役，除非搜索词在找它', () => {
+    expect(ids('all')).toEqual(['a', 'b', 'c', 'e'])
+    expect(ids('all', 'us-old')).toEqual(['d'])
+  })
+
+  it('搜名称、地区、IP、备注，多个词都要命中，不分大小写', () => {
+    expect(ids('all', 'HK')).toEqual(['a'])
+    expect(ids('all', '日本')).toEqual(['b'])
+    expect(ids('all', '192.0.2')).toEqual(['a', 'b'])
+    expect(ids('all', '新加坡')).toEqual(['c'])
+    expect(ids('all', '192.0.2 日本')).toEqual(['b'])
+    expect(ids('all', 'zzz')).toEqual([])
   })
 })
