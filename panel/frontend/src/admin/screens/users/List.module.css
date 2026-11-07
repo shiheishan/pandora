@@ -95,6 +95,19 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 窄屏：「共 N 位」一行，分页器（页码、条数、跳页）另起行，不挤成竖排 */
+@media (max-width: 639px) {
+  .foot {
+    flex-wrap: wrap;
+    row-gap: var(--space-8);
+  }
+
+  .foot > span {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+
 /* 用户名下的后台备注：一行，超出省略 */
 .note {
   font-size: 12.5px;
