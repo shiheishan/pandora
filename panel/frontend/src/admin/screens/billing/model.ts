@@ -97,6 +97,12 @@ export function payChannel(providerName: string, method: string | null | undefin
   return `${providerName} · ${methodLabel(method)}`
 }
 
+/** 订单列表渠道格的两行：第一行渠道名，第二行支付方式（没有方式或线下时为空串）；没有渠道时按 channelLabel 写一行 */
+export function channelLines(o: Pick<OrderRow, 'provider_name' | 'method' | 'balance_applied' | 'total_amount'>): { name: string; sub: string } {
+  if (!o.provider_name) return { name: channelLabel(o), sub: '' }
+  return { name: o.provider_name, sub: !o.method || o.method === 'offline' ? '' : methodLabel(o.method) }
+}
+
 /**
  * 渠道列：有入账或支付尝试就是渠道名（含支付方式）；否则全额余额支付显示「余额」，人工单显示「人工」（抽屉按
  * manual_reason 传；列表的人工单改在订单号旁挂「人工」标识，R114），其余「—」

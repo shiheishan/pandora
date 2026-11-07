@@ -8,6 +8,7 @@ import {
   isOrderKindFilter,
   nextOrderSort,
   orderCycle,
+  channelLines,
   orderKindLabel,
   orderPlanText,
   parseOrderSort,
@@ -111,6 +112,11 @@ describe('orders', () => {
     expect(payChannel('易支付', 'alipay')).toBe('易支付 · 支付宝')
     expect(payChannel('易支付', null)).toBe('易支付')
     expect(payChannel('线下收款', 'offline')).toBe('线下收款')
+    const base = { balance_applied: 0, total_amount: 100 }
+    expect(channelLines({ ...base, provider_name: 'USDT 收款（链上）', method: 'usdt.polygon' })).toEqual({ name: 'USDT 收款（链上）', sub: methodLabel('usdt.polygon') })
+    expect(channelLines({ ...base, provider_name: '易支付', method: null })).toEqual({ name: '易支付', sub: '' })
+    expect(channelLines({ ...base, provider_name: '线下收款', method: 'offline' })).toEqual({ name: '线下收款', sub: '' })
+    expect(channelLines({ ...base, provider_name: null, method: null })).toEqual({ name: '—', sub: '' })
   })
 
   it('only offers mark-paid and cancel on unpaid orders', () => {
@@ -715,7 +721,13 @@ describe('订单列表的类型筛选与排序', () => {
     expect(orderPlanText({ plan_name: '', item_count: 1 })).toBe('—')
     expect(orderPlanText({ plan_name: '标准版', item_count: 1 })).toBe('标准版')
     expect(orderPlanText({ plan_name: '标准版', item_count: 3 })).toBe('标准版 等 3 项')
-    expect(orderCycle({ interval: 'month', interval_count: 3 })).toBe('3 × 月付')
+    expect(orderCycle({ interval: 'month', interval_count: 1 })).toBe('月付')
+    expect(orderCycle({ interval: 'month', interval_count: 3 })).toBe('季付')
+    expect(orderCycle({ interval: 'month', interval_count: 6 })).toBe('半年付')
+    expect(orderCycle({ interval: 'month', interval_count: 12 })).toBe('年付')
+    expect(orderCycle({ interval: 'month', interval_count: 5 })).toBe('5 个月')
+    expect(orderCycle({ interval: 'year', interval_count: 1 })).toBe('年付')
+    expect(orderCycle({ interval: 'year', interval_count: 2 })).toBe('2 年')
     expect(orderCycle({ interval: 'one_time', interval_count: 1 })).toBe('一次性')
     expect(orderCycle({ interval: '', interval_count: 0 })).toBe('')
     expect(orderKindLabel('upgrade')).toBe('变更套餐')

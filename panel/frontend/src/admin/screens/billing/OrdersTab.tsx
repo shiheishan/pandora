@@ -11,7 +11,7 @@ import { OrderPage } from './OrderPage'
 import { PurchaseLimitsDialog } from './PurchaseLimitsDialog'
 import css from './Orders.module.css'
 import {
-  channelLabel,
+  channelLines,
   DEFAULT_ORDER_SORT,
   filterStatuses,
   isOrderFilter,
@@ -268,7 +268,21 @@ function columns(): TableColumn<OrderRow>[] {
         </>
       ),
     },
-    { key: 'channel', header: '渠道', width: '120px', hideOnMobile: true, render: (o) => <span className={css.muted}>{channelLabel(o)}</span> },
+    {
+      key: 'channel',
+      header: '渠道',
+      width: '170px',
+      hideOnMobile: true,
+      render: (o) => {
+        const { name, sub } = channelLines(o)
+        return (
+          <span className={css.channelCell} title={sub ? `${name} · ${sub}` : name}>
+            <span className={`${css.ellipsis} ${css.muted}`}>{name}</span>
+            {sub && <span className={`${css.ellipsis} ${css.small}`}>{sub}</span>}
+          </span>
+        )
+      },
+    },
     {
       key: 'status',
       header: '状态',
