@@ -28,6 +28,7 @@ const nodeImportPage = 100
 
 func newImportXboardNodesCmd(configPath *string) *cobra.Command {
 	var file, groupMap string
+	var skipRelay []string
 	var apply bool
 	cmd := &cobra.Command{
 		Use:   "import-xboard-nodes",
@@ -49,7 +50,7 @@ func newImportXboardNodesCmd(configPath *string) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				rep, err := runXbNodeImport(ctx, svc, nodes, groups, apply)
+				rep, err := runXbNodeImport(ctx, svc, nodes, groups, lowerAll(skipRelay), apply)
 				printNodeImportReport(c.OutOrStdout(), rep, apply)
 				return err
 			})
@@ -57,8 +58,17 @@ func newImportXboardNodesCmd(configPath *string) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&file, "file", "", "节点导出文件（NDJSON，必填）")
 	cmd.Flags().StringVar(&groupMap, "group-map", "", "Xboard 组 id → 面板权限组代码的 JSON 文件（必填）")
+	cmd.Flags().StringSliceVar(&skipRelay, "skip-relay-host", nil, "这些入口地址不建中转（可重复给；用于要靠订阅网关改写的占位域名）")
 	cmd.Flags().BoolVar(&apply, "apply", false, "提交；不带则演练后回滚")
 	return cmd
+}
+
+func lowerAll(in []string) []string {
+	out := make([]string, len(in))
+	for i, s := range in {
+		out[i] = strings.ToLower(strings.TrimSpace(s))
+	}
+	return out
 }
 
 func readXbNodes(path string) ([]xbNode, error) {
@@ -134,7 +144,7 @@ func importAdminContext(ctx context.Context, svc *services) (context.Context, er
 }
 
 // runXbNodeImport 在一个事务里做完全部节点迁入；apply 为假时最后回滚。ctx 里要已有管理员身份。
-func runXbNodeImport(ctx context.Context, svc *services, nodes []xbNode, groups map[int64]string, apply bool) (nodeImportReport, error) {
+func runXbNodeImport(ctx context.Context, svc *services, nodes []xbNode, groups map[int64]string, skipRelay []string, apply bool) (nodeImportReport, error) {
 	rep := nodeImportReport{Total: len(nodes), Skips: map[string]int{}, SkipNames: map[string][]string{}}
 	refs, err := loadNodeImportRefs(ctx, svc, groups)
 	if err != nil {
@@ -144,7 +154,7 @@ func runXbNodeImport(ctx context.Context, svc *services, nodes []xbNode, groups 
 	if err != nil {
 		return rep, err
 	}
-	actions := planXbNodes(xbNodePlanIn{XB: nodes, Existing: existing, Pools: refs.pools, Servers: refs.servers})
+	actions := planXbNodes(xbNodePlanIn{XB: nodes, Existing: existing, Pools: refs.pools, Servers: refs.servers, SkipRelayHosts: skipRelay})
 
 	err = svc.tx.Do(ctx, func(ctx context.Context) error {
 		if err := applyNodeActions(ctx, svc, actions, existing, &rep); err != nil {

@@ -84,6 +84,8 @@ type xbNodePlanIn struct {
 	Existing []pdNode
 	Pools    map[int64]uuid.UUID // Xboard 组 id → 面板权限组 id
 	Servers  map[string]string   // 规整后的服务器名 → 服务器名（只用来报告）
+	// SkipRelayHosts 里的入口地址不建中转（例如要靠订阅网关改写的占位域名，直接用会连不上）
+	SkipRelayHosts []string
 }
 
 // normNodeName 去掉所有非字母数字（含旗帜 emoji、空格、标点）并转小写，用来按名字对节点。
@@ -268,8 +270,9 @@ func planDraft(a *xbNodeAction, in xbNodePlanIn, want []uuid.UUID, rate decimal.
 	}
 	a.Config = cfg
 	a.ServerName = in.Servers[normNodeName(x.MachineName)]
-	if p, ok := parsePort(x.Port); ok && strings.TrimSpace(x.Host) != "" {
-		a.RelayHost, a.RelayPort = strings.TrimSpace(x.Host), p
+	host := strings.TrimSpace(x.Host)
+	if p, ok := parsePort(x.Port); ok && host != "" && !slices.Contains(in.SkipRelayHosts, strings.ToLower(host)) {
+		a.RelayHost, a.RelayPort = host, p
 	}
 }
 
