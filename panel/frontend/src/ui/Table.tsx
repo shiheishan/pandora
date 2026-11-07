@@ -28,6 +28,11 @@ export interface TableColumn<T> {
   sortable?: boolean
   /** ≤639 时整列隐藏（样稿 .h-m），把次要信息留给桌面 */
   hideOnMobile?: boolean
+  /**
+   * 列多的宽表在窄屏放不下时，把次要的列让出来（信息仍在详情里）：
+   * narrow 在视口 ≤1699 时整列隐藏，tight 在 ≤1339 时整列隐藏（先让 narrow 的列，再让 tight 的列）
+   */
+  hideBelow?: 'tight' | 'narrow'
 }
 
 export interface TableProps<T> {
@@ -107,7 +112,7 @@ export function Table<T>({
           <colgroup>
             {selection && <col className={css.pickCol} />}
             {columns.map((c) => (
-              <col key={c.key} className={cn(c.hideOnMobile && css.hideMobile)} style={c.width ? { width: c.width } : undefined} />
+              <col key={c.key} className={cn(c.hideOnMobile && css.hideMobile, c.hideBelow && css[c.hideBelow === 'tight' ? 'hideTight' : 'hideNarrow'])} style={c.width ? { width: c.width } : undefined} />
             ))}
           </colgroup>
           <thead>
@@ -137,6 +142,7 @@ export function Table<T>({
                     className={cn(
                       c.align === 'right' && css.right,
                       c.hideOnMobile && css.hideMobile,
+                      c.hideBelow && css[c.hideBelow === 'tight' ? 'hideTight' : 'hideNarrow'],
                       stickyHeader && css.sticky,
                       isSorted && css.sorted,
                     )}
@@ -209,7 +215,7 @@ export function Table<T>({
                         </td>
                       )}
                       {columns.map((c) => (
-                        <td key={c.key} className={cn(c.align === 'right' && css.right, c.mono && 'mono', c.hideOnMobile && css.hideMobile)}>
+                        <td key={c.key} className={cn(c.align === 'right' && css.right, c.mono && 'mono', c.hideOnMobile && css.hideMobile, c.hideBelow && css[c.hideBelow === 'tight' ? 'hideTight' : 'hideNarrow'])}>
                           {c.render(row)}
                         </td>
                       ))}

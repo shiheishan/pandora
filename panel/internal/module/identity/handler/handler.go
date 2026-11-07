@@ -23,7 +23,7 @@ type Service interface {
 	Profile(ctx context.Context, id uuid.UUID) (service.Profile, error)
 	ChangePassword(ctx context.Context, oldPassword, newPassword string) error
 	MyInvite(ctx context.Context, userID uuid.UUID) (service.Invite, []service.Invitee, error)
-	ListUsers(ctx context.Context, f service.UserFilter, limit, offset int) ([]service.UserRow, int64, error)
+	ListUsers(ctx context.Context, f service.UserFilter, limit, offset int) ([]service.UserListItem, int64, error)
 	UserDetail(ctx context.Context, id uuid.UUID) (service.UserDetail, error)
 	SetStatus(ctx context.Context, userID uuid.UUID, status, reason string) error
 	AdminResetPassword(ctx context.Context, userID uuid.UUID, newPassword, reason string) error

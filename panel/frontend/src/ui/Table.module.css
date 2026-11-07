@@ -160,6 +160,19 @@
   font-size: 13px;
 }
 
+/* 列的 hideBelow：视口 ≤1699（narrow）或 ≤1339（tight）时整列隐藏，让列多的宽表不撑出页宽 */
+@media (max-width: 1699px) {
+  .hideNarrow {
+    display: none;
+  }
+}
+
+@media (max-width: 1339px) {
+  .hideTight {
+    display: none;
+  }
+}
+
 /* 列的 hideOnMobile：手机上整列（col、表头、单元格）都不出现；
    有列收起的表在手机上按屏宽排，不再撑 560 最小宽横向滚动 */
 @media (max-width: 639px) {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"sort"
 	"strings"
 	"testing"
@@ -30,7 +31,7 @@ type fakeSvc struct {
 	Service
 	start       service.RegistrationStart
 	lastFilter  service.UserFilter
-	rows        []service.UserRow
+	rows        []service.UserListItem
 	changed     bool
 	groupStatus []string
 }
@@ -54,7 +55,7 @@ func (f *fakeSvc) ChangePassword(context.Context, string, string) error {
 	return nil
 }
 
-func (f *fakeSvc) ListUsers(_ context.Context, fl service.UserFilter, _, _ int) ([]service.UserRow, int64, error) {
+func (f *fakeSvc) ListUsers(_ context.Context, fl service.UserFilter, _, _ int) ([]service.UserListItem, int64, error) {
 	f.lastFilter = fl
 	return f.rows, int64(len(f.rows)), nil
 }
@@ -266,14 +267,15 @@ func TestChangePasswordAdminAsksReauth(t *testing.T) {
 func TestListUsersQuery(t *testing.T) {
 	f := &fakeSvc{}
 	e := newEngine(f, true, nil)
-	w := do(e, http.MethodGet, "/v1/users?status=active,%20banned,,&group_id=none&q=abc", "")
+	filter := url.QueryEscape(`{"status":["active","banned"],"group_id":"none","q":"abc"}`)
+	w := do(e, http.MethodGet, "/v1/users?filter="+filter, "")
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"users":[]`) {
 		t.Fatalf("status %d %s", w.Code, w.Body)
 	}
 	if strings.Join(f.lastFilter.Statuses, "|") != "active|banned" || !f.lastFilter.NoGroup || f.lastFilter.Query != "abc" {
 		t.Fatalf("筛选 %+v", f.lastFilter)
 	}
-	if w := do(e, http.MethodGet, "/v1/users?group_id=bogus", ""); w.Code != http.StatusUnprocessableEntity {
+	if w := do(e, http.MethodGet, "/v1/users?filter="+url.QueryEscape(`{"group_id":"bogus"}`), ""); w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("坏 group_id status %d", w.Code)
 	}
 	if w := do(e, http.MethodGet, "/v1/users/not-a-uuid", ""); w.Code != http.StatusNotFound {
@@ -333,17 +335,17 @@ func TestAdminUserJSONKeys(t *testing.T) {
 		Quotas:              []service.AdminQuota{{Metric: "traffic.bytes", Limit: &lim, Consumed: 10}},
 		DeviceLimitOverride: &devLim, OnlineDevices: 2,
 	}
-	f := &fakeSvc{rows: []service.UserRow{
-		{
+	f := &fakeSvc{rows: []service.UserListItem{
+		{UserRow: service.UserRow{
 			ID: withCurrent, Email: "with@example.test", Status: "active",
 			GroupName: "g", Balance: decimal.RequireFromString("9.99"),
 			SubscriptionCount: 1, Current: curSub,
-		},
-		{
+		}},
+		{UserRow: service.UserRow{
 			ID: noCurrent, Email: "none@example.test", Status: "active",
 			GroupName: "g", Balance: decimal.Zero,
 			SubscriptionCount: 0, Current: nil,
-		},
+		}},
 	}}
 	e := newEngine(f, true, nil)
 
@@ -360,9 +362,11 @@ func TestAdminUserJSONKeys(t *testing.T) {
 		"id", "email", "display_name", "status", "group_name", "group_id",
 		"created_at", "last_login_at", "subscription_count", "active_plan", "balance", "current_subscription",
 	}
+	// 列表行在通用行形状上多邀请人、邀请人数、后台备注（详情另有同名字段，不在通用行里）
+	listKeys := append(append([]string{}, rowKeys...), "referrer", "invitee_count", "admin_note")
 	for i, u := range users {
 		m, _ := u.(map[string]any)
-		assertKeys(t, m, rowKeys...)
+		assertKeys(t, m, listKeys...)
 		if i == 0 {
 			cs, _ := m["current_subscription"].(map[string]any)
 			if cs == nil {

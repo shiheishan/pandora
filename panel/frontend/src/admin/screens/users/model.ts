@@ -1,5 +1,6 @@
 import { formatBytes, formatMoney } from '../../../core/format'
 import type { BulkFilter, OnlineDevice, OrderRow, OrderStatus, ProfileIpActivity, ProfileRisk, Quota, SubscriptionRow, SubStatus, UserGroup, UserRow, UserStatus, UsersParams } from './api'
+import { advBody, type AdvState, type UserFilterBody } from './userFilter'
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'info' | 'neutral'
 
@@ -32,17 +33,23 @@ export function parsePageSize(raw: string | null): number {
   return (USERS_PAGE_SIZES as readonly number[]).includes(n) ? n : USERS_PAGE
 }
 
-/** 「已过期」是订阅态（sub_state），不是账号状态；「全部用户组」不带 group_id，「未分组」传 none；每页条数是缺省值时不带 limit */
-export function listParams(filter: StatusFilter, group: string, q: string, offset: number, limit: number = USERS_PAGE): UsersParams {
-  const params: UsersParams = { offset }
-  if (limit !== USERS_PAGE) params.limit = limit
+/** 列表的筛选条件合成发给后端的 filter：「已过期」是订阅态（sub_state），不是账号状态；「全部用户组」不带 group_id，「未分组」传 none */
+export function listFilter(filter: StatusFilter, group: string, q: string, adv: AdvState): UserFilterBody {
+  const body: UserFilterBody = {}
   const text = q.trim()
-  if (text) params.q = text
-  if (group) params.group_id = group
-  if (filter === 'active') params.status = 'active'
-  if (filter === 'disabled') params.status = 'suspended,banned'
-  if (filter === 'expired') params.sub_state = 'expired'
-  if (filter === 'deleted') params.status = 'deleted'
+  if (text) body.q = text
+  if (group) body.group_id = group
+  if (filter === 'active') body.status = ['active']
+  if (filter === 'disabled') body.status = ['suspended', 'banned']
+  if (filter === 'expired') body.sub_state = 'expired'
+  if (filter === 'deleted') body.status = ['deleted']
+  return { ...body, ...advBody(adv) }
+}
+
+/** 列表查询参数；每页条数是缺省值时不带 limit */
+export function listParams(filter: StatusFilter, group: string, q: string, adv: AdvState, offset: number, limit: number = USERS_PAGE): UsersParams {
+  const params: UsersParams = { filter: listFilter(filter, group, q, adv), offset }
+  if (limit !== USERS_PAGE) params.limit = limit
   return params
 }
 

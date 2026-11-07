@@ -607,7 +607,7 @@ func TestOpsDisableIPClusterAccounts(t *testing.T) {
 func TestListUsersSubState(t *testing.T) {
 	f := &fakeSvc{}
 	e := newEngine(f, true, nil)
-	w := do(e, http.MethodGet, "/v1/users?sub_state=active", "")
+	w := do(e, http.MethodGet, "/v1/users?filter=%7B%22sub_state%22%3A%22active%22%7D", "")
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d", w.Code)
 	}

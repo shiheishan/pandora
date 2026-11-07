@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { MockContext, MockModule } from '../types.ts'
 import { editRoutes } from './users-edit.ts'
+import { matchesIdentity, parseUsersFilter } from './users-filter.ts'
 import { ledgerRoutes, recordAdjust, type LedgerDeps } from './users-ledger.ts'
 import { nodeAccessRoutes } from './users-node-access.ts'
 import { userTimelineRoutes } from './users-timeline.ts'
@@ -178,6 +179,13 @@ const users: User[] = Array.from({ length: 48 }, (_, i) => {
 users[1]!.last_login_at = iso(2 * DAY)
 // 邀请关系：每隔几个人由第 0 号邀请
 for (let i = 2; i < users.length; i += 4) users[i]!.referrer = users[0]!.id
+// 第 6 位又邀请了两个人，列表上能看到不同的邀请人与邀请人数
+users[8]!.referrer = users[5]!.id
+users[12]!.referrer = users[5]!.id
+// 几位带后台备注（列表上用户名下一行显示）
+users[9]!.admin_note = '代理商，月底对账'
+users[19]!.admin_note = '工单投诉过，回复时留意语气'
+users[29]!.admin_note = '内部测试号'
 
 // ---------------------------------------------------------------------------
 // 落点演示数据（购买模型统一）：固定 id 的种子用户里布置「多份订阅」，后台开单的落点、
@@ -467,16 +475,18 @@ const users_: MockModule = {
     // ---- 读 -----------------------------------------------------------------
     'GET /v1/users': (ctx) => {
       const qs = ctx.query
-      const group = (qs.get('group_id') ?? '').trim()
-      const subState = qs.get('sub_state') ?? ''
-      const fields: Record<string, string> = {}
-      if (group && group !== 'none' && !/^[0-9a-f-]{36}$/i.test(group)) fields.group_id = '用户组必须是 uuid 或 none'
-      if (!['', 'active', 'expired', 'none'].includes(subState)) fields.sub_state = '订阅状态只能是 active、expired 或 none'
-      if (Object.keys(fields).length) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', fields)
-      const q = (qs.get('q') ?? '').trim().toLowerCase()
+      // 筛选条件整个在 filter 里（JSON），旧的 q / status / group_id / sub_state 散参数已去掉
+      const parsed = parseUsersFilter(qs.get('filter') ?? '')
+      if (!parsed.ok) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', parsed.fields)
+      const f = parsed.filter
+      const group = f.group_id
+      const subState = f.sub_state
+      const q = f.q.toLowerCase()
       // 粘贴整条订阅地址时取最后一段
       const token = q.split('/').at(-1)?.split('?')[0] ?? ''
-      const statuses = (qs.get('status') ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+      const statuses = f.status
+      const inviteeCount = (id: string) => users.filter((x) => x.referrer === id).length
+      const byId = (id: string) => users.find((x) => x.id === id)
       let limit = Number.parseInt(qs.get('limit') ?? '', 10)
       if (!(limit > 0 && limit <= 100)) limit = 25
       const offset = Math.max(0, Number.parseInt(qs.get('offset') ?? '', 10) || 0)
@@ -492,8 +502,18 @@ const users_: MockModule = {
         .filter((u) => statuses.length === 0 || statuses.includes(u.status))
         .filter((u) => !group || (group === 'none' ? u.group_id === null : u.group_id === group))
         .filter((u) => !subState || hasSubState(u, subState))
+        .filter((u) => matchesIdentity(u, f, inviteeCount, byId))
         .sort((a, b) => b.created_at.localeCompare(a.created_at))
-      ctx.send(200, { users: hits.slice(offset, offset + limit).map(row), total: hits.length })
+      const listRow = (u: User) => {
+        const ref = u.referrer === null ? undefined : byId(u.referrer)
+        return {
+          ...row(u),
+          referrer: ref ? { id: ref.id, email: ref.email } : null,
+          invitee_count: inviteeCount(u.id),
+          admin_note: u.admin_note ?? null,
+        }
+      }
+      ctx.send(200, { users: hits.slice(offset, offset + limit).map(listRow), total: hits.length })
     },
 
     'GET /v1/user-groups': (ctx) => {

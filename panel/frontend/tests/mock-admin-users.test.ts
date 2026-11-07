@@ -41,7 +41,7 @@ describe('mock api · admin users ops', () => {
     const duo = await subsOf(SEED_USER)
     expect(duo.map((x) => x.label).sort()).toEqual(['妈妈的 iPad', '我的手机'])
     // 没起名的订阅 label 是 null 而不是缺键
-    const none = (await (await get('/v1/users?sub_state=active&limit=100')).json()) as { users: Array<{ id: string }> }
+    const none = (await (await get('/v1/users?filter=%7B%22sub_state%22%3A%22active%22%7D&limit=100')).json()) as { users: Array<{ id: string }> }
     const some = await Promise.all(none.users.slice(0, 20).map((u) => subsOf(u.id)))
     expect(some.flat().some((x) => x.label === null)).toBe(true)
     const twin = await subsOf(TWIN_USER)
@@ -147,7 +147,7 @@ describe('mock api · admin users ops', () => {
     expect(rows[0]).toBe('邮箱,初始密码')
     expect(rows).toHaveLength(4)
     expect(rows[1]).toMatch(/^dealer-[a-z0-9]{8}@example\.com,/)
-    const listed = (await (await get('/v1/users?q=dealer-')).json()) as { total: number }
+    const listed = (await (await get('/v1/users?filter=%7B%22q%22%3A%22dealer-%22%7D')).json()) as { total: number }
     expect(listed.total).toBe(3)
     const bad = await send('POST', '/v1/users/bulk/generate', { count: 3, email_prefix: 'dealer', email_domain: 'example.com', reason: '线下渠道预制', group_id: '9c0e1a2b-2222-4b00-8000-00000000000f' }, 'gen-2')
     expect(await bad.json()).toMatchObject({ error: { fields: { group_id: '分组不存在' } } })

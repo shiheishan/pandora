@@ -22,6 +22,7 @@ type UserListQuery struct {
 	SubFilter  bool        // true 时按订阅条件圈人（见 applySubIDs）
 	SubIDs     []uuid.UUID // subscription 按订阅条件给出的用户 id
 	SubExclude bool        // true 时排除 SubIDs，false 时只保留 SubIDs
+	Identity   IdentityCond
 }
 
 // UserListRow 是列表的一行：users 的列加组名（左连 user_groups）。
@@ -261,6 +262,7 @@ func applyUserListWhere(tx *gorm.DB, q UserListQuery) *gorm.DB {
 	if q.NoGroup {
 		tx = tx.Where("u.user_group_id IS NULL")
 	}
+	tx = applyIdentityWhere(tx, q.Identity)
 	return applySubIDs(tx, q.SubFilter, q.SubIDs, q.SubExclude)
 }
 

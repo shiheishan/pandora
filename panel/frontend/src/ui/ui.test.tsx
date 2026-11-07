@@ -171,6 +171,19 @@ describe('Table', () => {
     expect(out).toContain('hk-01.edge')
   })
 
+  it('marks columns that give way on narrow screens on col, th and td alike', () => {
+    const cols = [
+      { key: 'name', header: '节点', render: (r: { id: string; name: string }) => r.name },
+      { key: 'tight', header: '紧', render: () => 'T', hideBelow: 'tight' as const },
+      { key: 'narrow', header: '窄', render: () => 'N', hideBelow: 'narrow' as const },
+    ]
+    const out = html(<Table label="x" columns={cols} rows={rows} rowKey={(r) => r.id} />)
+    // 每种各出现在 col、th、2 行 td 上共 4 处；不带 hideBelow 的列不沾
+    expect(out.match(/hideTight/g)).toHaveLength(4)
+    expect(out.match(/hideNarrow/g)).toHaveLength(4)
+    expect(html(<Table label="x" columns={columns} rows={rows} rowKey={(r) => r.id} />)).not.toMatch(/hideTight|hideNarrow/)
+  })
+
   it('checks the header box when every row is selected', () => {
     const out = html(
       <Table

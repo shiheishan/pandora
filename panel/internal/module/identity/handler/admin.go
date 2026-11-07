@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"github.com/aegispanel/aegis/internal/module/identity/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/httpx"
 	"github.com/aegispanel/aegis/internal/pkg/pagination"
@@ -20,23 +19,11 @@ func (h *Handler) listUsers(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	f := service.UserFilter{Query: q.Q}
-	if st := admSplitCSV(q.Status); len(st) > 0 {
-		f.Statuses = st
+	f, err := parseUsersFilter(q.Filter)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
 	}
-	switch q.GroupID {
-	case "":
-	case "none":
-		f.NoGroup = true
-	default:
-		gid, parseErr := uuid.Parse(q.GroupID)
-		if parseErr != nil {
-			httpx.Fail(c, errs.Invalid(map[string]string{"group_id": "用户组必须是 uuid 或 none"}))
-			return
-		}
-		f.GroupID = &gid
-	}
-	f.SubState = q.SubState
 
 	ctx := c.Request.Context()
 	rows, total, err := h.svc.ListUsers(ctx, f, limit, offset)
@@ -45,9 +32,9 @@ func (h *Handler) listUsers(c *gin.Context) {
 		return
 	}
 	var cc admCents
-	users := make([]userRowResponse, len(rows))
+	users := make([]listUserRowResponse, len(rows))
 	for i, r := range rows {
-		users[i] = admUserRowFrom(&cc, r)
+		users[i] = admListRowFrom(&cc, r)
 	}
 	if cc.err != nil {
 		httpx.Fail(c, cc.err)

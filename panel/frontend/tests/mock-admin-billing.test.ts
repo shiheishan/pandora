@@ -209,7 +209,7 @@ describe('mock api · admin billing', () => {
     expect(solo.default_key).toBe(solo.options[0]!.key)
 
     // 没有订阅的用户：只有新开一份
-    const nobody = await json<{ users: Array<{ id: string }> }>(await get(admin, 'users?sub_state=none&limit=1'))
+    const nobody = await json<{ users: Array<{ id: string }> }>(await get(admin, 'users?filter=%7B%22sub_state%22%3A%22none%22%7D&limit=1'))
     const fresh = await preview(nobody.users[0]!.id, standard)
     expect(fresh.options.map((o) => o.key)).toEqual(['new'])
     expect(fresh.default_key).toBe('new')
@@ -304,7 +304,7 @@ describe('mock api · admin billing', () => {
     expect(after.subscriptions.filter((x) => x.plan_name === '标准版')).toHaveLength(1)
 
     // 没有订阅的用户只有一个选项，不带 target 也行
-    const nobody = await json<{ users: Array<{ id: string }> }>(await get(admin, 'users?sub_state=none&limit=1'))
+    const nobody = await json<{ users: Array<{ id: string }> }>(await get(admin, 'users?filter=%7B%22sub_state%22%3A%22none%22%7D&limit=1'))
     const only = await post(admin, 'orders/manual', { user_id: nobody.users[0]!.id, plan_id: standard.plan_id, price_id: standard.price_id, reason: '首次开通赠送', settlement: 'grant' }, 'new-2')
     expect(only.status).toBe(201)
     expect((await detailOf(nobody.users[0]!.id)).subscriptions).toHaveLength(1)

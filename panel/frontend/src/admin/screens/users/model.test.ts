@@ -42,14 +42,19 @@ const GiB = 1024 ** 3
 
 describe('状态分段 → 后端 query', () => {
   it('正常 / 已禁用走账号状态，已过期走订阅态；未分组传 none', () => {
-    expect(listParams('all', '', '', 0)).toEqual({ offset: 0 })
-    expect(listParams('active', '', ' a@b ', 25)).toEqual({ offset: 25, q: 'a@b', status: 'active' })
-    expect(listParams('disabled', 'none', '', 0)).toEqual({ offset: 0, group_id: 'none', status: 'suspended,banned' })
-    expect(listParams('expired', 'g1', '', 0)).toEqual({ offset: 0, group_id: 'g1', sub_state: 'expired' })
-    expect(listParams('deleted', '', '', 0)).toEqual({ offset: 0, status: 'deleted' })
+    expect(listParams('all', '', '', {}, 0)).toEqual({ filter: {}, offset: 0 })
+    expect(listParams('active', '', ' a@b ', {}, 25)).toEqual({ filter: { q: 'a@b', status: ['active'] }, offset: 25 })
+    expect(listParams('disabled', 'none', '', {}, 0)).toEqual({ filter: { group_id: 'none', status: ['suspended', 'banned'] }, offset: 0 })
+    expect(listParams('expired', 'g1', '', {}, 0)).toEqual({ filter: { group_id: 'g1', sub_state: 'expired' }, offset: 0 })
+    expect(listParams('deleted', '', '', {}, 0)).toEqual({ filter: { status: ['deleted'] }, offset: 0 })
     // 每页条数：缺省值不带 limit，其余带上
-    expect(listParams('all', '', '', 0, 25)).toEqual({ offset: 0 })
-    expect(listParams('all', '', '', 100, 50)).toEqual({ offset: 100, limit: 50 })
+    expect(listParams('all', '', '', {}, 0, 25)).toEqual({ filter: {}, offset: 0 })
+    expect(listParams('all', '', '', {}, 100, 50)).toEqual({ filter: {}, offset: 100, limit: 50 })
+  })
+
+  it('高级筛选并进同一个 filter，与工具栏三项互不覆盖', () => {
+    const p = listParams('active', 'g1', 'x', { ev: '1', hn: '0', im: '2' }, 0)
+    expect(p.filter).toEqual({ q: 'x', group_id: 'g1', status: ['active'], email_verified: true, has_note: false, invitees_min: 2 })
   })
 
   it('地址里的每页条数：只认 25 / 50 / 100，其余回缺省', () => {
@@ -309,9 +314,19 @@ describe('schema', () => {
       active_plan: null,
       balance: 0,
       current_subscription: null,
+      referrer: null,
+      invitee_count: 0,
+      admin_note: null,
     }
     expect(usersSchema.safeParse({ users: [row], total: 1 }).success).toBe(true)
     expect(usersSchema.safeParse({ users: [{ ...row, status: 'disabled' }], total: 1 }).success).toBe(false)
+    // 列表专用的三个字段：带上邀请人与备注照样过，缺一个就判不符（后端恒回）
+    expect(usersSchema.safeParse({ users: [{ ...row, referrer: { id: 'r', email: 'r@b.c' }, invitee_count: 3, admin_note: '备注' }], total: 1 }).success).toBe(true)
+    for (const key of ['referrer', 'invitee_count', 'admin_note'] as const) {
+      const { [key]: _omit, ...rest } = row
+      void _omit
+      expect(usersSchema.safeParse({ users: [rest], total: 1 }).success).toBe(false)
+    }
   })
 })
 

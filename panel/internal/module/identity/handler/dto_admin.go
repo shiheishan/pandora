@@ -1,18 +1,14 @@
 package handler
 
 import (
-	"strings"
 	"time"
 
 	"github.com/aegispanel/aegis/internal/module/identity/service"
 )
 
-// 后台用户列表查询参数。
+// 后台用户列表查询参数：筛选条件整个放在 filter 里（JSON，字段见 usersFilterRequest），分页另走 limit / offset。
 type listUsersQuery struct {
-	Q        string `form:"q" binding:"max=200"`
-	Status   string `form:"status" binding:"max=100"`
-	GroupID  string `form:"group_id" binding:"max=64"`
-	SubState string `form:"sub_state" binding:"omitempty,oneof=active expired none"` // 订阅情况，经 subscription 端口圈人
+	Filter string `form:"filter" binding:"max=4096"`
 }
 
 // userRowResponse 是后台用户列表与详情共用的行形状。
@@ -31,9 +27,17 @@ type userRowResponse struct {
 	CurrentSubscription *admCurrentSubResponse `json:"current_subscription"`
 }
 
+// listUserRowResponse 是用户列表的一行：通用行形状加邀请人、邀请人数和后台备注（列表专用，详情另有同名字段）。
+type listUserRowResponse struct {
+	userRowResponse
+	Referrer     *admUserRefResponse `json:"referrer"`
+	InviteeCount int64               `json:"invitee_count"`
+	AdminNote    *string             `json:"admin_note"`
+}
+
 type listUsersResponse struct {
-	Users []userRowResponse `json:"users"`
-	Total int64             `json:"total"`
+	Users []listUserRowResponse `json:"users"`
+	Total int64                 `json:"total"`
 }
 
 type admUserRefResponse struct {
@@ -125,17 +129,14 @@ type admUpdateUserGroupResponse struct {
 	ID string `json:"id"`
 }
 
-func admSplitCSV(s string) []string {
-	if s == "" {
-		return nil
+func admListRowFrom(cc *admCents, u service.UserListItem) listUserRowResponse {
+	out := listUserRowResponse{
+		userRowResponse: admUserRowFrom(cc, u.UserRow),
+		InviteeCount:    u.InviteeCount,
+		AdminNote:       u.AdminNote,
 	}
-	parts := strings.Split(s, ",")
-	out := make([]string, 0, len(parts))
-	for _, p := range parts {
-		p = strings.TrimSpace(p)
-		if p != "" {
-			out = append(out, p)
-		}
+	if u.Referrer != nil {
+		out.Referrer = &admUserRefResponse{ID: u.Referrer.ID.String(), Email: u.Referrer.Email}
 	}
 	return out
 }
