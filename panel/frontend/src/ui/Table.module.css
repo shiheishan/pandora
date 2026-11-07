@@ -180,4 +180,10 @@
   .fitMobile td {
     overflow-wrap: anywhere;
   }
+
+  /* 自动布局下，单元格里 nowrap 的长串（邮箱、套餐名）按整串宽度撑列，表格比屏幕宽；
+     固定布局按 col 宽度分配，剩余给没写宽度的列，长串由单元格内的省略号收住 */
+  .fixedMobile {
+    table-layout: fixed;
+  }
 }

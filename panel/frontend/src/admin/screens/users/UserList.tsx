@@ -173,6 +173,7 @@ export function UserList({
             boxed
             label="用户列表"
             overflowVisible
+            fixedMobile
             selection={{ selected: picked, onChange: (next) => setPicked(next as Set<string>) }}
             columns={columns(now, runRowAction)}
             rows={d.users}
