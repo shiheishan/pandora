@@ -21,7 +21,7 @@ const (
 	Site Role = iota
 	// Subscription 是订阅：订阅拉取、私有 DoH、导入页点击上报、订阅域名探测。
 	Subscription
-	// Node 是通信：节点端一键安装（/pdnd/…）。节点 gRPC 不经 HTTP，在自己的端口上。官网域名同样放行这一类（见 Allow）。
+	// Node 是通信：节点端一键安装（/pdnd/…）。节点 gRPC 不经 HTTP，在自己的端口上。
 	Node
 	// Payment 是支付：支付渠道的异步回调（/v1/webhooks/payments/…）。用户付款后的回跳仍回官网。
 	Payment
@@ -123,13 +123,6 @@ func (h *Hosts) Allow(r Role, host string) bool {
 	}
 	if _, ok := h.of(r)[host]; ok {
 		return true
-	}
-	// 官网域名也可以当节点端安装与升级的下载源（用户 2026-11-07 定）：/pdnd/ 只有安装脚本、二进制、校验和三个 GET，
-	// 脚本默认下载源就是官网域名；反过来通信域名仍不能开官网页面。
-	if r == Node {
-		if _, ok := h.Site[host]; ok {
-			return true
-		}
 	}
 	for _, other := range []Role{Site, Subscription, Node, Payment} {
 		if other == r {

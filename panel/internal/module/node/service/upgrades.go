@@ -411,7 +411,7 @@ func (s *Service) WatchUpgrades(ctx context.Context) (int, error) {
 }
 
 // pdndDownloadBase 是在线升级下发给节点的下载地址前缀，与一键安装同一个口径：设了通信域名就用它
-// （官网域名上的 /pdnd/ 也放行，2026-11-07），没设用配置的 public_base_url。
+// （域名分工后，官网域名上的 /pdnd/ 回 404），没设用配置的 public_base_url。
 func (s *Service) pdndDownloadBase(ctx context.Context) string {
 	if base := s.installTarget(ctx).BaseURL; base != "" {
 		return base

@@ -22,7 +22,7 @@ func (h *Handler) registerPdndDist(r gin.IRoutes) {
 }
 
 func (h *Handler) pdndInstallScript(c *gin.Context) {
-	script, err := h.svc.PdndInstallScript()
+	script, err := h.svc.PdndInstallScript(c.Request.Context())
 	if err != nil {
 		httpx.Fail(c, err)
 		return

@@ -161,15 +161,19 @@ func (s *Service) PdndChecksum(ctx context.Context, name string) (string, error)
 	return fmt.Sprintf("%s  %s\n", a.SHA256, name), nil
 }
 
-// PdndInstallScript 返回渲染好的安装脚本。
-func (s *Service) PdndInstallScript() (string, error) {
+// PdndInstallScript 返回渲染好的安装脚本；默认下载源与一键安装、在线升级同口径：设了通信域名就用它，没设用配置的 public_base_url。
+func (s *Service) PdndInstallScript(ctx context.Context) (string, error) {
 	if s.pdnd.originErr != nil {
 		return "", errs.Wrap(errs.Unavailable, s.pdnd.originErr)
 	}
 	if s.pdnd.origin == "" {
 		return "", errs.Wrap(errs.Unavailable, errors.New("节点端安装分发没有装配（UsePdndDist）"))
 	}
-	return strings.ReplaceAll(pdndInstallTemplate, pdndOriginPlaceholder, s.pdnd.origin), nil
+	origin := s.pdnd.origin
+	if base := s.installTarget(ctx).BaseURL; base != "" {
+		origin = base
+	}
+	return strings.ReplaceAll(pdndInstallTemplate, pdndOriginPlaceholder, origin), nil
 }
 
 // pdndOrigin 把 public_base_url 规范成写进安装脚本的面板地址：https（本机开发可用回环 http）、
