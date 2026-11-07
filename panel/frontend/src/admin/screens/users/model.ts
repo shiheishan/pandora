@@ -193,10 +193,20 @@ export function orderKindLabel(kind: string): string {
   return KIND_LABELS[kind] ?? ''
 }
 
-/** 订单周期：月付、3 × 月付、一次性；没有周期（充值单）为空串 */
+/** 订单周期：月付、季付、半年付、年付、一次性；其余按月数写「N 个月」（用户 11-07：6 × 月付应写半年付）；没有周期（充值单）为空串 */
 export function orderCycle(o: Pick<OrderRow, 'interval' | 'interval_count'>): string {
   const every = INTERVAL_LABELS[o.interval]
-  return every ? (o.interval_count > 1 ? `${o.interval_count} × ${every}` : every) : ''
+  if (!every) return ''
+  const n = o.interval_count
+  if (n <= 1) return every
+  if (o.interval === 'month') {
+    if (n === 3) return '季付'
+    if (n === 6) return '半年付'
+    if (n === 12) return '年付'
+    return `${n} 个月`
+  }
+  if (o.interval === 'year') return `${n} 年`
+  return `${n} × ${every}`
 }
 
 /** 订单「买了什么」：[类型 ·] 套餐名 · 周期（多项时提示还有几项）；充值单没有套餐名 */
