@@ -155,6 +155,11 @@ type UserFilter struct {
 	Trial *bool
 	// BalanceMin / BalanceMax 是可用余额的闭区间（元），哪端为 nil 就不限那端
 	BalanceMin, BalanceMax *decimal.Decimal
+	// TrafficUsedMin / TrafficUsedMax 是当前订阅主流量配额行已用字节的闭区间；TrafficPctMin 是已用占上限的百分比下限（1–1000）
+	TrafficUsedMin, TrafficUsedMax *int64
+	TrafficPctMin                  *int
+	// PaidMin / PaidMax 是累计付款（已付、已履约订单的实付合计，元）的闭区间，没有订单按 0
+	PaidMin, PaidMax *decimal.Decimal
 }
 
 // 用户列表的排序键。注册时间、最近登录在 SQL 里排；其余三项的值在别的模块或要聚合，取到后在服务层排。
@@ -164,6 +169,8 @@ const (
 	SortExpire    = "expire"
 	SortBalance   = "balance"
 	SortInvitees  = "invitees"
+	SortTraffic   = "traffic"
+	SortPaid      = "paid"
 )
 
 // UserSort 是用户列表的排序：Key 空按注册时间；Desc 为 true 从大到小（注册时间即新的在前）。

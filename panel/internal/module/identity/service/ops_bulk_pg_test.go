@@ -273,12 +273,14 @@ func TestUserFilterDigestOnlyNonEmpty(t *testing.T) {
 		LastLoginFrom: &t0, LastLoginTo: &t0, NeverLoggedIn: &yes, HasReferrer: &yes, Referrer: "r",
 		InviteesMin: 2, HasNote: &yes, Note: "n", PlanID: &plan, ExpireFrom: &t0, ExpireTo: &t0,
 		Trial: &yes, BalanceMin: &lo, BalanceMax: &hi,
+		TrafficUsedMin: ptr(int64(100)), TrafficUsedMax: ptr(int64(900)), TrafficPctMin: ptr(80), PaidMin: &lo, PaidMax: &hi,
 	})
-	if len(d) != 22 {
+	if len(d) != 27 {
 		t.Fatalf("full digest keys=%d %v", len(d), d)
 	}
 	if d["q"] != "q" || d["created_from"] != "2026-11-01T00:00:00Z" || d["balance_min"] != "5.00" || d["balance_max"] != "20.50" ||
-		d["group_id"] != gid.String() {
+		d["group_id"] != gid.String() || d["traffic_used_min"] != int64(100) || d["traffic_used_max"] != int64(900) ||
+		d["traffic_pct_min"] != 80 || d["paid_min"] != "5.00" || d["paid_max"] != "20.50" {
 		t.Fatalf("digest %v", d)
 	}
 	if got := UserFilterDigest(UserFilter{NoGroup: true})["group_id"]; got != "none" {

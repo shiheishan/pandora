@@ -2,7 +2,7 @@ import type { Server } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { MOCK_ACCOUNTS } from '../dev/mock-api'
 import { PLAN_IDS, userStore } from '../dev/mock/admin/users'
-import { usersSchema } from '../src/admin/screens/users/schemas'
+import { userDetailSchema, usersSchema } from '../src/admin/screens/users/schemas'
 import type { UserFilterBody } from '../src/admin/screens/users/userFilter'
 import { bearer, close, loginAs, mockFetch, serve } from './mock-helpers'
 
@@ -73,6 +73,67 @@ describe('mock api · admin users subscription filters and sort', () => {
     expect((await rows({ balance_min: 1_000_000_000 })).total).toBe(0)
   })
 
+  it('filters on the current subscription traffic: used bytes, closed interval; no subscription never matches', async () => {
+    const all = (await rows({})).users
+    const withSub = all.filter((u) => u.current_subscription !== null)
+    expect(withSub.length).toBeGreaterThan(0)
+    expect(withSub.length).toBeLessThan(all.length)
+    const used = withSub.map((u) => u.current_subscription!.traffic.consumed).sort((a, b) => a - b)
+    const mid = used[Math.floor(used.length / 2)]!
+    expect(mid).toBeGreaterThan(0)
+    expect((await rows({ traffic_used_min: mid })).total).toBe(used.filter((n) => n >= mid).length)
+    expect((await rows({ traffic_used_max: mid })).total).toBe(used.filter((n) => n <= mid).length)
+    expect((await rows({ traffic_used_min: mid, traffic_used_max: mid })).total).toBe(used.filter((n) => n === mid).length)
+    // 上限 0 是有意义的条件：只要没用过流量的订阅用户，没有订阅的人不在里面
+    expect((await rows({ traffic_used_max: 0 })).total).toBe(used.filter((n) => n === 0).length)
+    expect((await rows({ traffic_used_min: 2 ** 50 })).total).toBe(0)
+  })
+
+  it('filters on the used share of the traffic limit; unlimited never matches', async () => {
+    const all = (await rows({})).users
+    const share = (u: (typeof all)[number], pct: number) => {
+      const t = u.current_subscription?.traffic
+      return t !== undefined && t.limit !== null && t.consumed * 100 >= t.limit * pct
+    }
+    for (const pct of [1, 50, 90, 100]) {
+      const want = all.filter((u) => share(u, pct)).map((u) => u.id).sort()
+      expect((await rows({ traffic_pct_min: pct })).users.map((u) => u.id).sort(), String(pct)).toEqual(want)
+    }
+    // 恰好 50% 的边界：含边界；51% 就不含了（把一份当前订阅的已用量改成上限的一半，测完还原）
+    const target = all.find((u) => u.current_subscription?.traffic.limit && u.current_subscription.traffic.limit % 2 === 0)!
+    const sub = userStore.flatMap((u) => u.subs).find((x) => x.id === target.current_subscription!.id)!
+    const saved = sub.traffic_used
+    sub.traffic_used = sub.traffic_limit! / 2
+    try {
+      expect((await rows({ traffic_pct_min: 50 })).users.map((u) => u.id)).toContain(target.id)
+      expect((await rows({ traffic_pct_min: 51 })).users.map((u) => u.id)).not.toContain(target.id)
+    } finally {
+      sub.traffic_used = saved
+    }
+    // 种子里没有不限量的订阅，「不限量不满足」由 Go 的真库用例守；这里核对命中的都有上限
+    expect((await rows({ traffic_pct_min: 1 })).users.every((u) => u.current_subscription?.traffic.limit != null)).toBe(true)
+  })
+
+  it('filters on lifetime payments in cents, closed interval, no orders counts as 0', async () => {
+    const all = (await rows({})).users
+    const paid = new Map<string, number>()
+    for (const u of all) {
+      const d = userDetailSchema.parse(await (await mockFetch(base, auth, 'GET', `/v1/users/${u.id}`)).json())
+      paid.set(u.id, d.stats.paid_total)
+    }
+    const vals = [...paid.values()].sort((a, b) => a - b)
+    const mid = vals[Math.floor(vals.length / 2)]!
+    expect(mid).toBeGreaterThan(0)
+    const ids = async (f: UserFilterBody) => (await rows(f)).users.map((u) => u.id).sort()
+    const want = (pred: (n: number) => boolean) => all.filter((u) => pred(paid.get(u.id)!)).map((u) => u.id).sort()
+    expect(await ids({ paid_min: mid })).toEqual(want((n) => n >= mid))
+    expect(await ids({ paid_max: mid })).toEqual(want((n) => n <= mid))
+    expect(await ids({ paid_min: mid, paid_max: mid })).toEqual(want((n) => n === mid))
+    expect(await ids({ paid_max: 0 })).toEqual(want((n) => n === 0))
+    expect(want((n) => n === 0).length).toBeGreaterThan(0)
+    expect(await ids({ paid_min: 1_000_000_000 })).toEqual([])
+  })
+
   it('combines subscription, money and identity conditions as an intersection', async () => {
     const all = (await rows({})).users
     const r = await rows({ plan_id: PLAN_IDS[0], balance_min: 1000, email_verified: true })
@@ -90,6 +151,17 @@ describe('mock api · admin users subscription filters and sort', () => {
       [{ balance_min: -1 }, 'balance_min'],
       [{ balance_max: -1 }, 'balance_max'],
       [{ balance_min: 100, balance_max: 99 }, 'balance_max'],
+      [{ traffic_used_min: -1 }, 'traffic_used_min'],
+      [{ traffic_used_max: -1 }, 'traffic_used_max'],
+      [{ traffic_used_min: 2 ** 50 + 1 }, 'traffic_used_min'],
+      [{ traffic_used_min: 10, traffic_used_max: 9 }, 'traffic_used_max'],
+      [{ traffic_pct_min: 0 }, 'traffic_pct_min'],
+      [{ traffic_pct_min: 1001 }, 'traffic_pct_min'],
+      [{ paid_min: -1 }, 'paid_min'],
+      [{ paid_max: -1 }, 'paid_max'],
+      [{ paid_min: 100, paid_max: 99 }, 'paid_max'],
+      ['{"traffic_pct_min":1.5}', 'filter'],
+      ['{"paid_min":"5"}', 'filter'],
       [{ plan_id: 'bogus' }, 'plan_id'],
       [{ expire_from: 'tomorrow' }, 'expire_from'],
       ['{"balance_min":"5"}', 'filter'],
@@ -149,6 +221,26 @@ describe('mock api · admin users subscription filters and sort', () => {
       const counts = r.map((u) => u.invitee_count)
       expect(counts[0]).toBeGreaterThan(0)
       expect(counts).toEqual([...counts].sort((a, b) => b - a))
+    })
+
+    it('sorts by used traffic and by lifetime payments; no subscription last, no orders count as 0', async () => {
+      for (const dir of ['desc', 'asc'] as const) {
+        const r = (await rows({}, `&sort=traffic&dir=${dir}`)).users
+        const noSub = r.findIndex((u) => u.current_subscription === null)
+        expect(noSub).toBeGreaterThan(0)
+        expect(r.slice(noSub).every((u) => u.current_subscription === null)).toBe(true)
+        const used = r.slice(0, noSub).map((u) => u.current_subscription!.traffic.consumed)
+        expect(used).toEqual([...used].sort((a, b) => (dir === 'desc' ? b - a : a - b)))
+        // 并列保持注册时间新的在前
+        for (let i = 1; i < noSub; i++) if (used[i] === used[i - 1]) expect(created(r[i - 1]!)).toBeGreaterThanOrEqual(created(r[i]!))
+      }
+      const paidOf = async (id: string) => userDetailSchema.parse(await (await mockFetch(base, auth, 'GET', `/v1/users/${id}`)).json()).stats.paid_total
+      for (const dir of ['desc', 'asc'] as const) {
+        const r = (await rows({}, `&sort=paid&dir=${dir}`)).users
+        const paid = await Promise.all(r.map((u) => paidOf(u.id)))
+        expect(paid).toEqual([...paid].sort((a, b) => (dir === 'desc' ? b - a : a - b)))
+        expect(paid.includes(0)).toBe(true) // 没订单的按 0 参与排序，不是「没有值」排最后
+      }
     })
 
     it('pages stay consistent under a sort, and the filter still applies', async () => {

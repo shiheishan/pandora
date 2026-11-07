@@ -26,13 +26,24 @@ export interface MockUserFilter {
   /** 余额区间，整数分 */
   balance_min?: number
   balance_max?: number
+  /** 当前订阅主流量配额行已用字节的闭区间；已用占上限的百分比下限 */
+  traffic_used_min?: number
+  traffic_used_max?: number
+  traffic_pct_min?: number
+  /** 累计付款闭区间，整数分 */
+  paid_min?: number
+  paid_max?: number
 }
 
 const KEYS = [
   'q', 'status', 'group_id', 'sub_state', 'email_verified', 'email_domain', 'created_from', 'created_to',
   'last_login_from', 'last_login_to', 'never_logged_in', 'has_referrer', 'referrer', 'invitees_min', 'has_note', 'note',
   'plan_id', 'expire_from', 'expire_to', 'trial', 'balance_min', 'balance_max',
+  'traffic_used_min', 'traffic_used_max', 'traffic_pct_min', 'paid_min', 'paid_max',
 ] as const
+const INT_KEYS = ['invitees_min', 'balance_min', 'balance_max', 'traffic_used_min', 'traffic_used_max', 'traffic_pct_min', 'paid_min', 'paid_max'] as const
+const TRAFFIC_MAX = 2 ** 50
+const PCT_MAX = 1000
 const TIME_KEYS = ['created_from', 'created_to', 'last_login_from', 'last_login_to', 'expire_from', 'expire_to'] as const
 const BOOL_KEYS = ['email_verified', 'never_logged_in', 'has_referrer', 'has_note', 'trial'] as const
 const STRING_KEYS = ['q', 'group_id', 'sub_state', 'email_domain', 'referrer', 'note', 'plan_id'] as const
@@ -62,7 +73,7 @@ export function parseUsersFilter(raw: string): ParsedFilter {
       if (typeof v !== 'string') return bad
     } else if ((BOOL_KEYS as readonly string[]).includes(k)) {
       if (typeof v !== 'boolean') return bad
-    } else if (k === 'invitees_min' || k === 'balance_min' || k === 'balance_max') {
+    } else if ((INT_KEYS as readonly string[]).includes(k)) {
       if (typeof v !== 'number' || !Number.isInteger(v)) return bad
     } else if (k === 'status') {
       if (!Array.isArray(v) || v.some((s) => typeof s !== 'string')) return bad
@@ -112,6 +123,21 @@ export function parseUsersFilter(raw: string): ParsedFilter {
   if (balMin !== undefined && balMin < 0) fields.balance_min = '余额不会是负数'
   if (balMax !== undefined && balMax < 0) fields.balance_max = '余额不会是负数'
   if (balMin !== undefined && balMax !== undefined && balMin > balMax) fields.balance_max = '上限不能小于下限'
+  const num = (k: string) => (typeof obj[k] === 'number' ? (obj[k] as number) : undefined)
+  const usedMin = num('traffic_used_min')
+  const usedMax = num('traffic_used_max')
+  const pctMin = num('traffic_pct_min')
+  for (const [k, v] of [['traffic_used_min', usedMin], ['traffic_used_max', usedMax]] as const) {
+    if (v !== undefined && v < 0) fields[k] = '已用流量不会是负数'
+    else if (v !== undefined && v > TRAFFIC_MAX) fields[k] = '数值太大'
+  }
+  if (usedMin !== undefined && usedMax !== undefined && usedMin > usedMax) fields.traffic_used_max = '上限不能小于下限'
+  if (pctMin !== undefined && (pctMin < 1 || pctMin > PCT_MAX)) fields.traffic_pct_min = '已用比例只能是 1–1000'
+  const paidMin = num('paid_min')
+  const paidMax = num('paid_max')
+  if (paidMin !== undefined && paidMin < 0) fields.paid_min = '累计付款不会是负数'
+  if (paidMax !== undefined && paidMax < 0) fields.paid_max = '累计付款不会是负数'
+  if (paidMin !== undefined && paidMax !== undefined && paidMin > paidMax) fields.paid_max = '上限不能小于下限'
   if (Object.keys(fields).length) return { ok: false, fields }
 
   return {
@@ -139,6 +165,11 @@ export function parseUsersFilter(raw: string): ParsedFilter {
       trial: bool('trial'),
       balance_min: balMin,
       balance_max: balMax,
+      traffic_used_min: usedMin,
+      traffic_used_max: usedMax,
+      traffic_pct_min: pctMin,
+      paid_min: paidMin,
+      paid_max: paidMax,
     },
   }
 }
@@ -158,14 +189,28 @@ export function matchesSubMoney(u: User, f: MockUserFilter, cur: { plan_id: stri
   return true
 }
 
-export const USER_SORT_KEYS = ['created', 'last_login', 'expire', 'balance', 'invitees'] as const
+/** 流量与累计付款条件是否都满足（对应 Go 里经 subscription、order 端口圈人的几项）：cur 是用户的当前订阅，paid 是累计付款（整数分） */
+export function matchesTrafficPaid(f: MockUserFilter, cur: { traffic_used: number; traffic_limit: number | null } | undefined, paid: number): boolean {
+  if (f.traffic_used_min !== undefined || f.traffic_used_max !== undefined || f.traffic_pct_min !== undefined) {
+    if (!cur) return false // 没有订阅的人不满足任何流量条件
+    if (f.traffic_used_min !== undefined && cur.traffic_used < f.traffic_used_min) return false
+    if (f.traffic_used_max !== undefined && cur.traffic_used > f.traffic_used_max) return false
+    // 不限量不满足比例条件；上限为 0 的算已用满
+    if (f.traffic_pct_min !== undefined && (cur.traffic_limit === null || cur.traffic_used * 100 < cur.traffic_limit * f.traffic_pct_min)) return false
+  }
+  if (f.paid_min !== undefined && paid < f.paid_min) return false
+  if (f.paid_max !== undefined && paid > f.paid_max) return false
+  return true
+}
+
+export const USER_SORT_KEYS = ['created', 'last_login', 'expire', 'balance', 'invitees', 'traffic', 'paid'] as const
 export type UserSortKey = (typeof USER_SORT_KEYS)[number]
 
 /** sort、dir 两个查询参数：不合法回 422，字段键照 Go（sort 在 service 校验，dir 在绑定处） */
 export function parseUserSort(sort: string, dir: string): { ok: true; key: UserSortKey; desc: boolean } | { ok: false; fields: Record<string, string> } {
   if (dir !== '' && dir !== 'asc' && dir !== 'desc') return { ok: false, fields: { dir: '排序方向只能是 asc 或 desc' } }
   if (sort !== '' && !(USER_SORT_KEYS as readonly string[]).includes(sort)) {
-    return { ok: false, fields: { sort: '排序只能按注册时间、最近登录、到期时间、余额或邀请人数' } }
+    return { ok: false, fields: { sort: '排序只能按注册时间、最近登录、到期时间、余额、邀请人数、已用流量或累计付款' } }
   }
   return { ok: true, key: (sort || 'created') as UserSortKey, desc: dir !== 'asc' }
 }

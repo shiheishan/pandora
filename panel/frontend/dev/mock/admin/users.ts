@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { MockContext, MockModule } from '../types.ts'
 import { editRoutes } from './users-edit.ts'
-import { matchesIdentity, matchesSubMoney, parseUserSort, parseUsersFilter, sortUsers, type MockUserFilter } from './users-filter.ts'
+import { matchesIdentity, matchesSubMoney, matchesTrafficPaid, parseUserSort, parseUsersFilter, sortUsers, type MockUserFilter } from './users-filter.ts'
 import { ledgerRoutes, recordAdjust, type LedgerDeps } from './users-ledger.ts'
 import { referralRoutes } from './users-referral.ts'
 import { nodeAccessRoutes } from './users-node-access.ts'
@@ -474,6 +474,12 @@ export const userStore: User[] = users
 const inviteeCount = (id: string) => users.filter((x) => x.referrer === id).length
 const byId = (id: string) => users.find((x) => x.id === id)
 
+/** 累计付款（整数分）：已付、已履约订单的实付合计，口径同详情的 stats.paid_total；没有订单是 0 */
+const paidOf = (u: User) =>
+  (orderSource ? orderSource(u.id) : seedOrders(u).map(listView))
+    .filter((o) => o.status === 'paid' || o.status === 'fulfilled')
+    .reduce((sum, o) => sum + o.paid_amount, 0)
+
 /** 用户筛选条件是否都满足：用户列表与批量运营（预览、导出、群发、封禁）用同一份，照 Go 里 userListQuery 的全部条件 */
 function matchesUserFilter(u: User, f: MockUserFilter): boolean {
   const q = f.q.toLowerCase()
@@ -485,7 +491,8 @@ function matchesUserFilter(u: User, f: MockUserFilter): boolean {
     (!f.group_id || (f.group_id === 'none' ? u.group_id === null : u.group_id === f.group_id)) &&
     (!f.sub_state || hasSubState(u, f.sub_state)) &&
     matchesIdentity(u, f, inviteeCount, byId) &&
-    matchesSubMoney(u, f, current(u))
+    matchesSubMoney(u, f, current(u)) &&
+    matchesTrafficPaid(f, current(u), paidOf(u))
   )
 }
 
@@ -513,6 +520,8 @@ const users_: MockModule = {
         },
         balance: (u: User) => u.balance,
         invitees: (u: User) => inviteeCount(u.id),
+        traffic: (u: User) => current(u)?.traffic_used ?? null,
+        paid: (u: User) => paidOf(u),
       }[order.key]
       const sorted = sortUsers(hits, sortValue, order.desc)
       const listRow = (u: User) => {

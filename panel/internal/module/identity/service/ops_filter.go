@@ -98,6 +98,21 @@ func userFilterDigest(f UserFilter) map[string]any {
 	if f.BalanceMax != nil {
 		d["balance_max"] = f.BalanceMax.StringFixed(2)
 	}
+	if f.TrafficUsedMin != nil {
+		d["traffic_used_min"] = *f.TrafficUsedMin
+	}
+	if f.TrafficUsedMax != nil {
+		d["traffic_used_max"] = *f.TrafficUsedMax
+	}
+	if f.TrafficPctMin != nil {
+		d["traffic_pct_min"] = *f.TrafficPctMin
+	}
+	if f.PaidMin != nil {
+		d["paid_min"] = f.PaidMin.StringFixed(2)
+	}
+	if f.PaidMax != nil {
+		d["paid_max"] = f.PaidMax.StringFixed(2)
+	}
 	return d
 }
 

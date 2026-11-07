@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advBody, advChips, advQuery, filterParam, isYmd, parseAdv, patchAdv, yuanToCents, type AdvState } from './userFilter'
+import { advBody, advChips, advQuery, filterParam, gbToBytes, isYmd, parseAdv, patchAdv, yuanToCents, type AdvState } from './userFilter'
 
 const q = (s: string) => new URLSearchParams(s)
 
@@ -29,7 +29,7 @@ describe('parseAdv / advQuery', () => {
     expect(out.ev).toBe('1')
     expect(out.nt).toBe('x')
     expect(out.ed).toBeUndefined()
-    expect(Object.keys(out)).toHaveLength(18)
+    expect(Object.keys(out)).toHaveLength(23)
   })
 
   it('round-trips through the query string', () => {
@@ -211,5 +211,63 @@ describe('订阅与余额条件', () => {
     expect(labels({ bx: '0' })).toEqual(['余额 ≤ 0 元'])
     expect(labels({ tr: '0', et: '2026-11-07' })).toEqual(['到期 2026-11-07 前', '没领过试用'])
     expect(advChips({ ef: '2026-11-03', et: '2026-11-03' })[0]!.keys).toEqual(['ef', 'et'])
+  })
+
+  describe('流量用量与累计付款', () => {
+    it('reads valid values and drops malformed ones', () => {
+      expect(parseAdv(q('un=1.5&ux=500&up=80&pn=10&px=99.5'))).toEqual({ un: '1.5', ux: '500', up: '80', pn: '10', px: '99.5' })
+      // 流量最多两位小数、不带前导零、不超过 1 PiB（1048576 GB）；比例是 1–1000 的整数
+      expect(parseAdv(q('un=1.234&ux=-1'))).toEqual({})
+      expect(parseAdv(q('un=007&ux=1e3'))).toEqual({})
+      expect(parseAdv(q('un=1048576'))).toEqual({ un: '1048576' })
+      expect(parseAdv(q('un=1048577'))).toEqual({})
+      expect(parseAdv(q('up=0&pn=abc'))).toEqual({})
+      expect(parseAdv(q('up=1000'))).toEqual({ up: '1000' })
+      expect(parseAdv(q('up=1001'))).toEqual({})
+      expect(parseAdv(q('up=80.5'))).toEqual({})
+    })
+
+    it('turns GB into integer bytes (1 GB = 2^30)', () => {
+      expect(gbToBytes('0')).toBe(0)
+      expect(gbToBytes('1')).toBe(1_073_741_824)
+      expect(gbToBytes('1.5')).toBe(1_610_612_736)
+      expect(gbToBytes('0.01')).toBe(10_737_418)
+      expect(gbToBytes('1048576')).toBe(2 ** 50)
+    })
+
+    it('resolves reversed ranges by number, not by string', () => {
+      expect(parseAdv(q('un=10&ux=9.5'))).toEqual({ un: '10' })
+      expect(parseAdv(q('un=9&ux=10'))).toEqual({ un: '9', ux: '10' })
+      expect(parseAdv(q('pn=100&px=99.99'))).toEqual({ pn: '100' })
+      expect(patchAdv({ un: '5', ux: '50' }, { un: '100' })).toEqual({ un: '100', ux: '100' })
+      expect(patchAdv({ pn: '5', px: '50' }, { px: '1' })).toEqual({ pn: '1', px: '1' })
+      // 流量和付款是两对，互不牵连
+      expect(patchAdv({ un: '5', px: '50' }, { un: '100' })).toEqual({ un: '100', px: '50' })
+    })
+
+    it('maps to backend fields: GB to bytes, yuan to cents, percent as number', () => {
+      expect(advBody({ un: '1', ux: '2.5', up: '80', pn: '10.5', px: '200' })).toEqual({
+        traffic_used_min: 1_073_741_824,
+        traffic_used_max: 2_684_354_560,
+        traffic_pct_min: 80,
+        paid_min: 1050,
+        paid_max: 20000,
+      })
+      // 上限 0 是有意义的条件（只要没用过的人 / 没付过钱的人）
+      expect(advBody({ ux: '0' })).toEqual({ traffic_used_max: 0 })
+      expect(advBody({ px: '0' })).toEqual({ paid_max: 0 })
+    })
+
+    it('chips write ranges plainly', () => {
+      const labels = (adv: AdvState) => advChips(adv).map((c) => c.label)
+      expect(labels({ un: '1', ux: '5' })).toEqual(['已用流量 1 ~ 5 GB'])
+      expect(labels({ un: '1' })).toEqual(['已用流量 ≥ 1 GB'])
+      expect(labels({ ux: '0' })).toEqual(['已用流量 ≤ 0 GB'])
+      expect(labels({ up: '80' })).toEqual(['已用比例 ≥ 80%'])
+      expect(labels({ pn: '10', px: '100' })).toEqual(['累计付款 10 ~ 100 元'])
+      expect(labels({ px: '0' })).toEqual(['累计付款 ≤ 0 元'])
+      expect(advChips({ un: '1', ux: '2' })[0]!.keys).toEqual(['un', 'ux'])
+      expect(advChips({ pn: '1', px: '2' })[0]!.keys).toEqual(['pn', 'px'])
+    })
   })
 })

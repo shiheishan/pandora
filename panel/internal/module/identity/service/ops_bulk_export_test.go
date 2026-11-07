@@ -60,6 +60,22 @@ func (f *fakeExportOpsOrders) UserOrderStats(_ context.Context, ids []uuid.UUID)
 	return out, nil
 }
 
+// UserIDsByPaid 照真实现的语义：区间含 0 时给「区间外」名单让调用方排除，否则给「区间内」名单。
+func (f *fakeExportOpsOrders) UserIDsByPaid(_ context.Context, lo, hi *decimal.Decimal) ([]uuid.UUID, bool, error) {
+	if lo == nil && hi == nil {
+		return []uuid.UUID{}, true, nil
+	}
+	zeroIn := (lo == nil || !lo.IsPositive()) && (hi == nil || !hi.IsNegative())
+	out := []uuid.UUID{}
+	for id, st := range f.stats {
+		in := (lo == nil || !st.Paid.LessThan(*lo)) && (hi == nil || !st.Paid.GreaterThan(*hi))
+		if in != zeroIn {
+			out = append(out, id)
+		}
+	}
+	return out, zeroIn, nil
+}
+
 func (f *fakeExportOpsOrders) RecentOrders(_ context.Context, userID uuid.UUID, limit int) ([]AdminOrderRow, error) {
 	f.recentCalls++
 	f.lastLimit = limit

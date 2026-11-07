@@ -69,6 +69,11 @@ func (a opsOrderAdapter) UserOrderStats(ctx context.Context, userIDs []uuid.UUID
 	return out, nil
 }
 
+// UserIDsByPaid 包 order 的实付区间圈人（用户列表的「累计付款」筛选）。
+func (a opsOrderAdapter) UserIDsByPaid(ctx context.Context, lo, hi *decimal.Decimal) ([]uuid.UUID, bool, error) {
+	return a.s.UserIDsByPaid(ctx, lo, hi)
+}
+
 // RecentOrders 包 order 的后台订单列表（按用户筛、取前 limit 单），给 identity 用户详情的最近订单。
 func (a opsOrderAdapter) RecentOrders(ctx context.Context, userID uuid.UUID, limit int) ([]identitysvc.AdminOrderRow, error) {
 	list, err := a.s.AdminOrders(ctx, ordersvc.ListFilter{UserID: &userID, Limit: limit})

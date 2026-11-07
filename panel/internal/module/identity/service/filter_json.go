@@ -39,6 +39,12 @@ type userFilterJSON struct {
 	Trial         *bool    `json:"trial"`       // 是否领过注册试用
 	BalanceMin    *int64   `json:"balance_min"` // 可用余额下限，整数分
 	BalanceMax    *int64   `json:"balance_max"` // 可用余额上限，整数分
+
+	TrafficUsedMin *int64 `json:"traffic_used_min"` // 当前订阅主流量已用下限，字节
+	TrafficUsedMax *int64 `json:"traffic_used_max"` // 当前订阅主流量已用上限，字节
+	TrafficPctMin  *int   `json:"traffic_pct_min"`  // 已用占上限的百分比下限
+	PaidMin        *int64 `json:"paid_min"`         // 累计付款下限，整数分
+	PaidMax        *int64 `json:"paid_max"`         // 累计付款上限，整数分
 }
 
 // ParseUserFilter 解析筛选条件的 JSON；空是不筛。列表与批量运营（预览、导出、群发、封禁）都经它，条件是同一套。格式不对回 422 fields.filter，取值不对按字段名标。
@@ -85,6 +91,15 @@ func (r userFilterJSON) toFilter() (UserFilter, error) {
 		v := money.FromCents(*r.BalanceMax)
 		f.BalanceMax = &v
 	}
+	if r.PaidMin != nil {
+		v := money.FromCents(*r.PaidMin)
+		f.PaidMin = &v
+	}
+	if r.PaidMax != nil {
+		v := money.FromCents(*r.PaidMax)
+		f.PaidMax = &v
+	}
+	f.TrafficUsedMin, f.TrafficUsedMax, f.TrafficPctMin = r.TrafficUsedMin, r.TrafficUsedMax, r.TrafficPctMin
 	if r.PlanID != "" {
 		pid, err := uuid.Parse(r.PlanID)
 		if err != nil {
