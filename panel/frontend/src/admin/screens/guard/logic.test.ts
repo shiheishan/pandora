@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  advancedConfigured,
+  advancedHasError,
   addBody,
   addProblems,
   addResultText,
@@ -159,6 +161,25 @@ describe('设置表单', () => {
     expect(settingsProblems({ ...f, scoreObserve: '70', scoreHoneypot: '60' })).toEqual({ score_honeypot: '观察线不能高于蜜罐线' })
     expect(settingsProblems({ ...f, scoreHoneypot: '95' })).toEqual({ score_block: '蜜罐线不能高于拦截线' })
     expect(settingsProblems({ ...f, scoreObserve: '0', scoreHoneypot: '60', scoreBlock: '0' })).toEqual({})
+  })
+})
+
+describe('防御设置的高级折叠', () => {
+  const base = settingsToForm(saved)
+  const off = { ...base, scoreObserve: '0', scoreHoneypot: '0', scoreBlock: '0', alertHits: '0', alertLeakIPs: '0', siteRequireIpv4: false }
+
+  it('里面全是 0 / 关着时默认折叠，配了任何一项就默认展开', () => {
+    expect(advancedConfigured(off)).toBe(false)
+    expect(advancedConfigured({ ...off, scoreBlock: '90' })).toBe(true)
+    expect(advancedConfigured({ ...off, alertLeakIPs: '8' })).toBe(true)
+    expect(advancedConfigured({ ...off, siteRequireIpv4: true })).toBe(true)
+  })
+
+  it('高级里的字段校验没过要强制展开，别处的错误不算', () => {
+    expect(advancedHasError({ score_block: '要是整数' })).toBe(true)
+    expect(advancedHasError({ alert_hits_per_hour: 'x' })).toBe(true)
+    expect(advancedHasError({ sub_ip_per_minute: 'x' })).toBe(false)
+    expect(advancedHasError({})).toBe(false)
   })
 })
 

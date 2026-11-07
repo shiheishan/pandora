@@ -249,6 +249,19 @@ export function settingsBody(f: SettingsForm) {
 }
 
 /** 表单与已保存的设置是否有差别（保存按钮是否可点） */
+/** 防御设置里折叠的「高级」组的校验字段名（与后端 DTO 同键） */
+const ADVANCED_ERROR_KEYS = ['score_observe', 'score_honeypot', 'score_block', 'alert_hits_per_hour', 'alert_leak_ips']
+
+/** 折叠的高级组里已经配了东西（评分线、告警线非 0，或开了只接受 IPv4）：默认展开，免得生效的设置藏起来 */
+export function advancedConfigured(f: SettingsForm): boolean {
+  return [f.scoreObserve, f.scoreHoneypot, f.scoreBlock, f.alertHits, f.alertLeakIPs].some((v) => Number(v) > 0) || f.siteRequireIpv4
+}
+
+/** 高级组里有字段校验没过：强制展开，免得错误藏在折叠里 */
+export function advancedHasError(errors: Record<string, string>): boolean {
+  return ADVANCED_ERROR_KEYS.some((k) => errors[k] !== undefined)
+}
+
 export function settingsDirty(f: SettingsForm, saved: GuardSettings): boolean {
   const base = settingsToForm(saved)
   return (Object.keys(base) as Array<keyof SettingsForm>).some((k) => f[k] !== base[k])
