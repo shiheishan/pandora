@@ -59,11 +59,11 @@
 
 .grid {
   display: grid;
-  /* 勾选 | 节点 | 服务器 | 权限组 | 在线 | 负载 | 24h 流量 | 诊断 | 启用 | 状态 | 菜单 */
-  grid-template-columns: 28px minmax(200px, 1.6fr) minmax(84px, 0.8fr) minmax(100px, 0.9fr) 56px 76px 84px minmax(120px, 1fr) 44px 76px 32px;
+  /* 勾选 | 节点 | 服务器 | 权限组 | 在线 | 24h 流量 | 诊断 | 启用 | 状态 | 菜单（没有负载列，CPU 过高由「诊断」说） */
+  grid-template-columns: 28px minmax(200px, 1.6fr) minmax(84px, 0.8fr) minmax(100px, 0.9fr) 84px 84px minmax(120px, 1fr) 44px 76px 32px;
   gap: 8px;
   align-items: center;
-  min-width: 1020px;
+  min-width: 960px;
   padding: 0 var(--space-16);
 }
 
@@ -200,41 +200,20 @@
   white-space: normal;
 }
 
-.load {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 96px;
-}
-
-.loadBar {
-  flex: 1;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 2px;
-  background: var(--surface-3);
-}
-
-.loadFill {
-  display: block;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--text-2);
-}
-
-.warm {
-  background: var(--warn);
-}
-
-.hot {
-  background: var(--danger);
-}
-
-.loadPct {
-  font-family: var(--font-mono);
+/* 在线人数：数字用正文大小的主色（是这一页最要紧的读数），没人在线或没数据时退成灰色 */
+.onlineCell {
   font-variant-numeric: tabular-nums;
-  font-size: 12.5px;
-  color: var(--text-2);
+}
+
+.onlineValue {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.onlineIdle {
+  font-size: 15px;
+  color: var(--text-3);
 }
 
 .trafficLine {

@@ -31,7 +31,8 @@ export function nodeState(n: Pick<NodeRow, 'serving_status' | 'stale'>): NodeSta
 
 /**
  * 「在线」一格的显示。online_users 是节点在设备识别窗口内（缺省 5 分钟）见过的用户数，节点离线后会在窗口过后降到 0：
- * 在线节点照常显示人数（0 显示「—」）；离线节点人数还大于 0 时 value「—」、note「离线前 N 人在线」，降到 0 后不再提示
+ * 在役且心跳正常的节点照常显示人数，0 就写「0」（真的没人在线，不是没数据）；离线节点人数还大于 0 时 value「—」、
+ * note「离线前 N 人在线」，降到 0 后不再提示；草稿、停用、退役的节点不服务用户，没人时写「—」
  */
 export function onlineUsersView(n: Pick<NodeRow, 'serving_status' | 'stale' | 'online_users'>): { value: string; note: string | null } {
   const state = nodeState(n)
@@ -42,10 +43,14 @@ export function onlineUsersView(n: Pick<NodeRow, 'serving_status' | 'stale' | 'o
     }
     return { value: '—', note: null }
   }
-  return {
-    value: count > 0 ? formatCount(count) : '—',
-    note: null,
-  }
+  if (count > 0) return { value: formatCount(count), note: null }
+  return { value: state.filter === 'online' ? '0' : '—', note: null }
+}
+
+/** 在线人数下面的小字：在线节点上这些人用了几台设备（在线 IP 数）；没有人在线、或不在线的节点不写 */
+export function onlineDevicesLabel(n: Pick<NodeRow, 'serving_status' | 'stale' | 'online_users' | 'online_ips'>): string | null {
+  if (nodeState(n).filter !== 'online' || !(n.online_users > 0) || !(n.online_ips > 0)) return null
+  return `${formatCount(n.online_ips)} 台设备`
 }
 
 /**
