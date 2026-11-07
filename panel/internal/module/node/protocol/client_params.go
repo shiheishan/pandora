@@ -69,15 +69,6 @@ var clientParams = map[string][]clientParam{
 	},
 }
 
-// ClientParamKeys 返回某协议开放的客户端参数键（供测试与渲染对账）。
-func ClientParamKeys(nodeType string) []string {
-	out := make([]string, 0, len(clientParams[nodeType]))
-	for _, p := range clientParams[nodeType] {
-		out = append(out, p.Key)
-	}
-	return out
-}
-
 // StripClientParams 删掉配置文档里的客户端参数：它们只给订阅用，不该下发到节点。
 func StripClientParams(doc map[string]any) {
 	for k := range doc {

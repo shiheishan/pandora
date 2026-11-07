@@ -41,12 +41,6 @@ func (b *bitmap) markBucket(day string, first, last time.Time) {
 	}
 }
 
-func (b *bitmap) or(o *bitmap) {
-	for i := range b {
-		b[i] |= o[i]
-	}
-}
-
 // hex 是传给库的写法：360 个十六进制字符，库里 ('x' || 值)::bit(1440) 还原。
 func (b *bitmap) hex() string { return hex.EncodeToString(b[:]) }
 

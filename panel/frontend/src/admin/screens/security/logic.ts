@@ -183,7 +183,6 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['payment_provider.reorder', '支付渠道排序'],
   ['payment_provider.toggle', '支付渠道启停'],
   ['payment_provider.update', '改支付渠道'],
-  ['plan.archive', '归档套餐'],
   ['plan.create', '新建套餐'],
   ['plan.pools_update', '改套餐线路'],
   ['plan.prices_update', '改套餐价格'],
