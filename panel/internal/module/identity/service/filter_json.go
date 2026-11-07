@@ -1,4 +1,4 @@
-package handler
+package service
 
 import (
 	"bytes"
@@ -6,15 +6,17 @@ import (
 	"io"
 	"time"
 
-	"github.com/aegispanel/aegis/internal/module/identity/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/money"
 	"github.com/google/uuid"
 )
 
-// usersFilterRequest 是 GET /v1/users 的 filter 参数（JSON）：键都可省，省了就是不筛。
+// filterJSONMax 是筛选条件 JSON 的字节上限
+const filterJSONMax = 4096
+
+// userFilterJSON 是用户筛选条件的 JSON 形状（列表的 filter 参数、批量运营的 filter 字段共用）：键都可省，省了就是不筛。
 // 时间用 RFC 3339，区间是 [from, to)。
-type usersFilterRequest struct {
+type userFilterJSON struct {
 	Q             string   `json:"q"`
 	Status        []string `json:"status"`
 	GroupID       string   `json:"group_id"` // 用户组 uuid，或 none = 未分组
@@ -39,26 +41,29 @@ type usersFilterRequest struct {
 	BalanceMax    *int64   `json:"balance_max"` // 可用余额上限，整数分
 }
 
-// parseUsersFilter 解析 filter 参数；空串是不筛。格式不对回 422 fields.filter，取值不对按字段名标。
-func parseUsersFilter(raw string) (service.UserFilter, error) {
-	var r usersFilterRequest
-	if raw != "" {
-		dec := json.NewDecoder(bytes.NewReader([]byte(raw)))
+// ParseUserFilter 解析筛选条件的 JSON；空是不筛。列表与批量运营（预览、导出、群发、封禁）都经它，条件是同一套。格式不对回 422 fields.filter，取值不对按字段名标。
+func ParseUserFilter(raw []byte) (UserFilter, error) {
+	var r userFilterJSON
+	if len(raw) > filterJSONMax {
+		return UserFilter{}, errs.Invalid(map[string]string{"filter": "筛选条件太长"})
+	}
+	if len(bytes.TrimSpace(raw)) > 0 {
+		dec := json.NewDecoder(bytes.NewReader(raw))
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&r); err != nil {
-			return service.UserFilter{}, errs.Invalid(map[string]string{"filter": "筛选条件格式不正确"})
+			return UserFilter{}, errs.Invalid(map[string]string{"filter": "筛选条件格式不正确"})
 		}
 		// 只收一个 JSON 值，后面不许再跟东西
 		if _, err := dec.Token(); err != io.EOF {
-			return service.UserFilter{}, errs.Invalid(map[string]string{"filter": "筛选条件格式不正确"})
+			return UserFilter{}, errs.Invalid(map[string]string{"filter": "筛选条件格式不正确"})
 		}
 	}
 	return r.toFilter()
 }
 
-func (r usersFilterRequest) toFilter() (service.UserFilter, error) {
+func (r userFilterJSON) toFilter() (UserFilter, error) {
 	fields := map[string]string{}
-	f := service.UserFilter{
+	f := UserFilter{
 		Query:         r.Q,
 		Statuses:      r.Status,
 		SubState:      r.SubState,
@@ -123,7 +128,7 @@ func (r usersFilterRequest) toFilter() (service.UserFilter, error) {
 		*t.dst = &v
 	}
 	if len(fields) > 0 {
-		return service.UserFilter{}, errs.Invalid(fields)
+		return UserFilter{}, errs.Invalid(fields)
 	}
 	return f, nil
 }

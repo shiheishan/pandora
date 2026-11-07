@@ -82,7 +82,7 @@ func TestExportUsersWithOrders(t *testing.T) {
 	u2 := e.mkUser(t, ctx, uniqEmail(t, tag+"-o2"), "Passw0rdLong1")
 
 	// 1. 端口未装配时回 Unavailable 错误
-	_, err := e.svc.ExportUsers(actx, BulkFilter{Query: tag}, 10)
+	_, err := e.svc.ExportUsers(actx, UserFilter{Query: tag}, 10)
 	if codeOf(err) != errs.Unavailable {
 		t.Fatalf("未注入订单端口期望 Unavailable，got %v (code %v)", err, codeOf(err))
 	}
@@ -99,7 +99,7 @@ func TestExportUsersWithOrders(t *testing.T) {
 	}
 	e.svc.UseOpsOrders(fo)
 
-	rows, err := e.svc.ExportUsers(actx, BulkFilter{Query: tag}, 10)
+	rows, err := e.svc.ExportUsers(actx, UserFilter{Query: tag}, 10)
 	if err != nil {
 		t.Fatalf("ExportUsers 失败: %v", err)
 	}

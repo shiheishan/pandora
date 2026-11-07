@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { banSkippedText, hasAnyFilter } from './BulkBanForm'
+import { filterParam } from './userFilter'
 import { jobFilename, jobFinished, jobPercent, jobResultView } from './jobs'
 import { bulkPreviewSchema, devicesSchema, generationJobSchema, resetDoneSchema, trafficGrantedSchema, userGroupsSchema, type OnlineDevice } from './api'
 import {
@@ -8,7 +9,8 @@ import {
   devicePolicyBody,
   exclusivePoolsLabel,
   exactEmail,
-  exportQuery,
+  expiryOf,
+  expiryPreset,
   generateProblems,
   grantReasonProblem,
   GROUP_DISABLE_NOTICE,
@@ -24,6 +26,7 @@ import {
   subName,
   subLabel,
   type GenerateForm,
+  ymd,
 } from './model'
 
 describe('用户组', () => {
@@ -73,24 +76,45 @@ describe('设备策略（R103）', () => {
 })
 
 describe('批量筛选', () => {
-  const empty = { plan: '', status: '', expiry: '', group: '' } as const
-  it('空条件不带任何键；已过期走 sub_state，停用 / 封禁各是单值 status', () => {
+  const empty = { q: '', status: '', group: '', adv: {} } as const
+  it('空条件不带任何键；已过期走 sub_state，停用 / 封禁各是单值 status（数组）', () => {
     expect(bulkFilter(empty)).toEqual({})
     expect(bulkFilter({ ...empty, status: 'expired' })).toEqual({ sub_state: 'expired' })
-    expect(bulkFilter({ ...empty, status: 'banned' })).toEqual({ status: 'banned' })
-    expect(bulkFilter({ plan: 'p1', status: 'active', expiry: '7', group: 'g1' })).toEqual({ plan_id: 'p1', status: 'active', expires_within_days: 7, group_id: 'g1' })
+    expect(bulkFilter({ ...empty, status: 'banned' })).toEqual({ status: ['banned'] })
   })
 
-  it('导出用同名 query 参数，数字转字符串', () => {
-    expect(exportQuery({ status: 'active', expires_within_days: 30 })).toEqual({ status: 'active', expires_within_days: '30' })
+  it('搜索词去空白、更多筛选的条件与用户列表同一份写法（日期按次日零点、金额换成分）', () => {
+    expect(bulkFilter({ ...empty, q: '  a@b  ' })).toEqual({ q: 'a@b' })
+    const f = bulkFilter({ q: '', status: 'active', group: 'none', adv: { pl: 'p1', hr: '1', bn: '10.5', tr: '0' } })
+    expect(f).toMatchObject({ status: ['active'], group_id: 'none', plan_id: 'p1', has_referrer: true, balance_min: 1050, trial: false })
+    expect(Object.keys(f).sort()).toEqual(['balance_min', 'group_id', 'has_referrer', 'plan_id', 'status', 'trial'])
+  })
+
+  it('「N 天内到期」预设落成到期起止（含当天），能认回来，改了日期就不再算预设', () => {
+    const today = new Date(2026, 10, 7, 15, 30)
+    expect(ymd(today)).toBe('2026-11-07')
+    expect(expiryPreset('7', today)).toEqual({ ef: '2026-11-07', et: '2026-11-13' })
+    expect(expiryPreset('30', today)).toEqual({ ef: '2026-11-07', et: '2026-12-06' })
+    expect(expiryPreset('', today)).toEqual({ ef: undefined, et: undefined })
+    expect(expiryOf({ ef: '2026-11-07', et: '2026-11-13' }, today)).toBe('7')
+    expect(expiryOf({ ef: '2026-11-07', et: '2026-12-06' }, today)).toBe('30')
+    expect(expiryOf({ ef: '2026-11-07', et: '2026-11-14' }, today)).toBe('')
+    expect(expiryOf({}, today)).toBe('')
+    // 跨年
+    expect(expiryPreset('7', new Date(2026, 11, 28)).et).toBe('2027-01-03')
+  })
+
+  it('导出的 filter 参数没有条件时不带', () => {
+    expect(filterParam({})).toBeUndefined()
+    expect(filterParam({ status: ['active'] })).toBe('{"status":["active"]}')
   })
 
   it('hasAnyFilter 检查筛选条件是否为空', () => {
     expect(hasAnyFilter({})).toBe(false)
-    expect(hasAnyFilter({ status: 'active' })).toBe(true)
+    expect(hasAnyFilter({ status: ['active'] })).toBe(true)
     expect(hasAnyFilter({ group_id: 'g1' })).toBe(true)
     expect(hasAnyFilter({ plan_id: 'p1' })).toBe(true)
-    expect(hasAnyFilter({ expires_within_days: 7 })).toBe(true)
+    expect(hasAnyFilter({ trial: false })).toBe(true)
     expect(hasAnyFilter({ sub_state: 'expired' })).toBe(true)
   })
 

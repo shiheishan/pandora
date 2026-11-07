@@ -114,13 +114,15 @@ describe('mock api · admin users ops', () => {
   })
 
   it('previews, exports and generates against the same user list', async () => {
-    const preview = (await (await send('POST', '/v1/users/bulk/preview', { status: 'active', expires_within_days: 30 })).json()) as { total: number; sample_rows: unknown[] }
+    const within30 = JSON.stringify({ status: ['active'], expire_from: new Date().toISOString(), expire_to: new Date(Date.now() + 30 * 86_400_000).toISOString() })
+    const preview = (await (await send('POST', '/v1/users/bulk/preview', { filter: JSON.parse(within30) })).json()) as { total: number; sample_rows: unknown[] }
     expect(preview.total).toBeGreaterThan(0)
     expect(preview.sample_rows.length).toBe(Math.min(10, preview.total))
-    expect((await send('POST', '/v1/users/bulk/preview', { status: 'active', has_active: true })).status).toBe(400)
-    expect((await send('POST', '/v1/users/bulk/preview', { status: 'disabled' })).status).toBe(422)
+    // 筛选条件只能放在 filter 里：旧的顶层字段不再收
+    expect((await send('POST', '/v1/users/bulk/preview', { status: 'active' })).status).toBe(400)
+    expect((await send('POST', '/v1/users/bulk/preview', { filter: { status: ['disabled'] } })).status).toBe(422)
 
-    const csv = await get('/v1/users/bulk/export?status=active&expires_within_days=30')
+    const csv = await get(`/v1/users/bulk/export?filter=${encodeURIComponent(within30)}`)
     expect(csv.headers.get('Content-Disposition')).toContain('users.csv')
     const bytes = new Uint8Array(await csv.arrayBuffer())
     // 带 BOM（Excel 打开中文不乱码）；TextDecoder 默认会吃掉 BOM，所以先看字节

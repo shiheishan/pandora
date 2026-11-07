@@ -80,23 +80,6 @@ func (r *Repo) OpsUsersWithAny(ctx context.Context) ([]uuid.UUID, error) {
 	return out, nil
 }
 
-// OpsUsersWithLive 返回名下有生效订阅的用户 id（升序）。
-func (r *Repo) OpsUsersWithLive(ctx context.Context, now time.Time) ([]uuid.UUID, error) {
-	var out []uuid.UUID
-	err := r.d.Conn(ctx).Raw(`
-		SELECT DISTINCT s.user_id
-		  FROM subscriptions s
-		 WHERE `+liveCond+`
-		 ORDER BY s.user_id`, now).Scan(&out).Error
-	if err != nil {
-		return nil, mapErr(err)
-	}
-	if out == nil {
-		return []uuid.UUID{}, nil
-	}
-	return out, nil
-}
-
 // OpsMatchUsers 按当前订阅行与可选条件筛用户 id（升序）。
 func (r *Repo) OpsMatchUsers(ctx context.Context, m OpsMatch) ([]uuid.UUID, error) {
 	q := `

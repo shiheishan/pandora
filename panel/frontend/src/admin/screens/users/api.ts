@@ -90,15 +90,8 @@ export const periodEndSetSchema = z.object({ subscription_id: z.string(), user_i
 // POST v1/users/bulk/ban：skipped 的键是 self / admin / already_banned / deleted，只列出现过的
 
 // ---------------------------------------------------------------------------
-// 批量运营：预览 / 生成 / 群发（筛选字段直接放在请求体顶层；后端 DisallowUnknownFields，空值不传）
+// 批量运营：预览 / 生成 / 群发（筛选条件就是用户列表的 filter，放在请求体的 filter 字段里；后端 DisallowUnknownFields，空值不传）
 // ---------------------------------------------------------------------------
-export interface BulkFilter {
-  status?: 'active' | 'suspended' | 'banned'
-  group_id?: string
-  plan_id?: string
-  expires_within_days?: number
-  sub_state?: 'active' | 'expired' | 'none'
-}
 export const bulkPreviewSchema = z.object({
   total: count,
   samples: z.array(z.string()),
@@ -279,11 +272,11 @@ export function usePlanOptions() {
 }
 
 /** 预览是只读的 POST：按筛选条件做查询键，条件变了自动重拉 */
-export function useBulkPreview(filter: BulkFilter) {
+export function useBulkPreview(filter: UserFilterBody) {
   const api = useApi()
   return useQuery({
     queryKey: [...UK, 'bulk', filter],
-    queryFn: ({ signal }) => api.post('v1/users/bulk/preview', bulkPreviewSchema, { signal, body: filter }),
+    queryFn: ({ signal }) => api.post('v1/users/bulk/preview', bulkPreviewSchema, { signal, body: { filter } }),
     placeholderData: keepPreviousData,
   })
 }

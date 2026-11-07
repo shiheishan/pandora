@@ -1,6 +1,6 @@
 import { formatBytes, formatMoney } from '../../../core/format'
-import type { BulkFilter, OnlineDevice, OrderRow, OrderStatus, ProfileIpActivity, ProfileRisk, Quota, SubscriptionRow, SubStatus, UserGroup, UserRow, UserStatus, UsersParams } from './api'
-import { advBody, type AdvState, type UserFilterBody } from './userFilter'
+import type { OnlineDevice, OrderRow, OrderStatus, ProfileIpActivity, ProfileRisk, Quota, SubscriptionRow, SubStatus, UserGroup, UserRow, UserStatus, UsersParams } from './api'
+import { advBody, type AdvKey, type AdvState, type UserFilterBody } from './userFilter'
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'info' | 'neutral'
 
@@ -369,10 +369,10 @@ export const GROUP_DISABLE_NOTICE = '已有成员不受影响，照样看到这�
 export const GROUP_DELETE_NOTICE = '删除后无法恢复。这个组已经没有成员，也没有套餐或优惠券引用它。'
 
 // ===========================================================================
-// 批量运营：设计稿的四个下拉 → BulkFilter（契约映射）
-// 「已禁用」在 bulk 里只能单值：停用与封禁分成两项；「已过期」是订阅态
+// 批量运营：筛选与用户列表是同一套（filter JSON，条件在面板里），这里管工具栏的几项
+// 「已禁用」在批量运营里只能单值：停用与封禁分成两项；「已过期」是订阅态；批量运营不圈已注销，没有「已注销」
 // ===========================================================================
-// 「不限」是 Select 的 emptyOption（空串），不在表里
+// 「全部」是 Select 的 emptyOption（空串），不在表里
 export const BULK_STATUS = [
   ['active', '正常'],
   ['suspended', '已停用'],
@@ -387,26 +387,44 @@ export type BulkStatus = (typeof BULK_STATUS)[number][0] | ''
 export type BulkExpiry = (typeof BULK_EXPIRY)[number][0] | ''
 
 export interface BulkForm {
-  plan: string
+  q: string
   status: BulkStatus
-  expiry: BulkExpiry
   group: string
+  /** 更多筛选面板里的条件，与用户列表同一份 */
+  adv: AdvState
 }
 
-/** 只放有值的键：后端 DisallowUnknownFields 不怕多键，但空串的 status / group_id 会被当成条件校验 */
-export function bulkFilter(f: BulkForm): BulkFilter {
-  const out: BulkFilter = {}
-  if (f.plan) out.plan_id = f.plan
-  if (f.status === 'expired') out.sub_state = 'expired'
-  else if (f.status) out.status = f.status
-  if (f.expiry) out.expires_within_days = Number(f.expiry)
-  if (f.group) out.group_id = f.group
-  return out
+/** 合成发给后端的 filter：只放有值的键（空串的 group_id 会被当成条件校验）；「订阅已过期」是 sub_state，不是账号状态 */
+export function bulkFilter(f: BulkForm): UserFilterBody {
+  const body: UserFilterBody = {}
+  const text = f.q.trim()
+  if (text) body.q = text
+  if (f.group) body.group_id = f.group
+  if (f.status === 'expired') body.sub_state = 'expired'
+  else if (f.status) body.status = [f.status]
+  return { ...body, ...advBody(f.adv) }
 }
 
-/** 导出是 GET：同名 query 参数，数字转成字符串 */
-export function exportQuery(filter: BulkFilter): Record<string, string> {
-  return Object.fromEntries(Object.entries(filter).map(([k, v]) => [k, String(v)]))
+/** 本地时区的 YYYY-MM-DD */
+export function ymd(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+/** 「N 天内到期」预设 → 高级筛选的到期起止（含当天）：从今天起算 N 天，今天算第一天；选「不限」清掉两端 */
+export function expiryPreset(preset: BulkExpiry, today: Date): Partial<Record<AdvKey, string | undefined>> {
+  if (!preset) return { ef: undefined, et: undefined }
+  const last = new Date(today.getFullYear(), today.getMonth(), today.getDate() + Number(preset) - 1)
+  return { ef: ymd(today), et: ymd(last) }
+}
+
+/** 当前到期起止恰好是某个预设时返回它，否则是空（不限或自定义，自定义的在条目里看得到） */
+export function expiryOf(adv: AdvState, today: Date): BulkExpiry {
+  const hit = BULK_EXPIRY.find(([key]) => {
+    const p = expiryPreset(key, today)
+    return adv.ef === p.ef && adv.et === p.et
+  })
+  return hit ? hit[0] : ''
 }
 
 /** 导出默认上限 10000（契约）；群发一次最多 20000 人（后端 422） */

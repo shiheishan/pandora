@@ -387,7 +387,7 @@ func TestPGBulkBan(t *testing.T) {
 	}
 	e.staff.staff[uStaff.ID] = true
 
-	q := BulkFilter{Query: tag}
+	q := UserFilter{Query: tag}
 	prev, err := e.svc.PreviewBulk(actx, q)
 	if err != nil {
 		t.Fatal(err)
@@ -419,7 +419,7 @@ func TestPGBulkBan(t *testing.T) {
 	if _, err = e.svc.BulkBan(actx, q, expected+1, "count mismatch"); codeOf(err) != errs.Conflict {
 		t.Fatalf("expected total: %v", err)
 	}
-	if _, err = e.svc.BulkBan(actx, BulkFilter{}, 0, "empty filter"); codeOf(err) != errs.ValidationFailed || fieldsOf(err)["filter"] == "" {
+	if _, err = e.svc.BulkBan(actx, UserFilter{}, 0, "empty filter"); codeOf(err) != errs.ValidationFailed || fieldsOf(err)["filter"] == "" {
 		t.Fatalf("empty filter: %v", err)
 	}
 	if _, err = e.svc.BulkBan(actx, q, expected, "短"); codeOf(err) != errs.ValidationFailed || fieldsOf(err)["reason"] == "" {
