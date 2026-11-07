@@ -109,7 +109,9 @@ type nodeImportReport struct {
 	Failures                           []string // 单个节点失败的原因（不含地址）
 	Skips                              map[string]int
 	// SkipNames 是不迁的原因对应的节点名（隐藏的、蜜罐的不列，数量太多且没有信息量）
-	SkipNames  map[string][]string
+	SkipNames map[string][]string
+	// DraftLines 是要建的草稿明细（名称、协议、排序、国家、Xboard 组、入口、同名服务器），演练时给人过目
+	DraftLines []string
 	NoServer   int // 草稿里没有同名服务器的
 	ExtraPools int
 }
@@ -245,6 +247,7 @@ func applyNodeActions(ctx context.Context, svc *services, actions []xbNodeAction
 			}
 			if id != uuid.Nil {
 				rep.Drafts++
+				rep.DraftLines = append(rep.DraftLines, draftLine(a))
 			}
 		}
 	}
@@ -356,7 +359,22 @@ func printNodeImportReport(w io.Writer, r nodeImportReport, applied bool) {
 			fmt.Fprintf(w, "    %s\n", n)
 		}
 	}
+	if len(r.DraftLines) > 0 {
+		fmt.Fprintf(w, "草稿明细 %d 个：\n", len(r.DraftLines))
+		for _, l := range r.DraftLines {
+			fmt.Fprintf(w, "  %s\n", l)
+		}
+	}
 	if len(r.Failures) > 0 {
 		fmt.Fprintf(w, "单个节点失败 %d 个：\n  %s\n", len(r.Failures), strings.Join(r.Failures, "\n  "))
 	}
+}
+
+// draftLine 是一个草稿的一行明细（不含密钥）。
+func draftLine(a xbNodeAction) string {
+	server := "无同名服务器"
+	if a.ServerName != "" {
+		server = "服务器:" + a.ServerName
+	}
+	return fmt.Sprintf("[%d] %s | %s | %s | Xboard组%v | 入口 %s:%d | %s", a.XB.Sort, a.Name, a.XB.Type, a.Country, a.XB.GroupIDs, a.RelayHost, a.RelayPort, server)
 }
