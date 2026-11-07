@@ -9,7 +9,7 @@ paths:
 # 进程装配、配置与后台任务
 
 ## 一个二进制
-- `panel/cmd/pandora` 只调 `app`；子命令在 `panel/internal/app/root.go` 注册：`serve`、`worker`、`migrate`（up / down / status）、`admin`（create、reset-password、grant、revoke、list、has-admin、disable-captcha）、`backup`。
+- `panel/cmd/pandora` 只调 `app`；子命令在 `panel/internal/app/root.go` 注册：`serve`、`worker`、`migrate`（up / down / status）、`admin`（create、reset-password、grant、revoke、list、has-admin、disable-captcha、guard-reset）、`backup`。
 - `serve`：public（缺省 127.0.0.1:9000）、admin（127.0.0.1:9001）两个 HTTP 监听加节点 gRPC（`grpc.node.addr` 缺省 `:9443`，面板自己终结 mTLS，不经 nginx）。SSE hub、节点会话、心跳都在进程内，按单实例设计。
 - `worker`：asynq Server 与 Scheduler，Scheduler 只在 worker 里跑一份；重活放 worker，serve 只管请求。
 - 停机：先让 SSE 长连接结束再 Shutdown HTTP（否则一直等到超时），gRPC 停之前先关节点会话。新加的常驻循环要挂在同一个停机流程里。
@@ -17,6 +17,7 @@ paths:
 ## admin 子命令
 - 「第一个管理员从哪来」只走 `pandora admin create`，只在服务器本机跑，不做成 HTTP 接口。
 - 口令只从标准输入读（`--password-stdin`），不加 `--password` 参数：进程参数会进 ps 与 shell 历史。安装器靠 `has-admin` 的退出码判断要不要问（见 `.claude/rules/deploy-scripts.md`）。
+- `pandora admin guard-reset`：防御中心自锁时在服务器本机把处置方式改回「只记录」（其余设置不动，已是只记录就什么都不做），写审计 `guard.settings.save`（原因「服务器本机执行 pandora admin guard-reset」）。后台把自己拦在外面（站点范围拦截规则覆盖了管理员出口 IP，后台登录也挂在站点防御后面）时的逃生口，只走本机命令，不做成 HTTP 接口。
 
 ## 配置
 - viper：`/etc/pandora/config.yaml` 加 `PANDORA_` 前缀环境变量覆盖。秘密（`panel/internal/pkg/config/load.go` 的 `secretKeys`：JWT 密钥、主密钥等）只能来自环境变量或 `*_FILE`，写在配置文件里启动失败。

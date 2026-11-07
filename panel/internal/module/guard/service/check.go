@@ -112,33 +112,38 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 		}
 	}
 	reason, detail, kind := "", "", kindBlock
-	allowed := false
+	// 令牌放行与 IP 放行不可伪造，整体放行；UA 是调用方自己填的，放行 UA 只豁免 UA 相关的判定（UA 黑名单、评分里的 UA 分），
+	// 其余（令牌与 IP 黑名单、来源网络、猜链接、按来源限流、评分里的来源分）照判。
+	allowed := sr.ipAllow.has(addr)
 	if hash != "" {
-		_, allowed = sr.tokAllow[hash]
+		_, tokOK := sr.tokAllow[hash]
+		allowed = allowed || tokOK
 	}
-	allowed = allowed || sr.ipAllow.has(addr) || containsAny(ua, sr.uaAllow)
+	uaTrusted := containsAny(ua, sr.uaAllow)
+	// 限流与猜链接按「一个来源网络」计：IPv6 取 /64，同一 /64 里换地址换不到新额度
+	src := sourceNet(ip)
 	if !allowed {
 		switch {
 		case hash != "" && has(sr.tokDeny, hash):
 			reason = ReasonTokenDeny
 		case sr.ipDeny.has(addr):
 			reason = ReasonIPDeny
-		case containsAny(ua, sr.uaDeny):
+		case !uaTrusted && containsAny(ua, sr.uaDeny):
 			reason = ReasonUADeny
 		}
 		if reason == "" && s.class != nil && addr.IsValid() && (pol.blockDC || pol.blockScanner) {
 			reason, detail = s.classReason(ctx, pol, addr)
 		}
-		if reason == "" && scope == ScopeSubscription && snap.enumLimit > 0 && ip != "" && s.enum.count(ip, s.clock()) >= snap.enumLimit {
+		if reason == "" && scope == ScopeSubscription && snap.enumLimit > 0 && ip != "" && s.enum.count(src, s.clock()) >= snap.enumLimit {
 			reason = ReasonTokenEnum
 		}
 		if reason == "" && pol.ipPerMin > 0 && s.lim != nil && ip != "" {
-			if err := s.lim.Allow(ctx, ratelimit.PerMinute("guard_"+scope+"_ip", pol.ipPerMin), ip); err != nil {
+			if err := s.lim.Allow(ctx, ratelimit.PerMinute("guard_"+scope+"_ip", pol.ipPerMin), src); err != nil {
 				reason = ReasonRateIP
 			}
 		}
 		if reason == "" && scope == ScopeSubscription && scoring {
-			reason, detail, kind = s.scoreReason(ctx, snap, userAgent, addr, distinct)
+			reason, detail, kind = s.scoreReason(ctx, snap, userAgent, uaTrusted, addr, distinct)
 		}
 	}
 	if reason == "" {
@@ -202,8 +207,8 @@ func (s *Service) classReason(ctx context.Context, pol scopePolicy, addr netip.A
 }
 
 // scoreReason 算风险分并按分数线挑处置；detail 写「分数 + 命中的线索」。
-func (s *Service) scoreReason(ctx context.Context, snap *snapshot, rawUA string, addr netip.Addr, distinct int) (reason, detail, kind string) {
-	in := scoreInput{ua: rawUA}
+func (s *Service) scoreReason(ctx context.Context, snap *snapshot, rawUA string, uaTrusted bool, addr netip.Addr, distinct int) (reason, detail, kind string) {
+	in := scoreInput{ua: rawUA, uaTrusted: uaTrusted}
 	if s.class != nil && addr.IsValid() {
 		in.class = s.class.ClassifySource(ctx, addr)
 	}

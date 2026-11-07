@@ -73,3 +73,9 @@ paths:
 - 账号画像多 `logins`（登录与注册来源列表，没有 IP）。
 - 防御总览合计与趋势必须带齐每种处置结果（含 `challenged`），否则前端 zod 约定不符、整页「读取失败」（11-03 加 challenged 时漏了总览，`handler/overview_shape_test.go` 守着）；事件落库按（范围、结果、原因、来源 IP、令牌）一分钟内去重（`service/event_dedup.go`），重复的只进计数，事件列表不被重试与扫描淹没。
 - 收银台付款方式两步选（11-05，用户指出「先选渠道再出详情」）：`GET /v1/payment-methods` 每项多 `provider_name`（渠道显示名）；前端 `PayMethodPicker` 按渠道分组（`catalog.ts` 的 `methodGroups`）：先选渠道（momo、奈何桥、USDT…各一张卡），渠道下有多个支付类型（支付宝/微信，USDT 的各条链）才出第二步类型胶囊；只有一个类型的渠道不出。选中的仍是具体方式，后面付款流程不变。
+
+## 防御中心：加固批（2026-11-07，防御审核 H1–H4）
+- UA 放行只豁免 UA 相关的判定（UA 黑名单、评分里的 UA 分）：UA 是调用方自己填的，可伪造。只有 IP 放行与令牌放行（不可伪造）整体放行；UA 放行的请求照走 IP、令牌黑名单、来源网络、猜链接、按来源限流和评分里的来源分（`check.go` 的 `uaTrusted`，`simulate.go` 同口径）。
+- 按来源限流与猜链接计数都按 `sourceNet` 计键：IPv4 原样，IPv6 取 /64，同一 /64 里换地址换不到新额度。认证接口的 `ratelimit.ByIPPrefix` 是 /24 与 /48，口径不同，不要混用。
+- 名单写入防自锁（`service/rules.go`）：IP 规则的网段 IPv4 不能比 /16 宽、IPv6 不能比 /32 宽（放行、拦截都一样）；拦截规则不能包含发起请求的来源地址（`reqmeta.From(ctx).IP`）；整批任一条不合规就整批 422 `fields.values`，不落库。后台登录挂在站点防御后面，站点范围拦了自己会连后台一起锁，逃生口是本机 `pandora admin guard-reset`（见 `panel-app.md`）。
+- 写操作必填原因（`reason`，去空白后 1–200 个字，422 `fields.reason`）：`PUT guard/settings`、`POST guard/rules`、`DELETE guard/rules/:id`（删除带请求体 `{reason}`）。审计记具体值：加名单记 `values`（最多 100 个，超出写 `values_total`；令牌只记哈希前 12 位）和原因，删名单记被删的值和原因，设置保存记原因。`guard/simulate` 的请求体沿用设置的形状，带的 `reason` 忽略。

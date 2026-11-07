@@ -93,13 +93,14 @@ describe('名单表单', () => {
 
   it('校验：至少一条、最多 1000 条、备注最多 200 字', () => {
     const f = emptyAddForm()
-    expect(addProblems(f)).toEqual({ values: '至少填一条' })
-    expect(addProblems({ ...f, values: Array.from({ length: 1001 }, (_, i) => `10.0.${Math.floor(i / 250)}.${i % 250}`).join('\n') })).toEqual({ values: '一次最多 1000 条' })
-    expect(addProblems({ ...f, values: '1.1.1.1', note: 'x'.repeat(201) })).toEqual({ note: '备注最多 200 个字' })
+    expect(addProblems(f)).toEqual({ values: '至少填一条', reason: '请写明原因，会记进审计' })
+    expect(addProblems({ ...f, values: Array.from({ length: 1001 }, (_, i) => `10.0.${Math.floor(i / 250)}.${i % 250}`).join('\n'), reason: '批量' })).toEqual({ values: '一次最多 1000 条' })
+    expect(addProblems({ ...f, values: '1.1.1.1', note: 'x'.repeat(201), reason: '扫描器' })).toEqual({ note: '备注最多 200 个字' })
+    expect(addProblems({ ...f, values: '1.1.1.1', reason: 'x'.repeat(201) })).toEqual({ reason: '原因最多 200 个字' })
   })
 
   it('请求体带拆好的值与去空白的备注', () => {
-    expect(addBody({ kind: 'ua', action: 'deny', scope: 'subscription', values: 'curl\npython', note: ' 脚本 ' })).toEqual({ kind: 'ua', action: 'deny', scope: 'subscription', values: ['curl', 'python'], note: '脚本' })
+    expect(addBody({ kind: 'ua', action: 'deny', scope: 'subscription', values: 'curl\npython', note: ' 脚本 ', reason: ' 抓取 ' })).toEqual({ kind: 'ua', action: 'deny', scope: 'subscription', values: ['curl', 'python'], note: '脚本', reason: '抓取' })
   })
 
   it('结果一句话：新增、已存在、看不懂的（写出前两条）', () => {
@@ -115,7 +116,7 @@ describe('名单表单', () => {
 
 describe('设置表单', () => {
   it('已保存的设置转成表单再转回请求体，字段一个不丢', () => {
-    const body = settingsBody(settingsToForm(saved))
+    const body = settingsBody(settingsToForm(saved), ' 调整 ')
     expect(body).toEqual({
       mode: 'monitor',
       sub_ip_per_minute: 0,
@@ -133,9 +134,10 @@ describe('设置表单', () => {
       sub_enum_limit: 0,
       sub_watermark: false,
       alert_leak_ips: 8,
+      reason: '调整',
     })
     // 请求体的键与已保存设置的键一一对应（除 updated_at）
-    expect(Object.keys(body).sort()).toEqual(Object.keys(saved).filter((k) => k !== 'updated_at').sort())
+    expect(Object.keys(body).sort()).toEqual([...Object.keys(saved).filter((k) => k !== 'updated_at'), 'reason'].sort())
   })
 
   it('没改不算有改动，改了任一项才可保存', () => {

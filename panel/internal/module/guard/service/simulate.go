@@ -120,7 +120,7 @@ func simulateRows(ctx context.Context, s *Service, snap *snapshot, rows []FetchR
 			minuteKey = m
 			clear(perMinute)
 		}
-		perMinute[r.IP]++
+		perMinute[sourceNet(r.IP)]++
 
 		distinct := 0
 		if r.UserID != nil && scoring {
@@ -134,21 +134,22 @@ func simulateRows(ctx context.Context, s *Service, snap *snapshot, rows []FetchR
 		}
 
 		reason, kind := "", kindBlock
-		if !(sr.ipAllow.has(addr) || containsAny(ua, sr.uaAllow)) {
+		uaTrusted := containsAny(ua, sr.uaAllow)
+		if !sr.ipAllow.has(addr) {
 			switch {
 			case sr.ipDeny.has(addr):
 				reason = ReasonIPDeny
-			case containsAny(ua, sr.uaDeny):
+			case !uaTrusted && containsAny(ua, sr.uaDeny):
 				reason = ReasonUADeny
 			}
 			if reason == "" && s.class != nil && (pol.blockDC || pol.blockScanner) {
 				reason, _ = s.classReason(ctx, pol, addr)
 			}
-			if reason == "" && pol.ipPerMin > 0 && perMinute[r.IP] > pol.ipPerMin {
+			if reason == "" && pol.ipPerMin > 0 && perMinute[sourceNet(r.IP)] > pol.ipPerMin {
 				reason = ReasonRateIP
 			}
 			if reason == "" && scoring {
-				reason, _, kind = s.scoreReason(ctx, snap, r.UserAgent, addr, distinct)
+				reason, _, kind = s.scoreReason(ctx, snap, r.UserAgent, uaTrusted, addr, distinct)
 			}
 		}
 		switch {

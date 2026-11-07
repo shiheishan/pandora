@@ -4,7 +4,7 @@ import { useMutation } from '@tanstack/react-query'
 import { formatDateTime } from '../../../core/format'
 import { noContent } from '../../../core/api'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, ConfirmModal, Input, Menu, Modal, Pager, QueryView, SearchField, Select, Table, Tag, TextArea, Toolbar, useToast, type TableColumn } from '../../../ui'
+import { Button, Card, Input, Menu, Modal, Pager, QueryView, SearchField, Select, Table, Tag, TextArea, Toolbar, useToast, type TableColumn } from '../../../ui'
 import { useFailure, useGuardRules, useInvalidateGuard } from './queries'
 import {
   ACTION_LABEL,
@@ -13,6 +13,7 @@ import {
   addResultText,
   emptyAddForm,
   KIND_LABEL,
+  reasonProblem,
   ruleValueText,
   SCOPE_LABEL,
   splitValues,
@@ -166,6 +167,8 @@ function AddModal({ onClose }: { onClose: () => void }) {
         </div>
         <TextArea label="内容" rows={7} value={form.values} onChange={(e) => set({ values: e.target.value })} hint={hint} error={errors.values} />
         <Input label="备注（选填）" value={form.note} onChange={(e) => set({ note: e.target.value })} error={errors.note} hint="写明为什么加，以后好回头看" />
+        <Input label="修改原因（必填，写进审计）" value={form.reason} onChange={(e) => set({ reason: e.target.value })} error={errors.reason} hint="审计里会记下这次加了哪些值和你写的原因" />
+        <p className={css.faint}>网段不能太宽（IPv4 不比 /16 宽，IPv6 不比 /32 宽）；拦截规则也不能包含你当前的来源地址，免得把自己拦在外面。</p>
         {form.action === 'deny' && <p className={css.faint}>监控模式下命中拦截名单的请求只记录、不拦；到「防御设置」切到拦截才会真正挡住。</p>}
       </form>
     </Modal>
@@ -180,32 +183,60 @@ function RemoveConfirm({ target, onClose }: { target: GuardRule | null; onClose:
   // 关闭动画期间 target 已是 null，正文还要显示刚才那一条
   const [shown, setShown] = useState<GuardRule | null>(target)
   if (target && target !== shown) setShown(target)
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState<string | undefined>()
   const remove = useMutation({
-    mutationFn: (id: string) => api.delete(`v1/guard/rules/${id}`, noContent),
+    mutationFn: (id: string) => api.delete(`v1/guard/rules/${id}`, noContent, { body: { reason: reason.trim() } }),
     onSuccess: () => {
       toast('已删除')
       void invalidate('rules')
+      close()
     },
-    onError: (error) => fail(error),
+    onError: (e) => fail(e, { fields: (f) => setError(f.reason) }),
   })
+  const close = () => {
+    setReason('')
+    setError(undefined)
+    onClose()
+  }
+  const submit = () => {
+    const problem = reasonProblem(reason)
+    setError(problem)
+    if (!problem && target) remove.mutate(target.id)
+  }
   return (
-    <ConfirmModal
+    <Modal
       open={target !== null}
+      onClose={close}
       title="删除这条名单？"
-      body={
-        shown
-          ? shown.action === 'deny'
-            ? `删除后「${ruleValueText(shown)}」不再被这条规则拦截，立即生效。`
-            : `删除后「${ruleValueText(shown)}」不再被这条规则放行，可能被别的拦截规则挡住，立即生效。`
-          : ''
+      size={440}
+      actions={
+        <>
+          <Button size="dialog" onClick={close} disabled={remove.isPending}>
+            取消
+          </Button>
+          <Button size="dialog" variant="danger" busy={remove.isPending} onClick={submit}>
+            删除
+          </Button>
+        </>
       }
-      confirmLabel="删除"
-      tone="danger"
-      onConfirm={async () => {
-        if (target) await remove.mutateAsync(target.id).catch(() => undefined)
-        onClose()
-      }}
-      onCancel={onClose}
-    />
+    >
+      <form
+        className={css.form}
+        onSubmit={(e) => {
+          e.preventDefault()
+          submit()
+        }}
+      >
+        <p>
+          {shown
+            ? shown.action === 'deny'
+              ? `删除后「${ruleValueText(shown)}」不再被这条规则拦截，立即生效。`
+              : `删除后「${ruleValueText(shown)}」不再被这条规则放行，可能被别的拦截规则挡住，立即生效。`
+            : ''}
+        </p>
+        <Input label="修改原因（必填，写进审计）" value={reason} onChange={(e) => setReason(e.target.value)} error={error} />
+      </form>
+    </Modal>
   )
 }
