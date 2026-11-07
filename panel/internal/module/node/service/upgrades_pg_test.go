@@ -35,7 +35,8 @@ func newFakeUpgradeSessions() *fakeUpgradeSessions {
 	}
 }
 
-func (f *fakeUpgradeSessions) Tombstone(serverID uuid.UUID, reason string) {}
+func (f *fakeUpgradeSessions) Tombstone(serverID uuid.UUID, reason string)                     {}
+func (f *fakeUpgradeSessions) TombstoneInstance(serverID, instanceID uuid.UUID, reason string) {}
 
 func (f *fakeUpgradeSessions) UpgradeInfo(serverID uuid.UUID) (SessionUpgradeInfo, bool) {
 	f.mu.Lock()

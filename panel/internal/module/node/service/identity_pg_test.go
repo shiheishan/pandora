@@ -35,14 +35,23 @@ import (
 
 // fakeTombstones 记下会话层收到的 Tombstone（服务器 id:原因）。
 type fakeTombstones struct {
-	mu    sync.Mutex
-	calls []string
+	mu        sync.Mutex
+	calls     []string
+	instances []string
 }
 
 func (f *fakeTombstones) Tombstone(serverID uuid.UUID, reason string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, serverID.String()+":"+reason)
+}
+
+// TombstoneInstance 记成与整台服务器同样的「服务器 id:原因」，既有用例按它断言；单台机器的吊销另有用例看实例号。
+func (f *fakeTombstones) TombstoneInstance(serverID, instanceID uuid.UUID, reason string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, serverID.String()+":"+reason)
+	f.instances = append(f.instances, instanceID.String()+":"+reason)
 }
 
 // UpgradeInfo：fakeTombstones 只关心 Tombstone，升级查询给空实现。
@@ -150,6 +159,7 @@ func (e *identEnv) cleanup(t *testing.T) {
 			`DELETE FROM nodes WHERE server_id IN ?`,
 			`DELETE FROM server_identities WHERE server_id IN ?`,
 			`DELETE FROM bootstrap_tokens WHERE server_id IN ?`,
+			`DELETE FROM server_instances WHERE server_id IN ?`,
 			`DELETE FROM servers WHERE id IN ?`,
 		} {
 			var args []any
@@ -213,7 +223,7 @@ func identCSR(t *testing.T, key *ecdsa.PrivateKey) []byte {
 // identIssueToken 以管理员身份签一张令牌，返回明文。
 func identIssueToken(t *testing.T, e *identEnv, serverID uuid.UUID) string {
 	t.Helper()
-	out, err := e.svc.IssueBootstrapToken(e.admin, serverID, 0)
+	out, err := e.svc.IssueBootstrapToken(e.admin, serverID, 0, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -449,8 +459,8 @@ func TestIdentityGuardPG(t *testing.T) {
 		{"改指纹", `UPDATE server_identities SET spki_sha256 = repeat('0', 64) WHERE cert_serial = ?`, []any{serialA}},
 		{"删除", `DELETE FROM server_identities WHERE cert_serial = ?`, []any{serialA}},
 		{"active 退回 pending", `UPDATE server_identities SET status = 'pending' WHERE cert_serial = ?`, []any{serialA}},
-		{"两份 pending", `INSERT INTO server_identities (server_id, seq, cert_serial, spki_sha256, cert_pem, source, status, issued_at, expires_at)
-			SELECT server_id, 99, 'abc', spki_sha256, cert_pem, 'renew', 'pending', issued_at, expires_at
+		{"两份 pending", `INSERT INTO server_identities (server_id, instance_id, seq, cert_serial, spki_sha256, cert_pem, source, status, issued_at, expires_at)
+			SELECT server_id, instance_id, 99, 'abc', spki_sha256, cert_pem, 'renew', 'pending', issued_at, expires_at
 			FROM server_identities WHERE cert_serial = ?`, []any{serialB}},
 	}
 	for _, c := range bad {
@@ -524,4 +534,17 @@ func TestLoadOrCreateCAPG(t *testing.T) {
 	if _, err := e.svc.LoadOrCreateCA(ctx, other); err == nil {
 		t.Fatal("主密钥不对应报错")
 	}
+}
+
+// instanceList 是按实例吊销时收到的「实例 id:原因」。
+func (f *fakeTombstones) instanceList() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.instances...)
+}
+
+// AuthorizeSession 是测试里只关心「过不过」时的简写。
+func (s *Service) AuthorizeSession(ctx context.Context, serverID uuid.UUID, certSerial *big.Int) error {
+	_, err := s.AuthorizeInstance(ctx, serverID, certSerial)
+	return err
 }

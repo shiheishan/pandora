@@ -1,0 +1,101 @@
+import { useState } from 'react'
+import { formatDateTime } from '../../../core/format'
+import { Button, ConfirmModal, QueryView } from '../../../ui'
+import { Row, RowList, SectionTitle, StatusDot } from '../../kit'
+import { InstallModal } from './InstallModal'
+import { heartbeatLabel } from './logic'
+import css from './nodes.module.css'
+import { useServerInstances } from './queries'
+import type { Server, ServerInstance } from './schemas'
+import { useIssueServerToken, useRevokeInstance, type InstallSecret } from './serverActions'
+
+/** 一台机器的显示名：主机名优先，没有就用接入地址 */
+const instanceLabel = (i: ServerInstance): string => i.hostname || i.remote_ip || (i.main ? '主机器' : '新机器')
+
+function instanceMeta(i: ServerInstance): string {
+  const parts = [i.remote_ip, [i.os, i.arch].filter(Boolean).join(' '), i.version].filter(Boolean)
+  return parts.join(' · ') || '还没有上报信息'
+}
+
+function instanceState(i: ServerInstance): { tone: 'ok' | 'bad' | 'off'; label: string } {
+  if (i.identity_status === 'revoked') return { tone: 'bad', label: '已吊销' }
+  if (i.identity_status !== 'active') return { tone: 'off', label: '未接入' }
+  return i.online ? { tone: 'ok', label: '在线' } : { tone: 'off', label: '离线' }
+}
+
+/** 服务器详情里的「机器」：同一份配置接入的多台真实机器，能加一台、能单台吊销；用哪台由 DNS 决定，面板不管 */
+export function ServerInstances({ server: s }: { server: Pick<Server, 'id' | 'name' | 'status'> }) {
+  const [install, setInstall] = useState<InstallSecret | null>(null)
+  const [revoking, setRevoking] = useState<ServerInstance | null>(null)
+  const query = useServerInstances(s.id)
+  const token = useIssueServerToken(setInstall)
+  const revoke = useRevokeInstance()
+  const retired = s.status === 'retired'
+
+  return (
+    <>
+      <SectionTitle
+        hint={query.data ? `${query.data.filter((i) => i.online).length} 台在线 / 共 ${query.data.length} 台` : undefined}
+      >
+        机器
+      </SectionTitle>
+      <QueryView query={query} rows={2} isEmpty={(list) => list.length === 0} empty={<div className={css.faint}>还没有机器接入</div>}>
+        {(list) => (
+          <RowList label="这台服务器上接入的机器">
+            {list.map((i) => {
+              const state = instanceState(i)
+              return (
+                <Row
+                  key={i.id}
+                  title={
+                    <>
+                      {instanceLabel(i)}
+                      {i.main ? '（主）' : ''}
+                    </>
+                  }
+                  meta={`${instanceMeta(i)} · 心跳 ${heartbeatLabel(i.last_heartbeat_at)}`}
+                  extra={i.identity_status === 'active' && i.identity_expires_at ? `证书到期 ${formatDateTime(i.identity_expires_at)}` : undefined}
+                  value={<StatusDot tone={state.tone}>{state.label}</StatusDot>}
+                  actions={
+                    i.identity_status === 'active' ? (
+                      <Button size="sm" variant="ghost" disabled={revoke.isPending} onClick={() => setRevoking(i)}>
+                        吊销
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              )
+            })}
+          </RowList>
+        )}
+      </QueryView>
+      {!retired && (
+        <div>
+          <Button
+            variant="secondary"
+            busy={token.isPending && token.variables?.id === s.id}
+            onClick={() => token.mutate({ id: s.id, name: s.name, join: true })}
+          >
+            加一台机器
+          </Button>
+          <div className={css.faint}>新机器用同一份配置接入同一个服务器，用哪台由 DNS 或转发面板决定。</div>
+        </div>
+      )}
+
+      {install ? <InstallModal secret={install} onClose={() => setInstall(null)} /> : null}
+      <ConfirmModal
+        open={revoking !== null}
+        title={revoking ? `吊销机器「${instanceLabel(revoking)}」？` : ''}
+        body="吊销后这台机器的接入证书立即作废并断开连接，需要重新用「加一台机器」装回；服务器上的其他机器不受影响。"
+        confirmLabel="吊销"
+        tone="danger"
+        onConfirm={() => {
+          const target = revoking
+          setRevoking(null)
+          if (target) revoke.mutate({ serverId: s.id, instanceId: target.id, label: instanceLabel(target) })
+        }}
+        onCancel={() => setRevoking(null)}
+      />
+    </>
+  )
+}

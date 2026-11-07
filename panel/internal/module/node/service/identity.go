@@ -212,6 +212,13 @@ func identityIDStrings(ids []uuid.UUID) []string {
 	return out
 }
 
+// tombstoneInstance 只通知这一台机器的会话（没装配时什么也不做）。
+func (s *Service) tombstoneInstance(serverID, instanceID uuid.UUID, reason string) {
+	if s.sessions != nil {
+		s.sessions.TombstoneInstance(serverID, instanceID, reason)
+	}
+}
+
 // tombstone 通知会话层（没装配时什么也不做）。
 func (s *Service) tombstone(serverID uuid.UUID, reason string) {
 	if s.sessions != nil {

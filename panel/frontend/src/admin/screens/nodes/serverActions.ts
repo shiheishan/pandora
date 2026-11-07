@@ -4,7 +4,7 @@ import { useApi } from '../../../shell/runtime'
 import { useToast } from '../../../ui'
 import { upgradeResultToast } from './infra'
 import { useFailure, useIntentKey, useInvalidateNodes } from './queries'
-import { bootstrapTokenResponse, serverDeleted, serverSchema, serverUpgradeResponse, type Server, type ServerStatus } from './schemas'
+import { bootstrapTokenResponse, okResponse, serverDeleted, serverSchema, serverUpgradeResponse, type Server, type ServerStatus } from './schemas'
 
 export interface InstallSecret {
   serverId: string
@@ -20,11 +20,12 @@ export function useIssueServerToken(onIssued: (secret: InstallSecret) => void) {
   const intent = useIntentKey()
   const invalidate = useInvalidateNodes()
   return useMutation({
-    mutationFn: (s: Pick<Server, 'id' | 'name'>) => api.post(`v1/servers/${s.id}/bootstrap-token`, bootstrapTokenResponse, { body: { ttl_minutes: 30 }, idempotencyKey: intent.keyFor([s.id, 'bootstrap']) }).then((r) => ({ r, s })),
+    mutationFn: (s: Pick<Server, 'id' | 'name'> & { join?: boolean }) =>
+      api.post(`v1/servers/${s.id}/bootstrap-token`, bootstrapTokenResponse, { body: { ttl_minutes: 30, ...(s.join ? { join: true } : {}) }, idempotencyKey: intent.keyFor([s.id, s.join ? 'join' : 'bootstrap']) }).then((r) => ({ r, s })),
     onSuccess: ({ r, s }) => {
       intent.reset()
       void invalidate()
-      onIssued({ serverId: s.id, title: `在 ${s.name} 上执行`, command: r.install_command, expiresAt: r.expires_at })
+      onIssued({ serverId: s.id, title: s.join ? `在要加进 ${s.name} 的新机器上执行` : `在 ${s.name} 上执行`, command: r.install_command, expiresAt: r.expires_at })
     },
     onError: (error) => fail(error, { intent }),
   })
@@ -43,6 +44,27 @@ export function useSetServerStatus(onDone?: (s: Server) => void) {
       toast(done)
       void invalidate()
       onDone?.(s)
+    },
+    onError: (error) => {
+      fail(error)
+      if (isApiError(error, 'conflict')) void invalidate()
+    },
+  })
+}
+
+/** 吊销服务器下的一台机器（只断这一台，别的机器照旧）；要 reauth */
+export function useRevokeInstance(onDone?: () => void) {
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const invalidate = useInvalidateNodes()
+  return useMutation({
+    mutationFn: (v: { serverId: string; instanceId: string; label: string }) =>
+      api.post(`v1/servers/${v.serverId}/instances/${v.instanceId}/revoke`, okResponse).then(() => v),
+    onSuccess: (v) => {
+      toast(`已吊销机器 ${v.label}`)
+      void invalidate()
+      onDone?.()
     },
     onError: (error) => {
       fail(error)

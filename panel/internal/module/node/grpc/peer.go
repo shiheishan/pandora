@@ -12,7 +12,19 @@ import (
 type (
 	serverIDKey   struct{}
 	certSerialKey struct{}
+	instanceIDKey struct{}
 )
+
+// WithInstanceID 把证书属于哪台机器（实例）放进 ctx（只由鉴权拦截器调用）。
+func WithInstanceID(ctx context.Context, id uuid.UUID) context.Context {
+	return context.WithValue(ctx, instanceIDKey{}, id)
+}
+
+// InstanceIDFrom 取鉴权拦截器放进 ctx 的实例 id；没有返回 false。
+func InstanceIDFrom(ctx context.Context) (uuid.UUID, bool) {
+	id, ok := ctx.Value(instanceIDKey{}).(uuid.UUID)
+	return id, ok
+}
 
 // WithServerID 把经客户端证书认证过的服务器 id 放进 ctx（只由鉴权拦截器调用）。
 func WithServerID(ctx context.Context, id uuid.UUID) context.Context {

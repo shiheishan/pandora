@@ -25,7 +25,7 @@ const TrailerReenroll = "x-pandora-reenroll"
 
 // sessionAuthorizer 是鉴权拦截器要的 service 方法。
 type sessionAuthorizer interface {
-	AuthorizeSession(ctx context.Context, serverID uuid.UUID, certSerial *big.Int) error
+	AuthorizeInstance(ctx context.Context, serverID uuid.UUID, certSerial *big.Int) (instanceID uuid.UUID, err error)
 }
 
 type interceptors struct {
@@ -137,7 +137,8 @@ func (i *interceptors) authorize(ctx context.Context) (context.Context, error) {
 		return ctx, status.Error(codes.Unauthenticated, "需要面板签发的客户端证书")
 	}
 
-	if err := i.auth.AuthorizeSession(ctx, id, leaf.SerialNumber); err != nil {
+	instanceID, err := i.auth.AuthorizeInstance(ctx, id, leaf.SerialNumber)
+	if err != nil {
 		if errors.Is(err, service.ErrSessionRevoked) {
 			return ctx, status.Error(codes.PermissionDenied, "接入身份已失效，需要在后台生成新令牌重新接入")
 		}
@@ -146,6 +147,7 @@ func (i *interceptors) authorize(ctx context.Context) (context.Context, error) {
 	}
 
 	ctx = WithServerID(ctx, id)
+	ctx = WithInstanceID(ctx, instanceID)
 	ctx = WithCertSerial(ctx, leaf.SerialNumber)
 	// 节点日志的 server_id 只在这里挂一次；control.go 与会话层不再加
 	ctx = plog.With(ctx, plog.From(ctx).With(zap.String("server_id", id.String())))

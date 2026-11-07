@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { effectiveRoutingSchema, globalRoutingSchema, groupRoutingSchema, identitySchema, metricsSchema, nodeDetailResponse, nodeRoutingSchema, nodesResponse, poolsResponse, protocolSchemasResponse, routeGroupsResponse, serversResponse } from './schemas'
+import { effectiveRoutingSchema, globalRoutingSchema, groupRoutingSchema, identitySchema, metricsSchema, nodeDetailResponse, nodeRoutingSchema, nodesResponse, poolsResponse, protocolSchemasResponse, routeGroupsResponse, serverInstancesResponse, serversResponse } from './schemas'
 
 export { endsIntent, useFailure, useIntentKey } from '../../actions'
 
@@ -104,6 +104,17 @@ export function usePools() {
     queryFn: ({ signal }) => api.get('v1/node-pools', poolsResponse, { signal }).then((r) => r.pools),
     meta: { topics: ['nodes.changed'] },
     staleTime: 30_000,
+  })
+}
+
+/** 服务器下的机器列表：跟着节点实时事件与心跳刷新 */
+export function useServerInstances(serverId: string) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...NK, 'instances', serverId],
+    queryFn: ({ signal }) => api.get(`v1/servers/${serverId}/instances`, serverInstancesResponse, { signal }).then((r) => r.instances),
+    meta: { topics: ['nodes.changed'] },
+    refetchInterval: 30_000,
   })
 }
 

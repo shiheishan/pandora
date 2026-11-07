@@ -10,18 +10,19 @@ import (
 	"go.uber.org/zap"
 )
 
-// UpgradeInfo 返回这台服务器在途会话的升级事实；没有在途会话或会话在结束中时 ok 为 false。
+// UpgradeInfo 返回这台服务器代表会话（主实例优先，见 primary）的升级事实；没有在途会话或会话在结束中时 ok 为 false。
+// 一台服务器有多台机器时在线升级目前只作用于这一台，别的机器要各自重装或手工升级。
 func (m *Sessions) UpgradeInfo(serverID uuid.UUID) (SessionUpgradeInfo, bool) {
-	s := m.get(serverID)
+	s := m.primary(serverID)
 	if s == nil || s.Ending() {
 		return SessionUpgradeInfo{}, false
 	}
 	return s.upgrade, true
 }
 
-// SendUpgrade 给这台服务器的在途会话排一条 Command.upgrade：没有在途会话、没协商 upgrade_v1、会话在结束中或队列满时返回 false。
+// SendUpgrade 给这台服务器代表会话（主实例优先）排一条 Command.upgrade：没有在途会话、没协商 upgrade_v1、会话在结束中或队列满时返回 false。
 func (m *Sessions) SendUpgrade(serverID uuid.UUID, cmd UpgradeCommand) bool {
-	s := m.get(serverID)
+	s := m.primary(serverID)
 	if s == nil || !s.upgrade.UpgradeV1 {
 		return false
 	}

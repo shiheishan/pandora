@@ -40,31 +40,32 @@ var (
 // identityNow 是身份相关写库用的当前时间（UTC，截到微秒，与 timestamptz 精度一致）。
 func (s *Service) identityNow() time.Time { return s.now().UTC().Truncate(time.Microsecond) }
 
-// AuthorizeSession 在每次建流时调：客户端证书（已由 TLS 层按面板 CA 验过链）的序列号必须是这台服务器当前的
-// active 身份，或它续期后还没用过的 pending 身份；pending 第一次通过时转为 active、旧的 active 置 superseded。
-// 无效（吊销、过期、被新身份取代、服务器已删或已退役）回 ErrSessionRevoked。
-func (s *Service) AuthorizeSession(ctx context.Context, serverID uuid.UUID, certSerial *big.Int) error {
+// AuthorizeInstance 在每次建流时调：客户端证书（已由 TLS 层按面板 CA 验过链）的序列号必须是这台服务器某台机器当前的
+// active 身份，或它续期后还没用过的 pending 身份；pending 第一次通过时转为 active、这台机器旧的 active 置 superseded。
+// 无效（吊销、过期、被新身份取代、服务器已删或已退役）回 ErrSessionRevoked。返回这张证书属于哪台机器（实例）：
+// 同一服务器的多台机器各有自己的证书，会话按实例区分，只有同一台机器的新流才取代它的旧流。
+func (s *Service) AuthorizeInstance(ctx context.Context, serverID uuid.UUID, certSerial *big.Int) (uuid.UUID, error) {
 	if certSerial == nil || certSerial.Sign() <= 0 {
-		return ErrSessionRevoked
+		return uuid.Nil, ErrSessionRevoked
 	}
 	serial := certSerial.Text(16)
 	ident, err := s.repo.SessionIdentity(ctx, serverID, serial, s.identityNow(), false)
 	if err != nil {
-		return err
+		return uuid.Nil, err
 	}
 	if ident == nil {
-		return ErrSessionRevoked
+		return uuid.Nil, ErrSessionRevoked
 	}
 	if ident.Status == identityActive {
-		return nil
+		return ident.InstanceID, nil
 	}
-	return s.activatePendingIdentity(ctx, serverID, serial)
+	return ident.InstanceID, s.activatePendingIdentity(ctx, serverID, serial)
 }
 
 // activatePendingIdentity 把节点第一次用上的 pending 身份转正。锁服务器行后重查：并发的两次建流只有一次真正转正，
 // 另一次看到的已是 active，直接放行。
 //
-// 不发 Tombstone：被取代的旧身份就是这个节点自己续期前的证书，它的旧流由会话层按「一台服务器一条流」换掉；
+// 不发 Tombstone：被取代的旧身份就是这台机器自己续期前的证书，它的旧流由会话层按「一台机器一条流」换掉；
 // 给旧流发 tombstone 反而会让节点以为身份被吊销而停止重连。
 func (s *Service) activatePendingIdentity(ctx context.Context, serverID uuid.UUID, serial string) error {
 	return s.tx.Do(ctx, func(ctx context.Context) error {
@@ -86,7 +87,7 @@ func (s *Service) activatePendingIdentity(ctx context.Context, serverID uuid.UUI
 		if ident.Status == identityActive {
 			return nil
 		}
-		oldID, superseded, err := s.repo.SupersedeIdentity(ctx, serverID, identityActive, now)
+		oldID, superseded, err := s.repo.SupersedeIdentity(ctx, ident.InstanceID, identityActive, now)
 		if err != nil {
 			return err
 		}
@@ -138,31 +139,30 @@ func (s *Service) RenewCertificate(ctx context.Context, serverID uuid.UUID, cert
 		if st == nil || st.Deleted || st.Status == "retired" {
 			return ErrSessionRevoked
 		}
-		active, err := s.repo.ActiveIdentity(ctx, serverID)
+		// 续期只认建流时出示的证书：它必须是这台服务器某台机器当前 active 的那张，续期出的新证书归同一台机器
+		held, err := s.repo.IdentityBySerial(ctx, serverID, certSerial.Text(16))
 		if err != nil {
 			return err
 		}
-		if active == nil || !active.ExpiresAt.After(now) {
+		if held == nil || held.Status != identityActive || !held.ExpiresAt.After(now) {
 			return ErrSessionRevoked
 		}
-		if active.CertSerial != certSerial.Text(16) {
-			return ErrSessionRevoked
-		}
+		active := held
 		if active.ExpiresAt.Sub(now) > renewEarliestRemaining {
 			return errRenewTooEarly
 		}
-		pendingAt, err := s.repo.PendingIdentityIssuedAt(ctx, serverID)
+		pendingAt, err := s.repo.PendingIdentityIssuedAt(ctx, active.InstanceID)
 		if err != nil {
 			return err
 		}
 		if pendingAt != nil && now.Sub(*pendingAt) < renewMinInterval {
 			return errRenewTooFrequent
 		}
-		prevID, hadPending, err := s.repo.SupersedeIdentity(ctx, serverID, identityPending, now)
+		prevID, hadPending, err := s.repo.SupersedeIdentity(ctx, active.InstanceID, identityPending, now)
 		if err != nil {
 			return err
 		}
-		row, err := s.issueIdentity(ctx, ca, serverID, pub, identityPending, now, nil, nil)
+		row, err := s.issueIdentity(ctx, ca, serverID, active.InstanceID, pub, identityPending, now, nil, nil)
 		if err != nil {
 			return err
 		}
@@ -187,7 +187,7 @@ func (s *Service) RenewCertificate(ctx context.Context, serverID uuid.UUID, cert
 
 // issueIdentity 签证书并写入一份身份（调用方已锁住服务器行、已把会冲突的旧身份置为 superseded）。
 // status：接入签出的直接 active，续期签出的 pending。tokenID、requestID 只有接入时有。
-func (s *Service) issueIdentity(ctx context.Context, ca *CA, serverID uuid.UUID, pub *ecdsa.PublicKey, status string,
+func (s *Service) issueIdentity(ctx context.Context, ca *CA, serverID, instanceID uuid.UUID, pub *ecdsa.PublicKey, status string,
 	now time.Time, tokenID *uuid.UUID, requestID *string) (*model.ServerIdentity, error) {
 	seq, err := s.repo.NextIdentitySeq(ctx, serverID)
 	if err != nil {
@@ -203,6 +203,7 @@ func (s *Service) issueIdentity(ctx context.Context, ca *CA, serverID uuid.UUID,
 	}
 	row := &model.ServerIdentity{
 		ServerID:        serverID,
+		InstanceID:      instanceID,
 		Seq:             seq,
 		CertSerial:      iss.SerialHex,
 		SPKISHA256:      iss.SPKISHA256,

@@ -43,6 +43,7 @@ import {
 import x from './infra.module.css'
 import { InstallModal } from './InstallModal'
 import { serverBanner } from './serverBanner'
+import { ServerInstances } from './ServerInstances'
 import { addressLabel, heartbeatLabel, nodeState, protocolLabel, type Tone } from './logic'
 import css from './nodes.module.css'
 import { useFailure, useInvalidateNodes, useNodes, useServers } from './queries'
@@ -400,6 +401,7 @@ function ServerDetailBody({
               })}
             </RowList>
           )}
+          <ServerInstances server={s} />
           {s.status !== 'retired' && (
             <DangerRow
               title="退役"

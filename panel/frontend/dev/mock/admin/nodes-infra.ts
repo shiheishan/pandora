@@ -64,7 +64,9 @@ export type RoutedNode = InfraNode & { row_version: number }
 const UPGRADE_TARGET = { version: 'v2026.10.21', serial: 1792540800, sha256: 'a'.repeat(64) }
 
 export interface MockIdentity { seq: number; status: 'active' | 'revoked'; issued_at: string; expires_at: string; revoked_at: string | null; revoked_reason: string | null; fingerprint: string }
-export interface MockToken { expires_at: string; used: boolean; voided: boolean }
+export interface MockToken { expires_at: string; used: boolean; voided: boolean; join?: boolean }
+/** 加进来的机器（主实例由 identity 推出，不在这里） */
+export interface MockInstance { id: string; remote_ip: string; hostname: string; created_at: string; last_heartbeat_at: string; revoked: boolean }
 
 export interface MockServer {
   id: string
@@ -100,6 +102,7 @@ export interface MockServer {
   identity: MockIdentity | null
   /** 假后端内部：签发过的安装令牌，不吐给前端 */
   tokens: MockToken[]
+  instances?: MockInstance[]
 }
 
 function server(name: string, region: string, ip: string, opts: Partial<MockServer> & { cpu?: number; mem?: number; disk?: number } = {}): MockServer {
@@ -703,12 +706,44 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
       servers.splice(servers.indexOf(s), 1)
       ctx.send(200, { ok: true, id: s.id })
     },
+    'GET /v1/servers/:id/instances': (ctx) => {
+      const s = findServer(ctx.params.id)
+      if (!s) return reply(ctx, notFound())
+      const main = s.identity
+        ? [{
+            id: s.id, main: true, remote_ip: s.public_ipv4 ?? '', hostname: s.hostname ?? '', os: s.os_name ?? '', arch: s.architecture ?? '', version: s.agent_version ?? '',
+            online: s.identity.status === 'active' && !heartbeatStale(s.last_heartbeat_at), last_heartbeat_at: s.last_heartbeat_at, identity_status: s.identity.status,
+            identity_expires_at: s.identity.status === 'active' ? s.identity.expires_at : null, created_at: s.identity.issued_at,
+          }]
+        : []
+      const extra = (s.instances ?? []).map((i) => ({
+        id: i.id, main: false, remote_ip: i.remote_ip, hostname: i.hostname, os: s.os_name ?? '', arch: s.architecture ?? '', version: s.agent_version ?? '',
+        online: !i.revoked && !heartbeatStale(i.last_heartbeat_at), last_heartbeat_at: i.last_heartbeat_at, identity_status: i.revoked ? 'revoked' : 'active',
+        identity_expires_at: i.revoked ? null : new Date(Date.now() + 90 * 86400 * 1000).toISOString(), created_at: i.created_at,
+      }))
+      ctx.send(200, { instances: [...main, ...extra] })
+    },
+    'POST /v1/servers/:id/instances/:instance_id/revoke': (ctx) => {
+      if (!ctx.requireReauth()) return
+      const s = findServer(ctx.params.id)
+      if (!s) return reply(ctx, notFound())
+      if (ctx.params.instance_id === s.id) {
+        if (!revokeServerIdentity(s, '后台吊销单台机器')) return ctx.fail(409, 'conflict', '这台机器没有有效的接入身份')
+        return ctx.send(200, { ok: true })
+      }
+      const i = (s.instances ?? []).find((x) => x.id === ctx.params.instance_id)
+      if (!i) return reply(ctx, notFound())
+      if (i.revoked) return ctx.fail(409, 'conflict', '这台机器没有有效的接入身份')
+      i.revoked = true
+      touchServer(s)
+      ctx.send(200, { ok: true })
+    },
     'POST /v1/servers/:id/bootstrap-token': async (ctx) => {
       if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       await ctx.idempotent('server_bootstrap_token', () => {
-        const extra = unknownField(body, ['ttl_minutes'])
+        const extra = unknownField(body, ['ttl_minutes', 'join'])
         if (extra) return err(400, 'bad_request', `请求体包含未知字段 "${extra}"`)
         const s = findServer(ctx.params.id)
         if (!s) return notFound()
@@ -721,7 +756,8 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
         }
         const token = randomBytes(32).toString('base64url')
         const expires_at = new Date(Date.now() + minutes * 60_000).toISOString()
-        const mockToken: MockToken = { expires_at, used: false, voided: false }
+        const join = body.join === true
+        const mockToken: MockToken = { expires_at, used: false, voided: false, ...(join ? { join: true } : {}) }
         s.tokens.push(mockToken)
         const install_command = `curl --proto '=https' -fsSL 'https://panel.example.test/pdnd/install.sh' | sudo bash -s -- --panel 'panel.example.test:9443' --ca-sha256 '${MOCK_CA_SHA256}' --token '${token}'`
         // 模拟管理员在机器上执行了安装命令（假后端特有）：真后端由节点端拿令牌来接入
@@ -730,6 +766,12 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
           if (mockToken.used || mockToken.voided || Date.now() >= new Date(mockToken.expires_at).getTime()) return
           mockToken.used = true
           const now = new Date().toISOString()
+          if (mockToken.join) {
+            const list = (s.instances ??= [])
+            list.push({ id: randomUUID(), remote_ip: `203.0.113.${(list.length % 200) + 100}`, hostname: `${s.name}-${list.length + 2}.pandora.internal`, created_at: now, last_heartbeat_at: now, revoked: false })
+            touchServer(s)
+            return
+          }
           const seq = (s.identity?.seq ?? 0) + 1
           s.identity = {
             seq,

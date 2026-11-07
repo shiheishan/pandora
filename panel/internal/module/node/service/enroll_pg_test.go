@@ -58,7 +58,7 @@ func TestIssueBootstrapTokenUnreplayablePG(t *testing.T) {
 	fake := &nodeFakeIdem{}
 	e.svc.UseIdempotency(fake)
 	ctxClaim := idemsvc.WithClaim(e.admin, claim)
-	if _, err := e.svc.IssueBootstrapToken(ctxClaim, sid, 0); err != nil {
+	if _, err := e.svc.IssueBootstrapToken(ctxClaim, sid, 0, false); err != nil {
 		t.Fatal(err)
 	}
 	if len(fake.unreplayable) != 1 {
@@ -73,7 +73,7 @@ func TestIssueBootstrapTokenUnreplayablePG(t *testing.T) {
 
 	// b：不带 claim，fake 次数不再增加
 	before := len(fake.unreplayable)
-	if _, err := e.svc.IssueBootstrapToken(e.admin, sid, 0); err != nil {
+	if _, err := e.svc.IssueBootstrapToken(e.admin, sid, 0, false); err != nil {
 		t.Fatal(err)
 	}
 	if len(fake.unreplayable) != before {
@@ -83,7 +83,7 @@ func TestIssueBootstrapTokenUnreplayablePG(t *testing.T) {
 	// c：带 claim 但未装配（nil），Internal 且令牌行数不增
 	e.svc.UseIdempotency(nil)
 	nBefore := bootstrapTokenCount(t, ctx, e, sid)
-	_, err := e.svc.IssueBootstrapToken(idemsvc.WithClaim(e.admin, &idemsvc.Claim{Scope: "server_bootstrap_token", Key: "k2"}), sid, 0)
+	_, err := e.svc.IssueBootstrapToken(idemsvc.WithClaim(e.admin, &idemsvc.Claim{Scope: "server_bootstrap_token", Key: "k2"}), sid, 0, false)
 	if poolErrCode(err) != errs.Internal {
 		t.Fatalf("未装配应 Internal，得到 %v", err)
 	}
@@ -94,7 +94,7 @@ func TestIssueBootstrapTokenUnreplayablePG(t *testing.T) {
 	// d：fake 返回错误，带 claim 签发失败且行数不增
 	e.svc.UseIdempotency(&nodeFakeIdem{err: errors.New("idem fail")})
 	nBefore = bootstrapTokenCount(t, ctx, e, sid)
-	_, err = e.svc.IssueBootstrapToken(idemsvc.WithClaim(e.admin, &idemsvc.Claim{Scope: "server_bootstrap_token", Key: "k3"}), sid, 0)
+	_, err = e.svc.IssueBootstrapToken(idemsvc.WithClaim(e.admin, &idemsvc.Claim{Scope: "server_bootstrap_token", Key: "k3"}), sid, 0, false)
 	if err == nil {
 		t.Fatal("fake 报错时应失败")
 	}
@@ -130,7 +130,7 @@ func TestIssueBootstrapTokenRealIdempotencyPG(t *testing.T) {
 		t.Fatal("首回认领 claim 不应为 nil")
 	}
 
-	out, err := e.svc.IssueBootstrapToken(idemsvc.WithClaim(e.admin, claim), sid, 20)
+	out, err := e.svc.IssueBootstrapToken(idemsvc.WithClaim(e.admin, claim), sid, 20, false)
 	if err != nil {
 		t.Fatalf("签发安装令牌失败：%v", err)
 	}
@@ -190,7 +190,7 @@ func TestIssueBootstrapTokenPG(t *testing.T) {
 	sid := seedIdentServer(t, ctx, e, "ready")
 	nodeID := seedIdentNode(t, ctx, e, sid)
 
-	out, err := e.svc.IssueBootstrapToken(e.admin, sid, 30)
+	out, err := e.svc.IssueBootstrapToken(e.admin, sid, 30, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,14 +228,14 @@ func TestIssueBootstrapTokenPG(t *testing.T) {
 		t.Fatalf("应有 1 张待用令牌、还没有身份：%+v", view)
 	}
 
-	if _, err := e.svc.IssueBootstrapToken(e.admin, sid, 61); poolErrCode(err) != errs.ValidationFailed {
+	if _, err := e.svc.IssueBootstrapToken(e.admin, sid, 61, false); poolErrCode(err) != errs.ValidationFailed {
 		t.Fatalf("ttl 61 应 422，得到 %v", err)
 	}
-	if _, err := e.svc.IssueBootstrapToken(e.admin, uuid.New(), 0); poolErrCode(err) != errs.NotFound {
+	if _, err := e.svc.IssueBootstrapToken(e.admin, uuid.New(), 0, false); poolErrCode(err) != errs.NotFound {
 		t.Fatalf("服务器不存在应 404，得到 %v", err)
 	}
 	retired := seedIdentServer(t, ctx, e, "retired")
-	if _, err := e.svc.IssueBootstrapToken(e.admin, retired, 0); poolErrCode(err) != errs.Conflict {
+	if _, err := e.svc.IssueBootstrapToken(e.admin, retired, 0, false); poolErrCode(err) != errs.Conflict {
 		t.Fatalf("已退役的服务器应 409，得到 %v", err)
 	}
 }
