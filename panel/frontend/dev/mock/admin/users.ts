@@ -3,6 +3,7 @@ import type { MockContext, MockModule } from '../types.ts'
 import { editRoutes } from './users-edit.ts'
 import { matchesIdentity, matchesSubMoney, parseUserSort, parseUsersFilter, sortUsers } from './users-filter.ts'
 import { ledgerRoutes, recordAdjust, type LedgerDeps } from './users-ledger.ts'
+import { referralRoutes } from './users-referral.ts'
 import { nodeAccessRoutes } from './users-node-access.ts'
 import { userTimelineRoutes } from './users-timeline.ts'
 import { opsRoutes } from './users-ops.ts'
@@ -654,6 +655,8 @@ const users_: MockModule = {
     ...subEditRoutes({ users }),
     // 余额流水（只读，users-ledger.ts）
     ...ledgerRoutes(ledgerDeps),
+    // 邀请与佣金（只读，users-referral.ts）
+    ...referralRoutes({ users, ordersOf: (u) => (orderSource ? orderSource(u.id) : seedOrders(u).map(listView)) }),
     // 节点访问日汇总（只读，users-node-access.ts）
     ...nodeAccessRoutes({ users }),
     // 操作时间线（只读，users-timeline.ts）

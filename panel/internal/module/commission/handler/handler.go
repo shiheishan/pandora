@@ -65,4 +65,5 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/commission/overrides", k.RequireAuth, h.listOverrides)
 	v1.POST("/commission/overrides", k.RequireAuth, k.RecentReauth, h.setOverride)
 	v1.DELETE("/commission/overrides/:user_id", k.RequireAuth, k.RecentReauth, h.deleteOverride)
+	v1.GET("/users/:id/commission", k.RequireAuth, h.userCommission)
 }

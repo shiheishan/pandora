@@ -25,6 +25,7 @@ type Service interface {
 	MyInvite(ctx context.Context, userID uuid.UUID) (service.Invite, []service.Invitee, error)
 	ListUsers(ctx context.Context, f service.UserFilter, srt service.UserSort, limit, offset int) ([]service.UserListItem, int64, error)
 	UserDetail(ctx context.Context, id uuid.UUID) (service.UserDetail, error)
+	UserInvitees(ctx context.Context, id uuid.UUID, limit, offset int) ([]service.InviteeItem, int64, error)
 	SetStatus(ctx context.Context, userID uuid.UUID, status, reason string) error
 	AdminResetPassword(ctx context.Context, userID uuid.UUID, newPassword, reason string) error
 	AssignGroup(ctx context.Context, userID uuid.UUID, groupID *uuid.UUID) error
@@ -103,6 +104,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/users/bulk/generate/jobs/:id", k.RequireAuth, h.getGenerationJob)
 	v1.GET("/users/bulk/generate/jobs/:id/result", k.RequireAuth, k.RecentReauth, h.generationResult)
 	v1.GET("/users/:id/profile", k.RequireAuth, h.userProfile)
+	v1.GET("/users/:id/invitees", k.RequireAuth, h.userInvitees)
 	v1.GET("/users/:id/node-access", k.RequireAuth, h.nodeAccess)
 	v1.GET("/access-log", k.RequireAuth, h.accessLog)
 	v1.GET("/ip-clusters", k.RequireAuth, h.ipClusters)
