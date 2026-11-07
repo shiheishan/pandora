@@ -8,10 +8,10 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-func rowByID(rows []UserRow, id uuid.UUID) *UserRow {
+func rowByID(rows []UserListItem, id uuid.UUID) *UserRow {
 	for i := range rows {
 		if rows[i].ID == id {
-			return &rows[i]
+			return &rows[i].UserRow
 		}
 	}
 	return nil

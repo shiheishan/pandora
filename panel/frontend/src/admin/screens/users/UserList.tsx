@@ -3,6 +3,8 @@ import { formatDateTime, formatMoney, relativeTime } from '../../../core/format'
 import { navigate } from '../../../core/router'
 import { Avatar, BulkAction, BulkBar, PageCount, StatusDot } from '../../kit'
 import {
+  Button,
+  CountBadge,
   Empty,
   Menu,
   offsetAfterLimitChange,
@@ -33,8 +35,10 @@ import {
   type StatusFilter,
 } from './model'
 import { bulkPlan, isDialogAction, rowActions, type BulkKind, type RowAction } from './rowActions'
+import { AdvancedChips, AdvancedFilterPanel } from './AdvancedFilter'
 import { BulkDialog, RowActionHost, type RowTarget } from './UserActions'
 import { actionEntries } from './UserMore'
+import { advChips, patchAdv, type AdvKey, type AdvState } from './userFilter'
 import listCss from './List.module.css'
 
 export interface ListState {
@@ -44,6 +48,8 @@ export interface ListState {
   offset: number
   /** 每页条数，取值见 USERS_PAGE_SIZES */
   limit: number
+  /** 高级筛选（身份类条件），键见 userFilter.ts */
+  adv: AdvState
 }
 
 const statusSelectOptions = STATUS_FILTERS.filter(([k]) => k !== 'all').map(([value, label]) => ({ value, label }))
@@ -59,13 +65,16 @@ export function UserList({
   openUser: (id: string, tab?: DetailTab) => void
   now: Date
 }) {
-  const users = useUsers(listParams(state.filter, state.group, state.q, state.offset, state.limit))
+  const users = useUsers(listParams(state.filter, state.group, state.q, state.adv, state.offset, state.limit))
   const invalidate = useInvalidateUsers()
+  const chips = useMemo(() => advChips(state.adv), [state.adv])
+  // 地址上带着高级筛选打开时面板直接展开；之后由用户自己收放
+  const [panelOpen, setPanelOpen] = useState(chips.length > 0)
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const [rowTarget, setRowTarget] = useState<RowTarget | null>(null)
   const [bulk, setBulk] = useState<BulkKind | null>(null)
   // 换筛选、搜索、翻页就清掉勾选：看不见的人不能被批量操作碰到
-  const listKey = `${state.filter}|${state.group}|${state.q}|${state.offset}|${state.limit}`
+  const listKey = `${state.filter}|${state.group}|${state.q}|${JSON.stringify(state.adv)}|${state.offset}|${state.limit}`
   const [seenKey, setSeenKey] = useState(listKey)
   if (seenKey !== listKey) {
     setSeenKey(listKey)
@@ -89,6 +98,10 @@ export function UserList({
   }
   const groups = useUserGroups()
   const total = users.data?.total ?? 0
+
+  const hasFilter = !!state.q || state.filter !== 'all' || !!state.group || chips.length > 0
+  const patchAdvanced = (p: Partial<Record<AdvKey, string | undefined>>) => onChange({ adv: patchAdv(state.adv, p), offset: 0 })
+  const clearAdvanced = () => onChange({ adv: {}, offset: 0 })
 
   const groupOptions = [
     { value: 'none', label: '未分组（默认）' },
@@ -150,7 +163,25 @@ export function UserList({
           fieldClassName={listCss.filterSelect}
           onChange={(e) => onChange({ group: e.target.value, offset: 0 })}
         />
+        <Button
+          variant="outline"
+          size="sm"
+          aria-expanded={panelOpen}
+          aria-controls="users-advanced-filter"
+          onClick={() => setPanelOpen((v) => !v)}
+        >
+          更多筛选
+          <CountBadge count={chips.length} aria-label={`已选 ${chips.length} 项`} />
+        </Button>
       </Toolbar>
+      )}
+      {panelOpen && (
+        <div id="users-advanced-filter">
+          <AdvancedFilterPanel adv={state.adv} onPatch={patchAdvanced} onClear={clearAdvanced} />
+        </div>
+      )}
+      {!panelOpen && (
+        <AdvancedChips chips={chips} onRemove={(c) => patchAdvanced(Object.fromEntries(c.keys.map((k) => [k, undefined])))} onClear={clearAdvanced} />
       )}
       <QueryView
         query={users}
@@ -159,12 +190,8 @@ export function UserList({
         empty={
           <Empty
             bare
-            title={state.q || state.filter !== 'all' || state.group ? '没有符合条件的用户' : '还没有用户'}
-            description={
-              state.q || state.filter !== 'all' || state.group
-                ? '换个关键词或筛选条件再看看。'
-                : '用户在用户端注册后会出现在这里。'
-            }
+            title={hasFilter ? '没有符合条件的用户' : '还没有用户'}
+            description={hasFilter ? '换个关键词或筛选条件再看看。' : '用户在用户端注册后会出现在这里。'}
           />
         }
       >
@@ -208,6 +235,12 @@ function columns(now: Date, run: (u: UserRow, a: RowAction) => void): TableColum
                 ? `${u.current_subscription.plan_name}${u.current_subscription.is_trial ? '（试用）' : ''} · ${subExpiryView(u.current_subscription.current_period_end, now).text}`
                 : '无套餐'}
             </span>
+            {/* 后台备注只露一行，全文在悬停提示里 */}
+            {u.admin_note && u.admin_note.trim() !== '' && (
+              <span className={listCss.note} title={u.admin_note}>
+                备注：{u.admin_note}
+              </span>
+            )}
           </div>
         </div>
       ),
@@ -215,7 +248,7 @@ function columns(now: Date, run: (u: UserRow, a: RowAction) => void): TableColum
     {
       key: 'status',
       header: '状态',
-      width: '88px',
+      width: '80px',
       render: (u) => {
         const v = listStatusView(u)
         return <StatusDot tone={dotTone(v.tone)}>{v.label}</StatusDot>
@@ -225,7 +258,7 @@ function columns(now: Date, run: (u: UserRow, a: RowAction) => void): TableColum
       key: 'plan',
       hideOnMobile: true,
       header: '套餐',
-      width: '140px',
+      width: '130px',
       render: (u) => {
         const s = u.current_subscription
         if (!s) return <span className={listCss.muted}>无套餐</span>
@@ -249,7 +282,7 @@ function columns(now: Date, run: (u: UserRow, a: RowAction) => void): TableColum
       key: 'traffic',
       hideOnMobile: true,
       header: '本期流量',
-      width: '160px',
+      width: '140px',
       render: (u) => {
         const s = u.current_subscription
         if (!s) return <span className={listCss.muted}>—</span>
@@ -270,7 +303,7 @@ function columns(now: Date, run: (u: UserRow, a: RowAction) => void): TableColum
       key: 'balance',
       hideOnMobile: true,
       header: '余额',
-      width: '96px',
+      width: '88px',
       align: 'right',
       mono: true,
       render: (u) => formatMoney(u.balance),
@@ -278,6 +311,7 @@ function columns(now: Date, run: (u: UserRow, a: RowAction) => void): TableColum
     {
       key: 'devices',
       hideOnMobile: true,
+      hideBelow: 'tight',
       header: '设备',
       width: '72px',
       align: 'right',
@@ -294,26 +328,43 @@ function columns(now: Date, run: (u: UserRow, a: RowAction) => void): TableColum
       key: 'group',
       hideOnMobile: true,
       header: '用户组',
-      width: '96px',
+      width: '84px',
       render: (u) => <span className={listCss.muted}>{u.group_name || '默认'}</span>,
+    },
+    {
+      key: 'invite',
+      hideOnMobile: true,
+      hideBelow: 'narrow',
+      header: '邀请',
+      width: '150px',
+      render: (u) => (
+        <div className={listCss.stack}>
+          {u.referrer ? (
+            <span className={listCss.ref} title={`邀请人：${u.referrer.email}`}>
+              {u.referrer.email}
+            </span>
+          ) : (
+            <span className={listCss.muted}>—</span>
+          )}
+          {u.invitee_count > 0 && <span className={listCss.small}>邀请了 {u.invitee_count} 人</span>}
+        </div>
+      ),
     },
     {
       key: 'seen',
       hideOnMobile: true,
-      header: '最近登录',
-      width: '96px',
-      align: 'right',
-      render: (u) => (
-        <span className={listCss.muted}>{u.last_login_at ? relativeTime(u.last_login_at, now) : '从未'}</span>
-      ),
-    },
-    {
-      key: 'created',
-      hideOnMobile: true,
-      header: '注册时间',
+      header: '登录 / 注册',
       width: '132px',
       align: 'right',
-      render: (u) => <span className={listCss.when}>{formatDateTime(u.created_at)}</span>,
+      // 注册时间并在第二行：两项都是时间，合成一列免得表格在笔记本宽度撑出页宽
+      render: (u) => (
+        <div className={listCss.stack}>
+          <span className={listCss.muted}>{u.last_login_at ? relativeTime(u.last_login_at, now) : '从未登录'}</span>
+          <span className={listCss.when} title="注册时间">
+            {formatDateTime(u.created_at)}
+          </span>
+        </div>
+      ),
     },
     {
       key: 'actions',

@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // ⌘K 实体搜索（10-16）：有查询时并行查 v1/users、v1/orders、v1/nodes 的列表
-// 接口（都支持 q），各取前 4 条，给 CommandPalette 追加「用户 / 订单 / 节点」三组。
+// 接口（订单与节点收 q，用户收 filter JSON 里的 q），各取前 4 条，给 CommandPalette 追加「用户 / 订单 / 节点」三组。
 //
 // - 防抖：输入停止 200ms 后才发请求，免得每敲一个字发一次。
 // - 取消过期请求：queryFn 把 react-query 的 signal 原样传给 api.get，搜索词变了、
@@ -223,7 +223,7 @@ export function useEntitySearch(
       {
         queryKey: ['admin', 'palette', 'users', term],
         queryFn: ({ signal }: { signal: AbortSignal }) =>
-          api.get('v1/users', entityUsersSchema, { signal, query: { q: term, limit: ENTITY_LIMIT, offset: 0 } }),
+          api.get('v1/users', entityUsersSchema, { signal, query: { filter: JSON.stringify({ q: term }), limit: ENTITY_LIMIT, offset: 0 } }),
         enabled: active,
         retry: false,
         staleTime: 30_000,

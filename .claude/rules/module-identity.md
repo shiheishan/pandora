@@ -58,6 +58,13 @@ paths:
 - 已注销账号：`SetStatus`、`AdminResetPassword`、`AssignGroup`、改邮箱、改备注、改邀请人一律 409「账号已注销」；别的模块对用户的写入口（order 下单与后台开单、ledger 后台加钱、giftcard 兑换、subscription 后台改订阅）在各自 service 里经 `IsDeleted` 判断、同码同文案 409；ledger 后台扣减不拒（注销账号只能扣减，用于线下退款后冲账）。`IsDeleted` 读时给用户行加共享锁（FOR SHARE）并持有到调用方提交，与注销互斥；调用方必须在事务里第一个调（先于锁自己的行），锁序才与注销一致。commission 对已注销账号：门户转余额、提现申请，自动转余额，后台批准提现、标记已打款、通过待复核条目一律 409「账号已注销」（无锁的 `AccountDeleted`，各自先锁住会与注销作废冲突的行再读）；后台驳回提现、作废条目照常。计提时已注销的邀请人等同比例 0（跳过、仍占那一级），读的是无锁的 `AccountDeleted`：结算事务那时已持有库存、券等行锁，不能再等用户行锁（理由见 module-order）；批量筛选不带状态时排除已注销，IP 聚类停用跳过已注销。
 - 批量封禁 `BulkBan` 复用 `BulkFilter`：至少一个条件；命中人数必须等于预览时的 `expected_total`；一次最多 `BulkBanMax`（500）人，同步执行；自己、管理员、已封禁、已注销跳过并计数；路由要 reauth 与幂等键 `user_bulk_ban`。
 
+## 后台用户列表的筛选（2026-11-07）
+- `GET /v1/users` 的筛选只收一个 `filter` 参数（JSON，≤4096 字节，`handler/users_filter.go` 的 `usersFilterRequest`；`DisallowUnknownFields`、只收一个 JSON 值，格式不对 422 `fields.filter`）；分页另走 `limit` / `offset`（`pagination.Parse`）。旧的 `q` / `status` / `group_id` / `sub_state` 散参数已删（不留双轨）。键：`q`（邮箱、显示名片段或用户 id）、`status`（数组）、`group_id`（uuid 或 none）、`sub_state`（经 subscription 端口圈人）、`email_verified`、`email_domain`、`created_from` / `created_to`、`last_login_from` / `last_login_to`（RFC 3339，区间 [from, to)）、`never_logged_in`、`has_referrer`、`referrer`（邀请人邮箱片段或 id）、`invitees_min`、`has_note`、`note`。
+- 校验在 `service/admin_filter.go` 的 `userListQuery`：文字 ≤200 字、域名只收小写字母数字点短横线、`invitees_min` 0–1000000、起止要 from < to；互相矛盾的组合（从没登录过 + 登录时间、没有邀请人 + 邀请人内容、没有备注 + 备注内容）422 并标到对应字段。所有 LIKE 经 `db.ContainsPattern` 转义（`%` `_` 当字面量）。
+- 身份类条件落在 `repo.IdentityCond`（`repo/users_filter.go`）：邀请关系读生效视图 `effective_referrals`（后台改过邀请人的以最新一条为准）；「有备注」把只有空白的备注算没有；邀请人数用 `GROUP BY referrer_user_id HAVING count(*) >= ?` 的子查询，不逐行数。
+- 列表行比通用行多邀请人 `referrer`、邀请人数 `invitee_count`、后台备注 `admin_note`（`service.UserListItem`，`listUserRowResponse`）：整页用 `ReferrersOf` / `InviteeCounts` 两条 `= ANY` 批量查，与行数无关。详情另有同名的 `referrer` / `admin_note`，不在通用行里。
+- 批量运营的 `BulkFilter`（预览 / 导出 / 群发 / 批量封禁）还是自己的一套条件，没有接上面这些身份类条件；要接，四个入口（JSON 与查询串两种形状）和审计摘要 `bulkFilterDigest` 一起改。守卫：`service/admin_filter_pg_test.go`（真库逐项断言命中集合、边界、验证）、`handler/users_filter_test.go`。
+
 ## 溯源总览（2026-10-20）
 - 读服务在 `service/trace.go`（编排）与 `trace_merge.go`（纯函数），类型在 `trace_types.go`；两路数据：审计经 `auditOps.TraceIPs` / `TraceUsers`，拉取日志经端口 `TraceFetches`（subscription 实现，`UseTraceFetches` 注入，`MissingPorts` 会列）。两路 HMAC 盐不同，按解封后的明文（`normTraceIP`）合并，不比哈希。
 - IP 排行：两路各取头部 `TraceScanIPs`（5000），拉取一路额外带回审计头部 200 个 IP，审计一路再补拉取头部 200 个里缺的（`Limit 0` + `ExtraIPs`）；任一路独立 IP 数超过 5000 时概览的独立 IP 数是估算（`DistinctIPsApprox`）。UA 种类两路相加不去重；关联账号每路明细最多 20 个，超了 `AccountsCapped`。

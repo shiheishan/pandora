@@ -7,6 +7,7 @@ import { GroupsTab } from './GroupsTab'
 import { isStatusFilter, parsePageSize, USERS_PAGE } from './model'
 import { isDetailTab, UserDetail, type DetailTab } from './UserDetail'
 import { UserList, type ListState } from './UserList'
+import { advQuery, parseAdv } from './userFilter'
 
 export default function Users({ tab, rest }: AdminScreenProps) {
   const now = useNow()
@@ -27,7 +28,9 @@ function ListTab({ rest, now }: { rest: string[]; now: Date }) {
     q: location.query.get('q') ?? '',
     offset: Math.floor(rawOffset / limit) * limit,
     limit,
+    adv: parseAdv(location.query),
   }
+  const advKey = JSON.stringify(state.adv)
   const selected = rest[0] ?? null
   const detailTab: DetailTab = isDetailTab(rest[1]) ? rest[1] : 'profile'
 
@@ -39,6 +42,7 @@ function ListTab({ rest, now }: { rest: string[]; now: Date }) {
       q: s.q || undefined,
       o: s.offset || undefined,
       n: s.limit === USERS_PAGE ? undefined : s.limit,
+      ...advQuery(s.adv),
     }),
     [],
   )
@@ -47,7 +51,7 @@ function ListTab({ rest, now }: { rest: string[]; now: Date }) {
   const onChange = useCallback(
     (next: Partial<ListState>) => navigate('/users/list', { replace: true, query: query({ ...state, ...next }) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- state 由地址派生，按其原始值比较
-    [state.filter, state.group, state.q, state.offset, state.limit, query],
+    [state.filter, state.group, state.q, state.offset, state.limit, advKey, query],
   )
 
   if (selected) {

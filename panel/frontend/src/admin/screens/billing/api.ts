@@ -61,7 +61,7 @@ export function useUserPick(q: string, enabled: boolean) {
   const term = q.trim()
   return useQuery<UserRow[]>({
     queryKey: [...BK, 'user-pick', term],
-    queryFn: ({ signal }) => api.get('v1/users', usersSchema, { signal, query: { q: term, limit: 8, offset: 0 } }).then((r) => r.users),
+    queryFn: ({ signal }) => api.get('v1/users', usersSchema, { signal, query: { filter: JSON.stringify({ q: term }), limit: 8, offset: 0 } }).then((r) => r.users),
     enabled: enabled && term.length > 0,
     placeholderData: keepPreviousData,
     staleTime: 30_000,

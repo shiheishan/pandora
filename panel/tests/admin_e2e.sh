@@ -316,7 +316,7 @@ ok "全部管理接口在未认证时返回 401"
 #-------------------------------------------------------------------------------
 sec "6. SEC-009 高风险动作需近期重认证"
 
-TUID=$(curl -s "$ADM/v1/users?q=$UE" -H "$AH" | jqr "['users'][0]['id']")
+TUID=$(curl -s -G "$ADM/v1/users" --data-urlencode "filter={\"q\":\"$UE\"}" -H "$AH" | jqr "['users'][0]['id']")
 [ -n "$TUID" ] && ok "定位到测试用户 ${TUID:0:18}…" || bad "找不到测试用户" ""
 
 R=$(curl -s -X POST "$ADM/v1/users/$TUID/status" -H "$AH" -H 'Content-Type: application/json' \

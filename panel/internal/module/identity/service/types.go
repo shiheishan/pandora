@@ -125,6 +125,37 @@ type UserFilter struct {
 	NoGroup bool
 	// SubState 是 active / expired / none；空不筛
 	SubState string
+
+	// 下面是只靠 identity 自己的表判的条件（repo.IdentityCond），nil / 零值不筛；时间区间是 [From, To)
+	// EmailVerified true 已验证邮箱，false 未验证
+	EmailVerified *bool
+	// EmailDomain 是邮箱 @ 后面的域名（不分大小写）
+	EmailDomain string
+	// CreatedFrom / CreatedTo 是注册时间区间
+	CreatedFrom, CreatedTo *time.Time
+	// LastLoginFrom / LastLoginTo 是最近登录时间区间
+	LastLoginFrom, LastLoginTo *time.Time
+	// NeverLoggedIn true 从没登录过，false 登录过
+	NeverLoggedIn *bool
+	// HasReferrer 有无邀请人；Referrer 是邀请人邮箱片段或用户 id
+	HasReferrer *bool
+	Referrer    string
+	// InviteesMin 大于 0 时：名下邀请人数不少于它
+	InviteesMin int
+	// HasNote 有无后台备注；Note 是备注包含的片段
+	HasNote *bool
+	Note    string
+}
+
+// UserListItem 是后台用户列表的一行：UserRow 加上列表才要的邀请关系与后台备注。
+type UserListItem struct {
+	UserRow
+	// Referrer 是邀请人，没有为 nil
+	Referrer *UserRef
+	// InviteeCount 是名下邀请的人数
+	InviteeCount int64
+	// AdminNote 是后台备注原文，没有为 nil
+	AdminNote *string
 }
 
 // UserRow 是后台用户列表的一行（只含 identity 自己的字段）。

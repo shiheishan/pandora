@@ -1,0 +1,144 @@
+// GET /v1/users 的 filter 参数（JSON）：解析、校验与身份类条件的匹配。
+// 键名、取值范围、422 的 fields 键与中文文案照 Go identity/handler/users_filter.go 与 service/admin_filter.go 写。
+import type { User } from './users.ts'
+
+export interface MockUserFilter {
+  q: string
+  status: string[]
+  group_id: string
+  sub_state: string
+  email_verified?: boolean
+  email_domain: string
+  created_from?: number
+  created_to?: number
+  last_login_from?: number
+  last_login_to?: number
+  never_logged_in?: boolean
+  has_referrer?: boolean
+  referrer: string
+  invitees_min: number
+  has_note?: boolean
+  note: string
+}
+
+const KEYS = [
+  'q', 'status', 'group_id', 'sub_state', 'email_verified', 'email_domain', 'created_from', 'created_to',
+  'last_login_from', 'last_login_to', 'never_logged_in', 'has_referrer', 'referrer', 'invitees_min', 'has_note', 'note',
+] as const
+const TIME_KEYS = ['created_from', 'created_to', 'last_login_from', 'last_login_to'] as const
+const BOOL_KEYS = ['email_verified', 'never_logged_in', 'has_referrer', 'has_note'] as const
+const STRING_KEYS = ['q', 'group_id', 'sub_state', 'email_domain', 'referrer', 'note'] as const
+const USER_STATUSES = ['active', 'suspended', 'banned', 'deleted']
+const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/
+const TEXT_MAX = 200
+
+export type ParsedFilter = { ok: true; filter: MockUserFilter } | { ok: false; fields: Record<string, string> }
+
+export function parseUsersFilter(raw: string): ParsedFilter {
+  const bad = { ok: false as const, fields: { filter: '筛选条件格式不正确' } }
+  let obj: Record<string, unknown> = {}
+  if (raw !== '') {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(raw)
+    } catch {
+      return bad
+    }
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return bad
+    obj = parsed as Record<string, unknown>
+  }
+  // Go 用 DisallowUnknownFields，并按类型解码：多余的键、类型不对都是同一句话
+  for (const [k, v] of Object.entries(obj)) {
+    if (!(KEYS as readonly string[]).includes(k)) return bad
+    if ((STRING_KEYS as readonly string[]).includes(k) || (TIME_KEYS as readonly string[]).includes(k)) {
+      if (typeof v !== 'string') return bad
+    } else if ((BOOL_KEYS as readonly string[]).includes(k)) {
+      if (typeof v !== 'boolean') return bad
+    } else if (k === 'invitees_min') {
+      if (typeof v !== 'number' || !Number.isInteger(v)) return bad
+    } else if (k === 'status') {
+      if (!Array.isArray(v) || v.some((s) => typeof s !== 'string')) return bad
+    }
+  }
+  const str = (k: string) => (typeof obj[k] === 'string' ? (obj[k] as string) : '')
+  const bool = (k: string) => (typeof obj[k] === 'boolean' ? (obj[k] as boolean) : undefined)
+  const fields: Record<string, string> = {}
+
+  const group = str('group_id')
+  if (group && group !== 'none' && !/^[0-9a-f-]{36}$/i.test(group)) fields.group_id = '用户组必须是 uuid 或 none'
+  const times: Partial<Record<(typeof TIME_KEYS)[number], number>> = {}
+  for (const k of TIME_KEYS) {
+    const v = str(k)
+    if (!v) continue
+    const ms = RFC3339.test(v) ? Date.parse(v) : Number.NaN
+    if (Number.isNaN(ms)) fields[k] = '时间格式不正确'
+    else times[k] = ms
+  }
+  if (Object.keys(fields).length) return { ok: false, fields }
+
+  const status = (obj.status as string[] | undefined) ?? []
+  if (status.some((s) => !USER_STATUSES.includes(s))) fields.status = '状态只能是 active、suspended、banned、deleted'
+  const subState = str('sub_state')
+  if (subState && !['active', 'expired', 'none'].includes(subState)) fields.sub_state = '订阅状态只能是 active、expired 或 none'
+  for (const k of ['q', 'referrer', 'note'] as const) {
+    if ([...str(k).trim()].length > TEXT_MAX) fields[k] = '最多 200 字'
+  }
+  if (times.created_from !== undefined && times.created_to !== undefined && times.created_from >= times.created_to) fields.created_to = '结束时间要晚于开始时间'
+  if (times.last_login_from !== undefined && times.last_login_to !== undefined && times.last_login_from >= times.last_login_to) fields.last_login_to = '结束时间要晚于开始时间'
+  const never = bool('never_logged_in')
+  if (never && (times.last_login_from !== undefined || times.last_login_to !== undefined)) fields.never_logged_in = '从没登录过的用户没有最近登录时间，不能再限定登录时间'
+  const hasRef = bool('has_referrer')
+  if (hasRef === false && str('referrer').trim()) fields.referrer = '选了「没有邀请人」就不能再按邀请人筛'
+  const hasNote = bool('has_note')
+  if (hasNote === false && str('note').trim()) fields.note = '选了「没有备注」就不能再按备注内容筛'
+  const domain = str('email_domain').trim().replace(/^@/, '').toLowerCase()
+  if (domain && (domain.length > 253 || !/^[a-z0-9.-]+$/.test(domain))) fields.email_domain = '邮箱域名只能含字母、数字、点和短横线，最长 253 个字符'
+  const min = typeof obj.invitees_min === 'number' ? obj.invitees_min : 0
+  if (min < 0 || min > 1_000_000) fields.invitees_min = '邀请人数只能是 1–1000000'
+  if (Object.keys(fields).length) return { ok: false, fields }
+
+  return {
+    ok: true,
+    filter: {
+      q: str('q').trim(),
+      status,
+      group_id: group,
+      sub_state: subState,
+      email_verified: bool('email_verified'),
+      email_domain: domain,
+      created_from: times.created_from,
+      created_to: times.created_to,
+      last_login_from: times.last_login_from,
+      last_login_to: times.last_login_to,
+      never_logged_in: never,
+      has_referrer: hasRef,
+      referrer: str('referrer').trim().toLowerCase(),
+      invitees_min: min,
+      has_note: hasNote,
+      note: str('note').trim().toLowerCase(),
+    },
+  }
+}
+
+/** 身份类条件是否都满足（搜索词、状态、用户组、订阅态由列表接口自己判） */
+export function matchesIdentity(u: User, f: MockUserFilter, inviteeCount: (id: string) => number, byId: (id: string) => User | undefined): boolean {
+  if (f.email_verified !== undefined && u.email_verified !== f.email_verified) return false
+  if (f.email_domain && u.email.split('@')[1]?.toLowerCase() !== f.email_domain) return false
+  const created = Date.parse(u.created_at)
+  if (f.created_from !== undefined && created < f.created_from) return false
+  if (f.created_to !== undefined && created >= f.created_to) return false
+  const login = u.last_login_at === null ? null : Date.parse(u.last_login_at)
+  if (f.last_login_from !== undefined && (login === null || login < f.last_login_from)) return false
+  if (f.last_login_to !== undefined && (login === null || login >= f.last_login_to)) return false
+  if (f.never_logged_in !== undefined && (login === null) !== f.never_logged_in) return false
+  if (f.has_referrer !== undefined && (u.referrer !== null) !== f.has_referrer) return false
+  if (f.referrer) {
+    const ref = u.referrer === null ? undefined : byId(u.referrer)
+    if (!ref || !(ref.email.toLowerCase().includes(f.referrer) || ref.id.toLowerCase() === f.referrer)) return false
+  }
+  if (f.invitees_min > 0 && inviteeCount(u.id) < f.invitees_min) return false
+  const note = (u.admin_note ?? '').trim()
+  if (f.has_note !== undefined && (note !== '') !== f.has_note) return false
+  if (f.note && !(u.admin_note ?? '').toLowerCase().includes(f.note)) return false
+  return true
+}

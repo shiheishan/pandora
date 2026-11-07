@@ -70,7 +70,8 @@ const rows: Row[] = [
   { at: 'users/api.ts', path: `v1/users/${s.portal.user_id}`, schema: userDetailSchema },
   { at: 'users/api.ts', seed: '后台 POST user-groups', path: 'v1/user-groups', schema: userGroupsSchema },
   { at: 'users/api.ts', path: `v1/users/${s.portal.user_id}/profile`, schema: profileSchema },
-  { at: 'users/api.ts', path: 'v1/users', query: { q: s.portal.email, limit: 100, offset: 0 }, schema: usersSchema },
+  { at: 'users/api.ts', path: 'v1/users', query: { filter: JSON.stringify({ q: s.portal.email }), limit: 100, offset: 0 }, schema: usersSchema },
+  { at: 'users/api.ts', path: 'v1/users', query: { filter: JSON.stringify({ email_verified: false, never_logged_in: true, has_note: false }), limit: 25, offset: 0 }, schema: usersSchema },
   { at: 'users/api.ts', path: 'v1/plans', schema: planOptionsSchema },
   { at: 'users/api.ts', seed: '易支付回调开出订阅；nodesim 上报在线 IP', path: 'v1/devices', schema: devicesSchema },
 
@@ -148,7 +149,7 @@ const rows: Row[] = [
   { at: 'billing/api.ts', seed: '门户下单三张', path: 'v1/orders', query: { limit: 25, offset: 0 }, schema: ordersSchema },
   { at: 'billing/api.ts', path: `v1/orders/${s.order_id}`, schema: orderResponseSchema },
   { at: 'billing/api.ts', seed: '易支付回调两笔', path: `v1/orders/${s.order_id}/payments`, schema: paymentHistorySchema },
-  { at: 'billing/api.ts', path: 'v1/users', query: { q: 'smoke', limit: 8, offset: 0 }, schema: usersSchema },
+  { at: 'billing/api.ts', path: 'v1/users', query: { filter: JSON.stringify({ q: 'smoke' }), limit: 8, offset: 0 }, schema: usersSchema },
   { at: 'billing/api.ts', seed: '对已付订单再送一笔易支付回调（挂账）', path: 'v1/late-payments', query: { limit: 25, offset: 0 }, schema: latePaymentsSchema },
   // 每个渠道带最低付款额 min_amount（分，非负整数；易支付没配时是 100），购买模型统一 2.6；页面 schema 已收这一项
   { at: 'billing/api.ts', seed: '迁移种子 offline + 后台建的 smokepay', path: 'v1/payment-providers', schema: providersSchema },

@@ -95,6 +95,23 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 用户名下的后台备注：一行，超出省略 */
+.note {
+  font-size: 12.5px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 邀请列的邀请人邮箱：一行，超出省略 */
+.ref {
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* 注册时间：日期时间一行不换 */
 .when {
   color: var(--text-3);
