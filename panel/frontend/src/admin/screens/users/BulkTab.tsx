@@ -26,6 +26,7 @@ import {
   BULK_EXPIRY,
   BULK_STATUS,
   bulkFilter,
+  bulkFormFromQuery,
   EXPORT_MAX,
   expiryOf,
   expiryPreset,
@@ -46,10 +47,10 @@ import { advChips, filterParam, patchAdv, type AdvKey, type UserFilterBody } fro
 
 type BulkOp = 'csv' | 'mail' | 'ban' | null
 
-export function BulkTab({ now }: { now: Date }) {
+export function BulkTab({ now, query }: { now: Date; query: URLSearchParams }) {
   return (
     <div className={ops.bulkRoot}>
-      <FilterSection now={now} />
+      <FilterSection now={now} query={query} />
       <GenerateSection />
     </div>
   )
@@ -58,9 +59,10 @@ export function BulkTab({ now }: { now: Date }) {
 // ===========================================================================
 // 批量操作用户：筛选 → 确认名单 → 选择操作
 // ===========================================================================
-function FilterSection({ now }: { now: Date }) {
-  const [form, setForm] = useState<BulkForm>({ q: '', status: '', group: '', adv: {} })
-  const [panelOpen, setPanelOpen] = useState(false)
+function FilterSection({ now, query }: { now: Date; query: URLSearchParams }) {
+  // 从列表带条件过来时用地址里的筛选做初始值；之后只在本页改，不写回地址
+  const [form, setForm] = useState<BulkForm>(() => bulkFormFromQuery(query))
+  const [panelOpen, setPanelOpen] = useState(() => Object.keys(form.adv).length > 0)
   const filter = bulkFilter(form)
   const preview = useBulkPreview(filter)
   const plans = usePlanOptions()

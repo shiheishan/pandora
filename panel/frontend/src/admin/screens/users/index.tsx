@@ -4,15 +4,17 @@ import { href, navigate, useHashLocation } from '../../../core/router'
 import type { AdminScreenProps } from '../index'
 import { BulkTab } from './BulkTab'
 import { GroupsTab } from './GroupsTab'
-import { DEFAULT_SORT, isStatusFilter, parsePageSize, parseSort, USERS_PAGE } from './model'
+import { bulkLinkQuery, DEFAULT_SORT, isStatusFilter, parsePageSize, parseSort, USERS_PAGE } from './model'
 import { isDetailTab, UserDetail, type DetailTab } from './UserDetail'
 import { UserList, type ListState } from './UserList'
 import { advQuery, parseAdv } from './userFilter'
 
 export default function Users({ tab, rest }: AdminScreenProps) {
   const now = useNow()
+  const location = useHashLocation()
   if (tab === 'groups') return <GroupsTab />
-  if (tab === 'bulk') return <BulkTab now={now} />
+  // 带着列表筛选打开的批量运营：地址变了（前进后退、再从列表跳一次）就整页重挂，筛选重新取初始值
+  if (tab === 'bulk') return <BulkTab key={location.query.toString()} now={now} query={location.query} />
   return <ListTab rest={rest} now={now} />
 }
 
@@ -74,6 +76,10 @@ function ListTab({ rest, now }: { rest: string[]; now: Date }) {
       state={state}
       onChange={onChange}
       openUser={(id, t) => navigate(path(id, t), { query: query(state) })}
+      openBulk={() => {
+        const q = bulkLinkQuery(state)
+        if (q) navigate('/users/bulk', { query: q })
+      }}
       now={now}
     />
   )
