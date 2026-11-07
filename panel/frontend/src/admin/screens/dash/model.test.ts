@@ -76,8 +76,8 @@ describe('greeting', () => {
     expect(greeting(new Date(2026, 9, 16, 14, 32), me)).toEqual({ date: '10 月 16 日 周五', hello: '下午好，林舟' })
   })
 
-  it('display_name 为 null 时取邮箱本地部分', () => {
-    expect(greeting(new Date(2026, 9, 16, 14, 32), { display_name: null, email: 'lin@example.test' }).hello).toBe('下午好，lin')
+  it('display_name 为 null 时叫管理员，不露邮箱前缀', () => {
+    expect(greeting(new Date(2026, 9, 16, 14, 32), { display_name: null }).hello).toBe('下午好，管理员')
   })
 
   it('me 为 undefined 时只有时段词', () => {

@@ -179,7 +179,7 @@
   --segment-font-size: 12.5px;
   --segment-on-weight: var(--fw-medium);
   --segment-bg-sm: var(--bg);
-  --segment-h-sm: 22px;
+  --segment-h-sm: 28px;
   --segment-option-pad-sm: 8px;
   --segment-font-size-sm: var(--fs-caption);
   --page-bg: var(--bg);
@@ -191,7 +191,7 @@
   --segment-on-bg: var(--surface-3);
   --tag-h: 18px;
   --tag-pad: 0 6px;
-  --tag-font-size: 11.5px;
+  --tag-font-size: var(--fs-caption);
   --tag-weight: var(--fw-medium);
   --button-danger-bg: var(--surface);
   --button-danger-color: var(--danger);

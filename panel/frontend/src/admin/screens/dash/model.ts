@@ -58,16 +58,14 @@ function greetingWord(hour: number): string {
   return '晚上好'
 }
 
-function displayName(me: Pick<AdminMe, 'display_name' | 'email'> | undefined): string {
+// 没设显示名就叫「管理员」，不拿邮箱前缀当称呼（共享屏幕、截图时会露出账号）
+function displayName(me: Pick<AdminMe, 'display_name'> | undefined): string {
   if (!me) return ''
-  const name = me.display_name?.trim()
-  if (name) return name
-  const local = me.email.split('@')[0]?.trim()
-  return local ?? ''
+  return me.display_name?.trim() || '管理员'
 }
 
 /** 问候行：日期「10 月 16 日 周五」+ 问候「下午好，林舟」 */
-export function greeting(now: Date, me: Pick<AdminMe, 'display_name' | 'email'> | undefined): { date: string; hello: string } {
+export function greeting(now: Date, me: Pick<AdminMe, 'display_name'> | undefined): { date: string; hello: string } {
   const weekdays = '日一二三四五六'
   const date = `${now.getMonth() + 1} 月 ${now.getDate()} 日 周${weekdays[now.getDay()]}`
   const word = greetingWord(now.getHours())

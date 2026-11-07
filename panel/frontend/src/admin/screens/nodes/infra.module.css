@@ -240,7 +240,7 @@
 
 /* 权限组成员 chip（点开节点详情） */
 .memberChip {
-  padding: 2px 8px;
+  padding: 5px 10px;
   border: 1px solid var(--border);
   border-radius: 6px;
   font-family: var(--font-mono);

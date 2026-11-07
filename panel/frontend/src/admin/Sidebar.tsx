@@ -17,6 +17,7 @@ import {
   TELEGRAM_ICON,
   THEME_ICONS,
 } from './nav-icons'
+import { PALETTE_SHORTCUT } from './shortcut'
 import { useAdminSiteName } from './site'
 import { guardBadges } from './screens/guard/behaviorLogic'
 import { useGuardAttention } from './screens/guard/behaviorQueries'
@@ -42,7 +43,7 @@ export function Sidebar(p: SidebarProps) {
   const scalePref = useScalePref()
   const runtime = useRuntime()
   const me = useAdminMe().data
-  const name = me?.display_name || me?.email.split('@')[0] || '管理员'
+  const name = me?.display_name || '管理员'
   const email = me?.email ?? ''
 
   const { data } = useDashboardTasks()
@@ -65,10 +66,10 @@ export function Sidebar(p: SidebarProps) {
         <b title={siteName}>{siteName}</b>
       </div>
 
-      <button type="button" className={css.find} onClick={onOpenPalette} aria-label="搜索或跳转（⌘K）">
+      <button type="button" className={css.find} onClick={onOpenPalette} aria-label={`搜索或跳转（${PALETTE_SHORTCUT}）`}>
         <HugeiconsIcon icon={SEARCH_ICON} size={16} strokeWidth={1.6} aria-hidden="true" />
         <span>搜索…</span>
-        <kbd>⌘K</kbd>
+        <kbd>{PALETTE_SHORTCUT}</kbd>
       </button>
 
       <nav aria-label="主导航" className={css.nav}>
