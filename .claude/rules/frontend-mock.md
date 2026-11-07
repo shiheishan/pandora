@@ -39,6 +39,7 @@ paths:
   - 读访问日志、聚类列表、用户画像都不记 `security.source_ip_viewed`（照 Go，用户 10-21 定），只有溯源「显示」记
   - 用户画像照 Go 的 `userProfileResponse` 仍带 `events`（本人作为操作者的审计），后台页面不读它；要删得先删 Go 的字段，假后端跟着删
   - 守卫：`tests/mock-admin-security.test.ts`、`tests/mock-admin-security-profile.test.ts`
+- 用户列表的 `filter`（`admin/users-filter.ts`）：解析、校验、422 的 `fields` 键与中文文案照 Go 的 `users_filter.go` / `admin_filter.go`；格式类错误（未知键、类型不对、非法 uuid / 时间）一次标全，取值与矛盾类错误随后（Go 的 handler 先、service 后）。第 3 阶段的订阅与金额条件（`plan_id` `expire_from` `expire_to` `trial` `balance_min` `balance_max`，由 `matchesSubMoney` 判）和排序（`sort` `dir`，`parseUserSort` / `sortUsers`，没有值的排最后、同值按注册时间新的在前）同样照 Go 的 `admin_filter.go` / `admin_sort.go` 写，守卫 `tests/mock-admin-users-sort.test.ts`；假后端没有 20000 人上限（种子只有几十人）。列表行多 `referrer` / `invitee_count` / `admin_note`（种子里第 1、6 位各有下线，第 10、20、30 位带备注）。守卫 `tests/mock-admin-users-filter.test.ts`。
 - 种子都是确定性的（固定 id、按日期生成），`tests/mock-*.test.ts` 直接用种子里的 id 与数值，改种子要同步改测试
 - 种子只造库里真有的状态与字段（迁移里的 CHECK）：订阅 active / expired，订单 5 态（不做退款，没有退款态与 refunded_amount），意图 requires_action / succeeded / cancelled / expired，收款只有 succeeded，节点服务状态没有 draining；Go 已删的键不吐。种子里的域名一律用保留域（`example.test`、`example.com`），IP 用文档段
   - 邮箱（含打码的 `k***@…`）只用 RFC 2606 / 6761 保留域：`example.com` / `.net` / `.org` 及其子域、`.example`、`.test`、`.invalid`、`.localhost`；dev/ 与 tests/ 下（含 `dev/prototype` 样稿）以及 src/ 下的单测（`*.test.ts(x)`）一律适用，守卫 `tests/seed-emails.test.ts`（白名单 `RESERVED`；例外表 `EXCEPTIONS` 只有样稿里「禁止 Gmail 别名」的说明示例）。注册邮箱后缀白名单（`signup-settings.ts` 的 `email_suffixes`）是照 Go `defaultSignupEmailSuffixes` 的产品缺省，不是邮箱，不在此列

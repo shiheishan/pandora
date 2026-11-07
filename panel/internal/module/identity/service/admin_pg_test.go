@@ -35,7 +35,7 @@ func TestPGListUsers(t *testing.T) {
 		}
 	}
 	frag := strings.Split(emails[0], "@")[0]
-	rows, total, err := e.svc.ListUsers(actx, UserFilter{Query: frag}, 50, 0)
+	rows, total, err := e.svc.ListUsers(actx, UserFilter{Query: frag}, UserSort{}, 50, 0)
 	if err != nil || total < 1 || len(rows) < 1 {
 		t.Fatalf("frag total=%d rows=%d err=%v", total, len(rows), err)
 	}
@@ -43,16 +43,16 @@ func TestPGListUsers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, total, err = e.svc.ListUsers(actx, UserFilter{Query: emails[1]}, 50, 0)
+	rows, total, err = e.svc.ListUsers(actx, UserFilter{Query: emails[1]}, UserSort{}, 50, 0)
 	if err != nil || total != 1 || len(rows) != 1 || rows[0].ID != uByEmail.ID {
 		t.Fatalf("by email total=%d rows=%d id=%v want %v err=%v", total, len(rows), rows[0].ID, uByEmail.ID, err)
 	}
 	u1 := uByEmail
-	rows, total, err = e.svc.ListUsers(actx, UserFilter{Query: u1.ID.String()}, 50, 0)
+	rows, total, err = e.svc.ListUsers(actx, UserFilter{Query: u1.ID.String()}, UserSort{}, 50, 0)
 	if err != nil || total != 1 || len(rows) != 1 || rows[0].ID != u1.ID {
 		t.Fatalf("by id total=%d err=%v", total, err)
 	}
-	rows, _, err = e.svc.ListUsers(actx, UserFilter{Statuses: []string{StatusSuspended}}, 50, 0)
+	rows, _, err = e.svc.ListUsers(actx, UserFilter{Statuses: []string{StatusSuspended}}, UserSort{}, 50, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,12 +65,12 @@ func TestPGListUsers(t *testing.T) {
 	if !found {
 		t.Fatalf("suspended list %+v", rows)
 	}
-	_, _, err = e.svc.ListUsers(actx, UserFilter{Statuses: []string{"bogus"}}, 50, 0)
+	_, _, err = e.svc.ListUsers(actx, UserFilter{Statuses: []string{"bogus"}}, UserSort{}, 50, 0)
 	if codeOf(err) != errs.ValidationFailed {
 		t.Fatalf("bad status: %v", err)
 	}
 	pct := "%"
-	rows, total, err = e.svc.ListUsers(actx, UserFilter{Query: pct}, 50, 0)
+	rows, total, err = e.svc.ListUsers(actx, UserFilter{Query: pct}, UserSort{}, 50, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestPGGroups(t *testing.T) {
 			t.Fatalf("users %d", g.Users)
 		}
 	}
-	rows, _, err := e.svc.ListUsers(actx, UserFilter{Query: u.Email}, 10, 0)
+	rows, _, err := e.svc.ListUsers(actx, UserFilter{Query: u.Email}, UserSort{}, 10, 0)
 	if err != nil || len(rows) != 1 || rows[0].GroupName != "VIP Users" {
 		t.Fatalf("group name %+v err=%v", rows, err)
 	}

@@ -1,5 +1,6 @@
 import { formatBytes, formatMoney } from '../../../core/format'
 import type { BulkFilter, OnlineDevice, OrderRow, OrderStatus, ProfileIpActivity, ProfileRisk, Quota, SubscriptionRow, SubStatus, UserGroup, UserRow, UserStatus, UsersParams } from './api'
+import { advBody, type AdvState, type UserFilterBody } from './userFilter'
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'info' | 'neutral'
 
@@ -32,17 +33,68 @@ export function parsePageSize(raw: string | null): number {
   return (USERS_PAGE_SIZES as readonly number[]).includes(n) ? n : USERS_PAGE
 }
 
-/** 「已过期」是订阅态（sub_state），不是账号状态；「全部用户组」不带 group_id，「未分组」传 none；每页条数是缺省值时不带 limit */
-export function listParams(filter: StatusFilter, group: string, q: string, offset: number, limit: number = USERS_PAGE): UsersParams {
-  const params: UsersParams = { offset }
-  if (limit !== USERS_PAGE) params.limit = limit
+/** 列表排序的键与叫法：键同后端 sort；desc 是从大到小（新的、晚的、多的在前），asc 反过来 */
+export const USER_SORTS = [
+  { key: 'created', label: '注册时间', desc: '新的在前', asc: '旧的在前' },
+  { key: 'last_login', label: '最近登录', desc: '新的在前', asc: '旧的在前' },
+  { key: 'expire', label: '到期时间', desc: '晚的在前', asc: '早的在前' },
+  { key: 'balance', label: '余额', desc: '多的在前', asc: '少的在前' },
+  { key: 'invitees', label: '邀请人数', desc: '多的在前', asc: '少的在前' },
+] as const
+export type UserSortKey = (typeof USER_SORTS)[number]['key']
+export interface UserSort {
+  key: UserSortKey
+  dir: 'asc' | 'desc'
+}
+export const DEFAULT_SORT: UserSort = { key: 'created', dir: 'desc' }
+
+/** 排序下拉的选项：值是「键:方向」，每个键先写缺省方向 */
+export const SORT_OPTIONS = USER_SORTS.flatMap((s) => [
+  { value: `${s.key}:desc`, label: `${s.label} · ${s.desc}` },
+  { value: `${s.key}:asc`, label: `${s.label} · ${s.asc}` },
+])
+
+/** 地址里的排序（s 键、so 方向）；不认识的值一律回缺省 */
+export function parseSort(key: string | null, dir: string | null): UserSort {
+  const k = USER_SORTS.find((s) => s.key === key)?.key ?? DEFAULT_SORT.key
+  return { key: k, dir: dir === 'asc' ? 'asc' : 'desc' }
+}
+
+/** 排序下拉的值 → 排序；不是下拉里的值返回 null */
+export function sortFromOption(value: string): UserSort | null {
+  const [key, dir] = value.split(':')
+  return SORT_OPTIONS.some((o) => o.value === value) ? parseSort(key ?? null, dir ?? null) : null
+}
+
+export const sortOption = (s: UserSort) => `${s.key}:${s.dir}`
+
+/** 列表的筛选条件合成发给后端的 filter：「已过期」是订阅态（sub_state），不是账号状态；「全部用户组」不带 group_id，「未分组」传 none */
+export function listFilter(filter: StatusFilter, group: string, q: string, adv: AdvState): UserFilterBody {
+  const body: UserFilterBody = {}
   const text = q.trim()
-  if (text) params.q = text
-  if (group) params.group_id = group
-  if (filter === 'active') params.status = 'active'
-  if (filter === 'disabled') params.status = 'suspended,banned'
-  if (filter === 'expired') params.sub_state = 'expired'
-  if (filter === 'deleted') params.status = 'deleted'
+  if (text) body.q = text
+  if (group) body.group_id = group
+  if (filter === 'active') body.status = ['active']
+  if (filter === 'disabled') body.status = ['suspended', 'banned']
+  if (filter === 'expired') body.sub_state = 'expired'
+  if (filter === 'deleted') body.status = ['deleted']
+  return { ...body, ...advBody(adv) }
+}
+
+/** 列表查询参数；每页条数、排序是缺省值时不带 */
+export function listParams(
+  filter: StatusFilter,
+  group: string,
+  q: string,
+  adv: AdvState,
+  offset: number,
+  limit: number = USERS_PAGE,
+  sort: UserSort = DEFAULT_SORT,
+): UsersParams {
+  const params: UsersParams = { filter: listFilter(filter, group, q, adv), offset }
+  if (limit !== USERS_PAGE) params.limit = limit
+  if (sort.key !== DEFAULT_SORT.key) params.sort = sort.key
+  if (sort.dir !== DEFAULT_SORT.dir) params.dir = sort.dir
   return params
 }
 

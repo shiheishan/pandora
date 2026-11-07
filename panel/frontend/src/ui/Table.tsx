@@ -28,6 +28,11 @@ export interface TableColumn<T> {
   sortable?: boolean
   /** ≤639 时整列隐藏（样稿 .h-m），把次要信息留给桌面 */
   hideOnMobile?: boolean
+  /**
+   * 列多的宽表在窄屏放不下时，把次要的列让出来（信息仍在详情里）：
+   * narrow 在视口 ≤1699 时整列隐藏，tight 在 ≤1339 时整列隐藏（先让 narrow 的列，再让 tight 的列）
+   */
+  hideBelow?: 'tight' | 'narrow'
 }
 
 export interface TableProps<T> {
@@ -58,6 +63,8 @@ export interface TableProps<T> {
   boxed?: boolean
   /** 行里有弹出菜单时开：不裁切溢出（默认的横向滚动容器会把菜单切掉）；只在列放得下、不需要横向滚动的表上用 */
   overflowVisible?: boolean
+  /** 用固定列宽布局：没写 width 的列吃掉剩余宽度，单元格里的不换行长串靠省略号收住，不再撑出页宽、不把别的列挤扁（用户列表这类首列是邮箱的表用） */
+  fixedLayout?: boolean
   /** 给某一行加 className（如「当前选中」「已归档置灰」）；返回 undefined 不加 */
   rowClassName?: (row: T) => string | undefined
   /** 展开行：`keys` 里的行下面多一行占满整宽的细节（配合 `onRowClick` 切换）；行上带 aria-expanded */
@@ -82,6 +89,7 @@ export function Table<T>({
   stickyHeader,
   boxed,
   overflowVisible,
+  fixedLayout,
   rowClassName,
   expanded,
 }: TableProps<T>) {
@@ -100,11 +108,11 @@ export function Table<T>({
   return (
     <div className={cn(css.root, boxed && css.boxed, overflowVisible && css.visible, footer != null && css.hasFooter)}>
       <div className={cn(css.scroll, overflowVisible && css.visible)}>
-        <table className={cn(css.table, columns.some((c) => c.hideOnMobile) && css.fitMobile)} aria-label={label} aria-busy={loading || undefined}>
+        <table className={cn(css.table, columns.some((c) => c.hideOnMobile) && css.fitMobile, fixedLayout && css.fixedLayout)} aria-label={label} aria-busy={loading || undefined}>
           <colgroup>
             {selection && <col className={css.pickCol} />}
             {columns.map((c) => (
-              <col key={c.key} className={cn(c.hideOnMobile && css.hideMobile)} style={c.width ? { width: c.width } : undefined} />
+              <col key={c.key} className={cn(c.hideOnMobile && css.hideMobile, c.hideBelow && css[c.hideBelow === 'tight' ? 'hideTight' : 'hideNarrow'])} style={c.width ? { width: c.width } : undefined} />
             ))}
           </colgroup>
           <thead>
@@ -134,6 +142,7 @@ export function Table<T>({
                     className={cn(
                       c.align === 'right' && css.right,
                       c.hideOnMobile && css.hideMobile,
+                      c.hideBelow && css[c.hideBelow === 'tight' ? 'hideTight' : 'hideNarrow'],
                       stickyHeader && css.sticky,
                       isSorted && css.sorted,
                     )}
@@ -206,7 +215,7 @@ export function Table<T>({
                         </td>
                       )}
                       {columns.map((c) => (
-                        <td key={c.key} className={cn(c.align === 'right' && css.right, c.mono && 'mono', c.hideOnMobile && css.hideMobile)}>
+                        <td key={c.key} className={cn(c.align === 'right' && css.right, c.mono && 'mono', c.hideOnMobile && css.hideMobile, c.hideBelow && css[c.hideBelow === 'tight' ? 'hideTight' : 'hideNarrow'])}>
                           {c.render(row)}
                         </td>
                       ))}

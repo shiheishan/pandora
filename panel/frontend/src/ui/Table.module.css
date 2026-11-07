@@ -27,6 +27,12 @@
   font-size: 13.5px;
 }
 
+/* 自动布局下，单元格里 nowrap 的长串（邮箱、套餐名）按整串宽度撑列：表格比容器宽，别的列被挤到只剩一个字宽；
+   固定布局按 col 宽度分配，剩余给没写宽度的列，长串由单元格内的省略号收住 */
+.fixedLayout {
+  table-layout: fixed;
+}
+
 .pickCol {
   width: 38px;
 }
@@ -153,11 +159,25 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 48px;
-  padding: 0 14px;
+  /* 表尾一行放得下时就是 48 高；手机上跳页、条数选择会换行，高度跟着内容长，不压住表格行 */
+  min-height: 48px;
+  padding: 4px 14px;
   border-top: 1px solid var(--border);
   color: var(--text-2);
   font-size: 13px;
+}
+
+/* 列的 hideBelow：视口 ≤1699（narrow）或 ≤1339（tight）时整列隐藏，让列多的宽表不撑出页宽 */
+@media (max-width: 1699px) {
+  .hideNarrow {
+    display: none;
+  }
+}
+
+@media (max-width: 1339px) {
+  .hideTight {
+    display: none;
+  }
 }
 
 /* 列的 hideOnMobile：手机上整列（col、表头、单元格）都不出现；

@@ -156,12 +156,12 @@ func TestPGListUsersSubState(t *testing.T) {
 
 	fs.ids = []uuid.UUID{a.ID}
 	fs.exclude = false
-	rows, total, err := e.svc.ListUsers(actx, UserFilter{Query: tag, SubState: "active"}, 50, 0)
+	rows, total, err := e.svc.ListUsers(actx, UserFilter{Query: tag, SubState: "active"}, UserSort{}, 50, 0)
 	if err != nil || total != 1 || len(rows) != 1 || rows[0].ID != a.ID {
 		t.Fatalf("list active total=%d rows=%d err=%v", total, len(rows), err)
 	}
 
-	_, _, err = e.svc.ListUsers(actx, UserFilter{Query: tag, SubState: "x"}, 50, 0)
+	_, _, err = e.svc.ListUsers(actx, UserFilter{Query: tag, SubState: "x"}, UserSort{}, 50, 0)
 	if codeOf(err) != errs.ValidationFailed {
 		t.Fatalf("bad sub_state: %v", err)
 	}

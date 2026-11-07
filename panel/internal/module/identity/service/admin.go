@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"strings"
 	"unicode/utf8"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
@@ -13,51 +12,39 @@ import (
 	"github.com/google/uuid"
 )
 
-// ListUsers 后台用户列表（总数与一页），按注册时间倒序。
-func (s *Service) ListUsers(ctx context.Context, f UserFilter, limit, offset int) ([]UserRow, int64, error) {
-	q := repo.UserListQuery{GroupID: f.GroupID, NoGroup: f.NoGroup}
-	query := strings.TrimSpace(f.Query)
-	if query != "" {
-		q.Pattern = repo.LikePattern(query)
-		if id, err := uuid.Parse(query); err == nil {
-			q.ExactID = &id
-		}
+// ListUsers 后台用户列表（总数与一页）；sort 空按注册时间、新的在前。
+func (s *Service) ListUsers(ctx context.Context, f UserFilter, srt UserSort, limit, offset int) ([]UserListItem, int64, error) {
+	srt, err := normalizeSort(srt)
+	if err != nil {
+		return nil, 0, err
 	}
-	if len(f.Statuses) > 0 {
-		for _, st := range f.Statuses {
-			if st != StatusActive && st != StatusSuspended && st != StatusBanned && st != StatusDeleted {
-				return nil, 0, errs.Invalid(map[string]string{"status": "状态只能是 active、suspended、banned、deleted"})
-			}
-		}
-		q.Statuses = f.Statuses
+	q, err := s.userListQuery(ctx, f)
+	if err != nil {
+		return nil, 0, err
 	}
-	if f.SubState != "" {
-		if f.SubState != "active" && f.SubState != "expired" && f.SubState != "none" {
-			return nil, 0, errs.Invalid(map[string]string{"sub_state": "订阅状态只能是 active、expired 或 none"})
-		}
-		subFilter, subIDs, subExclude, err := s.subIDs(ctx, SubFilter{State: f.SubState})
-		if err != nil {
+	var (
+		rows  []repo.UserListRow
+		total int64
+	)
+	if sortsInSQL(srt.Key) {
+		q.SortKey, q.SortDesc = srt.Key, srt.Desc
+		if total, err = s.repo.CountUsers(ctx, q); err != nil {
 			return nil, 0, err
 		}
-		q.SubFilter = subFilter
-		q.SubIDs = subIDs
-		q.SubExclude = subExclude
-	}
-	total, err := s.repo.CountUsers(ctx, q)
-	if err != nil {
+		if rows, err = s.repo.ListUsers(ctx, q, limit, offset); err != nil {
+			return nil, 0, err
+		}
+	} else if rows, total, err = s.listSorted(ctx, q, srt, limit, offset); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.repo.ListUsers(ctx, q, limit, offset)
-	if err != nil {
-		return nil, 0, err
-	}
-	out := make([]UserRow, 0, len(rows))
+	base := make([]UserRow, 0, len(rows))
+	ids := make([]uuid.UUID, 0, len(rows))
 	for _, r := range rows {
 		gn := ""
 		if r.GroupName != nil {
 			gn = *r.GroupName
 		}
-		out = append(out, UserRow{
+		base = append(base, UserRow{
 			ID:          r.ID,
 			Email:       r.Email,
 			DisplayName: r.DisplayName,
@@ -67,9 +54,26 @@ func (s *Service) ListUsers(ctx context.Context, f UserFilter, limit, offset int
 			CreatedAt:   r.CreatedAt,
 			LastLoginAt: r.LastLoginAt,
 		})
+		ids = append(ids, r.ID)
 	}
-	if err := s.enrichRows(ctx, out); err != nil {
+	if err := s.enrichRows(ctx, base); err != nil {
 		return nil, 0, err
+	}
+	referrers, err := s.repo.ReferrersOf(ctx, ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	invitees, err := s.repo.InviteeCounts(ctx, ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]UserListItem, len(base))
+	for i, row := range base {
+		item := UserListItem{UserRow: row, InviteeCount: invitees[row.ID], AdminNote: rows[i].AdminNote}
+		if ref, ok := referrers[row.ID]; ok {
+			item.Referrer = &UserRef{ID: ref.ID, Email: ref.Email}
+		}
+		out[i] = item
 	}
 	return out, total, nil
 }

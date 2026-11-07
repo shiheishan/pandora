@@ -49,6 +49,7 @@ func Execute() int {
 	root.AddCommand(newAdminCmd(&configPath))
 	root.AddCommand(newBackupCmd(&configPath))
 	root.AddCommand(newImportXboardCmd(&configPath))
+	root.AddCommand(newImportXboardNodesCmd(&configPath))
 	root.AddCommand(newImportXboardHistoryCmd(&configPath))
 	root.AddCommand(newImportXboardCommissionCmd(&configPath))
 

@@ -46,9 +46,15 @@ const userRowShape = {
   balance: int,
   current_subscription: currentSubSchema.nullable(),
 }
-const userRowSchema = z.object(userRowShape)
-export const usersSchema = z.object({ users: z.array(userRowSchema), total: count })
-export type UserRow = z.output<typeof userRowSchema>
+// 列表行在通用行形状上多邀请人、邀请人数、后台备注（详情另有同名字段，见下）
+const listRowSchema = z.object({
+  ...userRowShape,
+  referrer: z.object({ id: z.string(), email: z.string() }).nullable(),
+  invitee_count: count,
+  admin_note: z.string().nullable(),
+})
+export const usersSchema = z.object({ users: z.array(listRowSchema), total: count })
+export type UserRow = z.output<typeof listRowSchema>
 
 // ---------------------------------------------------------------------------
 // GET v1/users/{id}：列表行 + 资料、全部订阅（含配额与设备）、最近 20 单、是否管理员、统计

@@ -9,6 +9,7 @@ import { signupSettingsSchema } from './signupSettings'
 import { bulkBanSchema, generationJobSchema, generationJobsSchema } from './opsSchemas'
 import { balanceEntriesSchema, nodeAccessSchema, profileSchema, quotaSchema, userDetailSchema, usersSchema } from './schemas'
 import { TIMELINE_PAGE } from './timeline'
+import { filterParam, type UserFilterBody } from './userFilter'
 export { bulkBanSchema }
 
 // 订单的封闭枚举与列表行归订单与收款模块（后台-05），用户详情「最近订单」同形
@@ -167,20 +168,22 @@ export const UK = ['admin', 'users'] as const
 export const BALANCE_ENTRIES_PAGE = 20
 
 export interface UsersParams {
-  q?: string
-  status?: string
-  group_id?: string
-  sub_state?: 'active' | 'expired' | 'none'
+  /** 筛选条件；后端只认一个 filter 参数（JSON） */
+  filter: UserFilterBody
   offset: number
   /** 每页条数；不给用缺省 USERS_PAGE */
   limit?: number
+  /** 排序键与方向；不给是注册时间、新的在前 */
+  sort?: string
+  dir?: string
 }
 
 export function useUsers(params: UsersParams) {
   const api = useApi()
   return useQuery({
     queryKey: [...UK, 'list', params],
-    queryFn: ({ signal }) => api.get('v1/users', usersSchema, { signal, query: { ...params, limit: params.limit ?? USERS_PAGE } }),
+    queryFn: ({ signal }) =>
+      api.get('v1/users', usersSchema, { signal, query: { filter: filterParam(params.filter), offset: params.offset, limit: params.limit ?? USERS_PAGE, sort: params.sort, dir: params.dir } }),
     meta: { topics: ['subscriptions.changed', 'orders.changed'] },
     placeholderData: keepPreviousData,
   })
@@ -226,14 +229,14 @@ export function useBalanceEntries(id: string, offset: number) {
 }
 
 /**
- * 按邮箱找人（设备策略只有 subscription_id + email、手动重置只填邮箱）：GET v1/users?q= 是模糊匹配，
+ * 按邮箱找人（设备策略只有 subscription_id + email、手动重置只填邮箱）：filter 里的 q 是模糊匹配，
  * 取邮箱完全相等的那条；找不到返回 null
  */
 export function useFindUserByEmail() {
   const api = useApi()
   return useCallback(
     async (email: string) => {
-      const r = await api.get('v1/users', usersSchema, { query: { q: email.trim(), limit: 100, offset: 0 } })
+      const r = await api.get('v1/users', usersSchema, { query: { filter: filterParam({ q: email.trim() }), limit: 100, offset: 0 } })
       return exactEmail(r.users, email) ?? null
     },
     [api],
