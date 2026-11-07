@@ -10,14 +10,6 @@ name: Panel deploy script contracts
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - "panel/deploy/**"
-      - "panel/db/migrations/**"
-      # 备份链的桩测试用真的 pandora backup：备份工具的 Go 代码变了也要跑
-      - "panel/internal/pkg/dbbackup/**"
-      - "panel/internal/app/backup.go"
-      - ".github/workflows/panel-deploy.yml"
   pull_request:
     paths:
       - "panel/deploy/**"

@@ -12,27 +12,6 @@ name: Panel frontend smoke
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - "panel/internal/**"
-      - "panel/cmd/**"
-      - "panel/db/**"
-      - "panel/web/**"
-      - "panel/go.mod"
-      - "panel/go.sum"
-      - "nodeapi/**"
-      - "pdnd/panel/**"
-      - "pdnd/release/nodesim/**"
-      - "pdnd/go.mod"
-      - "pdnd/go.sum"
-      - "panel/Makefile"
-      - "panel/frontend/src/**"
-      - "panel/frontend/tests/smoke/**"
-      - "panel/frontend/tests/browser/**"
-      - "panel/frontend/package.json"
-      - "panel/frontend/package-lock.json"
-      - "panel/deploy/run-smoke-stack.sh"
-      - ".github/workflows/panel-smoke.yml"
   pull_request:
     paths:
       - "panel/internal/**"

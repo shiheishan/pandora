@@ -5,23 +5,6 @@ name: Panel new stack
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      # 面板 Go 代码、迁移、工具、内嵌前端产物与 e2e 脚本；前端源码归 panel-smoke，部署脚本归 panel-deploy
-      - "panel/**"
-      - "!panel/frontend/**"
-      - "!panel/deploy/**"
-      - "!panel/dev/**"
-      - "!panel/**/*.md"
-      - "nodeapi/**"
-      - ".github/workflows/panel-newstack.yml"
-      - ".github/scripts/deadcode.sh"
-      - "pdnd/panel/**"
-      - "pdnd/release/nodesim/**"
-      # node_kick_e2e 跑真 pdnd：删人断线走 node 的名单 diff 与 NativeCore（kernel）的按用户踢线
-      - "pdnd/core/**"
-      - "pdnd/node/**"
-      - "pdnd/kernel/**"
   pull_request:
     paths:
       # 面板 Go 代码、迁移、工具、内嵌前端产物与 e2e 脚本；前端源码归 panel-smoke，部署脚本归 panel-deploy

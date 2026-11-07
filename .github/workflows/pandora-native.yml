@@ -2,17 +2,6 @@ name: Pandora NativeCore
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - "pdnd/**"
-      - "nodeapi/**"
-      - "panel/internal/module/node/protocol/**"
-      - "panel/web/**"
-      - "panel/frontend/**"
-      - "panel/internal/pkg/webapp/**"
-      - "panel/Makefile"
-      - ".github/workflows/pandora-native.yml"
-      - ".github/scripts/deadcode.sh"
   pull_request:
     paths:
       - "pdnd/**"
