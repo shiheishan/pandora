@@ -28,7 +28,7 @@ import {
 import { diagnose, type Diagnosis } from './diagnose'
 import { nodeCreatedToast } from './infra'
 import { runState, certBadge, sameRunState, type RunState } from './runtime'
-import { StandaloneSale } from './StandaloneSale'
+import { useToggleStandaloneSale } from './StandaloneSale'
 import { NodeBatchEdit } from './NodeBatchEdit'
 import { NodeCopyDialog } from './NodeCopy'
 import { NodeCreateWizard } from './NodeForm'
@@ -161,9 +161,12 @@ export function NodesTab() {
   const toggleIntent = useIntentKey()
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const nodesRef = useRef<NodeRow[]>([])
+  const toggleSale = useToggleStandaloneSale()
+  const toggleSaleRef = useRef(toggleSale)
   useEffect(() => {
     nodesRef.current = loaded ?? list.data?.nodes ?? []
-  }, [loaded, list.data?.nodes])
+    toggleSaleRef.current = toggleSale
+  }, [loaded, list.data?.nodes, toggleSale])
   const toggle = useMutation({
     mutationFn: ({ row, to }: { row: NodeRow; to: 'active' | 'disabled' }) => {
       const body = { items: [{ id: row.id, row_version: row.row_version }], serving_status: to }
@@ -230,7 +233,12 @@ export function NodesTab() {
     (id: string, key: NodeRowKey) => {
       if (key === 'detail') return openNode(id)
       if (key === 'ops') return navigate(`/nodes/nodes/${id}/ops`, { query: Object.fromEntries(parseHash(window.location.hash).query) })
-      setCopyTarget(nodesRef.current.find((n) => n.id === id) ?? null)
+      const node = nodesRef.current.find((n) => n.id === id)
+      if (key === 'sale') {
+        if (node) void toggleSaleRef.current(node)
+        return
+      }
+      setCopyTarget(node ?? null)
     },
     [openNode],
   )
@@ -351,13 +359,17 @@ export function NodesTab() {
             )}
           </span>
           <span>节点</span>
-          <span className={s.colHideMobile}>协议</span>
           <span className={s.colHideMobile}>服务器</span>
+          <span className={s.colHideMobile}>权限组</span>
           <span className={`${css.right} ${s.colHideMobile}`}>在线</span>
           <span className={s.colHideMobile}>负载</span>
           <span className={`${css.right} ${s.colHideMobile}`}>24h 流量</span>
           <span className={s.colHideMobile}>诊断</span>
-          <span>状态</span>
+          <span className={s.stateCell}>
+            <span className={s.colHideMobile}>启用</span>
+            <span>状态</span>
+            <span className={s.colHideMobile} />
+          </span>
         </div>
         <QueryView
           query={source}
@@ -391,6 +403,7 @@ export function NodesTab() {
                 toggling={togglingId === n.id}
                 first={i === 0}
                 last={i === rows.length - 1}
+                flipUp={rows.length > 6 && i >= rows.length - 3}
               />
             ))
           }
@@ -456,9 +469,11 @@ interface NodeLineProps {
   toggling: boolean
   first: boolean
   last: boolean
+  /** 靠近列表底部的行，菜单向上弹，免得被表格底边裁掉 */
+  flipUp: boolean
 }
 
-const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sorting, onPick, onOpen, onMove, onToggle, onAction, toggling, first, last }: NodeLineProps) {
+const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sorting, onPick, onOpen, onMove, onToggle, onAction, toggling, first, last, flipUp }: NodeLineProps) {
   const state = nodeState(n)
   const diag = diagnose(n, run, certBadge(n.cert, now))
   const cpu = n.cpu_percent
@@ -470,6 +485,7 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
   const percent = trafficPercent(n.traffic)
   const isTrafficWarn = percent !== null && percent >= 90
   const online = onlineUsersView(n)
+  const poolNames = n.pools.map((p) => p.name)
   const toggleState = rowToggle(n)
   const mobileSummary = `${protocolLabel(n.node_type)}${state.filter === 'online' && n.online_users ? ` · 在线 ${formatCount(n.online_users)}` : ''}${online.note ? ` · ${online.note}` : ''} · ${formatBytes(n.traffic_bytes_24h)}`
 
@@ -482,8 +498,11 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
             <span className={s.cc}>{n.country_code ?? '—'}</span>
             <span className={s.nameLine}>{n.name}</span>
           </div>
-          <div className={s.nsub}>
+          <div className={s.addrRow}>
+            <span className={s.proto}>{protocolLabel(n.node_type)}</span>
             <span className={s.nsubAddr}>{addressLabel(n)}</span>
+          </div>
+          <div className={s.nsub}>
             {visibleTags.map((t) => (
               <Tag key={t} tone="neutral">
                 {t}
@@ -496,13 +515,22 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
             )}
             {n.relay_count > 0 && <span className={s.relayCount}>+{n.relay_count} 中转</span>}
             {n.ech_enabled && <Tag tone="neutral">ECH</Tag>}
+            {n.allow_standalone_sale && <Tag tone="info" title="这个节点允许不绑套餐、单独售卖；在「⋯」菜单里关闭">独立售卖</Tag>}
           </div>
           <div className={s.mobileSummary}>{mobileSummary}</div>
           {diag && <div className={`${s.mobileDiag} ${s[`diag_${diag.tone}`]}`}>{diag.text}</div>}
         </div>
       </button>
-      <span className={`${css.muted} ${s.colHideMobile}`}>{protocolLabel(n.node_type)}</span>
       <span className={`${css.muted} ${css.ellipsis} ${s.colHideMobile}`}>{n.server_name ?? '未绑定'}</span>
+      <span className={`${s.poolCell} ${s.colHideMobile}`} title={poolNames.join('、')}>
+        {poolNames.length === 0 && <span className={css.muted}>—</span>}
+        {poolNames.slice(0, 2).map((name) => (
+          <Tag key={name} tone="neutral">
+            {name}
+          </Tag>
+        ))}
+        {poolNames.length > 2 && <Tag tone="neutral">+{poolNames.length - 2}</Tag>}
+      </span>
       <span className={`${css.mono} ${css.right} ${s.colHideMobile}`} title={online.note ?? `在线 IP ${n.online_ips}`}>
         {online.value}
         {online.note && (
@@ -530,39 +558,49 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
       <span className={s.stateCell}>
         {sorting ? (
           <>
-            <Button size="xs" variant="ghost" aria-label={`${n.name} 上移`} disabled={first} onClick={() => onMove(index, -1)}>
-              ↑
-            </Button>
-            <Button size="xs" variant="ghost" aria-label={`${n.name} 下移`} disabled={last} onClick={() => onMove(index, 1)}>
-              ↓
-            </Button>
+            <span className={s.switchCell}>
+              <Button size="xs" variant="ghost" aria-label={`${n.name} 上移`} disabled={first} onClick={() => onMove(index, -1)}>
+                ↑
+              </Button>
+            </span>
+            <span className={s.statusCell}>
+              <Button size="xs" variant="ghost" aria-label={`${n.name} 下移`} disabled={last} onClick={() => onMove(index, 1)}>
+                ↓
+              </Button>
+            </span>
+            <span />
           </>
         ) : (
           <>
-            {!toggleState && <span className={s.toggleSpacer} aria-hidden="true" />}
-            {toggleState && (
-              <Switch
-                aria-label={`${toggleState.on ? '停用' : '启用'} ${n.name}`}
-                title={toggleState.reason ?? (toggleState.on ? '点一下停用（不再下发给用户）' : '点一下启用')}
-                checked={toggleState.on}
-                disabled={toggling || toggleState.reason !== null}
-                onChange={() => onToggle(n.id)}
-              />
-            )}
-            <span className={css.state}>
-              <span className={`${css.dot} ${css[`dot_${state.tone}`]}`} aria-hidden="true" />
-              {state.label}
+            <span className={s.switchCell}>
+              {toggleState && (
+                <Switch
+                  aria-label={`${toggleState.on ? '停用' : '启用'} ${n.name}`}
+                  title={toggleState.reason ?? (toggleState.on ? '点一下停用（不再下发给用户）' : '点一下启用')}
+                  checked={toggleState.on}
+                  disabled={toggling || toggleState.reason !== null}
+                  onChange={() => onToggle(n.id)}
+                />
+              )}
             </span>
-            {state.note && <Tag tone={state.note === '排空中' ? 'warn' : 'neutral'}>{state.note}</Tag>}
-            <StandaloneSale node={n} />
-            <Menu
-              label={`${n.name} 的操作`}
-              triggerLabel={`${n.name} 的操作`}
-              triggerClassName={s.menuTrigger}
-              trigger={<span aria-hidden="true">⋯</span>}
-              align="end"
-              entries={nodeRowEntries(n).map((e) => ({ kind: 'item' as const, key: e.key, label: e.label, disabled: e.reason !== null, hint: e.reason ?? undefined, onSelect: () => onAction(n.id, e.key) }))}
-            />
+            <span className={s.statusCell}>
+              <span className={css.state}>
+                <span className={`${css.dot} ${css[`dot_${state.tone}`]}`} aria-hidden="true" />
+                {state.label}
+              </span>
+              {state.note && <Tag tone={state.note === '排空中' ? 'warn' : 'neutral'}>{state.note}</Tag>}
+            </span>
+            <span className={s.menuCell}>
+              <Menu
+                label={`${n.name} 的操作`}
+                triggerLabel={`${n.name} 的操作`}
+                triggerClassName={s.menuTrigger}
+                trigger={<span aria-hidden="true">⋯</span>}
+                align="end"
+                placement={flipUp ? 'top' : 'bottom'}
+                entries={nodeRowEntries(n).map((e) => ({ kind: 'item' as const, key: e.key, label: e.label, disabled: e.reason !== null, hint: e.reason ?? undefined, onSelect: () => onAction(n.id, e.key) }))}
+              />
+            </span>
           </>
         )}
       </span>
@@ -595,6 +633,7 @@ function sameLineProps(a: NodeLineProps, b: NodeLineProps): boolean {
     a.sorting === b.sorting &&
     a.first === b.first &&
     a.last === b.last &&
+    a.flipUp === b.flipUp &&
     a.onPick === b.onPick &&
     a.onOpen === b.onOpen &&
     a.onMove === b.onMove &&

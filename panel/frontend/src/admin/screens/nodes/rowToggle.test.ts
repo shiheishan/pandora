@@ -16,13 +16,18 @@ describe('行内启用开关', () => {
 })
 
 describe('行末菜单', () => {
-  it('三项：详情、复制、身份与操作；没配协议的草稿复制灰着并写原因', async () => {
+  it('四项：详情、复制、独立售卖、身份与操作；没配协议的草稿复制灰着并写原因，退役节点不能改售卖', async () => {
     const { nodeRowEntries } = await import('./logic')
-    expect(nodeRowEntries({ node_type: 'vless' }).map((e) => [e.key, e.reason])).toEqual([
+    const base = { node_type: 'vless', serving_status: 'active', allow_standalone_sale: false } as const
+    expect(nodeRowEntries(base).map((e) => [e.key, e.reason])).toEqual([
       ['detail', null],
       ['copy', null],
+      ['sale', null],
       ['ops', null],
     ])
-    expect(nodeRowEntries({ node_type: '' }).find((e) => e.key === 'copy')?.reason).toContain('协议')
+    expect(nodeRowEntries({ ...base, node_type: '' }).find((e) => e.key === 'copy')?.reason).toContain('协议')
+    expect(nodeRowEntries(base).find((e) => e.key === 'sale')?.label).toBe('允许独立售卖')
+    expect(nodeRowEntries({ ...base, allow_standalone_sale: true }).find((e) => e.key === 'sale')?.label).toBe('关闭独立售卖')
+    expect(nodeRowEntries({ ...base, serving_status: 'retired' }).find((e) => e.key === 'sale')?.reason).toContain('退役')
   })
 })

@@ -1113,7 +1113,7 @@ export function rowToggle(n: Pick<NodeRow, 'serving_status' | 'server_id'>): Row
 // ---------------------------------------------------------------------------
 // 列表行末「⋯」菜单：只放跳转与复制（启停有行内开关，上线、绑定、退役在详情页有检查与确认）
 // ---------------------------------------------------------------------------
-export type NodeRowKey = 'detail' | 'copy' | 'ops'
+export type NodeRowKey = 'detail' | 'copy' | 'sale' | 'ops'
 
 export interface NodeRowEntry {
   key: NodeRowKey
@@ -1122,10 +1122,11 @@ export interface NodeRowEntry {
   reason: string | null
 }
 
-export function nodeRowEntries(n: Pick<NodeRow, 'node_type'>): NodeRowEntry[] {
+export function nodeRowEntries(n: Pick<NodeRow, 'node_type' | 'serving_status' | 'allow_standalone_sale'>): NodeRowEntry[] {
   return [
     { key: 'detail', label: '打开详情', reason: null },
     { key: 'copy', label: '复制节点', reason: copyBlock(n) },
+    { key: 'sale', label: n.allow_standalone_sale ? '关闭独立售卖' : '允许独立售卖', reason: n.serving_status === 'retired' ? '已退役的节点不能改' : null },
     { key: 'ops', label: '身份与操作（绑定、退役）', reason: null },
   ]
 }
