@@ -4,7 +4,7 @@ import { href, navigate, useHashLocation } from '../../../core/router'
 import type { AdminScreenProps } from '../index'
 import { BulkTab } from './BulkTab'
 import { GroupsTab } from './GroupsTab'
-import { isStatusFilter } from './model'
+import { isStatusFilter, parsePageSize, USERS_PAGE } from './model'
 import { isDetailTab, UserDetail, type DetailTab } from './UserDetail'
 import { UserList, type ListState } from './UserList'
 
@@ -18,18 +18,28 @@ export default function Users({ tab, rest }: AdminScreenProps) {
 function ListTab({ rest, now }: { rest: string[]; now: Date }) {
   const location = useHashLocation()
   const f = location.query.get('f')
+  const limit = parsePageSize(location.query.get('n'))
+  // 偏移落在页的起点：手改地址改出的零头偏移按所在页算，页码与「第几条」才对得上
+  const rawOffset = Math.max(0, Number.parseInt(location.query.get('o') ?? '', 10) || 0)
   const state: ListState = {
     filter: isStatusFilter(f) ? f : 'all',
     group: location.query.get('g') ?? '',
     q: location.query.get('q') ?? '',
-    offset: Math.max(0, Number.parseInt(location.query.get('o') ?? '', 10) || 0),
+    offset: Math.floor(rawOffset / limit) * limit,
+    limit,
   }
   const selected = rest[0] ?? null
   const detailTab: DetailTab = isDetailTab(rest[1]) ? rest[1] : 'profile'
 
   // 查询串：默认值不写进地址
   const query = useCallback(
-    (s: ListState) => ({ f: s.filter === 'all' ? undefined : s.filter, g: s.group || undefined, q: s.q || undefined, o: s.offset || undefined }),
+    (s: ListState) => ({
+      f: s.filter === 'all' ? undefined : s.filter,
+      g: s.group || undefined,
+      q: s.q || undefined,
+      o: s.offset || undefined,
+      n: s.limit === USERS_PAGE ? undefined : s.limit,
+    }),
     [],
   )
   const path = (id: string | null, t?: DetailTab) => (id ? `/users/list/${encodeURIComponent(id)}${t && t !== 'profile' ? `/${t}` : ''}` : '/users/list')
@@ -37,7 +47,7 @@ function ListTab({ rest, now }: { rest: string[]; now: Date }) {
   const onChange = useCallback(
     (next: Partial<ListState>) => navigate('/users/list', { replace: true, query: query({ ...state, ...next }) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- state 由地址派生，按其原始值比较
-    [state.filter, state.group, state.q, state.offset, query],
+    [state.filter, state.group, state.q, state.offset, state.limit, query],
   )
 
   if (selected) {

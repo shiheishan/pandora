@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { formatMoney, relativeTime } from '../../../core/format'
+import { formatDateTime, formatMoney, relativeTime } from '../../../core/format'
 import { navigate } from '../../../core/router'
 import { Avatar, BulkAction, BulkBar, PageCount, StatusDot } from '../../kit'
 import {
-  Button,
   Empty,
   Menu,
+  offsetAfterLimitChange,
+  Pager,
   QueryView,
   SearchField,
   Select,
@@ -14,7 +15,7 @@ import {
   Toolbar,
   type TableColumn,
 } from '../../../ui'
-import { useInvalidateUsers, useUserGroups, useUsers, USERS_PAGE, type UserRow } from './api'
+import { useInvalidateUsers, useUserGroups, useUsers, type UserRow } from './api'
 import type { DetailTab } from './UserDetail'
 import { dotTone, listStatusView } from './detail'
 import {
@@ -28,10 +29,12 @@ import {
   subExpiryView,
   trafficView,
   userLabel,
+  USERS_PAGE_SIZES,
   type StatusFilter,
 } from './model'
-import { bulkPlan, rowActions, type BulkKind, type RowAction } from './rowActions'
-import { BulkDialog, RowActionHost, type DialogAction, type RowTarget } from './UserActions'
+import { bulkPlan, isDialogAction, rowActions, type BulkKind, type RowAction } from './rowActions'
+import { BulkDialog, RowActionHost, type RowTarget } from './UserActions'
+import { actionEntries } from './UserMore'
 import listCss from './List.module.css'
 
 export interface ListState {
@@ -39,6 +42,8 @@ export interface ListState {
   group: string
   q: string
   offset: number
+  /** 每页条数，取值见 USERS_PAGE_SIZES */
+  limit: number
 }
 
 const statusSelectOptions = STATUS_FILTERS.filter(([k]) => k !== 'all').map(([value, label]) => ({ value, label }))
@@ -54,13 +59,13 @@ export function UserList({
   openUser: (id: string, tab?: DetailTab) => void
   now: Date
 }) {
-  const users = useUsers(listParams(state.filter, state.group, state.q, state.offset))
+  const users = useUsers(listParams(state.filter, state.group, state.q, state.offset, state.limit))
   const invalidate = useInvalidateUsers()
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const [rowTarget, setRowTarget] = useState<RowTarget | null>(null)
   const [bulk, setBulk] = useState<BulkKind | null>(null)
   // 换筛选、搜索、翻页就清掉勾选：看不见的人不能被批量操作碰到
-  const listKey = `${state.filter}|${state.group}|${state.q}|${state.offset}`
+  const listKey = `${state.filter}|${state.group}|${state.q}|${state.offset}|${state.limit}`
   const [seenKey, setSeenKey] = useState(listKey)
   if (seenKey !== listKey) {
     setSeenKey(listKey)
@@ -79,15 +84,11 @@ export function UserList({
       case 'orders':
         return navigate('/billing/orders', { query: { user_id: u.id } })
       default:
-        return setRowTarget({ id: u.id, action: a.key as DialogAction })
+        if (isDialogAction(a.key)) setRowTarget({ id: u.id, action: a.key })
     }
   }
   const groups = useUserGroups()
   const total = users.data?.total ?? 0
-  const pageFrom = total === 0 ? 0 : state.offset + 1
-  const pageTo = total === 0 ? 0 : Math.min(state.offset + USERS_PAGE, total)
-  const noPrev = total === 0 || state.offset <= 0
-  const noNext = total === 0 || state.offset + USERS_PAGE >= total
 
   const groupOptions = [
     { value: 'none', label: '未分组（默认）' },
@@ -97,14 +98,16 @@ export function UserList({
   const tableFooter = (
     <div className={listCss.foot}>
       <span>共 {total.toLocaleString('en-US')} 位</span>
-      <span className={listCss.footSpacer} />
-      <span className={listCss.range}>第 {pageFrom}–{pageTo} 条</span>
-      <Button size="sm" disabled={noPrev} onClick={() => onChange({ offset: Math.max(0, state.offset - USERS_PAGE) })}>
-        上一页
-      </Button>
-      <Button size="sm" disabled={noNext} onClick={() => onChange({ offset: state.offset + USERS_PAGE })}>
-        下一页
-      </Button>
+      <Pager
+        inline
+        jump
+        total={total}
+        limit={state.limit}
+        offset={state.offset}
+        onChange={(offset) => onChange({ offset })}
+        sizes={USERS_PAGE_SIZES}
+        onLimitChange={(limit) => onChange({ limit, offset: offsetAfterLimitChange(state.offset, limit) })}
+      />
     </div>
   )
 
@@ -305,6 +308,14 @@ function columns(now: Date, run: (u: UserRow, a: RowAction) => void): TableColum
       ),
     },
     {
+      key: 'created',
+      hideOnMobile: true,
+      header: '注册时间',
+      width: '132px',
+      align: 'right',
+      render: (u) => <span className={listCss.when}>{formatDateTime(u.created_at)}</span>,
+    },
+    {
       key: 'actions',
       header: '',
       width: '56px',
@@ -325,10 +336,7 @@ function RowMenu({ user, run }: { user: UserRow; run: (u: UserRow, a: RowAction)
         triggerClassName={listCss.menuTrigger}
         trigger={<span aria-hidden="true">⋯</span>}
         align="end"
-        entries={rowActions(user).flatMap((a) => [
-          ...(a.separator ? [{ kind: 'separator' as const, key: `sep-${a.key}` }] : []),
-          { kind: 'item' as const, key: a.key, label: a.label, danger: a.danger, disabled: a.reason !== null, hint: a.reason ?? undefined, onSelect: () => run(user, a) },
-        ])}
+        entries={actionEntries(rowActions({ status: user.status, hasSub: user.current_subscription !== null }), (a) => run(user, a))}
       />
     </span>
   )

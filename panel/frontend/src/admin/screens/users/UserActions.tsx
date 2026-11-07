@@ -3,20 +3,17 @@ import { isApiError } from '../../../core/api'
 import { useApi } from '../../../shell/runtime'
 import { Input, Segmented, Select, TextArea, useToast } from '../../../ui'
 import { useFailure } from '../../actions'
-import { okSchema, statusSetSchema, userDeletedSchema, useInvalidateUsers, useUser, useUserGroups, type UserRow } from './api'
-import { ActionModal, RevealDialog, RotateDialog, StatusDialog } from './dialogs'
-import { assignableGroups, currentSubscription, groupOptionLabel, REASON_MAX, REASON_MIN, userLabel } from './model'
-import { BULK_LABEL, bulkPlan, outcomeSummary, runBulk, type BulkKind, type RowActionKey } from './rowActions'
-import { ResetTrafficDialog } from './SubEditDialogs'
-import { DeleteDialog } from './UserEditDialogs'
+import { okSchema, statusSetSchema, userDeletedSchema, useUser, useUserGroups, type UserRow } from './api'
+import { ActionModal } from './dialogs'
+import { assignableGroups, groupOptionLabel, REASON_MAX, REASON_MIN, userLabel } from './model'
+import { BULK_LABEL, bulkPlan, outcomeSummary, runBulk, type BulkKind, type DialogAction } from './rowActions'
+import { UserDialogs } from './UserMore'
 import css from './Users.module.css'
 
 // ---------------------------------------------------------------------------
-// 行菜单里要弹对话框的几项（启用 / 禁用、注销、复制与重置订阅链接、重置流量）：
-// 对话框原来都是详情页用的、要完整的用户详情，所以这里点了才按 id 取一次详情，取到再挂对应的那一个。
+// 行菜单里要弹对话框的几项（改邮箱、备注、邀请人、重置密码、启用 / 禁用、注销、订阅链接、重置流量）：
+// 对话框原来都是详情页用的、要完整的用户详情，所以这里点了才按 id 取一次详情，取到再交给详情页同一个宿主 UserDialogs 挂载。
 // ---------------------------------------------------------------------------
-export type DialogAction = Extract<RowActionKey, 'disable' | 'enable' | 'delete' | 'reveal' | 'rotate' | 'resetTraffic'>
-
 export interface RowTarget {
   id: string
   action: DialogAction
@@ -24,24 +21,9 @@ export interface RowTarget {
 
 export function RowActionHost({ target, onClose }: { target: RowTarget | null; onClose: () => void }) {
   const detail = useUser(target?.id ?? null)
-  const invalidate = useInvalidateUsers()
   const d = target ? detail.data : undefined
   if (!target || !d) return null
-  const done = () => void invalidate()
-  const sub = currentSubscription(d.subscriptions)
-  switch (target.action) {
-    case 'disable':
-    case 'enable':
-      return <StatusDialog user={d} open onClose={onClose} onDone={done} />
-    case 'delete':
-      return <DeleteDialog user={d} open onClose={onClose} onDone={done} />
-    case 'reveal':
-      return <RevealDialog user={d} subscriptionId={sub?.id ?? null} open onClose={onClose} />
-    case 'rotate':
-      return <RotateDialog user={d} subscriptionId={sub?.id ?? null} open onClose={onClose} onDone={done} />
-    case 'resetTraffic':
-      return <ResetTrafficDialog user={d} subscription={sub ?? null} onClose={onClose} onDone={done} />
-  }
+  return <UserDialogs d={d} dialog={target.action} onClose={onClose} />
 }
 
 // ---------------------------------------------------------------------------

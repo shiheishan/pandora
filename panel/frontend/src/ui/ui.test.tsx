@@ -307,6 +307,35 @@ describe('data views', () => {
     expect(last).toMatch(/<button[^>]*disabled=""[^>]*>下一页/)
   })
 
+  it('Pager opt-in: jump adds first / last and a page box, sizes adds a per-page select; default markup stays', () => {
+    const plain = html(<Pager total={4410} limit={25} offset={50} onChange={noop} />)
+    expect(plain).not.toContain('首页')
+    expect(plain).not.toContain('跳转')
+    expect(plain).not.toContain('每页条数')
+    const rich = html(<Pager total={4410} limit={25} offset={50} onChange={noop} jump sizes={[25, 50, 100]} onLimitChange={noop} />)
+    expect(rich).toContain('第 3 / 177 页 · 共 4410 条')
+    for (const word of ['首页', '末页', '跳转', 'aria-label="跳转到第几页"', 'aria-label="每页条数"', '25 条/页']) expect(rich).toContain(word)
+    // 第一页：首页、上一页灰着；末页可点
+    const first = html(<Pager total={4410} limit={25} offset={0} onChange={noop} jump />)
+    expect(first).toMatch(/<button[^>]*disabled=""[^>]*>首页/)
+    expect(first).toMatch(/<button[^>]*disabled=""[^>]*>上一页/)
+    expect(first).not.toMatch(/<button[^>]*disabled=""[^>]*>末页/)
+    // 最后一页：下一页、末页灰着
+    const last = html(<Pager total={4410} limit={25} offset={4400} onChange={noop} jump />)
+    expect(last).toMatch(/<button[^>]*disabled=""[^>]*>末页/)
+    expect(last).toMatch(/<button[^>]*disabled=""[^>]*>下一页/)
+  })
+
+  it('Pager with sizes still offers the select on a single page, but hides when even the smallest size fits', () => {
+    const one = html(<Pager total={40} limit={50} offset={0} onChange={noop} sizes={[25, 50, 100]} onLimitChange={noop} />)
+    expect(one).toContain('第 1 / 1 页 · 共 40 条')
+    expect(one).toContain('aria-label="每页条数"')
+    expect(one).not.toContain('下一页')
+    expect(html(<Pager total={20} limit={25} offset={0} onChange={noop} sizes={[25, 50, 100]} onLimitChange={noop} />)).toBe('')
+    // 当前条数不在档位里时补进选项，下拉不会是空的
+    expect(html(<Pager total={500} limit={30} offset={0} onChange={noop} sizes={[25, 50]} onLimitChange={noop} />)).toContain('30 条/页')
+  })
+
   it('QueryView renders loading, 404 as missing, other errors with retry, empty, then data', () => {
     const view = (q: ReturnType<typeof query<string[]>>) => html(<QueryView query={q} empty={<p>空的</p>}>{(rows) => <p>{rows.join(',')}</p>}</QueryView>)
     expect(view(query({ isPending: true }))).toContain('aria-label="加载中"')
