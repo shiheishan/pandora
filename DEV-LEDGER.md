@@ -12,7 +12,7 @@
 - **当前线上（2026-11-07 下午，取代上面两条里的版本号）**：`366bc942`（取消分类 A 批 `ca2b23fc` + 清 3 个旧门禁红灯）加上 `3a49e21e`（取消的 5xx 访问行降为 Info）。后者是在独立 worktree 里基于 `366bc942` 摘取单个提交构建的（worktree 提交 `3daab748`，不在 main 上），**所以线上不含 main 上随后并入的 `d52e66fc` 后台 UI 第 1 批**（那批作者自述没在浏览器里验过）；下次从 main 构建会连它一起带上线，发之前要先看过。二进制 SHA256 `c68d39bcbb05e36be5dbea330c19c79e5e94a0a3ade26ecc27c7062a1e10f973`，库仍是 115（无迁移）。旧二进制在 `/root/pandora-predeploy-20261107-cancel-3daab748/pandora.prev`（即 `366bc942` 那版，SHA `5d3b1b5a…0a660c`），回滚脚本 `ops-local/rollback-cancel-a.sh`；更早一版在 `/root/pandora-predeploy-20261107-cancel-366bc942/`。均未推送、未打标签、未发 Release；nginx 只在 B 批观测的十分钟内临时改过，已还原。详见下方「取消分类 A 批」。
 - **Xboard 对照与防御安全审核（2026-11-07，只读，未改代码与线上）**：报告在维护者本机 `ops-local/audit-xboard-guard-20261107/REPORT.md`（含未修复的安全细节，不入公开仓库）。结论摘要：功能对照抽查未发现需要立即补的功能，较明显的差异是支付渠道少于 Xboard、没有第三方客户端 API 兼容，都属产品决定；防御审核发现 4 项值得修（名单无自锁保护、名单审计不记值、guard 限流对 IPv6 按整地址计、UA 放行可被伪造），线上 guard 当前模式未能确认。待用户定是否做「防御加固」批。
 
-### 防御加固批（2026-11-07 已按默认实现并通过本地门禁，已本地提交 （提交标题「feat(guard): 防御加固批 H1-H4」），未推送、未部署）
+### 防御加固批（2026-11-07 已按默认实现并通过本地门禁，已本地提交 （提交标题「feat(guard): 防御加固批 H1-H4」），未推送；已于 11-07 上线（见下「上线」行））
 - 目标：补上防御审核里 4 项会让拦截失效或事后查不清的问题，不改默认模式、不改现有判定顺序以外的行为。
 - 范围（同一组件、同类风险，合成一批、一次发布；每项各留改前改后的用例结果）：
   1. **H1 名单写入防自锁（审核 D3）**：`AddRules` 拒绝过宽前缀（IPv4 短于 /16、IPv6 短于 /32，与节点灰名单同口径，allow 与 deny 都拦）；拒绝覆盖本次请求自己来源 IP 的 deny 规则；新增 `pandora admin guard-reset`（只在服务器本机跑，把模式回到监控、写审计），拦错了人时不用改库。后台登录挂着网站防御已核实（`auth/handler/handler.go:103`）。
@@ -30,6 +30,7 @@
 - 实现结果（用户 11-07「按默认开工」：H4 方案 A、/16 与 /32、H2 必填）：H1 `rules.go` 拒过宽前缀与覆盖自己来源的拦截规则，新增本机命令 `pandora admin guard-reset`；H2 设置保存、加名单、删名单必填原因（删除带请求体），审计记值与原因，前端设置条、添加弹窗、删除弹窗加原因输入，假后端同步；H3 限流与猜链接按 `sourceNet`（IPv6 /64）；H4 `uaTrusted` 只豁免 UA 判定与 UA 评分。`service.go` 超 800 行，规则相关代码纯搬到 `rules.go`。
 - 证据：Go 1.26.10 + 真 PG 下 guard、app、httpx、auth、refactorcheck 测试全绿；每项破坏判定点后用例变红（6 处：限流键、猜链接键、UA 绕过、宽前缀、自我覆盖、原因必填）并已还原；go vet、golangci-lint --new-from-rev=HEAD 0 issues、deadcode 无；前端 typecheck、eslint+knip、guard 与 mock 的 vitest 通过。
 - 未验证：未跑前端完整 `npm run check`（含双端构建）与 `make frontend-embed`；浏览器里没走一遍新弹窗；没有线上部署；`guard-reset` 只在测试库验证过，没在服务器上跑。
+- 上线（2026-11-07 约 08:05，用户「先部署」）：线上当时已是 `cb9e0029`（07:23 发的，账本此前记的版本已过时），所以在独立 worktree 里以 `cb9e0029` 为基底只加本批代码（不含 main 上的 `d52e66fc` 后台 UI 第 1 批），构建提交 `5d679b0d`（worktree 内，不在 main）。二进制 SHA256 `d8bc89ff…0b527f`，无迁移，库仍 115；部署前加密备份已验证。旧二进制在 `/root/pandora-predeploy-20261107-guard-5d679b0d/pandora.prev`（SHA `95c01772…`），回滚=换回 `/opt/pandora/bin/pandora` 并重启 serve / worker。上线后只读核对：serve、worker active，readyz / healthz 200，guard 仍是 enforce、名单仍 1 条，前 4 分钟服务日志 ERROR 0 条，二进制含 guard-reset。未验证：后台里实际点一遍原因输入与删除弹窗；guard-reset 没在线上真跑（只确认命令存在）。
 
 ### 两套用户端 UI 走查与修复（2026-11-06，代码 ad140678 已部署并完成本轮验收）
 - 目标与范围：经典版、七七云版各做一轮主要页面审计、一轮有证据的修复；相关后台主题管理与共用控件回归。保留业务规则、功能与两套外框，不做大重设计，不改支付或授权语义。
