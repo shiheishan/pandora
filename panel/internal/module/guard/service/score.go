@@ -77,13 +77,14 @@ func classPoints(c ipintel.Class) (int, string) {
 // scoreInput 是评分的全部输入。
 type scoreInput struct {
 	ua          string
+	uaTrusted   bool // 管理员放行了这个 UA：不再按 UA 加分（UA 可伪造，来源分照算）
 	class       ipintel.Class
 	distinctIPs int // 同一令牌 24 小时内的不同来源 IP 数；不知道为 0
 }
 
 // score 把线索加起来；why 是命中的线索简称（按固定顺序）。
 func score(in scoreInput) (total int, why []string) {
-	if p, name := uaPoints(in.ua); p > 0 {
+	if p, name := uaPoints(in.ua); p > 0 && !in.uaTrusted {
 		total += p
 		why = append(why, name)
 	}

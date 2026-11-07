@@ -309,16 +309,51 @@ func (s *Service) GetSettings(ctx context.Context) (Settings, error) {
 	return settingsFrom(st), nil
 }
 
-// SaveSettings 写设置并立即刷新快照。
-func (s *Service) SaveSettings(ctx context.Context, in Settings) (Settings, error) {
-	if fields := validateSettings(in); len(fields) > 0 {
+// SaveSettings 写设置并立即刷新快照；reason 必填（写进审计的 reason）。
+func (s *Service) SaveSettings(ctx context.Context, in Settings, reason string) (Settings, error) {
+	fields := validateSettings(in)
+	reason, rerr := requireReason(reason)
+	if rerr != nil {
+		fields["reason"] = rerr.Fields["reason"]
+	}
+	if len(fields) > 0 {
 		return Settings{}, errs.Invalid(fields)
 	}
 	before, err := s.repo.GetSettings(ctx)
 	if err != nil {
 		return Settings{}, err
 	}
-	return s.saveValidated(ctx, in, before)
+	return s.saveValidated(ctx, in, before, reason)
+}
+
+// ResetToMonitor 把防御回到监控模式（只记录、不拦），其余设置不动；给「拦错了人、连后台都进不去」时在服务器本机用
+// （pandora admin guard-reset）。已经是监控模式时什么都不做。
+func (s *Service) ResetToMonitor(ctx context.Context, reason string) (changed bool, err error) {
+	before, err := s.repo.GetSettings(ctx)
+	if err != nil {
+		return false, err
+	}
+	if before.Mode == ModeMonitor {
+		return false, nil
+	}
+	in := settingsFrom(before)
+	in.Mode = ModeMonitor
+	if _, err := s.saveValidated(ctx, in, before, reason); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// reasonMax 是修改原因的最大字数，与节点防御的写操作同口径。
+const reasonMax = 200
+
+// requireReason 规整并校验「修改原因」：去首尾空白、非空、≤200 个字。
+func requireReason(raw string) (string, *errs.Error) {
+	r := strings.TrimSpace(raw)
+	if r == "" || len([]rune(r)) > reasonMax {
+		return "", errs.Invalid(map[string]string{"reason": "写明修改原因，最多 200 个字"})
+	}
+	return r, nil
 }
 
 // validateSettings 校验一份设置，返回字段名到提示；空 = 合法。保存和配置模拟共用。
@@ -355,7 +390,7 @@ func validateSettings(in Settings) map[string]string {
 	return fields
 }
 
-func (s *Service) saveValidated(ctx context.Context, in Settings, before model.Settings) (Settings, error) {
+func (s *Service) saveValidated(ctx context.Context, in Settings, before model.Settings, reason string) (Settings, error) {
 	next := model.Settings{
 		Mode: in.Mode, SubIPPerMinute: in.SubIPPerMinute, BlockDatacenter: in.BlockDatacenter, BlockScanner: in.BlockScanner,
 		ScoreObserve: in.ScoreObserve, ScoreHoneypot: in.ScoreHoneypot, ScoreBlock: in.ScoreBlock,
@@ -372,6 +407,7 @@ func (s *Service) saveValidated(ctx context.Context, in Settings, before model.S
 	if err := s.audit.Write(ctx, auditsvc.Event{Action: ActionSettingsSave, ResourceType: "guard_settings", Data: map[string]any{
 		"before": settingsAudit(before),
 		"after":  settingsAudit(next),
+		"reason": reason,
 	}}); err != nil {
 		return Settings{}, err
 	}
@@ -412,135 +448,6 @@ func scoreOrderProblem(observe, honeypot, block int) string {
 		return "观察线不能高于拦截线"
 	}
 	return ""
-}
-
-// Rule 是名单的一条。
-type Rule struct {
-	ID        uuid.UUID
-	Kind      string
-	Action    string
-	Scope     string
-	Value     string
-	Note      string
-	CreatedAt time.Time
-}
-
-func ruleFrom(r model.Rule) Rule {
-	return Rule{ID: r.ID, Kind: r.Kind, Action: r.Action, Scope: r.Scope, Value: r.Value, Note: r.Note, CreatedAt: r.CreatedAt}
-}
-
-// RuleFilter 是名单列表的筛选。
-type RuleFilter struct {
-	Kind, Action, Scope, Q string
-	Limit, Offset          int
-}
-
-// ListRules 分页列名单。
-func (s *Service) ListRules(ctx context.Context, f RuleFilter) ([]Rule, int64, error) {
-	rows, total, err := s.repo.ListRules(ctx, repo.RuleFilter{Kind: f.Kind, Action: f.Action, Scope: f.Scope, Q: strings.TrimSpace(f.Q), Limit: f.Limit, Offset: f.Offset})
-	if err != nil {
-		return nil, 0, err
-	}
-	out := make([]Rule, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, ruleFrom(r))
-	}
-	return out, total, nil
-}
-
-// AddRulesInput 是批量加名单：同一类型、动作、范围，多行值。
-type AddRulesInput struct {
-	Kind, Action, Scope, Note string
-	Values                    []string
-}
-
-// AddRulesResult 是加名单的结果：新增几条、已存在跳过几条、写错了的值（原样回给界面）。
-type AddRulesResult struct {
-	Added, Existing int
-	Invalid         []string
-}
-
-const maxRulesPerRequest = 1000
-
-// AddRules 批量加名单并刷新快照。
-func (s *Service) AddRules(ctx context.Context, in AddRulesInput) (AddRulesResult, error) {
-	fields := map[string]string{}
-	if in.Kind != KindIP && in.Kind != KindUA && in.Kind != KindToken {
-		fields["kind"] = "类型不对"
-	}
-	if in.Action != ActionDeny && in.Action != ActionAllow {
-		fields["action"] = "动作不对"
-	}
-	if in.Scope != ScopeSubscription && in.Scope != ScopeSite && in.Scope != ScopeAll {
-		fields["scope"] = "范围不对"
-	}
-	if len([]rune(in.Note)) > 200 {
-		fields["note"] = "备注最多 200 个字"
-	}
-	if len(in.Values) == 0 || len(in.Values) > maxRulesPerRequest {
-		fields["values"] = "一次填 1 到 1000 条"
-	}
-	if len(fields) > 0 {
-		return AddRulesResult{}, errs.Invalid(fields)
-	}
-	var creator *uuid.UUID
-	if p, ok := authn.From(ctx); ok {
-		id := p.UserID
-		creator = &id
-	}
-	seen := map[string]bool{}
-	rows := make([]model.Rule, 0, len(in.Values))
-	var res AddRulesResult
-	for _, raw := range in.Values {
-		if strings.TrimSpace(raw) == "" {
-			continue
-		}
-		v, ok := NormalizeRuleValue(in.Kind, raw)
-		if !ok {
-			res.Invalid = append(res.Invalid, strings.TrimSpace(raw))
-			continue
-		}
-		if seen[v] {
-			continue
-		}
-		seen[v] = true
-		rows = append(rows, model.Rule{Kind: in.Kind, Action: in.Action, Scope: in.Scope, Value: v, Note: strings.TrimSpace(in.Note), CreatedBy: creator})
-	}
-	if len(res.Invalid) > 0 && len(rows) == 0 {
-		return res, errs.Invalid(map[string]string{"values": "没有一条能识别：IP 写单个地址或网段，UA 至少 2 个字符，令牌写原文或 64 位哈希"})
-	}
-	added, err := s.repo.InsertRules(ctx, rows)
-	if err != nil {
-		return AddRulesResult{}, err
-	}
-	res.Added = int(added)
-	res.Existing = len(rows) - res.Added
-	if err := s.audit.Write(ctx, auditsvc.Event{Action: ActionRuleAdd, ResourceType: "guard_rule", Data: map[string]any{
-		"kind": in.Kind, "action": in.Action, "scope": in.Scope, "added": res.Added, "existing": res.Existing, "invalid": len(res.Invalid),
-	}}); err != nil {
-		return AddRulesResult{}, err
-	}
-	if err := s.Reload(ctx); err != nil {
-		return AddRulesResult{}, err
-	}
-	return res, nil
-}
-
-// DeleteRule 删一条名单并刷新快照。
-func (s *Service) DeleteRule(ctx context.Context, id uuid.UUID) error {
-	row, ok, err := s.repo.DeleteRule(ctx, id)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return errs.New(errs.NotFound)
-	}
-	if err := s.audit.Write(ctx, auditsvc.Event{Action: ActionRuleDelete, ResourceType: "guard_rule", ResourceID: &row.ID, Data: map[string]any{
-		"kind": row.Kind, "action": row.Action, "scope": row.Scope,
-	}}); err != nil {
-		return err
-	}
-	return s.Reload(ctx)
 }
 
 // Event 是一条被拦或本应被拦的请求。

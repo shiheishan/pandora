@@ -120,10 +120,12 @@ export interface AddForm {
   scope: RuleScope
   values: string
   note: string
+  /** 修改原因，必填，写进审计 */
+  reason: string
 }
 
 export function emptyAddForm(): AddForm {
-  return { kind: 'ip', action: 'deny', scope: 'subscription', values: '', note: '' }
+  return { kind: 'ip', action: 'deny', scope: 'subscription', values: '', note: '', reason: '' }
 }
 
 export const MAX_VALUES = 1000
@@ -136,17 +138,27 @@ export function splitValues(raw: string): string[] {
     .filter(Boolean)
 }
 
+/** 修改原因：必填、最多 200 个字（与后端同口径）；没问题返回 undefined */
+export function reasonProblem(reason: string): string | undefined {
+  const n = [...reason.trim()].length
+  if (n === 0) return '请写明原因，会记进审计'
+  if (n > 200) return '原因最多 200 个字'
+  return undefined
+}
+
 export function addProblems(f: AddForm): Record<string, string> {
   const out: Record<string, string> = {}
   const n = splitValues(f.values).length
   if (n === 0) out.values = '至少填一条'
   else if (n > MAX_VALUES) out.values = `一次最多 ${MAX_VALUES} 条`
   if ([...f.note.trim()].length > 200) out.note = '备注最多 200 个字'
+  const r = reasonProblem(f.reason)
+  if (r) out.reason = r
   return out
 }
 
 export function addBody(f: AddForm) {
-  return { kind: f.kind, action: f.action, scope: f.scope, values: splitValues(f.values), note: f.note.trim() }
+  return { kind: f.kind, action: f.action, scope: f.scope, values: splitValues(f.values), note: f.note.trim(), reason: f.reason.trim() }
 }
 
 export function addResultText(r: { added: number; existing: number; invalid: readonly string[] }): { text: string; tone: 'ok' | 'danger' } {
@@ -227,7 +239,7 @@ export function settingsProblems(f: SettingsForm): Record<string, string> {
   return out
 }
 
-export function settingsBody(f: SettingsForm) {
+export function settingsBody(f: SettingsForm, reason: string) {
   return {
     mode: f.mode,
     sub_ip_per_minute: Number(f.subPerMinute),
@@ -245,6 +257,7 @@ export function settingsBody(f: SettingsForm) {
     sub_watermark: f.subWatermark,
     alert_hits_per_hour: Number(f.alertHits),
     alert_leak_ips: Number(f.alertLeakIPs),
+    reason: reason.trim(),
   }
 }
 

@@ -23,10 +23,10 @@ type Service interface {
 	ProfileService
 	ProbeService
 	GetSettings(ctx context.Context) (service.Settings, error)
-	SaveSettings(ctx context.Context, in service.Settings) (service.Settings, error)
+	SaveSettings(ctx context.Context, in service.Settings, reason string) (service.Settings, error)
 	ListRules(ctx context.Context, f service.RuleFilter) ([]service.Rule, int64, error)
 	AddRules(ctx context.Context, in service.AddRulesInput) (service.AddRulesResult, error)
-	DeleteRule(ctx context.Context, id uuid.UUID) error
+	DeleteRule(ctx context.Context, id uuid.UUID, reason string) error
 	ListEvents(ctx context.Context, f service.EventFilter) ([]service.Event, int64, error)
 	Overview(ctx context.Context, hours int) (service.Overview, error)
 	Analyze(ctx context.Context, days int) (service.Analysis, error)
@@ -110,6 +110,7 @@ type settingsRequest struct {
 	SubWatermark        bool   `json:"sub_watermark"`
 	AlertHitsPerHour    int    `json:"alert_hits_per_hour"`
 	AlertLeakIPs        int    `json:"alert_leak_ips"`
+	Reason              string `json:"reason"`
 }
 
 func (h *Handler) getSettings(c *gin.Context) {
@@ -132,7 +133,7 @@ func (h *Handler) putSettings(c *gin.Context) {
 		ScoreObserve: req.ScoreObserve, ScoreHoneypot: req.ScoreHoneypot, ScoreBlock: req.ScoreBlock,
 		SiteIPPerMinute: req.SiteIPPerMinute, SiteBlockDatacenter: req.SiteBlockDatacenter, SiteBlockScanner: req.SiteBlockScanner, SiteChallenge: req.SiteChallenge, SiteRequireIPv4: req.SiteRequireIPv4, SubEnumLimit: req.SubEnumLimit, SubWatermark: req.SubWatermark,
 		AlertHitsPerHour: req.AlertHitsPerHour, AlertLeakIPs: req.AlertLeakIPs,
-	})
+	}, req.Reason)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -180,6 +181,7 @@ type addRulesRequest struct {
 	Action string   `json:"action"`
 	Scope  string   `json:"scope"`
 	Note   string   `json:"note"`
+	Reason string   `json:"reason"`
 	Values []string `json:"values"`
 }
 
@@ -195,7 +197,7 @@ func (h *Handler) addRules(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	res, err := h.svc.AddRules(c.Request.Context(), service.AddRulesInput{Kind: req.Kind, Action: req.Action, Scope: req.Scope, Note: req.Note, Values: req.Values})
+	res, err := h.svc.AddRules(c.Request.Context(), service.AddRulesInput{Kind: req.Kind, Action: req.Action, Scope: req.Scope, Note: req.Note, Reason: req.Reason, Values: req.Values})
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -206,13 +208,22 @@ func (h *Handler) addRules(c *gin.Context) {
 	httpx.Created(c, addRulesResponse(res))
 }
 
+type deleteRuleRequest struct {
+	Reason string `json:"reason"`
+}
+
 func (h *Handler) deleteRule(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		httpx.Fail(c, errs.New(errs.NotFound))
 		return
 	}
-	if err := h.svc.DeleteRule(c.Request.Context(), id); err != nil {
+	var req deleteRuleRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	if err := h.svc.DeleteRule(c.Request.Context(), id, req.Reason); err != nil {
 		httpx.Fail(c, err)
 		return
 	}

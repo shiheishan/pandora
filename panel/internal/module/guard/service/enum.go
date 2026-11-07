@@ -77,5 +77,5 @@ func (s *Service) NoteDenied(_ context.Context, ip, token string) {
 		return
 	}
 	short := TokenHash(token)[:16]
-	s.enum.note(ip, short, s.clock())
+	s.enum.note(sourceNet(ip), short, s.clock())
 }

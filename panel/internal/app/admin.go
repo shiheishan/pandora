@@ -41,7 +41,7 @@ func exitCode(err error) int {
 func newAdminCmd(configPath *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "admin",
-		Short: "管理后台管理员（create、reset-password、grant、revoke、list、has-admin、disable-captcha）",
+		Short: "管理后台管理员（create、reset-password、grant、revoke、list、has-admin、disable-captcha、guard-reset）",
 	}
 
 	var email string
@@ -118,6 +118,7 @@ func newAdminCmd(configPath *string) *cobra.Command {
 		newAdminListCmd(configPath),
 		newHasAdminCmd(configPath),
 		newDisableCaptchaCmd(configPath),
+		newGuardResetCmd(configPath),
 	)
 	return cmd
 }
@@ -277,4 +278,27 @@ func readPasswordLine(r io.Reader) (string, error) {
 		return "", errors.New("标准输入中的口令不能为空")
 	}
 	return value, nil
+}
+
+// newGuardResetCmd 是 guard-reset：防御在拦截模式下把自己人拦在外面（连后台登录也进不去）时，在服务器上回到监控模式。
+// 只改模式，名单与其余设置原样保留，修好名单后在后台「防御设置」里再切回拦截；改动照常写审计。
+func newGuardResetCmd(configPath *string) *cobra.Command {
+	return &cobra.Command{
+		Use:   "guard-reset",
+		Short: "防御回到监控模式（拦错了人、后台也进不去时用；名单与其余设置保留）",
+		RunE: func(c *cobra.Command, _ []string) error {
+			return withServices(c.Context(), *configPath, func(ctx context.Context, svc *services) error {
+				changed, err := svc.guard.ResetToMonitor(ctx, "服务器本机执行 pandora admin guard-reset")
+				if err != nil {
+					return err
+				}
+				if !changed {
+					fmt.Fprintln(c.OutOrStdout(), "防御已经是监控模式，没有改动")
+					return nil
+				}
+				fmt.Fprintln(c.OutOrStdout(), "防御已回到监控模式（名单与其余设置保留）；serve 进程最多 30 秒后生效，修好名单后在后台「安全与运维 › 防御设置」切回拦截")
+				return nil
+			})
+		},
+	}
 }

@@ -5,7 +5,7 @@ import { useApi } from '../../../shell/runtime'
 import { Button, Card, ConfirmModal, Input, QueryView, useToast } from '../../../ui'
 import { Callout, Fold, RadioCards, SettingRow } from '../../kit'
 import { SimulateCard } from './SimulateCard'
-import { advancedConfigured, advancedHasError, MODE_LABEL, settingsBody, settingsDirty, settingsProblems, settingsToForm, type SettingsForm } from './logic'
+import { advancedConfigured, advancedHasError, MODE_LABEL, reasonProblem, settingsBody, settingsDirty, settingsProblems, settingsToForm, type SettingsForm } from './logic'
 import { useFailure, useGuardSettings, useInvalidateGuard } from './queries'
 import { settingsSchema, type GuardMode, type GuardSettings } from './schemas'
 import css from './guard.module.css'
@@ -34,6 +34,7 @@ function Form({ saved }: { saved: GuardSettings }) {
   const [form, setForm] = useState<SettingsForm>(() => settingsToForm(saved))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [confirming, setConfirming] = useState(false)
+  const [reason, setReason] = useState('')
   const dirty = settingsDirty(form, saved)
   // 折叠的高级组：已配置过就默认展开；点开点合由用户定，校验没过时强制展开免得错误藏在里面
   const [advancedOpen, setAdvancedOpen] = useState(() => advancedConfigured(form))
@@ -43,7 +44,7 @@ function Form({ saved }: { saved: GuardSettings }) {
   }
 
   const save = useMutation({
-    mutationFn: () => api.put('v1/guard/settings', settingsSchema, { body: settingsBody(form) }),
+    mutationFn: () => api.put('v1/guard/settings', settingsSchema, { body: settingsBody(form, reason) }),
     onSuccess: () => {
       toast('防御设置已保存')
       void invalidate()
@@ -53,6 +54,8 @@ function Form({ saved }: { saved: GuardSettings }) {
 
   const submit = () => {
     const problems = settingsProblems(form)
+    const rp = reasonProblem(reason)
+    if (rp) problems.reason = rp
     setErrors(problems)
     if (Object.keys(problems).length > 0) return
     if (form.mode === 'enforce' && saved.mode !== 'enforce') setConfirming(true)
@@ -65,9 +68,20 @@ function Form({ saved }: { saved: GuardSettings }) {
         title="处置方式"
         subtitle={`上次保存 ${formatDateTime(saved.updated_at)}`}
         footer={
-          <Button variant="primary" disabled={!dirty} busy={save.isPending} onClick={submit}>
-            保存全部设置
-          </Button>
+          <>
+            <Input
+              label="修改原因（必填，写进审计）"
+              value={reason}
+              onChange={(e) => {
+                setReason(e.target.value)
+                setErrors((x) => ({ ...x, reason: '' }))
+              }}
+              error={errors.reason || undefined}
+            />
+            <Button variant="primary" disabled={!dirty} busy={save.isPending} onClick={submit}>
+              保存全部设置
+            </Button>
+          </>
         }
       >
         <div className={css.settingBlock}>

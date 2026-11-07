@@ -57,7 +57,7 @@ func TestTraceMarkAndWatermarkSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	in.SubWatermark = true
-	if _, err := e.svc.SaveSettings(e.ctx, in); err != nil {
+	if _, err := e.svc.SaveSettings(e.ctx, in, "测试"); err != nil {
 		t.Fatalf("保存设置：%v", err)
 	}
 	if !e.svc.WatermarkOn() {

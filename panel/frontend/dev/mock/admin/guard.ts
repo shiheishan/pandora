@@ -126,6 +126,19 @@ function normalize(kind: string, raw: string): string | null {
   return null
 }
 
+/** 照 Go 的 requireReason：去空白后 1 到 200 个字（按字符数） */
+function reasonProblem(raw: unknown): string | null {
+  const n = typeof raw === 'string' ? [...raw.trim()].length : 0
+  return n === 0 || n > 200 ? '写明修改原因，最多 200 个字' : null
+}
+
+/** 照 Go 的 ruleTooWide：IPv4 前缀比 /16 短、IPv6 比 /32 短（不带前缀的单个地址不算宽） */
+function tooWide(v: string): boolean {
+  const [addr = '', bits] = v.split('/')
+  if (bits === undefined) return false
+  return Number(bits) < (addr.includes(':') ? 32 : 16)
+}
+
 export const guard: MockModule = {
   routes: {
     'GET /v1/guard/challenge': (ctx) => {
@@ -150,6 +163,8 @@ export const guard: MockModule = {
       const fields: Record<string, string> = {}
       if (mode !== 'monitor' && mode !== 'enforce') fields.mode = '只能是监控或拦截'
       if (typeof per !== 'number' || !Number.isInteger(per) || per < 0 || per > 100000) fields.sub_ip_per_minute = '填 0 到 100000，0 表示不额外限制'
+      const reasonMsg = reasonProblem(body.reason)
+      if (reasonMsg) fields.reason = reasonMsg
       if (Object.keys(fields).length > 0) return ctx.fail(422, 'validation_failed', '请求参数不合法', fields)
       settings.mode = mode as 'monitor' | 'enforce'
       settings.sub_ip_per_minute = per as number
@@ -164,7 +179,7 @@ export const guard: MockModule = {
       for (const k of flags) settings[k] = body[k] as boolean
       for (const k of nums) settings[k] = body[k] as number
       settings.updated_at = new Date().toISOString()
-      recordAdminAudit(ctx, { action: 'guard.settings.save', resource_type: 'guard_settings', resource_id: null })
+      recordAdminAudit(ctx, { action: 'guard.settings.save', resource_type: 'guard_settings', resource_id: null, reason: String(body.reason).trim() })
       ctx.send(200, { ...settings })
     },
     'GET /v1/guard/rules': (ctx) => {
@@ -191,6 +206,8 @@ export const guard: MockModule = {
       if (!['deny', 'allow'].includes(action)) fields.action = '动作不对'
       if (!['subscription', 'site', 'all'].includes(scope)) fields.scope = '范围不对'
       if (values.length === 0 || values.length > 1000) fields.values = '一次填 1 到 1000 条'
+      const reasonMsg = reasonProblem(body.reason)
+      if (reasonMsg) fields.reason = reasonMsg
       if (Object.keys(fields).length > 0) return ctx.fail(422, 'validation_failed', '请求参数不合法', fields)
       const invalid: string[] = []
       let added = 0
@@ -204,6 +221,8 @@ export const guard: MockModule = {
           invalid.push(raw.trim())
           continue
         }
+        const wide = kind === 'ip' ? tooWide(v) : false
+        if (wide) return ctx.fail(422, 'validation_failed', '请求参数不合法', { values: `网段太宽（${v}）：IPv4 不能比 /16 宽，IPv6 不能比 /32 宽` })
         valid++
         if (seen.has(v)) continue
         seen.add(v)
@@ -215,15 +234,18 @@ export const guard: MockModule = {
         added++
       }
       if (valid === 0) return ctx.fail(422, 'validation_failed', '请求参数不合法', { values: '没有一条能识别：IP 写单个地址或网段，UA 至少 2 个字符，令牌写原文或 64 位哈希' })
-      recordAdminAudit(ctx, { action: 'guard.rule.add', resource_type: 'guard_rule', resource_id: null })
+      recordAdminAudit(ctx, { action: 'guard.rule.add', resource_type: 'guard_rule', resource_id: null, reason: String(body.reason).trim() })
       ctx.send(201, { added, existing, invalid })
     },
-    'DELETE /v1/guard/rules/:id': (ctx: MockContext) => {
+    'DELETE /v1/guard/rules/:id': async (ctx: MockContext) => {
       if (!ctx.requireReauth()) return
+      const body = (await ctx.body()) ?? {}
+      const reasonMsg = reasonProblem(body.reason)
+      if (reasonMsg) return ctx.fail(422, 'validation_failed', '请求参数不合法', { reason: reasonMsg })
       const i = rules.findIndex((r) => r.id === ctx.params.id)
       if (i < 0) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
       const [gone] = rules.splice(i, 1)
-      recordAdminAudit(ctx, { action: 'guard.rule.delete', resource_type: 'guard_rule', resource_id: gone!.id })
+      recordAdminAudit(ctx, { action: 'guard.rule.delete', resource_type: 'guard_rule', resource_id: gone!.id, reason: String(body.reason).trim() })
       ctx.send(204)
     },
     'GET /v1/guard/ip-analysis': (ctx) => {
