@@ -17,7 +17,8 @@ import { OrdersTab, SubscriptionsTab } from './tabs'
 import { initial, shortId, USER_STATUS_VIEW, userLabel } from './model'
 import { UserSide } from './UserSide'
 import { userBanner } from './userBanner'
-import { UserDialogs, userMenuEntries, type UserDialogKey } from './UserMore'
+import { isDialogAction, type DialogAction, type RowActionKey } from './rowActions'
+import { UserDialogs, userMenuEntries } from './UserMore'
 
 export type DetailTab = 'profile' | 'sub' | 'orders' | 'timeline' | 'risk' | 'access' | 'grants'
 
@@ -52,7 +53,7 @@ export function UserDetail({ id, tab, onTab, backHref, now }: { id: string; tab:
 function Body({ d, tab, onTab, backHref, now }: { d: UserDetailData; tab: DetailTab; onTab: (t: DetailTab) => void; backHref: string; now: Date }) {
   const [balanceOpen, setBalanceOpen] = useState(false)
   const [grantOpen, setGrantOpen] = useState(false)
-  const [dialog, setDialog] = useState<UserDialogKey | null>(null)
+  const [dialog, setDialog] = useState<DialogAction | null>(null)
   const invalidate = useInvalidateUsers()
   const deleted = d.status === 'deleted'
   const st = USER_STATUS_VIEW[d.status]
@@ -62,7 +63,7 @@ function Body({ d, tab, onTab, backHref, now }: { d: UserDetailData; tab: Detail
   const bannerAction = banner.action
   const runBanner = () => {
     if (!bannerAction) return
-    if (bannerAction.kind === 'enable') return setDialog('status')
+    if (bannerAction.kind === 'enable') return setDialog('enable')
     // 续费：有生效的那份就给那一份开单，没有就普通开单（分配订单）
     if (bannerAction.kind === 'renew' && target) return navigate('/billing/orders', { query: { new: d.id, sub: target.id } })
     navigate('/billing/orders', { query: { new: d.id } })
@@ -71,6 +72,14 @@ function Body({ d, tab, onTab, backHref, now }: { d: UserDetailData; tab: Detail
   const adjustBalance = () => {
     setBalanceOpen(true)
     onTab('orders')
+  }
+
+  // 「更多操作」选了哪一项：要弹对话框的挂对话框，其余是跳转（订单、流量与设备就是本页的页签）
+  const runMenu = (key: RowActionKey) => {
+    if (isDialogAction(key)) return setDialog(key)
+    if (key === 'order') return navigate('/billing/orders', { query: { new: d.id } })
+    if (key === 'orders') return onTab('orders')
+    if (key === 'traffic') return onTab('sub')
   }
 
   return (
@@ -107,7 +116,7 @@ function Body({ d, tab, onTab, backHref, now }: { d: UserDetailData; tab: Detail
                   trigger={<>更多操作 ▾</>}
                   triggerClassName={css.moreTrigger}
                   align="end"
-                  entries={userMenuEntries(d, setDialog)}
+                  entries={userMenuEntries(d, runMenu)}
                 />
               </>
             )

@@ -95,12 +95,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-.footSpacer {
-  flex: 1;
-}
-
-.range {
-  font-family: var(--font-mono);
+/* 注册时间：日期时间一行不换 */
+.when {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
