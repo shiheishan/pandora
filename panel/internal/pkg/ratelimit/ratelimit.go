@@ -6,6 +6,7 @@ package ratelimit
 
 import (
 	"context"
+	"errors"
 	"math"
 	"net/netip"
 	"strings"
@@ -83,13 +84,21 @@ type Dimension struct {
 }
 
 // Allow 检查 key 是否仍有余量；key 为业务维度，不含规则名。
+// 请求已被客户端取消（ctx 已取消且错误链含 context.Canceled）时返回 Unavailable，不当作 Redis 故障放行；
+// 到期（deadline）与其他 Redis 错误照旧：普通规则放行并告警，严格规则拒绝。
 func (l *Limiter) Allow(ctx context.Context, rule Rule, key string) error {
+	if ctxErr := ctx.Err(); errors.Is(ctxErr, context.Canceled) {
+		return errs.Wrap(errs.Unavailable, ctxErr)
+	}
 	redisKey := "rl:" + rule.Name + ":" + key
 	if rule.Fixed {
 		return l.allowFixed(ctx, rule, redisKey)
 	}
 	res, err := l.inner.Allow(ctx, redisKey, rule.Limit)
 	if err != nil {
+		if errs.IsCanceled(ctx, err) {
+			return errs.Wrap(errs.Unavailable, err)
+		}
 		if rule.Strict {
 			return errs.Wrap(errs.Unavailable, err)
 		}
@@ -117,6 +126,9 @@ return {n, redis.call('PTTL', KEYS[1])}
 func (l *Limiter) allowFixed(ctx context.Context, rule Rule, redisKey string) error {
 	res, err := fixedWindowScript.Run(ctx, l.rdb, []string{redisKey}, rule.Limit.Period.Milliseconds()).Int64Slice()
 	if err != nil {
+		if errs.IsCanceled(ctx, err) {
+			return errs.Wrap(errs.Unavailable, err)
+		}
 		if rule.Strict {
 			return errs.Wrap(errs.Unavailable, err)
 		}

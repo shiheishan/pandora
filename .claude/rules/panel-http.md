@@ -13,7 +13,7 @@ paths:
 # HTTP：路由、中间件、幂等、限流
 
 ## 中间件链
-- 两个引擎（public、admin）都由 `panel/internal/app/serve.go` 的 `newEngine` 建，顺序：`RequestID` → `AccessLog` → `Recovery` → `Errors` → `SecurityHeaders` → `Concurrency` → `Timeout` → 引擎专属（admin 先 `AdminWritesGate`，再 `Authenticate` → `DomainGuard`）。SSE `/v1/events` 不占并发名额、不设请求超时（`isStream`）。
+- 两个引擎（public、admin）都由 `panel/internal/app/serve.go` 的 `newEngine` 建，顺序：`RequestID` → `AccessLog` → `Recovery` → `Errors` → `SecurityHeaders` → `Concurrency` → `Timeout` → 引擎专属（admin 先 `AdminWritesGate`，再 `Authenticate` → `DomainGuard`）。SSE `/v1/events` 不占并发名额、不设请求超时（`isStream`）。`AccessLog` 记录低基数 `request_end`：`completed`、`canceled`、`deadline`；取消需同时有原始请求 context 的取消和错误链中的 `context.Canceled`，不能用 `Timeout` 返回后的已取消子 context 猜测（`Timeout` 返回时总会 cancel 自己的子 ctx）。所以 `AccessLog` 与 `Errors` 各在进入时取一份 `Timeout` 包装之前的 ctx 当局部变量，必须排在 `Timeout` 外面，不往 gin 的 Keys 里存（热路径零额外分配）。守卫：`httpx/cancel_test.go` 走完整中间件链，覆盖「客户端中途断开」与「处理器自己取消、客户端没断」两种。
 - 服务器限额：请求头 64 KiB（`serve.go` 的 `maxHeaderBytes`）；JSON 请求体 1 MiB（`httpx.MaxBodyBytes`，回调与 webhook 各自 LimitReader）；超时、并发、连接池在 config 缺省值里（`internal/pkg/config/load.go`），改 `database.max_conns` 缺省要同步 `deploy/postgresql-pandora.conf` 的 `max_connections` 预算（serve 30 + worker 10）与 RUNBOOK 的连接预算一节。节点 gRPC 每条连接最多 16 条流（`node/grpc/server.go`）。
 - 安全响应头只在 `httpx.SecurityHeaders`（nosniff、X-Frame-Options、Referrer-Policy、COOP/CORP same-origin、Permissions-Policy、no-store；生产加 HSTS 一年、不带 includeSubDomains；路径是 `/v1` 或 `/v1/…` 时加 `X-Robots-Tag: noindex, nofollow`，入口页与静态资源不加，由入口页的 meta robots 与 robots.txt 管）。订阅拉取（`subscription/handler/subscribe.go`）在 handler 开头自己加同一个 `X-Robots-Tag`：所有两段路径都进那里，真假路径（含伪装 404）带的头一样。入口页的 CSP 在 `internal/pkg/webapp`（`indexCSP`）；webapp 不读设置，门户入口页经 `webapp.WithExtraSources` 由 app 装配注入额外来源（`internal/app/portal_csp.go`：只在开了人机验证时追加所选那家的固定来源；只读服务商一键、不解封 secret，进程内缓存：成功 30 秒、读失败 5 秒，本进程保存注册设置后（`SignupGeneration` 变了）立即重读，同一时刻只有一趟读库（singleflight，不持锁、上限 2 秒）；CSP 变了 ETag 跟着变）。HSTS 不放 nginx：location 一旦写了自己的 `add_header` 就不继承 server 级的。
 - 路由级中间件经 `route.Kit` 传给每个模块（`panel/internal/pkg/route/route.go`）：`RequireAuth`、`RecentReauth`、`Idempotency(scope)`、`Switch(code)`。模块之间不互相 import handler。
@@ -40,7 +40,7 @@ paths:
 - 每条幂等路由用自己的 scope 名，只有同一动作的别名路由才共享，否则同一个键在两边会被当成重放。
 
 ## 限流
-- `panel/internal/pkg/ratelimit`：缺省 GCRA（`PerMinute` / `PerWindow`）；产品写死的严格上限（如「每天 5 次」）用 `FixedWindow` 或 `Cooldown`。Redis 故障时普通规则放行，`StrictMode()` 的规则拒绝（注册、找回密码这类用它）。
+- `panel/internal/pkg/ratelimit`：缺省 GCRA（`PerMinute` / `PerWindow`）；产品写死的严格上限（如「每天 5 次」）用 `FixedWindow` 或 `Cooldown`。Redis 故障时普通规则放行，`StrictMode()` 的规则拒绝（注册、找回密码这类用它）；请求已被客户端取消（ctx 已取消）时不再访问后续限流维度，也不走 Redis 故障放行，回 Unavailable；请求到期（deadline）仍按 Redis 的实际结果处理。
 - 中间件 `Limiter.Middleware(dims...)` 按声明顺序判，首个超限即停：「间隔」要声明在「总次数」前面。按 IP 的键用 `ByIP` / `ByIPPrefix` / `ByRoute`，不要拿原始路径做键。
 
 ## 防御中心（guard，2026-11-03）

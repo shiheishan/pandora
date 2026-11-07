@@ -19,6 +19,27 @@ import (
 	"go.uber.org/zap"
 )
 
+// 访问日志里 request_end 的取值（低基数）。
+const (
+	requestEndCompleted = "completed"
+	requestEndCanceled  = "canceled"
+	requestEndDeadline  = "deadline"
+)
+
+// requestEnd 判断请求怎么结束的。incoming 是 Timeout 包装之前的请求 ctx，final 是处理结束后 c.Request 上的 ctx。
+// Timeout 返回时总会 cancel 自己的子 ctx，所以 final 只用来认「期限先到」（到期后再 cancel，Err 仍是 DeadlineExceeded）；
+// 客户端取消只看 incoming，不能拿已被 defer cancel 的子 ctx 猜。
+func requestEnd(incoming, final context.Context) string {
+	switch {
+	case errors.Is(final.Err(), context.DeadlineExceeded):
+		return requestEndDeadline
+	case errors.Is(incoming.Err(), context.Canceled):
+		return requestEndCanceled
+	default:
+		return requestEndCompleted
+	}
+}
+
 // RequestID 规范化 X-Request-ID，回写响应头，把带 req_id 字段的 logger 与来源信息（IP、UA）放进请求 ctx，
 // 并放一个每请求计数器（reqstats），供访问日志与指标读取。
 func RequestID(base *zap.Logger) gin.HandlerFunc {
@@ -45,6 +66,7 @@ func route(c *gin.Context) string {
 func AccessLog() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
+		incoming := c.Request.Context()
 		c.Next()
 		status := c.Writer.Status()
 		st := reqstats.From(c.Request.Context())
@@ -52,6 +74,7 @@ func AccessLog() gin.HandlerFunc {
 			zap.String("method", c.Request.Method),
 			zap.String("route", route(c)),
 			zap.Int("status", status),
+			zap.String("request_end", requestEnd(incoming, c.Request.Context())),
 			zap.Float64("dur_ms", float64(time.Since(start).Microseconds())/1000),
 			zap.Int("bytes", c.Writer.Size()),
 			zap.Int64("sql_n", st.SQLCount()),
@@ -172,6 +195,9 @@ func Concurrency(n int, exempt func(*gin.Context) bool) gin.HandlerFunc {
 // Errors 把处理器经 Fail 记下的错误统一写成信封；5xx 记 Error 日志，原因只进日志。
 func Errors() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		// Errors 排在 Timeout 外面，这里取到的是 Timeout 包装之前的请求 ctx：客户端取消只看它，
+		// 不看处理结束后 c.Request 上已被 Timeout defer cancel 的子 ctx。
+		incoming := c.Request.Context()
 		c.Next()
 		if len(c.Errors) == 0 || c.Writer.Written() {
 			return
@@ -185,7 +211,9 @@ func Errors() gin.HandlerFunc {
 			e = errs.Wrap(errs.Timeout, raw)
 		}
 		l := plog.From(c.Request.Context())
-		if e.Status() >= 500 {
+		if errs.IsCanceled(incoming, raw) {
+			l.Debug("request canceled", zap.String("route", route(c)), zap.String("code", string(e.Code)), zap.Error(raw))
+		} else if e.Status() >= 500 {
 			l.Error("request failed", zap.String("route", route(c)), zap.String("code", string(e.Code)), zap.Error(raw))
 		} else {
 			l.Debug("request rejected", zap.String("route", route(c)), zap.String("code", string(e.Code)), zap.Error(raw))

@@ -5,6 +5,7 @@
 package errs
 
 import (
+	"context"
 	"errors"
 	"net/http"
 )
@@ -118,6 +119,12 @@ func Wrap(code Code, cause error) *Error {
 // Invalid 构造字段校验错误（422）。
 func Invalid(fields map[string]string) *Error {
 	return &Error{Code: ValidationFailed, Message: specs[ValidationFailed].message, Fields: fields}
+}
+
+// IsCanceled 仅在请求操作上下文已取消且错误链明确包含 context.Canceled 时返回 true。
+// DeadlineExceeded 与独立依赖错误不属于客户端取消，不能用此函数吞掉。
+func IsCanceled(ctx context.Context, err error) bool {
+	return ctx != nil && errors.Is(ctx.Err(), context.Canceled) && errors.Is(err, context.Canceled)
 }
 
 // As 把任意错误转成对外错误；不是 *Error 的一律当作 internal_error，原因保留在 cause 里。

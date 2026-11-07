@@ -15,6 +15,7 @@ import (
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	"github.com/aegispanel/aegis/internal/module/subscription/render"
 	"github.com/aegispanel/aegis/internal/module/subscription/repo"
+	"github.com/aegispanel/aegis/internal/pkg/errs"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 )
 
@@ -66,7 +67,8 @@ func (p *pullExtras) fresh(snap *extrasSnapshot, now time.Time) bool {
 
 // get 返回未过期的快照，过期或没有时重读（并发的重读经 mu 合成一次：拿到锁后再看一次是否已被别人刷新）。
 // src 为 nil 时附加设置取零值（全部关闭），tr 为 nil 时分组为空。读失败时：有旧快照就沿用它、打一条 Warn，
-// extrasRetry 之后再试；没有旧快照才返回错误（不缓存）。
+// extrasRetry 之后再试；没有旧快照才返回错误（不缓存）。请求已被客户端取消（ctx 已取消且错误链含 context.Canceled）
+// 不是依赖故障：直接返回错误，不沿用旧快照、不延长重试窗口；到期（deadline）照旧沿用旧快照。
 // 判断新鲜见 fresh。
 func (p *pullExtras) get(ctx context.Context, src ExtrasSettings, tr extrasRepo, now time.Time) (*extrasSnapshot, error) {
 	if snap := p.snap.Load(); p.fresh(snap, now) {
@@ -80,6 +82,9 @@ func (p *pullExtras) get(ctx context.Context, src ExtrasSettings, tr extrasRepo,
 	g := p.gen.Load()
 	settings, groups, err := readExtras(ctx, src, tr)
 	if err != nil {
+		if errs.IsCanceled(ctx, err) {
+			return nil, err
+		}
 		old := p.snap.Load()
 		if old == nil {
 			return nil, err

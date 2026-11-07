@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -139,6 +140,73 @@ func TestPullExtrasGet(t *testing.T) {
 	fresh, err := pe3.get(ctx, failSettings, tr, t1.Add(extrasRetry))
 	if err != nil || failSettings.calls != 4 || !fresh.settings.InfoNodes {
 		t.Fatalf("extrasRetry 后应重读并用上新值 calls=%d err=%v", failSettings.calls, err)
+	}
+}
+
+func TestPullExtrasCanceledDoesNotUseStaleSnapshot(t *testing.T) {
+	var pe pullExtras
+	t0 := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
+	settings := &fakeExtrasSettings{val: settingssvc.SubscriptionExtras{InfoNodes: true}}
+	if _, err := pe.get(context.Background(), settings, nil, t0); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	settings.err = context.Canceled
+	_, err := pe.get(ctx, settings, nil, t0.Add(extrasTTL+time.Second))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err=%v, want context.Canceled", err)
+	}
+	if pe.snap.Load() == nil {
+		t.Fatal("canceled reload must not clear the existing snapshot")
+	}
+	if got := settings.calls; got != 2 {
+		t.Fatalf("settings calls=%d, want 2", got)
+	}
+}
+
+// 只有客户端取消才不沿用旧快照；请求到期、请求没取消而依赖报取消，仍沿用旧快照，extrasRetry 内不再重读。
+func TestPullExtrasKeepsStaleSnapshotUnlessClientCanceled(t *testing.T) {
+	cases := []struct {
+		name   string
+		newCtx func() (context.Context, context.CancelFunc)
+		err    error
+	}{
+		{
+			name: "请求已到期",
+			newCtx: func() (context.Context, context.CancelFunc) {
+				return context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+			},
+			err: fmt.Errorf("读设置: %w", context.DeadlineExceeded),
+		},
+		{
+			name:   "请求没取消而依赖报取消",
+			newCtx: func() (context.Context, context.CancelFunc) { return context.WithCancel(context.Background()) },
+			err:    context.Canceled,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var pe pullExtras
+			t0 := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
+			settings := &fakeExtrasSettings{val: settingssvc.SubscriptionExtras{InfoNodes: true}}
+			if _, err := pe.get(context.Background(), settings, nil, t0); err != nil {
+				t.Fatal(err)
+			}
+
+			ctx, cancel := tc.newCtx()
+			defer cancel()
+			settings.err = tc.err
+			now := t0.Add(extrasTTL + time.Second)
+			snap, err := pe.get(ctx, settings, nil, now)
+			if err != nil || snap == nil || !snap.settings.InfoNodes {
+				t.Fatalf("重读失败应沿用旧快照: snap=%+v err=%v", snap, err)
+			}
+			if _, err := pe.get(ctx, settings, nil, now.Add(extrasRetry-time.Second)); err != nil || settings.calls != 2 {
+				t.Fatalf("extrasRetry 内不应重读: calls=%d err=%v", settings.calls, err)
+			}
+		})
 	}
 }
 

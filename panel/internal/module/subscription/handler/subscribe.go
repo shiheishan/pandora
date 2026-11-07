@@ -98,7 +98,11 @@ func (h *Handler) subscribe(c *gin.Context) {
 			httpx.Fail(c, err)
 			return
 		}
-		plog.From(ctx).Error("订阅拉取失败", zap.Error(err))
+		if errs.IsCanceled(ctx, err) {
+			plog.From(ctx).Debug("订阅拉取失败", zap.Error(err))
+		} else {
+			plog.From(ctx).Error("订阅拉取失败", zap.Error(err))
+		}
 		writeDecoy(c)
 		return
 	}
@@ -141,7 +145,11 @@ func (h *Handler) doh(c *gin.Context) {
 		case errors.Is(err, service.ErrBadDNS):
 			c.Data(http.StatusBadRequest, "text/plain; charset=utf-8", []byte("bad request\n"))
 		default:
-			plog.From(ctx).Error("私有 DoH 失败", zap.Error(err))
+			if errs.IsCanceled(ctx, err) {
+				plog.From(ctx).Debug("私有 DoH 失败", zap.Error(err))
+			} else {
+				plog.From(ctx).Error("私有 DoH 失败", zap.Error(err))
+			}
 			httpx.NoRoute(c)
 		}
 		return

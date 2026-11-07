@@ -2,12 +2,18 @@ package handler
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -84,5 +90,43 @@ func TestDoHOversizedQuery(t *testing.T) {
 	w := do(rootEngine(f), http.MethodGet, dohPathOK+"?dns="+strings.Repeat("A", dohMaxQuery+1), "")
 	if w.Code != http.StatusBadRequest || len(f.dohReq.Msg) != 0 {
 		t.Fatalf("超长 dns 参数不该传给 service: %d msg=%d", w.Code, len(f.dohReq.Msg))
+	}
+}
+
+func TestDoHCanceledErrorIsDebug(t *testing.T) {
+	core, logs := observer.New(zap.DebugLevel)
+	e := gin.New()
+	e.Use(httpx.RequestID(zap.New(core)), httpx.Errors())
+	New(&deliverySvc{dohErr: fmt.Errorf("resolve: %w", context.Canceled)}, nil, 0).RegisterRoot(e)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := httptest.NewRequest(http.MethodGet, dohPathOK+"?dns=AAAA", nil).WithContext(ctx)
+	w := httptest.NewRecorder()
+	e.ServeHTTP(w, req)
+
+	entries := logs.FilterMessage("私有 DoH 失败").All()
+	if len(entries) != 1 || entries[0].Level != zap.DebugLevel {
+		t.Fatalf("canceled DoH logs=%v, want one debug entry", entries)
+	}
+}
+
+func TestDoHIndependentErrorIsError(t *testing.T) {
+	core, logs := observer.New(zap.DebugLevel)
+	e := gin.New()
+	e.Use(httpx.RequestID(zap.New(core)), httpx.Errors())
+	New(&deliverySvc{dohErr: errors.New("resolver unavailable")}, nil, 0).RegisterRoot(e)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := httptest.NewRequest(http.MethodGet, dohPathOK+"?dns=AAAA", nil).WithContext(ctx)
+	w := httptest.NewRecorder()
+	e.ServeHTTP(w, req)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("status=%d, want 404", w.Code)
+	}
+	entries := logs.FilterMessage("私有 DoH 失败").All()
+	if len(entries) != 1 || entries[0].Level != zap.ErrorLevel {
+		t.Fatalf("independent DoH logs=%v, want one error entry", entries)
 	}
 }

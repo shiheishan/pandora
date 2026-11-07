@@ -3,7 +3,9 @@ package handler
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"sort"
 	"strings"
 	"testing"
@@ -14,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
@@ -105,6 +108,47 @@ func sameKeys(t *testing.T, m map[string]any, want ...string) {
 	sort.Strings(want)
 	if got := keysOf(m); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("键 %v，想要 %v", got, want)
+	}
+}
+
+func TestSubscribeCanceledErrorIsDebug(t *testing.T) {
+	core, logs := observer.New(zap.DebugLevel)
+	e := gin.New()
+	e.Use(httpx.RequestID(zap.New(core)), httpx.Errors())
+	New(&deliverySvc{pullErr: fmt.Errorf("pull: %w", context.Canceled)}, nil, 0).RegisterRoot(e)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := httptest.NewRequest(http.MethodGet, "/a1b2c3d4e5f6/tok", nil).WithContext(ctx)
+	w := httptest.NewRecorder()
+	e.ServeHTTP(w, req)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("status=%d, want 404", w.Code)
+	}
+	entries := logs.FilterMessage("订阅拉取失败").All()
+	if len(entries) != 1 || entries[0].Level != zap.DebugLevel {
+		t.Fatalf("canceled subscription logs=%v, want one debug entry", entries)
+	}
+}
+
+// 请求已取消但服务返回的是独立故障：仍是 Error，不能被当成取消吞掉。
+func TestSubscribeIndependentErrorIsError(t *testing.T) {
+	core, logs := observer.New(zap.DebugLevel)
+	e := gin.New()
+	e.Use(httpx.RequestID(zap.New(core)), httpx.Errors())
+	New(&deliverySvc{pullErr: errors.New("database unavailable")}, nil, 0).RegisterRoot(e)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := httptest.NewRequest(http.MethodGet, "/a1b2c3d4e5f6/tok", nil).WithContext(ctx)
+	w := httptest.NewRecorder()
+	e.ServeHTTP(w, req)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("status=%d, want 404", w.Code)
+	}
+	entries := logs.FilterMessage("订阅拉取失败").All()
+	if len(entries) != 1 || entries[0].Level != zap.ErrorLevel {
+		t.Fatalf("independent subscription failure logs=%v, want one error entry", entries)
 	}
 }
 
