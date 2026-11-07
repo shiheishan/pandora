@@ -94,7 +94,7 @@ export function balanceDeltaView(delta: number): { text: string; out: boolean } 
   return { text: `${out ? '−' : '+'}${formatMoney(Math.abs(delta))}`, out }
 }
 
-/** 画像风险：后端按共用 IP 推出（identity clusterRisk，与「安全与运维 › 风控」同一条规则）；空串 = 没有和别的账号共用 IP */
+/** 画像风险：后端按共用 IP 推出（identity clusterRisk，与「安全中心 › 风险与案件 › 风控」同一条规则）；空串 = 没有和别的账号共用 IP */
 export const PROFILE_RISK_VIEW: Record<ProfileRisk, { label: string; tone: Tone }> = {
   '': { label: '正常', tone: 'neutral' },
   low: { label: '低风险', tone: 'neutral' },

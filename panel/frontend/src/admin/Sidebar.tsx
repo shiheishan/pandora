@@ -48,7 +48,7 @@ export function Sidebar(p: SidebarProps) {
 
   const { data } = useDashboardTasks()
   const guardNav = guardBadges(useGuardAttention().data).nav
-  const badges: Partial<Record<ModuleKey, NavBadge>> = { ...navBadges(data?.items), ...(guardNav ? { defense: guardNav } : {}) }
+  const badges: Partial<Record<ModuleKey, NavBadge>> = { ...navBadges(data?.items), ...(guardNav ? { security: guardNav } : {}) }
   const alert = ticketAlert(data?.items)
 
   const icon = (el: typeof PASSWORD_ICON) => (

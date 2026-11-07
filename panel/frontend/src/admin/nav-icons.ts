@@ -19,7 +19,6 @@ import {
   Sun03Icon,
   TelegramIcon,
   UserMultipleIcon,
-  ViewIcon,
 } from '@hugeicons/core-free-icons'
 import type { ModuleKey } from './modules'
 
@@ -33,7 +32,6 @@ export const NAV_ICONS: Readonly<Record<ModuleKey, IconSvgElement>> = {
   billing: CreditCardIcon,
   marketing: GiftIcon,
   nodes: ServerStack01Icon,
-  defense: ViewIcon,
   content: File01Icon,
   system: Notification01Icon,
   security: Shield01Icon,

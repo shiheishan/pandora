@@ -56,7 +56,7 @@ export function RiskTab() {
       <div className={sec.toolbar}>
         <FilterTabs label="按处置状态筛选" items={items} value={view} onChange={setView} />
         <span className={sec.spacer} />
-        <a className={sec.traceLink} href={href('/security/trace', { view: 'accounts' })}>
+        <a className={sec.traceLink} href={href('/security/risk/ranking', { view: 'accounts' })}>
           按账号看：溯源总览 › 账号综合排行 →
         </a>
       </div>
@@ -178,7 +178,7 @@ function ClusterCard({ cluster: c, onMark, onDisable }: { cluster: Cluster; onMa
           </a>
           <span className={statusClass(u.status)}>{USER_STATUS_LABEL[u.status] ?? u.status}</span>
           <span className={css.plan}>{u.active_plan ?? '无生效套餐'}</span>
-          <a className={css.link} href={href('/security/access', { view: 'login', user: u.id })}>
+          <a className={css.link} href={href('/security/logs/access', { view: 'login', user: u.id })}>
             登录记录
           </a>
         </div>
