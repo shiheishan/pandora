@@ -4,7 +4,7 @@ Xboard 类代理订阅面板（`panel/`）加自研 NativeCore 节点端（`pdnd
 
 - 项目全貌、部署与进度看 README.md；当前任务看 `.claude/TASKS.md`。
 - 面板前端在 `panel/frontend`（React + TypeScript + Vite），构建产物嵌入 `panel/web`，由面板在根 `/` 下发。
-- 「交互」里停下问我的规则、「协作方式」「长任务的任务清单」「环境与工具坑」「Compact instructions」写给主会话和 opus 子 Agent；经 composer-dispatch 启动的编码子 Agent 按任务说明和自己的系统提示办，这几节跳过。
+- 这些规则都写给主会话；不开子 Agent（见「协作方式」）。
 
 ## 当前阶段：10-19 问题整理（首个 Release 之后）
 
@@ -56,49 +56,30 @@ Xboard 类代理订阅面板（`panel/`）加自研 NativeCore 节点端（`pdnd
 
 ## 协作方式
 
-### 角色
+用户 2026-11-02 定：不开子 Agent，不派 composer，一切工作由主会话自己做。下面是主会话的做法。
 
-- **主 Agent**（当前会话）：先调查，再拆解任务、分配子 Agent；负责任务管理、冲突解决、build / test、集成、提交、推送和等 CI。
-- **opus 子 Agent**（Agent 工具，显式传 `model: opus`）：只在大任务里用，每个负责一块（一个模块或一个主题），在自己的 worktree 里读代码、定细节、把编码派给 composer、核对 composer 的改动并提交。
-- **composer-2.5**：写代码的主力，用 composer-dispatch skill 派（`claude -p` 经本机 magpie，参数都在它的 launch.sh 里），不用 Agent 工具。它只有读写文件的工具，不能跑命令。
-  - composer（`claude -p`）改不了 `.claude/` 下的文件（敏感文件策略），规则文件由派它的人自己改。
-  - 经 magpie 调子 Agent 只有一套接口：`ANTHROPIC_BASE_URL=http://127.0.0.1:3425`、`ANTHROPIC_API_KEY=magpie`、模型 `group/gemini`。分组成员与分配方式由用户在 magpie 里配，同一次派活可能由其中任一成员完成；不要擅自改 magpie 分组。核对改动不因模型降低标准；Gemini 常见小错是排序、测试夹具不合库约束、漏装配。
+### 做法
 
-### 按任务大小选路
+- 先调查，再动手：读代码，定好接口、数据结构、迁移号、要改的文件，再改。
+- 按任务大小：小任务直接做；大任务（多文件、新功能、涉及钱、权限、迁移、节点通道）先在 `.claude/TASKS.md` 写清目标、范围、不做什么、验收方式，一项一项做，每项做完打勾并写一句结论。
+- 共享文件（公共类型、路由表、proto、迁移）先写好，再写依赖它的代码。
+- 不用 Agent 工具，不用 composer-dispatch、dispatch-task 这两个 skill（它们是派子 Agent 的做法，已停用）。
 
-- 小任务（改几行，转手比自己做还贵）：主 Agent 自己做。
-- 中等任务：主 Agent → composer-2.5。
-- 大任务（能按模块或主题切成几块并行）：主 Agent → 每块一个 opus 子 Agent → opus 再派 composer-2.5。开法见 dispatch-task skill。
+### 检查与集成
 
-### 拆分
+- 改完自己跑检查：gofmt、go build、go vet、改动包的 go test（本机 PG 起着时含 PG 用例，见 verify skill「本机 PG」）、前端 `npm run typecheck`、`npx eslint <改过的文件>`、相关的 vitest。全量测试、`-race`、全仓 lint、e2e 与浏览器验证按 verify skill 的要求做，别和 `npm ci` 并发。
+- 认证、权限、钱、迁移、节点通道的改动，合入前主会话按 pre-merge-review skill 的清单自查，把检查项和证据列在回复里，不派别的 Agent 审查。
+- 要用浏览器的验证（flow-walk、ux-review）与上服务器的操作，也由主会话做。
+- 收尾附一张表：事项 | 结论 | 证据。
 
-- 调查优先：先读代码，定好接口、数据结构、迁移号、要改的文件，写进任务说明；子 Agent 不负责定这些。
-- 按覆盖面切：一块是一组互不重叠的文件或一个主题，同一个文件只归一个子 Agent。共享文件（公共类型、路由表、proto、迁移）由主 Agent 先写好，或先派一块单独做完。
-- 任务说明写到不用再判断：只许改的文件、要做什么、可核对的完成标准。子 Agent 会自动加载 CLAUDE.md，但看不到主对话和记忆，记忆里的产品决定要写进说明。
-
-### 子 Agent 规则
-
-- composer 跑不了命令；它说做完时，项目的收尾检查（`.agents/hooks/composer-gate.py`（Stop hook，登记在 `.claude/settings.json`））自动对它改过的 Go 包跑 gofmt 与 go vet、对改过的前端文件跑 tsc 与 eslint，有错退回给它改，最多两轮。
-- opus 子 Agent 可以对自己（含它派的 composer）改过的包跑几秒到几十秒的检查（用户 10-21 同意）：gofmt、go build、go vet、改动包的 go test（本机 PG 起着时含 PG 用例，见 verify skill「本机 PG」）、前端 `npm run typecheck`、`npx eslint <改过的文件>`、相关的 vitest（`npx vitest run <文件>`）。不跑 `npm ci`、全量测试、`-race`、lint 全仓、e2e 与浏览器；几路并行时别同时跑全模块的 build。交回说明写明跑过哪些、结果如何；主 Agent 照样自己复核。
-- 只改任务说明里列出的文件；需要动别的文件时不改，在交回说明里写明。
-- 尽早提交、尽早返回：composer 改完文件就返回，由派它的人核对并提交；opus 子 Agent 每核对完一块就在自己的分支上提交，做完立刻交回，遇到卡点也先交回。
-- 交回说明：改了哪些文件、提交 sha（opus）、做了什么、没做完或拿不准的。
-
-### 收回、集成与清理
-
-- 主 Agent 自己读 diff、跑 build / test，不只信转述。问题小的自己改；大的写新任务说明再派，返工次数记进 TASKS.md。
-- 认证、权限、钱、迁移、节点通道的改动，合入前另派一个没参与实现的 opus 子 Agent 只读审查（pre-merge-review skill）。
-- 子 Agent 的分支合入后，立刻删掉它的 worktree、本地分支和中间产物（`.claude/runs/` 的运行记录、构建产物、临时目录）；没合入的先问我。
-- 要用浏览器的验证（flow-walk、ux-review）与上服务器的操作由主 Agent 做。
-- 收尾附一张表：子任务 | 执行者 | 结论 | 证据。
 
 ## 在哪里找约定
 
-- 按目录生效的约定在 `.claude/rules/`，文件头的 `paths:` 写着管哪些目录。它只在用 Read / Edit / Write 碰到匹配文件时自动加载；用 Bash（cat、sed、grep）读文件或只看 `git diff` 时不会加载。所以要改或审某个目录的代码，先用 Read 打开那里的一个文件，或直接读对应的规则文件；给子 Agent 写任务说明、审查简报时，把相关规则文件的路径写进去。改了对应代码，同步改写这些规则。
+- 按目录生效的约定在 `.claude/rules/`，文件头的 `paths:` 写着管哪些目录。它只在用 Read / Edit / Write 碰到匹配文件时自动加载；用 Bash（cat、sed、grep）读文件或只看 `git diff` 时不会加载。所以要改或审某个目录的代码，先用 Read 打开那里的一个文件，或直接读对应的规则文件；改了对应代码，同步改写这些规则。
 - 验证、推送后等 CI：verify skill。
 - 性能改动：perf-gate skill；合入前独立审查：pre-merge-review skill；发版：release skill。
 - 后台加设置项：add-setting skill；数据巡检报警后修数据：data-repair skill；网站与前端页面测试一律用 ego-browser（flow-walk、ux-review 里写了用法），不用内置浏览器（用户 10-21 定）；ego 连不上就停下告诉我。
-- skill 用 `~/ai/skills/bin/skills` 管理：项目自己的 skill 在 `.agents/skills/`（`.claude/skills` 是指向它的链接）；共享的 composer-dispatch、skill-creator 是本机链接，不入库。新做或改 skill 用 skill-creator。
+- skill 用 `~/ai/skills/bin/skills` 管理：项目自己的 skill 在 `.agents/skills/`（`.claude/skills` 是指向它的链接）；共享的 skill-creator 是本机链接，不入库。新做或改 skill 用 skill-creator。
 
 ## 仓库约定
 
@@ -120,7 +101,7 @@ Xboard 类代理订阅面板（`panel/`）加自研 NativeCore 节点端（`pdnd
   - 私有规则由 `ops-local/gitleaks/gen-private.sh` 从 `~/.ssh/config` 与 `~/ai/servers` 生成（真实 IP 的点分与短横线写法），加测试机后重跑；worktree 里的提交回主仓库的 `ops-local/` 加载。
 - gitleaks 命中必须停下处理。扫描不得与提交、推送串在同一条命令里。
 - 现场值（IP、域名、后台前缀）只放 `~/.ssh/config`、`~/ai/servers/`、`ops-local/<目录>/`；口令只经 stdin 或 0600 文件传，不出现在命令行参数、输出和记录里。
-- 不读 `ops-local/**/secrets/`（子 Agent 的任务说明同样适用）。
+- 不读 `ops-local/**/secrets/`。
 - 测试机不重装、不改套餐。删机只删我在对话里点名的那几台（或我明说授权删的范围），先列清单与账单，再用 test-machine skill 的 `vultr-delete.sh --yes` 删并撤登记；我自己在控制台删的，说删了之后 agent 去掉登记（见 test-machine skill「回收」）。
 
 ## 长任务的任务清单
@@ -138,7 +119,6 @@ Xboard 类代理订阅面板（`panel/`）加自研 NativeCore 节点端（`pdnd
 - 测试机上起后台进程一律 `ssh -n host 'cd /root/x; setsid -f ./x > log 2>&1 < /dev/null'`，两台机器分两条命令发；远端 `pkill -f` 的模式要锚定（`pkill -f '^vmstat'`），否则会误杀自己的 ssh 会话；限时的故障注入在远端自带撤销（`setsid -f sh -c 'sleep N; iptables -D …'`）。本机是 macOS，没有 setsid。
 - 性能闸门的测试机用 ssh 别名指定（主目录 `ops-local/netcup-perf/gate.env`），机器规矩先读 `~/ai/servers/` 下它的 `AGENTS.md`：只放虚构数据、测试端口只听回环、不改系统设置；机上日志可能带后台路径前缀，引用前先打码（`gate.sh` 的输出已打码）。一次运行约 30 分钟，放后台跑，同一时间只跑一个。
 - 等 CI：前台跑主目录 `ops-local/memoh-ci/` 的 `wait-status.sh` / `wait-github.sh`，Bash timeout 设 600000，wait-status 加 `MEMOH_PICKUP=540`；被截断就原样再跑，累计 wait-status 30 分钟、wait-github 60 分钟仍无结论按退出 2 处理。
-- 子 Agent 再派的子 Agent：完成通知落到主 Agent，派出方按 output 文件自己取结果。
 
 # Compact instructions
 
