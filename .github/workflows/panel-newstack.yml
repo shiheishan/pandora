@@ -301,6 +301,7 @@ jobs:
       NODE_SMOKE_E2E_DISPOSABLE: YES_DELETE_FIXTURES
       EXPIRY_E2E_DISPOSABLE: YES_DELETE_FIXTURES
       NODE_KICK_E2E_DISPOSABLE: YES_DELETE_FIXTURES
+      NODE_MULTI_E2E_DISPOSABLE: YES_DELETE_FIXTURES
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -354,7 +355,7 @@ jobs:
           test -n "$ok" || { cat "$SERVE_LOG"; exit 1; }
 
           failed=0
-          for s in node_smoke_e2e.sh expiry_e2e.sh node_kick_e2e.sh; do
+          for s in node_smoke_e2e.sh expiry_e2e.sh node_kick_e2e.sh node_multi_e2e.sh; do
             echo "::group::$s"
             if bash "tests/$s"; then echo "$s 通过"; else echo "::error::$s 失败"; failed=$((failed+1)); fi
             echo "::endgroup::"
