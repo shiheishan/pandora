@@ -83,6 +83,32 @@ func TestOpsReadsPG(t *testing.T) {
 		t.Fatalf("48h 到期不应落在 1 天窗口，得 %v", idsOut)
 	}
 
+	// 明确的到期区间 [from, to)：A 的当前订阅 48 小时后到期；B 的当前订阅已过期（昨天），也按当前订阅算
+	from, to := now.Add(24*time.Hour), now.Add(72*time.Hour)
+	assertUserFilter(t, e.svc, ctx, scope, identitysvc.SubFilter{ExpireFrom: &from, ExpireTo: &to}, []uuid.UUID{userA}, false)
+	assertUserFilter(t, e.svc, ctx, scope, identitysvc.SubFilter{ExpireFrom: &to}, nil, false)
+	assertUserFilter(t, e.svc, ctx, scope, identitysvc.SubFilter{ExpireTo: &from}, []uuid.UUID{userB}, false)
+	// 右端不含：区间正好止于 A 的到期时刻时 A 不在里面
+	atEnd := now.Add(48 * time.Hour)
+	assertUserFilter(t, e.svc, ctx, scope, identitysvc.SubFilter{ExpireFrom: &from, ExpireTo: &atEnd}, nil, false)
+	// 套餐与到期区间一起取交集
+	assertUserFilter(t, e.svc, ctx, scope, identitysvc.SubFilter{PlanID: &planP2, ExpireTo: &from}, []uuid.UUID{userB}, false)
+	assertUserFilter(t, e.svc, ctx, scope, identitysvc.SubFilter{PlanID: &planP1, ExpireTo: &from}, nil, false)
+
+	// 领过注册试用的人：只有 D 领了
+	userD := newUser(t, e, ctx)
+	e.exec(t, ctx, `UPDATE plans SET current_version_id = ?, status = 'active' WHERE id = ?`, verP1, planP1)
+	if err := e.svc.GrantSignupTrial(ctx, userD, planP1, 48); err != nil {
+		t.Fatal(err)
+	}
+	trials, err := e.svc.TrialUserIDs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(trials, userD) || slices.Contains(trials, userA) || slices.Contains(trials, userB) || slices.Contains(trials, userC) {
+		t.Fatalf("领过试用的应只有 D，得 %v", trials)
+	}
+
 	subs, err := e.svc.CurrentSubs(ctx, []uuid.UUID{userA, userB, userC})
 	if err != nil {
 		t.Fatal(err)

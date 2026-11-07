@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"github.com/aegispanel/aegis/internal/module/identity/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/httpx"
 	"github.com/aegispanel/aegis/internal/pkg/pagination"
@@ -26,7 +27,11 @@ func (h *Handler) listUsers(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	rows, total, err := h.svc.ListUsers(ctx, f, limit, offset)
+	srt := service.UserSort{Key: q.Sort, Desc: q.Dir != "asc"}
+	if srt.Key == "" {
+		srt.Key = service.SortCreated // 只给了 dir 时按注册时间排
+	}
+	rows, total, err := h.svc.ListUsers(ctx, f, srt, limit, offset)
 	if err != nil {
 		httpx.Fail(c, err)
 		return

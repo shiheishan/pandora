@@ -70,7 +70,7 @@ func TestPGListUsersIdentityFilters(t *testing.T) {
 	list := func(f UserFilter) []UserListItem {
 		t.Helper()
 		f.Query = tag
-		rows, total, err := e.svc.ListUsers(actx, f, 50, 0)
+		rows, total, err := e.svc.ListUsers(actx, f, UserSort{}, 50, 0)
 		if err != nil {
 			t.Fatalf("%+v: %v", f, err)
 		}
@@ -160,7 +160,7 @@ func TestPGListUsersIdentityFilterValidation(t *testing.T) {
 		"订阅状态不认识":     {UserFilter{SubState: "x"}, "sub_state"},
 	}
 	for name, c := range cases {
-		_, _, err := e.svc.ListUsers(actx, c.f, 10, 0)
+		_, _, err := e.svc.ListUsers(actx, c.f, UserSort{}, 10, 0)
 		if codeOf(err) != errs.ValidationFailed || fieldsOf(err)[c.field] == "" {
 			t.Fatalf("%s：应 422 并标 %s，实际 %v", name, c.field, err)
 		}

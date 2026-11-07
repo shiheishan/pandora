@@ -8,6 +8,7 @@ import (
 
 	"github.com/aegispanel/aegis/internal/module/identity/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
+	"github.com/aegispanel/aegis/internal/pkg/money"
 	"github.com/google/uuid"
 )
 
@@ -30,6 +31,12 @@ type usersFilterRequest struct {
 	InviteesMin   int      `json:"invitees_min"`
 	HasNote       *bool    `json:"has_note"`
 	Note          string   `json:"note"`
+	PlanID        string   `json:"plan_id"` // 当前订阅的套餐 uuid
+	ExpireFrom    string   `json:"expire_from"`
+	ExpireTo      string   `json:"expire_to"`
+	Trial         *bool    `json:"trial"`       // 是否领过注册试用
+	BalanceMin    *int64   `json:"balance_min"` // 可用余额下限，整数分
+	BalanceMax    *int64   `json:"balance_max"` // 可用余额上限，整数分
 }
 
 // parseUsersFilter 解析 filter 参数；空串是不筛。格式不对回 422 fields.filter，取值不对按字段名标。
@@ -63,6 +70,23 @@ func (r usersFilterRequest) toFilter() (service.UserFilter, error) {
 		InviteesMin:   r.InviteesMin,
 		HasNote:       r.HasNote,
 		Note:          r.Note,
+		Trial:         r.Trial,
+	}
+	if r.BalanceMin != nil {
+		v := money.FromCents(*r.BalanceMin)
+		f.BalanceMin = &v
+	}
+	if r.BalanceMax != nil {
+		v := money.FromCents(*r.BalanceMax)
+		f.BalanceMax = &v
+	}
+	if r.PlanID != "" {
+		pid, err := uuid.Parse(r.PlanID)
+		if err != nil {
+			fields["plan_id"] = "套餐必须是 uuid"
+		} else {
+			f.PlanID = &pid
+		}
 	}
 	switch r.GroupID {
 	case "":
@@ -85,6 +109,8 @@ func (r usersFilterRequest) toFilter() (service.UserFilter, error) {
 		{"created_to", r.CreatedTo, &f.CreatedTo},
 		{"last_login_from", r.LastLoginFrom, &f.LastLoginFrom},
 		{"last_login_to", r.LastLoginTo, &f.LastLoginTo},
+		{"expire_from", r.ExpireFrom, &f.ExpireFrom},
+		{"expire_to", r.ExpireTo, &f.ExpireTo},
 	} {
 		if t.raw == "" {
 			continue

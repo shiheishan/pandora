@@ -85,19 +85,59 @@ func (s *Service) userListQuery(ctx context.Context, f UserFilter) (repo.UserLis
 		fields["invitees_min"] = "邀请人数只能是 1–1000000"
 	}
 	c.InviteesMin = f.InviteesMin
+
+	sf := SubFilter{State: f.SubState, PlanID: f.PlanID, ExpireFrom: f.ExpireFrom, ExpireTo: f.ExpireTo}
+	if f.ExpireFrom != nil && f.ExpireTo != nil && !f.ExpireFrom.Before(*f.ExpireTo) {
+		fields["expire_to"] = "结束时间要晚于开始时间"
+	}
+	// 「没有订阅」与「按套餐、到期时间筛」互相矛盾
+	if f.SubState == "none" && (f.PlanID != nil || f.ExpireFrom != nil || f.ExpireTo != nil) {
+		fields["sub_state"] = "选了「没有订阅」就不能再按套餐或到期时间筛"
+	}
+	if f.BalanceMin != nil && f.BalanceMin.IsNegative() {
+		fields["balance_min"] = "余额不会是负数"
+	}
+	if f.BalanceMax != nil && f.BalanceMax.IsNegative() {
+		fields["balance_max"] = "余额不会是负数"
+	}
+	if f.BalanceMin != nil && f.BalanceMax != nil && f.BalanceMin.GreaterThan(*f.BalanceMax) {
+		fields["balance_max"] = "上限不能小于下限"
+	}
 	if len(fields) > 0 {
 		return repo.UserListQuery{}, errs.Invalid(fields)
 	}
 	q.Identity = c
 
-	if f.SubState != "" {
-		subFilter, subIDs, subExclude, err := s.subIDs(ctx, SubFilter{State: f.SubState})
+	if !sf.Empty() {
+		subFilter, subIDs, subExclude, err := s.subIDs(ctx, sf)
 		if err != nil {
 			return repo.UserListQuery{}, err
 		}
 		q.SubFilter = subFilter
 		q.SubIDs = subIDs
 		q.SubExclude = subExclude
+	}
+	if f.Trial != nil {
+		subs, err := s.needSubs()
+		if err != nil {
+			return repo.UserListQuery{}, err
+		}
+		ids, err := subs.TrialUserIDs(ctx)
+		if err != nil {
+			return repo.UserListQuery{}, err
+		}
+		q.Sets = append(q.Sets, repo.IDSet{IDs: ids, Exclude: !*f.Trial})
+	}
+	if f.BalanceMin != nil || f.BalanceMax != nil {
+		wallets, err := s.needWallets()
+		if err != nil {
+			return repo.UserListQuery{}, err
+		}
+		ids, exclude, err := wallets.UserIDsByBalance(ctx, f.BalanceMin, f.BalanceMax)
+		if err != nil {
+			return repo.UserListQuery{}, err
+		}
+		q.Sets = append(q.Sets, repo.IDSet{IDs: ids, Exclude: exclude})
 	}
 	return q, nil
 }

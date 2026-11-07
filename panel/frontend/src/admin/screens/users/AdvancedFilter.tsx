@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Button, Checkbox, Input, Select, Tag } from '../../../ui'
+import { usePlanOptions } from './api'
 import { cleanAdv, isYmd, type AdvChip, type AdvKey, type AdvState } from './userFilter'
 import css from './AdvancedFilter.module.css'
 
@@ -30,7 +31,8 @@ function DraftInput({
   value: string
   onCommit: (v: string) => void
   disabled?: boolean
-  type?: 'text' | 'date' | 'number'
+  /** decimal 是金额这类带小数的数字：按文本收、弹数字键盘 */
+  type?: 'text' | 'date' | 'number' | 'decimal'
   placeholder?: string
   /** 把草稿规整成要回写的值；返回 undefined 表示不合规 */
   normalize: (draft: string) => string | undefined
@@ -54,14 +56,14 @@ function DraftInput({
     <Input
       size="sm"
       label={label}
-      type={type}
+      type={type === 'decimal' ? 'text' : type}
       value={draft}
       disabled={disabled}
       placeholder={placeholder}
       error={invalid ? '格式不对' : undefined}
       min={type === 'number' ? 1 : undefined}
       max={type === 'number' ? 1_000_000 : undefined}
-      inputMode={type === 'number' ? 'numeric' : undefined}
+      inputMode={type === 'number' ? 'numeric' : type === 'decimal' ? 'decimal' : undefined}
       onChange={(e) => {
         const v = e.target.value
         setDraft(v)
@@ -78,8 +80,9 @@ function DraftInput({
 
 /** 用户列表的高级筛选面板：身份类条件。每一项改了就回写地址（互相矛盾的组合由 patchAdv 化解） */
 export function AdvancedFilterPanel({ adv, onPatch, onClear }: { adv: AdvState; onPatch: (p: Patch) => void; onClear: () => void }) {
+  const plans = usePlanOptions()
   const text = (key: AdvKey) => (raw: string) => cleanAdv(key, raw)
-  const tri = (key: 'ev' | 'hr' | 'hn', label: string, yes: string, no: string) => (
+  const tri = (key: 'ev' | 'hr' | 'hn' | 'tr', label: string, yes: string, no: string) => (
     <Select
       size="sm"
       label={label}
@@ -135,6 +138,21 @@ export function AdvancedFilterPanel({ adv, onPatch, onClear }: { adv: AdvState; 
           normalize={text('nt')}
           onCommit={(v) => onPatch({ nt: v })}
         />
+
+        <Select
+          size="sm"
+          label="当前套餐"
+          emptyOption="不限"
+          options={(plans.data ?? []).map((p) => ({ value: p.id, label: p.status === 'draft' ? `${p.name}（草稿）` : p.name }))}
+          value={adv.pl ?? ''}
+          onChange={(e) => onPatch({ pl: e.target.value || undefined })}
+        />
+        {tri('tr', '注册试用', '领过试用', '没领过试用')}
+        <DraftInput label="套餐到期 · 从" type="date" value={adv.ef ?? ''} normalize={text('ef')} onCommit={(v) => onPatch({ ef: v })} />
+        <DraftInput label="套餐到期 · 到（含当天）" type="date" value={adv.et ?? ''} normalize={text('et')} onCommit={(v) => onPatch({ et: v })} />
+
+        <DraftInput label="余额不少于（元）" type="decimal" value={adv.bn ?? ''} placeholder="如 10" normalize={text('bn')} onCommit={(v) => onPatch({ bn: v })} />
+        <DraftInput label="余额不多于（元）" type="decimal" value={adv.bx ?? ''} placeholder="如 100.50" normalize={text('bx')} onCommit={(v) => onPatch({ bx: v })} />
       </div>
       <div className={css.foot}>
         <Button variant="ghost" size="sm" onClick={onClear} disabled={Object.keys(adv).length === 0}>

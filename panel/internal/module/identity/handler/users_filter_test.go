@@ -35,6 +35,31 @@ func TestParseUsersFilterAll(t *testing.T) {
 	}
 }
 
+func TestParseUsersFilterSubscriptionAndMoney(t *testing.T) {
+	plan := "11111111-2222-4333-8444-555555555555"
+	raw := `{"plan_id":"` + plan + `","expire_from":"2026-11-10T00:00:00Z","expire_to":"2026-11-20T00:00:00Z",` +
+		`"trial":true,"balance_min":150,"balance_max":99900}`
+	f, err := parseUsersFilter(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.PlanID == nil || f.PlanID.String() != plan || f.Trial == nil || !*f.Trial {
+		t.Fatalf("套餐与试用 %+v", f)
+	}
+	if f.ExpireFrom == nil || f.ExpireTo == nil || !f.ExpireTo.Equal(time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("到期区间 %v ~ %v", f.ExpireFrom, f.ExpireTo)
+	}
+	// 余额按整数分收，换成元：150 分 = 1.50 元
+	if f.BalanceMin == nil || f.BalanceMin.String() != "1.5" || f.BalanceMax == nil || f.BalanceMax.String() != "999" {
+		t.Fatalf("余额区间 %v ~ %v", f.BalanceMin, f.BalanceMax)
+	}
+	// 0 是有意义的值（余额恰为 0），不能当成没填
+	f, err = parseUsersFilter(`{"balance_max":0}`)
+	if err != nil || f.BalanceMax == nil || !f.BalanceMax.IsZero() || f.BalanceMin != nil {
+		t.Fatalf("balance_max=0：%+v %v", f, err)
+	}
+}
+
 func TestParseUsersFilterEmptyIsNoFilter(t *testing.T) {
 	for _, raw := range []string{"", "{}"} {
 		f, err := parseUsersFilter(raw)
@@ -58,6 +83,12 @@ func TestParseUsersFilterRejects(t *testing.T) {
 		`{"last_login_to":"2026-11-01"}`: "last_login_to",
 		`{"invitees_min":"3"}`:           "filter",
 		`{"email_verified":"yes"}`:       "filter",
+		`{"plan_id":"bogus"}`:            "plan_id",
+		`{"expire_from":"tomorrow"}`:     "expire_from",
+		`{"expire_to":"2026-11-01"}`:     "expire_to",
+		`{"trial":"yes"}`:                "filter",
+		`{"balance_min":"5"}`:            "filter",
+		`{"balance_max":1.5}`:            "filter",
 	}
 	for raw, field := range cases {
 		_, err := parseUsersFilter(raw)

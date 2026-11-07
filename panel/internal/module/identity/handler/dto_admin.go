@@ -9,6 +9,9 @@ import (
 // 后台用户列表查询参数：筛选条件整个放在 filter 里（JSON，字段见 usersFilterRequest），分页另走 limit / offset。
 type listUsersQuery struct {
 	Filter string `form:"filter" binding:"max=4096"`
+	// Sort 缺省按注册时间；Dir 是 asc 或 desc，缺省 desc（大的、新的在前）
+	Sort string `form:"sort" binding:"max=32"`
+	Dir  string `form:"dir" binding:"omitempty,oneof=asc desc"`
 }
 
 // userRowResponse 是后台用户列表与详情共用的行形状。

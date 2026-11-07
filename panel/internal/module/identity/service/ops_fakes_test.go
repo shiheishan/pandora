@@ -28,6 +28,7 @@ type fakeOpsSubs struct {
 	adminCalls  int
 	adminIDs    [][]uuid.UUID
 	nodeUIDs    map[uuid.UUID][]int64
+	trials      []uuid.UUID
 }
 
 var _ OpsSubscriptions = (*fakeOpsSubs)(nil)
@@ -37,6 +38,8 @@ func (f *fakeOpsSubs) UserIDsBySubFilter(_ context.Context, sf SubFilter) ([]uui
 	f.lastFilter = sf
 	return f.ids, f.exclude, nil
 }
+
+func (f *fakeOpsSubs) TrialUserIDs(context.Context) ([]uuid.UUID, error) { return f.trials, nil }
 
 func (f *fakeOpsSubs) CurrentSubs(_ context.Context, userIDs []uuid.UUID) (map[uuid.UUID]CurrentSub, error) {
 	out := make(map[uuid.UUID]CurrentSub)
@@ -83,6 +86,19 @@ type fakeWallets struct {
 }
 
 var _ OpsWallets = (*fakeWallets)(nil)
+
+// UserIDsByBalance 与 ledger 同语义：区间含 0 时给区间外的人让调用方排除，否则给区间内的人。
+func (f *fakeWallets) UserIDsByBalance(_ context.Context, lo, hi *decimal.Decimal) ([]uuid.UUID, bool, error) {
+	zeroIn := (lo == nil || !lo.IsPositive()) && (hi == nil || !hi.IsNegative())
+	var ids []uuid.UUID
+	for id, v := range f.bal {
+		in := (lo == nil || v.GreaterThanOrEqual(*lo)) && (hi == nil || v.LessThanOrEqual(*hi))
+		if in != zeroIn {
+			ids = append(ids, id)
+		}
+	}
+	return ids, zeroIn, nil
+}
 
 func (f *fakeWallets) UserBalances(_ context.Context, userIDs []uuid.UUID) (map[uuid.UUID]decimal.Decimal, error) {
 	f.calls++

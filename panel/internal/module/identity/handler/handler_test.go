@@ -31,6 +31,7 @@ type fakeSvc struct {
 	Service
 	start       service.RegistrationStart
 	lastFilter  service.UserFilter
+	lastSort    service.UserSort
 	rows        []service.UserListItem
 	changed     bool
 	groupStatus []string
@@ -55,8 +56,9 @@ func (f *fakeSvc) ChangePassword(context.Context, string, string) error {
 	return nil
 }
 
-func (f *fakeSvc) ListUsers(_ context.Context, fl service.UserFilter, _, _ int) ([]service.UserListItem, int64, error) {
+func (f *fakeSvc) ListUsers(_ context.Context, fl service.UserFilter, srt service.UserSort, _, _ int) ([]service.UserListItem, int64, error) {
 	f.lastFilter = fl
+	f.lastSort = srt
 	return f.rows, int64(len(f.rows)), nil
 }
 
@@ -277,6 +279,22 @@ func TestListUsersQuery(t *testing.T) {
 	}
 	if w := do(e, http.MethodGet, "/v1/users?filter="+url.QueryEscape(`{"group_id":"bogus"}`), ""); w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("坏 group_id status %d", w.Code)
+	}
+	// 排序：不带是注册时间、新的在前；dir=asc 才是从小到大，其它写法在绑定处就拒
+	if f.lastSort.Key != "created" || !f.lastSort.Desc {
+		t.Fatalf("缺省排序 %+v", f.lastSort)
+	}
+	if w := do(e, http.MethodGet, "/v1/users?dir=asc", ""); w.Code != http.StatusOK || f.lastSort.Key != "created" || f.lastSort.Desc {
+		t.Fatalf("只给 dir=asc 应按注册时间升序：status %d，排序 %+v", w.Code, f.lastSort)
+	}
+	if w := do(e, http.MethodGet, "/v1/users?sort=balance&dir=asc", ""); w.Code != http.StatusOK || f.lastSort.Key != "balance" || f.lastSort.Desc {
+		t.Fatalf("sort=balance&dir=asc：status %d，排序 %+v", w.Code, f.lastSort)
+	}
+	if w := do(e, http.MethodGet, "/v1/users?sort=expire", ""); w.Code != http.StatusOK || f.lastSort.Key != "expire" || !f.lastSort.Desc {
+		t.Fatalf("只给 sort 时应降序：status %d，排序 %+v", w.Code, f.lastSort)
+	}
+	if w := do(e, http.MethodGet, "/v1/users?dir=up", ""); w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("坏 dir status %d", w.Code)
 	}
 	if w := do(e, http.MethodGet, "/v1/users/not-a-uuid", ""); w.Code != http.StatusNotFound {
 		t.Fatalf("坏 id status %d", w.Code)

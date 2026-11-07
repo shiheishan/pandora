@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advBody, advChips, advQuery, filterParam, isYmd, parseAdv, patchAdv, type AdvState } from './userFilter'
+import { advBody, advChips, advQuery, filterParam, isYmd, parseAdv, patchAdv, yuanToCents, type AdvState } from './userFilter'
 
 const q = (s: string) => new URLSearchParams(s)
 
@@ -29,7 +29,7 @@ describe('parseAdv / advQuery', () => {
     expect(out.ev).toBe('1')
     expect(out.nt).toBe('x')
     expect(out.ed).toBeUndefined()
-    expect(Object.keys(out)).toHaveLength(12)
+    expect(Object.keys(out)).toHaveLength(18)
   })
 
   it('round-trips through the query string', () => {
@@ -134,5 +134,82 @@ describe('advBody / filterParam', () => {
   it('omits the param when nothing is set', () => {
     expect(filterParam({})).toBeUndefined()
     expect(filterParam({ q: 'a', email_verified: false })).toBe('{"q":"a","email_verified":false}')
+  })
+})
+
+describe('订阅与余额条件', () => {
+  const PLAN = '11111111-2222-4333-8444-555555555555'
+
+  it('reads valid values and drops malformed ones', () => {
+    expect(parseAdv(q(`pl=${PLAN.toUpperCase()}&ef=2026-11-01&et=2026-11-30&tr=0&bn=10&bx=100.5`))).toEqual({
+      pl: PLAN,
+      ef: '2026-11-01',
+      et: '2026-11-30',
+      tr: '0',
+      bn: '10',
+      bx: '100.5',
+    })
+    // 套餐不是 uuid、日期不存在、试用不是 1/0、金额多于两位小数 / 负数 / 前导零 / 非数字
+    expect(parseAdv(q('pl=abc&ef=2026-02-30&et=x&tr=2&bn=1.234&bx=-1'))).toEqual({})
+    expect(parseAdv(q('bn=007&bx=1e3'))).toEqual({})
+    expect(parseAdv(q('bn=0&bx=0.05'))).toEqual({ bn: '0', bx: '0.05' })
+  })
+
+  it('turns yuan into integer cents without floating point error', () => {
+    expect(yuanToCents('0')).toBe(0)
+    expect(yuanToCents('1')).toBe(100)
+    expect(yuanToCents('1.5')).toBe(150)
+    expect(yuanToCents('0.07')).toBe(7)
+    // 浮点算 19.99 * 100 会得 1998.9999999999998
+    expect(yuanToCents('19.99')).toBe(1999)
+    expect(yuanToCents('999999999.99')).toBe(99_999_999_999)
+  })
+
+  it('resolves reversed ranges typed into the address', () => {
+    expect(parseAdv(q('ef=2026-02-01&et=2026-01-01'))).toEqual({ ef: '2026-02-01' })
+    expect(parseAdv(q('bn=10&bx=9.99'))).toEqual({ bn: '10' })
+    expect(parseAdv(q('bn=10&bx=10'))).toEqual({ bn: '10', bx: '10' })
+    // 10 比 9 大，要按数值比、不能按字符串比
+    expect(parseAdv(q('bn=9&bx=10'))).toEqual({ bn: '9', bx: '10' })
+  })
+
+  it('patchAdv keeps the new ranges ordered by pulling the other end along', () => {
+    expect(patchAdv({ ef: '2026-01-01', et: '2026-01-10' }, { ef: '2026-02-01' })).toEqual({ ef: '2026-02-01', et: '2026-02-01' })
+    expect(patchAdv({ ef: '2026-01-05', et: '2026-01-10' }, { et: '2026-01-02' })).toEqual({ ef: '2026-01-02', et: '2026-01-02' })
+    expect(patchAdv({ bn: '5', bx: '50' }, { bn: '100' })).toEqual({ bn: '100', bx: '100' })
+    expect(patchAdv({ bn: '5', bx: '50' }, { bx: '1' })).toEqual({ bn: '1', bx: '1' })
+    expect(patchAdv({ bn: '5' }, { bx: '50' })).toEqual({ bn: '5', bx: '50' })
+    expect(patchAdv({ pl: PLAN, tr: '1' }, { pl: undefined })).toEqual({ tr: '1' })
+  })
+
+  it('maps to backend fields: end dates are inclusive, money is cents', () => {
+    const body = advBody({ pl: PLAN, ef: '2026-11-01', et: '2026-11-07', tr: '1', bn: '1.5', bx: '99' })
+    expect(body).toEqual({
+      plan_id: PLAN,
+      expire_from: new Date(2026, 10, 1).toISOString(),
+      expire_to: new Date(2026, 10, 8).toISOString(),
+      trial: true,
+      balance_min: 150,
+      balance_max: 9900,
+    })
+    // 余额上限 0 元是有意义的条件（只要没余额的人），不能被当成没填
+    expect(advBody({ bx: '0' })).toEqual({ balance_max: 0 })
+    expect(advBody({ tr: '0' })).toEqual({ trial: false })
+  })
+
+  it('chips name the plan and write ranges plainly', () => {
+    const names = (id: string) => (id === PLAN ? '标准版' : undefined)
+    const labels = (adv: AdvState) => advChips(adv, names).map((c) => c.label)
+    expect(labels({ pl: PLAN, tr: '1', ef: '2026-11-01', et: '2026-11-07', bn: '10', bx: '100' })).toEqual([
+      '套餐 标准版',
+      '到期 2026-11-01 ~ 2026-11-07',
+      '领过试用',
+      '余额 10 ~ 100 元',
+    ])
+    expect(labels({ pl: '99999999-2222-4333-8444-555555555555' })).toEqual(['套餐 指定套餐'])
+    expect(labels({ bn: '10' })).toEqual(['余额 ≥ 10 元'])
+    expect(labels({ bx: '0' })).toEqual(['余额 ≤ 0 元'])
+    expect(labels({ tr: '0', et: '2026-11-07' })).toEqual(['到期 2026-11-07 前', '没领过试用'])
+    expect(advChips({ ef: '2026-11-03', et: '2026-11-03' })[0]!.keys).toEqual(['ef', 'et'])
   })
 })

@@ -145,6 +145,31 @@ type UserFilter struct {
 	// HasNote 有无后台备注；Note 是备注包含的片段
 	HasNote *bool
 	Note    string
+
+	// 下面是订阅与余额条件，数据在别的模块，经端口圈出用户 id 再交给 repo
+	// PlanID 是当前订阅的套餐
+	PlanID *uuid.UUID
+	// ExpireFrom / ExpireTo 是当前订阅的到期时间区间 [From, To)
+	ExpireFrom, ExpireTo *time.Time
+	// Trial true 领过注册试用，false 没领过
+	Trial *bool
+	// BalanceMin / BalanceMax 是可用余额的闭区间（元），哪端为 nil 就不限那端
+	BalanceMin, BalanceMax *decimal.Decimal
+}
+
+// 用户列表的排序键。注册时间、最近登录在 SQL 里排；其余三项的值在别的模块或要聚合，取到后在服务层排。
+const (
+	SortCreated   = "created"
+	SortLastLogin = "last_login"
+	SortExpire    = "expire"
+	SortBalance   = "balance"
+	SortInvitees  = "invitees"
+)
+
+// UserSort 是用户列表的排序：Key 空按注册时间；Desc 为 true 从大到小（注册时间即新的在前）。
+type UserSort struct {
+	Key  string
+	Desc bool
 }
 
 // UserListItem 是后台用户列表的一行：UserRow 加上列表才要的邀请关系与后台备注。

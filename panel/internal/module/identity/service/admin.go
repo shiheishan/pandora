@@ -12,18 +12,29 @@ import (
 	"github.com/google/uuid"
 )
 
-// ListUsers 后台用户列表（总数与一页），按注册时间倒序。
-func (s *Service) ListUsers(ctx context.Context, f UserFilter, limit, offset int) ([]UserListItem, int64, error) {
+// ListUsers 后台用户列表（总数与一页）；sort 空按注册时间、新的在前。
+func (s *Service) ListUsers(ctx context.Context, f UserFilter, srt UserSort, limit, offset int) ([]UserListItem, int64, error) {
+	srt, err := normalizeSort(srt)
+	if err != nil {
+		return nil, 0, err
+	}
 	q, err := s.userListQuery(ctx, f)
 	if err != nil {
 		return nil, 0, err
 	}
-	total, err := s.repo.CountUsers(ctx, q)
-	if err != nil {
-		return nil, 0, err
-	}
-	rows, err := s.repo.ListUsers(ctx, q, limit, offset)
-	if err != nil {
+	var (
+		rows  []repo.UserListRow
+		total int64
+	)
+	if sortsInSQL(srt.Key) {
+		q.SortKey, q.SortDesc = srt.Key, srt.Desc
+		if total, err = s.repo.CountUsers(ctx, q); err != nil {
+			return nil, 0, err
+		}
+		if rows, err = s.repo.ListUsers(ctx, q, limit, offset); err != nil {
+			return nil, 0, err
+		}
+	} else if rows, total, err = s.listSorted(ctx, q, srt, limit, offset); err != nil {
 		return nil, 0, err
 	}
 	base := make([]UserRow, 0, len(rows))

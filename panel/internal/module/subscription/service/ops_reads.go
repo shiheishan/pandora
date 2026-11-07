@@ -36,7 +36,7 @@ func (s *Service) UserIDsBySubFilter(ctx context.Context, f identitysvc.SubFilte
 	now := s.clock()
 
 	positive := f.State == "active" || f.State == "expired" || f.HasLive != nil && *f.HasLive ||
-		f.PlanID != nil || f.ExpiresWithinDays > 0
+		f.PlanID != nil || f.ExpiresWithinDays > 0 || f.ExpireFrom != nil || f.ExpireTo != nil
 
 	if f.State == "none" && (positive || f.HasLive != nil && *f.HasLive) {
 		return []uuid.UUID{}, false, nil
@@ -68,19 +68,27 @@ func (s *Service) UserIDsBySubFilter(ctx context.Context, f identitysvc.SubFilte
 		requireLive = ptrBool(false)
 	}
 
-	var endBefore *time.Time
+	// 到期区间：「N 天内到期」是 [现在, 现在+N 天)；给了明确起止就按它（两种写法由调用方保证不同时出现）
+	endFrom, endTo := f.ExpireFrom, f.ExpireTo
 	if f.ExpiresWithinDays > 0 {
-		t := now.AddDate(0, 0, f.ExpiresWithinDays)
-		endBefore = &t
+		from, to := now, now.AddDate(0, 0, f.ExpiresWithinDays)
+		endFrom, endTo = &from, &to
 	}
 
 	ids, err = s.repo.OpsMatchUsers(ctx, repo.OpsMatch{
 		Now:         now,
 		RequireLive: requireLive,
 		PlanID:      f.PlanID,
-		EndBefore:   endBefore,
+		EndFrom:     endFrom,
+		EndTo:       endTo,
 	})
 	return ids, false, subErr(err)
+}
+
+// TrialUserIDs 实现 identity 的 OpsSubscriptions：领过注册试用的全部用户 id。
+func (s *Service) TrialUserIDs(ctx context.Context) ([]uuid.UUID, error) {
+	ids, err := s.repo.TrialUserIDs(ctx)
+	return ids, subErr(err)
 }
 
 func ptrBool(v bool) *bool { return &v }

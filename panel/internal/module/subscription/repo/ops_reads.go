@@ -33,7 +33,9 @@ type OpsMatch struct {
 	Now         time.Time
 	RequireLive *bool
 	PlanID      *uuid.UUID
-	EndBefore   *time.Time
+	// EndFrom / EndTo 限定当前订阅的到期时间区间 [EndFrom, EndTo)，哪端为 nil 就不限那端
+	EndFrom *time.Time
+	EndTo   *time.Time
 }
 
 // OpsCurrentRow 是一个用户的当前订阅摘要（repo 层）。
@@ -114,9 +116,13 @@ func (r *Repo) OpsMatchUsers(ctx context.Context, m OpsMatch) ([]uuid.UUID, erro
 		q += ` AND plan_id = ?`
 		args = append(args, *m.PlanID)
 	}
-	if m.EndBefore != nil {
-		q += ` AND current_period_end >= ? AND current_period_end < ?`
-		args = append(args, m.Now, *m.EndBefore)
+	if m.EndFrom != nil {
+		q += ` AND current_period_end >= ?`
+		args = append(args, *m.EndFrom)
+	}
+	if m.EndTo != nil {
+		q += ` AND current_period_end < ?`
+		args = append(args, *m.EndTo)
 	}
 	q += ` ORDER BY user_id`
 
