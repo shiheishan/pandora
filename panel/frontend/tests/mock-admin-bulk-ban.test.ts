@@ -103,6 +103,11 @@ describe('mock api · admin bulk ban', () => {
   it('previews exactly what the user list finds for the same filter, new conditions included', async () => {
     const filters: Array<Record<string, unknown>> = [
       { has_referrer: true },
+      { status: ['suspended', 'banned'] },
+      { traffic_pct_min: 50 },
+      { traffic_used_max: 0 },
+      { paid_min: 1 },
+      { paid_max: 0 },
       { invitees_min: 1 },
       { has_note: true },
       { never_logged_in: true },

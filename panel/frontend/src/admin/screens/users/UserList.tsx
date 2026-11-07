@@ -21,6 +21,7 @@ import { useInvalidateUsers, usePlanOptions, useUserGroups, useUsers, type UserR
 import type { DetailTab } from './UserDetail'
 import { dotTone, listStatusView } from './detail'
 import {
+  bulkLinkQuery,
   deviceView,
   groupOptionLabel,
   initial,
@@ -64,11 +65,14 @@ export function UserList({
   state,
   onChange,
   openUser,
+  openBulk,
   now,
 }: {
   state: ListState
   onChange: (next: Partial<ListState>) => void
   openUser: (id: string, tab?: DetailTab) => void
+  /** 把当前筛选带到「批量运营」页（导出、群发、封禁） */
+  openBulk: () => void
   now: Date
 }) {
   const users = useUsers(listParams(state.filter, state.group, state.q, state.adv, state.offset, state.limit, state.sort))
@@ -150,6 +154,16 @@ export function UserList({
       ) : (
       <Toolbar
         end={
+          <>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={bulkLinkQuery(state) === null}
+            title={bulkLinkQuery(state) === null ? '批量运营不含已注销的账号' : '把当前筛选带到批量运营页，对这些人导出、群发或封禁'}
+            onClick={openBulk}
+          >
+            批量运营
+          </Button>
           <Select
             size="sm"
             aria-label="排序"
@@ -161,6 +175,7 @@ export function UserList({
               if (next) onChange({ sort: next, offset: 0 })
             }}
           />
+          </>
         }
       >
         <div className={listCss.search}>

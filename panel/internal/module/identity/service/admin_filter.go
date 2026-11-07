@@ -15,6 +15,9 @@ const (
 	filterInviteeMax = 1_000_000
 	// filterDomainMax 是 DNS 域名的长度上限
 	filterDomainMax = 253
+	// filterTrafficMax 是流量字节条件的上限（1 PiB）；filterPctMax 是已用比例条件的上限（超额可以超过 100%）
+	filterTrafficMax = int64(1) << 50
+	filterPctMax     = 1000
 )
 
 // userListQuery 校验后台用户列表的筛选并拼成 repo 查询条件；订阅类条件经 subscription 端口换成用户 id 集合。
@@ -103,6 +106,16 @@ func (s *Service) userListQuery(ctx context.Context, f UserFilter) (repo.UserLis
 	if f.BalanceMin != nil && f.BalanceMax != nil && f.BalanceMin.GreaterThan(*f.BalanceMax) {
 		fields["balance_max"] = "上限不能小于下限"
 	}
+	checkTraffic(f, fields)
+	if f.PaidMin != nil && f.PaidMin.IsNegative() {
+		fields["paid_min"] = "累计付款不会是负数"
+	}
+	if f.PaidMax != nil && f.PaidMax.IsNegative() {
+		fields["paid_max"] = "累计付款不会是负数"
+	}
+	if f.PaidMin != nil && f.PaidMax != nil && f.PaidMin.GreaterThan(*f.PaidMax) {
+		fields["paid_max"] = "上限不能小于下限"
+	}
 	if len(fields) > 0 {
 		return repo.UserListQuery{}, errs.Invalid(fields)
 	}
@@ -139,7 +152,51 @@ func (s *Service) userListQuery(ctx context.Context, f UserFilter) (repo.UserLis
 		}
 		q.Sets = append(q.Sets, repo.IDSet{IDs: ids, Exclude: exclude})
 	}
+	if tf := (TrafficFilter{UsedMin: f.TrafficUsedMin, UsedMax: f.TrafficUsedMax, PctMin: f.TrafficPctMin}); !tf.Empty() {
+		subs, err := s.needSubs()
+		if err != nil {
+			return repo.UserListQuery{}, err
+		}
+		ids, err := subs.UserIDsByTraffic(ctx, tf)
+		if err != nil {
+			return repo.UserListQuery{}, err
+		}
+		q.Sets = append(q.Sets, repo.IDSet{IDs: ids})
+	}
+	if f.PaidMin != nil || f.PaidMax != nil {
+		ords, err := s.needOrders()
+		if err != nil {
+			return repo.UserListQuery{}, err
+		}
+		ids, exclude, err := ords.UserIDsByPaid(ctx, f.PaidMin, f.PaidMax)
+		if err != nil {
+			return repo.UserListQuery{}, err
+		}
+		q.Sets = append(q.Sets, repo.IDSet{IDs: ids, Exclude: exclude})
+	}
 	return q, nil
+}
+
+// checkTraffic 校验流量条件，不合规的往 fields 记原因。
+func checkTraffic(f UserFilter, fields map[string]string) {
+	for _, b := range []struct {
+		key string
+		v   *int64
+	}{{"traffic_used_min", f.TrafficUsedMin}, {"traffic_used_max", f.TrafficUsedMax}} {
+		switch {
+		case b.v == nil:
+		case *b.v < 0:
+			fields[b.key] = "已用流量不会是负数"
+		case *b.v > filterTrafficMax:
+			fields[b.key] = "数值太大"
+		}
+	}
+	if f.TrafficUsedMin != nil && f.TrafficUsedMax != nil && *f.TrafficUsedMin > *f.TrafficUsedMax {
+		fields["traffic_used_max"] = "上限不能小于下限"
+	}
+	if f.TrafficPctMin != nil && (*f.TrafficPctMin < 1 || *f.TrafficPctMin > filterPctMax) {
+		fields["traffic_pct_min"] = "已用比例只能是 1–1000"
+	}
 }
 
 // cleanFilterText 去空白并校验一段筛选文字（不含控制字符、不超长）；不合规时往 fields 记原因。

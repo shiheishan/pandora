@@ -27,6 +27,19 @@ type SubFilter struct {
 	ExpireFrom, ExpireTo *time.Time
 }
 
+// TrafficFilter 是交给 subscription 的流量条件：说的是用户「当前订阅」的主流量配额行；nil 的项不限。
+type TrafficFilter struct {
+	// UsedMin / UsedMax 是已用字节的闭区间
+	UsedMin, UsedMax *int64
+	// PctMin 是已用占上限的百分比下限；不限量的不满足
+	PctMin *int
+}
+
+// Empty 报告是否没有任何流量条件。
+func (f TrafficFilter) Empty() bool {
+	return f.UsedMin == nil && f.UsedMax == nil && f.PctMin == nil
+}
+
 // Empty 报告是否没有任何订阅条件。
 func (f SubFilter) Empty() bool {
 	return f.State == "" && f.PlanID == nil && f.ExpireFrom == nil && f.ExpireTo == nil
@@ -327,6 +340,10 @@ type OpsSubscriptions interface {
 	// UserIDsBySubFilter 按订阅条件给出用户 id：exclude 为 false 时只保留 ids 里的用户，为 true 时排除 ids 里的用户。
 	// 调用方只在 f 非空时调用。
 	UserIDsBySubFilter(ctx context.Context, f SubFilter) (ids []uuid.UUID, exclude bool, err error)
+	// UserIDsByTraffic 按当前订阅主流量配额行的已用量圈人，只保留 ids 里的用户（没有订阅的人不满足任何流量条件）。调用方只在 f 非空时调用。
+	UserIDsByTraffic(ctx context.Context, f TrafficFilter) ([]uuid.UUID, error)
+	// TrafficUsed 批量取用户当前订阅主流量配额行的已用字节；没有订阅或没有流量配额行的不在结果里（按流量排序用）。
+	TrafficUsed(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]int64, error)
 	// TrialUserIDs 是领过注册试用的全部用户 id（后台用户列表的「领过试用」筛选）。
 	TrialUserIDs(ctx context.Context) ([]uuid.UUID, error)
 	// CurrentSubs 批量取用户的当前订阅；没有订阅的用户不在结果里。
@@ -351,6 +368,9 @@ type OrderStat struct {
 // OpsOrders 由 order 模块经适配器实现（app/adapters.go），启动装配时经 UseOpsOrders 注入。
 type OpsOrders interface {
 	UserOrderStats(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]OrderStat, error)
+	// UserIDsByPaid 按实付合计闭区间圈人（lo、hi 哪端为 nil 就不限那端）：exclude 为 false 时只保留 ids 里的用户，为 true 时排除 ids 里的用户
+	// （没有已付订单的用户实付按 0 算，所以区间含 0 时给的是排除名单）。
+	UserIDsByPaid(ctx context.Context, lo, hi *decimal.Decimal) (ids []uuid.UUID, exclude bool, err error)
 	// RecentOrders 是一个用户最近 limit 单（下单时间倒序），行与后台订单列表同形；ctx 须是后台登录主体。
 	RecentOrders(ctx context.Context, userID uuid.UUID, limit int) ([]AdminOrderRow, error)
 }

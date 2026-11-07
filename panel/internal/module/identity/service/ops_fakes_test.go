@@ -29,6 +29,9 @@ type fakeOpsSubs struct {
 	adminIDs    [][]uuid.UUID
 	nodeUIDs    map[uuid.UUID][]int64
 	trials      []uuid.UUID
+	trafficIDs  []uuid.UUID
+	lastTraffic TrafficFilter
+	trafficUsed map[uuid.UUID]int64
 }
 
 var _ OpsSubscriptions = (*fakeOpsSubs)(nil)
@@ -37,6 +40,21 @@ func (f *fakeOpsSubs) UserIDsBySubFilter(_ context.Context, sf SubFilter) ([]uui
 	f.filterCalls++
 	f.lastFilter = sf
 	return f.ids, f.exclude, nil
+}
+
+func (f *fakeOpsSubs) UserIDsByTraffic(_ context.Context, tf TrafficFilter) ([]uuid.UUID, error) {
+	f.lastTraffic = tf
+	return f.trafficIDs, nil
+}
+
+func (f *fakeOpsSubs) TrafficUsed(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]int64, error) {
+	out := make(map[uuid.UUID]int64)
+	for _, id := range ids {
+		if n, ok := f.trafficUsed[id]; ok {
+			out[id] = n
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeOpsSubs) TrialUserIDs(context.Context) ([]uuid.UUID, error) { return f.trials, nil }

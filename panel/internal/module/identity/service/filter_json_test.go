@@ -57,6 +57,26 @@ func TestParseUserFilterSubscriptionAndMoney(t *testing.T) {
 	}
 }
 
+func TestParseUserFilterTrafficAndPaid(t *testing.T) {
+	f, err := ParseUserFilter([]byte(`{"traffic_used_min":1073741824,"traffic_used_max":5368709120,"traffic_pct_min":80,"paid_min":1050,"paid_max":200000}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.TrafficUsedMin == nil || *f.TrafficUsedMin != 1<<30 || f.TrafficUsedMax == nil || *f.TrafficUsedMax != 5<<30 || f.TrafficPctMin == nil || *f.TrafficPctMin != 80 {
+		t.Fatalf("流量条件 %+v", f)
+	}
+	// 累计付款按整数分收，换成元：1050 分 = 10.50 元
+	if f.PaidMin == nil || f.PaidMin.String() != "10.5" || f.PaidMax == nil || f.PaidMax.String() != "2000" {
+		t.Fatalf("累计付款 %v ~ %v", f.PaidMin, f.PaidMax)
+	}
+	// 数字必须是整数，字符串、小数都是格式错误
+	for _, raw := range []string{`{"traffic_used_min":"1"}`, `{"traffic_pct_min":1.5}`, `{"paid_min":10.5}`} {
+		if _, err := ParseUserFilter([]byte(raw)); err == nil {
+			t.Fatalf("%s 应被拒绝", raw)
+		}
+	}
+}
+
 func TestParseUserFilterEmptyIsNoFilter(t *testing.T) {
 	for _, raw := range []string{"", "{}"} {
 		f, err := ParseUserFilter([]byte(raw))

@@ -153,6 +153,13 @@ export function AdvancedFilterPanel({ adv, onPatch, onClear }: { adv: AdvState; 
 
         <DraftInput label="余额不少于（元）" type="decimal" value={adv.bn ?? ''} placeholder="如 10" normalize={text('bn')} onCommit={(v) => onPatch({ bn: v })} />
         <DraftInput label="余额不多于（元）" type="decimal" value={adv.bx ?? ''} placeholder="如 100.50" normalize={text('bx')} onCommit={(v) => onPatch({ bx: v })} />
+
+        <DraftInput label="累计付款不少于（元）" type="decimal" value={adv.pn ?? ''} placeholder="如 100" normalize={text('pn')} onCommit={(v) => onPatch({ pn: v })} />
+        <DraftInput label="累计付款不多于（元）" type="decimal" value={adv.px ?? ''} placeholder="如 1000" normalize={text('px')} onCommit={(v) => onPatch({ px: v })} />
+
+        <DraftInput label="已用流量不少于（GB）" type="decimal" value={adv.un ?? ''} placeholder="如 10" normalize={text('un')} onCommit={(v) => onPatch({ un: v })} />
+        <DraftInput label="已用流量不多于（GB）" type="decimal" value={adv.ux ?? ''} placeholder="如 500.5" normalize={text('ux')} onCommit={(v) => onPatch({ ux: v })} />
+        <DraftInput label="已用占上限不少于（%）" type="number" value={adv.up ?? ''} placeholder="如 80" normalize={text('up')} onCommit={(v) => onPatch({ up: v })} />
       </div>
       <div className={css.foot}>
         <Button variant="ghost" size="sm" onClick={onClear} disabled={Object.keys(adv).length === 0}>
