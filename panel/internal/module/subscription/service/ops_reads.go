@@ -195,3 +195,23 @@ func normalizeIPForHMAC(ip string) string {
 	}
 	return raw
 }
+
+// UserIDsByTraffic 实现 identity 的 OpsSubscriptions：按当前订阅主流量配额行的已用量圈用户 id（只保留命中的人）。
+// 没有订阅、没有流量配额行的人不满足任何流量条件；调用方只在 f 非空时调用。
+func (s *Service) UserIDsByTraffic(ctx context.Context, f identitysvc.TrafficFilter) ([]uuid.UUID, error) {
+	ids, err := s.repo.OpsTrafficUsers(ctx, repo.OpsTrafficMatch{Now: s.clock(), UsedMin: f.UsedMin, UsedMax: f.UsedMax, PctMin: f.PctMin})
+	return ids, subErr(err)
+}
+
+// TrafficUsed 实现 identity 的 OpsSubscriptions：批量取用户当前订阅主流量配额行的已用字节；没有订阅或没有流量配额行的不在结果里。
+func (s *Service) TrafficUsed(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]int64, error) {
+	rows, err := s.repo.OpsTrafficByUsers(ctx, userIDs, s.clock())
+	if err != nil {
+		return nil, subErr(err)
+	}
+	out := make(map[uuid.UUID]int64, len(rows))
+	for _, r := range rows {
+		out[r.UserID] = r.Consumed
+	}
+	return out, nil
+}

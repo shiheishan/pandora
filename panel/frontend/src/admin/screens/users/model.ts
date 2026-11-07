@@ -40,6 +40,8 @@ export const USER_SORTS = [
   { key: 'expire', label: '到期时间', desc: '晚的在前', asc: '早的在前' },
   { key: 'balance', label: '余额', desc: '多的在前', asc: '少的在前' },
   { key: 'invitees', label: '邀请人数', desc: '多的在前', asc: '少的在前' },
+  { key: 'traffic', label: '已用流量', desc: '多的在前', asc: '少的在前' },
+  { key: 'paid', label: '累计付款', desc: '多的在前', asc: '少的在前' },
 ] as const
 export type UserSortKey = (typeof USER_SORTS)[number]['key']
 export interface UserSort {
