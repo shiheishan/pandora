@@ -20,7 +20,6 @@ const LOADERS: Readonly<Record<ModuleKey, Loader>> = {
   billing: () => import('./billing'),
   marketing: () => import('./marketing'),
   nodes: () => import('./nodes'),
-  defense: () => import('./defense'),
   content: () => import('./content'),
   system: () => import('./system'),
   security: () => import('./security'),

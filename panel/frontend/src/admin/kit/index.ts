@@ -3,6 +3,7 @@
 export { cx } from './cx'
 export { DetailPage } from './DetailPage'
 export { Avatar, KvList, KvRow, SectionTitle, SideFact, SideFacts, StatusDot, type StatusTone } from './Facts'
+export { Fold } from './Fold'
 export { Callout, CopyButton, DangerRow } from './Notes'
 export { RadioCards, SettingRow } from './Settings'
 export { TagInput } from './TagInput'

@@ -6,6 +6,7 @@ import css from './Dash.module.css'
 import { Kpis } from './Kpis'
 import { greeting } from './model'
 import { Section } from './parts'
+import { QuickActions } from './QuickActions'
 import { Sales } from './Sales'
 import { SetupHint } from './SetupHint'
 import { SystemStatus } from './SystemStatus'
@@ -33,6 +34,7 @@ export default function Dash() {
       </div>
       <SetupHint />
       <Tasks />
+      <QuickActions />
       <Kpis overview={overview} />
       <Trend />
       <Sales />

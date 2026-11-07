@@ -43,6 +43,7 @@ paths:
   - `RowList({ label?, children })` + `Row({ lead?, title, meta?, extra?, value?, actions?, onClick?, align? })`：表格之外的逐行列表；给 `onClick` 整行可点（键盘 Enter / 空格），行里就不要再放按钮
   - `BulkBar({ count, onClear, children })` + `BulkAction({ onClick, disabled?, busy?, children })`：勾选后出现的墨色批量条，`count` 为 0 不渲染
   - `SaveBar({ dirty, onSave, onReset, busy?, message?, hint?, saveLabel?, resetLabel? })`：有未保存改动时吸底的保存条
+  - `Fold({ title, hint?, open, onToggle, children })`：「高级」折叠组（`<details>`，受控）。少用的设置收进来，页面按「里面已配置就默认展开、校验没过强制展开」决定 `open`，免得生效的设置或错误藏起来；折叠时内容不渲染，别把必须一起保存的字段只放里面而不提示。先例：防御设置页（`guard/GuardSettingsTab.tsx`）
   - `PageActions({ children })` / `PageCount({ value })`：见上面「外框」
   - `StatusBanner({ tone, title, body?, action? })`：详情页顶部的状态横幅（一句话说现状 + 右边一个下一步，`action` 给 `href` 或 `onClick`），节点、服务器、用户详情共用；各页用自己的纯函数（`diagnose.ts` 的 `bannerOf`、`serverBanner.ts`、`userBanner.ts`）算内容，组件只管画
 - 共用组件（都从 `ui/index.ts` 取）：
@@ -56,6 +57,8 @@ paths:
   - `Switch` 另有 `tone="danger"`（打开是红色，危险开关用）；`Checkbox`、`Tabs`、`Segmented`、`Tag`、`StatStrip` 的外观已按样稿，页面不要再覆盖它们的颜色与尺寸
 - 金额只有人民币：`formatMoney(minor)` 只收一个参数；带币种的两参写法是过渡用的 `@deprecated` 重载，改到哪个模块就去掉哪里的第二个参数，全部改完删重载。
 - 导航分组与页签归属（2026-11-02 用户定，参考 Xboard 的后台骨架；全部功能保留，只挪位置）：
+  - **11-07 改版（用户定「按你建议来」，取代下面 11-02 的分组与防御、安全两个模块的说法）**：侧栏分组 仪表盘 / 日常（工单、用户、订单与收款、套餐）/ 运营（营销、公告与知识库）/ 网络与安全（节点与服务器、安全中心）/ 设置（系统设置、上线清单）。`defense` 模块已并入 `security`「安全中心」，6 个页签：请求防御 / 风险与案件 / 名单与来源 / 节点防御 / 日志 / 设置与开关。页签里的同类功能用页内分段切换（`modules.ts` 的 `SUBPAGES`，子页放地址里页签之后，如 `#/security/risk/behavior`；`subPageOf` 取当前子页，没给或不认识取第一项）；`screens/security/index.tsx` 按「页签/子页」分发到 `screens/guard`、`screens/defense`、`screens/security` 里原有的页面组件。帮助「?」键、页签徽标键也按这个写：`PAGE_HELP['security:risk/behavior']`（没有子页帮助时回落到页签），`guardBadges` 的页签数字挂在 `security:risk`、分段数字在 `subs`。旧地址 `/defense/*`、`/security/{trace,access,audit,switches}` 由 `LEGACY_TABS` 改写（值可带子页），守卫在 `admin.test.ts`；带查询串的内部链接要直接写新地址，跨模块改写会丢查询串。
+  - 11-02 的分组（已过期，留作背景）：
   - 分组：（无标题）仪表盘 / 用户与客服（用户、工单、公告与知识库）/ 销售与财务（套餐、订单与收款、营销）/ 网络（节点与服务器、节点防御）/ 系统（系统设置、安全与运维）。分组与页签都登记在 `admin/modules.ts`。
   - 挪过位置的页签：佣金与提现 营销 → 订单与收款（`/billing/commission`，页面组件仍在 `screens/marketing/`，由 billing 引入）；注册防护 安全与运维 → 营销（`/marketing/protect`，原 tab 键 `signup` 与营销自己的 `signup` 重名，所以改键 `protect`）；主题与插槽 内容与外观 → 系统设置（`/system/theme`，系统设置模块原名「通知与插件」）。`content` 模块改名「公告与知识库」，只剩公告、知识库。
   - 旧地址由 `modules.ts` 的 `LEGACY_TABS` 在 `resolveRoute` 里改写（后面的路径段保留，外框再 replace 成规范地址），守卫在 `admin.test.ts`。以后再挪页签照这里登记，不要直接丢旧地址。

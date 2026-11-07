@@ -26,7 +26,7 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
             <section>
               <SectionTitle
                 action={
-                  <a className={css.link} href={href('/security/audit', { q: d.id })}>
+                  <a className={css.link} href={href('/security/logs/audit', { q: d.id })}>
                     看审计记录 →
                   </a>
                 }
@@ -64,7 +64,7 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
                         ))}
                       </span>
                       <span className={css.muted}>
-                        近 90 天里这些账号和他用过同一个出口 IP，可能是一家人、同一公司，也可能是共享或批量注册；在「安全与运维 › 风控」统一处置。
+                        近 90 天里这些账号和他用过同一个出口 IP，可能是一家人、同一公司，也可能是共享或批量注册；在「安全中心 › 风险与案件 › 风控」统一处置。
                       </span>
                     </span>
                   ) : (
@@ -80,7 +80,7 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
               <SectionTitle
                 hint="登录、改密码、下单等本人操作 · 按最近一次出现排序"
                 action={
-                  <a className={css.link} href={href('/security/access', { view: 'login', user: d.id })}>
+                  <a className={css.link} href={href('/security/logs/access', { view: 'login', user: d.id })}>
                     看登录记录 →
                   </a>
                 }
@@ -126,7 +126,7 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
               <SectionTitle
                 hint="最近 30 天 · 按被封与风险排序"
                 action={
-                  <a className={css.link} href={href('/defense/overview')}>
+                  <a className={css.link} href={href('/security/nodeguard/overview')}>
                     去节点防御 →
                   </a>
                 }
@@ -262,8 +262,8 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
             </section>
 
             {!shared && (
-              <Callout action={<Button size="sm" variant="link" onClick={() => navigate('/security/risk')}>去风控</Button>}>
-                这个用户的出口 IP 没有和其他账号共用。共用情况在「安全与运维 › 风控」里按 IP 汇总。
+              <Callout action={<Button size="sm" variant="link" onClick={() => navigate('/security/risk/risk')}>去风控</Button>}>
+                这个用户的出口 IP 没有和其他账号共用。共用情况在「安全中心 › 风险与案件 › 风控」里按 IP 汇总。
               </Callout>
             )}
           </>

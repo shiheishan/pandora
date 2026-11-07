@@ -3,9 +3,9 @@ import { useMutation } from '@tanstack/react-query'
 import { formatDateTime } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
 import { Button, Card, ConfirmModal, Input, QueryView, useToast } from '../../../ui'
-import { Callout, RadioCards, SettingRow } from '../../kit'
+import { Callout, Fold, RadioCards, SettingRow } from '../../kit'
 import { SimulateCard } from './SimulateCard'
-import { MODE_LABEL, reasonProblem, settingsBody, settingsDirty, settingsProblems, settingsToForm, type SettingsForm } from './logic'
+import { advancedConfigured, advancedHasError, MODE_LABEL, reasonProblem, settingsBody, settingsDirty, settingsProblems, settingsToForm, type SettingsForm } from './logic'
 import { useFailure, useGuardSettings, useInvalidateGuard } from './queries'
 import { settingsSchema, type GuardMode, type GuardSettings } from './schemas'
 import css from './guard.module.css'
@@ -36,6 +36,8 @@ function Form({ saved }: { saved: GuardSettings }) {
   const [confirming, setConfirming] = useState(false)
   const [reason, setReason] = useState('')
   const dirty = settingsDirty(form, saved)
+  // 折叠的高级组：已配置过就默认展开；点开点合由用户定，校验没过时强制展开免得错误藏在里面
+  const [advancedOpen, setAdvancedOpen] = useState(() => advancedConfigured(form))
   const set = (patch: Partial<SettingsForm>) => {
     setForm((f) => ({ ...f, ...patch }))
     setErrors({})
@@ -136,20 +138,6 @@ function Form({ saved }: { saved: GuardSettings }) {
         </div>
       </Card>
 
-      <Card title="风险评分" subtitle="把几条线索的分数加起来，到了线就处置；三个都填 0 表示不评分">
-        <div className={css.settingBlock}>
-          <p className={css.faint}>
-            线索与分值：客户端标识为空 40、脚本库 50、浏览器 25、认不出 15（已知订阅客户端 0）；来源是机房 40、公开扫描器 80、Tor 出口 25；同一份订阅 24 小时内来自 6 个以上不同 IP 40。
-          </p>
-          <div className={css.formRow}>
-            <NumberField label="观察线（只记录）" value={form.scoreObserve} onChange={(v) => set({ scoreObserve: v })} error={errors.score_observe} hint="到了只记一笔，不处置" />
-            <NumberField label="蜜罐线（给假订阅）" value={form.scoreHoneypot} onChange={(v) => set({ scoreHoneypot: v })} error={errors.score_honeypot} hint="到了返回一份假订阅，真实节点不露" />
-            <NumberField label="拦截线" value={form.scoreBlock} onChange={(v) => set({ scoreBlock: v })} error={errors.score_block} hint="到了返回「不存在」页面" />
-          </div>
-          <p className={css.faint}>建议起步：观察 30、蜜罐 60、拦截 90，先在「只记录」下看分布。</p>
-        </div>
-      </Card>
-
       <Card title="面板入口防御" subtitle="只管用户端与后台的登录、注册、找回密码、邮件登录这些公开入口，不影响订阅拉取">
         <div className={css.settingBlock}>
           <NumberField
@@ -169,6 +157,21 @@ function Form({ saved }: { saved: GuardSettings }) {
             <SettingRow title="按来源网络：公开的扫描器" description="来源是公开的研究型扫描器时判为命中。" checked={form.siteBlockScanner} onChange={(v) => set({ siteBlockScanner: v })} />
           </div>
           <p className={css.faint}>你自己登录后台的 IP 如果被命中会被挡在外面：拦截模式下先把自己的出口 IP 加进放行名单（范围选「网站」或「订阅与网站」）。</p>
+        </div>
+      </Card>
+
+      <Fold title="高级设置" hint="风险评分、用户端网络要求、配置模拟、告警；里面已配置时自动展开" open={advancedOpen || advancedHasError(errors)} onToggle={setAdvancedOpen}>
+      <Card title="风险评分" subtitle="把几条线索的分数加起来，到了线就处置；三个都填 0 表示不评分">
+        <div className={css.settingBlock}>
+          <p className={css.faint}>
+            线索与分值：客户端标识为空 40、脚本库 50、浏览器 25、认不出 15（已知订阅客户端 0）；来源是机房 40、公开扫描器 80、Tor 出口 25；同一份订阅 24 小时内来自 6 个以上不同 IP 40。
+          </p>
+          <div className={css.formRow}>
+            <NumberField label="观察线（只记录）" value={form.scoreObserve} onChange={(v) => set({ scoreObserve: v })} error={errors.score_observe} hint="到了只记一笔，不处置" />
+            <NumberField label="蜜罐线（给假订阅）" value={form.scoreHoneypot} onChange={(v) => set({ scoreHoneypot: v })} error={errors.score_honeypot} hint="到了返回一份假订阅，真实节点不露" />
+            <NumberField label="拦截线" value={form.scoreBlock} onChange={(v) => set({ scoreBlock: v })} error={errors.score_block} hint="到了返回「不存在」页面" />
+          </div>
+          <p className={css.faint}>建议起步：观察 30、蜜罐 60、拦截 90，先在「只记录」下看分布。</p>
         </div>
       </Card>
 
@@ -197,6 +200,7 @@ function Form({ saved }: { saved: GuardSettings }) {
           />
         </div>
       </Card>
+      </Fold>
 
       <ConfirmModal
         open={confirming}

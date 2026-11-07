@@ -3,7 +3,7 @@ import { ApiError } from '../core/api'
 import { classifyFailure, handleFailure } from './actions'
 import { createIntentKey } from '../core/intent'
 import { passwordStrength } from './ChangePasswordDialog'
-import { hasOwnHead, isDetailRoute, isFullBleed, MODULES, modulePath, NAV_GROUPS, paletteGroups, resolveRoute } from './modules'
+import { hasOwnHead, isDetailRoute, isFullBleed, MODULES, modulePath, NAV_GROUPS, paletteGroups, resolveRoute, SUBPAGES, subPageOf } from './modules'
 import { PAGE_HELP, pageHelp } from './page-help'
 import { createReauthController } from './reauth'
 import { documentSiteName } from './site-name'
@@ -62,6 +62,38 @@ describe('resolveRoute', () => {
     // 没挪的页签不受影响
     expect(resolveRoute('/marketing/coupons/c1').canonical).toBe('/marketing/coupons/c1')
     expect(resolveRoute('/security/risk').canonical).toBe('/security/risk')
+  })
+
+  it('防御中心与安全与运维合并后，旧地址改写到安全中心的页签与子页', () => {
+    expect(resolveRoute('/defense').canonical).toBe('/security/protect')
+    expect(resolveRoute('/defense/behavior').canonical).toBe('/security/risk/behavior')
+    expect(resolveRoute('/defense/guardset').canonical).toBe('/security/settings/guard')
+    expect(resolveRoute('/defense/exempt').canonical).toBe('/security/nodeguard/exempt')
+    expect(resolveRoute('/security/access').canonical).toBe('/security/logs/access')
+    expect(resolveRoute('/security/audit').canonical).toBe('/security/logs/audit')
+    expect(resolveRoute('/security/trace').canonical).toBe('/security/risk/ranking')
+    expect(resolveRoute('/security/switches').canonical).toBe('/security/settings/switches')
+    // 新地址不再被改写，子页留在 rest 里
+    expect(resolveRoute('/security/risk/cases')).toEqual({ module: 'security', tab: 'risk', rest: ['cases'], canonical: '/security/risk/cases' })
+    // 每条旧地址都落在真实的页签与子页上
+    for (const target of [
+      '/defense/sub', '/defense/site', '/defense/behavior', '/defense/cases', '/defense/trace', '/defense/lists', '/defense/geo',
+      '/defense/probes', '/defense/guardset', '/defense/overview', '/defense/settings', '/defense/rules', '/defense/exempt',
+      '/security/trace', '/security/access', '/security/audit', '/security/switches',
+    ]) {
+      const route = resolveRoute(target)
+      expect(route.module, target).toBe('security')
+      expect(subPageOf(route.module, route.tab, route.rest), target).not.toBeNull()
+      expect(SUBPAGES[`security:${route.tab}`]!.some(([k]) => k === route.rest[0]), target).toBe(true)
+    }
+  })
+
+  it('安全中心 6 个页签，每个页签的子页都登记在 SUBPAGES', () => {
+    expect(MODULES.security.tabs!.map(([k]) => k)).toEqual(['protect', 'risk', 'sources', 'nodeguard', 'logs', 'settings'])
+    for (const [tab] of MODULES.security.tabs!) expect(SUBPAGES[`security:${tab}`]?.length, tab).toBeGreaterThan(0)
+    expect(subPageOf('security', 'risk', [])).toBe('risk')
+    expect(subPageOf('security', 'risk', ['nope'])).toBe('risk')
+    expect(subPageOf('users', 'list', [])).toBeNull()
   })
 
   it('系统设置先是站点设置，主题与插槽单独一页，模块默认落在站点设置', () => {
@@ -160,10 +192,10 @@ describe('paletteGroups', () => {
 describe('PAGE_HELP', () => {
   it('only registers pages that exist', () => {
     for (const key of Object.keys(PAGE_HELP)) {
-      const [module = '', tab] = key.split(':')
-      const route = resolveRoute(tab ? `/${module}/${tab}` : `/${module}`)
-      expect(route.canonical, key).toBe(tab ? `/${module}/${tab}` : `/${module}`)
-      expect(pageHelp(route.module, route.tab), key).toBe(PAGE_HELP[key])
+      const [module = '', path = ''] = key.split(':')
+      const route = resolveRoute(path ? `/${module}/${path}` : `/${module}`)
+      expect(route.canonical, key).toBe(path ? `/${module}/${path}` : `/${module}`)
+      expect(pageHelp(route.module, route.tab, subPageOf(route.module, route.tab, route.rest)), key).toBe(PAGE_HELP[key])
     }
   })
 

@@ -178,7 +178,7 @@ export function AuditTab() {
       return next
     })
 
-  const go = (f: AuditFilter, o: number) => navigate('/security/audit', { replace: true, query: auditToQuery(f, o) })
+  const go = (f: AuditFilter, o: number) => navigate('/security/logs/audit', { replace: true, query: auditToQuery(f, o) })
   const patch = (next: Partial<AuditFilter>) => go({ ...filter, ...next }, 0)
   const clear = () => go(EMPTY_AUDIT_FILTER, 0)
   const filtered = hasAuditFilter(filter)

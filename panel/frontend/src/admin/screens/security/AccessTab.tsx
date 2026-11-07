@@ -36,7 +36,7 @@ export function AccessTab() {
   const tailing = !paused && offset === 0
   const log = useAccessLog(filter, offset, tailing)
 
-  const go = (f: AccessFilter, o: number) => navigate('/security/access', { replace: true, query: accessToQuery(f, o) })
+  const go = (f: AccessFilter, o: number) => navigate('/security/logs/access', { replace: true, query: accessToQuery(f, o) })
   const pick = (view: AccessView) => go({ ...filter, view }, 0)
   const clearBoxes = () => go({ ...filter, ip: '', user: '' }, 0)
   const hasBoxes = Boolean(filter.ip.trim() || filter.user.trim())

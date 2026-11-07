@@ -44,15 +44,32 @@ export function looksMarked(text: string): boolean {
   return /pdwm-[a-z2-7]{16}/.test(text)
 }
 
-/** 侧栏「防御」徽标与页签数字：行为判定页签 = 关注 + 建议封禁，案件页签 = 处理中案件，合起来就是侧栏那个数 */
-export function guardBadges(a: Attention | undefined): { nav: { count: number; label: string } | null; tabs: Record<string, { count: number; label: string }> } {
-  if (!a) return { nav: null, tabs: {} }
+/**
+ * 侧栏「安全中心」徽标与页签数字：风险与案件页签 = 关注 + 建议封禁 + 处理中案件，合起来就是侧栏那个数；
+ * 页内分段「行为判定」「案件」各带自己的数（键是「页签/子页」）
+ */
+export function guardBadges(a: Attention | undefined): {
+  nav: { count: number; label: string } | null
+  tabs: Record<string, { count: number; label: string }>
+  subs: Record<string, number>
+} {
+  if (!a) return { nav: null, tabs: {}, subs: {} }
   const tabs: Record<string, { count: number; label: string }> = {}
+  const subs: Record<string, number> = {}
   const accounts = a.watch + a.would_ban
-  if (accounts > 0) tabs['defense:behavior'] = { count: accounts, label: `待复核账号 ${accounts} 个（建议封禁 ${a.would_ban}，关注 ${a.watch}）` }
-  if (a.open_cases > 0) tabs['defense:cases'] = { count: a.open_cases, label: `处理中案件 ${a.open_cases} 个` }
-  const total = attentionTotal(a)
-  return { nav: total > 0 ? { count: total, label: attentionLabel(a) } : null, tabs }
+  const parts: string[] = []
+  if (accounts > 0) {
+    subs['risk/behavior'] = accounts
+    parts.push(`待复核账号 ${accounts} 个（建议封禁 ${a.would_ban}，关注 ${a.watch}）`)
+  }
+  if (a.open_cases > 0) {
+    subs['risk/cases'] = a.open_cases
+    parts.push(`处理中案件 ${a.open_cases} 个`)
+  }
+  const total = accounts + a.open_cases
+  if (total > 0) tabs['security:risk'] = { count: total, label: parts.join('；') }
+  const nav = attentionTotal(a)
+  return { nav: nav > 0 ? { count: nav, label: attentionLabel(a) } : null, tabs, subs }
 }
 
 /** 节点防御层的来源画像档位 */
