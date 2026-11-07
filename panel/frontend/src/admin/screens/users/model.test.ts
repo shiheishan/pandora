@@ -3,6 +3,7 @@ import { ledgerLabel } from '../../../portal/screens/wallet/model'
 import { extendedSchema, revealedSchema, rotatedSchema, userDetailSchema, usersSchema } from './api'
 import { balanceEntryNote } from './ledger'
 import {
+  generateForcedOpen,
   BALANCE_KINDS,
   balanceCents,
   balanceDeltaView,
@@ -348,5 +349,14 @@ describe('devicePolicyAutoBuild', () => {
   })
   it('宽容值不合法给错误', () => {
     expect(devicePolicyAutoBuild({ ...saved, grace: '9' }, saved)).toEqual({ errors: { grace: '宽容值是 0 到 5 的整数' } })
+  })
+})
+
+describe('批量生成折叠组', () => {
+  it('没有任务也没有校验错误时可以折叠，有任务或有错误强制展开', () => {
+    expect(generateForcedOpen(null, {})).toBe(false)
+    expect(generateForcedOpen(null, { count: '' })).toBe(false)
+    expect(generateForcedOpen('job-1', {})).toBe(true)
+    expect(generateForcedOpen(null, { count: '数量要在 1–1000' })).toBe(true)
   })
 })

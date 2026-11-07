@@ -358,6 +358,11 @@ export interface GenerateForm {
   reason: string
 }
 
+/** 「批量生成用户」折叠组要不要强制展开：有任务在跟进（进度、下载结果在里面），或表单有没过的校验，不能让它们藏在折叠里 */
+export function generateForcedOpen(jobId: string | null, errors: Record<string, string>): boolean {
+  return jobId !== null || Object.values(errors).some((message) => message !== '')
+}
+
 /** 与 identity/service normalizeGenerateInput 同一套规则（后端先 trim、转小写再校验），返回按字段的问题 */
 export function generateProblems(f: GenerateForm): Record<string, string> {
   const out: Record<string, string> = {}

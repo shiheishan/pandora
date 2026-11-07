@@ -43,7 +43,7 @@ paths:
   - `RowList({ label?, children })` + `Row({ lead?, title, meta?, extra?, value?, actions?, onClick?, align? })`：表格之外的逐行列表；给 `onClick` 整行可点（键盘 Enter / 空格），行里就不要再放按钮
   - `BulkBar({ count, onClear, children })` + `BulkAction({ onClick, disabled?, busy?, children })`：勾选后出现的墨色批量条，`count` 为 0 不渲染
   - `SaveBar({ dirty, onSave, onReset, busy?, message?, hint?, saveLabel?, resetLabel? })`：有未保存改动时吸底的保存条
-  - `Fold({ title, hint?, open, onToggle, children })`：「高级」折叠组（`<details>`，受控）。少用的设置收进来，页面按「里面已配置就默认展开、校验没过强制展开」决定 `open`，免得生效的设置或错误藏起来；折叠时内容不渲染，别把必须一起保存的字段只放里面而不提示。先例：防御设置页（`guard/GuardSettingsTab.tsx`）
+  - `Fold({ title, hint?, open, onToggle, children })`：「高级」折叠组（`<details>`，受控）。少用的设置收进来，页面按「里面已配置就默认展开、校验没过强制展开」决定 `open`，免得生效的设置或错误藏起来；折叠时内容仍然挂载（只是看不见），草稿与进行中的任务不会丢；开合只由 `open` 决定（点标题行 `preventDefault` 后回调 `onToggle(!open)`），页面强制展开时点击无效，页面自己的 `onToggle` 也要在强制展开时忽略，免得错误消失后突然折叠。先例：防御设置页（`guard/GuardSettingsTab.tsx` 的高级设置）、系统设置›站点设置（`content/SiteTab.tsx`：用户端首页与客户端下载）、用户›批量运营（`users/BulkTab.tsx`：批量生成用户，有任务或校验错误时强制展开，`model.ts` 的 `generateForcedOpen`）
   - `PageActions({ children })` / `PageCount({ value })`：见上面「外框」
   - `StatusBanner({ tone, title, body?, action? })`：详情页顶部的状态横幅（一句话说现状 + 右边一个下一步，`action` 给 `href` 或 `onClick`），节点、服务器、用户详情共用；各页用自己的纯函数（`diagnose.ts` 的 `bannerOf`、`serverBanner.ts`、`userBanner.ts`）算内容，组件只管画
 - 共用组件（都从 `ui/index.ts` 取）：
