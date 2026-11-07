@@ -30,6 +30,7 @@ paths:
 - 订单状态叫法与用户端一致（报告 2.3-13）：`ORDER_STATUS_VIEW` 的 `expired` 写「超时取消」（用户端归「已取消」、结果写「超时未支付，已自动取消」；订单页「已取消」筛选同样含 cancelled 与 expired；状态列 80px、标签不换行，所以不写长叫法）；这张表由订单页共用；外框的 ⌘K（`entity-search.ts` 的 `ORDER_STATUS_TEXT`）与实时动态（`events-lookup.ts` 用同一份）不能 import screens，外框单独写这一份，守卫 `entity-search.test.ts` 逐条比对。付款方式 offline 两边都叫「线下收款」。
 - 批量导出没有 cookie，只能 fetch 带 Bearer 取回再存文件，要 reauth。
 - 用户相关的地址被别处引用：仪表盘排行、工单「查看用户」、订单抽屉、⌘K 都跳 `#/users/list/<用户 id>`，订单标签跳 `#/billing/orders?user_id=`；改地址格式要同步这些入口。
+- 批量运营里「批量生成用户」整张卡收进 kit `Fold`（2026-11-07，默认折叠）；有生成任务在跑或校验有错误时强制展开（`model.ts` 的 `generateForcedOpen`），免得进度和错误被藏起来。
 - 批量运营是上下两张卡、各三步（批量操作用户：筛选 → 命中名单〔预览表〕→ 三张操作卡选一个〔导出 CSV / 群发邮件 / 批量封禁〕再在下面填；批量生成用户：账号格式 → 归属与原因 → 提交）；生成记录是表格（最近 5 次，结果列 `jobs.ts` 的 `jobResultView`），进度条用 `--info`。批量生成是后台任务：提交回 202 与任务，`useGenerationJob` 轮询到结束为止，进度条按 completed/total；结果 CSV 只能从服务端下（`requestRaw`，只有提交人、要 reauth、24 小时内）。任务与加流量的 schema 在 `opsSchemas.ts`，用户列表行、详情与重置回执的 schema 在 `schemas.ts`（都不依赖 React，node 侧的假后端测试只从这两个文件取 schema，不 import `api.ts`）。
 - 注册设置（`SignupForm.tsx` 的 `SignupSettingsPanel`，`section` 为 growth / security；`signupSettings.ts`）：GET / POST `v1/settings/signup`，只发改了的字段（`signupBody`），所以两个组件互不覆盖；secret 只写不读（`captcha_secret` 发空串表示清除）；邮件链接登录在没配发信时禁用。
 - 已注销（`status === 'deleted'`）：列表与详情标题一律 `userLabel`（「已注销 #<短 id>」，不显示占位邮箱）；详情顶部一句说明，没有任何写入口。注销对话框要填原因并输入该用户邮箱才能点，管理员不显示「注销账号」。

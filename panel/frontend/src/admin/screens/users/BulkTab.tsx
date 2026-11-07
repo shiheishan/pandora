@@ -5,6 +5,7 @@ import { formatCount, formatDateTime } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
 import { Button, Card, ConfirmModal, Empty, Input, QueryView, Select, Table, Tag, TextArea, useToast, type TableColumn } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
+import { Fold } from '../../kit'
 import {
   bulkMailSchema,
   generationJobSchema,
@@ -28,6 +29,7 @@ import {
   EXPORT_MAX,
   expiryView,
   exportQuery,
+  generateForcedOpen,
   generateProblems,
   groupOptionLabel,
   MAIL_MAX,
@@ -353,6 +355,7 @@ function GenerateSection() {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [jobId, setJobId] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
   const job = useGenerationJob(jobId)
   const jobs = useGenerationJobs()
   const finished = job.data ? jobFinished(job.data) : false
@@ -402,10 +405,12 @@ function GenerateSection() {
     }
   }
 
+  const forcedOpen = generateForcedOpen(jobId, errors)
   const emailHint = `${form.prefix.trim().toLowerCase() || '前缀'}-8 位随机@${form.domain.trim().toLowerCase() || '后缀'}`
 
   return (
-    <Card title="批量生成用户" subtitle="账号不带套餐，需要时再人工开单">
+    <Fold title="批量生成用户" hint="账号不带套餐，需要时再人工开单；有任务在跑时自动展开" open={open || forcedOpen} onToggle={(next) => !forcedOpen && setOpen(next)}>
+    <Card>
       <div className={ops.steps}>
         <div className={ops.stp}>
           <span className={ops.stepBadge} aria-hidden="true">1</span>
@@ -474,6 +479,7 @@ function GenerateSection() {
         </>
       )}
     </Card>
+    </Fold>
   )
 }
 

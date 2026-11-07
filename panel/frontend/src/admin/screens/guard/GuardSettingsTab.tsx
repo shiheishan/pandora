@@ -160,7 +160,7 @@ function Form({ saved }: { saved: GuardSettings }) {
         </div>
       </Card>
 
-      <Fold title="高级设置" hint="风险评分、用户端网络要求、配置模拟、告警；里面已配置时自动展开" open={advancedOpen || advancedHasError(errors)} onToggle={setAdvancedOpen}>
+      <Fold title="高级设置" hint="风险评分、用户端网络要求、配置模拟、告警；里面已配置时自动展开" open={advancedOpen || advancedHasError(errors)} onToggle={(next) => !advancedHasError(errors) && setAdvancedOpen(next)}>
       <Card title="风险评分" subtitle="把几条线索的分数加起来，到了线就处置；三个都填 0 表示不评分">
         <div className={css.settingBlock}>
           <p className={css.faint}>
