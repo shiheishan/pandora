@@ -7,7 +7,7 @@ import { auditResponse } from '../security/schemas'
 import { exactEmail, USERS_PAGE } from './model'
 import { signupSettingsSchema } from './signupSettings'
 import { bulkBanSchema, generationJobSchema, generationJobsSchema } from './opsSchemas'
-import { balanceEntriesSchema, nodeAccessSchema, profileSchema, quotaSchema, userDetailSchema, usersSchema } from './schemas'
+import { balanceEntriesSchema, inviteesSchema, nodeAccessSchema, profileSchema, quotaSchema, userCommissionSchema, userDetailSchema, usersSchema } from './schemas'
 import { TIMELINE_PAGE } from './timeline'
 import { filterParam, type UserFilterBody } from './userFilter'
 export { bulkBanSchema }
@@ -20,8 +20,10 @@ export {
   resetDoneSchema,
   userDetailSchema,
   usersSchema,
+  type CommissionEntry,
   type SubStatus,
   type SubscriptionRow,
+  type UserCommission,
   type UserDetail,
   type UserRow,
   type UserStatus,
@@ -88,15 +90,8 @@ export const periodEndSetSchema = z.object({ subscription_id: z.string(), user_i
 // POST v1/users/bulk/ban：skipped 的键是 self / admin / already_banned / deleted，只列出现过的
 
 // ---------------------------------------------------------------------------
-// 批量运营：预览 / 生成 / 群发（筛选字段直接放在请求体顶层；后端 DisallowUnknownFields，空值不传）
+// 批量运营：预览 / 生成 / 群发（筛选条件就是用户列表的 filter，放在请求体的 filter 字段里；后端 DisallowUnknownFields，空值不传）
 // ---------------------------------------------------------------------------
-export interface BulkFilter {
-  status?: 'active' | 'suspended' | 'banned'
-  group_id?: string
-  plan_id?: string
-  expires_within_days?: number
-  sub_state?: 'active' | 'expired' | 'none'
-}
 export const bulkPreviewSchema = z.object({
   total: count,
   samples: z.array(z.string()),
@@ -166,6 +161,8 @@ export const planOptionsSchema = z.object({ plans: z.array(z.object({ id: z.stri
 export const UK = ['admin', 'users'] as const
 /** 后台余额流水每页条数，与 Go 缺省一致 */
 export const BALANCE_ENTRIES_PAGE = 20
+/** 用户详情「邀请与佣金」下线名单每页条数，与 Go 缺省一致 */
+export const INVITEES_PAGE = 20
 
 export interface UsersParams {
   /** 筛选条件；后端只认一个 filter 参数（JSON） */
@@ -228,6 +225,26 @@ export function useBalanceEntries(id: string, offset: number) {
   })
 }
 
+/** 某用户名下的被邀请人（绑定时间新的在前） */
+export function useUserInvitees(id: string, offset: number) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...UK, 'invitees', id, offset],
+    queryFn: ({ signal }) => api.get(`v1/users/${encodeURIComponent(id)}/invitees`, inviteesSchema, { signal, query: { limit: INVITEES_PAGE, offset } }),
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** 某用户的佣金汇总、明细、提现与转余额（与门户「我的佣金」同一份）；订单结算会计提，跟着 orders.changed 刷新 */
+export function useUserCommission(id: string) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...UK, 'commission', id],
+    queryFn: ({ signal }) => api.get(`v1/users/${encodeURIComponent(id)}/commission`, userCommissionSchema, { signal }),
+    meta: { topics: ['orders.changed'] },
+  })
+}
+
 /**
  * 按邮箱找人（设备策略只有 subscription_id + email、手动重置只填邮箱）：filter 里的 q 是模糊匹配，
  * 取邮箱完全相等的那条；找不到返回 null
@@ -255,11 +272,11 @@ export function usePlanOptions() {
 }
 
 /** 预览是只读的 POST：按筛选条件做查询键，条件变了自动重拉 */
-export function useBulkPreview(filter: BulkFilter) {
+export function useBulkPreview(filter: UserFilterBody) {
   const api = useApi()
   return useQuery({
     queryKey: [...UK, 'bulk', filter],
-    queryFn: ({ signal }) => api.post('v1/users/bulk/preview', bulkPreviewSchema, { signal, body: filter }),
+    queryFn: ({ signal }) => api.post('v1/users/bulk/preview', bulkPreviewSchema, { signal, body: { filter } }),
     placeholderData: keepPreviousData,
   })
 }

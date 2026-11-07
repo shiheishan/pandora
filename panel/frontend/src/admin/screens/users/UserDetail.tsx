@@ -11,6 +11,7 @@ import { GrantTrafficDialog } from './GrantTrafficDialog'
 import { ProfileTab } from './ProfileTab'
 import { NodeAccessTab } from './NodeAccessTab'
 import { NodeGrantsTab } from './NodeGrantsTab'
+import { ReferralTab } from './ReferralTab'
 import { RiskTab } from './RiskTab'
 import { TimelineTab } from './TimelineTab'
 import { OrdersTab, SubscriptionsTab } from './tabs'
@@ -20,16 +21,17 @@ import { userBanner } from './userBanner'
 import { isDialogAction, type DialogAction, type RowActionKey } from './rowActions'
 import { UserDialogs, userMenuEntries } from './UserMore'
 
-export type DetailTab = 'profile' | 'sub' | 'orders' | 'timeline' | 'risk' | 'access' | 'grants'
+export type DetailTab = 'profile' | 'sub' | 'orders' | 'referral' | 'timeline' | 'risk' | 'access' | 'grants'
 
 export function isDetailTab(v: string | undefined): v is DetailTab {
-  return v === 'profile' || v === 'sub' || v === 'orders' || v === 'timeline' || v === 'risk' || v === 'access' || v === 'grants'
+  return v === 'profile' || v === 'sub' || v === 'orders' || v === 'referral' || v === 'timeline' || v === 'risk' || v === 'access' || v === 'grants'
 }
 
 const DETAIL_TABS: ReadonlyArray<{ value: DetailTab; label: string }> = [
   { value: 'profile', label: '资料' },
   { value: 'sub', label: '订阅与设备' },
   { value: 'orders', label: '订单与余额' },
+  { value: 'referral', label: '邀请与佣金' },
   { value: 'timeline', label: '操作记录' },
   { value: 'risk', label: '风控' },
   { value: 'grants', label: '独立节点' },
@@ -134,6 +136,7 @@ function Body({ d, tab, onTab, backHref, now }: { d: UserDetailData; tab: Detail
         {tab === 'profile' && <ProfileTab d={d} now={now} onViewOrders={() => onTab('orders')} />}
         {tab === 'sub' && <SubscriptionsTab d={d} now={now} />}
         {tab === 'orders' && <OrdersTab d={d} now={now} balanceOpen={balanceOpen} onBalanceOpen={setBalanceOpen} />}
+        {tab === 'referral' && <ReferralTab d={d} now={now} />}
         {tab === 'timeline' && <TimelineTab d={d} />}
         {tab === 'risk' && <RiskTab d={d} now={now} />}
         {tab === 'grants' && <NodeGrantsTab d={d} now={now} />}

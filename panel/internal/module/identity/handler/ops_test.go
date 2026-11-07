@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"testing"
@@ -37,21 +38,22 @@ type opsKit struct {
 // opsFake 实现运营相关 11 个 service 方法并记下调用参数。
 type opsFake struct {
 	Service
-	lastBulk      service.BulkFilter
-	lastExportLim int
-	lastGenIn     service.GenerateInput
-	lastProfile   uuid.UUID
-	lastNodeAcc   service.NodeAccessQuery
-	lastAccess    service.AccessLogQuery
-	lastInclRev   bool
-	lastRevKey    string
-	lastRevNote   string
-	lastDisKey    string
-	lastDisIDs    []uuid.UUID
-	lastDisReason string
+	lastBulk        service.UserFilter
+	lastExportLim   int
+	lastBanExpected int64
+	lastGenIn       service.GenerateInput
+	lastProfile     uuid.UUID
+	lastNodeAcc     service.NodeAccessQuery
+	lastAccess      service.AccessLogQuery
+	lastInclRev     bool
+	lastRevKey      string
+	lastRevNote     string
+	lastDisKey      string
+	lastDisIDs      []uuid.UUID
+	lastDisReason   string
 }
 
-func (f *opsFake) PreviewBulk(_ context.Context, fl service.BulkFilter) (service.BulkPreview, error) {
+func (f *opsFake) PreviewBulk(_ context.Context, fl service.UserFilter) (service.BulkPreview, error) {
 	f.lastBulk = fl
 	plan := "基础套餐"
 	end := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
@@ -64,13 +66,19 @@ func (f *opsFake) PreviewBulk(_ context.Context, fl service.BulkFilter) (service
 	}, nil
 }
 
-func (f *opsFake) ExportUsers(_ context.Context, fl service.BulkFilter, limit int) ([]service.ExportRow, error) {
+func (f *opsFake) ExportUsers(_ context.Context, fl service.UserFilter, limit int) ([]service.ExportRow, error) {
 	f.lastBulk = fl
 	f.lastExportLim = limit
 	return []service.ExportRow{{
 		Email: "=cmd@example.test", Status: "active", GroupName: "+grp",
 		ActiveSubs: 1, Orders: 3, Paid: "12.30", CreatedAt: time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC), LastLoginAt: nil,
 	}}, nil
+}
+
+func (f *opsFake) BulkBan(_ context.Context, fl service.UserFilter, expected int64, _ string) (service.BulkBanResult, error) {
+	f.lastBulk = fl
+	f.lastBanExpected = expected
+	return service.BulkBanResult{Banned: 1}, nil
 }
 
 func (f *opsFake) SubmitGeneration(_ context.Context, in service.GenerateInput) (service.GenerationJob, error) {
@@ -263,14 +271,14 @@ func errFields(t *testing.T, body []byte) map[string]string {
 func TestOpsBulkPreviewShape(t *testing.T) {
 	f := &opsFake{}
 	e, _ := opsEngine(f)
-	body := `{"status":"active","group_id":"` + opsGroupID.String() + `","expires_within_days":7,"sub_state":"active"}`
+	body := `{"filter":{"status":["active"],"group_id":"` + opsGroupID.String() + `","sub_state":"active","expire_to":"2026-11-14T00:00:00Z"}}`
 	w := do(e, http.MethodPost, "/v1/users/bulk/preview", body)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d %s", w.Code, w.Body)
 	}
 	got := decodeMap(t, w.Body.Bytes())
 	assertKeys(t, got, "sample_rows", "samples", "total")
-	if f.lastBulk.GroupID == nil || *f.lastBulk.GroupID != opsGroupID || f.lastBulk.ExpiresWithinDays != 7 {
+	if f.lastBulk.GroupID == nil || *f.lastBulk.GroupID != opsGroupID || f.lastBulk.ExpireTo == nil || f.lastBulk.SubState != "active" {
 		t.Fatalf("filter %+v", f.lastBulk)
 	}
 	samples, _ := got["samples"].([]any)
@@ -292,23 +300,26 @@ func TestOpsBulkPreviewShape(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("未知字段 status %d", w.Code)
 	}
-	w = do(e, http.MethodPost, "/v1/users/bulk/preview", `{"group_id":"x"}`)
+	w = do(e, http.MethodPost, "/v1/users/bulk/preview", `{"filter":{"group_id":"x"}}`)
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("坏 group_id status %d", w.Code)
 	}
 	if errFields(t, w.Body.Bytes())["group_id"] == "" {
 		t.Fatal("fields 缺 group_id")
 	}
-	w = do(e, http.MethodPost, "/v1/users/bulk/preview", `{"status":"pending"}`)
+	w = do(e, http.MethodPost, "/v1/users/bulk/preview", `{"filter":{"status":"pending"}}`)
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("坏 status status %d", w.Code)
+	}
+	if errFields(t, w.Body.Bytes())["filter"] == "" {
+		t.Fatal("fields 缺 filter")
 	}
 }
 
 func TestOpsBulkExportCSV(t *testing.T) {
 	f := &opsFake{}
 	e, kit := opsEngine(f)
-	w := do(e, http.MethodGet, "/v1/users/bulk/export?status=active&has_active_sub=true&expires_within_days=abc&limit=5", "")
+	w := do(e, http.MethodGet, "/v1/users/bulk/export?filter="+url.QueryEscape(`{"status":["active"],"balance_min":1000}`)+"&limit=5", "")
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d", w.Code)
 	}
@@ -339,8 +350,29 @@ func TestOpsBulkExportCSV(t *testing.T) {
 	if recs[1][0] != "'=cmd@example.test" || recs[1][2] != "'+grp" || recs[1][3] != "1" || recs[1][4] != "3" || recs[1][5] != "12.30" || recs[1][7] != "" {
 		t.Fatalf("行 %v", recs[1])
 	}
-	if f.lastExportLim != 5 || f.lastBulk.HasActiveSub == nil || !*f.lastBulk.HasActiveSub || f.lastBulk.ExpiresWithinDays != -1 {
+	if f.lastExportLim != 5 || len(f.lastBulk.Statuses) != 1 || f.lastBulk.BalanceMin == nil || f.lastBulk.BalanceMin.String() != "10" {
 		t.Fatalf("export 参数 lim=%d bulk=%+v", f.lastExportLim, f.lastBulk)
+	}
+}
+
+func TestOpsBulkBanFilter(t *testing.T) {
+	f := &opsFake{}
+	e, _ := opsEngine(f)
+	w := do(e, http.MethodPost, "/v1/users/bulk/ban", `{"filter":{"referrer":"abc","trial":false},"expected_total":3,"reason":"垃圾账号批量封禁"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d %s", w.Code, w.Body)
+	}
+	if f.lastBulk.Referrer != "abc" || f.lastBulk.Trial == nil || *f.lastBulk.Trial || f.lastBanExpected != 3 {
+		t.Fatalf("filter %+v expected %d", f.lastBulk, f.lastBanExpected)
+	}
+	w = do(e, http.MethodPost, "/v1/users/bulk/ban", `{"filter":{"nope":1},"expected_total":3,"reason":"垃圾账号批量封禁"}`)
+	if w.Code != http.StatusUnprocessableEntity || errFields(t, w.Body.Bytes())["filter"] == "" {
+		t.Fatalf("未知筛选键 status %d %s", w.Code, w.Body)
+	}
+	// 旧的顶层筛选字段不再收
+	w = do(e, http.MethodPost, "/v1/users/bulk/ban", `{"status":"active","expected_total":3,"reason":"垃圾账号批量封禁"}`)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("旧字段 status %d", w.Code)
 	}
 }
 

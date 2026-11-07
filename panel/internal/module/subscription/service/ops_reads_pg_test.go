@@ -50,17 +50,6 @@ func TestOpsReadsPG(t *testing.T) {
 		t.Fatal("C 无订阅不应在 none 排除集里")
 	}
 
-	idsNoLive, exNoLive, err := e.svc.UserIDsBySubFilter(ctx, identitysvc.SubFilter{HasLive: ptrBool(false)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !exNoLive {
-		t.Fatal("HasLive=false 应为 exclude=true")
-	}
-	if !slices.Contains(idsNoLive, userA) {
-		t.Fatalf("有生效订阅的 A 应在排除集，得 %v", idsNoLive)
-	}
-
 	assertUserFilter(t, e.svc, ctx, scope, identitysvc.SubFilter{PlanID: &planP1}, []uuid.UUID{userA}, false)
 
 	idsContradict, exC, err := e.svc.UserIDsBySubFilter(ctx, identitysvc.SubFilter{State: "none", PlanID: &planP1})
@@ -69,18 +58,6 @@ func TestOpsReadsPG(t *testing.T) {
 	}
 	if exC || len(idsContradict) != 0 {
 		t.Fatalf("State none + PlanID 应空且 exclude=false，得 ids=%v ex=%v", idsContradict, exC)
-	}
-
-	within := identitysvc.SubFilter{ExpiresWithinDays: 7}
-	assertUserFilter(t, e.svc, ctx, scope, within, []uuid.UUID{userA}, false)
-
-	outside := identitysvc.SubFilter{ExpiresWithinDays: 1}
-	idsOut, _, err := e.svc.UserIDsBySubFilter(ctx, outside)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if slices.Contains(idsOut, userA) {
-		t.Fatalf("48h 到期不应落在 1 天窗口，得 %v", idsOut)
 	}
 
 	// 明确的到期区间 [from, to)：A 的当前订阅 48 小时后到期；B 的当前订阅已过期（昨天），也按当前订阅算

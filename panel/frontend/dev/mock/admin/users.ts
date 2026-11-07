@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import type { MockContext, MockModule } from '../types.ts'
 import { editRoutes } from './users-edit.ts'
-import { matchesIdentity, matchesSubMoney, parseUserSort, parseUsersFilter, sortUsers } from './users-filter.ts'
+import { matchesIdentity, matchesSubMoney, parseUserSort, parseUsersFilter, sortUsers, type MockUserFilter } from './users-filter.ts'
 import { ledgerRoutes, recordAdjust, type LedgerDeps } from './users-ledger.ts'
+import { referralRoutes } from './users-referral.ts'
 import { nodeAccessRoutes } from './users-node-access.ts'
 import { userTimelineRoutes } from './users-timeline.ts'
 import { opsRoutes } from './users-ops.ts'
@@ -470,6 +471,24 @@ export function activeSubscriptions(planId: string): number {
 /** 同一份用户数组：billing.ts 开单开订阅、挂账转入余额时直接改这里 */
 export const userStore: User[] = users
 
+const inviteeCount = (id: string) => users.filter((x) => x.referrer === id).length
+const byId = (id: string) => users.find((x) => x.id === id)
+
+/** 用户筛选条件是否都满足：用户列表与批量运营（预览、导出、群发、封禁）用同一份，照 Go 里 userListQuery 的全部条件 */
+function matchesUserFilter(u: User, f: MockUserFilter): boolean {
+  const q = f.q.toLowerCase()
+  // 粘贴整条订阅地址时取最后一段
+  const token = q.split('/').at(-1)?.split('?')[0] ?? ''
+  return (
+    (!q || u.email.toLowerCase().includes(q) || (u.display_name ?? '').toLowerCase().includes(q) || u.id === q || u.subs.some((s) => s.token === token)) &&
+    (f.status.length === 0 || f.status.includes(u.status)) &&
+    (!f.group_id || (f.group_id === 'none' ? u.group_id === null : u.group_id === f.group_id)) &&
+    (!f.sub_state || hasSubState(u, f.sub_state)) &&
+    matchesIdentity(u, f, inviteeCount, byId) &&
+    matchesSubMoney(u, f, current(u))
+  )
+}
+
 const users_: MockModule = {
   routes: {
     // ---- 读 -----------------------------------------------------------------
@@ -481,31 +500,10 @@ const users_: MockModule = {
       const order = parseUserSort(qs.get('sort') ?? '', qs.get('dir') ?? '')
       if (!order.ok) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', order.fields)
       const f = parsed.filter
-      const group = f.group_id
-      const subState = f.sub_state
-      const q = f.q.toLowerCase()
-      // 粘贴整条订阅地址时取最后一段
-      const token = q.split('/').at(-1)?.split('?')[0] ?? ''
-      const statuses = f.status
-      const inviteeCount = (id: string) => users.filter((x) => x.referrer === id).length
-      const byId = (id: string) => users.find((x) => x.id === id)
       let limit = Number.parseInt(qs.get('limit') ?? '', 10)
       if (!(limit > 0 && limit <= 100)) limit = 25
       const offset = Math.max(0, Number.parseInt(qs.get('offset') ?? '', 10) || 0)
-      const hits = users
-        .filter(
-          (u) =>
-            !q ||
-            u.email.toLowerCase().includes(q) ||
-            (u.display_name ?? '').toLowerCase().includes(q) ||
-            u.id === q ||
-            u.subs.some((s) => s.token === token),
-        )
-        .filter((u) => statuses.length === 0 || statuses.includes(u.status))
-        .filter((u) => !group || (group === 'none' ? u.group_id === null : u.group_id === group))
-        .filter((u) => !subState || hasSubState(u, subState))
-        .filter((u) => matchesIdentity(u, f, inviteeCount, byId))
-        .filter((u) => matchesSubMoney(u, f, current(u)))
+      const hits = users.filter((u) => matchesUserFilter(u, f))
       const sortValue = {
         created: (u: User) => Date.parse(u.created_at),
         last_login: (u: User) => (u.last_login_at === null ? null : Date.parse(u.last_login_at)),
@@ -648,12 +646,14 @@ const users_: MockModule = {
     },
 
     // 运营类：用户组增删改、批量运营、设备策略、流量重置（users-ops.ts）
-    ...opsRoutes({ users, groups: GROUPS, current, hasSubState, effectiveLimit, exclusivePools: exclusivePoolsOf }),
+    ...opsRoutes({ users, groups: GROUPS, current, matches: matchesUserFilter, effectiveLimit, exclusivePools: exclusivePoolsOf }),
     // 后台改邮箱 / 显示名与备注 / 邀请人、注销（users-edit.ts）；改单份订阅的到期与流量上限（users-sub-edit.ts）
     ...editRoutes({ users }),
     ...subEditRoutes({ users }),
     // 余额流水（只读，users-ledger.ts）
     ...ledgerRoutes(ledgerDeps),
+    // 邀请与佣金（只读，users-referral.ts）
+    ...referralRoutes({ users, ordersOf: (u) => (orderSource ? orderSource(u.id) : seedOrders(u).map(listView)) }),
     // 节点访问日汇总（只读，users-node-access.ts）
     ...nodeAccessRoutes({ users }),
     // 操作时间线（只读，users-timeline.ts）

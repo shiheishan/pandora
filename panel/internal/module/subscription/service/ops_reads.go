@@ -35,52 +35,35 @@ func (s *Service) NodeUIDsByUser(ctx context.Context, userID uuid.UUID) ([]int64
 func (s *Service) UserIDsBySubFilter(ctx context.Context, f identitysvc.SubFilter) (ids []uuid.UUID, exclude bool, err error) {
 	now := s.clock()
 
-	positive := f.State == "active" || f.State == "expired" || f.HasLive != nil && *f.HasLive ||
-		f.PlanID != nil || f.ExpiresWithinDays > 0 || f.ExpireFrom != nil || f.ExpireTo != nil
-
-	if f.State == "none" && (positive || f.HasLive != nil && *f.HasLive) {
-		return []uuid.UUID{}, false, nil
-	}
-	if f.State == "active" && f.HasLive != nil && !*f.HasLive {
-		return []uuid.UUID{}, false, nil
-	}
-	if f.State == "expired" && f.HasLive != nil && *f.HasLive {
-		return []uuid.UUID{}, false, nil
-	}
-
-	if !positive {
-		if f.State == "none" {
-			ids, err = s.repo.OpsUsersWithAny(ctx)
-			return ids, true, subErr(err)
+	// 套餐、到期区间都说的是「当前订阅」，从没有过订阅的人不可能满足
+	byCurrent := f.PlanID != nil || f.ExpireFrom != nil || f.ExpireTo != nil
+	if f.State == "none" {
+		if byCurrent {
+			return []uuid.UUID{}, false, nil
 		}
-		if f.HasLive != nil && !*f.HasLive {
-			ids, err = s.repo.OpsUsersWithLive(ctx, now)
-			return ids, true, subErr(err)
-		}
+		ids, err = s.repo.OpsUsersWithAny(ctx)
+		return ids, true, subErr(err)
+	}
+	if f.State == "" && !byCurrent {
 		return nil, false, nil
 	}
 
 	var requireLive *bool
-	switch {
-	case f.State == "active" || f.HasLive != nil && *f.HasLive:
-		requireLive = ptrBool(true)
-	case f.State == "expired" || f.HasLive != nil && !*f.HasLive:
-		requireLive = ptrBool(false)
-	}
-
-	// 到期区间：「N 天内到期」是 [现在, 现在+N 天)；给了明确起止就按它（两种写法由调用方保证不同时出现）
-	endFrom, endTo := f.ExpireFrom, f.ExpireTo
-	if f.ExpiresWithinDays > 0 {
-		from, to := now, now.AddDate(0, 0, f.ExpiresWithinDays)
-		endFrom, endTo = &from, &to
+	switch f.State {
+	case "active":
+		live := true
+		requireLive = &live
+	case "expired":
+		live := false
+		requireLive = &live
 	}
 
 	ids, err = s.repo.OpsMatchUsers(ctx, repo.OpsMatch{
 		Now:         now,
 		RequireLive: requireLive,
 		PlanID:      f.PlanID,
-		EndFrom:     endFrom,
-		EndTo:       endTo,
+		EndFrom:     f.ExpireFrom,
+		EndTo:       f.ExpireTo,
 	})
 	return ids, false, subErr(err)
 }
@@ -90,8 +73,6 @@ func (s *Service) TrialUserIDs(ctx context.Context) ([]uuid.UUID, error) {
 	ids, err := s.repo.TrialUserIDs(ctx)
 	return ids, subErr(err)
 }
-
-func ptrBool(v bool) *bool { return &v }
 
 // CurrentSubs 批量取用户的当前订阅摘要。
 func (s *Service) CurrentSubs(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]identitysvc.CurrentSub, error) {

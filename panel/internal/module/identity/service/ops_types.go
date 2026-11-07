@@ -17,44 +17,19 @@ import (
 
 // ---- 人群筛选 ----
 
-// BulkFilter 圈定一批用户；零值不限。预览、导出、群发（notify 经 BulkRecipients）共用同一套条件，
-// 「预览说 300 人」与「实际发给 300 人」永远是同一批。
-type BulkFilter struct {
-	// Status 是账号状态：active / suspended / banned
-	Status string
-	// GroupID 是用户组
-	GroupID *uuid.UUID
-	// Query 是邮箱包含（不分大小写）
-	Query string
-	// HasActiveSub 是有无生效订阅（true 与 SubState=active 同口径）
-	HasActiveSub *bool
-	// PlanID 是当前订阅的套餐
-	PlanID *uuid.UUID
-	// ExpiresWithinDays 是当前订阅在 N 天内到期（1–365，0 不限）
-	ExpiresWithinDays int
-	// SubState 是订阅情况：active 有生效订阅；expired 有过订阅但没有生效的；none 从没有过订阅
-	SubState string
-}
-
-// SubFilter 是交给 subscription 的订阅条件（BulkFilter 与用户列表 sub_state 里跟订阅有关的几项）。
+// SubFilter 是交给 subscription 的订阅条件（用户筛选里 sub_state、套餐、到期区间这几项；列表与批量运营共用）。
 type SubFilter struct {
 	// State 是 ""、active、expired、none
 	State string
-	// HasLive 非 nil 时：true 要有生效订阅，false 要没有生效订阅
-	HasLive *bool
 	// PlanID 是当前订阅的套餐
 	PlanID *uuid.UUID
-	// ExpiresWithinDays 大于 0 时：当前订阅的到期时间在 [now, now+N 天) 内
-	ExpiresWithinDays int
-	// ExpireFrom / ExpireTo 限定当前订阅的到期时间区间 [ExpireFrom, ExpireTo)，哪端为 nil 就不限那端；
-	// 与 ExpiresWithinDays 是同一件事的两种写法，不同时给
+	// ExpireFrom / ExpireTo 限定当前订阅的到期时间区间 [ExpireFrom, ExpireTo)，哪端为 nil 就不限那端
 	ExpireFrom, ExpireTo *time.Time
 }
 
 // Empty 报告是否没有任何订阅条件。
 func (f SubFilter) Empty() bool {
-	return f.State == "" && f.HasLive == nil && f.PlanID == nil && f.ExpiresWithinDays <= 0 &&
-		f.ExpireFrom == nil && f.ExpireTo == nil
+	return f.State == "" && f.PlanID == nil && f.ExpireFrom == nil && f.ExpireTo == nil
 }
 
 // CurrentSub 是一个用户的「当前订阅」摘要，口径与 subscription 的 UserSubscriptions.Current 相同

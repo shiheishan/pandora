@@ -1,5 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import type { Json, MockContext, MockResult, MockRoute } from '../types.ts'
+import { parseUsersFilter, type MockUserFilter } from './users-filter.ts'
 import type { Group, Sub, User } from './users.ts'
 
 export interface UsersStore {
@@ -7,7 +8,8 @@ export interface UsersStore {
   groups: Group[]
   /** 当前订阅：与后端 currentSubscriptionSQL 同一挑法 */
   current(u: User): Sub | undefined
-  hasSubState(u: User, state: string): boolean
+  /** 用户筛选条件是否都满足：与用户列表是同一份（users.ts 的 matchesUserFilter） */
+  matches(u: User, f: MockUserFilter): boolean
   effectiveLimit(s: Sub): number
   /** 把这个组列入「仅限用户组」名单的权限组（R104，来自节点假后端） */
   exclusivePools(groupId: string): Array<{ id: string; name: string }>
@@ -32,78 +34,36 @@ function unknownField(body: Json, allowed: readonly string[]): string | null {
 }
 
 // ---------------------------------------------------------------------------
-// 批量筛选：预览、导出、群发共用一份（后端 buildFilterSQL）
+// 批量筛选：预览、导出、群发、封禁共用，条件就是用户列表的 filter（identity 的 ParseUserFilter + bulkQuery）
 // ---------------------------------------------------------------------------
-interface Filter {
-  status: string
-  group_id: string
-  query: string
-  has_active_sub: boolean | null
-  plan_id: string
-  expires_within_days: number
-  sub_state: string
-}
-const FILTER_KEYS = ['status', 'group_id', 'query', 'has_active_sub', 'plan_id', 'expires_within_days', 'sub_state'] as const
+const BULK_STATUSES = ['active', 'suspended', 'banned']
 
-function filterFromBody(b: Json): Filter {
-  const str = (k: string) => (typeof b[k] === 'string' ? (b[k] as string) : '')
-  const days = b.expires_within_days
-  return {
-    status: str('status'),
-    group_id: str('group_id'),
-    query: str('query'),
-    has_active_sub: typeof b.has_active_sub === 'boolean' ? b.has_active_sub : null,
-    plan_id: str('plan_id'),
-    expires_within_days: typeof days === 'number' && Number.isInteger(days) ? days : days === undefined || days === null ? 0 : -1,
-    sub_state: str('sub_state'),
+type BulkParsed = { ok: true; filter: MockUserFilter; match: (u: User) => boolean } | { ok: false; res: MockResult }
+
+/** raw 是 filter 的 JSON 串（空串是不筛）。批量运营多两条规矩：状态只收 active / suspended / banned，不给状态也只圈这三种（即不圈已注销）。
+ *  与 Go 的小差别：Go 先报批量状态再报其它取值错，这里解析器一次报全，两者同时有错时只看到其它取值错 */
+function bulkFilterOf(store: UsersStore, raw: string): BulkParsed {
+  const parsed = parseUsersFilter(raw)
+  if (!parsed.ok) return { ok: false, res: err(422, 'validation_failed', '请求参数校验未通过', parsed.fields) }
+  const f = parsed.filter
+  if (f.status.some((st) => !BULK_STATUSES.includes(st))) {
+    return { ok: false, res: err(422, 'validation_failed', '请求参数校验未通过', { status: '批量运营的状态只能是 active、suspended 或 banned' }) }
   }
+  return { ok: true, filter: f, match: (u) => BULK_STATUSES.includes(u.status) && store.matches(u, f) }
 }
 
-function filterFromQuery(q: URLSearchParams): Filter {
-  const raw = q.get('expires_within_days')
-  const n = raw ? Number(raw) : 0
-  const has = q.get('has_active_sub')
-  return {
-    status: q.get('status') ?? '',
-    group_id: q.get('group_id') ?? '',
-    query: q.get('query') ?? '',
-    has_active_sub: has === 'true' ? true : has === 'false' ? false : null,
-    plan_id: q.get('plan_id') ?? '',
-    // 不是整数时按越界处理，交给同一处校验回 422
-    expires_within_days: Number.isInteger(n) ? n : -1,
-    sub_state: q.get('sub_state') ?? '',
-  }
+/** 请求体里的 filter 对象 → JSON 串；没给或 null 是不筛 */
+function filterText(v: unknown): string {
+  return v === undefined || v === null ? '' : JSON.stringify(v)
 }
 
-/** 校验顺序同 BulkFilter.validate：status 不合法单独先回，其余字段合并 */
-function filterProblem(f: Filter): MockResult | null {
-  if (!['', 'pending', 'active', 'suspended', 'banned', 'deletion_scheduled'].includes(f.status)) return err(422, 'validation_failed', '请求参数校验未通过', { status: '不支持的用户状态' })
-  const fields: Record<string, string> = {}
-  if (f.group_id && f.group_id.length !== 36) fields.group_id = '分组标识格式不正确'
-  if (f.plan_id && !UUID.test(f.plan_id)) fields.plan_id = '套餐标识格式不正确'
-  if (f.expires_within_days < 0 || f.expires_within_days > 365) fields.expires_within_days = '到期天数只能是 1–365'
-  if (!['', 'active', 'expired', 'none'].includes(f.sub_state)) fields.sub_state = '订阅状态只能是 active、expired 或 none'
-  return Object.keys(fields).length ? err(422, 'validation_failed', '请求参数校验未通过', fields) : null
-}
-
-function matcher(store: UsersStore, f: Filter) {
-  const now = Date.now()
-  const q = f.query.trim().toLowerCase()
-  return (u: User) => {
-    if (u.status === 'anonymized' || u.status === 'deleted') return false
-    if (f.status && u.status !== f.status) return false
-    if (f.group_id && u.group_id !== f.group_id) return false
-    if (q && !u.email.toLowerCase().includes(q)) return false
-    if (f.has_active_sub !== null && u.subs.some((s) => s.status === 'active') !== f.has_active_sub) return false
-    const cs = store.current(u)
-    if (f.plan_id && cs?.plan_id !== f.plan_id) return false
-    if (f.expires_within_days > 0) {
-      const end = cs?.current_period_end ? Date.parse(cs.current_period_end) : NaN
-      if (!(end >= now && end < now + f.expires_within_days * DAY)) return false
-    }
-    if (f.sub_state && !store.hasSubState(u, f.sub_state)) return false
-    return true
-  }
+/** 有没有任何筛选条件（空白文字、零邀请人数不算），对应 Go 的 userFilterDigest 非空 */
+function hasCondition(f: MockUserFilter): boolean {
+  return Boolean(
+    f.q.trim() || f.status.length || f.group_id || f.sub_state || f.email_domain.trim() || f.referrer.trim() || f.note.trim() || f.plan_id ||
+      f.invitees_min > 0 ||
+      [f.email_verified, f.never_logged_in, f.has_referrer, f.has_note, f.trial, f.created_from, f.created_to, f.last_login_from, f.last_login_to, f.expire_from, f.expire_to, f.balance_min, f.balance_max].some((v) => v !== undefined),
+  )
 }
 
 const byNewest = (a: User, b: User) => b.created_at.localeCompare(a.created_at)
@@ -237,12 +197,11 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
     'POST /v1/users/bulk/preview': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
-      const extra = unknownField(body, FILTER_KEYS)
+      const extra = unknownField(body, ['filter'])
       if (extra) return ctx.fail(400, 'bad_request', `请求体包含未知字段 "${extra}"`)
-      const f = filterFromBody(body)
-      const bad = filterProblem(f)
-      if (bad) return ctx.send(bad.status, bad.body)
-      const hits = users.filter(matcher(store, f)).sort(byNewest)
+      const f = bulkFilterOf(store, filterText(body.filter))
+      if (!f.ok) return ctx.send(f.res.status, f.res.body)
+      const hits = users.filter(f.match).sort(byNewest)
       const sample = hits.slice(0, 10)
       ctx.send(200, {
         total: hits.length,
@@ -257,14 +216,13 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
     // 导出：reauth（R9），无幂等；limit 默认 10000、最大 50000，超出静默截断
     'GET /v1/users/bulk/export': (ctx) => {
       if (!ctx.requireReauth()) return
-      const f = filterFromQuery(ctx.query)
-      const bad = filterProblem(f)
-      if (bad) return ctx.send(bad.status, bad.body)
+      const f = bulkFilterOf(store, ctx.query.get('filter') ?? '')
+      if (!f.ok) return ctx.send(f.res.status, f.res.body)
       let limit = Number.parseInt(ctx.query.get('limit') ?? '', 10)
       if (!(limit > 0 && limit <= 50000)) limit = 10000
       const groupName = (id: string | null) => groups.find((g) => g.id === id)?.name ?? ''
       const lines = users
-        .filter(matcher(store, f))
+        .filter(f.match)
         .sort(byNewest)
         .slice(0, limit)
         .map((u) =>
@@ -369,16 +327,15 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
       const body = await ctx.body()
       await ctx.idempotent('user_bulk_mail', () => {
         if (!body) return err(400, 'bad_request', '请求体不是合法的 JSON')
-        const extra = unknownField(body, [...FILTER_KEYS, 'subject', 'body'])
+        const extra = unknownField(body, ['filter', 'subject', 'body'])
         if (extra) return err(400, 'bad_request', `请求体包含未知字段 "${extra}"`)
-        const f = filterFromBody(body)
-        const bad = filterProblem(f)
-        if (bad) return bad
+        const f = bulkFilterOf(store, filterText(body.filter))
+        if (!f.ok) return f.res
         const subject = typeof body.subject === 'string' ? body.subject.trim() : ''
         const text = typeof body.body === 'string' ? body.body.trim() : ''
         if (runes(subject) < 1 || runes(subject) > 200) return err(422, 'validation_failed', '请求参数校验未通过', { subject: '主题必填，不超过 200 字' })
         if (runes(text) < 1 || runes(text) > 20000) return err(422, 'validation_failed', '请求参数校验未通过', { body: '正文必填，不超过 20000 字' })
-        const hits = users.filter(matcher(store, f))
+        const hits = users.filter(f.match)
         if (hits.length === 0) return err(422, 'validation_failed', '这个筛选条件下没有用户，先用预览确认一下')
         if (hits.length > 20000) return err(422, 'validation_failed', '一次最多群发 20000 人，请缩小范围分批发送')
         // 关掉营销邮件偏好的人被跳过：种子里每 9 个有一个
@@ -393,15 +350,13 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
       const body = await ctx.body()
       await ctx.idempotent('user_bulk_ban', () => {
         if (!body) return err(400, 'bad_request', '请求体不是合法的 JSON')
-        const extra = unknownField(body, [...FILTER_KEYS, 'expected_total', 'reason'])
+        const extra = unknownField(body, ['filter', 'expected_total', 'reason'])
         if (extra) return err(400, 'bad_request', `请求体包含未知字段 "${extra}"`)
-        const f = filterFromBody(body)
-        const bad = filterProblem(f)
-        if (bad) return bad
+        const f = bulkFilterOf(store, filterText(body.filter))
+        if (!f.ok) return f.res
 
         // 没有任何筛选条件 422 fields.filter
-        const hasCondition = Boolean(f.status || f.group_id || f.query || f.has_active_sub !== null || f.plan_id || f.expires_within_days > 0 || f.sub_state)
-        if (!hasCondition) {
+        if (!hasCondition(f.filter)) {
           return err(422, 'validation_failed', '请求参数校验未通过', { filter: '批量封禁至少要选一个筛选条件' })
         }
 
@@ -411,7 +366,7 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
         }
 
         const expectedTotal = typeof body.expected_total === 'number' ? body.expected_total : null
-        const hits = users.filter(matcher(store, f))
+        const hits = users.filter(f.match)
 
         if (expectedTotal === null || hits.length !== expectedTotal) {
           return err(409, 'conflict', `命中人数变了（预览时 ${expectedTotal ?? 0} 人，现在 ${hits.length} 人），请重新预览`)

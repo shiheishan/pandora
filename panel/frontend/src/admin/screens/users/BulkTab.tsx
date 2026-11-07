@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { filenameFromDisposition, saveFile } from '../../../core/download'
 import { formatCount, formatDateTime } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, ConfirmModal, Empty, Input, QueryView, Select, Table, Tag, TextArea, useToast, type TableColumn } from '../../../ui'
+import { Button, Card, ConfirmModal, CountBadge, Empty, Input, QueryView, Select, Table, Tag, TextArea, Toolbar, useToast, type TableColumn } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
 import { Fold } from '../../kit'
 import {
@@ -16,9 +16,9 @@ import {
   useInvalidateUsers,
   usePlanOptions,
   useUserGroups,
-  type BulkFilter,
   type GenerationJob,
 } from './api'
+import { AdvancedChips, AdvancedFilterPanel } from './AdvancedFilter'
 import { BulkBanForm } from './BulkBanForm'
 import { JOB_STATUS_VIEW, jobFilename, jobFinished, jobPercent, jobResultView } from './jobs'
 import {
@@ -27,8 +27,9 @@ import {
   BULK_STATUS,
   bulkFilter,
   EXPORT_MAX,
+  expiryOf,
+  expiryPreset,
   expiryView,
-  exportQuery,
   generateForcedOpen,
   generateProblems,
   groupOptionLabel,
@@ -38,7 +39,10 @@ import {
   type BulkStatus,
   type GenerateForm,
 } from './model'
+import listCss from './List.module.css'
 import ops from './Ops.module.css'
+import { SearchBox } from './SearchBox'
+import { advChips, filterParam, patchAdv, type AdvKey, type UserFilterBody } from './userFilter'
 
 type BulkOp = 'csv' | 'mail' | 'ban' | null
 
@@ -55,7 +59,8 @@ export function BulkTab({ now }: { now: Date }) {
 // 批量操作用户：筛选 → 确认名单 → 选择操作
 // ===========================================================================
 function FilterSection({ now }: { now: Date }) {
-  const [form, setForm] = useState<BulkForm>({ plan: '', status: '', expiry: '', group: '' })
+  const [form, setForm] = useState<BulkForm>({ q: '', status: '', group: '', adv: {} })
+  const [panelOpen, setPanelOpen] = useState(false)
   const filter = bulkFilter(form)
   const preview = useBulkPreview(filter)
   const plans = usePlanOptions()
@@ -63,6 +68,13 @@ function FilterSection({ now }: { now: Date }) {
   const [op, setOp] = useState<BulkOp>(null)
   const total = preview.data?.total ?? null
   const set = (next: Partial<BulkForm>) => setForm((f) => ({ ...f, ...next }))
+  const chips = useMemo(() => advChips(form.adv, (id) => plans.data?.find((p) => p.id === id)?.name), [form.adv, plans.data])
+  const patchAdvanced = (p: Partial<Record<AdvKey, string | undefined>>) => setForm((f) => ({ ...f, adv: patchAdv(f.adv, p) }))
+  const clearAdvanced = () => set({ adv: {} })
+  const groupOptions = [
+    { value: 'none', label: '未分组（默认）' },
+    ...(groups.data ?? []).map((g) => ({ value: g.id, label: groupOptionLabel(g) })),
+  ]
   const opsDisabled = total === null || total === 0
 
   const toggleOp = (next: Exclude<BulkOp, null>) => {
@@ -93,26 +105,50 @@ function FilterSection({ now }: { now: Date }) {
           <span className={ops.stepBadge} aria-hidden="true">1</span>
           <div className={ops.stepBody}>
             <b className={ops.stepTitle}>筛选用户</b>
-            <div className={ops.fieldGrid}>
+            <Toolbar>
+              <div className={listCss.search}>
+                <SearchBox value={form.q} onChange={(q) => set({ q })} />
+              </div>
               <Select
-                label="套餐"
                 size="sm"
-                emptyOption="不限"
-                options={(plans.data ?? []).map((p) => ({ value: p.id, label: p.name }))}
-                value={form.plan}
-                onChange={(e) => set({ plan: e.target.value })}
+                aria-label="账号状态"
+                emptyOption="全部状态"
+                options={BULK_STATUS.map(([value, label]) => ({ value, label }))}
+                value={form.status}
+                fieldClassName={listCss.filterSelect}
+                onChange={(e) => set({ status: e.target.value as BulkStatus })}
               />
-              <Select label="状态" size="sm" emptyOption="不限" options={BULK_STATUS.map(([value, label]) => ({ value, label }))} value={form.status} onChange={(e) => set({ status: e.target.value as BulkStatus })} />
-              <Select label="到期时间" size="sm" emptyOption="不限" options={BULK_EXPIRY.map(([value, label]) => ({ value, label }))} value={form.expiry} onChange={(e) => set({ expiry: e.target.value as BulkExpiry })} />
               <Select
-                label="用户组"
                 size="sm"
-                emptyOption="不限"
-                options={(groups.data ?? []).map((g) => ({ value: g.id, label: groupOptionLabel(g) }))}
+                aria-label="用户组"
+                emptyOption="全部用户组"
+                options={groupOptions}
                 value={form.group}
+                fieldClassName={listCss.filterSelect}
                 onChange={(e) => set({ group: e.target.value })}
               />
-            </div>
+              <Select
+                size="sm"
+                aria-label="到期时间"
+                emptyOption="到期不限"
+                options={BULK_EXPIRY.map(([value, label]) => ({ value, label }))}
+                value={expiryOf(form.adv, now)}
+                fieldClassName={listCss.filterSelect}
+                onChange={(e) => patchAdvanced(expiryPreset(e.target.value as BulkExpiry, now))}
+              />
+              <Button variant="outline" size="sm" aria-expanded={panelOpen} aria-controls="bulk-advanced-filter" onClick={() => setPanelOpen((v) => !v)}>
+                更多筛选
+                <CountBadge count={chips.length} aria-label={`已选 ${chips.length} 项`} />
+              </Button>
+            </Toolbar>
+            {panelOpen && (
+              <div id="bulk-advanced-filter">
+                <AdvancedFilterPanel adv={form.adv} onPatch={patchAdvanced} onClear={clearAdvanced} />
+              </div>
+            )}
+            {!panelOpen && (
+              <AdvancedChips chips={chips} onRemove={(c) => patchAdvanced(Object.fromEntries(c.keys.map((k) => [k, undefined])))} onClear={clearAdvanced} />
+            )}
           </div>
         </div>
 
@@ -214,7 +250,7 @@ function previewColumns(now: Date): TableColumn<{ email: string; plan_name: stri
 }
 
 /** 导出：GET v1/users/bulk/export（reauth，R9）。没有 cookie，只能 fetch 带 Bearer 取回再存文件 */
-function ExportOpPanel({ filter, total, disabled }: { filter: BulkFilter; total: number | null; disabled?: boolean }) {
+function ExportOpPanel({ filter, total, disabled }: { filter: UserFilterBody; total: number | null; disabled?: boolean }) {
   const api = useApi()
   const toast = useToast()
   const fail = useFailure()
@@ -222,7 +258,7 @@ function ExportOpPanel({ filter, total, disabled }: { filter: BulkFilter; total:
   const n = total ?? 0
   const run = async () => {
     try {
-      const res = await api.requestRaw('v1/users/bulk/export', { query: exportQuery(filter) })
+      const res = await api.requestRaw('v1/users/bulk/export', { query: { filter: filterParam(filter) } })
       saveFile(await res.blob(), filenameFromDisposition(res.headers.get('Content-Disposition'), 'users.csv'))
       toast(`已导出 ${formatCount(Math.min(n, EXPORT_MAX))} 位用户`)
     } catch (e) {
@@ -252,8 +288,8 @@ function ExportOpPanel({ filter, total, disabled }: { filter: BulkFilter; total:
   )
 }
 
-/** 群发：POST v1/users/bulk/mail（reauth + 幂等 user_bulk_mail），筛选字段放在请求体顶层 */
-function MailForm({ filter, total, onSent }: { filter: BulkFilter; total: number | null; onSent: () => void }) {
+/** 群发：POST v1/users/bulk/mail（reauth + 幂等 user_bulk_mail），筛选条件放在请求体的 filter 字段 */
+function MailForm({ filter, total, onSent }: { filter: UserFilterBody; total: number | null; onSent: () => void }) {
   const api = useApi()
   const toast = useToast()
   const fail = useFailure()
@@ -275,7 +311,7 @@ function MailForm({ filter, total, onSent }: { filter: BulkFilter; total: number
     setConfirming(true)
   }
   const send = async () => {
-    const payload = { ...filter, subject: subject.trim(), body: body.trim() }
+    const payload = { filter, subject: subject.trim(), body: body.trim() }
     try {
       const r = await api.post('v1/users/bulk/mail', bulkMailSchema, { body: payload, idempotencyKey: intent.keyFor(payload) })
       intent.reset()
