@@ -119,6 +119,10 @@ func TestCanceledRequestIsDebugAndClassified(t *testing.T) {
 	if len(access) != 1 || access[0].ContextMap()["request_end"] != "canceled" {
 		t.Fatalf("access entries=%v, want request_end=canceled", access)
 	}
+	// 客户端已断开，5xx 没人收到：访问行不再记 ERROR，仍保留一行 Info 供按 request_end 统计。
+	if access[0].Level != zap.InfoLevel {
+		t.Fatalf("canceled 5xx access level=%v, want info", access[0].Level)
+	}
 }
 
 func TestDeadlineRequestIsClassified(t *testing.T) {
@@ -142,6 +146,10 @@ func TestDeadlineRequestIsClassified(t *testing.T) {
 	}
 	if failed := logs.FilterMessage("request failed").All(); len(failed) != 1 || failed[0].Level != zap.ErrorLevel {
 		t.Fatalf("deadline failure logs=%v, want one error entry", failed)
+	}
+	// 到期是服务端的问题，访问行照旧记 ERROR。
+	if access[0].Level != zap.ErrorLevel {
+		t.Fatalf("deadline access level=%v, want error", access[0].Level)
 	}
 }
 

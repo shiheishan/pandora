@@ -70,11 +70,12 @@ func AccessLog() gin.HandlerFunc {
 		c.Next()
 		status := c.Writer.Status()
 		st := reqstats.From(c.Request.Context())
+		end := requestEnd(incoming, c.Request.Context())
 		fields := []zap.Field{
 			zap.String("method", c.Request.Method),
 			zap.String("route", route(c)),
 			zap.Int("status", status),
-			zap.String("request_end", requestEnd(incoming, c.Request.Context())),
+			zap.String("request_end", end),
 			zap.Float64("dur_ms", float64(time.Since(start).Microseconds())/1000),
 			zap.Int("bytes", c.Writer.Size()),
 			zap.Int64("sql_n", st.SQLCount()),
@@ -82,7 +83,9 @@ func AccessLog() gin.HandlerFunc {
 			zap.Int64("redis_n", st.RedisCount()),
 		}
 		l := plog.From(c.Request.Context())
-		if status >= 500 {
+		// 客户端已断开的 5xx 没有人收到，不是服务故障；真故障由 Errors 另记一条 request failed（独立错误仍是 ERROR），
+		// 这里降成 Info，保留一行供按 request_end 统计。
+		if status >= 500 && end != requestEndCanceled {
 			l.Error("access", fields...)
 			return
 		}
