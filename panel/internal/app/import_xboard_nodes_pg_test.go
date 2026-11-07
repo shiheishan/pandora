@@ -64,12 +64,13 @@ func TestImportXboardNodes(t *testing.T) {
 		{ID: 1, Type: "vless", Name: "🇭🇰测试节点甲", Rate: "1.50", Sort: 20, Show: 1, Enabled: on, MachineID: i64p(1), GroupIDs: []int64{1, 2}, Tags: []string{"IEPL"}},
 		{ID: 2, Type: "vless", Name: "🇯🇵测试草稿", Rate: "2.00", Sort: 30, Show: 1, Enabled: on, MachineID: i64p(9), GroupIDs: []int64{2}, Tags: []string{"极速"}, ProtocolSettings: []byte(xbCfg), Host: "entry.example.test", Port: "443", ServerPort: 2053},
 		{ID: 3, Type: "vless", Name: "测试隐藏", ProtocolSettings: []byte(xbCfg), Rate: "1", Sort: 40, Show: 0, Enabled: on, MachineID: i64p(9), GroupIDs: []int64{2}},
+		{ID: 4, Type: "vless", Name: "测试占位入口", ProtocolSettings: []byte(xbCfg), Rate: "1", Sort: 50, Show: 1, Enabled: on, MachineID: i64p(9), GroupIDs: []int64{2}, Host: "Skip.Example.Test", Port: "443", ServerPort: 2053},
 	}
-	rep, err := runXbNodeImport(ctx, svc, nodes, map[int64]string{1: codes[poolA], 2: codes[poolB]}, true)
+	rep, err := runXbNodeImport(ctx, svc, nodes, map[int64]string{1: codes[poolA], 2: codes[poolB]}, []string{"skip.example.test"}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Updated != 1 || rep.Drafts != 1 || rep.Skipped != 1 || rep.SortSet != 1 || rep.RateSet != 1 || rep.TagsSet != 1 || rep.PoolAdd != 1 || rep.Relays != 1 || len(rep.Failures) != 0 {
+	if rep.Updated != 1 || rep.Drafts != 2 || rep.Skipped != 1 || rep.SortSet != 1 || rep.RateSet != 1 || rep.TagsSet != 1 || rep.PoolAdd != 1 || rep.Relays != 1 || len(rep.Failures) != 0 {
 		t.Fatalf("汇总不对：%+v", rep)
 	}
 
@@ -90,6 +91,10 @@ func TestImportXboardNodes(t *testing.T) {
 	}
 	if len(dr.Pools) != 1 || dr.Pools[0].ID != poolB {
 		t.Fatalf("草稿权限组不对：%+v", dr.Pools)
+	}
+	ph, _, err := svc.node.QueryNodes(ctx, nodesvc.NodeQuery{Search: "测试占位入口", Limit: 10})
+	if err != nil || len(ph) != 1 || ph[0].ServingStatus != nodesvc.NodeDraft || ph[0].RelayCount != 0 {
+		t.Fatalf("占位入口的草稿应建出但不带中转：%+v %v", ph, err)
 	}
 	if hid, _, _ := svc.node.QueryNodes(ctx, nodesvc.NodeQuery{Search: "测试隐藏", Limit: 10}); len(hid) != 0 {
 		t.Fatal("隐藏的不该被建出来")
