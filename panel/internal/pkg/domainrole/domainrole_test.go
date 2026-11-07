@@ -65,7 +65,9 @@ func TestAllowSeparatedAndShared(t *testing.T) {
 		{Subscription, "sub.example.test", true},
 		{Subscription, "www.example.test", false},
 		{Node, "node.example.test", true},
-		{Node, "www.example.test", false},
+		{Node, "www.example.test", true}, // 官网域名也能当下载源
+		{Node, "sub.example.test", false},
+		{Node, "pay.example.test", false},
 		{Payment, "pay.example.test", true},
 		{Payment, "www.example.test", false},
 		{Site, "pay.example.test", false},
@@ -112,7 +114,8 @@ func TestMiddleware(t *testing.T) {
 		{"sub.example.test", "/v1/ping", 404},
 		{"node.example.test", "/v1/ping", 404},
 		{"node.example.test", "/pdnd/install.sh", 200},
-		{"www.example.test", "/pdnd/install.sh", 404},
+		{"www.example.test", "/pdnd/install.sh", 200}, // 官网域名也能当下载源
+		{"sub.example.test", "/pdnd/install.sh", 404},
 		{"sub.example.test", "/0123456789ab/tokentokentoken1", 200},
 		{"www.example.test", "/0123456789ab/tokentokentoken1", 404},
 		{"pay.example.test", "/v1/webhooks/payments/epay", 200},
