@@ -5,7 +5,9 @@ package service
 import (
 	"context"
 	"math/big"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -137,5 +139,45 @@ func TestRevokeInstanceOnlyThatOnePG(t *testing.T) {
 	}
 	if err := e.svc.RevokeInstance(ctx, sid, uuid.New()); err == nil {
 		t.Fatal("不属于这台服务器的实例应报不存在")
+	}
+}
+
+// 加进来的机器的 Hello 只记自己的实例行，不盖服务器行上的版本与摘要（升级判定读服务器行）；主实例的照旧写服务器行。
+func TestHelloOfJoinedInstanceKeepsServerAgentPG(t *testing.T) {
+	e, ctx := newIdentEnv(t, false)
+	sid := seedIdentServer(t, ctx, e, "ready")
+	a := identEnroll(t, ctx, e, sid)
+	b := identJoin(t, ctx, e, sid)
+	ia, ib := authInstance(t, ctx, e, sid, a), authInstance(t, ctx, e, sid, b)
+	sha := strings.Repeat("b", 64)
+	at := time.Now()
+
+	if err := e.svc.RecordHello(withInstance(ctx, ib), sid, Hello{AgentVersion: "joined-1", BinarySHA256: sha}, at); err != nil {
+		t.Fatal(err)
+	}
+	var serverVer, serverSHA, instVer *string
+	read := func() {
+		t.Helper()
+		if err := e.row(ctx, `SELECT agent_version, binary_sha256 FROM servers WHERE id = ?`, sid).Scan(&serverVer, &serverSHA); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.row(ctx, `SELECT agent_version FROM server_instances WHERE id = ?`, ib).Scan(&instVer); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read()
+	if instVer == nil || *instVer != "joined-1" {
+		t.Fatalf("加进来的机器的版本应记在实例行：%v", instVer)
+	}
+	if serverSHA != nil && *serverSHA == sha {
+		t.Fatalf("加进来的机器不该改服务器行的摘要")
+	}
+
+	if err := e.svc.RecordHello(withInstance(ctx, ia), sid, Hello{AgentVersion: "main-1", BinarySHA256: sha}, at.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	read()
+	if serverVer == nil || *serverVer != "main-1" || serverSHA == nil || *serverSHA != sha {
+		t.Fatalf("主实例的 Hello 应写服务器行：%v %v", serverVer, serverSHA)
 	}
 }
