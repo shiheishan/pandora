@@ -108,8 +108,10 @@ type nodeImportReport struct {
 	Relays                             int
 	Failures                           []string // 单个节点失败的原因（不含地址）
 	Skips                              map[string]int
-	NoServer                           int // 草稿里没有同名服务器的
-	ExtraPools                         int
+	// SkipNames 是不迁的原因对应的节点名（隐藏的、蜜罐的不列，数量太多且没有信息量）
+	SkipNames  map[string][]string
+	NoServer   int // 草稿里没有同名服务器的
+	ExtraPools int
 }
 
 type nodeImportRefs struct {
@@ -131,7 +133,7 @@ func importAdminContext(ctx context.Context, svc *services) (context.Context, er
 
 // runXbNodeImport 在一个事务里做完全部节点迁入；apply 为假时最后回滚。ctx 里要已有管理员身份。
 func runXbNodeImport(ctx context.Context, svc *services, nodes []xbNode, groups map[int64]string, apply bool) (nodeImportReport, error) {
-	rep := nodeImportReport{Total: len(nodes), Skips: map[string]int{}}
+	rep := nodeImportReport{Total: len(nodes), Skips: map[string]int{}, SkipNames: map[string][]string{}}
 	refs, err := loadNodeImportRefs(ctx, svc, groups)
 	if err != nil {
 		return rep, err
@@ -223,6 +225,9 @@ func applyNodeActions(ctx context.Context, svc *services, actions []xbNodeAction
 		case xbnSkip:
 			rep.Skipped++
 			rep.Skips[a.Reason]++
+			if a.XB.Show == 1 && a.XB.MachineID != nil {
+				rep.SkipNames[a.Reason] = append(rep.SkipNames[a.Reason], a.XB.Name)
+			}
 		case xbnUpdate:
 			rep.Updated++
 			if err := patchExistingNode(ctx, svc, a, versions, rep); err != nil {
@@ -347,6 +352,9 @@ func printNodeImportReport(w io.Writer, r nodeImportReport, applied bool) {
 	sort.Strings(reasons)
 	for _, k := range reasons {
 		fmt.Fprintf(w, "不迁：%s × %d\n", k, r.Skips[k])
+		for _, n := range r.SkipNames[k] {
+			fmt.Fprintf(w, "    %s\n", n)
+		}
 	}
 	if len(r.Failures) > 0 {
 		fmt.Fprintf(w, "单个节点失败 %d 个：\n  %s\n", len(r.Failures), strings.Join(r.Failures, "\n  "))
