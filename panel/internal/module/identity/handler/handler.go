@@ -35,8 +35,8 @@ type Service interface {
 	DeleteGroup(ctx context.Context, id uuid.UUID) error
 	SetGroupStatus(ctx context.Context, id uuid.UUID, disabled bool) error
 
-	PreviewBulk(ctx context.Context, f service.BulkFilter) (service.BulkPreview, error)
-	ExportUsers(ctx context.Context, f service.BulkFilter, limit int) ([]service.ExportRow, error)
+	PreviewBulk(ctx context.Context, f service.UserFilter) (service.BulkPreview, error)
+	ExportUsers(ctx context.Context, f service.UserFilter, limit int) ([]service.ExportRow, error)
 	SubmitGeneration(ctx context.Context, in service.GenerateInput) (service.GenerationJob, error)
 	ListGenerationJobs(ctx context.Context) ([]service.GenerationJob, error)
 	GetGenerationJob(ctx context.Context, id uuid.UUID) (service.GenerationJob, error)
@@ -60,7 +60,7 @@ type Service interface {
 	AdminSetEmail(ctx context.Context, userID uuid.UUID, email, reason string) error
 	AdminSetNote(ctx context.Context, userID uuid.UUID, displayName, adminNote *string) error
 	DeleteUser(ctx context.Context, userID uuid.UUID, reason string) (service.DeleteUserResult, error)
-	BulkBan(ctx context.Context, f service.BulkFilter, expectedTotal int64, reason string) (service.BulkBanResult, error)
+	BulkBan(ctx context.Context, f service.UserFilter, expectedTotal int64, reason string) (service.BulkBanResult, error)
 }
 
 var _ Service = (*service.Service)(nil)

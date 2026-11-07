@@ -20,7 +20,7 @@ func (h *Handler) listUsers(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	f, err := parseUsersFilter(q.Filter)
+	f, err := service.ParseUserFilter([]byte(q.Filter))
 	if err != nil {
 		httpx.Fail(c, err)
 		return

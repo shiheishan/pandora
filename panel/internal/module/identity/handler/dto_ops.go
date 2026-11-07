@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"strconv"
 	"time"
 
@@ -9,121 +10,29 @@ import (
 	"github.com/google/uuid"
 )
 
-// bulkFilterRequest 是批量预览的筛选条件（JSON 顶层字段）。
-type bulkFilterRequest struct {
-	Status            string `json:"status" binding:"omitempty,oneof=active suspended banned"`
-	GroupID           string `json:"group_id" binding:"max=64"`
-	Query             string `json:"query" binding:"max=200"`
-	HasActiveSub      *bool  `json:"has_active_sub"`
-	PlanID            string `json:"plan_id" binding:"max=64"`
-	ExpiresWithinDays int    `json:"expires_within_days"`
-	SubState          string `json:"sub_state"`
+// bulkPreviewRequest 是批量预览的请求体：filter 与用户列表的 filter 参数是同一个 JSON（形状见 service.ParseUserFilter）。
+type bulkPreviewRequest struct {
+	Filter json.RawMessage `json:"filter"`
 }
 
-func (r bulkFilterRequest) toFilter() (service.BulkFilter, error) {
-	fields := map[string]string{}
-	var groupID, planID *uuid.UUID
-	if r.GroupID != "" {
-		gid, err := uuid.Parse(r.GroupID)
-		if err != nil {
-			fields["group_id"] = "分组标识格式不正确"
-		} else {
-			groupID = &gid
-		}
-	}
-	if r.PlanID != "" {
-		pid, err := uuid.Parse(r.PlanID)
-		if err != nil {
-			fields["plan_id"] = "套餐标识格式不正确"
-		} else {
-			planID = &pid
-		}
-	}
-	if len(fields) > 0 {
-		return service.BulkFilter{}, errs.Invalid(fields)
-	}
-	return service.BulkFilter{
-		Status:            r.Status,
-		GroupID:           groupID,
-		Query:             r.Query,
-		HasActiveSub:      r.HasActiveSub,
-		PlanID:            planID,
-		ExpiresWithinDays: r.ExpiresWithinDays,
-		SubState:          r.SubState,
-	}, nil
-}
-
-// bulkExportQuery 是批量导出 CSV 的查询参数（form 均为 string）。
+// bulkExportQuery 是批量导出 CSV 的查询参数：filter 同上（JSON 字符串），limit 非数字当作不限定。
 type bulkExportQuery struct {
-	Status            string `form:"status"`
-	GroupID           string `form:"group_id" binding:"max=64"`
-	Query             string `form:"query" binding:"max=200"`
-	HasActiveSub      string `form:"has_active_sub"`
-	PlanID            string `form:"plan_id" binding:"max=64"`
-	ExpiresWithinDays string `form:"expires_within_days"`
-	SubState          string `form:"sub_state"`
-	Limit             string `form:"limit"`
+	Filter string `form:"filter" binding:"max=4096"`
+	Limit  string `form:"limit"`
 }
 
-func (q bulkExportQuery) toFilter() (service.BulkFilter, int, error) {
-	fields := map[string]string{}
-	var groupID, planID *uuid.UUID
-	if q.GroupID != "" {
-		gid, err := uuid.Parse(q.GroupID)
-		if err != nil {
-			fields["group_id"] = "分组标识格式不正确"
-		} else {
-			groupID = &gid
-		}
+func (q bulkExportQuery) toFilter() (service.UserFilter, int, error) {
+	f, err := service.ParseUserFilter([]byte(q.Filter))
+	if err != nil {
+		return service.UserFilter{}, 0, err
 	}
-	if q.PlanID != "" {
-		pid, err := uuid.Parse(q.PlanID)
-		if err != nil {
-			fields["plan_id"] = "套餐标识格式不正确"
-		} else {
-			planID = &pid
-		}
-	}
-	if len(fields) > 0 {
-		return service.BulkFilter{}, 0, errs.Invalid(fields)
-	}
-
-	var hasSub *bool
-	switch q.HasActiveSub {
-	case "true":
-		b := true
-		hasSub = &b
-	case "false":
-		b := false
-		hasSub = &b
-	}
-
-	expires := 0
-	if q.ExpiresWithinDays != "" {
-		n, err := strconv.Atoi(q.ExpiresWithinDays)
-		if err != nil {
-			n = -1
-		}
-		expires = n
-	}
-
 	limit := 0
 	if q.Limit != "" {
-		n, err := strconv.Atoi(q.Limit)
-		if err == nil {
+		if n, err := strconv.Atoi(q.Limit); err == nil {
 			limit = n
 		}
 	}
-
-	return service.BulkFilter{
-		Status:            q.Status,
-		GroupID:           groupID,
-		Query:             q.Query,
-		HasActiveSub:      hasSub,
-		PlanID:            planID,
-		ExpiresWithinDays: expires,
-		SubState:          q.SubState,
-	}, limit, nil
+	return f, limit, nil
 }
 
 // generateRequest 是提交批量生成任务的请求体。

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { isApiError } from '../../../core/api'
 import { formatDateTime, formatMoney, relativeTime } from '../../../core/format'
 import { navigate } from '../../../core/router'
@@ -11,7 +11,6 @@ import {
   offsetAfterLimitChange,
   Pager,
   QueryView,
-  SearchField,
   Select,
   Table,
   Tag,
@@ -41,6 +40,7 @@ import {
 } from './model'
 import { bulkPlan, isDialogAction, rowActions, type BulkKind, type RowAction } from './rowActions'
 import { AdvancedChips, AdvancedFilterPanel } from './AdvancedFilter'
+import { SearchBox } from './SearchBox'
 import { BulkDialog, RowActionHost, type RowTarget } from './UserActions'
 import { actionEntries } from './UserMore'
 import { advChips, patchAdv, type AdvKey, type AdvState } from './userFilter'
@@ -418,29 +418,5 @@ function RowMenu({ user, run }: { user: UserRow; run: (u: UserRow, a: RowAction)
         entries={actionEntries(rowActions({ status: user.status, hasSub: user.current_subscription !== null }), (a) => run(user, a))}
       />
     </span>
-  )
-}
-
-/** 搜索框：输入 300ms 后才回写地址；地址被外部改了（前进后退）跟着地址走 */
-function SearchBox({ value, onChange }: { value: string; onChange: (q: string) => void }) {
-  const [text, setText] = useState(value)
-  const [synced, setSynced] = useState(value)
-  if (value !== synced) {
-    setSynced(value)
-    setText(value)
-  }
-  useEffect(() => {
-    if (text === value) return
-    const timer = setTimeout(() => onChange(text), 300)
-    return () => clearTimeout(timer)
-  }, [text, value, onChange])
-  return (
-    <SearchField
-      aria-label="搜索用户"
-      placeholder="邮箱、用户 ID 或订阅令牌"
-      width={240}
-      value={text}
-      onChange={(e) => setText(e.target.value)}
-    />
   )
 }
