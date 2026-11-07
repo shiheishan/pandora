@@ -113,6 +113,26 @@ func agentInfo(h Hello) repo.ServerAgentInfo {
 // 节点拿到 Welcome 就删本机的结局文件，所以结局记不上时返回 ErrUpgradeOutcomeUnrecorded，建流随之失败、不发 Welcome，
 // 节点留着文件重连再报；其余写失败只是展示数据，建流照常。
 func (s *Service) RecordHello(ctx context.Context, serverID uuid.UUID, h Hello, at time.Time) error {
+	// 服务器行上的版本与摘要、在线升级的对账只认主实例（升级任务发给主实例）；加进来的机器只记在自己的实例行，
+	// 免得它的自报信息盖掉主机的，让升级判定误判「已是目标」或把别人的任务判成功
+	inst, hasInst := instanceFrom(ctx)
+	main := !hasInst || inst == serverID
+	if !main {
+		if err := s.repo.UpdateInstanceAgent(ctx, inst, agentInfo(h)); err != nil {
+			return err
+		}
+		if err := s.repo.TouchInstanceHeartbeat(ctx, inst, at); err != nil {
+			return err
+		}
+		prev, found, err := s.repo.TouchServerHeartbeat(ctx, serverID, at)
+		if err != nil {
+			return err
+		}
+		if found && beatFlipsOnline(prev, at) {
+			s.serverChanged(ctx, realtime.OpUpdate, serverID)
+		}
+		return nil
+	}
 	if h.LastUpgrade != nil {
 		if err := s.RecordUpgradeReport(ctx, serverID, *h.LastUpgrade, at); err != nil {
 			return fmt.Errorf("%w: %w", ErrUpgradeOutcomeUnrecorded, err)
@@ -122,7 +142,7 @@ func (s *Service) RecordHello(ctx context.Context, serverID uuid.UUID, h Hello, 
 		return err
 	}
 	// 多台机器共用一个服务器：服务器行上记的是最后一台报到的，每台自己的信息与心跳记在 server_instances
-	if inst, ok := instanceFrom(ctx); ok {
+	if hasInst {
 		if err := s.repo.UpdateInstanceAgent(ctx, inst, agentInfo(h)); err != nil {
 			return err
 		}

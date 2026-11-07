@@ -78,7 +78,7 @@ export function ServerInstances({ server: s }: { server: Pick<Server, 'id' | 'na
           >
             加一台机器
           </Button>
-          <div className={css.faint}>新机器用同一份配置接入同一个服务器，用哪台由 DNS 或转发面板决定。</div>
+          <div className={css.faint}>新机器用同一份配置接入同一个服务器，用哪台由 DNS 或转发面板决定。「安装令牌」重新接入只换主机器的证书，不影响已加入的机器；怀疑私钥泄露请逐台吊销。</div>
         </div>
       )}
 
