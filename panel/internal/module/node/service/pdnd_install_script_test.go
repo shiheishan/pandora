@@ -4,6 +4,7 @@ package service
 // 以及用 PANDORA_INSTALL_LIB_ONLY 只 source 函数、单独跑配置改写与系统参数两段（不要 root、不碰本机）。
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -55,7 +56,7 @@ func writeRenderedScript(t *testing.T) string {
 	t.Helper()
 	s := New(nil, nil, nil, nil)
 	s.UsePdndDist(t.TempDir(), "https://panel.example.com")
-	body, err := s.PdndInstallScript()
+	body, err := s.PdndInstallScript(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

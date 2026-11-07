@@ -152,7 +152,7 @@ func TestPdndDistNotWired(t *testing.T) {
 		t.Fatalf("Open: %v", err)
 	}
 
-	_, err = s.PdndInstallScript()
+	_, err = s.PdndInstallScript(context.Background())
 	if errs.As(err).Code != errs.Unavailable {
 		t.Fatalf("InstallScript: %v", err)
 	}
@@ -163,7 +163,7 @@ func TestPdndInstallScriptRendersOrigin(t *testing.T) {
 	s := New(nil, nil, nil, nil)
 	s.UsePdndDist(dir, "https://panel.example.com/")
 
-	script, err := s.PdndInstallScript()
+	script, err := s.PdndInstallScript(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func TestPdndInstallScriptRendersOrigin(t *testing.T) {
 
 	s2 := New(nil, nil, nil, nil)
 	s2.UsePdndDist(dir, "http://panel.example.com")
-	_, err = s2.PdndInstallScript()
+	_, err = s2.PdndInstallScript(context.Background())
 	if errs.As(err).Code != errs.Unavailable {
 		t.Fatalf("非本机 http 应不可用: %v", err)
 	}
@@ -214,5 +214,19 @@ func TestPdndDigestCachedUntilFileChanges(t *testing.T) {
 	_ = a2.File.Close()
 	if a1.SHA256 == a2.SHA256 {
 		t.Fatal("文件换了摘要没变")
+	}
+}
+
+// 设了通信域名后，脚本的默认下载源跟它走，不再是官网域名。
+func TestPdndInstallScriptUsesCommDomain(t *testing.T) {
+	s := New(nil, nil, nil, nil)
+	s.UsePdndDist(t.TempDir(), "https://panel.example.com")
+	s.UseCommURL(func(context.Context) string { return "https://node.example.com" })
+	script, err := s.PdndInstallScript(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(script, `PANEL_ORIGIN_DEFAULT="https://node.example.com"`) {
+		t.Fatal("默认下载源应是通信域名")
 	}
 }
