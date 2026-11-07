@@ -32,6 +32,7 @@ type fakeSvc struct {
 	start       service.RegistrationStart
 	lastFilter  service.UserFilter
 	lastSort    service.UserSort
+	lastPage    [2]int
 	rows        []service.UserListItem
 	changed     bool
 	groupStatus []string
@@ -60,6 +61,13 @@ func (f *fakeSvc) ListUsers(_ context.Context, fl service.UserFilter, srt servic
 	f.lastFilter = fl
 	f.lastSort = srt
 	return f.rows, int64(len(f.rows)), nil
+}
+
+func (f *fakeSvc) UserInvitees(_ context.Context, id uuid.UUID, limit, offset int) ([]service.InviteeItem, int64, error) {
+	f.lastPage = [2]int{limit, offset}
+	name := "阿杰"
+	return []service.InviteeItem{{ID: id, Email: "kid@example.test", DisplayName: &name, Status: "active",
+		CreatedAt: time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC), BoundAt: time.Date(2026, 5, 2, 0, 0, 0, 0, time.UTC)}}, 41, nil
 }
 
 func (f *fakeSvc) AdminListGroups(context.Context) ([]service.Group, error) {
@@ -176,7 +184,7 @@ func TestRoutes(t *testing.T) {
 		"DELETE /v1/user-groups/:id",
 		"GET /v1/access-log", "GET /v1/ip-clusters",
 		"GET /v1/trace/accounts", "GET /v1/trace/ips", "GET /v1/trace/reveal", "GET /v1/trace/subscribers",
-		"GET /v1/user-groups", "GET /v1/users", "GET /v1/users/:id", "GET /v1/users/:id/node-access", "GET /v1/users/:id/profile",
+		"GET /v1/user-groups", "GET /v1/users", "GET /v1/users/:id", "GET /v1/users/:id/invitees", "GET /v1/users/:id/node-access", "GET /v1/users/:id/profile",
 		"GET /v1/users/bulk/export", "GET /v1/users/bulk/generate/jobs",
 		"GET /v1/users/bulk/generate/jobs/:id", "GET /v1/users/bulk/generate/jobs/:id/result",
 		"POST /v1/ip-clusters/:key/disable-accounts", "POST /v1/ip-clusters/:key/review",
@@ -497,5 +505,29 @@ func TestSetUserGroupStatus(t *testing.T) {
 	w = do(e, http.MethodPost, "/v1/user-groups/not-a-uuid/status", `{"disabled":true}`)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("want 404, got %d %s", w.Code, w.Body)
+	}
+}
+
+func TestUserInviteesRoute(t *testing.T) {
+	f := &fakeSvc{}
+	e := newEngine(f, true, nil)
+	id := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	w := do(e, http.MethodGet, "/v1/users/"+id+"/invitees", "")
+	if w.Code != http.StatusOK || f.lastPage != [2]int{20, 0} {
+		t.Fatalf("缺省分页应是 20/0：status %d %v %s", w.Code, f.lastPage, w.Body)
+	}
+	for _, want := range []string{`"total":41`, `"email":"kid@example.test"`, `"display_name":"阿杰"`, `"bound_at":"2026-05-02T00:00:00Z"`} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("响应缺 %s：%s", want, w.Body)
+		}
+	}
+	if w := do(e, http.MethodGet, "/v1/users/"+id+"/invitees?limit=50&offset=100", ""); w.Code != http.StatusOK || f.lastPage != [2]int{50, 100} {
+		t.Fatalf("分页参数 status %d %v", w.Code, f.lastPage)
+	}
+	if w := do(e, http.MethodGet, "/v1/users/not-a-uuid/invitees", ""); w.Code != http.StatusNotFound {
+		t.Fatalf("坏 id status %d", w.Code)
+	}
+	if w := do(e, http.MethodGet, "/v1/users/"+id+"/invitees?limit=abc", ""); w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("坏 limit status %d", w.Code)
 	}
 }

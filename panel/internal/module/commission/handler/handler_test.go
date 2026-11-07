@@ -42,9 +42,11 @@ type fakeSvc struct {
 	gotDeleted  uuid.UUID
 	gotRef      string
 	gotPaidUSDT *decimal.Decimal
+	gotMyUser   uuid.UUID
 }
 
-func (f *fakeSvc) MyCommission(context.Context, uuid.UUID) (service.MyCommission, error) {
+func (f *fakeSvc) MyCommission(_ context.Context, id uuid.UUID) (service.MyCommission, error) {
+	f.gotMyUser = id
 	return f.my, nil
 }
 
@@ -175,7 +177,7 @@ func TestRoutes(t *testing.T) {
 	adm := routesOf(newEngine(&fakeSvc{}, true, &admScopes))
 	wantAdm := []string{
 		"DELETE /v1/commission/overrides/:user_id",
-		"GET /v1/commission/entries", "GET /v1/commission/overrides", "GET /v1/commission/overview", "GET /v1/withdrawals",
+		"GET /v1/commission/entries", "GET /v1/commission/overrides", "GET /v1/commission/overview", "GET /v1/users/:id/commission", "GET /v1/withdrawals",
 		"POST /v1/commission/config", "POST /v1/commission/entries/:id/review", "POST /v1/commission/overrides",
 		"POST /v1/withdrawals/:id/paid", "POST /v1/withdrawals/:id/review",
 	}
@@ -367,7 +369,7 @@ func TestAdminWritesRequireRecentReauth(t *testing.T) {
 	if w := do(e, http.MethodDelete, "/v1/commission/overrides/"+id, ""); w.Code != http.StatusPreconditionRequired {
 		t.Errorf("DELETE 单独佣金设置应要求近期重认证，得到 %d", w.Code)
 	}
-	for _, path := range []string{"/v1/commission/overview", "/v1/withdrawals", "/v1/commission/entries?review=required", "/v1/commission/overrides"} {
+	for _, path := range []string{"/v1/commission/overview", "/v1/withdrawals", "/v1/commission/entries?review=required", "/v1/commission/overrides", "/v1/users/" + id + "/commission"} {
 		if w := do(e, http.MethodGet, path, ""); w.Code == http.StatusPreconditionRequired {
 			t.Errorf("GET %s 是只读的，不该要求重认证", path)
 		}

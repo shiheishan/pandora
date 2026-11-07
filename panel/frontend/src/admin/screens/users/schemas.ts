@@ -214,3 +214,74 @@ export const nodeAccessSchema = z.object({
   gaps: z.array(nodeAccessGapSchema),
 })
 export type NodeAccessItem = z.output<typeof nodeAccessItemSchema>
+
+// ---------------------------------------------------------------------------
+// GET v1/users/{id}/invitees：名下被邀请人的一页（identity handler 的 admInviteesResponse）
+// ---------------------------------------------------------------------------
+export const inviteesSchema = z.object({
+  invitees: z.array(
+    z.object({
+      id: z.string(),
+      email: z.string(),
+      display_name: z.string().nullable(),
+      status: z.enum(USER_STATUSES),
+      created_at: time,
+      bound_at: time,
+    }),
+  ),
+  total: count,
+})
+
+// ---------------------------------------------------------------------------
+// GET v1/users/{id}/commission：与门户 GET v1/me/commission 同一份（commission handler 的 myCommissionResponse）
+// 金额整数分；第 1 级条目的 from 是打码邮箱，第 2、3 级为空串
+// ---------------------------------------------------------------------------
+export const userCommissionSchema = z.object({
+  summary: z.object({
+    pending: int,
+    available: int,
+    withdrawing: int,
+    settled: int,
+    invitees: count,
+    orders: count,
+    paid_invitees: count,
+    total_earned: int,
+    rate_percent: count,
+    min_withdraw: int,
+    scope: z.string(),
+    direct_rate_bp: count,
+    withdraw_enabled: z.boolean(),
+    withdraw_methods: z.array(z.string()),
+  }),
+  entries: z.array(
+    z.object({
+      amount: int,
+      base: int,
+      rate_percent: count,
+      rate_bp: count,
+      level: int,
+      share_percent: count,
+      status: z.string(),
+      under_review: z.boolean(),
+      frozen_until: time,
+      created_at: time,
+      order_no: z.string(),
+      from: z.string(),
+    }),
+  ),
+  withdrawals: z.array(
+    z.object({
+      id: z.string(),
+      amount: int,
+      status: z.string(),
+      method: z.string(),
+      reject_reason: z.string(),
+      tx_hash: z.string(),
+      requested_at: time,
+      completed_at: time.nullable(),
+    }),
+  ),
+  transfers: z.array(z.object({ ledger_txn_id: z.string(), amount: int, created_at: time })),
+})
+export type UserCommission = z.output<typeof userCommissionSchema>
+export type CommissionEntry = UserCommission['entries'][number]

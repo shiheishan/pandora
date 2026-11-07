@@ -7,7 +7,7 @@ import { auditResponse } from '../security/schemas'
 import { exactEmail, USERS_PAGE } from './model'
 import { signupSettingsSchema } from './signupSettings'
 import { bulkBanSchema, generationJobSchema, generationJobsSchema } from './opsSchemas'
-import { balanceEntriesSchema, nodeAccessSchema, profileSchema, quotaSchema, userDetailSchema, usersSchema } from './schemas'
+import { balanceEntriesSchema, inviteesSchema, nodeAccessSchema, profileSchema, quotaSchema, userCommissionSchema, userDetailSchema, usersSchema } from './schemas'
 import { TIMELINE_PAGE } from './timeline'
 import { filterParam, type UserFilterBody } from './userFilter'
 export { bulkBanSchema }
@@ -20,8 +20,10 @@ export {
   resetDoneSchema,
   userDetailSchema,
   usersSchema,
+  type CommissionEntry,
   type SubStatus,
   type SubscriptionRow,
+  type UserCommission,
   type UserDetail,
   type UserRow,
   type UserStatus,
@@ -166,6 +168,8 @@ export const planOptionsSchema = z.object({ plans: z.array(z.object({ id: z.stri
 export const UK = ['admin', 'users'] as const
 /** 后台余额流水每页条数，与 Go 缺省一致 */
 export const BALANCE_ENTRIES_PAGE = 20
+/** 用户详情「邀请与佣金」下线名单每页条数，与 Go 缺省一致 */
+export const INVITEES_PAGE = 20
 
 export interface UsersParams {
   /** 筛选条件；后端只认一个 filter 参数（JSON） */
@@ -225,6 +229,26 @@ export function useBalanceEntries(id: string, offset: number) {
       api.get(`v1/users/${encodeURIComponent(id)}/balance-entries`, balanceEntriesSchema, { signal, query: { limit: BALANCE_ENTRIES_PAGE, offset } }),
     meta: { topics: ['orders.changed'] },
     placeholderData: keepPreviousData,
+  })
+}
+
+/** 某用户名下的被邀请人（绑定时间新的在前） */
+export function useUserInvitees(id: string, offset: number) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...UK, 'invitees', id, offset],
+    queryFn: ({ signal }) => api.get(`v1/users/${encodeURIComponent(id)}/invitees`, inviteesSchema, { signal, query: { limit: INVITEES_PAGE, offset } }),
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** 某用户的佣金汇总、明细、提现与转余额（与门户「我的佣金」同一份）；订单结算会计提，跟着 orders.changed 刷新 */
+export function useUserCommission(id: string) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...UK, 'commission', id],
+    queryFn: ({ signal }) => api.get(`v1/users/${encodeURIComponent(id)}/commission`, userCommissionSchema, { signal }),
+    meta: { topics: ['orders.changed'] },
   })
 }
 
