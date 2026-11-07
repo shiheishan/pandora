@@ -1,7 +1,7 @@
 import { ArrowUpDownIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { useMutation } from '@tanstack/react-query'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { formatBytes, formatCount } from '../../../core/format'
+import { formatBytes } from '../../../core/format'
 import { href, navigate, parseHash, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { BulkAction, BulkBar, PageActions, useNow } from '../../kit'
@@ -15,6 +15,7 @@ import {
   nodeState,
   nodeRowEntries,
   type NodeRowKey,
+  onlineDevicesLabel,
   onlineUsersView,
   orderItems,
   parseNodeFilter,
@@ -362,7 +363,6 @@ export function NodesTab() {
           <span className={s.colHideMobile}>服务器</span>
           <span className={s.colHideMobile}>权限组</span>
           <span className={`${css.right} ${s.colHideMobile}`}>在线</span>
-          <span className={s.colHideMobile}>负载</span>
           <span className={`${css.right} ${s.colHideMobile}`}>24h 流量</span>
           <span className={s.colHideMobile}>诊断</span>
           <span className={s.stateCell}>
@@ -476,7 +476,6 @@ interface NodeLineProps {
 const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sorting, onPick, onOpen, onMove, onToggle, onAction, toggling, first, last, flipUp }: NodeLineProps) {
   const state = nodeState(n)
   const diag = diagnose(n, run, certBadge(n.cert, now))
-  const cpu = n.cpu_percent
   const tagList = n.tags
   const visibleTags = tagList.slice(0, 3)
   const extraTagCount = tagList.length - 3
@@ -485,9 +484,10 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
   const percent = trafficPercent(n.traffic)
   const isTrafficWarn = percent !== null && percent >= 90
   const online = onlineUsersView(n)
+  const devices = onlineDevicesLabel(n)
   const poolNames = n.pools.map((p) => p.name)
   const toggleState = rowToggle(n)
-  const mobileSummary = `${protocolLabel(n.node_type)}${state.filter === 'online' && n.online_users ? ` · 在线 ${formatCount(n.online_users)}` : ''}${online.note ? ` · ${online.note}` : ''} · ${formatBytes(n.traffic_bytes_24h)}`
+  const mobileSummary = `${protocolLabel(n.node_type)}${state.filter === 'online' ? ` · 在线 ${online.value} 人` : ''}${online.note ? ` · ${online.note}` : ''} · ${formatBytes(n.traffic_bytes_24h)}`
 
   return (
     <div className={`${s.grid} ${s.line} ${picked ? s.picked : ''} ${n.serving_status === 'retired' ? s.retired : ''}`}>
@@ -531,20 +531,11 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
         ))}
         {poolNames.length > 2 && <Tag tone="neutral">+{poolNames.length - 2}</Tag>}
       </span>
-      <span className={`${css.mono} ${css.right} ${s.colHideMobile}`} title={online.note ?? `在线 IP ${n.online_ips}`}>
-        {online.value}
-        {online.note && (
-          <span className={`${s.trafficLine} ${s.trafficFaint}`}>{online.note}</span>
+      <span className={`${css.mono} ${css.right} ${s.onlineCell} ${s.colHideMobile}`} title={online.note ?? devices ?? '窗口内见过的用户数'}>
+        <span className={online.value === '—' || online.value === '0' ? s.onlineIdle : s.onlineValue}>{online.value}</span>
+        {(online.note ?? devices) && (
+          <span className={`${s.trafficLine} ${s.trafficFaint}`}>{online.note ?? devices}</span>
         )}
-      </span>
-      <span className={`${s.load} ${s.colHideMobile}`}>
-        <span className={s.loadBar}>
-          <span
-            className={`${s.loadFill} ${cpu !== null && cpu > 85 ? s.hot : cpu !== null && cpu > 65 ? s.warm : ''}`}
-            style={{ width: `${Math.min(100, cpu ?? 0)}%` }}
-          />
-        </span>
-        <span className={s.loadPct}>{cpu === null ? '—' : `${Math.round(cpu)}%`}</span>
       </span>
       <span className={`${css.mono} ${css.right} ${s.colHideMobile}`}>
         <span className={s.trafficLine}>{formatBytes(n.traffic_bytes_24h)}</span>

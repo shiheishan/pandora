@@ -28,6 +28,7 @@ import {
   moveItem,
   nodeCounts,
   nodeState,
+  onlineDevicesLabel,
   onlineUsersView,
   orderItems,
   parseNodeFilter,
@@ -752,9 +753,16 @@ describe('bandwidth', () => {
 })
 
 describe('onlineUsersView', () => {
-  it('formats online node with users or dash when 0', () => {
+  it('formats online node with users, and 0 as 0 (nobody online, not missing data)', () => {
     expect(onlineUsersView({ serving_status: 'active', stale: false, online_users: 12 })).toEqual({ value: '12', note: null })
-    expect(onlineUsersView({ serving_status: 'active', stale: false, online_users: 0 })).toEqual({ value: '—', note: null })
+    expect(onlineUsersView({ serving_status: 'active', stale: false, online_users: 0 })).toEqual({ value: '0', note: null })
+  })
+
+  it('shows how many devices the online users hold, only on online nodes with people', () => {
+    expect(onlineDevicesLabel({ serving_status: 'active', stale: false, online_users: 12, online_ips: 15 })).toBe('15 台设备')
+    expect(onlineDevicesLabel({ serving_status: 'active', stale: false, online_users: 0, online_ips: 0 })).toBeNull()
+    expect(onlineDevicesLabel({ serving_status: 'active', stale: true, online_users: 8, online_ips: 9 })).toBeNull()
+    expect(onlineDevicesLabel({ serving_status: 'disabled', stale: false, online_users: 5, online_ips: 5 })).toBeNull()
   })
 
   it('formats offline node with previous online users note or null note when 0', () => {
