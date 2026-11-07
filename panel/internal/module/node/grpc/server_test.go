@@ -178,11 +178,11 @@ type fakeAuthorizer struct {
 	calls    int
 }
 
-func (f *fakeAuthorizer) AuthorizeSession(ctx context.Context, serverID uuid.UUID, certSerial *big.Int) error {
+func (f *fakeAuthorizer) AuthorizeInstance(ctx context.Context, serverID uuid.UUID, certSerial *big.Int) (uuid.UUID, error) {
 	f.calls++
 	f.serverID = serverID
 	f.serial = certSerial
-	return f.err
+	return serverID, f.err
 }
 
 type fakeControl struct {

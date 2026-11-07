@@ -23,13 +23,15 @@ type outItem struct {
 	plain bool
 }
 
-// Session 是一台服务器的一条在途控制流。传输层：Next 取要发的消息，Handle* 交收到的消息，结束时 Close。
+// Session 是一台服务器下一台机器（实例）的一条在途控制流。传输层：Next 取要发的消息，Handle* 交收到的消息，结束时 Close。
 type Session struct {
 	m        *Sessions
 	serverID uuid.UUID
-	id       string
-	features []string
-	delta    bool
+	// instanceID 是这条流属于哪台机器；没分实例的老路径（测试、Open）等于服务器 id
+	instanceID uuid.UUID
+	id         string
+	features   []string
+	delta      bool
 	// upgrade 是建流时由 Hello 定下的升级事实（session_upgrade.go），会话期间不变，读不加锁
 	upgrade SessionUpgradeInfo
 	// dnsProviders、dnsKnown 是建流时由 Hello 定下的节点端 DNS 托管商清单（session_dns.go），会话期间不变，读不加锁
@@ -67,7 +69,7 @@ type Session struct {
 
 func newSession(m *Sessions, serverID uuid.UUID, id string, h Hello) *Session {
 	s := &Session{
-		m: m, serverID: serverID, id: id,
+		m: m, serverID: serverID, instanceID: serverID, id: id,
 		rosters: map[uuid.UUID]*outItem{},
 		wake:    make(chan struct{}, 1),
 		done:    make(chan struct{}),

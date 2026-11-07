@@ -31,13 +31,16 @@ func invRandHex(t *testing.T, n int) string {
 // enroll 用 SQL 给服务器插一份未过期的 active 身份（夹具，不走接入流程）。
 func (e *invEnv) enroll(t *testing.T, ctx context.Context, serverID uuid.UUID) {
 	t.Helper()
+	if err := e.exec(ctx, `INSERT INTO server_instances (id, server_id) VALUES (?, ?) ON CONFLICT (id) DO NOTHING`, serverID, serverID); err != nil {
+		t.Fatalf("插实例: %v", err)
+	}
 	if err := e.exec(ctx, `INSERT INTO server_identities
-		  (server_id, seq, cert_serial, spki_sha256, cert_pem, source, status, activated_at, issued_at, expires_at)
-		SELECT ?, coalesce(max(seq), 0) + 1, ?, ?,
+		  (server_id, instance_id, seq, cert_serial, spki_sha256, cert_pem, source, status, activated_at, issued_at, expires_at)
+		SELECT ?, ?, coalesce(max(seq), 0) + 1, ?, ?,
 		       '-----BEGIN CERTIFICATE-----'||chr(10)||'ZmFrZQ=='||chr(10)||'-----END CERTIFICATE-----',
 		       'renew', 'active', now(), now(), now() + interval '30 days'
 		  FROM server_identities WHERE server_id = ?`,
-		serverID, "a"+invRandHex(t, 15), invRandHex(t, 32), serverID); err != nil {
+		serverID, serverID, "a"+invRandHex(t, 15), invRandHex(t, 32), serverID); err != nil {
 		t.Fatalf("插身份: %v", err)
 	}
 	if e.mr != nil {
@@ -85,6 +88,7 @@ func (e *invEnv) cleanupIdentityRows(t *testing.T, serverID uuid.UUID) {
 			for _, q := range []string{
 				`DELETE FROM server_identities WHERE server_id = ?`,
 				`DELETE FROM bootstrap_tokens WHERE server_id = ?`,
+				`DELETE FROM server_instances WHERE server_id = ?`,
 				`DELETE FROM node_metrics WHERE server_id = ?`,
 			} {
 				if err := e.exec(ctx, q, serverID); err != nil {

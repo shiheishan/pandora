@@ -388,7 +388,7 @@ handler 里现在的业务逻辑（第 4 节附表：公告状态机、访问日
 
 | 项 | 做法 |
 |---|---|
-| 身份单位 | 一台服务器（机器）一个身份，存于 server_identities；节点（入站）挂在服务器下 |
+| 身份单位 | 一台机器（实例）一个有效身份，存于 server_identities（按服务器加实例号）；一个服务器可有多台机器用同一份配置同时接入（server_instances，主实例 id 等于服务器 id）；节点（入站）挂在服务器下 |
 | CA | 面板自带一个 ECDSA P-256 根 CA，私钥用 HKDF 派生的加密子密钥封存后存库；同一个 CA 签发 gRPC 服务端证书 |
 | 安装命令 | 带一次性令牌和 CA 公钥的 SHA-256 指纹（与 kubeadm 的 `--discovery-token-ca-cert-hash` 同一种做法）；节点首次连接时用指纹校验服务端证书链 |
 | 接入 | `Enroll(token, CSR, request_id, 主机信息)`：只要求服务端 TLS，不要求客户端证书。令牌只存哈希、单次有效、TTL 20 分钟（沿用 bootstrap_tokens）；成功后回客户端证书和 CA bundle。request_id 用于崩溃后重试（同一个 request_id 重复调用返回同一张证书） |

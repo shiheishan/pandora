@@ -13,6 +13,13 @@ paths:
 - 会话管理器在启动时装配：`NewSessions` → `UseSessions`；`serve` 里 `go m.Run(ctx)`，gRPC `GracefulStop` 前先 `Sessions.Shutdown`（`service/session.go` 文件头注释）。
 - 节点日志的 `server_id` 只由鉴权拦截器挂到流 ctx 的 logger 上（`grpc/interceptors.go` 的 `authorize`）；`control.go` 的 `withStreamLogger` 只管 req_id，会话层只加 `session_id`，不要再 `With` 一次 server_id。
 
+## 服务器多实例接入（V2bX 式，2026-11-07，迁移 00116）
+- 一个服务器可有多台真实机器（实例）用同一份配置同时接入；面板只认「这台服务器下有 N 台」。用几台由 DNS 决定，转发目标在转发面板设，Pandora 不做 DNS、转发与负载均衡算法。
+- 表 `server_instances`（主实例 id 等于服务器 id，存量与重新接入的那台；加进来的机器各有新 uuid）；`server_identities.instance_id`，active / pending 唯一索引按（server_id, instance_id）；`bootstrap_tokens.join_instance` 为真是「加机器」令牌（`IssueBootstrapToken(ctx, serverID, ttl, join)`，接口体 `join: true`）：接入后新建实例、不动已有身份；为假仍是重新接入，只取代**主实例**的旧身份（`SupersedeIdentity` 带实例号）。续期沿用同一实例（按持有的证书序列号找实例），转正只取代这台实例的旧证书。
+- 会话登记表按实例（`Sessions` 的 `sessionsOf`、`primary`）：同一实例的新流踢旧流，不同实例并存；纪元推送与防御下发给该服务器全部实例；在线升级、按服务器的 `Tombstone` 仍对应主实例 / 全部实例（吊销服务器身份全部断开，`TombstoneInstance` 只断一台）。实例号经 ctx（`withInstance`）传，`SessionBackend` 签名不变；鉴权拦截器用 `AuthorizeInstance` 取实例号。
+- 后台：`GET /v1/servers/:id/instances` 列机器（在线按最近心跳 `NodeStaleAfter`）、`POST /v1/servers/:id/instances/:instance_id/revoke` 单台吊销（重认证，审计 `server.instance.revoke`，只作废这台并只断它的流；没有有效身份 409）。
+- **刻意没动**：流量、配置回执、节点运行状态仍按服务器记，多台同时上报会合并到同一行，指标曲线、实例级告警、按实例升级都是后续批次。守卫：`server_instances_pg_test.go`、`session_instances_test.go`。
+
 ## 下发纪元（Redis）
 - 会影响名单的写：事务里 `MarkUsersChanged`；会影响节点配置文档的写：`MarkConfigChanged`（`service/epoch.go`）。提交后 `INCR node:users_epoch` / `node:config_epoch` 并 `PUBLISH node:changed`；丢通知时 `EpochPoll`（缺省 5s）与 `FullResync`（缺省 15s）兜底（`service/session.go`）。
 - 订阅侧影响名单的事实经 `SubscriptionsChanged` 直接 bump，不经过 `MarkUsersChanged` 登记（`epoch.go`）。

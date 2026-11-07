@@ -157,14 +157,14 @@ type fakeAuth struct {
 	failFrom int
 }
 
-func (f *fakeAuth) AuthorizeSession(_ context.Context, _ uuid.UUID, _ *big.Int) error {
+func (f *fakeAuth) AuthorizeInstance(_ context.Context, serverID uuid.UUID, _ *big.Int) (uuid.UUID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
 	if f.failFrom > 0 && f.calls < f.failFrom {
-		return nil
+		return serverID, nil
 	}
-	return f.err
+	return serverID, f.err
 }
 
 // startControl 起内存 gRPC 服务端并返回 Control 客户端与会话管理器。
@@ -184,6 +184,7 @@ func startControlAuth(t *testing.T, b service.SessionBackend, opt service.Sessio
 		opts = append(opts, ggrpc.StreamInterceptor(func(srv interface{}, ss ggrpc.ServerStream, _ *ggrpc.StreamServerInfo, handler ggrpc.StreamHandler) error {
 			ctx := WithServerID(ss.Context(), testServerID)
 			ctx = WithCertSerial(ctx, big.NewInt(1))
+			ctx = WithInstanceID(ctx, testServerID)
 			wrapped := &serverIDStream{ServerStream: ss, ctx: ctx}
 			return handler(srv, wrapped)
 		}))

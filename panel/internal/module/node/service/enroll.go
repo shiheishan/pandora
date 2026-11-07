@@ -137,22 +137,38 @@ func (s *Service) Enroll(ctx context.Context, in EnrollInput) (EnrollResult, err
 			deny = "token_used"
 			return ErrEnrollDenied
 		}
-		// 重新接入：旧的有效身份与没用过的待生效身份都作废
-		oldID, superseded, err := s.repo.SupersedeIdentity(ctx, serverID, identityActive, now)
-		if err != nil {
+		// 加机器：新建一台机器（实例），已有机器的身份与会话都不动；
+		// 重新接入：用主实例（id 等于服务器 id），它旧的有效身份与没用过的待生效身份作废，别的机器不受影响
+		instanceID := serverID
+		if tok.JoinInstance {
+			if instanceID, err = s.repo.InsertInstance(ctx, serverID, in.RemoteIP, now); err != nil {
+				return err
+			}
+		} else if err := s.repo.EnsureMainInstance(ctx, serverID, in.RemoteIP, now); err != nil {
 			return err
 		}
-		pendingID, hadPending, err := s.repo.SupersedeIdentity(ctx, serverID, identityPending, now)
-		if err != nil {
-			return err
+		var oldID, pendingID uuid.UUID
+		var superseded, hadPending bool
+		if !tok.JoinInstance {
+			if oldID, superseded, err = s.repo.SupersedeIdentity(ctx, instanceID, identityActive, now); err != nil {
+				return err
+			}
+			if pendingID, hadPending, err = s.repo.SupersedeIdentity(ctx, instanceID, identityPending, now); err != nil {
+				return err
+			}
 		}
 		tokenID, requestID := tok.ID, in.RequestID
-		row, err := s.issueIdentity(ctx, ca, serverID, pub, identityActive, now, &tokenID, &requestID)
+		row, err := s.issueIdentity(ctx, ca, serverID, instanceID, pub, identityActive, now, &tokenID, &requestID)
 		if err != nil {
 			return err
 		}
 		host := enrollHostInfo(in.Host, in.AgentVersion)
 		if err := s.repo.UpdateServerHostInfo(ctx, serverID, host); err != nil {
+			return err
+		}
+		if err := s.repo.UpdateInstanceAgent(ctx, instanceID, repo.ServerAgentInfo{
+			AgentVersion: host.AgentVersion, Hostname: host.Hostname, OSName: host.OSName, Architecture: host.Architecture,
+		}); err != nil {
 			return err
 		}
 		s.serverChanged(ctx, realtime.OpUpdate, serverID)
@@ -173,6 +189,8 @@ func (s *Service) Enroll(ctx context.Context, in EnrollInput) (EnrollResult, err
 		}
 		data := map[string]any{
 			"identity_id":   row.ID.String(),
+			"instance_id":   instanceID.String(),
+			"join":          tok.JoinInstance,
 			"seq":           row.Seq,
 			"request_id":    in.RequestID,
 			"agent_version": agent,
@@ -193,8 +211,8 @@ func (s *Service) Enroll(ctx context.Context, in EnrollInput) (EnrollResult, err
 		}
 		if superseded {
 			// 断掉旧身份的流；新节点要等 Enroll 返回才拿到证书，不会被误断
-			tx.AfterCommit(ctx, "node:tombstone:"+serverID.String(), func(context.Context) {
-				s.tombstone(serverID, TombstoneIdentitySuperseded)
+			tx.AfterCommit(ctx, "node:tombstone:"+instanceID.String(), func(context.Context) {
+				s.tombstoneInstance(serverID, instanceID, TombstoneIdentitySuperseded)
 			})
 		}
 		res = EnrollResult{ServerID: serverID, ChainPEM: certChainPEM(ca, []byte(row.CertPEM)), CAPEM: ca.CertPEM()}

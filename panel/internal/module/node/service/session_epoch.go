@@ -183,7 +183,7 @@ func (m *Sessions) round(ctx context.Context, users, config bool) (failUsers, fa
 			failConfig = true
 		} else {
 			for _, id := range ids {
-				if s := m.get(id); s != nil {
+				for _, s := range m.sessionsOf(id) {
 					s.warnUnsupportedDNS(ctx, cfgs[id])
 					s.applyConfig(seq, cfgs[id])
 				}
@@ -202,7 +202,7 @@ func (m *Sessions) round(ctx context.Context, users, config bool) (failUsers, fa
 			failUsers = true
 		} else {
 			for _, id := range ids {
-				if s := m.get(id); s != nil {
+				for _, s := range m.sessionsOf(id) {
 					s.applyRosters(seq, rosters[id])
 				}
 			}

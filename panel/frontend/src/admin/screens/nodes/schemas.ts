@@ -367,6 +367,25 @@ export const effectiveRoutingSchema = z.object({
 export const okUpdated = z.object({ ok: z.literal(true), updated: z.number() })
 export const batchStatusResponse = z.object({ ok: z.literal(true), updated: z.number(), serving_status: z.string() })
 export const bootstrapTokenResponse = z.object({ token: z.string(), expires_at: iso, install_command: z.string() })
+
+/** 服务器下的一台机器（同一份配置同时接入的多台里的一台）；主实例是存量与重新接入的那台 */
+export const serverInstance = z.object({
+  id: z.string(),
+  main: z.boolean(),
+  remote_ip: z.string(),
+  hostname: z.string(),
+  os: z.string(),
+  arch: z.string(),
+  version: z.string(),
+  online: z.boolean(),
+  last_heartbeat_at: iso.nullable(),
+  /** active、revoked、superseded；空 = 还没接入成功 */
+  identity_status: z.string(),
+  identity_expires_at: iso.nullable(),
+  created_at: iso,
+})
+export const serverInstancesResponse = z.object({ instances: list(serverInstance) })
+export type ServerInstance = z.infer<typeof serverInstance>
 export const realityKeypairResponse = z.object({ private_key: z.string(), public_key: z.string(), short_id: z.string(), hint: z.string() })
 export const routingSaved = z.object({ ok: z.literal(true), row_version: z.number() })
 export const okResponse = z.object({ ok: z.literal(true) })

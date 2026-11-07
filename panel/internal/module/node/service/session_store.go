@@ -121,6 +121,15 @@ func (s *Service) RecordHello(ctx context.Context, serverID uuid.UUID, h Hello, 
 	if _, err := s.repo.UpdateServerAgent(ctx, serverID, agentInfo(h)); err != nil {
 		return err
 	}
+	// 多台机器共用一个服务器：服务器行上记的是最后一台报到的，每台自己的信息与心跳记在 server_instances
+	if inst, ok := instanceFrom(ctx); ok {
+		if err := s.repo.UpdateInstanceAgent(ctx, inst, agentInfo(h)); err != nil {
+			return err
+		}
+		if err := s.repo.TouchInstanceHeartbeat(ctx, inst, at); err != nil {
+			return err
+		}
+	}
 	prev, found, err := s.repo.TouchServerHeartbeat(ctx, serverID, at)
 	if err != nil {
 		return err
@@ -176,6 +185,11 @@ func runtimeRows(nodes []NodeRuntime) []repo.NodeRuntimeRow {
 // RecordHeartbeat 记一拍心跳：服务器的最后心跳时间每拍写；节点运行状态只写这台服务器名下、真的变了的
 // （不属于这台服务器的节点 id 由 SQL 条件忽略）。
 func (s *Service) RecordHeartbeat(ctx context.Context, serverID uuid.UUID, nodes []NodeRuntime, at time.Time) error {
+	if inst, ok := instanceFrom(ctx); ok {
+		if err := s.repo.TouchInstanceHeartbeat(ctx, inst, at); err != nil {
+			return err
+		}
+	}
 	prev, found, err := s.repo.TouchServerHeartbeat(ctx, serverID, at)
 	if err != nil {
 		return err

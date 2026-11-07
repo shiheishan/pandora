@@ -134,8 +134,9 @@ type Sessions struct {
 	// seq 是名单与配置计算的序号（见文件头）
 	seq atomic.Uint64
 
-	mu       sync.Mutex
-	byServer map[uuid.UUID]*Session
+	mu sync.Mutex
+	// byServer 是服务器 id → 实例 id → 在途会话：同一服务器可以有多台机器（实例）同时连着，同一台机器的新流才取代它的旧流
+	byServer map[uuid.UUID]map[uuid.UUID]*Session
 	closing  bool
 
 	// align 是建流对齐合批的排队状态（session_align.go）
@@ -152,7 +153,7 @@ func NewSessionManager(b SessionBackend, rdb *redis.Client, opt SessionOptions) 
 	opt = opt.withDefaults()
 	return &Sessions{
 		b: b, rdb: rdb, opt: opt, now: time.Now,
-		byServer: map[uuid.UUID]*Session{},
+		byServer: map[uuid.UUID]map[uuid.UUID]*Session{},
 		wake:     make(chan struct{}, 1),
 	}
 }
@@ -171,33 +172,60 @@ func (s *Service) SessionManager() *Sessions {
 
 var _ SessionControl = (*Sessions)(nil)
 
-// Len 是在途会话数。
+// Len 是在途会话数（一台服务器的多台机器各算一条）。
 func (m *Sessions) Len() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return len(m.byServer)
+	n := 0
+	for _, inst := range m.byServer {
+		n += len(inst)
+	}
+	return n
 }
 
-// Online 报告这台服务器是否有在途会话。
+// Online 报告这台服务器是否有在途会话（任一台机器连着就算在线）。
 func (m *Sessions) Online(serverID uuid.UUID) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	_, ok := m.byServer[serverID]
-	return ok
+	return len(m.byServer[serverID]) > 0
 }
 
-func (m *Sessions) get(serverID uuid.UUID) *Session {
+// sessionsOf 是这台服务器全部在途会话（按实例 id 升序）；没有返回空。
+func (m *Sessions) sessionsOf(serverID uuid.UUID) []*Session {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.byServer[serverID]
+	inst := m.byServer[serverID]
+	out := make([]*Session, 0, len(inst))
+	for _, s := range inst {
+		out = append(out, s)
+	}
+	m.mu.Unlock()
+	slices.SortFunc(out, func(a, b *Session) int { return sessionCmpID(a.instanceID, b.instanceID) })
+	return out
 }
 
-// onlineIDs 是全部在途会话的服务器 id（升序，便于测试与日志）。
+// primary 是这台服务器「代表」的那条会话：主实例（实例 id 等于服务器 id）优先，否则实例 id 最小的。
+// 只给「一台服务器只能有一个答案」的地方用（在线升级的事实与命令）；没有在途会话返回 nil。
+func (m *Sessions) primary(serverID uuid.UUID) *Session {
+	ss := m.sessionsOf(serverID)
+	for _, s := range ss {
+		if s.instanceID == serverID {
+			return s
+		}
+	}
+	if len(ss) > 0 {
+		return ss[0]
+	}
+	return nil
+}
+
+// onlineIDs 是全部有在途会话的服务器 id（升序，便于测试与日志）。
 func (m *Sessions) onlineIDs() []uuid.UUID {
 	m.mu.Lock()
 	ids := make([]uuid.UUID, 0, len(m.byServer))
-	for id := range m.byServer {
-		ids = append(ids, id)
+	for id, inst := range m.byServer {
+		if len(inst) > 0 {
+			ids = append(ids, id)
+		}
 	}
 	m.mu.Unlock()
 	slices.SortFunc(ids, sessionCmpID)
@@ -223,6 +251,12 @@ var ErrAlignBusy = errors.New("node: 建流对齐超时")
 //   - 登记后、记 Hello 与对齐读之前：与吊销并发时，要么吊销方的 Tombstone 找得到已登记的流，要么这次复核看到吊销。
 //     复核失败时会话已登记并已 Tombstone（发出后断流），返回的会话照常交给收发循环送出 Tombstone，不做对齐读、不记 Hello。
 func (m *Sessions) OpenVerified(ctx context.Context, serverID uuid.UUID, h Hello, verify func(context.Context) error) (*Session, error) {
+	return m.OpenInstanceVerified(ctx, serverID, serverID, h, verify)
+}
+
+// OpenInstanceVerified 同 OpenVerified，另指明这条流属于哪台机器（instanceID）：同一服务器的不同机器各占一条流，
+// 只有同一台机器的新流才取代它自己的旧流。OpenVerified 等价于实例 id 取服务器 id（主实例）。
+func (m *Sessions) OpenInstanceVerified(ctx context.Context, serverID, instanceID uuid.UUID, h Hello, verify func(context.Context) error) (*Session, error) {
 	if verify != nil {
 		if err := verify(ctx); err != nil {
 			return nil, err
@@ -233,6 +267,8 @@ func (m *Sessions) OpenVerified(ctx context.Context, serverID uuid.UUID, h Hello
 		sid = uuid.New()
 	}
 	s := newSession(m, serverID, sid.String(), h)
+	s.instanceID = instanceID
+	ctx = withInstance(ctx, instanceID)
 	// server_id 已由 gRPC 鉴权拦截器挂在 ctx 的 logger 上
 	log := plog.From(ctx).With(zap.String("session_id", s.id))
 
@@ -250,11 +286,16 @@ func (m *Sessions) OpenVerified(ctx context.Context, serverID uuid.UUID, h Hello
 		m.mu.Unlock()
 		return nil, ErrSessionShutdown
 	}
-	old := m.byServer[serverID]
-	m.byServer[serverID] = s
+	inst := m.byServer[serverID]
+	if inst == nil {
+		inst = map[uuid.UUID]*Session{}
+		m.byServer[serverID] = inst
+	}
+	old := inst[instanceID]
+	inst[instanceID] = s
 	m.mu.Unlock()
 	if old != nil {
-		log.Info("同一服务器的新流到达，关闭旧流", zap.String("old_session_id", old.id))
+		log.Info("同一台机器的新流到达，关闭旧流", zap.String("old_session_id", old.id), zap.String("instance_id", instanceID.String()))
 		old.closeWith(ErrSessionSuperseded)
 	}
 	if verify != nil {
@@ -300,19 +341,29 @@ func (m *Sessions) OpenVerified(ctx context.Context, serverID uuid.UUID, h Hello
 // unregister 把 s 移出登记（只移除自己，不动取代者）。
 func (m *Sessions) unregister(s *Session) {
 	m.mu.Lock()
-	if m.byServer[s.serverID] == s {
-		delete(m.byServer, s.serverID)
+	if inst := m.byServer[s.serverID]; inst[s.instanceID] == s {
+		delete(inst, s.instanceID)
+		if len(inst) == 0 {
+			delete(m.byServer, s.serverID)
+		}
 	}
 	m.mu.Unlock()
 }
 
-// Tombstone 给这台服务器的在途流发 Command.tombstone 再关闭它；没有在途流时什么也不做。
+// Tombstone 给这台服务器全部机器的在途流发 Command.tombstone 再关闭；没有在途流时什么也不做。
 func (m *Sessions) Tombstone(serverID uuid.UUID, reason string) {
-	s := m.get(serverID)
-	if s == nil {
-		return
+	for _, s := range m.sessionsOf(serverID) {
+		s.terminate(Outbound{Kind: OutTombstone, Reason: reason}, ErrSessionTombstoned)
 	}
-	s.terminate(Outbound{Kind: OutTombstone, Reason: reason}, ErrSessionTombstoned)
+}
+
+// TombstoneInstance 只给这一台机器的在途流发 Command.tombstone 再关闭（吊销单台机器用）；这台机器没有在途流时什么也不做。
+func (m *Sessions) TombstoneInstance(serverID, instanceID uuid.UUID, reason string) {
+	for _, s := range m.sessionsOf(serverID) {
+		if s.instanceID == instanceID {
+			s.terminate(Outbound{Kind: OutTombstone, Reason: reason}, ErrSessionTombstoned)
+		}
+	}
 }
 
 // Shutdown 在面板停止前调：不再接新流，给每个会话发 reconnect（in_ms 在 ShutdownSpread 内错开，带一点抖动），
@@ -321,11 +372,18 @@ func (m *Sessions) Shutdown(ctx context.Context) error {
 	m.mu.Lock()
 	m.closing = true
 	all := make([]*Session, 0, len(m.byServer))
-	for _, s := range m.byServer {
-		all = append(all, s)
+	for _, inst := range m.byServer {
+		for _, s := range inst {
+			all = append(all, s)
+		}
 	}
 	m.mu.Unlock()
-	slices.SortFunc(all, func(a, b *Session) int { return sessionCmpID(a.serverID, b.serverID) })
+	slices.SortFunc(all, func(a, b *Session) int {
+		if c := sessionCmpID(a.serverID, b.serverID); c != 0 {
+			return c
+		}
+		return sessionCmpID(a.instanceID, b.instanceID)
+	})
 
 	n := len(all)
 	for i, s := range all {

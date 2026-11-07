@@ -1,0 +1,124 @@
+package service
+
+// 服务器下的机器（实例）：同一个服务器可以有多台真实机器用同一份配置同时接入，后台看清有几台、各自状态，并能单台吊销。
+// 接入与会话怎么区分机器见 enroll.go（join 令牌）与 session.go（按实例登记）；库表见迁移 00116。
+
+import (
+	"context"
+	"net/netip"
+	"time"
+
+	"github.com/google/uuid"
+
+	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
+	"github.com/aegispanel/aegis/internal/pkg/errs"
+	"github.com/aegispanel/aegis/internal/pkg/realtime"
+	"github.com/aegispanel/aegis/internal/pkg/tx"
+)
+
+const identityRevokeReasonInstance = "后台吊销单台机器"
+
+// InstanceView 是后台机器列表的一行。
+type InstanceView struct {
+	ID       uuid.UUID
+	RemoteIP string
+	Hostname string
+	OS       string
+	Arch     string
+	Version  string
+	// Main 为真是主实例（存量服务器与重新接入的那台，id 等于服务器 id）
+	Main bool
+	// Online：最近心跳在 NodeStaleAfter 之内
+	Online          bool
+	LastHeartbeatAt *time.Time
+	// IdentityStatus 是这台机器最近一份身份的状态：active、revoked、superseded；从没接入成功为空
+	IdentityStatus string
+	IdentityExpiry *time.Time
+	CreatedAt      time.Time
+}
+
+// ServerInstances 列出这台服务器下的机器（最早接入的在前）。服务器不存在回 NotFound。
+func (s *Service) ServerInstances(ctx context.Context, serverID uuid.UUID) ([]InstanceView, error) {
+	if _, err := s.GetServer(ctx, serverID); err != nil {
+		return nil, err
+	}
+	rows, err := s.repo.ListInstances(ctx, serverID)
+	if err != nil {
+		return nil, err
+	}
+	now := s.now()
+	out := make([]InstanceView, len(rows))
+	for i, r := range rows {
+		v := InstanceView{
+			ID: r.ID, Main: r.ID == serverID, LastHeartbeatAt: r.LastHeartbeatAt,
+			IdentityExpiry: r.IdentityExpiry, CreatedAt: r.CreatedAt,
+		}
+		if r.RemoteIP != nil {
+			// inet 列读出来可能带 /32 之类的掩码，只留地址
+			if p, err := netip.ParsePrefix(*r.RemoteIP); err == nil {
+				v.RemoteIP = p.Addr().String()
+			} else {
+				v.RemoteIP = *r.RemoteIP
+			}
+		}
+		if r.Hostname != nil {
+			v.Hostname = *r.Hostname
+		}
+		if r.OSName != nil {
+			v.OS = *r.OSName
+		}
+		if r.Architecture != nil {
+			v.Arch = *r.Architecture
+		}
+		if r.AgentVersion != nil {
+			v.Version = *r.AgentVersion
+		}
+		if r.IdentityStatus != nil {
+			v.IdentityStatus = *r.IdentityStatus
+		}
+		v.Online = r.LastHeartbeatAt != nil && now.Sub(*r.LastHeartbeatAt) <= NodeStaleAfter && v.IdentityStatus == identityActive
+		out[i] = v
+	}
+	return out, nil
+}
+
+// RevokeInstance 吊销这台服务器下某一台机器的有效与待生效身份，提交后只断这一台的流；同服务器的其他机器不受影响。
+// 这台机器没有有效身份回 409；实例不属于这台服务器回 NotFound。
+func (s *Service) RevokeInstance(ctx context.Context, serverID, instanceID uuid.UUID) error {
+	return s.tx.Do(ctx, func(ctx context.Context) error {
+		st, err := s.repo.LockServerForIdentity(ctx, serverID)
+		if err != nil {
+			return err
+		}
+		if st == nil {
+			return errs.New(errs.NotFound)
+		}
+		owner, err := s.repo.InstanceServerID(ctx, instanceID)
+		if err != nil {
+			return err
+		}
+		if owner == nil || *owner != serverID {
+			return errs.New(errs.NotFound)
+		}
+		revoked, err := s.repo.RevokeInstanceIdentities(ctx, instanceID, identityRevokeReasonInstance, s.identityNow())
+		if err != nil {
+			return err
+		}
+		if len(revoked) == 0 {
+			return errs.Newf(errs.Conflict, "这台机器没有有效的接入身份")
+		}
+		s.serverChanged(ctx, realtime.OpUpdate, serverID)
+		tx.AfterCommit(ctx, "node:tombstone:"+instanceID.String(), func(context.Context) {
+			s.tombstoneInstance(serverID, instanceID, TombstoneIdentityRevoked)
+		})
+		return s.audit.Write(ctx, auditsvc.Event{
+			Action:       "server.instance.revoke",
+			ResourceType: "server",
+			ResourceID:   &serverID,
+			Data: map[string]any{
+				"instance_id":  instanceID.String(),
+				"identity_ids": identityIDStrings(revoked),
+			},
+		})
+	})
+}

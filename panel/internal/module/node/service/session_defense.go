@@ -58,19 +58,20 @@ func (s *Session) pushDefenseFromBackend(ctx context.Context) {
 func (m *Sessions) pushDefenseAll(ctx context.Context, ids []uuid.UUID) {
 	seen := make(map[uuid.UUID]DefenseSettings, len(ids))
 	for _, id := range ids {
-		s := m.get(id)
-		if s == nil || !s.defenseV1 {
-			continue
-		}
-		cur, ok := seen[s.serverID]
-		if !ok {
-			var loaded bool
-			if cur, loaded = m.loadDefenseSettings(ctx, s.serverID); !loaded {
+		for _, s := range m.sessionsOf(id) {
+			if !s.defenseV1 {
 				continue
 			}
-			seen[s.serverID] = cur
+			cur, ok := seen[s.serverID]
+			if !ok {
+				var loaded bool
+				if cur, loaded = m.loadDefenseSettings(ctx, s.serverID); !loaded {
+					continue
+				}
+				seen[s.serverID] = cur
+			}
+			s.pushDefense(cur)
 		}
-		s.pushDefense(cur)
 	}
 }
 
@@ -131,7 +132,7 @@ func (m *Sessions) pushRulesAll(ctx context.Context, ids []uuid.UUID) {
 		return
 	}
 	for _, id := range ids {
-		if s := m.get(id); s != nil {
+		for _, s := range m.sessionsOf(id) {
 			s.pushRules(info)
 		}
 	}

@@ -50,7 +50,8 @@ type BootstrapTokenIssued struct {
 
 // IssueBootstrapToken 给服务器签一张一次性安装令牌（ttlMinutes 为 0 用缺省 20 分钟，1–60），返回令牌与安装命令。
 // 服务器不存在回 NotFound；已删除或已退役回 409。带幂等认领（经幂等中间件）时在同一事务里以不可重放完成认领。
-func (s *Service) IssueBootstrapToken(ctx context.Context, serverID uuid.UUID, ttlMinutes int) (BootstrapTokenIssued, error) {
+// join 为真是「加一台机器」：用这张令牌接入的机器作为这台服务器的新实例，不顶替已有机器；为假是重新接入（取代主实例的旧身份）。
+func (s *Service) IssueBootstrapToken(ctx context.Context, serverID uuid.UUID, ttlMinutes int, join bool) (BootstrapTokenIssued, error) {
 	ttl := ttlMinutes
 	if ttl == 0 {
 		ttl = bootstrapTTLDefault
@@ -96,11 +97,12 @@ func (s *Service) IssueBootstrapToken(ctx context.Context, serverID uuid.UUID, t
 			return errs.Newf(errs.Conflict, "服务器已删除或已退役，不能签发安装令牌")
 		}
 		t := &model.BootstrapToken{
-			ServerID:    serverID,
-			TokenSHA256: tokenSHA256,
-			ExpiresAt:   exp,
-			IssuedBy:    issuedBy,
-			CreatedAt:   now,
+			ServerID:     serverID,
+			TokenSHA256:  tokenSHA256,
+			ExpiresAt:    exp,
+			IssuedBy:     issuedBy,
+			CreatedAt:    now,
+			JoinInstance: join,
 		}
 		if err := s.repo.InsertBootstrapToken(ctx, t); err != nil {
 			return err
@@ -112,6 +114,7 @@ func (s *Service) IssueBootstrapToken(ctx context.Context, serverID uuid.UUID, t
 			Data: map[string]any{
 				"token_id":    t.ID.String(),
 				"ttl_minutes": ttl,
+				"join":        join,
 				"expires_at":  exp,
 			},
 		}); err != nil {

@@ -92,6 +92,8 @@ type RosterMembership interface {
 type SessionControl interface {
 	// Tombstone 先给这台服务器的在途流发 Command.tombstone，再关闭它；没有在途流时什么也不做。
 	Tombstone(serverID uuid.UUID, reason string)
+	// TombstoneInstance 只给这台服务器下某一台机器的在途流发 Command.tombstone 再关闭；没有在途流时什么也不做。
+	TombstoneInstance(serverID, instanceID uuid.UUID, reason string)
 	// UpgradeInfo 返回这台服务器在途会话的升级事实；没有在途会话（或会话在结束中）时 ok 为 false。
 	UpgradeInfo(serverID uuid.UUID) (info SessionUpgradeInfo, ok bool)
 	// SendUpgrade 给这台服务器的在途会话排一条 Command.upgrade；没有在途会话、没协商 upgrade_v1、会话在结束中或队列满时返回 false。
