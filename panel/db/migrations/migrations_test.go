@@ -148,3 +148,56 @@ func TestDenyMutation(t *testing.T) {
 		}
 	}
 }
+
+// 00116 对存量数据：已有身份的服务器回填主实例（id 等于服务器 id），身份挂到它名下；没有身份的服务器不建实例；回退再升级后仍成立。
+func TestServerInstancesBackfill(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	if err := Up(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	p, err := provider(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(ctx, 115); err != nil {
+		t.Fatalf("down to 115: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := downAll(ctx, db); err == nil {
+			_ = Up(ctx, db)
+		}
+	})
+	var withID, bareID string
+	if err := db.QueryRowContext(ctx, `INSERT INTO servers (name, status) VALUES ('mig-srv-a', 'ready') RETURNING id`).Scan(&withID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(ctx, `INSERT INTO servers (name, status) VALUES ('mig-srv-b', 'draft') RETURNING id`).Scan(&bareID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO server_identities (server_id, seq, cert_serial, spki_sha256, cert_pem, source, status, activated_at, issued_at, expires_at)
+		VALUES ($1, 1, 'ab12cd', repeat('a', 64), '-----BEGIN CERTIFICATE-----x', 'renew', 'active', now(), now(), now() + interval '1 day')`, withID); err != nil {
+		t.Fatal(err)
+	}
+	for round := 0; round < 2; round++ {
+		if err := Up(ctx, db); err != nil {
+			t.Fatalf("up (round %d): %v", round, err)
+		}
+		var inst string
+		if err := db.QueryRowContext(ctx, `SELECT instance_id FROM server_identities WHERE cert_serial = 'ab12cd'`).Scan(&inst); err != nil || inst != withID {
+			t.Fatalf("round %d: 身份应挂到主实例 %s，得到 %q（%v）", round, withID, inst, err)
+		}
+		var n int
+		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM server_instances WHERE server_id = $1 AND id = $1`, withID).Scan(&n); err != nil || n != 1 {
+			t.Fatalf("round %d: 有身份的服务器应有 1 个主实例，得到 %d（%v）", round, n, err)
+		}
+		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM server_instances WHERE server_id = $1`, bareID).Scan(&n); err != nil || n != 0 {
+			t.Fatalf("round %d: 没有身份的服务器不应建实例，得到 %d（%v）", round, n, err)
+		}
+		if round == 0 {
+			if _, err := p.DownTo(ctx, 115); err != nil {
+				t.Fatalf("down to 115 again: %v", err)
+			}
+		}
+	}
+}
