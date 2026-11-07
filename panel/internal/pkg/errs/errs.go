@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
 )
 
 // Code 是对外错误码。
@@ -121,10 +122,16 @@ func Invalid(fields map[string]string) *Error {
 	return &Error{Code: ValidationFailed, Message: specs[ValidationFailed].message, Fields: fields}
 }
 
-// IsCanceled 仅在请求操作上下文已取消且错误链明确包含 context.Canceled 时返回 true。
-// DeadlineExceeded 与独立依赖错误不属于客户端取消，不能用此函数吞掉。
+// IsCanceled 仅在请求操作上下文已取消且错误链明确是取消的结果时返回 true：错误链含 context.Canceled，
+// 或含 os.ErrDeadlineExceeded（I/O 期限到了）。后一种是 pgx 在取消落在写阶段时的真实形状：
+// 它把连接期限设成过去来打断阻塞的写，pgconn 在这条路径上没换成 context.Canceled，
+// 留下 `write failed: … i/o timeout`（`TestRealDriverCancelDuringWrite` 复现）。只在 ctx 已取消时认它；
+// ctx 没取消、或只是到期（DeadlineExceeded）时的 I/O 超时、以及别的独立依赖错误都不是客户端取消，不能吞掉。
 func IsCanceled(ctx context.Context, err error) bool {
-	return ctx != nil && errors.Is(ctx.Err(), context.Canceled) && errors.Is(err, context.Canceled)
+	if ctx == nil || !errors.Is(ctx.Err(), context.Canceled) {
+		return false
+	}
+	return errors.Is(err, context.Canceled) || errors.Is(err, os.ErrDeadlineExceeded)
 }
 
 // As 把任意错误转成对外错误；不是 *Error 的一律当作 internal_error，原因保留在 cause 里。

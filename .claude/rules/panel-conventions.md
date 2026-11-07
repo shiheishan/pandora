@@ -18,7 +18,7 @@ paths:
 - 出站 HTTP 失败先过 `log.StripURL(err)`（只留 scheme://host）再返回或记录，渠道密钥、Bot Token 可能在 URL 里。
 - 敏感键名脱敏由 `NewRedactingCore` 统一做（键名表在 `panel/internal/pkg/log/redact.go`），加新的敏感字段名加进表里，不要各处手抹。
 - 服务日志由进程内 lumberjack 滚动，不要再给它们配 logrotate。
-- 请求取消的分类统一用 `errs.IsCanceled(ctx, err)`：操作所用的 ctx（请求链上传下来的）已取消且错误链含 `context.Canceled` 才算客户端取消，数据库、限流、私有 DoH、订阅拉取与订阅附加设置快照的这类错误降到 Debug 或直接返回；独立 SQL、Redis、I/O 故障、`context.DeadlineExceeded`，以及请求没取消时出现的取消错误，仍按原错误级别记录，不能用错误字符串判断。守卫：`errs` 包的 `TestIsCanceled`；`db/cancel_pg_test.go` 用真实 pgx + GORM 证明取消、到期、独立 SQL 故障各自的错误形状（取消时驱动给的就是 `context.Canceled` 本身，到期是 `*pgconn.errTimeout`）。
+- 请求取消的分类统一用 `errs.IsCanceled(ctx, err)`：操作所用的 ctx（请求链上传下来的）已取消，且错误链含 `context.Canceled`，或含 `os.ErrDeadlineExceeded`（pgx 取消落在写阶段时驱动把连接期限设成过去打断写，错误是 `*pgproto3.writeError: write failed: … i/o timeout`，pgconn 这条路径没换成 `context.Canceled`），才算客户端取消；数据库、限流、私有 DoH、订阅拉取与订阅附加设置快照的这类错误降到 Debug 或直接返回；独立 SQL、Redis、I/O 故障、`context.DeadlineExceeded`，以及请求没取消时出现的取消错误或 I/O 超时，仍按原错误级别记录，不能用错误字符串判断。守卫：`errs` 包的 `TestIsCanceled`；`db/cancel_pg_test.go` 用真实 pgx + GORM 证明取消、到期、独立 SQL 故障各自的错误形状（取消时驱动给的就是 `context.Canceled` 本身，到期是 `*pgconn.errTimeout`），`TestRealDriverCancelDuringWrite` 用卡住写的回环代理复现写阶段取消的 `write failed … i/o timeout`。
 
 ## 加密
 - 主密钥只做根：子密钥经 HKDF 派生，用途串是 `panel/internal/pkg/crypto/keys.go` 的 `Info*` 常量（`InfoSeal`、`InfoHMACIP`、`InfoHMACNodeDevice`、`InfoSS2022ServerPSK` 等）。新用途新加一个 info 串，不复用已有的；已落了存量哈希或密文的 info 串不能改。
