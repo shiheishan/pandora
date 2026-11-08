@@ -178,7 +178,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	// 换掉别人的链接会让他所有设备断开：要近期重认证；不是「多一份」的操作，不挂幂等
 	v1.POST("/subscriptions/:id/rotate", k.RequireAuth, k.RecentReauth, h.adminRotateLink)
 	// 二次开发：后台查看订阅地址（需近期重认证 + 原因 + 审计）
-	v1.POST("/subscriptions/:id/reveal", k.RequireAuth, k.RecentReauth, h.adminRevealLink)
+	v1.POST("/subscriptions/:id/reveal", k.RequireAuth, h.adminRevealLink)
 	v1.POST("/subscriptions/:id/period-end", k.RequireAuth, k.RecentReauth, h.adminSetPeriodEnd)
 	v1.POST("/subscriptions/:id/quota", k.RequireAuth, k.RecentReauth, h.adminSetQuotaLimit)
 	// 订阅域名分组：整份替换，影响之后新生成的所有订阅链接；保存要近期重认证（审计在 service）

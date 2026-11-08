@@ -376,16 +376,20 @@ func TestAdminRotate(t *testing.T) {
 	}
 }
 
-// 后台查看订阅地址：原因不足 5 字被拒，成功响应只含 user_email 与 url 且禁缓存，坏 id 回 404，没有有效凭据回 404。
+// 后台查看订阅地址：原因选填、超过 200 字被拒，成功响应只含 user_email 与 url 且禁缓存，坏 id 回 404，没有有效凭据回 404。
 func TestAdminReveal(t *testing.T) {
 	f := &deliverySvc{revealOut: service.AdminRevealResult{UserEmail: "user@example.test", URL: "https://panel.example.test/p/tok"}}
 	e := newEngine(f, true)
 	path := "/v1/subscriptions/" + uuid.NewString() + "/reveal"
-	if w := do(e, http.MethodPost, path, `{"reason":"太短"}`); w.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("原因太短: %d", w.Code)
+	if w := do(e, http.MethodPost, path, `{"reason":"`+strings.Repeat("长", 201)+`"}`); w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("原因超过 200 字: %d", w.Code)
 	}
 	if f.adminReason != "" {
 		t.Fatalf("原因被拒后不该调到服务: %q", f.adminReason)
+	}
+	// 原因可不填：直接放行，传给服务的是空串（服务层补缺省说明）
+	if w := do(e, http.MethodPost, path, `{}`); w.Code != http.StatusOK || f.adminReason != "" {
+		t.Fatalf("不填原因: %d reason=%q", w.Code, f.adminReason)
 	}
 	w := do(e, http.MethodPost, path, `{"reason":"  排查用户连不上  "}`)
 	if w.Code != http.StatusOK || f.adminReason != "排查用户连不上" {
