@@ -58,8 +58,15 @@ type userDetailResponse struct {
 	Subscriptions []admSubscriptionResponse `json:"subscriptions"`
 	RecentOrders  []admOrderRowResponse     `json:"recent_orders"`
 	Telegram      *admTelegramResponse      `json:"telegram"`
-	AdminNote     *string                   `json:"admin_note"` // 后台备注，只在后台详情出现
-	DeletedAt     *time.Time                `json:"deleted_at"` // 注销时间；没注销为 null
+	AdminNote     *string                   `json:"admin_note"`    // 后台备注，只在后台详情出现
+	DeletedAt     *time.Time                `json:"deleted_at"`    // 注销时间；没注销为 null
+	PurgedBefore  []admPurgedBeforeResponse `json:"purged_before"` // 该邮箱此前被彻底删除的记录（再次注册的账号上标出）
+}
+
+type admPurgedBeforeResponse struct {
+	PurgedUserID string `json:"purged_user_id"`
+	PurgedAt     string `json:"purged_at"`
+	Reason       string `json:"reason"`
 }
 
 // admUserStatsResponse 是详情里的统计（实收、订单数、邀请数）。
@@ -174,6 +181,10 @@ func admUserDetailFrom(d service.UserDetail) (userDetailResponse, error) {
 		IsAdmin:         d.IsAdmin,
 		Subscriptions:   make([]admSubscriptionResponse, 0, len(d.Subscriptions)),
 		RecentOrders:    make([]admOrderRowResponse, 0, len(d.RecentOrders)),
+		PurgedBefore:    make([]admPurgedBeforeResponse, 0, len(d.PurgedBefore)),
+	}
+	for _, p := range d.PurgedBefore {
+		out.PurgedBefore = append(out.PurgedBefore, admPurgedBeforeResponse{PurgedUserID: p.PurgedUserID.String(), PurgedAt: p.PurgedAt, Reason: p.Reason})
 	}
 	for _, s := range d.Subscriptions {
 		out.Subscriptions = append(out.Subscriptions, admSubscriptionFrom(&cc, s))

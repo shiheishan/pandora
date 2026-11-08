@@ -133,6 +133,11 @@ function Body({ d, tab, onTab, backHref, now }: { d: UserDetailData; tab: Detail
           action={bannerAction ? { label: bannerAction.label, onClick: runBanner } : null}
         />
         {d.admin_note && <Callout>备注：{d.admin_note}</Callout>}
+        {d.purged_before.map((p) => (
+          <Callout key={p.purged_user_id}>
+            该邮箱曾于 {formatDateTime(p.purged_at).slice(0, 10)} 被彻底删除（原因：{p.reason}），这是同一个邮箱再次注册的新账号。
+          </Callout>
+        ))}
         {tab === 'profile' && <ProfileTab d={d} now={now} onViewOrders={() => onTab('orders')} />}
         {tab === 'sub' && <SubscriptionsTab d={d} now={now} />}
         {tab === 'orders' && <OrdersTab d={d} now={now} balanceOpen={balanceOpen} onBalanceOpen={setBalanceOpen} />}

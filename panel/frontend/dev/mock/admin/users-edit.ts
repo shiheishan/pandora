@@ -135,5 +135,61 @@ export function editRoutes(store: { users: User[] }): Record<string, MockRoute> 
       u.deleted_at = now
       ctx.send(200, { ok: true, short_id: u.id.slice(0, 8), terminated_subscriptions: n })
     },
+
+    'GET /v1/users/:id/purge-preview': async (ctx) => {
+      const u = findUser(users, ctx)
+      if (!u) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
+      const blockers: string[] = []
+      if (ctx.params.id === ctx.user.userId) blockers.push('不能删除自己的账号')
+      if (u.is_admin) blockers.push('管理员账号不能删除，先在命令行取消管理员')
+      ctx.send(200, { email: u.email, status: u.status, counts: purgeCounts(u), blockers })
+    },
+
+    'POST /v1/users/:id/purge': async (ctx) => {
+      if (!ctx.requireReauth()) return
+      const body = await ctx.body()
+      if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
+      if (ctx.params.id === ctx.user.userId) return ctx.fail(409, 'conflict', '不能删除自己的账号')
+      const u = findUser(users, ctx)
+      if (!u) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
+      if (u.is_admin) return ctx.fail(409, 'conflict', '管理员账号不能注销，先在命令行取消管理员')
+      if (!reasonOk(body.reason)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { reason: '请写清原因，5 到 500 个字' })
+      if (String(body.confirm_email ?? '').trim().toLowerCase() !== u.email.toLowerCase()) {
+        return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { confirm_email: '输入的邮箱与这个账号不一致' })
+      }
+      const counts = purgeCounts(u)
+      if (u.status !== 'deleted') {
+        u.email = `deleted-${u.id.replaceAll('-', '')}@deleted.invalid`
+        u.display_name = null
+        u.admin_note = null
+        u.telegram = null
+        u.email_verified = false
+        u.status = 'deleted'
+        u.deleted_at = new Date().toISOString()
+      }
+      u.subs = []
+      ctx.send(200, { ok: true, short_id: u.id.slice(0, 8), counts })
+    },
+  }
+}
+
+/** 彻底删除前后端给的各类条数（假数据：按订阅数粗算，键与 Go 的 user_purge_counts 一一对应） */
+function purgeCounts(u: { subs: readonly unknown[] }): Record<string, number> {
+  const subs = u.subs.length
+  return {
+    tickets: 1,
+    ticket_messages: 3,
+    subscriptions_deleted: subs,
+    subscriptions_kept: 0,
+    subscription_events: subs * 2,
+    subscription_traffic: subs * 30,
+    subscription_logs: subs * 12,
+    subscription_credentials: subs,
+    notifications: 4,
+    guard_records: 0,
+    orders_kept: subs,
+    ledger_accounts_kept: 1,
+    commission_kept: 0,
+    withdrawals_kept: 0,
   }
 }

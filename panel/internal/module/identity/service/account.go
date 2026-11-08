@@ -245,6 +245,9 @@ func (s *Service) CreateUser(ctx context.Context, email, password string) (User,
 			}
 			return err
 		}
+		if err := s.markReregistered(ctx, u.ID, u.Email); err != nil {
+			return err
+		}
 		if err := s.repo.UpsertPassword(ctx, u.ID, phc); err != nil {
 			return err
 		}

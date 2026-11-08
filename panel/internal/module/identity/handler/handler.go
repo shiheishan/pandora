@@ -60,6 +60,8 @@ type Service interface {
 	AdminSetEmail(ctx context.Context, userID uuid.UUID, email, reason string) error
 	AdminSetNote(ctx context.Context, userID uuid.UUID, displayName, adminNote *string) error
 	DeleteUser(ctx context.Context, userID uuid.UUID, reason string) (service.DeleteUserResult, error)
+	PurgePreview(ctx context.Context, userID uuid.UUID) (service.PurgeInfo, error)
+	PurgeUser(ctx context.Context, userID uuid.UUID, reason, confirmEmail string) (service.PurgeResult, error)
 	BulkBan(ctx context.Context, f service.UserFilter, expectedTotal int64, reason string) (service.BulkBanResult, error)
 }
 
@@ -131,6 +133,9 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/users/:id/email", k.RequireAuth, k.RecentReauth, h.setUserEmail)
 	v1.POST("/users/:id/note", k.RequireAuth, h.setUserNote)
 	v1.POST("/users/:id/delete", k.RequireAuth, k.RecentReauth, h.deleteUser)
+	// 彻底删除：先预览各类数据条数（只读），再要近期重认证、邮箱确认与原因才执行；不可撤销
+	v1.GET("/users/:id/purge-preview", k.RequireAuth, h.purgePreview)
+	v1.POST("/users/:id/purge", k.RequireAuth, k.RecentReauth, h.purgeUser)
 	v1.POST("/users/:id/referrer", k.RequireAuth, k.RecentReauth, h.setUserReferrer)
 	v1.POST("/me/password", k.RequireAuth, h.mePasswordLimit(), h.changePassword)
 }

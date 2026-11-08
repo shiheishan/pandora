@@ -184,14 +184,14 @@ func TestRoutes(t *testing.T) {
 		"DELETE /v1/user-groups/:id",
 		"GET /v1/access-log", "GET /v1/ip-clusters",
 		"GET /v1/trace/accounts", "GET /v1/trace/ips", "GET /v1/trace/reveal", "GET /v1/trace/subscribers",
-		"GET /v1/user-groups", "GET /v1/users", "GET /v1/users/:id", "GET /v1/users/:id/invitees", "GET /v1/users/:id/node-access", "GET /v1/users/:id/profile",
+		"GET /v1/user-groups", "GET /v1/users", "GET /v1/users/:id", "GET /v1/users/:id/invitees", "GET /v1/users/:id/node-access", "GET /v1/users/:id/profile", "GET /v1/users/:id/purge-preview",
 		"GET /v1/users/bulk/export", "GET /v1/users/bulk/generate/jobs",
 		"GET /v1/users/bulk/generate/jobs/:id", "GET /v1/users/bulk/generate/jobs/:id/result",
 		"POST /v1/ip-clusters/:key/disable-accounts", "POST /v1/ip-clusters/:key/review",
 		"POST /v1/me/password", "POST /v1/user-groups", "POST /v1/user-groups/:id",
 		"POST /v1/user-groups/:id/status",
 		"POST /v1/users/:id/delete", "POST /v1/users/:id/email",
-		"POST /v1/users/:id/group", "POST /v1/users/:id/note", "POST /v1/users/:id/referrer",
+		"POST /v1/users/:id/group", "POST /v1/users/:id/note", "POST /v1/users/:id/purge", "POST /v1/users/:id/referrer",
 		"POST /v1/users/:id/reset-password", "POST /v1/users/:id/status",
 		"POST /v1/users/bulk/ban", "POST /v1/users/bulk/generate", "POST /v1/users/bulk/preview",
 	}
@@ -421,7 +421,7 @@ func TestAdminUserJSONKeys(t *testing.T) {
 	det := decodeMap(t, w.Body.Bytes())
 	detailExtra := []string{
 		"email_verified", "is_admin", "referrer", "stats", "subscriptions", "recent_orders",
-		"telegram", "admin_note", "deleted_at",
+		"telegram", "admin_note", "deleted_at", "purged_before",
 	}
 	assertKeys(t, det, append(rowKeys, detailExtra...)...)
 	stats, _ := det["stats"].(map[string]any)

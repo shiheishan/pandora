@@ -4,6 +4,7 @@ import { RevealDialog, ResetPasswordDialog, RotateDialog, StatusDialog } from '.
 import { currentSubscription } from './model'
 import { rowActions, type DialogAction, type RowAction, type RowActionKey } from './rowActions'
 import { ResetTrafficDialog } from './SubEditDialogs'
+import { PurgeDialog } from './PurgeDialog'
 import { DeleteDialog, EmailDialog, NoteDialog, ReferrerDialog } from './UserEditDialogs'
 
 // ---------------------------------------------------------------------------
@@ -24,7 +25,7 @@ export function actionEntries(actions: readonly RowAction[], run: (a: RowAction)
 /** 详情页的「更多操作」：同一份清单去掉「查看与编辑」（本来就在详情里）；管理员不给注销 */
 export function userMenuEntries(d: UserDetail, run: (key: RowActionKey) => void): MenuEntry[] {
   const actions = rowActions({ status: d.status, hasSub: currentSubscription(d.subscriptions) !== undefined }).filter(
-    (a) => a.key !== 'detail' && !(a.key === 'delete' && d.is_admin),
+    (a) => a.key !== 'detail' && !((a.key === 'delete' || a.key === 'purge') && d.is_admin),
   )
   return actionEntries(actions, (a) => run(a.key))
 }
@@ -49,6 +50,8 @@ export function UserDialogs({ d, dialog, onClose }: { d: UserDetail; dialog: Dia
       return <StatusDialog user={d} open onClose={onClose} onDone={done} />
     case 'delete':
       return <DeleteDialog user={d} open onClose={onClose} onDone={done} />
+    case 'purge':
+      return <PurgeDialog user={d} open onClose={onClose} onDone={done} />
     case 'reveal':
       return <RevealDialog user={d} subscriptionId={sub?.id ?? null} open onClose={onClose} />
     case 'rotate':

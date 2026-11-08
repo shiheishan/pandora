@@ -50,6 +50,9 @@ func (s *Service) ImportUser(ctx context.Context, in ImportedUser) (User, error)
 			}
 			return err
 		}
+		if err := s.markReregistered(ctx, u.ID, u.Email); err != nil {
+			return err
+		}
 		if err := s.ImportLegacyBcrypt(ctx, u.ID, in.BcryptHash, s.now()); err != nil {
 			return err
 		}

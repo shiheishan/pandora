@@ -120,6 +120,9 @@ func (s *Service) UserDetail(ctx context.Context, id uuid.UUID) (UserDetail, err
 	}
 	d.AdminNote = r.AdminNote
 	d.DeletedAt = r.DeletedAt
+	if d.PurgedBefore, err = s.PurgedHistory(ctx, id); err != nil {
+		return UserDetail{}, err
+	}
 	if err := s.enrichDetail(ctx, &d); err != nil {
 		return UserDetail{}, err
 	}

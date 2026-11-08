@@ -234,6 +234,9 @@ func (s *Service) CompleteRegistration(ctx context.Context, token, code, passwor
 			}
 			return err
 		}
+		if err := s.markReregistered(ctx, u.ID, u.Email); err != nil {
+			return err
+		}
 		if err := s.repo.UpsertPassword(ctx, u.ID, phc); err != nil {
 			return err
 		}

@@ -85,6 +85,9 @@ export const groupSavedSchema = z.object({ id: z.string() })
 // 后台改邮箱 / 备注 / 邀请人 / 注销（xb-reg）
 export const emailSetSchema = z.object({ ok: z.literal(true), email: z.string() })
 export const userDeletedSchema = z.object({ ok: z.literal(true), short_id: z.string(), terminated_subscriptions: count })
+// GET v1/users/{id}/purge-preview：彻底删除前各类数据的条数与挡着的原因；POST v1/users/{id}/purge 回清掉的条数
+export const userPurgePreviewSchema = z.object({ email: z.string(), status: z.string(), counts: z.record(z.string(), count), blockers: z.array(z.string()) })
+export const userPurgedSchema = z.object({ ok: z.literal(true), short_id: z.string(), counts: z.record(z.string(), count) })
 // POST v1/subscriptions/{id}/period-end：直接改到期时刻（只改生效中的）
 export const periodEndSetSchema = z.object({ subscription_id: z.string(), user_id: z.string(), previous_end: time, period_end: time })
 // POST v1/users/bulk/ban：skipped 的键是 self / admin / already_banned / deleted，只列出现过的
@@ -346,5 +349,17 @@ export function useNodeAccess(id: string, query: { from: string; to: string; dst
     placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
+  })
+}
+
+export function useUserPurgePreview(id: string, enabled: boolean) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...UK, 'purge-preview', id],
+    queryFn: ({ signal }) => api.get(`v1/users/${encodeURIComponent(id)}/purge-preview`, userPurgePreviewSchema, { signal }),
+    enabled,
+    // 预览要反映此刻的数据：每次打开都重取，不用缓存
+    gcTime: 0,
+    staleTime: 0,
   })
 }

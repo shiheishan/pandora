@@ -46,6 +46,8 @@ const (
 	ActionEmailChanged           = "user.email_changed"
 	ActionNoteChanged            = "user.note_changed"
 	ActionDeleted                = "user.deleted"
+	ActionPurged                 = "user.purged"
+	ActionReregistered           = "user.reregistered_after_purge"
 	ActionBulkBanned             = "user.bulk_banned"
 
 	ResourceUser      = "user"
@@ -228,6 +230,8 @@ type UserDetail struct {
 	ReferralCount int64
 	AdminNote     *string
 	DeletedAt     *time.Time
+	// PurgedBefore 是这个邮箱此前被彻底删除的记录（再次注册时标出），永不为 nil
+	PurgedBefore []PurgedBefore
 
 	// 下面经端口由别的模块补（admin_views.go）
 	// Subscriptions 按创建时间倒序；永不为 nil

@@ -70,6 +70,8 @@ export interface User {
   admin_note?: string | null
   /** 注销时间；缺省视为 null（没注销） */
   deleted_at?: string | null
+  /** 该邮箱此前被彻底删除的记录（再次注册的账号上标出）；缺省视为空 */
+  purged_before?: Array<{ purged_user_id: string; purged_at: string; reason: string }>
 }
 
 export interface Group {
@@ -193,6 +195,8 @@ users[29]!.admin_note = '内部测试号'
 // 订阅行上的按份操作才有东西可点。只改备注名与一条同款订阅，其余沿用上面的确定性生成
 // ---------------------------------------------------------------------------
 // 第 2 位（…02）：专业版 + 体验版，两份都在用、不同款。开别的套餐时没有默认落点
+// 第 5 位（…05）：该邮箱曾被彻底删除后再次注册（后台详情标出）
+users[4]!.purged_before = [{ purged_user_id: randomUUID(), purged_at: new Date(Date.now() - 40 * DAY).toISOString(), reason: '用户要求删除全部数据' }]
 const duo = users[1]!.subs
 if (duo.length === 2) {
   duo[0]!.label = '我的手机'
@@ -428,6 +432,7 @@ function detail(u: User) {
     telegram: u.telegram,
     admin_note: u.admin_note ?? null,
     deleted_at: u.deleted_at ?? null,
+    purged_before: u.purged_before ?? [],
   }
 }
 

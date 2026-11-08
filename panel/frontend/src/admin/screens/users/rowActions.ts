@@ -21,11 +21,12 @@ export type RowActionKey =
   | 'disable'
   | 'enable'
   | 'delete'
+  | 'purge'
 
 /** 要弹对话框的几项（对话框由 UserMore.tsx 的 UserDialogs 统一挂载）；其余是跳转 */
-export type DialogAction = Extract<RowActionKey, 'email' | 'note' | 'referrer' | 'password' | 'reveal' | 'rotate' | 'resetTraffic' | 'disable' | 'enable' | 'delete'>
+export type DialogAction = Extract<RowActionKey, 'email' | 'note' | 'referrer' | 'password' | 'reveal' | 'rotate' | 'resetTraffic' | 'disable' | 'enable' | 'delete' | 'purge'>
 
-const DIALOG_ACTIONS: ReadonlySet<RowActionKey> = new Set<DialogAction>(['email', 'note', 'referrer', 'password', 'reveal', 'rotate', 'resetTraffic', 'disable', 'enable', 'delete'])
+const DIALOG_ACTIONS: ReadonlySet<RowActionKey> = new Set<DialogAction>(['email', 'note', 'referrer', 'password', 'reveal', 'rotate', 'resetTraffic', 'disable', 'enable', 'delete', 'purge'])
 
 export function isDialogAction(key: RowActionKey): key is DialogAction {
   return DIALOG_ACTIONS.has(key)
@@ -71,6 +72,7 @@ export function rowActions(u: ActionSubject): RowAction[] {
       ? { key: 'enable', label: '启用账号', reason: gone, separator: true }
       : { key: 'disable', label: '禁用账号', reason: gone ?? (u.status === 'active' ? null : '只有正常的账号才能禁用'), separator: true },
     { key: 'delete', label: '注销账号', reason: gone, danger: true },
+    { key: 'purge', label: '彻底删除…', reason: null, danger: true },
   ]
 }
 

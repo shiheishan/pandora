@@ -21,6 +21,7 @@ describe('rowActions', () => {
       'traffic',
       'disable',
       'delete',
+      'purge',
     ])
     expect(a.every((x) => x.reason === null)).toBe(true)
     const none = rowActions(row('active', false))
@@ -47,7 +48,7 @@ describe('rowActions', () => {
   it('已注销：只能看详情与订单，其余灰着写「账号已注销」；注销是红字', () => {
     const a = rowActions(row('deleted'))
     const enabled = a.filter((x) => x.reason === null).map((x) => x.key)
-    expect(enabled).toEqual(['detail', 'orders', 'traffic'])
+    expect(enabled).toEqual(['detail', 'orders', 'traffic', 'purge'])
     expect(a.find((x) => x.key === 'delete')).toMatchObject({ danger: true, reason: '账号已注销' })
     expect(a.find((x) => x.key === 'password')?.reason).toBe('账号已注销')
   })
@@ -58,7 +59,7 @@ describe('rowActions', () => {
 
   it('要弹对话框的与只是跳转的分得清', () => {
     const dialogs = rowActions(row('active')).filter((x) => isDialogAction(x.key)).map((x) => x.key)
-    expect(dialogs).toEqual(['email', 'note', 'referrer', 'password', 'reveal', 'rotate', 'resetTraffic', 'disable', 'delete'])
+    expect(dialogs).toEqual(['email', 'note', 'referrer', 'password', 'reveal', 'rotate', 'resetTraffic', 'disable', 'delete', 'purge'])
     for (const nav of ['detail', 'order', 'orders', 'traffic'] as const) expect(isDialogAction(nav)).toBe(false)
   })
 })

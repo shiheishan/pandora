@@ -322,11 +322,15 @@ describe('schema', () => {
       telegram: null,
       admin_note: null,
       deleted_at: null,
+      purged_before: [],
     }
     expect(userDetailSchema.safeParse(detail).success).toBe(true)
     // 已注销（xb-reg）：状态 deleted、注销时间与后台备注可有值
     expect(userDetailSchema.safeParse({ ...detail, status: 'deleted', deleted_at: days(-1), admin_note: '退款纠纷' }).success).toBe(true)
     expect(userDetailSchema.safeParse({ ...detail, admin_note: undefined }).success).toBe(false)
+    // 该邮箱曾被彻底删除的记录：必带（没有为空数组），缺了判不符
+    expect(userDetailSchema.safeParse({ ...detail, purged_before: undefined }).success).toBe(false)
+    expect(userDetailSchema.safeParse({ ...detail, purged_before: [{ purged_user_id: 'x', purged_at: days(-40), reason: '用户要求删除全部数据' }] }).success).toBe(true)
     expect(userDetailSchema.safeParse({ ...detail, subscriptions: [{ ...subscription, label: null }] }).success).toBe(true)
     expect(userDetailSchema.safeParse({ ...detail, subscriptions: [{ ...subscription, label: undefined }] }).success).toBe(false)
   })
