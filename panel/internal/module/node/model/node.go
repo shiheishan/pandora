@@ -15,6 +15,8 @@ type Node struct {
 	NodeNo              int64      `gorm:"column:node_no;->"`
 	ServerID            *uuid.UUID `gorm:"column:server_id;type:uuid"`
 	AllowStandaloneSale bool       `gorm:"column:allow_standalone_sale"`
+	// RelayOnly 为真且节点有启用的中转时，订阅里只出中转线、不出节点自己的直连线（入口转发在别的面板做，这里只配订阅参数）
+	RelayOnly bool `gorm:"column:relay_only"`
 	// PoolIDs 是节点所属的权限组（node_pool_members，按 id 升序）；只读列，写走 SetNodePools
 	PoolIDs               []uuid.UUID     `gorm:"column:pool_ids;->;serializer:json"`
 	Name                  string          `gorm:"column:name"`

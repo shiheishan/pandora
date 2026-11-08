@@ -62,6 +62,7 @@ interface Node {
   deleted: boolean
   serving_status: string
   allow_standalone_sale: boolean
+  relay_only: boolean
   server_id: string | null
   pool_ids: string[]
   node_type: string | null
@@ -109,6 +110,7 @@ function node(p: Partial<Node> & Pick<Node, 'name' | 'node_type' | 'serving_stat
     row_version: 3,
     deleted: false,
     allow_standalone_sale: false,
+    relay_only: false,
     server_id: serverAt(server).id,
     pool_ids: [pools[0]!.id],
     server_host: `n${nodeNo}.example.test`,
@@ -382,6 +384,7 @@ function listRow(n: Node) {
     name: n.name,
     serving_status: n.serving_status,
     allow_standalone_sale: n.allow_standalone_sale,
+    relay_only: n.relay_only,
     server_id: n.server_id,
     server_name: srv?.name ?? null,
     pools: own.map((p) => ({ id: p.id, name: p.name, status: p.status })),
@@ -504,7 +507,7 @@ function redact(value: unknown): unknown {
 function adminNode(n: Node, warnings?: string[]) {
   const pick = <K extends keyof Node>(...keys: K[]) => Object.fromEntries(keys.map((k) => [k, n[k]]))
   return {
-    ...pick('allow_standalone_sale', 'id', 'row_version', 'name', 'server_id', 'pool_ids', 'serving_status', 'node_type', 'server_host', 'server_port', 'traffic_rate', 'display_name', 'country_code', 'protocol_schema_version', 'sort_order', 'created_at', 'updated_at'),
+    ...pick('allow_standalone_sale', 'relay_only', 'id', 'row_version', 'name', 'server_id', 'pool_ids', 'serving_status', 'node_type', 'server_host', 'server_port', 'traffic_rate', 'display_name', 'country_code', 'protocol_schema_version', 'sort_order', 'created_at', 'updated_at'),
     protocol_config: redact(n.protocol_config),
     config_validated_at: n.updated_at,
     ...(warnings?.length ? { warnings } : {}),
@@ -746,7 +749,7 @@ export const nodes: MockModule = {
     'PATCH /v1/nodes/:id': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
-      const extra = unknownField(body, ['allow_standalone_sale', 'row_version', 'name', 'pool_ids', 'node_type', 'server_host', 'server_port', 'traffic_rate', 'display_name', 'protocol_config', 'country_code', ...XB_BODY_KEYS])
+      const extra = unknownField(body, ['allow_standalone_sale', 'relay_only', 'row_version', 'name', 'pool_ids', 'node_type', 'server_host', 'server_port', 'traffic_rate', 'display_name', 'protocol_config', 'country_code', ...XB_BODY_KEYS])
       if (extra) return ctx.fail(400, 'bad_request', `请求体包含未知字段 "${extra}"`)
       const n = findNode(ctx.params.id)
       if (!n) return reply(ctx, notFound('节点不存在'))
@@ -764,6 +767,7 @@ export const nodes: MockModule = {
       if (Object.keys(fields).length) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', fields)
       if (body.name !== undefined && store.some((x) => x !== n && x.name === text(body.name).trim())) return ctx.fail(409, 'conflict', '节点名称已存在')
       if (typeof body.allow_standalone_sale === 'boolean') n.allow_standalone_sale = body.allow_standalone_sale
+      if (typeof body.relay_only === 'boolean') n.relay_only = body.relay_only
       if (body.name !== undefined) n.name = text(body.name).trim()
       if (Array.isArray(body.pool_ids)) n.pool_ids = [...new Set(body.pool_ids.map((id) => text(id)))].sort()
       if (body.node_type !== undefined) n.node_type = nodeType

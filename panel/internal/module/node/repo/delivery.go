@@ -44,6 +44,8 @@ type DeliveryNodeRow struct {
 	SelfCertFingerprint string
 	// Relays 是已启用的中转列表
 	Relays []DeliveryRelay
+	// RelayOnly 为真且 Relays 非空时，订阅只出中转线，不出节点自己的线
+	RelayOnly bool
 	// HeartbeatFresh 是服务器心跳不早于 freshSince
 	HeartbeatFresh bool
 	// Degraded 按 NodeDegradedCond
@@ -67,6 +69,7 @@ type deliveryNodeScan struct {
 	ECHConfigList  []byte          `gorm:"column:ech_config_list"`
 	SelfCertFP     string          `gorm:"column:self_cert_fp"`
 	Relays         string          `gorm:"column:relays"`
+	RelayOnly      bool            `gorm:"column:relay_only"`
 	HeartbeatFresh bool            `gorm:"column:heartbeat_fresh"`
 	Degraded       bool            `gorm:"column:degraded"`
 	PoolGroupIDs   string          `gorm:"column:pool_group_ids"`
@@ -115,7 +118,7 @@ func (r *Repo) deliveryNodesWhere(ctx context.Context, cond string, ids, groupPo
 		SELECT n.id,
 		       coalesce(nullif(n.display_name, ''), n.name) AS name,
 		       n.node_type, n.server_host AS host, n.server_port AS port,
-		       n.protocol_config, n.traffic_rate, n.tags::text AS tags,
+		       n.protocol_config, n.traffic_rate, n.relay_only, n.tags::text AS tags,
 		       n.traffic_rate_schedule::text AS rate_schedule,
 		       (SELECT k.config_list FROM node_ech_keys k WHERE k.node_id = n.id AND k.superseded_at IS NULL) AS ech_config_list,
 		       coalesce((SELECT c.fingerprint FROM node_self_certs c WHERE c.node_id = n.id), '') AS self_cert_fp,
@@ -154,7 +157,7 @@ func (r *Repo) deliveryNodesWhere(ctx context.Context, cond string, ids, groupPo
 		out[i] = DeliveryNodeRow{
 			ID: row.ID, Name: row.Name, NodeType: row.NodeType,
 			Host: row.Host, Port: row.Port, ProtocolConfig: row.ProtocolConfig, TrafficRate: row.TrafficRate,
-			RateSchedule: row.RateSchedule, ECHConfigList: row.ECHConfigList, SelfCertFingerprint: row.SelfCertFP, Relays: relays,
+			RateSchedule: row.RateSchedule, ECHConfigList: row.ECHConfigList, SelfCertFingerprint: row.SelfCertFP, Relays: relays, RelayOnly: row.RelayOnly,
 			HeartbeatFresh: row.HeartbeatFresh, Degraded: row.Degraded, PoolGroupIDs: groups, Tags: tags,
 		}
 	}

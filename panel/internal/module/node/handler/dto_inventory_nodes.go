@@ -70,6 +70,7 @@ type nodePatchRequest struct {
 	DisplayName         *string                 `json:"display_name"`
 	CountryCode         nodeOptString           `json:"country_code"`
 	AllowStandaloneSale *bool                   `json:"allow_standalone_sale"`
+	RelayOnly           *bool                   `json:"relay_only"`
 	ProtocolConfig      json.RawMessage         `json:"protocol_config"`
 	Tags                *[]string               `json:"tags"`
 	TrafficLimitBytes   nodeOptInt64            `json:"traffic_limit_bytes"`
@@ -253,6 +254,7 @@ type nodeRowResponse struct {
 	DisplayName         *string                   `json:"display_name"`
 	CountryCode         *string                   `json:"country_code"`
 	AllowStandaloneSale bool                      `json:"allow_standalone_sale"`
+	RelayOnly           bool                      `json:"relay_only"`
 	SortOrder           int                       `json:"sort_order"`
 	OnlineUsers         int                       `json:"online_users"`
 	OnlineIPs           int                       `json:"online_ips"`
@@ -311,6 +313,7 @@ type adminNodeResponse struct {
 	DisplayName           *string                  `json:"display_name"`
 	CountryCode           *string                  `json:"country_code"`
 	AllowStandaloneSale   bool                     `json:"allow_standalone_sale"`
+	RelayOnly             bool                     `json:"relay_only"`
 	ProtocolConfig        json.RawMessage          `json:"protocol_config"`
 	ProtocolSchemaVersion int                      `json:"protocol_schema_version"`
 	ConfigValidatedAt     *time.Time               `json:"config_validated_at"`
@@ -433,6 +436,7 @@ func nodeRowFrom(r service.NodeRow) nodeRowResponse {
 		DisplayName:         r.DisplayName,
 		CountryCode:         r.CountryCode,
 		AllowStandaloneSale: r.AllowStandaloneSale,
+		RelayOnly:           r.RelayOnly,
 		SortOrder:           r.SortOrder,
 		IdentitySerial:      r.IdentitySerial,
 		Movable:             r.Movable,
@@ -507,6 +511,7 @@ func adminNodeFrom(n service.AdminNode) adminNodeResponse {
 		DisplayName:           n.DisplayName,
 		CountryCode:           n.CountryCode,
 		AllowStandaloneSale:   n.AllowStandaloneSale,
+		RelayOnly:             n.RelayOnly,
 		ProtocolConfig:        cfg,
 		ProtocolSchemaVersion: n.ProtocolSchemaVersion,
 		ConfigValidatedAt:     n.ConfigValidatedAt,

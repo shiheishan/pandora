@@ -116,6 +116,7 @@ type AdminNode struct {
 	Name                  string
 	ServerID              *uuid.UUID
 	AllowStandaloneSale   bool
+	RelayOnly             bool
 	PoolIDs               []uuid.UUID
 	ServingStatus         string
 	NodeType              *string
@@ -202,6 +203,7 @@ type NodePatch struct {
 	DisplayName         *string
 	CountryCode         OptionalString
 	AllowStandaloneSale *bool
+	RelayOnly           *bool
 	ProtocolConfig      json.RawMessage
 
 	// Tags 为 nil 不改，给了就整体替换（空切片 = 清空）
@@ -307,6 +309,7 @@ type NodeRow struct {
 	ServingStatus       string
 	ServerID            *uuid.UUID
 	AllowStandaloneSale bool
+	RelayOnly           bool
 	ServerName          *string
 	Pools               []NodePoolRef
 	// 以下取自所在服务器（心跳与主机信息是服务器级的）

@@ -258,6 +258,7 @@ func nodeRowFromList(row repo.NodeListRow, now time.Time, detail bool, x nodeLis
 		ServingStatus:       row.ServingStatus,
 		ServerID:            row.ServerID,
 		AllowStandaloneSale: row.AllowStandaloneSale,
+		RelayOnly:           row.RelayOnly,
 		ServerName:          row.ServerName,
 		Pools:               pools,
 		AgentVersion:        row.AgentVersion,

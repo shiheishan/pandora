@@ -33,6 +33,7 @@ func adminNodeFromModel(n model.Node) AdminNode {
 		Name:                  n.Name,
 		ServerID:              n.ServerID,
 		AllowStandaloneSale:   n.AllowStandaloneSale,
+		RelayOnly:             n.RelayOnly,
 		PoolIDs:               nodePoolIDs(n.PoolIDs),
 		ServingStatus:         n.ServingStatus,
 		NodeType:              n.NodeType,
@@ -316,6 +317,9 @@ func (s *Service) patchNodeTx(ctx context.Context, id uuid.UUID, in NodePatch) (
 	if in.AllowStandaloneSale != nil {
 		next.AllowStandaloneSale = *in.AllowStandaloneSale
 	}
+	if in.RelayOnly != nil {
+		next.RelayOnly = *in.RelayOnly
+	}
 
 	if in.Tags != nil {
 		next.Tags = encodeNodeTags(*in.Tags)
@@ -472,6 +476,7 @@ func (s *Service) patchNodeTx(ctx context.Context, id uuid.UUID, in NodePatch) (
 		"before_row_version": in.RowVersion, "name": next.Name, "pool_ids": poolIDs,
 		"schema_version": next.ProtocolSchemaVersion, "country_code": nodeStr(next.CountryCode),
 		"allow_standalone_sale": next.AllowStandaloneSale,
+		"relay_only":            next.RelayOnly,
 		"protocol_changed":      protocolChanged,
 		"tags":                  decodeNodeTags(next.Tags),
 		"traffic_limit_bytes":   next.TrafficLimitBytes,

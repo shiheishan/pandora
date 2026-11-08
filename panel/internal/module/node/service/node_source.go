@@ -201,11 +201,14 @@ func deliverableFromRows(rows []repo.DeliveryNodeRow, userGroupID *uuid.UUID, no
 			Tags:          row.Tags,
 		}
 
-		cands = append(cands, deliveryCandidate{
-			node:     parentNode,
-			fresh:    row.HeartbeatFresh,
-			degraded: row.Degraded,
-		})
+		// 只出中转线：入口转发在别的面板做，节点自己的线（落地地址）不进订阅；没有启用的中转时照常出，免得节点整条消失
+		if !row.RelayOnly || len(row.Relays) == 0 {
+			cands = append(cands, deliveryCandidate{
+				node:     parentNode,
+				fresh:    row.HeartbeatFresh,
+				degraded: row.Degraded,
+			})
+		}
 
 		for _, rel := range row.Relays {
 			cands = append(cands, deliveryCandidate{

@@ -135,6 +135,7 @@ func (h *Handler) patchNode(c *gin.Context) {
 		DisplayName:         req.DisplayName,
 		CountryCode:         service.OptionalString{Set: req.CountryCode.Set, Value: req.CountryCode.Value},
 		AllowStandaloneSale: req.AllowStandaloneSale,
+		RelayOnly:           req.RelayOnly,
 	}
 	if req.Tags != nil {
 		in.Tags = req.Tags

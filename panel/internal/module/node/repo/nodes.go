@@ -41,7 +41,7 @@ func inventoryErr(err error) error { return inventoryErrs.Map(err) }
 // nodePoolIDsCol 取节点所属权限组的 id 列表（JSON 数组文本，按 id 升序，经 gorm 的 json 序列化读成 []uuid.UUID）。
 const nodePoolIDsCol = `(SELECT coalesce(jsonb_agg(m.pool_id ORDER BY m.pool_id), '[]'::jsonb) FROM node_pool_members m WHERE m.node_id = n.id)::text AS pool_ids`
 
-const nodeColumns = `n.id, n.node_no, n.server_id, n.allow_standalone_sale, ` + nodePoolIDsCol + `, n.name, n.display_name, n.country_code,
+const nodeColumns = `n.id, n.node_no, n.server_id, n.allow_standalone_sale, n.relay_only, ` + nodePoolIDsCol + `, n.name, n.display_name, n.country_code,
  n.serving_status, n.node_type, n.server_host, n.server_port, n.listen_l4,
  n.protocol_config::text AS protocol_config, n.protocol_schema_version, n.config_validated_at,
  n.traffic_rate, n.sort_order, n.row_version,
@@ -124,12 +124,12 @@ func jsonArrayText(s string) string {
 func (r *Repo) InsertNode(ctx context.Context, n *model.Node) error {
 	var got nodeInserted
 	err := r.d.Conn(ctx).Raw(`INSERT INTO nodes
-		(server_id, allow_standalone_sale, name, display_name, country_code, serving_status, node_type, server_host,
+		(server_id, allow_standalone_sale, relay_only, name, display_name, country_code, serving_status, node_type, server_host,
 		 server_port, listen_l4, protocol_config, protocol_schema_version, config_validated_at,
 		 traffic_rate, sort_order, tags, traffic_limit_bytes, traffic_reset_day, traffic_rate_schedule)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?, ?, ?, ?, CAST(? AS jsonb), ?, ?, CAST(? AS jsonb))
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?, ?, ?, ?, CAST(? AS jsonb), ?, ?, CAST(? AS jsonb))
 		RETURNING id, node_no, created_at, updated_at, traffic_reset_at`,
-		n.ServerID, n.AllowStandaloneSale, n.Name, n.DisplayName, n.CountryCode, n.ServingStatus, n.NodeType, n.ServerHost,
+		n.ServerID, n.AllowStandaloneSale, n.RelayOnly, n.Name, n.DisplayName, n.CountryCode, n.ServingStatus, n.NodeType, n.ServerHost,
 		n.ServerPort, n.ListenL4, n.ProtocolConfig, n.ProtocolSchemaVersion, n.ConfigValidatedAt,
 		n.TrafficRate, n.SortOrder, jsonArrayText(n.Tags), n.TrafficLimitBytes, n.TrafficResetDay, jsonArrayText(n.TrafficRateSchedule),
 	).Scan(&got).Error
@@ -148,14 +148,14 @@ func (r *Repo) InsertNode(ctx context.Context, n *model.Node) error {
 // 设或改重置日时调用方传本周期起点，其余情况传读出的原值（或零值），都不会把它往前拨。
 func (r *Repo) UpdateNodeSpec(ctx context.Context, id uuid.UUID, expected int64, n *model.Node) (bool, error) {
 	res := r.d.Conn(ctx).Exec(`UPDATE nodes SET
-		name = ?, display_name = ?, country_code = ?, allow_standalone_sale = ?, node_type = ?, server_host = ?,
+		name = ?, display_name = ?, country_code = ?, allow_standalone_sale = ?, relay_only = ?, node_type = ?, server_host = ?,
 		server_port = ?, listen_l4 = ?, protocol_config = CAST(? AS jsonb),
 		protocol_schema_version = ?, config_validated_at = ?, traffic_rate = ?,
 		tags = CAST(? AS jsonb), traffic_limit_bytes = ?, traffic_reset_day = ?, traffic_exceeded_at = ?,
 		traffic_rate_schedule = CAST(? AS jsonb), traffic_reset_at = GREATEST(traffic_reset_at, ?),
 		row_version = row_version + 1, updated_at = now()
 		WHERE id = ? AND row_version = ? AND deleted_at IS NULL`,
-		n.Name, n.DisplayName, n.CountryCode, n.AllowStandaloneSale, n.NodeType, n.ServerHost,
+		n.Name, n.DisplayName, n.CountryCode, n.AllowStandaloneSale, n.RelayOnly, n.NodeType, n.ServerHost,
 		n.ServerPort, n.ListenL4, n.ProtocolConfig,
 		n.ProtocolSchemaVersion, n.ConfigValidatedAt, n.TrafficRate,
 		jsonArrayText(n.Tags), n.TrafficLimitBytes, n.TrafficResetDay, n.TrafficExceededAt,

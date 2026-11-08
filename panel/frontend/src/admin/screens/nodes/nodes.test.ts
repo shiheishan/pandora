@@ -90,6 +90,7 @@ const row = (over: Partial<Record<string, unknown>> = {}): NodeDetail =>
     node_no: 101,
     row_version: 5,
     allow_standalone_sale: false,
+    relay_only: false,
     name: '香港 01',
     serving_status: 'active',
     server_id: 's1',
