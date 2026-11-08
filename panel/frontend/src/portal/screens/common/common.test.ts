@@ -101,6 +101,16 @@ describe('traffic', () => {
     expect(projectUsage(s, 0, reset, NOW).text).toBe('本期还没有产生用量。')
   })
 
+  it('预测：一次性套餐没有重置日，按到期日算', () => {
+    const s = trafficSummary({ metric: 'traffic.bytes', limit: 5 * GIB, bonus_bytes: 0, consumed: 0, remaining: 5 * GIB })!
+    const expires = '2026-09-27T12:00:00Z' // 3 天后
+    expect(projectUsage(s, 20 * 1024 * 1024, null, NOW, expires)).toEqual({ text: '按目前的速度，到期前预计用到 60.0 MB，够用。', short: false })
+    const tight = trafficSummary({ metric: 'traffic.bytes', limit: 10 * GIB, bonus_bytes: 0, consumed: 4 * GIB, remaining: 6 * GIB })!
+    expect(projectUsage(tight, 3 * GIB, null, NOW, expires)).toEqual({ text: '按目前的速度，约 2 天后用完，比到期早。', short: true })
+    // 永久：没有到期日，仍按剩余量推算
+    expect(projectUsage(tight, 3 * GIB, null, NOW, null).text).toBe('按目前的速度，约 2 天后用完。')
+  })
+
   it('用量柱：今天高亮、周期末前补「未到」、按时区取周期末日期', () => {
     const chart = buildUsageBars({
       timezone: 'Asia/Shanghai',
