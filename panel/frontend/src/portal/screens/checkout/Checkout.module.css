@@ -28,7 +28,7 @@
 
 .h3 {
   margin: 10px 4px -6px;
-  font-size: 16px;
+  font-size: calc(1rem * var(--ts-l, 1));
   font-weight: 600;
 }
 
@@ -53,13 +53,13 @@
 .facts {
   display: block;
   margin-top: 4px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-2);
 }
 
 .pill2 {
   margin-left: auto;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-2);
   white-space: nowrap;
 }
@@ -76,19 +76,19 @@
 }
 
 .swap .k {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--text-3);
 }
 
 .swap b {
   display: block;
   margin: 4px 0 3px;
-  font-size: 18px;
+  font-size: calc(1.125rem * var(--ts-l, 1));
   font-weight: 600;
 }
 
 .swap small {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-2);
 }
 
@@ -132,20 +132,20 @@
 }
 
 .tier b {
-  font-size: 15.5px;
+  font-size: calc(0.96875rem * var(--ts-m, 1));
   font-weight: 600;
 }
 
 .tier small {
   grid-column: 2;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-2);
 }
 
 .tierPrice {
   grid-row: 1 / 3;
   grid-column: 3;
-  font-size: 17px;
+  font-size: calc(1.0625rem * var(--ts-l, 1));
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -161,7 +161,7 @@
 
 .formula {
   margin: -6px 4px 0;
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   color: var(--text-2);
 }
 
@@ -182,7 +182,7 @@
   display: block;
   padding: 0 0 0 16px;
   position: relative;
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   line-height: 1.7;
   color: var(--text-2);
 }
@@ -216,7 +216,7 @@
   border-radius: 14px;
   background: var(--warn-soft);
   color: var(--warn);
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   line-height: 1.65;
 }
 
@@ -254,19 +254,19 @@
   cursor: pointer;
   padding: 7px 12px;
   border-radius: 10px;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--border);
 }
 
 .nameHint {
   margin: 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-3);
 }
 
 .alt {
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   color: var(--text-2);
 }
 
@@ -287,7 +287,7 @@
 
 .billTitle {
   margin: 0 0 6px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   color: var(--text-3);
 }
@@ -297,7 +297,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 0;
-  font-size: 14.5px;
+  font-size: calc(0.90625rem * var(--ts-m, 1));
 }
 
 .bl + .bl,
@@ -325,7 +325,7 @@
   flex-direction: column;
   gap: 0;
   padding: 10px 0;
-  font-size: 14.5px;
+  font-size: calc(0.90625rem * var(--ts-m, 1));
 }
 
 .blRow {
@@ -344,7 +344,7 @@
 
 .blCalc details {
   margin-top: 6px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-2);
 }
 
@@ -372,7 +372,7 @@
 .cpnToggle {
   all: unset;
   cursor: pointer;
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   color: var(--brand);
   font-weight: 600;
 }
@@ -399,14 +399,14 @@
 
 .good {
   margin: 8px 2px 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--ok);
 }
 
 .bad {
   margin: 0;
   color: var(--danger);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .bal {
@@ -419,7 +419,7 @@
   border-radius: 14px;
   background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--border);
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   color: var(--text-2);
 }
 
@@ -430,14 +430,14 @@
 
 .due {
   margin: 16px 2px 0;
-  font-size: 14.5px;
+  font-size: calc(0.90625rem * var(--ts-m, 1));
   color: var(--text-2);
   line-height: 1.6;
 }
 
 .due b {
   display: inline-block;
-  font-size: 26px;
+  font-size: calc(1.625rem * var(--ts-l, 1));
   color: var(--text);
   font-weight: 700;
   vertical-align: -2px;
@@ -449,7 +449,7 @@
 
 .dueN {
   margin: 6px 2px 0;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--text-2);
 }
 
@@ -471,7 +471,7 @@
   border-radius: 14px;
   background: var(--danger-soft);
   color: var(--danger);
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   line-height: 1.6;
 }
 
@@ -489,14 +489,14 @@
   display: block;
   margin-top: 12px;
   text-align: center;
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   font-weight: 600;
   color: var(--brand);
 }
 
 .again {
   margin: 12px 2px 0;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   color: var(--ok);
 }
 
@@ -514,7 +514,7 @@
 
 .landQ {
   margin: 4px 4px 14px;
-  font-size: 18px;
+  font-size: calc(1.125rem * var(--ts-l, 1));
   font-weight: 600;
 }
 

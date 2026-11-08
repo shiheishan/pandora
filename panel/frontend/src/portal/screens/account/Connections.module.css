@@ -26,12 +26,12 @@
 
 .text {
   flex: 1;
-  font-size: 15px;
+  font-size: calc(0.9375rem * var(--ts-m, 1));
 }
 
 .text small {
   display: block;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-2);
   margin-top: 2px;
 }
@@ -45,7 +45,7 @@
   all: unset;
   box-sizing: border-box;
   cursor: pointer;
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   color: var(--text-2);
   padding: 8px 6px;
   transition: color 0.15s;
@@ -68,12 +68,12 @@
   margin-top: 16px;
   padding-top: 14px;
   box-shadow: 0 -1px 0 var(--border);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--text-3);
 }
 
 .group a {
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   color: var(--brand);
   font-weight: 600;
   text-decoration: none;
@@ -106,7 +106,7 @@
   display: flex;
   gap: 10px;
   padding: 0;
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   line-height: 1.55;
   color: var(--text-2);
   counter-increment: tg-how;
@@ -121,7 +121,7 @@
   border-radius: 50%;
   background: var(--brand-soft);
   color: var(--brand-ink);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -191,7 +191,7 @@
   justify-content: center;
   gap: 9px;
   margin-top: 14px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-2);
 }
 
@@ -229,7 +229,7 @@
 
 .manual summary {
   cursor: pointer;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   color: var(--text-2);
   list-style: none;
   text-align: center;
@@ -250,7 +250,7 @@
 
 .manual p {
   margin: 12px 2px 8px;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   color: var(--text-2);
 }
 
@@ -284,7 +284,7 @@
 
 .done > b {
   display: block;
-  font-size: 19px;
+  font-size: calc(1.1875rem * var(--ts-l, 1));
   font-weight: 600;
   color: var(--text);
 }
@@ -292,7 +292,7 @@
 .done p {
   margin: 8px auto 0;
   max-width: 360px;
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   line-height: 1.6;
   color: var(--text-2);
 }
@@ -322,21 +322,21 @@
 
 .pf b {
   display: block;
-  font-size: 15px;
+  font-size: calc(0.9375rem * var(--ts-m, 1));
   font-weight: 500;
   color: var(--text);
 }
 
 .pf small {
   display: block;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--text-2);
   margin-top: 2px;
 }
 
 .hd {
   padding: 12px 20px;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--text-3);
   background: var(--surface-2);
 }
@@ -354,7 +354,7 @@
 
 .note {
   padding: 12px 20px 14px;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--text-2);
   box-shadow: 0 -1px 0 var(--border);
   background: var(--surface-2);

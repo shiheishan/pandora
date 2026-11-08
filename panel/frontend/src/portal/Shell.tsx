@@ -19,6 +19,7 @@ import {
   HOME_PAGE,
   PAGES,
   SIDE_GROUPS,
+  SPLIT_PAGES,
   TAB_PAGES,
   WIDE_PAGES,
   pagePath,
@@ -305,7 +306,7 @@ export function Shell() {
       </aside>
 
       <main className={css.main}>
-        <div key={page} className={cx(css.col, WIDE_PAGES.has(page) && css.wide)}>
+        <div key={page} className={cx(css.col, WIDE_PAGES.has(page) && css.wide, SPLIT_PAGES.has(page) && css.split)}>
           <div className={css.mTop}>
             <a href={href(pagePath(HOME_PAGE))} className={css.mLogo} aria-label="我的套餐">
               <SiteBrand size={22} />

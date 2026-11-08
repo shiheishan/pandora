@@ -7,7 +7,7 @@
 
 .count {
   margin-right: 10px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-3);
 }
 
@@ -16,7 +16,7 @@
   padding: 0;
   border: 0;
   background: none;
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   font-weight: 600;
   color: var(--brand);
   cursor: pointer;
@@ -41,7 +41,7 @@
   min-width: 92px;
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 17px;
+  font-size: calc(1.0625rem * var(--ts-l, 1));
   letter-spacing: 0.04em;
 }
 
@@ -51,13 +51,13 @@
 }
 
 .date {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-3);
 }
 
 .cap {
   margin: 10px 6px 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-3);
 }
 
@@ -69,7 +69,7 @@
 
   .cd {
     min-width: 0;
-    font-size: 15.5px;
+    font-size: calc(0.96875rem * var(--ts-m, 1));
   }
 
   .date {

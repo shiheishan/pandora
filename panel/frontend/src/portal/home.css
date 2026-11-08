@@ -47,7 +47,7 @@ html[data-home='off'] #ph-home {
   color: var(--text);
   text-decoration: none;
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: calc(1.25rem * var(--ts-l, 1));
   font-weight: 700;
 }
 
@@ -72,31 +72,31 @@ html[data-home='off'] #ph-home {
 
 .ph-title {
   font-family: var(--font-display);
-  font-size: 52px;
+  font-size: calc(3.25rem * var(--ts-l, 1));
   line-height: 1.1;
   margin: 0 0 12px;
 }
 
 @media (max-width: 959px) {
   .ph-title {
-    font-size: 36px;
+    font-size: calc(2.25rem * var(--ts-l, 1));
   }
 }
 
 .ph-tagline {
-  font-size: 20px;
+  font-size: calc(1.25rem * var(--ts-l, 1));
   color: var(--text-2);
   margin: 0;
 }
 
 @media (max-width: 959px) {
   .ph-tagline {
-    font-size: 17px;
+    font-size: calc(1.0625rem * var(--ts-l, 1));
   }
 }
 
 .ph-intro {
-  font-size: 16px;
+  font-size: calc(1rem * var(--ts-l, 1));
   line-height: 1.7;
   color: var(--text-2);
   max-width: 640px;
@@ -114,7 +114,7 @@ html[data-home='off'] #ph-home {
 .ph-cta-note {
   margin: 12px 0 0;
   color: var(--text-2);
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
 }
 
 /* 按钮 */
@@ -129,7 +129,7 @@ html[data-home='off'] #ph-home {
   color: var(--on-brand);
   border: 1px solid var(--button-primary-border);
   box-shadow: var(--button-primary-shadow);
-  font-size: 15.5px;
+  font-size: calc(0.96875rem * var(--ts-m, 1));
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
@@ -146,7 +146,7 @@ html[data-home='off'] #ph-home {
 .ph-btn-sm {
   height: 38px;
   padding: 0 16px;
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
 }
 
 .ph-btn-soft {
@@ -169,7 +169,7 @@ html[data-home='off'] #ph-home {
 /* 链接 */
 .ph-link {
   color: var(--text-2);
-  font-size: 14.5px;
+  font-size: calc(0.90625rem * var(--ts-m, 1));
   font-weight: 600;
   text-decoration: none;
 }
@@ -191,14 +191,14 @@ html[data-home='off'] #ph-home {
 
 .ph-h2 {
   font-family: var(--font-serif);
-  font-size: 26px;
+  font-size: calc(1.625rem * var(--ts-l, 1));
   font-weight: 800;
   margin: 0 0 18px;
 }
 
 @media (max-width: 959px) {
   .ph-h2 {
-    font-size: 22px;
+    font-size: calc(1.375rem * var(--ts-l, 1));
   }
 }
 
@@ -244,7 +244,7 @@ html[data-home='off'] #ph-home {
 }
 
 .ph-kind {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--text-3);
   background: var(--surface-2);
   border-radius: 6px;
@@ -252,7 +252,7 @@ html[data-home='off'] #ph-home {
 }
 
 .ph-badge {
-  font-size: 12px;
+  font-size: 0.75rem;
   background: var(--brand-soft);
   color: var(--brand-ink);
   border-radius: 6px;
@@ -261,14 +261,14 @@ html[data-home='off'] #ph-home {
 
 .ph-plan-name {
   font-family: var(--font-serif);
-  font-size: 22px;
+  font-size: calc(1.375rem * var(--ts-l, 1));
   font-weight: 900;
   margin: 4px 0 0;
 }
 
 .ph-desc,
 .ph-usage {
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   color: var(--text-2);
   line-height: 1.6;
   margin: 0;
@@ -276,13 +276,13 @@ html[data-home='off'] #ph-home {
 
 .ph-price {
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: calc(1.625rem * var(--ts-l, 1));
   font-weight: 700;
   margin: 6px 0 0;
 }
 
 .ph-price-note {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-3);
   margin: 0;
 }
@@ -313,7 +313,7 @@ html[data-home='off'] #ph-home {
 .ph-q {
   cursor: pointer;
   padding: 16px 18px;
-  font-size: 15.5px;
+  font-size: calc(0.96875rem * var(--ts-m, 1));
   font-weight: 600;
   list-style: none;
   display: flex;
@@ -337,7 +337,7 @@ html[data-home='off'] #ph-home {
 
 .ph-a {
   padding: 0 18px 16px;
-  font-size: 14.5px;
+  font-size: calc(0.90625rem * var(--ts-m, 1));
   line-height: 1.7;
   color: var(--text-2);
 }
@@ -360,7 +360,7 @@ html[data-home='off'] #ph-home {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-3);
 }
 

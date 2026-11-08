@@ -42,5 +42,6 @@ paths:
   - Geist（`fonts.css`，两个入口）：后台正文与等宽
   - 门户展示字体（`display-fonts.css`，只由 `portal/main.tsx` 引入）：Courier Prime 400/700（`--font-display`：大号数字、金额、Logo）与 Noto Serif SC 900（`--font-serif`：档位名）。档位名是任意中文，Noto Serif SC 照 fontsource 分成 101 片 unicode-range，浏览器只下载用到的片；都是 OFL，许可证随文件放
   - 正文字体走角色令牌 `--font-ui`：门户是系统字体栈 `--font-system`（样稿 v5），后台是 Geist `--font-sans`
-- 外框与组件只用 960 与 640 两个断点，写作 `max-width: 959px` / `639px`。用户端窄屏的小按钮与分段选项由 `roles.css` 的媒体规则提高到 44px，七七云 `skin.css` 对小按钮与弹窗动作同样兜底；默认桌面角色值不变。
+- 外框与组件的窄屏断点只用 960 与 640 两个，写作 `max-width: 959px` / `639px`；用户端另有两个大屏断点 `min-width: 1800px`（1K 100%、2K 125%）与 `2300px`（4K 150%），只用于加宽内容列与根字号（`portal/scale.css`、`portal/Shell.module.css`）。用户端窄屏的小按钮与分段选项由 `roles.css` 的媒体规则提高到 44px，七七云 `skin.css` 对小按钮与弹窗动作同样兜底；默认桌面角色值不变。
+- 用户端字号（2026-11-08，用户「1K/2K/4K 不适配、手机字体过大」）：门户样式一律写 rem（跟随根字号与浏览器字号设置），14–15.5px 的再乘 `--ts-m`、≥16px 的再乘 `--ts-l`，≤13.5px 的小字只乘根字号（中文最小 12px）。档位只在 `portal/scale.css`：根字号 ≥1800 为 103.125%、≥2300 为 106.25%；`--ts-l` 平板 0.93、手机 0.86，`--ts-m` 手机 0.95。共用 `--fs-*` 与门户角色令牌里的字号在那里换成 rem（`roles.css` 与 `ROLE_TOKENS` 的原值不动）。新写门户字号照这个写，不写 px。后台不受影响。
 - 令牌与组件的验收在 showcase 里做（`npm run dev:showcase`，只存在于 dev）

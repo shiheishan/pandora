@@ -32,6 +32,8 @@ export const tabLabel = (page: PageKey) => TAB_LABELS[page] ?? PAGES[page]
 
 /** 内容列 1040 宽的页面（样稿 .col.wide）；其余 720 */
 export const WIDE_PAGES: ReadonlySet<PageKey> = new Set<PageKey>(['plans', 'checkout', 'tickets', 'help'])
+/** 大屏（≥ 1800 CSS 像素）才变宽的页面：我的套餐在那里主卡与「这一份」并成两栏（subs/Copy.module.css） */
+export const SPLIT_PAGES: ReadonlySet<PageKey> = new Set<PageKey>(['subs'])
 /** 页标题只给读屏、不显示的页面：手机「我的」页顶上直接是资料卡 */
 export const HIDDEN_TITLE_PAGES: ReadonlySet<PageKey> = new Set<PageKey>(['me'])
 
