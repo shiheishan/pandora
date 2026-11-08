@@ -4,7 +4,7 @@ import { formatMoney } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
 import { Button, Input, Modal, Segmented, Select, TextArea, useToast } from '../../../ui'
 import { endsIntent, useFailure, useIntentKey } from '../../actions'
-import { balanceSchema, passwordResetSchema, revealedSchema, rotatedSchema, statusSetSchema, type UserDetail } from './api'
+import { balanceSchema, passwordResetSchema, revealedSchema, rotatedSchema, statusSetSchema, terminatedSchema, type UserDetail } from './api'
 import { balanceCents, passwordProblem, REASON_MIN, rotatableSubscriptions, subLabel, type BalanceDirection } from './model'
 import subsCss from './Subs.module.css'
 import css from './Users.module.css'
@@ -256,6 +256,71 @@ export function RotateDialog({
         <Select label="订阅" options={choices.map((s) => ({ value: s.id, label: subLabel(s) }))} value={subId} onChange={(e) => setPicked(e.target.value)} />
       )}
       {choices.length === 1 && <p className={css.dialogText}>订阅：{subLabel(choices[0]!)}</p>}
+      <TextArea
+        label="原因"
+        rows={2}
+        value={reason}
+        onChange={(e) => {
+          setReason(e.target.value)
+          setErrors({})
+        }}
+        error={errors.reason}
+        hint="写进审计日志，至少 5 个字"
+      />
+    </ActionModal>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// 终止订阅：POST v1/subscriptions/{id}/terminate（reauth，原因必填，无幂等）
+// 立即到期、关闭续费窗口、吊销全部订阅链接并移出节点名单；用户账号、订单与账本都保留，不退款
+// ---------------------------------------------------------------------------
+export function TerminateDialog({
+  user,
+  subscriptionId,
+  open,
+  onClose,
+  onDone,
+}: {
+  user: UserDetail
+  subscriptionId: string | null
+  open: boolean
+  onClose: () => void
+  onDone: () => void
+}) {
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const sub = subscriptionId ? user.subscriptions.find((s) => s.id === subscriptionId) ?? null : null
+  const [reason, setReason] = useState('')
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+
+  const close = () => {
+    setReason('')
+    setErrors({})
+    onClose()
+  }
+  const submit = async () => {
+    if (!subscriptionId) return
+    if (reasonShort(reason)) return setErrors({ reason: `请写清原因，至少 ${REASON_MIN} 个字` })
+    setBusy(true)
+    try {
+      await api.post(`v1/subscriptions/${encodeURIComponent(subscriptionId)}/terminate`, terminatedSchema, { body: { reason: reason.trim() } })
+      toast('订阅已终止')
+      close()
+      onDone()
+    } catch (e) {
+      fail(e, setErrors)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <ActionModal open={open} title="终止这份订阅？" busy={busy} confirm="终止" tone="danger" disabled={!sub} onCancel={close} onConfirm={() => void submit()}>
+      <p className={css.dialogText}>终止后这份订阅立即到期，续费窗口关闭（之后只能重新购买），订阅链接全部失效，节点连接随之断开。用户账号、订单和账本记录都保留，不会退款。</p>
+      {sub && <p className={css.dialogText}>订阅：{subLabel(sub)}</p>}
       <TextArea
         label="原因"
         rows={2}

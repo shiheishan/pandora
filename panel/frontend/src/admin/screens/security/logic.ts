@@ -240,6 +240,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['subscription.renewal_created', '续费下单'],
   ['subscription.settings_changed', '改订阅附加设置'],
   ['subscription.stack_created', '叠加下单'],
+  ['subscription.terminated_by_admin', '后台终止订阅'],
   ['subscription.traffic_granted', '订阅加流量'],
   ['subscription.trial_granted', '开通注册试用'],
   ['telegram.bound', '绑定 Telegram'],

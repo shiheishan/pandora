@@ -51,9 +51,9 @@ describe('页头「续费这一份 / 加流量」的目标', () => {
 })
 
 describe('订阅行的操作菜单', () => {
-  it('九项一个不少，顺序固定；复制订阅地址在换发订阅链接之前', () => {
+  it('十项一个不少，顺序固定；复制订阅地址在换发订阅链接之前，终止订阅在最后', () => {
     const s = sub('a', 'active', days(10))
-    expect(subActions(s, [s], NOW).map((a) => a.key)).toEqual(['extend', 'period', 'traffic', 'reset', 'quota', 'devices', 'order', 'reveal', 'rotate'])
+    expect(subActions(s, [s], NOW).map((a) => a.key)).toEqual(['extend', 'period', 'traffic', 'reset', 'quota', 'devices', 'order', 'reveal', 'rotate', 'terminate'])
   })
 
   it('复制订阅地址：任何状态的订阅都能点（吊销了的由后端回 404）', () => {
@@ -120,5 +120,18 @@ describe('当前套餐副行与最近登录 IP', () => {
     ]
     expect(recentIps(ips).map((r) => r.ip)).toEqual(['198.51.100.2', '198.51.100.1'])
     expect(ips[0]!.ip).toBe('198.51.100.1')
+  })
+})
+
+describe('终止订阅的菜单项', () => {
+  it('生效中与过期未满 30 天的能点；过期满 30 天灰着并写明原因', () => {
+    const live = sub('l', 'active', days(10))
+    const recent = sub('r', 'expired', days(-3))
+    const old = sub('o', 'expired', days(-40))
+    const find = (s: ReturnType<typeof sub>) => subActions(s, [s], NOW).find((a) => a.key === 'terminate')
+    expect(find(live)?.label).toBe('终止订阅')
+    expect(find(live)?.reason).toBeNull()
+    expect(find(recent)?.reason).toBeNull()
+    expect(find(old)?.reason).toBe('已终止或已过期满 30 天')
   })
 })

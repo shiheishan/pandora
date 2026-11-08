@@ -61,7 +61,7 @@ export function headerTarget<T extends SubPick & Pick<SubscriptionRow, 'quotas'>
 // ===========================================================================
 // 订阅表每行的「操作」菜单：哪些能点、不能点的原因（与原订阅卡同口径）
 // ===========================================================================
-export type SubActionKey = 'extend' | 'period' | 'traffic' | 'reset' | 'quota' | 'devices' | 'order' | 'reveal' | 'rotate'
+export type SubActionKey = 'extend' | 'period' | 'traffic' | 'reset' | 'quota' | 'devices' | 'order' | 'reveal' | 'rotate' | 'terminate'
 
 export interface SubAction {
   key: SubActionKey
@@ -99,6 +99,8 @@ export function subActions(s: SubFull, all: readonly SubFull[], now: Date): SubA
     // 复制订阅地址：行上没有凭据状态，吊销了的由后端回 404，对话框里提示先换发
     { key: 'reveal', label: '复制订阅地址', reason: null },
     { key: 'rotate', label: '换发订阅链接', reason: rotatable ? null : '先换发生效中的那份' },
+    // 终止：立即到期、关续费、吊销链接；已终止（窗口已关）的由后端回 409
+    { key: 'terminate', label: '终止订阅', reason: isOrderTarget(s, now) ? null : '已终止或已过期满 30 天' },
   ]
 }
 
