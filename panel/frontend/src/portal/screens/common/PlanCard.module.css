@@ -30,7 +30,7 @@
 
 .badge {
   flex: none;
-  font-size: 13px;
+  font-size: 0.8125rem;
   padding: 5px 12px;
   border-radius: 99px;
   background: var(--surface);
@@ -46,7 +46,7 @@
 
 .desc {
   color: var(--text-2);
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   margin: 12px 0 22px;
 }
 
@@ -59,21 +59,21 @@
 .cur {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 26px;
+  font-size: calc(1.625rem * var(--ts-l, 1));
 }
 
 .priceNum {
-  font-size: 46px;
+  font-size: calc(2.875rem * var(--ts-l, 1));
   line-height: 1;
 }
 
 .price small {
-  font-size: 14.5px;
+  font-size: calc(0.90625rem * var(--ts-m, 1));
   color: var(--text-2);
 }
 
 .alt {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-3);
   margin-top: 10px;
 }
@@ -106,7 +106,7 @@
 .factItem {
   display: flex;
   gap: 12px;
-  font-size: 15px;
+  font-size: calc(0.9375rem * var(--ts-m, 1));
   color: var(--text-2);
   line-height: 1.5;
   padding: 10px 0;
@@ -125,7 +125,7 @@
 
 .factsNote {
   margin: -18px 0 20px;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--text-3);
 }
 
@@ -135,7 +135,7 @@
 
 .next {
   margin: 10px 0 0;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--text-3);
   text-align: center;
 }
@@ -164,11 +164,11 @@
 }
 
 :global(:root[data-skin='qiqiyun']) .priceNum {
-  font-size: 34px;
+  font-size: calc(2.125rem * var(--ts-l, 1));
 }
 
 :global(:root[data-skin='qiqiyun']) .cur {
-  font-size: 20px;
+  font-size: calc(1.25rem * var(--ts-l, 1));
 }
 
 :global(:root[data-skin='qiqiyun']) .badgeSolid {

@@ -78,7 +78,7 @@ key Key01 · desk Computer · phone SmartPhone01 · send Telegram · mail Mail01
 | `body` 点阵底纹 | 角色令牌 `--page-bg`（外框 `.app` 已用） |
 
 - 不写死色值：样稿里写死的 `#fff` 一律 `--surface`，深色模式才成立。语义绿 `#e4f1e8 / #23603c`（已支付、成功）用 `--ok-soft / --ok`。
-- 断点只有 `max-width: 959px`（手机细节都写在这里）与 `639px`。959 以下小按钮、分段选项与文字操作的点击区至少 44×44；桌面继续使用原有紧凑尺寸。七七云按钮装饰用 `:where` 限制皮肤选择器优先级，不覆盖 disabled / busy 状态。
+- 窄屏断点只有 `max-width: 959px`（手机细节都写在这里）与 `639px`；大屏 `min-width: 1800px` / `2300px` 只给外框加宽与根字号用。字号写 rem 加档位变量，见 `frontend-ui-styles.md`「用户端字号」。959 以下小按钮、分段选项与文字操作的点击区至少 44×44；桌面继续使用原有紧凑尺寸。七七云按钮装饰用 `:where` 限制皮肤选择器优先级，不覆盖 disabled / busy 状态。
 - 动效（rise 进场、进度条）都要在 `prefers-reduced-motion: reduce` 下关掉。
 
 ## 角色令牌（ui/ 组件在门户里的样子）

@@ -10,7 +10,7 @@
   --h-control-sm: 34px;
   --h-dialog-action: 40px;
   --control-bg: var(--surface);
-  --button-font-size: 14.5px;
+  --button-font-size: calc(0.90625rem * var(--ts-m, 1));
   --button-primary-bg: var(--brand);
   --button-primary-hover-bg: var(--brand-hover);
   --button-primary-border: transparent;

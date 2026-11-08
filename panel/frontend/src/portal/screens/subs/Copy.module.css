@@ -8,6 +8,25 @@
   display: none;
 }
 
+.side {
+  min-width: 0;
+}
+
+/* 大屏（≥ 1800 CSS 像素：1K 100%、2K 125%、4K 150%）：外框给我的套餐更宽的列（Shell 的 .split），
+ * 主卡在左、「这一份」操作行在右，不再一列拉长。不用容器查询：它会让卡片成为 fixed 元素的包含块 */
+@media (min-width: 1800px) {
+  .copy:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    column-gap: 28px;
+    align-items: start;
+  }
+
+  .side .titleGap {
+    margin-top: 4px;
+  }
+}
+
 .titleRow {
   display: flex;
   align-items: center;
@@ -37,7 +56,7 @@
 
 .note {
   margin: 14px 0 0;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   color: var(--text-2);
   line-height: 1.5;
 }
@@ -56,12 +75,12 @@
 .tipText {
   flex: 1;
   min-width: 0;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
 }
 
 .tipText b {
   display: block;
-  font-size: 14.5px;
+  font-size: calc(0.90625rem * var(--ts-m, 1));
   color: var(--text);
   margin-bottom: 1px;
 }
@@ -69,7 +88,7 @@
 .tipGo {
   color: var(--warn);
   font-weight: 600;
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   white-space: nowrap;
   text-decoration: none;
 }
@@ -87,7 +106,7 @@
   border-radius: 14px;
   background: var(--danger-soft);
   color: var(--danger);
-  font-size: 13.5px;
+  font-size: 0.84375rem;
 }
 
 .leak span {
@@ -104,7 +123,7 @@
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--border);
   color: var(--text-2);
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
 }
 
 .nudge span {
@@ -115,7 +134,7 @@
 .copyBig {
   margin-top: 12px;
   min-height: 58px;
-  font-size: 17px;
+  font-size: calc(1.0625rem * var(--ts-l, 1));
   gap: 10px;
   border-color: var(--brand-line);
   color: var(--brand-ink);
@@ -128,7 +147,7 @@
   border-radius: 8px;
   background: var(--surface-3);
   font-family: var(--font-display);
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   font-weight: 600;
   color: var(--text-2);
 }
@@ -150,7 +169,7 @@
 }
 
 .twoLine small {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 400;
   color: var(--text-2);
 }
@@ -160,19 +179,19 @@
   cursor: pointer;
   color: var(--brand);
   font-weight: 600;
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   white-space: nowrap;
 }
 
 .gone {
   margin-top: 30px;
-  font-size: 30px;
+  font-size: calc(1.875rem * var(--ts-l, 1));
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 
 .aside {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-2);
   margin: 12px 6px 0;
 }
@@ -200,6 +219,6 @@
   }
 
   .gone {
-    font-size: 26px;
+    font-size: calc(1.625rem * var(--ts-l, 1));
   }
 }
