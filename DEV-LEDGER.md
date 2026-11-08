@@ -371,7 +371,8 @@
   两个面板同时 HTTP-01（80 端口，进程内串行）或 DNS-01（`dnsEnvMu` 串行）时的排队时延；对接真面板（而不是模拟面板）时一个面板 Tombstone、另一个面板版本不一致的真实行为；主面板在线升级重启时其他面板的短暂断线（单测证明流量靠 inflight + ack 不丢，真机没测）；
   `ScopedCore` 只在控制面被调（装卸入站、上报节拍取流量），数据面不经过它，所以理论上数据面性能不变，但 A/B 闸门**没跑**。
 
-- **V-12 安装器补网络质量参数（2026-10-30，本地实现，未部署）**。位置：`panel/internal/module/node/service/pdnd_install.sh.tmpl` 的 `pandora_tune_network`（接在 `pandora_tune_sysctl` 里）。事实（用户 10-30 定：**只做一次**，没有 bbr 才补，有了就不动）：第一次装时拥塞控制还是 cubic / reno 才补一整段——换 bbr（先 `modprobe tcp_bbr`，内核没有就不写）、
+- **V-12 安装器补网络质量参数（2026-10-30，本地实现；线上面板二进制已含此函数，2026-11-07 核对）**。位置：`panel/internal/module/node/service/pdnd_install.sh.tmpl` 的 `pandora_tune_network`（接在 `pandora_tune_sysctl` 里）。事实（用户 10-30 定：**只做一次**，没有 bbr 才补，有了就不动）：第一次装时拥塞控制还是 cubic / reno 才补一整段——换 bbr（先 `modprobe tcp_bbr`，内核没有就不写）、
+  - 线上现状核对（2026-11-07，只读，经 Komari 读 42 台在线服务器中的 38 台）：拥塞控制 38 台全是 bbr，队列 36 台 fq、2 台 fq_pie；安装器标记 skipped 30 台（装前已有 bbr）、applied 4 台、无标记 1 台（更早装的）。参差项（安装器按设计只在装前是 cubic/reno 时补，所以不会改这些机器）：`tcp_slow_start_after_idle` 仍为 1 的 10 台、`tcp_mtu_probing` 为 0 的 8 台、发送缓冲上限只有 4 MB 的 2 台（66-韩国原生、韩国家宽vv）。没读到的 4 台（aws-sg-01、台湾家宽1-bage、香港hkt1-vv、香港hkt2-vv）Komari 里对不上唯一一台机器，无结论。临时试验：只在「美国测试机」（Komari 名美国VmRack2，面板名下 0 个节点）上运行时把 `slow_start_after_idle` 1→0 约 45 秒后改回 1，带 10 分钟自动改回保险，未写任何文件；该机流量近乎零（45 秒发 6 / 14 个段，重传 81512 不变），看不出效果，不作为收益证据；它的 `/etc/sysctl.conf` 与 `99-sysctl.conf` 明确写着 `slow_start_after_idle = 1`，排在安装器 drop-in 之后，持久化会被盖回去，所以没做持久化。未验证：有真实节点流量的机器上改前改后的首字节与吞吐；这些参差项是否值得统一调整（用户已定此后线上改动统一交主会话）。
   默认队列 pfifo_fast / pfifo / bfifo / fq_codel 时换 fq，`tcp_slow_start_after_idle=0`，`tcp_mtu_probing` 至少 1（已更大的保持），`tcp_rmem` / `tcp_wmem` 上限抬到 16MB（已更大的保持）；
   已经是 bbr（含别人配好的）、bbr2 等别的、或读不到（容器）整段不动。drop-in 里留 `# pandora-network-quality: applied|skipped` 标记，重装原样保留、不再判断，之后被别人覆盖我们不争。
   `TestInstallScriptSysctlNetworkQuality` 七个场景、`TestInstallScriptNetworkQualityOnlyOnce` 两个场景通过，去掉原样保留逻辑的变异验证会让后者失败。
