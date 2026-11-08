@@ -1623,3 +1623,5 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - 覆盖：旧站生效中 858 人，850 人旧链接可用；5 人在 Pandora 里换过链接（旧凭据已吊销，预期 404）；3 人令牌对不上（旧站用户 id 3、877、1879，在 Pandora 有订阅但令牌不同，旧链接 404，1879 当天仍在请求）。
 - 用户定（11-08）：旧入口域名 A、B（现场值见资产库 `servers/`，不入库） 暂时保留，观察一个月（到 2026-12-08 复查）。这两个域名仍指向旧 Xboard（容器 `qiqiyun-xboard` 在跑），返回的是冻结的旧节点数据，不是 Pandora 内容；网关日志看不到它们的流量，是否还有人用未知。复查时先查这两个域名的访问量，再决定转到 Pandora 兼容路径还是下线。
 - 未决：3 个令牌对不上的人是否补（要写生产库，且每份订阅同一时刻只许一条有效凭据）；兼容路径的撤销时间。
+
+- **流量加油包两批上线（2026-11-09，用户「确认发布」）**：线上 `d253da6e`（上一版 `950ee87b`），库迁移到 119（00119 plan_boosts），二进制 sha256 6e29d813…（WSL Go 1.26.10；干净工作区 rel-boost 构建，前端 Windows node 构建后嵌入）。待发的真增量只有加油包两批（acbb3727、fc9542d4）；158eb5f3、c04f5de1 线上早已有。发布前：前端 typecheck 过、vitest 2234/2234，Go 改动包 vet 与真库测试全过（SKIP=0，含迁移往返）。备份 `/var/backups/pandora/pandora-postgres-20261108T172626Z.dump.age`（已校验），预备份目录 `/root/pandora-predeploy-20261109-boost-d253da6e`（旧二进制 pandora.prev）。上线后：serve/worker active，healthz 200，3 分钟内无 warning 以上日志，plan_boosts 表在且 pandora_app 有权限；档位 0 条（尚未配置）。回滚：Down 在已有加油包订单时拒绝；无订单时先 `migrate down` 一步再换回 pandora.prev。**未验证**：用户端入口与后台档位、一次真实下单（交功能优化会话做）；未推送 GitHub。
