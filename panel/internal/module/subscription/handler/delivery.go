@@ -19,6 +19,9 @@ import (
 // minRotateReason 是后台换链接原因的最少字数。
 const minRotateReason = 5
 
+// maxRevealReason 是后台复制订阅链接时选填原因的最多字数（与审计原因同上限）。
+const maxRevealReason = 200
+
 // mySubscriptionLinks 是门户订阅链接列表。
 func (h *Handler) mySubscriptionLinks(c *gin.Context) {
 	links, err := h.svc.MyLinks(c.Request.Context())
@@ -106,7 +109,7 @@ func (h *Handler) adminRotateLink(c *gin.Context) {
 	httpx.OK(c, adminRotateResponse{OldRevoked: true, UserEmail: res.UserEmail})
 }
 
-// adminRevealLink 是后台查看用户订阅地址（二次开发）：要写原因（进审计）、近期重认证（路由层挂）、响应禁缓存。
+// adminRevealLink 是后台查看用户订阅地址（二次开发）：原因可不填（2026-11-08 用户定，不再要原因与重认证；审计照写，没填记缺省说明）、响应禁缓存。
 func (h *Handler) adminRevealLink(c *gin.Context) {
 	id, ok := subID(c)
 	if !ok {
@@ -118,8 +121,8 @@ func (h *Handler) adminRevealLink(c *gin.Context) {
 		return
 	}
 	reason := strings.TrimSpace(req.Reason)
-	if utf8.RuneCountInString(reason) < minRotateReason {
-		httpx.Fail(c, errs.Invalid(map[string]string{"reason": "请写清为什么要查看这条订阅链接，至少 5 个字。这条会进审计"}))
+	if utf8.RuneCountInString(reason) > maxRevealReason {
+		httpx.Fail(c, errs.Invalid(map[string]string{"reason": "原因最多 200 个字"}))
 		return
 	}
 	res, err := h.svc.AdminReveal(c.Request.Context(), id, reason)

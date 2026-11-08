@@ -54,11 +54,7 @@ func TestAdminRevealValidation(t *testing.T) {
 	de, ctx, user, sub := rotateSetup(t)
 	admin := newUser(t, de.env, ctx)
 	var e *errs.Error
-	_, err := de.svc.AdminReveal(adminCtx(ctx, admin), sub.ID, "太短")
-	if !errors.As(err, &e) || e.Code != errs.ValidationFailed {
-		t.Fatalf("原因太短: %v", err)
-	}
-	_, err = de.svc.AdminReveal(adminCtx(ctx, admin), sub.ID, strings.Repeat("长", 201))
+	_, err := de.svc.AdminReveal(adminCtx(ctx, admin), sub.ID, strings.Repeat("长", 201))
 	if !errors.As(err, &e) || e.Code != errs.ValidationFailed {
 		t.Fatalf("原因超过 200 字: %v", err)
 	}
@@ -71,6 +67,19 @@ func TestAdminRevealValidation(t *testing.T) {
 	}
 	if n := countRows(t, de.env, ctx, `SELECT count(*) FROM audit_events WHERE action = ?`, ActionLinkRevealedByAdmin); n != 0 {
 		t.Fatalf("被拒的请求不该写审计，有 %d 条", n)
+	}
+}
+
+// 原因可不填：照样写审计，原因记缺省说明。
+func TestAdminRevealWithoutReason(t *testing.T) {
+	de, ctx, _, sub := rotateSetup(t)
+	admin := newUser(t, de.env, ctx)
+	if _, err := de.svc.AdminReveal(adminCtx(ctx, admin), sub.ID, "  "); err != nil {
+		t.Fatalf("不填原因: %v", err)
+	}
+	if n := countRows(t, de.env, ctx, `SELECT count(*) FROM audit_events WHERE action = ? AND resource_id = ? AND data->>'reason' = ?`,
+		ActionLinkRevealedByAdmin, sub.ID, "后台复制订阅链接"); n != 1 {
+		t.Fatalf("审计 %d 条", n)
 	}
 }
 

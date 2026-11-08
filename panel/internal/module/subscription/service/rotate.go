@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -122,14 +123,19 @@ func (s *Service) AdminRotate(ctx context.Context, subID uuid.UUID, reason strin
 }
 
 // AdminReveal 是后台查看某份订阅当前有效的完整链接（二次开发加的受控例外）：
-// 只读不改凭据；原因 5–200 字并写审计（链接本身不进审计）；没有有效凭据（已吊销）回 ErrNotFound。
+// 只读不改凭据；原因选填（最多 200 字，没填记「后台复制订阅链接」），一律写审计（链接本身不进审计）；没有有效凭据（已吊销）回 ErrNotFound。
 func (s *Service) AdminReveal(ctx context.Context, subID uuid.UUID, reason string) (AdminRevealResult, error) {
 	if _, err := adminPrincipal(ctx); err != nil {
 		return AdminRevealResult{}, err
 	}
-	reason, err := cleanText(reason, 5, 200, "reason", "请写清为什么要查看这条订阅链接，5–200 个字")
-	if err != nil {
-		return AdminRevealResult{}, err
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		reason = "后台复制订阅链接"
+	} else {
+		var err error
+		if reason, err = cleanText(reason, 1, 200, "reason", "原因最多 200 个字"); err != nil {
+			return AdminRevealResult{}, err
+		}
 	}
 	d, err := s.needDelivery()
 	if err != nil {

@@ -601,12 +601,13 @@ const users_: MockModule = {
       ctx.send(200, { user_email: owner.email, old_revoked: true })
     },
 
-    // 复制订阅地址：path 是订阅 id；reauth + 原因（会进审计）；回属主邮箱与地址，是唯一回令牌的接口（真后端另带 Cache-Control: no-store）
+    // 复制订阅地址：path 是订阅 id；不要 reauth、原因选填（≤200 字，没填记缺省说明进审计）；回属主邮箱与地址，是唯一回令牌的接口（真后端另带 Cache-Control: no-store）
     'POST /v1/subscriptions/:id/reveal': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
-      if (!reasonOk(body.reason)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { reason: '请写清为什么要查看这条订阅链接，至少 5 个字。这条会进审计' })
+      if (body.reason !== undefined && (typeof body.reason !== 'string' || [...body.reason.trim()].length > 200)) {
+        return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { reason: '原因最多 200 个字' })
+      }
       const owner = users.find((u) => u.subs.some((s) => s.id === ctx.params.id))
       const sub = owner?.subs.find((s) => s.id === ctx.params.id)
       if (!owner || !sub) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
