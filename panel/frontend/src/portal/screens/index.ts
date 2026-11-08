@@ -36,12 +36,12 @@ export const SCREENS = Object.fromEntries(KEYS.map((key) => [key, ENTRIES[key].C
 >
 
 /**
- * 按地址预取当前页的分包（落点同 pages.ts 的 resolvePage：未知地址、桌面上的 #/me 都按我的套餐；这里不引 pages.ts，它带全部页面标题，登录前的主包不要它）。
+ * 按地址预取当前页的分包（未知地址按我的套餐；桌面上的 #/me 外框会落回我的套餐，这里照样取 me 的分包，只是多下一个包）。
+ * 不引 pages.ts（它带全部页面标题）：登录前的主包已贴着首屏预算（panel/web 的 TestEmbeddedEntryFirstScreenBudget）。
  * 不预取的话，页面分包要等恢复登录回来、外框渲染到页面时才开始下，多走一轮网络；
  * 外框此时也被 Suspense 一起挂起，外框自己的查询跟着晚发。失败不管（真渲染时由页面边界处理）。
  */
 export function preloadScreen(hash: string): void {
   const [, head = ''] = hash.replace(/^#/, '').split('?')[0]!.split('/')
-  const known = Object.hasOwn(LOADERS, head) && !(head === 'me' && window.matchMedia('(min-width: 960px)').matches)
-  ENTRIES[known ? (head as PageKey) : 'subs'].preload().catch(() => undefined)
+  ENTRIES[Object.hasOwn(LOADERS, head) ? (head as PageKey) : 'subs'].preload().catch(() => undefined)
 }
