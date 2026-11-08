@@ -245,6 +245,7 @@ func topupReply(t service.TopupCreated) (idemsvc.Response, error) {
 type quoteRequest struct {
 	Action         string `json:"action"`
 	NodeProductID  string `json:"node_product_id"`
+	BoostBytes     *int64 `json:"boost_bytes"`
 	SubscriptionID string `json:"subscription_id"`
 	PlanID         string `json:"plan_id"`
 	CouponCode     string `json:"coupon_code"`
@@ -283,6 +284,7 @@ type quoteRowResponse struct {
 	PlanID         *string               `json:"plan_id"`
 	NodeProductID  *string               `json:"node_product_id"`
 	PriceID        *string               `json:"price_id"`
+	BoostBytes     *int64                `json:"boost_bytes"`
 	Interval       string                `json:"interval"`
 	IntervalCount  int                   `json:"interval_count"`
 	ValidityDays   *int                  `json:"validity_days"`
@@ -335,6 +337,7 @@ func quoteFrom(q service.QuoteResult) (quoteResponse, error) {
 			PlanID:         idStr(r.PlanID),
 			NodeProductID:  idStr(r.NodeProductID),
 			PriceID:        idStr(r.PriceID),
+			BoostBytes:     r.BoostBytes,
 			Interval:       r.Interval,
 			IntervalCount:  r.IntervalCount,
 			ValidityDays:   r.ValidityDays,

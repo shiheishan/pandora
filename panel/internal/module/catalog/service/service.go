@@ -73,6 +73,7 @@ const (
 	ActionPlanUpdate     = "plan.update"
 	ActionPlanSales      = "plan.sales_update"
 	ActionPlanReset      = "plan.reset_update"
+	ActionPlanBoosts     = "plan.boosts_update"
 	ActionPlanPrices     = "plan.prices_update"
 	ActionPlanPools      = "plan.pools_update"
 	ActionPlanUsage      = "plan.usage_update"

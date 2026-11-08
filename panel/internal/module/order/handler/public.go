@@ -250,6 +250,7 @@ func (h *Handler) quote(c *gin.Context) {
 		Action:     strings.TrimSpace(req.Action),
 		CouponCode: req.CouponCode,
 		NewCopy:    req.NewCopy,
+		BoostBytes: req.BoostBytes,
 	}
 	var err error
 	if in.SubscriptionID, err = optID("subscription_id", req.SubscriptionID); err != nil {

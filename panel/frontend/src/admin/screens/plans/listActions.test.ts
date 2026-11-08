@@ -37,6 +37,7 @@ const row = (over: Partial<PlanRow> = {}): PlanRow => ({
   draft_version_id: null,
   pool_ids: ['a', 'b', 'c'],
   reset: { price: 1000, limit: 2 },
+  boosts: [],
   active_subscriptions: 13,
   node_count: 4,
   ...over,

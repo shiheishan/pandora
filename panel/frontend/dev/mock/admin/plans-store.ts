@@ -73,6 +73,7 @@ export interface Plan {
   recommended: boolean
   reset_price: number | null
   reset_limit: number | null
+  boosts: Array<{ traffic_bytes: number; price: number }>
   current_version_id: string | null
   pool_ids: string[]
   versions: Version[] // version 降序
@@ -129,6 +130,10 @@ export const plans: Plan[] = [
     recommended: true,
     reset_price: 1000,
     reset_limit: 2,
+    boosts: [
+      { traffic_bytes: 10 * 1024 ** 3, price: 800 },
+      { traffic_bytes: 50 * 1024 ** 3, price: 3000 },
+    ],
     current_version_id: '9c0e1a2b-4444-4b00-8000-000000000102',
     pool_ids: [poolId('global')],
     versions: [
@@ -181,6 +186,7 @@ export const plans: Plan[] = [
     recommended: false,
     reset_price: 1800,
     reset_limit: null,
+    boosts: [],
     current_version_id: '9c0e1a2b-4444-4b00-8000-000000000202',
     pool_ids: [poolId('asia'), poolId('global')],
     versions: [
@@ -242,6 +248,7 @@ export const plans: Plan[] = [
     recommended: false,
     reset_price: null,
     reset_limit: null,
+    boosts: [],
     current_version_id: '9c0e1a2b-4444-4b00-8000-000000000301',
     pool_ids: [poolId('global')],
     versions: [
@@ -278,6 +285,7 @@ export const plans: Plan[] = [
     recommended: false,
     reset_price: null,
     reset_limit: null,
+    boosts: [],
     current_version_id: '9c0e1a2b-4444-4b00-8000-000000000401',
     pool_ids: [poolId('global')],
     versions: [
@@ -316,6 +324,7 @@ export const plans: Plan[] = [
     recommended: false,
     reset_price: null,
     reset_limit: null,
+    boosts: [],
     current_version_id: null,
     pool_ids: [poolId('enterprise')],
     versions: [
@@ -352,6 +361,7 @@ export const plans: Plan[] = [
     recommended: false,
     reset_price: null,
     reset_limit: null,
+    boosts: [],
     current_version_id: '9c0e1a2b-4444-4b00-8000-000000000601',
     pool_ids: [poolId('asia'), poolId('global')],
     versions: [
@@ -450,6 +460,7 @@ export function listRow(p: Plan) {
     draft_version_id: draft?.id ?? null,
     pool_ids: p.pool_ids,
     reset: p.reset_price !== null ? { price: p.reset_price, limit: p.reset_limit } : null,
+    boosts: [...p.boosts].sort((a, b) => a.traffic_bytes - b.traffic_bytes),
     active_subscriptions: activeSubs,
     node_count: nodeCount,
   }
@@ -492,7 +503,7 @@ const isSubTier = (interval: string, count: number) =>
 
 const tierKey = (interval: string, count: number) => `${interval}/${count}`
 
-function checkAmount(key: string, v: unknown, positive: boolean, fields: Record<string, string>) {
+export function checkAmount(key: string, v: unknown, positive: boolean, fields: Record<string, string>) {
   if (typeof v !== 'number' || !Number.isInteger(v)) {
     fields[key] = '最多两位小数'
     return

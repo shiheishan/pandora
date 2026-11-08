@@ -37,7 +37,7 @@ import { plans } from './plans-store.ts'
 import { userStore } from './users.ts'
 
 const STATUSES = ['pending_payment', 'paid', 'fulfilled', 'cancelled', 'expired']
-const KINDS = ['new', 'renewal', 'upgrade', 'stack', 'topup', 'traffic_reset']
+const KINDS = ['new', 'renewal', 'upgrade', 'stack', 'topup', 'traffic_reset', 'boost']
 const LATE = ['', 'suspense', 'applied']
 const chars = (v: unknown) => (typeof v === 'string' ? [...v.trim()].length : 0)
 const str = (v: unknown) => (typeof v === 'string' ? v : '')

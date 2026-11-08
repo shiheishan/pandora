@@ -279,10 +279,12 @@ func (s *Service) Quote(ctx context.Context, in QuoteInput) (QuoteResult, error)
 		lines, err = quoteChangeLines(ctx, s, userID, in, now)
 	case QuoteReset:
 		lines, err = quoteResetLines(ctx, s, userID, in, now)
+	case QuoteBoost:
+		lines, err = quoteBoostLines(ctx, s, userID, in, now)
 	case QuoteNode:
 		lines, err = quoteNodeLines(ctx, s, userID, in, now)
 	default:
-		return QuoteResult{}, errs.Invalid(map[string]string{"action": "只能是 new、renew、stack、change、reset 或 node"})
+		return QuoteResult{}, errs.Invalid(map[string]string{"action": "只能是 new、renew、stack、change、reset、boost 或 node"})
 	}
 	if err != nil {
 		return QuoteResult{}, err

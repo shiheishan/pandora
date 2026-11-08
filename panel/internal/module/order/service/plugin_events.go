@@ -15,7 +15,7 @@ func (s *Service) UsePluginEvents(p pluginevents.Emitter) { s.events = p }
 // emitOrderCreated 订单创建（新购、换套餐、叠加、流量重置；续费与充值单不发）。
 func (s *Service) emitOrderCreated(ctx context.Context, o model.Order) error {
 	switch o.Kind {
-	case KindNew, KindUpgrade, KindStack, KindTrafficReset:
+	case KindNew, KindUpgrade, KindStack, KindTrafficReset, KindBoost:
 	default:
 		return nil
 	}
@@ -38,7 +38,7 @@ func (s *Service) emitOrderCreated(ctx context.Context, o model.Order) error {
 func (s *Service) emitOrderPaid(ctx context.Context, o model.Order, zeroPay bool) error {
 	var amount int64
 	if zeroPay {
-		if o.Kind != KindNew && o.Kind != KindStack && o.Kind != KindTrafficReset {
+		if o.Kind != KindNew && o.Kind != KindStack && o.Kind != KindTrafficReset && o.Kind != KindBoost {
 			return nil
 		}
 	} else {

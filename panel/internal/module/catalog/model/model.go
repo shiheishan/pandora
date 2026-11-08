@@ -114,3 +114,16 @@ type PlanNodePool struct {
 
 // TableName 固定表名。
 func (PlanNodePool) TableName() string { return "plan_node_pools" }
+
+// PlanBoost 是 plan_boosts 表的一行：订阅套餐的一档流量加油包（流量字节 + 价格）。
+type PlanBoost struct {
+	ID           uuid.UUID       `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
+	PlanID       uuid.UUID       `gorm:"column:plan_id;type:uuid"`
+	TrafficBytes int64           `gorm:"column:traffic_bytes"`
+	Price        decimal.Decimal `gorm:"column:price;type:numeric(20,2)"`
+	Sort         int             `gorm:"column:sort"`
+	CreatedAt    time.Time       `gorm:"column:created_at;autoCreateTime"`
+}
+
+// TableName 固定表名。
+func (PlanBoost) TableName() string { return "plan_boosts" }

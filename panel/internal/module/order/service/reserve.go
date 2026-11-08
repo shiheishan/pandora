@@ -29,6 +29,9 @@ func (s *Service) placeOrder(ctx context.Context, o *model.Order, actor Actor) (
 			if o.Kind == KindTrafficReset {
 				return model.Reservation{}, errOpenReset
 			}
+			if o.Kind == KindBoost {
+				return model.Reservation{}, errOpenBoost
+			}
 			return model.Reservation{}, errs.Wrap(errs.Internal, fmt.Errorf("order: 订单号碰撞 %s: %w", o.OrderNo, err))
 		}
 		return model.Reservation{}, err

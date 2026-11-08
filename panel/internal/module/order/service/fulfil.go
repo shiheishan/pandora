@@ -39,6 +39,7 @@ func (s *Service) markPaid(ctx context.Context, o model.Order, at time.Time) (mo
 //	renewal：在原订阅上续一期（版本沿用订阅自己的）
 //	stack：在原订阅上叠加（subscription.Stack：总流量加上、天数顺延，版本切到下单时的当前版本）
 //	upgrade：把原订阅原地换成新套餐（周期从现在起算一整期），剩余价值抵完新价还有余的退进余额（plan_change_refund）
+//	boost：把订单行快照的流量加到目标订阅本期的 bonus_value（subscription.GrantBonus，来源 boost，备注订单号）
 //	traffic_reset：把目标订阅当期已用流量清零（subscription.ResetTraffic，原因 order，备注订单号；写重置日志并通知节点）
 //
 // 订阅上的价格快照取订单行（建单时的价格档单价）。
@@ -156,6 +157,10 @@ func (s *Service) fulfil(ctx context.Context, o model.Order, at time.Time, actor
 			Note:           o.OrderNo,
 			At:             at,
 		}); err != nil {
+			return model.Order{}, err
+		}
+	case KindBoost:
+		if err := s.fulfilBoost(ctx, o); err != nil {
 			return model.Order{}, err
 		}
 	default:

@@ -21,6 +21,8 @@ const (
 	KindStack = "stack"
 	// KindTrafficReset 是用户自己买的「流量重置」：付款后把目标订阅当期已用流量清零（xb-order #32）
 	KindTrafficReset = "traffic_reset"
+	// KindBoost 是用户买的「流量加油包」：付款后把订单行快照的流量加到目标订阅本期可用流量上，本期结束作废
+	KindBoost = "boost"
 	// KindNode 是独立节点购买（V-84 二期）：付款后把节点授权给买家，加进他自己的订阅线路；不挂订阅、不用优惠券
 	KindNode = "node"
 )
@@ -40,7 +42,7 @@ var FilterStatuses = []string{
 }
 
 // FilterKinds 是后台列表按类型筛选接受的订单种类（库里的 7 种）。
-var FilterKinds = []string{KindNew, KindRenewal, KindUpgrade, KindStack, KindTopup, KindTrafficReset, KindNode}
+var FilterKinds = []string{KindNew, KindRenewal, KindUpgrade, KindStack, KindTopup, KindTrafficReset, KindNode, KindBoost}
 
 // 订单列表的排序键：缺省按创建时间，也可按订单总额。
 const (
@@ -251,6 +253,14 @@ type ResetOrderInput struct {
 	Reply CreatedReply
 }
 
+// BoostOrderInput 是门户买流量加油包（POST /v1/me/subscriptions/{id}/boost）：BoostBytes 选哪一档（字节数）。
+type BoostOrderInput struct {
+	SubscriptionID uuid.UUID
+	BoostBytes     int64
+	Checkout
+	Reply CreatedReply
+}
+
 // TopupInput 是门户充值（POST /v1/me/topups）。
 type TopupInput struct {
 	Amount decimal.Decimal
@@ -293,8 +303,10 @@ type QuoteInput struct {
 	PlanID         *uuid.UUID
 	// NodeProductID 是 QuoteNode 要报价的独立节点商品
 	NodeProductID *uuid.UUID
-	CouponCode    string
-	NewCopy       bool
+	// BoostBytes 是 QuoteBoost 只报哪一档（字节数）；空 = 每档一条
+	BoostBytes *int64
+	CouponCode string
+	NewCopy    bool
 }
 
 // 报价动作。
@@ -308,6 +320,8 @@ const (
 	QuoteChange = "change"
 	// QuoteReset 是买流量重置：这份订阅不卖重置时 Quotes 为空
 	QuoteReset = "reset"
+	// QuoteBoost 是买流量加油包：每档一条，这份订阅不卖时 Quotes 为空
+	QuoteBoost = "boost"
 )
 
 // QuoteResult 是报价响应：Balance 是报价时的可用余额，MinPayment 是能在线付的最低额。
@@ -327,6 +341,8 @@ type Quote struct {
 	PriceID       *uuid.UUID
 	Interval      string
 	IntervalCount int
+	// BoostBytes 只在流量加油包报价上有值：这一档买下的流量字节数
+	BoostBytes *int64
 	// ValidityDays 是一次性价的有效天数（nil = 永久，订阅价也为 nil）
 	ValidityDays *int
 	Subtotal     decimal.Decimal

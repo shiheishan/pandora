@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { PlanDetail, PlanRow, PriceRow, VersionRow } from './schemas'
 import {
+  boostBody,
+  boostForm,
+  boostProblems,
   GiB,
   KIND_LABELS,
   STATUS_FILTER_OPTIONS,
@@ -114,6 +117,7 @@ const planRow = (over: Partial<PlanRow> = {}): PlanRow => ({
   draft_version_id: null,
   pool_ids: ['pool-a'],
   reset: null,
+  boosts: [],
   active_subscriptions: 12,
   node_count: 4,
   ...over,
@@ -343,14 +347,15 @@ describe('overviewNotes', () => {
 })
 
 describe('overviewGroups', () => {
-  it('renders usage, reset off, sales for a subscription', () => {
+  it('renders usage, reset off, boost off, sales for a subscription', () => {
     const groups = overviewGroups(planDetail({ description: null, reset: null }))
-    expect(groups.map((g) => g.key)).toEqual(['usage', 'reset', 'sales'])
+    expect(groups.map((g) => g.key)).toEqual(['usage', 'reset', 'boost', 'sales'])
     expect(groups[0]!.rows[0]).toEqual({ k: '每周期流量', v: '10.0 GB' })
     expect(groups[0]!.rows[1]).toEqual({ k: '流量清零', v: '随计费周期' })
     expect(groups[0]!.rows[4]).toEqual({ k: '版本', v: 'v1' })
     expect(groups[1]!.rows).toEqual([{ k: '状态', v: '未开启', muted: true }])
-    expect(groups[2]!.rows).toEqual([
+    expect(groups[2]!.rows).toEqual([{ k: '状态', v: '未开启', muted: true }])
+    expect(groups[3]!.rows).toEqual([
       { k: '可见范围', v: '所有人可见' },
       { k: '新购', v: '允许' },
       { k: '续费', v: '允许' },
@@ -858,5 +863,31 @@ describe('planBanner', () => {
     expect(planBanner(planDetail({ pool_ids: [] }))).toMatchObject({ tone: 'warn', title: '还没有绑定权限组', action: { tab: 'pools' } })
     expect(planBanner(planDetail({ node_count: 0 })).title).toBe('权限组里没有可下发的节点')
     expect(planBanner(planDetail({ allow_new_purchase: false }))).toMatchObject({ tone: 'info', title: '已发布，未对外售卖', body: expect.stringContaining('新购已关闭') })
+  })
+})
+
+describe('流量加油包表单', () => {
+  const GIB = 1024 ** 3
+
+  it('读出档位、校验、组请求体（GB 换字节、元换分）', () => {
+    const p = planDetail({ boosts: [{ traffic_bytes: 10 * GIB, price: 550 }] })
+    const f = boostForm(p)
+    expect(f.rows).toEqual([{ gb: '10', price: '5.5' }])
+    expect(boostProblems(f)).toEqual({})
+    expect(boostBody(f, 7)).toEqual({ expected_row_version: 7, boosts: [{ traffic_bytes: 10 * GIB, price: 550 }] })
+  })
+
+  it('流量必须是 1–10240 的整数且不重复，价格大于 0 且最多两位小数，最多 6 档', () => {
+    expect(boostProblems({ rows: [{ gb: '', price: '5' }] })['boosts.0.traffic_bytes']).toBeTruthy()
+    expect(boostProblems({ rows: [{ gb: '10241', price: '5' }] })['boosts.0.traffic_bytes']).toBeTruthy()
+    expect(boostProblems({ rows: [{ gb: '10', price: '0' }] })['boosts.0.price']).toBeTruthy()
+    expect(boostProblems({ rows: [{ gb: '10', price: '5.123' }] })['boosts.0.price']).toBeTruthy()
+    expect(boostProblems({ rows: [{ gb: '10', price: '5' }, { gb: '10', price: '6' }] })['boosts.1.traffic_bytes']).toBeTruthy()
+    const seven = Array.from({ length: 7 }, (_, i) => ({ gb: String(i + 1), price: '1' }))
+    expect(boostProblems({ rows: seven }).boosts).toBeTruthy()
+  })
+
+  it('空档位就是全部关掉', () => {
+    expect(boostBody({ rows: [] }, 3)).toEqual({ expected_row_version: 3, boosts: [] })
   })
 })

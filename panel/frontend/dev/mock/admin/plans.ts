@@ -22,6 +22,7 @@ import {
   UUID,
   validateOneTime,
   validateReset,
+  checkAmount,
   validateSales,
   validateTierChanges,
   validateTiers,
@@ -338,6 +339,7 @@ const routes: Record<string, MockRoute> = {
         recommended: salesInput.recommended,
         reset_price: resetPrice,
         reset_limit: resetLimit,
+        boosts: [],
         current_version_id: willPublish ? versionId : null,
         pool_ids: parsedPools.ids,
         versions: [v1],
@@ -444,6 +446,37 @@ const routes: Record<string, MockRoute> = {
       }
       p.row_version += 1
       recordAdminAudit(ctx, { action: 'plan.reset_update', resource_type: 'plan', resource_id: p.id })
+      return { status: 200, body: { plan: detail(p) } }
+    })
+  },
+
+  // PUT /v1/plans/:id/boosts：整体替换加油包档位（照 Go catalog/service/boosts.go 的校验与文案）
+  'PUT /v1/plans/:id/boosts': async (ctx) => {
+    await withPlan(ctx, 'catalog_plan_boosts', (p, b) => {
+      const bad = unknownField(b, ['expected_row_version', 'boosts'])
+      if (bad) return bad
+      const expErr = checkExpected(b.expected_row_version)
+      if (expErr) return invalid(expErr)
+      const lockErr = lockEditablePlan(p, b.expected_row_version as number)
+      if (lockErr) return lockErr
+      const list = Array.isArray(b.boosts) ? (b.boosts as Json[]) : []
+      const fields: Record<string, string> = {}
+      if (list.length > 0 && p.kind !== 'subscription') fields.boosts = '只有订阅套餐能设流量加油包'
+      else if (list.length > 6) fields.boosts = '最多 6 档'
+      else {
+        const seen = new Set<number>()
+        list.forEach((x, i) => {
+          const bytes = Number(x.traffic_bytes)
+          if (!Number.isInteger(bytes) || bytes < 1024 ** 3 || bytes > 10 * 1024 ** 4) fields[`boosts.${i}.traffic_bytes`] = '流量为 1 GiB 到 10 TiB'
+          else if (seen.has(bytes)) fields[`boosts.${i}.traffic_bytes`] = '这一档流量重复了'
+          seen.add(bytes)
+          checkAmount(`boosts.${i}.price`, x.price, true, fields)
+        })
+      }
+      if (Object.keys(fields).length > 0) return invalid(fields)
+      p.boosts = list.map((x) => ({ traffic_bytes: Number(x.traffic_bytes), price: Number(x.price) }))
+      p.row_version += 1
+      recordAdminAudit(ctx, { action: 'plan.boosts_update', resource_type: 'plan', resource_id: p.id })
       return { status: 200, body: { plan: detail(p) } }
     })
   },

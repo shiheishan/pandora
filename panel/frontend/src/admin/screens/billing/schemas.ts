@@ -5,8 +5,8 @@ import { z } from 'zod'
 // ---------------------------------------------------------------------------
 // 库里 5 态（00013_order.sql）
 const ORDER_STATUSES = ['pending_payment', 'paid', 'fulfilled', 'cancelled', 'expired'] as const
-// 库里 6 种（00052）
-const ORDER_KINDS = ['new', 'renewal', 'upgrade', 'topup', 'traffic_reset', 'stack', 'node'] as const
+// 库里 8 种（00052、00108、00119）
+const ORDER_KINDS = ['new', 'renewal', 'upgrade', 'topup', 'traffic_reset', 'stack', 'node', 'boost'] as const
 const INTENT_STATUSES = ['requires_action', 'succeeded', 'cancelled', 'expired'] as const
 const PAYMENT_STATUSES = ['succeeded'] as const
 const LATE_STATUSES = ['suspense', 'applied'] as const

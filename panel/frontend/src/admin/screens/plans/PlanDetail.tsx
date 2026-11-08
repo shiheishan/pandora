@@ -7,6 +7,7 @@ import { usePlan, usePlanPools, type PlanDetail } from './api'
 import css from './Detail.module.css'
 import { PlanPreview } from './PlanPreview'
 import { previewFromPlan } from './previewModel'
+import { BoostModal } from './BoostModal'
 import { BasicModal, OnceModal, ResetModal, SalesModal, UsageModal, usePlanWrite } from './EditModals'
 import {
   activeTierPrice,
@@ -168,6 +169,7 @@ export function PlanDetailPage({
       {editGroup === 'usage' && <UsageModal open plan={plan} onClose={() => setEditGroup(null)} />}
       {editGroup === 'sales' && <SalesModal open plan={plan} onClose={() => setEditGroup(null)} />}
       {editGroup === 'reset' && <ResetModal open plan={plan} onClose={() => setEditGroup(null)} />}
+      {editGroup === 'boost' && <BoostModal open plan={plan} onClose={() => setEditGroup(null)} />}
       {editGroup === 'once' && <OnceModal open plan={plan} onClose={() => setEditGroup(null)} />}
 
       {publishConfirm && (

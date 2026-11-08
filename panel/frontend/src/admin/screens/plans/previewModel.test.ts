@@ -38,6 +38,7 @@ const plan = (over: Partial<PlanDetail> = {}): PlanDetail => ({
   draft_version_id: null,
   pool_ids: ['a', 'b'],
   reset: { price: 1000, limit: 2 },
+  boosts: [],
   active_subscriptions: 13,
   node_count: 4,
   visible_group_ids: [],

@@ -51,8 +51,10 @@ type Item struct {
 	PlanID        *uuid.UUID `gorm:"column:plan_id;type:uuid"`
 	PlanVersionID *uuid.UUID `gorm:"column:plan_version_id;type:uuid"`
 	// NodeProductID、NodePriceID 是独立节点购买单的订单行：指向节点商品与下单时那一档价格，此时套餐相关列都为空
-	NodeProductID         *uuid.UUID      `gorm:"column:node_product_id;type:uuid"`
-	NodePriceID           *uuid.UUID      `gorm:"column:node_price_id;type:uuid"`
+	NodeProductID *uuid.UUID `gorm:"column:node_product_id;type:uuid"`
+	NodePriceID   *uuid.UUID `gorm:"column:node_price_id;type:uuid"`
+	// BoostBytes 只在流量加油包单的订单行上有值：买下的流量字节数
+	BoostBytes            *int64          `gorm:"column:boost_bytes"`
 	SnapshotName          string          `gorm:"column:snapshot_name"`
 	SnapshotPlanVersion   *int            `gorm:"column:snapshot_plan_version"`
 	SnapshotInterval      *string         `gorm:"column:snapshot_interval"`

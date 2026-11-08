@@ -96,10 +96,13 @@ func (s *Service) place(ctx context.Context, d draft) (Created, model.Order, err
 	var couponCode string
 	if d.Kind != KindTopup && d.Manual == nil {
 		couponCode = promosvc.NormalizeCode(d.Checkout.CouponCode)
-		if d.Kind == KindTrafficReset || d.Kind == KindNode {
+		if d.Kind == KindTrafficReset || d.Kind == KindNode || d.Kind == KindBoost {
 			if couponCode != "" {
-				if d.Kind == KindNode {
+				switch d.Kind {
+				case KindNode:
 					return Created{}, model.Order{}, ErrCouponNotForNode
+				case KindBoost:
+					return Created{}, model.Order{}, errCouponNotForBoost
 				}
 				return Created{}, model.Order{}, promosvc.ErrCouponNotForReset
 			}

@@ -57,6 +57,8 @@ const (
 const (
 	BonusGiftCard = "gift_card"
 	BonusAdmin    = "admin"
+	// BonusBoost 是用户买的流量加油包（订单履约）：Note 记订单号。
+	BonusBoost = "boost"
 )
 
 // 延期来源（写进 extended 事件）。
@@ -324,7 +326,7 @@ type BonusGrant struct {
 	UserID *uuid.UUID
 	// Bytes > 0
 	Bytes int64
-	// Source 是 BonusGiftCard 或 BonusAdmin
+	// Source 是 BonusGiftCard、BonusAdmin 或 BonusBoost
 	Source string
 	// ActorID 后台必填
 	ActorID *uuid.UUID

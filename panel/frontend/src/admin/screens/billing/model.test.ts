@@ -302,6 +302,7 @@ describe('write forms', () => {
     draft_version_id: null,
     pool_ids: [],
     reset: null,
+    boosts: [],
     active_subscriptions: 0,
     node_count: 1,
     ...over,

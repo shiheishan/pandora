@@ -39,6 +39,9 @@ export type PriceRow = z.output<typeof priceRowSchema>
 /** 流量重置：price 是每次的整数分，limit null = 不限次数；整个字段 null = 不卖重置 */
 const resetSchema = z.object({ price: count, limit: int.positive().nullable() })
 
+/** 流量加油包档位：traffic_bytes 是字节，price 是整数分；只有订阅套餐能配，按流量从小到大 */
+const boostSchema = z.object({ traffic_bytes: int.positive(), price: count })
+
 // ---------------------------------------------------------------------------
 // GET v1/plans：列表行。prices 只有在售的（按周期从短到长）；用量三项取当前版本，
 // 还没发布过取草稿版本，null = 不限；traffic_bytes 订阅是每周期（traffic_reset=month 时是每月）、一次性是总量。
@@ -67,6 +70,7 @@ export const planRowSchema = z.object({
   draft_version_id: z.string().nullable(),
   pool_ids: z.array(z.string()),
   reset: resetSchema.nullable(),
+  boosts: z.array(boostSchema),
   active_subscriptions: count,
   node_count: count,
 })

@@ -87,6 +87,8 @@ type Subscriptions interface {
 	Quotas(ctx context.Context, subID uuid.UUID) ([]subsvc.Quota, error)
 	// ResetTraffic 把订阅当期已用流量清零（与后台手动重置、礼品卡同一个方法），流量重置单履约时调，Reason 用 subsvc.ResetOrder
 	ResetTraffic(ctx context.Context, in subsvc.TrafficReset) (int64, error)
+	// GrantBonus 把买到的流量加到订阅本期的 bonus_value（流量加油包单履约时调，Source 用 subsvc.BonusBoost）
+	GrantBonus(ctx context.Context, in subsvc.BonusGrant) (int64, error)
 	// ResetsUsed 是本周期（订阅套餐）或有效期内（一次性套餐）已付费重置的次数：建流量重置单时与 Plan.ResetLimit 比
 	ResetsUsed(ctx context.Context, subID uuid.UUID) (int, error)
 	// PeriodOrderIDsBySubscriptions 是每份订阅本周期的付费来源订单（按发生先后）：换套餐折算剩余价值的基数

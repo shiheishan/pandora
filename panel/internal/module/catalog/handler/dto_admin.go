@@ -89,6 +89,18 @@ type resetUpdateRequest struct {
 	Limit              *int  `json:"limit"`
 }
 
+// boostInput 是一档流量加油包：traffic_bytes 是字节，price 是整数分。
+type boostInput struct {
+	TrafficBytes int64 `json:"traffic_bytes"`
+	Price        int64 `json:"price"`
+}
+
+// boostsUpdateRequest 是整体替换加油包档位，空数组 = 全部关掉。
+type boostsUpdateRequest struct {
+	ExpectedRowVersion int64        `json:"expected_row_version"`
+	Boosts             []boostInput `json:"boosts"`
+}
+
 // pricesUpdateRequest 是改价：订阅套餐给 prices（每档 unit_amount 空 = 不卖这一档），
 // 一次性套餐给 unit_amount + validity_days；两组都没给回 422。
 type pricesUpdateRequest struct {
@@ -243,6 +255,23 @@ func resetUpdateFrom(req resetUpdateRequest) service.ResetUpdate {
 	}
 }
 
+// boostsUpdateFrom 把改加油包请求映射成 service.BoostsUpdate。
+func boostsUpdateFrom(req boostsUpdateRequest) service.BoostsUpdate {
+	out := service.BoostsUpdate{ExpectedRowVersion: req.ExpectedRowVersion, Boosts: make([]service.Boost, 0, len(req.Boosts))}
+	for _, b := range req.Boosts {
+		out.Boosts = append(out.Boosts, service.Boost{TrafficBytes: b.TrafficBytes, Price: money.FromCents(b.Price)})
+	}
+	return out
+}
+
+func boostRowsFrom(bs []service.Boost) []boostInput {
+	out := make([]boostInput, 0, len(bs))
+	for _, b := range bs {
+		out = append(out, boostInput{TrafficBytes: b.TrafficBytes, Price: money.MustCents(b.Price)})
+	}
+	return out
+}
+
 // pricesUpdateFrom 把改价请求映射成 service.PricesUpdate；两组价格都没给回 422。
 func pricesUpdateFrom(req pricesUpdateRequest) (service.PricesUpdate, error) {
 	out := service.PricesUpdate{ExpectedRowVersion: req.ExpectedRowVersion}
@@ -336,19 +365,20 @@ type planRow struct {
 	Visibility   string  `json:"visibility"`
 	Recommended  bool    `json:"recommended"`
 	// AllowNewPurchase、AllowRenewal 是销售开关：列表行里直接给，后台列表的「新购」「续费」开关不用再逐行取详情。
-	AllowNewPurchase    bool       `json:"allow_new_purchase"`
-	AllowRenewal        bool       `json:"allow_renewal"`
-	Prices              []priceRow `json:"prices"`
-	TrafficBytes        *int64     `json:"traffic_bytes"`
-	MaxDevices          *int       `json:"max_devices"`
-	ThrottleKbps        *int       `json:"throttle_kbps"`
-	Version             *int       `json:"version"`
-	DraftVersion        *int       `json:"draft_version"`
-	DraftVersionID      *string    `json:"draft_version_id"`
-	PoolIDs             []string   `json:"pool_ids"`
-	Reset               *resetRow  `json:"reset"`
-	ActiveSubscriptions int64      `json:"active_subscriptions"`
-	NodeCount           int64      `json:"node_count"`
+	AllowNewPurchase    bool         `json:"allow_new_purchase"`
+	AllowRenewal        bool         `json:"allow_renewal"`
+	Prices              []priceRow   `json:"prices"`
+	TrafficBytes        *int64       `json:"traffic_bytes"`
+	MaxDevices          *int         `json:"max_devices"`
+	ThrottleKbps        *int         `json:"throttle_kbps"`
+	Version             *int         `json:"version"`
+	DraftVersion        *int         `json:"draft_version"`
+	DraftVersionID      *string      `json:"draft_version_id"`
+	PoolIDs             []string     `json:"pool_ids"`
+	Reset               *resetRow    `json:"reset"`
+	Boosts              []boostInput `json:"boosts"`
+	ActiveSubscriptions int64        `json:"active_subscriptions"`
+	NodeCount           int64        `json:"node_count"`
 }
 
 // planDetailResponse 是后台套餐详情：planRow 的全部字段 + 销售细节与版本历史。
@@ -467,6 +497,7 @@ func planRowFrom(s service.PlanSummary, activeSubs, nodeCount int64) planRow {
 		DraftVersionID:      uuidPtrToString(s.DraftVersionID),
 		PoolIDs:             uuidsToStrings(s.PoolIDs),
 		Reset:               resetRowFrom(p.ResetPrice, p.ResetLimit),
+		Boosts:              boostRowsFrom(p.Boosts),
 		ActiveSubscriptions: activeSubs,
 		NodeCount:           nodeCount,
 	}

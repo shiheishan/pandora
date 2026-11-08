@@ -418,6 +418,38 @@ describe('mock api · admin plans (two-kind redesign)', () => {
     })
   })
 
+  // 8b. boosts
+  it('8b. boosts update replaces tiers, sorts them and validates like Go', async () => {
+    const GIB = 1024 ** 3
+    let d = await detailOf(STD)
+    const put = await send(
+      'PUT',
+      `/v1/plans/${STD}/boosts`,
+      { expected_row_version: d.row_version, boosts: [{ traffic_bytes: 50 * GIB, price: 3000 }, { traffic_bytes: 10 * GIB, price: 800 }] },
+      'boosts-set',
+    )
+    expect(put.status).toBe(200)
+    d = planResponseSchema.parse(await put.json()).plan
+    expect(d.boosts).toEqual([
+      { traffic_bytes: 10 * GIB, price: 800 },
+      { traffic_bytes: 50 * GIB, price: 3000 },
+    ])
+
+    const bad = await send(
+      'PUT',
+      `/v1/plans/${STD}/boosts`,
+      { expected_row_version: d.row_version, boosts: [{ traffic_bytes: 1024, price: 0 }] },
+      'boosts-bad',
+    )
+    expect(bad.status).toBe(422)
+    expect(await bad.json()).toMatchObject({
+      error: { fields: { 'boosts.0.traffic_bytes': '流量为 1 GiB 到 10 TiB', 'boosts.0.price': '必须大于 0' } },
+    })
+
+    const clear = await send('PUT', `/v1/plans/${STD}/boosts`, { expected_row_version: d.row_version, boosts: [] }, 'boosts-clear')
+    expect(planResponseSchema.parse(await clear.json()).plan.boosts).toEqual([])
+  })
+
   // 9. pools
   it('9. pools update updates GET pools bound state', async () => {
     const d = await detailOf(STD)

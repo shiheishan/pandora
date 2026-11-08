@@ -165,6 +165,30 @@ func (h *Handler) updateReset(c *gin.Context) {
 	httpx.OK(c, getPlanResponse{Plan: plan})
 }
 
+func (h *Handler) updateBoosts(c *gin.Context) {
+	planID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		httpx.Fail(c, errs.New(errs.NotFound))
+		return
+	}
+	var req boostsUpdateRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	d, err := h.svc.UpdateBoosts(c.Request.Context(), planID, boostsUpdateFrom(req))
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	plan, err := h.planDetailResponse(c.Request.Context(), d)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, getPlanResponse{Plan: plan})
+}
+
 func (h *Handler) updatePrices(c *gin.Context) {
 	planID, err := uuid.Parse(c.Param("id"))
 	if err != nil {

@@ -116,6 +116,7 @@ export function previewFromForm(f: CreateForm): PlanPreviewData {
 
 // planListView 要一整行；预览只用额度那一项，其余补占位
 const previewRowBase: Omit<PlanRow, 'kind' | 'traffic_reset' | 'traffic_bytes' | 'max_devices' | 'reset'> = {
+  boosts: [],
   id: '',
   row_version: 1,
   code: '',

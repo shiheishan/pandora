@@ -93,6 +93,8 @@ type Plan struct {
 	ResetPrice *decimal.Decimal
 	// ResetLimit 是重置次数上限：订阅按每周期、一次性按有效期内；nil = 不限次数。
 	ResetLimit *int
+	// Boosts 是流量加油包档位（只有订阅套餐能配），按流量从小到大；永不为 nil。
+	Boosts     []Boost
 	RowVersion int64
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
@@ -281,6 +283,18 @@ type ResetUpdate struct {
 	Enabled            bool
 	Price              decimal.Decimal
 	Limit              *int
+}
+
+// Boost 是一档流量加油包：买一份给这一份订阅的本期加 TrafficBytes 字节流量，本期结束作废。
+type Boost struct {
+	TrafficBytes int64
+	Price        decimal.Decimal
+}
+
+// BoostsUpdate 是整体替换套餐的加油包档位（空即全部关掉）。
+type BoostsUpdate struct {
+	ExpectedRowVersion int64
+	Boosts             []Boost
 }
 
 // PricesUpdate 是改价：订阅套餐给 Tiers（只动列出的档），一次性套餐给 OneTime。改价 = 归档旧价、建新价。

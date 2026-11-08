@@ -9,7 +9,7 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
-// GrantBonus 是送流量（礼品卡、后台「加流量」、盲盒奖品）：加到这一份流量配额行的 bonus_value。
+// GrantBonus 是送流量（礼品卡、后台「加流量」、盲盒奖品、用户买的流量加油包）：加到这一份流量配额行的 bonus_value。
 // 订阅套餐加在本周期的 cycle 行（按月重置的套餐加在本月的 month 行；周期滚动时清零，当期有效），一次性套餐加在 total 行（不滚动，一直有效）。
 // 不限流量（没有限额的流量配额行）回 ErrUnlimited；过期回 ErrNotActive。
 // 不写事件、不写审计：后台入口自己写审计，礼品卡有兑换流水。
@@ -23,7 +23,7 @@ func (s *Service) GrantBonus(ctx context.Context, in BonusGrant) (int64, error) 
 		return 0, errs.Invalid(map[string]string{"bytes": "流量必须大于 0"})
 	}
 	switch in.Source {
-	case BonusGiftCard:
+	case BonusGiftCard, BonusBoost:
 	case BonusAdmin:
 		if in.ActorID == nil || *in.ActorID == uuid.Nil {
 			return 0, errs.Wrap(errs.Internal, errMissing("ActorID"))

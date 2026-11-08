@@ -9,9 +9,13 @@ import (
 	"github.com/google/uuid"
 )
 
-func planFromModel(m model.Plan, groups []uuid.UUID) Plan {
+func planFromModel(m model.Plan, groups []uuid.UUID, boosts []model.PlanBoost) Plan {
 	if groups == nil {
 		groups = []uuid.UUID{}
+	}
+	bs := make([]Boost, 0, len(boosts))
+	for _, b := range boosts {
+		bs = append(bs, Boost{TrafficBytes: b.TrafficBytes, Price: b.Price})
 	}
 	return Plan{
 		ID:               m.ID,
@@ -30,6 +34,7 @@ func planFromModel(m model.Plan, groups []uuid.UUID) Plan {
 		Recommended:      m.Recommended,
 		ResetPrice:       m.ResetPrice,
 		ResetLimit:       m.ResetLimit,
+		Boosts:           bs,
 		RowVersion:       m.RowVersion,
 		CreatedAt:        m.CreatedAt,
 		UpdatedAt:        m.UpdatedAt,
@@ -149,13 +154,17 @@ func (s *Service) plansWithGroups(ctx context.Context, rows []model.Plan) ([]Pla
 	if err != nil {
 		return nil, err
 	}
+	boostMap, err := s.repo.Boosts(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Plan, 0, len(rows))
 	for _, r := range rows {
 		groups := groupMap[r.ID]
 		if groups == nil {
 			groups = []uuid.UUID{}
 		}
-		out = append(out, planFromModel(r, groups))
+		out = append(out, planFromModel(r, groups, boostMap[r.ID]))
 	}
 	return out, nil
 }

@@ -34,7 +34,7 @@ paths:
   - 用户手续费（surcharge，00042）：payment 交来的 `SettleInput.Amount` 已扣掉 surcharge、等于订单应付，订单核对与佣金基数都不含它；`SettleInput.Surcharge` 由 `postSettlement` 原样传给账本（`OrderPaid.Surcharge`、充值同理），在同一笔交易里单独贷记 `platform_revenue / payment_surcharge`（`ledgersvc.RefSurcharge`），不新增交易类型。订单总额与应付不变。用例在 `settle_surcharge_pg_test.go`（充值单余额只加应付、新购单佣金钩子拿到的金额不含手续费、只付应付被拒）。
 - 给门户看的原话（409 / 422 原样显示）用门户叫法「套餐 / 一份 / 本期 / 链接」，不写「订阅、周期、续回、剩余价值、抵扣、降级」（禁用词表以 `panel/frontend/tests/mock-portal-wording.test.ts` 为准，后端原话没有自动守卫，改文案时自己对照；只给后台看的原话不受限）。门户假后端抄了其中几句（`dev/mock/portal/`），改一处同步另一处。
 - 订单模型与金额约束（钱 R1–R6）：
-  - 种类六种（`KindNew`、`KindRenewal`、`KindUpgrade`、`KindStack`、`KindTopup`、`KindTrafficReset`）；`KindStack` 是一次性套餐再买同一个叠加到原订阅（履约调 `subs.Stack`：总流量加上、天数顺延、版本切到下单时的当前版本）；状态五种（`StatusPending`、`StatusPaid`、`StatusFulfilled`、`StatusCancelled`、`StatusExpired`）。`KindUpgrade` 覆盖升级与降级。
+  - 种类七种（`KindNew`、`KindRenewal`、`KindUpgrade`、`KindStack`、`KindTopup`、`KindTrafficReset`、`KindBoost`；节点购买 `KindNode` 另见 module-node）；`KindStack` 是一次性套餐再买同一个叠加到原订阅（履约调 `subs.Stack`：总流量加上、天数顺延、版本切到下单时的当前版本）；状态五种（`StatusPending`、`StatusPaid`、`StatusFulfilled`、`StatusCancelled`、`StatusExpired`）。`KindUpgrade` 覆盖升级与降级。
   - 库里恒等式 `total = greatest(subtotal − discount − proration_credit, 0) − waived`；`OrderTotal` 只算前半段，`waived` 由调用方另减。`proration_credit` 仅 upgrade 单非零。
   - 券只按套餐限定（`promosvc.Target{UserID, PlanID, Subtotal}`）；新购、续费、叠加、换套餐给套餐 id；充值与流量重置不用券。
   - 续费只许订阅套餐（catalog `UseRenewal` 拒一次性与关了续费的）；续费单的订单行记套餐当前版本，提前续费由配额滚动在新周期开始时切过去，过期恢复当场切。
@@ -77,6 +77,12 @@ paths:
     - 之后不再出钱：转余额、提现申请、自动转余额（`autoTransferOne`）、后台批准提现、标记已打款、通过待复核条目都回 409 `ErrAccountDeleted`「账号已注销」（无锁的 `AccountDeleted`，各自已锁住用户咨询锁、提现行或条目行再读，注销的作废一定排在它们提交之后）；后台驳回提现、作废条目照常。
     - 注销提交那一刻才由并发结算计提、没赶上作废的条目：`settleOne` 解冻时读到受益人已注销，不解冻、转人工复核（原因「受益人账号已注销，请作废这条佣金」），由后台作废（作废要记复核人，解冻任务里没有）。
   - 收款账号按方式校验（`ValidatePayoutAccount`：TRC20 base58check、ERC20/BEP20 EIP-55），仍用 Sealer 密封；USDT 打款的流水号是交易哈希（`ValidatePaidUSDT`），实付 USDT 数量只记录，面板不发起任何链上转账。旧申请的方式是 `other`，只显示、不可选。
+- 流量加油包单（2026-11-08，用户定：本期末作废、每套餐自带档位、只订阅套餐、不收券、不限次数、佣金同其他订单；`service/boost_order.go`、`repo/boost.go`、迁移 00119，`KindBoost = "boost"`）：用户在流量不够时按套餐档位（catalog `plan_boosts`）买一份，付款后立即加到这一份本期的 `bonus_value`（`subs.GrantBonus`，来源 `BonusBoost`，备注订单号；与礼品卡、后台加流量同一列，周期滚动时清零）。
+  - 报价 `action=boost`（`subscription_id` 必填，`boost_bytes` 可选只报一档）每档一条，`boost_bytes` 在报价行上；一次性套餐、没配档位、不限流量报价回空数组；本期刚结束正在换期回 409 `ErrResetPeriodSwitching`（与重置同依据行 `resetBasis`）。建单 `POST v1/me/subscriptions/:id/boost`（`boost_bytes` 选档，结账部分同重置单）。订单行：套餐与订阅当时的版本，无价格档与周期，`boost_bytes` 快照流量，名字「流量加油包 · <套餐名>」。
+  - 永远按原价：带券码 `place` 回 `errCouponNotForBoost`，报价落 `coupon_error`，库约束 `orders_boost_no_discount`；同一份同时只许一张未完结的加油包单（`orders_one_open_boost`，建单与报价先查回 `order_pending`，撞索引回 `errOpenBoost`）；锁序同重置单（订单 → 订阅 → 预留 → 科目）。
+  - 结算 `boostPayable`：订阅不在生效中、套餐不同于订单行、没有限额流量配额、依据行这一期已结束 → `CaseIneligibleSubscription` 挂账；套餐版本不同不影响。履约 `fulfilBoost` 读订单行的 `boost_bytes`。
+  - 通知：只给管理员写收款提醒（套餐一栏前缀「流量加油包 · 」），不给用户发「套餐已开通」（`notify/service/scan_paid.go` 的 `adminOnlyKind`）。插件事件 `order.created` / 零应付 `order.paid` 照新购、叠加、重置发。
+  - 还没做（批次 2）：用户端入口、报表「收入构成」里把加油包单单列（现有 `salesOrderCond` 只算 new / renewal / upgrade，所以加油包收入暂时不在仪表盘销售拆分里）。
 - 后台订单读视图（`service/reads.go` 的 `enrich` / `adminView`）：一页订单的订单行、支付摘要、邮箱各一条批量查询，不逐单查。列表行与详情的 `method` 是成功那笔收款的支付方式（取自 payment 的 `OrderSummaries`，原样给 alipay / wxpay / offline…，没有收款为 null，中文名由前端翻）；`GET /orders/:id/payments` 的意图也带 `method`（空串给 null）。
 - 优惠券（promo）：
   - 流量重置单不收券（用户 10-14 定）：rejection `ErrCouponNotForReset`「流量重置不能使用优惠码」由 order 对重置单直接回，promo 的 `apply` 不认订单种类。

@@ -320,7 +320,7 @@ export function planBanner(p: PlanDetail): { tone: 'ok' | 'warn' | 'info' | 'neu
   return { tone: top ? 'info' : 'ok', title: selling ? '在售中' : '已发布，未对外售卖', body: parts.join(' · ') }
 }
 
-export type OverviewGroupKey = 'basic' | 'usage' | 'reset' | 'sales' | 'once'
+export type OverviewGroupKey = 'basic' | 'usage' | 'reset' | 'boost' | 'sales' | 'once'
 
 /** 右栏「基本资料」：名称、代码、说明、类型 */
 export function basicFacts(p: PlanDetail): Array<{ k: string; v: string; mono?: boolean; muted?: boolean; hint?: string }> {
@@ -369,6 +369,16 @@ export function overviewGroups(p: PlanDetail): Array<{ key: OverviewGroupKey; ti
     })
   } else {
     groups.push({ key: 'reset', title: '流量重置', rows: [{ k: '状态', v: '未开启', muted: true }] })
+  }
+  if (p.kind === 'subscription') {
+    groups.push({
+      key: 'boost',
+      title: '流量加油包',
+      rows:
+        p.boosts.length === 0
+          ? [{ k: '状态', v: '未开启', muted: true }]
+          : p.boosts.map((b) => ({ k: formatBytes(b.traffic_bytes), v: formatMoney(b.price), mono: true })),
+    })
   }
   const salesRows: Array<{ k: string; v: string }> = [
     {
@@ -674,6 +684,45 @@ export function resetBody(f: ResetForm, rowVersion: number) {
     enabled: f.on,
     price: f.on ? (parseAmount(f.price) ?? 0) : 0,
     limit: f.on ? (parseOptionalInt(f.limit, 1000) ?? null) : null,
+  }
+}
+
+// --- 流量加油包：PUT v1/plans/:id/boosts（整体替换，空数组 = 全部关掉） ---
+export interface BoostRowForm {
+  gb: string
+  price: string
+}
+export interface BoostForm {
+  rows: BoostRowForm[]
+}
+
+const GIB = 1024 ** 3
+export const MAX_BOOST_TIERS = 6
+
+export function boostForm(p: PlanDetail): BoostForm {
+  return { rows: p.boosts.map((b) => ({ gb: String(b.traffic_bytes / GIB), price: yuanText(b.price) })) }
+}
+
+/** 每档：流量 1–10240 GB 的整数、价格大于 0 且最多两位小数；档位不重复、至多 ${MAX_BOOST_TIERS} 档。键与后端 fields 一致 */
+export function boostProblems(f: BoostForm): Fields {
+  const out: Fields = {}
+  if (f.rows.length > MAX_BOOST_TIERS) out.boosts = `最多 ${MAX_BOOST_TIERS} 档`
+  const seen = new Set<number>()
+  f.rows.forEach((r, i) => {
+    const gb = parseOptionalInt(r.gb, 10240)
+    if (gb === null || gb === 'bad') out[`boosts.${i}.traffic_bytes`] = '填 1–10240 的整数（GB）'
+    else if (seen.has(gb)) out[`boosts.${i}.traffic_bytes`] = '这一档流量重复了'
+    else seen.add(gb)
+    const price = parseAmount(r.price)
+    if (price === null || price <= 0) out[`boosts.${i}.price`] = '填价格，大于 0、最多两位小数'
+  })
+  return out
+}
+
+export function boostBody(f: BoostForm, rowVersion: number) {
+  return {
+    expected_row_version: rowVersion,
+    boosts: f.rows.map((r) => ({ traffic_bytes: Number(r.gb.trim()) * GIB, price: parseAmount(r.price) ?? 0 })),
   }
 }
 
