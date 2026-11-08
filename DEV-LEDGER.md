@@ -76,6 +76,11 @@
 - 回滚：新表与新列由 Down 迁移撤回；未用组的节点不受影响，绑定组前的行为与现在完全一致。
 
 ### 七七云切换：订阅入口域名与订阅网关对接（2026-11-07 计划，待用户确认，未动代码）
+- **2026-11-08 用户定（取代下面「待用户定的 2 处」）**：①网关读 Pandora 的数据，由**单独的适配器**做，不往 Pandora 面板里加连接器（用户：「尽量不对 Pandora 造成多余工作」）；②水印等重复功能：走网关时由网关做，直连时由 Pandora 做，按共享密钥头区分；③没做的杂项（公告与知识库手工搬、最低提现 ¥100、转发入口线路）等迁移完成后再做；④要查 Xboard 客户端依赖，看客户端是否需要更新。
+- **2026-11-08 只读核对结论（未改任何东西）**：
+  - 适配器的落点建议：不放 Pandora 仓库，放订阅网关仓库 `plugins/` 下（那里本来就是各面板的连接器），Go 单二进制、只读库账号、只听回环、实现 Panel Contract v1，网关侧只需配 `feed_url`，**网关核心代码与 Pandora 都不改**（只有「共享密钥头」那一项要动 Pandora，范围见下）。推断，未实现。
+  - 适配器要处理的差异（已核实）：Pandora 的主键全是 UUID，契约要整数 `id` 与游标，需用稳定哈希派生；订阅令牌哈希 = `sha256(令牌)`，与契约的 `token_hash` 同口径，可直接用；**IP 在库里只存哈希与密文**（`ip_hash`、`ip_enc`，密钥由主密钥派生），适配器拿不到明文 IP，除非让它读到主密钥——这项待用户定，默认不给，事件里不带 IP。
+  - **Xboard 客户端依赖（已核实，影响很大）**：四品牌 Windows 与 Android 客户端登录后调用 Xboard App 接口：`passport/auth/{login,register,forget}`、`passport/comm/sendEmailVerify`、`guest/comm/config`、`user/{info,getSubscribe,plan/fetch,order/{save,fetch,detail,checkout,check,cancel,getPaymentMethod},coupon/check,invite/{save,fetch,details},ticket/{fetch,save,reply,close,withdraw},notice/fetch,stat/getTrafficLog,transfer,update,changePassword,server/fetch,getActiveSession,removeActiveSession}` 与 `client/subscribe`。**Pandora 只实现了 `client/subscribe` 的兼容路径，其余都没有**，所以面板域名切到 Pandora 后，已装客户端除订阅刷新外的登录后功能（套餐、订单、工单、支付、邀请、流量）都会失效。选项与取舍见下一次对话；未定。
 - 目标：七七云的订阅入口域名（一组）和网关入口 网关域名 的后端都改指 Pandora；保留订阅网关的功能。走 Pandora 订阅（直连域名）的拉取记在 Pandora 本地；走订阅网关的拉取，判定与记录在网关的 `events.db`，Pandora 不重复记。用户 11-07 定「入口」指订阅入口域名，不含国内转发入口线路。
 - 已有（不重做）：用户、订阅（沿用旧令牌）、订单 5941、邀请码 326、佣金 ¥151.06 已迁入并上线（导出截至 11-05）；`import-xboard` / `-history` / `-commission` 可重跑；`/api/v1/client/subscribe?token=` 兼容路径已在 Pandora；七七云用户端皮肤已有。
 - 现状（只读核对）：nginx 容器里 网关域名 → SubSieve 7100 → 上游 Xboard 7002；七七云的一组订阅域名大多直接转 Xboard 7002，只有 `/api/v1/client/subscribe` 一条转网关（网关挂了回落 Xboard）。网关靠 Xboard 审计插件按游标拉 users / events / orders / traffic / resets 五张表（`SubSieve/docs/PANEL-CONTRACT.md`，与面板无关的约定）。
