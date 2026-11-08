@@ -419,7 +419,7 @@ function slugify(name: string): string {
 // ---------------------------------------------------------------------------
 export const globalRouting: { outbounds: Array<{ tag: string; type: string; settings: unknown }>; routes: Json[] } = {
   outbounds: [
-    { tag: 'US-LAX-01', type: 'trojan', settings: { server: 'us1.example.test', server_port: 443 } },
+    { tag: 'US-LAX-01', type: 'socks', settings: { server: 'us1.example.test', server_port: 1080, username: 'demo', password: 'demo-pass' } },
     { tag: 'HK-RELAY', type: 'shadowsocks', settings: { server: 'hk-relay.example.test', server_port: 8388 } },
   ],
   routes: [
@@ -432,7 +432,8 @@ export const globalRouting: { outbounds: Array<{ tag: string; type: string; sett
   ],
 }
 
-const OUTBOUND_TYPES = ['direct', 'block', 'socks', 'http', 'shadowsocks', 'vmess', 'vless', 'trojan', 'hysteria', 'hysteria2', 'tuic', 'anytls', 'shadowtls', 'wireguard']
+// 与 Go routingOutboundTypes 同口径：只放节点端真能拨出去的类型
+const OUTBOUND_TYPES = ['direct', 'block', 'socks', 'http', 'shadowsocks']
 const MATCHER_KEYS = ['domain', 'domains', 'domain_suffix', 'domain_suffixes', 'ip', 'ip_cidr', 'ip_cidrs', 'port', 'ports', 'network', 'networks', 'source', 'source_ip_cidr', 'source_cidrs', 'source_port', 'source_ports']
 
 /**

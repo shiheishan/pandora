@@ -399,9 +399,9 @@
 
 .outboundRow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 140px auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px var(--space-12);
-  align-items: end;
+  align-items: start;
   margin-bottom: 8px;
   padding: 10px;
   border-radius: var(--radius-md);

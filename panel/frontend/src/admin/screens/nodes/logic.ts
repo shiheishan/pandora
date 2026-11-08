@@ -1,4 +1,5 @@
 import { formatCount, relativeTime } from '../../../core/format'
+import { proxySettingsError } from './outboundProxy'
 import type { MetricPoint, NodeDetail, NodeRow, ProtocolSchema, Route, RoutingSource, ServerStatus, ServingStatus } from './schemas'
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'info' | 'neutral'
@@ -829,8 +830,8 @@ export function insertRule(rows: readonly RuleRow[], row: RuleRow): RuleRow[] {
 // ---------------------------------------------------------------------------
 // 出站行（单节点私有出站与全局出站共用；校验与 Go validateRoutingPayload 一致）
 // ---------------------------------------------------------------------------
-/** 可选的出站类型：node_outbounds.type 的 CHECK 去掉内置的 direct / block（它们是固定的两个 tag） */
-export const OUTBOUND_TYPES = ['socks', 'http', 'shadowsocks', 'vmess', 'vless', 'trojan', 'hysteria', 'hysteria2', 'tuic', 'anytls', 'shadowtls', 'wireguard'] as const
+/** 可选的出站类型：只列节点端（pdnd/outbound）真能拨出去的，与 Go routingOutboundTypes 同口径；socks 即 SOCKS5，http 带 tls 即 HTTPS */
+export const OUTBOUND_TYPES = ['socks', 'http', 'shadowsocks'] as const
 
 export interface OutboundRow {
   tag: string
@@ -859,6 +860,11 @@ export function rowsToOutbounds(rows: readonly OutboundRow[]): { outbounds: Arra
       errors[i] ??= 'settings 不是合法的 JSON'
     }
     if (!settings || typeof settings !== 'object' || Array.isArray(settings)) errors[i] ??= 'settings 必须是 JSON 对象'
+    else if (!(OUTBOUND_TYPES as readonly string[]).includes(o.type)) errors[i] ??= `节点端不支持 ${o.type}，只能用 socks、http、shadowsocks`
+    else {
+      const bad = proxySettingsError(o.type, settings as Record<string, unknown>)
+      if (bad) errors[i] ??= bad
+    }
     return { tag, type: o.type, settings }
   })
   return { outbounds, errors }

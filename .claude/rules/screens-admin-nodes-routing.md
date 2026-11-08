@@ -10,7 +10,7 @@ paths:
 - 全局与路由组共用 `ScopeRouting.tsx` 的 `ScopeRoutingEditor`，规则行编辑复用 `NodeRouting.tsx` 导出的 `RuleRows`，不要另写一套编辑器。
 - 出站引用按 tag 原样精确比较（区分大小写，与后端和 pdnd 同口径）：删出站前先拦仍被规则引用的；仍被节点私有规则引用的全局出站只有后端知道，靠 409 原文就地提示。
 - 路由页（10-16 设计稿）：顶部范围页签（FilterTabs：全局 + 各组「名称 · 成员数」），「新建路由组」在页头 PageActions；下面上下两段，先「出站」（标签｜类型｜地址｜删除，地址由 `routing.ts` 的 `outboundAddress` 取 settings 的 server 与 server_port）再「规则」，底部发布行。页面级说明（生效顺序等）只放 `PAGE_HELP['nodes:routing']`。
-- 出站只能添加（就地表单：标签、类型、settings JSON）和删除，没有编辑弹窗、不能改名；内置 direct / block 只读。
+- 出站只能添加和删除，没有编辑弹窗、不能改名；内置 direct / block 只读。添加表单（11-08，`OutboundFields.tsx`，全局 / 路由组 / 单节点三处共用）：标签 + 类型（SOCKS5 / HTTP / HTTPS / Shadowsocks）+ 服务器、端口、用户名、密码，HTTPS 另有 SNI 与「跳过证书校验」；顶上可粘贴 `socks5://用户:密码@主机:端口`、`http://`、`https://` 链接一键填好（`outboundProxy.ts` 的 `parseProxyLink`，百分号编码按 URL 解码，必须写端口，`#备注` 当标签；**不能用 `URL` 类解析**：Chromium 对非特殊协议返回空主机，http/https 又吞默认端口，守卫在 `outboundProxy.test.ts`）。HTTPS 在库里是 `type=http` 加 `tls: true`（及 `server_name`、`insecure`），socks5 存成 `type=socks`，键名就是节点端 `pdnd/outbound` 读的那几个（`Server`、`ParseTLS`），守卫是 `pdnd/outbound/form_settings_test.go` 用真实回环代理走完整握手。表单只改自己管的键，别的键（alpn 等）原样保留；嵌套 tls 对象、Shadowsocks、非法 JSON 退回 JSON 框，「高级设置（JSON）」折叠可手改。类型只给节点端能拨的 socks / http / shadowsocks（后端 `routingOutboundTypes` 同口径，别的类型 422）；库里遗留的不支持类型只读显示「x（节点端不支持）」，不自动删，要改配置先删掉它。
 - 路由组只有名称：新建弹窗与「改名」只填名称，「删除路由组」在组页面底部发布行右侧；不做说明、排序、成员管理的前端入口；成员只在节点侧改（节点详情「设置 › 路由」的编辑弹窗，`PUT v1/nodes/:id/route-groups`），组侧整组替换 `PUT v1/route-groups/:id/members` 10-21 已删。
 - 新规则插在兜底之前；兜底必须是最后一条启用的规则。匹配类型只给域名后缀、IP 段、兜底；库里旧类型（域名、端口、网络、来源）的规则只读显示、matcher 原样保存。启用与备注不在界面编辑，保存时原样带回。「添加规则」放段头（`AddRuleButton`，`RuleRows inlineAdd={false}`）。规则行有表头（# / 匹配类型 / 内容 / 出站 / 备注 / 顺序），备注列只读、≤639 隐藏。
 - 路由组的写（改组内路由、删组、改名）影响多个节点：要 reauth 与幂等键，带组的 `row_version`，冲突刷新，引用冲突 409 原文就地提示。

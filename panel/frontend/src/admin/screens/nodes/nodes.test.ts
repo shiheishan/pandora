@@ -678,21 +678,37 @@ describe('routing rows', () => {
   })
 
   it('validates outbound rows like validateRoutingPayload', () => {
-    const ok = rowsToOutbounds([{ tag: ' US-LAX-01 ', type: 'vless', settings: '{"server":"a"}' }, { tag: 'hk', type: 'trojan', settings: '' }])
+    const ok = rowsToOutbounds([{ tag: ' US-LAX-01 ', type: 'shadowsocks', settings: '{"server":"a"}' }, { tag: 'hk', type: 'socks', settings: '{"server":"proxy.example.com","server_port":1080}' }])
     expect(ok.errors).toEqual({})
     expect(ok.outbounds).toEqual([
-      { tag: 'US-LAX-01', type: 'vless', settings: { server: 'a' } },
-      { tag: 'hk', type: 'trojan', settings: {} },
+      { tag: 'US-LAX-01', type: 'shadowsocks', settings: { server: 'a' } },
+      { tag: 'hk', type: 'socks', settings: { server: 'proxy.example.com', server_port: 1080 } },
     ])
     const bad = rowsToOutbounds([
-      { tag: 'Direct', type: 'vless', settings: '{}' },
-      { tag: 'hk', type: 'vless', settings: '{' },
-      { tag: 'HK', type: 'vless', settings: '{}' },
-      { tag: '', type: 'vless', settings: '[]' },
-      { tag: 'x'.repeat(65), type: 'vless', settings: '{}' },
-      { tag: 'arr', type: 'vless', settings: '[1]' },
+      { tag: 'Direct', type: 'shadowsocks', settings: '{}' },
+      { tag: 'hk', type: 'shadowsocks', settings: '{' },
+      { tag: 'HK', type: 'shadowsocks', settings: '{}' },
+      { tag: '', type: 'shadowsocks', settings: '[]' },
+      { tag: 'x'.repeat(65), type: 'shadowsocks', settings: '{}' },
+      { tag: 'arr', type: 'shadowsocks', settings: '[1]' },
     ])
     expect(bad.errors).toEqual({ 0: '不能叫 direct 或 block', 1: 'settings 不是合法的 JSON', 2: '标签重复', 3: '标签 1–64 字', 4: '标签 1–64 字', 5: 'settings 必须是 JSON 对象' })
+  })
+
+  it('rejects outbound types the node cannot dial and incomplete proxy settings', () => {
+    const r = rowsToOutbounds([
+      { tag: 'a', type: 'vless', settings: '{}' },
+      { tag: 'b', type: 'wireguard', settings: '{}' },
+      { tag: 'c', type: 'socks', settings: '{}' },
+      { tag: 'd', type: 'http', settings: '{"server":"h","server_port":70000}' },
+      { tag: 'e', type: 'http', settings: '{"server":"h.example.com","server_port":443,"tls":true}' },
+    ])
+    expect(r.errors).toEqual({
+      0: '节点端不支持 vless，只能用 socks、http、shadowsocks',
+      1: '节点端不支持 wireguard，只能用 socks、http、shadowsocks',
+      2: '请填服务器地址',
+      3: '端口为 1–65535 的整数',
+    })
   })
 })
 
