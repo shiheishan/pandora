@@ -1,5 +1,4 @@
 import type { ComponentType } from 'react'
-import { parseHash } from '../../core/router'
 import { preloadable } from '../../shell/preloadable'
 import type { ModuleKey } from '../modules'
 
@@ -45,7 +44,8 @@ export const SCREENS = Object.fromEntries(KEYS.map((key) => [key, ENTRIES[key].C
  * 不预取的话，页面分包要等恢复登录回来、外框渲染到页面时才开始下，多走一轮网络。失败不管（真渲染时由页面边界处理）。
  */
 export function preloadScreen(hash: string): void {
-  const [, head = ''] = parseHash(hash).path.split('/')
+  // 只取地址的第一段（#/users/list?x → users）；不引 core/router，登录前的主包里没有它
+  const [, head = ''] = hash.replace(/^#/, '').split('?')[0]!.split('/')
   load(Object.hasOwn(LOADERS, head) ? (head as ModuleKey) : 'dash').catch(() => undefined)
 }
 

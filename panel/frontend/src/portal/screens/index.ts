@@ -1,7 +1,6 @@
 import type { ComponentType } from 'react'
-import { parseHash } from '../../core/router'
 import { preloadable } from '../../shell/preloadable'
-import { resolvePage, type PageKey } from '../pages'
+import type { PageKey } from '../pages'
 
 /** 页面入参：页面之后剩下的路径段（已解码），如 #/orders/<订单 id> → rest = [订单 id]；查询串用 core/router 的 useHashLocation 读 */
 export interface PortalScreenProps {
@@ -37,11 +36,12 @@ export const SCREENS = Object.fromEntries(KEYS.map((key) => [key, ENTRIES[key].C
 >
 
 /**
- * 按地址预取当前页的分包（落点与外框同一个 resolvePage：未知地址、桌面上的 #/me 都按我的套餐）。
+ * 按地址预取当前页的分包（落点同 pages.ts 的 resolvePage：未知地址、桌面上的 #/me 都按我的套餐；这里不引 pages.ts，它带全部页面标题，登录前的主包不要它）。
  * 不预取的话，页面分包要等恢复登录回来、外框渲染到页面时才开始下，多走一轮网络；
  * 外框此时也被 Suspense 一起挂起，外框自己的查询跟着晚发。失败不管（真渲染时由页面边界处理）。
  */
 export function preloadScreen(hash: string): void {
-  const desktop = window.matchMedia('(min-width: 960px)').matches
-  ENTRIES[resolvePage(parseHash(hash).path, { desktop }).page].preload().catch(() => undefined)
+  const [, head = ''] = hash.replace(/^#/, '').split('?')[0]!.split('/')
+  const known = Object.hasOwn(LOADERS, head) && !(head === 'me' && window.matchMedia('(min-width: 960px)').matches)
+  ENTRIES[known ? (head as PageKey) : 'subs'].preload().catch(() => undefined)
 }
