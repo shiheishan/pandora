@@ -540,3 +540,34 @@ func TestLegacySubscribePathRejectsBadToken(t *testing.T) {
 		}
 	}
 }
+
+func (f *deliverySvc) AdminTerminate(_ context.Context, _ uuid.UUID, reason string) (service.AdminRotateResult, error) {
+	f.adminReason = reason
+	return f.adminOut, f.revealErr
+}
+
+// 后台终止订阅：原因不足 5 字被拒且不调服务，成功响应只含 terminated 与 user_email，已终止的回 409，坏 id 回 404。
+func TestAdminTerminate(t *testing.T) {
+	f := &deliverySvc{adminOut: service.AdminRotateResult{UserEmail: "user@example.test"}}
+	e := newEngine(f, true)
+	path := "/v1/subscriptions/" + uuid.NewString() + "/terminate"
+	if w := do(e, http.MethodPost, path, `{"reason":"太短"}`); w.Code != http.StatusUnprocessableEntity || f.adminReason != "" {
+		t.Fatalf("原因太短: %d reason=%q", w.Code, f.adminReason)
+	}
+	w := do(e, http.MethodPost, path, `{"reason":"  用户退出，后台终止  "}`)
+	if w.Code != http.StatusOK || f.adminReason != "用户退出，后台终止" {
+		t.Fatalf("%d reason=%q", w.Code, f.adminReason)
+	}
+	got := decMap(t, w)
+	sameKeys(t, got, "terminated", "user_email")
+	if got["terminated"] != true || got["user_email"] != "user@example.test" {
+		t.Fatalf("%v", got)
+	}
+	f.revealErr = service.ErrAlreadyTerminated
+	if w := do(e, http.MethodPost, path, `{"reason":"重复终止同一份订阅"}`); w.Code != http.StatusConflict {
+		t.Fatalf("已终止应 409: %d", w.Code)
+	}
+	if w := do(e, http.MethodPost, "/v1/subscriptions/not-a-uuid/terminate", `{"reason":"用户退出，后台终止"}`); w.Code != http.StatusNotFound {
+		t.Fatalf("坏 id: %d", w.Code)
+	}
+}

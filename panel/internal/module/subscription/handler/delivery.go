@@ -192,3 +192,27 @@ func (h *Handler) rotateLimit() gin.HandlerFunc {
 		c.Next()
 	}
 }
+
+// adminTerminate 是后台终止一份订阅：原因必填（进审计），要重新验证；用户账号不动，记录与账本保留。
+func (h *Handler) adminTerminate(c *gin.Context) {
+	id, ok := subID(c)
+	if !ok {
+		return
+	}
+	var req adminRotateRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	reason := strings.TrimSpace(req.Reason)
+	if utf8.RuneCountInString(reason) < minRotateReason {
+		httpx.Fail(c, errs.Invalid(map[string]string{"reason": "请写清为什么要终止这份订阅，至少 5 个字。这条会进审计"}))
+		return
+	}
+	res, err := h.svc.AdminTerminate(c.Request.Context(), id, reason)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, adminTerminateResponse{Terminated: true, UserEmail: res.UserEmail})
+}

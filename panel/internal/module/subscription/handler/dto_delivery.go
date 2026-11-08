@@ -112,3 +112,9 @@ type adminRevealResponse struct {
 	UserEmail string `json:"user_email"`
 	URL       string `json:"url"`
 }
+
+// adminTerminateResponse 是后台终止订阅的回应。
+type adminTerminateResponse struct {
+	Terminated bool   `json:"terminated"`
+	UserEmail  string `json:"user_email"`
+}
