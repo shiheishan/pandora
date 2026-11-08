@@ -46,6 +46,10 @@
   background: var(--info);
 }
 
+.boost {
+  background: var(--warn);
+}
+
 .upgrade {
   background: var(--text-3);
 }

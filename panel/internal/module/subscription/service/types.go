@@ -191,6 +191,12 @@ type Usage struct {
 	ThrottleKbps *int
 }
 
+// BoostTier 是一档流量加油包：买下加 TrafficBytes 字节到本期可用流量，本期结束作废。
+type BoostTier struct {
+	TrafficBytes int64
+	Price        decimal.Decimal
+}
+
 // Summary 是一份订阅的摘要：行本身、状态口径、目录展示信息、配额、流量与重置次数（门户与后台共用）。
 type Summary struct {
 	Subscription
@@ -212,6 +218,8 @@ type Summary struct {
 	ResetsUsed int
 	ResetLimit *int
 	ResetPrice *decimal.Decimal
+	// Boosts 是这份订阅的套餐配的流量加油包档位（只订阅套餐有；按流量从小到大；永不为 nil）。是否能买（生效中、有限额流量）由 order 报价判断
+	Boosts []BoostTier
 	// Quotas 按 metric 升序、同一指标内周期起点倒序；永不为 nil
 	Quotas []Quota
 	// Usage 是这一份锁定版本的用量。

@@ -2,7 +2,7 @@ import { formatCount, formatMoney } from '../../../core/format'
 import type { Sales } from './api'
 import { formatPercent } from './model'
 
-const KIND_LABEL = { new: '新购', renewal: '续费', upgrade: '换套餐' } as const
+const KIND_LABEL = { new: '新购', renewal: '续费', upgrade: '换套餐', boost: '流量加油包' } as const
 
 export interface SalesView {
   empty: boolean

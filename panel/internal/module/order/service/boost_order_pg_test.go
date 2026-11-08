@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -82,6 +83,20 @@ func TestBoostPaidAddsBonus(t *testing.T) {
 	}
 	if n := e.count(t, ctx, `SELECT count(*) FROM order_items WHERE order_id = ? AND price_id IS NULL AND boost_bytes = ? AND snapshot_name LIKE '流量加油包 · %' AND unit_amount = 5`, c.OrderID, 10*gib); n != 1 {
 		t.Fatalf("订单行形状 %d", n)
+	}
+	// 收入构成里加油包单列一类（金额取订单实付，不受买后改价影响）
+	sb, err := e.svc.SalesBreakdown(ctx, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var boostSales *KindSales
+	for i := range sb.Kinds {
+		if sb.Kinds[i].Kind == string(KindBoost) {
+			boostSales = &sb.Kinds[i]
+		}
+	}
+	if boostSales == nil || boostSales.Orders < 1 || boostSales.Amount.IsZero() {
+		t.Fatalf("收入构成缺加油包: %+v", sb.Kinds)
 	}
 	e.assertNoDrift(t, ctx)
 }

@@ -1,5 +1,5 @@
 import type { Json, MockModule } from '../types.ts'
-import { assertNoPendingReset, BillingError, couponCheck, couponFace, isUuid, readStrict } from './billing.ts'
+import { assertNoPendingBoost, assertNoPendingReset, BillingError, couponCheck, couponFace, isUuid, readStrict } from './billing.ts'
 import { findPlan, MIN_PAYMENT, plansNow, type CatalogPlan, type CatalogPrice } from './catalog.ts'
 import { addInterval, gate, isDead, isLiveSub, isRevivable, portalState, subPermanent, usedBytes, type PortalState, type SubFixture } from './fixtures.ts'
 import { shopForUser } from '../admin/node-shop.ts'
@@ -27,6 +27,8 @@ export interface QuoteRow {
   subscription_id: string | null
   plan_id: string | null
   price_id: string | null
+  /** 只在流量加油包报价上有值 */
+  boost_bytes: number | null
   interval: string
   interval_count: number
   validity_days: number | null
@@ -98,8 +100,10 @@ interface RowSpec {
   start: number | null
   endMs: number | null
   credit: { credit: number; detail: CreditDetail } | null
-  /** 流量重置：不收券 */
+  /** 流量重置、流量加油包：不收券 */
   noDiscount?: boolean
+  /** 流量加油包这一档加多少字节 */
+  boostBytes?: number
 }
 
 /** strictCoupon：建单时优惠码不能用就整单拒绝；报价时写进 coupon_error、不让报价失败 */
@@ -109,8 +113,9 @@ function row(state: PortalState, spec: RowSpec, coupon: unknown, strictCoupon: b
   let couponError: string | null = null
   if (spec.noDiscount) {
     if (coupon !== undefined && coupon !== null && coupon !== '') {
-      if (strictCoupon) throw new BillingError(422, 'validation_failed', '流量重置不能使用优惠码')
-      couponError = '流量重置不能使用优惠码'
+      const msg = spec.boostBytes !== undefined ? '流量加油包不能使用优惠码' : '流量重置不能使用优惠码'
+      if (strictCoupon) throw new BillingError(422, 'validation_failed', msg)
+      couponError = msg
     }
   } else {
     try {
@@ -131,6 +136,7 @@ function row(state: PortalState, spec: RowSpec, coupon: unknown, strictCoupon: b
     subscription_id: spec.sub?.id ?? null,
     plan_id: spec.plan?.id ?? null,
     price_id: spec.price?.id ?? null,
+    boost_bytes: spec.boostBytes ?? null,
     interval: spec.price?.billing_interval ?? '',
     interval_count: spec.price?.interval_count ?? 0,
     validity_days: validityDays,
@@ -184,6 +190,7 @@ export interface QuoteInput {
   coupon_code?: unknown
   new_copy?: unknown
   node_product_id?: unknown
+  boost_bytes?: unknown
   /** 仅 mock 内部：路由填入当前用户 */
   user_id?: string
 }
@@ -297,6 +304,14 @@ export function quoteRows(state: PortalState, req: QuoteInput, at: number, stric
       const subtotal = plan.reset.price
       return [row(state, { sub, plan, price: null, start: null, endMs: null, credit: null, noDiscount: true }, coupon, strictCoupon, subtotal)]
     }
+    case 'boost': {
+      const sub = ownedSub(state, req.subscription_id)
+      const plan = findPlan(sub.plan_id)
+      if (!plan || plan.kind !== 'subscription' || !plan.boosts?.length || sub.limitBytes === null || sub.limitBytes <= 0 || !isLiveSub(sub)) return []
+      assertNoPendingBoost(state, sub.id)
+      const tiers = req.boost_bytes === undefined ? plan.boosts : plan.boosts.filter((b) => b.bytes === req.boost_bytes)
+      return tiers.map((b) => row(state, { sub, plan, price: null, start: null, endMs: null, credit: null, noDiscount: true, boostBytes: b.bytes }, coupon, strictCoupon, b.price))
+    }
     case 'node': {
       if (coupon !== undefined && coupon !== null && coupon !== '') throw new BillingError(422, 'validation_failed', '购买独立节点暂不支持优惠码')
       if (!state.subs.some((s) => isLiveSub(s))) throw new BillingError(409, 'conflict', '需要先有一份生效的套餐，才能买独立节点', { reason: 'need_subscription' })
@@ -313,6 +328,7 @@ export function quoteRows(state: PortalState, req: QuoteInput, at: number, stric
           subscription_id: null,
           plan_id: null,
           price_id: p.id,
+          boost_bytes: null,
           interval: p.interval,
           interval_count: p.interval_count,
           validity_days: null,
@@ -334,7 +350,7 @@ export function quoteRows(state: PortalState, req: QuoteInput, at: number, stric
       })
     }
     default:
-      throw new BillingError(422, 'validation_failed', '参数不合法', { action: '只能是 new、renew、stack、change 或 reset' })
+      throw new BillingError(422, 'validation_failed', '参数不合法', { action: '只能是 new、renew、stack、change、reset 或 boost' })
   }
 }
 
@@ -426,7 +442,7 @@ export const quote: MockModule = {
 
     'POST /v1/me/checkout/quote': async (ctx) => {
       if (!(await gate(ctx))) return
-      const body = await readStrict(ctx, ['action', 'subscription_id', 'plan_id', 'coupon_code', 'new_copy', 'node_product_id'])
+      const body = await readStrict(ctx, ['action', 'subscription_id', 'plan_id', 'coupon_code', 'new_copy', 'node_product_id', 'boost_bytes'])
       if (!body) return
       const state = portalState(ctx.user.userId)
       const at = Date.now()

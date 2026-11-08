@@ -40,6 +40,12 @@ describe('salesView', () => {
     expect(v.expiring[1]).toMatchObject({ estimate: '¥1,234.00' })
   })
 
+  it('流量加油包单列一类，计入总额', () => {
+    const v = salesView({ ...SALES, kinds: [...SALES.kinds, { kind: 'boost', amount: 10000, orders: 4 }] })
+    expect(v.total).toBe('¥1,000.00')
+    expect(v.kinds.find((k) => k.key === 'boost')).toMatchObject({ label: '流量加油包', share: '10.0%' })
+  })
+
   it('没有销售：empty，没有续费占比', () => {
     const v = salesView({ days: 7, kinds: [], plans: [], expiring: [] })
     expect(v.empty).toBe(true)

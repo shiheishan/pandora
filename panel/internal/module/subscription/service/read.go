@@ -255,10 +255,20 @@ func summaryOf(m model.Subscription, plan catalogsvc.Plan, versions map[uuid.UUI
 		ResetsUsed:     resetsUsed,
 		ResetLimit:     plan.ResetLimit,
 		ResetPrice:     plan.ResetPrice,
+		Boosts:         boostTiers(plan.Boosts),
 		Quotas:         qs,
 		Usage:          cur,
 		NextUsage:      nextUsageOf(m, plan, st, cur, versions),
 	}
+}
+
+// boostTiers 把套餐的加油包档位转成订阅读模型的形状（永不为 nil）。
+func boostTiers(bs []catalogsvc.Boost) []BoostTier {
+	out := make([]BoostTier, 0, len(bs))
+	for _, b := range bs {
+		out = append(out, BoostTier{TrafficBytes: b.TrafficBytes, Price: b.Price})
+	}
+	return out
 }
 
 // keys 返回集合的元素。

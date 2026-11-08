@@ -41,6 +41,8 @@ export function paySuccessText(o: Pick<OrderDetail, 'kind' | 'paid_amount' | 'to
       return '已叠加，总流量加上了'
     case 'traffic_reset':
       return '本期流量已清零'
+    case 'boost':
+      return '流量已加上'
     case 'upgrade':
       return '已换好，链接不变'
     default:

@@ -25,6 +25,8 @@ export interface CatalogPlan {
   throttle_kbps: number | null
   prices: CatalogPrice[]
   reset: { price: number; limit: number | null } | null
+  /** 流量加油包档位（订阅套餐才有；按流量从小到大） */
+  boosts?: Array<{ bytes: number; price: number }>
   /** 销售开关：目录 DTO 回 allow_new_purchase / allow_renewal；allowUpgrade 只给报价 / 落点 / 下单判断用 */
   allowNew: boolean
   allowRenewal: boolean
@@ -64,6 +66,10 @@ export const PLANS: readonly CatalogPlan[] = [
       price('6f1c2a10-0000-4000-8000-000000000013', 29900, 'year'),
     ],
     reset: { price: 1000, limit: 2 },
+    boosts: [
+      { bytes: 20 * GIB, price: 800 },
+      { bytes: 50 * GIB, price: 1800 },
+    ],
     allowNew: true,
     allowRenewal: true,
     allowUpgrade: true,
@@ -85,6 +91,10 @@ export const PLANS: readonly CatalogPlan[] = [
       price('6f1c2a10-0000-4000-8000-000000000023', 59900, 'year'),
     ],
     reset: null,
+    boosts: [
+      { bytes: 100 * GIB, price: 2500 },
+      { bytes: 200 * GIB, price: 4500 },
+    ],
     allowNew: true,
     allowRenewal: true,
     allowUpgrade: true,
@@ -105,6 +115,7 @@ export const PLANS: readonly CatalogPlan[] = [
       price('6f1c2a10-0000-4000-8000-000000000033', 49900, 'year'),
     ],
     reset: { price: 1500, limit: null },
+    boosts: [{ bytes: 50 * GIB, price: 2000 }],
     allowNew: true,
     allowRenewal: true,
     allowUpgrade: false,

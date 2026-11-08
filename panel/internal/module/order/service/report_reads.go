@@ -51,7 +51,7 @@ type PlanSales struct {
 	Orders int64
 }
 
-// SalesBreakdown 是窗口内套餐销售（新购、续费、换套餐，不含充值与流量包）按类型与按套餐的拆分。
+// SalesBreakdown 是窗口内套餐销售（新购、续费、换套餐、流量加油包，不含充值）按类型与按套餐的拆分。
 type SalesBreakdown struct {
 	Kinds []KindSales
 	Plans []PlanSales // 实付从高到低

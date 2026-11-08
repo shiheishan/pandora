@@ -34,6 +34,8 @@ const quoteRowSchema = z.object({
   /** 只在独立节点报价上有值，此时 price_id 是节点商品的价格档 */
   node_product_id: z.string().nullish(),
   price_id: z.string().nullable(),
+  /** 只在流量加油包报价上有值：这一档加多少字节 */
+  boost_bytes: z.number().int().nullable(),
   /** month / year / one_time；流量重置是 one_time */
   interval: z.string(),
   interval_count: z.number().int(),

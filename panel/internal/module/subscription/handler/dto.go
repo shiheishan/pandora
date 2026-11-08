@@ -40,6 +40,12 @@ type renewalPriceResponse struct {
 }
 
 // mySubscriptionResponse 是门户「我的套餐」里的一份。
+// boostTierResponse 是一档流量加油包：traffic_bytes 字节，price 整数分。
+type boostTierResponse struct {
+	TrafficBytes int64 `json:"traffic_bytes"`
+	Price        int64 `json:"price"`
+}
+
 type mySubscriptionResponse struct {
 	ID            string          `json:"id"`
 	PlanID        string          `json:"plan_id"`
@@ -64,6 +70,7 @@ type mySubscriptionResponse struct {
 	ResetsUsed   int                   `json:"resets_used"`
 	ResetLimit   *int                  `json:"reset_limit"`
 	ResetPrice   *int64                `json:"reset_price"`
+	Boosts       []boostTierResponse   `json:"boosts"`
 	NextResetAt  *time.Time            `json:"next_reset_at"`
 	Renewable    bool                  `json:"renewable"`
 	Stackable    bool                  `json:"stackable"`
@@ -153,6 +160,14 @@ func mySubscriptionFrom(s service.MySubscription) (mySubscriptionResponse, error
 	if s.NextUsage != nil {
 		nu := planUsageFrom(*s.NextUsage)
 		v.NextUsage = &nu
+	}
+	v.Boosts = make([]boostTierResponse, 0, len(s.Boosts))
+	for _, b := range s.Boosts {
+		c, err := cents(b.Price)
+		if err != nil {
+			return mySubscriptionResponse{}, err
+		}
+		v.Boosts = append(v.Boosts, boostTierResponse{TrafficBytes: b.TrafficBytes, Price: c})
 	}
 	if s.ResetPrice != nil {
 		c, err := cents(*s.ResetPrice)

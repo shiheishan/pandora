@@ -38,6 +38,7 @@ export function orderTitle(o: Pick<OrderRow, 'kind' | 'plan_name' | 'item_name' 
     case 'topup':
       return '余额充值'
     case 'traffic_reset':
+    case 'boost':
       return o.item_name
     case 'upgrade':
       return `${plan} · 变更套餐`
@@ -308,6 +309,7 @@ export function orderResult(o: Pick<OrderDetail, 'status' | 'kind' | 'cancel_rea
       if (o.kind === 'topup') return '余额已到账'
       if (o.kind === 'stack') return '已叠加，总流量加上了'
       if (o.kind === 'traffic_reset') return '本期流量已清零'
+      if (o.kind === 'boost') return '流量已加上，只在本期有效'
       if (o.kind === 'upgrade') return '已换好套餐，链接不变'
       if (o.kind === 'node') return '节点已加进你的套餐，在 App 里更新一下就能用'
       if (o.kind === 'renewal') return `已续上${until}`
@@ -410,6 +412,8 @@ export function rebuyQuery(o: Pick<OrderDetail, 'kind' | 'subscription_id' | 'it
       return sub && plan && price ? { change: sub, plan, price } : null
     case 'traffic_reset':
       return sub ? { reset: sub } : null
+    case 'boost':
+      return sub ? { boost: sub } : null
     default:
       return null
   }

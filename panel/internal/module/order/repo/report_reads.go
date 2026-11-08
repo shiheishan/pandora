@@ -59,8 +59,8 @@ type SalesPlanRow struct {
 	Orders int64           `gorm:"column:orders"`
 }
 
-// salesOrderCond 是「算进销售额」的订单：新购、续费、换套餐，已付或已履约，paid_at 落在 [from, to)；充值与流量包不是套餐销售。
-const salesOrderCond = `status IN ('paid', 'fulfilled') AND kind IN ('new', 'renewal', 'upgrade') AND paid_at >= ? AND paid_at < ?`
+// salesOrderCond 是「算进销售额」的订单：新购、续费、换套餐、流量加油包，已付或已履约，paid_at 落在 [from, to)；充值不是套餐销售（叠加、流量重置原来就不在内）。加油包在收入构成里单列一类。
+const salesOrderCond = `status IN ('paid', 'fulfilled') AND kind IN ('new', 'renewal', 'upgrade', 'boost') AND paid_at >= ? AND paid_at < ?`
 
 // SalesByKind 一条 SQL 按订单类型汇总实付（含余额支付的部分）与单数。
 func (r *Repo) SalesByKind(ctx context.Context, from, to time.Time) ([]SalesKindRow, error) {
