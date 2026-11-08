@@ -154,14 +154,8 @@ func (s *Service) claimNodePort(ctx context.Context, srv model.Server, c nodePor
 	}
 	var warnings []string
 	if c.CheckReserved {
-		addrs := []string{c.Host}
-		for _, a := range []*string{srv.Hostname, srv.PublicIPv4, srv.PublicIPv6, srv.PrivateIPv4} {
-			if a != nil {
-				addrs = append(addrs, *a)
-			}
-		}
 		policy := defaultNodePortPolicy
-		warning, err := policy.checkReserved(c.Port, policy.panelHost(addrs))
+		warning, err := policy.checkReserved(c.Port, policy.panelHost(portCheckAddrs(c.Host, srv)))
 		if err != nil {
 			return nil, err
 		}
@@ -205,4 +199,26 @@ func nodeWriteErr(err error, port int, l4 string) error {
 		return inventoryConflict("节点数据不满足约束，这次修改没有生效")
 	}
 	return err
+}
+
+// portCheckAddrs 是判断「是不是面板机」用的一组地址：节点对外地址加服务器报过的地址。
+// 服务器的主机名是机器自己的名字，不是网络地址：很多廉价机的主机名就是 localhost，它说明不了这台是不是面板机，
+// 所以主机名是 localhost 时不参与（节点自己的对外地址写 localhost 仍判为面板机）。
+func portCheckAddrs(host string, srv model.Server) []string {
+	addrs := []string{host}
+	if h := srv.Hostname; h != nil && !nodeHostnameIsLocal(*h) {
+		addrs = append(addrs, *h)
+	}
+	for _, a := range []*string{srv.PublicIPv4, srv.PublicIPv6, srv.PrivateIPv4} {
+		if a != nil {
+			addrs = append(addrs, *a)
+		}
+	}
+	return addrs
+}
+
+// nodeHostnameIsLocal 报告主机名是不是 localhost 一类的默认名。
+func nodeHostnameIsLocal(h string) bool {
+	h = nodeNormalizeHostAddr(h)
+	return h == "localhost" || h == "localhost.localdomain"
 }

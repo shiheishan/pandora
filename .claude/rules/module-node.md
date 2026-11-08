@@ -66,6 +66,7 @@ paths:
 - L4 唯一口径：`protocol.ListenL4` = 写入 `nodes.listen_l4` = pdnd `kernel/port_claims.go`（`protocol/port_l4.go`、`protocol/port_l4_test.go`）。
 - L4 三种取值 `tcp` / `udp` / `tcp+udp`；shadowsocks 无条件 `tcp+udp`（同端口 TCP、UDP 都听，用户 2026-10-14 定）。冲突口径 `protocol.L4Conflicts`：相等，或一方是 `tcp+udp`；`tcp` 与 `udp` 同端口可共存。门禁按 `protocol.ConflictingL4s` 查占用者（`repo.NodePortHolder`），提示标签 `443/TCP+UDP`。
 - 库里兜底是两条部分唯一索引 `nodes_listen_tcp_claim_key`（`listen_l4 IN ('tcp','tcp+udp')`）与 `nodes_listen_udp_claim_key`（`IN ('udp','tcp+udp')`），都译成 `repo.ErrListenClaimTaken`（00038）。改 L4 规则时两条索引、`repo.inventoryErrs` 映射、pdnd 用例表一起改。
+- 「是不是面板机」的判断地址由 `portCheckAddrs` 给（节点对外地址加服务器的公网、私网 IP 与主机名）：服务器主机名是 localhost 或 localhost.localdomain（廉价机的默认名）时不参与，否则 443 这类面板端口会把任何这样的机器误判成面板机而被拒（2026-11-08 香港hkt独立1 的 325、757 就是这样被拒的）；节点自己的对外地址写 localhost 仍判为面板机。守卫：`TestPortCheckAddrsIgnoresLocalHostname`。
 - 建（绑了服务器时）、改、绑定 / 改绑都在服务器行锁内 `claimNodePort`；冲突 409。锁序：节点行 → 服务器行（`PatchNode`、`BindNode`）。没绑服务器的节点不占端口：端口唯一索引带 `server_id IS NOT NULL`，端口值只是配置。
 
 ## 节点与服务器的绑定（用户 2026-10-20 定）
