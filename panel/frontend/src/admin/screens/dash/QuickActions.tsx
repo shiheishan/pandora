@@ -1,14 +1,15 @@
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Card } from '../../../ui'
 import { NAV_ICONS } from '../../nav-icons'
+import { CopyMySub } from './CopyMySub'
 import css from './Dash.module.css'
 import { QUICK_ACTIONS } from './model'
 import { Section, targetHref } from './parts'
 
-/** 常用操作：纯导航，不请求数据，所以不会加载中或失败 */
+/** 常用操作：八个入口纯导航，不请求数据，所以不会加载中或失败；右上角「复制我的订阅」是点了才请求的按钮 */
 export function QuickActions() {
   return (
-    <Section id="dash-quick" title="常用操作">
+    <Section id="dash-quick" title="常用操作" extra={<CopyMySub />}>
       <Card flush>
         <div className={css.quick}>
           {QUICK_ACTIONS.map((action) => (
