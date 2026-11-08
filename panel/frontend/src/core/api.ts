@@ -292,6 +292,11 @@ export interface ApiClientOptions {
   refreshLockName?: string
   /** 一次 refresh（含排队等锁）的时限（毫秒），超时按 network_error 抛出；默认 15 秒。 */
   refreshTimeoutMs?: number
+  /**
+   * 首帧前已经发出的 refresh（`core/boot-refresh.ts` 的 `takeBootRefresh`）：有就用它的响应、不再发一次。
+   * 只在拿到锁之后取，取到一次以后返回 null；它的响应照原样解析、写内存令牌。
+   */
+  bootRefresh?: () => Promise<Response> | null
 }
 
 export interface ApiClient {
@@ -331,6 +336,16 @@ const reauthResponseSchema = tokenResponseSchema
 
 function isAbort(error: unknown, signal?: AbortSignal): boolean {
   return signal?.aborted === true || (error instanceof DOMException && error.name === 'AbortError')
+}
+
+/** 首帧前发出的 refresh 不受本页 AbortSignal 控制：超时时不再等它，按断网抛出。 */
+function untilAborted<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason)
+    const abort = () => reject(signal.reason)
+    signal.addEventListener('abort', abort, { once: true })
+    pending.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
+  })
 }
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -397,13 +412,16 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     }
     let res: Response
     try {
-      res = await doFetch(resolveApiUrl('v1/auth/refresh', baseUrl()), {
-        method: 'POST',
-        headers: new Headers({ Accept: 'application/json' }),
-        credentials: 'same-origin',
-        cache: 'no-store',
-        signal,
-      })
+      const boot = options.bootRefresh?.() ?? null
+      res = await (boot
+        ? untilAborted(boot, signal)
+        : doFetch(resolveApiUrl('v1/auth/refresh', baseUrl()), {
+            method: 'POST',
+            headers: new Headers({ Accept: 'application/json' }),
+            credentials: 'same-origin',
+            cache: 'no-store',
+            signal,
+          }))
     } catch (cause) {
       throw new ApiError({ status: 0, code: 'network_error', message: '网络连接失败，请检查网络后重试', cause })
     }

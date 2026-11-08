@@ -1,5 +1,6 @@
-import { Component, lazy, Suspense, type ComponentType, type ReactElement, type ReactNode } from 'react'
+import { Component, Suspense, type ComponentType, type ReactElement, type ReactNode } from 'react'
 import { isChunkLoadError } from './chunk-error'
+import { preloadable } from './preloadable'
 import css from './ShellLoader.module.css'
 
 export interface ShellLoaderText {
@@ -11,23 +12,15 @@ export interface ShellLoaderText {
 
 /**
  * 外框懒加载：登录首屏只下载登录页，外框（各页面、导航、实时连接）登录后才取。
- * preloadShell 只调一次 load、缓存那个 promise，lazy 复用它：已登录冷启动时入口可以先调它，与 React 挂载并行下载。
+ * preloadShell 只调一次 load、缓存那个 promise：已登录冷启动时入口可以先调它，与 React 挂载并行下载；取回后直接渲染、不再挂起（见 preloadable.ts）。
  * 分包取不到（多半是发了新版本、旧文件已删）时边界提示刷新，不白屏。
  */
 export function createShellLoader(
   load: () => Promise<{ Shell: ComponentType }>,
   text: ShellLoaderText,
 ): { ShellLoader: () => ReactElement; preloadShell: () => Promise<unknown> } {
-  let shellPromise: Promise<{ Shell: ComponentType }> | null = null
-
-  function preloadShell(): Promise<{ Shell: ComponentType }> {
-    if (!shellPromise) {
-      shellPromise = load()
-    }
-    return shellPromise
-  }
-
-  const Shell = lazy(() => preloadShell().then((m) => ({ default: m.Shell })))
+  const { Component: Shell, preload } = preloadable(() => load().then((m) => m.Shell))
+  const preloadShell = (): Promise<unknown> => preload()
 
   function ShellFallback() {
     return <div className={css.page} role="status" aria-label="加载中" />

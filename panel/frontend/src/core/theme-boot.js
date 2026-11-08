@@ -34,6 +34,40 @@
     if (homeOff) root.setAttribute('data-home', 'off')
   }
 
+  // 有登录标志（不含秘密）的冷启动：恢复登录的 refresh 在这里先发出，不等入口模块下载、解析完再发，
+  // 省掉一轮串行往返（后台的入口脚本没走 CDN，冷启动要下好一阵）。这里只发请求、不读响应：
+  // 响应（Promise<Response>）挂在 window.__pandoraBootRefresh 上，由 core/boot-refresh.ts 取走一次、交给 api.ts
+  // 按原来的口径解析与写内存令牌（令牌照旧只在 api 的闭包里，不进任何存储）；没人取就作废。
+  // 与 api.ts 同一把 navigator.locks（跨标签页串行），同样带 cookie、不走缓存。
+  // 地址带快捷 / 邮件登录令牌时不发：那时入口不恢复旧会话（portal/main.tsx 的 restoreSession: false）
+  try {
+    var app = root.getAttribute('data-app')
+    var path = (window.location.hash || '').split('?')[0]
+    if (
+      (app === 'portal' || app === 'admin') &&
+      typeof window.fetch === 'function' &&
+      storage &&
+      storage.getItem('pandora-' + app + '-session') === '1' &&
+      !/^#\/(quick-login|mail-login)\//.test(path)
+    ) {
+      var send = function () {
+        return window.fetch('v1/auth/refresh', {
+          method: 'POST',
+          headers: { Accept: 'application/json' },
+          credentials: 'same-origin',
+          cache: 'no-store',
+        })
+      }
+      var locks = window.navigator && window.navigator.locks
+      var pending = locks && locks.request ? locks.request('pandora-' + app + '-refresh', send) : send()
+      // 先接住失败，免得没人取时报未处理的拒绝；取走的一方仍会看到原来的拒绝
+      pending.catch(function () {})
+      Object.defineProperty(window, '__pandoraBootRefresh', { value: pending, configurable: true })
+    }
+  } catch {
+    // 发不出去：入口照旧自己 refresh
+  }
+
   // 门户的生效主题（后台「外观」里切的那套颜色）：上次从 v1/appearance 拿到的值由
   // portal/appearance.ts 缓存在 pandora-portal-appearance，这里在首帧前写到 <html> 上，
   // 自定义主题的站点不再先画默认色、等接口回来再换色。只在门户入口（<html data-app="portal">）；

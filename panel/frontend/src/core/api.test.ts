@@ -708,6 +708,39 @@ describe('refreshSession', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
   })
+
+  it('uses the refresh theme-boot.js already sent, once, then refreshes by itself', async () => {
+    let boot: Promise<Response> | null = Promise.resolve(refreshOk('tok-boot'))
+    const take = () => {
+      const p = boot
+      boot = null
+      return p
+    }
+    const { client, tokens, calls } = setup([refreshOk('tok-own')], { bootRefresh: take }, null)
+    expect(await client.refreshSession()).toBe(true)
+    expect(tokens.get()).toBe('tok-boot')
+    expect(calls).toHaveLength(0)
+    expect(await client.refreshSession()).toBe(true)
+    expect(tokens.get()).toBe('tok-own')
+    expect(calls).toHaveLength(1)
+  })
+
+  it('reads the early refresh with the same rules: a rejected cookie signs out, a failed fetch is network_error', async () => {
+    const rejected = setup([], { bootRefresh: () => Promise.resolve(envelope(401, 'unauthorized')) }, null)
+    expect(await rejected.client.refreshSession()).toBe(false)
+    expect(rejected.tokens.get()).toBeNull()
+
+    const failed = setup([], { bootRefresh: () => Promise.reject(new TypeError('Failed to fetch')) }, null)
+    expect((await rejection(failed.client.refreshSession())).code).toBe('network_error')
+  })
+
+  it('stops waiting for a stalled early refresh at the timeout', async () => {
+    const tokens = createTokenStore('admin', { storage: null, events: null })
+    const fetchSpy = vi.fn()
+    const client = createApiClient({ tokens, fetch: fetchSpy, baseUrl: () => ADMIN_BASE, refreshTimeoutMs: 20, bootRefresh: () => new Promise<Response>(() => undefined) })
+    expect((await rejection(client.refreshSession())).code).toBe('network_error')
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
 })
 
 describe('requestRaw', () => {

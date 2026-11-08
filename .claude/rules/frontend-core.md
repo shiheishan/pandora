@@ -23,6 +23,7 @@ paths:
   - 收到 signed-out：本页清令牌（走 runtime 清查询缓存的路径），不回广播；收到 signed-in 且本页没有令牌：本页自己调一次 refresh 换自己的 access
 - 登录状态四种（`shell/session.ts` 的 `createSessionTracker`，`shell/runtime.tsx` 的 `useSession()`）：`unknown`（开机恢复中）/ `signed-in` / `signed-out` / `unavailable`
   - 开机：有登录标志才调一次 `api.refreshSession()`（单飞、`navigator.locks`）；没有标志直接 signed-out，不调 refresh（匿名访客不耗限速）。refresh 被拒（4xx）删标志、signed-out；429、5xx、断网是 `unavailable`：一句话 + 重试（`shell/SessionGate.tsx` 的 `SessionPending`），不当成未登录、不删标志
+  - 首帧前早发（11-08 性能批）：有登录标志、地址不带快捷 / 邮件登录令牌时，`core/theme-boot.js` 在同一把锁（`pandora-<app>-refresh`）下先发 `POST v1/auth/refresh`（同 api.ts 的方法、头、`credentials`、`cache`），只把 `Promise<Response>` 挂在 `window.__pandoraBootRefresh`（不可枚举、不读响应体）；`core/boot-refresh.ts` 的 `takeBootRefresh` 取走一次，经 `createApiClient` 的 `bootRefresh` 交给 `refreshSessionCore`（拿到锁之后取），响应照原口径解析、写内存令牌，之后的 refresh 照常自己发；早发的请求卡住时 15 秒时限照样生效（`untilAborted`）。挂在 window 上的只是还没读的响应：同源脚本本来就能自己调 refresh，不比现状弱。守卫：`tests/theme-boot.test.ts` 的 "early refresh"、`api.test.ts` 的 "uses the refresh theme-boot.js already sent"
   - `unknown` 时两边入口画加载占位（与外框加载同一个空白占位），不闪登录页、不闪首页；门户「退出后停在空地址就跳登录页」只在 signed-in → signed-out 时触发，unknown → signed-out 不算
   - 门户地址带快捷 / 邮件登录令牌时 `createAppRuntime('portal', { restoreSession: false })`：不开机恢复旧会话，免得旧会话的 refresh 与这次登录赛跑、最后令牌与 cookie 不是同一个人
   - 守卫：`shell/session.test.ts`；浏览器用例 `tests/browser/portal-session.spec.ts`（S1：登录后刷新仍是登录态）

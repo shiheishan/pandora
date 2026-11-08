@@ -7,6 +7,7 @@ import './home.css'
 import './scale.css'
 import { App } from './App'
 import { mailLoginTokenFromHash, quickLoginTokenFromHash, takeInviteFromUrl } from './entry-links'
+import { preloadScreen } from './screens'
 import { readCachedSkin } from './skin'
 import { preloadShell } from './ShellLoader'
 import { preloadShell as preloadQiqiyunShell } from './skins/qiqiyun/ShellLoader'
@@ -18,8 +19,11 @@ const urlLogin =
 const runtime = createAppRuntime('portal', { restoreSession: !urlLogin })
 const invite = takeInviteFromUrl()
 
-// 有登录标志的冷启动（多半刷新后还登录着）并行取 Shell 块，不等开机恢复登录与根组件首次渲染
-if (runtime.tokens.hasSessionHint() && !urlLogin) (readCachedSkin() === 'qiqiyun' ? preloadQiqiyunShell : preloadShell)().catch(() => undefined) // 失败由 ShellLoader 的边界显示
+// 有登录标志的冷启动（多半刷新后还登录着）并行取 Shell 块与当前页的分包，不等开机恢复登录与根组件首次渲染
+if (runtime.tokens.hasSessionHint() && !urlLogin) {
+  ;(readCachedSkin() === 'qiqiyun' ? preloadQiqiyunShell : preloadShell)().catch(() => undefined) // 失败由 ShellLoader 的边界显示
+  preloadScreen(window.location.hash)
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

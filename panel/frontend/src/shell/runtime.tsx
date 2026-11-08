@@ -1,6 +1,7 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createApiClient, isApiError, noContent, type ApiClient } from '../core/api'
+import { takeBootRefresh } from '../core/boot-refresh'
 import { createQueryClient, createRealtimeInvalidator } from '../core/query'
 import { openEventStream, type SseEvent } from '../core/sse'
 import { createTokenStore, type AppName, type TokenStore } from '../core/token'
@@ -42,6 +43,8 @@ export function createAppRuntime(
     requestReauth: options.requestReauth,
     requestChallenge: () => challenge.request(),
     refreshLockName,
+    // 首帧前 theme-boot.js 已发出的 refresh：开机恢复登录直接用它的响应
+    bootRefresh: takeBootRefresh,
     // 被边缘防护拦下的响应：让入口挂的弹窗提示「刷新页面完成验证」
     onIntercepted: (error) => interception.report(error),
   })

@@ -1,4 +1,6 @@
-import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
+import type { ComponentType } from 'react'
+import { parseHash } from '../../core/router'
+import { preloadable } from '../../shell/preloadable'
 import type { ModuleKey } from '../modules'
 
 /** 页面入参：当前标签（无标签模块为 null）与标签之后剩下的路径段（已解码），如 #/users/list/<id> → rest = [id] */
@@ -7,10 +9,9 @@ export interface AdminScreenProps {
   rest: string[]
 }
 
-type AdminScreen = LazyExoticComponent<ComponentType<AdminScreenProps>>
 type Loader = () => Promise<{ default: ComponentType<AdminScreenProps> }>
 
-// 每个模块一个分包。加载函数单独留着，外框空闲时按它预取：切模块时分包已经在本地，不再出现「骨架 → 内容」的闪一下。
+// 每个模块一个分包。加载函数单独留着：开机按地址先取当前模块，外框稳定后空闲时预取其余模块，切模块时分包已经在本地，不再出现「骨架 → 内容」的闪一下。
 const LOADERS: Readonly<Record<ModuleKey, Loader>> = {
   dash: () => import('./dash'),
   setup: () => import('./setup'),
@@ -25,26 +26,37 @@ const LOADERS: Readonly<Record<ModuleKey, Loader>> = {
   security: () => import('./security'),
 }
 
-// 同一个加载函数只真正调一次：lazy 与预取共用同一个 promise
-const pending = new Map<ModuleKey, ReturnType<Loader>>()
-function load(key: ModuleKey): ReturnType<Loader> {
-  let p = pending.get(key)
-  if (!p) {
-    p = LOADERS[key]()
-    pending.set(key, p)
-    // 失败时忘掉这次结果，下次点进去可以重试
-    p.catch(() => pending.delete(key))
-  }
-  return p
+const KEYS = Object.keys(LOADERS) as ModuleKey[]
+// 同一个模块只真正取一次（失败后忘掉、下次重试，见 shell/preloadable.ts）
+const ENTRIES = Object.fromEntries(KEYS.map((key) => [key, preloadable(() => LOADERS[key]().then((m) => m.default))])) as Record<
+  ModuleKey,
+  ReturnType<typeof preloadable<AdminScreenProps>>
+>
+const started = new Set<ModuleKey>()
+function load(key: ModuleKey): Promise<unknown> {
+  started.add(key)
+  return ENTRIES[key].preload()
 }
 
-export const SCREENS = Object.fromEntries((Object.keys(LOADERS) as ModuleKey[]).map((key) => [key, lazy(() => load(key))])) as Record<ModuleKey, AdminScreen>
+export const SCREENS = Object.fromEntries(KEYS.map((key) => [key, ENTRIES[key].Component])) as Record<ModuleKey, ComponentType<AdminScreenProps>>
 
-/** 空闲时把还没加载的模块分包都取回来；失败不管（真点进去时由页面边界处理） */
+/**
+ * 按地址预取当前模块的分包（认不出的模块按仪表盘，与 modules.ts 的 resolveRoute 同口径；旧地址改写到别的模块的少数情况多取一个包，不影响对错）。
+ * 不预取的话，页面分包要等恢复登录回来、外框渲染到页面时才开始下，多走一轮网络。失败不管（真渲染时由页面边界处理）。
+ */
+export function preloadScreen(hash: string): void {
+  const [, head = ''] = parseHash(hash).path.split('/')
+  load(Object.hasOwn(LOADERS, head) ? (head as ModuleKey) : 'dash').catch(() => undefined)
+}
+
+// 外框挂上后等这么久再开始逐个预取别的模块：首屏的页面分包、字体和接口先走，不和它们抢带宽
+const PRELOAD_AFTER_MS = 3000
+
+/** 首屏稳定后，空闲时把还没加载的模块分包都取回来；失败不管（真点进去时由页面边界处理） */
 export function preloadScreens(): () => void {
-  const keys = (Object.keys(LOADERS) as ModuleKey[]).filter((k) => !pending.has(k))
   let i = 0
   let handle = 0
+  let keys: ModuleKey[] = []
   const idle = typeof requestIdleCallback === 'function' ? requestIdleCallback : (cb: () => void) => window.setTimeout(cb, 300)
   const cancel = typeof cancelIdleCallback === 'function' ? cancelIdleCallback : window.clearTimeout
   const step = () => {
@@ -53,6 +65,12 @@ export function preloadScreens(): () => void {
     load(key).catch(() => undefined)
     handle = idle(step) as unknown as number
   }
-  handle = idle(step) as unknown as number
-  return () => cancel(handle)
+  const start = window.setTimeout(() => {
+    keys = KEYS.filter((k) => !started.has(k))
+    handle = idle(step) as unknown as number
+  }, PRELOAD_AFTER_MS)
+  return () => {
+    window.clearTimeout(start)
+    cancel(handle)
+  }
 }
