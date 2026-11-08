@@ -191,6 +191,11 @@ export function Copy(props: {
             复制链接
             {link?.url && <code className={css.copyTail}>····{tail}</code>}
           </Btn>
+          {!link?.url && (
+            <p className={css.note} role="status">
+              这一份的链接暂时用不了，所以上面两个按钮点不了。请到<a href={href('/tickets')}>工单支持</a>告诉我们，会尽快处理。
+            </p>
+          )}
           {showNameNudge && (
             <div className={css.nudge}>
               <span>起个名字，好分清是谁的</span>
