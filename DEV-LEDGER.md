@@ -1608,5 +1608,6 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 ### 2026-11-08 流量加油包 第二批（用户端入口与购买路径 + 收入构成，本地提交未发布）
 - 做了：①订阅接口 `GET v1/me/subscriptions` 每份多 `boosts`（套餐档位，永不为 null）；②用户端确认页 `#/checkout?boost=<一份>[&tier=<字节>]`（「加多少」选档、不收券、完成页「流量已加上」）、订单页种类 `boost`、付款成功文案；③入口：「这一份」里「流量加油包 · ¥X 起」行和流量快用完提示里的「加油包 · ¥X 起」按钮；④仪表盘「收入构成」把加油包单列一类（`salesOrderCond` 并入 boost，前端类型、配色、假数据同步）；⑤门户假后端支持 `action=boost` 报价、`POST …/boost`、履约加 `bonus_bytes`，专业版 / 标准版种子带档位。
 - 验证：Go order / subscription 全包测试（真 PG）绿，`TestBoostPaidAddsBonus` 加了收入构成断言；前端 typecheck、eslint+knip、全量 vitest 2234 条绿（含叫法守卫）；新增 `tests/mock-portal-boost.test.ts`（4 条）。浏览器（ego，门户假后端，桌面宽度）走通：我的套餐出入口行 → 确认页两档 → 余额付款 → 完成页 → 订单页出现「流量加油包 · 专业版」→ 剩余流量 520G→620G。
-- 未验证 / 没做：手机宽度（375）下新入口与确认页没亲眼看；真支付渠道链路；后台「收入构成」页面没在浏览器看（只有单测）；Go 的 deadcode 脚本本机离线跑不了（取不到工具），以 CI 为准；`tests/browser` 的购买路径用例没动（旧文字未变）。nothing deployed。
+- 手机宽度 375 已补验：套餐页与确认页无横向溢出（scrollWidth=clientWidth=375），入口行高 63、档位行高 75、主按钮高 50；流量快用完提示里的小按钮在手机上没看（种子里没有用量过 80% 的订阅）。
+- 未验证 / 没做：真支付渠道链路；后台「收入构成」页面没在浏览器看（只有单测）；Go 的 deadcode 脚本本机离线跑不了（取不到工具），以 CI 为准；`tests/browser` 的购买路径用例没动（旧文字未变）。nothing deployed。
 - 回滚：纯代码，回退提交即可；迁移回滚见第一批。线上要发布 acbb3727 之后这一批，由主会话按固定流程。
