@@ -77,7 +77,8 @@ paths:
 - 试用标记（P13，用户 10-21 定）：门户 `MySubscriptions` 按本人一次 `repo.TrialSubscriptionIDs`（按 `subscription_trials.user_id` 主键）填 `IsTrial`，DTO `is_trial`；不放进 `summarize`，免得 order、giftcard 的 `ByUser` 每次多一条 SQL（`service/portal.go`、`repo/trials.go`）。后台用户详情、用户列表经 `AdminSubs`（`service/admin_reads.go`）整页一次 `TrialSubscriptionIDs` 批量填 identity `AdminSub.IsTrial`（DTO `is_trial`，列表与详情同一入口）
 - 注销账号 `CloseUserSubscriptions`：identity 在注销事务里调，生效中的改 expired（到期截到现在）、关续费窗口、吊销全部凭据，提交后通知名单（`service/close.go`）
 - 后台直接改：`AdminSetPeriodEnd` 只改生效中的到期时刻（晚于现在、10 年内，不折算流量），`AdminSetQuotaLimit` 按「指标 + 周期」改一行当期上限（0–10 TiB 或不限，下个周期滚动按套餐当前版本重设）；都要原因，各写一条订阅事件（`period_end_set` / `quota_limit_set`，状态不变）与审计，并推实时变更（`service/admin_edit.go`）
-- 后台改订阅（改到期、改上限、加时长、加流量、重置流量、改设备数、换链接）一律经 `lockForAdmin` / `rejectDeletedOwner`：先不加锁读出属主，经 identity 的 `IsDeleted`（给用户行加共享锁）拒已注销账号 409，再锁订阅行（`service/internal.go`）。给 order/giftcard 的写方法（Provision、Renew、Extend 等）不在这里判断：注销时待付订单已在同一事务里取消，order、giftcard 在各自事务开头判断。
+- 后台终止订阅 `AdminTerminate`（2026-11-08，`service/terminate.go`，`POST /v1/subscriptions/:id/terminate`，重新验证 + 原因 5–200 字，审计 `subscription.terminated_by_admin`）：生效中的改 expired（到期截到现在）、关续费窗口、吊销该份全部凭据（原因 `admin_terminated`）、提交后通知名单；记录与账本都留，不退款，不动用户账号；已终止（expired 且窗口已关）回 409 `ErrAlreadyTerminated`。没有物理删除订阅：订阅被订单、礼品卡、流量账引用（用户 2026-11-08 选「终止并留存」）。
+- 后台改订阅（改到期、改上限、加时长、加流量、重置流量、改设备数、换链接、终止）一律经 `lockForAdmin` / `rejectDeletedOwner`：先不加锁读出属主，经 identity 的 `IsDeleted`（给用户行加共享锁）拒已注销账号 409，再锁订阅行（`service/internal.go`）。给 order/giftcard 的写方法（Provision、Renew、Extend 等）不在这里判断：注销时待付订单已在同一事务里取消，order、giftcard 在各自事务开头判断。
 
 ## 送流量
 - `GrantBonus`（`service/bonus.go`）：礼品卡、后台「加流量」（`AdminGrantTraffic`，同一事务、审计 `traffic_granted`）、盲盒奖品共用，加到流量配额行的 `bonus_value`（饱和加）：订阅套餐加在本周期 cycle 行（按月重置的套餐是本月 month 行；滚动时清零，当期有效），一次性加在 total 行（一直有效）；主行的周期末已过但还没滚时回 `ErrBonusPeriodSwitching`（加上去会被紧接着的滚动清掉）；只许 `StateLive`（否则 `ErrNotActive`），没有限额流量行回 `ErrUnlimited`；不写事件与审计（调用方写），提交后通知名单
