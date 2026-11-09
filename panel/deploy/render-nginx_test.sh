@@ -67,6 +67,12 @@ grep -Fq "location = /$path/v1/auth/refresh" "$OUT"
 grep -Fq "location = /$path/v1/events" "$OUT"
 grep -Fq "return 301 /$path/;" "$OUT"
 grep -Fq "location ^~ /$path/" "$OUT"
+# 后台构建产物单独一个 location，不套 limit_req（冷启动约 90 个请求，与接口共用突发 60 会被限成 429），只放 GET / HEAD
+assets_block="$(awk -v loc="location ^~ /$path/assets/ {" 'index($0, loc) { on = 1 } on { print } on && /^    }/ { exit }' "$OUT")"
+[[ -n "$assets_block" ]]
+refute -q 'limit_req' <<<"$assets_block"
+grep -Fq 'limit_except GET { deny all; }' <<<"$assets_block"
+grep -Fq "rewrite ^/$path(/.*)\$ \$1 break;" <<<"$assets_block"
 grep -Fq "proxy_cookie_path /v1/auth /$path/v1/auth;" "$OUT"
 grep -Eq '^limit_req_zone \$binary_remote_addr zone=pandora_refresh:' "$OUT"
 grep -Fq 'limit_req zone=pandora_refresh burst=20 nodelay;' "$OUT"
