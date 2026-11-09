@@ -105,17 +105,13 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 	if err != nil {
 		return fail(err)
 	}
-	plans, err := s.catalog.PlansByIDs(ctx, []uuid.UUID{row.PlanID})
-	if err != nil {
-		return fail(err)
-	}
 	label := ""
 	if row.Label != nil {
 		label = *row.Label
 	}
 	res := PullResult{
 		Userinfo:           userinfoOf(row),
-		ContentDisposition: render.ContentDisposition(render.ProfileName(site.Name, label, plans[row.PlanID].Name)),
+		ContentDisposition: render.ContentDisposition(render.ProfileName(site.Name, label)),
 	}
 
 	if verdict == pullExpired {

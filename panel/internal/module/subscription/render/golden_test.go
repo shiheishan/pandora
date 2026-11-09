@@ -103,7 +103,7 @@ func TestGoldenProfiles(t *testing.T) {
 			}
 			continue
 		}
-		name := ProfileName(p.Site, p.Label, p.Plan)
+		name := ProfileName(p.Site, p.Label)
 		cd := ContentDisposition(name)
 		if *update {
 			p.ProfileName = name
@@ -111,7 +111,7 @@ func TestGoldenProfiles(t *testing.T) {
 			continue
 		}
 		if name != p.ProfileName {
-			t.Errorf("ProfileName(%q, %q, %q) = %q，golden %q", p.Site, p.Label, p.Plan, name, p.ProfileName)
+			t.Errorf("ProfileName(%q, %q) = %q，golden %q", p.Site, p.Label, name, p.ProfileName)
 		}
 		if cd != p.ContentDisposition {
 			t.Errorf("ContentDisposition(%q) = %q，golden %q", name, cd, p.ContentDisposition)
