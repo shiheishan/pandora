@@ -47,6 +47,6 @@ func (s *Service) Decoy(ctx context.Context, req DecoyRequest) (PullResult, erro
 		ContentType:         ctype,
 		Userinfo:            Userinfo{Upload: 0, Download: 3 << 30, Total: 200 << 30, Expire: now.Add(90 * 24 * time.Hour).Unix()},
 		UpdateIntervalHours: 12,
-		ContentDisposition:  render.ContentDisposition(render.ProfileName(site.Name, "", "")),
+		ContentDisposition:  render.ContentDisposition(render.ProfileName(site.Name, "")),
 	}, nil
 }

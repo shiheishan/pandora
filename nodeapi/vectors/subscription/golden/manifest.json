@@ -309,126 +309,108 @@
     {
       "site": "潘多拉",
       "label": "妈妈的 iPad",
-      "plan": "基础版",
       "profile_name": "潘多拉 · 妈妈的 iPad",
       "content_disposition": "attachment; filename=\"iPad\"; filename*=UTF-8''%E6%BD%98%E5%A4%9A%E6%8B%89%20%C2%B7%20%E5%A6%88%E5%A6%88%E7%9A%84%20iPad"
     },
     {
       "site": "潘多拉",
       "label": "",
-      "plan": "基础版",
-      "profile_name": "潘多拉 · 基础版",
-      "content_disposition": "attachment; filename=\"subscription\"; filename*=UTF-8''%E6%BD%98%E5%A4%9A%E6%8B%89%20%C2%B7%20%E5%9F%BA%E7%A1%80%E7%89%88"
+      "profile_name": "潘多拉",
+      "content_disposition": "attachment; filename=\"subscription\"; filename*=UTF-8''%E6%BD%98%E5%A4%9A%E6%8B%89"
     },
     {
       "site": "潘多拉",
       "label": "  ",
-      "plan": " 基础版 ",
-      "profile_name": "潘多拉 · 基础版",
-      "content_disposition": "attachment; filename=\"subscription\"; filename*=UTF-8''%E6%BD%98%E5%A4%9A%E6%8B%89%20%C2%B7%20%E5%9F%BA%E7%A1%80%E7%89%88"
+      "profile_name": "潘多拉",
+      "content_disposition": "attachment; filename=\"subscription\"; filename*=UTF-8''%E6%BD%98%E5%A4%9A%E6%8B%89"
     },
     {
       "site": "潘多拉",
       "label": "",
-      "plan": "",
       "profile_name": "潘多拉",
       "content_disposition": "attachment; filename=\"subscription\"; filename*=UTF-8''%E6%BD%98%E5%A4%9A%E6%8B%89"
     },
     {
       "site": "",
       "label": "Home",
-      "plan": "Basic",
       "profile_name": "Pandora · Home",
       "content_disposition": "attachment; filename=\"Pandora Home\"; filename*=UTF-8''Pandora%20%C2%B7%20Home"
     },
     {
       "site": "Pandora",
       "label": "Mom iPad",
-      "plan": "Basic",
       "profile_name": "Pandora · Mom iPad",
       "content_disposition": "attachment; filename=\"Pandora Mom iPad\"; filename*=UTF-8''Pandora%20%C2%B7%20Mom%20iPad"
     },
     {
       "site": "潘多拉 Cloud",
       "label": "",
-      "plan": "",
       "profile_name": "潘多拉 Cloud",
       "content_disposition": "attachment; filename=\"Cloud\"; filename*=UTF-8''%E6%BD%98%E5%A4%9A%E6%8B%89%20Cloud"
     },
     {
       "site": "全中文",
       "label": "",
-      "plan": "",
       "profile_name": "全中文",
       "content_disposition": "attachment; filename=\"subscription\"; filename*=UTF-8''%E5%85%A8%E4%B8%AD%E6%96%87"
     },
     {
       "site": "a\"b;\r\nSet-Cookie:x",
       "label": "",
-      "plan": "",
       "profile_name": "a\"b;\r\nSet-Cookie:x",
       "content_disposition": "attachment; filename=\"abSet-Cookiex\"; filename*=UTF-8''a%22b%3B%0D%0ASet-Cookie%3Ax"
     },
     {
       "site": "",
       "label": "",
-      "plan": "",
       "profile_name": "Pandora",
       "content_disposition": "attachment; filename=\"Pandora\"; filename*=UTF-8''Pandora"
     },
     {
       "site": " Pandora ",
       "label": "Ünïcödé",
-      "plan": "",
       "profile_name": "Pandora · Ünïcödé",
       "content_disposition": "attachment; filename=\"Pandora ncd\"; filename*=UTF-8''Pandora%20%C2%B7%20%C3%9Cn%C3%AFc%C3%B6d%C3%A9"
     },
     {
       "site": "Pandora",
       "label": "",
-      "plan": "",
       "profile_name": "",
       "content_disposition": "attachment; filename=\"Pandora\"; filename*=UTF-8''Pandora"
     },
     {
       "site": "潘多拉 Cloud",
       "label": "",
-      "plan": "",
       "profile_name": "",
       "content_disposition": "attachment; filename=\"Cloud\"; filename*=UTF-8''%E6%BD%98%E5%A4%9A%E6%8B%89%20Cloud"
     },
     {
       "site": "全中文",
       "label": "",
-      "plan": "",
       "profile_name": "",
       "content_disposition": "attachment; filename=\"subscription\"; filename*=UTF-8''%E5%85%A8%E4%B8%AD%E6%96%87"
     },
     {
       "site": "a\"b;\r\nSet-Cookie:x",
       "label": "",
-      "plan": "",
       "profile_name": "",
       "content_disposition": "attachment; filename=\"abSet-Cookiex\"; filename*=UTF-8''a%22b%3B%0D%0ASet-Cookie%3Ax"
     },
     {
       "site": "",
       "label": "",
-      "plan": "",
       "profile_name": "",
       "content_disposition": "attachment; filename=\"Pandora\"; filename*=UTF-8''Pandora"
     },
     {
       "site": "  ",
       "label": "",
-      "plan": "",
       "profile_name": "",
       "content_disposition": "attachment; filename=\"Pandora\"; filename*=UTF-8''Pandora"
     },
     {
       "site": "a  ·  b",
       "label": "",
-      "plan": "",
       "profile_name": "",
       "content_disposition": "attachment; filename=\"a b\"; filename*=UTF-8''a%20%20%C2%B7%20%20b"
     }
