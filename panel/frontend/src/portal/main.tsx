@@ -19,6 +19,9 @@ const urlLogin =
 const runtime = createAppRuntime('portal', { restoreSession: !urlLogin })
 const invite = takeInviteFromUrl()
 
+// 中文展示字体的 101 段声明约 85KB，不进首屏样式：启动即异步取，渲染不等它（到之前标题用后备衬线字体）
+void import('../styles/display-fonts-cjk.css').catch(() => undefined)
+
 // 有登录标志的冷启动（多半刷新后还登录着）并行取 Shell 块与当前页的分包，不等开机恢复登录与根组件首次渲染
 if (runtime.tokens.hasSessionHint() && !urlLogin) {
   ;(readCachedSkin() === 'qiqiyun' ? preloadQiqiyunShell : preloadShell)().catch(() => undefined) // 失败由 ShellLoader 的边界显示

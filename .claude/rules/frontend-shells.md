@@ -19,7 +19,7 @@ paths:
     - 10-20 实测：后台 JS 384KB、CSS 28KB；门户 JS 423KB、CSS 124KB
     - 11-08 性能批后：后台 JS 399,437（预算 400,000）、门户 JS 439,968（预算 440,000），余量都不到 1KB。引导脚本 `theme-boot.js` 构建时压缩（`vite.config.ts` 的 `minifySync`），两边 `screens/index.ts` 为了不把 `core/router` / `pages.ts` 拉进登录前的主包，自己取地址第一段
     - 两边 JS 的大头都是 react-dom、zod、query-core 底座
-    - 门户 CSS 里约 95KB 是展示字体的 @font-face
+    - 门户 CSS 里原有约 95KB 是展示字体的 @font-face；11-09 起中文展示字体（Noto Serif SC 的 101 段声明）挪到 `styles/display-fonts-cjk.css`，由 `portal/main.tsx` 启动时动态 import、不进首屏，门户首屏 CSS 约 41.5KB，预算收紧到 50,000（首页改版后首屏曾到 134.2KB，预算 135KB 只剩 1KB）
     - 超预算先查是不是有模块被静态 import 进了登录路径，不要直接调高预算
 - 写失败统一交给 `actions.ts` 的 `useFailure`：有 `fields` 就标到表单，其余用 Toast
   - 带幂等键的写操作要传 `{ fields, intent }`，键的去留由这一处按 `endsIntent` 决定
