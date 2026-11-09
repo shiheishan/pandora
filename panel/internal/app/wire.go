@@ -419,6 +419,7 @@ func buildServices(r *runtime) (*services, error) {
 	settingsSvc.UseSiteURLChangeListener(notifySvc)
 	// 门户首页片段：站点名等取 appearance 快照，首页设置取 settings、套餐取 catalog；后台保存首页设置后同步清它的缓存
 	homeSnap := newPortalHome(settingsSvc, catalogSvc, appearanceSvc)
+	homeSnap.useExtras(nodeSvc, settingsSvc)
 	settingsSvc.UseHomeChangeListener(homeSnap)
 	// 门户建单查购买限制（每人未支付订单数、每人订阅数），每次现查 settings
 	orderSvc.UsePurchaseLimits(settingsSvc)
