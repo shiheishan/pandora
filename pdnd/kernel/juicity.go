@@ -251,7 +251,7 @@ func (a *juicityAdapter) authenticate(conn *quic.Conn, stream *quic.ReceiveStrea
 	entry, ok := a.users[id.String()]
 	a.mu.RUnlock()
 	if !ok || !entry.active {
-		return core.User{}, base.MarkConnError(base.ConnErrAuth, fmt.Errorf("unknown juicity user"))
+		return core.User{}, base.MarkAuthAttempt(fmt.Errorf("unknown juicity user"), auth[2:18])
 	}
 	state := conn.ConnectionState().TLS
 	token, err := state.ExportKeyingMaterial(string(auth[2:18]), []byte(entry.user.UUID), 32)
@@ -259,7 +259,7 @@ func (a *juicityAdapter) authenticate(conn *quic.Conn, stream *quic.ReceiveStrea
 		return core.User{}, err
 	}
 	if subtle.ConstantTimeCompare(token, auth[juicityAuthBytes-32:]) != 1 {
-		return core.User{}, base.MarkConnError(base.ConnErrAuth, fmt.Errorf("invalid juicity token"))
+		return core.User{}, base.MarkAuthAttempt(fmt.Errorf("invalid juicity token"), auth[2:18])
 	}
 	return entry.user, nil
 }

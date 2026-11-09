@@ -31,6 +31,19 @@
 - 与计划的差异：切回优先通道改为「探通即断流重建」，不等自然断流（重建只是一次 Hello 对齐）；`wscdn=` 与 `ws=` 只能二选一（都是 WebSocket 通道）。
 - 未做 / 未验证：线上发布（T9：先发面板、单台节点真机按 node-change-protocol 验收、再推广）；Cloudflare 前的 WS 真实链路（需要 nginx / CF 上给 9444 路径做 WebSocket 反代，另行授权）；旧节点（没有 `--channel`）只用 gRPC，不受影响（设计如此，未在真机验）。第二批 pdnd 性能与稳定性尚未开工（终止条件已写在 `.claude/TASKS.md`）。
 
+### 节点防御（探测）数据质量升级 · A 批 pdnd 侧（2026-11-09 用户「升级探测功能……要有用的数据、过滤无用数据但不放过疑点」→ 计划写在 `.claude/TASKS.md` → 用户「含 A2 开工」；本地提交，未部署未推送）
+- **线上只读核对（11-09，面板库只读查询，密码走远端脚本的环境变量不落地）**：7 天 207 万条防御事件、2277 个来源、45 台服务器；98% 的事件来自 581 个「认证过」的来源，其中自家中转入口 6 个地址占 92%（腾讯云香港 ANY 入口 4 个地址 127 万条 `reality_reject`；日本入口与另一个入口 62.7 万条 `auth_fail`）。表体积：原始行 51MB + 批次 20MB（只留 3 天）对小时汇总 2.3MB。节点端 50 台 enforce、只有香港开 kernel_fw；香港节点二进制 32MB、RSS 33MB。
+- **诊断**：不是「噪声多」，是中转入口把所有客户端折成一个已认证（永久免限）的来源：防御对中转后的节点失明，面板里 92% 的行说的是同一件事，真正可疑的陌生来源被淹没；auth_fail 分不清「一把错钥匙反复试」和「几十把钥匙轮着试」，reality_reject 分不清「不是 TLS」和「SNI 不对」。
+- **做了（A1–A4）**：
+  - A1 `defense.json` 新增 `infrastructure` 网段：命中的信号按网段折一桶（`DefenseBucket.infrastructure`），不计分、不进来源表、永不丢弃。
+  - A2 `defense.json` 新增 `proxy_protocol.from`：可信前置来的 TCP 连接在自己的 goroutine 里读 PROXY v1/v2 头（`go-proxyproto`，已是依赖），之后整条连接按真实客户端地址说话（防御、设备数、L4/L5 规则都按真实地址判）。非可信来源的头只是数据，谁也伪造不了来源；缺头按前置地址服务；头非法关；等头 5 秒、同时等头 1024 条封顶。入口端开 ANY 中转的 `send_proxy_protocol` 即可。文件 `kernel/accept_proxyproto.go`（最初叫 `proxyproto.go`，分层守卫把 `proxy` 前缀当协议文件，改名）。
+  - A3 REALITY 拒绝子原因（`RejectedError.Detail`：不是 TLS / 不是 1.3 / SNI / 无 key share / 认证 / 时间偏差 / short id / 客户端版本）进 `DefenseBucket.detail`（proto 13）。
+  - A4 认证失败带凭据基数：协议层 `base.MarkAuthAttempt(err, 凭据)`（VLESS / Trojan / VMess / hy2 / Juicity / Naive / SOCKS5 / HTTP；TUIC 与 SS 没有可取凭据），节点只留 16 位哈希去重集合（每桶 ≤32），上报 `distinct_credentials`（proto 14）。
+  - proto 三个新字段只加不改；旧面板按未知字段忽略（nodeapi 兼容测试 ok），旧节点不填。
+- **守卫**：`kernel/defense_quality_test.go` 12 条（配置解析（含 256 条上限）、折桶、子原因经真 REALITY 监听器、凭据基数经真 Trojan 入站、PROXY v1 / v2 / 缺头 / LOCAL / 非法头 / 不可信来源 / 等头超时不卡 accept / 真实地址过 L4 规则 / 等头名额 / 经真 Trojan 入站来源记成头里的客户端）；变异脚本 `docs/node-defense/mutate-quality.sh`（24 个）。
+- **门禁（WSL Go 1.26.10）**：gofmt 净、vet 0；新用例 12 条过；pdnd `go test` kernel 全量 ok（293 秒）、node / core / internal/reality / nodeapi 全 ok；golangci-lint 0；deadcode 净；行数与分层守卫 ok（分层守卫逼出一次改名：`proxy` 前缀被当协议文件）。变异：`mutate-quality.sh` 第一轮 8 个 SURVIVED，都是用例缺口（没区分「被关」与「读超时」、LOCAL 帧没带地址块、名单为空时信任判断走不到、凭据哈希变异不编译等），补断言后 24/24 KILLED；`mutate-report.sh` 27/27 KILLED、`mutate-guard.sh` 39/39 KILLED。顺手修了两份旧脚本的漂移：`mutate-guard.sh` 还指着早已搬到 `kernel/transport/reality/` 的 `reality_listener.go`，cp 失败后会把上一个变异体的备份写成这个名字的新文件、之后全部「build failed」假存活（第一次跑出 26 个假 SURVIVED 就是这个），现在文件不存在直接报 MISSING；`mutate-report.sh` 三个变异体的模式对不上现在的代码（`agg.record` 新签名、面板分发搬到 `wire/driver.go`、小时表 SQL 换行）。
+- **不做 / 未做**：不删场景、不弱化 I1–I11、不动 L4/L5 逻辑、不为体积删 DNS 提供者。A5（上报瘦身 + 二进制体积归因）未开始；面板 B 批（消费新字段、去掉原始行表改水位去重、角色视图、分层保留）在 A 批之后做；验收目标「上线 7 天后入口事件 <5%、陌生来源可见」要等部署后在线上量，**未验证**。节点端部署前要在两台入口机的 ANY 规则上开 `send_proxy_protocol`、节点 `defense.json` 写入口网段——这是线上改动，按 node-change-protocol 由主会话做。
+
 ### pdnd 性能第二批 · 候选 ②③ 量过不改、候选 ④ 稳定性（2026-11-09 用户「做候选 2 udp 收包……剩下的候选你都可以看看，提升稳定性」；本地提交，未部署未推送）
 - **候选 ② UDP 上行 recvmmsg：量过，不改**。本机 WSL（i7-13700K）`TestHysteria2UDPSingleConnLoad`：上行 300M 0% 丢 2.39 核/Gbps、1000M 0% 丢 1.61；下行 300M 0% 丢 2.16、1000M 丢 1.4% 1.40。strace 看系统调用形状：下行每条 sendmsg 约 11 个 QUIC 包（GSO 在用）、recvmmsg 每次约 36 包；上行 recvmmsg 每次约 37 包、上游 sendmmsg 凑批——批量两头都已经在。pprof：36–41% 在内核系统调用，8–9% futex + 13% findRunnable（quic-go 内部 goroutine 交接，不 fork quic-go 动不了，fork 要用户授权且前面实验证明收益不大），AES-GCM 约 2%，分配约 5%。**闸门机 `udp.hy2.300.mbps` 丢 15–25% 是 2 核被 loadgen 的 QUIC 客户端 + pdnd + 回声一起占满**，不是节点端收包缺陷；真机上用户看到的 hy2 丢包另有原因（见下「实网丢包分析」）。
 - **候选 ③ 空闲内存：量过，不改**。新测试 `kernel/profile_idle_test.go`（`-tags profile`，起真 REALITY VLESS 入站，Xray REALITY 客户端建 3000 条空闲连接）：HeapInuse 约 51 KB/连接（客户端与服务端各一半，服务端约 10 KB：`reality.Conn` 3 KB、AES-GCM 1.3 KB、其余零碎），StackInuse 约 16 KB/连接（3 个 goroutine，服务端 2 个），与闸门 31.5 KB RSS/连接一致。没有单项大头，10 万连接约 3 GB 是「每连接 2 goroutine + TLS 状态」的结构性开销；要再降得改成事件驱动的单 goroutine 模型，不在这批。

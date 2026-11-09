@@ -275,7 +275,7 @@ func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks
 func hysteria2RejectHandler(connErr connErrorReporter) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost && r.Host == "hysteria" && r.URL != nil && r.URL.Path == "/auth" {
-			connErr.request(StageSession, r.RemoteAddr, base.MarkConnError(base.ConnErrAuth, fmt.Errorf("hysteria2 auth rejected")))
+			connErr.request(StageSession, r.RemoteAddr, base.MarkAuthAttempt(fmt.Errorf("hysteria2 auth rejected"), []byte(r.Header.Get("Hysteria-Auth"))))
 		} else {
 			connErr.request(StageSession, r.RemoteAddr, fmt.Errorf("hysteria2 non-auth HTTP/3 request"))
 		}

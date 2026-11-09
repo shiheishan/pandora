@@ -82,6 +82,17 @@ type DefenseConfig struct {
 	// NeverBlock 是本机配置的「永不丢弃」网段（面板地址、监控探针、自家中转等）：规则命中也放行（I11）。
 	NeverBlock []netip.Prefix
 
+	// Infrastructure 是本机配置的「基础设施」网段：自家中转入口、探针这类会把大量客户端或探测折成一个来源的
+	// 机器。来源落在里面时防御层不计分（也永不丢弃），上报按网段折成一桶并打 infrastructure 标
+	// （defense_report.go），这样它们既不淹没数据，也不会因为背后的扫描把入口本身限掉。
+	Infrastructure []netip.Prefix
+
+	// ProxyProtocolFrom 是允许发 PROXY protocol（v1 / v2）头的可信前置网段（自家中转入口）。来自这些网段的
+	// TCP 连接先读头，之后整条连接按头里的真实客户端地址算来源：防御、设备数、路由里的来源 IP 都看真实地址
+	// （accept_proxyproto.go）。头缺失时按入口自己的地址照常服务（入口逐条规则开启 PROXY 时的过渡期），头非法关连接。
+	// 这些网段同时视为 Infrastructure。
+	ProxyProtocolFrom []netip.Prefix
+
 	// KernelFW 打开后，节点把 L4/L5 的丢弃规则与端口扫描参数写给 root 助手（defense_fw_run.go），由内核 nft 表执行。
 	// 只看本机文件（面板不能打开它）：它要求装过助手的 path 单元，缺省关。
 	KernelFW bool
@@ -122,16 +133,63 @@ type defenseConfigFile struct {
 		MaxTarpitPer   int `json:"max_tarpit_per_source"`
 		TarpitDelayMS  int `json:"tarpit_delay_ms"`
 	} `json:"limits"`
-	NeverBlock []string `json:"never_block"`
-	KernelFW   struct {
+	NeverBlock     []string `json:"never_block"`
+	Infrastructure []string `json:"infrastructure"`
+	ProxyProtocol  struct {
+		From []string `json:"from"`
+	} `json:"proxy_protocol"`
+	KernelFW struct {
 		Enabled bool `json:"enabled"`
 	} `json:"kernel_fw"`
 }
 
-// maxNeverBlock 是 never_block 的条数上限。
+// maxNeverBlock 是 never_block、infrastructure、proxy_protocol.from 各自的条数上限。
 const maxNeverBlock = 256
 
 var levelKeys = map[string]int{"L2": LevelL2, "L3": LevelL3, "L4": LevelL4, "L5": LevelL5}
+
+// parsePrefixList 解析一组地址或网段（单个地址按整地址网段），条数超限或任一条不合法都报错。
+func parsePrefixList(field string, raw []string) ([]netip.Prefix, error) {
+	if len(raw) > maxNeverBlock {
+		return nil, fmt.Errorf("defense config: %s 最多 %d 条", field, maxNeverBlock)
+	}
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	out := make([]netip.Prefix, 0, len(raw))
+	for _, s := range raw {
+		p, err := netip.ParsePrefix(s)
+		if err != nil {
+			if a, aerr := netip.ParseAddr(s); aerr == nil {
+				p, err = netip.PrefixFrom(a, a.BitLen()), nil
+			}
+		}
+		if err != nil {
+			return nil, fmt.Errorf("defense config: %s %q 不是合法的地址或网段", field, s)
+		}
+		out = append(out, p.Masked())
+	}
+	return out, nil
+}
+
+// prefixOf 返回 addr 落在的第一个网段。
+func prefixOf(addr netip.Addr, prefixes []netip.Prefix) (netip.Prefix, bool) {
+	a := addr.Unmap()
+	for _, p := range prefixes {
+		if p.Contains(a) {
+			return p, true
+		}
+	}
+	return netip.Prefix{}, false
+}
+
+// infrastructurePrefix 判断来源是否落在基础设施网段（含 PROXY 可信前置）里，是则返回该网段。
+func (c *DefenseConfig) infrastructurePrefix(addr netip.Addr) (netip.Prefix, bool) {
+	if p, ok := prefixOf(addr, c.Infrastructure); ok {
+		return p, true
+	}
+	return prefixOf(addr, c.ProxyProtocolFrom)
+}
 
 // ParseDefenseConfig 解析并严格校验配置文件内容：未知字段、未知级别、越界数值一律拒绝。
 func ParseDefenseConfig(data []byte) (DefenseConfig, error) {
@@ -187,20 +245,15 @@ func ParseDefenseConfig(data []byte) (DefenseConfig, error) {
 		}
 		c.TarpitDelay = time.Duration(v) * time.Millisecond
 	}
-	if len(f.NeverBlock) > maxNeverBlock {
-		return DefenseConfig{}, fmt.Errorf("defense config: never_block 最多 %d 条", maxNeverBlock)
+	var err error
+	if c.NeverBlock, err = parsePrefixList("never_block", f.NeverBlock); err != nil {
+		return DefenseConfig{}, err
 	}
-	for _, raw := range f.NeverBlock {
-		p, err := netip.ParsePrefix(raw)
-		if err != nil {
-			if a, aerr := netip.ParseAddr(raw); aerr == nil {
-				p, err = netip.PrefixFrom(a, a.BitLen()), nil
-			}
-		}
-		if err != nil {
-			return DefenseConfig{}, fmt.Errorf("defense config: never_block %q 不是合法的地址或网段", raw)
-		}
-		c.NeverBlock = append(c.NeverBlock, p.Masked())
+	if c.Infrastructure, err = parsePrefixList("infrastructure", f.Infrastructure); err != nil {
+		return DefenseConfig{}, err
+	}
+	if c.ProxyProtocolFrom, err = parsePrefixList("proxy_protocol.from", f.ProxyProtocol.From); err != nil {
+		return DefenseConfig{}, err
 	}
 	c.KernelFW = f.KernelFW.Enabled
 	return c, nil

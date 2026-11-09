@@ -414,6 +414,11 @@ func (g *sourceGuard) tarpit(addr net.Addr, slot *guardSlot) (delay time.Duratio
 
 // signal 记一条敌意信号。tag 是入站标签，用来数「碰了几个不同入站」。
 func (g *sourceGuard) signal(addr net.Addr, sc Scenario, tag string) {
+	g.signalEx(addr, sc, tag, signalExtra{})
+}
+
+// signalEx 同 signal，另带子原因与凭据哈希（只进上报桶）。
+func (g *sourceGuard) signalEx(addr net.Addr, sc Scenario, tag string, x signalExtra) {
 	defer func() {
 		if r := recover(); r != nil {
 			g.onPanic(r)
@@ -431,9 +436,15 @@ func (g *sourceGuard) signal(addr net.Addr, sc Scenario, tag string) {
 		return
 	}
 	scenarioCounts[sc].Add(1)
+	if p, ok := cfg.infrastructurePrefix(key); ok {
+		// 基础设施来源（中转入口、探针）：不计分、不进来源表，按网段折成一桶只供面板看。
+		// 入口背后的扫描不能让入口被限，也不该逐来源刷屏——真实客户端靠 PROXY protocol 分开（accept_proxyproto.go）。
+		g.agg.record(p.Addr(), sc, tag, g.now(), 0, false, udp, 0, x, true)
+		return
+	}
 	if udp {
 		g.udpObserved.Add(1)
-		g.agg.record(key, sc, tag, g.now(), 0, false, true, 0)
+		g.agg.record(key, sc, tag, g.now(), 0, false, true, 0, x, false)
 		return
 	}
 	now := g.now()
@@ -471,10 +482,10 @@ func (g *sourceGuard) signal(addr net.Addr, sc Scenario, tag string) {
 	e.level = lvl
 	authenticated := e.good(now)
 	s.mu.Unlock()
-	g.agg.record(key, sc, tag, now, lvl, authenticated, false, addrPort(addr))
+	g.agg.record(key, sc, tag, now, lvl, authenticated, false, addrPort(addr), x, false)
 	if multiFired {
 		// 同一条连接触发的合成信号，端口已在上一行采样过，不重复算。
-		g.agg.record(key, ScenarioMultiPort, "", now, lvl, authenticated, false, 0)
+		g.agg.record(key, ScenarioMultiPort, "", now, lvl, authenticated, false, 0, signalExtra{}, false)
 	}
 	if changed && lvl >= 2 {
 		g.degradedEvents.Add(1)

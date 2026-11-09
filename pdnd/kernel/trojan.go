@@ -525,7 +525,7 @@ func readTrojanRequest(conn io.Reader, lookup func(string) (core.User, bool)) (c
 	}
 	user, ok := lookup(string(proof[:56]))
 	if !ok {
-		return core.User{}, destination, base.MarkConnError(base.ConnErrAuth, errTrojanUserRejected)
+		return core.User{}, destination, base.MarkAuthAttempt(errTrojanUserRejected, proof[:56])
 	}
 	if recorder, ok := conn.(*trojanPreAuthRecorder); ok {
 		recorder.authenticated()

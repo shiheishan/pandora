@@ -24,6 +24,12 @@ type DefenseBucket struct {
 	// PortPairs 是窗口内同一桶里相邻两次连接源端口的比较对数；PortSame 是端口相同的对数；
 	// PortSeq 是端口只大了 1～4 的对数。全 0 表示没有采样。
 	PortPairs, PortSame, PortSeq uint32
+	// Detail 是场景子原因（0 = 没有细分）；目前只有 reality_reject 用，编号见 internal/reality 的 RejectDetail。
+	Detail uint8
+	// DistinctCredentials 是 auth_fail 桶里窗口内不同失败凭据的个数（上限 32；拿不到凭据的协议为 0）。
+	DistinctCredentials uint8
+	// Infrastructure 表示来源落在本机配置的基础设施网段里：不计分，按网段折成一桶，Source 是网段的网络地址。
+	Infrastructure bool
 }
 
 // DefenseStats 是防御层的累计计数（进程启动起单调增）与当前状态。

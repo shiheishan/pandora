@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"net"
 	"net/netip"
@@ -73,6 +74,38 @@ func MarkReplay(err error) error {
 		return nil
 	}
 	return MarkConnError(ConnErrAuth, &ReplayedError{err: err})
+}
+
+// AuthAttemptError 给认证失败挂上「这次用的是哪个凭据」的 16 位哈希，让防御层能数一个来源在窗口内
+// 换了几个凭据（1 个是过期订阅反复重试，很多个是爆破）。哈希不可逆、不出节点，上报的只是个数（DESIGN I9）。
+type AuthAttemptError struct {
+	err  error
+	hash uint16
+}
+
+func (e *AuthAttemptError) Error() string { return e.err.Error() }
+func (e *AuthAttemptError) Unwrap() error { return e.err }
+
+// Hash 是凭据的 16 位哈希。
+func (e *AuthAttemptError) Hash() uint16 { return e.hash }
+
+// MarkAuthAttempt 在失败点把凭据哈希钉在认证错误上，同时归 auth 分类；credential 为空时只归类。
+func MarkAuthAttempt(err error, credential []byte) error {
+	if err == nil {
+		return nil
+	}
+	if len(credential) == 0 {
+		return MarkConnError(ConnErrAuth, err)
+	}
+	return MarkConnError(ConnErrAuth, &AuthAttemptError{err: err, hash: CredentialHash(credential)})
+}
+
+// CredentialHash 是凭据的 16 位 FNV-1a 折叠哈希：只用来数「有几个不同的」，碰撞只会让个数少一点。
+func CredentialHash(credential []byte) uint16 {
+	h := fnv.New64a()
+	_, _ = h.Write(credential)
+	v := h.Sum64()
+	return uint16(v ^ (v >> 16) ^ (v >> 32) ^ (v >> 48))
 }
 
 // DeviceLimitError 是各协议「设备数到上限」的统一写法，文本保持 "<协议> device limit"。

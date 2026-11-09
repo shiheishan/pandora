@@ -38,31 +38,9 @@ run panel-trusts-source-keying panel internal/module/node/service/defense.go ./i
 run panel-no-age-check panel internal/module/node/service/defense.go ./internal/module/node/service "$P" 's/end.Before(now.Add(-defenseMaxAge)) || //'
 run panel-no-bucket-limit panel internal/module/node/service/defense.go ./internal/module/node/service "$P" 's/ || len(r.Buckets) > DefenseMaxBuckets//'
 run panel-no-merge panel internal/module/node/service/defense.go ./internal/module/node/service "$P" 's/if row := merged\[k\]; row != nil {/if row := merged[k]; false \&\& row != nil {/'
-run panel-retention-wrong-hourly panel internal/module/node/service/retention.go ./internal/module/node/service "$P" 's/before = now.AddDate(0, 0, -DefenseHourlyRetentionDays)/before = now.AddDate(0, 0, -DefenseWatermarkRetentionDays)/'
-run panel-retention-wrong-watermark panel internal/module/node/service/retention.go ./internal/module/node/service "$P" 's/before = now.AddDate(0, 0, -DefenseWatermarkRetentionDays)/before = now.AddDate(0, 0, -DefenseHourlyRetentionDays)/'
+run panel-retention-wrong-hourly panel internal/module/node/service/retention.go ./internal/module/node/service "$P" 's/before = now.AddDate(0, 0, -DefenseHourlyRetentionDays)/before = now.AddDate(0, 0, -DefenseRawRetentionDays)/'
 run panel-status-older-overwrites panel internal/module/node/repo/defense.go ./internal/module/node/service "$P" 's/ WHERE d.reported_at <= EXCLUDED.reported_at//'
-run panel-hourly-no-accumulate panel internal/module/node/repo/defense.go ./internal/module/node/service "$P" 's/event_count          = h.event_count + EXCLUDED.event_count,/event_count          = EXCLUDED.event_count,/'
-# B 批：水位去重、小时表新键与新列（00122）
-run panel-watermark-no-guard panel internal/module/node/repo/defense.go ./internal/module/node/service "$P" 's/ WHERE w.last_seq < EXCLUDED.last_seq//'
-run panel-detail-not-in-key panel internal/module/node/service/defense.go ./internal/module/node/service "$P" 's/detail: int16(detail)}/detail: 0}/'
-run panel-detail-unclamped panel internal/module/node/service/defense.go ./internal/module/node/service "$P" 's/if detail < 0 || detail > defenseMaxDetail {/if false {/'
-run panel-creds-summed panel internal/module/node/repo/defense.go ./internal/module/node/service "$P" 's/distinct_credentials = GREATEST(h.distinct_credentials, EXCLUDED.distinct_credentials)/distinct_credentials = h.distinct_credentials + EXCLUDED.distinct_credentials/'
-run panel-creds-over-count panel internal/module/node/service/defense.go ./internal/module/node/service "$P" 's/min(b.DistinctCredentials, uint32(cnt), defenseMaxCredentials)/min(b.DistinctCredentials, defenseMaxCredentials)/'
-run panel-infra-flag-overwritten panel internal/module/node/repo/defense.go ./internal/module/node/service "$P" 's/infrastructure       = h.infrastructure OR EXCLUDED.infrastructure/infrastructure       = EXCLUDED.infrastructure/'
-run panel-merge-infra-lost panel internal/module/node/service/defense.go ./internal/module/node/service "$P" 's/row.Infrastructure = row.Infrastructure || b.Infrastructure/row.Infrastructure = b.Infrastructure/'
-run panel-merge-creds-last panel internal/module/node/service/defense.go ./internal/module/node/service "$P" 's/row.DistinctCredentials = max(row.DistinctCredentials, creds)/row.DistinctCredentials = creds/'
-run panel-wire-drops-detail panel internal/module/node/wire/convert.go ./internal/module/node/grpc 'TestSessionDefense' 's/Detail: int(b.GetDetail()), //'
-run panel-wire-drops-creds panel internal/module/node/wire/convert.go ./internal/module/node/grpc 'TestSessionDefense' 's/DistinctCredentials: b.GetDistinctCredentials(), //'
-run panel-wire-drops-infra panel internal/module/node/wire/convert.go ./internal/module/node/grpc 'TestSessionDefense' 's/Infrastructure: b.GetInfrastructure(),//'
-# 按天汇总（RollupDefenseDaily）
-D='TestRollupDefenseDaily'
-run panel-daily-auth-over-infra panel internal/module/node/repo/defense.go ./internal/module/node/service "$D" "s/CASE WHEN bool_or(infrastructure) THEN 'infrastructure'/CASE WHEN bool_or(authenticated) THEN 'authenticated' WHEN bool_or(infrastructure) THEN 'infrastructure'/"
-run panel-daily-auth-and panel internal/module/node/repo/defense.go ./internal/module/node/service "$D" "s/WHEN bool_or(authenticated) THEN 'authenticated'\$/WHEN bool_and(authenticated) THEN 'authenticated'/"
-run panel-daily-no-day-trunc panel internal/module/node/repo/defense.go ./internal/module/node/service "$D" "s/WHERE hour_start >= date_trunc('day', ?::timestamptz AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AND/WHERE hour_start >= ?::timestamptz AND/"
-run panel-daily-no-upper panel internal/module/node/repo/defense.go ./internal/module/node/service "$D" "s/ AT TIME ZONE 'UTC' AND hour_start < ?\$/ AT TIME ZONE 'UTC' AND hour_start < ?::timestamptz - interval '3 hours'/"
-run panel-daily-always-rewrite panel internal/module/node/repo/defense.go ./internal/module/node/service "$D" 's/ WHERE d.event_count IS DISTINCT FROM EXCLUDED.event_count OR d.source_count IS DISTINCT FROM EXCLUDED.source_count//'
-run panel-daily-count-events-not-sources panel internal/module/node/repo/defense.go ./internal/module/node/service "$D" 's/SELECT day, server_id, role, sum(events)::bigint, count(\*)::bigint/SELECT day, server_id, role, sum(events)::bigint, sum(events)::bigint/'
-run panel-daily-window-today-only panel internal/module/node/service/retention.go ./internal/module/node/service "$D" 's/now.AddDate(0, 0, -1), now.Add(time.Hour)/now, now.Add(time.Hour)/'
+run panel-hourly-no-accumulate panel internal/module/node/repo/defense.go ./internal/module/node/service "$P" 's/event_count   = h.event_count + EXCLUDED.event_count,/event_count   = EXCLUDED.event_count,/'
 run panel-grpc-drops-defense panel internal/module/node/wire/driver.go ./internal/module/node/grpc 'TestSessionDefense' 's/sess.HandleDefense(ctx, DefenseFromProto(body.DefenseReport))/_ = body/'
 run panel-feature-not-offered panel internal/module/node/service/session.go ./internal/module/node/grpc 'TestSessionDefense' 's/FeatureUpgradeV1, FeatureDefenseV1}/FeatureUpgradeV1}/'
 echo "survivors/bad=$survived"

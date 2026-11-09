@@ -108,6 +108,10 @@ func (d *defenseReporter) enqueue(w core.DefenseWindow, now time.Time) {
 			PortPairs:     b.PortPairs,
 			PortSame:      b.PortSame,
 			PortSeq:       b.PortSeq,
+
+			Detail:              uint32(b.Detail),
+			DistinctCredentials: uint32(b.DistinctCredentials),
+			Infrastructure:      b.Infrastructure,
 		})
 	}
 	d.pending = append(d.pending, rep)

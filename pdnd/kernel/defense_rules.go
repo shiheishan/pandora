@@ -176,6 +176,10 @@ func neverBlocked(a netip.Addr, cfg *DefenseConfig) bool {
 			return true
 		}
 	}
+	// 基础设施网段（含 PROXY 可信前置）也永不丢：入口背后的扫描不能把入口本身封掉。
+	if _, ok := cfg.infrastructurePrefix(a); ok {
+		return true
+	}
 	return false
 }
 
