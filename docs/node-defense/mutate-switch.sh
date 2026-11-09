@@ -1,10 +1,13 @@
 #!/bin/bash
 # 防御开关路径变异检查：每个变异体必须被测试杀死（出现 FAIL）。
 source /mnt/c/Users/AUAS/.zcode/workspace/draft-5a9ca4ce-8861-4f93-a173-8463fba52177/wsl-dev.sh
+# wsl-dev.sh 把 PANDORA_REPO 写死成主仓库；在 worktree 里跑要传 MUTATE_REPO=<worktree 路径>
+PANDORA_REPO="${MUTATE_REPO:-$PANDORA_REPO}"
 survived=0
 run() { # name dir file pkgregex sedexpr [测试包，相对变异文件所在目录]
   local dir="$PANDORA_REPO/$2"
   cd "$dir" || exit 97
+  if [ ! -f "$3" ]; then echo "MISSING  $1 ($3)"; survived=$((survived+1)); return; fi
   cp "$3" /tmp/mut.bak
   sed -i "$5" "$3"
   if cmp -s "$3" /tmp/mut.bak; then echo "$1: NO-CHANGE (bad mutant)"; survived=$((survived+1)); return; fi
@@ -22,7 +25,7 @@ K='TestPanelDefense|TestSetDefenseConfig|TestParseDefenseConfig'
 run local-master-cap-off pdnd/kernel defense_panel.go "$K" 's/if p.Master < merged.Master {/if true {/'
 run min-across-panels-becomes-max pdnd/kernel defense_panel.go "$K" 's/if first || p.Levels\[l\] < levels\[l\] {/if first || p.Levels[l] > levels[l] {/'
 run stale-revision-accepted pdnd/kernel defense_panel.go "$K" 's/old.Revision > p.Revision {/old.Revision > p.Revision+1<<40 {/'
-run forget-keeps-panel pdnd/kernel defense_panel.go "$K" 's/delete(panelDefenses, consumer)/_ = consumer/'
+# forget-keeps-panel 已删：ForgetPanelDefense 自 1f64510f 起只在 defense_helpers_test.go 给测试用。
 run panel-level-ignored pdnd/kernel defense_panel.go "$K" 's/merged.Levels\[l\] = levels\[l\]/merged.Levels[l] = merged.Levels[l]/'
 run applied-revision-zero pdnd/kernel defense_panel.go "$K" 's/return panelDefenses\[consumer\].Revision/return 0/'
 

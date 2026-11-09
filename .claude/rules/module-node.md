@@ -151,17 +151,17 @@ paths:
 - **编译 = 显式规则 + 策略前缀**：策略把国内机房（高把握）ASN 经 `ipintel.Table.Prefixes` 展开，豁免整段切掉；**每个候选封禁前缀都必须过 `FilterDenyPrefixes`，读豁免失败整次放弃、旧包保留**（宁可不封）。策略展开超过 `policyMaxPrefixes`（6 万）整个策略不下发（不下发半份；真实数据上展开 1259 条）；比 /12 宽的拆成 /12。内容哈希（规则含到期时间、策略模式与数据集版本、全部豁免前缀、签名密钥）相同且 6 小时内发过就不重发，超过 6 小时重发一次让节点上的剩余 TTL 重新对齐；内容变了才推进配置纪元，经会话 `SessionResponse.defense_rules`（`OutDefenseRules`，只发给协商了 defense_v1 的节点）下发。定时任务 `node:defense_publish`（1 分钟）与 `node:defense_decide`（5 分钟）。
 - 决策（`defprofile.Decide` 纯函数 + `DecideDefense`）：只有评分进 severe 才自动处置；共享出口类（固网 / 移动 / 教育网）与内网不自动处置；L4 有效期按这个来源 30 天内被封次数 10 分钟 → 1 小时 → 24 小时，封过 3 次以上再提议 L5。限额：总开关或 L4 关了整轮不跑、24 小时窗口内事件不足 20 条不画像、取前 200 个来源、一轮最多新建 50 条、在途规则总数 2000、与豁免重叠的跳过；先封分数高的。自动规则不带操作者，审计动作 `node.defense_rule.auto`。
 - 接口：`GET /v1/node-defense/rules`；`POST /v1/node-defense/rules`、`POST /v1/node-defense/rules/:id/confirm`、`DELETE /v1/node-defense/rules/:id`、`PUT /v1/node-defense/policy` 都要重新认证与幂等键（scope `node_defense_rule_create / confirm / revoke`、`node_defense_policy_update`）。新增审计动作要同步进前端 `security/logic.ts` 的 `ACTION_NAMES` 与资源类型。页面「节点防御 › 拦截规则」（`defense/RulesTab.tsx`、`RulesModals.tsx`、`rules.ts`），mock 在 `dev/mock/admin/defense-rules.ts`，与 Go 的校验同口径。
-- 保留：`node_defense_rules` 永久保留（用户 2026-11-09 定「主要数据永久保存」；原来撤销或到期满 30 天清理，已删）。变异检查 `docs/node-defense/mutate-rules-panel.sh`（117 个，3 个等价变异在脚本注释里说明；`i-v4-exclude-end` 2026-11-09 是让测试进程内存失控被系统杀掉，不是断言拦下，脚本记成存活，缺一个产出数量上限的断言，未补），改编译、规则、决策、前缀展开前后都要重跑，不得有 SURVIVED；真实数据展开数量用 `IPINTEL_REAL_FILE=… go test -run TestPolicyExpansionRealDataset -v`。
+- 保留：`node_defense_rules` 永久保留（用户 2026-11-09 定「主要数据永久保存」；原来撤销或到期满 30 天清理，已删）。变异检查 `docs/node-defense/mutate-rules-panel.sh`（117 个，3 个等价变异在脚本注释里说明；`i-v4-exclude-end` 靠 `TestPrefixSetPrefixesMatchesEncode` 开头的单地址边界断言杀死——没有它时展开会一路生成几十亿条前缀、测试进程被系统杀掉），改编译、规则、决策、前缀展开前后都要重跑，不得有 SURVIVED；真实数据展开数量用 `IPINTEL_REAL_FILE=… go test -run TestPolicyExpansionRealDataset -v`。
 
 ## 前缀名单（Tor 出口、云厂商地址段，防御体系 DEF-307）
 - 纯计算在 `internal/pkg/ipintel/lists.go`（`ParsePrefixList` / `ParseAWSRanges` / `ParseGCPRanges`、`PrefixSet`、`CheckListReplace`），拉取与存取在 `service/ip_lists.go`。**不是 ASN 表**：只回答「这个地址在不在名单里」，用来补 AS 名看不出来的机房和标出 Tor 出口，结果只进 `Classify` 的 `Input.Tor` / `Input.CloudList`，不直接生成封禁规则。
 - 存取复用 `ip_intel_datasets / ip_intel_status`（`source` 为 `list_tor_exit / list_aws / list_gcp`，≤32 字符），没有新迁移；存的是规范化文本（`PrefixSet.Encode` 的 gzip），校验和是规范化明文的 SHA-256。`fetchConditional` 是 ASN 表与名单共用的条件请求。
 - 守卫：严格解析（一行坏数据整份拒绝）、前缀不宽于 IPv4 /8、IPv6 /16、条目上限、合并后区间数有下限（`defaultIPLists` 里 Tor 300、AWS 1000、GCP 60，改了要同步 `TestDefaultIPListSources` 与 RESEARCH 的实测数字）、相对旧版缩水云名单 30% / Tor 60%；每个名单独立，一个失败不影响别的，旧数据保持不动；只留生效版与上一版，读不出来退回上一版。新增名单只要往 `defaultIPLists` 加一项并给解析器。
-- 分类优先级：内网 → 扫描器 → **Tor 出口（`KindTor`，高把握，不自动处置）** → 厂商机房 → ip2region 机房 → **云名单命中（机房，中等把握，证据 `list:aws`）** → 教育 → 通用机房词 …。任务 `node:iplists_refresh` 每 6 小时；总览接口 `ip_lists`（没有数据为 `[]`）。变异检查 `docs/node-defense/mutate-lists.sh`（58 个），改这条链路前后都要重跑，不得有 SURVIVED。
+- 分类优先级：内网 → 扫描器 → **Tor 出口（`KindTor`，高把握，不自动处置）** → 厂商机房 → ip2region 机房 → **云名单命中（机房，中等把握，证据 `list:aws`）** → 教育 → 通用机房词 …。任务 `node:iplists_refresh` 每 6 小时；总览接口 `ip_lists`（没有数据为 `[]`）。变异检查 `docs/node-defense/mutate-lists.sh`（61 个），改这条链路前后都要重跑，不得有 SURVIVED。
 
 ## 源端口规律摘要（防御体系 DEF-308，迁移 00076）
 - 节点在每个上报桶里多带三个计数（proto `DefenseBucket` 字段 10–12，可选；旧节点不报、旧面板忽略）：相邻两次失败连接的源端口比较了几对 `port_pairs`、其中相同 `port_same`、只大了 1～4 的 `port_seq`。只记比较结果，不记端口，摘要大小不随连接数增长。UDP 来源可伪造、不采样。
-- 入账（`mergeDefenseBuckets`）不信任节点：n 个连接至多 n−1 对，same 不超过 pairs，seq 不超过 pairs−same，同键合并时各桶先各自夹再相加；库里 `node_defense_hourly` 有 `port_same + port_seq ≤ port_pairs` 的 CHECK。摘要只进小时汇总（`port_pairs / port_same / port_seq`），没有原始事件行表（00120 起）。
+- 入账（`mergeDefenseBuckets`）不信任节点：n 个连接至多 n−1 对，same 不超过 pairs，seq 不超过 pairs−same，同键合并时各桶先各自夹再相加；库里 `node_defense_hourly` 有 `port_same + port_seq ≤ port_pairs` 的 CHECK。摘要只进小时汇总（`port_pairs / port_same / port_seq`），没有原始事件行表（00122 起）。
 - 画像（`defprofile/score.go`）：窗口内累计后，固定端口（≥8 对且相同占 ≥80%，+15，证据 `port_fixed`）；固定不成立时顺序递增（≥20 对且占 ≥80%，+8，证据 `port_sequential`）。顺序门槛更高、分更小：Windows 与部分 Linux 客户端重连时也是顺序递增，只当佐证，认证成功过的来源照样 −60。采样的是走完 TCP 握手后失败的连接，纯 SYN 扫描到不了这里（那由 P5 的 nft 路径看）。证据文字由面板生成，前端不需要认识新证据码。
 - 变异检查 `docs/node-defense/mutate-ports.sh`（68 个，全杀死）：改节点比较、入账规整、小时汇总或评分前后都要重跑，不得有 SURVIVED。
 
@@ -242,10 +242,10 @@ paths:
   - 权限组就是 Xboard 的 server_group（低级、企业、试用、高级、软路由、boos 等基础组），不再拼「A + B + C」组合池；套餐绑的是这些基础组。boos 是管理员专用的权限组（管理员订阅本来就拿全部在线节点，见上一条）。「客户端」不做权限组：对应 Xboard 的节点标签 `tags`，极速系列节点打「客户端」标签，客户端订阅用 `?filter=客户端` 取（节点名子串或标签整串相等，见 `module-subscription.md`）。
   - 守卫：`delivery_multipool_pg_test.go`（线路只出一次、限组口径、名单并集）、`node_list_pg_test.go` 的 `TestNodeMultiPoolPG`。
 
-## 防御存储与总览结论层（面板 B 批，迁移 00120，2026-11-09）
+## 防御存储与总览结论层（面板 B 批，迁移 00122，2026-11-09）
 - 存储（用户 11-09 定：主要数据永久保存，日志类留一年，允许 200 GB）：原始行表 `node_defense_events` / `node_defense_batches` 已删，入账只写 `node_defense_hourly`。去重改按 (服务器, boot_id) 的批次号水位 `node_defense_watermarks`（`repo.AdvanceDefenseWatermark`：只收 `batch_seq > last_seq`，ON CONFLICT 的更新锁住水位行，同一进程两批并发入账串行；节点按序发、丢最旧，序号单调），重发与乱序的旧批连状态都不更新。水位 3 天没动就清，`defenseMaxAge` 同为 72 小时：更旧的重发去不了重，所以按年龄拒收，两者要一起改。
 - 小时汇总键 `(hour_start, server_id, source, scenario, inbound, detail)`，列多 `distinct_credentials`（同键取最大、不超过连接数）与 `infrastructure`（同键取或）；保留 365 天（`DefenseHourlyRetentionDays`，总览窗口上限同值）。`detail` 是场景子原因（REALITY 拒绝：1 不是 TLS、2 版本、3 SNI，与 pdnd `internal/reality/handoff.go` 的 RejectDetail 同表），越界记 0。
-- 按天汇总 `node_defense_daily(day, server_id, role)`：事件数与来源数，角色按「这一天、这台服务器」定（基础设施 > 认证过 > 陌生），永久保留。任务 `node:defense_daily` 每小时由 `RollupDefenseDaily` 重算昨天与今天（UTC，可重复执行，值没变不写）；迁移 00120 用现有小时数据回填一次（之前的行没有基础设施标记）。
+- 按天汇总 `node_defense_daily(day, server_id, role)`：事件数与来源数，角色按「这一天、这台服务器」定（基础设施 > 认证过 > 陌生），永久保留。任务 `node:defense_daily` 每小时由 `RollupDefenseDaily` 重算昨天与今天（UTC，可重复执行，值没变不写）；迁移 00122 用现有小时数据回填一次（之前的行没有基础设施标记）。
 - 来源三种角色贯穿读路径：总览 `totals` 分 `infrastructure_* / authenticated_* / stranger_*`（三栏之和是 events / sources，一个来源既是基础设施又认证过按基础设施算），`level1–3_sources` 只数陌生；来源排行与决策引擎的候选都只取陌生来源（`repo.DefenseStrangerSources`），总览按风险分排序（取前 100 个候选画像后留 50 个），每行带 `rule`（此刻生效的封禁规则，级别最高、同级到期最晚）。按入站 `inbounds`（入站标签是节点 id，节点删了名字为空），只算带入站标签的事件。
 - 结论层 `attention`（`service/defense_attention.go`，纯函数 `defenseAttention`）：每台服务器一条结论，优先序 失联 > 熄火 > 断路器 > 拒收规则包 > 内核层助手失败 > 助手未就绪 > 放行名单满 > 没应用过开关 > 开关待应用 > 正常；需要看的事项 = 待确认的 L5、非正常的服务器、来源激增（复用 `defense_alerts.go` 的 `surgeAlert`，不另写判定）、评分 high 以上却没生效规则的陌生来源、24 小时内自动建的规则，按 bad > warn > info 排。文案在 Go 里，前端只映射码到标签（`logic.ts` 的 `verdictLabel`，加码两边一起改）；假后端 `dev/mock/admin/defense.ts` 的 `verdictOf` / `attentionOf` 逐字照抄。
 - 画像吃新字段（`defprofile`）：不同凭据数 ≥8 +25（`cred_rotate`）；只有 1 种凭据且认证失败 ≥20 次给 0 分证据 `cred_stale`（过期订阅在重试，是运营线索不是威胁）；REALITY 不是 TLS / 版本 +10（`reality_not_tls`），SNI +5（`reality_sni`）。

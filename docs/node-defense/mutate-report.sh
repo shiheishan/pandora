@@ -42,7 +42,7 @@ run panel-retention-wrong-hourly panel internal/module/node/service/retention.go
 run panel-retention-wrong-watermark panel internal/module/node/service/retention.go ./internal/module/node/service "$P" 's/before = now.AddDate(0, 0, -DefenseWatermarkRetentionDays)/before = now.AddDate(0, 0, -DefenseHourlyRetentionDays)/'
 run panel-status-older-overwrites panel internal/module/node/repo/defense.go ./internal/module/node/service "$P" 's/ WHERE d.reported_at <= EXCLUDED.reported_at//'
 run panel-hourly-no-accumulate panel internal/module/node/repo/defense.go ./internal/module/node/service "$P" 's/event_count          = h.event_count + EXCLUDED.event_count,/event_count          = EXCLUDED.event_count,/'
-# B 批：水位去重、小时表新键与新列（00120）
+# B 批：水位去重、小时表新键与新列（00122）
 run panel-watermark-no-guard panel internal/module/node/repo/defense.go ./internal/module/node/service "$P" 's/ WHERE w.last_seq < EXCLUDED.last_seq//'
 run panel-detail-not-in-key panel internal/module/node/service/defense.go ./internal/module/node/service "$P" 's/detail: int16(detail)}/detail: 0}/'
 run panel-detail-unclamped panel internal/module/node/service/defense.go ./internal/module/node/service "$P" 's/if detail < 0 || detail > defenseMaxDetail {/if false {/'

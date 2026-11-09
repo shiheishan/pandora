@@ -2,6 +2,8 @@
 # 节点侧规则执行（DEF-404：验签/公钥钉住/断路器接线/accept 后丢弃/never-block）变异检查：每个变异体必须被测试杀死。
 # 只跑相关用例（-run），整包的 kernel 测试要几分钟，逐个变异体跑不起。
 source /mnt/c/Users/AUAS/.zcode/workspace/draft-5a9ca4ce-8861-4f93-a173-8463fba52177/wsl-dev.sh
+# wsl-dev.sh 把 PANDORA_REPO 写死成主仓库；在 worktree 里跑要传 MUTATE_REPO=<worktree 路径>
+PANDORA_REPO="${MUTATE_REPO:-$PANDORA_REPO}"
 survived=0
 KRE='Rules|NeverBlock|DenyBySource|AcceptLoopDrops|StatsCarryRule|AuthenticatedIPv6|HighestLevel|BreakerIgnores|ObserveOnly'
 NRE='DefenseRules|StatsToProto'
@@ -9,6 +11,7 @@ run() { # name file sedexpr [pkg]
   local pkg="${4:-kernel}" re="$KRE"
   [ "$pkg" = node ] && re="$NRE"
   cd "$PANDORA_REPO/pdnd/$pkg" || exit 97
+  if [ ! -f "$2" ]; then echo "MISSING  $1 ($2)"; survived=$((survived+1)); return; fi
   cp "$2" /tmp/mut.bak
   sed -i "$3" "$2"
   if cmp -s "$2" /tmp/mut.bak; then echo "$1: NO-CHANGE (bad mutant)"; survived=$((survived+1)); return; fi
@@ -29,7 +32,7 @@ run empty-bundle-applies $R 's/if len(r.Bundle) == 0 {/if false {/'
 run stale-counted $R 's/err != nil \&\& !errors.Is(err, defrules.ErrStale)/err != nil/'
 run reject-uncounted $R 's/rulesRejected.Add(1)/_ = 1/'
 run trips-uncounted $R 's/ruleBreakerTrips.Add(1)/_ = 1/'
-run forget-no-publish $R '/^func ForgetPanelRules/,/^}/s/publishRuleTablesLocked()/_ = 0/'
+# forget-no-publish 已删：ForgetPanelRules 自 1f64510f 起只在 defense_helpers_test.go 给测试用。
 run stats-seq-wrong $R 's/seq = p.table.Seq()/seq = 0/'
 run stats-active-first-only $R 's/n += p.table.Current().Len()/n = p.table.Current().Len()/'
 run good-expiry-ignored $R '/^func (g \*sourceGuard) goodSources/,/^}/s/if e.good(now) {/if e.good(now) || true {/'
@@ -42,7 +45,7 @@ run never-unspecified $R 's/a.IsUnspecified() || //'
 run never-multicast $R 's/a.IsMulticast() || a.IsInterfaceLocalMulticast()/false/'
 run never-unmap $R '/^func neverBlocked/,/^}/s/a = a.Unmap()/_ = a/'
 run never-cfg-ignored $R 's/if p.Contains(a) {/if p.Contains(a) \&\& false {/'
-run remote-unmap $R 's/return a.Unmap().WithZone(""), true/return a, true/'
+run remote-unmap base/connerror.go 's/return a.Unmap().WithZone(""), true/return a, true/'
 # no-tables-not-short（去掉 len(*tabs)==0 的快速返回）是等价变异：行为不变，只多一次 defer 与 time.Now，不在这里验证。
 run recover-sets-deny $R 's/deny = false$/deny = true/'
 run mode-off-enforces $R 's/if mode == DefenseOff {/if false {/'
@@ -59,7 +62,7 @@ run outrank-observe-inverted $R 's/return b.Reason&defrules.ReasonObserve != 0 &
 run accept-hook-removed $A 's/if denyBySourceRules(conn) {/if false {/'
 run accept-no-close $A '/if denyBySourceRules(conn) {/,/}/s/_ = conn.Close()/_ = conn/'
 run nb-max $C 's/maxNeverBlock = 256/maxNeverBlock = 100000/'
-run nb-not-masked $C 's/append(c.NeverBlock, p.Masked())/append(c.NeverBlock, p)/'
+run nb-not-masked $C 's/out = append(out, p.Masked())/out = append(out, p)/'
 run nb-single-addr $C 's/p, err = netip.PrefixFrom(a, a.BitLen()), nil/p, err = netip.PrefixFrom(a, 0), nil/'
 run stats-seq $P 's/AppliedRulesSeq: ruleSeq,/AppliedRulesSeq: ruleSeq * 0,/'
 run stats-active $P 's/RulesActive:     ruleActive,/RulesActive: ruleActive * 0,/'

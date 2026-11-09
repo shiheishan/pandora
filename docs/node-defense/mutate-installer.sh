@@ -4,6 +4,8 @@
 # 真 systemd 里的安装 / 重装 / 卸载由 lab/installer-defense-e2e.sh 另外覆盖（本脚本测不到）。
 # 用法：bash mutate-installer.sh [名字过滤]
 source /mnt/c/Users/AUAS/.zcode/workspace/draft-5a9ca4ce-8861-4f93-a173-8463fba52177/wsl-dev.sh
+# wsl-dev.sh 把 PANDORA_REPO 写死成主仓库；在 worktree 里跑要传 MUTATE_REPO=<worktree 路径>
+PANDORA_REPO="${MUTATE_REPO:-$PANDORA_REPO}"
 survived=0
 FILTER="${1:-}"
 D=panel/internal/module/node/service
@@ -12,6 +14,7 @@ RE='InstallScript'
 run() { # name expr
   [ -n "$FILTER" ] && [[ "$1" != *$FILTER* ]] && return
   cd "$PANDORA_REPO/$D" || exit 97
+  if [ ! -f "$F" ]; then echo "MISSING  $1 ($F)"; survived=$((survived+1)); return; fi
   cp "$F" /tmp/muti.bak
   sed -i "$2" "$F"
   if cmp -s "$F" /tmp/muti.bak; then echo "NO-CHANGE $1 (bad mutant)"; survived=$((survived+1)); return; fi

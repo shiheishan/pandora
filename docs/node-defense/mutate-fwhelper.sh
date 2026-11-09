@@ -3,6 +3,8 @@
 # 真 nft 的用例需要 root 与 nft（在新网络命名空间里跑，不碰宿主防火墙）；没有的话这些用例会跳过，变异就会存活，所以要在 root 下跑。
 # 用法：bash mutate-fwhelper.sh [名字过滤]
 source /mnt/c/Users/AUAS/.zcode/workspace/draft-5a9ca4ce-8861-4f93-a173-8463fba52177/wsl-dev.sh
+# wsl-dev.sh 把 PANDORA_REPO 写死成主仓库；在 worktree 里跑要传 MUTATE_REPO=<worktree 路径>
+PANDORA_REPO="${MUTATE_REPO:-$PANDORA_REPO}"
 survived=0
 FILTER="${1:-}"
 D=pdnd/fwhelper
@@ -10,6 +12,7 @@ run() { # name file regex expr [dir]
   [ -n "$FILTER" ] && [[ "$1" != *$FILTER* ]] && return
   local dir="${5:-$D}"
   cd "$PANDORA_REPO/$dir" || exit 97
+  if [ ! -f "$2" ]; then echo "MISSING  $1 ($2)"; survived=$((survived+1)); return; fi
   cp "$2" /tmp/mutf.bak
   if [[ "$4" == perl:* ]]; then perl -0pi -e "${4#perl:}" "$2"; else sed -i "$4" "$2"; fi
   if cmp -s "$2" /tmp/mutf.bak; then echo "NO-CHANGE $1 (bad mutant)"; survived=$((survived+1)); return; fi

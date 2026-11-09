@@ -1,6 +1,6 @@
 package repo
 
-// 节点防御层上报的入库与保留期清理（迁移 00071_node_defense.sql、00120_node_defense_hourly_v2.sql）。
+// 节点防御层上报的入库与保留期清理（迁移 00071_node_defense.sql、00122_node_defense_hourly_v2.sql）。
 
 import (
 	"context"
@@ -33,7 +33,7 @@ type DefenseEventRow struct {
 	PortPairs int32 `json:"port_pairs"`
 	PortSame  int32 `json:"port_same"`
 	PortSeq   int32 `json:"port_seq"`
-	// 窗口内不同凭据数（同键合并取最大）与「来源是节点配置的基础设施网段」标记（迁移 00120）。
+	// 窗口内不同凭据数（同键合并取最大）与「来源是节点配置的基础设施网段」标记（迁移 00122）。
 	DistinctCredentials int16 `json:"distinct_credentials"`
 	Infrastructure      bool  `json:"infrastructure"`
 }
@@ -176,7 +176,7 @@ func (r *Repo) PurgeDefenseHourly(ctx context.Context, before time.Time, batch i
 	return res.RowsAffected, res.Error
 }
 
-// RollupDefenseDaily 从小时汇总重算 [from, to) 覆盖到的每一天（UTC）的按天汇总（迁移 00120 的 node_defense_daily），可重复执行。
+// RollupDefenseDaily 从小时汇总重算 [from, to) 覆盖到的每一天（UTC）的按天汇总（迁移 00122 的 node_defense_daily），可重复执行。
 // 来源的角色按「这一天、这台服务器」定：标过基础设施的算基础设施，否则认证成功过的算认证过，其余是陌生。
 // 按天汇总永久保留，是小时汇总过了保留期之后仅剩的长期数据。
 func (r *Repo) RollupDefenseDaily(ctx context.Context, from, to time.Time) (int64, error) {

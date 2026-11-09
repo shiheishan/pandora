@@ -6,11 +6,14 @@
 # CrowdSec 集合的键里去掉 scope，因为同一个值只可能对一种 scope 合法，不会撞键。
 # 用法：bash mutate-greylist.sh [名字过滤]
 source /mnt/c/Users/AUAS/.zcode/workspace/draft-5a9ca4ce-8861-4f93-a173-8463fba52177/wsl-dev.sh
+# wsl-dev.sh 把 PANDORA_REPO 写死成主仓库；在 worktree 里跑要传 MUTATE_REPO=<worktree 路径>
+PANDORA_REPO="${MUTATE_REPO:-$PANDORA_REPO}"
 survived=0
 FILTER="${1:-}"
 run() { # name file(相对仓库根) pkgdir(相对仓库根) regex sed-expr
   [ -n "$FILTER" ] && [[ "$1" != *$FILTER* ]] && return
   cd "$PANDORA_REPO" || exit 97
+  if [ ! -f "$2" ]; then echo "MISSING  $1 ($2)"; survived=$((survived+1)); return; fi
   cp "$2" /tmp/mutgrey.bak
   sed -i "$5" "$2"
   if cmp -s "$2" /tmp/mutgrey.bak; then echo "NO-CHANGE $1 (bad mutant)"; survived=$((survived+1)); return; fi

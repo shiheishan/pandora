@@ -282,6 +282,15 @@ func TestRealListFilesSmoke(t *testing.T) {
 }
 
 func TestPrefixSetPrefixesMatchesEncode(t *testing.T) {
+	// 先核对单地址的边界再展开：区间终点算错（比如越过 32 位）时，下面的展开会一路生成几十亿条前缀把内存吃光，
+	// 要在这里就失败，而不是靠进程被杀。
+	one := NewPrefixSet([]netip.Prefix{netip.MustParsePrefix("203.0.113.5/32")})
+	if st := one.Stats(); st.Rows4 != 1 || st.Addrs4 != 1 {
+		t.Fatalf("单个 /32 应恰好覆盖 1 个地址：%+v", st)
+	}
+	if one.Contains(netip.MustParseAddr("203.0.113.6")) || one.Contains(netip.MustParseAddr("203.0.113.4")) {
+		t.Fatal("单个 /32 不该包含相邻地址")
+	}
 	set := NewPrefixSet([]netip.Prefix{
 		netip.MustParsePrefix("198.51.100.0/25"), netip.MustParsePrefix("198.51.100.128/25"),
 		netip.MustParsePrefix("203.0.113.5/32"), netip.MustParsePrefix("2001:db8::/32"),

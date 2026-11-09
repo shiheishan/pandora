@@ -2,11 +2,14 @@
 # 前缀名单（DEF-307）变异检查：解析与集合（ipintel/lists.go）、分类接入（classify.go）、拉取与加载（service/ip_lists.go）。每个变异体必须被测试杀死。
 # 用法：bash mutate-lists.sh [名字过滤]
 source /mnt/c/Users/AUAS/.zcode/workspace/draft-5a9ca4ce-8861-4f93-a173-8463fba52177/wsl-dev.sh
+# wsl-dev.sh 把 PANDORA_REPO 写死成主仓库；在 worktree 里跑要传 MUTATE_REPO=<worktree 路径>
+PANDORA_REPO="${MUTATE_REPO:-$PANDORA_REPO}"
 survived=0
 FILTER="${1:-}"
 run() { # name dir file regex expr
   [ -n "$FILTER" ] && [[ "$1" != *$FILTER* ]] && return
   cd "$PANDORA_REPO/$2" || exit 97
+  if [ ! -f "$3" ]; then echo "MISSING  $1 ($3)"; survived=$((survived+1)); return; fi
   cp "$3" /tmp/mutl.bak
   if [[ "$5" == perl:* ]]; then perl -0pi -e "${5#perl:}" "$3"; else sed -i "$5" "$3"; fi
   if cmp -s "$3" /tmp/mutl.bak; then echo "NO-CHANGE $1 (bad mutant)"; survived=$((survived+1)); return; fi

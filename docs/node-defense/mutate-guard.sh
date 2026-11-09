@@ -2,6 +2,8 @@
 # 防御引擎变异检查：每个变异体必须让 pdnd/kernel 的防御测试变红（KILLED）；SURVIVED 说明测试有缺口。
 # 在能跑 go test 的环境里执行（WSL / Linux）：bash docs/node-defense/mutate-guard.sh
 source /mnt/c/Users/AUAS/.zcode/workspace/draft-5a9ca4ce-8861-4f93-a173-8463fba52177/wsl-dev.sh
+# wsl-dev.sh 把 PANDORA_REPO 写死成主仓库；在 worktree 里跑要传 MUTATE_REPO=<worktree 路径>
+PANDORA_REPO="${MUTATE_REPO:-$PANDORA_REPO}"
 cd "$PANDORA_REPO/pdnd/kernel" || exit 97
 RE='TestSourceGuard|TestScenarioFor|TestConnErrorFunnel|TestParseDefenseConfig|TestWatchDefenseConfig|TestOnlineDevicesEnter|TestWithHandshakeDeadline|TestDefense'
 survived=0
