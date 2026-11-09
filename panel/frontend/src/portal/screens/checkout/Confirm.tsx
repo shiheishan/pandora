@@ -117,6 +117,18 @@ function isWarn(n: Note) {
   return typeof n === 'string' && n.startsWith('你的流量用得比天数快')
 }
 
+function Notes({ notes }: { notes: readonly Note[] }) {
+  return (
+    <ul className={css.notes}>
+      {notes.map((n, i) => (
+        <li key={i} className={isWarn(n) ? css.warn : undefined}>
+          <NoteLine note={n} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function Item({ item }: { item: ConfirmItem }) {
   return (
     <div className={css.item}>
@@ -313,13 +325,15 @@ function Priced({
       <div className={css.left}>
         {target.kind === 'new' && plan && <SamePlanTip plan={plan} h={h} />}
         {copy.swap ? <Swap swap={copy.swap} /> : copy.item ? <Item item={copy.item} /> : null}
-        <Callout id="what-happens">
-          {copy.callout.map((line, i) => (
-            <p key={i} className={css.line}>
-              {line}
-            </p>
-          ))}
-        </Callout>
+        {copy.boxed && (
+          <Callout id="what-happens">
+            {copy.callout.map((line, i) => (
+              <p key={i} className={css.line}>
+                {line}
+              </p>
+            ))}
+          </Callout>
+        )}
         {periods && (
           <>
             <h3 className={css.h3}>{boosting ? '加多少' : '买多久'}</h3>
@@ -340,7 +354,12 @@ function Priced({
                   >
                     <span className={css.dot} aria-hidden="true" />
                     <b>{boosting ? `+${gb(r.boost_bytes ?? 0)}` : periodLabel(r.interval, r.interval_count)}</b>
-                    <small>{a}{b && ` ${b}`}</small>
+                    {a && (
+                      <small>
+                        {a}
+                        {b && ` ${b}`}
+                      </small>
+                    )}
                     <span className={css.tierPrice}>{money(r.subtotal)}</span>
                   </button>
                 )
@@ -354,15 +373,15 @@ function Priced({
           </p>
         )}
         {target.kind === 'new' && h.held.length > 0 && plan && <NameField required={required} name={name} onName={setName} plan={plan} h={h} />}
-        {copy.notes.length > 0 && (
-          <ul className={css.notes}>
-            {copy.notes.map((n, i) => (
-              <li key={i} className={isWarn(n) ? css.warn : undefined}>
-                <NoteLine note={n} />
-              </li>
-            ))}
-          </ul>
-        )}
+        {copy.notes.length > 0 &&
+          (copy.foldNotes ? (
+            <details className={css.more}>
+              <summary>说明</summary>
+              <Notes notes={copy.notes} />
+            </details>
+          ) : (
+            <Notes notes={copy.notes} />
+          ))}
         {copy.alt && (
           <p className={css.alt}>
             <a href={copy.alt.href}>{copy.alt.text} ›</a>

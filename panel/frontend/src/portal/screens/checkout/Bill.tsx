@@ -62,6 +62,16 @@ export function Bill({
   return (
     <aside className={css.bill} aria-label="账单">
       <h2 className={css.billTitle}>账单</h2>
+      {/* 简单的单（续费、新买第一份、叠加、重置、加油包）：会发生什么一句话放账单顶部，不单独成框 */}
+      {!copy.boxed && copy.callout.length > 0 && (
+        <div className={css.what} id="what-happens">
+          {copy.callout.map((line, i) => (
+            <p key={i} className={css.line}>
+              {line}
+            </p>
+          ))}
+        </div>
+      )}
       {copy.rows.map((r, i) =>
         r.calc ? (
           <div key={i} className={css.blCalc}>
@@ -132,9 +142,12 @@ export function Bill({
         </>
       )}
       {refusal && <Refusal refusal={refusal} onCleared={onRefusalCleared} />}
-      <Btn tone="hot" full className={css.submitBtn} busy={busy} disabled={blocked !== null} onClick={onSubmit} id="btn-submit">
-        {blocked ?? pay.button}
-      </Btn>
+      {/* 手机上主按钮固定在底部标签栏上方，不用滑到页尾（11-09） */}
+      <div className={css.payBar}>
+        <Btn tone="hot" full className={css.submitBtn} busy={busy} disabled={blocked !== null} onClick={onSubmit} id="btn-submit">
+          {blocked ?? pay.button}
+        </Btn>
+      </div>
       {pay.tooSmall && (
         <a className={css.walletLink} href={href('/wallet')}>
           去钱包充值（充 ¥1 就够），充完回来再点 →
