@@ -97,6 +97,25 @@ message Hello {
   // 上一次升级的结局（root 侧助手写在本机的结果文件里，重启或回退后由新进程带上）；没有就不填。
   // 面板对账幂等：任务已结束的忽略。节点在带着它的 Hello 拿到 Welcome 之后删掉结果文件。
   UpgradeReport last_upgrade = 8;
+  // 本条流走的传输通道（gRPC / WebSocket / HTTPS 长轮询）。旧节点不填（UNSPECIFIED），面板按 gRPC 看待。
+  Transport transport = 9;
+}
+
+// Transport 是节点端与面板之间的传输通道种类。三条通道搬的都是同一套消息，互为备用。
+enum Transport {
+  TRANSPORT_UNSPECIFIED = 0;
+  // gRPC 双向流（mTLS），缺省主用通道。
+  TRANSPORT_GRPC = 1;
+  // WebSocket，帧内再跑一层 TLS 1.3 + 客户端证书，外层可经 CDN。
+  TRANSPORT_WEBSOCKET = 2;
+  // HTTPS 长轮询（mTLS），一切都不通时的兜底。
+  TRANSPORT_HTTPS = 3;
+}
+
+// TransportPolicy 是面板定的通道顺序：第一项主用，其余按序备用。节点落盘缓存，下次连接按它来；
+// 空列表等于没下发，节点用自己的缺省顺序（grpc、websocket、https）。节点没配地址的通道跳过。
+message TransportPolicy {
+  repeated Transport order = 1;
 }
 
 message AppliedConfig {
@@ -290,6 +309,8 @@ message Welcome {
   uint32 heartbeat_interval_sec = 4;
   // 面板当前时间（Unix 毫秒），节点用来提示时钟偏差。
   int64 server_time_unix_ms = 5;
+  // 面板定的通道顺序（第一项主用）。没下发时节点用自己的缺省顺序。
+  TransportPolicy transport_policy = 6;
 }
 
 // ServerConfig 是这台服务器上全部节点的配置（全量）。不在列表里的节点，节点端停掉它。
