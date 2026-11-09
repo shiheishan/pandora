@@ -29,7 +29,7 @@ paths:
 
 ## 发布物
 
-- `release/runtime-acceptance.sh` 的模拟面板是 `release/acceptancepanel`（Go 写的假 gRPC 面板：自签 CA、Enroll 与 Session），按 pdnd-node-panel 规则文件的通道契约独立实现，不 import 节点代码。
+- `release/runtime-acceptance.sh` 的模拟面板是 `release/acceptancepanel`（Go 写的假面板：自签 CA、gRPC 的 Enroll 与 Session，`-channel-listen` 再起 WebSocket / HTTPS 通道），按 pdnd-node-panel 规则文件的通道契约独立实现，不 import 节点代码（帧格式用共享的 `nodeapi/framing`）。
 - `main_test.go` 钉住缺省配置路径与 `release/pandora-native.service` 一致、身份路径缺省值，以及配置严格解析（已删除的字段报错）；改 systemd 单元或安装路径要一起改。
 - `build.sh` 写的 `manifest.json` 由 `verify.sh` 校验（`runtime` 必须是 `pandora-native`、Go 工具链与 go.mod 一致、各产物 SHA-256）。
 
