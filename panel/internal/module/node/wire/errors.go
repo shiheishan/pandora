@@ -1,35 +1,28 @@
 package wire
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/aegispanel/nodeapi/framing"
+)
 
 // Code 是会话驱动与接入核心给传输层的结束原因，与传输无关；gRPC 译成 status code（加 reenroll trailer），
-// WebSocket 译成关闭码，HTTPS 译成状态码与响应头。
-type Code int
+// WebSocket 与 HTTPS 原样写进结束状态帧（framing.WriteStatus）。编号与 framing.Code 同一套，只增不改。
+type Code = framing.Code
 
-// 结束原因。
+// 结束原因（见 framing 包里各码的含义）。
 const (
-	// CodeUnauthenticated：没有或拿不到经面板 CA 验证的客户端证书。
-	CodeUnauthenticated Code = iota + 1
-	// CodeReenroll：接入身份已失效，节点要在后台生成新令牌重新接入（gRPC 的 PermissionDenied + trailer）。
-	CodeReenroll
-	// CodeUnavailable：面板暂不可用、在停止或繁忙，节点稍后重连。
-	CodeUnavailable
-	// CodeInvalidArgument：第一条消息不是 Hello 一类的协议错误。
-	CodeInvalidArgument
-	// CodeDeadline：建流后没有按时发 Hello。
-	CodeDeadline
-	// CodeSuperseded：被同一实例的新流取代。
-	CodeSuperseded
-	// CodeOverflow：发送队列满，请重连。
-	CodeOverflow
-	// CodeCanceled：会话已结束（含 ctx 取消）。
-	CodeCanceled
-	// CodeInternal：处理时 panic 或其他内部错误。
-	CodeInternal
-	// CodeRateLimited：接入请求太频繁。
-	CodeRateLimited
-	// CodeEnrollDenied：接入被拒绝（令牌无效、已用或已过期）。
-	CodeEnrollDenied
+	CodeUnauthenticated = framing.CodeUnauthenticated
+	CodeReenroll        = framing.CodeReenroll
+	CodeUnavailable     = framing.CodeUnavailable
+	CodeInvalidArgument = framing.CodeInvalidArgument
+	CodeDeadline        = framing.CodeDeadline
+	CodeSuperseded      = framing.CodeSuperseded
+	CodeOverflow        = framing.CodeOverflow
+	CodeCanceled        = framing.CodeCanceled
+	CodeInternal        = framing.CodeInternal
+	CodeRateLimited     = framing.CodeRateLimited
+	CodeEnrollDenied    = framing.CodeEnrollDenied
 )
 
 // Error 是带结束原因的错误。
@@ -51,3 +44,11 @@ func (e *Error) Unwrap() error { return e.Cause }
 
 // Errorf 构造一条 Error。
 func Errorf(code Code, msg string) *Error { return &Error{Code: code, Msg: msg} }
+
+// AsError 把任意错误规整成 *Error：已是的原样返回，别的包成 CodeCanceled（底层断开一类）。
+func AsError(err error) *Error {
+	if e, ok := err.(*Error); ok {
+		return e
+	}
+	return &Error{Code: CodeCanceled, Msg: "会话已结束", Cause: err}
+}

@@ -2,9 +2,8 @@ package grpc
 
 import (
 	"context"
-	"errors"
+	"crypto/tls"
 
-	"github.com/aegispanel/aegis/internal/module/node/service"
 	"github.com/aegispanel/aegis/internal/module/node/wire"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 	"github.com/aegispanel/aegis/internal/pkg/reqid"
@@ -115,35 +114,17 @@ func (i *interceptors) streamAuth(srv interface{}, ss grpc.ServerStream, info *g
 	return handler(srv, &wrappedStream{ServerStream: ss, ctx: ctx})
 }
 
+// authorize 从 gRPC 对端信息取 TLS 握手结果，交给 wire.AuthorizeTLS 认节点（server_id 只在那里挂到 logger 上一次）。
 func (i *interceptors) authorize(ctx context.Context) (context.Context, error) {
-	p, ok := peer.FromContext(ctx)
-	if !ok || p == nil {
-		return ctx, status.Error(codes.Unauthenticated, "需要面板签发的客户端证书")
-	}
-	ti, ok := p.AuthInfo.(credentials.TLSInfo)
-	if !ok || len(ti.State.VerifiedChains) == 0 || len(ti.State.VerifiedChains[0]) == 0 {
-		return ctx, status.Error(codes.Unauthenticated, "需要面板签发的客户端证书")
-	}
-
-	leaf := ti.State.VerifiedChains[0][0]
-	id, ok := service.ServerIDFromCert(leaf)
-	if !ok {
-		return ctx, status.Error(codes.Unauthenticated, "需要面板签发的客户端证书")
-	}
-
-	instanceID, err := i.auth.AuthorizeInstance(ctx, id, leaf.SerialNumber)
-	if err != nil {
-		if errors.Is(err, service.ErrSessionRevoked) {
-			return ctx, status.Error(codes.PermissionDenied, "接入身份已失效，需要在后台生成新令牌重新接入")
+	var cs *tls.ConnectionState
+	if p, ok := peer.FromContext(ctx); ok && p != nil {
+		if ti, ok := p.AuthInfo.(credentials.TLSInfo); ok {
+			cs = &ti.State
 		}
-		plog.From(ctx).Error("校验节点身份失败", zap.Error(err))
-		return ctx, status.Error(codes.Unavailable, "暂时无法校验身份")
 	}
-
-	ctx = wire.WithServerID(ctx, id)
-	ctx = wire.WithInstanceID(ctx, instanceID)
-	ctx = wire.WithCertSerial(ctx, leaf.SerialNumber)
-	// 节点日志的 server_id 只在这里挂一次；control.go 与会话层不再加
-	ctx = plog.With(ctx, plog.From(ctx).With(zap.String("server_id", id.String())))
+	ctx, aerr := wire.AuthorizeTLS(ctx, i.auth, cs)
+	if aerr != nil {
+		return ctx, statusOf(aerr)
+	}
 	return ctx, nil
 }
