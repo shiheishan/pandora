@@ -35,6 +35,8 @@ type panelEntry struct {
 	Name string `json:"name"`
 	// Address 是面板节点通道的 host:port（只给 host 时补缺省端口 9443）。
 	Address string `json:"address"`
+	// Channels 是备用通道串（同 panel.channels），空即只有 gRPC。
+	Channels string `json:"channels"`
 	// IdentityDir 是 enroll 写下的身份目录；缺省 <cache_dir>/panels/<名字>/identity。
 	IdentityDir string `json:"identity_dir"`
 }
@@ -44,12 +46,16 @@ type panelSpec struct {
 	Name        string
 	Primary     bool
 	Address     string
+	Channels    []panel.Channel
 	IdentityDir string
 	// StateDir 是这个面板的落盘缓存根目录：主面板就是 cache_dir（与升级前一致），其余在 <cache_dir>/panels/<名字>。
 	StateDir string
 }
 
 func (s panelSpec) acmeDir() string { return filepath.Join(s.StateDir, "acme") }
+
+// policyFile 是面板下发的通道优先序的落盘位置。
+func (s panelSpec) policyFile() string { return filepath.Join(s.StateDir, "transport.json") }
 
 func panelStateDir(root, name string) string { return filepath.Join(root, "panels", name) }
 
@@ -63,13 +69,17 @@ func (e panelEntry) validate() error {
 	if _, _, err := panel.PanelHost(e.Address); err != nil {
 		return fmt.Errorf("面板 %s 的 address: %w", e.Name, err)
 	}
+	if _, err := panel.ParseChannels(e.Channels); err != nil {
+		return fmt.Errorf("面板 %s 的 channels: %w", e.Name, err)
+	}
 	return nil
 }
 
-// panelSpecs 列出要接入的全部面板，主面板在前。
+// panelSpecs 列出要接入的全部面板，主面板在前。配置已在加载时校验过，这里的解析不会失败。
 func (c *config) panelSpecs() []panelSpec {
+	mainChannels, _ := panel.ParseChannels(c.Panel.Channels)
 	specs := []panelSpec{{
-		Name: primaryPanelName, Primary: true, Address: c.Panel.Address,
+		Name: primaryPanelName, Primary: true, Address: c.Panel.Address, Channels: mainChannels,
 		IdentityDir: c.identityDir(), StateDir: c.stateDir(),
 	}}
 	for _, e := range c.Panels {
@@ -78,7 +88,8 @@ func (c *config) panelSpecs() []panelSpec {
 		if dir == "" {
 			dir = filepath.Join(stateDir, "identity")
 		}
-		specs = append(specs, panelSpec{Name: e.Name, Address: e.Address, IdentityDir: dir, StateDir: stateDir})
+		chs, _ := panel.ParseChannels(e.Channels)
+		specs = append(specs, panelSpec{Name: e.Name, Address: e.Address, Channels: chs, IdentityDir: dir, StateDir: stateDir})
 	}
 	return specs
 }

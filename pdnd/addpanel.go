@@ -64,6 +64,7 @@ func runAddPanel(args []string, stdin io.Reader, stdout io.Writer, deps addPanel
 	flags.SetOutput(io.Discard)
 	name := flags.String("name", "", "这个面板的短名（小写字母、数字、连字符）")
 	panelAddr := flags.String("panel", "", "面板节点通道 host:port")
+	channels := flags.String("channel", "", "备用通道 ws=<host:port>,https=<host:port>")
 	caSHA := flags.String("ca-sha256", "", "面板 CA 指纹（sha256:<hex>，安装命令给的）")
 	tokenFile := flags.String("token-file", "", "从这个文件读一次性接入令牌")
 	tokenStdin := flags.Bool("token-stdin", false, "从标准输入读一次性接入令牌")
@@ -75,13 +76,14 @@ func runAddPanel(args []string, stdin io.Reader, stdout io.Writer, deps addPanel
 	if flags.NArg() > 0 {
 		return fmt.Errorf("多余的参数：%v", flags.Args())
 	}
-	entry := panelEntry{Name: strings.TrimSpace(*name), Address: strings.TrimSpace(*panelAddr), IdentityDir: strings.TrimSpace(*identityDir)}
+	entry := panelEntry{Name: strings.TrimSpace(*name), Address: strings.TrimSpace(*panelAddr), Channels: strings.TrimSpace(*channels), IdentityDir: strings.TrimSpace(*identityDir)}
 	if entry.Name == "" || entry.Address == "" || strings.TrimSpace(*caSHA) == "" {
 		return errors.New("--name、--panel 与 --ca-sha256 必填")
 	}
 	if err := entry.validate(); err != nil {
 		return err
 	}
+	chs, _ := panel.ParseChannels(entry.Channels)
 	token, err := readToken(*tokenFile, *tokenStdin, stdin)
 	if err != nil {
 		return err
@@ -120,7 +122,7 @@ func runAddPanel(args []string, stdin io.Reader, stdout io.Writer, deps addPanel
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	id, err := deps.enroll(ctx, panel.EnrollOptions{
-		Panel: entry.Address, CAFingerprint: *caSHA, Token: token, Dir: entry.IdentityDir,
+		Panel: entry.Address, Channels: chs, CAFingerprint: *caSHA, Token: token, Dir: entry.IdentityDir,
 		AgentVersion: buildVersion, Host: panel.CollectHostInfo(),
 	})
 	if err != nil {
@@ -139,8 +141,9 @@ func runAddPanel(args []string, stdin io.Reader, stdout io.Writer, deps addPanel
 
 	body, err := json.MarshalIndent(struct {
 		Address     string `json:"address"`
+		Channels    string `json:"channels,omitempty"`
 		IdentityDir string `json:"identity_dir"`
-	}{entry.Address, entry.IdentityDir}, "", "  ")
+	}{entry.Address, entry.Channels, entry.IdentityDir}, "", "  ")
 	if err != nil {
 		return err
 	}

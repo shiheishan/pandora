@@ -170,6 +170,13 @@ func TestInstallScriptDryRunArgs(t *testing.T) {
 		{"非本机 http 覆盖", full(validPanel, validCA, validToken), []string{"PANDORA_PANEL_URL=http://panel.example.com"}, 2, nil},
 		{"本机 http 覆盖", full(validPanel, validCA, validToken), []string{"PANDORA_PANEL_URL=http://127.0.0.1:9000"}, 0,
 			[]string{"origin=http://127.0.0.1:9000"}},
+		{"备用通道", append(full(validPanel, validCA, validToken), "--channel", "ws=node.example.com:9444,https=node.example.com:9444"), nil, 0,
+			[]string{"channels=ws=node.example.com:9444,https=node.example.com:9444"}},
+		{"备用通道 IPv6 与 CDN", append(full(validPanel, validCA, validToken), "--channel", "wscdn=cdn.example.com,https=[2001:db8::1]:9444"), nil, 0,
+			[]string{"channels=wscdn=cdn.example.com,https=[2001:db8::1]:9444"}},
+		{"备用通道类型不认识", append(full(validPanel, validCA, validToken), "--channel", "grpc=node.example.com:9444"), nil, 2, nil},
+		{"备用通道带 shell 字符", append(full(validPanel, validCA, validToken), "--channel", "ws=node.example.com:9444;id"), nil, 2, nil},
+		{"备用通道带协议", append(full(validPanel, validCA, validToken), "--channel", "ws=wss://node.example.com"), nil, 2, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -203,9 +210,10 @@ func TestInstallScriptRenderConfig(t *testing.T) {
 	script := writeRenderedScript(t)
 	dir := t.TempDir()
 	const newAddr = "new.example.com:9443"
+	const channels = "ws=new.example.com:9444,https=new.example.com:9444"
 	render := func(src, dst string) string {
 		t.Helper()
-		out, code := runLib(t, bash, script, `PANEL_ADDR="$3"; pandora_render_config "$1" "$2"`, nil, src, dst, newAddr)
+		out, code := runLib(t, bash, script, `PANEL_ADDR="$3"; CHANNELS="$4"; pandora_render_config "$1" "$2"`, nil, src, dst, newAddr, channels)
 		if code != 0 {
 			t.Fatalf("pandora_render_config 退出 %d：\n%s", code, out)
 		}
@@ -223,6 +231,7 @@ func TestInstallScriptRenderConfig(t *testing.T) {
 		LogLevel string `json:"log_level"`
 		Panel    struct {
 			Address     string `json:"address"`
+			Channels    string `json:"channels"`
 			IdentityDir string `json:"identity_dir"`
 		} `json:"panel"`
 	}
@@ -231,11 +240,11 @@ func TestInstallScriptRenderConfig(t *testing.T) {
 	if err := dec.Decode(&fresh); err != nil {
 		t.Fatalf("新配置解析失败: %v\n%s", err, raw)
 	}
-	if fresh.Panel.Address != newAddr || fresh.Panel.IdentityDir != "/var/lib/pandora-native/identity" {
+	if fresh.Panel.Address != newAddr || fresh.Panel.Channels != channels || fresh.Panel.IdentityDir != "/var/lib/pandora-native/identity" {
 		t.Fatalf("新配置 %+v", fresh)
 	}
 
-	// 已有配置：只改 panel.address，其余键原样保留
+	// 已有配置（没有 channels 键的旧版）：改 panel.address、插入 panel.channels，其余键原样保留
 	src := filepath.Join(dir, "existing.json")
 	existing := `{
   "log_level": "debug",
@@ -263,7 +272,23 @@ func TestInstallScriptRenderConfig(t *testing.T) {
 	}
 	panel, _ := m["panel"].(map[string]any)
 	rt, _ := m["runtime"].(map[string]any)
-	if panel["address"] != newAddr || m["log_level"] != "debug" || rt["drain_seconds"] != float64(5) {
+	if panel["address"] != newAddr || panel["channels"] != channels || m["log_level"] != "debug" || rt["drain_seconds"] != float64(5) {
+		t.Fatalf("改写结果 %s", raw)
+	}
+
+	// 已有 channels 键：原地改值
+	src = filepath.Join(dir, "withchannels.json")
+	if err := os.WriteFile(src, []byte(`{"panel": {"address": "old.example.com:9443", "channels": "ws=old.example.com:9444"}}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dst = filepath.Join(dir, "withchannels.out.json")
+	render(src, dst)
+	raw, _ = os.ReadFile(dst)
+	m = nil
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatalf("改写后的配置解析失败: %v\n%s", err, raw)
+	}
+	if panel, _ := m["panel"].(map[string]any); panel["channels"] != channels || panel["address"] != newAddr {
 		t.Fatalf("改写结果 %s", raw)
 	}
 
