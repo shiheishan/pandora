@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"go.uber.org/zap"
 
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
@@ -47,4 +48,34 @@ func (m *Sessions) loadTransportOrder(ctx context.Context) []string {
 		return nil
 	}
 	return order
+}
+
+// Transports 实现 SessionControl：这台服务器各在途会话（按实例 id）实际走的通道；在结束中的不算，没有在途会话返回空表。
+func (m *Sessions) Transports(serverID uuid.UUID) map[uuid.UUID]string {
+	out := map[uuid.UUID]string{}
+	for _, s := range m.sessionsOf(serverID) {
+		if !s.Ending() {
+			out[s.instanceID] = s.transport
+		}
+	}
+	return out
+}
+
+// sessionTransport 是后台显示用的「这台服务器在用的通道」：主实例优先，否则实例 id 最小的；没装配会话层或没有在途会话为空。
+func (s *Service) sessionTransport(serverID uuid.UUID) string {
+	if s.sessions == nil {
+		return ""
+	}
+	ts := s.sessions.Transports(serverID)
+	if t, ok := ts[serverID]; ok {
+		return t
+	}
+	var best uuid.UUID
+	out := ""
+	for id, t := range ts {
+		if out == "" || sessionCmpID(id, best) < 0 {
+			best, out = id, t
+		}
+	}
+	return out
 }

@@ -113,12 +113,28 @@ export function serverPublicIp(s: Pick<Server, 'public_ipv4' | 'public_ipv6'>): 
 }
 
 /** 卡片与详情副行：「地区 · IP · agent 版本」；没有 IP 省掉那一段；没有 agent 写「未连接」，有则「agent 1.8.2」 */
-export function serverSubtitle(s: Pick<Server, 'region' | 'public_ipv4' | 'public_ipv6' | 'agent_version'>): string {
+/** 节点通道的显示名（后端 Server.transport / instance.transport 的三个值）；空或不认识返回空串 */
+export function transportLabel(t: string): string {
+  switch (t) {
+    case 'grpc':
+      return 'gRPC'
+    case 'websocket':
+      return 'WebSocket'
+    case 'https':
+      return 'HTTPS 轮询'
+    default:
+      return ''
+  }
+}
+
+export function serverSubtitle(s: Pick<Server, 'region' | 'public_ipv4' | 'public_ipv6' | 'agent_version' | 'transport'>): string {
   const region = s.region?.trim() || '地区待识别'
   const parts = [region]
   const ip = serverPublicIp(s)
   if (ip) parts.push(ip)
   parts.push(s.agent_version?.trim() ? `agent ${s.agent_version.trim()}` : '未连接')
+  const via = transportLabel(s.transport)
+  if (via) parts.push(`经 ${via}`)
   return parts.join(' · ')
 }
 

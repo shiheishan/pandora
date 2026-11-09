@@ -207,6 +207,8 @@ export const serverSchema = z.object({
   agent_version: z.string().nullable(),
   last_heartbeat_at: iso.nullable(),
   heartbeat_online: z.boolean(),
+  /** 在途会话走的通道 grpc / websocket / https；没有在途会话为空 */
+  transport: z.string(),
   /** 服务器有有效的接入身份（node/service 的 HasActiveIdentity 口径）：签发令牌、在机器上装好节点端后为 true，吊销或退役后为 false */
   enrolled: z.boolean(),
   cpu_cores: z.number().nullable(),
@@ -381,6 +383,8 @@ export const serverInstance = z.object({
   version: z.string(),
   online: z.boolean(),
   last_heartbeat_at: iso.nullable(),
+  /** 这台机器在途会话走的通道 grpc / websocket / https；没有在途会话为空 */
+  transport: z.string(),
   /** active、revoked、superseded；空 = 还没接入成功 */
   identity_status: z.string(),
   identity_expires_at: iso.nullable(),

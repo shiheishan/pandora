@@ -69,7 +69,7 @@ func (s *Server) wsSession(w http.ResponseWriter, r *http.Request) {
 		log.Info("WebSocket 握手失败", zap.Error(err))
 		return
 	}
-	defer c.CloseNow()
+	defer func() { _ = c.CloseNow() }()
 
 	tc, err := innerHandshake(ctx, nc, s.inner)
 	if err != nil {
@@ -105,7 +105,7 @@ func (s *Server) wsEnroll(w http.ResponseWriter, r *http.Request) {
 		log.Info("WebSocket 握手失败", zap.Error(err))
 		return
 	}
-	defer c.CloseNow()
+	defer func() { _ = c.CloseNow() }()
 	tc, err := innerHandshake(ctx, nc, s.plain)
 	if err != nil {
 		log.Info("WebSocket 接入内层 TLS 握手失败", zap.Error(err))

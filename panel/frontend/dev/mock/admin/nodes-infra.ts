@@ -306,6 +306,8 @@ function serverOut(s: MockServer, nodes: readonly InfraNode[]) {
   return {
     ...rest,
     heartbeat_online,
+    // 在途会话走的通道：假后端里在线的都按 gRPC（照 Go 的 Server.Transport，离线为空）
+    transport: heartbeat_online ? 'grpc' : '',
     enrolled: serverEnrolled(s),
     upgrade: upgradeOf(s, heartbeat_online),
     node_count: mine.length,
@@ -711,12 +713,14 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
         ? [{
             id: s.id, main: true, remote_ip: s.public_ipv4 ?? '', hostname: s.hostname ?? '', os: s.os_name ?? '', arch: s.architecture ?? '', version: s.agent_version ?? '',
             online: s.identity.status === 'active' && !heartbeatStale(s.last_heartbeat_at), last_heartbeat_at: s.last_heartbeat_at, identity_status: s.identity.status,
+            transport: s.identity.status === 'active' && !heartbeatStale(s.last_heartbeat_at) ? 'grpc' : '',
             identity_expires_at: s.identity.status === 'active' ? s.identity.expires_at : null, created_at: s.identity.issued_at,
           }]
         : []
       const extra = (s.instances ?? []).map((i) => ({
         id: i.id, main: false, remote_ip: i.remote_ip, hostname: i.hostname, os: s.os_name ?? '', arch: s.architecture ?? '', version: s.agent_version ?? '',
         online: !i.revoked && !heartbeatStale(i.last_heartbeat_at), last_heartbeat_at: i.last_heartbeat_at, identity_status: i.revoked ? 'revoked' : 'active',
+        transport: !i.revoked && !heartbeatStale(i.last_heartbeat_at) ? 'websocket' : '',
         identity_expires_at: i.revoked ? null : new Date(Date.now() + 90 * 86400 * 1000).toISOString(), created_at: i.created_at,
       }))
       ctx.send(200, { instances: [...main, ...extra] })

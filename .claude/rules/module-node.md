@@ -9,9 +9,9 @@ paths:
 
 ## 通道与装配
 - 签安装令牌（`IssueBootstrapToken`）带幂等认领时在业务事务里 `CompleteUnreplayable(201)`：响应含令牌明文，不许落进幂等表；端口经 `UseIdempotency` 装配，没装配时带认领的签发失败关闭。
-- 节点只走 gRPC：`EnrollmentService.Enroll`（首次接入）与 `ControlService.Session`（mTLS 双向流），实现见 `panel/internal/module/node/grpc/`；业务在 `service/session*.go`、`session_store.go`、`session_inbound.go`。不再有 UniProxy HTTP、Ed25519 签名心跳、节点 SSE。
+- 节点通道三条传输互备（2026-11-09）：gRPC（`grpc/`，:9443）、WebSocket 与 HTTPS 长轮询（`channel/`，`grpc.node.channel_addr` 缺省 :9444，同一监听按路径分）。业务都在传输无关的 `wire/`（`Driver.Run` 收 Hello → `Sessions.OpenInstanceVerified` → 收发循环；`Enroll`；`CertSource` / `ServerTLS` / `AuthorizeTLS`），传输层只做握手、取证书、帧（`nodeapi/framing`：1 字节种类 + 4 字节长度 + protobuf，结束一帧状态码，码表 `wire.Code`）与错误翻译（gRPC status / HTTP 状态 + 状态帧）。WebSocket 会话在帧内再跑一层 TLS 1.3 + 客户端证书（内层 mTLS），外层可由 CDN 终结；HTTPS 长轮询直连外层 mTLS（open / send / recv / close，头 `X-Pandora-Session`，闲置 60 秒按断开）。Hello.transport 记进 `service.Hello.Transport`（`TransportGRPC` 等），会话层存在 `Session.transport`，`SessionControl.Transports(serverID)` 给后台（服务器 DTO `transport`、机器列表每台的 `transport`）。传输优先序存在 settings `node.transport_order`（`UseTransportPolicy` 端口，建流时读一次放进 `Welcome.TransportOrder` → proto `Welcome.transport_policy`），改了下一次建流生效。安装命令末尾 `--channel 'ws=<host:9444>,https=<host:9444>'`（`InstallTarget.ChannelPort`）。实现见 `panel/internal/module/node/{wire,grpc,channel}/`；业务在 `service/session*.go`、`session_store.go`、`session_inbound.go`。不再有 UniProxy HTTP、Ed25519 签名心跳、节点 SSE。
 - 会话管理器在启动时装配：`NewSessions` → `UseSessions`；`serve` 里 `go m.Run(ctx)`，gRPC `GracefulStop` 前先 `Sessions.Shutdown`（`service/session.go` 文件头注释）。
-- 节点日志的 `server_id` 只由鉴权拦截器挂到流 ctx 的 logger 上（`grpc/interceptors.go` 的 `authorize`）；`control.go` 的 `withStreamLogger` 只管 req_id，会话层只加 `session_id`，不要再 `With` 一次 server_id。
+- 节点日志的 `server_id` 只由鉴权（`wire.AuthorizeTLS`，gRPC 拦截器与 channel 的握手都调它）挂到流 ctx 的 logger 上；`wire.WithStreamLogger` 只管 req_id，会话层只加 `session_id`，不要再 `With` 一次 server_id。
 
 ## 服务器多实例接入（V2bX 式，2026-11-07，迁移 00116）
 - 一个服务器可有多台真实机器（实例）用同一份配置同时接入；面板只认「这台服务器下有 N 台」。用几台由 DNS 决定，转发目标在转发面板设，Pandora 不做 DNS、转发与负载均衡算法。

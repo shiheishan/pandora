@@ -91,6 +91,7 @@ type serverResponse struct {
 	AgentVersion       *string                     `json:"agent_version"`
 	LastHeartbeatAt    *time.Time                  `json:"last_heartbeat_at"`
 	HeartbeatOnline    bool                        `json:"heartbeat_online"`
+	Transport          string                      `json:"transport"` // 在途会话走的通道 grpc / websocket / https；没有在途会话为空
 	Enrolled           bool                        `json:"enrolled"`
 	CPUCores           *int                        `json:"cpu_cores"`
 	MemoryMB           *int                        `json:"memory_mb"`
@@ -152,6 +153,7 @@ func serverFrom(s service.Server) serverResponse {
 		AgentVersion:       s.AgentVersion,
 		LastHeartbeatAt:    s.LastHeartbeatAt,
 		HeartbeatOnline:    s.HeartbeatOnline,
+		Transport:          s.Transport,
 		Enrolled:           s.Enrolled,
 		CPUCores:           s.CPUCores,
 		MemoryMB:           s.MemoryMB,

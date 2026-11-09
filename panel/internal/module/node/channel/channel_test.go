@@ -161,9 +161,12 @@ func (e *testEnv) dialWS(t *testing.T, path string, cert *tls.Certificate) (*tls
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	c, _, err := websocket.Dial(ctx, "wss://"+testHost+path, &websocket.DialOptions{HTTPClient: e.httpClient(nil)})
+	c, resp, err := websocket.Dial(ctx, "wss://"+testHost+path, &websocket.DialOptions{HTTPClient: e.httpClient(nil)})
 	if err != nil {
 		t.Fatalf("WebSocket 拨号：%v", err)
+	}
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
 	}
 	c.SetReadLimit(framing.MaxFrame + 64)
 	nc := websocket.NetConn(context.Background(), c, websocket.MessageBinary)
@@ -171,7 +174,7 @@ func (e *testEnv) dialWS(t *testing.T, path string, cert *tls.Certificate) (*tls
 	if err := tc.HandshakeContext(ctx); err != nil {
 		t.Fatalf("内层 TLS 握手：%v", err)
 	}
-	t.Cleanup(func() { _ = tc.Close(); c.CloseNow() })
+	t.Cleanup(func() { _ = tc.Close(); _ = c.CloseNow() })
 	return tc, c
 }
 
@@ -243,11 +246,14 @@ func TestWSSessionRequiresInnerClientCert(t *testing.T) {
 	env := startServer(t, &fakeEnroller{}, &fakeAuth{})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	c, _, err := websocket.Dial(ctx, "wss://"+testHost+PathWSSession, &websocket.DialOptions{HTTPClient: env.httpClient(nil)})
+	c, resp, err := websocket.Dial(ctx, "wss://"+testHost+PathWSSession, &websocket.DialOptions{HTTPClient: env.httpClient(nil)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.CloseNow()
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
+	defer func() { _ = c.CloseNow() }()
 	nc := websocket.NetConn(context.Background(), c, websocket.MessageBinary)
 	tc := tls.Client(nc, env.ca.ClientTLS(nil, testHost))
 	if err := tc.HandshakeContext(ctx); err == nil {

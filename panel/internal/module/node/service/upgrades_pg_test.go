@@ -45,6 +45,8 @@ func (f *fakeUpgradeSessions) UpgradeInfo(serverID uuid.UUID) (SessionUpgradeInf
 	return inf, ok
 }
 
+func (f *fakeUpgradeSessions) Transports(uuid.UUID) map[uuid.UUID]string { return nil }
+
 func (f *fakeUpgradeSessions) SendUpgrade(serverID uuid.UUID, cmd UpgradeCommand) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()

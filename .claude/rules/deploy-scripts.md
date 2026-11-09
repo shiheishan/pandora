@@ -33,7 +33,7 @@ paths:
   - systemd Drop-in 配置：写入 `pandora.conf` 限制内存与禁止换出（`MemorySwapMax=0`）；PostgreSQL 设置 `OOMPolicy=continue` 与崩溃拉起脚本 `ExecStopPost=+/opt/pandora/deploy/pg-revive.sh %i`（仅在被杀且无停止任务时拉起）。守卫：`pg-revive_mock_test.sh`。加固支持通过 `deploy.env` 中的 `PANDORA_SYSTEMD_HARDENING=0` 关闭。
   - Redis 依赖与配置：必须使用 Redis 6.0 及以上版本（`redis-server`），配置文件追加 `# >>> pandora` 块（`appendonly yes`、`maxmemory-policy noeviction`、`save ""` 等），并依据内核 IPv6 支持与 Redis 版本适配 `bind` 语法。守卫：`redis-hardening_versions_docker_test.sh`。
 - 边缘 nginx 规约：
-  - 仅反向代理 HTTP 流量（门户 9000、管理后台 9001）。节点端通过 gRPC 端口 9443 直连面板（mTLS 认证），不穿过 nginx，nginx 中不得包含节点路由。
+  - 仅反向代理 HTTP 流量（门户 9000、管理后台 9001）。节点端通过 gRPC 端口 9443 与 WebSocket / HTTPS 备用通道 9444 直连面板（mTLS 认证），不穿过 nginx，nginx 中不得包含节点路由（`install-lib.sh` 的防火墙放行 80、443、9443、9444；经 CDN 的 WebSocket 路径以后另加 location 时再议）。
   - 站点 80 端口非面板域名请求直接返回 444；面板域名 80 端口除 `/.well-known/acme-challenge/` 外全量返回 308 重定向至 HTTPS。
   - 本机回环入口 `127.0.0.1:9080` 供安装及运维脚本进行本地健康校验。
   - 限速区分设：`pandora_auth`、`pandora_api`、`pandora_adm_auth`、`pandora_adm`、`pandora_refresh`、`pandora_conn`；主 443 server 与订阅域名的 443 里 `limit_req_status` / `limit_conn_status` 是 429（与面板的 `rate_limited` 同码）。守卫：`render-nginx_test.sh`。
