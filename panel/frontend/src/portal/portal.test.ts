@@ -177,6 +177,29 @@ describe('pickThemeTokens', () => {
     expect(pickThemeTokens(undefined, 'dark')).toEqual([])
   })
 
+  it('skips tokens equal to the built-in defaults under the qiqiyun skin so its own blue shows through', () => {
+    // 默认主题把整套森林绿原样下发：七七云界面下这些值不写成行内样式，改过的照写
+    const stock = {
+      site_name: 'Pandora',
+      theme: { skin: 'qiqiyun' as const, tokens: { light: { '--brand': '#2c5a3f', '--bg': '#F4F5F2 ', '--text': '#111' }, dark: { '--brand': '#5cbf83', '--bg': '#000' } }, branding: {} },
+      slots: {},
+    }
+    expect(pickThemeTokens(stock, 'light')).toEqual([['--text', '#111']])
+    // 浅色品牌色没改过就不按它推导深色，深色组里改过的照写
+    expect(pickThemeTokens(stock, 'dark')).toEqual([['--bg', '#000']])
+    // classic 不受影响：默认值照写
+    const classic = { ...stock, theme: { ...stock.theme, skin: 'classic' as const } }
+    expect(pickThemeTokens(classic, 'light')).toEqual([
+      ['--brand', '#2c5a3f'],
+      ['--bg', '#F4F5F2 '],
+      ['--text', '#111'],
+    ])
+    // 七七云下改了品牌色：浅色写进去，深色按它推导
+    const custom = { ...stock, theme: { ...stock.theme, tokens: { light: { '--brand': '#b9442b' }, dark: {} } } }
+    expect(pickThemeTokens(custom, 'light')).toEqual([['--brand', '#b9442b']])
+    expect(Object.fromEntries(pickThemeTokens(custom, 'dark'))).toEqual(darkBrandTokens('#b9442b'))
+  })
+
   it('keeps stored dark tokens when light --brand is missing or invalid', () => {
     const noLightBrand = {
       site_name: 'Pandora',

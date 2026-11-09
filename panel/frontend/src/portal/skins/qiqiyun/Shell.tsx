@@ -26,7 +26,7 @@ interface NavItem {
 // 导航五项：仪表盘 = 我的套餐、商店 = 选购、邀请 = 邀请返利、文档 = 帮助中心、更多 = 「我的」页（订单、钱包、消息、工单、账号安全都从那里进）
 // 标题卡里的页面说明（ez-theme 每页标题下都有一行）；子页经 usePageHead 换了标题就不显示
 const SUBTITLES: Readonly<Partial<Record<PageKey, string>>> = {
-  subs: '查看套餐用量，管理你的链接',
+  subs: '查看你的服务和使用情况',
   plans: '选择适合你的套餐',
   orders: '查看和管理你的订单',
   wallet: '余额、充值与礼品卡',
@@ -35,6 +35,13 @@ const SUBTITLES: Readonly<Partial<Record<PageKey, string>>> = {
   messages: '站内公告与通知',
   help: '使用教程与常见问题',
   account: '管理登录、设备与安全设置',
+  me: '探索更多功能和服务',
+}
+
+// 标题卡里的标题：ez-theme 的仪表盘叫「欢迎回来」、更多页叫「更多功能」，其余页面照 pages.ts 的页名
+const TITLES: Readonly<Partial<Record<PageKey, string>>> = {
+  subs: '欢迎回来',
+  me: '更多功能',
 }
 
 const NAV: readonly NavItem[] = [
@@ -163,7 +170,7 @@ export function Shell() {
   const Screen = SCREENS[page]
   const owner = navOwner(page)
   const moreAlert = unread > 0 || (pending != null && pending > 0)
-  const title = head?.title ?? PAGES[page]
+  const title = head?.title ?? TITLES[page] ?? PAGES[page]
 
   return (
     <div className={css.app}>

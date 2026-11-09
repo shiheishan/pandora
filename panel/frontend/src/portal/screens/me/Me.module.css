@@ -165,7 +165,93 @@
   margin-top: 22px;
 }
 
-/* 七七云界面：大圆角收到 16px（取自 ez-theme） */
-:global(:root[data-skin='qiqiyun']) .card {
+/* 七七云界面（ez-theme 的「更多」页）：半透明卡、16px 圆角；三格与分组行都变成带图标方块的网格卡 */
+:global(:root[data-skin='qiqiyun']) .card,
+:global(:root[data-skin='qiqiyun']) .tile,
+:global(:root[data-skin='qiqiyun']) .ref {
   border-radius: 16px;
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+}
+
+:global(:root[data-skin='qiqiyun']) .ref {
+  box-shadow: var(--lift);
+}
+
+:global(:root[data-skin='qiqiyun']) .tiles {
+  gap: 16px;
+}
+
+/* 图标方块在左、两行字在右：三格里是 svg + b + small 三个并列元素，用网格摆成两列 */
+:global(:root[data-skin='qiqiyun']) .tile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 14px;
+  row-gap: 2px;
+  padding: 18px 20px;
+}
+
+:global(:root[data-skin='qiqiyun']) .tile svg {
+  grid-row: 1 / 3;
+  box-sizing: border-box;
+  width: 52px;
+  height: 52px;
+  margin: 0;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+:global(:root[data-skin='qiqiyun']) .tile b,
+:global(:root[data-skin='qiqiyun']) .tile small {
+  grid-column: 2;
+}
+
+:global(:root[data-skin='qiqiyun']) .rows {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
+}
+
+:global(:root[data-skin='qiqiyun']) .rows > * {
+  min-height: 0;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  box-shadow: var(--lift);
+}
+
+@media (max-width: 959px) {
+  :global(:root[data-skin='qiqiyun']) .tiles {
+    gap: 10px;
+  }
+
+  :global(:root[data-skin='qiqiyun']) .tile {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    row-gap: 2px;
+    padding: 14px;
+  }
+
+  :global(:root[data-skin='qiqiyun']) .tile svg {
+    grid-row: auto;
+    width: 40px;
+    height: 40px;
+    margin-bottom: 6px;
+    padding: 10px;
+  }
+
+  :global(:root[data-skin='qiqiyun']) .tile b,
+  :global(:root[data-skin='qiqiyun']) .tile small {
+    grid-column: 1;
+  }
+
+  :global(:root[data-skin='qiqiyun']) .rows {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
 }

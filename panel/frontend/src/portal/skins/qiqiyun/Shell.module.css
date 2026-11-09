@@ -1,6 +1,8 @@
 .app {
   min-height: 100vh;
   background: var(--page-bg);
+  /* 光斑跟着视口不跟着页面：长页面滚到底光斑也不会跑掉 */
+  background-attachment: fixed;
 }
 
 .top {

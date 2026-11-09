@@ -12,16 +12,28 @@ import { useAppearance, type Appearance } from './queries'
 // ---------------------------------------------------------------------------
 export const THEMEABLE_TOKENS: ReadonlySet<string> = new Set(COLOR_TOKENS.map((t) => t.name))
 
+// 内置默认主题（森林绿）的值：与 tokens.css 相同。七七云界面（skin = qiqiyun）自带一套蓝色（skins/qiqiyun/skin.css），
+// 可默认主题会把整套森林绿原样下发，写成行内样式就盖掉皮肤的蓝；所以界面是七七云时，与默认值相同的令牌当作
+// 「管理员没改过」跳过不写，只写改过的——后台自定义的颜色照样优先（2026-11-09）。
+const normalizeValue = (v: string) => v.trim().toLowerCase().replace(/\s+/g, ' ')
+const isDefaultValue = (theme: Theme, name: string, value: string) => {
+  const t = COLOR_TOKENS.find((x) => x.name === name)
+  return !!t && normalizeValue(t[theme]) === normalizeValue(value)
+}
+
 export function pickThemeTokens(appearance: Appearance | undefined, theme: Theme): Array<[string, string]> {
+  const skinned = appearance?.theme?.skin === 'qiqiyun'
   const group = { ...(appearance?.theme?.tokens?.[theme] ?? {}) }
   if (theme === 'dark') {
     const lightBrand = appearance?.theme?.tokens?.light?.['--brand']?.trim()
-    if (lightBrand) {
+    if (lightBrand && !(skinned && isDefaultValue('light', '--brand', lightBrand))) {
       const derived = darkBrandTokens(lightBrand)
       if (derived) Object.assign(group, derived)
     }
   }
-  return Object.entries(group).filter(([name, value]) => THEMEABLE_TOKENS.has(name) && value.trim() !== '')
+  return Object.entries(group).filter(
+    ([name, value]) => THEMEABLE_TOKENS.has(name) && value.trim() !== '' && !(skinned && isDefaultValue(theme, name, value)),
+  )
 }
 
 // ---------------------------------------------------------------------------

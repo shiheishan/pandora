@@ -1,3 +1,69 @@
+/* 商店顶部卖点卡：只有七七云界面画（ez-theme），classic 不显示 */
+.features {
+  display: none;
+}
+
+:global(:root[data-skin='qiqiyun']) .features {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.feature {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  box-shadow: var(--lift);
+}
+
+.featureIcon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.feature b {
+  display: block;
+  font-size: calc(0.96875rem * var(--ts-m, 1));
+  font-weight: 600;
+}
+
+.feature small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.8125rem;
+  color: var(--text-2);
+}
+
+@media (max-width: 959px) {
+  :global(:root[data-skin='qiqiyun']) .features {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+
+  .feature {
+    gap: 10px;
+    padding: 14px;
+  }
+
+  .featureIcon {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 /* 选购页说明文字（样稿 .seg-cap） */
 .segCap {
   margin: -12px 4px 0;
