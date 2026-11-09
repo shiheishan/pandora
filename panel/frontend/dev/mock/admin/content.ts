@@ -727,7 +727,6 @@ export const content: MockModule = {
       ctx.send(200, domainsView())
     },
     'POST /v1/settings/domains': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const decoded = await decode(ctx, { node_url: 'string', transport_order: 'strings' })
       if (!decoded.ok) return reply(ctx, decoded.result)
       const raw = typeof decoded.body.node_url === 'string' ? decoded.body.node_url.trim() : undefined
