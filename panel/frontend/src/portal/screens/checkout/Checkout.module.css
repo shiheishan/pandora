@@ -152,7 +152,7 @@
 
 .tier[aria-checked='true'] {
   box-shadow: 0 0 0 1.5px var(--brand);
-  background: radial-gradient(360px 100px at 0% 0%, var(--brand-soft), transparent 80%), var(--surface);
+  background: var(--brand-soft);
 }
 
 .tier[aria-checked='true'] .dot {

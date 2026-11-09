@@ -20,7 +20,7 @@ paths:
     - 10-20 实测：后台 JS 384KB、CSS 28KB；门户 JS 423KB、CSS 124KB
     - 11-08 性能批后：后台 JS 399,437（预算 400,000）、门户 JS 439,968（预算 440,000），余量都不到 1KB。11-09 `useRealtime` 挪出主包后：后台 397,184、门户 437,701。引导脚本 `theme-boot.js` 构建时压缩（`vite.config.ts` 的 `minifySync`），两边 `screens/index.ts` 为了不把 `core/router` / `pages.ts` 拉进登录前的主包，自己取地址第一段
     - 两边 JS 的大头都是 react-dom、zod、query-core 底座
-    - 门户 CSS 里约 95KB 是展示字体的 @font-face
+    - 门户 CSS 原来约 95KB 是展示字体的 @font-face，11-09 删了展示字体
     - 超预算先查是不是有模块被静态 import 进了登录路径，不要直接调高预算
 - 发版后旧标签页自己换新、崩溃不白屏（2026-11-09，`shell/stale.ts`、`shell/RootBoundary.tsx`，两个入口的 `main.tsx` 接线）：用户反馈发版后开着的用户端页面会崩。① 分包取不到（`vite:preloadError`、`isChunkLoadError`）由 `reloadForNewVersion()` 自动整页刷新一次，同一标签页 30 秒内最多一次（`sessionStorage` 记时间，防刷新死循环；存储不可用就不自动刷），刷了还不行才显示原来的「刷新页面」按钮；`ShellLoader`、`ScreenFrame`、`RootBoundary` 三道边界都在 `componentDidCatch` 里走它，自动刷新时显示「页面正在更新…」。② `installStaleGuard()` 在标签页开着时每 10 分钟（及回到前台、距上次核对超过 5 分钟时）取一次入口页（`cache: 'no-store'`），把里面的模块脚本地址与本页启动时的比较；变了就记「已过期」，等用户下一次换页（`hashchange`）再刷新，不在填表中途刷。③ `RootBoundary` 包在 `App` 外，外框、登录页、会话恢复里任何渲染错误都不留白屏（分包错误自动刷新，其它错误一句话加「刷新页面」）；页面里的错误仍由 `ScreenFrame` 就地接住。核对入口页用的是 `window.location.pathname`，不加新的 CSP 来源。守卫：`shell/shell.test.ts`。
 - 写失败统一交给 `actions.ts` 的 `useFailure`：有 `fields` 就标到表单，其余用 Toast
@@ -58,7 +58,7 @@ paths:
 ## 门户（src/portal）
 
 - 外框布局（样稿 v5，`Shell.tsx`；组件套件见 `portal-kit.md`）：
-  - 桌面（≥ 960）：左侧固定窄导航 232 宽（Logo = 站点名展示字体 + 绿点；三组 `pages.ts` 的 `SIDE_GROUPS`：我的套餐 / 选购 / 钱包 ‖ 订单 / 邀请返利 ‖ 消息 / 工单支持 / 帮助中心 / 账号安全；当前项白底浮起；「订单」计数 = 待支付笔数 `usePendingOrderCount`，「消息」计数 = 未读数）。`<nav aria-label="主导航">` 与前三项的名字是浏览器测试的入口，不要改
+  - 桌面（≥ 960）：左侧固定窄导航 232 宽（Logo = 站点名（系统字体粗体）+ 绿点；三组 `pages.ts` 的 `SIDE_GROUPS`：我的套餐 / 选购 / 钱包 ‖ 订单 / 邀请返利 ‖ 消息 / 工单支持 / 帮助中心 / 账号安全；当前项白底浮起；「订单」计数 = 待支付笔数 `usePendingOrderCount`，「消息」计数 = 未读数）。`<nav aria-label="主导航">` 与前三项的名字是浏览器测试的入口，不要改
   - 侧栏底部账户按钮（头像首字、名字、余额），点开在上方弹出账户菜单（`role="menu"`）：名字 + 当前套餐 chip + 邮箱、钱包（余额）、账号安全、外观「浅色 / 深色」（`menuitemradio`）、退出登录；点外面、Esc、Tab、换页收起，方向键在项之间移动
   - 手机（≤ 959）：没有侧栏，内容列顶上只有 Logo；底部悬浮标签栏四项 `TAB_PAGES`（套餐 / 选购 / 钱包 / 我的），订单、邀请、消息、工单、帮助、账号安全都从「我的」页进，这些页上「我的」高亮（`tabOwner`）；「我的」上的小红点 = 有未读消息或待支付订单
   - 内容列 720 宽，`WIDE_PAGES` 1040；大屏（按 CSS 像素，与系统缩放无关：1K 100% = 1920、2K 125% = 2048、4K 150% = 2560）≥1800 为 800 / 1200、≥2300 为 860 / 1320；`SPLIT_PAGES`（我的套餐）只在大屏取宽列，那里一份的主卡与「这一份」并成两栏（`subs/Copy.module.css`）；页标题 h1 在列里（`HIDDEN_TITLE_PAGES` 只给读屏）；标题行右侧插槽 `PageHeadAside`；换页整列重挂载触发 rise 进场

@@ -77,7 +77,7 @@
   --segment-h-sm: 30px;
   --segment-option-pad-sm: 14px;
   --segment-font-size-sm: 13px;
-  --page-bg: radial-gradient(var(--border) 1px, transparent 1.3px) 0 0 / 16px 16px, var(--bg);
+  --page-bg: var(--bg);
 
   /* --- 12 个新角色键（组件改用它们由另一个任务做，这里先声明；门户值 = 组件里现在写死的效果） --- */
   --control-focus-border: var(--accent);

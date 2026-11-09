@@ -7,9 +7,9 @@
   align-items: center;
   gap: 14px;
   padding: 18px;
-  border-radius: 22px;
-  background: radial-gradient(420px 200px at 0% 0%, var(--brand-soft), transparent 75%), var(--surface);
-  box-shadow: var(--lift), 0 0 0 1px var(--brand-line);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--lift);
   color: var(--text);
   text-decoration: none;
 }
@@ -67,7 +67,7 @@
   align-items: flex-start;
   gap: 2px;
   padding: 14px 14px 13px;
-  border-radius: 18px;
+  border-radius: 16px;
   background: var(--surface);
   box-shadow: var(--lift);
   color: var(--text);
@@ -111,15 +111,15 @@
   gap: 12px;
   margin-top: 14px;
   padding: 16px 16px 16px 18px;
-  border-radius: 18px;
-  background: var(--brand-deep);
-  color: var(--on-brand);
-  box-shadow: 0 14px 28px -18px color-mix(in srgb, var(--shade) 80%, transparent);
+  border-radius: 16px;
+  background: var(--brand-soft);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--brand-line);
   text-decoration: none;
 }
 
 .ref:hover {
-  color: var(--on-brand);
+  color: var(--text);
   text-decoration: none;
 }
 
@@ -138,12 +138,12 @@
   display: block;
   margin-top: 3px;
   font-size: 0.78125rem;
-  color: color-mix(in srgb, var(--on-brand) 72%, transparent);
+  color: var(--text-2);
 }
 
 .refNum {
   font-size: 0.84375rem;
-  color: var(--on-brand);
+  color: var(--text);
 }
 
 .refGo {
@@ -152,7 +152,7 @@
   gap: 2px;
   font-size: 0.84375rem;
   font-weight: 600;
-  color: var(--brand-mark);
+  color: var(--brand-ink);
   white-space: nowrap;
 }
 

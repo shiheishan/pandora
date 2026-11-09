@@ -31,7 +31,8 @@
 }
 
 .pk[data-current='true'] {
-  background: radial-gradient(360px 200px at 0% 0%, var(--brand-soft), transparent 75%), var(--surface);
+  background: var(--surface);
+  box-shadow: var(--lift), 0 0 0 1.5px var(--brand-line);
 }
 
 .pkHead {
@@ -134,7 +135,7 @@
 
 .onRow[data-current='true'],
 .onRow[data-current] {
-  background: radial-gradient(420px 160px at 0% 50%, var(--brand-soft), transparent 75%);
+  background: var(--brand-soft);
 }
 
 .onGb {
@@ -289,7 +290,7 @@
 }
 
 .nodeRow[data-current='true'] {
-  background: radial-gradient(420px 160px at 0% 50%, var(--brand-soft), transparent 75%);
+  background: var(--brand-soft);
 }
 
 .nodeT {

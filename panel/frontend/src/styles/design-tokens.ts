@@ -200,7 +200,7 @@ export const ROLE_TOKENS: readonly RoleToken[] = [
   r('--segment-h-sm', '30px', '28px', '小号分段选项高度'),
   r('--segment-option-pad-sm', '14px', '8px', '小号分段选项水平内边距'),
   r('--segment-font-size-sm', '13px', 'var(--fs-caption)', '小号分段选项字号'),
-  r('--page-bg', 'radial-gradient(var(--border) 1px, transparent 1.3px) 0 0 / 16px 16px, var(--bg)', 'var(--bg)', '页面底：门户点阵底纹（样稿 body）'),
+  r('--page-bg', 'var(--bg)', 'var(--bg)', '页面底：门户 11-09 起去掉点阵底纹，与后台同为纯底色'),
   r('--control-focus-border', 'var(--accent)', 'var(--text-3)', '输入框聚焦时的边框色'),
   r('--switch-on', 'var(--accent)', 'var(--ok)', '开关打开时的轨道色（后台绿）'),
   r('--switch-w', '32px', '30px', '开关轨道宽（高都是 18）'),

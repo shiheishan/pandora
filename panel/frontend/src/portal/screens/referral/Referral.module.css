@@ -48,11 +48,9 @@
  * ========================================================================= */
 .inv {
   padding: 30px 34px 0;
-  border-radius: 28px;
-  background:
-    radial-gradient(640px 300px at 100% 0%, var(--brand-soft), transparent 70%),
-    linear-gradient(180deg, var(--surface-2), var(--surface));
-  box-shadow: var(--lift), 0 0 0 1.5px var(--brand-line);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--lift);
   overflow: hidden;
 }
 

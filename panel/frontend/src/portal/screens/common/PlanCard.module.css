@@ -9,13 +9,12 @@
   grid-template-rows: subgrid;
   row-gap: 0;
   margin-bottom: 24px;
-  background: linear-gradient(180deg, var(--surface) 0%, var(--surface-2) 50%, var(--surface-3) 100%);
+  background: var(--surface);
   box-shadow: var(--lift);
 }
 
 .current {
-  background: radial-gradient(480px 340px at 0% 0%, var(--brand-soft), transparent 75%),
-    linear-gradient(180deg, var(--surface-3), var(--surface-2));
+  background: var(--surface);
   box-shadow: var(--lift), 0 0 0 1.5px var(--brand-line);
 }
 

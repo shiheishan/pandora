@@ -42,16 +42,14 @@
   margin: 0 0 16px;
   padding: 18px 20px;
   border-radius: 18px;
-  background:
-    radial-gradient(360px 160px at 0% 0%, var(--brand-soft), transparent 75%),
-    var(--surface-2);
-  box-shadow: 0 0 0 1px var(--brand-line);
+  background: var(--surface-2);
+  box-shadow: 0 0 0 1px var(--border);
 }
 
 .gcName {
   margin: 0;
   font-family: var(--font-serif);
-  font-weight: 900;
+  font-weight: 700;
   font-size: calc(1.5rem * var(--ts-l, 1));
   color: var(--text);
 }

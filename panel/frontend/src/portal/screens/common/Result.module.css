@@ -20,12 +20,10 @@
 }
 
 .next {
-  border-radius: 22px;
-  padding: 20px 22px;
-  background:
-    radial-gradient(520px 220px at 0% 0%, var(--brand-soft), transparent 70%),
-    linear-gradient(180deg, var(--surface-2), var(--surface));
-  box-shadow: var(--lift), 0 0 0 1.5px var(--brand-line);
+  border-radius: 20px;
+  padding: 20px 20px;
+  background: var(--surface);
+  box-shadow: var(--lift);
 }
 
 .card {
