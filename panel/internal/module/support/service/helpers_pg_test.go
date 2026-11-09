@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -248,7 +247,7 @@ func asUser(ctx context.Context, user uuid.UUID) context.Context {
 
 func (e *env) asAdmin(ctx context.Context, admin uuid.UUID) context.Context {
 	ctx = authn.With(ctx, authn.Principal{
-		UserID: admin, SessionID: "s-admin", Audience: authn.AudienceAdmin, ReauthAt: time.Now(),
+		UserID: admin, SessionID: "s-admin", Audience: authn.AudienceAdmin,
 	})
 	return reqid.With(ctx, reqid.New())
 }

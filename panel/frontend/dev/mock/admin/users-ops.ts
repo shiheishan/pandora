@@ -215,7 +215,6 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
 
     // 导出：reauth（R9），无幂等；limit 默认 10000、最大 50000，超出静默截断
     'GET /v1/users/bulk/export': (ctx) => {
-      if (!ctx.requireReauth()) return
       const f = bulkFilterOf(store, ctx.query.get('filter') ?? '')
       if (!f.ok) return ctx.send(f.res.status, f.res.body)
       let limit = Number.parseInt(ctx.query.get('limit') ?? '', 10)
@@ -244,7 +243,6 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
     // 批量生成：reauth（R9）+ 幂等 user_bulk_generate。是后台任务（identity/service
     // SubmitGeneration）：回 202 与任务；账号在这里一次建好，进度按时间往前走（每 60ms 一个）
     'POST /v1/users/bulk/generate': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       await ctx.idempotent('user_bulk_generate', () => {
         if (!body) return err(400, 'bad_request', '请求体不是合法的 JSON')
@@ -307,7 +305,6 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
       ctx.send(200, { jobs: generationJobs.slice(0, 20).map(jobView) })
     },
     'GET /v1/users/bulk/generate/jobs/:id/result': (ctx) => {
-      if (!ctx.requireReauth()) return
       const job = generationJobs.find((j) => j.id === ctx.params.id)
       // 别人的任务与不存在的任务同一个 404（只有提交人能下载）
       if (!job || job.actor_id !== ctx.user.userId) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
@@ -323,7 +320,6 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
       ctx.send(200, jobView(job))
     },
     'POST /v1/users/bulk/mail': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       await ctx.idempotent('user_bulk_mail', () => {
         if (!body) return err(400, 'bad_request', '请求体不是合法的 JSON')
@@ -346,7 +342,6 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
 
     // 批量封禁：reauth + 幂等 user_bulk_ban
     'POST /v1/users/bulk/ban': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       await ctx.idempotent('user_bulk_ban', () => {
         if (!body) return err(400, 'bad_request', '请求体不是合法的 JSON')
@@ -426,7 +421,6 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
 
     // 全局模式：reauth（R9），无幂等；grace 只在传了时写
     'POST /v1/settings/device-limit': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       const extra = unknownField(body, ['mode', 'grace', 'window_minutes'])
@@ -446,7 +440,6 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
     // 手动重置（按份）：reauth + 幂等 traffic_manual_reset；
     // path 是订阅 id，只清这一份的本期已用，且这一份必须 status=active（试用不行）
     'POST /v1/subscriptions/:id/traffic-reset': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       await ctx.idempotent('traffic_manual_reset', () => {
         if (!body) return err(400, 'bad_request', '请求体不是合法的 JSON')
@@ -468,7 +461,6 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
     // 加时长：reauth + 幂等 subscription_admin_extend（billing.ExtendSubscriptionAsAdmin）。
     // 先解码（多余字段 400），再校验天数与原因（422 带 fields），再找订阅（404）、判状态（409）与到期时间（422 无 fields）
     'POST /v1/subscriptions/:id/extend': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       await ctx.idempotent('subscription_admin_extend', () => {
         if (!body) return err(400, 'bad_request', '请求体不是合法的 JSON')
@@ -494,7 +486,6 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
     // 加流量：reauth + 幂等 subscription_admin_traffic_grant；
     // 送的量订阅套餐加到本周期上限、一次性加到总量上；回执里的 bonus_bytes 是加完后这一份本期送的量合计
     'POST /v1/subscriptions/:id/traffic-pack': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       await ctx.idempotent('subscription_admin_traffic_grant', () => {
         if (!body) return err(400, 'bad_request', '请求体不是合法的 JSON')

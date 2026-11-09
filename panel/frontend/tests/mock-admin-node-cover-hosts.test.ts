@@ -79,16 +79,4 @@ describe('mock api · admin node cover hosts', () => {
     expect(await json(res)).toMatchObject({ error: { code: 'bad_request' } })
   })
 
-  it('returns reauth_required on writes without recent reauth', async () => {
-    await fetch(`${base}/__mock/expire-reauth`, { method: 'POST' })
-    for (const [method, path, body] of [
-      ['PUT', '/v1/node-cover-hosts/203.0.113.34', { cover_host: 'ok.example.org' }],
-      ['DELETE', '/v1/node-cover-hosts/192.0.2.10', undefined],
-    ] as const) {
-      const res = await call(method, path, body)
-      expect(res.status).toBe(403)
-      expect(await json(res)).toMatchObject({ error: { code: 'reauth_required' } })
-    }
-    expect((await list()).some((r) => r.address === '192.0.2.10')).toBe(true)
-  })
 })

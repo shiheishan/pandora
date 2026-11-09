@@ -922,7 +922,6 @@ export const nodes: MockModule = {
       ctx.send(200, { private_key: randomBytes(32).toString('base64url'), public_key: randomBytes(32).toString('base64url'), short_id: randomBytes(4).toString('hex'), hint: '私钥只在保存时写入，之后读接口不回显' })
     },
     'DELETE /v1/nodes/:id': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body || emptyBody(ctx)) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       const n = findNode(ctx.params.id)
@@ -963,7 +962,6 @@ export const nodes: MockModule = {
     },
 
     'POST /v1/nodes/:id/retire': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       await ctx.idempotent('node_retire', () => {
@@ -977,7 +975,6 @@ export const nodes: MockModule = {
       })
     },
     'POST /v1/nodes/:id/revoke-identity': (ctx) => {
-      if (!ctx.requireReauth()) return
       const n = findNode(ctx.params.id)
       if (!n) return reply(ctx, notFound())
       // 照 Go RevokeNodeIdentity：没绑服务器、服务器没有有效身份都是 409

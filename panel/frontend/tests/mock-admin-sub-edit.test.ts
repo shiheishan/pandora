@@ -23,10 +23,6 @@ describe('mock api · admin subscription period-end and quota', () => {
   }
   const subsOf = async (userId: string) => ((await (await get(`/v1/users/${userId}`)).json()) as { subscriptions: SubRow[] }).subscriptions
 
-  const reauth = async () => {
-    const res = await fetch(`${base}/v1/auth/reauth`, { method: 'POST', headers: auth, body: JSON.stringify({ password: MOCK_ACCOUNTS.admin.password }) })
-    auth = { Authorization: `Bearer ${((await res.json()) as { access_token: string }).access_token}` }
-  }
 
   async function pickUserWithLiveSub(): Promise<{ userId: string; sub: SubRow }> {
     const list = (await (await get('/v1/users?limit=100')).json()) as { users: Array<{ id: string }> }
@@ -46,14 +42,10 @@ describe('mock api · admin subscription period-end and quota', () => {
     throw new Error('no expired subscription in seed')
   }
 
-  it('sets period-end after reauth and reflects in user detail; past time is 422', async () => {
+  it('sets period-end and reflects in user detail; past time is 422', async () => {
     const { userId, sub } = await pickUserWithLiveSub()
     const path = `/v1/subscriptions/${sub.id}/period-end`
     const reason = '调整到期以对齐合同'
-
-    await fetch(`${base}/__mock/expire-reauth`, { method: 'POST' })
-    expect((await send('POST', path, { period_end: sub.current_period_end, reason })).status).toBe(403)
-    await reauth()
 
     const past = new Date(Date.now() - 86_400_000).toISOString()
     const bad = await send('POST', path, { period_end: past, reason })
@@ -75,7 +67,6 @@ describe('mock api · admin subscription period-end and quota', () => {
     const reason = '调整流量上限以对齐合同'
     const fifty = 50 * 1024 ** 3
 
-    await reauth()
     const done = await send('POST', path, { metric: 'traffic.bytes', period: 'cycle', limit_bytes: fifty, reason })
     expect(done.status).toBe(200)
     expect(await done.json()).toEqual({ ok: true })

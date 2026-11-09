@@ -248,7 +248,4 @@ func TestAdminProfile(t *testing.T) {
 	if prof.UserID != uid || prof.Email != "me@example.com" || prof.DisplayName == nil || *prof.DisplayName != name {
 		t.Fatalf("profile=%+v", prof)
 	}
-	if !prof.Reauthed {
-		t.Fatal("刚用口令登录应算重认证过")
-	}
 }

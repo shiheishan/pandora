@@ -1,6 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
-import { isApiError } from '../../../core/api'
 import { useApi } from '../../../shell/runtime'
 import { Button, ConfirmModal, Modal, Select, TextArea, useToast } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
@@ -96,7 +95,6 @@ export function useTicketControls(t: TicketDetail): TicketControls {
           setStatus.mutateAsync({ status: 'escalated' }).then(
             () => setEscalating(false),
             (e: unknown) => {
-              if (isApiError(e, 'reauth_required')) return
               fail(e, { intent: statusKey })
             },
           )

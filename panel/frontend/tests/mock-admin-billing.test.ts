@@ -87,12 +87,6 @@ describe('mock api · admin billing', () => {
     const { plan_id, price_id } = await firstPlan()
     // 种子用户已有别的套餐的订阅：落点不止一个，必须带 target（这里选另开一份）
     const body = { user_id: SEED_USER, plan_id, price_id, reason: '对公转账客户先开单', settlement: 'pending', target: { kind: 'new' } }
-    await fetch(`${base}/__mock/expire-reauth`, { method: 'POST' })
-    const blocked = await post(admin, 'orders/manual', body, 'manual-1')
-    expect(blocked.status).toBe(403)
-    expect(await blocked.json()).toMatchObject({ error: { code: 'reauth_required' } })
-    const reauth = await post(admin, 'auth/reauth', { password: MOCK_ACCOUNTS.admin.password })
-    admin = (await json<{ access_token: string }>(reauth)).access_token
 
     const first = await post(admin, 'orders/manual', body, 'manual-1')
     expect(first.status).toBe(201)
@@ -156,10 +150,6 @@ describe('mock api · admin billing', () => {
   }
   const preview = async (user: string, plan: { plan_id: string; price_id: string }, entry?: string, token = admin) =>
     manualPreviewSchema.parse(await json(await post(token, 'orders/manual/preview', { user_id: user, plan_id: plan.plan_id, price_id: plan.price_id, ...(entry ? { entry_subscription_id: entry } : {}) })))
-  const reauthed = async () => {
-    const res = await post(admin, 'auth/reauth', { password: MOCK_ACCOUNTS.admin.password })
-    return (await json<{ access_token: string }>(res)).access_token
-  }
 
   it('previews where a manual order can land: same plan renews, different plans never preselect', async () => {
     const standard = await planByName('标准版')
@@ -231,13 +221,11 @@ describe('mock api · admin billing', () => {
     expect(manualPreviewSchema.parse(await json(await post(admin, 'orders/manual/preview', { ...body, price_id: '00000000-0000-4000-8000-000000000000' }))).options.length).toBeGreaterThan(0)
     expect((await post(admin, 'orders/manual/preview', { ...body, user_id: '00000000-0000-4000-8000-000000000000' })).status).toBe(404)
     // 只读预览不要重新认证
-    await fetch(`${base}/__mock/expire-reauth`, { method: 'POST' })
     expect((await post(admin, 'orders/manual/preview', body)).status).toBe(200)
   })
 
   it('refuses to guess the landing: no target with several options, a stale target, a malformed one', async () => {
     const standard = await planByName('标准版')
-    admin = await reauthed()
     const body = { user_id: DUO, plan_id: standard.plan_id, price_id: standard.price_id, reason: '对公转账客户开单', settlement: 'grant' }
     const none = await post(admin, 'orders/manual', body, 'place-1')
     expect(none.status).toBe(422)
@@ -257,7 +245,6 @@ describe('mock api · admin billing', () => {
 
   it('renews the chosen subscription in place: same link, later end, no new subscription', async () => {
     const pro = await planByName('专业版')
-    admin = await reauthed()
     const before = await detailOf(TWIN)
     const byEnd = [...before.subscriptions].sort((a, b) => a.current_period_end.localeCompare(b.current_period_end))
     const [earlier, later] = [byEnd[0]!, byEnd[1]!]
@@ -276,7 +263,6 @@ describe('mock api · admin billing', () => {
 
   it('changes the chosen subscription to the new plan, refunds what is left, and keeps the link', async () => {
     const standard = await planByName('标准版')
-    admin = await reauthed()
     const before = await detailOf(DUO)
     const phone = before.subscriptions.find((x) => x.label === '我的手机')!
     const seen = await preview(DUO, standard)
@@ -295,7 +281,6 @@ describe('mock api · admin billing', () => {
 
   it('opens another copy when asked to, and a single option needs no target', async () => {
     const standard = await planByName('标准版')
-    admin = await reauthed()
     const before = await detailOf(TWIN)
     const another = manualCreatedSchema.parse(await json(await post(admin, 'orders/manual', { user_id: TWIN, plan_id: standard.plan_id, price_id: standard.price_id, reason: '再开一份分开用', settlement: 'grant', target: { kind: 'new' } }, 'new-1')))
     expect(another.status).toBe('fulfilled')
@@ -312,7 +297,6 @@ describe('mock api · admin billing', () => {
 
   it('applies a pending renewal only when it is paid, and offsets the credit against the price', async () => {
     const pro = await planByName('专业版')
-    admin = await reauthed()
     const solo = await detailOf(SOLO)
     const sub = solo.subscriptions[0]!
     const std = await planByName('标准版')
@@ -526,12 +510,6 @@ describe('mock api · admin billing', () => {
     expect(missingHook.status).toBe(422)
     expect(await json(missingHook)).toMatchObject({ error: { fields: { webhook_secret: '必填' } } })
 
-    await fetch(`${base}/__mock/expire-reauth`, { method: 'POST' })
-    const blocked = await put(admin, 'payment-settings', { notify_base_url: 'https://cb.example.test' })
-    expect(blocked.status).toBe(403)
-    expect(await blocked.json()).toMatchObject({ error: { code: 'reauth_required' } })
-    const reauth = await post(admin, 'auth/reauth', { password: MOCK_ACCOUNTS.admin.password })
-    admin = (await json<{ access_token: string }>(reauth)).access_token
 
     const saved = paymentSettingsSchema.parse(
       await json(await put(admin, 'payment-settings', { notify_base_url: 'https://cb.example.test' })),
@@ -543,7 +521,6 @@ describe('mock api · admin billing', () => {
 
   it('refuses a pending manual order below the minimum payment, but grants and offline receipts go through (F4)', async () => {
     const standard = await planByName('标准版') // ¥25
-    admin = await reauthed()
     // 站点门槛 = 启用且收新单的 CNY 渠道里最小的 min_amount：把收银台打开并调到 ¥30
     expect((await post(admin, 'payment-providers/epay/toggle', { enabled: true, accepting_new: true })).status).toBe(200)
     const epay = { display_name: '聚合收银台', base_url: 'https://pay.example.com', submit_path: '/submit.php', api_path: '/api.php', methods: ['alipay', 'wxpay'], default_method: 'alipay', allow_private_host: false, merchant_id: '', key: '' }

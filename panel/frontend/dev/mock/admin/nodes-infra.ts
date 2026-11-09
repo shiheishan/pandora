@@ -504,7 +504,6 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
       ctx.send(200, { revision: revisionOf(), outbounds: globalRouting.outbounds, routes: globalRouting.routes, online_nodes: online })
     },
     'PUT /v1/nodes/routing': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       await ctx.idempotent('node_routing_global_publish', () => {
@@ -583,7 +582,6 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
       ctx.send(201, serverOut(s, nodes))
     },
     'POST /v1/servers/upgrade': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       await ctx.idempotent('server_upgrade', async () => {
@@ -688,7 +686,6 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
       ctx.send(200, serverOut(s, nodes))
     },
     'DELETE /v1/servers/:id': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const s = findServer(ctx.params.id)
       if (!s) return reply(ctx, notFound())
       const body = await ctx.body()
@@ -725,7 +722,6 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
       ctx.send(200, { instances: [...main, ...extra] })
     },
     'POST /v1/servers/:id/instances/:instance_id/revoke': (ctx) => {
-      if (!ctx.requireReauth()) return
       const s = findServer(ctx.params.id)
       if (!s) return reply(ctx, notFound())
       if (ctx.params.instance_id === s.id) {
@@ -740,7 +736,6 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
       ctx.send(200, { ok: true })
     },
     'POST /v1/servers/:id/bootstrap-token': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       await ctx.idempotent('server_bootstrap_token', () => {
@@ -836,9 +831,7 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       const extra = unknownField(body, ['code', 'name', 'region', 'status', 'allowed_user_group_ids'])
       if (extra) return ctx.fail(400, 'bad_request', `请求体包含未知字段 "${extra}"`)
-      // 字段级 reauth 在一切校验与写入之前（被拒的请求什么都不建）
       const hasGroups = body.allowed_user_group_ids !== undefined && body.allowed_user_group_ids !== null
-      if (hasGroups && !ctx.requireReauth()) return
       const name = text(body.name).trim()
       if (!name) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { name: '分组名必填' })
       const groups = hasGroups ? poolGroupIds(body.allowed_user_group_ids) : []
@@ -856,7 +849,6 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
       if (extra) return ctx.fail(400, 'bad_request', `请求体包含未知字段 "${extra}"`)
       // 省略或 null = 不改名单，[] = 取消限定；带了就要 reauth
       const hasGroups = body.allowed_user_group_ids !== undefined && body.allowed_user_group_ids !== null
-      if (hasGroups && !ctx.requireReauth()) return
       const status = text(body.status)
       if (status && !['active', 'draining', 'disabled'].includes(status)) return ctx.fail(422, 'validation_failed', '状态只能是 active / draining / disabled')
       const p = pools.find((x) => x.id === ctx.params.id)

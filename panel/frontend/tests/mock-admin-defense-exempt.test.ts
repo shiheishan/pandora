@@ -42,10 +42,6 @@ describe('mock api · admin node defense replay and exemptions', () => {
   })
 
   it('needs reauth and an idempotency key for writes, and rejects unknown fields and bad values like the Go handler', async () => {
-    await fetch(`${base}/__mock/expire-reauth`, { method: 'POST' })
-    expect((await errorOf(await post({ prefix: '203.0.113.0/24' }, 'e-0'))).code).toBe('reauth_required')
-    const reauth = await call('POST', '/v1/auth/reauth', { password: MOCK_ACCOUNTS.admin.password })
-    auth = bearer(((await reauth.json()) as { access_token: string }).access_token)
 
     expect((await call('POST', '/v1/node-defense/exemptions', { prefix: '203.0.113.0/24' })).status).toBe(400)
     expect((await post({ prefix: '203.0.113.0/24', bogus: 1 }, 'e-1')).status).toBe(400)

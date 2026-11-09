@@ -405,7 +405,6 @@ export const system: MockModule = {
       ctx.send(200, { ok: true, to })
     },
     'POST /v1/settings/mail': async (ctx) => {
-      if (!ctx.requireReauth()) return
       reply(ctx, await saveMail(ctx))
     },
 
@@ -416,7 +415,6 @@ export const system: MockModule = {
       ctx.send(200, extrasJson())
     },
     'POST /v1/settings/telegram/extras': async (ctx) => {
-      if (!ctx.requireReauth()) return
       reply(ctx, await saveTelegramExtras(ctx))
     },
     // 管理员自己的订阅链接（账号菜单「我的订阅」）
@@ -447,7 +445,6 @@ export const system: MockModule = {
       })
     },
     'POST /v1/me/telegram/bind-code': (ctx) => {
-      if (!ctx.requireReauth()) return
       settleAdminTelegram()
       if (!telegram.enabled) return reply(ctx, failed('站点未启用 Telegram 通知'))
       if (adminTelegram.username !== null) return reply(ctx, err(409, 'conflict', '已经绑定过 Telegram 了'))
@@ -471,7 +468,6 @@ export const system: MockModule = {
       ctx.send(200, { sent: true })
     },
     'POST /v1/settings/telegram': async (ctx) => {
-      if (!ctx.requireReauth()) return
       reply(ctx, await saveTelegram(ctx))
     },
 
@@ -491,7 +487,6 @@ export const system: MockModule = {
       ctx.send(200, { preview_subject: render(str(b.subject)), preview_body: render(str(b.body)), unknown_variables: unknownVars(`${str(b.subject)}\n${str(b.body)}`, t.vars) })
     },
     'POST /v1/mail/templates/reset': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const d = await decode(ctx, { code: 'string', channel: 'string' })
       if (!d.ok) return reply(ctx, d.result)
       const def = DEFAULTS[`${str(d.body.code)}|${str(d.body.channel)}`]
@@ -501,7 +496,6 @@ export const system: MockModule = {
       ctx.send(200, { template: rowJson(t) })
     },
     'POST /v1/mail/templates/test': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const d = await decode(ctx, { code: 'string', channel: 'string', to: 'string', subject: 'string', body: 'string' })
       if (!d.ok) return reply(ctx, d.result)
       const b = d.body
@@ -520,7 +514,6 @@ export const system: MockModule = {
       ctx.send(200, { sent: true, subject })
     },
     'POST /v1/mail/templates': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const d = await decode(ctx, { code: 'string', channel: 'string', subject: 'string', body: 'string' })
       if (!d.ok) return reply(ctx, d.result)
       const b = d.body
@@ -541,11 +534,9 @@ export const system: MockModule = {
       ctx.send(200, { hooks: hooks.map(hookJson), events: EVENTS })
     },
     'POST /v1/plugin-hooks': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('plugin_hook_save', () => saveHook(ctx))
     },
     'DELETE /v1/plugin-hooks/:code': (ctx) => {
-      if (!ctx.requireReauth()) return
       const i = hooks.findIndex((h) => h.code === ctx.params.code)
       if (i < 0) return reply(ctx, err(404, 'not_found', '插件不存在'))
       hooks.splice(i, 1)
@@ -557,7 +548,6 @@ export const system: MockModule = {
       ctx.send(200, { deliveries: sorted.length ? sorted : null })
     },
     'POST /v1/plugin-hooks/:code/test': (ctx) => {
-      if (!ctx.requireReauth()) return
       const h = hooks.find((x) => x.code === ctx.params.code)
       if (!h) return reply(ctx, failed('发送失败：插件不存在'))
       if (h.endpoint_url.includes('fail') || h.endpoint_url.includes('crm.')) return reply(ctx, failed('对方返回 HTTP 503，不是 2xx'))

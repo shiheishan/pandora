@@ -322,16 +322,13 @@ export const defense: MockModule = {
     },
     'GET /v1/node-defense/settings': (ctx) => ctx.send(200, { ...settings } as Json),
     'PUT /v1/node-defense/settings': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('node_defense_settings', () => putSettings(ctx))
     },
     'GET /v1/node-defense/groups': (ctx) => ctx.send(200, { groups: groupRows.map(groupDTO) } as Json),
     'PUT /v1/node-defense/groups': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('node_defense_group_settings', () => putGroup(ctx))
     },
     'DELETE /v1/node-defense/groups/:pool_id': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('node_defense_group_settings_delete', () => deleteGroup(ctx))
     },
     ...defenseExemptRoutes,

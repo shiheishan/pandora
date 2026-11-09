@@ -11,14 +11,13 @@ import { useToast } from '../ui'
 export { endsIntent, useIntentKey } from '../core/intent'
 
 // ---------------------------------------------------------------------------
-// 写失败：reauth 对话框被取消（R34）静默；带 fields 且调用方能标表单的交给表单；
+// 写失败：带 fields 且调用方能标表单的交给表单；
 // 其它用 Toast 说服务端的话（ApiError.message 是可直接展示的中文）。
 // 带幂等键的写操作把 intent 一并交进来，键的去留在这一处按 endsIntent 定，页面不各写一遍。
 // ---------------------------------------------------------------------------
-type FailureAction = { kind: 'silent' } | { kind: 'fields'; fields: Record<string, string> } | { kind: 'toast'; message: string }
+type FailureAction = { kind: 'fields'; fields: Record<string, string> } | { kind: 'toast'; message: string }
 
 export function classifyFailure(error: unknown, canMarkFields: boolean): FailureAction {
-  if (isApiError(error, 'reauth_required')) return { kind: 'silent' }
   if (isApiError(error) && canMarkFields && Object.keys(error.fields).length > 0) return { kind: 'fields', fields: { ...error.fields } }
   return { kind: 'toast', message: isApiError(error) ? error.message : '操作失败，请稍后重试' }
 }

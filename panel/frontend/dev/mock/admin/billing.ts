@@ -381,7 +381,6 @@ export const billing: MockModule = {
     // 落点由 target 定（preview 给出的选项之一）：续费 / 换套餐落在已有订阅上，链接不变；新开另生成一份。
     // 选项多于一个而没带 target 回 422「请选择这单落到哪一份」，target 不在当前选项里回 422「这个用法现在不能用了…」
     'POST /v1/orders/manual': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       await ctx.idempotent('order_create', () => {
@@ -507,7 +506,6 @@ export const billing: MockModule = {
 
     // 标记已支付：写权限 → reauth → 幂等；金额从订单读，不收传入（R2 响应 snake_case）
     'POST /v1/orders/:id/mark-paid': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       await ctx.idempotent('admin_order_mark_paid', () => {
@@ -602,7 +600,6 @@ export const billing: MockModule = {
 
     // 转入余额：reauth → 幂等；后端用 json.NewDecoder，不拒绝多余字段
     'POST /v1/late-payments/:id/apply-to-balance': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体无法解析')
       await ctx.idempotent('late_payment_apply', () => {
@@ -630,7 +627,6 @@ export const billing: MockModule = {
     },
 
     'PUT /v1/payment-settings': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.send(BAD_JSON.status, BAD_JSON.body)
       const bad = unknownField(body, ['notify_base_url'])
@@ -647,7 +643,6 @@ export const billing: MockModule = {
     },
 
     'POST /v1/settings/purchase': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.send(BAD_JSON.status, BAD_JSON.body)
       const bad = unknownField(body, ['max_unpaid_orders', 'max_subscriptions'])
@@ -667,7 +662,6 @@ export const billing: MockModule = {
 
     // 排序：reauth；全部渠道代码按新顺序
     'POST /v1/payment-providers/order': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       const codes = Array.isArray(body?.codes) ? (body.codes as string[]) : []
       if (codes.length !== providers.length || !codes.every((c) => providers.some((p) => p.code === c))) return ctx.fail(422, 'validation_failed', '渠道列表已变化，请刷新后再排序')
@@ -677,7 +671,6 @@ export const billing: MockModule = {
 
     // 启停：reauth，没有幂等；两个布尔漏传按 false
     'POST /v1/payment-providers/:code/toggle': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       const bad = unknownField(body, ['enabled', 'accepting_new'])
@@ -691,7 +684,6 @@ export const billing: MockModule = {
 
     // 新建：reauth → 幂等；建出来是「已启用、暂停收新单」，只回凭据是否变更
     'POST /v1/payment-providers': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.send(BAD_JSON.status, BAD_JSON.body)
       await ctx.idempotent('payment_provider_create', () => {
@@ -734,7 +726,6 @@ export const billing: MockModule = {
 
     // 编辑：请求体不收 code / adapter（建后不可改）；商户号、密钥留空 = 不改；offline 与非易支付只读
     'PUT /v1/payment-providers/:code': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.send(BAD_JSON.status, BAD_JSON.body)
       await ctx.idempotent('payment_provider_update', () => {
@@ -781,7 +772,6 @@ export const billing: MockModule = {
     },
 
     'POST /v1/revenue/adjustments': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.send(BAD_JSON.status, BAD_JSON.body)
       await ctx.idempotent('revenue_adjustment_create', () => {
@@ -811,7 +801,6 @@ export const billing: MockModule = {
     },
 
     'POST /v1/revenue/adjustments/:id/reverse': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.send(BAD_JSON.status, BAD_JSON.body)
       await ctx.idempotent('revenue_adjustment_reverse', () => {

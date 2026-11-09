@@ -35,7 +35,6 @@ export function editRoutes(store: { users: User[] }): Record<string, MockRoute> 
 
   return {
     'POST /v1/users/:id/email': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       const u = findUser(users, ctx)
@@ -80,7 +79,6 @@ export function editRoutes(store: { users: User[] }): Record<string, MockRoute> 
     },
 
     'POST /v1/users/:id/referrer': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       const u = findUser(users, ctx)
@@ -108,7 +106,6 @@ export function editRoutes(store: { users: User[] }): Record<string, MockRoute> 
     },
 
     'POST /v1/users/:id/delete': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       if (ctx.params.id === ctx.user.userId) return ctx.fail(409, 'conflict', '不能注销自己的账号')
@@ -146,7 +143,6 @@ export function editRoutes(store: { users: User[] }): Record<string, MockRoute> 
     },
 
     'POST /v1/users/:id/purge': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       if (ctx.params.id === ctx.user.userId) return ctx.fail(409, 'conflict', '不能删除自己的账号')

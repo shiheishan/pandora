@@ -15,9 +15,8 @@ import { findRoute, matchPattern, type AnonContext, type Json, type MockApp, typ
 
 // ---------------------------------------------------------------------------
 // 形状以 panel/internal/module/*/handler 的 Go 处理器为准。这里只放外壳接口与共用设施：
-// 会话与 rat、reauth 窗口、幂等表、错误信封；模块接口写在 mock/<入口>/<模块>.ts，
+// 会话、幂等表、错误信封；模块接口写在 mock/<入口>/<模块>.ts，
 // 一个模块一个文件、各自维护。先外壳、后模块，未匹配的 v1/ 一律 404 信封。
-// POST /__mock/expire-reauth 让所有会话的 rat 立即过期，不必干等 15 分钟。
 // POST /__mock/portal-signup 改门户的注册方式、邮箱验证、降级开关等（dev/mock/portal/signup.ts），缺省与 Go 一致。
 // ---------------------------------------------------------------------------
 export const MOCK_ACCOUNTS = {
@@ -28,7 +27,6 @@ export const MOCK_ACCOUNTS = {
 /** 门户演示用的停用账号：口令对时登录回 403「账号已停用」，口令错照旧 401（与 Go 一致）；不在用户表里，拿不到会话 */
 export const MOCK_DISABLED_ACCOUNT = { email: 'disabled@example.test', password: 'pandora-dev-pass' } as const
 
-const REAUTH_WINDOW_MS = 15 * 60 * 1000
 /** 与 Go auth/service/store.go 的 refreshGrace 一致 */
 const REFRESH_GRACE_MS = 30 * 1000
 /** access 令牌有效期（秒），与架构 8.3 一致 */
@@ -79,7 +77,6 @@ function tokenPayload(token: string, user: MockUser) {
 
 interface Session {
   userId: string
-  rat: number
   /** 建会话的时刻与 User-Agent：门户「账号安全」列其它会话时用 */
   created: number
   userAgent: string
@@ -107,7 +104,6 @@ const ADMIN_WRITE_ALLOWLIST = [
   'POST /auth/login',
   'POST /auth/refresh',
   'POST /auth/logout',
-  'POST /auth/reauth',
   'POST /me/password',
   'POST /switches/:code',
   'POST /mail/templates/preview',
@@ -212,9 +208,9 @@ export function mockApi(app: MockApp): Plugin {
   // 后台假后端启动即按内存初值重写共享的生效主题与站点名：上次会话激活过的主题、改过的站点名不会残留到门户
   if (app === 'admin') shareAppearance()
 
-  const issue = (userId: string, req: IncomingMessage, rat = Date.now()) => {
+  const issue = (userId: string, req: IncomingMessage) => {
     const token = `mock-${randomUUID()}`
-    sessions.set(token, { userId, rat, created: Date.now(), userAgent: String(req.headers['user-agent'] ?? '') })
+    sessions.set(token, { userId, created: Date.now(), userAgent: String(req.headers['user-agent'] ?? '') })
     return token
   }
   const bearer = (req: IncomingMessage) => {
@@ -468,10 +464,6 @@ export function mockApi(app: MockApp): Plugin {
     if (app === 'portal' && route === 'POST /v1/invite/visit') {
       return send(res, 200, { ok: true })
     }
-    if (route === 'POST /__mock/expire-reauth') {
-      sessions.forEach((s) => (s.rat = 0))
-      return send(res, 204)
-    }
     // 只有假后端有：把所有会话的上一次轮换拨到宽限之外，用来测「旧 cookie 超过 30 秒再用 = 重放」
     if (route === 'POST /__mock/expire-refresh-grace') {
       refreshFamilies.forEach((f) => (f.rotatedAt = 0))
@@ -520,21 +512,12 @@ export function mockApi(app: MockApp): Plugin {
     const auth = bearer(req)
     const user = auth ? userById(auth.session.userId) : undefined
     if (!auth || !user) return fail(res, 401, 'unauthorized', '需要登录')
-    const reauthed = Date.now() - auth.session.rat < REAUTH_WINDOW_MS
 
     if (route === 'GET /v1/events') return stream(req, res)
 
     if (app === 'admin') {
       if (route === 'GET /v1/me') {
-        return send(res, 200, { user_id: user.userId, email: user.email, display_name: user.displayName, reauthed })
-      }
-      if (route === 'POST /v1/auth/reauth') {
-        const body = await base.body()
-        if (!body) return fail(res, 400, 'bad_request', '请求体不是合法的 JSON')
-        if (str(body.password) === '') return fail(res, 422, 'validation_failed', '请求参数校验未通过', { password: '请输入当前密码' })
-        if (str(body.password) !== user.password) return fail(res, 401, 'unauthorized', '密码不正确')
-        // 与后端一致：同一会话换发一枚 rat 刷新的令牌，旧令牌照样有效到会话结束
-        return send(res, 200, { access_token: issue(user.userId, req), token_type: 'Bearer', expires_in: TTL_SECONDS })
+        return send(res, 200, { user_id: user.userId, email: user.email, display_name: user.displayName })
       }
       if (route === 'POST /v1/me/password') {
         const body = await base.body()
@@ -571,17 +554,11 @@ export function mockApi(app: MockApp): Plugin {
       ...base,
       params: found.params,
       user,
-      reauthed,
       otherSessions: () =>
         [...sessions]
           .filter(([token, s]) => s.userId === user.userId && token !== auth.token)
           .map(([token, s]) => ({ token, created: s.created, userAgent: s.userAgent })),
       revokeSession: (token) => sessions.get(token)?.userId === user.userId && sessions.delete(token),
-      requireReauth: () => {
-        if (reauthed) return true
-        fail(res, 403, 'reauth_required', '此操作需要重新验证身份')
-        return false
-      },
       idempotent: async (scope, run) => {
         const key = req.headers['idempotency-key']
         if (typeof key !== 'string' || !/^[\x21-\x7e]{1,255}$/.test(key)) return fail(res, 400, 'bad_request', '缺少或非法的 Idempotency-Key')

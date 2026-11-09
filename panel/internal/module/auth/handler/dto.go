@@ -13,10 +13,6 @@ type quickLoginRequest struct {
 	Token string `json:"token" binding:"required,max=128"`
 }
 
-type reauthRequest struct {
-	Password string `json:"password" binding:"required,max=1024"`
-}
-
 // 响应 DTO：字段名照前端 schema（core/api.ts、admin/LoginPage.tsx、admin/me.ts、portal/screens/account/api.ts）。
 
 type tokenResponse struct {
@@ -60,5 +56,4 @@ type adminMeResponse struct {
 	UserID      string  `json:"user_id"`
 	Email       string  `json:"email"`
 	DisplayName *string `json:"display_name"`
-	Reauthed    bool    `json:"reauthed"`
 }

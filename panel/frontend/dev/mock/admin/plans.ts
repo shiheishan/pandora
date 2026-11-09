@@ -62,7 +62,6 @@ async function withPlan(
   scope: string,
   run: (p: Plan, body: Json) => MockResult | Promise<MockResult>,
 ): Promise<void> {
-  if (!ctx.requireReauth()) return
   const body = await ctx.body()
   if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
   await ctx.idempotent(scope, () => {
@@ -144,7 +143,6 @@ const routes: Record<string, MockRoute> = {
 
   // 3. POST /v1/plans
   'POST /v1/plans': async (ctx) => {
-    if (!ctx.requireReauth()) return
     const body = await ctx.body()
     if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
 
@@ -671,7 +669,6 @@ const routes: Record<string, MockRoute> = {
 
   // 10. POST /v1/plans/:id/versions/:versionID/publish
   'POST /v1/plans/:id/versions/:versionID/publish': async (ctx) => {
-    if (!ctx.requireReauth()) return
     const body = await ctx.body()
     if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
 

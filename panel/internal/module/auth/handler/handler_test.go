@@ -51,10 +51,6 @@ type fakeAuth struct {
 	issueQuickOut service.QuickLoginLink
 	issueQuickErr error
 
-	reauthPass string
-	reauthOut  service.Tokens
-	reauthErr  error
-
 	adminProfile service.AdminProfile
 	adminProfErr error
 
@@ -129,14 +125,6 @@ func (f *fakeAuth) IssueQuickLogin(ctx context.Context) (service.QuickLoginLink,
 		return service.QuickLoginLink{}, f.issueQuickErr
 	}
 	return f.issueQuickOut, nil
-}
-
-func (f *fakeAuth) Reauth(ctx context.Context, password string) (service.Tokens, error) {
-	f.reauthPass = password
-	if f.reauthErr != nil {
-		return service.Tokens{}, f.reauthErr
-	}
-	return f.reauthOut, nil
 }
 
 func (f *fakeAuth) StartMailLogin(ctx context.Context, email, captchaToken string) error {
@@ -628,7 +616,7 @@ func TestAdminMeShape(t *testing.T) {
 			bearer: {UserID: uid, Audience: authn.AudienceAdmin},
 		},
 		adminProfile: service.AdminProfile{
-			UserID: uid, Email: "a@example.com", Reauthed: true,
+			UserID: uid, Email: "a@example.com",
 		},
 	}
 	e := newEngine(fake, authn.AudienceAdmin)
@@ -638,8 +626,8 @@ func TestAdminMeShape(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d %s", rec.Code, rec.Body.String())
 	}
-	// 契约：恰好这四个键，没有 permissions、roles、kind
-	m := assertKeys(t, rec.Body.Bytes(), "user_id", "email", "display_name", "reauthed")
+	// 契约：恰好这三个键，没有 permissions、roles、kind
+	m := assertKeys(t, rec.Body.Bytes(), "user_id", "email", "display_name")
 	if string(m["display_name"]) != "null" {
 		t.Fatalf("display_name %s", m["display_name"])
 	}
@@ -647,7 +635,6 @@ func TestAdminMeShape(t *testing.T) {
 		UserID      string  `json:"user_id"`
 		Email       string  `json:"email"`
 		DisplayName *string `json:"display_name"`
-		Reauthed    bool    `json:"reauthed"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode: %v", err)
@@ -657,41 +644,6 @@ func TestAdminMeShape(t *testing.T) {
 	}
 	if body.DisplayName != nil {
 		t.Fatalf("display_name %v", body.DisplayName)
-	}
-	if !body.Reauthed {
-		t.Fatal("reauthed false")
-	}
-}
-
-func TestReauth(t *testing.T) {
-	uid := uuid.New()
-	bearer := "reauth-bearer"
-	fake := &fakeAuth{
-		principals: map[string]authn.Principal{
-			bearer: {UserID: uid, Audience: authn.AudienceAdmin},
-		},
-		reauthOut: service.Tokens{AccessToken: "new", ExpiresIn: 900},
-	}
-	e := newEngine(fake, authn.AudienceAdmin)
-	rec := doJSON(e, http.MethodPost, "/v1/auth/reauth", `{"password":"x"}`, nil)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("anon status %d", rec.Code)
-	}
-	rec = doJSON(e, http.MethodPost, "/v1/auth/reauth", `{"password":"x"}`, map[string]string{
-		"Authorization": "Bearer " + bearer,
-	})
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status %d %s", rec.Code, rec.Body.String())
-	}
-	if fake.reauthPass != "x" {
-		t.Fatalf("password %q", fake.reauthPass)
-	}
-	var tok tokenResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &tok); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if tok.AccessToken != "new" || tok.TokenType != "Bearer" || tok.ExpiresIn != 900 {
-		t.Fatalf("token %v", tok)
 	}
 }
 

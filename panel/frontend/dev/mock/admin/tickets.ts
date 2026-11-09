@@ -329,7 +329,6 @@ export const tickets: MockModule = {
       ctx.send(200, { ...supportSettings })
     },
     'POST /v1/settings/support': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const r = await saveSupportSettings(ctx)
       ctx.send(r.status, r.body)
     },

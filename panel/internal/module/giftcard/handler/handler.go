@@ -70,8 +70,7 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/me/gift-cards", k.RequireAuth, h.myRedemptions)
 }
 
-// RegisterAdmin 注册后台路由。生码、导出、改模板、启停卡密都要重认证（卡密是等价现金；恢复一张停用的码
-// 等于让它重新生效）。前端遇到 reauth_required 会统一弹重认证框。
+// RegisterAdmin 注册后台路由。生码、导出、改模板、启停卡密等写操作都只要登录（后台不再要求重新认证）。
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/gift-cards", k.RequireAuth, h.listTemplates)
 	v1.GET("/gift-cards/stats", k.RequireAuth, h.stats)

@@ -160,7 +160,7 @@ func (s *Service) login(ctx context.Context, audience, email, password, eh strin
 		return Tokens{}, true, errInvalidCredentials
 	}
 
-	rec, refresh, err := s.newSession(ctx, u.ID, audience, []string{amrPassword}, epoch0, true, now)
+	rec, refresh, err := s.newSession(ctx, u.ID, audience, []string{amrPassword}, epoch0, now)
 	if err != nil {
 		return Tokens{}, false, err
 	}
@@ -175,7 +175,6 @@ func (s *Service) login(ctx context.Context, audience, email, password, eh strin
 		SessionID: rec.ID,
 		Audience:  audience,
 		AMR:       rec.AMR,
-		ReauthAt:  rec.ReauthAt,
 	}
 	actx := authn.With(ctx, p)
 	if err = s.tx.Do(actx, func(ctx context.Context) error {
@@ -315,7 +314,7 @@ func (s *Service) ConsumeQuickLogin(ctx context.Context, token string) (Tokens, 
 		return Tokens{}, errQuickLoginInvalid
 	}
 
-	rec, refresh, err := s.newSession(ctx, uid, authn.AudiencePublic, []string{amrQuickLogin}, epoch, false, now)
+	rec, refresh, err := s.newSession(ctx, uid, authn.AudiencePublic, []string{amrQuickLogin}, epoch, now)
 	if err != nil {
 		return Tokens{}, err
 	}
@@ -330,7 +329,6 @@ func (s *Service) ConsumeQuickLogin(ctx context.Context, token string) (Tokens, 
 		SessionID: rec.ID,
 		Audience:  authn.AudiencePublic,
 		AMR:       rec.AMR,
-		ReauthAt:  rec.ReauthAt,
 	}
 	actx := authn.With(ctx, p)
 	if err = s.tx.Do(actx, func(ctx context.Context) error {

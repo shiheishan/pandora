@@ -172,7 +172,6 @@ export function routeGroupRoutes(nodes: RoutedNode[]): Record<string, MockRoute>
       })
     },
     'PATCH /v1/route-groups/:id': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       await ctx.idempotent('route_group_update', () => {
@@ -195,7 +194,6 @@ export function routeGroupRoutes(nodes: RoutedNode[]): Record<string, MockRoute>
       })
     },
     'DELETE /v1/route-groups/:id': async (ctx) => {
-      if (!ctx.requireReauth()) return
       if (emptyBody(ctx)) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
@@ -222,7 +220,6 @@ export function routeGroupRoutes(nodes: RoutedNode[]): Record<string, MockRoute>
       ctx.send(200, { row_version: g.row_version, outbounds: g.outbounds, routes: g.routes })
     },
     'PUT /v1/route-groups/:id/routing': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       await ctx.idempotent('route_group_routing_publish', () => {

@@ -162,7 +162,6 @@ type AdminProfile struct {
 	UserID      uuid.UUID
 	Email       string
 	DisplayName *string
-	Reauthed    bool
 }
 
 // AdminSummary 是 pandora admin list 的一行。

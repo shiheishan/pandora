@@ -1,5 +1,4 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
-import { isApiError } from '../../../core/api'
 import { useApi } from '../../../shell/runtime'
 import { Button, Switch, useToast } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
@@ -64,7 +63,6 @@ export function Composer({ ticket }: { ticket: TicketDetail }) {
       setBody('')
       toast(note ? '已添加内部备注' : mode === 'resolve' ? '已回复并解决' : '已回复，状态改为等待用户')
     } catch (e) {
-      if (isApiError(e, 'reauth_required')) return
       // 422 的 body 键标在输入框；其它错误 Toast。第一步已成功时说清楚只差解决。
       // 失败的是哪一步就交哪一把键：回复已送达时失败的只可能是标记解决
       const handled = fail(e, { fields: (f) => setError(f.body ?? Object.values(f)[0] ?? '提交失败'), intent: delivered ? resolveKey : replyKey })

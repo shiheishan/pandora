@@ -29,9 +29,10 @@
 ### 后台取消「重新验证身份」（2026-11-09 用户定，本地提交，未部署未推送）
 - 用户：后台操作只留确认框，不要再弹验证身份（影响操作），所有功能都一样。
 - 做法：删 `RecentReauth` 中间件、`route.Kit.RecentReauth` 与全部路由上的挂载（约 134 处，覆盖改套餐/加油包、重置密码、清除用户、调余额、提现审核、礼品卡、导出、安全与防御设置、主题等）；节点池「带用户组才要验证」的回调一并去掉；测试里相关断言与整条用例已删。安全影响：这些高危写操作现在只剩登录会话加前端确认框，少了一道口令复核（用户明确决定）。
-- 第一阶段只动后端路由层：后端不再回 403 `reauth_required`，前端弹窗因此不会再出现。**第二阶段待做（未做）**：删 `POST /auth/reauth`、会话里的 `ReauthAt` 与审计 `auth_context=reauth`、`/me` 的 `reauthed`、前端 `reauth.ts` / `ReauthDialog` / `api.ts` 重放逻辑 / 开发假后端里的模拟、perfseed 的 reauth 调用。
+- 第二阶段（2026-11-09 用户确认做，本地提交，未部署）：删 `POST /auth/reauth` 与限流、会话里的 `reauth_at`（Redis 会话脚本不再读写它，线上存量会话里多出的字段无害）、`Principal.ReauthAt`、审计 `auth_context` 不再写 `reauth`（历史行仍有，前端 schema 保留该值）、`/me` 的 `reauthed`、错误码 `reauth_required`、前端 `reauth.ts` / `ReauthDialog` / `api.ts` 重放与 `client.reauth`、开发假后端的模拟、perfseed 的 reauth 步骤、冒烟与浏览器测试里的相关用例。历史审计动作 `user.reauthenticated` 的中文名保留（登记在 `frontendOnlyActions`）。注意：线上旧前端若还在跑，遇不到 reauth_required 就不会弹；新前端与新后端要一起发（旧前端调 `/auth/reauth` 会 404，但不会再触发）。
 - 顺手补：审计动作中文名 `plan.boosts_update`、`server.instance.revoke`（测试 `TestAuditActionsMatchFrontend` 原本就红）。
-- 验证：panel `go build`/`go vet ./...` 干净，`go test ./internal/... ./tools/...` 全绿（本机 Go 1.26.10，WSL）；安全页 vitest 50 项通过。**未部署**，线上仍会弹验证，需主会话发布后生效。
+- 第二阶段验证：`go vet ./...` 干净，`go test ./internal/... ./tools/... ./cmd/...` 通过（含 app 路由表、审计动作对照、会话与存储测试），前端 `npm run typecheck`、`npm run lint`（eslint + knip）干净，vitest 177 个文件 2237 项通过；没跑 PG 全量以外的 e2e、冒烟与浏览器用例（要真栈）。
+- 第一阶段验证：panel `go build`/`go vet ./...` 干净，`go test ./internal/... ./tools/...` 全绿（本机 Go 1.26.10，WSL）；安全页 vitest 50 项通过。**未部署**，线上仍会弹验证，需主会话发布后生效。
 
 ### 节点列表去掉负载、在线人数改为主读数（2026-11-07 用户定，本地提交，未部署未推送）
 - 用户：「不需要展示负载，需要显示在线人数，尽量获取稳定的」。只改前端（`nodes/NodesTab.tsx`、`NodesTab.module.css`、`logic.ts`）：删「负载」列；在线人数加大加粗，在线节点没人写「0」（原来写「—」，会被当成没数据），下面小字写「N 台设备」。数据源不变：后端 `online_users` = 设备识别窗口（缺省 5 分钟）内有上报的订阅数，节点每分钟上报、2 分钟刷新一次，取的是库里的窗口值，不是瞬时值，所以已经比较稳；离线节点仍写「—」加「离线前 N 人在线」。

@@ -21,10 +21,7 @@ paths:
     - 两边 JS 的大头都是 react-dom、zod、query-core 底座
     - 门户 CSS 里约 95KB 是展示字体的 @font-face
     - 超预算先查是不是有模块被静态 import 进了登录路径，不要直接调高预算
-- reauth 只在后台入口接线：`main.tsx` 建 `ReauthController`，作为 `requestReauth` 传给 `createAppRuntime`
-  - 常驻的 `ReauthDialog` 接住任何页面写请求的 403 `reauth_required`，验证通过后 `api.ts` 用原幂等键重放
-  - 页面自己不弹「重新验证」，也不做「先弹框后执行」：契约 1.6 规定先请求、按需弹框
-- 写失败统一交给 `actions.ts` 的 `useFailure`：reauth 被取消时静默，有 `fields` 就标到表单，其余用 Toast
+- 写失败统一交给 `actions.ts` 的 `useFailure`：有 `fields` 就标到表单，其余用 Toast
   - 带幂等键的写操作要传 `{ fields, intent }`，键的去留由这一处按 `endsIntent` 决定
   - 自己先处理 4xx 分支、不经 `useFailure` 的写操作，在 catch 开头直接调用 `endsIntent`
 - 后台权限只分有和没有：登录了就是管理员，能做全部操作
@@ -58,7 +55,6 @@ paths:
 
 ## 门户（src/portal）
 
-- 门户没有 reauth，`createAppRuntime('portal')` 不传 `requestReauth`
 - 外框布局（样稿 v5，`Shell.tsx`；组件套件见 `portal-kit.md`）：
   - 桌面（≥ 960）：左侧固定窄导航 232 宽（Logo = 站点名展示字体 + 绿点；三组 `pages.ts` 的 `SIDE_GROUPS`：我的套餐 / 选购 / 钱包 ‖ 订单 / 邀请返利 ‖ 消息 / 工单支持 / 帮助中心 / 账号安全；当前项白底浮起；「订单」计数 = 待支付笔数 `usePendingOrderCount`，「消息」计数 = 未读数）。`<nav aria-label="主导航">` 与前三项的名字是浏览器测试的入口，不要改
   - 侧栏底部账户按钮（头像首字、名字、余额），点开在上方弹出账户菜单（`role="menu"`）：名字 + 当前套餐 chip + 邮箱、钱包（余额）、账号安全、外观「浅色 / 深色」（`menuitemradio`）、退出登录；点外面、Esc、Tab、换页收起，方向键在项之间移动

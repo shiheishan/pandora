@@ -25,7 +25,6 @@ export const SERVER_ERROR_CODES = [
   'idempotency_key_reuse',
   'service_unavailable',
   'internal_error',
-  'reauth_required',
   // 403：防御中心要求这个来源先过人机验证（通过后重放原请求）
   'captcha_required',
   // 购买模型（设计稿 2.2 / 2.4）：都是 409。确认下单时金额与报价不符 / 同一套餐已有一张未付款的新购单 /
@@ -249,13 +248,13 @@ interface RequestOptions {
   /**
    * 挂了 Idempotency 中间件的路由必须带。true = 本次调用生成一个；传字符串 = 调用方
    * 跨多次调用复用同一意图的键（例如表单失败后「重试」）。本次调用内的网络重试与
-   * reauth 重放一律复用同一个键。
+   * 人机验证重放一律复用同一个键。
    */
   idempotencyKey?: true | string
   /** 默认 true。登录等匿名接口传 false：不带 Bearer，401 也不清令牌。 */
   auth?: boolean
   /**
-   * 口令校验接口（admin 改密码 / reauth，门户改密码）：口令错也回 401，
+   * 口令校验接口（admin 改密码，门户改密码）：口令错也回 401，
    * 这里的 401 交给表单内联显示，不触发全局登出。
    */
   passwordCheck?: boolean
@@ -268,12 +267,6 @@ type MethodOptions = Omit<RequestOptions, 'method'>
 
 export interface ApiClientOptions {
   tokens: TokenStore
-  /**
-   * 后台收到 403 reauth_required 时调用：界面弹「重新验证身份」，由对话框调
-   * client.reauth(password)（口令错在框内显示），成功 resolve true、用户取消 resolve false。
-   * 门户没有 reauth，不传。并发的多个请求共用同一次弹框。
-   */
-  requestReauth?: () => Promise<boolean>
   /**
    * 防御中心把这个来源判为异常、回 403 captcha_required 时调用：界面弹人机验证，通过 resolve true（原请求重放一次），取消 resolve false。
    * 并发的多个请求共用同一次弹框。两个入口都传。
@@ -306,13 +299,11 @@ export interface ApiClient {
   put<S extends ZodType>(path: string, schema: S, options?: MethodOptions): Promise<z.output<S>>
   delete<S extends ZodType>(path: string, schema: S, options?: MethodOptions): Promise<z.output<S>>
   /**
-   * 非 JSON 响应（CSV 导出等）：与 request 走同一条链路——Bearer、幂等键、reauth 弹框与原键重放、
+   * 非 JSON 响应（CSV 导出等）：与 request 走同一条链路——Bearer、幂等键、人机验证重放、
    * 网络重试、401 清令牌、错误信封转 ApiError——只是 2xx 时不解析，把 Response 原样交给调用方读 blob / text。
    * accept 默认 text/csv。
    */
   requestRaw(path: string, options?: RequestOptions & { accept?: string }): Promise<Response>
-  /** admin POST v1/auth/reauth：成功后用新令牌替换本地令牌；口令错抛 401 ApiError，不登出。 */
-  reauth(password: string, signal?: AbortSignal): Promise<void>
   /** 以 Bearer 打开一个 text/event-stream 响应，非 2xx 抛 ApiError（401 照常清令牌）。 */
   openStream(path: string, signal?: AbortSignal): Promise<Response>
   /**
@@ -332,7 +323,6 @@ const tokenResponseSchema = z.object({
   expires_in: z.number(),
 })
 
-const reauthResponseSchema = tokenResponseSchema
 
 function isAbort(error: unknown, signal?: AbortSignal): boolean {
   return signal?.aborted === true || (error instanceof DOMException && error.name === 'AbortError')
@@ -369,20 +359,6 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   const doFetch = options.fetch ?? ((input, init) => fetch(input, init))
   const baseUrl = options.baseUrl ?? (() => document.baseURI)
   const retryDelays = options.retryDelays ?? [400, 1200]
-
-  // 同一时刻只弹一次重新验证：并发被拦下的请求都等这一次的结果
-  let pendingReauth: Promise<boolean> | null = null
-  function awaitReauth(): Promise<boolean> {
-    const ask = options.requestReauth
-    if (!ask) return Promise.resolve(false)
-    pendingReauth ??= Promise.resolve()
-      .then(ask)
-      .catch(() => false)
-      .finally(() => {
-        pendingReauth = null
-      })
-    return pendingReauth
-  }
 
   // 同一时刻只弹一次人机验证
   let pendingChallenge: Promise<boolean> | null = null
@@ -514,7 +490,6 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     // 网络失败时服务器可能已经处理过：只有 GET 与带幂等键的写请求可以安全重发
     const replayable = method === 'GET' || key !== undefined
     let networkRetries = 0
-    let replayedAfterReauth = false
     let replayedAfterChallenge = false
     let replayedAfterRefresh = false
 
@@ -553,14 +528,6 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         throw error
       }
 
-      // reauth_required 在 Idempotency 之前拦下，处理器没执行、幂等键没消耗，
-      // 所以不论有没有键都可以重放；有键时用同一个键。只重放一次。
-      if (error.code === 'reauth_required' && !replayedAfterReauth) {
-        replayedAfterReauth = true
-        // 发出后别处已经换过令牌（另一个请求刚完成重新验证）：直接用新令牌重放
-        const refreshed = tokens.get() !== token && tokens.get() !== null
-        if (refreshed || (await awaitReauth())) continue
-      }
       // captcha_required 是防御中心在处理器之前拦下的：没执行、幂等键没消耗，可以重放；只重放一次
       if (error.code === 'captcha_required' && !replayedAfterChallenge) {
         replayedAfterChallenge = true
@@ -579,14 +546,6 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     put: (path, schema, opts) => client.request(path, schema, { ...opts, method: 'PUT' }),
     delete: (path, schema, opts) => client.request(path, schema, { ...opts, method: 'DELETE' }),
     requestRaw: (path, { accept = 'text/csv', ...opts } = {}) => exchange(path, opts, accept),
-    async reauth(password, signal) {
-      const res = await client.post('v1/auth/reauth', reauthResponseSchema, {
-        body: { password },
-        passwordCheck: true,
-        signal,
-      })
-      tokens.set(res.access_token)
-    },
     openStream: (path, signal) => exchange(path, { method: 'GET', signal }, 'text/event-stream'),
     refreshSession: () => refreshSession(null),
   }

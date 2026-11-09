@@ -150,7 +150,7 @@ func newRTService(t *testing.T) (*Service, *rtStore, *rtSpy, uuid.UUID, uuid.UUI
 
 func rtAdminCtx(admin uuid.UUID) context.Context {
 	ctx := authn.With(context.Background(), authn.Principal{
-		UserID: admin, SessionID: "s-admin", Audience: authn.AudienceAdmin, ReauthAt: time.Now(),
+		UserID: admin, SessionID: "s-admin", Audience: authn.AudienceAdmin,
 	})
 	return ctx
 }

@@ -32,7 +32,6 @@ export const subscriptionModule: MockModule = {
       ctx.send(200, { ...extras })
     },
     'POST /v1/settings/subscription': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const d = await decode(ctx, { info_nodes: 'boolean', protocol_prefix: 'boolean', fetch_limit_per_hour: 'int' })
       if (!d.ok) return reply(ctx, d.result)
       const b = d.body

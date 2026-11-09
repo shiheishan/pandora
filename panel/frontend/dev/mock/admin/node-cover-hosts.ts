@@ -62,7 +62,6 @@ export const nodeCoverHostsModule: MockModule = {
       ctx.send(200, sorted())
     },
     'PUT /v1/node-cover-hosts/:address': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return reply(ctx, err(400, 'bad_request', '请求体不是合法的 JSON'))
       const extra = Object.keys(body).find((k) => k !== 'cover_host')
@@ -93,7 +92,6 @@ export const nodeCoverHostsModule: MockModule = {
       ctx.send(200, out as unknown as Json)
     },
     'DELETE /v1/node-cover-hosts/:address': (ctx) => {
-      if (!ctx.requireReauth()) return
       const address = checkAddress(ctx.params.address ?? '')
       if (!address) return reply(ctx, invalid({ address: ADDRESS_MSG }))
       if (!covers.some((c) => c.address === address)) return reply(ctx, err(404, 'not_found', '资源不存在或无权访问'))
