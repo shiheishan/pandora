@@ -292,7 +292,7 @@ function ServerRow({
         </button>
         {s.status !== 'ready' && <Tag tone={status.tone}>{status.label}</Tag>}
         {offer ? <Tag tone="info">{offer}</Tag> : null}
-        <div className={x.ssub}>{serverSubtitle(s)}</div>
+        <div className={x.ssub} title={serverSubtitle(s)}>{serverSubtitle(s)}</div>
         {nextStep ? <div className={x.snote} title={nextStep}>{nextStep}</div> : null}
         {noteLines.map((n) => (
           <div key={n} className={x.snote} title={n}>

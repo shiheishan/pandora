@@ -397,10 +397,15 @@
   overflow-wrap: anywhere;
 }
 
+/* 名称下的副行（地区 · IP · agent 版本）：一行省略、悬停看全文（11-09 真站核对：长地区名折成两行） */
 .ssub {
   flex-basis: 100%;
+  min-width: 0;
+  overflow: hidden;
   color: var(--text-3);
   font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 名称格下的提示行：一行省略，悬停看全文（2026-11-09 第 2 批：长提示把一行撑到三四行高） */
