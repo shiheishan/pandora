@@ -70,6 +70,7 @@ const server = (over: Partial<Record<string, unknown>> = {}): Server =>
     architecture: null,
     os_name: null,
     agent_version: 'core r53',
+    transport: 'grpc',
     last_heartbeat_at: '2026-09-24T10:00:00Z',
     heartbeat_online: true,
     enrolled: true,
