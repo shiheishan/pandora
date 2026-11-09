@@ -221,12 +221,15 @@ function PlanTable({
             <span className={`${css.subText} ${css.mono}`}>
               {r.code} · {KIND_LABELS[r.kind]}
             </span>
+            {/* 手机上价格列收起（固定布局下 200 宽的价格列会把名称挤成 0 宽），主价挪到这里 */}
+            <span className={`${css.subText} m-only`}>{priceSummary(r).main}</span>
           </span>
         )
       },
     },
     {
       key: 'price',
+      hideOnMobile: true,
       header: '价格',
       width: '200px',
       render: (r) => {
