@@ -72,7 +72,7 @@ func TestHy2DownlinkRecvSyscallsPerPacket(t *testing.T) {
 				defer close(done)
 				defer hy2DownlinkBatchShares.leave(userID)
 				var down atomic.Int64
-				hy2DownlinkUDP(ctx, conn, u, share, &down)
+				hy2DownlinkUDP(ctx, conn, u, share, nil, &down)
 			}()
 			// 等会话进入空闲等待，开头那次落空不算进来。
 			waitDownlink(t, "会话开始等包", func() bool { return recv.Recvs() >= 1 })

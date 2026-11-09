@@ -142,14 +142,15 @@ func validateKernelShape(nodeType string, port int, raw json.RawMessage) (int, m
 		}
 	case "hysteria2":
 		var cfg struct {
-			Network    string          `json:"network"`
-			CertPath   string          `json:"cert_path"`
-			KeyPath    string          `json:"key_path"`
-			CertMode   string          `json:"cert_mode"`
-			Obfs       map[string]any  `json:"obfs"`
-			UpMbps     json.RawMessage `json:"up_mbps"`
-			DownMbps   json.RawMessage `json:"down_mbps"`
-			UDPTimeout json.RawMessage `json:"udp_timeout"`
+			Network               string          `json:"network"`
+			CertPath              string          `json:"cert_path"`
+			KeyPath               string          `json:"key_path"`
+			CertMode              string          `json:"cert_mode"`
+			Obfs                  map[string]any  `json:"obfs"`
+			IgnoreClientBandwidth bool            `json:"ignore_client_bandwidth"`
+			UpMbps                json.RawMessage `json:"up_mbps"`
+			DownMbps              json.RawMessage `json:"down_mbps"`
+			UDPTimeout            json.RawMessage `json:"udp_timeout"`
 		}
 		if err := decodeStrictProtocolObject(raw, &cfg); err != nil {
 			setProtocolObjectError(fields, err, "Hysteria2 配置包含不支持的字段或类型")
@@ -167,6 +168,10 @@ func validateKernelShape(nodeType string, port int, raw json.RawMessage) (int, m
 		}
 		validateHysteria2Int(fields, "up_mbps", cfg.UpMbps)
 		validateHysteria2Int(fields, "down_mbps", cfg.DownMbps)
+		if cfg.IgnoreClientBandwidth && (hysteria2IntPositive(cfg.UpMbps) || hysteria2IntPositive(cfg.DownMbps)) {
+			// 与 sing-box 同口径：带宽上限只对 Brutal 有意义，强制 BBR 时不能再填（pdnd 同样拒绝）。
+			fields["protocol_config.ignore_client_bandwidth"] = "强制 BBR 时不能再填上下行带宽，请清空带宽或关掉强制 BBR"
+		}
 		validateHysteria2Timeout(fields, "udp_timeout", cfg.UDPTimeout)
 		if cfg.Obfs != nil {
 			typ, _ := cfg.Obfs["type"].(string)

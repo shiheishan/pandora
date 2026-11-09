@@ -77,7 +77,7 @@ func TestHy2DownlinkRecvDeliversDatagramsIntact(t *testing.T) {
 				done := make(chan struct{})
 				go func() {
 					defer close(done)
-					hy2DownlinkUDP(ctx, conn, u, hy2DownlinkBatchShares.join(1), &down)
+					hy2DownlinkUDP(ctx, conn, u, hy2DownlinkBatchShares.join(1), nil, &down)
 					hy2DownlinkBatchShares.leave(1)
 				}()
 
@@ -164,7 +164,7 @@ func TestHy2RelayEndsWhenEitherSideEnds(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				relayHy2UDP(ctx, conn, upstream, M.SocksaddrFromNet(upstream.LocalAddr()), 1, &up, &down)
+				relayHy2UDP(ctx, conn, upstream, M.SocksaddrFromNet(upstream.LocalAddr()), 1, nil, &up, &down)
 			}()
 			time.Sleep(50 * time.Millisecond)
 			switch name {

@@ -219,7 +219,7 @@ func TestHy2DownlinkUDPUsesSharedWarmLimit(t *testing.T) {
 		defer close(done)
 		defer hy2DownlinkBatchShares.leave(65000)
 		var down atomic.Int64
-		hy2DownlinkUDP(ctx, conn, u, share, &down)
+		hy2DownlinkUDP(ctx, conn, u, share, nil, &down)
 	}()
 	if used := hy2DownlinkWarm.inUse(); used != 0 {
 		t.Fatalf("开始前共享热态名额已被占 %d 个（别的用例没收尾）", used)

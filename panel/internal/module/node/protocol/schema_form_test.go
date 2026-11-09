@@ -75,6 +75,9 @@ func TestSchemaFormSpotChecks(t *testing.T) {
 	}
 
 	assertFieldDefault(t, hy2, "cert_mode", "self")
+	assertFieldDefault(t, hy2, "ignore_client_bandwidth", false)
+	assertFieldShowIf(t, hy2, "bandwidth.up", map[string][]string{"ignore_client_bandwidth": {"", "false"}})
+	assertFieldShowIf(t, hy2, "bandwidth.down", map[string][]string{"ignore_client_bandwidth": {"", "false"}})
 	assertFieldShowIf(t, hy2, "cert_path", map[string][]string{"cert_mode": {"file"}})
 	assertFieldShowIf(t, hy2, "tls_settings.allow_insecure", map[string][]string{"cert_mode": {"file"}})
 

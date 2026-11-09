@@ -203,7 +203,7 @@ func (h *ssUDPHub) runUDPSession(s *ssUDPSession) {
 	defer hy2DownlinkBatchShares.leave(s.coreUser.ID)
 	stop := context.AfterFunc(s.ctx, func() { _ = upstream.SetDeadline(time.Now()) })
 	defer stop()
-	hy2DownlinkUDP(s.ctx, ssUDPClientWriter{s: s}, u, share, s.sess.down())
+	hy2DownlinkUDP(s.ctx, ssUDPClientWriter{s: s}, u, share, nil, s.sess.down())
 }
 
 // finishUDPSession 是会话唯一的收尾处（只由 runUDPSession 的 defer 调用）：摘表、关

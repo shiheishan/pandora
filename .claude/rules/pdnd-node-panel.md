@@ -240,7 +240,7 @@ paths:
 | vmess | network、security（加密方式）、tls / cert_path / key_path、`alterId`（只接受 0）、传输块 |
 | trojan | network（tcp / ws / httpupgrade / grpc / h2 / mkcp）、security、tls / cert_path / key_path、REALITY 块、fallback、传输块 |
 | shadowsocks | `method`（经典 AEAD 五种；2022 只认 `2022-blake3-aes-128-gcm` / `2022-blake3-aes-256-gcm`，`2022-blake3-chacha20-poly1305` 没有 SIP023 身份头，按「不支持的加密方式」拒绝启动入站）、`password`（只 2022 方法有：标准 base64 的服务端身份密钥 iPSK，解出长度必须等于方法的密钥长度，否则入站不启动；用户的 uPSK 由 UUID 算，见 pdnd-kernel 规则文件）；同端口总是 TCP+UDP，带 `network` 键即拒绝；`plugin` 非空即拒绝 |
-| hysteria2 | network（只 udp）、cert_path、key_path（必填）、`obfs`（对象：`type: salamander`、`password`）、`up_mbps`、`down_mbps`、`udp_timeout`、`udp_queue_size` |
+| hysteria2 | network（只 udp）、cert_path、key_path（必填）、`obfs`（对象：`type: salamander`、`password`）、`up_mbps`、`down_mbps`、`ignore_client_bandwidth`（布尔，强制 BBR：服务端无视客户端声明的带宽、一律 BBR 并让客户端也走 BBR；与 sing-box 同名同义，为真时不能再带正的 `up_mbps` / `down_mbps`，面板与节点端都拒绝；每用户限速与它无关，hy2 / TUIC 的 TCP 子流与 UDP 会话都套用户桶）、`udp_timeout`、`udp_queue_size` |
 | tuic | network（只 udp）、cert_path、key_path（必填）、`congestion_control`（cubic / new_reno / bbr）、`alpn`、`zero_rtt`、`auth_timeout`、`heartbeat`、`udp_timeout`；出现 `udp_over_stream` 即拒绝 |
 | anytls | network（只 tcp）、security（缺省证书 TLS；`reality` 时读 REALITY 块、不读证书）、cert_path、key_path、`tls`、`padding_scheme`、fallback |
 | juicity | network（只 udp）、cert_path、key_path（必填）、`congestion_control` |

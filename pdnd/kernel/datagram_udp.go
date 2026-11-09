@@ -16,6 +16,7 @@ import (
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
 	"golang.org/x/net/ipv4"
+	"golang.org/x/time/rate"
 )
 
 // QUIC 类协议（Hysteria2、TUIC）共用的 UDP 转发热路径。单条 QUIC 连接上几万包/秒
@@ -175,7 +176,9 @@ func (r *hy2UDPResolver) resolve(destination M.Socksaddr) (*net.UDPAddr, error) 
 // 专门等取消的 goroutine（空闲会话每个 goroutine 都占一份栈）。
 //
 // userID 认人：同一用户的所有会话共用一份下行批量名额（hy2DownlinkBatchShares）。
-func relayHy2UDP(ctx context.Context, conn N.PacketConn, upstream net.PacketConn, destination M.Socksaddr, userID int64, up, down *atomic.Int64) {
+// limiter 是该用户的限速桶（core.SpeedLimiters.For，不限速为 nil），上下行都套；
+// 与同一用户的 TCP 子流共用，限的是用户带宽而不是单个会话。
+func relayHy2UDP(ctx context.Context, conn N.PacketConn, upstream net.PacketConn, destination M.Socksaddr, userID int64, limiter *rate.Limiter, up, down *atomic.Int64) {
 	u := newHy2UDPUpstream(upstream)
 	share := hy2DownlinkBatchShares.join(userID)
 	defer hy2DownlinkBatchShares.leave(userID)
@@ -192,9 +195,9 @@ func relayHy2UDP(ctx context.Context, conn N.PacketConn, upstream net.PacketConn
 	go func() {
 		defer cancel()
 		defer wg.Done()
-		hy2UplinkUDP(bridgeCtx, conn, u, destination, up)
+		hy2UplinkUDP(bridgeCtx, conn, u, destination, limiter, up)
 	}()
-	hy2DownlinkUDP(bridgeCtx, conn, u, share, down)
+	hy2DownlinkUDP(bridgeCtx, conn, u, share, limiter, down)
 	// 下行先结束（上游出错、被关）时要靠这次取消打断上行的阻塞读，否则等不到 wg。
 	cancel()
 	wg.Wait()
@@ -245,6 +248,15 @@ func (w *hy2BatchWriter) ensureBatchBuffers() {
 
 func (w *hy2BatchWriter) reset() {
 	w.addrs, w.payloads, w.v4Only = w.addrs[:0], w.payloads[:0], true
+}
+
+// pendingBytes 是攒下待发的字节数（限速取令牌用）。
+func (w *hy2BatchWriter) pendingBytes() int {
+	n := 0
+	for _, payload := range w.payloads {
+		n += len(payload)
+	}
+	return n
 }
 
 func (w *hy2BatchWriter) add(resolver *hy2UDPResolver, payload []byte, destination, fallback M.Socksaddr) {

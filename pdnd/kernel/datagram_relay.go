@@ -3,12 +3,14 @@ package kernel
 import (
 	"context"
 	"sync/atomic"
+	"time"
 
 	"github.com/aegispanel/nodeagent/internal/udprecv"
 
 	"github.com/sagernet/sing/common/buf"
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
+	"golang.org/x/time/rate"
 )
 
 // hy2 / TUIC UDP 会话的上下行循环，空闲时不常驻收发缓冲（10-09 vpcnode2 缺陷 1）。
@@ -51,7 +53,7 @@ type hy2UplinkBatch struct {
 	buffers [hy2UDPBatch - 1]*buf.Buffer
 }
 
-func hy2UplinkUDP(ctx context.Context, conn N.PacketConn, upstream hy2UDPUpstream, fallback M.Socksaddr, up *atomic.Int64) {
+func hy2UplinkUDP(ctx context.Context, conn N.PacketConn, upstream hy2UDPUpstream, fallback M.Socksaddr, limiter *rate.Limiter, up *atomic.Int64) {
 	tryReader, _ := conn.(hy2PacketTryReader)
 	waiter, _ := conn.(N.PacketReadWaiter)
 	if waiter != nil && waiter.InitializeReadWaiter(N.ReadWaitOptions{}) {
@@ -82,6 +84,16 @@ func hy2UplinkUDP(ctx context.Context, conn N.PacketConn, upstream hy2UDPUpstrea
 				}
 				writer.add(resolver, buffer.Bytes(), destination, fallback)
 			}
+		}
+		// 上行按用户桶放行或丢弃，不阻塞：与 SS 的 UDP 同一做法（udpUplinkMaxDebt）。阻塞等令牌
+		// 的话，客户端把上行打满就能把共用的桶吃光，下行一个字节也拿不到、上游 socket 溢出丢包；
+		// 这里让超出的上行在入口就丢，下行（WaitN）照常分到令牌。
+		if !hy2AllowUplink(limiter, writer.pendingBytes()) {
+			first.Release()
+			if batch != nil {
+				hy2UplinkBatchStock.put(batch)
+			}
+			continue
 		}
 		written, err := writer.flush()
 		// flush 之后 writer 里的负载切片不再被用到，缓冲可以归还。
@@ -116,10 +128,54 @@ func hy2ReadUplinkPacket(conn N.PacketConn, waiter N.PacketReadWaiter) (*buf.Buf
 
 // hy2WriteDownlink 把一个上游包写回客户端。WritePacket 同步完成编码与复制，
 // 返回后 payload 可以复用（也可以还回空闲表给别的会话用），不必逐包另拷一份。
-func hy2WriteDownlink(conn N.PacketConn, payload []byte, source M.Socksaddr, down *atomic.Int64) bool {
+// limiter 非空时先按包长取令牌（用户桶；SS 的 UDP 经 ssUDPClientWriter 自己限，传 nil）。
+func hy2WriteDownlink(ctx context.Context, conn N.PacketConn, payload []byte, source M.Socksaddr, limiter *rate.Limiter, down *atomic.Int64) bool {
+	if !hy2WaitTokens(ctx, limiter, len(payload)) {
+		return false
+	}
 	if err := conn.WritePacket(buf.As(payload), source); err != nil {
 		return false
 	}
 	down.Add(int64(len(payload)))
+	return true
+}
+
+// udpUplinkMaxDebt 是 UDP 上行包最多能预支多长时间的令牌（hy2 / TUIC 与 SS 的 UDP 共用）。
+// 同一用户的 TCP 与 UDP 下行在同一个桶上 WaitN（先预支、桶变负数再睡），下行跑满时桶一直在
+// 0 以下：上行若要求桶里先有现成令牌就几乎全丢。预支不超过这个时长就记债立即放行（等待摊给
+// WaitN 那一边，总速率仍受限），超过才丢。
+const udpUplinkMaxDebt = 50 * time.Millisecond
+
+// hy2AllowUplink 按用户桶给 n 字节上行放行或丢弃，不阻塞；limiter 为空直接放行。
+func hy2AllowUplink(limiter *rate.Limiter, n int) bool {
+	if limiter == nil || n <= 0 {
+		return true
+	}
+	now := time.Now()
+	r := limiter.ReserveN(now, n)
+	if !r.OK() {
+		return false
+	}
+	if r.DelayFrom(now) > udpUplinkMaxDebt {
+		r.CancelAt(now)
+		return false
+	}
+	return true
+}
+
+// hy2WaitTokens 等到用户桶里有 n 字节的令牌（下行用）；limiter 为空直接放行。一次最多等桶容量
+// 那么多（WaitN 要的比桶大会直接报错而不是等），所以按桶容量分段等。ctx 结束返回 false。
+func hy2WaitTokens(ctx context.Context, limiter *rate.Limiter, n int) bool {
+	if limiter == nil || n <= 0 {
+		return true
+	}
+	burst := limiter.Burst()
+	for n > 0 {
+		step := min(n, burst)
+		if err := limiter.WaitN(ctx, step); err != nil {
+			return false
+		}
+		n -= step
+	}
 	return true
 }
