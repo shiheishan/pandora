@@ -1,6 +1,6 @@
-package grpc
+package wire
 
-// ControlService 的 proto 与 service 类型互转。节点发来的 id 解析不了的条目丢掉（流量上报除外，见 trafficFromProto）；摘要一律转小写。
+// ControlService 的 proto 与 service 类型互转。节点发来的 id 解析不了的条目丢掉（流量上报除外，见 TrafficFromProto）；摘要一律转小写。
 
 import (
 	"iter"
@@ -25,7 +25,7 @@ func parseID(s string) (uuid.UUID, bool) {
 	return id, err == nil
 }
 
-func helloFromProto(h *nodev1.Hello) service.Hello {
+func HelloFromProto(h *nodev1.Hello) service.Hello {
 	out := service.Hello{
 		AgentVersion:   h.GetAgentVersion(),
 		BinarySHA256:   h.GetBinarySha256(),
@@ -51,7 +51,7 @@ func helloFromProto(h *nodev1.Hello) service.Hello {
 	}
 	out.BuildSerial = h.GetBuildSerial()
 	if lu := h.GetLastUpgrade(); lu != nil {
-		if r, ok := upgradeReportFromProto(lu); ok {
+		if r, ok := UpgradeReportFromProto(lu); ok {
 			out.LastUpgrade = &r
 		}
 	}
@@ -71,7 +71,7 @@ func runtimeStatusFromProto(s nodev1.RuntimeStatus) string {
 	}
 }
 
-func heartbeatFromProto(hb *nodev1.Heartbeat) service.Heartbeat {
+func HeartbeatFromProto(hb *nodev1.Heartbeat) service.Heartbeat {
 	var out service.Heartbeat
 	if m := hb.GetMetrics(); m != nil {
 		out.Metrics = &service.HostMetrics{
@@ -111,9 +111,9 @@ func heartbeatFromProto(hb *nodev1.Heartbeat) service.Heartbeat {
 	return out
 }
 
-// trafficFromProto 转流量上报；编号不合法时 ok 为 false。节点 id 解析不了的条目以 uuid.Nil 保留，
+// TrafficFromProto 转流量上报；编号不合法时 ok 为 false。节点 id 解析不了的条目以 uuid.Nil 保留，
 // 服务端把不属于这台服务器的节点（uuid.Nil 必然不是）记为不合规并计入 invalid_count，不能在这里丢。
-func trafficFromProto(r *nodev1.TrafficReport) (service.TrafficReport, bool) {
+func TrafficFromProto(r *nodev1.TrafficReport) (service.TrafficReport, bool) {
 	if !reportIDPattern.MatchString(r.GetReportId()) {
 		return service.TrafficReport{}, false
 	}
@@ -130,8 +130,8 @@ func trafficFromProto(r *nodev1.TrafficReport) (service.TrafficReport, bool) {
 	return out, true
 }
 
-// onlineFromProto 转在线 IP；节点 id 或地址解析不了的丢掉。
-func onlineFromProto(o *nodev1.OnlineIPs) []service.OnlineEntry {
+// OnlineFromProto 转在线 IP；节点 id 或地址解析不了的丢掉。
+func OnlineFromProto(o *nodev1.OnlineIPs) []service.OnlineEntry {
 	var out []service.OnlineEntry
 	for _, e := range o.GetEntries() {
 		id, ok := parseID(e.GetNodeId())
@@ -149,8 +149,8 @@ func onlineFromProto(o *nodev1.OnlineIPs) []service.OnlineEntry {
 	return out
 }
 
-// defenseFromProto 转防御上报；来源地址解析不了的桶丢掉（其余校验在 service.IngestDefense）。
-func defenseFromProto(d *nodev1.DefenseReport) service.DefenseReport {
+// DefenseFromProto 转防御上报；来源地址解析不了的桶丢掉（其余校验在 service.IngestDefense）。
+func DefenseFromProto(d *nodev1.DefenseReport) service.DefenseReport {
 	out := service.DefenseReport{
 		BootID:         d.GetBootId(),
 		BatchSeq:       d.GetBatchSeq(),
@@ -188,8 +188,8 @@ func defenseFromProto(d *nodev1.DefenseReport) service.DefenseReport {
 	return out
 }
 
-// configAckFromProto 转配置回执；节点 id 解析不了或阶段未知时 ok 为 false。
-func configAckFromProto(a *nodev1.ConfigAck) (service.ConfigAck, bool) {
+// ConfigAckFromProto 转配置回执；节点 id 解析不了或阶段未知时 ok 为 false。
+func ConfigAckFromProto(a *nodev1.ConfigAck) (service.ConfigAck, bool) {
 	id, ok := parseID(a.GetNodeId())
 	if !ok {
 		return service.ConfigAck{}, false
@@ -211,8 +211,8 @@ func configAckFromProto(a *nodev1.ConfigAck) (service.ConfigAck, bool) {
 	}, true
 }
 
-// upgradeReportFromProto 转升级回报；job_id 不是 UUID 或阶段未知时 ok 为 false。
-func upgradeReportFromProto(r *nodev1.UpgradeReport) (service.UpgradeReport, bool) {
+// UpgradeReportFromProto 转升级回报；job_id 不是 UUID 或阶段未知时 ok 为 false。
+func UpgradeReportFromProto(r *nodev1.UpgradeReport) (service.UpgradeReport, bool) {
 	id, ok := parseID(r.GetJobId())
 	if !ok {
 		return service.UpgradeReport{}, false
@@ -233,8 +233,8 @@ func upgradeReportFromProto(r *nodev1.UpgradeReport) (service.UpgradeReport, boo
 	}, true
 }
 
-// usersAckFromProto 转名单回执；节点 id 解析不了时 ok 为 false。
-func usersAckFromProto(a *nodev1.UsersAck) (service.UsersAck, bool) {
+// UsersAckFromProto 转名单回执；节点 id 解析不了时 ok 为 false。
+func UsersAckFromProto(a *nodev1.UsersAck) (service.UsersAck, bool) {
 	id, ok := parseID(a.GetNodeId())
 	if !ok {
 		return service.UsersAck{}, false
@@ -267,18 +267,18 @@ func command(c *nodev1.Command) *nodev1.SessionResponse {
 	return &nodev1.SessionResponse{Body: &nodev1.SessionResponse_Command{Command: c}}
 }
 
-// outboundMessages 是一条逻辑消息要发的 proto 消息，seq 由发送循环填。全量名单逐块现转（usersFullChunks），
+// OutboundMessages 是一条逻辑消息要发的 proto 消息，seq 由发送循环填。全量名单逐块现转（UsersFullChunks），
 // 其余消息只有一条。
-func outboundMessages(o service.Outbound) iter.Seq[*nodev1.SessionResponse] {
+func OutboundMessages(o service.Outbound) iter.Seq[*nodev1.SessionResponse] {
 	if o.Kind == service.OutUsersFull {
-		return usersFullChunks(o.Roster)
+		return UsersFullChunks(o.Roster)
 	}
 	return slices.Values(outboundToProto(o))
 }
 
-// usersFullChunks 把全量名单按 UsersChunkSize 分块（空名单也发一块），发一块才转一块：
+// UsersFullChunks 把全量名单按 UsersChunkSize 分块（空名单也发一块），发一块才转一块：
 // 一条流同一时刻只有一块的 proto 与发送缓冲在内存里（冷启动时几百条流会同时发全量，见 UsersChunkSize）。
-func usersFullChunks(r *service.NodeRoster) iter.Seq[*nodev1.SessionResponse] {
+func UsersFullChunks(r *service.NodeRoster) iter.Seq[*nodev1.SessionResponse] {
 	return func(yield func(*nodev1.SessionResponse) bool) {
 		total := (len(r.Users) + service.UsersChunkSize - 1) / service.UsersChunkSize
 		if total == 0 {
@@ -298,7 +298,7 @@ func usersFullChunks(r *service.NodeRoster) iter.Seq[*nodev1.SessionResponse] {
 	}
 }
 
-// outboundToProto 把全量名单以外的一条逻辑消息转成 proto 消息（全量名单见 usersFullChunks）。
+// outboundToProto 把全量名单以外的一条逻辑消息转成 proto 消息（全量名单见 UsersFullChunks）。
 func outboundToProto(o service.Outbound) []*nodev1.SessionResponse {
 	switch o.Kind {
 	case service.OutWelcome:
@@ -379,8 +379,8 @@ var (
 	certUnixMax = time.Date(2200, 1, 1, 0, 0, 0, 0, time.UTC).Unix()
 )
 
-// accessFromProto 转访问留证上报；来源地址解析不了的桶带零值地址过去，由 access 模块按不合规桶计数跳过（不在这里静默丢）。
-func accessFromProto(a *nodev1.AccessReport) accesssvc.Report {
+// AccessFromProto 转访问留证上报；来源地址解析不了的桶带零值地址过去，由 access 模块按不合规桶计数跳过（不在这里静默丢）。
+func AccessFromProto(a *nodev1.AccessReport) accesssvc.Report {
 	out := accesssvc.Report{Windows: make([]accesssvc.Window, 0, len(a.GetWindows()))}
 	if st := a.GetStats(); st != nil {
 		out.Stats = &accesssvc.Stats{

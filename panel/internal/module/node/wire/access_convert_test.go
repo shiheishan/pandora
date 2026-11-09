@@ -1,4 +1,4 @@
-package grpc
+package wire
 
 import (
 	"testing"
@@ -19,7 +19,7 @@ func TestAccessFromProtoKeepsEveryFieldAndFlagsBadSources(t *testing.T) {
 			},
 		}},
 	}
-	out := accessFromProto(in)
+	out := AccessFromProto(in)
 	if len(out.Windows) != 1 || out.Stats == nil || out.Stats.Queued != 5 || out.Stats.PendingBuckets != 3 {
 		t.Fatalf("窗口或统计丢了：%+v", out)
 	}

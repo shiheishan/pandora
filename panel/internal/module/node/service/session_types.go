@@ -30,7 +30,16 @@ type Hello struct {
 	BuildSerial uint64
 	// LastUpgrade 是上一次升级的结局（节点本机结果文件）；没有为 nil
 	LastUpgrade *UpgradeReport
+	// Transport 是这条流走的通道（TransportGRPC / TransportWebSocket / TransportHTTPS），由传输层填
+	Transport string
 }
+
+// 节点通道的传输种类（Hello.Transport 与后台显示用）。
+const (
+	TransportGRPC      = "grpc"
+	TransportWebSocket = "websocket"
+	TransportHTTPS     = "https"
+)
 
 // 节点运行状态（nodes.runtime_status 的取值）。
 const (

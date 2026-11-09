@@ -124,9 +124,11 @@ linters:
             - "**/internal/module/*/handler/**"
             - "**/internal/module/*/task/**"
             - "**/internal/module/*/grpc/**"
+            - "**/internal/module/*/wire/**"
+            - "**/internal/module/*/channel/**"
           deny:
             - pkg: gorm.io
-              desc: handler、task 与 grpc 不碰数据库，经 service 访问
+              desc: handler、task、grpc、wire 与 channel 不碰数据库，经 service 访问
             - pkg: {{.Module}}/internal/pkg/db$
               desc: handler 与 task 不碰数据库，经 service 访问
             - pkg: {{.Module}}/internal/pkg/tx
@@ -232,12 +234,14 @@ linters:
 {{- range .Modules}}
 {{- $m := .Name}}
 {{- if .Others}}
-        # handler、task、grpc 经本模块 service 读写，不直接用 repo，也不把 model 直接序列化出去
+        # handler、task、grpc、wire、channel 经本模块 service 读写，不直接用 repo，也不把 model 直接序列化出去
         module-{{$m}}-entry:
           files:
             - "**/internal/module/{{$m}}/handler/**"
             - "**/internal/module/{{$m}}/task/**"
             - "**/internal/module/{{$m}}/grpc/**"
+            - "**/internal/module/{{$m}}/wire/**"
+            - "**/internal/module/{{$m}}/channel/**"
           deny:
             - pkg: {{$.Module}}/internal/module/{{$m}}/repo
               desc: 经本模块 service 读写
@@ -259,6 +263,10 @@ linters:
               desc: 模块之间只调 service
             - pkg: {{$.Module}}/internal/module/{{.}}/grpc
               desc: 模块之间只调 service
+            - pkg: {{$.Module}}/internal/module/{{.}}/wire
+              desc: 模块之间只调 service
+            - pkg: {{$.Module}}/internal/module/{{.}}/channel
+              desc: 模块之间只调 service
             - pkg: {{$.Module}}/internal/module/{{.}}/provider
               desc: 模块之间只调 service
 {{- end}}
@@ -275,6 +283,10 @@ linters:
             - pkg: {{$.Module}}/internal/module/{{.}}/task
               desc: 模块之间只调 service
             - pkg: {{$.Module}}/internal/module/{{.}}/grpc
+              desc: 模块之间只调 service
+            - pkg: {{$.Module}}/internal/module/{{.}}/wire
+              desc: 模块之间只调 service
+            - pkg: {{$.Module}}/internal/module/{{.}}/channel
               desc: 模块之间只调 service
 {{- end}}
 {{- end}}

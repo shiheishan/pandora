@@ -3,12 +3,11 @@ package grpc
 import (
 	"context"
 	"errors"
-	"math/big"
 
 	"github.com/aegispanel/aegis/internal/module/node/service"
+	"github.com/aegispanel/aegis/internal/module/node/wire"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 	"github.com/aegispanel/aegis/internal/pkg/reqid"
-	"github.com/google/uuid"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -23,14 +22,9 @@ import (
 // TrailerReenroll 是建流被拒（身份已失效）时附带的 trailer 键，值为 "required"：节点据此停止重连、提示重新接入。
 const TrailerReenroll = "x-pandora-reenroll"
 
-// sessionAuthorizer 是鉴权拦截器要的 service 方法。
-type sessionAuthorizer interface {
-	AuthorizeInstance(ctx context.Context, serverID uuid.UUID, certSerial *big.Int) (instanceID uuid.UUID, err error)
-}
-
 type interceptors struct {
 	log  *zap.Logger
-	auth sessionAuthorizer
+	auth wire.Authorizer
 }
 
 // requiresClientCert：除 Enroll 外的方法都要已验证的客户端证书。
@@ -146,9 +140,9 @@ func (i *interceptors) authorize(ctx context.Context) (context.Context, error) {
 		return ctx, status.Error(codes.Unavailable, "暂时无法校验身份")
 	}
 
-	ctx = WithServerID(ctx, id)
-	ctx = WithInstanceID(ctx, instanceID)
-	ctx = WithCertSerial(ctx, leaf.SerialNumber)
+	ctx = wire.WithServerID(ctx, id)
+	ctx = wire.WithInstanceID(ctx, instanceID)
+	ctx = wire.WithCertSerial(ctx, leaf.SerialNumber)
 	// 节点日志的 server_id 只在这里挂一次；control.go 与会话层不再加
 	ctx = plog.With(ctx, plog.From(ctx).With(zap.String("server_id", id.String())))
 	return ctx, nil

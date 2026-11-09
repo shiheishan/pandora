@@ -1,4 +1,4 @@
-package grpc
+package wire
 
 import (
 	"bytes"
@@ -27,7 +27,7 @@ func TestUsersFullChunkFitsSendBuffer(t *testing.T) {
 	}
 	r := &service.NodeRoster{NodeID: uuid.New(), Version: "u1-" + strings.Repeat("f", 64), Users: users}
 	var chunks int
-	for msg := range usersFullChunks(r) {
+	for msg := range UsersFullChunks(r) {
 		chunks++
 		msg.Seq = math.MaxUint64
 		size := proto.Size(msg)
@@ -46,7 +46,7 @@ func TestUsersFullChunkFitsSendBuffer(t *testing.T) {
 // 空名单也发一块；中途不要了（发送失败）就不再转后面的块（迭代器在 yield 返回 false 后还调会 panic）。
 func TestUsersFullChunksEmptyAndStop(t *testing.T) {
 	var n int
-	for msg := range usersFullChunks(&service.NodeRoster{NodeID: uuid.New(), Version: "u1-empty"}) {
+	for msg := range UsersFullChunks(&service.NodeRoster{NodeID: uuid.New(), Version: "u1-empty"}) {
 		if uf := msg.GetUsersFull(); uf.GetChunkTotal() != 1 || len(uf.GetUsers()) != 0 {
 			t.Fatalf("空名单块：total=%d users=%d", uf.GetChunkTotal(), len(uf.GetUsers()))
 		}
@@ -57,7 +57,7 @@ func TestUsersFullChunksEmptyAndStop(t *testing.T) {
 	}
 	r := &service.NodeRoster{NodeID: uuid.New(), Version: "u1-big", Users: make([]service.RosterUser, 3*service.UsersChunkSize)}
 	n = 0
-	for range usersFullChunks(r) {
+	for range UsersFullChunks(r) {
 		n++
 		break
 	}
@@ -102,7 +102,7 @@ func TestUpgradeReportFromProto(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := upgradeReportFromProto(tc.in)
+			got, ok := UpgradeReportFromProto(tc.in)
 			if ok != tc.ok {
 				t.Fatalf("ok=%v 期望 %v", ok, tc.ok)
 			}
@@ -120,7 +120,7 @@ func TestHeartbeatFromProtoCert(t *testing.T) {
 	id := uuid.MustParse("00000000-0000-4000-8000-000000000001")
 	notAfter := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	next := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
-	hb := heartbeatFromProto(&nodev1.Heartbeat{
+	hb := HeartbeatFromProto(&nodev1.Heartbeat{
 		Nodes: []*nodev1.NodeRuntime{{
 			NodeId: id.String(),
 			Status: nodev1.RuntimeStatus_RUNTIME_STATUS_RUNNING,
@@ -150,7 +150,7 @@ func TestHeartbeatFromProtoCert(t *testing.T) {
 		t.Fatalf("NextAttempt=%v want %v", rt.Cert.NextAttempt, next)
 	}
 
-	hb0 := heartbeatFromProto(&nodev1.Heartbeat{
+	hb0 := HeartbeatFromProto(&nodev1.Heartbeat{
 		Nodes: []*nodev1.NodeRuntime{{
 			NodeId: id.String(),
 			Status: nodev1.RuntimeStatus_RUNTIME_STATUS_RUNNING,
@@ -169,7 +169,7 @@ func TestHeartbeatFromProtoCert(t *testing.T) {
 func TestHeartbeatFromProtoCertClampsTimestamps(t *testing.T) {
 	id := uuid.MustParse("00000000-0000-4000-8000-000000000001")
 	for _, u := range []int64{math.MaxInt64, math.MinInt64, -1, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).UnixMilli(), time.Date(1999, 12, 31, 0, 0, 0, 0, time.UTC).Unix()} {
-		hb := heartbeatFromProto(&nodev1.Heartbeat{
+		hb := HeartbeatFromProto(&nodev1.Heartbeat{
 			Nodes: []*nodev1.NodeRuntime{{
 				NodeId: id.String(),
 				Status: nodev1.RuntimeStatus_RUNTIME_STATUS_RUNNING,
@@ -188,7 +188,7 @@ func TestHeartbeatFromProtoCertClampsTimestamps(t *testing.T) {
 
 func TestHelloFromProtoUpgradeFields(t *testing.T) {
 	job := uuid.MustParse("0190a000-0000-7000-8000-000000000088")
-	h := helloFromProto(&nodev1.Hello{
+	h := HelloFromProto(&nodev1.Hello{
 		BuildSerial: 1792540800,
 		LastUpgrade: &nodev1.UpgradeReport{
 			JobId: job.String(), Phase: nodev1.UpgradePhase_UPGRADE_PHASE_ROLLED_BACK, ReasonCode: "confirm_timeout",
@@ -204,7 +204,7 @@ func TestHelloFromProtoUpgradeFields(t *testing.T) {
 		t.Fatalf("LastUpgrade=%+v", h.LastUpgrade)
 	}
 
-	h2 := helloFromProto(&nodev1.Hello{
+	h2 := HelloFromProto(&nodev1.Hello{
 		BuildSerial: 1,
 		LastUpgrade: &nodev1.UpgradeReport{JobId: "bad", Phase: nodev1.UpgradePhase_UPGRADE_PHASE_STAGED},
 	})
@@ -212,7 +212,7 @@ func TestHelloFromProtoUpgradeFields(t *testing.T) {
 		t.Fatalf("非法 LastUpgrade 应为 nil，得到 %+v", h2.LastUpgrade)
 	}
 
-	h3 := helloFromProto(&nodev1.Hello{BuildSerial: 2})
+	h3 := HelloFromProto(&nodev1.Hello{BuildSerial: 2})
 	if h3.LastUpgrade != nil {
 		t.Fatal("无 LastUpgrade 应为 nil")
 	}

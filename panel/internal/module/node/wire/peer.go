@@ -1,6 +1,7 @@
-// Package grpc 是节点通道的 gRPC 传输层（与 handler 同层）：TLS 与拦截器、proto 与 service 类型互转、
-// 流的收发循环。不碰数据库（depguard 钉住），业务都经 node service。
-package grpc
+// Package wire 是节点通道里与传输方式无关的那一层：proto 与 service 类型互转、会话驱动（收 Hello、
+// 登记会话、收发分发）、接入核心，以及鉴权结果在 ctx 里的放取。gRPC、WebSocket、HTTPS 三个传输层
+// 都调它，各自只做握手、鉴权取证书与错误码翻译。不碰数据库（depguard 钉住），业务都经 node service。
+package wire
 
 import (
 	"context"

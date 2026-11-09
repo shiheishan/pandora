@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/aegispanel/aegis/internal/module/node/service"
+	"github.com/aegispanel/aegis/internal/module/node/wire"
 	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
 	nodev1 "github.com/aegispanel/nodeapi/pandora/node/v1"
 	"go.uber.org/zap"
@@ -76,7 +77,7 @@ func NewServer(o Options) (*Server, error) {
 // maxConcurrentStreams 是每条连接上同时存在的流数上限（gRPC 缺省不限）。
 const maxConcurrentStreams = 16
 
-func newServer(o Options, enr enroller, auth sessionAuthorizer, ctrl nodev1.ControlServiceServer) (*Server, error) {
+func newServer(o Options, enr wire.Enroller, auth wire.Authorizer, ctrl nodev1.ControlServiceServer) (*Server, error) {
 	certs := &certSource{ca: o.CA, host: o.PublicHost, extra: o.ExtraHosts, now: time.Now, log: o.Logger}
 	if _, err := certs.get(nil); err != nil {
 		return nil, err
