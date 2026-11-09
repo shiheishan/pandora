@@ -82,7 +82,7 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 		ratelimit.Dimension{Rule: ratelimit.PerWindow("auth_net", n*6, 10*time.Minute).StrictMode(), Key: ratelimit.ByIPPrefix},
 	)
 	// 登录类接口会下发 HttpOnly 的 refresh cookie：挡跨站（防登录 CSRF）
-	v1.POST("/auth/login", k.Site(), h.sameOrigin, authLimit, h.login(authn.AudiencePublic))
+	v1.POST("/auth/login", h.sameOrigin, authLimit, h.login(authn.AudiencePublic))
 	v1.POST("/auth/quick-login", k.Site(), h.sameOrigin, authLimit, h.consumeQuickLogin)
 	v1.POST("/auth/refresh", h.sameOrigin,
 		h.limit(ratelimit.Dimension{Rule: ratelimit.PerMinute("auth_refresh", n*6).StrictMode(), Key: ratelimit.ByIP}),
