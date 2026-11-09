@@ -2,6 +2,7 @@ import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useApi } from '../../../shell/runtime'
 import { Button, Switch, useToast } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
+import { SUBMIT_SHORTCUT } from '../../shortcut'
 import { okSchema, useInvalidateTickets, useMacros, type Macro, type TicketDetail } from './api'
 import css from './Composer.module.css'
 import { MacroManager } from './MacroManager'
@@ -121,7 +122,7 @@ export function Composer({ ticket }: { ticket: TicketDetail }) {
           setError(null)
         }}
         onKeyDown={onKeyDown}
-        placeholder={note ? '写给其他客服看的备注，用户看不到，⌘↵ 添加' : '回复用户，⌘↵ 发送'}
+        placeholder={note ? `写给其他客服看的备注，用户看不到，${SUBMIT_SHORTCUT} 添加` : `回复用户，${SUBMIT_SHORTCUT} 发送`}
       />
       {displayError && (
         <p id={errorId} role="alert" className={css.error}>
