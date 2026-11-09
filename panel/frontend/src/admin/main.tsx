@@ -12,8 +12,7 @@ const runtime = createAppRuntime('admin', { requestReauth: () => reauth.request(
 
 // 有登录标志的冷启动（多半刷新后还登录着）并行取 Shell 块与当前模块的分包，不等开机恢复登录与根组件首次渲染
 if (runtime.tokens.hasSessionHint()) {
-  preloadShell().catch(() => undefined) // 失败由 ShellLoader 的边界显示
-  preloadScreen(window.location.hash)
+  preloadShell(preloadScreen(window.location.hash)) // 失败由 ShellLoader 与页面的边界显示
 }
 
 // 仅开发期：把 api 客户端挂到 window，便于在浏览器里对假后端验证 reauth 重放；构建时整段被裁掉

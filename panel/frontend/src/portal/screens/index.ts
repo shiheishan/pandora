@@ -41,7 +41,7 @@ export const SCREENS = Object.fromEntries(KEYS.map((key) => [key, ENTRIES[key].C
  * 不预取的话，页面分包要等恢复登录回来、外框渲染到页面时才开始下，多走一轮网络；
  * 外框此时也被 Suspense 一起挂起，外框自己的查询跟着晚发。失败不管（真渲染时由页面边界处理）。
  */
-export function preloadScreen(hash: string): void {
+export function preloadScreen(hash: string): Promise<unknown> {
   const [, head = ''] = hash.replace(/^#/, '').split('?')[0]!.split('/')
-  ENTRIES[Object.hasOwn(LOADERS, head) ? (head as PageKey) : 'subs'].preload().catch(() => undefined)
+  return ENTRIES[Object.hasOwn(LOADERS, head) ? (head as PageKey) : 'subs'].preload()
 }

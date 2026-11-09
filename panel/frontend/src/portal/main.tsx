@@ -21,8 +21,7 @@ const invite = takeInviteFromUrl()
 
 // 有登录标志的冷启动（多半刷新后还登录着）并行取 Shell 块与当前页的分包，不等开机恢复登录与根组件首次渲染
 if (runtime.tokens.hasSessionHint() && !urlLogin) {
-  ;(readCachedSkin() === 'qiqiyun' ? preloadQiqiyunShell : preloadShell)().catch(() => undefined) // 失败由 ShellLoader 的边界显示
-  preloadScreen(window.location.hash)
+  ;(readCachedSkin() === 'qiqiyun' ? preloadQiqiyunShell : preloadShell)(preloadScreen(window.location.hash)) // 失败由 ShellLoader 与页面的边界显示
 }
 
 createRoot(document.getElementById('root')!).render(
