@@ -96,3 +96,18 @@ func TestClashMetaCopilotBeforeMicrosoftDirect(t *testing.T) {
 		t.Fatalf("Copilot 规则缺失或排在 microsoft.com 直连之后: %d %d %d", gh, copilot, ms)
 	}
 }
+
+// IPv6 总开关与 dns 的 ipv6 都要开：mihomo 的 ipv6 关掉后，连 IPv6 域名、IPv6 字面量与每节点 ip-version 都不会走 IPv6，
+// 只走 IPv6 的入口（2026-11-09 高速UDP 的中转域名只有 AAAA）会全部连不上。
+func TestClashMetaEnablesIPv6(t *testing.T) {
+	body := clashMetaBody(t)
+	if !strings.Contains(body, "\nipv6: true\n") {
+		t.Fatalf("顶部缺 ipv6: true:\n%s", body)
+	}
+	if !strings.Contains(body, "\n  ipv6: true\n") {
+		t.Fatalf("dns 段缺 ipv6: true:\n%s", body)
+	}
+	if strings.Contains(body, "ipv6: false") {
+		t.Fatalf("不该再有 ipv6: false:\n%s", body)
+	}
+}
