@@ -30,7 +30,7 @@ export interface AppRuntime {
 
 export function createAppRuntime(
   app: AppName,
-  options: { requestReauth?: () => Promise<boolean>; restoreSession?: boolean } = {},
+  options: { restoreSession?: boolean } = {},
 ): AppRuntime {
   const tokens = createTokenStore(app)
   const queryClient = createQueryClient()
@@ -39,7 +39,6 @@ export function createAppRuntime(
   const challenge = createChallengeController()
   const api = createApiClient({
     tokens,
-    requestReauth: options.requestReauth,
     requestChallenge: () => challenge.request(),
     refreshLockName,
     // 首帧前 theme-boot.js 已发出的 refresh：开机恢复登录直接用它的响应

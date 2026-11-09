@@ -69,7 +69,7 @@ description: pandora 后台加一个设置项（站点设置、开关、限制�
 
 14. `service/<组>_test.go`（假 store，单测，本机能跑）：缺省值；规整与审计内容；没变不写不审计不通知；部分更新保留其它字段；每条校验的 `fields` 键与文案；有监听方时查 `MissingPorts` 列出它、回滚不通知。
 15. PG 用例（本机跳过，CI 真跑）：在 `settings_pg_test.go` 或 `<组>_pg_test.go` 做真库往返；密钥类照 `TestMailPasswordSealRoundTrip` 验封存往返且库里不是明文。`testkit.TxCtx` 下 `tx.AfterCommit` 的钩子不跑，验通知别用它。夹具里的唯一值带随机后缀。
-16. `handler/<组>_test.go`：未登录 401；POST 未重新认证 403 `reauth_required`；部分更新；未知字段 400；响应形状（`home_test.go` 先例）。
+16. `handler/<组>_test.go`：未登录 401；部分更新；未知字段 400；响应形状（`home_test.go` 先例）。
 17. 消费方的行为用例（上限真的挡住、快照真的失效），放在消费方包里（`order/service/limits_pg_test.go` 先例）。
 
 ## 三、前端检查表
@@ -93,7 +93,7 @@ description: pandora 后台加一个设置项（站点设置、开关、限制�
 
 - `panel/` 下：`gofmt -l` 改到的文件；`GOTOOLCHAIN=go1.26.10 go vet` 与 `go test ./internal/module/settings/... ./internal/module/<消费方>/...`；`go test ./tools/refactorcheck/`；golangci-lint（含 depguard）。
 - `panel/frontend/` 下：`npm run lint`、`npm run typecheck`、`npm run test`。
-- flow-walk 在假后端上点一遍：打开页面看到缺省值 → 改值保存（先 `/__mock/expire-reauth` 验重新认证弹框）→ 错误输入看字段提示 → 刷新后值还在；密钥类再验「已设置」与清除。
+- flow-walk 在假后端上点一遍：打开页面看到缺省值 → 改值保存 → 错误输入看字段提示 → 刷新后值还在；密钥类再验「已设置」与清除。
 
 CI（本机跑不了，以 GitHub 为准）：panel-newstack 的 test（PG 用例）、panel-smoke（读表与写表）。
 
@@ -107,4 +107,3 @@ CI（本机跑不了，以 GitHub 为准）：panel-newstack 的 test（PG 用�
 - 在 `tx.Do` 里直接调监听方：回滚了快照也被清，而且别的请求会在提交前读到旧值再缓存回去。只用 `tx.AfterCommit`。
 - 改值之前先读了一次快照的 PG 用例：`TxCtx` 不跑提交钩子，快照不会失效，用例看到旧值（`panel-conventions.md` 主域名一节写过）。
 - 前端上限与后端不一致：表单放行、后端回 422，运营看到的是两套说法。常量旁注明出处，改一处搜另一处。
-- 假后端忘了 `requireReauth`：页面在假后端上「不弹框也能保存」，flow-walk 测不出真实流程。

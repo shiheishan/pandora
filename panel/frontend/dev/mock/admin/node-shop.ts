@@ -126,7 +126,6 @@ export function nodeShopRoutes(lookup: (id: string) => NodeRef | undefined, live
       ctx.send(200, { grants: list.map(view) })
     },
     'POST /v1/users/:id/node-grants': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('node_grant_create', async () => {
         const body = (await ctx.body()) as Json
         const user = userStore.find((u) => u.id === ctx.params.id!)
@@ -162,7 +161,6 @@ export function nodeShopRoutes(lookup: (id: string) => NodeRef | undefined, live
       })
     },
     'PATCH /v1/node-grants/:id': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const g = grants.find((x) => x.id === ctx.params.id!)
       if (!g) return ctx.fail(404, 'not_found', '资源不存在')
       const body = (await ctx.body()) as Json
@@ -178,7 +176,6 @@ export function nodeShopRoutes(lookup: (id: string) => NodeRef | undefined, live
       ctx.send(200, view(g))
     },
     'DELETE /v1/node-grants/:id': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('node_grant_revoke', () => {
         const g = grants.find((x) => x.id === ctx.params.id!)
         if (!g) return { status: 404, body: { error: { code: 'not_found', message: '资源不存在' } } }
@@ -193,7 +190,6 @@ export function nodeShopRoutes(lookup: (id: string) => NodeRef | undefined, live
       ctx.send(200, { products: products.map(productView) })
     },
     'POST /v1/node-products': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('node_product_create', async () => {
         const body = (await ctx.body()) as Json
         const errors: Record<string, string> = {}
@@ -238,7 +234,6 @@ export function nodeShopRoutes(lookup: (id: string) => NodeRef | undefined, live
       })
     },
     'PATCH /v1/node-products/:id': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('node_product_update', async () => {
         const body = (await ctx.body()) as Json
         const p = products.find((x) => x.id === ctx.params.id!)
@@ -271,7 +266,6 @@ export function nodeShopRoutes(lookup: (id: string) => NodeRef | undefined, live
       })
     },
     'POST /v1/node-products/:id/archive': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('node_product_archive', async () => {
         const body = (await ctx.body()) as Json
         const p = products.find((x) => x.id === ctx.params.id!)

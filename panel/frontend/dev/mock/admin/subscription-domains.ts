@@ -279,7 +279,6 @@ export const subscriptionDomainsModule: MockModule = {
       ctx.send(200, view())
     },
     'PUT /v1/subscription-domains': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return reply(ctx, BAD_REQUEST)
       const d = decodeGroups(body)

@@ -504,7 +504,6 @@ export function xbRoutes(deps: XBRoutesDeps): Record<string, MockRoute> {
     },
 
     'POST /v1/nodes/:id/traffic/reset': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       await ctx.idempotent('node_traffic_reset', () => {
@@ -522,7 +521,6 @@ export function xbRoutes(deps: XBRoutesDeps): Record<string, MockRoute> {
     },
 
     'POST /v1/nodes/edit:batch': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       await ctx.idempotent('node_batch_edit', () => {
@@ -596,7 +594,6 @@ export function xbRoutes(deps: XBRoutesDeps): Record<string, MockRoute> {
     },
 
     'POST /v1/nodes/:id/ech': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       await ctx.idempotent('node_ech_generate', () => {
@@ -631,7 +628,6 @@ export function xbRoutes(deps: XBRoutesDeps): Record<string, MockRoute> {
     },
 
     'DELETE /v1/nodes/:id/ech': (ctx) => {
-      if (!ctx.requireReauth()) return
       const n = deps.find(ctx.params.id)
       if (!n) return reply(ctx, notFound())
       n.xb.ech = null

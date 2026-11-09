@@ -636,15 +636,12 @@ export const content: MockModule = {
       ctx.send(200, { announcements: list.map(annJson), plans: PLANS, user_groups: GROUPS })
     },
     'POST /v1/announcements': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('announcement_save', () => saveAnn(ctx, null))
     },
     'POST /v1/announcements/:id/withdraw': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('announcement_withdraw', () => withdrawAnn(ctx, ctx.params.id!))
     },
     'POST /v1/announcements/:id': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('announcement_save', () => saveAnn(ctx, ctx.params.id!))
     },
 
@@ -666,11 +663,9 @@ export const content: MockModule = {
       ctx.send(200, { page: pageJson(row, { body: true, author: false }) })
     },
     'POST /v1/content-pages': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('content_page_version_create', () => publishPage(ctx))
     },
     'POST /v1/content-pages/:id/archive': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('content_page_archive', () => archivePage(ctx, ctx.params.id!))
     },
 
@@ -678,12 +673,10 @@ export const content: MockModule = {
       ctx.send(200, { themes })
     },
     'POST /v1/themes': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('appearance_theme_save', () => saveTheme(ctx))
     },
     // 激活与删除：reauth、无幂等（router_appearance.go）；处理器不读请求体
     'POST /v1/themes/:code/activate': (ctx) => {
-      if (!ctx.requireReauth()) return
       const target = themes.find((t) => t.code === ctx.params.code)
       if (!target) return reply(ctx, err(404, 'not_found', '主题不存在'))
       for (const t of themes) t.is_active = t === target
@@ -691,7 +684,6 @@ export const content: MockModule = {
       ctx.send(200, { activated: true })
     },
     'DELETE /v1/themes/:code': (ctx) => {
-      if (!ctx.requireReauth()) return
       const i = themes.findIndex((t) => t.code === ctx.params.code && !t.is_builtin && !t.is_active)
       if (i < 0) return reply(ctx, err(422, 'validation_failed', '删不掉：内置主题和正在生效的主题都不能删'))
       themes.splice(i, 1)
@@ -701,7 +693,6 @@ export const content: MockModule = {
       ctx.send(200, { slots: SLOT_CATALOG.map(([key, label, where]) => ({ key, label, where, content: '', enabled: false, ...savedSlots.get(key) })) })
     },
     'POST /v1/slots/:key': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('appearance_slot_save', async () => {
         const decoded = await decode(ctx, { content: 'string', enabled: 'boolean' })
         if (!decoded.ok) return decoded.result
@@ -719,7 +710,6 @@ export const content: MockModule = {
       ctx.send(200, domainsView())
     },
     'POST /v1/settings/domains': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const decoded = await decode(ctx, { node_url: 'string' })
       if (!decoded.ok) return reply(ctx, decoded.result)
       const raw = typeof decoded.body.node_url === 'string' ? decoded.body.node_url.trim() : undefined
@@ -742,7 +732,6 @@ export const content: MockModule = {
       })
     },
     'POST /v1/settings/site': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const decoded = await decode(ctx, {
         name: 'string',
         timezone: 'string',
@@ -824,7 +813,6 @@ export const content: MockModule = {
 
     'GET /v1/settings/home': (ctx) => ctx.send(200, homeBody()),
     'POST /v1/settings/home': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const decoded = await decode(ctx, { enabled: 'boolean', intro: 'string', faq: 'array' })
       if (!decoded.ok) return reply(ctx, decoded.result)
       const body = decoded.body
@@ -896,7 +884,6 @@ export const content: MockModule = {
 
     'GET /v1/settings/downloads': (ctx) => ctx.send(200, downloadsBody()),
     'POST /v1/settings/downloads': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const decoded = await decode(ctx, { apps: 'array' })
       if (!decoded.ok) return reply(ctx, decoded.result)
       const raw = decoded.body.apps

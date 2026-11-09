@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/aegispanel/aegis/internal/module/audit/repo"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
@@ -310,25 +309,5 @@ func TestWriteSameIPSameHashDifferentEnc(t *testing.T) {
 	}
 	if bytes.Equal(r1.IPEnc, r2.IPEnc) {
 		t.Fatal("ip_enc should differ (random nonce)")
-	}
-}
-
-func TestWriteReauthContext(t *testing.T) {
-	d := testkit.DB(t)
-	ctx := testkit.TxCtx(t, d)
-	svc := mustService(t, repo.New(d))
-	u := uuid.New()
-	a := uniqueAction(t)
-
-	ctx = reqCtx(ctx, u, authn.AudienceAdmin)
-	p, _ := authn.From(ctx)
-	p.ReauthAt = time.Now().Add(-time.Minute)
-	ctx = authn.With(ctx, p)
-	if err := svc.Write(ctx, Event{Action: a}); err != nil {
-		t.Fatal(err)
-	}
-	raw := scanRaw(t, d.Conn(ctx).Raw(rawColsSQL, a).Row())
-	if raw.AuthContext == nil || *raw.AuthContext != "reauth" {
-		t.Fatalf("auth_context %v", raw.AuthContext)
 	}
 }

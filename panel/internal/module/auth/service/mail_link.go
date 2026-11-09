@@ -199,7 +199,7 @@ func (s *Service) ConsumeMailLogin(ctx context.Context, token string) (Tokens, e
 	}
 
 	now := s.now()
-	rec, refresh, err := s.newSession(ctx, uid, authn.AudiencePublic, []string{amrMailLink}, epoch, false, now)
+	rec, refresh, err := s.newSession(ctx, uid, authn.AudiencePublic, []string{amrMailLink}, epoch, now)
 	if err != nil {
 		return Tokens{}, err
 	}
@@ -214,7 +214,6 @@ func (s *Service) ConsumeMailLogin(ctx context.Context, token string) (Tokens, e
 		SessionID: rec.ID,
 		Audience:  authn.AudiencePublic,
 		AMR:       rec.AMR,
-		ReauthAt:  rec.ReauthAt,
 	}
 	actx := authn.With(ctx, p)
 	if err = s.tx.Do(actx, func(ctx context.Context) error {

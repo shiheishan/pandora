@@ -100,13 +100,8 @@ describe('mock api · admin node defense', () => {
   })
 
   it('needs a recent re-authentication to save', async () => {
-    await fetch(`${base}/__mock/expire-reauth`, { method: 'POST' })
-    expect(await json(await call('PUT', '/v1/node-defense/settings', full, 'd-6'))).toMatchObject({ error: { code: 'reauth_required' } })
     // 读不要求
     expect((await call('GET', '/v1/node-defense/settings')).status).toBe(200)
-    const reauth = await call('POST', '/v1/auth/reauth', { password: MOCK_ACCOUNTS.admin.password })
-    expect(reauth.status).toBe(200)
-    auth = bearer(((await reauth.json()) as { access_token: string }).access_token)
     expect((await call('PUT', '/v1/node-defense/settings', full, 'd-7')).status).toBe(200)
   })
 

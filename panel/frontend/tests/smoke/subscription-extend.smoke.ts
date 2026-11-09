@@ -18,12 +18,7 @@ const DAY = 86_400_000
 describe('后台加时长', () => {
   it(`加 7 天：订阅与门户链接的到期一起往后推，同键重放回同一份 ← ${at}`, async () => {
     try {
-      // 两张读表跑得久时登录自带的 15 分钟重认证窗口可能已过：与后台外框的常驻对话框一样补上再原键重放
-      const requestReauth = async () => {
-        await admin.reauth(state.adminPassword)
-        return true
-      }
-      const admin: ApiClient = pageClient('admin', { requestReauth })
+      const admin: ApiClient = pageClient('admin')
       const before = await admin.get(`v1/users/${s.portal.user_id}`, userDetailSchema)
       const sub = before.subscriptions.find((x) => x.id === s.subscription_id)
       expect(sub?.status, '种子订阅不是生效中').toBe('active')

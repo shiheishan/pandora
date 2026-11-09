@@ -288,19 +288,15 @@ async function putPolicy(ctx: MockContext): Promise<MockResult> {
 export const defenseRulesRoutes = {
   'GET /v1/node-defense/rules': (ctx: MockContext) => ctx.send(200, overview()),
   'POST /v1/node-defense/rules': async (ctx: MockContext) => {
-    if (!ctx.requireReauth()) return
     await ctx.idempotent('node_defense_rule_create', () => create(ctx))
   },
   'POST /v1/node-defense/rules/:id/confirm': async (ctx: MockContext) => {
-    if (!ctx.requireReauth()) return
     await ctx.idempotent('node_defense_rule_confirm', () => confirm(ctx))
   },
   'DELETE /v1/node-defense/rules/:id': async (ctx: MockContext) => {
-    if (!ctx.requireReauth()) return
     await ctx.idempotent('node_defense_rule_revoke', () => revoke(ctx))
   },
   'PUT /v1/node-defense/policy': async (ctx: MockContext) => {
-    if (!ctx.requireReauth()) return
     await ctx.idempotent('node_defense_policy_update', () => putPolicy(ctx))
   },
 }

@@ -49,7 +49,6 @@ description: pandora 的产品验证：像用户一样用浏览器（一律 ego-
 - 门户场景：`POST /v1/__mock/portal-scenario {"name": "..."}`，不需要令牌，切换即重建全部状态；场景名与含义见 `panel/frontend/dev/mock/portal/scenario.ts` 与 `.claude/rules/frontend-mock.md`。
   - 在页面里切：`await page.fetch('/v1/__mock/portal-scenario', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'empty' }) })`，然后 `page.reload()`。
   - 流程默认在 `default` 场景走，空态与错误态各挑一个场景补一遍。
-- 走「验证身份后继续」流程：先 `page.fetch('/__mock/expire-reauth', { method: 'POST' })`（路径没有 `/v1`），再做写操作。
 - 假收银台：门户下单选支付方式后，页面跳 `/v1/__mock/cashier?...`，点「模拟支付成功」回到门户；「模拟支付成功但回调丢失」用来看确认中状态。
 - 注册：验证码固定 `123456`，也会显示在表单提示里。
 

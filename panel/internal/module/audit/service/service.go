@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/aegispanel/aegis/internal/module/audit/model"
@@ -212,9 +211,6 @@ func actorFromPrincipal(p authn.Principal) (kind string, audience *string, authC
 	audience = &p.Audience
 	if p.SessionID != "" {
 		c := "session"
-		if p.RecentlyReauthed(time.Now()) {
-			c = "reauth"
-		}
 		authCtx = &c
 	}
 	return kind, audience, authCtx

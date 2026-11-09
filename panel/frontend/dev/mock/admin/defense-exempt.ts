@@ -244,11 +244,9 @@ export const defenseExemptRoutes = {
   'GET /v1/node-defense/replay': (ctx: MockContext) => ctx.send(200, replay()),
   'GET /v1/node-defense/exemptions': (ctx: MockContext) => ctx.send(200, { manual: manual.map(row), infra: infraAddrs().map((a) => (a.includes(':') ? text(parsePrefix(`${a}/64`) as Prefix) : a)) }),
   'POST /v1/node-defense/exemptions': async (ctx: MockContext) => {
-    if (!ctx.requireReauth()) return
     await ctx.idempotent('node_defense_exemption_create', () => create(ctx))
   },
   'DELETE /v1/node-defense/exemptions/:id': async (ctx: MockContext) => {
-    if (!ctx.requireReauth()) return
     await ctx.idempotent('node_defense_exemption_delete', async () => {
       const i = manual.findIndex((m) => m.id === ctx.params.id)
       if (i < 0) return err(404, 'not_found', '资源不存在或无权访问')

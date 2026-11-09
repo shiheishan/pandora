@@ -26,7 +26,6 @@ function findSub(users: User[], subId: string | undefined): { user: User; sub: S
 export function subEditRoutes(store: { users: User[] }): Record<string, MockRoute> {
   return {
     'POST /v1/subscriptions/:id/period-end': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       const hit = findSub(store.users, ctx.params.id)
@@ -58,7 +57,6 @@ export function subEditRoutes(store: { users: User[] }): Record<string, MockRout
     },
 
     'POST /v1/subscriptions/:id/quota': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       const hit = findSub(store.users, ctx.params.id)

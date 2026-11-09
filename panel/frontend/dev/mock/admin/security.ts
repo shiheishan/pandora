@@ -199,7 +199,7 @@ export function recordAdminAudit(
     api_domain: 'admin',
     outcome: ev.outcome ?? 'success',
     reason: ev.reason ?? null,
-    auth_context: ev.auth_context ?? (ctx.reauthed ? 'reauth' : 'session'),
+    auth_context: ev.auth_context ?? 'session',
     source_ip: ADMIN_IP,
     user_agent: BROWSER,
   })
@@ -1102,7 +1102,6 @@ export const security: MockModule = {
       ctx.send(200, { events: rows.slice(offset, offset + limit).map(auditJson), total: rows.length })
     },
     'GET /v1/audit/export': (ctx) => {
-      if (!ctx.requireReauth()) return
       const range = exportRange(ctx.query)
       if ('status' in range) return reply(ctx, range)
       const f = { ...auditFilter(ctx.query), ...range }
@@ -1169,11 +1168,10 @@ export const security: MockModule = {
       if (!c) return reply(ctx, NOT_FOUND)
       const expires = new Date(Date.now() + NORMAL_TTL).toISOString()
       reviews.set(c.hash, { decision: 'normal', decided_at: new Date().toISOString(), expires_at: expires })
-      record({ actor_kind: 'admin', actor_id: ctx.user.userId, actor_email: ctx.user.email, action: 'risk.ip_cluster.mark_normal', resource_type: 'ip_cluster_review', resource_id: null, resource_label: null, api_domain: 'admin', outcome: 'success', reason: null, auth_context: ctx.reauthed ? 'reauth' : 'session', source_ip: ADMIN_IP, user_agent: BROWSER })
+      record({ actor_kind: 'admin', actor_id: ctx.user.userId, actor_email: ctx.user.email, action: 'risk.ip_cluster.mark_normal', resource_type: 'ip_cluster_review', resource_id: null, resource_label: null, api_domain: 'admin', outcome: 'success', reason: null, auth_context: 'session', source_ip: ADMIN_IP, user_agent: BROWSER })
       ctx.send(200, { key: ctx.params.key, decision: 'normal', expires_at: expires.replace(/\.\d+Z$/, 'Z') })
     },
     'POST /v1/ip-clusters/:key/disable-accounts': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('ip_cluster_disable', () => disableAccounts(ctx))
     },
 
@@ -1182,7 +1180,6 @@ export const security: MockModule = {
       ctx.send(200, { switches: rows })
     },
     'POST /v1/switches/:code': async (ctx) => {
-      if (!ctx.requireReauth()) return
       reply(ctx, await setSwitch(ctx))
     },
   },

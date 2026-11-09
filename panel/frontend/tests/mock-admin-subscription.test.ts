@@ -44,10 +44,4 @@ describe('mock api · admin subscription', () => {
     })
   })
 
-  it('returns reauth_required on POST extras after expire-reauth', async () => {
-    await fetch(`${base}/__mock/expire-reauth`, { method: 'POST' })
-    const res = await call('POST', '/v1/settings/subscription', { info_nodes: false })
-    expect(res.status).toBe(403)
-    expect(await json(res)).toMatchObject({ error: { code: 'reauth_required' } })
-  })
 })

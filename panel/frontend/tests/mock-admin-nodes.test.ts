@@ -413,25 +413,15 @@ describe('mock api · admin nodes · phase 4 step 3 (R104 R105 R106 R107 R108)',
   const call = (method: string, path: string, body?: unknown, key?: string) => mockFetch(base, auth, method, path, body, key)
   const list = async () => nodesResponse.parse(await (await call('GET', '/v1/nodes?include_retired=1')).json()).nodes
   const pools = async () => poolsResponse.parse(await (await call('GET', '/v1/node-pools')).json()).pools
-  const reauth = async () => {
-    const res = await fetch(`${base}/v1/auth/reauth`, { method: 'POST', headers: auth, body: JSON.stringify({ password: MOCK_ACCOUNTS.admin.password }) })
-    auth = bearer(((await res.json()) as { access_token: string }).access_token)
-  }
   const VIP = '9c0e1a2b-2222-4b00-8000-000000000001'
   const TRIAL = '9c0e1a2b-2222-4b00-8000-000000000003'
 
-  it('R104: pools carry allowed_user_groups, and only requests that send the list need reauth', async () => {
+  it('R104: pools carry allowed_user_groups, and requests that send the list are validated', async () => {
     const seeded = await pools()
     expect(seeded.find((p) => p.name === '企业专线')!.allowed_user_groups.map((g) => g.name)).toEqual(['企业客户'])
-    await fetch(`${base}/__mock/expire-reauth`, { method: 'POST' })
-    // 不带名单：改名、新建都不用 reauth
+    // 不带名单：改名、新建都可以
     const asia = seeded.find((p) => p.name === '亚太精选')!
     expect((await call('POST', `/v1/node-pools/${asia.id}`, { region: 'APAC-2' })).status).toBe(200)
-    // 带了名单：先 403，什么都不建
-    const blocked = await call('POST', '/v1/node-pools', { name: '内测专线', allowed_user_group_ids: [TRIAL] })
-    expect(blocked.status).toBe(403)
-    expect((await pools()).some((p) => p.name === '内测专线')).toBe(false)
-    await reauth()
     // 校验：格式、重复、上限、不存在
     for (const bad of [['nope'], [TRIAL, TRIAL], Array.from({ length: 101 }, () => TRIAL), ['9c0e1a2b-2222-4b00-8000-0000000000ff']]) {
       const r = await call('POST', '/v1/node-pools', { name: '内测专线', allowed_user_group_ids: bad })

@@ -1,11 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { ApiError } from '../core/api'
 import { classifyFailure, handleFailure } from './actions'
 import { createIntentKey } from '../core/intent'
 import { passwordStrength } from './ChangePasswordDialog'
 import { hasOwnHead, isDetailRoute, isFullBleed, MODULES, modulePath, NAV_GROUPS, paletteGroups, resolveRoute, SUBPAGES, subPageOf } from './modules'
 import { PAGE_HELP, pageHelp } from './page-help'
-import { createReauthController } from './reauth'
 import { documentSiteName } from './site-name'
 import { formatWait, navBadges, offlineNodeNames, tabBadges, taskCount, tasksSchema, ticketAlert } from './tasks'
 
@@ -209,24 +208,6 @@ describe('PAGE_HELP', () => {
   })
 })
 
-describe('createReauthController', () => {
-  it('shares one pending prompt and settles every waiter', async () => {
-    const reauth = createReauthController()
-    const notify = vi.fn()
-    reauth.subscribe(notify)
-    const a = reauth.request()
-    const b = reauth.request()
-    expect(reauth.isPending()).toBe(true)
-    expect(notify).toHaveBeenCalledTimes(1)
-    reauth.resolve(true)
-    await expect(Promise.all([a, b])).resolves.toEqual([true, true])
-    expect(reauth.isPending()).toBe(false)
-    const c = reauth.request()
-    reauth.resolve(false)
-    await expect(c).resolves.toBe(false)
-  })
-})
-
 describe('passwordStrength', () => {
   it('fills one bar per 4 characters, capped at 4', () => {
     expect([0, 3, 4, 11, 12, 16, 40].map((n) => passwordStrength('x'.repeat(n)))).toEqual([0, 0, 1, 2, 3, 4, 4])
@@ -371,11 +352,9 @@ describe('dashboard/tasks', () => {
 })
 
 describe('actions', () => {
-  it('classifyFailure：reauth 取消静默；有 fields 且能标表单才标；其余 Toast 服务端文案', () => {
-    const reauth = new ApiError({ status: 403, code: 'reauth_required', message: '需要重新验证' })
+  it('classifyFailure：有 fields 且能标表单才标；其余 Toast 服务端文案', () => {
     const invalid = new ApiError({ status: 422, code: 'validation_failed', message: '请求参数校验未通过', fields: { body: '内容需在 1–5000 字之间' } })
     const conflict = new ApiError({ status: 409, code: 'conflict', message: '已被他人修改' })
-    expect(classifyFailure(reauth, true)).toEqual({ kind: 'silent' })
     expect(classifyFailure(invalid, true)).toEqual({ kind: 'fields', fields: { body: '内容需在 1–5000 字之间' } })
     expect(classifyFailure(invalid, false)).toEqual({ kind: 'toast', message: '请求参数校验未通过' })
     expect(classifyFailure(conflict, true)).toEqual({ kind: 'toast', message: '已被他人修改' })
@@ -396,9 +375,6 @@ describe('actions', () => {
     // 断网与 5xx：Toast，键保留，重试回放同一把
     expect(handleFailure(failure(0, 'network_error'), { intent }, toast)).toBe(false)
     expect(handleFailure(failure(503, 'service_unavailable'), { intent }, toast)).toBe(false)
-    expect(intent.keyFor('pay')).toBe(key)
-    // reauth 取消：静默，键保留
-    expect(handleFailure(failure(403, 'reauth_required'), { intent }, toast)).toBe(true)
     expect(intent.keyFor('pay')).toBe(key)
     // 409：Toast，键丢弃，下一次是新键
     expect(handleFailure(failure(409, 'conflict'), { intent }, toast)).toBe(false)

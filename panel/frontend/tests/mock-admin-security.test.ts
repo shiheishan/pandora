@@ -16,13 +16,6 @@ describe('mock api · admin security and operations', () => {
 
   const call = (method: string, path: string, body?: unknown, key?: string) => mockFetch(base, auth, method, path, body, key)
   const json = async (res: Response) => (await res.json()) as Record<string, unknown>
-  const expireAndReauth = async () => {
-    await fetch(`${base}/__mock/expire-reauth`, { method: 'POST' })
-    return async () => {
-      const res = await call('POST', '/v1/auth/reauth', { password: MOCK_ACCOUNTS.admin.password })
-      auth = bearer(((await res.json()) as { access_token: string }).access_token)
-    }
-  }
   const audit = async (query = '') => auditResponse.parse(await json(await call('GET', `/v1/audit${query}`)))
   const clusters = async (all = false) => clustersResponse.parse(await json(await call('GET', `/v1/ip-clusters${all ? '?include_reviewed=1' : ''}`))).clusters
 
@@ -53,9 +46,6 @@ describe('mock api · admin security and operations', () => {
   })
 
   it('exports CSV after reauth, validates dates and records the export itself', async () => {
-    const reauth = await expireAndReauth()
-    expect(await json(await call('GET', '/v1/audit/export'))).toMatchObject({ error: { code: 'reauth_required' } })
-    await reauth()
     expect(await json(await call('GET', '/v1/audit/export?from=2026-13-01'))).toMatchObject({ error: { code: 'validation_failed', fields: { from: '日期格式应为 YYYY-MM-DD' } } })
     expect(await json(await call('GET', '/v1/audit/export?from=2026-09-02&to=2026-09-01'))).toMatchObject({ error: { fields: { to: '结束日期不能早于开始日期' } } })
 
@@ -131,9 +121,6 @@ describe('mock api · admin security and operations', () => {
     const ids = (c: Cluster) => c.users.map((u) => u.id)
     const path = (c: Cluster) => `/v1/ip-clusters/${c.key}/disable-accounts`
 
-    const reauth = await expireAndReauth()
-    expect(await json(await call('POST', path(big), { user_ids: ids(big), reason: '同一出口批量注册' }, 'dis-1'))).toMatchObject({ error: { code: 'reauth_required' } })
-    await reauth()
     expect((await call('POST', path(big), { user_ids: ids(big), reason: '同一出口批量注册' }))).toHaveProperty('status', 400)
     expect(await json(await call('POST', path(big), { user_ids: ['nope'], reason: '短' }, 'dis-bad'))).toMatchObject({ error: { fields: { reason: '原因必须为 5 到 500 字', user_ids: '包含无效的账号 ID' } } })
     expect(await json(await call('POST', path(big), { user_ids: [], reason: '同一出口批量注册' }, 'dis-empty'))).toMatchObject({ error: { fields: { user_ids: '请选择 1 到 200 个账号' } } })
@@ -174,9 +161,6 @@ describe('mock api · admin security and operations', () => {
     // 00064：三个核心项没有代码读取，已删除
     expect(list.some((s) => ['auth.login', 'subscription.renewal', 'client.config_sync'].includes(s.code))).toBe(false)
 
-    const reauth = await expireAndReauth()
-    expect(await json(await call('POST', '/v1/switches/billing.checkout', { enabled: false, reason: '渠道故障' }))).toMatchObject({ error: { code: 'reauth_required' } })
-    await reauth()
     expect(await json(await call('POST', '/v1/switches/billing.checkout', { enabled: false, reason: '  ' }))).toMatchObject({ error: { code: 'conflict', message: '开关 billing.checkout 不允许该操作：关闭开关必须填写原因' } })
     expect((await call('POST', '/v1/switches/nope', { enabled: true, reason: '' })).status).toBe(404)
     expect((await call('POST', '/v1/switches/billing.checkout', { enabled: false, reason: '渠道故障', note: 1 })).status).toBe(400)

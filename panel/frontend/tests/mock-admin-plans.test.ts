@@ -103,14 +103,8 @@ describe('mock api · admin plans (two-kind redesign)', () => {
   })
 
   // 3. 新建订阅套餐
-  it('3. creates subscription plan, verifies reauth, validation, publish gate, and autoCode', async () => {
+  it('3. creates subscription plan, validation, publish gate, and autoCode', async () => {
     const { live, empty } = await poolIds()
-
-    // 缺 reauth 回 403 reauth_required
-    await fetch(`${base}/__mock/expire-reauth`, { method: 'POST' })
-    const unauthed = await send('POST', '/v1/plans', { name: '测试' }, 'create-reauth')
-    expect(unauthed.status).toBe(403)
-    expect(await unauthed.json()).toMatchObject({ error: { code: 'reauth_required' } })
 
     // 重新登录
     auth = bearer((await loginAs(base, MOCK_ACCOUNTS.admin)).access_token)

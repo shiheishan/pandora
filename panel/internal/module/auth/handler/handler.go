@@ -28,7 +28,6 @@ type Auth interface {
 	ListSessions(ctx context.Context) ([]service.SessionInfo, error)
 	RevokeSession(ctx context.Context, sid string) error
 	IssueQuickLogin(ctx context.Context) (service.QuickLoginLink, error)
-	Reauth(ctx context.Context, password string) (service.Tokens, error)
 	StartMailLogin(ctx context.Context, email, captchaToken string) error
 	ConsumeMailLogin(ctx context.Context, token string) (service.Tokens, error)
 }
@@ -97,7 +96,7 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/auth/mail-link/login", k.Site(), h.sameOrigin, authLimit, h.consumeMailLink)
 }
 
-// RegisterAdmin 注册管理端路由。/auth/login、/auth/refresh、/auth/logout、/auth/reauth 不能改名：后台只读模式按这几个模板放行。
+// RegisterAdmin 注册管理端路由。/auth/login、/auth/refresh、/auth/logout 不能改名：后台只读模式按这几个模板放行。
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	n := h.opt.AuthPerMin
 	v1.POST("/auth/login", k.Site(), h.sameOrigin,
@@ -111,12 +110,6 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 		h.limit(ratelimit.Dimension{Rule: ratelimit.PerMinute("adm_refresh", n*6).StrictMode(), Key: ratelimit.ByIP}),
 		h.refresh(authn.AudienceAdmin))
 	v1.POST("/auth/logout", h.sameOrigin, h.logout(authn.AudienceAdmin))
-	v1.POST("/auth/reauth", k.RequireAuth,
-		h.limit(
-			ratelimit.Dimension{Rule: ratelimit.PerMinute("adm_reauth", n).StrictMode(), Key: byAccount},
-			ratelimit.Dimension{Rule: ratelimit.PerMinute("adm_reauth_ip", n).StrictMode(), Key: ratelimit.ByIP},
-		),
-		h.reauth)
 	v1.GET("/me", k.RequireAuth, h.adminMe)
 }
 
@@ -238,20 +231,6 @@ func (h *Handler) revokeSession(c *gin.Context) {
 	httpx.OK(c, revokeSessionResponse{Revoked: true})
 }
 
-func (h *Handler) reauth(c *gin.Context) {
-	var req reauthRequest
-	if err := httpx.BindJSON(c, &req); err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	t, err := h.svc.Reauth(c.Request.Context(), req.Password)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	httpx.OK(c, tokenOut(t))
-}
-
 func (h *Handler) adminMe(c *gin.Context) {
 	p, err := h.svc.AdminProfile(c.Request.Context())
 	if err != nil {
@@ -262,7 +241,6 @@ func (h *Handler) adminMe(c *gin.Context) {
 		UserID:      p.UserID.String(),
 		Email:       p.Email,
 		DisplayName: p.DisplayName,
-		Reauthed:    p.Reauthed,
 	})
 }
 

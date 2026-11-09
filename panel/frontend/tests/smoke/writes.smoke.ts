@@ -3,11 +3,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { isApiError, type ApiClient } from '../../src/core/api'
+import { isApiError } from '../../src/core/api'
 import { toggledSchema } from '../../src/admin/screens/billing/schemas'
 import { toggleBody } from '../../src/admin/screens/billing/model'
-import { annBody, annFormFrom } from '../../src/admin/screens/content/logic'
-import { annSaved, announcementsResponse } from '../../src/admin/screens/content/schemas'
 import { codesResponse, batchesResponse, toggleResponse } from '../../src/admin/screens/marketing/schemas'
 import { orderItems } from '../../src/admin/screens/nodes/logic'
 import { nodesResponse, okUpdated } from '../../src/admin/screens/nodes/schemas'
@@ -19,7 +17,7 @@ import { okSchema as ticketOk, ticketDetailSchema } from '../../src/admin/screen
 import { okSchema as usersOk } from '../../src/admin/screens/users/api'
 import { linksSchema } from '../../src/portal/screens/common/subscriptions'
 import { NOTIFICATION_LIMIT, notificationSchema } from '../../src/portal/screens/messages/api'
-import { freshLogin, lastHeaders, pageClient, record, redisCli, state } from './harness'
+import { lastHeaders, pageClient, record, state } from './harness'
 
 const s = state.seed
 
@@ -56,42 +54,6 @@ describe('新服务器 + 新节点一步上线后能下发用户', () => {
     const hit = users.filter((u) => config.includes(u))
     expect(hit.length, '订阅配置里找不到节点用户列表里的任何凭据').toBeGreaterThan(0)
     return `节点名单 ${n} 个用户，门户用户的凭据在其中`
-  })
-})
-
-// ============================================================================
-//  重认证：同一个真实会话，把 Redis 里会话的 reauth_at 拨回 16 分钟前（等价于 15 分钟窗口已过，免得 CI 空等），
-//  由页面的 api 客户端自己走 403 reauth_required → requestReauth → POST auth/reauth → 同键重放
-// ============================================================================
-
-async function staleAdminToken(): Promise<string> {
-  const token = await freshLogin('admin')
-  const claims = JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString('utf8')) as { sid?: string }
-  if (!claims.sid) throw new Error('后台令牌里没有 sid')
-  // 把这个会话的重认证时间拨回 16 分钟前（窗口 15 分钟），等价于窗口已过，免得 CI 空等
-  redisCli(['HSET', `sess:${claims.sid}`, 'reauth_at', String(Math.floor(Date.now() / 1000) - 16 * 60)])
-  return token
-}
-
-describe('reauth_required → reauth → 同键重放', () => {
-  writeCase('content/AnnounceEditor.tsx AnnounceEditor', 'v1/announcements/{id}', '过期的重认证由页面客户端补上并原键重放', async () => {
-    let asked = 0
-    // 与后台外框常驻对话框同一个接口：用户输入口令后由对话框调 client.reauth
-    const requestReauth = async () => {
-      asked++
-      await client.reauth(state.adminPassword)
-      return true
-    }
-    // requestReauth 只在请求被拦下时才调，那时 client 早已建好
-    const client: ApiClient = pageClient('admin', { token: await staleAdminToken(), requestReauth })
-    const list = await client.get('v1/announcements', announcementsResponse)
-    const original = list.announcements.find((a) => a.id === s.announcement_id)
-    expect(original, '公告列表里没有种子公告').toBeDefined()
-    const form = { ...annFormFrom(original!), body: `${original!.body}（冒烟改）` }
-    const saved = await client.post(`v1/announcements/${s.announcement_id}`, annSaved, { body: annBody(form, true, original!), idempotencyKey: randomUUID() })
-    expect(asked, '服务端没有回 reauth_required，页面客户端没有走重认证').toBe(1)
-    expect(saved.version).toBeGreaterThan(original!.version)
-    return `403 reauth_required 一次 → reauth → 同键重放成功，公告版本 ${original!.version} → ${saved.version}`
   })
 })
 

@@ -561,7 +561,6 @@ const users_: MockModule = {
     // ---- 写 -----------------------------------------------------------------
     // 启用 / 停用 / 封禁：reauth（R9），无幂等；停用封禁要原因（422 无 fields）
     'POST /v1/users/:id/status': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       const status = typeof body.status === 'string' ? body.status : ''
@@ -576,7 +575,6 @@ const users_: MockModule = {
 
     // 设新密码：reauth，无幂等；不回显新密码
     'POST /v1/users/:id/reset-password': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       // R101：reason 可选，缺省或空串不校验；给了就限 500 字（照旧写进审计）
@@ -590,7 +588,6 @@ const users_: MockModule = {
 
     // 换发订阅链接：path 是订阅 id；reauth；R11 不回令牌
     'POST /v1/subscriptions/:id/rotate': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       if (!reasonOk(body.reason)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { reason: '请写清为什么要换这条订阅链接，至少 5 个字。这条会进审计' })
@@ -603,7 +600,6 @@ const users_: MockModule = {
 
     // 终止订阅：path 是订阅 id；reauth；原因必填；立即到期（真后端另关续费窗口、吊销链接）
     'POST /v1/subscriptions/:id/terminate': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       if (!reasonOk(body.reason)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { reason: '请写清为什么要终止这份订阅，至少 5 个字。这条会进审计' })
@@ -630,7 +626,6 @@ const users_: MockModule = {
 
     // 人工调账：reauth + 幂等 admin_user_balance_adjust
     'POST /v1/users/:id/balance': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       await ctx.idempotent('admin_user_balance_adjust', () => {

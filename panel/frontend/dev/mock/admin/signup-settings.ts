@@ -257,7 +257,6 @@ export const signupSettings: MockModule = {
       ctx.send(200, { ...state })
     },
     'POST /v1/settings/signup': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const res = await setSignup(ctx)
       ctx.send(res.status, res.body)
     },

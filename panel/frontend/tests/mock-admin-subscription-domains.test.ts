@@ -137,10 +137,4 @@ describe('mock api · admin subscription domains', () => {
     expect(await get()).toMatchObject({ groups: [] })
   })
 
-  it('returns reauth_required on PUT without recent reauth', async () => {
-    await fetch(`${base}/__mock/expire-reauth`, { method: 'POST' })
-    const res = await call('PUT', '/v1/subscription-domains', { groups: [] })
-    expect(res.status).toBe(403)
-    expect(await json(res)).toMatchObject({ error: { code: 'reauth_required' } })
-  })
 })

@@ -154,7 +154,6 @@ export const guard: MockModule = {
     },
     'GET /v1/guard/settings': (ctx) => ctx.send(200, { ...settings }),
     'PUT /v1/guard/settings': async (ctx: MockContext) => {
-      if (!ctx.requireReauth()) return
       const body = (await ctx.body()) ?? {}
       const mode = body.mode
       const per = body.sub_ip_per_minute
@@ -195,7 +194,6 @@ export const guard: MockModule = {
       ctx.send(200, { rules: rows.slice(offset, offset + limit), total: rows.length })
     },
     'POST /v1/guard/rules': async (ctx: MockContext) => {
-      if (!ctx.requireReauth()) return
       const body = (await ctx.body()) ?? {}
       const kind = String(body.kind ?? '')
       const action = String(body.action ?? '')
@@ -238,7 +236,6 @@ export const guard: MockModule = {
       ctx.send(201, { added, existing, invalid })
     },
     'DELETE /v1/guard/rules/:id': async (ctx: MockContext) => {
-      if (!ctx.requireReauth()) return
       const body = (await ctx.body()) ?? {}
       const reasonMsg = reasonProblem(body.reason)
       if (reasonMsg) return ctx.fail(422, 'validation_failed', '请求参数不合法', { reason: reasonMsg })

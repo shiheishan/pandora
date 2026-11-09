@@ -23,10 +23,6 @@ describe('mock api · admin users ops', () => {
   const send = (method: string, path: string, body: unknown, key?: string) => mockFetch(base, auth, method, path, body, key)
   type SubRow = { id: string; label: string | null; plan_name: string; status: string; current_period_end: string | null; quotas: Array<{ metric: string; period: string; limit: number | null; consumed: number; remaining: number | null }> }
   const subsOf = async (id: string) => ((await (await get(`/v1/users/${id}`)).json()) as { subscriptions: SubRow[] }).subscriptions
-  const reauth = async () => {
-    const res = await fetch(`${base}/v1/auth/reauth`, { method: 'POST', headers: auth, body: JSON.stringify({ password: MOCK_ACCOUNTS.admin.password }) })
-    auth = { Authorization: `Bearer ${((await res.json()) as { access_token: string }).access_token}` }
-  }
 
   it('shows per-subscription labels, plan kinds and no pack or currency fields in the user detail', async () => {
     const detailRaw = await (await get(`/v1/users/${SEED_USER}`)).json()
@@ -67,14 +63,9 @@ describe('mock api · admin users ops', () => {
     expect(list.users.filter((u) => u.current_subscription?.is_trial).map((u) => u.id)).toEqual([TRIAL_USER])
   })
 
-  it('resets traffic one subscription at a time, only after reauth', async () => {
+  it('resets traffic one subscription at a time', async () => {
     const [first, second] = await subsOf(SEED_USER)
     const path = (id: string) => `/v1/subscriptions/${id}/traffic-reset`
-    await fetch(`${base}/__mock/expire-reauth`, { method: 'POST' })
-    const blocked = await send('POST', path(first!.id), { note: '补偿断线时长' }, 'reset-1')
-    expect(blocked.status).toBe(403)
-    await reauth()
-
     const short = await send('POST', path(first!.id), { note: '短' }, 'reset-0')
     expect(short.status).toBe(422)
     expect(await short.json()).toMatchObject({ error: { fields: { note: expect.any(String) } } })
@@ -241,7 +232,6 @@ describe('mock api · admin users ops', () => {
     const notFound = await send('POST', '/v1/user-groups/00000000-0000-4000-8000-000000000000/status', { disabled: true })
     expect(notFound.status).toBe(404)
 
-    await reauth()
     const genBad = await send('POST', '/v1/users/bulk/generate', { count: 1, email_prefix: 'gen', email_domain: 'example.com', reason: '停用组测试生成', group_id: gid }, 'gen-disabled')
     expect(genBad.status).toBe(422)
     expect(await genBad.json()).toMatchObject({ error: { fields: { group_id: '分组已停用' } } })
@@ -280,12 +270,6 @@ describe('mock api · admin users ops', () => {
     const path = `/v1/subscriptions/${active.id}/extend`
     const body = { days: 7, reason: '补偿线路故障' }
 
-    await fetch(`${base}/__mock/expire-reauth`, { method: 'POST' })
-    const blocked = await send('POST', path, body, 'extend-1')
-    expect(blocked.status).toBe(403)
-    expect(await blocked.json()).toMatchObject({ error: { code: 'reauth_required' } })
-    const reauth = await fetch(`${base}/v1/auth/reauth`, { method: 'POST', headers: auth, body: JSON.stringify({ password: MOCK_ACCOUNTS.admin.password }) })
-    auth = { Authorization: `Bearer ${((await reauth.json()) as { access_token: string }).access_token}` }
 
     expect((await send('POST', path, { ...body, note: 'x' }, 'extend-0')).status).toBe(400)
     expect(await (await send('POST', path, { days: 0, reason: '短' }, 'extend-0b')).json()).toMatchObject({

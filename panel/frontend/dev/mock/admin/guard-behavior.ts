@@ -197,7 +197,6 @@ export const guardBehavior: MockModule = {
       ctx.send(200, { a, b, changes: ea.ips === eb.ips ? [] : [{ path: 'ips', from: ea.ips, to: eb.ips }] })
     },
     'POST /v1/guard/cases/:id/suspend': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const c = cases.find((x) => x.id === ctx.params.id)
       if (!c) return notFound(ctx)
       const body = (await ctx.body()) ?? {}
@@ -206,7 +205,6 @@ export const guardBehavior: MockModule = {
       ctx.send(204)
     },
     'POST /v1/guard/cases/:id/restore': (ctx) => {
-      if (!ctx.requireReauth()) return
       const c = cases.find((x) => x.id === ctx.params.id)
       if (!c) return notFound(ctx)
       recordAdminAudit(ctx, { action: 'guard.case.restore', resource_type: 'guard_case', resource_id: c.id })
@@ -287,7 +285,6 @@ export const guardBehavior: MockModule = {
       })
     },
     'POST /v1/guard/trace-mark': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const body = (await ctx.body()) ?? {}
       const text = typeof body.text === 'string' ? body.text : ''
       if (text.trim() === '') return ctx.fail(422, 'validation_failed', '请求参数不合法', { text: '粘贴订阅内容，不超过 2 MiB' })

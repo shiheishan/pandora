@@ -15,10 +15,9 @@ import (
 type Code string
 
 const (
-	BadRequest     Code = "bad_request"
-	Unauthorized   Code = "unauthorized"
-	Forbidden      Code = "forbidden"
-	ReauthRequired Code = "reauth_required"
+	BadRequest   Code = "bad_request"
+	Unauthorized Code = "unauthorized"
+	Forbidden    Code = "forbidden"
 	// CaptchaRequired 是防御中心要求这个来源先过人机验证（网站入口命中异常规则时）；前端弹出验证，通过后重放原请求。
 	CaptchaRequired  Code = "captcha_required"
 	NotFound         Code = "not_found"
@@ -54,7 +53,6 @@ var specs = map[Code]spec{
 	BadRequest:               {http.StatusBadRequest, "请求格式不正确"},
 	Unauthorized:             {http.StatusUnauthorized, "凭据无效或已过期"},
 	Forbidden:                {http.StatusForbidden, "没有权限执行此操作"},
-	ReauthRequired:           {http.StatusForbidden, "此操作需要重新验证身份"},
 	CaptchaRequired:          {http.StatusForbidden, "请先完成人机验证"},
 	NotFound:                 {http.StatusNotFound, "资源不存在或无权访问"},
 	Conflict:                 {http.StatusConflict, "数据已被修改，请刷新后重试"},

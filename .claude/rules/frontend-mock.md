@@ -13,10 +13,8 @@ paths:
   - 形状、错误码、`fields` 键名、中文文案都照 `panel/internal/module/*/handler` 的 Go 处理器与 DTO 写
   - 只有 Go 带 omitempty 的字段才可以缺席
   - 不要为了让页面好写而偏离 Go
-- 后台不分权限，所有 admin 路由只要登录；写接口按 Go 中间件的顺序调用 `types.ts` 里的两个守卫：
-  - `requireReauth`：回 403 `reauth_required`，不消耗幂等键
-  - `idempotent(scope, run)`：scope 照 Go 路由上的幂等 scope 写
-  - 守卫测试：`tests/mock-api.test.ts` 的 "checks reauth before the idempotency key…"、"rejects with reauth_required before touching the idempotency key…"
+- 后台不分权限，所有 admin 路由只要登录；要幂等的写接口调用 `types.ts` 的 `idempotent(scope, run)`，scope 照 Go 路由上的幂等 scope 写（后台不再有重新认证，假后端也没有 `requireReauth`）
+  - 守卫测试：`tests/mock-api.test.ts` 的 "rejects a write without an idempotency key"、"replays a write with the same idempotency key"
 - `idempotent` 与 Go 中间件一致：只重放 2xx，非 2xx 的同键同请求会重新执行。所以 `run` 里先校验，回 4xx 之前不要改任何状态
 - 带 raw 的结果（CSV 等）重放时只回 `Content-Type` 与 `Cache-Control`，与后端一致；只在首次响应里带的头放进 `MockRaw.headers`
 - 请求体照 Go 的 `DisallowUnknownFields` 拒绝多余字段，各模块已有现成的 `unknownField` / `readStrict` 辅助，前端字段拼错时能在这里暴露
@@ -85,7 +83,6 @@ paths:
 - 外框顶栏读的余额、订阅、佣金、未读数按契约归各页面，所以住在对应页面的模块文件里（`wallet` / `subs` / `referral` / `messages`）；页面扩充这些接口时外框直接沿用
 - SSE（`dev/mock-api.ts` 的 `stream`）：后台每 15 秒推一条表变更，载荷照 Go 的 `{ table, op, id }`，由 `dev/mock/admin/events.ts` 的 `pickAdminEvent` 从订单、工单、节点、订阅、套餐的种子里挑真有的行（只发 INSERT / UPDATE）。UPDATE 任挑；INSERT 只挑看起来刚建的行：最新的待支付单、最新生效的订阅、草稿套餐、没人接手（open）的工单（`tickets.ts` 的 `freshTicketIds`），各按时间取前 3。节点模块只导出 id、看不出新旧，只发 UPDATE。后台点事件能打开那一条；弹层按表 + id 调订单、工单、节点（`GET /v1/nodes?id=`）、服务器、套餐的单条读接口显示可读内容，这几个接口的形状照 Go 写。守卫 `tests/mock-admin-events.test.ts`
 - 状态都在内存里，vite 重启即复原
-  - `POST /__mock/expire-reauth` 让所有会话的 rat 立即过期，用来走 reauth 流程
   - refresh 照 Go 记每条会话的当前、上一枚 cookie、更早各代（`retired`）与轮换时间（`RefreshFamily`）：上一枚 30 秒宽限内还能换 access，并把当前那一枚原样再发一遍（不改状态）；超过宽限再用上一枚、或用更早的一代判为重放、删整条；对不上或被拒的 401 清 cookie（没带 cookie 的 401 不清）。`POST /__mock/expire-refresh-grace` 把所有会话的轮换时间拨到宽限之外，用来测重放（守卫 `tests/mock-api.test.ts` 的 refresh cookie 那组）
   - 演示账号见 `dev/mock-api.ts` 的 `MOCK_ACCOUNTS`；另有门户停用账号 `MOCK_DISABLED_ACCOUNT`（`disabled@example.test`，不在用户表里）：口令对登录回 403「账号已停用」、口令错 401，与 Go 一致
 - 门户的注册与发信配置在 `portal/signup.ts`（`site-config`、`signup-config`、注册 / 找回 / 邮件登录第 1 步、`GET v1/me/invite` 的 `single_use` 都按它回）：
@@ -93,4 +90,4 @@ paths:
   - 后台假后端是另一个进程，后台里改注册方式、降级开关、注册设置传不到门户（三项分在 `admin/system.ts`、`admin/security.ts`、`admin/signup-settings.ts`，`node_modules` 又是各 worktree 共用的链接，不做文件共享）；测试与演示用只在假后端里的 `POST /__mock/portal-signup`（匿名，只改给出的键，`reset: true` 先复原，多余键或类型错 422 什么都不改），切门户场景时复原
   - 演示里唯一有效的邀请码是 `PANDORA`（开放注册时选填、填了要有效，同 Go `resolveInviteAtStart`）；要验证邮箱时 `dev_code` 固定 123456
 - 登录页人机验证的假后端开关（`dev/mock-api.ts`）：`POST /__mock/captcha` 传 `{provider, site_key}` 打开、`{off:true}` 关闭；打开后 `portal` 的 `GET v1/signup-config`、`admin` 的 `GET v1/login-config`（后台登录前读，同 Go 的 `loginConfig`）回这份设置，口令登录没带 `captcha_token` 时先回 422 `fields.captcha`（在查账号之前，同 Go 的 `LoginWithCaptcha`）。演示环境不连服务商校验令牌；截图用 Cloudflare 公开的 Turnstile 测试 site key（`1x00000000000000000000AA` 恒通过、`2x00000000000000000000AB` 恒失败），部件的 iframe 在影子 DOM 里，用 `page.frames()` 判断而不是 `document.querySelector('iframe')`。
-- 订阅伪装域名（`admin/node-cover-hosts.ts`，镜像 Go 的 `node/handler/covers.go`、`service/covers.go`、`repo/covers.go`）：`GET|PUT|DELETE /v1/node-cover-hosts`，写要 `requireReauth`、没有 `idempotent`（Go 路由没挂幂等中间件）；校验顺序与文案照 Go（先地址后域名，各回一个 `fields` 键），伪装域名全库唯一，冲突回 409 `conflict`「这个伪装域名已用于别的地址」，删不存在的回 404；成功的写记审计 `node.cover_host_put` / `node.cover_host_delete`。种子用文档段 IP 与保留域。守卫 `tests/mock-admin-node-cover-hosts.test.ts`
+- 订阅伪装域名（`admin/node-cover-hosts.ts`，镜像 Go 的 `node/handler/covers.go`、`service/covers.go`、`repo/covers.go`）：`GET|PUT|DELETE /v1/node-cover-hosts`，写没有 `idempotent`（Go 路由没挂幂等中间件）；校验顺序与文案照 Go（先地址后域名，各回一个 `fields` 键），伪装域名全库唯一，冲突回 409 `conflict`「这个伪装域名已用于别的地址」，删不存在的回 404；成功的写记审计 `node.cover_host_put` / `node.cover_host_delete`。种子用文档段 IP 与保留域。守卫 `tests/mock-admin-node-cover-hosts.test.ts`
