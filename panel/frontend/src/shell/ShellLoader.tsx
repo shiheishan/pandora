@@ -2,6 +2,7 @@ import { Component, Suspense, useEffect, useState, type ComponentType, type Reac
 import { isChunkLoadError } from './chunk-error'
 import { preloadable } from './preloadable'
 import css from './ShellLoader.module.css'
+import { reloadForNewVersion } from './stale'
 
 export interface ShellLoaderText {
   /** 新版本已发布、旧分包取不到时的提示 */
@@ -39,27 +40,35 @@ export function createShellLoader(
 
   interface ShellBoundaryState {
     error: unknown
+    /** 已发起自动刷新（发版后旧分包取不到） */
+    updating: boolean
   }
 
   class ShellBoundary extends Component<ShellBoundaryProps, ShellBoundaryState> {
-    state: ShellBoundaryState = { error: null }
+    state: ShellBoundaryState = { error: null, updating: false }
 
-    // 不实现 componentDidCatch：开发期 React 会把错误输出到控制台，生产环境暂无独立上报通道
     static getDerivedStateFromError(error: unknown): Partial<ShellBoundaryState> {
       return { error: error ?? new Error('unknown error') }
     }
 
+    // 分包取不到先自动刷新一次（30 秒内最多一次）；刷了还不行才显示手动按钮
+    componentDidCatch(error: unknown) {
+      if (isChunkLoadError(error)) this.setState({ updating: reloadForNewVersion() })
+    }
+
     render() {
-      const { error } = this.state
+      const { error, updating } = this.state
       if (error === null) return this.props.children
 
       const stale = isChunkLoadError(error)
       return (
         <div className={css.page} role="alert">
-          <div className={css.message}>{stale ? text.stale : text.failed}</div>
-          <button type="button" className={css.reload} onClick={() => window.location.reload()}>
-            刷新页面
-          </button>
+          <div className={css.message}>{updating ? '页面正在更新…' : stale ? text.stale : text.failed}</div>
+          {!updating && (
+            <button type="button" className={css.reload} onClick={() => window.location.reload()}>
+              刷新页面
+            </button>
+          )}
         </div>
       )
     }

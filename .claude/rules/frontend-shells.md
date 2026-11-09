@@ -22,6 +22,7 @@ paths:
     - 两边 JS 的大头都是 react-dom、zod、query-core 底座
     - 门户 CSS 里约 95KB 是展示字体的 @font-face
     - 超预算先查是不是有模块被静态 import 进了登录路径，不要直接调高预算
+- 发版后旧标签页自己换新、崩溃不白屏（2026-11-09，`shell/stale.ts`、`shell/RootBoundary.tsx`，两个入口的 `main.tsx` 接线）：用户反馈发版后开着的用户端页面会崩。① 分包取不到（`vite:preloadError`、`isChunkLoadError`）由 `reloadForNewVersion()` 自动整页刷新一次，同一标签页 30 秒内最多一次（`sessionStorage` 记时间，防刷新死循环；存储不可用就不自动刷），刷了还不行才显示原来的「刷新页面」按钮；`ShellLoader`、`ScreenFrame`、`RootBoundary` 三道边界都在 `componentDidCatch` 里走它，自动刷新时显示「页面正在更新…」。② `installStaleGuard()` 在标签页开着时每 10 分钟（及回到前台、距上次核对超过 5 分钟时）取一次入口页（`cache: 'no-store'`），把里面的模块脚本地址与本页启动时的比较；变了就记「已过期」，等用户下一次换页（`hashchange`）再刷新，不在填表中途刷。③ `RootBoundary` 包在 `App` 外，外框、登录页、会话恢复里任何渲染错误都不留白屏（分包错误自动刷新，其它错误一句话加「刷新页面」）；页面里的错误仍由 `ScreenFrame` 就地接住。核对入口页用的是 `window.location.pathname`，不加新的 CSP 来源。守卫：`shell/shell.test.ts`。
 - reauth 只在后台入口接线：`main.tsx` 建 `ReauthController`，作为 `requestReauth` 传给 `createAppRuntime`
   - 常驻的 `ReauthDialog` 接住任何页面写请求的 403 `reauth_required`，验证通过后 `api.ts` 用原幂等键重放
   - 页面自己不弹「重新验证」，也不做「先弹框后执行」：契约 1.6 规定先请求、按需弹框

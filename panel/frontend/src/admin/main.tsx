@@ -1,11 +1,15 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createAppRuntime } from '../shell/runtime'
+import { RootBoundary } from '../shell/RootBoundary'
+import { installStaleGuard } from '../shell/stale'
 import '../styles/index.css'
 import { App } from './App'
 import { createReauthController } from './reauth'
 import { preloadScreen } from './screens'
 import { preloadShell } from './ShellLoader'
+
+installStaleGuard()
 
 const reauth = createReauthController()
 const runtime = createAppRuntime('admin', { requestReauth: () => reauth.request() })
@@ -20,6 +24,8 @@ if (import.meta.env.DEV) Object.assign(window, { __pandora: runtime })
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App runtime={runtime} reauth={reauth} />
+    <RootBoundary>
+      <App runtime={runtime} reauth={reauth} />
+    </RootBoundary>
   </StrictMode>,
 )

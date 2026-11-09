@@ -1,6 +1,8 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createAppRuntime } from '../shell/runtime'
+import { RootBoundary } from '../shell/RootBoundary'
+import { installStaleGuard } from '../shell/stale'
 import '../styles/index.css'
 import '../styles/display-fonts.css'
 import './home.css'
@@ -11,6 +13,8 @@ import { preloadScreen } from './screens'
 import { readCachedSkin } from './skin'
 import { preloadShell } from './ShellLoader'
 import { preloadShell as preloadQiqiyunShell } from './skins/qiqiyun/ShellLoader'
+
+installStaleGuard()
 
 // 地址带着快捷 / 邮件登录令牌时不开机恢复旧会话：免得旧会话的 refresh 与这次登录赛跑，最后令牌与 cookie 不是同一个人。
 // 这里只读地址判断，消费令牌仍在 App.tsx
@@ -26,6 +30,8 @@ if (runtime.tokens.hasSessionHint() && !urlLogin) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App runtime={runtime} invite={invite} />
+    <RootBoundary>
+      <App runtime={runtime} invite={invite} />
+    </RootBoundary>
   </StrictMode>,
 )
