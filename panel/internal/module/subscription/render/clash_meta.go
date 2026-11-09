@@ -10,7 +10,6 @@ package render
 //   - 不用 geosite 与外部规则集：移动端内核启动时要下载文件，慢或失败都会让 VPN 起不来。
 
 import (
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -69,7 +68,7 @@ rules:
 {{rules}}
 `
 
-// clashMetaRules 是内置分流规则，从上到下匹配：内网与几条广告域名，AI 服务与流媒体（上游规则，由 tools/clashrulesgen 生成，
+// clashMetaRules 是内置分流规则，从上到下匹配：内网与几条广告域名，AI 与流媒体（上游规则，由 tools/clashrulesgen 生成，
 // 在 clash_meta_rules_data.go），苹果、微软、国内常用站点直连，最后 GEOIP,CN 直连、其余走节点选择。
 // 自己写的部分只用域名后缀，不用关键字（关键字会误伤，例如含 usage 的任何域名）。
 const clashMetaRules = clashMetaRulesHead + "\n" + clashMetaAIRules + "\n" + clashMetaStreamRules + "\n" + clashMetaRulesTail
@@ -91,9 +90,9 @@ const clashMetaRulesHead = `  - DOMAIN-SUFFIX,lan,DIRECT
   - DOMAIN-SUFFIX,umengcloud.com,REJECT
   - DOMAIN-SUFFIX,vungle.com,REJECT
   - DOMAIN-SUFFIX,mopub.com,REJECT
-  - DOMAIN-SUFFIX,githubcopilot.com,AI 服务
-  - DOMAIN-SUFFIX,copilot.microsoft.com,AI 服务
-  - DOMAIN,copilot-proxy.githubusercontent.com,AI 服务`
+  - DOMAIN-SUFFIX,githubcopilot.com,节点选择
+  - DOMAIN-SUFFIX,copilot.microsoft.com,节点选择
+  - DOMAIN,copilot-proxy.githubusercontent.com,节点选择`
 
 const clashMetaRulesTail = `  - DOMAIN-SUFFIX,apple.com,DIRECT
   - DOMAIN-SUFFIX,icloud.com,DIRECT
@@ -206,26 +205,17 @@ func clashMetaDNSPolicy(used map[string]struct{}, dohURL string) string {
 	return b.String()
 }
 
-// aiBlockedRegion 匹配 OpenAI 不支持地区的节点名（香港、澳门、俄罗斯、伊朗）与 CN2 线路；AI自动 不收这些节点。
-var aiBlockedRegion = regexp.MustCompile("(?i)香港|HK|Hong|🇭🇰|CN2|HKT|HKBN|澳门|Macau|🇲🇴|俄罗斯|Russia|🇷🇺|伊朗|Iran")
-
-const (
-	probeGstatic = "url: 'https://www.gstatic.com/generate_204'"
-	probeOpenAI  = "url: 'https://api.openai.com/v1/models', expected-status: 401"
-)
+const probeGstatic = "url: 'https://www.gstatic.com/generate_204'"
 
 // clashMetaGroups 生成 Meta 的策略组，沿用七七云旧模板的行为：
 //   - 节点选择：手动，含自动选择、故障转移、信息节点和 DIRECT；
 //   - 自动选择（测速取最快）与故障转移（按顺序用第一个可用的），都不含信息节点；
-//   - AI 服务：主节点能访问 OpenAI 就跟随节点选择，被地区封锁或访问失败时改走 AI自动（按 OpenAI 的真实响应判断，最长约 30 秒切换）；
-//   - AI自动：只收 OpenAI 支持地区的节点，REJECT 保底，候选被排空时 AI 流量宁可失败也不走错误地区；
 //   - 流媒体：默认跟节点选择，可单独指定节点。
 //
-// 没有真实节点时节点选择只含 DIRECT，AI 服务与流媒体跟它走。
+// 没有真实节点时节点选择只含 DIRECT，流媒体跟它走。没有 AI 服务组（2026-11-09 用户定，这一版去掉）。
 func clashMetaGroups(realNames, infoNames []string) string {
 	if len(realNames) == 0 {
 		return "  - {name: 节点选择, type: select, proxies: [DIRECT]}\n" +
-			"  - {name: AI 服务, type: select, proxies: [节点选择]}\n" +
 			"  - {name: 流媒体, type: select, proxies: [节点选择]}"
 	}
 	nodes := joinQuoted(realNames)
@@ -233,20 +223,8 @@ func clashMetaGroups(realNames, infoNames []string) string {
 	if len(infoNames) > 0 {
 		selectNames = joinQuoted(infoNames) + ", " + nodes
 	}
-	aiNames := []string{"REJECT"}
-	for _, n := range realNames {
-		if !aiBlockedRegion.MatchString(n) {
-			aiNames = append(aiNames, n)
-		}
-	}
-	aiNodes := "REJECT"
-	if len(aiNames) > 1 {
-		aiNodes = "REJECT, " + joinQuoted(aiNames[1:])
-	}
 	return "  - {name: 节点选择, type: select, proxies: [自动选择, 故障转移, " + selectNames + ", DIRECT]}\n" +
 		"  - {name: 自动选择, type: url-test, " + probeGstatic + ", interval: 600, tolerance: 300, lazy: true, timeout: 5000, proxies: [" + nodes + "]}\n" +
 		"  - {name: 故障转移, type: fallback, " + probeGstatic + ", interval: 300, lazy: true, timeout: 5000, proxies: [" + nodes + "]}\n" +
-		"  - {name: AI 服务, type: fallback, " + probeOpenAI + ", interval: 30, lazy: false, timeout: 5000, proxies: [节点选择, AI自动]}\n" +
-		"  - {name: AI自动, type: url-test, " + probeOpenAI + ", interval: 300, tolerance: 300, lazy: true, timeout: 5000, proxies: [" + aiNodes + "]}\n" +
 		"  - {name: 流媒体, type: select, proxies: [节点选择, " + nodes + "]}"
 }

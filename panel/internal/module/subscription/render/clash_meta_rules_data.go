@@ -3,56 +3,56 @@
 package render
 
 // clashMetaAIRules 来自 blackmatrix7/ios_rule_script：OpenAI、Claude、Gemini。
-const clashMetaAIRules = `  - DOMAIN,browser-intake-datadoghq.com,AI 服务
-  - DOMAIN,chat.openai.com.cdn.cloudflare.net,AI 服务
-  - DOMAIN,openai-api.arkoselabs.com,AI 服务
-  - DOMAIN,openaicom-api-bdcpf8c6d2e9atf6.z01.azurefd.net,AI 服务
-  - DOMAIN,openaicomproductionae4b.blob.core.windows.net,AI 服务
-  - DOMAIN,production-openaicom-storage.azureedge.net,AI 服务
-  - DOMAIN,static.cloudflareinsights.com,AI 服务
-  - DOMAIN-SUFFIX,ai.com,AI 服务
-  - DOMAIN-SUFFIX,algolia.net,AI 服务
-  - DOMAIN-SUFFIX,api.statsig.com,AI 服务
-  - DOMAIN-SUFFIX,auth0.com,AI 服务
-  - DOMAIN-SUFFIX,chatgpt.com,AI 服务
-  - DOMAIN-SUFFIX,chatgpt.livekit.cloud,AI 服务
-  - DOMAIN-SUFFIX,client-api.arkoselabs.com,AI 服务
-  - DOMAIN-SUFFIX,events.statsigapi.net,AI 服务
-  - DOMAIN-SUFFIX,featuregates.org,AI 服务
-  - DOMAIN-SUFFIX,host.livekit.cloud,AI 服务
-  - DOMAIN-SUFFIX,identrust.com,AI 服务
-  - DOMAIN-SUFFIX,intercom.io,AI 服务
-  - DOMAIN-SUFFIX,intercomcdn.com,AI 服务
-  - DOMAIN-SUFFIX,launchdarkly.com,AI 服务
-  - DOMAIN-SUFFIX,oaistatic.com,AI 服务
-  - DOMAIN-SUFFIX,oaiusercontent.com,AI 服务
-  - DOMAIN-SUFFIX,observeit.net,AI 服务
-  - DOMAIN-SUFFIX,openai.com,AI 服务
-  - DOMAIN-SUFFIX,openaiapi-site.azureedge.net,AI 服务
-  - DOMAIN-SUFFIX,openaicom.imgix.net,AI 服务
-  - DOMAIN-SUFFIX,segment.io,AI 服务
-  - DOMAIN-SUFFIX,sentry.io,AI 服务
-  - DOMAIN-SUFFIX,stripe.com,AI 服务
-  - DOMAIN-SUFFIX,turn.livekit.cloud,AI 服务
-  - DOMAIN-KEYWORD,openai,AI 服务
-  - IP-CIDR,24.199.123.28/32,AI 服务,no-resolve
-  - IP-CIDR,64.23.132.171/32,AI 服务,no-resolve
-  - DOMAIN,cdn.usefathom.com,AI 服务
-  - DOMAIN-SUFFIX,anthropic.com,AI 服务
-  - DOMAIN-SUFFIX,claude.ai,AI 服务
-  - DOMAIN,ai.google.dev,AI 服务
-  - DOMAIN,alkalimakersuite-pa.clients6.google.com,AI 服务
-  - DOMAIN,makersuite.google.com,AI 服务
-  - DOMAIN-SUFFIX,bard.google.com,AI 服务
-  - DOMAIN-SUFFIX,deepmind.com,AI 服务
-  - DOMAIN-SUFFIX,deepmind.google,AI 服务
-  - DOMAIN-SUFFIX,gemini.google.com,AI 服务
-  - DOMAIN-SUFFIX,generativeai.google,AI 服务
-  - DOMAIN-SUFFIX,proactivebackend-pa.googleapis.com,AI 服务
-  - DOMAIN-SUFFIX,apis.google.com,AI 服务
-  - DOMAIN-KEYWORD,colab,AI 服务
-  - DOMAIN-KEYWORD,developerprofiles,AI 服务
-  - DOMAIN-KEYWORD,generativelanguage,AI 服务`
+const clashMetaAIRules = `  - DOMAIN,browser-intake-datadoghq.com,节点选择
+  - DOMAIN,chat.openai.com.cdn.cloudflare.net,节点选择
+  - DOMAIN,openai-api.arkoselabs.com,节点选择
+  - DOMAIN,openaicom-api-bdcpf8c6d2e9atf6.z01.azurefd.net,节点选择
+  - DOMAIN,openaicomproductionae4b.blob.core.windows.net,节点选择
+  - DOMAIN,production-openaicom-storage.azureedge.net,节点选择
+  - DOMAIN,static.cloudflareinsights.com,节点选择
+  - DOMAIN-SUFFIX,ai.com,节点选择
+  - DOMAIN-SUFFIX,algolia.net,节点选择
+  - DOMAIN-SUFFIX,api.statsig.com,节点选择
+  - DOMAIN-SUFFIX,auth0.com,节点选择
+  - DOMAIN-SUFFIX,chatgpt.com,节点选择
+  - DOMAIN-SUFFIX,chatgpt.livekit.cloud,节点选择
+  - DOMAIN-SUFFIX,client-api.arkoselabs.com,节点选择
+  - DOMAIN-SUFFIX,events.statsigapi.net,节点选择
+  - DOMAIN-SUFFIX,featuregates.org,节点选择
+  - DOMAIN-SUFFIX,host.livekit.cloud,节点选择
+  - DOMAIN-SUFFIX,identrust.com,节点选择
+  - DOMAIN-SUFFIX,intercom.io,节点选择
+  - DOMAIN-SUFFIX,intercomcdn.com,节点选择
+  - DOMAIN-SUFFIX,launchdarkly.com,节点选择
+  - DOMAIN-SUFFIX,oaistatic.com,节点选择
+  - DOMAIN-SUFFIX,oaiusercontent.com,节点选择
+  - DOMAIN-SUFFIX,observeit.net,节点选择
+  - DOMAIN-SUFFIX,openai.com,节点选择
+  - DOMAIN-SUFFIX,openaiapi-site.azureedge.net,节点选择
+  - DOMAIN-SUFFIX,openaicom.imgix.net,节点选择
+  - DOMAIN-SUFFIX,segment.io,节点选择
+  - DOMAIN-SUFFIX,sentry.io,节点选择
+  - DOMAIN-SUFFIX,stripe.com,节点选择
+  - DOMAIN-SUFFIX,turn.livekit.cloud,节点选择
+  - DOMAIN-KEYWORD,openai,节点选择
+  - IP-CIDR,24.199.123.28/32,节点选择,no-resolve
+  - IP-CIDR,64.23.132.171/32,节点选择,no-resolve
+  - DOMAIN,cdn.usefathom.com,节点选择
+  - DOMAIN-SUFFIX,anthropic.com,节点选择
+  - DOMAIN-SUFFIX,claude.ai,节点选择
+  - DOMAIN,ai.google.dev,节点选择
+  - DOMAIN,alkalimakersuite-pa.clients6.google.com,节点选择
+  - DOMAIN,makersuite.google.com,节点选择
+  - DOMAIN-SUFFIX,bard.google.com,节点选择
+  - DOMAIN-SUFFIX,deepmind.com,节点选择
+  - DOMAIN-SUFFIX,deepmind.google,节点选择
+  - DOMAIN-SUFFIX,gemini.google.com,节点选择
+  - DOMAIN-SUFFIX,generativeai.google,节点选择
+  - DOMAIN-SUFFIX,proactivebackend-pa.googleapis.com,节点选择
+  - DOMAIN-SUFFIX,apis.google.com,节点选择
+  - DOMAIN-KEYWORD,colab,节点选择
+  - DOMAIN-KEYWORD,developerprofiles,节点选择
+  - DOMAIN-KEYWORD,generativelanguage,节点选择`
 
 // clashMetaStreamRules 来自 blackmatrix7/ios_rule_script：Netflix、Disney、HBO、YouTube、Hulu、Spotify。
 const clashMetaStreamRules = `  - DOMAIN,e13252.dscg.akamaiedge.net,流媒体
