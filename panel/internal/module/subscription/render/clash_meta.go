@@ -188,10 +188,12 @@ const clashMetaRulesTail = `  - DOMAIN-SUFFIX,apple.com,DIRECT
 // clashMetaDNSPolicy 生成 dns 段末尾的 proxy-server-nameserver-policy：每个伪装域名只经这份订阅专属的私有 DoH 解析。
 // 私有 DoH 不通时 mihomo 连不上、不回落公网解析，所以不会把握手发给伪装域名背后的真实站点。
 // used 是这份订阅里实际写进节点的伪装域名，排序保证输出稳定；没有时返回空串。
-func clashMetaDNSPolicy(used map[string]struct{}, dohURL string) string {
+// servers 是解析列表（私有 DoH 在前，后面是备用 DoH 与明文 DNS），mihomo 并发问、先答的先用。
+func clashMetaDNSPolicy(used map[string]struct{}, servers []string) string {
 	if len(used) == 0 {
 		return ""
 	}
+	list := "[" + joinQuoted(servers) + "]"
 	names := make([]string, 0, len(used))
 	for n := range used {
 		names = append(names, n)
@@ -200,7 +202,7 @@ func clashMetaDNSPolicy(used map[string]struct{}, dohURL string) string {
 	var b strings.Builder
 	b.WriteString("  proxy-server-nameserver-policy:\n")
 	for _, n := range names {
-		b.WriteString("    " + strconv.Quote(n) + ": [" + strconv.Quote(dohURL) + "]\n")
+		b.WriteString("    " + strconv.Quote(n) + ": " + list + "\n")
 	}
 	return b.String()
 }

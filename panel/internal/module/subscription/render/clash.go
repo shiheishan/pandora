@@ -98,7 +98,7 @@ func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 		body := fillTemplate(defaultClashMetaTemplate, map[string]string{
 			phProxies:     proxiesVal,
 			phProxyGroups: clashMetaGroups(realNames, infoNames),
-			phDNSPolicy:   clashMetaDNSPolicy(covers, rc.dohURL),
+			phDNSPolicy:   clashMetaDNSPolicy(covers, rc.coverNameservers(true)),
 			phRules:       clashMetaRules,
 		})
 		return body, "text/yaml; charset=utf-8", len(realProxies)
@@ -125,7 +125,7 @@ func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 	})
 
 	if kind == clashStash {
-		body = withStashCoverDNS(body, covers, rc.dohURL)
+		body = withStashCoverDNS(body, covers, rc.coverNameservers(false))
 	}
 	return body, "text/yaml; charset=utf-8", len(realProxies)
 }

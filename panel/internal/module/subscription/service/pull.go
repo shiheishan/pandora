@@ -153,7 +153,9 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 		Types: req.Types, Filter: req.Filter, Loc: siteLocation(site.Timezone),
 		SubscribeURL: subscribeURL,
 		Covers:       covers, DoHURL: dohURLFor(d.DoHBase, req.Prefix, token, subscribeURL, covers),
-		Now: now,
+		DoHBackups: dohBackupURLsFor(d.DoHBackupBases, req.Prefix, token, covers),
+		DNSBackups: dnsBackupsFor(d.DNSBackups, covers),
+		Now:        now,
 	}))
 	body = s.applyWatermark(d, body, format, credID)
 	res.Body, res.ContentType = body, contentType
