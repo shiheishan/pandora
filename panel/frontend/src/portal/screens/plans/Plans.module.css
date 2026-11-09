@@ -16,7 +16,7 @@
   gap: 14px;
   min-width: 0;
   padding: 18px 20px;
-  border-radius: 16px;
+  border-radius: var(--card-radius-sm, 16px);
   background: color-mix(in srgb, var(--surface) 78%, transparent);
   box-shadow: var(--lift);
 }
@@ -87,7 +87,7 @@
 }
 
 .pk {
-  border-radius: 20px;
+  border-radius: var(--card-radius, 20px);
   background: var(--surface);
   box-shadow: var(--lift);
 }
@@ -297,7 +297,7 @@
   }
 
   .once {
-    border-radius: 20px;
+    border-radius: var(--card-radius, 20px);
   }
 
   .onRow {
@@ -325,11 +325,11 @@
 
 /* 七七云界面：大圆角收到 16px（取自 ez-theme） */
 :global(:root[data-skin='qiqiyun']) .pk {
-  border-radius: 16px;
+  border-radius: var(--card-radius-sm, 16px);
 }
 
 :global(:root[data-skin='qiqiyun']) .once {
-  border-radius: 16px;
+  border-radius: var(--card-radius-sm, 16px);
 }
 
 /* ---------------------------------------------------------------------------
@@ -373,7 +373,7 @@
 
 @media (max-width: 959px) {
   .nodes {
-    border-radius: 20px;
+    border-radius: var(--card-radius, 20px);
   }
 
   .nodeRow {

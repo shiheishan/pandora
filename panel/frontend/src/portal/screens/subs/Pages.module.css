@@ -48,7 +48,7 @@
   align-items: center;
   gap: 16px;
   padding: 18px 20px;
-  border-radius: 18px;
+  border-radius: var(--card-radius, 18px);
   background: var(--surface);
   box-shadow: var(--lift);
 }
@@ -177,7 +177,7 @@
 @media (max-width: 959px) {
   .card {
     padding: 18px;
-    border-radius: 20px;
+    border-radius: var(--card-radius, 20px);
   }
 
   .opt {

@@ -23,7 +23,7 @@
  * 左列：列表卡（样稿 .tk-list .ti）
  * ------------------------------------------------------------------------- */
 .list {
-  border-radius: 20px;
+  border-radius: var(--card-radius, 20px);
   background: var(--surface);
   box-shadow: var(--lift);
   overflow: hidden;

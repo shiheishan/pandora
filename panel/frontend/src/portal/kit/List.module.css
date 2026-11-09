@@ -4,7 +4,7 @@
  * ========================================================================= */
 
 .rows {
-  border-radius: 20px;
+  border-radius: var(--card-radius, 20px);
   background: var(--surface);
   box-shadow: var(--lift);
   overflow: hidden;

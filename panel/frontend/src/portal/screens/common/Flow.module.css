@@ -92,7 +92,7 @@
   width: 100%;
   padding: 18px;
   border: 0;
-  border-radius: 18px;
+  border-radius: var(--card-radius, 18px);
   background: var(--surface);
   box-shadow: var(--lift);
   color: var(--text);

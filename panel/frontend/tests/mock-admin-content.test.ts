@@ -79,6 +79,8 @@ describe('mock api · admin content', () => {
     expect(themes.map((t) => [t.code, t.is_builtin, t.is_active])).toEqual([
       ['paper', true, true],
       ['qiqiyun', true, false],
+      ['vitayr', true, false],
+      ['aurora', true, false],
       ['night-sea', false, false],
     ])
     expect(themes[0]).toMatchObject({ code: 'paper', is_active: true })
@@ -220,7 +222,8 @@ describe('mock api · admin content', () => {
     expect((await call('DELETE', '/v1/themes/paper')).status).toBe(422)
     expect((await call('POST', '/v1/themes/paper/activate')).status).toBe(200)
     expect(await (await call('DELETE', '/v1/themes/autumn')).json()).toEqual({ deleted: true })
-    expect((await list()).map((t) => t.code)).toEqual(['paper', 'qiqiyun', 'night-sea'])
+    // 保存后按「内置优先、再按 code」排
+    expect((await list()).map((t) => t.code)).toEqual(['aurora', 'paper', 'qiqiyun', 'vitayr', 'night-sea'])
   })
 
   it('carries the portal skin through save and rejects unknown skins', async () => {

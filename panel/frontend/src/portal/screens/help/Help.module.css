@@ -64,7 +64,7 @@
   gap: 12px;
   width: 100%;
   padding: 15px 14px 15px 15px;
-  border-radius: 18px;
+  border-radius: var(--card-radius, 18px);
   background: var(--surface);
   box-shadow: var(--lift);
   color: var(--text);
@@ -110,7 +110,7 @@
 
 /* 目录卡：按分类分组；分组线画在下沿，最后一道被卡片圆角裁掉 */
 .toc {
-  border-radius: 20px;
+  border-radius: var(--card-radius, 20px);
   background: var(--surface);
   box-shadow: var(--lift);
   overflow: hidden;

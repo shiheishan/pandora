@@ -3,7 +3,7 @@
 
 .card {
   padding: 20px 24px 22px;
-  border-radius: 20px;
+  border-radius: var(--card-radius, 20px);
   background: var(--surface);
   box-shadow: var(--lift);
 }
@@ -134,7 +134,7 @@
   gap: 14px;
   min-width: 0;
   padding: 18px 20px;
-  border-radius: 16px;
+  border-radius: var(--card-radius-sm, 16px);
   background: var(--surface);
   box-shadow: var(--lift);
   color: var(--text);
@@ -243,7 +243,7 @@
 @media (max-width: 959px) {
   .card {
     padding: 18px 18px 20px;
-    border-radius: 18px;
+    border-radius: var(--card-radius, 18px);
   }
 
   .ann {
@@ -288,10 +288,49 @@
   }
 }
 
+/* Vitayr：公告板是一张带「公告」红标的横幅（原版是带图横幅，我们没有图，用品牌色渐变代替） */
+:global(:root[data-skin='vitayr']) .ann {
+  position: relative;
+  min-height: 150px;
+  align-items: flex-end;
+  padding: 56px 18px 16px;
+  background: linear-gradient(135deg, var(--brand-deep), var(--brand) 60%, var(--brand-mark));
+  color: var(--on-brand);
+}
+
+:global(:root[data-skin='vitayr']) .ann::before {
+  content: '公告';
+  position: absolute;
+  top: 14px;
+  left: 18px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--danger);
+  color: var(--on-danger, #fff);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+:global(:root[data-skin='vitayr']) .annText b,
+:global(:root[data-skin='vitayr']) .annText small {
+  color: inherit;
+}
+
+:global(:root[data-skin='vitayr']) .ab {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  color: var(--text);
+}
+
+:global(:root[data-skin='vitayr']) .abOn {
+  background: var(--surface);
+  color: var(--brand-ink);
+}
+
 /* 七七云：半透明卡 + 16px 圆角（ez-theme 的毛玻璃卡） */
 :global(:root[data-skin='qiqiyun']) .card,
 :global(:root[data-skin='qiqiyun']) .tile {
-  border-radius: 16px;
+  border-radius: var(--card-radius-sm, 16px);
   background: color-mix(in srgb, var(--surface) 78%, transparent);
 }
 

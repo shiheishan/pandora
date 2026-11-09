@@ -110,7 +110,7 @@ describe('XSS · 令牌不能从页面里被读走', () => {
     expect(scale).toContain("SCALE_STORAGE_KEY = 'pandora-admin-scale'")
     expect(scale).toContain('setItem(SCALE_STORAGE_KEY, pref)')
     const skin = read(join(SRC, 'portal/skin.ts'))
-    // 用户端界面只存 classic / qiqiyun 两个固定字符串里的一个
+    // 用户端界面只存 SKINS（classic / qiqiyun / vitayr / aurora）四个固定字符串里的一个
     expect(skin).toContain("SKIN_STORAGE_KEY = 'pandora-portal-skin'")
     expect(skin).toContain('setItem(SKIN_STORAGE_KEY, skin)')
     const idle = read(join(SRC, 'admin/idle.ts'))

@@ -201,6 +201,47 @@
   border-radius: 12px;
 }
 
+/* Vitayr 界面：「这一份」操作行照它仪表盘的「捷径」块——藏青底、白标题、每行一张浅色卡 */
+:global(:root[data-skin='vitayr']) .side {
+  padding: 16px 18px 18px;
+  border-radius: var(--card-radius, 7px);
+  background: var(--brand);
+}
+
+:global(:root[data-skin='vitayr']) .side .titleGap {
+  margin: 0 0 12px;
+  color: var(--on-brand);
+}
+
+:global(:root[data-skin='vitayr']) .sideRows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
+}
+
+:global(:root[data-skin='vitayr']) .sideRows > * {
+  border-radius: var(--card-radius, 7px);
+  background: color-mix(in srgb, var(--surface) 88%, var(--brand));
+  box-shadow: none;
+}
+
+:global(:root[data-skin='vitayr']) .sideRows > *:hover {
+  background: var(--surface);
+}
+
+:global(:root[data-skin='vitayr']) .aside {
+  color: color-mix(in srgb, var(--on-brand) 80%, transparent);
+}
+
+@media (min-width: 1800px) {
+  :global(:root[data-skin='vitayr']) .side .titleGap {
+    margin-top: 0;
+  }
+}
+
 @media (max-width: 959px) {
   .copyBtn {
     display: inline-flex;

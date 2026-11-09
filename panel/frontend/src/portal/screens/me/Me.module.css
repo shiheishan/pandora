@@ -7,7 +7,7 @@
   align-items: center;
   gap: 14px;
   padding: 18px;
-  border-radius: 18px;
+  border-radius: var(--card-radius, 18px);
   background: var(--surface);
   box-shadow: var(--lift);
   color: var(--text);
@@ -67,7 +67,7 @@
   align-items: flex-start;
   gap: 2px;
   padding: 14px 14px 13px;
-  border-radius: 16px;
+  border-radius: var(--card-radius-sm, 16px);
   background: var(--surface);
   box-shadow: var(--lift);
   color: var(--text);
@@ -111,7 +111,7 @@
   gap: 12px;
   margin-top: 14px;
   padding: 16px 16px 16px 18px;
-  border-radius: 16px;
+  border-radius: var(--card-radius-sm, 16px);
   background: var(--brand-soft);
   color: var(--text);
   box-shadow: 0 0 0 1px var(--brand-line);
@@ -169,7 +169,7 @@
 :global(:root[data-skin='qiqiyun']) .card,
 :global(:root[data-skin='qiqiyun']) .tile,
 :global(:root[data-skin='qiqiyun']) .ref {
-  border-radius: 16px;
+  border-radius: var(--card-radius-sm, 16px);
   background: color-mix(in srgb, var(--surface) 78%, transparent);
 }
 
@@ -220,7 +220,7 @@
 :global(:root[data-skin='qiqiyun']) .rows > * {
   min-height: 0;
   padding: 18px 20px;
-  border-radius: 16px;
+  border-radius: var(--card-radius-sm, 16px);
   background: color-mix(in srgb, var(--surface) 78%, transparent);
   box-shadow: var(--lift);
 }

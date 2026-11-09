@@ -90,6 +90,6 @@ key Key01 · desk Computer · phone SmartPhone01 · send Telegram · mail Mail01
 ## 2026-11-09 用户端 B 批：观感收敛（用户：「用户页面的 UI 很丑」，样子用户看过「我的」「我的套餐」两页后定）
 
 - 页面底纯色（`--page-bg` = `--bg`）；门户 `--lift` 在 `base.css` 收成一圈 `--border` 细线加很淡的投影；没有展示字体（见 frontend-ui-styles.md）。
-- 卡片一律白底（`--surface`）+ `--lift`，不加径向 / 线性渐变底、不加品牌色描边光圈；主卡圆角 20（手机 18）。
+- 卡片一律白底（`--surface`）+ `--lift`，不加径向 / 线性渐变底、不加品牌色描边光圈；主卡圆角 20（手机 18），写成 `var(--card-radius, 20px)` / `var(--card-radius, 18px)`，小卡 16 写成 `var(--card-radius-sm, 16px)`：皮肤（Vitayr 7、aurora 8）只改这两个变量就整体收紧，新写卡片圆角照这个写、不写死数字。
 - 高亮（选中的档、当前套餐行、置顶公告、当前工单、未读）用平铺的 `--brand-soft`；选中态的 1.5px 描边（`aria-checked`、`aria-selected`、付款方式选中）照旧保留，那是状态不是装饰。
 - 主卡大数字 xl 52（手机约 40）、lg 46、md 36；进度条 8 高。新写样式照这个来，不要把渐变、贴纸、打字机字体加回来。

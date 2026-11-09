@@ -57,8 +57,9 @@ describe('portal button states', () => {
   it('keeps skin decoration below disabled state specificity', () => {
     const css = readFileSync(new URL('../src/portal/kit/Btn.module.css', import.meta.url), 'utf8')
     const overrides = [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)].map((m) => m[1]!.trim()).filter((s) => s.includes('data-skin'))
-    expect(overrides).toHaveLength(3)
-    for (const selector of overrides) expect(selector).toContain(":where(:root[data-skin='qiqiyun'])")
+    expect(overrides).toHaveLength(4)
+    // 皮肤选择器全部包在 :where 里，优先级不超过一个类，盖不过 disabled / busy 状态
+    for (const selector of overrides) expect(selector).toMatch(/:global\(:where\((:root\[data-skin='(qiqiyun|vitayr|aurora)'\](, )?)+\)\) \.\w+\s*$/)
     expect(css).toContain('.btn:disabled:not(.busy)')
     expect(css).toContain(".btn[aria-disabled='true']")
   })

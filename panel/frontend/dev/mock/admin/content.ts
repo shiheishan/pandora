@@ -399,7 +399,7 @@ interface MockTheme {
   name: string
   is_builtin: boolean
   is_active: boolean
-  skin: 'classic' | 'qiqiyun'
+  skin: 'classic' | 'qiqiyun' | 'vitayr' | 'aurora'
   tokens: { light: Record<string, string>; dark: Record<string, string> }
   branding: Record<string, string>
 }
@@ -407,6 +407,9 @@ interface MockTheme {
 const themes: MockTheme[] = [
   { id: randomUUID(), code: 'paper', name: '默认 · 森林绿', is_builtin: true, is_active: true, skin: 'classic', tokens: { light: tokenGroup('light'), dark: tokenGroup('dark') }, branding: {} },
   { id: randomUUID(), code: 'qiqiyun', name: '七七云', is_builtin: true, is_active: false, skin: 'qiqiyun', tokens: { light: { ...tokenGroup('light'), '--brand': '#2c5a3f', '--brand-hover': '#244c35', '--brand-ink': '#1f3d2b', '--brand-soft': '#dfe8e1', '--brand-tint': '#f3f7f4', '--brand-deep': '#1f3d2b', '--brand-line': '#b4c8ba', '--brand-mark': '#4cbb72', '--on-brand': '#ffffff', '--bg': '#f5f7fa', '--text': '#333333', '--text-2': '#666666', '--border': '#e8e8e8' }, dark: { ...tokenGroup('dark'), ...darkBrandTokens('#2c5a3f') } }, branding: { tagline: '七七云高速网络服务' } },
+  // 迁移 00120：Vitayr 与 aurora 两套内置主题只定界面，颜色由各自的 skin.css 给，tokens 留空
+  { id: randomUUID(), code: 'vitayr', name: 'Vitayr', is_builtin: true, is_active: false, skin: 'vitayr', tokens: { light: {}, dark: {} }, branding: {} },
+  { id: randomUUID(), code: 'aurora', name: '极光', is_builtin: true, is_active: false, skin: 'aurora', tokens: { light: {}, dark: {} }, branding: {} },
   {
     id: randomUUID(),
     code: 'night-sea',
@@ -484,7 +487,7 @@ async function saveTheme(ctx: MockContext): Promise<MockResult> {
   else if (!/^[a-z][a-z0-9_-]{1,38}$/.test(code)) fields.code = '主题标识须以小写字母开头，只含小写字母、数字、- 与 _，共 2–39 个字符'
   if (!name || runes(name) > 60) fields.name = '主题名称必填，最多 60 个字'
   const skin = str(body.skin).trim()
-  if (skin && skin !== 'classic' && skin !== 'qiqiyun') fields.skin = '用户端界面只能是 classic 或 qiqiyun'
+  if (skin && !['classic', 'qiqiyun', 'vitayr', 'aurora'].includes(skin)) fields.skin = '用户端界面只能是 classic、qiqiyun、vitayr 或 aurora'
   const { tokens, branding } = checkTheme(body, fields)
   if (Object.keys(fields).length > 0) return invalid(fields)
   const existing = themes.find((t) => t.code === code)

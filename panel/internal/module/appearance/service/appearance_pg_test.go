@@ -474,6 +474,19 @@ func TestAppearanceThemeSkin(t *testing.T) {
 	if q := skins["qiqiyun"]; q.Skin != SkinQiqiyun || !q.IsBuiltin || q.IsActive {
 		t.Fatalf("qiqiyun: %+v", q)
 	}
+	// 00120：Vitayr 与 aurora 两套内置主题，不生效、tokens 留空（颜色由前端 skin.css 给）
+	for code, skin := range map[string]string{"vitayr": SkinVitayr, "aurora": SkinAurora} {
+		th, ok := skins[code]
+		if !ok || th.Skin != skin || !th.IsBuiltin || th.IsActive {
+			t.Fatalf("%s: %+v (found %v)", code, th, ok)
+		}
+		if string(th.Tokens) != `{"dark": {}, "light": {}}` && string(th.Tokens) != `{"light": {}, "dark": {}}` {
+			t.Fatalf("%s tokens: %s", code, th.Tokens)
+		}
+	}
+	if err := e.svc.SaveTheme(actx, SaveThemeInput{Code: "bad-skin", Name: "x", Create: true, Skin: "neon"}); err == nil || errs.As(err).Fields["skin"] == "" {
+		t.Fatalf("unknown skin should be rejected on fields.skin, got %v", err)
+	}
 	var qiqiyunBrand string
 	if err := e.row(ctx, `SELECT tokens->'light'->>'--brand' FROM site_themes WHERE code = ?`, "qiqiyun").Scan(&qiqiyunBrand); err != nil {
 		t.Fatal(err)
