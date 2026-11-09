@@ -146,22 +146,34 @@ export const strOrNull = (n: number | null): string => (n === null ? '' : String
 // 列表
 // ===========================================================================
 export type KindFilter = 'all' | PlanKind
-export type StatusFilter = 'all' | PlanStatus
+/** inuse（缺省）= 草稿、还能新购、或还有有效订阅的；把停售且没人用的旧套餐藏起来（2026-11-09 后台 UI 第 1 批） */
+export type StatusFilter = 'inuse' | 'all' | PlanStatus
 
 export function isKindFilter(v: string | null): v is KindFilter {
   return v === 'all' || v === 'subscription' || v === 'one_time'
 }
 
 export function isStatusFilter(v: string | null): v is StatusFilter {
-  return v === 'all' || v === 'draft' || v === 'active'
+  return v === 'inuse' || v === 'all' || v === 'draft' || v === 'active'
 }
 
-/** 状态筛选：全部、已发布、草稿；类型与搜索词叠加 */
+/** 在用：还没上架的草稿、开着新购的、或还有人在用的 */
+function isInUse(r: Pick<PlanRow, 'status' | 'allow_new_purchase' | 'active_subscriptions'>): boolean {
+  return r.status === 'draft' || r.allow_new_purchase || r.active_subscriptions > 0
+}
+
+function statusMatches(r: PlanRow, status: StatusFilter): boolean {
+  if (status === 'all') return true
+  if (status === 'inuse') return isInUse(r)
+  return r.status === status
+}
+
+/** 状态筛选：在用、全部、已发布、草稿；类型与搜索词叠加 */
 export function filterPlans(rows: readonly PlanRow[], f: { kind: KindFilter; status: StatusFilter; q: string }): PlanRow[] {
   const q = f.q.trim().toLowerCase()
   return rows.filter((r) => {
     if (f.kind !== 'all' && r.kind !== f.kind) return false
-    if (f.status !== 'all' && r.status !== f.status) return false
+    if (!statusMatches(r, f.status)) return false
     if (q && !r.name.toLowerCase().includes(q) && !r.code.toLowerCase().includes(q)) return false
     return true
   })
@@ -171,14 +183,20 @@ export function filterPlans(rows: readonly PlanRow[], f: { kind: KindFilter; sta
 export function kindCounts(rows: readonly PlanRow[], status: StatusFilter): Record<KindFilter, number> {
   const out: Record<KindFilter, number> = { all: 0, subscription: 0, one_time: 0 }
   for (const r of rows) {
-    if (status !== 'all' && r.status !== status) continue
+    if (!statusMatches(r, status)) continue
     out.all++
     out[r.kind]++
   }
   return out
 }
 
+/** 「在用」筛选藏掉了几个（停售且没人用的）；别的筛选不提示 */
+export function hiddenRetiredCount(rows: readonly PlanRow[], status: StatusFilter): number {
+  return status === 'inuse' ? rows.filter((r) => !isInUse(r)).length : 0
+}
+
 export const STATUS_FILTER_OPTIONS = [
+  { value: 'inuse', label: '在用' },
   { value: 'all', label: '全部' },
   { value: 'active', label: '已发布' },
   { value: 'draft', label: '草稿' },

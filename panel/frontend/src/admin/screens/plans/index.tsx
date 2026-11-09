@@ -12,17 +12,17 @@ export default function Plans({ rest }: AdminScreenProps) {
   const status = location.query.get('status')
   const state: ListState = {
     kind: isKindFilter(kind) ? kind : 'all',
-    status: isStatusFilter(status) ? status : 'all',
+    status: isStatusFilter(status) ? status : 'inuse',
     q: location.query.get('q') ?? '',
   }
   const selected = rest[0] ?? null
   const tab: DetailTab = isDetailTab(rest[1]) ? rest[1] : 'overview'
 
-  // 查询串：默认值不写进地址
+  // 查询串：默认值不写进地址（状态缺省是「在用」）
   const query = useCallback(
     (s: ListState) => ({
       kind: s.kind === 'all' ? undefined : s.kind,
-      status: s.status === 'all' ? undefined : s.status,
+      status: s.status === 'inuse' ? undefined : s.status,
       q: s.q || undefined,
     }),
     [],

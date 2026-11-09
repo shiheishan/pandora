@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PlanDetail, PlanRow, PriceRow } from './api'
-import { copyForm, flippedSalesBody, lineLabel, pendingNote, priceChips, rowMenu, switchView } from './listActions'
+import { copyForm, flippedSalesBody, lineLabel, pendingNote, priceSummary, rowMenu, switchView } from './listActions'
 
 const GiB = 1024 ** 3
 
@@ -51,8 +51,8 @@ const detail = (over: Partial<PlanDetail> = {}): PlanDetail => ({
   ...over,
 })
 
-describe('priceChips', () => {
-  it('订阅套餐：每个在售周期一枚，按月季半年年的顺序，最后是重置包', () => {
+describe('priceSummary', () => {
+  it('订阅套餐：主价取最短周期，后面「共 N 档」，重置包另起一行，悬停是全部价格', () => {
     const r = row({
       prices: [
         price({ id: 'y', billing_interval: 'year', interval_count: 1, unit_amount: 25000 }),
@@ -61,12 +61,12 @@ describe('priceChips', () => {
         price({ id: 'old', interval_count: 6, status: 'archived' }),
       ],
     })
-    expect(priceChips(r)).toEqual(['月付 ¥25.00', '季付 ¥70.00', '年付 ¥250.00', '重置包 ¥10.00'])
+    expect(priceSummary(r)).toEqual({ main: '月付 ¥25.00', more: '共 3 档', reset: '重置包 ¥10.00', all: '月付 ¥25.00　季付 ¥70.00　年付 ¥250.00　重置包 ¥10.00' })
   })
 
   it('一次性套餐写「一次性」；没定价写「未定价」且不带重置包', () => {
-    expect(priceChips(row({ kind: 'one_time', prices: [price({ billing_interval: 'one_time', unit_amount: 19900, validity_days: 365 })], reset: null }))).toEqual(['一次性 ¥199.00'])
-    expect(priceChips(row({ prices: [] }))).toEqual(['未定价'])
+    expect(priceSummary(row({ kind: 'one_time', prices: [price({ billing_interval: 'one_time', unit_amount: 19900, validity_days: 365 })], reset: null }))).toEqual({ main: '一次性 ¥199.00', more: null, reset: null, all: '一次性 ¥199.00' })
+    expect(priceSummary(row({ prices: [] }))).toEqual({ main: '未定价', more: null, reset: null, all: '未定价' })
   })
 })
 

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { isApiError } from '../../../core/api'
 import { formatDateTime, formatMoney, relativeTime } from '../../../core/format'
 import { navigate } from '../../../core/router'
-import { Avatar, BulkAction, BulkBar, PageCount, StatusDot } from '../../kit'
+import { BulkAction, BulkBar, PageCount, StatusDot } from '../../kit'
 import {
   Button,
   CountBadge,
@@ -24,7 +24,6 @@ import {
   bulkLinkQuery,
   deviceView,
   groupOptionLabel,
-  initial,
   isStatusFilter,
   listParams,
   shortId,
@@ -266,25 +265,24 @@ function columns(now: Date, run: (u: UserRow, a: RowAction) => void): TableColum
     {
       key: 'user',
       header: '用户',
+      // 每格最多两行（2026-11-09 后台 UI 第 1 批）：邮箱一行；短 ID 与后台备注并在第二行，备注省略、悬停看全文；不再画首字头像
       render: (u) => (
-        <div className={listCss.who}>
-          <Avatar text={u.status === 'deleted' ? '#' : initial(u.email, u.display_name)} />
-          <div className={listCss.whoText}>
-            <span className={listCss.name} title={userLabel(u)}>{userLabel(u)}</span>
+        <div className={listCss.whoText}>
+          <span className={listCss.name} title={userLabel(u)}>{userLabel(u)}</span>
+          <span className={listCss.idLine}>
             <span className={listCss.id}>{shortId(u.id)}</span>
-            {/* 手机上套餐列隐藏，套餐与到期并进这一格（样稿 m-only） */}
-            <span className={`${listCss.small} m-only`}>
-              {u.current_subscription
-                ? `${u.current_subscription.plan_name}${u.current_subscription.is_trial ? '（试用）' : ''} · ${subExpiryView(u.current_subscription.current_period_end, now).text}`
-                : '无套餐'}
-            </span>
-            {/* 后台备注只露一行，全文在悬停提示里 */}
             {u.admin_note && u.admin_note.trim() !== '' && (
               <span className={listCss.note} title={u.admin_note}>
-                备注：{u.admin_note}
+                · 备注：{u.admin_note}
               </span>
             )}
-          </div>
+          </span>
+          {/* 手机上套餐列隐藏，套餐与到期并进这一格（样稿 m-only） */}
+          <span className={`${listCss.small} m-only`}>
+            {u.current_subscription
+              ? `${u.current_subscription.plan_name}${u.current_subscription.is_trial ? '（试用）' : ''} · ${subExpiryView(u.current_subscription.current_period_end, now).text}`
+              : '无套餐'}
+          </span>
         </div>
       ),
     },
@@ -301,14 +299,14 @@ function columns(now: Date, run: (u: UserRow, a: RowAction) => void): TableColum
       key: 'plan',
       hideOnMobile: true,
       header: '套餐',
-      width: '130px',
+      width: '150px',
       render: (u) => {
         const s = u.current_subscription
         if (!s) return <span className={listCss.muted}>无套餐</span>
         const exp = subExpiryView(s.current_period_end, now)
         return (
           <div className={listCss.stack}>
-            <span>
+            <span className={listCss.oneLine} title={s.plan_name}>
               {s.plan_name}
               {s.is_trial && (
                 <Tag tone="outline" className={listCss.trial}>
@@ -325,7 +323,7 @@ function columns(now: Date, run: (u: UserRow, a: RowAction) => void): TableColum
       key: 'traffic',
       hideOnMobile: true,
       header: '本期流量',
-      width: '140px',
+      width: '150px',
       render: (u) => {
         const s = u.current_subscription
         if (!s) return <span className={listCss.muted}>—</span>

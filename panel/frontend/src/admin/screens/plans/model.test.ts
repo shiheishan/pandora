@@ -26,6 +26,7 @@ import {
   draftVersion,
   emptyCreate,
   filterPlans,
+  hiddenRetiredCount,
   formatTraffic,
   isDetailTab,
   isKindFilter,
@@ -143,7 +144,7 @@ describe('constants', () => {
   })
 
   it('lists status filter options', () => {
-    expect(STATUS_FILTER_OPTIONS.map((o) => o.value)).toEqual(['all', 'active', 'draft'])
+    expect(STATUS_FILTER_OPTIONS.map((o) => o.value)).toEqual(['inuse', 'all', 'active', 'draft'])
   })
 
   it('keeps the four tiers in display order', () => {
@@ -233,6 +234,20 @@ describe('list filters', () => {
     ]
     expect(kindCounts(rows, 'active')).toEqual({ all: 2, subscription: 1, one_time: 1 })
     expect(kindCounts(rows, 'all')).toEqual({ all: 3, subscription: 2, one_time: 1 })
+  })
+
+  it('「在用」藏掉停售且没人用的：草稿、开着新购、有有效订阅任一即算在用', () => {
+    const rows = [
+      planRow({ id: 'sell', allow_new_purchase: true, active_subscriptions: 0 }),
+      planRow({ id: 'users', allow_new_purchase: false, active_subscriptions: 2 }),
+      planRow({ id: 'draft', status: 'draft', allow_new_purchase: false, active_subscriptions: 0 }),
+      planRow({ id: 'dead', kind: 'one_time', allow_new_purchase: false, active_subscriptions: 0 }),
+    ]
+    expect(isStatusFilter('inuse')).toBe(true)
+    expect(filterPlans(rows, { kind: 'all', status: 'inuse', q: '' }).map((r) => r.id)).toEqual(['sell', 'users', 'draft'])
+    expect(kindCounts(rows, 'inuse')).toEqual({ all: 3, subscription: 3, one_time: 0 })
+    expect(hiddenRetiredCount(rows, 'inuse')).toBe(1)
+    expect(hiddenRetiredCount(rows, 'all')).toBe(0)
   })
 })
 

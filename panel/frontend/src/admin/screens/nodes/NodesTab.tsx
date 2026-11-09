@@ -493,29 +493,31 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
     <div className={`${s.grid} ${s.line} ${picked ? s.picked : ''} ${n.serving_status === 'retired' ? s.retired : ''}`}>
       <span>{!sorting && <Checkbox small aria-label={`选择 ${n.name}`} checked={picked} onChange={(e) => onPick(n.id, e.target.checked)} />}</span>
       <button type="button" className={s.nameCell} onClick={() => onOpen(n.id)} disabled={sorting}>
+        {/* 两行（2026-11-09 后台 UI 第 1 批）：地区码 + 名称 + 标签一行，协议 + 地址 + 中转一行。
+            名称已以国旗开头时不再画地区码：Windows 不画国旗 emoji，会显示成「HK」两个字母，与地区码重复 */}
         <div className={s.nameBlock}>
           <div className={s.nameRow}>
-            <span className={s.cc}>{n.country_code ?? '—'}</span>
-            <span className={s.nameLine}>{n.name}</span>
+            <span className={s.cc}>{startsWithFlag(n.name) ? '' : (n.country_code ?? '—')}</span>
+            <span className={s.nameLine} title={n.name}>{n.name}</span>
+            <span className={s.tagsInline}>
+              {visibleTags.map((t) => (
+                <Tag key={t} tone="neutral">
+                  {t}
+                </Tag>
+              ))}
+              {extraTagCount > 0 && (
+                <Tag tone="neutral" title={allTagsTitle}>
+                  +{extraTagCount}
+                </Tag>
+              )}
+              {n.ech_enabled && <Tag tone="neutral">ECH</Tag>}
+              {n.allow_standalone_sale && <Tag tone="info" title="这个节点允许不绑套餐、单独售卖；在「⋯」菜单里关闭">独立售卖</Tag>}
+            </span>
           </div>
           <div className={s.addrRow}>
             <span className={s.proto}>{protocolLabel(n.node_type)}</span>
-            <span className={s.nsubAddr}>{addressLabel(n)}</span>
-          </div>
-          <div className={s.nsub}>
-            {visibleTags.map((t) => (
-              <Tag key={t} tone="neutral">
-                {t}
-              </Tag>
-            ))}
-            {extraTagCount > 0 && (
-              <Tag tone="neutral" title={allTagsTitle}>
-                +{extraTagCount}
-              </Tag>
-            )}
+            <span className={s.nsubAddr} title={addressLabel(n)}>{addressLabel(n)}</span>
             {n.relay_count > 0 && <span className={s.relayCount}>+{n.relay_count} 中转</span>}
-            {n.ech_enabled && <Tag tone="neutral">ECH</Tag>}
-            {n.allow_standalone_sale && <Tag tone="info" title="这个节点允许不绑套餐、单独售卖；在「⋯」菜单里关闭">独立售卖</Tag>}
           </div>
           <div className={s.mobileSummary}>{mobileSummary}</div>
           {diag && <div className={`${s.mobileDiag} ${s[`diag_${diag.tone}`]}`}>{diag.text}</div>}
@@ -598,6 +600,11 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
     </div>
   )
 }, sameLineProps)
+
+/** 名称以国旗 emoji（两个区域指示符）开头 */
+function startsWithFlag(name: string): boolean {
+  return /^[\u{1F1E6}-\u{1F1FF}]{2}/u.test(name)
+}
 
 /** 诊断列：一句话 + 下一步链接；悬停看完整说明 */
 function DiagnosisView({ diag }: { diag: Diagnosis }) {

@@ -306,7 +306,7 @@ function ServerRow({
         ) : null}
       </div>
 
-      <div className={x.sload}>{allMetersNull ? <span className={css.faint}>{meterEmptyText(s)}</span> : <Meters meters={meters} />}</div>
+      <div className={x.sload}>{allMetersNull ? <span className={css.faint}>{meterEmptyText(s)}</span> : <Meters meters={meters} compact />}</div>
 
       <div className={x.snodes}>
         <span className={css.mono} title="在役：已上线在服务的节点数；容量：这台最多能挂几个节点（草稿、已停用的也占）">

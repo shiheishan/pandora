@@ -231,19 +231,33 @@
   font-size: var(--fs-body-sm);
 }
 
-/* 列表价格列：每个在售周期一枚小标签 */
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 6px;
+/* 列表下方「另有 N 个停售且没人用的套餐」：文字按钮 */
+.hiddenHint {
+  align-self: flex-start;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--info);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
 }
 
-.chip {
-  padding: 1px 8px;
-  border-radius: var(--radius-tag);
-  background: var(--surface-3);
-  color: var(--text-2);
-  font-size: 12px;
+.hiddenHint:hover {
+  text-decoration: underline;
+}
+
+/* 列表价格列「· 共 N 档」：接在主价格后面的灰字 */
+.moreText {
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+/* 吃满格宽的一行省略号（权限组列） */
+.ellipsisBlock {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

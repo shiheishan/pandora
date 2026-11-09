@@ -7,9 +7,10 @@ import { planResponseSchema, usePlans, usePoolOptions, type PlanDetail, type Pla
 import { CreateModal } from './CreateModal'
 import { usePlanWrite } from './EditModals'
 import { useCatalogFailure } from './failure'
-import { copyForm, flippedSalesBody, lineLabel, pendingNote, priceChips, rowMenu, switchView, type RowMenuKey, type SwitchKey } from './listActions'
+import { copyForm, flippedSalesBody, lineLabel, pendingNote, priceSummary, rowMenu, switchView, type RowMenuKey, type SwitchKey } from './listActions'
 import {
   filterPlans,
+  hiddenRetiredCount,
   kindCounts,
   KIND_LABELS,
   PLAN_STATUS_VIEW,
@@ -110,7 +111,7 @@ export function PlanList(props: {
             aria-label="按状态筛选"
             options={STATUS_FILTER_OPTIONS}
             value={state.status}
-            onChange={(e) => onChange({ status: isStatusFilter(e.target.value) ? e.target.value : 'all' })}
+            onChange={(e) => onChange({ status: isStatusFilter(e.target.value) ? e.target.value : 'inuse' })}
           />
         }
       >
@@ -137,15 +138,22 @@ export function PlanList(props: {
         empty={<Empty bare title="还没有套餐" description="点「新建」建第一个套餐" />}
       >
         {(rows) => (
-          <PlanTable
-            rows={filterPlans(rows, state)}
-            hasAny={rows.length > 0}
-            poolNames={poolNames}
-            busyId={busyId}
-            onOpen={onOpen}
-            onFlip={(row, key) => void flip(row, key)}
-            onMenu={onMenu}
-          />
+          <>
+            <PlanTable
+              rows={filterPlans(rows, state)}
+              hasAny={rows.length > 0}
+              poolNames={poolNames}
+              busyId={busyId}
+              onOpen={onOpen}
+              onFlip={(row, key) => void flip(row, key)}
+              onMenu={onMenu}
+            />
+            {hiddenRetiredCount(rows, state.status) > 0 && (
+              <button type="button" className={css.hiddenHint} onClick={() => onChange({ status: 'all' })}>
+                另有 {hiddenRetiredCount(rows, state.status)} 个停售且没人用的套餐，点这里看全部
+              </button>
+            )}
+          </>
         )}
       </QueryView>
 
@@ -220,26 +228,31 @@ function PlanTable({
     {
       key: 'price',
       header: '价格',
-      render: (r) => (
-        <span className={css.chips}>
-          {priceChips(r).map((c) => (
-            <span key={c} className={css.chip}>
-              {c}
+      width: '200px',
+      render: (r) => {
+        const p = priceSummary(r)
+        return (
+          <span className={css.cellName} title={p.all}>
+            <span className={css.nowrap}>
+              {p.main}
+              {p.more && <span className={css.moreText}> · {p.more}</span>}
             </span>
-          ))}
-        </span>
-      ),
+            {p.reset && <span className={css.subText}>{p.reset}</span>}
+          </span>
+        )
+      },
     },
     {
       key: 'quota',
       hideOnMobile: true,
       header: '额度',
+      width: '150px',
       render: (r) => {
         const view = planListView(r)
         return (
           <span className={css.cellName}>
             <span className={css.nowrap}>{view.quota}</span>
-            {view.quotaSub && <span className={css.subText}>{view.quotaSub}</span>}
+            {view.quotaSub && <span className={`${css.subText} ${css.nowrap}`}>{view.quotaSub}</span>}
           </span>
         )
       },
@@ -248,15 +261,21 @@ function PlanTable({
       key: 'lines',
       hideOnMobile: true,
       header: '权限组',
+      width: '150px',
       render: (r) => {
         const l = lineLabel(r, poolNames)
-        return <span className={l.warn ? css.warnText : undefined}>{l.text}</span>
+        return (
+          <span className={`${css.ellipsisBlock} ${l.warn ? css.warnText : ''}`} title={l.text}>
+            {l.text}
+          </span>
+        )
       },
     },
     {
       key: 'subs',
       hideOnMobile: true,
       header: '有效订阅',
+      width: '84px',
       align: 'right',
       render: (r) => <span className={css.monoText}>{planListView(r).subs}</span>,
     },
@@ -265,6 +284,7 @@ function PlanTable({
     {
       key: 'status',
       header: '状态',
+      width: '80px',
       align: 'right',
       render: (r) => {
         const view = PLAN_STATUS_VIEW[r.status]
@@ -306,6 +326,7 @@ function PlanTable({
       onRowClick={(r) => onOpen(r.id)}
       boxed
       overflowVisible
+      fixedLayout
     />
   )
 }

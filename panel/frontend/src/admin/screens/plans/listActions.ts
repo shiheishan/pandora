@@ -46,6 +46,22 @@ export function priceChips(row: Pick<PlanRow, 'kind' | 'prices' | 'reset'>): str
   return chips
 }
 
+/**
+ * 价格列的两行摘要（2026-11-09 后台 UI 第 1 批：每档一枚标签会堆到 4 行，行高忽高忽低）：
+ * 第一行最短周期的价格（一次性就是那一个价）+「共 N 档」，第二行重置包；全部价格放进悬停提示。
+ */
+export function priceSummary(row: Pick<PlanRow, 'kind' | 'prices' | 'reset'>): { main: string; more: string | null; reset: string | null; all: string } {
+  const chips = priceChips(row)
+  const resetChip = row.reset && chips[0] !== '未定价' ? chips[chips.length - 1]! : null
+  const tiers = resetChip ? chips.slice(0, -1) : chips
+  return {
+    main: tiers[0]!,
+    more: tiers.length > 1 ? `共 ${tiers.length} 档` : null,
+    reset: resetChip,
+    all: chips.join('　'),
+  }
+}
+
 /** 权限组列：写权限组名字（最多两个，多的写「等 N 个」）；没绑写「未绑定」并标警示；names 里查不到的是已停用的池 */
 export function lineLabel(
   row: Pick<PlanRow, 'pool_ids' | 'node_count'>,

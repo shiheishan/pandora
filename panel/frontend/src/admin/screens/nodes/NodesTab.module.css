@@ -60,7 +60,7 @@
 .grid {
   display: grid;
   /* 勾选 | 节点 | 服务器 | 权限组 | 在线 | 24h 流量 | 诊断 | 启用 | 状态 | 菜单（没有负载列，CPU 过高由「诊断」说） */
-  grid-template-columns: 28px minmax(200px, 1.6fr) minmax(84px, 0.8fr) minmax(100px, 0.9fr) 84px 84px minmax(120px, 1fr) 44px 76px 32px;
+  grid-template-columns: 28px minmax(220px, 2fr) minmax(84px, 0.8fr) minmax(100px, 0.9fr) 76px 120px minmax(110px, 0.9fr) 44px 112px 32px;
   gap: 8px;
   align-items: center;
   min-width: 960px;
@@ -143,6 +143,8 @@
 }
 
 .nameLine {
+  flex: 0 1 auto;
+  min-width: 0;
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -169,27 +171,29 @@
   color: var(--text-3);
 }
 
-.nsub {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-left: 26px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--text-3);
-  min-width: 0;
-}
-
-.nsub:empty {
-  display: none;
-}
-
 .nsubAddr {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 100%;
+  min-width: 0;
+}
+
+/* 名称后面的标签：一行，放不下的从右边截掉（全文在「+N」与详情里） */
+.tagsInline {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.tagsInline:empty {
+  display: none;
+}
+
+.tagsInline > * {
+  flex: none;
 }
 
 .mobileSummary {
@@ -218,6 +222,7 @@
 
 .trafficLine {
   display: block;
+  white-space: nowrap;
 }
 
 .trafficFaint {
@@ -313,9 +318,11 @@
 }
 
 .relayCount {
+  flex: none;
   color: var(--text-3);
   font-size: var(--fs-caption);
   font-family: var(--font-mono);
+  white-space: nowrap;
   user-select: none;
 }
 
