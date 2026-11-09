@@ -19,7 +19,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 )
 
@@ -56,25 +55,6 @@ type Hello struct {
 	SigAlgs    []uint16 // 原始顺序
 	// ALPN 是第一个 ALPN 协议名的原始字节；没有为 nil。
 	ALPN []byte
-}
-
-// ParseRecord 解析一条完整的 TLS 记录（5 字节头 + 记录体），要求它装下整个 ClientHello。
-// 数据比记录声明的短返回 ErrShort；ClientHello 比记录体长（跨记录）返回 ErrFragmented。
-func ParseRecord(b []byte) (*Hello, error) {
-	if len(b) < recordHeaderLen {
-		return nil, ErrShort
-	}
-	if b[0] != 0x16 || b[1] != 0x03 {
-		return nil, ErrNotHandshake
-	}
-	n := int(b[3])<<8 | int(b[4])
-	if n == 0 || n > maxRecord {
-		return nil, ErrMalformed
-	}
-	if len(b) < recordHeaderLen+n {
-		return nil, ErrShort
-	}
-	return parseHandshake(b[recordHeaderLen:recordHeaderLen+n], true)
 }
 
 // ParseHandshake 解析一条不带记录头的握手消息（类型 1 字节 + 长度 3 字节 + ClientHello 体）。
@@ -351,6 +331,3 @@ func (h *Hello) Parts() (a, b, c string) {
 	}
 	return a, b, c
 }
-
-// String 让 Hello 方便地出现在日志里（只含指纹，不含任何内容）。
-func (h *Hello) String() string { return h.JA4() + " ver=" + strconv.Itoa(int(h.Version)) }

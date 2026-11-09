@@ -51,23 +51,7 @@ var scenarioWeights = [numScenarios]float64{
 	0, 1, 1, 0.5, 0.5, 1, 2, 5, 10, 15, 0, 30, 15,
 }
 
-func (s Scenario) String() string {
-	if int(s) < len(scenarioNames) {
-		return scenarioNames[s]
-	}
-	return "invalid"
-}
-
 var scenarioCounts [numScenarios]atomic.Int64
-
-// ScenarioCounts 返回自进程启动以来各场景的信号总数，下标是 Scenario。
-func ScenarioCounts() [numScenarios]int64 {
-	var out [numScenarios]int64
-	for i := range scenarioCounts {
-		out[i] = scenarioCounts[i].Load()
-	}
-	return out
-}
 
 // scenarioFor 把一条连接错误映射成信号场景。不是敌意行为的（设备数超限、上游不通）返回 ScenarioNone。
 func scenarioFor(ev ConnError) Scenario {

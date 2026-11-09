@@ -137,18 +137,6 @@ func (g *sourceGuard) active(cfg *DefenseConfig) bool {
 	return cfg.Master != DefenseOff && !g.tripped.Load()
 }
 
-// reset 清掉熄火状态与全部来源状态，配置重新加载或测试用。
-func (g *sourceGuard) reset() {
-	g.tripped.Store(false)
-	g.panics.Store(0)
-	for i := range g.shards {
-		s := &g.shards[i]
-		s.mu.Lock()
-		s.entries = make(map[netip.Addr]*sourceEntry)
-		s.mu.Unlock()
-	}
-}
-
 // onPanic 是各对外方法 recover 之后的统一处理：计数、记一次日志，累计过多就整层熄火。
 func (g *sourceGuard) onPanic(r any) {
 	n := g.panics.Add(1)
@@ -493,9 +481,6 @@ func (g *sourceGuard) signal(addr net.Addr, sc Scenario, tag string) {
 		g.logLevel(key, lvl, cfg)
 	}
 }
-
-// noteFail 是一个权重为 1 的通用失败信号（测试与没有场景信息的调用点）。
-func (g *sourceGuard) noteFail(addr net.Addr) { g.signal(addr, ScenarioTLSGarbage, "") }
 
 func (g *sourceGuard) logLevel(key netip.Addr, lvl uint8, cfg *DefenseConfig) {
 	nowNano := g.now().UnixNano()

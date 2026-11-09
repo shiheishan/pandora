@@ -461,11 +461,6 @@ type trafficDrainer interface {
 	CloseAndDrainTraffic() (map[string][]core.UserTraffic, error)
 }
 
-// shutdown 是只有一个面板、独占内核时的退出顺序，见 shutdownTenants。
-func shutdown(log *slog.Logger, kernel core.Core, srv *node.Server, loopDone <-chan struct{}) {
-	shutdownTenants(log, kernel, []shutdownTarget{{name: primaryPanelName, srv: srv, loopDone: loopDone}})
-}
-
 func (c *config) stateDir() string {
 	if c == nil || strings.TrimSpace(c.CacheDir) == "" {
 		return node.DefaultCacheDir

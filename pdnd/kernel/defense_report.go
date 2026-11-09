@@ -123,14 +123,6 @@ func (a *defenseAgg) drain(consumer string, now time.Time) (core.DefenseWindow, 
 	return out, true
 }
 
-// forget 取消一个取数方的登记（面板会话被删时）。
-func (a *defenseAgg) forget(consumer string) {
-	a.mu.Lock()
-	delete(a.consumers, consumer)
-	a.n.Store(int32(len(a.consumers)))
-	a.mu.Unlock()
-}
-
 // stats 汇总累计计数与当前状态；consumer 是取数方（面板），用来带出它已应用的设置修订号。
 func (g *sourceGuard) stats(consumer string) core.DefenseStats {
 	tracked := 0

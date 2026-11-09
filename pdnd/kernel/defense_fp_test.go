@@ -65,7 +65,7 @@ func TestScannerFPFromNmapOnTLSInbound(t *testing.T) {
 	for i, v := range nmapHelloVectors(t) {
 		// 标准库在调用 GetConfigForClient 之前就拒掉了 SSLv3 的 ClientHello，这类探测在 TLS 入站上只留下 tls_garbage
 		// （REALITY 入站用自己的解析，看得到，见下一个测试）。
-		if h, err := tlsfp.ParseRecord(v); err == nil && h.LegacyVersion == 0x0300 {
+		if h, err := tlsfp.ParseHandshake(v[5:]); err == nil && h.LegacyVersion == 0x0300 {
 			skipped++
 			continue
 		}

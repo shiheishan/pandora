@@ -155,7 +155,7 @@ paths:
 
 - 面板存期望档位：表 `node_defense_settings`（迁移 00072，单行，`revision` 每次真正变化 +1，缺省与节点未配置时一致：总开关与 L2 强制执行，L3–L5 仅观察）。后台页 `#/defense`（总览 + 开关设置）；接口 `GET /v1/node-defense/{overview,settings}`、`PUT /v1/node-defense/settings`（登录 + `RecentReauth` + 幂等 `node_defense_settings`；五项必须都给，取值只能是 off/monitor/enforce，否则 422 逐字段；内容没变不推进修订号也不写审计；审计动作 `node.defense_settings.update`，资源类型 `node_defense`，带前后值；提交后 `MarkConfigChanged` 推进配置纪元）。
 - 下发：`SessionResponse.defense_settings`（字段 18）。会话建流对齐之后发一次；之后配置纪元推进的轮次里 `pushDefenseAll` 对每条协商了 `defense_v1` 的在途会话再发，只发修订号比该会话已发的新的（`Session.defenseSent`）。读库失败只记日志、不影响配置与名单下发，下一轮重试。没协商的旧节点不发。
-- 节点合并（`pdnd/kernel/defense_panel.go`）：本机 `defense.json` 是基线；**本机总开关是上限**（本机 off 永远压过面板，本机 monitor 则面板最多到 monitor）；某一级一旦有面板设置过就以面板为准，多面板共用一个节点时各级取最保守的一档；修订号比已记下的小的忽略（乱序）；不合法的整份丢弃并记日志。面板被移除时 `ForgetPanelDefense`。
+- 节点合并（`pdnd/kernel/defense_panel.go`）：本机 `defense.json` 是基线；**本机总开关是上限**（本机 off 永远压过面板，本机 monitor 则面板最多到 monitor）；某一级一旦有面板设置过就以面板为准，多面板共用一个节点时各级取最保守的一档；修订号比已记下的小的忽略（乱序）；不合法的整份丢弃并记日志。面板集合改了要重启进程，没有运行时移除面板的路径（`ForgetPanelDefense` / `ForgetPanelRules` 只在 `kernel/defense_helpers_test.go` 给测试用）。
 - 回报：`DefenseStats.effective_levels`（形如 `L2=enforce,L3=monitor,L4=monitor,L5=monitor`，已含总开关）与 `applied_settings_revision`，后台页据此显示每台服务器「已同步 / 待应用 / 本地压低 / 未应用 / 失联」（15 分钟没上报算失联）。
 - 总览页的来源排行不含窗口内认证成功过的来源（多半是真用户，只在合计里计数）；IPv6 来源带 `/64`。L4、L5 引擎还没实现，页面上标「引擎尚未实现」，设置会存会下发但现在没有动作。
 - 测试：内核 `defense_panel_test.go`、节点 `defense_report_test.go`、面板 PG（`defense_settings_pg_test.go`，其中真提交的用例会还原全局唯一的开关行）、会话下发 `session_defense_test.go`、handler `defense_test.go`、gRPC `defense_test.go`；变异检查 `docs/node-defense/mutate-switch.sh`（28 个，全部杀死，一个只差日志文案的等价变异体不计）。

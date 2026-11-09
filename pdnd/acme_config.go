@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/aegispanel/nodeagent/certs"
@@ -26,7 +25,7 @@ type acmeConfig struct {
 	CAFile string `json:"ca_file"`
 }
 
-// validate 只查形状；ca_file 读不读得了在 newCertManager 里报。
+// validate 只查形状；ca_file 读不读得了在 newCertManagerAt 里报。
 func (a acmeConfig) validate() error {
 	if s := strings.TrimSpace(a.DirectoryURL); s != "" {
 		u, err := url.Parse(s)
@@ -40,16 +39,9 @@ func (a acmeConfig) validate() error {
 	return nil
 }
 
-// acmeDir 是自动申请证书与 ACME 账户的落盘目录：<cache_dir>/acme（生产 /var/lib/pandora-native/acme）。
-func (c *config) acmeDir() string { return filepath.Join(c.stateDir(), "acme") }
-
-// newCertManager 按配置建主面板的证书管理（还没联网：账户等第一次要下单时才注册）。
-func newCertManager(c *config, log *slog.Logger) (*certs.Manager, error) {
-	return newCertManagerAt(c, log, c.acmeDir(), false)
-}
-
-// newCertManagerAt 同上，但落盘目录由调用方给：接入多个面板时每个面板一个目录
-// （<cache_dir>/panels/<名字>/acme），账户、证书与吊销互不相干。keepLegoLogger 见 certs.Options.KeepLegoLogger。
+// newCertManagerAt 按配置建证书管理（还没联网：账户等第一次要下单时才注册），落盘目录由调用方给：
+// 每个面板一个目录（主面板 <cache_dir>/acme，其余 <cache_dir>/panels/<名字>/acme），账户、证书与吊销互不相干。
+// keepLegoLogger 见 certs.Options.KeepLegoLogger。
 func newCertManagerAt(c *config, log *slog.Logger, dir string, keepLegoLogger bool) (*certs.Manager, error) {
 	opts := certs.Options{
 		Dir:            dir,

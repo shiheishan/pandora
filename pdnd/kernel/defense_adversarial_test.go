@@ -434,7 +434,7 @@ func TestAdversarialNmapVectorsAreReal(t *testing.T) {
 		t.Fatalf("向量太少：%d", len(vectors))
 	}
 	for i, v := range vectors {
-		h, err := tlsfp.ParseRecord(v)
+		h, err := tlsfp.ParseHandshake(v[5:])
 		if err != nil {
 			t.Fatalf("第 %d 个向量解析失败：%v", i, err)
 		}
