@@ -35,7 +35,7 @@ type group struct {
 }
 
 var groups = []group{
-	{"clashMetaAIRules", "AI 服务", []string{"OpenAI", "Claude", "Gemini"}},
+	{"clashMetaAIRules", "节点选择", []string{"OpenAI", "Claude", "Gemini"}},
 	{"clashMetaStreamRules", "流媒体", []string{"Netflix", "Disney", "HBO", "YouTube", "Hulu", "Spotify"}},
 }
 

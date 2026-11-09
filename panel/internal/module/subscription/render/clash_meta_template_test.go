@@ -5,7 +5,8 @@ import (
 	"testing"
 )
 
-// 七七云旧模板（Xboard 库里存的那份）沿用到内置 Meta 模板：策略组、DNS、AI 分流。
+// 七七云旧模板（Xboard 库里存的那份）沿用到内置 Meta 模板：策略组与 DNS。
+// 2026-11-09 用户定：保留节点选择、自动选择、故障转移，这一版去掉 AI 服务。
 // 下面几条都是对着旧模板的行为写的；改模板要连这里一起改。
 
 func clashMetaBody(t *testing.T) string {
@@ -47,35 +48,19 @@ func TestClashMetaGroupsFollowQiqiyunTemplate(t *testing.T) {
 	if auto := groupLine(t, body, "自动选择"); strings.Contains(auto, "剩余流量") || !strings.Contains(auto, "lazy: true") {
 		t.Fatalf("自动选择不含信息节点且 lazy: %s", auto)
 	}
-
-	// AI：主节点能访问 OpenAI 就跟主节点，否则切到 AI自动
-	ai := groupLine(t, body, "AI 服务")
-	for _, want := range []string{"type: fallback", "https://api.openai.com/v1/models", "expected-status: 401", "[节点选择, AI自动]"} {
-		if !strings.Contains(ai, want) {
-			t.Fatalf("AI 服务缺 %s: %s", want, ai)
-		}
-	}
-
-	// AI自动：排除 OpenAI 不支持的地区（样例里有香港），留日本；候选被排空时靠 REJECT 保底，不回落到别的地区
-	aiAuto := groupLine(t, body, "AI自动")
-	if strings.Contains(aiAuto, "香港") || !strings.Contains(aiAuto, "日本") || !strings.Contains(aiAuto, "REJECT") {
-		t.Fatalf("AI自动成员不对: %s", aiAuto)
-	}
-	if strings.Contains(aiAuto, "剩余流量") {
-		t.Fatalf("AI自动不含信息节点: %s", aiAuto)
+	if !strings.Contains(groupLine(t, body, "流媒体"), "[节点选择,") {
+		t.Fatal("流媒体应跟节点选择")
 	}
 }
 
-func TestClashMetaAIAutoNeverFallsBackToBlockedRegion(t *testing.T) {
-	// 只有香港节点：AI自动只剩 REJECT，AI 流量宁可失败也不走香港
-	body, _, _ := RenderRequest(Request{
-		Format:    FormatClash,
-		Nodes:     sampleNodes()[:1],
-		ProxyUUID: fixtureUUID,
-	})
-	aiAuto := groupLine(t, string(body), "AI自动")
-	if strings.Contains(aiAuto, "香港") || !strings.Contains(aiAuto, "proxies: [REJECT]") {
-		t.Fatalf("只有香港节点时 AI自动应只剩 REJECT: %s", aiAuto)
+// 这一版没有 AI 服务与 AI自动：组、规则目标、DNS 策略里都不能再引用它们，否则 mihomo 会因找不到策略组整份加载失败。
+func TestClashMetaHasNoAIGroup(t *testing.T) {
+	if body := clashMetaBody(t); strings.Contains(body, "AI 服务") || strings.Contains(body, "AI自动") {
+		t.Fatalf("不该再有 AI 服务 / AI自动:\n%s", body)
+	}
+	empty, _, _ := RenderRequest(Request{Format: FormatClash, ProxyUUID: fixtureUUID})
+	if strings.Contains(string(empty), "AI 服务") || strings.Contains(string(empty), "AI自动") {
+		t.Fatal("没有节点时也不该引用 AI 服务")
 	}
 }
 
@@ -87,7 +72,7 @@ func TestClashMetaDNSFollowQiqiyunTemplate(t *testing.T) {
 		"tls://dot.pub",
 		"https://dns.alidns.com/dns-query",
 		"nameserver-policy:",
-		"'+.openai.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']",
+		"'+.openai.com': ['https://1.1.1.1/dns-query#节点选择', 'https://8.8.8.8/dns-query#节点选择']",
 		"'+.youtube.com': ['https://1.1.1.1/dns-query#节点选择', 'https://8.8.8.8/dns-query#节点选择']",
 		"'+.qq.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']",
 	} {
@@ -95,18 +80,19 @@ func TestClashMetaDNSFollowQiqiyunTemplate(t *testing.T) {
 			t.Fatalf("DNS 缺 %q", want)
 		}
 	}
-	// 国内域名组 DoH 不走代理，国外组必须经策略组
+	// 国外域名的 DoH 必须经策略组，不能直连公网 DoH
 	if strings.Contains(body, "'+.openai.com': ['https://1.1.1.1/dns-query']") {
-		t.Fatal("AI 域名的 DoH 必须经 AI 服务")
+		t.Fatal("海外域名的 DoH 必须经节点选择")
 	}
 }
 
-func TestClashMetaCopilotGoesToAIBeforeMicrosoftDirect(t *testing.T) {
+// Copilot 域名必须排在 microsoft.com 直连之前，否则 copilot.microsoft.com 会被直连规则先吃掉。
+func TestClashMetaCopilotBeforeMicrosoftDirect(t *testing.T) {
 	body := clashMetaBody(t)
-	ai := strings.Index(body, "DOMAIN-SUFFIX,githubcopilot.com,AI 服务")
-	copilot := strings.Index(body, "DOMAIN-SUFFIX,copilot.microsoft.com,AI 服务")
+	gh := strings.Index(body, "DOMAIN-SUFFIX,githubcopilot.com,节点选择")
+	copilot := strings.Index(body, "DOMAIN-SUFFIX,copilot.microsoft.com,节点选择")
 	ms := strings.Index(body, "DOMAIN-SUFFIX,microsoft.com,DIRECT")
-	if ai < 0 || copilot < 0 || ms < 0 || copilot > ms {
-		t.Fatalf("Copilot 规则缺失或排在 microsoft.com 直连之后: %d %d %d", ai, copilot, ms)
+	if gh < 0 || copilot < 0 || ms < 0 || copilot > ms {
+		t.Fatalf("Copilot 规则缺失或排在 microsoft.com 直连之后: %d %d %d", gh, copilot, ms)
 	}
 }
