@@ -326,7 +326,7 @@ func resolveUDPAddr(ctx context.Context, destination M.Socksaddr) (*net.UDPAddr,
 	if strings.TrimSpace(destination.Fqdn) == "" {
 		return nil, fmt.Errorf("invalid UDP destination")
 	}
-	addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip", destination.Fqdn)
+	addrs, err := outbound.SystemResolver().LookupNetIP(ctx, "ip", destination.Fqdn)
 	if err != nil || len(addrs) == 0 {
 		if err == nil {
 			err = fmt.Errorf("no address")

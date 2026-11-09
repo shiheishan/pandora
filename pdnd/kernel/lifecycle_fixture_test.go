@@ -6,6 +6,7 @@ package kernel
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -159,7 +160,12 @@ func startLifecycleEcho(t testing.TB, holdAfterEOF bool) *lifecycleEcho {
 		for {
 			conn, err := ln.Accept()
 			if err != nil {
-				return
+				if errors.Is(err, net.ErrClosed) {
+					return
+				}
+				// fd 耗尽演练里 accept 会撞 EMFILE：像真实上游那样稍等再接，不退出。
+				time.Sleep(5 * time.Millisecond)
+				continue
 			}
 			e.active.Add(1)
 			e.mu.Lock()

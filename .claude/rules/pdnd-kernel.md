@@ -2,6 +2,7 @@
 paths:
   - "pdnd/kernel/**"
   - "pdnd/core/mieru/**"
+  - "pdnd/outbound/**"
 ---
 
 # NativeCore 数据面（pdnd/kernel）
@@ -160,6 +161,16 @@ QUIC 栈是 sagernet/quic-go（经 sing-quic 与 `internal/nativewire` 的 hy2 /
 - `internal/nativewire` 的 hy2 / TUIC 服务端在 QUIC 连接断开时关掉其上全部 UDP 会话（`closeUDPSessions`）：会话 ctx 来自服务而非连接，不关要等 udpTimeout（5 分钟）才收尾，期间占着上游 socket、在线设备与会话名额（`TestOnlineDevicesWiringUDP` 守着）；置 `udpClosed` 与拷列表在同一把 `udpAccess` 里，之后到的包不再建会话（TUIC quic 中继模式会在单向流 goroutine 里建，`TestNoUDPSessionAfterClose`）。
 - 内核里直接用包级 `slog.*` 的日志（缓冲告警、关停、panic）靠 main 的 `installLogger` 把进程 logger 设成 slog 默认才是 `level=` 格式、受 log_level 约束；标准库 log 包转进来的输出按 WARN 记，log_level=warn 时不被吞（`logger_test.go`）。能拿到注入 logger 的地方优先用注入的。
 - 包装 quic-go 的监听 socket 时必须保留批量与 GSO：任何只实现 `net.PacketConn` 的包装都会让 quic-go 退回逐包 ReadFrom / WriteTo（每 Gbps 多约一核）。测量口径与 harness 见 w9quic 报告（回环、私网目标放开）；生产默认拦私网时走 outbound 的带检查批量接口，GSO 消息同样逐条过 guard。
+
+## 出站的域名解析（`outbound/resolver.go`）
+
+- 直连出站与 hy2 / TUIC UDP 中继的域名目标都经 `outbound.SystemResolver()`（进程级一份 `CachedResolver`，包住 `net.DefaultResolver`），不要在别处直接调 `net.DefaultResolver.LookupNetIP`：缓存要全进程共享才有意义。`NewDirect` 的 resolver 传 nil 即是它；抽成 `Resolver` 接口只为测试换假的。
+- 它做的是 mihomo / sing-box / xray 的 DNS 缓存同一件事：正向缓存 `dnsPositiveTTL`（1 分钟，标准库不交出记录 TTL，按固定时长）、负向缓存 `dnsNegativeTTL`（5 秒）、同键（network|host）并发合并成一次上游解析、上游解析自带总超时 `dnsLookupTimeout`（5 秒，不等 resolv.conf 的 5s×2）、上游失败时 `dnsStaleFor`（10 分钟）内沿用过期结果并在负向 TTL 内不再问上游（DNS 挂掉时常去的站点照连、新连接不必每条都等满超时）。条目上限 `dnsMaxEntries`（8192），满了先清过期、再随手淘汰 1/8。
+- 等待者的 ctx 只管它自己等多久：上游解析用 `context.WithoutCancel` 另起超时，一个客户端中途离开不会让同名等待的其他连接跟着失败。返回的切片是副本。守卫 `outbound/resolver_test.go`。
+
+## fd 耗尽演练（`kernel/chaos_fd_linux_test.go`）
+
+- `TestChaosFDExhaustion` 真压低 `RLIMIT_NOFILE`：上游拨号撞 EMFILE 的连接干净关掉、拨出去的在限制恢复后照常转发、没有一条悬着，会话与 goroutine 回基线；accept 撞 EMFILE 进入退避、恢复后被接进来。客户端、回声上游与 pdnd 在同一进程共用限制，失败腾出的 fd 会被后面的拨号或回声的 accept 抢走，所以哪几条失败不确定，断言只写确定的事；`lifecycleEcho` 的 accept 因此对非 `ErrClosed` 错误稍等重试，不退出。
 
 ## 传输与订阅的对口
 
