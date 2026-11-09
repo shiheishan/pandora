@@ -67,6 +67,28 @@ func dohURLFor(dohBase, prefix, token, subscribeURL string, covers map[string]st
 	return subscribeURL + dohPath
 }
 
+// dohBackupURLsFor 给这份订阅的备用私有 DoH 地址：配置 subscription.doh_backup_base_urls 里每个前缀都拼上同一个订阅前缀与令牌，
+// 备用入口转发到同一个面板，所以令牌通用；没有伪装域名时为空。
+func dohBackupURLsFor(bases []string, prefix, token string, covers map[string]string) []string {
+	if len(covers) == 0 || len(bases) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(bases))
+	for _, b := range bases {
+		out = append(out, linkURL(b, prefix, token)+dohPath)
+	}
+	return out
+}
+
+// dnsBackupsFor 给备用明文 DNS（配置 subscription.dns_backup_servers）；没有伪装域名时为空。
+// 它们没有令牌，只答伪装域名（配置里写的是只答这些名字的 DNS 服务）。
+func dnsBackupsFor(servers []string, covers map[string]string) []string {
+	if len(covers) == 0 {
+		return nil
+	}
+	return servers
+}
+
 // appendAddr 去重追加；同一个地址不会因为既是线路地址又在表里而答两遍。
 func appendAddr(list []netip.Addr, a netip.Addr) []netip.Addr {
 	for _, x := range list {

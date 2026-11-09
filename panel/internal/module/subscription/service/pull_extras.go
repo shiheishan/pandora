@@ -146,7 +146,10 @@ type liveInput struct {
 	// Covers 与 DoHURL 见 render.Request：伪装域名表与这份订阅专属的私有 DoH 地址
 	Covers map[string]string
 	DoHURL string
-	Now    time.Time
+	// DoHBackups 与 DNSBackups 见 render.Request
+	DoHBackups []string
+	DNSBackups []string
+	Now        time.Time
 }
 
 // liveRequest 组 render.Request。
@@ -182,6 +185,8 @@ func liveRequest(in liveInput) render.Request {
 		SubscribeURL:   in.SubscribeURL,
 		Covers:         in.Covers,
 		DoHURL:         in.DoHURL,
+		DoHBackups:     in.DoHBackups,
+		DNSBackups:     in.DNSBackups,
 	}
 }
 

@@ -171,6 +171,18 @@ func (c *Config) Validate() error {
 	if err := validateDoHBase(c.Subscription.DoHBaseURL); err != nil {
 		errs = append(errs, err)
 	}
+	for _, b := range c.Subscription.DoHBackupBaseURLs {
+		if b == "" || validateDoHBase(b) != nil {
+			errs = append(errs, errors.New("subscription.doh_backup_base_urls 的每一项必须是 https://主机[:端口] 形式（不带路径、查询与片段）"))
+			break
+		}
+	}
+	for _, s := range c.Subscription.DNSBackupServers {
+		if !validDNSBackup(s) {
+			errs = append(errs, errors.New("subscription.dns_backup_servers 的每一项必须是 udp://主机:端口 或 tcp://主机:端口"))
+			break
+		}
+	}
 	if n := c.Subscription.DoHLimitPerHour; n < 1 || n > 1_000_000 {
 		errs = append(errs, errors.New("subscription.doh_limit_per_hour 必须在 1 到 1000000 之间"))
 	}
@@ -293,6 +305,18 @@ func validateDoHBase(raw string) error {
 		return errors.New("subscription.doh_base_url 必须是 https://主机[:端口] 形式（不带路径、查询与片段）")
 	}
 	return nil
+}
+
+// validDNSBackup 校验备用明文 DNS：udp:// 或 tcp:// 加「主机:端口」，不带路径、查询、账号与空白。
+func validDNSBackup(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "udp" && u.Scheme != "tcp") || u.User != nil ||
+		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" ||
+		strings.ContainsAny(raw, "\"\\ \t\r\n") {
+		return false
+	}
+	port, err := strconv.Atoi(u.Port())
+	return u.Hostname() != "" && err == nil && port >= 1 && port <= 65535
 }
 
 // validateRuleSetPrefix 校验规则集地址前缀：客户端直接拿它拼文件名下载，写错整份配置起不来。

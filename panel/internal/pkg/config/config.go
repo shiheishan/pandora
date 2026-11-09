@@ -185,6 +185,11 @@ type Log struct {
 type Subscription struct {
 	// DoHBaseURL 是伪装域名私有 DoH 对外的 https 地址前缀（只到主机与端口）；空时 DoH 走订阅链接所在的域名
 	DoHBaseURL string `mapstructure:"doh_base_url"`
+	// DoHBackupBaseURLs 是备用私有 DoH 的 https 地址前缀（同 doh_base_url 的形式）：转发到同一个面板，订阅令牌通用；
+	// Clash Meta 与 Stash 把它们和主 DoH 一起写进解析列表（谁先答用谁）。空表示没有备用
+	DoHBackupBaseURLs []string `mapstructure:"doh_backup_base_urls"`
+	// DNSBackupServers 是备用明文 DNS（udp://主机:端口 或 tcp://主机:端口），只答伪装域名、不认令牌；只写进 Clash Meta
+	DNSBackupServers []string `mapstructure:"dns_backup_servers"`
 	// DoHLimitPerHour 是每份订阅凭据每小时的私有 DoH 查询上限；多人共用一份凭据时调大
 	DoHLimitPerHour int     `mapstructure:"doh_limit_per_hour"`
 	Singbox         Singbox `mapstructure:"singbox"`

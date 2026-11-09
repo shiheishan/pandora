@@ -80,6 +80,41 @@ func TestCoverHostSkippedNodeNotListed(t *testing.T) {
 	}
 }
 
+// 备用解析：Clash Meta 把主 DoH、备用 DoH、明文 DNS 写进同一个解析列表，Stash 只带 DoH 备用（它的文档只写了 DoH）。
+func TestCoverBackupNameservers(t *testing.T) {
+	covers := map[string]string{"203.0.113.10": "cdn.example.org"}
+	backup := "https://backup.example.net/pfx/tok0123456789abcdef/dns-query"
+	req := Request{
+		Format: FormatClash, Nodes: coverFixtureNodes(), ProxyUUID: fixtureUUID, Covers: covers, DoHURL: testDoH,
+		DoHBackups: []string{backup}, DNSBackups: []string{"udp://192.0.2.7:4003", "tcp://192.0.2.7:4003"},
+	}
+	body, _, _ := RenderRequest(req)
+	want := `    "cdn.example.org": ["` + testDoH + `", "` + backup + `", "udp://192.0.2.7:4003", "tcp://192.0.2.7:4003"]` + "\n"
+	if !strings.Contains(string(body), want) {
+		t.Fatalf("Clash Meta 解析列表不对:\n%s", body)
+	}
+
+	stash := Request{
+		Format: FormatStash, Nodes: coverFixtureNodes()[:1], ProxyUUID: fixtureUUID, Covers: covers, DoHURL: testDoH,
+		DoHBackups: req.DoHBackups, DNSBackups: req.DNSBackups,
+	}
+	body, _, _ = RenderRequest(stash)
+	if !strings.Contains(string(body), `proxy-server-nameserver: ["`+testDoH+`", "`+backup+`"]`) {
+		t.Fatalf("Stash 应带主 DoH 与备用 DoH:\n%s", body)
+	}
+	if strings.Contains(string(body), "udp://") || strings.Contains(string(body), "tcp://") {
+		t.Fatalf("Stash 不带明文 DNS:\n%s", body)
+	}
+
+	// 没有备用时输出与改前逐字节一致
+	req.DoHBackups, req.DNSBackups = nil, nil
+	plain, _, _ := RenderRequest(req)
+	req.Covers = nil
+	if !strings.Contains(string(plain), `"cdn.example.org": ["`+testDoH+`"]`+"\n") {
+		t.Fatalf("没配备用时只该有主 DoH:\n%s", plain)
+	}
+}
+
 func TestLoonCoverHost(t *testing.T) {
 	covers := map[string]string{"203.0.113.10": "cdn.example.org"}
 	body, ct, count := RenderRequest(Request{

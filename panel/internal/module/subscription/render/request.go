@@ -55,6 +55,10 @@ type Request struct {
 	// Clash Meta 把地址命中的节点的 server 写成伪装域名，并带上 DoH 解析配置（clash.go）。只读。
 	Covers map[string]string
 	DoHURL string
+	// DoHBackups 是备用私有 DoH 地址（同一份订阅令牌，别的域名与线路），DNSBackups 是备用的明文 DNS（udp:// 或 tcp://，
+	// 只答伪装域名）。Clash Meta 把它们与 DoHURL 一起写进伪装域名的解析列表（谁先答用谁），Stash 只带 DoHBackups。
+	DoHBackups []string
+	DNSBackups []string
 }
 
 // renderCtx 是前处理之后交给各格式的输入。
@@ -68,6 +72,8 @@ type renderCtx struct {
 	subscribeURL string
 	covers       map[string]string
 	dohURL       string
+	dohBackups   []string
+	dnsBackups   []string
 }
 
 // clashKind 是 renderClash 要出的 Clash 系变体。
@@ -240,6 +246,8 @@ func prepare(r Request) renderCtx {
 		subscribeURL: r.SubscribeURL,
 		covers:       r.Covers,
 		dohURL:       r.DoHURL,
+		dohBackups:   r.DoHBackups,
+		dnsBackups:   r.DNSBackups,
 	}
 }
 
