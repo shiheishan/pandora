@@ -16,6 +16,7 @@ description: pandora 的同机性能闸门：在固定测试机上先量基线�
 | 性能优化（任何「为了更快、更省」的改动） | 必须过闸门，带目标指标（`--target`） |
 | 改了热路径的查询、缓存、并发、事务或数据量（订阅拉取、节点会话与名单、上报、后台列表与统计、连接池、中间件、每请求都走的代码） | 过闸门，不给 `--target`，只看有没有退化 |
 | 热路径上的纯重构（拆函数、改名，不动查询与数据结构） | 先拿本地证据：用 `panel/internal/pkg/reqstats` 写一条 PG 用例钉住一次请求或一轮的 SQL 条数（参照 `internal/pkg/db/stats_pg_test.go`），纯内存部分在改前改后各跑 `go test -bench . -benchmem -count 10` 用 `benchstat` 比。SQL 条数变了或 benchmark 明显变差，再上闸门；否则合入，由发版前的整合闸门兜底 |
+| 前端首屏 / 冷启动（预取、分包、首帧前脚本、字体、静态文件的 nginx 处理） | 不占测试机：用 `panel/frontend/tests/perf/` 的无头冷启动脚本做本机假后端 A/B，必要时对线上复核，做法与坑见 `.claude/rules/frontend-perf.md` |
 | 文档、前端样式、只在后台低频点的功能、迁移只加列 | 不用 |
 
 优化要从测出来的瓶颈出发（P8 报告 `ops-local/p8/REPORT.md`、闸门结果、pprof、`pg_stat_statements`），先写清「哪个指标、预计变多少」，再动代码。
