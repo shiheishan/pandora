@@ -120,22 +120,6 @@ func channelHost(addr string) (string, error) {
 	return net.JoinHostPort(h, p), nil
 }
 
-// FormatChannels 把通道列表写回安装命令的串形（ParseChannels 的逆）。
-func FormatChannels(chs []Channel) string {
-	parts := make([]string, 0, len(chs))
-	for _, ch := range chs {
-		name := string(ch.Kind)
-		switch {
-		case ch.Kind == TransportWebSocket && ch.ViaCDN:
-			name = "wscdn"
-		case ch.Kind == TransportWebSocket:
-			name = "ws"
-		}
-		parts = append(parts, name+"="+ch.Address)
-	}
-	return strings.Join(parts, ",")
-}
-
 // transportOf 把 proto 枚举换成通道名；不认识的返回空串。
 func transportOf(t nodev1.Transport) Transport {
 	switch t {

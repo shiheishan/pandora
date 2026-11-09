@@ -20,13 +20,16 @@
 - **（旧）当前线上（2026-11-07 下午）**：`366bc942`（取消分类 A 批 `ca2b23fc` + 清 3 个旧门禁红灯）加上 `3a49e21e`（取消的 5xx 访问行降为 Info）。后者是在独立 worktree 里基于 `366bc942` 摘取单个提交构建的（worktree 提交 `3daab748`，不在 main 上），**所以线上不含 main 上随后并入的 `d52e66fc` 后台 UI 第 1 批**（那批作者自述没在浏览器里验过）；下次从 main 构建会连它一起带上线，发之前要先看过。二进制 SHA256 `c68d39bcbb05e36be5dbea330c19c79e5e94a0a3ade26ecc27c7062a1e10f973`，库仍是 115（无迁移）。旧二进制在 `/root/pandora-predeploy-20261107-cancel-3daab748/pandora.prev`（即 `366bc942` 那版，SHA `5d3b1b5a…0a660c`），回滚脚本 `ops-local/rollback-cancel-a.sh`；更早一版在 `/root/pandora-predeploy-20261107-cancel-366bc942/`。均未推送、未打标签、未发 Release；nginx 只在 B 批观测的十分钟内临时改过，已还原。详见下方「取消分类 A 批」。
 - **Xboard 对照与防御安全审核（2026-11-07，只读，未改代码与线上）**：报告在维护者本机 `ops-local/audit-xboard-guard-20261107/REPORT.md`（含未修复的安全细节，不入公开仓库）。结论摘要：功能对照抽查未发现需要立即补的功能，较明显的差异是支付渠道少于 Xboard、没有第三方客户端 API 兼容，都属产品决定；防御审核发现 4 项值得修（名单无自锁保护、名单审计不记值、guard 限流对 IPv6 按整地址计、UA 放行可被伪造），线上 guard 当前模式未能确认。待用户定是否做「防御加固」批。
 
-### 后台取消「重新验证身份」（2026-11-09 用户定，本地提交，未部署未推送）
-- 用户：后台操作只留确认框，不要再弹验证身份（影响操作），所有功能都一样。
-- 做法：删 `RecentReauth` 中间件、`route.Kit.RecentReauth` 与全部路由上的挂载（约 134 处，覆盖改套餐/加油包、重置密码、清除用户、调余额、提现审核、礼品卡、导出、安全与防御设置、主题等）；节点池「带用户组才要验证」的回调一并去掉；测试里相关断言与整条用例已删。安全影响：这些高危写操作现在只剩登录会话加前端确认框，少了一道口令复核（用户明确决定）。
-- 第二阶段（2026-11-09 用户确认做，本地提交，未部署）：删 `POST /auth/reauth` 与限流、会话里的 `reauth_at`（Redis 会话脚本不再读写它，线上存量会话里多出的字段无害）、`Principal.ReauthAt`、审计 `auth_context` 不再写 `reauth`（历史行仍有，前端 schema 保留该值）、`/me` 的 `reauthed`、错误码 `reauth_required`、前端 `reauth.ts` / `ReauthDialog` / `api.ts` 重放与 `client.reauth`、开发假后端的模拟、perfseed 的 reauth 步骤、冒烟与浏览器测试里的相关用例。历史审计动作 `user.reauthenticated` 的中文名保留（登记在 `frontendOnlyActions`）。注意：线上旧前端若还在跑，遇不到 reauth_required 就不会弹；新前端与新后端要一起发（旧前端调 `/auth/reauth` 会 404，但不会再触发）。
-- 顺手补：审计动作中文名 `plan.boosts_update`、`server.instance.revoke`（测试 `TestAuditActionsMatchFrontend` 原本就红）。
-- 第二阶段验证：`go vet ./...` 干净，`go test ./internal/... ./tools/... ./cmd/...` 通过（含 app 路由表、审计动作对照、会话与存储测试），前端 `npm run typecheck`、`npm run lint`（eslint + knip）干净，vitest 177 个文件 2237 项通过；没跑 PG 全量以外的 e2e、冒烟与浏览器用例（要真栈）。
-- 第一阶段验证：panel `go build`/`go vet ./...` 干净，`go test ./internal/... ./tools/...` 全绿（本机 Go 1.26.10，WSL）；安全页 vitest 50 项通过。**未部署**，线上仍会弹验证，需主会话发布后生效。
+### 节点通道多传输：gRPC / WebSocket / HTTPS 互备（2026-11-09 用户要求「做个完美的计划，然后开工」；分支 feat/node-transport，本地提交，未部署未推送）
+- 目标（用户原话要点）：节点端 ↔ 面板只有 gRPC「要是断了就难受」，再加 WebSocket 与 HTTPS 两条互为备用；面板能决定主用哪条，一条坏了另一条补上。用户 11-09 定：WS / HTTPS 鉴权用面板终结的 mTLS；新开 9444；先通道、后性能；WS 最后要能走 Cloudflare（「其实我想选第二个，你最后帮我适配一下吧」）。
+- 已做（提交依次 `6f3d3121b`、`1eb481fea`、`854b57c0d`、`3608c0ecd`、`1b5202887`、`e34973e92`、`33af4c2b8`、`7a06925df`）：
+  - nodeapi：`Hello.transport`、`Welcome.transport_policy`，线格式只追加；`nodeapi/framing` 帧格式（两端共用）。
+  - 面板：gRPC 控制流抽成传输无关的 `module/node/wire`；新包 `module/node/channel` 在 `grpc.node.channel_addr`（缺省 :9444）同一监听上提供 WebSocket 会话（帧内再跑一层面板 CA 的 mTLS，外层可经 CDN）、WebSocket / HTTPS 接入、HTTPS 长轮询；settings `node.transport_order` 经 Welcome 下发（后台「域名分工」卡「节点主用通道」下拉）；服务器与机器列表显示在用通道；安装命令带 `--channel`，安装器放行 9444；RUNBOOK 第 3 章。
+  - pdnd：`panel/transport*.go` 三种客户端 + 切换状态机（同通道连续 2 条流无 Welcome 换下一条；备用通道上每 10 分钟探优先通道，探通即换回）；优先序落盘 `transport.json`；接入 gRPC 失败依次经 HTTPS、WebSocket；配置 `panel.channels`（`ws=`/`wscdn=`/`https=`），`enroll` / `add-panel` `--channel`；依赖 `github.com/coder/websocket` v1.8.15。
+  - 验收工具：`release/acceptancepanel` 按契约独立实现三条通道（`-channel-listen`、`-transport-order`），`runtime-acceptance.sh` 新增「gRPC 地址不通 → 分别经 ws、https 接上」两轮，**本机 WSL 用真二进制跑过全绿**（面板侧观测 `transports: grpc 2, websocket 1, https 1`）；`nodesim --channel` / `--transport`。
+- 验证（本机 WSL，Go 1.26.10）：面板 config / app / settings / node（service、handler、wire、channel、grpc）用例、前端 tsc / eslint / vitest / knip、安装器 bash 用例；pdnd `panel` 包（含假通道服务对打）×2、`release/*`、根包；golangci-lint 节点相关包 0 新问题（`internal/app/import_xboard*` 6 条是旧的）。全量门禁与 deadcode 见下一条更新。
+- 与计划的差异：切回优先通道改为「探通即断流重建」，不等自然断流（重建只是一次 Hello 对齐）；`wscdn=` 与 `ws=` 只能二选一（都是 WebSocket 通道）。
+- 未做 / 未验证：线上发布（T9：先发面板、单台节点真机按 node-change-protocol 验收、再推广）；Cloudflare 前的 WS 真实链路（需要 nginx / CF 上给 9444 路径做 WebSocket 反代，另行授权）；旧节点（没有 `--channel`）只用 gRPC，不受影响（设计如此，未在真机验）。第二批 pdnd 性能与稳定性尚未开工（终止条件已写在 `.claude/TASKS.md`）。
 
 ### 节点列表去掉负载、在线人数改为主读数（2026-11-07 用户定，本地提交，未部署未推送）
 - 用户：「不需要展示负载，需要显示在线人数，尽量获取稳定的」。只改前端（`nodes/NodesTab.tsx`、`NodesTab.module.css`、`logic.ts`）：删「负载」列；在线人数加大加粗，在线节点没人写「0」（原来写「—」，会被当成没数据），下面小字写「N 台设备」。数据源不变：后端 `online_users` = 设备识别窗口（缺省 5 分钟）内有上报的订阅数，节点每分钟上报、2 分钟刷新一次，取的是库里的窗口值，不是瞬时值，所以已经比较稳；离线节点仍写「—」加「离线前 N 人在线」。

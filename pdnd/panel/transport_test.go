@@ -29,15 +29,9 @@ func TestParseChannels(t *testing.T) {
 	if len(chs) != 2 || chs[0] != want[0] || chs[1] != want[1] {
 		t.Fatalf("解析结果 %+v", chs)
 	}
-	if FormatChannels(chs) != "ws=panel.example.test:9444,https=panel.example.test:9444" {
-		t.Fatalf("FormatChannels: %q", FormatChannels(chs))
-	}
 	cdn, err := ParseChannels("wscdn=cdn.example.test:443")
 	if err != nil || len(cdn) != 1 || cdn[0].Kind != TransportWebSocket || !cdn[0].ViaCDN || cdn[0].Address != "cdn.example.test:443" {
 		t.Fatalf("wscdn 解析不对：%+v %v", cdn, err)
-	}
-	if FormatChannels(cdn) != "wscdn=cdn.example.test:443" {
-		t.Fatalf("FormatChannels(cdn): %q", FormatChannels(cdn))
 	}
 	if got, err := ParseChannels(""); err != nil || got != nil {
 		t.Fatalf("空串应得 nil：%v %v", got, err)

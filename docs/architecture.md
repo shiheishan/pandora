@@ -428,7 +428,24 @@ handler 里现在的业务逻辑（第 4 节附表：公告状态机、访问日
 
 ### 11.4 网络
 
-gRPC 端口直接对外，由面板进程自己终结 mTLS，不经 nginx（经 nginx 终结的话，信任链会断在 nginx）。nginx 里节点相关的 HTTP location 全部删除；`/pdnd/*` 安装包仍由 public 提供。
+gRPC 端口（:9443）直接对外，由面板进程自己终结 mTLS，不经 nginx（经 nginx 终结的话，信任链会断在 nginx）。nginx 里节点相关的 HTTP location 全部删除；`/pdnd/*` 安装包仍由 public 提供。备用通道的网络口径见 11.7。
+
+### 11.7 三条通道互备（2026-11-09）
+
+目的：节点到面板原来只有 gRPC 一条路，被封、被 QoS 就只能靠磁盘缓存撑着。现在同一条会话可以走 gRPC、WebSocket、HTTPS 长轮询三种传输，面板决定优先序，一条坏了节点自动换下一条。
+
+| 项 | 做法 |
+|---|---|
+| 线格式 | 不变：三条通道搬同一套 `SessionRequest` / `SessionResponse`。WebSocket 与 HTTPS 用 `nodeapi/framing`（1 字节种类 + 4 字节大端长度 + protobuf；结束一帧状态：2 字节码 + 原因，码表对应面板 `wire.Code`）。`Hello.transport` 报本条流走的通道，`Welcome.transport_policy` 下发优先序 |
+| 面板监听 | gRPC :9443 不动；新 TLS 监听 `grpc.node.channel_addr`（缺省 :9444）同时承载 WebSocket（`/pandora/node/v1/ws/session`、`/ws/enroll`）与 HTTPS（`/enroll`、`/poll/{open,send,recv,close}`，头 `X-Pandora-Session`）。两个端口才有「一个被封另一个还在」的意义；安装器放行 9444 |
+| 面板侧结构 | 业务在传输无关的 `module/node/wire`（Driver.Run、Enroll、ServerTLS、AuthorizeTLS），`grpc/` 与 `channel/` 只做握手、取证书、帧与错误翻译；会话层、对齐、纪元推送、Tombstone 全部复用，一台实例同一时刻仍只有一条会话 |
+| 鉴权 | 不降级：三条通道都验同一张 CA 签的客户端证书。gRPC、HTTPS 由面板进程终结外层 mTLS（直连，不经 CDN）；WebSocket 在帧内再跑一层 TLS 1.3 + 客户端证书（内层 mTLS），外层可以经 Cloudflare 终结（节点配置 `wscdn=<通信域名>`，外层按系统根验域名），CDN 只见密文，身份与 gRPC 同一套 |
+| 优先序 | settings `node.transport_order`（后台「域名分工」卡「节点主用通道」下拉，缺省 grpc → websocket → https），建流时放进 Welcome；节点落盘 `transport.json`，面板不可达时也按上次的顺序试 |
+| 节点切换 | 同一条通道连续 2 条流拿不到 Welcome 就换下一条配置了地址的通道（退避不复位）；在备用通道上稳定后每 10 分钟探一次优先通道，探通就断掉当前流、立刻在优先通道上重建（一次 Hello 对齐，代价小） |
+| 身份失效 | gRPC：PermissionDenied + trailer `x-pandora-reenroll: required`；帧通道：状态码 `CodeReenroll`（HTTPS 另加头 `X-Pandora-Reenroll: required`）。节点统一成 `errReenrollRequired`，与 Tombstone 同样停止重连 |
+| 接入 | 安装命令带 `--channel 'ws=<host:9444>,https=<host:9444>'`（`InstallTarget.ChannelPort`），写进 `config.json` 的 `panel.channels`；gRPC 接入失败依次经 HTTPS、WebSocket 接入，同一 request_id，CA 指纹三条路都验 |
+| 后台 | 服务器 DTO 与机器列表带 `transport`，副标题显示「经 gRPC / WebSocket / HTTPS 轮询」 |
+| 不做 | gRPC-Web、多通道同时在线做负载分担、改线格式、HTTPS 经 CDN |
 
 ### 11.5 pdnd 端
 
