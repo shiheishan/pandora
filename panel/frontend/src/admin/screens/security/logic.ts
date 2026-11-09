@@ -164,6 +164,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['node.server_unbind', '节点解绑服务器'],
   ['node.status_batch', '批量改节点状态'],
   ['node.traffic_reset', '重置节点流量'],
+  ['node.transport_changed', '改节点通道设置'],
   ['node.update', '改节点'],
   ['node_pool.created', '新建权限组'],
   ['node_pool.deleted', '删除权限组'],
