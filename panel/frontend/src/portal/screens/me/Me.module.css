@@ -25,15 +25,12 @@
 }
 
 .who b {
-  display: flex;
-  align-items: center;
+  display: block;
+  overflow: hidden;
   font-size: calc(1.1875rem * var(--ts-l, 1));
   font-weight: 600;
-}
-
-.who b .chip {
-  font-weight: 600;
-  margin-left: 6px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .who small {
@@ -44,6 +41,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 当前套餐：邮箱下面单独一行，品牌深色字 */
+.who .plan {
+  color: var(--brand-ink);
+  font-weight: 600;
 }
 
 .chev {

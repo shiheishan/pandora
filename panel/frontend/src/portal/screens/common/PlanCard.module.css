@@ -83,6 +83,12 @@
   font-weight: 600;
 }
 
+/* 每档「季付 ¥17」不拆开：折行只落在两档之间（11-09 真站手机：「三年付」与「¥151」被折到两行） */
+.alt > span {
+  display: inline-block;
+  white-space: nowrap;
+}
+
 .rule {
   height: 1px;
   background: linear-gradient(90deg, color-mix(in srgb, var(--shade) 10%, transparent), transparent);

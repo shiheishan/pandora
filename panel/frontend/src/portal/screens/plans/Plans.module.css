@@ -170,6 +170,12 @@
   vertical-align: 2px;
 }
 
+/* 手机按时间列表：「在用」标签另起一行放在名字下面，长名字折行时不夹在名字中间（11-09 真站） */
+.pkN .chip {
+  display: table;
+  margin: 6px 0 2px;
+}
+
 .onSub {
   display: block;
   margin-top: 4px;

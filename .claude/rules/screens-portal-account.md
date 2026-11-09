@@ -17,3 +17,4 @@ paths:
 - 本页写操作都没挂幂等中间件，不带幂等键；签发快捷登录、取绑定码都在点击回调里发，不放进 useEffect。
 - Telegram 卡的讨论群入口只看 `GET v1/me/telegram` 的 `discuss_link`（恒在，null 不显示），只渲染 https 链接；入群审核开没开门户不知道，文案只说「可能需要」。
 - 假后端（`dev/mock/portal/account.ts`）：取码 8 秒后视为已在 Telegram 发送；`multi` 场景已绑定且有用户名，`empty` 场景绑上后没有用户名（演示 C2），`legacy` 场景站点没开 Telegram。
+- 登录的设备先列 5 台（当前这台排第一），其余「展开其余 N 台设备」（`DeviceList.tsx` 的 `DEVICES_SHOWN`；2026-11-09 真站一个账号 60 多条会话，整页四千多像素）。

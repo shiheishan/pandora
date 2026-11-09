@@ -25,7 +25,7 @@ export function Hero({
   const toneClass = tone === 'off' ? css.heroOff : tone === 'empty' ? css.heroEmpty : undefined
 
   return (
-    <Component className={cx(css.hero, toneClass, className)} {...rest}>
+    <Component className={cx(css.hero, toneClass, pill != null && css.withPill, className)} {...rest}>
       {pill != null && (
         <span className={cx(css.pill, pillTone === 'bad' && css.pillBad)}>
           {pill}
