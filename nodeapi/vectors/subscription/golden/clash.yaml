@@ -27,11 +27,109 @@ dns:
   fake-ip-range: 198.18.0.1/16
   use-hosts: true
   use-system-hosts: false
-  fake-ip-filter: ['*.lan', '*.local', '*.arpa', localhost.ptlogin2.qq.com, '+.msftconnecttest.com', '+.msftncsi.com', 'stun.*.*', 'stun.*.*.*', '+.stun.*.*', time.*.com, ntp.*.com, time.*.gov, time.*.edu.cn, '+.pool.ntp.org', '+.market.xiaomi.com']
-  default-nameserver: [223.5.5.5, 119.29.29.29]
-  nameserver: ["https://223.5.5.5/dns-query", "https://doh.pub/dns-query"]
+  cache-algorithm: arc
+  prefer-h3: true
+  fake-ip-filter: ['*.lan', '*.local', '*.arpa', localhost.ptlogin2.qq.com, '+.msftconnecttest.com', '+.msftncsi.com', 'stun.*.*', 'stun.*.*.*', '+.stun.*.*', 'time.*.com', 'ntp.*.com', 'time.*.gov', 'time.*.edu.cn', '+.pool.ntp.org', '+.market.xiaomi.com', '*.localdomain', '*.home.arpa', time.windows.com, time.nist.gov, time.apple.com, time.asia.apple.com, '*.ntp.org.cn', '*.openwrt.pool.ntp.org', time1.cloud.tencent.com, time.ustc.edu.cn, pool.ntp.org, ntp.ubuntu.com, ntp.aliyun.com, ntp1.aliyun.com, ntp2.aliyun.com, ntp3.aliyun.com, ntp4.aliyun.com, ntp5.aliyun.com, ntp6.aliyun.com, ntp7.aliyun.com, time1.aliyun.com, time2.aliyun.com, time3.aliyun.com, time4.aliyun.com, time5.aliyun.com, time6.aliyun.com, time7.aliyun.com, music.163.com, '*.music.163.com', '*.126.net', musicapi.taihe.com, music.taihe.com, songsearch.kugou.com, trackercdn.kugou.com, '*.kuwo.cn', api-jooxtt.sanook.com, api.joox.com, joox.com, y.qq.com, '*.y.qq.com', streamoc.music.tc.qq.com, mobileoc.music.tc.qq.com, isure.stream.qqmusic.qq.com, dl.stream.qqmusic.qq.com, aqqmusic.tc.qq.com, amobile.music.tc.qq.com, '*.xiami.com', '*.music.migu.cn', music.migu.cn, '*.*.*.srv.nintendo.net', '*.*.stun.playstation.net', 'xbox.*.*.microsoft.com', '*.ipv6.microsoft.com', '*.*.xboxlive.com', speedtest.cros.wr.pvp.net]
+  default-nameserver: [223.5.5.5, 119.29.29.29, 180.76.76.76, 182.254.118.118, 180.184.2.2]
+  nameserver: [223.5.5.5, 119.29.29.29, "https://223.5.5.5/dns-query", "https://doh.pub/dns-query", "https://dns.alidns.com/dns-query", "tls://223.5.5.5", "tls://dot.pub", "https://223.6.6.6/dns-query#h3=true"]
   proxy-server-nameserver: ["https://223.5.5.5/dns-query", "https://doh.pub/dns-query"]
-
+  nameserver-policy:
+    '+.openai.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.chatgpt.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.oaistatic.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.oaiusercontent.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.sora.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.anthropic.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.claude.ai': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.claude.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.claudeusercontent.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    'gemini.google.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    'aistudio.google.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    'ai.google.dev': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    'notebooklm.google.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    'makersuite.google.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    'generativelanguage.googleapis.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.perplexity.ai': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.x.ai': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.grok.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.mistral.ai': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.groq.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.meta.ai': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.poe.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.openrouter.ai': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.huggingface.co': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.cursor.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.cursor.sh': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.githubcopilot.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    'copilot-proxy.githubusercontent.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.copilot.microsoft.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.auth0.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.intercom.io': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.intercomcdn.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.featuregates.org': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.statsigapi.net': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.client-api.arkoselabs.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.challenges.cloudflare.com': ['https://1.1.1.1/dns-query#AI 服务', 'https://8.8.8.8/dns-query#AI 服务']
+    '+.telegram.org': ['https://1.1.1.1/dns-query#节点选择', 'https://8.8.8.8/dns-query#节点选择']
+    '+.t.me': ['https://1.1.1.1/dns-query#节点选择', 'https://8.8.8.8/dns-query#节点选择']
+    '+.telegra.ph': ['https://1.1.1.1/dns-query#节点选择', 'https://8.8.8.8/dns-query#节点选择']
+    '+.youtube.com': ['https://1.1.1.1/dns-query#节点选择', 'https://8.8.8.8/dns-query#节点选择']
+    '+.googlevideo.com': ['https://1.1.1.1/dns-query#节点选择', 'https://8.8.8.8/dns-query#节点选择']
+    '+.ytimg.com': ['https://1.1.1.1/dns-query#节点选择', 'https://8.8.8.8/dns-query#节点选择']
+    '+.youtu.be': ['https://1.1.1.1/dns-query#节点选择', 'https://8.8.8.8/dns-query#节点选择']
+    '+.netflix.com': ['https://1.1.1.1/dns-query#节点选择', 'https://8.8.8.8/dns-query#节点选择']
+    '+.netflix.net': ['https://1.1.1.1/dns-query#节点选择', 'https://8.8.8.8/dns-query#节点选择']
+    '+.nflxvideo.net': ['https://1.1.1.1/dns-query#节点选择', 'https://8.8.8.8/dns-query#节点选择']
+    '+.nflximg.net': ['https://1.1.1.1/dns-query#节点选择', 'https://8.8.8.8/dns-query#节点选择']
+    '+.nflxext.com': ['https://1.1.1.1/dns-query#节点选择', 'https://8.8.8.8/dns-query#节点选择']
+    '+.github.com': ['https://1.1.1.1/dns-query#节点选择', 'https://8.8.8.8/dns-query#节点选择']
+    '+.githubusercontent.com': ['https://1.1.1.1/dns-query#节点选择', 'https://8.8.8.8/dns-query#节点选择']
+    '+.githubassets.com': ['https://1.1.1.1/dns-query#节点选择', 'https://8.8.8.8/dns-query#节点选择']
+    '+.github.io': ['https://1.1.1.1/dns-query#节点选择', 'https://8.8.8.8/dns-query#节点选择']
+    '+.jsdelivr.net': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.qq.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.weixin.qq.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.wechat.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.gtimg.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.qpic.cn': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.tencent.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.qcloud.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.myqcloud.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.taobao.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.tmall.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.1688.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.alicdn.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.aliyun.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.aliyuncs.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.alipay.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.jd.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.360buyimg.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.pinduoduo.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.yangkeduo.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.meituan.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.dianping.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.douyin.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.douyincdn.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.byteimg.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.bytedance.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.bilibili.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.hdslb.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.xiaohongshu.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.xhscdn.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.baidu.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.bdstatic.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.amap.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.autonavi.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.163.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.126.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.sina.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.weibo.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.deepseek.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.apple.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.icloud.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.cdn-apple.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    'geosite:cn': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
+    '+.cn': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']
 proxies:
   - {name: "ss-aes128", type: "ss", server: "node.example.com", port: 8388, cipher: "aes-128-gcm", password: "3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b", udp: true}
   - {name: "ss-chacha", type: "ss", server: "node.example.com", port: 8389, cipher: "chacha20-ietf-poly1305", password: "3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b", udp: true}
@@ -95,9 +193,11 @@ proxies:
   - {name: "hk-02", type: "vless", server: "node.example.com", port: 22002, client-fingerprint: "chrome", network: "tcp", reality-opts: {public-key: "EVmCoU4Swh5-Pv9WHB68iac25hNF2VwABHEnIZOTfyE", short-id: "0a1b2c3d"}, servername: "www.example.com", tls: true, udp: true, uuid: "3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b"}
 
 proxy-groups:
-  - {name: 节点选择, type: select, proxies: [自动选择, "ss-aes128", "ss-chacha", "ss2022-aes128", "ss2022-aes256", "hy2-obfs", "hy2-plain", "tuic", "anytls", "anytls-utls-fallback", "socks", "socks-udp", "socks-tls", "http", "http-tls", "mieru-tcp", "mieru-udp", "shadowtls", "trojan-tls-tcp", "trojan-tls-ws", "trojan-tls-grpc", "trojan-tls-httpupgrade", "trojan-tls-fallback", "trojan-reality", "trojan-reality-fallback", "vless-reality-vision", "vless-reality-multi", "vless-reality-grpc", "vless-reality-xhttp", "vless-ws", "vless-ws-nohost", "vless-httpupgrade", "vless-grpc", "vmess-ws", "vmess-tcp", "vmess-grpc", "vmess-httpupgrade", "vless-tls-h2", "vless-reality-h2", "vmess-tls-h2", "vless-tcp-plain", "trojan-legacy-cert", "香港 · 2", "香港 · 3", "自动选择 · 1", "节点 · 1", "东京 · 1", "东京 · 2", "首尔 · 1", "首尔 · 2", "旧", "香港 · 1", "direct · 1", "DIRECT · 1", "REJECT · 1", "block · 1", "节点选择 · 1", "节点 · 2", "shadowtls · shadowtls", "hk-01", "hk-02"]}
-  - {name: 自动选择, type: url-test, url: 'http://www.gstatic.com/generate_204', interval: 300, tolerance: 50, proxies: ["ss-aes128", "ss-chacha", "ss2022-aes128", "ss2022-aes256", "hy2-obfs", "hy2-plain", "tuic", "anytls", "anytls-utls-fallback", "socks", "socks-udp", "socks-tls", "http", "http-tls", "mieru-tcp", "mieru-udp", "shadowtls", "trojan-tls-tcp", "trojan-tls-ws", "trojan-tls-grpc", "trojan-tls-httpupgrade", "trojan-tls-fallback", "trojan-reality", "trojan-reality-fallback", "vless-reality-vision", "vless-reality-multi", "vless-reality-grpc", "vless-reality-xhttp", "vless-ws", "vless-ws-nohost", "vless-httpupgrade", "vless-grpc", "vmess-ws", "vmess-tcp", "vmess-grpc", "vmess-httpupgrade", "vless-tls-h2", "vless-reality-h2", "vmess-tls-h2", "vless-tcp-plain", "trojan-legacy-cert", "香港 · 2", "香港 · 3", "自动选择 · 1", "节点 · 1", "东京 · 1", "东京 · 2", "首尔 · 1", "首尔 · 2", "旧", "香港 · 1", "direct · 1", "DIRECT · 1", "REJECT · 1", "block · 1", "节点选择 · 1", "节点 · 2", "shadowtls · shadowtls", "hk-01", "hk-02"]}
-  - {name: AI 服务, type: select, proxies: [节点选择, "ss-aes128", "ss-chacha", "ss2022-aes128", "ss2022-aes256", "hy2-obfs", "hy2-plain", "tuic", "anytls", "anytls-utls-fallback", "socks", "socks-udp", "socks-tls", "http", "http-tls", "mieru-tcp", "mieru-udp", "shadowtls", "trojan-tls-tcp", "trojan-tls-ws", "trojan-tls-grpc", "trojan-tls-httpupgrade", "trojan-tls-fallback", "trojan-reality", "trojan-reality-fallback", "vless-reality-vision", "vless-reality-multi", "vless-reality-grpc", "vless-reality-xhttp", "vless-ws", "vless-ws-nohost", "vless-httpupgrade", "vless-grpc", "vmess-ws", "vmess-tcp", "vmess-grpc", "vmess-httpupgrade", "vless-tls-h2", "vless-reality-h2", "vmess-tls-h2", "vless-tcp-plain", "trojan-legacy-cert", "香港 · 2", "香港 · 3", "自动选择 · 1", "节点 · 1", "东京 · 1", "东京 · 2", "首尔 · 1", "首尔 · 2", "旧", "香港 · 1", "direct · 1", "DIRECT · 1", "REJECT · 1", "block · 1", "节点选择 · 1", "节点 · 2", "shadowtls · shadowtls", "hk-01", "hk-02"]}
+  - {name: 节点选择, type: select, proxies: [自动选择, 故障转移, "ss-aes128", "ss-chacha", "ss2022-aes128", "ss2022-aes256", "hy2-obfs", "hy2-plain", "tuic", "anytls", "anytls-utls-fallback", "socks", "socks-udp", "socks-tls", "http", "http-tls", "mieru-tcp", "mieru-udp", "shadowtls", "trojan-tls-tcp", "trojan-tls-ws", "trojan-tls-grpc", "trojan-tls-httpupgrade", "trojan-tls-fallback", "trojan-reality", "trojan-reality-fallback", "vless-reality-vision", "vless-reality-multi", "vless-reality-grpc", "vless-reality-xhttp", "vless-ws", "vless-ws-nohost", "vless-httpupgrade", "vless-grpc", "vmess-ws", "vmess-tcp", "vmess-grpc", "vmess-httpupgrade", "vless-tls-h2", "vless-reality-h2", "vmess-tls-h2", "vless-tcp-plain", "trojan-legacy-cert", "香港 · 2", "香港 · 3", "自动选择 · 1", "节点 · 1", "东京 · 1", "东京 · 2", "首尔 · 1", "首尔 · 2", "旧", "香港 · 1", "direct · 1", "DIRECT · 1", "REJECT · 1", "block · 1", "节点选择 · 1", "节点 · 2", "shadowtls · shadowtls", "hk-01", "hk-02", DIRECT]}
+  - {name: 自动选择, type: url-test, url: 'https://www.gstatic.com/generate_204', interval: 600, tolerance: 300, lazy: true, timeout: 5000, proxies: ["ss-aes128", "ss-chacha", "ss2022-aes128", "ss2022-aes256", "hy2-obfs", "hy2-plain", "tuic", "anytls", "anytls-utls-fallback", "socks", "socks-udp", "socks-tls", "http", "http-tls", "mieru-tcp", "mieru-udp", "shadowtls", "trojan-tls-tcp", "trojan-tls-ws", "trojan-tls-grpc", "trojan-tls-httpupgrade", "trojan-tls-fallback", "trojan-reality", "trojan-reality-fallback", "vless-reality-vision", "vless-reality-multi", "vless-reality-grpc", "vless-reality-xhttp", "vless-ws", "vless-ws-nohost", "vless-httpupgrade", "vless-grpc", "vmess-ws", "vmess-tcp", "vmess-grpc", "vmess-httpupgrade", "vless-tls-h2", "vless-reality-h2", "vmess-tls-h2", "vless-tcp-plain", "trojan-legacy-cert", "香港 · 2", "香港 · 3", "自动选择 · 1", "节点 · 1", "东京 · 1", "东京 · 2", "首尔 · 1", "首尔 · 2", "旧", "香港 · 1", "direct · 1", "DIRECT · 1", "REJECT · 1", "block · 1", "节点选择 · 1", "节点 · 2", "shadowtls · shadowtls", "hk-01", "hk-02"]}
+  - {name: 故障转移, type: fallback, url: 'https://www.gstatic.com/generate_204', interval: 300, lazy: true, timeout: 5000, proxies: ["ss-aes128", "ss-chacha", "ss2022-aes128", "ss2022-aes256", "hy2-obfs", "hy2-plain", "tuic", "anytls", "anytls-utls-fallback", "socks", "socks-udp", "socks-tls", "http", "http-tls", "mieru-tcp", "mieru-udp", "shadowtls", "trojan-tls-tcp", "trojan-tls-ws", "trojan-tls-grpc", "trojan-tls-httpupgrade", "trojan-tls-fallback", "trojan-reality", "trojan-reality-fallback", "vless-reality-vision", "vless-reality-multi", "vless-reality-grpc", "vless-reality-xhttp", "vless-ws", "vless-ws-nohost", "vless-httpupgrade", "vless-grpc", "vmess-ws", "vmess-tcp", "vmess-grpc", "vmess-httpupgrade", "vless-tls-h2", "vless-reality-h2", "vmess-tls-h2", "vless-tcp-plain", "trojan-legacy-cert", "香港 · 2", "香港 · 3", "自动选择 · 1", "节点 · 1", "东京 · 1", "东京 · 2", "首尔 · 1", "首尔 · 2", "旧", "香港 · 1", "direct · 1", "DIRECT · 1", "REJECT · 1", "block · 1", "节点选择 · 1", "节点 · 2", "shadowtls · shadowtls", "hk-01", "hk-02"]}
+  - {name: AI 服务, type: fallback, url: 'https://api.openai.com/v1/models', expected-status: 401, interval: 30, lazy: false, timeout: 5000, proxies: [节点选择, AI自动]}
+  - {name: AI自动, type: url-test, url: 'https://api.openai.com/v1/models', expected-status: 401, interval: 300, tolerance: 300, lazy: true, timeout: 5000, proxies: [REJECT, "ss-aes128", "ss-chacha", "ss2022-aes128", "ss2022-aes256", "hy2-obfs", "hy2-plain", "tuic", "anytls", "anytls-utls-fallback", "socks", "socks-udp", "socks-tls", "http", "http-tls", "mieru-tcp", "mieru-udp", "shadowtls", "trojan-tls-tcp", "trojan-tls-ws", "trojan-tls-grpc", "trojan-tls-httpupgrade", "trojan-tls-fallback", "trojan-reality", "trojan-reality-fallback", "vless-reality-vision", "vless-reality-multi", "vless-reality-grpc", "vless-reality-xhttp", "vless-ws", "vless-ws-nohost", "vless-httpupgrade", "vless-grpc", "vmess-ws", "vmess-tcp", "vmess-grpc", "vmess-httpupgrade", "vless-tls-h2", "vless-reality-h2", "vmess-tls-h2", "vless-tcp-plain", "trojan-legacy-cert", "自动选择 · 1", "节点 · 1", "东京 · 1", "东京 · 2", "首尔 · 1", "首尔 · 2", "旧", "direct · 1", "DIRECT · 1", "REJECT · 1", "block · 1", "节点选择 · 1", "节点 · 2", "shadowtls · shadowtls"]}
   - {name: 流媒体, type: select, proxies: [节点选择, "ss-aes128", "ss-chacha", "ss2022-aes128", "ss2022-aes256", "hy2-obfs", "hy2-plain", "tuic", "anytls", "anytls-utls-fallback", "socks", "socks-udp", "socks-tls", "http", "http-tls", "mieru-tcp", "mieru-udp", "shadowtls", "trojan-tls-tcp", "trojan-tls-ws", "trojan-tls-grpc", "trojan-tls-httpupgrade", "trojan-tls-fallback", "trojan-reality", "trojan-reality-fallback", "vless-reality-vision", "vless-reality-multi", "vless-reality-grpc", "vless-reality-xhttp", "vless-ws", "vless-ws-nohost", "vless-httpupgrade", "vless-grpc", "vmess-ws", "vmess-tcp", "vmess-grpc", "vmess-httpupgrade", "vless-tls-h2", "vless-reality-h2", "vmess-tls-h2", "vless-tcp-plain", "trojan-legacy-cert", "香港 · 2", "香港 · 3", "自动选择 · 1", "节点 · 1", "东京 · 1", "东京 · 2", "首尔 · 1", "首尔 · 2", "旧", "香港 · 1", "direct · 1", "DIRECT · 1", "REJECT · 1", "block · 1", "节点选择 · 1", "节点 · 2", "shadowtls · shadowtls", "hk-01", "hk-02"]}
 
 rules:
@@ -118,6 +218,9 @@ rules:
   - DOMAIN-SUFFIX,umengcloud.com,REJECT
   - DOMAIN-SUFFIX,vungle.com,REJECT
   - DOMAIN-SUFFIX,mopub.com,REJECT
+  - DOMAIN-SUFFIX,githubcopilot.com,AI 服务
+  - DOMAIN-SUFFIX,copilot.microsoft.com,AI 服务
+  - DOMAIN,copilot-proxy.githubusercontent.com,AI 服务
   - DOMAIN,browser-intake-datadoghq.com,AI 服务
   - DOMAIN,chat.openai.com.cdn.cloudflare.net,AI 服务
   - DOMAIN,openai-api.arkoselabs.com,AI 服务
@@ -766,6 +869,7 @@ rules:
   - DOMAIN-SUFFIX,sogou.com,DIRECT
   - DOMAIN-SUFFIX,sohu.com,DIRECT
   - DOMAIN-SUFFIX,sspai.com,DIRECT
+  - DOMAIN-SUFFIX,goofish.com,DIRECT
   - DOMAIN-SUFFIX,taobao.com,DIRECT
   - DOMAIN-SUFFIX,tencent.com,DIRECT
   - DOMAIN-SUFFIX,tenpay.com,DIRECT

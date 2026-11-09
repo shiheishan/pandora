@@ -10,6 +10,7 @@ package render
 //   - 不用 geosite 与外部规则集：移动端内核启动时要下载文件，慢或失败都会让 VPN 起不来。
 
 import (
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -52,11 +53,13 @@ dns:
   fake-ip-range: 198.18.0.1/16
   use-hosts: true
   use-system-hosts: false
-  fake-ip-filter: ['*.lan', '*.local', '*.arpa', localhost.ptlogin2.qq.com, '+.msftconnecttest.com', '+.msftncsi.com', 'stun.*.*', 'stun.*.*.*', '+.stun.*.*', time.*.com, ntp.*.com, time.*.gov, time.*.edu.cn, '+.pool.ntp.org', '+.market.xiaomi.com']
-  default-nameserver: [223.5.5.5, 119.29.29.29]
-  nameserver: ` + clashMetaDoH + `
+  cache-algorithm: arc
+  prefer-h3: true
+  fake-ip-filter: ` + clashMetaFakeIPFilter + `
+  default-nameserver: ` + clashMetaDefaultNameserver + `
+  nameserver: ` + clashMetaNameserver + `
   proxy-server-nameserver: ` + clashMetaDoH + `
-{{dns_policy}}
+{{dns_policy}}` + clashMetaNameserverPolicy + `
 {{proxies}}
 
 proxy-groups:
@@ -87,7 +90,10 @@ const clashMetaRulesHead = `  - DOMAIN-SUFFIX,lan,DIRECT
   - DOMAIN-SUFFIX,umeng.com,REJECT
   - DOMAIN-SUFFIX,umengcloud.com,REJECT
   - DOMAIN-SUFFIX,vungle.com,REJECT
-  - DOMAIN-SUFFIX,mopub.com,REJECT`
+  - DOMAIN-SUFFIX,mopub.com,REJECT
+  - DOMAIN-SUFFIX,githubcopilot.com,AI 服务
+  - DOMAIN-SUFFIX,copilot.microsoft.com,AI 服务
+  - DOMAIN,copilot-proxy.githubusercontent.com,AI 服务`
 
 const clashMetaRulesTail = `  - DOMAIN-SUFFIX,apple.com,DIRECT
   - DOMAIN-SUFFIX,icloud.com,DIRECT
@@ -162,6 +168,7 @@ const clashMetaRulesTail = `  - DOMAIN-SUFFIX,apple.com,DIRECT
   - DOMAIN-SUFFIX,sogou.com,DIRECT
   - DOMAIN-SUFFIX,sohu.com,DIRECT
   - DOMAIN-SUFFIX,sspai.com,DIRECT
+  - DOMAIN-SUFFIX,goofish.com,DIRECT
   - DOMAIN-SUFFIX,taobao.com,DIRECT
   - DOMAIN-SUFFIX,tencent.com,DIRECT
   - DOMAIN-SUFFIX,tenpay.com,DIRECT
@@ -199,8 +206,22 @@ func clashMetaDNSPolicy(used map[string]struct{}, dohURL string) string {
 	return b.String()
 }
 
-// clashMetaGroups 生成 Meta 的策略组：节点选择（手动，含信息节点）、自动选择（测速取最快）、AI 服务与流媒体（默认跟节点选择，可单独指定节点）。
-// 没有真实节点时节点选择只含 DIRECT，另外两个跟它走。
+// aiBlockedRegion 匹配 OpenAI 不支持地区的节点名（香港、澳门、俄罗斯、伊朗）与 CN2 线路；AI自动 不收这些节点。
+var aiBlockedRegion = regexp.MustCompile("(?i)香港|HK|Hong|🇭🇰|CN2|HKT|HKBN|澳门|Macau|🇲🇴|俄罗斯|Russia|🇷🇺|伊朗|Iran")
+
+const (
+	probeGstatic = "url: 'https://www.gstatic.com/generate_204'"
+	probeOpenAI  = "url: 'https://api.openai.com/v1/models', expected-status: 401"
+)
+
+// clashMetaGroups 生成 Meta 的策略组，沿用七七云旧模板的行为：
+//   - 节点选择：手动，含自动选择、故障转移、信息节点和 DIRECT；
+//   - 自动选择（测速取最快）与故障转移（按顺序用第一个可用的），都不含信息节点；
+//   - AI 服务：主节点能访问 OpenAI 就跟随节点选择，被地区封锁或访问失败时改走 AI自动（按 OpenAI 的真实响应判断，最长约 30 秒切换）；
+//   - AI自动：只收 OpenAI 支持地区的节点，REJECT 保底，候选被排空时 AI 流量宁可失败也不走错误地区；
+//   - 流媒体：默认跟节点选择，可单独指定节点。
+//
+// 没有真实节点时节点选择只含 DIRECT，AI 服务与流媒体跟它走。
 func clashMetaGroups(realNames, infoNames []string) string {
 	if len(realNames) == 0 {
 		return "  - {name: 节点选择, type: select, proxies: [DIRECT]}\n" +
@@ -212,9 +233,20 @@ func clashMetaGroups(realNames, infoNames []string) string {
 	if len(infoNames) > 0 {
 		selectNames = joinQuoted(infoNames) + ", " + nodes
 	}
-	const probe = "url: 'http://www.gstatic.com/generate_204', interval: 300"
-	return "  - {name: 节点选择, type: select, proxies: [自动选择, " + selectNames + "]}\n" +
-		"  - {name: 自动选择, type: url-test, " + probe + ", tolerance: 50, proxies: [" + nodes + "]}\n" +
-		"  - {name: AI 服务, type: select, proxies: [节点选择, " + nodes + "]}\n" +
+	aiNames := []string{"REJECT"}
+	for _, n := range realNames {
+		if !aiBlockedRegion.MatchString(n) {
+			aiNames = append(aiNames, n)
+		}
+	}
+	aiNodes := "REJECT"
+	if len(aiNames) > 1 {
+		aiNodes = "REJECT, " + joinQuoted(aiNames[1:])
+	}
+	return "  - {name: 节点选择, type: select, proxies: [自动选择, 故障转移, " + selectNames + ", DIRECT]}\n" +
+		"  - {name: 自动选择, type: url-test, " + probeGstatic + ", interval: 600, tolerance: 300, lazy: true, timeout: 5000, proxies: [" + nodes + "]}\n" +
+		"  - {name: 故障转移, type: fallback, " + probeGstatic + ", interval: 300, lazy: true, timeout: 5000, proxies: [" + nodes + "]}\n" +
+		"  - {name: AI 服务, type: fallback, " + probeOpenAI + ", interval: 30, lazy: false, timeout: 5000, proxies: [节点选择, AI自动]}\n" +
+		"  - {name: AI自动, type: url-test, " + probeOpenAI + ", interval: 300, tolerance: 300, lazy: true, timeout: 5000, proxies: [" + aiNodes + "]}\n" +
 		"  - {name: 流媒体, type: select, proxies: [节点选择, " + nodes + "]}"
 }
