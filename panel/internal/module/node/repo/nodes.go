@@ -84,6 +84,21 @@ func (r *Repo) NodeNameTaken(ctx context.Context, name string) (bool, error) {
 	return taken, err
 }
 
+// NodeCountry 是一个在用节点的国家代码与名字（官网首页按地区数节点用）。
+type NodeCountry struct {
+	CountryCode *string `gorm:"column:country_code"`
+	Name        string  `gorm:"column:name"`
+}
+
+// ActiveNodeCountries 列出全部在用（serving_status = 'active'、未删除）节点的国家代码与名字。
+func (r *Repo) ActiveNodeCountries(ctx context.Context) ([]NodeCountry, error) {
+	var out []NodeCountry
+	err := r.d.Conn(ctx).Raw(
+		"SELECT n.country_code, n.name FROM nodes n WHERE n.serving_status = 'active' AND n.deleted_at IS NULL",
+	).Scan(&out).Error
+	return out, err
+}
+
 // NodesByIDsForUpdate 按 id 顺序锁住一批未删除的节点（批量改状态、排序用）；缺失的不在结果里。
 func (r *Repo) NodesByIDsForUpdate(ctx context.Context, ids []uuid.UUID) ([]model.Node, error) {
 	if len(ids) == 0 {
