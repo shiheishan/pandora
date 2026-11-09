@@ -20,7 +20,10 @@
     "tests/smoke/seed.ts",
     "tests/smoke/hook-receiver.ts",
     // 浏览器测试的 *.spec.ts 与 globalSetup 由下面的 playwright 插件从配置里读；table.ts 由 panel-smoke.yml 用 node 跑
-    "tests/browser/table.ts"
+    "tests/browser/table.ts",
+    // 冷启动测速（node 直接跑，.claude/rules/frontend-perf.md）：cold-start.ts 对线上或假后端量，mock-serve.ts 起本机假后端
+    "tests/perf/cold-start.ts",
+    "tests/perf/mock-serve.ts"
   ],
   // dev/prototype 只有样稿 HTML 与 Markdown，不在这几个匹配里，不用另外忽略
   "project": ["src/**/*.{ts,tsx,js}", "dev/**/*.ts", "tests/**/*.ts", "*.{ts,js}"],
@@ -30,5 +33,7 @@
   // knip 的 vite / vitest 插件加载它必然失败；入口已在上面按 mode 列全，这两个插件关掉
   "vite": false,
   "vitest": false,
-  "playwright": { "config": ["tests/browser/playwright.config.ts"] }
+  "playwright": { "config": ["tests/browser/playwright.config.ts"] },
+  // tests/perf/mock-serve.ts 用系统自带的 openssl 现生成自签证书，不是 npm 依赖
+  "ignoreBinaries": ["openssl"]
 }
