@@ -1,7 +1,7 @@
 package service
 
-// 节点防御层上报（特性 defense_v1）的入账。节点按时间窗汇总 (来源, 场景, 入站)，面板在这里校验、合并、幂等落库，
-// 并累加小时汇总；原始行与批次登记保留 3 天，小时汇总保留 30 天（retention.go）。
+// 节点防御层上报（特性 defense_v1）的入账。节点按时间窗汇总 (来源, 场景, 入站, 子原因)，面板在这里校验、合并，
+// 按 (服务器, boot_id) 的批次号水位去重后累加进小时汇总（保留一年，retention.go）；没有原始行表。
 // 报告只含来源键、场景编号、计数、时间与入站标签，不含用户标识、口令或载荷（docs/node-defense/DESIGN.md I9）。
 
 import (
@@ -25,9 +25,13 @@ const (
 	DefenseMaxBuckets = 5000
 	// defenseMaxScenario 是库里 scenario 列允许的最大编号；比它大的是未来场景，也照收（只要在 CHECK 范围内）。
 	defenseMaxScenario = 63
+	// defenseMaxDetail 是库里 detail 列允许的最大子原因编号；越界的按 0（未知）记。
+	defenseMaxDetail = 63
 	// defenseMaxCount 是单桶计数上限，防一个异常节点把汇总撑到溢出。
 	defenseMaxCount = 1 << 30
-	// defenseMaxAge 是接受报告的最大年龄（按窗口结束时间）；批次登记只保留 3 天，更旧的重发无法再去重，所以拒收。
+	// defenseMaxCredentials 是单桶不同凭据数上限（节点端最多记 32 种，再多只是「很多」）。
+	defenseMaxCredentials = 1 << 14
+	// defenseMaxAge 是接受报告的最大年龄（按窗口结束时间）；水位 3 天没动就清掉，更旧的重发无法再去重，所以拒收。
 	defenseMaxAge = 72 * time.Hour
 	// defenseMaxSkew 是允许窗口结束时间比面板时钟快多少。
 	defenseMaxSkew = 10 * time.Minute
@@ -36,7 +40,7 @@ const (
 // ErrDefenseReportInvalid 表示报告本身不合规（节点端缺陷或伪造）：不入账，也不必重发。
 var ErrDefenseReportInvalid = errors.New("node: 防御上报不合规")
 
-// DefenseBucket 是窗口内一个 (来源, 场景, 入站) 的聚合。
+// DefenseBucket 是窗口内一个 (来源, 场景, 入站, 子原因) 的聚合。
 type DefenseBucket struct {
 	Source        netip.Addr
 	Scenario      int
@@ -49,6 +53,12 @@ type DefenseBucket struct {
 	ObserveOnly   bool
 	// 源端口规律摘要（DEF-308）：相邻两次连接的比较对数、端口相同的对数、端口只大了 1～4 的对数。全 0 表示没有采样。
 	PortPairs, PortSame, PortSeq uint32
+	// Detail 是场景的子原因（REALITY 拒绝：不是 TLS、版本、SNI、密钥、认证、时间偏差、短 ID、客户端版本），0 = 没细分。
+	Detail int
+	// DistinctCredentials 是窗口内见过的不同凭据数（认证失败场景），0 = 节点没报。
+	DistinctCredentials uint32
+	// Infrastructure 为真表示来源落在节点配置的基础设施网段（中转入口、探针），节点已按网段折成一桶、不计分。
+	Infrastructure bool
 }
 
 // DefenseStats 是节点防御层的累计计数与状态。
@@ -90,7 +100,7 @@ type DefenseBackend interface {
 
 var _ DefenseBackend = (*Service)(nil)
 
-// IngestDefense 校验、合并并幂等落库一份防御上报。同一 (服务器, boot_id, batch_seq) 重发只入账一次。
+// IngestDefense 校验、合并并落库一份防御上报。同一 (服务器, boot_id) 只收批次号比水位大的：重发与乱序的旧批忽略，状态也不更新。
 func (s *Service) IngestDefense(ctx context.Context, serverID uuid.UUID, r DefenseReport) error {
 	now := s.now().UTC()
 	if r.BootID == "" || len(r.BootID) > 64 || r.BatchSeq == 0 || r.BatchSeq > 1<<62 || len(r.Buckets) > DefenseMaxBuckets {
@@ -103,11 +113,11 @@ func (s *Service) IngestDefense(ctx context.Context, serverID uuid.UUID, r Defen
 	rows := mergeDefenseBuckets(r.Buckets, now)
 	batch := repo.DefenseBatch{ServerID: serverID, BootID: r.BootID, BatchSeq: int64(r.BatchSeq), ReceivedAt: now.Truncate(time.Microsecond)}
 	return s.tx.Do(ctx, func(ctx context.Context) error {
-		fresh, err := s.repo.InsertDefenseBatch(ctx, batch)
+		fresh, err := s.repo.AdvanceDefenseWatermark(ctx, batch)
 		if err != nil || !fresh {
 			return err
 		}
-		if err := s.repo.InsertDefenseEvents(ctx, batch, rows); err != nil {
+		if err := s.repo.AddDefenseHourly(ctx, serverID, rows); err != nil {
 			return err
 		}
 		st := r.Stats
@@ -140,12 +150,13 @@ func kernelFWCode(s string) string {
 }
 
 // mergeDefenseBuckets 把桶规整成入库行：来源按设备键口径重新规整（IPv4 单地址、IPv6 /64，不信任节点端的规整），
-// 丢掉无效来源 / 场景 / 零计数，同一 (来源, 场景, 入站) 合并，时间夹进 [now-72h, now+10min]，结果按键排序（加锁顺序稳定）。
+// 丢掉无效来源 / 场景 / 零计数，同一 (来源, 场景, 入站, 子原因) 合并，时间夹进 [now-72h, now+10min]，结果按键排序（加锁顺序稳定）。
 func mergeDefenseBuckets(in []DefenseBucket, now time.Time) []repo.DefenseEventRow {
 	type key struct {
 		src     string
 		scen    int16
 		inbound string
+		detail  int16
 	}
 	lo, hi := now.Add(-defenseMaxAge), now.Add(defenseMaxSkew)
 	clamp := func(t time.Time) time.Time {
@@ -163,7 +174,11 @@ func mergeDefenseBuckets(in []DefenseBucket, now time.Time) []repo.DefenseEventR
 			continue
 		}
 		src := deviceKey(b.Source)
-		k := key{src: src, scen: int16(b.Scenario), inbound: clipString(b.Inbound, 64)}
+		detail := b.Detail
+		if detail < 0 || detail > defenseMaxDetail {
+			detail = 0
+		}
+		k := key{src: src, scen: int16(b.Scenario), inbound: clipString(b.Inbound, 64), detail: int16(detail)} //nolint:gosec // 场景、子原因都已夹在 [0, 63]
 		first, last := clamp(b.FirstAt), clamp(b.LastAt)
 		if last.Before(first) {
 			first, last = last, first
@@ -175,6 +190,8 @@ func mergeDefenseBuckets(in []DefenseBucket, now time.Time) []repo.DefenseEventR
 		pairs := int32(min(b.PortPairs, uint32(cnt-1)))  //nolint:gosec // 见上
 		same := int32(min(b.PortSame, uint32(pairs)))    //nolint:gosec // 见上
 		seq := int32(min(b.PortSeq, uint32(pairs-same))) //nolint:gosec // 见上
+		// 不同凭据数不会超过连接数。
+		creds := int16(min(b.DistinctCredentials, uint32(cnt), defenseMaxCredentials)) //nolint:gosec // 见上
 		if row := merged[k]; row != nil {
 			row.Count = int32(min(int64(row.Count)+int64(cnt), defenseMaxCount))           //nolint:gosec // 封顶 defenseMaxCount
 			row.PortPairs = int32(min(int64(row.PortPairs)+int64(pairs), defenseMaxCount)) //nolint:gosec // 同上
@@ -189,12 +206,15 @@ func mergeDefenseBuckets(in []DefenseBucket, now time.Time) []repo.DefenseEventR
 			row.Level = max(row.Level, lvl)
 			row.Authenticated = row.Authenticated || b.Authenticated
 			row.ObserveOnly = row.ObserveOnly && b.ObserveOnly
+			row.DistinctCredentials = max(row.DistinctCredentials, creds)
+			row.Infrastructure = row.Infrastructure || b.Infrastructure
 			continue
 		}
 		merged[k] = &repo.DefenseEventRow{
-			Source: src, Scenario: k.scen, Inbound: k.inbound, Count: cnt, FirstAt: first, LastAt: last,
+			Source: src, Scenario: k.scen, Inbound: k.inbound, Detail: k.detail, Count: cnt, FirstAt: first, LastAt: last,
 			Level: lvl, Authenticated: b.Authenticated, ObserveOnly: b.ObserveOnly,
 			PortPairs: pairs, PortSame: same, PortSeq: seq,
+			DistinctCredentials: creds, Infrastructure: b.Infrastructure,
 		}
 	}
 	out := make([]repo.DefenseEventRow, 0, len(merged))
@@ -212,7 +232,10 @@ func mergeDefenseBuckets(in []DefenseBucket, now time.Time) []repo.DefenseEventR
 		if a.Scenario != b.Scenario {
 			return a.Scenario < b.Scenario
 		}
-		return a.Inbound < b.Inbound
+		if a.Inbound != b.Inbound {
+			return a.Inbound < b.Inbound
+		}
+		return a.Detail < b.Detail
 	})
 	return out
 }

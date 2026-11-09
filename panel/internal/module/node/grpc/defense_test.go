@@ -69,7 +69,7 @@ func TestSessionDefenseReportReachesBackend(t *testing.T) {
 		Buckets: []*nodev1.DefenseBucket{
 			{Source: "203.0.113.5", Scenario: nodev1.DefenseScenario_DEFENSE_SCENARIO_AUTH_FAIL, Count: 7, FirstUnixMs: now.Add(-50 * time.Second).UnixMilli(),
 				LastUnixMs: now.UnixMilli(), Inbound: "n1", Level: 2, Authenticated: true, ObserveOnly: false,
-				PortPairs: 6, PortSame: 4, PortSeq: 1},
+				PortPairs: 6, PortSame: 4, PortSeq: 1, Detail: 3, DistinctCredentials: 5, Infrastructure: true},
 			{Source: "not-an-ip", Scenario: nodev1.DefenseScenario_DEFENSE_SCENARIO_TLS_GARBAGE, Count: 1},
 			{Source: " 2001:db8::1 ", Scenario: nodev1.DefenseScenario_DEFENSE_SCENARIO_REPLAY_HIT, Count: 2, ObserveOnly: true},
 		},
@@ -89,6 +89,8 @@ func TestSessionDefenseReportReachesBackend(t *testing.T) {
 		t.Fatalf("桶转换不对：%+v", x)
 	} else if x.PortPairs != 6 || x.PortSame != 4 || x.PortSeq != 1 {
 		t.Fatalf("端口摘要转换不对：%+v", x)
+	} else if x.Detail != 3 || x.DistinctCredentials != 5 || !x.Infrastructure {
+		t.Fatalf("子原因、凭据数或基础设施标记转换不对：%+v", x)
 	}
 	if x := r.Buckets[1]; x.Source.String() != "2001:db8::1" || x.Scenario != 7 || !x.ObserveOnly {
 		t.Fatalf("带空格的 IPv6 来源应被裁剪后解析：%+v", x)

@@ -1,6 +1,7 @@
 package defprofile
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -296,6 +297,18 @@ func TestThresholdBoundaries(t *testing.T) {
 		{"4 inbounds", Input{Hours: one(1, 1), Inbounds: 4, PanelAccounts: NoPanelData}, "inbound_spread", 0},
 		{"5 inbounds", Input{Hours: one(1, 1), Inbounds: 5, PanelAccounts: NoPanelData}, "inbound_spread", 10},
 		{"scanner", Input{Hours: one(1, 1), Class: ipintel.Class{Kind: ipintel.KindScanner, Confidence: ipintel.ConfMedium}, PanelAccounts: NoPanelData}, "net_scanner", 30},
+		{"7 creds", Input{Hours: creds(7, 5), PanelAccounts: NoPanelData}, "cred_rotate", 0},
+		{"8 creds", Input{Hours: creds(8, 5), PanelAccounts: NoPanelData}, "cred_rotate", 25},
+		{"creds max over hours", Input{Hours: append(creds(2, 5), creds(9, 1)...), PanelAccounts: NoPanelData}, "cred_rotate", 25},
+		{"creds not summed over hours", Input{Hours: append(creds(4, 1), creds(4, 1)...), PanelAccounts: NoPanelData}, "cred_rotate", 0},
+		{"creds outside auth_fail ignored", Input{Hours: []Hour{{Start: t0, Server: "a", Scenario: ScenarioReplayHit, Count: 5, DistinctCredentials: 20}}, PanelAccounts: NoPanelData}, "cred_rotate", 0},
+		{"reality not tls", Input{Hours: reality(RealityDetailNotTLS, 1), PanelAccounts: NoPanelData}, "reality_not_tls", 10},
+		{"reality version", Input{Hours: reality(RealityDetailVersion, 1), PanelAccounts: NoPanelData}, "reality_not_tls", 10},
+		{"reality sni", Input{Hours: reality(RealityDetailSNI, 1), PanelAccounts: NoPanelData}, "reality_sni", 5},
+		{"reality sni not tls", Input{Hours: reality(RealityDetailSNI, 1), PanelAccounts: NoPanelData}, "reality_not_tls", 0},
+		{"reality auth detail", Input{Hours: reality(5, 9), PanelAccounts: NoPanelData}, "reality_not_tls", 0},
+		{"reality no detail", Input{Hours: reality(0, 9), PanelAccounts: NoPanelData}, "reality_sni", 0},
+		{"detail outside reality ignored", Input{Hours: []Hour{{Start: t0, Server: "a", Scenario: ScenarioTLSGarbage, Count: 5, Detail: RealityDetailNotTLS}}, PanelAccounts: NoPanelData}, "reality_not_tls", 0},
 	}
 	for _, tc := range cases {
 		got, ok := codes(Profile(tc.in))[tc.code]
@@ -307,4 +320,43 @@ func TestThresholdBoundaries(t *testing.T) {
 	if f := Extract(hoursOfDay(18)); f.HourOfDayUsed != 18 || f.Streak != 1 {
 		t.Fatalf("构造 %+v", f)
 	}
+	if f := Extract(append(reality(RealityDetailNotTLS, 3), reality(RealityDetailVersion, 4)...)); f.RealityNotTLS != 7 || f.RealitySNI != 0 {
+		t.Fatalf("REALITY 子原因累计 %+v", f)
+	}
+}
+
+// 只有一种凭据却反复认证失败：给 0 分的证据（运营线索），不是 cred_rotate；凭据数没报（0）时什么都不给。
+func TestCredentialStaleIsZeroPointLead(t *testing.T) {
+	ev := func(in Input) (Evidence, bool) {
+		for _, e := range Profile(in).Evidence {
+			if e.Code == "cred_stale" {
+				return e, true
+			}
+		}
+		return Evidence{}, false
+	}
+	if _, ok := ev(Input{Hours: creds(1, 19), PanelAccounts: NoPanelData}); ok {
+		t.Fatal("19 次不到门槛")
+	}
+	e, ok := ev(Input{Hours: creds(1, 20), PanelAccounts: NoPanelData})
+	if !ok || e.Points != 0 || !strings.Contains(e.Detail, "20 次") {
+		t.Fatalf("20 次同一凭据应给 0 分证据：%+v %v", e, ok)
+	}
+	if _, ok := ev(Input{Hours: creds(0, 500), PanelAccounts: NoPanelData}); ok {
+		t.Fatal("节点没报凭据数时不该判过期订阅")
+	}
+	if _, ok := ev(Input{Hours: creds(2, 500), PanelAccounts: NoPanelData}); ok {
+		t.Fatal("两种凭据不是同一个账号在重连")
+	}
+	if got := Profile(Input{Hours: creds(1, 20), PanelAccounts: NoPanelData}).Score; got != bruteforcePoints {
+		t.Fatalf("过期订阅只剩认证失败那 %d 分：%d", bruteforcePoints, got)
+	}
+}
+
+func creds(n, count int64) []Hour {
+	return []Hour{{Start: t0, Server: "a", Scenario: ScenarioAuthFail, Count: count, DistinctCredentials: n}}
+}
+
+func reality(detail int, count int64) []Hour {
+	return []Hour{{Start: t0, Server: "a", Scenario: ScenarioRealityReject, Count: count, Detail: detail}}
 }

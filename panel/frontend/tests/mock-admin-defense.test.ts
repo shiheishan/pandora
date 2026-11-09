@@ -44,17 +44,36 @@ describe('mock api · admin node defense', () => {
     }
     expect(o.top_sources.some((s) => s.risk === null)).toBe(true)
     expect(o.top_sources.some((s) => s.risk?.evidence.some((e) => e.points < 0))).toBe(true)
-    // 排行从高到低
-    const events = o.top_sources.map((s) => s.events)
-    expect(events).toEqual([...events].sort((a, b) => b - a))
+    // 排行只含陌生来源，按风险分从高到低（读不到画像按 0），同分按事件数
+    const keys = o.top_sources.map((s) => [s.risk?.score ?? 0, s.events] as const)
+    expect(keys).toEqual([...keys].sort((a, b) => b[0] - a[0] || b[1] - a[1]))
+    // 三栏角色加起来是总数；有一个来源此刻被 L4 规则封着
+    const t = o.totals
+    expect(t.stranger_events + t.authenticated_events + t.infrastructure_events).toBe(t.events)
+    expect(t.stranger_sources + t.authenticated_sources + t.infrastructure_sources).toBe(t.sources)
+    expect(o.top_sources.find((s) => s.source === '198.51.100.23')?.rule).toMatchObject({ level: 4 })
+    // 按入站：按事件数降序，最后有一个节点已删（名字为空）
+    const inEvents = o.inbounds.map((i) => i.events)
+    expect(inEvents).toEqual([...inEvents].sort((a, b) => b - a))
+    expect(o.inbounds.some((i) => i.node_name === '')).toBe(true)
+    // 结论层：每台服务器一句话，与 servers 同序；待确认的 L5 与没封的高分来源都进「需要你看的」，严重的在前
+    const a = o.attention
+    expect(a.verdicts.map((v) => v.server_id)).toEqual(o.servers.map((s) => s.server_id))
+    expect(a.verdicts.map((v) => v.code)).toEqual(expect.arrayContaining(['ok', 'offline', 'fw_helper_error', 'rules_rejected']))
+    expect(a.pending_l5).toBe(1)
+    expect(a.high_risk_open).toBe(2)
+    expect(a.items.map((i) => i.key)).toEqual(expect.arrayContaining(['pending_l5', 'high_risk', 'auto_rules']))
+    const rank = { bad: 0, warn: 1, info: 2, ok: 3 } as const
+    const ranks = a.items.map((i) => rank[i.severity])
+    expect(ranks).toEqual([...ranks].sort((x, y) => x - y))
   })
 
-  it('clamps the window like the Go handler: missing or non-positive is 24, over 720 is 720', async () => {
+  it('clamps the window like the Go handler: missing or non-positive is 24, over a year is a year', async () => {
     const hours = async (q: string) => overviewResponse.parse(await json(await call('GET', `/v1/node-defense/overview${q}`))).window_hours
     expect(await hours('?hours=0')).toBe(24)
     expect(await hours('?hours=abc')).toBe(24)
     expect(await hours('?hours=72')).toBe(72)
-    expect(await hours('?hours=100000')).toBe(720)
+    expect(await hours('?hours=100000')).toBe(8760)
   })
 
   it('replaces settings whole, validates every field, and only bumps the revision on a real change', async () => {

@@ -604,30 +604,6 @@ func TestConfirmAndRevokeProposalPG(t *testing.T) {
 	}
 }
 
-func TestPurgeDefenseRulesRetentionPG(t *testing.T) {
-	svc, e, ctx, _ := newRulesEnv(t)
-	now := svc.now()
-	old, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: time.Hour, Note: "测试"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	fresh, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.10", Level: 4, TTL: time.Hour, Note: "测试"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.RevokeDefenseRule(ctx, old.ID, "撤销"); err != nil {
-		t.Fatal(err)
-	}
-	e.mustExec(t, ctx, `UPDATE node_defense_rules SET revoked_at = ?::timestamptz - interval '31 days' WHERE id = ?`, now, old.ID)
-	n, err := svc.PurgeRetention(ctx, "node_defense_rules", now, 100)
-	if err != nil || n != 1 {
-		t.Fatalf("应只清掉撤销满 30 天的那条：%d %v", n, err)
-	}
-	if left := e.count(t, ctx, `SELECT count(*) FROM node_defense_rules WHERE id = ?`, fresh.ID); left != 1 {
-		t.Fatal("在途的规则不能被清掉")
-	}
-}
-
 // cloneForTest 造一个共用同一份库、事务与审计的兄弟实例（模拟重启后的进程或另一台面板），不带封存器与运行态缓存。
 func cloneForTest(s *Service) *Service {
 	return &Service{repo: s.repo, tx: s.tx, audit: s.audit, now: s.now, lineCache: newDeliveryCache(deliveryCacheSize, deliveryCacheTTL)}

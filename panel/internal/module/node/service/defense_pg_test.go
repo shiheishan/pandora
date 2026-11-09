@@ -3,6 +3,7 @@ package service
 // 防御上报入账（defense.go）的 PostgreSQL 集成测试。
 
 import (
+	"context"
 	"errors"
 	"net/netip"
 	"testing"
@@ -23,7 +24,13 @@ func defBucket(e *trafficEnv, src string, scen int, count uint32, inbound string
 		FirstAt: now.Add(-50 * time.Second), LastAt: now.Add(-10 * time.Second), Level: 2}
 }
 
-// 入账：来源按设备键规整、同键合并、无效项丢弃；小时汇总与状态同时写入。
+// hourlySum 读一台服务器小时汇总的事件总数。
+func hourlySum(t *testing.T, e *trafficEnv, ctx context.Context, server any) int64 {
+	t.Helper()
+	return e.count(t, ctx, `SELECT coalesce(sum(event_count), 0) FROM node_defense_hourly WHERE server_id = ?`, server)
+}
+
+// 入账：来源按设备键规整、同键合并、无效项丢弃；小时汇总按 (来源, 场景, 入站, 子原因) 落行，状态同时写入。
 func TestIngestDefenseStoresAndMergesPG(t *testing.T) {
 	e, ctx := newTrafficEnv(t)
 	server := seedTrafficServer(t, ctx, e)
@@ -40,20 +47,20 @@ func TestIngestDefenseStoresAndMergesPG(t *testing.T) {
 	if err := e.svc.IngestDefense(ctx, server, r); err != nil {
 		t.Fatalf("IngestDefense: %v", err)
 	}
-	if n := e.count(t, ctx, `SELECT count(*) FROM node_defense_events WHERE server_id = ?`, server); n != 3 {
+	if n := e.count(t, ctx, `SELECT count(*) FROM node_defense_hourly WHERE server_id = ?`, server); n != 3 {
 		t.Fatalf("应有 3 行（203.0.113.9×2 个场景、2001:db8:1:2::/64×1），得 %d", n)
 	}
-	if n := e.count(t, ctx, `SELECT event_count FROM node_defense_events WHERE server_id = ? AND source = '203.0.113.9' AND scenario = 6`, server); n != 7 {
+	if n := e.count(t, ctx, `SELECT event_count FROM node_defense_hourly WHERE server_id = ? AND source = '203.0.113.9' AND scenario = 6 AND inbound = 'n1'`, server); n != 7 {
 		t.Fatalf("同键应合并成 7，得 %d", n)
 	}
-	if n := e.count(t, ctx, `SELECT event_count FROM node_defense_events WHERE server_id = ? AND scenario = 2`, server); n != 10 {
+	if n := e.count(t, ctx, `SELECT event_count FROM node_defense_hourly WHERE server_id = ? AND scenario = 2`, server); n != 10 {
 		t.Fatalf("同一 /64 应合并成 10，得 %d", n)
 	}
 	var src string
-	if err := e.row(ctx, `SELECT host(source) FROM node_defense_events WHERE server_id = ? AND scenario = 2`, server).Scan(&src); err != nil || src != "2001:db8:1:2::" {
+	if err := e.row(ctx, `SELECT host(source) FROM node_defense_hourly WHERE server_id = ? AND scenario = 2`, server).Scan(&src); err != nil || src != "2001:db8:1:2::" {
 		t.Fatalf("IPv6 应存 /64 前缀地址，得 %q %v", src, err)
 	}
-	if n := e.count(t, ctx, `SELECT sum(event_count) FROM node_defense_hourly WHERE server_id = ?`, server); n != 18 {
+	if n := hourlySum(t, e, ctx, server); n != 18 {
 		t.Fatalf("小时汇总应累计 18，得 %d", n)
 	}
 	var mode string
@@ -87,34 +94,59 @@ func TestIngestDefenseKernelFWCodePG(t *testing.T) {
 	}
 }
 
-// 幂等：同一 (服务器, boot_id, batch_seq) 重发不重复计数；换批次号才累加。
-func TestIngestDefenseIsIdempotentPG(t *testing.T) {
+// 水位去重：同一 (服务器, boot_id) 只收批次号比水位大的。重发、乱序的旧批（含补发的中间号）都忽略，连状态也不更新；
+// 换 boot_id 的进程从 1 重新计。
+func TestIngestDefenseWatermarkPG(t *testing.T) {
 	e, ctx := newTrafficEnv(t)
 	server := seedTrafficServer(t, ctx, e)
+	lastSeq := func(boot string) int64 {
+		t.Helper()
+		return e.count(t, ctx, `SELECT coalesce(max(last_seq), 0) FROM node_defense_watermarks WHERE server_id = ? AND boot_id = ?`, server, boot)
+	}
 	r := defReport(e, "boot-1", 1, defBucket(e, "203.0.113.9", 6, 5, "n1"))
 	for i := 0; i < 3; i++ {
 		if err := e.svc.IngestDefense(ctx, server, r); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if n := e.count(t, ctx, `SELECT sum(event_count) FROM node_defense_hourly WHERE server_id = ?`, server); n != 5 {
-		t.Fatalf("重发三次仍应是 5，得 %d", n)
-	}
-	if n := e.count(t, ctx, `SELECT count(*) FROM node_defense_batches WHERE server_id = ?`, server); n != 1 {
-		t.Fatalf("批次登记应只有 1 条，得 %d", n)
+	if n := hourlySum(t, e, ctx, server); n != 5 || lastSeq("boot-1") != 1 {
+		t.Fatalf("重发三次仍应是 5、水位 1，得 %d / %d", n, lastSeq("boot-1"))
 	}
 	if err := e.svc.IngestDefense(ctx, server, defReport(e, "boot-1", 2, defBucket(e, "203.0.113.9", 6, 4, "n1"))); err != nil {
 		t.Fatal(err)
 	}
-	if n := e.count(t, ctx, `SELECT sum(event_count) FROM node_defense_hourly WHERE server_id = ?`, server); n != 9 {
-		t.Fatalf("新批次应累加到 9，得 %d", n)
+	if n := hourlySum(t, e, ctx, server); n != 9 || lastSeq("boot-1") != 2 {
+		t.Fatalf("新批次应累加到 9、水位 2，得 %d / %d", n, lastSeq("boot-1"))
 	}
-	// 节点重启换了 boot_id，批次号从 1 重新开始，不能被当成重发。
+	// 乱序到达的旧批：计数与状态都不能进来
+	stale := defReport(e, "boot-1", 1, defBucket(e, "203.0.113.9", 6, 100, "n1"))
+	stale.Stats.Mode = "enforce"
+	if err := e.svc.IngestDefense(ctx, server, stale); err != nil {
+		t.Fatal(err)
+	}
+	var mode string
+	if err := e.row(ctx, `SELECT mode FROM node_defense_status WHERE server_id = ?`, server).Scan(&mode); err != nil || mode != "monitor" {
+		t.Fatalf("旧批不该更新状态：%q %v", mode, err)
+	}
+	if n := hourlySum(t, e, ctx, server); n != 9 || lastSeq("boot-1") != 2 {
+		t.Fatalf("旧批应被忽略，仍是 9 / 水位 2，得 %d / %d", n, lastSeq("boot-1"))
+	}
+	// 跳号（中间的被节点丢掉了）照收，水位跟到最新；之后补来的中间号不再收
+	if err := e.svc.IngestDefense(ctx, server, defReport(e, "boot-1", 5, defBucket(e, "203.0.113.9", 6, 1, "n1"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.IngestDefense(ctx, server, defReport(e, "boot-1", 3, defBucket(e, "203.0.113.9", 6, 50, "n1"))); err != nil {
+		t.Fatal(err)
+	}
+	if n := hourlySum(t, e, ctx, server); n != 10 || lastSeq("boot-1") != 5 {
+		t.Fatalf("跳号后应是 10 / 水位 5，得 %d / %d", n, lastSeq("boot-1"))
+	}
+	// 节点重启换了 boot_id，批次号从 1 重新开始，不能被当成旧批。
 	if err := e.svc.IngestDefense(ctx, server, defReport(e, "boot-2", 1, defBucket(e, "203.0.113.9", 6, 1, "n1"))); err != nil {
 		t.Fatal(err)
 	}
-	if n := e.count(t, ctx, `SELECT sum(event_count) FROM node_defense_hourly WHERE server_id = ?`, server); n != 10 {
-		t.Fatalf("新进程的第 1 批应累加到 10，得 %d", n)
+	if n := hourlySum(t, e, ctx, server); n != 11 || lastSeq("boot-2") != 1 || lastSeq("boot-1") != 5 {
+		t.Fatalf("新进程的第 1 批应累加到 11，两个进程各一条水位，得 %d / %d / %d", n, lastSeq("boot-2"), lastSeq("boot-1"))
 	}
 }
 
@@ -142,57 +174,78 @@ func TestIngestDefenseRejectsInvalidPG(t *testing.T) {
 			t.Errorf("%s: 应拒收，得 %v", name, err)
 		}
 	}
-	if n := e.count(t, ctx, `SELECT count(*) FROM node_defense_batches WHERE server_id = ?`, server); n != 0 {
-		t.Fatalf("被拒的报告不该留下任何批次，得 %d", n)
+	if n := e.count(t, ctx, `SELECT count(*) FROM node_defense_watermarks WHERE server_id = ?`, server); n != 0 {
+		t.Fatalf("被拒的报告不该推进水位，得 %d", n)
 	}
 }
 
-// 时间夹取：节点报的时间超出 [now-72h, now+10min] 的被夹进范围，不会把小时汇总写到很久以前或未来。
+// 时间夹取：节点报的时间超出 [now-72h, now+10min] 的被夹进范围，小时汇总不会落到很久以前或未来。
 func TestIngestDefenseClampsTimesPG(t *testing.T) {
 	e, ctx := newTrafficEnv(t)
 	server := seedTrafficServer(t, ctx, e)
 	now := e.svc.now()
 	b := defBucket(e, "203.0.113.9", 6, 1, "n1")
 	b.FirstAt, b.LastAt = now.Add(-400*time.Hour), now.Add(48*time.Hour)
-	if err := e.svc.IngestDefense(ctx, server, defReport(e, "boot-1", 1, b)); err != nil {
+	old := defBucket(e, "203.0.113.10", 6, 1, "n1")
+	old.FirstAt, old.LastAt = now.Add(-500*time.Hour), now.Add(-400*time.Hour) // 按 last_at 落小时，太旧的夹到 now-72h
+	if err := e.svc.IngestDefense(ctx, server, defReport(e, "boot-1", 1, b, old)); err != nil {
 		t.Fatal(err)
 	}
-	if n := e.count(t, ctx, `SELECT count(*) FROM node_defense_events WHERE server_id = ? AND first_at >= ? AND last_at <= ?`,
-		server, now.Add(-72*time.Hour-time.Second), now.Add(10*time.Minute+time.Second)); n != 1 {
-		t.Fatalf("时间应被夹进允许范围")
-	}
-	if n := e.count(t, ctx, `SELECT count(*) FROM node_defense_hourly WHERE server_id = ? AND hour_start <= ?`, server, now.Add(10*time.Minute)); n != 1 {
-		t.Fatalf("小时汇总不该落在未来")
+	if n := e.count(t, ctx, `SELECT count(*) FROM node_defense_hourly WHERE server_id = ? AND hour_start >= ? AND hour_start <= ?`,
+		server, now.Add(-73*time.Hour), now.Add(10*time.Minute)); n != 2 {
+		t.Fatalf("两行小时汇总都应落在允许范围内，得 %d", n)
 	}
 }
 
-// 同一小时的多批累加，最高级别取大、认证标记取或；UDP 观察只在全部批次都是观察时才保持为真。
+// 同一小时的多批累加：最高级别取大、认证标记取或、UDP 观察只在全部批次都是观察时为真、不同凭据数取最大、
+// 基础设施标记取或；入站与子原因是键的一部分，各自成行；越界的子原因记成 0，凭据数不超过连接数。
 func TestIngestDefenseHourlyAggregatesPG(t *testing.T) {
 	e, ctx := newTrafficEnv(t)
 	server := seedTrafficServer(t, ctx, e)
-	a := defBucket(e, "203.0.113.9", 6, 2, "n1")
-	a.Level = 1
-	a.ObserveOnly = true
-	b := defBucket(e, "203.0.113.9", 6, 3, "n1")
-	b.Level = 3
-	b.Authenticated = true
+	a := defBucket(e, "203.0.113.9", 6, 10, "n1")
+	a.Level, a.ObserveOnly, a.DistinctCredentials, a.Infrastructure = 1, true, 8, true
 	if err := e.svc.IngestDefense(ctx, server, defReport(e, "boot-1", 1, a)); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.IngestDefense(ctx, server, defReport(e, "boot-1", 2, b)); err != nil {
+	b := defBucket(e, "203.0.113.9", 6, 3, "n1")
+	b.Level, b.Authenticated, b.DistinctCredentials = 3, true, 2
+	c := defBucket(e, "203.0.113.9", 6, 4, "n1")
+	c.Detail, c.DistinctCredentials = 3, 9 // 凭据数超过连接数，按连接数截
+	d0 := defBucket(e, "203.0.113.9", 6, 5, "n2")
+	d0.Infrastructure, d0.DistinctCredentials = true, 3 // 同一批里先到的桶带标记，后到的不带：合并后标记要留住、凭据数取大
+	d := defBucket(e, "203.0.113.9", 6, 1, "n2")
+	x := defBucket(e, "203.0.113.9", 6, 1, "n1")
+	x.Detail = 99 // 越界子原因 → 0，与 b 合并
+	if err := e.svc.IngestDefense(ctx, server, defReport(e, "boot-1", 2, b, c, d0, d, x)); err != nil {
 		t.Fatal(err)
 	}
-	var count, level int64
-	var auth, observe bool
-	if err := e.row(ctx, `SELECT event_count, max_level, authenticated, observe_only FROM node_defense_hourly WHERE server_id = ?`, server).Scan(&count, &level, &auth, &observe); err != nil {
+	if n := e.count(t, ctx, `SELECT count(*) FROM node_defense_hourly WHERE server_id = ?`, server); n != 3 {
+		t.Fatalf("应有 3 行（n1/0、n1/3、n2/0），得 %d", n)
+	}
+	var count, level, creds int64
+	var auth, observe, infra bool
+	if err := e.row(ctx, `SELECT event_count, max_level, authenticated, observe_only, distinct_credentials, infrastructure
+		FROM node_defense_hourly WHERE server_id = ? AND inbound = 'n1' AND detail = 0`, server).Scan(&count, &level, &auth, &observe, &creds, &infra); err != nil {
 		t.Fatal(err)
 	}
-	if count != 5 || level != 3 || !auth || observe {
-		t.Fatalf("小时汇总不对：count=%d level=%d auth=%v observe=%v", count, level, auth, observe)
+	if count != 14 || level != 3 || !auth || observe || creds != 8 || !infra {
+		t.Fatalf("小时汇总不对：count=%d level=%d auth=%v observe=%v creds=%d infra=%v", count, level, auth, observe, creds, infra)
+	}
+	if err := e.row(ctx, `SELECT event_count, distinct_credentials, infrastructure FROM node_defense_hourly WHERE server_id = ? AND inbound = 'n1' AND detail = 3`, server).Scan(&count, &creds, &infra); err != nil {
+		t.Fatal(err)
+	}
+	if count != 4 || creds != 4 || infra {
+		t.Fatalf("子原因 3 那行不对：count=%d creds=%d infra=%v", count, creds, infra)
+	}
+	if err := e.row(ctx, `SELECT event_count, distinct_credentials, infrastructure FROM node_defense_hourly WHERE server_id = ? AND inbound = 'n2'`, server).Scan(&count, &creds, &infra); err != nil {
+		t.Fatal(err)
+	}
+	if count != 6 || creds != 3 || !infra {
+		t.Fatalf("入站 n2 应单独成行、同批合并取大取或：count=%d creds=%d infra=%v", count, creds, infra)
 	}
 }
 
-// 保留期：原始行与批次 3 天、小时汇总 30 天，分别按各自的截止时间清。
+// 保留期：水位 3 天没动就清，小时汇总留一年，分别按各自的截止时间清。
 func TestPurgeDefenseRetentionPG(t *testing.T) {
 	e, ctx := newTrafficEnv(t)
 	server := seedTrafficServer(t, ctx, e)
@@ -200,10 +253,9 @@ func TestPurgeDefenseRetentionPG(t *testing.T) {
 	if err := e.svc.IngestDefense(ctx, server, defReport(e, "boot-1", 1, defBucket(e, "203.0.113.9", 6, 5, "n1"))); err != nil {
 		t.Fatal(err)
 	}
-	// 把这批的入库时间改成 4 天前，把小时汇总改成 31 天前。
-	e.mustExec(t, ctx, `UPDATE node_defense_batches SET received_at = ? WHERE server_id = ?`, now.AddDate(0, 0, -4), server)
-	e.mustExec(t, ctx, `UPDATE node_defense_events SET received_at = ? WHERE server_id = ?`, now.AddDate(0, 0, -4), server)
-	e.mustExec(t, ctx, `UPDATE node_defense_hourly SET hour_start = ? WHERE server_id = ?`, now.AddDate(0, 0, -31).Truncate(time.Hour), server)
+	// 把水位改成 4 天没动、小时汇总改成 366 天前。
+	e.mustExec(t, ctx, `UPDATE node_defense_watermarks SET updated_at = ? WHERE server_id = ?`, now.AddDate(0, 0, -4), server)
+	e.mustExec(t, ctx, `UPDATE node_defense_hourly SET hour_start = ? WHERE server_id = ?`, now.AddDate(0, 0, -366).Truncate(time.Hour), server)
 
 	purge := func(table string) int64 {
 		t.Helper()
@@ -213,26 +265,29 @@ func TestPurgeDefenseRetentionPG(t *testing.T) {
 		}
 		return n
 	}
-	if purge("node_defense_events") != 1 || purge("node_defense_batches") != 1 || purge("node_defense_hourly") != 1 {
-		t.Fatal("过期的原始行、批次、小时汇总各应清掉 1 行")
+	if purge("node_defense_watermarks") != 1 || purge("node_defense_hourly") != 1 {
+		t.Fatal("过期的水位、小时汇总各应清掉 1 行")
 	}
-	if n := e.count(t, ctx, `SELECT (SELECT count(*) FROM node_defense_events) + (SELECT count(*) FROM node_defense_batches) + (SELECT count(*) FROM node_defense_hourly)`); n != 0 {
+	if n := e.count(t, ctx, `SELECT (SELECT count(*) FROM node_defense_watermarks) + (SELECT count(*) FROM node_defense_hourly)`); n != 0 {
 		t.Fatalf("应清空，得 %d", n)
 	}
+	// 规则历史不清理：不是保留期表。
+	if _, err := e.svc.PurgeRetention(ctx, "node_defense_rules", now, 100); err == nil {
+		t.Fatal("规则表不该在保留期清理里")
+	}
 
-	// 没过期的不动：2 天前的原始行、29 天前的小时汇总。
+	// 没过期的不动：2 天前的水位、364 天前的小时汇总。
 	if err := e.svc.IngestDefense(ctx, server, defReport(e, "boot-1", 2, defBucket(e, "203.0.113.9", 6, 5, "n1"))); err != nil {
 		t.Fatal(err)
 	}
-	e.mustExec(t, ctx, `UPDATE node_defense_batches SET received_at = ? WHERE server_id = ?`, now.AddDate(0, 0, -2), server)
-	e.mustExec(t, ctx, `UPDATE node_defense_events SET received_at = ? WHERE server_id = ?`, now.AddDate(0, 0, -2), server)
-	e.mustExec(t, ctx, `UPDATE node_defense_hourly SET hour_start = ? WHERE server_id = ?`, now.AddDate(0, 0, -29).Truncate(time.Hour), server)
-	if purge("node_defense_events") != 0 || purge("node_defense_batches") != 0 || purge("node_defense_hourly") != 0 {
+	e.mustExec(t, ctx, `UPDATE node_defense_watermarks SET updated_at = ? WHERE server_id = ?`, now.AddDate(0, 0, -2), server)
+	e.mustExec(t, ctx, `UPDATE node_defense_hourly SET hour_start = ? WHERE server_id = ?`, now.AddDate(0, 0, -364).Truncate(time.Hour), server)
+	if purge("node_defense_watermarks") != 0 || purge("node_defense_hourly") != 0 {
 		t.Fatal("没过期的不该被清")
 	}
 }
 
-// 防御统计只保留最新的一份，较旧的报告不覆盖；同一进程的丢桶数累加，换进程重新计。
+// 防御统计只保留最新的一份；同一进程的丢桶数累加，换进程重新计。
 func TestUpsertDefenseStatusKeepsNewestPG(t *testing.T) {
 	e, ctx := newTrafficEnv(t)
 	server := seedTrafficServer(t, ctx, e)
@@ -262,14 +317,14 @@ func TestUpsertDefenseStatusKeepsNewestPG(t *testing.T) {
 	}
 }
 
-// 先后两份报告的处理顺序和它们的时间相反（两个事务并发提交时会发生）：较旧的那份不能把统计覆盖回去。
+// 两台实例同一服务器（各自的 boot_id）交替上报时，时间更早的那份不能把统计覆盖回去（水位按进程分，挡不住这种情况，靠 reported_at）。
 func TestUpsertDefenseStatusOlderReportDoesNotOverwritePG(t *testing.T) {
 	e, ctx := newTrafficEnv(t)
 	server := seedTrafficServer(t, ctx, e)
 	base := e.svc.now()
 
 	e.svc.now = func() time.Time { return base.Add(2 * time.Minute) }
-	newer := defReport(e, "boot-1", 2, defBucket(e, "203.0.113.9", 6, 1, "n1"))
+	newer := defReport(e, "boot-a", 1, defBucket(e, "203.0.113.9", 6, 1, "n1"))
 	newer.Stats.Mode = "enforce"
 	newer.Stats.Tarpitted = 50
 	if err := e.svc.IngestDefense(ctx, server, newer); err != nil {
@@ -277,7 +332,7 @@ func TestUpsertDefenseStatusOlderReportDoesNotOverwritePG(t *testing.T) {
 	}
 
 	e.svc.now = func() time.Time { return base }
-	older := defReport(e, "boot-1", 1, defBucket(e, "203.0.113.9", 6, 1, "n1"))
+	older := defReport(e, "boot-b", 1, defBucket(e, "203.0.113.9", 6, 1, "n1"))
 	older.Stats.Mode = "monitor"
 	older.Stats.Tarpitted = 5
 	if err := e.svc.IngestDefense(ctx, server, older); err != nil {
@@ -292,8 +347,71 @@ func TestUpsertDefenseStatusOlderReportDoesNotOverwritePG(t *testing.T) {
 	if mode != "enforce" || tarpitted != 50 {
 		t.Fatalf("较旧的报告覆盖了较新的统计：mode=%q tarpitted=%d", mode, tarpitted)
 	}
-	// 但较旧的那份事件照常入账（批次不同，不是重发）。
-	if n := e.count(t, ctx, `SELECT count(*) FROM node_defense_batches WHERE server_id = ?`, server); n != 2 {
-		t.Fatalf("两份批次都应入账，得 %d", n)
+	// 但较旧的那份事件照常入账（另一个进程的第 1 批，不是旧批）。
+	if n := hourlySum(t, e, ctx, server); n != 2 {
+		t.Fatalf("两份都应入账，得 %d", n)
+	}
+}
+
+// 按天汇总：从小时汇总重算昨天与今天（UTC），来源角色按「这一天、这台服务器」定（基础设施 > 认证过 > 陌生），
+// 更早的天不动；重复执行不改写，新数据进来再跑会更新当天的行。
+func TestRollupDefenseDailyPG(t *testing.T) {
+	e, ctx := newTrafficEnv(t)
+	server := seedTrafficServer(t, ctx, e)
+	now := time.Date(2026, 11, 9, 5, 0, 0, 0, time.UTC)
+	e.svc.now = func() time.Time { return now }
+	at := func(b DefenseBucket, ts time.Time) DefenseBucket {
+		b.FirstAt, b.LastAt = ts, ts
+		return b
+	}
+	today := func(h int) time.Time { return time.Date(2026, 11, 9, h, 0, 0, 0, time.UTC) }
+	old := at(defBucket(e, "203.0.113.9", 6, 7, "n1"), time.Date(2026, 11, 7, 10, 0, 0, 0, time.UTC))
+	y := at(defBucket(e, "203.0.113.1", 6, 4, "n1"), time.Date(2026, 11, 8, 1, 0, 0, 0, time.UTC)) // 昨天、早于 now 的钟点
+	s1 := at(defBucket(e, "203.0.113.1", 6, 2, "n2"), today(1))
+	a1 := at(defBucket(e, "203.0.113.2", 6, 3, "n1"), today(2))
+	a1.Authenticated = true
+	a2 := at(defBucket(e, "203.0.113.2", 7, 5, "n1"), today(3)) // 同一天认证过的来源，其余事件也算认证过
+	inf := at(defBucket(e, "198.51.100.7", 6, 10, "n1"), today(4))
+	inf.Authenticated, inf.Infrastructure = true, true
+	s2 := at(defBucket(e, "203.0.113.3", 6, 1, "n1"), today(4))
+	if err := e.svc.IngestDefense(ctx, server, defReport(e, "boot-1", 1, old, y, s1, a1, a2, inf, s2)); err != nil {
+		t.Fatal(err)
+	}
+	n, err := e.svc.RollupDefenseDaily(ctx)
+	if err != nil || n != 4 {
+		t.Fatalf("应写 4 行（昨天陌生、今天三类），得 %d err=%v", n, err)
+	}
+	cell := func(day, role, col string) int64 {
+		return e.count(t, ctx, `SELECT coalesce(sum(`+col+`), -1) FROM node_defense_daily WHERE server_id = ? AND day = ?::date AND role = ?`, server, day, role)
+	}
+	want := []struct {
+		day, role       string
+		events, sources int64
+	}{
+		{"2026-11-08", "stranger", 4, 1},
+		{"2026-11-09", "stranger", 3, 2},
+		{"2026-11-09", "authenticated", 8, 1},
+		{"2026-11-09", "infrastructure", 10, 1},
+	}
+	for _, w := range want {
+		if ev, src := cell(w.day, w.role, "event_count"), cell(w.day, w.role, "source_count"); ev != w.events || src != w.sources {
+			t.Fatalf("%s %s：事件 %d 来源 %d，期望 %d / %d", w.day, w.role, ev, src, w.events, w.sources)
+		}
+	}
+	if c := e.count(t, ctx, `SELECT count(*) FROM node_defense_daily WHERE server_id = ? AND day < '2026-11-08'`, server); c != 0 {
+		t.Fatalf("前天的不在重算范围内，得 %d 行", c)
+	}
+	if n, err := e.svc.RollupDefenseDaily(ctx); err != nil || n != 0 {
+		t.Fatalf("没有新数据时重跑不改写，得 %d err=%v", n, err)
+	}
+	more := at(defBucket(e, "203.0.113.4", 6, 6, "n1"), today(4))
+	if err := e.svc.IngestDefense(ctx, server, defReport(e, "boot-1", 2, more)); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := e.svc.RollupDefenseDaily(ctx); err != nil || n != 1 {
+		t.Fatalf("新数据进来只更新今天的陌生行，得 %d err=%v", n, err)
+	}
+	if ev, src := cell("2026-11-09", "stranger", "event_count"), cell("2026-11-09", "stranger", "source_count"); ev != 9 || src != 3 {
+		t.Fatalf("今天陌生应为 9 / 3，得 %d / %d", ev, src)
 	}
 }

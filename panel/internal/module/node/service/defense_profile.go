@@ -13,8 +13,10 @@ import (
 )
 
 const (
-	// DefenseProfileWindowDays 是画像读小时汇总的回看天数（小时汇总保留 30 天）。
-	DefenseProfileWindowDays = DefenseHourlyRetentionDays
+	// DefenseProfileWindowDays 是画像读小时汇总的回看天数：节点今天的行为看 30 天就够，小时汇总本身留得更久（retention.go）。
+	DefenseProfileWindowDays = 30
+	// defenseInboundWindowDays 是「最近碰过几个入站」的回看天数：窗口短才说明是在横扫，太长会把换过节点的真用户也算进去。
+	defenseInboundWindowDays = 3
 	// defenseProfileMaxSources 是一次画像最多处理的来源数。
 	defenseProfileMaxSources = 200
 )
@@ -66,10 +68,10 @@ func (s *Service) ProfileSources(ctx context.Context, sources []string) map[stri
 	for _, r := range hourRows {
 		hoursBy[r.Source] = append(hoursBy[r.Source], defprofile.Hour{
 			Start: r.HourStart.UTC(), Server: r.ServerID, Scenario: r.Scenario, Count: r.EventCount, MaxLevel: r.MaxLevel, Authenticated: r.Authenticated,
-			PortPairs: r.PortPairs, PortSame: r.PortSame, PortSeq: r.PortSeq,
+			PortPairs: r.PortPairs, PortSame: r.PortSame, PortSeq: r.PortSeq, Detail: r.Detail, DistinctCredentials: r.DistinctCredentials,
 		})
 	}
-	inbounds, err := s.repo.DefenseSourceInbounds(ctx, texts, now.AddDate(0, 0, -DefenseRawRetentionDays))
+	inbounds, err := s.repo.DefenseSourceInbounds(ctx, texts, now.AddDate(0, 0, -defenseInboundWindowDays))
 	if err != nil {
 		inbounds = nil
 	}

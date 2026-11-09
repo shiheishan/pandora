@@ -4,11 +4,15 @@
 # 面板侧评分与名称。每个变异体必须被测试杀死。观测函数里的 recover 是兜底、没法注入 panic，不在变异范围内。
 # 用法：bash mutate-fp.sh [名字过滤]
 source /mnt/c/Users/AUAS/.zcode/workspace/draft-5a9ca4ce-8861-4f93-a173-8463fba52177/wsl-dev.sh
+# wsl-dev.sh 把 PANDORA_REPO 写死成主仓库；在 worktree 里跑要传 MUTATE_REPO=<worktree 路径>
+PANDORA_REPO="${MUTATE_REPO:-$PANDORA_REPO}"
 survived=0
 FILTER="${1:-}"
 run() { # name file(相对仓库根) pkgdir(相对仓库根) regex sed-expr
   [ -n "$FILTER" ] && [[ "$1" != *$FILTER* ]] && return
   cd "$PANDORA_REPO" || exit 97
+  # 文件不在就报，不能往下走：恢复那步的 cp 会把上一个变异体的备份写成这个名字的新文件
+  if [ ! -f "$2" ]; then echo "MISSING  $1 ($2)"; survived=$((survived+1)); return; fi
   cp "$2" /tmp/mutfp.bak
   sed -i "$5" "$2"
   if cmp -s "$2" /tmp/mutfp.bak; then echo "NO-CHANGE $1 (bad mutant)"; survived=$((survived+1)); return; fi
@@ -25,14 +29,8 @@ FP=pdnd/internal/tlsfp
 KR='^(TestScannerFP|TestHelloObserver|TestScenarioNumbers)'
 K=pdnd/kernel
 
-# ja4.go：记录与握手解析
+# ja4.go：握手解析（记录层 ParseRecord 自 1f64510f 起只在 record_test.go 里给测试向量用，不再变异）
 J=$FP/ja4.go
-run p-record-major $J $FP '^Test' 's#if b\[0\] != 0x16 || b\[1\] != 0x03 {#if b[0] != 0x16 {#'
-run p-record-type $J $FP '^Test' 's#if b\[0\] != 0x16 || b\[1\] != 0x03 {#if b[1] != 0x03 {#'
-run p-len-zero $J $FP '^Test' 's#if n == 0 || n > maxRecord {#if n > maxRecord {#'
-run p-len-max-strict $J $FP '^Test' 's#if n == 0 || n > maxRecord {#if n == 0 || n >= maxRecord {#'
-run p-len-max-loose $J $FP '^Test' 's#if n == 0 || n > maxRecord {#if n == 0 || n > maxRecord+1 {#'
-run p-short-body $J $FP '^Test' 's#if len(b) < recordHeaderLen+n {#if len(b) < recordHeaderLen+n-1 {#'
 run p-hello-type $J $FP '^Test' 's#if b\[0\] != 1 {#if b[0] > 2 {#'
 run p-fragment-as-short $J $FP '^Test' 's#return nil, ErrFragmented#return nil, ErrShort#'
 run p-sid-31 $J $FP '^Test' 's#len(sid) > 32#len(sid) > 31#'
@@ -102,14 +100,13 @@ run f-gate-tls $D $K "$KR" 's#info.Conn == nil || !fpObserving()#info.Conn == ni
 run f-gate-reality $D $K "$KR" '0,/if !fpObserving() {/{s//if false {/}'
 run f-classify-ignored $D $K "$KR" 's#if !tlsfp.Classify(h).Scanner() {#if false {#'
 run f-scenario $D $K "$KR" 's#ScenarioScannerFP, ""#ScenarioTLSGarbage, ""#'
-run f-reality-record $D $K "$KR" 's#tlsfp.ParseHandshake(hello)#tlsfp.ParseRecord(hello)#'
 run f-chain-dropped $D $K "$KR" 's#return inner(info)#return nil, nil#'
 run f-inner-nil $D $K "$KR" 's#if inner == nil {#if true {#'
 run f-observe-dropped $D $K "$KR" 's#^\t\tobserveTLSHello(info)$#\t\t_ = info#'
 run f-remote-dropped $D $K "$KR" 's#info.Conn.RemoteAddr()#nil#'
 run i-explicit-path $K/inbound_tls.go $K "$KR" '0,/return withHelloObserver(out)/{s//return out/}'
 run i-default-path $K/inbound_tls.go $K "$KR" 's#^\treturn withHelloObserver(out)$#\treturn out#'
-run r-hook-unset $K/reality_listener.go $K "$KR" 's#^\tconfig.OnClientHello = observeRealityHello$#\t_ = observeRealityHello#'
+run r-hook-unset $K/transport_glue.go $K "$KR" 's#^\tobserveRealityHello(remote, hello)$#\t_, _ = remote, hello#'
 run r-hook-disabled pdnd/internal/reality/handshake_server.go $K "$KR" 's#if c.config.OnClientHello != nil {#if false {#'
 run r-clone-dropped pdnd/internal/reality/common.go pdnd/internal/reality '^TestConfigClone' '/^\t\tOnClientHello: *c\.OnClientHello,$/d'
 run w-weight-low $K/defense_signal.go $K "$KR" 's#0, 1, 1, 0.5, 0.5, 1, 2, 5, 10, 15, 0, 30, 15,#0, 1, 1, 0.5, 0.5, 1, 2, 5, 10, 15, 0, 30, 14,#'
@@ -121,6 +118,6 @@ PS=panel/internal/pkg/defprofile
 run n-points-low $PS/score.go $PS '^Test' 's#scannerFPPoints   = 25#scannerFPPoints   = 24#'
 run n-points-high $PS/score.go $PS '^Test' 's#scannerFPPoints   = 25#scannerFPPoints   = 26#'
 run n-evidence-dropped $PS/score.go $PS '^Test' 's#if has(ScenarioScannerFP) {#if false {#'
-run n-const-number $PS/profile.go panel/internal/module/node/grpc '^Test' 's#ScenarioScannerFP      = 12#ScenarioScannerFP      = 13#'
-run n-overview-name panel/internal/module/node/service/defense_overview.go panel/internal/module/node/grpc '^Test' 's#12: "scanner_fp"#12: "scanner_fx"#'
+run n-const-number $PS/profile.go panel/internal/module/node/wire '^Test' 's#ScenarioScannerFP      = 12#ScenarioScannerFP      = 13#'
+run n-overview-name panel/internal/module/node/service/defense_overview.go panel/internal/module/node/wire '^Test' 's#12: "scanner_fp"#12: "scanner_fx"#'
 echo "survivors/bad: $survived"

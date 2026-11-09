@@ -3,11 +3,14 @@
 # 定时任务（node/task）。判定是纯函数，投递与落库要连库（wsl-dev.sh 里的 pandora 集群）。
 # 用法：bash mutate-alerts.sh [名字过滤]
 source /mnt/c/Users/AUAS/.zcode/workspace/draft-5a9ca4ce-8861-4f93-a173-8463fba52177/wsl-dev.sh
+# wsl-dev.sh 把 PANDORA_REPO 写死成主仓库；在 worktree 里跑要传 MUTATE_REPO=<worktree 路径>
+PANDORA_REPO="${MUTATE_REPO:-$PANDORA_REPO}"
 survived=0
 FILTER="${1:-}"
 run() { # name file(相对仓库根) pkgdir(相对仓库根) regex sed-expr
   [ -n "$FILTER" ] && [[ "$1" != *$FILTER* ]] && return
   cd "$PANDORA_REPO" || exit 97
+  if [ ! -f "$2" ]; then echo "MISSING  $1 ($2)"; survived=$((survived+1)); return; fi
   cp "$2" /tmp/mutal.bak
   sed -i "$5" "$2"
   if cmp -s "$2" /tmp/mutal.bak; then echo "NO-CHANGE $1 (bad mutant)"; survived=$((survived+1)); return; fi

@@ -57,14 +57,14 @@ func TestProfileSourcesPG(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// 203.0.113.10：两台服务器、多端口 + 探测，六个不同入站
+	// 203.0.113.10：两台服务器、多端口 + 探测，七个不同入站；监听层没有标签的一桶不算入站
 	var wide []DefenseBucket
 	for i := 0; i < 6; i++ {
 		wide = append(wide, profBucket(now, "203.0.113.10", 1, 30, fmt.Sprintf("n%d", i), false))
 	}
 	wide = append(wide, profBucket(now, "203.0.113.10", 9, 4, "n0", false))
 	ing(s1, 1, wide...)
-	ing(s2, 1, profBucket(now, "203.0.113.10", 5, 20, "m0", false))
+	ing(s2, 1, profBucket(now, "203.0.113.10", 5, 20, "m0", false), profBucket(now, "203.0.113.10", 3, 2, "", false))
 	// 203.0.113.20：认证成功过
 	ing(s1, 2, profBucket(now, "203.0.113.20", 1, 3, "n0", false), profBucket(now, "203.0.113.20", 6, 1, "n0", true))
 	// 2001:db8:1:2::：IPv6 /64 来源
@@ -214,5 +214,45 @@ func TestProfileSourcesWindowPG(t *testing.T) {
 	}
 	if got["203.0.113.32"].Features.ActiveHours != 0 {
 		t.Fatalf("40 天前的不算：%+v", got["203.0.113.32"].Features)
+	}
+}
+
+// 节点报的子原因与凭据数一路走到画像：同一小时按入站拆成多行时，凭据数取最大而不是相加，事件数相加。
+func TestProfileSourcesCredentialsAndRealityDetailPG(t *testing.T) {
+	svc, e, ctx, _ := newDefenseSettingsEnv(t)
+	s1 := seedTrafficServer(t, ctx, e)
+	now := svc.now()
+	rot1 := profBucket(now, "203.0.113.41", 6, 30, "n0", false)
+	rot1.DistinctCredentials = 6
+	rot2 := profBucket(now, "203.0.113.41", 6, 30, "n1", false)
+	rot2.DistinctCredentials = 9
+	stale := profBucket(now, "203.0.113.42", 6, 25, "n0", false)
+	stale.DistinctCredentials = 1
+	notTLS := profBucket(now, "203.0.113.43", 1, 4, "n0", false)
+	notTLS.Detail = defprofile.RealityDetailNotTLS
+	sni := profBucket(now, "203.0.113.43", 1, 2, "n0", false)
+	sni.Detail = defprofile.RealityDetailSNI
+	r := DefenseReport{BootID: "b1", BatchSeq: 1, WindowStart: now.Add(-time.Minute), WindowEnd: now, Stats: DefenseStats{Mode: "enforce"},
+		Buckets: []DefenseBucket{rot1, rot2, stale, notTLS, sni}}
+	if err := svc.IngestDefense(ctx, s1, r); err != nil {
+		t.Fatal(err)
+	}
+	got := svc.ProfileSources(ctx, []string{"203.0.113.41", "203.0.113.42", "203.0.113.43"})
+	rot := got["203.0.113.41"]
+	if ev, ok := hasEv(rot, "cred_rotate"); !ok || ev.Points != 25 || rot.Features.CredentialsMax != 9 || rot.Features.AuthFailEvents != 60 {
+		t.Fatalf("轮换凭据：%+v %+v", rot.Features, rot.Evidence)
+	}
+	if rot.Features.ActiveHours != 1 || rot.Features.PeakPerHour != 60 {
+		t.Fatalf("按入站拆开的行要合回同一小时：%+v", rot.Features)
+	}
+	if ev, ok := hasEv(got["203.0.113.42"], "cred_stale"); !ok || ev.Points != 0 {
+		t.Fatalf("同一凭据反复失败：%+v", got["203.0.113.42"].Evidence)
+	}
+	re := got["203.0.113.43"]
+	if _, ok := hasEv(re, "reality_not_tls"); !ok || re.Features.RealityNotTLS != 4 || re.Features.RealitySNI != 2 {
+		t.Fatalf("REALITY 子原因：%+v %+v", re.Features, re.Evidence)
+	}
+	if _, ok := hasEv(re, "reality_sni"); !ok {
+		t.Fatalf("SNI 不对：%+v", re.Evidence)
 	}
 }

@@ -169,6 +169,30 @@ export function nodeRuleStats(i: number): { rules_seq: number; rules_active: num
     : { rules_seq: 0, rules_active: 0, rules_rejected: 0, breaker_trips: 0, rule_drops: 0, would_rule_drop: 0 }
 }
 
+/** 总览结论层的规则计数（同 repo.DefenseRuleCounts）：待确认且没过期、生效且没过期、since 之后自动建的 */
+export function ruleCounts(sinceMs: number): { pending: number; active: number; autoSince: number } {
+  sweep()
+  const now = Date.now()
+  const fresh = (r: Rule) => Date.parse(r.expires_at) > now
+  return {
+    pending: rules.filter((r) => r.status === 'pending' && fresh(r)).length,
+    active: rules.filter((r) => r.status === 'active' && fresh(r)).length,
+    autoSince: rules.filter((r) => r.origin === 'auto' && Date.parse(r.created_at) >= sinceMs).length,
+  }
+}
+
+/** 来源此刻生效的规则（同 rankDefenseSources：取级别最高、同级到期最晚的一条）；source 是总览里的来源键 */
+export function activeRuleFor(source: string): { level: number; expires_at: string } | null {
+  sweep()
+  const key = source.includes('/') ? source : `${source}/32`
+  let best: Rule | null = null
+  for (const r of rules) {
+    if (r.status !== 'active' || r.prefix !== key) continue
+    if (!best || r.level > best.level || (r.level === best.level && Date.parse(r.expires_at) > Date.parse(best.expires_at))) best = r
+  }
+  return best ? { level: best.level, expires_at: best.expires_at } : null
+}
+
 async function create(ctx: MockContext): Promise<MockResult> {
   const body = await ctx.body()
   if (!body) return err(400, 'bad_request', '请求体不是合法 JSON')

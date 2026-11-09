@@ -49,6 +49,9 @@ const TypeCrowdSecSync = "node:crowdsec_sync"
 // TypeDefenseAlerts 是节点防御告警评估任务类型（DEF-702）：规则包被拒收、断路器触发、防御层熄火、事件激增时通知管理员群组。
 const TypeDefenseAlerts = "node:defense_alerts"
 
+// TypeDefenseDaily 是防御按天汇总任务类型：从小时汇总重算昨天与今天的按天汇总（永久保留的长期数据）。
+const TypeDefenseDaily = "node:defense_daily"
+
 const (
 	purgeBatch = 5000
 	maxBatches = 200
@@ -79,6 +82,8 @@ type Service interface {
 	SyncCrowdSec(ctx context.Context) (bool, error)
 	// EvaluateDefenseAlerts：评估节点防御告警并经 notify 排给管理员群组；同一次事件只发一次。
 	EvaluateDefenseAlerts(ctx context.Context) (service.DefenseAlertResult, error)
+	// RollupDefenseDaily：从小时汇总重算昨天与今天的防御按天汇总，返回写了几行。
+	RollupDefenseDaily(ctx context.Context) (int64, error)
 }
 
 // Module 注册 node 相关的 asynq 任务与定时调度。
@@ -106,6 +111,15 @@ func (m *Module) Register(mux *asynq.ServeMux) {
 	mux.HandleFunc(TypeDefenseDecide, m.defenseDecide)
 	mux.HandleFunc(TypeCrowdSecSync, m.crowdsecSync)
 	mux.HandleFunc(TypeDefenseAlerts, m.defenseAlerts)
+	mux.HandleFunc(TypeDefenseDaily, m.defenseDaily)
+}
+
+// defenseDaily 重算防御按天汇总；出错包装返回（MaxRetry 0，下一小时再来，任何一次都能补齐这两天）。
+func (m *Module) defenseDaily(ctx context.Context, _ *asynq.Task) error {
+	if _, err := m.svc.RollupDefenseDaily(ctx); err != nil {
+		return fmt.Errorf("防御按天汇总: %w", err)
+	}
+	return nil
 }
 
 // defenseAlerts 评估一轮防御告警；有告警成立时记一条信息日志，出错包装返回（MaxRetry 0，下一分钟再来）。
@@ -239,6 +253,16 @@ func (m *Module) Periodic() []jobs.Periodic {
 				asynq.MaxRetry(0),
 				asynq.Timeout(1 * time.Minute),
 				asynq.Unique(50 * time.Second),
+			},
+		},
+		{
+			Cronspec: "@every 1h",
+			Type:     TypeDefenseDaily,
+			Opts: []asynq.Option{
+				asynq.Queue("low"),
+				asynq.MaxRetry(0),
+				asynq.Timeout(2 * time.Minute),
+				asynq.Unique(50 * time.Minute),
 			},
 		},
 		{

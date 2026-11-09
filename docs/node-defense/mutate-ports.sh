@@ -3,11 +3,14 @@
 # 小时汇总写入与读取（repo）、画像评分（defprofile）。每个变异体必须被测试杀死。
 # 用法：bash mutate-ports.sh [名字过滤]
 source /mnt/c/Users/AUAS/.zcode/workspace/draft-5a9ca4ce-8861-4f93-a173-8463fba52177/wsl-dev.sh
+# wsl-dev.sh 把 PANDORA_REPO 写死成主仓库；在 worktree 里跑要传 MUTATE_REPO=<worktree 路径>
+PANDORA_REPO="${MUTATE_REPO:-$PANDORA_REPO}"
 survived=0
 FILTER="${1:-}"
 run() { # name dir file regex expr [test dir，默认与 dir 相同]
   [ -n "$FILTER" ] && [[ "$1" != *$FILTER* ]] && return
   cd "$PANDORA_REPO/$2" || exit 97
+  if [ ! -f "$3" ]; then echo "MISSING  $1 ($2/$3)"; survived=$((survived+1)); return; fi
   cp "$3" /tmp/mutp.bak
   if [[ "$5" == perl:* ]]; then perl -0pi -e "${5#perl:}" "$3"; else sed -i "$5" "$3"; fi
   if cmp -s "$3" /tmp/mutp.bak; then echo "NO-CHANGE $1 (bad mutant)"; survived=$((survived+1)); return; fi
@@ -40,8 +43,8 @@ run n-clamp-high $K defense_port.go "$KR" 's/if p < 1 || p > 65535/if p < 1 || p
 run n-clamp-low-boundary $K defense_port.go "$KR" 's/if p < 1 || p > 65535/if p < 2 || p > 65535/'
 run n-clamp-high-boundary $K defense_port.go "$KR" 's/if p < 1 || p > 65535/if p < 1 || p >= 65535/'
 run n-string-addr-ignored $K defense_port.go "$KR" 'perl:s/return ap.Port\(\)/_ = ap\n\t\treturn 0/'
-run n-signal-port-dropped $K source_guard.go "$KR" 's/lvl, authenticated, false, addrPort(addr))/lvl, authenticated, false, 0)/'
-run n-synthetic-sampled $K source_guard.go "$KR" 's/ScenarioMultiPort, "", now, lvl, authenticated, false, 0)/ScenarioMultiPort, "", now, lvl, authenticated, false, addrPort(addr))/'
+run n-signal-port-dropped $K source_guard.go "$KR" 's/lvl, authenticated, false, addrPort(addr), x, false)/lvl, authenticated, false, 0, x, false)/'
+run n-synthetic-sampled $K source_guard.go "$KR" 's/ScenarioMultiPort, "", now, lvl, authenticated, false, 0, signalExtra{}, false)/ScenarioMultiPort, "", now, lvl, authenticated, false, addrPort(addr), signalExtra{}, false)/'
 run n-record-not-observed $K defense_report.go "$KR" 's/^\t\tb.ports.observe(port)$/\t\t_ = port/'
 run n-drain-pairs-swapped $K defense_report.go "$KR" 's/PortPairs: v.ports.pairs,/PortPairs: v.ports.same,/'
 run n-drain-same-swapped $K defense_report.go "$KR" 's/PortSame: v.ports.same,/PortSame: v.ports.seq,/'
@@ -53,9 +56,9 @@ run n-wire-same-swapped pdnd/node defense_report.go "$NR" 's/PortSame:      b.Po
 run n-wire-seq-swapped pdnd/node defense_report.go "$NR" 's/PortSeq:       b.PortSeq,/PortSeq:       b.PortPairs,/'
 
 # 面板：传输层转换
-run g-pairs-dropped panel/internal/module/node/grpc control_convert.go 'TestSessionDefenseReportReachesBackend' 's/PortPairs: b.GetPortPairs(), //'
-run g-same-swapped panel/internal/module/node/grpc control_convert.go 'TestSessionDefenseReportReachesBackend' 's/PortSame: b.GetPortSame()/PortSame: b.GetPortSeq()/'
-run g-seq-swapped panel/internal/module/node/grpc control_convert.go 'TestSessionDefenseReportReachesBackend' 's/PortSeq: b.GetPortSeq()/PortSeq: b.GetPortSame()/'
+run g-pairs-dropped panel/internal/module/node/wire convert.go 'TestSessionDefenseReportReachesBackend' 's/PortPairs: b.GetPortPairs(), //' panel/internal/module/node/grpc
+run g-same-swapped panel/internal/module/node/wire convert.go 'TestSessionDefenseReportReachesBackend' 's/PortSame: b.GetPortSame()/PortSame: b.GetPortSeq()/' panel/internal/module/node/grpc
+run g-seq-swapped panel/internal/module/node/wire convert.go 'TestSessionDefenseReportReachesBackend' 's/PortSeq: b.GetPortSeq()/PortSeq: b.GetPortSame()/' panel/internal/module/node/grpc
 
 # 面板：入账规整与合并
 S=panel/internal/module/node/service
@@ -75,13 +78,13 @@ run s-profile-ports-dropped $S defense_profile.go "$SR" '/PortPairs: r.PortPairs
 
 # 面板：小时汇总写入与读取
 R=panel/internal/module/node/repo
-run r-hourly-pairs-not-accumulated $R defense.go "$SR" 's/port_pairs    = h.port_pairs + EXCLUDED.port_pairs/port_pairs    = EXCLUDED.port_pairs/' $S
-run r-hourly-same-not-accumulated $R defense.go "$SR" 's/port_same     = h.port_same + EXCLUDED.port_same/port_same     = EXCLUDED.port_same/' $S
-run r-hourly-seq-not-accumulated $R defense.go "$SR" 's/port_seq      = h.port_seq + EXCLUDED.port_seq/port_seq      = EXCLUDED.port_seq/' $S
+run r-hourly-pairs-not-accumulated $R defense.go "$SR" 's/= h.port_pairs + EXCLUDED.port_pairs/= EXCLUDED.port_pairs/' $S
+run r-hourly-same-not-accumulated $R defense.go "$SR" 's/= h.port_same + EXCLUDED.port_same/= EXCLUDED.port_same/' $S
+run r-hourly-seq-not-accumulated $R defense.go "$SR" 's/= h.port_seq + EXCLUDED.port_seq/= EXCLUDED.port_seq/' $S
 run r-hourly-same-not-written $R defense.go "$SR" 's/sum(c.port_same)::bigint, sum(c.port_seq)::bigint/0::bigint, sum(c.port_seq)::bigint/' $S
 run r-hourly-pairs-not-written $R defense.go "$SR" 's/sum(c.port_pairs)::bigint, /0::bigint, /' $S
-run r-read-pairs-dropped $R defense_profile.go "$SR" 's/^\t\t       port_pairs, port_same, port_seq$/\t\t       0 AS port_pairs, port_same, port_seq/' $S
-run r-read-same-dropped $R defense_profile.go "$SR" 's/^\t\t       port_pairs, port_same, port_seq$/\t\t       port_pairs, 0 AS port_same, port_seq/' $S
+run r-read-pairs-dropped $R defense_profile.go "$SR" 's/sum(port_pairs)::bigint AS port_pairs/0::bigint AS port_pairs/' $S
+run r-read-same-dropped $R defense_profile.go "$SR" 's/sum(port_same)::bigint AS port_same/0::bigint AS port_same/' $S
 
 # 面板：画像评分
 P=panel/internal/pkg/defprofile

@@ -103,16 +103,23 @@ func TestDefenseOverviewEmptyShape(t *testing.T) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"scenarios", "hours", "top_sources", "servers", "ip_lists"} {
+	for _, k := range []string{"scenarios", "hours", "top_sources", "inbounds", "servers", "ip_lists"} {
 		arr, ok := m[k].([]any)
 		if !ok || len(arr) != 0 {
 			t.Fatalf("%s 没有数据时应是 []，实际 %v", k, m[k])
 		}
 	}
 	keys := poolSortedKeys(m)
-	poolExpectKeys(t, keys, "window_hours", "generated_at", "totals", "scenarios", "hours", "top_sources", "servers", "ip_intel", "ip_lists")
+	poolExpectKeys(t, keys, "window_hours", "generated_at", "attention", "totals", "scenarios", "hours", "top_sources", "inbounds", "servers", "ip_intel", "ip_lists")
 	if m["ip_intel"] != nil {
 		t.Fatalf("数据集状态读不到时 ip_intel 应是 null：%v", m["ip_intel"])
+	}
+	att := m["attention"].(map[string]any)
+	poolExpectKeys(t, poolSortedKeys(att), "items", "verdicts", "pending_l5", "auto_rules_24h", "active_rules", "high_risk_open")
+	for _, k := range []string{"items", "verdicts"} {
+		if arr, ok := att[k].([]any); !ok || len(arr) != 0 {
+			t.Fatalf("attention.%s 没有数据时应是 []，实际 %v", k, att[k])
+		}
 	}
 }
 
@@ -172,11 +179,18 @@ func TestDefenseOverviewShape(t *testing.T) {
 	v := service.DefenseOverviewView{
 		WindowHours: 24, GeneratedAt: at,
 		Sources: []service.DefenseSourceView{
-			{Source: "203.0.113.7", Events: 9, MaxLevel: 2, Scenarios: []string{"port_scan"}, Servers: 1, FirstSeen: at, LastSeen: at},
+			{Source: "203.0.113.7", Events: 9, MaxLevel: 2, Scenarios: []string{"port_scan"}, Servers: 1, FirstSeen: at, LastSeen: at,
+				Rule: &service.DefenseSourceRuleView{Level: 4, ExpiresAt: at.Add(time.Hour)}},
 			{Source: "2001:db8:1:2::", Events: 3, MaxLevel: 1, FirstSeen: at, LastSeen: at, ObserveOnly: true},
 		},
+		Inbounds: []service.DefenseInboundView{{Inbound: "n1", NodeName: "日本 1", Events: 40, Sources: 3, Strangers: 2, Servers: 1, TopScenario: "auth_fail"}},
 		Servers: []service.DefenseServerView{{ServerID: id, ServerName: "hk-1", ReportedAt: at, Mode: "enforce",
 			EffectiveLevels: "L1:enforce,L2:enforce", AppliedRevision: 3, KernelFW: "helper_error", KernelFWScanFlags: 4}},
+		Attention: service.DefenseAttention{
+			Items:     []service.DefenseAttentionItem{{Key: "pending_l5", Severity: "warn", Text: "2 条", Target: "rules"}},
+			Servers:   []service.DefenseVerdict{{ServerID: id, Name: "hk-1", Code: service.VerdictFWHelperError, Severity: "warn", Summary: "助手"}},
+			PendingL5: 2, AutoRules24h: 1, ActiveRules: 5, HighRiskOpen: 3,
+		},
 	}
 	resp := defenseOverviewFrom(v)
 	if sv := resp.Servers[0]; sv.KernelFW != "helper_error" || sv.KernelFWScanFlags != 4 {
@@ -191,6 +205,13 @@ func TestDefenseOverviewShape(t *testing.T) {
 	if resp.TopSources[1].Scenarios == nil {
 		t.Fatal("scenarios 不该是 nil")
 	}
+	if resp.TopSources[0].Rule == nil || resp.TopSources[0].Rule.Level != 4 || resp.TopSources[1].Rule != nil {
+		t.Fatalf("生效规则要带出、没有为 null：%+v %+v", resp.TopSources[0].Rule, resp.TopSources[1].Rule)
+	}
+	if a := resp.Attention; a.PendingL5 != 2 || a.AutoRules24h != 1 || a.ActiveRules != 5 || a.HighRiskOpen != 3 ||
+		len(a.Items) != 1 || a.Items[0].Target != "rules" || len(a.Verdicts) != 1 || a.Verdicts[0].ServerID != id.String() || a.Verdicts[0].Code != "fw_helper_error" {
+		t.Fatalf("结论层 %+v", a)
+	}
 	_, m := poolJSONKeys(t, resp)
 	srv := m["servers"].([]any)[0].(map[string]any)
 	poolExpectKeys(t, poolSortedKeys(srv), "server_id", "name", "reported_at", "mode", "tripped", "tracked_sources",
@@ -199,10 +220,20 @@ func TestDefenseOverviewShape(t *testing.T) {
 		"rules_seq", "rules_active", "rules_rejected", "breaker_trips", "rule_drops", "would_rule_drop",
 		"kernel_fw", "kernel_fw_scan_flags", "pools", "desired_mode", "desired_levels")
 	src := m["top_sources"].([]any)[0].(map[string]any)
-	poolExpectKeys(t, poolSortedKeys(src), "source", "events", "max_level", "scenarios", "servers", "first_seen", "last_seen", "observe_only", "class", "risk")
+	poolExpectKeys(t, poolSortedKeys(src), "source", "events", "max_level", "scenarios", "servers", "first_seen", "last_seen", "observe_only", "class", "risk", "rule")
+	poolExpectKeys(t, poolSortedKeys(src["rule"].(map[string]any)), "level", "expires_at")
+	if m["top_sources"].([]any)[1].(map[string]any)["rule"] != nil {
+		t.Fatal("没有生效规则时 rule 应是 null")
+	}
 	tot := m["totals"].(map[string]any)
 	poolExpectKeys(t, poolSortedKeys(tot), "events", "sources", "authenticated_events", "authenticated_sources",
+		"infrastructure_events", "infrastructure_sources", "stranger_events", "stranger_sources",
 		"observe_only_events", "level1_sources", "level2_sources", "level3_sources")
+	inb := m["inbounds"].([]any)[0].(map[string]any)
+	poolExpectKeys(t, poolSortedKeys(inb), "inbound", "node_name", "events", "sources", "strangers", "servers", "top_scenario")
+	att := m["attention"].(map[string]any)
+	poolExpectKeys(t, poolSortedKeys(att["items"].([]any)[0].(map[string]any)), "key", "severity", "text", "target")
+	poolExpectKeys(t, poolSortedKeys(att["verdicts"].([]any)[0].(map[string]any)), "server_id", "code", "severity", "summary")
 }
 
 func TestDefenseSourceRiskShape(t *testing.T) {
