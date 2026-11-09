@@ -327,7 +327,7 @@ const (
 	UseRenewal Use = "renewal"
 	// UseChange 是换套餐的目标（可跨类型）：套餐在售、可见、允许变更。
 	UseChange Use = "change"
-	// UseStack 是一次性套餐再买同一个叠加：套餐在售、可见、接受新购、是一次性套餐。
+	// UseStack 是一次性套餐再买同一个叠加：套餐在售、接受新购、是一次性套餐；与续费一样不看可见性（持有人才能叠加）。
 	UseStack Use = "stack"
 )
 

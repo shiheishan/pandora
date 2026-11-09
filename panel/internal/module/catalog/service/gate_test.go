@@ -153,6 +153,27 @@ func TestPlanRefusal(t *testing.T) {
 			t.Fatalf("got %v, want nil", err)
 		}
 	})
+	t.Run("Stack 不看可见性（隐藏、不在组里的持有人也能叠加），仍看在售与新购开关", func(t *testing.T) {
+		p := activeOneTimePlan()
+		p.Visibility = VisibilityHidden
+		if err := planRefusal(p, UseStack, viewer{}, false); err != nil {
+			t.Fatalf("隐藏套餐叠加应成功，got %v", err)
+		}
+		p.Visibility = VisibilityGroup
+		p.VisibleGroupIDs = []uuid.UUID{gIn}
+		if err := planRefusal(p, UseStack, viewer{LoggedIn: true, GroupID: &gOut}, false); err != nil {
+			t.Fatalf("不在可见组里的持有人叠加应成功，got %v", err)
+		}
+		p.Status = PlanDraft
+		if err := planRefusal(p, UseStack, viewer{}, false); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("不在售的叠加 got %v, want ErrNotFound", err)
+		}
+		p.Status = PlanActive
+		p.AllowNewPurchase = false
+		if err := planRefusal(p, UseStack, viewer{}, false); !errors.Is(err, ErrNewPurchaseClosed) {
+			t.Fatalf("关新购的叠加 got %v, want ErrNewPurchaseClosed", err)
+		}
+	})
 	t.Run("Change 关升级回 ErrChangeNotAllowed", func(t *testing.T) {
 		p := activeSubscriptionPlan()
 		p.AllowUpgrade = false

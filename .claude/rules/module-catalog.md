@@ -18,7 +18,7 @@ paths:
 - 流量重置挂在套餐上：`plans.reset_price`（空 = 不卖，> 0）与 `reset_limit`（空 = 不限，1–1000；订阅按每周期（`traffic_reset=month` 的套餐按每月）、一次性按有效期内，计数在 subscription）。订单行快照了金额，所以直接可改、不随版本冻结。
 - 线路按套餐绑定（`plan_node_pools(plan_id, pool_id)`），**改动立即生效**：绑池前由 node 的 `PoolGuard.LockAssignablePools` 在同一事务内按 id 升序锁池（存在且未停用），改完调 `PoolGuard.MarkUsersChanged` 由 node 在提交后推进名单纪元。节点下发与名单经 `PlanPools(planIDs)` 取线路（订阅按版本找到套餐）。`PoolUsage` 按套餐统计：`Plans` / `PlanNames` 算全部套餐（草稿与在售，挡删池、后台权限组列表「被 N 个套餐使用」都用它），`Bindings` 含全部绑定（带套餐全部版本 id，供 node 判断有没有人在用）。套餐没有归档（用户 2026-11-05 定，迁移 00113；不显示、不卖、不续费由 `visibility`、`allow_new_purchase`、`allow_renewal` 三个开关控制，对齐 Xboard 的 show / sell / renew；状态只有 draft / active，库里 CHECK 只留这两个；`ArchivePlan`、`PlanArchived`、`PlanStatuses`、`ReleaseArchived*` 已删）：套餐绑着的池、可见的用户组都算引用，挡删池、删组，要先在套餐里解除。`GroupRefCounts` 算全部套餐的可见名单。改绑的写接口只有 catalog 的 `PUT /plans/:id/pools`；node 只注册绑池选择器 `GET /plans/:id/pools`。order 结算与发起付款查订单行套餐是否归档用 `PlanStatuses(ids)`（一条 SQL 只取 id 与 status）。
 - 下单快照（`Offer` / `PlanOffers` / `ListOffers`）：
-  - `UseNew`：在售、可见、接受新购；`UseStack`：同上且必须是一次性套餐；`UseChange`：在售、可见、允许变更（可跨类型）；`UseRenewal`：只许订阅套餐（一次性回 `ErrChangeNotAllowed`），关了续费回 `ErrRenewalNotAllowed`。后台开单（Manual）跳过可见性。
+  - `UseNew`：在售、可见、接受新购；`UseStack`：在售、接受新购、必须是一次性套餐，**不看可见性**（与续费同理：叠加的人已持有这份，套餐隐藏只挡新人；门户卡片的 `Stackable` 也不看可见性，两边口径一致。2026-11-09 用户定，之前隐藏套餐的持有人点「叠加」报价 404）；`UseChange`：在售、可见、允许变更（可跨类型）；`UseRenewal`：只许订阅套餐（一次性回 `ErrChangeNotAllowed`），关了续费回 `ErrRenewalNotAllowed`。后台开单（Manual）跳过可见性。
   - 没有上架时间窗、价格时间窗、用户组专属价、库存、限购、排序、卖点；目录顺序是推荐在前、再按 created_at。
 - 已发布版本及其权益、配额冻结不可变（触发器兜底，撞上转 `ErrSnapshotFrozen`）。
 - 改线路（`SetPlanPools`）：只对新加的池检查存在、未停用，原来就绑着、后来停用的池照样保留；已发布过的套餐（`current_version_id` 非空）改完在同一事务里过 `PublishGate.CheckPublishable`，不能一步改成没有可服务节点（审查 1016-A1）。
