@@ -115,6 +115,7 @@ paths:
   - 直通后 Close / CloseWrite 先作用于底层 TCP；踢人（`user_sessions.go` 的 `closeAbruptly`）先关底层 TCP 再关外层，避免外层 close_notify 卡 5 秒写截止或落进裸流。
   - 回归测试 `TestVLESSRealityVisionInnerTLS13Direct` 含合包变体。
   - 读侧确定不会再切直通（`releaseDirectWatch`）后才打开 REALITY 的机会式多读（fork 的 `SetReadCoalescing`：一次 Read 解出 rawInput 里已到齐的多条记录）；切直通之前打开会把对端的裸流量当记录解密、连接即断。守卫 `TestVLESSRealityVisionPlainPassthroughBulk`。
+  - 直通后两端都是裸 TCP，`core.Relay` 改走 splice(2)（`core/relay_splice_linux.go`，只在 Linux）：`VisionConn` 实现 `core.DirectStream`（`DirectRead` 只在读侧已直通、剥填充与 TLS 识别都结束、外层残留 / readBuf / pending 都为空时交出底层连接；`DirectWrite` 在写侧直通后交出），转发的 `copyRaw` / `copyAdaptive` 每搬完一块查一次 `spliceEnds`，所以切换发生在转发中途、不丢不重。splice 循环先在 netpoller 里等源可读、用 SIOCINQ 问有多少字节再让 `TCPConn.ReadFrom(LimitedReader)` 恰好搬这么多：不能直接给大 N（标准库要搬满才返回，计数、活动时间、限速都会滞后，慢连接会被当空闲回收——`TestRelayIdleTimeout` 守着）。限速用户同样走 splice（按问到的字节数取令牌）。守卫 `core/relay_splice_linux_test.go`（两端裸 TCP、中途切换、非 TCP 不走），`TestVLESSRealityVisionInnerTLS13Direct` 的流量计数断言在直通后经 splice 路径。
 - VMess 照 Xray：响应头首字节回显请求头的 V 字节；aes / chacha / auto 默认带 GlobalPadding（0x08）。
   - 每块先从同一条 SHAKE128(IV) 流取填充长度（%64），再取长度掩码；读写两侧次序必须一致。
   - 终止空块的长度等于「标签 + 填充」，要整块读掉。

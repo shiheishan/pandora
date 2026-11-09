@@ -43,6 +43,8 @@ import (
 var (
 	relayIdleTimeout      atomic.Int64
 	relayHalfCloseTimeout atomic.Int64
+	// relaySpliceSwitches 数转发改走 splice 的方向数（测试据此确认零拷贝路径真的被用上）。
+	relaySpliceSwitches atomic.Int64
 )
 
 const (
@@ -115,6 +117,15 @@ func (s *SplitStream) Close() error                { return s.C.Close() }
 // 转发据此取到底下的裸 TCP，走无缓冲等待。会缓冲的包装（TLS、bufio）不能实现它。
 type TransparentConn interface {
 	TransparentConn() net.Conn
+}
+
+// DirectStream 由「中途可能变成裸 TCP 透传」的连接实现（Vision 直通）：某个方向
+// 已经直通、且这一侧没有残留的已缓冲字节时交出底层连接，否则返回 nil。两端都是
+// 裸 TCP 时转发改用 splice（Linux），字节不再经过用户态。每搬一块查一次，所以
+// 切换可以发生在转发中途。
+type DirectStream interface {
+	DirectRead() net.Conn
+	DirectWrite() net.Conn
 }
 
 // Relay 在 client 与 upstream 之间双向转发，直到两个方向都结束，返回上下行字节数。
@@ -275,10 +286,39 @@ func (r *relayState) recoverPanic() {
 
 // copy 把 src 搬到 dst，返回字节数与非 EOF 的错误。
 func (r *relayState) copy(dst io.Writer, src io.Reader, counter *atomic.Int64) (int64, error) {
+	if d, s := r.spliceEnds(dst, src); d != nil {
+		return r.copySplice(d, s, counter)
+	}
 	if rc := rawConnOf(src); rc != nil {
-		return r.copyRaw(dst, rc, counter)
+		return r.copyRaw(dst, src, rc, counter)
 	}
 	return r.copyAdaptive(dst, src, counter)
+}
+
+// spliceEnds 判断这一方向两端此刻是不是都是裸 TCP：是就返回两端，转发改用 splice。
+// 源或目标是 DirectStream 时以它交出的底层连接为准（没直通、有残留字节时为 nil）。
+func (r *relayState) spliceEnds(dst io.Writer, src io.Reader) (d, s *net.TCPConn) {
+	if !spliceSupported {
+		return nil, nil
+	}
+	var sc, dc net.Conn
+	if ds, ok := src.(DirectStream); ok {
+		sc = ds.DirectRead()
+	} else {
+		sc, _ = src.(net.Conn)
+	}
+	if s = tcpConnOf(sc); s == nil {
+		return nil, nil
+	}
+	if ds, ok := dst.(DirectStream); ok {
+		dc = ds.DirectWrite()
+	} else {
+		dc, _ = dst.(net.Conn)
+	}
+	if d = tcpConnOf(dc); d == nil {
+		return nil, nil
+	}
+	return d, s
 }
 
 // emit 写出一块：限速、写、计数、记活动时间。
@@ -345,6 +385,12 @@ func (r *relayState) copyAdaptive(dst io.Writer, src io.Reader, counter *atomic.
 			}
 			return written, readErr
 		}
+		// 源刚刚切成了裸 TCP 透传（Vision 直通）且两端都是裸 TCP：改用 splice。
+		// 此刻 buf 里没有未交出的字节，切换不丢数据。
+		if d, s := r.spliceEnds(dst, src); d != nil {
+			n, err := r.copySplice(d, s, counter)
+			return written + n, err
+		}
 		switch {
 		case big == nil && nr == len(buf):
 			big = getBigBuf()
@@ -362,16 +408,26 @@ func rawConnOf(src io.Reader) rawReader {
 	if !rawCopySupported {
 		return nil
 	}
+	c, _ := src.(net.Conn)
+	tc := tcpConnOf(c)
+	if tc == nil {
+		return nil
+	}
+	rc, err := tc.SyscallConn()
+	if err != nil {
+		return nil
+	}
+	return rc
+}
+
+// tcpConnOf 穿过透明包装取裸 TCP 连接；不是裸 TCP（TLS、bufio 等有状态的包装）返回 nil。
+func tcpConnOf(c net.Conn) *net.TCPConn {
 	for depth := 0; depth < 8; depth++ {
-		switch v := src.(type) {
+		switch v := c.(type) {
 		case *net.TCPConn:
-			rc, err := v.SyscallConn()
-			if err != nil {
-				return nil
-			}
-			return rc
+			return v
 		case TransparentConn:
-			src = v.TransparentConn()
+			c = v.TransparentConn()
 		default:
 			return nil
 		}
