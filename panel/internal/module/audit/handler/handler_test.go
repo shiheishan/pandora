@@ -60,7 +60,7 @@ func (f *fakeSvc) ExportCSV(ctx context.Context, filter service.Filter, open fun
 	return err
 }
 
-// kitTrace 按顺序记录挂上的路由级中间件（auth = RequireAuth，reauth = RecentReauth）。
+// kitTrace 按顺序记录挂上的路由级中间件（auth = RequireAuth）。
 type kitTrace struct {
 	steps []string
 }
@@ -74,10 +74,6 @@ func newTestRouter(svc Service) (*gin.Engine, *kitTrace) {
 	kit := route.Kit{
 		RequireAuth: func(c *gin.Context) {
 			tr.steps = append(tr.steps, "auth")
-			c.Next()
-		},
-		RecentReauth: func(c *gin.Context) {
-			tr.steps = append(tr.steps, "reauth")
 			c.Next()
 		},
 		Idempotency: func(scope string) gin.HandlerFunc {
@@ -295,7 +291,7 @@ func TestExportAuditHeadersAndFilter(t *testing.T) {
 	if fake.lastExportF.To == nil || !fake.lastExportF.To.Equal(wantTo) {
 		t.Fatalf("To %v want %v", fake.lastExportF.To, wantTo)
 	}
-	if strings.Join(tr.steps, ",") != "auth,reauth" {
+	if strings.Join(tr.steps, ",") != "auth" {
 		t.Fatalf("中间件顺序 %v", tr.steps)
 	}
 }

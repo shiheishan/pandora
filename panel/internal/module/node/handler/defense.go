@@ -17,8 +17,8 @@ import (
 func (h *Handler) registerDefense(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/node-defense/overview", k.RequireAuth, h.defenseOverview)
 	v1.GET("/node-defense/settings", k.RequireAuth, h.defenseSettings)
-	// 改开关影响全部节点：要重新认证，防重试（RecentReauth 在前）。
-	v1.PUT("/node-defense/settings", k.RequireAuth, k.RecentReauth, k.Idempotency("node_defense_settings"), h.putDefenseSettings)
+	// 改开关影响全部节点，防重试。
+	v1.PUT("/node-defense/settings", k.RequireAuth, k.Idempotency("node_defense_settings"), h.putDefenseSettings)
 	h.registerDefenseExempt(v1, k)
 	h.registerDefenseRules(v1, k)
 }

@@ -138,8 +138,8 @@ func TestAdmSaveAnnouncementCreateAndEdit(t *testing.T) {
 	if fake.savedIn.PublishAt == nil || !fake.savedIn.PublishAt.Equal(wantPub) {
 		t.Fatalf("publish_at %v", fake.savedIn.PublishAt)
 	}
-	if k.reauthCalls != 1 || len(k.idemScopes) != 1 || k.idemScopes[0] != "announcement_save" {
-		t.Fatalf("reauth %d idem %v", k.reauthCalls, k.idemScopes)
+	if len(k.idemScopes) != 1 || k.idemScopes[0] != "announcement_save" {
+		t.Fatalf("idem %v", k.idemScopes)
 	}
 
 	editID := uuid.MustParse("018f0000-0000-7000-8000-000000000040")
@@ -153,8 +153,8 @@ func TestAdmSaveAnnouncementCreateAndEdit(t *testing.T) {
 	if fake.savedIn.ID == nil || *fake.savedIn.ID != editID {
 		t.Fatalf("edit id %v", fake.savedIn.ID)
 	}
-	if k.reauthCalls != 2 || len(k.idemScopes) != 2 {
-		t.Fatalf("reauth %d idem %v", k.reauthCalls, k.idemScopes)
+	if len(k.idemScopes) != 2 {
+		t.Fatalf("idem %v", k.idemScopes)
 	}
 }
 

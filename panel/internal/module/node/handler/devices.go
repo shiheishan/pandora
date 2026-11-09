@@ -14,7 +14,7 @@ import (
 // /settings/device-limit 与 settings 模块的 /settings/site、notify 的 /settings/mail 都是静态段，gin 里并存不冲突。
 func (h *Handler) registerDevices(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/devices", k.RequireAuth, h.listDevices)
-	v1.POST("/settings/device-limit", k.RequireAuth, k.RecentReauth, h.setDevicePolicy)
+	v1.POST("/settings/device-limit", k.RequireAuth, h.setDevicePolicy)
 }
 
 type onlineDeviceResponse struct {

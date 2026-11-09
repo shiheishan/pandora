@@ -21,8 +21,8 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/route"
 )
 
-// newDefenseEngine 只挂防御路由；loggedIn 为假时登录中间件回 401；reauth 记录重认证调用。
-func newDefenseEngine(loggedIn bool, reauth *poolReauthStub) *gin.Engine {
+// newDefenseEngine 只挂防御路由；loggedIn 为假时登录中间件回 401。
+func newDefenseEngine(loggedIn bool) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	e := gin.New()
 	e.Use(httpx.RequestID(zap.NewNop()), httpx.Errors())
@@ -32,17 +32,16 @@ func newDefenseEngine(loggedIn bool, reauth *poolReauthStub) *gin.Engine {
 		auth = func(c *gin.Context) { httpx.Fail(c, errs.New(errs.Unauthorized)) }
 	}
 	kit := route.Kit{
-		RequireAuth:  auth,
-		RecentReauth: reauth.handler(),
-		Idempotency:  func(string) gin.HandlerFunc { return pass },
-		Switch:       func(string) gin.HandlerFunc { return pass },
+		RequireAuth: auth,
+		Idempotency: func(string) gin.HandlerFunc { return pass },
+		Switch:      func(string) gin.HandlerFunc { return pass },
 	}
 	New(service.New(nil, nil, nil, nil)).registerDefense(e.Group("/v1"), kit)
 	return e
 }
 
 func TestDefenseRoutesRequireLogin(t *testing.T) {
-	e := newDefenseEngine(false, &poolReauthStub{})
+	e := newDefenseEngine(false)
 	for _, r := range [][2]string{
 		{http.MethodGet, "/v1/node-defense/overview"},
 		{http.MethodGet, "/v1/node-defense/settings"},
@@ -53,32 +52,8 @@ func TestDefenseRoutesRequireLogin(t *testing.T) {
 	}
 }
 
-// 改开关必须重新认证，且在解析请求体之前就拦下。
-func TestDefenseSettingsPutNeedsReauth(t *testing.T) {
-	stub := &poolReauthStub{deny: true}
-	e := newDefenseEngine(true, stub)
-	w := doPool(e, http.MethodPut, "/v1/node-defense/settings",
-		`{"mode":"enforce","level2":"enforce","level3":"monitor","level4":"monitor","level5":"monitor","note":"测试"}`)
-	poolExpectErr(t, w, errs.ReauthRequired, "")
-	if stub.calls != 1 {
-		t.Fatalf("重认证调用 %d 次", stub.calls)
-	}
-}
-
-// 读接口不要求重新认证。
-func TestDefenseReadsSkipReauth(t *testing.T) {
-	stub := &poolReauthStub{deny: true}
-	e := newDefenseEngine(true, stub)
-	// service 没连库：能走到 service 即说明没被重认证拦；这里只验证 GET 路由不经过重认证中间件。
-	defer func() { _ = recover() }()
-	doPool(e, http.MethodGet, "/v1/node-defense/settings", "")
-	if stub.calls != 0 {
-		t.Fatalf("读开关不该要求重认证，调用了 %d 次", stub.calls)
-	}
-}
-
 func TestDefenseSettingsPutRejectsBadBody(t *testing.T) {
-	e := newDefenseEngine(true, &poolReauthStub{})
+	e := newDefenseEngine(true)
 
 	w := doPool(e, http.MethodPut, "/v1/node-defense/settings",
 		`{"mode":"enforce","level2":"enforce","level3":"monitor","level4":"monitor","level5":"monitor","bogus":1}`)

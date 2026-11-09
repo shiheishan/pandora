@@ -118,7 +118,7 @@ func newPublicEngine(h *Handler, p *authn.Principal) *gin.Engine {
 		e.Use(func(c *gin.Context) { authn.Set(c, *p); c.Next() })
 	}
 	pass := func(c *gin.Context) { c.Next() }
-	kit := route.Kit{RequireAuth: pass, RecentReauth: pass, Idempotency: func(string) gin.HandlerFunc { return pass }}
+	kit := route.Kit{RequireAuth: pass, Idempotency: func(string) gin.HandlerFunc { return pass }}
 	h.RegisterPublic(e.Group("/v1"), kit)
 	return e
 }
@@ -132,9 +132,8 @@ func newAdminEngine(h *Handler, p *authn.Principal) *gin.Engine {
 	}
 	pass := func(c *gin.Context) { c.Next() }
 	kit := route.Kit{
-		RequireAuth:  pass,
-		RecentReauth: pass,
-		Idempotency:  func(string) gin.HandlerFunc { return pass },
+		RequireAuth: pass,
+		Idempotency: func(string) gin.HandlerFunc { return pass },
 	}
 	h.RegisterAdmin(e.Group("/v1"), kit)
 	return e

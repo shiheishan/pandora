@@ -81,10 +81,9 @@ func newEngine(svc Service, admin bool) *gin.Engine {
 	e.Use(httpx.RequestID(zap.NewNop()), httpx.Errors())
 	pass := func(c *gin.Context) { c.Next() }
 	kit := route.Kit{
-		RequireAuth:  pass,
-		RecentReauth: pass,
-		Idempotency:  func(string) gin.HandlerFunc { return pass },
-		Switch:       func(string) gin.HandlerFunc { return pass },
+		RequireAuth: pass,
+		Idempotency: func(string) gin.HandlerFunc { return pass },
+		Switch:      func(string) gin.HandlerFunc { return pass },
 	}
 	h := New(svc, nil, 0)
 	if admin {

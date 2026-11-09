@@ -49,8 +49,7 @@ func (f *fakeDownloads) SetDownloads(ctx context.Context, apps []service.Downloa
 }
 
 var (
-	authHdr   = map[string]string{"X-Test-Auth": "1"}
-	reauthHdr = map[string]string{"X-Test-Auth": "1", "X-Test-Reauth": "1"}
+	authHdr = map[string]string{"X-Test-Auth": "1"}
 )
 
 func downloadsEngine(fake *fakeDownloads, admin bool) *gin.Engine {
@@ -78,23 +77,11 @@ func TestGetDownloadsRequiresAuthAndReturnsEmptyArray(t *testing.T) {
 	}
 }
 
-func TestSetDownloadsRequiresReauth(t *testing.T) {
-	fake := &fakeDownloads{}
-	e := downloadsEngine(fake, true)
-	rec := do(e, http.MethodPost, "/v1/settings/downloads", `{"apps":[]}`, authHdr)
-	if rec.Code != http.StatusForbidden || errCode(t, rec) != "reauth_required" {
-		t.Fatalf("status %d code %s", rec.Code, errCode(t, rec))
-	}
-	if fake.set != 0 {
-		t.Fatalf("service must not run without reauth: %d", fake.set)
-	}
-}
-
 func TestSetDownloadsWritesAndEchoesList(t *testing.T) {
 	fake := &fakeDownloads{}
 	e := downloadsEngine(fake, true)
 	body := `{"apps":[{"platform":"ios","name":"Shadowrocket","url":"https://apps.example.test/id1"}]}`
-	rec := do(e, http.MethodPost, "/v1/settings/downloads", body, reauthHdr)
+	rec := do(e, http.MethodPost, "/v1/settings/downloads", body, authHdr)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d body %s", rec.Code, rec.Body.String())
 	}
@@ -105,7 +92,7 @@ func TestSetDownloadsWritesAndEchoesList(t *testing.T) {
 		t.Fatalf("got %+v", fake.apps)
 	}
 	// 空数组 = 清空
-	rec = do(e, http.MethodPost, "/v1/settings/downloads", `{"apps":[]}`, reauthHdr)
+	rec = do(e, http.MethodPost, "/v1/settings/downloads", `{"apps":[]}`, authHdr)
 	if rec.Code != http.StatusOK || rec.Body.String() != `{"apps":[]}` || len(fake.apps) != 0 {
 		t.Fatalf("clear: status %d body %s apps %+v", rec.Code, rec.Body.String(), fake.apps)
 	}
@@ -114,12 +101,12 @@ func TestSetDownloadsWritesAndEchoesList(t *testing.T) {
 func TestSetDownloadsRejectsMissingAppsAndUnknownFields(t *testing.T) {
 	fake := &fakeDownloads{}
 	e := downloadsEngine(fake, true)
-	rec := do(e, http.MethodPost, "/v1/settings/downloads", `{}`, reauthHdr)
+	rec := do(e, http.MethodPost, "/v1/settings/downloads", `{}`, authHdr)
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("missing apps: status %d body %s", rec.Code, rec.Body.String())
 	}
 	for _, body := range []string{`{"apps":[],"x":1}`, `{"apps":[{"platform":"ios","name":"a","url":"https://e.test","x":1}]}`} {
-		rec = do(e, http.MethodPost, "/v1/settings/downloads", body, reauthHdr)
+		rec = do(e, http.MethodPost, "/v1/settings/downloads", body, authHdr)
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("unknown field %s: status %d body %s", body, rec.Code, rec.Body.String())
 		}
@@ -132,7 +119,7 @@ func TestSetDownloadsRejectsMissingAppsAndUnknownFields(t *testing.T) {
 func TestSetDownloadsPassesValidationErrorFields(t *testing.T) {
 	fake := &fakeDownloads{err: errs.Invalid(map[string]string{"apps.0.url": "下载地址要以 https:// 开头"})}
 	e := downloadsEngine(fake, true)
-	rec := do(e, http.MethodPost, "/v1/settings/downloads", `{"apps":[{"platform":"ios","name":"a","url":"http://e.test"}]}`, reauthHdr)
+	rec := do(e, http.MethodPost, "/v1/settings/downloads", `{"apps":[{"platform":"ios","name":"a","url":"http://e.test"}]}`, authHdr)
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status %d body %s", rec.Code, rec.Body.String())
 	}

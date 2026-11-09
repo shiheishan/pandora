@@ -69,15 +69,15 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, _ route.Kit) {
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/plans", k.RequireAuth, h.listPlans)
 	v1.GET("/plans/:id", k.RequireAuth, h.getPlan)
-	v1.POST("/plans", k.RequireAuth, k.RecentReauth, k.Idempotency("catalog_plan_create"), h.createPlan)
-	v1.PUT("/plans/:id/basic", k.RequireAuth, k.RecentReauth, k.Idempotency("catalog_plan_basic"), h.updateBasic)
-	v1.PUT("/plans/:id/sales", k.RequireAuth, k.RecentReauth, k.Idempotency("catalog_plan_sales"), h.updateSales)
-	v1.PUT("/plans/:id/reset", k.RequireAuth, k.RecentReauth, k.Idempotency("catalog_plan_reset"), h.updateReset)
-	v1.PUT("/plans/:id/boosts", k.RequireAuth, k.RecentReauth, k.Idempotency("catalog_plan_boosts"), h.updateBoosts)
-	v1.PUT("/plans/:id/prices", k.RequireAuth, k.RecentReauth, k.Idempotency("catalog_plan_prices"), h.updatePrices)
-	v1.PUT("/plans/:id/pools", k.RequireAuth, k.RecentReauth, k.Idempotency("catalog_plan_pools"), h.updatePools)
-	v1.PUT("/plans/:id/usage", k.RequireAuth, k.RecentReauth, k.Idempotency("catalog_plan_usage"), h.updateUsage)
-	v1.POST("/plans/:id/versions/:versionID/publish", k.RequireAuth, k.RecentReauth, k.Idempotency("catalog_plan_version_publish"), h.publishVersion)
+	v1.POST("/plans", k.RequireAuth, k.Idempotency("catalog_plan_create"), h.createPlan)
+	v1.PUT("/plans/:id/basic", k.RequireAuth, k.Idempotency("catalog_plan_basic"), h.updateBasic)
+	v1.PUT("/plans/:id/sales", k.RequireAuth, k.Idempotency("catalog_plan_sales"), h.updateSales)
+	v1.PUT("/plans/:id/reset", k.RequireAuth, k.Idempotency("catalog_plan_reset"), h.updateReset)
+	v1.PUT("/plans/:id/boosts", k.RequireAuth, k.Idempotency("catalog_plan_boosts"), h.updateBoosts)
+	v1.PUT("/plans/:id/prices", k.RequireAuth, k.Idempotency("catalog_plan_prices"), h.updatePrices)
+	v1.PUT("/plans/:id/pools", k.RequireAuth, k.Idempotency("catalog_plan_pools"), h.updatePools)
+	v1.PUT("/plans/:id/usage", k.RequireAuth, k.Idempotency("catalog_plan_usage"), h.updateUsage)
+	v1.POST("/plans/:id/versions/:versionID/publish", k.RequireAuth, k.Idempotency("catalog_plan_version_publish"), h.publishVersion)
 }
 
 // counts 一次批量取列表或单个套餐的在用订阅数与可服务节点数；端口没装配时计数为 0。

@@ -124,7 +124,6 @@ func (f *fakeSvc) AdminOrderPayments(_ context.Context, id uuid.UUID) (paymentsv
 type kitRec struct {
 	scopes   []string
 	switches []string
-	reauth   int
 }
 
 func pass(c *gin.Context) { c.Next() }
@@ -145,10 +144,6 @@ func newEngine(svc Service, admin bool, rec *kitRec) *gin.Engine {
 	}
 	kit := route.Kit{
 		RequireAuth: pass,
-		RecentReauth: func(c *gin.Context) {
-			rec.reauth++
-			c.Next()
-		},
 		Idempotency: func(scope string) gin.HandlerFunc {
 			return func(c *gin.Context) {
 				rec.scopes = append(rec.scopes, scope)

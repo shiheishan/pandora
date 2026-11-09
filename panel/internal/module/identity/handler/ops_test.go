@@ -29,10 +29,9 @@ var (
 	opsActorID   = uuid.MustParse("66666666-6666-4666-8666-666666666666")
 )
 
-// opsKit 记录 RecentReauth 与 Idempotency 作用域是否经过。
+// opsKit 记录 Idempotency 作用域是否经过。
 type opsKit struct {
-	reauth int
-	idem   []string
+	idem []string
 }
 
 // opsFake 实现运营相关 11 个 service 方法并记下调用参数。
@@ -214,10 +213,6 @@ func opsEngine(svc Service) (*gin.Engine, *opsKit) {
 	kit := &opsKit{}
 	rk := route.Kit{
 		RequireAuth: func(c *gin.Context) { c.Next() },
-		RecentReauth: func(c *gin.Context) {
-			kit.reauth++
-			c.Next()
-		},
 		Idempotency: func(scope string) gin.HandlerFunc {
 			return func(c *gin.Context) {
 				kit.idem = append(kit.idem, scope)
@@ -318,13 +313,10 @@ func TestOpsBulkPreviewShape(t *testing.T) {
 
 func TestOpsBulkExportCSV(t *testing.T) {
 	f := &opsFake{}
-	e, kit := opsEngine(f)
+	e, _ := opsEngine(f)
 	w := do(e, http.MethodGet, "/v1/users/bulk/export?filter="+url.QueryEscape(`{"status":["active"],"balance_min":1000}`)+"&limit=5", "")
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d", w.Code)
-	}
-	if kit.reauth != 1 {
-		t.Fatalf("reauth %d", kit.reauth)
 	}
 	ct := w.Header().Get("Content-Type")
 	if !strings.Contains(ct, "text/csv") {
@@ -384,8 +376,8 @@ func TestOpsBulkGenerateShape(t *testing.T) {
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("status %d %s", w.Code, w.Body)
 	}
-	if kit.reauth != 1 || len(kit.idem) != 1 || kit.idem[0] != "user_bulk_generate" {
-		t.Fatalf("kit reauth=%d idem=%v", kit.reauth, kit.idem)
+	if len(kit.idem) != 1 || kit.idem[0] != "user_bulk_generate" {
+		t.Fatalf("kit idem=%v", kit.idem)
 	}
 	got := decodeMap(t, w.Body.Bytes())
 	assertKeys(t, got,
@@ -458,13 +450,10 @@ func TestOpsGenerationJobsShape(t *testing.T) {
 }
 
 func TestOpsGenerationResultCSV(t *testing.T) {
-	e, kit := opsEngine(&opsFake{})
+	e, _ := opsEngine(&opsFake{})
 	w := do(e, http.MethodGet, "/v1/users/bulk/generate/jobs/"+opsGenJobID.String()+"/result", "")
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d", w.Code)
-	}
-	if kit.reauth != 1 {
-		t.Fatalf("reauth %d", kit.reauth)
 	}
 	if !strings.Contains(w.Header().Get("Content-Disposition"), "generated-users.csv") {
 		t.Fatal("Content-Disposition")
@@ -593,8 +582,8 @@ func TestOpsReviewIPCluster(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d %s", w.Code, w.Body)
 	}
-	if kit.reauth != 0 || len(kit.idem) != 0 {
-		t.Fatalf("不应 reauth/idem reauth=%d idem=%v", kit.reauth, kit.idem)
+	if len(kit.idem) != 0 {
+		t.Fatalf("不应走幂等 idem=%v", kit.idem)
 	}
 	if f.lastRevKey != "abc" {
 		t.Fatalf("key %q", f.lastRevKey)
@@ -614,8 +603,8 @@ func TestOpsDisableIPClusterAccounts(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d %s", w.Code, w.Body)
 	}
-	if kit.reauth != 1 || len(kit.idem) != 1 || kit.idem[0] != "ip_cluster_disable" {
-		t.Fatalf("kit reauth=%d idem=%v", kit.reauth, kit.idem)
+	if len(kit.idem) != 1 || kit.idem[0] != "ip_cluster_disable" {
+		t.Fatalf("kit idem=%v", kit.idem)
 	}
 	if f.lastDisKey != "abc" || f.lastDisReason != "批量注册嫌疑账号" || len(f.lastDisIDs) != 2 {
 		t.Fatalf("disable args key=%q ids=%v", f.lastDisKey, f.lastDisIDs)

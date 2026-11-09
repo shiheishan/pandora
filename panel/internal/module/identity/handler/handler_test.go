@@ -135,10 +135,9 @@ func newEngineWith(h *Handler, admin bool, p *authn.Principal) *gin.Engine {
 	}
 	pass := func(c *gin.Context) { c.Next() }
 	kit := route.Kit{
-		RequireAuth:  pass,
-		RecentReauth: pass,
-		Idempotency:  func(string) gin.HandlerFunc { return pass },
-		Switch:       func(string) gin.HandlerFunc { return pass },
+		RequireAuth: pass,
+		Idempotency: func(string) gin.HandlerFunc { return pass },
+		Switch:      func(string) gin.HandlerFunc { return pass },
 	}
 	if admin {
 		h.RegisterAdmin(e.Group("/v1"), kit)
@@ -208,10 +207,9 @@ func TestAdminRoutesRequireAuth(t *testing.T) {
 	pass := func(c *gin.Context) { c.Next() }
 	deny := func(c *gin.Context) { httpx.Fail(c, errs.New(errs.Unauthorized)) }
 	New(&fakeSvc{}, nil, 0).RegisterAdmin(e.Group("/v1"), route.Kit{
-		RequireAuth:  deny,
-		RecentReauth: pass,
-		Idempotency:  func(string) gin.HandlerFunc { return pass },
-		Switch:       func(string) gin.HandlerFunc { return pass },
+		RequireAuth: deny,
+		Idempotency: func(string) gin.HandlerFunc { return pass },
+		Switch:      func(string) gin.HandlerFunc { return pass },
 	})
 	for _, r := range e.Routes() {
 		path := strings.ReplaceAll(r.Path, ":id", uuid.NewString())

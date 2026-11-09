@@ -76,13 +76,13 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/gift-cards", k.RequireAuth, h.listTemplates)
 	v1.GET("/gift-cards/stats", k.RequireAuth, h.stats)
 	v1.GET("/gift-cards/codes", k.RequireAuth, h.listCodes)
-	v1.GET("/gift-cards/codes/report", k.RequireAuth, k.RecentReauth, h.exportCodesReport)
+	v1.GET("/gift-cards/codes/report", k.RequireAuth, h.exportCodesReport)
 	v1.GET("/gift-cards/batches", k.RequireAuth, h.listBatches)
-	v1.POST("/gift-cards/batches/:id/export", k.RequireAuth, k.RecentReauth, k.Idempotency(ScopeBatchExport), h.exportBatch)
+	v1.POST("/gift-cards/batches/:id/export", k.RequireAuth, k.Idempotency(ScopeBatchExport), h.exportBatch)
 	v1.GET("/gift-cards/usages", k.RequireAuth, h.listUsages)
-	v1.POST("/gift-cards", k.RequireAuth, k.RecentReauth, h.saveTemplate)
-	v1.POST("/gift-cards/:id/codes", k.RequireAuth, k.RecentReauth, k.Idempotency(ScopeCodesGenerate), h.generateCodes)
-	v1.POST("/gift-cards/codes/:id/toggle", k.RequireAuth, k.RecentReauth, h.toggleCode)
+	v1.POST("/gift-cards", k.RequireAuth, h.saveTemplate)
+	v1.POST("/gift-cards/:id/codes", k.RequireAuth, k.Idempotency(ScopeCodesGenerate), h.generateCodes)
+	v1.POST("/gift-cards/codes/:id/toggle", k.RequireAuth, h.toggleCode)
 }
 
 // limit 是按登录账号的每分钟限流；排在 RequireAuth 之后。

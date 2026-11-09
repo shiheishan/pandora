@@ -115,8 +115,7 @@ func newEngine(svc Service, admin bool, scopes *[]string) *gin.Engine {
 	p := authn.Principal{UserID: uuid.New(), SessionID: "s", Audience: aud}
 	e.Use(func(c *gin.Context) { authn.Set(c, p); c.Next() })
 	kit := route.Kit{
-		RequireAuth:  pass,
-		RecentReauth: pass,
+		RequireAuth: pass,
 		Idempotency: func(scope string) gin.HandlerFunc {
 			if scopes != nil {
 				*scopes = append(*scopes, scope)
@@ -335,44 +334,6 @@ func TestListWithdrawalsStatusList(t *testing.T) {
 	}
 	if len(f.gotStatuses) != 2 || f.gotStatuses[0] != "requested" || f.gotStatuses[1] != "approved" {
 		t.Fatalf("statuses %v", f.gotStatuses)
-	}
-}
-
-// 审核、打款、改配置、佣金复核、单独佣金设置的增删必须挂 RecentReauth：把它换成直接回 428 的桩，这六条应被挡下、四条只读的不受影响。
-func TestAdminWritesRequireRecentReauth(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	e := gin.New()
-	e.Use(httpx.RequestID(zap.NewNop()), httpx.Errors())
-	p := authn.Principal{UserID: uuid.New(), SessionID: "s", Audience: authn.AudienceAdmin}
-	e.Use(func(c *gin.Context) { authn.Set(c, p); c.Next() })
-	kit := route.Kit{
-		RequireAuth:  pass,
-		RecentReauth: func(c *gin.Context) { c.AbortWithStatus(http.StatusPreconditionRequired) },
-		Idempotency:  func(string) gin.HandlerFunc { return pass },
-		Switch:       func(string) gin.HandlerFunc { return pass },
-	}
-	New(&fakeSvc{}).RegisterAdmin(e.Group("/v1"), kit)
-
-	id := uuid.New().String()
-	guarded := map[string]string{
-		"/v1/withdrawals/" + id + "/review":        `{"action":"approve"}`,
-		"/v1/withdrawals/" + id + "/paid":          `{"payout_reference":"TX-1"}`,
-		"/v1/commission/config":                    `{"rate_percent":10}`,
-		"/v1/commission/entries/" + id + "/review": `{"action":"void","reason":"同源刷单确认"}`,
-		"/v1/commission/overrides":                 `{"email":"a@b.test","rate_percent":10}`,
-	}
-	for path, body := range guarded {
-		if w := do(e, http.MethodPost, path, body); w.Code != http.StatusPreconditionRequired {
-			t.Errorf("POST %s 应要求近期重认证，得到 %d", path, w.Code)
-		}
-	}
-	if w := do(e, http.MethodDelete, "/v1/commission/overrides/"+id, ""); w.Code != http.StatusPreconditionRequired {
-		t.Errorf("DELETE 单独佣金设置应要求近期重认证，得到 %d", w.Code)
-	}
-	for _, path := range []string{"/v1/commission/overview", "/v1/withdrawals", "/v1/commission/entries?review=required", "/v1/commission/overrides", "/v1/users/" + id + "/commission"} {
-		if w := do(e, http.MethodGet, path, ""); w.Code == http.StatusPreconditionRequired {
-			t.Errorf("GET %s 是只读的，不该要求重认证", path)
-		}
 	}
 }
 

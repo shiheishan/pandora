@@ -74,13 +74,9 @@ func newEngine(svc Service, kit route.Kit) *gin.Engine {
 	if kit.RequireAuth == nil {
 		pass := func(c *gin.Context) { c.Next() }
 		kit = route.Kit{
-			RequireAuth:  pass,
-			RecentReauth: pass,
-			Idempotency:  func(string) gin.HandlerFunc { return pass },
+			RequireAuth: pass,
+			Idempotency: func(string) gin.HandlerFunc { return pass },
 		}
-	}
-	if kit.RecentReauth == nil {
-		kit.RecentReauth = kit.RequireAuth
 	}
 	if kit.Idempotency == nil {
 		kit.Idempotency = func(string) gin.HandlerFunc { return func(c *gin.Context) { c.Next() } }
@@ -290,34 +286,10 @@ func TestTestShape(t *testing.T) {
 	}
 }
 
-func TestWriteRoutesNeedReauth(t *testing.T) {
-	pass := func(c *gin.Context) { c.Next() }
-	reject := func(c *gin.Context) { c.AbortWithStatus(http.StatusForbidden) }
-	k := route.Kit{RequireAuth: pass, RecentReauth: reject, Idempotency: func(string) gin.HandlerFunc { return pass }}
-	f := &fakeSvc{hooks: []service.Hook{}, deliveries: []service.Delivery{}}
-	e := newEngine(f, k)
-
-	for _, tc := range []struct {
-		method, path string
-		want         int
-	}{
-		{http.MethodPost, "/v1/plugin-hooks", http.StatusForbidden},
-		{http.MethodDelete, "/v1/plugin-hooks/x", http.StatusForbidden},
-		{http.MethodPost, "/v1/plugin-hooks/x/test", http.StatusForbidden},
-		{http.MethodGet, "/v1/plugin-hooks", http.StatusOK},
-		{http.MethodGet, "/v1/plugin-hooks/x/deliveries", http.StatusOK},
-	} {
-		w := do(e, tc.method, tc.path, "{}")
-		if w.Code != tc.want {
-			t.Fatalf("%s %s got %d want %d", tc.method, tc.path, w.Code, tc.want)
-		}
-	}
-}
-
 func TestRoutesNeedAuth(t *testing.T) {
 	reject := func(c *gin.Context) { c.AbortWithStatus(http.StatusUnauthorized) }
 	pass := func(c *gin.Context) { c.Next() }
-	k := route.Kit{RequireAuth: reject, RecentReauth: pass, Idempotency: func(string) gin.HandlerFunc { return pass }}
+	k := route.Kit{RequireAuth: reject, Idempotency: func(string) gin.HandlerFunc { return pass }}
 	f := &fakeSvc{}
 	e := newEngine(f, k)
 

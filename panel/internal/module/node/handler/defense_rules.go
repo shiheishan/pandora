@@ -16,14 +16,14 @@ import (
 // registerDefenseRules 注册防御规则的路由：读要登录；建、确认、撤销规则和改策略都要重新认证并防重试。
 func (h *Handler) registerDefenseRules(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/node-defense/rules", k.RequireAuth, h.defenseRules)
-	v1.POST("/node-defense/rules", k.RequireAuth, k.RecentReauth, k.Idempotency("node_defense_rule_create"), h.createDefenseRule)
-	v1.POST("/node-defense/rules/:id/confirm", k.RequireAuth, k.RecentReauth, k.Idempotency("node_defense_rule_confirm"), h.confirmDefenseRule)
-	v1.DELETE("/node-defense/rules/:id", k.RequireAuth, k.RecentReauth, k.Idempotency("node_defense_rule_revoke"), h.revokeDefenseRule)
-	v1.PUT("/node-defense/policy", k.RequireAuth, k.RecentReauth, k.Idempotency("node_defense_policy_update"), h.updateDefensePolicy)
+	v1.POST("/node-defense/rules", k.RequireAuth, k.Idempotency("node_defense_rule_create"), h.createDefenseRule)
+	v1.POST("/node-defense/rules/:id/confirm", k.RequireAuth, k.Idempotency("node_defense_rule_confirm"), h.confirmDefenseRule)
+	v1.DELETE("/node-defense/rules/:id", k.RequireAuth, k.Idempotency("node_defense_rule_revoke"), h.revokeDefenseRule)
+	v1.PUT("/node-defense/policy", k.RequireAuth, k.Idempotency("node_defense_policy_update"), h.updateDefensePolicy)
 	// 权限组覆盖：读要登录；写同全局开关（重新认证 + 防重试），原因必填
 	v1.GET("/node-defense/groups", k.RequireAuth, h.defenseGroups)
-	v1.PUT("/node-defense/groups", k.RequireAuth, k.RecentReauth, k.Idempotency("node_defense_group_settings"), h.putDefenseGroup)
-	v1.DELETE("/node-defense/groups/:pool_id", k.RequireAuth, k.RecentReauth, k.Idempotency("node_defense_group_settings_delete"), h.deleteDefenseGroup)
+	v1.PUT("/node-defense/groups", k.RequireAuth, k.Idempotency("node_defense_group_settings"), h.putDefenseGroup)
+	v1.DELETE("/node-defense/groups/:pool_id", k.RequireAuth, k.Idempotency("node_defense_group_settings_delete"), h.deleteDefenseGroup)
 }
 
 type ruleEvidenceDTO struct {

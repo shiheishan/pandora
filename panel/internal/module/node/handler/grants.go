@@ -171,8 +171,8 @@ func (h *Handler) revokeGrant(c *gin.Context) {
 // registerGrants 注册独立节点授权的路由：读要登录；授权、改、收回要重新认证并防重试。
 func (h *Handler) registerGrants(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/users/:id/node-grants", k.RequireAuth, h.listUserGrants)
-	v1.POST("/users/:id/node-grants", k.RequireAuth, k.RecentReauth, k.Idempotency("node_grant_create"), h.createUserGrant)
+	v1.POST("/users/:id/node-grants", k.RequireAuth, k.Idempotency("node_grant_create"), h.createUserGrant)
 	v1.GET("/nodes/:id/grants", k.RequireAuth, h.listNodeGrants)
-	v1.PATCH("/node-grants/:id", k.RequireAuth, k.RecentReauth, h.patchGrant)
-	v1.DELETE("/node-grants/:id", k.RequireAuth, k.RecentReauth, k.Idempotency("node_grant_revoke"), h.revokeGrant)
+	v1.PATCH("/node-grants/:id", k.RequireAuth, h.patchGrant)
+	v1.DELETE("/node-grants/:id", k.RequireAuth, k.Idempotency("node_grant_revoke"), h.revokeGrant)
 }

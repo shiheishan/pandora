@@ -171,21 +171,21 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	// 管理员自己的订阅链接（后台账号菜单「我的订阅」）：与门户同一个 handler，按登录主体取本人名下的订阅，不是「复制别人的」，不写查看审计
 	v1.GET("/me/subscription-links", k.RequireAuth, h.mySubscriptionLinks)
-	v1.POST("/subscriptions/:id/extend", k.RequireAuth, k.RecentReauth, k.Idempotency(ExtendIdempotencyScope), h.adminExtend)
+	v1.POST("/subscriptions/:id/extend", k.RequireAuth, k.Idempotency(ExtendIdempotencyScope), h.adminExtend)
 	// 加本期流量：路径沿用前端在用的 /traffic-pack
-	v1.POST("/subscriptions/:id/traffic-pack", k.RequireAuth, k.RecentReauth, k.Idempotency(TrafficGrantIdempotencyScope), h.adminGrantTraffic)
-	v1.POST("/subscriptions/:id/traffic-reset", k.RequireAuth, k.RecentReauth, k.Idempotency(TrafficResetIdempotencyScope), h.adminResetTraffic)
+	v1.POST("/subscriptions/:id/traffic-pack", k.RequireAuth, k.Idempotency(TrafficGrantIdempotencyScope), h.adminGrantTraffic)
+	v1.POST("/subscriptions/:id/traffic-reset", k.RequireAuth, k.Idempotency(TrafficResetIdempotencyScope), h.adminResetTraffic)
 	v1.POST("/subscriptions/:id/device-limit", k.RequireAuth, h.adminSetDeviceLimit)
 	// 换掉别人的链接会让他所有设备断开：要近期重认证；不是「多一份」的操作，不挂幂等
-	v1.POST("/subscriptions/:id/rotate", k.RequireAuth, k.RecentReauth, h.adminRotateLink)
+	v1.POST("/subscriptions/:id/rotate", k.RequireAuth, h.adminRotateLink)
 	// 二次开发：后台查看订阅地址（需近期重认证 + 原因 + 审计）
-	v1.POST("/subscriptions/:id/terminate", k.RequireAuth, k.RecentReauth, h.adminTerminate)
+	v1.POST("/subscriptions/:id/terminate", k.RequireAuth, h.adminTerminate)
 	v1.POST("/subscriptions/:id/reveal", k.RequireAuth, h.adminRevealLink)
-	v1.POST("/subscriptions/:id/period-end", k.RequireAuth, k.RecentReauth, h.adminSetPeriodEnd)
-	v1.POST("/subscriptions/:id/quota", k.RequireAuth, k.RecentReauth, h.adminSetQuotaLimit)
+	v1.POST("/subscriptions/:id/period-end", k.RequireAuth, h.adminSetPeriodEnd)
+	v1.POST("/subscriptions/:id/quota", k.RequireAuth, h.adminSetQuotaLimit)
 	// 订阅域名分组：整份替换，影响之后新生成的所有订阅链接；保存要近期重认证（审计在 service）
 	v1.GET("/subscription-domains", k.RequireAuth, h.adminDomains)
-	v1.PUT("/subscription-domains", k.RequireAuth, k.RecentReauth, h.adminSaveDomains)
+	v1.PUT("/subscription-domains", k.RequireAuth, h.adminSaveDomains)
 	v1.GET("/subscription-import-stats", k.RequireAuth, h.adminImportStats)
 }
 

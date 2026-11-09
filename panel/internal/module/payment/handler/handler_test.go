@@ -89,10 +89,9 @@ func (f *fakeSvc) ApplyLatePayment(_ context.Context, caseID uuid.UUID, reason s
 	return f.applyRes, f.applyErr
 }
 
-// kitHooks 记录后台链路上的幂等作用域与 RecentReauth 是否执行。
+// kitHooks 记录后台链路上的幂等作用域。
 type kitHooks struct {
 	idempotencyScope string
-	reauthCalled     bool
 }
 
 func pass(c *gin.Context) { c.Next() }
@@ -109,10 +108,9 @@ func newPublicEngineWith(svc Service, p *authn.Principal, lim *ratelimit.Limiter
 		e.Use(func(c *gin.Context) { authn.Set(c, *p); c.Next() })
 	}
 	kit := route.Kit{
-		RequireAuth:  pass,
-		RecentReauth: pass,
-		Idempotency:  func(string) gin.HandlerFunc { return pass },
-		Switch:       func(string) gin.HandlerFunc { return pass },
+		RequireAuth: pass,
+		Idempotency: func(string) gin.HandlerFunc { return pass },
+		Switch:      func(string) gin.HandlerFunc { return pass },
 	}
 	New(svc, lim).RegisterPublic(e.Group("/v1"), kit)
 	return e
@@ -135,10 +133,6 @@ func newAdminEngine(svc Service, p *authn.Principal, hooks *kitHooks) *gin.Engin
 	}
 	kit := route.Kit{
 		RequireAuth: pass,
-		RecentReauth: func(c *gin.Context) {
-			rec.reauthCalled = true
-			c.Next()
-		},
 		Idempotency: func(scope string) gin.HandlerFunc {
 			return func(c *gin.Context) {
 				rec.idempotencyScope = scope
@@ -300,8 +294,8 @@ func TestCreateProviderMiddlewareAndMinAmount(t *testing.T) {
 	if !f.createIn.MinAmount.Equal(want) {
 		t.Fatalf("min_amount %s", f.createIn.MinAmount)
 	}
-	if hooks.idempotencyScope != CreateProviderScope || !hooks.reauthCalled {
-		t.Fatalf("中间件 scope=%q reauth=%v", hooks.idempotencyScope, hooks.reauthCalled)
+	if hooks.idempotencyScope != CreateProviderScope {
+		t.Fatalf("中间件 scope=%q", hooks.idempotencyScope)
 	}
 
 	w2 := doJSON(newAdminEngine(&fakeSvc{}, p, nil), http.MethodPost, "/v1/payment-providers",
@@ -380,8 +374,8 @@ func TestApplyLatePaymentUUIDAndMiddleware(t *testing.T) {
 	if f.applyCaseID != caseID || f.applyReason != "人工核对入账" {
 		t.Fatalf("入参 id=%s reason=%q", f.applyCaseID, f.applyReason)
 	}
-	if hooks.idempotencyScope != ApplyLateScope || !hooks.reauthCalled {
-		t.Fatalf("中间件 scope=%q reauth=%v", hooks.idempotencyScope, hooks.reauthCalled)
+	if hooks.idempotencyScope != ApplyLateScope {
+		t.Fatalf("中间件 scope=%q", hooks.idempotencyScope)
 	}
 }
 

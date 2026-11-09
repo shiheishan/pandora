@@ -121,13 +121,13 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/legacy-orders", k.RequireAuth, h.adminLegacyOrders)
 	// 人工单动真金白银或真权益（线下已收款直接记收入）：与标记已支付同门槛，重认证加幂等键；
 	// 作用域与新购同为 order_create（人工单本来就是一次建单）。预览只读，不要重认证与幂等键
-	v1.POST("/orders/manual", k.RequireAuth, k.RecentReauth, k.Idempotency(ScopeOrderCreate), h.createManualOrder)
+	v1.POST("/orders/manual", k.RequireAuth, k.Idempotency(ScopeOrderCreate), h.createManualOrder)
 	v1.POST("/orders/manual/preview", k.RequireAuth, h.previewManualOrder)
 	v1.GET("/orders/:id", k.RequireAuth, h.adminOrder)
 	v1.GET("/orders/:id/payments", k.RequireAuth, h.adminOrderPayments)
 	// 取消与查单不要重认证（取消只退资源，查单造不出钱）
 	v1.POST("/orders/:id/cancel", k.RequireAuth, k.Idempotency(ScopeAdminCancel), h.adminCancel)
-	v1.POST("/orders/:id/mark-paid", k.RequireAuth, k.RecentReauth, k.Idempotency(ScopeAdminMarkPaid), h.markPaid)
+	v1.POST("/orders/:id/mark-paid", k.RequireAuth, k.Idempotency(ScopeAdminMarkPaid), h.markPaid)
 	v1.POST("/orders/:id/query", k.RequireAuth, k.Idempotency(ScopeAdminQuery), h.adminQuery)
 }
 
