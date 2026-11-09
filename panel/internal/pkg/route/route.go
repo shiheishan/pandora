@@ -10,8 +10,6 @@ import "github.com/gin-gonic/gin"
 type Kit struct {
 	// RequireAuth 要求已登录（本域的会话）。后台不分权限：admin 上它就是「已登录的管理员」。
 	RequireAuth gin.HandlerFunc
-	// RecentReauth 要求 15 分钟内重认证过；只用于 admin，排在 Idempotency 之前。
-	RecentReauth gin.HandlerFunc
 	// Idempotency 按 Idempotency-Key 头认领；scope 是业务作用域名。
 	Idempotency func(scope string) gin.HandlerFunc
 	// Switch 要求功能开关打开。

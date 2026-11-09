@@ -18,14 +18,13 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/route"
 )
 
-func newUpgradeEngine(reauth *poolReauthStub, scopes *[]string) *gin.Engine {
+func newUpgradeEngine(scopes *[]string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	e := gin.New()
 	e.Use(httpx.RequestID(zap.NewNop()), httpx.Errors())
 	pass := func(c *gin.Context) { c.Next() }
 	kit := route.Kit{
-		RequireAuth:  pass,
-		RecentReauth: reauth.handler(),
+		RequireAuth: pass,
 		Idempotency: func(scope string) gin.HandlerFunc {
 			if scopes != nil {
 				*scopes = append(*scopes, scope)
@@ -39,7 +38,7 @@ func newUpgradeEngine(reauth *poolReauthStub, scopes *[]string) *gin.Engine {
 }
 
 func TestUpgradeServersValidation(t *testing.T) {
-	e := newUpgradeEngine(&poolReauthStub{}, nil)
+	e := newUpgradeEngine(nil)
 
 	w := doPool(e, http.MethodPost, "/v1/servers/upgrade", `{"server_ids":["nope"]}`)
 	poolExpectErr(t, w, errs.ValidationFailed, "server_ids")
@@ -66,9 +65,9 @@ func TestUpgradeServersValidation(t *testing.T) {
 
 func TestUpgradeServersRouteGuards(t *testing.T) {
 	var scopes []string
-	e := newUpgradeEngine(&poolReauthStub{deny: true}, &scopes)
+	e := newUpgradeEngine(&scopes)
 	w := doPool(e, http.MethodPost, "/v1/servers/upgrade", `{"server_ids":["`+uuid.NewString()+`"]}`)
-	poolExpectErr(t, w, errs.ReauthRequired, "")
+	poolExpectErr(t, w, errs.Unavailable, "")
 	if !containsString(scopes, "server_upgrade") {
 		t.Fatalf("幂等 scope 应含 server_upgrade，得到 %v", scopes)
 	}

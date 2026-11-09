@@ -154,15 +154,13 @@ func newEngine(f *fakeAuth, aud string) *gin.Engine {
 	h := New(f, nil, Options{AuthPerMin: 10, SecureCookie: true})
 	e.Use(h.Authenticate(aud), h.DomainGuard(aud))
 	k := route.Kit{
-		RequireAuth:  h.RequireAuth(),
-		RecentReauth: h.RecentReauth(),
+		RequireAuth: h.RequireAuth(),
 	}
 	v1 := e.Group("/v1")
 	if aud == authn.AudiencePublic {
 		h.RegisterPublic(v1, k)
 	} else {
 		h.RegisterAdmin(v1, k)
-		v1.POST("/probe/reauth", k.RequireAuth, k.RecentReauth, probeOK)
 	}
 	return e
 }

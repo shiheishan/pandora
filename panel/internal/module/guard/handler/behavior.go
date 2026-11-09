@@ -52,8 +52,8 @@ func (h *Handler) registerBehavior(v1 *gin.RouterGroup, k route.Kit) {
 	v1.PATCH("/guard/cases/:id", k.RequireAuth, h.updateCase)
 	v1.POST("/guard/cases/:id/snapshots", k.RequireAuth, h.addSnapshot)
 	v1.GET("/guard/cases/:id/diff", k.RequireAuth, h.diffSnapshots)
-	v1.POST("/guard/cases/:id/suspend", k.RequireAuth, k.RecentReauth, h.suspendFromCase)
-	v1.POST("/guard/cases/:id/restore", k.RequireAuth, k.RecentReauth, h.restoreFromCase)
+	v1.POST("/guard/cases/:id/suspend", k.RequireAuth, h.suspendFromCase)
+	v1.POST("/guard/cases/:id/restore", k.RequireAuth, h.restoreFromCase)
 }
 
 func (h *Handler) behavior() BehaviorService { return h.svc }

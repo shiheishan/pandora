@@ -28,7 +28,7 @@ func (h *Handler) registerProfile(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/guard/search", k.RequireAuth, h.search)
 	v1.GET("/guard/profile/ip", k.RequireAuth, h.ipProfile)
 	v1.GET("/guard/profile/account/:user_id", k.RequireAuth, h.accountProfile)
-	v1.POST("/guard/trace-mark", k.RequireAuth, k.RecentReauth, h.traceMark)
+	v1.POST("/guard/trace-mark", k.RequireAuth, h.traceMark)
 }
 
 type searchHitDTO struct {

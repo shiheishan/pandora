@@ -16,7 +16,7 @@ import (
 )
 
 func TestDefenseRulesRoutesRequireLogin(t *testing.T) {
-	e := newDefenseEngine(false, &poolReauthStub{})
+	e := newDefenseEngine(false)
 	for _, r := range [][2]string{
 		{http.MethodGet, "/v1/node-defense/rules"},
 		{http.MethodPost, "/v1/node-defense/rules"},
@@ -31,37 +31,8 @@ func TestDefenseRulesRoutesRequireLogin(t *testing.T) {
 	}
 }
 
-// 所有写操作必须重新认证，且在解析请求体 / 路径之前就拦下。
-func TestDefenseRulesWritesNeedReauth(t *testing.T) {
-	for _, r := range [][3]string{
-		{http.MethodPost, "/v1/node-defense/rules", `{"prefix":"203.0.113.9","level":4,"ttl_seconds":600}`},
-		{http.MethodPost, "/v1/node-defense/rules/7/confirm", `{}`},
-		{http.MethodDelete, "/v1/node-defense/rules/not-a-number", ``},
-		{http.MethodPut, "/v1/node-defense/policy", `{"mode":"enforce","note":"x"}`},
-		{http.MethodPut, "/v1/node-defense/groups", `{"pool_id":"00000000-0000-0000-0000-000000000001","mode":"monitor","note":"x"}`},
-		{http.MethodDelete, "/v1/node-defense/groups/not-a-uuid", `{"note":"x"}`},
-	} {
-		stub := &poolReauthStub{deny: true}
-		e := newDefenseEngine(true, stub)
-		poolExpectErr(t, doPool(e, r[0], r[1], r[2]), errs.ReauthRequired, "")
-		if stub.calls != 1 {
-			t.Fatalf("%s %s 重认证调用 %d 次", r[0], r[1], stub.calls)
-		}
-	}
-}
-
-func TestDefenseRulesReadSkipsReauth(t *testing.T) {
-	stub := &poolReauthStub{deny: true}
-	e := newDefenseEngine(true, stub)
-	defer func() { _ = recover() }() // service 没连库，走到 service 就会 panic；只看有没有被重认证拦
-	doPool(e, http.MethodGet, "/v1/node-defense/rules", "")
-	if stub.calls != 0 {
-		t.Fatalf("读接口不该要求重认证，调用了 %d 次", stub.calls)
-	}
-}
-
 func TestDefenseRuleCreateRejectsBadBodyAndFields(t *testing.T) {
-	e := newDefenseEngine(true, &poolReauthStub{})
+	e := newDefenseEngine(true)
 	post := func(body string) *httptest.ResponseRecorder {
 		return doPool(e, http.MethodPost, "/v1/node-defense/rules", body)
 	}
@@ -83,7 +54,7 @@ func TestDefenseRuleCreateRejectsBadBodyAndFields(t *testing.T) {
 }
 
 func TestDefenseRuleIDAndPolicyValidation(t *testing.T) {
-	e := newDefenseEngine(true, &poolReauthStub{})
+	e := newDefenseEngine(true)
 	poolExpectErr(t, doPool(e, http.MethodDelete, "/v1/node-defense/rules/abc", ""), errs.NotFound, "")
 	poolExpectErr(t, doPool(e, http.MethodDelete, "/v1/node-defense/rules/0", ""), errs.NotFound, "")
 	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/rules/-3/confirm", `{}`), errs.NotFound, "")
@@ -188,7 +159,7 @@ func TestDefenseRulesOverviewShape(t *testing.T) {
 
 // 池覆盖：池 ID 非法在碰库前就 404 / 422；DTO 形状对照前端 defense/schemas.ts 的 groupSchema。
 func TestDefenseGroupValidationAndShape(t *testing.T) {
-	e := newDefenseEngine(true, &poolReauthStub{})
+	e := newDefenseEngine(true)
 	poolExpectErr(t, doPool(e, http.MethodPut, "/v1/node-defense/groups", `{"pool_id":"not-a-uuid","mode":"monitor","note":"x"}`), errs.ValidationFailed, "pool_id")
 	poolExpectErr(t, doPool(e, http.MethodPut, "/v1/node-defense/groups", `{"pool_id":"00000000-0000-0000-0000-000000000001","mode":"monitor","note":"x","bogus":1}`), errs.BadRequest, "")
 	poolExpectErr(t, doPool(e, http.MethodDelete, "/v1/node-defense/groups/not-a-uuid", `{"note":"x"}`), errs.NotFound, "")

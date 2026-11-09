@@ -24,21 +24,16 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/route"
 )
 
-// newInventoryEngine 用一个没有数据库的 service 挂好后台路由；denyReauth 时重认证中间件一律拒绝。
-func newInventoryEngine(denyReauth bool) *gin.Engine {
+// newInventoryEngine 用一个没有数据库的 service 挂好后台路由。
+func newInventoryEngine() *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	e := gin.New()
 	e.Use(httpx.RequestID(zap.NewNop()), httpx.Errors())
 	pass := func(c *gin.Context) { c.Next() }
-	reauth := pass
-	if denyReauth {
-		reauth = func(c *gin.Context) { httpx.Fail(c, errs.New(errs.ReauthRequired)) }
-	}
 	kit := route.Kit{
-		RequireAuth:  pass,
-		RecentReauth: reauth,
-		Idempotency:  func(string) gin.HandlerFunc { return pass },
-		Switch:       func(string) gin.HandlerFunc { return pass },
+		RequireAuth: pass,
+		Idempotency: func(string) gin.HandlerFunc { return pass },
+		Switch:      func(string) gin.HandlerFunc { return pass },
 	}
 	New(service.New(nil, nil, nil, nil)).RegisterAdmin(e.Group("/v1"), kit)
 	return e
@@ -139,7 +134,7 @@ var (
 )
 
 func TestInventoryRoutesRegistered(t *testing.T) {
-	e := newInventoryEngine(false)
+	e := newInventoryEngine()
 	have := map[string]bool{}
 	for _, r := range e.Routes() {
 		have[r.Method+" "+r.Path] = true
@@ -165,7 +160,7 @@ func TestInventoryRoutesRegistered(t *testing.T) {
 
 // status:batch 用 gin 的转义冒号注册：请求打到批量接口（422 items），不会被当成 /nodes/:id。
 func TestNodeStatusBatchLiteralColon(t *testing.T) {
-	e := newInventoryEngine(false)
+	e := newInventoryEngine()
 	w := doInventory(e, http.MethodPost, "/v1/nodes/status:batch", `{"items":[],"serving_status":"active"}`)
 	inventoryExpectErr(t, w, errs.ValidationFailed, "items")
 
@@ -179,7 +174,7 @@ func TestNodeStatusBatchLiteralColon(t *testing.T) {
 }
 
 func TestInventoryPathIDNotFound(t *testing.T) {
-	e := newInventoryEngine(false)
+	e := newInventoryEngine()
 	for _, c := range []struct{ method, path, body string }{
 		{http.MethodPatch, "/v1/nodes/nope", `{"row_version":1}`},
 		{http.MethodPost, "/v1/nodes/nope/activate", `{"row_version":1}`},
@@ -197,7 +192,7 @@ func TestInventoryPathIDNotFound(t *testing.T) {
 }
 
 func TestInventoryUnknownFieldRejected(t *testing.T) {
-	e := newInventoryEngine(false)
+	e := newInventoryEngine()
 	id := uuid.NewString()
 	for _, c := range []struct{ method, path, body string }{
 		{http.MethodPost, "/v1/nodes", `{"name":"a","bogus":1}`},
@@ -213,7 +208,7 @@ func TestInventoryUnknownFieldRejected(t *testing.T) {
 
 // 前端会发的请求体（logic.ts、infra.ts、NodeOps.tsx）都能绑定，走到 service 的校验。
 func TestInventoryFrontendBodiesBind(t *testing.T) {
-	e := newInventoryEngine(false)
+	e := newInventoryEngine()
 	id := uuid.NewString()
 	// 建节点：名字为空，绑定通过后在 service 校验处回 422 name
 	w := doInventory(e, http.MethodPost, "/v1/nodes", `{"name":"","server_id":"`+id+`","node_type":"shadowsocks",
@@ -259,7 +254,7 @@ func TestInventoryFrontendBodiesBind(t *testing.T) {
 }
 
 func TestNodeRequestFieldValidation(t *testing.T) {
-	e := newInventoryEngine(false)
+	e := newInventoryEngine()
 	id := uuid.NewString()
 	cases := []struct {
 		name, method, path, body, field string
@@ -290,24 +285,8 @@ func TestNodeRequestFieldValidation(t *testing.T) {
 	}
 }
 
-func TestInventoryReauthRoutes(t *testing.T) {
-	e := newInventoryEngine(true)
-	id := uuid.NewString()
-	for _, c := range []struct{ method, path, body string }{
-		{http.MethodDelete, "/v1/nodes/" + id, `{"row_version":1}`},
-		{http.MethodPost, "/v1/nodes/" + id + "/retire", `{"row_version":1}`},
-		{http.MethodDelete, "/v1/servers/" + id, `{"row_version":1}`},
-	} {
-		w := doInventory(e, c.method, c.path, c.body)
-		inventoryExpectErr(t, w, errs.ReauthRequired, "")
-	}
-	// 不要求重认证的写：重认证拒绝也照常走到校验
-	w := doInventory(e, http.MethodPost, "/v1/nodes/"+id+"/activate", `{"row_version":0}`)
-	inventoryExpectErr(t, w, errs.ValidationFailed, "row_version")
-}
-
 func TestNodeRealityKeypairAndSchemas(t *testing.T) {
-	e := newInventoryEngine(false)
+	e := newInventoryEngine()
 	w := doInventory(e, http.MethodPost, "/v1/nodes/reality-keypair", "")
 	if w.Code != http.StatusOK {
 		t.Fatalf("状态码 %d：%s", w.Code, w.Body)

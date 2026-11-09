@@ -17,8 +17,8 @@ import (
 func (h *Handler) registerDefenseExempt(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/node-defense/replay", k.RequireAuth, h.defenseReplay)
 	v1.GET("/node-defense/exemptions", k.RequireAuth, h.defenseExemptions)
-	v1.POST("/node-defense/exemptions", k.RequireAuth, k.RecentReauth, k.Idempotency("node_defense_exemption_create"), h.createDefenseExemption)
-	v1.DELETE("/node-defense/exemptions/:id", k.RequireAuth, k.RecentReauth, k.Idempotency("node_defense_exemption_delete"), h.deleteDefenseExemption)
+	v1.POST("/node-defense/exemptions", k.RequireAuth, k.Idempotency("node_defense_exemption_create"), h.createDefenseExemption)
+	v1.DELETE("/node-defense/exemptions/:id", k.RequireAuth, k.Idempotency("node_defense_exemption_delete"), h.deleteDefenseExemption)
 }
 
 type replaySourceDTO struct {

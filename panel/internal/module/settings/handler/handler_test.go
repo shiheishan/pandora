@@ -139,13 +139,6 @@ func testKit(h *Handler) route.Kit {
 			}
 			c.Next()
 		},
-		RecentReauth: func(c *gin.Context) {
-			if c.GetHeader("X-Test-Reauth") != "1" {
-				httpx.Fail(c, errs.New(errs.ReauthRequired))
-				return
-			}
-			c.Next()
-		},
 		Switch: h.Switch,
 	}
 }
@@ -359,16 +352,10 @@ func TestSetSite(t *testing.T) {
 	e.Use(httpx.Errors())
 	h.RegisterAdmin(e.Group("/v1"), testKit(h))
 	hdrs := map[string]string{
-		"X-Test-Auth":   "1",
-		"X-Test-Reauth": "1",
+		"X-Test-Auth": "1",
 	}
 
-	rec := do(e, http.MethodPost, "/v1/settings/site", `{"timezone":"Asia/Tokyo"}`, map[string]string{"X-Test-Auth": "1"})
-	if rec.Code != http.StatusForbidden || errCode(t, rec) != "reauth_required" {
-		t.Fatalf("status %d code %s", rec.Code, errCode(t, rec))
-	}
-
-	rec = do(e, http.MethodPost, "/v1/settings/site", `{"timezone":"Asia/Tokyo"}`, hdrs)
+	rec := do(e, http.MethodPost, "/v1/settings/site", `{"timezone":"Asia/Tokyo"}`, hdrs)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d body %s", rec.Code, rec.Body.String())
 	}
@@ -464,8 +451,7 @@ func TestSetSwitch(t *testing.T) {
 	e.Use(httpx.Errors())
 	h.RegisterAdmin(e.Group("/v1"), testKit(h))
 	hdrs := map[string]string{
-		"X-Test-Auth":   "1",
-		"X-Test-Reauth": "1",
+		"X-Test-Auth": "1",
 	}
 	rec := do(e, http.MethodPost, "/v1/switches/billing.checkout", `{"enabled":false,"reason":"维护"}`, hdrs)
 	if rec.Code != http.StatusOK {
@@ -534,8 +520,7 @@ func TestAdminWritesGate(t *testing.T) {
 	e.POST("/admin-x/v1/auth/staff", func(c *gin.Context) { httpx.OK(c, gin.H{}) })
 
 	hdrs := map[string]string{
-		"X-Test-Auth":   "1",
-		"X-Test-Reauth": "1",
+		"X-Test-Auth": "1",
 	}
 	rec := do(e, http.MethodPost, "/admin-x/v1/settings/site", `{"timezone":"X"}`, hdrs)
 	if rec.Code != http.StatusServiceUnavailable || errCode(t, rec) != "service_unavailable" {
@@ -587,8 +572,7 @@ func TestSupportRules(t *testing.T) {
 	e.Use(httpx.Errors())
 	h.RegisterAdmin(e.Group("/v1"), testKit(h))
 	hdrs := map[string]string{
-		"X-Test-Auth":   "1",
-		"X-Test-Reauth": "1",
+		"X-Test-Auth": "1",
 	}
 
 	rec := do(e, http.MethodPost, "/v1/settings/support", `{"wait_for_reply":true,"auto_close_enabled":true,"auto_close_hours":48,"max_open_tickets":8}`, hdrs)

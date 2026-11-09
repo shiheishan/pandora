@@ -63,12 +63,12 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 // RegisterAdmin 注册后台路由。
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/payment-providers", k.RequireAuth, h.listProviders)
-	v1.POST("/payment-providers/:code/toggle", k.RequireAuth, k.RecentReauth, h.toggleProvider)
-	v1.POST("/payment-providers/order", k.RequireAuth, k.RecentReauth, h.reorderProviders)
-	v1.POST("/payment-providers", k.RequireAuth, k.RecentReauth, k.Idempotency(CreateProviderScope), h.createProvider)
-	v1.PUT("/payment-providers/:code", k.RequireAuth, k.RecentReauth, k.Idempotency(UpdateProviderScope), h.updateProvider)
+	v1.POST("/payment-providers/:code/toggle", k.RequireAuth, h.toggleProvider)
+	v1.POST("/payment-providers/order", k.RequireAuth, h.reorderProviders)
+	v1.POST("/payment-providers", k.RequireAuth, k.Idempotency(CreateProviderScope), h.createProvider)
+	v1.PUT("/payment-providers/:code", k.RequireAuth, k.Idempotency(UpdateProviderScope), h.updateProvider)
 	v1.GET("/late-payments", k.RequireAuth, h.listLatePayments)
-	v1.POST("/late-payments/:id/apply-to-balance", k.RequireAuth, k.RecentReauth, k.Idempotency(ApplyLateScope), h.applyLatePayment)
+	v1.POST("/late-payments/:id/apply-to-balance", k.RequireAuth, k.Idempotency(ApplyLateScope), h.applyLatePayment)
 	v1.GET("/payment-settings", k.RequireAuth, h.getPaymentSettings)
-	v1.PUT("/payment-settings", k.RequireAuth, k.RecentReauth, h.putPaymentSettings)
+	v1.PUT("/payment-settings", k.RequireAuth, h.putPaymentSettings)
 }

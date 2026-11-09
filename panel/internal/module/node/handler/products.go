@@ -276,7 +276,7 @@ func (h *Handler) shop(c *gin.Context) {
 // registerProducts 注册商品的后台路由：读要登录；上架、改、下架要重新认证并防重试。
 func (h *Handler) registerProducts(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/node-products", k.RequireAuth, h.listProducts)
-	v1.POST("/node-products", k.RequireAuth, k.RecentReauth, k.Idempotency("node_product_create"), h.createProduct)
-	v1.PATCH("/node-products/:id", k.RequireAuth, k.RecentReauth, k.Idempotency("node_product_update"), h.patchProduct)
-	v1.POST("/node-products/:id/archive", k.RequireAuth, k.RecentReauth, k.Idempotency("node_product_archive"), h.archiveProduct)
+	v1.POST("/node-products", k.RequireAuth, k.Idempotency("node_product_create"), h.createProduct)
+	v1.PATCH("/node-products/:id", k.RequireAuth, k.Idempotency("node_product_update"), h.patchProduct)
+	v1.POST("/node-products/:id/archive", k.RequireAuth, k.Idempotency("node_product_archive"), h.archiveProduct)
 }

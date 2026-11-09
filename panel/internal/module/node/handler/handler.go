@@ -2,7 +2,7 @@
 // 节点通道不走 HTTP（gRPC，见 grpc/）。
 //
 // 后台不分权限（docs/architecture.md 第 9 节）：每条路由都挂 k.RequireAuth；
-// 影响多个节点或不可逆的写再挂 RecentReauth，防重试的写挂 Idempotency（RecentReauth 在前）。
+// 防重试的写挂 Idempotency。
 package handler
 
 import (

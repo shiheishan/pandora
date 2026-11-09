@@ -37,10 +37,10 @@ func New(svc Service) *Handler { return &Handler{svc: svc} }
 // RegisterAdmin 注册后台插件钩子路由（写操作要重认证）。
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/plugin-hooks", k.RequireAuth, h.list)
-	v1.POST("/plugin-hooks", k.RequireAuth, k.RecentReauth, k.Idempotency(ScopeHookSave), h.save)
-	v1.DELETE("/plugin-hooks/:code", k.RequireAuth, k.RecentReauth, h.delete)
+	v1.POST("/plugin-hooks", k.RequireAuth, k.Idempotency(ScopeHookSave), h.save)
+	v1.DELETE("/plugin-hooks/:code", k.RequireAuth, h.delete)
 	v1.GET("/plugin-hooks/:code/deliveries", k.RequireAuth, h.deliveries)
-	v1.POST("/plugin-hooks/:code/test", k.RequireAuth, k.RecentReauth, h.test)
+	v1.POST("/plugin-hooks/:code/test", k.RequireAuth, h.test)
 }
 
 // RegisterPublic 门户没有插件接口。

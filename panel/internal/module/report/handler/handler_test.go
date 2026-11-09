@@ -119,7 +119,6 @@ func (f *fakeSvc) SalesInsight(_ context.Context, days int) (service.SalesInsigh
 
 type kitHooks struct {
 	idempotencyScope string
-	reauthCalled     bool
 }
 
 func pass(c *gin.Context) { c.Next() }
@@ -141,10 +140,6 @@ func newAdminEngine(svc Service, p *authn.Principal, hooks *kitHooks) *gin.Engin
 	}
 	kit := route.Kit{
 		RequireAuth: pass,
-		RecentReauth: func(c *gin.Context) {
-			rec.reauthCalled = true
-			c.Next()
-		},
 		Idempotency: func(scope string) gin.HandlerFunc {
 			return func(c *gin.Context) {
 				rec.idempotencyScope = scope
@@ -176,7 +171,7 @@ func routesOf(e *gin.Engine) []string {
 	return out
 }
 
-func TestPostRoutesReauthAndIdempotency(t *testing.T) {
+func TestPostRoutesIdempotency(t *testing.T) {
 	f := &fakeSvc{createOut: sampleAdjustment()}
 	var hooks kitHooks
 	p := &authn.Principal{UserID: uuid.New(), SessionID: "s", Audience: authn.AudienceAdmin}
@@ -187,8 +182,8 @@ func TestPostRoutesReauthAndIdempotency(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("create status %d %s", w.Code, w.Body)
 	}
-	if hooks.idempotencyScope != CreateAdjustmentScope || !hooks.reauthCalled {
-		t.Fatalf("create middleware scope=%q reauth=%v", hooks.idempotencyScope, hooks.reauthCalled)
+	if hooks.idempotencyScope != CreateAdjustmentScope {
+		t.Fatalf("create middleware scope=%q", hooks.idempotencyScope)
 	}
 
 	hooks = kitHooks{}
@@ -197,21 +192,8 @@ func TestPostRoutesReauthAndIdempotency(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("reverse status %d %s", w.Code, w.Body)
 	}
-	if hooks.idempotencyScope != ReverseAdjustmentScope || !hooks.reauthCalled {
-		t.Fatalf("reverse middleware scope=%q reauth=%v", hooks.idempotencyScope, hooks.reauthCalled)
-	}
-}
-
-func TestGetRoutesNoReauth(t *testing.T) {
-	f := &fakeSvc{overview: service.Overview{}}
-	var hooks kitHooks
-	e := newAdminEngine(f, nil, &hooks)
-	w := do(e, http.MethodGet, "/v1/overview", "")
-	if w.Code != http.StatusOK {
-		t.Fatalf("overview %d", w.Code)
-	}
-	if hooks.reauthCalled {
-		t.Fatal("GET 不应触发 RecentReauth")
+	if hooks.idempotencyScope != ReverseAdjustmentScope {
+		t.Fatalf("reverse middleware scope=%q", hooks.idempotencyScope)
 	}
 }
 

@@ -41,8 +41,8 @@ func TestSendBulkMail(t *testing.T) {
 	if strings.Join(keys, ",") != "queued,skipped" || got["queued"] != float64(5) || got["skipped"] != float64(1) {
 		t.Fatalf("响应 %v", got)
 	}
-	if k.authCalls != 1 || k.reauthCalls != 1 || len(k.idemScopes) != 1 || k.idemScopes[0] != "user_bulk_mail" {
-		t.Fatalf("中间件 auth=%d reauth=%d idem=%v", k.authCalls, k.reauthCalls, k.idemScopes)
+	if k.authCalls != 1 || len(k.idemScopes) != 1 || k.idemScopes[0] != "user_bulk_mail" {
+		t.Fatalf("中间件 auth=%d idem=%v", k.authCalls, k.idemScopes)
 	}
 	if len(fake.bulkMailIn) != 1 {
 		t.Fatalf("调用 %d 次", len(fake.bulkMailIn))

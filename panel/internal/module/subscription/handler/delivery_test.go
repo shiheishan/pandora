@@ -424,10 +424,9 @@ func TestRotateLimit(t *testing.T) {
 	e.Use(httpx.RequestID(zap.NewNop()), httpx.Errors())
 	pass := func(c *gin.Context) { c.Next() }
 	kit := route.Kit{
-		RequireAuth:  func(c *gin.Context) { authn.Set(c, authn.Principal{UserID: user}); c.Next() },
-		RecentReauth: pass,
-		Idempotency:  func(string) gin.HandlerFunc { return pass },
-		Switch:       func(string) gin.HandlerFunc { return pass },
+		RequireAuth: func(c *gin.Context) { authn.Set(c, authn.Principal{UserID: user}); c.Next() },
+		Idempotency: func(string) gin.HandlerFunc { return pass },
+		Switch:      func(string) gin.HandlerFunc { return pass },
 	}
 	f := &deliverySvc{rotateURL: "https://panel.example.test/p/new"}
 	New(f, ratelimit.New(rdb), 60).RegisterPublic(e.Group("/v1"), kit)

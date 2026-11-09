@@ -232,11 +232,10 @@ func newEngines(r *runtime, svc *services, hub *realtime.Hub, httpm *metrics.HTT
 	notifyH := notifyh.New(svc.notify)
 	notifyH.UseLimiter(svc.limiter)
 	kit := route.Kit{
-		RequireAuth:  authH.RequireAuth(),
-		RecentReauth: authH.RecentReauth(),
-		Idempotency:  idemH.Middleware,
-		Switch:       settingsH.Switch,
-		Guard:        siteGuard(svc.guard),
+		RequireAuth: authH.RequireAuth(),
+		Idempotency: idemH.Middleware,
+		Switch:      settingsH.Switch,
+		Guard:       siteGuard(svc.guard),
 	}
 	subH := subh.New(svc.sub, svc.limiter, r.cfg.RateLimit.IPPerMin)
 	subH.UseGuard(svc.guard)

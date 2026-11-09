@@ -193,9 +193,6 @@ func TestAdminCancelTwoLayers(t *testing.T) {
 		t.Fatalf("order %v", inner)
 	}
 	mustContain(t, rec.scopes, ScopeAdminCancel)
-	if rec.reauth != 0 {
-		t.Fatal("后台取消不该要求重认证")
-	}
 
 	f.cancel = func(service.CancelInput) (service.CancelResult, error) {
 		return service.CancelResult{}, service.ErrStateChanged
@@ -224,9 +221,6 @@ func TestMarkPaidShape(t *testing.T) {
 	if m["processed"] != true || m["already_handled"] != false || m["payment_id"] != payID.String() || m["subscription_id"] != "" || m["ledger_txn_id"] != "" {
 		t.Fatalf("响应 %v", m)
 	}
-	if rec.reauth != 1 {
-		t.Fatalf("标记已支付应要求重认证，记到 %d 次", rec.reauth)
-	}
 	mustContain(t, rec.scopes, ScopeAdminMarkPaid)
 
 	f.markPaid = func(service.MarkPaidInput) (service.MarkPaidResult, error) {
@@ -250,7 +244,4 @@ func TestAdminQuery(t *testing.T) {
 	}
 	mustAbsent(t, m, "quarantine_kind")
 	mustContain(t, rec.scopes, ScopeAdminQuery)
-	if rec.reauth != 0 {
-		t.Fatal("后台查单不该要求重认证")
-	}
 }

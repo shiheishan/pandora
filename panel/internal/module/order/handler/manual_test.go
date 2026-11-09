@@ -146,9 +146,6 @@ func TestCreateManualOrderShape(t *testing.T) {
 	if got.Target == nil || got.Target.Kind != service.PlacementChange || got.Target.SubscriptionID == nil || *got.Target.SubscriptionID != subID {
 		t.Fatalf("target %+v", got.Target)
 	}
-	if rec.reauth != 1 {
-		t.Fatalf("人工开单应要求重认证，记到 %d 次", rec.reauth)
-	}
 	mustContain(t, rec.scopes, ScopeOrderCreate)
 
 	// 没给 target、kind 为空都是 nil（选项只有一个时由 service 自己选）
@@ -276,8 +273,8 @@ func TestManualPreviewShape(t *testing.T) {
 			if tc.badge != "" && o1["badge"] != tc.badge {
 				t.Fatalf("badge 不符: %v", o1["badge"])
 			}
-			if rec.reauth != 0 || len(rec.scopes) != 0 {
-				t.Fatalf("预览不该要求重认证或幂等：reauth=%d scopes=%v", rec.reauth, rec.scopes)
+			if len(rec.scopes) != 0 {
+				t.Fatalf("预览不该走幂等：scopes=%v", rec.scopes)
 			}
 		})
 	}

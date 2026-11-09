@@ -100,18 +100,18 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 // RegisterAdmin 注册后台路由。后台不分权限：已登录的后台主体（管理员）就能访问。
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/users/bulk/preview", k.RequireAuth, h.bulkPreview)
-	v1.GET("/users/bulk/export", k.RequireAuth, k.RecentReauth, h.bulkExport)
-	v1.POST("/users/bulk/generate", k.RequireAuth, k.RecentReauth, k.Idempotency("user_bulk_generate"), h.bulkGenerate)
+	v1.GET("/users/bulk/export", k.RequireAuth, h.bulkExport)
+	v1.POST("/users/bulk/generate", k.RequireAuth, k.Idempotency("user_bulk_generate"), h.bulkGenerate)
 	v1.GET("/users/bulk/generate/jobs", k.RequireAuth, h.listGenerationJobs)
 	v1.GET("/users/bulk/generate/jobs/:id", k.RequireAuth, h.getGenerationJob)
-	v1.GET("/users/bulk/generate/jobs/:id/result", k.RequireAuth, k.RecentReauth, h.generationResult)
+	v1.GET("/users/bulk/generate/jobs/:id/result", k.RequireAuth, h.generationResult)
 	v1.GET("/users/:id/profile", k.RequireAuth, h.userProfile)
 	v1.GET("/users/:id/invitees", k.RequireAuth, h.userInvitees)
 	v1.GET("/users/:id/node-access", k.RequireAuth, h.nodeAccess)
 	v1.GET("/access-log", k.RequireAuth, h.accessLog)
 	v1.GET("/ip-clusters", k.RequireAuth, h.ipClusters)
 	v1.POST("/ip-clusters/:key/review", k.RequireAuth, h.reviewIPCluster)
-	v1.POST("/ip-clusters/:key/disable-accounts", k.RequireAuth, k.RecentReauth, k.Idempotency("ip_cluster_disable"), h.disableIPCluster)
+	v1.POST("/ip-clusters/:key/disable-accounts", k.RequireAuth, k.Idempotency("ip_cluster_disable"), h.disableIPCluster)
 	// 溯源总览：概览与 IP 排行、订阅更新排行、账号综合排行、按令牌显示一个明文 IP（写审计）
 	v1.GET("/trace/ips", k.RequireAuth, h.traceIPs)
 	v1.GET("/trace/subscribers", k.RequireAuth, h.traceSubscribers)
@@ -120,8 +120,8 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 
 	v1.GET("/users", k.RequireAuth, h.listUsers)
 	v1.GET("/users/:id", k.RequireAuth, h.getUser)
-	v1.POST("/users/:id/status", k.RequireAuth, k.RecentReauth, h.setUserStatus)
-	v1.POST("/users/:id/reset-password", k.RequireAuth, k.RecentReauth, h.resetUserPassword)
+	v1.POST("/users/:id/status", k.RequireAuth, h.setUserStatus)
+	v1.POST("/users/:id/reset-password", k.RequireAuth, h.resetUserPassword)
 	v1.POST("/users/:id/group", k.RequireAuth, h.assignUserGroup)
 	v1.GET("/user-groups", k.RequireAuth, h.listUserGroups)
 	v1.POST("/user-groups", k.RequireAuth, h.createUserGroup)
@@ -129,14 +129,14 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.DELETE("/user-groups/:id", k.RequireAuth, h.deleteUserGroup)
 	v1.POST("/user-groups/:id/status", k.RequireAuth, h.setUserGroupStatus)
 	// 后台改用户字段、注销、改邀请人、按筛选批量封禁（xb-reg）：改邮箱、注销、改邀请人、批量封禁要近期重认证，批量封禁另挂幂等
-	v1.POST("/users/bulk/ban", k.RequireAuth, k.RecentReauth, k.Idempotency("user_bulk_ban"), h.bulkBan)
-	v1.POST("/users/:id/email", k.RequireAuth, k.RecentReauth, h.setUserEmail)
+	v1.POST("/users/bulk/ban", k.RequireAuth, k.Idempotency("user_bulk_ban"), h.bulkBan)
+	v1.POST("/users/:id/email", k.RequireAuth, h.setUserEmail)
 	v1.POST("/users/:id/note", k.RequireAuth, h.setUserNote)
-	v1.POST("/users/:id/delete", k.RequireAuth, k.RecentReauth, h.deleteUser)
+	v1.POST("/users/:id/delete", k.RequireAuth, h.deleteUser)
 	// 彻底删除：先预览各类数据条数（只读），再要近期重认证、邮箱确认与原因才执行；不可撤销
 	v1.GET("/users/:id/purge-preview", k.RequireAuth, h.purgePreview)
-	v1.POST("/users/:id/purge", k.RequireAuth, k.RecentReauth, h.purgeUser)
-	v1.POST("/users/:id/referrer", k.RequireAuth, k.RecentReauth, h.setUserReferrer)
+	v1.POST("/users/:id/purge", k.RequireAuth, h.purgeUser)
+	v1.POST("/users/:id/referrer", k.RequireAuth, h.setUserReferrer)
 	v1.POST("/me/password", k.RequireAuth, h.mePasswordLimit(), h.changePassword)
 }
 

@@ -61,7 +61,7 @@ description: pandora 后台加一个设置项（站点设置、开关、限制�
 ### handler：`panel/internal/module/settings/handler/`
 
 10. **DTO**：`dto_<组>.go` 单独定义请求与响应结构，不把 service 类型直接序列化。部分更新的请求字段用指针；数组在响应里永远是 `[]` 不是 `null`。`httpx.BindJSON` 已拒未知字段（多带字段回 400），不用另写。
-11. **路由**：`handler.go` 的 `RegisterAdmin`：`GET /settings/<组>` 挂 `k.RequireAuth`；`POST` 挂 `k.RequireAuth, k.RecentReauth`（要幂等时 `RecentReauth` 排在 `Idempotency` 前，见 `panel-http.md`）。POST 成功后回读并返回最新值。`Settings` 接口加新方法。
+11. **路由**：`handler.go` 的 `RegisterAdmin`：`GET /settings/<组>` 挂 `k.RequireAuth`；`POST` 挂 `k.RequireAuth`（要幂等时挂 `Idempotency`，见 `panel-http.md`）。POST 成功后回读并返回最新值。`Settings` 接口加新方法。
 12. **门户要看的**值走 `RegisterPublic` 的 `/site-config` 等公开接口，只放可以公开的字段，密钥永不出现。
 13. **只读模式**：`admin.writes` 关时新 POST 自动 503，这是对的。只有确实要在只读时可写才进 `adminWriteAllowlist`，并同步假后端 `ADMIN_WRITE_ALLOWLIST`（`TestAdminWriteAllowlistMatchesMock` 逐条对照）。
 

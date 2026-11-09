@@ -17,7 +17,7 @@ import (
 )
 
 func TestDefenseExemptRoutesRequireLogin(t *testing.T) {
-	e := newDefenseEngine(false, &poolReauthStub{})
+	e := newDefenseEngine(false)
 	id := uuid.NewString()
 	for _, r := range [][2]string{
 		{http.MethodGet, "/v1/node-defense/replay"},
@@ -29,34 +29,8 @@ func TestDefenseExemptRoutesRequireLogin(t *testing.T) {
 	}
 }
 
-// 增删豁免必须重新认证，且在解析请求体 / 路径之前就拦下。
-func TestDefenseExemptWritesNeedReauth(t *testing.T) {
-	for _, r := range [][3]string{
-		{http.MethodPost, "/v1/node-defense/exemptions", `{"prefix":"203.0.113.0/24"}`},
-		{http.MethodDelete, "/v1/node-defense/exemptions/not-a-uuid", ``},
-	} {
-		stub := &poolReauthStub{deny: true}
-		e := newDefenseEngine(true, stub)
-		poolExpectErr(t, doPool(e, r[0], r[1], r[2]), errs.ReauthRequired, "")
-		if stub.calls != 1 {
-			t.Fatalf("%s 重认证调用 %d 次", r[0], stub.calls)
-		}
-	}
-}
-
-func TestDefenseExemptReadsSkipReauth(t *testing.T) {
-	stub := &poolReauthStub{deny: true}
-	e := newDefenseEngine(true, stub)
-	defer func() { _ = recover() }() // service 没连库，走到 service 就会 panic；只看有没有被重认证拦
-	doPool(e, http.MethodGet, "/v1/node-defense/exemptions", "")
-	doPool(e, http.MethodGet, "/v1/node-defense/replay", "")
-	if stub.calls != 0 {
-		t.Fatalf("读接口不该要求重认证，调用了 %d 次", stub.calls)
-	}
-}
-
 func TestDefenseExemptCreateRejectsBadBody(t *testing.T) {
-	e := newDefenseEngine(true, &poolReauthStub{})
+	e := newDefenseEngine(true)
 	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/exemptions", `{"prefix":"203.0.113.0/24","bogus":1}`), errs.BadRequest, "")
 	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/exemptions", `not json`), errs.BadRequest, "")
 	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/exemptions", `{"prefix":"203.0.113.0/24","expires_at":"yesterday"}`), errs.BadRequest, "")
@@ -71,7 +45,7 @@ func TestDefenseExemptCreateRejectsBadBody(t *testing.T) {
 }
 
 func TestDefenseExemptDeleteBadID(t *testing.T) {
-	e := newDefenseEngine(true, &poolReauthStub{})
+	e := newDefenseEngine(true)
 	poolExpectErr(t, doPool(e, http.MethodDelete, "/v1/node-defense/exemptions/not-a-uuid", ""), errs.NotFound, "")
 	// 删也要原因：没有请求体时是 422 指到 note，不是 400
 	id := uuid.NewString()
