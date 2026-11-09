@@ -1768,3 +1768,4 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 5. **429 进巡检**：后台与门户的 429 次数加进现有巡检 / 告警（日志里按前缀统计），真人被限、测速被限、攻击被限三种情况能分开看。
 6. **账本归档**：把 11-04 之前的节写进 `docs/ledger-archive/`，`DEV-LEDGER.md` 只留「最新总览 + 近两周」，每次发布只改总览一节，减少多个会话同时追加尾部造成的冲突。
 7. **用户端字体**（待定项，见上）：这是传输 350 KB 目标的唯一大头，决定之后一次做完比再测更省。
+- **七七云客户端「导入订阅」核对（2026-11-09，只读，用户「先不动」）**：两端导入都是客户端用固定 UA 直拉用户粘贴的 https 链接（Windows `clash-verge/v2.5.8`、安卓 `ClashMetaForAndroid/2.11.32`）。Pandora 门户链接、旧 Xboard 订阅网关链接、面板旧域名（xqby/xqdy/xqtxcdn/xqht）旧路径，两种 UA 都 200、95 个节点、带 `subscription-userinfo`，两 UA 内容逐字节相同，mihomo v1.19.33 带地理库 `-t` 通过。**不通的三个旧域名，用户定先不动**：xqtx（okjnd 后缀）与 xqdy（77yun77 后缀）无解析；xqtx（77yun77 后缀）有解析但不在 Pandora 旧域名 nginx 块里，404。未验证：真机导入；本机国内网络拉订阅域名偶发截断与超时（香港机、美国机未复现）。
