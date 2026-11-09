@@ -63,7 +63,7 @@ func planRefusal(p Plan, use Use, v viewer, manual bool) error {
 		if !manual && !visibleTo(p, v) {
 			return ErrNotFound
 		}
-		if (use == UseNew || use == UseStack) && !p.AllowNewPurchase {
+		if !manual && (use == UseNew || use == UseStack) && !p.AllowNewPurchase {
 			return ErrNewPurchaseClosed
 		}
 		if use == UseStack && p.Kind != KindOneTime {

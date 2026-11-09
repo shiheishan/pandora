@@ -336,7 +336,7 @@ type OfferRequest struct {
 	Use Use
 	// UserID 是买的人；为 nil 只用于匿名浏览目录。
 	UserID *uuid.UUID
-	// Manual 为真是后台人工开单：不看可见性与用户组。
+	// Manual 为真是后台人工开单（管理员不受限，用户 2026-11-09 定）：不看可见性、用户组与「允许新购」；套餐仍须已上架（有发布版本）。
 	Manual bool
 	// PlanID 是期望的套餐；非 nil 时 Offer 校验价格属于它（续费、叠加传订阅的套餐，防止拿别的套餐的价格）。
 	PlanID *uuid.UUID

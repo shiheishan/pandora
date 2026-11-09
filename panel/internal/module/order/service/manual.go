@@ -228,7 +228,7 @@ func (s *Service) placeManual(ctx context.Context, in ManualOrderInput, op Place
 	})
 }
 
-// placeManualNew 另开一份：锁套餐行（与门户新购同序）；可见性按这个用户看（Manual: false，与门户新购同一道目录校验）。
+// placeManualNew 另开一份：锁套餐行（与门户新购同序）；管理员不受限：不看可见性、用户组与「允许新购」（Manual: true）。
 func (s *Service) placeManualNew(ctx context.Context, in ManualOrderInput, md *manualDraft, actor Actor) (Created, model.Order, error) {
 	uid := in.UserID
 	planID := in.PlanID
@@ -236,7 +236,7 @@ func (s *Service) placeManualNew(ctx context.Context, in ManualOrderInput, md *m
 		Use:    catalogsvc.UseNew,
 		UserID: &uid,
 		PlanID: &planID,
-		Manual: false,
+		Manual: true,
 		Lock:   true,
 		Now:    s.clock(),
 	})
