@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { itemPath, itemTone, progressText, requiredLeft, setupGroups } from './model'
 import { setupSchema, type SetupItem } from './schemas'
 
-const item = (over: Partial<SetupItem>): SetupItem => ({ key: 'k', level: 'required', title: 't', state: 'todo', hint: '', module: 'billing', tab: 'providers', ...over })
+const item = (over: Partial<SetupItem>): SetupItem => ({ key: 'k', level: 'required', title: 't', state: 'todo', hint: '', module: 'payment', tab: 'providers', ...over })
 
 describe('setup checklist model', () => {
   it('schema 按后端形状校验：状态与重要程度都是封闭集合', () => {
@@ -34,10 +34,10 @@ describe('setup checklist model', () => {
   })
 
   it('去处：空页签落到模块默认页；不认识的模块不给链接', () => {
-    expect(itemPath(item({ module: 'billing', tab: 'providers' }))).toBe('/billing/providers')
+    expect(itemPath(item({ module: 'payment', tab: 'providers' }))).toBe('/payment/providers')
     expect(itemPath(item({ module: 'plans', tab: '' }))).toBe('/plans')
     expect(itemPath(item({ module: 'system', tab: 'site' }))).toBe('/system/site')
-    expect(itemPath(item({ module: 'nodes', tab: 'servers' }))).toBe('/nodes/servers')
+    expect(itemPath(item({ module: 'servers', tab: '' }))).toBe('/servers')
     expect(itemPath(item({ module: 'nope', tab: '' }))).toBeNull()
     expect(itemPath(item({ module: 'toString', tab: '' }))).toBeNull()
   })

@@ -234,7 +234,7 @@ export function ServerDetailPage({ id }: { id: string }) {
   const servers = useServers()
   const nodes = useNodes()
   const server = servers.data?.find((s) => s.id === id) ?? null
-  const back = { href: href('/nodes/servers'), label: '服务器' }
+  const back = { href: href('/servers'), label: '服务器' }
 
   if (!server) {
     return (
@@ -268,7 +268,7 @@ function ServerDetailBody({
   const [confirm, setConfirm] = useState<'retire' | 'delete' | null>(null)
   const token = useIssueServerToken(setInstall)
   const status = useSetServerStatus()
-  const remove = useDeleteServer(() => navigate('/nodes/servers'))
+  const remove = useDeleteServer(() => navigate('/servers'))
   const toggle = quickToggle(s.status)
   const banner = serverBanner(s)
   const actionBusy = (token.isPending && token.variables?.id === s.id) || (status.isPending && status.variables?.server.id === s.id)

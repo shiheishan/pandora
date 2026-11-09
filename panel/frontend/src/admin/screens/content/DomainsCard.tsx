@@ -99,7 +99,7 @@ function DomainsBody({ node, transport, site, groups, payment }: BodyProps) {
       {sub && groups && sub.editable && (
         <DomainEditor
           label="订阅域名"
-          hint="订阅链接与一键导入页用它。留空就沿用官网域名。要按用户组分配、放多个域名或调权重，到「节点与服务器 › 订阅下发」。"
+          hint="订阅链接与一键导入页用它。留空就沿用官网域名。要按用户组分配、放多个域名或调权重，到「订阅下发」。"
           saved={sub.baseUrl}
           placeholder={siteUrl || 'https://sub.example.com'}
           save={(v) => api.put('v1/subscription-domains', subscriptionHostsSchema, { body: subscriptionSaveBody(groups, v) })}
@@ -113,7 +113,7 @@ function DomainsBody({ node, transport, site, groups, payment }: BodyProps) {
           <dd>
             <code>{subHosts.join('、')}</code>
             <span className={css.faint}>
-              有多个分组或多个域名，到 <a href={href('/nodes/subscription')}>节点与服务器 › 订阅下发</a> 里管理，可按用户组分配、调权重。
+              有多个分组或多个域名，到 <a href={href('/subscription')}>订阅下发</a> 里管理，可按用户组分配、调权重。
             </span>
           </dd>
         </dl>

@@ -5,6 +5,8 @@ paths:
 
 # 后台 · 节点与服务器
 
+- 11-10 起侧栏拆成三项：节点（`/nodes/nodes|pools|routing`，默认节点）、服务器（`/servers`，详情 `/servers/<id>`）、订阅下发（`/subscription`）；组件都还在本目录，`screens/servers`、`screens/subscription` 只做分发。下文的 `/nodes/servers`、`/nodes/subscription` 都按新地址读，旧地址由 `LEGACY_TABS` 改写。
+
 - 独立售卖（2026-11-06）：节点列表「⋯」菜单（11-07 起；原先是状态格里的蓝色链接，把状态格挤爆）与访问编辑区共用 `StandaloneSale.tsx`（`useToggleStandaloneSale` 给列表菜单用，`StandaloneSale` 按钮给访问编辑区用），PATCH 只带 `row_version` 与 `allow_standalone_sale`，普通节点 PATCH 不带幂等键。开了的节点在名称下标「独立售卖」小标签。关闭只停新套餐所属商品的销售，不删除商品或授权；遗留无套餐商品不受此开关影响。价格与销售配置放在套餐详情 `/plans/<id>/nodes`。行 memo 包含 `row_version` 与开关，避免按钮提交旧版本。
 - 列表版面（11-07，用户给了 Xboard 节点列表与一张被裁掉的菜单截图，说「UI 问题很大」）：列 = 勾选 / 节点（协议小标签 + 地址 + 标签）/ 服务器 / 权限组（最多 2 个 + 「+N」）/ 在线人数 / 24h 流量 / 诊断 / 启用开关 / 状态 / 「⋯」（11-07 用户定「不需要展示负载，需要显示在线人数」：负载列删了，CPU 过高仍由「诊断」列与节点详情的 CPU 格说；在线人数是这页最要紧的读数，数字 15px 加粗，在线节点没人时写「0」、不在线或未上线写「—」，下面小字写「N 台设备」〔`logic.onlineDevicesLabel`，在线 IP 数〕；数据源仍是后端 `online_users`，口径见下面「在线用户」一条）；原来的「协议」独立列并进名称下的小标签，状态格里的开关、状态、独立售卖链接、菜单拆成三个独立网格列（`.stateCell` 是 `display: contents`），不再 300 宽堆在一起。行菜单四项：打开详情 / 复制节点 / 允许或关闭独立售卖 / 身份与操作。**菜单被裁**：行有 `content-visibility: auto`（1000 行性能用），它自带绘制裁剪，菜单会被本行底边裁掉；菜单打开时（`aria-expanded='true'`）该行放开为 `visible`，表格盒在菜单打开时 `min-height: 300px`，最后 3 行（`rows.length > 6`）菜单向上弹。
 

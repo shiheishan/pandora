@@ -5,6 +5,8 @@ import type { AdminScreenProps } from '../index'
 import { BulkTab } from './BulkTab'
 import { GroupsTab } from './GroupsTab'
 import { bulkLinkQuery, DEFAULT_SORT, isStatusFilter, parsePageSize, parseSort, USERS_PAGE } from './model'
+import { SignupGrowth } from './SignupGrowth'
+import { SignupSecurity } from './SignupSecurity'
 import { isDetailTab, UserDetail, type DetailTab } from './UserDetail'
 import { UserList, type ListState } from './UserList'
 import { advQuery, parseAdv } from './userFilter'
@@ -13,6 +15,15 @@ export default function Users({ tab, rest }: AdminScreenProps) {
   const now = useNow()
   const location = useHashLocation()
   if (tab === 'groups') return <GroupsTab />
+  // 注册与邀请（11-10 从「营销」挪来）：上半是注册方式、试用与邀请，下半是注册防护（人机验证、邮箱后缀、注册 IP 限额）
+  if (tab === 'signup') {
+    return (
+      <>
+        <SignupGrowth />
+        <SignupSecurity />
+      </>
+    )
+  }
   // 带着列表筛选打开的批量运营：地址变了（前进后退、再从列表跳一次）就整页重挂，筛选重新取初始值
   if (tab === 'bulk') return <BulkTab key={location.query.toString()} now={now} query={location.query} />
   return <ListTab rest={rest} now={now} />

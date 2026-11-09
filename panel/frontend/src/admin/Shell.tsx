@@ -20,7 +20,7 @@ import {
   subPageOf,
   type ModuleKey,
 } from './modules'
-import { pageHelp } from './page-help'
+import { pageHelp, pageSubtitle } from './page-help'
 import { PageHelpTip } from './PageHelp'
 import { preloadScreens, SCREENS } from './screens'
 import css from './Shell.module.css'
@@ -148,6 +148,7 @@ export function Shell() {
   }, [scalePref])
   const tabCounts = { ...tabBadges(useDashboardTasks().data?.items), ...guardBadges(useGuardAttention().data).tabs }
   const help = pageHelp(route.module, route.tab, subPageOf(route.module, route.tab, route.rest))
+  const subtitle = pageSubtitle(route.module, route.tab)
   const pending = isPendingTab(route.module, route.tab)
 
   const detail = isDetailRoute(route.module, route.tab, route.rest)
@@ -175,8 +176,14 @@ export function Shell() {
             <div className={bleed ? css.bleedCol : css.col}>
               {showTitle && (
                 <div className={css.head}>
-                  <h1 className={css.title}>{def.title}</h1>
-                  <span ref={setCountSlot} className={css.count} />
+                  <div className={css.titleBlock}>
+                    <div className={css.titleRow}>
+                      <h1 className={css.title}>{def.title}</h1>
+                      <span ref={setCountSlot} className={css.count} />
+                    </div>
+                    {/* 一行副标题说这一页是干什么的（11-10）：段落说明进「?」，页面里不再写 */}
+                    {subtitle && <p className={css.sub}>{subtitle}</p>}
+                  </div>
                   <span className={css.spacer} />
                   {help && <PageHelpTip help={help} />}
                   <div ref={setHeadActions} className={css.actions} />

@@ -1,20 +1,22 @@
 import type { IconSvgElement } from '@hugeicons/react'
 import {
   BubbleChatIcon,
-  CheckListIcon,
+  CloudServerIcon,
   CreditCardIcon,
   DashboardSquare01Icon,
   File01Icon,
   GiftIcon,
+  Invoice01Icon,
   Key01Icon,
+  Link01Icon,
   LinkSquare02Icon,
   Logout01Icon,
   Menu01Icon,
   Moon02Icon,
-  Notification01Icon,
   PackageIcon,
   Search01Icon,
   ServerStack01Icon,
+  Settings02Icon,
   Shield01Icon,
   Sun03Icon,
   TelegramIcon,
@@ -25,15 +27,17 @@ import type { ModuleKey } from './modules'
 /** 侧栏每个模块的图标 */
 export const NAV_ICONS: Readonly<Record<ModuleKey, IconSvgElement>> = {
   dash: DashboardSquare01Icon,
-  setup: CheckListIcon,
-  tickets: BubbleChatIcon,
   users: UserMultipleIcon,
+  billing: Invoice01Icon,
   plans: PackageIcon,
-  billing: CreditCardIcon,
   marketing: GiftIcon,
-  nodes: ServerStack01Icon,
+  tickets: BubbleChatIcon,
   content: File01Icon,
-  system: Notification01Icon,
+  nodes: ServerStack01Icon,
+  servers: CloudServerIcon,
+  subscription: Link01Icon,
+  payment: CreditCardIcon,
+  system: Settings02Icon,
   security: Shield01Icon,
 }
 
@@ -57,4 +61,3 @@ export const TELEGRAM_ICON = TelegramIcon
 
 /** 账户菜单：退出登录 */
 export const LOGOUT_ICON = Logout01Icon
-

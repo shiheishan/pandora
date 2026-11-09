@@ -13,14 +13,16 @@ type Loader = () => Promise<{ default: ComponentType<AdminScreenProps> }>
 // 每个模块一个分包。加载函数单独留着：开机按地址先取当前模块，外框稳定后空闲时预取其余模块，切模块时分包已经在本地，不再出现「骨架 → 内容」的闪一下。
 const LOADERS: Readonly<Record<ModuleKey, Loader>> = {
   dash: () => import('./dash'),
-  setup: () => import('./setup'),
-  tickets: () => import('./tickets'),
   users: () => import('./users'),
-  plans: () => import('./plans'),
   billing: () => import('./billing'),
+  plans: () => import('./plans'),
   marketing: () => import('./marketing'),
-  nodes: () => import('./nodes'),
+  tickets: () => import('./tickets'),
   content: () => import('./content'),
+  nodes: () => import('./nodes'),
+  servers: () => import('./servers'),
+  subscription: () => import('./subscription'),
+  payment: () => import('./payment'),
   system: () => import('./system'),
   security: () => import('./security'),
 }

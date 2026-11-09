@@ -39,5 +39,5 @@ export function commissionStats(s: UserCommission['summary']): Array<{ label: st
   ]
 }
 
-/** 提现状态叫法与「营销 › 佣金与提现」同一份 */
+/** 提现状态叫法与「支付 › 佣金与提现」同一份 */
 export const withdrawalLabel = (status: string): string => withdrawalState(status).label

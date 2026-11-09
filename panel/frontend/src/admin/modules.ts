@@ -1,4 +1,17 @@
-export type ModuleKey = 'dash' | 'setup' | 'tickets' | 'users' | 'plans' | 'billing' | 'marketing' | 'nodes' | 'content' | 'system' | 'security'
+export type ModuleKey =
+  | 'dash'
+  | 'users'
+  | 'billing'
+  | 'plans'
+  | 'marketing'
+  | 'tickets'
+  | 'content'
+  | 'nodes'
+  | 'servers'
+  | 'subscription'
+  | 'payment'
+  | 'system'
+  | 'security'
 
 interface ModuleDef {
   title: string
@@ -13,66 +26,83 @@ interface ModuleDef {
 
 // ---------------------------------------------------------------------------
 // 后台不分权限：登录了就是管理员，侧栏、⌘K、页签栏列出全部模块与页签。
-// 11-07 起按「做什么」分组：日常（工单、用户、订单与收款、套餐）→ 运营 → 网络与安全 → 设置，常用在前；
-// 防御中心与安全与运维合并成「安全中心」，页签从 18 个压到 6 个，同类功能用页内分段切换（见 SUBPAGES）。旧地址见 LEGACY_TABS。
+// 11-10 起照 Xboard「按对象」一级平铺（用户：后台乱、不知道去哪点）：侧栏 12 项分 经营 / 网络 / 系统 三组，
+// 「安全」单独放侧栏底部（NAV_FOOT）；每个模块的页签 ≤ 4 个（设置与安全例外），没有第三层子页（安全中心的分段 SUBPAGES 待第 5 批收成 4 页）。
+// 服务器、订阅下发、支付三个模块只是登记与分发（screens/<模块>/index.tsx），页面组件仍在 nodes / billing / marketing 目录里。旧地址见 LEGACY_TABS。
 // ---------------------------------------------------------------------------
 export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
   dash: { title: '仪表盘', group: '工作台', ownHead: true },
-  setup: { title: '上线清单', group: '设置' },
-  tickets: { title: '工单', group: '日常', fullBleed: true },
   users: {
     title: '用户',
-    group: '日常',
+    group: '经营',
     tabs: [
       ['list', '用户列表'],
       ['groups', '用户组'],
+      ['signup', '注册与邀请'],
       ['bulk', '批量运营'],
     ],
   },
-  plans: { title: '套餐', group: '日常' },
   billing: {
-    title: '订单与收款',
-    group: '日常',
+    title: '订单',
+    group: '经营',
     tabs: [
       ['orders', '订单'],
       ['arrears', '待处理到账'],
       ['adjust', '收入调整'],
-      ['commission', '佣金与提现'],
-      ['providers', '支付渠道'],
     ],
   },
+  plans: { title: '套餐', group: '经营' },
   marketing: {
-    title: '营销',
-    group: '运营',
+    title: '优惠与礼品卡',
+    group: '经营',
     tabs: [
       ['coupons', '优惠券'],
       ['gifts', '礼品卡'],
-      ['signup', '注册试用与邀请'],
-      ['protect', '注册防护'],
     ],
   },
+  tickets: { title: '工单', group: '经营', fullBleed: true },
   content: {
     title: '公告与知识库',
-    group: '运营',
+    group: '经营',
     tabs: [
       ['announce', '公告'],
       ['kb', '知识库'],
     ],
   },
   nodes: {
-    title: '节点与服务器',
-    group: '网络与安全',
+    title: '节点',
+    group: '网络',
     tabs: [
-      ['servers', '服务器'],
       ['nodes', '节点'],
       ['pools', '权限组'],
       ['routing', '路由'],
-      ['subscription', '订阅下发'],
+    ],
+  },
+  servers: { title: '服务器', group: '网络' },
+  subscription: { title: '订阅下发', group: '网络' },
+  payment: {
+    title: '支付',
+    group: '系统',
+    tabs: [
+      ['providers', '支付渠道'],
+      ['commission', '佣金与提现'],
+    ],
+  },
+  system: {
+    title: '设置',
+    group: '系统',
+    tabs: [
+      ['site', '站点'],
+      ['theme', '主题与插槽'],
+      ['notify', '通知渠道'],
+      ['templates', '邮件模板'],
+      ['hooks', 'Webhook'],
+      ['setup', '上线清单'],
     ],
   },
   security: {
-    title: '安全中心',
-    group: '网络与安全',
+    title: '安全',
+    group: '安全',
     tabs: [
       ['protect', '请求防御'],
       ['risk', '风险与案件'],
@@ -82,17 +112,6 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
       ['settings', '设置与开关'],
     ],
   },
-  system: {
-    title: '系统设置',
-    group: '设置',
-    tabs: [
-      ['site', '站点设置'],
-      ['theme', '主题与插槽'],
-      ['notify', '通知渠道'],
-      ['templates', '邮件模板'],
-      ['hooks', 'Webhook 钩子'],
-    ],
-  },
 }
 
 /**
@@ -100,19 +119,29 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
  */
 export const NAV_GROUPS: ReadonlyArray<readonly [string | null, readonly ModuleKey[]]> = [
   [null, ['dash']],
-  ['日常', ['tickets', 'users', 'billing', 'plans']],
-  ['运营', ['marketing', 'content']],
-  ['网络与安全', ['nodes', 'security']],
-  ['设置', ['system', 'setup']],
+  ['经营', ['users', 'billing', 'plans', 'marketing', 'tickets', 'content']],
+  ['网络', ['nodes', 'servers', 'subscription']],
+  ['系统', ['payment', 'system']],
 ]
+
+/** 侧栏底部单列的模块（在账户区上方，不在分组里）：安全。徽标只在有待处理时出现 */
+export const NAV_FOOT: readonly ModuleKey[] = ['security']
 
 /**
  * 挪过位置的页签：旧地址（书签、收藏、邮件里的链接）自动改写到新位置，后面的路径段与查询串原样保留。
- * 键 = 旧「模块/页签」，值 = 新「模块/页签[/子页]」。
+ * 键 = 旧「模块/页签」，值 = 新「模块[/页签[/子页]]」。
  */
 const LEGACY_TABS: Readonly<Record<string, string>> = {
-  'marketing/commission': 'billing/commission',
-  'security/signup': 'marketing/protect',
+  // 11-10 按对象平铺
+  'setup/': 'system/setup',
+  'nodes/servers': 'servers',
+  'nodes/subscription': 'subscription',
+  'billing/providers': 'payment/providers',
+  'billing/commission': 'payment/commission',
+  'marketing/commission': 'payment/commission',
+  'marketing/signup': 'users/signup',
+  'marketing/protect': 'users/signup',
+  'security/signup': 'users/signup',
   'content/theme': 'system/theme',
   // 11-07 防御中心并入安全中心
   'defense/': 'security/protect',
@@ -191,7 +220,7 @@ export const isPendingTab = (module: ModuleKey, tab: string | null): boolean => 
  * 「打开某一条」的详情页登记：键是「模块:页签」，没有页签的模块用模块名。
  * rest 非空即详情。只登记这几处——别的页签把 rest 当筛选范围用（如路由页的 rest 是路由组），不能写成「任何 rest 非空」。
  */
-const DETAIL_ROUTES: ReadonlySet<string> = new Set(['users:list', 'billing:orders', 'nodes:nodes', 'nodes:servers', 'plans'])
+const DETAIL_ROUTES: ReadonlySet<string> = new Set(['users:list', 'billing:orders', 'nodes:nodes', 'servers', 'plans'])
 
 export function isDetailRoute(module: ModuleKey, tab: string | null, rest: readonly string[]): boolean {
   return rest.length > 0 && DETAIL_ROUTES.has(tab ? `${module}:${tab}` : module)
@@ -207,18 +236,17 @@ export const hasOwnHead = (module: ModuleKey): boolean => MODULES[module].ownHea
 const PALETTE_EXTRAS: ReadonlyArray<readonly [ModuleKey, string | null, string]> = [
   ['users', 'list', '重置密码 / 调整余额 / 换发订阅链接'],
   ['users', 'bulk', '批量生成用户 / 群发邮件 / 导出'],
+  ['users', 'signup', '注册试用 / 邀请码上限 / 人机验证 / 邮箱后缀'],
   ['plans', null, '新建套餐 / 价格 / 线路 / 版本'],
   ['billing', 'orders', '人工开单 / 标记已支付'],
   ['billing', 'adjust', '收入调整登记与冲销'],
-  ['billing', 'commission', '提现审核 / 打款'],
-  ['marketing', 'signup', '注册试用 / 邀请码上限'],
+  ['payment', 'commission', '提现审核 / 打款'],
   ['nodes', 'nodes', 'REALITY 密钥 / 吊销身份'],
-  ['nodes', 'servers', '安装命令 / 安装令牌'],
-  ['nodes', 'subscription', '订阅模板 / 订阅域名'],
+  ['servers', null, '安装命令 / 安装令牌'],
+  ['subscription', null, '订阅模板 / 订阅域名'],
   ['system', 'templates', '实发测试信'],
   ['security', 'risk', '共享 IP 聚类 / 设备策略'],
   ['security', 'risk', 'IP 访问排行 / 订阅更新排行 / 账号综合排行'],
-  ['marketing', 'protect', '人机验证 / 邮箱后缀'],
 ]
 
 const isModule = (value: string): value is ModuleKey => Object.hasOwn(MODULES, value)

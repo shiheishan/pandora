@@ -44,7 +44,7 @@ export function diagnose(n: DiagnoseInput, run: RunState | null, cert: CertBadge
   const node = (tab: string): DiagnosisAction['path'] => `/nodes/nodes/${n.id}/${tab}`
   const toSettings = (label: string): DiagnosisAction => ({ label, path: node('settings') })
   const toServer = (label: string): DiagnosisAction | null =>
-    n.server_id ? { label, path: `/nodes/servers/${n.server_id}` } : null
+    n.server_id ? { label, path: `/servers/${n.server_id}` } : null
 
   if (n.serving_status === 'draft') {
     return { tone: 'info', text: '草稿', detail: '还没上线：配好协议、绑上服务器后上线，才会开始服务用户', action: { label: '去配置', path: node('proto') } }

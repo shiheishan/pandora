@@ -92,9 +92,9 @@ export const QUICK_ACTIONS: readonly QuickAction[] = [
   { key: 'plans', title: '套餐', hint: '新建套餐、改价格与线路', target: { module: 'plans', tab: null } },
   { key: 'announce', title: '发公告', hint: '公告与知识库文章', target: { module: 'content', tab: 'announce' } },
   { key: 'coupons', title: '优惠券', hint: '建券、礼品卡、注册试用', target: { module: 'marketing', tab: 'coupons' } },
-  { key: 'servers', title: '加服务器', hint: '签发安装令牌，装好后自动回填', target: { module: 'nodes', tab: 'servers' } },
+  { key: 'servers', title: '加服务器', hint: '签发安装令牌，装好后自动回填', target: { module: 'servers', tab: null } },
   { key: 'nodes', title: '节点', hint: '新建节点、看在线与诊断', target: { module: 'nodes', tab: 'nodes' } },
-  { key: 'security', title: '安全中心', hint: '行为判定、名单、日志与降级开关', target: { module: 'security', tab: 'protect' } },
+  { key: 'security', title: '安全', hint: '行为判定、名单、日志与降级开关', target: { module: 'security', tab: 'protect' } },
 ]
 
 // ===========================================================================
@@ -172,7 +172,7 @@ const INTEGRITY_CHECKS: ReadonlyArray<{ code: string; label: string; target: Tar
   { code: 'payment_unsettled', label: '收款了订单却没付', target: { module: 'billing', tab: 'arrears' } },
   { code: 'order_paid_unfulfilled', label: '已付订单没落地', target: { module: 'billing', tab: 'orders' } },
   { code: 'order_reservation_mismatch', label: '订单预留没释放', target: { module: 'billing', tab: 'orders' } },
-  { code: 'commission_unpaid_order', label: '佣金挂在没付的订单上', target: { module: 'billing', tab: 'commission' } },
+  { code: 'commission_unpaid_order', label: '佣金挂在没付的订单上', target: { module: 'payment', tab: 'commission' } },
   { code: 'giftcard_redemption_mismatch', label: '礼品卡兑换对不上', target: { module: 'marketing', tab: 'gifts' } },
   { code: 'subscription_expire_overdue', label: '订阅到期没停', target: { module: 'users', tab: 'list' } },
   { code: 'subscription_close_overdue', label: '过期订阅没关续费窗口', target: { module: 'users', tab: 'list' } },
@@ -247,7 +247,7 @@ export function todoBoard(items: readonly TaskItem[] | undefined, asOf?: string)
       count: withdrawals?.count ?? 0,
       meta: withdrawalMeta(withdrawals),
       action: '去审核',
-      target: { module: 'billing', tab: 'commission' },
+      target: { module: 'payment', tab: 'commission' },
       hot: false,
     },
     {

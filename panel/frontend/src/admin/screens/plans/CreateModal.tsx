@@ -331,7 +331,7 @@ function PoolSection({
   if (pools.isPending) {
     body = <p className={css.sectionNote}>载入服务器分组…</p>
   } else if (!pools.data || pools.data.length === 0) {
-    body = <p className={css.sectionNote}>还没有可用的服务器分组，先到「节点与服务器 › 权限组」建一个。</p>
+    body = <p className={css.sectionNote}>还没有可用的服务器分组，先到「节点 › 权限组」建一个。</p>
   } else {
     body = (
       <Select

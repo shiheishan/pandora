@@ -99,7 +99,7 @@ export function ServersTab() {
     (patch: { f?: ServerFilter; q?: string }) => {
       // 换了条件，隐藏起来的勾选不能还留着被批量升级
       setPicked(new Set())
-      navigate('/nodes/servers', { replace: true, query: listQueryParams(patch.f ?? filter, patch.q ?? query) })
+      navigate('/servers', { replace: true, query: listQueryParams(patch.f ?? filter, patch.q ?? query) })
     },
     [filter, query],
   )
@@ -177,7 +177,7 @@ export function ServersTab() {
                     pickFull={upgradePickFull(live, s.id)}
                     onPick={canPick ? (on) => setPick(s.id, on) : undefined}
                     busy={(token.isPending && token.variables?.id === s.id) || (status.isPending && status.variables?.server.id === s.id)}
-                    onOpen={() => navigate(`/nodes/servers/${s.id}`)}
+                    onOpen={() => navigate(`/servers/${s.id}`)}
                     onToken={() => token.mutate(s)}
                     onToggle={(t) => status.mutate({ server: s, to: t.to, done: t.done })}
                     onRemove={() => setRemoving(s)}

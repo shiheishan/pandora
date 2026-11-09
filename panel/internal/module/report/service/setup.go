@@ -28,7 +28,7 @@ const (
 	SetupUnknown = "unknown" // 读不到（属主模块出错）
 )
 
-// SetupItem 是清单里的一项；Module / Tab 是后台页面地址（前端用 modulePath 拼）。
+// SetupItem 是清单里的一项；Module / Tab 是后台页面地址（前端用 modulePath 拼，与 frontend/src/admin/modules.ts 的登记表同口径，11-10 起服务器、订阅下发、支付是独立模块，注册防护在 用户 › 注册与邀请）。
 type SetupItem struct {
 	Key    string
 	Level  string
@@ -70,7 +70,7 @@ func (s *Service) SetupChecklist(ctx context.Context) (SetupChecklist, error) {
 		add(siteName)
 	}
 
-	payment := SetupItem{Key: "payment", Level: SetupRequired, Title: "支付渠道", Module: "billing", Tab: "providers"}
+	payment := SetupItem{Key: "payment", Level: SetupRequired, Title: "支付渠道", Module: "payment", Tab: "providers"}
 	providers, err := s.deps.Payments.ListProviders(ctx)
 	switch {
 	case err != nil:
@@ -113,7 +113,7 @@ func (s *Service) SetupChecklist(ctx context.Context) (SetupChecklist, error) {
 		add(plan)
 	}
 
-	node := SetupItem{Key: "node", Level: SetupRequired, Title: "节点", Module: "nodes", Tab: "servers"}
+	node := SetupItem{Key: "node", Level: SetupRequired, Title: "节点", Module: "servers"}
 	counts, err := s.deps.Nodes.ReportNodeCounts(ctx, now)
 	switch {
 	case err != nil:
@@ -141,7 +141,7 @@ func (s *Service) SetupChecklist(ctx context.Context) (SetupChecklist, error) {
 		add(mail)
 	}
 
-	domain := SetupItem{Key: "sub_domain", Level: SetupRecommended, Title: "订阅域名", Module: "nodes", Tab: "subscription"}
+	domain := SetupItem{Key: "sub_domain", Level: SetupRecommended, Title: "订阅域名", Module: "subscription"}
 	if cfg, err := s.deps.Subscriptions.AdminDomainConfig(ctx); err != nil {
 		add(unknown(domain))
 	} else {
@@ -200,7 +200,7 @@ func (s *Service) SetupChecklist(ctx context.Context) (SetupChecklist, error) {
 		add(tg)
 	}
 
-	captcha := SetupItem{Key: "captcha", Level: SetupOptional, Title: "注册人机验证", Module: "marketing", Tab: "protect"}
+	captcha := SetupItem{Key: "captcha", Level: SetupOptional, Title: "注册人机验证", Module: "users", Tab: "signup"}
 	if p, err := s.deps.Settings.SignupCaptchaProvider(ctx); err != nil {
 		add(unknown(captcha))
 	} else if p == "" {

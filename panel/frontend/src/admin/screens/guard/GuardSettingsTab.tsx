@@ -131,7 +131,7 @@ function Form({ saved }: { saved: GuardSettings }) {
           />
           <SettingRow
             title="命中后先要求人机验证，不直接拦"
-            description="同一来源 IP 超过每分钟上限、或来源是机房与扫描器时，登录与注册弹出人机验证，通过后这个来源 15 分钟内不再被这三类规则挡；名单里的拦截不受影响。要先在「营销 › 注册防护」里配好人机验证，没配好时仍直接拦。"
+            description="同一来源 IP 超过每分钟上限、或来源是机房与扫描器时，登录与注册弹出人机验证，通过后这个来源 15 分钟内不再被这三类规则挡；名单里的拦截不受影响。要先在「用户 › 注册与邀请」里配好人机验证，没配好时仍直接拦。"
             checked={form.siteChallenge}
             onChange={(v) => set({ siteChallenge: v })}
           />
