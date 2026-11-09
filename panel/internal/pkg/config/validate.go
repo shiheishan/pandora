@@ -199,16 +199,22 @@ func (c *Config) Validate() error {
 
 // validateGRPCNode 校验节点 gRPC：addr 必须是 host:port 且端口 1–65535；public_host 为空只在非生产允许，
 // 非空时必须是 IP 字面量或合法 DNS 名（不带端口、协议、路径）；public_port 在 0–65535。
+// channel_addr 非空时同样要是 host:port，且不能与 addr 同端口；channel_public_port 在 0–65535。
 func validateGRPCNode(env string, g GRPCServer) []error {
 	var errs []error
-	_, portStr, err := net.SplitHostPort(g.Addr)
-	if err != nil {
+	if portOf(g.Addr) < 1 {
 		errs = append(errs, fmt.Errorf("grpc.node.addr 必须是 host:port，端口 1–65535"))
-	} else {
-		port, err := strconv.Atoi(portStr)
-		if err != nil || port < 1 || port > 65535 {
-			errs = append(errs, fmt.Errorf("grpc.node.addr 必须是 host:port，端口 1–65535"))
+	}
+	if g.ChannelAddr != "" {
+		cp := portOf(g.ChannelAddr)
+		if cp < 1 {
+			errs = append(errs, fmt.Errorf("grpc.node.channel_addr 必须是 host:port，端口 1–65535"))
+		} else if cp == portOf(g.Addr) {
+			errs = append(errs, fmt.Errorf("grpc.node.channel_addr 不能与 grpc.node.addr 用同一个端口"))
 		}
+	}
+	if g.ChannelPublicPort < 0 || g.ChannelPublicPort > 65535 {
+		errs = append(errs, fmt.Errorf("grpc.node.channel_public_port 须在 [0, 65535]"))
 	}
 	if g.PublicHost == "" {
 		if env == EnvProduction {

@@ -28,6 +28,10 @@ grpc:
     addr: ":9443"
     # 节点连面板用的主机名或 IP（进服务端证书 SAN 与安装命令）；install.sh 缺省取 public_base_url 的主机
     public_host: panel.example.test
+    # 节点 WebSocket / HTTPS 备用通道的监听地址（同一端口两条通道，缺省 :9444，防火墙同样放行）；写成 "" 则只有 gRPC
+    channel_addr: ":9444"
+    # 节点连备用通道用的端口，0 表示取 channel_addr 的端口（前面有端口映射时另设）
+    channel_public_port: 0
 
 pdnd:
   # 节点端一键安装下发的二进制目录（发布包的 pdnd-dist/）

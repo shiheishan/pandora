@@ -829,16 +829,18 @@ pandora_open_firewall() {
     ufw allow 80/tcp >/dev/null 2>&1 || true
     ufw allow 443/tcp >/dev/null 2>&1 || true
     ufw allow 9443/tcp >/dev/null 2>&1 || true
+    ufw allow 9444/tcp >/dev/null 2>&1 || true
     return 0
   fi
   if command -v firewall-cmd >/dev/null 2>&1 && [ "$(firewall-cmd --state 2>/dev/null)" = running ]; then
     firewall-cmd --permanent --add-port=80/tcp >/dev/null 2>&1 || true
     firewall-cmd --permanent --add-port=443/tcp >/dev/null 2>&1 || true
     firewall-cmd --permanent --add-port=9443/tcp >/dev/null 2>&1 || true
+    firewall-cmd --permanent --add-port=9444/tcp >/dev/null 2>&1 || true
     firewall-cmd --reload >/dev/null 2>&1 || true
     return 0
   fi
-  say "  没检测到 ufw / firewalld：云厂商安全组要放行 80、443、9443/tcp"
+  say "  没检测到 ufw / firewalld：云厂商安全组要放行 80、443、9443、9444/tcp"
 }
 
 #---- 9. 管理员与收尾

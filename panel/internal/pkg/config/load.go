@@ -130,6 +130,8 @@ func defaults(v *viper.Viper) {
 	v.SetDefault("grpc.node.addr", ":9443")
 	v.SetDefault("grpc.node.public_host", "")
 	v.SetDefault("grpc.node.public_port", 0)
+	v.SetDefault("grpc.node.channel_addr", ":9444")
+	v.SetDefault("grpc.node.channel_public_port", 0)
 
 	v.SetDefault("database.url", "")
 	v.SetDefault("database.migration_url", "")

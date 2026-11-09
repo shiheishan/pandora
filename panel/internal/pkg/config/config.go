@@ -102,19 +102,39 @@ type GRPCServer struct {
 	PublicHost string `mapstructure:"public_host"`
 	// PublicPort 是节点连面板用的端口；0 表示取 Addr 的端口（前面有端口映射时另设）
 	PublicPort int `mapstructure:"public_port"`
+	// ChannelAddr 是 WebSocket / HTTPS 通道的监听地址（host:port，缺省 :9444）；为空时不起这两条通道，只有 gRPC
+	ChannelAddr string `mapstructure:"channel_addr"`
+	// ChannelPublicPort 是节点连 WebSocket / HTTPS 通道用的端口；0 表示取 ChannelAddr 的端口
+	ChannelPublicPort int `mapstructure:"channel_public_port"`
 }
 
-// EffectivePublicPort 返回对外端口：PublicPort 非 0 用它，否则取 Addr 的端口；Addr 解析不了返回 0。
+// EffectivePublicPort 返回 gRPC 对外端口：PublicPort 非 0 用它，否则取 Addr 的端口；Addr 解析不了返回 0。
 func (g GRPCServer) EffectivePublicPort() int {
 	if g.PublicPort != 0 {
 		return g.PublicPort
 	}
-	_, portStr, err := net.SplitHostPort(g.Addr)
+	return portOf(g.Addr)
+}
+
+// EffectiveChannelPort 返回 WebSocket / HTTPS 通道的对外端口；没开通道（ChannelAddr 为空）返回 0。
+func (g GRPCServer) EffectiveChannelPort() int {
+	if g.ChannelAddr == "" {
+		return 0
+	}
+	if g.ChannelPublicPort != 0 {
+		return g.ChannelPublicPort
+	}
+	return portOf(g.ChannelAddr)
+}
+
+// portOf 取 host:port 里的端口，解析不了或不在 1–65535 返回 0。
+func portOf(addr string) int {
+	_, portStr, err := net.SplitHostPort(addr)
 	if err != nil {
 		return 0
 	}
 	port, err := strconv.Atoi(portStr)
-	if err != nil {
+	if err != nil || port < 1 || port > 65535 {
 		return 0
 	}
 	return port
