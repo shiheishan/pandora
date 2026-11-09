@@ -293,14 +293,14 @@ function ServerRow({
         {s.status !== 'ready' && <Tag tone={status.tone}>{status.label}</Tag>}
         {offer ? <Tag tone="info">{offer}</Tag> : null}
         <div className={x.ssub}>{serverSubtitle(s)}</div>
-        {nextStep ? <div className={x.snote}>{nextStep}</div> : null}
+        {nextStep ? <div className={x.snote} title={nextStep}>{nextStep}</div> : null}
         {noteLines.map((n) => (
-          <div key={n} className={x.snote}>
+          <div key={n} className={x.snote} title={n}>
             {n}
           </div>
         ))}
         {upgradeLine ? (
-          <div className={x.snote}>
+          <div className={x.snote} title={`${upgradeLine.label} ${upgradeLine.text}`}>
             <Tag tone={upgradeLine.tone}>{upgradeLine.label}</Tag> {upgradeLine.text}
           </div>
         ) : null}

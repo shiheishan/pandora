@@ -300,6 +300,21 @@
   border-color: var(--border-hover);
 }
 
+/* 权限组卡「展开其余 N 个 / 收起」：蓝字按钮，与 chip 同高 */
+.moreChip {
+  padding: 5px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--info);
+  font: inherit;
+  font-size: var(--fs-caption);
+  cursor: pointer;
+}
+
+.moreChip:hover {
+  text-decoration: underline;
+}
+
 @media (max-width: 639px) {
   .cards {
     grid-template-columns: 1fr;
@@ -388,10 +403,15 @@
   font-size: 12.5px;
 }
 
+/* 名称格下的提示行：一行省略，悬停看全文（2026-11-09 第 2 批：长提示把一行撑到三四行高） */
 .snote {
   flex-basis: 100%;
+  min-width: 0;
+  overflow: hidden;
   color: var(--warn);
   font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sload {

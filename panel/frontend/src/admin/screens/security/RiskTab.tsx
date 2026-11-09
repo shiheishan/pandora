@@ -33,8 +33,18 @@ const EMPTY_TEXT: Record<ClusterView, string> = {
   all: '近 90 天没有两个以上账号共用同一个出口 IP。',
 }
 
+const CLUSTERS_PAGE = 20
+/** 每张卡先列几个成员，多的点开再看 */
+const MEMBERS_SHOWN = 3
+
 export function RiskTab() {
-  const [view, setView] = useState<ClusterView>('open')
+  const [view, setViewState] = useState<ClusterView>('open')
+  // 一次画 CLUSTERS_PAGE 张卡，换段从头数（2026-11-09 第 2 批：全展开时整页八千多像素）
+  const [limit, setLimit] = useState(CLUSTERS_PAGE)
+  const setView = (v: ClusterView) => {
+    setViewState(v)
+    setLimit(CLUSTERS_PAGE)
+  }
   // 三段筛选：open 来自默认列表，done / all 来自 include_reviewed=1 的列表；两个查询同时发
   const open = useClusters(false)
   const full = useClusters(true)
@@ -74,9 +84,14 @@ export function RiskTab() {
           }
           return (
             <div className={css.clus}>
-              {list.map((c) => (
+              {list.slice(0, limit).map((c) => (
                 <ClusterCard key={c.key} cluster={c} onMark={() => setMarking(c)} onDisable={() => setDisabling(c)} />
               ))}
+              {list.length > limit && (
+                <button type="button" className={css.moreBtn} onClick={() => setLimit(limit + CLUSTERS_PAGE)}>
+                  再显示 {Math.min(CLUSTERS_PAGE, list.length - limit)} 个（还有 {list.length - limit} 个）
+                </button>
+              )}
             </div>
           )
         }}
@@ -146,6 +161,7 @@ function ClusterCard({ cluster: c, onMark, onDisable }: { cluster: Cluster; onMa
   const candidates = disableCandidates(c)
   const canMark = !isMarkedNormal(c)
   const marked = isMarkedNormal(c)
+  const [open, setOpen] = useState(false)
 
   return (
     <article className={`${css.cl} ${marked ? css.done : ''}`}>
@@ -171,7 +187,7 @@ function ClusterCard({ cluster: c, onMark, onDisable }: { cluster: Cluster; onMa
           </Button>
         )}
       </div>
-      {c.users.map((u) => (
+      {(open ? c.users : c.users.slice(0, MEMBERS_SHOWN)).map((u) => (
         <div key={u.id} className={css.mem}>
           <a className={css.link} href={href(`/users/list/${encodeURIComponent(u.id)}`)}>
             {u.email}
@@ -183,6 +199,13 @@ function ClusterCard({ cluster: c, onMark, onDisable }: { cluster: Cluster; onMa
           </a>
         </div>
       ))}
+      {c.users.length > MEMBERS_SHOWN && (
+        <div className={css.more}>
+          <button type="button" className={css.moreLink} aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? '收起' : `展开其余 ${c.users.length - MEMBERS_SHOWN} 个账号`}
+          </button>
+        </div>
+      )}
       {c.users.length < c.accounts && <div className={css.more}>另有 {c.accounts - c.users.length} 个账号已不存在</div>}
       {result && <div className={css.note2}>{result}</div>}
     </article>

@@ -33,3 +33,4 @@ paths:
   - 排序都是降序、由后端排（`SUB_SORTS` / `ACC_SORTS`，列 key 与 sort 值一致）；订阅排行的「地区数」只在本页内排（`sortByRegions`）。
   - schema 与 `identity/handler/trace.go` 的 DTO 逐键一致、全部必有；假后端在 `dev/mock/admin/security-trace.ts`，由审计行与拉取日志现算（与访问日志、审计页对得上，口径与不同处见 frontend-mock），校验文案与 Go 相同。
 - 设备策略「接近或超出上限的订阅」（`users/DevicePolicy.tsx`）点行直接按后端每行带的 `user_id` 打开用户抽屉的订阅页签（`GET v1/devices` 的 `user_id`，schema 里必填，`ops.test.ts` 守着），不再按邮箱搜一遍；用户已被删时抽屉自己提示找不到。
+- 风控与防御页压短（2026-11-09 后台 UI 第 2 批）：风控一次画 20 张聚类卡，列表下「再显示 N 个（还有 M 个）」，换段从头数；每张卡先列 3 个成员，多的「展开其余 N 个账号」（全展开时整页八千多像素）。防御页各表的时间列（最近命中的请求、行为判定、案件与快照、名单）168 宽、`guard.module.css` 的 `.time` 不换行（150 宽时日期和时刻拆成两行）。

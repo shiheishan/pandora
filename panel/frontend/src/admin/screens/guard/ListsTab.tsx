@@ -51,7 +51,7 @@ export function ListsTab() {
     { key: 'action', header: '动作', width: '72px', render: (r) => <Tag tone={r.action === 'deny' ? 'danger' : 'ok'}>{ACTION_LABEL[r.action]}</Tag> },
     { key: 'scope', header: '范围', width: '110px', hideOnMobile: true, render: (r) => SCOPE_LABEL[r.scope] },
     { key: 'note', header: '备注', hideOnMobile: true, render: (r) => <span className={`${css.ellipsis} ${css.muted}`}>{r.note || '—'}</span> },
-    { key: 'at', header: '添加时间', width: '150px', hideOnMobile: true, render: (r) => <span className={css.mono}>{formatDateTime(r.created_at)}</span> },
+    { key: 'at', header: '添加时间', width: '168px', hideOnMobile: true, render: (r) => <span className={css.time}>{formatDateTime(r.created_at)}</span> },
     {
       key: 'actions',
       header: '',
