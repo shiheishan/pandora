@@ -12,9 +12,10 @@ paths:
 - 注册试用、注销与解绑走 `ports_xb.go`：`TrialGranter`、`AccountCloser` 由 subscription 实现，`OrderCanceller` 由 order 实现，`CommissionVoider`（注销时锁佣金、作废未打款的佣金与申请中的提现，有已批准未打款的提现时拒绝）由 commission 实现，`TelegramUnbinder` 由 notify 实现；没注入时调用处回 Internal，`MissingPorts` 会列出来（wire.go 启动时检查）。
 - 后台权限只分有和没有：在管理员名单里且账号 active 就能做全部后台操作，没有角色和权限码（用户 2026-10-12 定）。
 
-## 账号枚举防护（IAM-006）
-- 注册、登录、找回密码三个入口，账号存不存在对外的状态码、正文和耗时都一样：邮箱不存在时 `dummyVerify` 付一次真实校验的代价；找回密码第 1 步对不存在、非 active、管理员的邮箱回同样的响应，但不写码不发信。
-- 口令错、用户不存在、登后台的不是管理员，auth 一律回同一个 `errInvalidCredentials`。管理员登门户也回同一个 `errInvalidCredentials`（用户 11-05 定：不暴露账号身份），审计里记 staff_portal_blocked。
+## 账号存在与否的对外口径（用户 11-09 定：「没有用户那你就说没有，管理员需要保护，其他用户的就正常做回复」）
+- 门户如实回，普通用户不再防枚举：登录邮箱没注册 404 `ErrEmailNotRegistered`「该邮箱未注册」、口令错 401 `ErrInvalidCredentials`「密码错误」；注册第 1 步邮箱已有账号 409 `ErrEmailTaken`（第 2 步之前被别人抢注同样回它）；注册的其余拒绝各自一句：`ErrRegistrationClosed`、`ErrInviteRequired`、`ErrInviteInvalid`、`ErrRegistrationExpired`（令牌无效、用掉或次数用完），验证码错回 422 `errCodeInvalid`；找回密码第 1 步与邮件链接登录第 1 步邮箱没注册回「该邮箱未注册」、停用账号回停用。邮箱不存在时登录仍 `dummyVerify`（占名额、限流照旧）。成功提示随之写死（「验证码已发送」「登录链接已发出」），不再写「如果这个邮箱已注册」。
+- **管理员账号在门户一律当作没注册**：登录（口令对或错）、找回第 1 步、邮件链接第 1 步都回 `ErrEmailNotRegistered`（auth 的 `credentialError` 与登录里的 staff 分支、`reset.go`、`mail_link.go`），审计里仍记 staff_portal_blocked；注册第 1 步对管理员邮箱照旧签发令牌、不发码（与没注册的邮箱看起来一样），第 2 步走到建号时回 `ErrRegistrationExpired`。守卫：auth `TestLoginPublicExplicitErrors`、`TestLoginStaffPortalBlocked`、`TestStartMailLoginNoMailForIneligible`，identity `TestPGStartRegistrationExistingEmail`、`TestPGCompleteRegistrationEmailTakenMeanwhile`、`TestPGPasswordResetFlow`。
+- 后台入口不变（IAM-006）：口令错、用户不存在、不是管理员一律同一个 `errInvalidCredentials`「邮箱或密码不正确」。
 - 停用 / 封禁账号**口令对时**回 403 `errAccountDisabled`「账号已停用」（用户 10-21 定）：门户一律这样回；后台只对管理员名单里的人这样回，其余同口令错。前提是 identity 只在 `verifyPHC` 通过之后才回 `ErrAccountInactive`，不许把状态判断提前（否则不知道口令的人也能探出停用状态）；口令对也计一次登录失败（第 11 次 429），不建会话。快捷登录第 2 步遇停用账号同样回它；邮件链接第 2 步先比凭据纪元、停用会推进纪元，所以停用前签发的链接通常回「登录链接无效或已过期」，只有状态已改、纪元还没推进的竞态才回「账号已停用」。已知代价：拿到停用管理员正确口令的人，在后台入口从 403 / 401 能看出它是不是管理员（账号活跃时正确口令本来就看得出，增量很小），不当成泄漏处理。守卫：auth 的 `TestLoginDisabledPublic`、`TestLoginDisabledCountsAsFailure`、`TestLoginDisabledAdminAudience`、`TestQuickLoginDisabledAccount`，identity `flows_pg_test.go` 断言停用账号口令错仍是 `ErrInvalidCredentials`。
 - 找回密码第 2 步一切「对不上」（没有码、过期、次数用完、账号不可用）统一回 `errCodeInvalid`。
 
@@ -30,7 +31,7 @@ paths:
 - Lua 脚本会拼出不在 KEYS 里的键，只适用于单实例 Redis（部署就是单实例）；要上集群先改脚本。
 - 登录失败计数按账号跨门户与后台共用（邮箱不存在时用邮箱哈希）：先原子占名额再验口令，窗口内第 11 次起口令对也 429；成功清零，没有结论的结果退回名额（`panel/internal/module/auth/service/login.go`）。`pandora admin reset-password` 成功后调 `ClearLoginFailures`。
 - 登录失败审计记 anonymous，被撞账号只作 ResourceID；同一邮箱或同一 IP 在窗口内只记一条（`loginFailed`）。
-- 邮件链接免密登录（`panel/internal/module/auth/service/mail_link.go`，`signup.mail_link_login` 开且配好发信才可用，否则 403；降级开关 `notify.email`（暂停邮件投递）开着时第 1 步回 503，只看设置）：第 1 步读开关用 `SignupWithoutSecret`（不解封 secret）；链接拼在 settings 的 `SiteURL` 上（主域名），令牌不绑域名（旧域名上的 hash 路由照常能用）；令牌一次性、15 分钟、Redis 只存哈希、同一用户只留最新一条、签发时记凭据纪元（之后改密、停用、后台改邮箱、注销即失效）；第 1 步开了人机验证时先过人机验证（auth 经 `MailLinkCaptcha` 端口调 identity 的 `VerifyCaptcha`，action `mail_login`，放在限频之前），再按邮箱 15 分钟 3 次限频，邮箱存不存在回同样的响应；第 2 步与快捷登录一样建门户会话（`amr` 记 `mail_link`），管理员不能用。
+- 邮件链接免密登录（`panel/internal/module/auth/service/mail_link.go`，`signup.mail_link_login` 开且配好发信才可用，否则 403；降级开关 `notify.email`（暂停邮件投递）开着时第 1 步回 503，只看设置）：第 1 步读开关用 `SignupWithoutSecret`（不解封 secret）；链接拼在 settings 的 `SiteURL` 上（主域名），令牌不绑域名（旧域名上的 hash 路由照常能用）；令牌一次性、15 分钟、Redis 只存哈希、同一用户只留最新一条、签发时记凭据纪元（之后改密、停用、后台改邮箱、注销即失效）；第 1 步开了人机验证时先过人机验证（auth 经 `MailLinkCaptcha` 端口调 identity 的 `VerifyCaptcha`，action `mail_login`，放在限频之前），再按邮箱 15 分钟 3 次限频，然后才看账号（没注册与管理员回「该邮箱未注册」、停用回「账号已停用」，见上面「对外口径」）；第 2 步与快捷登录一样建门户会话（`amr` 记 `mail_link`），管理员不能用。
 
 ## 管理员与用户管理
 - 停用、封禁用户前在同一事务里过 `AdminGuard`：是最后一个有效管理员就 409。批量停用同源账号跳过管理员（`DisableIPClusterAccounts`）。

@@ -299,7 +299,7 @@ func TestPGInviteSingleUse(t *testing.T) {
 
 	cEmail := uniqEmail(t, "invC")
 	_, err = e.svc.StartRegistration(ctx, cEmail, code, "")
-	if !errors.Is(err, ErrRegistrationUnavailable) && codeOf(err) != errs.Forbidden {
+	if !errors.Is(err, ErrInviteInvalid) {
 		t.Fatalf("C reuse code: %v", err)
 	}
 }

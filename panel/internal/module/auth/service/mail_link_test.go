@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
@@ -261,7 +262,7 @@ func TestStartMailLoginSendsMail(t *testing.T) {
 		t.Fatalf("应发一封，得 %d", mailer.calls)
 	}
 
-	if err := h.S.StartMailLogin(ctx, "nobody@example.com", ""); err != nil {
+	if err := h.S.StartMailLogin(ctx, "nobody@example.com", ""); !errors.Is(err, identitysvc.ErrEmailNotRegistered) {
 		t.Fatalf("不存在邮箱: %v", err)
 	}
 	if mailer.calls != 1 {
@@ -316,7 +317,7 @@ func TestStartMailLoginCaptcha(t *testing.T) {
 	}
 }
 
-// 防枚举：不存在、停用、已注销、管理员四种邮箱，与正常发信的响应一样（都返回 nil），且都不发信。
+// 不存在与管理员邮箱回「该邮箱未注册」（管理员不暴露），停用的回「账号已停用」（用户 11-09 定），都不发信。
 func TestStartMailLoginNoMailForIneligible(t *testing.T) {
 	h := newTestService(t)
 	ctx := context.Background()
@@ -328,9 +329,14 @@ func TestStartMailLoginNoMailForIneligible(t *testing.T) {
 	mailer := &fakeMailLinkMailer{}
 	wireMailLink(h, settings, mailer)
 
-	for _, email := range []string{"nobody@example.com", "suspended@example.com", "deleted@example.com", "staff@example.com"} {
-		if err := h.S.StartMailLogin(ctx, email, ""); err != nil {
-			t.Fatalf("%s: 应与正常发信同样返回 nil: %v", email, err)
+	for email, want := range map[string]error{
+		"nobody@example.com":    identitysvc.ErrEmailNotRegistered,
+		"staff@example.com":     identitysvc.ErrEmailNotRegistered,
+		"suspended@example.com": errAccountDisabled,
+		"deleted@example.com":   errAccountDisabled,
+	} {
+		if err := h.S.StartMailLogin(ctx, email, ""); !errors.Is(err, want) {
+			t.Fatalf("%s: 应 %v，得 %v", email, want, err)
 		}
 	}
 	if mailer.calls != 0 {

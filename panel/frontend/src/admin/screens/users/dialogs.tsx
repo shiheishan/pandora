@@ -107,7 +107,7 @@ export function StatusDialog({ user, open, onClose, onDone }: { user: UserDetail
         <>
           {/* 以后端为准：账号不是 active 时登录、订阅拉取、节点名单一律拒，停用与封禁走同一判断 */}
           <p className={css.dialogText}>立即生效：{user.email} 的全部登录会话失效，节点马上断开，套餐不能再用（到期时间照常走，不顺延）。</p>
-          <p className={css.dialogText}>用户再登录时，密码输对会看到「账号已停用」，输错仍只提示「邮箱或密码不正确」；找回密码收不到邮件。</p>
+          <p className={css.dialogText}>用户再登录时，密码输对会看到「账号已停用」，输错提示「密码错误」；找回密码会提示账号已停用。</p>
           <p className={css.dialogText}>「停用」和「封禁」效果完全一样，只是后台记的状态不同（封禁一般用于违规），用户列表可以按状态分开筛。</p>
         </>
       )}

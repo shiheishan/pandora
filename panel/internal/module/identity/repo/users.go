@@ -128,15 +128,6 @@ func (r *Repo) LockUser(ctx context.Context, id uuid.UUID) (model.User, bool, er
 	return u, true, nil
 }
 
-// EmailTaken 邮箱是否已被占用。
-func (r *Repo) EmailTaken(ctx context.Context, email string) (bool, error) {
-	var exists bool
-	err := r.d.Conn(ctx).Raw(
-		"SELECT EXISTS(SELECT 1 FROM users WHERE email = ?)", email,
-	).Scan(&exists).Error
-	return exists, err
-}
-
 // InsertUser 插入用户；id、created_at 由库生成并回填。
 func (r *Repo) InsertUser(ctx context.Context, u *model.User) error {
 	return mapErr(r.d.Conn(ctx).Create(u).Error)

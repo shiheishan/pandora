@@ -15,13 +15,15 @@ describe('mock api · portal password reset', () => {
 
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) => fetch(`${base}${path}`, { method: 'POST', headers, body: JSON.stringify(body) })
 
-  it('advertises the capability and keeps both answers alike', async () => {
+  it('advertises the capability and says when the email is not registered', async () => {
     // 字段形状由冒烟（tests/smoke/portal.smoke.ts）对真实网关核对；这里只看开关
     const site = (await (await fetch(`${base}/v1/site-config`)).json()) as { password_reset: boolean }
     expect(site.password_reset).toBe(true)
     const known = (await (await post('/v1/auth/password-reset/start', { email: MOCK_ACCOUNTS.portal.email })).json()) as Record<string, unknown>
-    const unknown = (await (await post('/v1/auth/password-reset/start', { email: 'nobody@example.test' })).json()) as Record<string, unknown>
-    expect(unknown.message).toBe(known.message)
+    expect(known.message).toBe('验证码已发送')
+    const unknown = await post('/v1/auth/password-reset/start', { email: 'nobody@example.test' })
+    expect(unknown.status).toBe(404)
+    expect(await unknown.json()).toMatchObject({ error: { code: 'not_found', message: '该邮箱未注册' } })
     expect((await post('/v1/auth/password-reset/start', { email: 'not-an-email' })).status).toBe(422)
   })
 

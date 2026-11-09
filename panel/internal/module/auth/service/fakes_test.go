@@ -67,7 +67,7 @@ func (f *fakeUsers) Authenticate(ctx context.Context, audience, email, password 
 	norm := normalizeEmail(email)
 	id, ok := f.byEmail[norm]
 	if !ok {
-		return identitysvc.User{}, identitysvc.ErrInvalidCredentials
+		return identitysvc.User{}, identitysvc.ErrEmailNotRegistered
 	}
 	// 与 identity 一致：账号存在时出错也带回 User
 	u := f.users[id]

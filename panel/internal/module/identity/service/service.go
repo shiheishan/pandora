@@ -200,16 +200,27 @@ func (s *Service) writeSelfAudit(ctx context.Context, userID uuid.UUID, e audits
 }
 
 // 对外的固定错误。同一个变量只读共享，调用方可以 errors.Is 比较。
+// 普通用户如实提示（用户 11-09 定：没有这个用户就说没有）；管理员账号在门户各入口一律按「该邮箱未注册」回，不暴露管理账号。
 var (
-	// ErrInvalidCredentials 是邮箱不存在或口令不对。
-	ErrInvalidCredentials = errs.Newf(errs.Unauthorized, "邮箱或密码不正确")
+	// ErrInvalidCredentials 是账号存在、口令不对。
+	ErrInvalidCredentials = errs.Newf(errs.Unauthorized, "密码错误")
+	// ErrEmailNotRegistered 是邮箱没有注册（登录、找回密码、邮件链接登录）；管理员账号在门户也回它。
+	ErrEmailNotRegistered = errs.Newf(errs.NotFound, "该邮箱未注册")
 	// ErrAccountInactive 是账号已停用或封禁，只在口令校验通过之后返回：auth 据此在口令正确时明确提示
-	// 「账号已停用」（用户 10-21 定），所以必须先验口令、再看状态，不许把状态判断提前（否则不知道口令的人也能探出状态）。
-	ErrAccountInactive = errs.Newf(errs.Unauthorized, "邮箱或密码不正确")
+	// 「账号已停用」（用户 10-21 定），所以必须先验口令、再看状态。
+	ErrAccountInactive = errs.Newf(errs.Forbidden, "账号已停用，请联系客服")
 	// ErrWrongCurrentPassword 是改密时当前口令不对。
 	ErrWrongCurrentPassword = errs.Newf(errs.Unauthorized, "当前密码不正确")
-	// ErrRegistrationUnavailable 是注册关闭、邀请码无效、注册令牌无效或验证码错（统一一句）。
-	ErrRegistrationUnavailable = errs.Newf(errs.Forbidden, "注册当前不可用或邀请码无效")
+	// ErrEmailTaken 是注册时邮箱已有账号（管理员邮箱除外，见 StartRegistration）。
+	ErrEmailTaken = errs.Newf(errs.Conflict, "该邮箱已注册，请直接登录；忘记密码可以找回")
+	// ErrRegistrationClosed 是后台关了注册。
+	ErrRegistrationClosed = errs.Newf(errs.Forbidden, "注册已关闭")
+	// ErrInviteRequired 是只许邀请注册而没填邀请码。
+	ErrInviteRequired = errs.Newf(errs.Forbidden, "需要邀请码才能注册")
+	// ErrInviteInvalid 是邀请码不存在、已停用或已用完。
+	ErrInviteInvalid = errs.Newf(errs.Forbidden, "邀请码无效或已失效")
+	// ErrRegistrationExpired 是注册令牌无效、已用掉或验证次数用完，要从第 1 步重来。
+	ErrRegistrationExpired = errs.Newf(errs.Forbidden, "注册已过期，请重新获取验证码")
 	// ErrPasswordResetUnavailable 是没配邮件服务时的找回密码（入口本该隐藏）。
 	ErrPasswordResetUnavailable = errs.Newf(errs.Forbidden, "找回密码当前不可用，请联系客服")
 	// ErrPasswordHashBusy 是排队等口令哈希名额超时。

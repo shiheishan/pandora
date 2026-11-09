@@ -36,7 +36,7 @@ func (s *Service) StartRegistration(ctx context.Context, email, inviteCode, capt
 		return RegistrationStart{}, err
 	}
 	if policy.Mode == settingssvc.RegistrationClosed {
-		return RegistrationStart{}, ErrRegistrationUnavailable
+		return RegistrationStart{}, ErrRegistrationClosed
 	}
 	// 注册关着、或要验证邮箱而邮件暂停时先拒：只看设置（site-config 本就公开），不看邮箱存不存在，不占限额、不打第三方
 	if policy.EmailVerification {
@@ -60,7 +60,7 @@ func (s *Service) StartRegistration(ctx context.Context, email, inviteCode, capt
 	}
 	inviteCode = strings.ToUpper(strings.TrimSpace(inviteCode))
 	if len(inviteCode) > 32 {
-		return RegistrationStart{}, ErrRegistrationUnavailable
+		return RegistrationStart{}, ErrInviteInvalid
 	}
 	if err := s.limit(ctx, ruleRegisterEmail, email); err != nil {
 		return RegistrationStart{}, err
@@ -85,9 +85,20 @@ func (s *Service) StartRegistration(ctx context.Context, email, inviteCode, capt
 		if err != nil {
 			return err
 		}
-		taken, err = s.repo.EmailTaken(ctx, email)
+		existing, found, err := s.repo.UserByEmail(ctx, email)
 		if err != nil {
 			return err
+		}
+		if found {
+			staff, err := s.isStaff(ctx, existing.ID)
+			if err != nil {
+				return err
+			}
+			if !staff {
+				return ErrEmailTaken
+			}
+			// 管理员邮箱：照常签发注册令牌但不发验证码，与没注册过的邮箱看起来一样，不暴露管理账号
+			taken = true
 		}
 		meta := reqmeta.From(ctx)
 		sess := model.RegistrationSession{
@@ -137,7 +148,7 @@ func (s *Service) CompleteRegistration(ctx context.Context, token, code, passwor
 	}
 	token = strings.TrimSpace(token)
 	if token == "" || len(token) > 128 {
-		return User{}, ErrRegistrationUnavailable
+		return User{}, ErrRegistrationExpired
 	}
 	if err := s.limit(ctx, ruleRegisterToken, token); err != nil {
 		return User{}, err
@@ -148,7 +159,7 @@ func (s *Service) CompleteRegistration(ctx context.Context, token, code, passwor
 		return User{}, err
 	}
 	if !ok || pre.Status != RegistrationPending || pre.Attempts >= registrationMaxAttempts {
-		return User{}, ErrRegistrationUnavailable
+		return User{}, ErrRegistrationExpired
 	}
 	release, err := s.hasher.acquire(ctx, authn.AudiencePublic)
 	if err != nil {
@@ -168,7 +179,7 @@ func (s *Service) CompleteRegistration(ctx context.Context, token, code, passwor
 			return err
 		}
 		if policy.Mode == settingssvc.RegistrationClosed {
-			return ErrRegistrationUnavailable
+			return ErrRegistrationClosed
 		}
 		cfg, err := s.settings.Signup(ctx)
 		if err != nil {
@@ -179,13 +190,13 @@ func (s *Service) CompleteRegistration(ctx context.Context, token, code, passwor
 			return err
 		}
 		if !ok || sess.Status != RegistrationPending || sess.Attempts >= registrationMaxAttempts {
-			return ErrRegistrationUnavailable
+			return ErrRegistrationExpired
 		}
 		if err := checkEmailPolicy(cfg, sess.Email); err != nil {
 			return err
 		}
 		if policy.Mode == settingssvc.RegistrationInviteOnly && sess.InviteCodeID == nil {
-			return ErrRegistrationUnavailable
+			return ErrInviteRequired
 		}
 		var inv model.InviteCode
 		if sess.InviteCodeID != nil {
@@ -194,7 +205,7 @@ func (s *Service) CompleteRegistration(ctx context.Context, token, code, passwor
 				return err
 			}
 			if !ok {
-				return ErrRegistrationUnavailable
+				return ErrInviteInvalid
 			}
 		}
 		if policy.EmailVerification {
@@ -224,13 +235,26 @@ func (s *Service) CompleteRegistration(ctx context.Context, token, code, passwor
 			codeRow = &vc
 		}
 		now := s.now()
+		if existing, found, err := s.repo.UserByEmail(ctx, sess.Email); err != nil {
+			return err
+		} else if found {
+			// 第 1 步之后别人先注册了这个邮箱；管理员邮箱（第 1 步就没发码，验证码关着时才走到这里）回过期，不暴露管理账号
+			staff, err := s.isStaff(ctx, existing.ID)
+			if err != nil {
+				return err
+			}
+			if staff {
+				return ErrRegistrationExpired
+			}
+			return ErrEmailTaken
+		}
 		u := model.User{Email: sess.Email, Status: StatusActive}
 		if policy.EmailVerification {
 			u.EmailVerifiedAt = &now
 		}
 		if err := s.repo.InsertUser(ctx, &u); err != nil {
 			if errors.Is(err, repo.ErrDuplicate) {
-				return ErrRegistrationUnavailable
+				return ErrEmailTaken
 			}
 			return err
 		}
@@ -250,7 +274,7 @@ func (s *Service) CompleteRegistration(ctx context.Context, token, code, passwor
 		}
 		if sess.InviteCodeID != nil {
 			if inv.OwnerUserID != nil && *inv.OwnerUserID == u.ID {
-				return ErrRegistrationUnavailable
+				return ErrInviteInvalid
 			}
 			if inv.OwnerUserID != nil {
 				if err := s.repo.InsertReferral(ctx, &model.Referral{
@@ -266,7 +290,7 @@ func (s *Service) CompleteRegistration(ctx context.Context, token, code, passwor
 				return err
 			}
 			if !ok {
-				return ErrRegistrationUnavailable
+				return ErrInviteInvalid
 			}
 		}
 		if cfg.TrialHours > 0 && cfg.TrialPlanID != nil {
@@ -291,7 +315,7 @@ func (s *Service) CompleteRegistration(ctx context.Context, token, code, passwor
 		return User{}, err
 	}
 	if rejected {
-		return User{}, ErrRegistrationUnavailable
+		return User{}, errCodeInvalid()
 	}
 	if s.sources != nil && out.ID != uuid.Nil {
 		s.sources.NoteRegistration(ctx, out.ID)
@@ -302,7 +326,7 @@ func (s *Service) CompleteRegistration(ctx context.Context, token, code, passwor
 func resolveInviteAtStart(ctx context.Context, s *Service, policy settingssvc.Registration, inviteCode string) (*uuid.UUID, error) {
 	need := policy.Mode == settingssvc.RegistrationInviteOnly
 	if need && inviteCode == "" {
-		return nil, ErrRegistrationUnavailable
+		return nil, ErrInviteRequired
 	}
 	if inviteCode == "" {
 		return nil, nil
@@ -312,7 +336,7 @@ func resolveInviteAtStart(ctx context.Context, s *Service, policy settingssvc.Re
 		return nil, err
 	}
 	if !ok {
-		return nil, ErrRegistrationUnavailable
+		return nil, ErrInviteInvalid
 	}
 	return &inv.ID, nil
 }
