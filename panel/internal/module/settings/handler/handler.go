@@ -19,6 +19,9 @@ type Settings interface {
 	NodeURL(ctx context.Context) string
 	NodeURLStored(ctx context.Context) string
 	SetNodeURL(ctx context.Context, raw string) error
+	// 节点通道的传输优先序（grpc / websocket / https 的排列）
+	NodeTransportOrder(ctx context.Context) ([]string, error)
+	SetNodeTransportOrder(ctx context.Context, order []string) error
 	RegistrationPolicy(ctx context.Context) (service.Registration, error)
 	MailConfigured(ctx context.Context) (bool, error)
 	Switches(ctx context.Context) ([]service.Switch, error)

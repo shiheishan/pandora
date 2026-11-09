@@ -1,6 +1,7 @@
 import type { Server } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { MOCK_ACCOUNTS } from '../dev/mock-api'
+import { domainsSchema } from '../src/admin/screens/content/domainsModel'
 import { announcementsResponse, annSaved, downloadsSettingsSchema, homeSettingsSchema, pageArchived, pageResponse, pageSaved, pagesResponse, siteSettingsSchema, slotSaved, slotsResponse, themesResponse } from '../src/admin/screens/content/schemas'
 import { darkBrandTokens } from '../src/styles/brand-palette'
 import { bearer, close, loginAs, mockFetch, serve } from './mock-helpers'
@@ -233,5 +234,17 @@ describe('mock api · admin content', () => {
     expect((await call('POST', '/v1/themes', { ...noSkin, create: false, name: '改名' }, 'k-2')).status).toBe(200)
     expect((await list()).find((t) => t.code === 'my-qq')).toMatchObject({ name: '改名', skin: 'qiqiyun' })
     expect(await (await call('POST', '/v1/themes', { ...body, code: 'bad-skin', skin: 'nope' }, 'k-3')).json()).toMatchObject({ error: { fields: { skin: expect.any(String) } } })
+  })
+
+  it('saves the node transport order with the same rules as the backend', async () => {
+    const get = async () => domainsSchema.parse(await (await call('GET', '/v1/settings/domains')).json())
+    expect((await get()).transport_order).toEqual(['grpc', 'websocket', 'https'])
+    const res = await call('POST', '/v1/settings/domains', { transport_order: [' WebSocket ', 'grpc', 'HTTPS'] })
+    expect(res.status).toBe(200)
+    expect(domainsSchema.parse(await res.json()).transport_order).toEqual(['websocket', 'grpc', 'https'])
+    for (const bad of [['grpc'], ['grpc', 'grpc', 'https'], ['grpc', 'websocket', 'quic']]) {
+      expect(await (await call('POST', '/v1/settings/domains', { transport_order: bad })).json()).toMatchObject({ error: { fields: { transport_order: expect.any(String) } } })
+    }
+    expect((await get()).transport_order).toEqual(['websocket', 'grpc', 'https'])
   })
 })

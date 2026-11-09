@@ -303,13 +303,23 @@ func outboundToProto(o service.Outbound) []*nodev1.SessionResponse {
 	switch o.Kind {
 	case service.OutWelcome:
 		w := o.Welcome
-		return []*nodev1.SessionResponse{{Body: &nodev1.SessionResponse_Welcome{Welcome: &nodev1.Welcome{
+		msg := &nodev1.Welcome{
 			SessionId:            w.SessionID,
 			Features:             w.Features,
 			PushIntervalSec:      uint32(w.PushInterval.Seconds()),
 			HeartbeatIntervalSec: uint32(w.HeartbeatInterval.Seconds()),
 			ServerTimeUnixMs:     w.ServerTime.UnixMilli(),
-		}}}}
+		}
+		if len(w.TransportOrder) > 0 {
+			order := make([]nodev1.Transport, 0, len(w.TransportOrder))
+			for _, name := range w.TransportOrder {
+				if t := transportOf(name); t != nodev1.Transport_TRANSPORT_UNSPECIFIED {
+					order = append(order, t)
+				}
+			}
+			msg.TransportPolicy = &nodev1.TransportPolicy{Order: order}
+		}
+		return []*nodev1.SessionResponse{{Body: &nodev1.SessionResponse_Welcome{Welcome: msg}}}
 	case service.OutDefenseRules:
 		r := o.Rules
 		return []*nodev1.SessionResponse{{Body: &nodev1.SessionResponse_DefenseRules{DefenseRules: &nodev1.DefenseRules{

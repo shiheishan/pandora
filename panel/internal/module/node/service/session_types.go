@@ -124,12 +124,13 @@ const (
 	OutAccessAck
 )
 
-// Welcome 是对 Hello 的应答。
+// Welcome 是对 Hello 的应答。TransportOrder 是节点通道的传输优先序（TransportGRPC 等的排列；空 = 面板不表态）。
 type Welcome struct {
 	SessionID                       string
 	Features                        []string
 	PushInterval, HeartbeatInterval time.Duration
 	ServerTime                      time.Time
+	TransportOrder                  []string
 }
 
 // ServerConfigOut 是这台服务器全部节点的全量配置。

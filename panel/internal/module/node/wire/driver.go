@@ -147,6 +147,20 @@ func transportName(t nodev1.Transport) string {
 	}
 }
 
+// transportOf 是 transportName 的反向：认不出的名字返回 UNSPECIFIED（下发时跳过）。
+func transportOf(name string) nodev1.Transport {
+	switch name {
+	case service.TransportGRPC:
+		return nodev1.Transport_TRANSPORT_GRPC
+	case service.TransportWebSocket:
+		return nodev1.Transport_TRANSPORT_WEBSOCKET
+	case service.TransportHTTPS:
+		return nodev1.Transport_TRANSPORT_HTTPS
+	default:
+		return nodev1.Transport_TRANSPORT_UNSPECIFIED
+	}
+}
+
 // recvHello 在 HelloTimeout 内收第一条消息，它必须是 Hello。超时时 Run 返回，传输层取消流，阻塞的 Recv 随之返回。
 func recvHello(stream Stream) (*nodev1.Hello, error) {
 	type recvd struct {

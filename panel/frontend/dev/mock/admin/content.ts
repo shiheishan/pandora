@@ -533,7 +533,24 @@ let siteAllowIndexing = false
 const SITE_URL_FALLBACK = 'https://panel.example.test'
 let siteURL = ''
 let nodeURL = ''
-const domainsView = () => ({ node: { url: nodeURL || SITE_URL_FALLBACK, stored: nodeURL, fallback: SITE_URL_FALLBACK } })
+// 节点通道传输优先序（照 Go settings 的 node.transport_order：三条通道的一个排列，缺省 grpc → websocket → https）
+const NODE_TRANSPORTS = ['grpc', 'websocket', 'https']
+let transportOrder = [...NODE_TRANSPORTS]
+const transportOrderProblem = (order: unknown): string | null => {
+  if (!Array.isArray(order) || order.length !== NODE_TRANSPORTS.length) return '必须把 gRPC、WebSocket、HTTPS 三条通道都排进去，各一次'
+  const seen = new Set<string>()
+  for (const raw of order) {
+    const t = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+    if (!NODE_TRANSPORTS.includes(t)) return '通道只能是 grpc、websocket、https'
+    if (seen.has(t)) return '同一条通道不能出现两次'
+    seen.add(t)
+  }
+  return null
+}
+const domainsView = () => ({
+  node: { url: nodeURL || SITE_URL_FALLBACK, stored: nodeURL, fallback: SITE_URL_FALLBACK },
+  transport_order: [...transportOrder],
+})
 const SITE_URL_FORMAT = '请填写完整的地址，如 https://panel.example.com，不带路径和查询串'
 const normalizeSiteURL = (raw: string): { url: string } | { error: string } => {
   const v = raw.trim()
@@ -710,12 +727,18 @@ export const content: MockModule = {
       ctx.send(200, domainsView())
     },
     'POST /v1/settings/domains': async (ctx) => {
-      const decoded = await decode(ctx, { node_url: 'string' })
+      if (!ctx.requireReauth()) return
+      const decoded = await decode(ctx, { node_url: 'string', transport_order: 'strings' })
       if (!decoded.ok) return reply(ctx, decoded.result)
       const raw = typeof decoded.body.node_url === 'string' ? decoded.body.node_url.trim() : undefined
       if (raw !== undefined) {
         if (raw !== '' && !/^https:\/\/[a-z0-9.-]+(:\d+)?\/?$/i.test(raw)) return reply(ctx, invalid({ url: '请填写完整的地址，如 https://panel.example.com，不带路径和查询串' }))
         nodeURL = raw.replace(/\/$/, '').toLowerCase()
+      }
+      if (decoded.body.transport_order != null) {
+        const problem = transportOrderProblem(decoded.body.transport_order)
+        if (problem) return reply(ctx, invalid({ transport_order: problem }))
+        transportOrder = strs(decoded.body.transport_order).map((t) => t.trim().toLowerCase())
       }
       ctx.send(200, domainsView())
     },
