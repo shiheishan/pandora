@@ -40,6 +40,8 @@ type vlessMuxSession struct {
 	adapter *vlessAdapter
 	ctx     context.Context
 	user    core.User
+	// source 是外层连接的客户端地址，TCP 与 UDP 子流的路由元数据都带它（访问留证按它记来源）。
+	source  netip.Addr
 	writer  *bufio.Writer
 	mu      sync.Mutex
 	streams map[uint16]*vlessMuxStream
@@ -55,8 +57,10 @@ type vlessMuxStream struct {
 }
 
 func (a *vlessAdapter) handleVLESSMux(ctx context.Context, conn net.Conn, user core.User, realitySession *RealitySession, remoteIPValue string) error {
+	// 解不出时保持零值：与非 mux 路径同口径。
+	source, _ := netip.ParseAddr(remoteIPValue)
 	s := &vlessMuxSession{
-		adapter: a, ctx: ctx, user: user,
+		adapter: a, ctx: ctx, user: user, source: source,
 		writer:  bufio.NewWriterSize(conn, 32<<10),
 		streams: make(map[uint16]*vlessMuxStream),
 	}
@@ -84,7 +88,7 @@ func (a *vlessAdapter) handleVLESSMux(ctx context.Context, conn net.Conn, user c
 			if network != vlessMuxNetworkTCP && network != vlessMuxNetworkUDP {
 				return fmt.Errorf("vless mux network %d unsupported", network)
 			}
-			stream = s.newStream(streamID, network, destination, remoteIPValue, realitySession != nil)
+			stream = s.newStream(streamID, network, destination, realitySession != nil)
 		case vlessMuxStatusKeep:
 			if stream == nil {
 				_ = s.writeClose(streamID, true)
@@ -132,7 +136,7 @@ func (a *vlessAdapter) handleVLESSMux(ctx context.Context, conn net.Conn, user c
 	}
 }
 
-func (s *vlessMuxSession) newStream(id uint16, network byte, destination M.Socksaddr, remoteIPValue string, reality bool) *vlessMuxStream {
+func (s *vlessMuxSession) newStream(id uint16, network byte, destination M.Socksaddr, reality bool) *vlessMuxStream {
 	pipeR, pipeW := io.Pipe()
 	stream := &vlessMuxStream{sessionID: id, network: network, dest: destination, pipeW: pipeW, pipeR: pipeR}
 	s.mu.Lock()
@@ -142,24 +146,21 @@ func (s *vlessMuxSession) newStream(id uint16, network byte, destination M.Socks
 		s.wg.Add(1)
 		goGuarded(nil, func() {
 			defer s.wg.Done()
-			s.forwardTCP(stream, remoteIPValue, reality)
+			s.forwardTCP(stream, reality)
 		})
 	}
 	return stream
 }
 
-func (s *vlessMuxSession) forwardTCP(stream *vlessMuxStream, remoteIPValue string, reality bool) {
+func (s *vlessMuxSession) forwardTCP(stream *vlessMuxStream, reality bool) {
 	if !stream.dest.IsValid() {
 		_ = s.writeClose(stream.sessionID, true)
 		s.removeStream(stream.sessionID, true)
 		return
 	}
-	meta := route.Meta{Domain: stream.dest.Fqdn, IP: stream.dest.Addr, Port: stream.dest.Port, Network: "tcp", Protocol: "vless-mux", UserID: s.user.ID}
+	meta := route.Meta{Domain: stream.dest.Fqdn, IP: stream.dest.Addr, Port: stream.dest.Port, Network: "tcp", Protocol: "vless-mux", SourceIP: s.source, UserID: s.user.ID}
 	if reality {
 		meta.Protocol = "vless-reality-mux"
-	}
-	if source, err := netip.ParseAddr(remoteIPValue); err == nil {
-		meta.SourceIP = source
 	}
 	upstream, err := s.adapter.plane.DialTCP(s.ctx, meta, stream.dest)
 	if err != nil {
@@ -191,7 +192,7 @@ func (s *vlessMuxSession) forwardUDP(stream *vlessMuxStream, payload []byte) err
 	if !stream.dest.IsValid() {
 		return fmt.Errorf("vless mux UDP destination missing")
 	}
-	meta := route.Meta{Domain: stream.dest.Fqdn, IP: stream.dest.Addr, Port: stream.dest.Port, Network: "udp", Protocol: "vless-mux", UserID: s.user.ID}
+	meta := route.Meta{Domain: stream.dest.Fqdn, IP: stream.dest.Addr, Port: stream.dest.Port, Network: "udp", Protocol: "vless-mux", SourceIP: s.source, UserID: s.user.ID}
 	upstream, err := s.adapter.plane.ListenUDP(s.ctx, meta, stream.dest)
 	if err != nil {
 		return err
