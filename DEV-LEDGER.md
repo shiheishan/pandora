@@ -1923,3 +1923,9 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
      - 修复：将 `.env` 及数据库 `v2_settings` 中的邮件驱动和 SMTP 参数与正常运行的七七云对齐（`mail.suy.asia:465` SSL，发件人 `系统发信邮箱`），清理缓存并重启队列。
      - 验证：容器内测试发送返回 `SUCCESS`；公网测试 `POST /api/v1/passport/comm/sendEmailVerify` 成功向 `用户邮箱` 投递验证码，返回 `{"status":"success","data":true}`。
 - **用户详情「流量」页签上线（2026-11-10；线上改动）**：node 新增只读接口 `GET /v1/subscriptions/:id/traffic` 与后台用户详情「流量」页签（提交 8199cec5 = 线上 ce988929 + 摘取 e6737bb24），无迁移，库仍 124。面板哈希 ca906873…→ 52b15706…（serve/worker active，换完 5 分钟 0 warn，门户 9000 与后台 9001 的 readyz 均 200）。备份 `pandora-postgres-20261110T070110Z.dump.age` 经 verify-backup 通过；回滚 `/root/pandora-predeploy-20261110-traffic-8199cec5/pandora.prev`（换回再重启两个服务）。验收：真实后台用一个线上用户调接口 200，daily 31 条、hourly 72 条；界面点开用户详情「流量」页签，显示扣量/下载/上传汇总，按日、按小时切换可见。未验证：按小时视图的数值未逐项对库。
+
+- **套餐正式排序：本地实现完成，未上线（2026-11-10）**：分支 `rel-sort`（工作区 `Pandora-rel-sort`，基于 `rel-traffic` 8199cec5c），提交 `ea7e3b8db`。迁移 **00126**（`plans.sort_order`，按 `created_at,id` 回填 10、20、30…，CHECK 0–1000000，Down 删约束与列）；后台列表与用户端目录按它排（用户端仍是推荐在前）；新建套餐排最后；`PUT /v1/plans/order` 整表重排，行锁后校验集合一致，不一致 409，写审计 `plan.order`；后台套餐行菜单「上移 / 下移」。规则文件 `module-catalog.md` 已同步改写。
+- **检查**：gofmt 0 脏、全仓 `go vet` 通过；迁移往返（独立新库）通过；catalog / audit / subscription / refactorcheck 测试与 web 首屏预算通过（本机 PG，Go 1.26.10）；前端 typecheck、eslint、knip、vitest 2286 全过、构建通过；gitleaks 无命中。制品 `ops-local/pandora-rel-sort` sha256 `91dfb578fa22…`（占位符 0）。
+- **未验证**：CI（-race、golangci、deadcode）；没在浏览器里点过上移 / 下移（mock 与单测覆盖）；上线后库版本会从 124 到 126 的前提是 00125（UI 会话告警表）先或同批发，迁移不可乱序。
+- **回滚**：面板换回上一版二进制即可（`sort_order` 列留着不影响旧版）；确要撤列用 Down 00126。
+- **下一步**：用户说「发」后交发布会话部署；部署前确认 00125 是否同批。
