@@ -15,7 +15,7 @@ description: pandora 数据巡检报警后怎么修脏数据：先确认是真�
 
 - **只读先行。** 第一步、第二步只跑 `SELECT`。RUNBOOK 的确认 SQL 用 `pg <<'SQL' … SQL` 一次跑完没问题（`pg` 的定义见 RUNBOOK「约定」）。
 - **改库前停下问用户。** 改生产或测试机上的库是「修改本仓库以外的东西」，按根 CLAUDE.md 先把要执行的 SQL、影响的行、备份位置给用户看，等明确同意。后台操作（调余额、加时长、开单）同样先问。
-- **先备份**：照 RUNBOOK「约定」`sudo systemctl start pandora-backup.service`，看到 `backup complete: <路径>` 再动手，路径记进运维记录。
+- **先备份**：照 RUNBOOK「约定」`sudo /opt/pandora/deploy/backup-postgres.sh --local-only`，看到 `backup complete: <路径>` 再动手，路径记进运维记录。
 - **一个事务，带旧值条件，核对行数。** `BEGIN;` → `SET LOCAL lock_timeout = '5s';` → `SELECT … FOR UPDATE` 看清当前值 → 每条 `UPDATE` 的 `WHERE` 带上刚查到的旧值 → 回的行数不对就 `ROLLBACK`。改库的块不要整段灌给 psql：进交互会话（不带参数的 `pg`）逐条粘贴，看清每条输出再往下。
 - **只照 RUNBOOK 给的 SQL 改。** RUNBOOK 那一节写「升级处理」或没给 SQL 的，不自己写改库 SQL：带上确认结果交给用户，按第五步开修复。
 - **只追加的表不改不删**（账本交易与分录、审计、兑换流水、预留流水、订阅事件等）。哪张表只追加以库里的触发器为准：

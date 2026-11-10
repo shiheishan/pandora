@@ -11,7 +11,7 @@
 
 **先只读，后动手。** 每章的「怎么确认」只看状态、日志和库，不改任何东西。「处理」里会改状态的步骤标了 **【写】**：
 
-- 改库之前先备份：`sudo systemctl start pandora-backup.service`，再看 `journalctl -u pandora-backup -n 20` 里的 `backup complete: <路径>`。
+- 改库之前先备份：`sudo /opt/pandora/deploy/backup-postgres.sh --local-only`（只存本地、不传异地，几十秒；输出里有 `backup complete: <路径>`）。异地备份由每天一次的 `pandora-backup.timer` 负责，不要为了改库去手动起 `pandora-backup.service`（它会连异地一起传，慢得多）。
 - 先想清楚影响面：重启 `pandora-serve` 会断开正在进行的请求、实时推送和全部节点的 gRPC 会话（节点几秒内自己重连）；重启 PostgreSQL 或 Redis 期间整个面板不可用。
 - 不手改订单、支付、账本、审计这几类表。它们有守卫触发器和只追加约束，绕过去会让账对不上。
 
@@ -545,7 +545,7 @@ pg -c "SELECT relname, pg_size_pretty(pg_total_relation_size(relid)) AS size FRO
 
 ### 常见原因
 
-- **备份堆积。** `backup-postgres.sh` 只按 `deploy.env` 的 `PANDORA_BACKUP_RETENTION_DAYS` 清理自己生成的 `pandora-postgres-*.dump.age`（连同 `.sha256`、`.seal`）。安装器升级前留的 `pre-upgrade-*.dump` 不会自动清。
+- **备份堆积。** `backup-postgres.sh` 只按 `deploy.env` 的 `PANDORA_BACKUP_RETENTION_COUNT`（默认 3）只留最新几份自己生成的 `pandora-postgres-*.dump.age`（连同 `.sha256`、`.seal`）；更早的回退点靠异地。手动 `--local-only` 备份也算一份，改库前连做几次会把前一天的定时备份挤掉，需要时先确认异地那份是新的。安装器升级前留的 `pre-upgrade-*.dump` 不会自动清。
 - **`/tmp` 满。** 它常是一块小的 tmpfs；根分区却还有空间。
 - **日志。** serve 与 worker 的日志由进程按 config 的 `log.*` 滚动；`health.log` 由 logrotate（`/etc/logrotate.d/pandora`）每周轮转；nginx、journal、PostgreSQL 与 Redis 的日志按发行版设置。
 - **库变大。** 节点上报的流量、指标、在线记录靠 worker 的保留期清理（每天凌晨）。worker 停了很久，这些表会一直涨。
@@ -571,7 +571,9 @@ pg -c "SELECT relname, pg_size_pretty(pg_total_relation_size(relid)) AS size FRO
 2. 用 `age` 加密成 `pandora-postgres-<时间>.dump.age`，先发布校验文件 `.sha256` 再发布归档（都不覆盖已有文件）；
 3. `pandora backup seal-local` 写本地封条 `.seal`（用这台安装的 age 私钥派生的签名），封不上就撤掉这一份、记为失败；
 4. `/etc/pandora/backup-webdav.json` 在时，`pandora backup webdav-upload` 把归档、校验文件和签名清单传到 WebDAV，再写可信检查点。传失败时本地这一份留着（已封条、可恢复），但这次备份记为失败；
-5. 可选的 `PANDORA_BACKUP_REMOTE_HOOK`；最后按 `PANDORA_BACKUP_RETENTION_DAYS` 清本地旧备份。
+5. 可选的 `PANDORA_BACKUP_REMOTE_HOOK`；最后按 `PANDORA_BACKUP_RETENTION_COUNT` 只留最新几份本地备份（默认 3）。
+
+带 `--local-only` 跑（`backup-postgres.sh --local-only`，部署与改库前用）只做 1–3 与留存，不做 4、5：不传异地、不跑异地 hook。异地一天只传定时那一次。
 
 只备份 PostgreSQL。Redis 不备份：会话丢了只需重新登录，任务丢了靠对账与定时任务补。
 
@@ -599,7 +601,7 @@ ls -lt "$(sudo /opt/pandora/bin/pandora backup dir)" | head
 
 1. 按日志里的原因修 `deploy.env` 或环境。
 2. **【写】** 启用每日备份：`systemctl enable --now pandora-backup.timer`。
-3. **【写】** 立即补一份：`systemctl start pandora-backup.service`，再看 `journalctl -u pandora-backup`。
+3. **【写】** 立即补一份（要连异地一起传）：`systemctl start pandora-backup.service`，再看 `journalctl -u pandora-backup`；只要本地的用 `deploy/backup-postgres.sh --local-only`。
 4. 校验最新一份（以 root 跑，读 `/etc/pandora/deploy.env`）：
 
    ```bash

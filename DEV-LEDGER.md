@@ -2072,3 +2072,8 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **不做**：不把中转路径放开到主域名与门户；不为此改面板的 TrustedPlatform（仍只信 nginx 写的 X-Real-IP）。
 - **验收**：渲染后 `nginx -t` 过；从中转机用真实订阅链接拉取一次，面板侧能看到来源 IP 是发起端的而不是中转机的（订阅设备/访问记录里查）；从非白名单 IP 带该头请求，来源 IP 不变。需要上线时给运维中转机 IP（见资产库）。
 - **风险**：动的是线上 nginx 模板，走正常发布流程；中转机明文 HTTP 的令牌暴露问题不在本项范围（可选后续：给中转加 IP 证书的 HTTPS）。
+### 备份策略改动：部署前只存本地、留存按个数（2026-11-10，本地待提交，未发布；经发布会话转述用户要求：「部署不要自己做备份，靠自动备份；现在备份先放本地，只保留最新 3 个，异地一天上传一次」）
+- **事实（发布会话只读查的）**：自动备份本来就每天一次（03:17 UTC 起随机最多 45 分钟）并传异地；部署前手动 `systemctl start pandora-backup.service` 也会上传，dump 40 秒、上传 146MB 约 31 分钟，部署因此多等半小时；留存原为按天 14 天，本地 210 个文件 9.1GB。
+- **改了什么**：`backup-postgres.sh` 加 `--local-only`（出库、加密、校验、封条、留存，不传异地、不跑异地 hook）；留存从 `PANDORA_BACKUP_RETENTION_DAYS` 改为 `PANDORA_BACKUP_RETENTION_COUNT`（按归档名时间序只留最新 N 份，连同 `.sha256`、`.seal`），安装器默认 3；RUNBOOK 第 9 章与约定、data-repair skill、规则文档同步。桩测试新增：`--local-only` 不调 webdav-upload、未知参数被拒、连做 4 份后只剩 3 份且旁边文件清干净；WSL root 下运行态的 backup-provenance、backup-scripts、webdav-hardening、install 桩测试全过。
+- **上线前必须做**：线上 `/etc/pandora/deploy.env` 要先加 `PANDORA_BACKUP_RETENTION_COUNT=3`，否则新脚本会拒绝备份（旧的 `RETENTION_DAYS` 键留着无害）；部署流程里的备份命令改成 `/opt/pandora/deploy/backup-postgres.sh --local-only`（不再 `systemctl start pandora-backup.service`）。这一步由发布会话在发布时做，我没碰线上。
+- **风险**：留 3 份后本地回退点只有最近 3 次，部署前手动备份也算一份，一天连发几次会把定时备份挤掉，更早的回退靠异地（当前是每天一份）。本次是否上线、部署流程怎么改，等用户在本会话确认（目前只有发布会话转述，我没有直接听到）。

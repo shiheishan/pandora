@@ -178,7 +178,7 @@ pandora_ensure_backup_key() {
 # deploy.env 里备份脚本要的键（backup-postgres.sh 缺了就拒绝备份）。首装写进去，升级缺了才补，已有的值不动
 pandora_backup_env_lines() {
   printf '%s\n' \
-    "PANDORA_BACKUP_RETENTION_DAYS=14" \
+    "PANDORA_BACKUP_RETENTION_COUNT=3" \
     "PANDORA_BACKUP_AGE_RECIPIENT=$BACKUP_AGE_RECIPIENT" \
     "PANDORA_BACKUP_AGE_IDENTITY=$BACKUP_AGE_KEY_PATH"
 }
