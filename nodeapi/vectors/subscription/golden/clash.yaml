@@ -12,10 +12,10 @@ sniffer:
   enable: true
   force-dns-mapping: true
   parse-pure-ip: false
-  override-destination: false
+  override-destination: true
   sniff:
-    TLS: {ports: [443, 8443], override-destination: false}
-    HTTP: {ports: [80, 8080-8880], override-destination: false}
+    TLS: {ports: [443, 8443], override-destination: true}
+    HTTP: {ports: [80, 8080-8880], override-destination: true}
     QUIC: {ports: [443]}
   skip-domain: ['Mijia Cloud', dlg.io.mi.com]
 
