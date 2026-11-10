@@ -128,6 +128,8 @@ type FetchLog struct {
 	Format         *string    `gorm:"column:format"`
 	NodeCount      int        `gorm:"column:node_count"`
 	BytesSent      int        `gorm:"column:bytes_sent"`
+	// Ops 为真是我们自己的运维拉取（带对了运维令牌，00130）：日志照记，统计与溯源不算
+	Ops bool `gorm:"column:ops"`
 }
 
 // TableName 固定表名。

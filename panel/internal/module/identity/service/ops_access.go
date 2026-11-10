@@ -231,6 +231,7 @@ func (s *Service) AccessLog(ctx context.Context, q AccessLogQuery) ([]AccessItem
 			UserID:       a.ActorID,
 			TargetUserID: accessTarget(a),
 			At:           a.At,
+			Ops:          a.Ops,
 		})
 	}
 	for _, f := range fetches {
@@ -242,6 +243,7 @@ func (s *Service) AccessLog(ctx context.Context, q AccessLogQuery) ([]AccessItem
 			UserAgent: f.UserAgent,
 			UserID:    f.UserID,
 			At:        f.At,
+			Ops:       f.Ops,
 		})
 	}
 

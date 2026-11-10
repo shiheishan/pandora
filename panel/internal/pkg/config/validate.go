@@ -44,6 +44,10 @@ func (c *Config) Validate() error {
 		}
 	}
 
+	if ops := c.Secrets.OpsToken.Reveal(); ops != "" && len(ops) < 32 {
+		errs = append(errs, fmt.Errorf("secrets.ops_token 至少 32 字节"))
+	}
+
 	pub := c.Auth.PublicJWTSecret.Reveal()
 	adm := c.Auth.AdminJWTSecret.Reveal()
 	if pub == "" {

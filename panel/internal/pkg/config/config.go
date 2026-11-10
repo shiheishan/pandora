@@ -189,6 +189,9 @@ type RateLimit struct {
 type Secrets struct {
 	// MasterKey 是 base64 编码、至少 32 字节的根密钥，只经 HKDF 派生子密钥使用。
 	MasterKey Secret `mapstructure:"master_key"`
+	// OpsToken 是运维令牌（可选，至少 32 字节）：请求头 X-Pandora-Ops 带它的请求标成运维，防御不计、统计不算（httpx.OpsMark）。
+	// 空 = 不认任何运维请求。
+	OpsToken Secret `mapstructure:"ops_token"`
 }
 
 type Log struct {

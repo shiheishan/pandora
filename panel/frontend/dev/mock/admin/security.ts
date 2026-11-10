@@ -587,6 +587,8 @@ interface Fetch {
   ua: string
   result: string
   format: string
+  /** 我们自己的运维拉取（带对了运维令牌，照 Go 的 ops 列）：访问日志标「运维」，溯源、画像来源数不算 */
+  ops?: boolean
 }
 const fetches: Fetch[] = []
 const CLIENTS = ['clash-verge/2.0.4', 'sing-box/1.10.1', 'Shadowrocket/2.2.53', 'v2rayN/7.1']
@@ -636,6 +638,8 @@ const userHasLiveSub = (u: User) => u.subs.some((s) => s.status === 'active')
     const result = !live ? 'expired' : k % 17 === 8 ? 'rate_limited' : k % 23 === 11 ? 'error' : 'ok'
     fetches.push({ at: iso((k * 37 + 1) * MIN), user, ip, ua: uaStr, result, format: fetchFormat(uaStr) })
   }
+  // 一条运维拉取（我们自己的验收脚本）：访问日志能看到并标「运维」，统计不算
+  fetches.unshift({ at: iso(2 * MIN), user: userStore[0]!, ip: '198.51.100.250', ua: 'clash.meta', result: 'ok', format: 'clash', ops: true })
 })()
 
 /** 最近一条冲着 k.liu 的匿名登录失败是否在 10 分钟内 */
@@ -773,7 +777,7 @@ function accessList(ctx: MockContext, exportAll = false): MockResult {
     ids === null || (r.actor_id !== null && ids.has(r.actor_id)) || (r.action === 'user.login_failed' && r.resource_type === 'user' && r.resource_id !== null && ids.has(r.resource_id))
   const fetchUserHit = (userId: string | undefined) => ids === null || (userId !== undefined && ids.has(userId))
 
-  const items: Array<AccessItem & { occurred_at: string }> = []
+  const items: Array<Record<string, string | boolean> & { occurred_at: string }> = []
   if (category !== 'subscribe') {
     for (const r of audit) {
       if (category && categoryOf(r.action) !== category) continue
@@ -790,7 +794,7 @@ function accessList(ctx: MockContext, exportAll = false): MockResult {
       if (outcome === 'success' && f.result !== 'ok') continue
       if (outcome === 'error' && f.result === 'ok') continue
       const g = geoOf(f.ip)
-      items.push({ ...compact({ category: 'subscribe', action: 'subscription.fetch', user_id: f.user?.id ?? '', user_email: f.user?.email ?? '', ip: f.ip, geo: g.geo, network_kind: g.kind, user_agent: f.ua, outcome: f.result }), occurred_at: f.at })
+      items.push({ ...compact({ category: 'subscribe', action: 'subscription.fetch', user_id: f.user?.id ?? '', user_email: f.user?.email ?? '', ip: f.ip, geo: g.geo, network_kind: g.kind, user_agent: f.ua, outcome: f.result }), ...(f.ops ? { ops: true } : {}), occurred_at: f.at })
     }
   }
   items.sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))
@@ -1248,10 +1252,11 @@ function profileOf(u: User) {
     result: f.result,
     format: f.format,
     at: f.at,
+    ...(f.ops ? { ops: true } : {}),
   }))
 
   const weekAgo = Date.now() - 7 * DAY
-  const fetch_sources_7d = new Set(myFetches.filter((f) => Date.parse(f.at) > weekAgo).map((f) => f.ip)).size
+  const fetch_sources_7d = new Set(myFetches.filter((f) => !f.ops && Date.parse(f.at) > weekAgo).map((f) => f.ip)).size
 
   // 节点防御：真实后端按「用户出现过的 IP」去 node 侧查（不按用户查，只回 IP 上的事实）。
   // 形状与 node/service/defense_user_view.go 一致；这里复用画像 IP 表里最近的若干个来源

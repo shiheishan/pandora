@@ -150,7 +150,7 @@ export const profileSchema = z.object({
     }),
   ),
   related: z.array(z.object({ id: z.string(), email: z.string() })),
-  fetches: z.array(z.object({ ip: z.string(), ua: z.string(), family: z.string(), result: z.string(), format: z.string(), at: time })),
+  fetches: z.array(z.object({ ip: z.string(), ua: z.string(), family: z.string(), result: z.string(), format: z.string(), at: time, ops: z.boolean().optional() })),
   fetch_sources_7d: count,
   registered_ip: z.string(),
   /** 注册 IP 的归属地；registered_overseas 为真是境外注册（观察线索，不改风险等级） */

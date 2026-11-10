@@ -54,6 +54,7 @@ type AccessRow struct {
 	ResourceType *string    `gorm:"column:resource_type"`
 	ResourceID   *uuid.UUID `gorm:"column:resource_id"`
 	OccurredAt   time.Time  `gorm:"column:occurred_at"`
+	Ops          bool       `gorm:"column:ops"`
 }
 
 // ClusterRow 是同源 IP 聚类列表的一行。
@@ -121,7 +122,7 @@ func (r *Repo) ActorIPStats(ctx context.Context, userID uuid.UUID, since time.Ti
 		         (array_agg(a.ip_enc ORDER BY a.occurred_at DESC) FILTER (WHERE a.ip_enc IS NOT NULL))[1] AS ip_enc,
 		         count(*) AS n, min(a.occurred_at) AS first_at, max(a.occurred_at) AS last_at
 		    FROM audit_events a
-		   WHERE a.actor_id = ? AND a.ip_hash IS NOT NULL
+		   WHERE a.actor_id = ? AND a.ip_hash IS NOT NULL AND NOT a.ops
 		   GROUP BY a.ip_hash
 		   ORDER BY count(*) DESC, max(a.occurred_at) DESC, a.ip_hash
 		   LIMIT ?
@@ -130,7 +131,7 @@ func (r *Repo) ActorIPStats(ctx context.Context, userID uuid.UUID, since time.Ti
 		       COALESCE(c.account_count, 1) AS accounts,
 		       COALESCE(c.account_ids, '') AS account_ids,
 		       (SELECT count(DISTINCT g.actor_id) FROM audit_events g
-		         WHERE g.ip_hash = m.ip_hash AND g.action = 'user.registered' AND g.actor_kind = 'user') AS registered
+		         WHERE g.ip_hash = m.ip_hash AND g.action = 'user.registered' AND g.actor_kind = 'user' AND NOT g.ops) AS registered
 		  FROM mine m
 		  LEFT JOIN LATERAL (
 		        SELECT count(DISTINCT e.actor_id) AS account_count,
@@ -138,7 +139,7 @@ func (r *Repo) ActorIPStats(ctx context.Context, userID uuid.UUID, since time.Ti
 		          FROM audit_events e
 		         WHERE e.ip_hash IS NOT NULL AND e.ip_hash = m.ip_hash
 		           AND e.actor_kind = 'user' AND e.actor_id IS NOT NULL
-		           AND e.occurred_at > ?
+		           AND e.occurred_at > ? AND NOT e.ops
 		        HAVING count(DISTINCT e.actor_id) > 1) c ON true
 		 ORDER BY m.n DESC, m.last_at DESC, m.ip_hash`, userID, limit, since).Scan(&rows).Error
 	if err != nil {
@@ -194,7 +195,7 @@ func (r *Repo) AccessEvents(ctx context.Context, f AccessFilter) ([]AccessRow, e
 	err := tx.Select(
 		"action", "outcome", "ip_enc",
 		"COALESCE(user_agent,'') AS user_agent",
-		"actor_id", "resource_type", "resource_id", "occurred_at",
+		"actor_id", "resource_type", "resource_id", "occurred_at", "ops",
 	).Order("occurred_at DESC, id DESC").Limit(f.Limit).Scan(&rows).Error
 	if err != nil {
 		return nil, err
@@ -215,9 +216,9 @@ func (r *Repo) Clusters(ctx context.Context, since time.Time, includeReviewed bo
 		         min(occurred_at) AS first_seen, max(occurred_at) AS last_seen,
 		         string_agg(DISTINCT actor_id::text, ',') AS account_ids,
 		         (SELECT count(DISTINCT g.actor_id) FROM audit_events g
-		           WHERE g.ip_hash = audit_events.ip_hash AND g.action = 'user.registered' AND g.actor_kind = 'user') AS registered
+		           WHERE g.ip_hash = audit_events.ip_hash AND g.action = 'user.registered' AND g.actor_kind = 'user' AND NOT g.ops) AS registered
 		    FROM audit_events
-		   WHERE ip_hash IS NOT NULL AND actor_kind = 'user' AND actor_id IS NOT NULL AND occurred_at > ?
+		   WHERE ip_hash IS NOT NULL AND actor_kind = 'user' AND actor_id IS NOT NULL AND occurred_at > ? AND NOT ops
 		   GROUP BY ip_hash
 		  HAVING count(DISTINCT actor_id) > 1)
 		SELECT c.ip_hash, c.accounts, c.events, c.first_seen, c.last_seen, c.account_ids, c.registered,
@@ -243,7 +244,7 @@ func (r *Repo) ClusterMembers(ctx context.Context, hash []byte, since time.Time)
 	var ids []uuid.UUID
 	err := r.d.Conn(ctx).Raw(`
 		SELECT DISTINCT actor_id FROM audit_events
-		 WHERE ip_hash = ? AND actor_kind = 'user' AND actor_id IS NOT NULL AND occurred_at > ?
+		 WHERE ip_hash = ? AND actor_kind = 'user' AND actor_id IS NOT NULL AND occurred_at > ? AND NOT ops
 		 ORDER BY actor_id`, hash, since).Scan(&ids).Error
 	if err != nil {
 		return nil, err

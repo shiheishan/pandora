@@ -20,6 +20,7 @@ var secretKeys = []string{
 	"auth.admin_jwt_secret",
 	"auth.admin_jwt_previous_secret",
 	"secrets.master_key",
+	"secrets.ops_token",
 	"defense.greylist.crowdsec.api_key",
 }
 
@@ -162,6 +163,7 @@ func defaults(v *viper.Viper) {
 	v.SetDefault("ratelimit.auth_per_min", 10)
 
 	v.SetDefault("secrets.master_key", "")
+	v.SetDefault("secrets.ops_token", "")
 
 	v.SetDefault("log.level", "info")
 	v.SetDefault("log.file", "")

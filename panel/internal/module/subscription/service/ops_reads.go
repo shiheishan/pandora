@@ -169,6 +169,7 @@ func (s *Service) opsFetchRowsToRecords(rows []repo.OpsFetchRow) []identitysvc.F
 			Result:    r.Result,
 			Format:    r.Format,
 			At:        r.FetchedAt,
+			Ops:       r.Ops,
 		}
 	}
 	return out

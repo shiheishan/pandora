@@ -54,6 +54,8 @@ const accessItemSchema = z.object({
   /** 审计四种结果之一，或订阅拉取的原始 result（ok 即成功） */
   outcome: z.string().optional(),
   occurred_at: z.string(),
+  /** 我们自己的运维请求（带对了运维令牌），统计不算它，行上标「运维」 */
+  ops: z.boolean().optional(),
 })
 export type AccessItem = z.output<typeof accessItemSchema>
 /** 没有 total：两路归并后切页，只能按「这页满没满」判断还有没有更早的 */

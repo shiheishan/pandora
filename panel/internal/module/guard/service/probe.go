@@ -13,6 +13,7 @@ import (
 	"github.com/aegispanel/aegis/internal/module/guard/repo"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
+	"github.com/aegispanel/aegis/internal/pkg/reqmeta"
 )
 
 // 探测路径统计（G8）：nginx 给面板域名写的访问日志特意不记路径，看不到扫描器在撞什么。
@@ -125,6 +126,9 @@ func probeRedisKey(day, path, ua string) string {
 
 // NoteProbe 记一次没匹配任何路由的请求。热路径上只动进程内缓冲和一次 HyperLogLog 追加，不碰库。
 func (s *Service) NoteProbe(ctx context.Context, ip, ua, rawPath string) {
+	if reqmeta.From(ctx).Ops {
+		return
+	}
 	path, cls := sanitizeProbePath(rawPath), probeUAClass(ua)
 	now := s.clock()
 	s.pmu.Lock()

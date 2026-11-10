@@ -333,6 +333,8 @@ tr[aria-expanded='true'] .chevron {
 
 .logCat {
   justify-self: start;
+  display: inline-flex;
+  gap: 4px;
 }
 
 .toneOk {

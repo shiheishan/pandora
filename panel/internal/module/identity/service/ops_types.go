@@ -242,6 +242,8 @@ type FetchRecord struct {
 	Result    string
 	Format    string
 	At        time.Time
+	// Ops 为真是我们自己的运维拉取
+	Ops bool
 }
 
 // AccessLogQuery 是访问明细的筛选（参数已由 handler 绑定，service 校验取值）。
@@ -272,6 +274,8 @@ type AccessItem struct {
 	UserAgent       string
 	Outcome         string
 	At              time.Time
+	// Ops 为真是我们自己的运维请求（带对了运维令牌），后台标「运维」
+	Ops bool
 }
 
 // IPCluster 是一个同源 IP 聚类（近 90 天同一来源 IP 关联到多个用户账号）。

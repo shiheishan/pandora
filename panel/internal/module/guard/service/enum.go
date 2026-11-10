@@ -4,6 +4,8 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/aegispanel/aegis/internal/pkg/reqmeta"
 )
 
 // 猜链接检测：同一来源 IP 在 10 分钟内试了 N 个不同的、不存在的订阅令牌，就判命中（原因 token_enum）。
@@ -72,9 +74,9 @@ func (t *enumTracker) sweep(now time.Time) {
 }
 
 // NoteDenied 记一次「令牌不存在 / 已失效」的订阅拉取，供猜链接检测与自动临时封禁用；两样都没启用时什么都不做。
-func (s *Service) NoteDenied(_ context.Context, ip, token string) {
+func (s *Service) NoteDenied(ctx context.Context, ip, token string) {
 	snap := s.snap.Load()
-	if ip == "" || token == "" {
+	if ip == "" || token == "" || reqmeta.From(ctx).Ops {
 		return
 	}
 	if snap.enumLimit > 0 {

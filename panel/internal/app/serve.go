@@ -344,6 +344,7 @@ func newEngine(r *runtime, sc config.HTTPServer, metricsMW gin.HandlerFunc, extr
 
 	e.Use(
 		httpx.RequestID(r.log),
+		httpx.OpsMark(r.cfg.Secrets.OpsToken.Reveal()),
 		httpx.AccessLog(),
 		metricsMW,
 		httpx.Recovery(),

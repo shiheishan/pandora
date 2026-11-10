@@ -60,10 +60,11 @@ func countryOf(c ipintel.Class) string {
 // NoteAccountSource 记一次账号登录（registration 为 true 是注册）的来源，来源 IP 取自 ctx 里的请求信息。
 // 只动进程内缓冲；没接 IP 归类、来源认不出的什么都不做。
 func (s *Service) NoteAccountSource(ctx context.Context, userID uuid.UUID, registration bool) {
-	if s.class == nil || userID == uuid.Nil {
+	meta := reqmeta.From(ctx)
+	if s.class == nil || userID == uuid.Nil || meta.Ops {
 		return
 	}
-	addr, err := netip.ParseAddr(reqmeta.From(ctx).IP)
+	addr, err := netip.ParseAddr(meta.IP)
 	if err != nil {
 		return
 	}

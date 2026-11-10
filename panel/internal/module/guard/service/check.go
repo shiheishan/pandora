@@ -12,6 +12,7 @@ import (
 	"github.com/aegispanel/aegis/internal/module/guard/model"
 	"github.com/aegispanel/aegis/internal/pkg/ipintel"
 	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
+	"github.com/aegispanel/aegis/internal/pkg/reqmeta"
 )
 
 // distinctWindow 是「同一令牌的不同来源 IP 数」的统计窗口。
@@ -90,6 +91,10 @@ func (s *Service) distinctFromRedis(ctx context.Context, hash, ip string) int {
 // 顺序：任一 allow 名单命中直接放行；然后是名单（令牌、IP、UA 的 deny），按来源网络的开关，按来源 IP 的每分钟上限，
 // 最后（只订阅）风险评分。每个请求都计数，命中的另记一条事件。
 func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string) string {
+	// 我们自己的运维请求（带对了运维令牌）：不判、不计数、不进泄露与每日额度，总览与告警里都没有它
+	if reqmeta.From(ctx).Ops {
+		return DecisionPass
+	}
 	snap := s.snap.Load()
 	sr := snap.scopes[scope]
 	if sr == nil {

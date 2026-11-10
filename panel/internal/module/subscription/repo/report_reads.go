@@ -91,7 +91,7 @@ func (r *Repo) ActiveUsersByDay(ctx context.Context, tz string, from, to time.Ti
 		  SELECT to_char((f.fetched_at AT TIME ZONE ?)::date, 'YYYY-MM-DD') AS day, s.user_id
 		    FROM subscription_fetch_log f
 		    JOIN subscriptions s ON s.id = f.subscription_id
-		   WHERE f.result = 'ok' AND f.fetched_at >= ? AND f.fetched_at < ?
+		   WHERE f.result = 'ok' AND f.fetched_at >= ? AND f.fetched_at < ? AND NOT f.ops
 		  UNION
 		  SELECT to_char(u.day, 'YYYY-MM-DD') AS day, s.user_id
 		    FROM subscription_usage_daily u

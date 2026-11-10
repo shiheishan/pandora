@@ -27,7 +27,7 @@ func (r *Repo) TraceClients(ctx context.Context, since time.Time) ([]TraceClient
 		       count(DISTINCT c.user_id)::int AS accounts
 		  FROM subscription_fetch_log f
 		  LEFT JOIN subscription_credentials c ON c.id = f.credential_id
-		 WHERE f.fetched_at > ?
+		 WHERE f.fetched_at > ? AND NOT f.ops
 		 GROUP BY GROUPING SETS ((f.ua_family), (f.result))
 		 ORDER BY dim, fetches DESC, key`, since).Scan(&rows).Error
 	if err != nil {
