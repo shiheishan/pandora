@@ -175,7 +175,7 @@ export function ConfirmRuleModal({ rule, onClose }: { rule: DefenseRule; onClose
   )
 }
 
-/** 撤销一条生效中的规则，或驳回一条待确认的提议：必须写原因 */
+/** 撤销一条生效中的规则，或驳回一条待确认的提议：原因选填，写了进审计 */
 export function RevokeRuleModal({ rule, onClose }: { rule: DefenseRule; onClose: () => void }) {
   const api = useApi()
   const toast = useToast()
@@ -239,7 +239,7 @@ export function RevokeRuleModal({ rule, onClose }: { rule: DefenseRule; onClose:
   )
 }
 
-/** 改「国内机房」策略的模式：必须写原因；切到强制执行要先过误判回放门禁 */
+/** 改「国内机房」策略的模式：原因选填；切到强制执行要先过误判回放门禁 */
 export function PolicyModal({ policy, onClose }: { policy: DefensePolicy; onClose: () => void }) {
   return <PolicyDialog title="修改国内机房策略" mode={policy.mode} gate={policy} onClose={onClose} />
 }
@@ -295,7 +295,7 @@ function PolicyDialog({ title, mode, gate, greylist, onClose }: PolicyDialogProp
       onClose={onClose}
       eyebrow="敏感操作 · 需要重新认证"
       title={title}
-      subtitle="任何改动都要写原因，并进审计"
+      subtitle="改动进审计，原因选填"
       size={520}
       dismissible={!busy}
       actions={

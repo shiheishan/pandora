@@ -298,7 +298,7 @@ function DisableModal({ cluster: c, onClose }: { cluster: Cluster; onClose: () =
       }
     >
       <div className={sec.form}>
-        <p className={sec.lead}>账号将被登出、订阅停止下发。这里是「停用」不是「封禁」，误伤了可以在用户页恢复；持有后台角色的账号会被跳过。需要二次认证。</p>
+        <p className={sec.lead}>账号将被登出、订阅停止下发。这里是「停用」不是「封禁」，误伤了可以在用户页恢复；持有后台角色的账号会被跳过。</p>
         <fieldset className={sec.pickList}>
           <legend className={sec.label}>要禁用的账号</legend>
           {candidates.map((u) => (

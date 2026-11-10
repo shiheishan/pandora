@@ -302,7 +302,7 @@ function ExportModal({ open, filter, total, onClose }: { open: boolean; filter: 
           <Input label="开始日期" type="date" value={from} error={errors.from} disabled={busy} onChange={(e) => setFrom(e.target.value)} />
           <Input label="结束日期" type="date" value={to} error={errors.to} disabled={busy} onChange={(e) => setTo(e.target.value)} />
         </div>
-        <p className={css.note}>文件含明文来源 IP，需要二次认证；一次最多 5 万行，超过请缩小时间范围。导出本身也会记一条审计。</p>
+        <p className={css.note}>文件含明文来源 IP；一次最多 5 万行，超过请缩小时间范围。导出本身也会记一条审计。</p>
       </div>
     </Modal>
   )
