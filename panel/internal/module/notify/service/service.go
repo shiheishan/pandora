@@ -31,6 +31,10 @@ import (
 // TaskDispatch 是投递任务类型：业务提交后入队（TaskID 按秒分桶去重），另有每 30 秒的周期兜底。
 const TaskDispatch = "notify:dispatch"
 
+// dispatchWriteTimeout 是发完一封后写回状态的期限；从发送结束才开始计时（慢 SMTP / 慢 Telegram 不能把它用掉）。
+// 测试里改小来复现慢发送。
+var dispatchWriteTimeout = 5 * time.Second
+
 // 派发与保留期参数。
 const (
 	dispatchBatch      = 20               // 每批认领条数

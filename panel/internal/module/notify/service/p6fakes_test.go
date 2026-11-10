@@ -195,6 +195,7 @@ func (e *pgEnv) insertTestUser(t *testing.T, dir *fakeDir) uuid.UUID {
 // fakeTG 是内存里的 Telegram Bot API：记下发出的消息与 setWebhook 调用，按字段返回错误。
 type fakeTG struct {
 	mu         sync.Mutex
+	delay      time.Duration // 发送耗时，模拟慢接口
 	sent       []fakeTGMessage
 	webhooks   []fakeTGWebhook
 	sendErr    error
@@ -231,6 +232,7 @@ type fakeTGWebhook struct {
 }
 
 func (f *fakeTG) SendMessage(_ context.Context, token string, chatID int64, text string) (int64, error) {
+	time.Sleep(f.delay)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.sent = append(f.sent, fakeTGMessage{Token: token, ChatID: chatID, Text: text})

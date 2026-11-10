@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aegispanel/aegis/internal/module/notify/model"
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
@@ -159,5 +160,25 @@ func TestDispatchEmailAndTelegramSameRun(t *testing.T) {
 	}
 	if len(e.sender.sent) != 1 || len(fake.sent) != 1 {
 		t.Fatalf("email %d tg %d", len(e.sender.sent), len(fake.sent))
+	}
+}
+
+// 同 TestDispatchSlowSendStillMarksSent：Telegram 慢到超过写回期限，也要记成已发送，不能重发。
+func TestDispatchTelegramSlowSendStillMarksSent(t *testing.T) {
+	old := dispatchWriteTimeout
+	dispatchWriteTimeout = 60 * time.Millisecond
+	t.Cleanup(func() { dispatchWriteTimeout = old })
+
+	e := newPG(t)
+	fake := &fakeTG{delay: 200 * time.Millisecond}
+	e.svc.tg = fake
+	tgdReadySettings(e)
+	tgdInsert(t, e, nil)
+	if n, err := e.svc.Dispatch(e.ctx); err != nil || n != 1 {
+		t.Fatalf("dispatch %d %v", n, err)
+	}
+	rows := tgdRows(t, e, ChannelTelegram)
+	if len(rows) != 1 || rows[0].Status != model.StatusSent {
+		t.Fatalf("慢发送后应记成已发送，得到 %+v", rows)
 	}
 }
