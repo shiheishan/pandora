@@ -430,8 +430,18 @@ func (s *Service) afterSettleQuarantine(ctx context.Context, evID uuid.UUID, in 
 	if in.Offline != nil {
 		return RecordResult{}, errs.Newf(errs.Conflict, "该订单当前状态不可支付")
 	}
-	res, _, err := s.quarantine(ctx, evID, in, npe, haveIntent, intent, orderID, userID, orderNo, paymentID, surcharge)
-	return res, err
+	res, late, err := s.quarantine(ctx, evID, in, npe, haveIntent, intent, orderID, userID, orderNo, paymentID, surcharge)
+	if err != nil {
+		return res, err
+	}
+	// 订单取消或超时后才到的款：同一事务里由系统直接转入用户余额（用户 2026-11-10 定），不等人工。
+	// 注销账号时取消的单不转（npe.Manual），仍留在挂账等后台处理。案是本事务刚插的，别人看不见，不用再锁。
+	if npe.Kind == CaseReleasedOrder && !npe.Manual {
+		if _, err := s.applyLateCase(systemActorCtx(ctx), late, releasedApplyReason); err != nil {
+			return RecordResult{}, err
+		}
+	}
+	return res, nil
 }
 
 // quarantine 记挂账：late_payment_suspense 分录、挂账案（suspense）、意图标成功、事件处理完、审计 payment.quarantined。返回新建的挂账案。

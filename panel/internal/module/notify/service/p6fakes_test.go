@@ -11,6 +11,7 @@ import (
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
 	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
 	ordersvc "github.com/aegispanel/aegis/internal/module/order/service"
+	paymentsvc "github.com/aegispanel/aegis/internal/module/payment/service"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/google/uuid"
 )
@@ -87,6 +88,8 @@ type fakeSubs struct {
 	byID     map[uuid.UUID]subsvc.Subscription
 	// paid 是 Orders 端口的预设结果（同一个假对象兼当 order 读取面）
 	paid []ordersvc.PaidNotice
+	// late 是 Payments 端口的预设结果
+	late []paymentsvc.LateAppliedNotice
 
 	expiringCalls [][2]time.Time
 	expiredCalls  [][2]time.Time
@@ -140,6 +143,22 @@ func (f *fakeSubs) SubscriptionsByIDs(_ context.Context, ids []uuid.UUID) (map[u
 	return out, nil
 }
 
+// LateAppliedForNotify 按 (ResolvedAt, CaseID) 游标返回预设的迟到付款（假对象兼当 Payments 端口）。
+func (f *fakeSubs) LateAppliedForNotify(_ context.Context, afterAt time.Time, afterID uuid.UUID, limit int) ([]paymentsvc.LateAppliedNotice, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []paymentsvc.LateAppliedNotice
+	for _, c := range f.late {
+		if c.ResolvedAt.After(afterAt) || (c.ResolvedAt.Equal(afterAt) && c.CaseID.String() > afterID.String()) {
+			out = append(out, c)
+		}
+	}
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
 func (f *fakeSubs) PaidForNotify(_ context.Context, afterAt time.Time, afterID uuid.UUID, limit int) ([]ordersvc.PaidNotice, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -168,6 +187,7 @@ func (e *pgEnv) usePorts() (*fakeDir, *fakePlans, *fakeSubs) {
 	e.svc.UsePlans(p)
 	e.svc.UseSubscriptions(s)
 	e.svc.UseOrders(s)
+	e.svc.UsePayments(s)
 	return d, p, s
 }
 

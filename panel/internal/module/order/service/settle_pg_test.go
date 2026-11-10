@@ -189,8 +189,8 @@ func TestWebhookSettlesRenewal(t *testing.T) {
 	e.assertNoDrift(t, ctx)
 }
 
-// 订单取消后回调到账：挂账 released_order，订单仍 cancelled，没有开订阅。
-func TestWebhookAfterCancelGoesToSuspense(t *testing.T) {
+// 订单取消后回调到账：记 released_order 挂账并由系统自动转入余额（2026-11-10 起），订单仍 cancelled，没有开订阅。
+func TestWebhookAfterCancelAppliesToBalance(t *testing.T) {
 	e, ctx := newEnv(t)
 	code := payCode()
 	e.mkPayProvider(t, ctx, code)
@@ -217,7 +217,11 @@ func TestWebhookAfterCancelGoesToSuspense(t *testing.T) {
 	if n := e.count(t, ctx, `SELECT count(*) FROM subscriptions WHERE source_order_id = ?`, orderID); n != 0 {
 		t.Fatalf("不该开订阅，得到 %d 份", n)
 	}
-	mustEq(t, "余额已在取消时退回", e.balanceOf(t, ctx, user), dec("10"))
+	if n := e.count(t, ctx, `SELECT count(*) FROM late_payment_cases WHERE order_id = ? AND status = 'applied'`, orderID); n != 1 {
+		t.Fatalf("挂账案应已自动转入余额，已处理的案 %d 个", n)
+	}
+	// 取消时退回的 10 加上迟到的 15
+	mustEq(t, "余额 = 取消时退回 + 迟到付款", e.balanceOf(t, ctx, user), dec("25"))
 	e.assertNoDrift(t, ctx)
 }
 

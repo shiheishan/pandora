@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -81,4 +82,29 @@ func (r *Repo) PendingLateTotals(ctx context.Context) (decimal.Decimal, error) {
 		return decimal.Zero, err
 	}
 	return total, nil
+}
+
+// LateAppliedRow 是一笔已转入余额的「订单已取消或超时」迟到付款，notify 写通知用。
+type LateAppliedRow struct {
+	ID         uuid.UUID       `gorm:"column:id"`
+	UserID     uuid.UUID       `gorm:"column:user_id"`
+	OrderNo    string          `gorm:"column:order_no"`
+	Amount     decimal.Decimal `gorm:"column:amount"`
+	ResolvedAt time.Time       `gorm:"column:resolved_at"`
+}
+
+// LateAppliedForNotify 取 (resolved_at, id) 在 (afterAt, afterID) 之后、已转入余额的 released_order 案，
+// 按 (resolved_at, id) 升序，至多 limit 件。走 late_payment_cases_applied_notify_idx。
+func (r *Repo) LateAppliedForNotify(ctx context.Context, afterAt time.Time, afterID uuid.UUID, limit int) ([]LateAppliedRow, error) {
+	var out []LateAppliedRow
+	err := r.d.Conn(ctx).Raw(`
+		SELECT c.id, c.user_id, c.order_no, c.amount, c.resolved_at
+		  FROM late_payment_cases c
+		 WHERE c.status = 'applied' AND c.case_kind = 'released_order' AND (c.resolved_at, c.id) > (?, ?)
+		 ORDER BY c.resolved_at, c.id
+		 LIMIT ?`, afterAt, afterID, limit).Scan(&out).Error
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return out, nil
 }
