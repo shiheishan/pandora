@@ -113,7 +113,7 @@ func TestSendToAddressWritesSealedDelivery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ds, err := e.repo.ClaimDeliveries(e.ctx, ChannelEmail, 10, time.Minute)
+	ds, err := e.repo.ClaimDeliveries(e.ctx, ChannelEmail, 10, time.Minute, nil, nil)
 	if err != nil || len(ds) != 1 {
 		t.Fatalf("claim %d %v", len(ds), err)
 	}

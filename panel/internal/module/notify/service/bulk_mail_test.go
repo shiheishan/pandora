@@ -104,7 +104,7 @@ func TestSendBulkMailPG(t *testing.T) {
 		}
 	}
 
-	ds, err := e.repo.ClaimDeliveries(e.ctx, ChannelEmail, 10, time.Minute)
+	ds, err := e.repo.ClaimDeliveries(e.ctx, ChannelEmail, 10, time.Minute, nil, nil)
 	if err != nil || len(ds) != 2 {
 		t.Fatalf("claim %d %v", len(ds), err)
 	}
