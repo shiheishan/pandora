@@ -1929,3 +1929,12 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **未验证**：CI（-race、golangci、deadcode）；没在浏览器里点过上移 / 下移（mock 与单测覆盖）；上线后库版本会从 124 到 126 的前提是 00125（UI 会话告警表）先或同批发，迁移不可乱序。
 - **回滚**：面板换回上一版二进制即可（`sort_order` 列留着不影响旧版）；确要撤列用 Down 00126。
 - **下一步**：用户说「发」后交发布会话部署；部署前确认 00125 是否同批。
+
+## 节点上报已配置通道 + 服务器页覆盖筛选 全量上线（2026-11-10，用户经工作 fork 说「发」；线上改动）
+- **范围**：只摘 660743ae8（节点 Hello 多报 ConfiguredTransports，只报种类不报地址；服务器页「升级与备用通道覆盖筛选」；proto 与生成文件），在线上 8199cec5 之上做成 rel-transport（1b84d0e1，含 3 处 gofmt 对齐）。冲突两处：账本取己方、ServersTab 沿用 /servers 路由并加覆盖筛选。无迁移，库仍 124；不带 feat/node-transport 其他未发提交。
+- **检查**：前端 lint+knip、typecheck、vitest 2284 全过，构建嵌入后 go test ./web 过；node 全包含真 PG、refactorcheck、pdnd/panel 全过。golangci、deadcode、-race、CI 本机没跑。
+- **面板**：sha256 ee3ecf5a… ，备份 pandora-postgres-20261110T081704Z.dump.age 已校验，回滚 /root/pandora-predeploy-20261110-transport-1b84d0e1/pandora.prev；readyz 200、0 warn。
+- **节点端**：制品 2026.11.10-1b84d0e1，serial 1794298456，amd64 32,993,406 B（预算 33,200,000）、arm64 30,670,974 B，清单已用内置公钥验签；分发目录旧件备份 /opt/pandora/pdnd-dist.bak-20261110-ce988929。金丝雀「菲律宾ISP01-xbnode」（REALITY+Vision）：升级前后真实 mihomo 首字节 1.4–2.3→1.3–2.4s、20MB 单流 1/20/42→46/44/0（20s 超时，复测 45/48/46）Mbps，0 告警；面板读到它报的已配置通道 ["grpc"]。再推 4 台（arm64、hy2、SS、无节点）→ 22 台 → 21 台 → 面板所在机。**终态 50/50 台 2026.11.10-1b84d0e1；活跃节点 108 全 running（另 1 停用、21 退役），面板 25 分钟 0 warn。**
+- **插曲**：「韩国家宽vv」第一次升级下载超时（download_failed，旧版照常运行未受影响），重发一次成功；升级任务共 51 条（50 成功、1 失败）。
+- **回滚**：分发目录换回 /opt/pandora/pdnd-dist.bak-20261110-ce988929；节点 cp -p /usr/local/bin/pandora-native.prev /usr/local/bin/pandora-native && systemctl restart pandora-native（.prev 现在是 ce988929）；面板见上。
+- **未验证**：只有金丝雀一台做了真实客户端对比，其余 49 台只核对了升级状态、心跳与节点 running；新字段对「备用通道」真实切换没有验证（只报配置事实）。
