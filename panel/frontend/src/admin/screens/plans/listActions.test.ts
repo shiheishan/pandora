@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PlanDetail, PlanRow, PriceRow } from './api'
-import { copyForm, flippedSalesBody, lineLabel, movedOrder, pendingNote, priceSummary, rowMenu, switchView } from './listActions'
+import { canMove, copyForm, flippedSalesBody, lineLabel, movedOrder, pendingNote, priceSummary, rowMenu, switchView } from './listActions'
 
 const GiB = 1024 ** 3
 
@@ -198,5 +198,32 @@ describe('movedOrder', () => {
   })
   it('不在可见列表里返回 null', () => {
     expect(movedOrder(all, ['a', 'b'], 'e', 'up')).toBeNull()
+  })
+})
+
+describe('canMove', () => {
+  // 表里的显示顺序：隐藏的套餐整体排在末尾
+  const rows = [
+    row({ id: 'a', visibility: 'public' }),
+    row({ id: 'b', visibility: 'authenticated' }),
+    row({ id: 'h1', visibility: 'hidden' }),
+    row({ id: 'h2', visibility: 'hidden' }),
+  ]
+  it('组内相邻可以动', () => {
+    expect(canMove(rows, 'a', 'down')).toBe(true)
+    expect(canMove(rows, 'b', 'up')).toBe(true)
+    expect(canMove(rows, 'h1', 'down')).toBe(true)
+    expect(canMove(rows, 'h2', 'up')).toBe(true)
+  })
+  it('头尾不能动', () => {
+    expect(canMove(rows, 'a', 'up')).toBe(false)
+    expect(canMove(rows, 'h2', 'down')).toBe(false)
+  })
+  it('不能跨过隐藏组与可见组的交界', () => {
+    expect(canMove(rows, 'b', 'down')).toBe(false)
+    expect(canMove(rows, 'h1', 'up')).toBe(false)
+  })
+  it('不在表里不能动', () => {
+    expect(canMove(rows, 'x', 'up')).toBe(false)
   })
 })

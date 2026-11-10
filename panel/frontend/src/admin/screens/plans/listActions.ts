@@ -171,3 +171,10 @@ export function movedOrder(all: readonly string[], visible: readonly string[], i
   out.splice(dir === 'up' ? pos : pos + 1, 0, id)
   return out
 }
+
+/** 表里这一行还能不能上移 / 下移：头尾不行；隐藏组整体排在末尾，跨过组界移动看不出变化，也不行 */
+export function canMove(rows: readonly PlanRow[], id: string, dir: 'up' | 'down'): boolean {
+  const at = rows.findIndex((r) => r.id === id)
+  const neighbor = rows[dir === 'up' ? at - 1 : at + 1]
+  return at >= 0 && neighbor !== undefined && (neighbor.visibility === 'hidden') === (rows[at]!.visibility === 'hidden')
+}

@@ -8,10 +8,11 @@ import { planOrderSchema, planResponseSchema, useInvalidatePlans, usePlans, useP
 import { CreateModal } from './CreateModal'
 import { usePlanWrite } from './EditModals'
 import { useCatalogFailure } from './failure'
-import { copyForm, flippedSalesBody, lineLabel, movedOrder, pendingNote, priceSummary, rowMenu, switchView, type RowMenuKey, type SwitchKey } from './listActions'
+import { canMove, copyForm, flippedSalesBody, lineLabel, movedOrder, pendingNote, priceSummary, rowMenu, switchView, type RowMenuKey, type SwitchKey } from './listActions'
 import {
   filterPlans,
   hiddenRetiredCount,
+  sortPlans,
   kindCounts,
   KIND_LABELS,
   PLAN_STATUS_VIEW,
@@ -56,6 +57,8 @@ export function PlanList(props: {
   const counts = plans.data ? kindCounts(plans.data, state.status) : null
   const initialKind: PlanKind = state.kind === 'one_time' ? 'one_time' : 'subscription'
   const poolNames = new Map((pools.data ?? []).map((p) => [p.id, p.name]))
+  // 表里看到的顺序与「上移 / 下移」找邻居用同一份，别各算各的
+  const shown = (rows: readonly PlanRow[]) => sortPlans(filterPlans(rows, state))
 
   const fetchDetail = (id: string): Promise<PlanDetail> =>
     api.get(`v1/plans/${encodeURIComponent(id)}`, planResponseSchema).then((r) => r.plan)
@@ -161,14 +164,14 @@ export function PlanList(props: {
         {(rows) => (
           <>
             <PlanTable
-              rows={filterPlans(rows, state)}
+              rows={shown(rows)}
               hasAny={rows.length > 0}
               poolNames={poolNames}
               busyId={busyId}
               onOpen={onOpen}
               onFlip={(row, key) => void flip(row, key)}
               onMenu={onMenu}
-              onMove={(row, dir) => void move(row, dir, filterPlans(rows, state))}
+              onMove={(row, dir) => void move(row, dir, shown(rows))}
             />
             {hiddenRetiredCount(rows, state.status) > 0 && (
               <button type="button" className={css.hiddenHint} onClick={() => onChange({ status: 'all' })}>
@@ -343,8 +346,8 @@ function PlanTable({
                   { kind: 'item' as const, key: m.key, label: m.label, onSelect: () => onMenu(r, m.key) },
                 ]),
               { kind: 'separator' as const, key: 'sep-order' },
-              { kind: 'item' as const, key: 'up', label: '上移', disabled: rows[0]?.id === r.id || busyId !== null, onSelect: () => onMove(r, 'up') },
-              { kind: 'item' as const, key: 'down', label: '下移', disabled: rows[rows.length - 1]?.id === r.id || busyId !== null, onSelect: () => onMove(r, 'down') },
+              { kind: 'item' as const, key: 'up', label: '上移', disabled: !canMove(rows, r.id, 'up') || busyId !== null, onSelect: () => onMove(r, 'up') },
+              { kind: 'item' as const, key: 'down', label: '下移', disabled: !canMove(rows, r.id, 'down') || busyId !== null, onSelect: () => onMove(r, 'down') },
             ]}
           />
         </span>
