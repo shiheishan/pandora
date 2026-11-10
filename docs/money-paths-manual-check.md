@@ -4,6 +4,16 @@
 
 不在清单里写任何站点地址、渠道商户号或账号；需要的值从你自己的后台与渠道后台取。
 
+## 本机自动化怎么跑
+
+- Go 用例：起本机 PG（verify skill「本机 PG」），`PANDORA_TEST_DATABASE_URL=… go test ./internal/app -run 'RealPath'`。
+- 浏览器点「渠道已退款」：本机起一份一次性的 `pandora serve`（库名带 e2e 段、独立 Redis、`PANDORA_ENV=development`，环境变量照 CI 的 e2e job），
+  用 `PANDORA_API=<后台监听地址> npm run dev:admin` 起后台页面，然后
+  1. `MONEY_PATHS_DISPOSABLE=YES_DELETE_FIXTURES ADMIN_UI=<vite 地址> … bash panel/tests/money_paths/refund_click.sh prepare`
+  2. `ego-browser nodejs -e "await import('file:///<仓库>/panel/tests/money_paths/refund_click.mjs')"`，输出 `ok: true` 才算过
+  3. `bash panel/tests/money_paths/refund_click.sh verify`
+  跑完删掉一次性库与 Redis。这一段要浏览器，CI 不跑。
+
 ## 准备
 
 1. 后台建一个测试套餐：价格 0.01–1 元，「销售」里设成只有自己可见（或建好后关掉「允许新购」，测完再开）。
