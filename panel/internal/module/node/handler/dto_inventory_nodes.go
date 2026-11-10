@@ -224,6 +224,27 @@ type nodeCertResponse struct {
 	ReportedAt     time.Time  `json:"reported_at"`
 }
 
+// nodeRealityResponse 是节点端对 REALITY 目标站的握手自测（nodeRealitySchema）；只在后台出，门户与订阅不出。
+type nodeRealityResponse struct {
+	CheckedAt   time.Time `json:"checked_at"`
+	ErrorCode   *string   `json:"error_code"`
+	TLS13       bool      `json:"tls13"`
+	HybridOK    bool      `json:"hybrid_ok"`
+	Group       int       `json:"group"`
+	H2          bool      `json:"h2"`
+	HandshakeMS int       `json:"handshake_ms"`
+}
+
+func nodeRealityFrom(r *service.NodeRealityState) *nodeRealityResponse {
+	if r == nil {
+		return nil
+	}
+	return &nodeRealityResponse{
+		CheckedAt: r.CheckedAt, ErrorCode: r.ErrorCode, TLS13: r.TLS13, HybridOK: r.HybridOK,
+		Group: r.Group, H2: r.H2, HandshakeMS: r.HandshakeMS,
+	}
+}
+
 // nodeRowResponse 是后台节点列表的一行（nodeRowSchema）。没有健康分与配置代数：配置是否生效看
 // effective_state（按配置文档 SHA-256 比）。
 type nodeRowResponse struct {
@@ -270,6 +291,7 @@ type nodeRowResponse struct {
 	RuntimeStateAt      *time.Time                `json:"runtime_state_at"`
 	RuntimeReasonNode   *string                   `json:"runtime_reason_node"`
 	Cert                *nodeCertResponse         `json:"cert"`
+	RealityTarget       *nodeRealityResponse      `json:"reality_target"`
 	DeliveryDegraded    bool                      `json:"delivery_degraded"`
 	Tags                []string                  `json:"tags"`
 	Traffic             nodeTrafficLimitResponse  `json:"traffic"`
@@ -469,6 +491,7 @@ func nodeRowFrom(r service.NodeRow) nodeRowResponse {
 		out.LastApplyFailure = &nodeApplyFailureResponse{Phase: f.Phase, Detail: f.Detail, At: f.At}
 	}
 	out.Cert = nodeCertFrom(r.Cert)
+	out.RealityTarget = nodeRealityFrom(r.RealityTarget)
 	return out
 }
 

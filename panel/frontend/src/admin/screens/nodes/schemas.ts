@@ -86,6 +86,19 @@ export const nodeRowSchema = z.object({
     })
     .nullish()
     .transform((v) => v ?? null),
+  // REALITY 目标站自测（node/handler 的 nodeRealityResponse）；null = 不是 REALITY、旧节点端或还没测完
+  reality_target: z
+    .object({
+      checked_at: iso,
+      error_code: z.string().nullable(),
+      tls13: z.boolean(),
+      hybrid_ok: z.boolean(),
+      group: z.number().int(),
+      h2: z.boolean(),
+      handshake_ms: z.number().int(),
+    })
+    .nullish()
+    .transform((v) => v ?? null),
   delivery_degraded: z.boolean().catch(false),
   ...xbNodeFields,
   relay_count: z.number(),

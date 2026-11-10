@@ -186,6 +186,31 @@ func TestHeartbeatFromProtoCertClampsTimestamps(t *testing.T) {
 	}
 }
 
+func TestHeartbeatFromProtoRealityTarget(t *testing.T) {
+	id := uuid.MustParse("00000000-0000-4000-8000-000000000001")
+	checked := time.Date(2026, 11, 10, 4, 0, 0, 0, time.UTC)
+	hb := HeartbeatFromProto(&nodev1.Heartbeat{Nodes: []*nodev1.NodeRuntime{{
+		NodeId: id.String(), Status: nodev1.RuntimeStatus_RUNTIME_STATUS_RUNNING,
+		RealityTarget: &nodev1.RealityTargetStatus{
+			CheckedAtUnix: checked.Unix(), Tls13: true, HybridOnlyOk: true, SelectedGroup: 4588, H2: true, HandshakeMs: 120,
+		},
+	}}})
+	r := hb.Nodes[0].RealityTarget
+	if r == nil || !r.CheckedAt.Equal(checked) || !r.TLS13 || !r.HybridOK || r.Group != 4588 || !r.H2 || r.HandshakeMS != 120 || r.ErrorCode != "" {
+		t.Fatalf("自测结果没转对: %+v", r)
+	}
+	// 检测时间不合理的整条当没带
+	for _, u := range []int64{0, -1, math.MaxInt64, checked.UnixMilli()} {
+		hb := HeartbeatFromProto(&nodev1.Heartbeat{Nodes: []*nodev1.NodeRuntime{{
+			NodeId: id.String(), Status: nodev1.RuntimeStatus_RUNTIME_STATUS_RUNNING,
+			RealityTarget: &nodev1.RealityTargetStatus{CheckedAtUnix: u, ErrorCode: "timeout"},
+		}}})
+		if hb.Nodes[0].RealityTarget != nil {
+			t.Fatalf("u=%d 应当没带: %+v", u, hb.Nodes[0].RealityTarget)
+		}
+	}
+}
+
 func TestHelloFromProtoUpgradeFields(t *testing.T) {
 	job := uuid.MustParse("0190a000-0000-7000-8000-000000000088")
 	h := HelloFromProto(&nodev1.Hello{

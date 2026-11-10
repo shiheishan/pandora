@@ -1269,7 +1269,10 @@ type NodeRuntime struct {
 	ReasonNodeId string `protobuf:"bytes,4,opt,name=reason_node_id,json=reasonNodeId,proto3" json:"reason_node_id,omitempty"`
 	// 入站证书的状态：自动申请（acme）的节点每拍都带；手填证书（file）的只带 not_after_unix。
 	// 不用证书的协议不带。
-	Cert          *CertStatus `protobuf:"bytes,5,opt,name=cert,proto3" json:"cert,omitempty"`
+	Cert *CertStatus `protobuf:"bytes,5,opt,name=cert,proto3" json:"cert,omitempty"`
+	// REALITY 目标站的自测结果：节点自己和 dest 握手测出来的（只有 security=reality 的入站带）。
+	// 测过之前或测试被取消时不带。
+	RealityTarget *RealityTargetStatus `protobuf:"bytes,6,opt,name=reality_target,json=realityTarget,proto3" json:"reality_target,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1339,6 +1342,114 @@ func (x *NodeRuntime) GetCert() *CertStatus {
 	return nil
 }
 
+func (x *NodeRuntime) GetRealityTarget() *RealityTargetStatus {
+	if x != nil {
+		return x.RealityTarget
+	}
+	return nil
+}
+
+// RealityTargetStatus 是节点从本机对 REALITY 目标站（dest，SNI 用入站自己的 server name）做的握手自测。
+// 同一站点在不同地区的 CDN 表现不同，所以只能在节点上测。
+type RealityTargetStatus struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 最近一次测完的时间（Unix 秒）。
+	CheckedAtUnix int64 `protobuf:"varint,1,opt,name=checked_at_unix,json=checkedAtUnix,proto3" json:"checked_at_unix,omitempty"`
+	// 失败原因码：dial_failed / tls_failed / not_tls13 / timeout；成功为空。失败时下面的结果字段无意义。
+	ErrorCode string `protobuf:"bytes,2,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
+	// 协商到 TLS 1.3。
+	Tls13 bool `protobuf:"varint,3,opt,name=tls13,proto3" json:"tls13,omitempty"`
+	// 只带 X25519MLKEM768 一个 key share 时能握手成功（站点支持后量子混合组）。
+	HybridOnlyOk bool `protobuf:"varint,4,opt,name=hybrid_only_ok,json=hybridOnlyOk,proto3" json:"hybrid_only_ok,omitempty"`
+	// 同时带 X25519MLKEM768 与 X25519 时站点选的组（TLS 命名组编号，如 4588 = X25519MLKEM768、29 = X25519）。
+	SelectedGroup uint32 `protobuf:"varint,5,opt,name=selected_group,json=selectedGroup,proto3" json:"selected_group,omitempty"`
+	// ALPN 协商到 h2。
+	H2 bool `protobuf:"varint,6,opt,name=h2,proto3" json:"h2,omitempty"`
+	// 混合 + X25519 那次握手的耗时（毫秒，含 TCP 建连）。
+	HandshakeMs   uint32 `protobuf:"varint,7,opt,name=handshake_ms,json=handshakeMs,proto3" json:"handshake_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RealityTargetStatus) Reset() {
+	*x = RealityTargetStatus{}
+	mi := &file_pandora_node_v1_node_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RealityTargetStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RealityTargetStatus) ProtoMessage() {}
+
+func (x *RealityTargetStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_pandora_node_v1_node_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RealityTargetStatus.ProtoReflect.Descriptor instead.
+func (*RealityTargetStatus) Descriptor() ([]byte, []int) {
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *RealityTargetStatus) GetCheckedAtUnix() int64 {
+	if x != nil {
+		return x.CheckedAtUnix
+	}
+	return 0
+}
+
+func (x *RealityTargetStatus) GetErrorCode() string {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return ""
+}
+
+func (x *RealityTargetStatus) GetTls13() bool {
+	if x != nil {
+		return x.Tls13
+	}
+	return false
+}
+
+func (x *RealityTargetStatus) GetHybridOnlyOk() bool {
+	if x != nil {
+		return x.HybridOnlyOk
+	}
+	return false
+}
+
+func (x *RealityTargetStatus) GetSelectedGroup() uint32 {
+	if x != nil {
+		return x.SelectedGroup
+	}
+	return 0
+}
+
+func (x *RealityTargetStatus) GetH2() bool {
+	if x != nil {
+		return x.H2
+	}
+	return false
+}
+
+func (x *RealityTargetStatus) GetHandshakeMs() uint32 {
+	if x != nil {
+		return x.HandshakeMs
+	}
+	return 0
+}
+
 // CertStatus 是一个节点入站证书的状态（节点端能力 cert_acme_v1）。
 type CertStatus struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1358,7 +1469,7 @@ type CertStatus struct {
 
 func (x *CertStatus) Reset() {
 	*x = CertStatus{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[11]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1370,7 +1481,7 @@ func (x *CertStatus) String() string {
 func (*CertStatus) ProtoMessage() {}
 
 func (x *CertStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[11]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1383,7 +1494,7 @@ func (x *CertStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CertStatus.ProtoReflect.Descriptor instead.
 func (*CertStatus) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{11}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CertStatus) GetIdentifier() string {
@@ -1434,7 +1545,7 @@ type TrafficReport struct {
 
 func (x *TrafficReport) Reset() {
 	*x = TrafficReport{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[12]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1446,7 +1557,7 @@ func (x *TrafficReport) String() string {
 func (*TrafficReport) ProtoMessage() {}
 
 func (x *TrafficReport) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[12]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1459,7 +1570,7 @@ func (x *TrafficReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrafficReport.ProtoReflect.Descriptor instead.
 func (*TrafficReport) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{12}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *TrafficReport) GetReportId() string {
@@ -1489,7 +1600,7 @@ type TrafficEntry struct {
 
 func (x *TrafficEntry) Reset() {
 	*x = TrafficEntry{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[13]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1501,7 +1612,7 @@ func (x *TrafficEntry) String() string {
 func (*TrafficEntry) ProtoMessage() {}
 
 func (x *TrafficEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[13]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1514,7 +1625,7 @@ func (x *TrafficEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrafficEntry.ProtoReflect.Descriptor instead.
 func (*TrafficEntry) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{13}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *TrafficEntry) GetNodeId() string {
@@ -1556,7 +1667,7 @@ type OnlineIPs struct {
 
 func (x *OnlineIPs) Reset() {
 	*x = OnlineIPs{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[14]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1568,7 +1679,7 @@ func (x *OnlineIPs) String() string {
 func (*OnlineIPs) ProtoMessage() {}
 
 func (x *OnlineIPs) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[14]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1581,7 +1692,7 @@ func (x *OnlineIPs) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OnlineIPs.ProtoReflect.Descriptor instead.
 func (*OnlineIPs) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{14}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *OnlineIPs) GetEntries() []*OnlineEntry {
@@ -1602,7 +1713,7 @@ type OnlineEntry struct {
 
 func (x *OnlineEntry) Reset() {
 	*x = OnlineEntry{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[15]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1614,7 +1725,7 @@ func (x *OnlineEntry) String() string {
 func (*OnlineEntry) ProtoMessage() {}
 
 func (x *OnlineEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[15]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1627,7 +1738,7 @@ func (x *OnlineEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OnlineEntry.ProtoReflect.Descriptor instead.
 func (*OnlineEntry) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{15}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *OnlineEntry) GetNodeId() string {
@@ -1667,7 +1778,7 @@ type ConfigAck struct {
 
 func (x *ConfigAck) Reset() {
 	*x = ConfigAck{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[16]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1679,7 +1790,7 @@ func (x *ConfigAck) String() string {
 func (*ConfigAck) ProtoMessage() {}
 
 func (x *ConfigAck) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[16]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1692,7 +1803,7 @@ func (x *ConfigAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigAck.ProtoReflect.Descriptor instead.
 func (*ConfigAck) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{16}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ConfigAck) GetNodeId() string {
@@ -1743,7 +1854,7 @@ type UsersAck struct {
 
 func (x *UsersAck) Reset() {
 	*x = UsersAck{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[17]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1755,7 +1866,7 @@ func (x *UsersAck) String() string {
 func (*UsersAck) ProtoMessage() {}
 
 func (x *UsersAck) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[17]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1768,7 +1879,7 @@ func (x *UsersAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsersAck.ProtoReflect.Descriptor instead.
 func (*UsersAck) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{17}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *UsersAck) GetNodeId() string {
@@ -1815,7 +1926,7 @@ type UpgradeReport struct {
 
 func (x *UpgradeReport) Reset() {
 	*x = UpgradeReport{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[18]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1827,7 +1938,7 @@ func (x *UpgradeReport) String() string {
 func (*UpgradeReport) ProtoMessage() {}
 
 func (x *UpgradeReport) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[18]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1840,7 +1951,7 @@ func (x *UpgradeReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpgradeReport.ProtoReflect.Descriptor instead.
 func (*UpgradeReport) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{18}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *UpgradeReport) GetJobId() string {
@@ -1881,7 +1992,7 @@ type RenewRequest struct {
 
 func (x *RenewRequest) Reset() {
 	*x = RenewRequest{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[19]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1893,7 +2004,7 @@ func (x *RenewRequest) String() string {
 func (*RenewRequest) ProtoMessage() {}
 
 func (x *RenewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[19]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1906,7 +2017,7 @@ func (x *RenewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewRequest.ProtoReflect.Descriptor instead.
 func (*RenewRequest) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{19}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *RenewRequest) GetCsrDer() []byte {
@@ -1939,7 +2050,7 @@ type SessionResponse struct {
 
 func (x *SessionResponse) Reset() {
 	*x = SessionResponse{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[20]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1951,7 +2062,7 @@ func (x *SessionResponse) String() string {
 func (*SessionResponse) ProtoMessage() {}
 
 func (x *SessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[20]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1964,7 +2075,7 @@ func (x *SessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionResponse.ProtoReflect.Descriptor instead.
 func (*SessionResponse) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{20}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *SessionResponse) GetSeq() uint64 {
@@ -2158,7 +2269,7 @@ type Welcome struct {
 
 func (x *Welcome) Reset() {
 	*x = Welcome{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[21]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2170,7 +2281,7 @@ func (x *Welcome) String() string {
 func (*Welcome) ProtoMessage() {}
 
 func (x *Welcome) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[21]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2183,7 +2294,7 @@ func (x *Welcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Welcome.ProtoReflect.Descriptor instead.
 func (*Welcome) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{21}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *Welcome) GetSessionId() string {
@@ -2240,7 +2351,7 @@ type ServerConfig struct {
 
 func (x *ServerConfig) Reset() {
 	*x = ServerConfig{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[22]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2252,7 +2363,7 @@ func (x *ServerConfig) String() string {
 func (*ServerConfig) ProtoMessage() {}
 
 func (x *ServerConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[22]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2265,7 +2376,7 @@ func (x *ServerConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerConfig.ProtoReflect.Descriptor instead.
 func (*ServerConfig) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{22}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ServerConfig) GetReleaseId() string {
@@ -2300,7 +2411,7 @@ type NodeConfig struct {
 
 func (x *NodeConfig) Reset() {
 	*x = NodeConfig{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[23]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2312,7 +2423,7 @@ func (x *NodeConfig) String() string {
 func (*NodeConfig) ProtoMessage() {}
 
 func (x *NodeConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[23]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2325,7 +2436,7 @@ func (x *NodeConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeConfig.ProtoReflect.Descriptor instead.
 func (*NodeConfig) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{23}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *NodeConfig) GetNodeId() string {
@@ -2371,7 +2482,7 @@ type UsersFull struct {
 
 func (x *UsersFull) Reset() {
 	*x = UsersFull{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[24]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2383,7 +2494,7 @@ func (x *UsersFull) String() string {
 func (*UsersFull) ProtoMessage() {}
 
 func (x *UsersFull) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[24]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2396,7 +2507,7 @@ func (x *UsersFull) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsersFull.ProtoReflect.Descriptor instead.
 func (*UsersFull) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{24}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *UsersFull) GetNodeId() string {
@@ -2449,7 +2560,7 @@ type UsersDelta struct {
 
 func (x *UsersDelta) Reset() {
 	*x = UsersDelta{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[25]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2461,7 +2572,7 @@ func (x *UsersDelta) String() string {
 func (*UsersDelta) ProtoMessage() {}
 
 func (x *UsersDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[25]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2474,7 +2585,7 @@ func (x *UsersDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsersDelta.ProtoReflect.Descriptor instead.
 func (*UsersDelta) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{25}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *UsersDelta) GetNodeId() string {
@@ -2528,7 +2639,7 @@ type User struct {
 
 func (x *User) Reset() {
 	*x = User{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[26]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2540,7 +2651,7 @@ func (x *User) String() string {
 func (*User) ProtoMessage() {}
 
 func (x *User) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[26]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2553,7 +2664,7 @@ func (x *User) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use User.ProtoReflect.Descriptor instead.
 func (*User) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{26}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *User) GetUid() int64 {
@@ -2594,7 +2705,7 @@ type TrafficAck struct {
 
 func (x *TrafficAck) Reset() {
 	*x = TrafficAck{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[27]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2606,7 +2717,7 @@ func (x *TrafficAck) String() string {
 func (*TrafficAck) ProtoMessage() {}
 
 func (x *TrafficAck) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[27]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2619,7 +2730,7 @@ func (x *TrafficAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrafficAck.ProtoReflect.Descriptor instead.
 func (*TrafficAck) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{27}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *TrafficAck) GetReportId() string {
@@ -2640,7 +2751,7 @@ type Certificate struct {
 
 func (x *Certificate) Reset() {
 	*x = Certificate{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[28]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2652,7 +2763,7 @@ func (x *Certificate) String() string {
 func (*Certificate) ProtoMessage() {}
 
 func (x *Certificate) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[28]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2665,7 +2776,7 @@ func (x *Certificate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Certificate.ProtoReflect.Descriptor instead.
 func (*Certificate) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{28}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *Certificate) GetCertChainPem() []byte {
@@ -2696,7 +2807,7 @@ type Command struct {
 
 func (x *Command) Reset() {
 	*x = Command{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[29]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2708,7 +2819,7 @@ func (x *Command) String() string {
 func (*Command) ProtoMessage() {}
 
 func (x *Command) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[29]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2721,7 +2832,7 @@ func (x *Command) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Command.ProtoReflect.Descriptor instead.
 func (*Command) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{29}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *Command) GetKind() isCommand_Kind {
@@ -2791,7 +2902,7 @@ type Reconnect struct {
 
 func (x *Reconnect) Reset() {
 	*x = Reconnect{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[30]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2803,7 +2914,7 @@ func (x *Reconnect) String() string {
 func (*Reconnect) ProtoMessage() {}
 
 func (x *Reconnect) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[30]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2816,7 +2927,7 @@ func (x *Reconnect) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Reconnect.ProtoReflect.Descriptor instead.
 func (*Reconnect) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{30}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *Reconnect) GetInMs() uint32 {
@@ -2853,7 +2964,7 @@ type Upgrade struct {
 
 func (x *Upgrade) Reset() {
 	*x = Upgrade{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[31]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2865,7 +2976,7 @@ func (x *Upgrade) String() string {
 func (*Upgrade) ProtoMessage() {}
 
 func (x *Upgrade) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[31]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2878,7 +2989,7 @@ func (x *Upgrade) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Upgrade.ProtoReflect.Descriptor instead.
 func (*Upgrade) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{31}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *Upgrade) GetJobId() string {
@@ -2927,7 +3038,7 @@ type Tombstone struct {
 
 func (x *Tombstone) Reset() {
 	*x = Tombstone{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[32]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2939,7 +3050,7 @@ func (x *Tombstone) String() string {
 func (*Tombstone) ProtoMessage() {}
 
 func (x *Tombstone) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[32]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2952,7 +3063,7 @@ func (x *Tombstone) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Tombstone.ProtoReflect.Descriptor instead.
 func (*Tombstone) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{32}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *Tombstone) GetReason() string {
@@ -2982,7 +3093,7 @@ type DefenseReport struct {
 
 func (x *DefenseReport) Reset() {
 	*x = DefenseReport{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[33]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2994,7 +3105,7 @@ func (x *DefenseReport) String() string {
 func (*DefenseReport) ProtoMessage() {}
 
 func (x *DefenseReport) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[33]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3007,7 +3118,7 @@ func (x *DefenseReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DefenseReport.ProtoReflect.Descriptor instead.
 func (*DefenseReport) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{33}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *DefenseReport) GetBootId() string {
@@ -3098,7 +3209,7 @@ type DefenseBucket struct {
 
 func (x *DefenseBucket) Reset() {
 	*x = DefenseBucket{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[34]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3110,7 +3221,7 @@ func (x *DefenseBucket) String() string {
 func (*DefenseBucket) ProtoMessage() {}
 
 func (x *DefenseBucket) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[34]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3123,7 +3234,7 @@ func (x *DefenseBucket) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DefenseBucket.ProtoReflect.Descriptor instead.
 func (*DefenseBucket) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{34}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *DefenseBucket) GetSource() string {
@@ -3276,7 +3387,7 @@ type DefenseStats struct {
 
 func (x *DefenseStats) Reset() {
 	*x = DefenseStats{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[35]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3288,7 +3399,7 @@ func (x *DefenseStats) String() string {
 func (*DefenseStats) ProtoMessage() {}
 
 func (x *DefenseStats) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[35]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3301,7 +3412,7 @@ func (x *DefenseStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DefenseStats.ProtoReflect.Descriptor instead.
 func (*DefenseStats) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{35}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *DefenseStats) GetThrottledHandshakes() uint64 {
@@ -3480,7 +3591,7 @@ type DefenseRules struct {
 
 func (x *DefenseRules) Reset() {
 	*x = DefenseRules{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[36]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3492,7 +3603,7 @@ func (x *DefenseRules) String() string {
 func (*DefenseRules) ProtoMessage() {}
 
 func (x *DefenseRules) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[36]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3505,7 +3616,7 @@ func (x *DefenseRules) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DefenseRules.ProtoReflect.Descriptor instead.
 func (*DefenseRules) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{36}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *DefenseRules) GetBundle() []byte {
@@ -3555,7 +3666,7 @@ type DefenseSettings struct {
 
 func (x *DefenseSettings) Reset() {
 	*x = DefenseSettings{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[37]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3567,7 +3678,7 @@ func (x *DefenseSettings) String() string {
 func (*DefenseSettings) ProtoMessage() {}
 
 func (x *DefenseSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[37]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3580,7 +3691,7 @@ func (x *DefenseSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DefenseSettings.ProtoReflect.Descriptor instead.
 func (*DefenseSettings) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{37}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *DefenseSettings) GetRevision() uint64 {
@@ -3640,7 +3751,7 @@ type AccessReport struct {
 
 func (x *AccessReport) Reset() {
 	*x = AccessReport{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[38]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3652,7 +3763,7 @@ func (x *AccessReport) String() string {
 func (*AccessReport) ProtoMessage() {}
 
 func (x *AccessReport) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[38]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3665,7 +3776,7 @@ func (x *AccessReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessReport.ProtoReflect.Descriptor instead.
 func (*AccessReport) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{38}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *AccessReport) GetReportId() string {
@@ -3702,7 +3813,7 @@ type AccessWindow struct {
 
 func (x *AccessWindow) Reset() {
 	*x = AccessWindow{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[39]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3714,7 +3825,7 @@ func (x *AccessWindow) String() string {
 func (*AccessWindow) ProtoMessage() {}
 
 func (x *AccessWindow) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[39]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3727,7 +3838,7 @@ func (x *AccessWindow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessWindow.ProtoReflect.Descriptor instead.
 func (*AccessWindow) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{39}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *AccessWindow) GetStartUnixMs() int64 {
@@ -3783,7 +3894,7 @@ type AccessBucket struct {
 
 func (x *AccessBucket) Reset() {
 	*x = AccessBucket{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[40]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3795,7 +3906,7 @@ func (x *AccessBucket) String() string {
 func (*AccessBucket) ProtoMessage() {}
 
 func (x *AccessBucket) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[40]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3808,7 +3919,7 @@ func (x *AccessBucket) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessBucket.ProtoReflect.Descriptor instead.
 func (*AccessBucket) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{40}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *AccessBucket) GetUid() int64 {
@@ -3893,7 +4004,7 @@ type AccessGap struct {
 
 func (x *AccessGap) Reset() {
 	*x = AccessGap{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[41]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3905,7 +4016,7 @@ func (x *AccessGap) String() string {
 func (*AccessGap) ProtoMessage() {}
 
 func (x *AccessGap) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[41]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3918,7 +4029,7 @@ func (x *AccessGap) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessGap.ProtoReflect.Descriptor instead.
 func (*AccessGap) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{41}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *AccessGap) GetReason() string {
@@ -3950,7 +4061,7 @@ type AccessStats struct {
 
 func (x *AccessStats) Reset() {
 	*x = AccessStats{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[42]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3962,7 +4073,7 @@ func (x *AccessStats) String() string {
 func (*AccessStats) ProtoMessage() {}
 
 func (x *AccessStats) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[42]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3975,7 +4086,7 @@ func (x *AccessStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessStats.ProtoReflect.Descriptor instead.
 func (*AccessStats) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{42}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *AccessStats) GetQueued() uint64 {
@@ -4030,7 +4141,7 @@ type AccessAck struct {
 
 func (x *AccessAck) Reset() {
 	*x = AccessAck{}
-	mi := &file_pandora_node_v1_node_proto_msgTypes[43]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4042,7 +4153,7 @@ func (x *AccessAck) String() string {
 func (*AccessAck) ProtoMessage() {}
 
 func (x *AccessAck) ProtoReflect() protoreflect.Message {
-	mi := &file_pandora_node_v1_node_proto_msgTypes[43]
+	mi := &file_pandora_node_v1_node_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4055,7 +4166,7 @@ func (x *AccessAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessAck.ProtoReflect.Descriptor instead.
 func (*AccessAck) Descriptor() ([]byte, []int) {
-	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{43}
+	return file_pandora_node_v1_node_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *AccessAck) GetReportId() string {
@@ -4142,13 +4253,23 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"\ttcp_conns\x18\v \x01(\rR\btcpConns\x12\x1d\n" +
 	"\n" +
 	"uptime_sec\x18\f \x01(\x04R\tuptimeSec\x12\x18\n" +
-	"\apartial\x18\r \x01(\bR\apartial\"\xcd\x01\n" +
+	"\apartial\x18\r \x01(\bR\apartial\"\x9a\x02\n" +
 	"\vNodeRuntime\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x126\n" +
 	"\x06status\x18\x02 \x01(\x0e2\x1e.pandora.node.v1.RuntimeStatusR\x06status\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\x12$\n" +
 	"\x0ereason_node_id\x18\x04 \x01(\tR\freasonNodeId\x12/\n" +
-	"\x04cert\x18\x05 \x01(\v2\x1b.pandora.node.v1.CertStatusR\x04cert\"\xc0\x01\n" +
+	"\x04cert\x18\x05 \x01(\v2\x1b.pandora.node.v1.CertStatusR\x04cert\x12K\n" +
+	"\x0ereality_target\x18\x06 \x01(\v2$.pandora.node.v1.RealityTargetStatusR\rrealityTarget\"\xf2\x01\n" +
+	"\x13RealityTargetStatus\x12&\n" +
+	"\x0fchecked_at_unix\x18\x01 \x01(\x03R\rcheckedAtUnix\x12\x1d\n" +
+	"\n" +
+	"error_code\x18\x02 \x01(\tR\terrorCode\x12\x14\n" +
+	"\x05tls13\x18\x03 \x01(\bR\x05tls13\x12$\n" +
+	"\x0ehybrid_only_ok\x18\x04 \x01(\bR\fhybridOnlyOk\x12%\n" +
+	"\x0eselected_group\x18\x05 \x01(\rR\rselectedGroup\x12\x0e\n" +
+	"\x02h2\x18\x06 \x01(\bR\x02h2\x12!\n" +
+	"\fhandshake_ms\x18\a \x01(\rR\vhandshakeMs\"\xc0\x01\n" +
 	"\n" +
 	"CertStatus\x12\x1e\n" +
 	"\n" +
@@ -4429,117 +4550,119 @@ func file_pandora_node_v1_node_proto_rawDescGZIP() []byte {
 }
 
 var file_pandora_node_v1_node_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_pandora_node_v1_node_proto_msgTypes = make([]protoimpl.MessageInfo, 44)
+var file_pandora_node_v1_node_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
 var file_pandora_node_v1_node_proto_goTypes = []any{
-	(Transport)(0),          // 0: pandora.node.v1.Transport
-	(RuntimeStatus)(0),      // 1: pandora.node.v1.RuntimeStatus
-	(ConfigPhase)(0),        // 2: pandora.node.v1.ConfigPhase
-	(UpgradePhase)(0),       // 3: pandora.node.v1.UpgradePhase
-	(DefenseScenario)(0),    // 4: pandora.node.v1.DefenseScenario
-	(*EnrollRequest)(nil),   // 5: pandora.node.v1.EnrollRequest
-	(*EnrollResponse)(nil),  // 6: pandora.node.v1.EnrollResponse
-	(*HostInfo)(nil),        // 7: pandora.node.v1.HostInfo
-	(*SessionRequest)(nil),  // 8: pandora.node.v1.SessionRequest
-	(*Hello)(nil),           // 9: pandora.node.v1.Hello
-	(*TransportPolicy)(nil), // 10: pandora.node.v1.TransportPolicy
-	(*AppliedConfig)(nil),   // 11: pandora.node.v1.AppliedConfig
-	(*AppliedUsers)(nil),    // 12: pandora.node.v1.AppliedUsers
-	(*Heartbeat)(nil),       // 13: pandora.node.v1.Heartbeat
-	(*HostMetrics)(nil),     // 14: pandora.node.v1.HostMetrics
-	(*NodeRuntime)(nil),     // 15: pandora.node.v1.NodeRuntime
-	(*CertStatus)(nil),      // 16: pandora.node.v1.CertStatus
-	(*TrafficReport)(nil),   // 17: pandora.node.v1.TrafficReport
-	(*TrafficEntry)(nil),    // 18: pandora.node.v1.TrafficEntry
-	(*OnlineIPs)(nil),       // 19: pandora.node.v1.OnlineIPs
-	(*OnlineEntry)(nil),     // 20: pandora.node.v1.OnlineEntry
-	(*ConfigAck)(nil),       // 21: pandora.node.v1.ConfigAck
-	(*UsersAck)(nil),        // 22: pandora.node.v1.UsersAck
-	(*UpgradeReport)(nil),   // 23: pandora.node.v1.UpgradeReport
-	(*RenewRequest)(nil),    // 24: pandora.node.v1.RenewRequest
-	(*SessionResponse)(nil), // 25: pandora.node.v1.SessionResponse
-	(*Welcome)(nil),         // 26: pandora.node.v1.Welcome
-	(*ServerConfig)(nil),    // 27: pandora.node.v1.ServerConfig
-	(*NodeConfig)(nil),      // 28: pandora.node.v1.NodeConfig
-	(*UsersFull)(nil),       // 29: pandora.node.v1.UsersFull
-	(*UsersDelta)(nil),      // 30: pandora.node.v1.UsersDelta
-	(*User)(nil),            // 31: pandora.node.v1.User
-	(*TrafficAck)(nil),      // 32: pandora.node.v1.TrafficAck
-	(*Certificate)(nil),     // 33: pandora.node.v1.Certificate
-	(*Command)(nil),         // 34: pandora.node.v1.Command
-	(*Reconnect)(nil),       // 35: pandora.node.v1.Reconnect
-	(*Upgrade)(nil),         // 36: pandora.node.v1.Upgrade
-	(*Tombstone)(nil),       // 37: pandora.node.v1.Tombstone
-	(*DefenseReport)(nil),   // 38: pandora.node.v1.DefenseReport
-	(*DefenseBucket)(nil),   // 39: pandora.node.v1.DefenseBucket
-	(*DefenseStats)(nil),    // 40: pandora.node.v1.DefenseStats
-	(*DefenseRules)(nil),    // 41: pandora.node.v1.DefenseRules
-	(*DefenseSettings)(nil), // 42: pandora.node.v1.DefenseSettings
-	(*AccessReport)(nil),    // 43: pandora.node.v1.AccessReport
-	(*AccessWindow)(nil),    // 44: pandora.node.v1.AccessWindow
-	(*AccessBucket)(nil),    // 45: pandora.node.v1.AccessBucket
-	(*AccessGap)(nil),       // 46: pandora.node.v1.AccessGap
-	(*AccessStats)(nil),     // 47: pandora.node.v1.AccessStats
-	(*AccessAck)(nil),       // 48: pandora.node.v1.AccessAck
+	(Transport)(0),              // 0: pandora.node.v1.Transport
+	(RuntimeStatus)(0),          // 1: pandora.node.v1.RuntimeStatus
+	(ConfigPhase)(0),            // 2: pandora.node.v1.ConfigPhase
+	(UpgradePhase)(0),           // 3: pandora.node.v1.UpgradePhase
+	(DefenseScenario)(0),        // 4: pandora.node.v1.DefenseScenario
+	(*EnrollRequest)(nil),       // 5: pandora.node.v1.EnrollRequest
+	(*EnrollResponse)(nil),      // 6: pandora.node.v1.EnrollResponse
+	(*HostInfo)(nil),            // 7: pandora.node.v1.HostInfo
+	(*SessionRequest)(nil),      // 8: pandora.node.v1.SessionRequest
+	(*Hello)(nil),               // 9: pandora.node.v1.Hello
+	(*TransportPolicy)(nil),     // 10: pandora.node.v1.TransportPolicy
+	(*AppliedConfig)(nil),       // 11: pandora.node.v1.AppliedConfig
+	(*AppliedUsers)(nil),        // 12: pandora.node.v1.AppliedUsers
+	(*Heartbeat)(nil),           // 13: pandora.node.v1.Heartbeat
+	(*HostMetrics)(nil),         // 14: pandora.node.v1.HostMetrics
+	(*NodeRuntime)(nil),         // 15: pandora.node.v1.NodeRuntime
+	(*RealityTargetStatus)(nil), // 16: pandora.node.v1.RealityTargetStatus
+	(*CertStatus)(nil),          // 17: pandora.node.v1.CertStatus
+	(*TrafficReport)(nil),       // 18: pandora.node.v1.TrafficReport
+	(*TrafficEntry)(nil),        // 19: pandora.node.v1.TrafficEntry
+	(*OnlineIPs)(nil),           // 20: pandora.node.v1.OnlineIPs
+	(*OnlineEntry)(nil),         // 21: pandora.node.v1.OnlineEntry
+	(*ConfigAck)(nil),           // 22: pandora.node.v1.ConfigAck
+	(*UsersAck)(nil),            // 23: pandora.node.v1.UsersAck
+	(*UpgradeReport)(nil),       // 24: pandora.node.v1.UpgradeReport
+	(*RenewRequest)(nil),        // 25: pandora.node.v1.RenewRequest
+	(*SessionResponse)(nil),     // 26: pandora.node.v1.SessionResponse
+	(*Welcome)(nil),             // 27: pandora.node.v1.Welcome
+	(*ServerConfig)(nil),        // 28: pandora.node.v1.ServerConfig
+	(*NodeConfig)(nil),          // 29: pandora.node.v1.NodeConfig
+	(*UsersFull)(nil),           // 30: pandora.node.v1.UsersFull
+	(*UsersDelta)(nil),          // 31: pandora.node.v1.UsersDelta
+	(*User)(nil),                // 32: pandora.node.v1.User
+	(*TrafficAck)(nil),          // 33: pandora.node.v1.TrafficAck
+	(*Certificate)(nil),         // 34: pandora.node.v1.Certificate
+	(*Command)(nil),             // 35: pandora.node.v1.Command
+	(*Reconnect)(nil),           // 36: pandora.node.v1.Reconnect
+	(*Upgrade)(nil),             // 37: pandora.node.v1.Upgrade
+	(*Tombstone)(nil),           // 38: pandora.node.v1.Tombstone
+	(*DefenseReport)(nil),       // 39: pandora.node.v1.DefenseReport
+	(*DefenseBucket)(nil),       // 40: pandora.node.v1.DefenseBucket
+	(*DefenseStats)(nil),        // 41: pandora.node.v1.DefenseStats
+	(*DefenseRules)(nil),        // 42: pandora.node.v1.DefenseRules
+	(*DefenseSettings)(nil),     // 43: pandora.node.v1.DefenseSettings
+	(*AccessReport)(nil),        // 44: pandora.node.v1.AccessReport
+	(*AccessWindow)(nil),        // 45: pandora.node.v1.AccessWindow
+	(*AccessBucket)(nil),        // 46: pandora.node.v1.AccessBucket
+	(*AccessGap)(nil),           // 47: pandora.node.v1.AccessGap
+	(*AccessStats)(nil),         // 48: pandora.node.v1.AccessStats
+	(*AccessAck)(nil),           // 49: pandora.node.v1.AccessAck
 }
 var file_pandora_node_v1_node_proto_depIdxs = []int32{
 	7,  // 0: pandora.node.v1.EnrollRequest.host:type_name -> pandora.node.v1.HostInfo
 	9,  // 1: pandora.node.v1.SessionRequest.hello:type_name -> pandora.node.v1.Hello
 	13, // 2: pandora.node.v1.SessionRequest.heartbeat:type_name -> pandora.node.v1.Heartbeat
-	17, // 3: pandora.node.v1.SessionRequest.traffic:type_name -> pandora.node.v1.TrafficReport
-	19, // 4: pandora.node.v1.SessionRequest.online:type_name -> pandora.node.v1.OnlineIPs
-	21, // 5: pandora.node.v1.SessionRequest.config_ack:type_name -> pandora.node.v1.ConfigAck
-	22, // 6: pandora.node.v1.SessionRequest.users_ack:type_name -> pandora.node.v1.UsersAck
-	24, // 7: pandora.node.v1.SessionRequest.renew:type_name -> pandora.node.v1.RenewRequest
-	23, // 8: pandora.node.v1.SessionRequest.upgrade_report:type_name -> pandora.node.v1.UpgradeReport
-	38, // 9: pandora.node.v1.SessionRequest.defense_report:type_name -> pandora.node.v1.DefenseReport
-	43, // 10: pandora.node.v1.SessionRequest.access_report:type_name -> pandora.node.v1.AccessReport
+	18, // 3: pandora.node.v1.SessionRequest.traffic:type_name -> pandora.node.v1.TrafficReport
+	20, // 4: pandora.node.v1.SessionRequest.online:type_name -> pandora.node.v1.OnlineIPs
+	22, // 5: pandora.node.v1.SessionRequest.config_ack:type_name -> pandora.node.v1.ConfigAck
+	23, // 6: pandora.node.v1.SessionRequest.users_ack:type_name -> pandora.node.v1.UsersAck
+	25, // 7: pandora.node.v1.SessionRequest.renew:type_name -> pandora.node.v1.RenewRequest
+	24, // 8: pandora.node.v1.SessionRequest.upgrade_report:type_name -> pandora.node.v1.UpgradeReport
+	39, // 9: pandora.node.v1.SessionRequest.defense_report:type_name -> pandora.node.v1.DefenseReport
+	44, // 10: pandora.node.v1.SessionRequest.access_report:type_name -> pandora.node.v1.AccessReport
 	7,  // 11: pandora.node.v1.Hello.host:type_name -> pandora.node.v1.HostInfo
 	11, // 12: pandora.node.v1.Hello.applied_configs:type_name -> pandora.node.v1.AppliedConfig
 	12, // 13: pandora.node.v1.Hello.applied_users:type_name -> pandora.node.v1.AppliedUsers
-	23, // 14: pandora.node.v1.Hello.last_upgrade:type_name -> pandora.node.v1.UpgradeReport
+	24, // 14: pandora.node.v1.Hello.last_upgrade:type_name -> pandora.node.v1.UpgradeReport
 	0,  // 15: pandora.node.v1.Hello.transport:type_name -> pandora.node.v1.Transport
 	0,  // 16: pandora.node.v1.TransportPolicy.order:type_name -> pandora.node.v1.Transport
 	14, // 17: pandora.node.v1.Heartbeat.metrics:type_name -> pandora.node.v1.HostMetrics
 	15, // 18: pandora.node.v1.Heartbeat.nodes:type_name -> pandora.node.v1.NodeRuntime
 	1,  // 19: pandora.node.v1.NodeRuntime.status:type_name -> pandora.node.v1.RuntimeStatus
-	16, // 20: pandora.node.v1.NodeRuntime.cert:type_name -> pandora.node.v1.CertStatus
-	18, // 21: pandora.node.v1.TrafficReport.entries:type_name -> pandora.node.v1.TrafficEntry
-	20, // 22: pandora.node.v1.OnlineIPs.entries:type_name -> pandora.node.v1.OnlineEntry
-	2,  // 23: pandora.node.v1.ConfigAck.phase:type_name -> pandora.node.v1.ConfigPhase
-	3,  // 24: pandora.node.v1.UpgradeReport.phase:type_name -> pandora.node.v1.UpgradePhase
-	26, // 25: pandora.node.v1.SessionResponse.welcome:type_name -> pandora.node.v1.Welcome
-	27, // 26: pandora.node.v1.SessionResponse.config:type_name -> pandora.node.v1.ServerConfig
-	29, // 27: pandora.node.v1.SessionResponse.users_full:type_name -> pandora.node.v1.UsersFull
-	30, // 28: pandora.node.v1.SessionResponse.users_delta:type_name -> pandora.node.v1.UsersDelta
-	32, // 29: pandora.node.v1.SessionResponse.traffic_ack:type_name -> pandora.node.v1.TrafficAck
-	33, // 30: pandora.node.v1.SessionResponse.certificate:type_name -> pandora.node.v1.Certificate
-	34, // 31: pandora.node.v1.SessionResponse.command:type_name -> pandora.node.v1.Command
-	41, // 32: pandora.node.v1.SessionResponse.defense_rules:type_name -> pandora.node.v1.DefenseRules
-	42, // 33: pandora.node.v1.SessionResponse.defense_settings:type_name -> pandora.node.v1.DefenseSettings
-	48, // 34: pandora.node.v1.SessionResponse.access_ack:type_name -> pandora.node.v1.AccessAck
-	10, // 35: pandora.node.v1.Welcome.transport_policy:type_name -> pandora.node.v1.TransportPolicy
-	28, // 36: pandora.node.v1.ServerConfig.nodes:type_name -> pandora.node.v1.NodeConfig
-	31, // 37: pandora.node.v1.UsersFull.users:type_name -> pandora.node.v1.User
-	31, // 38: pandora.node.v1.UsersDelta.upserted:type_name -> pandora.node.v1.User
-	35, // 39: pandora.node.v1.Command.reconnect:type_name -> pandora.node.v1.Reconnect
-	37, // 40: pandora.node.v1.Command.tombstone:type_name -> pandora.node.v1.Tombstone
-	36, // 41: pandora.node.v1.Command.upgrade:type_name -> pandora.node.v1.Upgrade
-	39, // 42: pandora.node.v1.DefenseReport.buckets:type_name -> pandora.node.v1.DefenseBucket
-	40, // 43: pandora.node.v1.DefenseReport.stats:type_name -> pandora.node.v1.DefenseStats
-	4,  // 44: pandora.node.v1.DefenseBucket.scenario:type_name -> pandora.node.v1.DefenseScenario
-	44, // 45: pandora.node.v1.AccessReport.windows:type_name -> pandora.node.v1.AccessWindow
-	47, // 46: pandora.node.v1.AccessReport.stats:type_name -> pandora.node.v1.AccessStats
-	45, // 47: pandora.node.v1.AccessWindow.buckets:type_name -> pandora.node.v1.AccessBucket
-	46, // 48: pandora.node.v1.AccessWindow.gaps:type_name -> pandora.node.v1.AccessGap
-	5,  // 49: pandora.node.v1.EnrollmentService.Enroll:input_type -> pandora.node.v1.EnrollRequest
-	8,  // 50: pandora.node.v1.ControlService.Session:input_type -> pandora.node.v1.SessionRequest
-	6,  // 51: pandora.node.v1.EnrollmentService.Enroll:output_type -> pandora.node.v1.EnrollResponse
-	25, // 52: pandora.node.v1.ControlService.Session:output_type -> pandora.node.v1.SessionResponse
-	51, // [51:53] is the sub-list for method output_type
-	49, // [49:51] is the sub-list for method input_type
-	49, // [49:49] is the sub-list for extension type_name
-	49, // [49:49] is the sub-list for extension extendee
-	0,  // [0:49] is the sub-list for field type_name
+	17, // 20: pandora.node.v1.NodeRuntime.cert:type_name -> pandora.node.v1.CertStatus
+	16, // 21: pandora.node.v1.NodeRuntime.reality_target:type_name -> pandora.node.v1.RealityTargetStatus
+	19, // 22: pandora.node.v1.TrafficReport.entries:type_name -> pandora.node.v1.TrafficEntry
+	21, // 23: pandora.node.v1.OnlineIPs.entries:type_name -> pandora.node.v1.OnlineEntry
+	2,  // 24: pandora.node.v1.ConfigAck.phase:type_name -> pandora.node.v1.ConfigPhase
+	3,  // 25: pandora.node.v1.UpgradeReport.phase:type_name -> pandora.node.v1.UpgradePhase
+	27, // 26: pandora.node.v1.SessionResponse.welcome:type_name -> pandora.node.v1.Welcome
+	28, // 27: pandora.node.v1.SessionResponse.config:type_name -> pandora.node.v1.ServerConfig
+	30, // 28: pandora.node.v1.SessionResponse.users_full:type_name -> pandora.node.v1.UsersFull
+	31, // 29: pandora.node.v1.SessionResponse.users_delta:type_name -> pandora.node.v1.UsersDelta
+	33, // 30: pandora.node.v1.SessionResponse.traffic_ack:type_name -> pandora.node.v1.TrafficAck
+	34, // 31: pandora.node.v1.SessionResponse.certificate:type_name -> pandora.node.v1.Certificate
+	35, // 32: pandora.node.v1.SessionResponse.command:type_name -> pandora.node.v1.Command
+	42, // 33: pandora.node.v1.SessionResponse.defense_rules:type_name -> pandora.node.v1.DefenseRules
+	43, // 34: pandora.node.v1.SessionResponse.defense_settings:type_name -> pandora.node.v1.DefenseSettings
+	49, // 35: pandora.node.v1.SessionResponse.access_ack:type_name -> pandora.node.v1.AccessAck
+	10, // 36: pandora.node.v1.Welcome.transport_policy:type_name -> pandora.node.v1.TransportPolicy
+	29, // 37: pandora.node.v1.ServerConfig.nodes:type_name -> pandora.node.v1.NodeConfig
+	32, // 38: pandora.node.v1.UsersFull.users:type_name -> pandora.node.v1.User
+	32, // 39: pandora.node.v1.UsersDelta.upserted:type_name -> pandora.node.v1.User
+	36, // 40: pandora.node.v1.Command.reconnect:type_name -> pandora.node.v1.Reconnect
+	38, // 41: pandora.node.v1.Command.tombstone:type_name -> pandora.node.v1.Tombstone
+	37, // 42: pandora.node.v1.Command.upgrade:type_name -> pandora.node.v1.Upgrade
+	40, // 43: pandora.node.v1.DefenseReport.buckets:type_name -> pandora.node.v1.DefenseBucket
+	41, // 44: pandora.node.v1.DefenseReport.stats:type_name -> pandora.node.v1.DefenseStats
+	4,  // 45: pandora.node.v1.DefenseBucket.scenario:type_name -> pandora.node.v1.DefenseScenario
+	45, // 46: pandora.node.v1.AccessReport.windows:type_name -> pandora.node.v1.AccessWindow
+	48, // 47: pandora.node.v1.AccessReport.stats:type_name -> pandora.node.v1.AccessStats
+	46, // 48: pandora.node.v1.AccessWindow.buckets:type_name -> pandora.node.v1.AccessBucket
+	47, // 49: pandora.node.v1.AccessWindow.gaps:type_name -> pandora.node.v1.AccessGap
+	5,  // 50: pandora.node.v1.EnrollmentService.Enroll:input_type -> pandora.node.v1.EnrollRequest
+	8,  // 51: pandora.node.v1.ControlService.Session:input_type -> pandora.node.v1.SessionRequest
+	6,  // 52: pandora.node.v1.EnrollmentService.Enroll:output_type -> pandora.node.v1.EnrollResponse
+	26, // 53: pandora.node.v1.ControlService.Session:output_type -> pandora.node.v1.SessionResponse
+	52, // [52:54] is the sub-list for method output_type
+	50, // [50:52] is the sub-list for method input_type
+	50, // [50:50] is the sub-list for extension type_name
+	50, // [50:50] is the sub-list for extension extendee
+	0,  // [0:50] is the sub-list for field type_name
 }
 
 func init() { file_pandora_node_v1_node_proto_init() }
@@ -4559,7 +4682,7 @@ func file_pandora_node_v1_node_proto_init() {
 		(*SessionRequest_DefenseReport)(nil),
 		(*SessionRequest_AccessReport)(nil),
 	}
-	file_pandora_node_v1_node_proto_msgTypes[20].OneofWrappers = []any{
+	file_pandora_node_v1_node_proto_msgTypes[21].OneofWrappers = []any{
 		(*SessionResponse_Welcome)(nil),
 		(*SessionResponse_Config)(nil),
 		(*SessionResponse_UsersFull)(nil),
@@ -4571,7 +4694,7 @@ func file_pandora_node_v1_node_proto_init() {
 		(*SessionResponse_DefenseSettings)(nil),
 		(*SessionResponse_AccessAck)(nil),
 	}
-	file_pandora_node_v1_node_proto_msgTypes[29].OneofWrappers = []any{
+	file_pandora_node_v1_node_proto_msgTypes[30].OneofWrappers = []any{
 		(*Command_Reconnect)(nil),
 		(*Command_Tombstone)(nil),
 		(*Command_Upgrade)(nil),
@@ -4582,7 +4705,7 @@ func file_pandora_node_v1_node_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pandora_node_v1_node_proto_rawDesc), len(file_pandora_node_v1_node_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   44,
+			NumMessages:   45,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

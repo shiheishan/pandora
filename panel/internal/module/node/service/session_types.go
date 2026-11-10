@@ -68,6 +68,22 @@ type NodeRuntime struct {
 	ReasonNodeID *uuid.UUID
 	// Cert 是这拍心跳带的入站证书状态；nil = 这拍没带（不用证书的协议，或旧节点端）
 	Cert *NodeCert
+	// RealityTarget 是 REALITY 目标站的自测结果；nil = 这拍没带（不是 REALITY、旧节点端，或还没测完）
+	RealityTarget *NodeRealityTarget
+}
+
+// NodeRealityTarget 是节点从本机对 REALITY 目标站（dest）做的握手自测（pdnd/node/reality_probe.go）。
+type NodeRealityTarget struct {
+	CheckedAt time.Time
+	// ErrorCode：dial_failed / tls_failed / not_tls13 / timeout；成功为空，失败时下面的结果字段无意义
+	ErrorCode string
+	TLS13     bool
+	// HybridOK：只带 X25519MLKEM768 一个 key share 也能握手成功（站点支持后量子混合组）
+	HybridOK bool
+	// Group：同时带 X25519MLKEM768 与 X25519 时站点选的组（4588 = X25519MLKEM768、29 = X25519）
+	Group       uint32
+	H2          bool
+	HandshakeMS uint32
 }
 
 // Heartbeat 是一拍心跳。

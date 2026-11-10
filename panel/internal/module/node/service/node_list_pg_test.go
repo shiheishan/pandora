@@ -327,3 +327,25 @@ func TestNodeMultiPoolPG(t *testing.T) {
 		t.Fatalf("清空后不应再有归属：%v", n.PoolIDs)
 	}
 }
+
+// 后台节点列表带出节点端报的 REALITY 目标站自测；没报过的为 nil。
+func TestQueryNodesRealityTargetPG(t *testing.T) {
+	e, _, ctx := newInvListEnv(t)
+	srv := e.readyServer(t, ctx, "list-reality")
+	tested := e.ssNode(t, ctx, srv.ID, "reality-tested", 23201)
+	untested := e.ssNode(t, ctx, srv.ID, "reality-untested", 23202)
+	checked := time.Date(2026, 11, 10, 4, 0, 0, 0, time.UTC)
+	if err := e.exec(ctx, `UPDATE nodes SET reality_checked_at = ?, reality_error_code = 'timeout', reality_tls13 = true,
+		reality_hybrid_ok = false, reality_group = 29, reality_h2 = true, reality_handshake_ms = 87 WHERE id = ?`,
+		checked, tested.ID); err != nil {
+		t.Fatal(err)
+	}
+	got := invFindRow(t, e, ctx, tested.ID).RealityTarget
+	if got == nil || !got.CheckedAt.Equal(checked) || got.ErrorCode == nil || *got.ErrorCode != "timeout" || !got.TLS13 ||
+		got.HybridOK || got.Group != 29 || !got.H2 || got.HandshakeMS != 87 {
+		t.Fatalf("自测结果没带对: %+v", got)
+	}
+	if r := invFindRow(t, e, ctx, untested.ID).RealityTarget; r != nil {
+		t.Fatalf("没报过的应为 nil: %+v", r)
+	}
+}

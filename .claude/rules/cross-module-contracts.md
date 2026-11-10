@@ -38,3 +38,9 @@ panel 与 pdnd 是两个独立的 Go module。两端之间的契约分两类：�
 - 中转：父节点 acme 时，渲染补 `server_name = 父节点标识符`（IP 也补），SNI 覆盖必须等于它（`relays_sni.go`、`node_source_relay.go`）。
 - file 模式的约定目录两端各一份：面板 `node/protocol/validate_policy.go` 的 `nodeCertificateDir`，与文档第 2 节。
 - proto 里的 `Certificate` 消息是节点 mTLS 客户端证书的续期结果，不是入站证书，别混用；入站证书状态是 `CertStatus`。
+
+## REALITY 目标站自测（2026-11-10，迁移 00124）
+
+- 原因码四个：`dial_failed` / `tls_failed` / `not_tls13` / `timeout`，pdnd `node/reality_probe.go` 的常量、面板 `session_store.go` 入库（认不出的记 `unknown`，库里 CHECK `^[a-z0-9_]{1,32}$`）、前端 `runtime.ts` 的 `REALITY_REASON_TEXT` 一一对应，加码三处一起加。
+- 组号是 TLS 的 named group 编号：4588 = X25519MLKEM768、29 = X25519（前端 `realityGroupName`），0 = 未知。
+- 落 `nodes.reality_*` 七列（node 模块属主），心跳里变了才写（`UpdateNodeRuntimes` 同一条 SQL，IS DISTINCT FROM），心跳里没带时清空；绑定、解绑、删服务器时与运行状态一起清。只出后台节点 DTO 的 `reality_target`，门户与订阅不出。

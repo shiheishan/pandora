@@ -166,6 +166,28 @@ message NodeRuntime {
   // 入站证书的状态：自动申请（acme）的节点每拍都带；手填证书（file）的只带 not_after_unix。
   // 不用证书的协议不带。
   CertStatus cert = 5;
+  // REALITY 目标站的自测结果：节点自己和 dest 握手测出来的（只有 security=reality 的入站带）。
+  // 测过之前或测试被取消时不带。
+  RealityTargetStatus reality_target = 6;
+}
+
+// RealityTargetStatus 是节点从本机对 REALITY 目标站（dest，SNI 用入站自己的 server name）做的握手自测。
+// 同一站点在不同地区的 CDN 表现不同，所以只能在节点上测。
+message RealityTargetStatus {
+  // 最近一次测完的时间（Unix 秒）。
+  int64 checked_at_unix = 1;
+  // 失败原因码：dial_failed / tls_failed / not_tls13 / timeout；成功为空。失败时下面的结果字段无意义。
+  string error_code = 2;
+  // 协商到 TLS 1.3。
+  bool tls13 = 3;
+  // 只带 X25519MLKEM768 一个 key share 时能握手成功（站点支持后量子混合组）。
+  bool hybrid_only_ok = 4;
+  // 同时带 X25519MLKEM768 与 X25519 时站点选的组（TLS 命名组编号，如 4588 = X25519MLKEM768、29 = X25519）。
+  uint32 selected_group = 5;
+  // ALPN 协商到 h2。
+  bool h2 = 6;
+  // 混合 + X25519 那次握手的耗时（毫秒，含 TCP 建连）。
+  uint32 handshake_ms = 7;
 }
 
 // CertStatus 是一个节点入站证书的状态（节点端能力 cert_acme_v1）。

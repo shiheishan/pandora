@@ -44,6 +44,7 @@ import {
   type ProtocolField,
   BASIC_STEP_KEYS,
   realityEnabled,
+  configUsesReality,
   realityKeypairToast,
   withRealityKeypair,
   VISION_FLOW,
@@ -368,6 +369,12 @@ describe('protocol form', () => {
     expect(realityEnabled('vless', initial)).toBe(true)
     expect(realityEnabled('trojan', { tls: '2' })).toBe(true)
     expect(realityEnabled('vmess', { tls: '2' })).toBe(false)
+    // 已保存的配置里 tls 是数字；旧写法是扁平的 security=reality
+    expect(configUsesReality('vless', { tls: 2, reality_settings: {} })).toBe(true)
+    expect(configUsesReality('vless', { tls: 1 })).toBe(false)
+    expect(configUsesReality('vless', { security: 'reality' })).toBe(true)
+    expect(configUsesReality('anytls', { security: 'reality' })).toBe(true)
+    expect(configUsesReality('shadowsocks', {})).toBe(false)
   })
 
   it('AnyTLS uses security=reality: REALITY fields replace the certificate fields', () => {

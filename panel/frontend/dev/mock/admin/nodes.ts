@@ -83,6 +83,19 @@ interface Node {
   xb: XBState
   /** 入站证书心跳；null = 未报过 */
   cert: CertSnapshot | null
+  /** REALITY 目标站自测（心跳带上来）；null = 没报过 */
+  reality_target: RealitySnapshot | null
+}
+
+/** 同 Go handler 的 nodeRealityResponse */
+interface RealitySnapshot {
+  checked_at: string
+  error_code: string | null
+  tls13: boolean
+  hybrid_ok: boolean
+  group: number
+  h2: boolean
+  handshake_ms: number
 }
 
 /** 节点心跳就是所在服务器的心跳，同 Go row.ServerLastHeartbeatAt */
@@ -129,6 +142,7 @@ function node(p: Partial<Node> & Pick<Node, 'name' | 'node_type' | 'serving_stat
     routing: { outbounds: [], routes: [] },
     xb: xbDefaults(),
     cert: null,
+    reality_target: null,
     ...p,
   }
 }
@@ -145,6 +159,8 @@ const store: Node[] = [
       online_ips: 530,
       traffic_bytes_24h: Math.round(1.8 * 1024 * GB),
       protocol_config: { network: 'tcp', tls: 2, flow: 'xtls-rprx-vision', reality_settings: { dest: 'www.microsoft.com:443', server_name: 'www.microsoft.com', public_key: 'Hx3mQe9Z2y5rTq8WkVbN1cXyL0pOaSdFgHjK7uIoP4A', short_id: '6ba85179' } },
+      // 目标站支持后量子：节点和它握手选到 X25519MLKEM768（4588）
+      reality_target: { checked_at: ago(3 * 3600), error_code: null, tls13: true, hybrid_ok: true, group: 4588, h2: true, handshake_ms: 42 },
       xb: { ...xbDefaults(), tags: ['香港', '原生'], limit_bytes: 2 * TI, used_bytes: Math.round(1.2 * TI), reset_day: 1 },
     },
     0,
@@ -227,6 +243,8 @@ const store: Node[] = [
           short_id: '3f9a7c21',
         },
       },
+      // 目标站只支持 X25519：页面给出「换一个支持 X25519MLKEM768 的目标站」
+      reality_target: { checked_at: ago(5 * 3600), error_code: null, tls13: true, hybrid_ok: false, group: 29, h2: true, handshake_ms: 118 },
     },
     1,
   ),
@@ -416,6 +434,7 @@ function listRow(n: Node) {
     metrics_at: m?.at ?? null,
     granted_plans: [...new Set(own.flatMap((p) => p.plans))].sort(),
     cert: n.cert,
+    reality_target: n.reality_target,
     ...xbRow(n.xb),
   }
 }

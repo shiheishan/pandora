@@ -302,6 +302,18 @@ type NodeCertState struct {
 	ReportedAt  time.Time
 }
 
+// NodeRealityState 是后台看到的 REALITY 目标站自测结果（节点端心跳报的，迁移 00124）。
+type NodeRealityState struct {
+	CheckedAt time.Time
+	// ErrorCode：dial_failed / tls_failed / not_tls13 / timeout / unknown；nil = 成功
+	ErrorCode   *string
+	TLS13       bool
+	HybridOK    bool
+	Group       int
+	H2          bool
+	HandshakeMS int
+}
+
 // NodeRow 是后台节点列表的一行。在线、流量、指标、身份序号、授权套餐按当前页批量取，不逐行查。
 type NodeRow struct {
 	ID                  uuid.UUID
@@ -343,7 +355,9 @@ type NodeRow struct {
 	RuntimeStateAt    *time.Time
 	RuntimeReasonNode *string
 	// Cert 是节点端报过的入站证书状态；nil = 节点端没报过（不用证书、旧节点端或还没心跳）
-	Cert             *NodeCertState
+	Cert *NodeCertState
+	// RealityTarget 是节点端报的 REALITY 目标站自测；nil = 没报（不是 REALITY、旧节点端或还没测完）
+	RealityTarget    *NodeRealityState
 	DeliveryDegraded bool
 	// OnlineUsers、OnlineIPs、TrafficBytes24h 来自 NodeLiveStats；没有数据为 0
 	OnlineUsers     int

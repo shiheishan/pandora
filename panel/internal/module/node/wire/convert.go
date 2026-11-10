@@ -106,6 +106,15 @@ func HeartbeatFromProto(hb *nodev1.Heartbeat) service.Heartbeat {
 			cert.NextAttempt = certUnixTime(c.GetNextAttemptUnix())
 			rt.Cert = cert
 		}
+		if r := n.GetRealityTarget(); r != nil {
+			// 检测时间不合理（0、越界）的整条丢掉，按没带处理
+			if at := certUnixTime(r.GetCheckedAtUnix()); at != nil {
+				rt.RealityTarget = &service.NodeRealityTarget{
+					CheckedAt: *at, ErrorCode: r.GetErrorCode(), TLS13: r.GetTls13(), HybridOK: r.GetHybridOnlyOk(),
+					Group: r.GetSelectedGroup(), H2: r.GetH2(), HandshakeMS: r.GetHandshakeMs(),
+				}
+			}
+		}
 		out.Nodes = append(out.Nodes, rt)
 	}
 	return out
