@@ -352,7 +352,7 @@ export function SwitchToBalance({ order, onLeave }: { order: OrderDetail; onLeav
   return (
     <div className={css.swb}>
       <p>
-        余额还有 <b><Num>{formatMoney(left)}</Num></b>。想用余额付：先取消这张单（不扣钱，用过的优惠码退回），再按现在的价格回到确认页，余额自动用上。
+        余额还有 <b><Num>{formatMoney(left)}</Num></b>。想用余额付：先取消这张单（不扣钱，用过的优惠码退回），再按现在的价格回到确认页，余额自动用上。如果你已经付过款，请不要取消：取消前系统会先向支付渠道核对一次，已付的按已付处理。
       </p>
       <Btn
         tone="soft"

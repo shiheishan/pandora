@@ -41,7 +41,7 @@ export function cancelBody(
   } else {
     text += `取消后这张单作废，没有扣钱。`
   }
-  return text
+  return `${text}如果你已经付过款，请不要取消：取消前系统会先向支付渠道核对一次，已付的按已付处理。`
 }
 
 /**
