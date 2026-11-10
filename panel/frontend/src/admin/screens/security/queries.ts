@@ -5,6 +5,7 @@ import { accessQuery, auditQuery, TAIL_MS, type AccessFilter, type AuditFilter }
 import { accessResponse, auditResponse, clustersResponse, switchesResponse } from './schemas'
 import {
   traceAccountsResponse,
+  traceClientsResponse,
   traceIPsResponse,
   traceQuery,
   traceRevealResponse,
@@ -99,6 +100,18 @@ export function useTraceAccounts(window: TraceWindow, sort: AccSort) {
   return useQuery({
     queryKey: [...TRACE_KEY, 'accounts', window, sort],
     queryFn: ({ signal }) => api.get('v1/trace/accounts', traceAccountsResponse, { query: traceQuery(window, sort), signal }),
+    placeholderData: (prev) => prev,
+    ...TRACE_CACHE,
+  })
+}
+
+/** 客户端排行：30 天不发请求（后端只收 24h / 7d） */
+export function useTraceClients(window: TraceWindow) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...TRACE_KEY, 'clients', window],
+    queryFn: ({ signal }) => api.get('v1/trace/clients', traceClientsResponse, { query: traceQuery(window), signal }),
+    enabled: window !== '30d',
     placeholderData: (prev) => prev,
     ...TRACE_CACHE,
   })

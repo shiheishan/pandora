@@ -92,6 +92,38 @@ function inWindow(iso: string, sinceMs: number): boolean {
   return Date.parse(iso) > sinceMs
 }
 
+interface ClientRow {
+  key: string
+  fetches: number
+  failures: number
+  ips: number
+  accounts: number
+}
+
+/** 客户端排行（照 Go 的 GROUPING SETS：按家族、按结果各汇总，来源与账号在行内去重；次数降序、同次数按 key） */
+function buildClients(deps: TraceDeps, sinceMs: number): { families: ClientRow[]; results: ClientRow[] } {
+  const group = (keyOf: (f: TraceFetchEvent) => string): ClientRow[] => {
+    const m = new Map<string, { n: number; failed: number; ips: Set<string>; users: Set<string> }>()
+    for (const f of deps.fetches) {
+      if (!inWindow(f.at, sinceMs)) continue
+      const k = keyOf(f)
+      let g = m.get(k)
+      if (!g) {
+        g = { n: 0, failed: 0, ips: new Set(), users: new Set() }
+        m.set(k, g)
+      }
+      g.n++
+      if (f.result !== 'ok') g.failed++
+      g.ips.add(f.ip)
+      if (f.user) g.users.add(f.user.id)
+    }
+    return [...m]
+      .map(([key, g]) => ({ key, fetches: g.n, failures: g.failed, ips: g.ips.size, accounts: g.users.size }))
+      .sort((a, b) => b.fetches - a.fetches || a.key.localeCompare(b.key))
+  }
+  return { families: group((f) => deps.uaFamily(f.ua)), results: group((f) => f.result) }
+}
+
 function auditTraceRows(deps: TraceDeps, sinceMs: number): TraceAuditEvent[] {
   return deps.audit.filter(
     (r) =>
@@ -744,6 +776,12 @@ export function traceRoutes(deps: TraceDeps): Record<string, MockRoute> {
       const sort = (ctx.query.get('sort') ?? '').trim() || 'linked_ips'
       if (!TRACE_ACC_SORTS.has(sort)) return reply(ctx, invalid({ sort: '不支持的排序' }))
       ctx.send(200, buildAccounts(deps, w, sort))
+    },
+    'GET /v1/trace/clients': (ctx) => {
+      const w = parseWindow(ctx.query)
+      if ('status' in w) return reply(ctx, w)
+      if (w.window === '30d') return reply(ctx, invalid({ window: '客户端排行最多看 7 天' }))
+      ctx.send(200, { window: w.window, since: w.since, ...buildClients(deps, w.sinceMs) })
     },
     'GET /v1/trace/reveal': (ctx) => {
       const token = (ctx.query.get('token') ?? '').trim()

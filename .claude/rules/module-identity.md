@@ -78,6 +78,7 @@ paths:
 - 账号排行：缺省按关联 IP（两路 IP 合并去重）；共用 IP 只在各自一路内判断再按明文去重；按「机房命中」排时只在关联 IP 选出的候选里重排。
 - IP 只给打码串（`maskIP`：IPv4 `a.b.*.*`，IPv6 前两段加 `:*`，前端 `users/RiskTab.tsx` 的 `maskIp` 同口径）与「显示」令牌：`base64url(Seal("unix|ip", AAD "identity.trace_reveal:"+管理员 id))`，2 小时有效，换管理员解不开。`TraceReveal` 先写 `security.source_ip_viewed`（`data.view = trace`，`data.filter` 里是 `masked` 与 `ip_hash`：`traceAuditIPHash`，与审计 ip_hash 同口径）再返回明文，审计写不进去就不给明文；令牌失效（篡改、过期、别的管理员签发）回 422 `fields.token`、不写审计。用例在 `trace_reveal_test.go`（假 auditOps）与 `trace_reveal_pg_test.go`。
 - 路由 `GET /v1/trace/{ips,subscribers,accounts,reveal}` 挂在后台安全页同组，只要 `RequireAuth`；window / sort 的取值在 service 校验（422 `fields.window` / `fields.sort`）。
+- 客户端排行 `GET /v1/trace/clients`（2026-11-10 第 3 批，`service/trace_clients.go`、`handler/trace_clients.go`）：经端口 `TraceFetches.TraceFetchClients`（subscription 一条 SQL，`GROUPING SETS ((ua_family), (result))`）按客户端家族、按返回结果各汇总次数、失败、来源 IP 数、账号数（行内去重）；只收 24h、7d，30d 回 422「客户端排行最多看 7 天」（两组去重计数在整表上会顶到语句超时）。只有统计、没有 IP，不写审计。
 
 ## 后台安全读路径（`service/ops_*.go`）
 

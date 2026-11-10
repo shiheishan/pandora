@@ -49,6 +49,7 @@ type Service interface {
 	DisableIPClusterAccounts(ctx context.Context, key string, ids []uuid.UUID, reason string) (service.DisableClusterResult, error)
 	TraceIPs(ctx context.Context, window string) (service.TraceIPReport, error)
 	TraceSubscribers(ctx context.Context, window, sort string) (service.TraceSubscriberReport, error)
+	TraceClients(ctx context.Context, window string) (service.TraceClientReport, error)
 	TraceAccounts(ctx context.Context, window, sort string) (service.TraceAccountReport, error)
 	TraceReveal(ctx context.Context, token string) (service.TraceReveal, error)
 
@@ -116,6 +117,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/trace/ips", k.RequireAuth, h.traceIPs)
 	v1.GET("/trace/subscribers", k.RequireAuth, h.traceSubscribers)
 	v1.GET("/trace/accounts", k.RequireAuth, h.traceAccounts)
+	v1.GET("/trace/clients", k.RequireAuth, h.traceClients)
 	v1.GET("/trace/reveal", k.RequireAuth, h.traceReveal)
 
 	v1.GET("/users", k.RequireAuth, h.listUsers)
