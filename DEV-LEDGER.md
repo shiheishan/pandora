@@ -1941,3 +1941,10 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 
 - **Clash Meta 模板 fake-ip→redir-host：本地完成，待发（2026-11-10，用户「改」「你看一下怎么发」）**：来源 `安卓Windows客户端开发` 会话的提交 `2088c1e77`（用户反馈：装了我们订阅后含 FlClash 的安卓手机上其他 App 被 DNS / fake-ip 搞坏）。摘到 `rel-tpl2`（接在 `rel-sort` 之上，`355813e18` + 清理 `fake-ip-filter` 残留与规则文档的跟进提交），只改 Clash Meta 模板与 golden，**无迁移**。检查：subscription / node 模块测试、refactorcheck 通过，golden 重生成；真 mihomo v1.19.33 载入模板 dns/sniffer 段 `test is successful`。制品 `ops-local/pandora-rel-tpl2` sha256 `cb7fec7b4e34…`，部署须在套餐排序（00125）上线之后（binary 含它）。
 - **风险（推测，未验证）**：redir-host 且 sniffer 不改写目标时，TUN 模式下国外站点可能按国内 DoH 解析出被污染的 IP；nameserver-policy 里的 AI 与常用海外站点走节点解析不受影响。**回滚**：换回上一版二进制即可，已下发到客户端的配置要等用户刷新订阅才变回。上线后须用真实客户端核对海外站（非 AI 名单）与国内站是否正常。
+
+## 套餐正式排序 上线（2026-11-10，用户「发」；线上改动，含迁移）
+- **范围**：rel-sort 的 ea7e3b8db + 88370ba66（套餐 sort_order、PUT /v1/plans/order、后台上移下移；迁移 00125，加列、按 created_at,id 回填 10/20/30…、CHECK 0–1000000，Down 删约束与列）。原基线 8199cec5c 已过期（线上已是 1b84d0e1 流量页签 + 节点通道批），**改摘到 1b84d0e1 之上重建**为 rel-sort2（1da5f371），避免顶掉节点通道批的面板侧。摘取零冲突。
+- **检查**：前端 lint+knip、typecheck、vitest 2288、构建嵌入；gofmt、全仓 vet、catalog/audit/subscription/web 预算/refactorcheck 全过；迁移往返在全新空库通过（共享库 pandora_test 因别的分支把它迁到 124 后缺 120、123，该测试在那个库上失败，是库状态问题）。golangci、deadcode、-race、CI 本机没跑。
+- **上线**：二进制 sha256 fd5ff744a6307de6…；备份 pandora-postgres-20261110T092041Z.dump.age 已校验；库 124→**125**；回滚 /root/pandora-predeploy-20261110-sort-1da5f371/pandora.prev（sort_order 列留着不影响旧版，也可跑 Down）；readyz 200，5 分钟 0 warn。plans 21 行，sort_order 10…210。
+- **验收**：真实后台 GET v1/plans 21 条；PUT v1/plans/order 对调前两条 → 列表顺序随之变化，再还原，顺序与调整前逐项相同；审计 plan.order 2 条（对调与还原）。
+- **未验证**：用户端目录与换套餐目标的顺序没逐页看；后台界面的上移/下移按钮没点（只测了接口）。
