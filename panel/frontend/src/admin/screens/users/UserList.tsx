@@ -18,7 +18,7 @@ import {
   type TableColumn,
 } from '../../../ui'
 import { useInvalidateUsers, usePlanOptions, useUserGroups, useUsers, type UserRow } from './api'
-import type { DetailTab } from './UserDetail'
+import type { DetailTab } from './detail'
 import { dotTone, listStatusView } from './detail'
 import {
   bulkLinkQuery,

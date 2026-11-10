@@ -24,14 +24,14 @@ import {
   queriedView,
 } from './model'
 
-/** 订单详情整页（样稿 .dpage[data-dfor="orders"]）：地址 /billing/orders/<id> */
+/** 订单详情（样稿 .dpage[data-dfor="orders"]）：整页 /billing/orders/<id>；工单里点关联订单时放进抽屉，不给 back */
 export function OrderPage({
   id,
   back,
   now,
 }: {
   id: string
-  back: { href: string; label: string }
+  back?: { href: string; label: string }
   now: Date
 }) {
   const q = useOrder(id)
@@ -53,7 +53,7 @@ function OrderView({
   now,
 }: {
   o: OrderDetail
-  back: { href: string; label: string }
+  back?: { href: string; label: string }
   now: Date
 }) {
   const [cancelling, setCancelling] = useState(false)

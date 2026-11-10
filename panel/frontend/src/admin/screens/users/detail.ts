@@ -119,3 +119,12 @@ export function planMetaLine(s: Pick<SubscriptionRow, 'quotas' | 'current_period
 export function recentIps<T extends ProfileIpActivity>(ips: readonly T[]): T[] {
   return [...ips].sort((a, b) => new Date(b.last).getTime() - new Date(a.last).getTime())
 }
+
+// ===========================================================================
+// 详情页签（整页 /users/list/<id>/<页签> 与工单里的用户抽屉 ?u=<页签> 共用）
+// ===========================================================================
+export type DetailTab = 'profile' | 'sub' | 'traffic' | 'orders' | 'referral' | 'timeline' | 'risk' | 'access' | 'grants'
+
+export function isDetailTab(v: string | null | undefined): v is DetailTab {
+  return v === 'profile' || v === 'sub' || v === 'traffic' || v === 'orders' || v === 'referral' || v === 'timeline' || v === 'risk' || v === 'access' || v === 'grants'
+}

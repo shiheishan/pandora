@@ -3,6 +3,7 @@ import { href, navigate, useHashLocation } from '../../../core/router'
 import { useAdminMe } from '../../me'
 import type { AdminScreenProps } from '../index'
 import { Detail } from './Detail'
+import { drawerOf, ticketQuery, type TicketDrawer } from './drawer'
 import { isFilter, queueParams, type QueueFilter } from './model'
 import { Queue } from './Queue'
 import { TicketSettingsDialog } from './TicketSettingsDialog'
@@ -31,6 +32,14 @@ export default function Tickets({ rest }: AdminScreenProps) {
 
   const backHref = href('/tickets', { f: filter === 'active' ? undefined : filter, q: q || undefined })
 
+  // 用户 / 订单抽屉：打开靠链接（留历史，浏览器后退即关上），换页签与关上回写地址（replace）
+  const drawer = drawerOf(location.query)
+  const base = { f: filter === 'active' ? undefined : filter, q }
+  const drawerHref = (d: TicketDrawer) => href(`/tickets/${encodeURIComponent(selected ?? '')}`, ticketQuery(base, d))
+  const setDrawer = (d: TicketDrawer | null) => {
+    if (selected) navigate(`/tickets/${encodeURIComponent(selected)}`, { replace: true, query: ticketQuery(base, d) })
+  }
+
   return (
     <div className={`${css.screen} ${selected ? css.pickDetail : css.pickList}`}>
       <Queue
@@ -42,7 +51,7 @@ export default function Tickets({ rest }: AdminScreenProps) {
         onSearch={(text) => setQuery({ q: text })}
         onOpenSettings={() => setSettings(true)}
       />
-      <Detail id={selected} backHref={backHref} />
+      <Detail id={selected} backHref={backHref} drawer={drawer} drawerHref={drawerHref} onDrawer={setDrawer} />
       <TicketSettingsDialog open={settings} onClose={() => setSettings(false)} />
     </div>
   )
