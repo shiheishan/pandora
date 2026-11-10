@@ -10,8 +10,8 @@
 #   - 会话表行数：会话在 Redis；吊销以门户令牌 GET /v1/me → 401/403 验证。
 # 支付渠道由本脚本自建易支付渠道（adm-<STAMP>）；审计细节在 audit_events.data（00003_audit.sql）。
 #
-# SEC-009「超过 15 分钟无近期重认证」本脚本不造过期令牌（成本高）；口令登录算重认证，
-# 覆盖由 auth_e2e.sh 与 Go 单测承担。本节只验刚登录可停用、缺原因 422、令牌失效。
+# 二次认证 2026-11-09 整体去掉，后台只靠登录令牌；封禁、取消订单等的原因 2026-11-10 起选填。
+# 本节只验登录后可停用、不填原因的封禁照样成功、令牌失效。
 #
 # 仍用 SQL 的步骤及原因：
 #   - feature_switches / users.status / audit_events / plan_node_pools：断言库内事实或比 API 更稳；
@@ -297,9 +297,9 @@ NPR=$(curl -s "$ADM/v1/payment-providers" -H "$AH" | python3 -c "import sys,json
 [ -n "$NPR" ] && ok "支付渠道可读，共 $NPR 个" || bad "渠道列表异常" ""
 
 PP_BODY=$(curl -s "$ADM/v1/payment-providers" -H "$AH")
-echo "$PP_BODY" | grep -qi "credentials_sealed\|\"key\"" \
-  && bad "渠道响应含密钥字段名" "" \
-  || ok "渠道响应不含 credentials_sealed / key 字段名（SEC-010）"
+echo "$PP_BODY" | grep -qi "credentials_sealed" \
+  && bad "渠道响应含库里的密文列名" "" \
+  || ok "渠道响应不含 credentials_sealed（密钥回显是 2026-11-05 定的产品行为，库里仍只存密文）"
 
 NA=$(curl -s "$ADM/v1/audit?limit=5" -H "$AH" | jqr "['total']")
 [ -n "$NA" ] && ok "审计日志可读，共 $NA 条" || bad "审计列表异常" ""
@@ -314,7 +314,7 @@ done
 ok "全部管理接口在未认证时返回 401"
 
 #-------------------------------------------------------------------------------
-sec "6. SEC-009 高风险动作需近期重认证"
+sec "6. 停用与封禁（登录令牌即可，原因选填）"
 
 TUID=$(curl -s -G "$ADM/v1/users" --data-urlencode "filter={\"q\":\"$UE\"}" -H "$AH" | jqr "['users'][0]['id']")
 [ -n "$TUID" ] && ok "定位到测试用户 ${TUID:0:18}…" || bad "找不到测试用户" ""
@@ -322,7 +322,7 @@ TUID=$(curl -s -G "$ADM/v1/users" --data-urlencode "filter={\"q\":\"$UE\"}" -H "
 R=$(curl -s -X POST "$ADM/v1/users/$TUID/status" -H "$AH" -H 'Content-Type: application/json' \
       -d '{"status":"suspended","reason":"端到端测试：验证停用流程与会话吊销"}')
 OKF=$(echo "$R" | jqr "['ok']")
-[ "$OKF" = "True" ] && ok "刚登录的会话可执行高风险动作" || bad "高风险动作失败" "API 响应已隐藏"
+[ "$OKF" = "True" ] && ok "登录后的会话可停用用户" || bad "停用用户失败" "API 响应已隐藏"
 
 ST=$("$PSQL" -X -qAtc "SELECT status FROM users WHERE id='$TUID'" | tr -d '[:space:]')
 [ "$ST" = "suspended" ] && ok "用户状态已变更为 suspended" || bad "状态未变更" "$ST"
@@ -334,8 +334,8 @@ C=$(code "$PUB/v1/me" -H "Authorization: Bearer $PTOK")
 
 C=$(code -X POST "$ADM/v1/users/$TUID/status" -H "$AH" -H 'Content-Type: application/json' \
       -d '{"status":"banned","reason":""}')
-[ "$C" = "422" ] \
-  && ok "封禁未填原因被拒（422）" || bad "无原因的封禁被接受" "HTTP $C"
+[ "$C" = "200" ] \
+  && ok "封禁不填原因也成功（原因选填）" || bad "不填原因的封禁被拒" "HTTP $C"
 
 curl -s -X POST "$ADM/v1/users/$TUID/status" -H "$AH" -H 'Content-Type: application/json' \
   -d '{"status":"active","reason":"测试结束恢复"}' >/dev/null
@@ -362,7 +362,7 @@ REV=$("$PSQL" -X -qAtc "SELECT data->>'sessions_revoked' FROM audit_events
 [ "$REV" = "true" ] && ok "审计记录了 sessions_revoked=true" || bad "未记录会话吊销" "sessions_revoked=$REV"
 
 #-------------------------------------------------------------------------------
-sec "8. 套餐 authoring / publish / archive"
+sec "8. 套餐 authoring / publish / 销售开关"
 
 CAT_TAG="$STAMP"
 
@@ -385,7 +385,7 @@ raise SystemExit(1)
   is_uuid "$server_id" || { bad "创建服务器失败" ""; return 1; }
   node_id=$(curl -s -X POST "$ADM/v1/nodes" -H "$AH" -H 'Content-Type: application/json' \
     -H "Idempotency-Key: adm-node-$STAMP" \
-    -d "{\"name\":\"adm-$STAMP-n1\",\"server_id\":\"$server_id\",\"pool_id\":\"$POOL_ID\",\"node_type\":\"shadowsocks\",\"server_host\":\"adm-$STAMP.example.test\",\"server_port\":22103,\"traffic_rate\":1,\"display_name\":\"Admin E2E $STAMP\",\"protocol_config\":{\"cipher\":\"$cipher\"}}" | jqr "['id']")
+    -d "{\"name\":\"adm-$STAMP-n1\",\"server_id\":\"$server_id\",\"pool_ids\":[\"$POOL_ID\"],\"node_type\":\"shadowsocks\",\"server_host\":\"adm-$STAMP.example.test\",\"server_port\":22103,\"traffic_rate\":1,\"display_name\":\"Admin E2E $STAMP\",\"protocol_config\":{\"cipher\":\"$cipher\"}}" | jqr "['id']")
   is_uuid "$node_id" || { bad "创建节点失败" ""; return 1; }
   "$PSQL" -X -qAtc "UPDATE servers SET status = 'ready', last_heartbeat_at = now() WHERE id = '$server_id';" >/dev/null
   "$PSQL" -X -qAtc "UPDATE nodes SET serving_status = 'active' WHERE id = '$node_id';" >/dev/null
@@ -509,20 +509,16 @@ import sys,json
 print('yes' if any(p['id']=='$PID' for p in json.load(sys.stdin)['plans']) else 'no')" 2>/dev/null)
 [ "$VISIBLE" = "yes" ] && ok "新套餐在用户端可见" || bad "发布后用户端不可见" ""
 
-ARCHIVED=$(curl -s -X POST "$ADM/v1/plans/$PID/archive" -H "$AH" \
-  -H 'Content-Type: application/json' -H "Idempotency-Key: plan-archive-$CAT_TAG" \
-  -d "{\"expected_row_version\":$PLAN_RV}")
-ARCHIVE_RV=$(echo "$ARCHIVED" | jqr "['plan']['row_version']")
-ST=$("$PSQL" -X -qAtc "SELECT status FROM plans WHERE id='$PID'" | tr -d '[:space:]')
-[ "$ST" = "archived" ] && [ "$ARCHIVE_RV" = "6" ] \
-  && ok "套餐已单向归档" || bad "套餐归档失败" "db_status=$ST row_version=$ARCHIVE_RV"
+# 套餐没有归档（2026-11-05 定）：不显示、不新购、不续费都是「销售」里的开关
+OFFSALE=$(curl -s -X PUT "$ADM/v1/plans/$PID/sales" -H "$AH"   -H 'Content-Type: application/json' -H "Idempotency-Key: plan-sales-$CAT_TAG"   -d "{\"expected_row_version\":$PLAN_RV,\"visibility\":\"hidden\",\"allow_new_purchase\":false,\"allow_renewal\":false,\"allow_upgrade\":false,\"recommended\":false}")
+OFFSALE_RV=$(echo "$OFFSALE" | jqr "['plan']['row_version']")
+ST=$("$PSQL" -X -qAtc "SELECT visibility FROM plans WHERE id='$PID'" | tr -d '[:space:]')
+[ "$ST" = "hidden" ] && [ "$OFFSALE_RV" = "6" ]   && ok "销售开关：已改为不显示、不新购" || bad "改销售开关失败" "db_visibility=$ST row_version=$OFFSALE_RV"
 
-C=$(code -X PUT "$ADM/v1/plans/$PID/basic" -H "$AH" \
-  -H 'Content-Type: application/json' -H "Idempotency-Key: plan-basic-archived-$CAT_TAG" \
-  -d "{\"expected_row_version\":$ARCHIVE_RV,\"name\":\"后台 E2E $CAT_TAG 改名\"}")
-[ "$C" = "409" ] && ok "已归档套餐不可再编辑（409）" || bad "已归档套餐仍可编辑" "HTTP $C"
+C=$(code -X PUT "$ADM/v1/plans/$PID/basic" -H "$AH"   -H 'Content-Type: application/json' -H "Idempotency-Key: plan-basic-hidden-$CAT_TAG"   -d "{\"expected_row_version\":$OFFSALE_RV,\"name\":\"后台 E2E $CAT_TAG 改名\"}")
+[ "$C" = "200" ] && ok "不显示的套餐照样能编辑（管理员随时能改回）" || bad "不显示的套餐不能编辑" "HTTP $C"
 
-CATALOG_AUDIT_COUNT=$(db_scalar integer "SELECT count(DISTINCT action) FROM audit_events WHERE ((resource_id='$PID'::uuid AND action IN ('plan.create','plan.pools_update','plan.prices_update','plan.usage_update','plan.archive')) OR (resource_id='$VID'::uuid AND action='plan_version.publish'))")
+CATALOG_AUDIT_COUNT=$(db_scalar integer "SELECT count(DISTINCT action) FROM audit_events WHERE ((resource_id='$PID'::uuid AND action IN ('plan.create','plan.pools_update','plan.prices_update','plan.usage_update','plan.sales_update')) OR (resource_id='$VID'::uuid AND action='plan_version.publish'))")
 [ "$CATALOG_AUDIT_COUNT" = "6" ] \
   && ok "套餐核心写操作均已形成精确审计事件" \
   || bad "套餐核心审计事件不完整" "distinct actions=$CATALOG_AUDIT_COUNT"
@@ -530,7 +526,7 @@ CATALOG_AUDIT_COUNT=$(db_scalar integer "SELECT count(DISTINCT action) FROM audi
 GONE=$(curl -s "$PUB/v1/plans" | python3 -c "
 import sys,json
 print('yes' if not any(p['id']=='$PID' for p in json.load(sys.stdin)['plans']) else 'no')" 2>/dev/null)
-[ "$GONE" = "yes" ] && ok "归档套餐已从用户端目录消失" || bad "归档后用户端仍可见" ""
+[ "$GONE" = "yes" ] && ok "不显示的套餐已从用户端目录消失" || bad "改为不显示后用户端仍可见" ""
 
 # 已删的旧接口保持移除
 for OLD in "POST /plans/$PID/status" "POST /plans/$PID/versions" "POST /plans/complete" "POST /plans/$PID/prices" "POST /plans/$PID/pools"; do
@@ -574,7 +570,8 @@ PAY_ID=$(echo "$CREATE_PAY" | jqr "['id']")
 is_uuid "$PAY_ID" && ok "自建易支付渠道 $PAY_CODE" || { bad "创建支付渠道失败" "API 响应已隐藏"; exit 1; }
 echo "$CREATE_PAY" | grep -q "$PAY_KEY" && bad "建渠道响应泄露密钥原文" "" || ok "建渠道响应不含密钥原文"
 PP_AFTER=$(curl -s "$ADM/v1/payment-providers" -H "$AH")
-echo "$PP_AFTER" | grep -q "$PAY_KEY" && bad "渠道列表泄露本脚本密钥原文" "" || ok "渠道列表不含本脚本密钥原文"
+# 后台渠道列表把解封后的商户号与密钥回显给管理员（2026-11-05 用户定，照 Xboard，供编辑弹窗预填）
+echo "$PP_AFTER" | grep -q "$PAY_KEY" && ok "渠道列表回显密钥供编辑弹窗预填" || bad "渠道列表没有回显密钥" ""
 C=$(code -X POST "$ADM/v1/payment-providers/$PAY_CODE/toggle" -H "$AH" -H 'Content-Type: application/json' \
   -d '{"enabled":true,"accepting_new":true}')
 [ "$C" = 200 ] || { bad "启用渠道收单失败" "HTTP $C"; exit 1; }

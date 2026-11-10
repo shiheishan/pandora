@@ -4,7 +4,7 @@
 #   2. refresh 轮换；随便拼的值只回 401 不吊销；上一枚超出 30 秒宽限再用 = 重放，整条会话吊销；
 #   3. 跨域令牌：门户令牌进不了后台，后台令牌进不了门户；
 #   4. IAM-006：口令错、邮箱不存在、非管理员账号登后台，对外完全一样；
-#   5. 重认证：口令错 401，口令对发新令牌；
+#   5. 重认证接口已删除（2026-11-09），旧路径回 404；
 #   6. 停用即吊销：停用后令牌与 refresh 立即失效；口令对回 403「账号已停用」、口令错照旧 401（用户 10-21 定），都不发令牌；
 #   7. 改密：门户保留当前会话、吊销其余；旧口令失效；
 #   8. 同一账号 15 分钟失败 10 次暂停，第 11 次口令对也 429，门户与后台共用；
@@ -133,14 +133,11 @@ S3=$(json -X POST "$ADM/v1/auth/login" -H 'X-Real-IP: 192.0.2.13' -d "{\"email\"
 [[ "$S1" == unauthorized\|* ]] && [ "$S1" = "$S2" ] && [ "$S2" = "$S3" ] && ok "口令错 / 邮箱不存在 / 非管理员：$S1" || bad "回应可区分" "$S1 / $S2 / $S3"
 
 #-------------------------------------------------------------------------------
-sec "5. 重认证"
+sec "5. 重认证接口已删除"
 
-C=$(code -X POST "$ADM/v1/auth/reauth" -H "Authorization: Bearer $ATOK" -H 'Content-Type: application/json' -d '{"password":"wrong-pass-e2e"}')
-[ "$C" = 401 ] && ok "口令错 401" || bad "错误口令通过了重认证" "HTTP $C"
-R=$(json -X POST "$ADM/v1/auth/reauth" -H "Authorization: Bearer $ATOK" -d "{\"password\":\"$ADMIN_PASS\"}")
-RTOK=$(echo "$R" | jqr "['access_token']")
-[ -n "$RTOK" ] && ok "口令对：发新令牌" || bad "重认证失败" "$R"
-[ -n "$RTOK" ] && ATOK=$RTOK
+# 二次认证 2026-11-09 整体去掉：后台只靠登录令牌，没有「近期重新验证」这一层，旧路径回 404
+C=$(code -X POST "$ADM/v1/auth/reauth" -H "Authorization: Bearer $ATOK" -H 'Content-Type: application/json' -d "{\"password\":\"$ADMIN_PASS\"}")
+[ "$C" = 404 ] && ok "POST /v1/auth/reauth 回 404" || bad "重认证接口应已删除" "HTTP $C"
 
 #-------------------------------------------------------------------------------
 sec "6. 停用即吊销"

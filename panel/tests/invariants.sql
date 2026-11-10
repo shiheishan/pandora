@@ -157,9 +157,11 @@ VALUES ('00000000-0000-7000-8000-000000000801', 'inv-test-pool', 'Inv 测试池'
 INSERT INTO servers (id, name, status)
 VALUES ('00000000-0000-7000-8000-000000000811', 'inv-test-srv', 'draft');
 
-INSERT INTO nodes (id, name, pool_id, serving_status)
-VALUES ('00000000-0000-7000-8000-000000000901', 'inv-test-node-a',
-        '00000000-0000-7000-8000-000000000801', 'draft');
+INSERT INTO nodes (id, name, serving_status)
+VALUES ('00000000-0000-7000-8000-000000000901', 'inv-test-node-a', 'draft');
+
+INSERT INTO node_pool_members (node_id, pool_id)
+VALUES ('00000000-0000-7000-8000-000000000901', '00000000-0000-7000-8000-000000000801');
 
 INSERT INTO audit_events (id, actor_kind, action, outcome)
 VALUES ('00000000-0000-7000-8000-000000000b01', 'system', 'inv.test.seed', 'success');
@@ -420,33 +422,33 @@ $sql$);
 --------------------------------------------------------------------------------
 
 SELECT _reject('NODE-011', '同端口已有 tcp+udp 时再占 udp 必须拒绝', $sql$
-  INSERT INTO nodes (id, name, pool_id, serving_status, server_id, server_port, listen_l4)
+  INSERT INTO nodes (id, name, serving_status, server_id, server_port, listen_l4)
   VALUES ('00000000-0000-7000-8000-000000000902', 'inv-test-node-b',
-          '00000000-0000-7000-8000-000000000801', 'draft',
+          'draft',
           '00000000-0000-7000-8000-000000000811', 18443, 'udp');
 $sql$);
 
 SELECT _reject('NODE-011', '同端口已有 tcp+udp 时再占 tcp 必须拒绝', $sql$
-  INSERT INTO nodes (id, name, pool_id, serving_status, server_id, server_port, listen_l4)
+  INSERT INTO nodes (id, name, serving_status, server_id, server_port, listen_l4)
   VALUES ('00000000-0000-7000-8000-000000000903', 'inv-test-node-c',
-          '00000000-0000-7000-8000-000000000801', 'draft',
+          'draft',
           '00000000-0000-7000-8000-000000000811', 18443, 'tcp');
 $sql$);
 
 SELECT _accept('NODE-011', '另一个端口上 tcp 与 udp 可以共存', $sql$
-  INSERT INTO nodes (id, name, pool_id, serving_status, server_id, server_port, listen_l4)
+  INSERT INTO nodes (id, name, serving_status, server_id, server_port, listen_l4)
   VALUES ('00000000-0000-7000-8000-000000000904', 'inv-test-node-d',
-          '00000000-0000-7000-8000-000000000801', 'draft',
+          'draft',
           '00000000-0000-7000-8000-000000000811', 18444, 'tcp'),
          ('00000000-0000-7000-8000-000000000905', 'inv-test-node-e',
-          '00000000-0000-7000-8000-000000000801', 'draft',
+          'draft',
           '00000000-0000-7000-8000-000000000811', 18444, 'udp');
 $sql$);
 
 SELECT _accept('NODE-011', '退役的节点不占端口', $sql$
-  INSERT INTO nodes (id, name, pool_id, serving_status, retired_at, server_id, server_port, listen_l4)
+  INSERT INTO nodes (id, name, serving_status, retired_at, server_id, server_port, listen_l4)
   VALUES ('00000000-0000-7000-8000-000000000906', 'inv-test-node-f',
-          '00000000-0000-7000-8000-000000000801', 'retired', now(),
+          'retired', now(),
           '00000000-0000-7000-8000-000000000811', 18443, 'tcp+udp');
 $sql$);
 

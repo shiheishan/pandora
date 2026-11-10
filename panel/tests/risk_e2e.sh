@@ -15,7 +15,7 @@
 # 环境变量：ADM、PUB、PSQL、ADMIN_EMAIL、ADMIN_PASS（必填）；
 #   RISK_E2E_DISPOSABLE=YES_DELETE_FIXTURES（必填）；NODESIM（必填，可执行 nodesim）；
 #   RISK_ADMIN_BUDGET（可选，后台每分钟调用预算，缺省 100）。
-# 注册、登录、停用留审计，只许一次性库；收尾恢复设备策略、归档套餐、停 nodesim、节点 retire。
+# 注册、登录、停用留审计，只许一次性库；收尾恢复设备策略、下架套餐、停 nodesim、节点 retire。
 set -euo pipefail
 
 export ADM=${ADM:-http://127.0.0.1:9001}
@@ -910,7 +910,7 @@ def main():
         server_id = need_uuid((srv_js or {}).get("id"), "服务器 id")
 
         _, node_js = ADMIN.call("POST", "/v1/nodes",
-                                {"name": f"risk-{STAMP}-n1", "server_id": server_id, "pool_id": pool_id,
+                                {"name": f"risk-{STAMP}-n1", "server_id": server_id, "pool_ids": [pool_id],
                                  "node_type": "shadowsocks", "server_host": f"risk-{STAMP}.example.test",
                                  "server_port": 22104, "traffic_rate": 1.0, "display_name": f"Risk {STAMP}",
                                  "protocol_config": {"cipher": cipher}},
@@ -1023,16 +1023,18 @@ def main():
             print(f"          {e.detail}", flush=True)
         bad("脚本因致命错误中止")
     finally:
-        sec("收尾：恢复设置、归档套餐、停 nodesim、节点退役")
+        sec("收尾：恢复设置、下架套餐、停 nodesim、节点退役")
         try:
             if "policy" in restore:
                 ADMIN.call("POST", "/v1/settings/device-limit", ctx["orig_policy"])
                 ok("设备判定模式已恢复原值")
             if "plan" in restore:
                 _, js = ADMIN.call("GET", f"/v1/plans/{ctx['plan_id']}")
-                ADMIN.call("POST", f"/v1/plans/{ctx['plan_id']}/archive",
-                           {"expected_row_version": js["plan"]["row_version"]}, idem=f"risk-archive-{STAMP}")
-                ok("自建套餐已归档")
+                ADMIN.call("PUT", f"/v1/plans/{ctx['plan_id']}/sales",
+                           {"expected_row_version": js["plan"]["row_version"], "visibility": "hidden",
+                            "allow_new_purchase": False, "allow_renewal": False, "allow_upgrade": False,
+                            "recommended": False}, idem=f"risk-sales-{STAMP}")
+                ok("自建套餐已下架（不显示、不新购、不续费）")
             stop_nodesim()
             if SIM_TMP and os.path.isdir(SIM_TMP):
                 subprocess.run(["rm", "-rf", SIM_TMP], check=False)

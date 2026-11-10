@@ -94,9 +94,7 @@ admin_auth() {
     -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASS\"}"
   local login_tok
   login_tok=$(json_get "$HTTP_BODY" access_token) || die "admin login: no access_token"
-  expect_http 200 POST "$ADM/v1/auth/reauth" -H "Authorization: Bearer $login_tok" \
-    -H 'Content-Type: application/json' -d "{\"password\":\"$ADMIN_PASS\"}"
-  AH="Authorization: Bearer $(json_get "$HTTP_BODY" access_token)"
+  AH="Authorization: Bearer $login_tok"
 }
 
 # 机器列表里取某个字段：instance_field <序号> <字段>（序号按接口顺序，0 是主实例）
