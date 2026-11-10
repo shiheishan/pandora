@@ -142,11 +142,11 @@ func (s *stack) login(eng *gin.Engine, email string) string {
 	return tok.AccessToken
 }
 
-// api 带令牌调一次接口；POST 自动带一个新的 Idempotency-Key。
+// api 带令牌调一次接口；写请求（POST、PUT）自动带一个新的 Idempotency-Key。
 func (s *stack) api(eng *gin.Engine, token, method, path, body string) (int, string) {
 	s.t.Helper()
 	hdr := map[string]string{"Authorization": "Bearer " + token}
-	if method == http.MethodPost {
+	if method == http.MethodPost || method == http.MethodPut {
 		hdr["Idempotency-Key"] = uuid.NewString()
 	}
 	return s.do(eng, method, path, body, hdr)
