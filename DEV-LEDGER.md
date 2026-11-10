@@ -1911,3 +1911,15 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **不做**：不改套餐版本、价格、订阅的任何逻辑；不按类型自动分组（顺序由管理员定）。
 - **验收**：迁移往返；回填后后台与用户端的顺序与 11-10 整理后的一致；调整顺序后两边立即变化；每次调整有审计。
 - 规则文件 `module-catalog.md` 里「没有……排序」「目录顺序是推荐在前、再按 created_at」两处要同步改写。
+- **ready香港无限2 上的旧面板三件套停用（2026-11-10，用户「停掉并禁用」；线上改动）**：这台机自 10-08 起跑着 aegis-admin / aegis-public / aegis-node（旧 Pandora，监听 127.0.0.1:9000/9001/9003，三个进程合计约 46MB）。确认 `pandora.<主域名别名>` 已解析到奥地利机、这台 nginx 里那份 aegis.conf 没有流量后，三个服务 stop + disable，复查 inactive/disabled、无残留进程，机器已用内存 1496 → 1444MB。**没动**：这台 nginx 的 `/etc/nginx/conf.d/aegis.conf` 与 /opt/pandora/bin 旧二进制还留着（不影响运行），要清另行确认。
+- **ready香港无限2 的 aegis 完整清理（2026-11-10，用户「aegis清理吧」；线上改动）**：备份 `/root/aegis-cleanup-20261110.tar.gz`（41MB：三个 systemd 单元、nginx `conf.d/aegis.conf`、整个 `/opt/pandora` 111MB 旧面板含 8 个二进制与迁移）后删除：单元文件与 wants 链接、`/opt/pandora`、nginx 那份站点配置；`nginx -t` 通过并 reload。复查：/opt/pandora 与 aegis.conf 都没了、无 aegis 单元与进程，`pandora-native` 仍在跑（用的是 `/usr/local/bin/pandora-native` 与 `/etc/pandora-native/`，不受影响），机器已用内存约 1408MB。回滚：解包备份，`systemctl daemon-reload` 后 enable/start 三个单元、恢复 nginx 配置再 reload。**顺带发现（与本次无关、清前就有）**：这台 nginx 的 `hkh1-cf.conf` 把 hkh1.woainiliz.example 反代到 127.0.0.1:11444，那个端口没有任何进程在听，页面 502；未处理。
+
+- **畅游世界客户端登录超时与发不出邮件排查及修复（2026-11-10，用户反映「客户端登不上/显示超时，邮件发不出」）**：
+  1. 客户端登录报错「登录失败，请稍后重试。」排查：
+     - 链路：Windows 客户端经 OSS 网关（`https://osscdn.<主域名别名>/v1/projects/changyou-world/`）转发至畅游世界 Xboard 后端。网络及网关全部 200 正常响应。
+     - 根因：截图账号 `用户邮箱` 在畅游世界数据库（4971 用户）中根本不存在（用户未注册），且 Xboard 原生接口当账号不存在或密码错误时统一返回 HTTP 400 `{"status":"fail","message":"邮箱或密码错误"}`。客户端代码将 HTTP 400 判定为通用错误并提示「登录失败，请稍后重试。」，而非超时。
+  2. 畅游世界邮件发不出修复：
+     - 根因：`/www/.env` 中 `MAIL_DRIVER=null`，数据库设置表里残留无效的旧 Gmail 配置（`旧Gmail` 无密码，报错 535 BadCredentials）。
+     - 修复：将 `.env` 及数据库 `v2_settings` 中的邮件驱动和 SMTP 参数与正常运行的七七云对齐（`mail.suy.asia:465` SSL，发件人 `系统发信邮箱`），清理缓存并重启队列。
+     - 验证：容器内测试发送返回 `SUCCESS`；公网测试 `POST /api/v1/passport/comm/sendEmailVerify` 成功向 `用户邮箱` 投递验证码，返回 `{"status":"success","data":true}`。
+- **用户详情「流量」页签上线（2026-11-10；线上改动）**：node 新增只读接口 `GET /v1/subscriptions/:id/traffic` 与后台用户详情「流量」页签（提交 8199cec5 = 线上 ce988929 + 摘取 e6737bb24），无迁移，库仍 124。面板哈希 ca906873…→ 52b15706…（serve/worker active，换完 5 分钟 0 warn，门户 9000 与后台 9001 的 readyz 均 200）。备份 `pandora-postgres-20261110T070110Z.dump.age` 经 verify-backup 通过；回滚 `/root/pandora-predeploy-20261110-traffic-8199cec5/pandora.prev`（换回再重启两个服务）。验收：真实后台用一个线上用户调接口 200，daily 31 条、hourly 72 条；界面点开用户详情「流量」页签，显示扣量/下载/上传汇总，按日、按小时切换可见。未验证：按小时视图的数值未逐项对库。
