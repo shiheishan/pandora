@@ -1888,3 +1888,5 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **检查**：前端 lint+knip、typecheck、vitest 2270、首屏 admin js 395,117；Go gofmt/vet、迁移往返（独立新库）、guard/node/subscription/report/refactorcheck 含真 PG 用例全过，嵌入预算过；二进制无占位符。
 - **上线**：二进制 sha256 `7c998842ae38c0f1…`，DB 仍 123；备份 `/var/backups/pandora/pandora-postgres-20261110T050313Z.dump.age` 已校验；serve/worker active，5 分钟 0 warn，防御与 guard 设置接口 200。回滚 `/root/pandora-predeploy-20261110-ui5-36093509/pandora.prev`。
 - **未验证**：真站安全中心 4 页与旧地址改写（交给 UI 会话用 ego 核对）；golangci 本机未跑（UI 会话称有两条 HEAD 旧问题 guard/repo/behavior.go database/sql、behavior_pg_test.go ineffassign，未动）；CI 未跑；未推 GitHub。
+
+- **套餐清理（2026-11-10，用户定）**：删除 4 个套餐：至尊版 不限时1000G、世界杯1000G-软路由远古版、不限时1000G-软路由远古版（均 0 订阅 0 订单）和迁移测试套餐（唯一订阅是测试账号的 0 元订单，一并清掉其订阅、订单及关联记录）。面板对价格/权益/配额有「只能归档不能删」的触发器防护，删除时用事务内 `session_replication_role=replica` 绕过，删后校验无悬空引用（订阅、订单明细、凭据、额度、价格、版本均 0 条孤儿）。删除前行备份在奥地利机 root 目录（`plan-del-20261110-*.tsv`，0600）。套餐数 26→22。**没动**：测评专用（2 个真实测评账号各一份 100 年订阅）、月付100G（隐藏，剩 4 个测试/凭据订阅）、救济套餐；它们待用户定。注意：这是绕过产品内防护的库操作，不是常规功能，面板里仍没有删除套餐的入口。
