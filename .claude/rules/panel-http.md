@@ -82,3 +82,9 @@ paths:
 
 ## 告警中心（2026-11-10，迁移 00125）
 - `GET v1/alerts`、`POST v1/alerts/:id/ack`、`POST v1/alerts/ack-all`（notify 模块，`handler/alerts.go`）：只要登录，不挂幂等（确认只改「算不算待处理」，重发结果一样）；`TestAdminRoutesRequireAuth` 逐条钉住。口径见 module-notify.md「告警中心」。
+
+## 防御中心：每日拉取额度与自动临时封禁（2026-11-10 第 2 批，迁移 00127）
+- 用户定「开关不开，不然会误杀很多人」：`guard_settings.sub_daily_pull_limit`（0 = 不限，缺省 0）与 `auto_ban`（缺省关）默认都不生效；`auto_ban_hits`（5–10000，缺省 30）、`auto_ban_minutes`（5–43200，缺省 60）保存时填 0 补缺省（`withBanDefaults`）。
+- 每日额度（`service/autoban.go` 的 `dailyPulls`）：只管订阅，同一令牌北京时间一天的拉取在 Redis `guard:daily:<yyyymmdd>:<哈希前 32 位>` 上 INCR（26 小时过期），超了原因 `daily_quota`，按处置方式记或拦；排在猜链接之后、按来源限流之前，只数还没被前面拦下的；令牌 / IP 放行整体豁免；Redis 不可用时不计不拦。配置模拟按「账号 × 北京日」近似（日志里没有令牌）。
+- 自动临时封禁：只管订阅。热路径只计数（进程内 `banTracker`，按 `sourceNet`，10 分钟窗口，≤20000 个来源）。坏请求 = `NoteDenied`（不存在 / 失效的令牌）加命中 `token_enum` / `rate_ip` / `ua_deny` / `scanner_ip` / `score_block`（`autoBanCounts`；每日额度与机房来源不算）。到阈值非阻塞入队（256），`Run` 每 10 秒 `processBans` 后台处理 ≤20 个：放行名单里的不封、7 天内拉成功过（`FetchByIP` 有 ok / expired）的不封，否则 `repo.UpsertAutoBan` 写 `guard_rules`（ip、deny、subscription、`source='auto'`、`expires_at`）；已有自动封禁只把到期往后推，已有手加的同一条不动。审计 `guard.rule.auto_ban`，告警中心每天一条 `guard-autoban:<日>`（提示级）。监控模式下也写名单（名单在监控模式只记「本应拦」）。快照里自动封禁单独一个集合，命中原因 `auto_ban`。
+- 名单有效期：`guard_rules.expires_at`（空 = 永久）与 `source`（manual / auto；CHECK：auto 只能是带到期的 IP 拦截，到期必须晚于 created_at）。`POST guard/rules` 多收 `expires_minutes`（0–525600，0 = 永久）；`GET guard/rules` 每行多 `expires_at`、`source`。快照（`AllRules(now)`）只读没到期的，`Run` 每小时 `PurgeExpiredRules` 删到期的。迁移 Down 先删带到期的行再删列（否则它们会变成永久规则）。

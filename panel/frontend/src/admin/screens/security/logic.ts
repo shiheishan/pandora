@@ -117,6 +117,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['guard.case.suspend', '案件内停用账号'],
   ['guard.case.update', '改防御案件'],
   ['guard.rule.add', '加防御名单'],
+  ['guard.rule.auto_ban', '自动临时封禁来源'],
   ['guard.rule.delete', '删防御名单'],
   ['guard.settings.save', '改防御设置'],
   ['guard.trace_mark', '按水印查订阅归属'],

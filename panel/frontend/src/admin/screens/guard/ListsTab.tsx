@@ -6,14 +6,17 @@ import { noContent } from '../../../core/api'
 import { useApi } from '../../../shell/runtime'
 import { Button, Card, Input, Menu, Modal, Pager, QueryView, SearchField, Select, Table, Tag, TextArea, Toolbar, useToast, type TableColumn } from '../../../ui'
 import { useFailure, useGuardRules, useInvalidateGuard } from './queries'
+import { useNow } from '../../kit'
 import {
   ACTION_LABEL,
   addBody,
   addProblems,
   addResultText,
   emptyAddForm,
+  EXPIRY_OPTIONS,
   KIND_LABEL,
   reasonProblem,
+  ruleExpiryText,
   ruleValueText,
   SCOPE_LABEL,
   splitValues,
@@ -44,14 +47,20 @@ export function ListsTab() {
     offset,
   })
   const reset = () => setOffset(0)
+  const now = useNow()
 
   const columns: TableColumn<GuardRule>[] = [
     { key: 'value', header: '内容', render: (r) => <span className={`${css.mono} ${css.ellipsis}`} title={r.kind === 'token' ? '令牌只存哈希' : r.value}>{ruleValueText(r)}</span> },
     { key: 'kind', header: '类型', width: '150px', hideOnMobile: true, render: (r) => <span className={css.muted}>{KIND_LABEL[r.kind]}</span> },
     { key: 'action', header: '动作', width: '72px', render: (r) => <Tag tone={r.action === 'deny' ? 'danger' : 'ok'}>{ACTION_LABEL[r.action]}</Tag> },
     { key: 'scope', header: '范围', width: '110px', hideOnMobile: true, render: (r) => SCOPE_LABEL[r.scope] },
-    { key: 'note', header: '备注', hideOnMobile: true, render: (r) => <span className={`${css.ellipsis} ${css.muted}`}>{r.note || '—'}</span> },
-    { key: 'at', header: '添加时间', width: '168px', hideOnMobile: true, render: (r) => <span className={css.time}>{formatDateTime(r.created_at)}</span> },
+    { key: 'note', header: '备注', hideOnMobile: true, render: (r) => (
+      <span className={`${css.ellipsis} ${css.muted}`} title={r.note || undefined}>
+        {r.source === 'auto' && <Tag tone="warn">自动</Tag>} {r.note || '—'}
+      </span>
+    ) },
+    { key: 'at', header: '添加时间', width: '168px', hideOnMobile: true, hideBelow: 'tight', render: (r) => <span className={css.time}>{formatDateTime(r.created_at)}</span> },
+    { key: 'expires', header: '有效期', width: '188px', render: (r) => <span className={`${css.time} ${r.expires_at ? '' : css.muted}`}>{ruleExpiryText(r, now)}</span> },
     {
       key: 'actions',
       header: '',
@@ -166,6 +175,7 @@ function AddModal({ onClose }: { onClose: () => void }) {
           <Select label="范围" options={toOptions(RULE_SCOPES, SCOPE_LABEL)} value={form.scope} onChange={(e) => set({ scope: e.target.value as RuleScope })} />
         </div>
         <TextArea label="内容" rows={7} value={form.values} onChange={(e) => set({ values: e.target.value })} hint={hint} error={errors.values} />
+        <Select label="有效期" options={EXPIRY_OPTIONS} value={form.expires} onChange={(e) => set({ expires: e.target.value })} hint="到期后自动失效，每小时清理一次" error={errors.expires_minutes} />
         <Input label="备注（选填）" value={form.note} onChange={(e) => set({ note: e.target.value })} error={errors.note} hint="写明为什么加，以后好回头看" />
         <Input label="修改原因（选填，写进审计）" value={form.reason} onChange={(e) => set({ reason: e.target.value })} error={errors.reason} hint="审计里会记下这次加了哪些值和你写的原因" />
         <p className={css.faint}>网段不能太宽（IPv4 不比 /16 宽，IPv6 不比 /32 宽）；拦截规则也不能包含你当前的来源地址，免得把自己拦在外面。</p>

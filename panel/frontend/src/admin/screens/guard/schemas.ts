@@ -30,6 +30,10 @@ export const settingsSchema = z.object({
   sub_watermark: z.boolean(),
   alert_hits_per_hour: z.number().int(),
   alert_leak_ips: z.number().int(),
+  sub_daily_pull_limit: z.number().int(),
+  auto_ban: z.boolean(),
+  auto_ban_hits: z.number().int(),
+  auto_ban_minutes: z.number().int(),
   updated_at: z.string(),
 })
 export type GuardSettings = z.output<typeof settingsSchema>
@@ -42,6 +46,10 @@ const ruleSchema = z.object({
   value: z.string(),
   note: z.string(),
   created_at: z.string(),
+  /** 空是永久 */
+  expires_at: z.string().nullable(),
+  /** manual 后台手加，auto 自动临时封禁 */
+  source: z.enum(['manual', 'auto']),
 })
 export type GuardRule = z.output<typeof ruleSchema>
 export const rulesResponse = z.object({ rules: z.array(ruleSchema), total: z.number().int() })

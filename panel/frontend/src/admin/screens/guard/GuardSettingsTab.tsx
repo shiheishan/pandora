@@ -138,6 +138,29 @@ function Form({ saved }: { saved: GuardSettings }) {
         </div>
       </Card>
 
+      <Card title="拉取额度与自动封禁" subtitle="只管订阅拉取；两项默认都不开，打开前先在「只记录」下看几天会影响谁">
+        <div className={css.settingBlock}>
+          <NumberField
+            label="同一订阅链接每天最多拉取（次）"
+            value={form.dailyPullLimit}
+            onChange={(v) => set({ dailyPullLimit: v })}
+            error={errors.sub_daily_pull_limit}
+            hint="按北京时间一天计，超了按上面的处置方式处理。0 表示不限；正常客户端一天拉几次到几十次，建议从 50 起步。放行名单里的令牌不计。"
+          />
+          <SettingRow
+            title="自动临时封禁坏来源"
+            description="同一来源 10 分钟内反复猜链接、超每分钟上限、命中客户端黑名单或扫描器、风险分到拦截线，次数到了下面的数，而且 7 天内没成功拉过订阅，就自动加一条带到期时间的拦截名单。放行名单里的来源不封；封错了到「名单」里删掉那一条。"
+            checked={form.autoBan}
+            onChange={(v) => set({ autoBan: v })}
+          >
+            <div className={css.settingBlock}>
+              <NumberField label="10 分钟内坏请求达到（次）" value={form.autoBanHits} onChange={(v) => set({ autoBanHits: v })} error={errors.auto_ban_hits} hint="5 到 10000，默认 30" />
+              <NumberField label="封多久（分钟）" value={form.autoBanMinutes} onChange={(v) => set({ autoBanMinutes: v })} error={errors.auto_ban_minutes} hint="5 到 43200（30 天），默认 60；同一来源再犯会从再犯时起重新计" />
+            </div>
+          </SettingRow>
+        </div>
+      </Card>
+
       <Card title="面板入口防御" subtitle="只管用户端与后台的登录、注册、找回密码、邮件登录这些公开入口，不影响订阅拉取">
         <div className={css.settingBlock}>
           <NumberField

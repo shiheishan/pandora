@@ -17,6 +17,9 @@ type Rule struct {
 	Note      string     `gorm:"column:note"`
 	CreatedBy *uuid.UUID `gorm:"column:created_by;type:uuid"`
 	CreatedAt time.Time  `gorm:"column:created_at;autoCreateTime"`
+	// ExpiresAt 为空是永久；Source 是 manual（后台手加）或 auto（自动临时封禁）
+	ExpiresAt *time.Time `gorm:"column:expires_at"`
+	Source    string     `gorm:"column:source;default:manual"`
 }
 
 // TableName 固定表名。
@@ -41,6 +44,10 @@ type Settings struct {
 	SubWatermark        bool       `gorm:"column:sub_watermark"`
 	AlertHitsPerHour    int        `gorm:"column:alert_hits_per_hour"`
 	AlertLeakIPs        int        `gorm:"column:alert_leak_ips"`
+	SubDailyPullLimit   int        `gorm:"column:sub_daily_pull_limit"`
+	AutoBan             bool       `gorm:"column:auto_ban"`
+	AutoBanHits         int        `gorm:"column:auto_ban_hits"`
+	AutoBanMinutes      int        `gorm:"column:auto_ban_minutes"`
 	UpdatedBy           *uuid.UUID `gorm:"column:updated_by;type:uuid"`
 	UpdatedAt           time.Time  `gorm:"column:updated_at;autoUpdateTime"`
 }

@@ -193,7 +193,7 @@ func (s *Service) IPProfileOf(ctx context.Context, ip string) (IPProfile, error)
 	switch {
 	case sr.ipAllow.has(addr):
 		out.Listed = ActionAllow
-	case sr.ipDeny.has(addr):
+	case sr.ipDeny.has(addr) || sr.ipAutoBan.has(addr):
 		out.Listed = ActionDeny
 	}
 	return out, nil

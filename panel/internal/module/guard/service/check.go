@@ -128,6 +128,8 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 			reason = ReasonTokenDeny
 		case sr.ipDeny.has(addr):
 			reason = ReasonIPDeny
+		case sr.ipAutoBan.has(addr):
+			reason = ReasonAutoBan
 		case !uaTrusted && containsAny(ua, sr.uaDeny):
 			reason = ReasonUADeny
 		}
@@ -137,6 +139,10 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 		if reason == "" && scope == ScopeSubscription && snap.enumLimit > 0 && ip != "" && s.enum.count(src, s.clock()) >= snap.enumLimit {
 			reason = ReasonTokenEnum
 			s.scans.note(src, ip, s.clock())
+		}
+		// 每日额度只数还没被前面拦下的拉取（被拦的本来就拉不到）；令牌放行名单整体豁免（allowed 已为真，到不了这里）
+		if reason == "" && scope == ScopeSubscription && snap.dailyPullLimit > 0 && hash != "" && s.dailyPulls(ctx, hash) > snap.dailyPullLimit {
+			reason = ReasonDailyQuota
 		}
 		if reason == "" && pol.ipPerMin > 0 && s.lim != nil && ip != "" {
 			if err := s.lim.Allow(ctx, ratelimit.PerMinute("guard_"+scope+"_ip", pol.ipPerMin), src); err != nil {
@@ -150,6 +156,9 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 	if reason == "" {
 		s.count(scope, VerdictPass, "")
 		return DecisionPass
+	}
+	if scope == ScopeSubscription && kind == kindBlock && autoBanCounts[reason] {
+		s.noteBad(snap, ip, reason)
 	}
 
 	enforce := snap.mode == ModeEnforce

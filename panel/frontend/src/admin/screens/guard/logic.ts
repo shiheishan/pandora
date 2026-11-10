@@ -1,4 +1,4 @@
-import { formatCount } from '../../../core/format'
+import { formatCount, formatDateTime } from '../../../core/format'
 import type { GuardBucket, GuardMode, GuardRule, GuardSettings, RuleAction, RuleKind, RuleScope, ScopeStats } from './schemas'
 
 export const MODE_LABEL: Record<GuardMode, string> = { monitor: '只记录，不拦', enforce: '开始拦截' }
@@ -18,6 +18,8 @@ export const REASON_LABEL: Record<string, string> = {
   score_honeypot: '风险分到了蜜罐线',
   score_block: '风险分到了拦截线',
   token_enum: '反复试不存在的订阅链接（猜链接）',
+  daily_quota: '超过每日拉取次数',
+  auto_ban: '来源已被自动临时封禁',
   ipv6_rejected: '用户用 IPv6 网络登录或使用面板，被拒绝',
 }
 export const reasonLabel = (r: string): string => REASON_LABEL[r] ?? r
@@ -122,10 +124,27 @@ export interface AddForm {
   note: string
   /** 修改原因，选填，写进审计 */
   reason: string
+  /** 有效期（分钟），'0' = 永久；取值见 EXPIRY_OPTIONS */
+  expires: string
+}
+
+/** 添加名单的有效期选项（分钟） */
+export const EXPIRY_OPTIONS = [
+  { value: '0', label: '永久' },
+  { value: '60', label: '1 小时' },
+  { value: '1440', label: '1 天' },
+  { value: '10080', label: '7 天' },
+  { value: '43200', label: '30 天' },
+]
+
+/** 名单的有效期显示：永久、已过期（等每小时清理时删掉）、到期时刻 */
+export function ruleExpiryText(r: Pick<GuardRule, 'expires_at'>, now: Date): string {
+  if (!r.expires_at) return '永久'
+  return new Date(r.expires_at).getTime() <= now.getTime() ? '已过期' : `${formatDateTime(r.expires_at)} 到期`
 }
 
 export function emptyAddForm(): AddForm {
-  return { kind: 'ip', action: 'deny', scope: 'subscription', values: '', note: '', reason: '' }
+  return { kind: 'ip', action: 'deny', scope: 'subscription', values: '', note: '', reason: '', expires: '0' }
 }
 
 export const MAX_VALUES = 1000
@@ -156,7 +175,7 @@ export function addProblems(f: AddForm): Record<string, string> {
 }
 
 export function addBody(f: AddForm) {
-  return { kind: f.kind, action: f.action, scope: f.scope, values: splitValues(f.values), note: f.note.trim(), reason: f.reason.trim() }
+  return { kind: f.kind, action: f.action, scope: f.scope, values: splitValues(f.values), note: f.note.trim(), reason: f.reason.trim(), expires_minutes: Number(f.expires) }
 }
 
 export function addResultText(r: { added: number; existing: number; invalid: readonly string[] }): { text: string; tone: 'ok' | 'danger' } {
@@ -186,6 +205,10 @@ export interface SettingsForm {
   subWatermark: boolean
   alertHits: string
   alertLeakIPs: string
+  dailyPullLimit: string
+  autoBan: boolean
+  autoBanHits: string
+  autoBanMinutes: string
 }
 
 export function settingsToForm(s: GuardSettings): SettingsForm {
@@ -206,6 +229,10 @@ export function settingsToForm(s: GuardSettings): SettingsForm {
     subWatermark: s.sub_watermark,
     alertHits: String(s.alert_hits_per_hour),
     alertLeakIPs: String(s.alert_leak_ips),
+    dailyPullLimit: String(s.sub_daily_pull_limit),
+    autoBan: s.auto_ban,
+    autoBanHits: String(s.auto_ban_hits),
+    autoBanMinutes: String(s.auto_ban_minutes),
   }
 }
 
@@ -229,6 +256,11 @@ export function settingsProblems(f: SettingsForm): Record<string, string> {
   range('alert_hits_per_hour', f.alertHits, 10_000_000, '填 0 到 10000000，0 表示不告警')
   range('alert_leak_ips', f.alertLeakIPs, 1000, '填 0 到 1000，0 表示不告警')
   range('sub_enum_limit', f.subEnumLimit, 200, '填 0 到 200 的整数，0 表示不启用')
+  range('sub_daily_pull_limit', f.dailyPullLimit, 100000, '填 0 到 100000，0 表示不限')
+  const hits = range('auto_ban_hits', f.autoBanHits, 10000, '填 5 到 10000')
+  if (hits !== null && hits < 5) out.auto_ban_hits = '填 5 到 10000'
+  const mins = range('auto_ban_minutes', f.autoBanMinutes, 43200, '填 5 到 43200 分钟（30 天）')
+  if (mins !== null && mins < 5) out.auto_ban_minutes = '填 5 到 43200 分钟（30 天）'
   if (obs !== null && hp !== null && blk !== null && Object.keys(out).length === 0) {
     if (obs > 0 && hp > 0 && obs > hp) out.score_honeypot = '观察线不能高于蜜罐线'
     else if (hp > 0 && blk > 0 && hp > blk) out.score_block = '蜜罐线不能高于拦截线'
@@ -255,6 +287,10 @@ export function settingsBody(f: SettingsForm, reason: string) {
     sub_watermark: f.subWatermark,
     alert_hits_per_hour: Number(f.alertHits),
     alert_leak_ips: Number(f.alertLeakIPs),
+    sub_daily_pull_limit: Number(f.dailyPullLimit),
+    auto_ban: f.autoBan,
+    auto_ban_hits: Number(f.autoBanHits),
+    auto_ban_minutes: Number(f.autoBanMinutes),
     reason: reason.trim(),
   }
 }

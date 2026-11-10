@@ -42,3 +42,5 @@ paths:
   - 徽标：`guardBadges(attention, alerts)` 把待确认告警算进侧栏「安全」的数，落在「日志」页签与「告警」分段；`AttentionBar` 第一项「待确认告警 N 条」。
   - 工作台（`Workbench.tsx`）：安全模块每页页头一个「工作台 N」按钮（N = 待确认告警 + 待复核账号 + 处理中案件），点开右侧抽屉：最近 5 条待确认告警（就地确认、全部确认、看全部）与待处理五项（建议封禁、关注、案件、24 小时要求验证、24 小时本应拦截），每项链到处理页；抽屉打开才取列表。
   - 溯源深链：`#/security/todo/trace?ip=<IP>` / `?account=<用户 id>` 直接打开画像抽屉，`?q=` 预填并搜索（`behaviorLogic.ts` 的 `traceStartOf`，`SearchCard` 按查询串做 key 重挂）。⌘K 的「溯源」组靠它（见 frontend-shells.md）。后端搜索整串是 UUID 时按用户 id 找账号（`guard/service/profile.go` 的 `Search`）。
+
+- 每日额度与自动封禁（2026-11-10 第 2 批，后端见 panel-http.md 同名一节）：防御设置页「订阅防御」卡下面一张「拉取额度与自动封禁」卡：每日额度数字框（0 = 不限）+「自动临时封禁坏来源」`SettingRow`（打开才展开次数与时长两个框），默认都关；`logic.ts` 的 `settingsProblems` 与后端同文案。名单表多「有效期」列（`ruleExpiryText`：永久 / 已过期 / 某时到期），自动封禁的行备注前有「自动」标签；添加名单弹窗多「有效期」下拉（`EXPIRY_OPTIONS`：永久、1 小时、1 天、7 天、30 天）。原因 `daily_quota`、`auto_ban` 的中文名在 `REASON_LABEL`，审计 `guard.rule.auto_ban` 在 `ACTION_NAMES`。假后端 `dev/mock/admin/guard.ts` 同口径（种子带一条自动封禁）。
