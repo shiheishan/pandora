@@ -149,6 +149,10 @@ function AccountBody({ p, onOpen }: { p: AccountProfile; onOpen: (t: ProfileTarg
           </p>
         </Card>
       )}
+      <Card title="AI 画像" extra={<Tag>待接入</Tag>}>
+        {/* 用户 11-10 定：先留位置，接不接外部模型以后再定；接入时只传脱敏汇总，判定是固定结构，只作参考不自动处置 */}
+        <p className={css.faint}>还没有接入。接入后会把这个账号的脱敏汇总（拉取次数、来源网络类型、设备数，不含 IP、邮箱与订阅链接）交给模型，按固定格式给出判断，只作参考、不自动处置。</p>
+      </Card>
       <Card title="来源 IP" subtitle="点 IP 看它还被谁用过" flush>
         <Table<AccountProfile['ips'][number]>
           label="账号的来源"
