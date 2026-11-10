@@ -239,7 +239,7 @@ func TestUpdateNodeRuntimes(t *testing.T) {
 		{NodeID: n2, Status: "degraded", Reason: reason, ReasonNodeID: &n1},
 		{NodeID: n3, Status: "down"},
 	}
-	ids, err := r.UpdateNodeRuntimes(ctx, sS, rows1, at1)
+	ids, err := updateNodeRuntimes(ctx, r, sS, rows1, at1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +254,7 @@ func TestUpdateNodeRuntimes(t *testing.T) {
 	assertNodeRuntimeNull(t, d, ctx, n3)
 
 	at2 := time.Date(2026, 2, 1, 11, 0, 0, 0, time.UTC)
-	ids, err = r.UpdateNodeRuntimes(ctx, sS, rows1, at2)
+	ids, err = updateNodeRuntimes(ctx, r, sS, rows1, at2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +269,7 @@ func TestUpdateNodeRuntimes(t *testing.T) {
 		{NodeID: n1, Status: "running"},
 		{NodeID: n2, Status: "running"},
 	}
-	ids, err = r.UpdateNodeRuntimes(ctx, sS, rows3, at3)
+	ids, err = updateNodeRuntimes(ctx, r, sS, rows3, at3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +279,7 @@ func TestUpdateNodeRuntimes(t *testing.T) {
 	assertNodeRuntime(t, d, ctx, n1, sessStr("running"), nil, nil, at1)
 	assertNodeRuntime(t, d, ctx, n2, sessStr("running"), nil, nil, at3)
 
-	ids, err = r.UpdateNodeRuntimes(ctx, sS, nil, at3)
+	ids, err = updateNodeRuntimes(ctx, r, sS, nil, at3)
 	if err != nil {
 		t.Fatal(err)
 	}

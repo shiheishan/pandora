@@ -244,31 +244,26 @@ func runtimeRows(nodes []NodeRuntime) []repo.NodeRuntimeRow {
 	return rows
 }
 
-// RecordHeartbeat 记一拍心跳：服务器的最后心跳时间每拍写；节点运行状态只写这台服务器名下、真的变了的
-// （不属于这台服务器的节点 id 由 SQL 条件忽略）。
-func (s *Service) RecordHeartbeat(ctx context.Context, serverID uuid.UUID, nodes []NodeRuntime, at time.Time) error {
-	rows := runtimeRows(nodes)
+// RecordHeartbeat 记一拍心跳，整拍一条语句（repo.RecordBeat）：服务器的最后心跳时间每拍写；实例的心跳时间按 instanceBeatGrain 的粒度写；
+// 节点运行状态只写这台服务器名下、真的变了的（不属于这台服务器的节点 id 由 SQL 条件忽略），这台机器自己的那份同理
+// （多机时 nodes 上是最后一台写的为准）；m 不为 nil 时顺带记一个机器指标点（整数口径；CPU 封顶 10000bp；同一时刻重复的点丢弃）。
+func (s *Service) RecordHeartbeat(ctx context.Context, serverID uuid.UUID, nodes []NodeRuntime, m *HostMetrics, at time.Time) error {
+	w := repo.BeatWrite{ServerID: serverID, At: at, InstanceStaleBefore: at.Add(-instanceBeatGrain), Rows: runtimeRows(nodes)}
 	if inst, ok := instanceFrom(ctx); ok {
-		if err := s.touchInstanceBeat(ctx, inst, at); err != nil {
-			return err
-		}
-		// 这台机器自己的那份（多机时 nodes 上是最后一台写的为准）
-		if err := s.repo.UpsertInstanceRuntimes(ctx, serverID, inst, rows, at); err != nil {
-			return err
-		}
+		w.InstanceID = inst
 	}
-	prev, found, err := s.repo.TouchServerHeartbeat(ctx, serverID, at)
+	if m != nil {
+		row := metricRow(*m, at)
+		w.Metric = &row
+	}
+	res, err := s.repo.RecordBeat(ctx, w)
 	if err != nil {
 		return err
 	}
-	if found && beatFlipsOnline(prev, at) {
+	if res.Found && beatFlipsOnline(res.Prev, at) {
 		s.serverChanged(ctx, realtime.OpUpdate, serverID)
 	}
-	ids, err := s.repo.UpdateNodeRuntimes(ctx, serverID, rows, at)
-	if err != nil {
-		return err
-	}
-	s.nodesChanged(ctx, ids)
+	s.nodesChanged(ctx, res.Changed)
 	return nil
 }
 

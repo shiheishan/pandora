@@ -112,10 +112,6 @@ func (f *fakeBackend) IngestOnline(context.Context, uuid.UUID, []service.OnlineE
 	return nil
 }
 
-func (f *fakeBackend) RecordMetrics(context.Context, uuid.UUID, service.HostMetrics, time.Time) error {
-	return nil
-}
-
 func (f *fakeBackend) RenewCertificate(_ context.Context, _ uuid.UUID, certSerial *big.Int, _ []byte) ([]byte, []byte, error) {
 	f.mu.Lock()
 	f.renewSerials = append(f.renewSerials, new(big.Int).Set(certSerial))
@@ -127,7 +123,7 @@ func (f *fakeBackend) RecordHello(context.Context, uuid.UUID, service.Hello, tim
 	return nil
 }
 
-func (f *fakeBackend) RecordHeartbeat(context.Context, uuid.UUID, []service.NodeRuntime, time.Time) error {
+func (f *fakeBackend) RecordHeartbeat(context.Context, uuid.UUID, []service.NodeRuntime, *service.HostMetrics, time.Time) error {
 	return nil
 }
 

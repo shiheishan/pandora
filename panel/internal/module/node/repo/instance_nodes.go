@@ -1,35 +1,13 @@
 // 每台机器各自报的节点运行状态与配置回执（server_instance_nodes，迁移 00131）。
-// nodes 上合并的那份由 session.go 照旧写；这里只多记「是哪台机器报的」，只在值变了时写。
+// 这里是配置回执的两项；每拍心跳里的运行状态由 beat.go 的 RecordBeat 与 nodes 上合并的那份一起写。
 package repo
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
 )
-
-// UpsertInstanceRuntimes 写这台机器一拍心跳里的节点运行状态：只写这台服务器名下、未删除的节点，
-// 且状态与原因真的变了才写；runtime_state_at 只在变化时前进。rows 与 UpdateNodeRuntimes 是同一份（调用方已去重）。
-func (r *Repo) UpsertInstanceRuntimes(ctx context.Context, serverID, instanceID uuid.UUID, rows []NodeRuntimeRow, at time.Time) error {
-	if len(rows) == 0 {
-		return nil
-	}
-	payload, err := json.Marshal(rows)
-	if err != nil {
-		return err
-	}
-	return r.d.Conn(ctx).Exec(`INSERT INTO server_instance_nodes AS s (instance_id, node_id, runtime_status, runtime_reason, runtime_state_at)
-SELECT ?, x.id, x.status, x.reason, CAST(? AS timestamptz)
-  FROM jsonb_to_recordset(CAST(? AS jsonb)) AS x(id uuid, status text, reason text)
-  JOIN nodes n ON n.id = x.id AND n.server_id = ? AND n.deleted_at IS NULL
-ON CONFLICT (instance_id, node_id) DO UPDATE SET
-  runtime_status = EXCLUDED.runtime_status, runtime_reason = EXCLUDED.runtime_reason,
-  runtime_state_at = EXCLUDED.runtime_state_at
-WHERE ROW(s.runtime_status, s.runtime_reason) IS DISTINCT FROM ROW(EXCLUDED.runtime_status, EXCLUDED.runtime_reason)`,
-		instanceID, at, string(payload), serverID).Error
-}
 
 // MarkInstanceConfigApplied 记这台机器上节点已应用某版配置（清掉这台机器的失败记录）；已是这一版且没有失败记录时不写。
 func (r *Repo) MarkInstanceConfigApplied(ctx context.Context, serverID, instanceID, nodeID uuid.UUID, sha string, at time.Time) error {

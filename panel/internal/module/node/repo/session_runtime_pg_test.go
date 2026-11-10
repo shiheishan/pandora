@@ -43,7 +43,7 @@ func TestUpdateNodeRuntimesReasonNodeScoped(t *testing.T) {
 	for i, s := range steps {
 		at := base.Add(time.Duration(i) * time.Minute)
 		ref := s.ref
-		ids, err := r.UpdateNodeRuntimes(ctx, sS, []NodeRuntimeRow{
+		ids, err := updateNodeRuntimes(ctx, r, sS, []NodeRuntimeRow{
 			{NodeID: n1, Status: "degraded", Reason: sessStr(s.reason), ReasonNodeID: &ref},
 		}, at)
 		if err != nil {
@@ -99,7 +99,7 @@ func TestUpdateNodeRuntimesCertState(t *testing.T) {
 		CertErrorDetail: sessStr("detail"),
 		CertNextAttempt: &next1,
 	}
-	ids, err := r.UpdateNodeRuntimes(ctx, srv, []NodeRuntimeRow{row}, at1)
+	ids, err := updateNodeRuntimes(ctx, r, srv, []NodeRuntimeRow{row}, at1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestUpdateNodeRuntimesCertState(t *testing.T) {
 	assertNodeCert(t, d, ctx, nodeID, true, &at1)
 
 	at2 := time.Date(2026, 4, 1, 11, 0, 0, 0, time.UTC)
-	ids, err = r.UpdateNodeRuntimes(ctx, srv, []NodeRuntimeRow{row}, at2)
+	ids, err = updateNodeRuntimes(ctx, r, srv, []NodeRuntimeRow{row}, at2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestUpdateNodeRuntimesCertState(t *testing.T) {
 	at3 := time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC)
 	row2 := row
 	row2.CertNextAttempt = &next2
-	ids, err = r.UpdateNodeRuntimes(ctx, srv, []NodeRuntimeRow{row2}, at3)
+	ids, err = updateNodeRuntimes(ctx, r, srv, []NodeRuntimeRow{row2}, at3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestUpdateNodeRuntimesCertState(t *testing.T) {
 
 	at4 := time.Date(2026, 4, 1, 13, 0, 0, 0, time.UTC)
 	empty := NodeRuntimeRow{NodeID: nodeID, Status: "running"}
-	ids, err = r.UpdateNodeRuntimes(ctx, srv, []NodeRuntimeRow{empty}, at4)
+	ids, err = updateNodeRuntimes(ctx, r, srv, []NodeRuntimeRow{empty}, at4)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestUpdateNodeRuntimesRealityTarget(t *testing.T) {
 	}
 
 	at1 := time.Date(2026, 4, 2, 9, 0, 30, 0, time.UTC)
-	ids, err := r.UpdateNodeRuntimes(ctx, srv, []NodeRuntimeRow{row}, at1)
+	ids, err := updateNodeRuntimes(ctx, r, srv, []NodeRuntimeRow{row}, at1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestUpdateNodeRuntimesRealityTarget(t *testing.T) {
 	}
 
 	// 同一次检测的结果每拍心跳都带：不重写
-	ids, err = r.UpdateNodeRuntimes(ctx, srv, []NodeRuntimeRow{row}, at1.Add(30*time.Second))
+	ids, err = updateNodeRuntimes(ctx, r, srv, []NodeRuntimeRow{row}, at1.Add(30*time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func TestUpdateNodeRuntimesRealityTarget(t *testing.T) {
 	failed := row
 	failed.RealityCheckedAt = &checked2
 	failed.RealityErrorCode = sessStr("timeout")
-	ids, err = r.UpdateNodeRuntimes(ctx, srv, []NodeRuntimeRow{failed}, checked2)
+	ids, err = updateNodeRuntimes(ctx, r, srv, []NodeRuntimeRow{failed}, checked2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +209,7 @@ func TestUpdateNodeRuntimesRealityTarget(t *testing.T) {
 	}
 
 	// 心跳不再带（入站换成非 REALITY）：清空
-	ids, err = r.UpdateNodeRuntimes(ctx, srv, []NodeRuntimeRow{{NodeID: nodeID, Status: "running"}}, checked2.Add(time.Minute))
+	ids, err = updateNodeRuntimes(ctx, r, srv, []NodeRuntimeRow{{NodeID: nodeID, Status: "running"}}, checked2.Add(time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}

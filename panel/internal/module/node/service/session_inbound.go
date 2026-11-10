@@ -18,17 +18,12 @@ func (s *Session) log(ctx context.Context) *zap.Logger {
 	return plog.From(ctx).With(zap.String("session_id", s.id))
 }
 
-// HandleHeartbeat 记一拍心跳：服务器的最后心跳时间（每拍写）、各节点运行状态（只在变化时写）、机器指标。
+// HandleHeartbeat 记一拍心跳：服务器的最后心跳时间（每拍写）、各节点运行状态（只在变化时写）、机器指标，一条语句一起落库。
 func (s *Session) HandleHeartbeat(ctx context.Context, hb Heartbeat) {
 	ctx = withInstance(ctx, s.instanceID)
 	at := s.m.now()
-	if err := s.m.b.RecordHeartbeat(ctx, s.serverID, hb.Nodes, at); err != nil {
+	if err := s.m.b.RecordHeartbeat(ctx, s.serverID, hb.Nodes, hb.Metrics, at); err != nil {
 		s.log(ctx).Error("记录心跳失败", zap.Error(err))
-	}
-	if hb.Metrics != nil {
-		if err := s.m.b.RecordMetrics(ctx, s.serverID, *hb.Metrics, at); err != nil {
-			s.log(ctx).Warn("记录机器指标失败", zap.Error(err))
-		}
 	}
 }
 

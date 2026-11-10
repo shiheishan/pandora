@@ -4,7 +4,6 @@ package repo
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -67,88 +66,6 @@ type NodeRuntimeRow struct {
 	RealityGroup       *int32     `json:"reality_group"`
 	RealityH2          *bool      `json:"reality_h2"`
 	RealityHandshakeMS *int32     `json:"reality_handshake_ms"`
-}
-
-// UpdateNodeRuntimes 一条语句写一拍里多个节点的运行状态、证书状态与 REALITY 自测结果：只写这台服务器名下、未删除、
-// 且运行状态三元组、证书五元组或自测七元组真的变了的节点（自测结果带检测时间，节点每测一次才变一次）；
-// runtime_state_at 只在运行状态变化时前进，cert_state_at 只在证书五元组变化时前进（全空则 NULL，否则为 at）。
-// runtime_reason_node_id 只保留同一台服务器上未删除的占用节点 id，否则置 NULL。
-// 返回写了的节点 id。rows 里节点 id 不重复（调用方去重）。
-//
-// 用 jsonb_to_recordset 传一批行：GORM 会把切片参数展开成逗号列表，unnest(?::uuid[]) 这类写法传不了数组。
-func (r *Repo) UpdateNodeRuntimes(ctx context.Context, serverID uuid.UUID, rows []NodeRuntimeRow, at time.Time) ([]uuid.UUID, error) {
-	if len(rows) == 0 {
-		return []uuid.UUID{}, nil
-	}
-	payload, err := json.Marshal(rows)
-	if err != nil {
-		return nil, err
-	}
-	var ids []uuid.UUID
-	err = r.d.Conn(ctx).Raw(`WITH v AS (
-  SELECT x.id, x.status, x.reason, o.id AS reason_node_id,
-         x.cert_identifier, x.cert_not_after, x.cert_error_code, x.cert_error_detail, x.cert_next_attempt_at,
-         x.reality_checked_at, x.reality_error_code, x.reality_tls13, x.reality_hybrid_ok, x.reality_group, x.reality_h2,
-         x.reality_handshake_ms
-  FROM jsonb_to_recordset(CAST(? AS jsonb)) AS x(
-    id uuid, status text, reason text, reason_node_id uuid,
-    cert_identifier text, cert_not_after timestamptz, cert_error_code text, cert_error_detail text, cert_next_attempt_at timestamptz,
-    reality_checked_at timestamptz, reality_error_code text, reality_tls13 boolean, reality_hybrid_ok boolean,
-    reality_group integer, reality_h2 boolean, reality_handshake_ms integer
-  )
-  LEFT JOIN nodes o ON o.id = x.reason_node_id AND o.server_id = ? AND o.deleted_at IS NULL
-)
-UPDATE nodes n SET
-  runtime_status = v.status,
-  runtime_reason = v.reason,
-  runtime_reason_node_id = v.reason_node_id,
-  runtime_state_at = CASE
-    WHEN ROW(n.runtime_status, n.runtime_reason, n.runtime_reason_node_id)
-         IS DISTINCT FROM ROW(v.status, v.reason, v.reason_node_id)
-    THEN CAST(? AS timestamptz) ELSE n.runtime_state_at END,
-  cert_identifier = v.cert_identifier,
-  cert_not_after = v.cert_not_after,
-  cert_error_code = v.cert_error_code,
-  cert_error_detail = v.cert_error_detail,
-  cert_next_attempt_at = v.cert_next_attempt_at,
-  cert_state_at = CASE
-    WHEN ROW(n.cert_identifier, n.cert_not_after, n.cert_error_code, n.cert_error_detail, n.cert_next_attempt_at)
-         IS DISTINCT FROM ROW(v.cert_identifier, v.cert_not_after, v.cert_error_code, v.cert_error_detail, v.cert_next_attempt_at)
-    THEN CASE
-      WHEN v.cert_identifier IS NULL AND v.cert_not_after IS NULL AND v.cert_error_code IS NULL
-           AND v.cert_error_detail IS NULL AND v.cert_next_attempt_at IS NULL
-      THEN NULL
-      ELSE CAST(? AS timestamptz)
-    END
-    ELSE n.cert_state_at
-  END,
-  reality_checked_at = v.reality_checked_at,
-  reality_error_code = v.reality_error_code,
-  reality_tls13 = v.reality_tls13,
-  reality_hybrid_ok = v.reality_hybrid_ok,
-  reality_group = v.reality_group,
-  reality_h2 = v.reality_h2,
-  reality_handshake_ms = v.reality_handshake_ms
-FROM v
-WHERE n.id = v.id AND n.server_id = ? AND n.deleted_at IS NULL
-  AND (
-    ROW(n.runtime_status, n.runtime_reason, n.runtime_reason_node_id)
-        IS DISTINCT FROM ROW(v.status, v.reason, v.reason_node_id)
-    OR ROW(n.cert_identifier, n.cert_not_after, n.cert_error_code, n.cert_error_detail, n.cert_next_attempt_at)
-        IS DISTINCT FROM ROW(v.cert_identifier, v.cert_not_after, v.cert_error_code, v.cert_error_detail, v.cert_next_attempt_at)
-    OR ROW(n.reality_checked_at, n.reality_error_code, n.reality_tls13, n.reality_hybrid_ok, n.reality_group, n.reality_h2,
-           n.reality_handshake_ms)
-        IS DISTINCT FROM ROW(v.reality_checked_at, v.reality_error_code, v.reality_tls13, v.reality_hybrid_ok, v.reality_group,
-           v.reality_h2, v.reality_handshake_ms)
-  )
-RETURNING n.id`, string(payload), serverID, at, at, serverID).Scan(&ids).Error
-	if err != nil {
-		return nil, err
-	}
-	if len(ids) == 0 {
-		return []uuid.UUID{}, nil
-	}
-	return ids, nil
 }
 
 // MarkConfigApplied 记节点已应用某版配置：写 applied_config_*，清掉 apply_failed_*（成功应用了更新的版本）。

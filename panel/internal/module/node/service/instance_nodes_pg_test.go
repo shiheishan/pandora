@@ -21,10 +21,10 @@ func TestInstanceNodeStatesPG(t *testing.T) {
 	shaNew, shaOld := strings.Repeat("a", 64), strings.Repeat("b", 64)
 
 	// A 跑着；B 降级。别的服务器的节点 id 由 SQL 条件忽略
-	if err := e.svc.RecordHeartbeat(withInstance(ctx, ia), sid, []NodeRuntime{{NodeID: node, Status: RuntimeRunning}, {NodeID: other, Status: RuntimeRunning}}, at); err != nil {
+	if err := e.svc.RecordHeartbeat(withInstance(ctx, ia), sid, []NodeRuntime{{NodeID: node, Status: RuntimeRunning}, {NodeID: other, Status: RuntimeRunning}}, nil, at); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.RecordHeartbeat(withInstance(ctx, ib), sid, []NodeRuntime{{NodeID: node, Status: RuntimeDegraded, Reason: "port_in_use"}}, at); err != nil {
+	if err := e.svc.RecordHeartbeat(withInstance(ctx, ib), sid, []NodeRuntime{{NodeID: node, Status: RuntimeDegraded, Reason: "port_in_use"}}, nil, at); err != nil {
 		t.Fatal(err)
 	}
 	// A 装上新版；B 装不上新版、仍在跑旧版
@@ -88,7 +88,7 @@ func TestInstanceNodeStatesPG(t *testing.T) {
 		}
 	}
 	readAt(&before)
-	if err := e.svc.RecordHeartbeat(withInstance(ctx, ia), sid, []NodeRuntime{{NodeID: node, Status: RuntimeRunning}}, at.Add(time.Minute)); err != nil {
+	if err := e.svc.RecordHeartbeat(withInstance(ctx, ia), sid, []NodeRuntime{{NodeID: node, Status: RuntimeRunning}}, nil, at.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	readAt(&after)
