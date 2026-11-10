@@ -12,7 +12,7 @@ import { recordAdminAudit } from './security.ts'
 const MODES = ['off', 'monitor', 'enforce'] as const
 type Mode = (typeof MODES)[number]
 const FIELDS = ['mode', 'level2', 'level3', 'level4', 'level5'] as const
-/** 原因与策略表同口径：必填，最多 200 字（按字符计） */
+/** 原因与策略表同口径：选填，最多 200 字（按字符计） */
 const NOTE_MAX = 200
 
 interface Settings {
@@ -33,7 +33,7 @@ const err = (status: number, code: string, message: string, fields?: Record<stri
 const RANK: Record<Mode, number> = { off: 0, monitor: 1, enforce: 2 }
 const lower = (a: Mode, b: Mode): Mode => (RANK[a] <= RANK[b] ? a : b)
 
-/** 与 Go 的 UpdateDefenseSettings 同：五项都要给且取值合法、原因必填，否则整份 422 并按字段指出；内容没变不推进修订号 */
+/** 与 Go 的 UpdateDefenseSettings 同：五项都要给且取值合法、原因选填但 ≤200 字，否则整份 422 并按字段指出；内容没变不推进修订号 */
 async function putSettings(ctx: MockContext): Promise<MockResult> {
   const body = await ctx.body()
   if (!body) return err(400, 'bad_request', '请求体不是合法 JSON')
@@ -42,8 +42,7 @@ async function putSettings(ctx: MockContext): Promise<MockResult> {
   const fields: Record<string, string> = {}
   for (const f of FIELDS) if (!(MODES as readonly unknown[]).includes(body[f])) fields[f] = '取值只能是 off、monitor 或 enforce'
   const note = typeof body.note === 'string' ? body.note.trim() : ''
-  if (note === '') fields.note = '必填：写明为什么改（会进审计）'
-  else if ([...note].length > NOTE_MAX) fields.note = `原因最多 ${NOTE_MAX} 字`
+  if ([...note].length > NOTE_MAX) fields.note = `原因最多 ${NOTE_MAX} 字`
   if (Object.keys(fields).length > 0) return err(422, 'validation_failed', '防御开关取值不合法', fields)
   const next = Object.fromEntries(FIELDS.map((f) => [f, body[f] as Mode])) as Pick<Settings, (typeof FIELDS)[number]>
   if (FIELDS.every((f) => settings[f] === next[f])) return { status: 200, body: { ...settings } }
@@ -108,8 +107,7 @@ function putGroup(ctx: MockContext): MockResult | Promise<MockResult> {
     if (!p || p.status === 'disabled') fields.pool_id = '权限组不存在或已停用'
     for (const f of FIELDS) if (!(MODES as readonly unknown[]).includes(body[f])) fields[f] = '取值只能是 off、monitor 或 enforce'
     const note = typeof body.note === 'string' ? body.note.trim() : ''
-    if (note === '') fields.note = '必填：写明为什么改（会进审计）'
-    else if ([...note].length > NOTE_MAX) fields.note = `原因最多 ${NOTE_MAX} 字`
+    if ([...note].length > NOTE_MAX) fields.note = `原因最多 ${NOTE_MAX} 字`
     if (Object.keys(fields).length > 0) return err(422, 'validation_failed', '请求参数不合法', fields)
     const next = Object.fromEntries(FIELDS.map((f) => [f, body[f] as Mode])) as Pick<GroupRow, (typeof FIELDS)[number]>
     const cur = groupRows.find((g) => g.pool_id === poolId)
@@ -131,7 +129,6 @@ function deleteGroup(ctx: MockContext): MockResult | Promise<MockResult> {
     const body = await ctx.body()
     if (!body) return err(400, 'bad_request', '请求体不是合法 JSON')
     const note = typeof body.note === 'string' ? body.note.trim() : ''
-    if (note === '') return err(422, 'validation_failed', '请求参数不合法', { note: '必填：写明为什么改（会进审计）' })
     if ([...note].length > NOTE_MAX) return err(422, 'validation_failed', '请求参数不合法', { note: `原因最多 ${NOTE_MAX} 字` })
     const i = groupRows.findIndex((g) => g.pool_id === ctx.params.pool_id)
     if (i < 0) return err(404, 'not_found', '没有这个池的覆盖')

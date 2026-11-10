@@ -123,29 +123,36 @@ func TestUpdateDefenseSettingsRejectsInvalidPG(t *testing.T) {
 	}
 }
 
-// 原因必填：空白串与超过 200 字都拒绝，整份不动；前后空格会去掉，200 字（按字符）正好可以。
-func TestUpdateDefenseSettingsRequiresNotePG(t *testing.T) {
+// 原因选填（11-10 起）：超过 200 字拒绝，整份不动；空白串接受并存成空；前后空格会去掉，200 字（按字符）正好可以。
+func TestUpdateDefenseSettingsNoteLengthPG(t *testing.T) {
 	svc, _, ctx, _ := newDefenseSettingsEnv(t)
 	ok := func(note string) DefenseSettingsInput {
 		return DefenseSettingsInput{Mode: "enforce", Level2: "enforce", Level3: "enforce", Level4: "monitor", Level5: "monitor", Note: note}
 	}
-	for name, note := range map[string]string{"空": "", "空白": " \t\n ", "超长": strings.Repeat("改", 201)} {
-		_, err := svc.UpdateDefenseSettings(ctx, ok(note))
-		var ee *errs.Error
-		if !errors.As(err, &ee) || ee.Code != errs.ValidationFailed || ee.Fields["note"] == "" {
-			t.Fatalf("%s：原因不合法应 422 并指出 note：%v", name, err)
-		}
+	_, err := svc.UpdateDefenseSettings(ctx, ok(strings.Repeat("改", 201)))
+	var ee *errs.Error
+	if !errors.As(err, &ee) || ee.Code != errs.ValidationFailed || ee.Fields["note"] == "" {
+		t.Fatalf("超长原因应 422 并指出 note：%v", err)
 	}
 	if got, _ := svc.DefenseSettings(ctx); got.RowRevision != 1 {
 		t.Fatalf("被拒的修改不该动库：%+v", got)
 	}
 
-	// 正好 200 个字（600 字节）可以，前后空白会被去掉
-	got, err := svc.UpdateDefenseSettings(ctx, ok("  "+strings.Repeat("改", 200)+"  "))
+	// 只有空白：接受，原因存成空串
+	got, err := svc.UpdateDefenseSettings(ctx, ok(" \t\n "))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if utf8.RuneCountInString(got.Note) != 200 || strings.HasPrefix(got.Note, " ") || got.RowRevision != 2 {
+	if got.Note != "" || got.RowRevision != 2 {
+		t.Fatalf("空白原因应接受并存空：%+v", got)
+	}
+
+	// 正好 200 个字（600 字节）可以，前后空白会被去掉
+	got, err = svc.UpdateDefenseSettings(ctx, DefenseSettingsInput{Mode: "enforce", Level2: "enforce", Level3: "enforce", Level4: "monitor", Level5: "enforce", Note: "  " + strings.Repeat("改", 200) + "  "})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if utf8.RuneCountInString(got.Note) != 200 || strings.HasPrefix(got.Note, " ") || got.RowRevision != 3 {
 		t.Fatalf("200 字应接受且去掉空白：%d %q", utf8.RuneCountInString(got.Note), got.Note)
 	}
 }

@@ -191,12 +191,11 @@ function CaseBody({ d, onProfile }: { d: NonNullable<ReturnType<typeof useCaseDe
         open={suspending}
         title="停用这个账号？"
         body={
-          <TextArea label="原因（写进审计）" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+          <TextArea label="原因（选填，写进审计）" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
         }
         confirmLabel="停用"
         tone="danger"
         onConfirm={async () => {
-          if (reason.trim() === '') return
           setSuspending(false)
           await suspend.mutateAsync().catch(() => undefined)
         }}

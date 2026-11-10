@@ -316,7 +316,7 @@ function RemoveModal({ target, onClose }: { target: Exemption | null; onClose: (
           placeholder="为什么删除"
           value={note}
           error={error}
-          hint={`必填，最多 ${NOTE_MAX} 字；会进审计`}
+          hint={`选填，最多 ${NOTE_MAX} 字；会进审计`}
           onChange={(e) => {
             setNote(e.target.value)
             setError('')

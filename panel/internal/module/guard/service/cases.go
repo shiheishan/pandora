@@ -372,7 +372,7 @@ func (s *Service) CompareSnapshots(ctx context.Context, caseID, a, b uuid.UUID) 
 	return SnapshotDiff{A: va, B: vb, Changes: diffJSON("", ja, jb)}, nil
 }
 
-// SuspendFromCase 在案件里停用账号（原因必填，走身份模块：写审计、吊销会话）。
+// SuspendFromCase 在案件里停用账号（原因选填，走身份模块：写审计、吊销会话）。
 func (s *Service) SuspendFromCase(ctx context.Context, caseID uuid.UUID, reason string) error {
 	return s.caseAction(ctx, caseID, ActionCaseSuspend, func(c *model.Case) error {
 		return s.actions.Suspend(ctx, c.UserID, reason)

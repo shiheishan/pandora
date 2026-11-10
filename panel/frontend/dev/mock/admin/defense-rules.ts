@@ -209,9 +209,8 @@ async function create(ctx: MockContext): Promise<MockResult> {
   if (level !== 4 && level !== 5) fields.level = '级别只能是 4（临时丢弃）或 5（长期封禁）'
   else if (ttl < TTL[level][0] || ttl > TTL[level][1]) fields.ttl = '有效期超出范围：L4 为 1 分钟到 24 小时，L5 为 1 小时到 30 天'
   const note = typeof body.note === 'string' ? body.note.trim() : ''
-  // 原因必填：手工封一个来源会影响真实用户（DEF-701「每次写操作都要重新认证 + 原因」）
-  if (note === '') fields.note = '必填：写明为什么封这个来源（会进审计）'
-  else if ([...note].length > NOTE_MAX) fields.note = '备注最多 200 字'
+  // 原因选填（11-10 起），只拦超长
+  if ([...note].length > NOTE_MAX) fields.note = '备注最多 200 字'
   if (Object.keys(fields).length > 0 || 'msg' in checked || (level !== 4 && level !== 5)) return err(422, 'validation_failed', '请求参数不合法', fields)
   sweep()
   const conflict = exemptionConflict(checked.p)
@@ -237,9 +236,8 @@ async function confirm(ctx: MockContext): Promise<MockResult> {
   if (unknown) return err(400, 'bad_request', `未知字段 ${unknown}`)
   const r = rules.find((x) => x.id === id)
   if (!r) return err(404, 'not_found', '资源不存在或无权访问')
-  // 原因必填：与 Go 的 requireDefenseReason 同口径，在碰规则之前回 422
+  // 原因选填：与 Go 的 requireDefenseReason 同口径，超长在碰规则之前回 422
   const note = typeof body.note === 'string' ? body.note.trim() : ''
-  if (note === '') return err(422, 'validation_failed', '请求参数不合法', { note: '必填：写明为什么确认（会进审计）' })
   if ([...note].length > NOTE_MAX) return err(422, 'validation_failed', '请求参数不合法', { note: '原因最多 200 字' })
   if (r.status !== 'pending' || Date.parse(r.expires_at) <= Date.now()) return err(409, 'conflict', '这条提议已经处理过或已过期')
   let ttl = r.ttl_seconds
@@ -266,7 +264,6 @@ async function revoke(ctx: MockContext): Promise<MockResult> {
   const unknown = Object.keys(body).find((k) => k !== 'note')
   if (unknown) return err(400, 'bad_request', `未知字段 ${unknown}`)
   const note = typeof body.note === 'string' ? body.note.trim() : ''
-  if (note === '') return err(422, 'validation_failed', '请求参数不合法', { note: '必填：写明为什么撤销（会进审计）' })
   if ([...note].length > NOTE_MAX) return err(422, 'validation_failed', '请求参数不合法', { note: '原因最多 200 字' })
   r.status = 'revoked'
   r.revoked_at = new Date().toISOString()
@@ -286,8 +283,7 @@ async function putPolicy(ctx: MockContext): Promise<MockResult> {
   const mode = typeof body.mode === 'string' ? body.mode : ''
   if (!MODES.includes(mode)) fields.mode = '取值只能是 off、monitor 或 enforce'
   const note = typeof body.note === 'string' ? body.note.trim() : ''
-  if (note === '') fields.note = '必填：写明为什么改（会进审计）'
-  else if ([...note].length > NOTE_MAX) fields.note = '原因最多 200 字'
+  if ([...note].length > NOTE_MAX) fields.note = '原因最多 200 字'
   if (Object.keys(fields).length > 0) return err(422, 'validation_failed', '请求参数不合法', fields)
   if (key === 'greylist') {
     const same = { key, mode: greyPolicy.mode, revision: greyPolicy.revision, note: greyPolicy.note, updated_at: greyPolicy.updated_at, intel_loaded: true, gate_ok: true, gate_reasons: [] as string[] }

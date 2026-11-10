@@ -89,8 +89,8 @@ describe('weakens and changeLines', () => {
 
 describe('buildSettingsBody', () => {
   const base: SettingsForm = formOf(desired)
-  it('needs a reason and carries it trimmed', () => {
-    expect(buildSettingsBody(base, '  ')).toEqual({ ok: false, errors: { note: '必填：写明为什么改（会进审计）' } })
+  it('keeps the reason optional and carries it trimmed', () => {
+    expect(buildSettingsBody(base, '  ')).toEqual({ ok: true, body: { ...base, note: '' } })
     expect(buildSettingsBody(base, '  压测前临时降档  ')).toEqual({ ok: true, body: { ...base, note: '压测前临时降档' } })
   })
   it('caps the reason at NOTE_MAX characters, not bytes', () => {
@@ -174,9 +174,9 @@ describe('kernelFWView', () => {
 
 describe('group overrides', () => {
   const base = { pool_id: 'p1', form: formOf(desired), note: ' 先观察 ' }
-  it('needs a pool and a reason', () => {
+  it('needs a pool; the reason is optional but capped', () => {
     expect(buildGroupBody({ ...base, pool_id: '' })).toMatchObject({ ok: false, errors: { pool_id: expect.any(String) } })
-    expect(buildGroupBody({ ...base, note: '  ' })).toMatchObject({ ok: false, errors: { note: expect.any(String) } })
+    expect(buildGroupBody({ ...base, note: '  ' })).toMatchObject({ ok: true, body: { note: '' } })
     expect(buildGroupBody({ ...base, note: '改'.repeat(NOTE_MAX + 1) })).toMatchObject({ ok: false, errors: { note: `原因最多 ${NOTE_MAX} 字` } })
   })
   it('carries all five levels and the trimmed reason', () => {
@@ -185,8 +185,9 @@ describe('group overrides', () => {
       body: { pool_id: 'p1', mode: 'enforce', level2: 'enforce', level3: 'monitor', level4: 'monitor', level5: 'monitor', note: '先观察' },
     })
   })
-  it('needs a reason to remove an override', () => {
-    expect(buildGroupDelete('')).toMatchObject({ ok: false })
+  it('removing an override takes an optional reason', () => {
+    expect(buildGroupDelete('')).toEqual({ ok: true, body: { note: '' } })
+    expect(buildGroupDelete('改'.repeat(NOTE_MAX + 1))).toMatchObject({ ok: false })
     expect(buildGroupDelete(' 撤掉 ')).toEqual({ ok: true, body: { note: '撤掉' } })
   })
   it('summarises how a pool differs from the global switch', () => {

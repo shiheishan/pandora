@@ -457,6 +457,32 @@
   gap: 6px;
 }
 
+/* 行末「详情」文字动作（同节点列表，手机隐藏） */
+.rowLink {
+  flex: none;
+  height: 28px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.rowLink:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+@media (max-width: 639px) {
+  .rowLink {
+    display: none;
+  }
+}
+
 /* 行末「⋯」菜单的触发按钮（同节点列表） */
 .menuBtn {
   flex: none;

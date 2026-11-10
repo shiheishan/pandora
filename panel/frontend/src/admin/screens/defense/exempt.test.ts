@@ -53,11 +53,12 @@ describe('buildExemptionBody', () => {
     const week = buildExemptionBody({ prefix: '203.0.113.7', note: '临时放行', days: '7' }, NOW)
     expect(week).toEqual({ ok: true, body: { prefix: '203.0.113.7', note: '临时放行', expires_at: '2026-11-06T12:00:00.000Z' } })
   })
-  it('requires a note: an exemption keeps a range from ever being blocked', () => {
+  it('keeps the note optional (stored empty) but caps its length', () => {
     for (const blank of ['', '   ']) {
       const out = buildExemptionBody({ prefix: '203.0.113.0/24', note: blank, days: '0' }, NOW)
-      expect(out).toMatchObject({ ok: false, errors: { note: expect.stringContaining('必填') } })
+      expect(out).toMatchObject({ ok: true, body: { note: '' } })
     }
+    expect(buildExemptionBody({ prefix: '203.0.113.0/24', note: '字'.repeat(201), days: '0' }, NOW)).toMatchObject({ ok: false, errors: { note: expect.any(String) } })
   })
 })
 

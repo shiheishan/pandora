@@ -87,28 +87,26 @@ export interface RuleBody {
 
 export type BuiltRule = { ok: true; body: RuleBody } | { ok: false; errors: Record<string, string> }
 
-/** 前端只挡空值与超长；地址是否合法、是否太宽、是否与豁免重叠以服务端为准。
- *  原因必填（DEF-701）：手工封一个来源会影响真实用户，事后要说得清为什么。 */
+/** 前端只挡空前缀与超长原因；地址是否合法、是否太宽、是否与豁免重叠以服务端为准。
+ *  原因选填（11-10 起），写了进审计。 */
 export function buildRuleBody(form: RuleForm): BuiltRule {
   const errors: Record<string, string> = {}
   const prefix = form.prefix.trim()
   if (prefix === '') errors.prefix = '必填：来源地址或网段（如 203.0.113.9 或 203.0.113.0/24）'
   const note = form.note.trim()
-  if (note === '') errors.note = '必填：写明为什么封这个来源（会进审计）'
-  else if ([...note].length > NOTE_MAX) errors.note = `备注最多 ${NOTE_MAX} 字`
+  if ([...note].length > NOTE_MAX) errors.note = `备注最多 ${NOTE_MAX} 字`
   if (Object.keys(errors).length > 0) return { ok: false, errors }
   return { ok: true, body: { prefix, level: form.level, ttl_seconds: Number(form.ttl), note } }
 }
 
 // ---------------------------------------------------------------------------
-// 确认 / 驳回 / 撤销都必须写原因（DEF-701「每次写操作要重新认证 + 原因」）
+// 确认 / 驳回 / 撤销的原因选填（11-10 起），写了进审计
 // ---------------------------------------------------------------------------
 export type BuiltNote = { ok: true; note: string } | { ok: false; error: string }
 
-/** 校验一次性写操作的原因：必填、最多 200 字。error 是空串表示没问题 */
+/** 规整一次性写操作的原因：去空白、最多 200 字 */
 export function buildWriteReason(note: string): BuiltNote {
   const trimmed = note.trim()
-  if (trimmed === '') return { ok: false, error: '必填：写明为什么这么做（会进审计）' }
   if ([...trimmed].length > NOTE_MAX) return { ok: false, error: `原因最多 ${NOTE_MAX} 字` }
   return { ok: true, note: trimmed }
 }
@@ -131,8 +129,7 @@ export type BuiltPolicy = { ok: true; body: PolicyBody } | { ok: false; errors: 
 export function buildPolicyBody(form: PolicyForm, current: Pick<DefensePolicy, 'mode'>, key?: 'greylist'): BuiltPolicy {
   const errors: Record<string, string> = {}
   const note = form.note.trim()
-  if (note === '') errors.note = '必填：写明为什么改（会进审计）'
-  else if ([...note].length > NOTE_MAX) errors.note = `原因最多 ${NOTE_MAX} 字`
+  if ([...note].length > NOTE_MAX) errors.note = `原因最多 ${NOTE_MAX} 字`
   if (form.mode === current.mode) errors.mode = '和当前模式一样，不需要改'
   if (Object.keys(errors).length > 0) return { ok: false, errors }
   return { ok: true, body: key ? { key, mode: form.mode, note } : { mode: form.mode, note } }

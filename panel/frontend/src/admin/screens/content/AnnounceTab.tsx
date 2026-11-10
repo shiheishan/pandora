@@ -4,7 +4,7 @@ import { isApiError, newIdempotencyKey } from '../../../core/api'
 import { navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Button, ConfirmModal, Empty, FilterTabs, IconClose, Menu, Modal, QueryView, Table, Tag, Toolbar, useToast } from '../../../ui'
-import { BulkAction, BulkBar, PageActions } from '../../kit'
+import { BulkAction, BulkBar, EmptyArt, PageActions } from '../../kit'
 import { runBulk } from '../users/rowActions'
 import { announcementCopyForm, announcementRowEntries, announcementWithdrawPlan, type AnnouncementRowKey } from './announceActions'
 import { AnnounceEditor } from './AnnounceEditor'
@@ -163,7 +163,7 @@ export function AnnounceTab({ rest }: { rest: string[] }) {
                 ]}
                 empty={
                   list.length === 0 ? (
-                    <Empty bare title="还没有公告" description="新建一条公告，发布后用户端「消息」页与首页公告栏都能看到。" />
+                    <Empty bare icon={<EmptyArt module="content" />} title="还没有公告" description="新建一条公告，发布后用户端「消息」页与首页公告栏都能看到。" />
                   ) : (
                     <Empty bare title="这个状态下没有公告" />
                   )

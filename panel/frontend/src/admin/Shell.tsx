@@ -16,8 +16,8 @@ import {
   isPendingTab,
   MODULES,
   modulePath,
+  helpPaneOf,
   resolveRoute,
-  subPageOf,
   type ModuleKey,
 } from './modules'
 import { pageHelp, pageSubtitle } from './page-help'
@@ -147,7 +147,7 @@ export function Shell() {
     }
   }, [scalePref])
   const tabCounts = { ...tabBadges(useDashboardTasks().data?.items), ...guardBadges(useGuardAttention().data).tabs }
-  const help = pageHelp(route.module, route.tab, subPageOf(route.module, route.tab, route.rest))
+  const help = pageHelp(route.module, route.tab, helpPaneOf(route.module, route.tab, route.rest))
   const subtitle = pageSubtitle(route.module, route.tab)
   const pending = isPendingTab(route.module, route.tab)
 

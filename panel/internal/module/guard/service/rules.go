@@ -50,7 +50,7 @@ func (s *Service) ListRules(ctx context.Context, f RuleFilter) ([]Rule, int64, e
 	return out, total, nil
 }
 
-// AddRulesInput 是批量加名单：同一类型、动作、范围，多行值。Reason 必填，写进审计。
+// AddRulesInput 是批量加名单：同一类型、动作、范围，多行值。Reason 选填（≤200 字），写进审计。
 type AddRulesInput struct {
 	Kind, Action, Scope, Note, Reason string
 	Values                            []string
@@ -183,7 +183,7 @@ func (s *Service) AddRules(ctx context.Context, in AddRulesInput) (AddRulesResul
 	return res, nil
 }
 
-// DeleteRule 删一条名单并刷新快照；reason 必填，审计里留下被删的值。
+// DeleteRule 删一条名单并刷新快照；reason 选填，审计里留下被删的值。
 func (s *Service) DeleteRule(ctx context.Context, id uuid.UUID, reason string) error {
 	reason, rerr := requireReason(reason)
 	if rerr != nil {

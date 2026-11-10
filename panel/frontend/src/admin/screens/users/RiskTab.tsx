@@ -126,7 +126,7 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
               <SectionTitle
                 hint="最近 30 天 · 按被封与风险排序"
                 action={
-                  <a className={css.link} href={href('/security/nodeguard/overview')}>
+                  <a className={css.link} href={href('/security/protect/node')}>
                     去节点防御 →
                   </a>
                 }
@@ -262,8 +262,8 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
             </section>
 
             {!shared && (
-              <Callout action={<Button size="sm" variant="link" onClick={() => navigate('/security/risk/risk')}>去风控</Button>}>
-                这个用户的出口 IP 没有和其他账号共用。共用情况在「安全 › 风险与案件 › 风控」里按 IP 汇总。
+              <Callout action={<Button size="sm" variant="link" onClick={() => navigate('/security/todo/risk')}>去风控</Button>}>
+                这个用户的出口 IP 没有和其他账号共用。共用情况在「安全 › 待处理 › 风控」里按 IP 汇总。
               </Callout>
             )}
           </>

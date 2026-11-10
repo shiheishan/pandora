@@ -4,7 +4,7 @@ import { isApiError, newIdempotencyKey } from '../../../core/api'
 import { navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Button, ConfirmModal, Empty, FilterTabs, Menu, Modal, QueryView, Table, Tag, Toolbar, SearchField, IconClose, useToast } from '../../../ui'
-import { BulkAction, BulkBar, PageActions } from '../../kit'
+import { BulkAction, BulkBar, EmptyArt, PageActions } from '../../kit'
 import { runBulk } from '../users/rowActions'
 import { kbArchivePlan, kbRowEntries, type KbRowKey } from './kbActions'
 import { KbEditor } from './KbEditor'
@@ -174,7 +174,7 @@ export function KbTab({ rest }: { rest: string[] }) {
                 ]}
                 empty={
                   articles.length === 0 ? (
-                    <Empty bare title={`还没有${KIND_LABEL[kind]}`} description="点「新建文章」写第一篇。" />
+                    <Empty bare icon={<EmptyArt module="content" />} title={`还没有${KIND_LABEL[kind]}`} description="点「新建文章」写第一篇。" />
                   ) : q.trim() ? (
                     <Empty bare title="没有匹配的文章" description="换个关键词，或清空搜索。" />
                   ) : (

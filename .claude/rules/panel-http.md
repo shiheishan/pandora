@@ -78,4 +78,4 @@ paths:
 - UA 放行只豁免 UA 相关的判定（UA 黑名单、评分里的 UA 分）：UA 是调用方自己填的，可伪造。只有 IP 放行与令牌放行（不可伪造）整体放行；UA 放行的请求照走 IP、令牌黑名单、来源网络、猜链接、按来源限流和评分里的来源分（`check.go` 的 `uaTrusted`，`simulate.go` 同口径）。
 - 按来源限流与猜链接计数都按 `sourceNet` 计键：IPv4 原样，IPv6 取 /64，同一 /64 里换地址换不到新额度。认证接口的 `ratelimit.ByIPPrefix` 是 /24 与 /48，口径不同，不要混用。
 - 名单写入防自锁（`service/rules.go`）：IP 规则的网段 IPv4 不能比 /16 宽、IPv6 不能比 /32 宽（放行、拦截都一样）；拦截规则不能包含发起请求的来源地址（`reqmeta.From(ctx).IP`）；整批任一条不合规就整批 422 `fields.values`，不落库。后台登录挂在站点防御后面，站点范围拦了自己会连后台一起锁，逃生口是本机 `pandora admin guard-reset`（见 `panel-app.md`）。
-- 写操作必填原因（`reason`，去空白后 1–200 个字，422 `fields.reason`）：`PUT guard/settings`、`POST guard/rules`、`DELETE guard/rules/:id`（删除带请求体 `{reason}`）。审计记具体值：加名单记 `values`（最多 100 个，超出写 `values_total`；令牌只记哈希前 12 位）和原因，删名单记被删的值和原因，设置保存记原因。`guard/simulate` 的请求体沿用设置的形状，带的 `reason` 忽略。
+- 写操作收原因但选填（`reason`，去空白后 ≤200 个字，超长 422 `fields.reason`，空串放行；11-10 后台重做第五批起，此前必填）：`PUT guard/settings`、`POST guard/rules`、`DELETE guard/rules/:id`（删除带请求体 `{reason}`，没有请求体按空处理）；案件停用 `POST guard/cases/:id/suspend` 的 `reason` 同样选填（≤2000 字）。审计记具体值：加名单记 `values`（最多 100 个，超出写 `values_total`；令牌只记哈希前 12 位）和原因，删名单记被删的值和原因，设置保存记原因。`guard/simulate` 的请求体沿用设置的形状，带的 `reason` 忽略。

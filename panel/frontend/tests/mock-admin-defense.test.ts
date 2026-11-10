@@ -86,12 +86,9 @@ describe('mock api · admin node defense', () => {
     expect((await call('PUT', '/v1/node-defense/settings', { ...full, bogus: 1 }, 'd-1')).status).toBe(400)
     // 缺字段与非法取值：422，逐字段指出
     expect(await json(await call('PUT', '/v1/node-defense/settings', { mode: 'block', level2: 'enforce' }, 'd-2'))).toMatchObject({
-      error: { code: 'validation_failed', fields: { mode: expect.any(String), level3: expect.any(String), level4: expect.any(String), level5: expect.any(String), note: expect.any(String) } },
+      error: { code: 'validation_failed', fields: { mode: expect.any(String), level3: expect.any(String), level4: expect.any(String), level5: expect.any(String) } },
     })
-    // 取值都对但没写原因：同样 422，只指出 note
-    expect(await json(await call('PUT', '/v1/node-defense/settings', { ...full, note: '   ' }, 'd-2b'))).toMatchObject({
-      error: { code: 'validation_failed', fields: { note: expect.stringContaining('必填') } },
-    })
+    // 原因选填（11-10 起）：只拦超长
     expect(await json(await call('PUT', '/v1/node-defense/settings', { ...full, note: '改'.repeat(201) }, 'd-2c'))).toMatchObject({
       error: { code: 'validation_failed', fields: { note: '原因最多 200 字' } },
     })
@@ -138,9 +135,8 @@ describe('mock api · admin node defense', () => {
     expect(withNodes).toBeTruthy()
     expect(groupsResponse.parse(await json(await call('GET', '/v1/node-defense/groups'))).groups).toEqual([])
 
-    // 没写原因 422
-    const noNote = Object.fromEntries(Object.entries(full).filter(([k]) => k !== 'note'))
-    expect(await json(await call('PUT', '/v1/node-defense/groups', { pool_id: withNodes.id, ...noNote }, 'g-1'))).toMatchObject({
+    // 原因超长 422（原因选填，11-10 起）
+    expect(await json(await call('PUT', '/v1/node-defense/groups', { pool_id: withNodes.id, ...full, note: '改'.repeat(201) }, 'g-1'))).toMatchObject({
       error: { code: 'validation_failed', fields: { note: expect.any(String) } },
     })
     // 池不存在 422
@@ -158,8 +154,8 @@ describe('mock api · admin node defense', () => {
     expect(covered.length).toBeGreaterThan(0)
     for (const s of covered) expect(s.desired_levels).toContain('L3=off')
 
-    // 撤掉要原因；撤掉后总览回到全局
-    expect((await call('DELETE', `/v1/node-defense/groups/${withNodes.id}`, {}, 'g-4')).status).toBe(422)
+    // 撤掉的原因选填、超长 422；撤掉后总览回到全局
+    expect((await call('DELETE', `/v1/node-defense/groups/${withNodes.id}`, { note: '改'.repeat(201) }, 'g-4')).status).toBe(422)
     expect((await call('DELETE', `/v1/node-defense/groups/${withNodes.id}`, { note: ' 不再单独设 ' }, 'g-5')).status).toBe(204)
     expect((await call('DELETE', `/v1/node-defense/groups/${withNodes.id}`, { note: '再删' }, 'g-6')).status).toBe(404)
     const after = overviewResponse.parse(await json(await call('GET', '/v1/node-defense/overview')))

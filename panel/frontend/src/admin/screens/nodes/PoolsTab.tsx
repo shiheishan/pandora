@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { navigate } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Button, Checkbox, ConfirmModal, Empty, Input, Modal, QueryView, Select, Tag, useToast } from '../../../ui'
-import { PageActions } from '../../kit'
+import { EmptyArt, PageActions } from '../../kit'
 import { UK, useUserGroups } from '../users/api'
 import { assignableGroups, groupOptionLabel } from '../users/model'
 import { createPoolBody, emptyPoolForm, patchPoolBody, planNamesLabel, POOL_STATUS, poolDeleteBlock, poolFormFrom, poolGroupsChanged, poolGroupsLabel, type PoolForm } from './infra'
@@ -45,7 +45,7 @@ export function PoolsTab() {
         <span>{pools.data ? `${pools.data.length} 个权限组 · 节点归入池，套餐绑定池` : '权限组'}</span>
       </div>
 
-      <QueryView query={pools} rows={4} isEmpty={(d) => d.length === 0} empty={<Empty title="还没有权限组" description="新建一个权限组，再在节点里选它、在套餐里绑定它。" />}>
+      <QueryView query={pools} rows={4} isEmpty={(d) => d.length === 0} empty={<Empty icon={<EmptyArt module="nodes" />} title="还没有权限组" description="新建一个权限组，再在节点里选它、在套餐里绑定它。" />}>
         {(list) => (
           <div className={x.cards}>
             {list.map((p) => {

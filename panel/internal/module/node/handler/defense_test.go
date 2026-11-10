@@ -70,11 +70,7 @@ func TestDefenseSettingsPutRejectsBadBody(t *testing.T) {
 	w = doPool(e, http.MethodPut, "/v1/node-defense/settings", `{"mode":"enforce","level2":"enforce"}`)
 	poolExpectErr(t, w, errs.ValidationFailed, "level3")
 
-	// 原因必填，且最多 200 字（按字符计，不按字节）
-	w = doPool(e, http.MethodPut, "/v1/node-defense/settings",
-		`{"mode":"enforce","level2":"enforce","level3":"monitor","level4":"monitor","level5":"monitor","note":"  "}`)
-	poolExpectErr(t, w, errs.ValidationFailed, "note")
-
+	// 原因选填，最多 200 字（按字符计，不按字节）
 	long, _ := json.Marshal(map[string]string{
 		"mode": "enforce", "level2": "enforce", "level3": "monitor", "level4": "monitor", "level5": "monitor",
 		"note": strings.Repeat("改", 201),

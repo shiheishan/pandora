@@ -309,7 +309,7 @@ func (s *Service) GetSettings(ctx context.Context) (Settings, error) {
 	return settingsFrom(st), nil
 }
 
-// SaveSettings 写设置并立即刷新快照；reason 必填（写进审计的 reason）。
+// SaveSettings 写设置并立即刷新快照；reason 选填（写进审计的 reason）。
 func (s *Service) SaveSettings(ctx context.Context, in Settings, reason string) (Settings, error) {
 	fields := validateSettings(in)
 	reason, rerr := requireReason(reason)
@@ -347,11 +347,11 @@ func (s *Service) ResetToMonitor(ctx context.Context, reason string) (changed bo
 // reasonMax 是修改原因的最大字数，与节点防御的写操作同口径。
 const reasonMax = 200
 
-// requireReason 规整并校验「修改原因」：去首尾空白、非空、≤200 个字。
+// requireReason 规整并校验「修改原因」：去首尾空白、≤200 个字；选填，空串原样放行（11-10 后台重做第三批起原因改选填）。
 func requireReason(raw string) (string, *errs.Error) {
 	r := strings.TrimSpace(raw)
-	if r == "" || len([]rune(r)) > reasonMax {
-		return "", errs.Invalid(map[string]string{"reason": "写明修改原因，最多 200 个字"})
+	if len([]rune(r)) > reasonMax {
+		return "", errs.Invalid(map[string]string{"reason": "修改原因最多 200 个字"})
 	}
 	return r, nil
 }

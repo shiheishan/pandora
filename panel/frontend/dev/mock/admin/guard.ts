@@ -126,10 +126,10 @@ function normalize(kind: string, raw: string): string | null {
   return null
 }
 
-/** 照 Go 的 requireReason：去空白后 1 到 200 个字（按字符数） */
+/** 照 Go 的 requireReason：选填，去空白后最多 200 个字（按字符数） */
 function reasonProblem(raw: unknown): string | null {
   const n = typeof raw === 'string' ? [...raw.trim()].length : 0
-  return n === 0 || n > 200 ? '写明修改原因，最多 200 个字' : null
+  return n > 200 ? '修改原因最多 200 个字' : null
 }
 
 /** 照 Go 的 ruleTooWide：IPv4 前缀比 /16 短、IPv6 比 /32 短（不带前缀的单个地址不算宽） */

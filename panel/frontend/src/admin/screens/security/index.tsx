@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { navigate } from '../../../core/router'
 import { Segmented } from '../../../ui'
+import { Fold } from '../../kit'
 import { guardBadges } from '../guard/behaviorLogic'
 import { useGuardAttention } from '../guard/behaviorQueries'
-import { SUBPAGES, subPageOf } from '../../modules'
+import { ADVANCED_PANES, SUBPAGES, advancedPaneOf, subPageOf } from '../../modules'
 import type { AdminScreenProps } from '../index'
 import { AttentionBar } from '../guard/AttentionBar'
 import { BehaviorTab } from '../guard/BehaviorTab'
@@ -25,54 +27,103 @@ import { SwitchesTab } from './SwitchesTab'
 import { TraceTab as RankingTab } from './TraceTab'
 import css from './subpages.module.css'
 
+// 11-10 第五批：安全中心 4 页。待处理 = 要人处理的判定与案件；防御 = 三个范围的统计与设置；名单 = 面板与节点的名单；日志 = 两份日志。
+// 「节点」分段把节点防御总览与开关放在一页，「设置」分段把防御设置与降级开关放在一页。
 function body(tab: string, sub: string | null) {
   switch (`${tab}/${sub}`) {
+    case 'todo/cases':
+      return <CasesTab />
+    case 'todo/risk':
+      return <RiskTab />
+    case 'todo/trace':
+      return <GuardTraceTab />
     case 'protect/site':
       return <SiteTab />
-    case 'risk/behavior':
-      return <BehaviorTab />
-    case 'risk/cases':
-      return <CasesTab />
-    case 'risk/trace':
-      return <GuardTraceTab />
-    case 'risk/ranking':
-      return <RankingTab />
-    case 'sources/geo':
-      return <GeoTab />
-    case 'sources/probes':
-      return <ProbesTab />
-    case 'sources/lists':
-      return <ListsTab />
-    case 'nodeguard/settings':
-      return <NodeGuardSettingsTab />
-    case 'nodeguard/rules':
+    case 'protect/node':
+      return (
+        <>
+          <OverviewTab />
+          <NodeGuardSettingsTab />
+        </>
+      )
+    case 'protect/settings':
+      return (
+        <>
+          <GuardSettingsTab />
+          <SwitchesTab />
+        </>
+      )
+    case 'lists/rules':
       return <RulesTab />
-    case 'nodeguard/exempt':
+    case 'lists/exempt':
       return <ExemptTab />
-    case 'nodeguard/overview':
-      return <OverviewTab />
+    case 'lists/lists':
+      return <ListsTab />
     case 'logs/audit':
       return <AuditTab />
     case 'logs/access':
       return <AccessTab />
-    case 'settings/switches':
-      return <SwitchesTab />
-    case 'settings/guard':
-      return <GuardSettingsTab />
-    case 'risk/risk':
-      return <RiskTab />
-    default:
+    case 'protect/sub':
       return <SubscriptionTab />
+    default:
+      return <BehaviorTab />
   }
 }
 
-// 面板自己的判定（订阅防御、风险、名单）顶上放待处理条；节点防御、日志、设置不放
-const WITH_ATTENTION = new Set(['protect', 'risk', 'sources'])
+// 「高级」折叠里的专业分析：地址点名时才挂载（Fold 折叠时也会挂载，这里按需渲染免得白发请求）
+function advanced(tab: string, pane: string) {
+  switch (`${tab}/${pane}`) {
+    case 'lists/geo':
+      return <GeoTab />
+    case 'lists/probes':
+      return <ProbesTab />
+    case 'logs/ranking':
+      return <RankingTab />
+    default:
+      return null
+  }
+}
+
+const ADVANCED_HINT: Record<string, string> = {
+  'security:lists': '按来源网络看占比、看扫描器在撞什么路径',
+  'security:logs': 'IP 访问、订阅更新、账号综合三张排行',
+}
+
+// 面板自己的判定与防御（待处理、防御）顶上放待处理条；名单、日志不放
+const WITH_ATTENTION = new Set(['todo', 'protect'])
+
+/** 「高级」折叠：地址点名某个面（#/security/logs/ranking）就展开它；用户手动开合与切面只改组件状态，不写地址。换页签或地址换面时由 key 重挂 */
+function AdvancedFold({ tab, panes, fromAddress }: { tab: string; panes: ReadonlyArray<readonly [string, string]>; fromAddress: string | null }) {
+  const [picked, setPicked] = useState<string | 'closed' | null>(null)
+  const openPane = picked === 'closed' ? null : (picked ?? fromAddress)
+  const pane = openPane != null && panes.some(([k]) => k === openPane) ? openPane : panes[0]![0]
+  return (
+    <Fold title="高级" hint={ADVANCED_HINT[`security:${tab}`]} open={openPane != null} onToggle={(o) => setPicked(o ? pane : 'closed')}>
+      {openPane != null && (
+        <div className={guardCss.stack}>
+          {panes.length > 1 && (
+            <Segmented
+              className={css.switch}
+              size="sm"
+              label="高级分析"
+              value={pane}
+              onChange={(next) => setPicked(next)}
+              options={panes.map(([value, label]) => ({ value, label }))}
+            />
+          )}
+          {advanced(tab, pane)}
+        </div>
+      )}
+    </Fold>
+  )
+}
 
 export default function Security({ tab, rest }: AdminScreenProps) {
-  const current = tab ?? 'protect'
+  const current = tab ?? 'todo'
   const sub = subPageOf('security', current, rest)
   const subs = SUBPAGES[`security:${current}`] ?? []
+  const panes = ADVANCED_PANES[`security:${current}`] ?? []
+  const fromAddress = advancedPaneOf('security', current, rest)
   const counts = guardBadges(useGuardAttention().data).subs
   const page = body(current, sub)
   return (
@@ -92,6 +143,7 @@ export default function Security({ tab, rest }: AdminScreenProps) {
         />
       )}
       {page}
+      {panes.length > 0 && <AdvancedFold key={`${current}/${fromAddress ?? ''}`} tab={current} panes={panes} fromAddress={fromAddress} />}
     </div>
   )
 }

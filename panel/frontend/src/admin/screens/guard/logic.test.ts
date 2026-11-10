@@ -93,9 +93,9 @@ describe('名单表单', () => {
     expect(splitValues('1.1.1.1\n\n 2.2.2.2 ,3.3.3.3；4.4.4.4')).toEqual(['1.1.1.1', '2.2.2.2', '3.3.3.3', '4.4.4.4'])
   })
 
-  it('校验：至少一条、最多 1000 条、备注最多 200 字', () => {
+  it('校验：至少一条、最多 1000 条、备注最多 200 字；原因选填', () => {
     const f = emptyAddForm()
-    expect(addProblems(f)).toEqual({ values: '至少填一条', reason: '请写明原因，会记进审计' })
+    expect(addProblems(f)).toEqual({ values: '至少填一条' })
     expect(addProblems({ ...f, values: Array.from({ length: 1001 }, (_, i) => `10.0.${Math.floor(i / 250)}.${i % 250}`).join('\n'), reason: '批量' })).toEqual({ values: '一次最多 1000 条' })
     expect(addProblems({ ...f, values: '1.1.1.1', note: 'x'.repeat(201), reason: '扫描器' })).toEqual({ note: '备注最多 200 个字' })
     expect(addProblems({ ...f, values: '1.1.1.1', reason: 'x'.repeat(201) })).toEqual({ reason: '原因最多 200 个字' })

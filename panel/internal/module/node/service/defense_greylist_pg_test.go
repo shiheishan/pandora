@@ -466,11 +466,11 @@ func TestGreylistPublishIsIdempotentPG(t *testing.T) {
 	}
 }
 
-// 策略更新：原因必填并进审计；greylist 切 enforce 不需要误判回放闸门；未知键走不到这里（handler 拒绝）。
+// 策略更新：原因选填、超长拒绝、写了进审计；greylist 切 enforce 不需要误判回放闸门；未知键走不到这里（handler 拒绝）。
 func TestGreylistPolicyUpdateAuditsAndValidatesPG(t *testing.T) {
 	e := newGreyEnv(t)
-	if _, err := e.svc.UpdateDefensePolicyGreylist(e.ctx, DefenseModeEnforce, ""); err == nil {
-		t.Fatal("没写原因应当拒绝")
+	if _, err := e.svc.UpdateDefensePolicyGreylist(e.ctx, DefenseModeEnforce, strings.Repeat("改", 201)); err == nil {
+		t.Fatal("原因超长应当拒绝")
 	}
 	if _, err := e.svc.UpdateDefensePolicyGreylist(e.ctx, "bogus", "x"); err == nil {
 		t.Fatal("不认识的模式应当拒绝")

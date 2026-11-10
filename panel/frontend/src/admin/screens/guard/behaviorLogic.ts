@@ -45,7 +45,7 @@ export function looksMarked(text: string): boolean {
 }
 
 /**
- * 侧栏「安全中心」徽标与页签数字：风险与案件页签 = 关注 + 建议封禁 + 处理中案件，合起来就是侧栏那个数；
+ * 侧栏「安全」徽标与页签数字：待处理页签 = 关注 + 建议封禁 + 处理中案件，合起来就是侧栏那个数；
  * 页内分段「行为判定」「案件」各带自己的数（键是「页签/子页」）
  */
 export function guardBadges(a: Attention | undefined): {
@@ -59,15 +59,15 @@ export function guardBadges(a: Attention | undefined): {
   const accounts = a.watch + a.would_ban
   const parts: string[] = []
   if (accounts > 0) {
-    subs['risk/behavior'] = accounts
+    subs['todo/behavior'] = accounts
     parts.push(`待复核账号 ${accounts} 个（建议封禁 ${a.would_ban}，关注 ${a.watch}）`)
   }
   if (a.open_cases > 0) {
-    subs['risk/cases'] = a.open_cases
+    subs['todo/cases'] = a.open_cases
     parts.push(`处理中案件 ${a.open_cases} 个`)
   }
   const total = accounts + a.open_cases
-  if (total > 0) tabs['security:risk'] = { count: total, label: parts.join('；') }
+  if (total > 0) tabs['security:todo'] = { count: total, label: parts.join('；') }
   const nav = attentionTotal(a)
   return { nav: nav > 0 ? { count: nav, label: attentionLabel(a) } : null, tabs, subs }
 }

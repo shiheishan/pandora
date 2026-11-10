@@ -2,7 +2,7 @@ import { PlusSignIcon } from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 import { useApi } from '../../../shell/runtime'
 import { Button, ConfirmModal, Empty, QueryView, Switch, Table, Tag, Toolbar, useToast, type TableColumn } from '../../../ui'
-import { PageActions } from '../../kit'
+import { EmptyArt, PageActions } from '../../kit'
 import { useFailure } from '../../actions'
 import { toggledSchema, useInvalidateBilling, useProviders, type Provider } from './api'
 import css from './Billing.module.css'
@@ -46,7 +46,7 @@ export function ProvidersTab({ now }: { now: Date }) {
           </span>
         )}
       </Toolbar>
-      <QueryView query={providers} isEmpty={(d) => d.length === 0} empty={<Empty title="还没有支付渠道" description="点「新建渠道」接入易支付、BTCPay Server 或 CoinPayments。" />}>
+      <QueryView query={providers} isEmpty={(d) => d.length === 0} empty={<Empty icon={<EmptyArt module="payment" />} title="还没有支付渠道" description="点「新建渠道」接入易支付、BTCPay Server 或 CoinPayments。" />}>
         {(rows) => (
           <ProviderTable
             rows={rows}

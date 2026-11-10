@@ -200,7 +200,7 @@ export const guardBehavior: MockModule = {
       const c = cases.find((x) => x.id === ctx.params.id)
       if (!c) return notFound(ctx)
       const body = (await ctx.body()) ?? {}
-      if (typeof body.reason !== 'string' || body.reason.trim() === '') return ctx.fail(422, 'validation_failed', '请求参数不合法', { reason: '请填写原因' })
+      if (body.reason !== undefined && (typeof body.reason !== 'string' || body.reason.length > 2000)) return ctx.fail(422, 'validation_failed', '请求参数不合法', { reason: '原因最多 2000 个字' })
       recordAdminAudit(ctx, { action: 'guard.case.suspend', resource_type: 'guard_case', resource_id: c.id })
       ctx.send(204)
     },

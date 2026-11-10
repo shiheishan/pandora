@@ -7,8 +7,8 @@ describe('guardBadges', () => {
   it('侧栏数字 = 页签数字之和，口径写进悬停文字', () => {
     const b = guardBadges(att)
     expect(b.nav?.count).toBe(6)
-    expect(b.tabs['security:risk']?.count).toBe(6)
-    expect(b.subs).toEqual({ 'risk/behavior': 3, 'risk/cases': 3 })
+    expect(b.tabs['security:todo']?.count).toBe(6)
+    expect(b.subs).toEqual({ 'todo/behavior': 3, 'todo/cases': 3 })
     expect(b.nav?.label).toBe(attentionLabel(att))
   })
   it('没有待处理或还没加载时不画', () => {

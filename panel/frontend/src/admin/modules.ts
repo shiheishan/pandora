@@ -27,7 +27,7 @@ interface ModuleDef {
 // ---------------------------------------------------------------------------
 // 后台不分权限：登录了就是管理员，侧栏、⌘K、页签栏列出全部模块与页签。
 // 11-10 起照 Xboard「按对象」一级平铺（用户：后台乱、不知道去哪点）：侧栏 12 项分 经营 / 网络 / 系统 三组，
-// 「安全」单独放侧栏底部（NAV_FOOT）；每个模块的页签 ≤ 4 个（设置与安全例外），没有第三层子页（安全中心的分段 SUBPAGES 待第 5 批收成 4 页）。
+// 「安全」单独放侧栏底部（NAV_FOOT）；每个模块的页签 ≤ 4 个（设置例外）；安全中心 4 页，页内分段 ≤ 4（SUBPAGES），专业分析在「高级」折叠（ADVANCED_PANES）。
 // 服务器、订阅下发、支付三个模块只是登记与分发（screens/<模块>/index.tsx），页面组件仍在 nodes / billing / marketing 目录里。旧地址见 LEGACY_TABS。
 // ---------------------------------------------------------------------------
 export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
@@ -103,13 +103,12 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
   security: {
     title: '安全',
     group: '安全',
+    // 11-10 第五批：18 个面收成 4 页（见 SUBPAGES 与 ADVANCED_PANES）
     tabs: [
-      ['protect', '请求防御'],
-      ['risk', '风险与案件'],
-      ['sources', '名单与来源'],
-      ['nodeguard', '节点防御'],
+      ['todo', '待处理'],
+      ['protect', '防御'],
+      ['lists', '名单'],
       ['logs', '日志'],
-      ['settings', '设置与开关'],
     ],
   },
 }
@@ -129,7 +128,7 @@ export const NAV_FOOT: readonly ModuleKey[] = ['security']
 
 /**
  * 挪过位置的页签：旧地址（书签、收藏、邮件里的链接）自动改写到新位置，后面的路径段与查询串原样保留。
- * 键 = 旧「模块/页签」，值 = 新「模块[/页签[/子页]]」。
+ * 键 = 旧「模块/页签」或旧「模块/页签/子页」（三段的先匹配），值 = 新「模块[/页签[/子页]]」。
  */
 const LEGACY_TABS: Readonly<Record<string, string>> = {
   // 11-10 按对象平铺
@@ -143,62 +142,76 @@ const LEGACY_TABS: Readonly<Record<string, string>> = {
   'marketing/protect': 'users/signup',
   'security/signup': 'users/signup',
   'content/theme': 'system/theme',
-  // 11-07 防御中心并入安全中心
+  // 11-07 防御中心并入安全中心；11-10 第五批安全中心收成 4 页，旧子页地址直接写到新位置
   'defense/': 'security/protect',
   'defense/sub': 'security/protect/sub',
   'defense/site': 'security/protect/site',
-  'defense/behavior': 'security/risk/behavior',
-  'defense/cases': 'security/risk/cases',
-  'defense/trace': 'security/risk/trace',
-  'defense/lists': 'security/sources/lists',
-  'defense/geo': 'security/sources/geo',
-  'defense/probes': 'security/sources/probes',
-  'defense/guardset': 'security/settings/guard',
-  'defense/overview': 'security/nodeguard/overview',
-  'defense/settings': 'security/nodeguard/settings',
-  'defense/rules': 'security/nodeguard/rules',
-  'defense/exempt': 'security/nodeguard/exempt',
-  'security/trace': 'security/risk/ranking',
+  'defense/behavior': 'security/todo/behavior',
+  'defense/cases': 'security/todo/cases',
+  'defense/trace': 'security/todo/trace',
+  'defense/lists': 'security/lists/lists',
+  'defense/geo': 'security/lists/geo',
+  'defense/probes': 'security/lists/probes',
+  'defense/guardset': 'security/protect/settings',
+  'defense/overview': 'security/protect/node',
+  'defense/settings': 'security/protect/node',
+  'defense/rules': 'security/lists/rules',
+  'defense/exempt': 'security/lists/exempt',
+  'security/trace': 'security/logs/ranking',
   'security/access': 'security/logs/access',
   'security/audit': 'security/logs/audit',
-  'security/switches': 'security/settings/switches',
+  'security/switches': 'security/protect/settings',
+  // 11-10 第五批：6 页签 18 子页 → 4 页签
+  'security/risk': 'security/todo',
+  'security/risk/ranking': 'security/logs/ranking',
+  'security/sources': 'security/lists',
+  'security/nodeguard': 'security/protect/node',
+  'security/nodeguard/overview': 'security/protect/node',
+  'security/nodeguard/settings': 'security/protect/node',
+  'security/nodeguard/rules': 'security/lists/rules',
+  'security/nodeguard/exempt': 'security/lists/exempt',
+  'security/settings': 'security/protect/settings',
+  'security/settings/guard': 'security/protect/settings',
+  'security/settings/switches': 'security/protect/settings',
 }
 
 /**
- * 页签里的分段子页：键是「模块:页签」，值是 [子页值, 名称]，第一项为默认子页；地址里放在页签之后（#/security/risk/behavior）。
- * 同类功能合在一个页签里，免得侧栏和页签栏一长排。
+ * 页签里的分段子页：键是「模块:页签」，值是 [子页值, 名称]，第一项为默认子页；地址里放在页签之后（#/security/todo/cases）。
+ * 11-10 第五批：安全中心 4 页，每页的分段 ≤ 4，专业分析放 ADVANCED_PANES 的折叠里。
  */
 export const SUBPAGES: Readonly<Record<string, ReadonlyArray<readonly [string, string]>>> = {
-  'security:protect': [
-    ['sub', '订阅防御'],
-    ['site', '网站防御'],
-  ],
-  'security:risk': [
-    ['risk', '风控'],
+  'security:todo': [
     ['behavior', '行为判定'],
     ['cases', '案件'],
+    ['risk', '风控'],
     ['trace', '溯源'],
-    ['ranking', '来源排行'],
   ],
-  'security:sources': [
+  'security:protect': [
+    ['sub', '订阅'],
+    ['site', '网站'],
+    ['node', '节点'],
+    ['settings', '设置'],
+  ],
+  'security:lists': [
     ['lists', '名单'],
-    ['geo', 'IP 归属'],
-    ['probes', '探测路径'],
-  ],
-  'security:nodeguard': [
-    ['overview', '总览'],
-    ['settings', '开关'],
-    ['rules', '规则'],
-    ['exempt', '豁免'],
+    ['rules', '节点规则'],
+    ['exempt', '节点豁免'],
   ],
   'security:logs': [
     ['access', '访问日志'],
     ['audit', '审计日志'],
   ],
-  'security:settings': [
-    ['guard', '防御设置'],
-    ['switches', '降级开关'],
+}
+
+/**
+ * 页签底部「高级」折叠里的专业分析面（键同 SUBPAGES）：不在分段里，地址 #/security/lists/geo 打开时折叠展开、分段仍显示默认子页。
+ */
+export const ADVANCED_PANES: Readonly<Record<string, ReadonlyArray<readonly [string, string]>>> = {
+  'security:lists': [
+    ['geo', 'IP 归属'],
+    ['probes', '探测路径'],
   ],
+  'security:logs': [['ranking', '来源排行']],
 }
 
 /** 当前页签的子页：地址里第一个路径段认得就用它，否则取默认子页；这个页签没有子页时为 null */
@@ -206,6 +219,17 @@ export function subPageOf(module: ModuleKey, tab: string | null, rest: readonly 
   const subs = tab ? SUBPAGES[`${module}:${tab}`] : undefined
   if (!subs) return null
   return subs.find(([k]) => k === rest[0])?.[0] ?? subs[0]![0]
+}
+
+/** 地址指向「高级」折叠里的哪个面；不是就 null */
+export function advancedPaneOf(module: ModuleKey, tab: string | null, rest: readonly string[]): string | null {
+  const panes = tab ? ADVANCED_PANES[`${module}:${tab}`] : undefined
+  return panes?.find(([k]) => k === rest[0])?.[0] ?? null
+}
+
+/** 给帮助「?」用的当前面：高级面优先，其次分段子页 */
+export function helpPaneOf(module: ModuleKey, tab: string | null, rest: readonly string[]): string | null {
+  return advancedPaneOf(module, tab, rest) ?? subPageOf(module, tab, rest)
 }
 
 /**
@@ -245,8 +269,8 @@ const PALETTE_EXTRAS: ReadonlyArray<readonly [ModuleKey, string | null, string]>
   ['servers', null, '安装命令 / 安装令牌'],
   ['subscription', null, '订阅模板 / 订阅域名'],
   ['system', 'templates', '实发测试信'],
-  ['security', 'risk', '共享 IP 聚类 / 设备策略'],
-  ['security', 'risk', 'IP 访问排行 / 订阅更新排行 / 账号综合排行'],
+  ['security', 'todo', '共享 IP 聚类 / 设备策略'],
+  ['security', 'logs', 'IP 访问排行 / 订阅更新排行 / 账号综合排行'],
 ]
 
 const isModule = (value: string): value is ModuleKey => Object.hasOwn(MODULES, value)
@@ -285,11 +309,13 @@ function decodeSegments(segments: string[]): string[] | null {
 export function resolveRoute(path: string): AdminRoute {
   if (path === '/nodes/products') return { module: 'plans', tab: null, rest: [], canonical: '/plans' }
   let [, head = '', ...tail] = path.split('/')
-  const moved = LEGACY_TABS[`${head}/${tail[0] ?? ''}`]
+  // 先试「模块/页签/子页」三段（子页挪到了别的页签），再试「模块/页签」两段
+  const moved3 = tail.length >= 2 ? LEGACY_TABS[`${head}/${tail[0]}/${tail[1]}`] : undefined
+  const moved = moved3 ?? LEGACY_TABS[`${head}/${tail[0] ?? ''}`]
   if (moved) {
     const [newHead = '', ...newTail] = moved.split('/')
     head = newHead
-    tail = [...newTail, ...tail.slice(1)]
+    tail = [...newTail, ...tail.slice(moved3 ? 2 : 1)]
   }
   if (!isModule(head)) return { module: 'dash', tab: null, rest: [], canonical: '/dash' }
   const module = head

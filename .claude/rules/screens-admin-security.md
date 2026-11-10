@@ -5,6 +5,8 @@ paths:
 
 # 后台 · 安全与运维
 
+- 11-10 第五批起模块叫「安全」，4 个页签：待处理 / 防御 / 名单 / 日志，分段与「高级」折叠见 screens-admin.md 第五批一条；本文件里的 `#/security/access`、`#/security/audit`、`#/security/trace`、`/security/switches`、`/security/risk` 等旧地址都由 `LEGACY_TABS` 改写到新地址（访问日志 `#/security/logs/access`、审计 `#/security/logs/audit`、来源排行 `#/security/logs/ranking`、风控分段 `#/security/todo/risk`（旧 `/security/risk` 落到待处理页的默认分段）、降级开关在 `#/security/protect/settings` 页下半），组件文件没动。原因（名单增删、设置保存）11-10 起选填。
+
 - 「访问日志」是 audit_events 与订阅拉取日志的归并（安全事件流），不是 HTTP 访问日志：没有方法、路径、状态码与耗时，设计稿的列按契约换义；没有 total，只能按「这页满没满」翻更早。
 - 这几张表都不在 SSE 监听里，「实时监控」是第一页 5 秒轮询（界面与代码注释都叫实时监控，不叫尾随）；只有降级开关按 `meta.topics` 接 `switches.changed`。
 - 降级开关极性：`enabled` = 功能可用，设计稿的「开启『暂停…』」对应 `enabled=false`。进入降级时原因必填（数据库 CHECK，后端回 409 而不是 422），前端先拦；恢复时可选。

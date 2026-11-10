@@ -51,12 +51,6 @@ describe('mock api · admin node defense replay and exemptions', () => {
       const e = await errorOf(await post({ prefix, note: '验必填' }, `e-bad-${i}`))
       expect([prefix, e.code, Object.keys(e.fields ?? {})]).toEqual([prefix, 'validation_failed', ['prefix']])
     }
-    // 备注必填：与 Go 的 CreateExemption 同口径
-    for (const blank of ['', '   ']) {
-      const e = await errorOf(await post({ prefix: '203.0.113.0/24', note: blank }, `e-nonote-${blank.length}`))
-      expect(Object.keys(e.fields ?? {})).toEqual(['note'])
-      expect(e.fields!.note).toContain('必填')
-    }
     const past = await errorOf(await post({ prefix: '203.0.113.0/24', note: '验必填', expires_at: '2001-01-01T00:00:00Z' }, 'e-past'))
     expect(past.fields).toHaveProperty('expires_at')
     const far = await errorOf(await post({ prefix: '203.0.113.0/24', note: '验必填', expires_at: new Date(Date.now() + 400 * 86400_000).toISOString() }, 'e-far'))
@@ -79,10 +73,9 @@ describe('mock api · admin node defense replay and exemptions', () => {
     const audit = (await json(await call('GET', '/v1/audit?action=node.defense_exemption.create'))) as { events: Array<{ action: string; resource_type: string }> }
     expect(audit.events[0]).toMatchObject({ action: 'node.defense_exemption.create', resource_type: 'node_defense_exemption' })
 
-    // 删除：需要键；不写原因 422；写了才 204；再删 404；非 UUID 也是 404
+    // 删除：需要键；原因选填、超长 422；再删 404；非 UUID 也是 404
     expect((await call('DELETE', `/v1/node-defense/exemptions/${created.id}`)).status).toBe(400)
-    expect((await call('DELETE', `/v1/node-defense/exemptions/${created.id}`, {}, 'e-nonote')).status).toBe(422)
-    expect((await call('DELETE', `/v1/node-defense/exemptions/${created.id}`, { note: '  ' }, 'e-blank')).status).toBe(422)
+    expect((await call('DELETE', `/v1/node-defense/exemptions/${created.id}`, { note: '改'.repeat(201) }, 'e-long')).status).toBe(422)
     expect((await call('DELETE', `/v1/node-defense/exemptions/${created.id}`, { note: '验完撤掉' }, 'e-del')).status).toBe(204)
     expect((await call('DELETE', `/v1/node-defense/exemptions/${created.id}`, { note: '验完撤掉' }, 'e-del2')).status).toBe(404)
     expect((await call('DELETE', '/v1/node-defense/exemptions/not-a-uuid', { note: '验完撤掉' }, 'e-del3')).status).toBe(404)

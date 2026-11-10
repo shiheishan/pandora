@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatBytes } from '../../../core/format'
 import { href, navigate, parseHash, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { BulkAction, BulkBar, PageActions, useNow } from '../../kit'
+import { BulkAction, BulkBar, EmptyArt, PageActions, useNow } from '../../kit'
 import { Button, Checkbox, Empty, Menu, Pager, QueryView, SearchField, Segmented, Switch, Tag, useToast } from '../../../ui'
 import {
   addressLabel,
@@ -391,7 +391,7 @@ export function NodesTab() {
             ) : list.data?.nodes.some((n) => n.serving_status !== 'retired') || filter === 'retired' ? (
               <Empty bare title="没有匹配的节点" description="换个筛选条件或搜索词试试。" />
             ) : (
-              <Empty bare title="还没有节点" description="新建节点，绑到已接入的服务器后上线，就开始服务用户。" />
+              <Empty bare icon={<EmptyArt module="nodes" />} title="还没有节点" description="新建节点，绑到已接入的服务器后上线，就开始服务用户。" />
             )
           }
         >

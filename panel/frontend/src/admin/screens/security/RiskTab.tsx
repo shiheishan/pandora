@@ -66,7 +66,7 @@ export function RiskTab() {
       <div className={sec.toolbar}>
         <FilterTabs label="按处置状态筛选" items={items} value={view} onChange={setView} />
         <span className={sec.spacer} />
-        <a className={sec.traceLink} href={href('/security/risk/ranking', { view: 'accounts' })}>
+        <a className={sec.traceLink} href={href('/security/logs/ranking', { view: 'accounts' })}>
           按账号看：溯源总览 › 账号综合排行 →
         </a>
       </div>

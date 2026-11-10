@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { PlusSignIcon } from '@hugeicons/core-free-icons'
 import { useApi } from '../../../shell/runtime'
 import { Button, Empty, FilterTabs, Menu, QueryView, SearchField, Select, Switch, Table, Tag, Toolbar, useToast, type TableColumn } from '../../../ui'
-import { PageActions } from '../../kit'
+import { EmptyArt, PageActions } from '../../kit'
 import { planResponseSchema, usePlans, usePoolOptions, type PlanDetail, type PlanKind, type PlanRow } from './api'
 import { CreateModal } from './CreateModal'
 import { usePlanWrite } from './EditModals'
@@ -135,7 +135,7 @@ export function PlanList(props: {
         query={plans}
         rows={8}
         isEmpty={(rows) => rows.length === 0}
-        empty={<Empty bare title="还没有套餐" description="点「新建」建第一个套餐" />}
+        empty={<Empty bare icon={<EmptyArt module="plans" />} title="还没有套餐" description="点「新建」建第一个套餐" />}
       >
         {(rows) => (
           <>
@@ -297,20 +297,26 @@ function PlanTable({
     {
       key: 'actions',
       header: '',
-      width: '56px',
+      width: '96px',
       align: 'right',
       render: (r) => (
-        <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+        <span className={css.rowActs} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          {/* 「编辑」直接露在行末（2026-11-10 第 3 批），菜单里不再重复它 */}
+          <button type="button" className={css.rowLink} onClick={() => onMenu(r, 'edit')}>
+            编辑
+          </button>
           <Menu
             label={`${r.name}的操作`}
             triggerLabel={`${r.name}的操作`}
             triggerClassName={css.menuTrigger}
             trigger={<span aria-hidden="true">⋯</span>}
             align="end"
-            entries={rowMenu().flatMap((m) => [
-              ...(m.separator ? [{ kind: 'separator' as const, key: `sep-${m.key}` }] : []),
-              { kind: 'item' as const, key: m.key, label: m.label, onSelect: () => onMenu(r, m.key) },
-            ])}
+            entries={rowMenu()
+              .filter((m) => m.key !== 'edit')
+              .flatMap((m) => [
+                ...(m.separator ? [{ kind: 'separator' as const, key: `sep-${m.key}` }] : []),
+                { kind: 'item' as const, key: m.key, label: m.label, onSelect: () => onMenu(r, m.key) },
+              ])}
           />
         </span>
       ),

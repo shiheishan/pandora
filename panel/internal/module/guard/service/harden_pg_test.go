@@ -63,13 +63,11 @@ func TestAddRulesRefusesWideAndSelfCoveringRules(t *testing.T) {
 	}
 }
 
-// 写名单、删名单、保存设置都要原因；审计里记具体值（令牌只记哈希前 12 位）和原因。
-func TestRuleAndSettingsWritesNeedReasonAndAuditValues(t *testing.T) {
+// 写名单、删名单、保存设置的原因选填（11-10 起）、超长拒绝；审计里记具体值（令牌只记哈希前 12 位）和原因。
+func TestRuleAndSettingsWritesReasonAndAuditValues(t *testing.T) {
 	e := newPGEnv(t)
-	for _, bad := range []string{"", "   ", strings.Repeat("字", 201)} {
-		if _, err := e.svc.AddRules(e.ctx, addIn(ActionDeny, bad, "198.51.100.7")); !isCode(err, errs.ValidationFailed) {
-			t.Fatalf("加名单原因 %q 应被拒：%v", bad, err)
-		}
+	if _, err := e.svc.AddRules(e.ctx, addIn(ActionDeny, strings.Repeat("字", 201), "198.51.100.7")); !isCode(err, errs.ValidationFailed) {
+		t.Fatalf("加名单原因超长应被拒：%v", err)
 	}
 	if _, err := e.svc.AddRules(e.ctx, addIn(ActionDeny, "扫描器来源", "198.51.100.7")); err != nil {
 		t.Fatal(err)
@@ -77,6 +75,10 @@ func TestRuleAndSettingsWritesNeedReasonAndAuditValues(t *testing.T) {
 	d := auditData(t, e, ActionRuleAdd, KindIP)
 	if !strings.Contains(d, "198.51.100.7") || !strings.Contains(d, "扫描器来源") {
 		t.Fatalf("加名单审计应带值与原因：%s", d)
+	}
+	// 不写原因也能加（同一事务里 occurred_at 相同，放在上面的审计断言之后，免得被它取到）
+	if _, err := e.svc.AddRules(e.ctx, addIn(ActionDeny, "   ", "198.51.100.8")); err != nil {
+		t.Fatalf("加名单不写原因应放行：%v", err)
 	}
 	tok := "leaked-token-value-0001"
 	if _, err := e.svc.AddRules(e.ctx, AddRulesInput{Kind: KindToken, Action: ActionDeny, Scope: ScopeSubscription, Reason: "泄露", Values: []string{tok}}); err != nil {
@@ -91,8 +93,8 @@ func TestRuleAndSettingsWritesNeedReasonAndAuditValues(t *testing.T) {
 	if err != nil || len(ls) != 1 {
 		t.Fatalf("应有 1 条：%v %v", ls, err)
 	}
-	if err := e.svc.DeleteRule(e.ctx, ls[0].ID, " "); !isCode(err, errs.ValidationFailed) {
-		t.Fatalf("删名单缺原因应被拒：%v", err)
+	if err := e.svc.DeleteRule(e.ctx, ls[0].ID, strings.Repeat("字", 201)); !isCode(err, errs.ValidationFailed) {
+		t.Fatalf("删名单原因超长应被拒：%v", err)
 	}
 	if err := e.svc.DeleteRule(e.ctx, ls[0].ID, "误加"); err != nil {
 		t.Fatal(err)
@@ -107,8 +109,8 @@ func TestRuleAndSettingsWritesNeedReasonAndAuditValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	in.SubIPPerMinute = 77
-	if _, err := e.svc.SaveSettings(e.ctx, in, ""); !isCode(err, errs.ValidationFailed) {
-		t.Fatalf("保存设置缺原因应被拒：%v", err)
+	if _, err := e.svc.SaveSettings(e.ctx, in, strings.Repeat("字", 201)); !isCode(err, errs.ValidationFailed) {
+		t.Fatalf("保存设置原因超长应被拒：%v", err)
 	}
 	if got, _ := e.svc.GetSettings(e.ctx); got.SubIPPerMinute == 77 {
 		t.Fatal("被拒的保存不该落库")

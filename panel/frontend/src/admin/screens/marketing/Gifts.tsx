@@ -6,7 +6,7 @@ import { formatMoney } from '../../../core/format'
 import { navigate } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Button, Card, ConfirmModal, Empty, FilterTabs, Pager, QueryView, Select, StatStrip, Table, Tag, type TableColumn, useToast } from '../../../ui'
-import { BulkAction, BulkBar, PageActions, Row, RowList } from '../../kit'
+import { BulkAction, BulkBar, EmptyArt, PageActions, Row, RowList } from '../../kit'
 import { runBulk } from '../users/rowActions'
 import { GenerateModal, OneTimeModal, useBatchExport, useCodesReport } from './GenerateCodes'
 import { TemplateModal } from './TemplateDrawer'
@@ -120,7 +120,7 @@ function Templates({ onGenerated }: { onGenerated: (result: CodesGenerated) => v
         query={list}
         rows={3}
         isEmpty={(data) => data.length === 0}
-        empty={<Empty title="还没有礼品卡模板" description="点右上角「新建」建第一张。" />}
+        empty={<Empty icon={<EmptyArt module="marketing" />} title="还没有礼品卡模板" description="点右上角「新建」建第一张。" />}
       >
         {(templates) => (
           <Card flush>

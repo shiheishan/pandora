@@ -167,7 +167,7 @@ function AddModal({ onClose }: { onClose: () => void }) {
         </div>
         <TextArea label="内容" rows={7} value={form.values} onChange={(e) => set({ values: e.target.value })} hint={hint} error={errors.values} />
         <Input label="备注（选填）" value={form.note} onChange={(e) => set({ note: e.target.value })} error={errors.note} hint="写明为什么加，以后好回头看" />
-        <Input label="修改原因（必填，写进审计）" value={form.reason} onChange={(e) => set({ reason: e.target.value })} error={errors.reason} hint="审计里会记下这次加了哪些值和你写的原因" />
+        <Input label="修改原因（选填，写进审计）" value={form.reason} onChange={(e) => set({ reason: e.target.value })} error={errors.reason} hint="审计里会记下这次加了哪些值和你写的原因" />
         <p className={css.faint}>网段不能太宽（IPv4 不比 /16 宽，IPv6 不比 /32 宽）；拦截规则也不能包含你当前的来源地址，免得把自己拦在外面。</p>
         {form.action === 'deny' && <p className={css.faint}>监控模式下命中拦截名单的请求只记录、不拦；到「防御设置」切到拦截才会真正挡住。</p>}
       </form>
@@ -235,7 +235,7 @@ function RemoveConfirm({ target, onClose }: { target: GuardRule | null; onClose:
               : `删除后「${ruleValueText(shown)}」不再被这条规则放行，可能被别的拦截规则挡住，立即生效。`
             : ''}
         </p>
-        <Input label="修改原因（必填，写进审计）" value={reason} onChange={(e) => setReason(e.target.value)} error={error} />
+        <Input label="修改原因（选填，写进审计）" value={reason} onChange={(e) => setReason(e.target.value)} error={error} />
       </form>
     </Modal>
   )

@@ -366,7 +366,7 @@ type defenseSettingsDTO struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// defenseSettingsRequest 是 PUT 的请求体：五项必须都给（整份替换），原因必填，多余字段 422。
+// defenseSettingsRequest 是 PUT 的请求体：五项必须都给（整份替换），原因选填，多余字段 422。
 type defenseSettingsRequest struct {
 	Mode   string `json:"mode"`
 	Level2 string `json:"level2"`

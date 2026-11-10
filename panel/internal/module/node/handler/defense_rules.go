@@ -20,7 +20,7 @@ func (h *Handler) registerDefenseRules(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/node-defense/rules/:id/confirm", k.RequireAuth, k.Idempotency("node_defense_rule_confirm"), h.confirmDefenseRule)
 	v1.DELETE("/node-defense/rules/:id", k.RequireAuth, k.Idempotency("node_defense_rule_revoke"), h.revokeDefenseRule)
 	v1.PUT("/node-defense/policy", k.RequireAuth, k.Idempotency("node_defense_policy_update"), h.updateDefensePolicy)
-	// 权限组覆盖：读要登录；写同全局开关（重新认证 + 防重试），原因必填
+	// 权限组覆盖：读要登录；写同全局开关（防重试），原因选填
 	v1.GET("/node-defense/groups", k.RequireAuth, h.defenseGroups)
 	v1.PUT("/node-defense/groups", k.RequireAuth, k.Idempotency("node_defense_group_settings"), h.putDefenseGroup)
 	v1.DELETE("/node-defense/groups/:pool_id", k.RequireAuth, k.Idempotency("node_defense_group_settings_delete"), h.deleteDefenseGroup)
@@ -288,7 +288,7 @@ func (h *Handler) revokeDefenseRule(c *gin.Context) {
 	if !ok {
 		return
 	}
-	// 没有请求体时按「原因缺失」处理（422 指到 note），不写成 400：后台的字段错误才有地方显示
+	// 没有请求体时原因按空处理（原因选填），不写成 400
 	var req ruleDeleteRequest
 	if c.Request.ContentLength != 0 {
 		if err := httpx.BindJSON(c, &req); err != nil {
@@ -354,7 +354,7 @@ type defenseGroupsResponse struct {
 	Groups []defenseGroupDTO `json:"groups"`
 }
 
-// defenseGroupRequest 是写池覆盖的请求体：pool_id 与五项取值都必填，原因必填，多余字段 422。
+// defenseGroupRequest 是写池覆盖的请求体：pool_id 与五项取值都必填，原因选填，多余字段 422。
 type defenseGroupRequest struct {
 	PoolID string `json:"pool_id"`
 	Mode   string `json:"mode"`
@@ -414,7 +414,7 @@ func (h *Handler) putDefenseGroup(c *gin.Context) {
 	httpx.OK(c, defenseGroupFrom(g))
 }
 
-// deleteDefenseGroup 撤掉一个池的覆盖（DELETE /v1/node-defense/groups/:pool_id），原因必填。
+// deleteDefenseGroup 撤掉一个池的覆盖（DELETE /v1/node-defense/groups/:pool_id），原因选填。
 func (h *Handler) deleteDefenseGroup(c *gin.Context) {
 	poolID, err := uuid.Parse(c.Param("pool_id"))
 	if err != nil {

@@ -62,12 +62,6 @@ func TestCreateExemptionValidationAndAuditPG(t *testing.T) {
 	if f := exFields(t, errOf(svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "198.51.100.1", Note: strings.Repeat("字", 201)}))); f["note"] == "" {
 		t.Fatal("备注过长应 422")
 	}
-	// 备注必填：不写、只写空白都 422，且不落库
-	for _, blank := range []string{"", "   ", "\n\t"} {
-		if f := exFields(t, errOf(svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "198.51.100.2", Note: blank}))); !strings.Contains(f["note"], "必填") {
-			t.Fatalf("备注必填（%q）：%v", blank, f)
-		}
-	}
 	past := svc.now().Add(-time.Minute)
 	far := svc.now().Add(DefenseExemptionMaxLife + time.Hour)
 	for _, bad := range []*time.Time{&past, &far} {
@@ -82,6 +76,11 @@ func TestCreateExemptionValidationAndAuditPG(t *testing.T) {
 	}
 	if n := e.count(t, ctx, `SELECT count(*) FROM node_defense_exemptions`); n != 1 {
 		t.Fatalf("失败的请求不该落库：%d 行", n)
+	}
+	// 备注选填（11-10 起）：只写空白也能建，存成空串
+	blank, err := svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "198.51.100.2", Note: " \n\t"})
+	if err != nil || blank.Note != "" {
+		t.Fatalf("空白备注应接受并存空：%+v %v", blank, err)
 	}
 }
 
@@ -111,9 +110,9 @@ func TestDeleteExemptionPG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 删也要写原因：空白 422，且豁免还在
-	if f := exFields(t, svc.DeleteExemption(ctx, got.ID, "  ")); !strings.Contains(f["note"], "必填") {
-		t.Fatalf("删豁免不写原因应 422：%v", f)
+	// 删的原因选填、只拦超长：超长 422，且豁免还在
+	if f := exFields(t, svc.DeleteExemption(ctx, got.ID, strings.Repeat("改", 201))); f["note"] == "" {
+		t.Fatalf("删豁免原因超长应 422：%v", f)
 	}
 	if n := e.count(t, ctx, `SELECT count(*) FROM node_defense_exemptions`); n != 1 {
 		t.Fatalf("校验失败不该删：%d 行", n)

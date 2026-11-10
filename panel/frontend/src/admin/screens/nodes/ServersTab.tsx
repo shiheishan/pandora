@@ -5,7 +5,7 @@ import { navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { formatCount } from '../../../core/format'
 import { Button, Checkbox, ConfirmModal, Empty, Menu, Modal, QueryView, SearchField, Segmented, StatStrip, Tag, useToast, type StatItem } from '../../../ui'
-import { BulkAction, BulkBar, PageActions, StatusDot, useNow } from '../../kit'
+import { BulkAction, BulkBar, EmptyArt, PageActions, StatusDot, useNow } from '../../kit'
 import {
   meterEmptyText,
   createServerBody,
@@ -150,7 +150,7 @@ export function ServersTab() {
         query={servers}
         rows={4}
         isEmpty={(d) => d.length === 0}
-        empty={<Empty title="还没有服务器" description="添加一台服务器，拿到安装命令后在机器上执行即可接入。" />}
+        empty={<Empty icon={<EmptyArt module="servers" />} title="还没有服务器" description="添加一台服务器，拿到安装命令后在机器上执行即可接入。" />}
       >
         {() => (
           <div className={x.stbl}>
@@ -341,6 +341,10 @@ function ServerRow({
             新建节点
           </Button>
         )}
+        {/* 「详情」直接露在行末（2026-11-10 第 3 批），菜单里不再重复它 */}
+        <button type="button" className={x.rowLink} onClick={onOpen}>
+          详情
+        </button>
         <Menu
           label={`${s.name} 的操作`}
           triggerLabel={`${s.name} 的操作`}
@@ -348,7 +352,6 @@ function ServerRow({
           trigger={<span aria-hidden="true">⋯</span>}
           align="end"
           entries={[
-            { key: 'open', label: '打开详情', onSelect: onOpen },
             ...(s.status !== 'retired' && !needsToken ? [{ key: 'token', label: '安装令牌', disabled: busy, onSelect: onToken }] : []),
             ...(canCreateNode ? [] : s.status === 'ready' ? [{ key: 'node', label: '新建节点', onSelect: goNewNode }] : []),
             ...(toggle ? [{ key: 'toggle', label: toggle.label, disabled: busy, onSelect: () => onToggle(toggle) }] : []),

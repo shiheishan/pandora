@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { formatDateTime, formatMoney } from '../../../core/format'
 import { href, navigate, useHashLocation, type RouteQuery } from '../../../core/router'
 import { Button, Empty, FilterTabs, IconClose, Pager, QueryView, SearchField, Select, Table, Tag, Toolbar, type TableColumn } from '../../../ui'
-import { CopyButton, PageActions } from '../../kit'
+import { CopyButton, EmptyArt, PageActions } from '../../kit'
 import { ORDERS_PAGE, useOrders, type OrderRow } from './api'
 import { LegacyOrdersList } from './LegacyOrdersList'
 import { ManualOrder } from './ManualOrder'
@@ -172,6 +172,7 @@ function OrdersList({
         empty={
           <Empty
             bare
+            icon={filtered ? undefined : <EmptyArt module="billing" />}
             title={filtered ? '没有符合条件的订单' : '还没有订单'}
             description={filtered ? '换个关键词或状态再看看。' : '用户在用户端下单，或管理员人工开单后，订单会出现在这里。'}
           />

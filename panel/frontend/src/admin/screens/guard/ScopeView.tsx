@@ -45,7 +45,7 @@ function ScopeView({ scope }: { scope: Scope }) {
             {(() => {
               const st = o.scope[scope]
               const b = modeBanner(o.mode, st.totals.would_block + st.totals.would_honeypot, scope)
-              return <StatusBanner tone={b.tone} title={b.title} body={b.body} action={{ label: '防御设置', onClick: () => navigate('/security/settings/guard') }} />
+              return <StatusBanner tone={b.tone} title={b.title} body={b.body} action={{ label: '防御设置', onClick: () => navigate('/security/protect/settings') }} />
             })()}
             <Stats s={o.scope[scope]} mode={o.mode} />
             <Trend s={o.scope[scope]} hours={o.hours} />

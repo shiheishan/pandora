@@ -122,8 +122,6 @@ func TestCreateDefenseRuleValidationAndAuditPG(t *testing.T) {
 		{"L5 太短", DefenseRuleInput{Prefix: "203.0.113.9", Level: 5, TTL: 30 * time.Minute, Note: "测试"}, "ttl"},
 		{"L5 太长", DefenseRuleInput{Prefix: "203.0.113.9", Level: 5, TTL: 31 * 24 * time.Hour, Note: "测试"}, "ttl"},
 		{"备注", DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: time.Hour, Note: strings.Repeat("字", 201)}, "note"},
-		{"没写原因", DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: time.Hour}, "note"},
-		{"原因只有空白", DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: time.Hour, Note: " \t\n "}, "note"},
 	}
 	for _, c := range bad {
 		if f := exFields(t, errOf(svc.CreateDefenseRule(ctx, c.in))); f[c.field] == "" {
@@ -424,8 +422,8 @@ func TestPolicyCompilePG(t *testing.T) {
 func TestPolicyEnforceGateAndAuditPG(t *testing.T) {
 	svc, e, ctx, admin := newRulesEnv(t)
 	loadCNTable(t, svc, "sha-2")
-	if f := exFields(t, errOf(svc.UpdateDefensePolicyCN(ctx, "bogus", ""))); f["mode"] == "" || f["note"] == "" {
-		t.Fatalf("取值和原因都应报：%v", f)
+	if f := exFields(t, errOf(svc.UpdateDefensePolicyCN(ctx, "bogus", ""))); f["mode"] == "" || f["note"] != "" {
+		t.Fatalf("应只报取值，原因选填：%v", f)
 	}
 	if f := exFields(t, errOf(svc.UpdateDefensePolicyCN(ctx, DefenseModeOff, strings.Repeat("字", 201)))); f["note"] == "" {
 		t.Fatal("原因过长应 422")
@@ -512,18 +510,12 @@ func TestConfirmAndRevokeProposalPG(t *testing.T) {
 	if _, err := svc.ConfirmDefenseRule(ctx, id, 10*time.Minute, "确认"); exFields(t, err)["ttl"] == "" {
 		t.Fatal("L5 有效期不到 1 小时应 422")
 	}
-	// 确认与撤销都必须写原因：空白 / 超长在碰库之前就 422，提议仍是待确认。
-	// 空白要覆盖三种：空格、制表符、换行（只 Trim " " 的实现会漏掉后两种）
-	for _, blank := range []string{"   ", "\t", "\n", " \t\n "} {
-		if _, err := svc.ConfirmDefenseRule(ctx, id, 0, blank); exFields(t, err)["note"] == "" {
-			t.Fatalf("确认不写原因应 422（%q）", blank)
-		}
-		if err := svc.RevokeDefenseRule(ctx, id, blank); exFields(t, err)["note"] == "" {
-			t.Fatalf("撤销不写原因应 422（%q）", blank)
-		}
-	}
+	// 确认与撤销的原因选填（11-10 起）：超长在碰库之前就 422，提议仍是待确认。
 	if _, err := svc.ConfirmDefenseRule(ctx, id, 0, strings.Repeat("改", 201)); exFields(t, err)["note"] == "" {
 		t.Fatal("确认原因超过 200 字应 422")
+	}
+	if err := svc.RevokeDefenseRule(ctx, id, strings.Repeat("改", 201)); exFields(t, err)["note"] == "" {
+		t.Fatal("撤销原因超过 200 字应 422")
 	}
 	if st, ok, err := svc.repo.GetDefenseRule(ctx, id); err != nil || !ok || st.Status != RuleStatusPending {
 		t.Fatalf("校验失败不该动提议：%+v %v %v", st, ok, err)

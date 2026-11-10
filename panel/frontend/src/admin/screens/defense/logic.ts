@@ -117,12 +117,11 @@ export interface SettingsBody extends SettingsForm {
 
 export type BuiltSettings = { ok: true; body: SettingsBody } | { ok: false; errors: Record<string, string> }
 
-/** PUT 整份替换：五项都带，原因必填（会进审计）；服务端同样校验 */
+/** PUT 整份替换：五项都带，原因选填（≤200 字，会进审计）；服务端同样校验 */
 export function buildSettingsBody(f: SettingsForm, note: string): BuiltSettings {
   const errors: Record<string, string> = {}
   const trimmed = note.trim()
-  if (trimmed === '') errors.note = '必填：写明为什么改（会进审计）'
-  else if ([...trimmed].length > NOTE_MAX) errors.note = `原因最多 ${NOTE_MAX} 字`
+  if ([...trimmed].length > NOTE_MAX) errors.note = `原因最多 ${NOTE_MAX} 字`
   if (Object.keys(errors).length > 0) return { ok: false, errors }
   return { ok: true, body: { mode: f.mode, level2: f.level2, level3: f.level3, level4: f.level4, level5: f.level5, note: trimmed } }
 }
@@ -587,22 +586,20 @@ export interface GroupForm {
 
 export type BuiltGroup = { ok: true; body: Record<string, string> } | { ok: false; errors: Record<string, string> }
 
-/** 写池覆盖：池与五档都要给，原因必填；服务端同口径校验 */
+/** 写池覆盖：池与五档都要给，原因选填；服务端同口径校验 */
 export function buildGroupBody(f: GroupForm): BuiltGroup {
   const errors: Record<string, string> = {}
   if (f.pool_id === '') errors.pool_id = '必填：选一个权限组'
   const note = f.note.trim()
-  if (note === '') errors.note = '必填：写明为什么改（会进审计）'
-  else if ([...note].length > NOTE_MAX) errors.note = `原因最多 ${NOTE_MAX} 字`
+  if ([...note].length > NOTE_MAX) errors.note = `原因最多 ${NOTE_MAX} 字`
   if (Object.keys(errors).length > 0) return { ok: false, errors }
   const { mode, level2, level3, level4, level5 } = f.form
   return { ok: true, body: { pool_id: f.pool_id, mode, level2, level3, level4, level5, note } }
 }
 
-/** 撤覆盖只要原因 */
+/** 撤覆盖只带原因（选填） */
 export function buildGroupDelete(note: string): { ok: true; body: { note: string } } | { ok: false; errors: Record<string, string> } {
   const t = note.trim()
-  if (t === '') return { ok: false, errors: { note: '必填：写明为什么改（会进审计）' } }
   if ([...t].length > NOTE_MAX) return { ok: false, errors: { note: `原因最多 ${NOTE_MAX} 字` } }
   return { ok: true, body: { note: t } }
 }

@@ -203,7 +203,7 @@ export function Coupons({ rest }: { rest: string[] }) {
                 {
                   key: 'actions',
                   header: '',
-                  width: '56px',
+                  width: '96px',
                   align: 'right',
                   render: (c) => <CouponMenu coupon={c} run={runRow} />,
                 },
@@ -239,17 +239,22 @@ export function Coupons({ rest }: { rest: string[] }) {
   )
 }
 
-/** 行末「⋯」：点它不进详情（点击与按键都拦在这一格里） */
+/** 行末「详情」+「⋯」：点它们不进详情行（点击与按键都拦在这一格里）；「详情」直接露出来（2026-11-10 第 3 批），菜单里不再重复 */
 function CouponMenu({ coupon: c, run }: { coupon: Coupon; run: (c: Coupon, key: CouponRowKey) => void }) {
   return (
-    <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+    <span className={local.rowActs} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <button type="button" className={local.rowLink} onClick={() => run(c, 'detail')}>
+        详情
+      </button>
       <Menu
         label={`${c.code} 的操作`}
         triggerLabel={`${c.code} 的操作`}
         triggerClassName={local.menuTrigger}
         trigger={<span aria-hidden="true">⋯</span>}
         align="end"
-        entries={couponRowEntries(c).map((e) => ({ kind: 'item' as const, key: e.key, label: e.label, disabled: e.reason !== null, hint: e.reason ?? undefined, onSelect: () => run(c, e.key) }))}
+        entries={couponRowEntries(c)
+          .filter((e) => e.key !== 'detail')
+          .map((e) => ({ kind: 'item' as const, key: e.key, label: e.label, disabled: e.reason !== null, hint: e.reason ?? undefined, onSelect: () => run(c, e.key) }))}
       />
     </span>
   )

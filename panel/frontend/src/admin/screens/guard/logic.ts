@@ -120,7 +120,7 @@ export interface AddForm {
   scope: RuleScope
   values: string
   note: string
-  /** 修改原因，必填，写进审计 */
+  /** 修改原因，选填，写进审计 */
   reason: string
 }
 
@@ -138,11 +138,9 @@ export function splitValues(raw: string): string[] {
     .filter(Boolean)
 }
 
-/** 修改原因：必填、最多 200 个字（与后端同口径）；没问题返回 undefined */
+/** 修改原因：选填、最多 200 个字（与后端同口径，11-10 起不再必填）；没问题返回 undefined */
 export function reasonProblem(reason: string): string | undefined {
-  const n = [...reason.trim()].length
-  if (n === 0) return '请写明原因，会记进审计'
-  if (n > 200) return '原因最多 200 个字'
+  if ([...reason.trim()].length > 200) return '原因最多 200 个字'
   return undefined
 }
 

@@ -70,7 +70,7 @@ function Form({ saved }: { saved: GuardSettings }) {
         footer={
           <>
             <Input
-              label="修改原因（必填，写进审计）"
+              label="修改原因（选填，写进审计）"
               value={reason}
               onChange={(e) => {
                 setReason(e.target.value)

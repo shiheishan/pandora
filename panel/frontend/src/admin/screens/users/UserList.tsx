@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { isApiError } from '../../../core/api'
 import { formatDateTime, formatMoney, relativeTime } from '../../../core/format'
 import { navigate } from '../../../core/router'
-import { BulkAction, BulkBar, PageCount, StatusDot } from '../../kit'
+import { BulkAction, BulkBar, EmptyArt, PageCount, StatusDot } from '../../kit'
 import {
   Button,
   CountBadge,
@@ -234,6 +234,7 @@ export function UserList({
           empty={
             <Empty
               bare
+              icon={hasFilter ? undefined : <EmptyArt module="users" />}
               title={hasFilter ? '没有符合条件的用户' : '还没有用户'}
               description={hasFilter ? '换个关键词或筛选条件再看看。' : '用户在用户端注册后会出现在这里。'}
             />
