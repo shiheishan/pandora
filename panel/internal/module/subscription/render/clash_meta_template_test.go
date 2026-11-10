@@ -68,7 +68,7 @@ func TestClashMetaDNSFollowQiqiyunTemplate(t *testing.T) {
 	body := clashMetaBody(t)
 	for _, want := range []string{
 		"cache-algorithm: arc",
-		"prefer-h3: true",
+		"enhanced-mode: redir-host",
 		"tls://dot.pub",
 		"https://dns.alidns.com/dns-query",
 		"nameserver-policy:",

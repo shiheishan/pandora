@@ -32,28 +32,25 @@ unified-delay: true
 tcp-concurrent: true
 profile:
   store-selected: true
-  store-fake-ip: true
 
 sniffer:
   enable: true
   force-dns-mapping: true
   parse-pure-ip: false
-  override-destination: true
+  override-destination: false
   sniff:
-    TLS: {ports: [443, 8443], override-destination: true}
-    HTTP: {ports: [80, 8080-8880], override-destination: true}
+    TLS: {ports: [443, 8443], override-destination: false}
+    HTTP: {ports: [80, 8080-8880], override-destination: false}
     QUIC: {ports: [443]}
   skip-domain: ['Mijia Cloud', dlg.io.mi.com]
 
 dns:
   enable: true
   ipv6: true
-  enhanced-mode: fake-ip
-  fake-ip-range: 198.18.0.1/16
+  enhanced-mode: redir-host
   use-hosts: true
   use-system-hosts: false
   cache-algorithm: arc
-  prefer-h3: true
   fake-ip-filter: ` + clashMetaFakeIPFilter + `
   default-nameserver: ` + clashMetaDefaultNameserver + `
   nameserver: ` + clashMetaNameserver + `
