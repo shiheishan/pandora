@@ -1949,3 +1949,6 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **验收**：真实后台 GET v1/plans 21 条；PUT v1/plans/order 对调前两条 → 列表顺序随之变化，再还原，顺序与调整前逐项相同；审计 plan.order 2 条（对调与还原）。
 - **未验证**：用户端目录与换套餐目标的顺序没逐页看；后台界面的上移/下移按钮没点（只测了接口）。
 - **后台套餐列表隐藏套餐整体后置（2026-11-10，用户「我们不展示的套餐往后挪啊，排序也不对，隐藏的是一批别分开」；本地未提交）**：线上已有套餐正式 `sort_order`，后端已经按排序号返回；此前前端直接显示接口顺序，导致隐藏套餐穿插。后台 `PlanList` 现在经过 `sortPlans`：先保持后端正式顺序显示非 `visibility=hidden`，再整体显示所有隐藏套餐；不重新按创建时间或推荐字段排序，避免覆盖管理员已设的排序。补了 model 单测验证两组相邻且组内顺序保持。验证：套餐 model vitest 76 例通过、typecheck、eslint、frontend build 通过。待主会话发布。
+- **Clash Meta 模板 fake-ip→redir-host 上线（2026-11-10，rel-tpl3 / bc4acd4e，用户已批；未推 GitHub）**：基于线上 1da5f371 线重建；二进制 sha256 8c572d563ab6430c…；备份 pandora-postgres-20261110T095536Z.dump.age 已校验；库仍 125；回滚 /root/pandora-predeploy-20261110-tpl-bc4acd4e/pandora.prev；readyz 200，5 分钟 0 warn。
+- **验收**：线上拉 Clash Meta 订阅（UA clash-verge/v2.4.7）：enhanced-mode 为 redir-host，无 fake-ip / store-fake-ip / prefer-h3，sniffer override-destination 为 false；`mihomo -t` 通过。临时 mihomo 经「自动选择」（落到 香港HKBN IEPL，出口 HKG）实测 12 站：baidu、bilibili、wikipedia、github、google、youtube、x.com、facebook、telegram.org、reddit、cloudflare trace 正常，qq.com 返回 501（推测反爬）。临时进程与含订阅令牌的文件已删。
+- **未验证**：只测了一个节点、一个时刻；redir-host 下非规则内海外站被污染 IP 的风险（推测）没排除；真实用户反馈待观察。
