@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"sync"
 	"testing"
+	"time"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
@@ -124,11 +125,16 @@ type fakeSender struct {
 	sent []Message
 	cfgs []SMTPConfig
 	errs []error
+	// delay 模拟慢的 SMTP；lastEnd 是最近一次发送结束的时刻
+	delay   time.Duration
+	lastEnd time.Time
 }
 
 func (f *fakeSender) Send(_ context.Context, cfg SMTPConfig, m Message) error {
+	time.Sleep(f.delay)
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	defer func() { f.lastEnd = time.Now() }()
 	f.sent = append(f.sent, m)
 	f.cfgs = append(f.cfgs, cfg)
 	if len(f.errs) > 0 {

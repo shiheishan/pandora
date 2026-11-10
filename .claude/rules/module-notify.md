@@ -8,6 +8,9 @@ paths:
 - 「决定要发」与「实际送出」分两步，中间隔着投递表：业务事务里只写一行 queued 投递（`SendToAddress`、`NotifyUser`），提交后入队 `notify:dispatch`；派发失败按退避重试（1、2、4…分钟，封顶 32 分钟）。业务路径不要直接调 SMTP 或 Telegram，发信故障不能让业务回滚。
 - 补派用固定 TaskID（`kickTaskID`）：已在排队或运行就不再入队，另有每 30 秒的周期派发兜底；入队失败只记日志。
 - 派发认领 `ClaimDeliveries`（`panel/internal/module/notify/repo/deliveries.go`）用 `FOR UPDATE SKIP LOCKED` 把 `next_retry_at` 推到租约之后、`attempts` 加 1：认领即算一次尝试，处理中途崩溃的行也会走到上限，由 `FailExhausted` 收尾。
+  - 认领分三档（2026-11-10，线上 11-09 群发 3293 封发了 2.4 小时，同期流量预警最长等 141 分钟）：transactional 模板先、marketing（群发）最后、其余居中，同档按 created_at；档位由 service 的 `claimTiers(渠道)` 按 `templateDefs` 的类别算好传进去，repo 不认模板。新加模板只要类别写对就自动归档。守卫 `dispatch_order_pg_test.go` 的 `TestClaimDeliveriesTiers`、`TestClaimTiersByCategory`。
+  - 回写状态（sent / retry / 终态）一律经 `writeBackCtx(ctx)`：不跟随任务取消、期限 `dispatchWriteTimeout`（5 秒）**从回写那一刻起算**，必须在发送之后再取。11-10 前在发送前就起算，SMTP 一慢 `MarkSent` 必超时，行留在租约里到期重发（线上 4.5 小时 63 次「标记已发送失败」，7 天里群发 527 封、召回 99 封是第 2 次尝试才记上）。守卫 `TestDispatchWriteBackDeadlineStartsAfterSend`。
+  - 离任务期限不足 `dispatchSendReserve`（30 秒，单条最长约 20 秒）就不再开始发下一条（`hasSendBudget`）：发到一半被掐断的那条对方可能已收下、状态却记不上。已认领没发的行留在租约里，最多晚 10 分钟，不会重发。守卫 `TestDispatchStopsNearDeadline`、`TestHasSendBudget`。
 - `notify.email` 降级开关关闭时派发不认领邮件，记录留在队列里，恢复后按原顺序发。
   - 发信入口也看这个开关（报告 2.1-8，各模块经 `settings.SwitchEnabled(SwitchNotifyEmail)` 读，3 秒缓存）：关闭时要验证邮箱的注册第 1 步、找回密码第 1 步、邮件链接登录第 1 步直接回 503（「邮件发送暂停，暂时无法注册 / 找回密码 / 用邮件登录，请稍后再试」，只看设置、不看邮箱存不存在，不写码不发信）；site-config 的 `password_reset`、signup-config 的 `mail_link_login` 为 false，门户不给这两个入口。找回密码第 2 步不看开关，暂停前发出的验证码照常可用。
 - 投递表只存收件地址的 HMAC（`recipientHash`）；地址与变量封存在 `payload_enc`，AAD 绑定投递 id（`deliveryAAD`），防止密文被挪到别的行。日志不带收件地址。
