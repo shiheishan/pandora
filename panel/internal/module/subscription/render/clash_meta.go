@@ -21,7 +21,8 @@ const (
 )
 
 // 国内 DoH：用 IP 写地址，免去先解析 DoH 域名；节点域名也用它们解析（不用 system，避免被本地网络污染）。
-const clashMetaDoH = `["https://223.5.5.5/dns-query", "https://doh.pub/dns-query"]`
+// #DIRECT 显式固定直连出口，避免用户调整策略或网络环境后，公共 DoH 的查询绕经代理。
+const clashMetaDoH = `["https://223.5.5.5/dns-query#DIRECT", "https://doh.pub/dns-query#DIRECT"]`
 
 const defaultClashMetaTemplate = `mixed-port: 7890
 allow-lan: false
@@ -202,7 +203,8 @@ func clashMetaDNSPolicy(used map[string]struct{}, servers []string) string {
 	return b.String()
 }
 
-const probeGstatic = "url: 'https://www.gstatic.com/generate_204'"
+// gstatic 的连通性探测只认 204，拒绝把劫持或错误页当作节点可用。
+const probeGstatic = "url: 'https://www.gstatic.com/generate_204', expected-status: 204"
 
 // clashMetaGroups 生成 Meta 的策略组，沿用七七云旧模板的行为：
 //   - 节点选择：手动，含自动选择、故障转移、信息节点和 DIRECT；
