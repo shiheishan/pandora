@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -172,13 +173,26 @@ func TestEvaluateSystemAlerts(t *testing.T) {
 		t.Fatal("写失败不该记下")
 	}
 
-	// 都不 down 就不报
+	// 都不 down 就不报；恢复的组件（ok / warn）交给自动收口，unknown 的不算恢复
 	delete(e.ports.errFor, "RaiseSystemAlert")
+	e.ports.resolved = nil
 	e.svc.deps.Queues = fakeQueues{st: TaskQueueStats{Workers: 2}}
 	e.svc.EvaluateSystemAlerts(context.Background())
 	if len(e.ports.sysAlerts) != 0 {
 		t.Fatalf("没有 down 不该报：%+v", e.ports.sysAlerts)
 	}
+	if len(e.ports.resolved) != 1 {
+		t.Fatalf("每轮收口一次：%v", e.ports.resolved)
+	}
+	got := e.ports.resolved[0]
+	if !slices.Contains(got, "task_queues") || !slices.Contains(got, "mail") || slices.Contains(got, "disk") {
+		t.Fatalf("恢复列表应含 ok / warn、不含 unknown：%v", got)
+	}
+}
+
+func (f *fakePorts) ResolveSystemAlerts(_ context.Context, components []string) (int, error) {
+	f.resolved = append(f.resolved, components)
+	return len(components), nil
 }
 
 func TestComponentNamesCoverAll(t *testing.T) {

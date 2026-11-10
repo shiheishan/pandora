@@ -52,6 +52,7 @@ type alertStore interface {
 	CountOpenAlerts(ctx context.Context) (int64, error)
 	AckAlert(ctx context.Context, id uuid.UUID, at time.Time) (a model.AdminAlert, found, changed bool, err error)
 	AckAllAlerts(ctx context.Context, at time.Time) (int, error)
+	ResolveSystemAlerts(ctx context.Context, components []string, at time.Time) (int, error)
 	PurgeAlerts(ctx context.Context, before time.Time, batch int) (int, error)
 }
 

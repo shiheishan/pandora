@@ -181,6 +181,7 @@ type Notices interface {
 	DeliveryCountsByChannel(ctx context.Context, now time.Time) (map[string]notifysvc.ChannelDeliveryCounts, error)
 	NotifyAdminsIntegrity(ctx context.Context, in notifysvc.IntegrityAlert) (bool, error)
 	RaiseSystemAlert(ctx context.Context, in notifysvc.SystemAlert) error
+	ResolveSystemAlerts(ctx context.Context, components []string) (int, error)
 }
 
 // Activity 是 audit 的按天行为统计；*auditsvc.Service 直接满足。

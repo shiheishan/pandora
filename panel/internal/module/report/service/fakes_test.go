@@ -271,6 +271,7 @@ type fakePorts struct {
 	unsettledCalls [][]uuid.UUID
 	alerts         []notifysvc.IntegrityAlert
 	sysAlerts      []notifysvc.SystemAlert
+	resolved       [][]string
 	noGroup        bool
 
 	// 上线清单（setup.go）要看的配置读数

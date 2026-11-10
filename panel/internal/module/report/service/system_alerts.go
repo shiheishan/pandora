@@ -11,7 +11,7 @@ import (
 )
 
 // 系统状态的不可用项自动进告警中心：serve 里每 5 分钟评估一次（不放 worker：worker 停了正是要报的事）。
-// 只报 down；warn 只在系统状态页显示。同一组件每个 UTC 日一条告警，持续不可用只加次数。
+// 只报 down；warn 只在系统状态页显示。同一组件每个 UTC 日一条告警，持续不可用只加次数；回到 ok / warn 时自动收口。
 
 // systemAlertEvery 是评估间隔；systemAlertDelay 是启动后第一次评估前等多久（让节点连上、证书缓存建好，免得刚重启就误报）。
 const (
@@ -60,7 +60,11 @@ func (s *Service) EvaluateSystemAlerts(ctx context.Context) {
 		return
 	}
 	day := s.now().UTC().Format("20060102")
+	var recovered []string
 	for _, c := range st.Components {
+		if c.State == StateOK || c.State == StateWarn {
+			recovered = append(recovered, c.Key)
+		}
 		if c.State != StateDown {
 			continue
 		}
@@ -72,5 +76,9 @@ func (s *Service) EvaluateSystemAlerts(ctx context.Context) {
 		if err := s.deps.Notices.RaiseSystemAlert(ctx, in); err != nil {
 			plog.From(ctx).Warn("系统告警写入失败", zap.String("component", c.Key), zap.Error(err))
 		}
+	}
+	// 恢复（ok / warn）的组件把它的告警自动收口；unknown 是读不到，不当成恢复
+	if _, err := s.deps.Notices.ResolveSystemAlerts(ctx, recovered); err != nil {
+		plog.From(ctx).Warn("系统告警自动收口失败", zap.Error(err))
 	}
 }

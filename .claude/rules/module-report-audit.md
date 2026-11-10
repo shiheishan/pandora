@@ -93,6 +93,7 @@ paths:
 - `mail` / `telegram` 多 `failed_24h`、`sent_24h`、`oldest_wait_minutes`、`sent_p50_seconds`、`sent_p95_seconds`（notify 的 `DeliveryCountsByChannel(ctx, now)`，一条 SQL；等待与耗时排除营销模板 `marketingCodes()`，群发排最后是设计）：非营销最老一条排队 ≥2 小时 down、≥30 分钟 warn，有在重试 warn；失败数只展示（地址写错的永久失败也在里面）。
 - `tls_certs` 先解析再握手（`probeHost`，测试替换），`metrics.hosts` 逐域名给 `host / addresses / days_left / error`；有域名解析不到为 down（原因「域名解析不到：…」），连不上照旧 warn。
 - 自动进告警中心：serve 里 `RunSystemAlerts` 启动 1 分钟后、之后每 5 分钟现算一次系统状态（不走缓存），down 的组件经 notify 的 `RaiseSystemAlert` 落一条（来源 `system`、级别严重、去重键 `system:<组件>:<UTC 日>`，持续不可用只加次数），只进告警中心、不发 Telegram；warn 不报。放 serve 不放 worker：worker 停了正是要报的事。
+- 自动收口（11-10）：同一轮里回到 ok / warn 的组件经 notify 的 `ResolveSystemAlerts` 把它还开着的 system 告警收口（`acked_at` 置上、正文加「（已自动恢复）」、去重键改成 `…:resolved:<秒>`，同一天再坏会新开一条），只推一次告警实时事件、不写审计；unknown 不算恢复。没有迁移。真实路径守卫 `internal/app/system_alert_path_pg_test.go`（真库里停掉 miniredis 再恢复）。
 
 - `GET /v1/dashboard/sales`（`report/service/sales.go` 的 `SalesInsight`，缓存 30 秒；11-05）：`days` 7 / 30 / 90（缺省 30，其余 422）。销售拆分经 order 的 `SalesBreakdown`（`orders` 里 paid / fulfilled、kind 为 new / renewal / upgrade、paid_at 在窗口内，按类型与按套餐——一单多行时按行金额占比分摊实付，名称取订单行快照），到期前瞻经 subscription 的 `ExpiringLive`（生效订阅未来 30 天内到期）加 order 的 `LastPaidAmounts`（每份订阅最近一笔新购或续费的实付）；报表不读别人的表。金额一律整数分。`overview.nodes.online_users` 是此刻在线用户数（node 的 `ReportNodeCounts`，设备识别窗口内有在线来源的订阅去重）。
 

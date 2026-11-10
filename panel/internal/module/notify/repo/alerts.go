@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -79,6 +80,21 @@ func (r *Repo) AckAlert(ctx context.Context, id uuid.UUID, at time.Time) (a mode
 // AckAllAlerts 确认全部没确认的告警，返回条数。
 func (r *Repo) AckAllAlerts(ctx context.Context, at time.Time) (int, error) {
 	res := r.d.Conn(ctx).Model(&model.AdminAlert{}).Where("acked_at IS NULL").Update("acked_at", at)
+	return int(res.RowsAffected), res.Error
+}
+
+// ResolveSystemAlerts 把这些组件还没收口的系统告警收口：没确认的标确认、正文后加「已自动恢复」，
+// 去重键改成带 :resolved:<秒> 的新值，好让同一天再坏时 RaiseAlert 插一条新的，而不是给这条加次数（已确认的不会重新打开）。
+func (r *Repo) ResolveSystemAlerts(ctx context.Context, components []string, at time.Time) (int, error) {
+	res := r.d.Conn(ctx).Exec(`
+		UPDATE admin_alerts
+		   SET acked_at  = COALESCE(acked_at, ?),
+		       detail    = left(detail, 293) || '（已自动恢复）',
+		       dedup_key = left(dedup_key, 170) || ':resolved:' || extract(epoch FROM ?::timestamptz)::bigint
+		 WHERE source = 'system'
+		   AND split_part(dedup_key, ':', 2) = ANY(CAST(? AS text[]))
+		   AND dedup_key NOT LIKE '%:resolved:%'`,
+		at, at, "{"+strings.Join(components, ",")+"}")
 	return int(res.RowsAffected), res.Error
 }
 
