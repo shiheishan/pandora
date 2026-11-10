@@ -1,6 +1,7 @@
 package service
 
 import (
+	"math"
 	"testing"
 
 	"github.com/google/uuid"
@@ -33,6 +34,30 @@ func TestRecordHeartbeatIsOneStatementPG(t *testing.T) {
 		`SELECT count(*) FROM nodes WHERE server_id = '` + f.server.String() + `' AND runtime_status IS NOT NULL`:    2,
 		`SELECT count(*) FROM node_metrics WHERE server_id = '` + f.server.String() + `' AND cpu_bp = 100`:           1,
 		`SELECT count(*) FROM servers WHERE id = '` + f.server.String() + `' AND last_heartbeat_at IS NOT NULL`:      1,
+	} {
+		if got := e.count(t, ctx, q); got != want {
+			t.Fatalf("%s：得 %d，期望 %d", q, got, want)
+		}
+	}
+}
+
+// 指标点原来是单独一条语句、失败只记 WARN；合进整拍后，节点报来的极端值不能撞上 node_metrics 的 CHECK 把服务器心跳一起带挂。
+func TestRecordHeartbeatExtremeMetricsKeepBeatPG(t *testing.T) {
+	e, ctx := newTrafficEnv(t)
+	f := newTrafficFixture(t, ctx, e)
+	m := HostMetrics{
+		CPUBp: math.MaxUint32, MemUsedBytes: math.MaxUint64, MemTotalBytes: math.MaxUint64,
+		DiskUsedBytes: math.MaxUint64, DiskTotalBytes: math.MaxUint64,
+		Load1Cp: math.MaxUint32, Load5Cp: math.MaxUint32, Load15Cp: math.MaxUint32,
+		NetRxBytes: math.MaxUint64, NetTxBytes: math.MaxUint64, TCPConns: math.MaxUint32, UptimeSec: math.MaxUint64,
+	}
+	nodes := []NodeRuntime{{NodeID: f.n1, Status: RuntimeRunning}}
+	if err := e.svc.RecordHeartbeat(ctx, f.server, nodes, &m, e.svc.now()); err != nil {
+		t.Fatalf("极端指标值让整拍失败：%v", err)
+	}
+	for q, want := range map[string]int64{
+		`SELECT count(*) FROM servers WHERE id = '` + f.server.String() + `' AND last_heartbeat_at IS NOT NULL`:                1,
+		`SELECT count(*) FROM node_metrics WHERE server_id = '` + f.server.String() + `' AND cpu_bp = 10000 AND tcp_conns > 0`: 1,
 	} {
 		if got := e.count(t, ctx, q); got != want {
 			t.Fatalf("%s：得 %d，期望 %d", q, got, want)

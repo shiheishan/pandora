@@ -507,6 +507,27 @@
 - **未验证**：真 mihomo、sing-box 客户端连线上节点。这一步要先部署新 pdnd（交主会话），再按 node-change-protocol 用真实客户端开 h2mux 测一次。
 - 回滚：节点端不开复用的客户端不受影响；面板把复用设成关，订阅就不再写复用。
 
+## 慢 SQL 与心跳合并（2026-11-10，主会话分派；本地提交，未部署）
+- 目标（主会话定）：不追「每 5 分钟低于 20 条」；在不增加读写、不影响数据新鲜度的前提下，把每拍心跳的 5 条语句并成 1 条，线上慢 SQL 条数降约四成即达标，达标就停。写入语义（并发、幂等、冲突处理、最后写入时间）不变，用例守着。
+- 线上实测（只读，`serve.log` 的 slow sql，阈值 200 ms，11-10 14:30–18:17）：约 6200 条，约每 5 分钟 136 条，约占全部语句的 1%。各类语句的耗时分布几乎一样：
+
+  | 语句 | 条数 | p50 (ms) | p90 (ms) |
+  |---|---|---|---|
+  | UPDATE server_instances（实例心跳） | 917 | 280 | 486 |
+  | UPDATE servers（服务器心跳） | 813 | 273 | 481 |
+  | 凭据查询（按主键取一行） | 684 | 266 | — |
+  | INSERT node_metrics | 609 | 291 | — |
+  | server_instance_nodes upsert | 592 | 278 | — |
+
+  抽样时没有连接在等锁；线上没有 pg_stat_statements。
+- **整机 CPU 饱和是主因**（评估面板要不要迁独占机时用）：面板所在主机 8 核，负载 24～32，`/proc/pressure/cpu` some 约 42%，IO 压力 some 约 11%，swap 用了约 6 GB；CPU 大头是同机其他服务（另外的面板、MySQL、nginx、redis，二十几个容器），面板进程约 13%、它的 PostgreSQL 约 10%。连按主键查一行的 SELECT 也慢到 270 ms，说明慢在抢不到 CPU，不在语句本身；改 SQL 只能减少暴露次数。线上库 `shared_buffers` 128 MB。
+- 改动：`repo.RecordBeat`（`panel/internal/module/node/repo/beat.go`）一条语句里五个写 CTE（实例心跳、实例节点状态、服务器心跳、nodes 运行状态、指标点），`RecordHeartbeat` 多收指标参数，会话层只调一次；删掉 `UpdateNodeRuntimes`、`UpsertInstanceRuntimes`、`InsertMetric` 与 `RecordMetrics`。无迁移。
+- 语义差别只有一处：指标点原来单独一条语句、失败只记 WARN，现在与整拍同成同败。节点自报的指标值在 service 里已封顶（CPU ≤10000bp、无符号截到有符号上限），服务器不存在时不记指标，撞不上 CHECK 和外键；`TestRecordHeartbeatExtremeMetricsKeepBeatPG` 守着。
+- 守卫：每拍 1 条 SQL（`TestRecordHeartbeatIsOneStatementPG`）；写入语义（`TestRecordBeatKeepsWriteSemanticsPG`：服务器心跳按最后写入为准并带回旧值、实例心跳不被旧拍回拨、冲突保留配置回执、原样重报不前进 runtime_state_at、占用节点只留同服务器的）；真提交并发（`TestRecordBeatConcurrentInstancesPG`：两台机器八路乱序报同一批节点、指标时刻互撞，不死锁）。变异 8 处全部变红。
+- 本机同机 A/B（50 台 × 4 节点，每轮 2000 拍，基线 06e1ce23c 与候选交替各 3 遍；本机 PG 不落盘，提交开销被低估）：每拍 SQL 5 → 1；单并发 p50 0.76～0.89 → 0.48～0.52 ms，p99 1.32～1.60 → 1.00～1.06 ms；8 并发吞吐 5331～5840 → 8967～9805 拍/秒，p99 2.13～2.54 → 1.46～1.58 ms。三遍基线之间的差（约 ±8%）就是噪声底，改善远大于它。
+- **未验证**：正式 perf-gate（`gate.sh`，面板闸门机）没跑，这台 Windows 维护机上没有面板闸门机的配置；上线后要在线上 `serve.log` 数慢 SQL，看是否降到约每 5 分钟 80 条以下（降四成）。
+- 回滚：回退这个提交即可，无迁移、无数据形状变化。
+
 ## 未完成（按顺序做，next_action 在最后）
 > 下面 A、B、C 三节已做完（见上），只剩 D（构建上线）；D 需要用户授权，不能自行上线。
 ### A. 补齐已写部分的测试与编译
