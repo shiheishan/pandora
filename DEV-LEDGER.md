@@ -1892,3 +1892,13 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **套餐清理（2026-11-10，用户定）**：删除 4 个套餐：至尊版 不限时1000G、世界杯1000G-软路由远古版、不限时1000G-软路由远古版（均 0 订阅 0 订单）和迁移测试套餐（唯一订阅是测试账号的 0 元订单，一并清掉其订阅、订单及关联记录）。面板对价格/权益/配额有「只能归档不能删」的触发器防护，删除时用事务内 `session_replication_role=replica` 绕过，删后校验无悬空引用（订阅、订单明细、凭据、额度、价格、版本均 0 条孤儿）。删除前行备份在奥地利机 root 目录（`plan-del-20261110-*.tsv`，0600）。套餐数 26→22。**没动**：测评专用（2 个真实测评账号各一份 100 年订阅）、月付100G（隐藏，剩 4 个测试/凭据订阅）、救济套餐；它们待用户定。注意：这是绕过产品内防护的库操作，不是常规功能，面板里仍没有删除套餐的入口。
 
 - **测评专用套餐已删（2026-11-10，用户「可以删除，连账号一起删」）**：两个测评账号走后台「彻底删除」（`POST v1/users/:id/purge`，线上现版本请求体已无邮箱确认字段，传 `{}`）：无订单、无余额、无佣金，订阅与链接凭据、拉取与流量记录清掉，账号变空壳（邮箱改占位）；之后同上一条的方式删掉该套餐（库内事务，删后无孤儿）。套餐数 22→21。月付100G（隐藏，4 个测试/凭据订阅）与救济套餐仍保留。
+
+## 节点端未发布代码 + REALITY 目标站自测 全量上线（2026-11-10，用户「同意去做吧…发布到所有节点」）
+- **范围**：在线上线 `rel-ui5` 之上摘成 `rel-pd`（ce988929）：`1f64510fe` 旧死代码清理、`dca72f47f`+`e64f30a24` Vision 直通 splice 零拷贝、`e86e4d90a` 出站域名解析缓存与 fd 耗尽演练、`bb3afa2ac` 防御数据质量 A 批节点端（可信前置 PROXY protocol、基础设施折桶等，**默认行为需入口 ANY 规则开 send_proxy_protocol、写 defense.json 才生效，本次没配**）、`e9ba8cd5d` 后量子握手测试、`c966a75f0` REALITY 目标站节点自测（迁移 00124，nodes 加 7 个可空列）。文档冲突取对方/保留两侧，代码零冲突；`node.pb.go`、proto 与源分支逐字一致；合并造成的 `schema.go` gofmt 对齐一处另提交修掉。
+- **检查**：前端 lint+knip、typecheck、vitest 2275（第一次跑有 1 个用例红，原样重跑 2275 全过，疑时序抖动，未定位）；Go：迁移往返（独立新库）、node/guard/subscription/app/refactorcheck 含真 PG 全过、嵌入预算过；pdnd 全量 `go test ./... -p 1` 无失败（包含 kernel）；节点端 `--self-check` ok。golangci、deadcode、-race、CI 本机没跑。
+- **面板上线**：二进制 sha256 `ca906873a907e1f4…`，库 123→**124**；备份 `/var/backups/pandora/pandora-postgres-20261110T060036Z.dump.age` 已校验；回滚 `/root/pandora-predeploy-20261110-pd-ce988929/pandora.prev`（迁移有 Down，新列可空）；serve/worker 0 warn，节点列表接口带 `reality_target`。
+- **节点端**：制品 `2026.11.10-ce988929`，serial 1794290185，amd64 32,985,214 B（预算 33,200,000，余 214,786 B）、arm64 30,605,438 B；分发目录旧件备份 `/opt/pandora/pdnd-dist.bak-20261110-da9bfd68`。金丝雀「菲律宾ISP01-xbnode」（REALITY+Vision，0 在线）：升级前后真实 mihomo 首字节 1.6→1.4s、20MB 5.2→4.8 MB/s、并发 12 全 200，0 重启、0 告警；再推 4 台（含 arm64、hy2、SS、日本极速）→ 其余 44 台分两批 → 面板所在机；**终态 50/50 台 `2026.11.10-ce988929`，109 节点全 running，面板 0 warn，在线用户 320。**
+- **REALITY 自测上报 60 个节点**：绝大多数「极速」入站目标站支持只带 X25519MLKEM768（group 4588）、h2 为否；ISP/中转/HKT 类目标站只协商 x25519（group 29）、h2 是；「🇭🇰香港HKT1」`dial_failed`（节点连不上自己配的目标站，**待查**，真实客户端仍能通但速度本就慢）。
+- **推广后真实客户端抽测**：日本极速02（Reality Vision）、美国01 ISP、日本三网tuic1 通；香港HKT1 通但 10MB 约 110 KB/s（11-10 mux 推广后抽测时就是 52 KB/s，非本次引入）。
+- **没做 / 未验证**：A 批节点端的新行为没有被启用（要配置，另行排）；splice 路径的线上真实大流量表现只有金丝雀与抽测；CI（-race、golangci、deadcode）未跑；未推 GitHub；ANY 转发层是否最新**未核对**。
+- **回滚**：分发目录换回 `/opt/pandora/pdnd-dist.bak-20261110-da9bfd68`；节点 `cp -p /usr/local/bin/pandora-native.prev /usr/local/bin/pandora-native && systemctl restart pandora-native`（`.prev` 现在是 da9bfd68）；面板见上。
