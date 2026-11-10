@@ -99,7 +99,7 @@ func TestWebhookNotPayableSurcharge(t *testing.T) {
 	e.setFee(t, ctx, code, "0.30", "2")
 	orderID, orderNo := e.mkOrder(t, ctx, user)
 	e.settler.mu.Lock()
-	e.settler.notPayable[orderID] = NotPayable(CaseReleasedOrder, "cancelled")
+	e.settler.notPayable[orderID] = NotPayable(CaseExcessCapture, "paid")
 	e.settler.mu.Unlock()
 	intent := e.createIntent(t, ctx, code, orderID, orderNo, user, "9.90")
 

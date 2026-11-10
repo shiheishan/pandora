@@ -181,6 +181,7 @@ const TEMPLATE_NAME: Readonly<Record<string, string>> = {
   'ticket.replied': '工单有新回复',
   'subscription.link_rotated': '后台换链接',
   'order.pending_created': '后台开待付单',
+  'order.late_applied': '迟到付款转入余额',
   'admin.broadcast': '群发邮件',
   'auth.email_verify': '注册验证码',
 }

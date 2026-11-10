@@ -134,11 +134,12 @@ type Service struct {
 	now      func() time.Time
 
 	// 跨模块端口由装配注入（ports.go 的 Use* 方法）；tg 是 Telegram Bot API 客户端
-	dir    Directory
-	plans  Plans
-	subs   Subscriptions
-	orders Orders
-	tg     telegramAPI
+	dir      Directory
+	plans    Plans
+	subs     Subscriptions
+	orders   Orders
+	payments Payments
+	tg       telegramAPI
 
 	// xb-tg 的端口（ports_xb.go 的 Use* 方法）
 	summaries SubscriptionSummaries

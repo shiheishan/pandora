@@ -38,6 +38,10 @@ func (s *Service) SettlePayment(ctx context.Context, in paymentsvc.SettleInput) 
 	case StatusPaid, StatusFulfilled:
 		return paymentsvc.NotPayable(paymentsvc.CaseExcessCapture, o.Status)
 	case StatusCancelled, StatusExpired:
+		if o.CancelReason != nil && *o.CancelReason == ReasonAccountDeleted {
+			// 账号已注销：钱不能自动进它的余额，留在挂账等后台处理
+			return paymentsvc.NotPayableManual(paymentsvc.CaseReleasedOrder, o.Status)
+		}
 		return paymentsvc.NotPayable(paymentsvc.CaseReleasedOrder, o.Status)
 	default:
 		return fmt.Errorf("order: 订单状态 %q 不能结算", o.Status)
