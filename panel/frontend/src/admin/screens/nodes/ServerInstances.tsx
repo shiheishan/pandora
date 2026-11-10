@@ -3,7 +3,7 @@ import { formatDateTime } from '../../../core/format'
 import { Button, ConfirmModal, QueryView } from '../../../ui'
 import { Row, RowList, SectionTitle, StatusDot } from '../../kit'
 import { InstallModal } from './InstallModal'
-import { transportLabel } from './infra'
+import { instanceNodesLabel, transportLabel } from './infra'
 import { heartbeatLabel } from './logic'
 import css from './nodes.module.css'
 import { useServerInstances } from './queries'
@@ -57,7 +57,14 @@ export function ServerInstances({ server: s }: { server: Pick<Server, 'id' | 'na
                     </>
                   }
                   meta={`${instanceMeta(i)} · 心跳 ${heartbeatLabel(i.last_heartbeat_at)}`}
-                  extra={i.identity_status === 'active' && i.identity_expires_at ? `证书到期 ${formatDateTime(i.identity_expires_at)}` : undefined}
+                  extra={
+                    [
+                      i.online ? instanceNodesLabel(i.nodes) : '',
+                      i.identity_status === 'active' && i.identity_expires_at ? `证书到期 ${formatDateTime(i.identity_expires_at)}` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || undefined
+                  }
                   value={<StatusDot tone={state.tone}>{state.label}</StatusDot>}
                   actions={
                     i.identity_status === 'active' ? (

@@ -19,7 +19,8 @@ paths:
 - 会话登记表按实例（`Sessions` 的 `sessionsOf`、`primary`）：同一实例的新流踢旧流，不同实例并存；纪元推送与防御下发给该服务器全部实例；在线升级、按服务器的 `Tombstone` 仍对应主实例 / 全部实例（吊销服务器身份全部断开，`TombstoneInstance` 只断一台）。实例号经 ctx（`withInstance`）传，`SessionBackend` 签名不变；鉴权拦截器用 `AuthorizeInstance` 取实例号。
 - 后台：`GET /v1/servers/:id/instances` 列机器（在线按最近心跳 `NodeStaleAfter`）、`POST /v1/servers/:id/instances/:instance_id/revoke` 单台吊销（重认证，审计 `server.instance.revoke`，只作废这台并只断它的流；没有有效身份 409）。
 - 审查后补（11-07）：`RecordHello` 里服务器行的版本、摘要与在线升级对账只认主实例（实例号等于服务器 id 或 ctx 里没有实例），加进来的机器只写自己的实例行与心跳；重新接入（非 join）只取代主实例，怀疑泄露要逐台吊销，前端「机器」段的说明已写明。已知遗留：防御状态一行按服务器、两台交替上报可能让告警重发；库里没有「身份的实例属于同一服务器」的复合外键；实例数无上限。
-- **刻意没动**：流量、配置回执、节点运行状态仍按服务器记，多台同时上报会合并到同一行，指标曲线、实例级告警、按实例升级都是后续批次。守卫：`server_instances_pg_test.go`、`session_instances_test.go`。
+- **每台机器自己的节点状态**（2026-11-10，迁移 00131 `server_instance_nodes`，主键（实例, 节点），两个外键都 CASCADE）：带实例号的心跳（`RecordHeartbeat`）与配置回执（`RecordConfigAck`）在写服务器合并的那份之前，先写这台机器自己那行（`repo.UpsertInstanceRuntimes`：只取这台服务器名下的节点，状态与原因没变不写；`MarkInstanceConfigApplied` / `MarkInstanceConfigFailed`，口径同服务器级）。`repo.SetNodeServer`（绑定、改绑、解绑）同一处删掉这个节点的全部实例行（上一台报的不算数）。后台机器列表每台带 `nodes`（`InstanceNodeSummary`：期望 = 下发文档里的节点 + 生成失败被跳过的，期望摘要与 `ConfigLaggingCount` 同一来源 `serverConfigsWithSkips`；装不上只数失败的正是期望那一版的；纯函数 `summarizeInstanceNodes`）。守卫：`instance_nodes_test.go`、`instance_nodes_pg_test.go`（删掉解绑清理会变红，2026-11-10 验证过）。
+- **刻意没动**：流量仍按服务器记；节点列表、详情、下发判断仍读服务器合并的那份（`nodes` 上的运行状态与回执，多台同时上报时最后写的为准）；指标曲线、实例级告警、按实例升级都是后续批次。守卫：`server_instances_pg_test.go`、`session_instances_test.go`。
 
 ## 下发纪元（Redis）
 - 会影响名单的写：事务里 `MarkUsersChanged`；会影响节点配置文档的写：`MarkConfigChanged`（`service/epoch.go`）。提交后 `INCR node:users_epoch` / `node:config_epoch` 并 `PUBLISH node:changed`；丢通知时 `EpochPoll`（缺省 5s）与 `FullResync`（缺省 15s）兜底（`service/session.go`）。

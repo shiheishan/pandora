@@ -247,8 +247,13 @@ func runtimeRows(nodes []NodeRuntime) []repo.NodeRuntimeRow {
 // RecordHeartbeat 记一拍心跳：服务器的最后心跳时间每拍写；节点运行状态只写这台服务器名下、真的变了的
 // （不属于这台服务器的节点 id 由 SQL 条件忽略）。
 func (s *Service) RecordHeartbeat(ctx context.Context, serverID uuid.UUID, nodes []NodeRuntime, at time.Time) error {
+	rows := runtimeRows(nodes)
 	if inst, ok := instanceFrom(ctx); ok {
 		if err := s.touchInstanceBeat(ctx, inst, at); err != nil {
+			return err
+		}
+		// 这台机器自己的那份（多机时 nodes 上是最后一台写的为准）
+		if err := s.repo.UpsertInstanceRuntimes(ctx, serverID, inst, rows, at); err != nil {
 			return err
 		}
 	}
@@ -259,7 +264,7 @@ func (s *Service) RecordHeartbeat(ctx context.Context, serverID uuid.UUID, nodes
 	if found && beatFlipsOnline(prev, at) {
 		s.serverChanged(ctx, realtime.OpUpdate, serverID)
 	}
-	ids, err := s.repo.UpdateNodeRuntimes(ctx, serverID, runtimeRows(nodes), at)
+	ids, err := s.repo.UpdateNodeRuntimes(ctx, serverID, rows, at)
 	if err != nil {
 		return err
 	}
@@ -278,6 +283,11 @@ func (s *Service) RecordConfigAck(ctx context.Context, serverID uuid.UUID, a Con
 	}
 	switch a.Phase {
 	case ConfigSwitched, ConfigHealthPassed:
+		if inst, ok := instanceFrom(ctx); ok {
+			if err := s.repo.MarkInstanceConfigApplied(ctx, serverID, inst, a.NodeID, sha, at); err != nil {
+				return err
+			}
+		}
 		wrote, err := s.repo.MarkConfigApplied(ctx, serverID, a.NodeID, sha, at)
 		if err != nil {
 			return err
@@ -290,6 +300,11 @@ func (s *Service) RecordConfigAck(ctx context.Context, serverID uuid.UUID, a Con
 		reason := "unknown"
 		if r := cleanText(a.ReasonCode, maxFailReasonChars); r != nil {
 			reason = *r
+		}
+		if inst, ok := instanceFrom(ctx); ok {
+			if err := s.repo.MarkInstanceConfigFailed(ctx, serverID, inst, a.NodeID, sha, reason, at); err != nil {
+				return err
+			}
 		}
 		wrote, err := s.repo.MarkConfigFailed(ctx, serverID, a.NodeID, sha, reason, truncateBytes(a.Detail, maxFailDetailBytes), at)
 		if err != nil {

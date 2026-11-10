@@ -297,6 +297,17 @@ function upgradeOf(s: MockServer, online: boolean): { available: boolean; target
   return { available: true, target_version, reason: null }
 }
 
+/**
+ * 机器列表每台的节点汇总（照 Go 的 instanceNodesResponse）：期望 = 这台服务器的在役节点；
+ * 假后端里在线机器的节点都在跑、配置都跟上，离线的没报过，全算落后
+ */
+function instanceNodesOut(s: MockServer, nodes: readonly InfraNode[], online: boolean) {
+  const expected = nodes.filter((n) => n.server_id === s.id && n.serving_status === 'active').length
+  return online
+    ? { expected, running: expected, degraded: 0, down: 0, config_current: expected, config_lagging: 0, config_failed: 0 }
+    : { expected, running: 0, degraded: 0, down: 0, config_current: 0, config_lagging: expected, config_failed: 0 }
+}
+
 function serverOut(s: MockServer, nodes: readonly InfraNode[]) {
   const mine = nodes.filter((n) => n.server_id === s.id)
   const active = mine.filter((n) => n.serving_status === 'active')
@@ -726,6 +737,7 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
             transport: s.identity.status === 'active' && !heartbeatStale(s.last_heartbeat_at) ? (s.activeTransport ?? 'grpc') : '',
             configured_transports: s.identity.status === 'active' && !heartbeatStale(s.last_heartbeat_at) ? (s.configuredTransports ?? ['grpc']) : [],
             identity_expires_at: s.identity.status === 'active' ? s.identity.expires_at : null, created_at: s.identity.issued_at,
+            nodes: instanceNodesOut(s, nodes, s.identity.status === 'active' && !heartbeatStale(s.last_heartbeat_at)),
           }]
         : []
       const extra = (s.instances ?? []).map((i) => ({
@@ -734,6 +746,7 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
         transport: !i.revoked && !heartbeatStale(i.last_heartbeat_at) ? 'websocket' : '',
         configured_transports: !i.revoked && !heartbeatStale(i.last_heartbeat_at) ? ['grpc', 'websocket'] : [],
         identity_expires_at: i.revoked ? null : new Date(Date.now() + 90 * 86400 * 1000).toISOString(), created_at: i.created_at,
+        nodes: instanceNodesOut(s, nodes, !i.revoked && !heartbeatStale(i.last_heartbeat_at)),
       }))
       ctx.send(200, { instances: [...main, ...extra] })
     },

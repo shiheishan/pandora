@@ -405,6 +405,16 @@ export const serverInstance = z.object({
   identity_status: z.string(),
   identity_expires_at: iso.nullable(),
   created_at: iso,
+  /** 这台机器自己报的节点状态汇总；多机时与服务器合并的那份可能不同 */
+  nodes: z.object({
+    expected: z.number().int(),
+    running: z.number().int(),
+    degraded: z.number().int(),
+    down: z.number().int(),
+    config_current: z.number().int(),
+    config_lagging: z.number().int(),
+    config_failed: z.number().int(),
+  }),
 })
 export const serverInstancesResponse = z.object({ instances: list(serverInstance) })
 export type ServerInstance = z.infer<typeof serverInstance>

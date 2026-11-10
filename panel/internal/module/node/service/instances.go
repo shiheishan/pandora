@@ -39,6 +39,23 @@ type InstanceView struct {
 	IdentityStatus string
 	IdentityExpiry *time.Time
 	CreatedAt      time.Time
+	// Nodes 是这台机器自己报的节点状态汇总（server_instance_nodes）；旧版只有服务器合并的那份
+	Nodes InstanceNodeSummary
+}
+
+// InstanceNodeSummary 是一台机器上节点的汇总：运行状态按这台机器最近一拍心跳，配置按这台机器的回执。
+type InstanceNodeSummary struct {
+	// Expected 是面板此刻要这台服务器跑的节点数（下发文档里的节点 + 生成失败被跳过的）
+	Expected int
+	Running  int
+	Degraded int
+	Down     int
+	// ConfigCurrent：回执的已应用摘要等于面板期望摘要的节点数
+	ConfigCurrent int
+	// ConfigLagging：期望的节点里没跟上的（没回执过、摘要不同、面板生成失败）
+	ConfigLagging int
+	// ConfigFailed：这台机器报过装不上的节点数（旧配置仍在服务）
+	ConfigFailed int
 }
 
 // ServerInstances 列出这台服务器下的机器（最早接入的在前）。服务器不存在回 NotFound。
@@ -55,12 +72,21 @@ func (s *Service) ServerInstances(ctx context.Context, serverID uuid.UUID) ([]In
 	if s.sessions != nil {
 		transports = s.sessions.TransportFacts(serverID)
 	}
+	ids := make([]uuid.UUID, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	sums, err := s.instanceNodeSummaries(ctx, serverID, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]InstanceView, len(rows))
 	for i, r := range rows {
 		v := InstanceView{
 			ID: r.ID, Main: r.ID == serverID, LastHeartbeatAt: r.LastHeartbeatAt,
 			IdentityExpiry: r.IdentityExpiry, CreatedAt: r.CreatedAt, Transport: transports[r.ID].Current,
 			ConfiguredTransports: append([]string{}, transports[r.ID].Configured...),
+			Nodes:                sums[r.ID],
 		}
 		if r.RemoteIP != nil {
 			// inet 列读出来可能带 /32 之类的掩码，只留地址
