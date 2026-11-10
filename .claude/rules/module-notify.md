@@ -6,7 +6,7 @@ paths:
 # 通知、公告与 Telegram
 
 - 「决定要发」与「实际送出」分两步，中间隔着投递表：业务事务里只写一行 queued 投递（`SendToAddress`、`NotifyUser`），提交后入队 `notify:dispatch`；派发失败按退避重试（1、2、4…分钟，封顶 32 分钟）。业务路径不要直接调 SMTP 或 Telegram，发信故障不能让业务回滚。
-- 补派用固定 TaskID（`kickTaskID`）：已在排队或运行就不再入队，另有每 30 秒的周期派发兜底；入队失败只记日志。
+- 补派（`kick`）用 `asynq.Unique(DispatchTimeout)` 去重，载荷固定（`kickPayload`，不带 req_id）：已有排队或在跑的补派就不再入队，另有每 30 秒的周期派发兜底；入队失败只记日志。**不要给补派用固定 TaskID**：任务超时失败进 asynq 归档后会永久占着这个 TaskID，之后每次 kick 都撞 `ErrTaskIDConflict` 被悄悄丢掉（线上 11-04 15:31 起六天没有一次补派生效，验证码也要等周期任务，多等 15 到 60 秒）；去重锁只占 `DispatchTimeout`，到期自动放开。守卫 `kick_redis_test.go`（用 miniredis 复现「归档过旧补派任务」的状态）。
 - 派发认领 `ClaimDeliveries`（`panel/internal/module/notify/repo/deliveries.go`）用 `FOR UPDATE SKIP LOCKED` 把 `next_retry_at` 推到租约之后、`attempts` 加 1：认领即算一次尝试，处理中途崩溃的行也会走到上限，由 `FailExhausted` 收尾。
   - 认领分三档（2026-11-10，线上 11-09 群发 3293 封发了 2.4 小时，同期流量预警最长等 141 分钟）：transactional 模板先、marketing（群发）最后、其余居中，同档按 created_at；档位由 service 的 `claimTiers(渠道)` 按 `templateDefs` 的类别算好传进去，repo 不认模板。新加模板只要类别写对就自动归档。守卫 `dispatch_order_pg_test.go` 的 `TestClaimDeliveriesTiers`、`TestClaimTiersByCategory`。
   - 回写状态（sent / retry / 终态）一律经 `writeBackCtx(ctx)`：不跟随任务取消、期限 `dispatchWriteTimeout`（5 秒）**从回写那一刻起算**，必须在发送之后再取。11-10 前在发送前就起算，SMTP 一慢 `MarkSent` 必超时，行留在租约里到期重发（线上 4.5 小时 63 次「标记已发送失败」，7 天里群发 527 封、召回 99 封是第 2 次尝试才记上）。守卫 `TestDispatchWriteBackDeadlineStartsAfterSend`。
