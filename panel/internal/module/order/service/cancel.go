@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/aegispanel/aegis/internal/module/order/model"
 	"github.com/aegispanel/aegis/internal/module/order/repo"
+	paymentsvc "github.com/aegispanel/aegis/internal/module/payment/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 )
@@ -56,6 +58,10 @@ func (s *Service) Cancel(ctx context.Context, in CancelInput) (CancelResult, err
 		reason = ReasonUserCancelled
 	}
 
+	if !in.Admin {
+		s.checkPaidBeforeCancel(ctx, in.OrderID, p.UserID)
+	}
+
 	var out CancelResult
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
 		var o model.Order
@@ -98,6 +104,34 @@ func (s *Service) Cancel(ctx context.Context, in CancelInput) (CancelResult, err
 		return CancelResult{}, err
 	}
 	return out, nil
+}
+
+// preCancelQueryTimeout 是用户取消前向支付渠道核对一次的时限：渠道慢或不通时不拖住取消。
+const preCancelQueryTimeout = 6 * time.Second
+
+// checkPaidBeforeCancel 用户取消待付单之前先向支付渠道查一次单（用户 2026-11-10 定，起因：用户在还开着的付款页付了款、同时点了取消，
+// 钱到了订单却已取消）。渠道说已付就按回调同一条路径补记入账，订单随之结清，后面的取消事务看到已支付回「订单已支付，不能取消」。
+// 没发起过支付、渠道不支持查单、查询失败或超时，都不拦取消（查单只是多一道保险，渠道故障不能让用户取消不了单）。
+// payment.Query 要在事务外、不持订单锁时调，所以放在取消事务之前；订单不是本人的、不是待付状态的由后面的事务照旧处理。
+func (s *Service) checkPaidBeforeCancel(ctx context.Context, orderID, userID uuid.UUID) {
+	o, ok, err := s.repo.OrderForUser(ctx, orderID, userID, repo.NoLock)
+	if err != nil || !ok || o.Status != StatusPending {
+		return
+	}
+	qctx, cancel := context.WithTimeout(ctx, preCancelQueryTimeout)
+	defer cancel()
+	res, err := s.payments.Query(qctx, orderID)
+	switch {
+	case err == nil:
+		if res.ChannelStatus == paymentsvc.ChannelPaid {
+			plog.From(ctx).Info("取消前向渠道核对：这张单渠道已收款，按已付处理",
+				zap.String("order_id", orderID.String()), zap.Bool("reconciled", res.Reconciled))
+		}
+	case errors.Is(err, paymentsvc.ErrNeverPaid):
+	default:
+		plog.From(ctx).Warn("取消前向渠道核对失败，照常取消",
+			zap.String("order_id", orderID.String()), zap.Error(err))
+	}
 }
 
 // CancelUserPending 注销账号时取消该用户全部待付订单：逐张释放优惠券、余额冻结并作废在途支付意图，
