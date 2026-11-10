@@ -136,6 +136,7 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 		}
 		if reason == "" && scope == ScopeSubscription && snap.enumLimit > 0 && ip != "" && s.enum.count(src, s.clock()) >= snap.enumLimit {
 			reason = ReasonTokenEnum
+			s.scans.note(src, ip, s.clock())
 		}
 		if reason == "" && pol.ipPerMin > 0 && s.lim != nil && ip != "" {
 			if err := s.lim.Allow(ctx, ratelimit.PerMinute("guard_"+scope+"_ip", pol.ipPerMin), src); err != nil {

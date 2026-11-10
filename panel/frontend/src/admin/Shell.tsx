@@ -29,6 +29,7 @@ import { Sidebar } from './Sidebar'
 import { useAdminSiteName } from './site'
 import { guardBadges } from './screens/guard/behaviorLogic'
 import { useGuardAttention } from './screens/guard/behaviorQueries'
+import { useAlertCount } from './screens/security/alertsQueries'
 import { tabBadges, useDashboardTasks } from './tasks'
 import { TelegramBindDialog } from './TelegramBindDialog'
 import { Topbar } from './Topbar'
@@ -146,7 +147,7 @@ export function Shell() {
       applyScale(1)
     }
   }, [scalePref])
-  const tabCounts = { ...tabBadges(useDashboardTasks().data?.items), ...guardBadges(useGuardAttention().data).tabs }
+  const tabCounts = { ...tabBadges(useDashboardTasks().data?.items), ...guardBadges(useGuardAttention().data, useAlertCount()).tabs }
   const help = pageHelp(route.module, route.tab, helpPaneOf(route.module, route.tab, route.rest))
   const subtitle = pageSubtitle(route.module, route.tab)
   const pending = isPendingTab(route.module, route.tab)

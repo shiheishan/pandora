@@ -1,4 +1,5 @@
 import type { MockModule } from '../types.ts'
+import { alertsModule } from './alerts.ts'
 import { billing } from './billing.ts'
 import { content } from './content.ts'
 import { dash } from './dash.ts'
@@ -34,6 +35,7 @@ export const ADMIN_MODULES: readonly MockModule[] = [
   content,
   system,
   security,
+  alertsModule,
   signupSettings,
   subscriptionModule,
   commissionOverrides,

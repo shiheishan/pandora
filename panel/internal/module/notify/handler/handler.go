@@ -49,6 +49,8 @@ type Notify interface {
 	IssueBindCode(ctx context.Context, userID uuid.UUID) (service.BindCode, error)
 	UnbindTelegram(ctx context.Context, userID uuid.UUID) error
 	HandleTelegramUpdate(ctx context.Context, secret string, body []byte) error
+
+	Alerts
 }
 
 var _ Notify = (*service.Service)(nil)
@@ -120,4 +122,6 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/announcements/:id/withdraw", k.RequireAuth, k.Idempotency("announcement_withdraw"), h.withdrawAnnouncement)
 
 	v1.POST("/users/bulk/mail", k.RequireAuth, k.Idempotency("user_bulk_mail"), h.sendBulkMail)
+
+	registerAlerts(v1, k, h.svc)
 }

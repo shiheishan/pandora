@@ -200,6 +200,7 @@ export const SUBPAGES: Readonly<Record<string, ReadonlyArray<readonly [string, s
   'security:logs': [
     ['access', '访问日志'],
     ['audit', '审计日志'],
+    ['alerts', '告警'],
   ],
 }
 

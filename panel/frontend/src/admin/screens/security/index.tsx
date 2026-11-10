@@ -4,6 +4,7 @@ import { Segmented } from '../../../ui'
 import { Fold } from '../../kit'
 import { guardBadges } from '../guard/behaviorLogic'
 import { useGuardAttention } from '../guard/behaviorQueries'
+import { useAlertCount } from './alertsQueries'
 import { ADVANCED_PANES, SUBPAGES, advancedPaneOf, subPageOf } from '../../modules'
 import type { AdminScreenProps } from '../index'
 import { AttentionBar } from '../guard/AttentionBar'
@@ -21,10 +22,12 @@ import { OverviewTab } from '../defense/OverviewTab'
 import { RulesTab } from '../defense/RulesTab'
 import { SettingsTab as NodeGuardSettingsTab } from '../defense/SettingsTab'
 import { AccessTab } from './AccessTab'
+import { AlertsTab } from './AlertsTab'
 import { AuditTab } from './AuditTab'
 import { RiskTab } from './RiskTab'
 import { SwitchesTab } from './SwitchesTab'
 import { TraceTab as RankingTab } from './TraceTab'
+import { Workbench } from './Workbench'
 import css from './subpages.module.css'
 
 // 11-10 第五批：安全中心 4 页。待处理 = 要人处理的判定与案件；防御 = 三个范围的统计与设置；名单 = 面板与节点的名单；日志 = 两份日志。
@@ -63,6 +66,8 @@ function body(tab: string, sub: string | null) {
       return <AuditTab />
     case 'logs/access':
       return <AccessTab />
+    case 'logs/alerts':
+      return <AlertsTab />
     case 'protect/sub':
       return <SubscriptionTab />
     default:
@@ -124,10 +129,11 @@ export default function Security({ tab, rest }: AdminScreenProps) {
   const subs = SUBPAGES[`security:${current}`] ?? []
   const panes = ADVANCED_PANES[`security:${current}`] ?? []
   const fromAddress = advancedPaneOf('security', current, rest)
-  const counts = guardBadges(useGuardAttention().data).subs
+  const counts = guardBadges(useGuardAttention().data, useAlertCount()).subs
   const page = body(current, sub)
   return (
     <div className={guardCss.stack}>
+      <Workbench />
       {WITH_ATTENTION.has(current) && <AttentionBar />}
       {subs.length > 1 && sub && (
         <Segmented

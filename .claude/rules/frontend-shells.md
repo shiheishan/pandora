@@ -45,6 +45,7 @@ paths:
 - 页面级说明只放页头标题行右侧的「?」（`PageHelp.tsx`，悬停或聚焦展开），数据在 `page-help.ts` 的 `PAGE_HELP`：键是「模块:页签」，没有页签的模块用模块名；值是 `{ label, sections: [{ title, ordered?, items }] }`，要点是字符串或 `{ term, text }`。各模块只改这份数据，不在页面里写说明段落；字段旁的就地提示不受此限
 - ⌘K（`CommandPalette.tsx`）：候选来自 `modules.ts` 的 `paletteGroups(query)`——空查询一组「快速跳转」列全部模块，有查询一组「页面」列模块、「模块 › 页签」与 `PALETTE_EXTRAS` 深链；实体搜索经组件的 `sources` 传入，分组接在「页面」之后
   - 实体搜索（10-16）：`entity-search.ts` 的 `useEntitySearch` 在有查询时并行查 `GET v1/users`、`v1/orders`、`v1/nodes`（`q`、`limit=4`），分「用户」「订单」「节点」三组接在「页面」之后、`sources` 之前；防抖 200ms，查询键带搜索词、`signal` 传给 `api.get`，搜索词变了旧请求由 react-query 取消；某组失败就不显示那组，不报错；没有结果且还在查时显示「正在搜索…」
+  - 「溯源」组（11-10）：同时查防御中心的 `GET v1/guard/search`（`q` 2–200 字，认完整 IP、用户 UUID、令牌哈希前缀 ≥8 位、邮箱片段），接在「节点」之后；IP、账号命中打开 `#/security/todo/trace?ip=` / `?account=` 的画像抽屉，令牌命中 `?q=` 预填搜索（`traceItems`）
   - 实体候选带 `path`（`EntityItem`），选中直接 `navigate` 到那一条：`/users/list/<用户id>`、`/billing/orders/<订单id>`、`/nodes/nodes/<节点id>`；只用本文件里的最小 schema 与状态文案，不 import `screens/**`（外框不把模块页面拉进主包）
 - 没有「实时动态」面板（2026-11-03 用户：「这个功能好像是鸡肋」，整块删了：侧栏第一项、手机顶栏的「实时」按钮、`EventsCapsule`、`events.ts`、`events-lookup.ts` 及其测试）。事件只说「哪张表的哪一行变了」，没有业务内容，打开页面以来没有新事件时面板是空的，真正要看的东西仪表盘待办、导航与页签徽标、审计日志已经覆盖。**实时推送本身保留**：`Shell.tsx` 开头调一次 `useRealtime(true)`，后台只开这一条 SSE，各页面的查询靠 `meta.topics` 声明关心哪些事件、由 `createRealtimeInvalidator` 失效刷新，不另做面板。不要再加「事件流」类的 UI。
 - 接口回 404 时统一显示「不存在或已删除」（`ui/QueryView`），不提权限

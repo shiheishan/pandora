@@ -21,6 +21,7 @@ import { PALETTE_SHORTCUT } from './shortcut'
 import { useAdminSiteName } from './site'
 import { guardBadges } from './screens/guard/behaviorLogic'
 import { useGuardAttention } from './screens/guard/behaviorQueries'
+import { useAlertCount } from './screens/security/alertsQueries'
 import { formatWait, navBadges, ticketAlert, useDashboardTasks, type NavBadge } from './tasks'
 import css from './Sidebar.module.css'
 
@@ -47,7 +48,7 @@ export function Sidebar(p: SidebarProps) {
   const email = me?.email ?? ''
 
   const { data } = useDashboardTasks()
-  const guardNav = guardBadges(useGuardAttention().data).nav
+  const guardNav = guardBadges(useGuardAttention().data, useAlertCount()).nav
   const badges: Partial<Record<ModuleKey, NavBadge>> = { ...navBadges(data?.items), ...(guardNav ? { security: guardNav } : {}) }
   const alert = ticketAlert(data?.items)
 

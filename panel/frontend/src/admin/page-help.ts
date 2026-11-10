@@ -317,6 +317,13 @@ export const PAGE_HELP: Readonly<Record<string, PageHelp>> = {
       },
     ],
   },
+  'security:logs/alerts': one('告警是什么', '面板自己发现的状况都记在这里', [
+    { term: '来源', text: '节点防御（断路器、规则包被拒、防御层熄火）、订阅防御（疑似泄露、有人在猜链接、命中突增）、访问记录（写入卡住）、数据巡检（账本或数据对不上）。' },
+    '配了 Telegram 管理员群组时同时推到群里；没配也照样记在这里。',
+    { term: '已触发 N 次', text: '同一件事反复出现只记一条，次数累加、时间取最近一次，内容按最新的。' },
+    { term: '确认', text: '表示已经看过，不再算待处理、不进侧栏的数；确认会写审计。已确认的同一件事再触发只加次数、不再打扰；情况变了（新的一天、次数或数量变了）会记成新的一条。' },
+    '告警保留 180 天，按最近一次触发算。',
+  ]),
   'security:logs/access': one('访问日志是什么', '这里是安全事件流', [
     '不是 HTTP 访问日志，只记登录、注册、订阅拉取与管理动作。',
     '实时监控：第一页每 5 秒刷新一次，可以暂停；翻到更早的记录时不刷新，点「回到最新」继续。',
@@ -410,7 +417,7 @@ export const PAGE_SUBTITLE: Readonly<Record<string, string>> = {
   'security:todo': '要人复核的账号、案件与共用 IP；没事就是空的',
   'security:protect': '订阅、网站、节点三个范围的防御与设置',
   'security:lists': '面板名单，节点的拦截规则与豁免',
-  'security:logs': '访问日志与审计日志；排行在「高级」里',
+  'security:logs': '访问、审计日志与告警；排行在「高级」里',
 }
 
 export function pageSubtitle(module: ModuleKey, tab: string | null): string | undefined {

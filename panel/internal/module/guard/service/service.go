@@ -107,6 +107,10 @@ type Service struct {
 	counters map[counterKey]int64
 	// hits 是各小时命中的请求数（告警用），只留最近两个小时
 	hits map[int64]int64
+	// surgeHour / surgeHits 是上一次命中突增告警的小时与当时的命中数（s.mu 保护），同一小时翻倍才再告一次
+	surgeHour, surgeHits int64
+	// scans 是今天在猜订阅链接的来源（告警用，alerts.go），零值可用
+	scans scanTally
 	// evSeen 记着同一条事件最近一次入队的时刻（event_dedup.go），一分钟内重复的只计数、不再逐条落事件
 	evSeen map[eventKey]time.Time
 	// memo 是「同一令牌的不同来源 IP 数」的短期本地缓存（见 check.go）

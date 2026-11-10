@@ -73,6 +73,8 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['admin.admin_granted', '授予管理员'],
   ['admin.admin_revoked', '撤销管理员'],
   ['admin.password_reset', '重置后台口令'],
+  ['alert.acked', '确认告警'],
+  ['alert.acked_all', '确认全部告警'],
   ['announcement.published', '公告到点发布'],
   ['announcement.saved', '保存公告'],
   ['announcement.withdrawn', '撤回公告'],
@@ -301,6 +303,7 @@ export function actionLabel(code: string): string {
 }
 
 export const RESOURCE_TYPE_LABEL: Readonly<Record<string, string>> = {
+  admin_alert: '后台告警',
   announcement: '公告',
   commission_entry: '佣金条目',
   coupon: '优惠券',

@@ -36,3 +36,9 @@ paths:
   - schema 与 `identity/handler/trace.go` 的 DTO 逐键一致、全部必有；假后端在 `dev/mock/admin/security-trace.ts`，由审计行与拉取日志现算（与访问日志、审计页对得上，口径与不同处见 frontend-mock），校验文案与 Go 相同。
 - 设备策略「接近或超出上限的订阅」（`users/DevicePolicy.tsx`）点行直接按后端每行带的 `user_id` 打开用户抽屉的订阅页签（`GET v1/devices` 的 `user_id`，schema 里必填，`ops.test.ts` 守着），不再按邮箱搜一遍；用户已被删时抽屉自己提示找不到。
 - 风控与防御页压短（2026-11-09 后台 UI 第 2 批）：风控一次画 20 张聚类卡，列表下「再显示 N 个（还有 M 个）」，换段从头数；每张卡先列 3 个成员，多的「展开其余 N 个账号」（全展开时整页八千多像素）。防御页各表的时间列（最近命中的请求、行为判定、案件与快照、名单）168 宽、`guard.module.css` 的 `.time` 不换行（150 宽时日期和时刻拆成两行）。
+
+- 告警、工作台与溯源深链（2026-11-10 第 1 批，对照订阅网关补齐）：
+  - 日志页第三个分段「告警」（`#/security/logs/alerts`，`AlertsTab.tsx`；数据层 `alerts.ts` 只放 zod 与纯函数、`alertsQueries.ts` 放查询，外框只 import 后者的 `useAlertCount`，不把列表组件拉进外框分包）：待确认 / 全部（地址 `?state=all`、`?o=` 翻页），每条一张卡（级别标签、标题、最近一次时间〔悬停看第一次〕、「来源 · 节点 · 已触发 N 次」、正文、建议），「确认」与页头「全部确认」；查询挂 `alerts.changed`，计数另 60 秒兜底。假后端 `dev/mock/admin/alerts.ts`（五条种子，两条已确认），守卫 `tests/mock-admin-alerts.test.ts`。
+  - 徽标：`guardBadges(attention, alerts)` 把待确认告警算进侧栏「安全」的数，落在「日志」页签与「告警」分段；`AttentionBar` 第一项「待确认告警 N 条」。
+  - 工作台（`Workbench.tsx`）：安全模块每页页头一个「工作台 N」按钮（N = 待确认告警 + 待复核账号 + 处理中案件），点开右侧抽屉：最近 5 条待确认告警（就地确认、全部确认、看全部）与待处理五项（建议封禁、关注、案件、24 小时要求验证、24 小时本应拦截），每项链到处理页；抽屉打开才取列表。
+  - 溯源深链：`#/security/todo/trace?ip=<IP>` / `?account=<用户 id>` 直接打开画像抽屉，`?q=` 预填并搜索（`behaviorLogic.ts` 的 `traceStartOf`，`SearchCard` 按查询串做 key 重挂）。⌘K 的「溯源」组靠它（见 frontend-shells.md）。后端搜索整串是 UUID 时按用户 id 找账号（`guard/service/profile.go` 的 `Search`）。
