@@ -103,7 +103,7 @@ func instancesResponseFrom(in []service.InstanceView) instancesResponse {
 			ID: v.ID.String(), Main: v.Main, RemoteIP: v.RemoteIP, Hostname: v.Hostname, OS: v.OS, Arch: v.Arch,
 			Version: v.Version, Online: v.Online, LastHeartbeatAt: utcPtr(v.LastHeartbeatAt), Transport: v.Transport,
 			ConfiguredTransports: append([]string{}, v.ConfiguredTransports...),
-			IdentityStatus: v.IdentityStatus, IdentityExpiry: utcPtr(v.IdentityExpiry), CreatedAt: v.CreatedAt.UTC(),
+			IdentityStatus:       v.IdentityStatus, IdentityExpiry: utcPtr(v.IdentityExpiry), CreatedAt: v.CreatedAt.UTC(),
 		}
 	}
 	return out
