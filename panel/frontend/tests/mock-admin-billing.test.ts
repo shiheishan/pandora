@@ -393,6 +393,16 @@ describe('mock api · admin billing', () => {
     expect(await again.json()).toMatchObject({ error: { code: 'conflict', message: '这笔挂账已经处理过了' } })
     const applied = latePaymentsSchema.parse(await json(await get(admin, 'late-payments?status=applied')))
     expect(applied.cases.some((x) => x.id === c.id && x.resolution_reason === '用户确认转入余额')).toBe(true)
+
+    // 标记渠道已原路退款：不动余额，案变 refunded，再处理一次 409
+    const c2 = late.cases.filter((x) => x.status === 'suspense' && x.id !== c.id && x.case_kind !== 'ineligible_subscription')[0]!
+    const before2 = await (async () => (await json<{ balance: number }>(await get(admin, `users/${c2.user_id}`))).balance)()
+    expect((await post(admin, `late-payments/${c2.id}/mark-refunded`, { reason: '短' }, 'late-r1')).status).toBe(422)
+    expect((await post(admin, `late-payments/${c2.id}/mark-refunded`, { reason: '渠道已原路退款' }, 'late-r2')).status).toBe(200)
+    expect((await json<{ balance: number }>(await get(admin, `users/${c2.user_id}`))).balance).toBe(before2)
+    expect(await (await post(admin, `late-payments/${c2.id}/mark-refunded`, { reason: '渠道已原路退款' }, 'late-r3')).json()).toMatchObject({ error: { code: 'conflict' } })
+    const refunded = latePaymentsSchema.parse(await json(await get(admin, 'late-payments?status=refunded')))
+    expect(refunded.cases.some((x) => x.id === c2.id)).toBe(true)
   })
 
   it('lists and applies ineligible-subscription late payments, and mark-paid quarantines ended renewals (R117)', async () => {

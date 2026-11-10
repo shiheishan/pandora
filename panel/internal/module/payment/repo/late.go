@@ -108,3 +108,29 @@ func (r *Repo) LateAppliedForNotify(ctx context.Context, afterAt time.Time, afte
 	}
 	return out, nil
 }
+
+// LateCaseByPayment 按收款读挂账案并 FOR UPDATE（每笔收款至多一个案）；渠道退款回调自动收口用。
+func (r *Repo) LateCaseByPayment(ctx context.Context, paymentID uuid.UUID) (model.LateCase, bool, error) {
+	var rows []model.LateCase
+	if err := r.d.Conn(ctx).Where("payment_id = ?", paymentID).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Limit(1).Find(&rows).Error; err != nil {
+		return model.LateCase{}, false, err
+	}
+	if len(rows) == 0 {
+		return model.LateCase{}, false, nil
+	}
+	return rows[0], true, nil
+}
+
+// RefundLateCase suspense → refunded：refund_txn_id、resolution_reason、resolved_at = now()、updated_at = now()，WHERE id AND status = 'suspense'。返回是否更新到一行。
+func (r *Repo) RefundLateCase(ctx context.Context, id, txnID uuid.UUID, reason string) (bool, error) {
+	res := r.d.Conn(ctx).Exec(
+		`UPDATE late_payment_cases SET status = 'refunded', refund_txn_id = ?, resolution_reason = ?, resolved_at = now(), updated_at = now() WHERE id = ? AND status = 'suspense'`,
+		txnID, reason, id,
+	)
+	if err := mapErr(res.Error); err != nil {
+		return false, err
+	}
+	return res.RowsAffected == 1, nil
+}
