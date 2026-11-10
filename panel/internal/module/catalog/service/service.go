@@ -77,6 +77,7 @@ const (
 	ActionPlanPrices     = "plan.prices_update"
 	ActionPlanPools      = "plan.pools_update"
 	ActionPlanUsage      = "plan.usage_update"
+	ActionPlanOrder      = "plan.order"
 	ActionVersionPublish = "plan_version.publish"
 )
 
@@ -84,6 +85,7 @@ const (
 const (
 	ResourcePlan        = "plan"
 	ResourcePlanVersion = "plan_version"
+	ResourcePlanSet     = "plan_set"
 )
 
 // 对外的固定错误。同一个变量只读共享，调用方可以 errors.Is 比较。

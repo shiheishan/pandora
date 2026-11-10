@@ -39,6 +39,9 @@ type fakeSvc struct {
 	createOut service.PlanDetail
 	createErr error
 
+	reorderIDs []uuid.UUID
+	reorderErr error
+
 	updatePricesIn service.PricesUpdate
 	updateUsageIn  service.UsageUpdate
 }
@@ -88,6 +91,10 @@ func (f *fakeSvc) UpdateUsage(_ context.Context, _ uuid.UUID, in service.UsageUp
 }
 func (f *fakeSvc) PublishVersion(context.Context, uuid.UUID, uuid.UUID, int64) (service.PlanDetail, error) {
 	panic("PublishVersion")
+}
+func (f *fakeSvc) ReorderPlans(_ context.Context, ids []uuid.UUID) error {
+	f.reorderIDs = ids
+	return f.reorderErr
 }
 
 type fakeSubs struct {
@@ -248,6 +255,7 @@ func TestRegisteredRoutes(t *testing.T) {
 		"GET /v1/plans",
 		"GET /v1/plans/:id",
 		"POST /v1/plans",
+		"PUT /v1/plans/order",
 		"PUT /v1/plans/:id/basic",
 		"PUT /v1/plans/:id/sales",
 		"PUT /v1/plans/:id/reset",
@@ -586,5 +594,40 @@ func TestPlanRowCarriesSalesSwitches(t *testing.T) {
 	}
 	if one.Plan["allow_new_purchase"] != true || one.Plan["allow_renewal"] != true || one.Plan["allow_upgrade"] != true {
 		t.Fatalf("详情的销售开关 %+v", one.Plan)
+	}
+}
+
+func TestReorderPlans(t *testing.T) {
+	a, b := uuid.New(), uuid.New()
+	f := &fakeSvc{}
+	w := doJSON(newAdminEngine(New(f), nil), http.MethodPut, "/v1/plans/order", `{"ids":["`+b.String()+`","`+a.String()+`"]}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d %s", w.Code, w.Body)
+	}
+	if len(f.reorderIDs) != 2 || f.reorderIDs[0] != b || f.reorderIDs[1] != a {
+		t.Fatalf("service 收到 %v，应保持请求顺序", f.reorderIDs)
+	}
+	var out struct {
+		OK      bool `json:"ok"`
+		Updated int  `json:"updated"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	if !out.OK || out.Updated != 2 {
+		t.Fatalf("响应 %s", w.Body)
+	}
+}
+
+func TestReorderPlansBadInput(t *testing.T) {
+	e := newAdminEngine(New(&fakeSvc{}), nil)
+	for _, body := range []string{`{"ids":["not-a-uuid"]}`, `{"ids":[],"extra":1}`} {
+		w := doJSON(e, http.MethodPut, "/v1/plans/order", body)
+		if w.Code != http.StatusUnprocessableEntity && w.Code != http.StatusBadRequest {
+			t.Fatalf("%s: status %d %s", body, w.Code, w.Body)
+		}
+	}
+	f := &fakeSvc{reorderErr: errs.Newf(errs.Conflict, "套餐列表已变化，请刷新后再调整顺序")}
+	w := doJSON(newAdminEngine(New(f), nil), http.MethodPut, "/v1/plans/order", `{"ids":["`+uuid.New().String()+`"]}`)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("冲突应回 409，得到 %d", w.Code)
 	}
 }

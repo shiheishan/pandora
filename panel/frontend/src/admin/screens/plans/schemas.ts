@@ -75,6 +75,8 @@ export const planRowSchema = z.object({
   node_count: count,
 })
 export const plansSchema = z.object({ plans: z.array(planRowSchema) })
+/** PUT v1/plans/order 的响应 */
+export const planOrderSchema = z.object({ ok: z.boolean(), updated: count })
 export type PlanRow = z.output<typeof planRowSchema>
 
 // ---------------------------------------------------------------------------

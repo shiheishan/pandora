@@ -243,7 +243,12 @@ func (s *Service) CreatePlan(ctx context.Context, in PlanCreate) (PlanDetail, er
 		if err != nil {
 			return err
 		}
+		top, err := s.repo.MaxPlanSortOrder(ctx)
+		if err != nil {
+			return err
+		}
 		m := &model.Plan{
+			SortOrder:        top + planOrderStep,
 			Code:             code,
 			Name:             in.Name,
 			Description:      in.Description,

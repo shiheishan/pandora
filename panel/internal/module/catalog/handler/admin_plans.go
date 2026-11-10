@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"strings"
 
 	"github.com/aegispanel/aegis/internal/module/catalog/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -298,4 +299,26 @@ func (h *Handler) publishVersion(c *gin.Context) {
 		return
 	}
 	httpx.OK(c, getPlanResponse{Plan: plan})
+}
+
+func (h *Handler) reorderPlans(c *gin.Context) {
+	var req reorderPlansRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	ids := make([]uuid.UUID, 0, len(req.IDs))
+	for _, raw := range req.IDs {
+		id, err := uuid.Parse(strings.TrimSpace(raw))
+		if err != nil {
+			httpx.Fail(c, errs.Invalid(map[string]string{"ids": "套餐 ID 格式不正确"}))
+			return
+		}
+		ids = append(ids, id)
+	}
+	if err := h.svc.ReorderPlans(c.Request.Context(), ids); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, reorderPlansResponse{OK: true, Updated: len(ids)})
 }

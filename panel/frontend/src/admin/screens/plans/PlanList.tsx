@@ -3,11 +3,12 @@ import { PlusSignIcon } from '@hugeicons/core-free-icons'
 import { useApi } from '../../../shell/runtime'
 import { Button, Empty, FilterTabs, Menu, QueryView, SearchField, Select, Switch, Table, Tag, Toolbar, useToast, type TableColumn } from '../../../ui'
 import { EmptyArt, PageActions } from '../../kit'
-import { planResponseSchema, usePlans, usePoolOptions, type PlanDetail, type PlanKind, type PlanRow } from './api'
+import { useIntentKey } from '../../actions'
+import { planOrderSchema, planResponseSchema, useInvalidatePlans, usePlans, usePoolOptions, type PlanDetail, type PlanKind, type PlanRow } from './api'
 import { CreateModal } from './CreateModal'
 import { usePlanWrite } from './EditModals'
 import { useCatalogFailure } from './failure'
-import { copyForm, flippedSalesBody, lineLabel, pendingNote, priceSummary, rowMenu, switchView, type RowMenuKey, type SwitchKey } from './listActions'
+import { copyForm, flippedSalesBody, lineLabel, movedOrder, pendingNote, priceSummary, rowMenu, switchView, type RowMenuKey, type SwitchKey } from './listActions'
 import {
   filterPlans,
   hiddenRetiredCount,
@@ -45,6 +46,8 @@ export function PlanList(props: {
   const toast = useToast()
   const fail = useCatalogFailure()
   const { run } = usePlanWrite()
+  const intent = useIntentKey()
+  const invalidate = useInvalidatePlans()
   const plans = usePlans()
   const pools = usePoolOptions(true)
   const [creating, setCreating] = useState<{ kind: PlanKind; initial: CreateForm | null } | null>(null)
@@ -66,6 +69,24 @@ export function PlanList(props: {
       if (res) toast(key === 'new' ? (res.allow_new_purchase ? `「${row.name}」已开放新购` : `「${row.name}」已停止新购`) : res.allow_renewal ? `「${row.name}」已开放续费` : `「${row.name}」已停止续费`)
     } catch (e) {
       fail(e)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  // 上移 / 下移：按筛选后看到的邻居换位，整份顺序写回（接口要求恰好是现有全部套餐）
+  const move = async (row: PlanRow, dir: 'up' | 'down', visible: readonly PlanRow[]) => {
+    const next = movedOrder((plans.data ?? []).map((p) => p.id), visible.map((p) => p.id), row.id, dir)
+    if (!next) return
+    setBusyId(row.id)
+    try {
+      await api.put('v1/plans/order', planOrderSchema, { body: { ids: next }, idempotencyKey: intent.keyFor(['plans/order', next]) })
+      intent.reset()
+      await invalidate()
+      toast(dir === 'up' ? `「${row.name}」已上移` : `「${row.name}」已下移`)
+    } catch (e) {
+      fail(e, { intent })
+      void invalidate()
     } finally {
       setBusyId(null)
     }
@@ -147,6 +168,7 @@ export function PlanList(props: {
               onOpen={onOpen}
               onFlip={(row, key) => void flip(row, key)}
               onMenu={onMenu}
+              onMove={(row, dir) => void move(row, dir, filterPlans(rows, state))}
             />
             {hiddenRetiredCount(rows, state.status) > 0 && (
               <button type="button" className={css.hiddenHint} onClick={() => onChange({ status: 'all' })}>
@@ -181,6 +203,7 @@ function PlanTable({
   onOpen,
   onFlip,
   onMenu,
+  onMove,
 }: {
   rows: readonly PlanRow[]
   hasAny: boolean
@@ -189,6 +212,7 @@ function PlanTable({
   onOpen: (id: string, tab?: DetailTab) => void
   onFlip: (row: PlanRow, key: SwitchKey) => void
   onMenu: (row: PlanRow, key: RowMenuKey) => void
+  onMove: (row: PlanRow, dir: 'up' | 'down') => void
 }) {
   const flipCell = (r: PlanRow, key: SwitchKey) => {
     const v = switchView(r, key)
@@ -311,12 +335,17 @@ function PlanTable({
             triggerClassName={css.menuTrigger}
             trigger={<span aria-hidden="true">⋯</span>}
             align="end"
-            entries={rowMenu()
-              .filter((m) => m.key !== 'edit')
-              .flatMap((m) => [
-                ...(m.separator ? [{ kind: 'separator' as const, key: `sep-${m.key}` }] : []),
-                { kind: 'item' as const, key: m.key, label: m.label, onSelect: () => onMenu(r, m.key) },
-              ])}
+            entries={[
+              ...rowMenu()
+                .filter((m) => m.key !== 'edit')
+                .flatMap((m) => [
+                  ...(m.separator ? [{ kind: 'separator' as const, key: `sep-${m.key}` }] : []),
+                  { kind: 'item' as const, key: m.key, label: m.label, onSelect: () => onMenu(r, m.key) },
+                ]),
+              { kind: 'separator' as const, key: 'sep-order' },
+              { kind: 'item' as const, key: 'up', label: '上移', disabled: rows[0]?.id === r.id || busyId !== null, onSelect: () => onMove(r, 'up') },
+              { kind: 'item' as const, key: 'down', label: '下移', disabled: rows[rows.length - 1]?.id === r.id || busyId !== null, onSelect: () => onMove(r, 'down') },
+            ]}
           />
         </span>
       ),

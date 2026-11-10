@@ -154,3 +154,20 @@ export function copyForm(detail: PlanDetail): CreateForm {
   }
   return f
 }
+
+/**
+ * 把一个套餐在完整顺序里上移或下移一位，返回新的完整 id 顺序。
+ * 「一位」按筛选后看到的邻居算：被筛掉的套餐留在原处，被移动的那个紧挨在可见邻居的前面或后面。
+ * 已经在可见列表的头（尾）时返回 null。
+ */
+export function movedOrder(all: readonly string[], visible: readonly string[], id: string, dir: 'up' | 'down'): string[] | null {
+  const at = visible.indexOf(id)
+  if (at < 0) return null
+  const neighbor = visible[dir === 'up' ? at - 1 : at + 1]
+  if (neighbor === undefined) return null
+  const out = all.filter((x) => x !== id)
+  const pos = out.indexOf(neighbor)
+  if (pos < 0 || !all.includes(id)) return null
+  out.splice(dir === 'up' ? pos : pos + 1, 0, id)
+  return out
+}

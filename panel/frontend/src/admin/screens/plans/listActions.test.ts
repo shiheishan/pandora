@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PlanDetail, PlanRow, PriceRow } from './api'
-import { copyForm, flippedSalesBody, lineLabel, pendingNote, priceSummary, rowMenu, switchView } from './listActions'
+import { copyForm, flippedSalesBody, lineLabel, movedOrder, pendingNote, priceSummary, rowMenu, switchView } from './listActions'
 
 const GiB = 1024 ** 3
 
@@ -178,5 +178,25 @@ describe('copyForm', () => {
 
   it('名字截到 120 个字', () => {
     expect([...copyForm(detail({ name: '字'.repeat(119) })).name]).toHaveLength(120)
+  })
+})
+
+describe('movedOrder', () => {
+  const all = ['a', 'b', 'c', 'd', 'e']
+  it('全量可见时上移、下移各动一位', () => {
+    expect(movedOrder(all, all, 'c', 'up')).toEqual(['a', 'c', 'b', 'd', 'e'])
+    expect(movedOrder(all, all, 'c', 'down')).toEqual(['a', 'b', 'd', 'c', 'e'])
+  })
+  it('头不能再上移，尾不能再下移', () => {
+    expect(movedOrder(all, all, 'a', 'up')).toBeNull()
+    expect(movedOrder(all, all, 'e', 'down')).toBeNull()
+  })
+  it('筛选后按可见邻居算，被筛掉的留在原处', () => {
+    // 只看 a、c、e：把 e 上移 = 排到 c 前面（b、d 不动相对位置）
+    expect(movedOrder(all, ['a', 'c', 'e'], 'e', 'up')).toEqual(['a', 'b', 'e', 'c', 'd'])
+    expect(movedOrder(all, ['a', 'c', 'e'], 'a', 'down')).toEqual(['b', 'c', 'a', 'd', 'e'])
+  })
+  it('不在可见列表里返回 null', () => {
+    expect(movedOrder(all, ['a', 'b'], 'e', 'up')).toBeNull()
   })
 })
