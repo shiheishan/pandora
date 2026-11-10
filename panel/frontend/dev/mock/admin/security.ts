@@ -743,7 +743,7 @@ function accessAuditItem(r: AuditRow): AccessItem & { occurred_at: string } {
   }
 }
 
-function accessList(ctx: MockContext): MockResult {
+function accessList(ctx: MockContext, exportAll = false): MockResult {
   const q = ctx.query
   const lim = Number((q.get('limit') ?? '').trim())
   const limit = Number.isInteger(lim) && lim > 0 && lim <= 200 ? lim : 50
@@ -781,7 +781,27 @@ function accessList(ctx: MockContext): MockResult {
     }
   }
   items.sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))
-  return { status: 200, body: { items: items.slice(offset, offset + limit) } }
+  return { status: 200, body: { items: exportAll ? items.slice(0, ACCESS_EXPORT_MAX) : items.slice(offset, offset + limit) } }
+}
+
+/** 与 Go 的 service.AccessExportMax 同值 */
+const ACCESS_EXPORT_MAX = 5000
+const ACCESS_EXPORT_HEAD = '时间（UTC）,分类,动作,结果,来源 IP,归属地,网络类型,账号,账号 ID,被试账号,客户端'
+
+/** 访问日志导出（Go identity/handler/access_export.go 同列同序），写一条 security.access_exported */
+function accessExport(ctx: MockContext): void {
+  const r = accessList(ctx, true)
+  if (r.status !== 200) return reply(ctx, r)
+  const items = (r.body as { items: Array<AccessItem & { occurred_at: string }> }).items
+  const s = (v: string | null | undefined) => v ?? ''
+  const lines = [
+    ACCESS_EXPORT_HEAD,
+    ...items.map((it) =>
+      [it.occurred_at.replace('T', ' ').replace(/(\.\d+)?Z$/, ''), s(it.category), s(it.action), s(it.outcome), s(it.ip), csvSafe(s(it.geo)), s(it.network_kind), csvSafe(s(it.user_email)), s(it.user_id), csvSafe(s(it.target_user_email)), csvSafe(s(it.user_agent))].map(csvCell).join(','),
+    ),
+  ]
+  record({ actor_kind: 'admin', actor_id: ctx.user.userId, actor_email: ctx.user.email, action: 'security.access_exported', resource_type: 'access_log', resource_id: null, resource_label: null, api_domain: 'admin', outcome: 'success', reason: null, auth_context: 'session', source_ip: ADMIN_IP, user_agent: BROWSER })
+  ctx.sendRaw(200, { contentType: 'text/csv; charset=utf-8', text: `\ufeff${lines.join('\n')}\n`, headers: { 'Content-Disposition': 'attachment; filename="access-log.csv"' } })
 }
 
 // ---------------------------------------------------------------------------
@@ -1124,6 +1144,7 @@ export const security: MockModule = {
       const r = accessList(ctx)
       reply(ctx, r)
     },
+    'GET /v1/access-log/export': (ctx) => accessExport(ctx),
 
     'GET /v1/ip-clusters': (ctx) => {
       const all = ctx.query.get('include_reviewed') === '1'

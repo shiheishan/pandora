@@ -94,6 +94,21 @@ describe('mock api · admin security and operations', () => {
     expect((accessResponse.parse(await json(await call('GET', '/v1/access-log?limit=2&offset=1')))).items).toHaveLength(2)
   })
 
+  it('exports the access log with the list filter and audits it', async () => {
+    expect(await json(await call('GET', '/v1/access-log/export?category=http'))).toMatchObject({ error: { fields: { category: '不认识的分类' } } })
+    const listed = accessResponse.parse(await json(await call('GET', '/v1/access-log?ip=198.51.100.18&limit=200'))).items
+    const res = await call('GET', '/v1/access-log/export?ip=198.51.100.18')
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-disposition')).toBe('attachment; filename="access-log.csv"')
+    const lines = (await res.text()).replace(/^\ufeff/, '').trim().split('\n')
+    expect(lines[0]).toBe('时间（UTC）,分类,动作,结果,来源 IP,归属地,网络类型,账号,账号 ID,被试账号,客户端')
+    // 导出前列表里的行数 = 导出行数（导出本身那条审计是管理员 IP，不在这个筛选里）
+    expect(lines.length - 1).toBe(listed.length)
+    expect(lines.slice(1).every((l) => l.split(',')[4] === '198.51.100.18')).toBe(true)
+    const latest = (await audit('?action=security.access_exported')).events[0]!
+    expect(latest.resource_type).toBe('access_log')
+  })
+
   it('lists clusters without fresh normal reviews, rates datacenters high and marks clusters normal', async () => {
     const open = await clusters()
     const everything = await clusters(true)

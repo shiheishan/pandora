@@ -618,3 +618,75 @@ tr[aria-expanded='true'] .chevron {
 .wbMore {
   font-size: 13px;
 }
+
+/* 访问日志工具（11-10 第 3 批）：常用筛选条、勾选 IP、加名单弹窗 */
+.presetBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.presetChip {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-caption);
+  white-space: nowrap;
+}
+
+.presetChip:hover {
+  border-color: var(--border-hover);
+  background: var(--surface-2);
+}
+
+.presetChip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.presetList {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.presetList li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.logPick {
+  display: inline-flex;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
+.ipPreview {
+  max-height: 160px;
+  overflow: auto;
+  margin: 0;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.fieldError {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--fs-caption);
+}
+
+.formRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
