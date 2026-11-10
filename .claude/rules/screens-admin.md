@@ -27,7 +27,7 @@ paths:
   - 全幅模式：`MODULES` 上的 `fullBleed: true`（只有工单）——外框不画页头和页签栏、内容区无边距不限宽，页面拿到一块 `height: 100vh`（窄屏减去 52 顶栏）的纵向 flex 容器，自己画栏头铺满。
   - 自画页头：`ownHead: true`（只有仪表盘）——外框不画标题行，页面自己画问候语与「?」（可直接用 `admin/PageHelp.tsx` 的 `PageHelpTip` + `pageHelp('dash', null)`）。
 - `admin/modules.ts` 的 `PENDING_TABS` 是「还没按新设计做出来」的页签，外壳给它们显示空状态；页面接好后从集合里删掉那一项。套餐模块没有页签，详情路径是 `/plans/<id>`（详情整页的页签接在后面：`/plans/<id>/<prices|pools|versions>`）。
-- 颜色：后台没有品牌色。`--brand` / `--accent` 在后台都是墨色（主按钮、选中、批量条），蓝色是 `--info`（链接、聚焦环、「进行中」）；成功 / 警告 / 危险用 `--ok` / `--warn` / `--danger` 及其 `-soft` / `-line`。新代码不要写 `--brand*`，要墨色写 `--text` 或 `--accent`，要蓝写 `--info`。层次：页面 `--bg`、卡片 `--surface`、悬停 `--surface-2`、选中 `--surface-3`；线 `--border` / `--border-strong` / `--border-hover`；圆角 `--radius-tag` 4 / `-sm` 7 / `-md` 10 / `-lg` 12 / `-pill`。
+- 颜色（2026-11-10 第四批换皮，样稿 admin-v5）：后台品牌色是深蓝 `--brand` #2b4ea2，`--accent` = `--brand` 给主按钮、链接、聚焦环、页签下划线、批量条；`--brand-soft` + `--brand-ink` 是「当前 / 选中」的一对（侧栏当前项、`FilterTabs` 选中、勾选行用 `--brand-tint`），`--info` 只给「进行中」与图表；成功 / 警告 / 危险用 `--ok` / `--warn` / `--danger` 及其 `-soft` / `-line`，状态标签（`Tag` ok / warn / danger / info）自带圆点。页面写颜色优先用角色令牌 `--accent` / `--link`，要当前态写 `--brand-soft` / `--brand-ink`，不写色值。层次：页面 `--bg`（冷灰）、卡片 `--surface`（白，一层细线阴影）、悬停 `--surface-2`、选中 `--surface-3`；线 `--border` / `--border-strong` / `--border-hover`；圆角 `--radius-tag` 6 / `-sm` 7 / `-md` 10 / `-lg` 10（卡片）/ `-xl` 14（弹窗）/ `-pill`。深色组是按同一色相自配的（样稿只有浅色）。
 - kit 组件（后台专用，`admin/kit/index.ts`，页面 `import { … } from '../../kit'`；样稿类名写在各组件注释里；index 只导出页面用到的，props 类型要用时再加，否则 knip 报未用导出）：
   - `DetailPage<T>({ back: {href, label}, title, lead?, meta?, actions?, tabs?: {label, items: {value, label, badge?}[], value, onChange}, side?, children })`：详情页骨架。返回链接 + 标题行（`lead` 是标题前的头像 / 地区码，`meta` 是标题下一行的状态、ID、复制按钮），右侧 `actions`；有 `side` 时两栏（右栏 300 宽、贴顶），窄于 960 变单栏
   - `SideFacts({ label?, children })` + `SideFact({ label, children, action? })`：详情右栏的条目（dl）
@@ -53,7 +53,7 @@ paths:
   - `Button` 可给 `icon`（文字前 15px 图标，样稿「新建」的加号、详情页头操作的图标）
   - `Table`：列可设 `sortable`，配 `sort` / `onSortChange`；另有 `footer`、`stickyHeader`、`boxed`（装进带框盒子，样稿 `.box` 里的表）、`rowClassName(row)`；列可设 `hideBelow`（`narrow` 视口 ≤1699 隐藏、`tight` ≤1339 隐藏，列多的宽表在笔记本宽度让列用，先让 narrow 再让 tight；信息要仍在详情里），可设 `hideOnMobile`（≤639 整列隐藏，对应样稿 `.h-m`；有列收起的表在手机上撤掉 560 最小宽；另有 `fixedLayout`（任何宽度都用 `table-layout: fixed`：没写 width 的列吃掉剩余宽度，不换行的长串由格内省略号收住；自动布局下一个长邮箱就能把表撑出容器、把别的列挤到只剩一个字宽，11-07 在真后端上量到过：1280 宽表 1200 > 容器 967、套餐列 97），用户列表在用；表尾 `footer` 是 `min-height: 48` 而不是定高，窄屏分页器换行时跟着长高），手机上一律只留两三列、不靠横向滚动；收起列里要紧的信息补在留下的格里，用全局类 `m-only`（另起一行）/ `m-only-inline`（接在同一行），定义在 `styles/base.css`，对应样稿 `.m-only`，只在 ≤639 出现，不在模块 CSS 里各写一份；分页放进表尾用 `<Pager inline>`
   - `Card({ title?, subtitle?, extra?, footer?, tint?, flush? })`：头 48 高带底线、`footer` 是带顶线的底栏（说明 + 保存按钮）；表格、行列表放进去用 `flush`
-  - `Button` 的 `variant="danger"` 在后台是红字红框；图标按钮用 `IconButton({ label, icon, size?: 'md'|'sm'|'xs' })`（`label` 同时是 aria-label 与 title）
+  - `Button` 的 `variant="danger"` 在后台是红底白字（第四批起，与门户同）；图标按钮用 `IconButton({ label, icon, size?: 'md'|'sm'|'xs' })`（`label` 同时是 aria-label 与 title）
   - `Switch` 另有 `tone="danger"`（打开是红色，危险开关用）；`Checkbox`、`Tabs`、`Segmented`、`Tag`、`StatStrip` 的外观已按样稿，页面不要再覆盖它们的颜色与尺寸
 - 金额只有人民币：`formatMoney(minor)` 只收一个参数；带币种的两参写法是过渡用的 `@deprecated` 重载，改到哪个模块就去掉哪里的第二个参数，全部改完删重载。
 - 导航分组与页签归属（2026-11-02 用户定，参考 Xboard 的后台骨架；全部功能保留，只挪位置）：

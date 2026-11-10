@@ -1,4 +1,6 @@
 import { Fragment, type Key, type KeyboardEvent, type ReactNode } from 'react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { InboxIcon } from '@hugeicons/core-free-icons'
 import { Checkbox } from './Checkbox'
 import { cx } from './cx'
 
@@ -191,7 +193,7 @@ export function Table<T>({
             {!loading && rows.length === 0 && (
               <tr>
                 <td colSpan={span} className={css.emptyCell}>
-                  {empty ?? <Empty title="暂无数据" bare />}
+                  {empty ?? <Empty title="暂无数据" bare icon={<HugeiconsIcon icon={InboxIcon} size={20} strokeWidth={1.6} />} />}
                 </td>
               </tr>
             )}

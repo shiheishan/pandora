@@ -44,8 +44,8 @@
 .title {
   margin: 0;
   font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.02em;
 }
 
 .count {

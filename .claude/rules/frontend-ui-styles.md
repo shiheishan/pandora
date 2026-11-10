@@ -8,16 +8,17 @@ paths:
 # 面板前端：组件库与设计令牌
 
 - 设计稿 `设计规范.dc.html` 是唯一依据：颜色、字号、间距、圆角、控件高度都先落成令牌，组件（CSS Modules）只引用令牌，不写色值
-- 两个入口的差异（门户用森林绿、后台保持墨色中性，控件高度、圆角、字号、输入框边框 `--control-border-width` / `--control-bg`、浮层 `--popover-border` / `--popover-shadow`、字段标签 `--label-*` 等）全部来自 `styles/roles.css` 的同名角色令牌，按 `<html data-app>` 切换；角色令牌与 `design-tokens.ts` 的 `ROLE_TOKENS` 同源，两个入口的键必须相同
+- 两个入口的差异（门户用森林绿、后台用深蓝品牌色，控件高度、圆角、字号、输入框边框 `--control-border-width` / `--control-bg`、浮层 `--popover-border` / `--popover-shadow`、字段标签 `--label-*` 等）全部来自 `styles/roles.css` 的同名角色令牌，按 `<html data-app>` 切换；角色令牌与 `design-tokens.ts` 的 `ROLE_TOKENS` 同源，两个入口的键必须相同
   - 组件里不写 admin / portal 分支
   - 确实需要入口选择器时用 `:root[data-app='…']`。现有一处：`Toast.module.css` 的门户窄屏上移（Button 的后台选择器已在 av4 换成角色令牌）
   - 门户也在用的组件（Skeleton、Toast、Empty、QueryView、Input、Tag、Segmented、ConfirmModal、Switch、Select、Modal、Button、CountBadge）只能经角色令牌改后台外观，改完门户的值不能变；只有后台用的（Table、Tabs、Toolbar、StatStrip、Checkbox、Card、FilterTabs、Menu、IconButton）可以直接按后台样稿改
-- 后台（样稿 `dev/prototype/admin-v4.html`，黑白灰）在全局令牌上另有覆盖：`roles.css` 的 `html[data-app='admin']` 与 `html[data-app='admin'][data-theme='dark']` 两块，值与 `design-tokens.ts` 的 `ADMIN_OVERRIDES`（37 键，每键浅深两值）/ `ADMIN_RADIUS` 同源（`tests/tokens.test.ts` 的 "admin overrides" 与 "uses the admin radius scale"，showcase 在后台模式下照覆盖值核对）。这些不进 `COLOR_TOKENS`，与 Go 端、门户主题无关
+- 后台（样稿 `dev/prototype/admin-v5.html`，2026-11-10 第四批换皮，取代 av4 的黑白灰）在全局令牌上另有覆盖：`roles.css` 的 `html[data-app='admin']` 与 `html[data-app='admin'][data-theme='dark']` 两块，值与 `design-tokens.ts` 的 `ADMIN_OVERRIDES`（37 键，每键浅深两值）/ `ADMIN_RADIUS` 同源（`tests/tokens.test.ts` 的 "admin overrides" 与 "uses the admin radius scale"，showcase 在后台模式下照覆盖值核对）。这些不进 `COLOR_TOKENS`，与 Go 端、门户主题无关
   - 选择器用 `html[...]`：要压过 `:root`，又要输给 `:root[data-theme='dark']`
-  - 后台没有品牌色：`--brand` 一族换成墨色（浅色 #171717 / 深色 #ededed，主按钮与选中），蓝色只在 `--info`（#0070f3 / #3291ff：链接、聚焦环、进行中）；`--text-3` 浅 #737373 / 深 #8f8f8f（对比度够正文小字）
-  - 圆角：`--radius-tag` 4、`-sm` 7、`-md` 10、`-lg` 12（`-xl` 同 12）、`-pill` 999
-  - 后台角色值：正文 14px、按钮 500 字重 13.5 / 小号 13、输入框四边 1px 框（聚焦描 `--control-focus-border`）、浮层用阴影不用边框（`--popover-border` 透明、`--popover-shadow` = `--shadow`）、聚焦环与链接是蓝（`--focus-ring` / `--link` = `--info`）
-  - av4 新增的角色键（两个入口都有，门户取原来的效果）：`--control-focus-border`、`--switch-on`、`--switch-w`、`--segment-on-bg`、`--tag-h`、`--tag-pad`、`--tag-font-size`、`--tag-weight`、`--button-danger-bg`、`--button-danger-color`、`--button-danger-border`、`--button-danger-hover-bg`、`--link-hover-decoration`（`base.css` 的 `a:hover` 读它，后台悬停不加下划线）
+  - 后台品牌色深蓝：`--brand` #2b4ea2（悬停 #244289、`--brand-ink` #1f3a7a、`--brand-soft` #e7edfb 给侧栏当前项、选中筛选、勾选行；深色组样稿没画，按同一色相自配：`--brand` #7a9bea、底 #0f131c / 卡 #161b27）。主按钮、链接、聚焦环、页签下划线、输入框聚焦边都是 `--accent` = `--brand`；`--info`（#2563eb / #5b8def）只给「进行中」与图表。三层表面：页 `--bg` #f3f5f9 冷灰、卡 `--surface` 白、悬停 `--surface-2` #f1f4f9、选中 `--surface-3` #e8edf6；`--text-3` 浅 #6b7488（样稿的 #8a93a8 对比度 3.4:1 不够小字）/ 深 #8690a8。状态色一套：`--ok` #15803d、`--warn` #b45309、`--danger` #c62828、`--info` #2563eb，各带 `-soft` / `-line`
+  - 圆角：`--radius-tag` 6、`-sm` 7、`-md` 10、`-lg` 10（卡片）、`-xl` 14（弹窗，`--dialog-radius` 取它）、`-pill` 999
+  - 后台角色值：正文 14px、按钮 500 字重 13.5 / 小号 13、控件高 34 / 28 / 24、弹窗按钮 34、输入框四边 1px 框（聚焦描 `--control-focus-border` = `--accent`）、浮层用阴影不用边框（`--popover-border` 透明、`--popover-shadow` = `--shadow`，阴影自带 1px 描边圈）、危险按钮红底白字（`--button-danger-bg` = `--danger`，悬停 `color-mix` 压深 14%）、标签 22 高 `0 8px`、状态标签前 6px 圆点（`--tag-dot`，门户 0 不画）、分段选中项白底（`--segment-on-bg` = `--surface`）
+  - av4 起新增的角色键（两个入口都有，门户取原来的效果）：`--control-focus-border`、`--switch-on`、`--switch-w`、`--segment-on-bg`、`--tag-h`、`--tag-pad`、`--tag-font-size`、`--tag-weight`、`--tag-dot`（第四批）、`--button-danger-bg`、`--button-danger-color`、`--button-danger-border`、`--button-danger-hover-bg`、`--link-hover-decoration`（`base.css` 的 `a:hover` 读它，后台悬停不加下划线）
+  - 第四批改过的后台专用组件：`Table`（14px、th 38、td 44、悬停 `--surface-2`、勾选行 `--brand-tint`，默认空状态带收件箱图标）、`Card`（圆角 10 + 一层 `0 1px 2px` 细线阴影，标题 600）、`Tabs`（14px、选中 500 字重、下划线 `--accent`）、`FilterTabs`（选中 `--brand-soft` + `--brand-ink`）；共用的 `Empty` 加 `icon` 槽（40 圆底托一个图标，不传不占位）；`Tag` 的圆点经 `--tag-dot`，`CountBadge` 18 高胶囊
 - `ui/*.module.css` 只能引用全局令牌或本文件声明的局部变量。守卫：`tests/tokens.test.ts` 的 "ui/%s only references declared custom properties"
 - 样式一律用 CSS Modules；React 的 `style` 属性只用于真正动态的尺寸（列宽、抽屉宽度、骨架尺寸）
 - 弹层用浏览器原生能力，不自己造
