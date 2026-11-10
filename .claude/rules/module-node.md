@@ -241,3 +241,8 @@ paths:
   - 下发：`DeliveryNodes(poolIDs)` 用 `node_pool_members` 子查询，一个节点在多个所取的池里也只出一行；池的「仅限用户组」只看「节点所属 ∩ 套餐所取」的那些池——其中有不限组的池就对所有组开放，否则取各池名单并集（`deliveryNodesWhere` 的 `groupsExpr`）。名单 `Rosters`：节点的名单是它所属各池名单按 UID 去重的并集（`nodePoolRoster`，同一组池共用一份结果；单池仍共用池名单切片，只读）。防御开关的池覆盖按「这台服务器上各节点所属的池」合并（`effectiveDefenseQuery`）。`activationWarnings`、列表的 `Pooled/PoolActive/PoolBound/GrantedPlans` 都按「任一所属池」判。
   - 权限组就是 Xboard 的 server_group（低级、企业、试用、高级、软路由、boos 等基础组），不再拼「A + B + C」组合池；套餐绑的是这些基础组。boos 是管理员专用的权限组（管理员订阅本来就拿全部在线节点，见上一条）。「客户端」不做权限组：对应 Xboard 的节点标签 `tags`，极速系列节点打「客户端」标签，客户端订阅用 `?filter=客户端` 取（节点名子串或标签整串相等，见 `module-subscription.md`）。
   - 守卫：`delivery_multipool_pg_test.go`（线路只出一次、限组口径、名单并集）、`node_list_pg_test.go` 的 `TestNodeMultiPoolPG`。
+
+## 订阅流量历史（2026-11-10，后台用户详情「流量」页签）
+- `GET /v1/subscriptions/:id/traffic`（node handler `traffic_history.go`，只读，`RequireAuth`，`Cache-Control: no-store`）：读 `node_user_traffic_hourly`（已是每小时汇总，不扫原始上报）。回 `{daily:[{day,upload,download,billed}], hourly:[{at,upload,download,billed}]}`：`daily` 固定近 `TrafficHistoryDays`=31 天、按北京时间（`usageLoc`，同 `AccountUsage` 与 guard 每日拉取）切天、`day` 是日期串；`hourly` 固定近 `TrafficHistoryHours`=72 个整点（UTC，RFC 3339）；两个序列都连续升序、没有流量的桶补 0（`service/traffic_history.go` 补零，repo 只回有数据的桶）。upload / download 是实际字节，billed 是乘过节点倍率后扣进配额的字节。订阅不存在或没有流量时全 0、不报错（node 不读订阅表，属主是 subscription，所以不校验订阅是否存在）。
+- 与 subscription 的 `subscription_usage_daily`（按站点时区切日的扣量，给用户端「用量」曲线）是两份数据：这里按节点入账汇总、北京时间切天，口径不同，不互相对账。保留期见「保留期」一节（小时汇总 400 天，窗口 31 天内不受影响）。
+- 守卫：`service/traffic_history_pg_test.go`（合并节点、排除别的订阅与窗口外、补零连续、北京时间切天；把按日 SQL 的时区改成 UTC 边界用例会变红，2026-11-10 验证过）。

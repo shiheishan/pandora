@@ -287,3 +287,15 @@ export const userCommissionSchema = z.object({
 })
 export type UserCommission = z.output<typeof userCommissionSchema>
 export type CommissionEntry = UserCommission['entries'][number]
+
+// ---------------------------------------------------------------------------
+// GET v1/subscriptions/{id}/traffic：一份订阅经节点的流量历史（node handler 的 subscriptionTrafficResponse）
+// daily 近 31 天、day 是北京时间日期；hourly 近 72 小时、at 是整点（UTC）；没有流量的桶补 0，两个序列都是时间升序
+// billed 是乘过节点倍率后实际扣进配额的字节，upload / download 是实际字节
+// ---------------------------------------------------------------------------
+const trafficBytes = { upload: count, download: count, billed: count }
+export const subscriptionTrafficSchema = z.object({
+  daily: z.array(z.object({ day: z.string(), ...trafficBytes })),
+  hourly: z.array(z.object({ at: time, ...trafficBytes })),
+})
+export type SubscriptionTraffic = z.output<typeof subscriptionTrafficSchema>

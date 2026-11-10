@@ -5,6 +5,7 @@ import { matchesIdentity, matchesSubMoney, matchesTrafficPaid, parseUserSort, pa
 import { ledgerRoutes, recordAdjust, type LedgerDeps } from './users-ledger.ts'
 import { referralRoutes } from './users-referral.ts'
 import { nodeAccessRoutes } from './users-node-access.ts'
+import { trafficRoutes } from './users-traffic.ts'
 import { userTimelineRoutes } from './users-timeline.ts'
 import { opsRoutes } from './users-ops.ts'
 import { subEditRoutes } from './users-sub-edit.ts'
@@ -680,6 +681,8 @@ const users_: MockModule = {
     ...referralRoutes({ users, ordersOf: (u) => (orderSource ? orderSource(u.id) : seedOrders(u).map(listView)) }),
     // 节点访问日汇总（只读，users-node-access.ts）
     ...nodeAccessRoutes({ users }),
+    // 订阅流量历史（只读，users-traffic.ts）
+    ...trafficRoutes({ users }),
     // 操作时间线（只读，users-timeline.ts）
     ...userTimelineRoutes({ users }),
   },
