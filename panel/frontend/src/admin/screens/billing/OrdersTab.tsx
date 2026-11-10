@@ -7,10 +7,13 @@ import { CopyButton, PageActions } from '../../kit'
 import { ORDERS_PAGE, useOrders, type OrderRow } from './api'
 import { LegacyOrdersList } from './LegacyOrdersList'
 import { ManualOrder } from './ManualOrder'
+import { OrderRowDialogs, type OrderRowAction } from './OrderActions'
 import { OrderPage } from './OrderPage'
 import { PurchaseLimitsDialog } from './PurchaseLimitsDialog'
 import css from './Orders.module.css'
 import {
+  canCancel,
+  canMarkPaid,
   channelLines,
   DEFAULT_ORDER_SORT,
   filterStatuses,
@@ -119,6 +122,9 @@ function OrdersList({
   const total = orders.data?.total ?? 0
   const filtered = state.q !== '' || state.filter !== 'all' || state.kind !== 'all' || state.userId !== ''
   const [limitsOpen, setLimitsOpen] = useState(false)
+  // 行末「标记已支付 / 取消」点开的那一张（2026-11-10 后台 UI 第 3 批）
+  const [rowAct, setRowAct] = useState<{ id: string; action: OrderRowAction } | null>(null)
+  const closeRowAct = useCallback(() => setRowAct(null), [])
   // 标签上的邮箱取当前结果的第一行；翻到空页或还没回来时退回 uuid 前 8 位
   const userLabel = orders.data?.orders[0]?.user_email ?? `用户 #${state.userId.slice(0, 8)}`
 
@@ -174,7 +180,7 @@ function OrdersList({
         {(d) => (
           <Table
             label="订单列表"
-            columns={columns()}
+            columns={columns((id, action) => setRowAct({ id, action }))}
             sort={{ key: state.sort.key, dir: state.sort.dir }}
             onSortChange={(key) => change({ sort: nextOrderSort(state.sort, key as OrderSort['key']), offset: 0 })}
             rows={d.orders}
@@ -212,13 +218,15 @@ function OrdersList({
         onClose={(createdId) => navigate(path(createdId ?? null), { replace: createdId === undefined, query: query(state) })}
       />
       <PurchaseLimitsDialog open={limitsOpen} onClose={() => setLimitsOpen(false)} />
+      {rowAct && <OrderRowDialogs key={`${rowAct.id}:${rowAct.action}`} id={rowAct.id} action={rowAct.action} onClose={closeRowAct} />}
     </div>
   )
 }
 
 // 列宽按「一行一条、不折行」排（2026-11-09 后台 UI 第 1 批）：表用 fixedLayout，定宽列放得下最长的值，
-// 用户与套餐两列分剩下的宽度、超出写省略号悬停看全文；「人工」标签挪到类型格，订单号格只放号码与复制
-function columns(): TableColumn<OrderRow>[] {
+// 用户与套餐两列分剩下的宽度、超出写省略号悬停看全文；「人工」标签挪到类型格，订单号格只放号码与复制。
+// 行末一列直接动作（2026-11-10 第 3 批）：待支付单给「标记已支付」「取消」，点了弹确认框、不进详情
+function columns(onAct: (id: string, action: OrderRowAction) => void): TableColumn<OrderRow>[] {
   return [
     {
       key: 'no',
@@ -334,6 +342,33 @@ function columns(): TableColumn<OrderRow>[] {
       hideOnMobile: true,
       sortable: true,
       render: (o) => <span className={`${css.oneLine} ${css.small}`}>{formatDateTime(o.created_at)}</span>,
+    },
+    {
+      key: 'acts',
+      header: '操作',
+      width: '156px',
+      align: 'right',
+      hideOnMobile: true,
+      render: (o) => {
+        const markable = canMarkPaid(o)
+        const cancellable = canCancel(o)
+        if (!markable && !cancellable) return null
+        return (
+          // 按钮自己拦住点击，不会同时打开详情
+          <span className={css.rowActs} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+            {markable && (
+              <button type="button" className={css.rowLink} onClick={() => onAct(o.id, 'mark_paid')}>
+                标记已支付
+              </button>
+            )}
+            {cancellable && (
+              <button type="button" className={`${css.rowLink} ${css.rowLinkDanger}`} onClick={() => onAct(o.id, 'cancel')}>
+                取消
+              </button>
+            )}
+          </span>
+        )
+      },
     },
   ]
 }

@@ -29,10 +29,13 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
+// 人工开单的原因是对账依据，仍然必填（后台其余原因 2026-11-10 起选填，见 cancel.go）。
+const manualReasonMinRunes = 5
+
 // checkManualReason 校验开单原因：去掉首尾空白后 5 到 500 个字（库里 CHECK 只按字节兜底）。
 func checkManualReason(reason string) (string, error) {
 	r := strings.TrimSpace(reason)
-	if n := utf8.RuneCountInString(r); n < reasonMinRunes || n > reasonMaxRunes || hasNUL(r) {
+	if n := utf8.RuneCountInString(r); n < manualReasonMinRunes || n > reasonMaxRunes || hasNUL(r) {
 		return "", errs.Invalid(map[string]string{
 			"reason": "请写清开单原因，5 到 500 个字。这条会进审计，是日后对账的唯一依据"})
 	}

@@ -1,17 +1,17 @@
 import { useState } from 'react'
 import { isApiError } from '../../../core/api'
 import { useApi } from '../../../shell/runtime'
-import { Input, Segmented, Select, TextArea, useToast } from '../../../ui'
+import { Segmented, Select, useToast } from '../../../ui'
 import { useFailure } from '../../actions'
 import { okSchema, statusSetSchema, userDeletedSchema, useUser, useUserGroups, type UserRow } from './api'
 import { ActionModal } from './dialogs'
-import { assignableGroups, groupOptionLabel, REASON_MAX, REASON_MIN, userLabel } from './model'
+import { assignableGroups, groupOptionLabel, userLabel } from './model'
 import { BULK_LABEL, bulkPlan, outcomeSummary, runBulk, type BulkKind, type DialogAction } from './rowActions'
 import { UserDialogs } from './UserMore'
 import css from './Users.module.css'
 
 // ---------------------------------------------------------------------------
-// 行菜单里要弹对话框的几项（改邮箱、备注、邀请人、重置密码、启用 / 禁用、注销、订阅链接、重置流量）：
+// 行菜单里要弹对话框的几项（改邮箱、备注、邀请人、重置密码、注销、彻底删除、订阅链接、重置流量）：
 // 对话框原来都是详情页用的、要完整的用户详情，所以这里点了才按 id 取一次详情，取到再交给详情页同一个宿主 UserDialogs 挂载。
 // ---------------------------------------------------------------------------
 export interface RowTarget {
@@ -29,17 +29,8 @@ export function RowActionHost({ target, onClose }: { target: RowTarget | null; o
 // ---------------------------------------------------------------------------
 // 批量：对列表里勾选的人逐个调现有的单用户接口（并发 3），做完汇总成功、跳过、失败。
 // 不另开后端批量接口：每一次仍走原来的审计、二次认证与校验；后端拒绝的（自己、最后一个管理员、有未打款提现）计入失败并写原因。
+// 11-10 起不填原因、不输确认词：一个确认框就做（停用可选停用 / 封禁，调组选组）。
 // ---------------------------------------------------------------------------
-const reasonProblem = (reason: string, required: boolean): string | null => {
-  const n = [...reason.trim()].length
-  if (n === 0) return required ? '请填写原因，会写进审计' : null
-  if (n < REASON_MIN) return `原因至少 ${REASON_MIN} 个字`
-  if (n > REASON_MAX) return `原因最多 ${REASON_MAX} 个字`
-  return null
-}
-
-const CONFIRM_WORD = '注销'
-
 export function BulkDialog({
   kind,
   rows,
@@ -56,22 +47,15 @@ export function BulkDialog({
   const fail = useFailure()
   const groups = useUserGroups()
   const [target, setTarget] = useState<'suspended' | 'banned'>('suspended')
-  const [reason, setReason] = useState('')
   const [group, setGroup] = useState('')
-  const [confirm, setConfirm] = useState('')
-  const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   if (kind === null) return null
   const plan = bulkPlan(rows, kind)
-  const need = kind === 'delete' || kind === 'disable'
   const groupOptions = assignableGroups(groups.data ?? []).map((g) => ({ value: g.id, label: groupOptionLabel(g) }))
 
   const close = () => {
-    setReason('')
     setGroup('')
-    setConfirm('')
-    setError(null)
     onClose()
   }
 
@@ -79,20 +63,17 @@ export function BulkDialog({
     const id = encodeURIComponent(u.id)
     switch (kind) {
       case 'disable':
-        return api.post(`v1/users/${id}/status`, statusSetSchema, { body: { status: target, reason: reason.trim() } })
+        return api.post(`v1/users/${id}/status`, statusSetSchema, { body: { status: target } })
       case 'enable':
-        return api.post(`v1/users/${id}/status`, statusSetSchema, { body: { status: 'active', reason: reason.trim() } })
+        return api.post(`v1/users/${id}/status`, statusSetSchema, { body: { status: 'active' } })
       case 'group':
         return api.post(`v1/users/${id}/group`, okSchema, { body: { group_id: group } })
       case 'delete':
-        return api.post(`v1/users/${id}/delete`, userDeletedSchema, { body: { reason: reason.trim() } })
+        return api.post(`v1/users/${id}/delete`, userDeletedSchema, { body: {} })
     }
   }
 
   const submit = async () => {
-    const problem = kind === 'group' ? null : reasonProblem(reason, need)
-    if (problem) return setError(problem)
-    if (kind === 'delete' && confirm.trim() !== CONFIRM_WORD) return setError(`请输入「${CONFIRM_WORD}」确认`)
     setBusy(true)
     try {
       const outcome = await runBulk(
@@ -124,12 +105,7 @@ export function BulkDialog({
       busy={busy}
       confirm={kind === 'disable' ? (target === 'banned' ? '封禁' : '停用') : BULK_LABEL[kind]}
       tone={kind === 'enable' || kind === 'group' ? 'primary' : 'danger'}
-      disabled={
-        n === 0 ||
-        (kind === 'group' && groups.isPending) ||
-        // 不可撤销的注销：原因与确认词都填对才能点
-        (kind === 'delete' && (confirm.trim() !== CONFIRM_WORD || reasonProblem(reason, true) !== null))
-      }
+      disabled={n === 0 || (kind === 'group' && groups.isPending)}
       onCancel={close}
       onConfirm={() => void submit()}
     >
@@ -143,6 +119,7 @@ export function BulkDialog({
             {kind === 'group' && '把他们移到所选的用户组；选「未分组」就是移出分组。'}
             {kind === 'delete' && '匿名化资料并永久停用，停掉全部订阅；订单与账本保留。有已批准还没标记打款的提现的账号会失败。不可撤销。'}
             {skipNote && ` ${skipNote}`}
+            {kind !== 'group' && ' 每一个都会写进审计。'}
           </p>
           <p className={css.dialogText}>
             名单：{plan.todo.slice(0, 5).map(userLabel).join('、')}
@@ -171,31 +148,6 @@ export function BulkDialog({
               options={groupOptions}
               value={group}
               onChange={(e) => setGroup(e.target.value)}
-            />
-          )}
-          {kind !== 'group' && (
-            <TextArea
-              label={need ? '原因' : '原因（选填）'}
-              rows={2}
-              value={reason}
-              onChange={(e) => {
-                setReason(e.target.value)
-                setError(null)
-              }}
-              error={error && !error.includes(CONFIRM_WORD) ? error : undefined}
-              hint="只写进审计日志，用户看不到"
-            />
-          )}
-          {kind === 'delete' && (
-            <Input
-              label={`输入「${CONFIRM_WORD}」确认`}
-              autoComplete="off"
-              value={confirm}
-              onChange={(e) => {
-                setConfirm(e.target.value)
-                setError(null)
-              }}
-              error={error?.includes(CONFIRM_WORD) ? error : undefined}
             />
           )}
         </>

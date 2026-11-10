@@ -33,16 +33,16 @@ describe('mock api · admin bulk ban', () => {
     const emptyJson = (await emptyFilter.json()) as { error: { fields: Record<string, string> } }
     expect(emptyJson.error.fields.filter).toBe('批量封禁至少要选一个筛选条件')
 
-    // 原因太短 422 fields.reason
-    const shortReason = await send(
+    // 原因 11-10 起选填，只拦超过 500 字：422 fields.reason
+    const longReason = await send(
       'POST',
       '/v1/users/bulk/ban',
-      { filter: { status: ['suspended'] }, expected_total: 1, reason: '短' },
-      'ban-short-reason',
+      { filter: { status: ['suspended'] }, expected_total: 1, reason: '长'.repeat(501) },
+      'ban-long-reason',
     )
-    expect(shortReason.status).toBe(422)
-    const shortJson = (await shortReason.json()) as { error: { fields: Record<string, string> } }
-    expect(shortJson.error.fields.reason).toBe('请写清原因，5 到 500 个字')
+    expect(longReason.status).toBe(422)
+    const longJson = (await longReason.json()) as { error: { fields: Record<string, string> } }
+    expect(longJson.error.fields.reason).toBe('原因最多 500 个字')
   })
 
   it('rejects with 409 if expected_total does not match matcher hits', async () => {

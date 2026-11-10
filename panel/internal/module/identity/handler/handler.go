@@ -61,7 +61,7 @@ type Service interface {
 	AdminSetNote(ctx context.Context, userID uuid.UUID, displayName, adminNote *string) error
 	DeleteUser(ctx context.Context, userID uuid.UUID, reason string) (service.DeleteUserResult, error)
 	PurgePreview(ctx context.Context, userID uuid.UUID) (service.PurgeInfo, error)
-	PurgeUser(ctx context.Context, userID uuid.UUID, reason, confirmEmail string) (service.PurgeResult, error)
+	PurgeUser(ctx context.Context, userID uuid.UUID, reason string) (service.PurgeResult, error)
 	BulkBan(ctx context.Context, f service.UserFilter, expectedTotal int64, reason string) (service.BulkBanResult, error)
 }
 

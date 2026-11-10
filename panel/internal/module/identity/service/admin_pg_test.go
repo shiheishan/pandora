@@ -126,8 +126,9 @@ func TestPGSetStatus(t *testing.T) {
 	if err := e.svc.SetStatus(actx, adminID.UserID, StatusSuspended, "x"); codeOf(err) != errs.Conflict {
 		t.Fatalf("self: %v", err)
 	}
-	if err := e.svc.SetStatus(actx, target.ID, StatusSuspended, ""); codeOf(err) != errs.ValidationFailed {
-		t.Fatalf("no reason: %v", err)
+	// 原因选填（11-10 起）：只拦超长与 NUL
+	if err := e.svc.SetStatus(actx, target.ID, StatusSuspended, strings.Repeat("长", 501)); codeOf(err) != errs.ValidationFailed || fieldsOf(err)["reason"] == "" {
+		t.Fatalf("long reason: %v", err)
 	}
 	if err := e.svc.SetStatus(actx, target.ID, StatusSuspended, "bad\x00"); codeOf(err) != errs.ValidationFailed {
 		t.Fatalf("nul reason: %v", err)
@@ -135,7 +136,7 @@ func TestPGSetStatus(t *testing.T) {
 
 	e.guard.err = nil
 	e.revoker.calls = nil
-	if err := e.svc.SetStatus(actx, target.ID, StatusSuspended, "ops"); err != nil {
+	if err := e.svc.SetStatus(actx, target.ID, StatusSuspended, ""); err != nil {
 		t.Fatal(err)
 	}
 	if len(e.guard.calls) != 1 || e.guard.calls[0] != target.ID {

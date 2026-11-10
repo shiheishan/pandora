@@ -28,9 +28,9 @@ func (s *Service) AdminSetEmail(ctx context.Context, userID uuid.UUID, email, re
 		return err
 	}
 
-	r, ok := cleanText(reason)
-	if !ok || utf8.RuneCountInString(r) < 5 || utf8.RuneCountInString(r) > 500 {
-		return errs.Invalid(map[string]string{"reason": "请写清原因，5 到 500 个字"})
+	r, ok := optionalReason(reason)
+	if !ok {
+		return errReasonTooLong()
 	}
 
 	email = normalizeEmail(email)
@@ -180,9 +180,9 @@ func (s *Service) DeleteUser(ctx context.Context, userID uuid.UUID, reason strin
 		return DeleteUserResult{}, err
 	}
 
-	r, ok := cleanText(reason)
-	if !ok || utf8.RuneCountInString(r) < 5 || utf8.RuneCountInString(r) > 500 {
-		return DeleteUserResult{}, errs.Invalid(map[string]string{"reason": "请写清原因，5 到 500 个字"})
+	r, ok := optionalReason(reason)
+	if !ok {
+		return DeleteUserResult{}, errReasonTooLong()
 	}
 	if userID == p.UserID {
 		return DeleteUserResult{}, errs.Newf(errs.Conflict, "不能注销自己的账号")

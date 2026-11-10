@@ -479,10 +479,10 @@ function GenerateSection() {
                 onChange={(e) => set('group', e.target.value)}
               />
               <div className={ops.reasonSpan}>
-                <Input label="生成原因" value={form.reason} error={errors.reason} placeholder="必填，写入审计" onChange={(e) => set('reason', e.target.value)} />
+                <Input label="生成原因（选填）" value={form.reason} error={errors.reason} placeholder="选填，写入审计" onChange={(e) => set('reason', e.target.value)} />
               </div>
             </div>
-            <span className={ops.blockHint}>写进审计日志，5 到 500 个字</span>
+            <span className={ops.blockHint}>写进审计日志，最多 500 个字</span>
           </div>
         </div>
 

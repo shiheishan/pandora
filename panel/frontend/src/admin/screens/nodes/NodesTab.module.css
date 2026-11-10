@@ -59,8 +59,8 @@
 
 .grid {
   display: grid;
-  /* 勾选 | 节点 | 服务器 | 权限组 | 在线 | 24h 流量 | 诊断 | 启用 | 状态 | 菜单（没有负载列，CPU 过高由「诊断」说） */
-  grid-template-columns: 28px minmax(220px, 2fr) minmax(84px, 0.8fr) minmax(100px, 0.9fr) 76px 120px minmax(110px, 0.9fr) 44px 112px 32px;
+  /* 勾选 | 节点 | 服务器 | 权限组 | 在线 | 24h 流量 | 诊断 | 启用 | 状态 | 详情 + 菜单（没有负载列，CPU 过高由「诊断」说） */
+  grid-template-columns: 28px minmax(220px, 2fr) minmax(84px, 0.8fr) minmax(100px, 0.9fr) 76px 120px minmax(110px, 0.9fr) 44px 112px 84px;
   gap: 8px;
   align-items: center;
   min-width: 960px;
@@ -385,6 +385,32 @@
   }
 }
 
+
+/* 行末「详情」文字动作（2026-11-10 后台 UI 第 3 批），手机只留「⋯」 */
+.rowLink {
+  flex: none;
+  height: 28px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.rowLink:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+@media (max-width: 639px) {
+  .rowLink {
+    display: none;
+  }
+}
 
 /* 行末「⋯」菜单的触发按钮（同优惠券列表） */
 .menuTrigger {

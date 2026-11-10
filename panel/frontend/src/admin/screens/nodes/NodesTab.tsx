@@ -168,15 +168,19 @@ export function NodesTab() {
     nodesRef.current = loaded ?? list.data?.nodes ?? []
     toggleSaleRef.current = toggleSale
   }, [loaded, list.data?.nodes, toggleSale])
+  // 撤销：Toast 里点「撤销」把这个节点再切回去（2026-11-10 第 3 批）；用刷新后列表里的 row_version，别人同时改过就按 409 提示
+  const undoToggleRef = useRef<(id: string, to: 'active' | 'disabled') => void>(() => {})
   const toggle = useMutation({
     mutationFn: ({ row, to }: { row: NodeRow; to: 'active' | 'disabled' }) => {
       const body = { items: [{ id: row.id, row_version: row.row_version }], serving_status: to }
-      return api.post('v1/nodes/status:batch', batchStatusResponse, { body, idempotencyKey: toggleIntent.keyFor(body) }).then(() => ({ name: row.name, to }))
+      return api.post('v1/nodes/status:batch', batchStatusResponse, { body, idempotencyKey: toggleIntent.keyFor(body) }).then(() => ({ id: row.id, name: row.name, to }))
     },
     onMutate: ({ row }) => setTogglingId(row.id),
-    onSuccess: ({ name, to }) => {
+    onSuccess: ({ id, name, to }) => {
       toggleIntent.reset()
-      toast(to === 'active' ? `已启用 ${name}，用户更新订阅后就能用到` : `已停用 ${name}，不再下发给用户`)
+      toast(to === 'active' ? `已启用 ${name}，用户更新订阅后就能用到` : `已停用 ${name}，不再下发给用户`, undefined, {
+        action: { label: '撤销', onClick: () => undoToggleRef.current(id, to === 'active' ? 'disabled' : 'active') },
+      })
     },
     onError: (e) => fail(e, { intent: toggleIntent }),
     onSettled: () => {
@@ -193,6 +197,12 @@ export function NodesTab() {
     },
     [toggle],
   )
+  useEffect(() => {
+    undoToggleRef.current = (id, to) => {
+      const row = nodesRef.current.find((n) => n.id === id)
+      if (row) toggle.mutate({ row, to })
+    }
+  }, [toggle])
 
   const saveOrder = useMutation({
     mutationFn: (items: ReturnType<typeof orderItems>) => api.put('v1/nodes/order', okUpdated, { body: { items } }),
@@ -584,6 +594,10 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
               {state.note && <Tag tone={state.note === '排空中' ? 'warn' : 'neutral'}>{state.note}</Tag>}
             </span>
             <span className={s.menuCell}>
+              {/* 「详情」直接露在行末（2026-11-10 第 3 批），菜单里不再重复它 */}
+              <button type="button" className={s.rowLink} onClick={() => onOpen(n.id)}>
+                详情
+              </button>
               <Menu
                 label={`${n.name} 的操作`}
                 triggerLabel={`${n.name} 的操作`}
@@ -591,7 +605,9 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
                 trigger={<span aria-hidden="true">⋯</span>}
                 align="end"
                 placement={flipUp ? 'top' : 'bottom'}
-                entries={nodeRowEntries(n).map((e) => ({ kind: 'item' as const, key: e.key, label: e.label, disabled: e.reason !== null, hint: e.reason ?? undefined, onSelect: () => onAction(n.id, e.key) }))}
+                entries={nodeRowEntries(n)
+                  .filter((e) => e.key !== 'detail')
+                  .map((e) => ({ kind: 'item' as const, key: e.key, label: e.label, disabled: e.reason !== null, hint: e.reason ?? undefined, onSelect: () => onAction(n.id, e.key) }))}
               />
             </span>
           </>

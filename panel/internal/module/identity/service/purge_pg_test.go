@@ -84,19 +84,19 @@ func TestPGPurgeUser(t *testing.T) {
 		t.Fatal("预览不该删任何东西")
 	}
 
-	// 邮箱确认不对：整笔不动
-	if _, err := e.svc.PurgeUser(actx, target.ID, "用户要求删除全部数据", "other@example.test"); err == nil {
-		t.Fatal("确认邮箱不一致应拒绝")
+	// 原因超长：整笔不动
+	if _, err := e.svc.PurgeUser(actx, target.ID, strings.Repeat("长", 501)); err == nil {
+		t.Fatal("原因超过 500 字应拒绝")
 	}
 	if count(`SELECT count(*) FROM tickets WHERE user_id = ?`, target.ID) != 1 {
-		t.Fatal("确认失败不该删任何东西")
+		t.Fatal("校验失败不该删任何东西")
 	}
 	// 自己与管理员不能删
-	if _, err := e.svc.PurgeUser(actx, authnUserID(t, actx), "试一下删自己", "x@example.test"); err == nil {
+	if _, err := e.svc.PurgeUser(actx, authnUserID(t, actx), "试一下删自己"); err == nil {
 		t.Fatal("不能删自己")
 	}
 
-	res, err := e.svc.PurgeUser(actx, target.ID, "用户要求删除全部数据", email)
+	res, err := e.svc.PurgeUser(actx, target.ID, "用户要求删除全部数据")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,8 +147,8 @@ func TestPGPurgeUser(t *testing.T) {
 		t.Fatal("应记一条邮箱指纹")
 	}
 
-	// 对已注销的空壳再清一遍：不报错、不再记指纹
-	if _, err := e.svc.PurgeUser(actx, target.ID, "重复清除确认", DeletedEmail(target.ID)); err != nil {
+	// 对已注销的空壳再清一遍：不报错、不再记指纹；原因选填（11-10 起），不填也行
+	if _, err := e.svc.PurgeUser(actx, target.ID, ""); err != nil {
 		t.Fatalf("对已清除的账号再清一遍不该报错：%v", err)
 	}
 	if count(`SELECT count(*) FROM purged_identities WHERE purged_user_id = ?`, target.ID) != 1 {

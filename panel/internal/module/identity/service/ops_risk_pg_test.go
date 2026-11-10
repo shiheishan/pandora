@@ -466,9 +466,10 @@ func TestPGDisableIPClusterAccounts(t *testing.T) {
 		t.Fatalf("second outcome %q err=%v", outcome, err)
 	}
 
-	_, err = e.svc.DisableIPClusterAccounts(actx, key, nil, "短")
+	// 原因选填（11-10 起）：只拦超过 500 字
+	_, err = e.svc.DisableIPClusterAccounts(actx, key, nil, strings.Repeat("长", 501))
 	if codeOf(err) != errs.ValidationFailed {
-		t.Fatalf("empty+short: %v", err)
+		t.Fatalf("empty+long: %v", err)
 	}
 	f := fieldsOf(err)
 	if f["reason"] == "" || f["user_ids"] == "" {

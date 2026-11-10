@@ -1,7 +1,9 @@
 import type { MockContext, MockRoute } from '../types.ts'
 import type { User } from './users.ts'
 
-const reasonOk = (v: unknown) => typeof v === 'string' && [...v.trim()].length >= 5 && [...v.trim()].length <= 500
+/** 原因选填（11-10 起，照 identity 的 optionalReason）：缺省或空串都行，给了最多 500 字 */
+const reasonOk = (v: unknown) => v === undefined || (typeof v === 'string' && [...v.trim()].length <= 500)
+const REASON_MSG = '原因最多 500 个字'
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
 function findUser(users: User[], ctx: MockContext): User | undefined {
@@ -43,7 +45,7 @@ export function editRoutes(store: { users: User[] }): Record<string, MockRoute> 
       const email = typeof body.email === 'string' ? body.email.trim() : ''
       const fields: Record<string, string> = {}
       if (!EMAIL_RE.test(email)) fields.email = '邮箱格式不正确'
-      if (!reasonOk(body.reason)) fields.reason = '请写清原因，5 到 500 个字'
+      if (!reasonOk(body.reason)) fields.reason = REASON_MSG
       if (Object.keys(fields).length) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', fields)
       const taken = users.find((x) => x.id !== u.id && x.email.toLowerCase() === email.toLowerCase())
       if (taken) return ctx.fail(409, 'conflict', '这个邮箱已被别的账号使用')
@@ -85,7 +87,7 @@ export function editRoutes(store: { users: User[] }): Record<string, MockRoute> 
       if (!u) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
       if (deletedConflict(u, ctx)) return
       const fields: Record<string, string> = {}
-      if (!reasonOk(body.reason)) fields.reason = '请写清原因，5 到 500 个字'
+      if (!reasonOk(body.reason)) fields.reason = REASON_MSG
       const raw = body.referrer_id
       const rid = raw === null ? null : typeof raw === 'string' ? raw : undefined
       if (rid === undefined) fields.referrer_id = '邀请人不存在'
@@ -113,7 +115,7 @@ export function editRoutes(store: { users: User[] }): Record<string, MockRoute> 
       if (!u) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
       if (u.status === 'deleted') return ctx.fail(409, 'conflict', '账号已注销')
       if (u.is_admin) return ctx.fail(409, 'conflict', '管理员账号不能注销，先在命令行取消管理员')
-      if (!reasonOk(body.reason)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { reason: '请写清原因，5 到 500 个字' })
+      if (!reasonOk(body.reason)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { reason: REASON_MSG })
       const now = new Date().toISOString()
       let n = 0
       for (const s of u.subs) {
@@ -149,10 +151,8 @@ export function editRoutes(store: { users: User[] }): Record<string, MockRoute> 
       const u = findUser(users, ctx)
       if (!u) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
       if (u.is_admin) return ctx.fail(409, 'conflict', '管理员账号不能注销，先在命令行取消管理员')
-      if (!reasonOk(body.reason)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { reason: '请写清原因，5 到 500 个字' })
-      if (String(body.confirm_email ?? '').trim().toLowerCase() !== u.email.toLowerCase()) {
-        return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { confirm_email: '输入的邮箱与这个账号不一致' })
-      }
+      // 11-10 起只收 {reason}（选填），不再要 confirm_email
+      if (!reasonOk(body.reason)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { reason: REASON_MSG })
       const counts = purgeCounts(u)
       if (u.status !== 'deleted') {
         u.email = `deleted-${u.id.replaceAll('-', '')}@deleted.invalid`

@@ -18,7 +18,8 @@ import { OrdersTab, SubscriptionsTab } from './tabs'
 import { initial, shortId, USER_STATUS_VIEW, userLabel } from './model'
 import { UserSide } from './UserSide'
 import { userBanner } from './userBanner'
-import { isDialogAction, type DialogAction, type RowActionKey } from './rowActions'
+import { isDialogAction, isStatusAction, STATUS_ACTIONS, type DialogAction, type RowActionKey } from './rowActions'
+import { useSetStatus } from './statusAction'
 import { UserDialogs, userMenuEntries } from './UserMore'
 
 export type DetailTab = 'profile' | 'sub' | 'orders' | 'referral' | 'timeline' | 'risk' | 'access' | 'grants'
@@ -57,6 +58,7 @@ function Body({ d, tab, onTab, backHref, now }: { d: UserDetailData; tab: Detail
   const [grantOpen, setGrantOpen] = useState(false)
   const [dialog, setDialog] = useState<DialogAction | null>(null)
   const invalidate = useInvalidateUsers()
+  const setStatus = useSetStatus()
   const deleted = d.status === 'deleted'
   const st = USER_STATUS_VIEW[d.status]
   const { target, renewLabel, reason } = headerTarget(d.subscriptions)
@@ -65,7 +67,8 @@ function Body({ d, tab, onTab, backHref, now }: { d: UserDetailData; tab: Detail
   const bannerAction = banner.action
   const runBanner = () => {
     if (!bannerAction) return
-    if (bannerAction.kind === 'enable') return setDialog('enable')
+    // 启用点了就做，Toast 带「撤销」
+    if (bannerAction.kind === 'enable') return void setStatus(d, 'active')
     // 续费：有生效的那份就给那一份开单，没有就普通开单（分配订单）
     if (bannerAction.kind === 'renew' && target) return navigate('/billing/orders', { query: { new: d.id, sub: target.id } })
     navigate('/billing/orders', { query: { new: d.id } })
@@ -76,8 +79,9 @@ function Body({ d, tab, onTab, backHref, now }: { d: UserDetailData; tab: Detail
     onTab('orders')
   }
 
-  // 「更多操作」选了哪一项：要弹对话框的挂对话框，其余是跳转（订单、流量与设备就是本页的页签）
+  // 「更多操作」选了哪一项：停用 / 封禁 / 启用直接做，要弹对话框的挂对话框，其余是跳转（订单、流量与设备就是本页的页签）
   const runMenu = (key: RowActionKey) => {
+    if (isStatusAction(key)) return void setStatus(d, STATUS_ACTIONS[key])
     if (isDialogAction(key)) return setDialog(key)
     if (key === 'order') return navigate('/billing/orders', { query: { new: d.id } })
     if (key === 'orders') return onTab('orders')

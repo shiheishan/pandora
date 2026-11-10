@@ -1,6 +1,6 @@
 import { type MenuEntry } from '../../../ui'
 import { useInvalidateUsers, type UserDetail } from './api'
-import { RevealDialog, ResetPasswordDialog, RotateDialog, StatusDialog } from './dialogs'
+import { RevealDialog, ResetPasswordDialog, RotateDialog } from './dialogs'
 import { currentSubscription } from './model'
 import { rowActions, type DialogAction, type RowAction, type RowActionKey } from './rowActions'
 import { ResetTrafficDialog } from './SubEditDialogs'
@@ -9,7 +9,8 @@ import { DeleteDialog, EmailDialog, NoteDialog, ReferrerDialog } from './UserEdi
 
 // ---------------------------------------------------------------------------
 // 账号级操作的菜单与对话框：用户列表的行菜单与详情页「更多操作」用同一份清单（rowActions.ts），
-// 菜单项由 actionEntries 生成，选中要弹对话框的由 UserDialogs 统一挂载（行菜单取到详情后也交给它）。
+// 菜单项由 actionEntries 生成，选中要弹对话框的由 UserDialogs 统一挂载（行菜单取到详情后也交给它）；
+// 停用 / 封禁 / 启用不弹框，调用方用 statusAction.ts 的 useSetStatus 直接做。
 // ---------------------------------------------------------------------------
 
 /** 清单 → 菜单项：灰着的写原因，分隔线不出现在最前面 */
@@ -45,9 +46,6 @@ export function UserDialogs({ d, dialog, onClose }: { d: UserDetail; dialog: Dia
       return <ReferrerDialog user={d} open onClose={onClose} onDone={done} />
     case 'password':
       return <ResetPasswordDialog user={d} open onClose={onClose} />
-    case 'disable':
-    case 'enable':
-      return <StatusDialog user={d} open onClose={onClose} onDone={done} />
     case 'delete':
       return <DeleteDialog user={d} open onClose={onClose} onDone={done} />
     case 'purge':

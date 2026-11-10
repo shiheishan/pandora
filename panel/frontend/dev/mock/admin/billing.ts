@@ -320,8 +320,10 @@ export const billing: MockModule = {
         if (!o) return NOT_FOUND
         const expected = body.expected_state_version
         if (typeof expected !== 'number' || !Number.isInteger(expected) || expected <= 0) return err(400, 'bad_request', 'expected_state_version 必须是正整数')
-        const reason = str(body.reason).trim()
-        if (chars(reason) < 5 || chars(reason) > 500) return err(400, 'bad_request', '取消原因需要 5 到 500 个字')
+        // 原因选填（11-10 起，Go checkReason）：只拦超长，没填记原因码 admin_cancelled
+        const typed = str(body.reason).trim()
+        if (chars(typed) > 500) return invalid({ reason: '原因最多 500 个字' })
+        const reason = typed || 'admin_cancelled'
         const out = () => ({ order_id: o.id, status: o.status, state_version: o.state_version, cancelled_at: o.cancelled_at ?? undefined, cancel_reason: o.cancel_reason ?? undefined })
         if (o.status === 'cancelled') return { status: 200, body: { order: { ...out(), already_terminal: true }, already_terminal: true } }
         // R95 / R114：与 billing.releaseOrderReservation 同顺序同文案——终态、已付、其余不可取消，再版本号，最后才看入账

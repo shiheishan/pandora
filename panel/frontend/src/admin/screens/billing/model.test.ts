@@ -20,6 +20,7 @@ import {
   belowMinimumText,
   canCancel,
   cancelReasonLabel,
+  cancelReasonProblem,
   canMarkPaid,
   canQueryChannel,
   channelLabel,
@@ -367,7 +368,12 @@ describe('late payments, providers and adjustments', () => {
     expect(cancelReasonLabel('plan_archived')).toBe('套餐已归档，实付已转入用户余额')
     expect(cancelReasonLabel('user_cancelled')).toBe('用户自己取消')
     expect(cancelReasonLabel('expired')).toBe('超时未支付')
+    expect(cancelReasonLabel('admin_cancelled')).toBe('管理员取消')
     expect(cancelReasonLabel('管理员填的原话')).toBe('管理员填的原话')
+    // 取消原因选填（11-10 起）：空的放行，只拦超过 500 字
+    expect(cancelReasonProblem('')).toBeNull()
+    expect(cancelReasonProblem('短')).toBeNull()
+    expect(cancelReasonProblem('长'.repeat(501))).toBe('原因最多 500 个字')
   })
 
   it('words late cases and filter query helpers', () => {

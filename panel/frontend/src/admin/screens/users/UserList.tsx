@@ -38,9 +38,10 @@ import {
   type StatusFilter,
   type UserSort,
 } from './model'
-import { bulkPlan, isDialogAction, rowActions, type BulkKind, type RowAction } from './rowActions'
+import { bulkPlan, isDialogAction, isStatusAction, rowActions, STATUS_ACTIONS, type BulkKind, type RowActionKey } from './rowActions'
 import { AdvancedChips, AdvancedFilterPanel } from './AdvancedFilter'
 import { SearchBox } from './SearchBox'
+import { useSetStatus } from './statusAction'
 import { BulkDialog, RowActionHost, type RowTarget } from './UserActions'
 import { actionEntries } from './UserMore'
 import { advChips, patchAdv, type AdvKey, type AdvState } from './userFilter'
@@ -97,8 +98,9 @@ export function UserList({
   }
   const pickedRows = useMemo(() => (users.data?.users ?? []).filter((u) => picked.has(u.id)), [users.data, picked])
 
-  const runRowAction = (u: UserRow, a: RowAction) => {
-    switch (a.key) {
+  const setStatus = useSetStatus()
+  const runRowAction = (u: UserRow, key: RowActionKey) => {
+    switch (key) {
       case 'detail':
         return openUser(u.id)
       case 'traffic':
@@ -108,7 +110,8 @@ export function UserList({
       case 'orders':
         return navigate('/billing/orders', { query: { user_id: u.id } })
       default:
-        if (isDialogAction(a.key)) setRowTarget({ id: u.id, action: a.key })
+        if (isStatusAction(key)) void setStatus(u, STATUS_ACTIONS[key])
+        else if (isDialogAction(key)) setRowTarget({ id: u.id, action: key })
     }
   }
   const groups = useUserGroups()
@@ -260,7 +263,7 @@ export function UserList({
 
 const BULK_BAR_LABEL: Readonly<Record<BulkKind, string>> = { disable: '禁用', enable: '启用', group: '调整用户组', delete: '注销' }
 
-function columns(now: Date, run: (u: UserRow, a: RowAction) => void): TableColumn<UserRow>[] {
+function columns(now: Date, run: (u: UserRow, key: RowActionKey) => void): TableColumn<UserRow>[] {
   return [
     {
       key: 'user',
@@ -410,25 +413,38 @@ function columns(now: Date, run: (u: UserRow, a: RowAction) => void): TableColum
     {
       key: 'actions',
       header: '',
-      width: '56px',
+      width: '140px',
       align: 'right',
-      render: (u) => <RowMenu user={u} run={run} />,
+      render: (u) => <RowActs user={u} run={run} />,
     },
   ]
 }
 
-/** 行末「⋯」：点它不进详情（点击与按键都拦在这一格里） */
-function RowMenu({ user, run }: { user: UserRow; run: (u: UserRow, a: RowAction) => void }) {
+/**
+ * 行末（2026-11-10 第三批）：「详情」「停用 / 启用」两个文字动作 + 「⋯」菜单；
+ * 点它们不进详情（点击与按键都拦在这一格里）。停用 / 启用点了就做，Toast 带「撤销」；已注销只剩菜单。
+ */
+function RowActs({ user, run }: { user: UserRow; run: (u: UserRow, key: RowActionKey) => void }) {
   const label = userLabel(user)
+  const toggle: { key: RowActionKey; label: string } | null =
+    user.status === 'active' ? { key: 'disable', label: '停用' } : user.status === 'suspended' || user.status === 'banned' ? { key: 'enable', label: '启用' } : null
   return (
-    <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+    <span className={listCss.rowActs} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <button type="button" className={listCss.rowLink} onClick={() => run(user, 'detail')}>
+        详情
+      </button>
+      {toggle && (
+        <button type="button" className={listCss.rowLink} aria-label={`${toggle.label} ${label}`} onClick={() => run(user, toggle.key)}>
+          {toggle.label}
+        </button>
+      )}
       <Menu
         label={`${label}的操作`}
         triggerLabel={`${label}的操作`}
         triggerClassName={listCss.menuTrigger}
         trigger={<span aria-hidden="true">⋯</span>}
         align="end"
-        entries={actionEntries(rowActions({ status: user.status, hasSub: user.current_subscription !== null }), (a) => run(user, a))}
+        entries={actionEntries(rowActions({ status: user.status, hasSub: user.current_subscription !== null }), (a) => run(user, a.key))}
       />
     </span>
   )

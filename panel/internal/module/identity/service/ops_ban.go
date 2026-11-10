@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"sort"
-	"unicode/utf8"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -20,9 +19,9 @@ func (s *Service) BulkBan(ctx context.Context, f UserFilter, expectedTotal int64
 		return BulkBanResult{}, err
 	}
 
-	r, ok := cleanText(reason)
-	if !ok || utf8.RuneCountInString(r) < 5 || utf8.RuneCountInString(r) > 500 {
-		return BulkBanResult{}, errs.Invalid(map[string]string{"reason": "请写清原因，5 到 500 个字"})
+	r, ok := optionalReason(reason)
+	if !ok {
+		return BulkBanResult{}, errReasonTooLong()
 	}
 	// 不带任何条件就是全站：批量封禁必须至少选一个筛选条件，防止误点封掉所有人
 	if len(userFilterDigest(f)) == 0 {

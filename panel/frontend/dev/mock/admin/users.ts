@@ -459,6 +459,8 @@ function envelope(code: string, message: string, fields?: Record<string, string>
 }
 
 const reasonOk = (v: unknown) => typeof v === 'string' && [...v.trim()].length >= 5
+/** 选填原因（11-10 起）：缺省或空串都行，给了就限字数 */
+const optionalReasonOk = (v: unknown, max: number) => v === undefined || (typeof v === 'string' && [...v.trim()].length <= max)
 const findUser = (ctx: MockContext) => users.find((u) => u.id === ctx.params.id)
 
 function passwordProblem(p: string): string | null {
@@ -559,13 +561,13 @@ const users_: MockModule = {
     },
 
     // ---- 写 -----------------------------------------------------------------
-    // 启用 / 停用 / 封禁：reauth（R9），无幂等；停用封禁要原因（422 无 fields）
+    // 启用 / 停用 / 封禁：reauth（R9），无幂等；原因选填 ≤500 字（11-10 起，422 带 fields.reason）
     'POST /v1/users/:id/status': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       const status = typeof body.status === 'string' ? body.status : ''
       if (!['active', 'suspended', 'banned'].includes(status)) return ctx.fail(400, 'bad_request', '不支持的账号状态')
-      if (status !== 'active' && !(typeof body.reason === 'string' && body.reason.trim())) return ctx.fail(422, 'validation_failed', '停用或封禁必须填写原因')
+      if (!optionalReasonOk(body.reason, 500)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { reason: '原因最多 500 个字' })
       if (ctx.params.id === ctx.user.userId) return ctx.fail(409, 'conflict', '不能变更自己的账号状态')
       const u = findUser(ctx)
       if (!u) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
@@ -586,11 +588,11 @@ const users_: MockModule = {
       ctx.send(200, { ok: true, sessions_revoked: true })
     },
 
-    // 换发订阅链接：path 是订阅 id；reauth；R11 不回令牌
+    // 换发订阅链接：path 是订阅 id；reauth；R11 不回令牌；原因选填 ≤200 字（11-10 起）
     'POST /v1/subscriptions/:id/rotate': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
-      if (!reasonOk(body.reason)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { reason: '请写清为什么要换这条订阅链接，至少 5 个字。这条会进审计' })
+      if (!optionalReasonOk(body.reason, 200)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { reason: '原因最多 200 个字' })
       const owner = users.find((u) => u.subs.some((s) => s.id === ctx.params.id))
       const sub = owner?.subs.find((s) => s.id === ctx.params.id)
       if (!owner || !sub) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
@@ -598,11 +600,11 @@ const users_: MockModule = {
       ctx.send(200, { user_email: owner.email, old_revoked: true })
     },
 
-    // 终止订阅：path 是订阅 id；reauth；原因必填；立即到期（真后端另关续费窗口、吊销链接）
+    // 终止订阅：path 是订阅 id；reauth；原因选填 ≤200 字（11-10 起）；立即到期（真后端另关续费窗口、吊销链接）
     'POST /v1/subscriptions/:id/terminate': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
-      if (!reasonOk(body.reason)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { reason: '请写清为什么要终止这份订阅，至少 5 个字。这条会进审计' })
+      if (!optionalReasonOk(body.reason, 200)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { reason: '原因最多 200 个字' })
       const owner = users.find((u) => u.subs.some((s) => s.id === ctx.params.id))
       const sub = owner?.subs.find((s) => s.id === ctx.params.id)
       if (!owner || !sub) return ctx.fail(404, 'not_found', '资源不存在或无权访问')

@@ -142,9 +142,6 @@ func (s *Service) SetStatus(ctx context.Context, userID uuid.UUID, status, reaso
 	if !ok || utf8.RuneCountInString(reason) > 500 {
 		return errs.Invalid(map[string]string{"reason": "原因最多 500 字"})
 	}
-	if status != StatusActive && reason == "" {
-		return errs.Invalid(map[string]string{"reason": "停用或封禁必须填写原因"})
-	}
 	if userID == p.UserID {
 		return errs.Newf(errs.Conflict, "不能变更自己的账号状态")
 	}

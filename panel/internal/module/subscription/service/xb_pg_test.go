@@ -204,8 +204,9 @@ func TestPGAdminSetPeriodEnd(t *testing.T) {
 	if _, err := e.svc.AdminSetPeriodEnd(actx, sub.ID, time.Now().UTC().AddDate(11, 0, 0), "后台调整到期补偿"); errs.As(err).Code != errs.ValidationFailed || errs.As(err).Fields["period_end"] == "" {
 		t.Fatalf("超过十年: %v", err)
 	}
-	if _, err := e.svc.AdminSetPeriodEnd(actx, sub.ID, newEnd, "短"); errs.As(err).Code != errs.ValidationFailed || errs.As(err).Fields["reason"] == "" {
-		t.Fatalf("原因太短: %v", err)
+	// 原因选填（11-10 起）：只拦超过 500 字
+	if _, err := e.svc.AdminSetPeriodEnd(actx, sub.ID, newEnd, strings.Repeat("长", 501)); errs.As(err).Code != errs.ValidationFailed || errs.As(err).Fields["reason"] == "" {
+		t.Fatalf("原因超长: %v", err)
 	}
 
 	e.exec(t, ctx, `UPDATE subscriptions SET status = 'expired', current_period_start = now() - interval '60 days',

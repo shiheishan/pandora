@@ -257,7 +257,8 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
         if (!Number.isInteger(count) || count < 1 || count > 500) return invalid({ count: '一次生成 1 到 500 个。更多请分批提交' })
         if (!/^[a-z0-9-]{1,20}$/.test(prefix)) return invalid({ email_prefix: '前缀只能用小写字母、数字和短横线，1 到 20 位' })
         if (domain.length < 4 || domain.length > 63 || !domain.includes('.') || !/^[a-z0-9.-]+$/.test(domain)) return invalid({ email_domain: '域名格式不正确' })
-        if (runes(reason) < 5 || runes(reason) > 500) return invalid({ reason: '请写清生成原因，5 到 500 个字' })
+        // 生成原因 11-10 起选填，只限上限
+        if (runes(reason) > 500) return invalid({ reason: '原因最多 500 个字' })
         if (groupId && !UUID.test(groupId)) return invalid({ group_id: '分组标识格式不正确' })
         if (groupId && !groups.some((g) => g.id === groupId)) return invalid({ group_id: '分组不存在' })
         if (groupId && groups.find((g) => g.id === groupId)!.status === 'disabled') return invalid({ group_id: '分组已停用' })
@@ -355,9 +356,10 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
           return err(422, 'validation_failed', '请求参数校验未通过', { filter: '批量封禁至少要选一个筛选条件' })
         }
 
+        // 封禁原因 11-10 起选填，只限上限
         const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
-        if (runes(reason) < 5 || runes(reason) > 500) {
-          return err(422, 'validation_failed', '请求参数校验未通过', { reason: '请写清原因，5 到 500 个字' })
+        if (runes(reason) > 500) {
+          return err(422, 'validation_failed', '请求参数校验未通过', { reason: '原因最多 500 个字' })
         }
 
         const expectedTotal = typeof body.expected_total === 'number' ? body.expected_total : null
@@ -446,8 +448,9 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
         const extra = unknownField(body, ['note'])
         if (extra) return err(400, 'bad_request', `请求体包含未知字段 "${extra}"`)
         if (!UUID.test(ctx.params.id!)) return err(404, 'not_found', '资源不存在或无权访问')
+        // 重置原因 11-10 起选填，只限上限
         const note = typeof body.note === 'string' ? body.note.trim() : ''
-        if (runes(note) < 5 || runes(note) > 500) return err(422, 'validation_failed', '请求参数校验未通过', { note: '请写清重置原因，5 到 500 个字' })
+        if (runes(note) > 500) return err(422, 'validation_failed', '请求参数校验未通过', { note: '原因最多 500 个字' })
         const u = users.find((x) => x.subs.some((s) => s.id === ctx.params.id))
         const sub = u?.subs.find((s) => s.id === ctx.params.id)
         if (!u || !sub) return err(404, 'not_found', '资源不存在或无权访问')
@@ -470,7 +473,7 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
         const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
         const fields: Record<string, string> = {}
         if (days < 1 || days > 3650) fields.days = '天数是 1 到 3650 之间的整数'
-        if (runes(reason) < 5 || runes(reason) > 500) fields.reason = '请写清加时长的原因，5 到 500 个字。这条会进审计'
+        if (runes(reason) > 500) fields.reason = '原因最多 500 个字'
         if (Object.keys(fields).length) return err(422, 'validation_failed', '请求参数校验未通过', fields)
         const owner = UUID.test(ctx.params.id!) ? users.find((u) => u.subs.some((s) => s.id === ctx.params.id)) : undefined
         const sub = owner?.subs.find((s) => s.id === ctx.params.id)
@@ -495,7 +498,7 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
         const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
         const fields: Record<string, string> = {}
         if (bytes < 1 || bytes > 10 * 1024 * GiB) fields.bytes = '流量要大于 0，一次最多 10240 GB'
-        if (runes(reason) < 5 || runes(reason) > 500) fields.reason = '请写清加流量的原因，5 到 500 个字。这条会进审计'
+        if (runes(reason) > 500) fields.reason = '原因最多 500 个字'
         if (Object.keys(fields).length) return err(422, 'validation_failed', '请求参数校验未通过', fields)
         const owner = UUID.test(ctx.params.id!) ? users.find((u) => u.subs.some((s) => s.id === ctx.params.id)) : undefined
         const sub = owner?.subs.find((s) => s.id === ctx.params.id)
