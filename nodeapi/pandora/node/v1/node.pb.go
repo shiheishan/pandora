@@ -812,9 +812,12 @@ type Hello struct {
 	// 面板对账幂等：任务已结束的忽略。节点在带着它的 Hello 拿到 Welcome 之后删掉结果文件。
 	LastUpgrade *UpgradeReport `protobuf:"bytes,8,opt,name=last_upgrade,json=lastUpgrade,proto3" json:"last_upgrade,omitempty"`
 	// 本条流走的传输通道（gRPC / WebSocket / HTTPS 长轮询）。旧节点不填（UNSPECIFIED），面板按 gRPC 看待。
-	Transport     Transport `protobuf:"varint,9,opt,name=transport,proto3,enum=pandora.node.v1.Transport" json:"transport,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Transport Transport `protobuf:"varint,9,opt,name=transport,proto3,enum=pandora.node.v1.Transport" json:"transport,omitempty"`
+	// 节点本机已配置地址、可以尝试的通道种类，含 gRPC；只报种类，不报主机与端口。
+	// 这是「故障时能否切换」的配置事实，不等于每条都已通过真实切换验收。旧节点不填，面板按只有 gRPC 显示。
+	ConfiguredTransports []Transport `protobuf:"varint,10,rep,packed,name=configured_transports,json=configuredTransports,proto3,enum=pandora.node.v1.Transport" json:"configured_transports,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *Hello) Reset() {
@@ -908,6 +911,13 @@ func (x *Hello) GetTransport() Transport {
 		return x.Transport
 	}
 	return Transport_TRANSPORT_UNSPECIFIED
+}
+
+func (x *Hello) GetConfiguredTransports() []Transport {
+	if x != nil {
+		return x.ConfiguredTransports
+	}
+	return nil
 }
 
 // TransportPolicy 是面板定的通道顺序：第一项主用，其余按序备用。节点落盘缓存，下次连接按它来；
@@ -4214,7 +4224,7 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"\x0eupgrade_report\x18\x11 \x01(\v2\x1e.pandora.node.v1.UpgradeReportH\x00R\rupgradeReport\x12G\n" +
 	"\x0edefense_report\x18\x12 \x01(\v2\x1e.pandora.node.v1.DefenseReportH\x00R\rdefenseReport\x12D\n" +
 	"\raccess_report\x18\x13 \x01(\v2\x1d.pandora.node.v1.AccessReportH\x00R\faccessReportB\x06\n" +
-	"\x04body\"\xc9\x03\n" +
+	"\x04body\"\x9a\x04\n" +
 	"\x05Hello\x12#\n" +
 	"\ragent_version\x18\x01 \x01(\tR\fagentVersion\x12#\n" +
 	"\rbinary_sha256\x18\x02 \x01(\tR\fbinarySha256\x12\x1a\n" +
@@ -4224,7 +4234,9 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"\rapplied_users\x18\x06 \x03(\v2\x1d.pandora.node.v1.AppliedUsersR\fappliedUsers\x12!\n" +
 	"\fbuild_serial\x18\a \x01(\x04R\vbuildSerial\x12A\n" +
 	"\flast_upgrade\x18\b \x01(\v2\x1e.pandora.node.v1.UpgradeReportR\vlastUpgrade\x128\n" +
-	"\ttransport\x18\t \x01(\x0e2\x1a.pandora.node.v1.TransportR\ttransport\"C\n" +
+	"\ttransport\x18\t \x01(\x0e2\x1a.pandora.node.v1.TransportR\ttransport\x12O\n" +
+	"\x15configured_transports\x18\n" +
+	" \x03(\x0e2\x1a.pandora.node.v1.TransportR\x14configuredTransports\"C\n" +
 	"\x0fTransportPolicy\x120\n" +
 	"\x05order\x18\x01 \x03(\x0e2\x1a.pandora.node.v1.TransportR\x05order\"O\n" +
 	"\rAppliedConfig\x12\x17\n" +
@@ -4620,49 +4632,50 @@ var file_pandora_node_v1_node_proto_depIdxs = []int32{
 	12, // 13: pandora.node.v1.Hello.applied_users:type_name -> pandora.node.v1.AppliedUsers
 	24, // 14: pandora.node.v1.Hello.last_upgrade:type_name -> pandora.node.v1.UpgradeReport
 	0,  // 15: pandora.node.v1.Hello.transport:type_name -> pandora.node.v1.Transport
-	0,  // 16: pandora.node.v1.TransportPolicy.order:type_name -> pandora.node.v1.Transport
-	14, // 17: pandora.node.v1.Heartbeat.metrics:type_name -> pandora.node.v1.HostMetrics
-	15, // 18: pandora.node.v1.Heartbeat.nodes:type_name -> pandora.node.v1.NodeRuntime
-	1,  // 19: pandora.node.v1.NodeRuntime.status:type_name -> pandora.node.v1.RuntimeStatus
-	17, // 20: pandora.node.v1.NodeRuntime.cert:type_name -> pandora.node.v1.CertStatus
-	16, // 21: pandora.node.v1.NodeRuntime.reality_target:type_name -> pandora.node.v1.RealityTargetStatus
-	19, // 22: pandora.node.v1.TrafficReport.entries:type_name -> pandora.node.v1.TrafficEntry
-	21, // 23: pandora.node.v1.OnlineIPs.entries:type_name -> pandora.node.v1.OnlineEntry
-	2,  // 24: pandora.node.v1.ConfigAck.phase:type_name -> pandora.node.v1.ConfigPhase
-	3,  // 25: pandora.node.v1.UpgradeReport.phase:type_name -> pandora.node.v1.UpgradePhase
-	27, // 26: pandora.node.v1.SessionResponse.welcome:type_name -> pandora.node.v1.Welcome
-	28, // 27: pandora.node.v1.SessionResponse.config:type_name -> pandora.node.v1.ServerConfig
-	30, // 28: pandora.node.v1.SessionResponse.users_full:type_name -> pandora.node.v1.UsersFull
-	31, // 29: pandora.node.v1.SessionResponse.users_delta:type_name -> pandora.node.v1.UsersDelta
-	33, // 30: pandora.node.v1.SessionResponse.traffic_ack:type_name -> pandora.node.v1.TrafficAck
-	34, // 31: pandora.node.v1.SessionResponse.certificate:type_name -> pandora.node.v1.Certificate
-	35, // 32: pandora.node.v1.SessionResponse.command:type_name -> pandora.node.v1.Command
-	42, // 33: pandora.node.v1.SessionResponse.defense_rules:type_name -> pandora.node.v1.DefenseRules
-	43, // 34: pandora.node.v1.SessionResponse.defense_settings:type_name -> pandora.node.v1.DefenseSettings
-	49, // 35: pandora.node.v1.SessionResponse.access_ack:type_name -> pandora.node.v1.AccessAck
-	10, // 36: pandora.node.v1.Welcome.transport_policy:type_name -> pandora.node.v1.TransportPolicy
-	29, // 37: pandora.node.v1.ServerConfig.nodes:type_name -> pandora.node.v1.NodeConfig
-	32, // 38: pandora.node.v1.UsersFull.users:type_name -> pandora.node.v1.User
-	32, // 39: pandora.node.v1.UsersDelta.upserted:type_name -> pandora.node.v1.User
-	36, // 40: pandora.node.v1.Command.reconnect:type_name -> pandora.node.v1.Reconnect
-	38, // 41: pandora.node.v1.Command.tombstone:type_name -> pandora.node.v1.Tombstone
-	37, // 42: pandora.node.v1.Command.upgrade:type_name -> pandora.node.v1.Upgrade
-	40, // 43: pandora.node.v1.DefenseReport.buckets:type_name -> pandora.node.v1.DefenseBucket
-	41, // 44: pandora.node.v1.DefenseReport.stats:type_name -> pandora.node.v1.DefenseStats
-	4,  // 45: pandora.node.v1.DefenseBucket.scenario:type_name -> pandora.node.v1.DefenseScenario
-	45, // 46: pandora.node.v1.AccessReport.windows:type_name -> pandora.node.v1.AccessWindow
-	48, // 47: pandora.node.v1.AccessReport.stats:type_name -> pandora.node.v1.AccessStats
-	46, // 48: pandora.node.v1.AccessWindow.buckets:type_name -> pandora.node.v1.AccessBucket
-	47, // 49: pandora.node.v1.AccessWindow.gaps:type_name -> pandora.node.v1.AccessGap
-	5,  // 50: pandora.node.v1.EnrollmentService.Enroll:input_type -> pandora.node.v1.EnrollRequest
-	8,  // 51: pandora.node.v1.ControlService.Session:input_type -> pandora.node.v1.SessionRequest
-	6,  // 52: pandora.node.v1.EnrollmentService.Enroll:output_type -> pandora.node.v1.EnrollResponse
-	26, // 53: pandora.node.v1.ControlService.Session:output_type -> pandora.node.v1.SessionResponse
-	52, // [52:54] is the sub-list for method output_type
-	50, // [50:52] is the sub-list for method input_type
-	50, // [50:50] is the sub-list for extension type_name
-	50, // [50:50] is the sub-list for extension extendee
-	0,  // [0:50] is the sub-list for field type_name
+	0,  // 16: pandora.node.v1.Hello.configured_transports:type_name -> pandora.node.v1.Transport
+	0,  // 17: pandora.node.v1.TransportPolicy.order:type_name -> pandora.node.v1.Transport
+	14, // 18: pandora.node.v1.Heartbeat.metrics:type_name -> pandora.node.v1.HostMetrics
+	15, // 19: pandora.node.v1.Heartbeat.nodes:type_name -> pandora.node.v1.NodeRuntime
+	1,  // 20: pandora.node.v1.NodeRuntime.status:type_name -> pandora.node.v1.RuntimeStatus
+	17, // 21: pandora.node.v1.NodeRuntime.cert:type_name -> pandora.node.v1.CertStatus
+	16, // 22: pandora.node.v1.NodeRuntime.reality_target:type_name -> pandora.node.v1.RealityTargetStatus
+	19, // 23: pandora.node.v1.TrafficReport.entries:type_name -> pandora.node.v1.TrafficEntry
+	21, // 24: pandora.node.v1.OnlineIPs.entries:type_name -> pandora.node.v1.OnlineEntry
+	2,  // 25: pandora.node.v1.ConfigAck.phase:type_name -> pandora.node.v1.ConfigPhase
+	3,  // 26: pandora.node.v1.UpgradeReport.phase:type_name -> pandora.node.v1.UpgradePhase
+	27, // 27: pandora.node.v1.SessionResponse.welcome:type_name -> pandora.node.v1.Welcome
+	28, // 28: pandora.node.v1.SessionResponse.config:type_name -> pandora.node.v1.ServerConfig
+	30, // 29: pandora.node.v1.SessionResponse.users_full:type_name -> pandora.node.v1.UsersFull
+	31, // 30: pandora.node.v1.SessionResponse.users_delta:type_name -> pandora.node.v1.UsersDelta
+	33, // 31: pandora.node.v1.SessionResponse.traffic_ack:type_name -> pandora.node.v1.TrafficAck
+	34, // 32: pandora.node.v1.SessionResponse.certificate:type_name -> pandora.node.v1.Certificate
+	35, // 33: pandora.node.v1.SessionResponse.command:type_name -> pandora.node.v1.Command
+	42, // 34: pandora.node.v1.SessionResponse.defense_rules:type_name -> pandora.node.v1.DefenseRules
+	43, // 35: pandora.node.v1.SessionResponse.defense_settings:type_name -> pandora.node.v1.DefenseSettings
+	49, // 36: pandora.node.v1.SessionResponse.access_ack:type_name -> pandora.node.v1.AccessAck
+	10, // 37: pandora.node.v1.Welcome.transport_policy:type_name -> pandora.node.v1.TransportPolicy
+	29, // 38: pandora.node.v1.ServerConfig.nodes:type_name -> pandora.node.v1.NodeConfig
+	32, // 39: pandora.node.v1.UsersFull.users:type_name -> pandora.node.v1.User
+	32, // 40: pandora.node.v1.UsersDelta.upserted:type_name -> pandora.node.v1.User
+	36, // 41: pandora.node.v1.Command.reconnect:type_name -> pandora.node.v1.Reconnect
+	38, // 42: pandora.node.v1.Command.tombstone:type_name -> pandora.node.v1.Tombstone
+	37, // 43: pandora.node.v1.Command.upgrade:type_name -> pandora.node.v1.Upgrade
+	40, // 44: pandora.node.v1.DefenseReport.buckets:type_name -> pandora.node.v1.DefenseBucket
+	41, // 45: pandora.node.v1.DefenseReport.stats:type_name -> pandora.node.v1.DefenseStats
+	4,  // 46: pandora.node.v1.DefenseBucket.scenario:type_name -> pandora.node.v1.DefenseScenario
+	45, // 47: pandora.node.v1.AccessReport.windows:type_name -> pandora.node.v1.AccessWindow
+	48, // 48: pandora.node.v1.AccessReport.stats:type_name -> pandora.node.v1.AccessStats
+	46, // 49: pandora.node.v1.AccessWindow.buckets:type_name -> pandora.node.v1.AccessBucket
+	47, // 50: pandora.node.v1.AccessWindow.gaps:type_name -> pandora.node.v1.AccessGap
+	5,  // 51: pandora.node.v1.EnrollmentService.Enroll:input_type -> pandora.node.v1.EnrollRequest
+	8,  // 52: pandora.node.v1.ControlService.Session:input_type -> pandora.node.v1.SessionRequest
+	6,  // 53: pandora.node.v1.EnrollmentService.Enroll:output_type -> pandora.node.v1.EnrollResponse
+	26, // 54: pandora.node.v1.ControlService.Session:output_type -> pandora.node.v1.SessionResponse
+	53, // [53:55] is the sub-list for method output_type
+	51, // [51:53] is the sub-list for method input_type
+	51, // [51:51] is the sub-list for extension type_name
+	51, // [51:51] is the sub-list for extension extendee
+	0,  // [0:51] is the sub-list for field type_name
 }
 
 func init() { file_pandora_node_v1_node_proto_init() }

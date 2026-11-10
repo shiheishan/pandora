@@ -16,6 +16,7 @@ const instanceLabel = (i: ServerInstance): string => i.hostname || i.remote_ip |
 function instanceMeta(i: ServerInstance): string {
   const via = transportLabel(i.transport)
   const parts = [i.remote_ip, [i.os, i.arch].filter(Boolean).join(' '), i.version, via ? `经 ${via}` : ''].filter(Boolean)
+  if (i.online && i.configured_transports.length > 0) parts.push(i.configured_transports.length > 1 ? '备用通道已配置' : '仅 gRPC')
   return parts.join(' · ') || '还没有上报信息'
 }
 

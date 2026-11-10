@@ -99,6 +99,9 @@ message Hello {
   UpgradeReport last_upgrade = 8;
   // 本条流走的传输通道（gRPC / WebSocket / HTTPS 长轮询）。旧节点不填（UNSPECIFIED），面板按 gRPC 看待。
   Transport transport = 9;
+  // 节点本机已配置地址、可以尝试的通道种类，含 gRPC；只报种类，不报主机与端口。
+  // 这是「故障时能否切换」的配置事实，不等于每条都已通过真实切换验收。旧节点不填，面板按只有 gRPC 显示。
+  repeated Transport configured_transports = 10;
 }
 
 // Transport 是节点端与面板之间的传输通道种类。三条通道搬的都是同一套消息，互为备用。

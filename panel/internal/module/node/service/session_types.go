@@ -32,6 +32,9 @@ type Hello struct {
 	LastUpgrade *UpgradeReport
 	// Transport 是这条流走的通道（TransportGRPC / TransportWebSocket / TransportHTTPS），由传输层填
 	Transport string
+	// ConfiguredTransports 是节点本机已配置地址的通道种类，含 gRPC；不含地址。
+	// 旧节点为空，展示按只有 gRPC，不把它误当成多通道已配置。
+	ConfiguredTransports []string
 }
 
 // 节点通道的传输种类（Hello.Transport 与后台显示用）。

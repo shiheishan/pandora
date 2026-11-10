@@ -44,6 +44,31 @@ func TestParseChannels(t *testing.T) {
 	}
 }
 
+func TestHelloConfiguredTransports(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		channels []Channel
+		want     []nodev1.Transport
+	}{
+		{"只有 gRPC", nil, []nodev1.Transport{nodev1.Transport_TRANSPORT_GRPC}},
+		{"两种备用", []Channel{{Kind: TransportWebSocket, Address: "panel.example.test:9444"}, {Kind: TransportHTTPS, Address: "panel.example.test:9444"}}, []nodev1.Transport{nodev1.Transport_TRANSPORT_GRPC, nodev1.Transport_TRANSPORT_WEBSOCKET, nodev1.Transport_TRANSPORT_HTTPS}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &Session{transports: map[Transport]transport{TransportGRPC: nil}, o: SessionOptions{
+				Applied: func() ([]*nodev1.AppliedConfig, []*nodev1.AppliedUsers) { return nil, nil },
+				Host:    func() *nodev1.HostInfo { return &nodev1.HostInfo{} },
+			}}
+			for _, ch := range tc.channels {
+				s.transports[ch.Kind] = nil
+			}
+			got := s.hello(TransportGRPC).GetConfiguredTransports()
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("configured_transports=%v，想要 %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // 会话走 WebSocket：Hello.transport 报 websocket，心跳与流量 ack 照常。
 func TestSessionOverWebSocket(t *testing.T) {
 	pki := newTestPKI(t)
@@ -72,6 +97,9 @@ func roundTrip(t *testing.T, s *Session, fc *fakeControl, want nodev1.Transport)
 	st := fc.takeStream(t, 5*time.Second)
 	if st.HelloMsg.GetTransport() != want {
 		t.Fatalf("Hello.transport=%v，想要 %v", st.HelloMsg.GetTransport(), want)
+	}
+	if got := st.HelloMsg.GetConfiguredTransports(); !slices.Equal(got, []nodev1.Transport{nodev1.Transport_TRANSPORT_GRPC, nodev1.Transport_TRANSPORT_WEBSOCKET, nodev1.Transport_TRANSPORT_HTTPS}) {
+		t.Fatalf("Hello.configured_transports=%v", got)
 	}
 	if err := st.SendWelcome(60, 30); err != nil {
 		t.Fatal(err)

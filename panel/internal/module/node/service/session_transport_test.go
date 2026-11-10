@@ -53,13 +53,23 @@ func TestSessionsTransports(t *testing.T) {
 	ctx := context.Background()
 	m := NewSessionManager(newFakeBackend(), nil, fastOptions())
 	serverID, other := uuid.New(), uuid.New()
-	if _, err := m.OpenInstanceVerified(ctx, serverID, other, Hello{Transport: TransportHTTPS}, nil); err != nil {
+	if _, err := m.OpenInstanceVerified(ctx, serverID, other, Hello{Transport: TransportHTTPS, ConfiguredTransports: []string{TransportGRPC, TransportWebSocket, TransportHTTPS}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := m.Transports(serverID); len(got) != 1 || got[other] != TransportHTTPS {
 		t.Fatalf("Transports = %v", got)
 	}
+	facts := m.TransportFacts(serverID)
 	svc := &Service{sessions: m}
+	if got := facts[other].Current; got != TransportHTTPS {
+		t.Fatalf("当前通道 = %q", got)
+	}
+	if !slices.Equal(facts[other].Configured, []string{TransportGRPC, TransportWebSocket, TransportHTTPS}) {
+		t.Fatalf("配置通道 = %v", facts[other].Configured)
+	}
+	if got := svc.configuredTransports(serverID); !slices.Equal(got, facts[other].Configured) {
+		t.Fatalf("后台配置通道 = %v", got)
+	}
 	if got := svc.sessionTransport(serverID); got != TransportHTTPS {
 		t.Fatalf("只有一台加进来的机器时应取它：%q", got)
 	}

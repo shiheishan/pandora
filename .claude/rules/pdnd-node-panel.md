@@ -170,6 +170,7 @@ paths:
   `cert_expired`（DEGRADED：在服务的证书过期了，继续服务、只如实上报，用户 10-20 定）。
 - `NodeRuntime.cert`（`CertStatus`）：acme 节点报证书管理器的状态（标识符、到期、最近失败的原因码与详情、下次尝试），
   因 cert_pending 装不上时报新配置的标识符；file 节点只报装上时从 `cert_path` 读出的到期时间；不用证书的不带。
+- `Hello.configured_transports` 是节点本机已配置地址、可以尝试的通道种类（含 gRPC，不含主机与端口），与当前 `Hello.transport` 分开：前者说明故障时有候选，后者说明本条流实际走哪条。没有备用地址的旧节点只报 gRPC；不支持该字段的旧版本在面板显示「通道配置未上报」。面板只保存当前会话事实，不把它当每条备用通道已切换验收。
 - `NodeRuntime.reality_target`（`RealityTargetStatus`，2026-11-10）：REALITY 入站的目标站自测。节点自己和 dest 握手
   （`node/reality_probe*.go`）：先带混合组 + X25519（记版本、站点选的组、h2、耗时），是 TLS 1.3 再只带 X25519MLKEM768 握一次（`hybrid_only_ok`）；
   失败只报原因码 `dial_failed` / `tls_failed` / `not_tls13` / `timeout`。调度在主循环内务里：按 (dest, SNI) 去重，每 6 小时加抖动一次，

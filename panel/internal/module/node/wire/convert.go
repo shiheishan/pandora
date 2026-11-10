@@ -50,6 +50,11 @@ func HelloFromProto(h *nodev1.Hello) service.Hello {
 		}
 	}
 	out.BuildSerial = h.GetBuildSerial()
+	for _, t := range h.GetConfiguredTransports() {
+		if name := transportName(t); name != "" && !slices.Contains(out.ConfiguredTransports, name) {
+			out.ConfiguredTransports = append(out.ConfiguredTransports, name)
+		}
+	}
 	if lu := h.GetLastUpgrade(); lu != nil {
 		if r, ok := UpgradeReportFromProto(lu); ok {
 			out.LastUpgrade = &r

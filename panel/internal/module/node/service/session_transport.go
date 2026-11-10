@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"slices"
 
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -50,12 +51,48 @@ func (m *Sessions) loadTransportOrder(ctx context.Context) []string {
 	return order
 }
 
+// SessionTransportFacts 是一台在线机器的通道事实：Configured 只含种类，不含节点地址。
+type SessionTransportFacts struct {
+	Current    string
+	Configured []string
+}
+
+// TransportFacts 实现 SessionControl：按实例返回当前与配置的通道；在结束中的不算。
+func (m *Sessions) TransportFacts(serverID uuid.UUID) map[uuid.UUID]SessionTransportFacts {
+	out := map[uuid.UUID]SessionTransportFacts{}
+	for _, s := range m.sessionsOf(serverID) {
+		if !s.Ending() {
+			out[s.instanceID] = SessionTransportFacts{Current: s.transport, Configured: slices.Clone(s.configuredTransports)}
+		}
+	}
+	return out
+}
+
 // Transports 实现 SessionControl：这台服务器各在途会话（按实例 id）实际走的通道；在结束中的不算，没有在途会话返回空表。
 func (m *Sessions) Transports(serverID uuid.UUID) map[uuid.UUID]string {
 	out := map[uuid.UUID]string{}
 	for _, s := range m.sessionsOf(serverID) {
 		if !s.Ending() {
 			out[s.instanceID] = s.transport
+		}
+	}
+	return out
+}
+
+// configuredTransports 给后台显示：主实例优先，否则实例 id 最小的；没有在途会话为空。
+func (s *Service) configuredTransports(serverID uuid.UUID) []string {
+	if s.sessions == nil {
+		return nil
+	}
+	fs := s.sessions.TransportFacts(serverID)
+	if f, ok := fs[serverID]; ok {
+		return f.Configured
+	}
+	var best uuid.UUID
+	var out []string
+	for id, f := range fs {
+		if out == nil || sessionCmpID(id, best) < 0 {
+			best, out = id, f.Configured
 		}
 	}
 	return out

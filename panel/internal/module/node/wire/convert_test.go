@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -208,6 +209,16 @@ func TestHeartbeatFromProtoRealityTarget(t *testing.T) {
 		if hb.Nodes[0].RealityTarget != nil {
 			t.Fatalf("u=%d 应当没带: %+v", u, hb.Nodes[0].RealityTarget)
 		}
+	}
+}
+
+func TestHelloFromProtoConfiguredTransports(t *testing.T) {
+	h := HelloFromProto(&nodev1.Hello{ConfiguredTransports: []nodev1.Transport{
+		nodev1.Transport_TRANSPORT_WEBSOCKET, nodev1.Transport_TRANSPORT_GRPC,
+		nodev1.Transport_TRANSPORT_WEBSOCKET, nodev1.Transport_TRANSPORT_UNSPECIFIED,
+	}})
+	if !slices.Equal(h.ConfiguredTransports, []string{service.TransportWebSocket, service.TransportGRPC}) {
+		t.Fatalf("ConfiguredTransports = %v", h.ConfiguredTransports)
 	}
 }
 

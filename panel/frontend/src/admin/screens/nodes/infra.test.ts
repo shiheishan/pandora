@@ -50,8 +50,35 @@ import {
   parseServerFilter,
   serverMatchesFilter,
   serverStats,
+  serverCoverageCounts,
+  serverCoverageMatches,
+  serverTransportCoverage,
 } from './infra'
 import { nodeRowSchema, poolsResponse, serverSchema, serversResponse, UPGRADE_STATUSES, type NodeRow, type Server } from './schemas'
+
+describe('升级与通道覆盖', () => {
+  it('分开统计可升级、异常、仅 gRPC 与备用通道接管', () => {
+    const list = [
+      server({ upgrade: { available: true, target_version: 'v2', reason: null } }),
+      server({ configured_transports: [], last_upgrade: { status: 'rolled_back', target_version: 'v2', reason_code: 'confirm_timeout', updated_at: '2026-11-10T00:00:00Z' } }),
+      server({ configured_transports: ['grpc', 'websocket'], transport: 'websocket' }),
+      server({ heartbeat_online: false, transport: '' }),
+    ]
+    expect(serverCoverageCounts(list)).toEqual({ upgrade: 1, upgrade_issue: 1, grpc_only: 1, backup_active: 1 })
+    expect(list.filter((s) => serverCoverageMatches(s, 'grpc_only'))).toHaveLength(1)
+    expect(list.filter((s) => serverCoverageMatches(s, 'upgrade_issue'))).toHaveLength(1)
+    expect(serverTransportCoverage(list[0]!)?.label).toBe('仅 gRPC')
+    expect(serverTransportCoverage(list[1]!)?.label).toBe('通道配置未上报')
+    expect(serverTransportCoverage(list[2]!)?.label).toBe('备用通道接管中')
+    expect(serverTransportCoverage(list[3]!)).toBeNull()
+  })
+
+  it('已配置备用地址不等于切换已验收', () => {
+    const s = server({ configured_transports: ['grpc', 'https'] })
+    expect(serverCoverageMatches(s, 'grpc_only')).toBe(false)
+    expect(serverTransportCoverage(s)?.hint).toContain('不等于每条通道都验收过')
+  })
+})
 
 // Go 的 node/handler serverResponse 原样形状：指针字段全是 null
 const server = (over: Partial<Record<string, unknown>> = {}): Server =>
@@ -71,6 +98,7 @@ const server = (over: Partial<Record<string, unknown>> = {}): Server =>
     os_name: null,
     agent_version: 'core r53',
     transport: 'grpc',
+    configured_transports: ['grpc'],
     last_heartbeat_at: '2026-09-24T10:00:00Z',
     heartbeat_online: true,
     enrolled: true,

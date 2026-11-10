@@ -510,6 +510,11 @@ func (s *Session) hello(tr Transport) *nodev1.Hello {
 		AppliedUsers:   users,
 		Transport:      protoTransport(tr),
 	}
+	// 只报已配置的通道种类，不报地址；s.transports 已含 gRPC。
+	for kind := range s.transports {
+		h.ConfiguredTransports = append(h.ConfiguredTransports, protoTransport(kind))
+	}
+	slices.SortFunc(h.ConfiguredTransports, func(a, b nodev1.Transport) int { return int(a - b) })
 	if s.o.LastUpgrade != nil {
 		h.LastUpgrade = s.o.LastUpgrade()
 	}

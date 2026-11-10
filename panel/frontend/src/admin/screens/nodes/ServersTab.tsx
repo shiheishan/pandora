@@ -17,6 +17,8 @@ import {
   parseServerFilter,
   pruneUpgradePicks,
   SERVER_FILTERS,
+  SERVER_COVERAGE_FILTERS,
+  type ServerCoverageFilter,
   UPGRADE_BATCH_MAX,
   upgradePickFull,
   quickToggle,
@@ -25,6 +27,9 @@ import {
   serverMeters,
   serverNotes,
   serverNextStep,
+  serverCoverageCounts,
+  serverCoverageMatches,
+  serverTransportCoverage,
   serverStats,
   serverSubtitle,
   upgradeBlockNote,
@@ -59,7 +64,7 @@ function serverStatItems(st: ServerStats): StatItem[] {
 const SEARCH_DEBOUNCE_MS = 300
 
 /** 筛选 / 搜索写回地址，默认项省略查询键 */
-const listQueryParams = (f: ServerFilter, q: string) => ({ f: f === 'all' ? null : f, q: q || null })
+const listQueryParams = (f: ServerFilter, q: string, coverage: ServerCoverageFilter = 'all') => ({ f: f === 'all' ? null : f, q: q || null, coverage: coverage === 'all' ? null : coverage })
 
 export function ServersTab() {
   const location = useHashLocation()
@@ -84,6 +89,9 @@ export function ServersTab() {
 
   // 筛选与搜索都在地址里；搜索框是本地文字，停手再回写（每个键都 replace 地址会让受控输入框跳光标）
   const filter = parseServerFilter(location.query.get('f'))
+  const rawCoverage = location.query.get('coverage')
+  const coverage: ServerCoverageFilter = SERVER_COVERAGE_FILTERS.some((f) => f.value === rawCoverage) ? (rawCoverage as ServerCoverageFilter) : 'all'
+  const coverageCounts = useMemo(() => serverCoverageCounts(list), [list])
   const urlQuery = location.query.get('q') ?? ''
   const [query, setQuery] = useState(urlQuery)
   const [syncedQuery, setSyncedQuery] = useState(urlQuery)
@@ -92,16 +100,16 @@ export function ServersTab() {
     setSyncedQuery(urlQuery)
     setQuery(urlQuery)
   }
-  const rows = useMemo(() => filterServers(list, filter, query), [list, filter, query])
+  const rows = useMemo(() => filterServers(list, filter, query).filter((s) => serverCoverageMatches(s, coverage)), [list, filter, query, coverage])
   const online = useMemo(() => list.filter((s) => s.status === 'ready' && s.heartbeat_online).length, [list])
 
   const setParams = useCallback(
-    (patch: { f?: ServerFilter; q?: string }) => {
+    (patch: { f?: ServerFilter; q?: string; coverage?: ServerCoverageFilter }) => {
       // 换了条件，隐藏起来的勾选不能还留着被批量升级
       setPicked(new Set())
-      navigate('/servers', { replace: true, query: listQueryParams(patch.f ?? filter, patch.q ?? query) })
+      navigate('/servers', { replace: true, query: listQueryParams(patch.f ?? filter, patch.q ?? query, patch.coverage ?? coverage) })
     },
-    [filter, query],
+    [filter, query, coverage],
   )
   useEffect(() => {
     if (query === urlQuery) return
@@ -126,6 +134,15 @@ export function ServersTab() {
         </Button>
       </PageActions>
       <StatStrip label="服务器统计" count={5} items={servers.data ? serverStatItems(serverStats(list)) : undefined} />
+      {servers.data && (
+        <Segmented<ServerCoverageFilter>
+          label="按升级与通道覆盖筛选"
+          size="sm"
+          value={coverage}
+          onChange={(v) => setParams({ coverage: v })}
+          options={SERVER_COVERAGE_FILTERS.map((f) => ({ ...f, label: f.value === 'all' ? `全部 ${list.length}` : `${f.label} ${coverageCounts[f.value as Exclude<ServerCoverageFilter, 'all'>]}` }))}
+        />
+      )}
       {target && live.size > 0 ? (
         <BulkBar count={live.size} onClear={() => setPicked(new Set())}>
           <BulkAction busy={upgrade.isPending} onClick={() => setConfirmUpgrade(true)}>
@@ -266,6 +283,7 @@ function ServerRow({
   const upgradeLine = lastUpgradeLine(s, now)
   const block = serverDeleteBlock(s)
   const needsToken = s.status === 'draft' && !s.enrolled
+  const coverage = serverTransportCoverage(s)
   const canCreateNode = s.status === 'draft' && s.enrolled
   const beatBad = s.status === 'ready' && !s.heartbeat_online
   const goNewNode = () => navigate('/nodes/nodes', { query: { new: s.id } })
@@ -292,8 +310,10 @@ function ServerRow({
         </button>
         {s.status !== 'ready' && <Tag tone={status.tone}>{status.label}</Tag>}
         {offer ? <Tag tone="info">{offer}</Tag> : null}
+        {coverage ? <Tag tone={coverage.label === '仅 gRPC' ? 'warn' : coverage.label === '备用通道接管中' ? 'info' : 'neutral'}>{coverage.label}</Tag> : null}
         <div className={x.ssub} title={serverSubtitle(s)}>{serverSubtitle(s)}</div>
         {nextStep ? <div className={x.snote} title={nextStep}>{nextStep}</div> : null}
+        {coverage ? <div className={x.snote} title={coverage.hint}>{coverage.hint}</div> : null}
         {noteLines.map((n) => (
           <div key={n} className={x.snote} title={n}>
             {n}

@@ -41,6 +41,8 @@ type Server struct {
 	HeartbeatOnline bool
 	// Transport 是在途会话实际走的通道（TransportGRPC / TransportWebSocket / TransportHTTPS；多台机器时主实例优先）；没有在途会话为空
 	Transport string
+	// ConfiguredTransports 是在线节点自报已配置的通道；离线为空，不能把历史配置当在线事实。
+	ConfiguredTransports []string
 	// Enrolled：服务器有有效接入身份（HasActiveIdentity 口径：active 且没过期），节点「上线」要求它为 true
 	Enrolled      bool
 	CPUCores      *int

@@ -111,6 +111,7 @@ func (s *Service) ListServers(ctx context.Context, f ServerFilter) ([]Server, er
 		srv := serverFromModel(r, counts[r.ID], now)
 		_, srv.Enrolled = seqs[r.ID]
 		srv.Transport = s.sessionTransport(r.ID)
+		srv.ConfiguredTransports = s.configuredTransports(r.ID)
 		if m, ok := metrics[r.ID]; ok {
 			applyServerMetrics(&srv, m)
 		}
@@ -143,6 +144,7 @@ func (s *Service) GetServer(ctx context.Context, id uuid.UUID) (Server, error) {
 	}
 	srv := serverFromModel(m, counts[id], s.now())
 	srv.Transport = s.sessionTransport(id)
+	srv.ConfiguredTransports = s.configuredTransports(id)
 	if srv.Enrolled, err = s.repo.HasActiveIdentity(ctx, id, s.identityNow()); err != nil {
 		return Server{}, err
 	}

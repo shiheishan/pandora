@@ -60,6 +60,47 @@ export function serverDeleteBlock(s: Pick<Server, 'status'>): string | null {
 // 列表筛选与搜索（照 Xboard 服务器管理的搜索框 + 状态筛选）
 // ---------------------------------------------------------------------------
 export type ServerFilter = 'all' | 'online' | 'offline' | 'draft' | 'maintenance' | 'retired'
+export type ServerCoverageFilter = 'all' | 'upgrade' | 'upgrade_issue' | 'grpc_only' | 'backup_active'
+
+export const SERVER_COVERAGE_FILTERS: ReadonlyArray<{ value: ServerCoverageFilter; label: string }> = [
+  { value: 'all', label: '全部' },
+  { value: 'upgrade', label: '可升级' },
+  { value: 'upgrade_issue', label: '升级异常' },
+  { value: 'grpc_only', label: '仅 gRPC' },
+  { value: 'backup_active', label: '备用通道在用' },
+]
+
+export function serverCoverageCounts(list: readonly Server[]): Record<Exclude<ServerCoverageFilter, 'all'>, number> {
+  return {
+    upgrade: list.filter((s) => s.upgrade.available).length,
+    upgrade_issue: list.filter((s) => ['failed', 'rolled_back', 'timed_out'].includes(s.last_upgrade?.status ?? '')).length,
+    grpc_only: list.filter((s) => s.heartbeat_online && s.transport === 'grpc' && s.configured_transports.includes('grpc') && !s.configured_transports.some((t) => t !== 'grpc')).length,
+    backup_active: list.filter((s) => s.transport === 'websocket' || s.transport === 'https').length,
+  }
+}
+
+export function serverCoverageMatches(s: Server, f: ServerCoverageFilter): boolean {
+  switch (f) {
+    case 'all':
+      return true
+    case 'upgrade':
+      return s.upgrade.available
+    case 'upgrade_issue':
+      return ['failed', 'rolled_back', 'timed_out'].includes(s.last_upgrade?.status ?? '')
+    case 'grpc_only':
+      return s.heartbeat_online && s.transport === 'grpc' && s.configured_transports.includes('grpc') && !s.configured_transports.some((t) => t !== 'grpc')
+    case 'backup_active':
+      return s.transport === 'websocket' || s.transport === 'https'
+  }
+}
+
+export function serverTransportCoverage(s: Server): { label: string; hint: string } | null {
+  if (!s.heartbeat_online) return null
+  if (s.transport === 'websocket' || s.transport === 'https') return { label: '备用通道接管中', hint: '当前不是 gRPC；说明这条备用通道真实接过一次控制会话' }
+  if (s.configured_transports.length === 0) return { label: '通道配置未上报', hint: '旧版节点不会上报；升级并重新接入后才能看到' }
+  if (s.configured_transports.some((t) => t !== 'grpc')) return { label: '备用通道已配置', hint: '只表示节点有备用地址，不等于每条通道都验收过' }
+  return { label: '仅 gRPC', hint: '需要补备用通道配置；当前在线不代表故障时能切换' }
+}
 
 export const SERVER_FILTERS: ReadonlyArray<{ value: ServerFilter; label: string }> = [
   { value: 'all', label: '全部' },
