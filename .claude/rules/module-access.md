@@ -19,4 +19,10 @@ paths:
 - 守卫：`service/service_pg_test.go`（幂等、合并、归档日、无效桶、拒收、仅 stats），`node/service/session_access_test.go`（协商与 ack 规则）。
 - 读（切片 3）：access 只提供 `ListDaily`（按节点用户号、UTC 日期范围 ≤ 31 天、精确来源、目标包含匹配；缺口只带这个账号用过的服务器）。账号到节点用户号的对应、打码与审计在 identity：`GET /v1/users/:id/node-access`（`identity/service/node_access.go`），用户的全部订阅（含到期、停用）经 subscription 的 `NodeUIDsByUser`。来源 IP 只给打码串和「显示」令牌，明文走溯源总览同一套 `/v1/trace/reveal`（那里写 `security.source_ip_viewed`）；每次查询先写 `security.node_access_viewed`（只记账号、日期范围、返回条数、是否带筛选，不记 IP 与目标），审计写不进去就不给数据。注意：这是用户 11-04 确认的隐私默认值，与访问日志、画像读取不记审计（10-21）不同，不要照那个口径去掉。
 - 前端：用户详情的「节点访问」页签（`frontend/src/admin/screens/users/NodeAccessTab.tsx`，纯函数 `nodeAccess.ts`，假后端 `dev/mock/admin/users-node-access.ts`）：时间范围分段（今天 / 近 3 / 7 / 31 天，按 UTC 日）+ 目标搜索，表列 日期 / 目标 / 来源（打码，「显示」走 `useTraceReveal`）/ 连接 / 失败 / 最近；缺口合并成一条 Callout 说明「这段时间记录不完整」。查询不自动重取（每次查询后端都写审计）。
-- 活跃分钟（11-05，迁移 00103）：`access_daily.minutes bit(1440)` 记当天（UTC）哪几分钟有过这条连接，同键重复的桶合并进同一行、只留分钟不留逐桶明细（固定 180 字节）。入账在 `service/minutes.go` 把桶首末时间标进位图（跨度超过 10 分钟只标首末两格），`UpsertDaily` 用 `|` 合并；读出整理成区间（`SpansFromBits`），`GET /v1/users/:id/node-access` 每行多 `active: [[起,止],…]`（UTC 分钟序号），前端「活跃时段」列按本地时区显示（`activeText`）；迁移前的旧行位图全 0，前端退回显示首末时间。
+- 活跃分钟（11-05 迁移 00103，11-10 迁移 00135 换存法）：`access_daily.minutes bytea` 记当天（UTC）哪几分钟有过这条连接，同键重复的桶合并进同一行、只留分钟不留逐桶明细。存法是升序的大端 uint16 分钟序号、每个 2 字节（多数行一天只活跃几分钟，比原来固定 180 字节的 `bit(1440)` 小一个数量级）。入账在 `service/minutes.go` 先在内存位图里标（跨度超过 10 分钟只标首末两格）再编成列表（`bitmap.list`），`UpsertDaily` 用库函数 `access_minutes_union` 取并集；读出整理成区间（`SpansFromMinutes`），`GET /v1/users/:id/node-access` 每行多 `active: [[起,止],…]`（UTC 分钟序号），前端「活跃时段」列按本地时区显示（`activeText`）；00103 之前入账的旧行列表为空，前端退回显示首末时间。
+- 日汇总的存法（11-10，迁移 00135，用户要求压体积、内容与保留期不变）：
+  - `(server_id, inbound)` 不逐行存，换成字典表 `access_origins` 的整数号 `origin_id`；`UpsertDaily` 先补登记缺的（已有的不写），再连字典表写入，写入行数对不上就整笔失败（留证不许悄悄丢）。读取连回字典表，service 以上的形状没变。字典表不清孤儿：`access_status` 本来就永久以 RESTRICT 引用服务器，行为不变。
+  - `network` 存成 `udp boolean`，读出时换回 `tcp` / `udp`。
+  - 主键是 `(node_uid, day, origin_id, src, dst, port, udp)`：既是合并键也是账号时间线的读取路径，不要再建含 `last_at` 的索引（每次合并都改它，索引会越用越胀——旧的 `access_daily_uid_idx` 线上 44 万行胀到 115 MB）。流键用真实列、不用哈希：`dst` 是用户可控的，哈希相撞会把两条证据并成一条。
+  - 没有按 `src` 单独查的路径（读取一律带 `node_uid`），所以没有 src 索引；以后要「某来源 IP 干过什么」再按那时的查询加。
+  - 本机同分布 44.5 万行实测：246 MB → 96 MB（线上带膨胀是 373 MB）；迁移整表重写 3.6 秒，Up → Down 内容校验一致。

@@ -24,14 +24,12 @@ func (r *Repo) PurgeWindows(ctx context.Context, before time.Time, batch int) (i
 // PurgeDaily 删日汇总里日期早于 before 那一天的一批，返回删除行数。
 func (r *Repo) PurgeDaily(ctx context.Context, before time.Time, batch int) (int64, error) {
 	res := r.d.Conn(ctx).Exec(`
-		DELETE FROM access_daily a
-		 USING (SELECT server_id, node_uid, day, src, inbound, dst, port, network
-		          FROM access_daily
-		         WHERE day < ?::date
-		         ORDER BY day
-		         LIMIT ?) d
-		 WHERE a.server_id = d.server_id AND a.node_uid = d.node_uid AND a.day = d.day AND a.src = d.src
-		   AND a.inbound = d.inbound AND a.dst = d.dst AND a.port = d.port AND a.network = d.network`,
+		DELETE FROM access_daily
+		 WHERE ctid = ANY (ARRAY(SELECT ctid
+		                           FROM access_daily
+		                          WHERE day < ?::date
+		                          ORDER BY day
+		                          LIMIT ?))`,
 		before.UTC().Format(dayLayout), batch)
 	return res.RowsAffected, res.Error
 }

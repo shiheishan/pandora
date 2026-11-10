@@ -33,8 +33,8 @@ type DailyRead struct {
 	Fail     int64     `gorm:"column:fail"`
 	FirstAt  time.Time `gorm:"column:first_at"`
 	LastAt   time.Time `gorm:"column:last_at"`
-	// Minutes 是活跃分钟位图的文本（1440 个 0/1）
-	Minutes string `gorm:"column:minutes"`
+	// Minutes 是活跃分钟列表（升序的大端 uint16 序号，每个 2 字节）
+	Minutes []byte `gorm:"column:minutes"`
 }
 
 // GapRead 是一个窗口的缺口说明（按服务器、日期、原因汇总）。
@@ -47,14 +47,14 @@ type GapRead struct {
 }
 
 func (r *Repo) dailyWhere(f DailyFilter) (string, []any) {
-	where := `node_uid IN ? AND day BETWEEN ?::date AND ?::date`
+	where := `d.node_uid IN ? AND d.day BETWEEN ?::date AND ?::date`
 	args := []any{f.NodeUIDs, f.From, f.To}
 	if f.Src != "" {
-		where += ` AND src = ?::inet`
+		where += ` AND d.src = ?::inet`
 		args = append(args, f.Src)
 	}
 	if f.Dst != "" {
-		where += ` AND dst ILIKE ? ESCAPE '\'`
+		where += ` AND d.dst ILIKE ? ESCAPE '\'`
 		args = append(args, db.ContainsPattern(f.Dst))
 	}
 	return where, args
@@ -64,15 +64,19 @@ func (r *Repo) dailyWhere(f DailyFilter) (string, []any) {
 func (r *Repo) ListDaily(ctx context.Context, f DailyFilter) ([]DailyRead, int64, error) {
 	where, args := r.dailyWhere(f)
 	var total int64
-	if err := r.d.Conn(ctx).Raw(`SELECT count(*) FROM access_daily WHERE `+where, args...).Scan(&total).Error; err != nil {
+	if err := r.d.Conn(ctx).Raw(`SELECT count(*) FROM access_daily d WHERE `+where, args...).Scan(&total).Error; err != nil {
 		return nil, 0, err
 	}
+	// 先在日汇总上取出这一页，再连字典表换回服务器与入站（一页至多 200 行）。
 	var rows []DailyRead
 	err := r.d.Conn(ctx).Raw(`
-		SELECT server_id, node_uid, day::text AS day, host(src) AS src, inbound, dst, port, network, conns, fail, first_at, last_at, minutes::text AS minutes
-		  FROM access_daily WHERE `+where+`
-		 ORDER BY day DESC, last_at DESC, node_uid, dst, port
-		 LIMIT ? OFFSET ?`, append(args, f.Limit, f.Offset)...).Scan(&rows).Error
+		SELECT o.server_id, p.node_uid, p.day::text AS day, host(p.src) AS src, o.inbound, p.dst, p.port,
+		       CASE WHEN p.udp THEN 'udp' ELSE 'tcp' END AS network, p.conns, p.fail, p.first_at, p.last_at, p.minutes
+		  FROM (SELECT d.* FROM access_daily d WHERE `+where+`
+		         ORDER BY d.day DESC, d.last_at DESC, d.node_uid, d.dst, d.port
+		         LIMIT ? OFFSET ?) p
+		  JOIN access_origins o ON o.id = p.origin_id
+		 ORDER BY p.day DESC, p.last_at DESC, p.node_uid, p.dst, p.port`, append(args, f.Limit, f.Offset)...).Scan(&rows).Error
 	return rows, total, err
 }
 
@@ -81,7 +85,9 @@ func (r *Repo) GapsForUser(ctx context.Context, nodeUIDs []int64, from, to strin
 	var rows []GapRead
 	err := r.d.Conn(ctx).Raw(`
 		WITH s AS (
-		  SELECT DISTINCT server_id FROM access_daily WHERE node_uid IN ? AND day BETWEEN ?::date AND ?::date
+		  SELECT DISTINCT o.server_id
+		    FROM (SELECT DISTINCT origin_id FROM access_daily WHERE node_uid IN ? AND day BETWEEN ?::date AND ?::date) d
+		    JOIN access_origins o ON o.id = d.origin_id
 		)
 		SELECT g.server_id, ((g.window_end - interval '1 microsecond') AT TIME ZONE 'UTC')::date::text AS day, g.reason, count(*) AS windows, sum(g.lost)::bigint AS lost
 		  FROM access_gaps g JOIN s USING (server_id)

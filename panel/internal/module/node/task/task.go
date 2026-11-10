@@ -52,6 +52,9 @@ const TypeDefenseAlerts = "node:defense_alerts"
 // TypeDefenseDaily 是防御按天汇总任务类型：从小时汇总重算昨天与今天的按天汇总（永久保留的长期数据）。
 const TypeDefenseDaily = "node:defense_daily"
 
+// TypeCompact 是节点历史数据分级压缩任务类型：指标降采样、流量留档清原文、节点 × 订阅小时汇总按日合并（保留期不变，越旧留得越稀）。
+const TypeCompact = "node:compact"
+
 const (
 	purgeBatch = 5000
 	maxBatches = 200
@@ -84,6 +87,8 @@ type Service interface {
 	EvaluateDefenseAlerts(ctx context.Context) (service.DefenseAlertResult, error)
 	// RollupDefenseDaily：从小时汇总重算昨天与今天的防御按天汇总，返回写了几行。
 	RollupDefenseDaily(ctx context.Context) (int64, error)
+	// CompactHistory：跑一轮历史数据分级压缩，返回各步处理的行数；可重复执行。
+	CompactHistory(ctx context.Context) (service.CompactResult, error)
 }
 
 // Module 注册 node 相关的 asynq 任务与定时调度。
@@ -112,6 +117,21 @@ func (m *Module) Register(mux *asynq.ServeMux) {
 	mux.HandleFunc(TypeCrowdSecSync, m.crowdsecSync)
 	mux.HandleFunc(TypeDefenseAlerts, m.defenseAlerts)
 	mux.HandleFunc(TypeDefenseDaily, m.defenseDaily)
+	mux.HandleFunc(TypeCompact, m.compact)
+}
+
+// compact 跑一轮历史数据分级压缩；做到哪算哪（已做的不回退），出错包装返回（MaxRetry 0，明天接着做）。
+func (m *Module) compact(ctx context.Context, _ *asynq.Task) error {
+	res, err := m.svc.CompactHistory(ctx)
+	plog.From(ctx).Info("node compact done", zap.Int64("metrics_thinned", res.MetricsThinned),
+		zap.Int64("reports_trimmed", res.ReportsTrimmed), zap.Int64("hourly_merged", res.HourlyMerged))
+	if err != nil {
+		if ctx.Err() != nil {
+			return err
+		}
+		return fmt.Errorf("节点历史数据压缩: %w", err)
+	}
+	return nil
 }
 
 // defenseDaily 重算防御按天汇总；出错包装返回（MaxRetry 0，下一小时再来，任何一次都能补齐这两天）。
@@ -273,6 +293,17 @@ func (m *Module) Periodic() []jobs.Periodic {
 				asynq.MaxRetry(0),
 				asynq.Timeout(30 * time.Second),
 				asynq.Unique(50 * time.Second),
+			},
+		},
+		{
+			// 排在保留期清理（03:44）之后：先删过期的，再压剩下的
+			Cronspec: "14 4 * * *",
+			Type:     TypeCompact,
+			Opts: []asynq.Option{
+				asynq.Queue("low"),
+				asynq.MaxRetry(0),
+				asynq.Timeout(10 * time.Minute),
+				asynq.Unique(23 * time.Hour),
 			},
 		},
 	}

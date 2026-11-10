@@ -164,7 +164,7 @@ func (s *Service) IngestAccess(ctx context.Context, serverID uuid.UUID, r Report
 		}
 		rows := make([]repo.DailyRow, 0, len(merged))
 		for k, row := range merged {
-			row.Minutes = marks[k].hex()
+			row.Minutes = marks[k].list()
 			rows = append(rows, *row)
 		}
 		if err := s.repo.UpsertDaily(ctx, serverID, rows); err != nil {

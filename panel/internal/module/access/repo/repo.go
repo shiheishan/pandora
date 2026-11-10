@@ -4,6 +4,7 @@ package repo
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -30,8 +31,8 @@ type DailyRow struct {
 	Fail    int64     `json:"fail"`
 	FirstAt time.Time `json:"first_at"`
 	LastAt  time.Time `json:"last_at"`
-	// Minutes 是当天活跃分钟的位图，360 个十六进制字符（180 字节，高位在前，第 0 位是 UTC 0 点那一分钟）
-	Minutes string `json:"minutes"`
+	// Minutes 是当天活跃分钟的列表：升序的大端 uint16 序号（0 是 UTC 0 点那一分钟），每个 2 字节；JSON 里是 base64
+	Minutes []byte `json:"minutes"`
 }
 
 // GapRow 是一条缺口说明。
@@ -67,22 +68,53 @@ func (r *Repo) UpsertDaily(ctx context.Context, serverID uuid.UUID, rows []Daily
 	if len(rows) == 0 {
 		return nil
 	}
+	seen := map[string]bool{}
+	inbounds := make([]string, 0, 4)
+	for _, row := range rows {
+		if !seen[row.Inbound] {
+			seen[row.Inbound] = true
+			inbounds = append(inbounds, row.Inbound)
+		}
+	}
+	rawInbounds, err := json.Marshal(inbounds)
+	if err != nil {
+		return err
+	}
 	raw, err := json.Marshal(rows)
 	if err != nil {
 		return err
 	}
-	return r.d.Conn(ctx).Exec(`
-		INSERT INTO access_daily (server_id, node_uid, day, src, inbound, dst, port, network, conns, fail, first_at, last_at, minutes)
-		SELECT ?::uuid, c.node_uid, c.day::date, c.src::inet, c.inbound, c.dst, c.port, c.network, c.conns, c.fail, c.first_at, c.last_at, ('x' || c.minutes)::bit(1440)
+	// (服务器, 入站) 在日汇总里只存字典号：先补上还没登记的（已有的不写，也不白耗序列号），下一条语句就能连到。
+	if err := r.d.Conn(ctx).Exec(`
+		INSERT INTO access_origins (server_id, inbound)
+		SELECT ?::uuid, i.inbound
+		  FROM jsonb_array_elements_text(?::jsonb) AS i(inbound)
+		 WHERE NOT EXISTS (SELECT 1 FROM access_origins o WHERE o.server_id = ?::uuid AND o.inbound = i.inbound)
+		ON CONFLICT (server_id, inbound) DO NOTHING`,
+		serverID, string(rawInbounds), serverID).Error; err != nil {
+		return err
+	}
+	res := r.d.Conn(ctx).Exec(`
+		INSERT INTO access_daily (first_at, last_at, node_uid, conns, fail, day, origin_id, port, udp, src, dst, minutes)
+		SELECT c.first_at, c.last_at, c.node_uid, c.conns, c.fail, c.day::date, o.id, c.port, c.network = 'udp', c.src::inet, c.dst, decode(c.minutes, 'base64')
 		FROM jsonb_to_recordset(?::jsonb) AS c(node_uid bigint, day text, src text, inbound text, dst text, port int, network text,
 		                                       conns bigint, fail bigint, first_at timestamptz, last_at timestamptz, minutes text)
-		ON CONFLICT (server_id, node_uid, day, src, inbound, dst, port, network) DO UPDATE SET
+		JOIN access_origins o ON o.server_id = ?::uuid AND o.inbound = c.inbound
+		ON CONFLICT (node_uid, day, origin_id, src, dst, port, udp) DO UPDATE SET
 		  conns    = access_daily.conns + EXCLUDED.conns,
 		  fail     = access_daily.fail + EXCLUDED.fail,
 		  first_at = LEAST(access_daily.first_at, EXCLUDED.first_at),
 		  last_at  = GREATEST(access_daily.last_at, EXCLUDED.last_at),
-		  minutes  = access_daily.minutes | EXCLUDED.minutes`,
-		serverID, string(raw)).Error
+		  minutes  = access_minutes_union(access_daily.minutes, EXCLUDED.minutes)`,
+		string(raw), serverID)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected != int64(len(rows)) {
+		// 连不到字典号的行会被 JOIN 悄悄丢掉；留证不许丢，宁可整笔失败让节点重发
+		return fmt.Errorf("access: 日汇总应写 %d 行，实际 %d 行", len(rows), res.RowsAffected)
+	}
+	return nil
 }
 
 // InsertGaps 写窗口的缺口说明；同一 (窗口, 原因) 已有就不动。
