@@ -93,7 +93,7 @@ func newImportXboardHistoryCmd(configPath *string) *cobra.Command {
 }
 
 func readXbHistory(path string) ([]xbHistoryRow, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // 路径是管理员在服务器本机给的命令行参数
 	if err != nil {
 		return nil, err
 	}

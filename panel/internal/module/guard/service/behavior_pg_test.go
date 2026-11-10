@@ -96,7 +96,7 @@ func newPGEnv(t *testing.T) *pgEnv {
 	svc.UseBehavior(src, dir, act)
 	svc.now = func() time.Time { return time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC) }
 
-	admin := uuid.New()
+	var admin uuid.UUID
 	ctx := testkit.TxCtx(t, d)
 	ctx = reqid.With(ctx, reqid.New())
 	ctx = reqmeta.With(ctx, reqmeta.Meta{IP: "203.0.113.42", UserAgent: "guard-pg-test/1.0"})
@@ -285,8 +285,14 @@ func TestPullDailyRollupAndHistory(t *testing.T) {
 	u := e.user("daily@example.test")
 	day := time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
 	e.src.daily = []DailyRow{{UserID: u, Day: day, Pulls: 12, Failures: 1, IPs: 3}}
+	if latest, err := e.svc.repo.LatestPullDay(e.ctx); err != nil || !latest.IsZero() {
+		t.Fatalf("没汇总过时最晚日期应为零值：%v %v", latest, err)
+	}
 	if err := e.svc.RunPullDaily(e.ctx); err != nil {
 		t.Fatal(err)
+	}
+	if latest, err := e.svc.repo.LatestPullDay(e.ctx); err != nil || !latest.Equal(day) {
+		t.Fatalf("最晚日期=%v %v，应为 %v", latest, err, day)
 	}
 	// 重算同一天是覆盖，不是累加
 	e.src.daily = []DailyRow{{UserID: u, Day: day, Pulls: 20, Failures: 2, IPs: 4}}

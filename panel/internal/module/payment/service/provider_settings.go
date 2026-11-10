@@ -173,7 +173,7 @@ func normalizeSettings(in ProviderSettings, adapter string, allowPrivate bool) (
 		switch {
 		case containsNUL(nd) || err != nil || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || len(nd) > 200:
 			fields["notify_domain"] = "请填写完整的域名地址，如 https://pay-cb.example.com，不带路径"
-		case u.Scheme != "https" && !(allowPrivate && u.Scheme == "http"):
+		case u.Scheme != "https" && (!allowPrivate || u.Scheme != "http"):
 			fields["notify_domain"] = "通知域名必须使用 https"
 		default:
 			out.notifyDomain = strings.ToLower(nd)

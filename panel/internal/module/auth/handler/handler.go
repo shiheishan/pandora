@@ -65,15 +65,6 @@ func (h *Handler) limit(dims ...ratelimit.Dimension) gin.HandlerFunc {
 	return h.lim.Middleware(dims...)
 }
 
-// byAccount 以登录主体的用户 ID 为限流键。
-func byAccount(c *gin.Context) (string, bool) {
-	p, ok := authn.FromGin(c)
-	if !ok {
-		return "", false
-	}
-	return p.UserID.String(), true
-}
-
 // RegisterPublic 注册门户路由。
 func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	n := h.opt.AuthPerMin

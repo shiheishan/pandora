@@ -40,7 +40,7 @@ var ErrFormat = errors.New("qqwry: 文件格式不对")
 
 // Open 把整个文件读进内存（约 25MB）。
 func Open(path string) (*DB, error) {
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:gosec // 路径来自管理员配置，不来自请求
 	if err != nil {
 		return nil, err
 	}

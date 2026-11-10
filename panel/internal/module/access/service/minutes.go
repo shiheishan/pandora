@@ -19,7 +19,7 @@ type Span struct{ From, To int }
 type bitmap [bitmapBytes]byte
 
 // 高位在前，与 PG 把 ('x' || 十六进制)::bit(1440) 还原时的位序一致：第 0 分钟是第 0 字节的最高位。
-func (b *bitmap) set(i int) { b[i/8] |= 0x80 >> (uint(i) % 8) }
+func (b *bitmap) set(i int) { b[i/8] |= 0x80 >> (i % 8) }
 
 // markBucket 把一个桶的首末时间覆盖的分钟标进位图；时间落在 day 之外的夹到当天的两端。
 func (b *bitmap) markBucket(day string, first, last time.Time) {

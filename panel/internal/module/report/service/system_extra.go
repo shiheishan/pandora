@@ -59,9 +59,9 @@ func (s *Service) diskComponent() Component {
 		if err := statfs(p, &st); err != nil || st.Blocks == 0 {
 			continue
 		}
-		total := uint64(st.Blocks) * uint64(st.Bsize)
-		avail := uint64(st.Bavail) * uint64(st.Bsize)
-		used := int((total - avail) * 100 / total)
+		total := uint64(st.Blocks) * uint64(st.Bsize) //nolint:gosec // 块大小恒为正
+		avail := uint64(st.Bavail) * uint64(st.Bsize) //nolint:gosec // 块大小恒为正
+		used := int((total - avail) * 100 / total)    //nolint:gosec // 百分比，必在 0–100
 		if used > worst {
 			worst, free = used, avail
 		}

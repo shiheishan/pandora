@@ -458,13 +458,6 @@ func (st *sessionStore) markOnce(ctx context.Context, ttl time.Duration, keys ..
 	return n == 1, nil
 }
 
-func unixOrZero(t time.Time) int64 {
-	if t.IsZero() {
-		return 0
-	}
-	return t.Unix()
-}
-
 // fromUnix 把 Unix 秒转成时间；0 表示零值。
 func fromUnix(sec int64) time.Time {
 	if sec <= 0 {

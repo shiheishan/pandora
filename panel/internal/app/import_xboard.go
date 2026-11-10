@@ -107,7 +107,7 @@ func newImportXboardCmd(configPath *string) *cobra.Command {
 }
 
 func readXbUsers(path string) ([]xbUser, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // 路径是管理员在服务器本机给的命令行参数
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +133,7 @@ func readXbUsers(path string) ([]xbUser, error) {
 }
 
 func readPlanMap(path string) (map[int64]uuid.UUID, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // 路径是管理员在服务器本机给的命令行参数
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +190,7 @@ func runXbImport(ctx context.Context, svc *services, users []xbUser, plans map[i
 	err = svc.tx.Do(ctx, func(ctx context.Context) error {
 		for _, u := range users {
 			if err := importOneXbUser(ctx, svc, u, refs, imported, accountsOnly, &rep); err != nil {
-				return fmt.Errorf("Xboard 用户 %d: %w", u.ID, err)
+				return fmt.Errorf("导入 Xboard 用户 %d: %w", u.ID, err)
 			}
 		}
 		if err := importXbReferrers(ctx, svc, users, imported, &rep); err != nil {
@@ -316,7 +316,7 @@ func importXbReferrers(ctx context.Context, svc *services, users []xbUser, impor
 			continue
 		}
 		if err := svc.identity.AdminSetReferrer(ctx, me, &ref, "迁移带入七七云的邀请关系"); err != nil {
-			return fmt.Errorf("Xboard 用户 %d 的邀请人: %w", u.ID, err)
+			return fmt.Errorf("导入 Xboard 用户 %d 的邀请人: %w", u.ID, err)
 		}
 		rep.Referrers++
 	}
