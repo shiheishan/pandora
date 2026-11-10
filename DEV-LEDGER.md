@@ -2045,3 +2045,6 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **验证**：gofmt、vet、golangci（新增 0）、deadcode（只剩 2 个旧遗留）、全新库迁移往返、notify/payment/order/ledger/app/refactorcheck 测试全过、前端 vitest/typecheck/eslint 过；PG 用例无 SKIP。**未验证**：线上真实回调（用 fake provider 与假端口测的）、邮件渲染效果、-race。
 - **已知风险**：渠道事后原路退款但钱已自动进余额时，会退两次——收口动作「标记为已原路退款」仍未做（B 补充那一项），发布前后都要留意；`applyLateCase` 若持续报错，回调会 500 重试而不是挂账（与商品下架同口径）。
 - **没做**：B 第 2 步（取消时提示、先查渠道）、第 3 步（半小时内复活）、A（工单内用户抽屉）。那笔 ¥72 不受影响，仍在挂账。
+
+### 极速节点 tuic 国内可用（2026-11-10，用户实测）
+- 极速节点切回 tuic 后，用户实测国内连接正常；此前"国内 UDP 经入口可能不通"的未验证项关闭。不再回滚 vless（回滚备份仍在奥地利机 `reality-archive-20261108/`）。
