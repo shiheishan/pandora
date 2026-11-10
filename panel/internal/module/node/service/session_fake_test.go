@@ -42,6 +42,7 @@ type fakeBackend struct {
 	helloErr                 error // RecordHello 返回它（nil 即成功）
 	heartbeats               [][]NodeRuntime
 	configAcks               []ConfigAck
+	ackInstances             []uuid.UUID // 每次 RecordConfigAck 时 ctx 里的实例号（没有记 uuid.Nil）
 	renewSerials             []*big.Int
 	upgradeReports           []UpgradeReport
 }
@@ -151,10 +152,12 @@ func (f *fakeBackend) RecordHeartbeat(_ context.Context, _ uuid.UUID, nodes []No
 	return nil
 }
 
-func (f *fakeBackend) RecordConfigAck(_ context.Context, _ uuid.UUID, a ConfigAck, _ time.Time) error {
+func (f *fakeBackend) RecordConfigAck(ctx context.Context, _ uuid.UUID, a ConfigAck, _ time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.configAcks = append(f.configAcks, a)
+	inst, _ := instanceFrom(ctx)
+	f.ackInstances = append(f.ackInstances, inst)
 	return nil
 }
 

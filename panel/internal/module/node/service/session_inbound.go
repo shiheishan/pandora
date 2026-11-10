@@ -34,6 +34,7 @@ func (s *Session) HandleHeartbeat(ctx context.Context, hb Heartbeat) {
 
 // HandleConfigAck 记配置回执。摘要不是这个节点最近下发（或 Hello 时已一致）的那份，记 WARN 忽略。
 func (s *Session) HandleConfigAck(ctx context.Context, a ConfigAck) {
+	ctx = withInstance(ctx, s.instanceID)
 	if !s.configAckExpected(a.NodeID, a.SHA256) {
 		s.log(ctx).Warn("配置回执的摘要不是最近下发的，忽略",
 			zap.String("node_id", a.NodeID.String()), zap.String("sha256", a.SHA256), zap.Int("phase", int(a.Phase)))
