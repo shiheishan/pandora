@@ -41,6 +41,15 @@ var (
 	realityErrorCodePat = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
 )
 
+// instanceBeatGrain 是机器（实例）心跳落库的粒度：库里的值不到这么旧就不写。
+// 实例心跳只给后台机器列表判在线（NodeStaleAfter 90 秒）；缺省每 30 秒一拍时大约隔一拍写一次，
+// 库里的值最旧约 45+30 秒，仍在 90 秒以内。服务器行的心跳照旧每拍写（离线→在线的翻转与下发判定靠它）。
+const instanceBeatGrain = 45 * time.Second
+
+func (s *Service) touchInstanceBeat(ctx context.Context, inst uuid.UUID, at time.Time) error {
+	return s.repo.TouchInstanceHeartbeat(ctx, inst, at, at.Add(-instanceBeatGrain))
+}
+
 // cleanText 是节点自报文本（Hello、心跳原因、配置回执原因码、接入时的主机信息）唯一的规整入口：
 // 去非法 UTF-8、去掉全部 unicode.IsControl（含 NUL、换行、TAB、ESC、DEL、C1）、TrimSpace、按 rune 截到 maxChars、再 TrimSpace；空串返回 nil。
 func cleanText(s string, maxChars int) *string {
@@ -125,7 +134,7 @@ func (s *Service) RecordHello(ctx context.Context, serverID uuid.UUID, h Hello, 
 		if err := s.repo.UpdateInstanceAgent(ctx, inst, agentInfo(h)); err != nil {
 			return err
 		}
-		if err := s.repo.TouchInstanceHeartbeat(ctx, inst, at); err != nil {
+		if err := s.touchInstanceBeat(ctx, inst, at); err != nil {
 			return err
 		}
 		prev, found, err := s.repo.TouchServerHeartbeat(ctx, serverID, at)
@@ -150,7 +159,7 @@ func (s *Service) RecordHello(ctx context.Context, serverID uuid.UUID, h Hello, 
 		if err := s.repo.UpdateInstanceAgent(ctx, inst, agentInfo(h)); err != nil {
 			return err
 		}
-		if err := s.repo.TouchInstanceHeartbeat(ctx, inst, at); err != nil {
+		if err := s.touchInstanceBeat(ctx, inst, at); err != nil {
 			return err
 		}
 	}
@@ -239,7 +248,7 @@ func runtimeRows(nodes []NodeRuntime) []repo.NodeRuntimeRow {
 // （不属于这台服务器的节点 id 由 SQL 条件忽略）。
 func (s *Service) RecordHeartbeat(ctx context.Context, serverID uuid.UUID, nodes []NodeRuntime, at time.Time) error {
 	if inst, ok := instanceFrom(ctx); ok {
-		if err := s.repo.TouchInstanceHeartbeat(ctx, inst, at); err != nil {
+		if err := s.touchInstanceBeat(ctx, inst, at); err != nil {
 			return err
 		}
 	}
