@@ -9,9 +9,18 @@ ALTER TABLE admin_alerts ADD CONSTRAINT admin_alerts_source_check
   CHECK (source IN ('node_defense', 'sub_defense', 'access', 'integrity', 'system'));
 
 -- +goose Down
+-- 已有 source = 'system' 的告警时拒绝回退（旧 CHECK 容不下它们），不替人删数据：
+-- 要回退先由管理员确认这些告警可以丢，手工 DELETE FROM admin_alerts WHERE source = 'system' 后再跑。
 SET LOCAL lock_timeout = '5s';
--- 回退前先删 system 来源的告警（旧 CHECK 容不下它们）；告警是派生提醒，删掉不丢业务数据。
-DELETE FROM admin_alerts WHERE source = 'system';
+-- +goose StatementBegin
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM admin_alerts WHERE source = 'system') THEN
+    RAISE EXCEPTION 'admin_alerts 里还有 source = system 的告警，回退前先确认并手工删除';
+  END IF;
+END
+$$;
+-- +goose StatementEnd
 ALTER TABLE admin_alerts DROP CONSTRAINT admin_alerts_source_check;
 ALTER TABLE admin_alerts ADD CONSTRAINT admin_alerts_source_check
   CHECK (source IN ('node_defense', 'sub_defense', 'access', 'integrity'));

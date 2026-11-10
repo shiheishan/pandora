@@ -61,7 +61,7 @@ func TestDeliveryCountsWaitAndLatencyPG(t *testing.T) {
 	}
 }
 
-// 系统组件告警进告警中心：来源 system（迁移 00132 的 CHECK 放行）、级别严重，同一组件同一天只一条。
+// 系统组件告警进告警中心：来源 system（迁移 00133 的 CHECK 放行）、级别严重，同一组件同一天只一条。
 func TestRaiseSystemAlertPG(t *testing.T) {
 	e := newPG(t)
 	e.st.tg = settingssvc.Telegram{Enabled: false}
