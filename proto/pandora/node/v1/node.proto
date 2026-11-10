@@ -483,6 +483,16 @@ message DefenseBucket {
   uint32 port_pairs = 10;
   uint32 port_same = 11;
   uint32 port_seq = 12;
+  // 场景子原因（2026-11-09 起）：0 = 没有细分。目前只有 REALITY_REJECT 分：1 读不出 ClientHello（非 TLS / 截断）、
+  // 2 TLS 版本不是 1.3、3 SNI 不在名单、4 没有 X25519 密钥份额、5 认证不过（公钥不对或普通浏览器）、
+  // 6 客户端时间偏差超限、7 shortId 不在名单、8 客户端版本越界。取值定义在 pdnd/internal/reality/handoff.go。
+  uint32 detail = 13;
+  // AUTH_FAIL 桶里窗口内不同失败凭据的个数（只是个数，节点只在内存里记凭据的 16 位哈希，不上报任何凭据）：
+  // 1 多半是过期订阅反复重试，很多就是爆破。0 表示该协议拿不到凭据（如 Shadowsocks）或旧节点。上限 32。
+  uint32 distinct_credentials = 14;
+  // 来源落在节点本机配置的「基础设施」网段里（中转入口、探针）：节点不给它计分，同一网段同一场景同一入站
+  // 折成一桶，source 是该网段的网络地址。面板应把这类桶单独看，不进来源排行。
+  bool infrastructure = 15;
 }
 
 // DefenseStats 是节点防御层的累计计数（进程启动起单调增，boot_id 变了就是重启）与当前状态。

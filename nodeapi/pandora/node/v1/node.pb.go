@@ -3079,11 +3079,21 @@ type DefenseBucket struct {
 	// 来源端口规律摘要（DEF-308）：窗口内同一桶里相邻两次连接的源端口比较。三项都是 0 表示没有采样
 	// （旧节点、UDP、没有端口）。旧面板不认这三个字段，按 proto3 规则忽略。
 	// 比较的对数；端口完全相同的对数；端口只比上一次大 1～4 的对数。
-	PortPairs     uint32 `protobuf:"varint,10,opt,name=port_pairs,json=portPairs,proto3" json:"port_pairs,omitempty"`
-	PortSame      uint32 `protobuf:"varint,11,opt,name=port_same,json=portSame,proto3" json:"port_same,omitempty"`
-	PortSeq       uint32 `protobuf:"varint,12,opt,name=port_seq,json=portSeq,proto3" json:"port_seq,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	PortPairs uint32 `protobuf:"varint,10,opt,name=port_pairs,json=portPairs,proto3" json:"port_pairs,omitempty"`
+	PortSame  uint32 `protobuf:"varint,11,opt,name=port_same,json=portSame,proto3" json:"port_same,omitempty"`
+	PortSeq   uint32 `protobuf:"varint,12,opt,name=port_seq,json=portSeq,proto3" json:"port_seq,omitempty"`
+	// 场景子原因（2026-11-09 起）：0 = 没有细分。目前只有 REALITY_REJECT 分：1 读不出 ClientHello（非 TLS / 截断）、
+	// 2 TLS 版本不是 1.3、3 SNI 不在名单、4 没有 X25519 密钥份额、5 认证不过（公钥不对或普通浏览器）、
+	// 6 客户端时间偏差超限、7 shortId 不在名单、8 客户端版本越界。取值定义在 pdnd/internal/reality/handoff.go。
+	Detail uint32 `protobuf:"varint,13,opt,name=detail,proto3" json:"detail,omitempty"`
+	// AUTH_FAIL 桶里窗口内不同失败凭据的个数（只是个数，节点只在内存里记凭据的 16 位哈希，不上报任何凭据）：
+	// 1 多半是过期订阅反复重试，很多就是爆破。0 表示该协议拿不到凭据（如 Shadowsocks）或旧节点。上限 32。
+	DistinctCredentials uint32 `protobuf:"varint,14,opt,name=distinct_credentials,json=distinctCredentials,proto3" json:"distinct_credentials,omitempty"`
+	// 来源落在节点本机配置的「基础设施」网段里（中转入口、探针）：节点不给它计分，同一网段同一场景同一入站
+	// 折成一桶，source 是该网段的网络地址。面板应把这类桶单独看，不进来源排行。
+	Infrastructure bool `protobuf:"varint,15,opt,name=infrastructure,proto3" json:"infrastructure,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *DefenseBucket) Reset() {
@@ -3198,6 +3208,27 @@ func (x *DefenseBucket) GetPortSeq() uint32 {
 		return x.PortSeq
 	}
 	return 0
+}
+
+func (x *DefenseBucket) GetDetail() uint32 {
+	if x != nil {
+		return x.Detail
+	}
+	return 0
+}
+
+func (x *DefenseBucket) GetDistinctCredentials() uint32 {
+	if x != nil {
+		return x.DistinctCredentials
+	}
+	return 0
+}
+
+func (x *DefenseBucket) GetInfrastructure() bool {
+	if x != nil {
+		return x.Infrastructure
+	}
+	return false
 }
 
 // DefenseStats 是节点防御层的累计计数（进程启动起单调增，boot_id 变了就是重启）与当前状态。
@@ -4251,7 +4282,7 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"\x12window_end_unix_ms\x18\x04 \x01(\x03R\x0fwindowEndUnixMs\x128\n" +
 	"\abuckets\x18\x05 \x03(\v2\x1e.pandora.node.v1.DefenseBucketR\abuckets\x123\n" +
 	"\x05stats\x18\x06 \x01(\v2\x1d.pandora.node.v1.DefenseStatsR\x05stats\x12'\n" +
-	"\x0fdropped_buckets\x18\a \x01(\x04R\x0edroppedBuckets\"\x91\x03\n" +
+	"\x0fdropped_buckets\x18\a \x01(\x04R\x0edroppedBuckets\"\x84\x04\n" +
 	"\rDefenseBucket\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12<\n" +
 	"\bscenario\x18\x02 \x01(\x0e2 .pandora.node.v1.DefenseScenarioR\bscenario\x12\x14\n" +
@@ -4267,7 +4298,10 @@ const file_pandora_node_v1_node_proto_rawDesc = "" +
 	"port_pairs\x18\n" +
 	" \x01(\rR\tportPairs\x12\x1b\n" +
 	"\tport_same\x18\v \x01(\rR\bportSame\x12\x19\n" +
-	"\bport_seq\x18\f \x01(\rR\aportSeq\"\xe8\x06\n" +
+	"\bport_seq\x18\f \x01(\rR\aportSeq\x12\x16\n" +
+	"\x06detail\x18\r \x01(\rR\x06detail\x121\n" +
+	"\x14distinct_credentials\x18\x0e \x01(\rR\x13distinctCredentials\x12&\n" +
+	"\x0einfrastructure\x18\x0f \x01(\bR\x0einfrastructure\"\xe8\x06\n" +
 	"\fDefenseStats\x121\n" +
 	"\x14throttled_handshakes\x18\x01 \x01(\x04R\x13throttledHandshakes\x12+\n" +
 	"\x11refused_fallbacks\x18\x02 \x01(\x04R\x10refusedFallbacks\x12\x1c\n" +
