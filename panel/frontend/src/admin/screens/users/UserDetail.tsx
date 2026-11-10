@@ -14,6 +14,7 @@ import { NodeGrantsTab } from './NodeGrantsTab'
 import { ReferralTab } from './ReferralTab'
 import { RiskTab } from './RiskTab'
 import { TimelineTab } from './TimelineTab'
+import { TrafficTab } from './TrafficTab'
 import { OrdersTab, SubscriptionsTab } from './tabs'
 import { initial, shortId, USER_STATUS_VIEW, userLabel } from './model'
 import { UserSide } from './UserSide'
@@ -22,15 +23,16 @@ import { isDialogAction, isStatusAction, STATUS_ACTIONS, type DialogAction, type
 import { useSetStatus } from './statusAction'
 import { UserDialogs, userMenuEntries } from './UserMore'
 
-export type DetailTab = 'profile' | 'sub' | 'orders' | 'referral' | 'timeline' | 'risk' | 'access' | 'grants'
+export type DetailTab = 'profile' | 'sub' | 'traffic' | 'orders' | 'referral' | 'timeline' | 'risk' | 'access' | 'grants'
 
 export function isDetailTab(v: string | undefined): v is DetailTab {
-  return v === 'profile' || v === 'sub' || v === 'orders' || v === 'referral' || v === 'timeline' || v === 'risk' || v === 'access' || v === 'grants'
+  return v === 'profile' || v === 'sub' || v === 'traffic' || v === 'orders' || v === 'referral' || v === 'timeline' || v === 'risk' || v === 'access' || v === 'grants'
 }
 
 const DETAIL_TABS: ReadonlyArray<{ value: DetailTab; label: string }> = [
   { value: 'profile', label: '资料' },
   { value: 'sub', label: '订阅与设备' },
+  { value: 'traffic', label: '流量' },
   { value: 'orders', label: '订单与余额' },
   { value: 'referral', label: '邀请与佣金' },
   { value: 'timeline', label: '操作记录' },
@@ -144,6 +146,7 @@ function Body({ d, tab, onTab, backHref, now }: { d: UserDetailData; tab: Detail
         ))}
         {tab === 'profile' && <ProfileTab d={d} now={now} onViewOrders={() => onTab('orders')} />}
         {tab === 'sub' && <SubscriptionsTab d={d} now={now} />}
+        {tab === 'traffic' && <TrafficTab d={d} />}
         {tab === 'orders' && <OrdersTab d={d} now={now} balanceOpen={balanceOpen} onBalanceOpen={setBalanceOpen} />}
         {tab === 'referral' && <ReferralTab d={d} now={now} />}
         {tab === 'timeline' && <TimelineTab d={d} />}

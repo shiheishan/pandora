@@ -7,7 +7,7 @@ import { auditResponse } from '../security/schemas'
 import { exactEmail, USERS_PAGE } from './model'
 import { signupSettingsSchema } from './signupSettings'
 import { bulkBanSchema, generationJobSchema, generationJobsSchema } from './opsSchemas'
-import { balanceEntriesSchema, inviteesSchema, nodeAccessSchema, profileSchema, quotaSchema, userCommissionSchema, userDetailSchema, usersSchema } from './schemas'
+import { balanceEntriesSchema, inviteesSchema, nodeAccessSchema, profileSchema, quotaSchema, subscriptionTrafficSchema, userCommissionSchema, userDetailSchema, usersSchema } from './schemas'
 import { TIMELINE_PAGE } from './timeline'
 import { filterParam, type UserFilterBody } from './userFilter'
 export { bulkBanSchema }
@@ -363,5 +363,15 @@ export function useUserPurgePreview(id: string, enabled: boolean) {
     // 预览要反映此刻的数据：每次打开都重取，不用缓存
     gcTime: 0,
     staleTime: 0,
+  })
+}
+
+/** 一份订阅的流量历史（近 31 天按日、近 72 小时按小时）；入账是每小时汇总，所以 1 分钟内不重取 */
+export function useSubscriptionTraffic(subId: string) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...UK, 'traffic', subId],
+    queryFn: ({ signal }) => api.get(`v1/subscriptions/${encodeURIComponent(subId)}/traffic`, subscriptionTrafficSchema, { signal }),
+    staleTime: 60_000,
   })
 }
