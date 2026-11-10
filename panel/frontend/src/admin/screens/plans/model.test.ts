@@ -26,6 +26,7 @@ import {
   draftVersion,
   emptyCreate,
   filterPlans,
+  sortPlans,
   formatTraffic,
   isDetailTab,
   isKindFilter,
@@ -224,6 +225,17 @@ describe('list filters', () => {
     expect(filterPlans(rows, { kind: 'all', status: 'all', q: 'standard' }).map((r) => r.id)).toEqual(['a'])
     expect(filterPlans(rows, { kind: 'all', status: 'all', q: 'ONCE' }).map((r) => r.id)).toEqual(['b'])
   })
+
+  it('moves hidden plans to the end as one group', () => {
+    const rows = [
+      planRow({ id: 'hidden-a', visibility: 'hidden' }),
+      planRow({ id: 'visible-a', visibility: 'public' }),
+      planRow({ id: 'hidden-b', visibility: 'hidden' }),
+      planRow({ id: 'visible-b', visibility: 'authenticated' }),
+    ]
+    expect(sortPlans(rows).map((r) => r.id)).toEqual(['visible-a', 'visible-b', 'hidden-a', 'hidden-b'])
+  })
+
 
   it('counts kinds by status only', () => {
     const rows = [

@@ -167,6 +167,11 @@ export function filterPlans(rows: readonly PlanRow[], f: { kind: KindFilter; sta
   })
 }
 
+/** 套餐列表排序：后端已经按正式排序号返回；只把用户端隐藏的套餐整体挪到最后，保持每组原有顺序。 */
+export function sortPlans(rows: readonly PlanRow[]): PlanRow[] {
+  return rows.filter((r) => r.visibility !== 'hidden').concat(rows.filter((r) => r.visibility === 'hidden'))
+}
+
 /** 类型页签计数：只按状态筛，不看搜索词（与设计稿一致） */
 export function kindCounts(rows: readonly PlanRow[], status: StatusFilter): Record<KindFilter, number> {
   const out: Record<KindFilter, number> = { all: 0, subscription: 0, one_time: 0 }

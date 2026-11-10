@@ -1948,3 +1948,4 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **上线**：二进制 sha256 fd5ff744a6307de6…；备份 pandora-postgres-20261110T092041Z.dump.age 已校验；库 124→**125**；回滚 /root/pandora-predeploy-20261110-sort-1da5f371/pandora.prev（sort_order 列留着不影响旧版，也可跑 Down）；readyz 200，5 分钟 0 warn。plans 21 行，sort_order 10…210。
 - **验收**：真实后台 GET v1/plans 21 条；PUT v1/plans/order 对调前两条 → 列表顺序随之变化，再还原，顺序与调整前逐项相同；审计 plan.order 2 条（对调与还原）。
 - **未验证**：用户端目录与换套餐目标的顺序没逐页看；后台界面的上移/下移按钮没点（只测了接口）。
+- **后台套餐列表隐藏套餐整体后置（2026-11-10，用户「我们不展示的套餐往后挪啊，排序也不对，隐藏的是一批别分开」；本地未提交）**：线上已有套餐正式 `sort_order`，后端已经按排序号返回；此前前端直接显示接口顺序，导致隐藏套餐穿插。后台 `PlanList` 现在经过 `sortPlans`：先保持后端正式顺序显示非 `visibility=hidden`，再整体显示所有隐藏套餐；不重新按创建时间或推荐字段排序，避免覆盖管理员已设的排序。补了 model 单测验证两组相邻且组内顺序保持。验证：套餐 model vitest 76 例通过、typecheck、eslint、frontend build 通过。待主会话发布。

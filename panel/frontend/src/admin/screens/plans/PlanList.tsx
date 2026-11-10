@@ -10,6 +10,7 @@ import { useCatalogFailure } from './failure'
 import { copyForm, flippedSalesBody, lineLabel, pendingNote, priceChips, rowMenu, switchView, type RowMenuKey, type SwitchKey } from './listActions'
 import {
   filterPlans,
+  sortPlans,
   kindCounts,
   KIND_LABELS,
   PLAN_STATUS_VIEW,
@@ -138,7 +139,7 @@ export function PlanList(props: {
       >
         {(rows) => (
           <PlanTable
-            rows={filterPlans(rows, state)}
+            rows={sortPlans(filterPlans(rows, state))}
             hasAny={rows.length > 0}
             poolNames={poolNames}
             busyId={busyId}
