@@ -42,6 +42,8 @@ func nodeToStash(n Node, uuid string) (map[string]any, string) {
 		return nil, strings.ReplaceAll(reason, "mihomo", "Stash")
 	}
 	delete(p, "ech-opts")
+	// Stash 文档没有 sing-mux（smux），带上不认识的字段整条代理导入失败。
+	delete(p, "smux")
 
 	switch n.Type {
 	case "hysteria2":

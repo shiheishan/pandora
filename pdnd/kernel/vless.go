@@ -40,6 +40,7 @@ type vlessAdapter struct {
 	// sessions 是按用户的在途连接表与原子流量计数（user_sessions.go）。
 	sessions      userSessions
 	online        onlineDevices
+	muxUDP        udpSessionQuota // sing-mux 里 UDP 子流的每用户会话名额（singmux.go）
 	listener      net.Listener
 	packet        net.PacketConn
 	httpServer    *http.Server
@@ -664,6 +665,15 @@ func (a *vlessAdapter) serveConnSession(ctx context.Context, conn net.Conn, real
 	if destination.Command == vlessMux {
 		return a.handleVLESSMux(ctx, conn, user, realitySession, ip)
 	}
+	protocol := "vless"
+	if realitySession != nil {
+		// Keep the authenticated transport boundary explicit for future policy
+		// hooks; the route contract remains protocol-agnostic.
+		protocol = "vless-reality"
+	}
+	if isSingMuxDestination(destination.Host, destination.Port) {
+		return serveSingMux(ctx, conn, nil, user, sess, singMuxEnv{protocol: protocol, plane: a.plane, limiter: a.limiters.For(user), udpQuota: &a.muxUDP, connErr: a.connErr})
+	}
 	sourceIP, _ := netip.ParseAddr(ip)
 	var sourcePort uint16
 	if _, port, parseErr := net.SplitHostPort(conn.RemoteAddr().String()); parseErr == nil {
@@ -671,12 +681,7 @@ func (a *vlessAdapter) serveConnSession(ctx context.Context, conn net.Conn, real
 			sourcePort = uint16(parsed)
 		}
 	}
-	meta := route.Meta{Domain: destination.Domain, IP: destination.IP, Port: destination.Port, Network: "tcp", Protocol: "vless", SourceIP: sourceIP, SourcePort: sourcePort, UserID: user.ID}
-	if realitySession != nil {
-		// Keep the authenticated transport boundary explicit for future policy
-		// hooks; the route contract remains protocol-agnostic.
-		meta.Protocol = "vless-reality"
-	}
+	meta := route.Meta{Domain: destination.Domain, IP: destination.IP, Port: destination.Port, Network: "tcp", Protocol: protocol, SourceIP: sourceIP, SourcePort: sourcePort, UserID: user.ID}
 	upstream, err := a.plane.DialTCP(ctx, meta, M.ParseSocksaddrHostPort(destination.Host, destination.Port))
 	if err != nil {
 		return err

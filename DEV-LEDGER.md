@@ -463,7 +463,7 @@
 ## 已核实、故意没做（2026-10-29，原因是节点端 pdnd 做不到，面板开放了只会下发连不上的节点）
 - Shadowsocks 的 obfs / plugin：`pdnd/kernel/shadowsocks.go:134`、`shadowsocks2022.go:163` 明确拒绝 plugin 传输。
 - VLESS Encryption（ML-KEM 后量子握手）：pdnd 没有实现（`mlkem` 只出现在 REALITY 分叉的 TLS 曲线名里）；自己写服务端握手又没有真客户端可验证。
-- 多路复用（smux / yamux / h2mux）与 padding：pdnd 没有 sing-mux（`go.mod` 无依赖），只有 VLESS / VMess 的 Xray 式 mux.cool（`kernel/vless_mux.go`）与 AnyTLS 自带的多路复用（`padding_scheme` 已在面板暴露）。往 sing-box / Clash 客户端配置里写 multiplex 会让它们连不上 pdnd。
+- ~~多路复用（smux / yamux / h2mux）与 padding~~：2026-11-10 已做，见下「sing-mux 多路复用」。
 - brutal：hysteria2 的 `bandwidth_up / bandwidth_down`（内核 `up_mbps / down_mbps`）面板已有，就是 brutal 拥塞控制的上下行带宽。
 - Hysteria2 端口跳跃（`hop_interval`）：pdnd 没有多端口监听；只能由运维在服务器上用 nftables / iptables 把一段 UDP 端口转到监听端口，面板只能在订阅里多写 `mport` 之类的字段。没有节点端配套，且没有真客户端验证，先不开；要做需要用户确认「仅渲染 + 运维自己配转发」这个口径。
 - 支付渠道（支付宝当面付、Coinbase、Mgate）：没有商户账号，无法对真实网关验证回调签名与金额，资金链路上不上线未验证的代码。
@@ -472,7 +472,15 @@
 - 流量重置的日历口径（每月 1 号、每年 1 月 1 日清零）：每月重置已做（见上），但起算日固定是开通日，没有「按自然月 1 号」的选项；老套餐也不能把 `traffic_reset` 改成 month（要让已发的订阅换配额行，得单独做迁移方案）。
 - 客户端下载的版本号与更新提示：下载链接已做（见上），但只给地址；按系统给版本号、提示用户有新版本需要先定产品口径（谁来维护版本号、是否做 App 内检测）。
 - pdnd 的 WireGuard 出站、DNS 规则、geosite；多语言：都没动，体量大，需要单独立项。（一个节点进程接多个面板已做，见 V-11。）
-- 与 xbnode 对比仍差的：sing-mux（见上）、WebSocket early data（`ed`）、入站 PROXY protocol、VLESS Encryption。这四项没有排期。
+- 与 xbnode 对比仍差的：WebSocket early data（`ed`）、入站 PROXY protocol、VLESS Encryption，这三项没有排期。sing-mux 已于 2026-11-10 做完（见下）。
+
+## sing-mux 多路复用（2026-11-10，用户要求；本地提交，未部署）
+- 用户原话：「多路复用的功能我们有吗，还有参数呢……最好的参数是h2mux 12-16之间，填充就不知道要不要做了」。用户定的三项：12-16 指最大连接数；填充做成开关，默认关；适用 VLESS / VMess / Trojan / SS。
+- 节点端：`pdnd/kernel/singmux.go` 接 `github.com/sagernet/sing-mux` v0.3.5 的服务端，五种入站（VLESS、VMess、Trojan、SS、SS2022）认证后遇到复用地址就交给它，自动认 smux / yamux / h2mux 与填充；不强制填充，不开 Brutal；外层连接算一个用户会话，UDP 子流计入名额。顺带修了 SS 读端：sing-shadowsocks 批量写会产生空块，原来按非法长度断开，导致 SS2022 + smux 连不上，现在验过标签后跳过。
+- 面板：`client_mux_protocol`（关 / h2mux / smux / yamux）、`client_mux_max_connections`（1–64，说明里写了实测 12–16）、`client_mux_padding`（默认关）；VLESS 开了 Vision 再开复用会被拒。订阅里 Clash Meta 写 `smux`，sing-box 写 `multiplex`；Premium、Stash 和其他格式不写。
+- 已验证：sing-mux 自带客户端 × 五种入站 × 三种复用 × 填充开关，TCP 和两种 UDP 都通，所有子流只占一条外层连接，流量计入用户，吊销用户后子流会断；面板 protocol、render、handler 测试与 lint 通过；发布体积 32,956,578 字节，预算 33,200,000。
+- **未验证**：真 mihomo、sing-box 客户端连线上节点。这一步要先部署新 pdnd（交主会话），再按 node-change-protocol 用真实客户端开 h2mux 测一次。
+- 回滚：节点端不开复用的客户端不受影响；面板把复用设成关，订阅就不再写复用。
 
 ## 未完成（按顺序做，next_action 在最后）
 > 下面 A、B、C 三节已做完（见上），只剩 D（构建上线）；D 需要用户授权，不能自行上线。

@@ -69,17 +69,27 @@ func (s *ss2022Conn) Read(p []byte) (int, error) {
 		return n, nil
 	}
 	var encryptedLength [2 + ss2022Overhead]byte
-	if _, err := io.ReadFull(s.conn, encryptedLength[:]); err != nil {
-		return 0, err
-	}
-	plainLength, err := s.readAEAD.Open(encryptedLength[:0], fillSSNonce(&s.nonce, s.readNonce), encryptedLength[:], nil)
-	s.readNonce++
-	if err != nil || len(plainLength) != 2 {
-		return 0, errors.New("shadowsocks 2022 frame length authentication failed")
-	}
-	length := int(uint16(plainLength[0])<<8 | uint16(plainLength[1]))
-	if length == 0 || length > ss2022MaxReadChunk {
-		return 0, errors.New("shadowsocks 2022 frame length invalid")
+	length := 0
+	for length == 0 {
+		if _, err := io.ReadFull(s.conn, encryptedLength[:]); err != nil {
+			return 0, err
+		}
+		plainLength, err := s.readAEAD.Open(encryptedLength[:0], fillSSNonce(&s.nonce, s.readNonce), encryptedLength[:], nil)
+		s.readNonce++
+		if err != nil || len(plainLength) != 2 {
+			return 0, errors.New("shadowsocks 2022 frame length authentication failed")
+		}
+		length = int(uint16(plainLength[0])<<8 | uint16(plainLength[1]))
+		if length > ss2022MaxReadChunk {
+			return 0, errors.New("shadowsocks 2022 frame length invalid")
+		}
+		if length == 0 {
+			// 空块（只有认证标签）：sing-shadowsocks 的批量写遇到空缓冲就写这样一块（sing-box 在
+			// SS 2022 上开 smux 时会出现），它自己的服务端照收。验过标签跳过，读下一块。
+			if err := ssSkipEmptyChunk(s.conn, s.readAEAD, &s.nonce, &s.readNonce); err != nil {
+				return 0, errors.New("shadowsocks 2022 frame authentication failed")
+			}
+		}
 	}
 	frameLen := length + ss2022Overhead
 	bp, frame := base.GetFrameBuf(frameLen)

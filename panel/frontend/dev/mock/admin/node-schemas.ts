@@ -1275,7 +1275,10 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "cipher"
       ],
       "allowed_properties": [
-        "cipher"
+        "cipher",
+        "client_mux_protocol",
+        "client_mux_max_connections",
+        "client_mux_padding"
       ],
       "methods": [
         "aes-128-gcm",
@@ -1284,8 +1287,22 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "2022-blake3-aes-128-gcm",
         "2022-blake3-aes-256-gcm"
       ],
+      "enums": {
+        "client_mux_protocol": [
+          "h2mux",
+          "smux",
+          "yamux"
+        ]
+      },
+      "property_types": {
+        "client_mux_max_connections": "number",
+        "client_mux_padding": "boolean"
+      },
       "hints": {
-        "cipher": "2022 开头的是 Shadowsocks 2022：服务端密钥由面板按节点生成，用户密钥跟随各自的订阅链接，不用填密码；Clash Premium、Surfboard、Loon、Stash 不支持，这几种订阅里会略过该节点。"
+        "cipher": "2022 开头的是 Shadowsocks 2022：服务端密钥由面板按节点生成，用户密钥跟随各自的订阅链接，不用填密码；Clash Premium、Surfboard、Loon、Stash 不支持，这几种订阅里会略过该节点。",
+        "client_mux_max_connections": "客户端最多建几条物理 TCP，流平摊在上面；h2mux 实测 12–16 最好。留空用客户端默认。",
+        "client_mux_padding": "开了客户端给开头几帧加随机填充，让流量特征不那么好认，多一点流量；不开也能连。",
+        "client_mux_protocol": "只进订阅：Clash Meta、sing-box 客户端把多条连接合进少数几条 TCP，省掉每次握手。节点端自动识别，不用改节点。VLESS 开了流控（Vision）时不能开。"
       },
       "note": "只有加密方式一项；用户密钥由面板按订阅生成。",
       "fields": [
@@ -1293,6 +1310,40 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "path": "cipher",
           "label": "加密方式",
           "default": "aes-256-gcm"
+        },
+        {
+          "path": "client_mux_protocol",
+          "label": "多路复用（客户端）",
+          "advanced": true,
+          "option_labels": {
+            "": "关闭",
+            "h2mux": "h2mux（推荐）"
+          }
+        },
+        {
+          "path": "client_mux_max_connections",
+          "label": "最大连接数",
+          "advanced": true,
+          "show_if": {
+            "client_mux_protocol": [
+              "h2mux",
+              "smux",
+              "yamux"
+            ]
+          },
+          "placeholder": "留空用客户端默认"
+        },
+        {
+          "path": "client_mux_padding",
+          "label": "填充",
+          "advanced": true,
+          "show_if": {
+            "client_mux_protocol": [
+              "h2mux",
+              "smux",
+              "yamux"
+            ]
+          }
         }
       ]
     },
@@ -1635,7 +1686,10 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "mask_password",
         "cert_challenge",
         "dns_provider",
-        "dns_env"
+        "dns_env",
+        "client_mux_protocol",
+        "client_mux_max_connections",
+        "client_mux_padding"
       ],
       "enums": {
         "cert_challenge": [
@@ -1646,6 +1700,11 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "self",
           "acme",
           "file"
+        ],
+        "client_mux_protocol": [
+          "h2mux",
+          "smux",
+          "yamux"
         ],
         "dns_provider": [
           "alidns",
@@ -1690,6 +1749,8 @@ export const NODE_PROTOCOL_SCHEMAS = {
         ]
       },
       "property_types": {
+        "client_mux_max_connections": "number",
+        "client_mux_padding": "boolean",
         "congestion": "boolean",
         "dns_env": "json",
         "downlink_capacity": "number",
@@ -1712,6 +1773,9 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
         "cert_mode": "自签（缺省）：面板自动生成长期自签证书，订阅带指纹，客户端只认这一张，全程不用填。自动申请：节点向 Let's Encrypt 申请并续期（缺省 HTTP-01，要 80 端口通公网；证书名用客户端 SNI，没填用节点地址），选它即同意其订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
+        "client_mux_max_connections": "客户端最多建几条物理 TCP，流平摊在上面；h2mux 实测 12–16 最好。留空用客户端默认。",
+        "client_mux_padding": "开了客户端给开头几帧加随机填充，让流量特征不那么好认，多一点流量；不开也能连。",
+        "client_mux_protocol": "只进订阅：Clash Meta、sing-box 客户端把多条连接合进少数几条 TCP，省掉每次握手。节点端自动识别，不用改节点。VLESS 开了流控（Vision）时不能开。",
         "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "fallback": "选填，host:port。回落目标是一个明文 HTTP 站点，认证失败的探测会被转过去，让节点看起来像个普通网站；可以填本机（如 127.0.0.1:80 的本机 nginx），不能填内网地址。留空时回一个中性的 404 页面。只在 tcp 传输上生效。",
@@ -2105,6 +2169,40 @@ export const NODE_PROTOCOL_SCHEMAS = {
               "mkcp"
             ]
           }
+        },
+        {
+          "path": "client_mux_protocol",
+          "label": "多路复用（客户端）",
+          "advanced": true,
+          "option_labels": {
+            "": "关闭",
+            "h2mux": "h2mux（推荐）"
+          }
+        },
+        {
+          "path": "client_mux_max_connections",
+          "label": "最大连接数",
+          "advanced": true,
+          "show_if": {
+            "client_mux_protocol": [
+              "h2mux",
+              "smux",
+              "yamux"
+            ]
+          },
+          "placeholder": "留空用客户端默认"
+        },
+        {
+          "path": "client_mux_padding",
+          "label": "填充",
+          "advanced": true,
+          "show_if": {
+            "client_mux_protocol": [
+              "h2mux",
+              "smux",
+              "yamux"
+            ]
+          }
         }
       ]
     },
@@ -2406,7 +2504,10 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "tls_settings.allow_insecure",
         "cert_challenge",
         "dns_provider",
-        "dns_env"
+        "dns_env",
+        "client_mux_protocol",
+        "client_mux_max_connections",
+        "client_mux_padding"
       ],
       "enums": {
         "cert_challenge": [
@@ -2417,6 +2518,11 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "self",
           "acme",
           "file"
+        ],
+        "client_mux_protocol": [
+          "h2mux",
+          "smux",
+          "yamux"
         ],
         "dns_provider": [
           "alidns",
@@ -2497,6 +2603,8 @@ export const NODE_PROTOCOL_SCHEMAS = {
         ]
       },
       "property_types": {
+        "client_mux_max_connections": "number",
+        "client_mux_padding": "boolean",
         "congestion": "boolean",
         "dns_env": "json",
         "downlink_capacity": "number",
@@ -2526,6 +2634,9 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
         "cert_mode": "自签（缺省）：面板自动生成长期自签证书，订阅带指纹，客户端只认这一张，全程不用填。自动申请：节点向 Let's Encrypt 申请并续期（缺省 HTTP-01，要 80 端口通公网；证书名用客户端 SNI，没填用节点地址），选它即同意其订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
+        "client_mux_max_connections": "客户端最多建几条物理 TCP，流平摊在上面；h2mux 实测 12–16 最好。留空用客户端默认。",
+        "client_mux_padding": "开了客户端给开头几帧加随机填充，让流量特征不那么好认，多一点流量；不开也能连。",
+        "client_mux_protocol": "只进订阅：Clash Meta、sing-box 客户端把多条连接合进少数几条 TCP，省掉每次握手。节点端自动识别，不用改节点。VLESS 开了流控（Vision）时不能开。",
         "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "fallback": "选填，host:port。回落目标是一个明文 HTTP 站点，认证失败的探测会被转过去，让节点看起来像个普通网站；可以填本机（如 127.0.0.1:80 的本机 nginx），不能填内网地址。留空时回一个中性的 404 页面。只在 tcp 传输上生效。",
@@ -3109,6 +3220,40 @@ export const NODE_PROTOCOL_SCHEMAS = {
               "xhttp-h3"
             ]
           }
+        },
+        {
+          "path": "client_mux_protocol",
+          "label": "多路复用（客户端）",
+          "advanced": true,
+          "option_labels": {
+            "": "关闭",
+            "h2mux": "h2mux（推荐）"
+          }
+        },
+        {
+          "path": "client_mux_max_connections",
+          "label": "最大连接数",
+          "advanced": true,
+          "show_if": {
+            "client_mux_protocol": [
+              "h2mux",
+              "smux",
+              "yamux"
+            ]
+          },
+          "placeholder": "留空用客户端默认"
+        },
+        {
+          "path": "client_mux_padding",
+          "label": "填充",
+          "advanced": true,
+          "show_if": {
+            "client_mux_protocol": [
+              "h2mux",
+              "smux",
+              "yamux"
+            ]
+          }
         }
       ]
     },
@@ -3158,7 +3303,10 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "tls_settings.allow_insecure",
         "cert_challenge",
         "dns_provider",
-        "dns_env"
+        "dns_env",
+        "client_mux_protocol",
+        "client_mux_max_connections",
+        "client_mux_padding"
       ],
       "enums": {
         "cert_challenge": [
@@ -3169,6 +3317,11 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "self",
           "acme",
           "file"
+        ],
+        "client_mux_protocol": [
+          "h2mux",
+          "smux",
+          "yamux"
         ],
         "dns_provider": [
           "alidns",
@@ -3251,6 +3404,8 @@ export const NODE_PROTOCOL_SCHEMAS = {
         ]
       },
       "property_types": {
+        "client_mux_max_connections": "number",
+        "client_mux_padding": "boolean",
         "congestion": "boolean",
         "dns_env": "json",
         "downlink_capacity": "number",
@@ -3276,6 +3431,9 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
         "cert_mode": "自签（缺省）：面板自动生成长期自签证书，订阅带指纹，客户端只认这一张，全程不用填。自动申请：节点向 Let's Encrypt 申请并续期（缺省 HTTP-01，要 80 端口通公网；证书名用客户端 SNI，没填用节点地址），选它即同意其订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
+        "client_mux_max_connections": "客户端最多建几条物理 TCP，流平摊在上面；h2mux 实测 12–16 最好。留空用客户端默认。",
+        "client_mux_padding": "开了客户端给开头几帧加随机填充，让流量特征不那么好认，多一点流量；不开也能连。",
+        "client_mux_protocol": "只进订阅：Clash Meta、sing-box 客户端把多条连接合进少数几条 TCP，省掉每次握手。节点端自动识别，不用改节点。VLESS 开了流控（Vision）时不能开。",
         "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "grpc_path": "旧字段名，与 serviceName 二选一即可。",
@@ -3776,6 +3934,40 @@ export const NODE_PROTOCOL_SCHEMAS = {
             "network": [
               "xhttp",
               "xhttp-h3"
+            ]
+          }
+        },
+        {
+          "path": "client_mux_protocol",
+          "label": "多路复用（客户端）",
+          "advanced": true,
+          "option_labels": {
+            "": "关闭",
+            "h2mux": "h2mux（推荐）"
+          }
+        },
+        {
+          "path": "client_mux_max_connections",
+          "label": "最大连接数",
+          "advanced": true,
+          "show_if": {
+            "client_mux_protocol": [
+              "h2mux",
+              "smux",
+              "yamux"
+            ]
+          },
+          "placeholder": "留空用客户端默认"
+        },
+        {
+          "path": "client_mux_padding",
+          "label": "填充",
+          "advanced": true,
+          "show_if": {
+            "client_mux_protocol": [
+              "h2mux",
+              "smux",
+              "yamux"
             ]
           }
         }

@@ -34,6 +34,7 @@ type trojanAdapter struct {
 	users      map[string]trojanUser
 	sessions   userSessions
 	online     onlineDevices
+	muxUDP     udpSessionQuota // sing-mux 里 UDP 子流的每用户会话名额（singmux.go）
 	listener   net.Listener
 	httpServer *http.Server
 	plane      DataPlane
@@ -491,16 +492,19 @@ func (a *trojanAdapter) serveConn(ctx context.Context, conn net.Conn, realitySes
 	if destination.Command == trojanCommandUDP {
 		return a.handleTrojanUDP(ctx, conn, user, destination, realitySession, ip)
 	}
+	protocol := "trojan"
+	if realitySession != nil {
+		protocol = "trojan-reality"
+	}
+	if isSingMuxDestination(destination.Host, destination.Port) {
+		return serveSingMux(ctx, conn, nil, user, sess, singMuxEnv{protocol: protocol, plane: a.plane, limiter: a.limiters.For(user), udpQuota: &a.muxUDP, connErr: a.connErr})
+	}
 	sourceIP, _ := netip.ParseAddr(ip)
 	var sourcePort uint16
 	if _, port, splitErr := net.SplitHostPort(conn.RemoteAddr().String()); splitErr == nil {
 		if parsed, parseErr := strconv.ParseUint(port, 10, 16); parseErr == nil {
 			sourcePort = uint16(parsed)
 		}
-	}
-	protocol := "trojan"
-	if realitySession != nil {
-		protocol = "trojan-reality"
 	}
 	meta := route.Meta{Domain: destination.Domain, IP: destination.IP, Port: destination.Port, Network: "tcp", Protocol: protocol, SourceIP: sourceIP, SourcePort: sourcePort, UserID: user.ID}
 	upstream, err := a.plane.DialTCP(ctx, meta, M.ParseSocksaddrHostPort(destination.Host, destination.Port))

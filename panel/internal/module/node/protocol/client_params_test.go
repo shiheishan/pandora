@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -17,6 +18,40 @@ func TestClientParamsValidate(t *testing.T) {
 	other := `{"transport":"TCP","client_bbr_profile":"standard"}`
 	if _, fields := Validate("mieru", 2999, json.RawMessage(other)); fields["protocol_config.client_bbr_profile"] == "" {
 		t.Fatalf("别的协议的参数没报错: %v", fields)
+	}
+}
+
+func TestMuxClientParams(t *testing.T) {
+	mux := `"client_mux_protocol":"h2mux","client_mux_max_connections":14,"client_mux_padding":true`
+	for _, tc := range []struct {
+		name, typ, cfg string
+		port           int
+		wantField      string
+	}{
+		{"vmess", "vmess", `{"tls":0,"network":"tcp",` + mux + `}`, 10090, ""},
+		{"vless 无流控", "vless", `{"tls":2,"network":"tcp",` + mux + `,` + parityRealitySettings() + `}`, 443, ""},
+		{"trojan", "trojan", `{"tls":2,"network":"tcp",` + mux + `,` + parityRealitySettings() + `}`, 7446, ""},
+		{"shadowsocks", "shadowsocks", `{"cipher":"aes-128-gcm",` + mux + `}`, 8388, ""},
+		{"vless Vision 不能开", "vless", `{"tls":2,"network":"tcp","flow":"xtls-rprx-vision",` + mux + `,` + parityRealitySettings() + `}`, 443, "protocol_config.client_mux_protocol"},
+		{"vless Vision 关着可以", "vless", `{"tls":2,"network":"tcp","flow":"xtls-rprx-vision","client_mux_protocol":"",` + parityRealitySettings() + `}`, 443, ""},
+		{"协议取值", "vmess", `{"tls":0,"network":"tcp","client_mux_protocol":"mux.cool"}`, 10090, "protocol_config.client_mux_protocol"},
+		{"连接数上限", "vmess", `{"tls":0,"network":"tcp","client_mux_protocol":"smux","client_mux_max_connections":65}`, 10090, "protocol_config.client_mux_max_connections"},
+		{"别的协议没有", "hysteria2", `{"client_mux_protocol":"h2mux"}`, 443, "protocol_config.client_mux_protocol"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, fields := Validate(tc.typ, tc.port, json.RawMessage(tc.cfg))
+			if tc.wantField == "" {
+				for k, v := range fields {
+					if strings.HasPrefix(k, "protocol_config.client_mux") {
+						t.Fatalf("合法的复用参数被拒: %s=%s", k, v)
+					}
+				}
+				return
+			}
+			if fields[tc.wantField] == "" {
+				t.Fatalf("没在 %s 上报错: %v", tc.wantField, fields)
+			}
+		})
 	}
 }
 
