@@ -1938,3 +1938,6 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **插曲**：「韩国家宽vv」第一次升级下载超时（download_failed，旧版照常运行未受影响），重发一次成功；升级任务共 51 条（50 成功、1 失败）。
 - **回滚**：分发目录换回 /opt/pandora/pdnd-dist.bak-20261110-ce988929；节点 cp -p /usr/local/bin/pandora-native.prev /usr/local/bin/pandora-native && systemctl restart pandora-native（.prev 现在是 ce988929）；面板见上。
 - **未验证**：只有金丝雀一台做了真实客户端对比，其余 49 台只核对了升级状态、心跳与节点 running；新字段对「备用通道」真实切换没有验证（只报配置事实）。
+
+- **Clash Meta 模板 fake-ip→redir-host：本地完成，待发（2026-11-10，用户「改」「你看一下怎么发」）**：来源 `安卓Windows客户端开发` 会话的提交 `2088c1e77`（用户反馈：装了我们订阅后含 FlClash 的安卓手机上其他 App 被 DNS / fake-ip 搞坏）。摘到 `rel-tpl2`（接在 `rel-sort` 之上，`355813e18` + 清理 `fake-ip-filter` 残留与规则文档的跟进提交），只改 Clash Meta 模板与 golden，**无迁移**。检查：subscription / node 模块测试、refactorcheck 通过，golden 重生成；真 mihomo v1.19.33 载入模板 dns/sniffer 段 `test is successful`。制品 `ops-local/pandora-rel-tpl2` sha256 `cb7fec7b4e34…`，部署须在套餐排序（00125）上线之后（binary 含它）。
+- **风险（推测，未验证）**：redir-host 且 sniffer 不改写目标时，TUN 模式下国外站点可能按国内 DoH 解析出被污染的 IP；nameserver-policy 里的 AI 与常用海外站点走节点解析不受影响。**回滚**：换回上一版二进制即可，已下发到客户端的配置要等用户刷新订阅才变回。上线后须用真实客户端核对海外站（非 AI 名单）与国内站是否正常。
