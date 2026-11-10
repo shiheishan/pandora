@@ -1954,3 +1954,5 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **未验证**：只测了一个节点、一个时刻；redir-host 下非规则内海外站被污染 IP 的风险（推测）没排除；真实用户反馈待观察。
 
 - **套餐列表「隐藏套餐后置」+ 上移下移对齐：本地完成，待发（2026-11-10，用户反馈隐藏套餐穿插在中间）**：功能优化会话的 `0d7c24548` 原本基于 main（没有套餐排序界面），直接发会与「上移 / 下移」找邻居的顺序对不上；我在线上线 `rel-tpl3`（bc4acd4ef）之上并入，分支 `rel-hide`，提交 `559953cc8`：表里显示与上移下移同用 `sortPlans(filterPlans())`，隐藏组与可见组交界处的上移 / 下移禁用（`canMove`）。仅前端，无迁移无后端改动。检查：eslint+knip、typecheck、vitest 2293 全过、构建、web 预算、refactorcheck、gitleaks；制品 `ops-local/pandora-rel-hide` sha256 `5d47a5e23e4c…`。未验证：浏览器里没点；CI 类检查未跑。回滚换回上一版二进制。
+
+- **Clash Meta 模板：普通域名走系统 DNS（照参考配置），本地完成，待用户定是否发（2026-11-10）**：来源 `安卓Windows客户端开发` 的 `1ce10ee29`（用户：「和瑶瑶他们的配置一样，我们只是多几个备用 DoH」）；并入 `rel-dns`（接在 `rel-hide` 之上，源码提交 `17ac30d53` + 跟进），去掉 `nameserver`、`nameserver-policy`，保留 `proxy-server-nameserver(-policy)`；规则文档与注释已同步。subscription 测试、refactorcheck 通过，制品 `ops-local/pandora-rel-dns`。**实测发现（本机）**：用这份配置起临时 mihomo 作 DNS，www.google.com 解析到 31.13.92.37、chatgpt.com 解析到 173.252.88.133（系统 DNS 被污染，非 Google / OpenAI 地址）；www.baidu.com、claude.ai 正常。TUN 模式下若 sniffer 不改写目标，这类域名会连到被污染的 IP。建议配套把 sniffer `override-destination` 改回 true（redir-host 的常规搭配），未做、待用户定。
