@@ -88,7 +88,7 @@ func stableSchemas() []Schema {
 			Enums: map[string][]string{"network": {"udp"}, "cert_mode": {"self", "acme", "file"}, "obfs.type": {"salamander"}},
 			PropertyTypes: map[string]string{
 				"ignore_client_bandwidth": "boolean",
-				"bandwidth.up": "number", "bandwidth.down": "number",
+				"bandwidth.up":            "number", "bandwidth.down": "number",
 				"tls_settings.allow_insecure": "boolean"},
 			SensitiveProperties: []string{"obfs.password"},
 			Hints:               withCertModeHints(nil)},
