@@ -1875,3 +1875,9 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **观察项**：「🇭🇰TCP兜底测试」在推广期间 `runtime_status` 有时不是 running（05:33、05:38 CET 各见一次，后复原；推广时正好重启其所在机），原因未查，**推测**是该测试节点原本就不稳定或重启窗口；已升级机上 0 次进程重启。
 - **回滚**：节点端分发目录换回 `/opt/pandora/pdnd-dist.bak-20261110-b60f14b3`，节点手工回退 `cp -p /usr/local/bin/pandora-native.prev /usr/local/bin/pandora-native && systemctl restart pandora-native`；面板 `/root/pandora-predeploy-20261110-mux-da9bfd68/pandora.prev`。
 - **没做 / 未验证**：mux 没有在任何节点上长期打开（默认关，产品决定权在用户；打开方式：后台节点的客户端参数「多路复用」）；UDP over mux 无真实客户端测；CI（-race、golangci、deadcode）未跑，kernel 全量测试的时序抖动未在 CI 复核；其余 10 个未发布 pdnd 提交（A 批防御、三通道、splice、DNS 缓存等）仍未带；未推 GitHub。
+
+- **高速IPv6（Tuic）断流治理与中转 UDP 会话超时放宽（2026-11-10，用户「放宽到5分钟 heartbeat也改成5s」）**：
+  1. 根因确认：ANY 转发层 `SESSION_IDLE` 默认仅 30 秒，落地 Tuic 默认心跳 10 秒；长视频下载完分片后静默容易超过 30 秒导致映射被淘汰，等待 QUIC 超时重连需约 10 秒。
+  2. 落地调整：7 个高速IPv6 节点（香港、日本、新加坡、美国01/02、德国、英国）的 `protocol_config.heartbeat` 统一从默认 10s 缩短至 `5s`，全部 PATCH 200，落地 `pandora-native` 热更新生效，客户端刷新订阅或重新建连即可享受更高频保活。
+  3. 入口调整：`aws日本入口` `/opt/aws-jp-node/etc/agent.env` 追加配置 `ANY_UDP_SESSION_IDLE_SECS=300` 并重启 `aws-jp-agent`，进程已成功读取环境变量，UDP 443 与 TCP 443 正常就绪。双向保护后，即使完全无流量也可保留 5 分钟映射，彻底杜绝断线等重连问题。
+  4. TCP 机制核对：TCP 是有连接状态协议，ANY 转发内核开启了 TCP keepalive（空闲 15s 探测），且无 30 秒暴力拆连接的逻辑，因此 TCP 不存在此类 30 秒空闲被踢的问题。
