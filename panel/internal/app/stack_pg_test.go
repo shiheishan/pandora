@@ -62,4 +62,3 @@ func (s *stack) do(eng *gin.Engine, method, path, body string, hdr map[string]st
 	eng.ServeHTTP(w, req)
 	return w.Code, w.Body.String()
 }
-
