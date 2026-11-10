@@ -245,6 +245,29 @@ func TestEdgeValidateHysteria2(t *testing.T) {
 		`{"network":"udp","cert_path":"`+edgeCert+`","key_path":"`+edgeKey+`","bandwidth":{"up":-1,"down":0}}`,
 	))
 	edgeMustField(t, f, "protocol_config.bandwidth.up")
+
+	// 强制 BBR：布尔、与带宽互斥（0 或没填不算填）、非布尔整份拒绝
+	base := `"network":"udp","cert_path":"` + edgeCert + `","key_path":"` + edgeKey + `"`
+	for _, c := range []struct {
+		raw   string
+		field string
+	}{
+		{`{` + base + `,"ignore_client_bandwidth":true}`, ""},
+		{`{` + base + `,"ignore_client_bandwidth":true,"bandwidth":{"up":0}}`, ""},
+		{`{` + base + `,"ignore_client_bandwidth":false,"bandwidth":{"up":100}}`, ""},
+		{`{` + base + `,"ignore_client_bandwidth":true,"bandwidth":{"up":100}}`, "protocol_config.ignore_client_bandwidth"},
+		{`{` + base + `,"ignore_client_bandwidth":true,"bandwidth":{"down":100}}`, "protocol_config.ignore_client_bandwidth"},
+		{`{` + base + `,"ignore_client_bandwidth":"yes"}`, "protocol_config"},
+	} {
+		_, f := Validate("hysteria2", 443, json.RawMessage(c.raw))
+		if c.field == "" {
+			if len(f) != 0 {
+				t.Fatalf("%s 应通过，实际 %#v", c.raw, f)
+			}
+			continue
+		}
+		edgeMustField(t, f, c.field)
+	}
 }
 
 // --- 6. Juicity / TUIC ---

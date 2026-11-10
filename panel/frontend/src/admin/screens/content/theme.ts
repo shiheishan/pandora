@@ -139,8 +139,10 @@ export function themeSwatches(t: Pick<Theme, 'tokens'>): string[] {
   return THEME_COLORS.map(([, token]) => t.tokens.light[token] ?? LIGHT_DEFAULT[token] ?? `var(${token})`)
 }
 
+const SKIN_LABELS: Readonly<Record<Theme['skin'], string>> = { classic: '经典界面', qiqiyun: '七七云界面', vitayr: 'Vitayr 界面', aurora: '极光界面' }
+
 export function themeSkinLabel(t: Pick<Theme, 'skin'>): string {
-  return t.skin === 'qiqiyun' ? '七七云界面' : '经典界面'
+  return SKIN_LABELS[t.skin]
 }
 
 /** 激活确认框：先说后果。站点名只认系统设置（site.name），不随生效主题变化，在「站点设置」里改 */

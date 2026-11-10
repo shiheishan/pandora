@@ -64,9 +64,9 @@
   gap: 12px;
   width: 100%;
   padding: 15px 14px 15px 15px;
-  border-radius: 18px;
-  background: radial-gradient(280px 140px at 0% 0%, var(--brand-soft), transparent 80%), var(--surface);
-  box-shadow: var(--lift), 0 0 0 1px var(--brand-line);
+  border-radius: var(--card-radius, 18px);
+  background: var(--surface);
+  box-shadow: var(--lift);
   color: var(--text);
   text-decoration: none;
 }
@@ -110,7 +110,7 @@
 
 /* 目录卡：按分类分组；分组线画在下沿，最后一道被卡片圆角裁掉 */
 .toc {
-  border-radius: 20px;
+  border-radius: var(--card-radius, 20px);
   background: var(--surface);
   box-shadow: var(--lift);
   overflow: hidden;
@@ -157,7 +157,7 @@
 }
 
 .item[aria-current] {
-  background: radial-gradient(260px 80px at 0% 50%, var(--brand-soft), transparent 80%), var(--surface-2);
+  background: var(--brand-soft);
   box-shadow: inset 3px 0 0 var(--brand);
   font-weight: var(--fw-semibold);
 }

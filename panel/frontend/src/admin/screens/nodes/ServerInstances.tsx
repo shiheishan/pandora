@@ -3,6 +3,7 @@ import { formatDateTime } from '../../../core/format'
 import { Button, ConfirmModal, QueryView } from '../../../ui'
 import { Row, RowList, SectionTitle, StatusDot } from '../../kit'
 import { InstallModal } from './InstallModal'
+import { transportLabel } from './infra'
 import { heartbeatLabel } from './logic'
 import css from './nodes.module.css'
 import { useServerInstances } from './queries'
@@ -13,7 +14,9 @@ import { useIssueServerToken, useRevokeInstance, type InstallSecret } from './se
 const instanceLabel = (i: ServerInstance): string => i.hostname || i.remote_ip || (i.main ? '主机器' : '新机器')
 
 function instanceMeta(i: ServerInstance): string {
-  const parts = [i.remote_ip, [i.os, i.arch].filter(Boolean).join(' '), i.version].filter(Boolean)
+  const via = transportLabel(i.transport)
+  const parts = [i.remote_ip, [i.os, i.arch].filter(Boolean).join(' '), i.version, via ? `经 ${via}` : ''].filter(Boolean)
+  if (i.online && i.configured_transports.length > 0) parts.push(i.configured_transports.length > 1 ? '备用通道已配置' : '仅 gRPC')
   return parts.join(' · ') || '还没有上报信息'
 }
 

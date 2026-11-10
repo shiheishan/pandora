@@ -70,7 +70,7 @@ function Form({ saved }: { saved: GuardSettings }) {
         footer={
           <>
             <Input
-              label="修改原因（必填，写进审计）"
+              label="修改原因（选填，写进审计）"
               value={reason}
               onChange={(e) => {
                 setReason(e.target.value)
@@ -131,10 +131,33 @@ function Form({ saved }: { saved: GuardSettings }) {
           />
           <SettingRow
             title="命中后先要求人机验证，不直接拦"
-            description="同一来源 IP 超过每分钟上限、或来源是机房与扫描器时，登录与注册弹出人机验证，通过后这个来源 15 分钟内不再被这三类规则挡；名单里的拦截不受影响。要先在「营销 › 注册防护」里配好人机验证，没配好时仍直接拦。"
+            description="同一来源 IP 超过每分钟上限、或来源是机房与扫描器时，登录与注册弹出人机验证，通过后这个来源 15 分钟内不再被这三类规则挡；名单里的拦截不受影响。要先在「用户 › 注册与邀请」里配好人机验证，没配好时仍直接拦。"
             checked={form.siteChallenge}
             onChange={(v) => set({ siteChallenge: v })}
           />
+        </div>
+      </Card>
+
+      <Card title="拉取额度与自动封禁" subtitle="只管订阅拉取；两项默认都不开，打开前先在「只记录」下看几天会影响谁">
+        <div className={css.settingBlock}>
+          <NumberField
+            label="同一订阅链接每天最多拉取（次）"
+            value={form.dailyPullLimit}
+            onChange={(v) => set({ dailyPullLimit: v })}
+            error={errors.sub_daily_pull_limit}
+            hint="按北京时间一天计，超了按上面的处置方式处理。0 表示不限；正常客户端一天拉几次到几十次，建议从 50 起步。放行名单里的令牌不计。"
+          />
+          <SettingRow
+            title="自动临时封禁坏来源"
+            description="同一来源 10 分钟内反复猜链接、超每分钟上限、命中客户端黑名单或扫描器、风险分到拦截线，次数到了下面的数，而且 7 天内没成功拉过订阅，就自动加一条带到期时间的拦截名单。放行名单里的来源不封；封错了到「名单」里删掉那一条。"
+            checked={form.autoBan}
+            onChange={(v) => set({ autoBan: v })}
+          >
+            <div className={css.settingBlock}>
+              <NumberField label="10 分钟内坏请求达到（次）" value={form.autoBanHits} onChange={(v) => set({ autoBanHits: v })} error={errors.auto_ban_hits} hint="5 到 10000，默认 30" />
+              <NumberField label="封多久（分钟）" value={form.autoBanMinutes} onChange={(v) => set({ autoBanMinutes: v })} error={errors.auto_ban_minutes} hint="5 到 43200（30 天），默认 60；同一来源再犯会从再犯时起重新计" />
+            </div>
+          </SettingRow>
         </div>
       </Card>
 

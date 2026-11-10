@@ -44,7 +44,7 @@ export function BehaviorTab() {
       hideOnMobile: true,
       render: (v) => (v.review ? <Tag tone={v.review === 'confirmed' ? 'danger' : 'ok'}>{v.review === 'confirmed' ? '已确认' : '误报'}</Tag> : <span className={css.muted}>待处理</span>),
     },
-    { key: 'at', header: '更新', width: '150px', hideOnMobile: true, render: (v) => <span className={css.mono}>{formatDateTime(v.updated_at)}</span> },
+    { key: 'at', header: '更新', width: '168px', hideOnMobile: true, render: (v) => <span className={css.time}>{formatDateTime(v.updated_at)}</span> },
   ]
 
   return (

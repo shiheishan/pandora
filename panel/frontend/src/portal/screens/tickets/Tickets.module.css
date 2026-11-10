@@ -23,7 +23,7 @@
  * 左列：列表卡（样稿 .tk-list .ti）
  * ------------------------------------------------------------------------- */
 .list {
-  border-radius: 20px;
+  border-radius: var(--card-radius, 20px);
   background: var(--surface);
   box-shadow: var(--lift);
   overflow: hidden;
@@ -52,7 +52,7 @@
 }
 
 .itemOn {
-  background: radial-gradient(260px 120px at 0% 0%, var(--brand-soft), transparent 80%), var(--surface-2);
+  background: var(--brand-soft);
   box-shadow: inset 3px 0 0 var(--brand);
 }
 
@@ -244,7 +244,7 @@
   margin: 0;
   padding: 24px;
   list-style: none;
-  background: radial-gradient(color-mix(in srgb, var(--shade) 7%, transparent) 1px, transparent 1.3px) 0 0 / 16px 16px, var(--surface-2);
+  background: var(--surface-2);
 }
 
 .m {

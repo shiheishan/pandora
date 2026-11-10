@@ -34,6 +34,10 @@ type Session struct {
 	delta      bool
 	// upgrade 是建流时由 Hello 定下的升级事实（session_upgrade.go），会话期间不变，读不加锁
 	upgrade SessionUpgradeInfo
+	// transport 是这条流走的通道（Hello.Transport：TransportGRPC 等），会话期间不变，读不加锁
+	transport string
+	// configuredTransports 是建流时由 Hello 定下的节点已配置通道；会话期间不变，读不加锁。
+	configuredTransports []string
 	// dnsProviders、dnsKnown 是建流时由 Hello 定下的节点端 DNS 托管商清单（session_dns.go），会话期间不变，读不加锁
 	dnsProviders map[string]bool
 	dnsKnown     bool
@@ -94,6 +98,8 @@ func newSession(m *Sessions, serverID uuid.UUID, id string, h Hello) *Session {
 		BuildSerial: h.BuildSerial,
 		Arch:        strings.ToLower(strings.TrimSpace(h.Host.Arch)),
 	}
+	s.transport = h.Transport
+	s.configuredTransports = slices.Clone(h.ConfiguredTransports)
 	for id, sha := range h.AppliedConfigs {
 		s.cfgWant[id] = sha
 		s.cfgSent[id] = sha

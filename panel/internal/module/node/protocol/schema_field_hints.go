@@ -27,6 +27,7 @@ var fieldHintDefaults = map[string]string{
 	"obfs.password":                 "混淆密码，客户端要填同一个。",
 	"bandwidth.up":                  "上行带宽上限（Mbps），留空不限；不懂就留空。",
 	"bandwidth.down":                "下行带宽上限（Mbps），留空不限；不懂就留空。",
+	"ignore_client_bandwidth":       "开了以后服务端不按客户端填的带宽硬发（Brutal），一律用 BBR 拥塞控制，客户端也跟着走 BBR。客户端带宽填高于线路实际时会持续丢包、吞吐忽高忽低，开这个更稳；代价是跑不满线路时提速慢一点。开了就不能再填上下行带宽；套餐与用户的限速照常生效，与此无关。",
 	"version":                       "ShadowTLS 协议版本，缺省 3，客户端也要选同一个版本。",
 	"password":                      "客户端连这个节点用的密码，请用足够长的随机串。",
 	"server_port":                   "被借用握手的站点端口，缺省 443。",

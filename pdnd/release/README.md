@@ -110,7 +110,10 @@ CI 已覆盖的部分：`linux-race` job 在 x64 上跑全量 `go test -race` �
   - 冷启动两次：第一次要看到带 `metrics` 的心跳、`health_passed` 配置回执与 ok 的名单回执，且没有证书不对的会话、
     没有缺 `x-request-id` 的流；第二次节点先用落盘缓存装好入站，要看到 Hello 报出已应用的版本、面板不再重发。
 
-  两次冷启动之后停掉模拟面板，再冷启动一次：节点必须用落盘缓存（`cache_dir/nodes/` 下 0600 的 `config.json`
+  两次冷启动之后把配置里的 gRPC 地址指向一个没人听的端口（模拟 9443 被封）、`channels` 依次给 `ws=` 与
+  `https=`（模拟面板同时起了 WebSocket / HTTPS 通道监听），各冷启动一次：节点必须在退避两轮后经该通道接上，
+  面板侧 `transports` 里对应通道的 Hello 数增加、gRPC 的不变，心跳照常；然后停掉模拟面板，再冷启动一次：
+  节点必须用落盘缓存（`cache_dir/nodes/` 下 0600 的 `config.json`
   与 `users.json`，读回时按摘要核对）把入站起来，同样查 SIGTERM 与端口释放。
 
   每次都等端口就绪、面板侧看到上述上报后发 SIGTERM，确认进程退出且端口已释放；通过后输出一行

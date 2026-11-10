@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { isApiError } from '../../../core/api'
 import { formatDateTime, formatMoney, relativeTime } from '../../../core/format'
 import { navigate } from '../../../core/router'
-import { Avatar, BulkAction, BulkBar, PageCount, StatusDot } from '../../kit'
+import { BulkAction, BulkBar, EmptyArt, PageCount, StatusDot } from '../../kit'
 import {
   Button,
   CountBadge,
@@ -24,7 +24,6 @@ import {
   bulkLinkQuery,
   deviceView,
   groupOptionLabel,
-  initial,
   isStatusFilter,
   listParams,
   shortId,
@@ -39,9 +38,10 @@ import {
   type StatusFilter,
   type UserSort,
 } from './model'
-import { bulkPlan, isDialogAction, rowActions, type BulkKind, type RowAction } from './rowActions'
+import { bulkPlan, isDialogAction, isStatusAction, rowActions, STATUS_ACTIONS, type BulkKind, type RowActionKey } from './rowActions'
 import { AdvancedChips, AdvancedFilterPanel } from './AdvancedFilter'
 import { SearchBox } from './SearchBox'
+import { useSetStatus } from './statusAction'
 import { BulkDialog, RowActionHost, type RowTarget } from './UserActions'
 import { actionEntries } from './UserMore'
 import { advChips, patchAdv, type AdvKey, type AdvState } from './userFilter'
@@ -98,8 +98,9 @@ export function UserList({
   }
   const pickedRows = useMemo(() => (users.data?.users ?? []).filter((u) => picked.has(u.id)), [users.data, picked])
 
-  const runRowAction = (u: UserRow, a: RowAction) => {
-    switch (a.key) {
+  const setStatus = useSetStatus()
+  const runRowAction = (u: UserRow, key: RowActionKey) => {
+    switch (key) {
       case 'detail':
         return openUser(u.id)
       case 'traffic':
@@ -109,7 +110,8 @@ export function UserList({
       case 'orders':
         return navigate('/billing/orders', { query: { user_id: u.id } })
       default:
-        if (isDialogAction(a.key)) setRowTarget({ id: u.id, action: a.key })
+        if (isStatusAction(key)) void setStatus(u, STATUS_ACTIONS[key])
+        else if (isDialogAction(key)) setRowTarget({ id: u.id, action: key })
     }
   }
   const groups = useUserGroups()
@@ -232,6 +234,7 @@ export function UserList({
           empty={
             <Empty
               bare
+              icon={hasFilter ? undefined : <EmptyArt module="users" />}
               title={hasFilter ? '没有符合条件的用户' : '还没有用户'}
               description={hasFilter ? '换个关键词或筛选条件再看看。' : '用户在用户端注册后会出现在这里。'}
             />
@@ -261,30 +264,29 @@ export function UserList({
 
 const BULK_BAR_LABEL: Readonly<Record<BulkKind, string>> = { disable: '禁用', enable: '启用', group: '调整用户组', delete: '注销' }
 
-function columns(now: Date, run: (u: UserRow, a: RowAction) => void): TableColumn<UserRow>[] {
+function columns(now: Date, run: (u: UserRow, key: RowActionKey) => void): TableColumn<UserRow>[] {
   return [
     {
       key: 'user',
       header: '用户',
+      // 每格最多两行（2026-11-09 后台 UI 第 1 批）：邮箱一行；短 ID 与后台备注并在第二行，备注省略、悬停看全文；不再画首字头像
       render: (u) => (
-        <div className={listCss.who}>
-          <Avatar text={u.status === 'deleted' ? '#' : initial(u.email, u.display_name)} />
-          <div className={listCss.whoText}>
-            <span className={listCss.name} title={userLabel(u)}>{userLabel(u)}</span>
+        <div className={listCss.whoText}>
+          <span className={listCss.name} title={userLabel(u)}>{userLabel(u)}</span>
+          <span className={listCss.idLine}>
             <span className={listCss.id}>{shortId(u.id)}</span>
-            {/* 手机上套餐列隐藏，套餐与到期并进这一格（样稿 m-only） */}
-            <span className={`${listCss.small} m-only`}>
-              {u.current_subscription
-                ? `${u.current_subscription.plan_name}${u.current_subscription.is_trial ? '（试用）' : ''} · ${subExpiryView(u.current_subscription.current_period_end, now).text}`
-                : '无套餐'}
-            </span>
-            {/* 后台备注只露一行，全文在悬停提示里 */}
             {u.admin_note && u.admin_note.trim() !== '' && (
               <span className={listCss.note} title={u.admin_note}>
-                备注：{u.admin_note}
+                · 备注：{u.admin_note}
               </span>
             )}
-          </div>
+          </span>
+          {/* 手机上套餐列隐藏，套餐与到期并进这一格（样稿 m-only） */}
+          <span className={`${listCss.small} m-only`}>
+            {u.current_subscription
+              ? `${u.current_subscription.plan_name}${u.current_subscription.is_trial ? '（试用）' : ''} · ${subExpiryView(u.current_subscription.current_period_end, now).text}`
+              : '无套餐'}
+          </span>
         </div>
       ),
     },
@@ -301,14 +303,14 @@ function columns(now: Date, run: (u: UserRow, a: RowAction) => void): TableColum
       key: 'plan',
       hideOnMobile: true,
       header: '套餐',
-      width: '130px',
+      width: '150px',
       render: (u) => {
         const s = u.current_subscription
         if (!s) return <span className={listCss.muted}>无套餐</span>
         const exp = subExpiryView(s.current_period_end, now)
         return (
           <div className={listCss.stack}>
-            <span>
+            <span className={listCss.oneLine} title={s.plan_name}>
               {s.plan_name}
               {s.is_trial && (
                 <Tag tone="outline" className={listCss.trial}>
@@ -325,7 +327,7 @@ function columns(now: Date, run: (u: UserRow, a: RowAction) => void): TableColum
       key: 'traffic',
       hideOnMobile: true,
       header: '本期流量',
-      width: '140px',
+      width: '150px',
       render: (u) => {
         const s = u.current_subscription
         if (!s) return <span className={listCss.muted}>—</span>
@@ -412,25 +414,38 @@ function columns(now: Date, run: (u: UserRow, a: RowAction) => void): TableColum
     {
       key: 'actions',
       header: '',
-      width: '56px',
+      width: '140px',
       align: 'right',
-      render: (u) => <RowMenu user={u} run={run} />,
+      render: (u) => <RowActs user={u} run={run} />,
     },
   ]
 }
 
-/** 行末「⋯」：点它不进详情（点击与按键都拦在这一格里） */
-function RowMenu({ user, run }: { user: UserRow; run: (u: UserRow, a: RowAction) => void }) {
+/**
+ * 行末（2026-11-10 第三批）：「详情」「停用 / 启用」两个文字动作 + 「⋯」菜单；
+ * 点它们不进详情（点击与按键都拦在这一格里）。停用 / 启用点了就做，Toast 带「撤销」；已注销只剩菜单。
+ */
+function RowActs({ user, run }: { user: UserRow; run: (u: UserRow, key: RowActionKey) => void }) {
   const label = userLabel(user)
+  const toggle: { key: RowActionKey; label: string } | null =
+    user.status === 'active' ? { key: 'disable', label: '停用' } : user.status === 'suspended' || user.status === 'banned' ? { key: 'enable', label: '启用' } : null
   return (
-    <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+    <span className={listCss.rowActs} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <button type="button" className={listCss.rowLink} onClick={() => run(user, 'detail')}>
+        详情
+      </button>
+      {toggle && (
+        <button type="button" className={listCss.rowLink} aria-label={`${toggle.label} ${label}`} onClick={() => run(user, toggle.key)}>
+          {toggle.label}
+        </button>
+      )}
       <Menu
         label={`${label}的操作`}
         triggerLabel={`${label}的操作`}
         triggerClassName={listCss.menuTrigger}
         trigger={<span aria-hidden="true">⋯</span>}
         align="end"
-        entries={actionEntries(rowActions({ status: user.status, hasSub: user.current_subscription !== null }), (a) => run(user, a))}
+        entries={actionEntries(rowActions({ status: user.status, hasSub: user.current_subscription !== null }), (a) => run(user, a.key))}
       />
     </span>
   )

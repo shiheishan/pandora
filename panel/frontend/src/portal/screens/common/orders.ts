@@ -297,6 +297,7 @@ export function archivedRefundText(surchargeKept: number | undefined): string {
 function cancelText(reason: string | undefined): string {
   if (!reason || reason === 'user_cancelled') return '已由您取消'
   if (reason === 'expired') return '超时未支付，已自动取消'
+  if (reason === 'admin_cancelled') return '已由管理员取消'
   return /^[a-z0-9_]+$/.test(reason) ? '已取消' : reason
 }
 

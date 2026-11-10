@@ -45,8 +45,12 @@ export interface ConfirmCopy {
   /** 主按钮的动作：「续费」「换成进阶版」「购买」「叠加」 */
   verb: string
   callout: string[]
+  /** 会发生什么是否单独成框放左栏（换套餐、有份时另开一份：后果复杂）；否则一句话放账单顶部 */
+  boxed?: boolean
   rows: Array<{ k: string; v: string; ok?: boolean; calc?: string }>
   notes: Note[]
+  /** 提示收进「说明」折叠（续费、重置、加油包：都是次要信息） */
+  foldNotes?: boolean
   /** 换套餐选中档下面的一句完整算式 */
   formula?: string
   /** 绿色的退路一句（「换了以后想换回来也可以…」） */
@@ -117,15 +121,13 @@ function validityRow(row: QuoteRow, now: Date): { k: string; v: string } {
   return { k: '有效期', v: `今天起 ${row.validity_days} 天，到 ${end}` }
 }
 
-/** 「买多久」每档下面的小字：续费、新买写到哪天；换套餐写算式（¥42 − ¥24 / = 付 ¥18） */
+/**
+ * 「买多久」每档旁边的小字：只有换套餐写算式（¥42 − ¥24 / = 付 ¥18）。
+ * 到哪天不写在档上（11-09 用户「支付页面拉太长」：同一个日期在说明、每一档、账单里写了三遍），只在账单里写一次
+ */
 export function tierNote(target: Target, row: QuoteRow): [string, string?] {
   if (target.kind === 'change' && row.credit > 0) {
     return [`${moneyShort(row.subtotal)} − ${moneyShort(row.credit)}`, row.total > 0 ? `= 付 ${moneyShort(row.total)}` : `= 退 ${moneyShort(row.refund)}`]
-  }
-  if (target.kind === 'boost') return ['只在本期有效']
-  if (row.period_end) {
-    const end = showEnd(row.period_end, new Date())
-    return [end === '永久' ? '永久' : `到 ${end}`]
   }
   return ['']
 }
@@ -144,7 +146,9 @@ export function confirmCopy(c: ConfirmCtx): ConfirmCopy {
       verb,
       item: { name: titleOf(sub), facts: `${sub.label ? `${sub.plan_name} · ` : ''}${trafficOf(plan, sub)} · ${devicesFact(sub.device_limit)}`, pill: expired ? '已到期' : expiryText(sub, now).main },
       callout: [expired ? `付款后马上恢复使用。从今天起算，到 ${end}；过期那 ${expiredDays(sub, now)} 天不补。链接不变，设备上不用重新添加。` : `到期日 ${prev} → ${end}。链接不变，现在用的设备不用重新添加。`],
-      rows: [...(m ? [{ k: '给', v: naming.dn(sub) }] : []), { k: `${sub.plan_name} · ${tier(row)}`, v: money(row.subtotal) }, ...coupon(row), { k: '到期日', v: expired ? `今天起，到 ${end}` : `${prev} → ${end}` }],
+      // 到期日已在会发生什么那句里（放在账单顶部），账单不再列一行
+      rows: [...(m ? [{ k: '给', v: naming.dn(sub) }] : []), { k: `${sub.plan_name} · ${tier(row)}`, v: money(row.subtotal) }, ...coupon(row)],
+      foldNotes: true,
       notes:
         !expired && planLeft !== null && planLeft !== undefined
           ? [`现在剩的 ${gb(planLeft)} 用到 ${prev}，到时不累加；${prev} 起新的一期，${trafficOf(plan, sub)}。`]
@@ -241,6 +245,7 @@ export function confirmCopy(c: ConfirmCtx): ConfirmCopy {
         to: { name: np, facts: `${planTraffic(plan)} · ${devicesFact(plan.max_devices)}` },
       },
       callout,
+      boxed: true,
       formula: row.credit > 0 || row.discount > 0 ? changeFormula(row) : undefined,
       rows: [
         ...(m ? [{ k: '换的是', v: naming.dn(sub) }] : []),
@@ -266,7 +271,9 @@ export function confirmCopy(c: ConfirmCtx): ConfirmCopy {
       title: held.length ? '再买一份' : `购买${plan.name}`,
       verb: held.length ? '购买' : '购买',
       callout: [held.length ? `会得到一个新链接，要在用它的设备上添加到 App。${existing}不受影响，各自到期、各自算流量。` : '会得到一个链接，在要用的设备上添加到 App 就能用。'],
-      rows: [{ k: `${plan.name} · ${tierLabel}`, v: money(row.subtotal) }, ...coupon(row), endRow, { k: '流量', v: `${planTraffic(plan)}，从 0 开始` }],
+      boxed: held.length > 0,
+      // 流量已在顶上小卡的一行事实里，账单不再列
+      rows: [{ k: `${plan.name} · ${tierLabel}`, v: money(row.subtotal) }, ...coupon(row), endRow],
       notes: [],
     }
   }
@@ -290,6 +297,7 @@ export function confirmCopy(c: ConfirmCtx): ConfirmCopy {
         ...coupon(row),
         ...(total !== null && left !== null ? [{ k: '重置后能用', v: `${gb(left)} → ${gb(total)}` }] : []),
       ],
+      foldNotes: true,
       notes: ['只清这一期已用的流量；到期时间都不变。', ...(sub.traffic_used === 0 ? ['这一期还没用流量，现在重置不会多出流量。'] : [])],
     }
   }
@@ -310,6 +318,7 @@ export function confirmCopy(c: ConfirmCtx): ConfirmCopy {
         { k: `加油包 · ${gb(add)}`, v: money(row.subtotal) },
         ...(total !== null && left !== null ? [{ k: '加完后能用', v: `${gb(left)} → ${gb(left + add)}` }] : []),
       ],
+      foldNotes: true,
       notes: ['加的流量只在本期有效，本期结束（流量清零）时作废，用不完不转到下一期。', '加油包不能用优惠码。'],
     }
   }

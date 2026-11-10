@@ -20,7 +20,7 @@ run agg-no-reset-after-drain pdnd kernel/defense_report.go ./kernel "$K" 's/w.st
 run agg-auth-flag-lost pdnd kernel/defense_report.go ./kernel "$K" 's/b.authenticated = b.authenticated || authenticated/b.authenticated = false/'
 run agg-udp-flag-lost pdnd kernel/defense_report.go ./kernel "$K" 's/b.observeOnly = observeOnly/b.observeOnly = false/'
 run agg-ignores-off-switch pdnd kernel/source_guard.go ./kernel "$K" 's/^\tif !g.active(cfg) || sc == ScenarioNone || sc >= numScenarios {/\tif sc == ScenarioNone || sc >= numScenarios {/'
-run agg-udp-not-recorded pdnd kernel/source_guard.go ./kernel "$K" 's/g.agg.record(key, sc, tag, g.now(), 0, false, true)/_ = tag/'
+run agg-udp-not-recorded pdnd kernel/source_guard.go ./kernel "$K" 's/g.agg.record(key, sc, tag, g.now(), 0, false, true, 0, x, false)/_ = tag/'
 run agg-multi-port-not-recorded pdnd kernel/source_guard.go ./kernel "$K" 's/^\tif multiFired {/\tif false \&\& multiFired {/'
 run scoped-leaks-other-panels pdnd core/scoped.go ./core 'TestScopedDefense' 's/if own, ok := s.Owns(b.Inbound); ok {/if own, ok := b.Inbound, true; ok {/'
 run scoped-shared-consumer pdnd core/scoped.go ./core 'TestScopedDefense' 's/dr.DrainDefenseWindow(s.prefix+consumer, now)/dr.DrainDefenseWindow(consumer, now)/'
@@ -40,7 +40,7 @@ run panel-no-bucket-limit panel internal/module/node/service/defense.go ./intern
 run panel-no-merge panel internal/module/node/service/defense.go ./internal/module/node/service "$P" 's/if row := merged\[k\]; row != nil {/if row := merged[k]; false \&\& row != nil {/'
 run panel-retention-wrong-hourly panel internal/module/node/service/retention.go ./internal/module/node/service "$P" 's/before = now.AddDate(0, 0, -DefenseHourlyRetentionDays)/before = now.AddDate(0, 0, -DefenseRawRetentionDays)/'
 run panel-status-older-overwrites panel internal/module/node/repo/defense.go ./internal/module/node/service "$P" 's/ WHERE d.reported_at <= EXCLUDED.reported_at//'
-run panel-hourly-no-accumulate panel internal/module/node/repo/defense.go ./internal/module/node/service "$P" 's/SET event_count   = h.event_count + EXCLUDED.event_count,/SET event_count   = EXCLUDED.event_count,/'
-run panel-grpc-drops-defense panel internal/module/node/grpc/control.go ./internal/module/node/grpc 'TestSessionDefense' 's/sess.HandleDefense(ctx, defenseFromProto(body.DefenseReport))/_ = body/'
+run panel-hourly-no-accumulate panel internal/module/node/repo/defense.go ./internal/module/node/service "$P" 's/event_count   = h.event_count + EXCLUDED.event_count,/event_count   = EXCLUDED.event_count,/'
+run panel-grpc-drops-defense panel internal/module/node/wire/driver.go ./internal/module/node/grpc 'TestSessionDefense' 's/sess.HandleDefense(ctx, DefenseFromProto(body.DefenseReport))/_ = body/'
 run panel-feature-not-offered panel internal/module/node/service/session.go ./internal/module/node/grpc 'TestSessionDefense' 's/FeatureUpgradeV1, FeatureDefenseV1}/FeatureUpgradeV1}/'
 echo "survivors/bad=$survived"

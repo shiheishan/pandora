@@ -30,11 +30,15 @@ const (
 	maxFailDetailBytes   = 2048
 	maxCertIdentifier    = 253
 	maxCertDetailBytes   = 1024
+	// 与 00124 的列约束一致
+	maxRealityGroup       = 65535
+	maxRealityHandshakeMS = 600000
 )
 
 var (
-	sha256Hex        = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	certErrorCodePat = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
+	sha256Hex           = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	certErrorCodePat    = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
+	realityErrorCodePat = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
 )
 
 // cleanText 是节点自报文本（Hello、心跳原因、配置回执原因码、接入时的主机信息）唯一的规整入口：
@@ -176,6 +180,34 @@ func certRowFrom(c *NodeCert) (id *string, notAfter, next *time.Time, code, deta
 	return id, notAfter, next, code, detail
 }
 
+// realityRowFrom 把心跳里的 REALITY 目标站自测结果写进列值；r 为 nil 时七列全 nil（清空）。
+// 认不出的原因码记 unknown，越界的组号记 0、耗时截到上限：节点自报值不可信，不能让一拍心跳撞上 CHECK 整条写失败。
+func realityRowFrom(row *repo.NodeRuntimeRow, r *NodeRealityTarget) {
+	if r == nil {
+		return
+	}
+	at := r.CheckedAt
+	row.RealityCheckedAt = &at
+	if r.ErrorCode != "" {
+		code := r.ErrorCode
+		if !realityErrorCodePat.MatchString(code) {
+			code = "unknown"
+		}
+		row.RealityErrorCode = &code
+	}
+	tls13, hybrid, h2 := r.TLS13, r.HybridOK, r.H2
+	group := int32(0)
+	if r.Group <= maxRealityGroup {
+		group = int32(r.Group)
+	}
+	ms := int32(maxRealityHandshakeMS)
+	if r.HandshakeMS < maxRealityHandshakeMS {
+		ms = int32(r.HandshakeMS)
+	}
+	row.RealityTLS13, row.RealityHybridOK, row.RealityH2 = &tls13, &hybrid, &h2
+	row.RealityGroup, row.RealityHandshakeMS = &group, &ms
+}
+
 // runtimeRows 把心跳里的运行状态规整成列值：认不出的状态丢掉，同一节点后出现的为准，running 不带原因。
 func runtimeRows(nodes []NodeRuntime) []repo.NodeRuntimeRow {
 	idx := make(map[uuid.UUID]int, len(nodes))
@@ -192,6 +224,7 @@ func runtimeRows(nodes []NodeRuntime) []repo.NodeRuntimeRow {
 			row.ReasonNodeID = n.ReasonNodeID
 		}
 		row.CertIdentifier, row.CertNotAfter, row.CertNextAttempt, row.CertErrorCode, row.CertErrorDetail = certRowFrom(n.Cert)
+		realityRowFrom(&row, n.RealityTarget)
 		if i, ok := idx[n.NodeID]; ok {
 			rows[i] = row
 			continue

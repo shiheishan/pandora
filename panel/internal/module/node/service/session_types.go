@@ -30,7 +30,19 @@ type Hello struct {
 	BuildSerial uint64
 	// LastUpgrade 是上一次升级的结局（节点本机结果文件）；没有为 nil
 	LastUpgrade *UpgradeReport
+	// Transport 是这条流走的通道（TransportGRPC / TransportWebSocket / TransportHTTPS），由传输层填
+	Transport string
+	// ConfiguredTransports 是节点本机已配置地址的通道种类，含 gRPC；不含地址。
+	// 旧节点为空，展示按只有 gRPC，不把它误当成多通道已配置。
+	ConfiguredTransports []string
 }
+
+// 节点通道的传输种类（Hello.Transport 与后台显示用）。
+const (
+	TransportGRPC      = "grpc"
+	TransportWebSocket = "websocket"
+	TransportHTTPS     = "https"
+)
 
 // 节点运行状态（nodes.runtime_status 的取值）。
 const (
@@ -59,6 +71,22 @@ type NodeRuntime struct {
 	ReasonNodeID *uuid.UUID
 	// Cert 是这拍心跳带的入站证书状态；nil = 这拍没带（不用证书的协议，或旧节点端）
 	Cert *NodeCert
+	// RealityTarget 是 REALITY 目标站的自测结果；nil = 这拍没带（不是 REALITY、旧节点端，或还没测完）
+	RealityTarget *NodeRealityTarget
+}
+
+// NodeRealityTarget 是节点从本机对 REALITY 目标站（dest）做的握手自测（pdnd/node/reality_probe.go）。
+type NodeRealityTarget struct {
+	CheckedAt time.Time
+	// ErrorCode：dial_failed / tls_failed / not_tls13 / timeout；成功为空，失败时下面的结果字段无意义
+	ErrorCode string
+	TLS13     bool
+	// HybridOK：只带 X25519MLKEM768 一个 key share 也能握手成功（站点支持后量子混合组）
+	HybridOK bool
+	// Group：同时带 X25519MLKEM768 与 X25519 时站点选的组（4588 = X25519MLKEM768、29 = X25519）
+	Group       uint32
+	H2          bool
+	HandshakeMS uint32
 }
 
 // Heartbeat 是一拍心跳。
@@ -115,12 +143,13 @@ const (
 	OutAccessAck
 )
 
-// Welcome 是对 Hello 的应答。
+// Welcome 是对 Hello 的应答。TransportOrder 是节点通道的传输优先序（TransportGRPC 等的排列；空 = 面板不表态）。
 type Welcome struct {
 	SessionID                       string
 	Features                        []string
 	PushInterval, HeartbeatInterval time.Duration
 	ServerTime                      time.Time
+	TransportOrder                  []string
 }
 
 // ServerConfigOut 是这台服务器全部节点的全量配置。

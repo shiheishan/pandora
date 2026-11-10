@@ -10,7 +10,7 @@ import { codesResponse, batchesResponse, toggleResponse } from '../../src/admin/
 import { orderItems } from '../../src/admin/screens/nodes/logic'
 import { nodesResponse, okUpdated } from '../../src/admin/screens/nodes/schemas'
 import { salesBody, salesForm } from '../../src/admin/screens/plans/model'
-import { planResponseSchema } from '../../src/admin/screens/plans/schemas'
+import { planOrderSchema, planResponseSchema, plansSchema } from '../../src/admin/screens/plans/schemas'
 import { switchesResponse, switchSaved } from '../../src/admin/screens/security/schemas'
 import { templatesResponse, templateSaved } from '../../src/admin/screens/system/schemas'
 import { okSchema as ticketOk, ticketDetailSchema } from '../../src/admin/screens/tickets/api'
@@ -108,6 +108,12 @@ describe('各模块写操作的响应能被页面 schema 解析', () => {
     const api = pageClient('admin')
     const nodes = await api.get('v1/nodes', nodesResponse, { query: { limit: 1000, include_retired: '1' } })
     await api.put('v1/nodes/order', okUpdated, { body: { items: orderItems(nodes.nodes) } })
+  })
+
+  writeCase('plans/PlanList.tsx PlanList', 'v1/plans/order', '套餐：原样保存排序', async () => {
+    const api = pageClient('admin')
+    const { plans } = await api.get('v1/plans', plansSchema)
+    await api.put('v1/plans/order', planOrderSchema, { body: { ids: plans.map((p) => p.id) }, idempotencyKey: randomUUID() })
   })
 
   writeCase('plans/EditModals.tsx SalesModal', 'v1/plans/{id}/sales', '套餐：原样保存销售设置', async () => {

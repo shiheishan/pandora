@@ -1,4 +1,21 @@
+import type { IconName } from './kit/icons'
+
 export type PageKey = 'subs' | 'plans' | 'checkout' | 'orders' | 'wallet' | 'referral' | 'tickets' | 'messages' | 'help' | 'account' | 'me'
+
+/** 页面 → 样稿的图标语义名：classic 的侧栏与底部标签栏、Vitayr / aurora 的左侧栏共用 */
+export const PAGE_ICONS: Readonly<Record<PageKey, IconName>> = {
+  subs: 'subs',
+  plans: 'plans',
+  wallet: 'wallet',
+  orders: 'orders',
+  referral: 'gift',
+  messages: 'bell',
+  tickets: 'chat',
+  help: 'help',
+  account: 'shield',
+  me: 'user',
+  checkout: 'plans',
+}
 
 // 页标题；页头只有标题，没有副标题。叫法：订阅叫「套餐」「一份」，订阅地址叫「链接」，客户端叫「App」
 export const PAGES: Readonly<Record<PageKey, string>> = {

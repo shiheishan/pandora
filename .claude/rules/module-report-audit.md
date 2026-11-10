@@ -63,6 +63,9 @@ paths:
 - `RecordSourceIPView` → `security.source_ip_viewed` 只给溯源总览「显示」明文 IP 用（`data.view` = `ViewTrace`，见下一节）。访问日志、聚类列表、用户画像的读取不记（用户 10-21 定）。
 - 路由：`audit/handler/handler.go` 导出只要 `k.RequireAuth`。
 
+## audit 给 identity 境外注册观察的读（`service/registrations.go`，2026-11-10 第 3 批）
+- `Registrations(ctx, since)`：窗口内 `user.registered`（操作者是用户）最多 `RegistrationScanMax`（20000）条、新的在前，解封明文 IP，带「同一 ip_hash 上注册过的账号数」（整个保留期）。一条 SQL：先 `MATERIALIZED` 取这批注册，再只对这批 ip_hash 聚合一次注册数（不对每行跑相关子查询，共用出口 IP 的审计行很多），两段都走 `audit_events_action_idx`。守卫 `service/registrations_pg_test.go`。
+
 ## audit 给 report 的读模型
 
 - `audit/service/report_reads.go` 的 `ActivityByDay`：按站点时区切日统计注册/登录/下单与 `unique_ips`（`ip_hash` 去重）；report 的 `liveActivity` / `RefreshActivity` 只调此端口，不在 report repo 里拼 audit SQL。
@@ -77,6 +80,7 @@ paths:
 - `GET /v1/dashboard/setup`（`report/service/setup.go` 的 `SetupChecklist`，handler `setup`）：把「还没配好」的配置列出来。十项分三档：必做（支付渠道、在售套餐、节点）、建议（邮件、订阅域名、数据库备份）、可选（站点名、主域名、Telegram、注册人机验证；主域名没填会回落配置的 public_base_url，不影响使用；站点名留着默认 Pandora 也能运营，用户 11-02 定不改）；`done` 与 `total` 只数必做与建议。数据全部经属主 service 的只读读取：settings 的 `Site` / `MailConfigured` / `Telegram` / `SignupCaptchaProvider`、payment 的 `ListProviders`、catalog 的 `ListPlans`（`Deps.Plans`）、subscription 的 `AdminDomainConfig`、node 的 `ReportNodeCounts`，备份读 `probeBackup`；report 不读别人的表。
 - 单项读失败只把这一项标 `unknown`，不让整份清单失败（`TestSetupChecklistOneFailureDoesNotSinkTheList`）。备份目录配了但面板读不到也是 `unknown`，不是 `todo`：沙箱读不到不代表备份没跑（`TestSetupChecklistUnreadableBackupDirIsNotReportedAsMissing`）。
 - 站点名「没改」的判据是等于缺省 `Pandora`；这个常量在 settings 里未导出，report 的 `setup.go` 里留了同值的 `defaultSiteName`，settings 改缺省时要同改。
+- `module` / `tab` 与前端 `admin/modules.ts` 的登记同口径（11-10 起：支付渠道 `payment/providers`、节点 `servers`、订阅域名 `subscription`、注册人机验证 `users/signup`、上线清单自己在 `system/setup`），前端 `itemPath` 对不认识的模块不画链接。
 - 加一项检查：在 `SetupChecklist` 里按现有写法加一段（要新端口就加进对应的 Deps 接口与 `fakePorts`），`module`/`tab` 写后台页面地址（前端 `modulePath`），同步前端 `dev/mock/admin/dash.ts` 的假数据与 `screens/setup` 的说明。前端页面在 `screens/setup/`，仪表盘顶部的提示在 `screens/dash/SetupHint.tsx`。
 
 ## 系统状态的运维看板类组件（G9，2026-11-04）

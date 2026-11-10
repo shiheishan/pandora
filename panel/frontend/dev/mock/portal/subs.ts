@@ -36,6 +36,13 @@ export const subs: MockModule = {
       ctx.send(204)
     },
 
+    // 设备特征上报（Go identity/handler/rings.go）：只校验字段名，演示环境不存
+    'POST /v1/me/device': async (ctx) => {
+      const body = await readStrict(ctx, ['platform', 'screen', 'cores', 'timezone'])
+      if (!body) return
+      ctx.send(204)
+    },
+
     'PATCH /v1/me/subscriptions/:id': async (ctx) => {
       const body = await readStrict(ctx, ['label'])
       if (!body) return

@@ -66,9 +66,10 @@ describe('mock api · admin users ops', () => {
   it('resets traffic one subscription at a time', async () => {
     const [first, second] = await subsOf(SEED_USER)
     const path = (id: string) => `/v1/subscriptions/${id}/traffic-reset`
-    const short = await send('POST', path(first!.id), { note: '短' }, 'reset-0')
-    expect(short.status).toBe(422)
-    expect(await short.json()).toMatchObject({ error: { fields: { note: expect.any(String) } } })
+    // 重置原因 11-10 起选填：只拦超过 500 字
+    const long = await send('POST', path(first!.id), { note: '长'.repeat(501) }, 'reset-0')
+    expect(long.status).toBe(422)
+    expect(await long.json()).toMatchObject({ error: { fields: { note: expect.any(String) } } })
     expect((await send('POST', path(first!.id), { note: '补偿断线时长', user_id: SEED_USER }, 'reset-0b')).status).toBe(400)
     expect((await send('POST', path('00000000-0000-4000-8000-000000000000'), { note: '补偿断线时长' }, 'reset-0c')).status).toBe(404)
     // 没有按用户重置流量的接口，应回 404
@@ -150,9 +151,10 @@ describe('mock api · admin users ops', () => {
     const [mine, other] = (await subsOf(SEED_USER)).sort((a, b) => (b.label ?? '').localeCompare(a.label ?? ''))
     expect(mine!.label).toBe('我的手机')
     const sub = mine!.id
-    const short = await send('POST', `/v1/subscriptions/${sub}/traffic-pack`, { bytes: 1024, reason: '短' }, 'tp-0')
-    expect(short.status).toBe(422)
-    expect(await short.json()).toMatchObject({ error: { fields: { reason: expect.any(String) } } })
+    // 原因 11-10 起选填：只拦超过 500 字；不带 reason 也行
+    const long = await send('POST', `/v1/subscriptions/${sub}/traffic-pack`, { bytes: 1024, reason: '长'.repeat(501) }, 'tp-0')
+    expect(long.status).toBe(422)
+    expect(await long.json()).toMatchObject({ error: { fields: { reason: expect.any(String) } } })
 
     const initialLimit = mine!.quotas[0]!.limit ?? 0
     const addBytes = 10 * 1024 ** 3
@@ -272,7 +274,8 @@ describe('mock api · admin users ops', () => {
 
 
     expect((await send('POST', path, { ...body, note: 'x' }, 'extend-0')).status).toBe(400)
-    expect(await (await send('POST', path, { days: 0, reason: '短' }, 'extend-0b')).json()).toMatchObject({
+    // 原因 11-10 起选填：只拦超过 500 字
+    expect(await (await send('POST', path, { days: 0, reason: '长'.repeat(501) }, 'extend-0b')).json()).toMatchObject({
       error: { code: 'validation_failed', fields: { days: expect.any(String), reason: expect.any(String) } },
     })
 

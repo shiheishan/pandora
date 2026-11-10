@@ -95,7 +95,7 @@ export function NodeDetailPage({ id, tab }: { id: string; tab: DetailTab }) {
         <SideFacts label="节点信息">
           <SideFact label="服务器">
             {row.server_id ? (
-              <a href={href(`/nodes/servers/${row.server_id}`)}>{row.server_name ?? '服务器'}</a>
+              <a href={href(`/servers/${row.server_id}`)}>{row.server_name ?? '服务器'}</a>
             ) : row.serving_status === 'retired' ? (
               '未绑定'
             ) : (

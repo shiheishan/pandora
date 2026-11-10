@@ -338,7 +338,7 @@ function RegistrationForm({ saved, sw, open, onClose }: { saved: MailSettings; s
   return (
     <Modal open={open} onClose={onClose} size={640} divided title="注册与验证" headExtra={<StatusChip label={status.label} tone={status.tone} />}>
       <p className={css.notePlain}>
-        实际能否注册还受降级开关控制：「暂停新用户注册」打开时一律不能注册；「暂停邮件投递」打开时，要验证邮箱的注册会提示稍后再试，用户端也不显示找回密码与邮件登录。开关在 <a href={href('/security/settings/switches')}>安全中心 · 降级开关</a>。改完即生效。
+        实际能否注册还受降级开关控制：「暂停新用户注册」打开时一律不能注册；「暂停邮件投递」打开时，要验证邮箱的注册会提示稍后再试，用户端也不显示找回密码与邮件登录。开关在 <a href={href('/security/protect/settings')}>安全 › 防御 › 设置</a> 的降级开关卡。改完即生效。
       </p>
       <div className={css.regRow}>
         <span className={css.regLabel}>注册模式{modeStatus ? ` · ${modeStatus}` : ''}</span>

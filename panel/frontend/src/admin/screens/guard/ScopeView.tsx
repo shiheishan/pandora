@@ -45,7 +45,7 @@ function ScopeView({ scope }: { scope: Scope }) {
             {(() => {
               const st = o.scope[scope]
               const b = modeBanner(o.mode, st.totals.would_block + st.totals.would_honeypot, scope)
-              return <StatusBanner tone={b.tone} title={b.title} body={b.body} action={{ label: '防御设置', onClick: () => navigate('/security/settings/guard') }} />
+              return <StatusBanner tone={b.tone} title={b.title} body={b.body} action={{ label: '防御设置', onClick: () => navigate('/security/protect/settings') }} />
             })()}
             <Stats s={o.scope[scope]} mode={o.mode} />
             <Trend s={o.scope[scope]} hours={o.hours} />
@@ -143,7 +143,7 @@ function Events({ scope }: { scope: Scope }) {
   const [verdict, setVerdict] = useState('')
   const list = useGuardEvents({ scope, ...(verdict ? { verdict } : {}), limit: PAGE, offset })
   const columns: TableColumn<GuardEvent>[] = [
-    { key: 'at', header: '时间', width: '150px', render: (e) => <span className={css.mono}>{formatDateTime(e.at)}</span> },
+    { key: 'at', header: '时间', width: '168px', render: (e) => <span className={css.time}>{formatDateTime(e.at)}</span> },
     { key: 'ip', header: '来源 IP', render: (e) => <span className={css.mono}>{e.ip || '—'}</span> },
     { key: 'ua', header: '客户端标识', hideOnMobile: true, render: (e) => <span className={`${css.ellipsis} ${css.muted}`}>{e.user_agent || '—'}</span> },
     {

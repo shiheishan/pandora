@@ -113,6 +113,9 @@ type Service struct {
 
 	// psk 派生 SS2022 服务端身份密钥（ss2022.go 的 UsePSKDeriver）
 	psk PSKDeriver
+
+	// transport 读节点通道的传输优先序（session_transport.go 的 UseTransportPolicy）
+	transport TransportPolicy
 }
 
 // New 构造 node service。rdb 用于下发纪元（epoch.go），为 nil 时只跳过通知。
@@ -148,6 +151,7 @@ func (s *Service) MissingPorts() []string {
 		{"SiteSettings", s.site != nil},
 		{"ECHSealer", s.echSealer != nil},
 		{"PSKDeriver", s.psk != nil},
+		{"TransportPolicy", s.transport != nil},
 	} {
 		if !p.ok {
 			out = append(out, p.name)

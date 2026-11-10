@@ -19,17 +19,26 @@ export type RowActionKey =
   | 'orders'
   | 'traffic'
   | 'disable'
+  | 'ban'
   | 'enable'
   | 'delete'
   | 'purge'
 
-/** 要弹对话框的几项（对话框由 UserMore.tsx 的 UserDialogs 统一挂载）；其余是跳转 */
-export type DialogAction = Extract<RowActionKey, 'email' | 'note' | 'referrer' | 'password' | 'reveal' | 'rotate' | 'resetTraffic' | 'disable' | 'enable' | 'delete' | 'purge'>
+/** 要弹对话框的几项（对话框由 UserMore.tsx 的 UserDialogs 统一挂载）；启停直接做（statusAction.ts）；其余是跳转 */
+export type DialogAction = Extract<RowActionKey, 'email' | 'note' | 'referrer' | 'password' | 'reveal' | 'rotate' | 'resetTraffic' | 'delete' | 'purge'>
 
-const DIALOG_ACTIONS: ReadonlySet<RowActionKey> = new Set<DialogAction>(['email', 'note', 'referrer', 'password', 'reveal', 'rotate', 'resetTraffic', 'disable', 'enable', 'delete', 'purge'])
+const DIALOG_ACTIONS: ReadonlySet<RowActionKey> = new Set<DialogAction>(['email', 'note', 'referrer', 'password', 'reveal', 'rotate', 'resetTraffic', 'delete', 'purge'])
 
 export function isDialogAction(key: RowActionKey): key is DialogAction {
   return DIALOG_ACTIONS.has(key)
+}
+
+/** 点了就做、Toast 带「撤销」的三项，值是要设成的账号状态 */
+export const STATUS_ACTIONS = { disable: 'suspended', ban: 'banned', enable: 'active' } as const
+export type StatusAction = keyof typeof STATUS_ACTIONS
+
+export function isStatusAction(key: RowActionKey): key is StatusAction {
+  return key in STATUS_ACTIONS
 }
 
 export interface RowAction {
@@ -50,7 +59,7 @@ export interface ActionSubject {
 
 const NO_SUB = '这个用户没有订阅'
 
-/** 账号级操作：分组依次是 查看 / 资料 / 订阅与订单 / 流量 / 账号处置；不能用的灰着并写清原因 */
+/** 账号级操作：分组依次是 查看 / 资料 / 订阅与订单 / 流量 / 账号处置（停用与封禁效果一样、只是记的状态不同）；不能用的灰着并写清原因 */
 export function rowActions(u: ActionSubject): RowAction[] {
   const deleted = u.status === 'deleted'
   const disabled = u.status === 'suspended' || u.status === 'banned'
@@ -68,9 +77,12 @@ export function rowActions(u: ActionSubject): RowAction[] {
     { key: 'resetTraffic', label: '重置流量', reason: noSub },
     { key: 'orders', label: 'TA 的订单', reason: null, separator: true },
     { key: 'traffic', label: 'TA 的流量与设备', reason: null },
-    disabled
-      ? { key: 'enable', label: '启用账号', reason: gone, separator: true }
-      : { key: 'disable', label: '禁用账号', reason: gone ?? (u.status === 'active' ? null : '只有正常的账号才能禁用'), separator: true },
+    ...(disabled
+      ? [{ key: 'enable', label: '启用账号', reason: gone, separator: true } as const]
+      : [
+          { key: 'disable', label: '停用账号', reason: gone ?? (u.status === 'active' ? null : '只有正常的账号才能停用'), separator: true } as const,
+          { key: 'ban', label: '封禁账号', reason: gone ?? (u.status === 'active' ? null : '只有正常的账号才能封禁') } as const,
+        ]),
     { key: 'delete', label: '注销账号', reason: gone, danger: true },
     { key: 'purge', label: '彻底删除…', reason: null, danger: true },
   ]

@@ -27,7 +27,7 @@ func readVLESSRequest(conn io.Reader, lookup func(string) (core.User, bool)) (co
 	}
 	user, ok := lookup(uuid.UUID(id).String())
 	if !ok {
-		return core.User{}, out, base.MarkConnError(base.ConnErrAuth, errVLESSUserRejected)
+		return core.User{}, out, base.MarkAuthAttempt(errVLESSUserRejected, id[:])
 	}
 	if recorder, ok := conn.(*vlessPreAuthRecorder); ok {
 		recorder.authenticated()

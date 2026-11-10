@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PlanDetail, PlanRow, PriceRow } from './api'
-import { copyForm, flippedSalesBody, lineLabel, pendingNote, priceChips, rowMenu, switchView } from './listActions'
+import { canMove, copyForm, flippedSalesBody, lineLabel, movedOrder, pendingNote, priceSummary, rowMenu, switchView } from './listActions'
 
 const GiB = 1024 ** 3
 
@@ -51,8 +51,8 @@ const detail = (over: Partial<PlanDetail> = {}): PlanDetail => ({
   ...over,
 })
 
-describe('priceChips', () => {
-  it('订阅套餐：每个在售周期一枚，按月季半年年的顺序，最后是重置包', () => {
+describe('priceSummary', () => {
+  it('订阅套餐：主价取最短周期，后面「共 N 档」，重置包另起一行，悬停是全部价格', () => {
     const r = row({
       prices: [
         price({ id: 'y', billing_interval: 'year', interval_count: 1, unit_amount: 25000 }),
@@ -61,12 +61,12 @@ describe('priceChips', () => {
         price({ id: 'old', interval_count: 6, status: 'archived' }),
       ],
     })
-    expect(priceChips(r)).toEqual(['月付 ¥25.00', '季付 ¥70.00', '年付 ¥250.00', '重置包 ¥10.00'])
+    expect(priceSummary(r)).toEqual({ main: '月付 ¥25.00', more: '共 3 档', reset: '重置包 ¥10.00', all: '月付 ¥25.00　季付 ¥70.00　年付 ¥250.00　重置包 ¥10.00' })
   })
 
   it('一次性套餐写「一次性」；没定价写「未定价」且不带重置包', () => {
-    expect(priceChips(row({ kind: 'one_time', prices: [price({ billing_interval: 'one_time', unit_amount: 19900, validity_days: 365 })], reset: null }))).toEqual(['一次性 ¥199.00'])
-    expect(priceChips(row({ prices: [] }))).toEqual(['未定价'])
+    expect(priceSummary(row({ kind: 'one_time', prices: [price({ billing_interval: 'one_time', unit_amount: 19900, validity_days: 365 })], reset: null }))).toEqual({ main: '一次性 ¥199.00', more: null, reset: null, all: '一次性 ¥199.00' })
+    expect(priceSummary(row({ prices: [] }))).toEqual({ main: '未定价', more: null, reset: null, all: '未定价' })
   })
 })
 
@@ -178,5 +178,52 @@ describe('copyForm', () => {
 
   it('名字截到 120 个字', () => {
     expect([...copyForm(detail({ name: '字'.repeat(119) })).name]).toHaveLength(120)
+  })
+})
+
+describe('movedOrder', () => {
+  const all = ['a', 'b', 'c', 'd', 'e']
+  it('全量可见时上移、下移各动一位', () => {
+    expect(movedOrder(all, all, 'c', 'up')).toEqual(['a', 'c', 'b', 'd', 'e'])
+    expect(movedOrder(all, all, 'c', 'down')).toEqual(['a', 'b', 'd', 'c', 'e'])
+  })
+  it('头不能再上移，尾不能再下移', () => {
+    expect(movedOrder(all, all, 'a', 'up')).toBeNull()
+    expect(movedOrder(all, all, 'e', 'down')).toBeNull()
+  })
+  it('筛选后按可见邻居算，被筛掉的留在原处', () => {
+    // 只看 a、c、e：把 e 上移 = 排到 c 前面（b、d 不动相对位置）
+    expect(movedOrder(all, ['a', 'c', 'e'], 'e', 'up')).toEqual(['a', 'b', 'e', 'c', 'd'])
+    expect(movedOrder(all, ['a', 'c', 'e'], 'a', 'down')).toEqual(['b', 'c', 'a', 'd', 'e'])
+  })
+  it('不在可见列表里返回 null', () => {
+    expect(movedOrder(all, ['a', 'b'], 'e', 'up')).toBeNull()
+  })
+})
+
+describe('canMove', () => {
+  // 表里的显示顺序：隐藏的套餐整体排在末尾
+  const rows = [
+    row({ id: 'a', visibility: 'public' }),
+    row({ id: 'b', visibility: 'authenticated' }),
+    row({ id: 'h1', visibility: 'hidden' }),
+    row({ id: 'h2', visibility: 'hidden' }),
+  ]
+  it('组内相邻可以动', () => {
+    expect(canMove(rows, 'a', 'down')).toBe(true)
+    expect(canMove(rows, 'b', 'up')).toBe(true)
+    expect(canMove(rows, 'h1', 'down')).toBe(true)
+    expect(canMove(rows, 'h2', 'up')).toBe(true)
+  })
+  it('头尾不能动', () => {
+    expect(canMove(rows, 'a', 'up')).toBe(false)
+    expect(canMove(rows, 'h2', 'down')).toBe(false)
+  })
+  it('不能跨过隐藏组与可见组的交界', () => {
+    expect(canMove(rows, 'b', 'down')).toBe(false)
+    expect(canMove(rows, 'h1', 'up')).toBe(false)
+  })
+  it('不在表里不能动', () => {
+    expect(canMove(rows, 'x', 'up')).toBe(false)
   })
 })

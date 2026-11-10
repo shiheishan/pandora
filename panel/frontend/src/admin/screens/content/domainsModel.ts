@@ -12,7 +12,23 @@ export const domainsSchema = z.object({
     /** 安装时的地址（配置的 public_base_url） */
     fallback: z.string(),
   }),
+  /** 节点通道的传输优先序：grpc / websocket / https 的一个排列，第一个是主用通道（节点下次建流时生效） */
+  transport_order: z.array(z.enum(['grpc', 'websocket', 'https'])),
 })
+
+export type NodeTransport = 'grpc' | 'websocket' | 'https'
+
+/** 三条通道的显示名与一句话说明（与后端 settings 的 node.transport_order 同名） */
+export const NODE_TRANSPORTS: readonly { value: NodeTransport; label: string; hint: string }[] = [
+  { value: 'grpc', label: 'gRPC（9443，直连）', hint: '缺省主用；开销最小，不能过 CDN' },
+  { value: 'websocket', label: 'WebSocket（9444）', hint: '可经 Cloudflare 等 CDN 代理，证书与鉴权在内层' },
+  { value: 'https', label: 'HTTPS 长轮询（9444，直连）', hint: '最保守，只在前两条都不通时兜底' },
+]
+
+/** 把主用通道换成 primary，其余两条按缺省顺序跟在后面 */
+export function transportOrderWithPrimary(primary: NodeTransport): NodeTransport[] {
+  return [primary, ...NODE_TRANSPORTS.map((t) => t.value).filter((t) => t !== primary)]
+}
 
 /** 订阅域名接口里这里用到的部分：各组与各组的域名基址（整份 PUT 时要原样带回其余字段） */
 export const subscriptionHostsSchema = z.object({

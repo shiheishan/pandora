@@ -15,7 +15,6 @@ import {
   expiryPreset,
   listFilter,
   generateProblems,
-  grantReasonProblem,
   GROUP_DISABLE_NOTICE,
   groupBlocker,
   GROUP_DELETE_NOTICE,
@@ -23,7 +22,7 @@ import {
   groupRefs,
   isOrderTarget,
   nearLimit,
-  noteProblem,
+  optionalReasonProblem,
   parseGrantGB,
   pips,
   subName,
@@ -173,8 +172,10 @@ describe('批量生成', () => {
     expect(generateProblems({ ...ok, prefix: 'a'.repeat(21) }).prefix).toBeDefined()
     expect(generateProblems({ ...ok, domain: 'localhost' }).domain).toBeDefined()
     expect(generateProblems({ ...ok, domain: 'a.b' }).domain).toBeDefined()
-    expect(generateProblems({ ...ok, reason: '太短' }).reason).toBeDefined()
-    expect(generateProblems({ ...ok, reason: '原'.repeat(501) }).reason).toBeDefined()
+    // 生成原因 11-10 起选填：空的、短的都行，只拦超过 500 字
+    expect(generateProblems({ ...ok, reason: '' }).reason).toBeUndefined()
+    expect(generateProblems({ ...ok, reason: '太短' }).reason).toBeUndefined()
+    expect(generateProblems({ ...ok, reason: '原'.repeat(501) }).reason).toBe('原因最多 500 个字')
   })
 
   it('任务进度：百分比取整、结束即停轮询、文件名带前缀与日期', () => {
@@ -207,11 +208,13 @@ describe('设备策略', () => {
   })
 })
 
-describe('流量重置', () => {
-  it('重置原因 5–500 字，按字符计', () => {
-    expect(noteProblem('四个字啊')).not.toBeNull()
-    expect(noteProblem('  补偿断线时长  ')).toBeNull()
-    expect(noteProblem('字'.repeat(501))).not.toBeNull()
+describe('选填原因', () => {
+  it('空的、短的都行，只拦超过 500 字，按字符计', () => {
+    expect(optionalReasonProblem('')).toBeNull()
+    expect(optionalReasonProblem('短')).toBeNull()
+    expect(optionalReasonProblem('  补偿断线时长  ')).toBeNull()
+    expect(optionalReasonProblem('字'.repeat(500))).toBeNull()
+    expect(optionalReasonProblem('字'.repeat(501))).toBe('原因最多 500 个字')
   })
 
   it('订阅的称呼与下拉标签带备注名', () => {
@@ -270,13 +273,10 @@ describe('schema', () => {
     expect(generationJobSchema.safeParse({ ...job, status: 'done' }).success).toBe(false)
   })
 
-  it('加流量：GB 换字节、上限 10240 GB、原因 5 到 500 字，响应形状符合 trafficGrantedSchema', () => {
+  it('加流量：GB 换字节、上限 10240 GB，响应形状符合 trafficGrantedSchema', () => {
     expect(parseGrantGB('10')).toBe(10 * 1024 ** 3)
     expect(parseGrantGB('10240')).toBe(10240 * 1024 ** 3)
     for (const bad of ['0', '10241', '1.5', '-1', '', 'abc']) expect(parseGrantGB(bad)).toBeNull()
-    expect(grantReasonProblem('短')).not.toBeNull()
-    expect(grantReasonProblem('补偿线路故障')).toBeNull()
-    expect(grantReasonProblem('原'.repeat(501))).not.toBeNull()
 
     const ok = { subscription_id: 's', user_id: 'u', user_email: 'a@b.c', granted_bytes: 10 * 1024 ** 3, bonus_bytes: 10 * 1024 ** 3 }
     expect(trafficGrantedSchema.safeParse(ok).success).toBe(true)

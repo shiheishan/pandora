@@ -55,6 +55,8 @@ type Options struct {
 	Upgrader Upgrader
 	// Certs 自动申请证书管理；nil 表示不自动申请。
 	Certs CertManager
+	// RealityProbe 只给测试替换 REALITY 目标站自测，nil 即真握手（reality_probe_tls.go）。
+	RealityProbe RealityProbeFunc
 }
 
 // Server 是一台服务器的编排。
@@ -90,7 +92,9 @@ type Server struct {
 	upgradeBusy      bool // 有一次暂存在后台跑
 	upgradeDone      chan upgradeOutcome
 	pendingUpgrade   *nodev1.UpgradeReport // 没发出去的 STAGED/FAILED 回报
-	runCtx           context.Context       // Run 的 ctx，后台暂存用
+	runCtx           context.Context       // Run 的 ctx，后台暂存与 REALITY 自测用
+	// reality 是 REALITY 目标站自测的调度与结果，见 reality_probe.go。
+	reality *realityProber
 
 	// nodes 按节点 id 记；order 是面板 ServerConfig 里的顺序（冷启动时是缓存里的顺序），
 	// 装入站、心跳、上报都按它走，同机端口冲突时赢家因此固定。
@@ -139,6 +143,7 @@ func New(o Options) *Server {
 		upgradeDone:       make(chan upgradeOutcome, 1),
 		defense:           newDefenseReporter(),
 		access:            newAccessReporter(),
+		reality:           newRealityProber(o.RealityProbe),
 	}
 	if o.CacheDir != "" {
 		s.cache = newServerCache(o.CacheDir, o.ServerID)
@@ -207,6 +212,8 @@ func (s *Server) Run(ctx context.Context, link Link) {
 			s.onUpgradeDone(out)
 		case id := <-certUpdates:
 			s.onCertReady(id)
+		case out := <-s.reality.done:
+			s.onRealityDone(out)
 		case <-push.C:
 			s.report()
 			push.Reset(panel.Jitter(s.pushInterval))
@@ -322,7 +329,7 @@ func (s *Server) onWelcome(w *nodev1.Welcome) {
 	s.sendHeartbeat()
 }
 
-// housekeeping 是内务节拍：到点的装失败重试、到点的 health_passed 回执。
+// housekeeping 是内务节拍：到点的装失败重试、到点的 health_passed 回执、到点的 REALITY 目标站自测。
 func (s *Server) housekeeping() {
 	now := s.clock()
 	for _, id := range s.order {
@@ -333,5 +340,6 @@ func (s *Server) housekeeping() {
 		s.retryFailedConfig(n, now)
 		s.reportHealth(n, now)
 	}
+	s.realityHousekeeping(now)
 	s.upgradeHousekeeping()
 }

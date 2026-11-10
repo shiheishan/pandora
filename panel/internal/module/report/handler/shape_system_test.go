@@ -135,7 +135,7 @@ func sampleComponents() []service.Component {
 
 func TestShapeSetupChecklist(t *testing.T) {
 	f := &fakeSvc{setup: service.SetupChecklist{
-		Items: []service.SetupItem{{Key: "payment", Level: service.SetupRequired, Title: "支付渠道", State: service.SetupTodo, Hint: "还没有启用的支付渠道", Module: "billing", Tab: "providers"}},
+		Items: []service.SetupItem{{Key: "payment", Level: service.SetupRequired, Title: "支付渠道", State: service.SetupTodo, Hint: "还没有启用的支付渠道", Module: "payment", Tab: "providers"}},
 		Done:  0, Total: 1,
 	}}
 	w := do(newAdminEngine(f, nil, nil), http.MethodGet, "/v1/dashboard/setup", "")

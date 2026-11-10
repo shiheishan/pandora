@@ -119,14 +119,6 @@ func applyPanelRules(consumer string, r core.PanelDefenseRules, now time.Time) (
 	return core.RulesResult{Seq: res.Seq, Rules: res.Rules, Added: res.Added, Removed: res.Removed}, nil
 }
 
-// ForgetPanelRules 去掉 consumer 的规则（面板被移除时）：它下发的丢弃立刻不再生效。
-func ForgetPanelRules(consumer string) {
-	ruleMu.Lock()
-	defer ruleMu.Unlock()
-	delete(panelRuleSets, consumer)
-	publishRuleTablesLocked()
-}
-
 // ruleStats 给上报用：consumer 已应用的 seq、所有面板合计的有效规则数，以及进程级计数。
 func ruleStats(consumer string) (seq uint64, active uint32) {
 	ruleMu.Lock()
@@ -183,6 +175,10 @@ func neverBlocked(a netip.Addr, cfg *DefenseConfig) bool {
 		if p.Contains(a) {
 			return true
 		}
+	}
+	// 基础设施网段（含 PROXY 可信前置）也永不丢：入口背后的扫描不能把入口本身封掉。
+	if _, ok := cfg.infrastructurePrefix(a); ok {
+		return true
 	}
 	return false
 }

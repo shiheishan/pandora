@@ -269,7 +269,7 @@ export function Copy(props: {
         <SectionTitle as="h3" className={css.titleGap}>
           这一份
         </SectionTitle>
-        <Rows>
+        <Rows className={css.sideRows}>
           {!expired ? (
             <>
               <Row

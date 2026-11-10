@@ -411,7 +411,7 @@ function PoolsTab({
               {warning && <Callout>{warning}</Callout>}
               {many && <Callout>这个套餐现在绑了 {plan.pool_ids.length} 个分组（旧数据）。在下面选一个，就改成只绑它。</Callout>}
               {pools.length === 0 ? (
-                <p className={css.mutedSmall}>还没有可用的服务器分组，先到「节点与服务器 › 权限组」建一个。</p>
+                <p className={css.mutedSmall}>还没有可用的服务器分组，先到「节点 › 权限组」建一个。</p>
               ) : (
                 <Select
                   label="服务器分组"

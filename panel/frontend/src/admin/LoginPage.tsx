@@ -192,7 +192,7 @@ export function LoginPage() {
                 )}
               </div>
 
-              {/* 人机验证（后台「营销 › 注册防护」里开了才有） */}
+              {/* 人机验证（后台「用户 › 注册与邀请」里开了才有） */}
               {cap.element}
               {errors.captcha && (
                 <span role="alert" className={css.errorText}>

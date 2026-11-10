@@ -441,7 +441,7 @@ func (h *Handler) diffSnapshots(c *gin.Context) {
 }
 
 type suspendRequest struct {
-	Reason string `json:"reason" binding:"required,max=2000"`
+	Reason string `json:"reason" binding:"max=2000"`
 }
 
 func (h *Handler) suspendFromCase(c *gin.Context) {

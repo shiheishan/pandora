@@ -40,6 +40,41 @@
 - 顺手补：审计动作中文名 `plan.boosts_update`、`server.instance.revoke`（测试 `TestAuditActionsMatchFrontend` 原本就红）。
 - 第二阶段验证：`go vet ./...` 干净，`go test ./internal/... ./tools/... ./cmd/...` 通过（含 app 路由表、审计动作对照、会话与存储测试），前端 `npm run typecheck`、`npm run lint`（eslint + knip）干净，vitest 177 个文件 2237 项通过；没跑 PG 全量以外的 e2e、冒烟与浏览器用例（要真栈）。
 - 第一阶段验证：panel `go build`/`go vet ./...` 干净，`go test ./internal/... ./tools/...` 全绿（本机 Go 1.26.10，WSL）；安全页 vitest 50 项通过。**未部署**，线上仍会弹验证，需主会话发布后生效。
+### 节点通道多传输：gRPC / WebSocket / HTTPS 互备（2026-11-09 用户要求「做个完美的计划，然后开工」；分支 feat/node-transport，本地提交，未部署未推送）
+- 目标（用户原话要点）：节点端 ↔ 面板只有 gRPC「要是断了就难受」，再加 WebSocket 与 HTTPS 两条互为备用；面板能决定主用哪条，一条坏了另一条补上。用户 11-09 定：WS / HTTPS 鉴权用面板终结的 mTLS；新开 9444；先通道、后性能；WS 最后要能走 Cloudflare（「其实我想选第二个，你最后帮我适配一下吧」）。
+- 已做（提交依次 `6f3d3121b`、`1eb481fea`、`854b57c0d`、`3608c0ecd`、`1b5202887`、`e34973e92`、`33af4c2b8`、`7a06925df`）：
+  - nodeapi：`Hello.transport`、`Welcome.transport_policy`，线格式只追加；`nodeapi/framing` 帧格式（两端共用）。
+  - 面板：gRPC 控制流抽成传输无关的 `module/node/wire`；新包 `module/node/channel` 在 `grpc.node.channel_addr`（缺省 :9444）同一监听上提供 WebSocket 会话（帧内再跑一层面板 CA 的 mTLS，外层可经 CDN）、WebSocket / HTTPS 接入、HTTPS 长轮询；settings `node.transport_order` 经 Welcome 下发（后台「域名分工」卡「节点主用通道」下拉）；服务器与机器列表显示在用通道；安装命令带 `--channel`，安装器放行 9444；RUNBOOK 第 3 章。
+  - pdnd：`panel/transport*.go` 三种客户端 + 切换状态机（同通道连续 2 条流无 Welcome 换下一条；备用通道上每 10 分钟探优先通道，探通即换回）；优先序落盘 `transport.json`；接入 gRPC 失败依次经 HTTPS、WebSocket；配置 `panel.channels`（`ws=`/`wscdn=`/`https=`），`enroll` / `add-panel` `--channel`；依赖 `github.com/coder/websocket` v1.8.15。
+  - 验收工具：`release/acceptancepanel` 按契约独立实现三条通道（`-channel-listen`、`-transport-order`），`runtime-acceptance.sh` 新增「gRPC 地址不通 → 分别经 ws、https 接上」两轮，**本机 WSL 用真二进制跑过全绿**（面板侧观测 `transports: grpc 2, websocket 1, https 1`）；`nodesim --channel` / `--transport`。
+- 验证（本机 WSL，Go 1.26.10）：面板 config / app / settings / node（service、handler、wire、channel、grpc）用例、前端 tsc / eslint / vitest / knip、安装器 bash 用例；pdnd `panel` 包（含假通道服务对打）×2、`release/*`、根包；golangci-lint 节点相关包 0 新问题（`internal/app/import_xboard*` 6 条是旧的）。全量门禁与 deadcode 见下一条更新。
+- 与计划的差异：切回优先通道改为「探通即断流重建」，不等自然断流（重建只是一次 Hello 对齐）；`wscdn=` 与 `ws=` 只能二选一（都是 WebSocket 通道）。
+- 未做 / 未验证：线上发布（T9：先发面板、单台节点真机按 node-change-protocol 验收、再推广）；Cloudflare 前的 WS 真实链路（需要 nginx / CF 上给 9444 路径做 WebSocket 反代，另行授权）；旧节点（没有 `--channel`）只用 gRPC，不受影响（设计如此，未在真机验）。第二批 pdnd 性能与稳定性尚未开工（终止条件已写在 `.claude/TASKS.md`）。
+
+### 节点防御（探测）数据质量升级 · A 批 pdnd 侧（2026-11-09 用户「升级探测功能……要有用的数据、过滤无用数据但不放过疑点」→ 计划写在 `.claude/TASKS.md` → 用户「含 A2 开工」；本地提交，未部署未推送）
+- **线上只读核对（11-09，面板库只读查询，密码走远端脚本的环境变量不落地）**：7 天 207 万条防御事件、2277 个来源、45 台服务器；98% 的事件来自 581 个「认证过」的来源，其中自家中转入口 6 个地址占 92%（腾讯云香港 ANY 入口 4 个地址 127 万条 `reality_reject`；日本入口与另一个入口 62.7 万条 `auth_fail`）。表体积：原始行 51MB + 批次 20MB（只留 3 天）对小时汇总 2.3MB。节点端 50 台 enforce、只有香港开 kernel_fw；香港节点二进制 32MB、RSS 33MB。
+- **诊断**：不是「噪声多」，是中转入口把所有客户端折成一个已认证（永久免限）的来源：防御对中转后的节点失明，面板里 92% 的行说的是同一件事，真正可疑的陌生来源被淹没；auth_fail 分不清「一把错钥匙反复试」和「几十把钥匙轮着试」，reality_reject 分不清「不是 TLS」和「SNI 不对」。
+- **做了（A1–A4）**：
+  - A1 `defense.json` 新增 `infrastructure` 网段：命中的信号按网段折一桶（`DefenseBucket.infrastructure`），不计分、不进来源表、永不丢弃。
+  - A2 `defense.json` 新增 `proxy_protocol.from`：可信前置来的 TCP 连接在自己的 goroutine 里读 PROXY v1/v2 头（`go-proxyproto`，已是依赖），之后整条连接按真实客户端地址说话（防御、设备数、L4/L5 规则都按真实地址判）。非可信来源的头只是数据，谁也伪造不了来源；缺头按前置地址服务；头非法关；等头 5 秒、同时等头 1024 条封顶。入口端开 ANY 中转的 `send_proxy_protocol` 即可。文件 `kernel/accept_proxyproto.go`（最初叫 `proxyproto.go`，分层守卫把 `proxy` 前缀当协议文件，改名）。
+  - A3 REALITY 拒绝子原因（`RejectedError.Detail`：不是 TLS / 不是 1.3 / SNI / 无 key share / 认证 / 时间偏差 / short id / 客户端版本）进 `DefenseBucket.detail`（proto 13）。
+  - A4 认证失败带凭据基数：协议层 `base.MarkAuthAttempt(err, 凭据)`（VLESS / Trojan / VMess / hy2 / Juicity / Naive / SOCKS5 / HTTP；TUIC 与 SS 没有可取凭据），节点只留 16 位哈希去重集合（每桶 ≤32），上报 `distinct_credentials`（proto 14）。
+  - proto 三个新字段只加不改；旧面板按未知字段忽略（nodeapi 兼容测试 ok），旧节点不填。
+- **守卫**：`kernel/defense_quality_test.go` 12 条（配置解析（含 256 条上限）、折桶、子原因经真 REALITY 监听器、凭据基数经真 Trojan 入站、PROXY v1 / v2 / 缺头 / LOCAL / 非法头 / 不可信来源 / 等头超时不卡 accept / 真实地址过 L4 规则 / 等头名额 / 经真 Trojan 入站来源记成头里的客户端）；变异脚本 `docs/node-defense/mutate-quality.sh`（24 个）。
+- **门禁（WSL Go 1.26.10）**：gofmt 净、vet 0；新用例 12 条过；pdnd `go test` kernel 全量 ok（293 秒）、node / core / internal/reality / nodeapi 全 ok；golangci-lint 0；deadcode 净；行数与分层守卫 ok（分层守卫逼出一次改名：`proxy` 前缀被当协议文件）。变异：`mutate-quality.sh` 第一轮 8 个 SURVIVED，都是用例缺口（没区分「被关」与「读超时」、LOCAL 帧没带地址块、名单为空时信任判断走不到、凭据哈希变异不编译等），补断言后 24/24 KILLED；`mutate-report.sh` 27/27 KILLED、`mutate-guard.sh` 39/39 KILLED。顺手修了两份旧脚本的漂移：`mutate-guard.sh` 还指着早已搬到 `kernel/transport/reality/` 的 `reality_listener.go`，cp 失败后会把上一个变异体的备份写成这个名字的新文件、之后全部「build failed」假存活（第一次跑出 26 个假 SURVIVED 就是这个），现在文件不存在直接报 MISSING；`mutate-report.sh` 三个变异体的模式对不上现在的代码（`agg.record` 新签名、面板分发搬到 `wire/driver.go`、小时表 SQL 换行）。
+- **不做 / 未做**：不删场景、不弱化 I1–I11、不动 L4/L5 逻辑、不为体积删 DNS 提供者。A5（上报瘦身 + 二进制体积归因）未开始；面板 B 批（消费新字段、去掉原始行表改水位去重、角色视图、分层保留）在 A 批之后做；验收目标「上线 7 天后入口事件 <5%、陌生来源可见」要等部署后在线上量，**未验证**。节点端部署前要在两台入口机的 ANY 规则上开 `send_proxy_protocol`、节点 `defense.json` 写入口网段——这是线上改动，按 node-change-protocol 由主会话做。
+
+### pdnd 性能第二批 · 候选 ②③ 量过不改、候选 ④ 稳定性（2026-11-09 用户「做候选 2 udp 收包……剩下的候选你都可以看看，提升稳定性」；本地提交，未部署未推送）
+- **候选 ② UDP 上行 recvmmsg：量过，不改**。本机 WSL（i7-13700K）`TestHysteria2UDPSingleConnLoad`：上行 300M 0% 丢 2.39 核/Gbps、1000M 0% 丢 1.61；下行 300M 0% 丢 2.16、1000M 丢 1.4% 1.40。strace 看系统调用形状：下行每条 sendmsg 约 11 个 QUIC 包（GSO 在用）、recvmmsg 每次约 36 包；上行 recvmmsg 每次约 37 包、上游 sendmmsg 凑批——批量两头都已经在。pprof：36–41% 在内核系统调用，8–9% futex + 13% findRunnable（quic-go 内部 goroutine 交接，不 fork quic-go 动不了，fork 要用户授权且前面实验证明收益不大），AES-GCM 约 2%，分配约 5%。**闸门机 `udp.hy2.300.mbps` 丢 15–25% 是 2 核被 loadgen 的 QUIC 客户端 + pdnd + 回声一起占满**，不是节点端收包缺陷；真机上用户看到的 hy2 丢包另有原因（见下「实网丢包分析」）。
+- **候选 ③ 空闲内存：量过，不改**。新测试 `kernel/profile_idle_test.go`（`-tags profile`，起真 REALITY VLESS 入站，Xray REALITY 客户端建 3000 条空闲连接）：HeapInuse 约 51 KB/连接（客户端与服务端各一半，服务端约 10 KB：`reality.Conn` 3 KB、AES-GCM 1.3 KB、其余零碎），StackInuse 约 16 KB/连接（3 个 goroutine，服务端 2 个），与闸门 31.5 KB RSS/连接一致。没有单项大头，10 万连接约 3 GB 是「每连接 2 goroutine + TLS 状态」的结构性开销；要再降得改成事件驱动的单 goroutine 模型，不在这批。
+- **候选 ④(a) 上游 DNS（`outbound/resolver.go`，新）**：原来直连出站与 hy2 / TUIC UDP 的域名目标每条连接都直接调 `net.DefaultResolver`，没有缓存、没有去重、没有自己的超时——上游 DNS 慢或挂掉时每条新连接都要等满 resolv.conf 的超时（缺省 5s×2）才失败，已经解析过的域名也一样连不上。新加进程级 `CachedResolver`（`SystemResolver()`）：正向缓存 1 分钟、负向 5 秒、同名并发合并、总超时 5 秒、上游失败时 10 分钟内沿用过期结果（stale-on-error）、容量 8192 有界；等待者的 ctx 取消不影响同名其他等待者。`NewDirect(nil)` 与 `datagram_udp.go` 的域名解析都接到它。用例 9 条（命中不再查、键含协议族、50 并发合成 1 次、取消不传染、50ms 快速失败、DNS 挂了老域名照连且不反复打上游、负向缓存、空结果当失败、容量有界）。与 mihomo / sing-box / xray 的 DNS 缓存做同一件事，没有自研格式。
+- **候选 ④(b) fd 耗尽演练（`kernel/chaos_fd_linux_test.go`，新）**：真压低 `RLIMIT_NOFILE` 到一个不剩。第一版按「8 条全被关掉」断言，红：同进程里客户端、回声上游与 pdnd 共用限制，失败连接一关就腾出 fd，被后一条的拨号抢走，拨出去后回声上游的 accept 又撞 EMFILE 退出了——这是夹具的问题，不是 pdnd 的。改成 ①至少第一条因 EMFILE 被干净关掉（日志里 `category=upstream reason="… socket: too many open files"`），②限制恢复后其余每条都照常回显、没有一条悬着，③全关后会话 0、goroutine 回基线，④accept 撞 EMFILE 的连接在恢复后被接进来并转发。连跑 3 遍过（每遍 0.6 秒）。回声夹具 `lifecycleEcho` 的 accept 改成非 `ErrClosed` 错误稍等重试。accept 风暴已有 `TestAdversarial*`、`accept_silent_test.go`、闸门 connrate 覆盖，不另写。
+- **GOMAXPROCS / GC**：Go 1.25 起运行时自动按 cgroup CPU 配额设 GOMAXPROCS（go.mod 1.26.10），pdnd 只设 GOMEMLIMIT（`runtime_tuning.go`），核对后不改。
+- **门禁（WSL Go 1.26.10）**：gofmt 净、build / vet 0、darwin / freebsd vet 与 linux/386 vet 过、`go test ./...` 32 包 ok + kernel 包里 `TestDrainPerSourceCap` 抖一次（上一批也抖过，排空名额用例，与本批无关，单跑与重跑见下一行）、golangci-lint 0、deadcode 净、行数与分层守卫 ok。`GOOS=windows go build ./...` 在 `upgrade/helper_fs.go` 报 `syscall.O_NOFOLLOW` 未定义，是原有状态（CI 的 windows 构建只建 release 相关包），不是本批引入。
+- **实网丢包分析（回答用户「hy2 丢包、吞吐不稳」「TCP 晚高峰出国丢包」）**：
+  - hy2：闸门里的丢包是测试机 CPU 满，节点端收发路径批量都在；真实网络里 hy2 丢包 / 吞吐抖的常见原因是 ①客户端填的 `up/down` 带宽高于链路实际，Brutal 拥塞控制按声明速率硬发，超出的部分就是丢包（Brutal 的设计就是「丢多少补多少」，链路差时反而更抖）；②运营商对 UDP 的限速 / QoS，晚高峰尤甚。节点端能做的产品项：hy2 fork 已有 `IgnoreClientBandwidth` 选项（服务端无视客户端声明、一律走 BBR），pdnd 没暴露成节点选项；暴露后管理员可按节点选「Brutal 按客户端声明」还是「强制 BBR」。**待用户定**，本批没做。
+  - TCP 晚高峰出国丢包：是国际出口拥塞，丢在链路中间，服务端软件改不了丢包率，能做的只有让拥塞控制对丢包不那么敏感：节点机已由安装脚本设 bbr + fq（`pandora_tune_network`，只在首次装且原来是 cubic 时补），已装机器可核对 `sysctl net.ipv4.tcp_congestion_control`。其余手段都在链路层面：晚高峰走 hy2 / TUIC（QUIC 自己做丢包恢复，BBR 下比 TCP cubic 稳）、国内入口中转到落地、换线路（CN2 / IEPL）。节点端没有「软件解法」，不建议为此改 pdnd。
+- **未做**：候选 ①～④ 的节点端发版（线上仍 b60f14b3；`e64f30a2` 以来的提交连同死代码清理一起随下次节点端发版，主会话按 node-change-protocol 先一台真机验收）；hy2「强制 BBR」节点选项（待用户定）；闸门 compare 的噪声阈值只按两次 A/A 定、偏紧（留给下次改闸门）。
 
 ### 节点列表去掉负载、在线人数改为主读数（2026-11-07 用户定，本地提交，未部署未推送）
 - 用户：「不需要展示负载，需要显示在线人数，尽量获取稳定的」。只改前端（`nodes/NodesTab.tsx`、`NodesTab.module.css`、`logic.ts`）：删「负载」列；在线人数加大加粗，在线节点没人写「0」（原来写「—」，会被当成没数据），下面小字写「N 台设备」。数据源不变：后端 `online_users` = 设备识别窗口（缺省 5 分钟）内有上报的订阅数，节点每分钟上报、2 分钟刷新一次，取的是库里的窗口值，不是瞬时值，所以已经比较稳；离线节点仍写「—」加「离线前 N 人在线」。
@@ -474,7 +509,7 @@
 ## 已核实、故意没做（2026-10-29，原因是节点端 pdnd 做不到，面板开放了只会下发连不上的节点）
 - Shadowsocks 的 obfs / plugin：`pdnd/kernel/shadowsocks.go:134`、`shadowsocks2022.go:163` 明确拒绝 plugin 传输。
 - VLESS Encryption（ML-KEM 后量子握手）：pdnd 没有实现（`mlkem` 只出现在 REALITY 分叉的 TLS 曲线名里）；自己写服务端握手又没有真客户端可验证。
-- 多路复用（smux / yamux / h2mux）与 padding：pdnd 没有 sing-mux（`go.mod` 无依赖），只有 VLESS / VMess 的 Xray 式 mux.cool（`kernel/vless_mux.go`）与 AnyTLS 自带的多路复用（`padding_scheme` 已在面板暴露）。往 sing-box / Clash 客户端配置里写 multiplex 会让它们连不上 pdnd。
+- ~~多路复用（smux / yamux / h2mux）与 padding~~：2026-11-10 已做，见下「sing-mux 多路复用」。
 - brutal：hysteria2 的 `bandwidth_up / bandwidth_down`（内核 `up_mbps / down_mbps`）面板已有，就是 brutal 拥塞控制的上下行带宽。
 - Hysteria2 端口跳跃（`hop_interval`）：pdnd 没有多端口监听；只能由运维在服务器上用 nftables / iptables 把一段 UDP 端口转到监听端口，面板只能在订阅里多写 `mport` 之类的字段。没有节点端配套，且没有真客户端验证，先不开；要做需要用户确认「仅渲染 + 运维自己配转发」这个口径。
 - 支付渠道（支付宝当面付、Coinbase、Mgate）：没有商户账号，无法对真实网关验证回调签名与金额，资金链路上不上线未验证的代码。
@@ -483,7 +518,15 @@
 - 流量重置的日历口径（每月 1 号、每年 1 月 1 日清零）：每月重置已做（见上），但起算日固定是开通日，没有「按自然月 1 号」的选项；老套餐也不能把 `traffic_reset` 改成 month（要让已发的订阅换配额行，得单独做迁移方案）。
 - 客户端下载的版本号与更新提示：下载链接已做（见上），但只给地址；按系统给版本号、提示用户有新版本需要先定产品口径（谁来维护版本号、是否做 App 内检测）。
 - pdnd 的 WireGuard 出站、DNS 规则、geosite；多语言：都没动，体量大，需要单独立项。（一个节点进程接多个面板已做，见 V-11。）
-- 与 xbnode 对比仍差的：sing-mux（见上）、WebSocket early data（`ed`）、入站 PROXY protocol、VLESS Encryption。这四项没有排期。
+- 与 xbnode 对比仍差的：WebSocket early data（`ed`）、入站 PROXY protocol、VLESS Encryption，这三项没有排期。sing-mux 已于 2026-11-10 做完（见下）。
+
+## sing-mux 多路复用（2026-11-10，用户要求；本地提交，未部署）
+- 用户原话：「多路复用的功能我们有吗，还有参数呢……最好的参数是h2mux 12-16之间，填充就不知道要不要做了」。用户定的三项：12-16 指最大连接数；填充做成开关，默认关；适用 VLESS / VMess / Trojan / SS。
+- 节点端：`pdnd/kernel/singmux.go` 接 `github.com/sagernet/sing-mux` v0.3.5 的服务端，五种入站（VLESS、VMess、Trojan、SS、SS2022）认证后遇到复用地址就交给它，自动认 smux / yamux / h2mux 与填充；不强制填充，不开 Brutal；外层连接算一个用户会话，UDP 子流计入名额。顺带修了 SS 读端：sing-shadowsocks 批量写会产生空块，原来按非法长度断开，导致 SS2022 + smux 连不上，现在验过标签后跳过。
+- 面板：`client_mux_protocol`（关 / h2mux / smux / yamux）、`client_mux_max_connections`（1–64，说明里写了实测 12–16）、`client_mux_padding`（默认关）；VLESS 开了 Vision 再开复用会被拒。订阅里 Clash Meta 写 `smux`，sing-box 写 `multiplex`；Premium、Stash 和其他格式不写。
+- 已验证：sing-mux 自带客户端 × 五种入站 × 三种复用 × 填充开关，TCP 和两种 UDP 都通，所有子流只占一条外层连接，流量计入用户，吊销用户后子流会断；面板 protocol、render、handler 测试与 lint 通过；发布体积 32,956,578 字节，预算 33,200,000。
+- **未验证**：真 mihomo、sing-box 客户端连线上节点。这一步要先部署新 pdnd（交主会话），再按 node-change-protocol 用真实客户端开 h2mux 测一次。
+- 回滚：节点端不开复用的客户端不受影响；面板把复用设成关，订阅就不再写复用。
 
 ## 未完成（按顺序做，next_action 在最后）
 > 下面 A、B、C 三节已做完（见上），只剩 D（构建上线）；D 需要用户授权，不能自行上线。

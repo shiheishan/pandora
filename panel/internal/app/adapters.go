@@ -431,7 +431,8 @@ type guardAlerts struct{ n *notifysvc.Service }
 
 // NotifyAdminsDefense 转给 notify；两边的字段一一对应。
 func (a guardAlerts) NotifyAdminsDefense(ctx context.Context, d guardsvc.Alert) (bool, error) {
-	return a.n.NotifyAdminsDefense(ctx, notifysvc.DefenseAlert{Key: d.Key, Title: d.Title, Server: d.Server, Detail: d.Detail, Advice: d.Advice})
+	return a.n.NotifyAdminsDefense(ctx, notifysvc.DefenseAlert{Key: d.Key, Title: d.Title, Server: d.Server, Detail: d.Detail, Advice: d.Advice,
+		Source: notifysvc.AlertSourceSubDefense, Severity: d.Severity})
 }
 
 // guardFetches 把订阅拉取日志按来源 IP 聚合的头部交给防御中心做归属分析（经 subscription 现成的溯源读）。
@@ -545,7 +546,8 @@ type accessHealthAlerts struct{ n *notifysvc.Service }
 
 // NotifyAdmins 转给 notify；两边的字段一一对应。
 func (a accessHealthAlerts) NotifyAdmins(ctx context.Context, d accesssvc.Alert) (bool, error) {
-	return a.n.NotifyAdminsDefense(ctx, notifysvc.DefenseAlert{Key: d.Key, Title: d.Title, Server: d.Server, Detail: d.Detail, Advice: d.Advice})
+	return a.n.NotifyAdminsDefense(ctx, notifysvc.DefenseAlert{Key: d.Key, Title: d.Title, Server: d.Server, Detail: d.Detail, Advice: d.Advice,
+		Source: notifysvc.AlertSourceAccess, Severity: notifysvc.AlertCritical})
 }
 
 var _ accesssvc.AlertSender = accessHealthAlerts{}

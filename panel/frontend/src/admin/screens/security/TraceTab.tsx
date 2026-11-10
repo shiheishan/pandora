@@ -3,12 +3,15 @@ import { formatDateTime, relativeTime } from '../../../core/format'
 import { href, useHashLocation } from '../../../core/router'
 import { Button, Empty, FilterTabs, QueryView, Segmented, StatStrip, Table, Tag, type TableColumn } from '../../../ui'
 import { TERM_HINT } from './logic'
-import { useFailure, useRefreshTrace, useTraceAccounts, useTraceIPs, useTraceReveal, useTraceSubscribers } from './queries'
+import { useFailure, useRefreshTrace, useTraceAccounts, useTraceClients, useTraceIPs, useTraceReveal, useTraceSubscribers } from './queries'
 import {
   accountsText,
+  clientFamilyLabel,
   datacenterShare,
   distinctIpText,
+  fetchResultLabel,
   networkLabel,
+  sharePct,
   sortByRegions,
   traceUserLabel,
   TRACE_VIEWS,
@@ -16,6 +19,7 @@ import {
   type AccSort,
   type SubSort,
   type TraceAccount,
+  type TraceClient,
   type TraceIP,
   type TraceOverview,
   type TraceSubscriber,
@@ -64,7 +68,48 @@ export function TraceTab() {
       {view === 'ips' && <IPRanking query={ips} />}
       {view === 'subscribers' && <SubscriberRanking win={win} />}
       {view === 'accounts' && <AccountRanking win={win} />}
+      {view === 'clients' && <ClientRanking win={win} />}
     </div>
+  )
+}
+
+/** 客户端排行：按客户端家族、按返回结果两张表；30 天不查（扫整张拉取日志会超时） */
+function ClientRanking({ win }: { win: TraceWindow }) {
+  const q = useTraceClients(win)
+  if (win === '30d') return <Empty bare title="客户端排行最多看 7 天" description="切到 24 小时或 7 天再看。" />
+  const cols = (label: (k: string) => string, rows: readonly TraceClient[], keyHeader: string): TableColumn<TraceClient>[] => [
+    { key: 'key', header: keyHeader, render: (r) => <span title={r.key}>{label(r.key)}</span> },
+    {
+      key: 'fetches',
+      header: '次数',
+      align: 'right',
+      render: (r) => (
+        <>
+          {r.fetches.toLocaleString('zh-CN')}
+          <span className={css.sub}> {sharePct(r.fetches, rows)}%</span>
+        </>
+      ),
+    },
+    {
+      key: 'failures',
+      header: '失败',
+      align: 'right',
+      hideOnMobile: true,
+      render: (r) => (r.failures > 0 ? <span className={css.bad}>{r.failures.toLocaleString('zh-CN')}</span> : <span className={css.muted}>0</span>),
+    },
+    { key: 'ips', header: '来源 IP', align: 'right', render: (r) => r.ips.toLocaleString('zh-CN') },
+    { key: 'accounts', header: '账号', align: 'right', hideOnMobile: true, render: (r) => r.accounts.toLocaleString('zh-CN') },
+  ]
+  return (
+    <QueryView query={q} rows={6} isEmpty={(d) => d.families.length === 0 && d.results.length === 0} empty={<Empty bare title="这段时间没有订阅拉取" />}>
+      {(d) => (
+        <>
+          <Table boxed label="按客户端" rows={d.families} rowKey={(r) => r.key} columns={cols(clientFamilyLabel, d.families, '客户端')} />
+          <Table boxed label="按返回结果" rows={d.results} rowKey={(r) => r.key} columns={cols(fetchResultLabel, d.results, '返回结果')} />
+          <p className={css.note}>客户端按订阅请求的 UA 归类；「链接无效」是没认出令牌的请求（只抽样记录），账号数不含它。</p>
+        </>
+      )}
+    </QueryView>
   )
 }
 

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { navigate } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Button, Checkbox, ConfirmModal, Empty, Input, Modal, QueryView, Select, Tag, useToast } from '../../../ui'
-import { PageActions } from '../../kit'
+import { EmptyArt, PageActions } from '../../kit'
 import { UK, useUserGroups } from '../users/api'
 import { assignableGroups, groupOptionLabel } from '../users/model'
 import { createPoolBody, emptyPoolForm, patchPoolBody, planNamesLabel, POOL_STATUS, poolDeleteBlock, poolFormFrom, poolGroupsChanged, poolGroupsLabel, type PoolForm } from './infra'
@@ -45,7 +45,7 @@ export function PoolsTab() {
         <span>{pools.data ? `${pools.data.length} 个权限组 · 节点归入池，套餐绑定池` : '权限组'}</span>
       </div>
 
-      <QueryView query={pools} rows={4} isEmpty={(d) => d.length === 0} empty={<Empty title="还没有权限组" description="新建一个权限组，再在节点里选它、在套餐里绑定它。" />}>
+      <QueryView query={pools} rows={4} isEmpty={(d) => d.length === 0} empty={<Empty icon={<EmptyArt module="nodes" />} title="还没有权限组" description="新建一个权限组，再在节点里选它、在套餐里绑定它。" />}>
         {(list) => (
           <div className={x.cards}>
             {list.map((p) => {
@@ -62,17 +62,7 @@ export function PoolsTab() {
                     <span className={css.mono}>{p.code}</span>
                     {p.region ? ` · ${p.region}` : ''}
                   </div>
-                  <div className={x.chips}>
-                    {p.members.length === 0 ? (
-                      <span className={css.faint}>没有节点。在节点详情「设置 › 访问」里把权限组选成它。</span>
-                    ) : (
-                      p.members.map((m) => (
-                        <button key={m.id} type="button" className={`${x.memberChip} ${x.chipButton}`} onClick={() => navigate(`/nodes/nodes/${m.id}`)} aria-label={`打开节点 ${m.name}`}>
-                          {m.name}
-                        </button>
-                      ))
-                    )}
-                  </div>
+                  <PoolMembers pool={p} />
                   <div className={x.kv2}>
                     <span>绑定套餐</span>
                     <span>
@@ -118,6 +108,36 @@ export function PoolsTab() {
         }}
         onCancel={() => setRemoving(null)}
       />
+    </div>
+  )
+}
+
+/** 卡片里先列前 MEMBERS_SHOWN 个节点，多的收起（2026-11-09 第 2 批：一组 100 多个节点全铺开，整页四千多像素） */
+const MEMBERS_SHOWN = 12
+
+function PoolMembers({ pool: p }: { pool: Pool }) {
+  const [open, setOpen] = useState(false)
+  if (p.members.length === 0) {
+    return (
+      <div className={x.chips}>
+        <span className={css.faint}>没有节点。在节点详情「设置 › 访问」里把权限组选成它。</span>
+      </div>
+    )
+  }
+  const hidden = p.members.length - MEMBERS_SHOWN
+  const shown = open || hidden <= 0 ? p.members : p.members.slice(0, MEMBERS_SHOWN)
+  return (
+    <div className={x.chips}>
+      {shown.map((m) => (
+        <button key={m.id} type="button" className={`${x.memberChip} ${x.chipButton}`} onClick={() => navigate(`/nodes/nodes/${m.id}`)} aria-label={`打开节点 ${m.name}`}>
+          {m.name}
+        </button>
+      ))}
+      {hidden > 0 && (
+        <button type="button" className={x.moreChip} aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? '收起' : `展开其余 ${hidden} 个`}
+        </button>
+      )}
     </div>
   )
 }

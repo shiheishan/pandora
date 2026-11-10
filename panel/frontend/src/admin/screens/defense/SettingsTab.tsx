@@ -106,13 +106,13 @@ function SettingsEditor({ saved }: { saved: DefenseSettings }) {
         </div>
       </details>
 
-      <Card title="修改原因" subtitle="改动会下发给全部节点，所以每次保存都要写明为什么；原因会进审计，也显示在本页">
+      <Card title="修改原因" subtitle="改动会下发给全部节点；写了原因会进审计，也显示在本页">
         <Input
           label="原因"
           placeholder="例：压测前临时把 L3 降到仅观察，压完恢复"
           value={note}
           error={errors.note}
-          hint={`必填，最多 ${NOTE_MAX} 字`}
+          hint={`选填，最多 ${NOTE_MAX} 字`}
           onChange={(e) => {
             setNote(e.target.value)
             setErrors((x) => ({ ...x, note: '' }))
@@ -344,7 +344,7 @@ function GroupDialog({ group, base, pools, taken, onClose }: GroupDialogProps) {
           placeholder="为什么给这个池单独设档"
           value={note}
           error={errors.note}
-          hint={`必填，最多 ${NOTE_MAX} 字`}
+          hint={`选填，最多 ${NOTE_MAX} 字`}
           onChange={(e) => {
             setNote(e.target.value)
             setErrors((x) => ({ ...x, note: '' }))
@@ -392,7 +392,7 @@ function GroupRemoveDialog({ group, onCancel, onConfirm }: { group: DefenseGroup
           placeholder="为什么撤掉"
           value={note}
           error={error}
-          hint={`必填，最多 ${NOTE_MAX} 字`}
+          hint={`选填，最多 ${NOTE_MAX} 字`}
           onChange={(e) => {
             setNote(e.target.value)
             setError('')

@@ -1,6 +1,6 @@
 /* Telegram 卡 */
 .card {
-  border-radius: 20px;
+  border-radius: var(--card-radius, 20px);
   background: var(--surface);
   box-shadow: var(--lift);
   padding: 18px 20px 20px;
@@ -141,7 +141,7 @@
   width: 168px;
   height: 168px;
   padding: 12px;
-  border-radius: 18px;
+  border-radius: var(--card-radius, 18px);
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--border), 0 14px 30px -18px color-mix(in srgb, var(--shade) 45%, transparent);
   position: relative;
@@ -166,7 +166,7 @@
 .qrOver {
   position: absolute;
   inset: 0;
-  border-radius: 18px;
+  border-radius: var(--card-radius, 18px);
   background: color-mix(in srgb, var(--surface) 86%, transparent);
   backdrop-filter: blur(3px);
   display: flex;
@@ -303,7 +303,7 @@
 
 /* 通知方式 */
 .pref {
-  border-radius: 20px;
+  border-radius: var(--card-radius, 20px);
   background: var(--surface);
   box-shadow: var(--lift);
   overflow: hidden;

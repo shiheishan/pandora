@@ -176,7 +176,7 @@ func TestDecideSkipsSharedExitsExemptAndAuthenticatedPG(t *testing.T) {
 	seedScan(t, e, ctx, now, srv, "203.0.113.5", 100) // 认证成功过
 	e.mustExec(t, ctx, `INSERT INTO node_defense_hourly (hour_start, server_id, source, scenario, event_count, max_level, authenticated)
 		VALUES (date_trunc('hour', ?::timestamptz), ?, '203.0.113.5', 6, 1, 0, true)
-		ON CONFLICT (hour_start, server_id, source, scenario) DO UPDATE SET authenticated = true`, now, srv)
+		ON CONFLICT (hour_start, server_id, source, scenario, inbound, detail) DO UPDATE SET authenticated = true`, now, srv)
 	if _, err := svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "1.0.48.0/24", Note: "自家"}); err != nil {
 		t.Fatal(err)
 	}

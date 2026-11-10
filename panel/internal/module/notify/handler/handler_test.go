@@ -19,7 +19,8 @@ import (
 )
 
 type fakeNotify struct {
-	p6Fake // 站内信、偏好、公告、Telegram 的方法与记录，见 p6fake_test.go
+	p6Fake     // 站内信、偏好、公告、Telegram 的方法与记录，见 p6fake_test.go
+	alertsFake // 告警中心，见 alerts_test.go
 
 	mail        service.MailSettings
 	mailSave    service.MailSettingsUpdate
@@ -375,6 +376,9 @@ func TestAdminRoutesRequireAuth(t *testing.T) {
 		{http.MethodPost, "/v1/announcements/018f0000-0000-7000-8000-000000000001", `{"title":"t","body":"b","expected_version":1}`},
 		{http.MethodPost, "/v1/announcements/018f0000-0000-7000-8000-000000000001/withdraw", `{"expected_version":1}`},
 		{http.MethodPost, "/v1/users/bulk/mail", `{"subject":"s","body":"b"}`},
+		{http.MethodGet, "/v1/alerts", ""},
+		{http.MethodPost, "/v1/alerts/ack-all", ""},
+		{http.MethodPost, "/v1/alerts/018f0000-0000-7000-8000-000000000002/ack", ""},
 	}
 	k.principal = &authn.Principal{UserID: uuid.MustParse("018f0000-0000-7000-8000-0000000000ad"), Audience: authn.AudienceAdmin}
 	if n := len(e.Routes()); n != len(calls) {

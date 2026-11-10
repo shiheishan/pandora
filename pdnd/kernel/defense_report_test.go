@@ -153,10 +153,13 @@ func TestDefenseWindowOffRecordsNothing(t *testing.T) {
 }
 
 // 报告里不含用户标识：桶的字段只能是下面这张白名单（加字段要先过隐私评审，DESIGN I9）。
+// 2026-11-09 加的三个：Detail 是场景子原因编号；DistinctCredentials 只是不同凭据的个数（凭据哈希不出节点）；
+// Infrastructure 是本机配置里的网段标记。都不含用户标识。
 func TestDefenseBucketFieldsAreWhitelisted(t *testing.T) {
 	allowed := map[string]bool{"Source": true, "Scenario": true, "Count": true, "First": true, "Last": true,
 		"Inbound": true, "Level": true, "Authenticated": true, "ObserveOnly": true,
-		"PortPairs": true, "PortSame": true, "PortSeq": true}
+		"PortPairs": true, "PortSame": true, "PortSeq": true,
+		"Detail": true, "DistinctCredentials": true, "Infrastructure": true}
 	typ := reflect.TypeOf(core.DefenseBucket{})
 	for i := 0; i < typ.NumField(); i++ {
 		if name := typ.Field(i).Name; !allowed[name] {

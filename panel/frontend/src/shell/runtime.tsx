@@ -1,9 +1,8 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { createApiClient, isApiError, noContent, type ApiClient } from '../core/api'
+import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react'
+import { createApiClient, noContent, type ApiClient } from '../core/api'
 import { takeBootRefresh } from '../core/boot-refresh'
-import { createQueryClient, createRealtimeInvalidator } from '../core/query'
-import { openEventStream, type SseEvent } from '../core/sse'
+import { createQueryClient } from '../core/query'
 import { createTokenStore, type AppName, type TokenStore } from '../core/token'
 import { ToastProvider } from '../ui/Toast'
 import { createInterceptionController, type InterceptionController } from './interception'
@@ -95,62 +94,3 @@ export async function signOut(runtime: AppRuntime): Promise<void> {
   runtime.tokens.clear()
 }
 
-// ---------------------------------------------------------------------------
-// 实时事件：登录后连 GET v1/events，事件交给失效器按 meta.topics 刷新查询，
-// 同时转给调用方（后台顶栏的「实时事件」胶囊要列出来）。
-// unavailable = 4xx 停止，胶囊隐藏。
-// ---------------------------------------------------------------------------
-type RealtimeStatus = 'off' | 'connecting' | 'open' | 'reconnecting' | 'unavailable'
-
-export function useRealtime(enabled: boolean, onEvent?: (event: SseEvent) => void): RealtimeStatus {
-  const { api, queryClient } = useRuntime()
-  const [status, setStatus] = useState<RealtimeStatus>('connecting')
-  const listener = useRef(onEvent)
-  useEffect(() => {
-    listener.current = onEvent
-  })
-
-  useEffect(() => {
-    if (!enabled) return
-    const invalidator = createRealtimeInvalidator(queryClient)
-    let opened = false
-    let close: (() => void) | null = null
-    // 页面隐藏时断开，可见时重连并全部重拉：与查询轮询在后台标签页暂停的口径一致，
-    // 否则后台标签页靠事件流到点重连不断续上会话，后台的「空闲过期」永远不触发。
-    const start = () => {
-      if (close) return
-      close = openEventStream({
-        connect: async (signal) => {
-          setStatus(opened ? 'reconnecting' : 'connecting')
-          return api.openStream('v1/events', signal)
-        },
-        onOpen: ({ reconnected }) => {
-          if (reconnected || opened) invalidator.onReconnect()
-          opened = true
-          setStatus('open')
-        },
-        onEvent: (event) => {
-          invalidator.onEvent(event.event)
-          listener.current?.(event)
-        },
-        onStop: (error) => setStatus(isApiError(error) && error.status !== 401 ? 'unavailable' : 'off'),
-      })
-    }
-    const pause = () => {
-      close?.()
-      close = null
-    }
-    // 4xx 停下的流（onStop）不因切回页面重开：close 仍非空，start 直接返回
-    const onVisibility = () => (document.visibilityState === 'hidden' ? pause() : start())
-    if (document.visibilityState !== 'hidden') start()
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibility)
-      pause()
-      invalidator.dispose()
-      setStatus('off')
-    }
-  }, [enabled, api, queryClient])
-
-  return enabled ? status : 'off'
-}

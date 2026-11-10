@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/aegispanel/aegis/internal/module/guard/model"
 )
@@ -58,6 +59,13 @@ const (
 	ReasonScoreObserve  = "score_observe"
 	ReasonScoreHoneypot = "score_honeypot"
 	ReasonScoreBlock    = "score_block"
+	// 同一订阅令牌今天拉取的次数超过了每日额度
+	ReasonDailyQuota = "daily_quota"
+	// 来源 IP 在自动临时封禁名单里（名单里手加的拦截仍是 ip_deny）
+	ReasonAutoBan = "auto_ban"
+
+	RuleSourceManual = "manual"
+	RuleSourceAuto   = "auto"
 )
 
 // ipSet 是 IP 与网段的集合：单个地址走 map，网段按前缀长度分层，查一次只做「长度种数」次 map 查找。
@@ -118,6 +126,7 @@ func (s *ipSet) has(a netip.Addr) bool {
 // scopeRules 是某个范围（订阅或网站）里生效的全部名单。
 type scopeRules struct {
 	ipAllow, ipDeny *ipSet
+	ipAutoBan       *ipSet   // 自动临时封禁（还没到期的）
 	uaAllow, uaDeny []string // 小写子串
 	tokAllow        map[string]struct{}
 	tokDeny         map[string]struct{}
@@ -125,7 +134,7 @@ type scopeRules struct {
 
 func newScopeRules() *scopeRules {
 	return &scopeRules{
-		ipAllow: newIPSet(), ipDeny: newIPSet(),
+		ipAllow: newIPSet(), ipDeny: newIPSet(), ipAutoBan: newIPSet(),
 		tokAllow: map[string]struct{}{}, tokDeny: map[string]struct{}{},
 	}
 }
@@ -147,7 +156,13 @@ type snapshot struct {
 	// 告警阈值：0 = 不告警
 	alertHitsPerHour, alertLeakIPs int
 	// 猜链接检测：同一来源 10 分钟内试了这么多个不存在的令牌就命中；0 = 不启用
-	enumLimit   int
+	enumLimit int
+	// 每日额度：同一订阅令牌一天（北京时间）最多拉这么多次；0 = 不限
+	dailyPullLimit int
+	// 自动临时封禁：同一来源 10 分钟内被拦 / 本应拦 autoBanHits 次就封 autoBanFor
+	autoBan     bool
+	autoBanHits int
+	autoBanFor  time.Duration
 	watermark   bool
 	requireIPv4 bool
 	policy      map[string]scopePolicy
@@ -158,6 +173,7 @@ func buildSnapshot(st model.Settings, rules []model.Rule) *snapshot {
 	snap := &snapshot{
 		mode: st.Mode, scoreObserve: st.ScoreObserve, scoreHoneypot: st.ScoreHoneypot, scoreBlock: st.ScoreBlock,
 		alertHitsPerHour: st.AlertHitsPerHour, alertLeakIPs: st.AlertLeakIPs, enumLimit: st.SubEnumLimit, watermark: st.SubWatermark, requireIPv4: st.SiteRequireIPv4,
+		dailyPullLimit: st.SubDailyPullLimit, autoBan: st.AutoBan, autoBanHits: st.AutoBanHits, autoBanFor: time.Duration(st.AutoBanMinutes) * time.Minute,
 		policy: map[string]scopePolicy{
 			ScopeSubscription: {ipPerMin: st.SubIPPerMinute, blockDC: st.BlockDatacenter, blockScanner: st.BlockScanner},
 			ScopeSite:         {ipPerMin: st.SiteIPPerMinute, blockDC: st.SiteBlockDatacenter, blockScanner: st.SiteBlockScanner, challenge: st.SiteChallenge},
@@ -175,6 +191,7 @@ func buildSnapshot(st model.Settings, rules []model.Rule) *snapshot {
 	for _, sr := range snap.scopes {
 		sr.ipAllow.seal()
 		sr.ipDeny.seal()
+		sr.ipAutoBan.seal()
 	}
 	return snap
 }
@@ -183,7 +200,9 @@ func (sr *scopeRules) add(r model.Rule) {
 	deny := r.Action == ActionDeny
 	switch r.Kind {
 	case KindIP:
-		if deny {
+		if deny && r.Source == RuleSourceAuto {
+			sr.ipAutoBan.add(r.Value)
+		} else if deny {
 			sr.ipDeny.add(r.Value)
 		} else {
 			sr.ipAllow.add(r.Value)

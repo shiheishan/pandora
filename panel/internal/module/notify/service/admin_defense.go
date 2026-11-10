@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/aegispanel/aegis/internal/module/notify/model"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
@@ -26,21 +27,28 @@ type DefenseAlert struct {
 	Server string // 涉及的服务器名；整体告警写「全部节点」
 	Detail string
 	Advice string
+	// Source 是告警中心里的来源（AlertSource*），空串按节点防御；Severity 是级别（Alert*），空串按警告
+	Source   string
+	Severity string
 }
 
-// NotifyAdminsDefense 给管理员群组排一条节点防御告警（在调用方事务里，s.tx.Do 加入）。
-// 没有后台开关：adminChat 不可发（Telegram 没开或没配管理员群组）时什么都不写、返回 false, nil，与数据巡检告警同口径。
-// 去重键 "defense:<Key>"。返回 true 表示这条告警已排进投递（新写的，或撞去重键说明早已排过）。
+// NotifyAdminsDefense 记一条告警进告警中心，再给管理员群组排一条群消息（都在调用方事务里，s.tx.Do 加入）。
+// 告警中心总是写（去重键相同只加次数）；群消息没有后台开关：adminChat 不可发（Telegram 没开或没配管理员群组）时不写、返回 false，
+// 与数据巡检告警同口径。群消息去重键 "defense:<Key>"。返回 true 表示群消息已排进投递（新写的，或撞去重键说明早已排过）。
 func (s *Service) NotifyAdminsDefense(ctx context.Context, in DefenseAlert) (bool, error) {
 	if in.Key == "" || len(in.Key) > defenseAlertKeyMax || strings.TrimSpace(in.Title) == "" {
 		return false, errs.Wrap(errs.Internal, fmt.Errorf("notify: 防御告警参数无效 %q", in.Key))
+	}
+	alert := model.AdminAlert{
+		Source: alertSourceOf(in.Source), Severity: alertSeverityOf(in.Severity), DedupKey: "defense:" + in.Key,
+		Title: in.Title, Server: in.Server, Detail: in.Detail, Advice: in.Advice,
 	}
 	chatID, ok, err := s.adminChat(ctx)
 	if err != nil {
 		return false, err
 	}
 	if !ok {
-		return false, nil
+		return false, s.tx.Do(ctx, func(ctx context.Context) error { return s.raiseAlert(ctx, alert) })
 	}
 	notice := adminNotice{
 		Code: TemplateAdminDefenseAlert,
@@ -53,6 +61,9 @@ func (s *Service) NotifyAdminsDefense(ctx context.Context, in DefenseAlert) (boo
 		Key: "defense:" + in.Key,
 	}
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		if err := s.raiseAlert(ctx, alert); err != nil {
+			return err
+		}
 		_, err := s.writeAdminNotice(ctx, chatID, notice)
 		return err
 	})

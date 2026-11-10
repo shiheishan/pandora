@@ -69,7 +69,7 @@ func TestSessionDefenseReportReachesBackend(t *testing.T) {
 		Buckets: []*nodev1.DefenseBucket{
 			{Source: "203.0.113.5", Scenario: nodev1.DefenseScenario_DEFENSE_SCENARIO_AUTH_FAIL, Count: 7, FirstUnixMs: now.Add(-50 * time.Second).UnixMilli(),
 				LastUnixMs: now.UnixMilli(), Inbound: "n1", Level: 2, Authenticated: true, ObserveOnly: false,
-				PortPairs: 6, PortSame: 4, PortSeq: 1},
+				PortPairs: 6, PortSame: 4, PortSeq: 1, Detail: 3, DistinctCredentials: 5, Infrastructure: true},
 			{Source: "not-an-ip", Scenario: nodev1.DefenseScenario_DEFENSE_SCENARIO_TLS_GARBAGE, Count: 1},
 			{Source: " 2001:db8::1 ", Scenario: nodev1.DefenseScenario_DEFENSE_SCENARIO_REPLAY_HIT, Count: 2, ObserveOnly: true},
 		},
@@ -89,6 +89,8 @@ func TestSessionDefenseReportReachesBackend(t *testing.T) {
 		t.Fatalf("桶转换不对：%+v", x)
 	} else if x.PortPairs != 6 || x.PortSame != 4 || x.PortSeq != 1 {
 		t.Fatalf("端口摘要转换不对：%+v", x)
+	} else if x.Detail != 3 || x.DistinctCredentials != 5 || !x.Infrastructure {
+		t.Fatalf("子原因、凭据数或基础设施标记转换不对：%+v", x)
 	}
 	if x := r.Buckets[1]; x.Source.String() != "2001:db8::1" || x.Scenario != 7 || !x.ObserveOnly {
 		t.Fatalf("带空格的 IPv6 来源应被裁剪后解析：%+v", x)
@@ -118,45 +120,5 @@ func TestSessionDefenseReportIgnoredWithoutBackendSupport(t *testing.T) {
 	ack := recvResp(t, stream)
 	if ack.GetTrafficAck().GetReportId() != "after-defense" {
 		t.Fatalf("防御上报被忽略后，后面的流量上报应照常确认：%v", ack)
-	}
-}
-
-// 开关下发的转换：修订号、总开关和 L2–L5 原样带到线上；负修订号夹成 0。
-func TestOutboundDefenseSettingsToProto(t *testing.T) {
-	msgs := outboundToProto(service.Outbound{Kind: service.OutDefenseSettings, Defense: service.DefenseSettings{
-		Revision: 9, Mode: "monitor", Level2: "off", Level3: "enforce", Level4: "monitor", Level5: "monitor",
-	}})
-	if len(msgs) != 1 {
-		t.Fatalf("消息数 %d", len(msgs))
-	}
-	d := msgs[0].GetDefenseSettings()
-	if d == nil || d.GetRevision() != 9 || d.GetMode() != "monitor" || d.GetLevel2() != "off" ||
-		d.GetLevel3() != "enforce" || d.GetLevel4() != "monitor" || d.GetLevel5() != "monitor" {
-		t.Fatalf("开关转换不符：%+v", d)
-	}
-	neg := outboundToProto(service.Outbound{Kind: service.OutDefenseSettings, Defense: service.DefenseSettings{Revision: -1}})
-	if neg[0].GetDefenseSettings().GetRevision() != 0 {
-		t.Fatal("负修订号应夹成 0")
-	}
-}
-
-// 节点上报的生效模式与已应用修订号带到 service。
-func TestDefenseStatsCarriesAppliedSettings(t *testing.T) {
-	got := defenseFromProto(&nodev1.DefenseReport{Stats: &nodev1.DefenseStats{
-		Mode: "enforce", EffectiveLevels: "L2:enforce,L3:monitor", AppliedSettingsRevision: 4,
-	}})
-	if got.Stats.EffectiveLevels != "L2:enforce,L3:monitor" || got.Stats.AppliedSettingsRevision != 4 {
-		t.Fatalf("%+v", got.Stats)
-	}
-}
-
-// 内核层状态码与端口扫描标记数带到 service；旧节点不报时是空串。
-func TestDefenseStatsCarriesKernelFW(t *testing.T) {
-	got := defenseFromProto(&nodev1.DefenseReport{Stats: &nodev1.DefenseStats{KernelFw: "helper_error", KernelFwScanFlags: 9}})
-	if got.Stats.KernelFW != "helper_error" || got.Stats.KernelFWScanFlags != 9 {
-		t.Fatalf("%+v", got.Stats)
-	}
-	if old := defenseFromProto(&nodev1.DefenseReport{Stats: &nodev1.DefenseStats{Mode: "monitor"}}); old.Stats.KernelFW != "" {
-		t.Fatalf("旧节点不报应是空串：%+v", old.Stats)
 	}
 }

@@ -4,7 +4,7 @@ import { advBody, advQuery, parseAdv, type AdvKey, type AdvState, type UserFilte
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'info' | 'neutral'
 
-/** 调账、重置密码、换发订阅链接的原因至少 5 个字（后端 fields.reason） */
+/** 调整余额的原因至少 5 个字（用户能看到，是对账依据；后端 fields.reason）。其余后台操作的原因 11-10 起选填，只限上限 REASON_MAX */
 export const REASON_MIN = 5
 
 // ===========================================================================
@@ -159,7 +159,7 @@ export function balanceDeltaView(delta: number): { text: string; out: boolean } 
   return { text: `${out ? '−' : '+'}${formatMoney(Math.abs(delta))}`, out }
 }
 
-/** 画像风险：后端按共用 IP 推出（identity clusterRisk，与「安全中心 › 风险与案件 › 风控」同一条规则）；空串 = 没有和别的账号共用 IP */
+/** 画像风险：后端按共用 IP 推出（identity clusterRisk，与「安全 › 风险与案件 › 风控」同一条规则）；空串 = 没有和别的账号共用 IP */
 export const PROFILE_RISK_VIEW: Record<ProfileRisk, { label: string; tone: Tone }> = {
   '': { label: '正常', tone: 'neutral' },
   low: { label: '低风险', tone: 'neutral' },
@@ -234,8 +234,13 @@ export function userLabel(u: { id: string; email: string; status: UserStatus }):
   return u.status === 'deleted' ? `已注销 #${shortId(u.id)}` : u.email
 }
 
-/** 后台改邮箱、注销、改邀请人、批量封禁、改订阅的原因上限（后端 5–500 字） */
+/** 后台改邮箱、注销、改邀请人、批量封禁、改订阅的原因上限（后端最多 500 字，选填） */
 export const REASON_MAX = 500
+
+/** 选填原因：空就没问题，有就最多 REASON_MAX 字（后端 fields.reason 同文案） */
+export function optionalReasonProblem(reason: string): string | null {
+  return [...reason.trim()].length > REASON_MAX ? `原因最多 ${REASON_MAX} 个字` : null
+}
 
 // ===========================================================================
 // 列表三列
@@ -486,8 +491,7 @@ export function generateProblems(f: GenerateForm): Record<string, string> {
   if (!/^[a-z0-9-]{1,20}$/.test(f.prefix.trim().toLowerCase())) out.prefix = '只能用小写字母、数字和短横线，1 到 20 位'
   const domain = f.domain.trim().toLowerCase()
   if (domain.length < 4 || domain.length > 63 || !domain.includes('.') || !/^[a-z0-9.-]+$/.test(domain)) out.domain = '域名格式不正确，如 example.com'
-  const r = [...f.reason.trim()].length
-  if (r < 5 || r > 500) out.reason = '请写清生成原因，5 到 500 个字'
+  if ([...f.reason.trim()].length > 500) out.reason = '原因最多 500 个字'
   return out
 }
 
@@ -507,15 +511,6 @@ export function pips(online: number, limit: number): Array<'on' | 'over' | 'off'
 // ===========================================================================
 // 手动重置本期流量（按份：订阅卡上点哪份重置哪份）
 // ===========================================================================
-export const NOTE_MAX = 500
-
-/** 重置原因 5–500 字（后端 fields.note） */
-export function noteProblem(note: string): string | null {
-  const n = [...note.trim()].length
-  if (n < REASON_MIN) return `请写清重置原因，至少 ${REASON_MIN} 个字`
-  if (n > NOTE_MAX) return `重置原因不超过 ${NOTE_MAX} 个字`
-  return null
-}
 
 /** 这一份怎么称呼：有备注名写「备注名」套餐名，没有就只写套餐名 */
 export function subName(s: Pick<SubscriptionRow, 'label' | 'plan_name'>): string {
@@ -582,13 +577,6 @@ export function parseExtendDays(input: string): number | null {
   return n >= 1 && n <= EXTEND_DAYS_MAX ? n : null
 }
 
-/** 原因 5–500 字（后端 fields.reason） */
-export function extendReasonProblem(reason: string): string | null {
-  const n = [...reason.trim()].length
-  if (n < REASON_MIN) return `请写清加时长的原因，至少 ${REASON_MIN} 个字`
-  if (n > NOTE_MAX) return `原因不超过 ${NOTE_MAX} 个字`
-  return null
-}
 
 /** 预计新到期：从「原到期」与「现在」里更晚的那个起算，加 days 个 24 小时（后端按 UTC 加天） */
 export function extendedEnd(periodEnd: string, days: number, now: Date): Date {
@@ -665,13 +653,6 @@ export function parseGrantGB(input: string): number | null {
   return n >= 1 && n <= GRANT_GB_MAX ? n * GIB : null
 }
 
-/** 加流量的原因 5–500 字（后端 fields.reason） */
-export function grantReasonProblem(reason: string): string | null {
-  const n = [...reason.trim()].length
-  if (n < REASON_MIN) return `请写清加流量的原因，至少 ${REASON_MIN} 个字`
-  if (n > NOTE_MAX) return `原因不超过 ${NOTE_MAX} 个字`
-  return null
-}
 
 // ===========================================================================
 // 防御视图（GET v1/users/{id}/profile 的 defense 块，node 侧按 IP 现算）

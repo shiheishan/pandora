@@ -147,7 +147,7 @@ func (a *naiveAdapter) serveHTTP(w http.ResponseWriter, req *http.Request) {
 		// 认证失败也交给回落，不回 407：407 加 Proxy-Authenticate 就是在
 		// 告诉探测方「这里是代理」（Caddy forwardproxy 的 probe_resistance
 		// 同样把它当普通请求交给下一个 handler）。
-		a.connErr.request(StageSession, req.RemoteAddr, base.MarkConnError(base.ConnErrAuth, fmt.Errorf("naive credentials rejected")))
+		a.connErr.request(StageSession, req.RemoteAddr, base.MarkAuthAttempt(fmt.Errorf("naive credentials rejected"), []byte(name+":"+password)))
 		a.fallback.ServeHTTP(w, req)
 		return
 	}

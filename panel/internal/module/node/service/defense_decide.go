@@ -85,12 +85,12 @@ func (s *Service) DecideDefense(ctx context.Context) (DecideResult, error) {
 	if _, err := s.repo.ExpireDefenseRules(ctx, now); err != nil {
 		return res, err
 	}
-	ov, err := s.repo.DefenseOverviewSince(ctx, now.Add(-decideWindow), decideTopN)
+	cands, err := s.repo.DefenseStrangerSources(ctx, now.Add(-decideWindow), decideTopN)
 	if err != nil {
 		return res, err
 	}
 	var srcs []string
-	for _, r := range ov.Sources {
+	for _, r := range cands {
 		if r.Events >= decideMinEvents || hasScenario(r.Scenarios, defprofile.ScenarioSynScan) {
 			srcs = append(srcs, r.Source)
 		}

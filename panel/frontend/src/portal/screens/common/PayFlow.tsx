@@ -267,11 +267,10 @@ export function PayMethodPicker({
                   onClick={() => !off && pickGroup(g)}
                 >
                   <MethodMark method={g.methods.length === 1 ? head?.method : undefined} />
-                  <span className={css.pt}>
+                  <span className={css.pt} title={g.name}>
                     {g.name}
                     {line && <small>{line}</small>}
                   </span>
-                  <span className={css.dot} aria-hidden="true" />
                 </button>
               )
             })}

@@ -120,6 +120,20 @@ func validateHysteria2Int(fields map[string]string, key string, raw json.RawMess
 	}
 }
 
+// hysteria2IntPositive 报告带宽字段是否填了正数（没填、null、0、非法都算没填；非法由
+// validateHysteria2Int 另报）。
+func hysteria2IntPositive(raw json.RawMessage) bool {
+	if len(bytes.TrimSpace(raw)) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return false
+	}
+	var value any
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return false
+	}
+	parsed, ok := protocolJSONInt(value)
+	return ok && parsed > 0
+}
+
 func validateHysteria2Timeout(fields map[string]string, key string, raw json.RawMessage) {
 	if len(bytes.TrimSpace(raw)) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		return

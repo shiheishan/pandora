@@ -26,10 +26,17 @@ const (
 	ScenarioScannerFP      = 12
 )
 
+// REALITY 拒绝的子原因（Hour.Detail，场景 1 才有；与 pdnd/internal/reality 的 RejectDetail 一致，只追加）。
+const (
+	RealityDetailNotTLS  = 1 // 读不出 ClientHello：非 TLS、截断、超时
+	RealityDetailVersion = 2 // 协商出的版本不是 TLS 1.3
+	RealityDetailSNI     = 3 // SNI 不在 server_names 里
+)
+
 // NoPanelData 表示面板侧没有能查到这个来源的登录佐证（IPv6 /64 来源、没装配、查失败）。
 const NoPanelData = -1
 
-// Hour 是一个来源在一个小时、一台服务器、一个场景下的汇总（node_defense_hourly 的一行）。
+// Hour 是一个来源在一个小时、一台服务器、一个场景（与子原因）下的汇总（node_defense_hourly 的一行，入站已合并）。
 type Hour struct {
 	Start         time.Time
 	Server        string
@@ -39,12 +46,16 @@ type Hour struct {
 	Authenticated bool
 	// 源端口规律摘要（DEF-308）：相邻两次连接的比较对数、端口相同的对数、端口只大了 1～4 的对数。旧节点不报，三项为 0。
 	PortPairs, PortSame, PortSeq int64
+	// Detail 是场景的子原因（目前只有 REALITY 拒绝细分，见 RealityDetail*），0 = 没细分或旧节点。
+	Detail int
+	// DistinctCredentials 是这一小时里单个上报窗口见过的最多不同凭据数（认证失败场景），0 = 旧节点没报。
+	DistinctCredentials int64
 }
 
 // Input 是画像的输入。Hours 不要求有序。
 type Input struct {
 	Hours []Hour
-	// Inbounds 是最近几天（原始事件的保留期内）这个来源碰过的不同入站数；未知填 0。
+	// Inbounds 是最近几天这个来源碰过的不同入站数；未知填 0。
 	Inbounds int
 	Class    ipintel.Class
 	// PanelAccounts 是最近 30 天从这个地址登录过面板的不同账号数；没有数据填 NoPanelData。
@@ -67,6 +78,11 @@ type Features struct {
 	HourOfDayUsed int // 一天 24 个钟点里有多少个出现过活动（UTC）
 	// 窗口内累计的源端口比较：对数、相同的对数、顺序递增的对数。
 	PortPairs, PortSame, PortSeq int64
+	// AuthFailEvents 是认证失败的事件数；CredentialsMax 是单个上报窗口里见过的最多不同凭据数（0 = 节点没报）。
+	AuthFailEvents int64
+	CredentialsMax int64
+	// RealityNotTLS 是「根本不是 TLS 1.3 客户端」的 REALITY 拒绝数（读不出 ClientHello 或版本不对），RealitySNI 是 SNI 不对的拒绝数。
+	RealityNotTLS, RealitySNI int64
 }
 
 // Evidence 是评分的一条依据。Points 为负表示降低风险。
@@ -141,6 +157,18 @@ func Extract(hours []Hour) Features {
 		f.PortPairs += max(h.PortPairs, 0)
 		f.PortSame += max(h.PortSame, 0)
 		f.PortSeq += max(h.PortSeq, 0)
+		switch h.Scenario {
+		case ScenarioAuthFail:
+			f.AuthFailEvents += h.Count
+			f.CredentialsMax = max(f.CredentialsMax, h.DistinctCredentials)
+		case ScenarioRealityReject:
+			switch h.Detail {
+			case RealityDetailNotTLS, RealityDetailVersion:
+				f.RealityNotTLS += h.Count
+			case RealityDetailSNI:
+				f.RealitySNI += h.Count
+			}
+		}
 	}
 	f.ActiveHours = len(perHour)
 	f.ActiveDays = len(days)

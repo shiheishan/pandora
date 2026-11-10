@@ -73,6 +73,8 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['admin.admin_granted', '授予管理员'],
   ['admin.admin_revoked', '撤销管理员'],
   ['admin.password_reset', '重置后台口令'],
+  ['alert.acked', '确认告警'],
+  ['alert.acked_all', '确认全部告警'],
   ['announcement.published', '公告到点发布'],
   ['announcement.saved', '保存公告'],
   ['announcement.withdrawn', '撤回公告'],
@@ -115,6 +117,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['guard.case.suspend', '案件内停用账号'],
   ['guard.case.update', '改防御案件'],
   ['guard.rule.add', '加防御名单'],
+  ['guard.rule.auto_ban', '自动临时封禁来源'],
   ['guard.rule.delete', '删防御名单'],
   ['guard.settings.save', '改防御设置'],
   ['guard.trace_mark', '按水印查订阅归属'],
@@ -164,6 +167,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['node.server_unbind', '节点解绑服务器'],
   ['node.status_batch', '批量改节点状态'],
   ['node.traffic_reset', '重置节点流量'],
+  ['node.transport_changed', '改节点通道设置'],
   ['node.update', '改节点'],
   ['node_pool.created', '新建权限组'],
   ['node_pool.deleted', '删除权限组'],
@@ -185,6 +189,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['payment_provider.update', '改支付渠道'],
   ['plan.boosts_update', '改流量加油包'],
   ['plan.create', '新建套餐'],
+  ['plan.order', '调整套餐排序'],
   ['plan.pools_update', '改套餐线路'],
   ['plan.prices_update', '改套餐价格'],
   ['plan.reset_update', '改流量重置规则'],
@@ -202,6 +207,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['route_group.create', '新建路由组'],
   ['route_group.delete', '删除路由组'],
   ['route_group.update', '改路由组'],
+  ['security.access_exported', '导出访问日志'],
   ['security.node_access_viewed', '查看账号节点访问'],
   ['security.source_ip_viewed', '查看明文 IP'],
   ['server.create', '新建服务器'],
@@ -299,6 +305,7 @@ export function actionLabel(code: string): string {
 }
 
 export const RESOURCE_TYPE_LABEL: Readonly<Record<string, string>> = {
+  admin_alert: '后台告警',
   announcement: '公告',
   commission_entry: '佣金条目',
   coupon: '优惠券',
@@ -320,6 +327,7 @@ export const RESOURCE_TYPE_LABEL: Readonly<Record<string, string>> = {
   node_relay: '中转',
   node_routing: '全局路由',
   node_set: '一批节点',
+  plan_set: '一批套餐',
   notification_delivery: '通知投递',
   notification_template: '通知模板',
   notification_test: '测试通知',
@@ -449,6 +457,19 @@ export function accessQuery(f: AccessFilter, offset: number): QueryParams {
     ip: trimmed(f.ip),
     user: trimmed(f.user),
   }
+}
+
+/** 导出用的查询串：与列表同一套筛选，不带分页（后端一次最多 5000 行） */
+export function accessExportQuery(f: AccessFilter): QueryParams {
+  const q = accessQuery(f, 0)
+  delete q.limit
+  delete q.offset
+  return q
+}
+
+/** 勾选的 IP 去重排好，交给名单接口；空值不算 */
+export function pickedIpList(picked: ReadonlySet<string>): string[] {
+  return [...picked].filter((ip) => ip.trim() !== '').sort()
 }
 
 export const CATEGORY_LABEL: Record<AccessCategory, string> = {

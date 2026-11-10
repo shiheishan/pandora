@@ -71,11 +71,14 @@ func (t *enumTracker) sweep(now time.Time) {
 	}
 }
 
-// NoteDenied 记一次「令牌不存在 / 已失效」的订阅拉取，供猜链接检测用；没启用时什么都不做。
+// NoteDenied 记一次「令牌不存在 / 已失效」的订阅拉取，供猜链接检测与自动临时封禁用；两样都没启用时什么都不做。
 func (s *Service) NoteDenied(_ context.Context, ip, token string) {
-	if ip == "" || token == "" || s.snap.Load().enumLimit <= 0 {
+	snap := s.snap.Load()
+	if ip == "" || token == "" {
 		return
 	}
-	short := TokenHash(token)[:16]
-	s.enum.note(sourceNet(ip), short, s.clock())
+	if snap.enumLimit > 0 {
+		s.enum.note(sourceNet(ip), TokenHash(token)[:16], s.clock())
+	}
+	s.noteBad(snap, ip, "")
 }

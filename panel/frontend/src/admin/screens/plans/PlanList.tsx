@@ -2,14 +2,16 @@ import { useState } from 'react'
 import { PlusSignIcon } from '@hugeicons/core-free-icons'
 import { useApi } from '../../../shell/runtime'
 import { Button, Empty, FilterTabs, Menu, QueryView, SearchField, Select, Switch, Table, Tag, Toolbar, useToast, type TableColumn } from '../../../ui'
-import { PageActions } from '../../kit'
-import { planResponseSchema, usePlans, usePoolOptions, type PlanDetail, type PlanKind, type PlanRow } from './api'
+import { EmptyArt, PageActions } from '../../kit'
+import { useIntentKey } from '../../actions'
+import { planOrderSchema, planResponseSchema, useInvalidatePlans, usePlans, usePoolOptions, type PlanDetail, type PlanKind, type PlanRow } from './api'
 import { CreateModal } from './CreateModal'
 import { usePlanWrite } from './EditModals'
 import { useCatalogFailure } from './failure'
-import { copyForm, flippedSalesBody, lineLabel, pendingNote, priceChips, rowMenu, switchView, type RowMenuKey, type SwitchKey } from './listActions'
+import { canMove, copyForm, flippedSalesBody, lineLabel, movedOrder, pendingNote, priceSummary, rowMenu, switchView, type RowMenuKey, type SwitchKey } from './listActions'
 import {
   filterPlans,
+  hiddenRetiredCount,
   sortPlans,
   kindCounts,
   KIND_LABELS,
@@ -45,6 +47,8 @@ export function PlanList(props: {
   const toast = useToast()
   const fail = useCatalogFailure()
   const { run } = usePlanWrite()
+  const intent = useIntentKey()
+  const invalidate = useInvalidatePlans()
   const plans = usePlans()
   const pools = usePoolOptions(true)
   const [creating, setCreating] = useState<{ kind: PlanKind; initial: CreateForm | null } | null>(null)
@@ -53,6 +57,8 @@ export function PlanList(props: {
   const counts = plans.data ? kindCounts(plans.data, state.status) : null
   const initialKind: PlanKind = state.kind === 'one_time' ? 'one_time' : 'subscription'
   const poolNames = new Map((pools.data ?? []).map((p) => [p.id, p.name]))
+  // 表里看到的顺序与「上移 / 下移」找邻居用同一份，别各算各的
+  const shown = (rows: readonly PlanRow[]) => sortPlans(filterPlans(rows, state))
 
   const fetchDetail = (id: string): Promise<PlanDetail> =>
     api.get(`v1/plans/${encodeURIComponent(id)}`, planResponseSchema).then((r) => r.plan)
@@ -66,6 +72,24 @@ export function PlanList(props: {
       if (res) toast(key === 'new' ? (res.allow_new_purchase ? `「${row.name}」已开放新购` : `「${row.name}」已停止新购`) : res.allow_renewal ? `「${row.name}」已开放续费` : `「${row.name}」已停止续费`)
     } catch (e) {
       fail(e)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  // 上移 / 下移：按筛选后看到的邻居换位，整份顺序写回（接口要求恰好是现有全部套餐）
+  const move = async (row: PlanRow, dir: 'up' | 'down', visible: readonly PlanRow[]) => {
+    const next = movedOrder((plans.data ?? []).map((p) => p.id), visible.map((p) => p.id), row.id, dir)
+    if (!next) return
+    setBusyId(row.id)
+    try {
+      await api.put('v1/plans/order', planOrderSchema, { body: { ids: next }, idempotencyKey: intent.keyFor(['plans/order', next]) })
+      intent.reset()
+      await invalidate()
+      toast(dir === 'up' ? `「${row.name}」已上移` : `「${row.name}」已下移`)
+    } catch (e) {
+      fail(e, { intent })
+      void invalidate()
     } finally {
       setBusyId(null)
     }
@@ -111,7 +135,7 @@ export function PlanList(props: {
             aria-label="按状态筛选"
             options={STATUS_FILTER_OPTIONS}
             value={state.status}
-            onChange={(e) => onChange({ status: isStatusFilter(e.target.value) ? e.target.value : 'all' })}
+            onChange={(e) => onChange({ status: isStatusFilter(e.target.value) ? e.target.value : 'inuse' })}
           />
         }
       >
@@ -135,18 +159,26 @@ export function PlanList(props: {
         query={plans}
         rows={8}
         isEmpty={(rows) => rows.length === 0}
-        empty={<Empty bare title="还没有套餐" description="点「新建」建第一个套餐" />}
+        empty={<Empty bare icon={<EmptyArt module="plans" />} title="还没有套餐" description="点「新建」建第一个套餐" />}
       >
         {(rows) => (
-          <PlanTable
-            rows={sortPlans(filterPlans(rows, state))}
-            hasAny={rows.length > 0}
-            poolNames={poolNames}
-            busyId={busyId}
-            onOpen={onOpen}
-            onFlip={(row, key) => void flip(row, key)}
-            onMenu={onMenu}
-          />
+          <>
+            <PlanTable
+              rows={shown(rows)}
+              hasAny={rows.length > 0}
+              poolNames={poolNames}
+              busyId={busyId}
+              onOpen={onOpen}
+              onFlip={(row, key) => void flip(row, key)}
+              onMenu={onMenu}
+              onMove={(row, dir) => void move(row, dir, shown(rows))}
+            />
+            {hiddenRetiredCount(rows, state.status) > 0 && (
+              <button type="button" className={css.hiddenHint} onClick={() => onChange({ status: 'all' })}>
+                另有 {hiddenRetiredCount(rows, state.status)} 个停售且没人用的套餐，点这里看全部
+              </button>
+            )}
+          </>
         )}
       </QueryView>
 
@@ -174,6 +206,7 @@ function PlanTable({
   onOpen,
   onFlip,
   onMenu,
+  onMove,
 }: {
   rows: readonly PlanRow[]
   hasAny: boolean
@@ -182,6 +215,7 @@ function PlanTable({
   onOpen: (id: string, tab?: DetailTab) => void
   onFlip: (row: PlanRow, key: SwitchKey) => void
   onMenu: (row: PlanRow, key: RowMenuKey) => void
+  onMove: (row: PlanRow, dir: 'up' | 'down') => void
 }) {
   const flipCell = (r: PlanRow, key: SwitchKey) => {
     const v = switchView(r, key)
@@ -214,33 +248,41 @@ function PlanTable({
             <span className={`${css.subText} ${css.mono}`}>
               {r.code} · {KIND_LABELS[r.kind]}
             </span>
+            {/* 手机上价格列收起（固定布局下 200 宽的价格列会把名称挤成 0 宽），主价挪到这里 */}
+            <span className={`${css.subText} m-only`}>{priceSummary(r).main}</span>
           </span>
         )
       },
     },
     {
       key: 'price',
+      hideOnMobile: true,
       header: '价格',
-      render: (r) => (
-        <span className={css.chips}>
-          {priceChips(r).map((c) => (
-            <span key={c} className={css.chip}>
-              {c}
+      width: '200px',
+      render: (r) => {
+        const p = priceSummary(r)
+        return (
+          <span className={css.cellName} title={p.all}>
+            <span className={css.nowrap}>
+              {p.main}
+              {p.more && <span className={css.moreText}> · {p.more}</span>}
             </span>
-          ))}
-        </span>
-      ),
+            {p.reset && <span className={css.subText}>{p.reset}</span>}
+          </span>
+        )
+      },
     },
     {
       key: 'quota',
       hideOnMobile: true,
       header: '额度',
+      width: '150px',
       render: (r) => {
         const view = planListView(r)
         return (
           <span className={css.cellName}>
             <span className={css.nowrap}>{view.quota}</span>
-            {view.quotaSub && <span className={css.subText}>{view.quotaSub}</span>}
+            {view.quotaSub && <span className={`${css.subText} ${css.nowrap}`}>{view.quotaSub}</span>}
           </span>
         )
       },
@@ -249,15 +291,21 @@ function PlanTable({
       key: 'lines',
       hideOnMobile: true,
       header: '权限组',
+      width: '150px',
       render: (r) => {
         const l = lineLabel(r, poolNames)
-        return <span className={l.warn ? css.warnText : undefined}>{l.text}</span>
+        return (
+          <span className={`${css.ellipsisBlock} ${l.warn ? css.warnText : ''}`} title={l.text}>
+            {l.text}
+          </span>
+        )
       },
     },
     {
       key: 'subs',
       hideOnMobile: true,
       header: '有效订阅',
+      width: '84px',
       align: 'right',
       render: (r) => <span className={css.monoText}>{planListView(r).subs}</span>,
     },
@@ -266,6 +314,7 @@ function PlanTable({
     {
       key: 'status',
       header: '状态',
+      width: '80px',
       align: 'right',
       render: (r) => {
         const view = PLAN_STATUS_VIEW[r.status]
@@ -275,20 +324,31 @@ function PlanTable({
     {
       key: 'actions',
       header: '',
-      width: '56px',
+      width: '96px',
       align: 'right',
       render: (r) => (
-        <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+        <span className={css.rowActs} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          {/* 「编辑」直接露在行末（2026-11-10 第 3 批），菜单里不再重复它 */}
+          <button type="button" className={css.rowLink} onClick={() => onMenu(r, 'edit')}>
+            编辑
+          </button>
           <Menu
             label={`${r.name}的操作`}
             triggerLabel={`${r.name}的操作`}
             triggerClassName={css.menuTrigger}
             trigger={<span aria-hidden="true">⋯</span>}
             align="end"
-            entries={rowMenu().flatMap((m) => [
-              ...(m.separator ? [{ kind: 'separator' as const, key: `sep-${m.key}` }] : []),
-              { kind: 'item' as const, key: m.key, label: m.label, onSelect: () => onMenu(r, m.key) },
-            ])}
+            entries={[
+              ...rowMenu()
+                .filter((m) => m.key !== 'edit')
+                .flatMap((m) => [
+                  ...(m.separator ? [{ kind: 'separator' as const, key: `sep-${m.key}` }] : []),
+                  { kind: 'item' as const, key: m.key, label: m.label, onSelect: () => onMenu(r, m.key) },
+                ]),
+              { kind: 'separator' as const, key: 'sep-order' },
+              { kind: 'item' as const, key: 'up', label: '上移', disabled: !canMove(rows, r.id, 'up') || busyId !== null, onSelect: () => onMove(r, 'up') },
+              { kind: 'item' as const, key: 'down', label: '下移', disabled: !canMove(rows, r.id, 'down') || busyId !== null, onSelect: () => onMove(r, 'down') },
+            ]}
           />
         </span>
       ),
@@ -307,6 +367,7 @@ function PlanTable({
       onRowClick={(r) => onOpen(r.id)}
       boxed
       overflowVisible
+      fixedLayout
     />
   )
 }

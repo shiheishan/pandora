@@ -256,6 +256,34 @@ func TestGRPCNodeDefaults(t *testing.T) {
 	if cfg.GRPC.Node.EffectivePublicPort() != 9443 {
 		t.Fatalf("EffectivePublicPort: got %d", cfg.GRPC.Node.EffectivePublicPort())
 	}
+	if cfg.GRPC.Node.ChannelAddr != ":9444" || cfg.GRPC.Node.EffectiveChannelPort() != 9444 {
+		t.Fatalf("channel: addr %q port %d", cfg.GRPC.Node.ChannelAddr, cfg.GRPC.Node.EffectiveChannelPort())
+	}
+}
+
+// WebSocket / HTTPS 通道：channel_public_port 覆盖对外端口；channel_addr 清空即不开通道（对外端口 0）；
+// 与 gRPC 同端口、端口不合法都拒绝。
+func TestGRPCNodeChannel(t *testing.T) {
+	setMinimalValidEnv(t)
+	t.Setenv("PANDORA_GRPC_NODE_CHANNEL_PUBLIC_PORT", "8443")
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.GRPC.Node.EffectiveChannelPort() != 8443 {
+		t.Fatalf("EffectiveChannelPort: got %d", cfg.GRPC.Node.EffectiveChannelPort())
+	}
+	t.Setenv("PANDORA_GRPC_NODE_CHANNEL_PUBLIC_PORT", "0")
+	// 配置文件里把 channel_addr 写成空即不开通道（环境变量给空值会被当成没设）
+	if got := (GRPCServer{Addr: ":9443"}).EffectiveChannelPort(); got != 0 {
+		t.Fatalf("没开通道应为 0: %d", got)
+	}
+	for _, bad := range []string{":9443", "9444", ":70000"} {
+		t.Setenv("PANDORA_GRPC_NODE_CHANNEL_ADDR", bad)
+		if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "grpc.node.channel_addr") {
+			t.Fatalf("channel_addr=%q 应拒绝: %v", bad, err)
+		}
+	}
 }
 
 func TestGRPCNodePublicPortOverride(t *testing.T) {

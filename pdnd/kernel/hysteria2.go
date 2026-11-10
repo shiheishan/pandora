@@ -131,6 +131,9 @@ func (a *hysteria2Adapter) Validate(spec InboundSpec) error {
 			_ = n
 		}
 	}
+	if _, err := hysteria2IgnoreClientBandwidth(spec.Config.Raw); err != nil {
+		return err
+	}
 	if value, exists := spec.Config.Raw["udp_timeout"]; exists {
 		if _, err := parseHysteriaDuration(value); err != nil {
 			return fmt.Errorf("hysteria2 udp_timeout: %w", err)
@@ -140,6 +143,31 @@ func (a *hysteria2Adapter) Validate(spec InboundSpec) error {
 		return err
 	}
 	return nil
+}
+
+// hysteria2IgnoreClientBandwidth 读可选的 ignore_client_bandwidth（强制 BBR）：为真时服务端
+// 无视客户端声明的带宽，连接一律走 BBR 并让客户端也用 BBR（AuthResponse 的 rx=auto），
+// 不再按声明速率硬发（Brutal）。与 sing-box 同名同义，所以也同它一样不能与 up_mbps /
+// down_mbps 同时给：那两个值只对 Brutal 有意义（封顶客户端声明的速率），BBR 下没有
+// 「按节点封顶」这回事，带着它们只会让人以为限了速。每用户的限速（面板下发的
+// speed_limit）与此无关，TCP 子流与 UDP 会话都照常套用户的令牌桶。
+func hysteria2IgnoreClientBandwidth(raw map[string]any) (bool, error) {
+	value, exists := raw["ignore_client_bandwidth"]
+	if !exists || value == nil {
+		return false, nil
+	}
+	ignore, ok := value.(bool)
+	if !ok {
+		return false, fmt.Errorf("hysteria2 ignore_client_bandwidth must be a boolean")
+	}
+	if ignore {
+		for _, key := range []string{"up_mbps", "down_mbps"} {
+			if n, _ := nonNegativeInt(raw[key]); n > 0 {
+				return false, fmt.Errorf("hysteria2 ignore_client_bandwidth conflicts with %s", key)
+			}
+		}
+	}
+	return ignore, nil
 }
 
 // hysteria2UDPQueueSize 读可选的 udp_queue_size（每个 UDP 会话的接收队列长度，
@@ -194,9 +222,10 @@ func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks
 		cancel()
 		return err
 	}
+	ignoreClientBandwidth, _ := hysteria2IgnoreClientBandwidth(spec.Config.Raw)
 	service, err := hy2.NewService[int](hy2.ServiceOptions{
 		Context: ctx, Logger: newSingConnErrorLogger(connErr, nil), SendBPS: uint64(up) * hysteria.MbpsToBps,
-		ReceiveBPS: uint64(down) * hysteria.MbpsToBps, SalamanderPassword: salamander,
+		ReceiveBPS: uint64(down) * hysteria.MbpsToBps, IgnoreClientBandwidth: ignoreClientBandwidth, SalamanderPassword: salamander,
 		TLSConfig: tlsConfig, UDPTimeout: udpTimeout, UDPQueueSize: udpQueueSize, Handler: a,
 		MasqueradeHandler: hysteria2RejectHandler(connErr),
 	})
@@ -246,7 +275,7 @@ func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks
 func hysteria2RejectHandler(connErr connErrorReporter) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost && r.Host == "hysteria" && r.URL != nil && r.URL.Path == "/auth" {
-			connErr.request(StageSession, r.RemoteAddr, base.MarkConnError(base.ConnErrAuth, fmt.Errorf("hysteria2 auth rejected")))
+			connErr.request(StageSession, r.RemoteAddr, base.MarkAuthAttempt(fmt.Errorf("hysteria2 auth rejected"), []byte(r.Header.Get("Hysteria-Auth"))))
 		} else {
 			connErr.request(StageSession, r.RemoteAddr, fmt.Errorf("hysteria2 non-auth HTTP/3 request"))
 		}
@@ -469,7 +498,7 @@ func (a *hysteria2Adapter) NewPacketConnectionEx(ctx context.Context, conn N.Pac
 			return
 		}
 		defer sess.close()
-		relayHy2UDP(ctx, conn, upstream, destination, user.ID, sess.up(), sess.down())
+		relayHy2UDP(ctx, conn, upstream, destination, user.ID, a.limiters.For(user), sess.up(), sess.down())
 	}()
 }
 

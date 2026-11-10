@@ -8,22 +8,24 @@ paths:
 # 面板前端：组件库与设计令牌
 
 - 设计稿 `设计规范.dc.html` 是唯一依据：颜色、字号、间距、圆角、控件高度都先落成令牌，组件（CSS Modules）只引用令牌，不写色值
-- 两个入口的差异（门户用森林绿、后台保持墨色中性，控件高度、圆角、字号、输入框边框 `--control-border-width` / `--control-bg`、浮层 `--popover-border` / `--popover-shadow`、字段标签 `--label-*` 等）全部来自 `styles/roles.css` 的同名角色令牌，按 `<html data-app>` 切换；角色令牌与 `design-tokens.ts` 的 `ROLE_TOKENS` 同源，两个入口的键必须相同
+- 两个入口的差异（门户用森林绿、后台用深蓝品牌色，控件高度、圆角、字号、输入框边框 `--control-border-width` / `--control-bg`、浮层 `--popover-border` / `--popover-shadow`、字段标签 `--label-*` 等）全部来自 `styles/roles.css` 的同名角色令牌，按 `<html data-app>` 切换；角色令牌与 `design-tokens.ts` 的 `ROLE_TOKENS` 同源，两个入口的键必须相同
   - 组件里不写 admin / portal 分支
   - 确实需要入口选择器时用 `:root[data-app='…']`。现有一处：`Toast.module.css` 的门户窄屏上移（Button 的后台选择器已在 av4 换成角色令牌）
   - 门户也在用的组件（Skeleton、Toast、Empty、QueryView、Input、Tag、Segmented、ConfirmModal、Switch、Select、Modal、Button、CountBadge）只能经角色令牌改后台外观，改完门户的值不能变；只有后台用的（Table、Tabs、Toolbar、StatStrip、Checkbox、Card、FilterTabs、Menu、IconButton）可以直接按后台样稿改
-- 后台（样稿 `dev/prototype/admin-v4.html`，黑白灰）在全局令牌上另有覆盖：`roles.css` 的 `html[data-app='admin']` 与 `html[data-app='admin'][data-theme='dark']` 两块，值与 `design-tokens.ts` 的 `ADMIN_OVERRIDES`（37 键，每键浅深两值）/ `ADMIN_RADIUS` 同源（`tests/tokens.test.ts` 的 "admin overrides" 与 "uses the admin radius scale"，showcase 在后台模式下照覆盖值核对）。这些不进 `COLOR_TOKENS`，与 Go 端、门户主题无关
+- 后台（样稿 `dev/prototype/admin-v5.html`，2026-11-10 第四批换皮，取代 av4 的黑白灰）在全局令牌上另有覆盖：`roles.css` 的 `html[data-app='admin']` 与 `html[data-app='admin'][data-theme='dark']` 两块，值与 `design-tokens.ts` 的 `ADMIN_OVERRIDES`（37 键，每键浅深两值）/ `ADMIN_RADIUS` 同源（`tests/tokens.test.ts` 的 "admin overrides" 与 "uses the admin radius scale"，showcase 在后台模式下照覆盖值核对）。这些不进 `COLOR_TOKENS`，与 Go 端、门户主题无关
   - 选择器用 `html[...]`：要压过 `:root`，又要输给 `:root[data-theme='dark']`
-  - 后台没有品牌色：`--brand` 一族换成墨色（浅色 #171717 / 深色 #ededed，主按钮与选中），蓝色只在 `--info`（#0070f3 / #3291ff：链接、聚焦环、进行中）；`--text-3` 浅 #737373 / 深 #8f8f8f（对比度够正文小字）
-  - 圆角：`--radius-tag` 4、`-sm` 7、`-md` 10、`-lg` 12（`-xl` 同 12）、`-pill` 999
-  - 后台角色值：正文 14px、按钮 500 字重 13.5 / 小号 13、输入框四边 1px 框（聚焦描 `--control-focus-border`）、浮层用阴影不用边框（`--popover-border` 透明、`--popover-shadow` = `--shadow`）、聚焦环与链接是蓝（`--focus-ring` / `--link` = `--info`）
-  - av4 新增的角色键（两个入口都有，门户取原来的效果）：`--control-focus-border`、`--switch-on`、`--switch-w`、`--segment-on-bg`、`--tag-h`、`--tag-pad`、`--tag-font-size`、`--tag-weight`、`--button-danger-bg`、`--button-danger-color`、`--button-danger-border`、`--button-danger-hover-bg`、`--link-hover-decoration`（`base.css` 的 `a:hover` 读它，后台悬停不加下划线）
+  - 后台品牌色深蓝：`--brand` #2b4ea2（悬停 #244289、`--brand-ink` #1f3a7a、`--brand-soft` #e7edfb 给侧栏当前项、选中筛选、勾选行；深色组样稿没画，按同一色相自配：`--brand` #7a9bea、底 #0f131c / 卡 #161b27）。主按钮、链接、聚焦环、页签下划线、输入框聚焦边都是 `--accent` = `--brand`；`--info`（#2563eb / #5b8def）只给「进行中」与图表。三层表面：页 `--bg` #f3f5f9 冷灰、卡 `--surface` 白、悬停 `--surface-2` #f1f4f9、选中 `--surface-3` #e8edf6；`--text-3` 浅 #6b7488（样稿的 #8a93a8 对比度 3.4:1 不够小字）/ 深 #8690a8。状态色一套：`--ok` #15803d、`--warn` #b45309、`--danger` #c62828、`--info` #2563eb，各带 `-soft` / `-line`
+  - 圆角：`--radius-tag` 6、`-sm` 7、`-md` 10、`-lg` 10（卡片）、`-xl` 14（弹窗，`--dialog-radius` 取它）、`-pill` 999
+  - 后台角色值：正文 14px、按钮 500 字重 13.5 / 小号 13、控件高 34 / 28 / 24、弹窗按钮 34、输入框四边 1px 框（聚焦描 `--control-focus-border` = `--accent`）、浮层用阴影不用边框（`--popover-border` 透明、`--popover-shadow` = `--shadow`，阴影自带 1px 描边圈）、危险按钮红底白字（`--button-danger-bg` = `--danger`，悬停 `color-mix` 压深 14%）、标签 22 高 `0 8px`、状态标签前 6px 圆点（`--tag-dot`，门户 0 不画）、分段选中项白底（`--segment-on-bg` = `--surface`）
+  - av4 起新增的角色键（两个入口都有，门户取原来的效果）：`--control-focus-border`、`--switch-on`、`--switch-w`、`--segment-on-bg`、`--tag-h`、`--tag-pad`、`--tag-font-size`、`--tag-weight`、`--tag-dot`（第四批）、`--button-danger-bg`、`--button-danger-color`、`--button-danger-border`、`--button-danger-hover-bg`、`--link-hover-decoration`（`base.css` 的 `a:hover` 读它，后台悬停不加下划线）
+  - 第四批改过的后台专用组件：`Table`（14px、th 38、td 44、悬停 `--surface-2`、勾选行 `--brand-tint`，默认空状态带收件箱图标）、`Card`（圆角 10 + 一层 `0 1px 2px` 细线阴影，标题 600）、`Tabs`（14px、选中 500 字重、下划线 `--accent`）、`FilterTabs`（选中 `--brand-soft` + `--brand-ink`）；共用的 `Empty` 加 `icon` 槽（40 圆底托一个图标，不传不占位）；`Tag` 的圆点经 `--tag-dot`，`CountBadge` 18 高胶囊
 - `ui/*.module.css` 只能引用全局令牌或本文件声明的局部变量。守卫：`tests/tokens.test.ts` 的 "ui/%s only references declared custom properties"
 - 样式一律用 CSS Modules；React 的 `style` 属性只用于真正动态的尺寸（列宽、抽屉宽度、骨架尺寸）
 - 弹层用浏览器原生能力，不自己造
   - `Modal` / `Drawer` 基于 `<dialog>.showModal()`
   - 例外：`Select` 是自绘的 listbox（10-16 设计稿），列表 `position: fixed` 就地渲染在组件里、不 portal 到 body（在 `<dialog>` 里才留在顶层）；Esc 收起时拦住事件，不让外层弹窗跟着关；外层滚动即收起，列表自身 `overscroll-behavior: contain`，滚到头不把滚轮传给外层（10-21）
   - Toast 容器是 popover，每条提示都要重新推到顶层，否则会被已打开的 dialog 盖住
+  - Toast 可带一个动作（2026-11-10，`toast(message, tone?, { action: { label, onClick } })`）：带动作的提示停留 6 秒（`ACTION_DURATION_MS`），点了动作即关闭；后台「点了就做」的操作（停用 / 启用 / 封禁账号、节点启停）用它放「撤销」，不再弹确认框。只放一个动作，不放第二个按钮
 - 10-16 新增的共用组件：`FilterTabs`（radiogroup + 可移动 tabindex）、`Toolbar` / `SearchField`、`Table` 的排序与表尾、`Modal` 的定宽与头体底结构；`Select` 的纯逻辑（方向键、首字母、定位）在 `ui/select-logic.ts`，配单测，组件只管摆放与事件
 - av4 新增 / 改接口的组件：`IconButton`（`label` 必填，同时是 aria-label 与 title）、`Switch` 的 `tone="danger"`、`Card` 的 `subtitle` / `footer`（头 48 高带底线、底栏带顶线，不再 `overflow: hidden`，免得裁掉菜单）、`Table` 的 `boxed` / `rowClassName`、`Menu` 条目的 `icon` 与 `kind: 'choice'`（一行小分段单选，选项是 menuitemradio，点了不收起）与 `placement="top"`；后台专用的页面级组件不进 ui，放 `admin/kit/`（见 screens-admin.md）
 - `Table` 的 `expanded`（10-21）：`{ keys, render }`，`keys` 里的行下面多一行占满整宽的细节（`.detailRow`，与所属行同底色），所属行加 `.open` 与 `aria-expanded`；配合 `onRowClick` 切换，展开集合由页面持有（审计日志在用）。
@@ -38,9 +40,9 @@ paths:
 - 上面两个 Go 测试用正则逐行解析 `design-tokens.ts` 里 `c('组', '--名', '浅', '深', '用途'),` 这种写法，并期望正好 48 个。改写法或改个数要同步改 Go 那边的解析
 - `COLOR_TOKENS` 同时是门户主题覆盖的白名单（`portal/appearance.ts` 的 `THEMEABLE_TOKENS`）和后台主题编辑器的键集。主题只覆盖颜色：字号、间距、圆角不进白名单，以免换主题让排版走样
 - `styles/index.css` 的 @import 顺序是 字体 → 令牌 → 角色 → 基础，角色令牌引用前面的令牌
-- 字体只用 `styles/fonts/` 里随包自带的 woff2，不走 Google Fonts。守卫：`tests/tokens.test.ts` 的 "every @font-face source is a bundled file" 与 "every display @font-face source…"
+- 字体只用 `styles/fonts/` 里随包自带的 woff2，不走 Google Fonts。守卫：`tests/tokens.test.ts` 的 "every @font-face source is a bundled file"
   - Geist（`fonts.css`，两个入口）：后台正文与等宽
-  - 门户展示字体（`display-fonts.css`，只由 `portal/main.tsx` 引入）：Courier Prime 400/700（`--font-display`：大号数字、金额、Logo）与 Noto Serif SC 900（`--font-serif`：档位名）。档位名是任意中文，Noto Serif SC 照 fontsource 分成 101 片 unicode-range，浏览器只下载用到的片；都是 OFL，许可证随文件放。Noto Serif SC 的 101 段声明（约 85KB 文本）单独放 `display-fonts-cjk.css`，`portal/main.tsx` 启动时 `import()` 异步加载，不进首屏样式：到之前标题用后备衬线字体，到了再换（守卫：`tests/tokens.test.ts` 的 "every display @font-face…" 分别数两个文件，`web/app_test.go` 的首屏 CSS 预算 50KB）
+  - 门户没有展示字体（2026-11-09 用户端 B 批删了 Courier Prime 与 Noto Serif SC 及其 woff2）：`--font-display`（大号数字、金额、Logo）与 `--font-serif`（档位名）都等于 `--font-system`，键留着免得样式逐个改名；不要再引入展示字体
   - 正文字体走角色令牌 `--font-ui`：门户是系统字体栈 `--font-system`（样稿 v5），后台是 Geist `--font-sans`
 - 外框与组件的窄屏断点只用 960 与 640 两个，写作 `max-width: 959px` / `639px`；用户端另有两个大屏断点 `min-width: 1800px`（1K 100%、2K 125%）与 `2300px`（4K 150%），只用于加宽内容列与根字号（`portal/scale.css`、`portal/Shell.module.css`）。用户端窄屏的小按钮与分段选项由 `roles.css` 的媒体规则提高到 44px，七七云 `skin.css` 对小按钮与弹窗动作同样兜底；默认桌面角色值不变。
 - 用户端字号（2026-11-08，用户「1K/2K/4K 不适配、手机字体过大」）：门户样式一律写 rem（跟随根字号与浏览器字号设置），14–15.5px 的再乘 `--ts-m`、≥16px 的再乘 `--ts-l`，≤13.5px 的小字只乘根字号（中文最小 12px）。档位只在 `portal/scale.css`：根字号 ≥1800 为 103.125%、≥2300 为 106.25%；`--ts-l` 平板 0.93、手机 0.86，`--ts-m` 手机 0.95。共用 `--fs-*` 与门户角色令牌里的字号在那里换成 rem（`roles.css` 与 `ROLE_TOKENS` 的原值不动）。新写门户字号照这个写，不写 px。后台不受影响。

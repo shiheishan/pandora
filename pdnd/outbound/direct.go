@@ -40,19 +40,20 @@ type Direct struct {
 	resolver Resolver
 }
 
-// Resolver 解析域名。抽成接口是为了让上层能换成带缓存的实现——
-// 每条连接都做一次系统解析，在高并发下 DNS 会先于带宽成为瓶颈。
+// Resolver 解析域名。缺省是 SystemResolver（resolver.go：缓存、合并、超时、过期沿用）；
+// 抽成接口是为了测试能换成假的。
 type Resolver interface {
 	LookupNetIP(ctx context.Context, network, host string) ([]netip.Addr, error)
 }
 
-// NewDirect 供内部直接构造（其它出站需要一个拨号器时用）。
+// NewDirect 供内部直接构造（其它出站需要一个拨号器时用）。r 为 nil 时用全进程共用的
+// 带缓存系统解析器（SystemResolver）。
 func NewDirect(tag, strategy string, r Resolver) *Direct {
 	if strategy == "" {
 		strategy = StrategyPreferIPv4
 	}
 	if r == nil {
-		r = net.DefaultResolver
+		r = systemResolver
 	}
 	return &Direct{
 		tag:      tag,

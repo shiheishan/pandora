@@ -101,7 +101,7 @@ func channelsFor(ctx context.Context, topic string, owner *uuid.UUID) []string {
 	switch topic {
 	case TopicPlans, TopicAnnouncements, TopicSwitches:
 		return []string{ChannelPublic(), ChannelAdmin()}
-	case TopicNodes:
+	case TopicNodes, TopicAlerts:
 		return []string{ChannelAdmin()}
 	default:
 		plog.From(ctx).Warn("按用户划分的实时事件缺 owner，只发管理端", zap.String("topic", topic))

@@ -64,6 +64,9 @@ func (a *ss2022Adapter) serveConn(ctx context.Context, conn net.Conn) error {
 		return base.DeviceLimitError("shadowsocks 2022")
 	}
 	defer a.online.leave(user, ip)
+	if isSingMuxDestination(destination.Host, destination.Port) {
+		return serveSingMux(ctx, conn, stream, user, sess, singMuxEnv{protocol: "shadowsocks-2022", plane: a.plane, limiter: a.limiters.For(user), udpQuota: &a.muxUDP, connErr: a.connErr})
+	}
 	sourceIP, _ := netip.ParseAddr(ip)
 	var sourcePort uint16
 	if _, p, e := net.SplitHostPort(conn.RemoteAddr().String()); e == nil {

@@ -6,12 +6,11 @@ import { RuntimeProvider, useRuntime, useSession, type AppRuntime } from '../she
 import { SessionPending } from '../shell/SessionGate'
 import { useAppearanceTheme } from './appearance'
 import { useSkin } from './skin'
-import { ShellLoader as QiqiyunShellLoader } from './skins/qiqiyun/ShellLoader'
+import { SHELLS } from './skins'
 import { AuthPage, consumeQuickLogin } from './AuthPage'
 import { authTabFromPath, isHomePath, LOGIN_PATH, mailLoginTokenFromHash, quickLoginTokenFromHash } from './entry-links'
 import { hasServerHome, setHomeHidden } from './home'
 import { consumeMailLogin } from './MailLinkLogin'
-import { ShellLoader } from './ShellLoader'
 
 const LazyInterceptedDialog = lazy(() => import('../shell/InterceptedDialog').then(({ InterceptedDialog: Component }) => ({ default: Component })))
 const LazyChallengeDialog = lazy(() => import('../shell/ChallengeDialog').then(({ ChallengeDialog: Component }) => ({ default: Component })))
@@ -70,9 +69,12 @@ function Root({ invite }: { invite: string | null }) {
 
   if (quick.phase === 'pending' || mail.phase === 'pending') return null
   if (session === 'unknown' || session === 'unavailable') return <SessionPending state={session} />
-  // 界面（classic / 七七云）由生效主题决定：接口没回来、缓存里也没有时先不画，免得先画一套再换另一套
+  // 界面（classic / 七七云 / Vitayr / aurora）由生效主题决定：接口没回来、缓存里也没有时先不画，免得先画一套再换另一套
   if (skin === null) return null
-  if (signedIn) return skin === 'qiqiyun' ? <QiqiyunShellLoader /> : <ShellLoader />
+  if (signedIn) {
+    const { ShellLoader } = SHELLS[skin]
+    return <ShellLoader />
+  }
   if (mail.phase === 'failed') return <AuthPage initialTab="mail" notice={mail.message} />
   if (quick.phase === 'failed') return <AuthPage initialTab="quick" notice={quick.message} />
   if (showHome) return null

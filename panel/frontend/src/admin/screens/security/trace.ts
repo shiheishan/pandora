@@ -16,8 +16,54 @@ export const TRACE_VIEWS = [
   ['ips', 'IP 访问排行'],
   ['subscribers', '订阅更新排行'],
   ['accounts', '账号综合排行'],
+  ['clients', '客户端排行'],
 ] as const
 export type TraceView = (typeof TRACE_VIEWS)[number][0]
+
+// ---------------------------------------------------------------------------
+// 客户端排行（identity/handler/trace_clients.go）：拉取日志按客户端家族、按返回结果各汇总；只收 24h / 7d
+// ---------------------------------------------------------------------------
+const traceClientSchema = z.object({
+  key: z.string(),
+  fetches: z.number().int(),
+  failures: z.number().int(),
+  ips: z.number().int(),
+  accounts: z.number().int(),
+})
+export type TraceClient = z.output<typeof traceClientSchema>
+export const traceClientsResponse = z.object({
+  window: z.string(),
+  since: z.string(),
+  families: z.array(traceClientSchema),
+  results: z.array(traceClientSchema),
+})
+
+/** 客户端家族（subscription/render 的 UAFamily）的中文名；认不出的原样显示 */
+const CLIENT_FAMILY: Record<string, string> = {
+  clash: 'Clash 系',
+  'sing-box': 'sing-box',
+  stash: 'Stash',
+  surge: 'Surge',
+  surfboard: 'Surfboard',
+  shadowrocket: 'Shadowrocket',
+  quantumult: 'Quantumult X',
+  loon: 'Loon',
+  v2ray: 'V2Ray 系',
+  shadowsocks: 'Shadowsocks',
+  other: '其他（浏览器、脚本）',
+  none: '没带 UA',
+}
+export const clientFamilyLabel = (k: string): string => CLIENT_FAMILY[k] ?? k
+
+/** 订阅拉取的 result（迁移 00017、00100 的 CHECK） */
+const FETCH_RESULT_LABEL: Record<string, string> = { ok: '成功', expired: '已过期提示', rate_limited: '被限流', error: '出错', not_found: '链接无效', revoked: '旧链接仍被拉取' }
+export const fetchResultLabel = (k: string): string => FETCH_RESULT_LABEL[k] ?? k
+
+/** 一行占总次数的百分比（一位小数），总数为 0 写 0 */
+export function sharePct(n: number, rows: readonly { fetches: number }[]): number {
+  const total = rows.reduce((s, r) => s + r.fetches, 0)
+  return total === 0 ? 0 : Math.round((n / total) * 1000) / 10
+}
 
 /** 订阅更新排行里由后端排的列（sort 参数）；「地区数」在本页内排 */
 export const SUB_SORTS = ['fetches', 'ips', 'ua_kinds', 'failures', 'last'] as const

@@ -83,6 +83,7 @@ paths:
   - 结算 `boostPayable`：订阅不在生效中、套餐不同于订单行、没有限额流量配额、依据行这一期已结束 → `CaseIneligibleSubscription` 挂账；套餐版本不同不影响。履约 `fulfilBoost` 读订单行的 `boost_bytes`。
   - 通知：只给管理员写收款提醒（套餐一栏前缀「流量加油包 · 」），不给用户发「套餐已开通」（`notify/service/scan_paid.go` 的 `adminOnlyKind`）。插件事件 `order.created` / 零应付 `order.paid` 照新购、叠加、重置发。
   - 报表：`salesOrderCond` 把 `boost` 并进销售口径（new / renewal / upgrade / boost），仪表盘「收入构成」里加油包单列一类，套餐拆分也按订单行套餐计入；叠加、流量重置原来就不在内。用户端入口见 screens-portal-subs.md / screens-portal-payment.md。用例：`TestBoostPaidAddsBonus` 末尾核对 `SalesBreakdown`。
+- 后台取消（`Cancel` 带 `Admin: true`，`service/cancel.go`）：`expected_state_version` 必填；原因 2026-11-10 起选填（`checkReason` 只拦 >500 字与 NUL，422 `fields.reason`「原因最多 500 个字」），没填记原因码 `ReasonAdminCancelled`（`admin_cancelled`，后台显示「管理员取消」、用户端「已由管理员取消」），填了原样存并显示给用户。人工开单的原因仍必填 5–500 字（`manualReasonMinRunes`，对账依据）。守卫 `release_pg_test.go` 的 `TestCancelByAdmin`。
 - 后台订单读视图（`service/reads.go` 的 `enrich` / `adminView`）：一页订单的订单行、支付摘要、邮箱各一条批量查询，不逐单查。列表行与详情的 `method` 是成功那笔收款的支付方式（取自 payment 的 `OrderSummaries`，原样给 alipay / wxpay / offline…，没有收款为 null，中文名由前端翻）；`GET /orders/:id/payments` 的意图也带 `method`（空串给 null）。
 - 优惠券（promo）：
   - 流量重置单不收券（用户 10-14 定）：rejection `ErrCouponNotForReset`「流量重置不能使用优惠码」由 order 对重置单直接回，promo 的 `apply` 不认订单种类。

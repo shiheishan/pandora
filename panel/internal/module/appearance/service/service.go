@@ -65,14 +65,23 @@ const (
 	ActionSlotSave      = "appearance.slot.save"
 )
 
-// 用户端界面（site_themes.skin，与迁移 00096 的 CHECK 一致）。
+// 用户端界面（site_themes.skin，与迁移 00120 的 CHECK 一致；00096 只有前两个）。
 const (
 	SkinClassic = "classic"
 	SkinQiqiyun = "qiqiyun"
+	// SkinVitayr、SkinAurora 照 Xboard 同名主题（2026-11-09）：共用左侧栏外框，颜色由前端 skin.css 给，内置主题 tokens 留空。
+	SkinVitayr = "vitayr"
+	SkinAurora = "aurora"
 )
 
 // validSkin 报告 skin 是不是认识的界面。
-func validSkin(skin string) bool { return skin == SkinClassic || skin == SkinQiqiyun }
+func validSkin(skin string) bool {
+	switch skin {
+	case SkinClassic, SkinQiqiyun, SkinVitayr, SkinAurora:
+		return true
+	}
+	return false
+}
 
 // Theme 是一套主题；Tokens、Branding 是 JSON 对象原文。自定义 CSS 停用，不再有这一项。
 type Theme struct {
@@ -81,7 +90,7 @@ type Theme struct {
 	Name      string
 	IsBuiltin bool
 	IsActive  bool
-	// Skin 是用户端界面：classic 或 qiqiyun（SkinClassic、SkinQiqiyun）。
+	// Skin 是用户端界面：classic、qiqiyun、vitayr 或 aurora（Skin* 常量）。
 	Skin     string
 	Tokens   json.RawMessage
 	Branding json.RawMessage

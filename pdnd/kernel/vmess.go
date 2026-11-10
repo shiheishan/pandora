@@ -59,6 +59,7 @@ type vmessAdapter struct {
 	authCandidates atomic.Pointer[[]vmessUserCandidate]
 	sessions       userSessions
 	online         onlineDevices
+	muxUDP         udpSessionQuota // sing-mux 里 UDP 子流的每用户会话名额（singmux.go）
 	listener       net.Listener
 	packet         net.PacketConn
 	httpServer     *http.Server
@@ -527,6 +528,13 @@ func (a *vmessAdapter) serveConn(ctx context.Context, conn net.Conn) error {
 	}
 	if bodyState.command == vmessMux {
 		return a.handleMux(ctx, conn, user, bodyState, security)
+	}
+	if isSingMuxDestination(destination.Host, destination.Port) {
+		if err := bodyState.writeResponse(conn); err != nil {
+			return err
+		}
+		stream := &core.SplitStream{R: body, W: bodyState.responseWriter(conn), C: conn}
+		return serveSingMux(ctx, conn, stream, user, sess, singMuxEnv{protocol: "vmess", plane: a.plane, limiter: a.limiters.For(user), udpQuota: &a.muxUDP, connErr: a.connErr})
 	}
 	sourceIP, _ := netip.ParseAddr(ip)
 	var sourcePort uint16

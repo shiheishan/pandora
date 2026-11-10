@@ -5,16 +5,11 @@ import { Input, TextArea, useToast } from '../../../ui'
 import { useFailure } from '../../actions'
 import { emailSetSchema, okSchema, userDeletedSchema, useFindUserByEmail, type UserDetail } from './api'
 import { ActionModal } from './dialogs'
-import { REASON_MAX, REASON_MIN } from './model'
 import css from './Users.module.css'
 
-const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+// 改邮箱、改邀请人、注销的原因 11-10 起选填且不再在界面上填（后端 ≤500 字，审计照写）；请求体不带 reason。
 
-/** 原因 5–500 字（后端 fields.reason 同文案） */
-function reasonProblem(reason: string): string | null {
-  const n = [...reason.trim()].length
-  return n < REASON_MIN || n > REASON_MAX ? `请写清原因，${REASON_MIN} 到 ${REASON_MAX} 个字` : null
-}
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
 function resetOnClose(
   onClose: () => void,
@@ -37,26 +32,20 @@ export function EmailDialog({ user, open, onClose, onDone }: { user: UserDetail;
   const [draft, setDraft] = useState<string | null>(null)
   const email = draft ?? user.email
   const setEmail = (v: string) => setDraft(v)
-  const [reason, setReason] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
 
   const close = resetOnClose(onClose, () => {
     setDraft(null)
-    setReason('')
     setErrors({})
   })
 
   const submit = async () => {
-    const local: Record<string, string> = {}
     const trimmed = email.trim()
-    if (!EMAIL_RE.test(trimmed)) local.email = '邮箱格式不正确'
-    const rp = reasonProblem(reason)
-    if (rp) local.reason = rp
-    if (Object.keys(local).length) return setErrors(local)
+    if (!EMAIL_RE.test(trimmed)) return setErrors({ email: '邮箱格式不正确' })
     setBusy(true)
     try {
-      const r = await api.post(`v1/users/${encodeURIComponent(user.id)}/email`, emailSetSchema, { body: { email: trimmed, reason: reason.trim() } })
+      const r = await api.post(`v1/users/${encodeURIComponent(user.id)}/email`, emailSetSchema, { body: { email: trimmed } })
       toast(`登录邮箱已改为 ${r.email}`)
       close()
       onDone()
@@ -70,7 +59,7 @@ export function EmailDialog({ user, open, onClose, onDone }: { user: UserDetail;
 
   return (
     <ActionModal open={open} title="改登录邮箱" busy={busy} confirm="确认" onCancel={close} onConfirm={() => void submit()}>
-      <p className={css.dialogText}>改后新邮箱为未验证状态，用户用新邮箱登录；原因会写进审计。</p>
+      <p className={css.dialogText}>改后新邮箱为未验证状态，用户用新邮箱登录，原有登录会话全部失效；这次修改会写进审计。</p>
       <Input
         label="新邮箱"
         type="email"
@@ -82,17 +71,6 @@ export function EmailDialog({ user, open, onClose, onDone }: { user: UserDetail;
         }}
         error={errors.email || undefined}
         data-autofocus=""
-      />
-      <TextArea
-        label="原因"
-        rows={2}
-        value={reason}
-        onChange={(e) => {
-          setReason(e.target.value)
-          setErrors((f) => ({ ...f, reason: '' }))
-        }}
-        error={errors.reason || undefined}
-        hint="写进审计日志，5 到 500 个字"
       />
     </ActionModal>
   )
@@ -180,21 +158,15 @@ export function ReferrerDialog({ user, open, onClose, onDone }: { user: UserDeta
   const fail = useFailure()
   const findUserByEmail = useFindUserByEmail()
   const [email, setEmail] = useState('')
-  const [reason, setReason] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
 
   const close = resetOnClose(onClose, () => {
     setEmail('')
-    setReason('')
     setErrors({})
   })
 
   const submit = async () => {
-    const local: Record<string, string> = {}
-    const rp = reasonProblem(reason)
-    if (rp) local.reason = rp
-    if (Object.keys(local).length) return setErrors(local)
     setBusy(true)
     try {
       const trimmed = email.trim()
@@ -208,7 +180,7 @@ export function ReferrerDialog({ user, open, onClose, onDone }: { user: UserDeta
         }
         referrer_id = found.id
       }
-      await api.post(`v1/users/${encodeURIComponent(user.id)}/referrer`, okSchema, { body: { referrer_id, reason: reason.trim() } })
+      await api.post(`v1/users/${encodeURIComponent(user.id)}/referrer`, okSchema, { body: { referrer_id } })
       toast('邀请人已更新')
       close()
       onDone()
@@ -229,7 +201,7 @@ export function ReferrerDialog({ user, open, onClose, onDone }: { user: UserDeta
   return (
     <ActionModal open={open} title="改邀请人" busy={busy} confirm="确认" onCancel={close} onConfirm={() => void submit()}>
       <p className={css.dialogText}>当前邀请人：{user.referrer?.email ?? '无'}</p>
-      <p className={css.dialogText}>只影响以后订单的佣金，已记的佣金不变。不能设成他自己邀请来的人。</p>
+      <p className={css.dialogText}>只影响以后订单的佣金，已记的佣金不变。不能设成他自己邀请来的人。这次修改会写进审计。</p>
       <Input
         label="新邀请人邮箱"
         type="email"
@@ -243,88 +215,38 @@ export function ReferrerDialog({ user, open, onClose, onDone }: { user: UserDeta
         hint="留空表示清除邀请人"
         data-autofocus=""
       />
-      <TextArea
-        label="原因"
-        rows={2}
-        value={reason}
-        onChange={(e) => {
-          setReason(e.target.value)
-          setErrors((f) => ({ ...f, reason: '' }))
-        }}
-        error={errors.reason || undefined}
-        hint="写进审计日志，5 到 500 个字"
-      />
     </ActionModal>
   )
 }
 
 // ---------------------------------------------------------------------------
-// 注销账号：POST v1/users/{id}/delete（reauth）
+// 注销账号：POST v1/users/{id}/delete（reauth；请求体 {}）。只留一个红按钮确认，不填原因、不抄邮箱（11-10）
 // ---------------------------------------------------------------------------
 export function DeleteDialog({ user, open, onClose, onDone }: { user: UserDetail; open: boolean; onClose: () => void; onDone: () => void }) {
   const api = useApi()
   const toast = useToast()
   const fail = useFailure()
-  const [reason, setReason] = useState('')
-  const [confirmEmail, setConfirmEmail] = useState('')
-  const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
 
-  const close = resetOnClose(onClose, () => {
-    setReason('')
-    setConfirmEmail('')
-    setErrors({})
-  })
-
-  const canDelete = confirmEmail === user.email && reasonProblem(reason) === null
-
   const submit = async () => {
-    const local: Record<string, string> = {}
-    const rp = reasonProblem(reason)
-    if (rp) local.reason = rp
-    if (confirmEmail !== user.email) local.confirm = '请输入该用户的邮箱以确认'
-    if (Object.keys(local).length) return setErrors(local)
     setBusy(true)
     try {
-      const r = await api.post(`v1/users/${encodeURIComponent(user.id)}/delete`, userDeletedSchema, { body: { reason: reason.trim() } })
+      const r = await api.post(`v1/users/${encodeURIComponent(user.id)}/delete`, userDeletedSchema, { body: {} })
       toast(`已注销 #${r.short_id}，停掉 ${r.terminated_subscriptions} 份订阅`)
-      close()
+      onClose()
       onDone()
     } catch (e) {
-      if (isApiError(e) && Object.keys(e.fields).length) setErrors({ ...e.fields })
-      else fail(e)
+      fail(e)
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <ActionModal open={open} title="注销该账号？" busy={busy} confirm="注销" tone="danger" disabled={!canDelete} onCancel={close} onConfirm={() => void submit()}>
+    <ActionModal open={open} title={`注销 ${user.email}？`} busy={busy} confirm="注销" tone="danger" onCancel={onClose} onConfirm={() => void submit()}>
       <p className={css.dialogText}>
         将停掉全部订阅、解绑 Telegram、全部登录失效、邮箱换成占位、清掉显示名与备注、停用邀请码；冻结中与可提现的佣金作废，申请中的提现驳回（已打款、已转余额的不动）；订单、账本与审计保留。有已批准还没标记打款的提现时不能注销。<strong>不可撤销。</strong>
       </p>
-      <TextArea
-        label="原因"
-        rows={2}
-        value={reason}
-        onChange={(e) => {
-          setReason(e.target.value)
-          setErrors((f) => ({ ...f, reason: '' }))
-        }}
-        error={errors.reason || undefined}
-        hint="写进审计日志，5 到 500 个字"
-      />
-      <Input
-        label="输入该用户邮箱以确认"
-        type="email"
-        autoComplete="off"
-        value={confirmEmail}
-        onChange={(e) => {
-          setConfirmEmail(e.target.value)
-          setErrors((f) => ({ ...f, confirm: '' }))
-        }}
-        error={errors.confirm || undefined}
-      />
     </ActionModal>
   )
 }

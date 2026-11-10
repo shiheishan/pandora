@@ -44,17 +44,36 @@ describe('mock api · admin node defense', () => {
     }
     expect(o.top_sources.some((s) => s.risk === null)).toBe(true)
     expect(o.top_sources.some((s) => s.risk?.evidence.some((e) => e.points < 0))).toBe(true)
-    // 排行从高到低
-    const events = o.top_sources.map((s) => s.events)
-    expect(events).toEqual([...events].sort((a, b) => b - a))
+    // 排行只含陌生来源，按风险分从高到低（读不到画像按 0），同分按事件数
+    const keys = o.top_sources.map((s) => [s.risk?.score ?? 0, s.events] as const)
+    expect(keys).toEqual([...keys].sort((a, b) => b[0] - a[0] || b[1] - a[1]))
+    // 三栏角色加起来是总数；有一个来源此刻被 L4 规则封着
+    const t = o.totals
+    expect(t.stranger_events + t.authenticated_events + t.infrastructure_events).toBe(t.events)
+    expect(t.stranger_sources + t.authenticated_sources + t.infrastructure_sources).toBe(t.sources)
+    expect(o.top_sources.find((s) => s.source === '198.51.100.23')?.rule).toMatchObject({ level: 4 })
+    // 按入站：按事件数降序，最后有一个节点已删（名字为空）
+    const inEvents = o.inbounds.map((i) => i.events)
+    expect(inEvents).toEqual([...inEvents].sort((a, b) => b - a))
+    expect(o.inbounds.some((i) => i.node_name === '')).toBe(true)
+    // 结论层：每台服务器一句话，与 servers 同序；待确认的 L5 与没封的高分来源都进「需要你看的」，严重的在前
+    const a = o.attention
+    expect(a.verdicts.map((v) => v.server_id)).toEqual(o.servers.map((s) => s.server_id))
+    expect(a.verdicts.map((v) => v.code)).toEqual(expect.arrayContaining(['ok', 'offline', 'fw_helper_error', 'rules_rejected']))
+    expect(a.pending_l5).toBe(1)
+    expect(a.high_risk_open).toBe(2)
+    expect(a.items.map((i) => i.key)).toEqual(expect.arrayContaining(['pending_l5', 'high_risk', 'auto_rules']))
+    const rank = { bad: 0, warn: 1, info: 2, ok: 3 } as const
+    const ranks = a.items.map((i) => rank[i.severity])
+    expect(ranks).toEqual([...ranks].sort((x, y) => x - y))
   })
 
-  it('clamps the window like the Go handler: missing or non-positive is 24, over 720 is 720', async () => {
+  it('clamps the window like the Go handler: missing or non-positive is 24, over a year is a year', async () => {
     const hours = async (q: string) => overviewResponse.parse(await json(await call('GET', `/v1/node-defense/overview${q}`))).window_hours
     expect(await hours('?hours=0')).toBe(24)
     expect(await hours('?hours=abc')).toBe(24)
     expect(await hours('?hours=72')).toBe(72)
-    expect(await hours('?hours=100000')).toBe(720)
+    expect(await hours('?hours=100000')).toBe(8760)
   })
 
   it('replaces settings whole, validates every field, and only bumps the revision on a real change', async () => {
@@ -67,12 +86,9 @@ describe('mock api · admin node defense', () => {
     expect((await call('PUT', '/v1/node-defense/settings', { ...full, bogus: 1 }, 'd-1')).status).toBe(400)
     // 缺字段与非法取值：422，逐字段指出
     expect(await json(await call('PUT', '/v1/node-defense/settings', { mode: 'block', level2: 'enforce' }, 'd-2'))).toMatchObject({
-      error: { code: 'validation_failed', fields: { mode: expect.any(String), level3: expect.any(String), level4: expect.any(String), level5: expect.any(String), note: expect.any(String) } },
+      error: { code: 'validation_failed', fields: { mode: expect.any(String), level3: expect.any(String), level4: expect.any(String), level5: expect.any(String) } },
     })
-    // 取值都对但没写原因：同样 422，只指出 note
-    expect(await json(await call('PUT', '/v1/node-defense/settings', { ...full, note: '   ' }, 'd-2b'))).toMatchObject({
-      error: { code: 'validation_failed', fields: { note: expect.stringContaining('必填') } },
-    })
+    // 原因选填（11-10 起）：只拦超长
     expect(await json(await call('PUT', '/v1/node-defense/settings', { ...full, note: '改'.repeat(201) }, 'd-2c'))).toMatchObject({
       error: { code: 'validation_failed', fields: { note: '原因最多 200 字' } },
     })
@@ -119,9 +135,8 @@ describe('mock api · admin node defense', () => {
     expect(withNodes).toBeTruthy()
     expect(groupsResponse.parse(await json(await call('GET', '/v1/node-defense/groups'))).groups).toEqual([])
 
-    // 没写原因 422
-    const noNote = Object.fromEntries(Object.entries(full).filter(([k]) => k !== 'note'))
-    expect(await json(await call('PUT', '/v1/node-defense/groups', { pool_id: withNodes.id, ...noNote }, 'g-1'))).toMatchObject({
+    // 原因超长 422（原因选填，11-10 起）
+    expect(await json(await call('PUT', '/v1/node-defense/groups', { pool_id: withNodes.id, ...full, note: '改'.repeat(201) }, 'g-1'))).toMatchObject({
       error: { code: 'validation_failed', fields: { note: expect.any(String) } },
     })
     // 池不存在 422
@@ -139,8 +154,8 @@ describe('mock api · admin node defense', () => {
     expect(covered.length).toBeGreaterThan(0)
     for (const s of covered) expect(s.desired_levels).toContain('L3=off')
 
-    // 撤掉要原因；撤掉后总览回到全局
-    expect((await call('DELETE', `/v1/node-defense/groups/${withNodes.id}`, {}, 'g-4')).status).toBe(422)
+    // 撤掉的原因选填、超长 422；撤掉后总览回到全局
+    expect((await call('DELETE', `/v1/node-defense/groups/${withNodes.id}`, { note: '改'.repeat(201) }, 'g-4')).status).toBe(422)
     expect((await call('DELETE', `/v1/node-defense/groups/${withNodes.id}`, { note: ' 不再单独设 ' }, 'g-5')).status).toBe(204)
     expect((await call('DELETE', `/v1/node-defense/groups/${withNodes.id}`, { note: '再删' }, 'g-6')).status).toBe(404)
     const after = overviewResponse.parse(await json(await call('GET', '/v1/node-defense/overview')))

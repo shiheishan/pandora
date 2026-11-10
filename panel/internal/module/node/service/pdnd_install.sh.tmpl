@@ -24,7 +24,7 @@ UPGRADE_UNIT="pandora-native-upgrade"
 DEFENSE_UNIT="pandora-native-defense"
 DEFENSE_DIR="${STATE_DIR}/defense"
 DEFENSE_STATE="/var/lib/pandora-native-defense"
-PANEL_ADDR="" CA_SHA256="" TOKEN="" ORIGIN="" CURL_PROTO="" ARCH="" ARTIFACT=""
+PANEL_ADDR="" CHANNELS="" CA_SHA256="" TOKEN="" ORIGIN="" CURL_PROTO="" ARCH="" ARTIFACT=""
 TMP="" ENROLLED=0 DONE=0 KERNEL_DEFENSE=0 UNINSTALL_DEFENSE=0 DEFENSE_WANTED=0
 
 die() {
@@ -46,6 +46,7 @@ usage() {
 
 参数：
   --panel       面板 gRPC 地址（host:port，IPv6 写成 [addr]:port）
+  --channel     备用通道 ws=<host:port>,https=<host:port>（gRPC 被封时节点改走它们；可选，面板签发的命令自带）
   --ca-sha256   面板 CA 指纹（sha256: 加 64 位十六进制）
   --token       后台签发的一次性安装令牌
   --kernel-defense            同时安装并打开内核层防御（root 助手 + nft 表 pandora_defense，需要 nft；缺省不装）。
@@ -62,6 +63,11 @@ pandora_parse_args() {
       --panel)
         [[ $# -ge 2 ]] || die "--panel 缺少取值" 2
         PANEL_ADDR="$2"
+        shift 2
+        ;;
+      --channel)
+        [[ $# -ge 2 ]] || die "--channel 缺少取值" 2
+        CHANNELS="$2"
         shift 2
         ;;
       --ca-sha256)
@@ -110,6 +116,14 @@ pandora_validate_args() {
   local port_n=$((10#$port))
   if (( port_n < 1 || port_n > 65535 )); then
     die "--panel 应为 host:port（IPv6 写成 [addr]:port）" 2
+  fi
+  if [[ -n "$CHANNELS" ]]; then
+    # 每项 <ws|wscdn|https>=<host[:port]>，逗号分隔；只放行这些字符，后面才能安全地放进 sed 与 JSON
+    local item='(ws|wscdn|https)=(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?)(:[0-9]{1,5})?'
+    local chre="^${item}(,${item})*$"
+    if [[ ! $CHANNELS =~ $chre ]]; then
+      die "--channel 应为 ws=<host:port>,https=<host:port>" 2
+    fi
   fi
 
   # 不用 ${var,,}：macOS 自带的 bash 3.2 没有它（本地跑测试）
@@ -351,7 +365,7 @@ pandora_stage_binary() {
 pandora_enroll() {
   say "接入面板 ${PANEL_ADDR}"
   install -d -o pandora -g pandora -m 0750 "$STATE_DIR"
-  if ! printf '%s\n' "$TOKEN" | runuser -u pandora -- "${INSTALL_DIR}/${SERVICE}.new" enroll --panel "$PANEL_ADDR" --ca-sha256 "$CA_SHA256" --token-stdin --identity-dir "$IDENTITY_DIR"; then
+  if ! printf '%s\n' "$TOKEN" | runuser -u pandora -- "${INSTALL_DIR}/${SERVICE}.new" enroll --panel "$PANEL_ADDR" --channel "$CHANNELS" --ca-sha256 "$CA_SHA256" --token-stdin --identity-dir "$IDENTITY_DIR"; then
     unset TOKEN
     die "接入失败：令牌过期或已用过请在后台重新签发；网络中断可用同一条命令重跑（同一令牌会沿用上次的接入请求）"
   fi
@@ -359,7 +373,7 @@ pandora_enroll() {
   ENROLLED=1
 }
 
-# 不依赖 jq：只改 panel.address，其余键（runtime 调优等）原样保留。
+# 不依赖 jq：只改 panel.address 与 panel.channels，其余键（runtime 调优等）原样保留。
 # 若 sed 改坏，随后的 validate-install 会拦下，且拦下时原 config.json 未动。
 pandora_render_config() {
   local src="$1"
@@ -370,6 +384,7 @@ pandora_render_config() {
   "log_level": "info",
   "panel": {
     "address": "${PANEL_ADDR}",
+    "channels": "${CHANNELS}",
     "identity_dir": "${IDENTITY_DIR}"
   }
 }
@@ -377,8 +392,14 @@ JSON
     return 0
   fi
   if [[ "$(pandora_address_count "$src")" == 1 ]]; then
-    # PANEL_ADDR 经 pandora_validate_args 校验，只含 [A-Za-z0-9.:[]-]，放进 sed 替换串安全。
+    # PANEL_ADDR 经 pandora_validate_args 校验，只含 [A-Za-z0-9.:[]-]，放进 sed 替换串安全；CHANNELS 同理（另有 = 与 ,）。
     sed -E 's/("address"[[:space:]]*:[[:space:]]*")[^"]*(")/\1'"$PANEL_ADDR"'\2/' "$src" > "$dst"
+    if grep -q '"channels"[[:space:]]*:' "$dst"; then
+      sed -E 's/("channels"[[:space:]]*:[[:space:]]*")[^"]*(")/\1'"$CHANNELS"'\2/' "$dst" > "$dst.tmp" && mv "$dst.tmp" "$dst"
+    elif [[ -n "$CHANNELS" ]]; then
+      # 旧配置没有 channels 键：紧挨着 address 键前面插一个（address 恰好只有一处，所以仍是合法 JSON）
+      sed -E 's/"address"[[:space:]]*:/"channels": "'"$CHANNELS"'", "address":/' "$dst" > "$dst.tmp" && mv "$dst.tmp" "$dst"
+    fi
   else
     cp "$src" "$dst"
     # pandora_check_existing_config 已保证这时配置里本来就是这个地址
@@ -734,7 +755,7 @@ main() {
   fi
   pandora_resolve_origin
   if [[ "${PANDORA_INSTALL_DRY_RUN:-}" == 1 ]]; then
-    echo "dry run: panel=$PANEL_ADDR ca=$CA_SHA256 origin=$ORIGIN kernel_defense=$KERNEL_DEFENSE"
+    echo "dry run: panel=$PANEL_ADDR channels=$CHANNELS ca=$CA_SHA256 origin=$ORIGIN kernel_defense=$KERNEL_DEFENSE"
     exit 0
   fi
   pandora_preflight

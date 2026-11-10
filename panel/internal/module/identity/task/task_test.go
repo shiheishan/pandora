@@ -165,3 +165,7 @@ func TestReconcileHandler(t *testing.T) {
 func (f *retentionFake) PurgeLegacyPasswords(context.Context, time.Time, int) (int, error) {
 	return 0, nil
 }
+
+func (f *retentionFake) PurgeDeviceProbes(context.Context, time.Time, int) (int, error) {
+	return 0, nil
+}

@@ -50,7 +50,7 @@ describe('mock api · portal signup & mail-link', () => {
       dev_code?: string
     }
     expect(startBody.verification_required).toBe(false)
-    expect(startBody.message).toBe('若该邮箱可用于注册，验证码已发送')
+    expect(startBody.message).toBe('验证码已发送')
     expect(startBody).not.toHaveProperty('dev_code')
     const complete = await post('/v1/auth/register/complete', {
       registration_token: startBody.registration_token,
@@ -58,25 +58,23 @@ describe('mock api · portal signup & mail-link', () => {
       password: 'abc12345',
     })
     expect(complete.status).toBe(201)
+    // 邮箱已注册：第 1 步就如实说（用户 11-09 定）
     const start2 = await post('/v1/auth/register/start', { email: 'fresh1@example.test' })
-    expect(start2.status).toBe(200)
-    const start2Body = (await start2.json()) as { registration_token: string }
-    const complete2 = await post('/v1/auth/register/complete', {
-      registration_token: start2Body.registration_token,
-      code: '',
-      password: 'abc12345',
-    })
-    expect(complete2.status).toBe(403)
+    expect(start2.status).toBe(409)
+    expect(await start2.json()).toMatchObject({ error: { code: 'conflict', message: '该邮箱已注册，请直接登录；忘记密码可以找回' } })
   })
 
   it('open registration rejects an invalid invite code', async () => {
     const start = await post('/v1/auth/register/start', { email: 'fresh2@example.test', invite_code: 'NOPE' })
     expect(start.status).toBe(403)
+    expect(await start.json()).toMatchObject({ error: { message: '邀请码无效或已失效' } })
   })
 
   it('invite_only requires PANDORA and verification sends dev_code', async () => {
     expect((await setSignup({ registration_mode: 'invite_only', email_verification: true })).status).toBe(200)
-    expect((await post('/v1/auth/register/start', { email: 'invite-only@example.test' })).status).toBe(403)
+    const noInvite = await post('/v1/auth/register/start', { email: 'invite-only@example.test' })
+    expect(noInvite.status).toBe(403)
+    expect(await noInvite.json()).toMatchObject({ error: { message: '需要邀请码才能注册' } })
     const start = await post('/v1/auth/register/start', { email: 'invite-only@example.test', invite_code: 'PANDORA' })
     expect(start.status).toBe(200)
     const startBody = (await start.json()) as { verification_required: boolean; dev_code: string; registration_token: string }
@@ -87,7 +85,8 @@ describe('mock api · portal signup & mail-link', () => {
       code: '000000',
       password: 'abc12345',
     })
-    expect(badComplete.status).toBe(403)
+    expect(badComplete.status).toBe(422)
+    expect(await badComplete.json()).toMatchObject({ error: { fields: { code: '验证码错误或已失效，请重新获取' } } })
     const okComplete = await post('/v1/auth/register/complete', {
       registration_token: startBody.registration_token,
       code: '123456',
@@ -102,7 +101,7 @@ describe('mock api · portal signup & mail-link', () => {
     expect(site.registration_mode).toBe('closed')
     const start = await post('/v1/auth/register/start', { email: 'paused@example.test' })
     expect(start.status).toBe(403)
-    expect(await start.json()).toMatchObject({ error: { message: '注册当前不可用或邀请码无效' } })
+    expect(await start.json()).toMatchObject({ error: { message: '注册已关闭' } })
   })
 
   it('mail paused: verification signup, mail link, site-config and signup-config', async () => {
@@ -135,7 +134,7 @@ describe('mock api · portal signup & mail-link', () => {
     expect(signupCfg.mail_link_login).toBe(false)
   })
 
-  it('disabled account: right password 403, wrong password 401, no token', async () => {
+  it('disabled account: right password 403, wrong password 401, unknown email 404, no token', async () => {
     const forbidden = await post('/v1/auth/login', MOCK_DISABLED_ACCOUNT)
     expect(forbidden.status).toBe(403)
     const forbiddenBody = (await forbidden.json()) as { access_token?: string; error: { code: string; message: string } }
@@ -143,10 +142,10 @@ describe('mock api · portal signup & mail-link', () => {
     expect(forbiddenBody.access_token).toBeUndefined()
     const wrong = await post('/v1/auth/login', { email: MOCK_DISABLED_ACCOUNT.email, password: 'wrong-pass-1' })
     expect(wrong.status).toBe(401)
-    expect(await wrong.json()).toMatchObject({ error: { message: '邮箱或密码不正确' } })
+    expect(await wrong.json()).toMatchObject({ error: { message: '密码错误' } })
     const nobody = await post('/v1/auth/login', { email: 'nobody-login@example.test', password: MOCK_DISABLED_ACCOUNT.password })
-    expect(nobody.status).toBe(401)
-    expect(await nobody.json()).toMatchObject({ error: { message: '邮箱或密码不正确' } })
+    expect(nobody.status).toBe(404)
+    expect(await nobody.json()).toMatchObject({ error: { code: 'not_found', message: '该邮箱未注册' } })
   })
 
   it('portal-signup rejects unknown keys and bad types without changing anything', async () => {
@@ -160,7 +159,7 @@ describe('mock api · portal signup & mail-link', () => {
   it('mail-link start, login, and one-time token', async () => {
     const email = MOCK_ACCOUNTS.portal.email
     const start = await post('/v1/auth/mail-link/start', { email })
-    expect(await start.json()).toEqual({ ok: true, message: '如果这个邮箱已注册，登录链接已发出，15 分钟内有效' })
+    expect(await start.json()).toEqual({ ok: true, message: '登录链接已发出，15 分钟内有效' })
     const mock = (await (await fetch(`${base}/__mock/mail-link`)).json()) as { token: string | null }
     expect(mock.token).toBeTruthy()
     const login = await post('/v1/auth/mail-link/login', { token: mock.token })
@@ -171,16 +170,14 @@ describe('mock api · portal signup & mail-link', () => {
     expect(again.status).toBe(401)
   })
 
-  it('mail-link start responds the same for unknown email and rate-limits after three sends', async () => {
-    const unknown = (await (await post('/v1/auth/mail-link/start', { email: 'nobody-mail@example.test' })).json()) as {
-      ok: boolean
-      message: string
-    }
-    expect(unknown).toEqual({ ok: true, message: '如果这个邮箱已注册，登录链接已发出，15 分钟内有效' })
+  it('mail-link start says unknown email is not registered and rate-limits after three tries', async () => {
+    const unknown = await post('/v1/auth/mail-link/start', { email: 'nobody-mail@example.test' })
+    expect(unknown.status).toBe(404)
+    expect(await unknown.json()).toMatchObject({ error: { code: 'not_found', message: '该邮箱未注册' } })
 
     const rateEmail = 'ratelimit-mail@example.test'
     for (let i = 0; i < 3; i++) {
-      expect((await post('/v1/auth/mail-link/start', { email: rateEmail })).status).toBe(200)
+      expect((await post('/v1/auth/mail-link/start', { email: rateEmail })).status).toBe(404)
     }
     const fourth = await post('/v1/auth/mail-link/start', { email: rateEmail })
     expect(fourth.status).toBe(429)
@@ -188,8 +185,9 @@ describe('mock api · portal signup & mail-link', () => {
   })
 
   it('mail-link start accepts captcha_token string and rejects non-string', async () => {
+    // 字符串令牌过了类型校验，走到查账号（这个邮箱没注册，所以是 404 而不是 422）
     const ok = await post('/v1/auth/mail-link/start', { email: 'captcha-mail@example.test', captcha_token: 'x' })
-    expect(ok.status).toBe(200)
+    expect(ok.status).toBe(404)
     const bad = await post('/v1/auth/mail-link/start', { email: 'captcha-mail2@example.test', captcha_token: 123 })
     expect(bad.status).toBe(422)
     expect(await bad.json()).toMatchObject({ error: { fields: { captcha_token: expect.any(String) } } })

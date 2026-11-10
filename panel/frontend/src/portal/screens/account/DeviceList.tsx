@@ -6,10 +6,14 @@ import css from './Account.module.css'
 import { useRevokeSession, useSessions, type Session } from './api'
 import { deviceKind, deviceName, lastSeenLabel, loginAtLabel, sortSessions } from './model'
 
+/** 先列几台（当前这台排第一，见 sortSessions），其余收起：11-09 真站一个账号 60 多条会话，整页四千多像素 */
+const DEVICES_SHOWN = 5
+
 export function DeviceList({ onChangePassword }: { onChangePassword: () => void }) {
   const sessions = useSessions()
   const [target, setTarget] = useState<Session | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [all, setAll] = useState(false)
 
   function askRevoke(s: Session) {
     setTarget(s)
@@ -22,11 +26,13 @@ export function DeviceList({ onChangePassword }: { onChangePassword: () => void 
         {(list) => {
           const sorted = sortSessions(list)
           const onlyCurrent = sorted.length <= 1
+          const hidden = sorted.length - DEVICES_SHOWN
+          const shown = all || hidden <= 0 ? sorted : sorted.slice(0, DEVICES_SHOWN)
 
           return (
             <>
               <Rows>
-                {sorted.map((s) => {
+                {shown.map((s) => {
                   const name = deviceName(s.user_agent)
                   const icon = deviceKind(s.user_agent) === 'phone' ? 'phone' : 'desk'
                   const sub = `${lastSeenLabel(s.last_seen_at)} · 登录于 ${loginAtLabel(s.created_at)}`
@@ -64,6 +70,11 @@ export function DeviceList({ onChangePassword }: { onChangePassword: () => void 
                 })}
               </Rows>
 
+              {hidden > 0 && (
+                <button type="button" className={css.moreDevices} aria-expanded={all} onClick={() => setAll(!all)}>
+                  {all ? '收起' : `展开其余 ${hidden} 台设备`}
+                </button>
+              )}
               <p className={css.cap}>
                 {onlyCurrent ? (
                   '只有这台设备登录着。'

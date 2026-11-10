@@ -5,6 +5,7 @@ import { userStore } from '../dev/mock/admin/users'
 import { auditResponse } from '../src/admin/screens/security/schemas'
 import {
   traceAccountsResponse,
+  traceClientsResponse,
   traceIPsResponse,
   traceRevealResponse,
   traceSubscribersResponse,
@@ -144,6 +145,18 @@ describe('mock api · admin trace overview（由审计与拉取日志现算）',
     expect(shared).toBeDefined()
     expect(shared!.accounts).toBe(3)
     expect([...shared!.users.map((u) => u.id)].sort()).toEqual(clusterIds)
+  })
+
+  it('client ranking: families and results each add up to overview fetches; 30d is refused', async () => {
+    const [ipsRes, clientsRes, monthRes] = await Promise.all([get('/v1/trace/ips'), get('/v1/trace/clients'), get('/v1/trace/clients?window=30d')])
+    const trace = traceIPsResponse.parse(await json(ipsRes))
+    const clients = traceClientsResponse.parse(await json(clientsRes))
+    const sum = (rows: { fetches: number }[]) => rows.reduce((n, r) => n + r.fetches, 0)
+    expect(sum(clients.families)).toBe(trace.overview.fetches)
+    expect(sum(clients.results)).toBe(trace.overview.fetches)
+    expect(clients.results.filter((r) => r.key !== 'ok').reduce((n, r) => n + r.fetches, 0)).toBe(trace.overview.fetch_failures)
+    expect(clients.results.find((r) => r.key === 'ok')?.failures ?? 0).toBe(0)
+    expect(monthRes.status).toBe(422)
   })
 
   it('subscriber fetch totals reconcile with overview and sort by fetches desc', async () => {

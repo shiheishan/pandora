@@ -110,7 +110,7 @@ var (
 		"server_port", "display_name", "country_code", "sort_order", "online_users", "online_ips",
 		"traffic_bytes_24h", "cpu_percent", "mem_percent", "metrics_at", "granted_plans",
 		"effective_state", "last_apply_failure",
-		"runtime_status", "runtime_reason", "runtime_state_at", "runtime_reason_node", "cert", "delivery_degraded",
+		"runtime_status", "runtime_reason", "runtime_state_at", "runtime_reason_node", "cert", "reality_target", "delivery_degraded",
 		"tags", "traffic", "traffic_rate_schedule", "relay_count", "ech_enabled",
 	}
 	inventoryNodeDetailExtra = []string{
@@ -125,7 +125,7 @@ var (
 	}
 	inventoryServerKeys = []string{
 		"id", "name", "status", "status_reason", "row_version", "region", "hostname", "ddns_host", "public_ipv4", "public_ipv6",
-		"private_ipv4", "architecture", "os_name", "agent_version", "last_heartbeat_at", "heartbeat_online", "enrolled",
+		"private_ipv4", "architecture", "os_name", "agent_version", "last_heartbeat_at", "heartbeat_online", "transport", "configured_transports", "enrolled",
 		"cpu_cores", "memory_mb", "disk_gb", "capacity_nodes", "notes", "node_count",
 		"active_node_count", "serving_node_count", "never_seen_node_count", "created_at", "updated_at",
 		"cpu_bp", "mem_used_mb", "mem_total_mb", "disk_used_gb", "disk_total_gb", "metrics_at",
@@ -328,7 +328,7 @@ func TestNodeRowResponseShape(t *testing.T) {
 	if gp, ok := m["granted_plans"].([]any); !ok || len(gp) != 0 {
 		t.Fatalf("granted_plans 应为空数组：%v", m["granted_plans"])
 	}
-	for _, k := range []string{"identity_serial", "cpu_percent", "metrics_at", "last_apply_failure", "cert"} {
+	for _, k := range []string{"identity_serial", "cpu_percent", "metrics_at", "last_apply_failure", "cert", "reality_target"} {
 		if m[k] != nil {
 			t.Fatalf("%s 应为 null：%v", k, m[k])
 		}

@@ -548,6 +548,9 @@ export function mapProtocolErrors(fields: readonly ProtocolField[], errors: Read
 /** REALITY：vless 或 trojan 且 tls=2，或 anytls 且 security=reality 时可用（契约 reality-keypair 条目） */
 export const realityEnabled = (nodeType: string, values: FormValues) =>
   ((nodeType === 'vless' || nodeType === 'trojan') && values.tls === '2') || (nodeType === 'anytls' && values.security === 'reality')
+/** 已保存的协议参数开了 REALITY：同 realityEnabled，另认旧写法（扁平的 security=reality） */
+export const configUsesReality = (nodeType: string, config: Record<string, unknown>) =>
+  realityEnabled(nodeType, { tls: String(config.tls ?? ''), security: String(config.security ?? '') }) || config.security === 'reality'
 export const REALITY_KEYS = { private_key: 'reality_settings.private_key', public_key: 'reality_settings.public_key', short_id: 'reality_settings.short_id' } as const
 
 /**

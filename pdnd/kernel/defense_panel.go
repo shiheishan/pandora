@@ -56,14 +56,6 @@ func SetPanelDefense(consumer string, p PanelDefense) {
 	recomputeDefenseLocked()
 }
 
-// ForgetPanelDefense 去掉 consumer 的设置（面板被移除时），生效配置回到本机基线与其余面板。
-func ForgetPanelDefense(consumer string) {
-	defenseMu.Lock()
-	defer defenseMu.Unlock()
-	delete(panelDefenses, consumer)
-	recomputeDefenseLocked()
-}
-
 // panelDefenseRevision 返回 consumer 已应用的设置修订号；没有为 0。
 func panelDefenseRevision(consumer string) uint64 {
 	defenseMu.Lock()

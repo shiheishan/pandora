@@ -119,9 +119,13 @@ func (s *Service) login(ctx context.Context, audience, email, password, eh strin
 			}
 			s.loginFailed(ctx, audience, eh, knownUID, reasonAccountInactive)
 			return Tokens{}, true, disabled
-		case errs.As(err).Code == errs.Unauthorized, errs.As(err).Code == errs.NotFound:
+		case errors.Is(err, identitysvc.ErrEmailNotRegistered), errors.Is(err, identitysvc.ErrInvalidCredentials):
 			s.loginFailed(ctx, audience, eh, knownUID, reasonInvalidCredentials)
-			return Tokens{}, true, errInvalidCredentials
+			reply, rerr := s.credentialError(ctx, audience, err, knownUID)
+			if rerr != nil {
+				return Tokens{}, false, rerr
+			}
+			return Tokens{}, true, reply
 		default:
 			return Tokens{}, false, err
 		}
@@ -156,8 +160,8 @@ func (s *Service) login(ctx context.Context, audience, email, password, eh strin
 		}
 	} else if admin {
 		s.loginFailed(ctx, audience, eh, knownUID, reasonStaffPortal)
-		// 与口令错完全相同的回应（也占失败名额），不透露这是管理账号；审计里仍记 staff_portal_blocked 供排查
-		return Tokens{}, true, errInvalidCredentials
+		// 门户上管理账号一律按「该邮箱未注册」回（也占失败名额），不透露这是管理账号；审计里仍记 staff_portal_blocked 供排查
+		return Tokens{}, true, identitysvc.ErrEmailNotRegistered
 	}
 
 	rec, refresh, err := s.newSession(ctx, u.ID, audience, []string{amrPassword}, epoch0, now)
@@ -212,6 +216,26 @@ func (s *Service) login(ctx context.Context, audience, email, password, eh strin
 		Refresh:        refresh,
 		RefreshExpires: rec.AbsExp,
 	}, false, nil
+}
+
+// credentialError 是邮箱没注册或口令错时回给登录方的错误（用户 11-09 定：普通用户如实说）。
+// 后台入口照旧一律 errInvalidCredentials（IAM-006）；门户上普通账号原样回「该邮箱未注册」/「密码错误」，
+// 管理账号口令错也回「该邮箱未注册」，不透露它存在。
+func (s *Service) credentialError(ctx context.Context, audience string, err error, uid *uuid.UUID) (reply, fault error) {
+	if audience == authn.AudienceAdmin {
+		return errInvalidCredentials, nil
+	}
+	if errors.Is(err, identitysvc.ErrEmailNotRegistered) || uid == nil {
+		return identitysvc.ErrEmailNotRegistered, nil
+	}
+	admin, aerr := s.store.IsAdmin(ctx, *uid)
+	if aerr != nil {
+		return nil, errs.Wrap(errs.Internal, aerr)
+	}
+	if admin {
+		return identitysvc.ErrEmailNotRegistered, nil
+	}
+	return identitysvc.ErrInvalidCredentials, nil
 }
 
 // disabledLoginError 是停用账号口令正确时回给登录方的错误：门户一律 errAccountDisabled；

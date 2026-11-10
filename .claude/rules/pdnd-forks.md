@@ -25,7 +25,7 @@ paths:
 
 导入之后本仓库在基点之上的改动（合上游时要保住）：
 
-- reality：d3119d3（拒绝的握手转发到 dest）、eb24309（Vision 切原始 socket）、c6291f8、09317d5；新增 `coalesce_test.go`。
+- reality：d3119d3（拒绝的握手转发到 dest）、eb24309（Vision 切原始 socket）、c6291f8、09317d5；新增 `coalesce_test.go`、`mlkem_handoff_test.go`（客户端只带 X25519MLKEM768 混合 key share 时 `ServerHandoff` 走完认证、协商结果是 X25519MLKEM768；Xray 的 chrome / firefox 指纹同时带普通 X25519，走不到这条分支。合上游时 `authenticateHandoff` 与 `handshake_server_tls13.go` 合成服务端握手的混合组分支要保住，改完跑它）。
 - realityquic：只有 137dcf1、bad0abf 改注释与链接。
 - shadowtls：f8173f0（认证前限时）；新增 `service_test.go`。
 - anytls：8da0e00（超 64KB 拆帧、控制帧 deadline）；其中 `stream.go` 的 FIN 与 dieHook 顺序、`util/version.go` 版本串是从 v0.0.13 手工同步的，不是整体升到 v0.0.13。ad189f58（`service.go` 子流目标地址读不出时回 cmdSYNACK 中性失败再关流，上游直接 return、流滞留到会话结束；失败文字与 kernel 的 `errAnyTLSStreamRefused` 同一句）；新增 `service_test.go`。

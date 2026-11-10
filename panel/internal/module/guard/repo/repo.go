@@ -27,13 +27,32 @@ type RuleFilter struct {
 	Limit, Offset       int
 }
 
-// AllRules 读出全部名单（构建内存快照用）。
-func (r *Repo) AllRules(ctx context.Context) ([]model.Rule, error) {
+// AllRules 读出全部还没到期的名单（构建内存快照用）。
+func (r *Repo) AllRules(ctx context.Context, now time.Time) ([]model.Rule, error) {
 	var rows []model.Rule
-	if err := r.d.Conn(ctx).Order("created_at, id").Find(&rows).Error; err != nil {
+	if err := r.d.Conn(ctx).Where("expires_at IS NULL OR expires_at > ?", now).Order("created_at, id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	return rows, nil
+}
+
+// UpsertAutoBan 写一条自动临时封禁（IP 拦截、带到期时间）：没有就插入；已有自动封禁就把到期时间往后推；
+// 已有后台手加的同一条（同类型、动作、范围、值）不动它。返回是否写了（插入或延长）。
+func (r *Repo) UpsertAutoBan(ctx context.Context, row model.Rule) (bool, error) {
+	res := r.d.Conn(ctx).Exec(
+		`INSERT INTO guard_rules (kind, action, scope, value, note, source, expires_at)
+		 VALUES ('ip', 'deny', ?, ?, ?, 'auto', ?)
+		 ON CONFLICT ON CONSTRAINT guard_rules_unique DO UPDATE
+		    SET expires_at = EXCLUDED.expires_at, note = EXCLUDED.note
+		  WHERE guard_rules.source = 'auto' AND guard_rules.expires_at < EXCLUDED.expires_at`,
+		row.Scope, row.Value, row.Note, row.ExpiresAt)
+	return res.RowsAffected == 1, res.Error
+}
+
+// PurgeExpiredRules 删掉已到期的名单（自动封禁与手加的临时名单），返回删了几条。
+func (r *Repo) PurgeExpiredRules(ctx context.Context, now time.Time) (int64, error) {
+	res := r.d.Conn(ctx).Where("expires_at IS NOT NULL AND expires_at <= ?", now).Delete(&model.Rule{})
+	return res.RowsAffected, res.Error
 }
 
 // ListRules 分页列名单，新的在前；返回满足条件的总数。
@@ -184,6 +203,10 @@ func settingsUpdates(s model.Settings) map[string]any {
 		"sub_watermark":         s.SubWatermark,
 		"alert_hits_per_hour":   s.AlertHitsPerHour,
 		"alert_leak_ips":        s.AlertLeakIPs,
+		"sub_daily_pull_limit":  s.SubDailyPullLimit,
+		"auto_ban":              s.AutoBan,
+		"auto_ban_hits":         s.AutoBanHits,
+		"auto_ban_minutes":      s.AutoBanMinutes,
 		"updated_by":            s.UpdatedBy,
 		"updated_at":            time.Now(),
 	}

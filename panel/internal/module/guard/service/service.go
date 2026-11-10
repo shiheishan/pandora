@@ -107,6 +107,15 @@ type Service struct {
 	counters map[counterKey]int64
 	// hits 是各小时命中的请求数（告警用），只留最近两个小时
 	hits map[int64]int64
+	// surgeHour / surgeHits 是上一次命中突增告警的小时与当时的命中数（s.mu 保护），同一小时翻倍才再告一次
+	surgeHour, surgeHits int64
+	// scans 是今天在猜订阅链接的来源（告警用，alerts.go），零值可用
+	scans scanTally
+	// 自动临时封禁（autoban.go）：坏请求计数、到阈值的候选队列、今天封了几个（s.mu 保护后两个）
+	bans         *banTracker
+	banQueue     chan banCandidate
+	autoBanDay   string
+	autoBanToday int
 	// evSeen 记着同一条事件最近一次入队的时刻（event_dedup.go），一分钟内重复的只计数、不再逐条落事件
 	evSeen map[eventKey]time.Time
 	// memo 是「同一令牌的不同来源 IP 数」的短期本地缓存（见 check.go）
@@ -118,7 +127,7 @@ type Service struct {
 
 // New 构造 guard service；lim 为 nil 时不做按来源 IP 的额外限流。
 func New(r *repo.Repo, audit *auditsvc.Service, lim Limiter) *Service {
-	s := &Service{repo: r, audit: audit, lim: lim, events: make(chan model.Event, eventQueueSize), counters: map[counterKey]int64{}, hits: map[int64]int64{}, evSeen: map[eventKey]time.Time{}, memo: map[string]distinctMemo{}, leaks: make(chan leakEvent, 64), enum: newEnumTracker(), probes: map[probeKey]*probeAgg{}, lsrc: map[loginKey]*loginAgg{}}
+	s := &Service{repo: r, audit: audit, lim: lim, events: make(chan model.Event, eventQueueSize), counters: map[counterKey]int64{}, hits: map[int64]int64{}, evSeen: map[eventKey]time.Time{}, memo: map[string]distinctMemo{}, leaks: make(chan leakEvent, 64), enum: newEnumTracker(), bans: newBanTracker(), banQueue: make(chan banCandidate, 256), probes: map[probeKey]*probeAgg{}, lsrc: map[loginKey]*loginAgg{}}
 	s.snap.Store(buildSnapshot(model.Settings{Mode: ModeMonitor}, nil))
 	return s
 }
@@ -147,7 +156,7 @@ func (s *Service) Reload(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	rules, err := s.repo.AllRules(ctx)
+	rules, err := s.repo.AllRules(ctx, s.clock())
 	if err != nil {
 		return err
 	}
@@ -238,6 +247,7 @@ func (s *Service) Run(ctx context.Context) {
 			s.flushProbes(ctx)
 			s.flushLoginSources(ctx)
 			s.checkAlerts(ctx)
+			s.processBans(ctx)
 		case <-reloadT.C:
 			if err := s.Reload(ctx); err != nil {
 				plog.From(ctx).Warn("防御名单重读失败，沿用旧快照", zap.Error(err))
@@ -269,6 +279,10 @@ func (s *Service) purge(ctx context.Context) {
 	if _, err := s.repo.PurgeHourly(ctx, now.Add(-hourlyRetention)); err != nil {
 		plog.From(ctx).Warn("清理防御汇总失败", zap.Error(err))
 	}
+	// 到期的名单早已不进快照（AllRules 按到期时间过滤），这里只是把行删掉
+	if _, err := s.repo.PurgeExpiredRules(ctx, now); err != nil {
+		plog.From(ctx).Warn("清理到期名单失败", zap.Error(err))
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -297,7 +311,12 @@ type Settings struct {
 	SubWatermark bool
 	// 告警阈值：每小时命中数、同一令牌 24 小时内不同来源 IP 数；0 = 不告警
 	AlertHitsPerHour, AlertLeakIPs int
-	UpdatedAt                      time.Time
+	// SubDailyPullLimit：同一订阅令牌一天最多拉几次；0 = 不限（autoban.go）
+	SubDailyPullLimit int
+	// AutoBan：自动临时封禁；AutoBanHits 是 10 分钟内坏请求次数门槛，AutoBanMinutes 是封多久
+	AutoBan                     bool
+	AutoBanHits, AutoBanMinutes int
+	UpdatedAt                   time.Time
 }
 
 // GetSettings 读设置。
@@ -309,8 +328,9 @@ func (s *Service) GetSettings(ctx context.Context) (Settings, error) {
 	return settingsFrom(st), nil
 }
 
-// SaveSettings 写设置并立即刷新快照；reason 必填（写进审计的 reason）。
+// SaveSettings 写设置并立即刷新快照；reason 选填（写进审计的 reason）。
 func (s *Service) SaveSettings(ctx context.Context, in Settings, reason string) (Settings, error) {
+	in = withBanDefaults(in)
 	fields := validateSettings(in)
 	reason, rerr := requireReason(reason)
 	if rerr != nil {
@@ -347,13 +367,30 @@ func (s *Service) ResetToMonitor(ctx context.Context, reason string) (changed bo
 // reasonMax 是修改原因的最大字数，与节点防御的写操作同口径。
 const reasonMax = 200
 
-// requireReason 规整并校验「修改原因」：去首尾空白、非空、≤200 个字。
+// requireReason 规整并校验「修改原因」：去首尾空白、≤200 个字；选填，空串原样放行（11-10 后台重做第三批起原因改选填）。
 func requireReason(raw string) (string, *errs.Error) {
 	r := strings.TrimSpace(raw)
-	if r == "" || len([]rune(r)) > reasonMax {
-		return "", errs.Invalid(map[string]string{"reason": "写明修改原因，最多 200 个字"})
+	if len([]rune(r)) > reasonMax {
+		return "", errs.Invalid(map[string]string{"reason": "修改原因最多 200 个字"})
 	}
 	return r, nil
+}
+
+// 自动封禁两个数的缺省值（与迁移 00127 的列缺省一致）
+const (
+	defaultAutoBanHits    = 30
+	defaultAutoBanMinutes = 60
+)
+
+// withBanDefaults 给没填（0）的自动封禁门槛与时长补缺省值：00127 之前的调用方不带这两个键，保存时不该因此 422。
+func withBanDefaults(in Settings) Settings {
+	if in.AutoBanHits == 0 {
+		in.AutoBanHits = defaultAutoBanHits
+	}
+	if in.AutoBanMinutes == 0 {
+		in.AutoBanMinutes = defaultAutoBanMinutes
+	}
+	return in
 }
 
 // validateSettings 校验一份设置，返回字段名到提示；空 = 合法。保存和配置模拟共用。
@@ -377,6 +414,15 @@ func validateSettings(in Settings) map[string]string {
 	if in.AlertLeakIPs < 0 || in.AlertLeakIPs > 1000 {
 		fields["alert_leak_ips"] = "填 0 到 1000，0 表示不告警"
 	}
+	if in.SubDailyPullLimit < 0 || in.SubDailyPullLimit > 100000 {
+		fields["sub_daily_pull_limit"] = "填 0 到 100000，0 表示不限"
+	}
+	if in.AutoBanHits < 5 || in.AutoBanHits > 10000 {
+		fields["auto_ban_hits"] = "填 5 到 10000"
+	}
+	if in.AutoBanMinutes < 5 || in.AutoBanMinutes > 43200 {
+		fields["auto_ban_minutes"] = "填 5 到 43200 分钟（30 天）"
+	}
 	for name, v := range map[string]int{"score_observe": in.ScoreObserve, "score_honeypot": in.ScoreHoneypot, "score_block": in.ScoreBlock} {
 		if v < 0 || v > 1000 {
 			fields[name] = "填 0 到 1000，0 表示不启用这一档"
@@ -396,6 +442,7 @@ func (s *Service) saveValidated(ctx context.Context, in Settings, before model.S
 		ScoreObserve: in.ScoreObserve, ScoreHoneypot: in.ScoreHoneypot, ScoreBlock: in.ScoreBlock,
 		SiteIPPerMinute: in.SiteIPPerMinute, SiteBlockDatacenter: in.SiteBlockDatacenter, SiteBlockScanner: in.SiteBlockScanner, SiteChallenge: in.SiteChallenge, SiteRequireIPv4: in.SiteRequireIPv4, SubEnumLimit: in.SubEnumLimit, SubWatermark: in.SubWatermark,
 		AlertHitsPerHour: in.AlertHitsPerHour, AlertLeakIPs: in.AlertLeakIPs,
+		SubDailyPullLimit: in.SubDailyPullLimit, AutoBan: in.AutoBan, AutoBanHits: in.AutoBanHits, AutoBanMinutes: in.AutoBanMinutes,
 	}
 	if p, ok := authn.From(ctx); ok {
 		id := p.UserID
@@ -423,6 +470,7 @@ func settingsFrom(st model.Settings) Settings {
 		ScoreObserve: st.ScoreObserve, ScoreHoneypot: st.ScoreHoneypot, ScoreBlock: st.ScoreBlock,
 		SiteIPPerMinute: st.SiteIPPerMinute, SiteBlockDatacenter: st.SiteBlockDatacenter, SiteBlockScanner: st.SiteBlockScanner, SiteChallenge: st.SiteChallenge, SiteRequireIPv4: st.SiteRequireIPv4, SubEnumLimit: st.SubEnumLimit, SubWatermark: st.SubWatermark,
 		AlertHitsPerHour: st.AlertHitsPerHour, AlertLeakIPs: st.AlertLeakIPs,
+		SubDailyPullLimit: st.SubDailyPullLimit, AutoBan: st.AutoBan, AutoBanHits: st.AutoBanHits, AutoBanMinutes: st.AutoBanMinutes,
 		UpdatedAt: st.UpdatedAt,
 	}
 }
@@ -433,6 +481,7 @@ func settingsAudit(st model.Settings) map[string]any {
 		"score_observe": st.ScoreObserve, "score_honeypot": st.ScoreHoneypot, "score_block": st.ScoreBlock,
 		"site_ip_per_minute": st.SiteIPPerMinute, "site_block_datacenter": st.SiteBlockDatacenter, "site_block_scanner": st.SiteBlockScanner, "site_challenge": st.SiteChallenge, "site_require_ipv4": st.SiteRequireIPv4, "sub_enum_limit": st.SubEnumLimit, "sub_watermark": st.SubWatermark,
 		"alert_hits_per_hour": st.AlertHitsPerHour, "alert_leak_ips": st.AlertLeakIPs,
+		"sub_daily_pull_limit": st.SubDailyPullLimit, "auto_ban": st.AutoBan, "auto_ban_hits": st.AutoBanHits, "auto_ban_minutes": st.AutoBanMinutes,
 	}
 }
 

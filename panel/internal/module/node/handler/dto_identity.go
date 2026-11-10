@@ -82,6 +82,10 @@ type instanceResponse struct {
 	Version         string     `json:"version"`
 	Online          bool       `json:"online"`
 	LastHeartbeatAt *time.Time `json:"last_heartbeat_at"`
+	// Transport：这台机器在途会话走的通道 grpc / websocket / https；没有在途会话为空
+	Transport string `json:"transport"`
+	// ConfiguredTransports：在线机器自报已配置的通道；旧节点或离线为空
+	ConfiguredTransports []string `json:"configured_transports"`
 	// IdentityStatus：active、revoked、superseded；空 = 还没接入成功
 	IdentityStatus string     `json:"identity_status"`
 	IdentityExpiry *time.Time `json:"identity_expires_at"`
@@ -97,8 +101,9 @@ func instancesResponseFrom(in []service.InstanceView) instancesResponse {
 	for i, v := range in {
 		out.Instances[i] = instanceResponse{
 			ID: v.ID.String(), Main: v.Main, RemoteIP: v.RemoteIP, Hostname: v.Hostname, OS: v.OS, Arch: v.Arch,
-			Version: v.Version, Online: v.Online, LastHeartbeatAt: utcPtr(v.LastHeartbeatAt),
-			IdentityStatus: v.IdentityStatus, IdentityExpiry: utcPtr(v.IdentityExpiry), CreatedAt: v.CreatedAt.UTC(),
+			Version: v.Version, Online: v.Online, LastHeartbeatAt: utcPtr(v.LastHeartbeatAt), Transport: v.Transport,
+			ConfiguredTransports: append([]string{}, v.ConfiguredTransports...),
+			IdentityStatus:       v.IdentityStatus, IdentityExpiry: utcPtr(v.IdentityExpiry), CreatedAt: v.CreatedAt.UTC(),
 		}
 	}
 	return out

@@ -135,15 +135,6 @@ func (r *Repo) DefenseRuleStrikes(ctx context.Context, prefix string, since time
 	return out[0].N, nil
 }
 
-// PurgeDefenseRules 删一批早已撤销或到期（撤销时间或到期时间早于 before）的规则（最多 batch 行）。
-func (r *Repo) PurgeDefenseRules(ctx context.Context, before time.Time, batch int) (int64, error) {
-	res := r.d.Conn(ctx).Exec(`
-		DELETE FROM node_defense_rules n
-		 USING (SELECT id FROM node_defense_rules WHERE status IN ('revoked', 'expired') AND coalesce(revoked_at, expires_at) < ? ORDER BY id LIMIT ?) d
-		 WHERE n.id = d.id`, before, batch)
-	return res.RowsAffected, res.Error
-}
-
 // DefenseSigningKeyRow 是规则包的签名密钥（私钥已封存）。
 type DefenseSigningKeyRow struct {
 	KeyID         string    `gorm:"column:key_id"`
@@ -252,6 +243,28 @@ const defenseCompileLockKey = 7_246_100_075
 // LockDefenseCompile 在调用方的事务里取编译锁；事务结束自动释放。
 func (r *Repo) LockDefenseCompile(ctx context.Context) error {
 	return r.d.Conn(ctx).Exec(`SELECT pg_advisory_xact_lock(?)`, defenseCompileLockKey).Error
+}
+
+// DefenseRuleCounts 是总览「需要你看的」要的规则计数。
+type DefenseRuleCounts struct {
+	// Pending 是等人确认的 L5 提议数（status = pending 且还没过提议有效期）。
+	Pending int64 `gorm:"column:pending"`
+	// Active 是此刻生效的规则数（status = active 且未到期）。
+	Active int64 `gorm:"column:active"`
+	// AutoSince 是 since 之后决策引擎自动建的规则数（不含人工），不论现在什么状态。
+	AutoSince int64 `gorm:"column:auto_since"`
+}
+
+// DefenseRuleCounts 一条 SQL 读三个计数。
+func (r *Repo) DefenseRuleCounts(ctx context.Context, now, since time.Time) (DefenseRuleCounts, error) {
+	var out DefenseRuleCounts
+	err := r.d.Conn(ctx).Raw(`
+		SELECT (count(*) FILTER (WHERE status = 'pending' AND expires_at > ?))::bigint AS pending,
+		       (count(*) FILTER (WHERE status = 'active' AND expires_at > ?))::bigint AS active,
+		       (count(*) FILTER (WHERE origin = 'auto' AND created_at >= ?))::bigint AS auto_since
+		  FROM node_defense_rules
+		 WHERE status IN ('pending', 'active') OR created_at >= ?`, now, now, since, since).Scan(&out).Error
+	return out, err
 }
 
 // DefenseServers 列出每台上过防御报告的服务器最近一份状态（按名字排序）。

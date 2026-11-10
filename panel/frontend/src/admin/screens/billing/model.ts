@@ -159,9 +159,10 @@ export function canCancel(o: Pick<OrderRow, 'status'>): boolean {
 }
 
 /** 抽屉 facts（设计稿：用户 / 内容 / 金额 / 渠道 / 来源），按契约补上应付、余额抵扣、过期时间与取消原因 */
-// 系统写的取消原因是代码（后台取消写的是管理员填的原文，原样显示）
+// 系统写的取消原因是代码（后台取消填了原因写的是管理员的原文，原样显示；没填写 admin_cancelled）
 const CANCEL_REASON_LABELS: Readonly<Record<string, string>> = {
   account_deleted: '账号已注销',
+  admin_cancelled: '管理员取消',
   expired: '超时未支付',
   plan_archived: '套餐已归档，实付已转入用户余额',
   user_cancelled: '用户自己取消',
@@ -329,6 +330,11 @@ export function reasonProblem(text: string, what: string): string | null {
   if (n < REASON_MIN) return `请写清${what}，至少 ${REASON_MIN} 个字`
   if (n > REASON_MAX) return `${what}最多 ${REASON_MAX} 个字`
   return null
+}
+
+/** 取消订单的原因选填（用户 2026-11-10 定）：只拦超长，文案与 Go 的 checkReason 一致 */
+export function cancelReasonProblem(text: string): string | null {
+  return chars(text) > REASON_MAX ? `原因最多 ${REASON_MAX} 个字` : null
 }
 
 export function referenceProblem(text: string): string | null {

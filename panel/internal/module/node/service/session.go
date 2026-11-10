@@ -279,6 +279,7 @@ func (m *Sessions) OpenInstanceVerified(ctx context.Context, serverID, instanceI
 		PushInterval:      m.opt.PushInterval,
 		HeartbeatInterval: m.opt.HeartbeatInterval,
 		ServerTime:        at,
+		TransportOrder:    m.loadTransportOrder(ctx),
 	}})
 
 	m.mu.Lock()

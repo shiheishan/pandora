@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { navigate, parseHash, useHashLocation } from '../core/router'
 import { ScreenFrame } from '../shell/ScreenFrame'
-import { signOut, useRealtime, useRuntime } from '../shell/runtime'
+import { useRealtime } from '../shell/realtime'
+import { signOut, useRuntime } from '../shell/runtime'
 import { Empty, Tabs } from '../ui'
 import { ChangePasswordDialog } from './ChangePasswordDialog'
 import { MySubscriptionDialog } from './MySubscriptionDialog'
@@ -15,11 +16,11 @@ import {
   isPendingTab,
   MODULES,
   modulePath,
+  helpPaneOf,
   resolveRoute,
-  subPageOf,
   type ModuleKey,
 } from './modules'
-import { pageHelp } from './page-help'
+import { pageHelp, pageSubtitle } from './page-help'
 import { PageHelpTip } from './PageHelp'
 import { preloadScreens, SCREENS } from './screens'
 import css from './Shell.module.css'
@@ -28,6 +29,7 @@ import { Sidebar } from './Sidebar'
 import { useAdminSiteName } from './site'
 import { guardBadges } from './screens/guard/behaviorLogic'
 import { useGuardAttention } from './screens/guard/behaviorQueries'
+import { useAlertCount } from './screens/security/alertsQueries'
 import { tabBadges, useDashboardTasks } from './tasks'
 import { TelegramBindDialog } from './TelegramBindDialog'
 import { Topbar } from './Topbar'
@@ -145,8 +147,9 @@ export function Shell() {
       applyScale(1)
     }
   }, [scalePref])
-  const tabCounts = { ...tabBadges(useDashboardTasks().data?.items), ...guardBadges(useGuardAttention().data).tabs }
-  const help = pageHelp(route.module, route.tab, subPageOf(route.module, route.tab, route.rest))
+  const tabCounts = { ...tabBadges(useDashboardTasks().data?.items), ...guardBadges(useGuardAttention().data, useAlertCount()).tabs }
+  const help = pageHelp(route.module, route.tab, helpPaneOf(route.module, route.tab, route.rest))
+  const subtitle = pageSubtitle(route.module, route.tab)
   const pending = isPendingTab(route.module, route.tab)
 
   const detail = isDetailRoute(route.module, route.tab, route.rest)
@@ -174,8 +177,14 @@ export function Shell() {
             <div className={bleed ? css.bleedCol : css.col}>
               {showTitle && (
                 <div className={css.head}>
-                  <h1 className={css.title}>{def.title}</h1>
-                  <span ref={setCountSlot} className={css.count} />
+                  <div className={css.titleBlock}>
+                    <div className={css.titleRow}>
+                      <h1 className={css.title}>{def.title}</h1>
+                      <span ref={setCountSlot} className={css.count} />
+                    </div>
+                    {/* 一行副标题说这一页是干什么的（11-10）：段落说明进「?」，页面里不再写 */}
+                    {subtitle && <p className={css.sub}>{subtitle}</p>}
+                  </div>
                   <span className={css.spacer} />
                   {help && <PageHelpTip help={help} />}
                   <div ref={setHeadActions} className={css.actions} />

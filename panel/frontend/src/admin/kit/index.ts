@@ -2,6 +2,7 @@
 // 接口与用法见 .claude/rules/screens-admin.md「kit 组件」。只导出页面用到的；props 类型页面要用时再加。
 export { cx } from './cx'
 export { DetailPage } from './DetailPage'
+export { EmptyArt } from './EmptyArt'
 export { Avatar, KvList, KvRow, SectionTitle, SideFact, SideFacts, StatusDot, type StatusTone } from './Facts'
 export { Fold } from './Fold'
 export { Callout, CopyButton, DangerRow } from './Notes'

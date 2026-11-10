@@ -42,6 +42,9 @@ type config struct {
 	Panel    struct {
 		// Address 是面板节点通道的 host:port（只给 host 时补缺省端口 9443）。
 		Address string `json:"address"`
+		// Channels 是备用通道串 `ws=<host:port>,https=<host:port>`（可写 wscdn= 表示 WebSocket 经 CDN），
+		// 空即只有 gRPC；见 panel.ParseChannels。
+		Channels string `json:"channels"`
 		// IdentityDir 是 enroll 写下的身份目录（ca.pem、cert.pem、key.pem、server_id）。
 		// 续期要原地换证书，所以必须在服务可写的路径里（缺省在 StateDirectory 下）。
 		IdentityDir string `json:"identity_dir"`
@@ -67,6 +70,7 @@ var buildVersion = "dev"
 func enrollCommand(args []string, stdin io.Reader) error {
 	fs := flag.NewFlagSet("enroll", flag.ContinueOnError)
 	panelAddr := fs.String("panel", "", "面板节点通道 host:port")
+	channels := fs.String("channel", "", "备用通道 ws=<host:port>,https=<host:port>（gRPC 接入不通时改走它们）")
 	caSHA := fs.String("ca-sha256", "", "面板 CA 指纹（sha256:<hex>，安装命令给的）")
 	tokenFile := fs.String("token-file", "", "从这个文件读一次性接入令牌")
 	tokenStdin := fs.Bool("token-stdin", false, "从标准输入读一次性接入令牌")
@@ -80,6 +84,10 @@ func enrollCommand(args []string, stdin io.Reader) error {
 	if *panelAddr == "" || *caSHA == "" {
 		return errors.New("--panel 与 --ca-sha256 必填")
 	}
+	chs, err := panel.ParseChannels(*channels)
+	if err != nil {
+		return fmt.Errorf("--channel: %w", err)
+	}
 	token, err := readToken(*tokenFile, *tokenStdin, stdin)
 	if err != nil {
 		return err
@@ -87,7 +95,7 @@ func enrollCommand(args []string, stdin io.Reader) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	id, err := panel.Enroll(ctx, panel.EnrollOptions{
-		Panel: *panelAddr, CAFingerprint: *caSHA, Token: token, Dir: *identityDir,
+		Panel: *panelAddr, Channels: chs, CAFingerprint: *caSHA, Token: token, Dir: *identityDir,
 		AgentVersion: buildVersion, Host: panel.CollectHostInfo(),
 	})
 	if err != nil {
@@ -384,7 +392,8 @@ func run(cfg *config, log *slog.Logger) error {
 			up = upgrader
 		}
 		sess, err := panel.NewSession(panel.SessionOptions{
-			Address: t.spec.Address, Identity: t.identity, AgentVersion: buildVersion,
+			Address: t.spec.Address, Channels: t.spec.Channels, PolicyFile: t.spec.policyFile(),
+			Identity: t.identity, AgentVersion: buildVersion,
 			BinarySHA256: binSHA, BuildSerial: env.serial, LastUpgrade: t.srv.LastUpgrade,
 			Features: sessionFeatures(up), Applied: t.srv.Applied, Logger: t.log,
 		})
@@ -452,11 +461,6 @@ type trafficDrainer interface {
 	CloseAndDrainTraffic() (map[string][]core.UserTraffic, error)
 }
 
-// shutdown 是只有一个面板、独占内核时的退出顺序，见 shutdownTenants。
-func shutdown(log *slog.Logger, kernel core.Core, srv *node.Server, loopDone <-chan struct{}) {
-	shutdownTenants(log, kernel, []shutdownTarget{{name: primaryPanelName, srv: srv, loopDone: loopDone}})
-}
-
 func (c *config) stateDir() string {
 	if c == nil || strings.TrimSpace(c.CacheDir) == "" {
 		return node.DefaultCacheDir
@@ -484,6 +488,9 @@ func loadConfig(path string) (*config, error) {
 	}
 	if _, _, err := panel.PanelHost(cfg.Panel.Address); err != nil {
 		return nil, fmt.Errorf("panel.address: %w", err)
+	}
+	if _, err := panel.ParseChannels(cfg.Panel.Channels); err != nil {
+		return nil, fmt.Errorf("panel.channels: %w", err)
 	}
 	if err := cfg.Runtime.validate(); err != nil {
 		return nil, err

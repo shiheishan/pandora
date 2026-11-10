@@ -4,7 +4,7 @@ import { formatCount, formatDateTime } from '../../../core/format'
 import { navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Button, Empty, Input, Modal, Pager, QueryView, Select, Table, Tag, useToast, type TableColumn } from '../../../ui'
-import { PageActions } from '../../kit'
+import { EmptyArt, PageActions } from '../../kit'
 import { auditDetail, detailKeyLabel } from './audit-detail'
 import { DebouncedInput } from './DebouncedInput'
 import {
@@ -216,7 +216,7 @@ export function AuditTab() {
                 action={<Button size="sm" onClick={clear}>清空筛选</Button>}
               />
             ) : (
-              <Empty bare title="还没有审计记录" description="后台与用户端的写操作、登录和系统任务都会记在这里。" />
+              <Empty bare icon={<EmptyArt module="security" />} title="还没有审计记录" description="后台与用户端的写操作、登录和系统任务都会记在这里。" />
             )
           }
         >

@@ -73,17 +73,6 @@ func FirewallStateNow() string {
 	return ""
 }
 
-// FirewallStats 是内核层桥接的进程级计数，给诊断与后续上报用。
-type FirewallStats struct {
-	Writes, WriteErrors, ScanFlagged uint64
-	SnapshotUnix                     int64
-}
-
-// FirewallStatsNow 返回当前计数。
-func FirewallStatsNow() FirewallStats {
-	return FirewallStats{Writes: fwWrites.Load(), WriteErrors: fwWriteErrors.Load(), ScanFlagged: fwScanFlagged.Load(), SnapshotUnix: fwSnapshotSeen.Load()}
-}
-
 type fwBridge struct {
 	rulesFile, statusFile, scannersFile string
 	now                                 func() time.Time

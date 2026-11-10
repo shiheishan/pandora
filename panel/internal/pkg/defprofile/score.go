@@ -63,6 +63,18 @@ const (
 	portSeqMinPairs   = 20
 	portSeqPercent    = 80
 	portSeqPoints     = 8
+
+	// 凭据基数（A4）：节点对认证失败按凭据的 16 位折叠哈希数不同的个数（一个窗口最多记 32 种）。
+	// 换着凭据试是爆破，单独就到 watch，叠加认证失败已到 elevated；真用户只有一个凭据。
+	credRotateMin    = 8
+	credRotatePoints = 25
+	// 只有一种凭据却反复失败：多半是过期订阅、被停的账号在重连，是运营线索不是威胁，给 0 分只留证据。
+	credStaleMinEvents = 20
+
+	// REALITY 子原因（A3）：读不出 ClientHello 或版本不是 TLS 1.3 = 对方根本不是 REALITY 客户端（扫描器直连、HTTP 探测）；
+	// SNI 不对的可能是配错的客户端，分更低。两条都只当佐证，叠在 probe_traffic 上。
+	realityNotTLSPoints = 10
+	realitySNIPoints    = 5
 )
 
 // Profile 提取特征并评分：行为分（来自节点信号）加网络分（来自来源归类），再减去佐证（节点见过它认证成功、同地址有真用户登录过面板）。
@@ -109,6 +121,18 @@ func Profile(in Input) Result {
 	}
 	if has(ScenarioFallbackAbuse) {
 		add("fallback_abuse", fallbackPoints, "滥用回落转发")
+	}
+	switch {
+	case f.CredentialsMax >= credRotateMin:
+		add("cred_rotate", credRotatePoints, "一个上报窗口里换着试了 %d 种不同的凭据，是爆破", f.CredentialsMax)
+	case f.CredentialsMax == 1 && f.AuthFailEvents >= credStaleMinEvents:
+		add("cred_stale", 0, "%d 次认证失败都是同一个凭据：多半是过期订阅或被停的账号在重连，不是攻击", f.AuthFailEvents)
+	}
+	if f.RealityNotTLS > 0 {
+		add("reality_not_tls", realityNotTLSPoints, "%d 次连 REALITY 端口发的不是 TLS 1.3 握手：扫描器或 HTTP 探测直连", f.RealityNotTLS)
+	}
+	if f.RealitySNI > 0 {
+		add("reality_sni", realitySNIPoints, "%d 次 REALITY 握手的 SNI 不在名单里", f.RealitySNI)
 	}
 	if len(f.Scenarios) >= varietyMin {
 		add("scenario_variety", varietyPoints, "%d 种不同的异常场景", len(f.Scenarios))

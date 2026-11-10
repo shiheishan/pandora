@@ -3,7 +3,7 @@ import { applySkinAttribute, readCachedSkin, SKIN_STORAGE_KEY, skinOf, writeCach
 import { navOwner } from './skins/qiqiyun/Shell'
 import type { Appearance } from './queries'
 
-const appearance = (skin?: 'classic' | 'qiqiyun'): Appearance => ({ site_name: 'x', theme: { skin, tokens: {}, branding: {} }, slots: {} })
+const appearance = (skin?: 'classic' | 'qiqiyun' | 'vitayr' | 'aurora'): Appearance => ({ site_name: 'x', theme: { skin, tokens: {}, branding: {} }, slots: {} })
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial))
@@ -20,11 +20,15 @@ describe('用户端界面', () => {
     expect(skinOf({ site_name: 'x', theme: null, slots: {} })).toBe('classic')
     expect(skinOf(appearance())).toBe('classic')
     expect(skinOf(appearance('qiqiyun'))).toBe('qiqiyun')
+    expect(skinOf(appearance('vitayr'))).toBe('vitayr')
+    expect(skinOf(appearance('aurora'))).toBe('aurora')
   })
 
-  it('缓存只认两个固定值，被改过的按没有', () => {
+  it('缓存只认四个固定值，被改过的按没有', () => {
     expect(readCachedSkin(memoryStorage())).toBeNull()
     expect(readCachedSkin(memoryStorage({ [SKIN_STORAGE_KEY]: 'qiqiyun' }))).toBe('qiqiyun')
+    expect(readCachedSkin(memoryStorage({ [SKIN_STORAGE_KEY]: 'aurora' }))).toBe('aurora')
+    expect(readCachedSkin(memoryStorage({ [SKIN_STORAGE_KEY]: 'Vitayr' }))).toBeNull()
     expect(readCachedSkin(memoryStorage({ [SKIN_STORAGE_KEY]: '<script>' }))).toBeNull()
     const s = memoryStorage()
     writeCachedSkin('classic', s)

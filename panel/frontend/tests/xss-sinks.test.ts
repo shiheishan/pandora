@@ -78,7 +78,7 @@ describe('XSS · 令牌不能从页面里被读走', () => {
   const all = files(SRC)
 
   it('localStorage 只用于登录标志、主题与最近操作时间', () => {
-    const allowed = new Set(['core/token.ts', 'core/theme.ts', 'admin/idle.ts', 'admin/scale.ts', 'portal/appearance.ts', 'portal/skin.ts', 'portal/screens/subs/probe.ts', 'ui/usePasswordReveal.ts'])
+    const allowed = new Set(['core/token.ts', 'core/theme.ts', 'admin/idle.ts', 'admin/scale.ts', 'admin/screens/security/access-presets.ts','portal/appearance.ts', 'portal/skin.ts', 'portal/screens/subs/probe.ts', 'ui/usePasswordReveal.ts'])
     const hits = all.filter((p) => /\blocalStorage\b/.test(read(p))).map(rel)
     expect(hits.sort()).toEqual([...allowed].sort())
   })
@@ -110,12 +110,17 @@ describe('XSS · 令牌不能从页面里被读走', () => {
     expect(scale).toContain("SCALE_STORAGE_KEY = 'pandora-admin-scale'")
     expect(scale).toContain('setItem(SCALE_STORAGE_KEY, pref)')
     const skin = read(join(SRC, 'portal/skin.ts'))
-    // 用户端界面只存 classic / qiqiyun 两个固定字符串里的一个
+    // 用户端界面只存 SKINS（classic / qiqiyun / vitayr / aurora）四个固定字符串里的一个
     expect(skin).toContain("SKIN_STORAGE_KEY = 'pandora-portal-skin'")
     expect(skin).toContain('setItem(SKIN_STORAGE_KEY, skin)')
     const idle = read(join(SRC, 'admin/idle.ts'))
     // 写进去的必须是 String(last) 这样的时间戳（last 由 now() 得到，缺省 Date.now）
     expect(idle).toContain('setItem(ACTIVITY_KEY, String(last))')
     expect(idle).toContain('const now = options.now ?? Date.now')
+    const presets = read(join(SRC, 'admin/screens/security/access-presets.ts'))
+    // 访问日志的筛选预设只存名字、分段、IP、账号片段四个键（serializePresets 逐键挑），不含令牌与口令
+    expect(presets).toContain("PRESETS_STORAGE_KEY = 'pandora-admin-access-presets'")
+    expect(presets).toContain('setItem(PRESETS_STORAGE_KEY, serializePresets(list))')
+    expect(presets).toContain('({ name: p.name, view: p.filter.view, ip: p.filter.ip, user: p.filter.user })')
   })
 })

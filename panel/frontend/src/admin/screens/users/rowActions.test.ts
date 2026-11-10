@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { UserStatus } from './schemas'
-import { BULK_LABEL, bulkPlan, isDialogAction, outcomeSummary, rowActions, runBulk } from './rowActions'
+import { BULK_LABEL, bulkPlan, isDialogAction, isStatusAction, outcomeSummary, rowActions, runBulk, STATUS_ACTIONS } from './rowActions'
 
 const row = (status: UserStatus, hasSub = true) => ({ status, hasSub })
 
@@ -20,6 +20,7 @@ describe('rowActions', () => {
       'orders',
       'traffic',
       'disable',
+      'ban',
       'delete',
       'purge',
     ])
@@ -37,11 +38,12 @@ describe('rowActions', () => {
     expect(a.filter((x) => x.separator).map((x) => x.key)).toEqual(['email', 'order', 'orders', 'disable'])
   })
 
-  it('停用或封禁的账号：「禁用」换成「启用」', () => {
+  it('停用或封禁的账号：「停用」「封禁」换成「启用」', () => {
     for (const status of ['suspended', 'banned'] as const) {
       const keys = rowActions(row(status)).map((x) => x.key)
       expect(keys).toContain('enable')
       expect(keys).not.toContain('disable')
+      expect(keys).not.toContain('ban')
     }
   })
 
@@ -53,14 +55,20 @@ describe('rowActions', () => {
     expect(a.find((x) => x.key === 'password')?.reason).toBe('账号已注销')
   })
 
-  it('待审核、未激活这类账号不能直接禁用', () => {
-    expect(rowActions(row('pending')).find((x) => x.key === 'disable')?.reason).toBe('只有正常的账号才能禁用')
+  it('待审核、未激活这类账号不能直接停用或封禁', () => {
+    expect(rowActions(row('pending')).find((x) => x.key === 'disable')?.reason).toBe('只有正常的账号才能停用')
+    expect(rowActions(row('pending')).find((x) => x.key === 'ban')?.reason).toBe('只有正常的账号才能封禁')
   })
 
-  it('要弹对话框的与只是跳转的分得清', () => {
-    const dialogs = rowActions(row('active')).filter((x) => isDialogAction(x.key)).map((x) => x.key)
-    expect(dialogs).toEqual(['email', 'note', 'referrer', 'password', 'reveal', 'rotate', 'resetTraffic', 'disable', 'delete', 'purge'])
-    for (const nav of ['detail', 'order', 'orders', 'traffic'] as const) expect(isDialogAction(nav)).toBe(false)
+  it('要弹对话框的、点了就做的、只是跳转的分得清', () => {
+    const active = rowActions(row('active'))
+    expect(active.filter((x) => isDialogAction(x.key)).map((x) => x.key)).toEqual(['email', 'note', 'referrer', 'password', 'reveal', 'rotate', 'resetTraffic', 'delete', 'purge'])
+    expect(active.filter((x) => isStatusAction(x.key)).map((x) => x.key)).toEqual(['disable', 'ban'])
+    expect(STATUS_ACTIONS).toEqual({ disable: 'suspended', ban: 'banned', enable: 'active' })
+    for (const nav of ['detail', 'order', 'orders', 'traffic'] as const) {
+      expect(isDialogAction(nav)).toBe(false)
+      expect(isStatusAction(nav)).toBe(false)
+    }
   })
 })
 

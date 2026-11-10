@@ -4,10 +4,10 @@ import type { Sub, User } from './users.ts'
 const QUOTA_MAX_BYTES = 10 * 1024 ** 4
 const VALID_PERIODS = new Set(['total', 'cycle', 'day', 'month'])
 
+/** 原因选填（11-10 起）：缺省或空串都行，给了最多 500 字 */
 function reasonProblem(v: unknown): string | null {
-  if (typeof v !== 'string') return '请写清原因，5 到 500 个字'
-  const n = [...v.trim()].length
-  if (n < 5 || n > 500) return '请写清原因，5 到 500 个字'
+  if (v === undefined) return null
+  if (typeof v !== 'string' || [...v.trim()].length > 500) return '原因最多 500 个字'
   return null
 }
 

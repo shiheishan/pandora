@@ -277,11 +277,14 @@ export function mockApi(app: MockApp): Plugin {
       }
       const email = str(body.email).trim().toLowerCase()
       if (app === 'portal' && email === MOCK_DISABLED_ACCOUNT.email) {
-        // 停用账号：口令对才明确提示，口令错与不存在的账号一样
+        // 停用账号：口令对才明确提示停用，口令错说密码错误
         if (str(body.password) === MOCK_DISABLED_ACCOUNT.password) return fail(res, 403, 'forbidden', '账号已停用')
-        return fail(res, 401, 'unauthorized', '邮箱或密码不正确')
+        return fail(res, 401, 'unauthorized', '密码错误')
       }
       const user = users.get(email)
+      // 同 Go：门户如实回（用户 11-09 定），后台入口照旧一句
+      if (app === 'portal' && !user) return fail(res, 404, 'not_found', '该邮箱未注册')
+      if (app === 'portal' && user && user.password !== str(body.password)) return fail(res, 401, 'unauthorized', '密码错误')
       if (!user || user.password !== str(body.password)) return fail(res, 401, 'unauthorized', '邮箱或密码不正确')
       const token = issue(user.userId, req)
       bindRefresh(res, user.userId)
@@ -354,39 +357,41 @@ export function mockApi(app: MockApp): Plugin {
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail(res, 422, 'validation_failed', '请求参数校验未通过', { email: '邮箱格式不正确' })
       const cfg = portalSignup()
       const mode = effectiveRegistrationMode()
-      if (mode === 'closed') return fail(res, 403, 'forbidden', '注册当前不可用或邀请码无效')
+      if (mode === 'closed') return fail(res, 403, 'forbidden', '注册已关闭')
       if (cfg.email_verification && cfg.mail_paused) return fail(res, 503, 'service_unavailable', '邮件发送暂停，暂时无法注册，请稍后再试')
       const invite = str(body.invite_code).trim().toUpperCase()
       // 仅邀请时必填；开放注册时选填，填了也要有效（同 Go resolveInviteAtStart）。演示里唯一有效的邀请码是 PANDORA
-      if ((mode === 'invite_only' && !invite) || (invite && invite !== 'PANDORA')) return fail(res, 403, 'forbidden', '注册当前不可用或邀请码无效')
+      if (mode === 'invite_only' && !invite) return fail(res, 403, 'forbidden', '需要邀请码才能注册')
+      if (invite && invite !== 'PANDORA') return fail(res, 403, 'forbidden', '邀请码无效或已失效')
+      if (users.has(email)) return fail(res, 409, 'conflict', '该邮箱已注册，请直接登录；忘记密码可以找回')
       const token = randomUUID()
-      const taken = users.has(email)
       registrations.set(token, { email, code: cfg.email_verification ? '123456' : null })
       return send(res, 200, {
         registration_token: token,
         verification_required: cfg.email_verification,
         expires_at: new Date(Date.now() + 600_000).toISOString(),
-        message: '若该邮箱可用于注册，验证码已发送',
-        // 同 Go 开发模式：只在要验证、且邮箱还没注册过时带
-        ...(cfg.email_verification && !taken ? { dev_code: '123456' } : {}),
+        message: '验证码已发送',
+        // 同 Go 开发模式：只在要验证时带
+        ...(cfg.email_verification ? { dev_code: '123456' } : {}),
       })
     }
     if (app === 'portal' && route === 'POST /v1/auth/register/complete') {
       const body = await base.body()
       if (!body) return fail(res, 400, 'bad_request', '请求体不是合法的 JSON')
       const reg = registrations.get(str(body.registration_token))
-      if (!reg || (reg.code !== null && reg.code !== str(body.code))) return fail(res, 403, 'forbidden', '注册当前不可用或邀请码无效')
+      if (!reg) return fail(res, 403, 'forbidden', '注册已过期，请重新获取验证码')
+      if (reg.code !== null && reg.code !== str(body.code)) return fail(res, 422, 'validation_failed', '请求参数校验未通过', { code: '验证码错误或已失效，请重新获取' })
       const password = str(body.password)
       if (password.length < 8) return fail(res, 422, 'validation_failed', '请求参数校验未通过', { password: '密码至少需要 8 个字符' })
       if (!/[a-z]/i.test(password) || !/\d/.test(password)) return fail(res, 422, 'validation_failed', '请求参数校验未通过', { password: '密码必须同时包含字母和数字' })
-      if (users.has(reg.email)) return fail(res, 403, 'forbidden', '注册当前不可用或邀请码无效')
+      if (users.has(reg.email)) return fail(res, 409, 'conflict', '该邮箱已注册，请直接登录；忘记密码可以找回')
       registrations.delete(str(body.registration_token))
       const user: MockUser = { email: reg.email, password, userId: randomUUID(), displayName: null }
       users.set(reg.email, user)
       return send(res, 201, { user_id: user.userId, email: user.email })
     }
-    // 找回密码（identity.StartPasswordReset / CompletePasswordReset）：邮箱存不存在回同一个响应；
-    // 演示验证码固定 123456，只在邮箱存在时出现在 dev_code 里（与 Go 开发模式一致）
+    // 找回密码（identity.StartPasswordReset / CompletePasswordReset）：邮箱没注册如实说（用户 11-09 定）；
+    // 演示验证码固定 123456，出现在 dev_code 里（与 Go 开发模式一致）
     if (app === 'portal' && route === 'POST /v1/auth/password-reset/start') {
       const body = await base.body()
       if (!body) return fail(res, 400, 'bad_request', '请求体不是合法的 JSON')
@@ -395,12 +400,12 @@ export function mockApi(app: MockApp): Plugin {
       const email = str(body.email).trim().toLowerCase()
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail(res, 422, 'validation_failed', '请求参数校验未通过', { email: '邮箱格式不正确' })
       if (portalSignup().mail_paused) return fail(res, 503, 'service_unavailable', '邮件发送暂停，暂时无法找回密码，请稍后再试')
-      const known = users.has(email)
-      if (known) resets.set(email, { code: '123456', attempts: 0 })
+      if (!users.has(email)) return fail(res, 404, 'not_found', '该邮箱未注册')
+      resets.set(email, { code: '123456', attempts: 0 })
       return send(res, 200, {
         expires_at: new Date(Date.now() + 600_000).toISOString(),
-        message: '若该邮箱已注册，验证码已发送',
-        ...(known ? { dev_code: '123456' } : {}),
+        message: '验证码已发送',
+        dev_code: '123456',
       })
     }
     if (app === 'portal' && route === 'POST /v1/auth/password-reset/complete') {
@@ -447,11 +452,10 @@ export function mockApi(app: MockApp): Plugin {
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail(res, 422, 'validation_failed', '请求参数校验未通过', { email: '邮箱格式不正确' })
       if (!allowMailLinkSend(email)) return fail(res, 429, 'rate_limited', '请求过于频繁，请稍后再试')
       const user = users.get(email)
-      if (user) {
-        const token = issueMailLink(user.userId)
-        console.info('[mock] 邮件登录链接：#/mail-login/' + token)
-      }
-      return send(res, 200, { ok: true, message: '如果这个邮箱已注册，登录链接已发出，15 分钟内有效' })
+      if (!user) return fail(res, 404, 'not_found', '该邮箱未注册')
+      const token = issueMailLink(user.userId)
+      console.info('[mock] 邮件登录链接：#/mail-login/' + token)
+      return send(res, 200, { ok: true, message: '登录链接已发出，15 分钟内有效' })
     }
     if (app === 'portal' && route === 'POST /v1/auth/mail-link/login') {
       const body = await base.body()

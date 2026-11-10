@@ -78,6 +78,12 @@ func runAcceptLoopWith(done <-chan struct{}, accept func() (net.Conn, error), ha
 				_ = conn.Close()
 				continue
 			}
+			// 可信前置（自家中转入口）的连接先在自己的 goroutine 里读 PROXY 头，拿到真实客户端地址再交给
+			// handle（accept_proxyproto.go）；这里不等，循环照常接下一条。
+			if proxyProtocolTrusted(conn, CurrentDefenseConfig()) {
+				acceptProxyProtocol(conn, handle)
+				continue
+			}
 			guardConnHandler(conn, handle)
 			continue
 		}

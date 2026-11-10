@@ -23,17 +23,23 @@ func (h *Handler) registerDefense(v1 *gin.RouterGroup, k route.Kit) {
 	h.registerDefenseRules(v1, k)
 }
 
-// 防御总览的响应 DTO，形状照前端 panel/frontend/src/admin/screens/nodes/defense-schemas.ts。
+// 防御总览的响应 DTO，形状照前端 panel/frontend/src/admin/screens/defense/schemas.ts。
 
+// defenseTotalsDTO 按来源角色分三栏：infrastructure_*（节点配置的基础设施网段，背后是别人的客户端，不算疑点）、
+// authenticated_*（节点上认证成功过，多半是真用户）、stranger_*（两者都不是，排行只看它们）。events / sources 是三栏之和。
 type defenseTotalsDTO struct {
-	Events               int64 `json:"events"`
-	Sources              int64 `json:"sources"`
-	AuthenticatedEvents  int64 `json:"authenticated_events"`
-	AuthenticatedSources int64 `json:"authenticated_sources"`
-	ObserveOnlyEvents    int64 `json:"observe_only_events"`
-	Level1Sources        int64 `json:"level1_sources"`
-	Level2Sources        int64 `json:"level2_sources"`
-	Level3Sources        int64 `json:"level3_sources"`
+	Events                int64 `json:"events"`
+	Sources               int64 `json:"sources"`
+	AuthenticatedEvents   int64 `json:"authenticated_events"`
+	AuthenticatedSources  int64 `json:"authenticated_sources"`
+	InfrastructureEvents  int64 `json:"infrastructure_events"`
+	InfrastructureSources int64 `json:"infrastructure_sources"`
+	StrangerEvents        int64 `json:"stranger_events"`
+	StrangerSources       int64 `json:"stranger_sources"`
+	ObserveOnlyEvents     int64 `json:"observe_only_events"`
+	Level1Sources         int64 `json:"level1_sources"`
+	Level2Sources         int64 `json:"level2_sources"`
+	Level3Sources         int64 `json:"level3_sources"`
 }
 
 type defenseScenarioDTO struct {
@@ -73,6 +79,51 @@ type defenseSourceDTO struct {
 	Class       defenseClassDTO `json:"class"`
 	// risk 是来源画像（评分 + 证据，仅建议）；读不到时为 null。
 	Risk *defenseRiskDTO `json:"risk"`
+	// rule 是此刻把它封着的规则（级别 4 临时 / 5 长期，到期时间）；没有为 null。
+	Rule *defenseSourceRuleDTO `json:"rule"`
+}
+
+type defenseSourceRuleDTO struct {
+	Level     int       `json:"level"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// defenseInboundDTO 是「按入站」小表的一行：inbound 是节点 id 文本，node_name 节点已删时为空；strangers 是陌生来源数，
+// top_scenario 是事件最多的场景名。
+type defenseInboundDTO struct {
+	Inbound     string `json:"inbound"`
+	NodeName    string `json:"node_name"`
+	Events      int64  `json:"events"`
+	Sources     int64  `json:"sources"`
+	Strangers   int64  `json:"strangers"`
+	Servers     int64  `json:"servers"`
+	TopScenario string `json:"top_scenario"`
+}
+
+// defenseAttentionItemDTO 是「需要你看的」一条：severity 为 bad / warn / info，target 为 overview / rules / settings。
+type defenseAttentionItemDTO struct {
+	Key      string `json:"key"`
+	Severity string `json:"severity"`
+	Text     string `json:"text"`
+	Target   string `json:"target"`
+}
+
+// defenseVerdictDTO 是一台服务器的一句话结论；code 见 service 的 Verdict* 常量，severity 为 ok / info / warn / bad。
+type defenseVerdictDTO struct {
+	ServerID string `json:"server_id"`
+	Code     string `json:"code"`
+	Severity string `json:"severity"`
+	Summary  string `json:"summary"`
+}
+
+// defenseAttentionDTO 是结论层：items 按严重程度排好，没事为 []；verdicts 与 servers 同序。
+type defenseAttentionDTO struct {
+	Items        []defenseAttentionItemDTO `json:"items"`
+	Verdicts     []defenseVerdictDTO       `json:"verdicts"`
+	PendingL5    int                       `json:"pending_l5"`
+	AutoRules24h int                       `json:"auto_rules_24h"`
+	ActiveRules  int                       `json:"active_rules"`
+	HighRiskOpen int                       `json:"high_risk_open"`
 }
 
 type defenseEvidenceDTO struct {
@@ -153,14 +204,16 @@ type defenseServerDTO struct {
 }
 
 // defenseOverviewResponse 是 GET /v1/node-defense/overview 的响应；列表没有数据时是 []，不是 null。
-// top_sources 不含窗口内认证成功过的来源（多半是真用户），它们只以 totals.authenticated_* 的计数出现。
+// top_sources 只含陌生来源（窗口内没认证成功过、也不是基础设施网段），按风险分降序；其余两类只以 totals 的计数出现。
 type defenseOverviewResponse struct {
 	WindowHours int                  `json:"window_hours"`
 	GeneratedAt time.Time            `json:"generated_at"`
+	Attention   defenseAttentionDTO  `json:"attention"`
 	Totals      defenseTotalsDTO     `json:"totals"`
 	Scenarios   []defenseScenarioDTO `json:"scenarios"`
 	Hours       []defenseHourDTO     `json:"hours"`
 	TopSources  []defenseSourceDTO   `json:"top_sources"`
+	Inbounds    []defenseInboundDTO  `json:"inbounds"`
 	Servers     []defenseServerDTO   `json:"servers"`
 	// ip_intel 是 ASN 数据集的状态；读不到时为 null（前端不显示这一块）。
 	IPIntel *defenseIntelDTO `json:"ip_intel"`
@@ -168,7 +221,7 @@ type defenseOverviewResponse struct {
 	IPLists []defenseListDTO `json:"ip_lists"`
 }
 
-// defenseOverview 返回最近 hours 小时的防御总览（GET /v1/node-defense/overview?hours=，缺省 24，上限 720）。
+// defenseOverview 返回最近 hours 小时的防御总览（GET /v1/node-defense/overview?hours=，缺省 24，上限一年）。
 func (h *Handler) defenseOverview(c *gin.Context) {
 	hours, err := strconv.Atoi(c.Query("hours"))
 	if err != nil {
@@ -194,23 +247,41 @@ func defenseOverviewFrom(v service.DefenseOverviewView) defenseOverviewResponse 
 	out := defenseOverviewResponse{
 		WindowHours: v.WindowHours,
 		GeneratedAt: v.GeneratedAt.UTC(),
+		Attention: defenseAttentionDTO{
+			Items: make([]defenseAttentionItemDTO, 0, len(v.Attention.Items)), Verdicts: make([]defenseVerdictDTO, 0, len(v.Attention.Servers)),
+			PendingL5: v.Attention.PendingL5, AutoRules24h: v.Attention.AutoRules24h, ActiveRules: v.Attention.ActiveRules, HighRiskOpen: v.Attention.HighRiskOpen,
+		},
 		Totals: defenseTotalsDTO{
 			Events: v.Totals.Events, Sources: v.Totals.Sources,
 			AuthenticatedEvents: v.Totals.AuthenticatedEvents, AuthenticatedSources: v.Totals.AuthenticatedSources,
+			InfrastructureEvents: v.Totals.InfrastructureEvents, InfrastructureSources: v.Totals.InfrastructureSources,
+			StrangerEvents: v.Totals.StrangerEvents, StrangerSources: v.Totals.StrangerSources,
 			ObserveOnlyEvents: v.Totals.ObserveOnlyEvents,
 			Level1Sources:     v.Totals.Level1, Level2Sources: v.Totals.Level2, Level3Sources: v.Totals.Level3,
 		},
 		Scenarios:  make([]defenseScenarioDTO, 0, len(v.Scenarios)),
 		Hours:      make([]defenseHourDTO, 0, len(v.Hours)),
 		TopSources: make([]defenseSourceDTO, 0, len(v.Sources)),
+		Inbounds:   make([]defenseInboundDTO, 0, len(v.Inbounds)),
 		Servers:    make([]defenseServerDTO, 0, len(v.Servers)),
 		IPLists:    make([]defenseListDTO, 0, len(v.Lists)),
+	}
+	for _, it := range v.Attention.Items {
+		out.Attention.Items = append(out.Attention.Items, defenseAttentionItemDTO{Key: it.Key, Severity: it.Severity, Text: it.Text, Target: it.Target})
+	}
+	for _, vd := range v.Attention.Servers {
+		out.Attention.Verdicts = append(out.Attention.Verdicts, defenseVerdictDTO{ServerID: vd.ServerID.String(), Code: vd.Code, Severity: vd.Severity, Summary: vd.Summary})
 	}
 	for _, s := range v.Scenarios {
 		out.Scenarios = append(out.Scenarios, defenseScenarioDTO{Code: s.Code, Name: s.Name, Events: s.Events, Sources: s.Sources})
 	}
 	for _, hr := range v.Hours {
 		out.Hours = append(out.Hours, defenseHourDTO{Hour: hr.Hour.UTC(), Events: hr.Events, Sources: hr.Sources})
+	}
+	for _, in := range v.Inbounds {
+		out.Inbounds = append(out.Inbounds, defenseInboundDTO{
+			Inbound: in.Inbound, NodeName: in.NodeName, Events: in.Events, Sources: in.Sources, Strangers: in.Strangers, Servers: in.Servers, TopScenario: in.TopScenario,
+		})
 	}
 	for _, s := range v.Sources {
 		src := s.Source
@@ -232,9 +303,13 @@ func defenseOverviewFrom(v service.DefenseOverviewView) defenseOverviewResponse 
 				risk.Evidence = append(risk.Evidence, defenseEvidenceDTO{Code: e.Code, Points: e.Points, Detail: e.Detail})
 			}
 		}
+		var rule *defenseSourceRuleDTO
+		if s.Rule != nil {
+			rule = &defenseSourceRuleDTO{Level: s.Rule.Level, ExpiresAt: s.Rule.ExpiresAt.UTC()}
+		}
 		out.TopSources = append(out.TopSources, defenseSourceDTO{
 			Source: src, Events: s.Events, MaxLevel: s.MaxLevel, Scenarios: scenarios, Servers: s.Servers,
-			FirstSeen: s.FirstSeen, LastSeen: s.LastSeen, ObserveOnly: s.ObserveOnly, Risk: risk,
+			FirstSeen: s.FirstSeen, LastSeen: s.LastSeen, ObserveOnly: s.ObserveOnly, Risk: risk, Rule: rule,
 			Class: defenseClassDTO{
 				Kind: string(s.Class.Kind), Confidence: string(s.Class.Confidence), Domestic: s.Class.Domestic,
 				ASN: s.Class.ASN, ASName: s.Class.ASName, Country: s.Class.Country, Evidence: evidence,
@@ -291,7 +366,7 @@ type defenseSettingsDTO struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// defenseSettingsRequest 是 PUT 的请求体：五项必须都给（整份替换），原因必填，多余字段 422。
+// defenseSettingsRequest 是 PUT 的请求体：五项必须都给（整份替换），原因选填，多余字段 422。
 type defenseSettingsRequest struct {
 	Mode   string `json:"mode"`
 	Level2 string `json:"level2"`

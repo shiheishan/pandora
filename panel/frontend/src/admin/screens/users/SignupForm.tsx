@@ -109,7 +109,7 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
 
   const mailLinkDesc = saved.mail_configured
     ? '用户端登录页多一个「邮件登录」，链接 15 分钟内有效、只能用一次'
-    : '需要先在「系统设置 › 通知渠道」配好发信'
+    : '需要先在「设置 › 通知渠道」配好发信'
 
   if (section === 'security') {
     return (

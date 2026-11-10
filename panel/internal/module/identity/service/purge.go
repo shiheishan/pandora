@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"strings"
-	"unicode/utf8"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
 	"github.com/aegispanel/aegis/internal/pkg/crypto"
@@ -71,16 +70,17 @@ func (s *Service) PurgePreview(ctx context.Context, userID uuid.UUID) (PurgeInfo
 
 // PurgeUser 彻底删除用户：先按「注销」处理（取消待付单、停订阅、作废佣金、吊销会话、匿名化），
 // 再物理清掉他名下的非账务数据（工单、流量、日志、凭据、通知、防御记录等），订单、账本、佣金、提现、礼品卡兑换、推荐关系、审计保留（去标识）。
-// 记一条不可逆的邮箱指纹（同邮箱日后再注册时标出来）。不可撤销，整笔一个事务；要输入用户邮箱确认。
+// 记一条不可逆的邮箱指纹（同邮箱日后再注册时标出来）。不可撤销，整笔一个事务；确认只在界面上做（预览将删条数 + 红按钮），
+// 原因选填（用户 2026-11-10 定，之前要抄邮箱、写 5 字原因）。
 // 已经注销的账号也能再来一遍清除（那时邮箱已是占位值，不记指纹）。
-func (s *Service) PurgeUser(ctx context.Context, userID uuid.UUID, reason, confirmEmail string) (PurgeResult, error) {
+func (s *Service) PurgeUser(ctx context.Context, userID uuid.UUID, reason string) (PurgeResult, error) {
 	p, err := principal(ctx)
 	if err != nil {
 		return PurgeResult{}, err
 	}
-	r, ok := cleanText(reason)
-	if !ok || utf8.RuneCountInString(r) < 5 || utf8.RuneCountInString(r) > 500 {
-		return PurgeResult{}, errs.Invalid(map[string]string{"reason": "请写清原因，5 到 500 个字"})
+	r, ok := optionalReason(reason)
+	if !ok {
+		return PurgeResult{}, errReasonTooLong()
 	}
 	if userID == p.UserID {
 		return PurgeResult{}, errs.Newf(errs.Conflict, "不能删除自己的账号")
@@ -95,15 +95,12 @@ func (s *Service) PurgeUser(ctx context.Context, userID uuid.UUID, reason, confi
 		if !ok {
 			return errs.New(errs.NotFound)
 		}
-		if !strings.EqualFold(strings.TrimSpace(confirmEmail), u.Email) {
-			return errs.Invalid(map[string]string{"confirm_email": "输入的邮箱与这个账号不一致"})
-		}
 		wasDeleted := u.Status == StatusDeleted
 		origEmail := u.Email
 
 		if !wasDeleted {
 			// 注销（同一个事务里加入）：管理员、已批准未打款的提现等拒绝都在这里报
-			if _, err := s.DeleteUser(ctx, userID, "彻底删除："+r); err != nil {
+			if _, err := s.DeleteUser(ctx, userID, strings.TrimSuffix("彻底删除："+r, "：")); err != nil {
 				return err
 			}
 		}
@@ -112,6 +109,12 @@ func (s *Service) PurgeUser(ctx context.Context, userID uuid.UUID, reason, confi
 		if err != nil {
 			return err
 		}
+		// 设备特征是 identity 自己的表（团伙识别用，00128），不经库函数，同一事务里删
+		probes, err := s.repo.DeleteUserDeviceProbes(ctx, userID)
+		if err != nil {
+			return err
+		}
+		counts["device_probes"] = probes
 		if !wasDeleted {
 			if err := s.repo.InsertPurgedIdentity(ctx, s.purgedEmailHMAC(origEmail), userID, r); err != nil {
 				return err

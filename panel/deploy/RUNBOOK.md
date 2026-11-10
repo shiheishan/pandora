@@ -227,6 +227,8 @@ pg -c "SELECT occurred_at, resource_id AS user_id, data->>'audience' AS audience
 
 节点端 `pandora-native` 用一次性令牌接入后，拿面板 CA 签的客户端证书，经 gRPC（`:9443`，面板直接终结 mTLS，不经 nginx）和面板保持一条长连接的会话：建流先发 Hello，面板对齐后回 Welcome 并下发配置与用户名单，之后节点按 Welcome 给的间隔报心跳、流量与机器指标。面板把心跳写进服务器的 `last_heartbeat_at`；超过 90 秒没有心跳的服务器算离线。
 
+**三条通道互备**（`grpc.node.channel_addr`，缺省 `:9444`，与 9443 同一张面板 CA 证书）：gRPC（9443）、WebSocket（9444，帧内再跑一层 TLS + 客户端证书，所以外层可以经 Cloudflare 等 CDN 终结）、HTTPS 长轮询（9444，直连 mTLS）。节点按后台「系统设置 › 站点设置 › 域名分工」里的「节点主用通道」排序（缺省 gRPC 在前），一条通道连续失败两次就换下一条，连上后每 10 分钟探一次主用通道、通了就切回。后台服务器列表的副行与详情「机器」段写着每台机器现在走的通道（「经 gRPC / WebSocket / HTTPS 轮询」）。改主用通道只对下一次建流生效，在途连接不断。
+
 ### 怎么确认
 
 - 后台「网络 › 节点与服务器」：服务器页看在线、最近心跳、节点端版本；节点页看每个节点的运行状态（运行中 / 降级 / 生效失败）与原因。服务器详情里能看到接入身份（证书序号、到期时间、是否吊销）。
@@ -250,6 +252,7 @@ pg -c "SELECT occurred_at, resource_id AS user_id, data->>'audience' AS audience
   pandora-native --version
   # 从节点机测到面板 gRPC 端口的 TCP 连通（证书是面板自己的 CA 签的，不要用浏览器式的校验去测）
   timeout 5 bash -c '</dev/tcp/<面板 gRPC 主机>/9443' && echo reachable
+  timeout 5 bash -c '</dev/tcp/<面板 gRPC 主机>/9444' && echo channel-reachable
   ```
 
 对用户的影响：
@@ -264,7 +267,8 @@ pg -c "SELECT occurred_at, resource_id AS user_id, data->>'audience' AS audience
 | 原因 | 怎么认 |
 |---|---|
 | `pandora-serve` 没在跑或刚重启 | 第 0 节；重启后节点几秒内应自己重连 |
-| 9443 被防火墙或安全组挡了，或 `grpc.node.public_host` 改过、与节点配置里的面板地址对不上 | 节点机上连 9443 超时；节点日志里连接失败 |
+| 9443 被防火墙或安全组挡了，或 `grpc.node.public_host` 改过、与节点配置里的面板地址对不上 | 节点机上连 9443 超时；节点日志里连接失败。只挡了 9443 时节点会自己换到 9444 的 WebSocket / HTTPS，后台服务器副行会显示「经 WebSocket」；两个端口都不通才整体离线 |
+| 9444 没放行（旧机器升级上来的防火墙没加这条）| 节点只剩 gRPC 一条路，没有备用；`ufw allow 9444/tcp` 或安全组放行 |
 | 库不可用 | 会话建不起来（建流对齐要读库），转第 7 章 |
 | 面板 CA 或服务端证书出问题 | `serve.log` 里有 `续签节点 gRPC 服务端证书失败` |
 

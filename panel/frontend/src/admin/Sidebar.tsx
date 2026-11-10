@@ -7,7 +7,7 @@ import { signOut, useRuntime } from '../shell/runtime'
 import { IconButton, Menu } from '../ui'
 import { Avatar, cx } from './kit'
 import { useAdminMe } from './me'
-import { MODULES, NAV_GROUPS, modulePath, type ModuleKey } from './modules'
+import { MODULES, NAV_FOOT, NAV_GROUPS, modulePath, type ModuleKey } from './modules'
 import {
   LOGOUT_ICON,
   NAV_ICONS,
@@ -21,6 +21,7 @@ import { PALETTE_SHORTCUT } from './shortcut'
 import { useAdminSiteName } from './site'
 import { guardBadges } from './screens/guard/behaviorLogic'
 import { useGuardAttention } from './screens/guard/behaviorQueries'
+import { useAlertCount } from './screens/security/alertsQueries'
 import { formatWait, navBadges, ticketAlert, useDashboardTasks, type NavBadge } from './tasks'
 import css from './Sidebar.module.css'
 
@@ -47,13 +48,31 @@ export function Sidebar(p: SidebarProps) {
   const email = me?.email ?? ''
 
   const { data } = useDashboardTasks()
-  const guardNav = guardBadges(useGuardAttention().data).nav
+  const guardNav = guardBadges(useGuardAttention().data, useAlertCount()).nav
   const badges: Partial<Record<ModuleKey, NavBadge>> = { ...navBadges(data?.items), ...(guardNav ? { security: guardNav } : {}) }
   const alert = ticketAlert(data?.items)
 
   const icon = (el: typeof PASSWORD_ICON) => (
     <HugeiconsIcon icon={el} size={16} strokeWidth={1.6} aria-hidden="true" />
   )
+
+  const navItem = (key: ModuleKey) => {
+    const on = key === current
+    const badge = badges[key]
+    return (
+      <a key={key} href={href(modulePath(key))} className={css.na} aria-current={on ? 'page' : undefined}>
+        <HugeiconsIcon icon={NAV_ICONS[key]} size={16} strokeWidth={1.6} aria-hidden="true" />
+        <span>{MODULES[key].title}</span>
+        {badge != null && (
+          // 数字不进链接的无障碍名称：浏览器用例按「工单」等精确名找导航链接；数量在仪表盘待办与提醒卡里读得到。
+          // 悬停提示写清数的是什么（如「超时未支付订单 2 个」），免得和页内别的「待处理」对错口径
+          <span className={cx(css.ct, badge.hot && css.hot)} aria-hidden="true" title={badge.label}>
+            {badge.count > 99 ? '99+' : badge.count}
+          </span>
+        )}
+      </a>
+    )
+  }
 
   return (
     <aside
@@ -76,30 +95,11 @@ export function Sidebar(p: SidebarProps) {
         {NAV_GROUPS.map(([title, keys]) => (
           <div key={title ?? '_'}>
             {title != null && <p className={css.grp}>{title}</p>}
-            {keys.map((key) => {
-              const on = key === current
-              const badge = badges[key]
-              return (
-                <a
-                  key={key}
-                  href={href(modulePath(key))}
-                  className={css.na}
-                  aria-current={on ? 'page' : undefined}
-                >
-                  <HugeiconsIcon icon={NAV_ICONS[key]} size={16} strokeWidth={1.6} aria-hidden="true" />
-                  <span>{MODULES[key].title}</span>
-                  {badge != null && (
-                    // 数字不进链接的无障碍名称：浏览器用例按「工单」等精确名找导航链接；数量在仪表盘待办与提醒卡里读得到。
-                    // 悬停提示写清数的是什么（如「超时未支付订单 2 个」），免得和页内别的「待处理」对错口径
-                    <span className={cx(css.ct, badge.hot && css.hot)} aria-hidden="true" title={badge.label}>
-                      {badge.count > 99 ? '99+' : badge.count}
-                    </span>
-                  )}
-                </a>
-              )
-            })}
+            {keys.map(navItem)}
           </div>
         ))}
+        {/* 底部单列：安全。日常不用看，所以不在分组里，只在有待处理时亮徽标 */}
+        <div className={css.navFoot}>{NAV_FOOT.map(navItem)}</div>
       </nav>
 
       {alert != null && current !== 'dash' && current !== 'tickets' && (

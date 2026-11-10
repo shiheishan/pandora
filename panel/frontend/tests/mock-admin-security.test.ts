@@ -2,6 +2,8 @@ import type { Server } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { MOCK_ACCOUNTS } from '../dev/mock-api'
 import { accessResponse, auditResponse, clusterDisabled, clustersResponse, switchesResponse, type Cluster } from '../src/admin/screens/security/schemas'
+import { overseasResponse } from '../src/admin/screens/security/overseas'
+import { ringsResponse } from '../src/admin/screens/security/rings'
 import { bearer, close, loginAs, mockFetch, serve } from './mock-helpers'
 
 describe('mock api · admin security and operations', () => {
@@ -92,6 +94,52 @@ describe('mock api · admin security and operations', () => {
     const mine = accessResponse.parse(await json(await call('GET', `/v1/access-log?user=${someone.user_id}&limit=200`))).items
     expect(mine.every((i) => i.user_id === someone.user_id)).toBe(true)
     expect((accessResponse.parse(await json(await call('GET', '/v1/access-log?limit=2&offset=1')))).items).toHaveLength(2)
+  })
+
+  it('links accounts into rings by signup IP and same device + IP', async () => {
+    const r = ringsResponse.parse(await json(await call('GET', '/v1/risk/rings')))
+    expect(r.total).toBe(r.rings.length)
+    expect(r.accounts).toBe(r.rings.reduce((n, x) => n + x.size, 0))
+    // 种子：第 7、19 位同 iPhone 同 IP，第 19、33 位同 Windows 同 IP，三人一伙；第 40 位同款 iPhone 换了 IP，不在里面
+    const devRing = r.rings.find((x) => x.links.some((l) => l.kind === 'device_ip' && l.ip === '198.51.100.247'))!
+    expect(devRing.links.filter((l) => l.kind === 'device_ip')).toHaveLength(2)
+    expect(devRing.size).toBeGreaterThanOrEqual(3)
+    for (const ring of r.rings) {
+      expect(ring.size).toBeGreaterThanOrEqual(2)
+      expect(ring.links.every((l) => l.accounts >= 2)).toBe(true)
+    }
+  })
+
+  it('lists overseas signups from registration audit rows', async () => {
+    expect(await json(await call('GET', '/v1/risk/overseas?window=1y'))).toMatchObject({ error: { fields: { window: '只支持 7d、30d 或 90d' } } })
+    const r = overseasResponse.parse(await json(await call('GET', '/v1/risk/overseas?window=90d')))
+    expect(r.window).toBe('90d')
+    expect(r.items.length).toBeGreaterThan(0)
+    expect(r.overseas).toBe(r.items.length)
+    expect(r.countries.reduce((n, c) => n + c.accounts, 0)).toBe(r.overseas)
+    expect(r.converted).toBe(r.items.filter((i) => i.converted).length)
+    for (const it of r.items) {
+      expect(['中国', '香港', '澳门']).not.toContain(it.geo.split(' ')[0])
+      expect(it.converted).toBe(it.traffic_used !== null && it.traffic_used >= 2 ** 30)
+    }
+    // 画像里的「境外注册」与这份名单同口径
+    const p = await json(await call('GET', `/v1/users/${r.items[0]!.user_id}/profile`))
+    expect(p).toMatchObject({ registered_overseas: true, registered_geo: r.items[0]!.geo })
+  })
+
+  it('exports the access log with the list filter and audits it', async () => {
+    expect(await json(await call('GET', '/v1/access-log/export?category=http'))).toMatchObject({ error: { fields: { category: '不认识的分类' } } })
+    const listed = accessResponse.parse(await json(await call('GET', '/v1/access-log?ip=198.51.100.18&limit=200'))).items
+    const res = await call('GET', '/v1/access-log/export?ip=198.51.100.18')
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-disposition')).toBe('attachment; filename="access-log.csv"')
+    const lines = (await res.text()).replace(/^\ufeff/, '').trim().split('\n')
+    expect(lines[0]).toBe('时间（UTC）,分类,动作,结果,来源 IP,归属地,网络类型,账号,账号 ID,被试账号,客户端')
+    // 导出前列表里的行数 = 导出行数（导出本身那条审计是管理员 IP，不在这个筛选里）
+    expect(lines.length - 1).toBe(listed.length)
+    expect(lines.slice(1).every((l) => l.split(',')[4] === '198.51.100.18')).toBe(true)
+    const latest = (await audit('?action=security.access_exported')).events[0]!
+    expect(latest.resource_type).toBe('access_log')
   })
 
   it('lists clusters without fresh normal reviews, rates datacenters high and marks clusters normal', async () => {

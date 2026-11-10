@@ -97,6 +97,28 @@ message Hello {
   // 上一次升级的结局（root 侧助手写在本机的结果文件里，重启或回退后由新进程带上）；没有就不填。
   // 面板对账幂等：任务已结束的忽略。节点在带着它的 Hello 拿到 Welcome 之后删掉结果文件。
   UpgradeReport last_upgrade = 8;
+  // 本条流走的传输通道（gRPC / WebSocket / HTTPS 长轮询）。旧节点不填（UNSPECIFIED），面板按 gRPC 看待。
+  Transport transport = 9;
+  // 节点本机已配置地址、可以尝试的通道种类，含 gRPC；只报种类，不报主机与端口。
+  // 这是「故障时能否切换」的配置事实，不等于每条都已通过真实切换验收。旧节点不填，面板按只有 gRPC 显示。
+  repeated Transport configured_transports = 10;
+}
+
+// Transport 是节点端与面板之间的传输通道种类。三条通道搬的都是同一套消息，互为备用。
+enum Transport {
+  TRANSPORT_UNSPECIFIED = 0;
+  // gRPC 双向流（mTLS），缺省主用通道。
+  TRANSPORT_GRPC = 1;
+  // WebSocket，帧内再跑一层 TLS 1.3 + 客户端证书，外层可经 CDN。
+  TRANSPORT_WEBSOCKET = 2;
+  // HTTPS 长轮询（mTLS），一切都不通时的兜底。
+  TRANSPORT_HTTPS = 3;
+}
+
+// TransportPolicy 是面板定的通道顺序：第一项主用，其余按序备用。节点落盘缓存，下次连接按它来；
+// 空列表等于没下发，节点用自己的缺省顺序（grpc、websocket、https）。节点没配地址的通道跳过。
+message TransportPolicy {
+  repeated Transport order = 1;
 }
 
 message AppliedConfig {
@@ -147,6 +169,28 @@ message NodeRuntime {
   // 入站证书的状态：自动申请（acme）的节点每拍都带；手填证书（file）的只带 not_after_unix。
   // 不用证书的协议不带。
   CertStatus cert = 5;
+  // REALITY 目标站的自测结果：节点自己和 dest 握手测出来的（只有 security=reality 的入站带）。
+  // 测过之前或测试被取消时不带。
+  RealityTargetStatus reality_target = 6;
+}
+
+// RealityTargetStatus 是节点从本机对 REALITY 目标站（dest，SNI 用入站自己的 server name）做的握手自测。
+// 同一站点在不同地区的 CDN 表现不同，所以只能在节点上测。
+message RealityTargetStatus {
+  // 最近一次测完的时间（Unix 秒）。
+  int64 checked_at_unix = 1;
+  // 失败原因码：dial_failed / tls_failed / not_tls13 / timeout；成功为空。失败时下面的结果字段无意义。
+  string error_code = 2;
+  // 协商到 TLS 1.3。
+  bool tls13 = 3;
+  // 只带 X25519MLKEM768 一个 key share 时能握手成功（站点支持后量子混合组）。
+  bool hybrid_only_ok = 4;
+  // 同时带 X25519MLKEM768 与 X25519 时站点选的组（TLS 命名组编号，如 4588 = X25519MLKEM768、29 = X25519）。
+  uint32 selected_group = 5;
+  // ALPN 协商到 h2。
+  bool h2 = 6;
+  // 混合 + X25519 那次握手的耗时（毫秒，含 TCP 建连）。
+  uint32 handshake_ms = 7;
 }
 
 // CertStatus 是一个节点入站证书的状态（节点端能力 cert_acme_v1）。
@@ -290,6 +334,8 @@ message Welcome {
   uint32 heartbeat_interval_sec = 4;
   // 面板当前时间（Unix 毫秒），节点用来提示时钟偏差。
   int64 server_time_unix_ms = 5;
+  // 面板定的通道顺序（第一项主用）。没下发时节点用自己的缺省顺序。
+  TransportPolicy transport_policy = 6;
 }
 
 // ServerConfig 是这台服务器上全部节点的配置（全量）。不在列表里的节点，节点端停掉它。
@@ -462,6 +508,16 @@ message DefenseBucket {
   uint32 port_pairs = 10;
   uint32 port_same = 11;
   uint32 port_seq = 12;
+  // 场景子原因（2026-11-09 起）：0 = 没有细分。目前只有 REALITY_REJECT 分：1 读不出 ClientHello（非 TLS / 截断）、
+  // 2 TLS 版本不是 1.3、3 SNI 不在名单、4 没有 X25519 密钥份额、5 认证不过（公钥不对或普通浏览器）、
+  // 6 客户端时间偏差超限、7 shortId 不在名单、8 客户端版本越界。取值定义在 pdnd/internal/reality/handoff.go。
+  uint32 detail = 13;
+  // AUTH_FAIL 桶里窗口内不同失败凭据的个数（只是个数，节点只在内存里记凭据的 16 位哈希，不上报任何凭据）：
+  // 1 多半是过期订阅反复重试，很多就是爆破。0 表示该协议拿不到凭据（如 Shadowsocks）或旧节点。上限 32。
+  uint32 distinct_credentials = 14;
+  // 来源落在节点本机配置的「基础设施」网段里（中转入口、探针）：节点不给它计分，同一网段同一场景同一入站
+  // 折成一桶，source 是该网段的网络地址。面板应把这类桶单独看，不进来源排行。
+  bool infrastructure = 15;
 }
 
 // DefenseStats 是节点防御层的累计计数（进程启动起单调增，boot_id 变了就是重启）与当前状态。

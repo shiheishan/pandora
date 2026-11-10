@@ -4,7 +4,7 @@ import { useApi } from '../../../shell/runtime'
 import { Button, ConfirmModal, TextArea, useToast } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
 import { bulkBanSchema, useInvalidateUsers } from './api'
-import { REASON_MAX, REASON_MIN } from './model'
+import { optionalReasonProblem } from './model'
 import ops from './Ops.module.css'
 import type { UserFilterBody } from './userFilter'
 import css from './Users.module.css'
@@ -58,9 +58,9 @@ export function BulkBanForm({ filter, total, onDone }: { filter: UserFilterBody;
   const disabled = !hasFilter || !n || tooMany
 
   const check = () => {
-    const len = [...reason.trim()].length
-    if (len < REASON_MIN || len > REASON_MAX) {
-      setErrors({ reason: `请写清原因，${REASON_MIN} 到 ${REASON_MAX} 个字` })
+    const problem = optionalReasonProblem(reason)
+    if (problem) {
+      setErrors({ reason: problem })
       return
     }
     setConfirming(true)
@@ -95,10 +95,10 @@ export function BulkBanForm({ filter, total, onDone }: { filter: UserFilterBody;
       <TextArea
         aria-label="封禁原因"
         rows={3}
-        placeholder="写清封禁原因，5 到 500 个字"
+        placeholder="封禁原因（选填）"
         value={reason}
         error={errors.reason}
-        hint="写进每个账号的审计"
+        hint="选填，最多 500 个字；写进每个账号的审计"
         onChange={(e) => {
           setReason(e.target.value)
           setErrors({})

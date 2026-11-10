@@ -98,6 +98,10 @@ export interface MockServer {
   upgradeV1: boolean
   /** 假后端内部：节点二进制发版序号，不吐给前端 */
   buildSerial: number
+  /** 假后端内部：节点已配置的通道；不吐地址 */
+  configuredTransports?: string[]
+  /** 假后端内部：当前通道；不直接透传，按心跳换算 */
+  activeTransport?: string
   /** 假后端内部：服务器的接入身份（照 server_identities 的最新一条），不吐给前端 */
   identity: MockIdentity | null
   /** 假后端内部：签发过的安装令牌，不吐给前端 */
@@ -160,8 +164,9 @@ servers.push(
     binary_sha256: UPGRADE_TARGET.sha256,
     agent_version: 'v2026.10.21',
     buildSerial: UPGRADE_TARGET.serial,
+    configuredTransports: ['grpc', 'websocket', 'https'],
   }),
-  server('jp-tyo-edge-2', '东京', '192.0.2.33', { cpu: 88, mem: 52, disk: 44, upgradeV1: false }),
+  server('jp-tyo-edge-2', '东京', '192.0.2.33', { cpu: 88, mem: 52, disk: 44, upgradeV1: false, configuredTransports: ['grpc'] }),
   // 「心跳超时仍下发」演示：这台服务器失联，其上的在役节点一起离线
   server('sg-sin-edge-1', '新加坡', '192.0.2.7', { cpu: 47, mem: 55, disk: 38, last_heartbeat_at: ago(900) }),
   server('us-lax-edge-1', '洛杉矶', '192.0.2.190', {
@@ -170,6 +175,8 @@ servers.push(
     disk: 22,
     agent_version: 'core r52',
     last_upgrade: { status: 'rolled_back', target_version: 'v2026.10.21', reason_code: 'confirm_timeout', updated_at: ago(3600 * 2) },
+    configuredTransports: ['grpc', 'websocket'],
+    activeTransport: 'websocket',
   }),
   server('de-fra-edge-1', '法兰克福', '192.0.2.2', { status: 'maintenance', status_reason: '更换网卡', cpu: 22, mem: 30, disk: 18, notes: 'Hetzner FSN1，工单 #88213' }),
   server('tw-tpe-edge-1', '台北', '192.0.2.19', { last_heartbeat_at: ago(3600 * 5), cpu: 0, mem: 12, disk: 40 }),
@@ -300,12 +307,17 @@ function serverOut(s: MockServer, nodes: readonly InfraNode[]) {
   delete rest.probe
   delete rest.upgradeV1
   delete rest.buildSerial
+  delete rest.configuredTransports
+  delete rest.activeTransport
   delete rest.identity
   delete rest.tokens
   const hasHeartbeat = !!s.last_heartbeat_at
   return {
     ...rest,
     heartbeat_online,
+    // 在途会话走的通道：假后端里在线的都按 gRPC（照 Go 的 Server.Transport，离线为空）
+    transport: heartbeat_online ? (s.activeTransport ?? 'grpc') : '',
+    configured_transports: heartbeat_online ? (s.configuredTransports ?? []) : [],
     enrolled: serverEnrolled(s),
     upgrade: upgradeOf(s, heartbeat_online),
     node_count: mine.length,
@@ -711,12 +723,16 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
         ? [{
             id: s.id, main: true, remote_ip: s.public_ipv4 ?? '', hostname: s.hostname ?? '', os: s.os_name ?? '', arch: s.architecture ?? '', version: s.agent_version ?? '',
             online: s.identity.status === 'active' && !heartbeatStale(s.last_heartbeat_at), last_heartbeat_at: s.last_heartbeat_at, identity_status: s.identity.status,
+            transport: s.identity.status === 'active' && !heartbeatStale(s.last_heartbeat_at) ? (s.activeTransport ?? 'grpc') : '',
+            configured_transports: s.identity.status === 'active' && !heartbeatStale(s.last_heartbeat_at) ? (s.configuredTransports ?? ['grpc']) : [],
             identity_expires_at: s.identity.status === 'active' ? s.identity.expires_at : null, created_at: s.identity.issued_at,
           }]
         : []
       const extra = (s.instances ?? []).map((i) => ({
         id: i.id, main: false, remote_ip: i.remote_ip, hostname: i.hostname, os: s.os_name ?? '', arch: s.architecture ?? '', version: s.agent_version ?? '',
         online: !i.revoked && !heartbeatStale(i.last_heartbeat_at), last_heartbeat_at: i.last_heartbeat_at, identity_status: i.revoked ? 'revoked' : 'active',
+        transport: !i.revoked && !heartbeatStale(i.last_heartbeat_at) ? 'websocket' : '',
+        configured_transports: !i.revoked && !heartbeatStale(i.last_heartbeat_at) ? ['grpc', 'websocket'] : [],
         identity_expires_at: i.revoked ? null : new Date(Date.now() + 90 * 86400 * 1000).toISOString(), created_at: i.created_at,
       }))
       ctx.send(200, { instances: [...main, ...extra] })

@@ -253,6 +253,7 @@ func nodeToSingbox(n Node, uuid string) (map[string]any, string) {
 	default:
 		return nil, n.Type + " 在 sing-box 里没有对应出站"
 	}
+	setSingboxMultiplex(o, n.Type, n.Config)
 	return o, ""
 }
 

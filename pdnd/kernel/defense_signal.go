@@ -51,23 +51,7 @@ var scenarioWeights = [numScenarios]float64{
 	0, 1, 1, 0.5, 0.5, 1, 2, 5, 10, 15, 0, 30, 15,
 }
 
-func (s Scenario) String() string {
-	if int(s) < len(scenarioNames) {
-		return scenarioNames[s]
-	}
-	return "invalid"
-}
-
 var scenarioCounts [numScenarios]atomic.Int64
-
-// ScenarioCounts 返回自进程启动以来各场景的信号总数，下标是 Scenario。
-func ScenarioCounts() [numScenarios]int64 {
-	var out [numScenarios]int64
-	for i := range scenarioCounts {
-		out[i] = scenarioCounts[i].Load()
-	}
-	return out
-}
 
 // scenarioFor 把一条连接错误映射成信号场景。不是敌意行为的（设备数超限、上游不通）返回 ScenarioNone。
 func scenarioFor(ev ConnError) Scenario {
@@ -113,13 +97,36 @@ func scenarioFor(ev ConnError) Scenario {
 	return ScenarioProtocolGarbage
 }
 
+// signalExtra 是一条信号除场景之外的细分信息，只进上报桶，不参与评分。
+type signalExtra struct {
+	// detail 是场景子原因（reality_reject 的 RejectDetail），0 = 没有细分。
+	detail uint8
+	// cred 是这次失败用的凭据哈希（auth_fail），hasCred 为假表示拿不到凭据。
+	cred    uint16
+	hasCred bool
+}
+
+// signalExtraOf 从错误链里取子原因与凭据哈希。
+func signalExtraOf(err error) signalExtra {
+	var x signalExtra
+	var rejected *reality.RejectedError
+	if errors.As(err, &rejected) {
+		x.detail = uint8(rejected.Detail)
+	}
+	var attempt *base.AuthAttemptError
+	if errors.As(err, &attempt) {
+		x.cred, x.hasCred = attempt.Hash(), true
+	}
+	return x
+}
+
 // emitSignal 把一条连接错误变成信号交给引擎。放在连接失败漏斗里，必须不阻塞、不 panic。
 func emitSignal(ev ConnError) {
 	sc := scenarioFor(ev)
 	if sc == ScenarioNone {
 		return
 	}
-	defaultSourceGuard.signal(ev.Remote, sc, ev.Tag)
+	defaultSourceGuard.signalEx(ev.Remote, sc, ev.Tag, signalExtraOf(ev.Err))
 }
 
 // addrKey 把对端地址变成来源键：IPv4 单地址、IPv6 取 /64（与设备口径 core.DeviceKey 一致）。

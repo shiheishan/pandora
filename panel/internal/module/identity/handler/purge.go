@@ -16,8 +16,7 @@ type admPurgePreviewResponse struct {
 }
 
 type admPurgeRequest struct {
-	Reason       string `json:"reason" binding:"max=1000"`
-	ConfirmEmail string `json:"confirm_email" binding:"required,max=320"`
+	Reason string `json:"reason" binding:"max=1000"`
 }
 
 type admPurgeResponse struct {
@@ -53,7 +52,7 @@ func (h *Handler) purgeUser(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	res, err := h.svc.PurgeUser(c.Request.Context(), id, req.Reason, req.ConfirmEmail)
+	res, err := h.svc.PurgeUser(c.Request.Context(), id, req.Reason)
 	if err != nil {
 		httpx.Fail(c, err)
 		return

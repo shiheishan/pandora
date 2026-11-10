@@ -3,9 +3,9 @@ paths:
   - "panel/frontend/src/admin/screens/marketing/**"
 ---
 
-# 后台 · 营销
+# 后台 · 优惠与礼品卡（原「营销」，11-10 起）
 
-- 地址：`/marketing/coupons[/<券 id>]?status=active|paused`（详情弹窗）、`/marketing/gifts/<templates|batches|usages>[/<批次 id>]`、`/billing/commission/<review|withdraw|settings>?status=open|done|all`、`/marketing/signup`。「注册试用与邀请」直接挂 users 模块的 `SignupGrowth`（无 props，样式自带），本模块不改 users/ 下的文件。
+- 地址：`/marketing/coupons[/<券 id>]?status=active|paused`（详情弹窗）、`/marketing/gifts/<templates|batches|usages>[/<批次 id>]`。佣金与提现 11-10 起在支付模块 `/payment/commission/<review|withdraw|settings>?status=open|done|all`（组件仍是本目录的 `Commission.tsx`，`screens/payment/index.tsx` 接；内部 `navigate` 已写新地址）；注册与邀请在 `/users/signup`。
 - 文件分工：`logic.ts` 放输入换算与优惠券，`giftModel.ts` 放礼品卡，`commissionModel.ts` 放提现与复核，`levelsModel.ts` 放佣金规则表单与单独设置；各配单测（`marketing.test.ts` / `gifts.test.ts` / `commissionModel.test.ts` / `levelsModel.test.ts`）。
 - 只有人民币：券、礼品卡、佣金、提现都没有币种，`formatMoney` 单参。
 - 优惠券（10-16）：「新建」「批量生成」在页头 `PageActions`，都在弹窗里（`CouponFormModal`）；列表是 ui `Table boxed`，表尾只有一页时写「共 N 张」、超过一页换成 `<Pager inline>`；手机上适用套餐 / 使用 / 有效期三列 `hideOnMobile`，使用与有效期挪到优惠码下一行（全局类 `m-only`），不可切换的券（已过期、已用完）整行淡显、灰标签（`rowClassName`）；详情（规则 + 最近 200 条兑换）也是弹窗。有开始时间 `valid_from`（空 = 创建即生效）；没有「限定时长」，后端也已删 `applicable_intervals`。批量上限前端 500（`COUPON_BATCH_MAX`），后端 1000，保持现状。
@@ -26,4 +26,5 @@ paths:
 - 礼品卡（av4）：页头「新建」（模板）在三个子视图都显示；模板是 `RowList`（面额块 + 名称与类型标签 + 一行说明 + 生成卡码 / 暂停恢复）；批次、卡码、使用记录都是 ui `Table`，批次第二行写建批时间与建批人邮箱（`created_by_email`）；批次与卡码表尾同优惠券（一页「共 N 批 / 张」，多页 `<Pager inline>`）；照样稿 `.h-m` 把次要列设 `hideOnMobile`。
 - 勾选批量与行末「⋯」菜单（2026-11-03，用户：「对照 Xboard 看其他地方好不好用」第二步）：优惠券列表（`couponActions.ts`）可勾选，BulkBar 有「批量启用 / 批量停用 / 复制优惠码」，行末菜单 查看规则与兑换记录 / 复制优惠码 / 启用或停用（已过期、已用完灰着写原因）；批量启停是前端循环调 `POST v1/coupons/:id/status`（`users/rowActions.ts` 的 `runBulk`，并发 3，结果一句话 toast，已是目标状态或不能切换的跳过）。**没有删除**：后端没有删除接口，券有兑换记录与账本引用，停用就是作废，不要加。礼品卡批次下的卡码列表（`giftModel.ts` 的 `codeBulkPlan`）可勾选批量停用 / 恢复（只动未使用 / 已停用的卡，一页内勾选，换筛选与翻页清空），同样循环调 `POST v1/gift-cards/codes/:id/toggle`、不要 reauth。
 
+- 优惠券行末「详情」文字按钮 + 「⋯」（2026-11-10 后台重做第五批，`Coupons.tsx` 的 `CouponMenu`，`Coupons.module.css` 的 `.rowActs` / `.rowLink`，列宽 96）：「详情」= `couponRowEntries` 的 `detail`，菜单渲染时滤掉它，剩 复制优惠码 / 启用或停用；手机文字按钮隐藏。
 - 返佣设置（`CommissionSettings.tsx`，2026-11-04）：「三级分销」「开放提现」两个开关选中即存（`levelsModel.ts` 的 `commissionToggleBuild`：其余数字用已保存的值发完整配置，开提现却没选方式时标错、不发请求）；返佣比例、冻结期、各级比例、最低提现、提现方式涉钱，仍填完点「保存设置」。

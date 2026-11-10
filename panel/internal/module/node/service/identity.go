@@ -14,11 +14,13 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/tx"
 )
 
-// InstallTarget 是安装命令里的面板地址：BaseURL 是 public_base_url（下载安装脚本），Host、Port 是节点 gRPC 的对外地址。
+// InstallTarget 是安装命令里的面板地址：BaseURL 是 public_base_url（下载安装脚本），Host、Port 是节点 gRPC 的对外地址；
+// ChannelPort 是 WebSocket / HTTPS 通道的对外端口，0 表示没开（安装命令不带 --channel）。
 type InstallTarget struct {
-	BaseURL string
-	Host    string
-	Port    int
+	BaseURL     string
+	Host        string
+	Port        int
+	ChannelPort int
 }
 
 // enrollState 是接入与身份的启动装配（UseEnrollment 注入）。

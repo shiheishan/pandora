@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { navigate, useHashLocation } from '../../../core/router'
 import { Empty, Segmented, Skeleton, type SegmentedOption } from '../../../ui'
 import { PageHeadAside } from '../../head'
-import { Btn } from '../../kit'
+import { Btn, Icon } from '../../kit'
 import { LoadError, SlotNotice } from '../common/Blocks'
 import { listable, usePlans, type PlanKind } from '../common/catalog'
 import { useHoldings, type Holdings } from '../common/holdings'
@@ -28,6 +28,14 @@ const SEG_CAPS: Readonly<Record<PlanKind | 'node', string>> = {
   subscription: '月 / 季 / 半年 / 年付，每期给流量，到下一期重新给满',
   one_time: '付一次，流量用完为止，不会清零',
 }
+
+// 七七云界面的商店顶部四张卖点卡（ez-theme 的固定文案）；classic 不显示（Plans.module.css 的 .features 只在 data-skin='qiqiyun' 下画）
+const FEATURES: readonly { icon: 'link' | 'chart' | 'desk' | 'phone'; title: string; text: string }[] = [
+  { icon: 'link', title: '全球节点', text: '遍布全球的高速线路' },
+  { icon: 'chart', title: '极速体验', text: '低延迟、大带宽' },
+  { icon: 'desk', title: '流媒体解锁', text: '解锁各地流媒体服务' },
+  { icon: 'phone', title: '多设备支持', text: '手机、电脑同时在线' },
+]
 
 function defaultKind(held: Holdings['held'], kinds: ReadonlySet<PlanKind>): PlanKind {
   if (kinds.size === 1) return kinds.values().next().value!
@@ -63,6 +71,19 @@ export default function Plans() {
   return (
     <div>
       <SlotNotice name="portal.plans.notice" />
+      <div className={css.features} aria-hidden="true">
+        {FEATURES.map((f) => (
+          <div key={f.title} className={css.feature}>
+            <span className={css.featureIcon}>
+              <Icon name={f.icon} size={24} />
+            </span>
+            <span>
+              <b>{f.title}</b>
+              <small>{f.text}</small>
+            </span>
+          </div>
+        ))}
+      </div>
       {showTabs && (
         <PageHeadAside>
           <Segmented label="套餐类型" size="md" value={askedNode ? 'node' : kind} onChange={setKind} options={segOptions} />

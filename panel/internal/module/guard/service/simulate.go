@@ -61,19 +61,19 @@ func (s *Service) Simulate(ctx context.Context, in Settings, days int) (SimResul
 	if days < 1 || days > 14 {
 		return SimResult{}, errs.Invalid(map[string]string{"days": "填 1 到 14"})
 	}
-	if fields := validateSettings(in); len(fields) > 0 {
+	if fields := validateSettings(withBanDefaults(in)); len(fields) > 0 {
 		return SimResult{}, errs.Invalid(fields)
 	}
 	if s.behavior == nil {
 		return SimResult{}, errs.New(errs.Unavailable)
 	}
-	rules, err := s.repo.AllRules(ctx)
+	rules, err := s.repo.AllRules(ctx, s.clock())
 	if err != nil {
 		return SimResult{}, err
 	}
 	snap := buildSnapshot(model.Settings{
 		Mode: in.Mode, SubIPPerMinute: in.SubIPPerMinute, BlockDatacenter: in.BlockDatacenter, BlockScanner: in.BlockScanner,
-		ScoreObserve: in.ScoreObserve, ScoreHoneypot: in.ScoreHoneypot, ScoreBlock: in.ScoreBlock,
+		ScoreObserve: in.ScoreObserve, ScoreHoneypot: in.ScoreHoneypot, ScoreBlock: in.ScoreBlock, SubDailyPullLimit: in.SubDailyPullLimit,
 	}, rules)
 	rows, err := s.behavior.FetchRows(ctx, s.clock().Add(-time.Duration(days)*24*time.Hour), simMaxRows)
 	if err != nil {
@@ -90,6 +90,11 @@ type simWindow struct {
 	ips   map[string]struct{}
 }
 
+type simDayKey struct {
+	user uuid.UUID
+	day  string
+}
+
 type simAffected struct {
 	count    int
 	reason   string
@@ -104,6 +109,8 @@ func simulateRows(ctx context.Context, s *Service, snap *snapshot, rows []FetchR
 	scoring := snap.scoreObserve > 0 || snap.scoreHoneypot > 0 || snap.scoreBlock > 0
 	perMinute := map[string]int{}
 	var minuteKey int64 = -1
+	// 每日额度按令牌计；拉取日志里没有令牌，这里按账号近似（一个账号多份订阅时会多算，偏保守地多报影响）
+	perDay := map[simDayKey]int{}
 	windows := map[uuid.UUID]*simWindow{}
 	byReason := map[string]int{}
 	affected := map[string]*simAffected{}
@@ -121,6 +128,12 @@ func simulateRows(ctx context.Context, s *Service, snap *snapshot, rows []FetchR
 			clear(perMinute)
 		}
 		perMinute[sourceNet(r.IP)]++
+		pulls := 0
+		if r.UserID != nil && snap.dailyPullLimit > 0 {
+			k := simDayKey{user: *r.UserID, day: r.At.In(beijing).Format(time.DateOnly)}
+			perDay[k]++
+			pulls = perDay[k]
+		}
 
 		distinct := 0
 		if r.UserID != nil && scoring {
@@ -139,11 +152,16 @@ func simulateRows(ctx context.Context, s *Service, snap *snapshot, rows []FetchR
 			switch {
 			case sr.ipDeny.has(addr):
 				reason = ReasonIPDeny
+			case sr.ipAutoBan.has(addr):
+				reason = ReasonAutoBan
 			case !uaTrusted && containsAny(ua, sr.uaDeny):
 				reason = ReasonUADeny
 			}
 			if reason == "" && s.class != nil && (pol.blockDC || pol.blockScanner) {
 				reason, _ = s.classReason(ctx, pol, addr)
+			}
+			if reason == "" && snap.dailyPullLimit > 0 && pulls > snap.dailyPullLimit {
+				reason = ReasonDailyQuota
 			}
 			if reason == "" && pol.ipPerMin > 0 && perMinute[sourceNet(r.IP)] > pol.ipPerMin {
 				reason = ReasonRateIP

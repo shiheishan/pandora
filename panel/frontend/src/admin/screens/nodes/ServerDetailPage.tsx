@@ -53,11 +53,12 @@ import { useDeleteServer, useIssueServerToken, useSetServerStatus, type InstallS
 // ---------------------------------------------------------------------------
 // 占用条：CPU、内存、磁盘（样稿 .meters / .meter 三行）
 // ---------------------------------------------------------------------------
-export function Meters({ meters }: { meters: readonly Meter[] }) {
+/** compact：服务器列表用，三项横排、每项「标签 百分比」下面一条细条，整格两行高 */
+export function Meters({ meters, compact = false }: { meters: readonly Meter[]; compact?: boolean }) {
   return (
-    <div className={x.meters}>
+    <div className={compact ? x.metersCompact : x.meters}>
       {meters.map((m) => (
-        <div key={m.label} className={x.meter}>
+        <div key={m.label} className={compact ? x.meterCompact : x.meter}>
           <span>{m.label}</span>
           <span
             className={x.meterTrack}
@@ -233,7 +234,7 @@ export function ServerDetailPage({ id }: { id: string }) {
   const servers = useServers()
   const nodes = useNodes()
   const server = servers.data?.find((s) => s.id === id) ?? null
-  const back = { href: href('/nodes/servers'), label: '服务器' }
+  const back = { href: href('/servers'), label: '服务器' }
 
   if (!server) {
     return (
@@ -267,7 +268,7 @@ function ServerDetailBody({
   const [confirm, setConfirm] = useState<'retire' | 'delete' | null>(null)
   const token = useIssueServerToken(setInstall)
   const status = useSetServerStatus()
-  const remove = useDeleteServer(() => navigate('/nodes/servers'))
+  const remove = useDeleteServer(() => navigate('/servers'))
   const toggle = quickToggle(s.status)
   const banner = serverBanner(s)
   const actionBusy = (token.isPending && token.variables?.id === s.id) || (status.isPending && status.variables?.server.id === s.id)

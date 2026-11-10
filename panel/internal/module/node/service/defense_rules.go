@@ -111,12 +111,9 @@ func (s *Service) CreateDefenseRule(ctx context.Context, in DefenseRuleInput) (D
 	} else if lo, hi := ttlBounds(in.Level); in.TTL < lo || in.TTL > hi {
 		fields["ttl"] = "有效期超出范围：L4 为 1 分钟到 24 小时，L5 为 1 小时到 30 天"
 	}
-	// 原因必填（DEF-701「每次写操作都要重新认证 + 原因 + 审计」）：手工封一个来源是会影响真实用户的动作，
-	// 事后必须说得清为什么。自动规则的原因由决策引擎给出，不经过这里。
+	// 原因选填（11-10 起），写了进审计；自动规则的原因由决策引擎给出，不经过这里。
 	note := strings.TrimSpace(in.Note)
-	if note == "" {
-		fields["note"] = "必填：写明为什么封这个来源（会进审计）"
-	} else if utf8.RuneCountInString(note) > defenseRuleNoteMax {
+	if utf8.RuneCountInString(note) > defenseRuleNoteMax {
 		fields["note"] = "备注最多 200 字"
 	}
 	if len(fields) > 0 {
@@ -332,9 +329,7 @@ func (s *Service) updateDefensePolicy(ctx context.Context, key, mode, note strin
 	if !validDefenseMode(mode) {
 		fields["mode"] = "取值只能是 off、monitor 或 enforce"
 	}
-	if note == "" {
-		fields["note"] = "必填：写明为什么改（会进审计）"
-	} else if utf8.RuneCountInString(note) > defenseRuleNoteMax {
+	if utf8.RuneCountInString(note) > defenseRuleNoteMax {
 		fields["note"] = "原因最多 200 字"
 	}
 	if len(fields) > 0 {

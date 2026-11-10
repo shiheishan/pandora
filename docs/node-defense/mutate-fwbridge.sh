@@ -3,6 +3,8 @@
 # 每个变异体必须被测试杀死。节点侧的真内核端到端用例需要 root 与 nft，没有 root 会跳过，所以要在 root 下跑。
 # 用法：bash mutate-fwbridge.sh [名字过滤]
 source /mnt/c/Users/AUAS/.zcode/workspace/draft-5a9ca4ce-8861-4f93-a173-8463fba52177/wsl-dev.sh
+# wsl-dev.sh 把 PANDORA_REPO 写死成主仓库；在 worktree 里跑要传 MUTATE_REPO=<worktree 路径>
+PANDORA_REPO="${MUTATE_REPO:-$PANDORA_REPO}"
 survived=0
 FILTER="${1:-}"
 UNIT='^(TestFirewall|TestSynScan|TestScenarioNumbers)'
@@ -10,6 +12,7 @@ E2E='^TestKernelFirewallEndToEnd$'
 run() { # name dir file regex expr
   [ -n "$FILTER" ] && [[ "$1" != *$FILTER* ]] && return
   cd "$PANDORA_REPO/$2" || exit 97
+  if [ ! -f "$3" ]; then echo "MISSING  $1 ($2/$3)"; survived=$((survived+1)); return; fi
   cp "$3" /tmp/mutb.bak
   sed -i "$5" "$3"
   if cmp -s "$3" /tmp/mutb.bak; then echo "NO-CHANGE $1 (bad mutant)"; survived=$((survived+1)); return; fi
@@ -90,7 +93,7 @@ run p-syn-ignored panel/internal/pkg/defprofile score.go '^(TestSynScan)' 's/if 
 run p-decide-threshold panel/internal/module/node/service defense_decide.go '^(TestSynScanTriggersL4WithoutEventThresholdPG)$' 's/ || hasScenario(r.Scenarios, defprofile.ScenarioSynScan)//'
 run p-hasscenario-negated panel/internal/module/node/service defense_decide.go '^(TestHasScenario)$' 's/err == nil \&\& v == n/err == nil \&\& v != n/'
 run p-hasscenario-trim panel/internal/module/node/service defense_decide.go '^(TestHasScenario)$' 's/strconv.Atoi(strings.TrimSpace(f))/strconv.Atoi(f)/'
-run p-name-missing panel/internal/module/node/grpc ../service/defense_overview.go '^TestDefenseScenarioNamesMatchWire$' 's/11: "syn_scan", //'
-run p-name-wrong panel/internal/module/node/grpc ../service/defense_overview.go '^TestDefenseScenarioNamesMatchWire$' 's/11: "syn_scan"/11: "syn_scanner"/'
-run p-const-wrong panel/internal/module/node/grpc ../../../pkg/defprofile/profile.go '^TestProfileScenarioConstantsMatchWire$' 's/ScenarioSynScan        = 11/ScenarioSynScan        = 13/'
+run p-name-missing panel/internal/module/node/wire ../service/defense_overview.go '^TestDefenseScenarioNamesMatchWire$' 's/11: "syn_scan", //'
+run p-name-wrong panel/internal/module/node/wire ../service/defense_overview.go '^TestDefenseScenarioNamesMatchWire$' 's/11: "syn_scan"/11: "syn_scanner"/'
+run p-const-wrong panel/internal/module/node/wire ../../../pkg/defprofile/profile.go '^TestProfileScenarioConstantsMatchWire$' 's/ScenarioSynScan        = 11/ScenarioSynScan        = 13/'
 echo "survivors/bad: $survived"

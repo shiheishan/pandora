@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -260,14 +259,9 @@ func (s *Service) DisableIPClusterAccounts(ctx context.Context, key string, user
 	}
 
 	fields := map[string]string{}
-	reason, ok := cleanText(reason)
+	reason, ok := optionalReason(reason)
 	if !ok {
-		fields["reason"] = "原因必须为 5 到 500 字"
-	} else {
-		n := utf8.RuneCountInString(reason)
-		if n < 5 || n > 500 {
-			fields["reason"] = "原因必须为 5 到 500 字"
-		}
+		fields["reason"] = reasonTooLongMsg
 	}
 
 	ids := dedupeSortUUIDs(userIDs)

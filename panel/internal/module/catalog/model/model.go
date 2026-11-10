@@ -25,6 +25,7 @@ type Plan struct {
 	AllowRenewal     bool             `gorm:"column:allow_renewal"`
 	AllowUpgrade     bool             `gorm:"column:allow_upgrade"`
 	Recommended      bool             `gorm:"column:recommended"`
+	SortOrder        int              `gorm:"column:sort_order"`
 	ResetPrice       *decimal.Decimal `gorm:"column:reset_price;type:numeric(20,2)"`
 	ResetLimit       *int             `gorm:"column:reset_limit"`
 	RowVersion       int64            `gorm:"column:row_version;default:1"`

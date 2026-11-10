@@ -226,6 +226,8 @@ describe('theme rows', () => {
     expect(activateNotice(night)).toBe('用户端所有用户看到的都会换成「夜海」，明暗两组随用户切换，正在使用的主题会被替换。站点名不随主题变化，在本页的「站点设置」里改。')
     expect(themeSkinLabel(theme({ skin: 'qiqiyun' }))).toBe('七七云界面')
     expect(themeSkinLabel(theme({ skin: 'classic' }))).toBe('经典界面')
+    expect(themeSkinLabel(theme({ skin: 'vitayr' }))).toBe('Vitayr 界面')
+    expect(themeSkinLabel(theme({ skin: 'aurora' }))).toBe('极光界面')
     expect(themeTagline(theme({ branding: { tagline: '  ' } }))).toBeNull()
     expect(themeTagline(theme())).toBe('一路畅通')
   })

@@ -17,6 +17,7 @@ import { useSheets } from './sheets'
 import { Copy } from './Copy'
 import { TopNotes } from './TopNotes'
 import { Copies } from './Copies'
+import { AnnouncementBoard, OfficialApps, StatTiles } from './Dashboard'
 import css from './Subs.module.css'
 import { useSubDomainProbe } from './probe'
 import { Traffic } from './Traffic'
@@ -92,6 +93,7 @@ function MySubs() {
       <Slot name="portal.home.banner" />
       <TopNotes />
       <Slot name="portal.subscribe.notice" />
+      <AnnouncementBoard />
       {h.held.length === 0 ? (
         <Hero tone="empty">
           <Eyebrow>{h.site}</Eyebrow>
@@ -136,6 +138,9 @@ function MySubs() {
           ))}
         </>
       )}
+      {/* 仪表盘区块（11-09 借 ez-theme）：四格按当前看着的那一份算；官方 App 后台没填就不画 */}
+      <StatTiles sub={h.held.find((s) => s.id === selected) ?? null} />
+      <OfficialApps />
       <SectionTitle as="h3" className={css.moreTitle}>更多</SectionTitle>
       <Rows>
         {h.held.length > 0 && (

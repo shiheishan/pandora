@@ -5,7 +5,7 @@ import { navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { formatCount } from '../../../core/format'
 import { Button, Checkbox, ConfirmModal, Empty, Menu, Modal, QueryView, SearchField, Segmented, StatStrip, Tag, useToast, type StatItem } from '../../../ui'
-import { BulkAction, BulkBar, PageActions, StatusDot, useNow } from '../../kit'
+import { BulkAction, BulkBar, EmptyArt, PageActions, StatusDot, useNow } from '../../kit'
 import {
   meterEmptyText,
   createServerBody,
@@ -17,6 +17,8 @@ import {
   parseServerFilter,
   pruneUpgradePicks,
   SERVER_FILTERS,
+  SERVER_COVERAGE_FILTERS,
+  type ServerCoverageFilter,
   UPGRADE_BATCH_MAX,
   upgradePickFull,
   quickToggle,
@@ -25,6 +27,9 @@ import {
   serverMeters,
   serverNotes,
   serverNextStep,
+  serverCoverageCounts,
+  serverCoverageMatches,
+  serverTransportCoverage,
   serverStats,
   serverSubtitle,
   upgradeBlockNote,
@@ -59,7 +64,7 @@ function serverStatItems(st: ServerStats): StatItem[] {
 const SEARCH_DEBOUNCE_MS = 300
 
 /** 筛选 / 搜索写回地址，默认项省略查询键 */
-const listQueryParams = (f: ServerFilter, q: string) => ({ f: f === 'all' ? null : f, q: q || null })
+const listQueryParams = (f: ServerFilter, q: string, coverage: ServerCoverageFilter = 'all') => ({ f: f === 'all' ? null : f, q: q || null, coverage: coverage === 'all' ? null : coverage })
 
 export function ServersTab() {
   const location = useHashLocation()
@@ -84,6 +89,9 @@ export function ServersTab() {
 
   // 筛选与搜索都在地址里；搜索框是本地文字，停手再回写（每个键都 replace 地址会让受控输入框跳光标）
   const filter = parseServerFilter(location.query.get('f'))
+  const rawCoverage = location.query.get('coverage')
+  const coverage: ServerCoverageFilter = SERVER_COVERAGE_FILTERS.some((f) => f.value === rawCoverage) ? (rawCoverage as ServerCoverageFilter) : 'all'
+  const coverageCounts = useMemo(() => serverCoverageCounts(list), [list])
   const urlQuery = location.query.get('q') ?? ''
   const [query, setQuery] = useState(urlQuery)
   const [syncedQuery, setSyncedQuery] = useState(urlQuery)
@@ -92,16 +100,16 @@ export function ServersTab() {
     setSyncedQuery(urlQuery)
     setQuery(urlQuery)
   }
-  const rows = useMemo(() => filterServers(list, filter, query), [list, filter, query])
+  const rows = useMemo(() => filterServers(list, filter, query).filter((s) => serverCoverageMatches(s, coverage)), [list, filter, query, coverage])
   const online = useMemo(() => list.filter((s) => s.status === 'ready' && s.heartbeat_online).length, [list])
 
   const setParams = useCallback(
-    (patch: { f?: ServerFilter; q?: string }) => {
+    (patch: { f?: ServerFilter; q?: string; coverage?: ServerCoverageFilter }) => {
       // 换了条件，隐藏起来的勾选不能还留着被批量升级
       setPicked(new Set())
-      navigate('/nodes/servers', { replace: true, query: listQueryParams(patch.f ?? filter, patch.q ?? query) })
+      navigate('/servers', { replace: true, query: listQueryParams(patch.f ?? filter, patch.q ?? query, patch.coverage ?? coverage) })
     },
-    [filter, query],
+    [filter, query, coverage],
   )
   useEffect(() => {
     if (query === urlQuery) return
@@ -126,6 +134,15 @@ export function ServersTab() {
         </Button>
       </PageActions>
       <StatStrip label="服务器统计" count={5} items={servers.data ? serverStatItems(serverStats(list)) : undefined} />
+      {servers.data && (
+        <Segmented<ServerCoverageFilter>
+          label="按升级与通道覆盖筛选"
+          size="sm"
+          value={coverage}
+          onChange={(v) => setParams({ coverage: v })}
+          options={SERVER_COVERAGE_FILTERS.map((f) => ({ ...f, label: f.value === 'all' ? `全部 ${list.length}` : `${f.label} ${coverageCounts[f.value as Exclude<ServerCoverageFilter, 'all'>]}` }))}
+        />
+      )}
       {target && live.size > 0 ? (
         <BulkBar count={live.size} onClear={() => setPicked(new Set())}>
           <BulkAction busy={upgrade.isPending} onClick={() => setConfirmUpgrade(true)}>
@@ -150,7 +167,7 @@ export function ServersTab() {
         query={servers}
         rows={4}
         isEmpty={(d) => d.length === 0}
-        empty={<Empty title="还没有服务器" description="添加一台服务器，拿到安装命令后在机器上执行即可接入。" />}
+        empty={<Empty icon={<EmptyArt module="servers" />} title="还没有服务器" description="添加一台服务器，拿到安装命令后在机器上执行即可接入。" />}
       >
         {() => (
           <div className={x.stbl}>
@@ -177,7 +194,7 @@ export function ServersTab() {
                     pickFull={upgradePickFull(live, s.id)}
                     onPick={canPick ? (on) => setPick(s.id, on) : undefined}
                     busy={(token.isPending && token.variables?.id === s.id) || (status.isPending && status.variables?.server.id === s.id)}
-                    onOpen={() => navigate(`/nodes/servers/${s.id}`)}
+                    onOpen={() => navigate(`/servers/${s.id}`)}
                     onToken={() => token.mutate(s)}
                     onToggle={(t) => status.mutate({ server: s, to: t.to, done: t.done })}
                     onRemove={() => setRemoving(s)}
@@ -266,6 +283,7 @@ function ServerRow({
   const upgradeLine = lastUpgradeLine(s, now)
   const block = serverDeleteBlock(s)
   const needsToken = s.status === 'draft' && !s.enrolled
+  const coverage = serverTransportCoverage(s)
   const canCreateNode = s.status === 'draft' && s.enrolled
   const beatBad = s.status === 'ready' && !s.heartbeat_online
   const goNewNode = () => navigate('/nodes/nodes', { query: { new: s.id } })
@@ -292,21 +310,23 @@ function ServerRow({
         </button>
         {s.status !== 'ready' && <Tag tone={status.tone}>{status.label}</Tag>}
         {offer ? <Tag tone="info">{offer}</Tag> : null}
-        <div className={x.ssub}>{serverSubtitle(s)}</div>
-        {nextStep ? <div className={x.snote}>{nextStep}</div> : null}
+        {coverage ? <Tag tone={coverage.label === '仅 gRPC' ? 'warn' : coverage.label === '备用通道接管中' ? 'info' : 'neutral'}>{coverage.label}</Tag> : null}
+        <div className={x.ssub} title={serverSubtitle(s)}>{serverSubtitle(s)}</div>
+        {nextStep ? <div className={x.snote} title={nextStep}>{nextStep}</div> : null}
+        {coverage ? <div className={x.snote} title={coverage.hint}>{coverage.hint}</div> : null}
         {noteLines.map((n) => (
-          <div key={n} className={x.snote}>
+          <div key={n} className={x.snote} title={n}>
             {n}
           </div>
         ))}
         {upgradeLine ? (
-          <div className={x.snote}>
+          <div className={x.snote} title={`${upgradeLine.label} ${upgradeLine.text}`}>
             <Tag tone={upgradeLine.tone}>{upgradeLine.label}</Tag> {upgradeLine.text}
           </div>
         ) : null}
       </div>
 
-      <div className={x.sload}>{allMetersNull ? <span className={css.faint}>{meterEmptyText(s)}</span> : <Meters meters={meters} />}</div>
+      <div className={x.sload}>{allMetersNull ? <span className={css.faint}>{meterEmptyText(s)}</span> : <Meters meters={meters} compact />}</div>
 
       <div className={x.snodes}>
         <span className={css.mono} title="在役：已上线在服务的节点数；容量：这台最多能挂几个节点（草稿、已停用的也占）">
@@ -341,6 +361,10 @@ function ServerRow({
             新建节点
           </Button>
         )}
+        {/* 「详情」直接露在行末（2026-11-10 第 3 批），菜单里不再重复它 */}
+        <button type="button" className={x.rowLink} onClick={onOpen}>
+          详情
+        </button>
         <Menu
           label={`${s.name} 的操作`}
           triggerLabel={`${s.name} 的操作`}
@@ -348,7 +372,6 @@ function ServerRow({
           trigger={<span aria-hidden="true">⋯</span>}
           align="end"
           entries={[
-            { key: 'open', label: '打开详情', onSelect: onOpen },
             ...(s.status !== 'retired' && !needsToken ? [{ key: 'token', label: '安装令牌', disabled: busy, onSelect: onToken }] : []),
             ...(canCreateNode ? [] : s.status === 'ready' ? [{ key: 'node', label: '新建节点', onSelect: goNewNode }] : []),
             ...(toggle ? [{ key: 'toggle', label: toggle.label, disabled: busy, onSelect: () => onToggle(toggle) }] : []),

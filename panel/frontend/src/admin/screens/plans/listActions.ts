@@ -46,6 +46,22 @@ export function priceChips(row: Pick<PlanRow, 'kind' | 'prices' | 'reset'>): str
   return chips
 }
 
+/**
+ * 价格列的两行摘要（2026-11-09 后台 UI 第 1 批：每档一枚标签会堆到 4 行，行高忽高忽低）：
+ * 第一行最短周期的价格（一次性就是那一个价）+「共 N 档」，第二行重置包；全部价格放进悬停提示。
+ */
+export function priceSummary(row: Pick<PlanRow, 'kind' | 'prices' | 'reset'>): { main: string; more: string | null; reset: string | null; all: string } {
+  const chips = priceChips(row)
+  const resetChip = row.reset && chips[0] !== '未定价' ? chips[chips.length - 1]! : null
+  const tiers = resetChip ? chips.slice(0, -1) : chips
+  return {
+    main: tiers[0]!,
+    more: tiers.length > 1 ? `共 ${tiers.length} 档` : null,
+    reset: resetChip,
+    all: chips.join('　'),
+  }
+}
+
 /** 权限组列：写权限组名字（最多两个，多的写「等 N 个」）；没绑写「未绑定」并标警示；names 里查不到的是已停用的池 */
 export function lineLabel(
   row: Pick<PlanRow, 'pool_ids' | 'node_count'>,
@@ -137,4 +153,28 @@ export function copyForm(detail: PlanDetail): CreateForm {
     f.resetLimit = strOrNull(detail.reset.limit)
   }
   return f
+}
+
+/**
+ * 把一个套餐在完整顺序里上移或下移一位，返回新的完整 id 顺序。
+ * 「一位」按筛选后看到的邻居算：被筛掉的套餐留在原处，被移动的那个紧挨在可见邻居的前面或后面。
+ * 已经在可见列表的头（尾）时返回 null。
+ */
+export function movedOrder(all: readonly string[], visible: readonly string[], id: string, dir: 'up' | 'down'): string[] | null {
+  const at = visible.indexOf(id)
+  if (at < 0) return null
+  const neighbor = visible[dir === 'up' ? at - 1 : at + 1]
+  if (neighbor === undefined) return null
+  const out = all.filter((x) => x !== id)
+  const pos = out.indexOf(neighbor)
+  if (pos < 0 || !all.includes(id)) return null
+  out.splice(dir === 'up' ? pos : pos + 1, 0, id)
+  return out
+}
+
+/** 表里这一行还能不能上移 / 下移：头尾不行；隐藏组整体排在末尾，跨过组界移动看不出变化，也不行 */
+export function canMove(rows: readonly PlanRow[], id: string, dir: 'up' | 'down'): boolean {
+  const at = rows.findIndex((r) => r.id === id)
+  const neighbor = rows[dir === 'up' ? at - 1 : at + 1]
+  return at >= 0 && neighbor !== undefined && (neighbor.visibility === 'hidden') === (rows[at]!.visibility === 'hidden')
 }

@@ -1,9 +1,12 @@
 #!/bin/bash
 # 误判回放 / 基础设施豁免（DEF-305/306）变异检查：每个变异体必须被测试杀死（出现 FAIL）。
 source /mnt/c/Users/AUAS/.zcode/workspace/draft-5a9ca4ce-8861-4f93-a173-8463fba52177/wsl-dev.sh
+# wsl-dev.sh 把 PANDORA_REPO 写死成主仓库；在 worktree 里跑要传 MUTATE_REPO=<worktree 路径>
+PANDORA_REPO="${MUTATE_REPO:-$PANDORA_REPO}"
 survived=0
 run() { # name dir file regex sedexpr
   cd "$PANDORA_REPO/$2" || exit 97
+  if [ ! -f "$3" ]; then echo "MISSING  $1 ($2/$3)"; survived=$((survived+1)); return; fi
   cp "$3" /tmp/mut.bak
   sed -i "$5" "$3"
   if cmp -s "$3" /tmp/mut.bak; then echo "$1: NO-CHANGE (bad mutant)"; survived=$((survived+1)); return; fi

@@ -1,18 +1,13 @@
 import { useNow } from '../../kit'
 import type { AdminScreenProps } from '../index'
-import { Commission } from '../marketing/Commission'
 import { AdjustTab } from './AdjustTab'
 import { ArrearsTab } from './ArrearsTab'
 import { OrdersTab } from './OrdersTab'
-import { ProvidersTab } from './ProvidersTab'
 
+// 订单模块：订单 / 待处理到账 / 收入调整。支付渠道与佣金提现 11-10 起在「支付」模块（screens/payment）。
 export default function Billing({ tab, rest }: AdminScreenProps) {
   const now = useNow()
   if (tab === 'arrears') return <ArrearsTab now={now} />
-  if (tab === 'providers') return <ProvidersTab now={now} />
   if (tab === 'adjust') return <AdjustTab />
-  // 地址 /billing/commission/<review|withdraw|settings>?status=open|done|all（原 /marketing/commission）
-  if (tab === 'commission') return <Commission rest={rest} />
   return <OrdersTab rest={rest} now={now} />
 }
-

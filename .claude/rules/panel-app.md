@@ -10,9 +10,9 @@ paths:
 
 ## 一个二进制
 - `panel/cmd/pandora` 只调 `app`；子命令在 `panel/internal/app/root.go` 注册：`serve`、`worker`、`migrate`（up / down / status）、`admin`（create、reset-password、grant、revoke、list、has-admin、disable-captcha、guard-reset）、`backup`。
-- `serve`：public（缺省 127.0.0.1:9000）、admin（127.0.0.1:9001）两个 HTTP 监听加节点 gRPC（`grpc.node.addr` 缺省 `:9443`，面板自己终结 mTLS，不经 nginx）。SSE hub、节点会话、心跳都在进程内，按单实例设计。
+- `serve`：public（缺省 127.0.0.1:9000）、admin（127.0.0.1:9001）两个 HTTP 监听加节点 gRPC（`grpc.node.addr` 缺省 `:9443`，面板自己终结 mTLS，不经 nginx）与节点 WebSocket / HTTPS 备用通道（`grpc.node.channel_addr` 缺省 `:9444`，空 = 不起；`app/node_channel.go` 与 gRPC 同一 CA、同一证书源）。SSE hub、节点会话、心跳都在进程内，按单实例设计。
 - `worker`：asynq Server 与 Scheduler，Scheduler 只在 worker 里跑一份；重活放 worker，serve 只管请求。
-- 停机：先让 SSE 长连接结束再 Shutdown HTTP（否则一直等到超时），gRPC 停之前先关节点会话。新加的常驻循环要挂在同一个停机流程里。
+- 停机：先让 SSE 长连接结束再 Shutdown HTTP（否则一直等到超时），gRPC 与 WebSocket / HTTPS 通道停之前先关节点会话。新加的常驻循环要挂在同一个停机流程里。
 
 ## admin 子命令
 - 「第一个管理员从哪来」只走 `pandora admin create`，只在服务器本机跑，不做成 HTTP 接口。

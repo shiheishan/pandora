@@ -5,6 +5,8 @@ paths:
 
 # 后台 · 安全与运维
 
+- 11-10 第五批起模块叫「安全」，4 个页签：待处理 / 防御 / 名单 / 日志，分段与「高级」折叠见 screens-admin.md 第五批一条；本文件里的 `#/security/access`、`#/security/audit`、`#/security/trace`、`/security/switches`、`/security/risk` 等旧地址都由 `LEGACY_TABS` 改写到新地址（访问日志 `#/security/logs/access`、审计 `#/security/logs/audit`、来源排行 `#/security/logs/ranking`、风控分段 `#/security/todo/risk`（旧 `/security/risk` 落到待处理页的默认分段）、降级开关在 `#/security/protect/settings` 页下半），组件文件没动。原因（名单增删、设置保存）11-10 起选填。
+
 - 「访问日志」是 audit_events 与订阅拉取日志的归并（安全事件流），不是 HTTP 访问日志：没有方法、路径、状态码与耗时，设计稿的列按契约换义；没有 total，只能按「这页满没满」翻更早。
 - 这几张表都不在 SSE 监听里，「实时监控」是第一页 5 秒轮询（界面与代码注释都叫实时监控，不叫尾随）；只有降级开关按 `meta.topics` 接 `switches.changed`。
 - 降级开关极性：`enabled` = 功能可用，设计稿的「开启『暂停…』」对应 `enabled=false`。进入降级时原因必填（数据库 CHECK，后端回 409 而不是 422），前端先拦；恢复时可选。
@@ -26,10 +28,25 @@ paths:
   - 降级开关：`Card flush` 里一项一行，暂停中整行 `--danger-soft` 底、开关 `Switch tone="danger"`（红）；缺行的开关不能切换。
   - 注册防护（`users/SignupForm.tsx` 的 security 段）：「人机验证」「注册限制」两节 `SectionTitle variant="group"`，每项一个 kit `SettingRow`（打开才展开配置）；「开启人机验证」= `captcha_provider !== ''`，关掉时前端记住上次选的服务，第一次打开默认 Turnstile；验证服务用 `RadioCards`；邮箱后缀是 `TagInput`（上限 100，表单字段是数组）；整页一个 `SaveBar`（提示「保存时要再验证一次身份」），只提交改过的字段。
 - 溯源总览（`TraceTab.tsx`，数据层 `trace.ts`，10-20）：
-  - 初始排行取地址 `view`（`ips` / `subscribers` / `accounts`，其余落 `ips`），之后切换只是组件状态、不回写地址。
+  - 初始排行取地址 `view`（`ips` / `subscribers` / `accounts` / `clients`，其余落 `ips`），之后切换只是组件状态、不回写地址。
+  - 客户端排行（`clients`，11-10 第 3 批）：两张表「按客户端」「按返回结果」（次数带占比、失败、来源 IP、账号），中文名在 `trace.ts` 的 `clientFamilyLabel` / `fetchResultLabel`；选 30 天时不发请求，显示「客户端排行最多看 7 天」。假后端 `security-trace.ts` 的 `buildClients` 由拉取日志现算，两张表的次数之和都等于概览的拉取次数（`tests/mock-admin-security-trace.test.ts`）。
   - 时间窗 24h / 7d / 30d（`Segmented`，24h 不带 `window` 参数）；选 30d 时提示拉取日志只保留 31 天。概览与 IP 排行是同一个请求（`/v1/trace/ips`），订阅、账号两张排行只在切到时才发请求；都不在 SSE 里、不轮询，换窗口保留上一份数据（`placeholderData`）；整窗聚合较重，`staleTime` 5 分钟、关掉 `refetchOnWindowFocus`，工具条上手动「刷新」（`useRefreshTrace` 作废 `TRACE_KEY` 整组）。「失败」= 拉取结果不是 ok，含到期提示与被限流（页面说明里写明）。
   - IP 默认打码（后端给 `ip_masked` 与 `token`），点「显示」调 `/v1/trace/reveal`，每次都写审计，所以结果不进 react-query 缓存，只放组件状态；关联账号在单元格里展开，链接 `/users/list/<id>`，已注销显示 `traceUserLabel`（与 `userLabel` 同口径）。
   - 账号排行手机上只留「账号」「与他人共用 IP」两列，关联 IP 与登录次数挪到账号下一行（`m-only`；四列时账号列只剩一个字宽）。
   - 排序都是降序、由后端排（`SUB_SORTS` / `ACC_SORTS`，列 key 与 sort 值一致）；订阅排行的「地区数」只在本页内排（`sortByRegions`）。
   - schema 与 `identity/handler/trace.go` 的 DTO 逐键一致、全部必有；假后端在 `dev/mock/admin/security-trace.ts`，由审计行与拉取日志现算（与访问日志、审计页对得上，口径与不同处见 frontend-mock），校验文案与 Go 相同。
 - 设备策略「接近或超出上限的订阅」（`users/DevicePolicy.tsx`）点行直接按后端每行带的 `user_id` 打开用户抽屉的订阅页签（`GET v1/devices` 的 `user_id`，schema 里必填，`ops.test.ts` 守着），不再按邮箱搜一遍；用户已被删时抽屉自己提示找不到。
+- 风控与防御页压短（2026-11-09 后台 UI 第 2 批）：风控一次画 20 张聚类卡，列表下「再显示 N 个（还有 M 个）」，换段从头数；每张卡先列 3 个成员，多的「展开其余 N 个账号」（全展开时整页八千多像素）。防御页各表的时间列（最近命中的请求、行为判定、案件与快照、名单）168 宽、`guard.module.css` 的 `.time` 不换行（150 宽时日期和时刻拆成两行）。
+
+- 告警、工作台与溯源深链（2026-11-10 第 1 批，对照订阅网关补齐）：
+  - 日志页第三个分段「告警」（`#/security/logs/alerts`，`AlertsTab.tsx`；数据层 `alerts.ts` 只放 zod 与纯函数、`alertsQueries.ts` 放查询，外框只 import 后者的 `useAlertCount`，不把列表组件拉进外框分包）：待确认 / 全部（地址 `?state=all`、`?o=` 翻页），每条一张卡（级别标签、标题、最近一次时间〔悬停看第一次〕、「来源 · 节点 · 已触发 N 次」、正文、建议），「确认」与页头「全部确认」；查询挂 `alerts.changed`，计数另 60 秒兜底。假后端 `dev/mock/admin/alerts.ts`（五条种子，两条已确认），守卫 `tests/mock-admin-alerts.test.ts`。
+  - 徽标：`guardBadges(attention, alerts)` 把待确认告警算进侧栏「安全」的数，落在「日志」页签与「告警」分段；`AttentionBar` 第一项「待确认告警 N 条」。
+  - 工作台（`Workbench.tsx`）：安全模块每页页头一个「工作台 N」按钮（N = 待确认告警 + 待复核账号 + 处理中案件），点开右侧抽屉：最近 5 条待确认告警（就地确认、全部确认、看全部）与待处理五项（建议封禁、关注、案件、24 小时要求验证、24 小时本应拦截），每项链到处理页；抽屉打开才取列表。
+  - 溯源深链：`#/security/todo/trace?ip=<IP>` / `?account=<用户 id>` 直接打开画像抽屉，`?q=` 预填并搜索（`behaviorLogic.ts` 的 `traceStartOf`，`SearchCard` 按查询串做 key 重挂）。⌘K 的「溯源」组靠它（见 frontend-shells.md）。后端搜索整串是 UUID 时按用户 id 找账号（`guard/service/profile.go` 的 `Search`）。
+
+- 风控页的看法（2026-11-10 第 3 批，`RiskTab.tsx` 顶部 `Segmented`「风控看法」，地址 `?lens=`）：同源 IP（缺省，原来的聚类卡片与设备策略）/ 境外注册（`OverseasView.tsx`，数据层 `overseas.ts`）。境外注册：时间窗 7 / 30 / 90 天（缺省 30），概览四格（注册账号、境外注册、已转正与转正率、共用出口未计），按地区一行，名单分「全部 / 已转正 / 未转正」（前端过滤），列：账号（链到用户详情，`traceUserLabel`）、注册时间、注册 IP · 归属地（机房标签）、同 IP 注册、已用流量（没订阅写「没有订阅」）、转正。只看不拦，页面写明「只作线索，不改风险等级」。查询 `useOverseas`，不轮询、5 分钟新鲜。假后端 `overseasReport` 由注册审计现算（种子第 5、16、27、38 位在境外注册，`OVERSEAS_REG`；画像的 `registered_geo` / `registered_overseas` 同步改成按 GEO 现算）。
+
+- 访问日志工具（2026-11-10 第 3 批，`AccessTools.tsx`，对照订阅网关）：工具栏右端「导出」按当前分段与筛选取 `GET v1/access-log/export`（`logic.ts` 的 `accessExportQuery`：同 `accessQuery`、去掉分页；`api.requestRaw` + `saveFile`），最多 5000 条，后端记审计 `security.access_exported`。工具栏下一行「常用筛选」：预设是分段 + IP + 账号片段，存在 localStorage `pandora-admin-access-presets`（`access-presets.ts`，≤10 个、名字 ≤20 字、同名覆盖，脏数据丢掉；登记在 `tests/xss-sinks.test.ts`），点预设直接改地址。IP 格前有勾选框，勾选按 IP 记（同一 IP 的几行一起勾，轮询来的新行不丢，换筛选清空），勾了出 `BulkBar`「加入拦截名单 / 加入放行名单」，弹窗（`AddIpsDialog`：范围缺省订阅与网站、有效期拦截缺省 1 天、备注、原因选填）走防御名单的 `POST v1/guard/rules`，网段与自锁校验在后端。假后端 `dev/mock/admin/security.ts` 的 `accessExport` 与列表同一份筛选（`accessList(ctx, true)`）。
+
+- 每日额度与自动封禁（2026-11-10 第 2 批，后端见 panel-http.md 同名一节）：防御设置页「订阅防御」卡下面一张「拉取额度与自动封禁」卡：每日额度数字框（0 = 不限）+「自动临时封禁坏来源」`SettingRow`（打开才展开次数与时长两个框），默认都关；`logic.ts` 的 `settingsProblems` 与后端同文案。名单表多「有效期」列（`ruleExpiryText`：永久 / 已过期 / 某时到期），自动封禁的行备注前有「自动」标签；添加名单弹窗多「有效期」下拉（`EXPIRY_OPTIONS`：永久、1 小时、1 天、7 天、30 天）。原因 `daily_quota`、`auto_ban` 的中文名在 `REASON_LABEL`，审计 `guard.rule.auto_ban` 在 `ACTION_NAMES`。假后端 `dev/mock/admin/guard.ts` 同口径（种子带一条自动封禁）。
+- 风控「关联团伙」看法（`?lens=rings`，`RingsView.tsx`，数据层 `rings.ts`，11-10 第 3 批 d）：说明一句（连线规则、共用出口、只作线索）、概览三格（团伙、涉及账号、共用出口未连线），每伙一张卡（沿用风控卡片样式）：人数、依据摘要（`linkSummary`，5 人以上红、3 人以上黄）、最近出现；每条连线一行（`linkText`：类型、IP、账号数，设备连线接 `deviceText`）；成员前 3 个，多的展开（邮箱链到用户详情、状态、注册时间、登录记录）。一次画 20 伙。假后端 `ringsReport` 由注册审计与 `DEVICE_PROBES` 种子现算（第 7、19、33 位连成一伙，第 40 位同款设备换 IP 不连）；与 Go 不同处：设备这一路不按 IP 上的账号数判共用出口（种子小）。

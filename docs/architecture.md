@@ -148,7 +148,7 @@ nodeapi/                         buf 生成的 Go 代码，单独的 Go module�
 | giftcard | gift_card_templates、gift_card_prizes、gift_card_codes、gift_card_redemptions、gift_card_batches | 发放调 subscription、ledger 的 service |
 | subscription | subscriptions、subscription_events、subscription_credentials、quota_balances（含本期赠送 bonus_value，00053）、traffic_reset_logs、subscription_usage_daily、subscription_fetch_log、subscription_trials、subscription_domain_groups、subscription_domains、subscription_domain_group_user_groups（订阅域名分组，00048） | 状态口径（生效、可救回、已停用）只在这里定义；节点上报的扣量调它的批量扣量方法 |
 | node | servers、nodes、node_pools、node_pool_user_groups、node_ca（面板 CA）、server_identities、bootstrap_tokens、node_outbounds、node_routes、route_groups、route_group_members、node_traffic_reports、node_traffic_hourly、node_user_traffic_hourly、node_metrics、node_alive_ips、node_relays（中转节点，00045）、node_ech_keys（ECH 密钥，00045）、server_upgrades（在线升级任务，00060） | 后台编排、gRPC 会话、接入、流量入账（入账后调 subscription 扣量）。设计里的 node_configs、node_config_applications、node_user_traffic_daily、node_tasks 没有建：配置文档每次由节点与路由表现算，应用结果按会话回执记在 nodes 上，小时汇总在入账时同事务写 |
-| notify | announcements、notification_templates、notification_preferences、notification_deliveries、notification_inbox、notification_events、notify_scan_cursors、telegram_bindings、telegram_bind_codes、telegram_ticket_messages | 站内信、邮件、Telegram（含管理员群组提醒与工单提醒消息映射） |
+| notify | announcements、notification_templates、notification_preferences、notification_deliveries、notification_inbox、notification_events、notify_scan_cursors、telegram_bindings、telegram_bind_codes、telegram_ticket_messages、admin_alerts | 站内信、邮件、Telegram（含管理员群组提醒与工单提醒消息映射）、后台告警中心 |
 | support | tickets、ticket_messages、ticket_macros | 工单 |
 | content | content_pages | 内容页 |
 | appearance | site_themes、site_slots | 主题和槽位 |
@@ -428,7 +428,24 @@ handler 里现在的业务逻辑（第 4 节附表：公告状态机、访问日
 
 ### 11.4 网络
 
-gRPC 端口直接对外，由面板进程自己终结 mTLS，不经 nginx（经 nginx 终结的话，信任链会断在 nginx）。nginx 里节点相关的 HTTP location 全部删除；`/pdnd/*` 安装包仍由 public 提供。
+gRPC 端口（:9443）直接对外，由面板进程自己终结 mTLS，不经 nginx（经 nginx 终结的话，信任链会断在 nginx）。nginx 里节点相关的 HTTP location 全部删除；`/pdnd/*` 安装包仍由 public 提供。备用通道的网络口径见 11.7。
+
+### 11.7 三条通道互备（2026-11-09）
+
+目的：节点到面板原来只有 gRPC 一条路，被封、被 QoS 就只能靠磁盘缓存撑着。现在同一条会话可以走 gRPC、WebSocket、HTTPS 长轮询三种传输，面板决定优先序，一条坏了节点自动换下一条。
+
+| 项 | 做法 |
+|---|---|
+| 线格式 | 不变：三条通道搬同一套 `SessionRequest` / `SessionResponse`。WebSocket 与 HTTPS 用 `nodeapi/framing`（1 字节种类 + 4 字节大端长度 + protobuf；结束一帧状态：2 字节码 + 原因，码表对应面板 `wire.Code`）。`Hello.transport` 报本条流走的通道，`Welcome.transport_policy` 下发优先序 |
+| 面板监听 | gRPC :9443 不动；新 TLS 监听 `grpc.node.channel_addr`（缺省 :9444）同时承载 WebSocket（`/pandora/node/v1/ws/session`、`/ws/enroll`）与 HTTPS（`/enroll`、`/poll/{open,send,recv,close}`，头 `X-Pandora-Session`）。两个端口才有「一个被封另一个还在」的意义；安装器放行 9444 |
+| 面板侧结构 | 业务在传输无关的 `module/node/wire`（Driver.Run、Enroll、ServerTLS、AuthorizeTLS），`grpc/` 与 `channel/` 只做握手、取证书、帧与错误翻译；会话层、对齐、纪元推送、Tombstone 全部复用，一台实例同一时刻仍只有一条会话 |
+| 鉴权 | 不降级：三条通道都验同一张 CA 签的客户端证书。gRPC、HTTPS 由面板进程终结外层 mTLS（直连，不经 CDN）；WebSocket 在帧内再跑一层 TLS 1.3 + 客户端证书（内层 mTLS），外层可以经 Cloudflare 终结（节点配置 `wscdn=<通信域名>`，外层按系统根验域名），CDN 只见密文，身份与 gRPC 同一套 |
+| 优先序 | settings `node.transport_order`（后台「域名分工」卡「节点主用通道」下拉，缺省 grpc → websocket → https），建流时放进 Welcome；节点落盘 `transport.json`，面板不可达时也按上次的顺序试 |
+| 节点切换 | 同一条通道连续 2 条流拿不到 Welcome 就换下一条配置了地址的通道（退避不复位）；在备用通道上稳定后每 10 分钟探一次优先通道，探通就断掉当前流、立刻在优先通道上重建（一次 Hello 对齐，代价小） |
+| 身份失效 | gRPC：PermissionDenied + trailer `x-pandora-reenroll: required`；帧通道：状态码 `CodeReenroll`（HTTPS 另加头 `X-Pandora-Reenroll: required`）。节点统一成 `errReenrollRequired`，与 Tombstone 同样停止重连 |
+| 接入 | 安装命令带 `--channel 'ws=<host:9444>,https=<host:9444>'`（`InstallTarget.ChannelPort`），写进 `config.json` 的 `panel.channels`；gRPC 接入失败依次经 HTTPS、WebSocket 接入，同一 request_id，CA 指纹三条路都验 |
+| 后台 | 服务器 DTO 与机器列表带 `transport`，副标题显示「经 gRPC / WebSocket / HTTPS 轮询」 |
+| 不做 | gRPC-Web、多通道同时在线做负载分担、改线格式、HTTPS 经 CDN |
 
 ### 11.5 pdnd 端
 
@@ -486,7 +503,7 @@ gRPC 端口直接对外，由面板进程自己终结 mTLS，不经 nginx（经 
 | `node:defense_publish` / `node:defense_decide` / `node:crowdsec_sync` / `node:defense_alerts` | 防御体系（DEF-401～702）：规则包编译签发每分钟、决策引擎每 5 分钟、CrowdSec 决定流同步每分钟、防御告警评估每分钟（见 `docs/node-defense/`、RUNBOOK 第 18 章） | 1–2m | low |
 
 - 节点流量的小时汇总在入账时同事务写入（`node_traffic_hourly`、`node_user_traffic_hourly`），不设设计里的 `node:traffic_rollup` 任务。
-- 保留期清理覆盖的表：原有的 node_metrics、node_traffic_reports、各级流量汇总、node_alive_ips、subscription_fetch_log、activity_daily；新补的 idempotency_keys、registration_sessions、verification_codes、plugin_hook_deliveries、user_generation_jobs（结果清除后 N 天删行）、notification_deliveries、telegram_ticket_messages（与投递记录同保留期）。各表的保留期按第 18 节 Q5。
+- 保留期清理覆盖的表：原有的 node_metrics、node_traffic_reports、各级流量汇总、node_alive_ips、subscription_fetch_log、activity_daily；新补的 idempotency_keys、registration_sessions、verification_codes、plugin_hook_deliveries、user_generation_jobs（结果清除后 N 天删行）、notification_deliveries、telegram_ticket_messages（与投递记录同保留期）、admin_alerts（按最近一次触发留 180 天）。各表的保留期按第 18 节 Q5。
 - 「支付开通后发通知」改为在开通的事务里直接写 delivery，不再靠 `ScanPaidOrders` 回看 2 小时（扫描器停机超过 2 小时会漏发）。
 - 留在 serve 里、不进 asynq 的：心跳合并、节点会话、SSE hub。删除的：nonce 清理、epoch LISTEN、节点存活巡检（会话在不在就是在线状态）。
 

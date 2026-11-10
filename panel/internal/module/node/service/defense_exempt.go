@@ -250,7 +250,7 @@ func parseExemptionPrefix(raw string) (netip.Prefix, string) {
 }
 
 // CreateExemption 新增一条人工豁免：校验、去重、限条数、写审计，一个事务。
-// 备注必填：豁免会让一段地址永远不被封，事后必须说得清是谁、为什么放行。
+// 备注选填（11-10 起），写了进审计。
 func (s *Service) CreateExemption(ctx context.Context, in DefenseExemptionInput) (Exemption, error) {
 	now := s.now().UTC().Truncate(time.Microsecond)
 	fields := map[string]string{}
@@ -259,9 +259,7 @@ func (s *Service) CreateExemption(ctx context.Context, in DefenseExemptionInput)
 		fields["prefix"] = msg
 	}
 	note := strings.TrimSpace(in.Note)
-	if note == "" {
-		fields["note"] = "必填：写明为什么豁免（会进审计）"
-	} else if utf8.RuneCountInString(note) > DefenseExemptionNoteMax {
+	if utf8.RuneCountInString(note) > DefenseExemptionNoteMax {
 		fields["note"] = "备注最多 200 字"
 	}
 	var exp *time.Time

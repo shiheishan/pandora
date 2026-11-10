@@ -60,7 +60,7 @@ paths:
 - 门户链接列表：`MyLinks` 列续费窗口没关的订阅（过期可救回仍列，`Expired` 只读）（`service/links.go`）
 - 门户换链：仅 `StateLive`；过期回 `ErrRotateWhileExpired`（`service/rotate.go`）
 - `rotateLocked`：吊销凭据、签新凭据、`RotateProxyUUID`、事件 `link_rotated`、审计、`notifyRoster`（`service/rotate.go`）
-- 门户限频：`handler/delivery.go` 的 `rotateRules`（间隔 10 分钟、每份 24h 5 次、账号 24h 20 次）；后台 `AdminRotate` 不限频、要原因进审计
+- 门户限频：`handler/delivery.go` 的 `rotateRules`（间隔 10 分钟、每份 24h 5 次、账号 24h 20 次）；后台 `AdminRotate` 不限频、原因选填（≤200 字，11-10 起；后台改订阅的原因一律选填，`cleanText` 的 `minReasonRunes = 0`，没填审计里没有 reason）
 - 后台换链接通知属主（用户 10-21 定）：`AdminRotate` 在同一事务里调 `LinkNotifier.LinkRotatedByAdmin`（`service/link_notify.go`，app 适配到 notify 的 `NotifyLinkRotated`，模板 `subscription.link_rotated`），返回错误时换链接一起回滚；门户 `MyRotate` 不通知。加时长、加流量、重置流量不通知。`LinkNotifier` 在 `MissingPorts` 里
 - 备注名：`NormalizeLabel`（`service/label.go`），配置名 `render.ProfileName`（`render/profile.go`，「站点名 · 备注名」，没起名只有站点名，不带套餐名，2026-11-09）；路由 `sub_rename` 每分钟 10 次（`handler/handler.go`）
 - 复制订阅链接的审计（2026-11-04，替代 ez-theme 的 `plugin/audit/sub-copy`）：门户复制按钮成功后调 `POST v1/me/subscriptions/:id/link-copied`（`handler/public.go` 的 `linkCopied`，204，按账号每分钟 20 次 `sub_link_copied`），`Service.NoteLinkCopied` 只认本人的份（别人的、不存在的都回 404）并写审计 `subscription.link_copied`（`ActionLinkCopied`，不带链接与令牌，来源 IP 与 UA 由审计层统一附带）。前端 `common/subscriptions.ts` 的 `useReportLinkCopied`，复制的四处（我的套餐、LinkBox、导入页两处）成功后上报，失败不打扰用户；主题（skin）不做这件事。守卫：`service/link_copied_pg_test.go`（本人上报记一条且不含令牌、别人的份与不存在的回 404 不写审计、未登录 401）。
@@ -76,8 +76,8 @@ paths:
 - 开通 `Provision`：按套餐类型与流量重置方式建 cycle、month 或 total 流量行（`service/provision.go`）；注册试用 `GrantSignupTrial` 与它共用 `provisionAt`（指定起止），不建订单、不计佣，每人终身一次（`subscription_trials` 主键，只追加），套餐不可用时记日志跳过（`service/trial.go`）
 - 试用标记（P13，用户 10-21 定）：门户 `MySubscriptions` 按本人一次 `repo.TrialSubscriptionIDs`（按 `subscription_trials.user_id` 主键）填 `IsTrial`，DTO `is_trial`；不放进 `summarize`，免得 order、giftcard 的 `ByUser` 每次多一条 SQL（`service/portal.go`、`repo/trials.go`）。后台用户详情、用户列表经 `AdminSubs`（`service/admin_reads.go`）整页一次 `TrialSubscriptionIDs` 批量填 identity `AdminSub.IsTrial`（DTO `is_trial`，列表与详情同一入口）
 - 注销账号 `CloseUserSubscriptions`：identity 在注销事务里调，生效中的改 expired（到期截到现在）、关续费窗口、吊销全部凭据，提交后通知名单（`service/close.go`）
-- 后台直接改：`AdminSetPeriodEnd` 只改生效中的到期时刻（晚于现在、10 年内，不折算流量），`AdminSetQuotaLimit` 按「指标 + 周期」改一行当期上限（0–10 TiB 或不限，下个周期滚动按套餐当前版本重设）；都要原因，各写一条订阅事件（`period_end_set` / `quota_limit_set`，状态不变）与审计，并推实时变更（`service/admin_edit.go`）
-- 后台终止订阅 `AdminTerminate`（2026-11-08，`service/terminate.go`，`POST /v1/subscriptions/:id/terminate`，重新验证 + 原因 5–200 字，审计 `subscription.terminated_by_admin`）：生效中的改 expired（到期截到现在）、关续费窗口、吊销该份全部凭据（原因 `admin_terminated`）、提交后通知名单；记录与账本都留，不退款，不动用户账号；已终止（expired 且窗口已关）回 409 `ErrAlreadyTerminated`。没有物理删除订阅：订阅被订单、礼品卡、流量账引用（用户 2026-11-08 选「终止并留存」）。
+- 后台直接改：`AdminSetPeriodEnd` 只改生效中的到期时刻（晚于现在、10 年内，不折算流量），`AdminSetQuotaLimit` 按「指标 + 周期」改一行当期上限（0–10 TiB 或不限，下个周期滚动按套餐当前版本重设）；原因选填（≤500 字），各写一条订阅事件（`period_end_set` / `quota_limit_set`，状态不变）与审计，并推实时变更（`service/admin_edit.go`）
+- 后台终止订阅 `AdminTerminate`（2026-11-08，`service/terminate.go`，`POST /v1/subscriptions/:id/terminate`，原因选填 ≤200 字（11-10 起），审计 `subscription.terminated_by_admin`）：生效中的改 expired（到期截到现在）、关续费窗口、吊销该份全部凭据（原因 `admin_terminated`）、提交后通知名单；记录与账本都留，不退款，不动用户账号；已终止（expired 且窗口已关）回 409 `ErrAlreadyTerminated`。没有物理删除订阅：订阅被订单、礼品卡、流量账引用（用户 2026-11-08 选「终止并留存」）。
 - 后台改订阅（改到期、改上限、加时长、加流量、重置流量、改设备数、换链接、终止）一律经 `lockForAdmin` / `rejectDeletedOwner`：先不加锁读出属主，经 identity 的 `IsDeleted`（给用户行加共享锁）拒已注销账号 409，再锁订阅行（`service/internal.go`）。给 order/giftcard 的写方法（Provision、Renew、Extend 等）不在这里判断：注销时待付订单已在同一事务里取消，order、giftcard 在各自事务开头判断。
 
 ## 送流量
@@ -131,4 +131,4 @@ paths:
 - 回滚：Down 以 NOT VALID 加回旧 CHECK（已写入的 revoked 行改不掉），回滚代码前别回滚迁移。
 - 订阅 `filter` 参数与 Xboard 同口径（2026-11-05）：关键字（`|`、`,`、`｜` 分隔，≤20 字，小写化）命中节点名子串，或等于节点的某个标签（整串相等，按小写比；`render.Node.Tags` 由 node 的 `DeliveryNodeRow.Tags` 带出，只用于过滤，不写进任何订阅格式；`render/request.go` 的 `nodeMatches`）。标签仍只在后台编辑，订阅与门户不显示（用户 10-14 定的口径没变）。守卫：`render/request_test.go` 的 `TestFilterNodesMatchesNameOrTag`。
 - 管理员自己的订阅链接（2026-11-05，用户：「管理员直接在后台显示订阅链接」）：`RegisterAdmin` 多挂一条 `GET /v1/me/subscription-links`（与门户同一个 handler，按登录主体取本人名下的订阅，不写查看审计）；后台账号菜单「我的订阅」（`admin/MySubscriptionDialog.tsx`，不缓存）显示并复制；账号名下没有订阅时提示去「用户」里开通一份。管理员订阅拿全部在线节点（含只给管理员用的权限组 boos）。
-- 后台复制别人的订阅链接 `POST /v1/subscriptions/:id/reveal`（2026-11-08，用户定）：不要求重新认证（后台已无此机制），原因选填（≤200 字，没填审计记「后台复制订阅链接」），审计 `link_revealed_by_admin` 照写（链接本身不进审计）；换链接 `rotate` 仍要重认证与 ≥5 字原因。
+- 后台复制别人的订阅链接 `POST /v1/subscriptions/:id/reveal`（2026-11-08，用户定）：不要求重新认证（后台已无此机制），原因选填（≤200 字，没填审计记「后台复制订阅链接」），审计 `link_revealed_by_admin` 照写（链接本身不进审计）；换链接 `rotate` 的原因 11-10 起也选填（≤200 字）。

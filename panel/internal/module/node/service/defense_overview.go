@@ -5,6 +5,7 @@ package service
 import (
 	"context"
 	"net/netip"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -17,11 +18,17 @@ import (
 )
 
 const (
-	// DefenseOverviewDefaultHours 与 DefenseOverviewMaxHours 是总览窗口（小时）的缺省与上限（小时汇总保留 30 天）。
+	// DefenseOverviewDefaultHours 与 DefenseOverviewMaxHours 是总览窗口（小时）的缺省与上限（小时汇总保留一年）。
 	DefenseOverviewDefaultHours = 24
 	DefenseOverviewMaxHours     = DefenseHourlyRetentionDays * 24
-	// DefenseOverviewTopSources 是来源排行的条数。
-	DefenseOverviewTopSources = 20
+	// DefenseOverviewTopSources 是来源排行返回的条数；defenseOverviewRankPool 是参与排序的候选数：先按事件数取候选，
+	// 再给候选逐个画像、按风险分排，免得给窗口内全部来源画像。
+	DefenseOverviewTopSources = 50
+	defenseOverviewRankPool   = 100
+	// DefenseOverviewTopInbounds 是「按入站」小表的条数。
+	DefenseOverviewTopInbounds = 20
+	// defenseAttentionAutoWindow 是结论层数「自动建了几条规则」的回看窗口。
+	defenseAttentionAutoWindow = 24 * time.Hour
 )
 
 // DefenseScenarioNames 是场景编号到名字的对照，与节点内核的 Scenario 名字和线格式 DefenseScenario 一一对应
@@ -50,8 +57,12 @@ type DefenseOverviewView struct {
 	Totals      repo.DefenseTotalsRow
 	Scenarios   []DefenseScenarioView
 	Hours       []repo.DefenseHourRow
-	Sources     []DefenseSourceView
-	Servers     []DefenseServerView
+	// Sources 是陌生来源排行：按风险分降序（分数相同按事件数），最多 DefenseOverviewTopSources 条。
+	Sources  []DefenseSourceView
+	Inbounds []DefenseInboundView
+	Servers  []DefenseServerView
+	// Attention 是结论层：待处置事项与每台服务器的一句话结论。
+	Attention DefenseAttention
 	// Effective 是每台服务器的有效开关（全局与所在池覆盖取最保守的一档）。总览页的「期望」列用它，
 	// 而不是全局那一份——否则有池覆盖的节点会被误判成「待应用」。读失败时为空，页面退回按全局显示。
 	Effective map[uuid.UUID]repo.DefenseEffRow
@@ -71,6 +82,12 @@ type DefenseScenarioView struct {
 	Sources int64
 }
 
+// DefenseSourceRuleView 是来源此刻生效的最严规则：级别与到期时间。
+type DefenseSourceRuleView struct {
+	Level     int
+	ExpiresAt time.Time
+}
+
 // DefenseSourceView 是来源排行里的一行。
 type DefenseSourceView struct {
 	Source      string
@@ -85,6 +102,19 @@ type DefenseSourceView struct {
 	Class ipintel.Class
 	// Risk 是来源画像（评分 + 证据，仅建议）；读不到数据时为 nil。
 	Risk *defprofile.Result
+	// Rule 是此刻把它封着的规则（有多条取级别最高、到期最晚的）；没有为 nil。
+	Rule *DefenseSourceRuleView
+}
+
+// DefenseInboundView 是「按入站」小表的一行：哪个节点被碰得最多、来自几个陌生来源、主要是什么场景。
+type DefenseInboundView struct {
+	Inbound     string
+	NodeName    string
+	Events      int64
+	Sources     int64
+	Strangers   int64
+	Servers     int64
+	TopScenario string
 }
 
 // DefenseOverview 读最近 hours 小时的防御总览；hours 非法（≤0 或超限）取缺省 / 上限。
@@ -97,7 +127,7 @@ func (s *Service) DefenseOverview(ctx context.Context, hours int) (DefenseOvervi
 	}
 	now := s.now().UTC()
 	since := now.Add(-time.Duration(hours) * time.Hour).Truncate(time.Hour)
-	o, err := s.repo.DefenseOverviewSince(ctx, since, DefenseOverviewTopSources)
+	o, err := s.repo.DefenseOverviewSince(ctx, since, defenseOverviewRankPool, DefenseOverviewTopInbounds)
 	if err != nil {
 		return DefenseOverviewView{}, err
 	}
@@ -107,35 +137,13 @@ func (s *Service) DefenseOverview(ctx context.Context, hours int) (DefenseOvervi
 			Code: int(sc.Scenario), Name: DefenseScenarioName(int(sc.Scenario)), Events: sc.Events, Sources: sc.Sources,
 		})
 	}
-	for _, src := range o.Sources {
-		var names []string
-		for _, f := range strings.Split(src.Scenarios, ",") {
-			if n, err := strconv.Atoi(f); err == nil {
-				names = append(names, DefenseScenarioName(n))
-			}
-		}
-		row := DefenseSourceView{
-			Source: src.Source, Events: src.Events, MaxLevel: int(src.MaxLevel), Scenarios: names, Servers: src.Servers,
-			FirstSeen: src.FirstSeen.UTC(), LastSeen: src.LastSeen.UTC(), ObserveOnly: src.ObserveOnly,
-			Class: ipintel.Class{Kind: ipintel.KindUnknown},
-		}
-		if ip, err := netip.ParseAddr(strings.TrimSuffix(src.Source, "/64")); err == nil {
-			row.Class = s.ClassifySource(ctx, ip)
-		}
-		v.Sources = append(v.Sources, row)
+	for _, in := range o.Inbounds {
+		v.Inbounds = append(v.Inbounds, DefenseInboundView{
+			Inbound: in.Inbound, NodeName: in.NodeName, Events: in.Events, Sources: in.Sources, Strangers: in.Strangers, Servers: in.Servers,
+			TopScenario: DefenseScenarioName(int(in.TopScenario)),
+		})
 	}
-	if len(v.Sources) > 0 {
-		raw := make([]string, len(v.Sources))
-		for i, r := range v.Sources {
-			raw[i] = r.Source
-		}
-		profiles := s.ProfileSources(ctx, raw)
-		for i := range v.Sources {
-			if p, ok := profiles[v.Sources[i].Source]; ok {
-				v.Sources[i].Risk = &p
-			}
-		}
-	}
+	v.Sources, v.Attention.HighRiskOpen = s.rankDefenseSources(ctx, o.Sources, now)
 	// 数据集状态读失败不拖垮总览：只是页面上看不到这一块。
 	if st, err := s.IPIntelStatus(ctx); err == nil {
 		v.Intel = &st
@@ -156,5 +164,82 @@ func (s *Service) DefenseOverview(ctx context.Context, hours int) (DefenseOvervi
 			v.Effective = eff
 		}
 	}
+	// 结论层：规则计数与激增判定读失败只是少那一条，不拖垮总览。
+	in := attentionInput{Now: now, Servers: o.Servers, Effective: v.Effective, Global: v.Settings, HighRiskOpen: v.Attention.HighRiskOpen}
+	hourStart := now.Truncate(time.Hour)
+	if hrs, err := s.repo.DefenseHourlyTotals(ctx, hourStart.Add(-25*time.Hour), hourStart); err == nil {
+		in.Hours = hrs
+	}
+	if rc, err := s.repo.DefenseRuleCounts(ctx, now, now.Add(-defenseAttentionAutoWindow)); err == nil {
+		in.Rules = rc
+	}
+	v.Attention = defenseAttention(in)
 	return v, nil
+}
+
+// rankDefenseSources 给候选来源归类、画像、查生效规则，按风险分排序后取前 DefenseOverviewTopSources 条；
+// 同时数出评分 ≥ high 且没有生效规则的个数（只在候选里数：候选之外的来源事件更少，画像也分不高）。
+func (s *Service) rankDefenseSources(ctx context.Context, rows []repo.DefenseSourceRow, now time.Time) ([]DefenseSourceView, int) {
+	if len(rows) == 0 {
+		return nil, 0
+	}
+	views := make([]DefenseSourceView, 0, len(rows))
+	raw := make([]string, 0, len(rows))
+	for _, src := range rows {
+		var names []string
+		for _, f := range strings.Split(src.Scenarios, ",") {
+			if n, err := strconv.Atoi(f); err == nil {
+				names = append(names, DefenseScenarioName(n))
+			}
+		}
+		row := DefenseSourceView{
+			Source: src.Source, Events: src.Events, MaxLevel: int(src.MaxLevel), Scenarios: names, Servers: src.Servers,
+			FirstSeen: src.FirstSeen.UTC(), LastSeen: src.LastSeen.UTC(), ObserveOnly: src.ObserveOnly,
+			Class: ipintel.Class{Kind: ipintel.KindUnknown},
+		}
+		if ip, err := netip.ParseAddr(strings.TrimSuffix(src.Source, "/64")); err == nil {
+			row.Class = s.ClassifySource(ctx, ip)
+		}
+		views = append(views, row)
+		raw = append(raw, src.Source)
+	}
+	profiles := s.ProfileSources(ctx, raw)
+	rules, err := s.repo.ActiveDefenseRulesForSources(ctx, raw, now)
+	if err != nil {
+		rules = nil
+	}
+	highOpen := 0
+	for i := range views {
+		if p, ok := profiles[views[i].Source]; ok {
+			views[i].Risk = &p
+		}
+		for _, r := range rules[views[i].Source] {
+			cur := views[i].Rule
+			if cur == nil || int(r.Level) > cur.Level || (int(r.Level) == cur.Level && r.ExpiresAt.After(cur.ExpiresAt)) {
+				views[i].Rule = &DefenseSourceRuleView{Level: int(r.Level), ExpiresAt: r.ExpiresAt.UTC()}
+			}
+		}
+		if views[i].Rule == nil && views[i].Risk != nil && (views[i].Risk.Band == defprofile.BandHigh || views[i].Risk.Band == defprofile.BandSevere) {
+			highOpen++
+		}
+	}
+	score := func(v DefenseSourceView) int {
+		if v.Risk == nil {
+			return 0
+		}
+		return v.Risk.Score
+	}
+	sort.SliceStable(views, func(i, j int) bool {
+		if a, b := score(views[i]), score(views[j]); a != b {
+			return a > b
+		}
+		if views[i].Events != views[j].Events {
+			return views[i].Events > views[j].Events
+		}
+		return views[i].Source < views[j].Source
+	})
+	if len(views) > DefenseOverviewTopSources {
+		views = views[:DefenseOverviewTopSources]
+	}
+	return views, highOpen
 }

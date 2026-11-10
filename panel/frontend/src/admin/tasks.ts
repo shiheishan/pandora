@@ -67,36 +67,31 @@ export interface NavBadge {
   hot?: boolean
 }
 
+const staleLabel = (stale: Extract<TaskItem, { kind: 'orders_pending_stale' }>) =>
+  `超时未支付订单 ${stale.count} 个：下单超过 ${Math.round(stale.threshold_seconds / 60)} 分钟还没到账，与「待处理到账」无关`
+
 /**
- * 侧栏徽标：工单 = tickets_open（红）、订单与收款 = orders_pending_stale + withdrawals_pending、节点与服务器 = nodes_offline；为 0 的不返回。
- * 证书异常只在仪表盘出卡，不进侧栏徽标。订单与收款的数字与仪表盘「超时未支付订单」同口径，不含「待处理到账」（钱到了没对上订单，另一回事）
+ * 侧栏徽标：工单 = tickets_open（红）、订单 = orders_pending_stale、支付 = withdrawals_pending、节点 = nodes_offline；为 0 的不返回。
+ * 证书异常只在仪表盘出卡，不进侧栏徽标。订单的数字与仪表盘「超时未支付订单」同口径，不含「待处理到账」（钱到了没对上订单，另一回事）。
+ * 11-10 起订单与支付是两个模块，提现待审核挂在「支付」上（以前合在「订单与收款」一个数里）。
  */
 export function navBadges(items: readonly TaskItem[] | undefined): Partial<Record<ModuleKey, NavBadge>> {
   if (!items) return {}
   const out: Partial<Record<ModuleKey, NavBadge>> = {}
   const tickets = taskCount(items, 'tickets_open')
   if (tickets > 0) out.tickets = { count: tickets, label: `待处理工单 ${tickets} 个`, hot: true }
-  // 订单与收款的徽标合并两项：超时未支付订单（出了页签「订单」）与提现待审核（出了页签「佣金与提现」，11-02 从营销挪来）
   const stale = items.find((i): i is Extract<TaskItem, { kind: 'orders_pending_stale' }> => i.kind === 'orders_pending_stale')
-  const staleCount = stale?.count ?? 0
+  if (stale && stale.count > 0) out.billing = { count: stale.count, label: staleLabel(stale) }
   const withdrawals = taskCount(items, 'withdrawals_pending')
-  if (staleCount + withdrawals > 0) {
-    const parts: string[] = []
-    if (stale && staleCount > 0) {
-      const minutes = Math.round(stale.threshold_seconds / 60)
-      parts.push(`超时未支付订单 ${staleCount} 个：下单超过 ${minutes} 分钟还没到账，与「待处理到账」无关`)
-    }
-    if (withdrawals > 0) parts.push(`提现待审核 ${withdrawals} 笔`)
-    out.billing = { count: staleCount + withdrawals, label: parts.join('；') }
-  }
+  if (withdrawals > 0) out.payment = { count: withdrawals, label: `提现待审核 ${withdrawals} 笔` }
   const nodes = taskCount(items, 'nodes_offline')
   if (nodes > 0) out.nodes = { count: nodes, label: `离线节点 ${nodes} 个` }
   return out
 }
 
 /**
- * 页签上的数字：把侧栏徽标拆回各页签，加起来就是侧栏那个数。键是「模块:页签」，为 0 的不返回。
- * 订单与收款 = 订单（超时未支付）+ 佣金与提现（提现待审核）；节点与服务器 = 节点（离线）。
+ * 页签上的数字：把侧栏徽标落到模块里对应的页签上，与侧栏的数相等。键是「模块:页签」，为 0 的不返回。
+ * 订单 = 「订单」页签（超时未支付）；支付 = 「佣金与提现」页签（提现待审核）；节点 = 「节点」页签（离线）。
  * 「待处理到账」没有数字：它和侧栏徽标是两回事，也不进待办。
  */
 export interface TabBadge {
@@ -112,7 +107,7 @@ export function tabBadges(items: readonly TaskItem[] | undefined): Record<string
     out['billing:orders'] = { count: stale.count, label: `超时未支付订单 ${stale.count} 个：下单超过 ${Math.round(stale.threshold_seconds / 60)} 分钟还没到账` }
   }
   const withdrawals = taskCount(items, 'withdrawals_pending')
-  if (withdrawals > 0) out['billing:commission'] = { count: withdrawals, label: `提现待审核 ${withdrawals} 笔` }
+  if (withdrawals > 0) out['payment:commission'] = { count: withdrawals, label: `提现待审核 ${withdrawals} 笔` }
   const offline = taskCount(items, 'nodes_offline')
   if (offline > 0) out['nodes:nodes'] = { count: offline, label: `离线节点 ${offline} 个` }
   return out

@@ -4,14 +4,24 @@
 (function () {
   var theme = 'light'
   var storage = null
+  var root = document.documentElement
+  // 门户的用户端界面（portal/skin.ts 缓存在 pandora-portal-skin，只认三个非 classic 的固定值）：
+  // 首帧前先写到 <html data-skin>，皮肤的颜色与外框不用等接口回来再换；aurora 是深色界面，用户没自己选过明暗时按深色
+  var skin = null
   try {
     storage = window.localStorage
-    if (storage.getItem('pandora-theme') === 'dark') theme = 'dark'
+    var stored = storage.getItem('pandora-theme')
+    if (stored === 'dark') theme = 'dark'
+    if (root.getAttribute('data-app') === 'portal') {
+      skin = storage.getItem('pandora-portal-skin')
+      if (skin !== 'qiqiyun' && skin !== 'vitayr' && skin !== 'aurora') skin = null
+      if (skin === 'aurora' && stored !== 'light') theme = 'dark'
+    }
   } catch {
     // 隐私模式等禁用存储的环境：按默认浅色
   }
-  var root = document.documentElement
   root.setAttribute('data-theme', theme)
+  if (skin) root.setAttribute('data-skin', skin)
 
   // 门户首页片段（服务端插在 #root 之前，见 portal/home.ts）：有门户登录标志（pandora-portal-session，不含秘密；令牌只在内存）、地址带 hash 页面或邀请码时，
   // 首帧前先藏起来（<html data-home="off">，样式在 portal/home.css），免得已登录用户和直接进登录页的访客闪一下首页；

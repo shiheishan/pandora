@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -99,9 +100,9 @@ func TestDefenseGroupSettingsCRUDAndAuditPG(t *testing.T) {
 	if err := svc.DeleteDefenseGroupSettings(ctx, pool, "再删一次"); !errors.As(err, &ee) || ee.Code != errs.NotFound {
 		t.Fatalf("重复删除应 404：%v", err)
 	}
-	// 删除也要原因
-	if err := svc.DeleteDefenseGroupSettings(ctx, pool, "  "); !errors.As(err, &ee) || ee.Code != errs.ValidationFailed || ee.Fields["note"] == "" {
-		t.Fatalf("删除没写原因应 422：%v", err)
+	// 删除的原因选填，只拦超长（校验在查库之前）
+	if err := svc.DeleteDefenseGroupSettings(ctx, pool, strings.Repeat("改", 201)); !errors.As(err, &ee) || ee.Code != errs.ValidationFailed || ee.Fields["note"] == "" {
+		t.Fatalf("删除原因超长应 422：%v", err)
 	}
 }
 
@@ -213,8 +214,8 @@ func TestDefenseGroupSettingsPoolChecksPG(t *testing.T) {
 	}
 	// 取值与原因校验
 	for name, in := range map[string]DefenseGroupInput{
-		"坏取值": {PoolID: live, Mode: "on", Level2: "monitor", Level3: "monitor", Level4: "monitor", Level5: "monitor", Note: "x"},
-		"没原因": {PoolID: live, Mode: "monitor", Level2: "monitor", Level3: "monitor", Level4: "monitor", Level5: "monitor"},
+		"坏取值":  {PoolID: live, Mode: "on", Level2: "monitor", Level3: "monitor", Level4: "monitor", Level5: "monitor", Note: "x"},
+		"原因超长": {PoolID: live, Mode: "monitor", Level2: "monitor", Level3: "monitor", Level4: "monitor", Level5: "monitor", Note: strings.Repeat("改", 201)},
 	} {
 		if _, err := svc.UpsertDefenseGroupSettings(ctx, in); err == nil {
 			t.Fatalf("%s 应被拒", name)

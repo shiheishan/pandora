@@ -25,10 +25,13 @@ type Rule struct {
 	Value     string
 	Note      string
 	CreatedAt time.Time
+	// ExpiresAt 为空是永久；Source 是 manual（后台手加）或 auto（自动临时封禁）
+	ExpiresAt *time.Time
+	Source    string
 }
 
 func ruleFrom(r model.Rule) Rule {
-	return Rule{ID: r.ID, Kind: r.Kind, Action: r.Action, Scope: r.Scope, Value: r.Value, Note: r.Note, CreatedAt: r.CreatedAt}
+	return Rule{ID: r.ID, Kind: r.Kind, Action: r.Action, Scope: r.Scope, Value: r.Value, Note: r.Note, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, Source: r.Source}
 }
 
 // RuleFilter 是名单列表的筛选。
@@ -50,11 +53,16 @@ func (s *Service) ListRules(ctx context.Context, f RuleFilter) ([]Rule, int64, e
 	return out, total, nil
 }
 
-// AddRulesInput 是批量加名单：同一类型、动作、范围，多行值。Reason 必填，写进审计。
+// AddRulesInput 是批量加名单：同一类型、动作、范围，多行值。Reason 选填（≤200 字），写进审计。
 type AddRulesInput struct {
 	Kind, Action, Scope, Note, Reason string
 	Values                            []string
+	// ExpiresMinutes：多少分钟后自动失效；0 = 永久
+	ExpiresMinutes int
 }
+
+// 手加名单的有效期上限：一年
+const maxRuleMinutes = 525600
 
 // AddRulesResult 是加名单的结果：新增几条、已存在跳过几条、写错了的值（原样回给界面）。
 type AddRulesResult struct {
@@ -118,12 +126,20 @@ func (s *Service) AddRules(ctx context.Context, in AddRulesInput) (AddRulesResul
 	if len(in.Values) == 0 || len(in.Values) > maxRulesPerRequest {
 		fields["values"] = "一次填 1 到 1000 条"
 	}
+	if in.ExpiresMinutes < 0 || in.ExpiresMinutes > maxRuleMinutes {
+		fields["expires_minutes"] = "填 0 到 525600 分钟（一年），0 表示永久"
+	}
 	reason, rerr := requireReason(in.Reason)
 	if rerr != nil {
 		fields["reason"] = rerr.Fields["reason"]
 	}
 	if len(fields) > 0 {
 		return AddRulesResult{}, errs.Invalid(fields)
+	}
+	var expires *time.Time
+	if in.ExpiresMinutes > 0 {
+		t := s.clock().Add(time.Duration(in.ExpiresMinutes) * time.Minute)
+		expires = &t
 	}
 	var creator *uuid.UUID
 	if p, ok := authn.From(ctx); ok {
@@ -156,7 +172,7 @@ func (s *Service) AddRules(ctx context.Context, in AddRulesInput) (AddRulesResul
 			continue
 		}
 		seen[v] = true
-		rows = append(rows, model.Rule{Kind: in.Kind, Action: in.Action, Scope: in.Scope, Value: v, Note: strings.TrimSpace(in.Note), CreatedBy: creator})
+		rows = append(rows, model.Rule{Kind: in.Kind, Action: in.Action, Scope: in.Scope, Value: v, Note: strings.TrimSpace(in.Note), CreatedBy: creator, ExpiresAt: expires, Source: RuleSourceManual})
 	}
 	if len(res.Invalid) > 0 && len(rows) == 0 {
 		return res, errs.Invalid(map[string]string{"values": "没有一条能识别：IP 写单个地址或网段，UA 至少 2 个字符，令牌写原文或 64 位哈希"})
@@ -173,7 +189,7 @@ func (s *Service) AddRules(ctx context.Context, in AddRulesInput) (AddRulesResul
 	}
 	if err := s.audit.Write(ctx, auditsvc.Event{Action: ActionRuleAdd, ResourceType: "guard_rule", Data: map[string]any{
 		"kind": in.Kind, "action": in.Action, "scope": in.Scope, "added": res.Added, "existing": res.Existing, "invalid": len(res.Invalid),
-		"values": values, "values_total": len(rows), "reason": reason,
+		"values": values, "values_total": len(rows), "reason": reason, "expires_minutes": in.ExpiresMinutes,
 	}}); err != nil {
 		return AddRulesResult{}, err
 	}
@@ -183,7 +199,7 @@ func (s *Service) AddRules(ctx context.Context, in AddRulesInput) (AddRulesResul
 	return res, nil
 }
 
-// DeleteRule 删一条名单并刷新快照；reason 必填，审计里留下被删的值。
+// DeleteRule 删一条名单并刷新快照；reason 选填，审计里留下被删的值。
 func (s *Service) DeleteRule(ctx context.Context, id uuid.UUID, reason string) error {
 	reason, rerr := requireReason(reason)
 	if rerr != nil {
@@ -197,7 +213,7 @@ func (s *Service) DeleteRule(ctx context.Context, id uuid.UUID, reason string) e
 		return errs.New(errs.NotFound)
 	}
 	if err := s.audit.Write(ctx, auditsvc.Event{Action: ActionRuleDelete, ResourceType: "guard_rule", ResourceID: &row.ID, Data: map[string]any{
-		"kind": row.Kind, "action": row.Action, "scope": row.Scope, "value": auditValue(row.Kind, row.Value), "reason": reason,
+		"kind": row.Kind, "action": row.Action, "scope": row.Scope, "value": auditValue(row.Kind, row.Value), "reason": reason, "source": row.Source,
 	}}); err != nil {
 		return err
 	}

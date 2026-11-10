@@ -31,6 +31,10 @@ type InstanceView struct {
 	// Online：最近心跳在 NodeStaleAfter 之内
 	Online          bool
 	LastHeartbeatAt *time.Time
+	// Transport 是这台机器在途会话走的通道（TransportGRPC 等）；没有在途会话为空
+	Transport string
+	// ConfiguredTransports 是这台在线机器自报已配置的通道；旧节点或离线为空。
+	ConfiguredTransports []string
 	// IdentityStatus 是这台机器最近一份身份的状态：active、revoked、superseded；从没接入成功为空
 	IdentityStatus string
 	IdentityExpiry *time.Time
@@ -47,11 +51,16 @@ func (s *Service) ServerInstances(ctx context.Context, serverID uuid.UUID) ([]In
 		return nil, err
 	}
 	now := s.now()
+	var transports map[uuid.UUID]SessionTransportFacts
+	if s.sessions != nil {
+		transports = s.sessions.TransportFacts(serverID)
+	}
 	out := make([]InstanceView, len(rows))
 	for i, r := range rows {
 		v := InstanceView{
 			ID: r.ID, Main: r.ID == serverID, LastHeartbeatAt: r.LastHeartbeatAt,
-			IdentityExpiry: r.IdentityExpiry, CreatedAt: r.CreatedAt,
+			IdentityExpiry: r.IdentityExpiry, CreatedAt: r.CreatedAt, Transport: transports[r.ID].Current,
+			ConfiguredTransports: append([]string{}, transports[r.ID].Configured...),
 		}
 		if r.RemoteIP != nil {
 			// inet 列读出来可能带 /32 之类的掩码，只留地址

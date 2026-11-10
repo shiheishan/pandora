@@ -20,12 +20,6 @@ var (
 	wouldGrey   atomic.Uint64
 )
 
-// GreyStats 是灰名单命中的累计：真的抬了分数的次数与只观察时「本来会抬」的次数。
-type GreyStats struct{ Applied, Observed uint64 }
-
-// GreyStatsNow 给诊断与测试用。
-func GreyStatsNow() GreyStats { return GreyStats{greyApplied.Load(), wouldGrey.Load()} }
-
 func greylistBySourceRules(addr netip.Addr, tabs []*defrules.Table, cfg *DefenseConfig, now time.Time) {
 	var best defrules.Match
 	var hit bool

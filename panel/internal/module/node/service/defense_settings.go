@@ -79,7 +79,7 @@ func (s *Service) DefenseSettings(ctx context.Context) (DefenseSettings, error) 
 	return defenseSettingsFrom(r), nil
 }
 
-// UpdateDefenseSettings 校验并保存开关：六个取值任何一个不合法整份拒绝（422，带字段名）；原因必填（会进审计）；
+// UpdateDefenseSettings 校验并保存开关：五个取值任何一个不合法整份拒绝（422，带字段名）；原因选填（≤200 字，会进审计）；
 // 内容没变也不推进修订号。保存、审计在同一个事务里，提交后推进配置纪元，在线会话据此重算并下发。
 func (s *Service) UpdateDefenseSettings(ctx context.Context, in DefenseSettingsInput) (DefenseSettings, error) {
 	fields := map[string]string{}
@@ -89,9 +89,7 @@ func (s *Service) UpdateDefenseSettings(ctx context.Context, in DefenseSettingsI
 		}
 	}
 	note := strings.TrimSpace(in.Note)
-	if note == "" {
-		fields["note"] = "必填：写明为什么改（会进审计）"
-	} else if utf8.RuneCountInString(note) > defenseRuleNoteMax {
+	if utf8.RuneCountInString(note) > defenseRuleNoteMax {
 		fields["note"] = "原因最多 200 字"
 	}
 	if len(fields) > 0 {
@@ -157,7 +155,7 @@ type DefenseGroupSettings struct {
 	Disabled bool
 }
 
-// DefenseGroupInput 是写池覆盖的请求：五个取值整份替换，原因必填。
+// DefenseGroupInput 是写池覆盖的请求：五个取值整份替换，原因选填。
 type DefenseGroupInput struct {
 	PoolID uuid.UUID
 	Mode   string
@@ -183,9 +181,7 @@ func defenseGroupValid(in DefenseGroupInput) (map[string]string, string) {
 		}
 	}
 	note := strings.TrimSpace(in.Note)
-	if note == "" {
-		fields["note"] = "必填：写明为什么改（会进审计）"
-	} else if utf8.RuneCountInString(note) > defenseRuleNoteMax {
+	if utf8.RuneCountInString(note) > defenseRuleNoteMax {
 		fields["note"] = "原因最多 200 字"
 	}
 	return fields, note
@@ -269,9 +265,7 @@ func (s *Service) UpsertDefenseGroupSettings(ctx context.Context, in DefenseGrou
 // DeleteDefenseGroupSettings 撤掉一个池的覆盖：池里的节点回到全局开关。没写过覆盖时 404。
 func (s *Service) DeleteDefenseGroupSettings(ctx context.Context, poolID uuid.UUID, note string) error {
 	note = strings.TrimSpace(note)
-	if note == "" {
-		return errs.Invalid(map[string]string{"note": "必填：写明为什么改（会进审计）"})
-	} else if utf8.RuneCountInString(note) > defenseRuleNoteMax {
+	if utf8.RuneCountInString(note) > defenseRuleNoteMax {
 		return errs.Invalid(map[string]string{"note": "原因最多 200 字"})
 	}
 	return s.tx.Do(ctx, func(ctx context.Context) error {

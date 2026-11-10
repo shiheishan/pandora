@@ -13,6 +13,7 @@ import (
 	"github.com/sagernet/sing/common/buf"
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
+	"golang.org/x/time/rate"
 )
 
 // hy2 / TUIC UDP 下行（上游 → 客户端）。
@@ -81,9 +82,9 @@ type hy2UpstreamSource struct {
 
 func (s hy2UpstreamSource) SetReadDeadline(t time.Time) error { return s.conn.SetReadDeadline(t) }
 
-func hy2DownlinkUDP(ctx context.Context, conn N.PacketConn, upstream hy2UDPUpstream, share *hy2BatchShare, down *atomic.Int64) {
+func hy2DownlinkUDP(ctx context.Context, conn N.PacketConn, upstream hy2UDPUpstream, share *hy2BatchShare, limiter *rate.Limiter, down *atomic.Int64) {
 	if upstream.recv != nil {
-		d := &hy2Downlink{ctx: ctx, conn: conn, src: hy2UpstreamSource{upstream.recv, upstream.conn}, size: hy2UDPBatch, share: share, down: down, warmLimit: hy2DownlinkWarm}
+		d := &hy2Downlink{ctx: ctx, conn: conn, src: hy2UpstreamSource{upstream.recv, upstream.conn}, size: hy2UDPBatch, share: share, limiter: limiter, down: down, warmLimit: hy2DownlinkWarm}
 		d.run()
 		return
 	}
@@ -95,7 +96,7 @@ func hy2DownlinkUDP(ctx context.Context, conn N.PacketConn, upstream hy2UDPUpstr
 		if err != nil {
 			return
 		}
-		if !hy2WriteDownlink(conn, data[:n], M.SocksaddrFromNet(addr).Unwrap(), down) {
+		if !hy2WriteDownlink(ctx, conn, data[:n], M.SocksaddrFromNet(addr).Unwrap(), limiter, down) {
 			return
 		}
 	}
@@ -110,7 +111,10 @@ type hy2Downlink struct {
 	// 视为收空，不会多一次落空的收包。
 	size  int
 	share *hy2BatchShare
-	down  *atomic.Int64
+	// limiter 是用户限速桶（nil 不限）：写回前按包长取令牌。限速用户的下行本就慢，
+	// 等令牌时持着收包组与卡在 QUIC 发送队列上是同一种占用，受同样的名额约束。
+	limiter *rate.Limiter
+	down    *atomic.Int64
 	// warmLimit 是热态名额（生产为 hy2DownlinkWarm，测试注入自己的）。
 	warmLimit *hy2WarmLimit
 	// coldStart / coldPackets 是冷态当前计包段的起点（hy2StockNow）与段内收到的包数。
@@ -279,7 +283,7 @@ func (d *hy2Downlink) readCopied(round int) (n, size int, ok bool) {
 	// 批量组上：冷态小组还组前不等 I/O，冷态名额（hy2DownlinkColdSlots）靠这一点。
 	copied := d.copyIn(b, n)
 	if copied < n {
-		return n, size, d.writeCopied() && hy2WriteDownlinkBatch(d.conn, b, copied, n, d.down)
+		return n, size, d.writeCopied() && d.writeBatch(b, copied, n)
 	}
 	return n, size, true
 }
@@ -317,6 +321,11 @@ func (d *hy2Downlink) writeCopied() bool {
 		packet := d.copied[i]
 		d.copied[i] = hy2CopiedPacket{}
 		size := packet.data.Len()
+		if !hy2WaitTokens(d.ctx, d.limiter, size) {
+			packet.data.Release()
+			d.copied = d.copied[i+1:]
+			return false
+		}
 		if err := d.conn.WritePacket(packet.data, packet.source); err != nil {
 			d.copied = d.copied[i+1:]
 			return false
@@ -364,7 +373,7 @@ func (d *hy2Downlink) drainBatch(batch *udprecv.Batch) (int, bool) {
 	for {
 		n, ok := d.recv(batch, d.size)
 		received += n
-		if !ok || !hy2WriteDownlinkBatch(d.conn, batch, 0, n, d.down) {
+		if !ok || !d.writeBatch(batch, 0, n) {
 			return received, false
 		}
 		if n < d.size {
@@ -402,7 +411,7 @@ func (d *hy2Downlink) warm() bool {
 			return d.setDeadline(time.Time{})
 		}
 		received += n
-		if !hy2WriteDownlinkBatch(d.conn, group, 0, n, d.down) {
+		if !d.writeBatch(group, 0, n) {
 			return false
 		}
 		if n == probe && d.size > probe {
@@ -424,10 +433,10 @@ func (d *hy2Downlink) setDeadline(t time.Time) bool {
 	return d.ctx.Err() == nil
 }
 
-// hy2WriteDownlinkBatch 把 b 里第 from 到 to（不含）包按序零拷贝写回客户端。
-func hy2WriteDownlinkBatch(conn N.PacketConn, b *udprecv.Batch, from, to int, down *atomic.Int64) bool {
+// writeBatch 把 b 里第 from 到 to（不含）包按序零拷贝写回客户端（限速用户逐包取令牌）。
+func (d *hy2Downlink) writeBatch(b *udprecv.Batch, from, to int) bool {
 	for i := from; i < to; i++ {
-		if !hy2WriteDownlink(conn, b.Bufs[i][:b.N[i]], hy2Source(b.From[i]), down) {
+		if !hy2WriteDownlink(d.ctx, d.conn, b.Bufs[i][:b.N[i]], hy2Source(b.From[i]), d.limiter, d.down) {
 			return false
 		}
 	}

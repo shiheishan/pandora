@@ -67,7 +67,7 @@ func (s *Service) SaveTheme(ctx context.Context, in SaveThemeInput) error {
 	}
 	skin := strings.TrimSpace(in.Skin)
 	if skin != "" && !validSkin(skin) {
-		fields["skin"] = "用户端界面只能是 classic 或 qiqiyun"
+		fields["skin"] = "用户端界面只能是 classic、qiqiyun、vitayr 或 aurora"
 	}
 	tokens, tokErr := normalizeTokens(in.Tokens)
 	if err := mergeFields(fields, tokErr); err != nil {

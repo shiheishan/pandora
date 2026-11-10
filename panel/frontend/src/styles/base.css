@@ -4,6 +4,12 @@
   box-sizing: border-box;
 }
 
+/* 用户端（门户）观感收敛（2026-11-09 B 批，用户：「用户页面的 UI 很丑」）：
+   卡片阴影收成一圈细线 + 很淡的投影（展示字体同日去掉，见 tokens.css 的 --font-display） */
+:root[data-app='portal'] {
+  --lift: 0 0 0 1px var(--border), 0 1px 2px color-mix(in srgb, var(--shade) 6%, transparent), 0 8px 24px -16px color-mix(in srgb, var(--shade) 18%, transparent);
+}
+
 /* 页面本身的滚动条用系统的：Mac 上浮在内容上不占宽度；Windows 等占宽度的系统靠这里一直留位。
    长页与短页之间切换、弹窗锁滚动时，版面都不左右跳。自定义的 ::-webkit-scrollbar 不认这个留位，
    所以后台的细滚动条只给 body 里面的滚动容器（见下）。 */
@@ -16,7 +22,7 @@ html {
 html,
 body {
   margin: 0;
-  /* 门户是点阵底纹（样稿 v5，登录页也有），后台就是 --bg；见 roles.css 的 --page-bg */
+  /* 门户与后台都是纯底色 --page-bg（门户的点阵底纹 11-09 去掉，见 roles.css） */
   background: var(--page-bg);
   color: var(--text);
   font-family: var(--font-ui);

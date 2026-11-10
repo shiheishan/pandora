@@ -6,7 +6,7 @@
 .boxed {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-card);
   overflow: hidden;
 }
 
@@ -24,7 +24,7 @@
   width: 100%;
   min-width: 560px;
   border-collapse: collapse;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 /* 自动布局下，单元格里 nowrap 的长串（邮箱、套餐名）按整串宽度撑列：表格比容器宽，别的列被挤到只剩一个字宽；
@@ -49,8 +49,9 @@
   background: var(--surface);
 }
 
+/* 样稿 v5：行高 44，一屏约 20 行 */
 .table td {
-  height: 54px;
+  height: 44px;
   padding: 0 14px;
   border-bottom: 1px solid var(--border);
   text-align: left;
@@ -129,9 +130,13 @@
 
 .clickable:hover td,
 .clickable:focus-visible td,
-.picked td,
 .open td {
   background: var(--surface-2);
+}
+
+/* 勾选的行用品牌色淡底，与悬停区分 */
+.picked td {
+  background: var(--brand-tint);
 }
 
 /* 展开的细节行：接在所属行下面，同底色、不加分隔线 */

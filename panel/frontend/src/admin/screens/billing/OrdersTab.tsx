@@ -3,14 +3,17 @@ import { useCallback, useEffect, useState } from 'react'
 import { formatDateTime, formatMoney } from '../../../core/format'
 import { href, navigate, useHashLocation, type RouteQuery } from '../../../core/router'
 import { Button, Empty, FilterTabs, IconClose, Pager, QueryView, SearchField, Select, Table, Tag, Toolbar, type TableColumn } from '../../../ui'
-import { CopyButton, PageActions } from '../../kit'
+import { CopyButton, EmptyArt, PageActions } from '../../kit'
 import { ORDERS_PAGE, useOrders, type OrderRow } from './api'
 import { LegacyOrdersList } from './LegacyOrdersList'
 import { ManualOrder } from './ManualOrder'
+import { OrderRowDialogs, type OrderRowAction } from './OrderActions'
 import { OrderPage } from './OrderPage'
 import { PurchaseLimitsDialog } from './PurchaseLimitsDialog'
 import css from './Orders.module.css'
 import {
+  canCancel,
+  canMarkPaid,
   channelLines,
   DEFAULT_ORDER_SORT,
   filterStatuses,
@@ -119,6 +122,9 @@ function OrdersList({
   const total = orders.data?.total ?? 0
   const filtered = state.q !== '' || state.filter !== 'all' || state.kind !== 'all' || state.userId !== ''
   const [limitsOpen, setLimitsOpen] = useState(false)
+  // 行末「标记已支付 / 取消」点开的那一张（2026-11-10 后台 UI 第 3 批）
+  const [rowAct, setRowAct] = useState<{ id: string; action: OrderRowAction } | null>(null)
+  const closeRowAct = useCallback(() => setRowAct(null), [])
   // 标签上的邮箱取当前结果的第一行；翻到空页或还没回来时退回 uuid 前 8 位
   const userLabel = orders.data?.orders[0]?.user_email ?? `用户 #${state.userId.slice(0, 8)}`
 
@@ -166,6 +172,7 @@ function OrdersList({
         empty={
           <Empty
             bare
+            icon={filtered ? undefined : <EmptyArt module="billing" />}
             title={filtered ? '没有符合条件的订单' : '还没有订单'}
             description={filtered ? '换个关键词或状态再看看。' : '用户在用户端下单，或管理员人工开单后，订单会出现在这里。'}
           />
@@ -174,12 +181,13 @@ function OrdersList({
         {(d) => (
           <Table
             label="订单列表"
-            columns={columns()}
+            columns={columns((id, action) => setRowAct({ id, action }))}
             sort={{ key: state.sort.key, dir: state.sort.dir }}
             onSortChange={(key) => change({ sort: nextOrderSort(state.sort, key as OrderSort['key']), offset: 0 })}
             rows={d.orders}
             rowKey={(o) => o.id}
             boxed
+            fixedLayout
             onRowClick={(o) => navigate(path(o.id), { query: query(state) })}
             footer={
               d.orders.length > 0
@@ -211,57 +219,87 @@ function OrdersList({
         onClose={(createdId) => navigate(path(createdId ?? null), { replace: createdId === undefined, query: query(state) })}
       />
       <PurchaseLimitsDialog open={limitsOpen} onClose={() => setLimitsOpen(false)} />
+      {rowAct && <OrderRowDialogs key={`${rowAct.id}:${rowAct.action}`} id={rowAct.id} action={rowAct.action} onClose={closeRowAct} />}
     </div>
   )
 }
 
-function columns(): TableColumn<OrderRow>[] {
+// 列宽按「一行一条、不折行」排（2026-11-09 后台 UI 第 1 批）：表用 fixedLayout，定宽列放得下最长的值，
+// 用户与套餐两列分剩下的宽度、超出写省略号悬停看全文；「人工」标签挪到类型格，订单号格只放号码与复制。
+// 行末一列直接动作（2026-11-10 第 3 批）：待支付单给「标记已支付」「取消」，点了弹确认框、不进详情
+function columns(onAct: (id: string, action: OrderRowAction) => void): TableColumn<OrderRow>[] {
   return [
     {
       key: 'no',
       header: '订单号',
-      width: '250px',
+      width: '236px',
       mono: true,
       render: (o) => (
         <>
           <span className={css.noCell}>
-            {o.order_no}
+            <span className={css.ellipsis} title={o.order_no}>
+              {o.order_no}
+            </span>
             {/* 复制按钮自己拦住点击，不会同时打开详情 */}
             <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
               <CopyButton value={o.order_no} label="复制订单号" />
             </span>
           </span>
-          {o.manual && (
-            <Tag tone="neutral" className={css.manualTag}>
-              人工
-            </Tag>
-          )}
           <small className={`${css.mSub} m-only`}>
             {o.user_email} · {orderWhat(o)}
           </small>
         </>
       ),
     },
-    { key: 'user', header: '用户', hideOnMobile: true, render: (o) => <span className={css.ellipsis}>{o.user_email}</span> },
+    {
+      key: 'user',
+      header: '用户',
+      hideOnMobile: true,
+      render: (o) => (
+        <span className={css.ellipsisBlock} title={o.user_email}>
+          {o.user_email}
+        </span>
+      ),
+    },
     {
       key: 'kind',
       header: '类型',
-      width: '88px',
+      width: '120px',
       hideOnMobile: true,
-      render: (o) => <Tag tone="neutral">{orderKindLabel(o.kind) || o.kind}</Tag>,
+      render: (o) => (
+        <span className={css.oneLine}>
+          <Tag tone="neutral">{orderKindLabel(o.kind) || o.kind}</Tag>
+          {o.manual && <Tag tone="neutral">人工</Tag>}
+        </span>
+      ),
     },
-    { key: 'plan', header: '套餐', hideOnMobile: true, render: (o) => <span className={`${css.ellipsis} ${o.plan_name ? '' : css.muted}`}>{orderPlanText(o)}</span> },
-    { key: 'cycle', header: '周期', width: '90px', hideOnMobile: true, render: (o) => <span className={css.muted}>{orderCycle(o) || '—'}</span> },
+    {
+      key: 'plan',
+      header: '套餐',
+      hideOnMobile: true,
+      render: (o) => (
+        <span className={`${css.ellipsisBlock} ${o.plan_name ? '' : css.muted}`} title={orderPlanText(o)}>
+          {orderPlanText(o)}
+        </span>
+      ),
+    },
+    {
+      key: 'cycle',
+      header: '周期',
+      width: '72px',
+      hideOnMobile: true,
+      render: (o) => <span className={`${css.oneLine} ${css.muted}`}>{orderCycle(o) || '—'}</span>,
+    },
     {
       key: 'amount',
       header: '金额',
-      width: '110px',
+      width: '104px',
       align: 'right',
       mono: true,
       sortable: true,
       render: (o) => (
         <>
-          {formatMoney(o.total_amount)}
+          <span className={css.oneLine}>{formatMoney(o.total_amount)}</span>
           <small className={`${css.mSub} m-only`}>
             <Tag tone={ORDER_STATUS_VIEW[o.status].tone}>{ORDER_STATUS_VIEW[o.status].label}</Tag>
           </small>
@@ -271,7 +309,7 @@ function columns(): TableColumn<OrderRow>[] {
     {
       key: 'channel',
       header: '渠道',
-      width: '170px',
+      width: '150px',
       hideOnMobile: true,
       render: (o) => {
         const { name, sub } = channelLines(o)
@@ -286,21 +324,52 @@ function columns(): TableColumn<OrderRow>[] {
     {
       key: 'status',
       header: '状态',
-      width: '80px',
+      width: '88px',
       hideOnMobile: true,
       render: (o) => {
         const v = ORDER_STATUS_VIEW[o.status]
-        return <Tag tone={v.tone}>{v.label}</Tag>
+        return (
+          <span className={css.oneLine}>
+            <Tag tone={v.tone}>{v.label}</Tag>
+          </span>
+        )
       },
     },
     {
       key: 'created',
       header: '创建时间',
-      width: '150px',
+      width: '132px',
       align: 'right',
       hideOnMobile: true,
       sortable: true,
-      render: (o) => <span className={css.small}>{formatDateTime(o.created_at)}</span>,
+      render: (o) => <span className={`${css.oneLine} ${css.small}`}>{formatDateTime(o.created_at)}</span>,
+    },
+    {
+      key: 'acts',
+      header: '操作',
+      width: '156px',
+      align: 'right',
+      hideOnMobile: true,
+      render: (o) => {
+        const markable = canMarkPaid(o)
+        const cancellable = canCancel(o)
+        if (!markable && !cancellable) return null
+        return (
+          // 按钮自己拦住点击，不会同时打开详情
+          <span className={css.rowActs} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+            {markable && (
+              <button type="button" className={css.rowLink} onClick={() => onAct(o.id, 'mark_paid')}>
+                标记已支付
+              </button>
+            )}
+            {cancellable && (
+              <button type="button" className={`${css.rowLink} ${css.rowLinkDanger}`} onClick={() => onAct(o.id, 'cancel')}>
+                取消
+              </button>
+            )}
+          </span>
+        )
+      },
     },
   ]
 }

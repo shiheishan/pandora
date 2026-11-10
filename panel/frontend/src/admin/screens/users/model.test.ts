@@ -15,7 +15,6 @@ import {
   extendableSubscriptions,
   extendedEnd,
   expiredDays,
-  extendReasonProblem,
   initial,
   isPermanent,
   isRescue,
@@ -164,13 +163,10 @@ describe('加时长（与后端 subscriptionExtendable / validateAdminExtend 同
     expect(isRescue(s('active', 5, 'a'), NOW)).toBe(false)
   })
 
-  it('天数 1–3650 的整数，原因 5–500 字', () => {
+  it('天数 1–3650 的整数', () => {
     expect(parseExtendDays(' 30 ')).toBe(30)
     expect(parseExtendDays('3650')).toBe(3650)
     for (const bad of ['', '0', '3651', '7.5', '-1', '1e2', 'abc']) expect(parseExtendDays(bad)).toBeNull()
-    expect(extendReasonProblem('补偿线路故障')).toBeNull()
-    expect(extendReasonProblem(' 补偿 ')).toContain('至少 5 个字')
-    expect(extendReasonProblem('长'.repeat(501))).toContain('500')
   })
 
   it('预计新到期从「原到期」与「现在」里更晚的那个起算', () => {

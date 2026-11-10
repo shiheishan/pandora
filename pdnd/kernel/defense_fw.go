@@ -117,6 +117,12 @@ func fwNeverBlock(cfg *DefenseConfig, good []netip.Addr) (out []string, truncate
 	for _, p := range cfg.NeverBlock {
 		add(p)
 	}
+	for _, p := range cfg.Infrastructure {
+		add(p)
+	}
+	for _, p := range cfg.ProxyProtocolFrom {
+		add(p)
+	}
 	srcs := append([]netip.Addr(nil), good...)
 	sort.Slice(srcs, func(i, j int) bool { return srcs[i].Less(srcs[j]) })
 	for _, a := range srcs {

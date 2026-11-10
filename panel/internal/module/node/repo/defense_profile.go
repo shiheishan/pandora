@@ -8,34 +8,40 @@ import (
 	"time"
 )
 
-// SourceHourRow 是一个来源一个小时一台服务器一个场景的汇总。
+// SourceHourRow 是一个来源一个小时一台服务器一个场景（与子原因）的汇总，入站已合并。
 type SourceHourRow struct {
-	HourStart     time.Time `gorm:"column:hour_start"`
-	ServerID      string    `gorm:"column:server_id"`
-	Source        string    `gorm:"column:source"` // host(source)
-	Scenario      int       `gorm:"column:scenario"`
-	EventCount    int64     `gorm:"column:event_count"`
-	MaxLevel      int       `gorm:"column:max_level"`
-	Authenticated bool      `gorm:"column:authenticated"`
-	PortPairs     int64     `gorm:"column:port_pairs"`
-	PortSame      int64     `gorm:"column:port_same"`
-	PortSeq       int64     `gorm:"column:port_seq"`
+	HourStart           time.Time `gorm:"column:hour_start"`
+	ServerID            string    `gorm:"column:server_id"`
+	Source              string    `gorm:"column:source"` // host(source)
+	Scenario            int       `gorm:"column:scenario"`
+	Detail              int       `gorm:"column:detail"`
+	EventCount          int64     `gorm:"column:event_count"`
+	MaxLevel            int       `gorm:"column:max_level"`
+	Authenticated       bool      `gorm:"column:authenticated"`
+	PortPairs           int64     `gorm:"column:port_pairs"`
+	PortSame            int64     `gorm:"column:port_same"`
+	PortSeq             int64     `gorm:"column:port_seq"`
+	DistinctCredentials int64     `gorm:"column:distinct_credentials"`
 }
 
-// DefenseSourceHours 一次读多个来源自 since 起的小时汇总（走 (source, hour_start) 索引）。
+// DefenseSourceHours 一次读多个来源自 since 起的小时汇总（走 (source, hour_start) 索引）。入站维度在这里合并掉：
+// 画像的入站数另由 DefenseSourceInbounds 数，按入站拆开的行会让「同一小时」被算成多行。
 func (r *Repo) DefenseSourceHours(ctx context.Context, sources []string, since time.Time) ([]SourceHourRow, error) {
 	if len(sources) == 0 {
 		return nil, nil
 	}
 	var out []SourceHourRow
 	err := r.d.Conn(ctx).Raw(`
-		SELECT hour_start, server_id::text AS server_id, host(source) AS source, scenario, event_count, max_level, authenticated,
-		       port_pairs, port_same, port_seq
-		  FROM node_defense_hourly WHERE source = ANY(?::inet[]) AND hour_start >= ?`, inetArray(sources), since).Scan(&out).Error
+		SELECT hour_start, server_id::text AS server_id, host(source) AS source, scenario, detail,
+		       sum(event_count)::bigint AS event_count, max(max_level) AS max_level, bool_or(authenticated) AS authenticated,
+		       sum(port_pairs)::bigint AS port_pairs, sum(port_same)::bigint AS port_same, sum(port_seq)::bigint AS port_seq,
+		       max(distinct_credentials)::bigint AS distinct_credentials
+		  FROM node_defense_hourly WHERE source = ANY(?::inet[]) AND hour_start >= ?
+		 GROUP BY hour_start, server_id, source, scenario, detail`, inetArray(sources), since).Scan(&out).Error
 	return out, err
 }
 
-// DefenseSourceInbounds 读每个来源自 since 起碰过的不同入站数（原始事件保留期内；监听层没有标签的不算）。
+// DefenseSourceInbounds 读每个来源自 since 起碰过的不同入站数（小时汇总里带入站标签的行；监听层没有标签的不算）。
 func (r *Repo) DefenseSourceInbounds(ctx context.Context, sources []string, since time.Time) (map[string]int, error) {
 	out := map[string]int{}
 	if len(sources) == 0 {
@@ -47,7 +53,7 @@ func (r *Repo) DefenseSourceInbounds(ctx context.Context, sources []string, sinc
 	}
 	err := r.d.Conn(ctx).Raw(`
 		SELECT host(source) AS source, count(DISTINCT inbound)::int AS inbounds
-		  FROM node_defense_events WHERE source = ANY(?::inet[]) AND inbound <> '' AND last_at >= ? GROUP BY source`,
+		  FROM node_defense_hourly WHERE source = ANY(?::inet[]) AND inbound <> '' AND hour_start >= ? GROUP BY source`,
 		inetArray(sources), since).Scan(&rows).Error
 	for _, row := range rows {
 		out[row.Source] = row.Inbounds

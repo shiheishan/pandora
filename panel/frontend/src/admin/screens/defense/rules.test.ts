@@ -127,17 +127,12 @@ describe('evidenceBrief', () => {
 })
 
 describe('buildRuleBody', () => {
-  it('requires a prefix and a reason, and trims input', () => {
+  it('requires a prefix, keeps the reason optional, and trims input', () => {
     const bad = buildRuleBody(emptyRuleForm)
     expect(bad.ok).toBe(false)
-    if (!bad.ok) {
-      expect(bad.errors.prefix).toBeTruthy()
-      expect(bad.errors.note).toContain('必填')
-    }
-    // 只缺原因：报的也只有原因
-    const noNote = buildRuleBody({ ...emptyRuleForm, prefix: '203.0.113.9', note: '   ' })
-    expect(noNote.ok).toBe(false)
-    if (!noNote.ok) expect(Object.keys(noNote.errors)).toEqual(['note'])
+    if (!bad.ok) expect(Object.keys(bad.errors)).toEqual(['prefix'])
+    // 原因留空也能提交（11-10 起选填），存成空串
+    expect(buildRuleBody({ ...emptyRuleForm, prefix: '203.0.113.9', note: '   ' })).toMatchObject({ ok: true, body: { note: '' } })
     const ok = buildRuleBody({ ...emptyRuleForm, prefix: ' 203.0.113.9 ', note: ' 手工 ', level: 5, ttl: String(7 * 86400) })
     expect(ok).toEqual({ ok: true, body: { prefix: '203.0.113.9', level: 5, ttl_seconds: 604800, note: '手工' } })
   })
@@ -149,8 +144,8 @@ describe('buildRuleBody', () => {
 })
 
 describe('buildWriteReason', () => {
-  it('needs a reason for one-off writes (confirm, revoke, delete)', () => {
-    for (const blank of ['', '   ', '\n']) expect(buildWriteReason(blank)).toEqual({ ok: false, error: expect.stringContaining('必填') })
+  it('accepts an empty reason for one-off writes (confirm, revoke, delete) and trims it', () => {
+    for (const blank of ['', '   ', '\n']) expect(buildWriteReason(blank)).toEqual({ ok: true, note: '' })
     expect(buildWriteReason(' 因误判先放行 ')).toEqual({ ok: true, note: '因误判先放行' })
   })
   it('caps at 200 characters by code points', () => {
@@ -160,11 +155,12 @@ describe('buildWriteReason', () => {
 })
 
 describe('buildPolicyBody', () => {
-  it('needs a reason and an actual change', () => {
+  it('needs an actual change; the reason is optional but capped', () => {
     const cur = policy()
-    const noNote = buildPolicyBody({ mode: 'off', note: '  ' }, cur)
-    expect(noNote.ok).toBe(false)
-    if (!noNote.ok) expect(noNote.errors.note).toBeTruthy()
+    expect(buildPolicyBody({ mode: 'off', note: '  ' }, cur)).toEqual({ ok: true, body: { mode: 'off', note: '' } })
+    const long = buildPolicyBody({ mode: 'off', note: '字'.repeat(201) }, cur)
+    expect(long.ok).toBe(false)
+    if (!long.ok) expect(long.errors.note).toBeTruthy()
     const same = buildPolicyBody({ mode: 'monitor', note: '理由' }, cur)
     expect(same.ok).toBe(false)
     if (!same.ok) expect(same.errors.mode).toBeTruthy()
@@ -227,7 +223,7 @@ describe('buildPolicyBody key', () => {
   })
   it('the same validation applies to the greylist policy', () => {
     expect(buildPolicyBody({ mode: 'monitor', note: 'x' }, { mode: 'monitor' }, 'greylist').ok).toBe(false)
-    expect(buildPolicyBody({ mode: 'off', note: ' ' }, { mode: 'monitor' }, 'greylist').ok).toBe(false)
+    expect(buildPolicyBody({ mode: 'off', note: '字'.repeat(201) }, { mode: 'monitor' }, 'greylist').ok).toBe(false)
   })
 })
 

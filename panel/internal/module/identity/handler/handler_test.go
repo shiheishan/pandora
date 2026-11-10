@@ -172,7 +172,7 @@ func TestRoutes(t *testing.T) {
 		"GET /v1/me", "GET /v1/me/invite",
 		"POST /v1/auth/password-reset/complete", "POST /v1/auth/password-reset/start",
 		"POST /v1/auth/register/complete", "POST /v1/auth/register/start",
-		"POST /v1/invite/visit", "POST /v1/me/invite/codes",
+		"POST /v1/invite/visit", "POST /v1/me/device", "POST /v1/me/invite/codes",
 		"POST /v1/me/password",
 	}
 	if strings.Join(pub, "\n") != strings.Join(wantPub, "\n") {
@@ -181,8 +181,8 @@ func TestRoutes(t *testing.T) {
 	adm := routesOf(newEngine(&fakeSvc{}, true, nil))
 	wantAdm := []string{
 		"DELETE /v1/user-groups/:id",
-		"GET /v1/access-log", "GET /v1/ip-clusters",
-		"GET /v1/trace/accounts", "GET /v1/trace/ips", "GET /v1/trace/reveal", "GET /v1/trace/subscribers",
+		"GET /v1/access-log", "GET /v1/access-log/export", "GET /v1/ip-clusters", "GET /v1/risk/overseas", "GET /v1/risk/rings",
+		"GET /v1/trace/accounts", "GET /v1/trace/clients", "GET /v1/trace/ips", "GET /v1/trace/reveal", "GET /v1/trace/subscribers",
 		"GET /v1/user-groups", "GET /v1/users", "GET /v1/users/:id", "GET /v1/users/:id/invitees", "GET /v1/users/:id/node-access", "GET /v1/users/:id/profile", "GET /v1/users/:id/purge-preview",
 		"GET /v1/users/bulk/export", "GET /v1/users/bulk/generate/jobs",
 		"GET /v1/users/bulk/generate/jobs/:id", "GET /v1/users/bulk/generate/jobs/:id/result",

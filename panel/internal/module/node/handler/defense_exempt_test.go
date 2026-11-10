@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,18 +40,16 @@ func TestDefenseExemptCreateRejectsBadBody(t *testing.T) {
 	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/exemptions", `{"prefix":"0.0.0.0/0"}`), errs.ValidationFailed, "prefix")
 	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/exemptions", `{"prefix":"10.1.0.0/16"}`), errs.ValidationFailed, "prefix")
 	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/exemptions", `{"prefix":"203.0.113.0/24","expires_at":"2001-01-01T00:00:00Z"}`), errs.ValidationFailed, "expires_at")
-	// 备注必填（豁免会让一段地址一直不被封）
-	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/exemptions", `{"prefix":"203.0.113.0/24"}`), errs.ValidationFailed, "note")
-	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/exemptions", `{"prefix":"203.0.113.0/24","note":"   "}`), errs.ValidationFailed, "note")
+	// 备注选填（11-10 起），只拦超长
+	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/exemptions", `{"prefix":"203.0.113.0/24","note":"`+strings.Repeat("改", 201)+`"}`), errs.ValidationFailed, "note")
 }
 
 func TestDefenseExemptDeleteBadID(t *testing.T) {
 	e := newDefenseEngine(true)
 	poolExpectErr(t, doPool(e, http.MethodDelete, "/v1/node-defense/exemptions/not-a-uuid", ""), errs.NotFound, "")
-	// 删也要原因：没有请求体时是 422 指到 note，不是 400
+	// 删的原因选填：超长是 422 指到 note，未知字段 400
 	id := uuid.NewString()
-	poolExpectErr(t, doPool(e, http.MethodDelete, "/v1/node-defense/exemptions/"+id, ``), errs.ValidationFailed, "note")
-	poolExpectErr(t, doPool(e, http.MethodDelete, "/v1/node-defense/exemptions/"+id, `{}`), errs.ValidationFailed, "note")
+	poolExpectErr(t, doPool(e, http.MethodDelete, "/v1/node-defense/exemptions/"+id, `{"note":"`+strings.Repeat("改", 201)+`"}`), errs.ValidationFailed, "note")
 	poolExpectErr(t, doPool(e, http.MethodDelete, "/v1/node-defense/exemptions/"+id, `{"bogus":1}`), errs.BadRequest, "")
 }
 

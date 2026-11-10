@@ -105,7 +105,6 @@ const routes: Record<string, MockRoute> = {
         if (qLower && !p.name.toLowerCase().includes(qLower) && !p.code.toLowerCase().includes(qLower)) return false
         return true
       })
-      .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
       .map(listRow)
 
     ctx.send(200, { plans: rows })
@@ -130,6 +129,23 @@ const routes: Record<string, MockRoute> = {
       }))
 
     ctx.send(200, { pools: activePools })
+  },
+
+  // PUT /v1/plans/order：全部套餐 id 按新顺序排好，整表重排（数组顺序就是展示顺序）
+  'PUT /v1/plans/order': async (ctx) => {
+    const body = await ctx.body()
+    if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
+    await ctx.idempotent('catalog_plan_order', () => {
+      const { ids, error } = parseUUIDList('ids', body.ids)
+      if (error) return invalid(error)
+      if (ids.length === 0) return invalid({ ids: '至少要有一个套餐' })
+      const known = new Set(plans.map((p) => p.id))
+      if (ids.length !== known.size || ids.some((id) => !known.has(id))) return err(409, 'conflict', '套餐列表已变化，请刷新后再调整顺序')
+      const byId = new Map(plans.map((p) => [p.id, p]))
+      plans.splice(0, plans.length, ...ids.map((id) => byId.get(id)!))
+      recordAdminAudit(ctx, { action: 'plan.order', resource_type: 'plan_set', resource_id: null })
+      return { status: 200, body: { ok: true, updated: ids.length } }
+    })
   },
 
   // 2. GET /v1/plans/:id

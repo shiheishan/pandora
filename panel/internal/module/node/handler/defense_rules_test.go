@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -45,9 +46,8 @@ func TestDefenseRuleCreateRejectsBadBodyAndFields(t *testing.T) {
 	poolExpectErr(t, post(`{"prefix":"203.0.0.0/8","level":4,"ttl_seconds":600}`), errs.ValidationFailed, "prefix")
 	poolExpectErr(t, post(`{"prefix":"203.0.113.9","level":3,"ttl_seconds":600}`), errs.ValidationFailed, "level")
 	poolExpectErr(t, post(`{"prefix":"203.0.113.9","level":4,"ttl_seconds":90000}`), errs.ValidationFailed, "ttl")
-	// 原因必填：手工封一个来源会影响真实用户
-	poolExpectErr(t, post(`{"prefix":"203.0.113.9","level":4,"ttl_seconds":600}`), errs.ValidationFailed, "note")
-	poolExpectErr(t, post(`{"prefix":"203.0.113.9","level":4,"ttl_seconds":600,"note":"   "}`), errs.ValidationFailed, "note")
+	// 原因选填（11-10 起），只拦超长
+	poolExpectErr(t, post(`{"prefix":"203.0.113.9","level":4,"ttl_seconds":600,"note":"`+strings.Repeat("改", 201)+`"}`), errs.ValidationFailed, "note")
 	poolExpectErr(t, post(`{"prefix":"203.0.113.9","level":5,"ttl_seconds":600}`), errs.ValidationFailed, "ttl")
 	poolExpectErr(t, post(`{"prefix":"203.0.113.9","level":4,"ttl_seconds":-1}`), errs.ValidationFailed, "ttl")
 	poolExpectErr(t, post(`{"prefix":"203.0.113.9","level":4,"ttl_seconds":9223372036854775807}`), errs.ValidationFailed, "ttl")
@@ -59,21 +59,20 @@ func TestDefenseRuleIDAndPolicyValidation(t *testing.T) {
 	poolExpectErr(t, doPool(e, http.MethodDelete, "/v1/node-defense/rules/0", ""), errs.NotFound, "")
 	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/rules/-3/confirm", `{}`), errs.NotFound, "")
 	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/rules/3/confirm", `{"bogus":1}`), errs.BadRequest, "")
-	// 确认与撤销都要原因：缺原因是 422 指到 note（不是 400），一行都不碰库
-	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/rules/3/confirm", `{}`), errs.ValidationFailed, "note")
-	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/rules/3/confirm", `{"note":"   "}`), errs.ValidationFailed, "note")
-	poolExpectErr(t, doPool(e, http.MethodDelete, "/v1/node-defense/rules/3", ``), errs.ValidationFailed, "note")
-	poolExpectErr(t, doPool(e, http.MethodDelete, "/v1/node-defense/rules/3", `{"note":""}`), errs.ValidationFailed, "note")
+	// 确认与撤销的原因选填（11-10 起）：超长是 422 指到 note（不是 400），一行都不碰库
+	long := strings.Repeat("改", 201)
+	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/rules/3/confirm", `{"note":"`+long+`"}`), errs.ValidationFailed, "note")
+	poolExpectErr(t, doPool(e, http.MethodDelete, "/v1/node-defense/rules/3", `{"note":"`+long+`"}`), errs.ValidationFailed, "note")
 	poolExpectErr(t, doPool(e, http.MethodPut, "/v1/node-defense/policy", `{"mode":"enforce","note":"x","bogus":1}`), errs.BadRequest, "")
 	poolExpectErr(t, doPool(e, http.MethodPut, "/v1/node-defense/policy", `{"mode":"bogus","note":"x"}`), errs.ValidationFailed, "mode")
-	poolExpectErr(t, doPool(e, http.MethodPut, "/v1/node-defense/policy", `{"mode":"off"}`), errs.ValidationFailed, "note")
+	poolExpectErr(t, doPool(e, http.MethodPut, "/v1/node-defense/policy", `{"mode":"off","note":"`+long+`"}`), errs.ValidationFailed, "note")
 	// 策略键：只认 cn_datacenter / greylist；两种键的 mode / note 校验一样在碰库前
 	put := func(body string) *httptest.ResponseRecorder {
 		return doPool(e, http.MethodPut, "/v1/node-defense/policy", body)
 	}
 	poolExpectErr(t, put(`{"key":"nope","mode":"monitor","note":"x"}`), errs.ValidationFailed, "key")
 	poolExpectErr(t, put(`{"key":"greylist","mode":"bogus","note":"x"}`), errs.ValidationFailed, "mode")
-	poolExpectErr(t, put(`{"key":"greylist","mode":"monitor"}`), errs.ValidationFailed, "note")
+	poolExpectErr(t, put(`{"key":"greylist","mode":"monitor","note":"`+long+`"}`), errs.ValidationFailed, "note")
 	poolExpectErr(t, put(`{"key":"cn_datacenter","mode":"bogus","note":"x"}`), errs.ValidationFailed, "mode")
 }
 

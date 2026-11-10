@@ -1,8 +1,8 @@
 import type { Json, MockContext, MockModule, MockResult } from '../types.ts'
 import { defenseExemptRoutes } from './defense-exempt.ts'
-import { defenseRulesRoutes, nodeRuleStats } from './defense-rules.ts'
+import { activeRuleFor, defenseRulesRoutes, nodeRuleStats, ruleCounts } from './defense-rules.ts'
 import { pools, servers } from './nodes-infra.ts'
-import { poolIDsOfServer } from './nodes.ts'
+import { nodeTrafficRows, poolIDsOfServer } from './nodes.ts'
 import { recordAdminAudit } from './security.ts'
 
 // ---------------------------------------------------------------------------
@@ -12,7 +12,7 @@ import { recordAdminAudit } from './security.ts'
 const MODES = ['off', 'monitor', 'enforce'] as const
 type Mode = (typeof MODES)[number]
 const FIELDS = ['mode', 'level2', 'level3', 'level4', 'level5'] as const
-/** 原因与策略表同口径：必填，最多 200 字（按字符计） */
+/** 原因与策略表同口径：选填，最多 200 字（按字符计） */
 const NOTE_MAX = 200
 
 interface Settings {
@@ -33,7 +33,7 @@ const err = (status: number, code: string, message: string, fields?: Record<stri
 const RANK: Record<Mode, number> = { off: 0, monitor: 1, enforce: 2 }
 const lower = (a: Mode, b: Mode): Mode => (RANK[a] <= RANK[b] ? a : b)
 
-/** 与 Go 的 UpdateDefenseSettings 同：五项都要给且取值合法、原因必填，否则整份 422 并按字段指出；内容没变不推进修订号 */
+/** 与 Go 的 UpdateDefenseSettings 同：五项都要给且取值合法、原因选填但 ≤200 字，否则整份 422 并按字段指出；内容没变不推进修订号 */
 async function putSettings(ctx: MockContext): Promise<MockResult> {
   const body = await ctx.body()
   if (!body) return err(400, 'bad_request', '请求体不是合法 JSON')
@@ -42,8 +42,7 @@ async function putSettings(ctx: MockContext): Promise<MockResult> {
   const fields: Record<string, string> = {}
   for (const f of FIELDS) if (!(MODES as readonly unknown[]).includes(body[f])) fields[f] = '取值只能是 off、monitor 或 enforce'
   const note = typeof body.note === 'string' ? body.note.trim() : ''
-  if (note === '') fields.note = '必填：写明为什么改（会进审计）'
-  else if ([...note].length > NOTE_MAX) fields.note = `原因最多 ${NOTE_MAX} 字`
+  if ([...note].length > NOTE_MAX) fields.note = `原因最多 ${NOTE_MAX} 字`
   if (Object.keys(fields).length > 0) return err(422, 'validation_failed', '防御开关取值不合法', fields)
   const next = Object.fromEntries(FIELDS.map((f) => [f, body[f] as Mode])) as Pick<Settings, (typeof FIELDS)[number]>
   if (FIELDS.every((f) => settings[f] === next[f])) return { status: 200, body: { ...settings } }
@@ -108,8 +107,7 @@ function putGroup(ctx: MockContext): MockResult | Promise<MockResult> {
     if (!p || p.status === 'disabled') fields.pool_id = '权限组不存在或已停用'
     for (const f of FIELDS) if (!(MODES as readonly unknown[]).includes(body[f])) fields[f] = '取值只能是 off、monitor 或 enforce'
     const note = typeof body.note === 'string' ? body.note.trim() : ''
-    if (note === '') fields.note = '必填：写明为什么改（会进审计）'
-    else if ([...note].length > NOTE_MAX) fields.note = `原因最多 ${NOTE_MAX} 字`
+    if ([...note].length > NOTE_MAX) fields.note = `原因最多 ${NOTE_MAX} 字`
     if (Object.keys(fields).length > 0) return err(422, 'validation_failed', '请求参数不合法', fields)
     const next = Object.fromEntries(FIELDS.map((f) => [f, body[f] as Mode])) as Pick<GroupRow, (typeof FIELDS)[number]>
     const cur = groupRows.find((g) => g.pool_id === poolId)
@@ -131,7 +129,6 @@ function deleteGroup(ctx: MockContext): MockResult | Promise<MockResult> {
     const body = await ctx.body()
     if (!body) return err(400, 'bad_request', '请求体不是合法 JSON')
     const note = typeof body.note === 'string' ? body.note.trim() : ''
-    if (note === '') return err(422, 'validation_failed', '请求参数不合法', { note: '必填：写明为什么改（会进审计）' })
     if ([...note].length > NOTE_MAX) return err(422, 'validation_failed', '请求参数不合法', { note: `原因最多 ${NOTE_MAX} 字` })
     const i = groupRows.findIndex((g) => g.pool_id === ctx.params.pool_id)
     if (i < 0) return err(404, 'not_found', '没有这个池的覆盖')
@@ -216,14 +213,41 @@ function overview(hours: number) {
   const total = hourRows.reduce((n, h) => n + h.events, 0)
   const share = total / SCENARIOS.reduce((n, s) => n + s[2], 0)
   const level = (n: number) => SOURCES.filter((s) => s.level === n).length
+  // 三栏角色：陌生是排行里那些（再加几个排行外的小来源），基础设施是入口网段折成的少数几个桶
+  const strangerEvents = Math.round(total * 0.42)
+  const infraEvents = Math.round(total * 0.46)
+  const authEvents = total - strangerEvents - infraEvents
+  const strangerSources = SOURCES.length + Math.round(12 * Math.min(1, scale + 0.25))
+  const authSources = Math.round(53 * Math.min(1, scale + 0.25))
+  const infraSources = 3
+  // 来源排行与 Go 的 rankDefenseSources 同序：风险分降序（读不到画像按 0），同分按事件数
+  const sources = SOURCES.map((s) => ({
+    source: s.source,
+    events: Math.round(s.events * share),
+    max_level: s.level,
+    scenarios: s.scenarios,
+    servers: s.servers,
+    first_seen: new Date(now - (s.lastMin + 300) * 60_000).toISOString(),
+    last_seen: new Date(now - s.lastMin * 60_000).toISOString(),
+    observe_only: s.observe,
+    class: s.cls,
+    risk: RISKS[s.source] ?? null,
+    rule: activeRuleFor(s.source),
+  })).sort((a, b) => (b.risk?.score ?? 0) - (a.risk?.score ?? 0) || b.events - a.events || a.source.localeCompare(b.source))
+  const serverList = serverRows(now)
   return {
     window_hours: hours,
     generated_at: new Date(now).toISOString(),
+    attention: attentionOf(serverList, sources, now),
     totals: {
       events: total,
-      sources: Math.round(137 * Math.min(1, scale + 0.25)),
-      authenticated_events: Math.round(9400 * scale),
-      authenticated_sources: Math.round(53 * Math.min(1, scale + 0.25)),
+      sources: strangerSources + authSources + infraSources,
+      authenticated_events: authEvents,
+      authenticated_sources: authSources,
+      infrastructure_events: infraEvents,
+      infrastructure_sources: infraSources,
+      stranger_events: strangerEvents,
+      stranger_sources: strangerSources,
       observe_only_events: Math.round(total * 0.18),
       level1_sources: level(1) + 2,
       level2_sources: level(2),
@@ -231,19 +255,9 @@ function overview(hours: number) {
     },
     scenarios: SCENARIOS.map(([code, name, events, sources]) => ({ code, name, events: Math.round(events * share), sources })),
     hours: hourRows,
-    top_sources: SOURCES.map((s) => ({
-      source: s.source,
-      events: Math.round(s.events * share),
-      max_level: s.level,
-      scenarios: s.scenarios,
-      servers: s.servers,
-      first_seen: new Date(now - (s.lastMin + 300) * 60_000).toISOString(),
-      last_seen: new Date(now - s.lastMin * 60_000).toISOString(),
-      observe_only: s.observe,
-      class: s.cls,
-      risk: RISKS[s.source] ?? null,
-    })),
-    servers: serverRows(now),
+    top_sources: sources,
+    inbounds: inboundRows(share),
+    servers: serverList,
     ip_intel: {
       loaded: true,
       fetched_at: new Date(now - 5 * 3600_000).toISOString(),
@@ -263,6 +277,71 @@ function overview(hours: number) {
       { name: 'list_gcp', loaded: true, fetched_at: new Date(now - 30 * 3600_000).toISOString(), rows4: 170, rows6: 17, last_success_at: new Date(now - 90 * 60_000).toISOString(), last_error: '', last_error_at: null, failures: 0, fell_back: false, stale: false },
     ],
   }
+}
+
+/** 按入站（同 repo.DefenseOverviewSince 的入站查询）：入站标签是节点 id，最后一行演示节点已删（名字为空） */
+function inboundRows(share: number) {
+  const named = nodeTrafficRows().slice(0, 4)
+  const rows = [
+    ...named.map((n, i) => ({ inbound: n.node_id, node_name: n.name, events: Math.round([3100, 1460, 610, 120][i]! * share), sources: [41, 22, 9, 3][i]!, strangers: [17, 12, 4, 1][i]!, servers: 1, top_scenario: ['reality_reject', 'auth_fail', 'protocol_garbage', 'tls_garbage'][i]! })),
+    { inbound: '6f1c2a9e-0d3b-4c7e-9a51-2b8e4f7d0c13', node_name: '', events: Math.round(85 * share), sources: 2, strangers: 2, servers: 1, top_scenario: 'handshake_reset' },
+  ]
+  return rows.sort((a, b) => b.events - a.events || a.inbound.localeCompare(b.inbound))
+}
+
+const MODE_TEXT: Record<string, string> = { enforce: '强制执行', monitor: '仅观察', off: '关闭' }
+
+/** 同 service.agoText */
+function agoText(ms: number): string {
+  const min = ms / 60_000
+  if (min < 60) return `${Math.floor(min)} 分钟前`
+  if (min < 48 * 60) return `${Math.floor(min / 60)} 小时前`
+  return `${Math.floor(min / 60 / 24)} 天前`
+}
+
+type ServerRow = ReturnType<typeof serverRows>[number]
+
+/** 同 service.serverVerdict：只取最要紧的一条，文案逐字照 Go */
+function verdictOf(r: ServerRow, now: number): { code: string; severity: 'ok' | 'info' | 'warn' | 'bad'; summary: string } {
+  const age = now - Date.parse(r.reported_at)
+  if (age > 15 * 60_000) return { code: 'offline', severity: 'warn', summary: `超过 15 分钟没有上报（最后一次 ${agoText(age)}）；下面的计数是它最后一次的状态` }
+  if (r.tripped) return { code: 'tripped', severity: 'bad', summary: `防御层已熄火：累计 panic ${r.panics} 次后停止一切防御动作，这台机器等于没有防御；升级到修复版本后重启节点` }
+  if (r.breaker_trips > 0) return { code: 'breaker', severity: 'bad', summary: `断路器拦下规则包 ${r.breaker_trips} 次：有规则会命中大量近 7 天认证成功的来源，节点仍在用第 ${r.rules_seq} 版；把刚改的策略切回仅观察或撤销新规则` }
+  if (r.rules_rejected > 0) return { code: 'rules_rejected', severity: 'warn', summary: `拒收规则包 ${r.rules_rejected} 次（验签、格式或节点版本太旧），停在第 ${r.rules_seq} 版；多半要先升级节点` }
+  if (r.kernel_fw === 'helper_error') return { code: 'fw_helper_error', severity: 'warn', summary: '内核层助手没能应用最新规则，内核里仍是上一份；到节点上看 journalctl -u pandora-native-defense' }
+  if (r.kernel_fw === 'no_helper') return { code: 'fw_no_helper', severity: 'warn', summary: '内核层助手没装或规则目录不可写，端口扫描只在进程内防御；重跑安装命令并加 --kernel-defense' }
+  if (r.kernel_fw === 'truncated') return { code: 'fw_truncated', severity: 'warn', summary: '内核层放行名单已满：这一轮只标记、不丢包，真用户不会被误伤，但内核层拦截暂时没生效' }
+  if (r.applied_revision === 0) return { code: 'settings_unknown', severity: 'info', summary: '还没应用过面板下发的开关（节点版本较旧，或刚连上），按它本地的 defense.json 运行' }
+  if (r.applied_revision < settings.revision) return { code: 'settings_pending', severity: 'info', summary: `开关第 ${settings.revision} 版待应用，节点停在第 ${r.applied_revision} 版；它在线时会很快跟上` }
+  return { code: 'ok', severity: 'ok', summary: `正常：${MODE_TEXT[r.mode] ?? r.mode} 模式，${r.rules_active} 条规则在节点上生效，${Math.floor(age / 60_000)} 分钟前上报` }
+}
+
+const SEVERITY_RANK = { bad: 0, warn: 1, info: 2, ok: 3 } as const
+
+/** 同 service.defenseAttention（激增告警假后端不造：小时数据是平的） */
+function attentionOf(rows: ServerRow[], sources: Array<{ risk: MockRisk | null; rule: unknown }>, now: number) {
+  const counts = ruleCounts(now - 24 * 3600_000)
+  const items: Array<{ key: string; severity: 'ok' | 'info' | 'warn' | 'bad'; text: string; target: 'overview' | 'rules' | 'settings' }> = []
+  if (counts.pending > 0) {
+    items.push({ key: 'pending_l5', severity: 'warn', target: 'rules', text: `${counts.pending} 条长期封禁（L5）提议等你确认：自动只封到 24 小时，封更久必须有人看过证据` })
+  }
+  const verdicts = rows.map((r) => {
+    const v = verdictOf(r, now)
+    if (v.severity !== 'ok') {
+      const target = v.code === 'breaker' || v.code === 'rules_rejected' ? 'rules' : v.code === 'settings_pending' || v.code === 'settings_unknown' ? 'settings' : 'overview'
+      items.push({ key: `server:${r.server_id}`, severity: v.severity, target, text: `${r.name}：${v.summary}` })
+    }
+    return { server_id: r.server_id, ...v }
+  })
+  const highOpen = sources.filter((s) => s.rule === null && (s.risk?.band === 'high' || s.risk?.band === 'severe')).length
+  if (highOpen > 0) {
+    items.push({ key: 'high_risk', severity: 'info', target: 'overview', text: `${highOpen} 个陌生来源评分到了 high 以上、还没有生效的规则：决策引擎只在 severe 才自动封，要不要手工封看排行里的原因` })
+  }
+  if (counts.autoSince > 0) {
+    items.push({ key: 'auto_rules', severity: 'info', target: 'rules', text: `24 小时内决策引擎自动建了 ${counts.autoSince} 条规则，此刻共 ${counts.active} 条规则在生效` })
+  }
+  items.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity])
+  return { items, verdicts, pending_l5: counts.pending, auto_rules_24h: counts.autoSince, active_rules: counts.active, high_risk_open: highOpen }
 }
 
 /** 取前四台服务器演示四种同步状态：已同步、本地压低、失联、待应用（保存一次开关后） */
@@ -317,7 +396,8 @@ export const defense: MockModule = {
   routes: {
     'GET /v1/node-defense/overview': (ctx) => {
       const n = Number(ctx.query.get('hours'))
-      const hours = !Number.isInteger(n) || n <= 0 ? 24 : Math.min(n, 720)
+      // 同 service.DefenseOverview：缺省 24，上限一年（小时汇总保留期）
+      const hours = !Number.isInteger(n) || n <= 0 ? 24 : Math.min(n, 365 * 24)
       ctx.send(200, overview(hours))
     },
     'GET /v1/node-defense/settings': (ctx) => ctx.send(200, { ...settings } as Json),

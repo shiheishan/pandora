@@ -6,7 +6,7 @@ import { href } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Button, Empty, Menu, SearchField, Skeleton, Tabs, Tag, useToast } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
-import { useNow } from '../../kit'
+import { EmptyArt, useNow } from '../../kit'
 import { taskCount, useDashboardTasks } from '../../tasks'
 import { pageHelp } from '../../page-help'
 import { PageHelpTip } from '../../PageHelp'
@@ -133,6 +133,7 @@ export function Queue({
         ) : tickets.length === 0 ? (
           <Empty
             bare
+            icon={params.q ? undefined : <EmptyArt module="tickets" />}
             title={params.q ? '没有匹配的工单' : '此分类下没有工单'}
             description={params.q ? '换个关键词，或切到「全部」再搜。' : '用户提交工单后会出现在这里。'}
           />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { paletteShortcut } from './shortcut'
+import { paletteShortcut, submitShortcut } from './shortcut'
 
 describe('paletteShortcut', () => {
   it('苹果设备写 ⌘K', () => {
@@ -11,5 +11,13 @@ describe('paletteShortcut', () => {
     expect(paletteShortcut('Win32')).toBe('Ctrl K')
     expect(paletteShortcut('Linux x86_64')).toBe('Ctrl K')
     expect(paletteShortcut('')).toBe('Ctrl K')
+  })
+})
+
+describe('submitShortcut', () => {
+  it('苹果设备写 ⌘↵，其余写 Ctrl+Enter', () => {
+    expect(submitShortcut('MacIntel')).toBe('⌘↵')
+    expect(submitShortcut('Win32')).toBe('Ctrl+Enter')
+    expect(submitShortcut('')).toBe('Ctrl+Enter')
   })
 })

@@ -90,6 +90,10 @@ type settingsDTO struct {
 	SubWatermark        bool      `json:"sub_watermark"`
 	AlertHitsPerHour    int       `json:"alert_hits_per_hour"`
 	AlertLeakIPs        int       `json:"alert_leak_ips"`
+	SubDailyPullLimit   int       `json:"sub_daily_pull_limit"`
+	AutoBan             bool      `json:"auto_ban"`
+	AutoBanHits         int       `json:"auto_ban_hits"`
+	AutoBanMinutes      int       `json:"auto_ban_minutes"`
 	UpdatedAt           time.Time `json:"updated_at"`
 }
 
@@ -110,6 +114,10 @@ type settingsRequest struct {
 	SubWatermark        bool   `json:"sub_watermark"`
 	AlertHitsPerHour    int    `json:"alert_hits_per_hour"`
 	AlertLeakIPs        int    `json:"alert_leak_ips"`
+	SubDailyPullLimit   int    `json:"sub_daily_pull_limit"`
+	AutoBan             bool   `json:"auto_ban"`
+	AutoBanHits         int    `json:"auto_ban_hits"`
+	AutoBanMinutes      int    `json:"auto_ban_minutes"`
 	Reason              string `json:"reason"`
 }
 
@@ -133,6 +141,7 @@ func (h *Handler) putSettings(c *gin.Context) {
 		ScoreObserve: req.ScoreObserve, ScoreHoneypot: req.ScoreHoneypot, ScoreBlock: req.ScoreBlock,
 		SiteIPPerMinute: req.SiteIPPerMinute, SiteBlockDatacenter: req.SiteBlockDatacenter, SiteBlockScanner: req.SiteBlockScanner, SiteChallenge: req.SiteChallenge, SiteRequireIPv4: req.SiteRequireIPv4, SubEnumLimit: req.SubEnumLimit, SubWatermark: req.SubWatermark,
 		AlertHitsPerHour: req.AlertHitsPerHour, AlertLeakIPs: req.AlertLeakIPs,
+		SubDailyPullLimit: req.SubDailyPullLimit, AutoBan: req.AutoBan, AutoBanHits: req.AutoBanHits, AutoBanMinutes: req.AutoBanMinutes,
 	}, req.Reason)
 	if err != nil {
 		httpx.Fail(c, err)
@@ -142,13 +151,15 @@ func (h *Handler) putSettings(c *gin.Context) {
 }
 
 type ruleDTO struct {
-	ID        uuid.UUID `json:"id"`
-	Kind      string    `json:"kind"`
-	Action    string    `json:"action"`
-	Scope     string    `json:"scope"`
-	Value     string    `json:"value"`
-	Note      string    `json:"note"`
-	CreatedAt time.Time `json:"created_at"`
+	ID        uuid.UUID  `json:"id"`
+	Kind      string     `json:"kind"`
+	Action    string     `json:"action"`
+	Scope     string     `json:"scope"`
+	Value     string     `json:"value"`
+	Note      string     `json:"note"`
+	CreatedAt time.Time  `json:"created_at"`
+	ExpiresAt *time.Time `json:"expires_at"`
+	Source    string     `json:"source"`
 }
 
 type rulesResponse struct {
@@ -183,6 +194,8 @@ type addRulesRequest struct {
 	Note   string   `json:"note"`
 	Reason string   `json:"reason"`
 	Values []string `json:"values"`
+	// 多少分钟后自动失效；不填或 0 = 永久
+	ExpiresMinutes int `json:"expires_minutes"`
 }
 
 type addRulesResponse struct {
@@ -197,7 +210,7 @@ func (h *Handler) addRules(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	res, err := h.svc.AddRules(c.Request.Context(), service.AddRulesInput{Kind: req.Kind, Action: req.Action, Scope: req.Scope, Note: req.Note, Reason: req.Reason, Values: req.Values})
+	res, err := h.svc.AddRules(c.Request.Context(), service.AddRulesInput{Kind: req.Kind, Action: req.Action, Scope: req.Scope, Note: req.Note, Reason: req.Reason, Values: req.Values, ExpiresMinutes: req.ExpiresMinutes})
 	if err != nil {
 		httpx.Fail(c, err)
 		return

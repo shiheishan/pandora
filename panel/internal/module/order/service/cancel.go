@@ -15,27 +15,26 @@ import (
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 )
 
-// 后台填写原因的字数范围（按字符计）。
-const (
-	reasonMinRunes = 5
-	reasonMaxRunes = 500
-)
+// 后台填写原因的上限（按字符计）。
+const reasonMaxRunes = 500
 
 // errOrderExpired 是取消一张已超时的订单。
 var errOrderExpired = errs.Newf(errs.Conflict, "订单已过期")
 
-// checkReason 去首尾空白后校验 5–500 字。
+// checkReason 去首尾空白后校验最多 500 字；原因选填（用户 2026-11-10 定），没填记原因码 admin_cancelled。
 func checkReason(reason string) (string, error) {
 	r := strings.TrimSpace(reason)
-	n := utf8.RuneCountInString(r)
-	if n < reasonMinRunes || n > reasonMaxRunes || hasNUL(r) {
-		return "", errs.Invalid(map[string]string{"reason": "请填写 5–500 字的原因"})
+	if utf8.RuneCountInString(r) > reasonMaxRunes || hasNUL(r) {
+		return "", errs.Invalid(map[string]string{"reason": "原因最多 500 个字"})
+	}
+	if r == "" {
+		return ReasonAdminCancelled, nil
 	}
 	return r, nil
 }
 
 // Cancel 取消待付订单并释放它占的优惠券、余额冻结与支付意图。
-// 门户只能取消自己的单，原因固定 user_cancelled；后台要带 expected_state_version 与 5–500 字原因。
+// 门户只能取消自己的单，原因固定 user_cancelled；后台要带 expected_state_version，原因选填（最多 500 字，用户能看到）。
 // 已取消的单重复取消回 AlreadyTerminal（先看终态、再比版本）。
 func (s *Service) Cancel(ctx context.Context, in CancelInput) (CancelResult, error) {
 	var reason string

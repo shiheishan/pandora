@@ -1,12 +1,13 @@
 package service
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
-// 后台终止订阅：生效中的改 expired、关续费窗口、吊销全部凭据，写两条管理员事件；再终止一次回 409；原因太短 422；账号已注销 409。
+// 后台终止订阅：生效中的改 expired、关续费窗口、吊销全部凭据，写两条管理员事件；再终止一次回 409；原因超长 422；账号已注销 409。
 func TestPGAdminTerminate(t *testing.T) {
 	e := newEnv(t)
 	ctx := e.txCtx()
@@ -16,8 +17,9 @@ func TestPGAdminTerminate(t *testing.T) {
 	planID, versionID := newPlan(t, e, ctx, quotaSpec{MetricTraffic, PeriodCycle, i64(10 * gib)})
 	sub := provision(t, e, ctx, user, planID, versionID, "")
 
-	if _, err := e.svc.AdminTerminate(actx, sub.ID, "太短"); errs.As(err).Code != errs.ValidationFailed {
-		t.Fatalf("原因太短应 422，得到 %v", err)
+	// 原因选填（11-10 起）：只拦超过 200 字
+	if _, err := e.svc.AdminTerminate(actx, sub.ID, strings.Repeat("长", 201)); errs.As(err).Code != errs.ValidationFailed {
+		t.Fatalf("原因超长应 422，得到 %v", err)
 	}
 	if n := countRows(t, e, ctx, `SELECT count(*) FROM subscriptions WHERE id = ? AND status = 'active'`, sub.ID); n != 1 {
 		t.Fatalf("原因被拒后订阅不该动")

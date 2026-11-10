@@ -309,6 +309,14 @@ func nodeRowFromList(row repo.NodeListRow, now time.Time, detail bool, x nodeLis
 			ReportedAt:  *row.CertStateAt,
 		}
 	}
+	if row.RealityCheckedAt != nil {
+		// 库里 nodes_reality_state_shape 保证有检测时间就有其余结果列
+		nr.RealityTarget = &NodeRealityState{
+			CheckedAt: *row.RealityCheckedAt, ErrorCode: row.RealityErrorCode,
+			TLS13: valueOf(row.RealityTLS13), HybridOK: valueOf(row.RealityHybridOK), H2: valueOf(row.RealityH2),
+			Group: valueOf(row.RealityGroup), HandshakeMS: valueOf(row.RealityHandshakeMS),
+		}
+	}
 
 	if live, ok := x.live[row.ID]; ok {
 		nr.OnlineUsers = live.OnlineUsers
@@ -376,4 +384,13 @@ func listPools(row repo.NodeListRow) []NodePoolRef {
 		out = append(out, NodePoolRef{ID: p.ID, Name: p.Name, Status: p.Status})
 	}
 	return out
+}
+
+// valueOf 取指针的值，nil 取零值。
+func valueOf[T any](p *T) T {
+	var zero T
+	if p != nil {
+		return *p
+	}
+	return zero
 }

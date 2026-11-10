@@ -96,7 +96,7 @@ export function RuleModal({ onClose }: { onClose: () => void }) {
         />
         <Select label="级别" options={LEVEL_OPTIONS} value={String(form.level)} onChange={(e) => setLevel(e.target.value)} />
         <Select label="有效期" options={ttlOptions(form.level)} value={form.ttl} error={errors.ttl} onChange={(e) => set('ttl', e.target.value)} />
-        <Input label="原因" placeholder="为什么封这个来源" value={form.note} error={errors.note} hint={`必填，最多 ${NOTE_MAX} 字；会进审计`} onChange={(e) => set('note', e.target.value)} />
+        <Input label="原因" placeholder="为什么封这个来源" value={form.note} error={errors.note} hint={`选填，最多 ${NOTE_MAX} 字；会进审计`} onChange={(e) => set('note', e.target.value)} />
         <button type="submit" hidden />
       </form>
     </Modal>
@@ -163,7 +163,7 @@ export function ConfirmRuleModal({ rule, onClose }: { rule: DefenseRule; onClose
           placeholder="为什么确认长期封禁"
           value={note}
           error={error}
-          hint={`必填，最多 ${NOTE_MAX} 字`}
+          hint={`选填，最多 ${NOTE_MAX} 字`}
           onChange={(e) => {
             setNote(e.target.value)
             setError('')
@@ -228,7 +228,7 @@ export function RevokeRuleModal({ rule, onClose }: { rule: DefenseRule; onClose:
           placeholder={pending ? '为什么驳回' : '为什么撤销'}
           value={note}
           error={error}
-          hint={`必填，最多 ${NOTE_MAX} 字；会进审计`}
+          hint={`选填，最多 ${NOTE_MAX} 字；会进审计`}
           onChange={(e) => {
             setNote(e.target.value)
             setError('')
@@ -336,7 +336,7 @@ function PolicyDialog({ title, mode, gate, greylist, onClose }: PolicyDialogProp
           placeholder="为什么改"
           value={form.note}
           error={errors.note}
-          hint={`必填，最多 ${NOTE_MAX} 字`}
+          hint={`选填，最多 ${NOTE_MAX} 字`}
           onChange={(e) => {
             setForm((f) => ({ ...f, note: e.target.value }))
             setErrors((x) => ({ ...x, note: '' }))

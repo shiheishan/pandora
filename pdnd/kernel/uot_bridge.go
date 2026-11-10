@@ -11,6 +11,7 @@ import (
 
 	"github.com/aegispanel/nodeagent/route"
 	M "github.com/sagernet/sing/common/metadata"
+	"golang.org/x/time/rate"
 )
 
 // uotRoutedPacketConn is the UDP side of AnyTLS UoT. Each destination gets a
@@ -51,12 +52,14 @@ var errUOTTargetLimit = errors.New("uot target limit")
 
 // uotUDPLimits 是一条 UoT 流的资源约束。quota 为 nil 时不限目标数（只给测试）；
 // idle 为 0 时用 uotUpstreamIdleTimeout。onDrop 在一个上行包被丢掉时调用，参数是
-// 原因（名额用完时是 errUOTTargetLimit）。
+// 原因（名额用完时是 errUOTTargetLimit）。limiter 是用户限速桶（nil 不限）：上行在
+// WriteTo 里、下行在 ReadFrom 里按包等令牌；UoT 走可靠的流，等待即背压，不丢。
 type uotUDPLimits struct {
-	quota  *udpSessionQuota
-	userID int64
-	onDrop func(error)
-	idle   time.Duration
+	quota   *udpSessionQuota
+	userID  int64
+	onDrop  func(error)
+	idle    time.Duration
+	limiter *rate.Limiter
 }
 
 type uotUpstream struct {
@@ -254,6 +257,9 @@ func (c *uotRoutedPacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
 		if len(p) < len(result.payload) {
 			return 0, nil, fmt.Errorf("uot packet exceeds read buffer")
 		}
+		if !hy2WaitTokens(c.ctx, c.limits.limiter, len(result.payload)) {
+			return 0, nil, net.ErrClosed
+		}
 		return copy(p, result.payload), result.addr, nil
 	}
 }
@@ -287,6 +293,9 @@ func (c *uotRoutedPacketConn) writeTo(p []byte, addr net.Addr) (int, error) {
 		return 0, err
 	}
 	upstream.touch()
+	if !hy2WaitTokens(c.ctx, c.limits.limiter, len(p)) {
+		return 0, net.ErrClosed
+	}
 	return upstream.conn.WriteTo(p, resolved)
 }
 

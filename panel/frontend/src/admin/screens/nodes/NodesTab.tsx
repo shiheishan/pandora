@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatBytes } from '../../../core/format'
 import { href, navigate, parseHash, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { BulkAction, BulkBar, PageActions, useNow } from '../../kit'
+import { BulkAction, BulkBar, EmptyArt, PageActions, useNow } from '../../kit'
 import { Button, Checkbox, Empty, Menu, Pager, QueryView, SearchField, Segmented, Switch, Tag, useToast } from '../../../ui'
 import {
   addressLabel,
@@ -168,15 +168,19 @@ export function NodesTab() {
     nodesRef.current = loaded ?? list.data?.nodes ?? []
     toggleSaleRef.current = toggleSale
   }, [loaded, list.data?.nodes, toggleSale])
+  // 撤销：Toast 里点「撤销」把这个节点再切回去（2026-11-10 第 3 批）；用刷新后列表里的 row_version，别人同时改过就按 409 提示
+  const undoToggleRef = useRef<(id: string, to: 'active' | 'disabled') => void>(() => {})
   const toggle = useMutation({
     mutationFn: ({ row, to }: { row: NodeRow; to: 'active' | 'disabled' }) => {
       const body = { items: [{ id: row.id, row_version: row.row_version }], serving_status: to }
-      return api.post('v1/nodes/status:batch', batchStatusResponse, { body, idempotencyKey: toggleIntent.keyFor(body) }).then(() => ({ name: row.name, to }))
+      return api.post('v1/nodes/status:batch', batchStatusResponse, { body, idempotencyKey: toggleIntent.keyFor(body) }).then(() => ({ id: row.id, name: row.name, to }))
     },
     onMutate: ({ row }) => setTogglingId(row.id),
-    onSuccess: ({ name, to }) => {
+    onSuccess: ({ id, name, to }) => {
       toggleIntent.reset()
-      toast(to === 'active' ? `已启用 ${name}，用户更新订阅后就能用到` : `已停用 ${name}，不再下发给用户`)
+      toast(to === 'active' ? `已启用 ${name}，用户更新订阅后就能用到` : `已停用 ${name}，不再下发给用户`, undefined, {
+        action: { label: '撤销', onClick: () => undoToggleRef.current(id, to === 'active' ? 'disabled' : 'active') },
+      })
     },
     onError: (e) => fail(e, { intent: toggleIntent }),
     onSettled: () => {
@@ -193,6 +197,12 @@ export function NodesTab() {
     },
     [toggle],
   )
+  useEffect(() => {
+    undoToggleRef.current = (id, to) => {
+      const row = nodesRef.current.find((n) => n.id === id)
+      if (row) toggle.mutate({ row, to })
+    }
+  }, [toggle])
 
   const saveOrder = useMutation({
     mutationFn: (items: ReturnType<typeof orderItems>) => api.put('v1/nodes/order', okUpdated, { body: { items } }),
@@ -381,7 +391,7 @@ export function NodesTab() {
             ) : list.data?.nodes.some((n) => n.serving_status !== 'retired') || filter === 'retired' ? (
               <Empty bare title="没有匹配的节点" description="换个筛选条件或搜索词试试。" />
             ) : (
-              <Empty bare title="还没有节点" description="新建节点，绑到已接入的服务器后上线，就开始服务用户。" />
+              <Empty bare icon={<EmptyArt module="nodes" />} title="还没有节点" description="新建节点，绑到已接入的服务器后上线，就开始服务用户。" />
             )
           }
         >
@@ -493,29 +503,31 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
     <div className={`${s.grid} ${s.line} ${picked ? s.picked : ''} ${n.serving_status === 'retired' ? s.retired : ''}`}>
       <span>{!sorting && <Checkbox small aria-label={`选择 ${n.name}`} checked={picked} onChange={(e) => onPick(n.id, e.target.checked)} />}</span>
       <button type="button" className={s.nameCell} onClick={() => onOpen(n.id)} disabled={sorting}>
+        {/* 两行（2026-11-09 后台 UI 第 1 批）：地区码 + 名称 + 标签一行，协议 + 地址 + 中转一行。
+            名称已以国旗开头时不再画地区码：Windows 不画国旗 emoji，会显示成「HK」两个字母，与地区码重复 */}
         <div className={s.nameBlock}>
           <div className={s.nameRow}>
-            <span className={s.cc}>{n.country_code ?? '—'}</span>
-            <span className={s.nameLine}>{n.name}</span>
+            <span className={s.cc}>{startsWithFlag(n.name) ? '' : (n.country_code ?? '—')}</span>
+            <span className={s.nameLine} title={n.name}>{n.name}</span>
+            <span className={s.tagsInline}>
+              {visibleTags.map((t) => (
+                <Tag key={t} tone="neutral">
+                  {t}
+                </Tag>
+              ))}
+              {extraTagCount > 0 && (
+                <Tag tone="neutral" title={allTagsTitle}>
+                  +{extraTagCount}
+                </Tag>
+              )}
+              {n.ech_enabled && <Tag tone="neutral">ECH</Tag>}
+              {n.allow_standalone_sale && <Tag tone="info" title="这个节点允许不绑套餐、单独售卖；在「⋯」菜单里关闭">独立售卖</Tag>}
+            </span>
           </div>
           <div className={s.addrRow}>
             <span className={s.proto}>{protocolLabel(n.node_type)}</span>
-            <span className={s.nsubAddr}>{addressLabel(n)}</span>
-          </div>
-          <div className={s.nsub}>
-            {visibleTags.map((t) => (
-              <Tag key={t} tone="neutral">
-                {t}
-              </Tag>
-            ))}
-            {extraTagCount > 0 && (
-              <Tag tone="neutral" title={allTagsTitle}>
-                +{extraTagCount}
-              </Tag>
-            )}
+            <span className={s.nsubAddr} title={addressLabel(n)}>{addressLabel(n)}</span>
             {n.relay_count > 0 && <span className={s.relayCount}>+{n.relay_count} 中转</span>}
-            {n.ech_enabled && <Tag tone="neutral">ECH</Tag>}
-            {n.allow_standalone_sale && <Tag tone="info" title="这个节点允许不绑套餐、单独售卖；在「⋯」菜单里关闭">独立售卖</Tag>}
           </div>
           <div className={s.mobileSummary}>{mobileSummary}</div>
           {diag && <div className={`${s.mobileDiag} ${s[`diag_${diag.tone}`]}`}>{diag.text}</div>}
@@ -582,6 +594,10 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
               {state.note && <Tag tone={state.note === '排空中' ? 'warn' : 'neutral'}>{state.note}</Tag>}
             </span>
             <span className={s.menuCell}>
+              {/* 「详情」直接露在行末（2026-11-10 第 3 批），菜单里不再重复它 */}
+              <button type="button" className={s.rowLink} onClick={() => onOpen(n.id)}>
+                详情
+              </button>
               <Menu
                 label={`${n.name} 的操作`}
                 triggerLabel={`${n.name} 的操作`}
@@ -589,7 +605,9 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
                 trigger={<span aria-hidden="true">⋯</span>}
                 align="end"
                 placement={flipUp ? 'top' : 'bottom'}
-                entries={nodeRowEntries(n).map((e) => ({ kind: 'item' as const, key: e.key, label: e.label, disabled: e.reason !== null, hint: e.reason ?? undefined, onSelect: () => onAction(n.id, e.key) }))}
+                entries={nodeRowEntries(n)
+                  .filter((e) => e.key !== 'detail')
+                  .map((e) => ({ kind: 'item' as const, key: e.key, label: e.label, disabled: e.reason !== null, hint: e.reason ?? undefined, onSelect: () => onAction(n.id, e.key) }))}
               />
             </span>
           </>
@@ -598,6 +616,11 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
     </div>
   )
 }, sameLineProps)
+
+/** 名称以国旗 emoji（两个区域指示符）开头 */
+function startsWithFlag(name: string): boolean {
+  return /^[\u{1F1E6}-\u{1F1FF}]{2}/u.test(name)
+}
 
 /** 诊断列：一句话 + 下一步链接；悬停看完整说明 */
 function DiagnosisView({ diag }: { diag: Diagnosis }) {

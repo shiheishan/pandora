@@ -11,12 +11,14 @@ import { formatMoney } from '../core/format'
 import { href } from '../core/router'
 import { setTheme, useTheme } from '../core/theme'
 import { ScreenFrame } from '../shell/ScreenFrame'
-import { signOut, useRealtime, useRuntime } from '../shell/runtime'
+import { useRealtime } from '../shell/realtime'
+import { signOut, useRuntime } from '../shell/runtime'
 import { PageHeadProvider, type PageHead } from './head'
-import { Avatar, Chip, Icon, Num, cx, type IconName } from './kit'
+import { Avatar, Chip, Icon, Num, cx } from './kit'
 import {
   HIDDEN_TITLE_PAGES,
   HOME_PAGE,
+  PAGE_ICONS,
   PAGES,
   SIDE_GROUPS,
   SPLIT_PAGES,
@@ -37,24 +39,10 @@ import {
   useUnreadCount,
 } from './queries'
 import { SCREENS } from './screens'
+import { useDeviceProbe } from './device-probe'
 import { useShellRoute } from './shell-route'
 import css from './Shell.module.css'
 import { SiteBrand } from './SiteBrand'
-
-// 页面 → 样稿的图标语义名（侧栏与底部标签栏共用）
-const PAGE_ICONS: Readonly<Record<PageKey, IconName>> = {
-  subs: 'subs',
-  plans: 'plans',
-  wallet: 'wallet',
-  orders: 'orders',
-  referral: 'gift',
-  messages: 'bell',
-  tickets: 'chat',
-  help: 'help',
-  account: 'shield',
-  me: 'user',
-  checkout: 'plans',
-}
 
 const DESKTOP_MQ = '(min-width: 960px)'
 
@@ -244,6 +232,7 @@ function AccountMenu({
 export function Shell() {
   const desktop = useDesktop()
   const { location, page, rest, canonical, goBack } = useShellRoute(desktop)
+  useDeviceProbe()
   const me = usePortalMe()
   const balance = useBalance()
   const plan = useActivePlanName()

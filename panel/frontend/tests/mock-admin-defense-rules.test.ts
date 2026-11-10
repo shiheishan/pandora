@@ -49,11 +49,9 @@ describe('mock api · admin node defense rules and policy', () => {
     expect(Object.keys((await errorOf(await post({ prefix: '198.18.0.9', level: 5, ttl_seconds: 59, note: '验必填' }, 'r-ttl5'))).fields ?? {})).toEqual(['ttl'])
     const both = await errorOf(await post({ prefix: 'x', level: 4, ttl_seconds: 600, note: 'a'.repeat(201) }, 'r-both'))
     expect(Object.keys(both.fields ?? {}).sort()).toEqual(['note', 'prefix'])
-    // 原因必填：手工封一个来源会影响真实用户
-    for (const blank of [undefined, '', '   ']) {
-      const e = await errorOf(await post({ prefix: '198.18.0.9', level: 4, ttl_seconds: 600, note: blank }, `r-nonote-${String(blank).length}`))
-      expect([Object.keys(e.fields ?? {}), e.fields!.note]).toEqual([['note'], expect.stringContaining('必填')])
-    }
+    // 原因选填（11-10 起）：只拦超长
+    const long = await errorOf(await post({ prefix: '198.18.0.9', level: 4, ttl_seconds: 600, note: 'a'.repeat(201) }, 'r-long'))
+    expect(Object.keys(long.fields ?? {})).toEqual(['note'])
   })
 
   it('refuses to block own servers or exempted networks', async () => {
@@ -81,10 +79,9 @@ describe('mock api · admin node defense rules and policy', () => {
     const audit = (await json(await call('GET', '/v1/audit?action=node.defense_rule.create'))) as { events: Array<{ action: string; resource_type: string }> }
     expect(audit.events[0]).toMatchObject({ action: 'node.defense_rule.create', resource_type: 'node_defense_rule' })
 
-    // 撤销与驳回都要写原因：不写 422 指到 note，写了才动
+    // 撤销与驳回的原因选填：超长 422 指到 note
     expect((await call('DELETE', `/v1/node-defense/rules/${created.id}`)).status).toBe(400)
-    expect((await errorOf(await call('DELETE', `/v1/node-defense/rules/${created.id}`, {}, 'r-nonote'))).fields).toHaveProperty('note')
-    expect((await call('DELETE', `/v1/node-defense/rules/${created.id}`, { note: '  ' }, 'r-blank')).status).toBe(422)
+    expect((await errorOf(await call('DELETE', `/v1/node-defense/rules/${created.id}`, { note: 'a'.repeat(201) }, 'r-long'))).fields).toHaveProperty('note')
     expect((await call('DELETE', `/v1/node-defense/rules/${created.id}`, { note: '联调结束' }, 'r-del')).status).toBe(204)
     expect((await call('DELETE', `/v1/node-defense/rules/${created.id}`, { note: '联调结束' }, 'r-del2')).status).toBe(404)
     expect((await call('DELETE', '/v1/node-defense/rules/abc', { note: '联调结束' }, 'r-del3')).status).toBe(404)
@@ -93,10 +90,10 @@ describe('mock api · admin node defense rules and policy', () => {
     expect(revoked.events[0]).toMatchObject({ action: 'node.defense_rule.revoke', reason: '联调结束' })
   })
 
-  it('confirms a pending L5 proposal once, with an optional ttl and a required reason, and refuses a second time', async () => {
+  it('confirms a pending L5 proposal once, with an optional ttl and an optional (capped) reason, and refuses a second time', async () => {
     const pending = (await overview()).rules.find((r) => r.status === 'pending')!
     expect((await errorOf(await call('POST', `/v1/node-defense/rules/${pending.id}/confirm`, { ttl_seconds: 10, note: '确认' }, 'c-bad'))).fields).toHaveProperty('ttl')
-    expect((await errorOf(await call('POST', `/v1/node-defense/rules/${pending.id}/confirm`, { ttl_seconds: 7 * 86400 }, 'c-nonote'))).fields).toHaveProperty('note')
+    expect((await errorOf(await call('POST', `/v1/node-defense/rules/${pending.id}/confirm`, { ttl_seconds: 7 * 86400, note: 'a'.repeat(201) }, 'c-long'))).fields).toHaveProperty('note')
     const ok = await call('POST', `/v1/node-defense/rules/${pending.id}/confirm`, { ttl_seconds: 7 * 86400, note: '持续爆破，确认封一周' }, 'c-ok')
     expect(ok.status).toBe(200)
     expect(ruleSchema.parse(await json(ok))).toMatchObject({ id: pending.id, status: 'active', ttl_seconds: 7 * 86400 })
@@ -106,9 +103,9 @@ describe('mock api · admin node defense rules and policy', () => {
     expect(confirmed.events[0]).toMatchObject({ action: 'node.defense_rule.confirm', reason: '持续爆破，确认封一周' })
   })
 
-  it('changes the policy only with a reason and only passes enforce through the replay gate', async () => {
+  it('changes the policy with an optional capped reason and only passes enforce through the replay gate', async () => {
     const put = (body: unknown, key: string) => call('PUT', '/v1/node-defense/policy', body, key)
-    expect((await errorOf(await put({ mode: 'monitor' }, 'p-1'))).fields).toHaveProperty('note')
+    expect((await errorOf(await put({ mode: 'monitor', note: 'a'.repeat(201) }, 'p-1'))).fields).toHaveProperty('note')
     expect((await errorOf(await put({ mode: 'nope', note: 'x' }, 'p-2'))).fields).toHaveProperty('mode')
     expect((await put({ mode: 'monitor', note: 'x', bogus: 1 }, 'p-3')).status).toBe(400)
 
@@ -134,7 +131,7 @@ describe('mock api · admin node defense rules and policy', () => {
   it('the greylist policy is a separate key: validated like the Go handler, no replay gate, bundle bumped, cn policy untouched', async () => {
     const put = (body: unknown, key: string) => call('PUT', '/v1/node-defense/policy', body, key)
     expect((await errorOf(await put({ key: 'nope', mode: 'monitor', note: 'x' }, 'g-1'))).fields).toHaveProperty('key')
-    expect((await errorOf(await put({ key: 'greylist', mode: 'monitor' }, 'g-2'))).fields).toHaveProperty('note')
+    expect((await errorOf(await put({ key: 'greylist', mode: 'monitor', note: 'a'.repeat(201) }, 'g-2'))).fields).toHaveProperty('note')
     expect((await errorOf(await put({ key: 'greylist', mode: 'nope', note: 'x' }, 'g-3'))).fields).toHaveProperty('mode')
 
     const before = await overview()

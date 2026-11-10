@@ -29,6 +29,13 @@
   font-size: 13px;
 }
 
+/* 表格里的时间列：等宽、不换行（2026-11-09 第 2 批：150 宽时日期与时刻拆成两行） */
+.time {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
 .ellipsis {
   display: block;
   max-width: 280px;

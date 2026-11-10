@@ -26,6 +26,7 @@ type Service interface {
 	SetPlanPools(ctx context.Context, planID uuid.UUID, in service.PoolsUpdate) (service.PlanDetail, error)
 	UpdateUsage(ctx context.Context, planID uuid.UUID, in service.UsageUpdate) (service.PlanDetail, error)
 	PublishVersion(ctx context.Context, planID, versionID uuid.UUID, expected int64) (service.PlanDetail, error)
+	ReorderPlans(ctx context.Context, ids []uuid.UUID) error
 	PortalCatalog(ctx context.Context, userID *uuid.UUID) ([]service.OfferPlan, error)
 }
 
@@ -70,6 +71,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/plans", k.RequireAuth, h.listPlans)
 	v1.GET("/plans/:id", k.RequireAuth, h.getPlan)
 	v1.POST("/plans", k.RequireAuth, k.Idempotency("catalog_plan_create"), h.createPlan)
+	v1.PUT("/plans/order", k.RequireAuth, k.Idempotency("catalog_plan_order"), h.reorderPlans)
 	v1.PUT("/plans/:id/basic", k.RequireAuth, k.Idempotency("catalog_plan_basic"), h.updateBasic)
 	v1.PUT("/plans/:id/sales", k.RequireAuth, k.Idempotency("catalog_plan_sales"), h.updateSales)
 	v1.PUT("/plans/:id/reset", k.RequireAuth, k.Idempotency("catalog_plan_reset"), h.updateReset)

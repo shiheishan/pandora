@@ -22,10 +22,11 @@ export function Hero({
   ...rest
 }: HeroProps) {
   const Component = as
-  const toneClass = tone === 'off' ? css.heroOff : tone === 'empty' ? css.heroEmpty : undefined
+  // empty 与 live 同为白底（11-09 B 批去掉渐变后不再区分）
+  const toneClass = tone === 'off' ? css.heroOff : undefined
 
   return (
-    <Component className={cx(css.hero, toneClass, className)} {...rest}>
+    <Component className={cx(css.hero, toneClass, pill != null && css.withPill, className)} {...rest}>
       {pill != null && (
         <span className={cx(css.pill, pillTone === 'bad' && css.pillBad)}>
           {pill}

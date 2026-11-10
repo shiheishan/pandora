@@ -32,6 +32,7 @@ type fakeSettings struct {
 	supportRules service.SupportRules
 	fallback     string
 	nodeURL      string
+	transport    []string
 	signup       service.Signup
 }
 
@@ -40,6 +41,16 @@ func (f *fakeSettings) NodeURL(context.Context) string       { return f.nodeURL 
 func (f *fakeSettings) NodeURLStored(context.Context) string { return f.nodeURL }
 func (f *fakeSettings) SetNodeURL(_ context.Context, raw string) error {
 	f.nodeURL = raw
+	return nil
+}
+func (f *fakeSettings) NodeTransportOrder(context.Context) ([]string, error) {
+	if f.transport == nil {
+		return service.DefaultNodeTransportOrder(), nil
+	}
+	return f.transport, nil
+}
+func (f *fakeSettings) SetNodeTransportOrder(_ context.Context, order []string) error {
+	f.transport = order
 	return nil
 }
 

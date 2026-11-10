@@ -466,7 +466,7 @@
 
   .pend {
     padding: 18px 18px 16px;
-    border-radius: 20px;
+    border-radius: var(--card-radius, 20px);
   }
 
   .pendT {

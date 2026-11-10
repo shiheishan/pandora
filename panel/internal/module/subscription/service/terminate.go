@@ -15,21 +15,21 @@ const (
 	// RevokedAdminTerminated 是后台终止订阅时吊销凭据的原因。
 	RevokedAdminTerminated = "admin_terminated"
 	// terminateReasonMsg 是终止原因不合格时给后台的提示。
-	terminateReasonMsg = "请写清为什么要终止这份订阅，5–200 个字。这条会进审计"
+	terminateReasonMsg = "原因最多 200 个字"
 )
 
 // ErrAlreadyTerminated 是这份订阅已经终止（已过期、续费窗口已关）后又来终止。
 var ErrAlreadyTerminated = errs.Newf(errs.Conflict, "这份订阅已经终止过了")
 
 // AdminTerminate 是后台终止一份订阅（用户账号不动）：生效中的改 expired（到期截到现在），续费窗口关上（之后只能新购），
-// 吊销全部有效链接凭据，提交后通知名单把它移出节点。记录与账本都留着，不退款。reason 去首尾空白后 5–200 字，不含 NUL。
+// 吊销全部有效链接凭据，提交后通知名单把它移出节点。记录与账本都留着，不退款。reason 选填，去首尾空白后最多 200 字，不含 NUL。
 // 已终止（expired 且续费窗口已关）回 ErrAlreadyTerminated；已注销账号的订阅照 lockForAdmin 的口径拒绝。
 func (s *Service) AdminTerminate(ctx context.Context, subID uuid.UUID, reason string) (AdminRotateResult, error) {
 	p, err := adminPrincipal(ctx)
 	if err != nil {
 		return AdminRotateResult{}, err
 	}
-	reason, err = cleanText(reason, 5, 200, "reason", terminateReasonMsg)
+	reason, err = cleanText(reason, 0, 200, "reason", terminateReasonMsg)
 	if err != nil {
 		return AdminRotateResult{}, err
 	}

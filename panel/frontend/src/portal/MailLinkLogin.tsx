@@ -129,7 +129,7 @@ export function MailLinkLoginForm({
       <h2 className={css.h}>登录链接已发送</h2>
       {/* 只让说明进读屏的播报区：重发按钮的倒数每秒都变，放进去会一直念 */}
       <p className={css.p} role="status">
-        如果 <b>{email.trim()}</b> 已注册，去它的收件箱找一封来自 {siteName} 的邮件，点里面的按钮登录。没收到的话看看垃圾邮件。
+        去 <b>{email.trim()}</b> 的收件箱找一封来自 {siteName} 的邮件，点里面的按钮登录。没收到的话看看垃圾邮件。
       </p>
       <form className={css.form} onSubmit={submit} noValidate>
         {cap.element}

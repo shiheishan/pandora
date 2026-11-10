@@ -71,13 +71,13 @@ func (s *Service) MyRotate(ctx context.Context, subID uuid.UUID) (string, error)
 	return linkURL(base, prefix, token), nil
 }
 
-// AdminRotate 是后台替用户换链接（不看状态）；reason 去首尾空白后 5–200 字，不含 NUL。返回里没有令牌与链接。
+// AdminRotate 是后台替用户换链接（不看状态）；reason 选填，去首尾空白后最多 200 字，不含 NUL。返回里没有令牌与链接。
 func (s *Service) AdminRotate(ctx context.Context, subID uuid.UUID, reason string) (AdminRotateResult, error) {
 	p, err := adminPrincipal(ctx)
 	if err != nil {
 		return AdminRotateResult{}, err
 	}
-	reason, err = cleanText(reason, 5, 200, "reason", "请写清为什么要换这条订阅链接，5–200 个字")
+	reason, err = cleanText(reason, 0, 200, "reason", "原因最多 200 个字")
 	if err != nil {
 		return AdminRotateResult{}, err
 	}

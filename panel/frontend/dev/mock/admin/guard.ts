@@ -18,6 +18,8 @@ interface Rule {
   value: string
   note: string
   created_at: string
+  expires_at: string | null
+  source: 'manual' | 'auto'
 }
 
 const settings = {
@@ -37,15 +39,24 @@ const settings = {
   sub_watermark: false,
   alert_hits_per_hour: 0,
   alert_leak_ips: 8,
+  sub_daily_pull_limit: 0,
+  auto_ban: false,
+  auto_ban_hits: 30,
+  auto_ban_minutes: 60,
   updated_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
 }
 
+const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
+const manual = (r: Omit<Rule, 'id' | 'expires_at' | 'source'>): Rule => ({ id: randomUUID(), ...r, expires_at: null, source: 'manual' })
+
 const rules: Rule[] = [
-  { id: randomUUID(), kind: 'ip', action: 'deny', scope: 'all', value: '203.0.113.0/24', note: '机房段，反复扫订阅', created_at: new Date(Date.now() - 5 * 86_400_000).toISOString() },
-  { id: randomUUID(), kind: 'ua', action: 'deny', scope: 'subscription', value: 'python-requests', note: '脚本拉取', created_at: new Date(Date.now() - 4 * 86_400_000).toISOString() },
-  { id: randomUUID(), kind: 'ua', action: 'deny', scope: 'subscription', value: 'go-http-client', note: '', created_at: new Date(Date.now() - 4 * 86_400_000).toISOString() },
-  { id: randomUUID(), kind: 'ip', action: 'allow', scope: 'all', value: '198.51.100.20', note: '公司出口', created_at: new Date(Date.now() - 3 * 86_400_000).toISOString() },
-  { id: randomUUID(), kind: 'token', action: 'deny', scope: 'subscription', value: sha('leaked-token-example'), note: '已泄露的链接', created_at: new Date(Date.now() - 86_400_000).toISOString() },
+  manual({ kind: 'ip', action: 'deny', scope: 'all', value: '203.0.113.0/24', note: '机房段，反复扫订阅', created_at: ago(5 * 86_400_000) }),
+  manual({ kind: 'ua', action: 'deny', scope: 'subscription', value: 'python-requests', note: '脚本拉取', created_at: ago(4 * 86_400_000) }),
+  manual({ kind: 'ua', action: 'deny', scope: 'subscription', value: 'go-http-client', note: '', created_at: ago(4 * 86_400_000) }),
+  manual({ kind: 'ip', action: 'allow', scope: 'all', value: '198.51.100.20', note: '公司出口', created_at: ago(3 * 86_400_000) }),
+  manual({ kind: 'token', action: 'deny', scope: 'subscription', value: sha('leaked-token-example'), note: '已泄露的链接', created_at: ago(86_400_000) }),
+  // 自动临时封禁的一条（照 Go 的 UpsertAutoBan：订阅范围的 IP 拦截、带到期时间、备注写次数与原因）
+  { id: randomUUID(), kind: 'ip', action: 'deny', scope: 'subscription', value: '192.0.2.88', note: '自动封禁：10 分钟内坏请求 42 次（猜订阅链接）', created_at: ago(20 * 60_000), expires_at: new Date(Date.now() + 40 * 60_000).toISOString(), source: 'auto' },
 ]
 
 const REASONS = ['ip_deny', 'ua_deny', 'token_deny', 'rate_ip', 'datacenter_ip', 'score_honeypot'] as const
@@ -126,10 +137,10 @@ function normalize(kind: string, raw: string): string | null {
   return null
 }
 
-/** 照 Go 的 requireReason：去空白后 1 到 200 个字（按字符数） */
+/** 照 Go 的 requireReason：选填，去空白后最多 200 个字（按字符数） */
 function reasonProblem(raw: unknown): string | null {
   const n = typeof raw === 'string' ? [...raw.trim()].length : 0
-  return n === 0 || n > 200 ? '写明修改原因，最多 200 个字' : null
+  return n > 200 ? '修改原因最多 200 个字' : null
 }
 
 /** 照 Go 的 ruleTooWide：IPv4 前缀比 /16 短、IPv6 比 /32 短（不带前缀的单个地址不算宽） */
@@ -162,6 +173,15 @@ export const guard: MockModule = {
       const fields: Record<string, string> = {}
       if (mode !== 'monitor' && mode !== 'enforce') fields.mode = '只能是监控或拦截'
       if (typeof per !== 'number' || !Number.isInteger(per) || per < 0 || per > 100000) fields.sub_ip_per_minute = '填 0 到 100000，0 表示不额外限制'
+      // 照 Go 的 withBanDefaults + validateSettings：阈值与时长填 0 补缺省
+      const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v)
+      const daily = body.sub_daily_pull_limit
+      const hits = body.auto_ban_hits === 0 ? 30 : body.auto_ban_hits
+      const mins = body.auto_ban_minutes === 0 ? 60 : body.auto_ban_minutes
+      if (!isInt(daily) || daily < 0 || daily > 100000) fields.sub_daily_pull_limit = '填 0 到 100000，0 表示不限'
+      if (!isInt(hits) || hits < 5 || hits > 10000) fields.auto_ban_hits = '填 5 到 10000'
+      if (!isInt(mins) || mins < 5 || mins > 43200) fields.auto_ban_minutes = '填 5 到 43200 分钟（30 天）'
+      if (typeof body.auto_ban !== 'boolean') fields.auto_ban = '格式不正确'
       const reasonMsg = reasonProblem(body.reason)
       if (reasonMsg) fields.reason = reasonMsg
       if (Object.keys(fields).length > 0) return ctx.fail(422, 'validation_failed', '请求参数不合法', fields)
@@ -177,6 +197,10 @@ export const guard: MockModule = {
       if (Object.keys(fields).length > 0) return ctx.fail(422, 'validation_failed', '请求参数不合法', fields)
       for (const k of flags) settings[k] = body[k] as boolean
       for (const k of nums) settings[k] = body[k] as number
+      settings.sub_daily_pull_limit = daily as number
+      settings.auto_ban = body.auto_ban as boolean
+      settings.auto_ban_hits = hits as number
+      settings.auto_ban_minutes = mins as number
       settings.updated_at = new Date().toISOString()
       recordAdminAudit(ctx, { action: 'guard.settings.save', resource_type: 'guard_settings', resource_id: null, reason: String(body.reason).trim() })
       ctx.send(200, { ...settings })
@@ -204,6 +228,9 @@ export const guard: MockModule = {
       if (!['deny', 'allow'].includes(action)) fields.action = '动作不对'
       if (!['subscription', 'site', 'all'].includes(scope)) fields.scope = '范围不对'
       if (values.length === 0 || values.length > 1000) fields.values = '一次填 1 到 1000 条'
+      const expMin = body.expires_minutes ?? 0
+      if (typeof expMin !== 'number' || !Number.isInteger(expMin) || expMin < 0 || expMin > 525600) fields.expires_minutes = '填 0 到 525600 分钟（一年），0 表示永久'
+      const expiresAt = typeof expMin === 'number' && expMin > 0 ? new Date(Date.now() + expMin * 60_000).toISOString() : null
       const reasonMsg = reasonProblem(body.reason)
       if (reasonMsg) fields.reason = reasonMsg
       if (Object.keys(fields).length > 0) return ctx.fail(422, 'validation_failed', '请求参数不合法', fields)
@@ -228,7 +255,7 @@ export const guard: MockModule = {
           existing++
           continue
         }
-        rules.push({ id: randomUUID(), kind: kind as Rule['kind'], action: action as Rule['action'], scope: scope as Rule['scope'], value: v, note: String(body.note ?? '').trim(), created_at: new Date().toISOString() })
+        rules.push({ id: randomUUID(), kind: kind as Rule['kind'], action: action as Rule['action'], scope: scope as Rule['scope'], value: v, note: String(body.note ?? '').trim(), created_at: new Date().toISOString(), expires_at: expiresAt, source: 'manual' })
         added++
       }
       if (valid === 0) return ctx.fail(422, 'validation_failed', '请求参数不合法', { values: '没有一条能识别：IP 写单个地址或网段，UA 至少 2 个字符，令牌写原文或 64 位哈希' })

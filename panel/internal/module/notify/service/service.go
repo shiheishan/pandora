@@ -109,6 +109,7 @@ type store interface {
 
 	p6Store
 	xbStore
+	alertStore
 }
 
 var _ store = (*repo.Repo)(nil)

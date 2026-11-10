@@ -45,7 +45,10 @@ func visibleTo(p Plan, v viewer) bool {
 
 // planRefusal 按用途判断套餐能否使用，nil 表示能用；不可见与不存在统一报 ErrNotFound（不暴露存在与否）。
 //   - 续费：只许订阅套餐；关了续费报 ErrRenewalNotAllowed；不看可见性；
-//   - 新购、换套餐、叠加：套餐在售、对这个人可见（后台开单跳过可见性），再看各自的开关；
+//   - 新购、换套餐：套餐在售、对这个人可见（后台开单跳过可见性），再看各自的开关；
+//   - 叠加：套餐在售、接受新购、是一次性套餐；与续费一样不看可见性——叠加的人已持有这份，
+//     套餐隐藏只是不让新人看到，不该挡老用户加量（2026-11-09 用户定；之前看可见性，
+//     隐藏套餐的持有人卡上有「叠加」却点进去 404）；
 //   - 最后要求有当前发布版本。
 func planRefusal(p Plan, use Use, v viewer, manual bool) error {
 	switch use {
@@ -60,7 +63,7 @@ func planRefusal(p Plan, use Use, v viewer, manual bool) error {
 		if p.Status != PlanActive {
 			return ErrNotFound
 		}
-		if !manual && !visibleTo(p, v) {
+		if use != UseStack && !manual && !visibleTo(p, v) {
 			return ErrNotFound
 		}
 		if !manual && (use == UseNew || use == UseStack) && !p.AllowNewPurchase {

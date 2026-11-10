@@ -61,6 +61,10 @@ func (f *fakeTombstones) UpgradeInfo(uuid.UUID) (SessionUpgradeInfo, bool) {
 
 // SendUpgrade：fakeTombstones 只关心 Tombstone，下发升级给空实现。
 func (f *fakeTombstones) SendUpgrade(uuid.UUID, UpgradeCommand) bool { return false }
+func (f *fakeTombstones) Transports(uuid.UUID) map[uuid.UUID]string  { return nil }
+func (f *fakeTombstones) TransportFacts(uuid.UUID) map[uuid.UUID]SessionTransportFacts {
+	return nil
+}
 
 func (f *fakeTombstones) list() []string {
 	f.mu.Lock()

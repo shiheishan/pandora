@@ -68,21 +68,20 @@ func TestClashMetaDNSFollowQiqiyunTemplate(t *testing.T) {
 	body := clashMetaBody(t)
 	for _, want := range []string{
 		"cache-algorithm: arc",
-		"prefer-h3: true",
-		"tls://dot.pub",
-		"https://dns.alidns.com/dns-query",
-		"nameserver-policy:",
-		"'+.openai.com': ['https://1.1.1.1/dns-query#节点选择', 'https://8.8.8.8/dns-query#节点选择']",
-		"'+.youtube.com': ['https://1.1.1.1/dns-query#节点选择', 'https://8.8.8.8/dns-query#节点选择']",
-		"'+.qq.com': ['https://223.5.5.5/dns-query', 'https://120.53.53.53/dns-query']",
+		"enhanced-mode: redir-host",
+		"proxy-server-nameserver:",
+		"default-nameserver:",
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("DNS 缺 %q", want)
 		}
 	}
-	// 国外域名的 DoH 必须经策略组，不能直连公网 DoH
-	if strings.Contains(body, "'+.openai.com': ['https://1.1.1.1/dns-query']") {
-		t.Fatal("海外域名的 DoH 必须经节点选择")
+	// 不再有 nameserver 列表和 nameserver-policy（普通域名走系统 DNS，不干预）
+	if strings.Contains(body, "\n  nameserver:") {
+		t.Fatal("不该再有 nameserver 列表")
+	}
+	if strings.Contains(body, "nameserver-policy:") && !strings.Contains(body, "proxy-server-nameserver-policy:") {
+		t.Fatal("不该再有 nameserver-policy")
 	}
 }
 

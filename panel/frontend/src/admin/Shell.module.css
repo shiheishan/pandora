@@ -36,16 +36,33 @@
 
 .head {
   display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 32px;
+}
+
+.titleBlock {
+  min-width: 0;
+}
+
+.titleRow {
+  display: flex;
   align-items: center;
   gap: 10px;
   min-height: 32px;
 }
 
+.sub {
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+
 .title {
   margin: 0;
   font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.02em;
 }
 
 .count {
@@ -60,6 +77,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 32px;
 }
 
 .actions:empty {

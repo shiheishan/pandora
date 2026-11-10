@@ -35,7 +35,7 @@ export function CasesTab() {
     { key: 'email', header: '账号', hideOnMobile: true, render: (c) => <span className={css.muted}>{c.email}</span> },
     { key: 'status', header: '状态', width: '90px', render: (c) => <Tag tone={STATUS_TONE[c.status] ?? 'neutral'}>{CASE_STATUS[c.status] ?? c.status}</Tag> },
     { key: 'snaps', header: '快照', width: '70px', hideOnMobile: true, render: (c) => c.snapshots },
-    { key: 'at', header: '更新', width: '150px', hideOnMobile: true, render: (c) => <span className={css.mono}>{formatDateTime(c.updated_at)}</span> },
+    { key: 'at', header: '更新', width: '168px', hideOnMobile: true, render: (c) => <span className={css.time}>{formatDateTime(c.updated_at)}</span> },
   ]
   return (
     <div className={css.stack}>
@@ -161,7 +161,7 @@ function CaseBody({ d, onProfile }: { d: NonNullable<ReturnType<typeof useCaseDe
           rows={d.snapshots}
           rowKey={(s) => s.id}
           columns={[
-            { key: 'at', header: '时间', width: '150px', render: (s) => <span className={css.mono}>{formatDateTime(s.taken_at)}</span> },
+            { key: 'at', header: '时间', width: '168px', render: (s) => <span className={css.time}>{formatDateTime(s.taken_at)}</span> },
             { key: 'sha', header: 'SHA-256', render: (s) => <span className={`${css.mono} ${css.ellipsis}`}>{s.sha256.slice(0, 16)}…{s.intact ? '' : '（校验不通过）'}</span> },
             { key: 'ev', header: '内容', hideOnMobile: true, render: (s) => <span className={`${css.faint} ${css.ellipsis}`}>{evidenceText(s.evidence)}</span> },
           ]}
@@ -191,12 +191,11 @@ function CaseBody({ d, onProfile }: { d: NonNullable<ReturnType<typeof useCaseDe
         open={suspending}
         title="停用这个账号？"
         body={
-          <TextArea label="原因（写进审计）" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+          <TextArea label="原因（选填，写进审计）" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
         }
         confirmLabel="停用"
         tone="danger"
         onConfirm={async () => {
-          if (reason.trim() === '') return
           setSuspending(false)
           await suspend.mutateAsync().catch(() => undefined)
         }}

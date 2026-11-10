@@ -501,7 +501,7 @@ func (a *anyTLSAdapter) handleUOT(ctx context.Context, conn net.Conn, source M.S
 	meta := route.Meta{Network: "udp", Protocol: "anytls", SourceIP: source.Addr, SourcePort: source.Port, UserID: user.ID}
 	remote := source.TCPAddr()
 	routed := newUOTRoutedPacketConn(ctx, a.plane, meta, uotUDPLimits{
-		quota: &a.udpQuota, userID: user.ID,
+		quota: &a.udpQuota, userID: user.ID, limiter: a.limiters.For(user),
 		// 丢包原因进观测链（按入站、阶段、分类限频，不会刷屏）。
 		onDrop: func(err error) {
 			if errors.Is(err, errUOTTargetLimit) {

@@ -514,6 +514,7 @@ if grep -q '^pandora-env .*canary=[^[:space:]]' "$EV"; then
   fail "canary leaked: $(grep '^pandora-env .*canary=[^[:space:]]' "$EV" | head -1)"
 fi
 grep -q 'ufw allow 9443/tcp' "$ARGV" || fail 'ufw 9443'
+grep -q 'ufw allow 9444/tcp' "$ARGV" || fail 'ufw 9444'
 grep -q 'ufw allow 443/tcp' "$ARGV" || fail 'ufw 443'
 assert_no_secret_leaks
 HASH_SEC="$(sha256sum <"$SB/etc/pandora/secrets.env" | awk '{print $1}')"

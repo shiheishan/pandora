@@ -284,7 +284,7 @@ func (a *proxyAdapter) readSOCKS(reader *bufio.Reader, conn net.Conn) (core.User
 		user, ok = a.lookupCredential(string(name), string(password))
 		if !ok {
 			_, _ = conn.Write([]byte{1, 1})
-			return core.User{}, out, 0, 0, base.MarkConnError(base.ConnErrAuth, fmt.Errorf("socks5 credentials rejected"))
+			return core.User{}, out, 0, 0, base.MarkAuthAttempt(fmt.Errorf("socks5 credentials rejected"), append(append([]byte(nil), name...), password...))
 		}
 		if _, err := conn.Write([]byte{1, 0}); err != nil {
 			return core.User{}, out, 0, 0, err
@@ -419,7 +419,7 @@ func (a *proxyAdapter) readHTTP(reader *bufio.Reader, conn net.Conn) (core.User,
 		return user, out, req, nil
 	}
 	_, _ = io.WriteString(conn, "HTTP/1.1 407 Proxy Authentication Required\r\nConnection: close\r\n\r\n")
-	return core.User{}, out, nil, base.MarkConnError(base.ConnErrAuth, fmt.Errorf("http proxy credentials rejected"))
+	return core.User{}, out, nil, base.MarkAuthAttempt(fmt.Errorf("http proxy credentials rejected"), []byte(name+":"+password))
 }
 
 func proxyHostPort(raw string, getDefault bool) (string, string, error) {

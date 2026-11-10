@@ -1,3 +1,4 @@
+import { alertBadgeLabel } from '../security/alerts'
 import type { Attention } from './behaviorSchemas'
 
 export const VERDICT_NAME: Record<string, string> = { watch: '关注', would_ban: '建议封禁' }
@@ -39,37 +40,65 @@ export function diffValue(v: unknown): string {
   return typeof v === 'string' ? v : JSON.stringify(v)
 }
 
+export interface TraceStart {
+  q: string
+  target: { kind: 'ip' | 'account'; key: string } | null
+}
+
+/** 溯源页的地址参数：q 预填搜索；ip / account 直接打开画像（两个都给时 ip 优先） */
+export function traceStartOf(query: URLSearchParams): TraceStart {
+  const ip = query.get('ip')?.trim() ?? ''
+  const account = query.get('account')?.trim() ?? ''
+  const q = (query.get('q') ?? '').trim().slice(0, 200)
+  if (ip) return { q: q || ip, target: { kind: 'ip', key: ip } }
+  if (account) return { q, target: { kind: 'account', key: account } }
+  return { q, target: null }
+}
+
 /** 粘贴的订阅内容里是否像带了水印标记（提交前的粗检查，真正的提取在后端） */
 export function looksMarked(text: string): boolean {
   return /pdwm-[a-z2-7]{16}/.test(text)
 }
 
 /**
- * 侧栏「安全中心」徽标与页签数字：风险与案件页签 = 关注 + 建议封禁 + 处理中案件，合起来就是侧栏那个数；
- * 页内分段「行为判定」「案件」各带自己的数（键是「页签/子页」）
+ * 侧栏「安全」徽标与页签数字：待处理页签 = 关注 + 建议封禁 + 处理中案件，日志页签 = 待确认告警，
+ * 合起来就是侧栏那个数；页内分段「行为判定」「案件」「告警」各带自己的数（键是「页签/子页」）
  */
-export function guardBadges(a: Attention | undefined): {
+export function guardBadges(
+  a: Attention | undefined,
+  alerts = 0,
+): {
   nav: { count: number; label: string } | null
   tabs: Record<string, { count: number; label: string }>
   subs: Record<string, number>
 } {
-  if (!a) return { nav: null, tabs: {}, subs: {} }
   const tabs: Record<string, { count: number; label: string }> = {}
   const subs: Record<string, number> = {}
-  const accounts = a.watch + a.would_ban
-  const parts: string[] = []
-  if (accounts > 0) {
-    subs['risk/behavior'] = accounts
-    parts.push(`待复核账号 ${accounts} 个（建议封禁 ${a.would_ban}，关注 ${a.watch}）`)
+  const navParts: string[] = []
+  let nav = 0
+  if (a) {
+    const accounts = a.watch + a.would_ban
+    const parts: string[] = []
+    if (accounts > 0) {
+      subs['todo/behavior'] = accounts
+      parts.push(`待复核账号 ${accounts} 个（建议封禁 ${a.would_ban}，关注 ${a.watch}）`)
+    }
+    if (a.open_cases > 0) {
+      subs['todo/cases'] = a.open_cases
+      parts.push(`处理中案件 ${a.open_cases} 个`)
+    }
+    const total = accounts + a.open_cases
+    if (total > 0) tabs['security:todo'] = { count: total, label: parts.join('；') }
+    nav += attentionTotal(a)
+    if (attentionTotal(a) > 0) navParts.push(attentionLabel(a))
   }
-  if (a.open_cases > 0) {
-    subs['risk/cases'] = a.open_cases
-    parts.push(`处理中案件 ${a.open_cases} 个`)
+  if (alerts > 0) {
+    subs['logs/alerts'] = alerts
+    tabs['security:logs'] = { count: alerts, label: alertBadgeLabel(alerts) }
+    nav += alerts
+    navParts.push(alertBadgeLabel(alerts))
   }
-  const total = accounts + a.open_cases
-  if (total > 0) tabs['security:risk'] = { count: total, label: parts.join('；') }
-  const nav = attentionTotal(a)
-  return { nav: nav > 0 ? { count: nav, label: attentionLabel(a) } : null, tabs, subs }
+  return { nav: nav > 0 ? { count: nav, label: navParts.join('；') } : null, tabs, subs }
 }
 
 /** 节点防御层的来源画像档位 */

@@ -31,7 +31,7 @@ func (s *Service) AdminSetPeriodEnd(ctx context.Context, subID uuid.UUID, end ti
 	if err != nil {
 		return AdminSetPeriodEndResult{}, err
 	}
-	cleanReason, err := cleanText(reason, minReasonRunes, maxReasonRunes, "reason", "请写清原因，5 到 500 个字")
+	cleanReason, err := cleanText(reason, minReasonRunes, maxReasonRunes, "reason", reasonMsg)
 	if err != nil {
 		return AdminSetPeriodEndResult{}, err
 	}
@@ -114,7 +114,7 @@ func (s *Service) AdminSetQuotaLimit(ctx context.Context, subID uuid.UUID, metri
 	if err != nil {
 		return err
 	}
-	cleanReason, err := cleanText(reason, minReasonRunes, maxReasonRunes, "reason", "请写清原因，5 到 500 个字")
+	cleanReason, err := cleanText(reason, minReasonRunes, maxReasonRunes, "reason", reasonMsg)
 	if err != nil {
 		return err
 	}

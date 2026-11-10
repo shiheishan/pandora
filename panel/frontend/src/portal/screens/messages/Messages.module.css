@@ -136,7 +136,7 @@ button.nt:focus-visible {
 
 /* 未读：左缘一点品牌底色、粗标题、圆点可见 */
 .nt[data-unread] {
-  background: radial-gradient(420px 120px at 0% 50%, color-mix(in srgb, var(--brand-mark) 9%, transparent), transparent 80%);
+  background: color-mix(in srgb, var(--brand-soft) 60%, transparent);
 }
 
 .nt[data-unread] .text b {
@@ -203,7 +203,7 @@ button.nt:focus-visible {
 }
 
 .an[data-pinned] {
-  background: radial-gradient(520px 160px at 0% 0%, var(--brand-soft), transparent 75%), var(--surface-2);
+  background: var(--brand-soft);
 }
 
 .anText {

@@ -17,25 +17,49 @@ import (
 // 取数方数量也有上限。没有取数方登记时记录是一次原子读，什么都不做。
 
 const (
-	// defenseMaxBuckets 是单个取数方窗口里桶数的上限（每桶约 100 字节，约 400KB）。
+	// defenseMaxBuckets 是单个取数方窗口里桶数的上限（每桶约 170 字节，含 32 个凭据哈希，约 700KB）。
 	defenseMaxBuckets = 4096
 	// defenseMaxConsumers 是同时登记的取数方上限（一个进程接几个面板）。
 	defenseMaxConsumers = 16
 )
 
 type bucketKey struct {
-	src netip.Addr
-	sc  Scenario
-	tag string
+	src    netip.Addr
+	sc     Scenario
+	tag    string
+	detail uint8
+}
+
+// credSetMax 是一个桶里记的不同凭据哈希上限：够分开「一个凭据反复试」与「换着凭据爆破」，再多也只是「很多」。
+const credSetMax = 32
+
+// credSet 是窗口内见过的不同凭据哈希（有界、线性查找：桶里通常只有一两个）。
+type credSet struct {
+	n uint8
+	h [credSetMax]uint16
+}
+
+func (s *credSet) add(h uint16) {
+	for i := uint8(0); i < s.n; i++ {
+		if s.h[i] == h {
+			return
+		}
+	}
+	if s.n < credSetMax {
+		s.h[s.n] = h
+		s.n++
+	}
 }
 
 type bucketVal struct {
-	count         uint32
-	first, last   time.Time
-	level         uint8
-	authenticated bool
-	observeOnly   bool
-	ports         portTrack
+	count          uint32
+	first, last    time.Time
+	level          uint8
+	authenticated  bool
+	observeOnly    bool
+	infrastructure bool
+	ports          portTrack
+	creds          credSet
 }
 
 type consumerWindow struct {
@@ -50,11 +74,11 @@ type defenseAgg struct {
 	consumers map[string]*consumerWindow
 }
 
-func (a *defenseAgg) record(key netip.Addr, sc Scenario, tag string, now time.Time, level uint8, authenticated, observeOnly bool, port uint16) {
+func (a *defenseAgg) record(key netip.Addr, sc Scenario, tag string, now time.Time, level uint8, authenticated, observeOnly bool, port uint16, x signalExtra, infrastructure bool) {
 	if a.n.Load() == 0 {
 		return
 	}
-	bk := bucketKey{src: key, sc: sc, tag: tag}
+	bk := bucketKey{src: key, sc: sc, tag: tag, detail: x.detail}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, w := range a.consumers {
@@ -64,7 +88,7 @@ func (a *defenseAgg) record(key netip.Addr, sc Scenario, tag string, now time.Ti
 				w.dropped++
 				continue
 			}
-			b = &bucketVal{first: now}
+			b = &bucketVal{first: now, infrastructure: infrastructure}
 			w.buckets[bk] = b
 		}
 		if b.count < ^uint32(0) {
@@ -77,6 +101,9 @@ func (a *defenseAgg) record(key netip.Addr, sc Scenario, tag string, now time.Ti
 		b.authenticated = b.authenticated || authenticated
 		b.observeOnly = observeOnly
 		b.ports.observe(port)
+		if x.hasCred {
+			b.creds.add(x.cred)
+		}
 	}
 }
 
@@ -104,6 +131,7 @@ func (a *defenseAgg) drain(consumer string, now time.Time) (core.DefenseWindow, 
 			First: v.first, Last: v.last, Inbound: k.tag,
 			Level: v.level, Authenticated: v.authenticated, ObserveOnly: v.observeOnly,
 			PortPairs: v.ports.pairs, PortSame: v.ports.same, PortSeq: v.ports.seq,
+			Detail: k.detail, DistinctCredentials: v.creds.n, Infrastructure: v.infrastructure,
 		})
 	}
 	sort.Slice(out.Buckets, func(i, j int) bool {
@@ -117,18 +145,13 @@ func (a *defenseAgg) drain(consumer string, now time.Time) (core.DefenseWindow, 
 		if x.Scenario != y.Scenario {
 			return x.Scenario < y.Scenario
 		}
-		return x.Inbound < y.Inbound
+		if x.Inbound != y.Inbound {
+			return x.Inbound < y.Inbound
+		}
+		return x.Detail < y.Detail
 	})
 	w.start, w.buckets, w.dropped = now, make(map[bucketKey]*bucketVal), 0
 	return out, true
-}
-
-// forget 取消一个取数方的登记（面板会话被删时）。
-func (a *defenseAgg) forget(consumer string) {
-	a.mu.Lock()
-	delete(a.consumers, consumer)
-	a.n.Store(int32(len(a.consumers)))
-	a.mu.Unlock()
 }
 
 // stats 汇总累计计数与当前状态；consumer 是取数方（面板），用来带出它已应用的设置修订号。

@@ -395,7 +395,7 @@ html[data-home='off'] #ph-home {
 .ph-h2 {
   font-family: var(--font-serif);
   font-size: calc(2rem * var(--ts-l, 1));
-  font-weight: 900;
+  font-weight: 700;
   line-height: 1.25;
   margin: 0 0 12px;
 }
@@ -671,7 +671,7 @@ html[data-home='off'] #ph-home {
 .ph-plan-name {
   font-family: var(--font-serif);
   font-size: calc(1.375rem * var(--ts-l, 1));
-  font-weight: 900;
+  font-weight: 700;
   margin: 4px 0 0;
 }
 

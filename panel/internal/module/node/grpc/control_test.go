@@ -21,13 +21,14 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 
 	"github.com/aegispanel/aegis/internal/module/node/service"
+	"github.com/aegispanel/aegis/internal/module/node/wire"
 )
 
 var testServerID = uuid.MustParse("0190a000-0000-7000-8000-000000000001")
 
 // newControlServer 用替身鉴权装出 ControlService（生产装配走 NewControlServer，鉴权就是 svc 本身）。
-func newControlServer(svc *service.Service, auth sessionAuthorizer) *controlServer {
-	return &controlServer{svc: svc, auth: auth}
+func newControlServer(svc *service.Service, auth wire.Authorizer) *controlServer {
+	return &controlServer{drv: &wire.Driver{Svc: svc, Auth: auth}}
 }
 
 var testSessionOpt = service.SessionOptions{
@@ -148,7 +149,7 @@ type serverIDStream struct {
 
 func (s *serverIDStream) Context() context.Context { return s.ctx }
 
-// fakeAuth 实现 sessionAuthorizer，供登记后复核测试用。
+// fakeAuth 实现 wire.Authorizer，供登记后复核测试用。
 type fakeAuth struct {
 	mu    sync.Mutex
 	err   error
@@ -172,7 +173,7 @@ func startControl(t *testing.T, b service.SessionBackend, opt service.SessionOpt
 	return startControlAuth(t, b, opt, inject, &fakeAuth{})
 }
 
-func startControlAuth(t *testing.T, b service.SessionBackend, opt service.SessionOptions, inject bool, auth sessionAuthorizer) (nodev1.ControlServiceClient, *service.Sessions) {
+func startControlAuth(t *testing.T, b service.SessionBackend, opt service.SessionOptions, inject bool, auth wire.Authorizer) (nodev1.ControlServiceClient, *service.Sessions) {
 	t.Helper()
 	svc := service.New(nil, nil, nil, nil)
 	m := service.NewSessionManager(b, nil, opt)
@@ -182,9 +183,9 @@ func startControlAuth(t *testing.T, b service.SessionBackend, opt service.Sessio
 	var opts []ggrpc.ServerOption
 	if inject {
 		opts = append(opts, ggrpc.StreamInterceptor(func(srv interface{}, ss ggrpc.ServerStream, _ *ggrpc.StreamServerInfo, handler ggrpc.StreamHandler) error {
-			ctx := WithServerID(ss.Context(), testServerID)
-			ctx = WithCertSerial(ctx, big.NewInt(1))
-			ctx = WithInstanceID(ctx, testServerID)
+			ctx := wire.WithServerID(ss.Context(), testServerID)
+			ctx = wire.WithCertSerial(ctx, big.NewInt(1))
+			ctx = wire.WithInstanceID(ctx, testServerID)
 			wrapped := &serverIDStream{ServerStream: ss, ctx: ctx}
 			return handler(srv, wrapped)
 		}))

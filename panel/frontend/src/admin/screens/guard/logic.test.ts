@@ -12,6 +12,7 @@ import {
   rates,
   reasonLabel,
   reasonRows,
+  ruleExpiryText,
   ruleValueText,
   settingsBody,
   settingsDirty,
@@ -53,6 +54,10 @@ const saved: GuardSettings = {
   sub_watermark: false,
   alert_hits_per_hour: 0,
   alert_leak_ips: 8,
+  sub_daily_pull_limit: 0,
+  auto_ban: false,
+  auto_ban_hits: 30,
+  auto_ban_minutes: 60,
   updated_at: '2026-11-03T10:00:00Z',
 }
 
@@ -93,16 +98,24 @@ describe('名单表单', () => {
     expect(splitValues('1.1.1.1\n\n 2.2.2.2 ,3.3.3.3；4.4.4.4')).toEqual(['1.1.1.1', '2.2.2.2', '3.3.3.3', '4.4.4.4'])
   })
 
-  it('校验：至少一条、最多 1000 条、备注最多 200 字', () => {
+  it('校验：至少一条、最多 1000 条、备注最多 200 字；原因选填', () => {
     const f = emptyAddForm()
-    expect(addProblems(f)).toEqual({ values: '至少填一条', reason: '请写明原因，会记进审计' })
+    expect(addProblems(f)).toEqual({ values: '至少填一条' })
     expect(addProblems({ ...f, values: Array.from({ length: 1001 }, (_, i) => `10.0.${Math.floor(i / 250)}.${i % 250}`).join('\n'), reason: '批量' })).toEqual({ values: '一次最多 1000 条' })
     expect(addProblems({ ...f, values: '1.1.1.1', note: 'x'.repeat(201), reason: '扫描器' })).toEqual({ note: '备注最多 200 个字' })
     expect(addProblems({ ...f, values: '1.1.1.1', reason: 'x'.repeat(201) })).toEqual({ reason: '原因最多 200 个字' })
   })
 
-  it('请求体带拆好的值与去空白的备注', () => {
-    expect(addBody({ kind: 'ua', action: 'deny', scope: 'subscription', values: 'curl\npython', note: ' 脚本 ', reason: ' 抓取 ' })).toEqual({ kind: 'ua', action: 'deny', scope: 'subscription', values: ['curl', 'python'], note: '脚本', reason: '抓取' })
+  it('请求体带拆好的值、去空白的备注与有效期分钟数', () => {
+    expect(addBody({ kind: 'ua', action: 'deny', scope: 'subscription', values: 'curl\npython', note: ' 脚本 ', reason: ' 抓取 ', expires: '1440' })).toEqual({ kind: 'ua', action: 'deny', scope: 'subscription', values: ['curl', 'python'], note: '脚本', reason: '抓取', expires_minutes: 1440 })
+    expect(addBody(emptyAddForm()).expires_minutes).toBe(0)
+  })
+
+  it('有效期：永久、已过期、到期时刻', () => {
+    const now = new Date('2026-11-10T08:00:00Z')
+    expect(ruleExpiryText({ expires_at: null }, now)).toBe('永久')
+    expect(ruleExpiryText({ expires_at: '2026-11-10T07:59:00Z' }, now)).toBe('已过期')
+    expect(ruleExpiryText({ expires_at: '2026-11-10T09:00:00Z' }, now)).toMatch(/到期$/)
   })
 
   it('结果一句话：新增、已存在、看不懂的（写出前两条）', () => {
@@ -136,6 +149,10 @@ describe('设置表单', () => {
       sub_enum_limit: 0,
       sub_watermark: false,
       alert_leak_ips: 8,
+      sub_daily_pull_limit: 0,
+      auto_ban: false,
+      auto_ban_hits: 30,
+      auto_ban_minutes: 60,
       reason: '调整',
     })
     // 请求体的键与已保存设置的键一一对应（除 updated_at）
@@ -156,6 +173,15 @@ describe('设置表单', () => {
     expect(Object.keys(settingsProblems({ ...f, sitePerMinute: '1.5' }))).toEqual(['site_ip_per_minute'])
     expect(Object.keys(settingsProblems({ ...f, scoreBlock: '1001' }))).toEqual(['score_block'])
     expect(Object.keys(settingsProblems({ ...f, alertHits: '' }))).toEqual(['alert_hits_per_hour'])
+  })
+
+  it('每日额度 0 到 100000；自动封禁的次数与时长下限都是 5', () => {
+    const f = settingsToForm(saved)
+    expect(settingsProblems({ ...f, dailyPullLimit: '50', autoBan: true })).toEqual({})
+    expect(settingsProblems({ ...f, dailyPullLimit: '100001' })).toEqual({ sub_daily_pull_limit: '填 0 到 100000，0 表示不限' })
+    expect(settingsProblems({ ...f, autoBanHits: '4' })).toEqual({ auto_ban_hits: '填 5 到 10000' })
+    expect(settingsProblems({ ...f, autoBanMinutes: '43201' })).toEqual({ auto_ban_minutes: '填 5 到 43200 分钟（30 天）' })
+    expect(settingsProblems({ ...f, autoBanMinutes: '0' })).toEqual({ auto_ban_minutes: '填 5 到 43200 分钟（30 天）' })
   })
 
   it('评分线启用的几档必须从低到高，0 的不参与', () => {

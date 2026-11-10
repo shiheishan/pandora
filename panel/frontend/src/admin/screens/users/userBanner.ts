@@ -9,7 +9,7 @@ export interface UserBannerData {
   tone: 'ok' | 'warn' | 'danger' | 'info' | 'neutral'
   title: string
   body: string
-  /** 下一步：页面按种类接（enable 开启用对话框，order 跳人工开单，renew 跳续费开单） */
+  /** 下一步：页面按种类接（enable 直接启用并给「撤销」，order 跳人工开单，renew 跳续费开单） */
   action: { kind: 'enable' | 'order' | 'renew'; label: string } | null
 }
 

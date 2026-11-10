@@ -36,7 +36,7 @@ describe('diagnose', () => {
 
   it('puts a lost heartbeat first and links to the server', () => {
     const d = diagnose({ ...healthy, stale: true, pools: [] }, run('danger', '生效失败'), null)
-    expect(d).toMatchObject({ tone: 'danger', text: '心跳超时', action: { path: '/nodes/servers/s1' } })
+    expect(d).toMatchObject({ tone: 'danger', text: '心跳超时', action: { path: '/servers/s1' } })
   })
 
   it('reports run failures before pool and cert problems', () => {

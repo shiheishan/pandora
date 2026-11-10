@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
+import { useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Button, Card, Input, QueryView, Tag, TextArea } from '../../../ui'
 import { Callout } from '../../kit'
 import { useGuardSearch } from './behaviorQueries'
-import { looksMarked } from './behaviorLogic'
+import { looksMarked, traceStartOf, type TraceStart } from './behaviorLogic'
 import { traceMarkResponse } from './behaviorSchemas'
 import { ProfileDrawer, type ProfileTarget } from './ProfileDrawer'
 import { useFailure } from './queries'
@@ -12,20 +13,24 @@ import css from './guard.module.css'
 
 const KIND_NAME: Record<string, string> = { ip: '来源 IP', account: '账号', token: '订阅令牌' }
 
-/** 溯源：输入 IP、邮箱或令牌哈希找人；订阅被转贴时，粘贴内容按水印查回账号 */
+/**
+ * 溯源：输入 IP、邮箱或令牌哈希找人；订阅被转贴时，粘贴内容按水印查回账号。
+ * 地址可带 ?q=（预填并搜索）、?ip= / ?account=（直接打开画像抽屉），⌘K 的「溯源」组与告警的建议靠它直达
+ */
 export function TraceTab() {
+  const { query } = useHashLocation()
   return (
     <div className={css.stack}>
-      <SearchCard />
+      <SearchCard key={query.toString()} start={traceStartOf(query)} />
       <MarkCard />
     </div>
   )
 }
 
-function SearchCard() {
-  const [text, setText] = useState('')
-  const [q, setQ] = useState('')
-  const [target, setTarget] = useState<ProfileTarget | null>(null)
+function SearchCard({ start }: { start: TraceStart }) {
+  const [text, setText] = useState(start.q)
+  const [q, setQ] = useState(start.q)
+  const [target, setTarget] = useState<ProfileTarget | null>(start.target)
   const search = useGuardSearch(q)
   return (
     <Card title="找人或找来源" subtitle="输入 IP 地址、邮箱片段，或订阅令牌的哈希前缀（至少 8 位）">

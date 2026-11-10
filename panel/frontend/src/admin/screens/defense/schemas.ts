@@ -6,12 +6,18 @@ import { z } from 'zod'
 export const DEFENSE_MODES = ['off', 'monitor', 'enforce'] as const
 export type DefenseMode = (typeof DEFENSE_MODES)[number]
 
+/** 按来源角色分三栏：基础设施（节点配置的网段，背后是别人的客户端）、认证过（多半是真用户）、陌生（排行只看它们）；events / sources 是三栏之和 */
 const totalsSchema = z.object({
   events: z.number().int(),
   sources: z.number().int(),
   authenticated_events: z.number().int(),
   authenticated_sources: z.number().int(),
+  infrastructure_events: z.number().int(),
+  infrastructure_sources: z.number().int(),
+  stranger_events: z.number().int(),
+  stranger_sources: z.number().int(),
   observe_only_events: z.number().int(),
+  /** level1–3 只数陌生来源 */
   level1_sources: z.number().int(),
   level2_sources: z.number().int(),
   level3_sources: z.number().int(),
@@ -68,7 +74,42 @@ const sourceSchema = z.object({
   class: classSchema,
   /** 读不到画像时为 null */
   risk: riskSchema.nullable(),
+  /** 此刻把它封着的规则（4 临时 / 5 长期）；没有为 null */
+  rule: z.object({ level: z.number().int(), expires_at: z.string() }).nullable(),
 })
+
+/** 「按入站」一行：inbound 是节点 id，节点已删时 node_name 为空；strangers 是其中的陌生来源数 */
+const inboundSchema = z.object({
+  inbound: z.string(),
+  node_name: z.string(),
+  events: z.number().int(),
+  sources: z.number().int(),
+  strangers: z.number().int(),
+  servers: z.number().int(),
+  top_scenario: z.string(),
+})
+
+export const ATTENTION_SEVERITIES = ['ok', 'info', 'warn', 'bad'] as const
+export type AttentionSeverity = (typeof ATTENTION_SEVERITIES)[number]
+
+/** 结论层（service/defense_attention.go）：items 已按严重程度排好；verdicts 与 servers 同序，每台一句话 */
+const attentionSchema = z.object({
+  items: z.array(
+    z.object({
+      key: z.string(),
+      severity: z.enum(ATTENTION_SEVERITIES),
+      text: z.string(),
+      /** 点过去看哪一页 */
+      target: z.enum(['overview', 'rules', 'settings']),
+    }),
+  ),
+  verdicts: z.array(z.object({ server_id: z.string(), code: z.string(), severity: z.enum(ATTENTION_SEVERITIES), summary: z.string() })),
+  pending_l5: z.number().int(),
+  auto_rules_24h: z.number().int(),
+  active_rules: z.number().int(),
+  high_risk_open: z.number().int(),
+})
+export type DefenseAttention = z.output<typeof attentionSchema>
 
 const intelSchema = z.object({
   loaded: z.boolean(),
@@ -150,10 +191,13 @@ export type DefenseServer = z.output<typeof serverSchema>
 export const overviewResponse = z.object({
   window_hours: z.number().int(),
   generated_at: z.string(),
+  attention: attentionSchema,
   totals: totalsSchema,
   scenarios: z.array(scenarioSchema),
   hours: z.array(hourSchema),
+  /** 只含陌生来源，按风险分降序 */
   top_sources: z.array(sourceSchema),
+  inbounds: z.array(inboundSchema),
   servers: z.array(serverSchema),
   /** ASN 数据集状态；读不到时为 null */
   ip_intel: intelSchema.nullable(),
@@ -164,6 +208,7 @@ export type DefenseOverview = z.output<typeof overviewResponse>
 export type DefenseScenario = z.output<typeof scenarioSchema>
 export type DefenseHour = z.output<typeof hourSchema>
 export type DefenseSource = z.output<typeof sourceSchema>
+export type DefenseInbound = z.output<typeof inboundSchema>
 
 export const settingsResponse = z.object({
   mode: z.enum(DEFENSE_MODES),

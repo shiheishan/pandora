@@ -531,3 +531,14 @@ func collectPlanIDs(rows []service.PlanSummary) []uuid.UUID {
 	}
 	return out
 }
+
+// reorderPlansRequest 是 PUT /plans/order 的请求体：全部套餐 id 按新顺序排好。
+type reorderPlansRequest struct {
+	IDs []string `json:"ids"`
+}
+
+// reorderPlansResponse 是排序成功的响应。
+type reorderPlansResponse struct {
+	OK      bool `json:"ok"`
+	Updated int  `json:"updated"`
+}

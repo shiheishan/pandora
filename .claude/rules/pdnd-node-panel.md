@@ -22,10 +22,30 @@ paths:
 
 # 节点端与面板的闭环（pdnd/node、pdnd/panel）
 
-通道是一条 gRPC 双向流（`proto/pandora/node/v1/node.proto`，设计见 `docs/architecture.md` 第 11 节）：
+通道搬的是一条双向会话流（`proto/pandora/node/v1/node.proto`，设计见 `docs/architecture.md` 第 11 节）：
 `EnrollmentService.Enroll` 一次性接入换客户端证书，`ControlService.Session` 是 mTLS 长连接会话。
 一台服务器一个身份、一条会话，名下多个节点（入站）在同一条流里。
 一个节点进程可以同时接多个面板（多机场共用一台机器）：每个面板各有一个身份、一条会话，见下「多面板」。
+2026-11-09 起同一条会话可以走三种传输互备（gRPC、WebSocket、HTTPS 长轮询），见下「三条通道互备」。
+
+## 三条通道互备（pdnd/panel/transport*.go、session.go）
+
+- 线格式不变：三条通道搬同一套 `SessionRequest` / `SessionResponse`；gRPC 是原来的双向流；WebSocket 与 HTTPS 用 `nodeapi/framing` 的帧
+  （1 字节种类 + 4 字节大端长度 + protobuf；状态帧 = 2 字节码 + 原因，码表与面板 `wire.Code` 一致）。面板侧路径与头名写死在 `transport.go`
+  （`/pandora/node/v1/ws/session`、`/ws/enroll`、`/enroll`、`/poll/{open,send,recv,close}`、`X-Pandora-Session`），与 `panel/internal/module/node/channel/server.go` 两边一起改。
+- 抽象：`transport`（`Kind` / `Open(ctx, requestID) wireStream` / `Probe(ctx)`）与 `wireStream`（`Send` / `Recv` / `Close`）。会话层 `runStream` 只认它们；
+  身份失效由各实现翻成 `errReenrollRequired`（gRPC 看 PermissionDenied + trailer，帧通道看状态码 `CodeReenroll`），其余结束原因原样返回。`helloSendError` 对三种流同样：Send 回 io.EOF 就再 Recv 一次拿真实原因。
+- WebSocket（`transport_ws.go`）：外层 wss（直连钉面板 CA 并出示客户端证书；`Channel.ViaCDN` 为真时按系统根验通信域名、不出示证书，CDN 只见密文），
+  帧内再跑一层 TLS 1.3 + 客户端证书（`Identity.ClientTLSConfig(<通道主机>)`，面板内层证书的 SAN 带通信域名），身份永远是内层 mTLS。
+- HTTPS 长轮询（`transport_https.go`）：外层 mTLS 直连、不经 CDN；第一次 Send（Hello）才 `open` 换会话号，之后 `send` 一帧一请求、`recv` 最长挂 25 秒（空体就再挂）、`Close` 尽力 `close`。非 2xx 响应体里的状态帧翻成错误；`X-Pandora-Reenroll: required` 也认。
+- 切换规则（`Run` / `noteStreamEnd`）：按优先序 `order` 用通道；同一条通道连续 `switchAfterFailures`（2）条流拿不到 Welcome 就换下一条配置了地址的通道（绕回；退避不复位）；拿到 Welcome 清计数。
+  在备用通道上每 `primaryProbeEvery`（10 分钟）`Probe` 一次优先序第一的通道，探通就以 `errPrimaryBack` 结束这条流并立刻在优先通道上重建（不等退避；与 TASKS 里「等自然断流再切回」不同，是实现时定的：重建只是一次 Hello 对齐，代价小）。
+- 优先序：缺省 `grpc, websocket, https`；`Welcome.transport_policy` 非空就换成面板给的（缺的补在末尾），当前这条流不断，并落盘 `PolicyFile`（主面板 `<cache_dir>/transport.json`，其余 `<cache_dir>/panels/<名>/transport.json`）；启动先读它，面板不可达时也按上次优先序试。测试可用 `SessionOptions.TransportOrder` 覆盖。
+  `Hello.transport` 自报本条流走的通道，面板后台据此显示「经 gRPC / WebSocket / HTTPS 轮询」。
+- 配置：`panel.channels` / `panels[].channels` 是一个串 `ws=<host:port>,https=<host:port>`（`wscdn=` 表示 WebSocket 经 CDN；缺省端口 9444；`panel.ParseChannels` / `FormatChannels`），空即只有 gRPC；
+  `enroll` / `add-panel` 有 `--channel`，安装器 `--channel` 写进 `config.json`（旧配置没有 `channels` 键时紧挨 `address` 前插一个）。
+- 接入（`enroll_channel.go`）：gRPC 接入失败依次经 `Channels` 里的 HTTPS（POST 一帧）、WebSocket（内层只验面板的 TLS）接入，同一个 request_id，三条路都按 CA 指纹钉住面板、握手不过令牌不发出。
+- 测试：`panel/transport_test.go` 用 `transport_fake_test.go` 的假通道服务（真 TLS 监听，WebSocket 内层 mTLS、长轮询、两种接入）与按地址分发的 `routeDialer`；`release/acceptancepanel/channel.go` 按契约独立实现同一套（`-channel-listen`、`-transport-order`，状态里 `transports` 按 Hello.transport 计数），`runtime-acceptance.sh` 加了「gRPC 地址不通 → 经 ws / https 接上」两轮；`nodesim --channel` / `--transport`。
 
 ## 分层
 
@@ -54,7 +74,7 @@ paths:
 
 - 第一条发 Hello（agent_version、二进制摘要、features、HostInfo、各节点已应用的配置摘要与名单版本），第一条收必须是 Welcome
   （Welcome 之前收到 Tombstone 也认）；Welcome 之前 `Send*` 一律返回 false。
-- 每条流带 metadata `x-request-id`（新 UUID）。发送队列有界，满了就断流重连，不阻塞主循环。
+- 每条流带 metadata `x-request-id`（新 UUID；帧通道放 HTTP 头 `X-Request-ID`）。发送队列有界，满了就断流重连，不阻塞主循环。
 - 断线全抖动退避 1s–30s，拿到过 Welcome 的流结束后复位。`Command.reconnect` 按 in_ms + [0, jitter_ms) 重连；
   Tombstone（或建流被拒并带重新接入 trailer）后 `Run` 返回 `ErrTombstoned`、不再重连；`Server.stopAllForTombstone` 立刻停掉全部入站并删掉落盘缓存，重启也不靠缓存恢复（用户 10-13 定）。
 - UsersFull 分块在 `panel/` 里收齐（`usersAssembler`），不全就回 `UsersAck{ok:false, reason:incomplete_chunks}`。
@@ -126,6 +146,9 @@ paths:
 - 取数：上报节拍里 `reportDefense` 经 `core.DefenseReporter` 取内核防御层这一窗口的 (来源, 场景, 入站) 聚合。**每个面板自己的取数方名**（`ScopedCore` 加面板前缀），一个进程接多个面板时各取各的；`ScopedCore.DrainDefenseWindow` 只放行属于本面板入站的桶并把标签还原成面板自己的节点 id，别的面板的入站被扫描的情况不外泄。内核不是防御层（没实现接口）就什么都不做。
 - 有界：待发队列 `defensePendingMax`（8 份），满了丢最旧并把桶数记进下一份的 `dropped_buckets`；一份至多 `defenseMaxBucketsPerReport`（2000）桶，按计数从大到小取；内核窗口每个取数方至多 4096 桶、16 个取数方。窗口里什么都没发生时 5 分钟才发一份只带统计的。发送失败留在队列、下个节拍补发；链接不实现 `SendDefenseReport` 的旧替身不崩。
 - 内容：只有来源键（IPv4 地址 / IPv6 /64 前缀地址）、场景编号、计数、时间、入站标签、级别与两个标记，不含用户标识、口令、载荷。字段白名单测试 `TestDefenseBucketFieldsAreWhitelisted`，加字段先过隐私评审。
+- 2026-11-09 加的三个字段（proto `DefenseBucket` 13–15，面板侧先按未知字段忽略、B 批再消费）：`detail` 场景子原因编号（现在只有 `reality_reject` 用，取值是 `internal/reality` 的 `RejectDetail`：1 不是 TLS、2 不是 TLS 1.3、3 SNI 不在名单、4 没有 X25519 key share、5 认证不过、6 时间偏差、7 short id 不对、8 客户端版本不对；子原因不同的信号分桶）；`distinct_credentials` 该桶里见过的不同凭据个数（认证失败时协议层把凭据原文交给 `base.MarkAuthAttempt`，节点里只留 16 位 FNV 哈希的去重集合、每桶最多 32 个，离开节点的只有个数，`credSetMax` 封顶）；`infrastructure` 来源是本机 `defense.json` 里 `infrastructure` / `proxy_protocol.from` 网段，桶的 `source` 是网段地址、计数是整个网段折起来的，不计分、不进来源表、永不丢弃。
+- 去重：面板按 (服务器, boot_id) 的批次号水位去重，只收 `batch_seq` 比水位大的（节点按序发、队列满丢最旧，序号单调；00122 起取代逐批登记），节点进程每次启动换 boot_id。场景编号与线格式 `DefenseScenario` 一一对应，`TestScenarioNumbersMatchWireEnum`（pdnd）与 `TestDefenseScenarioNumbersAreFrozen`（nodeapi）钉住，编号只增不改。
+- 面板侧：`panel/internal/module/node/service/defense.go` 的 `IngestDefense`（校验、按设备键口径重新规整来源、同键（来源、场景、入站、子原因）合并、时间夹进 [now-72h, now+10min]、事务内推进水位再累加小时汇总与写状态）；`recvLoop` 分发到 `Session.HandleDefense`，后端没实现 `DefenseBackend` 就忽略。表见迁移 00071 与 00122：没有原始行表，小时汇总保留 365 天、按天汇总永久，清理走 node 的保留期任务（`RetentionTables`，细节见 `module-node.md`「防御存储与总览结论层」）。旧面板收到 `defense_report` 是未知字段，走「无法识别的消息，忽略」，流不断（`nodeapi` 的 `compat_test.go`）。
 - 去重：面板按 (服务器, boot_id, batch_seq) 幂等，节点进程每次启动换 boot_id。场景编号与线格式 `DefenseScenario` 一一对应，`TestScenarioNumbersMatchWireEnum`（pdnd）与 `TestDefenseScenarioNumbersAreFrozen`（nodeapi）钉住，编号只增不改。
 - 面板侧：`panel/internal/module/node/service/defense.go` 的 `IngestDefense`（校验、按设备键口径重新规整来源、同键合并、时间夹进 [now-72h, now+10min]、事务内登记批次再写原始行与小时汇总与状态）；`recvLoop` 分发到 `Session.HandleDefense`，后端没实现 `DefenseBackend` 就忽略。表见迁移 00071：原始行与批次保留 3 天、小时汇总 30 天，清理走 node 的保留期任务（`RetentionTables`）。旧面板收到 `defense_report` 是未知字段，走「无法识别的消息，忽略」，流不断（`nodeapi` 的 `compat_test.go`）。
 - 规则下发的字段 `SessionResponse.defense_rules` 已占位，内容、签名、校验在规则功能（DEF-4xx）里定义，在那之前面板不发、节点收到也忽略。
@@ -134,10 +157,10 @@ paths:
 
 - 面板存期望档位：表 `node_defense_settings`（迁移 00072，单行，`revision` 每次真正变化 +1，缺省与节点未配置时一致：总开关与 L2 强制执行，L3–L5 仅观察）。后台页 `#/defense`（总览 + 开关设置）；接口 `GET /v1/node-defense/{overview,settings}`、`PUT /v1/node-defense/settings`（登录 + `RecentReauth` + 幂等 `node_defense_settings`；五项必须都给，取值只能是 off/monitor/enforce，否则 422 逐字段；内容没变不推进修订号也不写审计；审计动作 `node.defense_settings.update`，资源类型 `node_defense`，带前后值；提交后 `MarkConfigChanged` 推进配置纪元）。
 - 下发：`SessionResponse.defense_settings`（字段 18）。会话建流对齐之后发一次；之后配置纪元推进的轮次里 `pushDefenseAll` 对每条协商了 `defense_v1` 的在途会话再发，只发修订号比该会话已发的新的（`Session.defenseSent`）。读库失败只记日志、不影响配置与名单下发，下一轮重试。没协商的旧节点不发。
-- 节点合并（`pdnd/kernel/defense_panel.go`）：本机 `defense.json` 是基线；**本机总开关是上限**（本机 off 永远压过面板，本机 monitor 则面板最多到 monitor）；某一级一旦有面板设置过就以面板为准，多面板共用一个节点时各级取最保守的一档；修订号比已记下的小的忽略（乱序）；不合法的整份丢弃并记日志。面板被移除时 `ForgetPanelDefense`。
+- 节点合并（`pdnd/kernel/defense_panel.go`）：本机 `defense.json` 是基线；**本机总开关是上限**（本机 off 永远压过面板，本机 monitor 则面板最多到 monitor）；某一级一旦有面板设置过就以面板为准，多面板共用一个节点时各级取最保守的一档；修订号比已记下的小的忽略（乱序）；不合法的整份丢弃并记日志。面板集合改了要重启进程，没有运行时移除面板的路径（`ForgetPanelDefense` / `ForgetPanelRules` 只在 `kernel/defense_helpers_test.go` 给测试用）。
 - 回报：`DefenseStats.effective_levels`（形如 `L2=enforce,L3=monitor,L4=monitor,L5=monitor`，已含总开关）与 `applied_settings_revision`，后台页据此显示每台服务器「已同步 / 待应用 / 本地压低 / 未应用 / 失联」（15 分钟没上报算失联）。
 - 总览页的来源排行不含窗口内认证成功过的来源（多半是真用户，只在合计里计数）；IPv6 来源带 `/64`。L4、L5 引擎还没实现，页面上标「引擎尚未实现」，设置会存会下发但现在没有动作。
-- 测试：内核 `defense_panel_test.go`、节点 `defense_report_test.go`、面板 PG（`defense_settings_pg_test.go`，其中真提交的用例会还原全局唯一的开关行）、会话下发 `session_defense_test.go`、handler `defense_test.go`、gRPC `defense_test.go`；变异检查 `docs/node-defense/mutate-switch.sh`（14 个，全部杀死，一个只差日志文案的等价变异体不计）。
+- 测试：内核 `defense_panel_test.go`、节点 `defense_report_test.go`、面板 PG（`defense_settings_pg_test.go`，其中真提交的用例会还原全局唯一的开关行）、会话下发 `session_defense_test.go`、handler `defense_test.go`、gRPC `defense_test.go`；变异检查 `docs/node-defense/mutate-switch.sh`（28 个，全部杀死，一个只差日志文案的等价变异体不计）。
 
 ## 心跳与运行状态
 
@@ -147,6 +170,12 @@ paths:
   `cert_expired`（DEGRADED：在服务的证书过期了，继续服务、只如实上报，用户 10-20 定）。
 - `NodeRuntime.cert`（`CertStatus`）：acme 节点报证书管理器的状态（标识符、到期、最近失败的原因码与详情、下次尝试），
   因 cert_pending 装不上时报新配置的标识符；file 节点只报装上时从 `cert_path` 读出的到期时间；不用证书的不带。
+- `Hello.configured_transports` 是节点本机已配置地址、可以尝试的通道种类（含 gRPC，不含主机与端口），与当前 `Hello.transport` 分开：前者说明故障时有候选，后者说明本条流实际走哪条。没有备用地址的旧节点只报 gRPC；不支持该字段的旧版本在面板显示「通道配置未上报」。面板只保存当前会话事实，不把它当每条备用通道已切换验收。
+- `NodeRuntime.reality_target`（`RealityTargetStatus`，2026-11-10）：REALITY 入站的目标站自测。节点自己和 dest 握手
+  （`node/reality_probe*.go`）：先带混合组 + X25519（记版本、站点选的组、h2、耗时），是 TLS 1.3 再只带 X25519MLKEM768 握一次（`hybrid_only_ok`）；
+  失败只报原因码 `dial_failed` / `tls_failed` / `not_tls13` / `timeout`。调度在主循环内务里：按 (dest, SNI) 去重，每 6 小时加抖动一次，
+  最多 4 个并发，结果经带缓冲的 channel 回主循环；目标换了丢掉旧结果。dest 与 SNI 由 `core.InboundRealityTarget` 从内核配置取。
+  只看握手参数、不校验证书，不是可用性探测；同一站点不同地区结果可能不同，所以只能在节点上测。没测过的入站不带这个字段。
 - 内核端口冲突原因 `port_in_use:<端口>/<tcp|udp>:<占用者节点 id 或 other>` 上报时拆成 `reason=port_in_use:<端口>/<L4>`
   与 `reason_node_id`（同一台服务器的节点才写得出 id：入站归属按服务器身份哈希登记）。
 - 在线地址按 (节点, uid) 上报，设备键口径由内核保证（IPv4 按地址、IPv6 按 /64，`core.DeviceKey`）；一条消息至多 5000 条。
@@ -219,7 +248,7 @@ paths:
 | vmess | network、security（加密方式）、tls / cert_path / key_path、`alterId`（只接受 0）、传输块 |
 | trojan | network（tcp / ws / httpupgrade / grpc / h2 / mkcp）、security、tls / cert_path / key_path、REALITY 块、fallback、传输块 |
 | shadowsocks | `method`（经典 AEAD 五种；2022 只认 `2022-blake3-aes-128-gcm` / `2022-blake3-aes-256-gcm`，`2022-blake3-chacha20-poly1305` 没有 SIP023 身份头，按「不支持的加密方式」拒绝启动入站）、`password`（只 2022 方法有：标准 base64 的服务端身份密钥 iPSK，解出长度必须等于方法的密钥长度，否则入站不启动；用户的 uPSK 由 UUID 算，见 pdnd-kernel 规则文件）；同端口总是 TCP+UDP，带 `network` 键即拒绝；`plugin` 非空即拒绝 |
-| hysteria2 | network（只 udp）、cert_path、key_path（必填）、`obfs`（对象：`type: salamander`、`password`）、`up_mbps`、`down_mbps`、`udp_timeout`、`udp_queue_size` |
+| hysteria2 | network（只 udp）、cert_path、key_path（必填）、`obfs`（对象：`type: salamander`、`password`）、`up_mbps`、`down_mbps`、`ignore_client_bandwidth`（布尔，强制 BBR：服务端无视客户端声明的带宽、一律 BBR 并让客户端也走 BBR；与 sing-box 同名同义，为真时不能再带正的 `up_mbps` / `down_mbps`，面板与节点端都拒绝；每用户限速与它无关，hy2 / TUIC 的 TCP 子流与 UDP 会话都套用户桶）、`udp_timeout`、`udp_queue_size` |
 | tuic | network（只 udp）、cert_path、key_path（必填）、`congestion_control`（cubic / new_reno / bbr）、`alpn`、`zero_rtt`、`auth_timeout`、`heartbeat`、`udp_timeout`；出现 `udp_over_stream` 即拒绝 |
 | anytls | network（只 tcp）、security（缺省证书 TLS；`reality` 时读 REALITY 块、不读证书）、cert_path、key_path、`tls`、`padding_scheme`、fallback |
 | juicity | network（只 udp）、cert_path、key_path（必填）、`congestion_control` |

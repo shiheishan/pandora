@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/aegispanel/aegis/internal/module/node/service"
+	"github.com/aegispanel/aegis/internal/module/node/wire"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
 	"github.com/aegispanel/aegis/internal/pkg/reqid"
@@ -194,12 +195,12 @@ type fakeControl struct {
 
 func (f *fakeControl) Session(stream grpc.BidiStreamingServer[nodev1.SessionRequest, nodev1.SessionResponse]) error {
 	f.calls++
-	f.serverID, _ = ServerIDFrom(stream.Context())
+	f.serverID, _ = wire.ServerIDFrom(stream.Context())
 	f.reqID = reqid.From(stream.Context())
 	return nil
 }
 
-func startServer(t *testing.T, enr enroller, auth sessionAuthorizer, ctrl nodev1.ControlServiceServer, limiter *ratelimit.Limiter) (*bufconn.Listener, *testCA) {
+func startServer(t *testing.T, enr wire.Enroller, auth wire.Authorizer, ctrl nodev1.ControlServiceServer, limiter *ratelimit.Limiter) (*bufconn.Listener, *testCA) {
 	t.Helper()
 	ca := newTestCA(t)
 	lis := bufconn.Listen(bufSize)
@@ -330,7 +331,7 @@ func TestEnrollWrongFingerprintRejected(t *testing.T) {
 		t.Fatal("expected error")
 	}
 	if enr.calls != 0 {
-		t.Fatalf("enroller calls=%d", enr.calls)
+		t.Fatalf("wire.Enroller calls=%d", enr.calls)
 	}
 	_ = ca
 }
@@ -407,26 +408,5 @@ func TestEnrollReqIDGenerated(t *testing.T) {
 	}
 	if v := hdr.Get(reqid.MetadataKey); len(v) != 1 || v[0] != enr.lastReq {
 		t.Fatalf("header=%v last=%q", v, enr.lastReq)
-	}
-}
-
-func TestCertSourceReissuesWhenExtraHostsChange(t *testing.T) {
-	now := time.Date(2026, 11, 3, 10, 0, 0, 0, time.UTC)
-	extra := []string{}
-	cs := &certSource{ca: newTestCA(t), host: "node.example.test", extra: func() []string { return extra }, now: func() time.Time { return now }, log: zap.NewNop()}
-	first, err := cs.get(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cs.sans != "node.example.test" {
-		t.Fatalf("证书主机：%q", cs.sans)
-	}
-	extra = []string{"link.example.test", "node.example.test"}
-	second, err := cs.get(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if second == first || cs.sans != "node.example.test,link.example.test" {
-		t.Fatalf("通信域名变了应当重签：%q", cs.sans)
 	}
 }

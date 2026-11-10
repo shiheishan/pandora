@@ -164,6 +164,35 @@
   text-align: right;
 }
 
+/* 服务器列表里的占用（2026-11-09 后台 UI 第 1 批）：三项横排，每项上一行「标签 百分比」、下一行细条，行高不再被三条撑高 */
+.metersCompact {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.meterCompact {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  row-gap: 4px;
+  min-width: 0;
+  color: var(--text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.meterCompact > .meterTrack {
+  grid-column: 1 / -1;
+}
+
+/* 百分比与标签同一行（子元素顺序是 标签｜条｜百分比） */
+.meterCompact > span:last-child {
+  grid-row: 1;
+  grid-column: 2;
+}
+
 .meterTrack {
   height: 4px;
   overflow: hidden;
@@ -190,6 +219,25 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* 服务器列表里的节点 chip 一行放下（2026-11-09 第 1 批）：放不下的 chip 收窄带省略号，「+N」不收 */
+.snodes .chips {
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.snodes .chips > * {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.snodes .chips > :last-child:not(.nodeChip) {
+  flex: none;
 }
 
 /* 提示行（样稿 .note）：警告色小字 */
@@ -252,6 +300,21 @@
   border-color: var(--border-hover);
 }
 
+/* 权限组卡「展开其余 N 个 / 收起」：蓝字按钮，与 chip 同高 */
+.moreChip {
+  padding: 5px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--info);
+  font: inherit;
+  font-size: var(--fs-caption);
+  cursor: pointer;
+}
+
+.moreChip:hover {
+  text-decoration: underline;
+}
+
 @media (max-width: 639px) {
   .cards {
     grid-template-columns: 1fr;
@@ -277,7 +340,7 @@
 .srow {
   display: grid;
   /* 勾选 | 服务器 | 负载 | 节点 | 心跳 | 操作 */
-  grid-template-columns: 28px minmax(220px, 1.7fr) minmax(150px, 1fr) minmax(150px, 1fr) 76px minmax(96px, auto);
+  grid-template-columns: 28px minmax(220px, 1.7fr) minmax(210px, 1.2fr) minmax(150px, 1fr) 76px minmax(96px, auto);
   gap: 12px;
   align-items: center;
   padding: 12px var(--space-16);
@@ -334,16 +397,26 @@
   overflow-wrap: anywhere;
 }
 
+/* 名称下的副行（地区 · IP · agent 版本）：一行省略、悬停看全文（11-09 真站核对：长地区名折成两行） */
 .ssub {
   flex-basis: 100%;
+  min-width: 0;
+  overflow: hidden;
   color: var(--text-3);
   font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
+/* 名称格下的提示行：一行省略，悬停看全文（2026-11-09 第 2 批：长提示把一行撑到三四行高） */
 .snote {
   flex-basis: 100%;
+  min-width: 0;
+  overflow: hidden;
   color: var(--warn);
   font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sload {
@@ -382,6 +455,32 @@
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
+}
+
+/* 行末「详情」文字动作（同节点列表，手机隐藏） */
+.rowLink {
+  flex: none;
+  height: 28px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.rowLink:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+@media (max-width: 639px) {
+  .rowLink {
+    display: none;
+  }
 }
 
 /* 行末「⋯」菜单的触发按钮（同节点列表） */

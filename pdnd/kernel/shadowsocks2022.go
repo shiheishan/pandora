@@ -103,6 +103,7 @@ type ss2022Adapter struct {
 	sessions userSessions
 	limiters core.SpeedLimiters
 	online   onlineDevices
+	muxUDP   udpSessionQuota // sing-mux 里 UDP 子流的每用户会话名额（singmux.go）
 	listener net.Listener
 	packet   net.PacketConn
 	plane    DataPlane
