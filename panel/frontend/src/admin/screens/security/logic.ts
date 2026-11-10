@@ -179,6 +179,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['order.cancelled', '取消订单'],
   ['order.created', '新购下单'],
   ['order.expired', '订单超时关闭'],
+  ['order.late_repurchased', '迟到款自动重买'],
   ['order.manual_created', '后台人工开单'],
   ['order.marked_paid', '标记已支付'],
   ['order.payment_queried', '向渠道查单'],

@@ -47,6 +47,18 @@ func (r *Repo) ApplyLateCase(ctx context.Context, id, txnID uuid.UUID, reason st
 	return res.RowsAffected == 1, nil
 }
 
+// MarkLateRepurchased 记下迟到款自动重买出的新订单：WHERE id AND status = 'applied' AND 还没记过。返回是否更新到一行。
+func (r *Repo) MarkLateRepurchased(ctx context.Context, id, orderID uuid.UUID) (bool, error) {
+	res := r.d.Conn(ctx).Exec(
+		`UPDATE late_payment_cases SET repurchase_order_id = ?, updated_at = now() WHERE id = ? AND status = 'applied' AND repurchase_order_id IS NULL`,
+		orderID, id,
+	)
+	if err := mapErr(res.Error); err != nil {
+		return false, err
+	}
+	return res.RowsAffected == 1, nil
+}
+
 // ListLateCases status 为空串列全部，否则只列该状态；ORDER BY (status = 'suspense') DESC, received_at DESC, id DESC；另返回同条件的总数。
 func (r *Repo) ListLateCases(ctx context.Context, status string, limit, offset int) ([]model.LateCase, int64, error) {
 	// 计数与取页各用一条新链，不复用 Count 之后的语句
@@ -100,7 +112,8 @@ func (r *Repo) LateAppliedForNotify(ctx context.Context, afterAt time.Time, afte
 	err := r.d.Conn(ctx).Raw(`
 		SELECT c.id, c.user_id, c.order_no, c.amount, c.resolved_at
 		  FROM late_payment_cases c
-		 WHERE c.status = 'applied' AND c.case_kind = 'released_order' AND (c.resolved_at, c.id) > (?, ?)
+		 WHERE c.status = 'applied' AND c.case_kind = 'released_order' AND c.repurchase_order_id IS NULL
+		   AND (c.resolved_at, c.id) > (?, ?)
 		 ORDER BY c.resolved_at, c.id
 		 LIMIT ?`, afterAt, afterID, limit).Scan(&out).Error
 	if err != nil {

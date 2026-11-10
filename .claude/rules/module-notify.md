@@ -20,6 +20,7 @@ paths:
 - 模板类别：transactional 不可退订；service 用户可按渠道关；marketing 是营销与群发，只有 `admin.broadcast` 邮件一个模板。
   - 偏好目录固定 5 项（`inbox.go` 的 `preferenceCatalog`）：marketing 没有 Telegram 一格（10-21 删，没有消费方），读不到、写回 422；库里 CHECK `notification_preferences_marketing_email_only`（迁移 00065）兜底。以后真给营销类加 Telegram 模板，同一提交里放开目录、迁移改 CHECK、门户 `PREF_ROWS` 加回渠道。
 - 迟到付款转入余额通知（用户 2026-11-10 定，`registry_late.go`、`scan_late.go`，种子迁移 00129）：`order.late_applied`（站内信 / 邮件 / Telegram，transactional）给用户，`admin.late_applied`（Telegram）给管理员群组，管理员那条没有后台开关、配了管理员群组就发。不是结算事务里的钩子，而是 `Scan` 里 `scanLate` 按游标 `late_applied`（`notify_scan_cursors`，迁移放开 CHECK）经 `Payments` 端口 `LateAppliedForNotify` 读 `late_payment_cases` 里已转入余额的 `released_order` 案，去重键 `late-applied:<案 id>` / `admin-late-applied:<案 id>`；后台人工把挂账的 `released_order` 案转入余额也会触发同样的通知。
+  - 自动重买成功的案（`repurchase_order_id` 非空，见 module-payment.md）不进 `LateAppliedForNotify`，不发「已转入余额」；新单照常经 `PaidForNotify` 发开通通知。
 - 后台对用户的操作通知（用户 10-21 定，`registry_admin_ops.go`、`notice_admin_ops.go`，种子迁移 00063）：只有后台换链接 `subscription.link_rotated`（subscription 的 `AdminRotate` 经 `LinkNotifier` 调 `NotifyLinkRotated`，去重键 `link-rotated:<订阅>:<换的时刻微秒>`）与后台开待付单 `order.pending_created`（order 的人工开单 pending 经 `PendingNotifier` 调 `NotifyOrderPending`，去重键 `order-pending:<订单>`）；加时长、加流量、重置流量、门户自己换链接、赠送与线下开单都不通知。
   - 两个都是 transactional、邮件 / 站内信 / Telegram 三渠道：别人替用户做的、改变能不能用或要不要付钱的事，关掉了用户会连不上或错过付款期限，不让退订（与 `order.paid` 同类）。
   - 都在调用方事务里经 `NotifyUser` 写，写失败业务回滚；app 适配器在 `internal/app/adapters.go`（`subLinkNotifier`、`orderPendingNotifier`），subscription / order 不 import notify。

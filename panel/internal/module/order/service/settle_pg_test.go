@@ -202,6 +202,8 @@ func TestWebhookAfterCancelAppliesToBalance(t *testing.T) {
 	if _, err := e.svc.Cancel(asUser(ctx, user), CancelInput{OrderID: orderID}); err != nil {
 		t.Fatal(err)
 	}
+	// 关单超过 1 分钟才到：不自动重买（1 分钟内的见 late_repurchase_pg_test.go）
+	e.svc.now = func() time.Time { return time.Now().Add(2 * time.Minute) }
 	ack, err := e.payments.HandleWebhook(ctx, code, epayInbound("pay-"+randHex(8), intent.OutTradeNo, 1500))
 	if err != nil || !ackOK(ack) {
 		t.Fatalf("回调 %s %v", ack.Body, err)

@@ -449,7 +449,11 @@ func (s *Service) afterSettleQuarantine(ctx context.Context, evID uuid.UUID, in 
 	// 订单取消或超时后才到的款：同一事务里由系统直接转入用户余额（用户 2026-11-10 定），不等人工。
 	// 注销账号时取消的单不转（npe.Manual），仍留在挂账等后台处理。案是本事务刚插的，别人看不见，不用再锁。
 	if npe.Kind == CaseReleasedOrder && !npe.Manual {
-		if _, err := s.applyLateCase(systemActorCtx(ctx), late, releasedApplyReason); err != nil {
+		actx := systemActorCtx(ctx)
+		if _, err := s.applyLateCase(actx, late, releasedApplyReason); err != nil {
+			return RecordResult{}, err
+		}
+		if err := s.repurchaseLate(actx, late); err != nil {
 			return RecordResult{}, err
 		}
 	}

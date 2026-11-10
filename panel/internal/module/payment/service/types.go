@@ -31,9 +31,27 @@ import (
 //     CloseArchivedOrder(orderID, settle)：Settler 重新锁订单行、释放预留与券，在释放余额冻结之前调 settle（payment 记挂账、
 //     意图标成功、转入余额；orderStatus 是订单此刻的状态，记进挂账案），再释放余额冻结、作废其余在途意图、把订单关成取消。
 //     订单已不是待付时只调 settle。
+//   - 取消或超时后才到的款转入余额之后（同一事务），payment 在保存点里调 RepurchaseLate：关单不久的新购、续费单由 Settler
+//     按原单原样新开一张、全额用余额付掉（用户 2026-11-10 定）。条件不成立回 Skipped（payment 回滚保存点，钱留在余额）；
+//     返回错误同样只回滚保存点、记日志，不让这笔入账失败。
 type Settler interface {
 	SettlePayment(ctx context.Context, in SettleInput) error
 	CloseArchivedOrder(ctx context.Context, orderID uuid.UUID, settle func(ctx context.Context, orderStatus string) error) error
+	RepurchaseLate(ctx context.Context, in LateRepurchase) (LateRepurchased, error)
+}
+
+// LateRepurchase 是一笔已转入余额的迟到款：订单取消或超时之后才到。Amount 是转入余额的金额（实收 − surcharge）。
+type LateRepurchase struct {
+	OrderID uuid.UUID
+	UserID  uuid.UUID
+	Amount  decimal.Decimal
+}
+
+// LateRepurchased 是重买的结果：Skipped 非空表示没重买（原因只进日志）；否则 OrderID、OrderNo 是新开、已开通的那张单。
+type LateRepurchased struct {
+	OrderID uuid.UUID
+	OrderNo string
+	Skipped string
 }
 
 // SettleInput 是一笔已确认、已落库的收款。
