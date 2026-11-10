@@ -203,10 +203,16 @@ func buildServices(r *runtime) (*services, error) {
 		return nil, fmt.Errorf("defense.greylist 配置不合法: %w", err)
 	}
 	// IP 归属地（ip2region 离线库）：没放数据文件只记一条 Info、归属地留空；文件在却打不开才 Warn。启动都不受影响
+	// IPv6 库同理：缺省路径指向发布包装好的文件，没有这个文件（开发机、旧发布包）只记 Info，IPv6 来源不标归属地
 	var geo *geoip.Resolver
+	ipv6DB := strings.TrimSpace(cfg.GeoIP.IPv6DB)
+	if _, statErr := os.Stat(ipv6DB); ipv6DB != "" && errors.Is(statErr, fs.ErrNotExist) {
+		r.log.Info("没有 IPv6 归属地数据文件，IPv6 来源不标归属地", zap.String("ipv6_db", ipv6DB))
+		ipv6DB = ""
+	}
 	if _, statErr := os.Stat(cfg.GeoIP.IPv4DB); errors.Is(statErr, fs.ErrNotExist) || strings.TrimSpace(cfg.GeoIP.IPv4DB) == "" {
 		r.log.Info("没有 IP 归属地数据文件，归属地留空", zap.String("ipv4_db", cfg.GeoIP.IPv4DB))
-	} else if g, err := geoip.Open(cfg.GeoIP.IPv4DB, cfg.GeoIP.IPv6DB, r.log); err != nil {
+	} else if g, err := geoip.Open(cfg.GeoIP.IPv4DB, ipv6DB, r.log); err != nil {
 		r.log.Warn("打开 IP 归属地数据库失败，归属地留空",
 			zap.String("ipv4_db", cfg.GeoIP.IPv4DB), zap.String("ipv6_db", cfg.GeoIP.IPv6DB), zap.Error(err))
 	} else {
