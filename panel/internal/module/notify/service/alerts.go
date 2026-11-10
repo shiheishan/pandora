@@ -1,6 +1,6 @@
 package service
 
-// 后台告警中心（迁移 00126）：节点防御、订阅防御、访问记录健康、数据巡检四类告警都经这里，
+// 后台告警中心（迁移 00126，00132 加系统组件）：节点防御、订阅防御、访问记录健康、数据巡检、系统组件不可用五类告警都经这里，
 // 先落 admin_alerts（不管 Telegram 管理员群组配没配），同一去重键再触发只加次数；再照旧排 Telegram 群消息。
 // 管理员在后台确认后不再算待处理。写在调用方事务里（s.tx.Do 加入）。
 
@@ -24,6 +24,7 @@ const (
 	AlertSourceSubDefense  = "sub_defense"
 	AlertSourceAccess      = "access"
 	AlertSourceIntegrity   = "integrity"
+	AlertSourceSystem      = "system"
 )
 
 // 告警级别，与库里 admin_alerts.severity 的 CHECK 同值。
@@ -95,7 +96,7 @@ func (s *Service) raiseAlert(ctx context.Context, a model.AdminAlert) error {
 
 func validSource(v string) bool {
 	switch v {
-	case AlertSourceNodeDefense, AlertSourceSubDefense, AlertSourceAccess, AlertSourceIntegrity:
+	case AlertSourceNodeDefense, AlertSourceSubDefense, AlertSourceAccess, AlertSourceIntegrity, AlertSourceSystem:
 		return true
 	}
 	return false

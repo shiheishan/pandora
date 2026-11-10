@@ -144,7 +144,17 @@ const componentState = z.enum(['ok', 'warn', 'down', 'unknown'])
 // 修订 R52：metrics 对象总在（可为 {}），字段只在 ok / warn 时保证齐全，down / unknown 时任何字段都可能缺，一律按可选解析
 // latency_ms / message 在 Go 里是 omitempty（只在探测成功 / 有话要说时出现），同样可选
 const componentBase = { state: componentState, latency_ms: z.number().nonnegative().optional(), message: z.string().optional() }
-const queueMetrics = z.object({ queued: count.optional(), retrying: count.optional(), failed_total: count.optional() })
+// 等待与耗时只算非营销通知（群发排在最后，等得久是设计）；没有排队 / 没有送达时为 null
+const queueMetrics = z.object({
+  queued: count.optional(),
+  retrying: count.optional(),
+  failed_total: count.optional(),
+  failed_24h: count.optional(),
+  sent_24h: count.optional(),
+  oldest_wait_minutes: count.nullable().optional(),
+  sent_p50_seconds: count.nullable().optional(),
+  sent_p95_seconds: count.nullable().optional(),
+})
 const componentSchema = z.discriminatedUnion('key', [
   // postgres 的三项照抄 database 段：数据库状态读失败而 SELECT 1 成功时 Go 写进去的是 nil（system_components.go），所以可为 null
   z.object({ key: z.literal('postgres'), ...componentBase, metrics: z.object({ size_bytes: count.nullable().optional(), connections: count.nullable().optional(), max_connections: count.nullable().optional() }) }),
@@ -157,8 +167,30 @@ const componentSchema = z.discriminatedUnion('key', [
   // 运维看板类（后端 report/service/system_extra.go）：磁盘、后台作业、订阅拉取、对外证书
   z.object({ key: z.literal('disk'), ...componentBase, metrics: z.object({ used_percent: count.optional(), free_bytes: count.optional() }) }),
   z.object({ key: z.literal('jobs'), ...componentBase, metrics: z.object({ last_run_minutes: count.optional() }) }),
+  z.object({
+    key: z.literal('task_queues'),
+    ...componentBase,
+    metrics: z.object({
+      workers: count.optional(),
+      pending: count.optional(),
+      active: count.optional(),
+      retry: count.optional(),
+      archived: count.optional(),
+      failed_today: count.optional(),
+      oldest_wait_seconds: count.optional(),
+    }),
+  }),
   z.object({ key: z.literal('subscription_pull'), ...componentBase, metrics: z.object({ last_pull_minutes: count.optional() }) }),
-  z.object({ key: z.literal('tls_certs'), ...componentBase, metrics: z.object({ domains: count.optional(), min_days_left: z.number().int().optional() }) }),
+  z.object({
+    key: z.literal('tls_certs'),
+    ...componentBase,
+    metrics: z.object({
+      domains: count.optional(),
+      min_days_left: z.number().int().optional(),
+      // 逐域名：解析到的地址、证书剩几天（解析不到或连不上为 null，error 写原因）
+      hosts: z.array(z.object({ host: z.string(), addresses: z.array(z.string()), days_left: z.number().int().nullable(), error: z.string() })).optional(),
+    }),
+  }),
   z.object({ key: z.literal('node_access'), ...componentBase, metrics: z.object({ stale: count.optional(), lossy: count.optional() }) }),
   z.object({
     key: z.literal('backup'),

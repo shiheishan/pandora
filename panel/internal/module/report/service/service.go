@@ -178,8 +178,9 @@ type Tickets interface {
 // Notices 是 notify 的聚合读与管理员群组巡检告警；*notifysvc.Service 直接满足。
 type Notices interface {
 	DeliveryBacklog(ctx context.Context, now time.Time) (notifysvc.DeliveryBacklog, error)
-	DeliveryCountsByChannel(ctx context.Context) (map[string]notifysvc.ChannelDeliveryCounts, error)
+	DeliveryCountsByChannel(ctx context.Context, now time.Time) (map[string]notifysvc.ChannelDeliveryCounts, error)
 	NotifyAdminsIntegrity(ctx context.Context, in notifysvc.IntegrityAlert) (bool, error)
+	RaiseSystemAlert(ctx context.Context, in notifysvc.SystemAlert) error
 }
 
 // Activity 是 audit 的按天行为统计；*auditsvc.Service 直接满足。
@@ -218,6 +219,8 @@ type Deps struct {
 	Domains PanelDomains
 	// Access 给系统状态的节点访问留证一项：久未上报、记不全的服务器名；可为 nil（该项显示状态未知）
 	Access AccessHealth
+	// Queues 给系统状态的任务队列一项：asynq 各队列积压与失败；可为 nil（该项显示状态未知）
+	Queues TaskQueues
 }
 
 // Options 是 report 的可配项。

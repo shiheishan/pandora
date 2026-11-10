@@ -130,6 +130,12 @@ func runServe(ctx context.Context, configPath string) error {
 		return nil
 	})
 
+	// 系统状态的不可用项每 5 分钟评估一次进告警中心；放 serve 不放 worker：worker 停了正是要报的事
+	g.Go(func() error {
+		svc.report.RunSystemAlerts(gctx)
+		return nil
+	})
+
 	g.Go(func() error {
 		if err := publicSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return fmt.Errorf("门户 HTTP 监听: %w", err)

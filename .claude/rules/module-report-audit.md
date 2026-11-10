@@ -84,9 +84,15 @@ paths:
 - 加一项检查：在 `SetupChecklist` 里按现有写法加一段（要新端口就加进对应的 Deps 接口与 `fakePorts`），`module`/`tab` 写后台页面地址（前端 `modulePath`），同步前端 `dev/mock/admin/dash.ts` 的假数据与 `screens/setup` 的说明。前端页面在 `screens/setup/`，仪表盘顶部的提示在 `screens/dash/SetupHint.tsx`。
 
 ## 系统状态的运维看板类组件（G9，2026-11-04）
-- 系统状态现在共 13 个组件，第 13 个 `node_access`（节点访问留证健康，11-05，见 module-access 规则）。
-- `GET` 系统状态在原来的 8 个组件之后多 4 个（`service/system_extra.go`），告警就在仪表盘「系统状态」卡里（非 ok 的排前面），不另发外部通知（用户 11-04 定「通知在面板里就行」）：`disk`（根分区与备份目录所在分区取最紧的，≥80% 告警、≥90% 不可用）、`jobs`（用数据巡检最近一次的时间当后台定时作业的探针：>90 分钟告警、>6 小时不可用）、`subscription_pull`（订阅拉取日志最近一条 >12 小时告警，只告警不判不可用）、`tls_certs`（对官网、订阅域名分组、通信域名逐个 443 握手看叶子证书剩几天，<14 天告警、<3 天或连不上不可用；挡在前面的 CDN 证书也算，用户看到的就是它；进程内缓存 1 小时；域名清单由 app 的 `reportDomains` 适配 settings 与 subscription，最多 12 个）。读不到或没数据一律 `unknown`，不影响整体 `degraded`。
-- 磁盘读数用 `statfs` 变量（测试替换，`system_extra_test.go` 的 `init` 让它默认读不到，别的用例不依赖跑测试那台机器的盘）。新增组件要同步前端 `dash/api.ts` 的 schema、`dash/system.ts` 的名字与指标、假后端 `dev/mock/admin/dash.ts`。
+- 系统状态现在共 14 个组件（11-10 加 `task_queues`，见下「系统健康补缺」），`node_access` 是节点访问留证健康（11-05，见 module-access 规则）。
+- `GET` 系统状态在原来的 8 个组件之后多 4 个（`service/system_extra.go`），告警就在仪表盘「系统状态」卡里（非 ok 的排前面），不另发外部通知（用户 11-04 定「通知在面板里就行」；11-10 起 down 的组件另进后台告警中心，仍不发 Telegram，见下）：`disk`（根分区与备份目录所在分区取最紧的，≥80% 告警、≥90% 不可用）、`jobs`（用数据巡检最近一次的时间当后台定时作业的探针：>90 分钟告警、>6 小时不可用）、`subscription_pull`（订阅拉取日志最近一条 >12 小时告警，只告警不判不可用）、`tls_certs`（对官网、订阅域名分组、通信域名逐个 443 握手看叶子证书剩几天，<14 天告警、<3 天或连不上不可用；挡在前面的 CDN 证书也算，用户看到的就是它；进程内缓存 1 小时；域名清单由 app 的 `reportDomains` 适配 settings 与 subscription，最多 12 个）。读不到或没数据一律 `unknown`，不影响整体 `degraded`。
+- 磁盘读数用 `statfs` 变量（测试替换，`system_extra_test.go` 的 `init` 让它默认读不到，别的用例不依赖跑测试那台机器的盘）。新增组件要同步前端 `dash/api.ts` 的 schema、`dash/system.ts` 的名字与指标、假后端 `dev/mock/admin/dash.ts`，以及 `service/system_alerts.go` 的 `componentNames`（告警标题用，`TestComponentNamesCoverAll` 守着）。
+
+## 系统健康补缺（2026-11-10 第 4 批，迁移 00132）
+- 共 14 个组件，第 11 个是 `task_queues`（`service/system_queues.go`，排在 `jobs` 之后）：可选端口 `Deps.Queues`（`TaskQueues`，app 的 `report_queues.go` 用 `asynq.Inspector` 读 critical / default / low 三个队列与 worker 心跳；Inspector 在 `buildServices` 建一份，worker 的队列指标共用，随 `services.close` 关）。没有 worker 或最老一条待处理等了 ≥30 分钟为 down；≥5 分钟、有队列暂停、有在等重试、当天（UTC）有失败为 warn；死信（archived，asynq 留 90 天）只展示不判定。
+- `mail` / `telegram` 多 `failed_24h`、`sent_24h`、`oldest_wait_minutes`、`sent_p50_seconds`、`sent_p95_seconds`（notify 的 `DeliveryCountsByChannel(ctx, now)`，一条 SQL；等待与耗时排除营销模板 `marketingCodes()`，群发排最后是设计）：非营销最老一条排队 ≥2 小时 down、≥30 分钟 warn，有在重试 warn；失败数只展示（地址写错的永久失败也在里面）。
+- `tls_certs` 先解析再握手（`probeHost`，测试替换），`metrics.hosts` 逐域名给 `host / addresses / days_left / error`；有域名解析不到为 down（原因「域名解析不到：…」），连不上照旧 warn。
+- 自动进告警中心：serve 里 `RunSystemAlerts` 启动 1 分钟后、之后每 5 分钟现算一次系统状态（不走缓存），down 的组件经 notify 的 `RaiseSystemAlert` 落一条（来源 `system`、级别严重、去重键 `system:<组件>:<UTC 日>`，持续不可用只加次数），只进告警中心、不发 Telegram；warn 不报。放 serve 不放 worker：worker 停了正是要报的事。
 
 - `GET /v1/dashboard/sales`（`report/service/sales.go` 的 `SalesInsight`，缓存 30 秒；11-05）：`days` 7 / 30 / 90（缺省 30，其余 422）。销售拆分经 order 的 `SalesBreakdown`（`orders` 里 paid / fulfilled、kind 为 new / renewal / upgrade、paid_at 在窗口内，按类型与按套餐——一单多行时按行金额占比分摊实付，名称取订单行快照），到期前瞻经 subscription 的 `ExpiringLive`（生效订阅未来 30 天内到期）加 order 的 `LastPaidAmounts`（每份订阅最近一笔新购或续费的实付）；报表不读别人的表。金额一律整数分。`overview.nodes.online_users` 是此刻在线用户数（node 的 `ReportNodeCounts`，设备识别窗口内有在线来源的订阅去重）。
 

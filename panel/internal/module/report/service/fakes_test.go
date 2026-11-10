@@ -270,6 +270,7 @@ type fakePorts struct {
 	unsettled      map[uuid.UUID]bool
 	unsettledCalls [][]uuid.UUID
 	alerts         []notifysvc.IntegrityAlert
+	sysAlerts      []notifysvc.SystemAlert
 	noGroup        bool
 
 	// 上线清单（setup.go）要看的配置读数
@@ -437,7 +438,7 @@ func (f *fakePorts) DeliveryBacklog(context.Context, time.Time) (notifysvc.Deliv
 	return f.backlog, f.err("DeliveryBacklog")
 }
 
-func (f *fakePorts) DeliveryCountsByChannel(context.Context) (map[string]notifysvc.ChannelDeliveryCounts, error) {
+func (f *fakePorts) DeliveryCountsByChannel(context.Context, time.Time) (map[string]notifysvc.ChannelDeliveryCounts, error) {
 	return f.channels, f.err("DeliveryCountsByChannel")
 }
 

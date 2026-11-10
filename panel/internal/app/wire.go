@@ -98,8 +98,10 @@ type services struct {
 	// sealer 是封存密钥（节点 CA 私钥的封存在 serve 里用）
 	sealer *crypto.Sealer
 	queue  *asynq.Client
-	tx     *tx.Manager
-	geo    *geoip.Resolver
+	// inspector 只读 asynq 的队列统计（系统状态页、worker 的队列指标）
+	inspector *asynq.Inspector
+	tx        *tx.Manager
+	geo       *geoip.Resolver
 }
 
 // asynqRedis 给 asynq 的连接参数：与业务客户端同一套解析（redisx.Options），用户名、口令、库号、TLS、超时都同源。
@@ -398,10 +400,12 @@ func buildServices(r *runtime) (*services, error) {
 	notifySvc.UsePluginEvents(pluginSvc)
 	// 看板、营收报表与数据巡检：数字一律经各属主模块的聚合读与只读检查；report 只拥有报表调整、按天行为汇总、巡检结果三张表，
 	// 巡检告警经 notify 发到管理员群组
+	inspector := asynq.NewInspector(redisOpt)
 	reportSvc := reportsvc.New(reportrepo.New(r.db), txm, auditSvc, reportsvc.Deps{
 		Settings: settingsSvc, Users: identitySvc, Subscriptions: subSvc, Nodes: nodeSvc, Ledger: ledgerSvc,
 		Orders: orderSvc, Payments: paymentSvc, Plans: catalogSvc, Commissions: commissionSvc, Giftcards: giftcardSvc, Tickets: supportSvc,
 		Notices: notifySvc, Activity: auditSvc, Redis: reportRedis{c: r.redis}, Domains: reportDomains{st: settingsSvc, sub: subSvc}, Access: reportAccess{a: accessSvc},
+		Queues: reportQueues{in: inspector},
 	}, reportsvc.Options{BackupDir: cfg.Backup.Dir})
 	reportSvc.UseCache(r.redis)
 
@@ -439,6 +443,7 @@ func buildServices(r *runtime) (*services, error) {
 		{"notify", notifySvc}, {"report", reportSvc}, {"content", contentSvc},
 	}); err != nil {
 		_ = queue.Close()
+		_ = inspector.Close()
 		return nil, err
 	}
 
@@ -470,6 +475,7 @@ func buildServices(r *runtime) (*services, error) {
 		limiter:    limiter,
 		sealer:     sealer,
 		queue:      queue,
+		inspector:  inspector,
 		tx:         txm,
 		geo:        geo,
 	}, nil
@@ -478,6 +484,9 @@ func buildServices(r *runtime) (*services, error) {
 func (s *services) close() {
 	if s != nil && s.queue != nil {
 		_ = s.queue.Close()
+	}
+	if s != nil && s.inspector != nil {
+		_ = s.inspector.Close()
 	}
 	if s != nil && s.geo != nil {
 		s.geo.Close()

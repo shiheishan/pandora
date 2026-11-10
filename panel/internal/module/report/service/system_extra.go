@@ -161,38 +161,44 @@ func (s *Service) certComponent(ctx context.Context, now time.Time) Component {
 		c.Message = "没有配置对外域名"
 		return c
 	}
-	type result struct {
-		host string
-		days int
-		err  error
-	}
-	results := make([]result, len(hosts))
+	results := make([]hostProbe, len(hosts))
 	var wg sync.WaitGroup
 	for i, h := range hosts {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			days, err := certDaysLeft(ctx, h, now)
-			results[i] = result{host: h, days: days, err: err}
+			results[i] = probeHost(ctx, h, now)
 		}()
 	}
 	wg.Wait()
-	minDays, bad := 1<<30, []string{}
-	for _, r := range results {
-		if r.err != nil {
-			bad = append(bad, r.host)
-			continue
-		}
-		minDays = min(minDays, r.days)
-		if r.days < certWarnDays {
-			bad = append(bad, fmt.Sprintf("%s（剩 %d 天）", r.host, r.days))
+	minDays, bad, unresolved := 1<<30, []string{}, []string{}
+	list := make([]map[string]any, 0, len(results))
+	for i, r := range results {
+		row := map[string]any{"host": hosts[i], "addresses": r.addrs, "days_left": nil, "error": ""}
+		list = append(list, row)
+		switch {
+		case r.resolveErr != nil:
+			row["error"] = "解析不到"
+			unresolved = append(unresolved, hosts[i])
+		case r.dialErr != nil:
+			row["error"] = "连不上或证书无效"
+			bad = append(bad, hosts[i])
+		default:
+			row["days_left"] = r.days
+			minDays = min(minDays, r.days)
+			if r.days < certWarnDays {
+				bad = append(bad, fmt.Sprintf("%s（剩 %d 天）", hosts[i], r.days))
+			}
 		}
 	}
 	c.Metrics["domains"] = len(hosts)
+	c.Metrics["hosts"] = list
 	if minDays != 1<<30 {
 		c.Metrics["min_days_left"] = minDays
 	}
 	switch {
+	case len(unresolved) > 0:
+		c.State, c.Message = StateDown, "域名解析不到："+strings.Join(unresolved, "、")
 	case len(bad) == 0:
 		c.State = StateOK
 	case minDays < certDownDays:
@@ -202,6 +208,34 @@ func (s *Service) certComponent(ctx context.Context, now time.Time) Component {
 	}
 	s.certs.at, s.certs.comp = now, c
 	return c
+}
+
+// hostProbe 是一个域名的探测结果：解析到的地址（排好序），解析失败、握手失败，叶子证书剩几天。
+type hostProbe struct {
+	addrs      []string
+	resolveErr error
+	dialErr    error
+	days       int
+}
+
+// probeHost 先解析再握手；解析不到就不握手。测试替换。
+var probeHost = func(ctx context.Context, host string, now time.Time) hostProbe {
+	var p hostProbe
+	if ip := net.ParseIP(host); ip != nil {
+		p.addrs = []string{ip.String()}
+	} else {
+		lctx, cancel := context.WithTimeout(ctx, certDialTimeout)
+		addrs, err := net.DefaultResolver.LookupHost(lctx, host)
+		cancel()
+		if err != nil || len(addrs) == 0 {
+			p.addrs, p.resolveErr = []string{}, fmt.Errorf("解析 %s: %w", host, err)
+			return p
+		}
+		sort.Strings(addrs)
+		p.addrs = addrs
+	}
+	p.days, p.dialErr = certDaysLeft(ctx, host, now)
+	return p
 }
 
 // hostsOf 把地址清单规整成去重、排序、有上限的主机名。IP 字面量和带端口的也收（取主机名，端口默认 443）。
