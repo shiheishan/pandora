@@ -394,6 +394,8 @@ type auditOps interface {
 	// 溯源总览的两个聚合读（audit/service/trace_reads.go）
 	TraceIPs(ctx context.Context, q auditsvc.TraceIPQuery) (auditsvc.TraceIPSet, error)
 	TraceUsers(ctx context.Context, q auditsvc.TraceUserQuery) ([]auditsvc.TraceUser, error)
+	// Registrations 是境外注册观察读的注册记录（audit/service/registrations.go）
+	Registrations(ctx context.Context, since time.Time) ([]auditsvc.Registration, error)
 }
 
 var _ auditOps = (*auditsvc.Service)(nil)

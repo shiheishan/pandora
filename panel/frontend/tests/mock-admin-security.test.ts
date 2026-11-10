@@ -2,6 +2,7 @@ import type { Server } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { MOCK_ACCOUNTS } from '../dev/mock-api'
 import { accessResponse, auditResponse, clusterDisabled, clustersResponse, switchesResponse, type Cluster } from '../src/admin/screens/security/schemas'
+import { overseasResponse } from '../src/admin/screens/security/overseas'
 import { bearer, close, loginAs, mockFetch, serve } from './mock-helpers'
 
 describe('mock api · admin security and operations', () => {
@@ -92,6 +93,23 @@ describe('mock api · admin security and operations', () => {
     const mine = accessResponse.parse(await json(await call('GET', `/v1/access-log?user=${someone.user_id}&limit=200`))).items
     expect(mine.every((i) => i.user_id === someone.user_id)).toBe(true)
     expect((accessResponse.parse(await json(await call('GET', '/v1/access-log?limit=2&offset=1')))).items).toHaveLength(2)
+  })
+
+  it('lists overseas signups from registration audit rows', async () => {
+    expect(await json(await call('GET', '/v1/risk/overseas?window=1y'))).toMatchObject({ error: { fields: { window: '只支持 7d、30d 或 90d' } } })
+    const r = overseasResponse.parse(await json(await call('GET', '/v1/risk/overseas?window=90d')))
+    expect(r.window).toBe('90d')
+    expect(r.items.length).toBeGreaterThan(0)
+    expect(r.overseas).toBe(r.items.length)
+    expect(r.countries.reduce((n, c) => n + c.accounts, 0)).toBe(r.overseas)
+    expect(r.converted).toBe(r.items.filter((i) => i.converted).length)
+    for (const it of r.items) {
+      expect(['中国', '香港', '澳门']).not.toContain(it.geo.split(' ')[0])
+      expect(it.converted).toBe(it.traffic_used !== null && it.traffic_used >= 2 ** 30)
+    }
+    // 画像里的「境外注册」与这份名单同口径
+    const p = await json(await call('GET', `/v1/users/${r.items[0]!.user_id}/profile`))
+    expect(p).toMatchObject({ registered_overseas: true, registered_geo: r.items[0]!.geo })
   })
 
   it('exports the access log with the list filter and audits it', async () => {

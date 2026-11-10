@@ -45,6 +45,9 @@ const GEO: ReadonlyArray<readonly [string, string, string]> = [
   ['198.51.100.5', '中国 台湾 中华电信', 'residential'],
   ['198.51.100.6', '中国 上海 教育网', 'education'],
   ['203.0.113.4', '日本 东京 Vultr', 'datacenter'],
+  ['203.0.113.21', '美国 加利福尼亚 Comcast', 'residential'],
+  ['203.0.113.22', '新加坡 Singtel', 'residential'],
+  ['203.0.113.23', '德国 黑森 Hetzner', 'datacenter'],
   ['203.0.113.1', '美国 洛杉矶 Vultr', 'datacenter'],
   ['192.0.2.', '中国 浙江 电信', 'residential'],
 ]
@@ -52,6 +55,16 @@ function geoOf(ip: string): { geo: string; kind: string } {
   const hit = ip ? GEO.find(([p]) => ip.startsWith(p)) : undefined
   return hit ? { geo: hit[1], kind: hit[2] } : { geo: '', kind: '' }
 }
+
+/** 注册地是不是境外：照 Go 的 registeredPlace，国家不是中国、香港、澳门（查不到归属地的不算） */
+function overseasGeo(geo: string): boolean {
+  const country = geo.split(' ')[0] ?? ''
+  return geo !== '' && !['中国', '香港', '澳门', '内网地址', '本机回环地址'].includes(country)
+}
+
+/** 境外注册的种子：这几位是在境外注册的（演示风控「境外注册」），其余在自家宽带上注册 */
+const OVERSEAS_REG: Record<number, string> = { 5: '203.0.113.215', 16: '203.0.113.226', 27: '203.0.113.237', 38: '203.0.113.218' }
+const regIp = (i: number) => OVERSEAS_REG[i] ?? homeIp(i)
 
 /** 每个用户固定的家里宽带与手机出口：各人不同，所以不会凭空形成共享 IP 聚类 */
 const homeIp = (i: number) => `192.0.2.${10 + (i % 48)}`
@@ -257,7 +270,7 @@ const CLUSTER_SCENES: ReadonlyArray<{ ip: string; members: number[]; lastMin: nu
       action: 'user.registered',
       api_domain: 'public',
       auth_context: null,
-      source_ip: homeIp(i),
+      source_ip: regIp(i),
       user_agent: ua(i),
       at: u.created_at,
     })
@@ -784,6 +797,98 @@ function accessList(ctx: MockContext, exportAll = false): MockResult {
   return { status: 200, body: { items: exportAll ? items.slice(0, ACCESS_EXPORT_MAX) : items.slice(offset, offset + limit) } }
 }
 
+/** 境外注册观察（照 Go identity/service/ops_overseas.go）：共用出口阈值、转正门槛、名单上限同值 */
+const SHARED_EGRESS = 20
+const CONVERTED_BYTES = 2 ** 30
+const OVERSEAS_DAYS: Record<string, number> = { '7d': 7, '30d': 30, '90d': 90 }
+
+/** 当前订阅主流量行的已用量：挑法同 users.ts 的 current（生效优先、到期晚、创建晚）；没订阅为 null */
+function trafficUsedOf(u: User): number | null {
+  const cur = [...u.subs].sort(
+    (a, b) =>
+      Number(b.status === 'active') - Number(a.status === 'active') ||
+      Date.parse(b.current_period_end ?? '') - Date.parse(a.current_period_end ?? '') ||
+      b.created_at.localeCompare(a.created_at),
+  )[0]
+  return cur ? cur.traffic_used : null
+}
+
+function overseasReport(ctx: MockContext): MockResult {
+  const window = (ctx.query.get('window') ?? '').trim() || '30d'
+  const days = OVERSEAS_DAYS[window]
+  if (!days) return invalid({ window: '只支持 7d、30d 或 90d' })
+  const since = new Date(Date.now() - days * DAY).toISOString()
+  const regs = audit.filter((r) => r.action === 'user.registered' && r.actor_kind === 'user' && r.actor_id !== null)
+  const sameIp = new Map<string, Set<string>>()
+  for (const r of regs) {
+    if (!r.ip_hash) continue
+    const s = sameIp.get(r.ip_hash) ?? new Set<string>()
+    s.add(r.actor_id!)
+    sameIp.set(r.ip_hash, s)
+  }
+  const inWindow = regs.filter((r) => r.occurred_at > since).sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))
+  const seen = new Set<string>()
+  let shared = 0
+  let unknown = 0
+  const items: Json[] = []
+  const countries = new Map<string, { country: string; accounts: number; converted: number }>()
+  let converted = 0
+  for (const r of inWindow) {
+    if (seen.has(r.actor_id!)) continue
+    seen.add(r.actor_id!)
+    const ip = r.source_ip ?? ''
+    const { geo, kind } = geoOf(ip)
+    if (!ip || !geo) {
+      unknown++
+      continue
+    }
+    if (!overseasGeo(geo)) continue
+    const same = r.ip_hash ? (sameIp.get(r.ip_hash)?.size ?? 0) : 0
+    if (same >= SHARED_EGRESS) {
+      shared++
+      continue
+    }
+    const u = userStore.find((x) => x.id === r.actor_id)
+    const used = u ? trafficUsedOf(u) : null
+    const conv = used !== null && used >= CONVERTED_BYTES
+    if (conv) converted++
+    const country = geo.split(' ')[0]!
+    const c = countries.get(country) ?? { country, accounts: 0, converted: 0 }
+    c.accounts++
+    if (conv) c.converted++
+    countries.set(country, c)
+    items.push({
+      user_id: r.actor_id!,
+      email: u?.email ?? r.actor_email ?? '',
+      status: u?.status ?? 'active',
+      registered_at: r.occurred_at.replace(/\.\d+Z$/, 'Z'),
+      ip,
+      geo,
+      network_kind: kind,
+      same_ip: same,
+      traffic_used: used,
+      converted: conv,
+    })
+  }
+  const countryList = [...countries.values()].sort((a, b) => b.accounts - a.accounts || a.country.localeCompare(b.country))
+  return {
+    status: 200,
+    body: {
+      window,
+      since: since.replace(/\.\d+Z$/, 'Z'),
+      registered: inWindow.length,
+      capped: false,
+      overseas: items.length,
+      shared_skipped: shared,
+      unknown,
+      converted,
+      countries: countryList,
+      items: items.slice(0, 500),
+      items_capped: items.length > 500,
+    },
+  }
+}
+
 /** 与 Go 的 service.AccessExportMax 同值 */
 const ACCESS_EXPORT_MAX = 5000
 const ACCESS_EXPORT_HEAD = '时间（UTC）,分类,动作,结果,来源 IP,归属地,网络类型,账号,账号 ID,被试账号,客户端'
@@ -1055,8 +1160,8 @@ function profileOf(u: User) {
     fetches: fetchesOut,
     fetch_sources_7d,
     registered_ip,
-    registered_geo: '',
-    registered_overseas: false,
+    registered_geo: geoOf(registered_ip).geo,
+    registered_overseas: overseasGeo(geoOf(registered_ip).geo),
     risk,
     defense,
   }
@@ -1145,6 +1250,7 @@ export const security: MockModule = {
       reply(ctx, r)
     },
     'GET /v1/access-log/export': (ctx) => accessExport(ctx),
+    'GET /v1/risk/overseas': (ctx) => reply(ctx, overseasReport(ctx)),
 
     'GET /v1/ip-clusters': (ctx) => {
       const all = ctx.query.get('include_reviewed') === '1'

@@ -101,3 +101,4 @@ paths:
 - 风险档新口径：账号数 ≥5 → high；账号数 ≥3 **或机房出口** → mid（以前机房出口直接判 high，机房本身不等于批量注册）；2 个 → low。用户画像里每个 IP 的 Risk 同一口径（`ActivityIP.Registered`）。
 - 阈值 20 是订阅网关按它的线上观察定的，上线后用 Pandora 自己的数据再校准（常量，没进设置）。
 - 用户画像带注册地（`registered_geo`）与「境外注册」线索（`registered_overseas`：注册 IP 国家不是中国、香港、澳门；查不到归属地不算）。只是观察线索，开 VPN 注册很常见，所以不改风险等级、不自动处置（2026-11-05 定的规则）。
+- 境外注册观察 `GET /v1/risk/overseas?window=7d|30d|90d`（缺省 30d，2026-11-10 第 3 批，`service/ops_overseas.go`、`handler/overseas.go`）：读 audit 的 `Registrations`（窗口内 `user.registered`，最多 `RegistrationScanMax` 20000 条，带同 IP 注册账号数），按 `registeredPlace` 同一口径判境外；同一注册 IP 注册数达到 `SharedEgressRegistrations`（20）的是共用出口，不计入、只给 `shared_skipped`；查不到归属地的计 `unknown`；境外账号批量补邮箱、状态与当前订阅主流量行已用（`OpsSubscriptions.TrafficUsed`），已用 ≥ 1 GiB 为「已转正」；按国家汇总，名单最多 500 个（新的在前）。只读，不写审计（同访问日志）。纯函数 `overseasPick` / `overseasCountries` 有单测。

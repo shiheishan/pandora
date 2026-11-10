@@ -3,6 +3,7 @@ import { useCallback } from 'react'
 import { useApi } from '../../../shell/runtime'
 import { accessQuery, auditQuery, TAIL_MS, type AccessFilter, type AuditFilter } from './logic'
 import { accessResponse, auditResponse, clustersResponse, switchesResponse } from './schemas'
+import { overseasResponse, type OverseasWindow } from './overseas'
 import {
   traceAccountsResponse,
   traceClientsResponse,
@@ -39,6 +40,18 @@ export function useAccessLog(filter: AccessFilter, offset: number, tail: boolean
     queryFn: ({ signal }) => api.get('v1/access-log', accessResponse, { query, signal }).then((r) => r.items),
     placeholderData: (prev) => prev,
     refetchInterval: tail && offset === 0 ? TAIL_MS : false,
+  })
+}
+
+/** 境外注册观察：整窗聚合，不在 SSE 里、不轮询；换窗口保留上一份数据 */
+export function useOverseas(window: OverseasWindow) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...SK, 'overseas', window],
+    queryFn: ({ signal }) => api.get('v1/risk/overseas', overseasResponse, { query: { window }, signal }),
+    placeholderData: (prev) => prev,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
   })
 }
 

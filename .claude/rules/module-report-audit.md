@@ -63,6 +63,9 @@ paths:
 - `RecordSourceIPView` → `security.source_ip_viewed` 只给溯源总览「显示」明文 IP 用（`data.view` = `ViewTrace`，见下一节）。访问日志、聚类列表、用户画像的读取不记（用户 10-21 定）。
 - 路由：`audit/handler/handler.go` 导出只要 `k.RequireAuth`。
 
+## audit 给 identity 境外注册观察的读（`service/registrations.go`，2026-11-10 第 3 批）
+- `Registrations(ctx, since)`：窗口内 `user.registered`（操作者是用户）最多 `RegistrationScanMax`（20000）条、新的在前，解封明文 IP，带「同一 ip_hash 上注册过的账号数」（整个保留期）。一条 SQL：先 `MATERIALIZED` 取这批注册，再只对这批 ip_hash 聚合一次注册数（不对每行跑相关子查询，共用出口 IP 的审计行很多），两段都走 `audit_events_action_idx`。守卫 `service/registrations_pg_test.go`。
+
 ## audit 给 report 的读模型
 
 - `audit/service/report_reads.go` 的 `ActivityByDay`：按站点时区切日统计注册/登录/下单与 `unique_ips`（`ip_hash` 去重）；report 的 `liveActivity` / `RefreshActivity` 只调此端口，不在 report repo 里拼 audit SQL。

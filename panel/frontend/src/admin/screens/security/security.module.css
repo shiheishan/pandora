@@ -690,3 +690,9 @@ tr[aria-expanded='true'] .chevron {
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
+
+/* 境外注册名单的 IP 列 */
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}

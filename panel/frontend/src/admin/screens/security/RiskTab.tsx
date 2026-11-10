@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { href } from '../../../core/router'
+import { href, navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { Button, Checkbox, ConfirmModal, Empty, FilterTabs, Modal, QueryView, Tag, TextArea, useToast } from '../../../ui'
+import { Button, Checkbox, ConfirmModal, Empty, FilterTabs, Modal, QueryView, Segmented, Tag, TextArea, useToast } from '../../../ui'
+import { OverseasView } from './OverseasView'
 import {
   clusterPlace,
   clusterViews,
@@ -37,7 +38,30 @@ const CLUSTERS_PAGE = 20
 /** 每张卡先列几个成员，多的点开再看 */
 const MEMBERS_SHOWN = 3
 
+/** 风控页的几种看法（地址 ?lens=，11-10 第 3 批）：同源 IP 聚类（缺省）、境外注册 */
+const LENSES = [
+  { value: 'ip', label: '同源 IP' },
+  { value: 'overseas', label: '境外注册' },
+] as const
+type Lens = (typeof LENSES)[number]['value']
+
+function lensOf(query: URLSearchParams): Lens {
+  const raw = query.get('lens')
+  return LENSES.some((l) => l.value === raw) ? (raw as Lens) : 'ip'
+}
+
 export function RiskTab() {
+  const lens = lensOf(useHashLocation().query)
+  const pickLens = (l: Lens) => navigate('/security/todo/risk', { replace: true, query: { lens: l === 'ip' ? undefined : l } })
+  return (
+    <div className={sec.stack}>
+      <Segmented label="风控看法" options={LENSES} value={lens} onChange={pickLens} />
+      {lens === 'overseas' ? <OverseasView /> : <ClusterLens />}
+    </div>
+  )
+}
+
+function ClusterLens() {
   const [view, setViewState] = useState<ClusterView>('open')
   // 一次画 CLUSTERS_PAGE 张卡，换段从头数（2026-11-09 第 2 批：全展开时整页八千多像素）
   const [limit, setLimit] = useState(CLUSTERS_PAGE)
