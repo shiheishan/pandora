@@ -52,9 +52,8 @@ dns:
   use-system-hosts: false
   cache-algorithm: arc
   default-nameserver: ` + clashMetaDefaultNameserver + `
-  nameserver: ` + clashMetaNameserver + `
   proxy-server-nameserver: ` + clashMetaDoH + `
-{{dns_policy}}` + clashMetaNameserverPolicy + `
+{{dns_policy}}
 {{proxies}}
 
 proxy-groups:
