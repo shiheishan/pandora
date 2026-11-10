@@ -1881,3 +1881,10 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
   2. 落地调整：7 个高速IPv6 节点（香港、日本、新加坡、美国01/02、德国、英国）的 `protocol_config.heartbeat` 统一从默认 10s 缩短至 `5s`，全部 PATCH 200，落地 `pandora-native` 热更新生效，客户端刷新订阅或重新建连即可享受更高频保活。
   3. 入口调整：`aws日本入口` `/opt/aws-jp-node/etc/agent.env` 追加配置 `ANY_UDP_SESSION_IDLE_SECS=300` 并重启 `aws-jp-agent`，进程已成功读取环境变量，UDP 443 与 TCP 443 正常就绪。双向保护后，即使完全无流量也可保留 5 分钟映射，彻底杜绝断线等重连问题。
   4. TCP 机制核对：TCP 是有连接状态协议，ANY 转发内核开启了 TCP keepalive（空闲 15s 探测），且无 30 秒暴力拆连接的逻辑，因此 TCP 不存在此类 30 秒空闲被踢的问题。
+
+## 后台重做第五批上线（2026-11-10，用户「发布第五批」）
+- **内容**：`43ecb3ac4`（安全中心收成 4 页：待处理/防御/名单/日志；防御与名单的原因改选填，只拦超 200 字；套餐/优惠券/服务器行末动作；13 处空状态图标；含 guard、node 两模块 Go 改动，无迁移）。基于线上线 `rel-mux`（节点端 sing-mux 面板侧之上）摘成分支 `rel-ui5`，提交 `36093509`。
+- **合并**：只有 `page-help.ts` 一个文件冲突（UI 会话预计 9 个，其余 8 个自动合并，已对 `git diff rel-mux` 的 Go 改动逐项看过，只有「原因必填→选填」和注释）。解法：保留线上防御 B 批的「防御总览/开关」帮助文案，改挂到新 4 页的 `security:protect/node` 键下，防御设置沿用对方 `security:protect/settings`，规则键 `security:lists/rules`。
+- **检查**：前端 lint+knip、typecheck、vitest 2270、首屏 admin js 395,117；Go gofmt/vet、迁移往返（独立新库）、guard/node/subscription/report/refactorcheck 含真 PG 用例全过，嵌入预算过；二进制无占位符。
+- **上线**：二进制 sha256 `7c998842ae38c0f1…`，DB 仍 123；备份 `/var/backups/pandora/pandora-postgres-20261110T050313Z.dump.age` 已校验；serve/worker active，5 分钟 0 warn，防御与 guard 设置接口 200。回滚 `/root/pandora-predeploy-20261110-ui5-36093509/pandora.prev`。
+- **未验证**：真站安全中心 4 页与旧地址改写（交给 UI 会话用 ego 核对）；golangci 本机未跑（UI 会话称有两条 HEAD 旧问题 guard/repo/behavior.go database/sql、behavior_pg_test.go ineffassign，未动）；CI 未跑；未推 GitHub。
