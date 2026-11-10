@@ -80,5 +80,5 @@ paths:
 - 名单写入防自锁（`service/rules.go`）：IP 规则的网段 IPv4 不能比 /16 宽、IPv6 不能比 /32 宽（放行、拦截都一样）；拦截规则不能包含发起请求的来源地址（`reqmeta.From(ctx).IP`）；整批任一条不合规就整批 422 `fields.values`，不落库。后台登录挂在站点防御后面，站点范围拦了自己会连后台一起锁，逃生口是本机 `pandora admin guard-reset`（见 `panel-app.md`）。
 - 写操作收原因但选填（`reason`，去空白后 ≤200 个字，超长 422 `fields.reason`，空串放行；11-10 后台重做第五批起，此前必填）：`PUT guard/settings`、`POST guard/rules`、`DELETE guard/rules/:id`（删除带请求体 `{reason}`，没有请求体按空处理）；案件停用 `POST guard/cases/:id/suspend` 的 `reason` 同样选填（≤2000 字）。审计记具体值：加名单记 `values`（最多 100 个，超出写 `values_total`；令牌只记哈希前 12 位）和原因，删名单记被删的值和原因，设置保存记原因。`guard/simulate` 的请求体沿用设置的形状，带的 `reason` 忽略。
 
-## 告警中心（2026-11-10，迁移 00124）
+## 告警中心（2026-11-10，迁移 00125）
 - `GET v1/alerts`、`POST v1/alerts/:id/ack`、`POST v1/alerts/ack-all`（notify 模块，`handler/alerts.go`）：只要登录，不挂幂等（确认只改「算不算待处理」，重发结果一样）；`TestAdminRoutesRequireAuth` 逐条钉住。口径见 module-notify.md「告警中心」。
