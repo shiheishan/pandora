@@ -1902,3 +1902,5 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **推广后真实客户端抽测**：日本极速02（Reality Vision）、美国01 ISP、日本三网tuic1 通；香港HKT1 通但 10MB 约 110 KB/s（11-10 mux 推广后抽测时就是 52 KB/s，非本次引入）。
 - **没做 / 未验证**：A 批节点端的新行为没有被启用（要配置，另行排）；splice 路径的线上真实大流量表现只有金丝雀与抽测；CI（-race、golangci、deadcode）未跑；未推 GitHub；ANY 转发层是否最新**未核对**。
 - **回滚**：分发目录换回 `/opt/pandora/pdnd-dist.bak-20261110-da9bfd68`；节点 `cp -p /usr/local/bin/pandora-native.prev /usr/local/bin/pandora-native && systemctl restart pandora-native`（`.prev` 现在是 da9bfd68）；面板见上。
+
+- **套餐命名、简介与排序整理（2026-11-10，用户定）**：①名称去掉「用户套餐」（如「小杯80G-普通」「高级100G-高级」，企业套餐名不变）；救济套餐（plan-4，隐藏）名称未动，仍叫「小杯80G-普通用户套餐」以便与在售的小杯80G区分。②简介：普通与不限时普通＝「普通中转线路」，高级与不限时高级＝「稳定中转线路」，企业 IEPL 三档＝「IEPL金融级稳定专线」（隐藏套餐未写）。③排序：面板套餐没有排序字段（后台与门户目录都按创建时间），为立刻生效改了 `plans.created_at`（每个套餐间隔 1 分钟，旧值备份在奥地利机 root 目录 `plan-order-before-20261110.json`）。顺序：企业 → 普通 → 高级 → 不限时普通 → 不限时高级 → 隐藏的放最后；每类内按价格从便宜到贵（高级类里新旧混排：高级100G、小型300G、高级300G、中型1000G、高级1000G、大型3T）。**遗留**：这是改库的权宜之计，创建时间不再代表真实创建时间；要正式的手动排序需要在套餐上加排序字段（交主线评估）。
