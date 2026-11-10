@@ -39,6 +39,7 @@ import {
   useUnreadCount,
 } from './queries'
 import { SCREENS } from './screens'
+import { useDeviceProbe } from './device-probe'
 import { useShellRoute } from './shell-route'
 import css from './Shell.module.css'
 import { SiteBrand } from './SiteBrand'
@@ -231,6 +232,7 @@ function AccountMenu({
 export function Shell() {
   const desktop = useDesktop()
   const { location, page, rest, canonical, goBack } = useShellRoute(desktop)
+  useDeviceProbe()
   const me = usePortalMe()
   const balance = useBalance()
   const plan = useActivePlanName()

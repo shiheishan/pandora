@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { MOCK_ACCOUNTS } from '../dev/mock-api'
 import { accessResponse, auditResponse, clusterDisabled, clustersResponse, switchesResponse, type Cluster } from '../src/admin/screens/security/schemas'
 import { overseasResponse } from '../src/admin/screens/security/overseas'
+import { ringsResponse } from '../src/admin/screens/security/rings'
 import { bearer, close, loginAs, mockFetch, serve } from './mock-helpers'
 
 describe('mock api · admin security and operations', () => {
@@ -93,6 +94,20 @@ describe('mock api · admin security and operations', () => {
     const mine = accessResponse.parse(await json(await call('GET', `/v1/access-log?user=${someone.user_id}&limit=200`))).items
     expect(mine.every((i) => i.user_id === someone.user_id)).toBe(true)
     expect((accessResponse.parse(await json(await call('GET', '/v1/access-log?limit=2&offset=1')))).items).toHaveLength(2)
+  })
+
+  it('links accounts into rings by signup IP and same device + IP', async () => {
+    const r = ringsResponse.parse(await json(await call('GET', '/v1/risk/rings')))
+    expect(r.total).toBe(r.rings.length)
+    expect(r.accounts).toBe(r.rings.reduce((n, x) => n + x.size, 0))
+    // 种子：第 7、19 位同 iPhone 同 IP，第 19、33 位同 Windows 同 IP，三人一伙；第 40 位同款 iPhone 换了 IP，不在里面
+    const devRing = r.rings.find((x) => x.links.some((l) => l.kind === 'device_ip' && l.ip === '198.51.100.247'))!
+    expect(devRing.links.filter((l) => l.kind === 'device_ip')).toHaveLength(2)
+    expect(devRing.size).toBeGreaterThanOrEqual(3)
+    for (const ring of r.rings) {
+      expect(ring.size).toBeGreaterThanOrEqual(2)
+      expect(ring.links.every((l) => l.accounts >= 2)).toBe(true)
+    }
   })
 
   it('lists overseas signups from registration audit rows', async () => {

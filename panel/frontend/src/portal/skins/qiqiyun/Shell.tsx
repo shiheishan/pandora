@@ -10,6 +10,7 @@ import { Avatar, Icon, Num, cx, type IconName } from '../../kit'
 import { HOME_PAGE, PAGES, pagePath, type PageKey } from '../../pages'
 import { displayName, useBalance, usePendingOrderCount, usePortalMe, useUnreadCount } from '../../queries'
 import { SCREENS } from '../../screens'
+import { useDeviceProbe } from '../../device-probe'
 import { useShellRoute } from '../../shell-route'
 import { SiteBrand } from '../../SiteBrand'
 import css from './Shell.module.css'
@@ -156,6 +157,7 @@ function AccountButton({ name, email, balance, path }: { name: string; email: st
 
 export function Shell() {
   const { location, page, rest, canonical, goBack } = useShellRoute(false)
+  useDeviceProbe()
   const me = usePortalMe()
   const balance = useBalance()
   const pending = usePendingOrderCount()

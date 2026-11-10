@@ -889,6 +889,113 @@ function overseasReport(ctx: MockContext): MockResult {
   }
 }
 
+/** 设备特征种子（Go 的 user_device_probes；门户假后端不存上报，这里只造演示数据）：
+ * 第 7、19 位同一台 iPhone 同一个手机出口，第 19、33 位同一台 Windows 同一个宽带——三人连成一伙；
+ * 第 40 位与第 7 位同款 iPhone 但不同 IP，不连。 */
+const DEVICE_PROBES: ReadonlyArray<{ i: number; device: string; ip: string; ago: number }> = [
+  { i: 7, device: 'iPhone|390x844@3|6|Asia/Shanghai', ip: '198.51.100.247', ago: 2 },
+  { i: 19, device: 'iPhone|390x844@3|6|Asia/Shanghai', ip: '198.51.100.247', ago: 1 },
+  { i: 19, device: 'Win32|1920x1080|8|Asia/Shanghai', ip: '192.0.2.40', ago: 3 },
+  { i: 33, device: 'Win32|1920x1080|8|Asia/Shanghai', ip: '192.0.2.40', ago: 5 },
+  { i: 40, device: 'iPhone|390x844@3|6|Asia/Shanghai', ip: '198.51.100.240', ago: 1 },
+]
+
+/** 关联团伙（照 Go identity/service/rings.go）：同注册 IP、同设备同 IP 连线，并查集合并，共用出口不连 */
+function ringsReport(): MockResult {
+  const since = new Date(Date.now() - 90 * DAY).toISOString()
+  type Group = { kind: 'signup_ip' | 'device_ip'; ip: string; device: string; users: string[]; last: string }
+  const groups = new Map<string, Group>()
+  const sharedIps = new Set<string>()
+  const regCount = new Map<string, Set<string>>()
+  const regs = audit.filter((r) => r.action === 'user.registered' && r.actor_kind === 'user' && r.actor_id !== null)
+  for (const r of regs) {
+    if (!r.ip_hash) continue
+    const s = regCount.get(r.ip_hash) ?? new Set<string>()
+    s.add(r.actor_id!)
+    regCount.set(r.ip_hash, s)
+  }
+  for (const r of regs) {
+    if (r.occurred_at <= since || !r.source_ip) continue
+    if ((regCount.get(r.ip_hash ?? '')?.size ?? 0) >= SHARED_EGRESS) {
+      sharedIps.add('s:' + r.source_ip)
+      continue
+    }
+    const key = 's:' + r.source_ip
+    const g = groups.get(key) ?? { kind: 'signup_ip' as const, ip: r.source_ip, device: '', users: [], last: '' }
+    if (!g.users.includes(r.actor_id!)) g.users.push(r.actor_id!)
+    if (r.occurred_at > g.last) g.last = r.occurred_at
+    groups.set(key, g)
+  }
+  for (const p of DEVICE_PROBES) {
+    const u = userStore[p.i]
+    if (!u) continue
+    const key = 'd:' + p.device + '|' + p.ip
+    const g = groups.get(key) ?? { kind: 'device_ip' as const, ip: p.ip, device: p.device, users: [], last: '' }
+    if (!g.users.includes(u.id)) g.users.push(u.id)
+    const at = new Date(Date.now() - p.ago * DAY).toISOString()
+    if (at > g.last) g.last = at
+    groups.set(key, g)
+  }
+  const edges = [...groups.values()].filter((g) => g.users.length >= 2)
+  const parent = new Map<string, string>()
+  const find = (x: string): string => {
+    const p = parent.get(x)!
+    if (p === x) return x
+    const r = find(p)
+    parent.set(x, r)
+    return r
+  }
+  const order: string[] = []
+  for (const g of edges) {
+    for (const u of g.users) {
+      if (!parent.has(u)) {
+        parent.set(u, u)
+        order.push(u)
+      }
+    }
+    for (const u of g.users.slice(1)) {
+      const a = find(g.users[0]!)
+      const b = find(u)
+      if (a !== b) parent.set(b, a)
+    }
+  }
+  const rings = new Map<string, { members: string[]; links: Group[]; last: string }>()
+  for (const u of order) {
+    const r = find(u)
+    const ring = rings.get(r) ?? { members: [], links: [], last: '' }
+    ring.members.push(u)
+    rings.set(r, ring)
+  }
+  for (const g of edges) {
+    const ring = rings.get(find(g.users[0]!))!
+    ring.links.push(g)
+    if (g.last > ring.last) ring.last = g.last
+  }
+  const regAt = new Map<string, string>()
+  for (const r of regs) if (!regAt.has(r.actor_id!) || r.occurred_at < regAt.get(r.actor_id!)!) regAt.set(r.actor_id!, r.occurred_at)
+  const list = [...rings.values()].sort((a, b) => b.members.length - a.members.length || b.last.localeCompare(a.last))
+  const iso = (s: string) => s.replace(/\.\d+Z$/, 'Z')
+  return {
+    status: 200,
+    body: {
+      since: iso(since),
+      total: list.length,
+      accounts: list.reduce((n, r) => n + r.members.length, 0),
+      shared_skipped: sharedIps.size,
+      capped: false,
+      rings: list.slice(0, 100).map((r) => ({
+        size: r.members.length,
+        last_seen: iso(r.last),
+        members: r.members.slice(0, 40).map((id) => {
+          const u = userStore.find((x) => x.id === id)
+          return { user_id: id, email: u?.email ?? '', status: u?.status ?? 'active', registered_at: iso(regAt.get(id) ?? u?.created_at ?? since) }
+        }),
+        links: [...r.links].sort((a, b) => b.users.length - a.users.length).map((g) => ({ kind: g.kind, ip: g.ip, device: g.device, accounts: g.users.length })),
+      })),
+    },
+  }
+}
+
 /** 与 Go 的 service.AccessExportMax 同值 */
 const ACCESS_EXPORT_MAX = 5000
 const ACCESS_EXPORT_HEAD = '时间（UTC）,分类,动作,结果,来源 IP,归属地,网络类型,账号,账号 ID,被试账号,客户端'
@@ -1251,6 +1358,7 @@ export const security: MockModule = {
     },
     'GET /v1/access-log/export': (ctx) => accessExport(ctx),
     'GET /v1/risk/overseas': (ctx) => reply(ctx, overseasReport(ctx)),
+    'GET /v1/risk/rings': (ctx) => reply(ctx, ringsReport()),
 
     'GET /v1/ip-clusters': (ctx) => {
       const all = ctx.query.get('include_reviewed') === '1'

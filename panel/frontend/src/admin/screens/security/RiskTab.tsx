@@ -4,6 +4,7 @@ import { href, navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Button, Checkbox, ConfirmModal, Empty, FilterTabs, Modal, QueryView, Segmented, Tag, TextArea, useToast } from '../../../ui'
 import { OverseasView } from './OverseasView'
+import { RingsView } from './RingsView'
 import {
   clusterPlace,
   clusterViews,
@@ -38,9 +39,10 @@ const CLUSTERS_PAGE = 20
 /** 每张卡先列几个成员，多的点开再看 */
 const MEMBERS_SHOWN = 3
 
-/** 风控页的几种看法（地址 ?lens=，11-10 第 3 批）：同源 IP 聚类（缺省）、境外注册 */
+/** 风控页的几种看法（地址 ?lens=，11-10 第 3 批）：同源 IP 聚类（缺省）、关联团伙、境外注册 */
 const LENSES = [
   { value: 'ip', label: '同源 IP' },
+  { value: 'rings', label: '关联团伙' },
   { value: 'overseas', label: '境外注册' },
 ] as const
 type Lens = (typeof LENSES)[number]['value']
@@ -56,7 +58,7 @@ export function RiskTab() {
   return (
     <div className={sec.stack}>
       <Segmented label="风控看法" options={LENSES} value={lens} onChange={pickLens} />
-      {lens === 'overseas' ? <OverseasView /> : <ClusterLens />}
+      {lens === 'overseas' ? <OverseasView /> : lens === 'rings' ? <RingsView /> : <ClusterLens />}
     </div>
   )
 }

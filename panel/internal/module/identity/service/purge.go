@@ -109,6 +109,12 @@ func (s *Service) PurgeUser(ctx context.Context, userID uuid.UUID, reason string
 		if err != nil {
 			return err
 		}
+		// 设备特征是 identity 自己的表（团伙识别用，00128），不经库函数，同一事务里删
+		probes, err := s.repo.DeleteUserDeviceProbes(ctx, userID)
+		if err != nil {
+			return err
+		}
+		counts["device_probes"] = probes
 		if !wasDeleted {
 			if err := s.repo.InsertPurgedIdentity(ctx, s.purgedEmailHMAC(origEmail), userID, r); err != nil {
 				return err

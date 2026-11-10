@@ -10,6 +10,7 @@ import { Avatar, Icon, Num, cx } from '../../kit'
 import { HOME_PAGE, PAGE_ICONS, PAGES, SIDE_GROUPS, WIDE_PAGES, pagePath, sideOwner } from '../../pages'
 import { displayName, useBalance, usePendingOrderCount, usePortalMe, useUnreadCount } from '../../queries'
 import { SCREENS } from '../../screens'
+import { useDeviceProbe } from '../../device-probe'
 import { useShellRoute } from '../../shell-route'
 import { SiteBrand } from '../../SiteBrand'
 import css from './Shell.module.css'
@@ -126,6 +127,7 @@ function AccountMenu({ name, email, balance, path }: { name: string; email: stri
 export function Shell() {
   const desktop = useDesktop()
   const { location, page, rest, canonical, goBack } = useShellRoute(true)
+  useDeviceProbe()
   const me = usePortalMe()
   const balance = useBalance()
   const pending = usePendingOrderCount()

@@ -4,6 +4,7 @@ import { useApi } from '../../../shell/runtime'
 import { accessQuery, auditQuery, TAIL_MS, type AccessFilter, type AuditFilter } from './logic'
 import { accessResponse, auditResponse, clustersResponse, switchesResponse } from './schemas'
 import { overseasResponse, type OverseasWindow } from './overseas'
+import { ringsResponse } from './rings'
 import {
   traceAccountsResponse,
   traceClientsResponse,
@@ -40,6 +41,17 @@ export function useAccessLog(filter: AccessFilter, offset: number, tail: boolean
     queryFn: ({ signal }) => api.get('v1/access-log', accessResponse, { query, signal }).then((r) => r.items),
     placeholderData: (prev) => prev,
     refetchInterval: tail && offset === 0 ? TAIL_MS : false,
+  })
+}
+
+/** 关联团伙：近 90 天整窗计算，不轮询、5 分钟新鲜 */
+export function useRings() {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...SK, 'rings'],
+    queryFn: ({ signal }) => api.get('v1/risk/rings', ringsResponse, { signal }),
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
   })
 }
 
