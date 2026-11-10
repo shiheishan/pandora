@@ -144,6 +144,7 @@ PAN
   # 只有 t1 带签名：升级到不带签名的 t2 后不能留着 t1 的 .sig
   if [ "$ver" = t1 ]; then printf '{"key_id":"0000000000000000","sig":"stub"}\n' >"$root/pdnd-dist/pdnd-manifest.json.sig"; fi
   printf 'geoip-%s\n' "$ver" >"$root/geoip/ip2region_v4.xdb"
+  printf 'geoip6-%s\n' "$ver" >"$root/geoip/ip2region_v6.xdb"
   deploy_real_files "$root"
   cat >"$root/deploy/release-artifact.env" <<EOF
 PANDORA_RELEASE_VERSION=$ver
@@ -151,6 +152,7 @@ PANDORA_BINARY_SHA256=deadbeef
 PANDORA_NATIVE_ARTIFACT_AMD64_SHA256=deadbeef
 PANDORA_NATIVE_ARTIFACT_ARM64_SHA256=deadbeef
 PANDORA_GEOIP_V4_SHA256=deadbeef
+PANDORA_GEOIP_V6_SHA256=deadbeef
 EOF
   ( cd "$root" && find bin pdnd-dist geoip deploy -type f -print0 | sort -z | xargs -0 sha256sum >SHA256SUMS )
   printf '%s\n' "$root"
@@ -476,6 +478,7 @@ done
 [ "$(stat -c %a "$SB/opt/pandora/pdnd-dist/pdnd-manifest.json")" = 644 ] || fail 'manifest mode'
 [ "$(stat -c %a "$SB/opt/pandora/pdnd-dist/pdnd-manifest.json.sig")" = 644 ] || fail 'manifest sig mode'
 [ -f "$SB/opt/pandora/geoip/ip2region_v4.xdb" ] || fail 'geoip'
+[ -f "$SB/opt/pandora/geoip/ip2region_v6.xdb" ] || fail 'geoip v6'
 [ -f "$SB/opt/pandora/release.env" ] || fail 'release.env'
 for f in admin-url.sh bootstrap.sh render-nginx.sh backup-postgres.sh verify-backup.sh restore-postgres.sh \
   healthcheck.sh edge-tls.sh update-cloudflare-realip.sh pg-revive.sh psql.sh; do

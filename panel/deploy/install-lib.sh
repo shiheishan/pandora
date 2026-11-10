@@ -144,6 +144,7 @@ pandora_write_new_config() {
       '  dist_dir: /opt/pandora/pdnd-dist' \
       'geoip:' \
       '  ipv4_db: /opt/pandora/geoip/ip2region_v4.xdb' \
+      '  ipv6_db: /opt/pandora/geoip/ip2region_v6.xdb' \
       'backup:' \
       '  dir: /var/backups/pandora' \
       'log:' \
@@ -731,8 +732,10 @@ pandora_install_program() {
       *) install -m 0755 "$f" "$INSTALL_DIR/pdnd-dist/" ;;
     esac
   done
-  [ -f "$root/geoip/ip2region_v4.xdb" ] || die "发布目录缺少 geoip/ip2region_v4.xdb"
-  install -m 0644 "$root/geoip/ip2region_v4.xdb" "$INSTALL_DIR/geoip/"
+  for f in ip2region_v4.xdb ip2region_v6.xdb; do
+    [ -f "$root/geoip/$f" ] || die "发布目录缺少 geoip/$f"
+    install -m 0644 "$root/geoip/$f" "$INSTALL_DIR/geoip/"
+  done
   [ -f "$root/deploy/release-artifact.env" ] || die "发布目录缺少 deploy/release-artifact.env"
   install -m 0644 "$root/deploy/release-artifact.env" "$INSTALL_DIR/release.env"
   pandora_own root:root "$INSTALL_DIR/pdnd-dist" "$INSTALL_DIR/geoip" "$INSTALL_DIR/release.env"

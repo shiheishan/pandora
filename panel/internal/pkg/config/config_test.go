@@ -468,7 +468,7 @@ func TestGeoIPDefaults(t *testing.T) {
 	if cfg.GeoIP.IPv4DB != "/opt/pandora/geoip/ip2region_v4.xdb" {
 		t.Fatalf("IPv4DB 缺省 %q", cfg.GeoIP.IPv4DB)
 	}
-	if cfg.GeoIP.IPv6DB != "" {
+	if cfg.GeoIP.IPv6DB != "/opt/pandora/geoip/ip2region_v6.xdb" {
 		t.Fatalf("IPv6DB 缺省 %q", cfg.GeoIP.IPv6DB)
 	}
 	t.Setenv("PANDORA_GEOIP_IPV4_DB", "/data/ip2region.xdb")

@@ -183,7 +183,7 @@ func defaults(v *viper.Viper) {
 	v.SetDefault("backup.dir", DefaultBackupDir)
 
 	v.SetDefault("geoip.ipv4_db", "/opt/pandora/geoip/ip2region_v4.xdb")
-	v.SetDefault("geoip.ipv6_db", "")
+	v.SetDefault("geoip.ipv6_db", "/opt/pandora/geoip/ip2region_v6.xdb")
 	v.SetDefault("geoip.qqwry_db", "/opt/pandora/geoip/qqwry.dat")
 
 	v.SetDefault("observability.metrics_addr", "")
