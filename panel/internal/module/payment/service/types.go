@@ -120,6 +120,7 @@ type LateStatus string
 const (
 	LateSuspense LateStatus = "suspense"
 	LateApplied  LateStatus = "applied"
+	LateRefunded LateStatus = "refunded" // 渠道已原路退款（00132）
 )
 
 // ChannelStatus 是主动查单时渠道侧的支付状态。

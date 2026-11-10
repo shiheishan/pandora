@@ -38,7 +38,7 @@ import { userStore } from './users.ts'
 
 const STATUSES = ['pending_payment', 'paid', 'fulfilled', 'cancelled', 'expired']
 const KINDS = ['new', 'renewal', 'upgrade', 'stack', 'topup', 'traffic_reset', 'boost']
-const LATE = ['', 'suspense', 'applied']
+const LATE = ['', 'suspense', 'applied', 'refunded']
 const chars = (v: unknown) => (typeof v === 'string' ? [...v.trim()].length : 0)
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 const BAD_JSON = err(400, 'bad_request', '请求体不是合法的 JSON')
@@ -614,6 +614,21 @@ export const billing: MockModule = {
         Object.assign(c, { status: 'applied', resolved_at: at, resolution_reason: reason })
         const u = userStore.find((x) => x.id === c.order.user_id)
         if (u) u.balance += c.amount
+        return { status: 200, body: { ledger_txn_id: randomUUID() } }
+      })
+    },
+
+    // 标记渠道已原路退款：reauth → 幂等；不动用户余额
+    'POST /v1/late-payments/:id/mark-refunded': async (ctx) => {
+      const body = await ctx.body()
+      if (!body) return ctx.fail(400, 'bad_request', '请求体无法解析')
+      await ctx.idempotent('late_payment_refund', () => {
+        const c = isUuid(ctx.params.id) ? lateCases.find((x) => x.id === ctx.params.id) : undefined
+        if (!c) return NOT_FOUND
+        const reason = str(body.reason).trim()
+        if (chars(reason) < 5 || chars(reason) > 500) return invalid({ reason: '请写清处理原因，5 到 500 个字' })
+        if (c.status !== 'suspense') return err(409, 'conflict', '这笔挂账已经处理过了')
+        Object.assign(c, { status: 'refunded', resolved_at: new Date().toISOString(), resolution_reason: reason })
         return { status: 200, body: { ledger_txn_id: randomUUID() } }
       })
     },

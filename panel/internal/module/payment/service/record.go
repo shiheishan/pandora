@@ -186,6 +186,18 @@ func (s *Service) recordPaymentTx(ctx context.Context, in recordInput, hook reco
 	}
 
 	if in.EventType != "payment.succeeded" {
+		if in.EventType == "payment.refunded" {
+			closed, err := s.closeLateOnRefundEvent(ctx, in)
+			if err != nil {
+				return RecordResult{}, err
+			}
+			if closed {
+				if _, err := s.repo.FinishEvent(ctx, evID, eventProcessed, nil); err != nil {
+					return RecordResult{}, err
+				}
+				return RecordResult{Processed: true}, nil
+			}
+		}
 		if _, err := s.repo.FinishEvent(ctx, evID, eventIgnored, nil); err != nil {
 			return RecordResult{}, err
 		}

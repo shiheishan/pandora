@@ -113,6 +113,7 @@ type LateCase struct {
 	Status           string          `gorm:"column:status"`
 	SuspenseTxnID    uuid.UUID       `gorm:"column:suspense_txn_id;type:uuid"`
 	AppliedTxnID     *uuid.UUID      `gorm:"column:applied_txn_id;type:uuid"`
+	RefundTxnID      *uuid.UUID      `gorm:"column:refund_txn_id;type:uuid"`
 	ResolutionReason *string         `gorm:"column:resolution_reason"`
 	ReceivedAt       time.Time       `gorm:"column:received_at;default:now()"`
 	ResolvedAt       *time.Time      `gorm:"column:resolved_at"`

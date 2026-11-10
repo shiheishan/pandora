@@ -113,3 +113,15 @@ func (r *Repo) PurgeUnverifiedEvents(ctx context.Context, before time.Time, batc
 	err := r.d.Conn(ctx).Raw("SELECT purge_unverified_payment_events(?, ?)", before, batch).Scan(&n).Error
 	return n, err
 }
+
+// PaymentByID 按 id 读一笔收款。
+func (r *Repo) PaymentByID(ctx context.Context, id uuid.UUID) (model.Payment, bool, error) {
+	var rows []model.Payment
+	if err := r.d.Conn(ctx).Where("id = ?", id).Limit(1).Find(&rows).Error; err != nil {
+		return model.Payment{}, false, err
+	}
+	if len(rows) == 0 {
+		return model.Payment{}, false, nil
+	}
+	return rows[0], true, nil
+}

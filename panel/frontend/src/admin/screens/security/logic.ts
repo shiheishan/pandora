@@ -125,6 +125,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['home.settings_changed', '改门户首页设置'],
   ['invite.code_created', '生成邀请码'],
   ['late_payment.applied', '处理迟到付款'],
+  ['late_payment.refunded', '迟到付款标记已退款'],
   ['mail.settings_changed', '改邮件设置'],
   ['node.activate', '上线节点'],
   ['node.batch_update', '批量改节点'],

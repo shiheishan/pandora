@@ -458,6 +458,7 @@ export const LATE_FILTERS = [
   ['all', '全部', ''],
   ['suspense', '待处理', 'suspense'],
   ['applied', '已转入余额', 'applied'],
+  ['refunded', '渠道已退款', 'refunded'],
 ] as const
 export type LateFilter = (typeof LATE_FILTERS)[number][0]
 
@@ -465,6 +466,7 @@ export type LateFilter = (typeof LATE_FILTERS)[number][0]
 export function lateFilterOf(v: string | null): LateFilter {
   if (v === 'all') return 'all'
   if (v === 'applied') return 'applied'
+  if (v === 'refunded') return 'refunded'
   if (v === 'suspense') return 'suspense'
   return 'suspense'
 }
@@ -478,6 +480,7 @@ export function lateFilterQuery(f: LateFilter): string | undefined {
 export const LATE_STATUS_VIEW: Record<LateStatus, { label: string; tone: Tone }> = {
   suspense: { label: '待处理', tone: 'warn' },
   applied: { label: '已转入余额', tone: 'ok' },
+  refunded: { label: '渠道已退款', tone: 'neutral' },
 }
 
 export const LATE_KIND_LABELS: Record<LateKind, string> = {

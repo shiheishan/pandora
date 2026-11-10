@@ -382,6 +382,8 @@ describe('late payments, providers and adjustments', () => {
     expect(lateFilterOf(null)).toBe('suspense')
     expect(lateFilterOf('all')).toBe('all')
     expect(lateFilterOf('nope')).toBe('suspense')
+    expect(lateFilterOf('refunded')).toBe('refunded')
+    expect(lateFilterQuery('refunded')).toBe('refunded')
     expect(lateFilterQuery('suspense')).toBeUndefined()
     expect(lateFilterQuery('all')).toBe('all')
     expect(ageDays('2026-09-20T12:00:00Z', new Date('2026-09-24T11:00:00Z'))).toBe(3)
