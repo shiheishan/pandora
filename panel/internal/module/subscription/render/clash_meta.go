@@ -1,7 +1,7 @@
 package render
 
 // Clash Meta（mihomo）内置模板：通用选项、dns、分组与分流规则一并给出，不再只有一条 GEOIP,CN。
-// Clash Premium 与 Stash 不认其中的一部分写法（fake-ip 之外的 mihomo 专有字段、proxy-server-nameserver 的 DoH 等），仍用 defaultClashTemplate。
+// Clash Premium 与 Stash 不认其中的一部分写法（mihomo 专有字段、proxy-server-nameserver 的 DoH 等），仍用 defaultClashTemplate。
 //
 // 依据 mihomo 文档（wiki.metacubex.one）：
 //   - dns 里设了 proxy-server-nameserver 时，节点域名只按它与 proxy-server-nameserver-policy 解析，nameserver-policy 对节点域名不生效；
@@ -51,7 +51,6 @@ dns:
   use-hosts: true
   use-system-hosts: false
   cache-algorithm: arc
-  fake-ip-filter: ` + clashMetaFakeIPFilter + `
   default-nameserver: ` + clashMetaDefaultNameserver + `
   nameserver: ` + clashMetaNameserver + `
   proxy-server-nameserver: ` + clashMetaDoH + `
