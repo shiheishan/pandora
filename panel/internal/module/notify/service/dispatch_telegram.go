@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/aegispanel/aegis/internal/module/notify/model"
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
@@ -64,9 +65,10 @@ func (s *Service) dispatchTelegram(ctx context.Context) (int, error) {
 // deliverTelegram 发送一条已认领的 Telegram 投递并写回状态；问题只记日志（不含 chat_id）。
 func (s *Service) deliverTelegram(ctx context.Context, ready bool, cfg settingssvc.Telegram, d model.Delivery) {
 	lg := plog.From(ctx).With(zap.String("delivery_id", d.ID.String()), zap.String("template", d.TemplateCode))
+	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+
 	finish := func(status, msg string) {
-		wctx, cancel := writeCtx(ctx)
-		defer cancel()
 		if _, err := s.store.MarkFinal(wctx, d.ID, status, msg); err != nil {
 			lg.Error("notify: 标记投递终态失败", zap.Error(err))
 		}
@@ -130,8 +132,6 @@ func (s *Service) deliverTelegram(ctx context.Context, ready bool, cfg settingss
 
 	msgID, sendErr := s.tg.SendMessage(ctx, cfg.BotToken, chatID, text)
 	if sendErr == nil {
-		wctx, cancel := writeCtx(ctx)
-		defer cancel()
 		if p.TicketID != "" && msgID > 0 {
 			if tid, err := uuid.Parse(p.TicketID); err == nil {
 				if err := s.store.InsertTicketMessage(wctx, &model.TelegramTicketMessage{
@@ -169,8 +169,6 @@ func (s *Service) deliverTelegram(ctx context.Context, ready bool, cfg settingss
 		finish(model.StatusFailed, msg)
 		return
 	}
-	wctx, cancel := writeCtx(ctx)
-	defer cancel()
 	if _, err := s.store.MarkRetry(wctx, d.ID, backoff(d.Attempts), msg); err != nil {
 		lg.Error("notify: 标记重试失败", zap.Error(err))
 	}

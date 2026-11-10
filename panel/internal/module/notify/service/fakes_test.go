@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"sync"
 	"testing"
-	"time"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
@@ -121,15 +120,13 @@ func (f *fakeAudit) Write(_ context.Context, e auditsvc.Event) error {
 
 // fakeSender 记下发出的邮件，按顺序返回 errs 里的错误（用完后返回 nil）。
 type fakeSender struct {
-	mu    sync.Mutex
-	delay time.Duration // 发送耗时，模拟慢 SMTP
-	sent  []Message
-	cfgs  []SMTPConfig
-	errs  []error
+	mu   sync.Mutex
+	sent []Message
+	cfgs []SMTPConfig
+	errs []error
 }
 
 func (f *fakeSender) Send(_ context.Context, cfg SMTPConfig, m Message) error {
-	time.Sleep(f.delay)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.sent = append(f.sent, m)

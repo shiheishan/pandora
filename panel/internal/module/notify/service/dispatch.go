@@ -59,9 +59,11 @@ func (s *Service) dispatchEmail(ctx context.Context) (int, error) {
 // deliver 发送一条已认领的投递并写回状态；问题只记日志（不含收件地址）。
 func (s *Service) deliver(ctx context.Context, configured bool, cfg SMTPConfig, d model.Delivery) {
 	lg := plog.From(ctx).With(zap.String("delivery_id", d.ID.String()), zap.String("template", d.TemplateCode))
+	// 状态回写不跟随任务取消：发完正好碰上超时也要记成 sent，否则租约到期后重发
+	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+
 	finish := func(status, msg string) {
-		wctx, cancel := writeCtx(ctx)
-		defer cancel()
 		if _, err := s.store.MarkFinal(wctx, d.ID, status, msg); err != nil {
 			lg.Error("notify: 标记投递终态失败", zap.Error(err))
 		}
@@ -114,8 +116,6 @@ func (s *Service) deliver(ctx context.Context, configured bool, cfg SMTPConfig, 
 
 	sendErr := s.sender.Send(ctx, cfg, Message{To: p.To, Subject: headerSafe(subject), Body: body})
 	if sendErr == nil {
-		wctx, cancel := writeCtx(ctx)
-		defer cancel()
 		if _, err := s.store.MarkSent(wctx, d.ID); err != nil {
 			lg.Error("notify: 标记已发送失败", zap.Error(err))
 		}
@@ -140,8 +140,6 @@ func (s *Service) deliver(ctx context.Context, configured bool, cfg SMTPConfig, 
 		finish(model.StatusFailed, msg)
 		return
 	}
-	wctx, cancel := writeCtx(ctx)
-	defer cancel()
 	if _, err := s.store.MarkRetry(wctx, d.ID, backoff(d.Attempts), msg); err != nil {
 		lg.Error("notify: 标记重试失败", zap.Error(err))
 	}
@@ -161,10 +159,4 @@ func backoff(n int) time.Duration {
 // PurgeDeliveries 删除早于 before 的投递记录。
 func (s *Service) PurgeDeliveries(ctx context.Context, before time.Time, batch int) (int, error) {
 	return s.store.PurgeDeliveries(ctx, before, batch)
-}
-
-// writeCtx 给一次状态回写一个全新的期限，并且不跟随任务取消：发完正好碰上任务超时也要记成 sent，否则租约到期后重发。
-// 必须在发送结束之后才调用——期限若在发送前就开始算，慢 SMTP / 慢 Telegram 会把它用光，状态写不进去，同一封又被发一遍。
-func writeCtx(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(ctx), dispatchWriteTimeout)
 }

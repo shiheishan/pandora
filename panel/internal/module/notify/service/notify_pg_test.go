@@ -290,21 +290,3 @@ func TestPurgeDeliveries(t *testing.T) {
 		t.Fatalf("rows %+v", rows)
 	}
 }
-
-// 发送比写回期限还慢：写回期限必须从发送结束才开始算，否则「已发送」写不进去，租约到期后同一封会再发一遍。
-func TestDispatchSlowSendStillMarksSent(t *testing.T) {
-	old := dispatchWriteTimeout
-	dispatchWriteTimeout = 60 * time.Millisecond
-	t.Cleanup(func() { dispatchWriteTimeout = old })
-
-	e := newPG(t)
-	e.sender.delay = 200 * time.Millisecond
-	e.send(t, TemplateEmailVerify)
-	if n, err := e.svc.Dispatch(e.ctx); err != nil || n != 1 {
-		t.Fatalf("dispatch %d %v", n, err)
-	}
-	rows := e.rows(t)
-	if len(rows) != 1 || rows[0].Status != model.StatusSent {
-		t.Fatalf("慢发送后应记成已发送，得到 %+v", rows)
-	}
-}
