@@ -14,6 +14,7 @@ import (
 
 	"github.com/aegispanel/nodeagent/core"
 	"github.com/aegispanel/nodeagent/internal/confnum"
+	"github.com/aegispanel/nodeagent/internal/nativewire/hy3"
 	hy2 "github.com/aegispanel/nodeagent/internal/nativewire/hysteria2"
 	"github.com/aegispanel/nodeagent/route"
 	"github.com/sagernet/sing-quic/hysteria"
@@ -134,6 +135,15 @@ func (a *hysteria2Adapter) Validate(spec InboundSpec) error {
 	if _, err := hysteria2IgnoreClientBandwidth(spec.Config.Raw); err != nil {
 		return err
 	}
+	if _, err := hysteria2ClientBandwidthCap(spec.Config.Raw); err != nil {
+		return err
+	}
+	if _, err := hysteria2AdaptiveBrutal(spec.Config.Raw); err != nil {
+		return err
+	}
+	if _, err := hysteria2ServerCaps(spec.Config.Raw); err != nil {
+		return err
+	}
 	if value, exists := spec.Config.Raw["udp_timeout"]; exists {
 		if _, err := parseHysteriaDuration(value); err != nil {
 			return fmt.Errorf("hysteria2 udp_timeout: %w", err)
@@ -184,6 +194,65 @@ func hysteria2UDPQueueSize(raw map[string]any) (int, error) {
 	return n, nil
 }
 
+// hysteria2ClientBandwidthCap 读可选的 bandwidth_cap_mbps（Mbps）。
+// 它是服务端对 Brutal 目标速率的上限，客户端声明只作提示，防虚报。
+// 与 ignore_client_bandwidth 互斥：后者强制 BBR，没有 Brutal 速率可封。
+func hysteria2ClientBandwidthCap(raw map[string]any) (uint64, error) {
+	value, exists := raw["bandwidth_cap_mbps"]
+	if !exists || value == nil {
+		return 0, nil
+	}
+	n, ok := nonNegativeInt(value)
+	if !ok || n > 1_000_000 {
+		return 0, fmt.Errorf("hysteria2 bandwidth_cap_mbps must be a non-negative integer (Mbps)")
+	}
+	if n > 0 {
+		ignore, err := hysteria2IgnoreClientBandwidth(raw)
+		if err != nil {
+			return 0, err
+		}
+		if ignore {
+			return 0, fmt.Errorf("hysteria2 bandwidth_cap_mbps conflicts with ignore_client_bandwidth")
+		}
+	}
+	return uint64(n) * hysteria.MbpsToBps, nil
+}
+
+// hysteria2AdaptiveBrutal 读可选的 adaptive_brutal（缺省关）。开启后按实测
+// 丢包与吞吐闭环调整 Brutal 目标速率；BBR 下没有意义，与
+// ignore_client_bandwidth 互斥。
+func hysteria2AdaptiveBrutal(raw map[string]any) (bool, error) {
+	value, exists := raw["adaptive_brutal"]
+	if !exists || value == nil {
+		return false, nil
+	}
+	on, ok := value.(bool)
+	if !ok {
+		return false, fmt.Errorf("hysteria2 adaptive_brutal must be a boolean")
+	}
+	if on {
+		ignore, err := hysteria2IgnoreClientBandwidth(raw)
+		if err != nil {
+			return false, err
+		}
+		if ignore {
+			return false, fmt.Errorf("hysteria2 adaptive_brutal conflicts with ignore_client_bandwidth")
+		}
+	}
+	return on, nil
+}
+
+// hysteria2ServerCaps 读可选的 hy3_caps（逗号分隔的能力名）。空表示不协商，
+// 认证响应不带 Hysteria-Caps 头，行为与 HY2 完全一致。未知能力名报错，
+// 避免拼错后被静默忽略。
+func hysteria2ServerCaps(raw map[string]any) (hy3.Capability, error) {
+	value := strings.TrimSpace(base.RawString(raw, "hy3_caps"))
+	if value == "" {
+		return 0, nil
+	}
+	return hy3.ParseCapsStrict(value)
+}
+
 func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks AdapterHooks) error {
 	if parent == nil || hooks.DataPlane == nil {
 		return fmt.Errorf("hysteria2 requires context and data plane")
@@ -223,9 +292,17 @@ func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks
 		return err
 	}
 	ignoreClientBandwidth, _ := hysteria2IgnoreClientBandwidth(spec.Config.Raw)
+	capBPS, err := hysteria2ClientBandwidthCap(spec.Config.Raw)
+	if err != nil {
+		cancel()
+		return err
+	}
+	adaptiveBrutal, _ := hysteria2AdaptiveBrutal(spec.Config.Raw)
+	serverCaps, _ := hysteria2ServerCaps(spec.Config.Raw)
 	service, err := hy2.NewService[int](hy2.ServiceOptions{
 		Context: ctx, Logger: newSingConnErrorLogger(connErr, nil), SendBPS: uint64(up) * hysteria.MbpsToBps,
 		ReceiveBPS: uint64(down) * hysteria.MbpsToBps, IgnoreClientBandwidth: ignoreClientBandwidth, SalamanderPassword: salamander,
+		ServerCaps: serverCaps, AdaptiveBrutal: adaptiveBrutal, BrutalCapBPS: capBPS,
 		TLSConfig: tlsConfig, UDPTimeout: udpTimeout, UDPQueueSize: udpQueueSize, Handler: a,
 		MasqueradeHandler: hysteria2RejectHandler(connErr),
 	})

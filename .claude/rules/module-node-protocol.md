@@ -65,3 +65,10 @@ paths:
 - 证书由面板生成，不是节点：`node/service/self_cert.go`（ECDSA P-256、10 年、私钥经 echSealer 封存，表 `node_self_certs`，迁移 00095）。节点保存（建、改协议配置）时 `ensureSelfCert` 在事务里生成，**只在没有证书时生成，节点地址变了不重签**（客户端按指纹钉扎、不看名字，重签会换指纹）。配置文档 `cert_mode=self` + 内联 `cert_pem` / `key_pem`（保留键，协议配置不能顶替）；没有证书的 self 节点文档生成失败，该节点被跳过。
 - 订阅：线路 Config 带 `cert_fingerprint`（证书 DER 的 SHA-256 小写 hex，`repo.DeliveryNodes` 标量子查询取），渲染侧 `selfCertPin`：Clash 写 `fingerprint`，同时 `skip-cert-verify: true` 兜底给不能钉扎的客户端；sing-box 只写 `insecure`（`certificate_public_key_sha256` 要 1.13+，老核心见到未知字段整份失败，暂不写）。
 - 节点端（pdnd）需要认识 `self`：旧版 pdnd 把它当 file，会因缺路径起不来入站，所以 self 节点所在服务器须先升级 pdnd。
+
+## HY3 超集字段（hysteria2，2026-11-11）
+- 不新开协议名：HY3 是 hysteria2 的能力协商超集，三个字段挂在 hysteria2 的 `AllowedProperties` 下，`validate_kernel.go` 的严格解码结构体收 `bandwidth_cap_mbps`（`json.RawMessage`，非负整数、≤1e6，与 `ignore_client_bandwidth` 为正时互斥）、`adaptive_brutal`（bool，缺省 false，与 `ignore_client_bandwidth` 互斥）、`hy3_caps`（string，逗号分隔能力名，白名单 `adaptive-cc`/`obfs2`/`fec`/`mp`/`portpool`/`tcp-fallback`，空项与拼错都报 `protocol_config.hy3_caps`）。
+- 键名不能以 `client_` 开头：`takeClientParams` 把 `client_*` 当「只进订阅、节点端不读」的参数，节点端读不到的配置会被拦成「这个协议没有这项客户端参数」。`bandwidth_cap_mbps` 是节点端要读的，所以是这个名字。
+- 面板白名单 `hy3CapNames`（`validate_kernel.go`）与 pdnd `internal/nativewire/hy3/caps.go` 的 `capNames` 同口径，改一边改另一边；`hy3_caps` 只进节点配置，不进订阅。
+- 表单：`bandwidth_cap_mbps` / `adaptive_brutal` 用 `showHy2Bandwidth`（强制 BBR 时藏起来），`hy3_caps` 高级参数；说明在 `schema_form.go` 的 hints（`adaptive_brutal` 写的是按实测延迟调速率，节点端判据见 pdnd-forks 的 RTT 那条）。`toKernelConfig` 原样透传这三个键，节点 `kernel/hysteria2.go` 的 `hysteria2ClientBandwidthCap` / `hysteria2AdaptiveBrutal` / `hysteria2ServerCaps` 解析。
+- 守卫：`validate_edges_test.go` 的 `TestEdgeValidateHysteria2`（HY3 段）、`schema_form_test.go` 的 show_if / default 断言、pdnd `kernel/hysteria2_hy3_test.go`、`internal/nativewire/hysteria2/adaptive_brutal_test.go`、`internal/nativewire/hy3/caps_test.go`。

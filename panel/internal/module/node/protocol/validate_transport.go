@@ -120,17 +120,23 @@ func validateHysteria2Int(fields map[string]string, key string, raw json.RawMess
 	}
 }
 
-// hysteria2IntPositive 报告带宽字段是否填了正数（没填、null、0、非法都算没填；非法由
+// hysteria2IntValue 取整数形态的值（没填、null、非法都返回 false；非法由
 // validateHysteria2Int 另报）。
-func hysteria2IntPositive(raw json.RawMessage) bool {
+func hysteria2IntValue(raw json.RawMessage) (int, bool) {
 	if len(bytes.TrimSpace(raw)) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-		return false
+		return 0, false
 	}
 	var value any
 	if err := json.Unmarshal(raw, &value); err != nil {
-		return false
+		return 0, false
 	}
-	parsed, ok := protocolJSONInt(value)
+	return protocolJSONInt(value)
+}
+
+// hysteria2IntPositive 报告带宽字段是否填了正数（没填、null、0、非法都算没填；非法由
+// validateHysteria2Int 另报）。
+func hysteria2IntPositive(raw json.RawMessage) bool {
+	parsed, ok := hysteria2IntValue(raw)
 	return ok && parsed > 0
 }
 

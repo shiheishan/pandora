@@ -8,10 +8,12 @@ import (
 	"net/http"
 	"os"
 	"runtime"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/aegispanel/nodeagent/internal/nativewire/hy3"
 	"github.com/aegispanel/nodeagent/internal/nativewire/hysteria2/internal/protocol"
 	"github.com/sagernet/quic-go"
 	"github.com/sagernet/quic-go/congestion"
@@ -39,10 +41,22 @@ type ServiceOptions struct {
 	SendBPS               uint64
 	ReceiveBPS            uint64
 	IgnoreClientBandwidth bool
-	SalamanderPassword    string
-	TLSConfig             aTLS.ServerConfig
-	UDPDisabled           bool
-	UDPTimeout            time.Duration
+	// ServerCaps 是节点声明的 HY3 能力位。0 表示不协商，认证响应不带
+	// Hysteria-Caps 头，行为与 HY2 完全一致。
+	ServerCaps hy3.Capability
+	// AdaptiveBrutal 开启后按实测 RTT 闭环调整 Brutal 目标速率；
+	// 只在走 Brutal 时生效（客户端声明了 rx，且没有强制 BBR）。
+	AdaptiveBrutal bool
+	// BrutalMinBPS 是降速下限（bps），非正或用 1 Mbps。
+	BrutalMinBPS uint64
+	// BrutalProbeInterval 是降速后的试探周期，非正或用 30s。
+	BrutalProbeInterval time.Duration
+	// BrutalCapBPS 是服务端允许的 Brutal 最高速率（bps），0 表示只受 SendBPS 限制。
+	BrutalCapBPS       uint64
+	SalamanderPassword string
+	TLSConfig          aTLS.ServerConfig
+	UDPDisabled        bool
+	UDPTimeout         time.Duration
 	// UDPQueueSize 是每个 UDP 会话的接收队列长度，非正值用 DefaultUDPQueueSize。
 	UDPQueueSize int
 	// PreAuthHeaderTimeout 是认证前每条请求流读请求头的时限（Pandora 改动），超时只拒
@@ -67,6 +81,11 @@ type Service[U comparable] struct {
 	sendBPS               uint64
 	receiveBPS            uint64
 	ignoreClientBandwidth bool
+	serverCaps            hy3.Capability
+	adaptiveBrutal        bool
+	brutalMinBPS          uint64
+	brutalProbeInterval   time.Duration
+	brutalCapBPS          uint64
 	salamanderPassword    string
 	tlsConfig             aTLS.ServerConfig
 	quicConfig            *quic.Config
@@ -109,6 +128,12 @@ func NewService[U comparable](options ServiceOptions) (*Service[U], error) {
 		KeepAlivePeriod:                hysteria.DefaultKeepAlivePeriod,
 		DisablePathManager:             true,
 	}
+	if options.BrutalMinBPS == 0 {
+		options.BrutalMinBPS = hysteria.MbpsToBps
+	}
+	if options.BrutalProbeInterval <= 0 {
+		options.BrutalProbeInterval = 30 * time.Second
+	}
 	if options.PreAuthHeaderTimeout <= 0 {
 		options.PreAuthHeaderTimeout = DefaultPreAuthHeaderTimeout
 	}
@@ -128,6 +153,11 @@ func NewService[U comparable](options ServiceOptions) (*Service[U], error) {
 		sendBPS:               options.SendBPS,
 		receiveBPS:            options.ReceiveBPS,
 		ignoreClientBandwidth: options.IgnoreClientBandwidth,
+		serverCaps:            options.ServerCaps,
+		adaptiveBrutal:        options.AdaptiveBrutal,
+		brutalMinBPS:          options.BrutalMinBPS,
+		brutalProbeInterval:   options.BrutalProbeInterval,
+		brutalCapBPS:          options.BrutalCapBPS,
 		salamanderPassword:    options.SalamanderPassword,
 		tlsConfig:             options.TLSConfig,
 		quicConfig:            quicConfig,
@@ -416,6 +446,18 @@ type serverSession[U comparable] struct {
 	destCache destinationCache
 }
 
+// writeHY3Headers 在服务端声明了能力位时才写回协商结果；未配置 HY3 的节点
+// 不写任何头，认证响应与 HY2 完全一致。
+func writeHY3Headers(h http.Header, effective hy3.Capability, rx uint64, serverCaps hy3.Capability) {
+	if serverCaps == 0 {
+		return
+	}
+	h.Set(hy3.HeaderCaps, effective.String())
+	if rx > 0 {
+		h.Set(hy3.HeaderBW, strconv.FormatUint(rx, 10))
+	}
+}
+
 func (s *serverSession[U]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// 请求头已读完：撤掉认证前读请求头的限时，请求体与响应不受它约束（Pandora 改动）。
 	_ = http.NewResponseController(w).SetReadDeadline(time.Time{})
@@ -424,6 +466,9 @@ func (s *serverSession[U]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// 并发两次 /auth 会把 authUser 来回改（流量记到另一个用户）并起两个 loopMessages
 		// （destCache 只许单协程）。已认证之后的 /auth 照旧回 OK，但不改身份。
 		request := protocol.AuthRequestFromHeader(r.Header)
+		// 客户端能力位只作协商，不认识的名称自动忽略；老客户端不发这个头，
+		// 交集为 0，与 HY2 行为一致。
+		clientCaps := hy3.ParseCaps(r.Header.Get(hy3.HeaderCaps))
 		s.connAccess.Lock()
 		if s.authenticated.Load() {
 			s.connAccess.Unlock()
@@ -432,6 +477,7 @@ func (s *serverSession[U]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				Rx:         s.receiveBPS,
 				RxAuto:     s.receiveBPS == 0 && s.ignoreClientBandwidth,
 			})
+			writeHY3Headers(w.Header(), clientCaps&s.serverCaps, s.receiveBPS, s.serverCaps)
 			w.WriteHeader(protocol.StatusAuthOK)
 			return
 		}
@@ -456,7 +502,16 @@ func (s *serverSession[U]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if s.sendBPS > 0 && rx > s.sendBPS {
 				rx = s.sendBPS
 			}
+			// 服务端策略上限：客户端声明只作提示，防虚报。与
+			// ignore_client_bandwidth 的互斥在 kernel 校验层。
+			if s.brutalCapBPS > 0 && rx > s.brutalCapBPS {
+				rx = s.brutalCapBPS
+			}
 			s.quicConn.SetCongestionControl(hyCC.NewBrutalSender(rx, s.brutalDebug, s.logger))
+			if s.adaptiveBrutal {
+				go newBrutalController(s.quicConn, rx, s.brutalMinBPS,
+					s.brutalProbeInterval, s.brutalDebug, s.logger).run(s.ctx, s.quicConn.Context())
+			}
 		} else {
 			timeFunc := ntp.TimeFuncFromContext(s.ctx)
 			if timeFunc == nil {
@@ -474,6 +529,7 @@ func (s *serverSession[U]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Rx:         s.receiveBPS,
 			RxAuto:     rxAuto,
 		})
+		writeHY3Headers(w.Header(), clientCaps&s.serverCaps, s.receiveBPS, s.serverCaps)
 		w.WriteHeader(protocol.StatusAuthOK)
 		if s.ctx.Done() != nil {
 			go func() {

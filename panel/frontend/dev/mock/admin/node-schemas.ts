@@ -581,6 +581,9 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "bandwidth.up",
         "bandwidth.down",
         "udp_timeout",
+        "bandwidth_cap_mbps",
+        "adaptive_brutal",
+        "hy3_caps",
         "tls_settings.server_name",
         "tls_settings.allow_insecure",
         "cert_challenge",
@@ -629,9 +632,12 @@ export const NODE_PROTOCOL_SCHEMAS = {
         ]
       },
       "property_types": {
+        "adaptive_brutal": "boolean",
         "bandwidth.down": "number",
         "bandwidth.up": "number",
+        "bandwidth_cap_mbps": "number",
         "dns_env": "json",
+        "hy3_caps": "string",
         "ignore_client_bandwidth": "boolean",
         "tls_settings.allow_insecure": "boolean"
       },
@@ -640,14 +646,17 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "dns_env"
       ],
       "hints": {
+        "adaptive_brutal": "按实测延迟自动调 Brutal 速率：队列堆积（延迟远高于基准）时降速、稳定后逐步加回。客户端把带宽填高于线路实际时更稳；与强制 BBR 互斥。",
         "bandwidth.down": "下行带宽上限（Mbps），留空不限；不懂就留空。",
         "bandwidth.up": "上行带宽上限（Mbps），留空不限；不懂就留空。",
+        "bandwidth_cap_mbps": "服务端认可的带宽上限（Mbps）：客户端填得再高也按这个值发，防止虚报挤占节点。留空按节点上行带宽。",
         "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
         "cert_mode": "自签（缺省）：面板自动生成长期自签证书，订阅带指纹，客户端只认这一张，全程不用填。自动申请：节点向 Let's Encrypt 申请并续期（缺省 HTTP-01，要 80 端口通公网；证书名用客户端 SNI，没填用节点地址），选它即同意其订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
         "client_bbr_profile": "只进订阅，给 mihomo 客户端选 BBR 拥塞控制的激进程度；不填用客户端默认。仅在不设带宽（走 BBR）时有意义。",
         "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
+        "hy3_caps": "HY3 能力协商：服务端声明支持哪些扩展能力（adaptive-cc、obfs2、fec、mp、portpool、tcp-fallback，逗号分隔）。留空保持纯 HY2 行为；只有客户端与服务端都声明同一能力才启用。",
         "ignore_client_bandwidth": "开了以后服务端不按客户端填的带宽硬发（Brutal），一律用 BBR 拥塞控制，客户端也跟着走 BBR。客户端带宽填高于线路实际时会持续丢包、吞吐忽高忽低，开这个更稳；代价是跑不满线路时提速慢一点。开了就不能再填上下行带宽；套餐与用户的限速照常生效，与此无关。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
         "network": "这个协议固定走 UDP，不用改。",
@@ -794,6 +803,34 @@ export const NODE_PROTOCOL_SCHEMAS = {
             ]
           },
           "placeholder": "留空不限"
+        },
+        {
+          "path": "bandwidth_cap_mbps",
+          "label": "客户端带宽上限（Mbps）",
+          "show_if": {
+            "ignore_client_bandwidth": [
+              "",
+              "false"
+            ]
+          },
+          "placeholder": "留空按节点带宽"
+        },
+        {
+          "path": "adaptive_brutal",
+          "label": "自适应 Brutal（按丢包调速率）",
+          "show_if": {
+            "ignore_client_bandwidth": [
+              "",
+              "false"
+            ]
+          },
+          "default": false
+        },
+        {
+          "path": "hy3_caps",
+          "label": "HY3 能力协商",
+          "advanced": true,
+          "placeholder": "留空不协商；如 adaptive-cc,portpool"
         },
         {
           "path": "udp_timeout",
