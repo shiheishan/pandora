@@ -57,6 +57,7 @@ import {
   parseFeePercent,
   parseMinAmount,
   previewParams,
+  planChoiceGroups,
   priceChoices,
   purchaseLimitErrors,
   purchaseLimitsBody,
@@ -309,7 +310,18 @@ describe('write forms', () => {
     ...over,
   })
 
-  it('offers only active prices of published plans sorted by amount', () => {
+  it('groups active prices by plan and sorts subscription periods', () => {
+    const groups = planChoiceGroups([
+      plan({ prices: [price({ id: 'y', billing_interval: 'year', interval_count: 1, unit_amount: 19900 }), price({ id: 'm3', interval_count: 3, unit_amount: 7000 }), price({ id: 'm1' })] }),
+      plan({ id: 'once', name: '一次性', kind: 'one_time', prices: [price({ id: 'o', billing_interval: 'one_time', validity_days: null, unit_amount: 9900 })] }),
+      plan({ id: 'draft', status: 'draft', prices: [price({ id: 'd' })] }),
+    ])
+    expect(groups.map((g) => [g.planName, g.planKind])).toEqual([['标准版', 'subscription'], ['一次性', 'one_time']])
+    expect(groups[0]!.prices.map((p) => p.period)).toEqual(['每月', '每季度', '每年'])
+    expect(groups[1]!.prices[0]).toMatchObject({ period: '永久有效', value: 'once:o', planName: '一次性' })
+  })
+
+  it('offers only active prices of published plans sorted by period', () => {
     const choices = priceChoices([
       plan({ prices: [price({ id: 'a' }), price({ id: 'b', status: 'archived' }), price({ id: 'c', billing_interval: 'year', unit_amount: 19900 })] }),
       plan({ id: 'draft', status: 'draft', prices: [price({ id: 'd' })] }),

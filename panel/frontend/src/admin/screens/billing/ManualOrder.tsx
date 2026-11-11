@@ -15,7 +15,7 @@ import {
   manualCreatedToast,
   manualProblems,
   previewParams,
-  priceChoices,
+  planChoiceGroups,
   SETTLEMENTS,
   type ManualForm,
   type Settlement,
@@ -63,7 +63,10 @@ function ManualForm({ userId, entrySubscriptionId, onClose }: { userId: string |
     setForm((f) => ({ ...f, user: { id: prefill.data.id, email: prefill.data.email } }))
   }
 
-  const choices = priceChoices(plans.data ?? [])
+  const groups = planChoiceGroups(plans.data ?? [])
+  const selectedPlanId = form.choice.split(':', 1)[0] ?? ''
+  const selectedGroup = groups.find((g) => g.planId === selectedPlanId)
+  const choices = selectedGroup?.prices ?? []
   const chosen = choices.find((c) => c.value === form.choice)
   // 管理员自己点的落点；换了用户、套餐或价格，选项就变了，点过的作废
   const [picked, setPicked] = useState('')
@@ -150,13 +153,23 @@ function ManualForm({ userId, entrySubscriptionId, onClose }: { userId: string |
           error={errors.user_id}
         />
         <Select
-          label="套餐与周期"
-          placeholder={plans.isPending ? '读取中…' : choices.length ? '选择在售价格' : '没有在售的价格'}
-          options={choices.map(({ value, label }) => ({ value, label }))}
-          value={form.choice}
-          onChange={(e) => set('choice', e.target.value)}
+          label="套餐"
+          placeholder={plans.isPending ? '读取中…' : groups.length ? '先选择套餐产品' : '没有在售的套餐'}
+          options={groups.map((g) => ({ value: g.planId, label: `${g.planKind === 'one_time' ? '一次性套餐' : '订阅套餐'} · ${g.planName}` }))}
+          value={selectedPlanId}
+          onChange={(e) => set('choice', e.target.value ? `${e.target.value}:` : '')}
           error={errors.price_id || errors.plan_id || failure.fields.price_id}
         />
+        {selectedGroup && (
+          <Select
+            label="计费周期"
+            placeholder={choices.length === 1 ? choices[0]!.label : '选择月付、季付、半年付或年付'}
+            options={choices.map(({ value, label }) => ({ value, label }))}
+            value={form.choice.includes(':') && form.choice.endsWith(':') ? '' : form.choice}
+            onChange={(e) => set('choice', e.target.value)}
+            error={errors.price_id || errors.plan_id || failure.fields.price_id}
+          />
+        )}
         {chosen && form.settlement !== 'grant' && <span className={css.small}>{priceNote(chosen.amount, option)}</span>}
 
         <fieldset className={`${css.stack} ${css.fieldset}`}>
