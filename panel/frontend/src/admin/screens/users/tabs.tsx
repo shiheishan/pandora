@@ -23,11 +23,15 @@ import {
   trafficQuota,
   trafficView,
 } from './model'
+import { CycleTrafficDialog, SpeedDialog } from './OverrideDialogs'
 import { ChangePlanDialog, PeriodEndDialog, QuotaLimitDialog, ResetTrafficDialog } from './SubEditDialogs'
 import css from './Subs.module.css'
 
 // 菜单里能打开对话框的操作（order 直接跳订单页，不落状态）
-type RowAction = { kind: 'extend' | 'traffic' | 'reset' | 'period' | 'quota' | 'devices' | 'plan' | 'reveal' | 'rotate' | 'terminate'; id: string }
+type RowAction = {
+  kind: 'extend' | 'traffic' | 'reset' | 'period' | 'quota' | 'devices' | 'cycleTraffic' | 'speed' | 'plan' | 'reveal' | 'rotate' | 'terminate'
+  id: string
+}
 
 export function SubscriptionsTab({ d, now }: { d: UserDetail; now: Date }) {
   const invalidate = useInvalidateUsers()
@@ -196,6 +200,8 @@ export function SubscriptionsTab({ d, now }: { d: UserDetail; now: Date }) {
       />
       <DeviceLimitDialog subscription={action?.kind === 'devices' ? targetSub : null} onClose={close} onDone={done} />
       <ChangePlanDialog subscription={action?.kind === 'plan' ? targetSub : null} onClose={close} onDone={done} />
+      <CycleTrafficDialog subscription={action?.kind === 'cycleTraffic' ? targetSub : null} onClose={close} onDone={done} />
+      <SpeedDialog subscription={action?.kind === 'speed' ? targetSub : null} onClose={close} onDone={done} />
     </>
   )
 }

@@ -133,4 +133,45 @@ describe('mock api · admin subscription period-end and quota', () => {
     const eff = (s: SubscriptionRow) => s.device_limit_override ?? s.plan_max_devices ?? 0
     expect(eff(after)).toBe(eff(sub))
   })
+
+  it('sets and clears long-term traffic and speed overrides', async () => {
+    const list = (await (await get('/v1/users?limit=100')).json()) as { users: Array<{ id: string }> }
+    let hit: { userId: string; sub: SubscriptionRow } | null = null
+    for (const u of list.users) {
+      const detail = userDetailSchema.parse(await (await get(`/v1/users/${u.id}`)).json())
+      const s = detail.subscriptions.find((x) => x.status === 'active' && x.quotas.some((q) => q.metric === 'traffic.bytes' && q.period !== 'total'))
+      if (s) hit = { userId: u.id, sub: s }
+      if (hit) break
+    }
+    if (!hit) throw new Error('no live subscription-plan sub in seed')
+    const { userId, sub } = hit
+    const reread = async () => userDetailSchema.parse(await (await get(`/v1/users/${userId}`)).json()).subscriptions.find((s) => s.id === sub.id)!
+    const tpath = `/v1/subscriptions/${sub.id}/traffic-override`
+    const spath = `/v1/subscriptions/${sub.id}/speed-override`
+
+    // 校验：模式不认、limit 缺失、跟随套餐还带 limit、多余字段
+    expect(await (await send('POST', tpath, { mode: 'x' })).json()).toMatchObject({ error: { fields: { mode: expect.any(String) } } })
+    expect((await send('POST', tpath, { mode: 'limit' })).status).toBe(422)
+    expect((await send('POST', tpath, { mode: 'plan', limit_bytes: 1 })).status).toBe(422)
+    expect((await send('POST', tpath, { mode: 'plan', reason: 'x' })).status).toBe(400)
+    expect((await send('POST', spath, { throttle_kbps: -1 })).status).toBe(422)
+
+    const gib30 = 30 * 2 ** 30
+    expect((await send('POST', tpath, { mode: 'limit', limit_bytes: gib30 })).status).toBe(200)
+    let after = await reread()
+    expect(after.traffic_override).toBe('limit')
+    expect(after.traffic_override_bytes).toBe(gib30)
+    expect((await send('POST', tpath, { mode: 'unlimited' })).status).toBe(200)
+    after = await reread()
+    expect(after.traffic_override).toBe('unlimited')
+    expect(after.traffic_override_bytes).toBeNull()
+    expect((await send('POST', tpath, { mode: 'plan' })).status).toBe(200)
+    after = await reread()
+    expect(after.traffic_override).toBe('plan')
+
+    expect((await send('POST', spath, { throttle_kbps: 2048 })).status).toBe(200)
+    expect((await reread()).throttle_override_kbps).toBe(2048)
+    expect((await send('POST', spath, { throttle_kbps: null })).status).toBe(200)
+    expect((await reread()).throttle_override_kbps).toBeNull()
+  })
 })

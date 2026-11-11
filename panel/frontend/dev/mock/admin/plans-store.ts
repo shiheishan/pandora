@@ -799,6 +799,8 @@ setPlanSource((id) => {
     version: v?.version ?? 0,
     version_id: v?.id ?? null,
     max_devices: v?.max_devices ?? null,
+    traffic_bytes: trafficOf(v),
+    throttle_kbps: v?.throttle_kbps ?? null,
     month_price_id: month?.id ?? null,
   }
 })

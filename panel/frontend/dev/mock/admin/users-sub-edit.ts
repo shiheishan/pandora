@@ -112,6 +112,17 @@ export function subEditRoutes(store: { users: User[] }): Record<string, MockRout
       if (sub.device_limit_override === null && sub.plan_max_devices !== target.max_devices) {
         sub.device_limit_override = sub.plan_max_devices ?? 0
       }
+      // 每期流量与限速同理（Go 的 frozenOverrides）：没覆盖、而新旧套餐不同的，冻结成覆盖
+      const planTraffic = sub.plan_traffic_bytes !== undefined ? sub.plan_traffic_bytes : sub.traffic_limit
+      if ((sub.traffic_override ?? 'plan') === 'plan' && planTraffic !== target.traffic_bytes) {
+        sub.traffic_override = planTraffic === null ? 'unlimited' : 'limit'
+      }
+      const planThrottle = sub.plan_throttle_kbps ?? null
+      if ((sub.throttle_override_kbps ?? null) === null && planThrottle !== target.throttle_kbps) {
+        sub.throttle_override_kbps = planThrottle ?? 0
+      }
+      sub.plan_traffic_bytes = target.traffic_bytes
+      sub.plan_throttle_kbps = target.throttle_kbps
       const fromPlanId = sub.plan_id
       sub.plan_id = target.id
       sub.plan_name = target.name
@@ -127,6 +138,52 @@ export function subEditRoutes(store: { users: User[] }): Record<string, MockRout
         device_limit: sub.device_limit_override,
       })
     },
+
+    // 长期覆盖（与 subscription handler/admin_overrides.go、service/overrides.go 同口径）：
+    // 每期流量 mode plan / limit / unlimited，本期上限当场改成新的生效值；只给订阅套餐。限速 null 跟随、0 不限、最大 10000000
+    'POST /v1/subscriptions/:id/traffic-override': async (ctx) => {
+      const body = await ctx.body()
+      if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
+      if (Object.keys(body).some((k) => k !== 'mode' && k !== 'limit_bytes')) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
+      const mode = body.mode
+      const limit = body.limit_bytes ?? null
+      if (mode === 'plan' || mode === 'unlimited') {
+        if (limit !== null) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { limit_bytes: '跟随套餐或不限时不填流量' })
+      } else if (mode === 'limit') {
+        if (!(typeof limit === 'number' && Number.isInteger(limit) && limit >= 0 && limit <= QUOTA_MAX_BYTES)) {
+          return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { limit_bytes: '每期流量须在 0 到 10 TiB 之间' })
+        }
+      } else {
+        return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { mode: '流量覆盖方式不合法' })
+      }
+      const hit = findSub(store.users, ctx.params.id)
+      if (!hit) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
+      const { sub } = hit
+      if (renewalClosed(sub)) return ctx.fail(409, 'conflict', '这一份已停用，不能再改')
+      if ((sub.kind ?? 'subscription') !== 'subscription') {
+        return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { mode: '一次性套餐的流量是总量、不按期清零，请用「改流量上限」' })
+      }
+      const planTraffic = sub.plan_traffic_bytes !== undefined ? sub.plan_traffic_bytes : sub.traffic_limit
+      sub.plan_traffic_bytes = planTraffic
+      sub.traffic_override = mode
+      sub.traffic_limit = mode === 'limit' ? (limit as number) : mode === 'unlimited' ? null : planTraffic
+      ctx.send(200, { ok: true })
+    },
+
+    'POST /v1/subscriptions/:id/speed-override': async (ctx) => {
+      const body = await ctx.body()
+      if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
+      if (Object.keys(body).some((k) => k !== 'throttle_kbps')) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
+      const kbps = body.throttle_kbps ?? null
+      if (kbps !== null && !(typeof kbps === 'number' && Number.isInteger(kbps) && kbps >= 0 && kbps <= 10_000_000)) {
+        return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { throttle_kbps: '限速须在 0 到 10000000 kbps 之间（0 不限速），留空跟随套餐' })
+      }
+      const hit = findSub(store.users, ctx.params.id)
+      if (!hit) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
+      if (renewalClosed(hit.sub)) return ctx.fail(409, 'conflict', '这一份已停用，不能再改')
+      hit.sub.throttle_override_kbps = kbps as number | null
+      ctx.send(200, { ok: true })
+    },
   }
 }
 
@@ -140,6 +197,9 @@ export interface PlanBrief {
   version: number
   version_id: string | null
   max_devices: number | null
+  /** 当前版本的每期流量（null 不限）与限速（kbps，null 不限） */
+  traffic_bytes: number | null
+  throttle_kbps: number | null
   /** 在售的月付档（种子订阅都是月付）；没有为 null */
   month_price_id: string | null
 }

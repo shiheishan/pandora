@@ -61,7 +61,20 @@ export function headerTarget<T extends SubPick & Pick<SubscriptionRow, 'quotas'>
 // ===========================================================================
 // 订阅表每行的「操作」菜单：哪些能点、不能点的原因（与原订阅卡同口径）
 // ===========================================================================
-export type SubActionKey = 'extend' | 'period' | 'traffic' | 'reset' | 'quota' | 'devices' | 'plan' | 'order' | 'reveal' | 'rotate' | 'terminate'
+export type SubActionKey =
+  | 'extend'
+  | 'period'
+  | 'traffic'
+  | 'reset'
+  | 'quota'
+  | 'devices'
+  | 'cycleTraffic'
+  | 'speed'
+  | 'plan'
+  | 'order'
+  | 'reveal'
+  | 'rotate'
+  | 'terminate'
 
 export interface SubAction {
   key: SubActionKey
@@ -91,6 +104,13 @@ export function subActions(s: SubFull, all: readonly SubFull[], now: Date): SubA
     { key: 'reset', label: '重置流量', reason: active ? null : '不在生效中' },
     { key: 'quota', label: '改流量上限', reason: !active ? '不在生效中' : quota ? null : '没有流量配额' },
     { key: 'devices', label: '改设备上限', reason: null },
+    // 长期覆盖（迁移 00135）：每期流量只给订阅套餐（一次性的总量用「改流量上限」），限速都能设；新周期、续费后照样有效
+    {
+      key: 'cycleTraffic',
+      label: '改每期流量',
+      reason: oneTime ? '一次性套餐用「改流量上限」' : !isOrderTarget(s, now) ? '已过期满 30 天' : quota ? null : '没有流量配额',
+    },
+    { key: 'speed', label: '改限速', reason: isOrderTarget(s, now) ? null : '已过期满 30 天' },
     // 换套餐：只换套餐，到期、流量、已用、设备都不变；同类型才能换，由后端判
     { key: 'plan', label: '换套餐', reason: isOrderTarget(s, now) ? null : '已过期满 30 天' },
     {

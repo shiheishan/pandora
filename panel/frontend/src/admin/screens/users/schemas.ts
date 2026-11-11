@@ -77,6 +77,13 @@ const subscriptionSchema = z.object({
   quotas: z.array(quotaSchema),
   device_limit_override: count.nullable(),
   plan_max_devices: count.nullable(),
+  // 长期覆盖（迁移 00135）：每期流量 plan 跟随套餐 / limit（traffic_override_bytes）/ unlimited；plan_traffic_bytes 是锁定版本的每期流量（null 不限）
+  traffic_override: z.enum(['plan', 'limit', 'unlimited']),
+  traffic_override_bytes: count.nullable(),
+  plan_traffic_bytes: count.nullable(),
+  // 限速覆盖（kbps，null 跟随套餐，0 不限）；plan_throttle_kbps 是版本限速（null 不限）
+  throttle_override_kbps: count.nullable(),
+  plan_throttle_kbps: count.nullable(),
   online_devices: count,
   // 注册试用发的那一份（P13，用户 10-21 定）
   is_trial: z.boolean(),

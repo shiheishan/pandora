@@ -294,6 +294,11 @@ describe('schema', () => {
       quotas: [],
       device_limit_override: null,
       plan_max_devices: 3,
+      traffic_override: 'plan',
+      traffic_override_bytes: null,
+      plan_traffic_bytes: null,
+      throttle_override_kbps: null,
+      plan_throttle_kbps: null,
       online_devices: 0,
       is_trial: false,
     }

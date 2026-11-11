@@ -40,6 +40,7 @@ func toSubscription(m model.Subscription) Subscription {
 			IntervalCount: m.SnapshotIntervalCount,
 		},
 		DeviceLimit:   m.DeviceLimit,
+		Overrides:     overridesOf(m),
 		Label:         m.Label,
 		ProxyUUID:     m.ProxyUUID,
 		NodeUID:       m.NodeUID,

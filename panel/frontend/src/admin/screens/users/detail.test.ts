@@ -53,7 +53,7 @@ describe('页头「续费这一份 / 加流量」的目标', () => {
 describe('订阅行的操作菜单', () => {
   it('十项一个不少，顺序固定；复制订阅地址在换发订阅链接之前，终止订阅在最后', () => {
     const s = sub('a', 'active', days(10))
-    expect(subActions(s, [s], NOW).map((a) => a.key)).toEqual(['extend', 'period', 'traffic', 'reset', 'quota', 'devices', 'plan', 'order', 'reveal', 'rotate', 'terminate'])
+    expect(subActions(s, [s], NOW).map((a) => a.key)).toEqual(['extend', 'period', 'traffic', 'reset', 'quota', 'devices', 'cycleTraffic', 'speed', 'plan', 'order', 'reveal', 'rotate', 'terminate'])
   })
 
   it('复制订阅地址：任何状态的订阅都能点（吊销了的由后端回 404）', () => {

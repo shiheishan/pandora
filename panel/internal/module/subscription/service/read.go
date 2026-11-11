@@ -213,7 +213,7 @@ func nextUsageOf(m model.Subscription, plan catalogsvc.Plan, state State, cur Us
 	if !ok {
 		return nil
 	}
-	next := usageOf(nv, plan, m.DeviceLimit)
+	next := usageOf(overridesOf(m).apply(nv, plan), plan, m.DeviceLimit)
 	if sameUsage(cur, next) {
 		return nil
 	}
@@ -240,7 +240,7 @@ func summaryOf(m model.Subscription, plan catalogsvc.Plan, versions map[uuid.UUI
 	}
 	v := versions[m.PlanVersionID]
 	st := sub.StateAt(now)
-	cur := usageOf(v, plan, m.DeviceLimit)
+	cur := usageOf(overridesOf(m).apply(v, plan), plan, m.DeviceLimit)
 	return Summary{
 		Subscription:   sub,
 		State:          st,
@@ -258,6 +258,7 @@ func summaryOf(m model.Subscription, plan catalogsvc.Plan, versions map[uuid.UUI
 		Boosts:         boostTiers(plan.Boosts),
 		Quotas:         qs,
 		Usage:          cur,
+		PlanUsage:      usageOf(v, plan, m.DeviceLimit),
 		NextUsage:      nextUsageOf(m, plan, st, cur, versions),
 	}
 }

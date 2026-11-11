@@ -9,14 +9,15 @@ import (
 
 // ServingRow 是一份订阅侧可服务的订阅（节点名单用）。
 type ServingRow struct {
-	ID            uuid.UUID `gorm:"column:id"`
-	UserID        uuid.UUID `gorm:"column:user_id"`
-	PlanID        uuid.UUID `gorm:"column:plan_id"`
-	PlanVersionID uuid.UUID `gorm:"column:plan_version_id"`
-	NodeUID       int64     `gorm:"column:node_uid"`
-	ProxyUUID     uuid.UUID `gorm:"column:proxy_uuid"`
-	DeviceLimit   *int      `gorm:"column:device_limit"`
-	PeriodEnd     time.Time `gorm:"column:period_end"`
+	ID                   uuid.UUID `gorm:"column:id"`
+	UserID               uuid.UUID `gorm:"column:user_id"`
+	PlanID               uuid.UUID `gorm:"column:plan_id"`
+	PlanVersionID        uuid.UUID `gorm:"column:plan_version_id"`
+	NodeUID              int64     `gorm:"column:node_uid"`
+	ProxyUUID            uuid.UUID `gorm:"column:proxy_uuid"`
+	DeviceLimit          *int      `gorm:"column:device_limit"`
+	ThrottleKbpsOverride *int      `gorm:"column:throttle_kbps_override"`
+	PeriodEnd            time.Time `gorm:"column:period_end"`
 }
 
 // ServingSubscriptions 一条 SQL 取全部订阅侧可服务的订阅，按 node_uid 升序：
@@ -43,7 +44,7 @@ func (r *Repo) ServingSubscriptions(ctx context.Context, now time.Time, adminIDs
 		args = []any{now, adminIDs, wNow, wGrace}
 	}
 	err := r.d.Conn(ctx).Raw(`
-		SELECT s.id, s.user_id, s.plan_id, s.plan_version_id, s.node_uid, s.proxy_uuid, s.device_limit,
+		SELECT s.id, s.user_id, s.plan_id, s.plan_version_id, s.node_uid, s.proxy_uuid, s.device_limit, s.throttle_kbps_override,
 		       s.current_period_end AS period_end
 		  FROM subscriptions s
 		 WHERE s.status = 'active'

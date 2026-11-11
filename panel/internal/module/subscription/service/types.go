@@ -160,7 +160,9 @@ type Subscription struct {
 	RenewalClosedAt *time.Time
 	Price           PriceSnapshot
 	// DeviceLimit 是管理员覆盖：nil 沿用套餐版本，0 不限
-	DeviceLimit   *int
+	DeviceLimit *int
+	// Overrides 是后台设的长期覆盖（流量主行每期上限、限速）；零值 = 都跟随套餐
+	Overrides     Overrides
 	Label         *string
 	ProxyUUID     uuid.UUID
 	NodeUID       int64
@@ -222,8 +224,10 @@ type Summary struct {
 	Boosts []BoostTier
 	// Quotas 按 metric 升序、同一指标内周期起点倒序；永不为 nil
 	Quotas []Quota
-	// Usage 是这一份锁定版本的用量。
-	Usage Usage
+	// Usage 是这一份生效的用量：锁定版本套上后台的长期覆盖（overrides.go）。
+	// PlanUsage 是锁定版本本身的用量（不套覆盖），后台显示「跟随套餐」时是多少。
+	Usage     Usage
+	PlanUsage Usage
 	// NextUsage 是下个周期会用的用量。只有订阅套餐、没停用、套餐当前版本非空且不是这份锁定的版本、读得到那个版本、且三项里至少一项与 Usage 不同时才有值，否则 nil。一次性套餐恒为 nil。
 	NextUsage *Usage
 }

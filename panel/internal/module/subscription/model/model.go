@@ -26,12 +26,16 @@ type Subscription struct {
 	SnapshotInterval      string          `gorm:"column:snapshot_interval"`
 	SnapshotIntervalCount int             `gorm:"column:snapshot_interval_count"`
 	DeviceLimit           *int            `gorm:"column:device_limit"`
-	Label                 *string         `gorm:"column:label"`
-	ProxyUUID             uuid.UUID       `gorm:"column:proxy_uuid;type:uuid;<-:false"`
-	NodeUID               int64           `gorm:"column:node_uid;<-:false"`
-	SourceOrderID         *uuid.UUID      `gorm:"column:source_order_id;type:uuid"`
-	CreatedAt             time.Time       `gorm:"column:created_at;autoCreateTime"`
-	UpdatedAt             time.Time       `gorm:"column:updated_at;autoUpdateTime"`
+	// 后台长期覆盖（00135）：流量主行每期上限（字节）或不限、限速（kbps，0 = 不限）；都空 = 跟随套餐版本
+	TrafficLimitOverride     *int64     `gorm:"column:traffic_limit_override"`
+	TrafficUnlimitedOverride bool       `gorm:"column:traffic_unlimited_override"`
+	ThrottleKbpsOverride     *int       `gorm:"column:throttle_kbps_override"`
+	Label                    *string    `gorm:"column:label"`
+	ProxyUUID                uuid.UUID  `gorm:"column:proxy_uuid;type:uuid;<-:false"`
+	NodeUID                  int64      `gorm:"column:node_uid;<-:false"`
+	SourceOrderID            *uuid.UUID `gorm:"column:source_order_id;type:uuid"`
+	CreatedAt                time.Time  `gorm:"column:created_at;autoCreateTime"`
+	UpdatedAt                time.Time  `gorm:"column:updated_at;autoUpdateTime"`
 }
 
 // TableName 固定表名。

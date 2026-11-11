@@ -48,20 +48,25 @@ type admQuotaResponse struct {
 
 // admSubscriptionResponse 是后台用户详情里的一份订阅。
 type admSubscriptionResponse struct {
-	ID                  string             `json:"id"`
-	Label               *string            `json:"label"`
-	PlanID              string             `json:"plan_id"`
-	PlanName            string             `json:"plan_name"`
-	PlanVersion         int                `json:"plan_version"`
-	Status              string             `json:"status"`
-	CurrentPeriodStart  *time.Time         `json:"current_period_start"`
-	CurrentPeriodEnd    *time.Time         `json:"current_period_end"`
-	Amount              int64              `json:"amount"`
-	Quotas              []admQuotaResponse `json:"quotas"`
-	DeviceLimitOverride *int               `json:"device_limit_override"`
-	PlanMaxDevices      *int               `json:"plan_max_devices"`
-	OnlineDevices       int                `json:"online_devices"`
-	IsTrial             bool               `json:"is_trial"`
+	ID                   string             `json:"id"`
+	Label                *string            `json:"label"`
+	PlanID               string             `json:"plan_id"`
+	PlanName             string             `json:"plan_name"`
+	PlanVersion          int                `json:"plan_version"`
+	Status               string             `json:"status"`
+	CurrentPeriodStart   *time.Time         `json:"current_period_start"`
+	CurrentPeriodEnd     *time.Time         `json:"current_period_end"`
+	Amount               int64              `json:"amount"`
+	Quotas               []admQuotaResponse `json:"quotas"`
+	DeviceLimitOverride  *int               `json:"device_limit_override"`
+	PlanMaxDevices       *int               `json:"plan_max_devices"`
+	TrafficOverride      string             `json:"traffic_override"`
+	TrafficOverrideBytes *int64             `json:"traffic_override_bytes"`
+	PlanTrafficBytes     *int64             `json:"plan_traffic_bytes"`
+	ThrottleOverrideKbps *int               `json:"throttle_override_kbps"`
+	PlanThrottleKbps     *int               `json:"plan_throttle_kbps"`
+	OnlineDevices        int                `json:"online_devices"`
+	IsTrial              bool               `json:"is_trial"`
 }
 
 // admOrderRowResponse 键与 order 模块 adminOrderRowResponse 完全相同。
@@ -153,20 +158,25 @@ func admSubscriptionFrom(cc *admCents, s service.AdminSub) admSubscriptionRespon
 		quotas = append(quotas, admQuotaFrom(q))
 	}
 	return admSubscriptionResponse{
-		ID:                  s.ID.String(),
-		Label:               s.Label,
-		PlanID:              s.PlanID.String(),
-		PlanName:            s.PlanName,
-		PlanVersion:         s.PlanVersion,
-		Status:              s.Status,
-		CurrentPeriodStart:  &ps,
-		CurrentPeriodEnd:    &pe,
-		Amount:              cc.of(s.Amount),
-		Quotas:              quotas,
-		DeviceLimitOverride: s.DeviceLimitOverride,
-		PlanMaxDevices:      s.PlanMaxDevices,
-		OnlineDevices:       s.OnlineDevices,
-		IsTrial:             s.IsTrial,
+		ID:                   s.ID.String(),
+		Label:                s.Label,
+		PlanID:               s.PlanID.String(),
+		PlanName:             s.PlanName,
+		PlanVersion:          s.PlanVersion,
+		Status:               s.Status,
+		CurrentPeriodStart:   &ps,
+		CurrentPeriodEnd:     &pe,
+		Amount:               cc.of(s.Amount),
+		Quotas:               quotas,
+		DeviceLimitOverride:  s.DeviceLimitOverride,
+		PlanMaxDevices:       s.PlanMaxDevices,
+		TrafficOverride:      s.TrafficOverride,
+		TrafficOverrideBytes: s.TrafficOverrideBytes,
+		PlanTrafficBytes:     s.PlanTrafficBytes,
+		ThrottleOverrideKbps: s.ThrottleOverrideKbps,
+		PlanThrottleKbps:     s.PlanThrottleKbps,
+		OnlineDevices:        s.OnlineDevices,
+		IsTrial:              s.IsTrial,
 	}
 }
 

@@ -95,6 +95,17 @@ func TestPGAdminChangePlan(t *testing.T) {
 		AND payload->>'source' = 'admin' AND actor_id = ?`, sub.ID, EventPlanChanged, admin); n != 1 {
 		t.Fatalf("事件 %d", n)
 	}
+	// 每期流量原来跟随套餐（100GiB），换过去是 50GiB：冻结成覆盖，下个周期起仍是 100GiB；两边都不限速，限速不写覆盖
+	var tOver *int64
+	var tUnl bool
+	var sOver *int
+	if err := e.row(ctx, `SELECT traffic_limit_override, traffic_unlimited_override, throttle_kbps_override FROM subscriptions WHERE id = ?`, sub.ID).
+		Scan(&tOver, &tUnl, &sOver); err != nil {
+		t.Fatal(err)
+	}
+	if tOver == nil || *tOver != 100*gib || tUnl || sOver != nil {
+		t.Fatalf("冻结覆盖 %v %v %v", tOver, tUnl, sOver)
+	}
 	if n := countRows(t, e, ctx, `SELECT count(*) FROM traffic_reset_logs WHERE subscription_id = ?`, sub.ID); n != 0 {
 		t.Fatalf("不该清流量，重置日志 %d", n)
 	}

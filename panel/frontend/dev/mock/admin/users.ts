@@ -38,6 +38,13 @@ export interface Sub {
   traffic_used: number
   device_limit_override: number | null
   plan_max_devices: number | null
+  /** 每期流量的长期覆盖（Go 迁移 00135），缺省跟随套餐；limit 时覆盖值就是 traffic_limit */
+  traffic_override?: 'plan' | 'limit' | 'unlimited'
+  /** 锁定版本的每期流量；缺省取 traffic_limit（没设过覆盖时两者相同） */
+  plan_traffic_bytes?: number | null
+  /** 限速覆盖（kbps，0 不限），缺省跟随套餐；plan_throttle_kbps 是版本限速，缺省不限 */
+  throttle_override_kbps?: number | null
+  plan_throttle_kbps?: number | null
   online_devices: number
   /** 订单与收款假后端还在读，那边改完后删 */
   /** 本期送的量，缺省 0 */
@@ -420,6 +427,11 @@ function detail(u: User) {
         ],
         device_limit_override: s.device_limit_override,
         plan_max_devices: s.plan_max_devices,
+        traffic_override: s.traffic_override ?? 'plan',
+        traffic_override_bytes: s.traffic_override === 'limit' ? s.traffic_limit : null,
+        plan_traffic_bytes: s.plan_traffic_bytes !== undefined ? s.plan_traffic_bytes : s.traffic_limit,
+        throttle_override_kbps: s.throttle_override_kbps ?? null,
+        plan_throttle_kbps: s.plan_throttle_kbps ?? null,
         online_devices: s.online_devices,
         is_trial: s.trial ?? false,
       })),

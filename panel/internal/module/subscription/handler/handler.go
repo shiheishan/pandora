@@ -40,6 +40,8 @@ type Service interface {
 	AdminGrantTraffic(ctx context.Context, subID uuid.UUID, bytes int64, reason string) (service.AdminTrafficGrantResult, error)
 	AdminResetTraffic(ctx context.Context, subID uuid.UUID, note string) (int64, error)
 	AdminSetDeviceLimit(ctx context.Context, subID uuid.UUID, limit *int) error
+	AdminSetTrafficOverride(ctx context.Context, subID uuid.UUID, mode string, limit *int64) error
+	AdminSetSpeedOverride(ctx context.Context, subID uuid.UUID, kbps *int) error
 	Pull(ctx context.Context, req service.PullRequest) (service.PullResult, error)
 	PathPrefix(ctx context.Context) (string, error)
 	ImportPage(ctx context.Context, req service.ImportRequest) (service.ImportView, error)
@@ -177,6 +179,9 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/subscriptions/:id/traffic-pack", k.RequireAuth, k.Idempotency(TrafficGrantIdempotencyScope), h.adminGrantTraffic)
 	v1.POST("/subscriptions/:id/traffic-reset", k.RequireAuth, k.Idempotency(TrafficResetIdempotencyScope), h.adminResetTraffic)
 	v1.POST("/subscriptions/:id/device-limit", k.RequireAuth, h.adminSetDeviceLimit)
+	// 长期覆盖（每期流量、限速）：设成同一个值不写审计，不挂幂等
+	v1.POST("/subscriptions/:id/traffic-override", k.RequireAuth, h.adminSetTrafficOverride)
+	v1.POST("/subscriptions/:id/speed-override", k.RequireAuth, h.adminSetSpeedOverride)
 	// 换掉别人的链接会让他所有设备断开：要近期重认证；不是「多一份」的操作，不挂幂等
 	v1.POST("/subscriptions/:id/rotate", k.RequireAuth, h.adminRotateLink)
 	// 二次开发：后台查看订阅地址（需近期重认证 + 原因 + 审计）
