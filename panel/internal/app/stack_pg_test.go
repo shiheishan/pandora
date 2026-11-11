@@ -1,8 +1,6 @@
 package app
 
 import (
-	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/alicebob/miniredis/v2"
@@ -45,20 +43,4 @@ func newStack(t *testing.T) *stack {
 	hub := realtime.NewHub(nil, nil, 100)
 	pub, adm := newEngines(r, svc, hub, metrics.NewHTTP(prometheus.NewRegistry()))
 	return &stack{t: t, cfg: cfg, db: d, mr: mr, svc: svc, pub: pub, adm: adm}
-}
-
-// do 在引擎上跑一次请求，回状态码与正文。
-func (s *stack) do(eng *gin.Engine, method, path, body string, hdr map[string]string) (int, string) {
-	s.t.Helper()
-	req := httptest.NewRequest(method, path, strings.NewReader(body))
-	if body != "" {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	req.Header.Set("X-Real-IP", "198.51.100.7")
-	for k, v := range hdr {
-		req.Header.Set(k, v)
-	}
-	w := httptest.NewRecorder()
-	eng.ServeHTTP(w, req)
-	return w.Code, w.Body.String()
 }
