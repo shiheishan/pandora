@@ -6,7 +6,7 @@
 --      与 registry_late.go 逐字一致（TestSeedTemplatesMatchRegistry 对照）。
 -- 锁与耗时：两张表都很小（迟到付款案是少数），建索引与改 CHECK 瞬间完成；插 4 行模板。
 -- 预检：无（游标名与模板码都是新的）。
--- 失败回滚：整笔回滚，库停在 00130，重试即可。
+-- 失败回滚：整笔回滚，库停在 00128，重试即可。
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '60s';
 

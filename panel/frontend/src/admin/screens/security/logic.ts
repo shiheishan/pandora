@@ -179,6 +179,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['order.cancelled', '取消订单'],
   ['order.created', '新购下单'],
   ['order.expired', '订单超时关闭'],
+  ['order.late_repurchased', '迟到款自动重买'],
   ['order.manual_created', '后台人工开单'],
   ['order.marked_paid', '标记已支付'],
   ['order.payment_queried', '向渠道查单'],
@@ -714,7 +715,7 @@ export const SWITCH_META: Readonly<Record<string, SwitchMeta>> = {
   'auth.registration': { title: '暂停新用户注册', desc: '注册页不可用，邀请链接同样失效。', note: '实际能否注册还取决于「通知与插件 · 注册与验证」里的注册模式。', whenMissing: false },
   'billing.checkout': { title: '暂停下单与支付', desc: '新购、续费、变更套餐、充值与发起支付一律拒绝；已发起支付的回调照常处理。', whenMissing: true },
   'marketing.giftcard.redeem': { title: '暂停礼品卡兑换', desc: '用户端兑换礼品卡一律拒绝，发现卡码泄露时使用。', whenMissing: true },
-  'admin.writes': { title: '管理端只读模式', desc: '除降级开关、登录与二次认证、修改自己的密码外，后台所有写操作都会被拒绝。', whenMissing: true },
+  'admin.writes': { title: '管理端只读模式', desc: '除降级开关、登录、修改自己的密码外，后台所有写操作都会被拒绝。', whenMissing: true },
   'notify.email': { title: '暂停邮件投递', desc: '邮件留在队列里不发送，恢复后按序投递。', note: '暂停期间：要验证邮箱的注册、找回密码、邮件登录的第 1 步直接提示稍后再试，用户端也不显示找回密码与邮件登录入口；暂停前已发出的找回验证码照常可用。', whenMissing: true },
 }
 

@@ -67,10 +67,10 @@ type SessionBackend interface {
 	ServerConfigs(ctx context.Context, serverIDs []uuid.UUID) (map[uuid.UUID][]NodeConfigDoc, error)
 	IngestTraffic(ctx context.Context, serverID uuid.UUID, r TrafficReport, m RosterMembership) error
 	IngestOnline(ctx context.Context, serverID uuid.UUID, entries []OnlineEntry, m RosterMembership) error
-	RecordMetrics(ctx context.Context, serverID uuid.UUID, m HostMetrics, at time.Time) error
 	RenewCertificate(ctx context.Context, serverID uuid.UUID, certSerial *big.Int, csrDER []byte) (chainPEM, caPEM []byte, err error)
 	RecordHello(ctx context.Context, serverID uuid.UUID, h Hello, at time.Time) error
-	RecordHeartbeat(ctx context.Context, serverID uuid.UUID, nodes []NodeRuntime, at time.Time) error
+	// RecordHeartbeat 记一拍心跳；m 是这一拍带的机器指标，没带为 nil
+	RecordHeartbeat(ctx context.Context, serverID uuid.UUID, nodes []NodeRuntime, m *HostMetrics, at time.Time) error
 	RecordConfigAck(ctx context.Context, serverID uuid.UUID, ack ConfigAck, at time.Time) error
 	// RecordUpgradeReport 按节点回报对账升级任务（upgrades.go）
 	RecordUpgradeReport(ctx context.Context, serverID uuid.UUID, r UpgradeReport, at time.Time) error

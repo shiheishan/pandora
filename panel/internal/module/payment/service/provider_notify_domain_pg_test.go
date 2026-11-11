@@ -27,7 +27,7 @@ func TestProviderNotifyDomain(t *testing.T) {
 	for _, bad := range []string{"https://pay.example.com/x", "pay.example.com", "https://a.example.com?x=1"} {
 		err := mk("nd-bad", bad)
 		var ee *errs.Error
-		if err == nil || !(errors.As(err, &ee) && ee.Fields["notify_domain"] != "") {
+		if err == nil || !errors.As(err, &ee) || ee.Fields["notify_domain"] == "" {
 			t.Fatalf("%q 应被拒: %v", bad, err)
 		}
 	}

@@ -52,9 +52,6 @@ func (f *fakeBackend) IngestTraffic(_ context.Context, _ uuid.UUID, r service.Tr
 func (f *fakeBackend) IngestOnline(context.Context, uuid.UUID, []service.OnlineEntry, service.RosterMembership) error {
 	return nil
 }
-func (f *fakeBackend) RecordMetrics(context.Context, uuid.UUID, service.HostMetrics, time.Time) error {
-	return nil
-}
 func (f *fakeBackend) RenewCertificate(context.Context, uuid.UUID, *big.Int, []byte) ([]byte, []byte, error) {
 	return []byte("CHAIN"), []byte("CA"), nil
 }
@@ -64,7 +61,7 @@ func (f *fakeBackend) RecordHello(_ context.Context, _ uuid.UUID, h service.Hell
 	f.mu.Unlock()
 	return nil
 }
-func (f *fakeBackend) RecordHeartbeat(context.Context, uuid.UUID, []service.NodeRuntime, time.Time) error {
+func (f *fakeBackend) RecordHeartbeat(context.Context, uuid.UUID, []service.NodeRuntime, *service.HostMetrics, time.Time) error {
 	return nil
 }
 func (f *fakeBackend) RecordConfigAck(context.Context, uuid.UUID, service.ConfigAck, time.Time) error {

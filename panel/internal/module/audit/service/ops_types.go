@@ -90,6 +90,8 @@ type AccessEvent struct {
 	ResourceType string // 没有对象为空串
 	ResourceID   *uuid.UUID
 	At           time.Time
+	// Ops 为真是我们自己的运维请求（带对了运维令牌）
+	Ops bool
 }
 
 // Cluster 是近 90 天关联到多个用户账号（actor_kind = user）的一个来源 IP。

@@ -53,8 +53,24 @@ import {
   serverCoverageCounts,
   serverCoverageMatches,
   serverTransportCoverage,
+  instanceNodesLabel,
 } from './infra'
 import { nodeRowSchema, poolsResponse, serverSchema, serversResponse, UPGRADE_STATUSES, type NodeRow, type Server } from './schemas'
+
+describe('instanceNodesLabel', () => {
+  const zero = { expected: 0, running: 0, degraded: 0, down: 0, config_current: 0, config_lagging: 0, config_failed: 0 }
+  it('没有要跑的节点时不写', () => {
+    expect(instanceNodesLabel(zero)).toBe('')
+  })
+  it('全部正常只写运行数', () => {
+    expect(instanceNodesLabel({ ...zero, expected: 3, running: 3, config_current: 3 })).toBe('节点 运行 3/3')
+  })
+  it('异常各项非零才写，按运行、降级、没起来、落后、装不上排', () => {
+    expect(
+      instanceNodesLabel({ expected: 4, running: 1, degraded: 1, down: 1, config_current: 2, config_lagging: 2, config_failed: 1 }),
+    ).toBe('节点 运行 1/4 · 降级 1 · 没起来 1 · 配置落后 2 · 装不上 1')
+  })
+})
 
 describe('升级与通道覆盖', () => {
   it('分开统计可升级、异常、仅 gRPC 与备用通道接管', () => {

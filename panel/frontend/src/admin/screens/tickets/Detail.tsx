@@ -2,14 +2,15 @@ import { ArrowLeft01Icon, ArrowUp01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { isApiError } from '../../../core/api'
-import { href } from '../../../core/router'
 import { Button, Empty, Skeleton, Tag } from '../../../ui'
 import { Avatar } from '../../kit'
-import { useTicketDetail, type TicketDetail } from './api'
+import { useInvalidateTickets, useTicketDetail, type TicketDetail } from './api'
 import { Composer } from './Composer'
 import { useTicketControls } from './Controls'
+import type { TicketDrawer } from './drawer'
 import { CATEGORY_LABELS, CLOSED_REASON_LABELS, dayLabel, messageTime, messageView, systemText } from './model'
 import { Props } from './Props'
+import { TicketDrawers } from './TicketDrawers'
 import { useNow } from '../../kit'
 import css from './Detail.module.css'
 
@@ -28,7 +29,14 @@ function useMediaQuery(query: string): boolean {
   return matches
 }
 
-export function Detail({ id, backHref }: { id: string | null; backHref: string }) {
+/** 用户 / 订单抽屉：当前开着的、某个抽屉的链接（打开留历史）、换页签或关上（回写地址） */
+export type DrawerControl = {
+  drawer: TicketDrawer | null
+  drawerHref: (d: TicketDrawer) => string
+  onDrawer: (d: TicketDrawer | null) => void
+}
+
+export function Detail({ id, backHref, ...dc }: { id: string | null; backHref: string } & DrawerControl) {
   const q = useTicketDetail(id)
   if (id === null) return <Empty bare className={css.detailEmpty} title="选择一张工单" description="对话、指派与状态都在这里处理。" />
   if (q.isPending) {
@@ -57,13 +65,21 @@ export function Detail({ id, backHref }: { id: string | null; backHref: string }
       />
     )
   }
-  return <Loaded key={q.data.id} t={q.data} backHref={backHref} />
+  return <Loaded key={q.data.id} t={q.data} backHref={backHref} {...dc} />
 }
 
-function Loaded({ t, backHref }: { t: TicketDetail; backHref: string }) {
+function Loaded({ t, backHref, drawer, drawerHref, onDrawer }: { t: TicketDetail; backHref: string } & DrawerControl) {
   const now = useNow()
   const compact = useMediaQuery('(max-width: 1279px)')
   const controls = useTicketControls(t)
+  const invalidateTickets = useInvalidateTickets()
+  const userHref = drawerHref({ kind: 'user', tab: 'profile' })
+  const orderHref = t.related_order ? drawerHref({ kind: 'order', id: t.related_order.id }) : null
+  // 关上抽屉：回写地址，再刷新工单（抽屉里可能改了套餐、余额，右栏的套餐要跟上）
+  const closeDrawer = () => {
+    onDrawer(null)
+    void invalidateTickets()
+  }
 
   return (
     <div className={compact ? css.detail : `${css.detail} ${css.withProps}`}>
@@ -80,19 +96,18 @@ function Loaded({ t, backHref }: { t: TicketDetail; backHref: string }) {
           </div>
           <div className={css.meta}>
             <span className={css.mono}>{t.ticket_no}</span>
-            <span>{t.user_email}</span>
+            <a href={userHref} title="在这里打开用户详情">
+              {t.user_email}
+            </a>
             <span>创建于 {messageTime(t.created_at, now)}</span>
             {compact && (
               <>
                 {t.user_active_plan && <span>{t.user_active_plan}</span>}
                 <span>{CATEGORY_LABELS[t.category]}</span>
-                {t.related_order && (
+                {t.related_order && orderHref && (
                   <span>
                     关联订单{' '}
-                    <a
-                      className={css.mono}
-                      href={href(`/billing/orders/${encodeURIComponent(t.related_order.id)}`)}
-                    >
+                    <a className={css.mono} href={orderHref}>
                       {t.related_order.order_no}
                     </a>
                   </span>
@@ -124,8 +139,15 @@ function Loaded({ t, backHref }: { t: TicketDetail; backHref: string }) {
         <Messages t={t} now={now} />
         <Composer ticket={t} />
       </section>
-      {!compact && <Props t={t} controls={controls} />}
+      {!compact && <Props t={t} controls={controls} userHref={userHref} orderHref={orderHref} />}
       {controls.dialogs}
+      <TicketDrawers
+        drawer={drawer}
+        userId={t.user_id}
+        now={now}
+        onTab={(tab) => onDrawer({ kind: 'user', tab })}
+        onClose={closeDrawer}
+      />
     </div>
   )
 }

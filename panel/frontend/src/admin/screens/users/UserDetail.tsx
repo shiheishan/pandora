@@ -6,7 +6,7 @@ import { Button, Menu, QueryView, Tag } from '../../../ui'
 import { Avatar, Callout, CopyButton, DetailPage, StatusBanner, StatusDot } from '../../kit'
 import { useInvalidateUsers, useUser, type UserDetail as UserDetailData } from './api'
 import css from './Detail.module.css'
-import { dotTone, headerTarget } from './detail'
+import { dotTone, headerTarget, type DetailTab } from './detail'
 import { GrantTrafficDialog } from './GrantTrafficDialog'
 import { ProfileTab } from './ProfileTab'
 import { NodeAccessTab } from './NodeAccessTab'
@@ -23,12 +23,6 @@ import { isDialogAction, isStatusAction, STATUS_ACTIONS, type DialogAction, type
 import { useSetStatus } from './statusAction'
 import { UserDialogs, userMenuEntries } from './UserMore'
 
-export type DetailTab = 'profile' | 'sub' | 'traffic' | 'orders' | 'referral' | 'timeline' | 'risk' | 'access' | 'grants'
-
-export function isDetailTab(v: string | undefined): v is DetailTab {
-  return v === 'profile' || v === 'sub' || v === 'traffic' || v === 'orders' || v === 'referral' || v === 'timeline' || v === 'risk' || v === 'access' || v === 'grants'
-}
-
 const DETAIL_TABS: ReadonlyArray<{ value: DetailTab; label: string }> = [
   { value: 'profile', label: '资料' },
   { value: 'sub', label: '订阅与设备' },
@@ -41,21 +35,33 @@ const DETAIL_TABS: ReadonlyArray<{ value: DetailTab; label: string }> = [
   { value: 'access', label: '节点访问' },
 ]
 
-/** 用户详情整页（kit DetailPage）：加载 / 出错 / 404 由 QueryView 接住，拿到数据进 Body */
-export function UserDetail({ id, tab, onTab, backHref, now }: { id: string; tab: DetailTab; onTab: (t: DetailTab) => void; backHref: string; now: Date }) {
+type DetailProps = {
+  id: string
+  tab: DetailTab
+  onTab: (t: DetailTab) => void
+  /** 整页的返回链接；放进抽屉（工单里看用户）时不给 */
+  backHref?: string
+  /** 放进抽屉：单栏，右栏排到下面 */
+  stacked?: boolean
+  now: Date
+}
+
+/** 用户详情（kit DetailPage）：整页 /users/list/<id> 与工单里的用户抽屉共用；加载 / 出错 / 404 由 QueryView 接住，拿到数据进 Body */
+export function UserDetail({ id, tab, onTab, backHref, stacked, now }: DetailProps) {
   const q = useUser(id)
   const d = q.data as UserDetailData | undefined
+  const back = backHref === undefined ? undefined : { href: backHref, label: '用户列表' }
   if (!d) {
     return (
-      <DetailPage back={{ href: backHref, label: '用户列表' }} title="用户详情">
+      <DetailPage back={back} title="用户详情">
         <QueryView query={q} rows={6} isEmpty={() => false} empty={null}>{() => null}</QueryView>
       </DetailPage>
     )
   }
-  return <Body key={d.id} d={d} tab={tab} onTab={onTab} backHref={backHref} now={now} />
+  return <Body key={d.id} d={d} tab={tab} onTab={onTab} back={back} stacked={stacked} now={now} />
 }
 
-function Body({ d, tab, onTab, backHref, now }: { d: UserDetailData; tab: DetailTab; onTab: (t: DetailTab) => void; backHref: string; now: Date }) {
+function Body({ d, tab, onTab, back, stacked, now }: { d: UserDetailData; tab: DetailTab; onTab: (t: DetailTab) => void; back?: { href: string; label: string }; stacked?: boolean; now: Date }) {
   const [balanceOpen, setBalanceOpen] = useState(false)
   const [grantOpen, setGrantOpen] = useState(false)
   const [dialog, setDialog] = useState<DialogAction | null>(null)
@@ -93,7 +99,8 @@ function Body({ d, tab, onTab, backHref, now }: { d: UserDetailData; tab: Detail
   return (
     <>
       <DetailPage
-        back={{ href: backHref, label: '用户列表' }}
+        back={back}
+        stacked={stacked}
         lead={<Avatar size="lg" text={deleted ? '#' : initial(d.email, d.display_name)} />}
         title={userLabel(d)}
         meta={

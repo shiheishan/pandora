@@ -1,5 +1,4 @@
 import { ArrowUp01Icon } from '@hugeicons/core-free-icons'
-import { href } from '../../../core/router'
 import { Button } from '../../../ui'
 import type { TicketDetail } from './api'
 import type { TicketControls } from './Controls'
@@ -7,7 +6,8 @@ import { CATEGORY_LABELS, CLOSED_REASON_LABELS, PRIORITY_LABELS, slaLines } from
 import { useNow } from '../../kit'
 import css from './Props.module.css'
 
-export function Props({ t, controls }: { t: TicketDetail; controls: TicketControls }) {
+/** userHref / orderHref：在工单页上打开用户、关联订单抽屉的链接（地址带 u / o，见 drawer.ts） */
+export function Props({ t, controls, userHref, orderHref }: { t: TicketDetail; controls: TicketControls; userHref: string; orderHref: string | null }) {
   const now = useNow()
   const sla = slaLines(t, now)
 
@@ -57,7 +57,9 @@ export function Props({ t, controls }: { t: TicketDetail; controls: TicketContro
       <div className={css.pr}>
         <span>邮箱</span>
         <div className={css.v} title={t.user_email}>
-          <span>{t.user_email}</span>
+          <a className={css.link} href={userHref}>
+            {t.user_email}
+          </a>
         </div>
       </div>
       <div className={css.pr}>
@@ -68,20 +70,17 @@ export function Props({ t, controls }: { t: TicketDetail; controls: TicketContro
       </div>
       <div className={css.pr}>
         <span />
-        <a className={css.link} href={href(`/users/list/${encodeURIComponent(t.user_id)}`)}>
+        <a className={css.link} href={userHref}>
           查看用户 →
         </a>
       </div>
 
-      {t.related_order && (
+      {t.related_order && orderHref && (
         <>
           <h4>关联订单</h4>
           <div className={css.pr}>
             <span>订单</span>
-            <a
-              className={`${css.mono} ${css.link}`}
-              href={href(`/billing/orders/${encodeURIComponent(t.related_order.id)}`)}
-            >
+            <a className={`${css.mono} ${css.link}`} href={orderHref}>
               {t.related_order.order_no}
             </a>
           </div>

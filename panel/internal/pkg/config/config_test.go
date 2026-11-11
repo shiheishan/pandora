@@ -131,6 +131,24 @@ func TestValidateMasterKeyTooShort(t *testing.T) {
 	}
 }
 
+// 运维令牌可选：不配为空、配了只认环境变量且至少 32 字节。
+func TestOpsToken(t *testing.T) {
+	setMinimalValidEnv(t)
+	cfg, err := Load("")
+	if err != nil || cfg.Secrets.OpsToken.Reveal() != "" {
+		t.Fatalf("不配运维令牌应能启动且为空：%v", err)
+	}
+	t.Setenv("PANDORA_SECRETS_OPS_TOKEN", strings.Repeat("o", 31))
+	if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "ops_token") {
+		t.Fatalf("短于 32 字节应拒绝：%v", err)
+	}
+	t.Setenv("PANDORA_SECRETS_OPS_TOKEN", strings.Repeat("o", 32))
+	cfg, err = Load("")
+	if err != nil || cfg.Secrets.OpsToken.Reveal() != strings.Repeat("o", 32) {
+		t.Fatalf("32 字节应接受：%v", err)
+	}
+}
+
 func base64Short() string {
 	return "YWJj" // "abc"
 }

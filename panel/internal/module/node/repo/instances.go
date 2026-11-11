@@ -45,9 +45,10 @@ WHERE id = ?
 	).Error
 }
 
-// TouchInstanceHeartbeat 写这台机器的最后心跳时间（每拍写）。
-func (r *Repo) TouchInstanceHeartbeat(ctx context.Context, instanceID uuid.UUID, at time.Time) error {
-	return r.d.Conn(ctx).Exec(`UPDATE server_instances SET last_heartbeat_at = ? WHERE id = ?`, at, instanceID).Error
+// TouchInstanceHeartbeat 写这台机器的最后心跳时间；库里的值不早于 staleBefore 时不写（读路径上的写，没必要每拍写）。
+func (r *Repo) TouchInstanceHeartbeat(ctx context.Context, instanceID uuid.UUID, at, staleBefore time.Time) error {
+	return r.d.Conn(ctx).Exec(`UPDATE server_instances SET last_heartbeat_at = ?
+WHERE id = ? AND (last_heartbeat_at IS NULL OR last_heartbeat_at <= ?)`, at, instanceID, staleBefore).Error
 }
 
 // InstanceRow 是后台机器列表的一行：实例本身加它当前有效身份的状态。

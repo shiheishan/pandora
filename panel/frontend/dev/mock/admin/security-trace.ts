@@ -20,6 +20,8 @@ export interface TraceFetchEvent {
   ip: string
   ua: string
   result: string
+  /** 运维拉取（照 Go 的 subscription_fetch_log.ops）：溯源不算它 */
+  ops?: boolean
 }
 export interface TraceUserInfo {
   id: string
@@ -105,7 +107,7 @@ function buildClients(deps: TraceDeps, sinceMs: number): { families: ClientRow[]
   const group = (keyOf: (f: TraceFetchEvent) => string): ClientRow[] => {
     const m = new Map<string, { n: number; failed: number; ips: Set<string>; users: Set<string> }>()
     for (const f of deps.fetches) {
-      if (!inWindow(f.at, sinceMs)) continue
+      if (f.ops || !inWindow(f.at, sinceMs)) continue
       const k = keyOf(f)
       let g = m.get(k)
       if (!g) {
@@ -191,7 +193,7 @@ interface FetchIPBucket {
 function fetchByIP(deps: TraceDeps, sinceMs: number): Map<string, FetchIPBucket> {
   const map = new Map<string, FetchIPBucket>()
   for (const f of deps.fetches) {
-    if (!inWindow(f.at, sinceMs)) continue
+    if (f.ops || !inWindow(f.at, sinceMs)) continue
     const ip = normIP(f.ip)
     if (!ip) continue
     let g = map.get(ip)
@@ -206,7 +208,7 @@ function fetchByIP(deps: TraceDeps, sinceMs: number): Map<string, FetchIPBucket>
   for (const [ip, g] of map) {
     const ids = new Set<string>()
     for (const f of deps.fetches) {
-      if (!inWindow(f.at, sinceMs) || normIP(f.ip) !== ip || !f.user?.id) continue
+      if (f.ops || !inWindow(f.at, sinceMs) || normIP(f.ip) !== ip || !f.user?.id) continue
       ids.add(f.user.id)
     }
     const sorted = [...ids].sort()
@@ -307,7 +309,7 @@ function fetchWindowTotals(deps: TraceDeps, sinceMs: number) {
   let fetches = 0
   let failures = 0
   for (const f of deps.fetches) {
-    if (!inWindow(f.at, sinceMs)) continue
+    if (f.ops || !inWindow(f.at, sinceMs)) continue
     fetches++
     if (f.result !== 'ok') failures++
   }
@@ -522,7 +524,7 @@ interface FetchUserAgg {
 
 /** 拉取一路按用户（照 TraceFetchUsers） */
 function buildFetchUsers(deps: TraceDeps, sinceMs: number): Map<string, FetchUserAgg> {
-  const rows = deps.fetches.filter((f) => f.user?.id && inWindow(f.at, sinceMs))
+  const rows = deps.fetches.filter((f) => !f.ops && f.user?.id && inWindow(f.at, sinceMs))
   const usersOnIP = new Map<string, Set<string>>()
   for (const f of rows) {
     const ip = normIP(f.ip)

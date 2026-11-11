@@ -347,10 +347,11 @@ func TestQueryNodesHookFieldsPG(t *testing.T) {
 	pool := n.PoolIDs[0]
 	cat.plans[pool] = []string{"甲", "乙"}
 
-	if err := e.svc.repo.InsertMetric(ctx, repo.MetricRow{
-		ServerID: srv.ID, RecordedAt: time.Now().UTC().Truncate(time.Microsecond), CPUBp: 1234,
+	metricAt := time.Now().UTC().Truncate(time.Microsecond)
+	if _, err := e.svc.repo.RecordBeat(ctx, repo.BeatWrite{ServerID: srv.ID, At: metricAt, InstanceStaleBefore: metricAt, Metric: &repo.MetricRow{
+		RecordedAt: metricAt, CPUBp: 1234,
 		MemUsedBytes: 512 << 20, MemTotalBytes: 1 << 30, DiskUsedBytes: 10 << 30, DiskTotalBytes: 40 << 30,
-	}); err != nil {
+	}}); err != nil {
 		t.Fatal(err)
 	}
 

@@ -24,14 +24,14 @@ func (r *Repo) Registrations(ctx context.Context, since time.Time, limit int) ([
 			SELECT actor_id, ip_hash, ip_enc, occurred_at
 			  FROM audit_events
 			 WHERE action = 'user.registered' AND actor_kind = 'user' AND actor_id IS NOT NULL
-			   AND occurred_at > ?
+			   AND occurred_at > ? AND NOT ops
 			 ORDER BY occurred_at DESC, id DESC
 			 LIMIT ?
 		), same AS (
 			SELECT g.ip_hash, count(DISTINCT g.actor_id)::int AS n
 			  FROM audit_events g
 			 WHERE g.action = 'user.registered' AND g.actor_kind = 'user'
-			   AND g.ip_hash IN (SELECT ip_hash FROM reg WHERE ip_hash IS NOT NULL)
+			   AND g.ip_hash IN (SELECT ip_hash FROM reg WHERE ip_hash IS NOT NULL) AND NOT g.ops
 			 GROUP BY g.ip_hash
 		)
 		SELECT reg.actor_id, reg.ip_enc, reg.occurred_at, COALESCE(same.n, 0) AS same_ip

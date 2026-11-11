@@ -300,7 +300,7 @@ function GroupDialog({ group, base, pools, taken, onClose }: GroupDialogProps) {
       onClose={onClose}
       eyebrow="敏感操作 · 需要重新认证"
       title={group ? `修改「${group.pool_name}」的覆盖` : '新增权限组覆盖'}
-      subtitle="覆盖只作用于这个池里的节点；要写原因，会进审计"
+      subtitle="覆盖只作用于这个池里的节点；改动进审计，原因选填"
       size={560}
       dismissible={!busy}
       actions={

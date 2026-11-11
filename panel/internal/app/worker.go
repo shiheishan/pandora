@@ -83,29 +83,21 @@ func runWorker(ctx context.Context, configPath string) error {
 	}
 
 	var metricsSrv *http.Server
-	var inspector *asynq.Inspector
 	if addr := cfg.MetricsAddr; addr != "" {
 		reg, err := newMetricsRegistry(r)
 		if err != nil {
 			return err
 		}
-		// 队列指标（asynq_*：各队列积压、延迟、处理与失败数），每次拉取时查 Redis
-		inspector = asynq.NewInspector(redisOpt)
-		reg.MustRegister(asynqmetrics.NewQueueMetricsCollector(inspector))
+		// 队列指标（asynq_*：各队列积压、延迟、处理与失败数），每次拉取时查 Redis；Inspector 与系统状态页共用，随 svc.close 关
+		reg.MustRegister(asynqmetrics.NewQueueMetricsCollector(svc.inspector))
 		metricsSrv = metrics.NewServer(addr, reg)
 	}
 
 	if err := srv.Start(mux); err != nil {
-		if inspector != nil {
-			_ = inspector.Close()
-		}
 		return fmt.Errorf("启动 asynq worker: %w", err)
 	}
 	if err := sched.Start(); err != nil {
 		srv.Shutdown()
-		if inspector != nil {
-			_ = inspector.Close()
-		}
 		return fmt.Errorf("启动 asynq 调度器: %w", err)
 	}
 
@@ -141,9 +133,6 @@ func runWorker(ctx context.Context, configPath string) error {
 		if err := metricsSrv.Shutdown(shutCtx); err != nil {
 			r.log.Warn("关闭指标服务", zap.Error(err))
 		}
-	}
-	if inspector != nil {
-		_ = inspector.Close()
 	}
 	return nil
 }

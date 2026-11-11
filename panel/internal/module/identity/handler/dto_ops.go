@@ -271,6 +271,7 @@ type profileFetchResponse struct {
 	Result string    `json:"result"`
 	Format string    `json:"format"`
 	At     time.Time `json:"at"`
+	Ops    bool      `json:"ops,omitempty"`
 }
 
 // accessLogResponse 是访问明细列表。
@@ -292,6 +293,8 @@ type accessLogItem struct {
 	UserAgent       string    `json:"user_agent,omitempty"`
 	Outcome         string    `json:"outcome,omitempty"`
 	OccurredAt      time.Time `json:"occurred_at"`
+	// Ops 为真是我们自己的运维请求，后台标「运维」
+	Ops bool `json:"ops,omitempty"`
 }
 
 // ipClustersResponse 是同源 IP 聚类列表。
@@ -378,7 +381,7 @@ func profileFrom(p service.UserProfile) userProfileResponse {
 	fetches := make([]profileFetchResponse, 0, len(p.Fetches))
 	for _, f := range p.Fetches {
 		fetches = append(fetches, profileFetchResponse{
-			IP: f.IP, UA: f.UserAgent, Family: f.Family, Result: f.Result, Format: f.Format, At: f.At,
+			IP: f.IP, UA: f.UserAgent, Family: f.Family, Result: f.Result, Format: f.Format, At: f.At, Ops: f.Ops,
 		})
 	}
 	return userProfileResponse{
@@ -433,6 +436,7 @@ func accessItemFrom(it service.AccessItem) accessLogItem {
 		UserAgent:   it.UserAgent,
 		Outcome:     it.Outcome,
 		OccurredAt:  it.At,
+		Ops:         it.Ops,
 	}
 	if it.UserID != nil {
 		row.UserID = it.UserID.String()

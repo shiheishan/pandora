@@ -201,7 +201,14 @@ func (r *Repo) SetNodeServer(ctx context.Context, id uuid.UUID, expected int64, 
 	if res.Error != nil {
 		return false, inventoryErr(res.Error)
 	}
-	return res.RowsAffected == 1, nil
+	if res.RowsAffected != 1 {
+		return false, nil
+	}
+	// 每台机器各自报的那份（server_instance_nodes）同样作废
+	if err := r.d.Conn(ctx).Exec(`DELETE FROM server_instance_nodes WHERE node_id = ?`, id).Error; err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // SetNodeSortOrder 改节点的排序键。

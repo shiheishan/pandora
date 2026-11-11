@@ -90,6 +90,19 @@ type instanceResponse struct {
 	IdentityStatus string     `json:"identity_status"`
 	IdentityExpiry *time.Time `json:"identity_expires_at"`
 	CreatedAt      time.Time  `json:"created_at"`
+	// Nodes：这台机器自己报的节点状态汇总（多机时与服务器合并的那份可能不同）
+	Nodes instanceNodesResponse `json:"nodes"`
+}
+
+// instanceNodesResponse 是一台机器上节点的汇总：expected 是面板要这台服务器跑的节点数。
+type instanceNodesResponse struct {
+	Expected      int `json:"expected"`
+	Running       int `json:"running"`
+	Degraded      int `json:"degraded"`
+	Down          int `json:"down"`
+	ConfigCurrent int `json:"config_current"`
+	ConfigLagging int `json:"config_lagging"`
+	ConfigFailed  int `json:"config_failed"`
 }
 
 type instancesResponse struct {
@@ -104,6 +117,10 @@ func instancesResponseFrom(in []service.InstanceView) instancesResponse {
 			Version: v.Version, Online: v.Online, LastHeartbeatAt: utcPtr(v.LastHeartbeatAt), Transport: v.Transport,
 			ConfiguredTransports: append([]string{}, v.ConfiguredTransports...),
 			IdentityStatus:       v.IdentityStatus, IdentityExpiry: utcPtr(v.IdentityExpiry), CreatedAt: v.CreatedAt.UTC(),
+			Nodes: instanceNodesResponse{
+				Expected: v.Nodes.Expected, Running: v.Nodes.Running, Degraded: v.Nodes.Degraded, Down: v.Nodes.Down,
+				ConfigCurrent: v.Nodes.ConfigCurrent, ConfigLagging: v.Nodes.ConfigLagging, ConfigFailed: v.Nodes.ConfigFailed,
+			},
 		}
 	}
 	return out

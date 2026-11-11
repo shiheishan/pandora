@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { MockContext, MockModule, MockResult } from '../types.ts'
 import { orders } from './billing-store.ts'
+import { userStore } from './users.ts'
 
 // ---------------------------------------------------------------------------
 // 状态放在模块级变量里，vite 重启即复原。时间相对启动时刻生成。
@@ -195,6 +196,19 @@ for (let i = 0; i < 26; i++) {
       msg('agent', '唐一鸣', '属于正常波动，不同线路出口不同。', (59 + i) * 60),
     ]),
   )
+}
+
+// 工单里点用户开的是用户详情抽屉：提单人要是用户列表里真有的人（按邮箱名对上，邮箱随之对齐），
+// 关联订单那张单的提单人就是下单的人；对不上的照旧是随机 id（抽屉里显示「不存在或已删除」）
+for (const r of rows) {
+  const local = r.user_email.split('@')[0]
+  const u = r.related_order_id
+    ? userStore.find((x) => x.id === orders.find((o) => o.id === r.related_order_id)?.user_id)
+    : userStore.find((x) => x.email.split('@')[0] === local)
+  if (u) {
+    r.user_id = u.id
+    r.user_email = u.email
+  }
 }
 
 // 设计稿给了 13 条快捷回复，撑起「前 4 个 + 全部 N」浮层

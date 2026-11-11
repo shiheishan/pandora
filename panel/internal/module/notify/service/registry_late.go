@@ -1,7 +1,7 @@
 package service
 
 // 本文件登记迟到付款自动转入余额的通知模板（用户 2026-11-10 定：订单取消或超时后才收到的钱自动转入余额，用户和管理员都要知道）。
-// 默认内容必须与迁移 00131 的种子逐字一致（TestSeedTemplatesMatchRegistry 对照）。
+// 默认内容必须与迁移 00129 的种子逐字一致（TestSeedTemplatesMatchRegistry 对照）。
 
 // TemplateLateApplied 是订单已取消或超时、付款才到账，钱已自动转入用户余额后发给用户的通知。
 const TemplateLateApplied = "order.late_applied"

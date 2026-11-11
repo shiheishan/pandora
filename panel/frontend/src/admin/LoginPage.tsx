@@ -253,7 +253,7 @@ export function LoginPage() {
                   <span className={css.chipIcon}>
                     <HugeiconsIcon icon={Shield01Icon} size={13} strokeWidth={2} />
                   </span>
-                  敏感操作二次认证
+                  登录来源可追溯
                 </span>
               </div>
               <div className={`${css.floatingChip} ${css.chip3}`}>

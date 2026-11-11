@@ -1,5 +1,5 @@
 import { heartbeatLabel, protocolLabel, type Tone } from './logic'
-import type { NodeRow, Pool, PoolStatus, Server, ServerStatus, ServerUpgradeResponse, UpgradeStatus } from './schemas'
+import type { NodeRow, Pool, PoolStatus, Server, ServerInstance, ServerStatus, ServerUpgradeResponse, UpgradeStatus } from './schemas'
 
 // ---------------------------------------------------------------------------
 // 服务器状态
@@ -166,6 +166,20 @@ export function transportLabel(t: string): string {
     default:
       return ''
   }
+}
+
+/**
+ * 机器列表里一台机器的节点汇总（后端 instance.nodes，这台机器自己报的心跳与配置回执）：
+ * 「节点 运行 3/4 · 配置落后 1 · 装不上 1」；面板没让这台服务器跑任何节点时返回空串
+ */
+export function instanceNodesLabel(n: ServerInstance['nodes']): string {
+  if (n.expected === 0) return ''
+  const parts = [`节点 运行 ${n.running}/${n.expected}`]
+  if (n.degraded > 0) parts.push(`降级 ${n.degraded}`)
+  if (n.down > 0) parts.push(`没起来 ${n.down}`)
+  if (n.config_lagging > 0) parts.push(`配置落后 ${n.config_lagging}`)
+  if (n.config_failed > 0) parts.push(`装不上 ${n.config_failed}`)
+  return parts.join(' · ')
 }
 
 export function serverSubtitle(s: Pick<Server, 'region' | 'public_ipv4' | 'public_ipv6' | 'agent_version' | 'transport'>): string {

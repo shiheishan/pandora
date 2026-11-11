@@ -110,7 +110,7 @@ func (r *Repo) LinksByUser(ctx context.Context, userID uuid.UUID, since time.Tim
 		       sc.last_fetched_at,
 		       (SELECT count(DISTINCT f.ip_hash)::int
 		          FROM subscription_fetch_log f
-		         WHERE f.credential_id = sc.id AND f.result = 'ok' AND f.fetched_at > ?) AS distinct_sources,
+		         WHERE f.credential_id = sc.id AND f.result = 'ok' AND f.fetched_at > ? AND NOT f.ops) AS distinct_sources,
 		       s.status AS status,
 		       s.current_period_end AS period_end,
 		       s.renewal_closed_at

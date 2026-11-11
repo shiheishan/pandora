@@ -60,8 +60,9 @@ const COMPONENT_NAMES: Record<SystemComponent['key'], string> = {
   backup: '数据库备份',
   disk: '磁盘空间',
   jobs: '后台作业',
+  task_queues: '任务队列',
   subscription_pull: '订阅拉取',
-  tls_certs: '对外证书',
+  tls_certs: '域名与证书',
   node_access: '节点访问留证',
 }
 
@@ -82,6 +83,9 @@ function rowTarget(c: SystemComponent): Target | undefined {
 }
 
 const num = (v: number | null | undefined) => (v == null ? '—' : formatCount(v))
+
+// 送达耗时：一分钟内写秒，以上写分钟（四舍五入）
+const secondsText = (s: number) => (s < 60 ? `${s} 秒` : `${Math.round(s / 60)} 分钟`)
 
 function stateTone(state: ComponentState): 'ok' | 'warn' | 'bad' | 'off' {
   switch (state) {
@@ -156,8 +160,20 @@ function computeMetric(c: SystemComponent): string {
     case 'payment_callbacks':
       return `${num(c.metrics.pending)} 积压`
     case 'mail':
-    case 'telegram':
-      return `${num(c.metrics.queued)} 排队`
+    case 'telegram': {
+      const m = c.metrics
+      const queued = `${num(m.queued)} 排队`
+      if (m.oldest_wait_minutes != null && m.oldest_wait_minutes > 0) return `${queued} · 最老 ${m.oldest_wait_minutes} 分钟`
+      if (m.sent_p95_seconds != null) return `${queued} · p95 ${secondsText(m.sent_p95_seconds)}`
+      return queued
+    }
+    case 'task_queues': {
+      const m = c.metrics
+      if (m.workers === 0) return '没有 worker'
+      const pending = `${num(m.pending)} 积压`
+      const wait = m.oldest_wait_seconds ?? 0
+      return wait >= 60 ? `${pending} · 最老 ${Math.floor(wait / 60)} 分钟` : pending
+    }
     case 'sse':
       return `${num(c.metrics.connections)} 连接`
     case 'backup':

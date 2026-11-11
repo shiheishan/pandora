@@ -43,4 +43,4 @@ panel 与 pdnd 是两个独立的 Go module。两端之间的契约分两类：�
 
 - 原因码四个：`dial_failed` / `tls_failed` / `not_tls13` / `timeout`，pdnd `node/reality_probe.go` 的常量、面板 `session_store.go` 入库（认不出的记 `unknown`，库里 CHECK `^[a-z0-9_]{1,32}$`）、前端 `runtime.ts` 的 `REALITY_REASON_TEXT` 一一对应，加码三处一起加。
 - 组号是 TLS 的 named group 编号：4588 = X25519MLKEM768、29 = X25519（前端 `realityGroupName`），0 = 未知。
-- 落 `nodes.reality_*` 七列（node 模块属主），心跳里变了才写（`UpdateNodeRuntimes` 同一条 SQL，IS DISTINCT FROM），心跳里没带时清空；绑定、解绑、删服务器时与运行状态一起清。只出后台节点 DTO 的 `reality_target`，门户与订阅不出。
+- 落 `nodes.reality_*` 七列（node 模块属主），心跳里变了才写（`repo.RecordBeat` 的 `changed` 一段，IS DISTINCT FROM），心跳里没带时清空；绑定、解绑、删服务器时与运行状态一起清。只出后台节点 DTO 的 `reality_target`，门户与订阅不出。

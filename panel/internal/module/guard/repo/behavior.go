@@ -2,7 +2,6 @@ package repo
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"time"
 
@@ -35,11 +34,13 @@ func (r *Repo) PullDailyOf(ctx context.Context, userID uuid.UUID, since time.Tim
 
 // LatestPullDay 返回已汇总的最晚日期；一天都没汇总过返回零值。
 func (r *Repo) LatestPullDay(ctx context.Context) (time.Time, error) {
-	var d sql.NullTime
-	if err := r.d.Conn(ctx).Raw(`SELECT max(day) FROM guard_pull_daily`).Scan(&d).Error; err != nil || !d.Valid {
+	var row struct {
+		Latest *time.Time `gorm:"column:latest"`
+	}
+	if err := r.d.Conn(ctx).Raw(`SELECT max(day) AS latest FROM guard_pull_daily`).Scan(&row).Error; err != nil || row.Latest == nil {
 		return time.Time{}, err
 	}
-	return d.Time, nil
+	return *row.Latest, nil
 }
 
 // ReplaceRuleHits 用这一轮的结果整体替换一批用户的规则命中与判定：先删这些用户旧的，再写新的。

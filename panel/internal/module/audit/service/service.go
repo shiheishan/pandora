@@ -145,6 +145,7 @@ func (s *Service) Write(ctx context.Context, e Event) error {
 		ua := truncateUTF8(cleanText(m.UserAgent), 512)
 		row.UserAgent = &ua
 	}
+	row.Ops = m.Ops
 
 	if err := s.repo.Insert(ctx, &row); err != nil {
 		return fmt.Errorf("写审计: %w", err)

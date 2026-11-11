@@ -27,7 +27,7 @@ func (r *Repo) FetchRows(ctx context.Context, since time.Time, limit int) ([]Fet
 SELECT f.fetched_at AS at, f.ip_enc, f.ua_enc, f.ua_family, f.result, c.user_id
   FROM subscription_fetch_log f
   LEFT JOIN subscription_credentials c ON c.id = f.credential_id
- WHERE f.fetched_at > ?
+ WHERE f.fetched_at > ? AND NOT f.ops
  ORDER BY f.fetched_at DESC
  LIMIT ?`, since, limit).Scan(&rows).Error
 	return rows, mapErr(err)
@@ -53,7 +53,7 @@ SELECT c.user_id,
        count(DISTINCT f.ip_hash)::int AS ips
   FROM subscription_fetch_log f
   JOIN subscription_credentials c ON c.id = f.credential_id
- WHERE f.fetched_at >= ? AND f.fetched_at < ?
+ WHERE f.fetched_at >= ? AND f.fetched_at < ? AND NOT f.ops
  GROUP BY c.user_id, day`, from, to).Scan(&rows).Error
 	return rows, mapErr(err)
 }
@@ -91,7 +91,7 @@ func (r *Repo) FetchRowsByIPHash(ctx context.Context, ipHashHex string, since ti
 SELECT f.fetched_at AS at, f.ip_enc, f.ua_enc, f.ua_family, f.result, c.user_id
   FROM subscription_fetch_log f
   LEFT JOIN subscription_credentials c ON c.id = f.credential_id
- WHERE f.ip_hash = decode(?, 'hex') AND f.fetched_at > ?
+ WHERE f.ip_hash = decode(?, 'hex') AND f.fetched_at > ? AND NOT f.ops
  ORDER BY f.fetched_at DESC
  LIMIT ?`, ipHashHex, since, limit).Scan(&rows).Error
 	return rows, mapErr(err)
@@ -104,7 +104,7 @@ func (r *Repo) FetchRowsByUser(ctx context.Context, userID uuid.UUID, since time
 SELECT f.fetched_at AS at, f.ip_enc, f.ua_enc, f.ua_family, f.result, c.user_id
   FROM subscription_credentials c
   JOIN subscription_fetch_log f ON f.credential_id = c.id
- WHERE c.user_id = ? AND f.fetched_at > ?
+ WHERE c.user_id = ? AND f.fetched_at > ? AND NOT f.ops
  ORDER BY f.fetched_at DESC
  LIMIT ?`, userID, since, limit).Scan(&rows).Error
 	return rows, mapErr(err)

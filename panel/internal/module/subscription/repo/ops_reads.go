@@ -65,6 +65,7 @@ type OpsFetchRow struct {
 	Result    string     `gorm:"column:result"`
 	Format    string     `gorm:"column:format"`
 	FetchedAt time.Time  `gorm:"column:fetched_at"`
+	Ops       bool       `gorm:"column:ops"`
 }
 
 // OpsUsersWithAny 返回至少有过一份订阅的用户 id（升序）。
@@ -149,7 +150,7 @@ func (r *Repo) OpsFetches(ctx context.Context, f OpsFetchFilter) ([]OpsFetchRow,
 	}
 	q := `
 		SELECT s.user_id, f.ip_enc, f.ua_enc, f.ua_family, f.result,
-		       COALESCE(f.format, '') AS format, f.fetched_at
+		       COALESCE(f.format, '') AS format, f.fetched_at, f.ops
 		  FROM subscription_fetch_log f
 		  LEFT JOIN subscriptions s ON s.id = f.subscription_id
 		 WHERE true`
@@ -187,7 +188,7 @@ func (r *Repo) OpsUserFetches(ctx context.Context, userID uuid.UUID, limit int) 
 	var out []OpsFetchRow
 	err := r.d.Conn(ctx).Raw(`
 		SELECT c.user_id, f.ip_enc, f.ua_enc, f.ua_family, f.result,
-		       COALESCE(f.format, '') AS format, f.fetched_at
+		       COALESCE(f.format, '') AS format, f.fetched_at, f.ops
 		  FROM subscription_fetch_log f
 		  JOIN subscription_credentials c ON c.id = f.credential_id
 		 WHERE c.user_id = ?
@@ -208,7 +209,7 @@ func (r *Repo) OpsFetchSources(ctx context.Context, userID uuid.UUID, since time
 		SELECT count(DISTINCT f.ip_hash)::int
 		  FROM subscription_fetch_log f
 		  JOIN subscription_credentials c ON c.id = f.credential_id
-		 WHERE c.user_id = ? AND f.result = 'ok' AND f.fetched_at > ?`, userID, since).Scan(&n).Error
+		 WHERE c.user_id = ? AND f.result = 'ok' AND f.fetched_at > ? AND NOT f.ops`, userID, since).Scan(&n).Error
 	if err != nil {
 		return 0, mapErr(err)
 	}

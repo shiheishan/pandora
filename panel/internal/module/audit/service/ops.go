@@ -105,6 +105,7 @@ func (s *Service) AccessEvents(ctx context.Context, q AccessQuery) ([]AccessEven
 			ResourceType: resType,
 			ResourceID:   row.ResourceID,
 			At:           row.OccurredAt,
+			Ops:          row.Ops,
 		})
 	}
 	return out, nil

@@ -74,7 +74,7 @@ func runXbCommission(ctx context.Context, svc *services, users []xbUser, apply b
 			}
 			moved, err := svc.commission.ImportOpening(ctx, ex.ID, decimal.New(u.CommissionBalance, -2), commissionsvc.OpeningSourceXboard)
 			if err != nil {
-				return fmt.Errorf("Xboard 用户 %d: %w", u.ID, err)
+				return fmt.Errorf("导入 Xboard 用户 %d: %w", u.ID, err)
 			}
 			if !moved {
 				rep.AlreadyDone++

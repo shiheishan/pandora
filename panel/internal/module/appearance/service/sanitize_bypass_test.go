@@ -93,7 +93,7 @@ func assertTreeAllowed(t *testing.T, name, out string) {
 							t.Errorf("%s: %s 里出现 %s，输出：%q", name, key, bad, out)
 						}
 					}
-					if key == "src" && !(isSitePath(a.Val) || strings.HasPrefix(v, "data:image/")) {
+					if key == "src" && !isSitePath(a.Val) && !strings.HasPrefix(v, "data:image/") {
 						t.Errorf("%s: img src 不是站内路径或 data:image：%q", name, a.Val)
 					}
 					if key == "href" && isLoginLink(a.Val) {

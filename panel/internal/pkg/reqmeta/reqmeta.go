@@ -8,6 +8,9 @@ import "context"
 type Meta struct {
 	IP        string
 	UserAgent string
+	// Ops 为真表示这是我们自己的运维请求（带对了运维令牌，httpx.OpsMark 认的）：防御不计数不拦，
+	// 拉取日志与审计照记但标成运维，溯源、风控、团伙等统计不算它。
+	Ops bool
 }
 
 type key struct{}

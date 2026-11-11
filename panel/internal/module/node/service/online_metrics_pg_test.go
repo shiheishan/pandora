@@ -128,8 +128,8 @@ func TestRecordAndReadNodeMetricsPG(t *testing.T) {
 	const mib, gib = 1 << 20, 1 << 30
 	record := func(at time.Time, m HostMetrics) {
 		t.Helper()
-		if err := e.svc.RecordMetrics(ctx, f.server, m, at); err != nil {
-			t.Fatalf("RecordMetrics %v: %v", at, err)
+		if err := e.svc.RecordHeartbeat(ctx, f.server, nil, &m, at); err != nil {
+			t.Fatalf("RecordHeartbeat %v: %v", at, err)
 		}
 	}
 	record(now.Add(-2*time.Hour), HostMetrics{CPUBp: 100, MemTotalBytes: gib})
@@ -206,7 +206,7 @@ func TestLatestServerMetricsPG(t *testing.T) {
 		{withMem, now.Add(-time.Minute), HostMetrics{CPUBp: 1234, MemUsedBytes: 1, MemTotalBytes: 3}},
 		{noMem, now.Add(-time.Minute), HostMetrics{CPUBp: 50}},
 	} {
-		if err := e.svc.RecordMetrics(ctx, c.server, c.m, c.at); err != nil {
+		if err := e.svc.RecordHeartbeat(ctx, c.server, nil, &c.m, c.at); err != nil {
 			t.Fatal(err)
 		}
 	}

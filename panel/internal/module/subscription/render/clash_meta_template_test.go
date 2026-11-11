@@ -42,11 +42,11 @@ func TestClashMetaGroupsFollowQiqiyunTemplate(t *testing.T) {
 	}
 
 	failover := groupLine(t, body, "故障转移")
-	if !strings.Contains(failover, "type: fallback") || strings.Contains(failover, "剩余流量") {
-		t.Fatalf("故障转移应是 fallback 且不含信息节点: %s", failover)
+	if !strings.Contains(failover, "type: fallback") || !strings.Contains(failover, "expected-status: 204") || strings.Contains(failover, "剩余流量") {
+		t.Fatalf("故障转移应是 fallback、只认 204 且不含信息节点: %s", failover)
 	}
-	if auto := groupLine(t, body, "自动选择"); strings.Contains(auto, "剩余流量") || !strings.Contains(auto, "lazy: true") {
-		t.Fatalf("自动选择不含信息节点且 lazy: %s", auto)
+	if auto := groupLine(t, body, "自动选择"); strings.Contains(auto, "剩余流量") || !strings.Contains(auto, "lazy: true") || !strings.Contains(auto, "expected-status: 204") {
+		t.Fatalf("自动选择不含信息节点、lazy 且只认 204: %s", auto)
 	}
 	if !strings.Contains(groupLine(t, body, "流媒体"), "[节点选择,") {
 		t.Fatal("流媒体应跟节点选择")
@@ -69,7 +69,7 @@ func TestClashMetaDNSFollowQiqiyunTemplate(t *testing.T) {
 	for _, want := range []string{
 		"cache-algorithm: arc",
 		"enhanced-mode: redir-host",
-		"proxy-server-nameserver:",
+		`proxy-server-nameserver: ["https://223.5.5.5/dns-query#DIRECT", "https://doh.pub/dns-query#DIRECT"]`,
 		"default-nameserver:",
 	} {
 		if !strings.Contains(body, want) {

@@ -75,6 +75,7 @@ func (s *Service) fetchLogRow(ctx context.Context, d *Delivery, e fetchEntry) *m
 		Result:         e.result,
 		NodeCount:      e.nodeCount,
 		BytesSent:      e.bytesSent,
+		Ops:            meta.Ops,
 	}
 	if e.format != "" {
 		f := string(e.format)
@@ -120,7 +121,8 @@ func (s *Service) logFetch(ctx context.Context, d *Delivery, e fetchEntry) {
 // recordFetch 在一个事务里记下一次成功（或过期提示）拉取：凭据的拉取次数与时间、拉取日志。
 func (s *Service) recordFetch(ctx context.Context, d *Delivery, e fetchEntry) error {
 	return s.tx.Do(ctx, func(ctx context.Context) error {
-		if e.credID != nil {
+		// 运维拉取不改凭据的「最近拉取」（那是给用户与后台看的用户行为）
+		if e.credID != nil && !reqmeta.From(ctx).Ops {
 			if err := s.repo.TouchCredential(ctx, *e.credID, s.clock()); err != nil {
 				return subErr(err)
 			}

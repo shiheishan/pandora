@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -70,4 +71,28 @@ func TestOpenInstancesCoexist(t *testing.T) {
 
 	// 全服务器 Tombstone 断掉剩下的
 	m.Tombstone(srv, TombstoneIdentityRevoked)
+}
+
+// 加进来的机器回的配置回执要带上它的实例号（RecordConfigAck 据此写这台机器自己那行）；
+// 11-10 上线验收发现 HandleConfigAck 漏了 withInstance，每台机器的回执列一直是空的。
+func TestConfigAckCarriesInstance(t *testing.T) {
+	b := newFakeBackend()
+	docA := mkDoc(nodeA, 'a')
+	b.setConfigs(rosterServerID, []NodeConfigDoc{docA})
+	m := NewSessionManager(b, nil, fastOptions())
+	ctx := context.Background()
+	inst := uuid.New()
+
+	s, err := m.OpenInstanceVerified(ctx, rosterServerID, inst, Hello{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = nextNow(t, s, time.Second) // Welcome
+	if cfg := nextNow(t, s, time.Second); cfg.Kind != OutConfig {
+		t.Fatalf("应有 Config 待出队，得 %v", cfg.Kind)
+	}
+	s.HandleConfigAck(ctx, ConfigAck{NodeID: nodeA, SHA256: docA.SHA256, Phase: ConfigSwitched})
+	if len(b.ackInstances) != 1 || b.ackInstances[0] != inst {
+		t.Fatalf("回执应带实例号 %s，得 %v", inst, b.ackInstances)
+	}
 }

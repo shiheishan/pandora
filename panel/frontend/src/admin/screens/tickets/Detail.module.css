@@ -90,6 +90,21 @@
   font-family: var(--font-mono);
 }
 
+/* 用户 / 订单抽屉头部的「打开完整页面 ›」 */
+.fullLink {
+  flex: none;
+  align-self: center;
+  margin-right: 4px;
+  font-size: 13px;
+  color: var(--link);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.fullLink:hover {
+  text-decoration: underline;
+}
+
 .ctl {
   display: flex;
   flex-wrap: wrap;

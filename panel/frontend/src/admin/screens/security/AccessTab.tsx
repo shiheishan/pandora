@@ -180,6 +180,11 @@ function AccessRow({ item, picked, onPick }: { item: AccessItem; picked: boolean
       </span>
       <span role="cell" className={css.logCat}>
         <Tag tone="neutral">{CATEGORY_LABEL[item.category]}</Tag>
+        {item.ops && (
+          <Tag tone="info" title="我们自己的运维请求：防御不计、溯源与风控统计不算它">
+            运维
+          </Tag>
+        )}
       </span>
       <span role="cell" className={TONE_CLASS[accessTone(item)]}>
         {accessOutcomeLabel(item)}

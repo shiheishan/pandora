@@ -72,7 +72,7 @@ func deviceKey(in DeviceReport) (string, error) {
 	return key, nil
 }
 
-// ReportDevice 记一次本人的设备特征。没有来源 IP（不经 HTTP 的调用）时不记。
+// ReportDevice 记一次本人的设备特征。没有来源 IP（不经 HTTP 的调用）或是运维请求时不记。
 func (s *Service) ReportDevice(ctx context.Context, in DeviceReport) error {
 	p, err := principal(ctx)
 	if err != nil {
@@ -82,8 +82,10 @@ func (s *Service) ReportDevice(ctx context.Context, in DeviceReport) error {
 	if err != nil {
 		return err
 	}
-	ip := reqmeta.From(ctx).IP
-	if ip == "" {
+	// 我们自己的运维登录不进团伙（不是用户的设备）
+	meta := reqmeta.From(ctx)
+	ip := meta.IP
+	if ip == "" || meta.Ops {
 		return nil
 	}
 	sealer, err := s.keys.Sealer()

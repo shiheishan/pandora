@@ -41,6 +41,15 @@ var (
 	realityErrorCodePat = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
 )
 
+// instanceBeatGrain 是机器（实例）心跳落库的粒度：库里的值不到这么旧就不写。
+// 实例心跳只给后台机器列表判在线（NodeStaleAfter 90 秒）；缺省每 30 秒一拍时大约隔一拍写一次，
+// 库里的值最旧约 45+30 秒，仍在 90 秒以内。服务器行的心跳照旧每拍写（离线→在线的翻转与下发判定靠它）。
+const instanceBeatGrain = 45 * time.Second
+
+func (s *Service) touchInstanceBeat(ctx context.Context, inst uuid.UUID, at time.Time) error {
+	return s.repo.TouchInstanceHeartbeat(ctx, inst, at, at.Add(-instanceBeatGrain))
+}
+
 // cleanText 是节点自报文本（Hello、心跳原因、配置回执原因码、接入时的主机信息）唯一的规整入口：
 // 去非法 UTF-8、去掉全部 unicode.IsControl（含 NUL、换行、TAB、ESC、DEL、C1）、TrimSpace、按 rune 截到 maxChars、再 TrimSpace；空串返回 nil。
 func cleanText(s string, maxChars int) *string {
@@ -125,7 +134,7 @@ func (s *Service) RecordHello(ctx context.Context, serverID uuid.UUID, h Hello, 
 		if err := s.repo.UpdateInstanceAgent(ctx, inst, agentInfo(h)); err != nil {
 			return err
 		}
-		if err := s.repo.TouchInstanceHeartbeat(ctx, inst, at); err != nil {
+		if err := s.touchInstanceBeat(ctx, inst, at); err != nil {
 			return err
 		}
 		prev, found, err := s.repo.TouchServerHeartbeat(ctx, serverID, at)
@@ -150,7 +159,7 @@ func (s *Service) RecordHello(ctx context.Context, serverID uuid.UUID, h Hello, 
 		if err := s.repo.UpdateInstanceAgent(ctx, inst, agentInfo(h)); err != nil {
 			return err
 		}
-		if err := s.repo.TouchInstanceHeartbeat(ctx, inst, at); err != nil {
+		if err := s.touchInstanceBeat(ctx, inst, at); err != nil {
 			return err
 		}
 	}
@@ -235,26 +244,26 @@ func runtimeRows(nodes []NodeRuntime) []repo.NodeRuntimeRow {
 	return rows
 }
 
-// RecordHeartbeat 记一拍心跳：服务器的最后心跳时间每拍写；节点运行状态只写这台服务器名下、真的变了的
-// （不属于这台服务器的节点 id 由 SQL 条件忽略）。
-func (s *Service) RecordHeartbeat(ctx context.Context, serverID uuid.UUID, nodes []NodeRuntime, at time.Time) error {
+// RecordHeartbeat 记一拍心跳，整拍一条语句（repo.RecordBeat）：服务器的最后心跳时间每拍写；实例的心跳时间按 instanceBeatGrain 的粒度写；
+// 节点运行状态只写这台服务器名下、真的变了的（不属于这台服务器的节点 id 由 SQL 条件忽略），这台机器自己的那份同理
+// （多机时 nodes 上是最后一台写的为准）；m 不为 nil 时顺带记一个机器指标点（整数口径；CPU 封顶 10000bp；同一时刻重复的点丢弃）。
+func (s *Service) RecordHeartbeat(ctx context.Context, serverID uuid.UUID, nodes []NodeRuntime, m *HostMetrics, at time.Time) error {
+	w := repo.BeatWrite{ServerID: serverID, At: at, InstanceStaleBefore: at.Add(-instanceBeatGrain), Rows: runtimeRows(nodes)}
 	if inst, ok := instanceFrom(ctx); ok {
-		if err := s.repo.TouchInstanceHeartbeat(ctx, inst, at); err != nil {
-			return err
-		}
+		w.InstanceID = inst
 	}
-	prev, found, err := s.repo.TouchServerHeartbeat(ctx, serverID, at)
+	if m != nil {
+		row := metricRow(*m, at)
+		w.Metric = &row
+	}
+	res, err := s.repo.RecordBeat(ctx, w)
 	if err != nil {
 		return err
 	}
-	if found && beatFlipsOnline(prev, at) {
+	if res.Found && beatFlipsOnline(res.Prev, at) {
 		s.serverChanged(ctx, realtime.OpUpdate, serverID)
 	}
-	ids, err := s.repo.UpdateNodeRuntimes(ctx, serverID, runtimeRows(nodes), at)
-	if err != nil {
-		return err
-	}
-	s.nodesChanged(ctx, ids)
+	s.nodesChanged(ctx, res.Changed)
 	return nil
 }
 
@@ -269,6 +278,11 @@ func (s *Service) RecordConfigAck(ctx context.Context, serverID uuid.UUID, a Con
 	}
 	switch a.Phase {
 	case ConfigSwitched, ConfigHealthPassed:
+		if inst, ok := instanceFrom(ctx); ok {
+			if err := s.repo.MarkInstanceConfigApplied(ctx, serverID, inst, a.NodeID, sha, at); err != nil {
+				return err
+			}
+		}
 		wrote, err := s.repo.MarkConfigApplied(ctx, serverID, a.NodeID, sha, at)
 		if err != nil {
 			return err
@@ -281,6 +295,11 @@ func (s *Service) RecordConfigAck(ctx context.Context, serverID uuid.UUID, a Con
 		reason := "unknown"
 		if r := cleanText(a.ReasonCode, maxFailReasonChars); r != nil {
 			reason = *r
+		}
+		if inst, ok := instanceFrom(ctx); ok {
+			if err := s.repo.MarkInstanceConfigFailed(ctx, serverID, inst, a.NodeID, sha, reason, at); err != nil {
+				return err
+			}
 		}
 		wrote, err := s.repo.MarkConfigFailed(ctx, serverID, a.NodeID, sha, reason, truncateBytes(a.Detail, maxFailDetailBytes), at)
 		if err != nil {
