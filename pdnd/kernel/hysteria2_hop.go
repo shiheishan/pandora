@@ -11,8 +11,16 @@ import (
 
 const (
 	maxNativeHopPorts = 64
-	hopPacketChanCap  = 1024
+	hopPacketChanCap  = 2048
+	maxHopRoutes      = 8192
 )
+
+var hopBufferPool = sync.Pool{
+	New: func() any {
+		b := make([]byte, 65535)
+		return &b
+	},
+}
 
 // parseHysteria2HopPorts 从 hop_ports 字符串解析出待监听的端口切片（已排除主端口并去重）。
 // 支持单个端口、逗号分隔及短横线区间（如 "20000-20010,20020"）。
@@ -93,15 +101,20 @@ func newHysteria2HopPacketConn(mainConn net.PacketConn, extraConns []net.PacketC
 }
 
 func (c *hysteria2HopPacketConn) readLoop(pc net.PacketConn) {
-	buf := make([]byte, 65535)
+	bufPtr := hopBufferPool.Get().(*[]byte)
+	defer hopBufferPool.Put(bufPtr)
+	buf := *bufPtr
+
 	for {
 		n, addr, err := pc.ReadFrom(buf)
 		if err != nil {
+			if errors.Is(err, net.ErrClosed) {
+				return
+			}
 			select {
 			case <-c.done:
 				return
 			default:
-				// 短暂等待避免错误循环空转
 				time.Sleep(10 * time.Millisecond)
 				continue
 			}
@@ -126,10 +139,18 @@ func (c *hysteria2HopPacketConn) ReadFrom(p []byte) (n int, addr net.Addr, err e
 		addr = pkt.addr
 
 		c.mu.Lock()
-		// 记录此客户端发包进入的本地连接，供回包时对应原端口
-		if len(c.routes) < 8192 {
-			c.routes[addr.String()] = pkt.conn
+		// 记录此客户端发包进入的本地连接，供回包时对应原端口；到达上限时淘汰一半条目，避免新连接无法记录
+		if len(c.routes) >= maxHopRoutes {
+			dropCount := maxHopRoutes / 2
+			for k := range c.routes {
+				delete(c.routes, k)
+				dropCount--
+				if dropCount <= 0 {
+					break
+				}
+			}
 		}
+		c.routes[addr.String()] = pkt.conn
 		c.mu.Unlock()
 		return n, addr, nil
 	case <-c.done:
