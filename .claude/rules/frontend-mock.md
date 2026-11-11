@@ -16,6 +16,7 @@ paths:
 - 后台不分权限，所有 admin 路由只要登录；要幂等的写接口调用 `types.ts` 的 `idempotent(scope, run)`，scope 照 Go 路由上的幂等 scope 写（后台不再有重新认证，假后端也没有 `requireReauth`）
   - 守卫测试：`tests/mock-api.test.ts` 的 "rejects a write without an idempotency key"、"replays a write with the same idempotency key"
 - `idempotent` 与 Go 中间件一致：只重放 2xx，非 2xx 的同键同请求会重新执行。所以 `run` 里先校验，回 4xx 之前不要改任何状态
+- 上传类接口读原始请求体用 `ctx.bytes()`（与 `body()` 读同一份）；图片等二进制响应把字节放进 `MockRaw.text`（可以是 `Uint8Array`）。工单图片的公共部分在 `dev/mock/ticket-images.ts`（multipart 取 file、读 PNG / JPEG 尺寸、现画演示 PNG、附件表），门户与后台两个进程各一份内存，门户上传的图后台看不到；守卫 `tests/mock-ticket-images.test.ts`。
 - 带 raw 的结果（CSV 等）重放时只回 `Content-Type` 与 `Cache-Control`，与后端一致；只在首次响应里带的头放进 `MockRaw.headers`
 - 请求体照 Go 的 `DisallowUnknownFields` 拒绝多余字段，各模块已有现成的 `unknownField` / `readStrict` 辅助，前端字段拼错时能在这里暴露
 - 后台的 `admin.writes` 只读门挂在整棵 `/v1` 上、先于认证。豁免表 `ADMIN_WRITE_ALLOWLIST`（`dev/mock-api.ts`）与 Go `panel/internal/module/settings/handler/middleware.go` 的 `adminWriteAllowlist` 逐条相同，守卫是同目录的 `TestAdminWriteAllowlistMatchesMock`

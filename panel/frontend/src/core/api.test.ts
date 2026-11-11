@@ -677,3 +677,26 @@ describe('captcha_required（防御中心要求先过人机验证）', () => {
     expect(error).toMatchObject({ code: 'captcha_required' })
   })
 })
+
+describe('multipart upload', () => {
+  it('sends FormData untouched: no JSON Content-Type (the browser adds the boundary), Bearer still attached', async () => {
+    const seen: RequestInit[] = []
+    const tokens = createTokenStore('portal', { storage: null, events: null })
+    tokens.set('tok-up')
+    const client = createApiClient({
+      tokens,
+      baseUrl: () => 'https://panel.example/',
+      fetch: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        seen.push(init ?? {})
+        return json(201, { ok: true })
+      }) as typeof fetch,
+    })
+    const form = new FormData()
+    form.append('file', new Blob(['x'], { type: 'image/png' }), 'a.png')
+    await client.post('v1/support/attachments', ok, { body: form })
+    const headers = new Headers(seen[0]!.headers)
+    expect(seen[0]!.body).toBe(form)
+    expect(headers.get('Content-Type')).toBeNull()
+    expect(headers.get('Authorization')).toBe('Bearer tok-up')
+  })
+})

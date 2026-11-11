@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import type { MockContext, MockModule } from '../types.ts'
 import { BillingError, isUuid, readStrict } from './billing.ts'
 import { gate, portalState, scenario, type PortalState } from './fixtures.ts'
+import { attachmentView, dropImagesOfTicket, IMAGE_MAX_BYTES, imageById, imageInfo, imagesOfMessage, imagesWhere, multipartFile, seedImage, storeImage } from '../ticket-images.ts'
 
 const DAY_MS = 86_400_000
 const ZERO_TIME = '0001-01-01T00:00:00Z'
@@ -53,7 +54,7 @@ function ticketsOf(userId: string): TicketFixture[] {
   const portal = portalState(userId)
   let list = states.get(portal)
   if (!list) {
-    list = build(portal)
+    list = build(portal, userId)
     states.set(portal, list)
   }
   return list
@@ -68,7 +69,7 @@ function seed(init: Omit<TicketFixture, 'id' | 'ticket_no' | 'priority' | 'updat
   return { id: randomUUID(), ticket_no: ticketNo(), priority: priorityOf(init.category), updated_at: init.messages.at(-1)!.created_at, resolved_at: init.resolved_at ?? null, ...init }
 }
 
-function build(portal: PortalState): TicketFixture[] {
+function build(portal: PortalState, userId: string): TicketFixture[] {
   const s = scenario()
   if (s === 'empty') return []
   const paid = portal.orders.find((o) => o.status === 'fulfilled' || o.status === 'paid')
@@ -158,6 +159,10 @@ function build(portal: PortalState): TicketFixture[] {
       ],
     }),
   ]
+  // 带截图的演示：「添加到 Clash Verge 失败」那张的第一条用户消息挂两张图
+  const withShot = list[1]!
+  seedImage(userId, withShot.id, withShot.messages[0]!.id)
+  seedImage(userId, withShot.id, withShot.messages[0]!.id, [46, 125, 80])
   // multi：未结工单凑满 5 个，新建回 409
   if (s === 'multi') {
     for (const [i, subject] of ['节点列表里看不到东京 03', '设备数上限能否临时提高', '支付完成但订单显示处理中'].entries()) {
@@ -195,7 +200,7 @@ function detailView(t: TicketFixture, displayName: string | null) {
     last_reply_at: ZERO_TIME,
     related_order: t.order,
     reply_blocked: replyBlocked(t),
-    messages: t.messages.map((m) => ({ ...m, author_name: m.author_kind === 'user' ? displayName : null })),
+    messages: t.messages.map((m) => ({ ...m, author_name: m.author_kind === 'user' ? displayName : null, attachments: imagesOfMessage(m.id) })),
   }
 }
 
@@ -203,6 +208,65 @@ const find = (ctx: MockContext) => (isUuid(ctx.params.id) ? ticketsOf(ctx.user.u
 const notFound = () => new BillingError(404, 'not_found', '资源不存在或无权访问').result()
 const touch = (t: TicketFixture) => {
   t.updated_at = new Date().toISOString()
+}
+
+// ---------------------------------------------------------------------------
+// 图片（照 support 的 attachments.go）：每轮 10 张、每单 50 张、建单前暂存 10 张；挂附件时有一张对不上整笔 422
+// ---------------------------------------------------------------------------
+const ROUND_LIMIT = 10
+const TICKET_LIMIT = 50
+const STAGED_LIMIT = 10
+const attachGone = () => new BillingError(422, 'validation_failed', '请求参数校验未通过', { attachment_ids: '有图片已失效，请重新上传' }).result()
+
+/** attachment_ids：去重、每条最多 10 张；不是字符串数组回 null（400） */
+function attachmentIds(v: unknown): string[] | null {
+  if (v === undefined) return []
+  if (!Array.isArray(v) || !v.every((x) => typeof x === 'string')) return null
+  return [...new Set(v as string[])]
+}
+
+/** 这些 id 都是本人上传、还没发出、且在指定位置（ticketId 为 null 是建单前暂存）的才算对得上 */
+const attachable = (ids: string[], userId: string, ticketId: string | null) =>
+  ids.every((id) => {
+    const a = imageById(id)
+    return a !== undefined && a.userId === userId && a.ticketId === ticketId && a.messageId === null
+  })
+
+function attachTo(ids: string[], ticketId: string, messageId: string) {
+  for (const id of ids) {
+    const a = imageById(id)!
+    a.ticketId = ticketId
+    a.messageId = messageId
+  }
+}
+
+/** 上传：读 file 部分、核格式与体积；ticket 为 null 是暂存 */
+async function upload(ctx: MockContext, ticket: TicketFixture | null) {
+  const raw = multipartFile(await ctx.bytes(), ctx.req.headers['content-type'])
+  if (!ctx.req.headers['content-type']?.startsWith('multipart/form-data')) return ctx.fail(400, 'bad_request', '请用表单上传图片')
+  if (!raw) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { file: '请选择图片' })
+  if (raw.length > IMAGE_MAX_BYTES) return ctx.fail(413, 'payload_too_large', '图片太大，请压缩后再传')
+  const info = imageInfo(raw)
+  if (!info) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { file: '只支持 JPG、PNG、WebP 图片' })
+  const userId = ctx.user.userId
+  let remaining: number
+  if (!ticket) {
+    const staged = imagesWhere((a) => a.userId === userId && a.ticketId === null).length
+    if (staged >= STAGED_LIMIT) return ctx.fail(409, 'conflict', `提交工单最多带 ${STAGED_LIMIT} 张图片`)
+    remaining = STAGED_LIMIT - staged - 1
+  } else {
+    if (ticket.status === 'closed') return ctx.fail(409, 'conflict', '工单已关闭，如需继续请新建工单')
+    if (replyBlocked(ticket)) return ctx.fail(409, 'conflict', '请等客服回复后再继续发送')
+    const lastAgent = ticket.messages.filter((m) => m.author_kind === 'agent').at(-1)
+    const since = lastAgent ? Date.parse(lastAgent.created_at) : 0
+    const mine = imagesWhere((a) => a.ticketId === ticket.id)
+    const round = mine.filter((a) => a.userId === userId && a.createdAt > since).length
+    if (round >= ROUND_LIMIT) return ctx.fail(409, 'conflict', `客服回复之前最多发 ${ROUND_LIMIT} 张图片，请等客服回复后再发`)
+    if (mine.length >= TICKET_LIMIT) return ctx.fail(409, 'conflict', `这张工单的图片已达 ${TICKET_LIMIT} 张上限`)
+    remaining = Math.min(ROUND_LIMIT - round, TICKET_LIMIT - mine.length) - 1
+  }
+  const a = storeImage({ userId, ticketId: ticket?.id ?? null, messageId: null, ...info, bytes: Buffer.from(raw) })
+  ctx.send(201, { ...attachmentView(a), remaining })
 }
 
 export const tickets: MockModule = {
@@ -223,8 +287,10 @@ export const tickets: MockModule = {
     },
 
     'POST /v1/support/tickets': async (ctx) => {
-      const body = await readStrict(ctx, ['subject', 'category', 'body', 'order_id'])
+      const body = await readStrict(ctx, ['subject', 'category', 'body', 'order_id', 'attachment_ids'])
       if (!body) return
+      const ids = attachmentIds(body.attachment_ids)
+      if (!ids) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON 对象')
       const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
       await ctx.idempotent('support_ticket_create', () => {
         const text = str(body.body)
@@ -239,7 +305,9 @@ export const tickets: MockModule = {
         if ([...subject].length < 4 || [...subject].length > 120) fields.subject = '标题需在 4–120 字之间'
         if ([...text].length < 10 || [...text].length > 5000) fields.body = '内容需在 10–5000 字之间'
         if (!CATEGORY_CODES.has(category)) fields.category = '无效的分类'
+        if (ids.length > ROUND_LIMIT) fields.attachment_ids = `一次最多带 ${ROUND_LIMIT} 张图片`
         if (Object.keys(fields).length) return new BillingError(422, 'validation_failed', '请求参数校验未通过', fields).result()
+        if (!attachable(ids, ctx.user.userId, null)) return attachGone()
         const list = ticketsOf(ctx.user.userId)
         if (list.filter((t) => t.status !== 'resolved' && t.status !== 'closed').length >= 5) return new BillingError(409, 'conflict', '您有 5 个进行中的工单，请先处理完再提交新的').result()
         let order: TicketFixture['order'] = null
@@ -251,22 +319,30 @@ export const tickets: MockModule = {
         }
         const now = new Date().toISOString()
         const t: TicketFixture = { id: randomUUID(), ticket_no: ticketNo(), subject, category, priority: priorityOf(category), status: 'open', created_at: now, updated_at: now, resolved_at: null, closed_reason: null, order, messages: [msg('user', text, now)] }
+        attachTo(ids, t.id, t.messages[0]!.id)
         list.unshift(t)
         return { status: 201, body: rowView(t) }
       })
     },
 
     'POST /v1/support/tickets/:id/reply': async (ctx) => {
-      const body = await readStrict(ctx, ['body'])
+      const body = await readStrict(ctx, ['body', 'attachment_ids'])
       if (!body) return
+      const ids = attachmentIds(body.attachment_ids)
+      if (!ids) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON 对象')
       await ctx.idempotent('support_ticket_user_reply', () => {
         const text = typeof body.body === 'string' ? body.body.trim() : ''
-        if ([...text].length < 1 || [...text].length > 5000) return new BillingError(422, 'validation_failed', '请求参数校验未通过', { body: '内容需在 1–5000 字之间' }).result()
+        // 带图时正文可以为空
+        if ([...text].length < (ids.length ? 0 : 1) || [...text].length > 5000) return new BillingError(422, 'validation_failed', '请求参数校验未通过', { body: '内容需在 1–5000 字之间' }).result()
+        if (ids.length > ROUND_LIMIT) return new BillingError(422, 'validation_failed', '请求参数校验未通过', { attachment_ids: `一次最多带 ${ROUND_LIMIT} 张图片` }).result()
         const t = find(ctx)
         if (!t) return notFound()
         if (t.status === 'closed') return new BillingError(409, 'conflict', '工单已关闭，如需继续请新建工单').result()
         if (replyBlocked(t)) return new BillingError(409, 'conflict', '请等客服回复后再继续发送').result()
-        t.messages.push(msg('user', text, new Date().toISOString()))
+        if (!attachable(ids, ctx.user.userId, t.id)) return attachGone()
+        const m = msg('user', text, new Date().toISOString())
+        attachTo(ids, t.id, m.id)
+        t.messages.push(m)
         // 球回到客服；已解决的被追问即重开（修订 R25：重开清空关闭原因）
         t.status = 'pending_agent'
         t.resolved_at = null
@@ -276,6 +352,24 @@ export const tickets: MockModule = {
       })
     },
 
+    // 图片：上传不幂等（重复上传只是多一张暂存图）；下载只给本人已发出、工单没关的
+    'POST /v1/support/attachments': (ctx) => upload(ctx, null),
+
+    'POST /v1/support/tickets/:id/attachments': async (ctx) => {
+      const t = find(ctx)
+      if (!t) return ctx.fail(404, 'not_found', '工单不存在')
+      await upload(ctx, t)
+    },
+
+    'GET /v1/support/tickets/:id/attachments/:aid': (ctx) => {
+      const t = find(ctx)
+      const a = isUuid(ctx.params.aid) ? imageById(ctx.params.aid) : undefined
+      if (!t || !a || a.ticketId !== t.id || a.userId !== ctx.user.userId || a.messageId === null || t.status === 'closed')
+        return ctx.fail(404, 'not_found', '图片不存在或已删除')
+      // 真后端缩略图恒为 JPEG；演示不做缩略，原字节原样回
+      ctx.sendRaw(200, { contentType: a.mime, text: a.bytes })
+    },
+
     // 不解码请求体；已关闭回 404（不是 409）
     'POST /v1/support/tickets/:id/close': async (ctx) => {
       await ctx.idempotent('support_ticket_user_close', () => {
@@ -283,6 +377,7 @@ export const tickets: MockModule = {
         if (!t || t.status === 'closed') return notFound()
         t.status = 'closed'
         t.closed_reason = 'user_closed'
+        dropImagesOfTicket(t.id)
         t.messages.push(msg('system', '用户已关闭此工单', new Date().toISOString()))
         touch(t)
         return { status: 200, body: { ok: true } }
@@ -302,6 +397,7 @@ export const tickets: MockModule = {
       if (t.messages.some((m) => m.author_kind === 'agent')) return ctx.fail(409, 'conflict', '客服已经回复过这个工单，不能再撤回。如果问题已解决，请直接关闭')
       t.status = 'closed'
       t.closed_reason = 'withdrawn'
+      dropImagesOfTicket(t.id)
       t.messages.push(msg('system', '用户已撤回此工单', new Date().toISOString()))
       touch(t)
       ctx.send(200, { withdrawn: true })

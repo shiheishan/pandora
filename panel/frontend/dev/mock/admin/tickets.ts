@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { MockContext, MockModule, MockResult } from '../types.ts'
 import { orders } from './billing-store.ts'
 import { userStore } from './users.ts'
+import { dropImagesOfTicket, imageById, imagesOfMessage, seedImage } from '../ticket-images.ts'
 
 // ---------------------------------------------------------------------------
 // 状态放在模块级变量里，vite 重启即复原。时间相对启动时刻生成。
@@ -211,6 +212,13 @@ for (const r of rows) {
   }
 }
 
+// 「在 Clash 中导入失败」那张说了「截图附上」：第一条消息挂两张演示图
+{
+  const shot = rows.find((r) => r.subject.startsWith('订阅链接在 Clash'))!
+  seedImage(shot.user_id, shot.id, shot.messages[0]!.id)
+  seedImage(shot.user_id, shot.id, shot.messages[0]!.id, [46, 125, 80])
+}
+
 // 设计稿给了 13 条快捷回复，撑起「前 4 个 + 全部 N」浮层
 let macros = [
   { id: randomUUID(), title: '线路排查', body: '您好，我们已记录该线路问题，请提供本地运营商与测速截图，我们会在 2 小时内反馈。', sort_order: 10, created_at: at(900), updated_at: at(900) },
@@ -276,7 +284,7 @@ function view(t: Row, assignees: ReadonlyArray<{ id: string; email: string }>, d
   if (breached(t)) out.sla_breached = true
   if (detail) {
     if (t.user_active_plan) out.user_active_plan = t.user_active_plan
-    out.messages = t.messages.map((m) => ({ id: m.id, author_kind: m.author_kind, author_name: m.author_name, body: m.body, ...(m.internal_note ? { internal_note: true } : {}), created_at: m.created_at }))
+    out.messages = t.messages.map((m) => ({ id: m.id, author_kind: m.author_kind, author_name: m.author_name, body: m.body, attachments: imagesOfMessage(m.id), ...(m.internal_note ? { internal_note: true } : {}), created_at: m.created_at }))
   } else {
     const last = [...t.messages].reverse().find((m) => !m.internal_note && m.author_kind !== 'system')
     if (last) out.last_message_author_kind = last.author_kind
@@ -392,6 +400,14 @@ export const tickets: MockModule = {
       })
     },
 
+    // 图片（只读）：后台能看全部工单的已发出图片；关单后已删，回 404
+    'GET /v1/tickets/:id/attachments/:aid': (ctx) => {
+      const t = find(ctx)
+      const a = imageById(ctx.params.aid ?? '')
+      if (!t || !a || a.ticketId !== t.id || a.messageId === null) return ctx.fail(404, 'not_found', '图片不存在或已删除')
+      ctx.sendRaw(200, { contentType: a.mime, text: a.bytes })
+    },
+
     'GET /v1/tickets/:id': (ctx) => {
       const t = find(ctx)
       if (!t) return ctx.fail(404, 'not_found', '工单不存在')
@@ -455,6 +471,8 @@ export const tickets: MockModule = {
         t.status = next
         t.resolved_at = next === 'resolved' ? (t.resolved_at ?? now) : next === 'closed' ? t.resolved_at : null
         t.closed_reason = next !== 'closed' ? null : before === 'closed' ? (t.closed_reason ?? 'agent_closed') : 'agent_closed'
+        // 关单与 Go 同一事务删图（连字节）
+        if (next === 'closed') dropImagesOfTicket(t.id)
         if (next === 'escalated') {
           t.escalated_at ??= now
           if (t.priority === 'low' || t.priority === 'normal') t.priority = 'high'

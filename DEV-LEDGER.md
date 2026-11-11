@@ -719,6 +719,38 @@
   - 客服发图：不做。
 - 下一步：前端（门户、后台、`core/authImage.ts`、mock）。开工前先看 UI 会话 `Detail.tsx` / `Detail.module.css` 的提交状态。
 
+## 工单图片附件：前端（2026-11-11，同分支，本地提交未推送、未部署）
+- 做法：
+  - `core/api.ts` 的请求体可以是 FormData，原样发、不设 Content-Type。
+  - 新增 `core/authImage.ts`：经 `requestRaw` 带令牌取图，核对是图片后转成 data: URL。入口页 CSP 只放 `img-src 'self' data:`，没有 blob:，所以不用 `URL.createObjectURL`。
+  - 门户 `tickets/Attachments.tsx`：
+    - 回复框与新建工单里能选图、粘贴、拖入，选中就上传；
+    - 每张显示上传中或失败原因，可移除；上传中不能发送；
+    - 带图时回复正文可以为空；新建工单正文仍要至少 10 个字；
+    - 前端先拦格式和 10 MB，张数以回包的 `remaining` 与 409 为准；
+    - 会话里显示缩略图，点开用 Sheet 看大图。
+  - 后台 `tickets/AttachmentView.tsx`：消息下面显示缩略图，点开用 ui 的 Modal 看原图，副标题写尺寸和体积。`Detail.tsx` 只加了 import 和一行挂载。
+  - 图片查询用单独一组键（`['portal'|'admin','ticket-images',…]`），`staleTime` 为 Infinity；工单刷新时图片不重新下载。
+  - 假后端：
+    - 公共部分在 `dev/mock/ticket-images.ts`：multipart 取 file 部分、读尺寸、现画演示 PNG；
+    - 门户支持上传、建单与回复挂图、下载、关单删图，上限与文案照 Go；
+    - 后台能看图，种子工单 4820 带两张图；
+    - `MockContext` 加了 `bytes()`，`MockRaw.text` 可以给字节。
+- 证据：
+  - typecheck 通过，`npm run lint`（eslint 加 knip）通过。
+  - 工单相关 vitest 9 个文件、132 条用例通过；新增 `tests/mock-ticket-images.test.ts` 3 条，回包过前端 zod。反证：去掉建单挂图后这组用例变红，改回后通过。
+  - ego-browser 在假后端上走了一遍：
+    - 门户缩略图 2 张，高 120；大图 640×400；
+    - 选一张 GIF 加一张 PNG：GIF 显示「只支持 JPG、PNG、WebP 图片」，PNG 上传完成；移除 GIF 后只发图，新消息带 1 张图、没有正文；
+    - 新建工单带 2 张图，提交后会话里有 2 张；
+    - 375 宽时没有横向溢出，添加按钮 50×50，移除按钮 28×28；
+    - 后台缩略图高 96，大图副标题「640 × 400 · 2 KB」；页面里 `img[onerror]` 为 0。
+  - 截图没拍成：ego 窗口最小化时不能截图，以上以页面状态为证据。
+- 未验证：
+  - 真后端联调（本机没起 serve）；
+  - 粘贴与拖入只有代码，浏览器里没实测；
+  - 真后端的缩略图是 JPEG，假后端回原字节。
+
 ## 未完成（按顺序做，next_action 在最后）
 > 下面 A、B、C 三节已做完（见上），只剩 D（构建上线）；D 需要用户授权，不能自行上线。
 ### A. 补齐已写部分的测试与编译

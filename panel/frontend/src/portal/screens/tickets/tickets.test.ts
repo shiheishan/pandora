@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { ticketDetailSchema, ticketRowSchema, type TicketDetail } from './api'
-import { authorLabel, canClose, canReply, canWithdraw, listTime, messageTime, ticketRoute, ticketStatus, validateTicket } from './model'
+import {
+  authorLabel,
+  canClose,
+  canReply,
+  canWithdraw,
+  IMAGE_MAX_BYTES,
+  imageFileProblem,
+  imageSlots,
+  listTime,
+  messageTime,
+  ticketRoute,
+  ticketStatus,
+  validateTicket,
+} from './model'
 
 const ROW = {
   id: 't1',
@@ -24,7 +37,7 @@ function detail(over: Partial<TicketDetail> = {}): TicketDetail {
     message_count: 0,
     last_reply_at: '0001-01-01T00:00:00Z',
     reply_blocked: false,
-    messages: [{ id: 'm1', author_kind: 'user', author_name: null, body: 'x', created_at: ROW.created_at }],
+    messages: [{ id: 'm1', author_kind: 'user', author_name: null, body: 'x', created_at: ROW.created_at, attachments: [] }],
     ...over,
   })
 }
@@ -70,7 +83,7 @@ describe('状态与按钮', () => {
   })
 
   it('撤回只在未关闭且客服没回复过时出现；关闭需客服已回复；回复只看是否已关闭（resolved 仍可回复）', () => {
-    const agent = { id: 'm2', author_kind: 'agent' as const, author_name: null, body: 'y', created_at: ROW.created_at }
+    const agent = { id: 'm2', author_kind: 'agent' as const, author_name: null, body: 'y', created_at: ROW.created_at, attachments: [] }
     expect(canWithdraw(detail())).toBe(true)
     expect(canWithdraw(detail({ messages: [...detail().messages, agent] }))).toBe(false)
     expect(canWithdraw(detail({ status: 'closed' }))).toBe(false)
@@ -108,5 +121,25 @@ describe('新建表单校验（与 support.create 同口径）', () => {
     expect(validateTicket({ subject: '丢包', body: '晚上很卡' }).subject).toBe('标题需在 4–120 字之间')
     expect(validateTicket({ subject: '节点丢包', body: '  晚上很卡  ' }).body).toBe('至少写 10 个字，客服才好判断')
     expect(validateTicket({ subject: '节点丢包严重', body: '每天晚上九点到十一点丢包' })).toEqual({})
+  })
+})
+
+describe('图片（与 support 的 imagesafe 同口径）', () => {
+  it('只收 JPG / PNG / WebP、10 MB 以内', () => {
+    expect(imageFileProblem({ type: 'image/png', size: 1 })).toBeNull()
+    expect(imageFileProblem({ type: 'image/webp', size: IMAGE_MAX_BYTES })).toBeNull()
+    expect(imageFileProblem({ type: 'image/gif', size: 1 })).toBe('只支持 JPG、PNG、WebP 图片')
+    expect(imageFileProblem({ type: 'image/svg+xml', size: 1 })).toBe('只支持 JPG、PNG、WebP 图片')
+    expect(imageFileProblem({ type: 'image/jpeg', size: IMAGE_MAX_BYTES + 1 })).toBe('图片太大，请压缩到 10 MB 以内')
+  })
+
+  it('张数：每条消息 10 张，不超过服务端回的 remaining（还在传的再扣掉）', () => {
+    expect(imageSlots(0, null, 0)).toBe(10)
+    expect(imageSlots(7, null, 0)).toBe(3)
+    expect(imageSlots(10, null, 0)).toBe(0)
+    expect(imageSlots(2, 4, 0)).toBe(4)
+    expect(imageSlots(2, 4, 3)).toBe(1)
+    expect(imageSlots(2, 0, 0)).toBe(0)
+    expect(imageSlots(2, 1, 5)).toBe(0)
   })
 })

@@ -13,6 +13,7 @@ import {
   CreditCardIcon,
   GiftIcon,
   HelpCircleIcon,
+  ImageAdd01Icon,
   Invoice01Icon,
   Key01Icon,
   Layers01Icon,
@@ -69,6 +70,8 @@ export const ICONS = {
   check: Tick02Icon,
   updown: UnfoldMoreIcon,
   logout: Logout01Icon,
+  // 工单里添加图片
+  image: ImageAdd01Icon,
   // 左侧栏外框（Vitayr / aurora）手机抽屉的开与关
   menu: Menu01Icon,
   close: Cancel01Icon,

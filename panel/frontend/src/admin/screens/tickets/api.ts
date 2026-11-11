@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { z } from 'zod'
+import { fetchImageDataUrl } from '../../../core/authImage'
 import { useApi } from '../../../shell/runtime'
 
 // ---------------------------------------------------------------------------
@@ -51,11 +52,25 @@ const ticketSchema = z.object({
   related_order: z.object({ id: z.string(), order_no: z.string() }).nullable(),
 })
 
+// 图片附件（support 的 attachmentDTO）：只有元数据，字节经下载接口按 id 取；mime 只会是 JPEG / PNG
+const attachmentSchema = z.object({
+  id: z.string(),
+  mime: z.enum(['image/jpeg', 'image/png']),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  size: z.number().int().positive(),
+  thumb_width: z.number().int().positive(),
+  thumb_height: z.number().int().positive(),
+})
+export type Attachment = z.output<typeof attachmentSchema>
+
 const messageSchema = z.object({
   id: z.string(),
   author_kind: z.enum(['user', 'agent', 'system']),
   author_name: z.string().nullable(),
   body: z.string(),
+  // Go 里恒在（没有图为空数组）
+  attachments: z.array(attachmentSchema),
   internal_note: z.literal(true).optional(),
   created_at: time,
 })
@@ -124,6 +139,22 @@ export function useTicketDetail(id: string | null) {
     queryFn: ({ signal }) => api.get(`v1/tickets/${encodeURIComponent(id!)}`, ticketDetailSchema, { signal }),
     enabled: id !== null,
     meta: { topics: ['tickets.changed'] },
+  })
+}
+
+/** 一张工单图片的 data: URL（thumb 取缩略图）。图片不会变，取一次就够；退出登录时随查询缓存一起清掉 */
+export function useTicketImage(ticketId: string, attachmentId: string, thumb: boolean) {
+  const api = useApi()
+  return useQuery({
+    // 单独一组键：工单详情刷新时图片不跟着重下（图片不会变）
+    queryKey: ['admin', 'ticket-images', ticketId, attachmentId, thumb],
+    queryFn: ({ signal }) =>
+      fetchImageDataUrl(api, `v1/tickets/${encodeURIComponent(ticketId)}/attachments/${encodeURIComponent(attachmentId)}`, {
+        query: thumb ? { thumb: '1' } : undefined,
+        signal,
+      }),
+    staleTime: Infinity,
+    gcTime: 10 * 60_000,
   })
 }
 
