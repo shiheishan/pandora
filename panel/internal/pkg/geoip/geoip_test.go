@@ -33,15 +33,18 @@ func TestParseRegionFillsDisplayAndDropsZeroSegments(t *testing.T) {
 
 func TestClassifyNetworkKind(t *testing.T) {
 	cases := map[string]NetworkKind{
-		"电信":         KindResidential,
-		"联通":         KindResidential,
-		"中国教育网":      KindEducation,
-		"阿里云":        KindDatacenter,
-		"华为":         KindUnknown, // 只写「华为」判不出是不是云，不硬猜
-		"华为云":        KindDatacenter,
-		"Google LLC": KindDatacenter,
-		"移动":         KindMobile,
-		"":           KindUnknown,
+		"电信":          KindResidential,
+		"联通":          KindResidential,
+		"中国教育网":       KindEducation,
+		"阿里云":         KindDatacenter,
+		"华为":          KindUnknown, // 只写「华为」判不出是不是云，不硬猜
+		"华为云":         KindDatacenter,
+		"阿里":          KindDatacenter, // ip2region 里阿里香港等段 ISP 只写「阿里」
+		"腾讯":          KindDatacenter,
+		"netcup GmbH": KindDatacenter,
+		"Google LLC":  KindDatacenter,
+		"移动":          KindMobile,
+		"":            KindUnknown,
 	}
 	for isp, want := range cases {
 		if got := classify(isp); got != want {

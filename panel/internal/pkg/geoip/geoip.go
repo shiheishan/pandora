@@ -240,7 +240,7 @@ func classify(isp string) NetworkKind {
 // 之类的字样（例如「电信云计算」），先判机房才不会被误归成住宅。
 var (
 	datacenterKeywords = []string{
-		"阿里云", "腾讯云", "华为云", "百度云", "京东云", "ucloud", "青云",
+		"阿里", "腾讯", "netcup", "华为云", "百度云", "京东云", "ucloud", "青云",
 		"aliyun", "alibaba", "tencent", "huawei cloud", "amazon", "aws",
 		"google", "microsoft", "azure", "digitalocean", "linode", "vultr",
 		"hetzner", "ovh", "cloudflare", "oracle", "idc", "数据中心",

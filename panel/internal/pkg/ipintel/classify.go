@@ -35,6 +35,7 @@ type Input struct {
 	Country    string // ASN 表里的国家码
 	GeoKind    string // geoip.NetworkKind 的字符串："residential" "datacenter" "education" "mobile" "loopback" "private" 或空
 	GeoCountry string // ip2region 给的国家名（中文）或空
+	GeoRegion  string // ip2region 给的省 / 特别行政区（中文）或空；ASN 表把港澳台也记成 CN，要靠它纠正
 	// 前缀名单（DEF-307，prefixlists.go）：Tor 为真表示地址在 Tor 出口名单里；CloudList 是命中的云厂商名单名（如 "aws"），没命中为空。
 	Tor       bool
 	CloudList string
@@ -57,7 +58,7 @@ var datacenterVendors = []string{
 	"BAIDU", "UCLOUD", "UCLOUDNET", "KSYUN", "KINGSOFT", "JDCLOUD", "VOLCENGINE", "BYTEDANCE", "CTCLOUD", "QCLOUD",
 	"DIGITALOCEAN", "LINODE", "VULTR", "CHOOPA", "OVH", "HETZNER", "SCALEWAY", "LEASEWEB", "IONOS", "CONTABO",
 	"RACKSPACE", "SOFTLAYER", "IBM-CLOUD", "BUYVM", "FRANTECH", "COLOCROSSING", "QUADRANET", "PSYCHZ", "ZENLAYER",
-	"CLOUDFLARE", "AKAMAI", "FASTLY", "M247", "DATACAMP", "CDN77", "STACKPATH", "EQUINIX",
+	"CLOUDFLARE", "AKAMAI", "FASTLY", "M247", "DATACAMP", "CDN77", "STACKPATH", "EQUINIX", "NETCUP",
 }
 
 // 通用词：整词等于，或词以 IDC 结尾（如 SCIDC）。
@@ -77,7 +78,10 @@ var ispWords = []string{"CHINANET", "CHINATELECOM", "CHINA169", "CNCGROUP", "UNI
 // 先判机房再判运营商：CMNET-SCIDC（四川移动互联网数据中心）带 CMNET 也带 IDC，是机房。
 func Classify(in Input) Class {
 	c := Class{Kind: KindUnknown, ASN: in.ASN, ASName: in.ASName, Country: in.Country}
-	c.Domestic = in.Country == "CN" || (!in.Found && strings.Contains(in.GeoCountry, "中国") && !hkMoTw(in.GeoCountry))
+	// 港澳台不算国内：ip2region 把香港记成「中国|香港特别行政区」，而 ASN 表里阿里云香港等段仍是 CN，
+	// 所以只要 ip2region 的国家或省份落在港澳台就压过 ASN 表的国家码。
+	inHkMoTw := hkMoTw(in.GeoCountry) || hkMoTw(in.GeoRegion)
+	c.Domestic = !inHkMoTw && (in.Country == "CN" || (!in.Found && strings.Contains(in.GeoCountry, "中国")))
 
 	if in.GeoKind == "loopback" || in.GeoKind == "private" {
 		c.Kind, c.Confidence, c.Evidence = KindPrivate, ConfHigh, []string{"geo:" + in.GeoKind}
