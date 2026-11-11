@@ -48,6 +48,8 @@ type Catalog interface {
 	PlansByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]catalogsvc.Plan, error)
 	VersionsByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]catalogsvc.Version, error)
 	PricesByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]catalogsvc.Price, error)
+	// GetPlan 读一个套餐的详情（含全部价格）；后台换套餐用，不存在回 catalog 的 ErrNotFound。
+	GetPlan(ctx context.Context, planID uuid.UUID) (catalogsvc.PlanDetail, error)
 }
 
 // Users 是 subscription 要的用户读取面；*identitysvc.Service 直接满足。

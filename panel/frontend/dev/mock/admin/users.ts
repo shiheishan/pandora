@@ -402,6 +402,7 @@ function detail(u: User) {
       .map((s) => ({
         id: s.id,
         label: s.label,
+        plan_id: s.plan_id,
         plan_name: s.plan_name,
         plan_version: s.plan_version,
         status: s.status,

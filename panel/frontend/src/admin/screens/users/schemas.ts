@@ -66,6 +66,8 @@ const subscriptionSchema = z.object({
   id: z.string(),
   // 用户起的备注名（购买模型统一）：没起为 null；后台只读，改名是用户在用户端里做的事
   label: z.string().nullable(),
+  // 现在的套餐（「换套餐」排除它、按它的类型筛候选）
+  plan_id: z.string(),
   plan_name: z.string(),
   plan_version: int,
   status: z.enum(SUB_STATUSES),

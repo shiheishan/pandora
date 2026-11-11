@@ -245,6 +245,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['subscription.link_rotated_by_admin', '后台换发订阅链接'],
   ['subscription.period_end_set', '改订阅到期时间'],
   ['subscription.plan_change_created', '换套餐下单'],
+  ['subscription.plan_changed_by_admin', '后台换套餐'],
   ['subscription.quota_limit_set', '改订阅流量上限'],
   ['subscription.renewal_closed', '续费期结束'],
   ['subscription.renewal_created', '续费下单'],

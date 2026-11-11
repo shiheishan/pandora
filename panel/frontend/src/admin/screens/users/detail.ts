@@ -61,7 +61,7 @@ export function headerTarget<T extends SubPick & Pick<SubscriptionRow, 'quotas'>
 // ===========================================================================
 // 订阅表每行的「操作」菜单：哪些能点、不能点的原因（与原订阅卡同口径）
 // ===========================================================================
-export type SubActionKey = 'extend' | 'period' | 'traffic' | 'reset' | 'quota' | 'devices' | 'order' | 'reveal' | 'rotate' | 'terminate'
+export type SubActionKey = 'extend' | 'period' | 'traffic' | 'reset' | 'quota' | 'devices' | 'plan' | 'order' | 'reveal' | 'rotate' | 'terminate'
 
 export interface SubAction {
   key: SubActionKey
@@ -91,6 +91,8 @@ export function subActions(s: SubFull, all: readonly SubFull[], now: Date): SubA
     { key: 'reset', label: '重置流量', reason: active ? null : '不在生效中' },
     { key: 'quota', label: '改流量上限', reason: !active ? '不在生效中' : quota ? null : '没有流量配额' },
     { key: 'devices', label: '改设备上限', reason: null },
+    // 换套餐：只换套餐，到期、流量、已用、设备都不变；同类型才能换，由后端判
+    { key: 'plan', label: '换套餐', reason: isOrderTarget(s, now) ? null : '已过期满 30 天' },
     {
       key: 'order',
       label: oneTime ? '给这份开单' : '续费这一份',
@@ -127,4 +129,15 @@ export type DetailTab = 'profile' | 'sub' | 'traffic' | 'orders' | 'referral' | 
 
 export function isDetailTab(v: string | null | undefined): v is DetailTab {
   return v === 'profile' || v === 'sub' || v === 'traffic' || v === 'orders' || v === 'referral' || v === 'timeline' || v === 'risk' || v === 'access' || v === 'grants'
+}
+
+/** 「换套餐」的候选（与 subscription service/admin_plan.go 同口径）：已发布（status active）、不是现在这个、
+ *  与现在的套餐同类型且同流量重置方式；现在的套餐在目录里找不到时没有候选 */
+export function changePlanCandidates<P extends { id: string; status: string; kind: string; traffic_reset: string }>(
+  plans: readonly P[],
+  currentPlanId: string,
+): P[] {
+  const from = plans.find((p) => p.id === currentPlanId)
+  if (!from) return []
+  return plans.filter((p) => p.status === 'active' && p.id !== from.id && p.kind === from.kind && p.traffic_reset === from.traffic_reset)
 }

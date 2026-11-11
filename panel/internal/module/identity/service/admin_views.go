@@ -28,7 +28,9 @@ type AdminQuota struct {
 
 // AdminSub 是后台看到的一份订阅。
 type AdminSub struct {
-	ID          uuid.UUID
+	ID uuid.UUID
+	// PlanID 是这一份现在的套餐（后台换套餐选目标时排除它、按它的类型筛候选）
+	PlanID      uuid.UUID
 	Label       *string
 	PlanName    string
 	PlanVersion int

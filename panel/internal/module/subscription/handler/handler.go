@@ -57,6 +57,7 @@ type Service interface {
 	AdminReveal(ctx context.Context, subID uuid.UUID, reason string) (service.AdminRevealResult, error)
 	AdminSetPeriodEnd(ctx context.Context, subID uuid.UUID, end time.Time, reason string) (service.AdminSetPeriodEndResult, error)
 	AdminSetQuotaLimit(ctx context.Context, subID uuid.UUID, metric, period string, limit *int64, reason string) error
+	AdminChangePlan(ctx context.Context, subID, planID uuid.UUID) (service.AdminPlanChangeResult, error)
 	DomainService
 }
 
@@ -183,6 +184,8 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/subscriptions/:id/reveal", k.RequireAuth, h.adminRevealLink)
 	v1.POST("/subscriptions/:id/period-end", k.RequireAuth, h.adminSetPeriodEnd)
 	v1.POST("/subscriptions/:id/quota", k.RequireAuth, h.adminSetQuotaLimit)
+	// 后台直接换套餐：只改套餐与锁定版本，其余不变；同一目标重发回 409，不挂幂等
+	v1.POST("/subscriptions/:id/change-plan", k.RequireAuth, h.adminChangePlan)
 	// 订阅域名分组：整份替换，影响之后新生成的所有订阅链接；保存要近期重认证（审计在 service）
 	v1.GET("/subscription-domains", k.RequireAuth, h.adminDomains)
 	v1.PUT("/subscription-domains", k.RequireAuth, h.adminSaveDomains)

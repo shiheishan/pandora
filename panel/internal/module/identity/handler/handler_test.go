@@ -429,7 +429,7 @@ func TestAdminUserJSONKeys(t *testing.T) {
 	subs, _ := det["subscriptions"].([]any)
 	s0, _ := subs[0].(map[string]any)
 	assertKeys(t, s0,
-		"id", "label", "plan_name", "plan_version", "status", "current_period_start", "current_period_end",
+		"id", "label", "plan_id", "plan_name", "plan_version", "status", "current_period_start", "current_period_end",
 		"amount", "quotas", "device_limit_override", "plan_max_devices",
 		"online_devices", "is_trial",
 	)

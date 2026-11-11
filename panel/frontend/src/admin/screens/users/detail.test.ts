@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dotTone, headerTarget, listStatusView, liveTarget, NO_LIVE_REASON, planMetaLine, recentIps, subActions, type SubActionKey } from './detail'
+import { changePlanCandidates, dotTone, headerTarget, listStatusView, liveTarget, NO_LIVE_REASON, planMetaLine, recentIps, subActions, type SubActionKey } from './detail'
 
 const NOW = new Date('2026-10-16T12:00:00Z')
 const days = (n: number) => new Date(NOW.getTime() + n * 86_400_000).toISOString()
@@ -53,7 +53,7 @@ describe('页头「续费这一份 / 加流量」的目标', () => {
 describe('订阅行的操作菜单', () => {
   it('十项一个不少，顺序固定；复制订阅地址在换发订阅链接之前，终止订阅在最后', () => {
     const s = sub('a', 'active', days(10))
-    expect(subActions(s, [s], NOW).map((a) => a.key)).toEqual(['extend', 'period', 'traffic', 'reset', 'quota', 'devices', 'order', 'reveal', 'rotate', 'terminate'])
+    expect(subActions(s, [s], NOW).map((a) => a.key)).toEqual(['extend', 'period', 'traffic', 'reset', 'quota', 'devices', 'plan', 'order', 'reveal', 'rotate', 'terminate'])
   })
 
   it('复制订阅地址：任何状态的订阅都能点（吊销了的由后端回 404）', () => {
@@ -133,5 +133,16 @@ describe('终止订阅的菜单项', () => {
     expect(find(live)?.reason).toBeNull()
     expect(find(recent)?.reason).toBeNull()
     expect(find(old)?.reason).toBe('已终止或已过期满 30 天')
+  })
+})
+
+describe('changePlanCandidates', () => {
+  const p = (id: string, kind = 'subscription', traffic_reset = 'cycle', status = 'active') => ({ id, name: id, kind, traffic_reset, status })
+  it('keeps published plans of the same kind and traffic reset, excluding the current one', () => {
+    const plans = [p('cur'), p('a'), p('draft', 'subscription', 'cycle', 'draft'), p('month', 'subscription', 'month'), p('one', 'one_time'), p('b')]
+    expect(changePlanCandidates(plans, 'cur').map((x) => x.id)).toEqual(['a', 'b'])
+  })
+  it('has no candidates when the current plan is not in the catalog', () => {
+    expect(changePlanCandidates([p('a')], 'gone')).toEqual([])
   })
 })

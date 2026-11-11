@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Json, MockResult } from '../types.ts'
 import { activeNodesInPool, pools } from './nodes-infra.ts'
 import { activeSubscriptions, GROUPS, PLAN_IDS } from './users.ts'
+import { setPlanSource } from './users-sub-edit.ts'
 
 // ---------------------------------------------------------------------------
 // 工具与通用常量
@@ -782,3 +783,22 @@ export function pickCode(base: string, taken: string[]): string {
 export function autoCode(name: string, taken: string[]): string {
   return pickCode(autoCodeBase(name), taken)
 }
+
+// 用户详情「换套餐」读套餐：users-sub-edit.ts 不能反过来 import 本文件（本文件 import users.ts，会成环）
+setPlanSource((id) => {
+  const p = find(id)
+  if (!p) return null
+  const v = currentOf(p)
+  const month = p.prices.find((pr) => pr.status === 'active' && pr.billing_interval === 'month' && pr.interval_count === 1)
+  return {
+    id: p.id,
+    name: p.name,
+    kind: p.kind,
+    traffic_reset: p.traffic_reset,
+    published: v !== undefined,
+    version: v?.version ?? 0,
+    version_id: v?.id ?? null,
+    max_devices: v?.max_devices ?? null,
+    month_price_id: month?.id ?? null,
+  }
+})

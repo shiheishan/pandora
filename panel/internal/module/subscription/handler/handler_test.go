@@ -32,6 +32,8 @@ type fakeSvc struct {
 	grantOut    service.AdminTrafficGrantResult
 	limitSet    *int
 	limitCalled bool
+	// changePlanTo 是 AdminChangePlan 收到的目标套餐
+	changePlanTo uuid.UUID
 }
 
 func (f *fakeSvc) MySubscriptions(context.Context) (service.MySubscriptions, error) {
@@ -73,6 +75,11 @@ func (f *fakeSvc) AdminSetPeriodEnd(_ context.Context, _ uuid.UUID, _ time.Time,
 
 func (f *fakeSvc) AdminSetQuotaLimit(_ context.Context, _ uuid.UUID, _, _ string, _ *int64, _ string) error {
 	return nil
+}
+
+func (f *fakeSvc) AdminChangePlan(_ context.Context, subID, planID uuid.UUID) (service.AdminPlanChangeResult, error) {
+	f.changePlanTo = planID
+	return service.AdminPlanChangeResult{SubscriptionID: subID, ToPlanID: planID}, nil
 }
 
 func newEngine(svc Service, admin bool) *gin.Engine {
@@ -277,5 +284,23 @@ func TestAdminDeviceLimit(t *testing.T) {
 	w := do(e, http.MethodPost, "/v1/subscriptions/"+id+"/device-limit", `{"limit":null}`)
 	if w.Code != http.StatusOK || !f.limitCalled || f.limitSet != nil {
 		t.Fatalf("清覆盖: %d body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestAdminChangePlan(t *testing.T) {
+	f := &fakeSvc{}
+	e := newEngine(f, true)
+	id := uuid.New().String()
+	if w := do(e, http.MethodPost, "/v1/subscriptions/"+id+"/change-plan", `{"plan_id":"x"}`); w.Code != http.StatusUnprocessableEntity || f.changePlanTo != uuid.Nil {
+		t.Fatalf("套餐 id 不合法: %d", w.Code)
+	}
+	plan := uuid.New()
+	w := do(e, http.MethodPost, "/v1/subscriptions/"+id+"/change-plan", `{"plan_id":"`+plan.String()+`"}`)
+	if w.Code != http.StatusOK || f.changePlanTo != plan {
+		t.Fatalf("换套餐: %d body=%s", w.Code, w.Body.String())
+	}
+	got := decMap(t, w)
+	if got["plan_id"] != plan.String() || got["price_id"] != nil || got["device_limit"] != nil {
+		t.Fatalf("body: %v", got)
 	}
 }

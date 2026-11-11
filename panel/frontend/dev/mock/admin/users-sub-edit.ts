@@ -3,6 +3,7 @@ import type { Sub, User } from './users.ts'
 
 const QUOTA_MAX_BYTES = 10 * 1024 ** 4
 const VALID_PERIODS = new Set(['total', 'cycle', 'day', 'month'])
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** 原因选填（11-10 起）：缺省或空串都行，给了最多 500 字 */
 function reasonProblem(v: unknown): string | null {
@@ -81,5 +82,74 @@ export function subEditRoutes(store: { users: User[] }): Record<string, MockRout
       sub.traffic_limit = limit as number | null
       ctx.send(200, { ok: true })
     },
+
+    // 后台换套餐（与 subscription handler/admin_edit.go 的 adminChangePlan、service/admin_plan.go 同口径）：
+    // 只换套餐与锁定版本，到期、流量、已用不动；设备数原来跟随套餐、换过去会变时写成覆盖保持不变；同类型才能换
+    'POST /v1/subscriptions/:id/change-plan': async (ctx) => {
+      const body = await ctx.body()
+      if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
+      if (Object.keys(body).some((k) => k !== 'plan_id')) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
+      const planId = typeof body.plan_id === 'string' ? body.plan_id : ''
+      if (!UUID.test(planId)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { plan_id: '请选择套餐' })
+      const target = planSource?.(planId) ?? null
+      if (!target) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { plan_id: '套餐不存在' })
+      if (!target.published) {
+        return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { plan_id: '这个套餐还没有发布过版本，不能换过去' })
+      }
+      const hit = findSub(store.users, ctx.params.id)
+      if (!hit) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
+      const { sub } = hit
+      if (renewalClosed(sub)) return ctx.fail(409, 'conflict', '这一份已停用，不能再改')
+      if (sub.plan_id === target.id) return ctx.fail(409, 'conflict', '这一份已经是这个套餐')
+      const from = planSource?.(sub.plan_id) ?? null
+      const fromKind = from?.kind ?? sub.kind ?? 'subscription'
+      const fromReset = from?.traffic_reset ?? 'cycle'
+      if (fromKind !== target.kind || fromReset !== target.traffic_reset) {
+        const shape = fromKind === 'one_time' ? '现在是一次性套餐' : fromReset === 'month' ? '现在是每月重置流量的订阅套餐' : '现在是按计费周期重置流量的订阅套餐'
+        return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { plan_id: `只能换成同类型、同流量重置方式的套餐（${shape}）` })
+      }
+
+      if (sub.device_limit_override === null && sub.plan_max_devices !== target.max_devices) {
+        sub.device_limit_override = sub.plan_max_devices ?? 0
+      }
+      const fromPlanId = sub.plan_id
+      sub.plan_id = target.id
+      sub.plan_name = target.name
+      sub.plan_version = target.version
+      sub.plan_max_devices = target.max_devices
+      ctx.send(200, {
+        subscription_id: sub.id,
+        user_id: hit.user.id,
+        from_plan_id: fromPlanId,
+        plan_id: target.id,
+        plan_version_id: target.version_id,
+        price_id: target.month_price_id,
+        device_limit: sub.device_limit_override,
+      })
+    },
   }
+}
+
+/** 换套餐要的套餐信息；由 plans-store.ts 经 setPlanSource 登记（它 import users.ts，反过来 import 会成环） */
+export interface PlanBrief {
+  id: string
+  name: string
+  kind: 'subscription' | 'one_time'
+  traffic_reset: 'cycle' | 'month'
+  published: boolean
+  version: number
+  version_id: string | null
+  max_devices: number | null
+  /** 在售的月付档（种子订阅都是月付）；没有为 null */
+  month_price_id: string | null
+}
+let planSource: ((id: string) => PlanBrief | null) | null = null
+export function setPlanSource(f: (id: string) => PlanBrief | null) {
+  planSource = f
+}
+
+/** 续费窗口已关（过期满 30 天），同 Go 的 StateEnded */
+function renewalClosed(sub: Sub): boolean {
+  if (sub.status !== 'expired' || !sub.current_period_end) return false
+  return Date.parse(sub.current_period_end) + 30 * 86_400_000 <= Date.now()
 }

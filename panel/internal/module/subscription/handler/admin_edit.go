@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/httpx"
@@ -31,6 +32,58 @@ type quotaLimitRequest struct {
 // quotaLimitResponse 是改订阅配额上限的响应。
 type quotaLimitResponse struct {
 	OK bool `json:"ok"`
+}
+
+type changePlanRequest struct {
+	PlanID string `json:"plan_id"`
+}
+
+// changePlanResponse 是后台换套餐的响应；price_id 为 null 表示目标套餐没有同周期的价格档，device_limit 为 null 表示跟随套餐。
+type changePlanResponse struct {
+	SubscriptionID string  `json:"subscription_id"`
+	UserID         string  `json:"user_id"`
+	FromPlanID     string  `json:"from_plan_id"`
+	PlanID         string  `json:"plan_id"`
+	PlanVersionID  string  `json:"plan_version_id"`
+	PriceID        *string `json:"price_id"`
+	DeviceLimit    *int    `json:"device_limit"`
+}
+
+// adminChangePlan 把一份订阅直接换到另一个套餐，其余不变。
+func (h *Handler) adminChangePlan(c *gin.Context) {
+	id, ok := subID(c)
+	if !ok {
+		return
+	}
+	var req changePlanRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	planID, err := uuid.Parse(req.PlanID)
+	if err != nil {
+		httpx.Fail(c, errs.Invalid(map[string]string{"plan_id": "请选择套餐"}))
+		return
+	}
+	res, err := h.svc.AdminChangePlan(c.Request.Context(), id, planID)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	var priceID *string
+	if res.PriceID != nil {
+		s := res.PriceID.String()
+		priceID = &s
+	}
+	httpx.OK(c, changePlanResponse{
+		SubscriptionID: res.SubscriptionID.String(),
+		UserID:         res.UserID.String(),
+		FromPlanID:     res.FromPlanID.String(),
+		PlanID:         res.ToPlanID.String(),
+		PlanVersionID:  res.ToVersionID.String(),
+		PriceID:        priceID,
+		DeviceLimit:    res.DeviceLimit,
+	})
 }
 
 // adminSetPeriodEnd 把一份正在生效的订阅的到期时间直接改成指定时刻。

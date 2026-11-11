@@ -88,6 +88,7 @@ func adminSubFrom(sm Summary, online int) identitysvc.AdminSub {
 	}
 	return identitysvc.AdminSub{
 		ID:                  sm.ID,
+		PlanID:              sm.PlanID,
 		Label:               sm.Label,
 		PlanName:            sm.PlanName,
 		PlanVersion:         sm.PlanVersion,

@@ -284,6 +284,7 @@ describe('schema', () => {
     const subscription = {
       id: 's1',
       label: '妈妈的 iPad',
+      plan_id: 'p1',
       plan_name: '标准版',
       plan_version: 1,
       status: 'active',

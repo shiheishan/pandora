@@ -50,6 +50,7 @@ type admQuotaResponse struct {
 type admSubscriptionResponse struct {
 	ID                  string             `json:"id"`
 	Label               *string            `json:"label"`
+	PlanID              string             `json:"plan_id"`
 	PlanName            string             `json:"plan_name"`
 	PlanVersion         int                `json:"plan_version"`
 	Status              string             `json:"status"`
@@ -154,6 +155,7 @@ func admSubscriptionFrom(cc *admCents, s service.AdminSub) admSubscriptionRespon
 	return admSubscriptionResponse{
 		ID:                  s.ID.String(),
 		Label:               s.Label,
+		PlanID:              s.PlanID.String(),
 		PlanName:            s.PlanName,
 		PlanVersion:         s.PlanVersion,
 		Status:              s.Status,

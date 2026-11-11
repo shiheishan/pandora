@@ -1,6 +1,7 @@
 import type { Server } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { MOCK_ACCOUNTS } from '../dev/mock-api'
+import { userDetailSchema, type SubscriptionRow } from '../src/admin/screens/users/schemas'
 import { bearer, close, loginAs, mockFetch, serve } from './mock-helpers'
 
 describe('mock api · admin subscription period-end and quota', () => {
@@ -84,5 +85,52 @@ describe('mock api · admin subscription period-end and quota', () => {
     const expiredId = await pickExpiredSub()
     const refused = await send('POST', `/v1/subscriptions/${expiredId}/quota`, { metric: 'traffic.bytes', period: 'cycle', limit_bytes: fifty, reason })
     expect(refused.status).toBe(409)
+  })
+
+  it('changes plan only: same shape required, period and traffic kept, device count frozen', async () => {
+    type Plan = { id: string; name: string; status: string; kind: string; traffic_reset: string }
+    const plans = ((await (await get('/v1/plans')).json()) as { plans: Plan[] }).plans
+    const list = (await (await get('/v1/users?limit=100')).json()) as { users: Array<{ id: string }> }
+    let hit: { userId: string; sub: SubscriptionRow; to: Plan } | null = null
+    for (const u of list.users) {
+      const detail = userDetailSchema.parse(await (await get(`/v1/users/${u.id}`)).json())
+      for (const s of detail.subscriptions.filter((x) => x.status === 'active')) {
+        // 同 detail.ts 的 changePlanCandidates（它 import 带 React 的 api.ts，node 侧用例不引）
+        const from = plans.find((p) => p.id === s.plan_id)
+        const to = plans.find((p) => from && p.status === 'active' && p.id !== from.id && p.kind === from.kind && p.traffic_reset === from.traffic_reset)
+        if (to) hit = { userId: u.id, sub: s, to }
+        if (hit) break
+      }
+      if (hit) break
+    }
+    if (!hit) throw new Error('no live subscription with a same-shape plan in seed')
+    const { userId, sub, to } = hit
+    const path = `/v1/subscriptions/${sub.id}/change-plan`
+
+    expect((await send('POST', path, { plan_id: 'x' })).status).toBe(422)
+    expect((await send('POST', path, { plan_id: to.id, reason: 'x' })).status).toBe(400)
+    const same = await send('POST', path, { plan_id: sub.plan_id })
+    expect(same.status).toBe(409)
+    const other = plans.find((p) => p.status === 'active' && (p.kind !== to.kind || p.traffic_reset !== to.traffic_reset))
+    if (other) {
+      const bad = await send('POST', path, { plan_id: other.id })
+      expect(bad.status).toBe(422)
+      expect(await bad.json()).toMatchObject({ error: { fields: { plan_id: expect.stringContaining('同类型') } } })
+    }
+
+    const done = await send('POST', path, { plan_id: to.id })
+    expect(done.status).toBe(200)
+    const body = (await done.json()) as Record<string, unknown>
+    expect(body).toMatchObject({ subscription_id: sub.id, user_id: userId, from_plan_id: sub.plan_id, plan_id: to.id })
+    expect(Object.keys(body).sort()).toEqual(['device_limit', 'from_plan_id', 'plan_id', 'plan_version_id', 'price_id', 'subscription_id', 'user_id'])
+
+    const after = userDetailSchema.parse(await (await get(`/v1/users/${userId}`)).json()).subscriptions.find((s) => s.id === sub.id)!
+    expect(after.plan_id).toBe(to.id)
+    expect(after.plan_name).toBe(to.name)
+    expect(after.current_period_end).toBe(sub.current_period_end)
+    expect(after.quotas).toEqual(sub.quotas)
+    // 生效设备数不变：原来跟随套餐而新套餐不同时写成覆盖
+    const eff = (s: SubscriptionRow) => s.device_limit_override ?? s.plan_max_devices ?? 0
+    expect(eff(after)).toBe(eff(sub))
   })
 })
