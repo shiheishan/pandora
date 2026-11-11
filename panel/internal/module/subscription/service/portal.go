@@ -110,7 +110,7 @@ func mySubscription(sm Summary, plan catalogsvc.Plan, prices map[uuid.UUID]catal
 	if sm.Label != nil {
 		label = *sm.Label
 	}
-	v.ClientName = render.ProfileName(site, label)
+	v.ClientName = render.ProfileName(site, label, plan.Name)
 	return v
 }
 
@@ -166,7 +166,7 @@ func (s *Service) SetMyLabel(ctx context.Context, subID uuid.UUID, label *string
 		if err != nil {
 			return err
 		}
-		out = LabelResult{Label: newLabel, ClientName: render.ProfileName(site.Name, norm)}
+		out = LabelResult{Label: newLabel, ClientName: render.ProfileName(site.Name, norm, s.planNames.get(ctx, s.catalog, m.PlanID, s.clock()))}
 		return s.writeAudit(ctx, ActionLabelChanged, m.ID, map[string]any{"label": newLabel})
 	})
 	return out, err

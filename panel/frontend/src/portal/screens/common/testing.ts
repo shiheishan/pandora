@@ -79,7 +79,7 @@ export function sub(over: Partial<Subscription> & { usedGiB?: number; capGiB?: n
     stackable: false,
     renewal_price: { id: 'std1', unit_amount: 3000, billing_interval: 'month', interval_count: 1, available: true },
     label: null,
-    client_name: `Pandora · ${rest.label ?? rest.plan_name ?? '标准版'}`,
+    client_name: rest.label ?? `Pandora · ${rest.plan_name ?? '标准版'}`,
     changeable: live,
     renew_until: live ? '2026-11-19T12:00:00Z' : null,
     usage: { traffic_bytes: capGiB * GIB, device_limit: 3, throttle_kbps: null },

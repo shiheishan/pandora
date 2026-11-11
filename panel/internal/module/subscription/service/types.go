@@ -404,7 +404,7 @@ type MySubscription struct {
 	RenewalPrice *RenewalPrice
 	// RenewUntil 是按 RenewalPrice 续一期会到哪天；不能续时为 nil
 	RenewUntil *time.Time
-	// ClientName 是 App 里的配置名「站点名 · 备注名」（没起备注名只有站点名）
+	// ClientName 是 App 里的配置名：有备注名只显示备注名，没起备注名是「站点名 · 套餐名」
 	ClientName string
 	// IsTrial 是注册试用发的那一份（subscription_trials 里有它）；续过费 id 不变，仍算。
 	IsTrial bool

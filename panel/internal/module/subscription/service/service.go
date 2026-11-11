@@ -121,6 +121,8 @@ type Service struct {
 	extras pullExtras
 	// covers 是伪装域名表的进程内快照（covers.go），30 秒过期。
 	covers coverCache
+	// planNames 是拉取路径取套餐名的进程内缓存（plan_names.go），30 秒过期。
+	planNames planNameCache
 	// scores 是订阅域名的分数（Redis，domain_scores.go）；装配时经 UseDomainScores 注入，nil 时一律按基础权重
 	scores *domainScores
 	// wm 决定订阅正文要不要加水印（watermark.go）；可选端口，nil 不加

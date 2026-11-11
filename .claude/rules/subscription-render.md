@@ -64,7 +64,7 @@ paths:
 - 中转线路在 node 侧由父节点派生（`relayRenderNode`），渲染层看到的就是普通 `Node`。节点标签只在后台用，`render.Node` 不带标签，订阅文件与门户预览都不出。
 
 ## 与 subscription 模块的边界
-- 配置名：`render.ProfileName` + `render.ContentDisposition`（`render/profile.go`，调用处 `service/pull.go`、`service/portal.go`）；门户 `client_name` 同口径。配置名 =「站点名 · 备注名」，没起备注名只有站点名，**不带套餐名**（用户 2026-11-09 定；订阅拉取因此少一次 catalog 取套餐）；守卫 `TestProfileName`、golden `manifest.json`。改名不 `notifyRoster`
+- 配置名：`render.ProfileName` + `render.ContentDisposition`（`render/profile.go`，调用处 `service/pull.go`、`service/portal.go`）；门户 `client_name` 同口径。配置名：有备注名只显示备注名，没起备注名是「站点名 · 套餐名」（用户 2026-11-11 定，取代 11-09 的「不带套餐名」；套餐名经 30 秒缓存取，拉取多不了往返）；清空备注回到默认；守卫 `TestProfileName`、`TestPullProfileNameDefaultNoteCleared`、golden `manifest.json`。改名不 `notifyRoster`
 - 主人账号非 active：拉取 `ErrPullDenied`（伪装 404），不给过期提示（`service/pull.go`）
 
 ## 伪装域名与私有 DoH（Clash Meta 与 sing-box，迁移 00084）
