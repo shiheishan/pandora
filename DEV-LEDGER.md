@@ -724,7 +724,7 @@
   5. 只读验收：用测试账号 pandora@gmail.com 在一张工单里传一张图，到后台看能显示；不上传真实用户数据。
 - 未验证：
   - 真 nginx 上 12m 与 413 信封的实际行为，只有 CI 的 `deploy-nginx-error-pages` 能跑，本机没跑。
-  - 客服发图：不做。
+  - 客服发图：当时不做，11-11 用户要了，见「后台客服发图」一节。
 - 下一步：前端（门户、后台、`core/authImage.ts`、mock）。开工前先看 UI 会话 `Detail.tsx` / `Detail.module.css` 的提交状态。
 
 ## 工单图片附件：前端（2026-11-11，同分支，本地提交未推送、未部署）
@@ -758,6 +758,59 @@
   - 真后端联调（本机没起 serve）；
   - 粘贴与拖入只有代码，浏览器里没实测；
   - 真后端的缩略图是 JPEG，假后端回原字节。
+
+## 工单图片附件：后台客服发图（2026-11-11，同分支，本地提交未推送、未部署）
+- 用户原话：「要，做后台」，即后台客服回复工单时也能带图片，可以选图、粘贴、拖入，和用户端一样。
+- 已定的取舍：
+  - 客服的图不占用户这一轮的 10 张，只算进整张工单的 50 张。
+  - 公开回复和内部备注都能带图。
+  - 内部备注上的图，门户既看不到也下载不到：详情和下载都在 SQL 里过滤。
+  - 客服的图跟着工单一起清理。
+  - 限流和门户共用，按账号每小时 30 张。
+- 做法：
+  - 迁移 00137：
+    - `ticket_attachments` 加 `admin_id`；`user_id` 改为可空，两者恰好一个有值；客服的图必须挂在工单上；
+    - 正文检查放开为「用户或客服都可以发空正文」；
+    - Down 先删客服的图，再还原；正文检查加 NOT VALID。
+  - 后端：
+    - 新接口 `POST /v1/tickets/:id/attachments`，对应 `AdminUploadAttachment`；
+    - `AgentReply` 收 `attachment_ids`；
+    - repo 用 `Uploader{ID, Admin}` 区分上传人；
+    - `TicketAttachments` 和 `AttachmentBlob` 按门户与后台分开过滤。
+  - nginx：后台的 12m 上传路径嵌在后台的 `^~` 块里。原因是外层 `^~` 命中后不再看 server 级的正则；`rewrite` 和 `proxy_pass` 都写全了。
+  - 前端：
+    - 待发一排、上传队列、粘贴和拖入挪到 `ui/ImageDrafts.tsx` 与 `ui/image-drafts.ts`，门户和后台共用；
+    - 后台 `Composer` 加了「图片」按钮、粘贴、拖入，`attachment_ids` 进请求体和幂等指纹；
+    - `Composer` 按工单 id 加 key，换工单时不会带走上一张单的图；
+    - 假后端同口径。
+- 证据：
+  - 本机 Go 1.26.10（WSL）：
+    - `go build ./...` 与 `go vet` 通过；
+    - golangci-lint 2.5.0 在 support 包上报 0 issues；gofmt 修了 `model.go`；
+    - `refactorcheck` 通过；所有 Go 文件不超过 800 行。
+  - Go 测试：
+    - support 的 handler、service、task 单测通过；
+    - 真 PG18 用例全过，含新用例 `TestPGAttachmentAgentImages`；
+    - 反证：去掉下载 SQL 里的 `internal_note = false` 后，这条用例在「门户下载内部备注的图」处变红，改回后通过。
+  - 迁移往返：在新建的空维护库 `pandora_test_tickets` 上 up → down → up 通过。共用维护库 `pandora_test` 已被别的分支迁到 134，那里报 out-of-order，与本改动无关。
+  - `render-nginx_test.sh` 通过：12m 恰好出现两次；后台那条在 `^~` 块内，带 rewrite 和后台上游。
+  - 前端：
+    - typecheck、改动文件的 eslint、knip 都通过；
+    - vitest 相关 9 个文件通过；`mock-ticket-images` 新增客服带图回复一条。
+  - ego-browser 在后台假后端上实测：
+    - 选一张图、粘贴一张图，两张都上传完成；
+    - 正文为空时只发图成功，新消息显示「2 张图片」，带 2 张缩略图；
+    - 待发一排清空，没有报错。
+    - 截图没拍成：窗口最小化，以页面状态为证据。
+- 未验证：
+  - 真后端与真 nginx 联调；
+  - 后台窄屏（≤ 639）下回复框的排版；
+  - 拖入只有代码，与粘贴走同一个入口，浏览器里没单独测；
+  - 全量 deadcode 脚本没跑。
+- 上线备忘（在上一节的步骤上补充）：
+  - 迁移跑到 00137；
+  - 重新渲染并 reload nginx，模板这次又多了后台上传那一条；
+  - 重跑 `configure-app-role.sql`。
 
 ## 未完成（按顺序做，next_action 在最后）
 > 下面 A、B、C 三节已做完（见上），只剩 D（构建上线）；D 需要用户授权，不能自行上线。

@@ -34,7 +34,7 @@ paths:
   - Redis 依赖与配置：必须使用 Redis 6.0 及以上版本（`redis-server`），配置文件追加 `# >>> pandora` 块（`appendonly yes`、`maxmemory-policy noeviction`、`save ""` 等），并依据内核 IPv6 支持与 Redis 版本适配 `bind` 语法。守卫：`redis-hardening_versions_docker_test.sh`。
 - 边缘 nginx 规约：
   - 仅反向代理 HTTP 流量（门户 9000、管理后台 9001）。节点端通过 gRPC 端口 9443 与 WebSocket / HTTPS 备用通道 9444 直连面板（mTLS 认证），不穿过 nginx，nginx 中不得包含节点路由（`install-lib.sh` 的防火墙放行 80、443、9443、9444；经 CDN 的 WebSocket 路径以后另加 location 时再议）。
-  - 请求体上限：server 级 `client_max_body_size 2m`；只有工单图片上传的两个门户路径（`POST /v1/support/attachments`、`POST /v1/support/tickets/<uuid>/attachments`，一条正则 location，只放 POST；正则带 `{36}` 必须整体加双引号，否则 nginx -t 报错）放宽到 12m（面板收原文 10 MB 加 multipart 余量，超了回 413 信封）。改了模板的上线要重新渲染并 reload nginx（发布流程做）。守卫：`render-nginx_test.sh`（12m 只出现一次、server 级 2m 还在）。
+  - 请求体上限：server 级 `client_max_body_size 2m`；只有工单图片上传放宽到 12m（面板收原文 10 MB 加 multipart 余量，超了回 413 信封）：门户两个路径（`POST /v1/support/attachments`、`POST /v1/support/tickets/<uuid>/attachments`）一条 server 级正则 location；后台客服上传 `POST /<后台前缀>/v1/tickets/<uuid>/attachments` 一条正则 location **嵌在后台的 `^~` 块里**（外层 `^~` 命中后 nginx 不再看 server 级正则；`rewrite`、`proxy_pass` 不继承进嵌套 location，要写全）。两条都只放 POST，正则带 `{36}` 必须整体加双引号，否则 nginx -t 报错。改了模板的上线要重新渲染并 reload nginx（发布流程做）。守卫：`render-nginx_test.sh`（12m 恰好两次、后台那条在 `^~` 块内且带 rewrite 与后台上游、server 级 2m 还在）。
   - 站点 80 端口非面板域名请求直接返回 444；面板域名 80 端口除 `/.well-known/acme-challenge/` 外全量返回 308 重定向至 HTTPS。
   - 本机回环入口 `127.0.0.1:9080` 供安装及运维脚本进行本地健康校验。
   - 限速区分设：`pandora_auth`、`pandora_api`、`pandora_adm_auth`、`pandora_adm`、`pandora_refresh`、`pandora_conn`；主 443 server 与订阅域名的 443 里 `limit_req_status` / `limit_conn_status` 是 429（与面板的 `rate_limited` 同码）。守卫：`render-nginx_test.sh`。

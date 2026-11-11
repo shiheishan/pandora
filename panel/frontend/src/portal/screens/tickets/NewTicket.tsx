@@ -1,12 +1,12 @@
 import { useId, useState, type KeyboardEvent } from 'react'
 import { ApiError } from '../../../core/api'
 import { href, navigate } from '../../../core/router'
-import { Input, Select, Skeleton, TextArea, useToast } from '../../../ui'
+import { ImageDraftStrip, imageDropHandlers, Input, Select, Skeleton, TextArea, useToast } from '../../../ui'
 import { Btn } from '../../kit'
 import { endsIntent, useIntentKey } from '../common/intent'
 import { orderTitle, useOrder } from '../common/orders'
 import { useCategories, useCreateTicket, useRecentOrders } from './api'
-import { DraftStrip, dropHandlers, ImagePickButton, useImageDrafts } from './Attachments'
+import { ImagePickButton, useTicketImageDrafts } from './Attachments'
 import { validateTicket, type TicketErrors } from './model'
 import css from './Tickets.module.css'
 
@@ -14,7 +14,7 @@ export function NewTicket({ orderId }: { orderId: string | null }) {
   const toast = useToast()
   const categories = useCategories()
   const create = useCreateTicket()
-  const images = useImageDrafts(undefined)
+  const images = useTicketImageDrafts(undefined)
   const intentKey = useIntentKey()
   const catId = useId()
   const [category, setCategory] = useState('general')
@@ -53,7 +53,7 @@ export function NewTicket({ orderId }: { orderId: string | null }) {
     )
   }
 
-  const drop = dropHandlers(images)
+  const drop = imageDropHandlers(images)
   const cats = categories.data ?? [{ code: 'general', name: '一般咨询' }]
 
   // 方向键在分类之间移动并聚焦（radiogroup 约定）
@@ -118,7 +118,7 @@ export function NewTicket({ orderId }: { orderId: string | null }) {
           <div className={css.nfImages} {...drop}>
             <ImagePickButton drafts={images} label="添加截图" />
             <span className={css.faint}>可附截图（最多 10 张，也可以粘贴或拖进来）</span>
-            <DraftStrip drafts={images} />
+            <ImageDraftStrip drafts={images} />
           </div>
         </div>
         {errors.form && (

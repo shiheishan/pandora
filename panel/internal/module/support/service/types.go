@@ -215,6 +215,8 @@ type AgentReplyInput struct {
 	TicketID     uuid.UUID
 	Body         string
 	InternalNote bool
+	// AttachmentIDs 是这位客服传在这张工单上、还没发出的图片（AdminUploadAttachment 上传的）
+	AttachmentIDs []uuid.UUID
 	// Source 是回复来源：空串是后台，"telegram" 是在 Telegram 管理员群组里回复；非空时写进审计 data 的 via
 	Source string
 	Reply  ReplyFunc

@@ -2,7 +2,23 @@ import { randomUUID } from 'node:crypto'
 import type { MockContext, MockModule, MockResult } from '../types.ts'
 import { orders } from './billing-store.ts'
 import { userStore } from './users.ts'
-import { dropImagesOfTicket, imageById, imagesOfMessage, seedImage } from '../ticket-images.ts'
+import {
+  attachmentView,
+  dropImagesOfTicket,
+  IMAGE_MAX_BYTES,
+  imageById,
+  imageInfo,
+  imagesOfMessage,
+  imagesWhere,
+  multipartFile,
+  seedImage,
+  storeImage,
+} from '../ticket-images.ts'
+
+// 图片张数：一条回复最多 10 张（Go 的 RoundImageLimit），整张工单累计 50 张（TicketImageLimit）
+const ROUND_IMAGE_LIMIT = 10
+const TICKET_IMAGE_LIMIT = 50
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // ---------------------------------------------------------------------------
 // 状态放在模块级变量里，vite 重启即复原。时间相对启动时刻生成。
@@ -408,6 +424,23 @@ export const tickets: MockModule = {
       ctx.sendRaw(200, { contentType: a.mime, text: a.bytes })
     },
 
+    // 客服上传一张图（照 Go 的 AdminUploadAttachment）：不占用户那一轮的张数，只看整张工单 50 张；关闭的不能传；不幂等
+    'POST /v1/tickets/:id/attachments': async (ctx) => {
+      const raw = multipartFile(await ctx.bytes(), ctx.req.headers['content-type'])
+      if (!ctx.req.headers['content-type']?.startsWith('multipart/form-data')) return ctx.fail(400, 'bad_request', '请用表单上传图片')
+      if (!raw) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { file: '请选择图片' })
+      if (raw.length > IMAGE_MAX_BYTES) return ctx.fail(413, 'payload_too_large', '图片太大，请压缩后再传')
+      const info = imageInfo(raw)
+      if (!info) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { file: '只支持 JPG、PNG、WebP 图片' })
+      const t = find(ctx)
+      if (!t) return ctx.fail(404, 'not_found', '工单不存在')
+      if (t.status === 'closed') return ctx.fail(409, 'conflict', '工单已关闭，如需继续请新建工单')
+      const total = imagesWhere((a) => a.ticketId === t.id).length
+      if (total >= TICKET_IMAGE_LIMIT) return ctx.fail(409, 'conflict', `这张工单的图片已达 ${TICKET_IMAGE_LIMIT} 张上限`)
+      const a = storeImage({ userId: ctx.user.userId, ticketId: t.id, messageId: null, ...info, bytes: Buffer.from(raw) })
+      ctx.send(201, { ...attachmentView(a), remaining: Math.min(ROUND_IMAGE_LIMIT, TICKET_IMAGE_LIMIT - total) - 1 })
+    },
+
     'GET /v1/tickets/:id': (ctx) => {
       const t = find(ctx)
       if (!t) return ctx.fail(404, 'not_found', '工单不存在')
@@ -421,11 +454,28 @@ export const tickets: MockModule = {
       await ctx.idempotent('admin_ticket_reply', () => {
         const text = typeof body.body === 'string' ? body.body.trim() : ''
         const internal = body.internal_note === true
+        const rawIds = body.attachment_ids ?? []
+        if (!Array.isArray(rawIds) || !rawIds.every((s) => typeof s === 'string' && UUID_RE.test(s))) {
+          return { status: 422, body: envelope('validation_failed', '请求参数校验未通过', { attachment_ids: '有图片已失效，请重新上传' }) }
+        }
+        const ids = [...new Set(rawIds as string[])]
+        if (ids.length > ROUND_IMAGE_LIMIT) {
+          return { status: 422, body: envelope('validation_failed', '请求参数校验未通过', { attachment_ids: `一次最多带 ${ROUND_IMAGE_LIMIT} 张图片` }) }
+        }
         const n = [...text].length
-        if (n < 1 || n > 5000) return { status: 422, body: envelope('validation_failed', '请求参数校验未通过', { body: '内容需在 1–5000 字之间' }) }
+        // 带图时正文可以为空（同 Go 的 normalizeReplyBody）
+        if ((n < 1 && ids.length === 0) || n > 5000) return { status: 422, body: envelope('validation_failed', '请求参数校验未通过', { body: '内容需在 1–5000 字之间' }) }
         const t = find(ctx)
         if (!t) return notFound
-        t.messages.push(msg('agent', ctx.user.displayName, text, 0, internal))
+        // 只认本人传在这张工单上、还没发出的
+        const ok = ids.every((id) => {
+          const a = imageById(id)
+          return a !== undefined && a.userId === ctx.user.userId && a.ticketId === t.id && a.messageId === null
+        })
+        if (!ok) return { status: 422, body: envelope('validation_failed', '请求参数校验未通过', { attachment_ids: '有图片已失效，请重新上传' }) }
+        const m = msg('agent', ctx.user.displayName, text, 0, internal)
+        t.messages.push(m)
+        for (const id of ids) imageById(id)!.messageId = m.id
         if (!internal) {
           t.status = 'pending_user'
           t.resolved_at = null

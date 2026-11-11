@@ -88,8 +88,8 @@ type store interface {
 	InsertAttachment(ctx context.Context, a *model.Attachment, data, thumb []byte) error
 	RoundCounts(ctx context.Context, ticketID uuid.UUID) (round, total int64, err error)
 	CountStaged(ctx context.Context, userID uuid.UUID) (int64, error)
-	AttachToMessage(ctx context.Context, ids []uuid.UUID, userID, ticketID, messageID uuid.UUID, staged bool) (int64, error)
-	TicketAttachments(ctx context.Context, ticketID uuid.UUID) ([]model.Attachment, error)
+	AttachToMessage(ctx context.Context, ids []uuid.UUID, by repo.Uploader, ticketID, messageID uuid.UUID, staged bool) (int64, error)
+	TicketAttachments(ctx context.Context, ticketID uuid.UUID, public bool) ([]model.Attachment, error)
 	AttachmentBlob(ctx context.Context, ticketID, attID uuid.UUID, owner *uuid.UUID, thumb bool) (repo.Blob, bool, error)
 	SweepClosed(ctx context.Context, limit int) (int64, error)
 	SweepResolvedBefore(ctx context.Context, before time.Time, limit int) (int64, error)

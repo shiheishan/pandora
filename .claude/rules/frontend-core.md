@@ -10,7 +10,7 @@ paths:
 
 - 依赖方向是 core → ui → shell → admin / portal，不许反向
   - core 不 import 组件
-  - ui 里只有 `QueryView` 依赖 `core/api` 的 `isApiError`
+  - ui 里依赖 core 的只有 `QueryView`（`core/api` 的 `isApiError`）与工单图片的 `ImageDrafts.tsx`（`isApiError`、`core/authImage` 的 `blobToDataUrl`）
   - 没有守卫测试，靠约定维持
 - core 不持有单例：`TokenStore`、`ApiClient`、`QueryClient` 由各入口经 `shell/runtime.tsx` 的 `createAppRuntime` 各建一份
   - 两个网关的令牌互不通用

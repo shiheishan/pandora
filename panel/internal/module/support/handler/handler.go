@@ -25,6 +25,7 @@ type Service interface {
 	MyTicket(ctx context.Context, id uuid.UUID) (service.TicketDetail, error)
 	UserReply(ctx context.Context, id uuid.UUID, body string, attachmentIDs []uuid.UUID, reply service.ReplyFunc) error
 	UploadAttachment(ctx context.Context, ticketID *uuid.UUID, raw []byte) (service.Upload, error)
+	AdminUploadAttachment(ctx context.Context, ticketID uuid.UUID, raw []byte) (service.Upload, error)
 	MyAttachment(ctx context.Context, ticketID, attID uuid.UUID, thumb bool) (service.AttachmentBlob, error)
 	AdminAttachment(ctx context.Context, ticketID, attID uuid.UUID, thumb bool) (service.AttachmentBlob, error)
 	UserClose(ctx context.Context, id uuid.UUID, reply service.ReplyFunc) error
@@ -87,6 +88,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/tickets", k.RequireAuth, h.queue)
 	v1.GET("/tickets/:id", k.RequireAuth, h.adminTicket)
 	v1.GET("/tickets/:id/attachments/:aid", k.RequireAuth, h.adminAttachment)
+	v1.POST("/tickets/:id/attachments", k.RequireAuth, h.limitUpload(), h.adminUploadAttachment)
 	v1.POST("/tickets/escalate", k.RequireAuth, k.Idempotency(ScopeEscalate), h.escalate)
 	v1.POST("/tickets/:id/reply", k.RequireAuth, k.Idempotency(ScopeAgentReply), h.agentReply)
 	v1.POST("/tickets/:id/assign", k.RequireAuth, k.Idempotency(ScopeAssign), h.assign)

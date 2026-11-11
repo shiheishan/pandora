@@ -138,7 +138,8 @@ function Loaded({ t, backHref, drawer, drawerHref, onDrawer }: { t: TicketDetail
           )}
         </header>
         <Messages t={t} now={now} />
-        <Composer ticket={t} />
+        {/* 换工单时整块重挂：待发的图是传在上一张工单上的，不能带过去 */}
+        <Composer key={t.id} ticket={t} />
       </section>
       {!compact && <Props t={t} controls={controls} userHref={userHref} orderHref={orderHref} />}
       {controls.dialogs}

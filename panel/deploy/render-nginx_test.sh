@@ -88,7 +88,7 @@ grep -Fq 'proxy_read_timeout 1h;' <<<"$adm_events"
 
 assert_proxy_headers_per_location "$OUT"
 
-# 工单图片上传：只有这一条 location 放宽到 12m、只放 POST，server 级仍是 2m，别处没有 12m
+# 工单图片上传：门户这一条与后台那一条放宽到 12m、只放 POST，server 级仍是 2m，别处没有 12m
 # 正则必须加引号：不加时 nginx 把 {36} 的花括号当块边界，nginx -t 报 pcre2 错误（11-11 上线时撞上）
 upload_loc='location ~ "^/v1/support/(attachments|tickets/[0-9a-f-]{36}/attachments)$" {'
 upload_block="$(awk -v loc="$upload_loc" 'index($0, loc) { on = 1 } on { print } on && /^    }$/ { exit }' "$OUT")"
@@ -97,7 +97,18 @@ grep -Fq 'client_max_body_size 12m;' <<<"$upload_block"
 grep -Fq 'limit_except POST { deny all; }' <<<"$upload_block"
 grep -Fq 'proxy_pass http://pandora_public;' <<<"$upload_block"
 grep -Fq 'limit_req zone=pandora_api' <<<"$upload_block"
-[[ "$(grep -c 'client_max_body_size 12m;' "$OUT")" -eq 1 ]] || { echo "12m must appear exactly once" >&2; exit 1; }
+# 后台客服上传：嵌在后台 ^~ 块里（server 级正则管不到 ^~ 命中的路径），rewrite 与 proxy_pass 写全
+adm_upload_loc="location ~ \"^/$path/v1/tickets/[0-9a-f-]{36}/attachments\$\" {"
+adm_upload_block="$(awk -v loc="$adm_upload_loc" 'index($0, loc) { on = 1 } on { print } on && /^        }$/ { exit }' "$OUT")"
+[[ -n "$adm_upload_block" ]] || { echo "missing admin ticket upload location" >&2; exit 1; }
+grep -Fq 'client_max_body_size 12m;' <<<"$adm_upload_block"
+grep -Fq 'limit_except POST { deny all; }' <<<"$adm_upload_block"
+grep -Fq 'proxy_pass http://pandora_admin;' <<<"$adm_upload_block"
+grep -Fq 'limit_req zone=pandora_adm ' <<<"$adm_upload_block"
+grep -Fq "rewrite ^/$path(/.*)\$ \$1 break;" <<<"$adm_upload_block"
+# 必须在后台 ^~ 块内（缩进 8 格），不能落在 server 级
+grep -q "^        location ~ \"^/$path/v1/tickets/" "$OUT"
+[[ "$(grep -c 'client_max_body_size 12m;' "$OUT")" -eq 2 ]] || { echo "12m must appear exactly twice" >&2; exit 1; }
 [[ "$(grep -c '^    client_max_body_size 2m;' "$OUT")" -eq 1 ]] || { echo "server-level 2m missing" >&2; exit 1; }
 
 # nginx 自己产生的错误：API 路径回 JSON 信封（map + error_page + 命名 location），限速回 429

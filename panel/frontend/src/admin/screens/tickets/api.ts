@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { z } from 'zod'
 import { fetchImageDataUrl } from '../../../core/authImage'
@@ -139,6 +139,20 @@ export function useTicketDetail(id: string | null) {
     queryFn: ({ signal }) => api.get(`v1/tickets/${encodeURIComponent(id!)}`, ticketDetailSchema, { signal }),
     enabled: id !== null,
     meta: { topics: ['tickets.changed'] },
+  })
+}
+
+const uploadSchema = attachmentSchema.extend({ remaining: count })
+
+/** 客服在这张工单上传一张图（multipart，不幂等：重复上传只是多一张没发出的图，一小时后由后台删掉） */
+export function useUploadImage(ticketId: string) {
+  const api = useApi()
+  return useMutation({
+    mutationFn: (file: File) => {
+      const form = new FormData()
+      form.append('file', file)
+      return api.post(`v1/tickets/${encodeURIComponent(ticketId)}/attachments`, uploadSchema, { body: form })
+    },
   })
 }
 

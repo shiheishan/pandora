@@ -91,7 +91,7 @@ func (s *Service) AdminTicket(ctx context.Context, id uuid.UUID) (TicketDetail, 
 	if err != nil {
 		return TicketDetail{}, err
 	}
-	atts, err := s.attachmentsByMessage(ctx, id)
+	atts, err := s.attachmentsByMessage(ctx, id, false)
 	if err != nil {
 		return TicketDetail{}, err
 	}
@@ -135,7 +135,11 @@ func (s *Service) AgentReply(ctx context.Context, in AgentReplyInput) error {
 	if err != nil {
 		return err
 	}
-	body, err := normalizeBody(in.Body)
+	attIDs, err := normalizeAttachmentIDs(in.AttachmentIDs)
+	if err != nil {
+		return err
+	}
+	body, err := normalizeReplyBody(in.Body, len(attIDs) > 0)
 	if err != nil {
 		return err
 	}
@@ -160,11 +164,17 @@ func (s *Service) AgentReply(ctx context.Context, in AgentReplyInput) error {
 		if err := s.repo.InsertMessages(ctx, []*model.Message{msg}); err != nil {
 			return err
 		}
+		if err := s.attach(ctx, attIDs, repo.Uploader{ID: actor, Admin: true}, t.ID, msg.ID, false); err != nil {
+			return err
+		}
 		s.messagesAdded(ctx, t.UserID, []*model.Message{msg})
 		if in.InternalNote {
 			data := map[string]any{
 				"message_id":    msg.ID.String(),
 				"internal_note": true,
+			}
+			if len(attIDs) > 0 {
+				data["images"] = len(attIDs)
 			}
 			if in.Source != "" {
 				data["via"] = in.Source
@@ -200,6 +210,9 @@ func (s *Service) AgentReply(ctx context.Context, in AgentReplyInput) error {
 			"to":            StatusPendingUser,
 			"message_id":    msg.ID.String(),
 			"internal_note": false,
+		}
+		if len(attIDs) > 0 {
+			auditData["images"] = len(attIDs)
 		}
 		if in.Source != "" {
 			auditData["via"] = in.Source

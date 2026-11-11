@@ -8,6 +8,7 @@ import (
 	idemsvc "github.com/aegispanel/aegis/internal/module/idempotency/service"
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	"github.com/aegispanel/aegis/internal/module/support/model"
+	"github.com/aegispanel/aegis/internal/module/support/repo"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/pluginevents"
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
@@ -98,7 +99,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Ticket, error) {
 		if err := s.repo.InsertMessages(ctx, msgs); err != nil {
 			return err
 		}
-		if err := s.attach(ctx, attIDs, uid, t.ID, msgs[0].ID, true); err != nil {
+		if err := s.attach(ctx, attIDs, repo.Uploader{ID: uid}, t.ID, msgs[0].ID, true); err != nil {
 			return err
 		}
 		s.ticketChanged(ctx, realtime.OpInsert, t.ID, uid)
@@ -190,7 +191,7 @@ func (s *Service) MyTicket(ctx context.Context, id uuid.UUID) (TicketDetail, err
 	}
 	view := ticketFrom(t, now)
 	view.RelatedOrder = orderRefOf(t)
-	atts, err := s.attachmentsByMessage(ctx, id)
+	atts, err := s.attachmentsByMessage(ctx, id, true)
 	if err != nil {
 		return TicketDetail{}, err
 	}
@@ -264,7 +265,7 @@ func (s *Service) UserReply(ctx context.Context, id uuid.UUID, body string, atta
 		if err := s.repo.InsertMessages(ctx, []*model.Message{msg}); err != nil {
 			return err
 		}
-		if err := s.attach(ctx, attIDs, uid, t.ID, msg.ID, false); err != nil {
+		if err := s.attach(ctx, attIDs, repo.Uploader{ID: uid}, t.ID, msg.ID, false); err != nil {
 			return err
 		}
 		cols := map[string]any{

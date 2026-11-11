@@ -1,10 +1,10 @@
 import { useState, type KeyboardEvent } from 'react'
 import { ApiError } from '../../../core/api'
 import { href } from '../../../core/router'
-import { ConfirmModal, QueryView, Tag, TextArea, useToast } from '../../../ui'
+import { ConfirmModal, ImageDraftStrip, imageDropHandlers, QueryView, Tag, TextArea, useToast } from '../../../ui'
 import { Btn } from '../../kit'
 import { endsIntent, useIntentKey } from '../common/intent'
-import { DraftStrip, dropHandlers, ImagePickButton, MessageImages, useImageDrafts } from './Attachments'
+import { ImagePickButton, MessageImages, useTicketImageDrafts } from './Attachments'
 import { useCloseTicket, useReplyTicket, useTicket, useWithdrawTicket, type TicketDetail } from './api'
 import { authorLabel, canClose, canReply, canWithdraw, messageTime, REPLY_MAX, ticketStatus } from './model'
 import css from './Tickets.module.css'
@@ -154,7 +154,7 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
 
 function ReplyBox({ id, onError }: { id: string; onError: (message: string | null) => void }) {
   const reply = useReplyTicket(id)
-  const images = useImageDrafts(id)
+  const images = useTicketImageDrafts(id)
   const intentKey = useIntentKey()
   const [text, setText] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
@@ -196,8 +196,8 @@ function ReplyBox({ id, onError }: { id: string; onError: (message: string | nul
   }
 
   return (
-    <div className={css.compose} {...dropHandlers(images)}>
-      <DraftStrip drafts={images} />
+    <div className={css.compose} {...imageDropHandlers(images)}>
+      <ImageDraftStrip drafts={images} />
       <ImagePickButton drafts={images} />
       <TextArea
         aria-label="补充信息"

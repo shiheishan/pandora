@@ -234,6 +234,89 @@ func TestPGAttachmentDownloadAuth(t *testing.T) {
 	mustCode(t, err, errs.NotFound)
 }
 
+// 客服发图：公开回复的图用户看得到、下得到；内部备注上的图门户既看不到也下不到；客服的图不占用户这一轮的额度。
+func TestPGAttachmentAgentImages(t *testing.T) {
+	e, ctx := newEnv(t)
+	user := e.mkUser(t, ctx, nil)
+	admin := e.mkAdmin(t, ctx, nil)
+	uctx, actx := asUser(ctx, user), e.asAdmin(ctx, admin)
+	tk := newTicket(t, e, uctx)
+
+	_, err := e.svc.AdminUploadAttachment(uctx, tk.ID, testJPEG(t))
+	mustCode(t, err, errs.Forbidden)
+
+	pub, err := e.svc.AdminUploadAttachment(actx, tk.ID, testJPEG(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	note, err := e.svc.AdminUploadAttachment(actx, tk.ID, testPNGAlpha(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 客服的图不能被用户拿去挂，用户的回复也挂不走
+	mustCode(t, e.svc.UserReply(uctx, tk.ID, "x", []uuid.UUID{pub.ID}, nil), errs.ValidationFailed)
+	// 没图又没字仍拒
+	mustCode(t, e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: " "}), errs.ValidationFailed)
+
+	if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: "", InternalNote: true, AttachmentIDs: []uuid.UUID{note.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	// 客服的图不占用户这一轮（内部备注不清零，所以这里数的是同一轮）：用户仍能传满 10 张
+	for i := 0; i < RoundImageLimit; i++ {
+		mustUpload(t, e.svc, uctx, &tk.ID, testJPEG(t))
+	}
+	if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: "", AttachmentIDs: []uuid.UUID{pub.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	// 已发出的不能再挂一次
+	mustCode(t, e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: "x", AttachmentIDs: []uuid.UUID{pub.ID}}), errs.ValidationFailed)
+
+	d, err := e.svc.MyTicket(uctx, tk.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen []uuid.UUID
+	for _, m := range d.Messages {
+		for _, a := range m.Attachments {
+			seen = append(seen, a.ID)
+		}
+	}
+	if len(seen) != 1 || seen[0] != pub.ID {
+		t.Fatalf("门户只该看到公开回复的那张：%v", seen)
+	}
+	if _, err := e.svc.MyAttachment(uctx, tk.ID, pub.ID, false); err != nil {
+		t.Fatalf("用户应能下载客服公开发的图：%v", err)
+	}
+	_, err = e.svc.MyAttachment(uctx, tk.ID, note.ID, true)
+	mustCode(t, err, errs.NotFound)
+
+	ad, err := e.svc.AdminTicket(actx, tk.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, m := range ad.Messages {
+		n += len(m.Attachments)
+	}
+	if n != 2 {
+		t.Fatalf("后台应看到两张，得 %d", n)
+	}
+	if _, err := e.svc.AdminAttachment(actx, tk.ID, note.ID, false); err != nil {
+		t.Fatalf("后台应能下载内部备注上的图：%v", err)
+	}
+
+	if err := e.svc.UserClose(uctx, tk.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.svc.AdminUploadAttachment(actx, tk.ID, testJPEG(t))
+	if !errors.Is(err, ErrReplyClosed) {
+		t.Fatalf("已关闭的工单不能再传，得 %v", err)
+	}
+	if e.countAtt(t, ctx, "ticket_id = ?", tk.ID) != 0 {
+		t.Fatal("关单应删掉客服的图")
+	}
+}
+
 // 每轮 10 张：客服公开回复后清零，内部备注不清零；累计 50 张封顶；建单前暂存 10 张。
 func TestPGAttachmentLimits(t *testing.T) {
 	e, ctx := newEnv(t)

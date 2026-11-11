@@ -46,8 +46,9 @@ type withdrawRequest struct {
 }
 
 type agentReplyRequest struct {
-	Body         string `json:"body"`
-	InternalNote bool   `json:"internal_note"`
+	Body          string   `json:"body"`
+	InternalNote  bool     `json:"internal_note"`
+	AttachmentIDs []string `json:"attachment_ids"`
 }
 
 type assignRequest struct {

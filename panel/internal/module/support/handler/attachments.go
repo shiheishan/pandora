@@ -1,6 +1,6 @@
 package handler
 
-// 工单图片附件的 HTTP 入口：门户上传（带工单 / 建单前暂存）、门户与后台下载。
+// 工单图片附件的 HTTP 入口：门户上传（带工单 / 建单前暂存）、后台客服上传、门户与后台下载。
 // 上传是 multipart，只认名为 file 的第一个部分，原文不落临时文件；下载的写响应在 image.go。
 
 import (
@@ -37,12 +37,29 @@ func (h *Handler) uploadAttachment(c *gin.Context) {
 func (h *Handler) stageAttachment(c *gin.Context) { h.upload(c, nil) }
 
 func (h *Handler) upload(c *gin.Context, ticketID *uuid.UUID) {
+	h.store(c, func(ctx context.Context, raw []byte) (service.Upload, error) {
+		return h.svc.UploadAttachment(ctx, ticketID, raw)
+	})
+}
+
+// adminUploadAttachment 后台客服在一张工单上传一张图（随回复的 attachment_ids 发出）。
+func (h *Handler) adminUploadAttachment(c *gin.Context) {
+	id, ok := pathID(c, "工单不存在")
+	if !ok {
+		return
+	}
+	h.store(c, func(ctx context.Context, raw []byte) (service.Upload, error) {
+		return h.svc.AdminUploadAttachment(ctx, id, raw)
+	})
+}
+
+func (h *Handler) store(c *gin.Context, save func(ctx context.Context, raw []byte) (service.Upload, error)) {
 	raw, err := readUpload(c)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
 	}
-	u, err := h.svc.UploadAttachment(c.Request.Context(), ticketID, raw)
+	u, err := save(c.Request.Context(), raw)
 	if err != nil {
 		httpx.Fail(c, err)
 		return

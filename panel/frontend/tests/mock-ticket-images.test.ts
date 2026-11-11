@@ -97,4 +97,24 @@ describe('mock api · admin ticket images', () => {
     expect(img.headers.get('content-type')).toBe('image/png')
     expect((await mockFetch(base, auth, 'GET', `/v1/tickets/${row.id}/attachments/${crypto.randomUUID()}`)).status).toBe(404)
   })
+
+  it('lets the agent upload and reply with images only', async () => {
+    const queue = (await (await mockFetch(base, auth, 'GET', '/v1/tickets?limit=100')).json()) as { tickets: Array<{ id: string; status: string }> }
+    const row = queue.tickets.find((t) => t.status !== 'closed')!
+    const res = await fetch(`${base}/v1/tickets/${row.id}/attachments`, { method: 'POST', headers: auth, body: form(demoPng(20, 10)) })
+    expect(res.status).toBe(201)
+    const up = (await res.json()) as { id: string; width: number; remaining: number }
+    expect(up).toMatchObject({ width: 20 })
+
+    // 没字没图仍拒；格式不对的 id 422
+    expect((await mockFetch(base, auth, 'POST', `/v1/tickets/${row.id}/reply`, { body: '' }, crypto.randomUUID())).status).toBe(422)
+    expect((await mockFetch(base, auth, 'POST', `/v1/tickets/${row.id}/reply`, { body: 'x', attachment_ids: ['bad'] }, crypto.randomUUID())).status).toBe(422)
+
+    const reply = await mockFetch(base, auth, 'POST', `/v1/tickets/${row.id}/reply`, { body: '', internal_note: true, attachment_ids: [up.id] }, crypto.randomUUID())
+    expect(reply.status).toBe(200)
+    const t = adminDetailSchema.parse(await (await mockFetch(base, auth, 'GET', `/v1/tickets/${row.id}`)).json())
+    const last = t.messages.at(-1)!
+    expect(last).toMatchObject({ author_kind: 'agent', body: '', internal_note: true })
+    expect(last.attachments.map((a) => a.id)).toEqual([up.id])
+  })
 })

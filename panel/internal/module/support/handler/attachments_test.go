@@ -41,6 +41,18 @@ func (s *attSvc) UploadAttachment(_ context.Context, ticketID *uuid.UUID, raw []
 		ThumbWidth: 4, ThumbHeight: 3}, Remaining: 9}, nil
 }
 
+func (s *attSvc) AdminUploadAttachment(_ context.Context, ticketID uuid.UUID, raw []byte) (service.Upload, error) {
+	s.uploads++
+	s.admin, s.gotTicket, s.gotRaw = true, &ticketID, raw
+	return service.Upload{Attachment: service.Attachment{ID: uuid.New(), Mime: imagesafe.MimeJPEG, Width: 4, Height: 3, Size: 9,
+		ThumbWidth: 4, ThumbHeight: 3}, Remaining: 9}, nil
+}
+
+func (s *attSvc) AgentReply(_ context.Context, in service.AgentReplyInput) error {
+	s.gotIDs = in.AttachmentIDs
+	return nil
+}
+
 func (s *attSvc) MyAttachment(_ context.Context, _, _ uuid.UUID, thumb bool) (service.AttachmentBlob, error) {
 	s.gotThumb = thumb
 	return s.blob, s.blobErr
@@ -97,6 +109,31 @@ func TestUploadPassesBytesAndShape(t *testing.T) {
 	if s.gotTicket != nil {
 		t.Fatal("建单前暂存不该带工单")
 	}
+}
+
+// 后台客服上传：同样的 multipart 与响应形状，走 AdminUploadAttachment；客服回复带 attachment_ids。
+func TestAdminUploadAndReplyIDs(t *testing.T) {
+	s := &attSvc{}
+	e := newEngine(s, true, nil)
+	tid := uuid.New()
+	body, ct := multipartBody(t, "file", []byte("PIXELS"))
+	req := httptest.NewRequest(http.MethodPost, "/v1/tickets/"+tid.String()+"/attachments", body)
+	req.Header.Set("Content-Type", ct)
+	w := httptest.NewRecorder()
+	e.ServeHTTP(w, req)
+	mustStatus(t, w, http.StatusCreated)
+	if !s.admin || string(s.gotRaw) != "PIXELS" || s.gotTicket == nil || *s.gotTicket != tid {
+		t.Fatalf("admin=%v raw=%q ticket=%v", s.admin, s.gotRaw, s.gotTicket)
+	}
+	keysExactly(t, obj(t, w.Body.Bytes()), []string{"id", "mime", "width", "height", "size", "thumb_width", "thumb_height", "remaining"})
+
+	path := "/v1/tickets/" + tid.String() + "/reply"
+	id := uuid.New()
+	mustStatus(t, do(e, http.MethodPost, path, `{"body":"","attachment_ids":["`+id.String()+`"]}`), http.StatusOK)
+	if len(s.gotIDs) != 1 || s.gotIDs[0] != id {
+		t.Fatalf("ids %v", s.gotIDs)
+	}
+	mustStatus(t, do(e, http.MethodPost, path, `{"body":"x","attachment_ids":["bad"]}`), http.StatusUnprocessableEntity)
 }
 
 func TestUploadRejectsBeforeService(t *testing.T) {

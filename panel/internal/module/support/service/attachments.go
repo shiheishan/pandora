@@ -21,6 +21,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/aegispanel/aegis/internal/module/support/model"
+	"github.com/aegispanel/aegis/internal/module/support/repo"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/imagesafe"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
@@ -136,7 +137,7 @@ func (s *Service) UploadAttachment(ctx context.Context, ticketID *uuid.UUID, raw
 	}
 	sum := sha256.Sum256(img.Data)
 	a := &model.Attachment{
-		TicketID: ticketID, UserID: uid, Mime: img.Mime, Width: img.Width, Height: img.Height, ByteSize: len(img.Data),
+		TicketID: ticketID, UserID: &uid, Mime: img.Mime, Width: img.Width, Height: img.Height, ByteSize: len(img.Data),
 		ThumbWidth: img.ThumbW, ThumbHeight: img.ThumbH, ThumbSize: len(img.Thumb), SHA256: sum[:],
 	}
 	var remaining int
@@ -194,6 +195,55 @@ func (s *Service) UploadAttachment(ctx context.Context, ticketID *uuid.UUID, raw
 	return Upload{Attachment: attachmentFrom(*a), Remaining: remaining}, nil
 }
 
+// AdminUploadAttachment 后台客服在一张工单上传一张图片（随 AgentReply 的 attachment_ids 发出）。
+// 客服的图不占用户这一轮的 RoundImageLimit，只受这张工单累计 TicketImageLimit 约束；关闭的工单不能传。
+func (s *Service) AdminUploadAttachment(ctx context.Context, ticketID uuid.UUID, raw []byte) (Upload, error) {
+	actor, err := adminUser(ctx)
+	if err != nil {
+		return Upload{}, err
+	}
+	img, err := s.processImage(ctx, raw)
+	if err != nil {
+		return Upload{}, err
+	}
+	sum := sha256.Sum256(img.Data)
+	a := &model.Attachment{
+		TicketID: &ticketID, AdminID: &actor, Mime: img.Mime, Width: img.Width, Height: img.Height, ByteSize: len(img.Data),
+		ThumbWidth: img.ThumbW, ThumbHeight: img.ThumbH, ThumbSize: len(img.Thumb), SHA256: sum[:],
+	}
+	var remaining int
+	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		t, ok, err := s.repo.LockTicket(ctx, ticketID, nil)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return ErrTicketNotFound
+		}
+		if t.Status == StatusClosed {
+			return ErrReplyClosed
+		}
+		_, total, err := s.repo.RoundCounts(ctx, t.ID)
+		if err != nil {
+			return err
+		}
+		if total >= TicketImageLimit {
+			return ErrImageTicketLimit
+		}
+		remaining = min(RoundImageLimit, TicketImageLimit-int(total)) - 1
+		if err := s.repo.InsertAttachment(ctx, a, img.Data, img.Thumb); err != nil {
+			return err
+		}
+		return s.writeAudit(ctx, ActionAttachmentAdded, ResourceAttachment, a.ID, map[string]any{
+			"width": a.Width, "height": a.Height, "bytes": a.ByteSize, "mime": a.Mime, "ticket_id": ticketID.String(),
+		})
+	})
+	if err != nil {
+		return Upload{}, err
+	}
+	return Upload{Attachment: attachmentFrom(*a), Remaining: remaining}, nil
+}
+
 // checkWaitForAgent 开了「须等客服回复」且最后一条公开消息是用户自己的时回 ErrWaitForAgent（与 UserReply 同口径）。
 func (s *Service) checkWaitForAgent(ctx context.Context, ticketID uuid.UUID) error {
 	rules, err := s.rules(ctx)
@@ -231,11 +281,11 @@ func normalizeAttachmentIDs(ids []uuid.UUID) ([]uuid.UUID, error) {
 }
 
 // attach 把附件挂到刚插入的消息上；有一张对不上（不是本人的、已发出的、已过期删掉的、不在这张工单上的）整笔回 422。
-func (s *Service) attach(ctx context.Context, ids []uuid.UUID, uid, ticketID, messageID uuid.UUID, staged bool) error {
+func (s *Service) attach(ctx context.Context, ids []uuid.UUID, by repo.Uploader, ticketID, messageID uuid.UUID, staged bool) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	n, err := s.repo.AttachToMessage(ctx, ids, uid, ticketID, messageID, staged)
+	n, err := s.repo.AttachToMessage(ctx, ids, by, ticketID, messageID, staged)
 	if err != nil {
 		return err
 	}
@@ -245,9 +295,9 @@ func (s *Service) attach(ctx context.Context, ids []uuid.UUID, uid, ticketID, me
 	return nil
 }
 
-// attachmentsByMessage 读一张工单已发出的附件，按消息分组（只读元数据）。
-func (s *Service) attachmentsByMessage(ctx context.Context, ticketID uuid.UUID) (map[uuid.UUID][]Attachment, error) {
-	rows, err := s.repo.TicketAttachments(ctx, ticketID)
+// attachmentsByMessage 读一张工单已发出的附件，按消息分组（只读元数据）；public 为真（门户）时 SQL 里排除内部备注上的。
+func (s *Service) attachmentsByMessage(ctx context.Context, ticketID uuid.UUID, public bool) (map[uuid.UUID][]Attachment, error) {
+	rows, err := s.repo.TicketAttachments(ctx, ticketID, public)
 	if err != nil {
 		return nil, err
 	}

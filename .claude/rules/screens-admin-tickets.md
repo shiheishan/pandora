@@ -18,7 +18,8 @@ paths:
 - 队列的「未读」（行加粗）= `last_message_author_kind === 'user'` 且状态不是已解决/已关闭；`last_message_author_kind` 取最后一条**非内部备注、非系统消息**的作者（`repo/queue.go`），升级、改状态、撤回、自动关闭插的系统消息不会盖掉用户的追问（用户 2026-10-14 定）。mock 同口径。
 - 队列与详情是同一个 Go 结构：`user_id`、`user_email`、`sla_first_response_due`、`sla_resolution_due` 没有 omitempty，zod 必填；队列的 `related_order` 恒为 null，详情按关联订单联表回 `{ id, order_no }`；详情的 `message_count` / `last_reply_at` 与队列同口径，直接用，不从 messages 推算。
 - 列表的等待时长 = now − `last_reply_at`（「等 1 小时 30 分」），等待用户的写「已回复」，已结束的写「已结束」；「SLA 超时」看 `sla_breached` 且工单未结束（`model.ts` 的 `waitLabel`）。
-- 图片（2026-11-11）：消息下面的缩略图一排、点开 ui `Modal` 看原图（副标题写尺寸与体积），在 `AttachmentView.tsx`，`Detail.tsx` 只挂一行；只有图片的消息不画空气泡。取图 `GET v1/tickets/:id/attachments/:aid[?thumb=1]` 经 `core/authImage`，查询键 `['admin','ticket-images',…]`（不挂在 TK 下）。客服发图不做。
+- 图片（2026-11-11）：消息下面的缩略图一排、点开 ui `Modal` 看原图（副标题写尺寸与体积），在 `AttachmentView.tsx`，`Detail.tsx` 只挂一行；只有图片的消息不画空气泡。取图 `GET v1/tickets/:id/attachments/:aid[?thumb=1]` 经 `core/authImage`，查询键 `['admin','ticket-images',…]`（不挂在 TK 下）。
+- 客服发图（2026-11-11）：回复框底栏「图片」按钮选图，也可往回复框里粘贴或拖入；待发一排与上传队列用 ui 的 `useImageDrafts` / `ImageDraftStrip` / `imageDropHandlers`（与门户共用），上传 `POST v1/tickets/:id/attachments`（`api.ts` 的 `useUploadImage`，不幂等），发送时 `attachment_ids` 进回复请求体与意图指纹。公开回复与内部备注都能带图，带图时正文可空；上传中点发送提示「图片还在上传，传完再发」；成功后清空。`Detail.tsx` 给 `Composer` 加 `key={t.id}`：换工单整块重挂，传在上一张单上的图不带过去。假后端 `dev/mock/admin/tickets.ts` 同口径（不占用户一轮、整单 50 张、关闭 409）。
 - 「回复并解决」是先 reply 再 status 两把幂等键：第二步失败重试时不重发回复（`Composer.tsx` 记住本次意图的回复已送达）。
 - 升级到 L2 只改状态与优先级、不发通知（D-B-6 已决），确认框保留，文案不承诺「通知二线值班」。关闭工单先弹对话框填说明（选填）。
 - 「工单设置」对话框（`TicketSettingsDialog.tsx`）读写 `/v1/settings/support`，四个键整份提交（等待回复、自动关闭开关与时长、每人同时打开的工单上限 `max_open_tickets` 1–50）；关闭原因多了 `auto_closed`（「自动关闭」）。
