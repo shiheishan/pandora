@@ -107,7 +107,9 @@ func openExtFile(path string) (*extFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &extFile{path: path, r: r, mtime: st.ModTime(), size: st.Size(), built: time.Unix(int64(r.Metadata.BuildEpoch), 0).UTC()}, nil
+	// BuildEpoch 是库自带的 unix 秒（uint），远小于 int64 上限
+	built := time.Unix(int64(r.Metadata.BuildEpoch), 0).UTC() //nolint:gosec // 构建时间戳，不会溢出
+	return &extFile{path: path, r: r, mtime: st.ModTime(), size: st.Size(), built: built}, nil
 }
 
 // Close 关闭两份库。
