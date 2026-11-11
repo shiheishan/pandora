@@ -365,29 +365,60 @@ export interface ManualForm {
 
 export const emptyManual = (user: ManualForm['user'] = null): ManualForm => ({ user, choice: '', settlement: 'pending', reference: '', reason: '' })
 
-interface PriceChoice {
+export interface PriceChoice {
   value: string
   label: string
   amount: number
-  /** 落点选项的标题要写「换成<套餐名>」 */
+  planId: string
   planName: string
+  planKind: PlanRow['kind']
+  period: string
 }
 
-/** 在售套餐（已发布、有当前版本）的在售价格；按单价升序 */
-export function priceChoices(plans: readonly PlanRow[]): PriceChoice[] {
+export interface PlanChoiceGroup {
+  planId: string
+  planName: string
+  planKind: PlanRow['kind']
+  prices: PriceChoice[]
+}
+
+function pricePeriod(x: PlanRow['prices'][number]): string {
+  if (x.billing_interval !== 'one_time') return periodLabel(x.billing_interval, x.interval_count)
+  if (x.validity_days === null) return '永久有效'
+  return `${x.validity_days} 天有效`
+}
+
+/** 在售套餐（已发布、有当前版本）的价格候选，按套餐分组、组内按周期排序。 */
+export function planChoiceGroups(plans: readonly PlanRow[]): PlanChoiceGroup[] {
   return plans
     .filter((p) => p.status === 'active' && p.version !== null)
-    .flatMap((p) =>
-      p.prices
+    .map((p) => ({
+      planId: p.id,
+      planName: p.name,
+      planKind: p.kind,
+      prices: p.prices
         .filter((x) => x.status === 'active')
-        .sort((a, b) => a.unit_amount - b.unit_amount)
+        .toSorted((a, b) => {
+          if (p.kind === 'one_time') return a.unit_amount - b.unit_amount
+          const months = (x: typeof a) => x.billing_interval === 'year' ? x.interval_count * 12 : x.interval_count
+          return months(a) - months(b)
+        })
         .map((x) => ({
           value: `${p.id}:${x.id}`,
-          label: `${p.name} · ${periodLabel(x.billing_interval, x.interval_count)} ${formatMoney(x.unit_amount)}`,
+          label: `${pricePeriod(x)} ${formatMoney(x.unit_amount)}`,
           amount: x.unit_amount,
+          planId: p.id,
           planName: p.name,
+          planKind: p.kind,
+          period: pricePeriod(x),
         })),
-    )
+    }))
+    .filter((p) => p.prices.length > 0)
+}
+
+/** 兼容调用方：平铺同一批分组后的候选，保留旧的完整显示文案。 */
+export function priceChoices(plans: readonly PlanRow[]): PriceChoice[] {
+  return planChoiceGroups(plans).flatMap((p) => p.prices.map((x) => ({ ...x, label: `${p.planName} · ${x.period} ${formatMoney(x.amount)}` })))
 }
 
 /** 前端预检，键名与后端 fields 一致（user_id / price_id / target / reference / reason） */
