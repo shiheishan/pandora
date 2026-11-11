@@ -260,6 +260,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['telegram.bound', '绑定 Telegram'],
   ['telegram.unbound', '解绑 Telegram'],
   ['ticket.assign', '指派工单'],
+  ['ticket.attachment_added', '上传工单图片'],
   ['ticket.auto_closed', '工单自动关闭'],
   ['ticket.close', '用户关闭工单'],
   ['ticket.create', '新建工单'],

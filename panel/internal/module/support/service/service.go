@@ -83,6 +83,20 @@ type store interface {
 	LastPublicAuthorKind(ctx context.Context, ticketID uuid.UUID) (kind string, ok bool, err error)
 	// LockAutoCloseCandidates 取 status = pending_user 且 updated_at <= before 的工单（最多 limit 张，按 updated_at、id，FOR UPDATE SKIP LOCKED）。
 	LockAutoCloseCandidates(ctx context.Context, before time.Time, limit int) ([]repo.AutoCloseRow, error)
+
+	// 图片附件（repo/attachments.go）
+	InsertAttachment(ctx context.Context, a *model.Attachment, data, thumb []byte) error
+	RoundCounts(ctx context.Context, ticketID uuid.UUID) (round, total int64, err error)
+	CountStaged(ctx context.Context, userID uuid.UUID) (int64, error)
+	AttachToMessage(ctx context.Context, ids []uuid.UUID, userID, ticketID, messageID uuid.UUID, staged bool) (int64, error)
+	TicketAttachments(ctx context.Context, ticketID uuid.UUID) ([]model.Attachment, error)
+	AttachmentBlob(ctx context.Context, ticketID, attID uuid.UUID, owner *uuid.UUID, thumb bool) (repo.Blob, bool, error)
+	SweepClosed(ctx context.Context, limit int) (int64, error)
+	SweepResolvedBefore(ctx context.Context, before time.Time, limit int) (int64, error)
+	SweepPending(ctx context.Context, before time.Time, limit int) (int64, error)
+	SweepUsers(ctx context.Context, userIDs []uuid.UUID, limit int) (int64, error)
+	AttachmentOwners(ctx context.Context, after uuid.UUID, limit int) ([]uuid.UUID, error)
+	BlobBytes(ctx context.Context) (int64, error)
 }
 
 var _ store = (*repo.Repo)(nil)
@@ -93,6 +107,8 @@ type Users interface {
 	Contacts(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]identitysvc.Contact, error)
 	// IDsByEmail 邮箱包含 q 的用户（最多 limit 个）。
 	IDsByEmail(ctx context.Context, q string, limit int) ([]uuid.UUID, error)
+	// DeletedUserIDs 这些用户里已注销的（附件对账用）。
+	DeletedUserIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
 }
 
 // Admins 是管理员名单（属 auth）；*authsvc.Service 直接满足。可指派的客服就是可登录的管理员。
@@ -175,6 +191,13 @@ type Service struct {
 	adminNotifier AdminTicketNotifier
 	now           func() time.Time
 	rt            *realtime.Publisher // 实时推送（realtime.go 的 UseRealtime）；nil 时不推
+	alerts        AttachmentAlerts    // 附件存储告警（attachments_sweep.go）
+	// imgSlots 是图片处理的并发闸（attachments.go）
+	imgSlots chan struct{}
+	// imgWait 是排队等并发闸的上限，缺省 decodeWait
+	imgWait time.Duration
+	// alertBytes 是字节表告警线，缺省 AttachmentAlertBytes
+	alertBytes int64
 }
 
 // New 构造 support service。users 是 identity service，admins 是 auth service。
@@ -185,13 +208,16 @@ func New(r *repo.Repo, txm *tx.Manager, audit *auditsvc.Service, idem *idemsvc.S
 // newService 是 New 的接口版本，单测用假实现。
 func newService(r store, txm txRunner, audit auditWriter, idem idempotency, users Users, admins Admins) *Service {
 	return &Service{
-		repo:   r,
-		tx:     txm,
-		audit:  audit,
-		idem:   idem,
-		users:  users,
-		admins: admins,
-		now:    func() time.Time { return time.Now().UTC().Truncate(time.Microsecond) },
+		repo:       r,
+		tx:         txm,
+		audit:      audit,
+		idem:       idem,
+		users:      users,
+		admins:     admins,
+		imgSlots:   make(chan struct{}, decodeSlots),
+		imgWait:    decodeWait,
+		alertBytes: AttachmentAlertBytes,
+		now:        func() time.Time { return time.Now().UTC().Truncate(time.Microsecond) },
 	}
 }
 
@@ -233,6 +259,9 @@ func (s *Service) MissingPorts() []string {
 	}
 	if s.adminNotifier == nil {
 		out = append(out, "AdminTicketNotifier")
+	}
+	if s.alerts == nil {
+		out = append(out, "AttachmentAlerts")
 	}
 	return out
 }

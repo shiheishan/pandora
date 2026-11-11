@@ -91,7 +91,11 @@ func (s *Service) AdminTicket(ctx context.Context, id uuid.UUID) (TicketDetail, 
 	if err != nil {
 		return TicketDetail{}, err
 	}
-	return withMessages(ts[0], messagesFrom(ms, contacts, false)), nil
+	atts, err := s.attachmentsByMessage(ctx, id)
+	if err != nil {
+		return TicketDetail{}, err
+	}
+	return withMessages(ts[0], withAttachments(messagesFrom(ms, contacts, false), atts)), nil
 }
 
 // Assignees 可指派的客服：可登录的管理员（后台不分权限），按邮箱升序。

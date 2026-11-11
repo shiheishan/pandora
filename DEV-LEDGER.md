@@ -557,6 +557,168 @@
 - 造数工具 perfseed 跟不上接口：建节点的 `pool_id` 已改成 `pool_ids`（随本节提交）；activate 建套餐还调旧的 `POST /v1/plans/complete`（405），这次心跳测试不需要套餐所以没修，下次跑完整闸门前要修。
 - 回滚：回退这个提交即可，无迁移、无数据形状变化。
 
+
+## 工单图片附件：计划（2026-11-11，主会话分派；主会话已批准，后端已实现，见下一节）
+- 用户原话要点：工单支持图片输入，一定注意安全；工单完结后图片自动删除；用户在客服回复之前最多发 10 张；图片处理参考 squoosh.app，默认优化压缩，输出 PNG 或 JPG，在本地处理。基线本地 main e6e04804d，分支 `feat/ticket-images`，迁移号 00137。
+- 现状（已核对）：
+  - support 模块只有文字：`ticket_messages.body` 1–5000 字、只追加；00027 当初就删掉了旧库的附件表。全仓没有任何上传接口（没有 multipart），也没有图片处理依赖（go.mod 无 `golang.org/x/image`）。
+  - Xboard 的工单也只有文字（`TicketController` 只收 subject、level、message，外加 ticket_must_wait_reply），这是我们新加的能力。
+  - 部署侧的限制：nginx 全站 `client_max_body_size 2m`；`pandora-serve` 是 `ProtectSystem=strict`，只有 `/var/log/pandora` 可写；入口页 CSP `img-src 'self' data:`（没有 blob:）；前端用 `Authorization: Bearer` 带令牌，`<img src>` 带不上令牌。
+  - 工单不能删，只有注销清除函数 `purge_user`（00118，SECURITY DEFINER）会连工单与消息一起删；后台删用户（identity `DeleteUser`）没有通知别的模块的钩子。
+- squoosh 的等价做法：squoosh 是浏览器里的 WASM 编码器（MozJPEG、OxiPNG），没有接口。服务端用纯 Go：标准库 `image/jpeg`、`image/png`，`golang.org/x/image/draw`（CatmullRom 缩放）与 `x/image/webp`（只解码），不用 cgo。本机实测（Go 1.26.10、x/image v0.48.0，样图是本机的截图与照片，只量体积，没进仓库）：
+
+  | 样图 | 原始 | 处理后尺寸 | JPEG q80 | PNG 最佳压缩 |
+  |---|---|---|---|---|
+  | 桌面截图 PNG 2560×1300 | 356 KB | 不缩 | 244 KB（68%，54 ms） | 396 KB（111%，270 ms） |
+  | 桌面截图 PNG 2546×1275 | 206 KB | 不缩 | 168 KB（81%，46 ms） | 237 KB（115%，167 ms） |
+  | 手机长截图 JPEG 1264×7675 | 2.16 MB | 不缩 | 921 KB（43%，158 ms） | 3.04 MB（141%，4.1 s） |
+  | 长图 JPEG 796×10778 | 985 KB | 738×10000 | 521 KB（53%，562 ms） | 1.78 MB（181%，1.3 s） |
+
+  结论：
+  - 不透明的图一律出 JPEG q80（都比原图小，耗时 50–600 ms）；带透明通道的出 PNG（Go 的最佳压缩比 OxiPNG 弱，常常比原图大，慢）。
+  - 「最长边 2000」不能用：手机长截图会被缩成 329 px 宽，看不清字。改成「短边 ≤ 2000、长边 ≤ 10000」。
+  - 推测：MozJPEG 同质量还能再小一成左右，但它要 cgo，不值得。
+  - 已知代价：Go 的 JPEG 是 4:2:0 色度抽样，截图里的彩色细字边缘会略糊，黑白字不受影响。
+- 目标：用户建单与回复时能带图片，管理员在后台能看；所有图片在服务端解码再重新编码，只存新字节；工单关闭后图片自动删除。
+
+### 范围（做什么）
+1. **存储（我的取舍，请主会话确认）：存 PostgreSQL，不存磁盘。**
+   - 新表 `ticket_attachments`：元数据，含 id、ticket_id、message_id（为空表示已上传、还没随消息发出）、user_id、mime、宽高、字节数、sha256、created_at。
+   - 新表 `ticket_attachment_blobs`：bytea 原图与缩略图。
+   - 理由：
+     - 删除跟着业务事务走，没有「库删了文件没删」「文件删了库还在」，也就不需要磁盘孤儿对账；
+     - serve 不用放开 `ProtectSystem` 的可写目录，worker 也不用碰文件系统；
+     - 没有文件名、路径，天然在站点根目录之外，也不存在路径穿越。
+   - 代价与对策：
+     - 库变大：每张处理后约 0.1–1 MB，关闭即删；另设每张工单累计上限。
+     - 每晚 pg_dump 会把图片带进备份：`backup-postgres.sh` 对 blobs 表用 `--exclude-table-data`。恢复备份后，未关闭工单的图片没了，可以接受。
+   - 若坚持存磁盘：要加 `/var/lib/pandora/attachments`（serve 与 worker 都要可写，0700）、写临时文件后 rename、库与文件的对账任务、孤儿扫描，代码量约多一半。
+2. **上传**：`POST /v1/support/tickets/:id/attachments` 和 `POST /v1/support/attachments`（建单前用，暂挂在用户名下）。
+   - 请求是 multipart，一次一张，handler 外层 `MaxBytesReader` 10 MB；nginx 只给这两个路径 `client_max_body_size 12m`，全站仍 2m。
+   - 返回 id、宽高、缩略图尺寸。
+   - 发消息时 `reply` / `create` 的请求体带 `attachment_ids`（≤ 10）。有图时正文可以为空：回复正文改成 0–5000 字，库里 CHECK 一起放宽；建单仍要 ≥ 10 字。
+   - 没有随消息发出的附件 1 小时后清掉。
+3. **图片处理**：放在 `internal/pkg/imagesafe`，纯计算，不碰库和网络，按 `pure-packages` 规则钉住。
+   - 魔数判类型：只收 JPEG、PNG、WebP，不看扩展名和客户端的 Content-Type。
+   - 先 `image.DecodeConfig` 读尺寸：单边 ≤ 20000、总像素 ≤ 40 MP，超了不解码直接拒。
+   - 解码 → 缩到「短边 ≤ 2000、长边 ≤ 10000」→ 不透明出 JPEG q80，透明出 PNG（BestCompression）；另出一张短边 320 的 JPEG 缩略图。
+   - 解码与编码过进程内并发闸（同时 2 张，等待有上限，满了回 503），照 Argon2 的做法，防止大图同时到达把内存打爆。一张 40 MP 的 RGBA 约 160 MB。
+   - 处理后单张超过 3 MB 就拒（库里也有 CHECK）。
+   - 重新编码天然去掉 EXIF（含 GPS）、ICC、文本块和尾部夹带的数据。
+4. **WebP 与 GIF**：
+   - 收 WebP 的理由：安卓和 Chrome 截图、复制粘贴常是 WebP，x/image 有成熟的纯 Go 解码器。
+   - 不收 GIF：动图只能取第一帧，用户会以为发了动图；客服场景截图都不是 GIF。
+   - 不收 SVG（能带脚本）、HTML、PDF、HEIC（没有纯 Go 解码器）。iPhone 相册选图时 Safari 一般会转成 JPEG；前端对不支持的格式提示「请截图或转成 JPG」。
+5. **10 张上限**：服务端计算。同一张工单里、这个用户在「最后一条客服公开回复之后」上传的附件数，含还没发出的；没有客服回复过就从建单算起。
+   - 上传事务先 `SELECT … FOR UPDATE` 锁工单行，再数再插，并发上传绕不过去。
+   - 客服公开回复后自然清零：内部备注与系统消息不算回复，与「须等客服回复」同口径。
+   - 另设每张工单累计上限 50 张，防止来回回复无限堆。建单前的暂存附件按用户算，上限 10。
+6. **下载**：
+   - 门户 `GET /v1/support/tickets/:id/attachments/:aid[?thumb=1]`：SQL 里带 `user_id`，不是本人的回 404，不区分「不存在」与「无权」。
+   - 后台 `GET /v1/tickets/:id/attachments/:aid[?thumb=1]`：后台引擎鉴权；本项目管理员不分权限，有后台身份就能看。
+   - 响应头：`Content-Type` 按库里的 mime 固定为 image/jpeg 或 image/png；`X-Content-Type-Options: nosniff`；`Content-Security-Policy: default-src 'none'; sandbox`；`Content-Disposition: inline; filename="<id>.jpg"`，不用用户给的名字；`Cache-Control: private, no-store`。
+   - 已关闭工单的附件已删，回 404。
+   - 这类出口按 `panel-http.md` 的非 JSON 出口白名单登记。
+7. **删除**：
+   - 关闭工单时同一事务删附件：用户关闭、撤回、客服关闭、自动关闭四条路径都要，在 `agentStatusCols` 一类公共处收口。
+   - 定时任务 `support:attachments_sweep`（每 10 分钟）兜底对账，每批有上限：
+     - 已关闭工单上残留的附件；
+     - 超过 1 小时没发出的附件；
+     - 已注销用户的附件，经 identity 端口批量判断，support 不读 users 表。
+   - 00137 重建 `purge_user` 与 `user_purge_counts`，加删附件两行；Down 还原 00118 的函数体。
+   - 「已解决」（resolved）还没关闭，用户可以回复重开，图片先不删。**需要用户定**：已解决多少天后也删，还是等它关闭再删。
+8. **限流与日志**：上传按账号限 30 张/小时，用 ratelimit 的 FixedWindow，与 `limitCreate` 同法。日志与审计只记 id、字节数、宽高、格式、张数，不记内容和用户给的文件名；审计 `ticket.attachment_added` 只记计数。
+9. **Telegram 管理员提醒**：正文后附「[图片 N 张]」，不往 Telegram 发图。
+10. **前端**（文件清单见下面「前端部分」，由主会话定谁做）：
+    - 门户：回复框和新建工单可以选图、粘贴、拖入；缩略图预览、可删除；显示「还能发 N 张」（以服务端返回为准）。消息里显示缩略图，点开看大图。
+    - 后台：工单详情的消息里显示缩略图，点开看大图。
+    - 取图一律 `fetch` 带令牌，转成 data: URL 再显示，不改 CSP。手机宽度可用。
+
+### 前端部分（给主会话分配用；都不碰 `TicketDrawers.tsx`、`drawer.ts` 与订阅调整相关文件）
+- 门户：
+  - 改：`portal/screens/tickets/Thread.tsx`、`NewTicket.tsx`、`api.ts`、`model.ts`、`tickets.ts`（zod）、`Tickets.module.css`、`tickets.test.ts`。
+  - 新：`portal/screens/tickets/Attachments.tsx`（选图、粘贴、拖入、预览、计数）。
+- 后台：
+  - 改：`admin/screens/tickets/Detail.tsx`、`Detail.module.css`、`api.ts`、`model.ts`、`model.test.ts`。
+  - 新：`admin/screens/tickets/AttachmentView.tsx`（缩略图与大图浮层）。
+- 共用：
+  - 新：`core/authImage.ts`（带令牌取图转 data: URL，带缓存与释放）。
+  - 改：假后端 `dev/mock/portal/tickets.ts`、`dev/mock/admin/tickets.ts`。
+- 与 UI 会话的冲突点：后台的 `Detail.tsx` 与 `Detail.module.css`。抽屉是 `TicketDrawers.tsx`，不冲突。
+
+### 不做
+- 管理员发图片。
+- 视频、文件、GIF、HEIC、SVG、PDF。
+- 往 Telegram 转发图片。
+- 图片的病毒扫描：重新编码后只剩像素数据。
+- CDN 或对象存储。
+- 已解决多久后删图（等用户定）。
+- 用户自行删除已发出的图片。
+
+### 安全清单（每条对应用例）
+1. 魔数判类型：改扩展名的 SVG、HTML、PDF、GIF，伪造 Content-Type，JPEG 头加 HTML 尾的拼接文件 → 拒或只留像素。
+2. 解压炸弹：小体积、超大尺寸的 PNG 与 JPEG → DecodeConfig 阶段拒，不分配大内存。
+3. 体积：超过 10 MB → 413；处理后超过 3 MB → 拒。
+4. 元数据：带 GPS EXIF 的 JPEG 处理后没有 APP1 段，带 tEXt 的 PNG 处理后没有文本块。
+5. 只存新字节：库里的 sha256 与上传原文不同（原文不落库）。
+6. 并发闸：并发打 N 张大图，同时解码的不超过 2 张，其余等待或 503。
+7. 10 张上限：20 路并发各传一张，恰好 10 张成功；客服公开回复后清零，内部备注不清零；累计上限 50 张。
+8. 下载鉴权：别的用户 404，未登录 401；后台能看；已关闭的回 404；响应头逐个断言。
+9. 删除：四条关闭路径各删一次；对账任务删残留、过期暂存、注销用户的附件；`purge_user` 删干净，往返迁移通过。
+10. 限流：第 31 张回 429。
+11. 日志：用例断言上传失败的日志里没有字节内容与文件名。
+
+### 验收
+- Go：
+  - imagesafe 表驱动测试，样图全部为仓库内生成的虚构图；
+  - support 的 PG 用例覆盖上面 1–11 条；
+  - 迁移 up → down → up；
+  - 变异检查：去掉行锁、去掉魔数检查、删除漏掉一条关闭路径，用例都要变红；
+  - lint、deadcode、行数守卫。
+- 前端：typecheck、eslint、相关 vitest、knip；ego-browser 走一遍门户（桌面 1280 与手机 375）与后台工单详情：选图、粘贴、拖入、超过 10 张的提示、看大图。
+- 部署：nginx 渲染测试覆盖两个上传路径的 12m 上限；备份脚本测试覆盖 `--exclude-table-data`。
+- 合入前按 pre-merge-review 自查（涉及权限与迁移）。
+
+### 风险
+- 处理图片吃 CPU：线上主机 CPU 已饱和（见上节）。每张 50–600 ms，并发闸限 2，最坏让上传排队，不影响其它请求。
+- JPEG 截图边缘略糊（见上）；要更清楚可以把截图类改成 q90，代价是体积约大三成，可以之后再调。
+- 库体积：按 50 张工单、每张 10 张图、每张约 0.5 MB 估算，同一时间约 250 MB，关闭即释放（推测量级）。
+- 备份不含图片：恢复后，未关闭工单里的图片看不到，界面显示「图片已删除」。
+
+### 等用户或主会话定
+- 存库还是存盘（推荐存库）；
+- 已解决（resolved）的工单什么时候删图；
+- 前端谁做。
+
+## 工单图片附件：后端实现（2026-11-11，分支 `feat/ticket-images`，本地提交未推送、未部署）
+- 主会话的答复（已执行）：
+  - 存 PG，分两张表：元数据 `ticket_attachments`；字节 `ticket_attachment_blobs`，bytea，STORAGE EXTERNAL，单张上限写在 CHECK 里。备份不排除这两张表，体积由对账任务观测：超过 500 MB 进告警中心，每天一条。
+  - 收 WebP，不收 GIF、HEIC、SVG、PDF；短边 ≤2000、长边 ≤10000；不透明的出 JPEG q80，带透明的出 PNG。
+  - 关闭（closed）时在同一事务里删图。
+  - 已解决（resolved）：用户 11-11 定满 7 天删，由定时任务删整单图片。期间用户回复重开就取消，再解决时重新计时。7 天是常量 `ResolvedAttachmentTTL`，不进后台设置。
+- 与计划不同的地方：
+  - 备份不排除附件表（主会话定）。
+  - 缩略图边长 400（计划写的是 320）。
+  - 关单删图收口在 `repo.UpdateTicket`，不在 `agentStatusCols`。
+  - 重开清空 `resolved_at` 本来就有，「重新计时」不需要另记状态。
+- 范围：
+  - 迁移 00137（两张表、正文 CHECK 放宽、`purge_user_data` 重建）；
+  - `internal/pkg/imagesafe`；
+  - support 的 service、repo、handler，以及对账任务 `support:attachments_sweep`（`7-59/10`）；
+  - identity `DeletedUserIDs`，notify `RaiseStorageAlert`，app 装配；
+  - nginx 只给两个上传路径开 12m。
+  - 规则已同步：module-support、panel-http、deploy-scripts、architecture 表属主与任务表。
+- 证据：
+  - 附件 PG 用例 10 条（真库），handler 用例 6 条，imagesafe 单测，并发闸与日志单测 2 条。
+  - 反证 10 个，全部变红：去行锁（20 路并发成功 15 张）、关单不删、下载不按属主、不查是否已发出、去炸弹尺寸预检、去上传限流、日志带原文、nginx 去 12m、重开不清 resolved_at、6 天就删。
+- 上线注意：
+  - 迁移 00137 要跑。
+  - nginx 模板变了，上线要重新渲染并 reload nginx，由发布会话做。
+- 未验证：
+  - 真 nginx 上 12m 与 413 信封的实际行为，只有 CI 的 `deploy-nginx-error-pages` 能跑，本机没跑。
+  - 客服发图：不做。
+- 下一步：前端（门户、后台、`core/authImage.ts`、mock）。开工前先看 UI 会话 `Detail.tsx` / `Detail.module.css` 的提交状态。
+
 ## 未完成（按顺序做，next_action 在最后）
 > 下面 A、B、C 三节已做完（见上），只剩 D（构建上线）；D 需要用户授权，不能自行上线。
 ### A. 补齐已写部分的测试与编译

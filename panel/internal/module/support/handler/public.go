@@ -52,8 +52,13 @@ func (h *Handler) create(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
+	att, err := attachmentIDs(req.AttachmentIDs)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
 	t, err := h.svc.Create(c.Request.Context(), service.CreateInput{
-		Subject: req.Subject, Category: req.Category, Body: req.Body, OrderID: orderID, Reply: createReply,
+		Subject: req.Subject, Category: req.Category, Body: req.Body, OrderID: orderID, AttachmentIDs: att, Reply: createReply,
 	})
 	if err != nil {
 		httpx.Fail(c, err)
@@ -73,7 +78,12 @@ func (h *Handler) userReply(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	if err := h.svc.UserReply(c.Request.Context(), id, req.Body, okReply); err != nil {
+	att, err := attachmentIDs(req.AttachmentIDs)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	if err := h.svc.UserReply(c.Request.Context(), id, req.Body, att, okReply); err != nil {
 		httpx.Fail(c, err)
 		return
 	}

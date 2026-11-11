@@ -88,6 +88,17 @@ grep -Fq 'proxy_read_timeout 1h;' <<<"$adm_events"
 
 assert_proxy_headers_per_location "$OUT"
 
+# 工单图片上传：只有这一条 location 放宽到 12m、只放 POST，server 级仍是 2m，别处没有 12m
+upload_loc='location ~ ^/v1/support/(attachments|tickets/[0-9a-f-]{36}/attachments)$ {'
+upload_block="$(awk -v loc="$upload_loc" 'index($0, loc) { on = 1 } on { print } on && /^    }$/ { exit }' "$OUT")"
+[[ -n "$upload_block" ]] || { echo "missing ticket upload location" >&2; exit 1; }
+grep -Fq 'client_max_body_size 12m;' <<<"$upload_block"
+grep -Fq 'limit_except POST { deny all; }' <<<"$upload_block"
+grep -Fq 'proxy_pass http://pandora_public;' <<<"$upload_block"
+grep -Fq 'limit_req zone=pandora_api' <<<"$upload_block"
+[[ "$(grep -c 'client_max_body_size 12m;' "$OUT")" -eq 1 ]] || { echo "12m must appear exactly once" >&2; exit 1; }
+[[ "$(grep -c '^    client_max_body_size 2m;' "$OUT")" -eq 1 ]] || { echo "server-level 2m missing" >&2; exit 1; }
+
 # nginx 自己产生的错误：API 路径回 JSON 信封（map + error_page + 命名 location），限速回 429
 count_eq() {
   local want="$1" pat="$2"
@@ -221,7 +232,8 @@ refute -Fq 'sub-probe/' "$TEST_DIR/sub.conf"
 # 订阅拉取、私有 DoH、导入页点击上报三条正则 location；DoH 那条只放行 GET、POST，上报那条只放行 POST
 [[ "$(grep -cE 'location ~ \^/\[0-9a-f\]\{12\}/' "$TEST_DIR/sub.conf")" -eq 3 ]]
 [[ "$(grep -c '/e\$ {' "$TEST_DIR/sub.conf")" -eq 1 ]]
-[[ "$(grep -c 'limit_except POST { deny all; }' "$TEST_DIR/sub.conf")" -eq 1 ]]
+# sub.conf 含主站：只数订阅域名多出来的那一条（上报）
+[[ "$(grep -c 'limit_except POST { deny all; }' "$TEST_DIR/sub.conf")" -eq "$(( $(grep -c 'limit_except POST { deny all; }' "$OUT") + 1 ))" ]]
 [[ "$(grep -c 'dns-query\$ {' "$TEST_DIR/sub.conf")" -eq 1 ]]
 [[ "$(grep -c 'limit_except GET POST { deny all; }' "$TEST_DIR/sub.conf")" -eq 1 ]]
 

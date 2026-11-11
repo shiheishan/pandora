@@ -401,6 +401,7 @@ func buildServices(r *runtime) (*services, error) {
 	// 工单规则（须等客服回复、自动关闭）在 settings；建单与用户回复时经 notify 往管理员群组排提醒
 	supportSvc.UseSettings(settingsSvc)
 	supportSvc.UseAdminNotifier(supportAdminNotifier{n: notifySvc})
+	supportSvc.UseAttachmentAlerts(supportAttachmentAlerts{n: notifySvc})
 	// 节点防御告警（规则包被拒收、断路器、防御层熄火、事件激增）经 notify 往管理员群组排提醒
 	nodeSvc.UseDefenseAlerts(nodeDefenseAlerts{n: notifySvc})
 	accessSvc.UseHealthAlerts(accessHealthAlerts{n: notifySvc}, nodeSvc)

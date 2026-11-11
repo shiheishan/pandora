@@ -22,6 +22,10 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Ticket, error) {
 	if err := normalizeCreate(&in); err != nil {
 		return Ticket{}, err
 	}
+	attIDs, err := normalizeAttachmentIDs(in.AttachmentIDs)
+	if err != nil {
+		return Ticket{}, err
+	}
 
 	var relatedOrderID *uuid.UUID
 	var relatedOrderNo *string
@@ -94,6 +98,9 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Ticket, error) {
 		if err := s.repo.InsertMessages(ctx, msgs); err != nil {
 			return err
 		}
+		if err := s.attach(ctx, attIDs, uid, t.ID, msgs[0].ID, true); err != nil {
+			return err
+		}
 		s.ticketChanged(ctx, realtime.OpInsert, t.ID, uid)
 		s.messagesAdded(ctx, uid, msgs)
 		if err := s.writeAudit(ctx, ActionCreate, ResourceTicket, t.ID, map[string]any{
@@ -101,6 +108,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Ticket, error) {
 			"category":  t.Category,
 			"priority":  t.Priority,
 			"has_order": relatedOrderID != nil,
+			"images":    len(attIDs),
 		}); err != nil {
 			return err
 		}
@@ -116,7 +124,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Ticket, error) {
 				MessageID: msgs[0].ID,
 				TicketNo:  t.TicketNo,
 				Subject:   t.Subject,
-				Body:      in.Body,
+				Body:      withImageNote(in.Body, len(attIDs)),
 			}); err != nil {
 				return err
 			}
@@ -182,7 +190,11 @@ func (s *Service) MyTicket(ctx context.Context, id uuid.UUID) (TicketDetail, err
 	}
 	view := ticketFrom(t, now)
 	view.RelatedOrder = orderRefOf(t)
-	detail := withMessages(view, messagesFrom(ms, contacts, true))
+	atts, err := s.attachmentsByMessage(ctx, id)
+	if err != nil {
+		return TicketDetail{}, err
+	}
+	detail := withMessages(view, withAttachments(messagesFrom(ms, contacts, true), atts))
 
 	rules, err := s.rules(ctx)
 	if err != nil {
@@ -202,9 +214,13 @@ func (s *Service) MyTicket(ctx context.Context, id uuid.UUID) (TicketDetail, err
 	return detail, nil
 }
 
-// UserReply 门户追加回复。
-func (s *Service) UserReply(ctx context.Context, id uuid.UUID, body string, reply ReplyFunc) error {
-	body, err := normalizeBody(body)
+// UserReply 门户追加回复。attachmentIDs 是传在这张工单上、还没发出的图片；带图时正文可以为空。
+func (s *Service) UserReply(ctx context.Context, id uuid.UUID, body string, attachmentIDs []uuid.UUID, reply ReplyFunc) error {
+	attIDs, err := normalizeAttachmentIDs(attachmentIDs)
+	if err != nil {
+		return err
+	}
+	body, err = normalizeReplyBody(body, len(attIDs) > 0)
 	if err != nil {
 		return err
 	}
@@ -248,6 +264,9 @@ func (s *Service) UserReply(ctx context.Context, id uuid.UUID, body string, repl
 		if err := s.repo.InsertMessages(ctx, []*model.Message{msg}); err != nil {
 			return err
 		}
+		if err := s.attach(ctx, attIDs, uid, t.ID, msg.ID, false); err != nil {
+			return err
+		}
 		cols := map[string]any{
 			"status":      StatusPendingAgent,
 			"resolved_at": nil,
@@ -266,6 +285,7 @@ func (s *Service) UserReply(ctx context.Context, id uuid.UUID, body string, repl
 			"from":       t.Status,
 			"to":         StatusPendingAgent,
 			"message_id": msg.ID.String(),
+			"images":     len(attIDs),
 		}); err != nil {
 			return err
 		}
@@ -277,7 +297,7 @@ func (s *Service) UserReply(ctx context.Context, id uuid.UUID, body string, repl
 				MessageID: msg.ID,
 				TicketNo:  t.TicketNo,
 				Subject:   t.Subject,
-				Body:      body,
+				Body:      withImageNote(body, len(attIDs)),
 			}); err != nil {
 				return err
 			}

@@ -17,10 +17,11 @@ import (
 // ---------------------------------------------------------------------------
 
 type createRequest struct {
-	Subject  string `json:"subject"`
-	Category string `json:"category"`
-	Body     string `json:"body"`
-	OrderID  string `json:"order_id"`
+	Subject       string   `json:"subject"`
+	Category      string   `json:"category"`
+	Body          string   `json:"body"`
+	OrderID       string   `json:"order_id"`
+	AttachmentIDs []string `json:"attachment_ids"`
 }
 
 func (r createRequest) orderID() (*uuid.UUID, error) {
@@ -36,7 +37,8 @@ func (r createRequest) orderID() (*uuid.UUID, error) {
 }
 
 type bodyRequest struct {
-	Body string `json:"body"`
+	Body          string   `json:"body"`
+	AttachmentIDs []string `json:"attachment_ids"`
 }
 
 type withdrawRequest struct {
@@ -101,11 +103,12 @@ type ticketRowDTO struct {
 }
 
 type portalMessageDTO struct {
-	ID         string    `json:"id"`
-	AuthorKind string    `json:"author_kind"`
-	AuthorName *string   `json:"author_name"`
-	Body       string    `json:"body"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID          string          `json:"id"`
+	AuthorKind  string          `json:"author_kind"`
+	AuthorName  *string         `json:"author_name"`
+	Body        string          `json:"body"`
+	Attachments []attachmentDTO `json:"attachments"`
+	CreatedAt   time.Time       `json:"created_at"`
 }
 
 type portalDetailDTO struct {
@@ -142,12 +145,13 @@ type adminTicketDTO struct {
 }
 
 type adminMessageDTO struct {
-	ID           string    `json:"id"`
-	AuthorKind   string    `json:"author_kind"`
-	AuthorName   *string   `json:"author_name"`
-	Body         string    `json:"body"`
-	InternalNote bool      `json:"internal_note,omitempty"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID           string          `json:"id"`
+	AuthorKind   string          `json:"author_kind"`
+	AuthorName   *string         `json:"author_name"`
+	Body         string          `json:"body"`
+	Attachments  []attachmentDTO `json:"attachments"`
+	InternalNote bool            `json:"internal_note,omitempty"`
+	CreatedAt    time.Time       `json:"created_at"`
 }
 
 type adminDetailDTO struct {
@@ -240,7 +244,7 @@ func portalDetailFrom(d service.TicketDetail) portalDetailDTO {
 	for _, m := range d.Messages {
 		out.Messages = append(out.Messages, portalMessageDTO{
 			ID: m.ID.String(), AuthorKind: m.AuthorKind, AuthorName: m.AuthorName,
-			Body: m.Body, CreatedAt: m.CreatedAt,
+			Body: m.Body, CreatedAt: m.CreatedAt, Attachments: attachmentsFrom(m.Attachments),
 		})
 	}
 	return out
@@ -285,7 +289,7 @@ func adminDetailFrom(d service.TicketDetail) adminDetailDTO {
 	for _, m := range d.Messages {
 		msg := adminMessageDTO{
 			ID: m.ID.String(), AuthorKind: m.AuthorKind, AuthorName: m.AuthorName,
-			Body: m.Body, CreatedAt: m.CreatedAt,
+			Body: m.Body, CreatedAt: m.CreatedAt, Attachments: attachmentsFrom(m.Attachments),
 		}
 		if m.InternalNote {
 			msg.InternalNote = true
@@ -335,4 +339,33 @@ func createReply(t service.Ticket) (idemsvc.Response, error) {
 
 func escalateReply(n int) (idemsvc.Response, error) {
 	return idemsvc.JSON(http.StatusOK, escalatedResponse{Escalated: n})
+}
+
+// attachmentDTO 是一张图片附件（不含字节；字节经下载接口按 id 取）。
+type attachmentDTO struct {
+	ID          string `json:"id"`
+	Mime        string `json:"mime"`
+	Width       int    `json:"width"`
+	Height      int    `json:"height"`
+	Size        int    `json:"size"`
+	ThumbWidth  int    `json:"thumb_width"`
+	ThumbHeight int    `json:"thumb_height"`
+}
+
+type uploadResponse struct {
+	attachmentDTO
+	Remaining int `json:"remaining"`
+}
+
+func attachmentFrom(a service.Attachment) attachmentDTO {
+	return attachmentDTO{ID: a.ID.String(), Mime: a.Mime, Width: a.Width, Height: a.Height, Size: a.Size,
+		ThumbWidth: a.ThumbWidth, ThumbHeight: a.ThumbHeight}
+}
+
+func attachmentsFrom(rows []service.Attachment) []attachmentDTO {
+	out := make([]attachmentDTO, 0, len(rows))
+	for _, a := range rows {
+		out = append(out, attachmentFrom(a))
+	}
+	return out
 }

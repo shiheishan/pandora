@@ -208,7 +208,7 @@ func TestUserReplyStates(t *testing.T) {
 	if err := e.svc.SetStatus(actx, StatusInput{TicketID: tk.ID, Status: StatusResolved}); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.UserReply(uctx, tk.ID, "用户追问一下", nil); err != nil {
+	if err := e.svc.UserReply(uctx, tk.ID, "用户追问一下", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	d, err := e.svc.MyTicket(uctx, tk.ID)
@@ -222,8 +222,8 @@ func TestUserReplyStates(t *testing.T) {
 	if err := e.svc.UserClose(uctx, tk.ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	mustCode(t, e.svc.UserReply(uctx, tk.ID, "不能再回", nil), errs.Conflict)
-	mustCode(t, e.svc.UserReply(uctx, tk.ID, "", nil), errs.ValidationFailed)
+	mustCode(t, e.svc.UserReply(uctx, tk.ID, "不能再回", nil, nil), errs.Conflict)
+	mustCode(t, e.svc.UserReply(uctx, tk.ID, "", nil, nil), errs.ValidationFailed)
 }
 
 func TestUserClose(t *testing.T) {
@@ -310,7 +310,7 @@ func TestAuditOmitsTicketBody(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.UserReply(uctx, tk.ID, "回复也含"+secret, nil); err != nil {
+	if err := e.svc.UserReply(uctx, tk.ID, "回复也含"+secret, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 

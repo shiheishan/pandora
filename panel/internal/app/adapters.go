@@ -578,3 +578,13 @@ func (g guardGeo) Lookup(addr netip.Addr) guardsvc.GeoView {
 	l := g.r.Lookup(addr.String())
 	return guardsvc.GeoView{Country: l.Country, Region: l.Region, City: l.City, ISP: l.ISP, Display: l.Display}
 }
+
+// supportAttachmentAlerts 让工单附件对账在字节表超标时经 notify 进告警中心（每天一条）。
+type supportAttachmentAlerts struct{ n *notifysvc.Service }
+
+// AttachmentStorageHigh 实现 supportsvc.AttachmentAlerts。
+func (a supportAttachmentAlerts) AttachmentStorageHigh(ctx context.Context, bytes int64) error {
+	return a.n.RaiseStorageAlert(ctx, bytes, time.Now().UTC().Format("20060102"))
+}
+
+var _ supportsvc.AttachmentAlerts = supportAttachmentAlerts{}

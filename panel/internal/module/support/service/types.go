@@ -142,6 +142,8 @@ type Message struct {
 	Body         string
 	InternalNote bool
 	CreatedAt    time.Time
+	// Attachments 是随这条消息发出的图片（永不为 nil）
+	Attachments []Attachment
 }
 
 // TicketDetail 是工单详情：列表行加上消息（永不为 nil）。
@@ -184,6 +186,8 @@ type CreateInput struct {
 	Category string
 	Body     string
 	OrderID  *uuid.UUID
+	// AttachmentIDs 是建单前暂存的图片（UploadAttachment 不带工单上传的）
+	AttachmentIDs []uuid.UUID
 	// Reply 把建好的工单编码成响应（201），nil 时不完成幂等认领
 	Reply func(Ticket) (idemsvc.Response, error)
 }
