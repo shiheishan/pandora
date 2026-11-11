@@ -465,6 +465,11 @@ class Run:
         n = len(self.loaders)
         return total // n
 
+    def hold_proto(self) -> str:
+        # vless_vision 是默认长连接协议；协议子集未启用它时，用第一个已启用协议，
+        # 否则 hold 会全部 open_fail，场景永远等不到 ready。
+        return "vless_vision" if "vless_vision" in self.protocol_list else self.protocol_list[0]
+
     def tput_mbps_per_loader(self) -> int:
         total = int(self.params["tput_mbps"])
         n = len(self.loaders)
@@ -767,7 +772,7 @@ class Run:
                 *self.loadgen_bin_argv(
                     "hold",
                     "--proto",
-                    "vless_vision",
+                    self.hold_proto(),
                     "--conns",
                     str(per),
                     "--ramp",
@@ -967,7 +972,7 @@ class Run:
                 *self.loadgen_bin_argv(
                     "hold",
                     "--proto",
-                    "vless_vision",
+                    self.hold_proto(),
                     "--conns",
                     conns,
                     "--duration",
