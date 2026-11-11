@@ -71,8 +71,8 @@ func (s *Service) ImportPage(ctx context.Context, req ImportRequest) (ImportView
 		SiteURL:     d.siteBase(ctx),
 		Used:        info.Download,
 		Total:       info.Total,
-		Expire:      shownEnd(row.PeriodEnd),
-		ExpireText:  expireText(row.PeriodEnd, loc),
+		Expire:      shownEnd(row.PeriodEnd, row.Permanent),
+		ExpireText:  expireText(row.PeriodEnd, row.Permanent, loc),
 		Expired:     auth.verdict == pullExpired,
 	}
 	if v.Expired {

@@ -96,6 +96,7 @@ func adminSubFrom(sm Summary, online int) identitysvc.AdminSub {
 		Live:                 sm.State == StateLive,
 		PeriodStart:          sm.PeriodStart,
 		PeriodEnd:            sm.PeriodEnd,
+		Permanent:            sm.Permanent,
 		Amount:               sm.Price.Amount,
 		Quotas:               quotas,
 		DeviceLimitOverride:  sm.DeviceLimit,

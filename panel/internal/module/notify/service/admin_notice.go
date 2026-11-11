@@ -212,7 +212,7 @@ func (s *Service) NotifyAdminsTicket(ctx context.Context, in AdminTicketInput) e
 			if loc, err := scanSiteLocation(ctx, s); err != nil {
 				lg.Warn("notify: 工单提醒读站点时区失败", zap.Error(err))
 			} else {
-				expiresAtStr = paidExpiry(cur.PeriodEnd, loc)
+				expiresAtStr = paidExpiry(cur.PeriodEnd, cur.Permanent, loc)
 			}
 		}
 	}

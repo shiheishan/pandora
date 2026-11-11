@@ -54,7 +54,7 @@ export function AdjustDialog({
   const s = subscription
   const oneTime = isOneTime(s)
   const hasQuota = trafficQuota(s.quotas) !== undefined
-  const endEditable = periodEditable(s, now)
+  const endEditable = periodEditable(s)
   const catalog = plans.data ?? []
   const planName = (id: string) => catalog.find((p) => p.id === id)?.name ?? (id === s.plan_id ? s.plan_name : id.slice(0, 8))
   const candidates = changePlanCandidates(catalog, s.plan_id)

@@ -226,7 +226,7 @@ func quoteStackLines(ctx context.Context, s *Service, userID uuid.UUID, in Quote
 	out := make([]Quote, 0, len(op.Prices))
 	for _, p := range op.Prices {
 		snap := priceSnap(p)
-		pe := subsvc.StackEnd(sub.PeriodEnd, now, snap)
+		pe := subsvc.StackEnd(sub.PeriodEnd, sub.Permanent, now, snap)
 		ps := sub.PeriodStart
 		q := Quote{
 			SubscriptionID: &subID,

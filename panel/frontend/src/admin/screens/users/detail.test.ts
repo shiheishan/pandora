@@ -7,8 +7,8 @@ const GiB = 1024 ** 3
 const cycle = [{ metric: 'traffic.bytes', period: 'cycle', limit: 100 * GiB, consumed: 0, remaining: 100 * GiB }]
 const total = [{ metric: 'traffic.bytes', period: 'total', limit: 500 * GiB, consumed: 0, remaining: 500 * GiB }]
 
-type S = { id: string; status: 'active' | 'expired'; current_period_end: string | null; quotas: typeof cycle }
-const sub = (id: string, status: S['status'], end: string | null, quotas = cycle): S => ({ id, status, current_period_end: end, quotas })
+type S = { id: string; status: 'active' | 'expired'; current_period_end: string | null; permanent: boolean; quotas: typeof cycle }
+const sub = (id: string, status: S['status'], end: string | null, quotas = cycle, permanent = false): S => ({ id, status, current_period_end: end, permanent, quotas })
 
 const reasons = (s: S, all: S[]) =>
   Object.fromEntries(subActions(s, all, NOW).map((a) => [a.key, a.reason])) as Record<SubActionKey, string | null>
@@ -23,7 +23,7 @@ describe('状态圆点与列表状态', () => {
   })
 
   it('账号正常但当前订阅已过期写「已过期」，其余照账号状态', () => {
-    const cs = (status: 'active' | 'expired') => ({ id: 's', plan_name: 'p', status, current_period_end: null, traffic: { limit: null, consumed: 0 }, device_limit: 0, online_devices: 0, is_trial: false })
+    const cs = (status: 'active' | 'expired') => ({ id: 's', plan_name: 'p', status, current_period_end: null, permanent: false, traffic: { limit: null, consumed: 0 }, device_limit: 0, online_devices: 0, is_trial: false })
     expect(listStatusView({ status: 'active', current_subscription: cs('expired') })).toEqual({ label: '已过期', tone: 'warn' })
     expect(listStatusView({ status: 'active', current_subscription: cs('active') })).toEqual({ label: '正常', tone: 'ok' })
     expect(listStatusView({ status: 'active', current_subscription: null })).toEqual({ label: '正常', tone: 'ok' })
@@ -46,7 +46,7 @@ describe('页头「续费这一份 / 加流量」的目标', () => {
   })
 
   it('一次性套餐写「给这份开单」', () => {
-    expect(headerTarget([sub('o', 'active', days(3650 * 10), total)]).renewLabel).toBe('给这份开单')
+    expect(headerTarget([sub('o', 'active', days(3650 * 10), total, true)]).renewLabel).toBe('给这份开单')
   })
 })
 
@@ -93,7 +93,7 @@ describe('订阅行的操作菜单', () => {
   })
 
   it('永久的一次性：不能加时长、改到期；续费项写「给这份开单」', () => {
-    const s = sub('o', 'active', days(3650 * 10), total)
+    const s = sub('o', 'active', days(3650 * 10), total, true)
     const r = reasons(s, [s])
     expect(r.extend).toBe('永久有效')
     expect(r.period).toBe('永久有效')
@@ -108,9 +108,9 @@ describe('订阅行的操作菜单', () => {
 
 describe('当前套餐副行与最近登录 IP', () => {
   it('副行写类型、清零规则与到期', () => {
-    expect(planMetaLine({ quotas: cycle, current_period_end: days(27) }, NOW)).toBe('订阅套餐 · 新周期清零 · 27 天后到期')
-    expect(planMetaLine({ quotas: total, current_period_end: days(3650 * 10) }, NOW)).toBe('一次性套餐 · 不清零，用完即止 · 永久有效')
-    expect(planMetaLine({ quotas: cycle, current_period_end: days(-3) }, NOW)).toBe('订阅套餐 · 新周期清零 · 已过期 3 天')
+    expect(planMetaLine({ quotas: cycle, current_period_end: days(27), permanent: false }, NOW)).toBe('订阅套餐 · 新周期清零 · 27 天后到期')
+    expect(planMetaLine({ quotas: total, current_period_end: days(3650 * 10), permanent: true }, NOW)).toBe('一次性套餐 · 不清零，用完即止 · 永久有效')
+    expect(planMetaLine({ quotas: cycle, current_period_end: days(-3), permanent: false }, NOW)).toBe('订阅套餐 · 新周期清零 · 已过期 3 天')
   })
 
   it('IP 按最近一次出现倒序，不改原数组', () => {

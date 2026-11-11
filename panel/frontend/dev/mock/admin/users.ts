@@ -32,6 +32,8 @@ export interface Sub {
   kind?: 'subscription' | 'one_time'
   current_period_start: string | null
   current_period_end: string | null
+  /** 永久（后端订阅上的 permanent 列）：期末是 100 年后的哨兵 */
+  permanent: boolean
   amount: number
   /** 订单与收款假后端还在读，那边改完后删 */
   currency: string
@@ -149,6 +151,7 @@ function makeSub(i: number, j: number, state: 'live' | 'expired'): Sub {
     status,
     current_period_start: new Date(start).toISOString(),
     current_period_end: new Date(end).toISOString(),
+    permanent: false,
     amount: price,
     currency: 'CNY',
     traffic_limit: limit,
@@ -226,6 +229,7 @@ user3.subs.push({
   kind: 'one_time',
   current_period_start: new Date(user3Start).toISOString(),
   current_period_end: user3End.toISOString(),
+  permanent: true,
   amount: 9900,
   currency: 'CNY',
   traffic_limit: 500 * GiB,
@@ -252,6 +256,7 @@ user4.subs.push({
   kind: 'one_time',
   current_period_start: new Date(user4Start).toISOString(),
   current_period_end: new Date(user4End).toISOString(),
+  permanent: false,
   amount: 1900,
   currency: 'CNY',
   traffic_limit: 100 * GiB,
@@ -332,6 +337,7 @@ function row(u: User) {
           plan_name: cs.plan_name,
           status: cs.status,
           current_period_end: cs.current_period_end,
+          permanent: cs.permanent,
           traffic: { limit: cs.traffic_limit, consumed: cs.traffic_used },
           device_limit: effectiveLimit(cs),
           online_devices: cs.online_devices,
@@ -416,6 +422,7 @@ function detail(u: User) {
         status: s.status,
         current_period_start: s.current_period_start,
         current_period_end: s.current_period_end,
+        permanent: s.permanent,
         amount: s.amount,
         quotas: [
           {

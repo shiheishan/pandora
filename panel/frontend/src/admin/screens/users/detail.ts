@@ -84,11 +84,11 @@ export interface SubAction {
   reason: string | null
 }
 
-type SubFull = Pick<SubscriptionRow, 'id' | 'status' | 'current_period_end' | 'quotas'>
+type SubFull = Pick<SubscriptionRow, 'id' | 'status' | 'current_period_end' | 'permanent' | 'quotas'>
 
 /** 一份订阅的全部操作，顺序即菜单顺序；all 是这个用户的全部订阅（换发链接的候选要看全体） */
 export function subActions(s: SubFull, all: readonly SubFull[], now: Date): SubAction[] {
-  const perm = isPermanent(s.current_period_end, now)
+  const perm = isPermanent(s)
   const active = s.status === 'active'
   const extendable = !perm && extendableSubscriptions([s], now).length > 0
   const quota = trafficQuota(s.quotas)
@@ -133,9 +133,9 @@ export function subActions(s: SubFull, all: readonly SubFull[], now: Date): SubA
 // 资料页「当前套餐」卡的副行
 // ===========================================================================
 /** 「订阅套餐 · 新周期清零 · 27 天后到期」/「一次性套餐 · 不清零，用完即止 · 永久有效」 */
-export function planMetaLine(s: Pick<SubscriptionRow, 'quotas' | 'current_period_end'>, now: Date): string {
+export function planMetaLine(s: Pick<SubscriptionRow, 'quotas' | 'current_period_end' | 'permanent'>, now: Date): string {
   const kind = planKind(s) === 'one_time' ? '一次性套餐 · 不清零，用完即止' : '订阅套餐 · 新周期清零'
-  return `${kind} · ${subExpiryView(s.current_period_end, now).text}`
+  return `${kind} · ${subExpiryView(s, now).text}`
 }
 
 // ===========================================================================

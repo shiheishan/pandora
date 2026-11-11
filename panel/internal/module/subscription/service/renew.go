@@ -88,6 +88,7 @@ func (s *Service) Renew(ctx context.Context, in Renewal) (RenewalResult, error) 
 			Restarted:      restart,
 			PreviousEnd:    m.CurrentPeriodEnd,
 			PeriodEnd:      end,
+			Permanent:      m.Permanent,
 		}
 		return nil
 	})

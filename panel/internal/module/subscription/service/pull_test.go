@@ -97,14 +97,14 @@ func TestUserinfoOf(t *testing.T) {
 	}
 
 	// 永久（一次性套餐的远期哨兵）不写 expire，也不在信息节点与导入页里显示年份
-	perm := repo.PullRow{PeriodEnd: time.Now().AddDate(100, 0, 0)}
+	perm := repo.PullRow{PeriodEnd: time.Now().AddDate(100, 0, 0), Permanent: true}
 	if u := userinfoOf(perm); u.Expire != 0 {
 		t.Fatalf("永久套餐不该写 expire: %+v", u)
 	}
-	if !shownEnd(perm.PeriodEnd).IsZero() || expireText(perm.PeriodEnd, time.UTC) != "长期有效" {
+	if !shownEnd(perm.PeriodEnd, perm.Permanent).IsZero() || expireText(perm.PeriodEnd, perm.Permanent, time.UTC) != "长期有效" {
 		t.Fatal("永久套餐应按长期有效显示")
 	}
-	if shownEnd(periodEnd).IsZero() || expireText(periodEnd, time.UTC) == "长期有效" {
+	if shownEnd(periodEnd, false).IsZero() || expireText(periodEnd, false, time.UTC) == "长期有效" {
 		t.Fatal("限时套餐照常显示到期日")
 	}
 

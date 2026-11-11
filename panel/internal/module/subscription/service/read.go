@@ -248,7 +248,6 @@ func summaryOf(m model.Subscription, plan catalogsvc.Plan, versions map[uuid.UUI
 		PlanKind:       plan.Kind,
 		PlanVersion:    v.Version,
 		PlanMaxDevices: v.MaxDevices,
-		Permanent:      plan.Kind == catalogsvc.KindOneTime && IsPermanent(m.CurrentPeriodEnd),
 		TrafficLimit:   trafficLimit,
 		TrafficBonus:   trafficBonus,
 		TrafficUsed:    trafficUsed,

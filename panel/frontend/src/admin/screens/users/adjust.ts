@@ -39,6 +39,7 @@ type Sub = Pick<
   | 'status'
   | 'quotas'
   | 'current_period_end'
+  | 'permanent'
   | 'traffic_override'
   | 'traffic_override_bytes'
   | 'plan_traffic_bytes'
@@ -59,8 +60,8 @@ const gibText = (bytes: number) => String(Number((bytes / GiB).toFixed(3)))
 export const isOneTime = (s: Pick<SubscriptionRow, 'quotas'>) => planKind(s) === 'one_time'
 
 /** 到期能不能在这里改：同「改到期」，只对生效中、不是永久的 */
-export const periodEditable = (s: Pick<SubscriptionRow, 'status' | 'current_period_end'>, now: Date) =>
-  s.status === 'active' && !isPermanent(s.current_period_end, now)
+export const periodEditable = (s: Pick<SubscriptionRow, 'status' | 'permanent'>) =>
+  s.status === 'active' && !isPermanent(s)
 
 /** 用订阅行与属主的后台备注填表单初值 */
 export function initialAdjustForm(s: Sub, note: string | null): AdjustForm {
@@ -185,7 +186,7 @@ export function adjustDiff(
   if (form.periodEnd !== initial.periodEnd) {
     const iso = localToRFC3339(form.periodEnd)
     const problem = iso ? periodEndProblem(iso, ctx.now) : '请填到期时间'
-    if (!periodEditable(s, ctx.now)) errors.period_end = '只能改正在生效、不是永久的订阅'
+    if (!periodEditable(s)) errors.period_end = '只能改正在生效、不是永久的订阅'
     else if (problem || !iso) errors.period_end = problem ?? '请填到期时间'
     else add('period_end', '到期时间', s.current_period_end ? endText(s.current_period_end) : '—', endText(iso), iso)
   }

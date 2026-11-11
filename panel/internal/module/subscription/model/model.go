@@ -13,14 +13,16 @@ import (
 
 // Subscription 是 subscriptions 表的一行。
 type Subscription struct {
-	ID                    uuid.UUID       `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
-	UserID                uuid.UUID       `gorm:"column:user_id;type:uuid"`
-	PlanID                uuid.UUID       `gorm:"column:plan_id;type:uuid"`
-	PlanVersionID         uuid.UUID       `gorm:"column:plan_version_id;type:uuid"`
-	PriceID               *uuid.UUID      `gorm:"column:price_id;type:uuid"`
-	Status                string          `gorm:"column:status"`
-	CurrentPeriodStart    time.Time       `gorm:"column:current_period_start"`
-	CurrentPeriodEnd      time.Time       `gorm:"column:current_period_end"`
+	ID                 uuid.UUID  `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
+	UserID             uuid.UUID  `gorm:"column:user_id;type:uuid"`
+	PlanID             uuid.UUID  `gorm:"column:plan_id;type:uuid"`
+	PlanVersionID      uuid.UUID  `gorm:"column:plan_version_id;type:uuid"`
+	PriceID            *uuid.UUID `gorm:"column:price_id;type:uuid"`
+	Status             string     `gorm:"column:status"`
+	CurrentPeriodStart time.Time  `gorm:"column:current_period_start"`
+	CurrentPeriodEnd   time.Time  `gorm:"column:current_period_end"`
+	// Permanent 为真是永久（期末落在远期哨兵，00139）：不再靠「期末晚于现在 50 年」猜
+	Permanent             bool            `gorm:"column:permanent"`
 	RenewalClosedAt       *time.Time      `gorm:"column:renewal_closed_at"`
 	SnapshotAmount        decimal.Decimal `gorm:"column:snapshot_amount;type:numeric(20,2)"`
 	SnapshotInterval      string          `gorm:"column:snapshot_interval"`

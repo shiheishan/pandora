@@ -259,7 +259,7 @@ func (s *Service) allowFetch(ctx context.Context, d *Delivery, perHour int, e fe
 // userinfoOf 算 Subscription-Userinfo：总量 = 本期套餐额度（不限或没有配额行按 0）+ 这一行上送的量；
 // 全部计入 download（我们只记总量，编一个上下行比例会让用户看到假数据）；expire 是到期时刻，永久（远期哨兵）不写，客户端显示不限时。
 func userinfoOf(row repo.PullRow) Userinfo {
-	u := Userinfo{Expire: expireUnix(row.PeriodEnd)}
+	u := Userinfo{Expire: expireUnix(row.PeriodEnd, row.Permanent)}
 	var limit int64
 	if row.TrafficLimit != nil {
 		limit = *row.TrafficLimit
@@ -275,24 +275,24 @@ func userinfoOf(row repo.PullRow) Userinfo {
 }
 
 // expireUnix 是给客户端看的到期 Unix 秒；永久（远期哨兵）为 0，不让用户看到「100 年后到期」。
-func expireUnix(end time.Time) int64 {
-	if IsPermanent(end) {
+func expireUnix(end time.Time, permanent bool) int64 {
+	if permanent {
 		return 0
 	}
 	return end.Unix()
 }
 
 // shownEnd 是给客户端看的到期时刻；永久为零值（渲染层按「长期有效」处理）。
-func shownEnd(end time.Time) time.Time {
-	if IsPermanent(end) {
+func shownEnd(end time.Time, permanent bool) time.Time {
+	if permanent {
 		return time.Time{}
 	}
 	return end
 }
 
 // expireText 是导入页的到期日（站点时区，到日）；永久写「长期有效」。
-func expireText(end time.Time, loc *time.Location) string {
-	if IsPermanent(end) {
+func expireText(end time.Time, permanent bool, loc *time.Location) string {
+	if permanent {
 		return "长期有效"
 	}
 	return end.In(loc).Format("2006-01-02")

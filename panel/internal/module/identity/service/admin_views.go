@@ -40,6 +40,8 @@ type AdminSub struct {
 	Live        bool
 	PeriodStart time.Time
 	PeriodEnd   time.Time
+	// Permanent 是订阅上的永久标记（subscription 的 `permanent` 列）：期末是远期哨兵，后台不写天数
+	Permanent bool
 	// Amount 是订阅上的价格快照
 	Amount decimal.Decimal
 	// Quotas 按 metric 升序、同一指标内周期起点倒序；永不为 nil

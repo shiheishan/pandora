@@ -71,7 +71,7 @@ export function SubscriptionsTab({ d, now }: { d: UserDetail; now: Date }) {
   const subRow = (s: SubscriptionRow) => {
     const quota = trafficQuota(s.quotas)
     const oneTime = planKind(s) === 'one_time'
-    const exp = subExpiryView(s.current_period_end, now)
+    const exp = subExpiryView(s, now)
     const dv = deviceView(s.online_devices, s.device_limit_override ?? s.plan_max_devices ?? 0)
     const src = deviceLimitLabel(s).source
     const tone = (t: string) => (t === 'warn' ? css.toneWarn : t === 'danger' ? css.toneDanger : undefined)

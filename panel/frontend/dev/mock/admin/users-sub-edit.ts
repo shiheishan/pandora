@@ -49,6 +49,7 @@ export function subEditRoutes(store: { users: User[] }): Record<string, MockRout
       const previous_end = sub.current_period_end ?? new Date(now).toISOString()
       const period_end = new Date(t).toISOString()
       sub.current_period_end = period_end
+      sub.permanent = false
       ctx.send(200, {
         subscription_id: sub.id,
         user_id: hit.user.id,

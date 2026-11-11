@@ -55,10 +55,12 @@ func (s *Service) Stack(ctx context.Context, in Stacking) (RenewalResult, error)
 		}
 		v = withPlanTraffic(v, plan)
 
-		end := StackEnd(m.CurrentPeriodEnd, now, in.Price)
+		end := StackEnd(m.CurrentPeriodEnd, m.Permanent, now, in.Price)
+		permanent := StackPermanent(m.Permanent, in.Price)
 		from := m.Status
 		cols := snapshotCols(in.Price, m.PriceID)
 		cols["current_period_end"] = end
+		cols["permanent"] = permanent
 		cols["plan_version_id"] = in.PlanVersionID
 		if err := s.transition(ctx, m, StatusActive, cols); err != nil {
 			return err
@@ -129,6 +131,7 @@ func (s *Service) Stack(ctx context.Context, in Stacking) (RenewalResult, error)
 			Restarted:      false,
 			PreviousEnd:    m.CurrentPeriodEnd,
 			PeriodEnd:      end,
+			Permanent:      permanent,
 		}
 		return nil
 	})

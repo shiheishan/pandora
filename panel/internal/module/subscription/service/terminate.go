@@ -55,6 +55,7 @@ func (s *Service) AdminTerminate(ctx context.Context, subID uuid.UUID, reason st
 			cols := map[string]any{}
 			if sub.CurrentPeriodEnd.After(now) && now.After(sub.CurrentPeriodStart) {
 				cols["current_period_end"] = now
+				cols["permanent"] = false
 			}
 			if err := s.transition(ctx, sub, StatusExpired, cols); err != nil {
 				return err

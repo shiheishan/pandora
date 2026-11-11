@@ -47,12 +47,14 @@ func (s *Service) ImportSubscription(ctx context.Context, in ImportedSubscriptio
 	price := PriceSnapshot{Amount: decimal.Zero, Interval: "one_time", IntervalCount: 1}
 	start := now
 	var end time.Time
+	permanent := false
 	switch {
 	case plan.Kind == catalogsvc.KindOneTime:
 		if in.End != nil {
 			end = in.End.Truncate(time.Microsecond)
 		} else {
 			end = PeriodEndFor(start, price)
+			permanent = true
 		}
 	case in.End == nil:
 		return Subscription{}, ErrNeedExpiry
@@ -69,7 +71,7 @@ func (s *Service) ImportSubscription(ctx context.Context, in ImportedSubscriptio
 	}
 	var out Subscription
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
-		m, err := s.provisionAt(ctx, pv, v, "", start, end, map[string]any{"import": "xboard"})
+		m, err := s.provisionAt(ctx, pv, v, "", start, end, permanent, map[string]any{"import": "xboard"})
 		if err != nil {
 			return err
 		}

@@ -152,6 +152,7 @@ func basisOf(src basisSource, orderIDs []uuid.UUID, po periodOrders, monthly dec
 		PeriodEnd:   sub.PeriodEnd,
 		Value:       decimal.Zero,
 		OneTime:     oneTime,
+		Permanent:   sub.Permanent,
 	}
 	paidUntil := sub.PeriodStart
 	var paid paidOneTime
@@ -173,7 +174,7 @@ func basisOf(src basisSource, orderIDs []uuid.UUID, po periodOrders, monthly dec
 	}
 	if oneTime {
 		// 永久只认付费买下的永久：礼品卡送成永久的，仍按付费天数折
-		b.Permanent = paid.permanent && subsvc.IsPermanent(sub.PeriodEnd)
+		b.Permanent = paid.permanent && sub.Permanent
 		b.PaidSpan = paid.span
 		if b.Permanent {
 			b.PaidSpan = sub.PeriodEnd.Sub(sub.PeriodStart)

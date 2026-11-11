@@ -32,6 +32,7 @@ type admCurrentSubResponse struct {
 	PlanName         string             `json:"plan_name"`
 	Status           string             `json:"status"`
 	CurrentPeriodEnd *time.Time         `json:"current_period_end"`
+	Permanent        bool               `json:"permanent"`
 	Traffic          admTrafficResponse `json:"traffic"`
 	DeviceLimit      int                `json:"device_limit"`
 	OnlineDevices    int                `json:"online_devices"`
@@ -56,6 +57,7 @@ type admSubscriptionResponse struct {
 	Status               string             `json:"status"`
 	CurrentPeriodStart   *time.Time         `json:"current_period_start"`
 	CurrentPeriodEnd     *time.Time         `json:"current_period_end"`
+	Permanent            bool               `json:"permanent"`
 	Amount               int64              `json:"amount"`
 	Quotas               []admQuotaResponse `json:"quotas"`
 	DeviceLimitOverride  *int               `json:"device_limit_override"`
@@ -134,6 +136,7 @@ func admCurrentSubFrom(s *service.AdminSub) *admCurrentSubResponse {
 		PlanName:         s.PlanName,
 		Status:           s.Status,
 		CurrentPeriodEnd: &end,
+		Permanent:        s.Permanent,
 		Traffic:          admTrafficFromQuotas(s.Quotas),
 		DeviceLimit:      admDeviceLimitFromSub(s),
 		OnlineDevices:    s.OnlineDevices,
@@ -166,6 +169,7 @@ func admSubscriptionFrom(cc *admCents, s service.AdminSub) admSubscriptionRespon
 		Status:               s.Status,
 		CurrentPeriodStart:   &ps,
 		CurrentPeriodEnd:     &pe,
+		Permanent:            s.Permanent,
 		Amount:               cc.of(s.Amount),
 		Quotas:               quotas,
 		DeviceLimitOverride:  s.DeviceLimitOverride,

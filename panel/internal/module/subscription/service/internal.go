@@ -32,6 +32,7 @@ func toSubscription(m model.Subscription) Subscription {
 		Status:          m.Status,
 		PeriodStart:     m.CurrentPeriodStart,
 		PeriodEnd:       m.CurrentPeriodEnd,
+		Permanent:       m.Permanent,
 		RenewalClosedAt: m.RenewalClosedAt,
 		Price: PriceSnapshot{
 			PriceID:       m.PriceID,

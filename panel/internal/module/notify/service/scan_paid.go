@@ -6,7 +6,6 @@ import (
 
 	"github.com/aegispanel/aegis/internal/module/notify/repo"
 	ordersvc "github.com/aegispanel/aegis/internal/module/order/service"
-	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/google/uuid"
 )
 
@@ -91,7 +90,7 @@ func (s *Service) scanPaid(ctx context.Context, now time.Time, loc *time.Locatio
 			Vars: map[string]string{
 				"order_no":   p.OrderNo,
 				"plan":       sub.PlanID.String(),
-				"expires_at": paidExpiry(sub.PeriodEnd, loc),
+				"expires_at": paidExpiry(sub.PeriodEnd, sub.Permanent, loc),
 			},
 			Key: "order-paid:" + p.OrderID.String(),
 		}
@@ -146,8 +145,8 @@ func (s *Service) scanPaid(ctx context.Context, now time.Time, loc *time.Locatio
 }
 
 // paidExpiry 是支付成功通知里的「有效期至」：永久的一次性套餐写「永久」，其余按站点时区到分钟。
-func paidExpiry(end time.Time, loc *time.Location) string {
-	if subsvc.IsPermanent(end) {
+func paidExpiry(end time.Time, permanent bool, loc *time.Location) string {
+	if permanent {
 		return "永久"
 	}
 	return noticeTime(end, loc)
