@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // 添加到 App（原型第 6 节、CLIENTS）：链接本身按 UA 自动出格式（subscription/render.go），深链只带原链接
-// 与配置名（服务端 client_name：「站点名 · 备注名」）。没有可靠 scheme 的 App 点了复制链接、手动粘贴。
+// 与配置名（服务端 client_name：有备注只显示备注，没有是「站点名 · 套餐名」）。没有可靠 scheme 的 App 点了复制链接、手动粘贴。
 // ---------------------------------------------------------------------------
 export type Device = 'ios' | 'android' | 'mac' | 'windows'
 export const DEVICES: readonly Device[] = ['ios', 'android', 'mac', 'windows']

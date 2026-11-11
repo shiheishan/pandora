@@ -250,4 +250,4 @@ export function normalizeLabel(raw: string): { ok: string } | { error: string } 
 }
 
 /** 订阅模块 render.ProfileName：「站点名 · 备注名」，没有备注名时用套餐名 */
-export const profileName = (site: string, label: string | null, planName: string) => `${site} · ${label || planName}`
+export const profileName = (site: string, label: string | null, planName: string) => label || `${site} · ${planName}`

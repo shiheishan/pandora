@@ -65,7 +65,7 @@ func (s *Service) ImportPage(ctx context.Context, req ImportRequest) (ImportView
 	loc := siteLocation(site.Timezone)
 	v := ImportView{
 		SiteName:    site.Name,
-		ProfileName: render.ProfileName(site.Name, label),
+		ProfileName: render.ProfileName(site.Name, label, plans[row.PlanID].Name),
 		PlanName:    plans[row.PlanID].Name,
 		Link:        subscribeURLFor(ex, owner.UserGroupID, d.siteBase(ctx), req.Prefix, auth.token),
 		SiteURL:     d.siteBase(ctx),
