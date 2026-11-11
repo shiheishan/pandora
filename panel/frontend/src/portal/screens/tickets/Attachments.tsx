@@ -94,11 +94,22 @@ export type ImageDrafts = ReturnType<typeof useImageDrafts>
 
 const imageFiles = (list: FileList | null | undefined) => [...(list ?? [])].filter((f) => f.type.startsWith('image/'))
 
+/** 剪贴板里的图：先看 files；有的浏览器（Safari、部分截图工具）只在 items 里给，再从 items 取 */
+export function clipboardImages(data: Pick<DataTransfer, 'files' | 'items'> | null | undefined): File[] {
+  const files = imageFiles(data?.files)
+  if (files.length) return files
+  return [...(data?.items ?? [])].flatMap((it) => {
+    if (it.kind !== 'file' || !it.type.startsWith('image/')) return []
+    const f = it.getAsFile()
+    return f ? [f] : []
+  })
+}
+
 /** 给输入区挂上粘贴与拖入：剪贴板或拖进来的有图片时接走，纯文字照常粘贴 */
 export function dropHandlers(drafts: Pick<ImageDrafts, 'add'>) {
   return {
     onPaste: (e: ClipboardEvent) => {
-      const files = imageFiles(e.clipboardData?.files)
+      const files = clipboardImages(e.clipboardData)
       if (!files.length) return
       e.preventDefault()
       drafts.add(files)

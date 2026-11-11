@@ -89,7 +89,8 @@ grep -Fq 'proxy_read_timeout 1h;' <<<"$adm_events"
 assert_proxy_headers_per_location "$OUT"
 
 # 工单图片上传：只有这一条 location 放宽到 12m、只放 POST，server 级仍是 2m，别处没有 12m
-upload_loc='location ~ ^/v1/support/(attachments|tickets/[0-9a-f-]{36}/attachments)$ {'
+# 正则必须加引号：不加时 nginx 把 {36} 的花括号当块边界，nginx -t 报 pcre2 错误（11-11 上线时撞上）
+upload_loc='location ~ "^/v1/support/(attachments|tickets/[0-9a-f-]{36}/attachments)$" {'
 upload_block="$(awk -v loc="$upload_loc" 'index($0, loc) { on = 1 } on { print } on && /^    }$/ { exit }' "$OUT")"
 [[ -n "$upload_block" ]] || { echo "missing ticket upload location" >&2; exit 1; }
 grep -Fq 'client_max_body_size 12m;' <<<"$upload_block"

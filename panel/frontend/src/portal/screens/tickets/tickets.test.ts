@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ticketDetailSchema, ticketRowSchema, type TicketDetail } from './api'
+import { clipboardImages } from './Attachments'
 import {
   authorLabel,
   canClose,
@@ -141,5 +142,24 @@ describe('图片（与 support 的 imagesafe 同口径）', () => {
     expect(imageSlots(2, 4, 3)).toBe(1)
     expect(imageSlots(2, 0, 0)).toBe(0)
     expect(imageSlots(2, 1, 5)).toBe(0)
+  })
+})
+
+describe('clipboardImages', () => {
+  const png = new File(['x'], 'image.png', { type: 'image/png' })
+  const item = (kind: string, type: string, file: File | null) => ({ kind, type, getAsFile: () => file }) as unknown as DataTransferItem
+  const data = (files: File[], items: DataTransferItem[]) =>
+    ({ files: files as unknown as FileList, items: items as unknown as DataTransferItemList }) as Pick<DataTransfer, 'files' | 'items'>
+
+  it('files 里有图就用 files', () => {
+    expect(clipboardImages(data([png, new File(['t'], 'a.txt', { type: 'text/plain' })], []))).toEqual([png])
+  })
+  it('files 为空时从 items 取图，跳过文字与非图片', () => {
+    const items = [item('string', 'text/plain', null), item('file', 'text/plain', png), item('file', 'image/png', png), item('file', 'image/jpeg', null)]
+    expect(clipboardImages(data([], items))).toEqual([png])
+  })
+  it('纯文字或没有剪贴板时返回空', () => {
+    expect(clipboardImages(data([], [item('string', 'text/plain', null)]))).toEqual([])
+    expect(clipboardImages(null)).toEqual([])
   })
 })
