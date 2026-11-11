@@ -510,6 +510,7 @@ func (a *hysteria2Adapter) NewPacketConnectionEx(ctx context.Context, conn N.Pac
 		}
 		defer a.udpQuota.release(user.ID)
 		meta := route.Meta{Domain: destination.Fqdn, IP: destination.Addr, Port: destination.Port, Network: "udp", Protocol: "hysteria2", SourceIP: source.Addr, SourcePort: source.Port, UserID: user.ID}
+		guard := newUDPRouteGuard(a.plane, meta, destination)
 		upstream, err := a.plane.ListenUDP(ctx, meta, destination)
 		if err != nil {
 			a.connErr.addr(StageSession, source.UDPAddr(), err)
@@ -524,7 +525,7 @@ func (a *hysteria2Adapter) NewPacketConnectionEx(ctx context.Context, conn N.Pac
 			return
 		}
 		defer sess.close()
-		relayHy2UDP(ctx, conn, upstream, destination, user.ID, a.limiters.For(user), sess.up(), sess.down())
+		relayHy2UDP(ctx, conn, upstream, destination, guard, user.ID, a.limiters.For(user), sess.up(), sess.down())
 	}()
 }
 

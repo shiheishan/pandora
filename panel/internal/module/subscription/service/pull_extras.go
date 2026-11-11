@@ -159,7 +159,7 @@ func liveRequest(in liveInput) render.Request {
 		Upload:   ui.Upload,
 		Download: ui.Download,
 		Total:    ui.Total,
-		Expire:   in.Row.PeriodEnd,
+		Expire:   shownEnd(in.Row.PeriodEnd),
 		Loc:      in.Loc,
 	}
 	var infoLines []string

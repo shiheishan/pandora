@@ -53,7 +53,8 @@ type hy2UplinkBatch struct {
 	buffers [hy2UDPBatch - 1]*buf.Buffer
 }
 
-func hy2UplinkUDP(ctx context.Context, conn N.PacketConn, upstream hy2UDPUpstream, fallback M.Socksaddr, limiter *rate.Limiter, up *atomic.Int64) {
+// guard 逐包复查路由（nil 不查）：发往与会话出站不一致的目标的包在 writer.add 里丢弃。
+func hy2UplinkUDP(ctx context.Context, conn N.PacketConn, upstream hy2UDPUpstream, fallback M.Socksaddr, guard *udpRouteGuard, limiter *rate.Limiter, up *atomic.Int64) {
 	tryReader, _ := conn.(hy2PacketTryReader)
 	waiter, _ := conn.(N.PacketReadWaiter)
 	if waiter != nil && waiter.InitializeReadWaiter(N.ReadWaitOptions{}) {
@@ -61,6 +62,7 @@ func hy2UplinkUDP(ctx context.Context, conn N.PacketConn, upstream hy2UDPUpstrea
 		waiter = nil
 	}
 	writer := newHy2BatchWriter(upstream.conn, upstream.batch)
+	writer.guard = guard
 	resolver := &hy2UDPResolver{ctx: ctx}
 	for {
 		first, destination, err := hy2ReadUplinkPacket(conn, waiter)

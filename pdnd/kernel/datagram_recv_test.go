@@ -164,7 +164,7 @@ func TestHy2RelayEndsWhenEitherSideEnds(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				relayHy2UDP(ctx, conn, upstream, M.SocksaddrFromNet(upstream.LocalAddr()), 1, nil, &up, &down)
+				relayHy2UDP(ctx, conn, upstream, M.SocksaddrFromNet(upstream.LocalAddr()), nil, 1, nil, &up, &down)
 			}()
 			time.Sleep(50 * time.Millisecond)
 			switch name {
