@@ -649,7 +649,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "adaptive_brutal": "按实测延迟自动调 Brutal 速率：队列堆积（延迟远高于基准）时降速、稳定后逐步加回。客户端把带宽填高于线路实际时更稳；与强制 BBR 互斥。",
         "bandwidth.down": "下行带宽上限（Mbps），留空不限；不懂就留空。",
         "bandwidth.up": "上行带宽上限（Mbps），留空不限；不懂就留空。",
-        "bandwidth_cap_mbps": "服务端认可的带宽上限（Mbps）：客户端填得再高也按这个值发，防止虚报挤占节点。留空按节点上行带宽。",
+        "bandwidth_cap_mbps": "每个用户的带宽总上限（Mbps）：客户端填得再高也按这个值发，同一用户开多条连接时按连接数平分，防止虚报挤占节点。留空按节点上行带宽。",
         "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
         "cert_mode": "自签（缺省）：面板自动生成长期自签证书，订阅带指纹，客户端只认这一张，全程不用填。自动申请：节点向 Let's Encrypt 申请并续期（缺省 HTTP-01，要 80 端口通公网；证书名用客户端 SNI，没填用节点地址），选它即同意其订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机，填路径。",
         "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",

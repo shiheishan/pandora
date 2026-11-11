@@ -86,19 +86,22 @@ type Service[U comparable] struct {
 	brutalMinBPS          uint64
 	brutalProbeInterval   time.Duration
 	brutalCapBPS          uint64
-	salamanderPassword    string
-	tlsConfig             aTLS.ServerConfig
-	quicConfig            *quic.Config
-	userAccess            sync.RWMutex
-	userMap               map[string]U
-	udpDisabled           bool
-	udpTimeout            time.Duration
-	udpQueueSize          int
-	preAuthHeaderTimeout  time.Duration
-	preAuthIdleTimeout    time.Duration
-	handler               ServerHandler
-	masqueradeHandler     http.Handler
-	quicListener          io.Closer
+	// brutalBudget 在 BrutalCapBPS > 0 时建：cap 是每用户总预算，按该用户当前
+	// 的连接数平分（brutal_budget.go），防同一用户开多条连接绕过封顶。
+	brutalBudget         *brutalBudget[U]
+	salamanderPassword   string
+	tlsConfig            aTLS.ServerConfig
+	quicConfig           *quic.Config
+	userAccess           sync.RWMutex
+	userMap              map[string]U
+	udpDisabled          bool
+	udpTimeout           time.Duration
+	udpQueueSize         int
+	preAuthHeaderTimeout time.Duration
+	preAuthIdleTimeout   time.Duration
+	handler              ServerHandler
+	masqueradeHandler    http.Handler
+	quicListener         io.Closer
 }
 
 // ServerMaxIncomingStreams 是每条 QUIC 连接上对端可同时打开的双向流数（Pandora
@@ -146,7 +149,7 @@ func NewService[U comparable](options ServiceOptions) (*Service[U], error) {
 	if len(options.TLSConfig.NextProtos()) == 0 {
 		options.TLSConfig.SetNextProtos([]string{http3.NextProtoH3})
 	}
-	return &Service[U]{
+	service := &Service[U]{
 		ctx:                   options.Context,
 		logger:                options.Logger,
 		brutalDebug:           options.BrutalDebug,
@@ -169,7 +172,11 @@ func NewService[U comparable](options ServiceOptions) (*Service[U], error) {
 		preAuthIdleTimeout:    options.PreAuthIdleTimeout,
 		handler:               options.Handler,
 		masqueradeHandler:     options.MasqueradeHandler,
-	}, nil
+	}
+	if options.BrutalCapBPS > 0 {
+		service.brutalBudget = newBrutalBudget[U]()
+	}
+	return service, nil
 }
 
 func (s *Service[U]) UpdateUsers(userList []U, passwordList []string) {
@@ -293,6 +300,14 @@ func (s *Service[U]) handleConnection(connection *quic.Conn) {
 		quicConn:   connection,
 		connDone:   make(chan struct{}),
 		udpConnMap: make(map[uint32]*udpPacketConn),
+	}
+	// 连接结束（含认证后断开）时把这条连接从每用户预算里摘掉，剩下的连接重新平分。
+	if s.brutalBudget != nil {
+		defer func() {
+			if session.brutalMember != nil {
+				s.brutalBudget.leave(session.brutalUser, session.brutalMember, s.brutalCapBPS)
+			}
+		}()
 	}
 	hconn, err := (&http3.Server{Handler: session}).NewRawServerConn(connection)
 	if err != nil {
@@ -444,6 +459,10 @@ type serverSession[U comparable] struct {
 	udpConnMap map[uint32]*udpPacketConn
 	// destCache 只在 loopMessages 里用（Pandora 改动）。
 	destCache destinationCache
+	// brutalUser / brutalMember 是这条连接在每用户带宽预算里的登记（Pandora 改动，
+	// brutal_budget.go）；没走 Brutal 或没配 cap 时为 nil。
+	brutalUser   U
+	brutalMember *brutalMember
 }
 
 // writeHY3Headers 在服务端声明了能力位时才写回协商结果；未配置 HY3 的节点
@@ -507,10 +526,22 @@ func (s *serverSession[U]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if s.brutalCapBPS > 0 && rx > s.brutalCapBPS {
 				rx = s.brutalCapBPS
 			}
+			// 每用户预算：cap 按该用户的连接数平分，多开一条大家的份额一起缩。
+			// 没有它时上面那一步只是每连接上限，同一用户开 N 条就是 N 倍。
+			if s.brutalBudget != nil {
+				member := &brutalMember{conn: s.quicConn, base: rx, debug: s.brutalDebug, logger: s.logger}
+				s.brutalUser = s.authUser
+				s.brutalMember = member
+				rx = s.brutalBudget.join(s.authUser, member, s.brutalCapBPS)
+			}
 			s.quicConn.SetCongestionControl(hyCC.NewBrutalSender(rx, s.brutalDebug, s.logger))
 			if s.adaptiveBrutal {
-				go newBrutalController(s.quicConn, rx, s.brutalMinBPS,
-					s.brutalProbeInterval, s.brutalDebug, s.logger).run(s.ctx, s.quicConn.Context())
+				ctrl := newBrutalController(s.quicConn, rx, s.brutalMinBPS,
+					s.brutalProbeInterval, s.brutalDebug, s.logger)
+				if s.brutalMember != nil {
+					s.brutalMember.attach(ctrl)
+				}
+				go ctrl.run(s.ctx, s.quicConn.Context())
 			}
 		} else {
 			timeFunc := ntp.TimeFuncFromContext(s.ctx)

@@ -2,6 +2,7 @@ package hysteria2
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/sagernet/quic-go"
@@ -29,8 +30,9 @@ const (
 // 都用 Conn.SetCongestionControl 重建。认证在 connAccess 内只成功一次，
 // 同一条连接不会出现两个 controller。
 type brutalController struct {
+	mu       sync.Mutex
 	conn     *quic.Conn
-	declared uint64 // min(客户端声明, 节点上行, 服务端策略)
+	declared uint64 // 当前允许的上限：min(客户端声明, 节点上行, 服务端策略, 每用户份额)
 	minBPS   uint64
 	probe    time.Duration
 	debug    bool
@@ -71,7 +73,21 @@ func (c *brutalController) run(serviceCtx, connCtx context.Context) {
 	}
 }
 
+// setDeclared 在每用户份额变化时调整上限：只会往低处压，回升留给试探周期。
+// 与 tick 共用一把锁，避免两边同时重建 BrutalSender。
+func (c *brutalController) setDeclared(declared uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.declared = declared
+	if c.cur > declared {
+		c.cur = declared
+		c.conn.SetCongestionControl(hyCC.NewBrutalSender(declared, c.debug, c.logger))
+	}
+}
+
 func (c *brutalController) tick(now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	st := c.conn.ConnectionStats()
 	rtt := st.SmoothedRTT
 	if rtt <= 0 {
