@@ -86,7 +86,7 @@ func TestImportSubscriptionOneTimePermanentPG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !IsPermanent(sub.PeriodEnd) || sub.Status != StatusActive {
+	if !sub.Permanent || sub.Status != StatusActive {
 		t.Fatalf("应永久生效：%+v", sub)
 	}
 	q := quotaOf(t, e, ctx, sub.ID, MetricTraffic, PeriodTotal)

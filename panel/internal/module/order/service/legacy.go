@@ -90,11 +90,12 @@ type LegacyOrderList struct {
 	Total  int64
 }
 
-// LegacyFilter 是历史订单列表的筛选；Q 在后台按订单号或邮箱匹配。
+// LegacyFilter 是历史订单列表的筛选；Q 在后台按订单号或邮箱匹配，UserID 只有后台用（用户详情「历史订单」页签），门户恒为本人。
 type LegacyFilter struct {
 	Statuses []string
 	Kinds    []string
 	Q        string
+	UserID   *uuid.UUID
 	Limit    int
 	Offset   int
 }
@@ -135,7 +136,7 @@ func (s *Service) MyLegacyOrders(ctx context.Context, f LegacyFilter) (LegacyOrd
 	return s.legacyPage(ctx, p, false)
 }
 
-// AdminLegacyOrders 后台历史订单列表：可按订单号或邮箱搜。
+// AdminLegacyOrders 后台历史订单列表：可按订单号或邮箱搜、按用户筛（走 legacy_orders_user_idx）。
 func (s *Service) AdminLegacyOrders(ctx context.Context, f LegacyFilter) (LegacyOrderList, error) {
 	if _, err := adminPrincipal(ctx); err != nil {
 		return LegacyOrderList{}, err
@@ -144,6 +145,7 @@ func (s *Service) AdminLegacyOrders(ctx context.Context, f LegacyFilter) (Legacy
 	if err != nil {
 		return LegacyOrderList{}, err
 	}
+	p.UserID = f.UserID
 	q := strings.TrimSpace(f.Q)
 	if err := rejectNUL("q", q); err != nil {
 		return LegacyOrderList{}, err

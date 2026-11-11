@@ -33,6 +33,7 @@ import (
 type fakeUsers struct {
 	mu       sync.Mutex
 	contacts map[uuid.UUID]identitysvc.Contact
+	deleted  []uuid.UUID
 }
 
 func (f *fakeUsers) Contacts(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]identitysvc.Contact, error) {
@@ -160,8 +161,22 @@ type env struct {
 
 func newEnv(t *testing.T) (*env, context.Context) {
 	t.Helper()
+	return buildEnv(t, false)
+}
+
+// newCommittedEnv 同 newEnv，但不包事务：写下的数据真提交（并发用例用；各用例用自己新建的用户，互不干扰）。
+func newCommittedEnv(t *testing.T) (*env, context.Context) {
+	t.Helper()
+	return buildEnv(t, true)
+}
+
+func buildEnv(t *testing.T, committed bool) (*env, context.Context) {
+	t.Helper()
 	d := testkit.DB(t)
-	ctx := testkit.TxCtx(t, d)
+	ctx := context.Background()
+	if !committed {
+		ctx = testkit.TxCtx(t, d)
+	}
 	ctx = reqid.With(ctx, reqid.New())
 	ctx = reqmeta.With(ctx, reqmeta.Meta{IP: "203.0.113.50", UserAgent: "support-pg-test/1.0"})
 
@@ -255,4 +270,10 @@ func (e *env) asAdmin(ctx context.Context, admin uuid.UUID) context.Context {
 // createBody 生成满足建单最小字数的正文（≥10 字）。
 func createBody(extra string) string {
 	return "一二三四五六七八九十" + extra
+}
+
+func (f *fakeUsers) DeletedUserIDs(context.Context, []uuid.UUID) ([]uuid.UUID, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.deleted, nil
 }

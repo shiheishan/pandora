@@ -129,6 +129,8 @@ export const ipProfileResponse = z.object({
   events: z.array(profileEventSchema),
   listed: z.string(),
   owner: z.string(),
+  // 归属地（ip2region 优先，IPv6 与海外 IPv4 由外部库兜底）；没有数据时各项为空串
+  geo: z.object({ country: z.string(), region: z.string(), city: z.string(), isp: z.string(), display: z.string() }),
   node: z
     .object({
       defense: nodeSourceSchema.nullable(),

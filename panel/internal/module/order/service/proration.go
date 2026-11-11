@@ -24,7 +24,6 @@ import (
 
 	"github.com/shopspring/decimal"
 
-	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/aegispanel/aegis/internal/pkg/money"
 )
 
@@ -153,7 +152,7 @@ func applyTrafficRatio(traffic []trafficAllowance, num, den *big.Int, d *CreditD
 // giftedDaysLeft 是到期前来自赠送的剩余整天数：订阅套餐按「付费天数先用、赠送天数最后用」；
 // 一次性套餐同样（礼品卡叠加送的天数）；永久的不算天数，恒为 0。换掉这一份时这段不折钱，后台开单预览写「赠送的 N 天不保留」。
 func giftedDaysLeft(b prorationBasis, now time.Time) int {
-	if b.Permanent || subsvc.IsPermanent(b.PeriodEnd) {
+	if b.Permanent {
 		return 0
 	}
 	from := b.PeriodStart.Add(max(b.PaidSpan, 0))

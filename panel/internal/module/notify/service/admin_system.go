@@ -57,3 +57,19 @@ func (s *Service) ResolveSystemAlerts(ctx context.Context, components []string) 
 	})
 	return n, err
 }
+
+// RaiseStorageAlert 记一条「工单图片占用过大」进告警中心（级别警告，只进告警中心）。
+// 去重键 "storage:ticket_attachments:<日>"：每天一条，持续超标只加次数。day 是 UTC 日期 yyyymmdd。
+func (s *Service) RaiseStorageAlert(ctx context.Context, bytes int64, day string) error {
+	if len(day) != 8 {
+		return errs.Wrap(errs.Internal, fmt.Errorf("notify: 存储告警日期无效 %q", day))
+	}
+	alert := model.AdminAlert{
+		Source: AlertSourceSystem, Severity: AlertWarn,
+		DedupKey: "storage:ticket_attachments:" + day,
+		Title:    "工单图片占用过大",
+		Detail:   fmt.Sprintf("工单图片字节表已占用 %d MB，超过 500 MB 的观测线", bytes>>20),
+		Advice:   "图片在关单时删除；占用持续上涨时看是否有大量未关闭的工单，或考虑缩短已解决工单的保留时间。",
+	}
+	return s.tx.Do(ctx, func(ctx context.Context) error { return s.raiseAlert(ctx, alert) })
+}

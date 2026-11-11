@@ -58,6 +58,7 @@ func (r *Repo) LockTicket(ctx context.Context, id uuid.UUID, owner *uuid.UUID) (
 }
 
 // UpdateTicket 按 id 且 status = from 更新 cols（列名 → 值，nil 写 NULL），并写 updated_at；返回是否改到行。
+// 改成 closed 时顺带删掉这张工单的图片附件。
 func (r *Repo) UpdateTicket(ctx context.Context, id uuid.UUID, from string, cols map[string]any) (bool, error) {
 	m := make(map[string]any, len(cols)+1)
 	for k, v := range cols {
@@ -68,7 +69,16 @@ func (r *Repo) UpdateTicket(ctx context.Context, id uuid.UUID, from string, cols
 	if res.Error != nil {
 		return false, mapErr(res.Error)
 	}
-	return res.RowsAffected == 1, nil
+	if res.RowsAffected != 1 {
+		return false, nil
+	}
+	// 关单的唯一出口：用户关闭、撤回、客服关闭、自动关闭都经这里，图片附件在同一事务里删掉（迁移 00136）。
+	if cols["status"] == "closed" {
+		if err := r.deleteTicketAttachments(ctx, id); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 // LockUserTickets 取该用户建单的事务级咨询锁（串行化「未结工单上限」）。

@@ -111,8 +111,12 @@ SELECT f.fetched_at AS at, f.ip_enc, f.ua_enc, f.ua_family, f.result, c.user_id
 }
 
 // LatestFetchAt 取订阅拉取日志里最近一条的时间；日志是空的返回 nil。
+// 聚合总有一行，空表时是 NULL：用 Row().Scan 扫进 **time.Time（database/sql 把 NULL 置成 nil）；
+// GORM 的 Scan 会先把 nil 指针分配成 time.Time 再扫，空表报 unsupported Scan。
 func (r *Repo) LatestFetchAt(ctx context.Context) (*time.Time, error) {
 	var at *time.Time
-	err := r.d.Conn(ctx).Raw(`SELECT max(fetched_at) FROM subscription_fetch_log`).Scan(&at).Error
-	return at, err
+	if err := r.d.Conn(ctx).Raw(`SELECT max(fetched_at) FROM subscription_fetch_log`).Row().Scan(&at); err != nil {
+		return nil, mapErr(err)
+	}
+	return at, nil
 }

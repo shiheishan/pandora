@@ -48,7 +48,7 @@ func TestWaitForReply(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 最后一条是用户自己的：不许再发，详情标记禁用
-	err = e.svc.UserReply(uctx, tk.ID, "我再补充一句", nil)
+	err = e.svc.UserReply(uctx, tk.ID, "我再补充一句", nil, nil)
 	mustCode(t, err, errs.Conflict)
 	if ee := errs.As(err); ee == nil || ee.Message != ErrWaitForAgent.Message {
 		t.Fatalf("应为 ErrWaitForAgent，得到 %v", err)
@@ -66,7 +66,7 @@ func TestWaitForReply(t *testing.T) {
 	if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: "内部备注", InternalNote: true}); err != nil {
 		t.Fatal(err)
 	}
-	mustCode(t, e.svc.UserReply(uctx, tk.ID, "还是不行吗", nil), errs.Conflict)
+	mustCode(t, e.svc.UserReply(uctx, tk.ID, "还是不行吗", nil, nil), errs.Conflict)
 
 	// 客服公开回复后放行
 	if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: "客服公开回复"}); err != nil {
@@ -79,13 +79,13 @@ func TestWaitForReply(t *testing.T) {
 	if d.ReplyBlocked {
 		t.Fatal("客服回复后 ReplyBlocked 应为 false")
 	}
-	if err := e.svc.UserReply(uctx, tk.ID, "收到，谢谢", nil); err != nil {
+	if err := e.svc.UserReply(uctx, tk.ID, "收到，谢谢", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 
 	// 开关关着：连发不拦
 	rules.rules.WaitForReply = false
-	if err := e.svc.UserReply(uctx, tk.ID, "再补一句", nil); err != nil {
+	if err := e.svc.UserReply(uctx, tk.ID, "再补一句", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	d, err = e.svc.MyTicket(uctx, tk.ID)
@@ -114,7 +114,7 @@ func TestAdminTicketNotifier(t *testing.T) {
 		t.Fatalf("建单提醒 %+v", got)
 	}
 
-	if err := e.svc.UserReply(uctx, tk.ID, "用户回复正文", nil); err != nil {
+	if err := e.svc.UserReply(uctx, tk.ID, "用户回复正文", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(n.notices) != 2 || n.notices[1].Kind != AdminNoticeUserReplied || n.notices[1].Body != "用户回复正文" {

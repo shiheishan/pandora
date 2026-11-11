@@ -353,4 +353,8 @@ linters:
       - path: internal/module/payment/handler/ack\.go$
         linters:
           - forbidigo
+      # 工单图片下载（固定 Content-Type 与 CSP 的图片字节）
+      - path: internal/module/support/handler/image\.go$
+        linters:
+          - forbidigo
 `))

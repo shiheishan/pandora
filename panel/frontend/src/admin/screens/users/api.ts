@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useCallback } from 'react'
 import { z } from 'zod'
 import { useApi } from '../../../shell/runtime'
+import { legacyPageSchema } from '../billing/legacy'
 import { planOptionsKey } from '../plans/api'
 import { auditResponse } from '../security/schemas'
 import { exactEmail, USERS_PAGE } from './model'
@@ -156,9 +157,31 @@ export type DeviceMode = z.output<typeof devicesSchema>['mode']
 // POST v1/subscriptions/{id}/traffic-reset：清掉的字节数
 
 // ---------------------------------------------------------------------------
-// GET v1/plans：批量筛选的「套餐」下拉只要 id / 名称 / 状态
+// GET v1/plans：筛选的「套餐」下拉与「换套餐」的候选只取这几项
 // ---------------------------------------------------------------------------
-export const planOptionsSchema = z.object({ plans: z.array(z.object({ id: z.string(), name: z.string(), status: z.enum(['draft', 'active']) })) })
+export const planOptionsSchema = z.object({
+  plans: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      status: z.enum(['draft', 'active']),
+      // 「换套餐」只列同类型、同流量重置方式的（catalog planRow）
+      kind: z.enum(['subscription', 'one_time']),
+      traffic_reset: z.enum(['cycle', 'month']),
+    }),
+  ),
+})
+
+// POST v1/subscriptions/{id}/change-plan 的回执（subscription handler 的 changePlanResponse）
+export const planChangedSchema = z.object({
+  subscription_id: z.string(),
+  user_id: z.string(),
+  from_plan_id: z.string(),
+  plan_id: z.string(),
+  plan_version_id: z.string(),
+  price_id: z.string().nullable(),
+  device_limit: count.nullable(),
+})
 
 // ---------------------------------------------------------------------------
 // 查询
@@ -226,6 +249,23 @@ export function useBalanceEntries(id: string, offset: number) {
     queryFn: ({ signal }) =>
       api.get(`v1/users/${encodeURIComponent(id)}/balance-entries`, balanceEntriesSchema, { signal, query: { limit: BALANCE_ENTRIES_PAGE, offset } }),
     meta: { topics: ['orders.changed'] },
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** 「历史订单」页签每页条数 */
+export const LEGACY_ORDERS_PAGE = 20
+
+/**
+ * 某用户迁入的旧站历史订单（只读留档，`GET v1/legacy-orders?user_id=`，新的在前）。
+ * 迁入后不再变，不挂实时事件、5 分钟内不重取；第一页同时决定详情页要不要显示这个页签（同一个查询键，页签里不再多发一次）。
+ */
+export function useUserLegacyOrders(id: string, offset: number) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...UK, 'legacy-orders', id, offset],
+    queryFn: ({ signal }) => api.get('v1/legacy-orders', legacyPageSchema, { signal, query: { user_id: id, limit: LEGACY_ORDERS_PAGE, offset } }),
+    staleTime: 5 * 60_000,
     placeholderData: keepPreviousData,
   })
 }

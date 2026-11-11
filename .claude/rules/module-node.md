@@ -35,12 +35,15 @@ paths:
 - 心跳超时不写进 `DeliverableNodeCond`；从没心跳过的服务器不满足条件。运行异常只降级：`repo.NodeDegradedCond`，`preferFresh` 先摘降级节点，全是降级时仍下发（`repo/delivery.go`、`service/delivery.go` 的 `HeartbeatFreshWindow`）。
 - 名单版本 `rosterVersion` 前缀 `u1-`（`service/delivery.go`）；同池节点共用一份 `Users` 切片，不要改切片。
 - 账号须 `identity` 的 `ActiveUserGroups`（封禁即断）；可服务订阅来自 `subscription.ServingSubscriptions`。
+- 订阅上的限速覆盖（2026-11-11，subscription 迁移 00135）：`ServingSubscription.ThrottleOverride` 非空时 `poolRosters` 用它压过版本的限速（0 = 不限速）；管理员订阅照旧不套限速。守卫 `TestRosterThrottleOverridePG`。
 - 管理员订阅拿全部在线节点（2026-10-29，DEV-LEDGER 目标 2）：`ServingSubscription.Admin` 为真时 `poolRosters` 把它放进每一个池（不看套餐绑池、池的用户组限定，限速不套用套餐版本、设备数只认订阅上的覆盖，`adminDeviceLimit`），线路侧 `NodeQuery.Admin` 取全部池里满足 `DeliverableNodeCond` 的节点（`loadAdminDeliverableNodes`，池的用户组限定清空）；账号仍要 active、订阅仍要生效且未到期，只有「流量用尽移出名单」对管理员豁免（SQL 在 subscription 的 `repo.ServingSubscriptions`）。管理员身份归 auth：subscription 经 `AdminDirectory` 端口（`UseAdmins`，auth 的 `AdminIDs` 实现）每次现取，node 不碰 auth；`GrantAdmin`/`RevokeAdmin` 在事务里经 identity 的 `NotifyRosterChanged` 登记提交后推进名单纪元。测试在 `service/admin_delivery_pg_test.go`（名单含所有池、普通用户不变、缓存不串、撤销立即回收）。
 
 ## 订阅线路缓存
 - `DeliverableNodes` 的结果按（套餐版本, 用户组）在进程内缓存 5 秒（`service/delivery_cache.go`：expirable LRU 1024 个键 + singleflight 合并同键并发未命中，出错不缓存）。订阅 id、用户 id 不进键，现算也不能依赖它们；要加新输入就得同时改键。管理员那份全节点线路单独一个键 `adminDeliveryKey`（所有管理员共用），与「<版本>/<组>」的键不会相撞；缺了它管理员的全节点列表会被缓存给同版本的普通用户（`TestAdminDeliveryCacheDoesNotLeakPG` 守着）。
 - 失效：本进程推进下发纪元时（`epoch.go` 的 `bumpErr`）整份清空，后台改了线路下一次拉取就是新的；心跳失联等别的变化最多晚 5 秒进订阅。缓存第一次用到时才建（库的清理 goroutine 停不掉）。不是安全边界：能不能连看节点名单（纪元推送），订阅与账号资格由拉取路径每次现查。
 - 返回的切片与 `render.Node.Config` 被所有命中者共享：调用方只读不改；不要在事务里调（事务内的读会经缓存给到别人）。测分层、过滤逻辑用不经缓存的 `loadDeliverableNodes` / `deliverableFromRows`（`service/node_source.go`）。
+
+- 独立节点授权（`node_grants`）并进订阅线路时排在套餐线路**前面**（`withGrantedNodes`，用户 2026-11-11 定：独立节点排最前），套餐线路里与授权同一条的不重复；守卫 `TestNodeGrantsPG` 里不排序的顺序断言（改回把授权追加在后面会变红，2026-11-11 验证过）。
 
 ## 生效路由与配置文档
 - 合并只有 `mergeRouting`（`service/routing.go`）：层序节点私有 → 各路由组（`sort_order, id`）→ 全局；规则按层拼接，出站从低到高同 tag 覆盖且保留首次位置。读层用 `nodeRoutingLayers`（`service/routing_layers.go`）。下发配置用 `ServerConfigs`（`service/config_docs.go`），不要另写合并。
@@ -248,3 +251,10 @@ paths:
 - `GET /v1/subscriptions/:id/traffic`（node handler `traffic_history.go`，只读，`RequireAuth`，`Cache-Control: no-store`）：读 `node_user_traffic_hourly`（已是每小时汇总，不扫原始上报）。回 `{daily:[{day,upload,download,billed}], hourly:[{at,upload,download,billed}]}`：`daily` 固定近 `TrafficHistoryDays`=31 天、按北京时间（`usageLoc`，同 `AccountUsage` 与 guard 每日拉取）切天、`day` 是日期串；`hourly` 固定近 `TrafficHistoryHours`=72 个整点（UTC，RFC 3339）；两个序列都连续升序、没有流量的桶补 0（`service/traffic_history.go` 补零，repo 只回有数据的桶）。upload / download 是实际字节，billed 是乘过节点倍率后扣进配额的字节。订阅不存在或没有流量时全 0、不报错（node 不读订阅表，属主是 subscription，所以不校验订阅是否存在）。
 - 与 subscription 的 `subscription_usage_daily`（按站点时区切日的扣量，给用户端「用量」曲线）是两份数据：这里按节点入账汇总、北京时间切天，口径不同，不互相对账。保留期见「保留期」一节（小时汇总 400 天，窗口 31 天内不受影响）。
 - 守卫：`service/traffic_history_pg_test.go`（合并节点、排除别的订阅与窗口外、补零连续、北京时间切天；把按日 SQL 的时区改成 UTC 边界用例会变红，2026-11-10 验证过）。
+
+## IP 归属地库分层兜底（2026-11-11，只用于展示，不进判定）
+- `internal/pkg/geoip` 的 `Resolver.Lookup` 先查 ip2region，缺项再用外部 MMDB 兜底库（`External`，DB-IP Lite 城市 + ASN）补：国家、省、城市、运营商各自缺才补，已有的一个字不动；ip2region 已给中文国家时不混入外部库的英文省市；补来的运营商是 AS 组织名（英文），按名字重判网络性质。IPv6 没有 xdb 或海外 IPv4 缺城市时靠它。风控判定仍只认 `ipintel`，`Classify` 的 `Input.GeoRegion`（ip2region 的省）只用来纠正「ASN 表记 CN、ip2region 记香港 / 澳门 / 台湾」：港澳台一律不算国内（阿里云香港、腾讯云香港）。
+- 归属单位（`guard` 画像的 `owner`）分层在 `app/adapters.go` 的 `ownerChain`：纯真库优先（IPv4），没有结果再用外部库的 AS 组织名；画像 `geo`（country / region / city / isp / display）来自 `guardGeo` 包的 `Resolver`，`GET /v1/guard/profile/ip` 只增字段。
+- 热换：`Resolver` 每 5 分钟（`reloadInterval`，由 Lookup 里抢到 CAS 的那次查询做，不另起 goroutine）比对 xdb 与 MMDB 文件的大小和修改时间，变了就换新并清缓存；xdb 搜索器必须在 `ipv4SearchMu` / `ipv6SearchMu` 锁内取（换库在同一把锁里替换并关闭旧的）；MMDB 换库在写锁内关闭旧 reader，查询持读锁。新文件打不开保留旧库。更新脚本 `deploy/update-geoip.sh` 每月原子替换文件（见 `deploy-scripts.md`、RUNBOOK 第 20 章）。
+- 配置 `geoip.city_db` / `geoip.asn_db`（缺省 `/opt/pandora/geoip/dbip-{city,asn}-lite.mmdb`），缺文件只记 Info。系统状态新增组件 `geo_db`「IP 归属地库」（第 15 个，`report/service/system_geo.go`）：库日期 = xdb 文件头第 4–7 字节生成时间 / MMDB 构建时间 / 纯真库末条记录里的日期；自动更新的库超过 90 天告警，纯真库只显示（`Informational`）。
+- 守卫：`geoip/external_test.go`（合并规则、缓存、换库；设 `GEOIP_REAL_CITY_DB` / `GEOIP_REAL_ASN_DB` 才跑真实文件冒烟与 rename 原子替换）、`ipintel/classify_test.go` 的港澳台用例、`deploy/update-geoip_mock_test.sh`。授权与署名见 `docs/third-party-data.md`。

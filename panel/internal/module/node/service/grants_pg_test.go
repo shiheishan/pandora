@@ -82,6 +82,10 @@ func TestNodeGrantsPG(t *testing.T) {
 	if got := lines(uA, subA); !slices.Equal(got, []string{"own-node", "plan-node"}) {
 		t.Fatalf("授权后 A 线路 %v", got)
 	}
+	// 独立节点排在普通节点最前（不排序的原始顺序）
+	if raw, err := e.svc.DeliverableNodes(ctx, subsvc.NodeQuery{SubscriptionID: subA.ID, UserID: uA, PlanVersionID: v}); err != nil || len(raw) != 2 || raw[0].Name != "own-node" {
+		t.Fatalf("独立节点应排最前: %v %v", lineNames(raw), err)
+	}
 	if got := lines(uB, subB); !slices.Equal(got, []string{"plan-node"}) {
 		t.Fatalf("B 不该看到 own-node: %v", got)
 	}

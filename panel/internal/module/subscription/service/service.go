@@ -48,6 +48,8 @@ type Catalog interface {
 	PlansByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]catalogsvc.Plan, error)
 	VersionsByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]catalogsvc.Version, error)
 	PricesByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]catalogsvc.Price, error)
+	// GetPlan 读一个套餐的详情（含全部价格）；后台换套餐用，不存在回 catalog 的 ErrNotFound。
+	GetPlan(ctx context.Context, planID uuid.UUID) (catalogsvc.PlanDetail, error)
 }
 
 // Users 是 subscription 要的用户读取面；*identitysvc.Service 直接满足。
@@ -104,6 +106,7 @@ type Service struct {
 	roster       RosterNotifier
 	admins       AdminDirectory // 管理员名单，UseAdmins 注入（admin_nodes.go）
 	linkNotifier LinkNotifier   // 后台换链接后通知属主，UseLinkNotifier 注入（link_notify.go）
+	notes        AdminNotes     // 「调整」表单改属主的后台备注，UseAdminNotes 注入（admin_adjust.go）
 	online       OnlineDeviceCounter
 	now          func() time.Time
 	rt           *realtime.Publisher // 实时推送，装配时注入（realtime.go）；nil 时不推
@@ -121,6 +124,8 @@ type Service struct {
 	extras pullExtras
 	// covers 是伪装域名表的进程内快照（covers.go），30 秒过期。
 	covers coverCache
+	// planNames 是拉取路径取套餐名的进程内缓存（plan_names.go），30 秒过期。
+	planNames planNameCache
 	// scores 是订阅域名的分数（Redis，domain_scores.go）；装配时经 UseDomainScores 注入，nil 时一律按基础权重
 	scores *domainScores
 	// wm 决定订阅正文要不要加水印（watermark.go）；可选端口，nil 不加
@@ -305,6 +310,7 @@ func (s *Service) MissingPorts() []string {
 		{"RosterNotifier", s.roster != nil},
 		{"AdminDirectory", s.admins != nil},
 		{"LinkNotifier", s.linkNotifier != nil},
+		{"AdminNotes", s.notes != nil},
 		{"PluginEvents", s.events != nil},
 		{"Realtime", s.rt != nil},
 		{"DomainScores", s.scores != nil},

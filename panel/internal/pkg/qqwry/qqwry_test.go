@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"golang.org/x/text/encoding/simplifiedchinese"
 )
@@ -105,4 +106,28 @@ func TestLookupSurvivesCorruptRecord(t *testing.T) {
 	copy(b[13:16], u24(12))
 	d := open(t, b)
 	_ = d.Lookup(netip.MustParseAddr("192.0.2.9"))
+}
+
+// 库末尾那条「纯真网络 / YYYY年MM月DD日IP数据」记录给出库日期；没有这条记录就是零值。
+func TestBuilt(t *testing.T) {
+	mk := func(country, area string) []byte {
+		buf := make([]byte, 8)
+		off := len(buf)
+		buf = binary.LittleEndian.AppendUint32(buf, ip(255, 255, 255, 255))
+		buf = append(buf, gbk(t, country)...)
+		buf = append(buf, gbk(t, area)...)
+		first := len(buf)
+		buf = binary.LittleEndian.AppendUint32(buf, ip(255, 255, 255, 0))
+		buf = append(buf, u24(off)...)
+		binary.LittleEndian.PutUint32(buf[0:], uint32(first))
+		binary.LittleEndian.PutUint32(buf[4:], uint32(first))
+		return buf
+	}
+	got := open(t, mk("纯真网络", "2024年09月25日IP数据")).Built()
+	if want := time.Date(2024, 9, 25, 0, 0, 0, 0, time.UTC); !got.Equal(want) {
+		t.Fatalf("库日期 %v，期望 %v", got, want)
+	}
+	if got := open(t, mk("纯真网络", "没有日期")).Built(); !got.IsZero() {
+		t.Fatalf("没有日期应为零值：%v", got)
+	}
 }

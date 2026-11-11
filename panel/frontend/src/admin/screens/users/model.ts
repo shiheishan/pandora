@@ -594,20 +594,14 @@ export function planKind(s: Pick<SubscriptionRow, 'quotas'>): PlanKind {
   return trafficQuota(s.quotas)?.period === 'total' ? 'one_time' : 'subscription'
 }
 
-/** 永久的远期哨兵门槛（与 subscription 服务 IsPermanent 同口径：期末晚于现在 + 50 年） */
-const PERMANENT_YEARS = 50
-
-/** 一次性套餐买的「永久」：期末是开通时 + 100 年的哨兵 */
-export function isPermanent(periodEnd: string | null, now: Date): boolean {
-  if (!periodEnd) return false
-  const horizon = new Date(now.getTime())
-  horizon.setFullYear(horizon.getFullYear() + PERMANENT_YEARS)
-  return new Date(periodEnd).getTime() > horizon.getTime()
+/** 永久：订阅上的 permanent 标记（期末是远期哨兵，与套餐类型无关）。后端是唯一判断处，前端只读它 */
+export function isPermanent(s: Pick<SubscriptionRow, 'permanent'>): boolean {
+  return s.permanent
 }
 
 /** 订阅卡与列表的到期文案：永久的一次性不写天数 */
-export function subExpiryView(periodEnd: string | null, now: Date): { text: string; tone: Tone } {
-  return isPermanent(periodEnd, now) ? { text: '永久有效', tone: 'neutral' } : expiryView(periodEnd, now)
+export function subExpiryView(s: Pick<SubscriptionRow, 'permanent' | 'current_period_end'>, now: Date): { text: string; tone: Tone } {
+  return isPermanent(s) ? { text: '永久有效', tone: 'neutral' } : expiryView(s.current_period_end, now)
 }
 
 // ===========================================================================

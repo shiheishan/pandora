@@ -149,7 +149,7 @@ nodeapi/                         buf 生成的 Go 代码，单独的 Go module�
 | subscription | subscriptions、subscription_events、subscription_credentials、quota_balances（含本期赠送 bonus_value，00053）、traffic_reset_logs、subscription_usage_daily、subscription_fetch_log、subscription_trials、subscription_domain_groups、subscription_domains、subscription_domain_group_user_groups（订阅域名分组，00048） | 状态口径（生效、可救回、已停用）只在这里定义；节点上报的扣量调它的批量扣量方法 |
 | node | servers、nodes、node_pools、node_pool_user_groups、node_ca（面板 CA）、server_identities、bootstrap_tokens、node_outbounds、node_routes、route_groups、route_group_members、node_traffic_reports、node_traffic_hourly、node_user_traffic_hourly、node_metrics、node_alive_ips、node_relays（中转节点，00045）、node_ech_keys（ECH 密钥，00045）、server_upgrades（在线升级任务，00060） | 后台编排、gRPC 会话、接入、流量入账（入账后调 subscription 扣量）。设计里的 node_configs、node_config_applications、node_user_traffic_daily、node_tasks 没有建：配置文档每次由节点与路由表现算，应用结果按会话回执记在 nodes 上，小时汇总在入账时同事务写 |
 | notify | announcements、notification_templates、notification_preferences、notification_deliveries、notification_inbox、notification_events、notify_scan_cursors、telegram_bindings、telegram_bind_codes、telegram_ticket_messages、admin_alerts | 站内信、邮件、Telegram（含管理员群组提醒与工单提醒消息映射）、后台告警中心 |
-| support | tickets、ticket_messages、ticket_macros | 工单 |
+| support | tickets、ticket_messages、ticket_macros、ticket_attachments、ticket_attachment_blobs | 工单（含图片附件） |
 | content | content_pages | 内容页 |
 | appearance | site_themes、site_slots | 主题和槽位 |
 | plugin | plugin_hooks、plugin_hook_deliveries | 插件钩子 |
@@ -492,6 +492,7 @@ gRPC 端口（:9443）直接对外，由面板进程自己终结 mTLS，不经 n
 | `plugin:dispatch` | `@every 1m`，emit 后也入队 | 4m | low |
 | `support:escalate_sla` | `*/5 * * * *` | 30s | default |
 | `support:auto_close` | `2-59/10 * * * *`（后台开了自动关闭才做事） | 30s | default |
+| `support:attachments_sweep` | `7-59/10 * * * *`（工单图片对账与字节表体积观测） | 60s | default |
 | `notify:publish_announcements` | `@every 1m` | 20s | default |
 | `report:activity_daily` | `*/10 * * * *` | 2m | low |
 | `report:integrity` | `19,49 * * * *`（数据巡检：逐项跑属主的只读检查、写 integrity_checks，变坏时往管理员群组告警，见 RUNBOOK 第 16 章） | 5m | low |

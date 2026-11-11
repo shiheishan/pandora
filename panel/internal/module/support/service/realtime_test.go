@@ -199,7 +199,7 @@ func TestRealtimeUserReply(t *testing.T) {
 	stored.Status = StatusPendingUser
 	st.tickets[tk.ID] = stored
 
-	if err := svc.UserReply(uctx, tk.ID, createBody("reply"), nil); err != nil {
+	if err := svc.UserReply(uctx, tk.ID, createBody("reply"), nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	spy.expect(t, chUser, realtime.TopicTickets, map[string]any{
@@ -272,8 +272,42 @@ func TestRealtimeEscalate(t *testing.T) {
 func TestRealtimeFailedWriteDoesNotPublish(t *testing.T) {
 	svc, _, spy, user, _ := newRTService(t)
 	uctx := asUser(context.Background(), user)
-	if err := svc.UserReply(uctx, uuid.New(), createBody("x"), nil); err == nil {
+	if err := svc.UserReply(uctx, uuid.New(), createBody("x"), nil, nil); err == nil {
 		t.Fatal("应返回错误")
 	}
 	spy.expectNone(t, 200*time.Millisecond)
 }
+
+func (s *rtStore) InsertAttachment(context.Context, *model.Attachment, []byte, []byte) error {
+	return nil
+}
+
+func (s *rtStore) RoundCounts(context.Context, uuid.UUID) (int64, int64, error) { return 0, 0, nil }
+
+func (s *rtStore) CountStaged(context.Context, uuid.UUID) (int64, error) { return 0, nil }
+
+func (s *rtStore) AttachToMessage(context.Context, []uuid.UUID, repo.Uploader, uuid.UUID, uuid.UUID, bool) (int64, error) {
+	return 0, nil
+}
+
+func (s *rtStore) TicketAttachments(context.Context, uuid.UUID, bool) ([]model.Attachment, error) {
+	return []model.Attachment{}, nil
+}
+
+func (s *rtStore) AttachmentBlob(context.Context, uuid.UUID, uuid.UUID, *uuid.UUID, bool) (repo.Blob, bool, error) {
+	return repo.Blob{}, false, nil
+}
+
+func (s *rtStore) SweepClosed(context.Context, int) (int64, error) { return 0, nil }
+
+func (s *rtStore) SweepResolvedBefore(context.Context, time.Time, int) (int64, error) { return 0, nil }
+
+func (s *rtStore) SweepPending(context.Context, time.Time, int) (int64, error) { return 0, nil }
+
+func (s *rtStore) SweepUsers(context.Context, []uuid.UUID, int) (int64, error) { return 0, nil }
+
+func (s *rtStore) AttachmentOwners(context.Context, uuid.UUID, int) ([]uuid.UUID, error) {
+	return nil, nil
+}
+
+func (s *rtStore) BlobBytes(context.Context) (int64, error) { return 0, nil }

@@ -23,7 +23,9 @@ type ServingSubscription struct {
 	ProxyUUID uuid.UUID
 	// DeviceLimit 是管理员在这一份上的设备数覆盖：nil = 沿用套餐版本，0 = 不限
 	DeviceLimit *int
-	PeriodEnd   time.Time
+	// ThrottleOverride 是后台设的限速覆盖（kbps）：nil = 沿用套餐版本，0 = 不限速（overrides.go）
+	ThrottleOverride *int
+	PeriodEnd        time.Time
 	// Admin 为真表示订阅主人是管理员：节点名单把他放进每个池，不看套餐与池的用户组（admin_nodes.go）；
 	// 流量用尽也不移出名单
 	Admin bool
@@ -46,15 +48,16 @@ func (s *Service) ServingSubscriptions(ctx context.Context) ([]ServingSubscripti
 	out := make([]ServingSubscription, len(rows))
 	for i, r := range rows {
 		out[i] = ServingSubscription{
-			Admin:         isAdmin[r.UserID],
-			ID:            r.ID,
-			UserID:        r.UserID,
-			PlanID:        r.PlanID,
-			PlanVersionID: r.PlanVersionID,
-			NodeUID:       r.NodeUID,
-			ProxyUUID:     r.ProxyUUID,
-			DeviceLimit:   r.DeviceLimit,
-			PeriodEnd:     r.PeriodEnd,
+			Admin:            isAdmin[r.UserID],
+			ID:               r.ID,
+			UserID:           r.UserID,
+			PlanID:           r.PlanID,
+			PlanVersionID:    r.PlanVersionID,
+			NodeUID:          r.NodeUID,
+			ProxyUUID:        r.ProxyUUID,
+			DeviceLimit:      r.DeviceLimit,
+			ThrottleOverride: r.ThrottleKbpsOverride,
+			PeriodEnd:        r.PeriodEnd,
 		}
 	}
 	return out, nil

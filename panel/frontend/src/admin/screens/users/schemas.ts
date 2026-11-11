@@ -24,6 +24,8 @@ const currentSubSchema = z.object({
   plan_name: z.string(),
   status: z.enum(SUB_STATUSES),
   current_period_end: time.nullable(),
+  // 永久（订阅上的 permanent 列）：期末是远期哨兵，界面写「永久有效」、不算天数
+  permanent: z.boolean(),
   traffic: z.object({ limit: int.nullable(), consumed: count }),
   // 生效值：COALESCE(订阅覆盖, 套餐 max_devices, 0)，0 表示不限
   device_limit: count,
@@ -66,15 +68,26 @@ const subscriptionSchema = z.object({
   id: z.string(),
   // 用户起的备注名（购买模型统一）：没起为 null；后台只读，改名是用户在用户端里做的事
   label: z.string().nullable(),
+  // 现在的套餐（「换套餐」排除它、按它的类型筛候选）
+  plan_id: z.string(),
   plan_name: z.string(),
   plan_version: int,
   status: z.enum(SUB_STATUSES),
   current_period_start: time.nullable(),
   current_period_end: time.nullable(),
+  // 永久（订阅上的 permanent 列，订阅套餐、一次性套餐都可以永久）；后端按它判断，前端不再从期末日期猜
+  permanent: z.boolean(),
   amount: int,
   quotas: z.array(quotaSchema),
   device_limit_override: count.nullable(),
   plan_max_devices: count.nullable(),
+  // 长期覆盖（迁移 00135）：每期流量 plan 跟随套餐 / limit（traffic_override_bytes）/ unlimited；plan_traffic_bytes 是锁定版本的每期流量（null 不限）
+  traffic_override: z.enum(['plan', 'limit', 'unlimited']),
+  traffic_override_bytes: count.nullable(),
+  plan_traffic_bytes: count.nullable(),
+  // 限速覆盖（kbps，null 跟随套餐，0 不限）；plan_throttle_kbps 是版本限速（null 不限）
+  throttle_override_kbps: count.nullable(),
+  plan_throttle_kbps: count.nullable(),
   online_devices: count,
   // 注册试用发的那一份（P13，用户 10-21 定）
   is_trial: z.boolean(),

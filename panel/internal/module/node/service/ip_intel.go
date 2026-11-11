@@ -363,7 +363,7 @@ func (s *Service) ClassifySource(ctx context.Context, addr netip.Addr) ipintel.C
 	}
 	if s.geo != nil {
 		loc := s.geo.Lookup(addr.String())
-		in.GeoKind, in.GeoCountry = string(loc.Kind), loc.Country
+		in.GeoKind, in.GeoCountry, in.GeoRegion = string(loc.Kind), loc.Country, loc.Region
 	}
 	in.Tor, in.CloudList = s.ListHits(ctx, addr)
 	return ipintel.Classify(in)

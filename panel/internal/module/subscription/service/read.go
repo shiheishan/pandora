@@ -213,7 +213,7 @@ func nextUsageOf(m model.Subscription, plan catalogsvc.Plan, state State, cur Us
 	if !ok {
 		return nil
 	}
-	next := usageOf(nv, plan, m.DeviceLimit)
+	next := usageOf(overridesOf(m).apply(nv, plan), plan, m.DeviceLimit)
 	if sameUsage(cur, next) {
 		return nil
 	}
@@ -240,7 +240,7 @@ func summaryOf(m model.Subscription, plan catalogsvc.Plan, versions map[uuid.UUI
 	}
 	v := versions[m.PlanVersionID]
 	st := sub.StateAt(now)
-	cur := usageOf(v, plan, m.DeviceLimit)
+	cur := usageOf(overridesOf(m).apply(v, plan), plan, m.DeviceLimit)
 	return Summary{
 		Subscription:   sub,
 		State:          st,
@@ -248,7 +248,6 @@ func summaryOf(m model.Subscription, plan catalogsvc.Plan, versions map[uuid.UUI
 		PlanKind:       plan.Kind,
 		PlanVersion:    v.Version,
 		PlanMaxDevices: v.MaxDevices,
-		Permanent:      plan.Kind == catalogsvc.KindOneTime && IsPermanent(m.CurrentPeriodEnd),
 		TrafficLimit:   trafficLimit,
 		TrafficBonus:   trafficBonus,
 		TrafficUsed:    trafficUsed,
@@ -258,6 +257,7 @@ func summaryOf(m model.Subscription, plan catalogsvc.Plan, versions map[uuid.UUI
 		Boosts:         boostTiers(plan.Boosts),
 		Quotas:         qs,
 		Usage:          cur,
+		PlanUsage:      usageOf(v, plan, m.DeviceLimit),
 		NextUsage:      nextUsageOf(m, plan, st, cur, versions),
 	}
 }
@@ -288,6 +288,15 @@ func (s *Service) PeriodOrderIDs(ctx context.Context, subID uuid.UUID) ([]uuid.U
 		return nil, err
 	}
 	return m[subID], nil
+}
+
+// ImportedPeriodsBySubscriptions 报告哪些订阅的本周期是迁入开通的（没有订单、价格快照 0 元）：order 换套餐折算时据此按套餐月价估基数。
+func (s *Service) ImportedPeriodsBySubscriptions(ctx context.Context, subIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
+	m, err := s.repo.ImportedPeriodsBySubscriptions(ctx, subIDs)
+	if err != nil {
+		return nil, subErr(err)
+	}
+	return m, nil
 }
 
 // PeriodOrderIDsBySubscriptions 是 PeriodOrderIDs 的批量版（报价、后台开单预览一次读多份）：每个传入的订阅都有一项，

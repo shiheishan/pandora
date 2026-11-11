@@ -150,17 +150,21 @@ type PriceSnapshot struct {
 
 // Subscription 是一份订阅的行本身（不含配额与目录信息）。
 type Subscription struct {
-	ID              uuid.UUID
-	UserID          uuid.UUID
-	PlanID          uuid.UUID
-	PlanVersionID   uuid.UUID
-	Status          string
-	PeriodStart     time.Time
-	PeriodEnd       time.Time
+	ID            uuid.UUID
+	UserID        uuid.UUID
+	PlanID        uuid.UUID
+	PlanVersionID uuid.UUID
+	Status        string
+	PeriodStart   time.Time
+	PeriodEnd     time.Time
+	// Permanent 为真是永久：期末是远期哨兵，对客户端与门户不显示到期；订阅套餐、一次性套餐都可以永久
+	Permanent       bool
 	RenewalClosedAt *time.Time
 	Price           PriceSnapshot
 	// DeviceLimit 是管理员覆盖：nil 沿用套餐版本，0 不限
-	DeviceLimit   *int
+	DeviceLimit *int
+	// Overrides 是后台设的长期覆盖（流量主行每期上限、限速）；零值 = 都跟随套餐
+	Overrides     Overrides
 	Label         *string
 	ProxyUUID     uuid.UUID
 	NodeUID       int64
@@ -206,8 +210,6 @@ type Summary struct {
 	PlanKind       string
 	PlanVersion    int
 	PlanMaxDevices *int
-	// Permanent 是一次性套餐买的永久（期末是远期哨兵，见 IsPermanent）
-	Permanent bool
 	// TrafficLimit、TrafficBonus、TrafficUsed 取自流量配额行（订阅套餐的 cycle 行、一次性套餐的 total 行）：
 	// 上限（nil = 不限或没有流量配额行）、本期送的量、已用
 	TrafficLimit *int64
@@ -222,8 +224,10 @@ type Summary struct {
 	Boosts []BoostTier
 	// Quotas 按 metric 升序、同一指标内周期起点倒序；永不为 nil
 	Quotas []Quota
-	// Usage 是这一份锁定版本的用量。
-	Usage Usage
+	// Usage 是这一份生效的用量：锁定版本套上后台的长期覆盖（overrides.go）。
+	// PlanUsage 是锁定版本本身的用量（不套覆盖），后台显示「跟随套餐」时是多少。
+	Usage     Usage
+	PlanUsage Usage
 	// NextUsage 是下个周期会用的用量。只有订阅套餐、没停用、套餐当前版本非空且不是这份锁定的版本、读得到那个版本、且三项里至少一项与 Usage 不同时才有值，否则 nil。一次性套餐恒为 nil。
 	NextUsage *Usage
 }
@@ -279,6 +283,8 @@ type RenewalResult struct {
 	Restarted   bool
 	PreviousEnd time.Time
 	PeriodEnd   time.Time
+	// Permanent 是办完之后这份订阅是不是永久（礼品卡文案用）
+	Permanent bool
 }
 
 // Extension 是只往后推到期时间、不开新周期的延期（礼品卡加时长、后台加时长）；已过期 30 天内的会被救回。
@@ -363,6 +369,8 @@ type PlanChangeResult struct {
 	FromStatus        string
 	PreviousEnd       time.Time
 	PeriodEnd         time.Time
+	// Permanent 是换完之后这份订阅是不是永久（礼品卡文案用）
+	Permanent bool
 }
 
 // TrafficReset 是把一份订阅本期的流量已用量清零（后台手动、礼品卡、用户购买）。只给生效中的订阅做。
@@ -404,7 +412,7 @@ type MySubscription struct {
 	RenewalPrice *RenewalPrice
 	// RenewUntil 是按 RenewalPrice 续一期会到哪天；不能续时为 nil
 	RenewUntil *time.Time
-	// ClientName 是 App 里的配置名「站点名 · 备注名」（没起备注名只有站点名）
+	// ClientName 是 App 里的配置名：有备注名只显示备注名，没起备注名是「站点名 · 套餐名」
 	ClientName string
 	// IsTrial 是注册试用发的那一份（subscription_trials 里有它）；续过费 id 不变，仍算。
 	IsTrial bool

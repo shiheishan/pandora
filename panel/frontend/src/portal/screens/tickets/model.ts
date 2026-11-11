@@ -91,3 +91,4 @@ export function validateTicket(input: { subject: string; body: string }): Ticket
   else if (b > BODY_RANGE[1]) errors.body = `详细描述最多 ${BODY_RANGE[1]} 字`
   return errors
 }
+

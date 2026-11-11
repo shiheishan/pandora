@@ -24,6 +24,7 @@ type PullRow struct {
 	ProxyUUID        uuid.UUID  `gorm:"column:proxy_uuid"`
 	Status           string     `gorm:"column:status"`
 	PeriodEnd        time.Time  `gorm:"column:period_end"`
+	Permanent        bool       `gorm:"column:permanent"`
 	RenewalClosedAt  *time.Time `gorm:"column:renewal_closed_at"`
 	Label            *string    `gorm:"column:label"`
 	TrafficLimit     *int64     `gorm:"column:traffic_limit"`
@@ -52,6 +53,7 @@ func (r *Repo) PullByTokenHash(ctx context.Context, hash []byte, now time.Time) 
 		       s.proxy_uuid,
 		       s.status AS status,
 		       s.current_period_end AS period_end,
+		       s.permanent,
 		       s.renewal_closed_at,
 		       s.label,
 		       q.limit_value AS traffic_limit,
@@ -96,6 +98,7 @@ type LinkRow struct {
 	DistinctSources int        `gorm:"column:distinct_sources"`
 	Status          string     `gorm:"column:status"`
 	PeriodEnd       time.Time  `gorm:"column:period_end"`
+	Permanent       bool       `gorm:"column:permanent"`
 	RenewalClosedAt *time.Time `gorm:"column:renewal_closed_at"`
 }
 
@@ -113,6 +116,7 @@ func (r *Repo) LinksByUser(ctx context.Context, userID uuid.UUID, since time.Tim
 		         WHERE f.credential_id = sc.id AND f.result = 'ok' AND f.fetched_at > ? AND NOT f.ops) AS distinct_sources,
 		       s.status AS status,
 		       s.current_period_end AS period_end,
+		       s.permanent,
 		       s.renewal_closed_at
 		  FROM subscription_credentials sc
 		  JOIN subscriptions s ON s.id = sc.subscription_id

@@ -54,10 +54,26 @@ func (s *Service) ChangePlan(ctx context.Context, in PlanChange) (PlanChangeResu
 		cols["plan_version_id"] = in.PlanVersionID
 		cols["current_period_start"] = start
 		cols["current_period_end"] = end
+		cols["permanent"] = PermanentFor(in.Price)
+		// 后台设的长期覆盖跟着这一份走（overrides.go）：限速照旧；每期流量只在新旧套餐流量形状相同（同类型、同重置方式）时保留，
+		// 形状变了（如订阅换成一次性）每期流量没有意义，清空
+		ov := overridesOf(m)
+		if ov.TrafficSet {
+			fromPlan, err := s.planOf(ctx, m.PlanID)
+			if err != nil {
+				return err
+			}
+			if fromPlan.Kind != plan.Kind || trafficPeriod(fromPlan) != trafficPeriod(plan) {
+				ov.TrafficSet, ov.TrafficLimit = false, nil
+				for k, val := range ov.trafficCols() {
+					cols[k] = val
+				}
+			}
+		}
 		if err := s.transition(ctx, m, StatusActive, cols); err != nil {
 			return err
 		}
-		before, err := s.rebuildQuotas(ctx, m, v, start, end)
+		before, err := s.rebuildQuotas(ctx, m, ov.apply(v, plan), start, end)
 		if err != nil {
 			return err
 		}
@@ -89,6 +105,7 @@ func (s *Service) ChangePlan(ctx context.Context, in PlanChange) (PlanChangeResu
 			FromStatus:        from,
 			PreviousEnd:       m.CurrentPeriodEnd,
 			PeriodEnd:         end,
+			Permanent:         PermanentFor(in.Price),
 		}
 		return nil
 	})

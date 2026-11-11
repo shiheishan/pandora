@@ -273,6 +273,7 @@ func planRoll(c repo.QuotaRollCandidate, now time.Time, versions map[uuid.UUID]c
 					roll.SetLimit, roll.Limit = true, def.Limit
 				}
 			}
+			rollOverride(&roll, c)
 		}
 		return roll, true
 	case PeriodCycle:
@@ -288,9 +289,18 @@ func planRoll(c repo.QuotaRollCandidate, now time.Time, versions map[uuid.UUID]c
 				roll.SetLimit, roll.Limit = true, def.Limit
 			}
 		}
+		rollOverride(&roll, c)
 		return roll, true
 	}
 	return repo.QuotaRoll{}, false
+}
+
+// rollOverride 让订阅上的每期流量覆盖（overrides.go）压过版本定义：只对流量主行（cycle 行、跟版本走的月行）调用。
+func rollOverride(roll *repo.QuotaRoll, c repo.QuotaRollCandidate) {
+	if c.Metric != MetricTraffic || (!c.TrafficUnlimitedOverride && c.TrafficLimitOverride == nil) {
+		return
+	}
+	roll.SetLimit, roll.Limit = true, c.TrafficLimitOverride
 }
 
 // overlongPeriod 判断 day / month 行的周期末是否被错写得过长（日多出 1 小时以上、月多出 4 天以上，容差吸收月末差异）。

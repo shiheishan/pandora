@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -32,6 +33,20 @@ type fakeSvc struct {
 	grantOut    service.AdminTrafficGrantResult
 	limitSet    *int
 	limitCalled bool
+	// changePlanTo 是 AdminChangePlan 收到的目标套餐
+	changePlanTo uuid.UUID
+	// trafficMode / trafficBytes / speedKbps 是长期覆盖两个接口收到的值；speedCalled 标记限速接口被调过
+	trafficMode  string
+	trafficBytes *int64
+	speedCalled  bool
+	speedKbps    *int
+	// adjust 是 AdminAdjust 收到的表单项
+	adjust *service.AdminAdjustment
+}
+
+func (f *fakeSvc) AdminAdjust(_ context.Context, _ uuid.UUID, a service.AdminAdjustment) ([]string, error) {
+	f.adjust = &a
+	return nil, nil
 }
 
 func (f *fakeSvc) MySubscriptions(context.Context) (service.MySubscriptions, error) {
@@ -62,6 +77,16 @@ func (f *fakeSvc) AdminGrantTraffic(_ context.Context, id uuid.UUID, bytes int64
 	return out, nil
 }
 
+func (f *fakeSvc) AdminSetTrafficOverride(_ context.Context, _ uuid.UUID, mode string, limit *int64) error {
+	f.trafficMode, f.trafficBytes = mode, limit
+	return nil
+}
+
+func (f *fakeSvc) AdminSetSpeedOverride(_ context.Context, _ uuid.UUID, kbps *int) error {
+	f.speedCalled, f.speedKbps = true, kbps
+	return nil
+}
+
 func (f *fakeSvc) AdminSetDeviceLimit(_ context.Context, _ uuid.UUID, limit *int) error {
 	f.limitCalled, f.limitSet = true, limit
 	return nil
@@ -73,6 +98,11 @@ func (f *fakeSvc) AdminSetPeriodEnd(_ context.Context, _ uuid.UUID, _ time.Time,
 
 func (f *fakeSvc) AdminSetQuotaLimit(_ context.Context, _ uuid.UUID, _, _ string, _ *int64, _ string) error {
 	return nil
+}
+
+func (f *fakeSvc) AdminChangePlan(_ context.Context, subID, planID uuid.UUID) (service.AdminPlanChangeResult, error) {
+	f.changePlanTo = planID
+	return service.AdminPlanChangeResult{SubscriptionID: subID, ToPlanID: planID}, nil
 }
 
 func newEngine(svc Service, admin bool) *gin.Engine {
@@ -277,5 +307,74 @@ func TestAdminDeviceLimit(t *testing.T) {
 	w := do(e, http.MethodPost, "/v1/subscriptions/"+id+"/device-limit", `{"limit":null}`)
 	if w.Code != http.StatusOK || !f.limitCalled || f.limitSet != nil {
 		t.Fatalf("清覆盖: %d body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestAdminOverrides(t *testing.T) {
+	f := &fakeSvc{}
+	e := newEngine(f, true)
+	id := uuid.New().String()
+	// 多余字段 400，不调 service
+	if w := do(e, http.MethodPost, "/v1/subscriptions/"+id+"/traffic-override", `{"mode":"limit","limit_bytes":1,"x":1}`); w.Code != http.StatusBadRequest || f.trafficMode != "" {
+		t.Fatalf("多余字段: %d", w.Code)
+	}
+	if w := do(e, http.MethodPost, "/v1/subscriptions/"+id+"/traffic-override", `{"mode":"limit","limit_bytes":5}`); w.Code != http.StatusOK || f.trafficMode != "limit" || f.trafficBytes == nil || *f.trafficBytes != 5 {
+		t.Fatalf("流量覆盖: %d %q %v", w.Code, f.trafficMode, f.trafficBytes)
+	}
+	if w := do(e, http.MethodPost, "/v1/subscriptions/"+id+"/speed-override", `{"throttle_kbps":null}`); w.Code != http.StatusOK || !f.speedCalled || f.speedKbps != nil {
+		t.Fatalf("清限速: %d", w.Code)
+	}
+	if w := do(e, http.MethodPost, "/v1/subscriptions/"+id+"/speed-override", `{"throttle_kbps":2048}`); w.Code != http.StatusOK || f.speedKbps == nil || *f.speedKbps != 2048 {
+		t.Fatalf("限速: %d", w.Code)
+	}
+}
+
+func TestAdminChangePlan(t *testing.T) {
+	f := &fakeSvc{}
+	e := newEngine(f, true)
+	id := uuid.New().String()
+	if w := do(e, http.MethodPost, "/v1/subscriptions/"+id+"/change-plan", `{"plan_id":"x"}`); w.Code != http.StatusUnprocessableEntity || f.changePlanTo != uuid.Nil {
+		t.Fatalf("套餐 id 不合法: %d", w.Code)
+	}
+	plan := uuid.New()
+	w := do(e, http.MethodPost, "/v1/subscriptions/"+id+"/change-plan", `{"plan_id":"`+plan.String()+`"}`)
+	if w.Code != http.StatusOK || f.changePlanTo != plan {
+		t.Fatalf("换套餐: %d body=%s", w.Code, w.Body.String())
+	}
+	got := decMap(t, w)
+	if got["plan_id"] != plan.String() || got["price_id"] != nil || got["device_limit"] != nil {
+		t.Fatalf("body: %v", got)
+	}
+}
+
+// 「调整」表单：省略的项不传（nil），对象里的 null 原样传（限速、设备数跟随套餐）；多余字段与坏套餐 id 不调 service。
+func TestAdminAdjust(t *testing.T) {
+	f := &fakeSvc{}
+	e := newEngine(f, true)
+	path := "/v1/subscriptions/" + uuid.New().String() + "/adjust"
+	if w := do(e, http.MethodPost, path, `{"reason":"x"}`); w.Code != http.StatusBadRequest || f.adjust != nil {
+		t.Fatalf("多余字段: %d", w.Code)
+	}
+	if w := do(e, http.MethodPost, path, `{"plan_id":"x"}`); w.Code != http.StatusUnprocessableEntity || f.adjust != nil {
+		t.Fatalf("坏套餐 id: %d", w.Code)
+	}
+	plan := uuid.New()
+	w := do(e, http.MethodPost, path, `{"plan_id":"`+plan.String()+`","traffic":{"mode":"limit","limit_bytes":7},"used_bytes":3,
+		"period_end":"2030-01-02T03:04:05Z","speed":{"throttle_kbps":null},"devices":{"limit":0},"admin_note":""}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("调整: %d body=%s", w.Code, w.Body.String())
+	}
+	a := f.adjust
+	if a == nil || a.PlanID == nil || *a.PlanID != plan || a.Traffic == nil || a.Traffic.Mode != "limit" || *a.Traffic.Limit != 7 ||
+		*a.UsedBytes != 3 || a.PeriodEnd == nil || a.Speed == nil || a.Speed.Kbps != nil || a.Devices == nil || *a.Devices.Limit != 0 ||
+		a.AdminNote == nil || *a.AdminNote != "" {
+		t.Fatalf("表单项: %+v", a)
+	}
+	if got := decMap(t, w); fmt.Sprint(got["applied"]) != "[]" {
+		t.Fatalf("applied 应是空数组: %v", got)
+	}
+	f.adjust = nil
+	if w := do(e, http.MethodPost, path, `{"speed":{"throttle_kbps":512}}`); w.Code != http.StatusOK || f.adjust.Traffic != nil || f.adjust.Devices != nil || *f.adjust.Speed.Kbps != 512 {
+		t.Fatalf("只改限速: %d %+v", w.Code, f.adjust)
 	}
 }

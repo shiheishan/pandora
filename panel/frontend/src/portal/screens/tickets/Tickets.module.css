@@ -313,6 +313,7 @@
 /* 回复框（样稿 .compose） */
 .compose {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   align-items: flex-end;
   padding: 14px 16px 16px;
@@ -329,6 +330,18 @@
   min-height: 50px;
   max-height: 160px;
   resize: none;
+}
+
+/* 新建工单的「添加截图」一行：待发的图排在按钮与说明下面 */
+.nfImages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.nfImages > :last-child {
+  order: 1;
 }
 
 /* 已关闭的结尾（样稿 .th-end）：撤回 / 自动关闭 / 关闭 */

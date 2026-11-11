@@ -13,7 +13,8 @@ export interface MockUser {
 /** 非 JSON 响应体（CSV 导出等） */
 export interface MockRaw {
   contentType: string
-  text: string
+  // 图片等二进制响应给字节
+  text: string | Uint8Array
   /** 只在第一次响应里带的头（如 Content-Disposition）；幂等重放与后端一致，只回 Content-Type 与 Cache-Control */
   headers?: Readonly<Record<string, string>>
 }
@@ -40,6 +41,8 @@ export interface AnonContext {
   params: Readonly<Record<string, string>>
   /** 请求体按 JSON 对象解析：空体为 {}，非对象或非法 JSON 为 null（应回 400）；多次调用读同一份 */
   body(): Promise<Json | null>
+  /** 原始请求体（multipart 上传用）；与 body() 读同一份 */
+  bytes(): Promise<Buffer>
   send(status: number, body?: unknown): void
   /** 非 JSON 响应，带 Cache-Control: no-store */
   sendRaw(status: number, raw: MockRaw): void

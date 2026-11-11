@@ -2,6 +2,23 @@ import { randomUUID } from 'node:crypto'
 import type { MockContext, MockModule, MockResult } from '../types.ts'
 import { orders } from './billing-store.ts'
 import { userStore } from './users.ts'
+import {
+  attachmentView,
+  dropImagesOfTicket,
+  IMAGE_MAX_BYTES,
+  imageById,
+  imageInfo,
+  imagesOfMessage,
+  imagesWhere,
+  multipartFile,
+  seedImage,
+  storeImage,
+} from '../ticket-images.ts'
+
+// 图片张数：一条回复最多 10 张（Go 的 RoundImageLimit），整张工单累计 50 张（TicketImageLimit）
+const ROUND_IMAGE_LIMIT = 10
+const TICKET_IMAGE_LIMIT = 50
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // ---------------------------------------------------------------------------
 // 状态放在模块级变量里，vite 重启即复原。时间相对启动时刻生成。
@@ -211,6 +228,13 @@ for (const r of rows) {
   }
 }
 
+// 「在 Clash 中导入失败」那张说了「截图附上」：第一条消息挂两张演示图
+{
+  const shot = rows.find((r) => r.subject.startsWith('订阅链接在 Clash'))!
+  seedImage(shot.user_id, shot.id, shot.messages[0]!.id)
+  seedImage(shot.user_id, shot.id, shot.messages[0]!.id, [46, 125, 80])
+}
+
 // 设计稿给了 13 条快捷回复，撑起「前 4 个 + 全部 N」浮层
 let macros = [
   { id: randomUUID(), title: '线路排查', body: '您好，我们已记录该线路问题，请提供本地运营商与测速截图，我们会在 2 小时内反馈。', sort_order: 10, created_at: at(900), updated_at: at(900) },
@@ -276,7 +300,7 @@ function view(t: Row, assignees: ReadonlyArray<{ id: string; email: string }>, d
   if (breached(t)) out.sla_breached = true
   if (detail) {
     if (t.user_active_plan) out.user_active_plan = t.user_active_plan
-    out.messages = t.messages.map((m) => ({ id: m.id, author_kind: m.author_kind, author_name: m.author_name, body: m.body, ...(m.internal_note ? { internal_note: true } : {}), created_at: m.created_at }))
+    out.messages = t.messages.map((m) => ({ id: m.id, author_kind: m.author_kind, author_name: m.author_name, body: m.body, attachments: imagesOfMessage(m.id), ...(m.internal_note ? { internal_note: true } : {}), created_at: m.created_at }))
   } else {
     const last = [...t.messages].reverse().find((m) => !m.internal_note && m.author_kind !== 'system')
     if (last) out.last_message_author_kind = last.author_kind
@@ -392,6 +416,31 @@ export const tickets: MockModule = {
       })
     },
 
+    // 图片（只读）：后台能看全部工单的已发出图片；关单后已删，回 404
+    'GET /v1/tickets/:id/attachments/:aid': (ctx) => {
+      const t = find(ctx)
+      const a = imageById(ctx.params.aid ?? '')
+      if (!t || !a || a.ticketId !== t.id || a.messageId === null) return ctx.fail(404, 'not_found', '图片不存在或已删除')
+      ctx.sendRaw(200, { contentType: a.mime, text: a.bytes })
+    },
+
+    // 客服上传一张图（照 Go 的 AdminUploadAttachment）：不占用户那一轮的张数，只看整张工单 50 张；关闭的不能传；不幂等
+    'POST /v1/tickets/:id/attachments': async (ctx) => {
+      const raw = multipartFile(await ctx.bytes(), ctx.req.headers['content-type'])
+      if (!ctx.req.headers['content-type']?.startsWith('multipart/form-data')) return ctx.fail(400, 'bad_request', '请用表单上传图片')
+      if (!raw) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { file: '请选择图片' })
+      if (raw.length > IMAGE_MAX_BYTES) return ctx.fail(413, 'payload_too_large', '图片太大，请压缩后再传')
+      const info = imageInfo(raw)
+      if (!info) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { file: '只支持 JPG、PNG、WebP 图片' })
+      const t = find(ctx)
+      if (!t) return ctx.fail(404, 'not_found', '工单不存在')
+      if (t.status === 'closed') return ctx.fail(409, 'conflict', '工单已关闭，如需继续请新建工单')
+      const total = imagesWhere((a) => a.ticketId === t.id).length
+      if (total >= TICKET_IMAGE_LIMIT) return ctx.fail(409, 'conflict', `这张工单的图片已达 ${TICKET_IMAGE_LIMIT} 张上限`)
+      const a = storeImage({ userId: ctx.user.userId, ticketId: t.id, messageId: null, ...info, bytes: Buffer.from(raw) })
+      ctx.send(201, { ...attachmentView(a), remaining: Math.min(ROUND_IMAGE_LIMIT, TICKET_IMAGE_LIMIT - total) - 1 })
+    },
+
     'GET /v1/tickets/:id': (ctx) => {
       const t = find(ctx)
       if (!t) return ctx.fail(404, 'not_found', '工单不存在')
@@ -405,11 +454,28 @@ export const tickets: MockModule = {
       await ctx.idempotent('admin_ticket_reply', () => {
         const text = typeof body.body === 'string' ? body.body.trim() : ''
         const internal = body.internal_note === true
+        const rawIds = body.attachment_ids ?? []
+        if (!Array.isArray(rawIds) || !rawIds.every((s) => typeof s === 'string' && UUID_RE.test(s))) {
+          return { status: 422, body: envelope('validation_failed', '请求参数校验未通过', { attachment_ids: '有图片已失效，请重新上传' }) }
+        }
+        const ids = [...new Set(rawIds as string[])]
+        if (ids.length > ROUND_IMAGE_LIMIT) {
+          return { status: 422, body: envelope('validation_failed', '请求参数校验未通过', { attachment_ids: `一次最多带 ${ROUND_IMAGE_LIMIT} 张图片` }) }
+        }
         const n = [...text].length
-        if (n < 1 || n > 5000) return { status: 422, body: envelope('validation_failed', '请求参数校验未通过', { body: '内容需在 1–5000 字之间' }) }
+        // 带图时正文可以为空（同 Go 的 normalizeReplyBody）
+        if ((n < 1 && ids.length === 0) || n > 5000) return { status: 422, body: envelope('validation_failed', '请求参数校验未通过', { body: '内容需在 1–5000 字之间' }) }
         const t = find(ctx)
         if (!t) return notFound
-        t.messages.push(msg('agent', ctx.user.displayName, text, 0, internal))
+        // 只认本人传在这张工单上、还没发出的
+        const ok = ids.every((id) => {
+          const a = imageById(id)
+          return a !== undefined && a.userId === ctx.user.userId && a.ticketId === t.id && a.messageId === null
+        })
+        if (!ok) return { status: 422, body: envelope('validation_failed', '请求参数校验未通过', { attachment_ids: '有图片已失效，请重新上传' }) }
+        const m = msg('agent', ctx.user.displayName, text, 0, internal)
+        t.messages.push(m)
+        for (const id of ids) imageById(id)!.messageId = m.id
         if (!internal) {
           t.status = 'pending_user'
           t.resolved_at = null
@@ -455,6 +521,8 @@ export const tickets: MockModule = {
         t.status = next
         t.resolved_at = next === 'resolved' ? (t.resolved_at ?? now) : next === 'closed' ? t.resolved_at : null
         t.closed_reason = next !== 'closed' ? null : before === 'closed' ? (t.closed_reason ?? 'agent_closed') : 'agent_closed'
+        // 关单与 Go 同一事务删图（连字节）
+        if (next === 'closed') dropImagesOfTicket(t.id)
         if (next === 'escalated') {
           t.escalated_at ??= now
           if (t.priority === 'low' || t.priority === 'normal') t.priority = 'high'

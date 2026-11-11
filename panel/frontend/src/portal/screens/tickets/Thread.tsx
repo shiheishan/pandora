@@ -1,9 +1,10 @@
 import { useState, type KeyboardEvent } from 'react'
 import { ApiError } from '../../../core/api'
 import { href } from '../../../core/router'
-import { ConfirmModal, QueryView, Tag, TextArea, useToast } from '../../../ui'
+import { ConfirmModal, ImageDraftStrip, imageDropHandlers, QueryView, Tag, TextArea, useToast } from '../../../ui'
 import { Btn } from '../../kit'
 import { endsIntent, useIntentKey } from '../common/intent'
+import { ImagePickButton, MessageImages, useTicketImageDrafts } from './Attachments'
 import { useCloseTicket, useReplyTicket, useTicket, useWithdrawTicket, type TicketDetail } from './api'
 import { authorLabel, canClose, canReply, canWithdraw, messageTime, REPLY_MAX, ticketStatus } from './model'
 import css from './Tickets.module.css'
@@ -97,7 +98,8 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
                 {m.author_kind === 'agent' && <i aria-hidden="true">客</i>}
                 {authorLabel(m)} · {messageTime(m.created_at)}
               </span>
-              <p className={css.body}>{m.body}</p>
+              {m.body && <p className={css.body}>{m.body}</p>}
+              <MessageImages ticketId={ticket.id} attachments={m.attachments} />
             </li>
           ),
         )}
@@ -152,29 +154,34 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
 
 function ReplyBox({ id, onError }: { id: string; onError: (message: string | null) => void }) {
   const reply = useReplyTicket(id)
+  const images = useTicketImageDrafts(id)
   const intentKey = useIntentKey()
   const [text, setText] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
+  // 只有图片时正文可以为空；图还在上传时不发
+  const canSend = (text.trim() !== '' || images.ids.length > 0) && !images.busy
 
   function send() {
     const body = text.trim()
-    if (!body || reply.isPending) return
+    if (!canSend || reply.isPending) return
     if ([...body].length > REPLY_MAX) return setFieldError(`最多 ${REPLY_MAX} 字`)
-    const request = { id, body }
+    // 没有图时不带 attachment_ids，意图指纹与原来一致
+    const payload = images.ids.length ? { body, attachment_ids: images.ids } : { body }
     reply.mutate(
-      { body, key: intentKey.keyFor(request) },
+      { body: payload, key: intentKey.keyFor({ id, ...payload }) },
       {
         onSuccess: () => {
           intentKey.reset()
           setText('')
+          images.clear()
           setFieldError(null)
           onError(null)
         },
         onError: (e) => {
           if (endsIntent(e)) intentKey.reset()
-          const field = e instanceof ApiError ? e.fields.body : undefined
-          if (field) setFieldError(field)
-          else onError(e.message || '发送失败，请稍后重试')
+          const fields = e instanceof ApiError ? e.fields : {}
+          if (fields.body) setFieldError(fields.body)
+          else onError(fields.attachment_ids || e.message || '发送失败，请稍后重试')
         },
       },
     )
@@ -189,7 +196,9 @@ function ReplyBox({ id, onError }: { id: string; onError: (message: string | nul
   }
 
   return (
-    <div className={css.compose}>
+    <div className={css.compose} {...imageDropHandlers(images)}>
+      <ImageDraftStrip drafts={images} />
+      <ImagePickButton drafts={images} />
       <TextArea
         aria-label="补充信息"
         placeholder="补充信息…"
@@ -204,7 +213,7 @@ function ReplyBox({ id, onError }: { id: string; onError: (message: string | nul
         }}
         onKeyDown={onKeyDown}
       />
-      <Btn busy={reply.isPending} disabled={!text.trim()} onClick={send}>
+      <Btn busy={reply.isPending} disabled={!canSend} onClick={send}>
         发送
       </Btn>
     </div>

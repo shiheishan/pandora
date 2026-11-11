@@ -32,6 +32,7 @@ func toSubscription(m model.Subscription) Subscription {
 		Status:          m.Status,
 		PeriodStart:     m.CurrentPeriodStart,
 		PeriodEnd:       m.CurrentPeriodEnd,
+		Permanent:       m.Permanent,
 		RenewalClosedAt: m.RenewalClosedAt,
 		Price: PriceSnapshot{
 			PriceID:       m.PriceID,
@@ -40,6 +41,7 @@ func toSubscription(m model.Subscription) Subscription {
 			IntervalCount: m.SnapshotIntervalCount,
 		},
 		DeviceLimit:   m.DeviceLimit,
+		Overrides:     overridesOf(m),
 		Label:         m.Label,
 		ProxyUUID:     m.ProxyUUID,
 		NodeUID:       m.NodeUID,

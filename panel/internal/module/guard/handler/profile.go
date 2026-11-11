@@ -81,6 +81,15 @@ type ipAccountDTO struct {
 	Verdict string    `json:"verdict"`
 }
 
+// geoDTO 是来源 IP 的归属地，各项缺失为空串。
+type geoDTO struct {
+	Country string `json:"country"`
+	Region  string `json:"region"`
+	City    string `json:"city"`
+	ISP     string `json:"isp"`
+	Display string `json:"display"`
+}
+
 type ipProfileResponse struct {
 	IP       string         `json:"ip"`
 	Net      netDTO         `json:"net"`
@@ -94,6 +103,7 @@ type ipProfileResponse struct {
 	Events   []eventDTO     `json:"events"`
 	Listed   string         `json:"listed"`
 	Owner    string         `json:"owner"`
+	Geo      geoDTO         `json:"geo"`
 	Node     *nodeIPDTO     `json:"node"`
 }
 
@@ -128,7 +138,7 @@ func (h *Handler) ipProfile(c *gin.Context) {
 	}
 	out := ipProfileResponse{IP: p.IP, Net: netDTO(p.Net), Pulls: p.Pulls, Failures: p.Failures, First: timePtr(p.First), Last: timePtr(p.Last),
 		Accounts: make([]ipAccountDTO, 0, len(p.Accounts)), Families: counts(p.Families), Daily: make([]dayCountDTO, 0, len(p.Daily)),
-		Events: make([]eventDTO, 0, len(p.Events)), Listed: p.Listed, Owner: p.Owner, Node: nodeIPToDTO(p.Node)}
+		Events: make([]eventDTO, 0, len(p.Events)), Listed: p.Listed, Owner: p.Owner, Geo: geoDTO(p.Geo), Node: nodeIPToDTO(p.Node)}
 	for _, a := range p.Accounts {
 		out.Accounts = append(out.Accounts, ipAccountDTO(a))
 	}

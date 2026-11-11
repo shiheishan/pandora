@@ -1,11 +1,12 @@
 import { useId, useState, type KeyboardEvent } from 'react'
 import { ApiError } from '../../../core/api'
 import { href, navigate } from '../../../core/router'
-import { Input, Select, Skeleton, TextArea, useToast } from '../../../ui'
+import { ImageDraftStrip, imageDropHandlers, Input, Select, Skeleton, TextArea, useToast } from '../../../ui'
 import { Btn } from '../../kit'
 import { endsIntent, useIntentKey } from '../common/intent'
 import { orderTitle, useOrder } from '../common/orders'
 import { useCategories, useCreateTicket, useRecentOrders } from './api'
+import { ImagePickButton, useTicketImageDrafts } from './Attachments'
 import { validateTicket, type TicketErrors } from './model'
 import css from './Tickets.module.css'
 
@@ -13,6 +14,7 @@ export function NewTicket({ orderId }: { orderId: string | null }) {
   const toast = useToast()
   const categories = useCategories()
   const create = useCreateTicket()
+  const images = useTicketImageDrafts(undefined)
   const intentKey = useIntentKey()
   const catId = useId()
   const [category, setCategory] = useState('general')
@@ -24,8 +26,14 @@ export function NewTicket({ orderId }: { orderId: string | null }) {
   function submit() {
     const found = validateTicket({ subject, body })
     setErrors(found)
-    if (found.subject || found.body) return
-    const request = { subject: subject.trim(), category, body: body.trim(), ...(order ? { order_id: order } : {}) }
+    if (found.subject || found.body || images.busy) return
+    const request = {
+      subject: subject.trim(),
+      category,
+      body: body.trim(),
+      ...(order ? { order_id: order } : {}),
+      ...(images.ids.length ? { attachment_ids: images.ids } : {}),
+    }
     create.mutate(
       { body: request, key: intentKey.keyFor(request) },
       {
@@ -37,13 +45,15 @@ export function NewTicket({ orderId }: { orderId: string | null }) {
         onError: (e) => {
           if (endsIntent(e)) intentKey.reset()
           const f = e instanceof ApiError ? e.fields : {}
-          if (f.subject || f.body || f.order_id || f.category) setErrors({ subject: f.subject, body: f.body, order: f.order_id, form: f.category })
+          if (f.subject || f.body || f.order_id || f.category || f.attachment_ids)
+            setErrors({ subject: f.subject, body: f.body, order: f.order_id, form: f.category ?? f.attachment_ids })
           else setErrors({ form: e.message || '提交失败，请稍后重试' })
         },
       },
     )
   }
 
+  const drop = imageDropHandlers(images)
   const cats = categories.data ?? [{ code: 'general', name: '一般咨询' }]
 
   // 方向键在分类之间移动并聚焦（radiogroup 约定）
@@ -103,7 +113,13 @@ export function NewTicket({ orderId }: { orderId: string | null }) {
               setBody(e.target.value)
               setErrors((x) => ({ ...x, body: undefined }))
             }}
+            onPaste={drop.onPaste}
           />
+          <div className={css.nfImages} {...drop}>
+            <ImagePickButton drafts={images} label="添加截图" />
+            <span className={css.faint}>可附截图（最多 10 张，也可以粘贴或拖进来）</span>
+            <ImageDraftStrip drafts={images} />
+          </div>
         </div>
         {errors.form && (
           <p className={css.error} role="alert">
@@ -114,7 +130,7 @@ export function NewTicket({ orderId }: { orderId: string | null }) {
           <span className={css.faint}>
             至少 10 个字 · {[...body.trim()].length} / 5000
           </span>
-          <Btn tone="hot" busy={create.isPending} onClick={submit}>
+          <Btn tone="hot" busy={create.isPending} disabled={images.busy} onClick={submit}>
             提交
           </Btn>
         </div>

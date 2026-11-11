@@ -167,6 +167,10 @@ func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID) (map[uuid.
 			continue
 		}
 		speed, devices := rosterLimits(sub.DeviceLimit, v)
+		if sub.ThrottleOverride != nil {
+			// 后台在这一份上设的限速覆盖压过版本（0 = 不限速）
+			speed = clampUint32(*sub.ThrottleOverride)
+		}
 		u := RosterUser{UID: sub.NodeUID, UUID: sub.ProxyUUID, SpeedLimitKbps: speed, DeviceLimit: devices}
 		entries[sub.UserID] = append(entries[sub.UserID], u)
 		for _, p := range planPools[v.PlanID] {

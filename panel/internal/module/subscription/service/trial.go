@@ -80,7 +80,7 @@ func (s *Service) GrantSignupTrial(ctx context.Context, userID, planID uuid.UUID
 			PlanVersionID: v.ID,
 			Price:         snap,
 			Actor:         Actor{Kind: ActorSystem},
-		}, v, label, start, end, map[string]any{"source": "signup_trial", "hours": hours})
+		}, v, label, start, end, false, map[string]any{"source": "signup_trial", "hours": hours})
 		if err != nil {
 			return err
 		}

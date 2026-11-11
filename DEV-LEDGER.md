@@ -9,6 +9,7 @@
 
 > **最新进度先看文件末尾「近 3 天总览与经验（2026-11-07 ～ 11-09）」一节**：按天汇总、经验、未做项与改进建议；下面 11-06 的「最新总览」已过期，具体线上版本以末尾各节为准。
 ## ★★ 最新总览（2026-11-06，以这一节为准；下面「当前状态」一页纸是 11-04 的，部分已过期）
+- **永久标记独立成列，本地提交未发布（2026-11-11，最新）**：提交 `247026d30`（叠在 `0dcecf859` 之上，均未推送、未部署）。起因：永久订阅原靠「期末 = 期初 + 100 年」的哨兵与「期末 > 50 年」的猜测识别，用户定「应该为不限时做独立的代码识别，不能偷懒」。做法：迁移 `00139_subscription_permanent` 给 `subscriptions` 加 `permanent boolean NOT NULL DEFAULT false` 与 CHECK（permanent 时期末须晚于期初 50 年），按「期末 > 期初 + 50 年」回填；所有读取点（拉取、过期文案、礼品卡、通知、换套餐抵扣、叠加落点、后台用户接口与前端）改读该列，`IsPermanent` 已删；截短期末的写路径（关闭、终止、后台改期末）同时清 permanent。证据：线上只读预检回填 979 行（一次性 934 + 订阅套餐 45，期末均恰为 36524 天）、另有 1 行非永久的临界管理员订阅不回填、订阅共 3563；旧 Xboard 库里这 45 个订阅套餐用户 `expired_at` 为 NULL（令牌哈希比对），确为永久，2126 年的期末是正确的。本机门禁（WSL，Go 1.26.10，真 PG）：identity、subscription、order、app、refactorcheck 测试、golangci-lint、deadcode、前端 lint+knip 均过；迁移 up→down→up 在临时库 `pandora_mig139` 通过。**未验证**：终止路径无专用用例；前端 Playwright 未跑；共享 `pandora_test` 库的迁移往返因旧版本号 134 缺 133 失败（既有问题，与本改动无关）。回滚：迁移 Down（删 CHECK 与列），代码回退到 `0dcecf859`。**上线前须查线上迁移版本**：00138 曾为避开线上 DoH 撞号而改号，00139 能否顺序接上要先核对；涉及钱的判断，发布需用户明说。
 - **当前线上（2026-11-06）**：`main` 代码提交 `ad140678`（含 `b32dfeeb` 按套餐管理独立节点商品、`0cfd1360` 首屏分包与本轮双界面 UI 修复）已部署到奥地利面板；二进制 SHA256 `9088f0f53255a7c4b5b49004407803ab82acd98eb692480de09d76c2ab1fa8d2`，数据库 115（`00115_qiqiyun_brand_green`），`pandora_app` grants 已重新收敛。备份 `/var/backups/pandora/pandora-postgres-20261106T073249Z.dump.age` 已经本地封条、摘要、解密与归档目录校验，现有异地钩子返回上传成功（39963257 字节）；旧二进制 `/root/pandora-predeploy-20261106-ui-ad140678/pandora.0cfd1360`。serve / worker 的运行进程哈希与制品一致、9000 / 9001 readyz 均 200、healthcheck 退出 0；paper/classic 保持生效，qiqiyun 内置品牌改为绿色、未激活。本次未推送、未打标签、未发 Release；pdnd、支付配置、nginx 与 DNS 未改。
 - **独立节点商品线上数据**：00114 后 `plan_id IS NULL` 存量商品 1 条，`plan_id IS NOT NULL` 新商品 0 条，节点 `allow_standalone_sale = true` 为 0；存量未迁移、未删除、未强行归属。上一轮独立商品的真实后台写入验收未完成：当时保存的管理员凭据登录失败。本轮通过浏览器既有管理员会话只读核验了主题页，未重置账号，也未创建商品或切换生效主题。
 - **当前线上（2026-11-07 09:27 本地，最新，取代下面几条的版本号）**：`main` 的 `f858c2be` 整体发布（用户「直接发布」），含 `d52e66fc` 后台 UI 第 1 批、后台导航重分组 / 仪表盘常用操作 / 防御设置折叠（`9138edc1`…`dd012c08`）、serve / worker 单元放行 `@chown`（`9ec7f597`），以及此前已在线的取消分类、防御加固批。无迁移，库 115。二进制 SHA256 `9aaafea07656d9b1432db5a01935f4e550736a4a25bc87937ef93280e6bb267e`；上一版 `d8bc89ff…0b527f`，回滚件 `/root/pandora-predeploy-20261107-cancel-f858c2be/pandora.prev`（同目录有两个单元文件的 `.prev`，回滚要连单元一起换回并 `daemon-reload`）；备份 `/var/backups/pandora/pandora-postgres-20261107T081731Z.dump.age` 已验证。上线后核对：serve / worker 运行进程哈希一致、零重启、readyz 200、healthcheck 退出 0、单元文件哈希与仓库一致且无待重载；约 3 分钟日志访问 ERROR 0 条、仅 1 条 IPv6 GeoIP 启动 warn，`/var/log/pandora` 里 0 字节 `.gz` 已为 0（下一次轮转是否还有 chown 告警未验证）。**真站后台验收（同日，用户「过一遍后台」，ego-browser，只读未改数据）**：新导航四组、仪表盘「常用操作」8 项、15 条主要路由全部能打开且无错误文案；旧地址（审计、溯源、访问日志）自动落到安全中心新页签；安全中心六个页签、防御设置页折叠「高级设置」（`details`，已配置时自动展开，点击可收起展开，收起后内容不在页面文本里）正常；375 宽下仪表盘、安全中心、防御设置、节点、订单无整页横向溢出，**用户列表页有**（页宽 452，表格 435 宽、8 列都在，未对比旧版，本批没改用户列表表格，推测早于本批；**已在本地修（未提交、未部署）**：原因是自动表格布局下首列 nowrap 的邮箱 / 套餐串按整串宽度撑列，`Table` 新增 `fixedMobile`（≤639 `table-layout: fixed`），只给用户列表用；mock 在 375 宽下表格 342 宽、25 行无整页溢出，邮箱靠省略号收住，门禁 tsc / eslint / 相关 vitest 231 例通过，未跑真站）。**未验证**：深色模式、各页写操作、账户菜单与键盘走查、其余页签的内容正确性、手机上抽屉导航的实际点击；本次门禁为前端 `npm run check`、Go vet、受影响包测试、单元静态检查，没跑全量 PG 测试。均未推送。
@@ -577,6 +578,261 @@
 - **未验证**：上线后用线上 `serve.log` 统计切换前后每 5 分钟的慢 SQL 条数记在这里，作为实际效果（受整机 CPU 影响，预期降约四成，不追到 20 条）。
 - 造数工具 perfseed 跟不上接口：建节点的 `pool_id` 已改成 `pool_ids`（随本节提交）；activate 建套餐还调旧的 `POST /v1/plans/complete`（405），这次心跳测试不需要套餐所以没修，下次跑完整闸门前要修。
 - 回滚：回退这个提交即可，无迁移、无数据形状变化。
+
+
+## 工单图片附件：计划（2026-11-11，主会话分派；主会话已批准，后端已实现，见下一节）
+- 用户原话要点：工单支持图片输入，一定注意安全；工单完结后图片自动删除；用户在客服回复之前最多发 10 张；图片处理参考 squoosh.app，默认优化压缩，输出 PNG 或 JPG，在本地处理。基线本地 main e6e04804d，分支 `feat/ticket-images`，迁移号 00137（11-11 主会话定改为 00136，见下文「工单图片附件：后端实现」）。
+- 现状（已核对）：
+  - support 模块只有文字：`ticket_messages.body` 1–5000 字、只追加；00027 当初就删掉了旧库的附件表。全仓没有任何上传接口（没有 multipart），也没有图片处理依赖（go.mod 无 `golang.org/x/image`）。
+  - Xboard 的工单也只有文字（`TicketController` 只收 subject、level、message，外加 ticket_must_wait_reply），这是我们新加的能力。
+  - 部署侧的限制：nginx 全站 `client_max_body_size 2m`；`pandora-serve` 是 `ProtectSystem=strict`，只有 `/var/log/pandora` 可写；入口页 CSP `img-src 'self' data:`（没有 blob:）；前端用 `Authorization: Bearer` 带令牌，`<img src>` 带不上令牌。
+  - 工单不能删，只有注销清除函数 `purge_user`（00118，SECURITY DEFINER）会连工单与消息一起删；后台删用户（identity `DeleteUser`）没有通知别的模块的钩子。
+- squoosh 的等价做法：squoosh 是浏览器里的 WASM 编码器（MozJPEG、OxiPNG），没有接口。服务端用纯 Go：标准库 `image/jpeg`、`image/png`，`golang.org/x/image/draw`（CatmullRom 缩放）与 `x/image/webp`（只解码），不用 cgo。本机实测（Go 1.26.10、x/image v0.48.0，样图是本机的截图与照片，只量体积，没进仓库）：
+
+  | 样图 | 原始 | 处理后尺寸 | JPEG q80 | PNG 最佳压缩 |
+  |---|---|---|---|---|
+  | 桌面截图 PNG 2560×1300 | 356 KB | 不缩 | 244 KB（68%，54 ms） | 396 KB（111%，270 ms） |
+  | 桌面截图 PNG 2546×1275 | 206 KB | 不缩 | 168 KB（81%，46 ms） | 237 KB（115%，167 ms） |
+  | 手机长截图 JPEG 1264×7675 | 2.16 MB | 不缩 | 921 KB（43%，158 ms） | 3.04 MB（141%，4.1 s） |
+  | 长图 JPEG 796×10778 | 985 KB | 738×10000 | 521 KB（53%，562 ms） | 1.78 MB（181%，1.3 s） |
+
+  结论：
+  - 不透明的图一律出 JPEG q80（都比原图小，耗时 50–600 ms）；带透明通道的出 PNG（Go 的最佳压缩比 OxiPNG 弱，常常比原图大，慢）。
+  - 「最长边 2000」不能用：手机长截图会被缩成 329 px 宽，看不清字。改成「短边 ≤ 2000、长边 ≤ 10000」。
+  - 推测：MozJPEG 同质量还能再小一成左右，但它要 cgo，不值得。
+  - 已知代价：Go 的 JPEG 是 4:2:0 色度抽样，截图里的彩色细字边缘会略糊，黑白字不受影响。
+- 目标：用户建单与回复时能带图片，管理员在后台能看；所有图片在服务端解码再重新编码，只存新字节；工单关闭后图片自动删除。
+
+### 范围（做什么）
+1. **存储（我的取舍，请主会话确认）：存 PostgreSQL，不存磁盘。**
+   - 新表 `ticket_attachments`：元数据，含 id、ticket_id、message_id（为空表示已上传、还没随消息发出）、user_id、mime、宽高、字节数、sha256、created_at。
+   - 新表 `ticket_attachment_blobs`：bytea 原图与缩略图。
+   - 理由：
+     - 删除跟着业务事务走，没有「库删了文件没删」「文件删了库还在」，也就不需要磁盘孤儿对账；
+     - serve 不用放开 `ProtectSystem` 的可写目录，worker 也不用碰文件系统；
+     - 没有文件名、路径，天然在站点根目录之外，也不存在路径穿越。
+   - 代价与对策：
+     - 库变大：每张处理后约 0.1–1 MB，关闭即删；另设每张工单累计上限。
+     - 每晚 pg_dump 会把图片带进备份：`backup-postgres.sh` 对 blobs 表用 `--exclude-table-data`。恢复备份后，未关闭工单的图片没了，可以接受。
+   - 若坚持存磁盘：要加 `/var/lib/pandora/attachments`（serve 与 worker 都要可写，0700）、写临时文件后 rename、库与文件的对账任务、孤儿扫描，代码量约多一半。
+2. **上传**：`POST /v1/support/tickets/:id/attachments` 和 `POST /v1/support/attachments`（建单前用，暂挂在用户名下）。
+   - 请求是 multipart，一次一张，handler 外层 `MaxBytesReader` 10 MB；nginx 只给这两个路径 `client_max_body_size 12m`，全站仍 2m。
+   - 返回 id、宽高、缩略图尺寸。
+   - 发消息时 `reply` / `create` 的请求体带 `attachment_ids`（≤ 10）。有图时正文可以为空：回复正文改成 0–5000 字，库里 CHECK 一起放宽；建单仍要 ≥ 10 字。
+   - 没有随消息发出的附件 1 小时后清掉。
+3. **图片处理**：放在 `internal/pkg/imagesafe`，纯计算，不碰库和网络，按 `pure-packages` 规则钉住。
+   - 魔数判类型：只收 JPEG、PNG、WebP，不看扩展名和客户端的 Content-Type。
+   - 先 `image.DecodeConfig` 读尺寸：单边 ≤ 20000、总像素 ≤ 40 MP，超了不解码直接拒。
+   - 解码 → 缩到「短边 ≤ 2000、长边 ≤ 10000」→ 不透明出 JPEG q80，透明出 PNG（BestCompression）；另出一张短边 320 的 JPEG 缩略图。
+   - 解码与编码过进程内并发闸（同时 2 张，等待有上限，满了回 503），照 Argon2 的做法，防止大图同时到达把内存打爆。一张 40 MP 的 RGBA 约 160 MB。
+   - 处理后单张超过 3 MB 就拒（库里也有 CHECK）。
+   - 重新编码天然去掉 EXIF（含 GPS）、ICC、文本块和尾部夹带的数据。
+4. **WebP 与 GIF**：
+   - 收 WebP 的理由：安卓和 Chrome 截图、复制粘贴常是 WebP，x/image 有成熟的纯 Go 解码器。
+   - 不收 GIF：动图只能取第一帧，用户会以为发了动图；客服场景截图都不是 GIF。
+   - 不收 SVG（能带脚本）、HTML、PDF、HEIC（没有纯 Go 解码器）。iPhone 相册选图时 Safari 一般会转成 JPEG；前端对不支持的格式提示「请截图或转成 JPG」。
+5. **10 张上限**：服务端计算。同一张工单里、这个用户在「最后一条客服公开回复之后」上传的附件数，含还没发出的；没有客服回复过就从建单算起。
+   - 上传事务先 `SELECT … FOR UPDATE` 锁工单行，再数再插，并发上传绕不过去。
+   - 客服公开回复后自然清零：内部备注与系统消息不算回复，与「须等客服回复」同口径。
+   - 另设每张工单累计上限 50 张，防止来回回复无限堆。建单前的暂存附件按用户算，上限 10。
+6. **下载**：
+   - 门户 `GET /v1/support/tickets/:id/attachments/:aid[?thumb=1]`：SQL 里带 `user_id`，不是本人的回 404，不区分「不存在」与「无权」。
+   - 后台 `GET /v1/tickets/:id/attachments/:aid[?thumb=1]`：后台引擎鉴权；本项目管理员不分权限，有后台身份就能看。
+   - 响应头：`Content-Type` 按库里的 mime 固定为 image/jpeg 或 image/png；`X-Content-Type-Options: nosniff`；`Content-Security-Policy: default-src 'none'; sandbox`；`Content-Disposition: inline; filename="<id>.jpg"`，不用用户给的名字；`Cache-Control: private, no-store`。
+   - 已关闭工单的附件已删，回 404。
+   - 这类出口按 `panel-http.md` 的非 JSON 出口白名单登记。
+7. **删除**：
+   - 关闭工单时同一事务删附件：用户关闭、撤回、客服关闭、自动关闭四条路径都要，在 `agentStatusCols` 一类公共处收口。
+   - 定时任务 `support:attachments_sweep`（每 10 分钟）兜底对账，每批有上限：
+     - 已关闭工单上残留的附件；
+     - 超过 1 小时没发出的附件；
+     - 已注销用户的附件，经 identity 端口批量判断，support 不读 users 表。
+   - 00136（原 00137）重建 `purge_user` 与 `user_purge_counts`，加删附件两行；Down 还原 00118 的函数体。
+   - 「已解决」（resolved）还没关闭，用户可以回复重开，图片先不删。**需要用户定**：已解决多少天后也删，还是等它关闭再删。
+8. **限流与日志**：上传按账号限 30 张/小时，用 ratelimit 的 FixedWindow，与 `limitCreate` 同法。日志与审计只记 id、字节数、宽高、格式、张数，不记内容和用户给的文件名；审计 `ticket.attachment_added` 只记计数。
+9. **Telegram 管理员提醒**：正文后附「[图片 N 张]」，不往 Telegram 发图。
+10. **前端**（文件清单见下面「前端部分」，由主会话定谁做）：
+    - 门户：回复框和新建工单可以选图、粘贴、拖入；缩略图预览、可删除；显示「还能发 N 张」（以服务端返回为准）。消息里显示缩略图，点开看大图。
+    - 后台：工单详情的消息里显示缩略图，点开看大图。
+    - 取图一律 `fetch` 带令牌，转成 data: URL 再显示，不改 CSP。手机宽度可用。
+
+### 前端部分（给主会话分配用；都不碰 `TicketDrawers.tsx`、`drawer.ts` 与订阅调整相关文件）
+- 门户：
+  - 改：`portal/screens/tickets/Thread.tsx`、`NewTicket.tsx`、`api.ts`、`model.ts`、`tickets.ts`（zod）、`Tickets.module.css`、`tickets.test.ts`。
+  - 新：`portal/screens/tickets/Attachments.tsx`（选图、粘贴、拖入、预览、计数）。
+- 后台：
+  - 改：`admin/screens/tickets/Detail.tsx`、`Detail.module.css`、`api.ts`、`model.ts`、`model.test.ts`。
+  - 新：`admin/screens/tickets/AttachmentView.tsx`（缩略图与大图浮层）。
+- 共用：
+  - 新：`core/authImage.ts`（带令牌取图转 data: URL，带缓存与释放）。
+  - 改：假后端 `dev/mock/portal/tickets.ts`、`dev/mock/admin/tickets.ts`。
+- 与 UI 会话的冲突点：后台的 `Detail.tsx` 与 `Detail.module.css`。抽屉是 `TicketDrawers.tsx`，不冲突。
+
+### 不做
+- 管理员发图片。
+- 视频、文件、GIF、HEIC、SVG、PDF。
+- 往 Telegram 转发图片。
+- 图片的病毒扫描：重新编码后只剩像素数据。
+- CDN 或对象存储。
+- 已解决多久后删图（等用户定）。
+- 用户自行删除已发出的图片。
+
+### 安全清单（每条对应用例）
+1. 魔数判类型：改扩展名的 SVG、HTML、PDF、GIF，伪造 Content-Type，JPEG 头加 HTML 尾的拼接文件 → 拒或只留像素。
+2. 解压炸弹：小体积、超大尺寸的 PNG 与 JPEG → DecodeConfig 阶段拒，不分配大内存。
+3. 体积：超过 10 MB → 413；处理后超过 3 MB → 拒。
+4. 元数据：带 GPS EXIF 的 JPEG 处理后没有 APP1 段，带 tEXt 的 PNG 处理后没有文本块。
+5. 只存新字节：库里的 sha256 与上传原文不同（原文不落库）。
+6. 并发闸：并发打 N 张大图，同时解码的不超过 2 张，其余等待或 503。
+7. 10 张上限：20 路并发各传一张，恰好 10 张成功；客服公开回复后清零，内部备注不清零；累计上限 50 张。
+8. 下载鉴权：别的用户 404，未登录 401；后台能看；已关闭的回 404；响应头逐个断言。
+9. 删除：四条关闭路径各删一次；对账任务删残留、过期暂存、注销用户的附件；`purge_user` 删干净，往返迁移通过。
+10. 限流：第 31 张回 429。
+11. 日志：用例断言上传失败的日志里没有字节内容与文件名。
+
+### 验收
+- Go：
+  - imagesafe 表驱动测试，样图全部为仓库内生成的虚构图；
+  - support 的 PG 用例覆盖上面 1–11 条；
+  - 迁移 up → down → up；
+  - 变异检查：去掉行锁、去掉魔数检查、删除漏掉一条关闭路径，用例都要变红；
+  - lint、deadcode、行数守卫。
+- 前端：typecheck、eslint、相关 vitest、knip；ego-browser 走一遍门户（桌面 1280 与手机 375）与后台工单详情：选图、粘贴、拖入、超过 10 张的提示、看大图。
+- 部署：nginx 渲染测试覆盖两个上传路径的 12m 上限；备份脚本测试覆盖 `--exclude-table-data`。
+- 合入前按 pre-merge-review 自查（涉及权限与迁移）。
+
+### 风险
+- 处理图片吃 CPU：线上主机 CPU 已饱和（见上节）。每张 50–600 ms，并发闸限 2，最坏让上传排队，不影响其它请求。
+- JPEG 截图边缘略糊（见上）；要更清楚可以把截图类改成 q90，代价是体积约大三成，可以之后再调。
+- 库体积：按 50 张工单、每张 10 张图、每张约 0.5 MB 估算，同一时间约 250 MB，关闭即释放（推测量级）。
+- 备份不含图片：恢复后，未关闭工单里的图片看不到，界面显示「图片已删除」。
+
+### 等用户或主会话定
+- 存库还是存盘（推荐存库）；
+- 已解决（resolved）的工单什么时候删图；
+- 前端谁做。
+
+## 工单图片附件：后端实现（2026-11-11，分支 `feat/ticket-images`，本地提交未推送、未部署）
+- 主会话的答复（已执行）：
+  - 存 PG，分两张表：元数据 `ticket_attachments`；字节 `ticket_attachment_blobs`，bytea，STORAGE EXTERNAL，单张上限写在 CHECK 里。备份不排除这两张表，体积由对账任务观测：超过 500 MB 进告警中心，每天一条。
+  - 收 WebP，不收 GIF、HEIC、SVG、PDF；短边 ≤2000、长边 ≤10000；不透明的出 JPEG q80，带透明的出 PNG。
+  - 关闭（closed）时在同一事务里删图。
+  - 已解决（resolved）：用户 11-11 定满 7 天删，由定时任务删整单图片。期间用户回复重开就取消，再解决时重新计时。7 天是常量 `ResolvedAttachmentTTL`，不进后台设置。
+- 与计划不同的地方：
+  - 备份不排除附件表（主会话定）。
+  - 缩略图边长 400（计划写的是 320）。
+  - 关单删图收口在 `repo.UpdateTicket`，不在 `agentStatusCols`。
+  - 重开清空 `resolved_at` 本来就有，「重新计时」不需要另记状态。
+- 范围：
+  - 迁移 00136（两张表、正文 CHECK 放宽、`purge_user_data` 重建）；
+  - `internal/pkg/imagesafe`；
+  - support 的 service、repo、handler，以及对账任务 `support:attachments_sweep`（`7-59/10`）；
+  - identity `DeletedUserIDs`，notify `RaiseStorageAlert`，app 装配；
+  - nginx 只给两个上传路径开 12m。
+  - 规则已同步：module-support、panel-http、deploy-scripts、architecture 表属主与任务表。
+- 证据：
+  - 附件 PG 用例 10 条（真库），handler 用例 6 条，imagesafe 单测，并发闸与日志单测 2 条。
+  - 反证 10 个，全部变红：去行锁（20 路并发成功 15 张）、关单不删、下载不按属主、不查是否已发出、去炸弹尺寸预检、去上传限流、日志带原文、nginx 去 12m、重开不清 resolved_at、6 天就删。
+- 三条张数上限 11-11 改号后又做了一遍反证（真库，Go 1.26.10），每次只改一处，改坏后变红，还原后变绿：
+  - 「并发上传恰好 10 张」：用例 `TestPGAttachmentConcurrentRoundLimit`，20 路同时传，`LockTicket` 用 FOR UPDATE 锁工单行，事务里再数。锁改成 SHARE 后成功 14 张，用例变红。
+  - 「客服公开回复后清零，内部备注不清零」：用例 `TestPGAttachmentLimits`。`RoundCounts` 只数最后一条客服公开回复（`author_kind = 'agent' AND NOT internal_note`）之后上传的图。改成永不清零，或让内部备注也能清零，用例都变红。
+  - 「每单累计 50 张」：同一个用例，传满 5 轮后第 51 张应被拒。去掉 `total >= TicketImageLimit` 的判断后，用例变红。
+- 迁移号：11-11 主会话定由 00137 改为 00136。goose 不允许乱序，线上库在 00135，不能留空号。主会话已排好后面的号：IP 库兜底 00138，hy2 00139。
+- 发布备忘（发布会话照单做；前后端一起发，后端不单独发）：
+  1. 发版前确认线上库在 00135，本迁移是 00136。
+  2. 跑迁移 00136：建两张附件表，换 `ticket_messages` 的正文检查，重建 `purge_user_data`。
+  3. 重跑 `configure-app-role.sql`，给 `pandora_app` 新表的 DML 授权；不跑的话上传与下载会报权限错误。
+  4. nginx 重新渲染并 reload：模板新增两个上传路径的 location（12m、只放 POST），其余路径仍是 2m。先 `nginx -t`，再 reload。
+  5. 只读验收：用测试账号 pandora@gmail.com 在一张工单里传一张图，到后台看能显示；不上传真实用户数据。
+- 未验证：
+  - 真 nginx 上 12m 与 413 信封的实际行为，只有 CI 的 `deploy-nginx-error-pages` 能跑，本机没跑。
+  - 客服发图：当时不做，11-11 用户要了，见「后台客服发图」一节。
+- 下一步：前端（门户、后台、`core/authImage.ts`、mock）。开工前先看 UI 会话 `Detail.tsx` / `Detail.module.css` 的提交状态。
+
+## 工单图片附件：前端（2026-11-11，同分支，本地提交未推送、未部署）
+- 做法：
+  - `core/api.ts` 的请求体可以是 FormData，原样发、不设 Content-Type。
+  - 新增 `core/authImage.ts`：经 `requestRaw` 带令牌取图，核对是图片后转成 data: URL。入口页 CSP 只放 `img-src 'self' data:`，没有 blob:，所以不用 `URL.createObjectURL`。
+  - 门户 `tickets/Attachments.tsx`：
+    - 回复框与新建工单里能选图、粘贴、拖入，选中就上传；
+    - 每张显示上传中或失败原因，可移除；上传中不能发送；
+    - 带图时回复正文可以为空；新建工单正文仍要至少 10 个字；
+    - 前端先拦格式和 10 MB，张数以回包的 `remaining` 与 409 为准；
+    - 会话里显示缩略图，点开用 Sheet 看大图。
+  - 后台 `tickets/AttachmentView.tsx`：消息下面显示缩略图，点开用 ui 的 Modal 看原图，副标题写尺寸和体积。`Detail.tsx` 只加了 import 和一行挂载。
+  - 图片查询用单独一组键（`['portal'|'admin','ticket-images',…]`），`staleTime` 为 Infinity；工单刷新时图片不重新下载。
+  - 假后端：
+    - 公共部分在 `dev/mock/ticket-images.ts`：multipart 取 file 部分、读尺寸、现画演示 PNG；
+    - 门户支持上传、建单与回复挂图、下载、关单删图，上限与文案照 Go；
+    - 后台能看图，种子工单 4820 带两张图；
+    - `MockContext` 加了 `bytes()`，`MockRaw.text` 可以给字节。
+- 证据：
+  - typecheck 通过，`npm run lint`（eslint 加 knip）通过。
+  - 工单相关 vitest 9 个文件、132 条用例通过；新增 `tests/mock-ticket-images.test.ts` 3 条，回包过前端 zod。反证：去掉建单挂图后这组用例变红，改回后通过。
+  - ego-browser 在假后端上走了一遍：
+    - 门户缩略图 2 张，高 120；大图 640×400；
+    - 选一张 GIF 加一张 PNG：GIF 显示「只支持 JPG、PNG、WebP 图片」，PNG 上传完成；移除 GIF 后只发图，新消息带 1 张图、没有正文；
+    - 新建工单带 2 张图，提交后会话里有 2 张；
+    - 375 宽时没有横向溢出，添加按钮 50×50，移除按钮 28×28；
+    - 后台缩略图高 96，大图副标题「640 × 400 · 2 KB」；页面里 `img[onerror]` 为 0。
+  - 截图没拍成：ego 窗口最小化时不能截图，以上以页面状态为证据。
+- 未验证：
+  - 真后端联调（本机没起 serve）；
+  - 粘贴与拖入只有代码，浏览器里没实测；
+  - 真后端的缩略图是 JPEG，假后端回原字节。
+
+## 工单图片附件：后台客服发图（2026-11-11，同分支，本地提交未推送、未部署）
+- 用户原话：「要，做后台」，即后台客服回复工单时也能带图片，可以选图、粘贴、拖入，和用户端一样。
+- 已定的取舍：
+  - 客服的图不占用户这一轮的 10 张，只算进整张工单的 50 张。
+  - 公开回复和内部备注都能带图。
+  - 内部备注上的图，门户既看不到也下载不到：详情和下载都在 SQL 里过滤。
+  - 客服的图跟着工单一起清理。
+  - 限流和门户共用，按账号每小时 30 张。
+- 做法：
+  - 迁移 00137：
+    - `ticket_attachments` 加 `admin_id`；`user_id` 改为可空，两者恰好一个有值；客服的图必须挂在工单上；
+    - 正文检查放开为「用户或客服都可以发空正文」；
+    - Down 先删客服的图，再还原；正文检查加 NOT VALID。
+  - 后端：
+    - 新接口 `POST /v1/tickets/:id/attachments`，对应 `AdminUploadAttachment`；
+    - `AgentReply` 收 `attachment_ids`；
+    - repo 用 `Uploader{ID, Admin}` 区分上传人；
+    - `TicketAttachments` 和 `AttachmentBlob` 按门户与后台分开过滤。
+  - nginx：后台的 12m 上传路径嵌在后台的 `^~` 块里。原因是外层 `^~` 命中后不再看 server 级的正则；`rewrite` 和 `proxy_pass` 都写全了。
+  - 前端：
+    - 待发一排、上传队列、粘贴和拖入挪到 `ui/ImageDrafts.tsx` 与 `ui/image-drafts.ts`，门户和后台共用；
+    - 后台 `Composer` 加了「图片」按钮、粘贴、拖入，`attachment_ids` 进请求体和幂等指纹；
+    - `Composer` 按工单 id 加 key，换工单时不会带走上一张单的图；
+    - 假后端同口径。
+- 证据：
+  - 本机 Go 1.26.10（WSL）：
+    - `go build ./...` 与 `go vet` 通过；
+    - golangci-lint 2.5.0 在 support 包上报 0 issues；gofmt 修了 `model.go`；
+    - `refactorcheck` 通过；所有 Go 文件不超过 800 行。
+  - Go 测试：
+    - support 的 handler、service、task 单测通过；
+    - 真 PG18 用例全过，含新用例 `TestPGAttachmentAgentImages`；
+    - 反证：去掉下载 SQL 里的 `internal_note = false` 后，这条用例在「门户下载内部备注的图」处变红，改回后通过。
+  - 迁移往返：在新建的空维护库 `pandora_test_tickets` 上 up → down → up 通过。共用维护库 `pandora_test` 已被别的分支迁到 134，那里报 out-of-order，与本改动无关。
+  - `render-nginx_test.sh` 通过：12m 恰好出现两次；后台那条在 `^~` 块内，带 rewrite 和后台上游。
+  - 前端：
+    - typecheck、改动文件的 eslint、knip 都通过；
+    - vitest 相关 9 个文件通过；`mock-ticket-images` 新增客服带图回复一条。
+  - ego-browser 在后台假后端上实测：
+    - 选一张图、粘贴一张图，两张都上传完成；
+    - 正文为空时只发图成功，新消息显示「2 张图片」，带 2 张缩略图；
+    - 待发一排清空，没有报错。
+    - 截图没拍成：窗口最小化，以页面状态为证据。
+- 未验证：
+  - 真后端与真 nginx 联调；
+  - 后台窄屏（≤ 639）下回复框的排版；
+  - 拖入只有代码，与粘贴走同一个入口，浏览器里没单独测；
+  - 全量 deadcode 脚本没跑。
+- 上线备忘（在上一节的步骤上补充）：
+  - 迁移跑到 00137；
+  - 重新渲染并 reload nginx，模板这次又多了后台上传那一条；
+  - 重跑 `configure-app-role.sql`。
 
 ## 未完成（按顺序做，next_action 在最后）
 > 下面 A、B、C 三节已做完（见上），只剩 D（构建上线）；D 需要用户授权，不能自行上线。
@@ -2236,3 +2492,10 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **pdnd-dist 29ca5a42（只读查）**：对应提交 29ca5a424（VLESS/VMess mux 子流带来源地址），只在 rel-mx 分支；制品目录 11-11 04:17（CET）生成，清单含版本、序号与 linux-amd64 sha256 1e13547f…，另有 .sig 签名文件；面板机上有签名密钥，签名人推测是它，**未验证**签名过程；谁触发的待查。
 
 - **迁入订阅换档未折算：两笔到期已补回（2026-11-11，用户定「补回天数，选 A」）**：迁入订阅价格快照 0 元、无订单，换套餐折算基数为 0，换档后周期从付款时刻重开，旧剩余时间丢失。两位迁入用户（换档单各 10 元）到期被缩短：一位 2026-12-10 → 补回 2027-01-26，另一位 2026-12-11 → 补回 2027-01-01，套餐不变；经后台 `POST /v1/subscriptions/:id/period-end`（审计 `subscription.period_end_set`，原因写明）改，改前行备份在奥地利机 `/root/backup-comp-20261111/`，回读核对通过。回滚：同接口把到期改回换档后的值。另一位迁入用户（11-09，付 91.2 元买 3 个月）丢了约 40 天旧剩余，同日用户定补：到期 2027-02-09 → 2027-03-21（顺延旧剩余，改前备份在奥地利机 `/root/backup-comp2-20261111/`，同接口回读通过）。**代码修（迁入订阅要带价格依据）未做，等折算口径确认。**
+- **外部 IP 库兜底（2026-11-11，分支 `feat/ip-library-fallback`，本地提交，未合并、未部署、未推送）**：
+  - **做了什么**：ip2region 缺项时用 DB-IP Lite（城市库+ASN 库，MMDB）补国家/省/城市/归属单位，IPv6 走外部库；归属单位**纯真优先**（用户 11-11 定）、外部库兜底；只管展示，风控与封禁仍只认 `ipintel`。库文件月更由 `update-geoip.sh` + `pandora-geoip.timer` 做，面板每 5 分钟看一次文件，换了自动热换，不用重启。状态页新增「IP 归属地库」（库日期，纯真只显示不告警）。画像接口加 `geo` 字段。香港/澳门/台湾不算国内。没加迁移。
+  - **自查后补的两处（主会话 11-11 提）**：①`install-lib.sh` 装完整发布时，xdb 目标已存在且头里生成时间（第 4–7 字节）不早于包内的就不覆盖，免得把月更换上的新库退回旧版（`install_mock_test.sh` 用例 3b，旧 install-lib 下红、新下绿）；②`geoip.go` 的 `search()`/`Close()`/`Versions()` 把对 `ipv6Searcher` 的 nil 判断挪进锁内，`maybeReload` 加 `reloadMu` 防两次换库重叠（`TestLookupConcurrentWithReload`，旧代码 `-race` 下红：DATA RACE，新代码绿，本机 Go 1.26.10 WSL）。
+  - **线上现状**：奥地利机 `/opt/pandora/geoip` 已放好四份新库（DB-IP city/asn 2026-11、ip2region v4 生成于 11-09、v6 生成于 08-14），哈希与来源校验一致；放前的备份在机上 `/root/iplib-20261111/geoip-before`，另有各 `.prev`。线上二进制仍是旧版（rel-h bbcee845），不读 DB-IP，新库对它无影响。
+  - **部署时要手工做三件事（线上由发布会话手工换二进制，不走 install.sh）**：①把 `pandora-geoip.service` 与 `.timer` 装到 `/etc/systemd/system/`，`daemon-reload`，`enable --now pandora-geoip.timer`；②确认 `/opt/pandora/deploy/update-geoip.sh` 存在且可执行；③确认 `/etc/pandora/config.yaml` 里没有覆盖 `geoip.city_db` / `geoip.asn_db` 路径（缺省 `/opt/pandora/geoip/dbip-city-lite.mmdb`、`dbip-asn-lite.mmdb`）。部署后用画像接口对比 16 个 IP。
+  - **回滚**：线上库文件把 `.prev` 或备份目录里的文件 mv 回去（面板 5 分钟内自动换回）；代码回旧二进制。
+  - **未验证**：线上画像接口的真实效果（等部署）；ip2region 许可证（NOASSERTION，待核）；`-race` 以本机 WSL 为准，CI 另跑。

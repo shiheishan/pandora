@@ -258,17 +258,17 @@ func TestMeShapeAndAuth(t *testing.T) {
 	}
 }
 
-func TestChangePasswordAdminAsksReauth(t *testing.T) {
+func TestChangePasswordReturnsOnlyOK(t *testing.T) {
 	p := &authn.Principal{UserID: uuid.New(), SessionID: "s", Audience: authn.AudienceAdmin}
 	f := &fakeSvc{}
 	w := do(newEngine(f, true, p), http.MethodPost, "/v1/me/password", `{"old_password":"a","new_password":"b"}`)
-	if w.Code != http.StatusOK || !f.changed || !strings.Contains(w.Body.String(), `"reauthenticate":true`) {
-		t.Fatalf("status %d %s", w.Code, w.Body)
+	if w.Code != http.StatusOK || !f.changed || w.Body.String() != `{"ok":true}` {
+		t.Fatalf("后台 status %d %s", w.Code, w.Body)
 	}
 	p.Audience = authn.AudiencePublic
 	w = do(newEngine(f, false, p), http.MethodPost, "/v1/me/password", `{"old_password":"a","new_password":"b"}`)
-	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "reauthenticate") {
-		t.Fatalf("门户 status %d %s", w.Code, w.Body)
+	if w.Code != http.StatusOK || w.Body.String() != `{"ok":true}` {
+		t.Fatalf("用户端 status %d %s", w.Code, w.Body)
 	}
 }
 
@@ -396,7 +396,7 @@ func TestAdminUserJSONKeys(t *testing.T) {
 			if cs == nil {
 				t.Fatal("current_subscription 应有对象")
 			}
-			assertKeys(t, cs, "id", "plan_name", "status", "current_period_end", "traffic", "device_limit", "online_devices", "is_trial")
+			assertKeys(t, cs, "id", "plan_name", "status", "current_period_end", "permanent", "traffic", "device_limit", "online_devices", "is_trial")
 			tr, _ := cs["traffic"].(map[string]any)
 			assertKeys(t, tr, "limit", "consumed")
 			if m["balance"] != float64(999) {
@@ -429,8 +429,8 @@ func TestAdminUserJSONKeys(t *testing.T) {
 	subs, _ := det["subscriptions"].([]any)
 	s0, _ := subs[0].(map[string]any)
 	assertKeys(t, s0,
-		"id", "label", "plan_name", "plan_version", "status", "current_period_start", "current_period_end",
-		"amount", "quotas", "device_limit_override", "plan_max_devices",
+		"id", "label", "plan_id", "plan_name", "plan_version", "status", "current_period_start", "current_period_end", "permanent",
+		"amount", "quotas", "device_limit_override", "plan_max_devices", "traffic_override", "traffic_override_bytes", "plan_traffic_bytes", "throttle_override_kbps", "plan_throttle_kbps",
 		"online_devices", "is_trial",
 	)
 	if s0["amount"] != float64(1234) {

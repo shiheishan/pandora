@@ -88,6 +88,7 @@ func (s *Service) Renew(ctx context.Context, in Renewal) (RenewalResult, error) 
 			Restarted:      restart,
 			PreviousEnd:    m.CurrentPeriodEnd,
 			PeriodEnd:      end,
+			Permanent:      m.Permanent,
 		}
 		return nil
 	})
@@ -115,7 +116,8 @@ func (s *Service) restartQuotas(ctx context.Context, m model.Subscription, versi
 	if err != nil {
 		return err
 	}
-	v = withPlanTraffic(v, plan)
+	// 后台设的每期流量覆盖续费恢复后照旧生效（不清除，用户默认决定）
+	v = overridesOf(m).apply(v, plan)
 	before, err := s.rebuildQuotas(ctx, m, v, start, cycleEnd)
 	if err != nil {
 		return err

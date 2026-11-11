@@ -64,6 +64,7 @@ const COMPONENT_NAMES: Record<SystemComponent['key'], string> = {
   subscription_pull: '订阅拉取',
   tls_certs: '域名与证书',
   node_access: '节点访问留证',
+  geo_db: 'IP 归属地库',
 }
 
 const ROW_ACTIONS: Partial<Record<SystemComponent['key'], Target>> = {
@@ -188,6 +189,8 @@ function computeMetric(c: SystemComponent): string {
       const n = (c.metrics.stale ?? 0) + (c.metrics.lossy ?? 0)
       return n === 0 ? '全部正常' : `${n} 台需关注`
     }
+    case 'geo_db':
+      return c.metrics.oldest_days == null ? '—' : `最旧 ${c.metrics.oldest_days} 天`
     case 'tls_certs':
       return c.metrics.min_days_left == null ? '—' : `最短剩 ${c.metrics.min_days_left} 天`
   }

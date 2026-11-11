@@ -137,10 +137,10 @@ function fail(res: ServerResponse, status: number, code: string, message: string
   send(res, status, { error: { code, message, ...(fields ? { fields } : {}), request_id: randomUUID().slice(0, 8) } })
 }
 
-async function readText(req: IncomingMessage): Promise<string> {
+async function readBytes(req: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = []
   for await (const chunk of req) chunks.push(chunk as Buffer)
-  return Buffer.concat(chunks).toString('utf8')
+  return Buffer.concat(chunks)
 }
 
 function parseObject(text: string): Json | null {
@@ -225,8 +225,9 @@ export function mockApi(app: MockApp): Plugin {
     const method = req.method ?? 'GET'
     const path = url.pathname
     const route = `${method} ${path}`
-    let raw: Promise<string> | null = null
-    const text = () => (raw ??= readText(req))
+    let raw: Promise<Buffer> | null = null
+    const bytes = () => (raw ??= readBytes(req))
+    const text = async () => (await bytes()).toString('utf8')
     const base: Omit<AnonContext, 'params'> = {
       app,
       req,
@@ -235,6 +236,7 @@ export function mockApi(app: MockApp): Plugin {
       path,
       query: url.searchParams,
       body: async () => parseObject(await text()),
+      bytes,
       send: (status, body) => send(res, status, body),
       sendRaw: (status, raw) => sendRaw(res, status, raw),
       fail: (status, code, message, fields) => fail(res, status, code, message, fields),
@@ -535,7 +537,7 @@ export function mockApi(app: MockApp): Plugin {
         user.password = newPw
         for (const [token, s] of sessions) if (s.userId === user.userId) sessions.delete(token)
         dropFamiliesOf(user.userId)
-        return send(res, 200, { ok: true, reauthenticate: true })
+        return send(res, 200, { ok: true })
       }
     } else if (route === 'GET /v1/me') {
       return send(res, 200, {

@@ -75,6 +75,7 @@ type IPProfile struct {
 	Events   []Event
 	Listed   string      // allow / deny / 空：订阅范围的名单里有没有这个地址
 	Owner    string      // 归属单位（纯真库），没有数据时为空
+	Geo      GeoView     // 归属地（国家、省、城市、运营商）；IPv6 与海外 IPv4 由外部库兜底，没有数据时全空
 	Node     *NodeIPView // 节点侧：防御现状与用过它的账号；没装配或没有记录为 nil
 }
 
@@ -128,6 +129,9 @@ func (s *Service) IPProfileOf(ctx context.Context, ip string) (IPProfile, error)
 	}
 	if s.owner != nil {
 		out.Owner = s.owner.Lookup(addr)
+	}
+	if s.geo != nil {
+		out.Geo = s.geo.Lookup(addr)
 	}
 	out.Node = s.nodeIPOf(ctx, out.IP)
 	rows, err := s.behavior.FetchByIP(ctx, out.IP, s.clock().Add(-ipProfileDays*24*time.Hour), profileRows)

@@ -52,7 +52,7 @@ func (s *Service) AdminSetPeriodEnd(ctx context.Context, subID uuid.UUID, end ti
 		}
 
 		prev := m.CurrentPeriodEnd
-		ok, err := s.repo.UpdateSubscription(ctx, m.ID, m.Status, map[string]any{"current_period_end": end})
+		ok, err := s.repo.UpdateSubscription(ctx, m.ID, m.Status, map[string]any{"current_period_end": end, "permanent": false})
 		if err != nil {
 			return subErr(err)
 		}

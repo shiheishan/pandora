@@ -114,7 +114,7 @@ func formatTrafficReply(subs []subsvc.Summary, loc *time.Location) string {
 			}
 		}
 
-		lines = append(lines, "到期："+paidExpiry(sub.PeriodEnd, loc))
+		lines = append(lines, "到期："+paidExpiry(sub.PeriodEnd, sub.Permanent, loc))
 		blocks = append(blocks, strings.Join(lines, "\n"))
 	}
 	return strings.Join(blocks, "\n\n")

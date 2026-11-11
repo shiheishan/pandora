@@ -322,7 +322,7 @@ export function Copy(props: {
               {!showNameNudge && (
                 <Row
                   icon="edit"
-                  title={sub.label ? '改名' : '起个名字'}
+                  title="备注"
                   onClick={() => actions.onRename(sub)}
                 />
               )}
@@ -359,7 +359,7 @@ export function Copy(props: {
               {!showNameNudge && (
                 <Row
                   icon="edit"
-                  title={sub.label ? '改名' : '起个名字'}
+                  title="备注"
                   onClick={() => actions.onRename(sub)}
                 />
               )}

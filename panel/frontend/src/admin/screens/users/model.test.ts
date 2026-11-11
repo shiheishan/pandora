@@ -211,20 +211,21 @@ describe('套餐类型与有效期（10-16）', () => {
     expect(planKind({ quotas: [] })).toBe('subscription')
   })
 
-  it('isPermanent / subExpiryView：100 年永久有效、10 天后到期、null 长期有效', () => {
+  it('isPermanent / subExpiryView：看订阅上的 permanent 标记，不看期末日期；订阅套餐也可以永久', () => {
     const horizon100y = new Date(NOW.getTime())
     horizon100y.setFullYear(horizon100y.getFullYear() + 100)
     const end100y = horizon100y.toISOString()
 
-    expect(isPermanent(end100y, NOW)).toBe(true)
-    expect(subExpiryView(end100y, NOW)).toEqual({ text: '永久有效', tone: 'neutral' })
+    // 永久：期末是哨兵、标记为真（一次性套餐与迁入的永久订阅套餐用户同样）
+    expect(isPermanent({ permanent: true })).toBe(true)
+    expect(subExpiryView({ permanent: true, current_period_end: end100y }, NOW)).toEqual({ text: '永久有效', tone: 'neutral' })
 
-    const end10d = days(10)
-    expect(isPermanent(end10d, NOW)).toBe(false)
-    expect(subExpiryView(end10d, NOW)).toEqual({ text: '10 天后到期', tone: 'neutral' })
+    // 期末再远、没有标记也不算永久：以后端的标记为准，前端不从日期猜
+    expect(isPermanent({ permanent: false })).toBe(false)
+    expect(subExpiryView({ permanent: false, current_period_end: days(10) }, NOW)).toEqual({ text: '10 天后到期', tone: 'neutral' })
+    expect(subExpiryView({ permanent: false, current_period_end: end100y }, NOW).text).not.toBe('永久有效')
 
-    expect(isPermanent(null, NOW)).toBe(false)
-    expect(subExpiryView(null, NOW)).toEqual({ text: '长期有效', tone: 'neutral' })
+    expect(subExpiryView({ permanent: false, current_period_end: null }, NOW)).toEqual({ text: '长期有效', tone: 'neutral' })
   })
 })
 
@@ -284,15 +285,22 @@ describe('schema', () => {
     const subscription = {
       id: 's1',
       label: '妈妈的 iPad',
+      plan_id: 'p1',
       plan_name: '标准版',
       plan_version: 1,
       status: 'active',
       current_period_start: days(-20),
       current_period_end: days(10),
+      permanent: false,
       amount: 2500,
       quotas: [],
       device_limit_override: null,
       plan_max_devices: 3,
+      traffic_override: 'plan',
+      traffic_override_bytes: null,
+      plan_traffic_bytes: null,
+      throttle_override_kbps: null,
+      plan_throttle_kbps: null,
       online_devices: 0,
       is_trial: false,
     }

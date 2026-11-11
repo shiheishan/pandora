@@ -332,6 +332,18 @@ export const dash: MockModule = {
             message: '证书需要关注：example.test（剩 9 天）',
           },
           { key: 'node_access', state: 'warn', metrics: { stale: 1, lossy: 0 }, message: '节点访问留证需要关注（很久没上报：示例节点）' },
+          {
+            key: 'geo_db',
+            state: 'ok',
+            metrics: {
+              oldest_days: 14,
+              dbs: [
+                { name: 'ip2region IPv4 库', built_on: '2026-10-28', days_old: 14 },
+                { name: 'DB-IP 城市库', built_on: '2026-11-01', days_old: 10 },
+                { name: '纯真库（无自动更新）', built_on: '2024-09-25', days_old: 777 },
+              ],
+            },
+          },
         ],
       })
     },

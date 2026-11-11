@@ -245,6 +245,10 @@ type GeoIP struct {
 	IPv6DB string `mapstructure:"ipv6_db"`
 	// QQWryDB 是纯真 qqwry.dat 路径，只用于后台 IP 画像的「归属单位」；空或文件不在就不显示。
 	QQWryDB string `mapstructure:"qqwry_db"`
+	// CityDB / ASNDB 是外部 MMDB 兜底库（DB-IP Lite 城市库与 ASN 库）路径：ip2region 与纯真缺项时补国家、省、城市、运营商，
+	// 只用于展示，不进判定。空或文件不在就不用；月更由 deploy/update-geoip.sh 原子替换，进程自己检测并换新。
+	CityDB string `mapstructure:"city_db"`
+	ASNDB  string `mapstructure:"asn_db"`
 }
 
 // Observability 是 serve 进程的观测配置。

@@ -91,6 +91,7 @@ type goldenExpired struct {
 type goldenProfile struct {
 	Site               string `json:"site"`
 	Label              string `json:"label"`
+	Plan               string `json:"plan"`
 	ProfileName        string `json:"profile_name"`
 	ContentDisposition string `json:"content_disposition"`
 }

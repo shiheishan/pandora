@@ -28,7 +28,9 @@ type AdminQuota struct {
 
 // AdminSub 是后台看到的一份订阅。
 type AdminSub struct {
-	ID          uuid.UUID
+	ID uuid.UUID
+	// PlanID 是这一份现在的套餐（后台换套餐选目标时排除它、按它的类型筛候选）
+	PlanID      uuid.UUID
 	Label       *string
 	PlanName    string
 	PlanVersion int
@@ -38,6 +40,8 @@ type AdminSub struct {
 	Live        bool
 	PeriodStart time.Time
 	PeriodEnd   time.Time
+	// Permanent 是订阅上的永久标记（subscription 的 `permanent` 列）：期末是远期哨兵，后台不写天数
+	Permanent bool
 	// Amount 是订阅上的价格快照
 	Amount decimal.Decimal
 	// Quotas 按 metric 升序、同一指标内周期起点倒序；永不为 nil
@@ -45,6 +49,13 @@ type AdminSub struct {
 	// DeviceLimitOverride 是管理员覆盖（nil 沿用套餐版本，0 不限）；PlanMaxDevices 是锁定版本的设备数（nil 不限）
 	DeviceLimitOverride *int
 	PlanMaxDevices      *int
+	// TrafficOverride 是每期流量的长期覆盖方式：plan（跟随套餐）/ limit / unlimited；TrafficOverrideBytes 只在 limit 时有值。
+	// PlanTrafficBytes 是锁定版本的每期流量（nil 不限）。ThrottleOverrideKbps 是限速覆盖（nil 跟随套餐，0 不限），PlanThrottleKbps 是版本限速（nil 不限）
+	TrafficOverride      string
+	TrafficOverrideBytes *int64
+	PlanTrafficBytes     *int64
+	ThrottleOverrideKbps *int
+	PlanThrottleKbps     *int
 	// OnlineDevices 是在线设备数（计数口读失败时按 0）
 	OnlineDevices int
 	// IsTrial 是注册试用发的那一份（subscription_trials 里有它；续过费仍算）

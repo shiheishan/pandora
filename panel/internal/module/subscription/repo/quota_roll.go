@@ -22,6 +22,9 @@ type QuotaRollCandidate struct {
 	SubPeriodEnd          time.Time `gorm:"column:sub_period_end"`
 	SnapshotInterval      string    `gorm:"column:snapshot_interval"`
 	SnapshotIntervalCount int       `gorm:"column:snapshot_interval_count"`
+	// 订阅上的每期流量覆盖（00135）：流量主行滚进新周期时按它写上限
+	TrafficLimitOverride     *int64 `gorm:"column:traffic_limit_override"`
+	TrafficUnlimitedOverride bool   `gorm:"column:traffic_unlimited_override"`
 }
 
 // QuotaRoll 是一条配额行滚动后的新周期；SetLimit 为真时上限改成 Limit（nil 为不限），否则不动上限。
@@ -66,7 +69,8 @@ func (r *Repo) LockDueQuotaRolls(ctx context.Context, now time.Time, limit int) 
 	var out []QuotaRollCandidate
 	err := r.d.Conn(ctx).Raw(`
 		SELECT qb.id, qb.subscription_id, s.user_id, s.plan_id, s.plan_version_id, qb.metric, qb.period, qb.period_start, qb.period_end,
-		       s.current_period_end AS sub_period_end, s.snapshot_interval, s.snapshot_interval_count
+		       s.current_period_end AS sub_period_end, s.snapshot_interval, s.snapshot_interval_count,
+		       s.traffic_limit_override, s.traffic_unlimited_override
 		  FROM quota_balances qb
 		  JOIN subscriptions s ON s.id = qb.subscription_id`+quotaRollDueWhere+`
 		 ORDER BY qb.id

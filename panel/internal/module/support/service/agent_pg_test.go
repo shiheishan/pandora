@@ -271,7 +271,7 @@ func TestQueueFiltersAndShape(t *testing.T) {
 	if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: "内", InternalNote: true}); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.UserReply(uctx, tk.ID, "用户再说话", nil); err != nil {
+	if err := e.svc.UserReply(uctx, tk.ID, "用户再说话", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.svc.SetStatus(actx, StatusInput{TicketID: tk.ID, Status: StatusEscalated}); err != nil {

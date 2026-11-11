@@ -55,6 +55,14 @@ func TestLegacyOrders(t *testing.T) {
 	if err != nil || list.Total != 1 || list.Orders[0].UserEmail != e.users.emails[b] {
 		t.Fatalf("后台按邮箱搜 %+v err=%v", list, err)
 	}
+	// 用户详情「历史订单」页签：按用户筛，分页的总数是这个人的
+	byUser, err := e.svc.AdminLegacyOrders(asAdmin(ctx, admin), LegacyFilter{UserID: &a, Limit: 2})
+	if err != nil || byUser.Total != 3 || len(byUser.Orders) != 2 || byUser.Orders[0].UserID != a || byUser.Orders[0].UserEmail != e.users.emails[a] {
+		t.Fatalf("后台按用户 %+v err=%v", byUser, err)
+	}
+	if none, err := e.svc.AdminLegacyOrders(asAdmin(ctx, admin), LegacyFilter{UserID: &admin, Limit: 10}); err != nil || none.Total != 0 || len(none.Orders) != 0 {
+		t.Fatalf("没有历史订单的人 %+v err=%v", none, err)
+	}
 
 	sb, err := e.svc.SalesBreakdown(ctx, paid.Add(-time.Hour), time.Now().UTC())
 	if err != nil {

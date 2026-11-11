@@ -27,3 +27,8 @@ func (s *Service) Contacts(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]
 	}
 	return out, nil
 }
+
+// DeletedUserIDs 这些用户里已注销的（工单附件对账用，无锁读）；ids 为空不查库。
+func (s *Service) DeletedUserIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+	return s.repo.DeletedUserIDs(ctx, ids)
+}

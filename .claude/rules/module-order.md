@@ -39,6 +39,7 @@ paths:
   - 券只按套餐限定（`promosvc.Target{UserID, PlanID, Subtotal}`）；新购、续费、叠加、换套餐给套餐 id；充值与流量重置不用券。
   - 续费只许订阅套餐（catalog `UseRenewal` 拒一次性与关了续费的）；续费单的订单行记套餐当前版本，提前续费由配额滚动在新周期开始时切过去，过期恢复当场切。
   - 换套餐剩余价值（`proration.go`，可以跨类型）：原订阅是订阅套餐 `= 本周期付费合计 × 剩余付费时间比`（付费天数先用、赠天最后用，不看流量）；是一次性套餐 `= 本周期付费合计（含叠加单）× min(剩余付费天数比, 剩余付费流量比)`：天数与流量都只算付费单买下的（天数 = 各付费单价格有效天数之和，流量 = 各付费单订单行快照的 total 流量之和），礼品卡叠加送的天数最后用、送的流量不进上限、已用量全记在付费上；付费买下永久的天数比按 1，送成永久的仍按付费天数；不限流量的流量比按 1。向零截断到分，比值交叉相乘。
+  - 迁入订阅（本周期的开通事件是迁入工具写的，没有订单、价格快照 0 元；2026-11-11 用户选「按月价估」）：只限订阅套餐，`loadBases` 在本周期没有付费订单时调 `subs.ImportedPeriodsBySubscriptions` 判断，再用 `catalog.MonthlyPrices` 取套餐在售月价，`basisOf` 把整个本周期按付费算：`PaidSpan = min(周期长, 365 天)`，`Value = 月价 × PaidSpan / 30 天`（向下取到分），所以剩余价值 = 月价 × 剩余付费时间 / 30 天，抵不完的照常退进余额；超出 365 天的部分当赠送最后用、不折钱（有到期日在百年后的迁入订阅，不设上限会退出几万元）。月价是现价、不是旧站实付，只是估价；套餐没有按月价、一次性套餐、迁入后续过费或换过档（周期已重起、有订单）的不走这条，仍按订单算。用例 `service/change_imported_pg_test.go`。
   - 余额抵扣 `PlanBalance`；换套餐零头免除 `WaiveSmallDue`（仅 upgrade 单，上限 99 分，单独记 `waived_amount`，不并入券折扣）。
 - 换套餐与购买落点：
   - 同一订阅同时只许一张未完结的续费、叠加或变更单（库约束 `orders_one_open_subscription_change` 覆盖 renewal、upgrade、stack，建单先拦截回 409 `ErrOpenChange`）。
@@ -100,7 +101,7 @@ paths:
 ## 迁入的旧站历史订单（V-79，2026-11-05，迁移 00098）
 - 七七云（Xboard）的历史订单进只读表 `legacy_orders`（order 模块属主，`model.LegacyOrder`、`repo/legacy.go`、`service/legacy.go`、`handler/legacy.go`），**不进 `orders`**：旧单没有价格档、预留、支付记录和账本交易，硬塞会违反约束、让数据巡检报警、把迁移前收入灌进收入曲线。不进账本、不进巡检、不计佣；`commission_amount` / `referrer_user_id` 只是留档（这一单当时给邀请人的佣金）。
 - 状态 `completed` / `cancelled` / `offset`（Xboard 2/3/4：已取消、已完成、已折抵），种类 `new` / `renewal` / `upgrade` / `reset_traffic`（Xboard type 1–4）；(来源, 订单 id) 与 (来源, 订单号) 各自唯一，重跑跳过。
-- 读口：门户 `GET v1/legacy-orders`（本人，响应不带用户信息，不收 q）、后台 `GET v1/legacy-orders`（`q` 搜订单号或邮箱，带 `user_id` / `user_email`）；金额整数分。
+- 读口：门户 `GET v1/legacy-orders`（本人，响应不带用户信息，不收 q、不认 user_id）、后台 `GET v1/legacy-orders`（`q` 搜订单号或邮箱，带 `user_id` / `user_email`；2026-11-11 起可选查询参数 `user_id` 按用户筛，走 `legacy_orders_user_idx`，给用户详情「历史订单」页签用，不是合法 uuid 时与订单列表同样回 422 `fields.user_id`「格式不正确」）；金额整数分。响应里没有支付凭证类字段：`trade_no` 是旧站自己的订单号（不是渠道流水号，门户也原样显示、后台按它搜），`payment_name` 是支付方式名。守卫 `handler/legacy_test.go` 的 `TestAdminLegacyOrdersByUser`、`service/legacy_pg_test.go`。
 - 报表接入：仪表盘销售拆分 `SalesBreakdown` 把 `legacy_orders` 并进去（口径同 `salesOrderCond`：已完成或已折抵、新购/续费/升级、按 `paid_at`；套餐按名字归并）；到期前瞻在订阅没有面板付费订单时用 `LegacyLastPaidByUser`（所有者最近一笔新购或续费）估续费额。
 - 迁入命令 `pandora import-xboard-history --file orders-all.ndjson [--apply]`（`app/import_xboard_history.go`，默认演练后回滚）：订单、佣金记录（按订单号挂到订单上）和邀请码一起写；邮箱对不上账号的行跳过并计数。
 

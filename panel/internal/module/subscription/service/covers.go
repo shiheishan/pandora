@@ -9,6 +9,7 @@ package service
 import (
 	"context"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -115,6 +116,10 @@ func (s *Service) ResolveDoH(ctx context.Context, req DoHRequest) ([]byte, error
 	}
 	if s.nodes == nil {
 		return nil, ErrDeliveryUnavailable
+	}
+	// 站点级密钥（pdk- 开头）走自己的通道：不属于任何订阅，答伪装域名表全表（doh_keys.go）
+	if strings.HasPrefix(req.Token, dohKeyTokenPrefix) {
+		return s.resolveKeyDoH(ctx, d, req)
 	}
 	auth, err := s.authenticate(ctx, d, req.Prefix, req.Token, render.UAFamily(reqmeta.From(ctx).UserAgent))
 	if err != nil {

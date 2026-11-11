@@ -284,7 +284,7 @@ function columns(now: Date, run: (u: UserRow, key: RowActionKey) => void): Table
           {/* 手机上套餐列隐藏，套餐与到期并进这一格（样稿 m-only） */}
           <span className={`${listCss.small} m-only`}>
             {u.current_subscription
-              ? `${u.current_subscription.plan_name}${u.current_subscription.is_trial ? '（试用）' : ''} · ${subExpiryView(u.current_subscription.current_period_end, now).text}`
+              ? `${u.current_subscription.plan_name}${u.current_subscription.is_trial ? '（试用）' : ''} · ${subExpiryView(u.current_subscription, now).text}`
               : '无套餐'}
           </span>
         </div>
@@ -307,7 +307,7 @@ function columns(now: Date, run: (u: UserRow, key: RowActionKey) => void): Table
       render: (u) => {
         const s = u.current_subscription
         if (!s) return <span className={listCss.muted}>无套餐</span>
-        const exp = subExpiryView(s.current_period_end, now)
+        const exp = subExpiryView(s, now)
         return (
           <div className={listCss.stack}>
             <span className={listCss.oneLine} title={s.plan_name}>

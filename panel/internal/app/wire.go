@@ -219,6 +219,16 @@ func buildServices(r *runtime) (*services, error) {
 			zap.String("ipv4_db", cfg.GeoIP.IPv4DB), zap.String("ipv6_db", cfg.GeoIP.IPv6DB), zap.Error(err))
 	} else {
 		geo = g
+		// 外部 MMDB 兜底库（城市 + ASN）：缺文件只记 Info，打不开才 Warn，都不影响启动
+		switch ext, extErr := geoip.OpenExternal(cfg.GeoIP.CityDB, cfg.GeoIP.ASNDB, r.log); {
+		case extErr == nil:
+			g.UseExternal(ext)
+		case errors.Is(extErr, geoip.ErrNoDatabase):
+			r.log.Info("没有外部 IP 兜底库文件，海外与 IPv6 归属地只用 ip2region", zap.String("city_db", cfg.GeoIP.CityDB))
+		default:
+			r.log.Warn("打开外部 IP 兜底库失败，只用 ip2region",
+				zap.String("city_db", cfg.GeoIP.CityDB), zap.String("asn_db", cfg.GeoIP.ASNDB), zap.Error(extErr))
+		}
 	}
 	identitySvc.UseGeo(geo)
 	nodeSvc.UseGeo(geo)
@@ -227,15 +237,23 @@ func buildServices(r *runtime) (*services, error) {
 	// 防御中心：名单、模式、拦截事件与统计；判定在进程内，由订阅拉取等入口直接调 Check
 	guardSvc := guardsvc.New(guardrepo.New(r.db), auditSvc, limiter)
 	guardSvc.UseIPClass(nodeSvc)
-	// 纯真库（归属单位，只给后台 IP 画像看）：没放文件只记 Info，文件在却打不开才 Warn，都不影响启动
+	// 纯真库（归属单位，只给后台 IP 画像看）：没放文件只记 Info，文件在却打不开才 Warn，都不影响启动。
+	// 归属单位分层：纯真库优先，没有结果再用外部库的 AS 组织名（IPv6 与海外 IPv4）；两样都没有画像该栏为空
+	var qq *qqwry.DB
 	if p := strings.TrimSpace(cfg.GeoIP.QQWryDB); p != "" {
 		if _, statErr := os.Stat(p); errors.Is(statErr, fs.ErrNotExist) {
-			r.log.Info("没有纯真库文件，IP 画像不显示归属单位", zap.String("qqwry_db", p))
+			r.log.Info("没有纯真库文件，IP 画像的归属单位只用外部库", zap.String("qqwry_db", p))
 		} else if q, err := qqwry.Open(p); err != nil {
-			r.log.Warn("打开纯真库失败，IP 画像不显示归属单位", zap.String("qqwry_db", p), zap.Error(err))
+			r.log.Warn("打开纯真库失败，IP 画像的归属单位只用外部库", zap.String("qqwry_db", p), zap.Error(err))
 		} else {
-			guardSvc.UseOwner(q)
+			qq = q
 		}
+	}
+	if ext := geo.External(); qq != nil || ext != nil {
+		guardSvc.UseOwner(ownerChain{q: qq, ext: ext})
+	}
+	if geo != nil {
+		guardSvc.UseGeo(guardGeo{r: geo})
 	}
 	// 异常来源先过人机验证：配置与核对都走 identity 已有的人机验证（与登录、注册同一套服务商与密钥）
 	guardSvc.UseChallenger(identitySvc)
@@ -362,6 +380,8 @@ func buildServices(r *runtime) (*services, error) {
 	supportSvc.UseReplyNotifier(supportReplyNotifier{n: notifySvc})
 	// 后台换链接、后台开待付单：在同一事务里经 notify 通知用户（用户 10-21 定；门户自己换、赠送与线下开单不通知）
 	subSvc.UseLinkNotifier(subLinkNotifier{n: notifySvc})
+	// 后台「调整」表单里的备注是属主账号的后台备注（表归 identity）
+	subSvc.UseAdminNotes(identitySvc)
 	orderSvc.UsePendingNotifier(orderPendingNotifier{n: notifySvc})
 	auditSvc.UseResourceLabeler(supportsvc.ResourceTicket, supportSvc.TicketLabels)
 
@@ -381,6 +401,7 @@ func buildServices(r *runtime) (*services, error) {
 	// 工单规则（须等客服回复、自动关闭）在 settings；建单与用户回复时经 notify 往管理员群组排提醒
 	supportSvc.UseSettings(settingsSvc)
 	supportSvc.UseAdminNotifier(supportAdminNotifier{n: notifySvc})
+	supportSvc.UseAttachmentAlerts(supportAttachmentAlerts{n: notifySvc})
 	// 节点防御告警（规则包被拒收、断路器、防御层熄火、事件激增）经 notify 往管理员群组排提醒
 	nodeSvc.UseDefenseAlerts(nodeDefenseAlerts{n: notifySvc})
 	accessSvc.UseHealthAlerts(accessHealthAlerts{n: notifySvc}, nodeSvc)
@@ -404,7 +425,7 @@ func buildServices(r *runtime) (*services, error) {
 	reportSvc := reportsvc.New(reportrepo.New(r.db), txm, auditSvc, reportsvc.Deps{
 		Settings: settingsSvc, Users: identitySvc, Subscriptions: subSvc, Nodes: nodeSvc, Ledger: ledgerSvc,
 		Orders: orderSvc, Payments: paymentSvc, Plans: catalogSvc, Commissions: commissionSvc, Giftcards: giftcardSvc, Tickets: supportSvc,
-		Notices: notifySvc, Activity: auditSvc, Redis: reportRedis{c: r.redis}, Domains: reportDomains{st: settingsSvc, sub: subSvc}, Access: reportAccess{a: accessSvc},
+		Notices: notifySvc, Activity: auditSvc, Redis: reportRedis{c: r.redis}, Domains: reportDomains{st: settingsSvc, sub: subSvc}, Access: reportAccess{a: accessSvc}, GeoDBs: reportGeoDBs{geo: geo, qq: qq},
 		Queues: reportQueues{in: inspector},
 	}, reportsvc.Options{BackupDir: cfg.Backup.Dir})
 	reportSvc.UseCache(r.redis)

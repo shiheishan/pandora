@@ -40,6 +40,8 @@ type Service interface {
 	AdminGrantTraffic(ctx context.Context, subID uuid.UUID, bytes int64, reason string) (service.AdminTrafficGrantResult, error)
 	AdminResetTraffic(ctx context.Context, subID uuid.UUID, note string) (int64, error)
 	AdminSetDeviceLimit(ctx context.Context, subID uuid.UUID, limit *int) error
+	AdminSetTrafficOverride(ctx context.Context, subID uuid.UUID, mode string, limit *int64) error
+	AdminSetSpeedOverride(ctx context.Context, subID uuid.UUID, kbps *int) error
 	Pull(ctx context.Context, req service.PullRequest) (service.PullResult, error)
 	PathPrefix(ctx context.Context) (string, error)
 	ImportPage(ctx context.Context, req service.ImportRequest) (service.ImportView, error)
@@ -57,7 +59,10 @@ type Service interface {
 	AdminReveal(ctx context.Context, subID uuid.UUID, reason string) (service.AdminRevealResult, error)
 	AdminSetPeriodEnd(ctx context.Context, subID uuid.UUID, end time.Time, reason string) (service.AdminSetPeriodEndResult, error)
 	AdminSetQuotaLimit(ctx context.Context, subID uuid.UUID, metric, period string, limit *int64, reason string) error
+	AdminChangePlan(ctx context.Context, subID, planID uuid.UUID) (service.AdminPlanChangeResult, error)
+	AdminAdjust(ctx context.Context, subID uuid.UUID, a service.AdminAdjustment) ([]string, error)
 	DomainService
+	DoHKeyService
 }
 
 var _ Service = (*service.Service)(nil)
@@ -176,6 +181,9 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/subscriptions/:id/traffic-pack", k.RequireAuth, k.Idempotency(TrafficGrantIdempotencyScope), h.adminGrantTraffic)
 	v1.POST("/subscriptions/:id/traffic-reset", k.RequireAuth, k.Idempotency(TrafficResetIdempotencyScope), h.adminResetTraffic)
 	v1.POST("/subscriptions/:id/device-limit", k.RequireAuth, h.adminSetDeviceLimit)
+	// 长期覆盖（每期流量、限速）：设成同一个值不写审计，不挂幂等
+	v1.POST("/subscriptions/:id/traffic-override", k.RequireAuth, h.adminSetTrafficOverride)
+	v1.POST("/subscriptions/:id/speed-override", k.RequireAuth, h.adminSetSpeedOverride)
 	// 换掉别人的链接会让他所有设备断开：要近期重认证；不是「多一份」的操作，不挂幂等
 	v1.POST("/subscriptions/:id/rotate", k.RequireAuth, h.adminRotateLink)
 	// 二次开发：后台查看订阅地址（需近期重认证 + 原因 + 审计）
@@ -183,10 +191,19 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/subscriptions/:id/reveal", k.RequireAuth, h.adminRevealLink)
 	v1.POST("/subscriptions/:id/period-end", k.RequireAuth, h.adminSetPeriodEnd)
 	v1.POST("/subscriptions/:id/quota", k.RequireAuth, h.adminSetQuotaLimit)
+	// 后台直接换套餐：只改套餐与锁定版本，其余不变；同一目标重发回 409，不挂幂等
+	v1.POST("/subscriptions/:id/change-plan", k.RequireAuth, h.adminChangePlan)
+	// 「调整」表单：一次提交多项，一个事务、逐项审计；同值的项不写，不挂幂等
+	v1.POST("/subscriptions/:id/adjust", k.RequireAuth, h.adminAdjust)
 	// 订阅域名分组：整份替换，影响之后新生成的所有订阅链接；保存要近期重认证（审计在 service）
 	v1.GET("/subscription-domains", k.RequireAuth, h.adminDomains)
 	v1.PUT("/subscription-domains", k.RequireAuth, h.adminSaveDomains)
 	v1.GET("/subscription-import-stats", k.RequireAuth, h.adminImportStats)
+	// 站点级 DoH 密钥：新建返回一次性明文，标签唯一（重发回 409），不挂幂等；改限额、吊销同值重发结果一样
+	v1.GET("/doh-keys", k.RequireAuth, h.adminDoHKeys)
+	v1.POST("/doh-keys", k.RequireAuth, h.adminCreateDoHKey)
+	v1.PATCH("/doh-keys/:id", k.RequireAuth, h.adminUpdateDoHKey)
+	v1.POST("/doh-keys/:id/revoke", k.RequireAuth, h.adminRevokeDoHKey)
 }
 
 // RegisterRoot 注册订阅链接拉取 GET /:prefix/:token：公开、不在 /v1 下（链接里出现 /v1/subscribe 这样的字样等于自带指纹）。

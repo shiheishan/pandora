@@ -9,6 +9,7 @@ import { trafficRoutes } from './users-traffic.ts'
 import { userTimelineRoutes } from './users-timeline.ts'
 import { opsRoutes } from './users-ops.ts'
 import { subEditRoutes } from './users-sub-edit.ts'
+import { adjustRoutes } from './users-adjust.ts'
 
 // ---------------------------------------------------------------------------
 // 数据：确定性生成，vite 重启即复原。前 6 个用户的 id 与仪表盘流量排行里的一致，
@@ -31,6 +32,8 @@ export interface Sub {
   kind?: 'subscription' | 'one_time'
   current_period_start: string | null
   current_period_end: string | null
+  /** 永久（后端订阅上的 permanent 列）：期末是 100 年后的哨兵 */
+  permanent: boolean
   amount: number
   /** 订单与收款假后端还在读，那边改完后删 */
   currency: string
@@ -38,6 +41,13 @@ export interface Sub {
   traffic_used: number
   device_limit_override: number | null
   plan_max_devices: number | null
+  /** 每期流量的长期覆盖（Go 迁移 00135），缺省跟随套餐；limit 时覆盖值就是 traffic_limit */
+  traffic_override?: 'plan' | 'limit' | 'unlimited'
+  /** 锁定版本的每期流量；缺省取 traffic_limit（没设过覆盖时两者相同） */
+  plan_traffic_bytes?: number | null
+  /** 限速覆盖（kbps，0 不限），缺省跟随套餐；plan_throttle_kbps 是版本限速，缺省不限 */
+  throttle_override_kbps?: number | null
+  plan_throttle_kbps?: number | null
   online_devices: number
   /** 订单与收款假后端还在读，那边改完后删 */
   /** 本期送的量，缺省 0 */
@@ -141,6 +151,7 @@ function makeSub(i: number, j: number, state: 'live' | 'expired'): Sub {
     status,
     current_period_start: new Date(start).toISOString(),
     current_period_end: new Date(end).toISOString(),
+    permanent: false,
     amount: price,
     currency: 'CNY',
     traffic_limit: limit,
@@ -218,6 +229,7 @@ user3.subs.push({
   kind: 'one_time',
   current_period_start: new Date(user3Start).toISOString(),
   current_period_end: user3End.toISOString(),
+  permanent: true,
   amount: 9900,
   currency: 'CNY',
   traffic_limit: 500 * GiB,
@@ -244,6 +256,7 @@ user4.subs.push({
   kind: 'one_time',
   current_period_start: new Date(user4Start).toISOString(),
   current_period_end: new Date(user4End).toISOString(),
+  permanent: false,
   amount: 1900,
   currency: 'CNY',
   traffic_limit: 100 * GiB,
@@ -324,6 +337,7 @@ function row(u: User) {
           plan_name: cs.plan_name,
           status: cs.status,
           current_period_end: cs.current_period_end,
+          permanent: cs.permanent,
           traffic: { limit: cs.traffic_limit, consumed: cs.traffic_used },
           device_limit: effectiveLimit(cs),
           online_devices: cs.online_devices,
@@ -402,11 +416,13 @@ function detail(u: User) {
       .map((s) => ({
         id: s.id,
         label: s.label,
+        plan_id: s.plan_id,
         plan_name: s.plan_name,
         plan_version: s.plan_version,
         status: s.status,
         current_period_start: s.current_period_start,
         current_period_end: s.current_period_end,
+        permanent: s.permanent,
         amount: s.amount,
         quotas: [
           {
@@ -419,6 +435,11 @@ function detail(u: User) {
         ],
         device_limit_override: s.device_limit_override,
         plan_max_devices: s.plan_max_devices,
+        traffic_override: s.traffic_override ?? 'plan',
+        traffic_override_bytes: s.traffic_override === 'limit' ? s.traffic_limit : null,
+        plan_traffic_bytes: s.plan_traffic_bytes !== undefined ? s.plan_traffic_bytes : s.traffic_limit,
+        throttle_override_kbps: s.throttle_override_kbps ?? null,
+        plan_throttle_kbps: s.plan_throttle_kbps ?? null,
         online_devices: s.online_devices,
         is_trial: s.trial ?? false,
       })),
@@ -677,6 +698,8 @@ const users_: MockModule = {
     // 后台改邮箱 / 显示名与备注 / 邀请人、注销（users-edit.ts）；改单份订阅的到期与流量上限（users-sub-edit.ts）
     ...editRoutes({ users }),
     ...subEditRoutes({ users }),
+    // 「调整」表单：逐项交给上面的单项路由，失败整笔还原（users-adjust.ts）
+    ...adjustRoutes({ users, route: (key) => users_.routes![key]! }),
     // 余额流水（只读，users-ledger.ts）
     ...ledgerRoutes(ledgerDeps),
     // 邀请与佣金（只读，users-referral.ts）

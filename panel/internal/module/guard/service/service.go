@@ -75,6 +75,7 @@ type Service struct {
 	lim   Limiter
 	class IPClassifier
 	owner OwnerLookup
+	geo   GeoLookup
 	node  NodeSide
 	paid  PaidSource
 
@@ -142,6 +143,23 @@ type OwnerLookup interface {
 
 // UseOwner 接上归属单位查询。
 func (s *Service) UseOwner(o OwnerLookup) { s.owner = o }
+
+// GeoView 是来源 IP 的归属地（国家、省、城市、运营商），只给后台画像看，不参与判定。
+type GeoView struct {
+	Country string
+	Region  string
+	City    string
+	ISP     string
+	Display string
+}
+
+// GeoLookup 查来源 IP 的归属地（ip2region 优先，缺项由外部库补）。可选端口：没放数据文件就不注入，画像里该栏为空，所以不算 MissingPorts。
+type GeoLookup interface {
+	Lookup(addr netip.Addr) GeoView
+}
+
+// UseGeo 接上归属地查询。
+func (s *Service) UseGeo(g GeoLookup) { s.geo = g }
 
 func (s *Service) clock() time.Time {
 	if s.now != nil {

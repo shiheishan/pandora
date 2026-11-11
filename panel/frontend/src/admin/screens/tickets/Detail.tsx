@@ -5,6 +5,7 @@ import { isApiError } from '../../../core/api'
 import { Button, Empty, Skeleton, Tag } from '../../../ui'
 import { Avatar } from '../../kit'
 import { useInvalidateTickets, useTicketDetail, type TicketDetail } from './api'
+import { AttachmentView } from './AttachmentView'
 import { Composer } from './Composer'
 import { useTicketControls } from './Controls'
 import type { TicketDrawer } from './drawer'
@@ -137,7 +138,8 @@ function Loaded({ t, backHref, drawer, drawerHref, onDrawer }: { t: TicketDetail
           )}
         </header>
         <Messages t={t} now={now} />
-        <Composer ticket={t} />
+        {/* 换工单时整块重挂：待发的图是传在上一张工单上的，不能带过去 */}
+        <Composer key={t.id} ticket={t} />
       </section>
       {!compact && <Props t={t} controls={controls} userHref={userHref} orderHref={orderHref} />}
       {controls.dialogs}
@@ -194,7 +196,8 @@ function Messages({ t, now }: { t: TicketDetail; now: Date }) {
                   <b>{v.who}</b> · {v.at}
                   {v.kind === 'note' && <Tag tone="warn">仅内部可见</Tag>}
                 </div>
-                <div className={css.bb}>{m.body}</div>
+                {m.body && <div className={css.bb}>{m.body}</div>}
+                <AttachmentView ticketId={t.id} attachments={m.attachments} />
               </div>
             </div>
           </Fragment>

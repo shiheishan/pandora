@@ -5,8 +5,10 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/aegispanel/aegis/internal/module/order/service"
+	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/httpx"
 	"github.com/aegispanel/aegis/internal/pkg/pagination"
 )
@@ -95,12 +97,20 @@ func (h *Handler) myLegacyOrders(c *gin.Context) {
 	httpx.OK(c, out)
 }
 
-// adminLegacyOrders 后台历史订单列表。
+// adminLegacyOrders 后台历史订单列表；user_id 可选（用户详情「历史订单」页签），格式不对与订单列表同样回 422 fields.user_id。
 func (h *Handler) adminLegacyOrders(c *gin.Context) {
 	f, err := legacyFilter(c, adminListDefault)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
+	}
+	if raw := strings.TrimSpace(c.Query("user_id")); raw != "" {
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			httpx.Fail(c, errs.Invalid(map[string]string{"user_id": "格式不正确"}))
+			return
+		}
+		f.UserID = &id
 	}
 	res, err := h.svc.AdminLegacyOrders(c.Request.Context(), f)
 	if err != nil {

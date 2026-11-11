@@ -64,6 +64,7 @@ func (s *Service) CloseUserSubscriptions(ctx context.Context, userID uuid.UUID, 
 				cols := map[string]any{}
 				if m.CurrentPeriodEnd.After(now) && now.After(m.CurrentPeriodStart) {
 					cols["current_period_end"] = now
+					cols["permanent"] = false
 				}
 				if err := s.transition(ctx, m, StatusExpired, cols); err != nil {
 					return err

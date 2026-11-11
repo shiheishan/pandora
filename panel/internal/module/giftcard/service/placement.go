@@ -241,7 +241,7 @@ func candidatesOf(us subsvc.UserSubscriptions) []candidate {
 			PlanName:       s.PlanName,
 			State:          candidateState(s.State),
 			PeriodEnd:      s.PeriodEnd,
-			Permanent:      subsvc.IsPermanent(s.PeriodEnd),
+			Permanent:      s.Permanent,
 			Unlimited:      true,
 		}
 		if s.Label != nil {

@@ -243,7 +243,10 @@ type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 interface RequestOptions {
   method?: Method
   query?: QueryParams
-  /** JSON 请求体；后端 DisallowUnknownFields，字段须与契约逐字一致。部分 DELETE 必须传 {}。 */
+  /**
+   * JSON 请求体；后端 DisallowUnknownFields，字段须与契约逐字一致。部分 DELETE 必须传 {}。
+   * 传 FormData 时原样发出（multipart，Content-Type 与 boundary 由浏览器填），只给上传接口用。
+   */
   body?: unknown
   /**
    * 挂了 Idempotency 中间件的路由必须带。true = 本次调用生成一个；传字符串 = 调用方
@@ -453,8 +456,10 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     const token = opts.auth === false ? null : tokens.get()
     if (token) headers.set('Authorization', `Bearer ${token}`)
     if (key !== undefined) headers.set('Idempotency-Key', key)
-    let body: string | undefined
-    if (opts.body !== undefined) {
+    let body: string | FormData | undefined
+    if (opts.body instanceof FormData) {
+      body = opts.body
+    } else if (opts.body !== undefined) {
       headers.set('Content-Type', 'application/json')
       body = JSON.stringify(opts.body)
     }

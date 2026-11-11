@@ -59,6 +59,11 @@ func TestClassifyTable(t *testing.T) {
 		{"表里没有 + ip2region 中国 = 国内", Input{Found: false, GeoCountry: "中国"}, KindUnknown, "", true, ""},
 		{"香港不算国内", Input{Found: true, ASN: 64504, ASName: "HK-NET", Country: "HK"}, KindUnknown, "", false, ""},
 		{"表里没有 + ip2region 香港不算国内", Input{Found: false, GeoCountry: "中国香港"}, KindUnknown, "", false, ""},
+		// 港澳台：ASN 表记 CN，ip2region 记「中国|香港特别行政区」，以后者为准
+		{"阿里云香港（ASN 表 CN）不算国内", Input{Found: true, ASN: 45102, ASName: "ALIBABA-CN-NET", Country: "CN", GeoCountry: "中国", GeoRegion: "香港特别行政区", GeoKind: "datacenter"}, KindDatacenter, ConfHigh, false, "asn_vendor:ALIBABA"},
+		{"腾讯云香港不算国内", Input{Found: true, ASN: 132203, ASName: "TENCENT-NET-AP-CN", Country: "CN", GeoCountry: "中国", GeoRegion: "香港特别行政区"}, KindDatacenter, ConfHigh, false, "asn_vendor:TENCENT"},
+		{"表里没有 + 省份是澳门不算国内", Input{Found: false, GeoCountry: "中国", GeoRegion: "澳门特别行政区"}, KindUnknown, "", false, ""},
+		{"netcup", Input{Found: true, ASN: 197540, ASName: "NETCUP-AS netcup GmbH", Country: "DE"}, KindDatacenter, ConfHigh, false, "asn_vendor:NETCUP"},
 		{"没查到时名字线索无效", Input{Found: false, ASName: "ALIBABA-CN-NET"}, KindUnknown, "", false, ""},
 	}
 	for _, c := range cases {

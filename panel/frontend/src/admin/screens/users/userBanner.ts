@@ -41,7 +41,7 @@ export function userBanner(d: UserDetail, now: Date): UserBannerData {
   if (sub.status === 'expired') {
     return { tone: 'warn', title: '套餐已过期', body: `「${sub.plan_name}」${exp.text}，订阅连接已停止。`, action: { kind: 'order', label: '开一单' } }
   }
-  const permanent = isPermanent(sub.current_period_end, now)
+  const permanent = isPermanent(sub)
   const days = sub.current_period_end ? Math.ceil((new Date(sub.current_period_end).getTime() - now.getTime()) / 86_400_000) : null
   if (!permanent && days !== null && days <= EXPIRY_WARN_DAYS) {
     return { tone: 'warn', title: days <= 0 ? '套餐今天到期' : `套餐 ${days} 天后到期`, body: `「${sub.plan_name}」到期后订阅连接会停止。`, action: { kind: 'renew', label: '续费这一份' } }

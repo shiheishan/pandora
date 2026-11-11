@@ -104,8 +104,13 @@ func (h *Handler) agentReply(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
+	att, err := attachmentIDs(req.AttachmentIDs)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
 	if err := h.svc.AgentReply(c.Request.Context(), service.AgentReplyInput{
-		TicketID: id, Body: req.Body, InternalNote: req.InternalNote, Reply: okReply,
+		TicketID: id, Body: req.Body, InternalNote: req.InternalNote, AttachmentIDs: att, Reply: okReply,
 	}); err != nil {
 		httpx.Fail(c, err)
 		return

@@ -27,9 +27,10 @@ DB_NAME=pandora
 REDIS_UNIT=redis-server
 SERVICES=(pandora-serve pandora-worker)
 UNITS=(pandora-serve.service pandora-worker.service pandora-backup.service pandora-backup.timer
-  pandora-health.service pandora-health.timer pandora-tls-renew.service pandora-tls-renew.timer)
+  pandora-health.service pandora-health.timer pandora-tls-renew.service pandora-tls-renew.timer
+  pandora-geoip.service pandora-geoip.timer)
 HOST_SCRIPTS=(admin-url.sh bootstrap.sh render-nginx.sh backup-postgres.sh verify-backup.sh restore-postgres.sh
-  healthcheck.sh edge-tls.sh update-cloudflare-realip.sh pg-revive.sh psql.sh)
+  healthcheck.sh edge-tls.sh update-cloudflare-realip.sh update-geoip.sh pg-revive.sh psql.sh)
 HOST_DATA=(configure-app-role.sql nginx-pandora.conf backup-webdav.example.json RUNBOOK.md)
 DROPIN=pandora.conf
 
@@ -715,6 +716,24 @@ pandora_install_host_files() {
   pandora_own root:root "$INSTALL_DIR/deploy"/*
 }
 
+# xdb 头第 4–7 字节是生成时间（小端 u32，与 update-geoip.sh 同一读法）；读不出来输出空
+pandora_xdb_gen() { od -An -tu4 -j4 -N4 "$1" 2>/dev/null | tr -d ' \n'; }
+
+# 发布包里的 xdb 是构建时钉死的版本；月更（update-geoip.sh）可能已换上更新的库，
+# 装完整发布时不能拿旧的覆盖回去：目标已有且生成时间不早于包里的就保留。
+pandora_install_xdb() { # pandora_install_xdb <包内文件> <目标>
+  local src="$1" dst="$2" new cur
+  if [ -f "$dst" ]; then
+    new="$(pandora_xdb_gen "$src")"
+    cur="$(pandora_xdb_gen "$dst")"
+    if [ -n "$new" ] && [ -n "$cur" ] && [ "$cur" -ge "$new" ]; then
+      say "保留现有 $(basename "$dst")（生成时间不早于发布包里的）"
+      return 0
+    fi
+  fi
+  install -m 0644 "$src" "$dst"
+}
+
 pandora_install_program() {
   local root="$1" mode="$2" bin="$INSTALL_DIR/bin/pandora"
   [ -f "$root/bin/pandora" ] || die "发布目录缺少 bin/pandora"
@@ -734,7 +753,7 @@ pandora_install_program() {
   done
   for f in ip2region_v4.xdb ip2region_v6.xdb; do
     [ -f "$root/geoip/$f" ] || die "发布目录缺少 geoip/$f"
-    install -m 0644 "$root/geoip/$f" "$INSTALL_DIR/geoip/"
+    pandora_install_xdb "$root/geoip/$f" "$INSTALL_DIR/geoip/$f"
   done
   [ -f "$root/deploy/release-artifact.env" ] || die "发布目录缺少 deploy/release-artifact.env"
   install -m 0644 "$root/deploy/release-artifact.env" "$INSTALL_DIR/release.env"

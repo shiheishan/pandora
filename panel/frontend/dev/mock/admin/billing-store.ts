@@ -519,6 +519,7 @@ export function fulfil(o: Order, at: string): void {
     status: 'active',
     current_period_start: at,
     current_period_end: new Date(Date.parse(at) + (item.interval === 'year' ? 365 : 30 * (item.interval_count ?? 1)) * DAY).toISOString(),
+    permanent: false,
     amount: o.total_amount,
     traffic_limit: traffic,
     traffic_used: 0,
