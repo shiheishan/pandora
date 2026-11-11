@@ -23,16 +23,24 @@ func TestHysteria2StartRejectsHopBindConflict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer mainProbe.Close()
 	mainPort := mainProbe.LocalAddr().(*net.UDPAddr).Port
-	_ = mainProbe.Close()
+	firstHop, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer firstHop.Close()
+	firstHopPort := firstHop.LocalAddr().(*net.UDPAddr).Port
 	blocked, err := net.ListenPacket("udp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer blocked.Close()
 	blockedPort := blocked.LocalAddr().(*net.UDPAddr).Port
+	_ = mainProbe.Close()
+	_ = firstHop.Close()
 	spec := InboundSpec{Config: core.InboundConfig{Protocol: "hysteria2", Listen: "127.0.0.1", Port: mainPort, Raw: map[string]any{
-		"cert_path": certPath, "key_path": keyPath, "network": "udp", "hop_ports": strconv.Itoa(blockedPort) + "," + strconv.Itoa(blockedPort+1),
+		"cert_path": certPath, "key_path": keyPath, "network": "udp", "hop_ports": strconv.Itoa(firstHopPort) + "," + strconv.Itoa(blockedPort),
 	}}}
 	adapter, err := newHysteria2Adapter(spec)
 	if err != nil {
@@ -48,11 +56,16 @@ func TestHysteria2StartRejectsHopBindConflict(t *testing.T) {
 	if !errors.As(err, &inUse) || inUse.Port != blockedPort || inUse.L4 != "udp" {
 		t.Fatalf("error=%v, want udp port_in_use for %d", err, blockedPort)
 	}
-	probe, err := net.ListenPacket("udp", net.JoinHostPort("127.0.0.1", strconv.Itoa(blockedPort+1)))
-	if err != nil {
-		t.Fatalf("partially bound hop port leaked: %v", err)
+	if got := inUse.RuntimeReason(); got != "port_in_use:"+strconv.Itoa(blockedPort)+"/udp:other" {
+		t.Fatalf("runtime reason=%q", got)
 	}
-	_ = probe.Close()
+	for _, port := range []int{mainPort, firstHopPort} {
+		probe, err := net.ListenPacket("udp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+		if err != nil {
+			t.Fatalf("partially bound UDP port %d leaked: %v", port, err)
+		}
+		_ = probe.Close()
+	}
 }
 
 func TestHysteria2ValidateRequiresNativeSecurityInputs(t *testing.T) {
