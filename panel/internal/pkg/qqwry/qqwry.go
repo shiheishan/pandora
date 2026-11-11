@@ -11,9 +11,11 @@ package qqwry
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"net/netip"
 	"os"
 	"strings"
+	"time"
 
 	"golang.org/x/text/encoding/simplifiedchinese"
 )
@@ -178,4 +180,18 @@ func join(a, b string) string {
 		return a
 	}
 	return a + " " + b
+}
+
+// Built 返回库自带的数据日期（索引里最后一条「纯真网络 / 2024年09月25日IP数据」记录）；读不到返回零值。
+func (d *DB) Built() time.Time {
+	rec := d.u24(d.last + 4)
+	if rec < 0 || rec+4 > len(d.b) {
+		return time.Time{}
+	}
+	_, area := d.record(rec + 4)
+	var y, m, day int
+	if _, err := fmt.Sscanf(area, "%d年%d月%d日", &y, &m, &day); err != nil {
+		return time.Time{}
+	}
+	return time.Date(y, time.Month(m), day, 0, 0, 0, 0, time.UTC)
 }

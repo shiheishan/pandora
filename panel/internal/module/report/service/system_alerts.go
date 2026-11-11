@@ -35,6 +35,7 @@ var componentNames = map[string]string{
 	"subscription_pull": "订阅拉取",
 	"tls_certs":         "域名与证书",
 	"node_access":       "节点访问留证",
+	"geo_db":            "IP 归属地库",
 }
 
 // RunSystemAlerts 周期评估系统状态，直到 ctx 结束；只在 serve 里跑。

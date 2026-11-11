@@ -220,6 +220,8 @@ type Deps struct {
 	Domains PanelDomains
 	// Access 给系统状态的节点访问留证一项：久未上报、记不全的服务器名；可为 nil（该项显示状态未知）
 	Access AccessHealth
+	// GeoDBs 给系统状态的 IP 库日期一项：已加载的库与库日期；可为 nil（该项显示状态未知）
+	GeoDBs GeoDBVersions
 	// Queues 给系统状态的任务队列一项：asynq 各队列积压与失败；可为 nil（该项显示状态未知）
 	Queues TaskQueues
 }

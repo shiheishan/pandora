@@ -15,7 +15,9 @@
 package geoip
 
 import (
+	"encoding/binary"
 	"errors"
+	"io"
 	"net/netip"
 	"os"
 	"strings"
@@ -71,6 +73,8 @@ type Resolver struct {
 	v4File     xdbFile
 	v6File     xdbFile
 	nextReload atomic.Int64 // 下次检查的 unix 纳秒；谁用 CAS 抢到谁去做，其余查询不等
+	v4Built    atomic.Int64 // xdb 文件头里的生成时间（unix 秒），状态页显示「库日期」用
+	v6Built    atomic.Int64
 	now        func() time.Time
 }
 
@@ -128,6 +132,7 @@ func Open(path, ipv6Path string, log *zap.Logger) (*Resolver, error) {
 		v4File:       statXdb(path),
 		now:          time.Now,
 	}
+	r.v4Built.Store(xdbBuilt(path))
 	if ipv6Path = strings.TrimSpace(ipv6Path); ipv6Path != "" {
 		// IPv6 库打不开只记警告、保留 IPv4：缺一半总比整个归属地都没有强
 		if r.ipv6Searcher, err = xdb.NewWithFileOnly(xdb.IPv6, ipv6Path); err != nil {
@@ -135,6 +140,7 @@ func Open(path, ipv6Path string, log *zap.Logger) (*Resolver, error) {
 			log.Warn("打开 IPv6 GeoIP 数据库失败，IPv6 地址不标归属地", zap.String("path", ipv6Path), zap.Error(err))
 		} else {
 			r.v6File = statXdb(ipv6Path)
+			r.v6Built.Store(xdbBuilt(ipv6Path))
 		}
 	}
 	return r, nil
@@ -178,6 +184,7 @@ func (r *Resolver) maybeReload() {
 			r.ipv4SearchMu.Unlock()
 			old.Close()
 			r.v4File = statXdb(r.v4File.path)
+			r.v4Built.Store(xdbBuilt(r.v4File.path))
 			changed = true
 		}
 	}
@@ -191,6 +198,7 @@ func (r *Resolver) maybeReload() {
 			r.ipv6SearchMu.Unlock()
 			old.Close()
 			r.v6File = statXdb(r.v6File.path)
+			r.v6Built.Store(xdbBuilt(r.v6File.path))
 			changed = true
 		}
 	}
@@ -417,3 +425,48 @@ var (
 		"telecom", "unicom", "broadband", "residential", "cable", "dsl",
 	}
 )
+
+// xdbBuilt 读 ip2region xdb 文件头里的生成时间（第 4～7 字节，小端 unix 秒）；读不到返回 0。
+func xdbBuilt(path string) int64 {
+	f, err := os.Open(path) //nolint:gosec // 路径来自管理员配置，不来自请求
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = f.Close() }()
+	var hdr [8]byte
+	if _, err := io.ReadFull(f, hdr[:]); err != nil {
+		return 0
+	}
+	return int64(binary.LittleEndian.Uint32(hdr[4:8]))
+}
+
+// DBVersion 是一份已加载库的名字与库日期（零值表示库里读不到日期）。
+type DBVersion struct {
+	Name    string
+	BuiltAt time.Time
+}
+
+// Versions 列出此刻加载的 ip2region 与外部库的库日期，给系统状态页用。
+func (r *Resolver) Versions() []DBVersion {
+	if r == nil {
+		return nil
+	}
+	at := func(sec int64) time.Time {
+		if sec <= 0 {
+			return time.Time{}
+		}
+		return time.Unix(sec, 0).UTC()
+	}
+	out := []DBVersion{{Name: "ip2region IPv4 库", BuiltAt: at(r.v4Built.Load())}}
+	if r.ipv6Searcher != nil {
+		out = append(out, DBVersion{Name: "ip2region IPv6 库", BuiltAt: at(r.v6Built.Load())})
+	}
+	info := r.extFull.Info()
+	if !info.CityBuilt.IsZero() {
+		out = append(out, DBVersion{Name: "DB-IP 城市库", BuiltAt: info.CityBuilt})
+	}
+	if !info.ASNBuilt.IsZero() {
+		out = append(out, DBVersion{Name: "DB-IP ASN 库", BuiltAt: info.ASNBuilt})
+	}
+	return out
+}
