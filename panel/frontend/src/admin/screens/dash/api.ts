@@ -193,6 +193,15 @@ const componentSchema = z.discriminatedUnion('key', [
   }),
   z.object({ key: z.literal('node_access'), ...componentBase, metrics: z.object({ stale: count.optional(), lossy: count.optional() }) }),
   z.object({
+    key: z.literal('geo_db'),
+    ...componentBase,
+    metrics: z.object({
+      oldest_days: count.optional(),
+      // 逐个库：名字、库日期（YYYY-MM-DD，读不到为空串）、距今天数（读不到为 null）
+      dbs: z.array(z.object({ name: z.string(), built_on: z.string(), days_old: z.number().int().nullable() })).optional(),
+    }),
+  }),
+  z.object({
     key: z.literal('backup'),
     ...componentBase,
     metrics: z.object({

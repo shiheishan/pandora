@@ -18,7 +18,7 @@ func (r reportGeoDBs) GeoDBVersions() []reportsvc.GeoDBVersion {
 		out = append(out, reportsvc.GeoDBVersion{Name: v.Name, BuiltAt: v.BuiltAt})
 	}
 	if r.qq != nil {
-		out = append(out, reportsvc.GeoDBVersion{Name: "纯真库", BuiltAt: r.qq.Built()})
+		out = append(out, reportsvc.GeoDBVersion{Name: "纯真库（无自动更新）", BuiltAt: r.qq.Built(), Informational: true})
 	}
 	return out
 }

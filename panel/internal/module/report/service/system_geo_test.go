@@ -24,6 +24,7 @@ func TestGeoDBComponent(t *testing.T) {
 		{"都在 90 天内", fakeGeoDBs{{Name: "ip2region IPv4 库", BuiltAt: day(97 - 10)}, {Name: "DB-IP 城市库", BuiltAt: day(10)}}, StateOK, 87, false},
 		{"恰好 90 天不告警", fakeGeoDBs{{Name: "a", BuiltAt: day(90)}}, StateOK, 90, false},
 		{"一个超过 90 天", fakeGeoDBs{{Name: "纯真库", BuiltAt: day(91)}, {Name: "DB-IP 城市库", BuiltAt: day(5)}}, StateWarn, 91, true},
+		{"只显示日期的库再旧也不告警", fakeGeoDBs{{Name: "纯真库", BuiltAt: day(800), Informational: true}, {Name: "DB-IP 城市库", BuiltAt: day(5)}}, StateOK, 5, false},
 		{"读不到日期的库不告警也不算最旧", fakeGeoDBs{{Name: "x"}, {Name: "y", BuiltAt: day(3)}}, StateOK, 3, false},
 	}
 	for _, c := range cases {

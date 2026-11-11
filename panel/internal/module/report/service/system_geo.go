@@ -13,6 +13,8 @@ const geoDBWarnDays = 90
 type GeoDBVersion struct {
 	Name    string // 给运维看的中文名，如「ip2region IPv4 库」
 	BuiltAt time.Time
+	// Informational 为真只显示库日期，不参与「超过 90 天」告警（纯真官方版要登记取密钥，没有免费自动更新来源，旧了也不该一直告警）
+	Informational bool
 }
 
 // GeoDBVersions 列出此刻加载的 IP 库及其库日期，由 app 装配；没加载的库不在列表里。
@@ -44,11 +46,11 @@ func (s *Service) geoDBComponent(now time.Time) Component {
 				days = 0
 			}
 			row["built_on"], row["days_old"] = v.BuiltAt.UTC().Format("2006-01-02"), days
-			if days > oldest {
-				oldest = days
-			}
-			if days > geoDBWarnDays {
-				old = append(old, fmt.Sprintf("%s（%d 天）", v.Name, days))
+			if !v.Informational {
+				oldest = max(oldest, days)
+				if days > geoDBWarnDays {
+					old = append(old, fmt.Sprintf("%s（%d 天）", v.Name, days))
+				}
 			}
 		}
 		dbs = append(dbs, row)

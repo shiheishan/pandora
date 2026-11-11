@@ -277,3 +277,16 @@ describe('任务队列、通知等待、域名解析（11-10 系统健康补缺�
     }
   })
 })
+
+describe('geo_db 行', () => {
+  it('库太旧时 attention，指标写最旧天数；没加载任何库时状态未知', () => {
+    const dbs = [{ name: 'ip2region IPv4 库', built_on: '2026-07-01', days_old: 133 }]
+    const old: SystemStatus = {
+      ...STATUS_BASE,
+      components: [{ key: 'geo_db', state: 'warn', metrics: { oldest_days: 133, dbs }, message: 'IP 库超过 90 天没更新：ip2region IPv4 库（133 天）' }],
+    }
+    expect(systemView(old).rows.find((r) => r.key === 'geo_db')).toMatchObject({ name: 'IP 归属地库', tone: 'warn', attention: true, metric: '最旧 133 天' })
+    const none: SystemStatus = { ...STATUS_BASE, components: [{ key: 'geo_db', state: 'unknown', metrics: {}, message: '没有加载任何 IP 库，归属地留空' }] }
+    expect(systemView(none).rows.find((r) => r.key === 'geo_db')).toMatchObject({ metric: '—' })
+  })
+})
