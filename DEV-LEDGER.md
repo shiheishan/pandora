@@ -2213,3 +2213,11 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **未做/停下**：换国内可通的 IP。本机 IP 是供应商 DHCP 分配，没有自助换 IP 的脚本，需在供应商控制台操作（PVE 登录此前返回 401），按批单条件先回报主管。
 - **附带发现（未处理）**：`/etc/netplan/50-cloud-init.yaml` 按旧网卡 MAC 匹配（与现网卡也不符），重启后可能拿不到地址，推测；本机残留 16 个 dhclient 进程。
 - **未验证**：修复后 identity_mismatch 是否在下一个定时周期不再出现（手动跑已成功）；国内可达性未变，仍不通。
+
+### hkt1-vv：换 IP 关闭、netplan 修正、mux 批次发现（2026-11-11，主管转用户决定；未推送）
+- **用户决定**：hkt1-vv 换 IP「先不换」，该节点在国内继续不可达（推测为 IP 被封或路由不通，未分清）；netplan 选「现在修」。
+- **netplan 已修（只改文件，未在线应用）**：`/etc/netplan/50-cloud-init.yaml` 的 match MAC 改为现网卡值，set-name 由 eth0 改为 ens18（网卡现名，身份文件与脚本依赖该名；沿用 eth0 会在下次重启把它改名）。新增 `/etc/cloud/cloud.cfg.d/99-disable-network-config.cfg`（网卡 MAC 三天内变过 6 次，防 cloud-init 覆盖；属推测性预防）。校验：`netplan generate --root-dir` 临时根通过。备份 `/root/netplan-backup-20261111/`；回滚：删 99 文件，把备份里的 yaml 拷回。
+- **偏离批单处**：没做 `netplan try`/apply，也没用 safe-change——网卡现为 networkd 的 unmanaged，由 dhclient 维持地址，在线应用会让 networkd 再起一套 DHCP，有断网风险。因此「重启后网卡能否拿到地址」**未验证**（不允许重启）。
+- **改前改后**（奥地利机测，国内本就不可达）：TCP 22/24443 均通；Reality 回落握手 HTTP 200，connect 0.19–0.25s（有一次 1.26s）改前，改后 0.20–0.25s；进程 active，IP 不变，dhclient 仍 16 个，断网 0 秒。不是真实 Reality 客户端验收。
+- **dhclient 未清**：16 个 `dhclient -v` 都不带网卡参数，套接字都绑 0.0.0.0:68，分不出哪个对应现网卡，按批单未清。
+- **mux 批次发现**：75 分钟回滚保险把已验收的 bage德国、加拿大ISP、ready香港无限4 自动回滚过（原因：验收通过后没建 /root/mx-canary-ok）；bage英国、美国盐湖、新加坡无限3 已补提交。新增 `ops-local/tcp-precheck.sh`（成都本机+腾讯广州1）接入 mx-one.sh。bage德国重升后国内两机位升级前就不通（奥地利机通），无法真实客户端验收，未提交，保险仍在走。
