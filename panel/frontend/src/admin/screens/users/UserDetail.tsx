@@ -4,10 +4,11 @@ import { formatDateTime } from '../../../core/format'
 import { navigate } from '../../../core/router'
 import { Button, Menu, QueryView, Tag } from '../../../ui'
 import { Avatar, Callout, CopyButton, DetailPage, StatusBanner, StatusDot } from '../../kit'
-import { useInvalidateUsers, useUser, type UserDetail as UserDetailData } from './api'
+import { useInvalidateUsers, useUser, useUserLegacyOrders, type UserDetail as UserDetailData } from './api'
 import css from './Detail.module.css'
-import { dotTone, headerTarget, type DetailTab } from './detail'
+import { dotTone, headerTarget, visibleDetailTabs, type DetailTab } from './detail'
 import { GrantTrafficDialog } from './GrantTrafficDialog'
+import { LegacyOrdersTab } from './LegacyOrdersTab'
 import { ProfileTab } from './ProfileTab'
 import { NodeAccessTab } from './NodeAccessTab'
 import { NodeGrantsTab } from './NodeGrantsTab'
@@ -22,18 +23,6 @@ import { userBanner } from './userBanner'
 import { isDialogAction, isStatusAction, STATUS_ACTIONS, type DialogAction, type RowActionKey } from './rowActions'
 import { useSetStatus } from './statusAction'
 import { UserDialogs, userMenuEntries } from './UserMore'
-
-const DETAIL_TABS: ReadonlyArray<{ value: DetailTab; label: string }> = [
-  { value: 'profile', label: '资料' },
-  { value: 'sub', label: '订阅与设备' },
-  { value: 'traffic', label: '流量' },
-  { value: 'orders', label: '订单与余额' },
-  { value: 'referral', label: '邀请与佣金' },
-  { value: 'timeline', label: '操作记录' },
-  { value: 'risk', label: '风控' },
-  { value: 'grants', label: '独立节点' },
-  { value: 'access', label: '节点访问' },
-]
 
 type DetailProps = {
   id: string
@@ -67,6 +56,8 @@ function Body({ d, tab, onTab, back, stacked, now }: { d: UserDetailData; tab: D
   const [dialog, setDialog] = useState<DialogAction | null>(null)
   const invalidate = useInvalidateUsers()
   const setStatus = useSetStatus()
+  // 第一页同时用来判断这个人有没有迁入的旧站订单（页签里翻到第一页时不再多发请求）
+  const legacy = useUserLegacyOrders(d.id, 0)
   const deleted = d.status === 'deleted'
   const st = USER_STATUS_VIEW[d.status]
   const { target, renewLabel, reason } = headerTarget(d.subscriptions)
@@ -136,7 +127,7 @@ function Body({ d, tab, onTab, back, stacked, now }: { d: UserDetailData; tab: D
               </>
             )
         }
-        tabs={{ label: '用户详情', items: DETAIL_TABS, value: tab, onChange: onTab }}
+        tabs={{ label: '用户详情', items: visibleDetailTabs(legacy.data?.total, tab), value: tab, onChange: onTab }}
         side={<UserSide d={d} now={now} onAdjustBalance={adjustBalance} />}
       >
         <StatusBanner
@@ -155,6 +146,7 @@ function Body({ d, tab, onTab, back, stacked, now }: { d: UserDetailData; tab: D
         {tab === 'sub' && <SubscriptionsTab d={d} now={now} />}
         {tab === 'traffic' && <TrafficTab d={d} />}
         {tab === 'orders' && <OrdersTab d={d} now={now} balanceOpen={balanceOpen} onBalanceOpen={setBalanceOpen} />}
+        {tab === 'legacy' && <LegacyOrdersTab d={d} />}
         {tab === 'referral' && <ReferralTab d={d} now={now} />}
         {tab === 'timeline' && <TimelineTab d={d} />}
         {tab === 'risk' && <RiskTab d={d} now={now} />}

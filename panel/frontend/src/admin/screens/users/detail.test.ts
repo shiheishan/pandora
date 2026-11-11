@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changePlanCandidates, dotTone, headerTarget, listStatusView, liveTarget, NO_LIVE_REASON, planMetaLine, recentIps, subActions, type SubActionKey } from './detail'
+import { changePlanCandidates, dotTone, headerTarget, isDetailTab, listStatusView, liveTarget, NO_LIVE_REASON, planMetaLine, recentIps, subActions, visibleDetailTabs, type SubActionKey } from './detail'
 
 const NOW = new Date('2026-10-16T12:00:00Z')
 const days = (n: number) => new Date(NOW.getTime() + n * 86_400_000).toISOString()
@@ -144,5 +144,18 @@ describe('changePlanCandidates', () => {
   })
   it('has no candidates when the current plan is not in the catalog', () => {
     expect(changePlanCandidates([p('a')], 'gone')).toEqual([])
+  })
+})
+
+describe('详情页签', () => {
+  const values = (total: number | undefined, cur: Parameters<typeof visibleDetailTabs>[1] = 'profile') => visibleDetailTabs(total, cur).map((t) => t.value)
+  it('「历史订单」只给有迁入订单的人显示，排在「订单与余额」后面', () => {
+    expect(values(2)).toEqual(['profile', 'sub', 'traffic', 'orders', 'legacy', 'referral', 'timeline', 'risk', 'grants', 'access'])
+    expect(values(0)).not.toContain('legacy')
+    expect(values(undefined)).not.toContain('legacy')
+  })
+  it('地址停在这个页签时照样显示（抽屉 ?u=legacy），且页签值都认得', () => {
+    expect(values(0, 'legacy')).toContain('legacy')
+    expect(values(2).every((v) => isDetailTab(v))).toBe(true)
   })
 })

@@ -148,10 +148,30 @@ export function recentIps<T extends ProfileIpActivity>(ips: readonly T[]): T[] {
 // ===========================================================================
 // 详情页签（整页 /users/list/<id>/<页签> 与工单里的用户抽屉 ?u=<页签> 共用）
 // ===========================================================================
-export type DetailTab = 'profile' | 'sub' | 'traffic' | 'orders' | 'referral' | 'timeline' | 'risk' | 'access' | 'grants'
+export type DetailTab = 'profile' | 'sub' | 'traffic' | 'orders' | 'legacy' | 'referral' | 'timeline' | 'risk' | 'access' | 'grants'
 
 export function isDetailTab(v: string | null | undefined): v is DetailTab {
-  return v === 'profile' || v === 'sub' || v === 'traffic' || v === 'orders' || v === 'referral' || v === 'timeline' || v === 'risk' || v === 'access' || v === 'grants'
+  return v === 'profile' || v === 'sub' || v === 'traffic' || v === 'orders' || v === 'legacy' || v === 'referral' || v === 'timeline' || v === 'risk' || v === 'access' || v === 'grants'
+}
+
+const DETAIL_TABS: ReadonlyArray<{ value: DetailTab; label: string }> = [
+  { value: 'profile', label: '资料' },
+  { value: 'sub', label: '订阅与设备' },
+  { value: 'traffic', label: '流量' },
+  { value: 'orders', label: '订单与余额' },
+  { value: 'legacy', label: '历史订单' },
+  { value: 'referral', label: '邀请与佣金' },
+  { value: 'timeline', label: '操作记录' },
+  { value: 'risk', label: '风控' },
+  { value: 'grants', label: '独立节点' },
+  { value: 'access', label: '节点访问' },
+]
+
+/** 详情页显示哪些页签：「历史订单」（迁入的旧站订单）只给有这类订单的人看——总数还没读到或为 0 都不显示，
+ *  除非地址本来就停在这个页签（手动打开或抽屉 ?u=legacy），那时照样显示，页签里写「没有」 */
+export function visibleDetailTabs(legacyTotal: number | undefined, current: DetailTab): ReadonlyArray<{ value: DetailTab; label: string }> {
+  if (current === 'legacy' || (legacyTotal ?? 0) > 0) return DETAIL_TABS
+  return DETAIL_TABS.filter((t) => t.value !== 'legacy')
 }
 
 /** 「换套餐」的候选（与 subscription service/admin_plan.go 同口径）：已发布（status active）、不是现在这个、

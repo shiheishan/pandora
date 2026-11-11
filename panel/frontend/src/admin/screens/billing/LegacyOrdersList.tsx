@@ -1,48 +1,13 @@
 import { useState } from 'react'
-import { z } from 'zod'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
 import { formatDateTime, formatMoney } from '../../../core/format'
 import { navigate, type RouteQuery } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Empty, Pager, QueryView, SearchField, Table, Tag, Toolbar, Button, type TableColumn } from '../../../ui'
+import { LEGACY_KINDS as KINDS, LEGACY_STATUSES as STATUSES, legacyPageSchema, legacyPeriodLabel, type LegacyRow } from './legacy'
 import css from './Orders.module.css'
 
-// GET v1/legacy-orders：迁入的旧站（七七云）订单，只读留档
-const legacyRowSchema = z.object({
-  id: z.string(),
-  trade_no: z.string(),
-  kind: z.enum(['new', 'renewal', 'upgrade', 'reset_traffic']),
-  status: z.enum(['completed', 'cancelled', 'offset']),
-  plan_name: z.string().nullable(),
-  period: z.string(),
-  total_amount: z.number().int(),
-  payment_name: z.string().nullable(),
-  commission_amount: z.number().int(),
-  created_at: z.string(),
-  paid_at: z.string().nullable(),
-  user_id: z.string(),
-  user_email: z.string(),
-})
-const legacyPageSchema = z.object({ orders: z.array(legacyRowSchema), total: z.number().int() })
-type LegacyRow = z.output<typeof legacyRowSchema>
-
 const PAGE = 25
-const KINDS: Readonly<Record<LegacyRow['kind'], string>> = { new: '新购', renewal: '续费', upgrade: '变更套餐', reset_traffic: '流量重置' }
-const STATUSES: Readonly<Record<LegacyRow['status'], { label: string; tone: 'ok' | 'neutral' }>> = {
-  completed: { label: '已完成', tone: 'ok' },
-  offset: { label: '已折抵', tone: 'neutral' },
-  cancelled: { label: '已取消', tone: 'neutral' },
-}
-const PERIODS: Readonly<Record<string, string>> = {
-  monthly: '月付',
-  quarterly: '季付',
-  half_yearly: '半年付',
-  yearly: '年付',
-  two_yearly: '两年付',
-  three_yearly: '三年付',
-  onetime: '一次性',
-  reset_traffic: '—',
-}
 
 function useLegacyOrders(q: string, offset: number) {
   const api = useApi()
@@ -58,7 +23,7 @@ const columns: TableColumn<LegacyRow>[] = [
   { key: 'user', header: '用户', hideOnMobile: true, render: (o) => <span className={css.ellipsis}>{o.user_email}</span> },
   { key: 'kind', header: '类型', width: '88px', hideOnMobile: true, render: (o) => <Tag tone="neutral">{KINDS[o.kind]}</Tag> },
   { key: 'plan', header: '套餐', hideOnMobile: true, render: (o) => <span className={css.ellipsis}>{o.plan_name ?? '—'}</span> },
-  { key: 'cycle', header: '周期', width: '90px', hideOnMobile: true, render: (o) => <span className={css.muted}>{PERIODS[o.period] ?? o.period}</span> },
+  { key: 'cycle', header: '周期', width: '90px', hideOnMobile: true, render: (o) => <span className={css.muted}>{legacyPeriodLabel(o.period)}</span> },
   { key: 'amount', header: '金额', width: '110px', align: 'right', mono: true, render: (o) => formatMoney(o.total_amount) },
   { key: 'commission', header: '佣金', width: '90px', align: 'right', mono: true, hideOnMobile: true, render: (o) => (o.commission_amount > 0 ? formatMoney(o.commission_amount) : '—') },
   { key: 'pay', header: '支付方式', width: '110px', hideOnMobile: true, render: (o) => <span className={css.muted}>{o.payment_name ?? '—'}</span> },

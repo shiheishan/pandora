@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useCallback } from 'react'
 import { z } from 'zod'
 import { useApi } from '../../../shell/runtime'
+import { legacyPageSchema } from '../billing/legacy'
 import { planOptionsKey } from '../plans/api'
 import { auditResponse } from '../security/schemas'
 import { exactEmail, USERS_PAGE } from './model'
@@ -248,6 +249,23 @@ export function useBalanceEntries(id: string, offset: number) {
     queryFn: ({ signal }) =>
       api.get(`v1/users/${encodeURIComponent(id)}/balance-entries`, balanceEntriesSchema, { signal, query: { limit: BALANCE_ENTRIES_PAGE, offset } }),
     meta: { topics: ['orders.changed'] },
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** 「历史订单」页签每页条数 */
+export const LEGACY_ORDERS_PAGE = 20
+
+/**
+ * 某用户迁入的旧站历史订单（只读留档，`GET v1/legacy-orders?user_id=`，新的在前）。
+ * 迁入后不再变，不挂实时事件、5 分钟内不重取；第一页同时决定详情页要不要显示这个页签（同一个查询键，页签里不再多发一次）。
+ */
+export function useUserLegacyOrders(id: string, offset: number) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...UK, 'legacy-orders', id, offset],
+    queryFn: ({ signal }) => api.get('v1/legacy-orders', legacyPageSchema, { signal, query: { user_id: id, limit: LEGACY_ORDERS_PAGE, offset } }),
+    staleTime: 5 * 60_000,
     placeholderData: keepPreviousData,
   })
 }

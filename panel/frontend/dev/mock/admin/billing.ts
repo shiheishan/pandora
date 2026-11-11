@@ -245,15 +245,27 @@ const isOneTime = (plan: unknown, price?: { billing_interval: string }) => (plan
 export const billing: MockModule = {
   routes: {
     // ---- 订单 ---------------------------------------------------------------
-    // 迁入的旧站订单（只读留档）
+    // 迁入的旧站订单（只读留档，Go order handler/legacy.go）：种子挂在用户表第 1 位（userStore[0]）名下，
+    // 用户详情「历史订单」页签按 user_id 读；user_id 乱填同 Go 回 422 fields.user_id，新的在前、按 limit / offset 分页
     'GET /v1/legacy-orders': (ctx) => {
+      const owner = userStore[0]!
+      const row = (n: number, trade_no: string, kind: string, status: string, period: string, total: number, extra: Partial<Record<'discount_amount' | 'handling_amount' | 'balance_amount' | 'commission_amount', number>>, payment_name: string | null, created_at: string, paid_at: string | null) => ({
+        id: `0190a000-0000-7000-8000-00000000000${n}`, trade_no, kind, status, plan_name: '年卡', period, total_amount: total,
+        discount_amount: 0, handling_amount: 0, balance_amount: 0, commission_amount: 0, ...extra,
+        payment_name, created_at, paid_at, user_id: owner.id, user_email: owner.email,
+      })
       const rows = [
-        { id: '0190a000-0000-7000-8000-000000000001', trade_no: '2025090712300011223', kind: 'renewal', status: 'completed', plan_name: '年卡', period: 'yearly', total_amount: 9900, payment_name: '支付宝', commission_amount: 990, created_at: '2025-09-07T04:30:00Z', paid_at: '2025-09-07T04:31:00Z', user_id: '0190a000-0000-7000-8000-0000000000a1', user_email: 'legacy@example.test' },
-        { id: '0190a000-0000-7000-8000-000000000002', trade_no: '2025030115200099887', kind: 'new', status: 'cancelled', plan_name: '年卡', period: 'monthly', total_amount: 1500, payment_name: null, commission_amount: 0, created_at: '2025-03-01T07:20:00Z', paid_at: null, user_id: '0190a000-0000-7000-8000-0000000000a1', user_email: 'legacy@example.test' },
+        row(1, '2025090712300011223', 'renewal', 'completed', 'yearly', 9900, { discount_amount: 1000, balance_amount: 1200, commission_amount: 990 }, '支付宝', '2025-09-07T04:30:00Z', '2025-09-07T04:31:00Z'),
+        row(2, '2025061009100055412', 'reset_traffic', 'completed', 'reset_traffic', 500, {}, '微信支付', '2025-06-10T01:10:00Z', '2025-06-10T01:12:00Z'),
+        row(3, '2025030115200099887', 'new', 'cancelled', 'monthly', 1500, {}, null, '2025-03-01T07:20:00Z', null),
       ]
+      const userId = (ctx.query.get('user_id') ?? '').trim()
+      if (userId && !isUuid(userId)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { user_id: '格式不正确' })
       const q = (ctx.query.get('q') ?? '').toLowerCase()
-      const hit = rows.filter((r) => !q || r.trade_no.includes(q) || r.user_email.includes(q))
-      ctx.send(200, { orders: hit, total: hit.length })
+      const hit = rows.filter((r) => (!q || r.trade_no.includes(q) || r.user_email.includes(q)) && (!userId || r.user_id === userId))
+      const limit = Number(ctx.query.get('limit') ?? 50) || 50
+      const offset = Number(ctx.query.get('offset') ?? 0) || 0
+      ctx.send(200, { orders: hit.slice(offset, offset + limit), total: hit.length })
     },
 
     'GET /v1/orders': (ctx) => {
