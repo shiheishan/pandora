@@ -10,7 +10,7 @@ import { bearer, close, loginAs, mockFetch, serve } from './mock-helpers'
 
 function form(bytes: Uint8Array, type = 'image/png'): FormData {
   const f = new FormData()
-  f.append('file', new Blob([bytes], { type }), 'shot.png')
+  f.append('file', new Blob([bytes.slice()], { type }), 'shot.png')
   return f
 }
 
