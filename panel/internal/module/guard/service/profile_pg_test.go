@@ -53,12 +53,16 @@ func TestProfilesAndSearch(t *testing.T) {
 	}
 
 	e.svc.UseOwner(fakeOwner{})
+	e.svc.UseGeo(fakeGeo{})
 	ip, err := e.svc.IPProfileOf(e.ctx, "198.51.100.10")
 	if err != nil || ip.Pulls != 2 || len(ip.Accounts) != 2 || ip.Net.ASN != 64510 {
 		t.Fatalf("IP 画像：%+v %v", ip, err)
 	}
 	if ip.Owner != "示例单位" {
 		t.Fatalf("归属单位应来自注入的查询：%q", ip.Owner)
+	}
+	if ip.Geo.Country != "示例国" || ip.Geo.City != "示例城" || ip.Geo.Display != "示例国 示例城" {
+		t.Fatalf("归属地应来自注入的查询：%+v", ip.Geo)
 	}
 	foundVerdict := false
 	for _, a := range ip.Accounts {
@@ -89,6 +93,16 @@ func TestProfilesAndSearch(t *testing.T) {
 	if _, err := e.svc.Search(e.ctx, "x"); !isCode(err, errs.ValidationFailed) {
 		t.Fatalf("太短应报校验错误：%v", err)
 	}
+}
+
+// fakeGeo 给 198.51.100.10 返回固定归属地，其余查不到。
+type fakeGeo struct{}
+
+func (fakeGeo) Lookup(a netip.Addr) GeoView {
+	if a == netip.MustParseAddr("198.51.100.10") {
+		return GeoView{Country: "示例国", City: "示例城", Display: "示例国 示例城"}
+	}
+	return GeoView{}
 }
 
 // fakeOwner 给 198.51.100.x 返回一个固定单位，其余查不到。

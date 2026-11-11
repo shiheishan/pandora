@@ -527,6 +527,22 @@ func TestQQWryDefault(t *testing.T) {
 	}
 }
 
+// 外部 MMDB 兜底库路径缺省为标准路径，环境变量可覆盖。
+func TestExternalGeoDefaults(t *testing.T) {
+	setMinimalValidEnv(t)
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.GeoIP.CityDB != "/opt/pandora/geoip/dbip-city-lite.mmdb" || cfg.GeoIP.ASNDB != "/opt/pandora/geoip/dbip-asn-lite.mmdb" {
+		t.Fatalf("缺省 %q %q", cfg.GeoIP.CityDB, cfg.GeoIP.ASNDB)
+	}
+	t.Setenv("PANDORA_GEOIP_CITY_DB", "/data/c.mmdb")
+	if cfg, err = Load(""); err != nil || cfg.GeoIP.CityDB != "/data/c.mmdb" {
+		t.Fatalf("环境变量覆盖失败 %q %v", cfg.GeoIP.CityDB, err)
+	}
+}
+
 func TestDoHLimitPerHour(t *testing.T) {
 	setMinimalValidEnv(t)
 	cfg, err := Load("")

@@ -185,6 +185,8 @@ func defaults(v *viper.Viper) {
 	v.SetDefault("geoip.ipv4_db", "/opt/pandora/geoip/ip2region_v4.xdb")
 	v.SetDefault("geoip.ipv6_db", "/opt/pandora/geoip/ip2region_v6.xdb")
 	v.SetDefault("geoip.qqwry_db", "/opt/pandora/geoip/qqwry.dat")
+	v.SetDefault("geoip.city_db", "/opt/pandora/geoip/dbip-city-lite.mmdb")
+	v.SetDefault("geoip.asn_db", "/opt/pandora/geoip/dbip-asn-lite.mmdb")
 
 	v.SetDefault("observability.metrics_addr", "")
 

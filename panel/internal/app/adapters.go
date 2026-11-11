@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"time"
 
 	accesssvc "github.com/aegispanel/aegis/internal/module/access/service"
@@ -23,6 +24,8 @@ import (
 	supportsvc "github.com/aegispanel/aegis/internal/module/support/service"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
+	"github.com/aegispanel/aegis/internal/pkg/geoip"
+	"github.com/aegispanel/aegis/internal/pkg/qqwry"
 	"github.com/aegispanel/aegis/internal/pkg/redisx"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
@@ -551,3 +554,27 @@ func (a accessHealthAlerts) NotifyAdmins(ctx context.Context, d accesssvc.Alert)
 }
 
 var _ accesssvc.AlertSender = accessHealthAlerts{}
+
+// ownerChain 给 IP 画像的「归属单位」做分层：纯真库优先（IPv4，中文单位名更准），没有结果再用外部库的 AS 组织名。
+// 只用于展示，不参与判定。
+type ownerChain struct {
+	q   *qqwry.DB
+	ext *geoip.External
+}
+
+func (o ownerChain) Lookup(addr netip.Addr) string {
+	if o.q != nil {
+		if s := o.q.Lookup(addr); s != "" {
+			return s
+		}
+	}
+	return o.ext.Lookup(addr).Org
+}
+
+// guardGeo 把 geoip.Resolver 包成 guard 画像要的归属地查询。
+type guardGeo struct{ r *geoip.Resolver }
+
+func (g guardGeo) Lookup(addr netip.Addr) guardsvc.GeoView {
+	l := g.r.Lookup(addr.String())
+	return guardsvc.GeoView{Country: l.Country, Region: l.Region, City: l.City, ISP: l.ISP, Display: l.Display}
+}
