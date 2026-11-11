@@ -51,6 +51,9 @@ func parseHysteria2HopPorts(raw string, mainPort int) ([]int, error) {
 				if p != mainPort && !seen[p] {
 					seen[p] = true
 					ports = append(ports, p)
+					if len(ports) > maxNativeHopPorts {
+						return nil, errors.New("hop_ports exceeds maximum of 64 ports")
+					}
 				}
 			}
 		} else {
@@ -61,6 +64,9 @@ func parseHysteria2HopPorts(raw string, mainPort int) ([]int, error) {
 			if p != mainPort && !seen[p] {
 				seen[p] = true
 				ports = append(ports, p)
+				if len(ports) > maxNativeHopPorts {
+					return nil, errors.New("hop_ports exceeds maximum of 64 ports")
+				}
 			}
 		}
 	}

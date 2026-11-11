@@ -78,6 +78,13 @@ func TestParseHysteria2HopPorts(t *testing.T) {
 			want:     nil,
 			wantErr:  true,
 		},
+		{
+			name:     "more than 64 ports",
+			raw:      "20000-20064",
+			mainPort: 443,
+			want:     nil,
+			wantErr:  true,
+		},
 	}
 
 	for _, tc := range cases {

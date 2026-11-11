@@ -243,15 +243,26 @@ func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks
 		return err
 	}
 	hopPortsStr := base.RawString(spec.Config.Raw, "hop_ports")
-	hopPorts, _ := parseHysteria2HopPorts(hopPortsStr, spec.Config.Port)
+	hopPorts, hopErr := parseHysteria2HopPorts(hopPortsStr, spec.Config.Port)
+	if hopErr != nil {
+		cancel()
+		_ = packet.Close()
+		return hopErr
+	}
 	var listenConn net.PacketConn = packet
-	if len(hopPorts) > 0 && len(hopPorts) <= maxNativeHopPorts {
+	if len(hopPorts) > 0 {
 		var extraConns []net.PacketConn
 		for _, port := range hopPorts {
 			pConn, pErr := net.ListenPacket("udp", net.JoinHostPort(listen, strconv.Itoa(port)))
-			if pErr == nil {
-				extraConns = append(extraConns, pConn)
+			if pErr != nil {
+				for _, opened := range extraConns {
+					_ = opened.Close()
+				}
+				_ = packet.Close()
+				cancel()
+				return &PortInUseError{Port: port, L4: "udp", Err: pErr}
 			}
+			extraConns = append(extraConns, pConn)
 		}
 		if len(extraConns) > 0 {
 			listenConn = newHysteria2HopPacketConn(packet, extraConns)
