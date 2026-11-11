@@ -1498,3 +1498,25 @@ sudo nginx -t && sudo systemctl reload nginx
 **回滚。** 在 Cloudflare 上停用或删除那条自定义规则即可，面板无需改动；第 1 步的真实来源地址配置留着没有副作用（仍在 Cloudflare 后面时）。若域名从此不再走 Cloudflare，把 `/etc/pandora/cloudflare-realip.conf` 清成只含注释再 reload nginx，否则会信任客户端自带的 `CF-Connecting-IP`。
 
 **已知限制。** 质询通过后，被拦下的那次操作不会自动重放，用户要刷新页面后自己再点一次（`docs/backlog.md` 第 5 条）。
+
+## 20. IP 归属地库（月度更新、回滚、日期）
+
+后台画像和访问明细里的归属地来自四份离线库，路径在 `config.yaml` 的 `geoip.*`（缺省都在 `/opt/pandora/geoip/`）：ip2region 的 IPv4 与 IPv6 xdb、DB-IP Lite 的城市库与 ASN 库（`dbip-city-lite.mmdb`、`dbip-asn-lite.mmdb`，外部兜底：IPv6、海外 IPv4 的国家、省、城市、运营商）、纯真 `qqwry.dat`（归属单位，手工放）。只用于展示，**不参与任何封禁判定**。库文件缺哪份，哪份对应的字段就留空，面板照常启动。
+
+**自动更新**：`pandora-geoip.timer` 每月 3 日 04:20（随机延迟最多 2 小时）跑 `deploy/update-geoip.sh`，更新 DB-IP 两份和 ip2region 两份（纯真没有免费自动来源，不更新）。每份先下到临时目录校验：gzip 完整、大小在合理范围、MMDB 带元数据标记且类型是 DBIP、xdb 头里的结束指针与文件大小吻合、xdb 生成时间不早于现有的；通过才原子替换（旧文件留作 `*.prev`）。**校验的边界**：两家上游都不发布签名或可独立核对的摘要，校验只证明「像一份好库」，不证明内容与上游发布的一致（传输靠 HTTPS）。任何一份失败都保留旧库、本单元记为 failed、推告警（`deploy.env` 的 `PANDORA_ALERT_TG_TOKEN` / `PANDORA_ALERT_TG_CHAT`，可选）。
+
+面板进程每 5 分钟看一次这些库文件（大小或修改时间变了就换新并清缓存），**不用重启服务**。新文件打不开会保留旧库并记 Warn。
+
+**手工跑 / 查看**
+
+```bash
+sudo /opt/pandora/deploy/update-geoip.sh          # 立刻更新一次（多跑无害，已是最新的会跳过）
+systemctl list-timers pandora-geoip.timer         # 下次什么时候跑
+journalctl -u pandora-geoip.service -n 50 --no-pager
+```
+
+**库日期**：后台「仪表盘 › 系统状态 › IP 归属地库」一行列出每份库的库日期，任一自动更新的库超过 90 天没更新就告警（纯真库只显示日期，不告警）。
+
+**回滚**：把 `*.prev` 改回去，面板 5 分钟内自动换回，例如 `mv /opt/pandora/geoip/dbip-city-lite.mmdb.prev /opt/pandora/geoip/dbip-city-lite.mmdb`（DB-IP 回滚后把 `.dbip-city.month` 里的月份改成回滚到的月份，否则下个月才会重新下载本月的）。
+
+**署名与授权**：DB-IP Lite 是 CC BY 4.0，署名写在 `docs/third-party-data.md`；用户端不放署名。其余库的授权见同一份文档。

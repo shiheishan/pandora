@@ -84,7 +84,7 @@ paths:
 - 加一项检查：在 `SetupChecklist` 里按现有写法加一段（要新端口就加进对应的 Deps 接口与 `fakePorts`），`module`/`tab` 写后台页面地址（前端 `modulePath`），同步前端 `dev/mock/admin/dash.ts` 的假数据与 `screens/setup` 的说明。前端页面在 `screens/setup/`，仪表盘顶部的提示在 `screens/dash/SetupHint.tsx`。
 
 ## 系统状态的运维看板类组件（G9，2026-11-04）
-- 系统状态现在共 14 个组件（11-10 加 `task_queues`，见下「系统健康补缺」），`node_access` 是节点访问留证健康（11-05，见 module-access 规则）。
+- 系统状态现在共 15 个组件（11-10 加 `task_queues`，见下「系统健康补缺」；11-11 加 `geo_db`「IP 归属地库」，见 module-node.md「IP 归属地库分层兜底」），`node_access` 是节点访问留证健康（11-05，见 module-access 规则）。
 - `GET` 系统状态在原来的 8 个组件之后多 4 个（`service/system_extra.go`），告警就在仪表盘「系统状态」卡里（非 ok 的排前面），不另发外部通知（用户 11-04 定「通知在面板里就行」；11-10 起 down 的组件另进后台告警中心，仍不发 Telegram，见下）：`disk`（根分区与备份目录所在分区取最紧的，≥80% 告警、≥90% 不可用）、`jobs`（用数据巡检最近一次的时间当后台定时作业的探针：>90 分钟告警、>6 小时不可用）、`subscription_pull`（订阅拉取日志最近一条 >12 小时告警，只告警不判不可用）、`tls_certs`（对官网、订阅域名分组、通信域名逐个 443 握手看叶子证书剩几天，<14 天告警、<3 天或连不上不可用；挡在前面的 CDN 证书也算，用户看到的就是它；进程内缓存 1 小时；域名清单由 app 的 `reportDomains` 适配 settings 与 subscription，最多 12 个）。读不到或没数据一律 `unknown`，不影响整体 `degraded`。
 - 磁盘读数用 `statfs` 变量（测试替换，`system_extra_test.go` 的 `init` 让它默认读不到，别的用例不依赖跑测试那台机器的盘）。新增组件要同步前端 `dash/api.ts` 的 schema、`dash/system.ts` 的名字与指标、假后端 `dev/mock/admin/dash.ts`，以及 `service/system_alerts.go` 的 `componentNames`（告警标题用，`TestComponentNamesCoverAll` 守着）。
 

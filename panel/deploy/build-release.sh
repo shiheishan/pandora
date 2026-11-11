@@ -51,7 +51,7 @@ GEOIP_V6_SHA256_DEFAULT='5b93da35ac28bc316dccc54a758381f7a874ae0461dd51ff5df5e34
 release_scripts=(
   install.sh install-lib.sh public-base-url.sh platform.sh admin-url.sh bootstrap.sh
   render-nginx.sh backup-postgres.sh verify-backup.sh restore-postgres.sh healthcheck.sh
-  edge-tls.sh update-cloudflare-realip.sh pg-revive.sh psql.sh
+  edge-tls.sh update-cloudflare-realip.sh update-geoip.sh pg-revive.sh psql.sh
 )
 release_data=(
   configure-app-role.sql nginx-pandora.conf postgresql-pandora.conf logrotate-pandora
@@ -60,6 +60,7 @@ release_data=(
 release_units=(
   pandora-serve.service pandora-worker.service pandora-backup.service pandora-backup.timer
   pandora-health.service pandora-health.timer pandora-tls-renew.service pandora-tls-renew.timer
+  pandora-geoip.service pandora-geoip.timer
 )
 
 command -v grep >/dev/null 2>&1 || { echo "missing grep for release validation" >&2; exit 1; }

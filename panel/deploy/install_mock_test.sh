@@ -58,7 +58,7 @@ deploy_real_files() {
     cp "$DEPLOY/$f" "$root/$f"
   done
   for f in backup-postgres.sh verify-backup.sh restore-postgres.sh healthcheck.sh \
-    update-cloudflare-realip.sh pg-revive.sh psql.sh backup-webdav.example.json RUNBOOK.md; do
+    update-cloudflare-realip.sh update-geoip.sh pg-revive.sh psql.sh backup-webdav.example.json RUNBOOK.md; do
     printf '# p7-ops placeholder: %s\n' "$f" >"$root/$f"
   done
   printf '# logrotate placeholder\n' >"$root/logrotate-pandora"
@@ -76,7 +76,7 @@ EDGE
   chmod 0755 "$root/edge-tls.sh"
   cp "$DEPLOY/systemd/pandora-serve.service" "$DEPLOY/systemd/pandora-worker.service" "$root/systemd/"
   for u in pandora-backup.service pandora-backup.timer pandora-health.service pandora-health.timer \
-    pandora-tls-renew.service pandora-tls-renew.timer; do
+    pandora-tls-renew.service pandora-tls-renew.timer pandora-geoip.service pandora-geoip.timer; do
     printf '# placeholder %s\n' "$u" >"$root/systemd/$u"
   done
 }
@@ -468,7 +468,8 @@ cmp -s "$DEPLOY/postgresql-pandora.conf" "$SB/etc/postgresql/18/main/conf.d/pand
 [ -f "$SB/etc/systemd/system/postgresql@18-main.service.d/pandora.conf" ] || fail 'pg dropin'
 [ -f "$SB/etc/systemd/system/redis-server.service.d/pandora.conf" ] || fail 'redis dropin'
 for u in pandora-serve.service pandora-worker.service pandora-backup.service pandora-backup.timer \
-  pandora-health.service pandora-health.timer pandora-tls-renew.service pandora-tls-renew.timer; do
+  pandora-health.service pandora-health.timer pandora-tls-renew.service pandora-tls-renew.timer \
+  pandora-geoip.service pandora-geoip.timer; do
   [ -f "$SB/etc/systemd/system/$u" ] || fail "missing unit $u"
 done
 [ -x "$SB/opt/pandora/bin/pandora" ] || fail 'no pandora bin'
@@ -481,7 +482,7 @@ done
 [ -f "$SB/opt/pandora/geoip/ip2region_v6.xdb" ] || fail 'geoip v6'
 [ -f "$SB/opt/pandora/release.env" ] || fail 'release.env'
 for f in admin-url.sh bootstrap.sh render-nginx.sh backup-postgres.sh verify-backup.sh restore-postgres.sh \
-  healthcheck.sh edge-tls.sh update-cloudflare-realip.sh pg-revive.sh psql.sh; do
+  healthcheck.sh edge-tls.sh update-cloudflare-realip.sh update-geoip.sh pg-revive.sh psql.sh; do
   [ -f "$SB/opt/pandora/deploy/$f" ] || fail "host script $f"
 done
 redis_conf="$SB/etc/redis/redis.conf"

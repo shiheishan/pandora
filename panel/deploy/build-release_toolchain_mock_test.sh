@@ -38,7 +38,7 @@ for f in nginx-pandora.conf logrotate-pandora RUNBOOK.md; do
   [ -f "$T/tree/panel/deploy/$f" ] || : >"$T/tree/panel/deploy/$f"
 done
 for u in pandora-backup.service pandora-backup.timer pandora-health.service pandora-health.timer \
-  pandora-tls-renew.service pandora-tls-renew.timer; do
+  pandora-tls-renew.service pandora-tls-renew.timer pandora-geoip.service pandora-geoip.timer; do
   [ -f "$T/tree/panel/deploy/systemd/$u" ] || : >"$T/tree/panel/deploy/systemd/$u"
 done
 
@@ -130,11 +130,11 @@ assert_release_tree() {
   done
   local n_units
   n_units="$(find "$root/deploy/systemd" -maxdepth 1 -type f | wc -l | tr -d ' ')"
-  [ "$n_units" = 8 ] || fail "expected 8 systemd units ($arch), got $n_units"
+  [ "$n_units" = 10 ] || fail "expected 10 systemd units ($arch), got $n_units"
   local script
   for script in install.sh install-lib.sh public-base-url.sh platform.sh admin-url.sh bootstrap.sh \
     render-nginx.sh backup-postgres.sh verify-backup.sh restore-postgres.sh healthcheck.sh \
-    edge-tls.sh update-cloudflare-realip.sh pg-revive.sh psql.sh; do
+    edge-tls.sh update-cloudflare-realip.sh update-geoip.sh pg-revive.sh psql.sh; do
     [ -f "$root/deploy/$script" ] || fail "missing deploy/$script ($arch)"
   done
   for script in configure-app-role.sql nginx-pandora.conf postgresql-pandora.conf logrotate-pandora \
