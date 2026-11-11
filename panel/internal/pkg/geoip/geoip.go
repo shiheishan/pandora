@@ -73,6 +73,7 @@ type Resolver struct {
 	v4File     xdbFile
 	v6File     xdbFile
 	nextReload atomic.Int64 // 下次检查的 unix 纳秒；谁用 CAS 抢到谁去做，其余查询不等
+	reloadMu   sync.Mutex   // 同一时刻只有一次换库在改 v4File / v6File
 	v4Built    atomic.Int64 // xdb 文件头里的生成时间（unix 秒），状态页显示「库日期」用
 	v6Built    atomic.Int64
 	now        func() time.Time
@@ -173,6 +174,11 @@ func (r *Resolver) maybeReload() {
 	if now.UnixNano() < next || !r.nextReload.CompareAndSwap(next, now.Add(reloadInterval).UnixNano()) {
 		return
 	}
+	// 换库慢过一个检查间隔时，别让两次换库同时改 v4File / v6File
+	if !r.reloadMu.TryLock() {
+		return
+	}
+	defer r.reloadMu.Unlock()
 	changed := r.ext != nil && r.ext.Reload()
 	if r.v4File.changed() {
 		if s, err := xdb.NewWithFileOnly(xdb.IPv4, r.v4File.path); err != nil {
@@ -188,7 +194,7 @@ func (r *Resolver) maybeReload() {
 			changed = true
 		}
 	}
-	if r.ipv6Searcher != nil && r.v6File.changed() {
+	if r.v6File.path != "" && r.v6File.changed() { // v6File 只在 IPv6 库打开成功时才记路径
 		if s, err := xdb.NewWithFileOnly(xdb.IPv6, r.v6File.path); err != nil {
 			r.logger.Warn("ip2region IPv6 库换新失败，继续用旧库", zap.String("path", r.v6File.path), zap.Error(err))
 		} else {
@@ -217,16 +223,16 @@ func (r *Resolver) Close() {
 	if r.ext != nil {
 		r.ext.Close()
 	}
+	r.ipv4SearchMu.Lock()
 	if r.ipv4Searcher != nil {
-		r.ipv4SearchMu.Lock()
 		r.ipv4Searcher.Close()
-		r.ipv4SearchMu.Unlock()
 	}
+	r.ipv4SearchMu.Unlock()
+	r.ipv6SearchMu.Lock()
 	if r.ipv6Searcher != nil {
-		r.ipv6SearchMu.Lock()
 		r.ipv6Searcher.Close()
-		r.ipv6SearchMu.Unlock()
 	}
+	r.ipv6SearchMu.Unlock()
 }
 
 // Lookup 解析一个 IP。nil Resolver 返回空结果而不是 panic：归属地是锦上
@@ -274,30 +280,31 @@ func (r *Resolver) search(addr netip.Addr) (string, bool) {
 	mu, pick := &r.ipv4SearchMu, func() *xdb.Searcher { return r.ipv4Searcher }
 	if !addr.Is4() {
 		mu, pick = &r.ipv6SearchMu, func() *xdb.Searcher { return r.ipv6Searcher }
-		if r.ipv6Searcher == nil {
-			if r.ext == nil {
-				r.ipv6WarnOnce.Do(func() {
-					logger := r.logger
-					if logger == nil {
-						logger = zap.NewNop()
-					}
-					logger.Warn("未配置 IPv6 GeoIP 数据库，IPv6 归属地查询将降级为空",
-						zap.String("config", "geoip.ipv6_db"))
-				})
-			}
-			return "", false
-		}
 	}
 	// xdb 的 file-only Searcher 共享 Seek 状态，不支持并发 Search。查询锁与
 	// 缓存锁分离，避免一次磁盘查询阻塞其他 IP 的缓存命中。
-	mu.Lock()
-	defer mu.Unlock()
-	s := pick()
-	if s == nil {
-		return "", false
+	// nil 判断也在锁内：热换在同一把锁里替换指针，锁外读是数据竞争。
+	raw, ok, loaded := func() (string, bool, bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		s := pick()
+		if s == nil {
+			return "", false, false
+		}
+		raw, err := s.Search(addr.String())
+		return raw, err == nil, true
+	}()
+	if !loaded && !addr.Is4() && r.ext == nil {
+		r.ipv6WarnOnce.Do(func() {
+			logger := r.logger
+			if logger == nil {
+				logger = zap.NewNop()
+			}
+			logger.Warn("未配置 IPv6 GeoIP 数据库，IPv6 归属地查询将降级为空",
+				zap.String("config", "geoip.ipv6_db"))
+		})
 	}
-	raw, err := s.Search(addr.String())
-	return raw, err == nil
+	return raw, ok
 }
 
 // fillFromExternal 用外部库补 ip2region 缺的项：国家、省、城市、运营商各自缺才补，已有的不动。
@@ -458,7 +465,10 @@ func (r *Resolver) Versions() []DBVersion {
 		return time.Unix(sec, 0).UTC()
 	}
 	out := []DBVersion{{Name: "ip2region IPv4 库", BuiltAt: at(r.v4Built.Load())}}
-	if r.ipv6Searcher != nil {
+	r.ipv6SearchMu.Lock()
+	hasV6 := r.ipv6Searcher != nil
+	r.ipv6SearchMu.Unlock()
+	if hasV6 {
 		out = append(out, DBVersion{Name: "ip2region IPv6 库", BuiltAt: at(r.v6Built.Load())})
 	}
 	info := r.extFull.Info()
