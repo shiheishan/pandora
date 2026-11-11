@@ -62,6 +62,7 @@ type Service interface {
 	AdminChangePlan(ctx context.Context, subID, planID uuid.UUID) (service.AdminPlanChangeResult, error)
 	AdminAdjust(ctx context.Context, subID uuid.UUID, a service.AdminAdjustment) ([]string, error)
 	DomainService
+	DoHKeyService
 }
 
 var _ Service = (*service.Service)(nil)
@@ -198,6 +199,11 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/subscription-domains", k.RequireAuth, h.adminDomains)
 	v1.PUT("/subscription-domains", k.RequireAuth, h.adminSaveDomains)
 	v1.GET("/subscription-import-stats", k.RequireAuth, h.adminImportStats)
+	// 站点级 DoH 密钥：新建返回一次性明文，标签唯一（重发回 409），不挂幂等；改限额、吊销同值重发结果一样
+	v1.GET("/doh-keys", k.RequireAuth, h.adminDoHKeys)
+	v1.POST("/doh-keys", k.RequireAuth, h.adminCreateDoHKey)
+	v1.PATCH("/doh-keys/:id", k.RequireAuth, h.adminUpdateDoHKey)
+	v1.POST("/doh-keys/:id/revoke", k.RequireAuth, h.adminRevokeDoHKey)
 }
 
 // RegisterRoot 注册订阅链接拉取 GET /:prefix/:token：公开、不在 /v1 下（链接里出现 /v1/subscribe 这样的字样等于自带指纹）。

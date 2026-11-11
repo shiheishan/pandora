@@ -10,6 +10,7 @@ import {
 } from './subscription'
 import { useFailure, useInvalidateSubscription, useSubscriptionExtras } from './subscriptionQueries'
 import { CoverHosts } from './CoverHosts'
+import { DohKeys } from './DohKeys'
 import { ImportStats } from './ImportStats'
 import { SubscriptionDomains } from './SubscriptionDomains'
 import { SubscriptionTemplates } from './SubscriptionTemplates'
@@ -23,6 +24,7 @@ export function SubscriptionTab() {
       <SubscriptionDomains />
       <ImportStats />
       <CoverHosts />
+      <DohKeys />
     </div>
   )
 }
