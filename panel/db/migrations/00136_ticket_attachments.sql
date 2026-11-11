@@ -1,5 +1,5 @@
 -- +goose Up
--- 工单图片附件（00137）：用户在工单里发的图片。属主 support。
+-- 工单图片附件（00136）：用户在工单里发的图片。属主 support。
 --
 -- 设计（DEV-LEDGER「工单图片附件」）：
 --   - 图片在服务端解码后重新编码（JPEG 或 PNG），库里只存重新编码的字节，原文不落库；没有文件名、没有磁盘文件。
@@ -15,7 +15,7 @@
 -- 锁与耗时：建两张新表瞬间完成；ticket_messages 换正文检查要 ACCESS EXCLUSIVE 并扫一遍全表校验
 --   （行数是全部工单消息，万级，秒内）；CREATE OR REPLACE FUNCTION 不碰数据。
 -- 预检：SELECT count(*) FROM ticket_messages;（预期万级以内）。
--- 失败回滚：整笔回滚，库保持 00136 的状态，拿不到锁（5 秒）就排查长事务后重跑。
+-- 失败回滚：整笔回滚，库保持 00135 的状态，拿不到锁（5 秒）就排查长事务后重跑。
 -- 部署后照常重跑 configure-app-role.sql（新表的 DML 授权；函数是原地替换，EXECUTE 授权不变）。
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '1min';

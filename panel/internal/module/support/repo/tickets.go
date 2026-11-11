@@ -72,7 +72,7 @@ func (r *Repo) UpdateTicket(ctx context.Context, id uuid.UUID, from string, cols
 	if res.RowsAffected != 1 {
 		return false, nil
 	}
-	// 关单的唯一出口：用户关闭、撤回、客服关闭、自动关闭都经这里，图片附件在同一事务里删掉（迁移 00137）。
+	// 关单的唯一出口：用户关闭、撤回、客服关闭、自动关闭都经这里，图片附件在同一事务里删掉（迁移 00136）。
 	if cols["status"] == "closed" {
 		if err := r.deleteTicketAttachments(ctx, id); err != nil {
 			return false, err

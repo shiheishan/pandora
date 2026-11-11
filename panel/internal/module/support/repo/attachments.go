@@ -1,6 +1,6 @@
 package repo
 
-// 工单图片附件（迁移 00137）。元数据与字节分两张表：除了 AttachmentBlob，这里的读都不碰 ticket_attachment_blobs。
+// 工单图片附件（迁移 00136）。元数据与字节分两张表：除了 AttachmentBlob，这里的读都不碰 ticket_attachment_blobs。
 
 import (
 	"context"

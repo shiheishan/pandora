@@ -62,7 +62,7 @@ type Macro struct {
 // TableName 固定表名。
 func (Macro) TableName() string { return "ticket_macros" }
 
-// Attachment 是 ticket_attachments 表的一行：一张工单图片的元数据（字节在 ticket_attachment_blobs，见迁移 00137）。
+// Attachment 是 ticket_attachments 表的一行：一张工单图片的元数据（字节在 ticket_attachment_blobs，见迁移 00136）。
 type Attachment struct {
 	ID          uuid.UUID  `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
 	TicketID    *uuid.UUID `gorm:"column:ticket_id;type:uuid"`

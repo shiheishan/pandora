@@ -559,7 +559,7 @@
 
 
 ## 工单图片附件：计划（2026-11-11，主会话分派；主会话已批准，后端已实现，见下一节）
-- 用户原话要点：工单支持图片输入，一定注意安全；工单完结后图片自动删除；用户在客服回复之前最多发 10 张；图片处理参考 squoosh.app，默认优化压缩，输出 PNG 或 JPG，在本地处理。基线本地 main e6e04804d，分支 `feat/ticket-images`，迁移号 00137。
+- 用户原话要点：工单支持图片输入，一定注意安全；工单完结后图片自动删除；用户在客服回复之前最多发 10 张；图片处理参考 squoosh.app，默认优化压缩，输出 PNG 或 JPG，在本地处理。基线本地 main e6e04804d，分支 `feat/ticket-images`，迁移号 00137（11-11 主会话定改为 00136，见下文「工单图片附件：后端实现」）。
 - 现状（已核对）：
   - support 模块只有文字：`ticket_messages.body` 1–5000 字、只追加；00027 当初就删掉了旧库的附件表。全仓没有任何上传接口（没有 multipart），也没有图片处理依赖（go.mod 无 `golang.org/x/image`）。
   - Xboard 的工单也只有文字（`TicketController` 只收 subject、level、message，外加 ticket_must_wait_reply），这是我们新加的能力。
@@ -625,7 +625,7 @@
      - 已关闭工单上残留的附件；
      - 超过 1 小时没发出的附件；
      - 已注销用户的附件，经 identity 端口批量判断，support 不读 users 表。
-   - 00137 重建 `purge_user` 与 `user_purge_counts`，加删附件两行；Down 还原 00118 的函数体。
+   - 00136（原 00137）重建 `purge_user` 与 `user_purge_counts`，加删附件两行；Down 还原 00118 的函数体。
    - 「已解决」（resolved）还没关闭，用户可以回复重开，图片先不删。**需要用户定**：已解决多少天后也删，还是等它关闭再删。
 8. **限流与日志**：上传按账号限 30 张/小时，用 ratelimit 的 FixedWindow，与 `limitCreate` 同法。日志与审计只记 id、字节数、宽高、格式、张数，不记内容和用户给的文件名；审计 `ticket.attachment_added` 只记计数。
 9. **Telegram 管理员提醒**：正文后附「[图片 N 张]」，不往 Telegram 发图。
@@ -702,7 +702,7 @@
   - 关单删图收口在 `repo.UpdateTicket`，不在 `agentStatusCols`。
   - 重开清空 `resolved_at` 本来就有，「重新计时」不需要另记状态。
 - 范围：
-  - 迁移 00137（两张表、正文 CHECK 放宽、`purge_user_data` 重建）；
+  - 迁移 00136（两张表、正文 CHECK 放宽、`purge_user_data` 重建）；
   - `internal/pkg/imagesafe`；
   - support 的 service、repo、handler，以及对账任务 `support:attachments_sweep`（`7-59/10`）；
   - identity `DeletedUserIDs`，notify `RaiseStorageAlert`，app 装配；
@@ -711,9 +711,17 @@
 - 证据：
   - 附件 PG 用例 10 条（真库），handler 用例 6 条，imagesafe 单测，并发闸与日志单测 2 条。
   - 反证 10 个，全部变红：去行锁（20 路并发成功 15 张）、关单不删、下载不按属主、不查是否已发出、去炸弹尺寸预检、去上传限流、日志带原文、nginx 去 12m、重开不清 resolved_at、6 天就删。
-- 上线注意：
-  - 迁移 00137 要跑。
-  - nginx 模板变了，上线要重新渲染并 reload nginx，由发布会话做。
+- 三条张数上限 11-11 改号后又做了一遍反证（真库，Go 1.26.10），每次只改一处，改坏后变红，还原后变绿：
+  - 「并发上传恰好 10 张」：用例 `TestPGAttachmentConcurrentRoundLimit`，20 路同时传，`LockTicket` 用 FOR UPDATE 锁工单行，事务里再数。锁改成 SHARE 后成功 14 张，用例变红。
+  - 「客服公开回复后清零，内部备注不清零」：用例 `TestPGAttachmentLimits`。`RoundCounts` 只数最后一条客服公开回复（`author_kind = 'agent' AND NOT internal_note`）之后上传的图。改成永不清零，或让内部备注也能清零，用例都变红。
+  - 「每单累计 50 张」：同一个用例，传满 5 轮后第 51 张应被拒。去掉 `total >= TicketImageLimit` 的判断后，用例变红。
+- 迁移号：11-11 主会话定由 00137 改为 00136。goose 不允许乱序，线上库在 00135，不能留空号。主会话已排好后面的号：IP 库兜底 00138，hy2 00139。
+- 发布备忘（发布会话照单做；前后端一起发，后端不单独发）：
+  1. 发版前确认线上库在 00135，本迁移是 00136。
+  2. 跑迁移 00136：建两张附件表，换 `ticket_messages` 的正文检查，重建 `purge_user_data`。
+  3. 重跑 `configure-app-role.sql`，给 `pandora_app` 新表的 DML 授权；不跑的话上传与下载会报权限错误。
+  4. nginx 重新渲染并 reload：模板新增两个上传路径的 location（12m、只放 POST），其余路径仍是 2m。先 `nginx -t`，再 reload。
+  5. 只读验收：用测试账号 pandora@gmail.com 在一张工单里传一张图，到后台看能显示；不上传真实用户数据。
 - 未验证：
   - 真 nginx 上 12m 与 413 信封的实际行为，只有 CI 的 `deploy-nginx-error-pages` 能跑，本机没跑。
   - 客服发图：不做。

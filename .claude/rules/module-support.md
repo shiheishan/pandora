@@ -22,7 +22,7 @@ paths:
   - 每人同时打开的工单上限（`support.max_open_tickets`，缺省 `DefaultSupportMaxOpenTickets` = 5、1–50；替换了原来的 `MaxOpenTickets` 常量）：门户建单在 `LockUserTickets` 之后现读规则再数，到了回 409「您有 N 个进行中的工单…」（`errTooManyOpen` 按实际张数拼文案，不写死 5）；规则读出小于 1 时按缺省。
   - 自动关闭（`support.auto_close_enabled` + `support.auto_close_hours`，缺省 24、1–720）：asynq 定时任务 `support:auto_close`（每 10 分钟，`2-59/10`）把 `pending_user` 且 `updated_at` 早于 N 小时的工单关成 `auto_closed`，一轮最多 `AutoCloseBatch` 张（`FOR UPDATE SKIP LOCKED`，走 `tickets_auto_close_idx`），每张加一条系统消息、审计 `ticket.auto_closed` 记 system。
 - 建单与用户回复在同一事务里经 `AdminTicketNotifier`（notify 实现）往管理员 Telegram 群组排提醒，写失败一起回滚；notify 那边没开开关时什么都不写。在 Telegram 里回复的客服回复与后台同走 `AgentReply`，`AgentReplyInput.Source = SourceTelegram`，审计 data 带 `via`。
-- 图片附件（2026-11-11，迁移 00137，`service/attachments.go`、`attachments_sweep.go`、`repo/attachments.go`、`internal/pkg/imagesafe`）：
+- 图片附件（2026-11-11，迁移 00136，`service/attachments.go`、`attachments_sweep.go`、`repo/attachments.go`、`internal/pkg/imagesafe`）：
   - 存 PG：元数据 `ticket_attachments`，字节 `ticket_attachment_blobs`（bytea，STORAGE EXTERNAL，外键级联删）；单张重新编码后 ≤3 MB、缩略图 ≤512 KB 写在 CHECK 里。除了下载接口（`AttachmentBlob`），列表与详情的读一律不碰字节表。备份不排除这两张表。
   - 只收 JPEG、PNG、WebP（按魔数判，不看扩展名与 Content-Type）；GIF、HEIC、SVG、PDF 拒。先 `DecodeConfig` 按文件头读尺寸，单边 >20000 或 >40 MP 直接拒（不分配像素，解压炸弹在这一步挡住）；按 EXIF 方向摆正后重新编码，只存新字节（EXIF、PNG 文本块、文件尾夹带的内容都不会留下）。缩到短边 ≤2000、长边 ≤10000；不透明出 JPEG q80（超 3 MB 依次退到 70、60），带透明出 PNG（超了铺白底改 JPEG）；缩略图恒为 JPEG。解码同时最多 2 张，排队超过 10 秒回 503。拒收的只记字节数与原因，不记内容、不记用户给的文件名。
   - 上限：每张工单「最后一条客服公开回复之后」本人最多 `RoundImageLimit`（10）张（含已上传未发出的；内部备注与系统消息不清零），累计 `TicketImageLimit`（50）张；建单前暂存每人 `StagedImageLimit`（10）张；按账号每小时 `UploadsPerHour`（30）张（handler 的 `limitUpload`，FixedWindow）。图片在事务外处理，事务里先锁工单行（暂存锁 `LockUserTickets`）再数再插，并发上传数得准。上传受「须等客服回复」规则约束（与 `UserReply` 同口径）。

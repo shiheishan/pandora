@@ -255,7 +255,7 @@ func keepOr(t *time.Time, now time.Time) time.Time {
 	return now
 }
 
-// normalizeReplyBody 是用户回复的正文校验：带图时可以不写字（存空串，迁移 00137 放开了这一种），其余同 normalizeBody。
+// normalizeReplyBody 是用户回复的正文校验：带图时可以不写字（存空串，迁移 00136 放开了这一种），其余同 normalizeBody。
 func normalizeReplyBody(body string, hasImages bool) (string, error) {
 	if hasImages && strings.TrimSpace(body) == "" {
 		return "", nil

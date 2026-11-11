@@ -25,7 +25,7 @@ const (
 	MimePNG  = "image/png"
 )
 
-// 上限。改了要同步迁移 00137 的 CHECK（byte_size、thumb_size、宽高）与前端的提示。
+// 上限。改了要同步迁移 00136 的 CHECK（byte_size、thumb_size、宽高）与前端的提示。
 const (
 	// MaxInputBytes 是上传原文的上限
 	MaxInputBytes = 10 << 20
