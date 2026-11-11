@@ -250,6 +250,7 @@ export const guardBehavior: MockModule = {
         events: [],
         listed: '',
         owner: ip.startsWith('198.51.100') ? '示例省示例市 示例大学计算中心' : '',
+        geo: ip.startsWith('198.51.100') ? { country: '中国', region: '示例省', city: '示例市', isp: '教育网', display: '中国 示例省 示例市 教育网' } : ip.includes(':') ? { country: '示例国', region: 'Example State', city: 'Example City', isp: 'Example Hosting Ltd', display: '示例国 Example State Example City Example Hosting Ltd' } : { country: '', region: '', city: '', isp: '', display: '' },
         node: ip.startsWith('198.51.100')
           ? {
               defense: { ip, events: 6, last_seen: iso(7_200_000), blocked: false, level: 0, band: 'watch', score: 35 },

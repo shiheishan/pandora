@@ -49,6 +49,7 @@ function IPBody({ p, onOpen }: { p: IPProfile; onOpen: (t: ProfileTarget) => voi
   return (
     <div className={css.stack}>
       <KvList boxed>
+        {p.geo.display && <KvRow label="归属地">{p.geo.display}</KvRow>}
         {p.owner && <KvRow label="归属单位">{p.owner}</KvRow>}
         <KvRow label="网络">{NET_KIND[p.net.kind] ?? p.net.kind}{p.net.as_name ? `（AS${p.net.asn} ${p.net.as_name}）` : ''}{p.net.country ? ` · ${p.net.country}` : ''}</KvRow>
         <KvRow label="拉取（近 7 天）">{p.pulls} 次，失败 {p.failures} 次</KvRow>
