@@ -2206,3 +2206,10 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **真实路径验收**：后台用户详情「历史订单」页签（桌面，真用户 20 行，无横向溢出，只读）通过。
 - **未验证**：① 375 宽：ego 无视口模拟、iframe 跨域读不到，未实测；页签沿用 m-only 响应式表格写法（源码判断，推测）。② 后台改密返回 `{"ok":true}`：未做真实改密（会改凭据并吊销会话），未验证。
 - **下一步**：工单图片（迁移 00136、nginx 12m 上传限制、WSL 真后端 e2e）另作第三批，等主会话给哈希。
+
+### hkt1-vv 排查后修复（2026-11-11，主管批单 N1，节点本机文件与面板登记；未推送）
+- **结论（排查来自 ops-local/mux-hkt1vv-20261111/REPORT.md）**：hkt1-vv 不是 mux 坏了，是 11-10 网卡重建、换 IP（<HKT1-VV-IP>）后国内两个机位 TCP 22/24443 不通；同网段 hkt2-vv 通。它现在是旧版 2026.11.10-1b84d0e1（定时单元自动回滚的结果），换通 IP 前不升级。
+- **已做**：① 本机 `/etc/hkt-identity.json` 的 MAC 改成现网卡值，备份 `/root/hkt-identity-backup-20261111/hkt-identity.json.orig`（还原：cp 回去）；`vv-hkt-ddns` 手动跑成功（nochange，IP 与网卡一致），`hkt-wall-shadow` 跑成功（shadow，healthy）。② 面板 servers 两行：hkt1-vv 的 public_ipv4 改为现网卡 IP、ddns_host 改为 <HKT1-VV-域名>；hkt2-vv 的 public_ipv4 改为现网卡 IP；原值备份 `/root/panel-servers-backup-20261111/before.txt`（奥地利机）。
+- **未做/停下**：换国内可通的 IP。本机 IP 是供应商 DHCP 分配，没有自助换 IP 的脚本，需在供应商控制台操作（PVE 登录此前返回 401），按批单条件先回报主管。
+- **附带发现（未处理）**：`/etc/netplan/50-cloud-init.yaml` 按旧网卡 MAC 匹配（与现网卡也不符），重启后可能拿不到地址，推测；本机残留 16 个 dhclient 进程。
+- **未验证**：修复后 identity_mismatch 是否在下一个定时周期不再出现（手动跑已成功）；国内可达性未变，仍不通。
