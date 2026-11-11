@@ -5,6 +5,23 @@ name: Panel new stack
 
 on:
   workflow_dispatch:
+  # push 到 main 也跑：脚本跟不上产品改动时当天就红，不等下一个 PR（11-10 发现 e2e 已烂了一批）；paths 与 pull_request 保持一致
+  push:
+    branches: [main]
+    paths:
+      - "panel/**"
+      - "!panel/frontend/**"
+      - "!panel/deploy/**"
+      - "!panel/dev/**"
+      - "!panel/**/*.md"
+      - "nodeapi/**"
+      - ".github/workflows/panel-newstack.yml"
+      - ".github/scripts/deadcode.sh"
+      - "pdnd/panel/**"
+      - "pdnd/release/nodesim/**"
+      - "pdnd/core/**"
+      - "pdnd/node/**"
+      - "pdnd/kernel/**"
   pull_request:
     paths:
       # 面板 Go 代码、迁移、工具、内嵌前端产物与 e2e 脚本；前端源码归 panel-smoke，部署脚本归 panel-deploy

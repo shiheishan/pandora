@@ -6,7 +6,7 @@ paths:
 # 端到端脚本（panel/tests）
 
 - `panel/tests/*.sh` 打真实的 `pandora serve` + `pandora worker`（门户 `127.0.0.1:9000`、后台 `127.0.0.1:9001`，脚本里的 `PUB` / `ADM`）和真库；以 CI 为准。Windows 机上可在 WSL 起一次性栈照 CI 的 e2e job 跑（本机 PG18 里新建带 `e2e` 段的库、`redis-server --port 6391` 一次性起；`go build ./cmd/pandora`；env 照 job；本机 9443 常被别的容器占，设 `PANDORA_GRPC_NODE_ADDR=:19443`）；11-10 这样跑通了 e2e job 的全部脚本（含 `risk_e2e.sh`）与 `invariants.sql`；node-e2e 四个脚本也在本机跑通（要先编 `pdnd/release/nodesim` 与 pdnd 根的 `pandora-native`，每个脚本的 `*_E2E_DISPOSABLE` 变量都要给）。
-- 这些工作流只在 `pull_request` 与手动触发时跑，push 到 main 不触发：脚本跟不上产品改动时不会有人看见，直到下一个 PR 才红（11-10 发现 e2e 已烂了一批：二次认证删了、节点改 `pool_ids`、套餐没有归档、门户如实提示「该邮箱未注册」、渠道列表回显密钥、原因选填、`nodes.pool_id` 列没了）。改了这类产品行为，同一提交里跟着改脚本。
+- `panel-newstack.yml` 在 `pull_request`、push 到 main（11-11 起，paths 与 PR 一致）和手动触发时跑；其余工作流仍只在 PR 与手动触发时跑。以前没有 push 触发，脚本跟不上产品改动时没人看见，直到下一个 PR 才红（11-10 发现 e2e 已烂了一批：二次认证删了、节点改 `pool_ids`、套餐没有归档、门户如实提示「该邮箱未注册」、渠道列表回显密钥、原因选填、`nodes.pool_id` 列没了）。改了这类产品行为，同一提交里跟着改脚本。
 - 后台不再有二次认证（11-09）：脚本登录拿令牌就够，不再调 `/v1/auth/reauth`（`auth_e2e.sh` 留一条断言它回 404）；访问令牌会过期，隔得久的收尾（恢复邮件设置、关渠道）先重新登录。
 - CI 在 `.github/workflows/panel-newstack.yml` 里分两个 job，各起一次性 PG18 + Redis 服务容器，等两个 `/readyz` 都通再逐个跑脚本，跑完收 serve / worker 日志：
   - e2e job 依次跑 `auth_e2e.sh`、`password_reset_e2e.sh`、`portal_staff_e2e.sh`、`e2e.sh`、`epay_e2e.sh`、`admin_e2e.sh`、`support_e2e.sh`、`risk_e2e.sh`，最后跑 `invariants.sql`（单事务、末尾 ROLLBACK，库里已有前面脚本留下的数据）；一个失败不停，汇总后非零退出；
