@@ -249,7 +249,7 @@ func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks
 		_ = packet.Close()
 		return hopErr
 	}
-	var listenConn net.PacketConn = packet
+	listenConn := packet
 	if len(hopPorts) > 0 {
 		var extraConns []net.PacketConn
 		for _, port := range hopPorts {
@@ -272,7 +272,7 @@ func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks
 	if a.closed || a.service != nil {
 		a.mu.Unlock()
 		cancel()
-		_ = packet.Close()
+		_ = listenConn.Close()
 		return fmt.Errorf("hysteria2 adapter already started or closed")
 	}
 	a.spec, a.plane, a.ctx, a.cancel, a.service, a.packet = spec, hooks.DataPlane, ctx, cancel, service, listenConn

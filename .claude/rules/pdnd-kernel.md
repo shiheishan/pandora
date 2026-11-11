@@ -124,6 +124,11 @@ paths:
   - Xray 的 none 带 ChunkStream + ChunkMasking：TCP 不加填充，UDP 可加填充。
   - 回归测试用 Xray 的编码库（`vmess_xray_client_test.go`）。
 
+## Hysteria2 跳跃包装生命周期
+
+- `hysteria2HopPacketConn` 拥有主端口与全部额外端口；启动被拒、启动失败或关闭时必须释放聚合连接，不能只关主 socket。任一额外端口 bind 失败整体失败，额外端口上限 64。
+- `ReadFrom` 等待聚合 channel 时，`SetReadDeadline` 必须唤醒已有读取者；更新、清除截止同样通知所有读取者，底层读循环不设置读取截止，避免过期重试空转。守卫 `hysteria2_hop_lifecycle_test.go`。批量 / GSO 尚待第二批，不得把本包装当成性能验收完成。
+
 ## Hysteria2 / TUIC 的 UDP 收发效率
 
 QUIC 栈是 sagernet/quic-go（经 sing-quic 与 `internal/nativewire` 的 hy2 / TUIC fork），不 fork quic-go：整份 fork 要给 `connection.go`（3000 多行）加 800 行豁免，需用户授权；本地实验里「同步发送」「ACK 抽稀」对 TCP 没有收益（见 w9quic 报告）。效率改动都在 quic-go 的公开接口之外：

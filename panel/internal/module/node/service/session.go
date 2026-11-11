@@ -292,9 +292,14 @@ func (m *Sessions) OpenInstanceVerified(ctx context.Context, serverID, instanceI
 		inst = map[uuid.UUID]*Session{}
 		m.byServer[serverID] = inst
 	}
+	hopBefore := sessionsSupportHy2Hop(inst)
 	old := inst[instanceID]
 	inst[instanceID] = s
+	hopChanged := hopBefore != sessionsSupportHy2Hop(inst)
 	m.mu.Unlock()
+	if hopChanged {
+		m.markDirty(false, true)
+	}
 	if old != nil {
 		log.Info("同一台机器的新流到达，关闭旧流", zap.String("old_session_id", old.id), zap.String("instance_id", instanceID.String()))
 		old.closeWith(ErrSessionSuperseded)
@@ -342,13 +347,19 @@ func (m *Sessions) OpenInstanceVerified(ctx context.Context, serverID, instanceI
 // unregister 把 s 移出登记（只移除自己，不动取代者）。
 func (m *Sessions) unregister(s *Session) {
 	m.mu.Lock()
+	hopChanged := false
 	if inst := m.byServer[s.serverID]; inst[s.instanceID] == s {
+		hopBefore := sessionsSupportHy2Hop(inst)
 		delete(inst, s.instanceID)
+		hopChanged = hopBefore != sessionsSupportHy2Hop(inst)
 		if len(inst) == 0 {
 			delete(m.byServer, s.serverID)
 		}
 	}
 	m.mu.Unlock()
+	if hopChanged {
+		m.markDirty(false, true)
+	}
 }
 
 // Tombstone 给这台服务器全部机器的在途流发 Command.tombstone 再关闭；没有在途流时什么也不做。

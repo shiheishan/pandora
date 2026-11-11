@@ -42,6 +42,20 @@ func (s *Service) hy2HopSupported(serverID uuid.UUID) bool {
 	return true
 }
 
+// sessionsSupportHy2Hop 在登记锁内比较实例集合的能力，不取会话锁。
+// 退出中的实例留到 unregister 移除时再算恢复，避免漏掉恢复重算。
+func sessionsSupportHy2Hop(instances map[uuid.UUID]*Session) bool {
+	if len(instances) == 0 {
+		return false
+	}
+	for _, s := range instances {
+		if !slices.Contains(s.features, FeatureHy2Hop) {
+			return false
+		}
+	}
+	return true
+}
+
 // checkHy2Hop 是 claimNodePort 里跳跃端口的那一段（调用方已持服务器行锁）：
 //   - 跳跃端口有变（CheckHop）时：服务器须支持端口跳跃，跳跃端口逐个过保留表；
 //   - 只要本节点听 UDP：本节点的跳跃端口不能与同机别的节点的主端口（L4 冲突）或跳跃端口重叠，本节点的主端口也不能落在别人的跳跃端口上。

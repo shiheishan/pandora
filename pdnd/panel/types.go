@@ -33,6 +33,9 @@ const FeatureUpgrade = "upgrade_v1"
 // FeatureDefense 是 Hello / Welcome 里「能收发防御层上报」的能力名（docs/node-defense/DESIGN.md）。
 const FeatureDefense = "defense_v1"
 
+// FeatureHy2Hop 是 Hello 里「能监听 Hysteria2 跳跃端口」的能力名。
+const FeatureHy2Hop = "hy2_hop"
+
 // FeatureAccess 是 Hello / Welcome 里「能收发访问留证上报」的能力名（docs/pdnd-access-log.md）。
 const FeatureAccess = "access_v1"
 

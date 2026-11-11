@@ -108,6 +108,34 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 	}
 
 	out, skips = assembleServerConfigs(rows, layersByNode, echByNode, echBad, s.psk, selfByNode)
+	for serverID, docs := range out {
+		if s.hy2HopSupported(serverID) {
+			continue
+		}
+		for i := range docs {
+			if docs[i].NodeType != "hysteria2" {
+				continue
+			}
+			var cfg map[string]json.RawMessage
+			if err := json.Unmarshal(docs[i].JSON, &cfg); err != nil {
+				return nil, nil, err
+			}
+			_, hasPorts := cfg["hop_ports"]
+			_, hasInterval := cfg["hop_interval"]
+			if !hasPorts && !hasInterval {
+				continue
+			}
+			delete(cfg, "hop_ports")
+			delete(cfg, "hop_interval")
+			b, err := json.Marshal(cfg)
+			if err != nil {
+				return nil, nil, err
+			}
+			docs[i].JSON = b
+			sum := sha256.Sum256(b)
+			docs[i].SHA256 = hex.EncodeToString(sum[:])
+		}
+	}
 	return out, skips, nil
 }
 
