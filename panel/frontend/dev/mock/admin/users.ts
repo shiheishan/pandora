@@ -9,6 +9,7 @@ import { trafficRoutes } from './users-traffic.ts'
 import { userTimelineRoutes } from './users-timeline.ts'
 import { opsRoutes } from './users-ops.ts'
 import { subEditRoutes } from './users-sub-edit.ts'
+import { adjustRoutes } from './users-adjust.ts'
 
 // ---------------------------------------------------------------------------
 // 数据：确定性生成，vite 重启即复原。前 6 个用户的 id 与仪表盘流量排行里的一致，
@@ -690,6 +691,8 @@ const users_: MockModule = {
     // 后台改邮箱 / 显示名与备注 / 邀请人、注销（users-edit.ts）；改单份订阅的到期与流量上限（users-sub-edit.ts）
     ...editRoutes({ users }),
     ...subEditRoutes({ users }),
+    // 「调整」表单：逐项交给上面的单项路由，失败整笔还原（users-adjust.ts）
+    ...adjustRoutes({ users, route: (key) => users_.routes![key]! }),
     // 余额流水（只读，users-ledger.ts）
     ...ledgerRoutes(ledgerDeps),
     // 邀请与佣金（只读，users-referral.ts）

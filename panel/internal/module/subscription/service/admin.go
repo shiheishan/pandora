@@ -153,7 +153,7 @@ func (s *Service) AdminResetTraffic(ctx context.Context, subID uuid.UUID, note s
 	return freed, err
 }
 
-// AdminSetDeviceLimit 是后台改一份订阅的设备数覆盖：nil 沿用套餐版本，0 不限，最多 1000；写审计。
+// AdminSetDeviceLimit 是后台改一份订阅的设备数覆盖：nil 沿用套餐版本，0 不限，最多 1000；写审计（同值不写）。
 func (s *Service) AdminSetDeviceLimit(ctx context.Context, subID uuid.UUID, limit *int) error {
 	if _, err := adminPrincipal(ctx); err != nil {
 		return err
@@ -165,6 +165,9 @@ func (s *Service) AdminSetDeviceLimit(ctx context.Context, subID uuid.UUID, limi
 		m, err := s.lockForAdmin(ctx, subID)
 		if err != nil {
 			return err
+		}
+		if eqPtr(m.DeviceLimit, limit) {
+			return nil
 		}
 		ok, err := s.repo.UpdateSubscription(ctx, m.ID, m.Status, map[string]any{"device_limit": limit})
 		if err != nil {

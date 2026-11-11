@@ -255,6 +255,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['subscription.terminated_by_admin', '后台终止订阅'],
   ['subscription.traffic_granted', '订阅加流量'],
   ['subscription.traffic_override_changed', '后台改每期流量'],
+  ['subscription.traffic_used_set', '后台改已用流量'],
   ['subscription.trial_granted', '开通注册试用'],
   ['telegram.bound', '绑定 Telegram'],
   ['telegram.unbound', '解绑 Telegram'],

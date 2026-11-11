@@ -362,6 +362,8 @@ func buildServices(r *runtime) (*services, error) {
 	supportSvc.UseReplyNotifier(supportReplyNotifier{n: notifySvc})
 	// 后台换链接、后台开待付单：在同一事务里经 notify 通知用户（用户 10-21 定；门户自己换、赠送与线下开单不通知）
 	subSvc.UseLinkNotifier(subLinkNotifier{n: notifySvc})
+	// 后台「调整」表单里的备注是属主账号的后台备注（表归 identity）
+	subSvc.UseAdminNotes(identitySvc)
 	orderSvc.UsePendingNotifier(orderPendingNotifier{n: notifySvc})
 	auditSvc.UseResourceLabeler(supportsvc.ResourceTicket, supportSvc.TicketLabels)
 

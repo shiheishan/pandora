@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -39,6 +40,13 @@ type fakeSvc struct {
 	trafficBytes *int64
 	speedCalled  bool
 	speedKbps    *int
+	// adjust 是 AdminAdjust 收到的表单项
+	adjust *service.AdminAdjustment
+}
+
+func (f *fakeSvc) AdminAdjust(_ context.Context, _ uuid.UUID, a service.AdminAdjustment) ([]string, error) {
+	f.adjust = &a
+	return nil, nil
 }
 
 func (f *fakeSvc) MySubscriptions(context.Context) (service.MySubscriptions, error) {
@@ -336,5 +344,37 @@ func TestAdminChangePlan(t *testing.T) {
 	got := decMap(t, w)
 	if got["plan_id"] != plan.String() || got["price_id"] != nil || got["device_limit"] != nil {
 		t.Fatalf("body: %v", got)
+	}
+}
+
+// 「调整」表单：省略的项不传（nil），对象里的 null 原样传（限速、设备数跟随套餐）；多余字段与坏套餐 id 不调 service。
+func TestAdminAdjust(t *testing.T) {
+	f := &fakeSvc{}
+	e := newEngine(f, true)
+	path := "/v1/subscriptions/" + uuid.New().String() + "/adjust"
+	if w := do(e, http.MethodPost, path, `{"reason":"x"}`); w.Code != http.StatusBadRequest || f.adjust != nil {
+		t.Fatalf("多余字段: %d", w.Code)
+	}
+	if w := do(e, http.MethodPost, path, `{"plan_id":"x"}`); w.Code != http.StatusUnprocessableEntity || f.adjust != nil {
+		t.Fatalf("坏套餐 id: %d", w.Code)
+	}
+	plan := uuid.New()
+	w := do(e, http.MethodPost, path, `{"plan_id":"`+plan.String()+`","traffic":{"mode":"limit","limit_bytes":7},"used_bytes":3,
+		"period_end":"2030-01-02T03:04:05Z","speed":{"throttle_kbps":null},"devices":{"limit":0},"admin_note":""}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("调整: %d body=%s", w.Code, w.Body.String())
+	}
+	a := f.adjust
+	if a == nil || a.PlanID == nil || *a.PlanID != plan || a.Traffic == nil || a.Traffic.Mode != "limit" || *a.Traffic.Limit != 7 ||
+		*a.UsedBytes != 3 || a.PeriodEnd == nil || a.Speed == nil || a.Speed.Kbps != nil || a.Devices == nil || *a.Devices.Limit != 0 ||
+		a.AdminNote == nil || *a.AdminNote != "" {
+		t.Fatalf("表单项: %+v", a)
+	}
+	if got := decMap(t, w); fmt.Sprint(got["applied"]) != "[]" {
+		t.Fatalf("applied 应是空数组: %v", got)
+	}
+	f.adjust = nil
+	if w := do(e, http.MethodPost, path, `{"speed":{"throttle_kbps":512}}`); w.Code != http.StatusOK || f.adjust.Traffic != nil || f.adjust.Devices != nil || *f.adjust.Speed.Kbps != 512 {
+		t.Fatalf("只改限速: %d %+v", w.Code, f.adjust)
 	}
 }

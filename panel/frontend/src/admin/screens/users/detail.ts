@@ -62,6 +62,7 @@ export function headerTarget<T extends SubPick & Pick<SubscriptionRow, 'quotas'>
 // 订阅表每行的「操作」菜单：哪些能点、不能点的原因（与原订阅卡同口径）
 // ===========================================================================
 export type SubActionKey =
+  | 'adjust'
   | 'extend'
   | 'period'
   | 'traffic'
@@ -94,6 +95,8 @@ export function subActions(s: SubFull, all: readonly SubFull[], now: Date): SubA
   const rotatable = rotatableSubscriptions(all).some((r) => r.id === s.id)
   const oneTime = planKind(s) === 'one_time'
   return [
+    // 调整：一屏改套餐、流量、已用、到期、限速、设备数与后台备注（AdjustDialog），逐项预览后一次提交
+    { key: 'adjust', label: '调整', reason: isOrderTarget(s, now) ? null : '已过期满 30 天' },
     {
       key: 'extend',
       label: '加时长',

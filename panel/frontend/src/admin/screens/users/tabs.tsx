@@ -4,6 +4,7 @@ import { href, navigate } from '../../../core/router'
 import { Button, Empty, Menu, Table, Tag, type MenuEntry } from '../../../ui'
 import { Callout, Row, RowList, SectionTitle } from '../../kit'
 import { subActions, type SubActionKey } from './detail'
+import { AdjustDialog } from './AdjustDialog'
 import { BalanceEntries } from './BalanceEntries'
 import { DeviceLimitDialog } from './DeviceLimitDialog'
 import { BalanceForm, RevealDialog, RotateDialog, TerminateDialog } from './dialogs'
@@ -29,7 +30,7 @@ import css from './Subs.module.css'
 
 // 菜单里能打开对话框的操作（order 直接跳订单页，不落状态）
 type RowAction = {
-  kind: 'extend' | 'traffic' | 'reset' | 'period' | 'quota' | 'devices' | 'cycleTraffic' | 'speed' | 'plan' | 'reveal' | 'rotate' | 'terminate'
+  kind: 'adjust' | 'extend' | 'traffic' | 'reset' | 'period' | 'quota' | 'devices' | 'cycleTraffic' | 'speed' | 'plan' | 'reveal' | 'rotate' | 'terminate'
   id: string
 }
 
@@ -52,10 +53,10 @@ export function SubscriptionsTab({ d, now }: { d: UserDetail; now: Date }) {
     setAction({ kind: key, id: s.id })
   }
 
-  // 每行的「操作」菜单：项与灰着的原因都来自 subActions；订阅链接相关的两项（复制、换发）前面插一条分隔线
+  // 每行的「操作」菜单：项与灰着的原因都来自 subActions；「调整」与单项之间、订阅链接相关的两项（复制、换发）前面、终止前面各插一条分隔线
   const menuEntries = (s: SubscriptionRow): MenuEntry[] =>
     subActions(s, d.subscriptions, now).flatMap((a) => [
-      ...(a.key === 'reveal' || a.key === 'terminate' ? [{ kind: 'separator' as const, key: `sep-${a.key}` }] : []),
+      ...(a.key === 'extend' || a.key === 'reveal' || a.key === 'terminate' ? [{ kind: 'separator' as const, key: `sep-${a.key}` }] : []),
       {
         kind: 'item' as const,
         key: a.key,
@@ -202,6 +203,7 @@ export function SubscriptionsTab({ d, now }: { d: UserDetail; now: Date }) {
       <ChangePlanDialog subscription={action?.kind === 'plan' ? targetSub : null} onClose={close} onDone={done} />
       <CycleTrafficDialog subscription={action?.kind === 'cycleTraffic' ? targetSub : null} onClose={close} onDone={done} />
       <SpeedDialog subscription={action?.kind === 'speed' ? targetSub : null} onClose={close} onDone={done} />
+      <AdjustDialog subscription={action?.kind === 'adjust' ? targetSub : null} note={d.admin_note} now={now} onClose={close} onDone={done} />
     </>
   )
 }
