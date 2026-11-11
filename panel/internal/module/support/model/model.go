@@ -67,7 +67,7 @@ type Attachment struct {
 	ID        uuid.UUID  `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
 	TicketID  *uuid.UUID `gorm:"column:ticket_id;type:uuid"`
 	MessageID *uuid.UUID `gorm:"column:message_id;type:uuid"`
-	// UserID、AdminID 恰好一个非空：用户上传的是 UserID，客服上传的是 AdminID（迁移 00137）
+	// UserID、AdminID 恰好一个非空：用户上传的是 UserID，客服上传的是 AdminID（迁移 00138）
 	UserID      *uuid.UUID `gorm:"column:user_id;type:uuid"`
 	AdminID     *uuid.UUID `gorm:"column:admin_id;type:uuid"`
 	Mime        string     `gorm:"column:mime"`

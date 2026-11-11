@@ -1,5 +1,5 @@
 -- +goose Up
--- 客服回复带图（00137）：后台客服在工单回复里也能发图片。属主 support。
+-- 客服回复带图（00138）：后台客服在工单回复里也能发图片。属主 support。
 --
 -- 设计（DEV-LEDGER「工单图片附件」后台一节）：
 --   - ticket_attachments 加 admin_id（上传的客服，users.id）；user_id 放开可空，两者恰好一个非空。
@@ -11,7 +11,7 @@
 -- 锁与耗时：ticket_attachments 加列（可空、无默认值，只改目录）、去 NOT NULL、加两条 CHECK 要 ACCESS EXCLUSIVE，
 --   CHECK 扫一遍附件表（短期数据，千级以内）；ticket_messages 换正文检查要 ACCESS EXCLUSIVE 并扫一遍全表（万级，秒内）。
 -- 预检：SELECT count(*) FROM ticket_attachments; SELECT count(*) FROM ticket_messages;（预期千级、万级以内）。
--- 失败回滚：整笔回滚，库保持 00136 的状态，拿不到锁（5 秒）就排查长事务后重跑。
+-- 失败回滚：整笔回滚，库保持 00137 的状态，拿不到锁（5 秒）就排查长事务后重跑。
 -- 部署后照常重跑 configure-app-role.sql（没有新表、新函数，授权不变）。
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '1min';
