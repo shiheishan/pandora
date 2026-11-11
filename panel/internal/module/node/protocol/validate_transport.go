@@ -247,72 +247,38 @@ func validServerName(name string) bool {
 	return true
 }
 
-func validateHysteria2HopPorts(fields map[string]string, key string, raw json.RawMessage) {
-	if len(bytes.TrimSpace(raw)) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-		return
-	}
-	var value any
-	if err := json.Unmarshal(raw, &value); err != nil {
-		fields["protocol_config."+key] = "端口跳跃范围格式错误：应为端口列表或区间（如 20000-20050 或 20000,20005,20010）"
-		return
-	}
-	str, ok := value.(string)
+// validateHysteria2HopPorts / validateHysteria2HopInterval：端口跳跃两项都是字符串，规则在 Hy2HopPorts / Hy2HopInterval。
+func validateHysteria2HopPorts(fields map[string]string, key string, raw json.RawMessage, mainPort int) {
+	str, ok := hopString(fields, key, raw, "端口跳跃范围必须是字符串")
 	if !ok {
-		fields["protocol_config."+key] = "端口跳跃范围必须是字符串"
 		return
 	}
-	str = strings.TrimSpace(str)
-	if str == "" {
-		return
-	}
-	parts := strings.Split(str, ",")
-	for _, part := range parts {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			fields["protocol_config."+key] = "端口跳跃范围包含空端口项"
-			return
-		}
-		if startStr, endStr, found := strings.Cut(part, "-"); found {
-			start, err1 := strconv.Atoi(strings.TrimSpace(startStr))
-			end, err2 := strconv.Atoi(strings.TrimSpace(endStr))
-			if err1 != nil || err2 != nil || start < 1 || start > 65535 || end < 1 || end > 65535 || start > end {
-				fields["protocol_config."+key] = "端口跳跃范围格式错误：应为有效端口区间（如 20000-20050）"
-				return
-			}
-			if end-start > 50000 {
-				fields["protocol_config."+key] = "端口跳跃单段区间过大（最大 50000）"
-				return
-			}
-		} else {
-			p, err := strconv.Atoi(part)
-			if err != nil || p < 1 || p > 65535 {
-				fields["protocol_config."+key] = "端口必须是 1–65535 的整数"
-				return
-			}
-		}
+	if _, err := Hy2HopPorts(str, mainPort); err != nil {
+		fields["protocol_config."+key] = err.Error()
 	}
 }
 
 func validateHysteria2HopInterval(fields map[string]string, key string, raw json.RawMessage) {
-	if len(bytes.TrimSpace(raw)) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-		return
-	}
-	var value any
-	if err := json.Unmarshal(raw, &value); err != nil {
-		fields["protocol_config."+key] = "跳跃间隔格式错误：如 30s 或 1m"
-		return
-	}
-	str, ok := value.(string)
+	str, ok := hopString(fields, key, raw, "跳跃间隔必须是时间字符串（如 30s）")
 	if !ok {
-		fields["protocol_config."+key] = "跳跃间隔必须是时间字符串"
 		return
+	}
+	if _, err := Hy2HopInterval(str); err != nil {
+		fields["protocol_config."+key] = err.Error()
+	}
+}
+
+// hopString 取端口跳跃字段的字符串值；缺席、null、空串回 ("", false)，类型不对写错误并回 false。
+func hopString(fields map[string]string, key string, raw json.RawMessage, typeMsg string) (string, bool) {
+	t := bytes.TrimSpace(raw)
+	if len(t) == 0 || bytes.Equal(t, []byte("null")) {
+		return "", false
+	}
+	var str string
+	if err := json.Unmarshal(t, &str); err != nil {
+		fields["protocol_config."+key] = typeMsg
+		return "", false
 	}
 	str = strings.TrimSpace(str)
-	if str == "" {
-		return
-	}
-	dur, err := time.ParseDuration(str)
-	if err != nil || dur < 5*time.Second || dur > time.Hour {
-		fields["protocol_config."+key] = "跳跃间隔必须在 5s 到 1h 之间（如 30s 或 1m）"
-	}
+	return str, str != ""
 }

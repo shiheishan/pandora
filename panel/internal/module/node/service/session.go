@@ -44,7 +44,7 @@ const UsersChunkSize = 500
 const UsersDeltaMax = 5000
 
 // panelFeatures 是面板支持的可选能力。
-var panelFeatures = []string{FeatureUsersDelta, FeatureUpgradeV1, FeatureDefenseV1}
+var panelFeatures = []string{FeatureUsersDelta, FeatureUpgradeV1, FeatureDefenseV1, FeatureHy2Hop}
 
 // 会话结束的原因（传输层译成 gRPC 状态码）。
 var (

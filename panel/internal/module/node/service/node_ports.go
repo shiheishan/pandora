@@ -144,9 +144,14 @@ type nodePortClaim struct {
 	Host string
 	// CheckReserved 为 false 时只查同机冲突（改节点时端口没变）
 	CheckReserved bool
+	// HopPorts 是 hysteria2 的跳跃端口（protocol.NodeHopPorts，已去掉主端口）
+	HopPorts []int
+	// CheckHop 为真时（新建、换绑、跳跃端口有变）跳跃端口要过能力门与保留表；同机冲突总是查
+	CheckHop bool
 }
 
-// claimNodePort 在调用方已持服务器行锁时检查端口：先保留表，再查同一服务器同一端口上 L4 冲突（protocol.L4Conflicts：相等，或一方是 tcp+udp）的未退役节点。
+// claimNodePort 在调用方已持服务器行锁时检查端口：先保留表，再查同一服务器同一端口上 L4 冲突（protocol.L4Conflicts：相等，或一方是 tcp+udp）的未退役节点，
+// 最后查 hysteria2 跳跃端口（checkHy2Hop）。
 // 端口未配置（<=0）直接通过。返回只提示、不拒绝的说明（可能为 nil）。
 func (s *Service) claimNodePort(ctx context.Context, srv model.Server, c nodePortClaim) ([]string, error) {
 	if c.Port <= 0 {
@@ -170,7 +175,11 @@ func (s *Service) claimNodePort(ctx context.Context, srv model.Server, c nodePor
 	if taken {
 		return nil, nodePortConflict(c.Port, c.L4, holder)
 	}
-	return warnings, nil
+	hopWarnings, err := s.checkHy2Hop(ctx, srv, c)
+	if err != nil {
+		return nil, err
+	}
+	return append(warnings, hopWarnings...), nil
 }
 
 // nodePortConflict 是同机端口被占用的 409；holder 为空时（库里唯一索引兜底）不写名字。

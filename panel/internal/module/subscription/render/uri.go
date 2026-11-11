@@ -151,12 +151,6 @@ func nodeToURI(n Node, uuid string) (string, string) {
 			q.Set("obfs", "salamander")
 			q.Set("obfs-password", o)
 		}
-		if ports := cfgStr(n.Config, "hop_ports", ""); ports != "" {
-			q.Set("mport", ports)
-			if interval := cfgStr(n.Config, "hop_interval", ""); interval != "" {
-				q.Set("hop_interval", interval)
-			}
-		}
 		return "hysteria2://" + url.QueryEscape(uuid) + "@" + addr + "?" + q.Encode() + frag, ""
 
 	case "tuic":

@@ -175,7 +175,7 @@ func validateKernelShape(nodeType string, port int, raw json.RawMessage) (int, m
 			fields["protocol_config.ignore_client_bandwidth"] = "强制 BBR 时不能再填上下行带宽，请清空带宽或关掉强制 BBR"
 		}
 		validateHysteria2Timeout(fields, "udp_timeout", cfg.UDPTimeout)
-		validateHysteria2HopPorts(fields, "hop_ports", cfg.HopPorts)
+		validateHysteria2HopPorts(fields, "hop_ports", cfg.HopPorts, port)
 		validateHysteria2HopInterval(fields, "hop_interval", cfg.HopInterval)
 		if cfg.Obfs != nil {
 			typ, _ := cfg.Obfs["type"].(string)

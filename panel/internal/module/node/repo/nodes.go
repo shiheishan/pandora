@@ -274,6 +274,41 @@ func (r *Repo) NodePortHolder(ctx context.Context, serverID uuid.UUID, port int,
 	return rows[0].Name, true, nil
 }
 
+// NodeUDPPortClaim 是同机端口门禁里查跳跃端口用的一行：别的未退役节点的主端口、L4 与协议配置。
+type NodeUDPPortClaim struct {
+	Name           string `gorm:"column:name"`
+	NodeType       string `gorm:"column:node_type"`
+	Port           int    `gorm:"column:port"`
+	L4             string `gorm:"column:l4"`
+	ProtocolConfig string `gorm:"column:protocol_config"`
+}
+
+// NodeUDPPortClaims 取同服务器上听 UDP（udp 或 tcp+udp）的未退役节点里，主端口落在 ports 里、或配了 hysteria2 跳跃端口的那些；exclude 非 nil 时排除它自己。
+// 只走 server_id 一个条件定位（一台服务器上的节点不多），跳跃端口的解析与比较在 service。
+func (r *Repo) NodeUDPPortClaims(ctx context.Context, serverID uuid.UUID, ports []int, exclude *uuid.UUID) ([]NodeUDPPortClaim, error) {
+	portCond := "false"
+	args := []any{serverID, []string{"udp", "tcp+udp"}}
+	if len(ports) > 0 {
+		portCond = "n.server_port IN ?"
+		args = append(args, ports)
+	}
+	q := `SELECT n.name, n.node_type, n.server_port AS port, n.listen_l4 AS l4, n.protocol_config::text AS protocol_config
+		FROM nodes n
+		WHERE n.server_id = ? AND n.listen_l4 IN ?
+		  AND n.serving_status <> 'retired' AND n.deleted_at IS NULL
+		  AND (` + portCond + ` OR (n.node_type = 'hysteria2' AND coalesce(n.protocol_config->>'hop_ports', '') <> ''))`
+	if exclude != nil {
+		q += " AND n.id <> ?"
+		args = append(args, *exclude)
+	}
+	q += " ORDER BY n.created_at, n.id"
+	var rows []NodeUDPPortClaim
+	if err := r.d.Conn(ctx).Raw(q, args...).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
 // nodeCountRow 是只取计数的一行。
 type nodeCountRow struct {
 	N int `gorm:"column:n"`
