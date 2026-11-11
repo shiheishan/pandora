@@ -13,6 +13,7 @@ paths:
 - 迁移在 `panel/db/migrations/*.sql`，`//go:embed *.sql` 嵌进二进制（`panel/db/migrations/migrations.go`），由 `pandora migrate up|down|status` 执行（`panel/internal/app/migrate.go`）。不用 GORM AutoMigrate。
 - 迁移连接只读 `PANDORA_DATABASE_MIGRATION_URL`（属主角色 `pandora_owner`）；`serve` / `worker` 用运行角色 `pandora_app`，不读迁移 DSN。
 - 编号严格递增；几路并行时合并按号从小到大。goose 的 Provider 缺省不接受「库里已到更高版本、又冒出一个没跑过的低号」。
+- 迁移号在合进 main 时才定：分支上先用当前最大号 + 1，合并前对照 main 再改号。守卫 `versions_test.go` 的 `TestVersionsUniqueAndContiguous`（不要库）：不许重号、文件名须为 `5 位编号_小写下划线名.sql`、除 `historicalGaps`（00043、00121）外不许空号。
 - 每个迁移都要有 `-- +goose Down`，能逆就写真正的逆操作；确实不可逆的在 Down 里写明原因（照 `00001_base.sql` 留 citext 的写法）。
 - 往返两处验证：
   - `panel/db/migrations/migrations_test.go` 的 `TestRoundTrip`：Up → `downAll`（测试文件里的辅助函数）→ Up，并断言全部版本 Applied（要 `PANDORA_TEST_DATABASE_URL`）。
