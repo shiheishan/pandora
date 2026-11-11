@@ -2221,3 +2221,16 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 - **改前改后**（奥地利机测，国内本就不可达）：TCP 22/24443 均通；Reality 回落握手 HTTP 200，connect 0.19–0.25s（有一次 1.26s）改前，改后 0.20–0.25s；进程 active，IP 不变，dhclient 仍 16 个，断网 0 秒。不是真实 Reality 客户端验收。
 - **dhclient 未清**：16 个 `dhclient -v` 都不带网卡参数，套接字都绑 0.0.0.0:68，分不出哪个对应现网卡，按批单未清。
 - **mux 批次发现**：75 分钟回滚保险把已验收的 bage德国、加拿大ISP、ready香港无限4 自动回滚过（原因：验收通过后没建 /root/mx-canary-ok）；bage英国、美国盐湖、新加坡无限3 已补提交。新增 `ops-local/tcp-precheck.sh`（成都本机+腾讯广州1）接入 mx-one.sh。bage德国重升后国内两机位升级前就不通（奥地利机通），无法真实客户端验收，未提交，保险仍在走。
+
+## 2026-11-11 发布批 tk（工单图片 + 订阅拉取修复）与 mux 批次进展
+
+- **上线（用户原话「发」，主管转达；未推 GitHub，未打标签）**：rel-tk 分支，含批单 #3 工单图片 4 个提交（c6673a694、46ad44c74、56c9dd96b、3bb2d651f）与批单 #4 订阅拉取日志为空修复（摘 0d89b0f59 为 df8dfdcab）。线上哈希 d67018f1…（制品 pandora-df8dfdca），库 135 → 136（迁移 00136_ticket_attachments，ticket_messages 重加 CHECK）。旧二进制回滚：`/root/pandora-predeploy-20261111-tk-df8dfdca/pandora.prev`。`golang.org/x/image` 为 v0.47.0；WebP 只有单元测试，线上没传过 WebP（未验证）。
+- **线上 nginx 不是仓库模板那套**：80/443 是 docker 里的 nginx（挂载 `/home/web/conf.d`），共用于多个 xboard 站；Pandora 站点文件为其中的 `<Pandora站点>.conf`。在 `location = /readyz` 前插入工单图片上传块（12m），备份 `/root/pandora-predeploy-20261111-tk-df8dfdca/<Pandora站点>.conf.orig`；`nginx -t` 通过后 reload，未重启容器；邻站（畅游、agent、订阅站）改前改后状态码不变。
+- **模板缺陷（待修，不在本次上线内）**：`panel/deploy/nginx-pandora.conf` 里新加的 location 正则 `{36}` 没加引号，nginx 报 `pcre2_compile() failed: missing closing parenthesis`。第一次部署的 nginx 步骤因此被脚本自动还原（配置与备份逐字节一致，线上无影响），线上改用带引号的写法重插。仓库模板仍是无引号版本，下次用 render-nginx.sh 重新渲染会重现；render-nginx 的测试没覆盖 `nginx -t`。
+- **验收（真站，门户测试账号）**：3.1MB JPG 暂存 201（服务端重编码后 1.48MB，缩略图 400×305）；建测试工单挂上图，原图 200 image/jpeg 1479765 字节、缩略图 200 24746 字节，均为 JPEG 魔数；11.5MB 回 413 `payload_too_large`（服务端判，说明过了 nginx 12m）；13.5MB 回 413（nginx 判，信封为 nginx 版）；后台在线上前缀下载同一附件 200、缩略图 200；系统状态 `subscription_pull` 为 ok、last_pull_minutes 0，不再是 unknown。**留下一张测试工单** `TK20261111-WLIKXOHS`（标题带「[测试]」，未撤回）。雷池 WAF 对请求体没有额外上限（3.1MB 上传通过即证明）。
+- **日志**：部署后 serve 新增 warn 仅「访问留证上报里有不合规的桶，已跳过」17 条（已知类别），worker 0；就绪 200。
+- **回滚顺序**：先退二进制，再 `migrate down` 一步（会删掉已上传的图），最后还原 nginx 备份并 reload。
+- **mux 批次**：ready日本无限2 升到 1e13547f 并已提交（真实客户端 6 次 200；20MB 单流 48/44/49 → 51/45/48Mbps，首次升后 20/49/23 复测为噪声）。bage德国从奥地利机用真实客户端验过（6 次 200、出口 IP 正确、20MB 510/596/537Mbps）并已提交（保险定时器已停）。bage 除香港外的机器国内被封，国内入口不可达在升级前就存在，与 mux 无关；这些 IP 国内被封，不换 IP。加拿大ISP 同样按已知处理。
+- **hkt1-vv**：Reality 节点 13 从奥地利机真实客户端测通（旧版 cc93e833；6 次 200，20MB 50/40/45Mbps）；hy2 节点 24、SS 节点 61 未测（缺 Pandora 的 hy2/SS 真实客户端脚本）。
+- **更正（来自 fork-5 线上盘点 0d9d0ce65）**：「多传输未部署」已过期，现场核对的 46 台都已配好 ws+https 备用通道；线上节点版本 1b84d0e1 为 41 台、29ca5a42 为 9 台。「约 4 秒切 WS」不对，实际要两次失败才切，演练里约 40 秒。`release.env` 还是 10-30 的旧摘要，不能当作现状。
+- **pdnd-dist 29ca5a42（只读查）**：对应提交 29ca5a424（VLESS/VMess mux 子流带来源地址），只在 rel-mx 分支；制品目录 11-11 04:17（CET）生成，清单含版本、序号与 linux-amd64 sha256 1e13547f…，另有 .sig 签名文件；面板机上有签名密钥，签名人推测是它，**未验证**签名过程；谁触发的待查。
