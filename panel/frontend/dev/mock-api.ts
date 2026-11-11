@@ -535,7 +535,7 @@ export function mockApi(app: MockApp): Plugin {
         user.password = newPw
         for (const [token, s] of sessions) if (s.userId === user.userId) sessions.delete(token)
         dropFamiliesOf(user.userId)
-        return send(res, 200, { ok: true, reauthenticate: true })
+        return send(res, 200, { ok: true })
       }
     } else if (route === 'GET /v1/me') {
       return send(res, 200, {

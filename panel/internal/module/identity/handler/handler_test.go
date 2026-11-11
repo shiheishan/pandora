@@ -258,17 +258,17 @@ func TestMeShapeAndAuth(t *testing.T) {
 	}
 }
 
-func TestChangePasswordAdminAsksReauth(t *testing.T) {
+func TestChangePasswordReturnsOnlyOK(t *testing.T) {
 	p := &authn.Principal{UserID: uuid.New(), SessionID: "s", Audience: authn.AudienceAdmin}
 	f := &fakeSvc{}
 	w := do(newEngine(f, true, p), http.MethodPost, "/v1/me/password", `{"old_password":"a","new_password":"b"}`)
-	if w.Code != http.StatusOK || !f.changed || !strings.Contains(w.Body.String(), `"reauthenticate":true`) {
-		t.Fatalf("status %d %s", w.Code, w.Body)
+	if w.Code != http.StatusOK || !f.changed || w.Body.String() != `{"ok":true}` {
+		t.Fatalf("后台 status %d %s", w.Code, w.Body)
 	}
 	p.Audience = authn.AudiencePublic
 	w = do(newEngine(f, false, p), http.MethodPost, "/v1/me/password", `{"old_password":"a","new_password":"b"}`)
-	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "reauthenticate") {
-		t.Fatalf("门户 status %d %s", w.Code, w.Body)
+	if w.Code != http.StatusOK || w.Body.String() != `{"ok":true}` {
+		t.Fatalf("用户端 status %d %s", w.Code, w.Body)
 	}
 }
 
