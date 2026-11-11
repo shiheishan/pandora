@@ -2,6 +2,19 @@ name: Pandora NativeCore
 
 on:
   workflow_dispatch:
+  # push 到 main 也跑：产品改了、门禁没跟上时当天就红，不等下一个 PR；paths 与 pull_request 保持一致
+  push:
+    branches: [main]
+    paths:
+      - "pdnd/**"
+      - "nodeapi/**"
+      - "panel/internal/module/node/protocol/**"
+      - "panel/web/**"
+      - "panel/frontend/**"
+      - "panel/internal/pkg/webapp/**"
+      - "panel/Makefile"
+      - ".github/workflows/pandora-native.yml"
+      - ".github/scripts/deadcode.sh"
   pull_request:
     paths:
       - "pdnd/**"
@@ -191,8 +204,7 @@ jobs:
       - name: Build info (16 DNS providers, no cloud-SDK vendors)
         run: |
           info="$(go run . --build-info)"
-          printf '%s
-' "${info}" | tee native-build-info.json
+          printf '%s\n' "${info}" | tee native-build-info.json
           grep -q '"cloudflare"' <<<"${info}"
           if grep -q '"route53"' <<<"${info}"; then echo "build still contains route53" >&2; exit 1; fi
       - name: Default dependency boundary
@@ -391,8 +403,7 @@ jobs:
         run: |
           test "$(uname -m)" = x86_64
           info="$("$RUNNER_TEMP/pandora-release/pandora-native-linux-amd64" --build-info)"
-          printf '%s
-' "${info}"
+          printf '%s\n' "${info}"
           grep -q '"cloudflare"' <<<"${info}"
           if grep -q '"route53"' <<<"${info}"; then echo "release binary still contains route53" >&2; exit 1; fi
       - name: Binary size budget
