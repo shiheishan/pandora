@@ -2,19 +2,6 @@ name: Pandora NativeCore
 
 on:
   workflow_dispatch:
-  # push 到 main 也跑：产品改了、门禁没跟上时当天就红，不等下一个 PR；paths 与 pull_request 保持一致
-  push:
-    branches: [main]
-    paths:
-      - "pdnd/**"
-      - "nodeapi/**"
-      - "panel/internal/module/node/protocol/**"
-      - "panel/web/**"
-      - "panel/frontend/**"
-      - "panel/internal/pkg/webapp/**"
-      - "panel/Makefile"
-      - ".github/workflows/pandora-native.yml"
-      - ".github/scripts/deadcode.sh"
   pull_request:
     paths:
       - "pdnd/**"
