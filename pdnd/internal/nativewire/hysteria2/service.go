@@ -2,6 +2,7 @@ package hysteria2
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"io"
 	"net"
@@ -80,6 +81,7 @@ type Service[U comparable] struct {
 	handler               ServerHandler
 	masqueradeHandler     http.Handler
 	quicListener          io.Closer
+	quicTransport         io.Closer
 }
 
 // ServerMaxIncomingStreams 是每条 QUIC 连接上对端可同时打开的双向流数（Pandora
@@ -198,7 +200,7 @@ func (s *Service[U]) Start(conn net.PacketConn) error {
 	if err != nil {
 		return err
 	}
-	listener, err := qtls.Listen(conn, s.tlsConfig, s.quicConfig)
+	listener, err := s.listen(conn)
 	if err != nil {
 		return err
 	}
@@ -207,9 +209,41 @@ func (s *Service[U]) Start(conn net.PacketConn) error {
 	return nil
 }
 
+// listen 自建 quic.Transport（Pandora 改动，照 sing-quic 主线 5a4e02e1e 的
+// ListenWithOptions；v0.6.1 的 qtls.Listen 用 quic.Listen，两项都设不了）：
+//   - 没开混淆时开无状态重置：客户端休眠后拿着失效连接发包，服务端立即回 reset，
+//     客户端马上重连而不必等空闲超时。密钥按进程随机，与上游一致。
+//   - 开了混淆时关版本协商包、也不开重置：随机探测包解混淆后常像未知版本的长包头或
+//     短包头，回 VN 或 reset 都等于告诉探测者这里有 QUIC 服务。
+//
+// 自建的 Transport 不是 quic.Listen 那种单次使用的，关监听不会停它的读循环，所以
+// Close 要连 Transport 一起关（它不关传入的 conn，conn 由调用方关）。
+func (s *Service[U]) listen(conn net.PacketConn) (*quic.Listener, error) {
+	tlsConfig, err := s.tlsConfig.STDConfig()
+	if err != nil {
+		return nil, err
+	}
+	obfsEnabled := s.salamanderPassword != ""
+	transport := &quic.Transport{Conn: conn, DisableVersionNegotiationPackets: obfsEnabled}
+	if !obfsEnabled {
+		transport.StatelessResetKey = new(quic.StatelessResetKey)
+		if _, err := rand.Read(transport.StatelessResetKey[:]); err != nil {
+			return nil, err
+		}
+	}
+	listener, err := transport.Listen(tlsConfig, s.quicConfig)
+	if err != nil {
+		_ = transport.Close()
+		return nil, qtls.WrapError(err)
+	}
+	s.quicTransport = transport
+	return listener, nil
+}
+
 func (s *Service[U]) Close() error {
 	return common.Close(
 		s.quicListener,
+		s.quicTransport,
 	)
 }
 
