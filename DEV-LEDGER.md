@@ -2197,3 +2197,12 @@ proto 加 `DefenseStats.kernel_fw` / `kernel_fw_scan_flags`（只加字段，`bu
 **发布备忘**：`update-geoip.sh` 与两个 systemd 单元是部署脚本手工装到 `/opt/pandora/deploy/` 和 `/etc/systemd/system/` 的，不在二进制里。
 **发现**：`ip2region_v6.xdb` 当前 sha 前 8 位 `939f6b46`，mtime 11-11 06:51:38，早于本次部署；原文件 `5b93da35` 在 `ip2region_v6.xdb.prev`（11-10 18:12）和 `/root/iplib-20261111/geoip-before/` 都有。不是本批脚本改的，谁在 06:51 替换的**未查明**，没动。
 **未验证**：日志里没搜到外部库加载行（可能本版本不打这行，推测）；系统状态页「IP 归属地库」库日期、IP 画像接口 geo 未验，交 fork-6 用真实画像接口对比 16 个 IP。
+
+### 发布批 pa：改密响应契约清理 + 用户详情「历史订单」页签（2026-11-11，已上线，未推送）
+- **内容**：基于线上 rel-ip 线 `716024c26` 摘取 2 个提交，不含工单图片、不含 main 其他提交：`c24cc5281` 改密响应去掉 reauthenticate（后台与用户端同为 `{ok:true}`）；`eb49c7426` 用户详情只读「历史订单」页签（读 `GET v1/legacy-orders?user_id=`）。无迁移。
+- **线上**：二进制 `9c3ef47e` → `6d477fd2edbcf381…`（sha256 `6d477fd2edbcf38130194735e8e947ab74a82247a49aa68986adfb29bd61942f`），库版本 135 不变；serve/worker 均 active，readyz 200；切换后日志（/var/log/pandora）无非已知类 warn/error。
+- **回滚**：`/root/pandora-predeploy-20261110-pa-eb49c742/pandora.prev`（=9c3ef47e）；或回退上述两个提交重发，无需回滚库。
+- **门禁**：npm check（lint/typecheck/vitest）退出 0；Go 1.26.10 + 真 PG；golangci 增量按固定基线对比。
+- **真实路径验收**：后台用户详情「历史订单」页签（桌面，真用户 20 行，无横向溢出，只读）通过。
+- **未验证**：① 375 宽：ego 无视口模拟、iframe 跨域读不到，未实测；页签沿用 m-only 响应式表格写法（源码判断，推测）。② 后台改密返回 `{"ok":true}`：未做真实改密（会改凭据并吊销会话），未验证。
+- **下一步**：工单图片（迁移 00136、nginx 12m 上传限制、WSL 真后端 e2e）另作第三批，等主会话给哈希。
