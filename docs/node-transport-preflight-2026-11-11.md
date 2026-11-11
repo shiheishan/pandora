@@ -277,3 +277,50 @@ proxy_ssl_trusted_certificate <panel-ca.pem>; proxy_ssl_verify on; proxy_ssl_ver
 HTTPS 单独路径：第 8 节的 `runtime-acceptance` 已用真实二进制在 gRPC 地址指向无人监听端口、仅配置 `https=` 的条件下接入（transports `https:1`，grpc 数不变）。这是回环，不是跨机网络。
 
 **仍未验证、本地做不到的：** 真实 Cloudflare 边缘（WebSockets 开关、WAF/限流对 Upgrade 的拦截、平台断连、橙云下的真实证书链）、公网 9444 与防火墙、跨机 HTTPS 长轮询、真实客户端业务与流量对账、真 arm64 硬件、当前线上版本与回滚点。上述全部须在 P2/P4 授权后用测试机或无流量节点验。nginx 片段是演练配置，不是可直接上线的 vhost：生产还需通信域名证书的 SAN 核对、CF 规则、`limit_req` 与真实 IP 信任边界评估。
+
+## 10. 本地虚拟网络 + 整机 arm64（第三轮，同日）
+
+主管转述用户决定：不新开机、不花钱、不碰远端，直接在本地虚拟环境验证。**做法：WSL 内 network namespace + veth + 独立 netns 里的网桥**（`<panel-ns>`、`<node-ns>`、`<switch-ns>` 三个 netns，私网段仅用于测试），再用 `qemu-system-aarch64`（TCG 整机模拟，非 qemu-user）起官方 Ubuntu 24.04 arm64 云镜像作为第二个“节点主机”。**这不等于真公网，也不等于真 arm64 硬件。** 原始日志在被忽略的 `ops-local/transport-preflight/`（`netdrill2.log`、`vmdrill.log`、`vmdrill-console.log`、`vmdrill-state.json`）。
+
+### 10.1 拓扑与防火墙
+
+面板 netns 默认 `INPUT DROP`，只放行回环、已建立连接和 tcp 9444；9443 仅在 enroll 时临时放行、完成后撤掉。演练开始前探测：9444 穿过防火墙（尚无监听，所以收到连接被拒而非超时），9443 与 8000 超时；接入后 9443 再次超时。节点与面板在不同 netns，经 veth 与网桥跨主机通信，不走回环。
+
+### 10.2 netns 结果（amd64 节点）
+
+| 场景 | 结果 |
+|---|---|
+| 9443 黑洞，仅配 ws | 41.4s 内出现含 metrics 的心跳，transport=websocket |
+| 9443 黑洞，仅配 https（跨机长轮询） | 41.8s，transport=https |
+| 默认顺序 ws+https | 41.4s，落到 websocket |
+| netem 两端各 40ms±10ms、丢包 3%（RTT≈80ms）+ ws | 41.6s，websocket |
+| 同 netem + https | 45.0s，https |
+| ws 在线后放开 9443 | **600s 回到 gRPC**（与默认 10 分钟 Probe 一致） |
+| 9444 也关闭 | 20s 内新增会话 0；放开后 20.6s 恢复 |
+
+全部 `bad_client_certs=0`、`missing_request_ids=0`，均在本报告 120s 上限内。约 40s 是先在被黑洞的 gRPC 上等待（Welcome 默认 15s、同通道两次失败才轮换）的结果，**不是 4 秒级切换**，历史记录的“约 4 秒”不应再引用。netem 有生效证据：TCP 建连 RTT 74–88ms，一次 SYN 重传 1101ms，`tc -s` 记 1 个丢包。
+
+### 10.3 qemu 整机 arm64
+
+镜像为官方 Ubuntu 24.04 arm64 cloud image，放在独立目录并校验 SHA256 通过（`SHA256SUMS` 中该镜像项 OK）。guest 2G 内存、2 vCPU、cortex-a72，内核 `6.8.0-147-generic`，`uname -m=aarch64`。guest 经 cloud-init 从面板 netns 的临时 HTTP 取回 arm64 pdnd，`sha256sum` 为 `a1aefd77…f1d1`，与第 4 节制品一致，`file` 为 ARM aarch64 静态链接。
+
+结果：**enroll rc=0（跨机经 9443）；ws 阶段 150s、https 阶段 150s 各自接入**。面板侧 `enrolls=1`、`sessions=2`、`hellos=2`、`heartbeats_with_metrics=194`、`transports={websocket:1, https:1}`、`bad_client_certs=0`、`missing_request_ids=0`。9443 在 enroll 后已被撤，所以这两阶段只能经 9444 承载。过程中第一次启动失败：qemu 找不到网卡选项 ROM，给网卡加 `romfile=` 后重跑（VM 当时未启动，不是产品问题）。
+
+### 10.4 风险消除情况
+
+| 项 | 状态 |
+|---|---|
+| 跨主机网络路径上的 WS / HTTPS 长轮询、仅 9444 放行 | 已在虚拟网络验证 |
+| 丢包与延迟下的接入 | 已验证（3% 丢包、RTT≈80ms） |
+| 回主通道与 9444 关停/恢复 | 已验证 |
+| arm64 完整 Linux 内核上的二进制、enroll 与两种备用通道 | 已在整机模拟中验证 |
+| 真公网路径（运营商、NAT、MTU、真实丢包） | **仍未验证** |
+| 真 arm64 硬件的性能、长时稳定性 | **仍未验证**（TCG 慢，不能作性能结论） |
+| 真实 Cloudflare 边缘 | **仍未验证**（见 9.4） |
+| 真实签名发布包 | **仍未验证**，须 CI + 用户授权标签 |
+| 真实客户端业务与流量对账 | **仍未验证**（演练里 traffic_reports 等为 0） |
+| 当前线上版本、覆盖与回滚点 | **仍未核实** |
+
+### 10.5 清理证据
+
+演练脚本退出时自动删除三个 netns（iptables 规则随 netns 消失）、结束 qemu、面板、临时 HTTP。事后检查：`ip netns list` 为空；无 qemu、acceptancepanel、http.server、pdnd 进程；`/tmp` 下无 vmdrill、netdrill、签名与 CDN 演练目录；根命名空间无 9444 规则。临时证书、测试 token、身份与 qcow2 overlay 均在已删的临时目录。保留项：WSL 里已安装的 qemu-system-arm、qemu-utils、qemu-efi-aarch64、cloud-image-utils、socat（本机持久改动），以及独立目录里已校验的官方镜像（约 590MB），可随时删除。
