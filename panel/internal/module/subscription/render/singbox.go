@@ -167,6 +167,20 @@ func nodeToSingbox(n Node, uuid string) (map[string]any, string) {
 		if ob := hysteria2ObfsPassword(n.Config); ob != "" {
 			o["obfs"] = map[string]any{"type": "salamander", "password": ob}
 		}
+		if ports := cfgStr(n.Config, "hop_ports", ""); ports != "" {
+			var list []string
+			for _, p := range strings.Split(ports, ",") {
+				if trimmed := strings.TrimSpace(p); trimmed != "" {
+					list = append(list, trimmed)
+				}
+			}
+			if len(list) > 0 {
+				o["server_ports"] = list
+			}
+			if interval := cfgStr(n.Config, "hop_interval", ""); interval != "" {
+				o["hop_interval"] = interval
+			}
+		}
 
 	case "tuic":
 		o["type"] = "tuic"

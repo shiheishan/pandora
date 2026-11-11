@@ -242,6 +242,21 @@ func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks
 		cancel()
 		return err
 	}
+	hopPortsStr := base.RawString(spec.Config.Raw, "hop_ports")
+	hopPorts, _ := parseHysteria2HopPorts(hopPortsStr, spec.Config.Port)
+	var listenConn net.PacketConn = packet
+	if len(hopPorts) > 0 && len(hopPorts) <= maxNativeHopPorts {
+		var extraConns []net.PacketConn
+		for _, port := range hopPorts {
+			pConn, pErr := net.ListenPacket("udp", net.JoinHostPort(listen, strconv.Itoa(port)))
+			if pErr == nil {
+				extraConns = append(extraConns, pConn)
+			}
+		}
+		if len(extraConns) > 0 {
+			listenConn = newHysteria2HopPacketConn(packet, extraConns)
+		}
+	}
 	a.mu.Lock()
 	if a.closed || a.service != nil {
 		a.mu.Unlock()
@@ -249,7 +264,7 @@ func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks
 		_ = packet.Close()
 		return fmt.Errorf("hysteria2 adapter already started or closed")
 	}
-	a.spec, a.plane, a.ctx, a.cancel, a.service, a.packet = spec, hooks.DataPlane, ctx, cancel, service, packet
+	a.spec, a.plane, a.ctx, a.cancel, a.service, a.packet = spec, hooks.DataPlane, ctx, cancel, service, listenConn
 	a.connErr = connErr
 	a.salamander, a.upBPS, a.downBPS, a.udpTimeout = salamander, uint64(up)*hysteria.MbpsToBps, uint64(down)*hysteria.MbpsToBps, udpTimeout
 	a.mu.Unlock()
@@ -257,7 +272,7 @@ func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks
 		_ = a.Close()
 		return err
 	}
-	if err := service.Start(packet); err != nil {
+	if err := service.Start(listenConn); err != nil {
 		_ = a.Close()
 		return fmt.Errorf("hysteria2 listen: %w", err)
 	}

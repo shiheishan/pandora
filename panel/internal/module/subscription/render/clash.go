@@ -178,6 +178,12 @@ func nodeToClash(n Node, uuid string, premium bool) (map[string]any, string) {
 			p["obfs"] = "salamander"
 			p["obfs-password"] = o
 		}
+		if ports := cfgStr(n.Config, "hop_ports", ""); ports != "" {
+			p["ports"] = ports
+			if interval := cfgStr(n.Config, "hop_interval", ""); interval != "" {
+				p["hop-interval"] = interval
+			}
+		}
 
 	case "tuic":
 		p["type"] = "tuic"

@@ -268,6 +268,8 @@ var protocolForms = map[string]formSpec{
 				{Path: "ignore_client_bandwidth", Label: "强制 BBR（忽略客户端带宽）", Default: false},
 				{Path: "bandwidth.up", Label: "上行带宽（Mbps）", Placeholder: "留空不限", ShowIf: showHy2Bandwidth},
 				{Path: "bandwidth.down", Label: "下行带宽（Mbps）", Placeholder: "留空不限", ShowIf: showHy2Bandwidth},
+				{Path: "hop_ports", Label: "端口跳跃范围", Advanced: true, Placeholder: "例如 20000-20050 或 20000,20005,20010；留空不跳跃"},
+				{Path: "hop_interval", Label: "跳跃时间间隔", Advanced: true, Placeholder: "例如 30s；留空按默认 30s"},
 				{Path: "udp_timeout", Label: "UDP 超时", Advanced: true, Placeholder: "留空按 5m"},
 			},
 			clientTLSFieldsForCertMode(nil),

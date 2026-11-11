@@ -1,6 +1,9 @@
 package render
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestSetClashClientParams(t *testing.T) {
 	p := map[string]any{}
@@ -89,5 +92,60 @@ func TestMuxRendering(t *testing.T) {
 	}
 	if o := muxOptions("trojan", map[string]any{"client_mux_protocol": "yamux"}); o == nil || o.maxConnections != 0 || o.padding {
 		t.Fatalf("只开协议时其余用客户端默认: %+v", o)
+	}
+}
+
+
+func TestHysteria2PortHoppingAndBBRRendering(t *testing.T) {
+	const uuid = "5c0e5a43-9d55-4f5e-a3c7-1a0de0f1b399"
+	cfg := map[string]any{
+		"network":                 "udp",
+		"cert_mode":               "self",
+		"ignore_client_bandwidth": true,
+		"client_bbr_profile":      "aggressive",
+		"hop_ports":               "20000-20050,20060",
+		"hop_interval":            "30s",
+	}
+	n := Node{Name: "hy2-hop", Type: "hysteria2", Host: "node.example.com", Port: 443, Config: cfg}
+
+	// 1. Clash Meta 渲染
+	p, reason := nodeToClash(n, uuid, false)
+	if p == nil {
+		t.Fatalf("nodeToClash: %s", reason)
+	}
+	if p["ports"] != "20000-20050,20060" {
+		t.Errorf("clash ports mismatch: %v", p["ports"])
+	}
+	if p["hop-interval"] != "30s" {
+		t.Errorf("clash hop-interval mismatch: %v", p["hop-interval"])
+	}
+	if p["bbr-profile"] != "aggressive" {
+		t.Errorf("clash bbr-profile mismatch: %v", p["bbr-profile"])
+	}
+
+	// 2. sing-box 渲染
+	sing, reason := nodeToSingbox(n, uuid)
+	if sing == nil {
+		t.Fatalf("nodeToSingbox: %s", reason)
+	}
+	wantServerPorts := []string{"20000-20050", "20060"}
+	gotServerPorts, _ := sing["server_ports"].([]string)
+	if len(gotServerPorts) != len(wantServerPorts) || gotServerPorts[0] != wantServerPorts[0] || gotServerPorts[1] != wantServerPorts[1] {
+		t.Errorf("sing-box server_ports mismatch: %v", sing["server_ports"])
+	}
+	if sing["hop_interval"] != "30s" {
+		t.Errorf("sing-box hop_interval mismatch: %v", sing["hop_interval"])
+	}
+
+	// 3. URI 渲染
+	uri, reason := nodeToURI(n, uuid)
+	if reason != "" {
+		t.Fatalf("nodeToURI: %s", reason)
+	}
+	if !strings.Contains(uri, "mport=20000-20050%2C20060") && !strings.Contains(uri, "mport=20000-20050,20060") {
+		t.Errorf("uri mport mismatch: %s", uri)
+	}
+	if !strings.Contains(uri, "hop_interval=30s") {
+		t.Errorf("uri hop_interval mismatch: %s", uri)
 	}
 }
