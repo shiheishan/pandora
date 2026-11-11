@@ -33,6 +33,12 @@ const (
 
 	ServerName        = "node.example.test"
 	RealityServerName = "www.example.test"
+
+	// Hy2ObfsPassword 是闸门里 hy2 salamander 混淆的虚构口令。
+	Hy2ObfsPassword = "nodegate-obfs"
+	// Hy2HopPortOffset：hy2 跳跃端口从 port_base 加这个偏移起连续分配，避开各协议主端口。
+	Hy2HopPortOffset = 100
+	maxHy2HopPorts   = 64
 )
 
 // All 是协议全集的固定顺序。
@@ -149,7 +155,10 @@ type Profile struct {
 	Cert         Cert     `json:"cert"`
 	NodeCertPath string   `json:"node_cert_path"`
 	NodeKeyPath  string   `json:"node_key_path"`
-	Dir          string   `json:"-"` // profile.json 所在目录，Load 时填
+	// Hy2HopPorts 是 hy2 入站的跳跃端口数（0 不开跳跃）；Hy2Obfs 开 salamander 混淆。
+	Hy2HopPorts int    `json:"hy2_hop_ports,omitempty"`
+	Hy2Obfs     bool   `json:"hy2_obfs,omitempty"`
+	Dir         string `json:"-"` // profile.json 所在目录，Load 时填
 }
 
 // User 是名单中的一名用户。
@@ -166,6 +175,8 @@ type InitOptions struct {
 	Protocols                  []string
 	RealityDest                string // target 诱饵站地址（host:port）
 	NodeCertDir                string // pdnd 读证书的目录；空则用 Dir/certs 的绝对路径
+	Hy2HopPorts                int
+	Hy2Obfs                    bool
 }
 
 // Load 读取 profile.json，校验并填充 Dir。
@@ -204,7 +215,23 @@ func (p *Profile) validate() error {
 			return fmt.Errorf("非法协议名: %s", proto)
 		}
 	}
+	if p.Hy2HopPorts < 0 || p.Hy2HopPorts > maxHy2HopPorts {
+		return fmt.Errorf("hy2_hop_ports 必须在 0..%d", maxHy2HopPorts)
+	}
+	if p.Hy2HopPorts > 0 && p.PortBase+Hy2HopPortOffset+p.Hy2HopPorts-1 > 65535 {
+		return fmt.Errorf("port_base 加跳跃端口超出 65535")
+	}
 	return nil
+}
+
+// Hy2DialPort 返回第 index 个用户连 hy2 用的端口：开跳跃时按下标在主端口与各跳跃端口间
+// 轮流分配，让每个 socket 都有连接。
+func (p *Profile) Hy2DialPort(index int) int {
+	k := index % (p.Hy2HopPorts + 1)
+	if k == 0 {
+		return p.Port(Hy2)
+	}
+	return p.PortBase + Hy2HopPortOffset + k - 1
 }
 
 func indexInAll(proto string) int {
@@ -352,6 +379,13 @@ func (p *Profile) ConfigDoc(proto string) ([]byte, string, error) {
 		doc["cert_path"] = p.NodeCertPath
 		doc["key_path"] = p.NodeKeyPath
 		doc["server_name"] = ServerName
+		if p.Hy2HopPorts > 0 {
+			first := p.PortBase + Hy2HopPortOffset
+			doc["hop_ports"] = fmt.Sprintf("%d-%d", first, first+p.Hy2HopPorts-1)
+		}
+		if p.Hy2Obfs {
+			doc["obfs"] = map[string]any{"type": "salamander", "password": Hy2ObfsPassword}
+		}
 	case TUIC:
 		doc["cert_path"] = p.NodeCertPath
 		doc["key_path"] = p.NodeKeyPath
