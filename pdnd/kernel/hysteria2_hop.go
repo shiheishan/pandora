@@ -74,36 +74,127 @@ func parseHysteria2HopPorts(raw string, mainPort int) ([]int, error) {
 	return ports, nil
 }
 
+// hopReadDeadline 是聚合连接的读截止：底层读循环持续收包，截止只约束取包的调用者，
+// 避免过期后读循环空转。
+type hopReadDeadline struct {
+	mu      sync.Mutex
+	at      time.Time
+	changed chan struct{}
+}
+
+func newHopReadDeadline() hopReadDeadline {
+	return hopReadDeadline{changed: make(chan struct{})}
+}
+
+func (d *hopReadDeadline) set(t time.Time) {
+	d.mu.Lock()
+	d.at = t
+	close(d.changed)
+	d.changed = make(chan struct{})
+	d.mu.Unlock()
+}
+
+// hopReceive 从 ch 取一个包，遵守读截止（期间截止被延后、清除都会重新判定）；done 关闭时返回 net.ErrClosed。
+func hopReceive[T any](d *hopReadDeadline, ch <-chan T, done <-chan struct{}) (T, error) {
+	var zero T
+	for {
+		d.mu.Lock()
+		deadline, changed := d.at, d.changed
+		d.mu.Unlock()
+		var timeout <-chan time.Time
+		var timer *time.Timer
+		if !deadline.IsZero() {
+			if !time.Now().Before(deadline) {
+				return zero, os.ErrDeadlineExceeded
+			}
+			timer = time.NewTimer(time.Until(deadline))
+			timeout = timer.C
+		}
+		select {
+		case v := <-ch:
+			if timer != nil {
+				timer.Stop()
+			}
+			return v, nil
+		case <-done:
+			if timer != nil {
+				timer.Stop()
+			}
+			return zero, net.ErrClosed
+		case <-changed:
+			if timer != nil {
+				timer.Stop()
+			}
+		case <-timeout:
+			// 截止可能刚被延后或清除，重新读取后再判定。
+		}
+	}
+}
+
+// hopRoutes 记「客户端地址 → 最近收到它的包的本地 socket」，回包按它选端口、未知地址走主端口。
+// 只在包交给 QUIC 时更新；到达上限淘汰一半条目，避免新连接无法记录。
+type hopRoutes[K comparable, V comparable] struct {
+	mu sync.RWMutex
+	m  map[K]V
+}
+
+func (r *hopRoutes[K, V]) remember(k K, v V) {
+	r.mu.RLock()
+	cur, ok := r.m[k]
+	r.mu.RUnlock()
+	if ok && cur == v {
+		return
+	}
+	r.mu.Lock()
+	if r.m == nil {
+		r.m = make(map[K]V)
+	}
+	if len(r.m) >= maxHopRoutes {
+		dropCount := maxHopRoutes / 2
+		for key := range r.m {
+			delete(r.m, key)
+			dropCount--
+			if dropCount <= 0 {
+				break
+			}
+		}
+	}
+	r.m[k] = v
+	r.mu.Unlock()
+}
+
+func (r *hopRoutes[K, V]) lookup(k K) (V, bool) {
+	r.mu.RLock()
+	v, ok := r.m[k]
+	r.mu.RUnlock()
+	return v, ok
+}
+
 type hopPacket struct {
 	payload []byte
 	addr    net.Addr
 	conn    net.PacketConn
 }
 
-// hysteria2HopPacketConn 聚合主 socket 与多个跳跃端口的 socket，为 QUIC 提供统一的多端口服务。
+// hysteria2HopPacketConn 是逐包的聚合实现：只提供 net.PacketConn，quic-go 逐包收发。
+// Linux 上的裸 UDP socket 用 hysteria2HopBatchConn（批量收、GSO），其余情况用它。
 type hysteria2HopPacketConn struct {
 	mainConn   net.PacketConn
 	extraConns []net.PacketConn
 	readCh     chan hopPacket
 	done       chan struct{}
 	closeOnce  sync.Once
-
-	deadlineMu      sync.Mutex
-	readDeadline    time.Time
-	deadlineChanged chan struct{}
-
-	mu     sync.RWMutex
-	routes map[string]net.PacketConn
+	deadline   hopReadDeadline
+	routes     hopRoutes[string, net.PacketConn]
 }
 
-func newHysteria2HopPacketConn(mainConn net.PacketConn, extraConns []net.PacketConn) *hysteria2HopPacketConn {
+func newHysteria2HopGenericConn(mainConn net.PacketConn, extraConns []net.PacketConn) *hysteria2HopPacketConn {
 	c := &hysteria2HopPacketConn{
-		mainConn:        mainConn,
-		extraConns:      extraConns,
-		readCh:          make(chan hopPacket, hopPacketChanCap),
-		done:            make(chan struct{}),
-		deadlineChanged: make(chan struct{}),
-		routes:          make(map[string]net.PacketConn),
+		mainConn:   mainConn,
+		extraConns: extraConns,
+		readCh:     make(chan hopPacket, hopPacketChanCap),
+		done:       make(chan struct{}),
+		deadline:   newHopReadDeadline(),
 	}
 	all := append([]net.PacketConn{mainConn}, extraConns...)
 	for _, pc := range all {
@@ -142,66 +233,16 @@ func (c *hysteria2HopPacketConn) readLoop(pc net.PacketConn) {
 }
 
 func (c *hysteria2HopPacketConn) ReadFrom(p []byte) (n int, addr net.Addr, err error) {
-	for {
-		c.deadlineMu.Lock()
-		deadline, changed := c.readDeadline, c.deadlineChanged
-		c.deadlineMu.Unlock()
-		var timeout <-chan time.Time
-		var timer *time.Timer
-		if !deadline.IsZero() {
-			if !time.Now().Before(deadline) {
-				return 0, nil, os.ErrDeadlineExceeded
-			}
-			timer = time.NewTimer(time.Until(deadline))
-			timeout = timer.C
-		}
-		select {
-		case pkt, ok := <-c.readCh:
-			if timer != nil {
-				timer.Stop()
-			}
-			if !ok {
-				return 0, nil, net.ErrClosed
-			}
-			n = copy(p, pkt.payload)
-			addr = pkt.addr
-
-			c.mu.Lock()
-			// 记录此客户端发包进入的本地连接，供回包时对应原端口；到达上限时淘汰一半条目，避免新连接无法记录
-			if len(c.routes) >= maxHopRoutes {
-				dropCount := maxHopRoutes / 2
-				for k := range c.routes {
-					delete(c.routes, k)
-					dropCount--
-					if dropCount <= 0 {
-						break
-					}
-				}
-			}
-			c.routes[addr.String()] = pkt.conn
-			c.mu.Unlock()
-			return n, addr, nil
-		case <-c.done:
-			if timer != nil {
-				timer.Stop()
-			}
-			return 0, nil, net.ErrClosed
-		case <-changed:
-			if timer != nil {
-				timer.Stop()
-			}
-		case <-timeout:
-			// 截止可能刚被延后或清除，重新读取后再判定。
-		}
+	pkt, err := hopReceive(&c.deadline, c.readCh, c.done)
+	if err != nil {
+		return 0, nil, err
 	}
+	c.routes.remember(pkt.addr.String(), pkt.conn)
+	return copy(p, pkt.payload), pkt.addr, nil
 }
 
 func (c *hysteria2HopPacketConn) WriteTo(p []byte, addr net.Addr) (n int, err error) {
-	c.mu.RLock()
-	targetConn, found := c.routes[addr.String()]
-	c.mu.RUnlock()
-
-	if found && targetConn != nil {
+	if targetConn, found := c.routes.lookup(addr.String()); found && targetConn != nil {
 		return targetConn.WriteTo(p, addr)
 	}
 	return c.mainConn.WriteTo(p, addr)
@@ -233,12 +274,7 @@ func (c *hysteria2HopPacketConn) SetDeadline(t time.Time) error {
 }
 
 func (c *hysteria2HopPacketConn) SetReadDeadline(t time.Time) error {
-	// 期限属于聚合读取者；底层读循环持续收包，避免过期后空转。
-	c.deadlineMu.Lock()
-	c.readDeadline = t
-	close(c.deadlineChanged)
-	c.deadlineChanged = make(chan struct{})
-	c.deadlineMu.Unlock()
+	c.deadline.set(t)
 	return nil
 }
 

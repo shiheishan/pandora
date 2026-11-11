@@ -51,9 +51,30 @@ var _ interface {
 	net.PacketConn
 } = (*batchSalamanderConn)(nil)
 
+// batchUDPConn 是批量混淆层对底层的要求：裸 UDP socket（udpBatchConn 补上 recvmmsg），
+// 或 kernel 的跳跃聚合连接（自己实现 ReadBatch，跨全部端口收包、按收包端口回包）。
+type batchUDPConn interface {
+	net.PacketConn
+	ReadMsgUDP(b, oob []byte) (n, oobn, flags int, addr *net.UDPAddr, err error)
+	WriteMsgUDP(b, oob []byte, addr *net.UDPAddr) (n, oobn int, err error)
+	SyscallConn() (syscall.RawConn, error)
+	SetReadBuffer(int) error
+	SetWriteBuffer(int) error
+	ReadBatch([]ipv4.Message, int) (int, error)
+}
+
+// udpBatchConn 给裸 *net.UDPConn 补上 ReadBatch。
+type udpBatchConn struct {
+	*net.UDPConn
+	batch *ipv4.PacketConn
+}
+
+func (c udpBatchConn) ReadBatch(ms []ipv4.Message, flags int) (int, error) {
+	return c.batch.ReadBatch(ms, flags)
+}
+
 type batchSalamanderConn struct {
-	conn     *net.UDPConn
-	batch    *ipv4.PacketConn
+	conn     batchUDPConn
 	password []byte
 	// readKey 只在收方向用；quic-go 只有一个收包 goroutine。
 	readKey []byte
@@ -61,14 +82,19 @@ type batchSalamanderConn struct {
 	writeBuffers sync.Pool
 }
 
-// newServerSalamanderConn 给服务端监听 socket 套上混淆：Linux 上的裸 UDP socket
-// 用批量实现，其余退回上游逐包实现。
+// newServerSalamanderConn 给服务端监听连接套上混淆：Linux 上的裸 UDP socket 与
+// 带批量接口的连接（跳跃聚合）用批量实现，其余退回上游逐包实现。
 func newServerSalamanderConn(conn net.PacketConn, password []byte) net.PacketConn {
-	udp, ok := conn.(*net.UDPConn)
-	if !ok {
+	var under batchUDPConn
+	switch pc := conn.(type) {
+	case *net.UDPConn:
+		under = udpBatchConn{UDPConn: pc, batch: ipv4.NewPacketConn(pc)}
+	case batchUDPConn:
+		under = pc
+	default:
 		return NewSalamanderConn(conn, password)
 	}
-	c := &batchSalamanderConn{conn: udp, batch: ipv4.NewPacketConn(udp), password: password}
+	c := &batchSalamanderConn{conn: under, password: password}
 	c.readKey = make([]byte, 0, len(password)+salamanderSaltLen)
 	c.writeBuffers.New = func() any {
 		b := make([]byte, 0, 1<<16+64*salamanderSaltLen)
@@ -106,7 +132,7 @@ func (c *batchSalamanderConn) deobfuscate(p []byte) int {
 }
 
 func (c *batchSalamanderConn) ReadBatch(ms []ipv4.Message, flags int) (int, error) {
-	n, err := c.batch.ReadBatch(ms, flags)
+	n, err := c.conn.ReadBatch(ms, flags)
 	for i := 0; i < n; i++ {
 		ms[i].N = c.deobfuscate(ms[i].Buffers[0][:ms[i].N])
 	}

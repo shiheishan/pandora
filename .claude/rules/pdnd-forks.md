@@ -34,6 +34,7 @@ paths:
 - hysteria2 / tuic 从 sing-quic 摘的上游修复（10-21，基点仍是 v0.6.1，不整体升 0.7）：7db04f8d（两边 `serverConn.Close` 关流后设过去的写截止，解开被流控卡住的 Write）、55132c73（tuic `writePacket` 的 udpStream 分支：会话 ctx 结束时设写截止）、2afc335e（hysteria2 `salamander.go` 两处 `password` 封住容量）。以后整体升到 0.7.x 时这三处与上游一致，冲突取上游。暂不整体升的原因：quic-go mod.6 起 conn 带 `syscall.Conn` 就用 fd 直接 sendmsg，绕过 `salamander_batch_linux.go` 的混淆写（`SyscallConn()` 正是给读侧批量用的），没有公开钩子；上游给出发送钩子或出漏洞时再升（TASKS #18）。
 - hysteria2：`NewService` 在开 DATAGRAM 时设 `AssumePeerMaxDatagramFrameSize`（常量 `assumedPeerMaxDatagramFrameSize` = 1200；11-11，随 quic-go 升 mod.5，取自 apernet/hysteria 697203f，sing-quic v0.6.1 没有）：兼容不发 max_datagram_frame_size 的官方 hysteria 客户端（v2.8.2 起）。合上游时保住这一行；守卫 `kernel/quic_omit_datagram_hy2_test.go`。
 - hysteria2：`Service.listen` 自建 `quic.Transport`（11-11，照 sing-quic 主线 5a4e02e1e 的 ListenWithOptions，v0.6.1 用的是 `qtls.Listen`）：开混淆时 `DisableVersionNegotiationPackets`、不设无状态重置（对随机探测一字不回）；不开混淆时用进程随机的 `StatelessResetKey`（失效连接立刻收到 reset 重连）。`Close` 同时关 listener 与 transport。整体升 0.7.x 时取上游写法；守卫 `kernel/quic_hy2_transport_test.go`。
+- hysteria2：`salamander_batch_linux.go` 的底层从 `*net.UDPConn` 收敛为 `batchUDPConn` 接口（11-11，hop 第二批）：裸 UDP socket 经 `udpBatchConn` 补 recvmmsg，kernel 的跳跃聚合连接直接用自己的 ReadBatch；混淆层仍只暴露自己的方法，不透出未混淆的收发。
 
 ## 共同约束
 
