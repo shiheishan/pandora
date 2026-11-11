@@ -17,6 +17,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
+	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
 	"github.com/aegispanel/aegis/internal/module/node/model"
 	"github.com/aegispanel/aegis/internal/module/node/repo"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
@@ -191,8 +192,12 @@ func (s *Service) CreateProduct(ctx context.Context, in ProductInput) (Product, 
 	if err != nil {
 		return Product{}, err
 	}
-	if _, ok := plans[in.PlanID]; !ok {
+	plan, ok := plans[in.PlanID]
+	if !ok {
 		return Product{}, inventoryInvalid("plan_id", "套餐不存在")
+	}
+	if plan.Kind != catalogsvc.KindSubscription {
+		return Product{}, inventoryInvalid("plan_id", "独立节点只能挂在订阅套餐下，一次性套餐不能买")
 	}
 	name, desc, err := checkProductText(in.Name, in.Description)
 	if err != nil {
@@ -433,7 +438,7 @@ func (s *Service) ShopList(ctx context.Context, userID uuid.UUID) ([]ShopItem, e
 	}
 	live := rows[:0:0]
 	for _, r := range rows {
-		if r.Status == ProductActive && r.NodeLive && (r.PlanID == nil || allowed[*r.PlanID]) {
+		if r.Status == ProductActive && r.NodeLive && shopEligible(allowed, r.PlanID) {
 			live = append(live, r)
 		}
 	}
@@ -512,14 +517,15 @@ func (s *Service) PurchaseOffer(ctx context.Context, userID, priceID uuid.UUID, 
 	if p.Status != ProductActive || price.Status != ProductActive || !p.NodeLive {
 		return PurchaseOffer{}, priceGone("这个节点已下架或价格已调整，请重新选择")
 	}
-	if p.PlanID != nil {
-		allowed, err := s.shopPlanIDs(ctx, userID)
-		if err != nil {
-			return PurchaseOffer{}, err
-		}
-		if !allowed[*p.PlanID] {
-			return PurchaseOffer{}, errs.Newf(errs.Conflict, "需要先有这个商品所属的生效套餐")
-		}
+	allowed, err := s.shopPlanIDs(ctx, userID)
+	if err != nil {
+		return PurchaseOffer{}, err
+	}
+	if len(allowed) == 0 {
+		return PurchaseOffer{}, errShopNeedsTimedPlan
+	}
+	if !shopEligible(allowed, p.PlanID) {
+		return PurchaseOffer{}, errs.Newf(errs.Conflict, "需要先有这个商品所属的生效套餐")
 	}
 	now := s.now()
 	g, held, err := s.repo.ActiveGrantFor(ctx, p.NodeID, userID)

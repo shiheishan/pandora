@@ -277,3 +277,69 @@ func TestNodeOrderLifecyclePG(t *testing.T) {
 	mustEq(t, "余额转入", e.balanceOf(t, ctx, other).Sub(before), dec("10"))
 	e.assertNoDrift(t, ctx)
 }
+
+// TestNodeShopNeedsTimedPlanPG：独立节点只卖给有生效订阅套餐的买家（用户 2026-11-11 定）；
+// 一次性套餐买不了也续不了，没挂套餐的旧商品同样要求，新建商品不能挂一次性套餐。
+func TestNodeShopNeedsTimedPlanPG(t *testing.T) {
+	e, ctx := newEnv(t)
+	ns := nodeShopEnv(t, e)
+	ns.UseCatalog(e.svc.catalog.(*catalogsvc.Service))
+
+	node := e.mkNode(t, ctx, "家宽独享")
+	e.mustExec(t, ctx, `UPDATE nodes SET allow_standalone_sale = true WHERE id = ?`, node)
+	otPlan, otVersion, otPrice := e.mkOneTimePlan(t, ctx, 1000, 100*gib, nil)
+	if _, err := ns.CreateProduct(ctx, nodesvc.ProductInput{
+		PlanID: otPlan, NodeID: node, Name: "家宽独享", AllowNew: true, AllowRenewal: true,
+		Prices: []nodesvc.PriceInput{{Interval: "month", IntervalCount: 1, Amount: dec("10")}},
+	}); codeOf(err) != errs.ValidationFailed {
+		t.Fatalf("挂一次性套餐应拒绝，得 %v", err)
+	}
+
+	// 没挂套餐的旧商品
+	var legacy, legacyPrice uuid.UUID
+	if err := e.row(ctx, `INSERT INTO node_products (node_id, name) VALUES (?, '旧家宽') RETURNING id`, node).Scan(&legacy); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.row(ctx, `INSERT INTO node_product_prices (product_id, billing_interval, interval_count, unit_amount) VALUES (?, 'month', 1, 10) RETURNING id`, legacy).Scan(&legacyPrice); err != nil {
+		t.Fatal(err)
+	}
+	listed := func(user uuid.UUID) bool {
+		items, err := ns.ShopList(ctx, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range items {
+			if it.ID == legacy {
+				return true
+			}
+		}
+		return false
+	}
+
+	// 只有一次性套餐：看不到、买不了
+	oneTime := e.mkUser(t, ctx)
+	e.provision(t, ctx, oneTime, otPlan, otVersion, otPrice, 1000)
+	if _, err := ns.PurchaseOffer(ctx, oneTime, legacyPrice, false); codeOf(err) != errs.Conflict {
+		t.Fatalf("一次性套餐买家买旧商品应 409，得 %v", err)
+	}
+	if listed(oneTime) {
+		t.Fatal("一次性套餐买家不应看到独立节点")
+	}
+
+	// 已持有授权、只剩一次性套餐：续费也拒
+	e.mustExec(t, ctx, `INSERT INTO node_grants (node_id, user_id, source, status, expires_at) VALUES (?, ?, 'admin', 'active', now() + interval '10 days')`, node, oneTime)
+	if _, err := ns.PurchaseOffer(ctx, oneTime, legacyPrice, false); codeOf(err) != errs.Conflict {
+		t.Fatalf("一次性套餐买家续费应 409，得 %v", err)
+	}
+
+	// 有生效订阅套餐：看得到、能买
+	timed := e.mkUser(t, ctx)
+	planID, versionID, planPrice := e.mkPlan(t, ctx, 3000, "month")
+	e.provision(t, ctx, timed, planID, versionID, planPrice, 3000)
+	if _, err := ns.PurchaseOffer(ctx, timed, legacyPrice, false); err != nil {
+		t.Fatalf("订阅套餐买家应能买旧商品：%v", err)
+	}
+	if !listed(timed) {
+		t.Fatal("订阅套餐买家应看到独立节点")
+	}
+}

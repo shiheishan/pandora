@@ -5,7 +5,7 @@ paths:
 
 # 节点模块：编排、下发与会话
 
-- 套餐所属独立商品（2026-11-06，迁移 00114）：`nodes.allow_standalone_sale` 默认 false；新建 `node_products` 必填 `plan_id`，由已有 Catalog 端口校验套餐存在，锁节点核对售卖开关。active 唯一键分为 `(plan_id,node_id)` 与旧商品 `plan_id IS NULL` 的 `node_id`；旧商品不迁、不停卖。商品归属不可编辑，订单引用商品即固定其套餐归属。`ShopSubscriptions.ByUser` 只读买家自己的生效套餐，ShopList 与 PurchaseOffer 校验资格；旧商品不增加套餐限制。节点售卖关闭的套餐商品在 ProductArchived 判不可付，走现有迟到付款转余额。授权仍是既有用户级 node_grants，不改成订阅级授权。node 不直接读取 catalog 的表。
+- 套餐所属独立商品（2026-11-06，迁移 00114）：`nodes.allow_standalone_sale` 默认 false；新建 `node_products` 必填 `plan_id`，由已有 Catalog 端口校验套餐存在，锁节点核对售卖开关。active 唯一键分为 `(plan_id,node_id)` 与旧商品 `plan_id IS NULL` 的 `node_id`；旧商品不迁、不停卖。商品归属不可编辑，订单引用商品即固定其套餐归属。`ShopSubscriptions.ByUser` 只读买家自己的生效套餐，ShopList 与 PurchaseOffer（新购与续费同一入口）校验资格：**只认生效中的订阅套餐（`KindSubscription`），一次性套餐不算**（用户 2026-11-11 定：授权节点只在买家有可服务的订阅时才进名单，一次性套餐流量用完就移出名单，买了也用不上）；挂了套餐的商品要正好是那个套餐，没挂套餐的旧商品要有任意一个生效的订阅套餐（`shopEligible`，`service/shop_plans.go`），不够格的买家门户列表里看不到。CreateProduct 拒挂一次性套餐（422 `plan_id`）。守卫 order 的 `TestNodeShopNeedsTimedPlanPG`（2026-11-11 去掉套餐类型判断验证过变红）。节点售卖关闭的套餐商品在 ProductArchived 判不可付，走现有迟到付款转余额。授权仍是既有用户级 node_grants，不改成订阅级授权。node 不直接读取 catalog 的表。
 
 ## 通道与装配
 - 签安装令牌（`IssueBootstrapToken`）带幂等认领时在业务事务里 `CompleteUnreplayable(201)`：响应含令牌明文，不许落进幂等表；端口经 `UseIdempotency` 装配，没装配时带认领的签发失败关闭。
