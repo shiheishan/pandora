@@ -96,6 +96,13 @@ type Service[U comparable] struct {
 // 的 TCP 超过 1024 条时新的会报错；quic-go 没有认证后再放宽上限的接口，见报告。
 const ServerMaxIncomingStreams = 1024
 
+// 官方 hysteria 客户端 v2.8.2 起握手不发 max_datagram_frame_size（v2.11+ 只在关掉
+// Chrome 模仿时省略），服务端不认就当对端不支持 DATAGRAM，UDP 下行全断。上游服务端
+// 按 apernet/hysteria core/internal/protocol 的 MaxDatagramFrameSize（1200）假定对端
+// 支持（提交 697203f），这里同值。守卫 kernel 的
+// TestHysteria2UDPWithClientOmittingMaxDatagramFrameSize。
+const assumedPeerMaxDatagramFrameSize = 1200
+
 func NewService[U comparable](options ServiceOptions) (*Service[U], error) {
 	quicConfig := &quic.Config{
 		DisablePathMTUDiscovery:        !(runtime.GOOS == "windows" || runtime.GOOS == "linux" || runtime.GOOS == "android" || runtime.GOOS == "darwin"),
@@ -108,6 +115,9 @@ func NewService[U comparable](options ServiceOptions) (*Service[U], error) {
 		MaxIdleTimeout:                 hysteria.DefaultMaxIdleTimeout,
 		KeepAlivePeriod:                hysteria.DefaultKeepAlivePeriod,
 		DisablePathManager:             true,
+	}
+	if quicConfig.EnableDatagrams {
+		quicConfig.AssumePeerMaxDatagramFrameSize = assumedPeerMaxDatagramFrameSize
 	}
 	if options.PreAuthHeaderTimeout <= 0 {
 		options.PreAuthHeaderTimeout = DefaultPreAuthHeaderTimeout
