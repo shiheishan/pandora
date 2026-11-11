@@ -16,6 +16,7 @@ require (
 	github.com/hibiken/asynq/x v0.0.0-20260612090333-d135f1439bee
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/lionsoul2014/ip2region/binding/golang v0.0.0-20260806080428-5a401aaebbe2
+	github.com/oschwald/maxminddb-golang v1.13.1
 	github.com/pressly/goose/v3 v3.29.0
 	github.com/prometheus/client_golang v1.25.0
 	github.com/redis/go-redis/extra/redisprometheus/v9 v9.23.0
