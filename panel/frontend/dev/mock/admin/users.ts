@@ -500,6 +500,7 @@ export function activeSubscriptions(planId: string): number {
 /** 同一份用户数组：billing.ts 开单开订阅、挂账转入余额时直接改这里 */
 export const userStore: User[] = users
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const inviteeCount = (id: string) => users.filter((x) => x.referrer === id).length
 const byId = (id: string) => users.find((x) => x.id === id)
 
@@ -539,7 +540,10 @@ const users_: MockModule = {
       let limit = Number.parseInt(qs.get('limit') ?? '', 10)
       if (!(limit > 0 && limit <= 100)) limit = 25
       const offset = Math.max(0, Number.parseInt(qs.get('offset') ?? '', 10) || 0)
-      const hits = users.filter((u) => matchesUserFilter(u, f))
+      // 照 Go ListUsers：没选状态、又不是按 id 精确查时不含已注销
+      const exact = UUID_RE.test(f.q.trim())
+      const hideDeleted = f.status.length === 0 && !exact
+      const hits = users.filter((u) => matchesUserFilter(u, f) && !(hideDeleted && u.status === 'deleted'))
       const sortValue = {
         created: (u: User) => Date.parse(u.created_at),
         last_login: (u: User) => (u.last_login_at === null ? null : Date.parse(u.last_login_at)),

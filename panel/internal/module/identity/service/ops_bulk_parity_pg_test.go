@@ -129,8 +129,9 @@ func TestPGBulkNeverMatchesDeleted(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, total, err := e.svc.ListUsers(actx, UserFilter{Query: tag}, UserSort{}, 50, 0); err != nil || total != 2 {
-		t.Fatalf("列表不带状态应含已注销：total=%d err=%v", total, err)
+	// 11-12 起列表不选状态也不含已注销，与批量同一批人（选「已注销」才看得到，见 TestPGListUsersDefaultExcludesDeleted）
+	if _, total, err := e.svc.ListUsers(actx, UserFilter{Query: tag}, UserSort{}, 50, 0); err != nil || total != 1 {
+		t.Fatalf("列表不带状态应不含已注销：total=%d err=%v", total, err)
 	}
 	prev, err := e.svc.PreviewBulk(actx, UserFilter{Query: tag})
 	if err != nil || prev.Total != 1 {

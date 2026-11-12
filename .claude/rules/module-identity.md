@@ -63,6 +63,7 @@ paths:
 
 ## 后台用户列表的筛选（2026-11-07）
 - `GET /v1/users` 的筛选只收一个 `filter` 参数（JSON，≤4096 字节，`service/filter_json.go` 的 `ParseUserFilter`，批量运营与群发邮件的 handler 也调它；`DisallowUnknownFields`、只收一个 JSON 值，格式不对 422 `fields.filter`）；分页另走 `limit` / `offset`（`pagination.Parse`）。旧的 `q` / `status` / `group_id` / `sub_state` 散参数已删（不留双轨）。键：`q`（邮箱、显示名片段或用户 id）、`status`（数组）、`group_id`（uuid 或 none）、`sub_state`（经 subscription 端口圈人）、`email_verified`、`email_domain`、`created_from` / `created_to`、`last_login_from` / `last_login_to`（RFC 3339，区间 [from, to)）、`never_logged_in`、`has_referrer`、`referrer`（邀请人邮箱片段或 id）、`invitees_min`、`has_note`、`note`。
+- 不选账号状态时列表不含已注销（2026-11-12 二次升级批 2）：`ListUsers` 在 `Statuses` 为空且不是按 id 精确查（`ExactID`）时套 `liveStatuses()`（active / suspended / banned），与批量运营 `bulkQuery` 的缺省是同一个函数，所以列表「全部」与批量预览人数相同；选「已注销」或粘贴用户 id 照常能看到。守卫 `service/admin_list_deleted_pg_test.go`、`ops_bulk_parity_pg_test.go` 的 `TestPGBulkNeverMatchesDeleted`。
 - 校验在 `service/admin_filter.go` 的 `userListQuery`：文字 ≤200 字、域名只收小写字母数字点短横线、`invitees_min` 0–1000000、起止要 from < to；互相矛盾的组合（从没登录过 + 登录时间、没有邀请人 + 邀请人内容、没有备注 + 备注内容）422 并标到对应字段。所有 LIKE 经 `db.ContainsPattern` 转义（`%` `_` 当字面量）。
 - 身份类条件落在 `repo.IdentityCond`（`repo/users_filter.go`）：邀请关系读生效视图 `effective_referrals`（后台改过邀请人的以最新一条为准）；「有备注」把只有空白的备注算没有；邀请人数用 `GROUP BY referrer_user_id HAVING count(*) >= ?` 的子查询，不逐行数。
 - 列表行比通用行多邀请人 `referrer`、邀请人数 `invitee_count`、后台备注 `admin_note`（`service.UserListItem`，`listUserRowResponse`）：整页用 `ReferrersOf` / `InviteeCounts` 两条 `= ANY` 批量查，与行数无关。详情另有同名的 `referrer` / `admin_note`，不在通用行里。

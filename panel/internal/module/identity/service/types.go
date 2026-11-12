@@ -20,6 +20,9 @@ const (
 	StatusDeleted = "deleted"
 )
 
+// liveStatuses 是没注销的三种状态：后台用户列表与批量运营不选状态时都按它，两边人数一致。
+func liveStatuses() []string { return []string{StatusActive, StatusSuspended, StatusBanned} }
+
 // 验证码用途（与迁移的 CHECK 一致）。
 const (
 	PurposeEmailVerify   = "email_verify"

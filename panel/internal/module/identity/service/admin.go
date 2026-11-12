@@ -22,6 +22,10 @@ func (s *Service) ListUsers(ctx context.Context, f UserFilter, srt UserSort, lim
 	if err != nil {
 		return nil, 0, err
 	}
+	// 没选账号状态时不含已注销（11-12 体检：3,699 人里 373 个是注销后的空壳）；选「已注销」或按 id 精确查照常能看到
+	if len(q.Statuses) == 0 && q.ExactID == nil {
+		q.Statuses = liveStatuses()
+	}
 	var (
 		rows  []repo.UserListRow
 		total int64

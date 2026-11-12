@@ -38,7 +38,7 @@ func (s *Service) bulkQuery(ctx context.Context, f UserFilter) (repo.UserListQue
 		}
 	}
 	if len(f.Statuses) == 0 {
-		f.Statuses = []string{StatusActive, StatusSuspended, StatusBanned}
+		f.Statuses = liveStatuses()
 	}
 	return s.userListQuery(ctx, f)
 }
