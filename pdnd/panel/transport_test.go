@@ -261,6 +261,61 @@ func TestSessionReturnsToPrimaryWhenProbeSucceeds(t *testing.T) {
 	next.end()
 }
 
+// 备用通道上的流中途断了又在备用通道上重建：探测计时按会话算，不随新流清零（B13：11-11 演练里
+// 面板要求重连把探测推迟了一整个周期，解封后约 18 分钟才回 gRPC）。
+func TestSessionPrimaryProbeSurvivesBackupReconnect(t *testing.T) {
+	pki := newTestPKI(t)
+	id := newTestIdentity(t, pki, newServerID(), time.Now().Add(30*24*time.Hour))
+	fc := newHandoffControl()
+	const every = time.Second
+	s, rd, _ := newMultiFixture(t, pki, id, fc, func(o *SessionOptions) {
+		o.TransportOrder = []Transport{TransportGRPC, TransportWebSocket}
+		o.PrimaryProbe = every
+		o.Rand = func(int64) int64 { return 0 }
+	})
+	rd.setGRPCDown(true)
+	var st *fakeStream
+	for {
+		st = fc.takeStream(t, 10*time.Second)
+		if st.HelloMsg.GetTransport() == nodev1.Transport_TRANSPORT_WEBSOCKET {
+			break
+		}
+		st.end()
+	}
+	if err := st.SendWelcome(60, 30); err != nil {
+		t.Fatal(err)
+	}
+	nextEvent(t, s, EventWelcome)
+	firstWelcome := time.Now()
+	// 周期过去 70% 时这条流断了，在 WebSocket 上重建
+	time.Sleep(every * 7 / 10)
+	st.end()
+	nextEvent(t, s, EventDisconnected)
+	st = fc.takeStream(t, 5*time.Second)
+	if st.HelloMsg.GetTransport() != nodev1.Transport_TRANSPORT_WEBSOCKET {
+		t.Fatalf("断流后应仍在 WebSocket 上重建：%v", st.HelloMsg.GetTransport())
+	}
+	if err := st.SendWelcome(60, 30); err != nil {
+		t.Fatal(err)
+	}
+	nextEvent(t, s, EventWelcome)
+	rd.setGRPCDown(false)
+	ev := nextEvent(t, s, EventDisconnected)
+	if !errors.Is(ev.Err, errPrimaryBack) {
+		t.Fatalf("断流原因应是换回优先通道：%v", ev.Err)
+	}
+	// 按会话计时应在第一次 Welcome 后约 1 个周期探到；按流计时要到约 1.7 个周期
+	if took := time.Since(firstWelcome); took > every*14/10 {
+		t.Fatalf("重建流把探测计时清零了：第一次 Welcome 后 %v 才换回", took)
+	}
+	st.end()
+	next := fc.takeStream(t, 5*time.Second)
+	if next.HelloMsg.GetTransport() != nodev1.Transport_TRANSPORT_GRPC {
+		t.Fatalf("换回后应走 gRPC：%v", next.HelloMsg.GetTransport())
+	}
+	next.end()
+}
+
 // 帧通道上面板回 Reenroll 状态帧：与 gRPC 的 PermissionDenied + trailer 同样当 Tombstone，Run 停止重连。
 func TestSessionWSReenrollStatusStopsReconnecting(t *testing.T) {
 	pki := newTestPKI(t)

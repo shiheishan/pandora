@@ -41,7 +41,7 @@ paths:
   帧内再跑一层 TLS 1.3 + 客户端证书（`Identity.ClientTLSConfig(<通道主机>)`，面板内层证书的 SAN 带通信域名），身份永远是内层 mTLS。
 - HTTPS 长轮询（`transport_https.go`）：外层 mTLS 直连、不经 CDN；第一次 Send（Hello）才 `open` 换会话号，之后 `send` 一帧一请求、`recv` 最长挂 25 秒（空体就再挂）、`Close` 尽力 `close`。非 2xx 响应体里的状态帧翻成错误；`X-Pandora-Reenroll: required` 也认。
 - 切换规则（`Run` / `noteStreamEnd`）：按优先序 `order` 用通道；同一条通道连续 `switchAfterFailures`（2）条流拿不到 Welcome 就换下一条配置了地址的通道（绕回；退避不复位）；拿到 Welcome 清计数。
-  在备用通道上每 `primaryProbeEvery`（10 分钟）`Probe` 一次优先序第一的通道，探通就以 `errPrimaryBack` 结束这条流并立刻在优先通道上重建（不等退避；与 TASKS 里「等自然断流再切回」不同，是实现时定的：重建只是一次 Hello 对齐，代价小）。
+  在备用通道上每 `primaryProbeEvery`（10 分钟）`Probe` 一次优先序第一的通道（计时记在会话的 `probeAt` 上：备用通道上的流断了又在备用通道上重建，不清零重计；回到优先通道时清零。2026-11-12 B13，原来按流计时，面板一要求重连就推迟一整个周期，演练里解封后约 18 分钟才回 gRPC；守卫 `TestSessionPrimaryProbeSurvivesBackupReconnect`），探通就以 `errPrimaryBack` 结束这条流并立刻在优先通道上重建（不等退避；与 TASKS 里「等自然断流再切回」不同，是实现时定的：重建只是一次 Hello 对齐，代价小）。
 - 优先序：缺省 `grpc, websocket, https`；`Welcome.transport_policy` 非空就换成面板给的（缺的补在末尾），当前这条流不断，并落盘 `PolicyFile`（主面板 `<cache_dir>/transport.json`，其余 `<cache_dir>/panels/<名>/transport.json`）；启动先读它，面板不可达时也按上次优先序试。测试可用 `SessionOptions.TransportOrder` 覆盖。
   `Hello.transport` 自报本条流走的通道，面板后台据此显示「经 gRPC / WebSocket / HTTPS 轮询」。
 - 配置：`panel.channels` / `panels[].channels` 是一个串 `ws=<host:port>,https=<host:port>`（`wscdn=` 表示 WebSocket 经 CDN；缺省端口 9444；`panel.ParseChannels` / `FormatChannels`），空即只有 gRPC；

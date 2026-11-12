@@ -121,6 +121,9 @@ type Session struct {
 
 	// expiredLoggedAt 是上次记「证书已过期」的时刻（只在 Run 的 goroutine 里读写）。
 	expiredLoggedAt time.Time
+	// probeAt 是在备用通道上下一次探优先通道的时刻，按会话记、不随新流清零（B13：面板要求重连会把
+	// 按流计时整个推迟一个周期）；回到优先通道时清零。只在 Run 的 goroutine 里读写。
+	probeAt time.Time
 }
 
 // liveStream 是一条已收到 Welcome 的流的发送端。
@@ -415,6 +418,7 @@ func (s *Session) Run(ctx context.Context) error {
 		}
 		if errors.Is(res.err, errPrimaryBack) {
 			s.setUsing(s.firstUsable(0))
+			s.probeAt = time.Time{}
 			s.log.Info("优先通道已恢复，立刻换回", "transport", s.Transport())
 			continue
 		}
@@ -594,8 +598,16 @@ func (s *Session) runStream(ctx context.Context, tr transport) (res streamResult
 	}
 	renew := time.NewTicker(s.o.RenewCheck)
 	defer renew.Stop()
-	// 在备用通道上：稳定 PrimaryProbe 之后每隔 PrimaryProbe 探一次优先通道
-	probe := time.NewTicker(s.o.PrimaryProbe)
+	// 在备用通道上：第一次拿到 Welcome 后 PrimaryProbe 探一次优先通道，之后每隔 PrimaryProbe；时刻记在会话上
+	if s.onPrimary() {
+		s.probeAt = time.Time{}
+	} else if s.probeAt.IsZero() {
+		s.probeAt = s.o.Now().Add(s.o.PrimaryProbe)
+	}
+	probe := time.NewTimer(s.o.PrimaryProbe)
+	if !s.probeAt.IsZero() {
+		probe.Reset(max(s.probeAt.Sub(s.o.Now()), 0))
+	}
 	defer probe.Stop()
 	for {
 		select {
@@ -620,9 +632,12 @@ func (s *Session) runStream(ctx context.Context, tr transport) (res streamResult
 				return res
 			}
 		case <-probe.C:
+			probe.Reset(s.o.PrimaryProbe)
 			if s.onPrimary() {
+				s.probeAt = time.Time{}
 				continue
 			}
+			s.probeAt = s.o.Now().Add(s.o.PrimaryProbe)
 			p := s.primary()
 			if err := p.Probe(sctx); err != nil {
 				s.log.Debug("优先通道仍不可达", "transport", p.Kind(), "err", err)
