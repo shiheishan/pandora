@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -43,6 +44,9 @@ const (
 	CheckSubscriptionExpire    = "subscription_expire_overdue"
 	CheckSubscriptionClose     = "subscription_close_overdue"
 	CheckGiftcardRedemptions   = "giftcard_redemption_mismatch"
+	CheckSubscriptionNoNode    = "subscription_no_serving_node"
+	CheckPlanNameTraffic       = "plan_name_traffic_mismatch"
+	CheckNodeRetiredRuntime    = "node_retired_runtime"
 )
 
 // IntegrityWindow 是两项跨模块检查（收款、佣金条目 → 订单）回看的时长：只核对这段时间里新产生的记录，
@@ -98,7 +102,48 @@ func (s *Service) integrityChecks() []integrityCheck {
 		{CheckSubscriptionClose, "过期订阅没关续费窗口", func(ctx context.Context, now time.Time) (integrity.Result, error) {
 			return d.Subscriptions.CheckCloseOverdue(ctx, now)
 		}},
+		{CheckNodeRetiredRuntime, "已退役节点还有运行状态", func(ctx context.Context, _ time.Time) (integrity.Result, error) {
+			return d.Nodes.CheckRetiredRuntime(ctx)
+		}},
+		{CheckSubscriptionNoNode, "有效订阅的线路里没有可服务节点", s.subscriptionsWithoutNodes},
+		{CheckPlanNameTraffic, "套餐名里的流量与额度不符", func(ctx context.Context, _ time.Time) (integrity.Result, error) {
+			return d.Plans.CheckPlanNameTraffic(ctx)
+		}},
 	}
+}
+
+// subscriptionsWithoutNodes 是「有效订阅的线路里没有可服务节点」：subscription 按套餐给出此刻有效的订阅（不含管理员），
+// node 给出每个套餐绑定线路里的可服务节点数（DeliverableNodeCond，与套餐列表同口径），为 0 的套餐下的订阅都算违例。
+// 按套餐与池算，不看池的用户组限定与单独授权的节点。样例是订阅 id（新的在前）。
+func (s *Service) subscriptionsWithoutNodes(ctx context.Context, now time.Time) (integrity.Result, error) {
+	live, err := s.deps.Subscriptions.LiveSubscriptionsByPlan(ctx, now)
+	if err != nil {
+		return integrity.Result{}, err
+	}
+	out := integrity.Result{Sample: []string{}}
+	if len(live) == 0 {
+		return out, nil
+	}
+	planIDs := make([]uuid.UUID, len(live))
+	for i, p := range live {
+		planIDs[i] = p.PlanID
+	}
+	counts, err := s.deps.Nodes.ServingNodeCounts(ctx, planIDs)
+	if err != nil {
+		return integrity.Result{}, err
+	}
+	var sample []string
+	for _, p := range live {
+		if counts[p.PlanID] > 0 {
+			continue
+		}
+		out.Count += p.Count
+		sample = append(sample, p.Sample...)
+	}
+	// 订阅 id 是 uuidv7，文本序即时间序：倒序取新的在前
+	slices.SortFunc(sample, func(a, b string) int { return strings.Compare(b, a) })
+	out.Sample = append(out.Sample, sample[:min(len(sample), integrity.SampleLimit)]...)
+	return out, nil
 }
 
 // unsettledRefs 把「挂在订单上的记录」交给 order 核对：订单不是 paid / fulfilled 的那些记录算违例，样例是记录 id（新的在前）。

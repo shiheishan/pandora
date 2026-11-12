@@ -274,3 +274,12 @@ paths:
 - 热换：`Resolver` 每 5 分钟（`reloadInterval`，由 Lookup 里抢到 CAS 的那次查询做，不另起 goroutine）比对 xdb 与 MMDB 文件的大小和修改时间，变了就换新并清缓存；xdb 搜索器必须在 `ipv4SearchMu` / `ipv6SearchMu` 锁内取（换库在同一把锁里替换并关闭旧的）；MMDB 换库在写锁内关闭旧 reader，查询持读锁。新文件打不开保留旧库。更新脚本 `deploy/update-geoip.sh` 每月原子替换文件（见 `deploy-scripts.md`、RUNBOOK 第 20 章）。
 - 配置 `geoip.city_db` / `geoip.asn_db`（缺省 `/opt/pandora/geoip/dbip-{city,asn}-lite.mmdb`），缺文件只记 Info。系统状态新增组件 `geo_db`「IP 归属地库」（第 15 个，`report/service/system_geo.go`）：库日期 = xdb 文件头第 4–7 字节生成时间 / MMDB 构建时间 / 纯真库末条记录里的日期；自动更新的库超过 90 天告警，纯真库只显示（`Informational`）。
 - 守卫：`geoip/external_test.go`（合并规则、缓存、换库；设 `GEOIP_REAL_CITY_DB` / `GEOIP_REAL_ASN_DB` 才跑真实文件冒烟与 rename 原子替换）、`ipintel/classify_test.go` 的港澳台用例、`deploy/update-geoip_mock_test.sh`。授权与署名见 `docs/third-party-data.md`。
+
+## 批 3 退役运行状态巡检
+- `CheckRetiredRuntime` → repo `RetiredRuntimeRows` 仅查退役行中 runtime_status/runtime_reason/runtime_reason_node_id/runtime_state_at 的残留；返回违例数和最多 5 个 id，只报警不更新。00144 CHECK 继续有效，PG 测试用合法的“原因残留”验证，不删库约束。
+
+## 批 3 节点诊断观测
+- `Sessions.Diagnostics` 只读匿名聚合当前未结束会话的协商能力、实际传输、配置/名单计算序号最大值（不是节点已应用代次），逐会话锁，不持 manager 锁获取 session 锁。
+- 名单诊断起点是不同版本出队（`rosterState.sentAt`），同版本重发不重置；成功回执只有匹配当前 sent 版本才记最近一次耗时，不改既有确认/重发业务行为。不是从用户操作起算的端到端同步延迟；没有可关联回执显示 unknown。
+- 流量只记本会话面板接收时间；协议没有节点采样时间戳，不能算端到端上报延迟，不加协议字段、不升级节点。
+- `ServerDiagnostics` 由 node repo 一次聚合就绪/失联/排空/退役/无有效接入身份；身份使用 active 且未过期，与 HasActiveIdentity 一致。业务状态、观测状态、身份资格分别展示。

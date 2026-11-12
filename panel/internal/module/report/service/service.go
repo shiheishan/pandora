@@ -105,6 +105,8 @@ type Subscriptions interface {
 	ActiveUsersByDay(ctx context.Context, from, to time.Time) ([]subsvc.ActiveUsersDay, error)
 	CheckExpireOverdue(ctx context.Context, now time.Time) (integrity.Result, error)
 	CheckCloseOverdue(ctx context.Context, now time.Time) (integrity.Result, error)
+	// LiveSubscriptionsByPlan 给巡检「有效订阅的线路里没有可服务节点」：按套餐数此刻有效的订阅（不含管理员）。
+	LiveSubscriptionsByPlan(ctx context.Context, now time.Time) ([]subsvc.PlanLiveSubscriptions, error)
 	// AdminDomainConfig 只给上线清单：订阅域名配了几个。
 	AdminDomainConfig(ctx context.Context) (subsvc.DomainConfigView, error)
 	// LatestFetchAt 给系统状态：订阅拉取日志最近一条的时间，没有为 nil。
@@ -115,10 +117,14 @@ type Subscriptions interface {
 
 // Nodes 是 node 的聚合读；*nodesvc.Service 直接满足。
 type Nodes interface {
+	ServerDiagnostics(ctx context.Context, now time.Time) (nodesvc.ServerDiagnostics, error)
+	CheckRetiredRuntime(ctx context.Context) (integrity.Result, error)
 	ReportNodeCounts(ctx context.Context, now time.Time) (nodesvc.ReportNodeCounts, error)
 	OfflineNodes(ctx context.Context, now time.Time, sample int) (nodesvc.OfflineNodes, error)
 	CertAttentionNodes(ctx context.Context, now time.Time, sample int) (nodesvc.CertAttention, error)
 	ConfigLaggingCount(ctx context.Context) (int64, error)
+	// ServingNodeCounts 给同一项巡检：每个套餐绑定线路里可服务的节点数（与套餐列表同口径）。
+	ServingNodeCounts(ctx context.Context, planIDs []uuid.UUID) (map[uuid.UUID]int64, error)
 	TrafficByNode(ctx context.Context, from, to time.Time) ([]nodesvc.NodeTraffic, error)
 	TrafficBySubscription(ctx context.Context, from, to time.Time) ([]nodesvc.SubscriptionTraffic, error)
 	TrafficQuality(ctx context.Context, from, to time.Time) (nodesvc.TrafficQuality, error)
@@ -154,9 +160,11 @@ type Payments interface {
 	ListProviders(ctx context.Context) ([]paymentsvc.ProviderView, error)
 }
 
-// Plans 是 catalog 的只读列表，只给上线清单看有没有在售套餐；*catalogsvc.Service 直接满足。
+// Plans 是 catalog 的只读读取：上线清单看有没有在售套餐、数据巡检查套餐名与额度；*catalogsvc.Service 直接满足。
 type Plans interface {
 	ListPlans(ctx context.Context, f catalogsvc.PlanFilter) ([]catalogsvc.PlanSummary, error)
+	// CheckPlanNameTraffic 给巡检「套餐名里的流量与额度不符」。
+	CheckPlanNameTraffic(ctx context.Context) (integrity.Result, error)
 }
 
 // Commissions 是 commission 的聚合读；*commissionsvc.Service 直接满足。
@@ -234,15 +242,16 @@ type Options struct {
 
 // Service 是 report 模块对外的唯一入口。
 type Service struct {
-	repo    store
-	tx      txRunner
-	audit   auditWriter
-	deps    Deps
-	opt     Options
-	now     func() time.Time
-	rdb     *redis.Client
-	streams StreamCounter
-	certs   certCache
+	repo        store
+	tx          txRunner
+	audit       auditWriter
+	deps        Deps
+	opt         Options
+	now         func() time.Time
+	rdb         *redis.Client
+	streams     StreamCounter
+	diagnostics RuntimeDiagnostics
+	certs       certCache
 }
 
 // New 构造 report service。
@@ -263,7 +272,7 @@ func newService(r store, txm txRunner, audit auditWriter, deps Deps, opt Options
 }
 
 // MissingPorts 返回没装配的必需端口名（装配完成后由 internal/app 统一检查）。
-// 不算必需：streams（UseStreams 只在 serve 里注入 SSE hub，worker 与 admin 子命令没有）。
+// 不算必需：diagnostics（只在 serve 注入运行指标）与 streams（只在 serve 注入 SSE Hub）。
 func (s *Service) MissingPorts() []string {
 	d := s.deps
 	var out []string

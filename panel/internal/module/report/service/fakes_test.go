@@ -269,6 +269,8 @@ type fakePorts struct {
 	refs           map[string][]integrity.OrderRef
 	unsettled      map[uuid.UUID]bool
 	unsettledCalls [][]uuid.UUID
+	livePlans      []subsvc.PlanLiveSubscriptions // LiveSubscriptionsByPlan 的结果
+	servingNodes   map[uuid.UUID]int64            // ServingNodeCounts 的结果（没登记的套餐为 0）
 	alerts         []notifysvc.IntegrityAlert
 	sysAlerts      []notifysvc.SystemAlert
 	resolved       [][]string

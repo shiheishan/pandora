@@ -308,6 +308,7 @@ func TestRoutesRegistered(t *testing.T) {
 		"GET /v1/revenue/adjustments",
 		"GET /v1/revenue/timeseries",
 		"GET /v1/stats/timeseries",
+		"GET /v1/system/diagnostics",
 		"GET /v1/system/status",
 		"POST /v1/revenue/adjustments",
 		"POST /v1/revenue/adjustments/:id/reverse",
@@ -319,4 +320,8 @@ func TestRoutesRegistered(t *testing.T) {
 
 func (f *fakeSvc) SetupChecklist(context.Context) (service.SetupChecklist, error) {
 	return f.setup, nil
+}
+
+func (f *fakeSvc) Diagnostics(context.Context) (service.Diagnostics, error) {
+	return service.Diagnostics{Fields: []service.DiagnosticField{}}, nil
 }

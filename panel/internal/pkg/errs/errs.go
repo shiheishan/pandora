@@ -47,29 +47,32 @@ const (
 type spec struct {
 	status  int
 	message string
+	// retryable：原样再发一次有可能成功（限流、暂时不可用、超时、上一次还在处理），对外信封的 retryable 取它。
+	// 参数错、冲突、权限这类要先改请求或刷新数据，不算。
+	retryable bool
 }
 
 var specs = map[Code]spec{
-	BadRequest:               {http.StatusBadRequest, "请求格式不正确"},
-	Unauthorized:             {http.StatusUnauthorized, "凭据无效或已过期"},
-	Forbidden:                {http.StatusForbidden, "没有权限执行此操作"},
-	CaptchaRequired:          {http.StatusForbidden, "请先完成人机验证"},
-	NotFound:                 {http.StatusNotFound, "资源不存在或无权访问"},
-	Conflict:                 {http.StatusConflict, "数据已被修改，请刷新后重试"},
-	IdempotencyReuse:         {http.StatusConflict, "同一个幂等键不能用于不同的请求"},
-	QuoteChanged:             {http.StatusConflict, "价格已更新，请重新确认"},
-	OrderPending:             {http.StatusConflict, "已有一张待支付的订单"},
-	OrderLapsed:              {http.StatusConflict, "订单已过付款期限"},
-	PaymentInProgress:        {http.StatusConflict, "支付正在发起，请稍候"},
-	BelowMethodMinimum:       {http.StatusConflict, "支付金额低于这个付款方式的最低额，请换一种付款方式"},
-	SubscriptionLimitReached: {http.StatusConflict, "套餐份数已到上限"},
-	ValidationFailed:         {http.StatusUnprocessableEntity, "请求参数校验未通过"},
-	RateLimited:              {http.StatusTooManyRequests, "操作太频繁，请稍后再试"},
-	Internal:                 {http.StatusInternalServerError, "服务暂时不可用，请稍后重试"},
-	Unavailable:              {http.StatusServiceUnavailable, "服务暂时不可用，请稍后重试"},
-	MethodNotAllowed:         {http.StatusMethodNotAllowed, "请求方法不被允许"},
-	PayloadTooLarge:          {http.StatusRequestEntityTooLarge, "请求内容过大"},
-	Timeout:                  {http.StatusGatewayTimeout, "请求超时，请稍后再试"},
+	BadRequest:               {http.StatusBadRequest, "请求格式不正确", false},
+	Unauthorized:             {http.StatusUnauthorized, "凭据无效或已过期", false},
+	Forbidden:                {http.StatusForbidden, "没有权限执行此操作", false},
+	CaptchaRequired:          {http.StatusForbidden, "请先完成人机验证", false},
+	NotFound:                 {http.StatusNotFound, "资源不存在或无权访问", false},
+	Conflict:                 {http.StatusConflict, "数据已被修改，请刷新后重试", false},
+	IdempotencyReuse:         {http.StatusConflict, "同一个幂等键不能用于不同的请求", false},
+	QuoteChanged:             {http.StatusConflict, "价格已更新，请重新确认", false},
+	OrderPending:             {http.StatusConflict, "已有一张待支付的订单", false},
+	OrderLapsed:              {http.StatusConflict, "订单已过付款期限", false},
+	PaymentInProgress:        {http.StatusConflict, "支付正在发起，请稍候", true},
+	BelowMethodMinimum:       {http.StatusConflict, "支付金额低于这个付款方式的最低额，请换一种付款方式", false},
+	SubscriptionLimitReached: {http.StatusConflict, "套餐份数已到上限", false},
+	ValidationFailed:         {http.StatusUnprocessableEntity, "请求参数校验未通过", false},
+	RateLimited:              {http.StatusTooManyRequests, "操作太频繁，请稍后再试", true},
+	Internal:                 {http.StatusInternalServerError, "服务暂时不可用，请稍后重试", true},
+	Unavailable:              {http.StatusServiceUnavailable, "服务暂时不可用，请稍后重试", true},
+	MethodNotAllowed:         {http.StatusMethodNotAllowed, "请求方法不被允许", false},
+	PayloadTooLarge:          {http.StatusRequestEntityTooLarge, "请求内容过大", false},
+	Timeout:                  {http.StatusGatewayTimeout, "请求超时，请稍后再试", true},
 }
 
 // Error 同时承载对外信息与只进日志的内部原因。
@@ -98,6 +101,15 @@ func (e *Error) Status() int {
 		return s.status
 	}
 	return http.StatusInternalServerError
+}
+
+// Retryable 报告原样重发是否可能成功（按码表；未登记的码按 internal_error 算可重试）。
+// 只是给调用方的提示：写请求要带同一个幂等键重发才安全，前端的重试仍只在 core/api.ts 一处做。
+func (e *Error) Retryable() bool {
+	if s, ok := specs[e.Code]; ok {
+		return s.retryable
+	}
+	return specs[Internal].retryable
 }
 
 // New 用缺省文案构造错误。

@@ -65,7 +65,9 @@ type Session struct {
 	done chan struct{}
 
 	// 下发状态（session_roster.go）
-	cfgSeq, usersSeq uint64
+	cfgSeq, usersSeq              uint64
+	lastUsersAck                  time.Duration
+	lastUsersAckAt, lastTrafficAt time.Time
 	// cfgWant 是节点在收完已排队配置后会有的配置（节点 id → 摘要）；cfgSent 是已发出（或 Hello 时已一致）的
 	cfgWant, cfgSent map[uuid.UUID]string
 	nodes            map[uuid.UUID]*rosterState

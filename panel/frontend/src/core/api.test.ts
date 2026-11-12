@@ -700,3 +700,17 @@ describe('multipart upload', () => {
     expect(headers.get('Authorization')).toBe('Bearer tok-up')
   })
 })
+
+describe('错误信封的重试提示', () => {
+ it('保留 retryable 与 retry_after，不因可重试提示自动重发写请求', async () => {
+  const { client, calls } = setup([envelope(429, 'rate_limited', '请稍后再试', { retryable: true, retry_after: 30 })])
+  const error = await rejection(client.post('v1/users/bulk/generate', ok, { body: {} }))
+  expect(error).toMatchObject({ retryable: true, retryAfterSeconds: 30 })
+  expect(calls).toHaveLength(1)
+ })
+ it('保留不可重试的 false，旧信封未带时不伪造', async () => {
+  const { client } = setup([envelope(409, 'conflict', '请刷新', { retryable: false }), envelope(422, 'validation_failed', '请修改')])
+  expect(await rejection(client.post('v1/users/bulk/generate', ok))).toMatchObject({ retryable: false })
+  expect((await rejection(client.post('v1/users/bulk/generate', ok))).retryable).toBeUndefined()
+ })
+})

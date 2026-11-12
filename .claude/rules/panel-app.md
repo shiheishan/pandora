@@ -47,3 +47,8 @@ paths:
 | 03:57 | `retention:activity_daily` | `module/report/task` |
 | 03:59 | `retention:payment_unverified_events` | `module/payment/task` |
 | 04:14 | `node:compact` | `module/node/task` |
+
+## 批 3 worker 诊断（2026-11-12，未部署）
+- worker 在统一 jobs 中间件后注入 Observer：内存按任务类型累计次数/失败/重试执行/耗时总和与最大值，类型最多 128；只观测，不吞错误和 panic、不改任务载荷/幂等/重试策略。
+- 每 10 秒向 Redis 写当前 host/pid 对应的哈希 key 快照，TTL 45 秒，serve 只读 Inspector 仍在线进程；不带载荷、任务 id、错误原文与主机名。指标自 worker 启动累积，进程退出不并入新进程；读不到/过期标 unknown。
+- 调度延迟展示 SchedulerEntries.Next 相对当前时刻的最大逾期（心跳快照，有心跳刷新误差），不是任务进入队列后的等待；没有调度条目明确 unknown。

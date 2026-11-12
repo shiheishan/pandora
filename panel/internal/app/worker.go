@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"time"
 
 	accesstask "github.com/aegispanel/aegis/internal/module/access/task"
@@ -73,6 +74,8 @@ func runWorker(ctx context.Context, configPath string) error {
 
 	mux := asynq.NewServeMux()
 	mux.Use(jobs.Middleware(r.log))
+	observer := jobs.NewObserver()
+	mux.Use(observer.Middleware)
 	if err := jobs.Register(mux, sched, modules(svc)...); err != nil {
 		return fmt.Errorf("注册任务模块: %w", err)
 	}
@@ -116,9 +119,13 @@ func runWorker(ctx context.Context, configPath string) error {
 		}()
 	}
 
+	host, _ := os.Hostname()
+	diagnosticsDone := make(chan struct{})
+	go func() { defer close(diagnosticsDone); observer.Run(ctx, r.redis, host, os.Getpid(), r.log) }()
 	r.log.Info("worker started", zap.Int("concurrency", cfg.Concurrency))
 
 	<-ctx.Done()
+	<-diagnosticsDone
 
 	sched.Shutdown()
 	srv.Shutdown()

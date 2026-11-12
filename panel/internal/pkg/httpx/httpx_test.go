@@ -29,10 +29,12 @@ func newTestEngine() *gin.Engine {
 
 type envelope struct {
 	Error struct {
-		Code      string            `json:"code"`
-		Message   string            `json:"message"`
-		Fields    map[string]string `json:"fields"`
-		RequestID string            `json:"request_id"`
+		Code       string            `json:"code"`
+		Message    string            `json:"message"`
+		Fields     map[string]string `json:"fields"`
+		RequestID  string            `json:"request_id"`
+		Retryable  *bool             `json:"retryable"`
+		RetryAfter *int              `json:"retry_after"`
 	} `json:"error"`
 }
 
@@ -121,9 +123,13 @@ func TestRetryAfterHeader(t *testing.T) {
 		err.RetryAfterSeconds = 30
 		Fail(c, err)
 	})
-	w, _ := do(t, e, http.MethodGet, "/rl", "", nil)
+	w, env := do(t, e, http.MethodGet, "/rl", "", nil)
 	if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") != "30" {
 		t.Fatalf("got %d retry-after %q", w.Code, w.Header().Get("Retry-After"))
+	}
+	// 信封里同值的 retry_after 与 retryable（只增字段，见 respond.go）
+	if env.Error.RetryAfter == nil || *env.Error.RetryAfter != 30 || env.Error.Retryable == nil || !*env.Error.Retryable {
+		t.Fatalf("envelope retry fields: %s", w.Body.String())
 	}
 }
 
@@ -373,5 +379,20 @@ func TestErrorsMapsExpiredRequestDeadlineToTimeout(t *testing.T) {
 	w, env = do(t, e, http.MethodGet, "/client", "", nil)
 	if w.Code != http.StatusConflict || env.Error.Code != "conflict" {
 		t.Fatalf("got %d %+v, want 409 conflict", w.Code, env)
+	}
+}
+
+// retryable 恒在信封里：冲突、校验这类改了请求才可能成功的为 false，内部错误与不可用为 true；没有 Retry-After 时不带 retry_after。
+func TestEnvelopeRetryable(t *testing.T) {
+	e := newTestEngine()
+	e.GET("/conflict", func(c *gin.Context) { Fail(c, errs.New(errs.Conflict)) })
+	e.GET("/invalid", func(c *gin.Context) { Fail(c, errs.Invalid(map[string]string{"x": "y"})) })
+	e.GET("/boom", func(c *gin.Context) { Fail(c, errors.New("boom")) })
+	e.GET("/down", func(c *gin.Context) { Fail(c, errs.New(errs.Unavailable)) })
+	for path, want := range map[string]bool{"/conflict": false, "/invalid": false, "/boom": true, "/down": true} {
+		w, env := do(t, e, http.MethodGet, path, "", nil)
+		if env.Error.Retryable == nil || *env.Error.Retryable != want || env.Error.RetryAfter != nil {
+			t.Fatalf("%s: retryable 应为 %v、没有 retry_after：%s", path, want, w.Body.String())
+		}
 	}
 }

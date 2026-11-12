@@ -1242,6 +1242,37 @@ sudo grep -h 'subscription:expire' /var/log/pandora/worker.log | tail -n 20
 
 **修好之后。** `renewal_closed_at` 有值，下一轮巡检回到 0。
 
+### subscription_no_serving_node 有效订阅的线路里没有可服务节点
+
+**是什么。** 订阅是 active 且没到期，但它的套餐绑的权限组里没有一个可服务节点（在役、没超流量、服务器就绪且见过心跳，与套餐列表的「可服务节点」同口径）。用户拉到的订阅里没有线路。管理员的订阅不算（管理员拿全部节点）；只按套餐绑的池算，不看池的用户组限定和单独授权的节点。样例是订阅 id。只报警，不改数据。
+
+**确认。**
+
+```bash
+pg -c "SELECT s.id, s.user_id, s.plan_id, p.name, s.current_period_end FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.id = '<订阅 id>';"
+pg -c "SELECT pool_id FROM plan_node_pools WHERE plan_id = '<套餐 id>';"
+```
+
+后台「套餐」里打开这个套餐，看「线路」与可服务节点数；再到「节点」里看这些权限组的节点是不是都停用、退役、超流量，或服务器离线。
+
+**处理。** 不改库。节点问题按节点处理（上线、换绑权限组、恢复服务器）；套餐不该再有人用的，按运营决定给这些用户换套餐或补偿。已知的历史订阅如果确认不用管，记下来，数会一直挂着，但不会重复告警（只在变多时再发）。
+
+**修好之后。** 套餐线路里有可服务节点，下一轮巡检回到 0。
+
+### plan_name_traffic_mismatch 套餐名里的流量与额度不符
+
+**是什么。** 发布过的套餐，名字里写了流量（如「200G 月付」「1T」，不分大小写，G/GB/GiB/T/TB/TiB），但当前版本的流量上限对不上（按 1024³ 或 10⁹ 换算都不等），或者套餐不限流量。名字里没写、或写了两个不同的数的不判；「5Gbps」这类后面紧跟字母的不算。「4G」这类不是流量的写法会误报，看一眼即可。样例是套餐 id。只报警，不改数据。
+
+**确认。**
+
+```bash
+pg -c "SELECT p.id, p.name, q.limit_value, q.period FROM plans p LEFT JOIN quota_definitions q ON q.plan_version_id = p.current_version_id AND q.metric = 'traffic.bytes' WHERE p.id = '<套餐 id>';"
+```
+
+**处理。** 不改库。在后台改套餐名或改用量（改用量走草稿 → 发布，老用户下个周期切换）；改哪一边按运营决定。
+
+**修好之后。** 名字与额度一致，下一轮巡检回到 0。
+
 ### 什么时候升级处理
 
 - 本章写了「升级处理」的情况。
@@ -1522,3 +1553,11 @@ journalctl -u pandora-geoip.service -n 50 --no-pager
 **回滚**：把 `*.prev` 改回去，面板 5 分钟内自动换回，例如 `mv /opt/pandora/geoip/dbip-city-lite.mmdb.prev /opt/pandora/geoip/dbip-city-lite.mmdb`（DB-IP 回滚后把 `.dbip-city.month` 里的月份改成回滚到的月份，否则下个月才会重新下载本月的）。
 
 **署名与授权**：DB-IP Lite 是 CC BY 4.0，署名写在 `docs/third-party-data.md`；用户端不放署名。其余库的授权见同一份文档。
+
+### 批 3：node_retired_runtime 与诊断摘要
+
+`node_retired_runtime` 是退役节点残留运行状态/原因/时间的只读报警。确认：`SELECT id, serving_status, runtime_status, runtime_reason, runtime_state_at FROM nodes WHERE id = '<节点 id>';`。不要手改业务数据，先核对最近退役及心跳路径、已部署版本和 00144；按正式修复流程处理，下一轮巡检为 0 才恢复。
+
+系统状态卡的「诊断摘要」只供管理员，支持重新采样及复制聚合值。HTTP 分位是进程累计桶估计，不是某个用户请求耗时；数据库连接是 serve 连接池，不是全机连接。未知/未采集不等于正常。复制内容不含地址、密钥、用户和任务正文。worker 耗时/调度延迟、节点同步/上报延迟等未有准确来源的项会明确显示未采集。
+
+批 3 worker 深度诊断以在线进程为界：任务耗时自本次启动累计，10 秒刷 Redis、45 秒过期，覆盖不足标未知，不可当全为 0。调度器的「最久逾期」来自心跳里下一次计划时间，不是任务排队等待。节点名单延迟从面板出队到当前版本成功回执，配置/名单计算代次不等于已应用；流量最后接收时间不是端到端上报延迟。旧 worker 没有快照时显示未覆盖，升级前不能据此判它没有执行任务。

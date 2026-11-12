@@ -26,6 +26,7 @@ type Service interface {
 	Tasks(ctx context.Context) (service.Tasks, error)
 	SetupChecklist(ctx context.Context) (service.SetupChecklist, error)
 	SystemStatus(ctx context.Context) (service.SystemStatus, error)
+	Diagnostics(ctx context.Context) (service.Diagnostics, error)
 	ActivityTimeseries(ctx context.Context, days int) ([]service.ActivityPoint, error)
 	SalesInsight(ctx context.Context, days int) (service.SalesInsight, error)
 }
@@ -61,6 +62,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/dashboard/tasks", k.RequireAuth, h.tasks)
 	v1.GET("/dashboard/setup", k.RequireAuth, h.setup)
 	v1.GET("/system/status", k.RequireAuth, h.systemStatus)
+	v1.GET("/system/diagnostics", k.RequireAuth, h.diagnostics)
 	v1.GET("/stats/timeseries", k.RequireAuth, h.activityTimeseries)
 	v1.GET("/dashboard/sales", k.RequireAuth, h.salesInsight)
 }

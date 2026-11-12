@@ -25,7 +25,7 @@ paths:
 ## 数据巡检（integrity_checks，2026-10-20）
 
 - 定时 `report:integrity`（`task/task.go`，cron `19,49 * * * *`，避开 `commission:settle` 的第 7 分；low 队列、不重试、5 分钟超时、Unique 29 分钟）调 `service/integrity.go` 的 `RunIntegrity`。
-- 检查本身是各属主 `service` 的只读方法、SQL 在属主 `repo/integrity.go`，返回 `internal/pkg/integrity` 的 `Result`（违例数 + 至多 5 个样例 id，新的在前）；report 只经 `Deps` 调，不读别人的表。九项与属主：`ledger_drift`、`ledger_hold_mismatch`（ledger）；`order_paid_unfulfilled`、`order_reservation_mismatch`（order）；`payment_unsettled`（payment 给近 7 天没进挂账的收款 → order 的 `UnsettledAmong` 核状态）；`commission_unpaid_order`（commission 给近 7 天没作废的条目 → 同上）；`giftcard_redemption_mismatch`（giftcard）；`subscription_expire_overdue`、`subscription_close_overdue`（subscription，宽限 `IntegrityGrace` 10 分钟）。跨模块的两项回看 `IntegrityWindow`（7 天），订单 id 去重后每批 `unsettledChunk`（5000）个交给 order。
+- 检查本身是各属主 `service` 的只读方法、SQL 在属主 `repo/integrity.go`，返回 `internal/pkg/integrity` 的 `Result`（违例数 + 至多 5 个样例 id，新的在前）；report 只经 `Deps` 调，不读别人的表。十二项与属主：`ledger_drift`、`ledger_hold_mismatch`（ledger）；`order_paid_unfulfilled`、`order_reservation_mismatch`（order）；`payment_unsettled`（payment 给近 7 天没进挂账的收款 → order 的 `UnsettledAmong` 核状态）；`commission_unpaid_order`（commission 给近 7 天没作废的条目 → 同上）；`giftcard_redemption_mismatch`（giftcard）；`subscription_expire_overdue`、`subscription_close_overdue`（subscription，宽限 `IntegrityGrace` 10 分钟）；`subscription_no_serving_node`（subscription 按套餐给有效订阅 → node.ServingNodeCounts）；`plan_name_traffic_mismatch`（catalog）；`node_retired_runtime`（node）。跨模块的两项回看 `IntegrityWindow`（7 天），订单 id 去重后每批 `unsettledChunk`（5000）个交给 order。
 - 每项一个短事务：`LockIntegrityCheck`（FOR UPDATE）→ 决定 → 发告警 → `SaveIntegrityCheck`（upsert），告警的去重键与投递随同一事务提交。某项检查失败只记日志、跳过这一项（表里保留上次结果），其余照跑，最后 `errors.Join`；单条检查语句受应用账号 15 秒 statement_timeout 限制。失败不另发告警，靠 `checked_at` 落后：后台「要处理」在某项 2 小时没更新时标红（`screens-admin-dash.md`）。
 - 告警规则：违例数 > 0 且大于这一段的 `alerted_count` 才经 notify 的 `NotifyAdminsIntegrity` 发（0→非 0 发、变多再发、不变或变少不发）；回到 0 清 `failing_since` 与 `alerted_count`、不发；notify 回 false（没配管理员群组）时不记 `alerted_count`，配好后下一轮照发。去重键 `integrity:<code>:<failing_since 秒>:<count>`，前后两段违例不会撞键。
 - 表的形状由库约束钉住（迁移 00059）：代号格式、`(count = 0) = (failing_since IS NULL)`、0 时 `alerted_count = 0` 且样例为空、样例最多 5 个且不多于违例数、`failing_since <= checked_at`。
@@ -98,3 +98,10 @@ paths:
 - `GET /v1/dashboard/sales`（`report/service/sales.go` 的 `SalesInsight`，缓存 30 秒；11-05）：`days` 7 / 30 / 90（缺省 30，其余 422）。销售拆分经 order 的 `SalesBreakdown`（`orders` 里 paid / fulfilled、kind 为 new / renewal / upgrade、paid_at 在窗口内，按类型与按套餐——一单多行时按行金额占比分摊实付，名称取订单行快照），到期前瞻经 subscription 的 `ExpiringLive`（生效订阅未来 30 天内到期）加 order 的 `LastPaidAmounts`（每份订阅最近一笔新购或续费的实付）；报表不读别人的表。金额一律整数分。`overview.nodes.online_users` 是此刻在线用户数（node 的 `ReportNodeCounts`，设备识别窗口内有在线来源的订阅去重）。
 
 - 用户时间线（11-05，V-82）：`audit/service/timeline.go` 的 `Timeline` 取「操作者是该用户，或对象是该用户（`resource_type='user'`）」的事件，类别按动作前缀归并（`timelinePrefixes`，admin 类按 `actor_kind='admin'`），排除 `subscription.fetch`；路由 `GET /v1/users/:id/timeline`（只要登录，不要重认证）；来源 IP 口径同审计列表（用户 10-21 定读取不记）。加新的用户侧动作时，动作代号要进 `security/logic.ts` 的中文名表，并想清楚它归哪个类别（不在任何前缀里就只出现在「全部」）。
+
+## 批 3 诊断摘要（2026-11-12，未部署）
+- 新增管理员只读 `GET /v1/system/diagnostics`：report 的 `Diagnostics` 合并 serve 注入的 `RuntimeDiagnostics` 与现有系统状态聚合。每项带 section/key/label/value/unit/source/state；失败、未采集用 unknown，不用 0。
+- app 的 `reportRuntime` 从既有 Prometheus registry 白名单聚合，绝不返回路由标签、地址、身份或任务正文。HTTP P50/P95/P99 是进程启动后累计 histogram 桶内插值；最高桶以外只给下界，不是最近一分钟的精确统计。活跃请求含 SSE；SSE 结束后才计入耗时。
+- 前端沿用系统状态卡，增加诊断抽屉入口、重新采样和复制；不改布局。worker 增加短 TTL 的任务耗时快照和 asynq 调度条目逾期，节点增当前会话能力/计算代次/名单出队到匹配成功回执耗时与服务器生命周期聚合。没有协议采样时间戳的端到端流量上报延迟仍明确未采集，不拿接收时刻冒充。
+- 巡检共十二项：新增三项为 subscription_no_serving_node、plan_name_traffic_mismatch 和 `node_retired_runtime`（node 属主，只读查退役节点的运行状态、原因、原因节点和时间；00144 CHECK 不替代巡检需求）。三条新巡检都只报警、不改数据。
+- worker 快照还要求 At 不早于 Inspector 当前进程 Started，避免相同 host/pid 快速复用后读到上一进程样本；过期、未来时间或 JSON 坏掉都算覆盖缺失。

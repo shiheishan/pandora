@@ -86,6 +86,8 @@ func runServe(ctx context.Context, configPath string) error {
 		return err
 	}
 
+	svc.report.UseRuntimeDiagnostics(reportRuntime{reg: reg, started: time.Now(), sessions: nodeCh.sessions})
+
 	// 单实例 SSE 连接总上限，超出回 503。
 	const maxSSEStreams = 10000
 	hub := realtime.NewHub(r.redis, r.log, maxSSEStreams)

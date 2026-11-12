@@ -43,3 +43,12 @@ func TestIsCanceled(t *testing.T) {
 		})
 	}
 }
+
+func TestRetryableCodes(t *testing.T) {
+	retry := map[Code]bool{RateLimited: true, Internal: true, Unavailable: true, Timeout: true, PaymentInProgress: true}
+	for code := range specs {
+		if got := New(code).Retryable(); got != retry[code] {
+			t.Errorf("%s: retryable=%v", code, got)
+		}
+	}
+}

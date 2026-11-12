@@ -194,6 +194,26 @@ describe('todoBoard', () => {
     expect(integrityLabel('payment_unsettled')).toBe('收款了订单却没付')
   })
 
+  it('integrity：批 3 的三项只报警检查有中文名与去处，排在原九项之后', () => {
+    const at = '2026-11-12T08:00:00Z'
+    const board = todoBoard([
+      {
+        kind: 'integrity',
+        checks: [
+          { code: 'plan_name_traffic_mismatch', count: 2, checked_at: at },
+          { code: 'subscription_no_serving_node', count: 9, checked_at: at },
+          { code: 'node_retired_runtime', count: 1, checked_at: at },
+        ],
+      },
+    ], at)
+    expect(board.cards.find((c) => c.key === 'integrity')).toMatchObject({
+      count: 3,
+      meta: '已退役节点还有运行状态 1 · 有效订阅的线路里没有可服务节点 9 等 3 项',
+      target: { module: 'nodes', tab: 'nodes' },
+    })
+    expect(integrityLabel('plan_name_traffic_mismatch')).toBe('套餐名里的流量与额度不符')
+  })
+
   it('integrity：某项超过 2 小时没更新也出红卡（巡检没在跑），时间按接口的 as_of 算', () => {
     const fresh = '2026-10-20T08:00:00Z'
     const old = '2026-10-20T05:59:00Z'

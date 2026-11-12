@@ -8,7 +8,7 @@ import type { TokenStore } from './token'
 z.config({ jitless: true })
 
 // ---------------------------------------------------------------------------
-// 错误：服务端信封 {"error":{code,message,fields?,request_id?}} 解析成 ApiError。
+// 错误：服务端信封 {"error":{code,message,fields?,request_id?,retryable,retry_after?}} 解析成 ApiError。
 // 码是 internal/pkg/errs 的封闭列表（含 reauth_required）；另有两个
 // 只在前端产生的码：network_error（请求没到服务器）与 invalid_response（回来的
 // 不是约定的形状，含 nginx 错误页与 zod 校验失败）。页面按 code 分支、按 fields 标红。
@@ -52,6 +52,10 @@ export class ApiError extends Error {
   /** 表单校验错误，键不一定等于请求字段名（以契约条目为准）。 */
   readonly fields: Readonly<Record<string, string>>
   readonly requestId?: string
+  /** 服务端说原样重发可能成功（限流、暂时不可用、超时）；没有信封时为 undefined。只是提示，重试仍只在本文件做。 */
+  readonly retryable?: boolean
+  /** 服务端建议等待的秒数（与 Retry-After 头同值）。 */
+  readonly retryAfterSeconds?: number
   /**
    * 响应来自面板前面的边缘防护（Cloudflare 质询 / WAF 拦截页、nginx 限速页），不是我们的接口。
    * 我们的接口一定带错误信封；没有信封的 4xx / 5xx 只能是这一层回的。页面据此提示
@@ -70,6 +74,8 @@ export class ApiError extends Error {
     message: string
     fields?: Record<string, string>
     requestId?: string
+    retryable?: boolean
+    retryAfterSeconds?: number
     intercepted?: boolean
     edgeRay?: string
     cause?: unknown
@@ -80,6 +86,8 @@ export class ApiError extends Error {
     this.code = init.code
     this.fields = init.fields ?? {}
     this.requestId = init.requestId
+    this.retryable = init.retryable
+    this.retryAfterSeconds = init.retryAfterSeconds
     this.intercepted = init.intercepted ?? false
     this.edgeRay = init.edgeRay
   }
@@ -95,6 +103,8 @@ const envelopeSchema = z.object({
     message: z.string(),
     fields: z.record(z.string(), z.string()).optional(),
     request_id: z.string().optional(),
+    retryable: z.boolean().optional(),
+    retry_after: z.number().int().positive().optional(),
   }),
 })
 
@@ -187,7 +197,7 @@ async function readError(res: Response): Promise<ApiError> {
       edgeRay: edgeRayOf(res),
     })
   }
-  const { code, message, fields, request_id } = parsed.error
+  const { code, message, fields, request_id, retryable, retry_after } = parsed.error
   return new ApiError({
     status: res.status,
     // 封闭列表之外的码不该出现；出现了保留服务端文案，码按状态归类
@@ -195,6 +205,8 @@ async function readError(res: Response): Promise<ApiError> {
     message,
     fields,
     requestId: request_id,
+    retryable,
+    retryAfterSeconds: retry_after,
   })
 }
 

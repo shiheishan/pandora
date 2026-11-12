@@ -142,3 +142,6 @@ paths:
 - 订阅 `filter` 参数与 Xboard 同口径（2026-11-05）：关键字（`|`、`,`、`｜` 分隔，≤20 字，小写化）命中节点名子串，或等于节点的某个标签（整串相等，按小写比；`render.Node.Tags` 由 node 的 `DeliveryNodeRow.Tags` 带出，只用于过滤，不写进任何订阅格式；`render/request.go` 的 `nodeMatches`）。标签仍只在后台编辑，订阅与门户不显示（用户 10-14 定的口径没变）。守卫：`render/request_test.go` 的 `TestFilterNodesMatchesNameOrTag`。
 - 管理员自己的订阅链接（2026-11-05，用户：「管理员直接在后台显示订阅链接」）：`RegisterAdmin` 多挂一条 `GET /v1/me/subscription-links`（与门户同一个 handler，按登录主体取本人名下的订阅，不写查看审计）；后台账号菜单「我的订阅」（`admin/MySubscriptionDialog.tsx`，不缓存）显示并复制；账号名下没有订阅时提示去「用户」里开通一份。管理员订阅拿全部在线节点（含只给管理员用的权限组 boos）。
 - 后台复制别人的订阅链接 `POST /v1/subscriptions/:id/reveal`（2026-11-08，用户定）：不要求重新认证（后台已无此机制），原因选填（≤200 字，没填审计记「后台复制订阅链接」），审计 `link_revealed_by_admin` 照写（链接本身不进审计）；换链接 `rotate` 的原因 11-10 起也选填（≤200 字）。
+
+## 批 3 有效订阅线路巡检
+- `LiveSubscriptionsByPlan` 只读聚合 active 且没到期的订阅，排除管理员，按套餐返回份数及最多 5 个样例；report 再经 node.ServingNodeCounts 核对。按套餐绑池判断，不把它说成逐用户线路可达性检查（未套用户组过滤/独立授权）。

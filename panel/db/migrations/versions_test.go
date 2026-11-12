@@ -41,3 +41,24 @@ func TestVersionsUniqueAndContiguous(t *testing.T) {
 		}
 	}
 }
+
+func TestMaxVersionMatchesEmbeddedFiles(t *testing.T) {
+	names, err := fs.Glob(files, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want int64
+	for _, name := range names {
+		m := migrationName.FindStringSubmatch(name)
+		if m == nil {
+			continue
+		}
+		v, _ := strconv.ParseInt(m[1], 10, 64)
+		if v > want {
+			want = v
+		}
+	}
+	if got := MaxVersion(); got != want || got == 0 {
+		t.Fatalf("最大迁移 %d，要 %d", got, want)
+	}
+}

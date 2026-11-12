@@ -50,3 +50,7 @@ paths:
 - 强制在应用层：`internal/pkg/domainrole` 按路径把请求分成官网 / 订阅（`/<12 位十六进制>/<令牌>[/dns-query|/e]`、`/v1/sub-probe`）/ 通信（`/pdnd/…`），主机属于某一类却不属于请求要的那一类 → 回与「路径不存在」同形的 404；主机不属于任何一类（回环、IP、DoH 转发机）放行，`/healthz`、`/readyz` 不管。两个引擎（public、admin）都挂（`serve.go` 的 `roles`），主机表是 `internal/app/domain_roles.go` 的进程内快照 5 秒，数据来自 `settings.SiteURLAliases`、`settings.NodeURL`、`subscription.DomainBaseURLs`。
 - 通信域名：`settings/service/node_domain.go`（`NodeURL` 生效值、`NodeURLStored` 存的值、`SetNodeURL`，格式规则同主域名但不做连通核对——它不该回应官网接口；写审计 `domain.node_changed`，快照 30 秒、本进程写后立即失效）；`GET/POST /v1/settings/domains`（写要重认证）。设了以后新签的安装命令、安装脚本里的默认下载源（`PdndInstallScript`，2026-11-07）、在线升级都用它当下载地址（用户 11-07 定：下载只用通信域名，官网域名不放行 /pdnd/）（`node/service` 的 `installTarget`；2026-11-04 起 gRPC 主机与端口不再跟它走，仍是配置的 `grpc.node.public_host`：通信域名可以走 CDN 代理，代理不支持 gRPC 的端口也不透传 mTLS，用户定「通信走小黄云，只用于下载」），gRPC 服务端证书的 SAN 仍带上它（`grpc.Options.ExtraHosts`，握手时发现主机列表变了就重签）；没设仍用配置值。已装好的节点按安装时写的地址连，不受影响。
 - nginx：官网与订阅域名早有；通信域名另有 `PANDORA_NODE_DOMAINS`（`render-nginx.sh`，只放行 `/pdnd/` 三个 GET 路径，证书 `/etc/pandora/tls/node/<域名>/`）。把域名真的分开要三步：DNS 指到本机、配证书、在 deploy.env 登记并重渲染 nginx，再到后台填。分工只在应用层拦错域名，不替代这三步。
+
+## 错误信封增量字段（2026-11-12 批 3，未部署）
+- 保留 request_id，不新增同义 req_id。httpx 统一加 retryable（恒有）与 retry_after（正整数秒、有值才带，与 Retry-After 头相同）。可重试码：rate_limited、internal_error、service_unavailable、timeout、payment_in_progress；只表示重发可能成功，不保证未提交，也不保证写重试安全。
+- 前端 core/api.ts 解析进 ApiError.retryable / retryAfterSeconds。旧信封与 nginx 信封可能没有，保留 undefined；不新增自动重试，不改变幂等键和现有重试逻辑。本批不声称事务是否提交：现有错误没有这个事实，不能猜 false。

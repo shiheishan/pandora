@@ -331,3 +331,11 @@ export function useSales(days: RevenueDays) {
     placeholderData: keepPreviousData,
   })
 }
+
+export const diagnosticsSchema = z.object({
+  observed_at: z.string(),
+  fields: z.array(z.object({
+    section: z.enum(['serve', 'worker', 'node']), key: z.string(), label: z.string(),
+    value: z.string(), unit: z.string(), source: z.string(), state: z.enum(['ok', 'warn', 'down', 'unknown']),
+  })),
+})

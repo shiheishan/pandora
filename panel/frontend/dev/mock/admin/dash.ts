@@ -108,6 +108,9 @@ const INTEGRITY_CODES = [
   'giftcard_redemption_mismatch',
   'subscription_expire_overdue',
   'subscription_close_overdue',
+  'node_retired_runtime',
+  'subscription_no_serving_node',
+  'plan_name_traffic_mismatch',
 ]
 
 function isInt(raw: string | null): boolean {
@@ -273,6 +276,16 @@ export const dash: MockModule = {
     },
 
     // state / components 必回，8 个组件总在
+    'GET /v1/system/diagnostics': (ctx) => ctx.send(200, {
+      observed_at: new Date().toISOString(),
+      fields: [
+        { section: 'serve', key: 'go', label: 'Go 工具链', value: 'go1.26.10', unit: '', source: 'runtime.Version', state: 'ok' },
+        { section: 'serve', key: 'http_active', label: '活跃 HTTP 请求（含长连接）', value: '3', unit: '个', source: 'Prometheus / pandora_http_inflight_requests', state: 'ok' },
+        { section: 'worker', key: 'workers', label: 'worker 进程', value: '1', unit: '个', source: 'asynq Inspector 心跳', state: 'ok' },
+        { section: 'node', key: 'online', label: '心跳在线节点', value: '8', unit: '个', source: 'node.ReportNodeCounts', state: 'ok' },
+        { section: 'node', key: 'users_sync_delay', label: '用户同步延迟', value: '未采集', unit: '', source: '暂无准确观测来源', state: 'unknown' },
+      ],
+    }),
     'GET /v1/system/status': (ctx) => {
       const now = Date.now()
       const nodeCounts = reportNodeCounts()
