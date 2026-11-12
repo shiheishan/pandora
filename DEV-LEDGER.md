@@ -59,7 +59,7 @@
 |---|---|---|---|
 | 1 | pdnd mux 子流带来源地址：9 台节点已在跑，main 没有 | `rel-mx` `29ca5a424` | **已合** `be377c5fd`（kernel 测试合并版与纯 main 都 ok；第一次 FAIL 没复现，按偶发） |
 | 2 | 只封 gRPC 演练、多传输盘点文档 | `audit/transport-preflight-1111` | **已合** `2d8b0a255` |
-| 3 | hy2：端口跳跃两批、mod.5、自建 Transport、UDP 逐包路由；hop 第二批闸门「可合」 | `feat/hy2-upgrade`（12 个，含 `feat/hy2-hop`、`fix/hy2-udp-per-packet-route`） | 交 hy2 会话合（用户「4照你建议」） |
+| 3 | hy2：端口跳跃两批、mod.5、自建 Transport、UDP 逐包路由；hop 第二批闸门「可合」 | `feat/hy2-upgrade`（12 个，含 `feat/hy2-hop`、`fix/hy2-udp-per-packet-route`） | **已合** `a94c15fc1`（用户「4照你建议」，门禁见下方 hy2 一节） |
 | 后 | 订阅拉取 ETag 与 304（两版，都没上线、不在 main） | `claude/heuristic-turing-c15c04`、`claude/sleepy-williamson-2b3632` | 新功能，放后面 |
 | — | Clash Meta 测速间隔 180 / 120 秒（main 与线上是 600 / 300）；同分支的 DNS 两项 main 已有 | `claude/intelligent-sutherland-d1b2f9` `c8ba0fb07` | 用户「6不动」：保持 600 / 300，不合 |
 | 后 | 独立节点绑订阅（迁移改 00141 起）、HY3 超集（`claude/brave-mendeleev-b0d822`）、2FA | — | 功能新增，放最后 |
