@@ -129,6 +129,26 @@ func (r *Repo) ArchivePrice(ctx context.Context, id uuid.UUID, now time.Time) er
 }
 
 // ActiveGrantFor 取某用户在某节点上的有效（未收回；是否到期由调用方看 expires_at）授权并加行锁。没有返回 false。
+// NodeProductPlans 是这个节点挂过的商品所属的套餐（含已下架的商品，去重）；open 为真表示没有商品、或有没挂套餐的旧商品，
+// 此时不限套餐。改绑时判「只能绑同一个套餐的订阅」用。
+func (r *Repo) NodeProductPlans(ctx context.Context, nodeID uuid.UUID) (plans []uuid.UUID, open bool, err error) {
+	var rows []struct{ PlanID *uuid.UUID }
+	if err := r.d.Conn(ctx).Raw(`SELECT DISTINCT plan_id FROM node_products WHERE node_id = ?`, nodeID).Scan(&rows).Error; err != nil {
+		return nil, false, err
+	}
+	if len(rows) == 0 {
+		return nil, true, nil
+	}
+	for _, row := range rows {
+		if row.PlanID == nil {
+			open = true
+			continue
+		}
+		plans = append(plans, *row.PlanID)
+	}
+	return plans, open, nil
+}
+
 func (r *Repo) ActiveGrantFor(ctx context.Context, nodeID, userID uuid.UUID) (model.NodeGrant, bool, error) {
 	var out []model.NodeGrant
 	err := r.d.Conn(ctx).Raw(

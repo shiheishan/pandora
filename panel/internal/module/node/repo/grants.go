@@ -87,13 +87,13 @@ func (r *Repo) listGrants(ctx context.Context, cond string, arg any) ([]GrantRow
 	return out, nil
 }
 
-// ActiveGrantNodeIDs 是一个用户当前有效（未收回、未到期）授权的节点 id。永不为 nil。
-func (r *Repo) ActiveGrantNodeIDs(ctx context.Context, userID uuid.UUID, now time.Time) ([]uuid.UUID, error) {
+// ActiveGrantNodeIDs 是绑在这一份订阅上、当前有效（未收回、未到期）授权的节点 id。永不为 nil。
+func (r *Repo) ActiveGrantNodeIDs(ctx context.Context, subscriptionID uuid.UUID, now time.Time) ([]uuid.UUID, error) {
 	var ids []uuid.UUID
 	err := r.d.Conn(ctx).Raw(`
 		SELECT node_id FROM node_grants
-		 WHERE user_id = ? AND status = 'active' AND (expires_at IS NULL OR expires_at > ?)
-		 ORDER BY node_id`, userID, now).Scan(&ids).Error
+		 WHERE subscription_id = ? AND status = 'active' AND (expires_at IS NULL OR expires_at > ?)
+		 ORDER BY node_id`, subscriptionID, now).Scan(&ids).Error
 	if err != nil {
 		return nil, err
 	}
@@ -103,27 +103,33 @@ func (r *Repo) ActiveGrantNodeIDs(ctx context.Context, userID uuid.UUID, now tim
 	return ids, nil
 }
 
-// ActiveGrantsByNodes 是这些节点当前有效授权的用户：节点 id → 用户 id（按用户 id 升序）。名单用。
+// ActiveGrantsByNodes 是这些节点当前有效、已绑订阅的授权：节点 id → 订阅 id（按订阅 id 升序）。名单用。
 func (r *Repo) ActiveGrantsByNodes(ctx context.Context, nodeIDs []uuid.UUID, now time.Time) (map[uuid.UUID][]uuid.UUID, error) {
 	out := map[uuid.UUID][]uuid.UUID{}
 	if len(nodeIDs) == 0 {
 		return out, nil
 	}
 	var rows []struct {
-		NodeID uuid.UUID
-		UserID uuid.UUID
+		NodeID         uuid.UUID
+		SubscriptionID uuid.UUID
 	}
 	err := r.d.Conn(ctx).Raw(`
-		SELECT node_id, user_id FROM node_grants
-		 WHERE node_id IN ? AND status = 'active' AND (expires_at IS NULL OR expires_at > ?)
-		 ORDER BY node_id, user_id`, nodeIDs, now).Scan(&rows).Error
+		SELECT node_id, subscription_id FROM node_grants
+		 WHERE node_id IN ? AND status = 'active' AND subscription_id IS NOT NULL AND (expires_at IS NULL OR expires_at > ?)
+		 ORDER BY node_id, subscription_id`, nodeIDs, now).Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
 	for _, row := range rows {
-		out[row.NodeID] = append(out[row.NodeID], row.UserID)
+		out[row.NodeID] = append(out[row.NodeID], row.SubscriptionID)
 	}
 	return out, nil
+}
+
+// SetGrantSubscription 把一条有效授权改绑到另一份订阅（调用方已锁授权行、校验过订阅）。
+func (r *Repo) SetGrantSubscription(ctx context.Context, id, subscriptionID uuid.UUID, now time.Time) error {
+	return grantErrs.Map(r.d.Conn(ctx).Exec(
+		"UPDATE node_grants SET subscription_id = ?, updated_at = ? WHERE id = ? AND status = 'active'", subscriptionID, now, id).Error)
 }
 
 // ExpireDueGrants 把到期的有效授权翻成 expired，返回翻了多少条（周期任务用，翻了就要推进名单纪元）。

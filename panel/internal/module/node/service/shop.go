@@ -424,6 +424,10 @@ type ShopItem struct {
 	HeldUntil *time.Time
 	// Source 是持有授权的来源（admin / order），没持有为空
 	Source string
+	// BoundSubscription 是持有时节点放在哪一份（为空 = 还没放进任何一份）
+	BoundSubscription *uuid.UUID
+	// BindTargets 是新买时能放进的那几份（到期晚的在前，第一份是缺省）
+	BindTargets []uuid.UUID
 }
 
 // ShopList 列出门户可见的在售商品：商品在售、节点没退役、至少有一档在售价格；带买家的持有情况。
@@ -432,10 +436,11 @@ func (s *Service) ShopList(ctx context.Context, userID uuid.UUID) ([]ShopItem, e
 	if err != nil {
 		return nil, err
 	}
-	allowed, err := s.shopPlanIDs(ctx, userID)
+	liveSubs, err := s.shopLiveSubs(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
+	allowed := planSet(liveSubs)
 	live := rows[:0:0]
 	for _, r := range rows {
 		if r.Status == ProductActive && r.NodeLive && shopEligible(allowed, r.PlanID) {
@@ -469,9 +474,9 @@ func (s *Service) ShopList(ctx context.Context, userID uuid.UUID) ([]ShopItem, e
 			continue
 		}
 		v.Prices = active
-		it := ShopItem{Product: v}
+		it := ShopItem{Product: v, BindTargets: shopTargets(liveSubs, v.PlanID)}
 		if g, ok := held[v.NodeID]; ok {
-			it.Held, it.HeldUntil, it.Source = true, g.ExpiresAt, g.Source
+			it.Held, it.HeldUntil, it.Source, it.BoundSubscription = true, g.ExpiresAt, g.Source, g.SubscriptionID
 		}
 		out = append(out, it)
 	}
@@ -496,6 +501,10 @@ type PurchaseOffer struct {
 	Renewal bool
 	// CurrentEnd 是续费时原授权的到期日
 	CurrentEnd *time.Time
+	// PlanID 是商品挂的套餐（旧商品为 nil）：新买时绑的那份订阅必须是这个套餐的
+	PlanID *uuid.UUID
+	// BoundSubscription 是续费时原授权绑的那份订阅（可能为空：还没绑）
+	BoundSubscription *uuid.UUID
 }
 
 func priceGone(msg string) *errs.Error {
@@ -537,7 +546,7 @@ func (s *Service) PurchaseOffer(ctx context.Context, userID, priceID uuid.UUID, 
 	}
 	out := PurchaseOffer{
 		ProductID: p.ID, ProductName: p.Name, NodeID: p.NodeID, NodeName: p.NodeName, PriceID: price.ID,
-		Interval: price.BillingInterval, IntervalCount: price.IntervalCount, Amount: price.UnitAmount,
+		Interval: price.BillingInterval, IntervalCount: price.IntervalCount, Amount: price.UnitAmount, PlanID: p.PlanID,
 	}
 	if held {
 		if g.ExpiresAt == nil {
@@ -546,7 +555,7 @@ func (s *Service) PurchaseOffer(ctx context.Context, userID, priceID uuid.UUID, 
 		if !p.AllowRenewal {
 			return PurchaseOffer{}, errs.Newf(errs.Conflict, "这个节点暂时不能续费")
 		}
-		out.Renewal, out.CurrentEnd = true, g.ExpiresAt
+		out.Renewal, out.CurrentEnd, out.BoundSubscription = true, g.ExpiresAt, g.SubscriptionID
 		return out, nil
 	}
 	if !p.AllowNewPurchase {
@@ -564,6 +573,8 @@ type PurchaseApply struct {
 	Interval      string
 	IntervalCount int
 	PaidAt        time.Time
+	// SubscriptionID 是下单时选的那份订阅：新建授权绑它；续费时原授权还没绑才绑它，已绑的不动
+	SubscriptionID *uuid.UUID
 }
 
 // ApplyPurchase 履约：买家在这个节点上没有有效授权就新建一条（来源 order，到期 = 付款时间 + 一个周期）；
@@ -590,7 +601,12 @@ func (s *Service) ApplyPurchase(ctx context.Context, in PurchaseApply) error {
 		return nil
 	case held && cur.ExpiresAt.After(now):
 		end := subsvc.PeriodEndFor(*cur.ExpiresAt, price)
-		if err := s.repo.UpdateGrantFields(ctx, cur.ID, map[string]any{"expires_at": end, "order_id": in.OrderID}); err != nil {
+		fields := map[string]any{"expires_at": end, "order_id": in.OrderID}
+		if cur.SubscriptionID == nil && in.SubscriptionID != nil {
+			fields["subscription_id"] = *in.SubscriptionID
+			cur.SubscriptionID = in.SubscriptionID
+		}
+		if err := s.repo.UpdateGrantFields(ctx, cur.ID, fields); err != nil {
 			return grantMapDBErr(err)
 		}
 		g = cur
@@ -609,8 +625,12 @@ func (s *Service) ApplyPurchase(ctx context.Context, in PurchaseApply) error {
 		}
 		end := subsvc.PeriodEndFor(in.PaidAt, price)
 		orderID := in.OrderID
+		subID := in.SubscriptionID
+		if subID == nil && held {
+			subID = cur.SubscriptionID // 过期未翻状态的旧授权绑的那份，接着用
+		}
 		g = model.NodeGrant{
-			NodeID: nodeID, UserID: in.UserID, Source: GrantSourceOrder, Status: GrantActive,
+			NodeID: nodeID, UserID: in.UserID, SubscriptionID: subID, Source: GrantSourceOrder, Status: GrantActive,
 			ExpiresAt: &end, Note: "节点购买 " + in.OrderNo, OrderID: &orderID,
 		}
 		if err := s.repo.InsertGrant(ctx, &g); err != nil {

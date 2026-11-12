@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 )
 
@@ -22,6 +23,20 @@ func (g grantEmails) Emails(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]s
 		}
 	}
 	return out, nil
+}
+
+// fakeShopSubs 代替 subscription 的 ByUser：按用户给出他名下各份的摘要。
+type fakeShopSubs map[uuid.UUID][]subsvc.Summary
+
+func (f fakeShopSubs) ByUser(_ context.Context, userID uuid.UUID) (subsvc.UserSubscriptions, error) {
+	return subsvc.UserSubscriptions{Subscriptions: f[userID]}, nil
+}
+
+// liveSum 是一份生效中的订阅套餐摘要（流量不限），到期在 days 天后。
+func liveSum(id, planID uuid.UUID, days int) subsvc.Summary {
+	s := subsvc.Summary{PlanKind: catalogsvc.KindSubscription, State: subsvc.StateLive}
+	s.ID, s.PlanID, s.PeriodEnd = id, planID, time.Now().Add(time.Duration(days)*24*time.Hour)
+	return s
 }
 
 // TestNodeGrantsPG：独立节点授权的整条链路——授权后线路与名单都并上该节点，收回、到期后立刻消失，
@@ -41,6 +56,8 @@ func TestNodeGrantsPG(t *testing.T) {
 	uC := e.dUser(t, ctx, "active", nil) // 没有订阅
 	emails := grantEmails{uA: "a@example.test", uB: "b@example.test", uC: "c@example.test"}
 	e.svc.devUsers = emails
+	plan := uuid.New()
+	e.svc.shopSubs = fakeShopSubs{uA: {liveSum(subA.ID, plan, 30)}, uB: {liveSum(subB.ID, plan, 30)}}
 
 	lines := func(user uuid.UUID, sub fixtureSub) []string {
 		nodes, err := e.svc.DeliverableNodes(ctx, subsvc.NodeQuery{SubscriptionID: sub.ID, UserID: user, PlanVersionID: v})

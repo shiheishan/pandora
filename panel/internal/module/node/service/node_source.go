@@ -21,7 +21,7 @@ import (
 // 订阅生效、账号 active 由拉取路径先判过，这里只管节点：套餐版本所属套餐绑的池里满足 repo.DeliverableNodeCond 的节点，
 // 经 poolAdmits 按订阅主人的用户组过滤，再按 preferFresh 分层。
 // 套餐线路只取决于 q.PlanVersionID、q.UserGroupID 与 q.Admin（SubscriptionID 不参与），按这三项缓存 deliveryCacheTTL
-// （delivery_cache.go）；再把该用户的独立节点授权排到它前面（独立节点排最前）（withGrantedNodes，按用户，不进缓存）。
+// （delivery_cache.go）；再把绑在这一份订阅上的独立节点授权排到它前面（独立节点排最前）（withGrantedNodes，按 q.SubscriptionID，不进缓存）。
 // 没有授权时返回的切片与其中的 Config 被所有命中者共享，有授权时是新切片但 Config 仍共享：调用方只读不改。永不为 nil。
 //
 // q.Admin（订阅主人是管理员）拿全部池里满足 repo.DeliverableNodeCond 的节点，不看套餐绑池、池的用户组限定，
@@ -40,17 +40,19 @@ func (s *Service) DeliverableNodes(ctx context.Context, q subsvc.NodeQuery) ([]r
 	if err != nil {
 		return nil, err
 	}
-	return s.withGrantedNodes(ctx, base, q.UserID)
+	return s.withGrantedNodes(ctx, base, q.SubscriptionID)
 }
 
-// withGrantedNodes 把这个用户的独立节点授权（node_grants）排在套餐线路之前并上（用户 2026-11-11 定：独立节点排最前）：有效（未收回、未到期）且满足可下发条件的节点，
-// 不看池与池的用户组限定，已经在套餐线路里的不重复。授权是按用户的，不能进共享缓存，所以每次拉取单读一次（没有授权时只多一条走索引的查询）。
+// withGrantedNodes 把绑在这一份订阅上的独立节点授权（node_grants.subscription_id）排在套餐线路之前并上（用户 2026-11-11 定：独立节点排最前）：
+// 有效（未收回、未到期）且满足可下发条件的节点，不看池与池的用户组限定，已经在套餐线路里的不重复。
+// 同一用户的别的几份订阅看不到它（用户 2026-11-11 定：节点绑一份订阅）。
+// 授权是按订阅的，不能进共享缓存，所以每次拉取单读一次（没有授权时只多一条走索引的查询）。
 // base 是共享缓存里的切片，只读：有要并的就新建切片返回，没有就原样返回。
-func (s *Service) withGrantedNodes(ctx context.Context, base []render.Node, userID uuid.UUID) ([]render.Node, error) {
-	if userID == uuid.Nil {
+func (s *Service) withGrantedNodes(ctx context.Context, base []render.Node, subscriptionID uuid.UUID) ([]render.Node, error) {
+	if subscriptionID == uuid.Nil {
 		return base, nil
 	}
-	ids, err := s.repo.ActiveGrantNodeIDs(ctx, userID, s.now())
+	ids, err := s.repo.ActiveGrantNodeIDs(ctx, subscriptionID, s.now())
 	if err != nil {
 		return nil, err
 	}

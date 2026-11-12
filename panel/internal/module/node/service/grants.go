@@ -39,8 +39,10 @@ type Grant struct {
 	NodeName  string
 	UserID    uuid.UUID
 	UserEmail string
-	Source    string
-	Status    string
+	// SubscriptionID 是节点绑定的那一份订阅；为空 = 还没绑（不服务）
+	SubscriptionID *uuid.UUID
+	Source         string
+	Status         string
 	// Effective 为真表示此刻真的生效：状态有效且没过期（到期但周期任务还没翻状态的不算）
 	Effective bool
 	ExpiresAt *time.Time
@@ -51,18 +53,21 @@ type Grant struct {
 }
 
 // GrantInput 是新增授权的入参。ExpiresAt 为 nil 表示长期有效；备注最多 200 字。
+// SubscriptionID 是绑哪一份订阅（必须是这个用户的）；为空时绑他当前合格的那份，一份都没有就先不绑（不服务，等用户或管理员绑定）。
 type GrantInput struct {
-	NodeID    uuid.UUID
-	UserID    uuid.UUID
-	ExpiresAt *time.Time
-	Note      string
+	NodeID         uuid.UUID
+	UserID         uuid.UUID
+	SubscriptionID *uuid.UUID
+	ExpiresAt      *time.Time
+	Note           string
 }
 
-// GrantPatch 是改授权的入参：只改传了的项。ClearExpiry 为真把到期时间清成长期有效。
+// GrantPatch 是改授权的入参：只改传了的项。ClearExpiry 为真把到期时间清成长期有效；SubscriptionID 非空是改绑到这一份。
 type GrantPatch struct {
-	ExpiresAt   *time.Time
-	ClearExpiry bool
-	Note        *string
+	ExpiresAt      *time.Time
+	ClearExpiry    bool
+	Note           *string
+	SubscriptionID *uuid.UUID
 }
 
 func (s *Service) grantView(row repo.GrantRow, emails map[uuid.UUID]string, now time.Time) Grant {
@@ -70,7 +75,7 @@ func (s *Service) grantView(row repo.GrantRow, emails map[uuid.UUID]string, now 
 	eff := g.Status == GrantActive && (g.ExpiresAt == nil || g.ExpiresAt.After(now))
 	return Grant{
 		ID: g.ID, NodeID: g.NodeID, NodeName: row.NodeName, UserID: g.UserID, UserEmail: emails[g.UserID],
-		Source: g.Source, Status: g.Status, Effective: eff, ExpiresAt: g.ExpiresAt, Note: g.Note,
+		SubscriptionID: g.SubscriptionID, Source: g.Source, Status: g.Status, Effective: eff, ExpiresAt: g.ExpiresAt, Note: g.Note,
 		CreatedBy: g.CreatedBy, CreatedAt: g.CreatedAt, RevokedAt: g.RevokedAt,
 	}
 }
@@ -155,6 +160,9 @@ func (s *Service) CreateGrant(ctx context.Context, in GrantInput) (Grant, error)
 	if _, ok := emails[in.UserID]; !ok {
 		return Grant{}, inventoryInvalid("user_id", "用户不存在")
 	}
+	if err := s.checkAdminBind(ctx, in.UserID, in.SubscriptionID); err != nil {
+		return Grant{}, err
+	}
 	var out Grant
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
 		node, ok, err := s.repo.NodeByID(ctx, in.NodeID, false)
@@ -164,8 +172,19 @@ func (s *Service) CreateGrant(ctx context.Context, in GrantInput) (Grant, error)
 		if !ok {
 			return errs.New(errs.NotFound)
 		}
+		subID := in.SubscriptionID
+		if subID == nil {
+			// 没指定就绑他当前合格的那份；一份都没有先不绑（不服务），之后用户买了套餐自己绑或管理员来绑
+			targets, err := s.bindTargetsFor(ctx, in.UserID, in.NodeID)
+			if err != nil {
+				return err
+			}
+			if len(targets) > 0 {
+				subID = &targets[0].ID
+			}
+		}
 		g := &model.NodeGrant{
-			NodeID: in.NodeID, UserID: in.UserID, Source: GrantSourceAdmin, Status: GrantActive,
+			NodeID: in.NodeID, UserID: in.UserID, SubscriptionID: subID, Source: GrantSourceAdmin, Status: GrantActive,
 			ExpiresAt: in.ExpiresAt, Note: note, CreatedBy: actorID(ctx),
 		}
 		if err := s.repo.InsertGrant(ctx, g); err != nil {
@@ -213,6 +232,21 @@ func (s *Service) UpdateGrant(ctx context.Context, id uuid.UUID, p GrantPatch) (
 		if g.Status != GrantActive || (g.ExpiresAt != nil && !g.ExpiresAt.After(s.now())) {
 			return errs.Newf(errs.Conflict, "这条授权已收回或已到期，要重新授权")
 		}
+		if p.SubscriptionID != nil {
+			if g.SubscriptionID == nil || *g.SubscriptionID != *p.SubscriptionID {
+				if err := s.checkAdminBind(ctx, g.UserID, p.SubscriptionID); err != nil {
+					return err
+				}
+				if err := s.rebindLocked(ctx, g, *p.SubscriptionID, "node.grant_rebind"); err != nil {
+					return err
+				}
+				g.SubscriptionID = p.SubscriptionID
+			}
+			// 只改放哪一份（含放到已在的那份）：到这里就完了
+			if p.ExpiresAt == nil && !p.ClearExpiry && p.Note == nil {
+				return s.grantOut(ctx, g, id, &out)
+			}
+		}
 		before := grantAuditData(&g, "")
 		fields := map[string]any{}
 		switch {
@@ -242,22 +276,27 @@ func (s *Service) UpdateGrant(ctx context.Context, id uuid.UUID, p GrantPatch) (
 			return err
 		}
 		s.MarkUsersChanged(ctx)
-		rows, err := s.repo.ListGrantsByUser(ctx, g.UserID)
-		if err != nil {
-			return err
-		}
-		views, err := s.grantViews(ctx, rows)
-		if err != nil {
-			return err
-		}
-		for _, v := range views {
-			if v.ID == id {
-				out = v
-			}
-		}
-		return nil
+		return s.grantOut(ctx, g, id, &out)
 	})
 	return out, err
+}
+
+// grantOut 读回这条授权的后台视图。
+func (s *Service) grantOut(ctx context.Context, g model.NodeGrant, id uuid.UUID, out *Grant) error {
+	rows, err := s.repo.ListGrantsByUser(ctx, g.UserID)
+	if err != nil {
+		return err
+	}
+	views, err := s.grantViews(ctx, rows)
+	if err != nil {
+		return err
+	}
+	for _, v := range views {
+		if v.ID == id {
+			*out = v
+		}
+	}
+	return nil
 }
 
 // RevokeGrant 收回一条授权：立刻不再放行、订阅里也不再出现。已收回、已到期的回 Conflict。

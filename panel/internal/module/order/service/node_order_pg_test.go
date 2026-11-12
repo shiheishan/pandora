@@ -149,7 +149,7 @@ func TestNodeOrderLifecyclePG(t *testing.T) {
 
 	// 有订阅的买家
 	user := e.mkUser(t, ctx)
-	e.provision(t, ctx, user, planID, versionID, planPrice, 3000)
+	userSub := e.provision(t, ctx, user, planID, versionID, planPrice, 3000)
 
 	q, err := e.svc.Quote(asUser(ctx, user), QuoteInput{Action: QuoteNode, NodeProductID: &prod.ID})
 	if err != nil || len(q.Quotes) != 2 {
@@ -176,7 +176,8 @@ func TestNodeOrderLifecyclePG(t *testing.T) {
 	}
 	mustEq(t, "Total", c.Total, dec("10"))
 	o := e.order(t, ctx, c.OrderID)
-	if o.Kind != KindNode || o.SubscriptionID != nil {
+	// 节点单记下节点放进哪一份：没选就是买家名下合格的那份
+	if o.Kind != KindNode || o.SubscriptionID == nil || *o.SubscriptionID != userSub.ID {
 		t.Fatalf("订单形状 %+v", o)
 	}
 	// 同一商品已有待付单：拒
