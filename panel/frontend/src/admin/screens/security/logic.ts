@@ -268,6 +268,8 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['ticket.close', '用户关闭工单'],
   ['ticket.create', '新建工单'],
   ['ticket.internal_note', '工单内部备注'],
+  ['ticket.message_edit', '编辑客服消息'],
+  ['ticket.message_withdraw', '撤回客服消息'],
   ['ticket.reply', '回复工单'],
   ['ticket.sla_escalate', '工单超时升级'],
   ['ticket.status_change', '改工单状态'],

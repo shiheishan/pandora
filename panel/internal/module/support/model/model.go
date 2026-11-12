@@ -43,6 +43,9 @@ type Message struct {
 	Body         string     `gorm:"column:body"`
 	InternalNote bool       `gorm:"column:internal_note"`
 	CreatedAt    time.Time  `gorm:"column:created_at;autoCreateTime"`
+	Edited       bool       `gorm:"column:edited;->;-:migration"`
+	Withdrawn    bool       `gorm:"column:withdrawn;->;-:migration"`
+	Version      int        `gorm:"column:version;->;-:migration"`
 }
 
 // TableName 固定表名。

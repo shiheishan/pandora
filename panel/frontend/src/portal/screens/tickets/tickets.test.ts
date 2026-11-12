@@ -34,7 +34,7 @@ function detail(over: Partial<TicketDetail> = {}): TicketDetail {
     message_count: 0,
     last_reply_at: '0001-01-01T00:00:00Z',
     reply_blocked: false,
-    messages: [{ id: 'm1', author_kind: 'user', author_name: null, body: 'x', created_at: ROW.created_at, attachments: [] }],
+    messages: [{ edited: false, withdrawn: false, version: 1, id: 'm1', author_kind: 'user', author_name: null, body: 'x', created_at: ROW.created_at, attachments: [] }],
     ...over,
   })
 }
@@ -80,7 +80,7 @@ describe('状态与按钮', () => {
   })
 
   it('撤回只在未关闭且客服没回复过时出现；关闭需客服已回复；回复只看是否已关闭（resolved 仍可回复）', () => {
-    const agent = { id: 'm2', author_kind: 'agent' as const, author_name: null, body: 'y', created_at: ROW.created_at, attachments: [] }
+    const agent = { edited: false, withdrawn: false, version: 1, id: 'm2', author_kind: 'agent' as const, author_name: null, body: 'y', created_at: ROW.created_at, attachments: [] }
     expect(canWithdraw(detail())).toBe(true)
     expect(canWithdraw(detail({ messages: [...detail().messages, agent] }))).toBe(false)
     expect(canWithdraw(detail({ status: 'closed' }))).toBe(false)

@@ -10,6 +10,67 @@ import (
 	"github.com/aegispanel/aegis/internal/module/support/model"
 )
 
+// MessageRevision 是消息当前展示状态；撤回状态正文为空。
+type MessageRevision struct {
+	MessageID uuid.UUID
+	Body      string
+	Withdrawn bool
+	Version   int
+}
+
+// MessageRevisionByID 读取消息与当前状态。
+func (r *Repo) MessageRevisionByID(ctx context.Context, ticketID, messageID uuid.UUID) (model.Message, MessageRevision, bool, error) {
+	var row struct {
+		ID                uuid.UUID  `gorm:"column:id"`
+		TicketID          uuid.UUID  `gorm:"column:ticket_id"`
+		AuthorID          *uuid.UUID `gorm:"column:author_id"`
+		AuthorKind        string     `gorm:"column:author_kind"`
+		Body              string     `gorm:"column:body"`
+		InternalNote      bool       `gorm:"column:internal_note"`
+		CreatedAt         time.Time  `gorm:"column:created_at"`
+		RevisionBody      *string    `gorm:"column:revision_body"`
+		RevisionWithdrawn *bool      `gorm:"column:revision_withdrawn"`
+		RevisionVersion   *int       `gorm:"column:revision_version"`
+	}
+	res := r.d.Conn(ctx).Raw(`
+SELECT m.id, m.ticket_id, m.author_id, m.author_kind, m.body, m.internal_note, m.created_at,
+       r.body AS revision_body, r.withdrawn AS revision_withdrawn, r.version AS revision_version
+  FROM ticket_messages m
+  LEFT JOIN ticket_message_revisions r ON r.message_id = m.id
+ WHERE m.ticket_id = ? AND m.id = ?`, ticketID, messageID).Scan(&row)
+	if res.Error != nil {
+		return model.Message{}, MessageRevision{}, false, mapErr(res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return model.Message{}, MessageRevision{}, false, nil
+	}
+	msg := model.Message{ID: row.ID, TicketID: row.TicketID, AuthorID: row.AuthorID, AuthorKind: row.AuthorKind, Body: row.Body, InternalNote: row.InternalNote, CreatedAt: row.CreatedAt}
+	rev := MessageRevision{MessageID: row.ID, Body: row.Body, Version: 1}
+	if row.RevisionBody != nil {
+		rev.Body = *row.RevisionBody
+	}
+	if row.RevisionWithdrawn != nil {
+		rev.Withdrawn = *row.RevisionWithdrawn
+	}
+	if row.RevisionVersion != nil {
+		rev.Version = *row.RevisionVersion
+	}
+	return msg, rev, true, nil
+}
+
+// UpdateMessageRevision 原子更新当前消息状态，期望版本不匹配时返回 false。
+func (r *Repo) UpdateMessageRevision(ctx context.Context, ticketID, messageID, actor uuid.UUID, body string, withdrawn bool, version int) (bool, error) {
+	res := r.d.Conn(ctx).Exec(`
+INSERT INTO ticket_message_revisions (message_id, body, withdrawn, version, updated_by)
+SELECT ?, ?, ?, ?, ?
+WHERE (? = 1 OR EXISTS (SELECT 1 FROM ticket_message_revisions WHERE message_id = ? AND version = ? AND withdrawn = false))
+  AND EXISTS (SELECT 1 FROM ticket_messages WHERE id = ? AND ticket_id = ? AND author_kind = 'agent')
+ON CONFLICT (message_id) DO UPDATE SET body = EXCLUDED.body, withdrawn = EXCLUDED.withdrawn,
+  version = EXCLUDED.version, updated_by = EXCLUDED.updated_by, updated_at = now()
+WHERE ticket_message_revisions.version = ? AND ticket_message_revisions.withdrawn = false`, messageID, body, withdrawn, version+1, actor, version, messageID, version, messageID, ticketID, version)
+	return res.RowsAffected == 1, mapErr(res.Error)
+}
+
 // InsertTicket 插入工单，回填 ID、CreatedAt、UpdatedAt。
 func (r *Repo) InsertTicket(ctx context.Context, t *model.Ticket) error {
 	return mapErr(r.d.Conn(ctx).Create(t).Error)
@@ -101,12 +162,14 @@ func (r *Repo) CountOpenTickets(ctx context.Context, userID uuid.UUID) (int64, e
 
 // Messages 一张工单的消息，按 created_at、id 升序；includeInternal 为 false 时 SQL 里排除内部备注。
 func (r *Repo) Messages(ctx context.Context, ticketID uuid.UUID, includeInternal bool) ([]model.Message, error) {
-	conn := r.d.Conn(ctx).Where("ticket_id = ?", ticketID)
+	conn := r.d.Conn(ctx).Table("ticket_messages AS m").
+		Select("m.id, m.ticket_id, m.author_id, m.author_kind, m.internal_note, m.created_at, CASE WHEN coalesce(r.withdrawn, false) THEN '' ELSE coalesce(r.body, m.body) END AS body, (r.message_id IS NOT NULL AND NOT r.withdrawn) AS edited, coalesce(r.withdrawn, false) AS withdrawn, coalesce(r.version, 1) AS version").
+		Joins("LEFT JOIN ticket_message_revisions r ON r.message_id = m.id").Where("m.ticket_id = ?", ticketID)
 	if !includeInternal {
-		conn = conn.Where("internal_note = false")
+		conn = conn.Where("m.internal_note = false")
 	}
 	var out []model.Message
-	if err := conn.Order("created_at, id").Find(&out).Error; err != nil {
+	if err := conn.Order("m.created_at, m.id").Scan(&out).Error; err != nil {
 		return nil, mapErr(err)
 	}
 	if out == nil {

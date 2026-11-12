@@ -81,7 +81,7 @@ export function nodeShopRoutes(lookup: (id: string) => NodeRef | undefined, live
       node_id: first,
       plan_id: null,
       name: '日本专线',
-      description: '独享带宽，适合看视频与下载',
+      description: '套餐之外单独购买，适合看视频与下载',
       status: 'active',
       allow_new_purchase: true,
       allow_renewal: true,

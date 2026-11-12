@@ -6,6 +6,7 @@ import { Button, Empty, Skeleton, Tag } from '../../../ui'
 import { Avatar } from '../../kit'
 import { useInvalidateTickets, useTicketDetail, type TicketDetail } from './api'
 import { AttachmentView } from './AttachmentView'
+import { MessageActions } from './MessageActions'
 import { Composer } from './Composer'
 import { useTicketControls } from './Controls'
 import type { TicketDrawer } from './drawer'
@@ -193,11 +194,15 @@ function Messages({ t, now }: { t: TicketDetail; now: Date }) {
               <Avatar text={v.who.toUpperCase()} size="sm" />
               <div className={css.msgBody}>
                 <div className={css.msgWho}>
-                  <b>{v.who}</b> · {v.at}
+                  <span className={css.msgIdentity}><b>{v.who}</b> · {v.at}</span>
                   {v.kind === 'note' && <Tag tone="warn">仅内部可见</Tag>}
+                  {m.edited && !m.withdrawn && <span>已编辑</span>}
+                  <MessageActions ticketId={t.id} message={m} />
                 </div>
-                {m.body && <div className={css.bb}>{m.body}</div>}
-                <AttachmentView ticketId={t.id} attachments={m.attachments} />
+                {m.withdrawn ? <div className={css.bb}>客服已撤回这条消息</div> : <>
+                  {m.body && <div className={css.bb}>{m.body}</div>}
+                  <AttachmentView ticketId={t.id} attachments={m.attachments} />
+                </>}
               </div>
             </div>
           </Fragment>

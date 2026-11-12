@@ -69,6 +69,9 @@ const messageSchema = z.object({
   author_kind: z.enum(['user', 'agent', 'system']),
   author_name: z.string().nullable(),
   body: z.string(),
+  edited: z.boolean(),
+  withdrawn: z.boolean(),
+  version: z.number().int().positive(),
   // Go 里恒在（没有图为空数组）
   attachments: z.array(attachmentSchema),
   internal_note: z.literal(true).optional(),

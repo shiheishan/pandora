@@ -75,7 +75,7 @@ describe('等待时长与 SLA', () => {
 })
 
 describe('消息', () => {
-  const base = { id: 'm', body: 'x', attachments: [], created_at: ago(5) }
+  const base = { edited: false, withdrawn: false, version: 1, id: 'm', body: 'x', attachments: [], created_at: ago(5) }
 
   it('发言人：author_name ?? (user ? 用户邮箱 : 客服)；备注与系统单独成类', () => {
     expect(messageView({ ...base, author_kind: 'user', author_name: null }, 'a@b.c', NOW)).toEqual({ kind: 'user', who: 'a@b.c', at: '11:55' })

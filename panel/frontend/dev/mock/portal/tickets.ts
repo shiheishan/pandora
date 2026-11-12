@@ -200,7 +200,7 @@ function detailView(t: TicketFixture, displayName: string | null) {
     last_reply_at: ZERO_TIME,
     related_order: t.order,
     reply_blocked: replyBlocked(t),
-    messages: t.messages.map((m) => ({ ...m, author_name: m.author_kind === 'user' ? displayName : null, attachments: imagesOfMessage(m.id) })),
+    messages: t.messages.map((m) => ({ ...m, edited: false, withdrawn: false, version: 1, author_name: m.author_kind === 'user' ? displayName : null, attachments: imagesOfMessage(m.id) })),
   }
 }
 

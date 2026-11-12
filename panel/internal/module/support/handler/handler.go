@@ -34,6 +34,8 @@ type Service interface {
 	AdminTicket(ctx context.Context, id uuid.UUID) (service.TicketDetail, error)
 	Assignees(ctx context.Context) ([]service.Assignee, error)
 	AgentReply(ctx context.Context, in service.AgentReplyInput) error
+	EditMessage(ctx context.Context, in service.MessageMutationInput) error
+	WithdrawMessage(ctx context.Context, in service.MessageWithdrawInput) error
 	Assign(ctx context.Context, in service.AssignInput) error
 	SetStatus(ctx context.Context, in service.StatusInput) error
 	EscalateOverdue(ctx context.Context, reply func(int) (idemsvc.Response, error)) (int, error)
@@ -47,13 +49,15 @@ var _ route.Module = (*Handler)(nil)
 
 // 幂等作用域。
 const (
-	ScopeCreate     = "support_ticket_create"
-	ScopeUserReply  = "support_ticket_user_reply"
-	ScopeUserClose  = "support_ticket_user_close"
-	ScopeAgentReply = "admin_ticket_reply"
-	ScopeAssign     = "admin_ticket_assign"
-	ScopeStatus     = "admin_ticket_status"
-	ScopeEscalate   = "admin_ticket_escalate"
+	ScopeCreate          = "support_ticket_create"
+	ScopeUserReply       = "support_ticket_user_reply"
+	ScopeUserClose       = "support_ticket_user_close"
+	ScopeAgentReply      = "admin_ticket_reply"
+	ScopeMessageEdit     = "admin_ticket_message_edit"
+	ScopeMessageWithdraw = "admin_ticket_message_withdraw"
+	ScopeAssign          = "admin_ticket_assign"
+	ScopeStatus          = "admin_ticket_status"
+	ScopeEscalate        = "admin_ticket_escalate"
 )
 
 // CreatePerHour 是门户建单按账号每小时上限。
@@ -91,6 +95,8 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/tickets/:id/attachments", k.RequireAuth, h.limitUpload(), h.adminUploadAttachment)
 	v1.POST("/tickets/escalate", k.RequireAuth, k.Idempotency(ScopeEscalate), h.escalate)
 	v1.POST("/tickets/:id/reply", k.RequireAuth, k.Idempotency(ScopeAgentReply), h.agentReply)
+	v1.PATCH("/tickets/:id/messages/:message_id", k.RequireAuth, k.Idempotency(ScopeMessageEdit), h.editMessage)
+	v1.POST("/tickets/:id/messages/:message_id/withdraw", k.RequireAuth, k.Idempotency(ScopeMessageWithdraw), h.withdrawMessage)
 	v1.POST("/tickets/:id/assign", k.RequireAuth, k.Idempotency(ScopeAssign), h.assign)
 	v1.POST("/tickets/:id/status", k.RequireAuth, k.Idempotency(ScopeStatus), h.setStatus)
 	v1.GET("/ticket-macros", k.RequireAuth, h.listMacros)

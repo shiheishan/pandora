@@ -27,6 +27,7 @@ export function NodeList({ items, h }: { items: readonly NodeShopItem[]; h: Hold
                 {v.status}
               </Chip>
               {item.description && <small className={css.onSub}>{item.description}</small>}
+              <small className={css.onSub}>独立非独享，套餐之外隔离使用，稳定性有保证</small>
               <small className={css.onSub}>{prices.map((p) => `${periodLabel(p.interval, p.interval_count)} ${moneyShort(p.amount)}`).join(' · ')}</small>
               {v.note && <small className={css.nodeNote}>{v.note}</small>}
             </div>

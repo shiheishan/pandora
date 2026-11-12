@@ -33,6 +33,9 @@ interface Msg {
   body: string
   internal_note: boolean
   created_at: string
+  edited?: boolean
+  withdrawn?: boolean
+  version?: number
 }
 
 interface Row {
@@ -300,7 +303,7 @@ function view(t: Row, assignees: ReadonlyArray<{ id: string; email: string }>, d
   if (breached(t)) out.sla_breached = true
   if (detail) {
     if (t.user_active_plan) out.user_active_plan = t.user_active_plan
-    out.messages = t.messages.map((m) => ({ id: m.id, author_kind: m.author_kind, author_name: m.author_name, body: m.body, attachments: imagesOfMessage(m.id), ...(m.internal_note ? { internal_note: true } : {}), created_at: m.created_at }))
+    out.messages = t.messages.map((m) => ({ id: m.id, author_kind: m.author_kind, author_name: m.author_name, body: m.withdrawn ? '' : m.body, edited: m.edited ?? false, withdrawn: m.withdrawn ?? false, version: m.version ?? 1, attachments: m.withdrawn ? [] : imagesOfMessage(m.id), ...(m.internal_note ? { internal_note: true } : {}), created_at: m.created_at }))
   } else {
     const last = [...t.messages].reverse().find((m) => !m.internal_note && m.author_kind !== 'system')
     if (last) out.last_message_author_kind = last.author_kind
@@ -337,6 +340,32 @@ const touch = (t: Row) => {
   t.updated_at = new Date().toISOString()
 }
 
+async function reviseMessage(ctx: MockContext, withdraw: boolean) {
+  const body = await ctx.body()
+  if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
+  const allowed = withdraw ? ['version'] : ['body', 'version']
+  if (Object.keys(body).some((k) => !allowed.includes(k))) return ctx.fail(400, 'bad_request', '请求含未知字段')
+  await ctx.idempotent(withdraw ? 'admin_ticket_message_withdraw' : 'admin_ticket_message_edit', () => {
+    const t = find(ctx)
+    if (!t) return notFound
+    const m = t.messages.find((m) => m.id === ctx.params.message_id)
+    if (!m) return { status: 404, body: envelope('not_found', '消息不存在') }
+    if (m.author_kind !== 'agent') return { status: 409, body: envelope('conflict', '这条消息不能编辑') }
+    if (m.withdrawn) return { status: 409, body: envelope('conflict', '这条消息已经撤回') }
+    if (!Number.isInteger(body.version) || Number(body.version) < 1) return { status: 422, body: envelope('validation_failed', '请求参数校验未通过', { version: '请提供消息当前版本' }) }
+    if (body.version !== (m.version ?? 1)) return { status: 409, body: envelope('conflict', '消息已经被修改，请刷新后重试') }
+    const text = typeof body.body === 'string' ? body.body.trim() : ''
+    if (!withdraw && ((text.length === 0 && imagesOfMessage(m.id).length === 0) || [...text].length > 5000 || text.includes('\u0000'))) {
+      return { status: 422, body: envelope('validation_failed', '请求参数校验未通过', { body: '内容需在 1–5000 字之间' }) }
+    }
+    m.body = withdraw ? '' : text
+    m.edited = !withdraw
+    m.withdrawn = withdraw
+    m.version = (m.version ?? 1) + 1
+    return { status: 200, body: { ok: true } }
+  })
+}
+
 const supportSettings = { wait_for_reply: false, auto_close_enabled: false, auto_close_hours: 24, max_open_tickets: 5 }
 
 async function saveSupportSettings(ctx: MockContext): Promise<MockResult> {
@@ -363,6 +392,8 @@ async function saveSupportSettings(ctx: MockContext): Promise<MockResult> {
 
 export const tickets: MockModule = {
   routes: {
+    'PATCH /v1/tickets/:id/messages/:message_id': (ctx) => reviseMessage(ctx, false),
+    'POST /v1/tickets/:id/messages/:message_id/withdraw': (ctx) => reviseMessage(ctx, true),
     'GET /v1/settings/support': (ctx) => {
       ctx.send(200, { ...supportSettings })
     },
@@ -420,7 +451,7 @@ export const tickets: MockModule = {
     'GET /v1/tickets/:id/attachments/:aid': (ctx) => {
       const t = find(ctx)
       const a = imageById(ctx.params.aid ?? '')
-      if (!t || !a || a.ticketId !== t.id || a.messageId === null) return ctx.fail(404, 'not_found', '图片不存在或已删除')
+      if (!t || !a || a.ticketId !== t.id || a.messageId === null || t.messages.some((m) => m.id === a.messageId && m.withdrawn)) return ctx.fail(404, 'not_found', '图片不存在或已删除')
       ctx.sendRaw(200, { contentType: a.mime, text: a.bytes })
     },
 

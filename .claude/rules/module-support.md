@@ -5,6 +5,8 @@ paths:
 
 # 工单（support）
 
+- 客服消息编辑/撤回（00140）：只允许后台主体改 `author_kind=agent` 的公开回复或内部备注，用户消息与系统消息不可改。原消息只追加，当前展示正文、撤回终态、版本单独存 `ticket_message_revisions`；同工单行锁串行化，版本不符回 409，撤回后不可再编辑或恢复。详情一次 LEFT JOIN 读取状态，撤回正文与附件为空，图片下载 SQL 同样拒绝撤回消息；内部备注只推管理端，公开变更推用户详情刷新，不重发新回复通知、不改工单状态/SLA/自动关闭计时。审计只记消息 id、版本、内部标记与撤回标记，不记正文。
+
 - 内部备注对用户不可见：门户的读取路径一律在 SQL 里带 `internal_note = false`，不在 Go 里过滤；门户里客服的作者名一律为 null，只给用户自己的显示名。
 - 内部备注不改工单：不算首次响应、不改状态、不通知提单人，否则写条备注就能停掉 SLA 计时（`AgentReply`）。
 - 状态六种（`StatusOpen`、`StatusPendingUser`、`StatusPendingAgent`、`StatusEscalated`、`StatusResolved`、`StatusClosed`）。转换走 `panel/internal/module/support/service/rules.go` 的转换表 `CanTransition`，写库带 `WHERE status = 旧状态`。

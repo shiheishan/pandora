@@ -92,6 +92,19 @@ func (s *rtStore) Messages(context.Context, uuid.UUID, bool) ([]model.Message, e
 	return []model.Message{}, nil
 }
 
+func (s *rtStore) MessageRevisionByID(_ context.Context, ticketID, messageID uuid.UUID) (model.Message, repo.MessageRevision, bool, error) {
+	for _, m := range s.msgs {
+		if m.ID == messageID && m.TicketID == ticketID {
+			return *m, repo.MessageRevision{MessageID: m.ID, Body: m.Body, Version: 1}, true, nil
+		}
+	}
+	return model.Message{}, repo.MessageRevision{}, false, nil
+}
+
+func (s *rtStore) UpdateMessageRevision(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, string, bool, int) (bool, error) {
+	return false, nil
+}
+
 func (s *rtStore) EscalateOverdue(context.Context, time.Time, int) ([]repo.Escalated, error) {
 	return s.escalate, nil
 }

@@ -97,9 +97,12 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
               <span className={css.who}>
                 {m.author_kind === 'agent' && <i aria-hidden="true">客</i>}
                 {authorLabel(m)} · {messageTime(m.created_at)}
+                {m.edited && !m.withdrawn && ' · 已编辑'}
               </span>
-              {m.body && <p className={css.body}>{m.body}</p>}
-              <MessageImages ticketId={ticket.id} attachments={m.attachments} />
+              {m.withdrawn ? <p className={css.body}>客服已撤回这条消息</p> : <>
+                {m.body && <p className={css.body}>{m.body}</p>}
+                <MessageImages ticketId={ticket.id} attachments={m.attachments} />
+              </>}
             </li>
           ),
         )}

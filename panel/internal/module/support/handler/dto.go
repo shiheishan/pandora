@@ -51,6 +51,15 @@ type agentReplyRequest struct {
 	AttachmentIDs []string `json:"attachment_ids"`
 }
 
+type messageEditRequest struct {
+	Body    string `json:"body"`
+	Version int    `json:"version"`
+}
+
+type messageWithdrawRequest struct {
+	Version int `json:"version"`
+}
+
 type assignRequest struct {
 	AssignedTo string `json:"assigned_to"`
 }
@@ -104,6 +113,9 @@ type ticketRowDTO struct {
 }
 
 type portalMessageDTO struct {
+	Edited      bool            `json:"edited"`
+	Withdrawn   bool            `json:"withdrawn"`
+	Version     int             `json:"version"`
 	ID          string          `json:"id"`
 	AuthorKind  string          `json:"author_kind"`
 	AuthorName  *string         `json:"author_name"`
@@ -146,6 +158,9 @@ type adminTicketDTO struct {
 }
 
 type adminMessageDTO struct {
+	Edited       bool            `json:"edited"`
+	Withdrawn    bool            `json:"withdrawn"`
+	Version      int             `json:"version"`
 	ID           string          `json:"id"`
 	AuthorKind   string          `json:"author_kind"`
 	AuthorName   *string         `json:"author_name"`
@@ -246,6 +261,7 @@ func portalDetailFrom(d service.TicketDetail) portalDetailDTO {
 		out.Messages = append(out.Messages, portalMessageDTO{
 			ID: m.ID.String(), AuthorKind: m.AuthorKind, AuthorName: m.AuthorName,
 			Body: m.Body, CreatedAt: m.CreatedAt, Attachments: attachmentsFrom(m.Attachments),
+			Edited: m.Edited, Withdrawn: m.Withdrawn, Version: m.Version,
 		})
 	}
 	return out
@@ -291,6 +307,7 @@ func adminDetailFrom(d service.TicketDetail) adminDetailDTO {
 		msg := adminMessageDTO{
 			ID: m.ID.String(), AuthorKind: m.AuthorKind, AuthorName: m.AuthorName,
 			Body: m.Body, CreatedAt: m.CreatedAt, Attachments: attachmentsFrom(m.Attachments),
+			Edited: m.Edited, Withdrawn: m.Withdrawn, Version: m.Version,
 		}
 		if m.InternalNote {
 			msg.InternalNote = true

@@ -314,6 +314,10 @@ func (s *Service) attachmentsByMessage(ctx context.Context, ticketID uuid.UUID, 
 func withAttachments(ms []Message, by map[uuid.UUID][]Attachment) []Message {
 	for i := range ms {
 		ms[i].Attachments = by[ms[i].ID]
+		if ms[i].Withdrawn {
+			ms[i].Body = ""
+			ms[i].Attachments = nil
+		}
 		if ms[i].Attachments == nil {
 			ms[i].Attachments = []Attachment{}
 		}

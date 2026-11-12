@@ -107,6 +107,15 @@ func messagesFrom(ms []model.Message, contacts map[uuid.UUID]identitysvc.Contact
 			Body:         m.Body,
 			InternalNote: m.InternalNote,
 			CreatedAt:    m.CreatedAt,
+			Version:      m.Version,
+			Edited:       m.Edited,
+			Withdrawn:    m.Withdrawn,
+		}
+		if v.Version < 1 {
+			v.Version = 1
+		}
+		if v.Withdrawn {
+			v.Body = ""
 		}
 		if m.AuthorID != nil && (!portal || m.AuthorKind == AuthorUser) {
 			if c, ok := contacts[*m.AuthorID]; ok {

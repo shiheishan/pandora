@@ -97,7 +97,7 @@ function NodePriced({ name, quote, refetch, requested }: { name: string; quote: 
     verb,
     callout: renewal
       ? ['这个节点已经在你的套餐里，续费后到期日往后顺延，节点和链接都不变。']
-      : ['付款后这个节点会出现在你的套餐里，在 App 里更新一下就能用；到期自动消失。', '只能自己用，不能转给别人。'],
+      : ['付款后这个节点会出现在你的套餐里，在 App 里更新一下就能用；到期自动消失。', '独立非独享，套餐之外隔离使用，稳定性有保证。'],
     rows: [
       { k: '节点', v: name },
       { k: '时长', v: periodLabel(row.interval, row.interval_count) },

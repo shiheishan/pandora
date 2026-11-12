@@ -107,7 +107,8 @@ func (r *Repo) AttachmentBlob(ctx context.Context, ticketID, attID uuid.UUID, ow
   JOIN tickets t ON t.id = a.ticket_id
   JOIN ticket_messages m ON m.id = a.message_id
   JOIN ticket_attachment_blobs b ON b.attachment_id = a.id
- WHERE a.id = ? AND a.ticket_id = ?`
+ WHERE a.id = ? AND a.ticket_id = ?
+   AND NOT EXISTS (SELECT 1 FROM ticket_message_revisions r WHERE r.message_id = m.id AND r.withdrawn)`
 	args := []any{attID, ticketID}
 	if owner != nil {
 		q += ` AND m.internal_note = false AND t.user_id = ?`

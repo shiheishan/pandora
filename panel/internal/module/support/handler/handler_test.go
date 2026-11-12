@@ -190,7 +190,7 @@ var portalRowKeys = []string{
 	"closed_reason", "related_order",
 }
 
-var portalMsgKeys = []string{"id", "author_kind", "author_name", "body", "created_at", "attachments"}
+var portalMsgKeys = []string{"id", "author_kind", "author_name", "body", "created_at", "attachments", "edited", "withdrawn", "version"}
 
 func TestPortalListRowKeys(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Microsecond)

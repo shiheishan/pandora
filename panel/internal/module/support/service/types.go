@@ -45,17 +45,19 @@ const (
 
 // 审计动作与资源类型。
 const (
-	ActionCreate       = "ticket.create"
-	ActionReply        = "ticket.reply"
-	ActionInternalNote = "ticket.internal_note"
-	ActionClose        = "ticket.close"
-	ActionAutoClose    = "ticket.auto_closed"
-	ActionWithdraw     = "ticket.withdraw"
-	ActionAssign       = "ticket.assign"
-	ActionStatusChange = "ticket.status_change"
-	ActionSLAEscalate  = "ticket.sla_escalate"
-	ActionMacroSaved   = "ticket_macro.saved"
-	ActionMacroDeleted = "ticket_macro.deleted"
+	ActionCreate          = "ticket.create"
+	ActionReply           = "ticket.reply"
+	ActionInternalNote    = "ticket.internal_note"
+	ActionClose           = "ticket.close"
+	ActionAutoClose       = "ticket.auto_closed"
+	ActionWithdraw        = "ticket.withdraw"
+	ActionMessageEdit     = "ticket.message_edit"
+	ActionMessageWithdraw = "ticket.message_withdraw"
+	ActionAssign          = "ticket.assign"
+	ActionStatusChange    = "ticket.status_change"
+	ActionSLAEscalate     = "ticket.sla_escalate"
+	ActionMacroSaved      = "ticket_macro.saved"
+	ActionMacroDeleted    = "ticket_macro.deleted"
 
 	ResourceTicket = "ticket"
 	ResourceMacro  = "ticket_macro"
@@ -73,13 +75,17 @@ const (
 
 // 业务错误。
 var (
-	ErrTicketNotFound = errs.Newf(errs.NotFound, "工单不存在")
-	ErrMacroNotFound  = errs.Newf(errs.NotFound, "快捷回复不存在")
-	ErrReplyClosed    = errs.Newf(errs.Conflict, "工单已关闭，如需继续请新建工单")
-	ErrAlreadyClosed  = errs.Newf(errs.Conflict, "这个工单已经关闭了")
-	ErrAgentReplied   = errs.Newf(errs.Conflict, "客服已经回复过这个工单，不能再撤回。如果问题已解决，请直接关闭")
-	ErrStatusConflict = errs.Newf(errs.Conflict, "工单状态已变化，请刷新后重试")
-	ErrWaitForAgent   = errs.Newf(errs.Conflict, "请等客服回复后再继续发送")
+	ErrTicketNotFound     = errs.Newf(errs.NotFound, "工单不存在")
+	ErrMacroNotFound      = errs.Newf(errs.NotFound, "快捷回复不存在")
+	ErrReplyClosed        = errs.Newf(errs.Conflict, "工单已关闭，如需继续请新建工单")
+	ErrAlreadyClosed      = errs.Newf(errs.Conflict, "这个工单已经关闭了")
+	ErrAgentReplied       = errs.Newf(errs.Conflict, "客服已经回复过这个工单，不能再撤回。如果问题已解决，请直接关闭")
+	ErrStatusConflict     = errs.Newf(errs.Conflict, "工单状态已变化，请刷新后重试")
+	ErrWaitForAgent       = errs.Newf(errs.Conflict, "请等客服回复后再继续发送")
+	ErrMessageNotFound    = errs.Newf(errs.NotFound, "消息不存在")
+	ErrMessageNotEditable = errs.Newf(errs.Conflict, "这条消息不能编辑")
+	ErrMessageWithdrawn   = errs.Newf(errs.Conflict, "这条消息已经撤回")
+	ErrMessageVersion     = errs.Newf(errs.Conflict, "消息已经被修改，请刷新后重试")
 )
 
 // errTooManyOpen 是已打开的工单达到上限（后台「工单设置」里的每人同时打开的工单上限）。
@@ -139,6 +145,9 @@ type Message struct {
 	AuthorKind string
 	// AuthorName 门户：用户消息是用户自己的显示名，客服与系统为 nil；后台：作者的显示名
 	AuthorName   *string
+	Edited       bool
+	Withdrawn    bool
+	Version      int
 	Body         string
 	InternalNote bool
 	CreatedAt    time.Time
@@ -220,6 +229,22 @@ type AgentReplyInput struct {
 	// Source 是回复来源：空串是后台，"telegram" 是在 Telegram 管理员群组里回复；非空时写进审计 data 的 via
 	Source string
 	Reply  ReplyFunc
+}
+
+type MessageMutationInput struct {
+	TicketID  uuid.UUID
+	MessageID uuid.UUID
+	Body      string
+	Version   int
+	Reply     ReplyFunc
+}
+
+// MessageWithdrawInput 是客服撤回消息的输入。
+type MessageWithdrawInput struct {
+	TicketID  uuid.UUID
+	MessageID uuid.UUID
+	Version   int
+	Reply     ReplyFunc
 }
 
 // AssignInput 是指派；AssigneeID 为 nil 表示取消指派。

@@ -20,6 +20,27 @@ describe('mock api · admin tickets', () => {
     return (await res.json()) as T
   }
 
+  it('客服消息允许连续编辑，拒绝旧版本与用户消息，撤回后不可修改', async () => {
+    const queue = await get<{ tickets: Ticket[] }>('/v1/tickets?limit=100')
+    const t = await get<Ticket & { messages: Array<{ id: string; author_kind: string }> }>(`/v1/tickets/${queue.tickets[0]!.id}`)
+    const reply = await mockFetch(base, auth, 'POST', `/v1/tickets/${t.id}/reply`, { body: '原客服消息' }, crypto.randomUUID())
+    expect(reply.status).toBe(200)
+    const d = await get<typeof t>(`/v1/tickets/${t.id}`)
+    const m = d.messages.at(-1)!
+    const path = `/v1/tickets/${t.id}/messages/${m.id}`
+    const key = crypto.randomUUID()
+    expect((await mockFetch(base, auth, 'PATCH', path, { body: '第一次编辑', version: 1 }, key)).status).toBe(200)
+    expect((await mockFetch(base, auth, 'PATCH', path, { body: '第一次编辑', version: 1 }, key)).status).toBe(200)
+    expect((await mockFetch(base, auth, 'PATCH', path, { body: '过期编辑', version: 1 }, crypto.randomUUID())).status).toBe(409)
+    expect((await mockFetch(base, auth, 'PATCH', path, { body: '第二次编辑', version: 2 }, crypto.randomUUID())).status).toBe(200)
+    expect((await mockFetch(base, auth, 'POST', `${path}/withdraw`, { version: 3 }, crypto.randomUUID())).status).toBe(200)
+    const result = await get<{ messages: Array<{ id: string; body: string; withdrawn: boolean; version: number; attachments: unknown[] }> }>(`/v1/tickets/${t.id}`)
+    expect(result.messages.find((x) => x.id === m.id)).toMatchObject({ body: '', withdrawn: true, version: 4, attachments: [] })
+    expect((await mockFetch(base, auth, 'PATCH', path, { body: '不可恢复', version: 4 }, crypto.randomUUID())).status).toBe(409)
+    const user = t.messages.find((x) => x.author_kind === 'user')!
+    expect((await mockFetch(base, auth, 'PATCH', `/v1/tickets/${t.id}/messages/${user.id}`, { body: '不可修改用户', version: 1 }, crypto.randomUUID())).status).toBe(409)
+  })
+
   it('R114: detail joins the related order and counts messages like the queue', async () => {
     const queue = await get<{ tickets: Ticket[] }>('/v1/tickets?limit=100')
     expect(queue.tickets.every((t) => t.related_order === null)).toBe(true)
