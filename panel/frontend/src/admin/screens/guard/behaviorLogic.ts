@@ -21,17 +21,12 @@ export function evidenceText(e: unknown): string {
   return s.length > 300 ? `${s.slice(0, 300)}…` : s
 }
 
-/** 防御模块的待处理数：关注与建议封禁的账号 + 处理中的案件 */
-export function attentionTotal(a: Attention): number {
-  return a.watch + a.would_ban + a.open_cases
-}
-
-export function attentionLabel(a: Attention): string {
-  const parts: string[] = []
-  if (a.would_ban > 0) parts.push(`建议封禁 ${a.would_ban} 个账号`)
-  if (a.watch > 0) parts.push(`关注 ${a.watch} 个账号`)
-  if (a.open_cases > 0) parts.push(`处理中案件 ${a.open_cases} 个`)
-  return parts.join('；')
+/**
+ * 防御模块角标数的待处理：建议封禁的账号 + 处理中的案件。
+ * 「关注」不进角标（11-12 体检：线上关注常年一两百个，角标一直 99+ 等于没有提示），只写进悬停说明，页面里照常列出。
+ */
+function attentionTotal(a: Attention): number {
+  return a.would_ban + a.open_cases
 }
 
 /** 对比两份快照时，值转成可读文字 */
@@ -61,7 +56,7 @@ export function looksMarked(text: string): boolean {
 }
 
 /**
- * 侧栏「安全」徽标与页签数字：待处理页签 = 关注 + 建议封禁 + 处理中案件，日志页签 = 待确认告警，
+ * 侧栏「安全」徽标与页签数字：待处理页签 = 建议封禁 + 处理中案件（关注只进悬停说明），日志页签 = 待确认告警，
  * 合起来就是侧栏那个数；页内分段「行为判定」「案件」「告警」各带自己的数（键是「页签/子页」）
  */
 export function guardBadges(
@@ -77,20 +72,23 @@ export function guardBadges(
   const navParts: string[] = []
   let nav = 0
   if (a) {
-    const accounts = a.watch + a.would_ban
     const parts: string[] = []
-    if (accounts > 0) {
-      subs['todo/behavior'] = accounts
-      parts.push(`待复核账号 ${accounts} 个（建议封禁 ${a.would_ban}，关注 ${a.watch}）`)
+    if (a.would_ban > 0) {
+      subs['todo/behavior'] = a.would_ban
+      parts.push(`建议封禁 ${a.would_ban} 个账号`)
     }
     if (a.open_cases > 0) {
       subs['todo/cases'] = a.open_cases
       parts.push(`处理中案件 ${a.open_cases} 个`)
     }
-    const total = accounts + a.open_cases
-    if (total > 0) tabs['security:todo'] = { count: total, label: parts.join('；') }
-    nav += attentionTotal(a)
-    if (attentionTotal(a) > 0) navParts.push(attentionLabel(a))
+    const total = attentionTotal(a)
+    // 关注不计数，只在有高风险数字时顺带说一句，免得以为页面里没别的
+    const note = a.watch > 0 ? `（另有关注 ${a.watch} 个，不计入）` : ''
+    if (total > 0) {
+      tabs['security:todo'] = { count: total, label: parts.join('；') + note }
+      nav += total
+      navParts.push(parts.join('；') + note)
+    }
   }
   if (alerts > 0) {
     subs['logs/alerts'] = alerts
