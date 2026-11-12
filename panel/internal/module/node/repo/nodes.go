@@ -222,13 +222,18 @@ func (r *Repo) SetNodeSortOrder(ctx context.Context, id uuid.UUID, expected int6
 }
 
 // SetNodeServing 改服务状态：只改 serving_status = from 且 row_version = expected 的行，0 行即并发冲突。
-// 转 retired 时记 retired_at（库里 nodes_retired_shape 要求两者一致）。
+// 转 retired 时记 retired_at（库里 nodes_retired_shape 要求两者一致），并清掉运行状态（nodes_retired_runtime_shape：
+// 退役节点不再运行，上一拍报的「运行中」不算数）。
 func (r *Repo) SetNodeServing(ctx context.Context, id uuid.UUID, from string, expected int64, to string) (bool, error) {
-	res := r.d.Conn(ctx).Exec(`UPDATE nodes SET serving_status = ?,
-		retired_at = CASE WHEN ? = 'retired' THEN now() ELSE NULL END,
+	res := r.d.Conn(ctx).Exec(`UPDATE nodes SET serving_status = @to,
+		retired_at = CASE WHEN @to = 'retired' THEN now() ELSE NULL END,
+		runtime_status = CASE WHEN @to = 'retired' THEN NULL ELSE runtime_status END,
+		runtime_reason = CASE WHEN @to = 'retired' THEN NULL ELSE runtime_reason END,
+		runtime_reason_node_id = CASE WHEN @to = 'retired' THEN NULL ELSE runtime_reason_node_id END,
+		runtime_state_at = CASE WHEN @to = 'retired' THEN NULL ELSE runtime_state_at END,
 		row_version = row_version + 1, updated_at = now()
-		WHERE id = ? AND serving_status = ? AND row_version = ? AND deleted_at IS NULL`,
-		to, to, id, from, expected)
+		WHERE id = @id AND serving_status = @from AND row_version = @expected AND deleted_at IS NULL`,
+		map[string]any{"to": to, "id": id, "from": from, "expected": expected})
 	if res.Error != nil {
 		return false, inventoryErr(res.Error)
 	}

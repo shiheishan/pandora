@@ -178,6 +178,7 @@ func (r *Repo) ServerHasActiveNode(ctx context.Context, serverID uuid.UUID) (boo
 // 返回退役与解绑的行数，以及被摘下的未删除节点 id（给实时推送用）。
 func (r *Repo) DetachServerNodes(ctx context.Context, serverID uuid.UUID) (retired, unbound int64, nodeIDs []uuid.UUID, err error) {
 	res := r.d.Conn(ctx).Exec(`UPDATE nodes SET serving_status = 'retired', retired_at = now(),
+		runtime_status = NULL, runtime_reason = NULL, runtime_reason_node_id = NULL, runtime_state_at = NULL,
 		row_version = row_version + 1, updated_at = now()
 		WHERE server_id = ? AND deleted_at IS NULL AND serving_status = 'active'`, serverID)
 	if res.Error != nil {

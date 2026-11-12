@@ -92,7 +92,7 @@ func (r *Repo) RecordBeat(ctx context.Context, w BeatWrite) (BeatResult, error) 
   INSERT INTO server_instance_nodes AS s (instance_id, node_id, runtime_status, runtime_reason, runtime_state_at)
   SELECT CAST(@inst AS uuid), v.id, v.status, v.reason, CAST(@at AS timestamptz)
     FROM v
-    JOIN nodes n ON n.id = v.id AND n.server_id = @server AND n.deleted_at IS NULL
+    JOIN nodes n ON n.id = v.id AND n.server_id = @server AND n.deleted_at IS NULL AND n.serving_status <> 'retired'
    WHERE CAST(@inst AS uuid) IS NOT NULL
   ON CONFLICT (instance_id, node_id) DO UPDATE SET
     runtime_status = EXCLUDED.runtime_status, runtime_reason = EXCLUDED.runtime_reason,
@@ -135,6 +135,8 @@ func (r *Repo) RecordBeat(ctx context.Context, w BeatWrite) (BeatResult, error) 
     reality_handshake_ms = v.reality_handshake_ms
   FROM v
   WHERE n.id = v.id AND n.server_id = @server AND n.deleted_at IS NULL
+    -- 退役节点的运行状态由退役那一刻清空并保持为空（nodes_retired_runtime_shape）；旧节点端或竞态再报也不写回
+    AND n.serving_status <> 'retired'
     AND (
       ROW(n.runtime_status, n.runtime_reason, n.runtime_reason_node_id)
           IS DISTINCT FROM ROW(v.status, v.reason, v.reason_node_id)

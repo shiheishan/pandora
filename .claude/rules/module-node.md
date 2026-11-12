@@ -90,6 +90,7 @@ paths:
 
 ## 服务状态与运行态
 - 只有 `serving_status`（`draft` / `active` / `disabled` / `retired`），边表在 `nodeServingTransitions`（`service/node_status.go`）；无旧版 17 态生命周期触发器。
+- 退役节点没有运行状态（2026-11-12 二次升级批 2，迁移 00144 `nodes_retired_runtime_shape`：retired ⇒ `runtime_status` 为空）：退役的两条写路径（`repo.SetNodeServing` 转 retired、删服务器的 `DetachServerNodes`）同一条 UPDATE 清掉运行状态四列；心跳 `repo.RecordBeat` 的 `changed` 与 `inst_nodes` 两段都跳过退役节点。两处缺一不可：只有 CHECK 没有心跳过滤时，旧节点端再报一拍会让整拍心跳违反约束失败。守卫 `repo/retired_runtime_pg_test.go`（两处各撤掉都会变红，11-12 验证过）。
 - 给后台看的 409 文案不出英文状态码，用 `statusLabel(nodeStatusLabels / serverStatusLabels, …)` 换成中文状态名（与前端 `infra.ts` 的 `SERVER_STATUS` 同一组说法），并写明下一步；`fields` 里的 `"<from> -> <to>"` 与错误码照旧给前端判断（uxfix-node 10-21）。服务器进 ready 没有在役节点用 `serverNoActiveNodeMsg`（`fields.nodes: requires_valid_active_node` 不变）。
 - 上线结果的 `warnings`（`activationWarnings`，`service/nodes_lifecycle.go`）：无池 `nodeNoPoolWarning`；池没绑在用套餐 `nodePoolUnboundWarning`（与列表下发说明同一口径：`poolLivePlans` / `livePlansFromUsage`，`service/pool_live_plans.go`，列表的 `nodeListExtrasFor` 也调它）；读 catalog 出错只记警告、不挡上线。前端 `logic.activationHint` 按这两句原文匹配，改文案两边一起改。
 - 服务器 DTO 的 `enrolled`：有没有有效接入身份（`HasActiveIdentity` 口径；列表一次 `ActiveIdentitySeqs` 批量读，详情 `HasActiveIdentity`）。后台据此区分「还没接入」与「已接入」，不要按心跳猜。`heartbeat_online` 只对 ready 为真，草稿的心跳新鲜与否前端按 `last_heartbeat_at` 自己判。
