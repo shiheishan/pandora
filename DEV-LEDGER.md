@@ -55,7 +55,7 @@
 | 3 | hy2：端口跳跃两批、mod.5、自建 Transport、UDP 逐包路由；hop 第二批闸门「可合」 | `feat/hy2-upgrade`（12 个，含 `feat/hy2-hop`、`fix/hy2-udp-per-packet-route`） | 合并，归 hy2 会话 |
 | 后 | 订阅拉取 ETag 与 304（两版，都没上线、不在 main） | `claude/heuristic-turing-c15c04`、`claude/sleepy-williamson-2b3632` | 新功能，放后面 |
 | 后 | Clash Meta 测速间隔 180 / 120 秒（main 与线上是 600 / 300）；同分支的 DNS 两项 main 已有（`17ac30d53`、`06e1ce23c`） | `claude/intelligent-sutherland-d1b2f9` `c8ba0fb07` | 改口径，等用户定 |
-| 后 | 独立节点绑订阅、工单消息修订（00140 撞号）、HY3 超集（`claude/brave-mendeleev-b0d822`）、2FA | — | 功能新增，放最后 |
+| 后 | 独立节点绑订阅（迁移改 00141 起）、HY3 超集（`claude/brave-mendeleev-b0d822`）、2FA | — | 功能新增，放最后 |
 | 后 | 下架候选 | — | 用户定全部保留 |
 
 `deploy-manual-order-20261111` 只多两条旧账本记录，内容已在 `STATUS.md`，不再合。
@@ -67,7 +67,8 @@
 | 项 | 状态 |
 |---|---|
 | CI | GitHub 账单未恢复，push 触发已撤（`f1f201862`），门禁靠本机 |
-| 迁移 00140 撞号 | 独立节点绑订阅（`feat/node-bind-sub`）与工单消息修订都用了 00140；谁先合进 main 谁用，另一个改号 |
+| 迁移 00140 撞号 | 11-12 已定：工单消息修订先合进 main（`a06e0bed1`，用户在该窗口要求「提交main」），占用 00140；`feat/node-bind-sub` 合 main 时改用 00141 起 |
+| 工单消息编辑撤回、独立节点非独享说明 | 已合入本地 main `a06e0bed1`，未推送未部署；前端嵌入与发布前验收未做（据 fork-6） |
 | 独立节点绑订阅 | 后端在分支，前端没做 |
 | hy2 #1、#2、端口跳跃 | 本地分支，未发布 |
 | mux 节点升级 | 部分节点已升，其余进行中（据会话） |
