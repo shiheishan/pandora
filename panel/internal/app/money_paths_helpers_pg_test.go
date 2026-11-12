@@ -126,6 +126,22 @@ func (s *stack) admin() (uuid.UUID, string) {
 	return u.ID, s.login(s.adm, u.Email)
 }
 
+// do 在引擎上跑一次请求，回状态码与正文。
+func (s *stack) do(eng *gin.Engine, method, path, body string, hdr map[string]string) (int, string) {
+	s.t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	req.Header.Set("X-Real-IP", "198.51.100.7")
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	w := httptest.NewRecorder()
+	eng.ServeHTTP(w, req)
+	return w.Code, w.Body.String()
+}
+
 func (s *stack) login(eng *gin.Engine, email string) string {
 	s.t.Helper()
 	body, _ := json.Marshal(map[string]string{"email": email, "password": testPass})
