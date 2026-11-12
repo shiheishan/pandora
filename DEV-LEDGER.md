@@ -133,4 +133,5 @@
 - 吊销/不存在令牌拉取降噪：查实后不改（量小、已有采样、不触发猜链接；长缓存会泄露令牌状态或缓存住读库抖动）。
 - 安全角标只数高风险（`71ed8bf9f`）：关注不进角标，只进悬停说明。
 - 「打开用户端」跳主域名（`28f0db3b3`）。未验证：线上后台与用户端是否不同域（没找到后台前缀所在的 nginx 配置）。
-- 以上未部署；线上仍 `74dc9bd0`、库 141。待用户定：工单问题类型的分类与是否必选。
+- 以上未部署；线上仍 `74dc9bd0`、库 141。
+- 工单按问题类型五类、门户必选（用户「五类，必选」，`f3f1b80fe`，迁移 00145）：连不上 / 速度慢 / 支付 / 流量 / 其他；只有支付推 high，其余 normal，已存优先级不动。存量映射 technical→connect、billing 不变、其余→other；线上只读查得 general 405、subscription 6、technical 3，上线后为 other 411、connect 3。Down 有损（other 回 general）。门禁：support 真 PG 全过 0 SKIP、必选红绿、一次性库迁移往返 5 PASS、lint 0；前端 vitest 2392 全过、typecheck、eslint、knip 无报。未验证：浏览器里点一遍新建工单；`support_e2e.sh` 本机跑不了。未部署。
