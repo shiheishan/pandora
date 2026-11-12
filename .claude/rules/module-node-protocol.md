@@ -65,3 +65,8 @@ paths:
 - 证书由面板生成，不是节点：`node/service/self_cert.go`（ECDSA P-256、10 年、私钥经 echSealer 封存，表 `node_self_certs`，迁移 00095）。节点保存（建、改协议配置）时 `ensureSelfCert` 在事务里生成，**只在没有证书时生成，节点地址变了不重签**（客户端按指纹钉扎、不看名字，重签会换指纹）。配置文档 `cert_mode=self` + 内联 `cert_pem` / `key_pem`（保留键，协议配置不能顶替）；没有证书的 self 节点文档生成失败，该节点被跳过。
 - 订阅：线路 Config 带 `cert_fingerprint`（证书 DER 的 SHA-256 小写 hex，`repo.DeliveryNodes` 标量子查询取），渲染侧 `selfCertPin`：Clash 写 `fingerprint`，同时 `skip-cert-verify: true` 兜底给不能钉扎的客户端；sing-box 只写 `insecure`（`certificate_public_key_sha256` 要 1.13+，老核心见到未知字段整份失败，暂不写）。
 - 节点端（pdnd）需要认识 `self`：旧版 pdnd 把它当 file，会因缺路径起不来入站，所以 self 节点所在服务器须先升级 pdnd。
+
+## hysteria2 端口跳跃 hop_ports / hop_interval（2026-11-11）
+- 规则在 `protocol/hysteria2_hop.go`：`Hy2HopPorts`（逗号分隔的端口或 a-b 区间，去重、去掉主端口后最多 `MaxHy2HopPorts` = 64 个，用户 11-11 定；外部 DNAT 模式未做）、`Hy2HopInterval`（5s–1h 的整秒，因为 mihomo 的 hop-interval 只认秒数）；`validateHysteria2HopPorts` / `validateHysteria2HopInterval` 只调它们，同机端口门禁读存量用 `NodeHopPorts`。两项都只收字符串。
+- 能力门：节点端在 Hello.features 报 `hy2_hop`（`node/service/hy2_hop.go` 的 `FeatureHy2Hop`，进 `panelFeatures`）才算支持；判定 `hy2HopSupported`：至少一个在线会话、每个在线实例都报了。新建、换绑、跳跃端口有变时不支持就 422 `protocol_config.hop_ports`；投放装载时 `gateHy2Hop` 把不支持的服务器上的 hop_ports / hop_interval 从配置里去掉（线路缓存 5 秒）；中转线 `relayRenderNode` 一律去掉（中转只转发主端口）。节点端没升级前这些字段在订阅里一律不出。
+- 同机冲突：库里唯一索引只管主端口，跳跃端口在 `claimNodePort` 末尾的 `checkHy2Hop` 里查（同一把服务器行锁）：跳跃端口逐个过保留表；本节点听 UDP 时，跳跃端口不能撞同机别的节点的 UDP 主端口或跳跃端口，主端口也不能落在别人的跳跃端口上（`repo.NodeUDPPortClaims` 一条 SQL，比较在 Go），冲突 409 标在 `protocol_config.hop_ports`。守卫：`hy2_hop_test.go`、`hy2_hop_pg_test.go`。

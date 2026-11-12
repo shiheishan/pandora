@@ -84,6 +84,7 @@ func stableSchemas() []Schema {
 			Required: []string{"cert_mode", "cert_path", "key_path"},
 			AllowedProperties: []string{"network", "cert_mode", "cert_path", "key_path",
 				"obfs.type", "obfs.password", "ignore_client_bandwidth", "bandwidth.up", "bandwidth.down", "udp_timeout",
+				"hop_ports", "hop_interval",
 				"tls_settings.server_name", "tls_settings.allow_insecure"},
 			Enums: map[string][]string{"network": {"udp"}, "cert_mode": {"self", "acme", "file"}, "obfs.type": {"salamander"}},
 			PropertyTypes: map[string]string{

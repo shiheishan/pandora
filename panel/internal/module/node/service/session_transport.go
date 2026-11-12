@@ -55,6 +55,8 @@ func (m *Sessions) loadTransportOrder(ctx context.Context) []string {
 type SessionTransportFacts struct {
 	Current    string
 	Configured []string
+	// Features 是这台机器与面板协商下来的可选能力（Hello.features ∩ panelFeatures）
+	Features []string
 }
 
 // TransportFacts 实现 SessionControl：按实例返回当前与配置的通道；在结束中的不算。
@@ -62,7 +64,7 @@ func (m *Sessions) TransportFacts(serverID uuid.UUID) map[uuid.UUID]SessionTrans
 	out := map[uuid.UUID]SessionTransportFacts{}
 	for _, s := range m.sessionsOf(serverID) {
 		if !s.Ending() {
-			out[s.instanceID] = SessionTransportFacts{Current: s.transport, Configured: slices.Clone(s.configuredTransports)}
+			out[s.instanceID] = SessionTransportFacts{Current: s.transport, Configured: slices.Clone(s.configuredTransports), Features: slices.Clone(s.features)}
 		}
 	}
 	return out

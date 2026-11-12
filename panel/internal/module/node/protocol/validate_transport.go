@@ -246,3 +246,39 @@ func validServerName(name string) bool {
 	}
 	return true
 }
+
+// validateHysteria2HopPorts / validateHysteria2HopInterval：端口跳跃两项都是字符串，规则在 Hy2HopPorts / Hy2HopInterval。
+func validateHysteria2HopPorts(fields map[string]string, key string, raw json.RawMessage, mainPort int) {
+	str, ok := hopString(fields, key, raw, "端口跳跃范围必须是字符串")
+	if !ok {
+		return
+	}
+	if _, err := Hy2HopPorts(str, mainPort); err != nil {
+		fields["protocol_config."+key] = err.Error()
+	}
+}
+
+func validateHysteria2HopInterval(fields map[string]string, key string, raw json.RawMessage) {
+	str, ok := hopString(fields, key, raw, "跳跃间隔必须是时间字符串（如 30s）")
+	if !ok {
+		return
+	}
+	if _, err := Hy2HopInterval(str); err != nil {
+		fields["protocol_config."+key] = err.Error()
+	}
+}
+
+// hopString 取端口跳跃字段的字符串值；缺席、null、空串回 ("", false)，类型不对写错误并回 false。
+func hopString(fields map[string]string, key string, raw json.RawMessage, typeMsg string) (string, bool) {
+	t := bytes.TrimSpace(raw)
+	if len(t) == 0 || bytes.Equal(t, []byte("null")) {
+		return "", false
+	}
+	var str string
+	if err := json.Unmarshal(t, &str); err != nil {
+		fields["protocol_config."+key] = typeMsg
+		return "", false
+	}
+	str = strings.TrimSpace(str)
+	return str, str != ""
+}

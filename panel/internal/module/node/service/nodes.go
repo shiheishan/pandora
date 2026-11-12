@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -151,6 +152,7 @@ func (s *Service) createNode(ctx context.Context, in NodeInput, auditExtra map[s
 			}
 			warnings, err = s.claimNodePort(ctx, srv, nodePortClaim{
 				ServerID: *in.ServerID, Port: in.ServerPort, L4: l4, Host: host, CheckReserved: true,
+				HopPorts: protocol.NodeHopPorts(nodeType, raw, in.ServerPort), CheckHop: true,
 			})
 			if err != nil {
 				return err
@@ -419,7 +421,9 @@ func (s *Service) patchNodeTx(ctx context.Context, id uuid.UUID, in NodePatch) (
 		l4 = protocol.ListenL4(newType, raw)
 	}
 	portChanged := port != nodeInt(before.ServerPort)
-	if before.ServerID != nil && port > 0 && (portChanged || l4 != nodeStr(before.ListenL4)) {
+	hops := protocol.NodeHopPorts(newType, raw, port)
+	hopChanged := !slices.Equal(hops, protocol.NodeHopPorts(oldType, stored, nodeInt(before.ServerPort)))
+	if before.ServerID != nil && port > 0 && (portChanged || hopChanged || l4 != nodeStr(before.ListenL4)) {
 		srv, found, err := s.lockServerRow(ctx, *before.ServerID)
 		if err != nil {
 			return nil, err
@@ -429,6 +433,7 @@ func (s *Service) patchNodeTx(ctx context.Context, id uuid.UUID, in NodePatch) (
 		}
 		warnings, err = s.claimNodePort(ctx, srv, nodePortClaim{
 			ServerID: *before.ServerID, Exclude: &id, Port: port, L4: l4, Host: host, CheckReserved: portChanged,
+			HopPorts: hops, CheckHop: hopChanged,
 		})
 		if err != nil {
 			return nil, err

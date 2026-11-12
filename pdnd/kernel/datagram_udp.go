@@ -175,10 +175,11 @@ func (r *hy2UDPResolver) resolve(destination M.Socksaddr) (*net.UDPAddr, error) 
 // 取消时由 context.AfterFunc 给两端设读截止、打断另一方向的阻塞读，不再常驻一个
 // 专门等取消的 goroutine（空闲会话每个 goroutine 都占一份栈）。
 //
+// destination 是首包目标；guard 是会话的逐包路由复查（udp_route_guard.go，nil 不查）。
 // userID 认人：同一用户的所有会话共用一份下行批量名额（hy2DownlinkBatchShares）。
 // limiter 是该用户的限速桶（core.SpeedLimiters.For，不限速为 nil），上下行都套；
 // 与同一用户的 TCP 子流共用，限的是用户带宽而不是单个会话。
-func relayHy2UDP(ctx context.Context, conn N.PacketConn, upstream net.PacketConn, destination M.Socksaddr, userID int64, limiter *rate.Limiter, up, down *atomic.Int64) {
+func relayHy2UDP(ctx context.Context, conn N.PacketConn, upstream net.PacketConn, destination M.Socksaddr, guard *udpRouteGuard, userID int64, limiter *rate.Limiter, up, down *atomic.Int64) {
 	u := newHy2UDPUpstream(upstream)
 	share := hy2DownlinkBatchShares.join(userID)
 	defer hy2DownlinkBatchShares.leave(userID)
@@ -195,7 +196,7 @@ func relayHy2UDP(ctx context.Context, conn N.PacketConn, upstream net.PacketConn
 	go func() {
 		defer cancel()
 		defer wg.Done()
-		hy2UplinkUDP(bridgeCtx, conn, u, destination, limiter, up)
+		hy2UplinkUDP(bridgeCtx, conn, u, destination, guard, limiter, up)
 	}()
 	hy2DownlinkUDP(bridgeCtx, conn, u, share, limiter, down)
 	// 下行先结束（上游出错、被关）时要靠这次取消打断上行的阻塞读，否则等不到 wg。
@@ -221,6 +222,8 @@ type hy2BatchWriter struct {
 	// 消息的控制信息缓冲。
 	first []int
 	oob   []byte
+	// guard 非空时逐包复查路由，不放行的包在解析之前丢弃（域名规则仍按域名匹配）。
+	guard *udpRouteGuard
 }
 
 // newHy2BatchWriter 只记上游与开关；批量发送用的消息、iovec 与 GSO 控制信息
@@ -262,6 +265,9 @@ func (w *hy2BatchWriter) pendingBytes() int {
 func (w *hy2BatchWriter) add(resolver *hy2UDPResolver, payload []byte, destination, fallback M.Socksaddr) {
 	if !destination.IsValid() {
 		destination = fallback
+	}
+	if !w.guard.allows(destination) {
+		return
 	}
 	addr, err := resolver.resolve(destination)
 	if err != nil {

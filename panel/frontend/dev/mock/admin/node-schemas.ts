@@ -581,6 +581,8 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "bandwidth.up",
         "bandwidth.down",
         "udp_timeout",
+        "hop_ports",
+        "hop_interval",
         "tls_settings.server_name",
         "tls_settings.allow_insecure",
         "cert_challenge",
@@ -648,6 +650,8 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "client_bbr_profile": "只进订阅，给 mihomo 客户端选 BBR 拥塞控制的激进程度；不填用客户端默认。仅在不设带宽（走 BBR）时有意义。",
         "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
+        "hop_interval": "客户端换端口的间隔，5 秒到 1 小时之间的整秒（如 30s、1m）；留空按客户端默认（30 秒）。",
+        "hop_ports": "客户端在主端口和这组 UDP 端口之间轮换连接，躲开运营商对单个 UDP 端口的限速；留空只用主端口。写区间或逗号列表（如 20000-20050 或 20000,20005），最多 64 个；节点端要先升级到支持端口跳跃的版本，否则保存会被拒绝。订阅里只有 Clash Meta 与 sing-box 1.11 以上带跳跃端口，其余客户端只连主端口。",
         "ignore_client_bandwidth": "开了以后服务端不按客户端填的带宽硬发（Brutal），一律用 BBR 拥塞控制，客户端也跟着走 BBR。客户端带宽填高于线路实际时会持续丢包、吞吐忽高忽低，开这个更稳；代价是跑不满线路时提速慢一点。开了就不能再填上下行带宽；套餐与用户的限速照常生效，与此无关。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
         "network": "这个协议固定走 UDP，不用改。",
@@ -794,6 +798,18 @@ export const NODE_PROTOCOL_SCHEMAS = {
             ]
           },
           "placeholder": "留空不限"
+        },
+        {
+          "path": "hop_ports",
+          "label": "端口跳跃范围",
+          "advanced": true,
+          "placeholder": "例如 20000-20050；最多 64 个，留空不跳跃"
+        },
+        {
+          "path": "hop_interval",
+          "label": "跳跃时间间隔",
+          "advanced": true,
+          "placeholder": "例如 30s；留空按默认 30s"
         },
         {
           "path": "udp_timeout",

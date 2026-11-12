@@ -52,6 +52,8 @@ DEFAULT_PARAMS: Dict[str, Dict[str, Any]] = {
         "udp_rmem_8m": 0,
         "settle_secs": 10,
         "port_base": 20000,
+        "hy2_hop_ports": 0,
+        "hy2_obfs": 0,
     },
     "multi": {
         "users": 5000,
@@ -76,6 +78,8 @@ DEFAULT_PARAMS: Dict[str, Dict[str, Any]] = {
         "udp_rmem_8m": 0,
         "settle_secs": 10,
         "port_base": 20000,
+        "hy2_hop_ports": 0,
+        "hy2_obfs": 0,
     },
 }
 
@@ -100,6 +104,8 @@ INT_PARAM_KEYS = frozenset(
         "udp_rmem_8m",
         "settle_secs",
         "port_base",
+        "hy2_hop_ports",
+        "hy2_obfs",
     }
 )
 
@@ -208,6 +214,9 @@ def merge_params(mode: str, overrides: List[str]) -> Dict[str, Any]:
             params[k] = int(v)
         else:
             params[k] = v
+    if mode == "multi" and int(params["hy2_hop_ports"]) > 0:
+        # fw-guard 只守 port_base..port_base+8，跳跃端口会直接暴露在公网。
+        raise SystemExit("多机模式不支持 hy2_hop_ports（fw-guard 未覆盖跳跃端口）")
     return params
 
 
@@ -456,6 +465,11 @@ class Run:
         n = len(self.loaders)
         return total // n
 
+    def hold_proto(self) -> str:
+        # vless_vision 是默认长连接协议；协议子集未启用它时，用第一个已启用协议，
+        # 否则 hold 会全部 open_fail，场景永远等不到 ready。
+        return "vless_vision" if "vless_vision" in self.protocol_list else self.protocol_list[0]
+
     def tput_mbps_per_loader(self) -> int:
         total = int(self.params["tput_mbps"])
         n = len(self.loaders)
@@ -530,6 +544,9 @@ class Run:
             protos_arg,
             "--node-cert-dir",
             f"{self.run_dir}/profile/certs",
+            "--hy2-hop-ports",
+            str(p["hy2_hop_ports"]),
+            f"--hy2-obfs={'true' if int(p['hy2_obfs']) == 1 else 'false'}",
             timeout=600.0,
         )
 
@@ -755,7 +772,7 @@ class Run:
                 *self.loadgen_bin_argv(
                     "hold",
                     "--proto",
-                    "vless_vision",
+                    self.hold_proto(),
                     "--conns",
                     str(per),
                     "--ramp",
@@ -955,7 +972,7 @@ class Run:
                 *self.loadgen_bin_argv(
                     "hold",
                     "--proto",
-                    "vless_vision",
+                    self.hold_proto(),
                     "--conns",
                     conns,
                     "--duration",

@@ -90,6 +90,7 @@ func (s *Service) BindNode(ctx context.Context, id uuid.UUID, in NodeBindInput) 
 		claim := nodePortClaim{
 			ServerID: in.ServerID, Exclude: &id, Port: port, L4: l4,
 			Host: nodeStr(before.ServerHost), CheckReserved: true,
+			HopPorts: protocol.NodeHopPorts(nodeStr(before.NodeType), raw, port), CheckHop: true,
 		}
 		if same {
 			// 节点已经算在这台的容量里，只锁服务器行、不再查容量

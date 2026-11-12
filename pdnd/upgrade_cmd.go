@@ -99,7 +99,7 @@ func newUpgrader(cfg *config, env upgradeEnv, binarySHA string, log *slog.Logger
 // sessionFeatures 是 Hello 里声明的可选能力：名单增量与自动申请证书总有，在线升级只在 newUpgrader 给出实现时才有；
 // 最后附上本二进制能用的 DNS-01 托管商清单（瘦身构建里少五家），面板据此知道这台节点认不认某个托管商。
 func sessionFeatures(up node.Upgrader) []string {
-	features := []string{panel.FeatureUsersDelta, panel.FeatureCertACME, panel.FeatureDefense}
+	features := []string{panel.FeatureUsersDelta, panel.FeatureCertACME, panel.FeatureDefense, panel.FeatureHy2Hop}
 	if up != nil {
 		features = append(features, panel.FeatureUpgrade)
 	}

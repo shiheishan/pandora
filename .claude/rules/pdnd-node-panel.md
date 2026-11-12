@@ -28,6 +28,8 @@ paths:
 一个节点进程可以同时接多个面板（多机场共用一台机器）：每个面板各有一个身份、一条会话，见下「多面板」。
 2026-11-09 起同一条会话可以走三种传输互备（gRPC、WebSocket、HTTPS 长轮询），见下「三条通道互备」。
 
+主、额外面板共用 `sessionFeatures`，均声明 `panel.FeatureHy2Hop`（`hy2_hop`）；`upgrade_v1` 仍只由有升级器的主面板声明。`hy2_hop_hello_test.go` 用真 mTLS / gRPC 收取两类会话的 protobuf Hello。
+
 ## 三条通道互备（pdnd/panel/transport*.go、session.go）
 
 - 线格式不变：三条通道搬同一套 `SessionRequest` / `SessionResponse`；gRPC 是原来的双向流；WebSocket 与 HTTPS 用 `nodeapi/framing` 的帧

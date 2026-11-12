@@ -126,6 +126,8 @@ pdnd/tests/perf/gate/gate.sh compare b0-a o1 --aa b0-b --target handshake.
 | `fo_down_secs` | 60 | 60 | 面板 down 时长 |
 | `udp_rmem_8m` | 0 | 0 | 见下文 |
 | `settle_secs` | 10 | 10 | 场景间静置 |
+| `hy2_hop_ports` | 0 | 不支持 | hy2 入站的跳跃端口数（从 port_base+100 连续分配）；客户端按用户下标轮流连主端口与各跳跃端口。多机的 fw-guard 不守这些端口，所以只许单机 |
+| `hy2_obfs` | 0 | 0 | 1 = hy2 开 salamander 混淆（虚构口令，两端同时开） |
 
 ## 判定
 

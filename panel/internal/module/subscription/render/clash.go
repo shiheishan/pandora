@@ -178,6 +178,7 @@ func nodeToClash(n Node, uuid string, premium bool) (map[string]any, string) {
 			p["obfs"] = "salamander"
 			p["obfs-password"] = o
 		}
+		clashHy2Hop(p, n)
 
 	case "tuic":
 		p["type"] = "tuic"

@@ -242,14 +242,40 @@ func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks
 		cancel()
 		return err
 	}
+	hopPortsStr := base.RawString(spec.Config.Raw, "hop_ports")
+	hopPorts, hopErr := parseHysteria2HopPorts(hopPortsStr, spec.Config.Port)
+	if hopErr != nil {
+		cancel()
+		_ = packet.Close()
+		return hopErr
+	}
+	listenConn := packet
+	if len(hopPorts) > 0 {
+		var extraConns []net.PacketConn
+		for _, port := range hopPorts {
+			pConn, pErr := net.ListenPacket("udp", net.JoinHostPort(listen, strconv.Itoa(port)))
+			if pErr != nil {
+				for _, opened := range extraConns {
+					_ = opened.Close()
+				}
+				_ = packet.Close()
+				cancel()
+				return &PortInUseError{Port: port, L4: "udp", Err: pErr}
+			}
+			extraConns = append(extraConns, pConn)
+		}
+		if len(extraConns) > 0 {
+			listenConn = newHysteria2HopPacketConn(packet, extraConns)
+		}
+	}
 	a.mu.Lock()
 	if a.closed || a.service != nil {
 		a.mu.Unlock()
 		cancel()
-		_ = packet.Close()
+		_ = listenConn.Close()
 		return fmt.Errorf("hysteria2 adapter already started or closed")
 	}
-	a.spec, a.plane, a.ctx, a.cancel, a.service, a.packet = spec, hooks.DataPlane, ctx, cancel, service, packet
+	a.spec, a.plane, a.ctx, a.cancel, a.service, a.packet = spec, hooks.DataPlane, ctx, cancel, service, listenConn
 	a.connErr = connErr
 	a.salamander, a.upBPS, a.downBPS, a.udpTimeout = salamander, uint64(up)*hysteria.MbpsToBps, uint64(down)*hysteria.MbpsToBps, udpTimeout
 	a.mu.Unlock()
@@ -257,7 +283,7 @@ func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks
 		_ = a.Close()
 		return err
 	}
-	if err := service.Start(packet); err != nil {
+	if err := service.Start(listenConn); err != nil {
 		_ = a.Close()
 		return fmt.Errorf("hysteria2 listen: %w", err)
 	}
@@ -484,6 +510,7 @@ func (a *hysteria2Adapter) NewPacketConnectionEx(ctx context.Context, conn N.Pac
 		}
 		defer a.udpQuota.release(user.ID)
 		meta := route.Meta{Domain: destination.Fqdn, IP: destination.Addr, Port: destination.Port, Network: "udp", Protocol: "hysteria2", SourceIP: source.Addr, SourcePort: source.Port, UserID: user.ID}
+		guard := newUDPRouteGuard(a.plane, meta, destination)
 		upstream, err := a.plane.ListenUDP(ctx, meta, destination)
 		if err != nil {
 			a.connErr.addr(StageSession, source.UDPAddr(), err)
@@ -498,7 +525,7 @@ func (a *hysteria2Adapter) NewPacketConnectionEx(ctx context.Context, conn N.Pac
 			return
 		}
 		defer sess.close()
-		relayHy2UDP(ctx, conn, upstream, destination, user.ID, a.limiters.For(user), sess.up(), sess.down())
+		relayHy2UDP(ctx, conn, upstream, destination, guard, user.ID, a.limiters.For(user), sess.up(), sess.down())
 	}()
 }
 

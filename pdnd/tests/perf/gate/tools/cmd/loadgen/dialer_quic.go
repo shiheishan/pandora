@@ -101,16 +101,19 @@ func newHy2Dialer(p *profile.Profile, node string, user profile.User) (Dialer, e
 	if err != nil {
 		return nil, err
 	}
-	port := uint16(p.Port(profile.Hy2))
-	ctx := context.Background()
-	client, err := hy2.NewClient(hy2.ClientOptions{
-		Context:       ctx,
+	port := uint16(p.Hy2DialPort(user.Index))
+	opts := hy2.ClientOptions{
+		Context:       context.Background(),
 		Dialer:        N.SystemDialer,
 		Logger:        logger.NOP(),
 		ServerAddress: M.ParseSocksaddrHostPort(node, port),
 		Password:      user.UUID,
 		TLSConfig:     tlsCfg,
-	})
+	}
+	if p.Hy2Obfs {
+		opts.SalamanderPassword = profile.Hy2ObfsPassword
+	}
+	client, err := hy2.NewClient(opts)
 	if err != nil {
 		return nil, err
 	}

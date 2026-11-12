@@ -268,6 +268,41 @@ func TestEdgeValidateHysteria2(t *testing.T) {
 		}
 		edgeMustField(t, f, c.field)
 	}
+
+	// 端口跳跃 hop_ports 与 hop_interval
+	for _, c := range []struct {
+		raw   string
+		field string
+	}{
+		{`{` + base + `,"hop_ports":"20000-20050"}`, ""},
+		{`{` + base + `,"hop_ports":"20000,20010,20020","hop_interval":"30s"}`, ""},
+		{`{` + base + `,"hop_ports":"20000-20050","hop_interval":"1m"}`, ""},
+		{`{` + base + `,"hop_ports":"20050-20000"}`, "protocol_config.hop_ports"},
+		{`{` + base + `,"hop_ports":"0-100"}`, "protocol_config.hop_ports"},
+		{`{` + base + `,"hop_ports":"65536"}`, "protocol_config.hop_ports"},
+		{`{` + base + `,"hop_ports":"abc"}`, "protocol_config.hop_ports"},
+		{`{` + base + `,"hop_ports":"20000,,20001"}`, "protocol_config.hop_ports"},
+		{`{` + base + `,"hop_interval":"2s"}`, "protocol_config.hop_interval"},
+		{`{` + base + `,"hop_interval":"not-a-duration"}`, "protocol_config.hop_interval"},
+		// 上限 64 个（不含主端口）、间隔只收 5s–1h 的整秒、两项都只收字符串
+		{`{` + base + `,"hop_ports":"20000-20063"}`, ""},
+		{`{` + base + `,"hop_ports":"20000-20064"}`, "protocol_config.hop_ports"},
+		{`{` + base + `,"hop_ports":"443-507"}`, ""},
+		{`{` + base + `,"hop_ports":20000}`, "protocol_config.hop_ports"},
+		{`{` + base + `,"hop_interval":"1500ms"}`, "protocol_config.hop_interval"},
+		{`{` + base + `,"hop_interval":"2h"}`, "protocol_config.hop_interval"},
+		{`{` + base + `,"hop_interval":"5500ms"}`, "protocol_config.hop_interval"},
+		{`{` + base + `,"hop_interval":"1h"}`, ""},
+	} {
+		_, f := Validate("hysteria2", 443, json.RawMessage(c.raw))
+		if c.field == "" {
+			if len(f) != 0 {
+				t.Fatalf("%s 应通过，实际 %#v", c.raw, f)
+			}
+			continue
+		}
+		edgeMustField(t, f, c.field)
+	}
 }
 
 // --- 6. Juicity / TUIC ---

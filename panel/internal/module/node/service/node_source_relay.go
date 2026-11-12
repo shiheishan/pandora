@@ -21,6 +21,9 @@ func relayRenderNode(parent render.Node, rel repo.DeliveryRelay) render.Node {
 	if cfg == nil {
 		cfg = make(map[string]any)
 	}
+	// 中转只转发主端口，跳跃端口过不去
+	delete(cfg, "hop_ports")
+	delete(cfg, "hop_interval")
 
 	isReality := false
 	if sec, ok := cfg["security"].(string); ok && strings.EqualFold(strings.TrimSpace(sec), "reality") {

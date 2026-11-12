@@ -28,6 +28,8 @@ type DeliveryRelay struct {
 // DeliveryNodeRow 是一条候选线路：池里满足 DeliverableNodeCond 的节点。
 type DeliveryNodeRow struct {
 	ID uuid.UUID
+	// ServerID 是节点所在服务器（投放按它查节点端能力，如端口跳跃）
+	ServerID uuid.UUID
 	// Name 是 display_name，空则用 name
 	Name     string
 	NodeType string
@@ -59,6 +61,7 @@ type DeliveryNodeRow struct {
 
 type deliveryNodeScan struct {
 	ID             uuid.UUID       `gorm:"column:id"`
+	ServerID       uuid.UUID       `gorm:"column:server_id"`
 	Name           string          `gorm:"column:name"`
 	NodeType       string          `gorm:"column:node_type"`
 	Host           string          `gorm:"column:host"`
@@ -115,7 +118,7 @@ func (r *Repo) deliveryNodesWhere(ctx context.Context, cond string, ids, groupPo
 	args = append(args, ids)
 	var rows []deliveryNodeScan
 	err := r.d.Conn(ctx).Raw(`
-		SELECT n.id,
+		SELECT n.id, n.server_id,
 		       coalesce(nullif(n.display_name, ''), n.name) AS name,
 		       n.node_type, n.server_host AS host, n.server_port AS port,
 		       n.protocol_config, n.traffic_rate, n.relay_only, n.tags::text AS tags,
@@ -155,7 +158,7 @@ func (r *Repo) deliveryNodesWhere(ctx context.Context, cond string, ids, groupPo
 			}
 		}
 		out[i] = DeliveryNodeRow{
-			ID: row.ID, Name: row.Name, NodeType: row.NodeType,
+			ID: row.ID, ServerID: row.ServerID, Name: row.Name, NodeType: row.NodeType,
 			Host: row.Host, Port: row.Port, ProtocolConfig: row.ProtocolConfig, TrafficRate: row.TrafficRate,
 			RateSchedule: row.RateSchedule, ECHConfigList: row.ECHConfigList, SelfCertFingerprint: row.SelfCertFP, Relays: relays, RelayOnly: row.RelayOnly,
 			HeartbeatFresh: row.HeartbeatFresh, Degraded: row.Degraded, PoolGroupIDs: groups, Tags: tags,

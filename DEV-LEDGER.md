@@ -74,6 +74,14 @@
 
 ---
 
+## 2026-11-12 hy2 升级线合入 main（`feat/hy2-upgrade` 13 个提交；本地，未推送、未部署、未升级节点）
+- **做了什么**：①端口跳跃两批：面板侧（能力位 `hy2_hop`、同机端口门禁、客户端格式）与 pdnd 侧（Linux 上跳跃入站走 recvmmsg 批量收与 GSO，额外端口同步 ECN/DF/packet-info/缓冲，混淆层复用批量接口）；②quic-go 升 `v0.59.0-sing-box-mod.5`，服务端设 `AssumePeerMaxDatagramFrameSize`=1200，兼容不发 max_datagram_frame_size 的官方客户端；③自建 `quic.Transport`：开混淆不回随机探测，不开混淆发无状态重置；④UDP 会话逐包复查路由；⑤节点闸门加 `hy2_hop_ports`、`hy2_obfs` 参数（缺省 0，原运行不变）。无迁移。
+- **闸门数字**（同机 A/B，hy2 单协议 + 3 跳跃端口 + salamander，精简版参数，基线两遍量噪声）：总评可合，改善 5、退化 0、不能判 4；hy2 定速每 Gbps 核数 1.96→0.923，单流满速 611→1148 Mbps，UDP 300M 丢包 11.7%→7.64%。样本短、噪声偏大，候选含 mod.5、Transport、hop 叠加。
+- **合入前门禁**（WSL，Go 1.26.10，main+分支合并树）：pdnd build、vet、nativewire 全包、kernel 的 hy2/TUIC/混淆/hop 子集、race、lint 0 issues、单文件行数；panel node 的 protocol/repo/service/handler 与 subscription/render 测试（连本机 PG）通过。冲突只有旧账本，已取 main 版本。
+- **未验证**：sing-box、mihomo 真实客户端持续跳跃（跳跃与混淆四种组合）、IPv6/双栈、官方 hysteria 2.13 的 UDP 验收；#3/#4 的断网后重连时间；长版完整闸门（idle、failover 等只在精简版跑过）；PG 用例有无 SKIP 未单独核。
+- **回滚**：本合并是一个 merge 提交，`git revert -m 1 <合并提交>` 即可；节点端没升级前跳跃端口在任何订阅里都不出，面板侧单独上线无副作用。
+- **没进这次合并**：HY3 超集（`feat/hy2-superset`，已有「每连接带宽上限 `conn_bandwidth_cap_mbps`」一项；字段不叫 `client_` 开头，因为面板里该前缀专给订阅参数、会被剥掉），自适应 Brutal、观测、真机 netem 验证都还没做。
+
 ## 未完成与待用户定（随时更新）
 
 | 项 | 状态 |
@@ -82,7 +90,7 @@
 | 迁移 00140 撞号 | 11-12 已定：工单消息修订先合进 main（`a06e0bed1`，用户在该窗口要求「提交main」），占用 00140；`feat/node-bind-sub` 合 main 时改用 00141 起 |
 | 工单消息编辑撤回、独立节点非独享说明 | 已合入本地 main `a06e0bed1`，未推送未部署；前端嵌入与发布前验收未做（据 fork-6） |
 | 独立节点绑订阅 | 后端在分支，前端没做 |
-| hy2 #1、#2、端口跳跃 | 本地分支，未发布 |
+| hy2 #1、#2、端口跳跃 | 已合本地 main（见「hy2 升级线合入 main」一节），未发布；节点端要升级才有批量收发 |
 | mux 节点升级 | 部分节点已升，其余进行中（据会话） |
 | 备用通道切回 gRPC 最慢约 20 分钟 | 演练发现，没修 |
 | 迁入订阅要带价格依据（代码修） | 等折算口径确认 |

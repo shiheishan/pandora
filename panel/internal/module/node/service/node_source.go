@@ -143,7 +143,7 @@ func (s *Service) deliverableFromPools(ctx context.Context, pools []uuid.UUID, u
 	return s.deliverableFromRowsLoc(ctx, rows, userGroupID)
 }
 
-// deliverableFromRowsLoc 把候选节点翻成线路。只有候选节点里有人配了时段倍率才读站点时区；没配的节点不看时区（effectiveRate 直接回基础倍率）。
+// deliverableFromRowsLoc 把候选节点翻成线路：先按节点端能力去掉不能出的跳跃端口（gateHy2Hop）。只有候选节点里有人配了时段倍率才读站点时区；没配的节点不看时区（effectiveRate 直接回基础倍率）。
 func (s *Service) deliverableFromRowsLoc(ctx context.Context, rows []repo.DeliveryNodeRow, userGroupID *uuid.UUID) ([]render.Node, error) {
 	var loc *time.Location
 	for _, row := range rows {
@@ -154,6 +154,9 @@ func (s *Service) deliverableFromRowsLoc(ctx context.Context, rows []repo.Delive
 			}
 			break
 		}
+	}
+	if err := gateHy2Hop(rows, s.hy2HopSupported); err != nil {
+		return nil, err
 	}
 	return deliverableFromRows(rows, userGroupID, s.now(), loc, s.psk)
 }
