@@ -130,6 +130,9 @@ type pdndManifestArtifact struct {
 // pdndVersionPattern 是清单 version 的合法形状（如 v2026.10.21）。
 var pdndVersionPattern = regexp.MustCompile(`^[0-9A-Za-z._+-]{1,64}$`)
 
+// sha256Hex 是小写十六进制的 SHA-256 摘要（与 node 会话里校验节点上报摘要的写法相同）。
+var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
 // parsePdndManifest 解析并校验清单：schema 为 1、version 合法、serial 在 1..MaxInt64（库里是 bigint）；
 // 只认面板能托管的 linux-amd64 / linux-arm64（别的架构跳过），产物名必须是白名单里对应的那个、摘要是小写 hex；一个都不剩算不合法。
 func parsePdndManifest(raw []byte) (version string, serial uint64, arts map[string]PdndTargetArtifact, ok bool) {

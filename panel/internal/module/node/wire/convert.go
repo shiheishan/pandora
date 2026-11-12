@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	accesssvc "github.com/aegispanel/aegis/internal/module/access/service"
+	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 	"github.com/aegispanel/aegis/internal/module/node/service"
 )
 
@@ -227,23 +228,23 @@ func ConfigAckFromProto(a *nodev1.ConfigAck) (service.ConfigAck, bool) {
 }
 
 // UpgradeReportFromProto 转升级回报；job_id 不是 UUID 或阶段未知时 ok 为 false。
-func UpgradeReportFromProto(r *nodev1.UpgradeReport) (service.UpgradeReport, bool) {
+func UpgradeReportFromProto(r *nodev1.UpgradeReport) (fleetsvc.UpgradeReport, bool) {
 	id, ok := parseID(r.GetJobId())
 	if !ok {
-		return service.UpgradeReport{}, false
+		return fleetsvc.UpgradeReport{}, false
 	}
-	var phase service.UpgradePhase
+	var phase fleetsvc.UpgradePhase
 	switch r.GetPhase() {
 	case nodev1.UpgradePhase_UPGRADE_PHASE_STAGED:
-		phase = service.UpgradePhaseStaged
+		phase = fleetsvc.UpgradePhaseStaged
 	case nodev1.UpgradePhase_UPGRADE_PHASE_FAILED:
-		phase = service.UpgradePhaseFailed
+		phase = fleetsvc.UpgradePhaseFailed
 	case nodev1.UpgradePhase_UPGRADE_PHASE_ROLLED_BACK:
-		phase = service.UpgradePhaseRolledBack
+		phase = fleetsvc.UpgradePhaseRolledBack
 	default:
-		return service.UpgradeReport{}, false
+		return fleetsvc.UpgradeReport{}, false
 	}
-	return service.UpgradeReport{
+	return fleetsvc.UpgradeReport{
 		JobID: id, Phase: phase, ReasonCode: r.GetReasonCode(), Detail: r.GetDetail(),
 	}, true
 }

@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 	"github.com/aegispanel/aegis/internal/module/node/service"
 	"github.com/aegispanel/aegis/internal/module/node/wire"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -128,7 +129,7 @@ func (c *testCA) clientCert(t *testing.T, serverID uuid.UUID) tls.Certificate {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u, err := url.Parse(service.ServerSPIFFEID(serverID))
+	u, err := url.Parse(fleetsvc.ServerSPIFFEID(serverID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +261,7 @@ func verifyPinnedChain(certs []*x509.Certificate, host, fp string) error {
 	}
 	var ca *x509.Certificate
 	for _, c := range certs {
-		if c.IsCA && service.SPKIFingerprint(c) == fp {
+		if c.IsCA && fleetsvc.SPKIFingerprint(c) == fp {
 			ca = c
 			break
 		}

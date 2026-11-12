@@ -61,14 +61,14 @@ func twoArchManifest(amd64, arm64 []byte) []byte {
 
 func TestPdndTarget_missingManifest(t *testing.T) {
 	dir := t.TempDir()
-	s := New(nil, nil, nil, nil)
+	s := New(nil, nil, nil)
 	s.UsePdndDist(dir, "https://panel.example.com")
 	got := s.PdndTarget(context.Background())
 	if got.Available || got.Reason != UpgradeBlockManifestMissing {
 		t.Fatalf("空目录: %+v", got)
 	}
 
-	s2 := New(nil, nil, nil, nil)
+	s2 := New(nil, nil, nil)
 	s2.UsePdndDist("", "https://panel.example.com")
 	got2 := s2.PdndTarget(context.Background())
 	if got2.Reason != UpgradeBlockManifestMissing {
@@ -83,7 +83,7 @@ func TestPdndTarget_missingSignature(t *testing.T) {
 			"linux-amd64": {PdndArtifactAMD64, strings.Repeat("a", 64)},
 		}),
 	})
-	s := New(nil, nil, nil, nil)
+	s := New(nil, nil, nil)
 	s.UsePdndDist(dir, "https://panel.example.com")
 	if got := s.PdndTarget(context.Background()); got.Reason != UpgradeBlockSignatureMissing {
 		t.Fatalf("只有清单: %+v", got)
@@ -96,7 +96,7 @@ func TestPdndTarget_missingSignature(t *testing.T) {
 		}),
 		PdndSignatureFile: []byte("  \n\t"),
 	})
-	s2 := New(nil, nil, nil, nil)
+	s2 := New(nil, nil, nil)
 	s2.UsePdndDist(dir2, "https://panel.example.com")
 	if got := s2.PdndTarget(context.Background()); got.Reason != UpgradeBlockSignatureMissing {
 		t.Fatalf("空白签名: %+v", got)
@@ -116,7 +116,7 @@ func TestPdndTarget_missingSignature(t *testing.T) {
 			}),
 			PdndSignatureFile: []byte(bad),
 		})
-		sx := New(nil, nil, nil, nil)
+		sx := New(nil, nil, nil)
 		sx.UsePdndDist(d, "https://panel.example.com")
 		if got := sx.PdndTarget(context.Background()); got.Reason != UpgradeBlockSignatureMissing {
 			t.Fatalf("结构不对的签名 %q: %+v", bad, got)
@@ -165,7 +165,7 @@ func TestPdndTarget_manifestInvalid(t *testing.T) {
 		}},
 	}
 
-	s := New(nil, nil, nil, nil)
+	s := New(nil, nil, nil)
 	for _, tc := range cases {
 		dir := t.TempDir()
 		writeDist(t, dir, map[string][]byte{PdndManifestFile: tc.body, PdndSignatureFile: validSig()})
@@ -196,7 +196,7 @@ func TestPdndTarget_bothAvailable(t *testing.T) {
 		PdndArtifactAMD64: amd64,
 		PdndArtifactARM64: arm64,
 	})
-	s := New(nil, nil, nil, nil)
+	s := New(nil, nil, nil)
 	s.UsePdndDist(dir, "https://panel.example.com")
 	got := s.PdndTarget(context.Background())
 	if !got.Available || got.Reason != "" || got.Version != "v2026.10.21" || got.Serial != 1792540800 {
@@ -232,7 +232,7 @@ func TestPdndTarget_skipUnknownArch(t *testing.T) {
 		PdndArtifactAMD64: amd64,
 		PdndArtifactARM64: arm64,
 	})
-	s := New(nil, nil, nil, nil)
+	s := New(nil, nil, nil)
 	s.UsePdndDist(dir, "https://panel.example.com")
 	got := s.PdndTarget(context.Background())
 	if _, ok := got.Artifacts["linux-riscv64"]; ok || !got.Available || len(got.Artifacts) != 2 {
@@ -249,7 +249,7 @@ func TestPdndTarget_partialBinary(t *testing.T) {
 		PdndSignatureFile: validSig(),
 		PdndArtifactAMD64: amd64,
 	})
-	s := New(nil, nil, nil, nil)
+	s := New(nil, nil, nil)
 	s.UsePdndDist(dir, "https://panel.example.com")
 	got := s.PdndTarget(context.Background())
 	if !got.Available {
@@ -272,7 +272,7 @@ func TestPdndTarget_binaryMismatchAll(t *testing.T) {
 		PdndArtifactAMD64: amd64,
 		PdndArtifactARM64: arm64,
 	})
-	s := New(nil, nil, nil, nil)
+	s := New(nil, nil, nil)
 	s.UsePdndDist(dir, "https://panel.example.com")
 	got := s.PdndTarget(context.Background())
 	if got.Available || got.Reason != UpgradeBlockBinaryMismatch || got.Version != "v2026.10.21" {
@@ -288,7 +288,7 @@ func TestPdndTarget_fileCacheRefresh(t *testing.T) {
 		PdndSignatureFile: validSig(),
 		PdndArtifactAMD64: amd64,
 	})
-	s := New(nil, nil, nil, nil)
+	s := New(nil, nil, nil)
 	s.UsePdndDist(dir, "https://panel.example.com")
 	ctx := context.Background()
 	if got := s.PdndTarget(ctx); got.Version != "v1" {
@@ -321,7 +321,7 @@ func TestPdndTarget_manifestTooLarge(t *testing.T) {
 		PdndSignatureFile: validSig(),
 		PdndArtifactAMD64: amd64,
 	})
-	s := New(nil, nil, nil, nil)
+	s := New(nil, nil, nil)
 	s.UsePdndDist(dir, "https://panel.example.com")
 	got := s.PdndTarget(context.Background())
 	if got.Reason != UpgradeBlockManifestMissing {

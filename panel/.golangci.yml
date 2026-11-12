@@ -247,6 +247,22 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
@@ -596,6 +612,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -913,6 +941,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -1263,6 +1307,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -1580,6 +1636,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -1930,6 +2002,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -2247,6 +2331,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -2597,6 +2697,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -2914,6 +3026,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -3264,6 +3392,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -3581,6 +3721,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -3931,6 +4087,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -4248,6 +4416,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/commission/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/commission/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -4598,6 +4782,713 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/commission/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/giftcard/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/giftcard/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/giftcard/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/giftcard/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/guard/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/guard/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/guard/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/guard/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/guard/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/guard/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/idempotency/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/idempotency/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/idempotency/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/idempotency/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/idempotency/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/idempotency/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/identity/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/identity/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/identity/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/identity/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/identity/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/identity/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/ledger/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/ledger/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/ledger/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/ledger/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/ledger/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/ledger/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/node/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/node/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/node/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/node/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/node/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/node/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/notify/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/notify/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/notify/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/notify/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/notify/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/notify/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/order/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/order/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/order/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/order/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/order/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/order/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/payment/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/payment/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/payment/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/payment/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/payment/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/payment/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/promo/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/promo/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/promo/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/promo/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/promo/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/promo/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/realtime/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/realtime/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/realtime/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/realtime/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/realtime/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/realtime/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/report/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/report/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/report/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/report/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/report/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/report/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/settings/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/settings/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/settings/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/settings/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/settings/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/settings/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/subscription/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/subscription/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/subscription/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/subscription/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/subscription/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/subscription/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/support/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/support/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/support/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/support/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/support/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/support/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/usage/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/usage/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/usage/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/usage/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/usage/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/usage/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/webhook/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/webhook/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/webhook/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/webhook/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/webhook/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/webhook/channel
+              desc: 模块之间只调 service
+        # handler、task、grpc、wire、channel 经本模块 service 读写，不直接用 repo，也不把 model 直接序列化出去
+        module-fleet-entry:
+          files:
+            - "**/internal/module/fleet/handler/**"
+            - "**/internal/module/fleet/task/**"
+            - "**/internal/module/fleet/grpc/**"
+            - "**/internal/module/fleet/wire/**"
+            - "**/internal/module/fleet/channel/**"
+          deny:
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 经本模块 service 读写
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 对外用 service 的类型与 handler 的 DTO，不直接用 model
+        module-fleet-boundary:
+          files:
+            - "**/internal/module/fleet/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/aegispanel/aegis/internal/module/access/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/access/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/access/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/access/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/access/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/access/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/access/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/access/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/appearance/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/appearance/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/appearance/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/appearance/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/appearance/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/appearance/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/appearance/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/appearance/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/audit/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/audit/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/audit/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/audit/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/audit/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/audit/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/audit/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/audit/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/auth/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/auth/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/auth/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/auth/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/auth/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/auth/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/auth/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/auth/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/catalog/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/catalog/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/catalog/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/catalog/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/catalog/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/catalog/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/catalog/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/catalog/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/commission/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/commission/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/commission/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/commission/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/commission/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/commission/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/commission/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/commission/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/content/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/content/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/content/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/content/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/content/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/content/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/content/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/giftcard/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/giftcard/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/giftcard/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/giftcard/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/giftcard/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/guard/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/guard/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/guard/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/guard/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/guard/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/guard/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/guard/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/guard/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/idempotency/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/idempotency/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/idempotency/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/idempotency/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/idempotency/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/idempotency/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/idempotency/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/idempotency/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/identity/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/identity/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/identity/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/identity/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/identity/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/identity/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/identity/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/identity/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/ledger/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/ledger/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/ledger/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/ledger/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/ledger/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/ledger/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/ledger/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/ledger/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/node/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/node/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/node/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/node/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/node/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/node/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/node/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/node/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/notify/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/notify/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/notify/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/notify/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/notify/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/notify/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/notify/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/notify/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/order/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/order/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/order/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/order/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/order/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/order/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/order/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/order/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/payment/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/payment/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/payment/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/payment/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/payment/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/payment/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/payment/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/payment/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/promo/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/promo/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/promo/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/promo/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/promo/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/promo/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/promo/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/promo/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/realtime/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/realtime/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/realtime/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/realtime/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/realtime/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/realtime/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/realtime/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/realtime/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/report/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/report/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/report/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/report/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/report/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/report/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/report/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/report/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/settings/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/settings/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/settings/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/settings/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/settings/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/settings/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/settings/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/settings/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/subscription/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/subscription/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/subscription/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/subscription/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/subscription/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/subscription/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/subscription/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/subscription/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/support/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/support/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/support/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/support/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/support/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/support/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/support/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/support/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/usage/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/usage/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/usage/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/usage/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/usage/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/usage/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/usage/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/usage/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/webhook/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/webhook/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/webhook/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/webhook/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/webhook/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/webhook/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/webhook/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/webhook/provider
+              desc: 模块之间只调 service
+        # 测试可以用别的模块的 repo 装出真的 service（和 app 装配一样），也可以用支付渠道 provider 造验签回调；不碰它的 model、handler、task、grpc
+        module-fleet-boundary-test:
+          files:
+            - "**/internal/module/fleet/**/*_test.go"
+          deny:
+            - pkg: github.com/aegispanel/aegis/internal/module/access/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/access/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/access/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/access/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/access/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/access/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/appearance/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/appearance/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/appearance/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/appearance/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/appearance/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/appearance/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/audit/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/audit/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/audit/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/audit/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/audit/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/audit/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/auth/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/auth/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/auth/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/auth/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/auth/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/auth/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/catalog/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/catalog/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/catalog/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/catalog/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/catalog/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/catalog/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/commission/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/commission/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/commission/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/commission/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/commission/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/commission/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/content/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/content/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/content/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/content/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/content/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/content/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -4931,6 +5822,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/guard/repo
               desc: 别的模块的数据经它的 service 取
@@ -5277,6 +6184,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/guard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/guard/handler
@@ -5598,6 +6517,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -5944,6 +6879,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -6265,6 +7212,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -6611,6 +7574,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -6932,6 +7907,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -7278,6 +8269,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -7599,6 +8602,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -7945,6 +8964,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -8266,6 +9297,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -8612,6 +9659,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -8933,6 +9992,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -9279,6 +10354,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -9600,6 +10687,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -9946,6 +11049,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -10267,6 +11382,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -10613,6 +11744,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -10934,6 +12077,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -11280,6 +12439,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -11601,6 +12772,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -11947,6 +13134,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -12268,6 +13467,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -12614,6 +13829,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -12935,6 +14162,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -13281,6 +14524,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -13602,6 +14857,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -13948,6 +15219,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -14269,6 +15552,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -14615,6 +15914,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -14936,6 +16247,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -15282,6 +16609,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -15603,6 +16942,22 @@ linters:
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/provider
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/repo
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/provider
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/repo
               desc: 别的模块的数据经它的 service 取
@@ -15949,6 +17304,18 @@ linters:
               desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/content/channel
               desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/model
+              desc: 别的模块的数据经它的 service 取
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/handler
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/task
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/grpc
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/wire
+              desc: 模块之间只调 service
+            - pkg: github.com/aegispanel/aegis/internal/module/fleet/channel
+              desc: 模块之间只调 service
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/model
               desc: 别的模块的数据经它的 service 取
             - pkg: github.com/aegispanel/aegis/internal/module/giftcard/handler
@@ -16193,7 +17560,7 @@ linters:
       - path: internal/module/subscription/handler/(subscribe|probe_frame)\.go$
         linters:
           - forbidigo
-      - path: internal/module/node/handler/pdnd_dist\.go$
+      - path: internal/module/fleet/handler/pdnd_dist\.go$
         linters:
           - forbidigo
       # CSV 下载、支付回调应答（渠道要求的正文）

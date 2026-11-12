@@ -26,7 +26,7 @@ type nodeChannel struct {
 // setupNodeChannel 加载（首次启动时生成）节点 CA，注入接入与会话，构造 gRPC 与 WebSocket / HTTPS 服务端（不监听）。
 // 要在 HTTP 开始服务之前调：后台签安装令牌、吊销身份都依赖这里的注入。
 func setupNodeChannel(ctx context.Context, r *runtime, svc *services, reg prometheus.Registerer) (*nodeChannel, error) {
-	ca, err := svc.node.LoadOrCreateCA(ctx, svc.sealer)
+	ca, err := svc.fleet.LoadOrCreateCA(ctx, svc.sealer)
 	if err != nil {
 		return nil, fmt.Errorf("节点 CA: %w", err)
 	}

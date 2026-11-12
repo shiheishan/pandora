@@ -19,6 +19,7 @@ import (
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
 	catalogrepo "github.com/aegispanel/aegis/internal/module/catalog/repo"
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
+	fleetrepo "github.com/aegispanel/aegis/internal/module/fleet/repo"
 	identityrepo "github.com/aegispanel/aegis/internal/module/identity/repo"
 	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
 	"github.com/aegispanel/aegis/internal/module/node/repo"
@@ -96,6 +97,7 @@ func newDeliveryEnv(t *testing.T) (*deliveryEnv, context.Context) {
 	// 独立节点授权的有效集合由 subscription 读（表属那边）；它只经 repo 读，不依赖 subs 上没装配的端口
 	svc.UseNodeGrants(subs)
 	withUsage(svc, usagerepo.New(d))
+	withFleet(svc, fleetrepo.New(d), txm, auditSvc)
 	e := &deliveryEnv{
 		svc: svc, mr: mr, versionPlan: map[uuid.UUID]uuid.UUID{}, admins: admins,
 		exec: func(ctx context.Context, q string, args ...any) error { return d.Conn(ctx).Exec(q, args...).Error },

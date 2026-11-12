@@ -170,7 +170,7 @@ func (s *Service) PdndInstallScript(ctx context.Context) (string, error) {
 		return "", errs.Wrap(errs.Unavailable, errors.New("节点端安装分发没有装配（UsePdndDist）"))
 	}
 	origin := s.pdnd.origin
-	if base := s.installTarget(ctx).BaseURL; base != "" {
+	if base := s.installBaseURL(ctx); base != "" {
 		origin = base
 	}
 	return strings.ReplaceAll(pdndInstallTemplate, pdndOriginPlaceholder, origin), nil

@@ -15,6 +15,7 @@ import (
 	"go.uber.org/zap"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
+	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 	"github.com/aegispanel/aegis/internal/module/node/repo"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
@@ -60,7 +61,7 @@ func (s *Service) Enroll(ctx context.Context, in EnrollInput) (EnrollResult, err
 	if in.Token == "" || len(in.Token) > enrollTokenMaxLen || !enrollRequestIDPattern.MatchString(in.RequestID) {
 		return EnrollResult{}, ErrEnrollInvalid
 	}
-	pub, spki, err := parseNodeCSR(in.CSRDER)
+	pub, spki, err := fleetsvc.ParseNodeCSR(in.CSRDER)
 	if err != nil {
 		return EnrollResult{}, fmt.Errorf("%w: %v", ErrEnrollInvalid, err)
 	}
@@ -117,7 +118,7 @@ func (s *Service) Enroll(ctx context.Context, in EnrollInput) (EnrollResult, err
 				deny = "retry_mismatch"
 				return ErrEnrollDenied
 			}
-			res = EnrollResult{ServerID: ident.ServerID, ChainPEM: certChainPEM(ca, []byte(ident.CertPEM)), CAPEM: ca.CertPEM()}
+			res = EnrollResult{ServerID: ident.ServerID, ChainPEM: fleetsvc.CertChainPEM(ca, []byte(ident.CertPEM)), CAPEM: ca.CertPEM()}
 			return nil
 		}
 		if !tok.ExpiresAt.After(now) {
@@ -215,7 +216,7 @@ func (s *Service) Enroll(ctx context.Context, in EnrollInput) (EnrollResult, err
 				s.tombstoneInstance(serverID, instanceID, TombstoneIdentitySuperseded)
 			})
 		}
-		res = EnrollResult{ServerID: serverID, ChainPEM: certChainPEM(ca, []byte(row.CertPEM)), CAPEM: ca.CertPEM()}
+		res = EnrollResult{ServerID: serverID, ChainPEM: fleetsvc.CertChainPEM(ca, []byte(row.CertPEM)), CAPEM: ca.CertPEM()}
 		return nil
 	})
 	if err != nil {

@@ -11,17 +11,18 @@ import (
 
 	"go.uber.org/zap"
 
+	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 	"github.com/aegispanel/aegis/internal/module/node/service"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 )
 
-// CertAuthority 是传输层要的 CA 能力（*service.CA 实现）：给出根证书、签服务端证书。
+// CertAuthority 是传输层要的 CA 能力（*fleetsvc.CA 实现）：给出根证书、签服务端证书。
 type CertAuthority interface {
 	Certificate() *x509.Certificate
 	IssueServerCert(hosts []string, now time.Time) (*tls.Certificate, error)
 }
 
-var _ CertAuthority = (*service.CA)(nil)
+var _ CertAuthority = (*fleetsvc.CA)(nil)
 
 // serverCertRenewBefore：服务端证书剩余不到这么久就换新。
 const serverCertRenewBefore = 10 * 24 * time.Hour
@@ -111,7 +112,7 @@ func AuthorizeTLS(ctx context.Context, auth Authorizer, cs *tls.ConnectionState)
 		return ctx, Errorf(CodeUnauthenticated, "需要面板签发的客户端证书")
 	}
 	leaf := cs.VerifiedChains[0][0]
-	id, ok := service.ServerIDFromCert(leaf)
+	id, ok := fleetsvc.ServerIDFromCert(leaf)
 	if !ok {
 		return ctx, Errorf(CodeUnauthenticated, "需要面板签发的客户端证书")
 	}

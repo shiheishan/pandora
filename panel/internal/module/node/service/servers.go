@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
+	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 	"github.com/aegispanel/aegis/internal/module/node/model"
 	"github.com/aegispanel/aegis/internal/module/node/repo"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -122,7 +123,7 @@ func (s *Service) ListServers(ctx context.Context, f ServerFilter) ([]Server, er
 }
 
 // applyServerUpgrade 把 ServerUpgradeViews 的结果填进 Server。
-func applyServerUpgrade(srv *Server, opts map[uuid.UUID]ServerUpgradeOption, jobs map[uuid.UUID]ServerUpgradeJob) {
+func applyServerUpgrade(srv *Server, opts map[uuid.UUID]fleetsvc.ServerUpgradeOption, jobs map[uuid.UUID]fleetsvc.ServerUpgradeJob) {
 	srv.Upgrade = opts[srv.ID]
 	if j, ok := jobs[srv.ID]; ok {
 		srv.LastUpgrade = &j

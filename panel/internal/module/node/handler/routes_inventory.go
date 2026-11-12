@@ -28,7 +28,6 @@ func (h *Handler) registerInventory(v1 *gin.RouterGroup, k route.Kit) {
 
 	v1.GET("/servers", k.RequireAuth, h.listServers)
 	v1.POST("/servers", k.RequireAuth, h.createServer)
-	v1.POST("/servers/upgrade", k.RequireAuth, k.Idempotency("server_upgrade"), h.upgradeServers)
 	v1.GET("/servers/:id", k.RequireAuth, h.getServer)
 	v1.PATCH("/servers/:id", k.RequireAuth, h.patchServer)
 	v1.POST("/servers/:id/status", k.RequireAuth, h.setServerStatus)

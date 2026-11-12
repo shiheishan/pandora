@@ -214,3 +214,21 @@ func (r *Repo) DetachServerNodes(ctx context.Context, serverID uuid.UUID) (retir
 	}
 	return retired, unbound, nodeIDs, nil
 }
+
+// ServersByIDs 按 id 批量读未删除的服务器；ids 为空返回空切片不查库（fleet 的在线升级经 node 读服务器事实）。
+func (r *Repo) ServersByIDs(ctx context.Context, ids []uuid.UUID) ([]model.Server, error) {
+	if len(ids) == 0 {
+		return []model.Server{}, nil
+	}
+	var out []model.Server
+	err := r.d.Conn(ctx).Raw(
+		"SELECT "+serverColumns+" FROM servers s WHERE s.id IN ? AND s.deleted_at IS NULL", ids,
+	).Scan(&out).Error
+	if err != nil {
+		return nil, err
+	}
+	if out == nil {
+		out = []model.Server{}
+	}
+	return out, nil
+}

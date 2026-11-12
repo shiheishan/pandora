@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
+	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
@@ -67,8 +68,8 @@ type Server struct {
 	DiskTotalGB *int64
 	MetricsAt   *time.Time
 	// Upgrade 是这台现在能不能在线升级（upgrades.go 的 upgradeBlock）；LastUpgrade 是最近一次升级任务，没有为 nil
-	Upgrade     ServerUpgradeOption
-	LastUpgrade *ServerUpgradeJob
+	Upgrade     fleetsvc.ServerUpgradeOption
+	LastUpgrade *fleetsvc.ServerUpgradeJob
 }
 
 // ServerFilter 是服务器列表的筛选：Status 为空不筛；Query 按名称、主机名子串（不分大小写）。

@@ -1,18 +1,17 @@
 package handler
 
-// 批量在线升级与服务器 DTO 升级字段的 handler 测试：不连库。
+// 批量在线升级的 handler 测试：不连库（服务器 DTO 的升级字段在 node 的 servers_upgrade_dto_test.go）。
 
 import (
 	"encoding/json"
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
-	"github.com/aegispanel/aegis/internal/module/node/service"
+	"github.com/aegispanel/aegis/internal/module/fleet/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/httpx"
 	"github.com/aegispanel/aegis/internal/pkg/route"
@@ -33,92 +32,44 @@ func newUpgradeEngine(scopes *[]string) *gin.Engine {
 		},
 		Switch: func(string) gin.HandlerFunc { return pass },
 	}
-	New(service.New(nil, nil, nil, nil)).registerInventory(e.Group("/v1"), kit)
+	New(service.New(nil, nil, nil)).RegisterAdmin(e.Group("/v1"), kit)
 	return e
 }
 
 func TestUpgradeServersValidation(t *testing.T) {
 	e := newUpgradeEngine(nil)
 
-	w := doPool(e, http.MethodPost, "/v1/servers/upgrade", `{"server_ids":["nope"]}`)
-	poolExpectErr(t, w, errs.ValidationFailed, "server_ids")
+	w := doReq(e, http.MethodPost, "/v1/servers/upgrade", `{"server_ids":["nope"]}`)
+	expectErr(t, w, errs.ValidationFailed, "server_ids")
 
 	for _, body := range []string{`{"server_ids":[]}`, `{}`} {
-		w = doPool(e, http.MethodPost, "/v1/servers/upgrade", body)
-		poolExpectErr(t, w, errs.ValidationFailed, "server_ids")
+		w = doReq(e, http.MethodPost, "/v1/servers/upgrade", body)
+		expectErr(t, w, errs.ValidationFailed, "server_ids")
 	}
 
 	ids := make([]string, 51)
 	for i := range ids {
 		ids[i] = uuid.NewString()
 	}
-	w = doPool(e, http.MethodPost, "/v1/servers/upgrade", `{"server_ids":`+mustJSON(t, ids)+`}`)
-	poolExpectErr(t, w, errs.ValidationFailed, "server_ids")
+	w = doReq(e, http.MethodPost, "/v1/servers/upgrade", `{"server_ids":`+mustJSON(t, ids)+`}`)
+	expectErr(t, w, errs.ValidationFailed, "server_ids")
 
 	one := uuid.NewString()
-	w = doPool(e, http.MethodPost, "/v1/servers/upgrade", `{"server_ids":["`+one+`"],"force":true}`)
-	poolExpectErr(t, w, errs.BadRequest, "")
+	w = doReq(e, http.MethodPost, "/v1/servers/upgrade", `{"server_ids":["`+one+`"],"force":true}`)
+	expectErr(t, w, errs.BadRequest, "")
 
-	w = doPool(e, http.MethodPost, "/v1/servers/upgrade", `{"server_ids":["`+uuid.NewString()+`"]}`)
-	poolExpectErr(t, w, errs.Unavailable, "")
+	w = doReq(e, http.MethodPost, "/v1/servers/upgrade", `{"server_ids":["`+uuid.NewString()+`"]}`)
+	expectErr(t, w, errs.Unavailable, "")
 }
 
 func TestUpgradeServersRouteGuards(t *testing.T) {
 	var scopes []string
 	e := newUpgradeEngine(&scopes)
-	w := doPool(e, http.MethodPost, "/v1/servers/upgrade", `{"server_ids":["`+uuid.NewString()+`"]}`)
-	poolExpectErr(t, w, errs.Unavailable, "")
+	w := doReq(e, http.MethodPost, "/v1/servers/upgrade", `{"server_ids":["`+uuid.NewString()+`"]}`)
+	expectErr(t, w, errs.Unavailable, "")
 	if !containsString(scopes, "server_upgrade") {
 		t.Fatalf("幂等 scope 应含 server_upgrade，得到 %v", scopes)
 	}
-}
-
-func TestServerResponseUpgradeShape(t *testing.T) {
-	now := time.Date(2026, 10, 21, 8, 0, 0, 0, time.UTC)
-	can := serverFrom(service.Server{
-		Upgrade: service.ServerUpgradeOption{
-			Available:     true,
-			TargetVersion: "v2026.10.21",
-		},
-	})
-	_, m := poolJSONKeys(t, can)
-	if m["binary_sha256"] != nil {
-		t.Fatalf("binary_sha256 应为 null，得到 %#v", m["binary_sha256"])
-	}
-	up, ok := m["upgrade"].(map[string]any)
-	if !ok {
-		t.Fatal("upgrade 应为对象")
-	}
-	if up["available"] != true || up["target_version"] != "v2026.10.21" || up["reason"] != nil {
-		t.Fatalf("可升级 upgrade 形状不对：%#v", up)
-	}
-	if m["last_upgrade"] != nil {
-		t.Fatalf("last_upgrade 应为 null，得到 %#v", m["last_upgrade"])
-	}
-
-	reasonCode := "confirm_timeout"
-	blocked := serverFrom(service.Server{
-		Upgrade: service.ServerUpgradeOption{
-			TargetVersion: "",
-			Reason:        service.UpgradeBlockManifestMissing,
-		},
-		LastUpgrade: &service.ServerUpgradeJob{
-			Status:        service.UpgradeRolledBack,
-			TargetVersion: "v2026.10.21",
-			ReasonCode:    &reasonCode,
-			UpdatedAt:     now,
-		},
-	})
-	_, m = poolJSONKeys(t, blocked)
-	up = m["upgrade"].(map[string]any)
-	if up["target_version"] != nil || up["reason"] != service.UpgradeBlockManifestMissing {
-		t.Fatalf("不可升级 upgrade 形状不对：%#v", up)
-	}
-	last, ok := m["last_upgrade"].(map[string]any)
-	if !ok {
-		t.Fatal("last_upgrade 应为对象")
-	}
-	poolExpectKeys(t, poolSortedKeys(last), "reason_code", "status", "target_version", "updated_at")
 }
 
 func TestServerUpgradeResponseShape(t *testing.T) {

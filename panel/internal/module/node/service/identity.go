@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
+	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 	"github.com/aegispanel/aegis/internal/module/node/model"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
@@ -25,7 +26,7 @@ type InstallTarget struct {
 
 // enrollState 是接入与身份的启动装配（UseEnrollment 注入）。
 type enrollState struct {
-	ca      *CA
+	ca      *fleetsvc.CA
 	install InstallTarget
 	// comm 返回后台存的通信域名（scheme://host[:port]，空 = 没设，用 install 里的配置值）
 	comm func(ctx context.Context) string
@@ -60,7 +61,7 @@ var (
 )
 
 // UseEnrollment 只在启动装配时调用（不并发安全）。install.Host 为空表示节点通道没配置：签发令牌回 503。
-func (s *Service) UseEnrollment(ca *CA, install InstallTarget) {
+func (s *Service) UseEnrollment(ca *fleetsvc.CA, install InstallTarget) {
 	s.enroll = enrollState{ca: ca, install: install}
 }
 
@@ -131,7 +132,7 @@ func identityInfoFromModel(id *model.ServerIdentity, now time.Time) *IdentityInf
 	return &IdentityInfo{
 		Seq:               id.Seq,
 		Status:            status,
-		SPIFFEID:          ServerSPIFFEID(id.ServerID),
+		SPIFFEID:          fleetsvc.ServerSPIFFEID(id.ServerID),
 		FingerprintSHA256: id.SPKISHA256,
 		IssuedAt:          id.IssuedAt,
 		ExpiresAt:         id.ExpiresAt,

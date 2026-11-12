@@ -18,6 +18,7 @@ import (
 	auditrepo "github.com/aegispanel/aegis/internal/module/audit/repo"
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
+	fleetrepo "github.com/aegispanel/aegis/internal/module/fleet/repo"
 	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
 	"github.com/aegispanel/aegis/internal/module/node/repo"
 	usagerepo "github.com/aegispanel/aegis/internal/module/usage/repo"
@@ -153,6 +154,7 @@ func newPoolEnvMode(t *testing.T, committed bool) (*poolEnv, context.Context) {
 	svc.UseUserGroups(groups)
 	svc.UseVersionsInUse(&fakeVersionsInUse{})
 	withUsage(svc, usagerepo.New(d))
+	withFleet(svc, fleetrepo.New(d), tx.NewManager(d), auditSvc)
 
 	e := &poolEnv{
 		svc: svc, cat: cat, groups: groups, mr: mr, committed: committed,

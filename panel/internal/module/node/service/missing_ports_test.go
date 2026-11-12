@@ -14,6 +14,7 @@ func TestMissingPortsZeroValueListsAllRequired(t *testing.T) {
 		"VersionsInUse",
 		"IdemCompleter",
 		"Usage",
+		"Fleet",
 		"ServingSubscriptions",
 		"ServingUsers",
 		"PlanVersions",

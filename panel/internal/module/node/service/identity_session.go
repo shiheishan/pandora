@@ -17,6 +17,7 @@ import (
 	"go.uber.org/zap"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
+	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 	"github.com/aegispanel/aegis/internal/module/node/model"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
@@ -125,7 +126,7 @@ func (s *Service) RenewCertificate(ctx context.Context, serverID uuid.UUID, cert
 	if ca == nil {
 		return nil, nil, errCANotLoaded
 	}
-	pub, _, err := parseNodeCSR(csrDER)
+	pub, _, err := fleetsvc.ParseNodeCSR(csrDER)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -182,18 +183,18 @@ func (s *Service) RenewCertificate(ctx context.Context, serverID uuid.UUID, cert
 	if err != nil {
 		return nil, nil, err
 	}
-	return certChainPEM(ca, leafPEM), ca.CertPEM(), nil
+	return fleetsvc.CertChainPEM(ca, leafPEM), ca.CertPEM(), nil
 }
 
 // issueIdentity 签证书并写入一份身份（调用方已锁住服务器行、已把会冲突的旧身份置为 superseded）。
 // status：接入签出的直接 active，续期签出的 pending。tokenID、requestID 只有接入时有。
-func (s *Service) issueIdentity(ctx context.Context, ca *CA, serverID, instanceID uuid.UUID, pub *ecdsa.PublicKey, status string,
+func (s *Service) issueIdentity(ctx context.Context, ca *fleetsvc.CA, serverID, instanceID uuid.UUID, pub *ecdsa.PublicKey, status string,
 	now time.Time, tokenID *uuid.UUID, requestID *string) (*model.ServerIdentity, error) {
 	seq, err := s.repo.NextIdentitySeq(ctx, serverID)
 	if err != nil {
 		return nil, err
 	}
-	iss, err := ca.issueClientCert(pub, serverID, now)
+	iss, err := ca.IssueClientCert(pub, serverID, now)
 	if err != nil {
 		return nil, err
 	}

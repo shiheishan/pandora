@@ -54,7 +54,7 @@ func writeScript(t *testing.T, body string) string {
 // writeRenderedScript 写出按 https://panel.example.com 渲染的脚本。
 func writeRenderedScript(t *testing.T) string {
 	t.Helper()
-	s := New(nil, nil, nil, nil)
+	s := New(nil, nil, nil)
 	s.UsePdndDist(t.TempDir(), "https://panel.example.com")
 	body, err := s.PdndInstallScript(context.Background())
 	if err != nil {

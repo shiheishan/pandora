@@ -22,6 +22,8 @@ import (
 	commissionsvc "github.com/aegispanel/aegis/internal/module/commission/service"
 	contentrepo "github.com/aegispanel/aegis/internal/module/content/repo"
 	contentsvc "github.com/aegispanel/aegis/internal/module/content/service"
+	fleetrepo "github.com/aegispanel/aegis/internal/module/fleet/repo"
+	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 	giftcardrepo "github.com/aegispanel/aegis/internal/module/giftcard/repo"
 	giftcardsvc "github.com/aegispanel/aegis/internal/module/giftcard/service"
 	guardrepo "github.com/aegispanel/aegis/internal/module/guard/repo"
@@ -87,6 +89,7 @@ type services struct {
 	guard      *guardsvc.Service
 	node       *nodesvc.Service
 	usage      *usagesvc.Service
+	fleet      *fleetsvc.Service
 	access     *accesssvc.Service
 	content    *contentsvc.Service
 	appearance *appearancesvc.Service
@@ -197,8 +200,12 @@ func buildServices(r *runtime) (*services, error) {
 	// 设备键只存 HMAC 摘要；node 编排入账、读计数
 	usageSvc := usagesvc.New(usagerepo.New(r.db), subSvc, keys)
 	nodeSvc.UseUsage(usageSvc)
+	// 节点 CA、在线升级与一键安装在 fleet；服务器事实、会话收发与下载地址经 node 给
+	fleetSvc := fleetsvc.New(fleetrepo.New(r.db), txm, auditSvc)
+	fleetSvc.UseServers(nodeSvc)
+	nodeSvc.UseFleet(fleetSvc)
 	// 节点端一键安装：二进制从发布包的 pdnd-dist 目录发，安装脚本里写入面板地址
-	nodeSvc.UsePdndDist(cfg.Pdnd.DistDir, cfg.PublicBaseURL)
+	fleetSvc.UsePdndDist(cfg.Pdnd.DistDir, cfg.PublicBaseURL)
 	nodeSvc.UseIdempotency(idemSvc)
 	// 节点访问留证（access_v1）：入账在 access 模块，node 的会话只负责协商与回 ack
 	accessSvc := accesssvc.New(accessrepo.New(r.db), txm)
@@ -467,7 +474,7 @@ func buildServices(r *runtime) (*services, error) {
 	if err := checkPorts([]portCheck{
 		{"settings", settingsSvc}, {"audit", auditSvc}, {"identity", identitySvc}, {"catalog", catalogSvc},
 		{"promo", promoSvc}, {"subscription", subSvc}, {"payment", paymentSvc}, {"order", orderSvc},
-		{"commission", commissionSvc}, {"giftcard", giftcardSvc}, {"guard", guardSvc}, {"node", nodeSvc}, {"support", supportSvc}, {"ledger", ledgerSvc},
+		{"commission", commissionSvc}, {"giftcard", giftcardSvc}, {"guard", guardSvc}, {"node", nodeSvc}, {"fleet", fleetSvc}, {"support", supportSvc}, {"ledger", ledgerSvc},
 		{"notify", notifySvc}, {"report", reportSvc}, {"content", contentSvc},
 	}); err != nil {
 		_ = queue.Close()
@@ -493,6 +500,7 @@ func buildServices(r *runtime) (*services, error) {
 		guard:      guardSvc,
 		node:       nodeSvc,
 		usage:      usageSvc,
+		fleet:      fleetSvc,
 		access:     accessSvc,
 		content:    contentSvc,
 		appearance: appearanceSvc,

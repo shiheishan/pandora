@@ -6,7 +6,7 @@ import (
 
 	"gorm.io/gorm/clause"
 
-	"github.com/aegispanel/aegis/internal/module/node/model"
+	"github.com/aegispanel/aegis/internal/module/fleet/model"
 )
 
 // LoadCA 取 node_ca 那一行；没有返回 nil, nil。

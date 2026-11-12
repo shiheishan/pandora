@@ -8,31 +8,13 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/aegispanel/aegis/internal/module/node/model"
+	"github.com/aegispanel/aegis/internal/module/fleet/model"
 )
 
 // upgradeColumns 是读 server_upgrades 一行的列清单（别名 u）。
 const upgradeColumns = `u.id, u.server_id, u.target_version, u.target_serial, u.target_sha256,
  u.from_version, u.from_sha256, u.status, u.reason_code, u.detail, u.created_by,
  u.created_at, u.sent_at, u.staged_at, u.finished_at, u.deadline_at`
-
-// ServersByIDs 按 id 批量读未删除的服务器；ids 为空返回空切片不查库。
-func (r *Repo) ServersByIDs(ctx context.Context, ids []uuid.UUID) ([]model.Server, error) {
-	if len(ids) == 0 {
-		return []model.Server{}, nil
-	}
-	var out []model.Server
-	err := r.d.Conn(ctx).Raw(
-		"SELECT "+serverColumns+" FROM servers s WHERE s.id IN ? AND s.deleted_at IS NULL", ids,
-	).Scan(&out).Error
-	if err != nil {
-		return nil, err
-	}
-	if out == nil {
-		out = []model.Server{}
-	}
-	return out, nil
-}
 
 // ServerUpgradeInsert 是新建升级任务的一行。
 type ServerUpgradeInsert struct {

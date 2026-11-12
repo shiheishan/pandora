@@ -64,6 +64,9 @@ type Service struct {
 	// 流量与在线入账、用量读数（usage_port.go 的 UseUsage）
 	usage Usage
 
+	// fleet 是在线升级（fleet_port.go 的 UseFleet）
+	fleet Fleet
+
 	// 名单要的订阅、账号、套餐版本读取面（delivery.go 的 UseDelivery）
 	subs     ServingSubscriptions
 	users    ServingUsers
@@ -74,9 +77,6 @@ type Service struct {
 	devSubs     DeviceSubscriptions
 	devUsers    DeviceUsers
 	devPlans    DevicePlans
-
-	// 节点端一键安装的分发（pdnd_dist.go 的 UsePdndDist）：二进制目录与写进安装脚本的面板地址
-	pdnd pdndDist
 
 	geo *geoip.Resolver
 
@@ -124,7 +124,7 @@ func New(r *repo.Repo, txm *tx.Manager, audit *auditsvc.Service, rdb *redis.Clie
 
 // MissingPorts 返回还没注入的必需端口名（装配完成后由 internal/app 统一检查）。
 // 不算必需：sessions 与 enroll（节点通道只在 serve 里装配，见 app/node_channel.go，worker 与 admin 子命令没有）；
-// geo（没放 IP 归属地数据文件时就是 nil，归属地留空）；pdnd（UsePdndDist 是配置值，不是端口）。
+// geo（没放 IP 归属地数据文件时就是 nil，归属地留空）。
 func (s *Service) MissingPorts() []string {
 	var out []string
 	for _, p := range []struct {
@@ -137,6 +137,7 @@ func (s *Service) MissingPorts() []string {
 		{"VersionsInUse", s.inUse != nil},
 		{"IdemCompleter", s.idem != nil},
 		{"Usage", s.usage != nil},
+		{"Fleet", s.fleet != nil},
 		{"ServingSubscriptions", s.subs != nil},
 		{"ServingUsers", s.users != nil},
 		{"PlanVersions", s.versions != nil},

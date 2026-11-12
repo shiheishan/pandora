@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 )
 
 // outItem 是队列里的一条；配置与名单被新的取代时原地换掉内容（位置不变）。
@@ -33,7 +35,7 @@ type Session struct {
 	features   []string
 	delta      bool
 	// upgrade 是建流时由 Hello 定下的升级事实（session_upgrade.go），会话期间不变，读不加锁
-	upgrade SessionUpgradeInfo
+	upgrade fleetsvc.SessionUpgradeInfo
 	// transport 是这条流走的通道（Hello.Transport：TransportGRPC 等），会话期间不变，读不加锁
 	transport string
 	// configuredTransports 是建流时由 Hello 定下的节点已配置通道；会话期间不变，读不加锁。
@@ -95,7 +97,7 @@ func newSession(m *Sessions, serverID uuid.UUID, id string, h Hello) *Session {
 		s.accessV1 = true
 	}
 	s.dnsProviders, s.dnsKnown = parseDNSProviders(h.Features)
-	s.upgrade = SessionUpgradeInfo{
+	s.upgrade = fleetsvc.SessionUpgradeInfo{
 		UpgradeV1:   slices.Contains(s.features, FeatureUpgradeV1),
 		BuildSerial: h.BuildSerial,
 		Arch:        strings.ToLower(strings.TrimSpace(h.Host.Arch)),

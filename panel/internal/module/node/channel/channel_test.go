@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
+	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 	"github.com/aegispanel/aegis/internal/module/node/service"
 	"github.com/aegispanel/aegis/internal/module/node/wire"
 	"github.com/aegispanel/aegis/internal/pkg/testpki"
@@ -67,7 +68,7 @@ func (f *fakeBackend) RecordHeartbeat(context.Context, uuid.UUID, []service.Node
 func (f *fakeBackend) RecordConfigAck(context.Context, uuid.UUID, service.ConfigAck, time.Time) error {
 	return nil
 }
-func (f *fakeBackend) RecordUpgradeReport(context.Context, uuid.UUID, service.UpgradeReport, time.Time) error {
+func (f *fakeBackend) RecordUpgradeReport(context.Context, uuid.UUID, fleetsvc.UpgradeReport, time.Time) error {
 	return nil
 }
 

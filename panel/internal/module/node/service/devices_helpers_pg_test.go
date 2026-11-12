@@ -17,6 +17,7 @@ import (
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
 	catalogrepo "github.com/aegispanel/aegis/internal/module/catalog/repo"
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
+	fleetrepo "github.com/aegispanel/aegis/internal/module/fleet/repo"
 	identityrepo "github.com/aegispanel/aegis/internal/module/identity/repo"
 	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
 	"github.com/aegispanel/aegis/internal/module/node/repo"
@@ -60,6 +61,7 @@ func newDevicesEnv(t *testing.T) (*devicesEnv, context.Context) {
 	svc.UseDelivery(subs, ids, cat)
 	svc.UseDevices(st, subs, ids, cat)
 	withUsage(svc, usagerepo.New(d))
+	withFleet(svc, fleetrepo.New(d), txm, auditSvc)
 	de := &deliveryEnv{
 		svc: svc, mr: mr, versionPlan: map[uuid.UUID]uuid.UUID{},
 		exec: func(ctx context.Context, q string, args ...any) error { return d.Conn(ctx).Exec(q, args...).Error },

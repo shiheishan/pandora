@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/aegispanel/aegis/internal/module/node/model"
+	"github.com/aegispanel/aegis/internal/module/fleet/model"
 	"github.com/aegispanel/aegis/internal/pkg/crypto"
 )
 
@@ -16,7 +16,7 @@ func (s *Service) LoadOrCreateCA(ctx context.Context, sealer *crypto.Sealer) (*C
 		return nil, err
 	}
 	if row == nil {
-		ca, keyDER, err := generateCA(s.now())
+		ca, keyDER, err := GenerateCA(s.now())
 		if err != nil {
 			return nil, err
 		}
@@ -39,13 +39,13 @@ func (s *Service) LoadOrCreateCA(ctx context.Context, sealer *crypto.Sealer) (*C
 			return nil, err
 		}
 		if row == nil {
-			return nil, errors.New("node: 创建 CA 后仍读不到行")
+			return nil, errors.New("fleet: 创建 CA 后仍读不到行")
 		}
 	}
 
 	keyDER, err := sealer.Open(row.KeySealed, []byte(caKeyAAD))
 	if err != nil {
-		return nil, errors.New("node: 打开 CA 私钥失败（主密钥变了？）")
+		return nil, errors.New("fleet: 打开 CA 私钥失败（主密钥变了？）")
 	}
 	ca, err := parseCA([]byte(row.CertPEM), keyDER)
 	clear(keyDER)
@@ -53,7 +53,7 @@ func (s *Service) LoadOrCreateCA(ctx context.Context, sealer *crypto.Sealer) (*C
 		return nil, err
 	}
 	if spkiSHA256Hex(ca.cert) != row.SPKISHA256 {
-		return nil, fmt.Errorf("node: 库中 CA 指纹与证书不一致")
+		return nil, fmt.Errorf("fleet: 库中 CA 指纹与证书不一致")
 	}
 	return ca, nil
 }

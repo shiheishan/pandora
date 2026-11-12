@@ -42,7 +42,7 @@ func TestOpenPdndArtifact(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := New(nil, nil, nil, nil)
+	s := New(nil, nil, nil)
 	s.UsePdndDist(dir, "https://panel.example.com")
 
 	a, err := s.OpenPdndArtifact(context.Background(), PdndArtifactAMD64)
@@ -72,7 +72,7 @@ func TestOpenPdndArtifact(t *testing.T) {
 	}
 
 	dirOnly := t.TempDir()
-	s2 := New(nil, nil, nil, nil)
+	s2 := New(nil, nil, nil)
 	s2.UsePdndDist(dirOnly, "https://panel.example.com")
 	_, errMissing := s2.OpenPdndArtifact(context.Background(), PdndArtifactAMD64)
 	if errs.As(errMissing).Code != errs.NotFound {
@@ -88,7 +88,7 @@ func TestPdndChecksum(t *testing.T) {
 	if err := os.WriteFile(dir+"/"+PdndArtifactAMD64, []byte("amd64-bin\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := New(nil, nil, nil, nil)
+	s := New(nil, nil, nil)
 	s.UsePdndDist(dir, "https://panel.example.com")
 
 	want := fmt.Sprintf("%x  %s\n", sha256.Sum256([]byte("amd64-bin\n")), PdndArtifactAMD64)
@@ -145,7 +145,7 @@ func TestPdndOrigin(t *testing.T) {
 }
 
 func TestPdndDistNotWired(t *testing.T) {
-	s := New(nil, nil, nil, nil)
+	s := New(nil, nil, nil)
 
 	_, err := s.OpenPdndArtifact(context.Background(), PdndArtifactAMD64)
 	if errs.As(err).Code != errs.NotFound {
@@ -160,7 +160,7 @@ func TestPdndDistNotWired(t *testing.T) {
 
 func TestPdndInstallScriptRendersOrigin(t *testing.T) {
 	dir := t.TempDir()
-	s := New(nil, nil, nil, nil)
+	s := New(nil, nil, nil)
 	s.UsePdndDist(dir, "https://panel.example.com/")
 
 	script, err := s.PdndInstallScript(context.Background())
@@ -177,7 +177,7 @@ func TestPdndInstallScriptRendersOrigin(t *testing.T) {
 		t.Fatal("不应残留占位符")
 	}
 
-	s2 := New(nil, nil, nil, nil)
+	s2 := New(nil, nil, nil)
 	s2.UsePdndDist(dir, "http://panel.example.com")
 	_, err = s2.PdndInstallScript(context.Background())
 	if errs.As(err).Code != errs.Unavailable {
@@ -219,9 +219,9 @@ func TestPdndDigestCachedUntilFileChanges(t *testing.T) {
 
 // 设了通信域名后，脚本的默认下载源跟它走，不再是官网域名。
 func TestPdndInstallScriptUsesCommDomain(t *testing.T) {
-	s := New(nil, nil, nil, nil)
+	s := New(nil, nil, nil)
 	s.UsePdndDist(t.TempDir(), "https://panel.example.com")
-	s.UseCommURL(func(context.Context) string { return "https://node.example.com" })
+	s.UseServers(fakeServers{base: "https://node.example.com"})
 	script, err := s.PdndInstallScript(context.Background())
 	if err != nil {
 		t.Fatal(err)

@@ -1,18 +1,14 @@
 package service
 
-// 节点在线升级（面板侧）的类型与常量：能力名、任务状态、原因码、会话里的升级事实、发布包给出的目标版本、
-// 后台显示用的「能不能升级」与「最近一次任务」。流程在 upgrades.go，发布清单在 pdnd_manifest.go，
-// 会话收发在 session_upgrade.go；两端共用的规格见 .claude/rules/module-node.md「在线升级（面板侧）」。
+// 节点在线升级（面板侧）的类型与常量：任务状态、原因码、会话里的升级事实、发布包给出的目标版本、
+// 后台显示用的「能不能升级」与「最近一次任务」。流程在 upgrades.go，发布清单在 pdnd_manifest.go；
+// 能力名 upgrade_v1 与会话收发在 node（session.go、session_upgrade.go）。规格见 .claude/rules/module-fleet.md。
 
 import (
 	"time"
 
 	"github.com/google/uuid"
 )
-
-// FeatureUpgradeV1 是「能收 Command.upgrade」的能力名（Hello.features / Welcome.features）。
-// pdnd 只在 buildSerial > 0 且 root 侧助手已安装时声明。
-const FeatureUpgradeV1 = "upgrade_v1"
 
 // UpgradeConfirmWithinSec 是新进程连上面板的确认时限（Upgrade.confirm_within_sec），面板固定给 180 秒。
 const UpgradeConfirmWithinSec = 180

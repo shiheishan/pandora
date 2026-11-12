@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 )
 
 // HostInfo 是节点自报的机器信息；采不到的项为零，落库时存「未知」（NULL）。
@@ -29,7 +31,7 @@ type Hello struct {
 	// BuildSerial 是节点二进制的发版序号（开发构建为 0），在线升级判断目标是否更新用
 	BuildSerial uint64
 	// LastUpgrade 是上一次升级的结局（节点本机结果文件）；没有为 nil
-	LastUpgrade *UpgradeReport
+	LastUpgrade *fleetsvc.UpgradeReport
 	// Transport 是这条流走的通道（TransportGRPC / TransportWebSocket / TransportHTTPS），由传输层填
 	Transport string
 	// ConfiguredTransports 是节点本机已配置地址的通道种类，含 gRPC；不含地址。
@@ -184,7 +186,7 @@ type Outbound struct {
 	// OutTombstone
 	Reason string
 	// OutUpgrade
-	Upgrade UpgradeCommand
+	Upgrade fleetsvc.UpgradeCommand
 	// OutDefenseSettings
 	Defense DefenseSettings
 	// OutDefenseRules

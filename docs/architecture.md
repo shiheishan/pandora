@@ -147,8 +147,9 @@ nodeapi/                         buf 生成的 Go 代码，单独的 Go module�
 | commission | commission_entries、withdrawals、commission_transfers、commission_user_overrides、commission_forfeitures | 佣金计提（订单结算时经 order 的 PaidHook；可开三级分销，每级一条条目）、解冻、提现审核与打款、转余额（提现关闭时解冻后自动转）、按用户单独的比例与计佣范围。commission_transfers 记每笔佣金转余额，与账本的 commission_to_balance 交易一一对应，自动转的带 entry_id；账号注销时（identity 经端口在同一事务里调）作废名下冻结、待复核的条目，驳回在途提现，剩下的可提现佣金作废并记进 commission_forfeitures；可用佣金按本模块的表算（已解冻 − 未驳回的提现 − 已转余额 − 注销作废） |
 | giftcard | gift_card_templates、gift_card_prizes、gift_card_codes、gift_card_redemptions、gift_card_batches | 发放调 subscription、ledger 的 service |
 | subscription | subscriptions、subscription_events、subscription_credentials、quota_balances（含本期赠送 bonus_value，00053）、node_grants（独立节点授权，00107，2026-11-12 从 node 迁来）、traffic_reset_logs、subscription_usage_daily、subscription_fetch_log、subscription_trials、subscription_domain_groups、subscription_domains、subscription_domain_group_user_groups（订阅域名分组，00048） | 状态口径（生效、可救回、已停用）只在这里定义；节点上报的扣量调它的批量扣量方法 |
-| node | servers、nodes、node_pools、node_pool_user_groups、node_ca（面板 CA）、server_identities、bootstrap_tokens、node_outbounds、node_routes、route_groups、route_group_members、node_metrics、node_relays（中转节点，00045）、node_ech_keys（ECH 密钥，00045）、server_upgrades（在线升级任务，00060） | 后台编排、gRPC 会话、接入、流量与在线入账的编排（事务、重试、节点倍率与节点本周期用量；留档、扣量、汇总在 usage）。设计里的 node_configs、node_config_applications、node_user_traffic_daily、node_tasks 没有建：配置文档每次由节点与路由表现算，应用结果按会话回执记在 nodes 上，小时汇总在入账时同事务写 |
+| node | servers、nodes、node_pools、node_pool_user_groups、server_identities、bootstrap_tokens、node_outbounds、node_routes、route_groups、route_group_members、node_metrics、node_relays（中转节点，00045）、node_ech_keys（ECH 密钥，00045） | 后台编排、gRPC 会话、接入（签证书用 fleet 的 CA）、流量与在线入账的编排（事务、重试、节点倍率与节点本周期用量；留档、扣量、汇总在 usage）。设计里的 node_configs、node_config_applications、node_user_traffic_daily、node_tasks 没有建：配置文档每次由节点与路由表现算，应用结果按会话回执记在 nodes 上，小时汇总在入账时同事务写 |
 | usage | node_traffic_reports、node_traffic_hourly、node_user_traffic_hourly、node_alive_ips、node_usage_daily（2026-11-12 从 node 拆出，表不改名） | 节点上报的流量留档、经 subscription 扣量、小时汇总；在线来源与每日历史；这些数据的读（节点列表在线与流量、设备计数、订阅流量历史、报表聚合、防御画像用量）与保留、压缩（定时任务仍是 node 的 retention:node、node:compact，按表委托） |
+| fleet | node_ca（面板 CA）、server_upgrades（在线升级任务，00060）（2026-11-12 从 node 拆出，表不改名） | 节点 CA 的生成、封存与签发；在线升级的判定、建任务、下发、回报与对账、超时巡检、后台升级视图；节点端发布包下载、校验和与安装脚本（不碰表）。服务器事实、会话与下载地址经 fleet 的 Servers 端口由 node 实现 |
 | notify | announcements、notification_templates、notification_preferences、notification_deliveries、notification_inbox、notification_events、notify_scan_cursors、telegram_bindings、telegram_bind_codes、telegram_ticket_messages、admin_alerts | 站内信、邮件、Telegram（含管理员群组提醒与工单提醒消息映射）、后台告警中心 |
 | support | tickets、ticket_messages、ticket_macros、ticket_attachments、ticket_attachment_blobs | 工单（含图片附件） |
 | content | content_pages | 内容页 |
@@ -170,8 +171,9 @@ giftcard ─► order ─► catalog
            │  └────► subscription ─► catalog
 commission ─► order（PaidHook 与 PaidOrder 类型）, ledger, identity, settings, audit
              （order 只经 PaidHook 接口回调 commission，不 import 它，不成环）
-node ─► usage, subscription, catalog, settings, access（会话收到访问留证上报后调 access 入账）
+node ─► fleet, usage, subscription, catalog, settings, access（会话收到访问留证上报后调 access 入账）
 usage ─► subscription（扣量与 uid 换订阅；usage 不 import node，上报类型与名单判定自己定义）
+fleet ─► audit（升级审计；fleet 不 import node，服务器事实、会话与下载地址经它定义的 Servers 端口由 node 实现）
 report ─► usage（订阅流量排行、流量质量）
 identity ─► access（后台账号的节点访问读）
 notify, support, content, appearance, webhook ─► identity, settings

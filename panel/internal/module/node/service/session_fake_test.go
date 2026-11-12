@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
+	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 	"github.com/aegispanel/aegis/internal/pkg/reqid"
 )
 
@@ -44,7 +45,7 @@ type fakeBackend struct {
 	configAcks               []ConfigAck
 	ackInstances             []uuid.UUID // 每次 RecordConfigAck 时 ctx 里的实例号（没有记 uuid.Nil）
 	renewSerials             []*big.Int
-	upgradeReports           []UpgradeReport
+	upgradeReports           []fleetsvc.UpgradeReport
 }
 
 func newFakeBackend() *fakeBackend {
@@ -157,7 +158,7 @@ func (f *fakeBackend) RecordConfigAck(ctx context.Context, _ uuid.UUID, a Config
 	return nil
 }
 
-func (f *fakeBackend) RecordUpgradeReport(_ context.Context, _ uuid.UUID, r UpgradeReport, _ time.Time) error {
+func (f *fakeBackend) RecordUpgradeReport(_ context.Context, _ uuid.UUID, r fleetsvc.UpgradeReport, _ time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.upgradeReports = append(f.upgradeReports, r)

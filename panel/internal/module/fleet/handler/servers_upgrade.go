@@ -6,7 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
-	"github.com/aegispanel/aegis/internal/module/node/service"
+	"github.com/aegispanel/aegis/internal/module/fleet/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/httpx"
 )
@@ -32,10 +32,18 @@ func serverUpgradeFrom(b service.UpgradeBatch) serverUpgradeResponse {
 		out = append(out, serverUpgradeResultResponse{
 			ServerID: r.ServerID,
 			OK:       r.OK,
-			Reason:   optString(r.Reason),
+			Reason:   reasonOrNil(r.Reason),
 		})
 	}
 	return serverUpgradeResponse{TargetVersion: b.TargetVersion, Results: out}
+}
+
+// reasonOrNil：已下发时原因码为空，响应里写 null。
+func reasonOrNil(v string) *string {
+	if v == "" {
+		return nil
+	}
+	return &v
 }
 
 func (h *Handler) upgradeServers(c *gin.Context) {

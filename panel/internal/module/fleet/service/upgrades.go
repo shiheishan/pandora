@@ -12,21 +12,19 @@ import (
 	"go.uber.org/zap"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
-	"github.com/aegispanel/aegis/internal/module/node/model"
-	"github.com/aegispanel/aegis/internal/module/node/repo"
+	"github.com/aegispanel/aegis/internal/module/fleet/model"
+	"github.com/aegispanel/aegis/internal/module/fleet/repo"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
-	"github.com/aegispanel/aegis/internal/pkg/realtime"
 	"github.com/aegispanel/aegis/internal/pkg/tx"
 )
 
-const upgradeDetailMaxBytes = 1024
 const upgradeWatchBatch = 500
 
 // upgradeFacts 是判断一台服务器能不能升级要的事实。
 type upgradeFacts struct {
-	Status       string
+	Ready        bool
 	BinarySHA256 *string
 	Online       bool
 	Session      SessionUpgradeInfo
@@ -41,7 +39,7 @@ func upgradeBlock(t PdndTarget, f upgradeFacts) (PdndTargetArtifact, string) {
 	if !t.Available {
 		return PdndTargetArtifact{}, t.Reason
 	}
-	if f.Status != ServerReady {
+	if !f.Ready {
 		return PdndTargetArtifact{}, UpgradeBlockNotReady
 	}
 	if !f.Online {
@@ -105,24 +103,22 @@ func pdndTargetReasonText(code string) string {
 	}
 }
 
-func (s *Service) upgradeFactsFor(m model.Server, latest *model.ServerUpgrade) upgradeFacts {
+func (s *Service) upgradeFactsFor(m UpgradeServer, latest *model.ServerUpgrade) upgradeFacts {
 	f := upgradeFacts{
-		Status:       m.Status,
+		Ready:        m.Ready,
 		BinarySHA256: m.BinarySHA256,
 	}
 	if latest != nil && upgradeOpen(latest.Status) {
 		f.OpenJob = true
 	}
-	if s.sessions != nil {
-		info, ok := s.sessions.UpgradeInfo(m.ID)
-		f.Online = ok
-		f.Session = info
-	}
+	info, ok := s.servers.UpgradeSession(m.ID)
+	f.Online = ok
+	f.Session = info
 	return f
 }
 
-// ServerUpgradeViews 给后台列表与详情：一次读清单、一条 SQL 读最近任务、会话事实在内存拼。
-func (s *Service) ServerUpgradeViews(ctx context.Context, servers []model.Server) (map[uuid.UUID]ServerUpgradeOption, map[uuid.UUID]ServerUpgradeJob, error) {
+// ServerUpgradeViews 给后台列表与详情（node 的 ListServers、GetServer 调）：一次读清单、一条 SQL 读最近任务、会话事实在内存拼。
+func (s *Service) ServerUpgradeViews(ctx context.Context, servers []UpgradeServer) (map[uuid.UUID]ServerUpgradeOption, map[uuid.UUID]ServerUpgradeJob, error) {
 	opts := make(map[uuid.UUID]ServerUpgradeOption)
 	jobs := make(map[uuid.UUID]ServerUpgradeJob)
 	if len(servers) == 0 {
@@ -180,11 +176,11 @@ func (s *Service) RequestUpgrades(ctx context.Context, serverIDs []uuid.UUID) (U
 
 	var batch UpgradeBatch
 	err := s.tx.Do(ctx, func(ctx context.Context) error {
-		rows, err := s.repo.ServersByIDs(ctx, ids)
+		rows, err := s.servers.UpgradeServers(ctx, ids)
 		if err != nil {
 			return err
 		}
-		byID := make(map[uuid.UUID]model.Server, len(rows))
+		byID := make(map[uuid.UUID]UpgradeServer, len(rows))
 		for _, m := range rows {
 			byID[m.ID] = m
 		}
@@ -297,7 +293,7 @@ func (s *Service) RequestUpgrades(ctx context.Context, serverIDs []uuid.UUID) (U
 					BinaryURL:        base + "/pdnd/bin/" + file,
 					ConfirmWithinSec: UpgradeConfirmWithinSec,
 				}
-				sent := s.sessions != nil && s.sessions.SendUpgrade(serverID, cmd)
+				sent := s.servers.SendUpgrade(serverID, cmd)
 				if sent {
 					if err := s.repo.MarkServerUpgradeSent(ctx, jobID, s.now()); err != nil {
 						log.Warn("标记升级任务已下发失败", zap.String("server_id", serverID.String()), zap.String("job_id", jobID.String()), zap.Error(err))
@@ -315,7 +311,7 @@ func (s *Service) RequestUpgrades(ctx context.Context, serverIDs []uuid.UUID) (U
 						}
 					}
 				}
-				s.serverChanged(ctx, realtime.OpUpdate, serverID)
+				s.servers.ServerChanged(ctx, serverID)
 			}
 		})
 		return nil
@@ -339,7 +335,8 @@ func uniqueUUIDsInOrder(ids []uuid.UUID) []uuid.UUID {
 	return out
 }
 
-// RecordUpgradeReport 按节点回报对账升级任务（SessionBackend）。
+// RecordUpgradeReport 按节点回报对账升级任务（node 的会话层与 Hello 调）。原因码与详情由 node 规整过
+// （cleanText 是节点自报文本唯一的规整入口），这里原样落库；原因码为空记 unknown。
 // Staged：sent → staged；Failed、RolledBack：未结束、succeeded、timed_out → failed / rolled_back
 // （新进程连上判了 succeeded 之后，助手仍可能确认超时去回退，回退失败报 FAILED；超时是面板猜测；都以节点回报为准）。
 // 影响 0 行视为已处理；改到了推 nodes.changed。
@@ -348,10 +345,14 @@ func (s *Service) RecordUpgradeReport(ctx context.Context, serverID uuid.UUID, r
 		return nil
 	}
 	reason := "unknown"
-	if c := cleanText(r.ReasonCode, maxFailReasonChars); c != nil {
-		reason = *c
+	if r.ReasonCode != "" {
+		reason = r.ReasonCode
 	}
-	detail := truncateBytes(r.Detail, upgradeDetailMaxBytes)
+	var detail *string
+	if r.Detail != "" {
+		d := r.Detail
+		detail = &d
+	}
 
 	var changed bool
 	var err error
@@ -372,28 +373,25 @@ func (s *Service) RecordUpgradeReport(ctx context.Context, serverID uuid.UUID, r
 		return err
 	}
 	if changed {
-		s.serverChanged(ctx, realtime.OpUpdate, serverID)
+		s.servers.ServerChanged(ctx, serverID)
 	}
 	return nil
 }
 
-// succeedUpgradeBySHA：新 Hello 自报的摘要等于未结束任务（或这台最近一次已超时的任务）的目标 = 升级成功。
-func (s *Service) succeedUpgradeBySHA(ctx context.Context, serverID uuid.UUID, h Hello, at time.Time) error {
-	sha := agentInfo(h).BinarySHA256
-	if sha == nil {
-		return nil
-	}
-	ok, err := s.repo.SucceedServerUpgradeBySHA(ctx, serverID, *sha, at)
+// SucceedUpgradeBySHA：新 Hello 自报的摘要等于未结束任务（或这台最近一次已超时的任务）的目标 = 升级成功。
+// sha 是 node 规整过的 Hello 自报摘要（64 位小写 hex）。
+func (s *Service) SucceedUpgradeBySHA(ctx context.Context, serverID uuid.UUID, sha string, at time.Time) error {
+	ok, err := s.repo.SucceedServerUpgradeBySHA(ctx, serverID, sha, at)
 	if err != nil {
 		return err
 	}
 	if ok {
-		s.serverChanged(ctx, realtime.OpUpdate, serverID)
+		s.servers.ServerChanged(ctx, serverID)
 	}
 	return nil
 }
 
-// WatchUpgrades 超时巡检（worker 任务 node:upgrade_watch 每分钟调）。
+// WatchUpgrades 超时巡检（worker 任务 node:upgrade_watch 每分钟经 node 调）。
 func (s *Service) WatchUpgrades(ctx context.Context) (int, error) {
 	ids, err := s.repo.TimeoutServerUpgrades(ctx, s.now(), upgradeWatchBatch)
 	if err != nil {
@@ -405,7 +403,7 @@ func (s *Service) WatchUpgrades(ctx context.Context) (int, error) {
 			continue
 		}
 		seen[id] = true
-		s.serverChanged(ctx, realtime.OpUpdate, id)
+		s.servers.ServerChanged(ctx, id)
 	}
 	return len(ids), nil
 }
@@ -413,8 +411,16 @@ func (s *Service) WatchUpgrades(ctx context.Context) (int, error) {
 // pdndDownloadBase 是在线升级下发给节点的下载地址前缀，与一键安装同一个口径：设了通信域名就用它
 // （域名分工后，官网域名上的 /pdnd/ 回 404），没设用配置的 public_base_url。
 func (s *Service) pdndDownloadBase(ctx context.Context) string {
-	if base := s.installTarget(ctx).BaseURL; base != "" {
+	if base := s.installBaseURL(ctx); base != "" {
 		return base
 	}
 	return s.pdnd.origin
+}
+
+// installBaseURL 是 node 给的安装目标地址；端口没装配（只在测试里）时为空。
+func (s *Service) installBaseURL(ctx context.Context) string {
+	if s.servers == nil {
+		return ""
+	}
+	return s.servers.InstallBaseURL(ctx)
 }

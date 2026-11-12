@@ -23,7 +23,7 @@ import (
 
 func TestGenerateCAProperties(t *testing.T) {
 	now := time.Date(2026, 10, 12, 12, 0, 0, 0, time.UTC)
-	ca, keyDER, err := generateCA(now)
+	ca, keyDER, err := GenerateCA(now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestGenerateCAProperties(t *testing.T) {
 func TestFingerprintMatchesOpenSSLRecipe(t *testing.T) {
 	// 与 openssl x509 -in ca.pem -pubkey -noout | openssl pkey -pubin -outform DER | sha256sum 一致。
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	ca, _, err := generateCA(now)
+	ca, _, err := GenerateCA(now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestFingerprintMatchesOpenSSLRecipe(t *testing.T) {
 
 func TestParseCARoundTrip(t *testing.T) {
 	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
-	ca1, keyDER, err := generateCA(now)
+	ca1, keyDER, err := GenerateCA(now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestParseCARoundTrip(t *testing.T) {
 	}
 
 	serverID := uuid.MustParse("018f1234-5678-7abc-8def-0123456789ab")
-	leaf, err := ca1.issueClientCert(&otherKey.PublicKey, serverID, now)
+	leaf, err := ca1.IssueClientCert(&otherKey.PublicKey, serverID, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestParseCARoundTrip(t *testing.T) {
 
 func TestIssueClientCert(t *testing.T) {
 	now := time.Date(2026, 10, 12, 8, 0, 0, 0, time.UTC)
-	ca, _, err := generateCA(now)
+	ca, _, err := GenerateCA(now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestIssueClientCert(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ic1, err := ca.issueClientCert(&nodeKey.PublicKey, serverID, now)
+	ic1, err := ca.IssueClientCert(&nodeKey.PublicKey, serverID, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestIssueClientCert(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ic2, err := ca.issueClientCert(&nodeKey2.PublicKey, serverID, now)
+	ic2, err := ca.IssueClientCert(&nodeKey2.PublicKey, serverID, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,16 +212,16 @@ func TestParseNodeCSR(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pub, sum, err := parseNodeCSR(der)
+	pub, sum, err := ParseNodeCSR(der)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// 摘要是公钥 SPKI 的，与用它签出的证书的 spki_sha256 一致；同一把钥匙重签的 CSR 摘要不变
-	ca, _, err := generateCA(time.Now())
+	ca, _, err := GenerateCA(time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	iss, err := ca.issueClientCert(pub, uuid.New(), time.Now())
+	iss, err := ca.IssueClientCert(pub, uuid.New(), time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +233,7 @@ func TestParseNodeCSR(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := parseNodeCSR(der384); !errors.Is(err, errCSRInvalid) {
+	if _, _, err := ParseNodeCSR(der384); !errors.Is(err, ErrCSRInvalid) {
 		t.Fatalf("P-384: %v", err)
 	}
 
@@ -247,7 +247,7 @@ func TestParseNodeCSR(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := parseNodeCSR(rsaCSR); !errors.Is(err, errCSRInvalid) {
+	if _, _, err := ParseNodeCSR(rsaCSR); !errors.Is(err, ErrCSRInvalid) {
 		t.Fatalf("RSA: %v", err)
 	}
 
@@ -261,28 +261,28 @@ func TestParseNodeCSR(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := parseNodeCSR(edCSR); !errors.Is(err, errCSRInvalid) {
+	if _, _, err := ParseNodeCSR(edCSR); !errors.Is(err, ErrCSRInvalid) {
 		t.Fatalf("Ed25519: %v", err)
 	}
 
 	bad := append([]byte(nil), der...)
 	bad[len(bad)-1] ^= 0xff
-	if _, _, err := parseNodeCSR(bad); !errors.Is(err, errCSRInvalid) {
+	if _, _, err := ParseNodeCSR(bad); !errors.Is(err, ErrCSRInvalid) {
 		t.Fatalf("坏签名: %v", err)
 	}
 
-	if _, _, err := parseNodeCSR(nil); !errors.Is(err, errCSRInvalid) {
+	if _, _, err := ParseNodeCSR(nil); !errors.Is(err, ErrCSRInvalid) {
 		t.Fatalf("空 DER: %v", err)
 	}
 	long := make([]byte, 4097)
-	if _, _, err := parseNodeCSR(long); !errors.Is(err, errCSRInvalid) {
+	if _, _, err := ParseNodeCSR(long); !errors.Is(err, ErrCSRInvalid) {
 		t.Fatalf("超长 DER: %v", err)
 	}
 }
 
 func TestIssueServerCert(t *testing.T) {
 	now := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
-	ca, _, err := generateCA(now)
+	ca, _, err := GenerateCA(now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +344,7 @@ func mustURL(t *testing.T, s string) *url.URL {
 
 func TestIssueServerCertMultipleHosts(t *testing.T) {
 	now := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
-	ca, _, err := generateCA(now)
+	ca, _, err := GenerateCA(now)
 	if err != nil {
 		t.Fatal(err)
 	}

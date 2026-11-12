@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 
+	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 	idemrepo "github.com/aegispanel/aegis/internal/module/idempotency/repo"
 	idemsvc "github.com/aegispanel/aegis/internal/module/idempotency/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -260,7 +261,7 @@ func TestEnrollPG(t *testing.T) {
 	if _, err := leaf.Verify(x509.VerifyOptions{Roots: roots, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}); err != nil {
 		t.Fatalf("客户端证书应由面板 CA 签发：%v", err)
 	}
-	if id, ok := ServerIDFromCert(leaf); !ok || id != sid {
+	if id, ok := fleetsvc.ServerIDFromCert(leaf); !ok || id != sid {
 		t.Fatalf("证书里的服务器 id = %v, %v", id, ok)
 	}
 	if !strings.Contains(string(res.ChainPEM), strings.TrimSpace(string(e.ca.CertPEM()))) {

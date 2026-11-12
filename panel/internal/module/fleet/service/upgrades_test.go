@@ -9,7 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/aegispanel/aegis/internal/module/node/model"
+	"github.com/aegispanel/aegis/internal/module/fleet/model"
 )
 
 func upgradeTestTarget() PdndTarget {
@@ -31,7 +31,7 @@ func upgradeTestTarget() PdndTarget {
 func upgradeTestFacts() upgradeFacts {
 	b := strings.Repeat("b", 64)
 	return upgradeFacts{
-		Status:       ServerReady,
+		Ready:        true,
 		BinarySHA256: &b,
 		Online:       true,
 		Session: SessionUpgradeInfo{
@@ -76,7 +76,7 @@ func TestUpgradeBlockOrder(t *testing.T) {
 		},
 		{
 			name:  "not_ready",
-			facts: func() upgradeFacts { f := upgradeTestFacts(); f.Status = ServerDraft; return f }(),
+			facts: func() upgradeFacts { f := upgradeTestFacts(); f.Ready = false; return f }(),
 			want:  UpgradeBlockNotReady,
 		},
 		{
@@ -209,20 +209,5 @@ func TestPdndTargetReasonText(t *testing.T) {
 	}
 	if pdndTargetReasonText("custom_code") != "custom_code" {
 		t.Fatal("未知码应原样")
-	}
-}
-
-func TestDedupeUUIDs(t *testing.T) {
-	if len(dedupeUUIDs(nil)) != 0 {
-		t.Fatal("nil")
-	}
-	if len(dedupeUUIDs([]uuid.UUID{})) != 0 {
-		t.Fatal("空切片")
-	}
-	a := uuid.MustParse("018e0000-0000-7000-8000-000000000001")
-	b := uuid.MustParse("018e0000-0000-7000-8000-000000000002")
-	out := dedupeUUIDs([]uuid.UUID{a, b, a, b, a})
-	if len(out) != 2 || out[0] != a || out[1] != b {
-		t.Fatalf("顺序与去重: %v", out)
 	}
 }

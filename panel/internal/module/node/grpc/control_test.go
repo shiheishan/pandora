@@ -20,6 +20,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
 
+	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 	"github.com/aegispanel/aegis/internal/module/node/service"
 	"github.com/aegispanel/aegis/internal/module/node/wire"
 	usagesvc "github.com/aegispanel/aegis/internal/module/usage/service"
@@ -47,7 +48,7 @@ type fakeBackend struct {
 	ingested       []service.TrafficReport
 	has            []bool
 	renewSerials   []*big.Int
-	upgradeReports []service.UpgradeReport
+	upgradeReports []fleetsvc.UpgradeReport
 }
 
 func newFakeBackend() *fakeBackend {
@@ -132,7 +133,7 @@ func (f *fakeBackend) RecordConfigAck(context.Context, uuid.UUID, service.Config
 	return nil
 }
 
-func (f *fakeBackend) RecordUpgradeReport(_ context.Context, _ uuid.UUID, r service.UpgradeReport, _ time.Time) error {
+func (f *fakeBackend) RecordUpgradeReport(_ context.Context, _ uuid.UUID, r fleetsvc.UpgradeReport, _ time.Time) error {
 	f.mu.Lock()
 	f.upgradeReports = append(f.upgradeReports, r)
 	f.mu.Unlock()

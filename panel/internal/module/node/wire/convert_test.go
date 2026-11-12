@@ -14,6 +14,7 @@ import (
 	"google.golang.org/grpc/mem"
 	"google.golang.org/protobuf/proto"
 
+	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 	"github.com/aegispanel/aegis/internal/module/node/service"
 )
 
@@ -73,7 +74,7 @@ func TestUpgradeReportFromProto(t *testing.T) {
 		name string
 		in   *nodev1.UpgradeReport
 		ok   bool
-		want service.UpgradeReport
+		want fleetsvc.UpgradeReport
 	}{
 		{
 			name: "staged",
@@ -82,19 +83,19 @@ func TestUpgradeReportFromProto(t *testing.T) {
 				ReasonCode: "rc", Detail: "det",
 			},
 			ok:   true,
-			want: service.UpgradeReport{JobID: job, Phase: service.UpgradePhaseStaged, ReasonCode: "rc", Detail: "det"},
+			want: fleetsvc.UpgradeReport{JobID: job, Phase: fleetsvc.UpgradePhaseStaged, ReasonCode: "rc", Detail: "det"},
 		},
 		{
 			name: "failed",
 			in:   &nodev1.UpgradeReport{JobId: job.String(), Phase: nodev1.UpgradePhase_UPGRADE_PHASE_FAILED},
 			ok:   true,
-			want: service.UpgradeReport{JobID: job, Phase: service.UpgradePhaseFailed},
+			want: fleetsvc.UpgradeReport{JobID: job, Phase: fleetsvc.UpgradePhaseFailed},
 		},
 		{
 			name: "rolled_back",
 			in:   &nodev1.UpgradeReport{JobId: job.String(), Phase: nodev1.UpgradePhase_UPGRADE_PHASE_ROLLED_BACK},
 			ok:   true,
-			want: service.UpgradeReport{JobID: job, Phase: service.UpgradePhaseRolledBack},
+			want: fleetsvc.UpgradeReport{JobID: job, Phase: fleetsvc.UpgradePhaseRolledBack},
 		},
 		{name: "empty job", in: &nodev1.UpgradeReport{Phase: nodev1.UpgradePhase_UPGRADE_PHASE_STAGED}, ok: false},
 		{name: "bad job", in: &nodev1.UpgradeReport{JobId: "not-a-uuid", Phase: nodev1.UpgradePhase_UPGRADE_PHASE_STAGED}, ok: false},
@@ -236,7 +237,7 @@ func TestHelloFromProtoUpgradeFields(t *testing.T) {
 	if h.LastUpgrade == nil {
 		t.Fatal("LastUpgrade 应为非 nil")
 	}
-	if h.LastUpgrade.JobID != job || h.LastUpgrade.Phase != service.UpgradePhaseRolledBack || h.LastUpgrade.ReasonCode != "confirm_timeout" {
+	if h.LastUpgrade.JobID != job || h.LastUpgrade.Phase != fleetsvc.UpgradePhaseRolledBack || h.LastUpgrade.ReasonCode != "confirm_timeout" {
 		t.Fatalf("LastUpgrade=%+v", h.LastUpgrade)
 	}
 
@@ -260,7 +261,7 @@ func TestOutboundUpgradeToProto(t *testing.T) {
 	sig := []byte("sig")
 	msgs := outboundToProto(service.Outbound{
 		Kind: service.OutUpgrade,
-		Upgrade: service.UpgradeCommand{
+		Upgrade: fleetsvc.UpgradeCommand{
 			JobID: job, Manifest: manifest, Signature: sig,
 			BinaryURL: "https://panel.example.com/pdnd/bin/pandora-native-linux-amd64", ConfirmWithinSec: 180,
 		},

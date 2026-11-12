@@ -15,6 +15,7 @@ import (
 	catalogh "github.com/aegispanel/aegis/internal/module/catalog/handler"
 	commissionh "github.com/aegispanel/aegis/internal/module/commission/handler"
 	contenth "github.com/aegispanel/aegis/internal/module/content/handler"
+	fleeth "github.com/aegispanel/aegis/internal/module/fleet/handler"
 	giftcardh "github.com/aegispanel/aegis/internal/module/giftcard/handler"
 	guardh "github.com/aegispanel/aegis/internal/module/guard/handler"
 	guardsvc "github.com/aegispanel/aegis/internal/module/guard/service"
@@ -259,6 +260,7 @@ func newEngines(r *runtime, svc *services, hub *realtime.Hub, httpm *metrics.HTT
 		promoh.New(svc.promo),
 		subH,
 		nodeh.New(svc.node),
+		fleeth.New(svc.fleet),
 		usageh.New(svc.usage),
 		paymenth.New(svc.payment, svc.limiter),
 		orderh.New(svc.order, svc.limiter),

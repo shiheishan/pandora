@@ -39,8 +39,8 @@ const (
 	spiffePrefix = "spiffe://pandora/server/"
 )
 
-// errCSRInvalid 是节点送来的 CSR 不合法（解析失败、签名坏、不是 ECDSA P-256）。
-var errCSRInvalid = errors.New("node: CSR 不合法")
+// ErrCSRInvalid 是节点送来的 CSR 不合法（解析失败、签名坏、不是 ECDSA P-256）。
+var ErrCSRInvalid = errors.New("fleet: CSR 不合法")
 
 // CA 是面板的节点 CA；明文私钥只在内存里。
 type CA struct {
@@ -109,8 +109,8 @@ func ServerIDFromCert(cert *x509.Certificate) (uuid.UUID, bool) {
 	return parsed, true
 }
 
-// generateCA 现生成一个自签 CA 与 PKCS#8 私钥 DER。
-func generateCA(now time.Time) (*CA, []byte, error) {
+// GenerateCA 现生成一个自签 CA 与 PKCS#8 私钥 DER。
+func GenerateCA(now time.Time) (*CA, []byte, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, nil, err
@@ -157,25 +157,25 @@ func generateCA(now time.Time) (*CA, []byte, error) {
 func parseCA(certPEM, keyDER []byte) (*CA, error) {
 	block, rest := pem.Decode(certPEM)
 	if block == nil || len(bytes.TrimSpace(rest)) != 0 || block.Type != "CERTIFICATE" {
-		return nil, errors.New("node: CA 证书 PEM 无效")
+		return nil, errors.New("fleet: CA 证书 PEM 无效")
 	}
 	cert, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
-		return nil, fmt.Errorf("node: 解析 CA 证书失败: %w", err)
+		return nil, fmt.Errorf("fleet: 解析 CA 证书失败: %w", err)
 	}
 	if !cert.IsCA {
-		return nil, errors.New("node: 证书不是 CA")
+		return nil, errors.New("fleet: 证书不是 CA")
 	}
 	parsedKey, err := x509.ParsePKCS8PrivateKey(keyDER)
 	if err != nil {
-		return nil, errors.New("node: CA 私钥无效")
+		return nil, errors.New("fleet: CA 私钥无效")
 	}
 	key, ok := parsedKey.(*ecdsa.PrivateKey)
 	if !ok || key.Curve != elliptic.P256() {
-		return nil, errors.New("node: CA 私钥须为 ECDSA P-256")
+		return nil, errors.New("fleet: CA 私钥须为 ECDSA P-256")
 	}
 	if !key.PublicKey.Equal(cert.PublicKey) {
-		return nil, errors.New("node: CA 私钥与证书公钥不匹配")
+		return nil, errors.New("fleet: CA 私钥与证书公钥不匹配")
 	}
 	return &CA{
 		cert:    cert,
@@ -185,26 +185,26 @@ func parseCA(certPEM, keyDER []byte) (*CA, error) {
 	}, nil
 }
 
-// parseNodeCSR 解析并校验节点 CSR（DER），返回公钥与它的 SPKI 摘要（小写 hex，与签出证书的 spki_sha256 同算法）。
+// ParseNodeCSR 解析并校验节点 CSR（DER），返回公钥与它的 SPKI 摘要（小写 hex，与签出证书的 spki_sha256 同算法）。
 // 崩溃重试按公钥认同一个节点：ECDSA 签名带随机数，重签的 CSR 字节每次都不同。
-func parseNodeCSR(der []byte) (*ecdsa.PublicKey, string, error) {
+func ParseNodeCSR(der []byte) (*ecdsa.PublicKey, string, error) {
 	if len(der) == 0 || len(der) > 4096 {
-		return nil, "", fmt.Errorf("%w: CSR 长度非法", errCSRInvalid)
+		return nil, "", fmt.Errorf("%w: CSR 长度非法", ErrCSRInvalid)
 	}
 	csr, err := x509.ParseCertificateRequest(der)
 	if err != nil {
-		return nil, "", fmt.Errorf("%w: 解析失败", errCSRInvalid)
+		return nil, "", fmt.Errorf("%w: 解析失败", ErrCSRInvalid)
 	}
 	if err := csr.CheckSignature(); err != nil {
-		return nil, "", fmt.Errorf("%w: 签名校验失败", errCSRInvalid)
+		return nil, "", fmt.Errorf("%w: 签名校验失败", ErrCSRInvalid)
 	}
 	pub, ok := csr.PublicKey.(*ecdsa.PublicKey)
 	if !ok || pub.Curve != elliptic.P256() {
-		return nil, "", fmt.Errorf("%w: 须为 ECDSA P-256", errCSRInvalid)
+		return nil, "", fmt.Errorf("%w: 须为 ECDSA P-256", ErrCSRInvalid)
 	}
 	spki, err := x509.MarshalPKIXPublicKey(pub)
 	if err != nil {
-		return nil, "", fmt.Errorf("%w: 公钥编码失败", errCSRInvalid)
+		return nil, "", fmt.Errorf("%w: 公钥编码失败", ErrCSRInvalid)
 	}
 	sum := sha256.Sum256(spki)
 	return pub, hex.EncodeToString(sum[:]), nil
@@ -224,23 +224,23 @@ func randomSerial() (*big.Int, error) {
 	}
 }
 
-// issuedCert 是一张刚签好的客户端证书。
-type issuedCert struct {
+// IssuedCert 是一张刚签好的客户端证书。
+type IssuedCert struct {
 	Cert       *x509.Certificate
 	PEM        []byte
 	SerialHex  string
 	SPKISHA256 string
 }
 
-// issueClientCert 用 CA 给服务器签客户端证书。
-func (c *CA) issueClientCert(pub *ecdsa.PublicKey, serverID uuid.UUID, now time.Time) (issuedCert, error) {
+// IssueClientCert 用 CA 给服务器签客户端证书。
+func (c *CA) IssueClientCert(pub *ecdsa.PublicKey, serverID uuid.UUID, now time.Time) (IssuedCert, error) {
 	serial, err := randomSerial()
 	if err != nil {
-		return issuedCert{}, err
+		return IssuedCert{}, err
 	}
 	spiffe, err := url.Parse(ServerSPIFFEID(serverID))
 	if err != nil {
-		return issuedCert{}, err
+		return IssuedCert{}, err
 	}
 	tpl := &x509.Certificate{
 		SerialNumber:          serial,
@@ -255,14 +255,14 @@ func (c *CA) issueClientCert(pub *ecdsa.PublicKey, serverID uuid.UUID, now time.
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tpl, c.cert, pub, c.key)
 	if err != nil {
-		return issuedCert{}, err
+		return IssuedCert{}, err
 	}
 	leaf, err := x509.ParseCertificate(der)
 	if err != nil {
-		return issuedCert{}, err
+		return IssuedCert{}, err
 	}
 	pemBytes := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
-	return issuedCert{
+	return IssuedCert{
 		Cert:       leaf,
 		PEM:        pemBytes,
 		SerialHex:  leaf.SerialNumber.Text(16),
@@ -286,7 +286,7 @@ func (c *CA) IssueServerCert(hosts []string, now time.Time) (*tls.Certificate, e
 		}
 	}
 	if len(dns) == 0 && len(ips) == 0 {
-		return nil, errors.New("node: 服务端证书 host 为空")
+		return nil, errors.New("fleet: 服务端证书 host 为空")
 	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -322,8 +322,8 @@ func (c *CA) IssueServerCert(hosts []string, now time.Time) (*tls.Certificate, e
 	}, nil
 }
 
-// certChainPEM 返回叶子 PEM 后接 CA PEM。
-func certChainPEM(c *CA, leafPEM []byte) []byte {
+// CertChainPEM 返回叶子 PEM 后接 CA PEM。
+func CertChainPEM(c *CA, leafPEM []byte) []byte {
 	out := make([]byte, 0, len(leafPEM)+len(c.certPEM))
 	out = append(out, leafPEM...)
 	out = append(out, c.certPEM...)

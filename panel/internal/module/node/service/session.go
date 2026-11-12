@@ -28,11 +28,16 @@ import (
 	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 
+	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 )
 
 // FeatureUsersDelta 是「能收名单增量」的能力名（Hello.features / Welcome.features）。
 const FeatureUsersDelta = "users_delta"
+
+// FeatureUpgradeV1 是「能收 Command.upgrade」的能力名（Hello.features / Welcome.features）。
+// pdnd 只在 buildSerial > 0 且 root 侧助手已安装时声明。升级任务本身在 fleet 模块。
+const FeatureUpgradeV1 = "upgrade_v1"
 
 // UsersChunkSize 是 UsersFull 每块的人数。一人编码后最多约 60 字节，500 人一块不到 32 KB：
 // gRPC 的发送缓冲按档取（256 B、4 KB、16 KB、32 KB、1 MB），32 KB 到 1 MB 之间的消息一律占一块 1 MB 的缓冲，
@@ -73,7 +78,7 @@ type SessionBackend interface {
 	RecordHeartbeat(ctx context.Context, serverID uuid.UUID, nodes []NodeRuntime, m *HostMetrics, at time.Time) error
 	RecordConfigAck(ctx context.Context, serverID uuid.UUID, ack ConfigAck, at time.Time) error
 	// RecordUpgradeReport 按节点回报对账升级任务（upgrades.go）
-	RecordUpgradeReport(ctx context.Context, serverID uuid.UUID, r UpgradeReport, at time.Time) error
+	RecordUpgradeReport(ctx context.Context, serverID uuid.UUID, r fleetsvc.UpgradeReport, at time.Time) error
 }
 
 // SessionOptions 是会话管理的参数；零值项取缺省（见 withDefaults）。

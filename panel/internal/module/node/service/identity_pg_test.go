@@ -7,12 +7,10 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"database/sql"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"math/big"
@@ -24,6 +22,8 @@ import (
 
 	auditrepo "github.com/aegispanel/aegis/internal/module/audit/repo"
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
+	fleetrepo "github.com/aegispanel/aegis/internal/module/fleet/repo"
+	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 	"github.com/aegispanel/aegis/internal/module/node/repo"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
 	"github.com/aegispanel/aegis/internal/pkg/crypto"
@@ -55,13 +55,13 @@ func (f *fakeTombstones) TombstoneInstance(serverID, instanceID uuid.UUID, reaso
 }
 
 // UpgradeInfo：fakeTombstones 只关心 Tombstone，升级查询给空实现。
-func (f *fakeTombstones) UpgradeInfo(uuid.UUID) (SessionUpgradeInfo, bool) {
-	return SessionUpgradeInfo{}, false
+func (f *fakeTombstones) UpgradeInfo(uuid.UUID) (fleetsvc.SessionUpgradeInfo, bool) {
+	return fleetsvc.SessionUpgradeInfo{}, false
 }
 
 // SendUpgrade：fakeTombstones 只关心 Tombstone，下发升级给空实现。
-func (f *fakeTombstones) SendUpgrade(uuid.UUID, UpgradeCommand) bool { return false }
-func (f *fakeTombstones) Transports(uuid.UUID) map[uuid.UUID]string  { return nil }
+func (f *fakeTombstones) SendUpgrade(uuid.UUID, fleetsvc.UpgradeCommand) bool { return false }
+func (f *fakeTombstones) Transports(uuid.UUID) map[uuid.UUID]string           { return nil }
 func (f *fakeTombstones) TransportFacts(uuid.UUID) map[uuid.UUID]SessionTransportFacts {
 	return nil
 }
@@ -74,7 +74,7 @@ func (f *fakeTombstones) list() []string {
 
 type identEnv struct {
 	svc   *Service
-	ca    *CA
+	ca    *fleetsvc.CA
 	keys  *crypto.Keys
 	tombs *fakeTombstones
 	txm   *tx.Manager
@@ -122,13 +122,14 @@ func newIdentEnv(t *testing.T, committed bool) (*identEnv, context.Context) {
 	}
 	txm := tx.NewManager(d)
 	svc := New(repo.New(d), txm, auditSvc, nil)
-	ca, _, err := generateCA(time.Now())
+	ca, _, err := fleetsvc.GenerateCA(time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
 	svc.UseEnrollment(ca, InstallTarget{BaseURL: "https://panel.example.test/", Host: "node.example.test", Port: 9443})
 	tombs := &fakeTombstones{}
 	svc.UseSessions(tombs)
+	withFleet(svc, fleetrepo.New(d), txm, auditSvc)
 
 	e := &identEnv{
 		svc: svc, ca: ca, keys: keys, tombs: tombs, txm: txm, committed: committed,
@@ -381,8 +382,8 @@ func TestRenewRequiresActiveIdentityPG(t *testing.T) {
 	}
 	a := identEnroll(t, ctx, e, sid)
 	e.advance(renewWindow)
-	if _, _, err := e.svc.RenewCertificate(ctx, sid, a, []byte("bad")); !errors.Is(err, errCSRInvalid) {
-		t.Fatalf("坏 CSR 应回 errCSRInvalid，得到 %v", err)
+	if _, _, err := e.svc.RenewCertificate(ctx, sid, a, []byte("bad")); !errors.Is(err, fleetsvc.ErrCSRInvalid) {
+		t.Fatalf("坏 CSR 应回 fleetsvc.ErrCSRInvalid，得到 %v", err)
 	}
 }
 
@@ -481,62 +482,6 @@ func TestIdentityGuardPG(t *testing.T) {
 	if err := identSavepoint(t, ctx, e, `UPDATE server_identities SET status = 'active', revoked_at = NULL, revoked_reason = NULL
 		WHERE cert_serial = ?`, serialB); err == nil {
 		t.Fatal("revoked 不能回到 active")
-	}
-}
-
-func TestLoadOrCreateCAPG(t *testing.T) {
-	e, ctx := newIdentEnv(t, false)
-	// 库里可能已有别的用例（或 serve）真提交的 CA：在本回滚事务里临时绕过守卫清掉，结束时随事务回滚
-	for _, q := range []string{
-		`SET LOCAL session_replication_role = replica`,
-		`DELETE FROM node_ca`,
-		`SET LOCAL session_replication_role = origin`,
-	} {
-		if err := e.exec(ctx, q); err != nil {
-			t.Fatal(err)
-		}
-	}
-	sealer, err := e.keys.Sealer()
-	if err != nil {
-		t.Fatal(err)
-	}
-	first, err := e.svc.LoadOrCreateCA(ctx, sealer)
-	if err != nil {
-		t.Fatal(err)
-	}
-	again, err := e.svc.LoadOrCreateCA(ctx, sealer)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if first.Fingerprint() != again.Fingerprint() || string(first.CertPEM()) != string(again.CertPEM()) {
-		t.Fatal("第二次应加载同一个 CA")
-	}
-	var spki string
-	var sealed []byte
-	if err := e.row(ctx, `SELECT spki_sha256, key_sealed FROM node_ca`).Scan(&spki, &sealed); err != nil {
-		t.Fatal(err)
-	}
-	if "sha256:"+spki != first.Fingerprint() {
-		t.Fatalf("库里指纹 %s 与 CA %s 不一致", spki, first.Fingerprint())
-	}
-	sum := sha256.Sum256(first.Certificate().RawSubjectPublicKeyInfo)
-	if spki != hex.EncodeToString(sum[:]) {
-		t.Fatal("指纹不是 SPKI 的 SHA-256")
-	}
-	if len(sealed) == 0 {
-		t.Fatal("私钥应封存存库")
-	}
-	if err := identSavepoint(t, ctx, e, `UPDATE node_ca SET spki_sha256 = spki_sha256`); err == nil {
-		t.Fatal("node_ca 不许改")
-	}
-
-	// 换了主密钥打不开
-	other, err := identMasterKeys(t, 0x02).Sealer()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.svc.LoadOrCreateCA(ctx, other); err == nil {
-		t.Fatal("主密钥不对应报错")
 	}
 }
 

@@ -343,7 +343,7 @@ linters:
       - path: internal/module/subscription/handler/(subscribe|probe_frame)\.go$
         linters:
           - forbidigo
-      - path: internal/module/node/handler/pdnd_dist\.go$
+      - path: internal/module/fleet/handler/pdnd_dist\.go$
         linters:
           - forbidigo
       # CSV 下载、支付回调应答（渠道要求的正文）

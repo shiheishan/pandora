@@ -18,7 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
-	"github.com/aegispanel/aegis/internal/module/node/service"
+	"github.com/aegispanel/aegis/internal/module/fleet/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/httpx"
 )
@@ -35,7 +35,7 @@ func newPdndEngine(t *testing.T, baseURL string) *gin.Engine {
 	if err := os.WriteFile(filepath.Join(dir, service.PdndArtifactAMD64), []byte(pdndTestBinary), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	svc := service.New(nil, nil, nil, nil)
+	svc := service.New(nil, nil, nil)
 	svc.UsePdndDist(dir, baseURL)
 	New(svc).RegisterRoot(e)
 	e.GET("/:prefix/:token", func(c *gin.Context) { c.String(http.StatusOK, "sub") })
@@ -43,7 +43,7 @@ func newPdndEngine(t *testing.T, baseURL string) *gin.Engine {
 }
 
 func TestPdndInstallScriptRoute(t *testing.T) {
-	w := doPool(newPdndEngine(t, "https://panel.example.com"), http.MethodGet, "/pdnd/install.sh", "")
+	w := doReq(newPdndEngine(t, "https://panel.example.com"), http.MethodGet, "/pdnd/install.sh", "")
 	if w.Code != http.StatusOK {
 		t.Fatalf("状态码 %d：%s", w.Code, w.Body)
 	}
@@ -60,13 +60,13 @@ func TestPdndInstallScriptRoute(t *testing.T) {
 }
 
 func TestPdndInstallScriptUnsafeOrigin(t *testing.T) {
-	w := doPool(newPdndEngine(t, "http://panel.example.com"), http.MethodGet, "/pdnd/install.sh", "")
-	poolExpectErr(t, w, errs.Unavailable, "")
+	w := doReq(newPdndEngine(t, "http://panel.example.com"), http.MethodGet, "/pdnd/install.sh", "")
+	expectErr(t, w, errs.Unavailable, "")
 }
 
 func TestPdndBinaryRoute(t *testing.T) {
 	e := newPdndEngine(t, "https://panel.example.com")
-	w := doPool(e, http.MethodGet, "/pdnd/bin/"+service.PdndArtifactAMD64, "")
+	w := doReq(e, http.MethodGet, "/pdnd/bin/"+service.PdndArtifactAMD64, "")
 	if w.Code != http.StatusOK || w.Body.String() != pdndTestBinary {
 		t.Fatalf("状态码 %d body %q", w.Code, w.Body)
 	}
@@ -81,15 +81,15 @@ func TestPdndBinaryRoute(t *testing.T) {
 	}
 
 	// 白名单里但磁盘上没有：404 信封，不是 500
-	poolExpectErr(t, doPool(e, http.MethodGet, "/pdnd/bin/"+service.PdndArtifactARM64, ""), errs.NotFound, "")
+	expectErr(t, doReq(e, http.MethodGet, "/pdnd/bin/"+service.PdndArtifactARM64, ""), errs.NotFound, "")
 	for _, name := range []string{"pandora-native-linux-386", "config.json"} {
-		poolExpectErr(t, doPool(e, http.MethodGet, "/pdnd/bin/"+name, ""), errs.NotFound, "")
+		expectErr(t, doReq(e, http.MethodGet, "/pdnd/bin/"+name, ""), errs.NotFound, "")
 	}
 }
 
 func TestPdndChecksumRoute(t *testing.T) {
 	e := newPdndEngine(t, "https://panel.example.com")
-	w := doPool(e, http.MethodGet, "/pdnd/sha256/"+service.PdndArtifactAMD64, "")
+	w := doReq(e, http.MethodGet, "/pdnd/sha256/"+service.PdndArtifactAMD64, "")
 	want := fmt.Sprintf("%x  %s\n", sha256.Sum256([]byte(pdndTestBinary)), service.PdndArtifactAMD64)
 	if w.Code != http.StatusOK || w.Body.String() != want {
 		t.Fatalf("状态码 %d body %q，期望 %q", w.Code, w.Body, want)
@@ -100,13 +100,13 @@ func TestPdndChecksumRoute(t *testing.T) {
 	if ct := w.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
 		t.Fatalf("Content-Type %q", ct)
 	}
-	poolExpectErr(t, doPool(e, http.MethodGet, "/pdnd/sha256/"+service.PdndArtifactARM64, ""), errs.NotFound, "")
-	poolExpectErr(t, doPool(e, http.MethodGet, "/pdnd/sha256/pandora-native-linux-386", ""), errs.NotFound, "")
+	expectErr(t, doReq(e, http.MethodGet, "/pdnd/sha256/"+service.PdndArtifactARM64, ""), errs.NotFound, "")
+	expectErr(t, doReq(e, http.MethodGet, "/pdnd/sha256/pandora-native-linux-386", ""), errs.NotFound, "")
 }
 
 // 和订阅拉取的 /:prefix/:token 共存：两段的其他路径照旧落到订阅。
 func TestPdndRoutesCoexistWithSubscription(t *testing.T) {
-	w := doPool(newPdndEngine(t, "https://panel.example.com"), http.MethodGet, "/abc/def", "")
+	w := doReq(newPdndEngine(t, "https://panel.example.com"), http.MethodGet, "/abc/def", "")
 	if w.Code != http.StatusOK || w.Body.String() != "sub" {
 		t.Fatalf("状态码 %d body %q", w.Code, w.Body)
 	}

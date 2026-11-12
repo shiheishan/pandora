@@ -20,6 +20,8 @@ import (
 
 	auditrepo "github.com/aegispanel/aegis/internal/module/audit/repo"
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
+	fleetrepo "github.com/aegispanel/aegis/internal/module/fleet/repo"
+	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 	"github.com/aegispanel/aegis/internal/module/node/repo"
 	usagerepo "github.com/aegispanel/aegis/internal/module/usage/repo"
 	"github.com/aegispanel/aegis/internal/pkg/crypto"
@@ -38,9 +40,11 @@ const (
 )
 
 type invEnv struct {
-	svc  *Service
-	exec func(ctx context.Context, sql string, args ...any) error
-	row  func(ctx context.Context, sql string, args ...any) *sql.Row
+	svc *Service
+	// fleet 是装好的真 fleet（在线升级、发布包）
+	fleet *fleetsvc.Service
+	exec  func(ctx context.Context, sql string, args ...any) error
+	row   func(ctx context.Context, sql string, args ...any) *sql.Row
 	// mr 只在真提交环境非 nil
 	mr *miniredis.Miniredis
 	// tag 是每个用例唯一的名字后缀，夹具名字都带它
@@ -90,6 +94,7 @@ func newInvEnvMode(t *testing.T, committed bool) (*invEnv, context.Context) {
 	e.svc.UseSiteSettings(fakeSite{tz: "UTC"})
 	e.svc.UseECHSealer(fakeSealer{})
 	withUsage(e.svc, usagerepo.New(d))
+	e.fleet = withFleet(e.svc, fleetrepo.New(d), tx.NewManager(d), auditSvc)
 	return e, reqid.With(ctx, reqid.New())
 }
 
