@@ -44,51 +44,13 @@ type fakeSvc struct {
 	listRefreshes int
 	listsErr      error
 
-	publishes  int
-	publishRet service.PublishResult
-	publishErr error
-
-	decides   int
-	decideRet service.DecideResult
-	decideErr error
-
-	crowdsecSyncs int
-	crowdsecErr   error
-
-	alertRuns int
-	alertRet  service.DefenseAlertResult
-	alertErr  error
-
-	dailyRuns int
-
 	compactRuns int
 	compactErr  error
-	dailyErr    error
 }
 
 func (f *fakeSvc) CompactHistory(_ context.Context) (service.CompactResult, error) {
 	f.compactRuns++
 	return service.CompactResult{MetricsThinned: 5}, f.compactErr
-}
-
-func (f *fakeSvc) RollupDefenseDaily(_ context.Context) (int64, error) {
-	f.dailyRuns++
-	return 3, f.dailyErr
-}
-
-func (f *fakeSvc) EvaluateDefenseAlerts(_ context.Context) (service.DefenseAlertResult, error) {
-	f.alertRuns++
-	return f.alertRet, f.alertErr
-}
-
-func (f *fakeSvc) PublishDefenseRules(_ context.Context) (service.PublishResult, error) {
-	f.publishes++
-	return f.publishRet, f.publishErr
-}
-
-func (f *fakeSvc) DecideDefense(_ context.Context) (service.DecideResult, error) {
-	f.decides++
-	return f.decideRet, f.decideErr
 }
 
 func (f *fakeSvc) RefreshIPLists(_ context.Context) (int, error) {
@@ -161,9 +123,9 @@ func optsOf(p []asynq.Option) (queue string, retry int, unique, timeout time.Dur
 
 func TestPeriodicSchedule(t *testing.T) {
 	ps := New(&fakeSvc{}).Periodic()
-	// 独立节点授权到期（node:grant_expire）2026-11-12 随授权迁到 subscription 的任务
-	if len(ps) != 13 {
-		t.Fatalf("periodic: got %d want 13", len(ps))
+	// 独立节点授权到期（node:grant_expire）2026-11-12 随授权迁到 subscription 的任务；节点防御的五个 2026-11-12 随防御迁到 security 的任务
+	if len(ps) != 8 {
+		t.Fatalf("periodic: got %d want 8", len(ps))
 	}
 	e := ps[0]
 	if e.Type != TypeRetention || e.Cronspec != "44 3 * * *" {
@@ -425,146 +387,6 @@ func TestUpgradeWatchErrorWrapped(t *testing.T) {
 	if err == nil {
 		t.Fatal("want error")
 	}
-	if !errors.Is(err, sentinel) {
-		t.Fatalf("errors.Is: %v", err)
-	}
-}
-
-func TestDefensePeriodicsAndHandlers(t *testing.T) {
-	ps := New(&fakeSvc{}).Periodic()
-	find := func(typ string) jobs.Periodic {
-		for _, p := range ps {
-			if p.Type == typ {
-				return p
-			}
-		}
-		t.Fatalf("没有 %s 的定时声明", typ)
-		return jobs.Periodic{}
-	}
-	pub, dec := find(TypeDefensePublish), find(TypeDefenseDecide)
-	if pub.Cronspec != "@every 1m" || dec.Cronspec != "@every 5m" {
-		t.Fatalf("频率：%q %q", pub.Cronspec, dec.Cronspec)
-	}
-	for _, p := range []jobs.Periodic{pub, dec} {
-		queue, retry, unique, timeout := optsOf(p.Opts)
-		if queue != "low" || retry != 0 || unique <= 0 || unique >= timeoutCeiling(p.Cronspec) || timeout != 2*time.Minute {
-			t.Fatalf("%s opts: queue=%q retry=%d unique=%v timeout=%v", p.Type, queue, retry, unique, timeout)
-		}
-	}
-
-	fp := &fakeSvc{publishRet: service.PublishResult{Seq: 3, Rules: 2, Changed: true}, decideRet: service.DecideResult{Blocked: 1}}
-	mod := New(fp)
-	if err := mod.defensePublish(context.Background(), asynq.NewTask(TypeDefensePublish, nil)); err != nil || fp.publishes != 1 {
-		t.Fatalf("publish: err=%v calls=%d", err, fp.publishes)
-	}
-	if err := mod.defenseDecide(context.Background(), asynq.NewTask(TypeDefenseDecide, nil)); err != nil || fp.decides != 1 {
-		t.Fatalf("decide: err=%v calls=%d", err, fp.decides)
-	}
-	sentinel := errors.New("boom")
-	fp = &fakeSvc{publishErr: sentinel, decideErr: sentinel}
-	if err := New(fp).defensePublish(context.Background(), asynq.NewTask(TypeDefensePublish, nil)); !errors.Is(err, sentinel) {
-		t.Fatalf("publish 错误应原样包装返回：%v", err)
-	}
-	if err := New(fp).defenseDecide(context.Background(), asynq.NewTask(TypeDefenseDecide, nil)); !errors.Is(err, sentinel) {
-		t.Fatalf("decide 错误应原样包装返回：%v", err)
-	}
-}
-
-// timeoutCeiling 是定时任务去重窗口的上限：不能超过一个周期。
-func timeoutCeiling(cron string) time.Duration {
-	if cron == "@every 5m" {
-		return 5 * time.Minute
-	}
-	return time.Minute
-}
-
-func (f *fakeSvc) SyncCrowdSec(_ context.Context) (bool, error) {
-	f.crowdsecSyncs++
-	return false, f.crowdsecErr
-}
-
-func TestDefenseAlertsScheduleAndWrapsError(t *testing.T) {
-	var e *jobs.Periodic
-	ps := New(&fakeSvc{}).Periodic()
-	for i := range ps {
-		if ps[i].Type == TypeDefenseAlerts {
-			e = &ps[i]
-		}
-	}
-	if e == nil || e.Cronspec != "@every 1m" {
-		t.Fatalf("defense alerts periodic = %+v", e)
-	}
-	queue, retry, unique, timeout := optsOf(e.Opts)
-	if queue != "low" || retry != 0 || unique != 50*time.Second || timeout != time.Minute {
-		t.Fatalf("defense alerts opts: queue=%q retry=%d unique=%v timeout=%v", queue, retry, unique, timeout)
-	}
-	fp := &fakeSvc{alertRet: service.DefenseAlertResult{Raised: 2, Sent: 1}}
-	if err := New(fp).defenseAlerts(context.Background(), asynq.NewTask(TypeDefenseAlerts, nil)); err != nil || fp.alertRuns != 1 {
-		t.Fatalf("alerts: err=%v runs=%d", err, fp.alertRuns)
-	}
-	sentinel := errors.New("notify down")
-	err := New(&fakeSvc{alertErr: sentinel}).defenseAlerts(context.Background(), asynq.NewTask(TypeDefenseAlerts, nil))
-	if !errors.Is(err, sentinel) {
-		t.Fatalf("errors.Is: %v", err)
-	}
-	mux := asynq.NewServeMux()
-	New(&fakeSvc{}).Register(mux)
-	if _, pattern := mux.Handler(asynq.NewTask(TypeDefenseAlerts, nil)); pattern != TypeDefenseAlerts {
-		t.Fatalf("没注册到 mux：%q", pattern)
-	}
-}
-
-func TestDefenseDailyScheduleAndWrapsError(t *testing.T) {
-	var e *jobs.Periodic
-	ps := New(&fakeSvc{}).Periodic()
-	for i := range ps {
-		if ps[i].Type == TypeDefenseDaily {
-			e = &ps[i]
-		}
-	}
-	if e == nil || e.Cronspec != "@every 1h" {
-		t.Fatalf("defense daily periodic = %+v", e)
-	}
-	queue, retry, unique, timeout := optsOf(e.Opts)
-	if queue != "low" || retry != 0 || unique != 50*time.Minute || timeout != 2*time.Minute {
-		t.Fatalf("defense daily opts: queue=%q retry=%d unique=%v timeout=%v", queue, retry, unique, timeout)
-	}
-	fp := &fakeSvc{}
-	if err := New(fp).defenseDaily(context.Background(), asynq.NewTask(TypeDefenseDaily, nil)); err != nil || fp.dailyRuns != 1 {
-		t.Fatalf("daily: err=%v runs=%d", err, fp.dailyRuns)
-	}
-	sentinel := errors.New("db down")
-	if err := New(&fakeSvc{dailyErr: sentinel}).defenseDaily(context.Background(), asynq.NewTask(TypeDefenseDaily, nil)); !errors.Is(err, sentinel) {
-		t.Fatalf("errors.Is: %v", err)
-	}
-	mux := asynq.NewServeMux()
-	New(&fakeSvc{}).Register(mux)
-	if _, pattern := mux.Handler(asynq.NewTask(TypeDefenseDaily, nil)); pattern != TypeDefenseDaily {
-		t.Fatalf("没注册到 mux：%q", pattern)
-	}
-}
-
-func TestCrowdSecSyncScheduleAndWrapsError(t *testing.T) {
-	var e *jobs.Periodic
-	ps := New(&fakeSvc{}).Periodic()
-	for i := range ps {
-		if ps[i].Type == TypeCrowdSecSync {
-			e = &ps[i]
-		}
-	}
-	if e == nil || e.Cronspec != "@every 1m" {
-		t.Fatalf("crowdsec sync periodic = %+v", e)
-	}
-	queue, retry, unique, timeout := optsOf(e.Opts)
-	if queue != "low" || retry != 0 || unique != 50*time.Second || timeout != time.Minute {
-		t.Fatalf("crowdsec sync opts: queue=%q retry=%d unique=%v timeout=%v", queue, retry, unique, timeout)
-	}
-	fp := &fakeSvc{}
-	if err := New(fp).crowdsecSync(context.Background(), asynq.NewTask(TypeCrowdSecSync, nil)); err != nil || fp.crowdsecSyncs != 1 {
-		t.Fatalf("sync: err=%v calls=%d", err, fp.crowdsecSyncs)
-	}
-	sentinel := errors.New("lapi down")
-	err := New(&fakeSvc{crowdsecErr: sentinel}).crowdsecSync(context.Background(), asynq.NewTask(TypeCrowdSecSync, nil))
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("errors.Is: %v", err)
 	}

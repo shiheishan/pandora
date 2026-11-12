@@ -18,6 +18,7 @@ import (
 	ordertask "github.com/aegispanel/aegis/internal/module/order/task"
 	paymenttask "github.com/aegispanel/aegis/internal/module/payment/task"
 	reporttask "github.com/aegispanel/aegis/internal/module/report/task"
+	securitytask "github.com/aegispanel/aegis/internal/module/security/task"
 	subtask "github.com/aegispanel/aegis/internal/module/subscription/task"
 	supporttask "github.com/aegispanel/aegis/internal/module/support/task"
 	webhooktask "github.com/aegispanel/aegis/internal/module/webhook/task"
@@ -156,6 +157,7 @@ func modules(svc *services) []jobs.Module {
 		commissiontask.New(svc.commission),
 		subtask.New(svc.sub),
 		nodetask.New(svc.node),
+		securitytask.New(svc.security),
 		accesstask.New(svc.access),
 		supporttask.New(svc.support),
 		webhooktask.New(svc.webhook),

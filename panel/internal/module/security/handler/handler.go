@@ -17,11 +17,12 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/route"
 )
 
-// Service 是 handler 用到的 guard service 方法；*service.Service 实现它。
+// Service 是 handler 用到的 service 方法；*service.Service 实现它。
 type Service interface {
 	BehaviorService
 	ProfileService
 	ProbeService
+	DefenseService
 	GetSettings(ctx context.Context) (service.Settings, error)
 	SaveSettings(ctx context.Context, in service.Settings, reason string) (service.Settings, error)
 	ListRules(ctx context.Context, f service.RuleFilter) ([]service.Rule, int64, error)
@@ -52,6 +53,7 @@ func New(svc Service) *Handler { return &Handler{svc: svc} }
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	h.registerBehavior(v1, k)
 	h.registerProfile(v1, k)
+	h.registerDefense(v1, k)
 	v1.GET("/guard/overview", k.RequireAuth, h.overview)
 	v1.GET("/guard/settings", k.RequireAuth, h.getSettings)
 	v1.PUT("/guard/settings", k.RequireAuth, h.putSettings)

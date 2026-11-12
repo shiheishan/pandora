@@ -124,6 +124,22 @@ type Service struct {
 	memo   map[string]distinctMemo
 	// now 是测试用的时钟，nil 表示 time.Now。
 	now func() time.Time
+
+	// 节点防御（defense_*.go，2026-11-12 批 4.5b 从 node 迁入）
+	// nodes 是节点侧事实与动作（defense_ports.go 的 UseDefenseNodes）
+	nodes DefenseNodes
+	// sealer 封存规则包签名私钥（UseDefenseSealer）；没装配时不签发
+	sealer DefenseSealer
+	// grey 是外部情报灰名单（CrowdSec 决定流）的运行态（defense_greylist.go），零值可用
+	grey greylistRT
+	// alerts 把防御告警送到管理员群组（defense_alerts.go 的 UseDefenseAlerts）；没装配时评估什么都不做
+	alerts DefenseAlertSender
+	// obsStarted 记「认证来源的观察起点」已落库，之后的在线上报不再重复写（defense_replay.go）
+	obsStarted atomic.Bool
+	// logins 是面板侧的登录佐证（defense_profile.go 的 UseLoginCorroboration）
+	logins LoginCorroboration
+	// defSigner 是规则包的签名密钥缓存（defense_sign.go），零值可用
+	defSigner defenseSignerCache
 }
 
 // New 构造 guard service；lim 为 nil 时不做按来源 IP 的额外限流。
@@ -659,6 +675,7 @@ func (s *Service) Overview(ctx context.Context, hours int) (Overview, error) {
 }
 
 // MissingPorts 返回还没注入的必需端口名（见 panel-architecture.md）：来源网络分类漏接，两个按来源网络的开关会悄悄不生效。
+// 节点防御的 DefenseNodes、DefenseSealer 也必需（迁入前 node 的 ECHSealer 同样必需）；告警发送端与登录佐证是可选的，没装配时只是不发、不佐证。
 func (s *Service) MissingPorts() []string {
 	var missing []string
 	if s.class == nil {
@@ -681,6 +698,12 @@ func (s *Service) MissingPorts() []string {
 	}
 	if s.actions == nil {
 		missing = append(missing, "AccountActions")
+	}
+	if s.nodes == nil {
+		missing = append(missing, "DefenseNodes")
+	}
+	if s.sealer == nil {
+		missing = append(missing, "DefenseSealer")
 	}
 	return missing
 }

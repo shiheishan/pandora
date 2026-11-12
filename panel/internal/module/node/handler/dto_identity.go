@@ -125,3 +125,12 @@ func instancesResponseFrom(in []service.InstanceView) instancesResponse {
 	}
 	return out
 }
+
+// utcPtr 把可空时间转成 UTC（nil 原样）。
+func utcPtr(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC()
+	return &u
+}

@@ -7,33 +7,35 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	securitysvc "github.com/aegispanel/aegis/internal/module/security/service"
 )
 
 // defenseSettingsBackend 在假后端上加防御开关（DefenseSettingsBackend），revision 可在测试中改。
 type defenseSettingsBackend struct {
 	*fakeBackend
 	dmu  sync.Mutex
-	cur  DefenseSettings
+	cur  securitysvc.DefenseSettings
 	fail bool
 }
 
-func (b *defenseSettingsBackend) DefenseSettings(context.Context) (DefenseSettings, error) {
+func (b *defenseSettingsBackend) DefenseSettings(context.Context) (securitysvc.DefenseSettings, error) {
 	b.dmu.Lock()
 	defer b.dmu.Unlock()
 	if b.fail {
-		return DefenseSettings{}, context.DeadlineExceeded
+		return securitysvc.DefenseSettings{}, context.DeadlineExceeded
 	}
 	return b.cur, nil
 }
 
-func (b *defenseSettingsBackend) set(s DefenseSettings) {
+func (b *defenseSettingsBackend) set(s securitysvc.DefenseSettings) {
 	b.dmu.Lock()
 	b.cur = s
 	b.dmu.Unlock()
 }
 
 func newDefenseSettingsBackend() *defenseSettingsBackend {
-	return &defenseSettingsBackend{fakeBackend: newFakeBackend(), cur: DefenseSettings{
+	return &defenseSettingsBackend{fakeBackend: newFakeBackend(), cur: securitysvc.DefenseSettings{
 		Mode: "enforce", Level2: "enforce", Level3: "monitor", Level4: "monitor", Level5: "monitor", Revision: 1,
 	}}
 }
@@ -89,7 +91,7 @@ func TestDefenseSettingsPushedOnRevisionChange(t *testing.T) {
 		t.Fatalf("修订号没变不该重复发：%+v", got)
 	}
 
-	b.set(DefenseSettings{Mode: "monitor", Level2: "off", Level3: "enforce", Level4: "monitor", Level5: "monitor", Revision: 2})
+	b.set(securitysvc.DefenseSettings{Mode: "monitor", Level2: "off", Level3: "enforce", Level4: "monitor", Level5: "monitor", Revision: 2})
 	m.round(ctx, false, true)
 	got := defenseOutbounds(pending(s))
 	if len(got) != 1 || got[0].Defense.Revision != 2 || got[0].Defense.Mode != "monitor" || got[0].Defense.Level2 != "off" {

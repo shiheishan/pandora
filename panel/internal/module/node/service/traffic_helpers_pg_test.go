@@ -8,6 +8,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"database/sql"
+	"net/netip"
 	"sync"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/aegispanel/aegis/internal/module/node/repo"
+	securitysvc "github.com/aegispanel/aegis/internal/module/security/service"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	usagerepo "github.com/aegispanel/aegis/internal/module/usage/repo"
 	usagesvc "github.com/aegispanel/aegis/internal/module/usage/service"
@@ -87,6 +89,8 @@ type trafficEnv struct {
 	svc     *Service
 	usage   *usagesvc.Service
 	charger *fakeCharger
+	// defense 是假的节点防御端口（security 的真实现在 security 模块测）
+	defense *fakeDefense
 	hour    time.Time
 	exec    func(ctx context.Context, q string, args ...any) error
 	row     func(ctx context.Context, q string, args ...any) *sql.Row
@@ -100,10 +104,12 @@ func newTrafficEnv(t *testing.T) (*trafficEnv, context.Context) {
 	u := usagesvc.New(usagerepo.New(d), ch, testDeviceKeys{})
 	svc.UseUsage(u)
 	svc.UseSiteSettings(fakeSite{tz: "UTC"})
+	def := &fakeDefense{}
+	svc.UseDefense(def)
 	fixed := time.Now().UTC().Truncate(time.Hour).Add(30 * time.Minute)
 	svc.now = func() time.Time { return fixed }
 	e := &trafficEnv{
-		svc: svc, usage: u, charger: ch, hour: fixed.Truncate(time.Hour),
+		svc: svc, usage: u, charger: ch, defense: def, hour: fixed.Truncate(time.Hour),
 		exec: func(ctx context.Context, q string, args ...any) error { return d.Conn(ctx).Exec(q, args...).Error },
 		row:  func(ctx context.Context, q string, args ...any) *sql.Row { return d.Conn(ctx).Raw(q, args...).Row() },
 	}
@@ -178,4 +184,40 @@ func (testDeviceKeys) HMAC(info string, data []byte) []byte {
 	m := hmac.New(sha256.New, []byte("test-"+info))
 	m.Write(data)
 	return m.Sum(nil)
+}
+
+// fakeDefense 是 node 测试用的节点防御端口：记下在线入账交来的认证来源与委托的保留期清理，其余空实现。
+type fakeDefense struct {
+	mu     sync.Mutex
+	auth   [][]netip.Addr
+	purged []string
+}
+
+func (f *fakeDefense) IngestDefense(context.Context, uuid.UUID, securitysvc.DefenseReport) error {
+	return nil
+}
+
+func (f *fakeDefense) DefenseSettings(context.Context) (securitysvc.DefenseSettings, error) {
+	return securitysvc.DefenseSettings{}, nil
+}
+
+func (f *fakeDefense) DefenseSettingsFor(context.Context, uuid.UUID) (securitysvc.DefenseSettings, error) {
+	return securitysvc.DefenseSettings{}, nil
+}
+
+func (f *fakeDefense) CurrentDefenseBundle(context.Context) (securitysvc.DefenseBundleInfo, bool, error) {
+	return securitysvc.DefenseBundleInfo{}, false, nil
+}
+
+func (f *fakeDefense) RecordAuthSources(_ context.Context, ips []netip.Addr) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.auth = append(f.auth, append([]netip.Addr(nil), ips...))
+}
+
+func (f *fakeDefense) PurgeDefenseRetention(_ context.Context, table string, _ time.Time, _ int) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.purged = append(f.purged, table)
+	return 7, nil
 }

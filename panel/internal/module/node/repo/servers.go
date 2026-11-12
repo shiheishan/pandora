@@ -232,3 +232,21 @@ func (r *Repo) ServersByIDs(ctx context.Context, ids []uuid.UUID) ([]model.Serve
 	}
 	return out, nil
 }
+
+// ServerAddrRow 是一台服务器记的公网地址与 DDNS 域名（都可能为空串）。
+type ServerAddrRow struct {
+	IPv4     string `gorm:"column:ipv4"`
+	IPv6     string `gorm:"column:ipv6"`
+	DDNSHost string `gorm:"column:ddns_host"`
+}
+
+// ServerPublicAddrs 列出未删除、未退役服务器记的公网地址与 DDNS 域名，自家基础设施豁免由它推导（域名的解析在 service 层）。
+func (r *Repo) ServerPublicAddrs(ctx context.Context) ([]ServerAddrRow, error) {
+	var out []ServerAddrRow
+	err := r.d.Conn(ctx).Raw(`
+		SELECT COALESCE(host(public_ipv4), '') AS ipv4, COALESCE(host(public_ipv6), '') AS ipv6, COALESCE(ddns_host, '') AS ddns_host
+		  FROM servers
+		 WHERE (public_ipv4 IS NOT NULL OR public_ipv6 IS NOT NULL OR ddns_host IS NOT NULL)
+		   AND deleted_at IS NULL AND retired_at IS NULL`).Scan(&out).Error
+	return out, err
+}

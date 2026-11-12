@@ -352,15 +352,15 @@ func (a supportAdminNotifier) TicketActivity(ctx context.Context, n supportsvc.A
 	})
 }
 
-// nodeDefenseAlerts 让 node 的防御告警评估经 notify 往管理员群组排提醒（群组没配时 notify 什么都不写、返回 false）。
-type nodeDefenseAlerts struct{ n *notifysvc.Service }
+// defenseAlerts 让 security 的节点防御告警评估经 notify 往管理员群组排提醒（群组没配时 notify 什么都不写、返回 false）。
+type defenseAlerts struct{ n *notifysvc.Service }
 
 // NotifyAdminsDefense 转给 notify；两边的字段一一对应。
-func (a nodeDefenseAlerts) NotifyAdminsDefense(ctx context.Context, d nodesvc.DefenseAlert) (bool, error) {
+func (a defenseAlerts) NotifyAdminsDefense(ctx context.Context, d securitysvc.DefenseAlert) (bool, error) {
 	return a.n.NotifyAdminsDefense(ctx, notifysvc.DefenseAlert{Key: d.Key, Title: d.Title, Server: d.Server, Detail: d.Detail, Advice: d.Advice})
 }
 
-var _ nodesvc.DefenseAlertSender = nodeDefenseAlerts{}
+var _ securitysvc.DefenseAlertSender = defenseAlerts{}
 
 // contentSubscribeLinks 让 content 的知识库占位变量 {{subscribeUrl}} 经 subscription 取门户主体的订阅链接：
 // 多份生效订阅时取凭据最新的那份（MyLinks 已按凭据创建时间倒序）。
@@ -392,15 +392,15 @@ var (
 	_ contentsvc.SubscribeLinks       = contentSubscribeLinks{}
 )
 
-// opsDefenseAdapter 把 node 的防御视图转给 identity 的用户画像（按 IP 查，只读）。
+// opsDefenseAdapter 把 security 的节点防御视图转给 identity 的用户画像（按 IP 查，只读）。
 type opsDefenseAdapter struct {
-	node *nodesvc.Service
+	d *securitysvc.Service
 }
 
 var _ identitysvc.OpsDefense = opsDefenseAdapter{}
 
 func (a opsDefenseAdapter) UserDefense(ctx context.Context, ips []string) (identitysvc.DefenseView, error) {
-	v := a.node.UserDefense(ctx, ips)
+	v := a.d.UserDefense(ctx, ips)
 	out := identitysvc.DefenseView{Worst: v.Worst, Blocked: v.Blocked, Sources: make([]identitysvc.DefenseSource, 0, len(v.Sources))}
 	for _, s := range v.Sources {
 		row := identitysvc.DefenseSource{

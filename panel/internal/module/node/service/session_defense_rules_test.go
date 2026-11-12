@@ -6,29 +6,31 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
+	securitysvc "github.com/aegispanel/aegis/internal/module/security/service"
 )
 
 // rulesBackend 在假后端上加规则包（DefenseRulesBackend），序号可在测试中改。
 type rulesBackend struct {
 	*fakeBackend
 	rmu  sync.Mutex
-	cur  DefenseBundleInfo
+	cur  securitysvc.DefenseBundleInfo
 	have bool
 	fail bool
 }
 
-func (b *rulesBackend) CurrentDefenseBundle(context.Context) (DefenseBundleInfo, bool, error) {
+func (b *rulesBackend) CurrentDefenseBundle(context.Context) (securitysvc.DefenseBundleInfo, bool, error) {
 	b.rmu.Lock()
 	defer b.rmu.Unlock()
 	if b.fail {
-		return DefenseBundleInfo{}, false, context.DeadlineExceeded
+		return securitysvc.DefenseBundleInfo{}, false, context.DeadlineExceeded
 	}
 	return b.cur, b.have, nil
 }
 
 func (b *rulesBackend) set(seq int64) {
 	b.rmu.Lock()
-	b.cur = DefenseBundleInfo{Seq: seq, KeyID: "0123456789abcdef", PublicKey: []byte("pub"), Bundle: []byte("bundle"), Signature: []byte("sig")}
+	b.cur = securitysvc.DefenseBundleInfo{Seq: seq, KeyID: "0123456789abcdef", PublicKey: []byte("pub"), Bundle: []byte("bundle"), Signature: []byte("sig")}
 	b.have = true
 	b.rmu.Unlock()
 }

@@ -152,9 +152,10 @@ func TestRefreshIPListsStoresServesAndClassifiesPG(t *testing.T) {
 	if total, active := e.versions(t, "list_tor_exit"); total != 1 || active != 1 {
 		t.Fatalf("应只有一份且生效：%d %d", total, active)
 	}
-	ov, err := e.svc.DefenseOverview(e.ctx, 24)
-	if err != nil || len(ov.Lists) != 2 || !ov.Lists[0].Loaded || ov.Lists[1].Name != "list_aws" {
-		t.Fatalf("总览应带名单状态：%+v %v", ov.Lists, err)
+	// 给 security 防御总览的名单状态（DefenseNodes 端口）与上面同一份
+	ls, err := e.svc.DefenseListStatus(e.ctx)
+	if err != nil || len(ls) != 2 || !ls[0].Loaded || ls[1].Name != "list_aws" || ls[1].Rows6 != 1 {
+		t.Fatalf("端口给的名单状态不对：%+v %v", ls, err)
 	}
 }
 

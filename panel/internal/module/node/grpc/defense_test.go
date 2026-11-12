@@ -9,27 +9,27 @@ import (
 	nodev1 "github.com/aegispanel/nodeapi/pandora/node/v1"
 	"github.com/google/uuid"
 
-	"github.com/aegispanel/aegis/internal/module/node/service"
+	securitysvc "github.com/aegispanel/aegis/internal/module/security/service"
 )
 
 // defenseBackend 在假后端上加 IngestDefense（service.DefenseBackend）。
 type defenseBackend struct {
 	*fakeBackend
 	dmu     sync.Mutex
-	reports []service.DefenseReport
+	reports []securitysvc.DefenseReport
 }
 
-func (d *defenseBackend) IngestDefense(_ context.Context, _ uuid.UUID, r service.DefenseReport) error {
+func (d *defenseBackend) IngestDefense(_ context.Context, _ uuid.UUID, r securitysvc.DefenseReport) error {
 	d.dmu.Lock()
 	d.reports = append(d.reports, r)
 	d.dmu.Unlock()
 	return nil
 }
 
-func (d *defenseBackend) got() []service.DefenseReport {
+func (d *defenseBackend) got() []securitysvc.DefenseReport {
 	d.dmu.Lock()
 	defer d.dmu.Unlock()
-	return append([]service.DefenseReport(nil), d.reports...)
+	return append([]securitysvc.DefenseReport(nil), d.reports...)
 }
 
 // 节点在流上发的防御上报经 recvLoop 转成 service 类型并交给后端；Welcome 里声明了 defense_v1。

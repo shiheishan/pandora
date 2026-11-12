@@ -156,7 +156,7 @@ nodeapi/                         buf 生成的 Go 代码，单独的 Go module�
 | appearance | site_themes、site_slots | 主题和槽位 |
 | webhook（原 plugin） | plugin_hooks、plugin_hook_deliveries | 插件钩子 |
 | audit | audit_events、ip_cluster_reviews | 审计写入与查询、风控聚类复核 |
-| security | guard_events、guard_login_sources、guard_probe_daily、guard_pull_daily、guard_rule_hits、guard_rules、guard_verdicts（2026-11-12 由 guard 模块改名，表名不改） | 安全板块：订阅拉取与网站入口的守卫（名单、模式、风险评分与蜜罐、拦截事件）、登录来源、扫描探测统计、行为判定与案件、画像与溯源、告警 |
+| security | guard_events、guard_login_sources、guard_probe_daily、guard_pull_daily、guard_rule_hits、guard_rules、guard_verdicts（2026-11-12 由 guard 模块改名，表名不改）；node_defense_settings、node_defense_group_settings、node_defense_policies、node_defense_rules、node_defense_exemptions、node_defense_bundle、node_defense_signing_key、node_defense_status、node_defense_hourly、node_defense_daily、node_defense_watermarks、node_defense_auth_sources、node_defense_observation（节点防御，2026-11-12 批 4.5b 从 node 迁入，表名不改） | 安全板块：订阅拉取与网站入口的守卫（名单、模式、风险评分与蜜罐、拦截事件）、登录来源、扫描探测统计、行为判定与案件、画像与溯源、告警；节点防御（入账、开关与分组覆盖、规则与豁免、策略、规则包编译签发、决策、画像、告警、灰名单与 CrowdSec）。往节点推开关与规则包在 node 的会话层 |
 | idempotency | idempotency_keys | Claim、Complete、Replay |
 | report | activity_daily、revenue_report_adjustments、integrity_checks | 看板、营收报表与数据巡检结果；其余数据一律调属主 service 的聚合读接口（巡检的检查也是属主 service 的只读方法） |
 
@@ -172,7 +172,8 @@ giftcard ─► order ─► catalog
            │  └────► subscription ─► catalog
 commission ─► order（PaidHook 与 PaidOrder 类型）, ledger, identity, settings, audit
              （order 只经 PaidHook 接口回调 commission，不 import 它，不成环）
-node ─► fleet, usage, subscription, catalog, settings, access（会话收到访问留证上报后调 access 入账）
+node ─► fleet, usage, subscription, catalog, settings, access（会话收到访问留证上报后调 access 入账）, security（节点防御：入账、开关、规则包、认证来源、保留期）
+security ─► usage（扫描来源类型）；security 不 import node，服务器 / 节点 / 权限组事实与 IP 情报经它定义的 DefenseNodes 端口由 node 实现
 usage ─► subscription（扣量与 uid 换订阅；usage 不 import node，上报类型与名单判定自己定义）
 fleet ─► audit（升级审计；fleet 不 import node，服务器事实、会话与下载地址经它定义的 Servers 端口由 node 实现）
 report ─► usage（订阅流量排行、流量质量）
@@ -507,7 +508,7 @@ gRPC 端口（:9443）直接对外，由面板进程自己终结 mTLS，不经 n
 | `retention:<模块>` | 每天一次，UTC 03:40–03:59 各占一分钟（分钟表见 `.claude/rules/panel-app.md`「每日任务分钟表」），分批删到删完或到批数上限 | 5–10m | low |
 | `reconcile:user_generation` | `@every 1m`，把 queued 或租约过期的 job 重新入队 | 30s | low |
 | `node:upgrade_watch` | `@every 1m`（节点在线升级：过了 deadline 还没结束的任务记 timed_out，见 RUNBOOK 第 17 章） | 30s | low |
-| `node:defense_publish` / `node:defense_decide` / `node:crowdsec_sync` / `node:defense_alerts` | 防御体系（DEF-401～702）：规则包编译签发每分钟、决策引擎每 5 分钟、CrowdSec 决定流同步每分钟、防御告警评估每分钟（见 `docs/node-defense/`、RUNBOOK 第 18 章） | 1–2m | low |
+| `node:defense_publish` / `node:defense_decide` / `node:crowdsec_sync` / `node:defense_alerts` / `node:defense_daily` | 防御体系（DEF-401～702，4.5b 起注册在 security，任务名不变）：规则包编译签发每分钟、决策引擎每 5 分钟、CrowdSec 决定流同步每分钟、防御告警评估每分钟、按天汇总每小时（见 `docs/node-defense/`、RUNBOOK 第 18 章） | 1–2m | low |
 
 - 节点流量的小时汇总在入账时同事务写入（`node_traffic_hourly`、`node_user_traffic_hourly`），不设设计里的 `node:traffic_rollup` 任务。
 - 保留期清理覆盖的表：原有的 node_metrics、node_traffic_reports、各级流量汇总、node_alive_ips、subscription_fetch_log、activity_daily；新补的 idempotency_keys、registration_sessions、verification_codes、plugin_hook_deliveries、user_generation_jobs（结果清除后 N 天删行）、notification_deliveries、telegram_ticket_messages（与投递记录同保留期）、admin_alerts（按最近一次触发留 180 天）。各表的保留期按第 18 节 Q5。

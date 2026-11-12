@@ -12,17 +12,18 @@ import (
 	usagesvc "github.com/aegispanel/aegis/internal/module/usage/service"
 )
 
-// guardNode 把 node 的防御读接口与 usage 的在线使用读接口适配成防御中心要的节点侧端口，订阅换成账号这一步用 subscription 的主人查询，
+// guardNode 把节点防御（security 自己的）读接口与 usage 的在线使用读接口适配成防御中心要的节点侧端口，订阅换成账号这一步用 subscription 的主人查询，
 // 节点名由 node 补。
 type guardNode struct {
 	n *nodesvc.Service
+	d *securitysvc.Service
 	u *usagesvc.Service
 	s *subsvc.Service
 }
 
 // SourceFacts 取来源地址在节点防御层的现状；没有事件也没有生效规则的地址不返回。
 func (a guardNode) SourceFacts(ctx context.Context, ips []string) ([]securitysvc.NodeSourceFacts, error) {
-	v := a.n.UserDefense(ctx, ips)
+	v := a.d.UserDefense(ctx, ips)
 	out := make([]securitysvc.NodeSourceFacts, 0, len(v.Sources))
 	for _, s := range v.Sources {
 		if s.Events == 0 && !s.Blocked {
@@ -125,7 +126,7 @@ func (a guardNode) Usage(ctx context.Context, userID uuid.UUID, days int) (secur
 
 // RuleFacts 把按订阅算的节点侧事实换成按账号，同一账号多个订阅取最大值。
 func (a guardNode) RuleFacts(ctx context.Context) (map[uuid.UUID]securitysvc.NodeRuleFact, error) {
-	srcs, err := a.n.ScannerSources(ctx)
+	srcs, err := a.d.ScannerSources(ctx)
 	if err != nil {
 		return nil, err
 	}

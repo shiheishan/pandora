@@ -4,6 +4,7 @@ package service
 
 import (
 	"context"
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
@@ -53,7 +54,12 @@ func (s *Service) IngestOnline(ctx context.Context, serverID uuid.UUID, entries 
 	if err := s.usage.RecordOnline(ctx, in, s.now()); err != nil {
 		return err
 	}
-	s.recordAuthSources(ctx, kept)
+	// 认证成功过的机房 / 扫描器来源交 security 记（防御的回放与豁免用），按条目顺序摊平。
+	var ips []netip.Addr
+	for _, e := range kept {
+		ips = append(ips, e.IPs...)
+	}
+	s.defense.RecordAuthSources(ctx, ips)
 	return nil
 }
 

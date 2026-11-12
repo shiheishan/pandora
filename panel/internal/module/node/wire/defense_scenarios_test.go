@@ -6,7 +6,7 @@ import (
 
 	nodev1 "github.com/aegispanel/nodeapi/pandora/node/v1"
 
-	"github.com/aegispanel/aegis/internal/module/node/service"
+	securitysvc "github.com/aegispanel/aegis/internal/module/security/service"
 	"github.com/aegispanel/aegis/internal/pkg/defprofile"
 )
 
@@ -17,16 +17,16 @@ func TestDefenseScenarioNamesMatchWire(t *testing.T) {
 			continue
 		}
 		want := strings.ToLower(strings.TrimPrefix(name, "DEFENSE_SCENARIO_"))
-		if got := service.DefenseScenarioName(int(n)); got != want {
+		if got := securitysvc.DefenseScenarioName(int(n)); got != want {
 			t.Errorf("场景 %d：线格式 %s 应对应 %q，面板得到 %q", n, name, want, got)
 		}
 	}
-	for n, name := range service.DefenseScenarioNames {
+	for n, name := range securitysvc.DefenseScenarioNames {
 		if _, ok := nodev1.DefenseScenario_name[int32(n)]; !ok {
 			t.Errorf("面板有场景 %d(%s)，线格式没有", n, name)
 		}
 	}
-	if got := service.DefenseScenarioName(63); got != "scenario_63" {
+	if got := securitysvc.DefenseScenarioName(63); got != "scenario_63" {
 		t.Errorf("未知场景应回落成 scenario_<n>：%q", got)
 	}
 }

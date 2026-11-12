@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
+	securitysvc "github.com/aegispanel/aegis/internal/module/security/service"
 )
 
 // HostInfo 是节点自报的机器信息；采不到的项为零，落库时存「未知」（NULL）。
@@ -188,7 +189,7 @@ type Outbound struct {
 	// OutUpgrade
 	Upgrade fleetsvc.UpgradeCommand
 	// OutDefenseSettings
-	Defense DefenseSettings
+	Defense securitysvc.DefenseSettings
 	// OutDefenseRules
 	Rules DefenseRulesOut
 }

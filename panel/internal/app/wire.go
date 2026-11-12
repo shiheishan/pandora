@@ -210,14 +210,6 @@ func buildServices(r *runtime) (*services, error) {
 	// 节点访问留证（access_v1）：入账在 access 模块，node 的会话只负责协商与回 ack
 	accessSvc := accesssvc.New(accessrepo.New(r.db), txm)
 	nodeSvc.UseAccess(accessSvc)
-	// 外部情报灰名单（DEF-602）：配置不合法直接启动失败，比悄悄不生效好；密钥不进日志
-	greyCfg := nodesvc.GreylistConfig{CrowdSecURL: cfg.Defense.Greylist.CrowdSec.URL, CrowdSecKey: cfg.Defense.Greylist.CrowdSec.APIKey.Reveal()}
-	for _, l := range cfg.Defense.Greylist.Lists {
-		greyCfg.Lists = append(greyCfg.Lists, nodesvc.GreylistList{Name: l.Name, URL: l.URL, Level: l.Level})
-	}
-	if err := nodeSvc.UseGreylist(greyCfg, nil); err != nil {
-		return nil, fmt.Errorf("defense.greylist 配置不合法: %w", err)
-	}
 	// IP 归属地（ip2region 离线库）：没放数据文件只记一条 Info、归属地留空；文件在却打不开才 Warn。启动都不受影响
 	// IPv6 库同理：缺省路径指向发布包装好的文件，没有这个文件（开发机、旧发布包）只记 Info，IPv6 来源不标归属地
 	var geo *geoip.Resolver
@@ -277,12 +269,26 @@ func buildServices(r *runtime) (*services, error) {
 	securitySvc.UseBehavior(guardFetches{s: subSvc}, identitySvc, guardAccounts{id: identitySvc})
 	// 订阅水印：开关在防御设置里，订阅拉取读开关；溯源按标记查回凭据
 	securitySvc.UseMarkTracer(guardMarks{s: subSvc})
-	securitySvc.UseNodeSide(guardNode{n: nodeSvc, u: usageSvc, s: subSvc})
+	securitySvc.UseNodeSide(guardNode{n: nodeSvc, d: securitySvc, u: usageSvc, s: subSvc})
 	securitySvc.UsePaid(orderSvc)
 	authSvc.UseLoginObserver(guardSources{g: securitySvc})
 	identitySvc.UseRegistrationObserver(guardSources{g: securitySvc})
 	subSvc.UseWatermark(securitySvc)
 	securitySvc.UseTx(txm)
+	// 节点防御（批 4.5b 从 node 迁入）：security 经 DefenseNodes 向 node 要服务器、节点、权限组事实与 IP 情报、自家地址、配置纪元；
+	// node 经 Defense 交防御上报与认证来源、取开关与规则包、委托保留期清理。规则包签名私钥与 ECH 私钥用同一个封存器（AAD 不变）
+	securitySvc.UseDefenseNodes(nodeSvc)
+	securitySvc.UseDefenseSealer(sealer)
+	nodeSvc.UseDefense(securitySvc)
+	// 外部情报灰名单（DEF-602）：配置不合法直接启动失败，比悄悄不生效好；密钥不进日志。CrowdSec 在 security，公开名单并进 node 的前缀名单刷新
+	greyCfg := securitysvc.GreylistConfig{CrowdSecURL: cfg.Defense.Greylist.CrowdSec.URL, CrowdSecKey: cfg.Defense.Greylist.CrowdSec.APIKey.Reveal()}
+	for _, l := range cfg.Defense.Greylist.Lists {
+		greyCfg.Lists = append(greyCfg.Lists, securitysvc.GreylistList{Name: l.Name, URL: l.URL, Level: l.Level})
+	}
+	if err := securitySvc.UseGreylist(greyCfg, nil); err != nil {
+		return nil, fmt.Errorf("defense.greylist 配置不合法: %w", err)
+	}
+	nodeSvc.UseGreyLists(greyCfg.Lists)
 	// 内容页：发版经 catalog 校验限定套餐、门户经 subscription 取生效套餐、后台经 identity 显示作者
 	contentSvc := contentsvc.New(contentrepo.New(r.db), txm, auditSvc, catalogSvc, subSvc, identitySvc)
 	// 外观：插槽更新时间按 settings 的站点时区显示
@@ -341,12 +347,12 @@ func buildServices(r *runtime) (*services, error) {
 	identitySvc.UseOpsWallets(opsWalletAdapter{l: ledgerSvc})
 	identitySvc.UseOpsTelegram(notifySvc)
 	identitySvc.UseOpsGroupUsage(groupUsageAdapter{catalog: catalogSvc, promo: promoSvc, node: nodeSvc})
-	identitySvc.UseOpsDefense(opsDefenseAdapter{node: nodeSvc})
+	identitySvc.UseOpsDefense(opsDefenseAdapter{d: securitySvc})
 	identitySvc.UseJobQueue(queue)
 	// 溯源总览：identity 经 subscription 取拉取日志的按 IP、按用户聚合
 	identitySvc.UseTraceFetches(subSvc)
 	// 防御画像的面板侧佐证：同一个 IP 上登录过面板的账号数（审计）
-	nodeSvc.UseLoginCorroboration(defenseLogins{a: auditSvc})
+	securitySvc.UseLoginCorroboration(defenseLogins{a: auditSvc})
 	nodeSvc.UsePSKDeriver(keys)
 	// 权限组与套餐绑池：绑池表归 catalog，池归 node；node 经 catalog 读绑池、经 subscription 读在用版本、经 identity 读用户组名，
 	// catalog 发布前、向导绑池时回调 node（发布门禁、锁池）
@@ -417,7 +423,7 @@ func buildServices(r *runtime) (*services, error) {
 	supportSvc.UseAdminNotifier(supportAdminNotifier{n: notifySvc})
 	supportSvc.UseAttachmentAlerts(supportAttachmentAlerts{n: notifySvc})
 	// 节点防御告警（规则包被拒收、断路器、防御层熄火、事件激增）经 notify 往管理员群组排提醒
-	nodeSvc.UseDefenseAlerts(nodeDefenseAlerts{n: notifySvc})
+	securitySvc.UseDefenseAlerts(defenseAlerts{n: notifySvc})
 	accessSvc.UseHealthAlerts(accessHealthAlerts{n: notifySvc}, nodeSvc)
 	// 知识库占位变量：站点名与主域名经 settings，订阅链接经 subscription
 	contentSvc.UseSite(settingsSvc)

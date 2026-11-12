@@ -10,36 +10,54 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
+	securitysvc "github.com/aegispanel/aegis/internal/module/security/service"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 )
+
+// FeatureDefenseV1 是「能收防御层上报」的能力名（Hello.features / Welcome.features）。
+const FeatureDefenseV1 = "defense_v1"
+
+// DefenseBackend 是 SessionBackend 的可选扩展：实现了才收防御上报，没实现（旧测试替身）就忽略。
+type DefenseBackend interface {
+	IngestDefense(ctx context.Context, serverID uuid.UUID, r securitysvc.DefenseReport) error
+}
+
+var _ DefenseBackend = (*Service)(nil)
+
+// DefenseSettingsBackend 是 SessionBackend 的可选扩展：实现了才会把开关下发给节点。
+type DefenseSettingsBackend interface {
+	DefenseSettings(ctx context.Context) (securitysvc.DefenseSettings, error)
+}
+
+var _ DefenseSettingsBackend = (*Service)(nil)
 
 // DefenseSettingsForBackend 是 SessionBackend 的可选扩展（比 DefenseSettingsBackend 精确）：实现了才能按服务器取有效开关。
 // 一个面板管多台服务器，各池覆盖不同，所以下发的必须是「这台服务器」的有效开关，而不是全局那一份。
 type DefenseSettingsForBackend interface {
-	DefenseSettingsFor(ctx context.Context, serverID uuid.UUID) (DefenseSettings, error)
+	DefenseSettingsFor(ctx context.Context, serverID uuid.UUID) (securitysvc.DefenseSettings, error)
 }
 
 var _ DefenseSettingsForBackend = (*Service)(nil)
 
 // loadDefenseSettings 读一台服务器的有效开关；后端只实现旧的 DefenseSettingsBackend 时退回全局开关
 // （全局开关对没有覆盖的服务器就是有效开关）。读库失败时 ok 为 false，下一轮再试。
-func (m *Sessions) loadDefenseSettings(ctx context.Context, serverID uuid.UUID) (cur DefenseSettings, ok bool) {
+func (m *Sessions) loadDefenseSettings(ctx context.Context, serverID uuid.UUID) (cur securitysvc.DefenseSettings, ok bool) {
 	if be, isBackend := m.b.(DefenseSettingsForBackend); isBackend {
 		cur, err := be.DefenseSettingsFor(ctx, serverID)
 		if err != nil {
 			plog.From(ctx).Warn("读取服务器防御开关失败，稍后重试", zap.String("server", serverID.String()), zap.Error(err))
-			return DefenseSettings{}, false
+			return securitysvc.DefenseSettings{}, false
 		}
 		return cur, true
 	}
 	be, isBackend := m.b.(DefenseSettingsBackend)
 	if !isBackend {
-		return DefenseSettings{}, false
+		return securitysvc.DefenseSettings{}, false
 	}
 	cur, err := be.DefenseSettings(ctx)
 	if err != nil {
 		plog.From(ctx).Warn("读取防御开关失败，稍后重试", zap.Error(err))
-		return DefenseSettings{}, false
+		return securitysvc.DefenseSettings{}, false
 	}
 	return cur, true
 }
@@ -56,7 +74,7 @@ func (s *Session) pushDefenseFromBackend(ctx context.Context) {
 
 // pushDefenseAll 给全部在线会话发各自服务器的有效开关（每台服务器读一次；只发协商了 defense_v1 且修订号更新的）。
 func (m *Sessions) pushDefenseAll(ctx context.Context, ids []uuid.UUID) {
-	seen := make(map[uuid.UUID]DefenseSettings, len(ids))
+	seen := make(map[uuid.UUID]securitysvc.DefenseSettings, len(ids))
 	for _, id := range ids {
 		for _, s := range m.sessionsOf(id) {
 			if !s.defenseV1 {
@@ -76,7 +94,7 @@ func (m *Sessions) pushDefenseAll(ctx context.Context, ids []uuid.UUID) {
 }
 
 // pushDefense 在修订号比已发的新时排一条开关消息。会话在结束中、队列满时不发（下一轮再试）。
-func (s *Session) pushDefense(cur DefenseSettings) {
+func (s *Session) pushDefense(cur securitysvc.DefenseSettings) {
 	if !s.defenseV1 {
 		return
 	}
@@ -96,21 +114,21 @@ func (s *Session) pushDefense(cur DefenseSettings) {
 
 // DefenseRulesBackend 是 SessionBackend 的可选扩展：实现了才会把签名的规则包下发给节点。
 type DefenseRulesBackend interface {
-	CurrentDefenseBundle(ctx context.Context) (DefenseBundleInfo, bool, error)
+	CurrentDefenseBundle(ctx context.Context) (securitysvc.DefenseBundleInfo, bool, error)
 }
 
 var _ DefenseRulesBackend = (*Service)(nil)
 
 // loadDefenseRules 读最近签发的规则包；后端没实现、还没有规则包或读库失败时 ok 为 false。
-func (m *Sessions) loadDefenseRules(ctx context.Context) (info DefenseBundleInfo, ok bool) {
+func (m *Sessions) loadDefenseRules(ctx context.Context) (info securitysvc.DefenseBundleInfo, ok bool) {
 	be, isBackend := m.b.(DefenseRulesBackend)
 	if !isBackend {
-		return DefenseBundleInfo{}, false
+		return securitysvc.DefenseBundleInfo{}, false
 	}
 	info, found, err := be.CurrentDefenseBundle(ctx)
 	if err != nil {
 		plog.From(ctx).Warn("读取防御规则包失败，稍后重试", zap.Error(err))
-		return DefenseBundleInfo{}, false
+		return securitysvc.DefenseBundleInfo{}, false
 	}
 	return info, found
 }
@@ -139,7 +157,7 @@ func (m *Sessions) pushRulesAll(ctx context.Context, ids []uuid.UUID) {
 }
 
 // pushRules 在序号比已发的新时排一条规则包消息。会话在结束中、队列满时不发（下一轮再试）。
-func (s *Session) pushRules(info DefenseBundleInfo) {
+func (s *Session) pushRules(info securitysvc.DefenseBundleInfo) {
 	if !s.defenseV1 {
 		return
 	}

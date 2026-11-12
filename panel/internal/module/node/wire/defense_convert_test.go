@@ -6,11 +6,12 @@ import (
 	nodev1 "github.com/aegispanel/nodeapi/pandora/node/v1"
 
 	"github.com/aegispanel/aegis/internal/module/node/service"
+	securitysvc "github.com/aegispanel/aegis/internal/module/security/service"
 )
 
 // 开关下发的转换：修订号、总开关和 L2–L5 原样带到线上；负修订号夹成 0。
 func TestOutboundDefenseSettingsToProto(t *testing.T) {
-	msgs := outboundToProto(service.Outbound{Kind: service.OutDefenseSettings, Defense: service.DefenseSettings{
+	msgs := outboundToProto(service.Outbound{Kind: service.OutDefenseSettings, Defense: securitysvc.DefenseSettings{
 		Revision: 9, Mode: "monitor", Level2: "off", Level3: "enforce", Level4: "monitor", Level5: "monitor",
 	}})
 	if len(msgs) != 1 {
@@ -21,7 +22,7 @@ func TestOutboundDefenseSettingsToProto(t *testing.T) {
 		d.GetLevel3() != "enforce" || d.GetLevel4() != "monitor" || d.GetLevel5() != "monitor" {
 		t.Fatalf("开关转换不符：%+v", d)
 	}
-	neg := outboundToProto(service.Outbound{Kind: service.OutDefenseSettings, Defense: service.DefenseSettings{Revision: -1}})
+	neg := outboundToProto(service.Outbound{Kind: service.OutDefenseSettings, Defense: securitysvc.DefenseSettings{Revision: -1}})
 	if neg[0].GetDefenseSettings().GetRevision() != 0 {
 		t.Fatal("负修订号应夹成 0")
 	}

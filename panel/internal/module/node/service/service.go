@@ -8,7 +8,6 @@ package service
 import (
 	"context"
 	"net/netip"
-	"sync/atomic"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -84,19 +83,8 @@ type Service struct {
 	intel ipIntelRT
 	// lists 是前缀名单（Tor 出口、云厂商地址段）的运行态与拉取配置（ip_lists.go），零值可用
 	lists ipListRT
-	// grey 是外部情报灰名单（CrowdSec 决定流）的运行态（defense_greylist.go），零值可用
-	grey greylistRT
-	// alerts 把防御告警送到管理员群组（defense_alerts.go 的 UseDefenseAlerts）；没装配时评估什么都不做
-	alerts DefenseAlertSender
-
-	// obsStarted 记「认证来源的观察起点」已落库，之后的在线上报不再重复写（defense_replay.go）
-	obsStarted atomic.Bool
-
-	// logins 是面板侧的登录佐证（defense_profile.go 的 UseLoginCorroboration）
-	logins LoginCorroboration
-
-	// defSigner 是规则包的签名密钥缓存（defense_sign.go），零值可用
-	defSigner defenseSignerCache
+	// defense 是节点防御（security 模块，defense_port.go 的 UseDefense）：入账、开关、规则包、保留期
+	defense Defense
 
 	// rt 实时推送（realtime.go 的 UseRealtime）；nil 时不推
 	rt *realtime.Publisher
@@ -138,6 +126,7 @@ func (s *Service) MissingPorts() []string {
 		{"IdemCompleter", s.idem != nil},
 		{"Usage", s.usage != nil},
 		{"Fleet", s.fleet != nil},
+		{"Defense", s.defense != nil},
 		{"ServingSubscriptions", s.subs != nil},
 		{"ServingUsers", s.users != nil},
 		{"PlanVersions", s.versions != nil},

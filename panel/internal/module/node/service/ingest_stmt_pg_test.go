@@ -14,6 +14,8 @@ import (
 func TestIngestStatementCountsPG(t *testing.T) {
 	e, ctx := newTrafficEnv(t)
 	f := newTrafficFixture(t, ctx, e)
+	// 在线入账之后的认证来源记录在 security（4.5b 起），装真的才与拆分前同口径
+	withSecurity(t, e)
 	sqlOf := func(name string, fn func(context.Context) error) int64 {
 		t.Helper()
 		stats := reqstats.New()

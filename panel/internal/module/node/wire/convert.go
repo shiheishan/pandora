@@ -16,6 +16,7 @@ import (
 	accesssvc "github.com/aegispanel/aegis/internal/module/access/service"
 	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 	"github.com/aegispanel/aegis/internal/module/node/service"
+	securitysvc "github.com/aegispanel/aegis/internal/module/security/service"
 )
 
 // reportIDPattern 是流量上报编号的合法形状（proto：1–64 个 [A-Za-z0-9._:-]）。
@@ -165,8 +166,8 @@ func OnlineFromProto(o *nodev1.OnlineIPs) []service.OnlineEntry {
 }
 
 // DefenseFromProto 转防御上报；来源地址解析不了的桶丢掉（其余校验在 service.IngestDefense）。
-func DefenseFromProto(d *nodev1.DefenseReport) service.DefenseReport {
-	out := service.DefenseReport{
+func DefenseFromProto(d *nodev1.DefenseReport) securitysvc.DefenseReport {
+	out := securitysvc.DefenseReport{
 		BootID:         d.GetBootId(),
 		BatchSeq:       d.GetBatchSeq(),
 		WindowStart:    time.UnixMilli(d.GetWindowStartUnixMs()).UTC(),
@@ -174,7 +175,7 @@ func DefenseFromProto(d *nodev1.DefenseReport) service.DefenseReport {
 		DroppedBuckets: d.GetDroppedBuckets(),
 	}
 	if st := d.GetStats(); st != nil {
-		out.Stats = service.DefenseStats{
+		out.Stats = securitysvc.DefenseStats{
 			ThrottledHandshakes: st.GetThrottledHandshakes(), RefusedFallbacks: st.GetRefusedFallbacks(), Tarpitted: st.GetTarpitted(),
 			UDPObserved: st.GetUdpObserved(), WouldDegrade: st.GetWouldDegrade(), WouldTarpit: st.GetWouldTarpit(),
 			DegradedEvents: st.GetDegradedEvents(), Panics: st.GetPanics(), TrackedSources: st.GetTrackedSources(),
@@ -187,13 +188,13 @@ func DefenseFromProto(d *nodev1.DefenseReport) service.DefenseReport {
 		}
 	}
 	// 桶数超限的整份交给 service 拒收（长度要原样带过去），所以这里不截断。
-	out.Buckets = make([]service.DefenseBucket, 0, len(d.GetBuckets()))
+	out.Buckets = make([]securitysvc.DefenseBucket, 0, len(d.GetBuckets()))
 	for _, b := range d.GetBuckets() {
 		ip, err := netip.ParseAddr(strings.TrimSpace(b.GetSource()))
 		if err != nil {
 			continue
 		}
-		out.Buckets = append(out.Buckets, service.DefenseBucket{
+		out.Buckets = append(out.Buckets, securitysvc.DefenseBucket{
 			Source: ip, Scenario: int(b.GetScenario()), Count: b.GetCount(),
 			FirstAt: time.UnixMilli(b.GetFirstUnixMs()).UTC(), LastAt: time.UnixMilli(b.GetLastUnixMs()).UTC(),
 			Inbound: b.GetInbound(), Level: int(b.GetLevel()), Authenticated: b.GetAuthenticated(), ObserveOnly: b.GetObserveOnly(),

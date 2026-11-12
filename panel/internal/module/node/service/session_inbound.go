@@ -10,6 +10,7 @@ import (
 
 	"go.uber.org/zap"
 
+	securitysvc "github.com/aegispanel/aegis/internal/module/security/service"
 	usagesvc "github.com/aegispanel/aegis/internal/module/usage/service"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 )
@@ -95,14 +96,14 @@ func (s *Session) HandleRenew(ctx context.Context, certSerial *big.Int, csrDER [
 
 // HandleDefense 入账一份防御上报。后端没实现 DefenseBackend 就忽略；报告不合规记 Warn 丢弃，落库失败记 Error
 // （防御上报是遥测，不重发：节点下个窗口会带新的）。
-func (s *Session) HandleDefense(ctx context.Context, r DefenseReport) {
+func (s *Session) HandleDefense(ctx context.Context, r securitysvc.DefenseReport) {
 	be, ok := s.m.b.(DefenseBackend)
 	if !ok {
 		return
 	}
 	switch err := be.IngestDefense(ctx, s.serverID, r); {
 	case err == nil:
-	case errors.Is(err, ErrDefenseReportInvalid):
+	case errors.Is(err, securitysvc.ErrDefenseReportInvalid):
 		s.log(ctx).Warn("防御上报不合规，丢弃", zap.String("boot_id", r.BootID), zap.Uint64("batch_seq", r.BatchSeq))
 	default:
 		s.log(ctx).Error("记录防御上报失败", zap.Error(err))
