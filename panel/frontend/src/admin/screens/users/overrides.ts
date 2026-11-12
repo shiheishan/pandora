@@ -1,32 +1,10 @@
-import { formatBytes } from '../../../core/format'
-import type { SubscriptionRow } from './schemas'
 import { GiB, QUOTA_MAX_BYTES } from './subEdit'
 
-// 一份订阅的长期覆盖（每期流量、限速，Go 迁移 00135、subscription service/overrides.go）在后台的显示与输入口径
+// 一份订阅的长期覆盖（每期流量、限速，Go 迁移 00135、subscription service/overrides.go）在后台「调整」表单里的输入口径
 
 const TRAFFIC_MSG = '每期流量须在 0 到 10 TiB 之间'
 const SPEED_MSG = '限速须在 0.001 到 10000 Mbps 之间'
 const MAX_KBPS = 10_000_000
-
-type Source = 'override' | 'plan'
-
-/** 每期流量：生效值、来源与套餐规定（null = 不限） */
-export function cycleTrafficView(
-  s: Pick<SubscriptionRow, 'traffic_override' | 'traffic_override_bytes' | 'plan_traffic_bytes'>,
-): { text: string; source: Source; planText: string } {
-  const bytesText = (b: number | null) => (b === null ? '不限' : formatBytes(b))
-  const planText = bytesText(s.plan_traffic_bytes)
-  if (s.traffic_override === 'plan') return { text: planText, source: 'plan', planText }
-  return { text: s.traffic_override === 'unlimited' ? '不限' : bytesText(s.traffic_override_bytes), source: 'override', planText }
-}
-
-/** 限速：生效值、来源与套餐规定（kbps 显示成 Mbps；null / 0 = 不限速） */
-export function speedView(s: Pick<SubscriptionRow, 'throttle_override_kbps' | 'plan_throttle_kbps'>): { text: string; source: Source; planText: string } {
-  const kbpsText = (k: number | null) => (k === null || k === 0 ? '不限速' : `${k / 1000} Mbps`)
-  const planText = kbpsText(s.plan_throttle_kbps)
-  if (s.throttle_override_kbps === null) return { text: planText, source: 'plan', planText }
-  return { text: kbpsText(s.throttle_override_kbps), source: 'override', planText }
-}
 
 /** 每期流量输入（GiB，可带小数，必填）→ 字节；越界或不合法 → { error }（同后端文案） */
 export function parseTrafficGiB(v: string): { bytes: number } | { error: string } {

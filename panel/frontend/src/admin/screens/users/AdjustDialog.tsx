@@ -1,31 +1,32 @@
 import { useState } from 'react'
-import { z } from 'zod'
 import { useApi } from '../../../shell/runtime'
 import { Button, Input, Modal, Select, TextArea, useToast } from '../../../ui'
 import { useFailure } from '../../actions'
-import { usePlanOptions, type SubscriptionRow } from './api'
+import { adjustedSchema, usePlanOptions, type SubscriptionRow } from './api'
 import { adjustDiff, initialAdjustForm, isOneTime, periodEditable, type AdjustForm, type AdjustKey, type AdjustMode } from './adjust'
 import { changePlanCandidates } from './detail'
 import { subName, trafficQuota } from './model'
 import css from './Adjust.module.css'
 import ucss from './Users.module.css'
 
-const adjustedSchema = z.object({ applied: z.array(z.string()) }).strict()
-
 /**
  * 「调整」：一屏改这一份的套餐、流量、已用、到期、限速、设备数与属主的后台备注（用户 2026-11-10 定，向 Xboard 的单表单靠拢）。
  * 只交改了的项，先「预览改动」逐项看改前 → 改后再提交；后端一个事务、逐项审计，不填原因、不动钱，用户端不显示调整字样。
+ * 菜单里的换套餐、改到期、改每期流量、改限速、改设备上限是它的快捷方式（4.7）：传 focus，打开时焦点落在那一项、那一项底色标出。
  */
 export function AdjustDialog({
   subscription,
   note,
   now,
+  focus = null,
   onClose,
   onDone,
 }: {
   subscription: SubscriptionRow | null
   note: string | null
   now: Date
+  /** 从快捷方式打开时要定位的那一项 */
+  focus?: AdjustKey | null
   onClose: () => void
   onDone: () => void
 }) {
@@ -39,7 +40,7 @@ export function AdjustDialog({
   const [errors, setErrors] = useState<Partial<Record<AdjustKey, string>>>({})
   const [busy, setBusy] = useState(false)
 
-  // 只认订阅 id 填初值（详情重拉会换新对象，不能因此清掉正在填的值），同 DeviceLimitDialog
+  // 只认订阅 id 填初值（详情重拉会换新对象，不能因此清掉正在填的值）
   const [openedFor, setOpenedFor] = useState<string | null>(null)
   const subId = subscription?.id ?? null
   if (subId !== openedFor) {
@@ -64,6 +65,9 @@ export function AdjustDialog({
     setForm({ ...form, [key]: value })
     setErrors((e) => ({ ...e, [err]: undefined }))
   }
+  // 定位：焦点落在这一项的第一个控件上（弹窗认 data-autofocus），这一项的字段标底色
+  const at = (key: AdjustKey) => focus === key
+  const mark = (key: AdjustKey, extra?: string) => [extra, at(key) ? css.focus : undefined].filter(Boolean).join(' ') || undefined
   const modes = (unlimited: string, withPlan = true): { value: AdjustMode; label: string }[] => [
     ...(withPlan ? [{ value: 'plan' as const, label: '跟随套餐' }] : []),
     { value: 'limit', label: '填具体值' },
@@ -152,7 +156,8 @@ export function AdjustDialog({
           <p className={ucss.dialogText}>只改你动过的项，其余不变；下一步会列出改前 → 改后再提交。不建订单、不动余额。</p>
           <div className={css.grid}>
             <Select
-              fieldClassName={css.wide}
+              fieldClassName={mark('plan_id', css.wide)}
+              data-autofocus={at('plan_id')}
               label="套餐"
               options={[{ value: s.plan_id, label: `${s.plan_name}（现在）` }, ...candidates.map((p) => ({ value: p.id, label: p.name }))]}
               value={form.plan}
@@ -162,6 +167,8 @@ export function AdjustDialog({
             />
             <Select
               label={oneTime ? '流量（总量）' : '每期流量'}
+              fieldClassName={mark('traffic')}
+              data-autofocus={at('traffic')}
               options={modes('不限', !oneTime)}
               value={form.trafficMode}
               disabled={!hasQuota}
@@ -170,6 +177,7 @@ export function AdjustDialog({
             />
             <Input
               label="流量（GiB）"
+              fieldClassName={mark('traffic')}
               inputMode="decimal"
               mono
               value={form.trafficGiB}
@@ -188,6 +196,8 @@ export function AdjustDialog({
             />
             <Input
               label="到期时间"
+              fieldClassName={mark('period_end')}
+              data-autofocus={at('period_end') || undefined}
               type="datetime-local"
               value={form.periodEnd}
               disabled={!endEditable}
@@ -197,12 +207,15 @@ export function AdjustDialog({
             />
             <Select
               label="限速"
+              fieldClassName={mark('throttle_kbps')}
+              data-autofocus={at('throttle_kbps')}
               options={modes('不限速')}
               value={form.speedMode}
               onChange={(e) => set('speedMode', e.target.value as AdjustMode, 'throttle_kbps')}
             />
             <Input
               label="限速（Mbps）"
+              fieldClassName={mark('throttle_kbps')}
               inputMode="decimal"
               mono
               value={form.speedMbps}
@@ -212,12 +225,15 @@ export function AdjustDialog({
             />
             <Select
               label="设备数"
+              fieldClassName={mark('device_limit')}
+              data-autofocus={at('device_limit')}
               options={modes('不限')}
               value={form.devicesMode}
               onChange={(e) => set('devicesMode', e.target.value as AdjustMode, 'device_limit')}
             />
             <Input
               label="同时在线设备（台）"
+              fieldClassName={mark('device_limit')}
               inputMode="numeric"
               mono
               value={form.devices}

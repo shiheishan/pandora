@@ -14,7 +14,7 @@ import { planOrderSchema, planResponseSchema, plansSchema } from '../../src/admi
 import { switchesResponse, switchSaved } from '../../src/admin/screens/security/schemas'
 import { templatesResponse, templateSaved } from '../../src/admin/screens/system/schemas'
 import { okSchema as ticketOk, ticketDetailSchema } from '../../src/admin/screens/tickets/api'
-import { okSchema as usersOk } from '../../src/admin/screens/users/api'
+import { adjustedSchema } from '../../src/admin/screens/users/api'
 import { linksSchema } from '../../src/portal/screens/common/subscriptions'
 import { NOTIFICATION_LIMIT, notificationSchema } from '../../src/portal/screens/messages/api'
 import { lastHeaders, pageClient, record, state } from './harness'
@@ -90,8 +90,9 @@ describe('幂等：2xx 同键重放与换请求体 409', () => {
 // ============================================================================
 
 describe('各模块写操作的响应能被页面 schema 解析', () => {
-  writeCase('users/tabs.tsx DeviceLimit', 'v1/subscriptions/{id}/device-limit', '用户：改设备上限', async () => {
-    await pageClient('admin').post(`v1/subscriptions/${s.subscription_id}/device-limit`, usersOk, { body: { limit: 5 } })
+  writeCase('users/AdjustDialog.tsx AdjustDialog', 'v1/subscriptions/{id}/adjust', '用户：经「调整」改设备上限', async () => {
+    const r = await pageClient('admin').post(`v1/subscriptions/${s.subscription_id}/adjust`, adjustedSchema, { body: { devices: { limit: 5 } } })
+    expect(r.applied).toEqual(['device_limit'])
   })
 
   writeCase('marketing/Gifts.tsx CodeRow', 'v1/gift-cards/codes/{id}/toggle', '营销：停用再恢复一张礼品卡码', async () => {

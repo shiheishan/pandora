@@ -1,20 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { cycleTrafficView, parseSpeedKbps, parseTrafficGiB, speedView } from './overrides'
+import { parseSpeedKbps, parseTrafficGiB } from './overrides'
 import { GiB } from './subEdit'
 
-describe('长期覆盖的显示与输入', () => {
-  it('每期流量：跟随套餐、单独设置、不限', () => {
-    expect(cycleTrafficView({ traffic_override: 'plan', traffic_override_bytes: null, plan_traffic_bytes: 100 * GiB })).toMatchObject({ source: 'plan', planText: '100 GB' })
-    expect(cycleTrafficView({ traffic_override: 'limit', traffic_override_bytes: 30 * GiB, plan_traffic_bytes: 100 * GiB })).toMatchObject({ source: 'override', text: '30.0 GB' })
-    expect(cycleTrafficView({ traffic_override: 'unlimited', traffic_override_bytes: null, plan_traffic_bytes: null })).toEqual({ source: 'override', text: '不限', planText: '不限' })
-  })
-
-  it('限速：0 与 null 都是不限速，kbps 显示成 Mbps', () => {
-    expect(speedView({ throttle_override_kbps: null, plan_throttle_kbps: 10000 })).toEqual({ source: 'plan', text: '10 Mbps', planText: '10 Mbps' })
-    expect(speedView({ throttle_override_kbps: 0, plan_throttle_kbps: 10000 })).toMatchObject({ source: 'override', text: '不限速' })
-    expect(speedView({ throttle_override_kbps: 2048, plan_throttle_kbps: null })).toEqual({ source: 'override', text: '2.048 Mbps', planText: '不限速' })
-  })
-
+describe('长期覆盖的输入', () => {
   it('每期流量输入：GiB 转字节，越界或乱写报错', () => {
     expect(parseTrafficGiB(' 30 ')).toEqual({ bytes: 30 * GiB })
     expect(parseTrafficGiB('0')).toEqual({ bytes: 0 })

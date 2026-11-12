@@ -4,9 +4,9 @@ import { href, navigate } from '../../../core/router'
 import { Button, Empty, Menu, Table, Tag, type MenuEntry } from '../../../ui'
 import { Callout, Row, RowList, SectionTitle } from '../../kit'
 import { subActions, type SubActionKey } from './detail'
+import { ADJUST_SHORTCUTS, isAdjustShortcut, type AdjustKey } from './adjust'
 import { AdjustDialog } from './AdjustDialog'
 import { BalanceEntries } from './BalanceEntries'
-import { DeviceLimitDialog } from './DeviceLimitDialog'
 import { BalanceForm, RevealDialog, RotateDialog, TerminateDialog } from './dialogs'
 import { ExtendDialog } from './ExtendDialog'
 import { GrantTrafficDialog } from './GrantTrafficDialog'
@@ -24,14 +24,15 @@ import {
   trafficQuota,
   trafficView,
 } from './model'
-import { CycleTrafficDialog, SpeedDialog } from './OverrideDialogs'
-import { ChangePlanDialog, PeriodEndDialog, QuotaLimitDialog, ResetTrafficDialog } from './SubEditDialogs'
+import { QuotaLimitDialog, ResetTrafficDialog } from './SubEditDialogs'
 import css from './Subs.module.css'
 
-// 菜单里能打开对话框的操作（order 直接跳订单页，不落状态）
+// 菜单里能打开对话框的操作（order 直接跳订单页，不落状态）。换套餐、改到期、改每期流量、改限速、改设备上限是「调整」的快捷方式，
+// 落成 adjust 并带上要定位的那一项（4.7）
 type RowAction = {
-  kind: 'adjust' | 'extend' | 'traffic' | 'reset' | 'period' | 'quota' | 'devices' | 'cycleTraffic' | 'speed' | 'plan' | 'reveal' | 'rotate' | 'terminate'
+  kind: 'adjust' | 'extend' | 'traffic' | 'reset' | 'quota' | 'reveal' | 'rotate' | 'terminate'
   id: string
+  focus?: AdjustKey
 }
 
 export function SubscriptionsTab({ d, now }: { d: UserDetail; now: Date }) {
@@ -48,6 +49,10 @@ export function SubscriptionsTab({ d, now }: { d: UserDetail; now: Date }) {
   const run = (key: SubActionKey, s: SubscriptionRow) => {
     if (key === 'order') {
       navigate('/billing/orders', { query: { new: d.id, sub: s.id } })
+      return
+    }
+    if (isAdjustShortcut(key)) {
+      setAction({ kind: 'adjust', id: s.id, focus: ADJUST_SHORTCUTS[key] })
       return
     }
     setAction({ kind: key, id: s.id })
@@ -186,24 +191,20 @@ export function SubscriptionsTab({ d, now }: { d: UserDetail; now: Date }) {
         onClose={close}
         onDone={done}
       />
-      <PeriodEndDialog
-        subscription={action?.kind === 'period' ? targetSub : null}
-        open={action?.kind === 'period'}
-        onClose={close}
-        onDone={done}
-        now={now}
-      />
       <QuotaLimitDialog
         subscription={action?.kind === 'quota' ? targetSub : null}
         open={action?.kind === 'quota'}
         onClose={close}
         onDone={done}
       />
-      <DeviceLimitDialog subscription={action?.kind === 'devices' ? targetSub : null} onClose={close} onDone={done} />
-      <ChangePlanDialog subscription={action?.kind === 'plan' ? targetSub : null} onClose={close} onDone={done} />
-      <CycleTrafficDialog subscription={action?.kind === 'cycleTraffic' ? targetSub : null} onClose={close} onDone={done} />
-      <SpeedDialog subscription={action?.kind === 'speed' ? targetSub : null} onClose={close} onDone={done} />
-      <AdjustDialog subscription={action?.kind === 'adjust' ? targetSub : null} note={d.admin_note} now={now} onClose={close} onDone={done} />
+      <AdjustDialog
+        subscription={action?.kind === 'adjust' ? targetSub : null}
+        note={d.admin_note}
+        now={now}
+        focus={action?.focus ?? null}
+        onClose={close}
+        onDone={done}
+      />
     </>
   )
 }

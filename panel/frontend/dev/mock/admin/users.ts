@@ -8,7 +8,7 @@ import { nodeAccessRoutes } from './users-node-access.ts'
 import { trafficRoutes } from './users-traffic.ts'
 import { userTimelineRoutes } from './users-timeline.ts'
 import { opsRoutes } from './users-ops.ts'
-import { subEditRoutes } from './users-sub-edit.ts'
+import { subEditRoutes, subEditSteps } from './users-sub-edit.ts'
 import { adjustRoutes } from './users-adjust.ts'
 
 // ---------------------------------------------------------------------------
@@ -685,25 +685,13 @@ const users_: MockModule = {
       ctx.send(200, { ok: true })
     },
 
-    // 单订阅设备上限：无 reauth、无幂等；limit 0–1000 或 null（R12：不存在 404）
-    'POST /v1/subscriptions/:id/device-limit': async (ctx) => {
-      const body = await ctx.body()
-      if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
-      const limit = body.limit
-      if (limit !== null && !(typeof limit === 'number' && Number.isInteger(limit) && limit >= 0 && limit <= 1000)) return ctx.fail(422, 'validation_failed', '设备数需在 0 到 1000 之间')
-      const sub = users.flatMap((u) => u.subs).find((s) => s.id === ctx.params.id)
-      if (!sub) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
-      sub.device_limit_override = limit as number | null
-      ctx.send(200, { ok: true })
-    },
-
     // 运营类：用户组增删改、批量运营、设备策略、流量重置（users-ops.ts）
     ...opsRoutes({ users, groups: GROUPS, current, matches: matchesUserFilter, effectiveLimit, exclusivePools: exclusivePoolsOf }),
-    // 后台改邮箱 / 显示名与备注 / 邀请人、注销（users-edit.ts）；改单份订阅的到期与流量上限（users-sub-edit.ts）
+    // 后台改邮箱 / 显示名与备注 / 邀请人、注销（users-edit.ts）；改单份订阅的流量上限（users-sub-edit.ts）
     ...editRoutes({ users }),
     ...subEditRoutes({ users }),
-    // 「调整」表单：逐项交给上面的单项路由，失败整笔还原（users-adjust.ts）
-    ...adjustRoutes({ users, route: (key) => users_.routes![key]! }),
+    // 「调整」表单：逐项交给 users-sub-edit.ts 的内部步骤与上面的备注、上限路由，失败整笔还原（users-adjust.ts）
+    ...adjustRoutes({ users, route: (key) => users_.routes![key]!, steps: subEditSteps({ users }) }),
     // 余额流水（只读，users-ledger.ts）
     ...ledgerRoutes(ledgerDeps),
     // 邀请与佣金（只读，users-referral.ts）

@@ -22,42 +22,10 @@ function findSub(users: User[], subId: string | undefined): { user: User; sub: S
 }
 
 // ---------------------------------------------------------------------------
-// 后台改单份订阅的到期时间与流量上限（与 subscription handler/admin_edit.go 同形）
+// 后台改单份订阅的流量上限（与 subscription handler/admin_edit.go 同形）
 // ---------------------------------------------------------------------------
 export function subEditRoutes(store: { users: User[] }): Record<string, MockRoute> {
   return {
-    'POST /v1/subscriptions/:id/period-end': async (ctx) => {
-      const body = await ctx.body()
-      if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
-      const hit = findSub(store.users, ctx.params.id)
-      if (!hit) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
-      const { sub } = hit
-      if (sub.status !== 'active') return ctx.fail(409, 'conflict', '只能改正在生效的订阅；已过期的请用「加时长」救回')
-      const reasonErr = reasonProblem(body.reason)
-      if (reasonErr) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { reason: reasonErr })
-
-      const raw = typeof body.period_end === 'string' ? body.period_end : ''
-      const t = Date.parse(raw)
-      if (!raw || Number.isNaN(t)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { period_end: '时间格式不正确' })
-      const now = Date.now()
-      const max = new Date(now)
-      max.setFullYear(max.getFullYear() + 10)
-      if (!(t > now) || t > max.getTime()) {
-        return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { period_end: '到期时间须晚于现在，且不超过 10 年' })
-      }
-
-      const previous_end = sub.current_period_end ?? new Date(now).toISOString()
-      const period_end = new Date(t).toISOString()
-      sub.current_period_end = period_end
-      sub.permanent = false
-      ctx.send(200, {
-        subscription_id: sub.id,
-        user_id: hit.user.id,
-        previous_end,
-        period_end,
-      })
-    },
-
     'POST /v1/subscriptions/:id/quota': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
@@ -83,14 +51,48 @@ export function subEditRoutes(store: { users: User[] }): Record<string, MockRout
       sub.traffic_limit = limit as number | null
       ctx.send(200, { ok: true })
     },
+  }
+}
 
-    // 后台换套餐（与 subscription handler/admin_edit.go 的 adminChangePlan、service/admin_plan.go 同口径）：
+/**
+ * 「调整」的内部步骤（4.7 起不再是单独的接口，同 Go 删了路由、留着 service 方法）：
+ * 换套餐、每期流量、到期、限速、设备数，校验与文案只写这一份，由 users-adjust.ts 逐项调。
+ */
+export type SubEditStep = 'change_plan' | 'traffic_override' | 'period_end' | 'speed_override' | 'device_limit'
+
+export function subEditSteps(store: { users: User[] }): Record<SubEditStep, MockRoute> {
+  return {
+    // 改到期（service/admin_edit.go 的 AdminSetPeriodEnd）
+    period_end: async (ctx) => {
+      const body = await ctx.body()
+      if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
+      const hit = findSub(store.users, ctx.params.id)
+      if (!hit) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
+      const { sub } = hit
+      if (sub.status !== 'active') return ctx.fail(409, 'conflict', '只能改正在生效的订阅；已过期的请用「加时长」救回')
+
+      const raw = typeof body.period_end === 'string' ? body.period_end : ''
+      const t = Date.parse(raw)
+      if (!raw || Number.isNaN(t)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { period_end: '时间格式不正确' })
+      const now = Date.now()
+      const max = new Date(now)
+      max.setFullYear(max.getFullYear() + 10)
+      if (!(t > now) || t > max.getTime()) {
+        return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { period_end: '到期时间须晚于现在，且不超过 10 年' })
+      }
+
+      sub.current_period_end = new Date(t).toISOString()
+      sub.permanent = false
+      ctx.send(200, { ok: true })
+    },
+
+    // 换套餐（service/admin_plan.go 同口径）：
     // 只换套餐与锁定版本，到期、流量、已用不动；设备数原来跟随套餐、换过去会变时写成覆盖保持不变；同类型才能换
-    'POST /v1/subscriptions/:id/change-plan': async (ctx) => {
+    change_plan: async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       if (Object.keys(body).some((k) => k !== 'plan_id')) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
-      const planId = typeof body.plan_id === 'string' ? body.plan_id : ''
+      const planId =typeof body.plan_id === 'string' ? body.plan_id : ''
       if (!UUID.test(planId)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { plan_id: '请选择套餐' })
       const target = planSource?.(planId) ?? null
       if (!target) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { plan_id: '套餐不存在' })
@@ -124,25 +126,16 @@ export function subEditRoutes(store: { users: User[] }): Record<string, MockRout
       }
       sub.plan_traffic_bytes = target.traffic_bytes
       sub.plan_throttle_kbps = target.throttle_kbps
-      const fromPlanId = sub.plan_id
       sub.plan_id = target.id
       sub.plan_name = target.name
       sub.plan_version = target.version
       sub.plan_max_devices = target.max_devices
-      ctx.send(200, {
-        subscription_id: sub.id,
-        user_id: hit.user.id,
-        from_plan_id: fromPlanId,
-        plan_id: target.id,
-        plan_version_id: target.version_id,
-        price_id: target.month_price_id,
-        device_limit: sub.device_limit_override,
-      })
+      ctx.send(200, { ok: true })
     },
 
-    // 长期覆盖（与 subscription handler/admin_overrides.go、service/overrides.go 同口径）：
+    // 长期覆盖（service/overrides.go 同口径）：
     // 每期流量 mode plan / limit / unlimited，本期上限当场改成新的生效值；只给订阅套餐。限速 null 跟随、0 不限、最大 10000000
-    'POST /v1/subscriptions/:id/traffic-override': async (ctx) => {
+    traffic_override: async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       if (Object.keys(body).some((k) => k !== 'mode' && k !== 'limit_bytes')) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
@@ -171,7 +164,7 @@ export function subEditRoutes(store: { users: User[] }): Record<string, MockRout
       ctx.send(200, { ok: true })
     },
 
-    'POST /v1/subscriptions/:id/speed-override': async (ctx) => {
+    speed_override: async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       if (Object.keys(body).some((k) => k !== 'throttle_kbps')) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
@@ -185,6 +178,18 @@ export function subEditRoutes(store: { users: User[] }): Record<string, MockRout
       hit.sub.throttle_override_kbps = kbps as number | null
       ctx.send(200, { ok: true })
     },
+
+    // 设备数：limit 0–1000 或 null（不存在 404）
+    device_limit: async (ctx) => {
+      const body = await ctx.body()
+      if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
+      const limit = body.limit
+      if (limit !== null && !(typeof limit === 'number' && Number.isInteger(limit) && limit >= 0 && limit <= 1000)) return ctx.fail(422, 'validation_failed', '设备数需在 0 到 1000 之间')
+      const hit = findSub(store.users, ctx.params.id)
+      if (!hit) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
+      hit.sub.device_limit_override = limit as number | null
+      ctx.send(200, { ok: true })
+    },
   }
 }
 
@@ -196,13 +201,10 @@ export interface PlanBrief {
   traffic_reset: 'cycle' | 'month'
   published: boolean
   version: number
-  version_id: string | null
   max_devices: number | null
   /** 当前版本的每期流量（null 不限）与限速（kbps，null 不限） */
   traffic_bytes: number | null
   throttle_kbps: number | null
-  /** 在售的月付档（种子订阅都是月付）；没有为 null */
-  month_price_id: string | null
 }
 let planSource: ((id: string) => PlanBrief | null) | null = null
 export function setPlanSource(f: (id: string) => PlanBrief | null) {

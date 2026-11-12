@@ -1,8 +1,10 @@
 import type { Json, MockContext, MockRoute } from '../types.ts'
+import type { SubEditStep } from './users-sub-edit.ts'
 import type { User } from './users.ts'
 
 // 后台「调整」表单 POST /v1/subscriptions/:id/adjust（Go subscription handler/admin_adjust.go、service/admin_adjust.go）：
-// 每项交给同一份假后端里的单项路由（校验与文案只写一份），任一项失败就把属主（含订阅）还原成提交前的样子，模拟一个事务。
+// 每项交给 users-sub-edit.ts 的内部步骤（换套餐、每期流量、到期、限速、设备数，4.7 起不再是单独的接口），
+// 备注与一次性总量借现有的单项路由；校验与文案只写一份。任一项失败就把属主（含订阅）还原成提交前的样子，模拟一个事务。
 // 字段错误收成表单键（Go 的 asAdjustField）。已用流量只有这个入口，就地写。
 
 const KEYS = ['plan_id', 'traffic', 'used_bytes', 'period_end', 'speed', 'devices', 'admin_note'] as const
@@ -13,7 +15,7 @@ type Step = { field: string; exec: () => Promise<StepResult> }
 
 const invalid = (field: string, msg: string): StepResult => ({ ok: false, status: 422, code: 'validation_failed', message: '请求参数校验未通过', fields: { [field]: msg } })
 
-export function adjustRoutes(deps: { users: User[]; route: (key: string) => MockRoute }): Record<string, MockRoute> {
+export function adjustRoutes(deps: { users: User[]; route: (key: string) => MockRoute; steps: Record<SubEditStep, MockRoute> }): Record<string, MockRoute> {
   return {
     'POST /v1/subscriptions/:id/adjust': async (ctx) => {
       const body = await ctx.body()
@@ -29,23 +31,24 @@ export function adjustRoutes(deps: { users: User[]; route: (key: string) => Mock
       if (!user) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
       const id = ctx.params.id!
       const subOf = () => user.subs.find((s) => s.id === id)!
-      const call = (route: string, params: Record<string, string>, b: Json) => () => runStep(ctx, deps.route(route), params, b)
+      const call = (route: MockRoute, params: Record<string, string>, b: Json) => () => runStep(ctx, route, params, b)
+      const step = (name: SubEditStep, b: Json) => call(deps.steps[name], { id }, b)
 
       // 顺序同 Go：备注 → 套餐 → 流量 → 已用 → 到期 → 限速 → 设备数
       const steps: Step[] = []
-      if (typeof body.admin_note === 'string') steps.push({ field: 'admin_note', exec: call('POST /v1/users/:id/note', { id: user.id }, { admin_note: body.admin_note }) })
-      if (typeof body.plan_id === 'string' && body.plan_id !== subOf().plan_id) steps.push({ field: 'plan_id', exec: call('POST /v1/subscriptions/:id/change-plan', { id }, { plan_id: body.plan_id }) })
+      if (typeof body.admin_note === 'string') steps.push({ field: 'admin_note', exec: call(deps.route('POST /v1/users/:id/note'), { id: user.id }, { admin_note: body.admin_note }) })
+      if (typeof body.plan_id === 'string' && body.plan_id !== subOf().plan_id) steps.push({ field: 'plan_id', exec: step('change_plan', { plan_id: body.plan_id }) })
       const traffic = body.traffic as Json | null | undefined
       if (traffic) {
         steps.push({
           field: 'traffic',
           exec: async () => {
             // 一次性套餐落总量上限（同 Go adjustTraffic）
-            if ((subOf().kind ?? 'subscription') !== 'one_time') return call('POST /v1/subscriptions/:id/traffic-override', { id }, traffic)()
+            if ((subOf().kind ?? 'subscription') !== 'one_time') return step('traffic_override', traffic)()
             if (traffic.mode !== 'limit' && traffic.mode !== 'unlimited') return invalid('traffic', '一次性套餐的流量是总量，只能填具体流量或不限')
             const limit = traffic.mode === 'unlimited' ? null : (traffic.limit_bytes ?? null)
             if (traffic.mode === 'limit' && limit === null) return invalid('traffic', '请填流量')
-            return call('POST /v1/subscriptions/:id/quota', { id }, { metric: 'traffic.bytes', period: 'total', limit_bytes: limit })()
+            return call(deps.route('POST /v1/subscriptions/:id/quota'), { id },{ metric: 'traffic.bytes', period: 'total', limit_bytes: limit })()
           },
         })
       }
@@ -62,11 +65,11 @@ export function adjustRoutes(deps: { users: User[]; route: (key: string) => Mock
           },
         })
       }
-      if (typeof body.period_end === 'string') steps.push({ field: 'period_end', exec: call('POST /v1/subscriptions/:id/period-end', { id }, { period_end: body.period_end }) })
+      if (typeof body.period_end === 'string') steps.push({ field: 'period_end', exec: step('period_end', { period_end: body.period_end }) })
       const speed = body.speed as Json | null | undefined
-      if (speed) steps.push({ field: 'throttle_kbps', exec: call('POST /v1/subscriptions/:id/speed-override', { id }, speed) })
+      if (speed) steps.push({ field: 'throttle_kbps', exec: step('speed_override', speed) })
       const devices = body.devices as Json | null | undefined
-      if (devices) steps.push({ field: 'device_limit', exec: call('POST /v1/subscriptions/:id/device-limit', { id }, { limit: devices.limit ?? null }) })
+      if (devices) steps.push({ field: 'device_limit', exec: step('device_limit', { limit: devices.limit ?? null }) })
 
       const before = structuredClone(user)
       const applied: string[] = []

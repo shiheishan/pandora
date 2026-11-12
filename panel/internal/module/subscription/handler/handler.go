@@ -39,9 +39,6 @@ type Service interface {
 	AdminExtend(ctx context.Context, subID uuid.UUID, days int, reason string) (service.AdminExtendResult, error)
 	AdminGrantTraffic(ctx context.Context, subID uuid.UUID, bytes int64, reason string) (service.AdminTrafficGrantResult, error)
 	AdminResetTraffic(ctx context.Context, subID uuid.UUID, note string) (int64, error)
-	AdminSetDeviceLimit(ctx context.Context, subID uuid.UUID, limit *int) error
-	AdminSetTrafficOverride(ctx context.Context, subID uuid.UUID, mode string, limit *int64) error
-	AdminSetSpeedOverride(ctx context.Context, subID uuid.UUID, kbps *int) error
 	Pull(ctx context.Context, req service.PullRequest) (service.PullResult, error)
 	PathPrefix(ctx context.Context) (string, error)
 	ImportPage(ctx context.Context, req service.ImportRequest) (service.ImportView, error)
@@ -57,9 +54,8 @@ type Service interface {
 	AdminRotate(ctx context.Context, subID uuid.UUID, reason string) (service.AdminRotateResult, error)
 	AdminTerminate(ctx context.Context, subID uuid.UUID, reason string) (service.AdminRotateResult, error)
 	AdminReveal(ctx context.Context, subID uuid.UUID, reason string) (service.AdminRevealResult, error)
-	AdminSetPeriodEnd(ctx context.Context, subID uuid.UUID, end time.Time, reason string) (service.AdminSetPeriodEndResult, error)
 	AdminSetQuotaLimit(ctx context.Context, subID uuid.UUID, metric, period string, limit *int64, reason string) error
-	AdminChangePlan(ctx context.Context, subID, planID uuid.UUID) (service.AdminPlanChangeResult, error)
+	// AdminAdjust 是后台改套餐、每期流量、已用、到期、限速、设备数、备注的唯一入口（4.7 起单项接口已删）
 	AdminAdjust(ctx context.Context, subID uuid.UUID, a service.AdminAdjustment) ([]string, error)
 	DomainService
 	DoHKeyService
@@ -182,20 +178,14 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	// 加本期流量：路径沿用前端在用的 /traffic-pack
 	v1.POST("/subscriptions/:id/traffic-pack", k.RequireAuth, k.Idempotency(TrafficGrantIdempotencyScope), h.adminGrantTraffic)
 	v1.POST("/subscriptions/:id/traffic-reset", k.RequireAuth, k.Idempotency(TrafficResetIdempotencyScope), h.adminResetTraffic)
-	v1.POST("/subscriptions/:id/device-limit", k.RequireAuth, h.adminSetDeviceLimit)
-	// 长期覆盖（每期流量、限速）：设成同一个值不写审计，不挂幂等
-	v1.POST("/subscriptions/:id/traffic-override", k.RequireAuth, h.adminSetTrafficOverride)
-	v1.POST("/subscriptions/:id/speed-override", k.RequireAuth, h.adminSetSpeedOverride)
 	// 换掉别人的链接会让他所有设备断开：要近期重认证；不是「多一份」的操作，不挂幂等
 	v1.POST("/subscriptions/:id/rotate", k.RequireAuth, h.adminRotateLink)
 	// 二次开发：后台查看订阅地址（需近期重认证 + 原因 + 审计）
 	v1.POST("/subscriptions/:id/terminate", k.RequireAuth, h.adminTerminate)
 	v1.POST("/subscriptions/:id/reveal", k.RequireAuth, h.adminRevealLink)
-	v1.POST("/subscriptions/:id/period-end", k.RequireAuth, h.adminSetPeriodEnd)
 	v1.POST("/subscriptions/:id/quota", k.RequireAuth, h.adminSetQuotaLimit)
-	// 后台直接换套餐：只改套餐与锁定版本，其余不变；同一目标重发回 409，不挂幂等
-	v1.POST("/subscriptions/:id/change-plan", k.RequireAuth, h.adminChangePlan)
-	// 「调整」表单：一次提交多项，一个事务、逐项审计；同值的项不写，不挂幂等
+	// 「调整」表单：一次提交多项，一个事务、逐项审计；同值的项不写，不挂幂等。
+	// 换套餐、改到期、每期流量、限速、设备数只有这一个入口（4.7，用户 2026-11-12 定，单项路由已删）
 	v1.POST("/subscriptions/:id/adjust", k.RequireAuth, h.adminAdjust)
 	// 订阅域名分组：整份替换，影响之后新生成的所有订阅链接；保存要近期重认证（审计在 service）
 	v1.GET("/subscription-domains", k.RequireAuth, h.adminDomains)

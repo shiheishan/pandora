@@ -266,13 +266,3 @@ type trafficResetResponse struct {
 	Reset      bool  `json:"reset"`
 	FreedBytes int64 `json:"freed_bytes"`
 }
-
-// deviceLimitRequest：limit 为 null 沿用套餐版本，0 不限。
-type deviceLimitRequest struct {
-	Limit *int `json:"limit"`
-}
-
-// okResponse 是只回成功的响应。
-type okResponse struct {
-	OK bool `json:"ok"`
-}

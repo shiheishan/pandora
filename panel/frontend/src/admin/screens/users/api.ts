@@ -65,6 +65,8 @@ export type UserGroup = z.output<typeof userGroupSchema>
 // 写接口的响应
 // ---------------------------------------------------------------------------
 export const okSchema = z.object({ ok: z.literal(true) })
+/** 「调整」的回执（POST v1/subscriptions/{id}/adjust）：生效的表单键 */
+export const adjustedSchema = z.object({ applied: z.array(z.string()) }).strict()
 export const statusSetSchema = z.object({ ok: z.literal(true), status: z.enum(['active', 'suspended', 'banned']) })
 export const passwordResetSchema = z.object({ ok: z.literal(true), sessions_revoked: z.literal(true) })
 // R11 / 5.A D-B-1：换发后不回令牌，只有用户邮箱与旧链接已吊销
@@ -91,8 +93,6 @@ export const userDeletedSchema = z.object({ ok: z.literal(true), short_id: z.str
 // GET v1/users/{id}/purge-preview：彻底删除前各类数据的条数与挡着的原因；POST v1/users/{id}/purge 回清掉的条数
 export const userPurgePreviewSchema = z.object({ email: z.string(), status: z.string(), counts: z.record(z.string(), count), blockers: z.array(z.string()) })
 export const userPurgedSchema = z.object({ ok: z.literal(true), short_id: z.string(), counts: z.record(z.string(), count) })
-// POST v1/subscriptions/{id}/period-end：直接改到期时刻（只改生效中的）
-export const periodEndSetSchema = z.object({ subscription_id: z.string(), user_id: z.string(), previous_end: time, period_end: time })
 // POST v1/users/bulk/ban：skipped 的键是 self / admin / already_banned / deleted，只列出现过的
 
 // ---------------------------------------------------------------------------
@@ -170,17 +170,6 @@ export const planOptionsSchema = z.object({
       traffic_reset: z.enum(['cycle', 'month']),
     }),
   ),
-})
-
-// POST v1/subscriptions/{id}/change-plan 的回执（subscription handler 的 changePlanResponse）
-export const planChangedSchema = z.object({
-  subscription_id: z.string(),
-  user_id: z.string(),
-  from_plan_id: z.string(),
-  plan_id: z.string(),
-  plan_version_id: z.string(),
-  price_id: z.string().nullable(),
-  device_limit: count.nullable(),
 })
 
 // ---------------------------------------------------------------------------

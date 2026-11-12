@@ -552,7 +552,7 @@ def run_round(rnd, ctx):
     for c in owners:
         c.setdefault("sub", {})[rnd] = subs[acct[c["id"]][2]][0]
         if c["limit"] != 3:
-            ADMIN.call("POST", f"/v1/subscriptions/{c['sub'][rnd][0]}/device-limit", {"limit": c["limit"]})
+            ADMIN.call("POST", f"/v1/subscriptions/{c['sub'][rnd][0]}/adjust", {"devices": {"limit": c["limit"]}})
     ok("设备上限不是 3 的用例已在订阅上覆盖")
 
     # ------------------------------------------------------------------ 拉取

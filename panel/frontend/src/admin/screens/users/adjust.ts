@@ -27,6 +27,22 @@ export type AdjustKey = 'plan_id' | 'traffic' | 'used_bytes' | 'period_end' | 't
 
 export type AdjustRow = { key: AdjustKey; label: string; before: string; after: string }
 
+/**
+ * 订阅「操作」菜单里改成「调整」快捷方式的单项（4.7，用户 2026-11-12 定）：点了打开「调整」并定位到这一项，
+ * 与「调整」走同一个提交。菜单项的名字与灰着的条件不变（detail.ts 的 subActions）。
+ */
+export const ADJUST_SHORTCUTS = {
+  plan: 'plan_id',
+  period: 'period_end',
+  cycleTraffic: 'traffic',
+  speed: 'throttle_kbps',
+  devices: 'device_limit',
+} as const satisfies Record<string, AdjustKey>
+
+export type AdjustShortcut = keyof typeof ADJUST_SHORTCUTS
+
+export const isAdjustShortcut = (key: string): key is AdjustShortcut => key in ADJUST_SHORTCUTS
+
 export type AdjustCtx = {
   now: Date
   /** 套餐 id → 名字（读不到时显示 id 前 8 位） */

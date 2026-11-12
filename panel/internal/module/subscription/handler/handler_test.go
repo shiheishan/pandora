@@ -31,15 +31,6 @@ type fakeSvc struct {
 	extendOut   service.AdminExtendResult
 	grantBytes  int64
 	grantOut    service.AdminTrafficGrantResult
-	limitSet    *int
-	limitCalled bool
-	// changePlanTo 是 AdminChangePlan 收到的目标套餐
-	changePlanTo uuid.UUID
-	// trafficMode / trafficBytes / speedKbps 是长期覆盖两个接口收到的值；speedCalled 标记限速接口被调过
-	trafficMode  string
-	trafficBytes *int64
-	speedCalled  bool
-	speedKbps    *int
 	// adjust 是 AdminAdjust 收到的表单项
 	adjust *service.AdminAdjustment
 }
@@ -77,32 +68,8 @@ func (f *fakeSvc) AdminGrantTraffic(_ context.Context, id uuid.UUID, bytes int64
 	return out, nil
 }
 
-func (f *fakeSvc) AdminSetTrafficOverride(_ context.Context, _ uuid.UUID, mode string, limit *int64) error {
-	f.trafficMode, f.trafficBytes = mode, limit
-	return nil
-}
-
-func (f *fakeSvc) AdminSetSpeedOverride(_ context.Context, _ uuid.UUID, kbps *int) error {
-	f.speedCalled, f.speedKbps = true, kbps
-	return nil
-}
-
-func (f *fakeSvc) AdminSetDeviceLimit(_ context.Context, _ uuid.UUID, limit *int) error {
-	f.limitCalled, f.limitSet = true, limit
-	return nil
-}
-
-func (f *fakeSvc) AdminSetPeriodEnd(_ context.Context, _ uuid.UUID, _ time.Time, _ string) (service.AdminSetPeriodEndResult, error) {
-	return service.AdminSetPeriodEndResult{}, nil
-}
-
 func (f *fakeSvc) AdminSetQuotaLimit(_ context.Context, _ uuid.UUID, _, _ string, _ *int64, _ string) error {
 	return nil
-}
-
-func (f *fakeSvc) AdminChangePlan(_ context.Context, subID, planID uuid.UUID) (service.AdminPlanChangeResult, error) {
-	f.changePlanTo = planID
-	return service.AdminPlanChangeResult{SubscriptionID: subID, ToPlanID: planID}, nil
 }
 
 func newEngine(svc Service, admin bool) *gin.Engine {
@@ -297,53 +264,18 @@ func TestAdminExtend(t *testing.T) {
 	}
 }
 
-func TestAdminDeviceLimit(t *testing.T) {
+// 4.7：换套餐、改到期、每期流量、限速、设备数的单项路由已删，只能经「调整」改（gin 未匹配回 404）。
+func TestAdminSingleItemRoutesRemoved(t *testing.T) {
 	f := &fakeSvc{}
 	e := newEngine(f, true)
 	id := uuid.New().String()
-	if w := do(e, http.MethodPost, "/v1/subscriptions/"+id+"/device-limit", `{"limit":1001}`); w.Code != http.StatusUnprocessableEntity || f.limitCalled {
-		t.Fatalf("超限: %d", w.Code)
+	for _, tail := range []string{"change-plan", "period-end", "traffic-override", "speed-override", "device-limit"} {
+		if w := do(e, http.MethodPost, "/v1/subscriptions/"+id+"/"+tail, `{}`); w.Code != http.StatusNotFound {
+			t.Fatalf("%s 应已删除: %d", tail, w.Code)
+		}
 	}
-	w := do(e, http.MethodPost, "/v1/subscriptions/"+id+"/device-limit", `{"limit":null}`)
-	if w.Code != http.StatusOK || !f.limitCalled || f.limitSet != nil {
-		t.Fatalf("清覆盖: %d body=%s", w.Code, w.Body.String())
-	}
-}
-
-func TestAdminOverrides(t *testing.T) {
-	f := &fakeSvc{}
-	e := newEngine(f, true)
-	id := uuid.New().String()
-	// 多余字段 400，不调 service
-	if w := do(e, http.MethodPost, "/v1/subscriptions/"+id+"/traffic-override", `{"mode":"limit","limit_bytes":1,"x":1}`); w.Code != http.StatusBadRequest || f.trafficMode != "" {
-		t.Fatalf("多余字段: %d", w.Code)
-	}
-	if w := do(e, http.MethodPost, "/v1/subscriptions/"+id+"/traffic-override", `{"mode":"limit","limit_bytes":5}`); w.Code != http.StatusOK || f.trafficMode != "limit" || f.trafficBytes == nil || *f.trafficBytes != 5 {
-		t.Fatalf("流量覆盖: %d %q %v", w.Code, f.trafficMode, f.trafficBytes)
-	}
-	if w := do(e, http.MethodPost, "/v1/subscriptions/"+id+"/speed-override", `{"throttle_kbps":null}`); w.Code != http.StatusOK || !f.speedCalled || f.speedKbps != nil {
-		t.Fatalf("清限速: %d", w.Code)
-	}
-	if w := do(e, http.MethodPost, "/v1/subscriptions/"+id+"/speed-override", `{"throttle_kbps":2048}`); w.Code != http.StatusOK || f.speedKbps == nil || *f.speedKbps != 2048 {
-		t.Fatalf("限速: %d", w.Code)
-	}
-}
-
-func TestAdminChangePlan(t *testing.T) {
-	f := &fakeSvc{}
-	e := newEngine(f, true)
-	id := uuid.New().String()
-	if w := do(e, http.MethodPost, "/v1/subscriptions/"+id+"/change-plan", `{"plan_id":"x"}`); w.Code != http.StatusUnprocessableEntity || f.changePlanTo != uuid.Nil {
-		t.Fatalf("套餐 id 不合法: %d", w.Code)
-	}
-	plan := uuid.New()
-	w := do(e, http.MethodPost, "/v1/subscriptions/"+id+"/change-plan", `{"plan_id":"`+plan.String()+`"}`)
-	if w.Code != http.StatusOK || f.changePlanTo != plan {
-		t.Fatalf("换套餐: %d body=%s", w.Code, w.Body.String())
-	}
-	got := decMap(t, w)
-	if got["plan_id"] != plan.String() || got["price_id"] != nil || got["device_limit"] != nil {
-		t.Fatalf("body: %v", got)
+	if w := do(e, http.MethodPost, "/v1/subscriptions/"+id+"/quota", `{"metric":"traffic.bytes","period":"total","limit_bytes":null}`); w.Code != http.StatusOK {
+		t.Fatalf("改流量上限仍保留: %d", w.Code)
 	}
 }
 

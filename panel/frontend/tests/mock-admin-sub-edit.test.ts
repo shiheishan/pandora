@@ -4,7 +4,7 @@ import { MOCK_ACCOUNTS } from '../dev/mock-api'
 import { userDetailSchema, type SubscriptionRow } from '../src/admin/screens/users/schemas'
 import { bearer, close, loginAs, mockFetch, serve } from './mock-helpers'
 
-describe('mock api · admin subscription period-end and quota', () => {
+describe('mock api · admin subscription quota and adjust', () => {
   let server: Server
   let base: string
   let auth: Record<string, string>
@@ -23,7 +23,7 @@ describe('mock api · admin subscription period-end and quota', () => {
     quotas: Array<{ metric: string; period: string; limit: number | null }>
   }
   const subsOf = async (userId: string) => ((await (await get(`/v1/users/${userId}`)).json()) as { subscriptions: SubRow[] }).subscriptions
-
+  const adjust = (subId: string, body: unknown) => send('POST', `/v1/subscriptions/${subId}/adjust`, body)
 
   async function pickUserWithLiveSub(): Promise<{ userId: string; sub: SubRow }> {
     const list = (await (await get('/v1/users?limit=100')).json()) as { users: Array<{ id: string }> }
@@ -43,23 +43,29 @@ describe('mock api · admin subscription period-end and quota', () => {
     throw new Error('no expired subscription in seed')
   }
 
-  it('sets period-end and reflects in user detail; past time is 422', async () => {
-    const { userId, sub } = await pickUserWithLiveSub()
-    const path = `/v1/subscriptions/${sub.id}/period-end`
-    const reason = '调整到期以对齐合同'
+  it('4.7: the five single-item endpoints are gone, only adjust writes them', async () => {
+    const { sub } = await pickUserWithLiveSub()
+    for (const tail of ['period-end', 'change-plan', 'traffic-override', 'speed-override', 'device-limit']) {
+      expect((await send('POST', `/v1/subscriptions/${sub.id}/${tail}`, {})).status, tail).toBe(404)
+    }
+  })
 
+  it('sets period-end through adjust; past time is 422 on period_end', async () => {
+    const { userId, sub } = await pickUserWithLiveSub()
     const past = new Date(Date.now() - 86_400_000).toISOString()
-    const bad = await send('POST', path, { period_end: past, reason })
+    const bad = await adjust(sub.id, { period_end: past })
     expect(bad.status).toBe(422)
     expect(await bad.json()).toMatchObject({ error: { fields: { period_end: expect.any(String) } } })
 
     const newEnd = new Date(Date.now() + 60 * 86_400_000).toISOString()
-    const done = await send('POST', path, { period_end: newEnd, reason })
+    const done = await adjust(sub.id, { period_end: newEnd })
     expect(done.status).toBe(200)
-    const body = (await done.json()) as { period_end: string; subscription_id: string }
-    expect(body).toMatchObject({ subscription_id: sub.id, period_end: newEnd })
+    expect(await done.json()).toEqual({ applied: ['period_end'] })
     const after = await subsOf(userId)
     expect(after.find((s) => s.id === sub.id)!.current_period_end).toBe(newEnd)
+
+    const expiredId = await pickExpiredSub()
+    expect((await adjust(expiredId, { period_end: newEnd })).status).toBe(409)
   })
 
   it('sets quota limit to 50 GiB or null and rejects bad metric; expired sub gets 409', async () => {
@@ -87,7 +93,7 @@ describe('mock api · admin subscription period-end and quota', () => {
     expect(refused.status).toBe(409)
   })
 
-  it('changes plan only: same shape required, period and traffic kept, device count frozen', async () => {
+  it('changes plan through adjust: same shape required, period and traffic kept, device count frozen', async () => {
     type Plan = { id: string; name: string; status: string; kind: string; traffic_reset: string }
     const plans = ((await (await get('/v1/plans')).json()) as { plans: Plan[] }).plans
     const list = (await (await get('/v1/users?limit=100')).json()) as { users: Array<{ id: string }> }
@@ -105,24 +111,20 @@ describe('mock api · admin subscription period-end and quota', () => {
     }
     if (!hit) throw new Error('no live subscription with a same-shape plan in seed')
     const { userId, sub, to } = hit
-    const path = `/v1/subscriptions/${sub.id}/change-plan`
 
-    expect((await send('POST', path, { plan_id: 'x' })).status).toBe(422)
-    expect((await send('POST', path, { plan_id: to.id, reason: 'x' })).status).toBe(400)
-    const same = await send('POST', path, { plan_id: sub.plan_id })
-    expect(same.status).toBe(409)
+    const badId = await adjust(sub.id, { plan_id: 'x' })
+    expect(badId.status).toBe(422)
+    expect(await badId.json()).toMatchObject({ error: { fields: { plan_id: '请选择套餐' } } })
     const other = plans.find((p) => p.status === 'active' && (p.kind !== to.kind || p.traffic_reset !== to.traffic_reset))
     if (other) {
-      const bad = await send('POST', path, { plan_id: other.id })
+      const bad = await adjust(sub.id, { plan_id: other.id })
       expect(bad.status).toBe(422)
       expect(await bad.json()).toMatchObject({ error: { fields: { plan_id: expect.stringContaining('同类型') } } })
     }
 
-    const done = await send('POST', path, { plan_id: to.id })
+    const done = await adjust(sub.id, { plan_id: to.id })
     expect(done.status).toBe(200)
-    const body = (await done.json()) as Record<string, unknown>
-    expect(body).toMatchObject({ subscription_id: sub.id, user_id: userId, from_plan_id: sub.plan_id, plan_id: to.id })
-    expect(Object.keys(body).sort()).toEqual(['device_limit', 'from_plan_id', 'plan_id', 'plan_version_id', 'price_id', 'subscription_id', 'user_id'])
+    expect(await done.json()).toEqual({ applied: ['plan_id'] })
 
     const after = userDetailSchema.parse(await (await get(`/v1/users/${userId}`)).json()).subscriptions.find((s) => s.id === sub.id)!
     expect(after.plan_id).toBe(to.id)
@@ -134,7 +136,7 @@ describe('mock api · admin subscription period-end and quota', () => {
     expect(eff(after)).toBe(eff(sub))
   })
 
-  it('sets and clears long-term traffic and speed overrides', async () => {
+  it('sets and clears long-term traffic, speed and device overrides through adjust', async () => {
     const list = (await (await get('/v1/users?limit=100')).json()) as { users: Array<{ id: string }> }
     let hit: { userId: string; sub: SubscriptionRow } | null = null
     for (const u of list.users) {
@@ -146,44 +148,42 @@ describe('mock api · admin subscription period-end and quota', () => {
     if (!hit) throw new Error('no live subscription-plan sub in seed')
     const { userId, sub } = hit
     const reread = async () => userDetailSchema.parse(await (await get(`/v1/users/${userId}`)).json()).subscriptions.find((s) => s.id === sub.id)!
-    const tpath = `/v1/subscriptions/${sub.id}/traffic-override`
-    const spath = `/v1/subscriptions/${sub.id}/speed-override`
 
-    // 校验：模式不认、limit 缺失、跟随套餐还带 limit、多余字段
-    expect(await (await send('POST', tpath, { mode: 'x' })).json()).toMatchObject({ error: { fields: { mode: expect.any(String) } } })
-    expect((await send('POST', tpath, { mode: 'limit' })).status).toBe(422)
-    expect((await send('POST', tpath, { mode: 'plan', limit_bytes: 1 })).status).toBe(422)
-    expect((await send('POST', tpath, { mode: 'plan', reason: 'x' })).status).toBe(400)
-    expect((await send('POST', spath, { throttle_kbps: -1 })).status).toBe(422)
+    // 校验：模式不认、limit 缺失、跟随套餐还带 limit、多余字段、限速与设备越界
+    expect(await (await adjust(sub.id, { traffic: { mode: 'x' } })).json()).toMatchObject({ error: { fields: { traffic: expect.any(String) } } })
+    expect((await adjust(sub.id, { traffic: { mode: 'limit' } })).status).toBe(422)
+    expect((await adjust(sub.id, { traffic: { mode: 'plan', limit_bytes: 1 } })).status).toBe(422)
+    expect((await adjust(sub.id, { traffic: { mode: 'plan', reason: 'x' } })).status).toBe(400)
+    expect(await (await adjust(sub.id, { speed: { throttle_kbps: -1 } })).json()).toMatchObject({ error: { fields: { throttle_kbps: expect.any(String) } } })
+    expect((await adjust(sub.id, { devices: { limit: 1001 } })).status).toBe(422)
 
     const gib30 = 30 * 2 ** 30
-    expect((await send('POST', tpath, { mode: 'limit', limit_bytes: gib30 })).status).toBe(200)
+    expect((await adjust(sub.id, { traffic: { mode: 'limit', limit_bytes: gib30 } })).status).toBe(200)
     let after = await reread()
     expect(after.traffic_override).toBe('limit')
     expect(after.traffic_override_bytes).toBe(gib30)
-    expect((await send('POST', tpath, { mode: 'unlimited' })).status).toBe(200)
+    expect((await adjust(sub.id, { traffic: { mode: 'unlimited' } })).status).toBe(200)
     after = await reread()
     expect(after.traffic_override).toBe('unlimited')
     expect(after.traffic_override_bytes).toBeNull()
-    expect((await send('POST', tpath, { mode: 'plan' })).status).toBe(200)
+    expect((await adjust(sub.id, { traffic: { mode: 'plan' } })).status).toBe(200)
     after = await reread()
     expect(after.traffic_override).toBe('plan')
 
-    expect((await send('POST', spath, { throttle_kbps: 2048 })).status).toBe(200)
+    expect((await adjust(sub.id, { speed: { throttle_kbps: 2048 } })).status).toBe(200)
     expect((await reread()).throttle_override_kbps).toBe(2048)
-    expect((await send('POST', spath, { throttle_kbps: null })).status).toBe(200)
+    expect((await adjust(sub.id, { speed: { throttle_kbps: null } })).status).toBe(200)
     expect((await reread()).throttle_override_kbps).toBeNull()
 
     // 「调整」表单：多项一次交，任一项失败整笔还原，字段错误收成表单键
-    const apath = `/v1/subscriptions/${sub.id}/adjust`
-    expect((await send('POST', apath, {})).status).toBe(422)
-    expect((await send('POST', apath, { reason: 'x' })).status).toBe(400)
+    expect((await adjust(sub.id, {})).status).toBe(422)
+    expect((await adjust(sub.id, { reason: 'x' })).status).toBe(400)
     const past = new Date(Date.now() - 3_600_000).toISOString()
-    const failed = await send('POST', apath, { traffic: { mode: 'limit', limit_bytes: gib30 }, period_end: past })
+    const failed = await adjust(sub.id, { traffic: { mode: 'limit', limit_bytes: gib30 }, period_end: past })
     expect(failed.status).toBe(422)
     expect(await failed.json()).toMatchObject({ error: { fields: { period_end: expect.any(String) } } })
     expect((await reread()).traffic_override).toBe('plan')
-    const ok = await send('POST', apath, { traffic: { mode: 'limit', limit_bytes: gib30 }, used_bytes: 2 ** 30, speed: { throttle_kbps: 512 }, devices: { limit: 4 }, admin_note: '调整备注' })
+    const ok = await adjust(sub.id, { traffic: { mode: 'limit', limit_bytes: gib30 }, used_bytes: 2 ** 30, speed: { throttle_kbps: 512 }, devices: { limit: 4 }, admin_note: '调整备注' })
     expect(ok.status).toBe(200)
     expect(await ok.json()).toEqual({ applied: ['admin_note', 'traffic', 'used_bytes', 'throttle_kbps', 'device_limit'] })
     after = await reread()
@@ -192,5 +192,11 @@ describe('mock api · admin subscription period-end and quota', () => {
     expect(after.throttle_override_kbps).toBe(512)
     expect(after.device_limit_override).toBe(4)
     expect(userDetailSchema.parse(await (await get(`/v1/users/${userId}`)).json()).admin_note).toBe('调整备注')
+
+    // 设备数：不限写 0，恢复跟随套餐写 null
+    expect((await adjust(sub.id, { devices: { limit: 0 } })).status).toBe(200)
+    expect((await reread()).device_limit_override).toBe(0)
+    expect((await adjust(sub.id, { devices: { limit: null } })).status).toBe(200)
+    expect((await reread()).device_limit_override).toBeNull()
   })
 })

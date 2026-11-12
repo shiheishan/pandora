@@ -23,6 +23,18 @@ type adjustRequest struct {
 	AdminNote *string                 `json:"admin_note"`
 }
 
+// trafficOverrideRequest 是「调整」表单的每期流量：mode 为 plan（跟随套餐，即清除）/ limit / unlimited，
+// limit_bytes 只在 limit 时给（0–10 TiB）；一次性套餐只收 limit / unlimited，落在总量上。
+type trafficOverrideRequest struct {
+	Mode       string `json:"mode"`
+	LimitBytes *int64 `json:"limit_bytes"`
+}
+
+// speedOverrideRequest 是「调整」表单的限速：throttle_kbps 为 null 跟随套餐（即清除），0 不限速。
+type speedOverrideRequest struct {
+	ThrottleKbps *int `json:"throttle_kbps"`
+}
+
 // adjustDevices 是「调整」表单的设备数：limit null 跟随套餐，0 不限。
 type adjustDevices struct {
 	Limit *int `json:"limit"`
