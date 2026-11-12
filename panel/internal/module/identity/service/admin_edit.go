@@ -10,7 +10,7 @@ import (
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
 	"github.com/aegispanel/aegis/internal/module/identity/repo"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
-	"github.com/aegispanel/aegis/internal/pkg/pluginevents"
+	"github.com/aegispanel/aegis/internal/pkg/webhookevents"
 	"github.com/google/uuid"
 )
 
@@ -307,7 +307,7 @@ func (s *Service) DeleteUser(ctx context.Context, userID uuid.UUID, reason strin
 			return err
 		}
 		// 插件事件只带用户 id 与注销时间：账号已匿名化，不再外发邮箱等个人信息
-		if err := pluginevents.Emit(ctx, s.events, "user.deleted", "user.deleted:"+userID.String(), map[string]any{
+		if err := webhookevents.Emit(ctx, s.events, "user.deleted", "user.deleted:"+userID.String(), map[string]any{
 			"event": "user.deleted", "user_id": userID.String(), "deleted_at": now.UTC().Format(time.RFC3339),
 		}); err != nil {
 			return err

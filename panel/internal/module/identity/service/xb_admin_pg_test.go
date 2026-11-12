@@ -91,7 +91,7 @@ func TestPGDeleteUser(t *testing.T) {
 	e.svc.UseOrderCanceller(canceller)
 	e.svc.UseCommissionVoider(voider)
 	e.svc.UseTelegramUnbinder(unbind)
-	e.svc.UsePluginEvents(rec)
+	e.svc.UseWebhookEvents(rec)
 
 	actx := adminCtx(t, e, ctx)
 	target := e.mkUser(t, ctx, uniqEmail(t, "del"), "Passw0rdLong1")

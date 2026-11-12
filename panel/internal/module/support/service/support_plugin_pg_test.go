@@ -35,7 +35,7 @@ func (r *pluginRec) Emit(_ context.Context, event, key string, payload any) erro
 func TestPluginTicketCreated(t *testing.T) {
 	e, ctx := newEnv(t)
 	rec := &pluginRec{}
-	e.svc.UsePluginEvents(rec)
+	e.svc.UseWebhookEvents(rec)
 	name := "门户用户"
 	user := e.mkUser(t, ctx, &name)
 	uctx := asUser(ctx, user)

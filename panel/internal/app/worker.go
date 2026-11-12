@@ -17,10 +17,10 @@ import (
 	notifytask "github.com/aegispanel/aegis/internal/module/notify/task"
 	ordertask "github.com/aegispanel/aegis/internal/module/order/task"
 	paymenttask "github.com/aegispanel/aegis/internal/module/payment/task"
-	plugintask "github.com/aegispanel/aegis/internal/module/plugin/task"
 	reporttask "github.com/aegispanel/aegis/internal/module/report/task"
 	subtask "github.com/aegispanel/aegis/internal/module/subscription/task"
 	supporttask "github.com/aegispanel/aegis/internal/module/support/task"
+	webhooktask "github.com/aegispanel/aegis/internal/module/webhook/task"
 	"github.com/aegispanel/aegis/internal/pkg/jobs"
 	"github.com/aegispanel/aegis/internal/pkg/metrics"
 	"github.com/hibiken/asynq"
@@ -158,7 +158,7 @@ func modules(svc *services) []jobs.Module {
 		nodetask.New(svc.node),
 		accesstask.New(svc.access),
 		supporttask.New(svc.support),
-		plugintask.New(svc.plugin),
+		webhooktask.New(svc.webhook),
 		reporttask.New(svc.report),
 	}
 }

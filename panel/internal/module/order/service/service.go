@@ -28,9 +28,9 @@ import (
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
-	"github.com/aegispanel/aegis/internal/pkg/pluginevents"
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
 	"github.com/aegispanel/aegis/internal/pkg/tx"
+	"github.com/aegispanel/aegis/internal/pkg/webhookevents"
 )
 
 // txRunner 是 *tx.Manager 的事务入口。
@@ -136,7 +136,7 @@ type auditWriter interface {
 type Service struct {
 	repo     *repo.Repo
 	tx       txRunner
-	events   pluginevents.Emitter // 插件钩子出站事件，装配时注入（plugin_events.go）
+	events   webhookevents.Emitter // 插件钩子出站事件，装配时注入（webhook_events.go）
 	catalog  Catalog
 	ledger   Ledger
 	promo    Promo
@@ -242,7 +242,7 @@ func (s *Service) MissingPorts() []string {
 		{"PaidHook", s.hook != nil},
 		{"PurchaseLimits", s.limits != nil},
 		{"PendingNotifier", s.pending != nil},
-		{"PluginEvents", s.events != nil},
+		{"WebhookEvents", s.events != nil},
 		{"Realtime", s.rt != nil},
 	} {
 		if !p.ok {

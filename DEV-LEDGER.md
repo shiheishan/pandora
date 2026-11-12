@@ -167,3 +167,6 @@
 - 巡检第四格没在浏览器里看到（假后端巡检全 0，页面里改写返回后查询在后台窗口不刷新）；补了 model 单测钉住三条新代号的中文名、排序与去处。
 - 自查（节点通道、鉴权、worker）：诊断路由只挂管理员 RequireAuth；会话观测字段都在会话锁内；没动 proto、mTLS、名单确认；worker 观测随 ctx 退出、写 Redis 2 秒上限；无新迁移、不涉及钱。按全局规则不派子 Agent，由主会话自查。
 - 未验证：真实后端 HTTP smoke、节点端到端上报延迟（无协议时间戳，未采集）。本地提交，未推送、未部署。
+
+## 2026-11-12 批 4 结构整理（用户「开始批 4」，本地提交、未部署）
+- 4.1 plugin 改名 webhook：代码目录 `module/plugin` → `module/webhook`、事件口 `pkg/pluginevents` → `pkg/webhookevents`、注入方法 `UseWebhookEvents`、启动检查端口名 `WebhookEvents`、六个模块的 `webhook_events.go`。接口路径 `/plugin-hooks`、表名、任务名 `plugin:dispatch`、幂等 scope、审计代号、加密 AAD `plugin_hook:` 与日志文字不变（已落库、在队列里、前端在用）。门禁：build、vet、golangci-lint 0、deadcode、depguard 无漂移、webhook 与六个发事件模块及 app 的测试（含真 PG）全过（Go 1.26.10）。行为零变化，无迁移。

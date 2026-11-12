@@ -24,9 +24,9 @@ import (
 	"github.com/aegispanel/aegis/internal/module/support/model"
 	"github.com/aegispanel/aegis/internal/module/support/repo"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
-	"github.com/aegispanel/aegis/internal/pkg/pluginevents"
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
 	"github.com/aegispanel/aegis/internal/pkg/tx"
+	"github.com/aegispanel/aegis/internal/pkg/webhookevents"
 )
 
 // txRunner 是 *tx.Manager 的事务入口。
@@ -181,7 +181,7 @@ type AdminTicketNotice struct {
 type Service struct {
 	repo          store
 	tx            txRunner
-	events        pluginevents.Emitter // 插件钩子出站事件，装配时注入（plugin_events.go）
+	events        webhookevents.Emitter // 插件钩子出站事件，装配时注入（webhook_events.go）
 	audit         auditWriter
 	idem          idempotency
 	users         Users
@@ -251,7 +251,7 @@ func (s *Service) MissingPorts() []string {
 		out = append(out, "ReplyNotifier")
 	}
 	if s.events == nil {
-		out = append(out, "PluginEvents")
+		out = append(out, "WebhookEvents")
 	}
 	if s.rt == nil {
 		out = append(out, "Realtime")

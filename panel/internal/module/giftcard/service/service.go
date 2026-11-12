@@ -26,8 +26,8 @@ import (
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
-	"github.com/aegispanel/aegis/internal/pkg/pluginevents"
 	"github.com/aegispanel/aegis/internal/pkg/tx"
+	"github.com/aegispanel/aegis/internal/pkg/webhookevents"
 )
 
 // txRunner 是 *tx.Manager 的事务入口。
@@ -109,7 +109,7 @@ type PaidHistory interface {
 type Service struct {
 	repo    *repo.Repo
 	tx      txRunner
-	events  pluginevents.Emitter // 插件钩子出站事件，装配时注入（plugin_events.go）
+	events  webhookevents.Emitter // 插件钩子出站事件，装配时注入（webhook_events.go）
 	audit   auditWriter
 	idem    idempotency
 	catalog Catalog
@@ -158,7 +158,7 @@ func (s *Service) MissingPorts() []string {
 		out = append(out, "PaidHistory")
 	}
 	if s.events == nil {
-		out = append(out, "PluginEvents")
+		out = append(out, "WebhookEvents")
 	}
 	return out
 }

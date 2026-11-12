@@ -17,9 +17,9 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/crypto"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/geoip"
-	"github.com/aegispanel/aegis/internal/pkg/pluginevents"
 	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
 	"github.com/aegispanel/aegis/internal/pkg/tx"
+	"github.com/aegispanel/aegis/internal/pkg/webhookevents"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 )
@@ -48,8 +48,8 @@ type txRunner interface {
 type Service struct {
 	repo     *repo.Repo
 	tx       txRunner
-	events   pluginevents.Emitter // 插件钩子出站事件，装配时注入（plugin_events.go）
-	sources  RegistrationObserver // 可选：注册成功后通知防御中心记注册来源，nil 时不记
+	events   webhookevents.Emitter // 插件钩子出站事件，装配时注入（webhook_events.go）
+	sources  RegistrationObserver  // 可选：注册成功后通知防御中心记注册来源，nil 时不记
 	settings settingsReader
 	audit    auditWriter
 	keys     *crypto.Keys
@@ -257,7 +257,7 @@ func (s *Service) MissingPorts() []string {
 		{"OpsDefense", s.defense != nil},
 		{"OpsNodeAccess", s.nodeAccess != nil},
 		{"JobQueue", s.queue != nil},
-		{"PluginEvents", s.events != nil},
+		{"WebhookEvents", s.events != nil},
 		{"TrialGranter", s.trials != nil},
 		{"AccountCloser", s.closer != nil},
 		{"OrderCanceller", s.cancelOrders != nil},

@@ -40,8 +40,6 @@ import (
 	ordersvc "github.com/aegispanel/aegis/internal/module/order/service"
 	paymentrepo "github.com/aegispanel/aegis/internal/module/payment/repo"
 	paymentsvc "github.com/aegispanel/aegis/internal/module/payment/service"
-	pluginrepo "github.com/aegispanel/aegis/internal/module/plugin/repo"
-	pluginsvc "github.com/aegispanel/aegis/internal/module/plugin/service"
 	promorepo "github.com/aegispanel/aegis/internal/module/promo/repo"
 	promosvc "github.com/aegispanel/aegis/internal/module/promo/service"
 	reportrepo "github.com/aegispanel/aegis/internal/module/report/repo"
@@ -53,6 +51,8 @@ import (
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	supportrepo "github.com/aegispanel/aegis/internal/module/support/repo"
 	supportsvc "github.com/aegispanel/aegis/internal/module/support/service"
+	webhookrepo "github.com/aegispanel/aegis/internal/module/webhook/repo"
+	webhooksvc "github.com/aegispanel/aegis/internal/module/webhook/service"
 	"github.com/aegispanel/aegis/internal/pkg/config"
 	"github.com/aegispanel/aegis/internal/pkg/crypto"
 	"github.com/aegispanel/aegis/internal/pkg/geoip"
@@ -88,7 +88,7 @@ type services struct {
 	content    *contentsvc.Service
 	appearance *appearancesvc.Service
 	support    *supportsvc.Service
-	plugin     *pluginsvc.Service
+	webhook    *webhooksvc.Service
 	report     *reportsvc.Service
 	// 门户首页片段的内容（入口页用；首页设置提交后经 settings 的监听清缓存）
 	home *portalHome
@@ -409,16 +409,16 @@ func buildServices(r *runtime) (*services, error) {
 	contentSvc.UseSite(settingsSvc)
 	contentSvc.UseSubscribeLinks(contentSubscribeLinks{s: subSvc})
 
-	// 插件钩子：六个发事件的模块在业务事务里经 plugin 写待投递记录，提交后入队 plugin:dispatch；
+	// 插件钩子：六个发事件的模块在业务事务里经 webhook 模块写待投递记录，提交后入队 plugin:dispatch；
 	// 钩子地址允许 http 与内网只在开发环境（防 SSRF）
-	pluginSvc := pluginsvc.New(pluginrepo.New(r.db), txm, auditSvc, idemSvc, sealer, queue,
-		pluginsvc.Options{AllowPrivate: cfg.Env == config.EnvDevelopment})
-	orderSvc.UsePluginEvents(pluginSvc)
-	subSvc.UsePluginEvents(pluginSvc)
-	identitySvc.UsePluginEvents(pluginSvc)
-	supportSvc.UsePluginEvents(pluginSvc)
-	giftcardSvc.UsePluginEvents(pluginSvc)
-	notifySvc.UsePluginEvents(pluginSvc)
+	webhookSvc := webhooksvc.New(webhookrepo.New(r.db), txm, auditSvc, idemSvc, sealer, queue,
+		webhooksvc.Options{AllowPrivate: cfg.Env == config.EnvDevelopment})
+	orderSvc.UseWebhookEvents(webhookSvc)
+	subSvc.UseWebhookEvents(webhookSvc)
+	identitySvc.UseWebhookEvents(webhookSvc)
+	supportSvc.UseWebhookEvents(webhookSvc)
+	giftcardSvc.UseWebhookEvents(webhookSvc)
+	notifySvc.UseWebhookEvents(webhookSvc)
 	// 看板、营收报表与数据巡检：数字一律经各属主模块的聚合读与只读检查；report 只拥有报表调整、按天行为汇总、巡检结果三张表，
 	// 巡检告警经 notify 发到管理员群组
 	inspector := asynq.NewInspector(redisOpt)
@@ -489,7 +489,7 @@ func buildServices(r *runtime) (*services, error) {
 		content:    contentSvc,
 		appearance: appearanceSvc,
 		support:    supportSvc,
-		plugin:     pluginSvc,
+		webhook:    webhookSvc,
 		report:     reportSvc,
 		home:       homeSnap,
 		idemFPKey:  keys.Derive(crypto.InfoHMACIdempotency, 32),

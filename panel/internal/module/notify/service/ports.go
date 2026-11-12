@@ -106,7 +106,7 @@ func (s *Service) MissingPorts() []string {
 		out = append(out, "Payments")
 	}
 	if s.events == nil {
-		out = append(out, "PluginEvents")
+		out = append(out, "WebhookEvents")
 	}
 	if s.rt == nil {
 		out = append(out, "Realtime")

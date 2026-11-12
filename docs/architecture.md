@@ -152,7 +152,7 @@ nodeapi/                         buf 生成的 Go 代码，单独的 Go module�
 | support | tickets、ticket_messages、ticket_macros、ticket_attachments、ticket_attachment_blobs | 工单（含图片附件） |
 | content | content_pages | 内容页 |
 | appearance | site_themes、site_slots | 主题和槽位 |
-| plugin | plugin_hooks、plugin_hook_deliveries | 插件钩子 |
+| webhook（原 plugin） | plugin_hooks、plugin_hook_deliveries | 插件钩子 |
 | audit | audit_events、ip_cluster_reviews | 审计写入与查询、风控聚类复核 |
 | idempotency | idempotency_keys | Claim、Complete、Replay |
 | report | activity_daily、revenue_report_adjustments、integrity_checks | 看板、营收报表与数据巡检结果；其余数据一律调属主 service 的聚合读接口（巡检的检查也是属主 service 的只读方法） |
@@ -171,7 +171,7 @@ commission ─► order（PaidHook 与 PaidOrder 类型）, ledger, identity, se
              （order 只经 PaidHook 接口回调 commission，不 import 它，不成环）
 node ─► subscription, catalog, settings, access（会话收到访问留证上报后调 access 入账）
 identity ─► access（后台账号的节点访问读）
-notify, support, content, appearance, plugin ─► identity, settings
+notify, support, content, appearance, webhook ─► identity, settings
 identity, auth ─► settings, audit
 所有模块 ─► audit, idempotency, settings（三者不依赖任何业务模块）
 ```

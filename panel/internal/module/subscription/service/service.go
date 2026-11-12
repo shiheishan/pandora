@@ -25,9 +25,9 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/authn"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/geoip"
-	"github.com/aegispanel/aegis/internal/pkg/pluginevents"
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
 	"github.com/aegispanel/aegis/internal/pkg/tx"
+	"github.com/aegispanel/aegis/internal/pkg/webhookevents"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 )
@@ -97,7 +97,7 @@ type AdminDirectory interface {
 type Service struct {
 	repo         *repo.Repo
 	tx           txRunner
-	events       pluginevents.Emitter // 插件钩子出站事件，装配时注入（plugin_events.go）
+	events       webhookevents.Emitter // 插件钩子出站事件，装配时注入（webhook_events.go）
 	audit        auditWriter
 	settings     SiteSettings
 	catalog      Catalog
@@ -311,7 +311,7 @@ func (s *Service) MissingPorts() []string {
 		{"AdminDirectory", s.admins != nil},
 		{"LinkNotifier", s.linkNotifier != nil},
 		{"AdminNotes", s.notes != nil},
-		{"PluginEvents", s.events != nil},
+		{"WebhookEvents", s.events != nil},
 		{"Realtime", s.rt != nil},
 		{"DomainScores", s.scores != nil},
 	} {
