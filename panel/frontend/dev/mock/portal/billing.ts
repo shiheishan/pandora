@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { AnonContext, Json, MockResult } from '../types.ts'
 import { COUPONS, findPlan, type CatalogPlan, type CatalogPrice } from './catalog.ts'
 import { addInterval, isLiveSub, makeSub, scenario, subPermanent, type OrderEffect, type OrderFixture, type PortalState, type SubFixture } from './fixtures.ts'
+import { fulfillNodeGrant } from './node-grants.ts'
 
 const ORDER_TTL_MS = 30 * 60_000
 const DAY_MS = 86_400_000
@@ -191,6 +192,7 @@ export function fulfill(state: PortalState, order: OrderFixture, via?: { provide
     const sub = state.subs.find((s) => s.id === e.subId)
     if (sub) sub.bonusBytes += e.bytes
   }
+  if (e.type === 'node') fulfillNodeGrant(state, e, now)
   if (e.type === 'topup') moveBalance(state, 'balance_topup', e.amount, `充值 ${order.order_no}`)
   if (e.type === 'new') {
     const plan = findPlan(e.planId)!

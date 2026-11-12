@@ -95,7 +95,7 @@ export type OrderEffect =
   | { type: 'reset'; subId: string }
   | { type: 'boost'; subId: string; bytes: number }
   | { type: 'topup'; amount: number }
-  | { type: 'node' }
+  | { type: 'node'; productId: string; nodeId: string; nodeName: string; subId: string | null; interval: string; intervalCount: number }
   | { type: 'none' }
 
 export interface OrderFixture {

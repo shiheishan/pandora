@@ -3,7 +3,7 @@ import type { MockModule, MockResult } from '../types.ts'
 import { assertNoOpenChange, BillingError, createdView, fulfill, isUuid, placeOrder, readStrict, sweepExpired } from './billing.ts'
 import { findPlan, PAY_METHODS, type PayMethod } from './catalog.ts'
 import { gate, isLiveSub, isRevivable, portalState, type PortalState } from './fixtures.ts'
-import { shopForUser } from '../admin/node-shop.ts'
+import { bindGrant, heldGrant, myGrantsView, portalShop, purchaseTarget, shopProductOfPrice } from './node-grants.ts'
 import { normalizeLabel, profileName } from './purchase.ts'
 import { assertNoPendingNew, quoteRows, quoteTime, settle } from './quote.ts'
 
@@ -172,18 +172,47 @@ export const checkout: MockModule = {
 
     'GET /v1/me/node-shop': async (ctx) => {
       if (!(await gate(ctx))) return
-      ctx.send(200, { items: shopForUser(ctx.user.userId) })
+      ctx.send(200, { items: portalShop(portalState(ctx.user.userId)) })
+    },
+
+    'GET /v1/me/node-grants': async (ctx) => {
+      if (!(await gate(ctx))) return
+      ctx.send(200, { grants: myGrantsView(portalState(ctx.user.userId)) })
+    },
+
+    // 换一份放（Go 路由没挂幂等中间件）
+    'POST /v1/me/node-grants/:id/bind': async (ctx) => {
+      const body = await readStrict(ctx, ['subscription_id'])
+      if (!body) return
+      if (!isUuid(ctx.params.id)) return ctx.fail(404, 'not_found', '资源不存在')
+      if (!isUuid(body.subscription_id) || /^0{8}-/.test(body.subscription_id)) return ctx.fail(422, 'validation_failed', '请检查填写的内容', { subscription_id: '请选一份套餐' })
+      const state = portalState(ctx.user.userId)
+      const err = bindGrant(state, ctx.params.id!, body.subscription_id)
+      if (err) return ctx.fail(err.status, err.code, err.message, err.fields)
+      ctx.send(200, { grants: myGrantsView(state) })
     },
 
     'POST /v1/me/node-orders': async (ctx) => {
-      const body = await readStrict(ctx, ['price_id', 'use_balance', 'as_of', 'expect'])
+      const body = await readStrict(ctx, ['price_id', 'subscription_id', 'use_balance', 'as_of', 'expect'])
       if (!body) return
       await ctx.idempotent('node_order_create', () =>
         guard(() => {
+          if (body.subscription_id !== undefined && body.subscription_id !== '' && !isUuid(body.subscription_id)) {
+            throw new BillingError(422, 'validation_failed', '请检查填写的内容', { subscription_id: '格式不正确' })
+          }
           const state = portalState(ctx.user.userId)
-          const item = shopForUser(ctx.user.userId).find((i) => i.prices.some((p) => p.id === body.price_id))
-          if (!item) throw new BillingError(409, 'conflict', '所选价格已下架，请重新选择', { reason: 'price_gone' })
-          const rows = quoteRows(state, { action: 'node', node_product_id: item.id, user_id: ctx.user.userId }, quoteTime(body), true)
+          const product = shopProductOfPrice(body.price_id)
+          const item = product && portalShop(state).find((i) => i.id === product.id)
+          if (!product || !item) throw new BillingError(409, 'conflict', '所选价格已下架，请重新选择', { reason: 'price_gone' })
+          // 续费沿用原来放的那份；新买或原来没放进任何一份的，按用户选的（没选取到期最晚的合格那份）
+          const held = heldGrant(state, product.node_id)
+          let subId = held?.subscription_id ?? null
+          if (!held || subId === null) {
+            const t = purchaseTarget(state, product, typeof body.subscription_id === 'string' ? body.subscription_id : undefined)
+            if (!t.ok) throw new BillingError(t.status, t.code, t.message, t.fields)
+            subId = t.id
+          }
+          const rows = quoteRows(state, { action: 'node', node_product_id: item.id }, quoteTime(body), true)
           const { row, balance } = settle(state, rows, body.price_id as string, body)
           const order = placeOrder(state, {
             kind: 'node',
@@ -193,7 +222,8 @@ export const checkout: MockModule = {
             applied: balance.applied,
             waived: balance.waived,
             itemName: item.name,
-            effect: { type: 'node' },
+            subscriptionId: subId,
+            effect: { type: 'node', productId: product.id, nodeId: product.node_id, nodeName: product.node_name, subId, interval: row.interval, intervalCount: row.interval_count },
           })
           order.interval = row.interval
           order.interval_count = row.interval_count

@@ -23,6 +23,8 @@ interface Grant {
   node_name: string
   user_id: string
   user_email: string
+  /** 放进这个用户的哪一份；null = 还没放（不服务） */
+  subscription_id: string | null
   source: 'admin' | 'order'
   status: 'active' | 'revoked' | 'expired'
   expires_at: string | null
@@ -61,10 +63,27 @@ const NOTE_MAX = 200
 const grants: Grant[] = []
 const products: Product[] = []
 let seeded = false
+/** 商品的节点名与是否在服务（`nodeShopRoutes` 装上时由节点模块给出） */
+let viewOf: (p: Product) => { node_name: string; node_live: boolean } = () => ({ node_name: '节点', node_live: false })
 
 const effective = (g: Grant, now = Date.now()) => g.status === 'active' && (g.expires_at === null || Date.parse(g.expires_at) > now)
 const view = (g: Grant) => ({ ...g, effective: effective(g) })
 const invalid = (ctx: MockContext, fields: Record<string, string>) => ctx.fail(422, 'validation_failed', '请检查填写的内容', fields)
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** 后台给授权指定的那一份（同 Go checkAdminBind）：属于这个用户、没彻底停用（过期超过 30 天续费窗口关了算停用）；回错误文案或 null */
+function adminBindProblem(user: (typeof userStore)[number], subId: string): string | null {
+  const s = user.subs.find((x) => x.id === subId)
+  if (!s) return '这一份不是这个用户的'
+  if (s.status === 'expired' && s.current_period_end !== null && Date.now() - Date.parse(s.current_period_end) > 30 * 86400_000) return '这一份已经停用，不能再绑'
+  return null
+}
+
+/** 没指定时放他当前合格的那份：生效中、按时间的订阅套餐里到期最晚的；一份都没有就先不放（同 Go CreateGrant） */
+function defaultBind(user: (typeof userStore)[number]): string | null {
+  const live = user.subs.filter((s) => s.status === 'active' && s.kind !== 'one_time').sort((a, b) => (b.current_period_end ?? '').localeCompare(a.current_period_end ?? ''))
+  return live[0]?.id ?? null
+}
 
 export function nodeShopRoutes(lookup: (id: string) => NodeRef | undefined, liveIds: () => string[]): MockModule['routes'] {
   const nodeName = (id: string) => {
@@ -113,6 +132,7 @@ export function nodeShopRoutes(lookup: (id: string) => NodeRef | undefined, live
     return { ok: true, at: new Date(t).toISOString() }
   }
   seed()
+  viewOf = productView
   const audit = (ctx: MockContext, action: string, type: string, id: string) => recordAdminAudit(ctx, { action, resource_type: type, resource_id: id })
 
   return {
@@ -128,6 +148,8 @@ export function nodeShopRoutes(lookup: (id: string) => NodeRef | undefined, live
     'POST /v1/users/:id/node-grants': async (ctx) => {
       await ctx.idempotent('node_grant_create', async () => {
         const body = (await ctx.body()) as Json
+        const rawSub = body.subscription_id === undefined || body.subscription_id === null || body.subscription_id === '' ? null : String(body.subscription_id)
+        if (rawSub !== null && !UUID_RE.test(rawSub)) return { status: 422, body: { error: { code: 'validation_failed', message: '请检查填写的内容', fields: { subscription_id: '格式不正确' } } } }
         const user = userStore.find((u) => u.id === ctx.params.id!)
         const nodeId = String(body.node_id ?? '')
         const node = lookup(nodeId)
@@ -138,6 +160,10 @@ export function nodeShopRoutes(lookup: (id: string) => NodeRef | undefined, live
         if ([...note].length > NOTE_MAX) errors.note = `备注最多 ${NOTE_MAX} 个字`
         const exp = typeof body.expires_at === 'string' && body.expires_at ? Date.parse(body.expires_at) : null
         if (exp !== null && (Number.isNaN(exp) || exp <= Date.now())) errors.expires_at = '到期时间要晚于现在'
+        if (user && rawSub !== null) {
+          const p = adminBindProblem(user, rawSub)
+          if (p) errors.subscription_id = p
+        }
         if (Object.keys(errors).length || !user) return { status: 422, body: { error: { code: 'validation_failed', message: '请检查填写的内容', fields: errors } } }
         if (grants.some((g) => g.user_id === user.id && g.node_id === nodeId && effective(g))) {
           return { status: 409, body: { error: { code: 'conflict', message: '这个用户已经有这个节点的有效授权' } } }
@@ -148,6 +174,7 @@ export function nodeShopRoutes(lookup: (id: string) => NodeRef | undefined, live
           node_name: nodeName(nodeId),
           user_id: user.id,
           user_email: user.email,
+          subscription_id: rawSub ?? defaultBind(user),
           source: 'admin',
           status: 'active',
           expires_at: exp === null ? null : new Date(exp).toISOString(),
@@ -165,6 +192,20 @@ export function nodeShopRoutes(lookup: (id: string) => NodeRef | undefined, live
       if (!g) return ctx.fail(404, 'not_found', '资源不存在')
       const body = (await ctx.body()) as Json
       if (!effective(g)) return ctx.fail(409, 'conflict', '这条授权已收回或已到期，要重新授权')
+      const rawSub = body.subscription_id === undefined || body.subscription_id === null || body.subscription_id === '' ? null : String(body.subscription_id)
+      if (rawSub !== null) {
+        if (!UUID_RE.test(rawSub)) return invalid(ctx, { subscription_id: '格式不正确' })
+        const owner = userStore.find((u) => u.id === g.user_id)
+        const p = owner ? adminBindProblem(owner, rawSub) : '这一份不是这个用户的'
+        if (p) return invalid(ctx, { subscription_id: p })
+      }
+      // 只改放哪一份：改了写 node.grant_rebind，没改直接回（同 Go UpdateGrant）
+      const onlyBind = body.clear_expiry !== true && body.expires_at === undefined && typeof body.note !== 'string'
+      if (rawSub !== null && rawSub !== g.subscription_id) {
+        g.subscription_id = rawSub
+        audit(ctx, 'node.grant_rebind', 'user', g.user_id)
+      }
+      if (onlyBind && rawSub !== null) return ctx.send(200, view(g))
       if (body.clear_expiry === true) g.expires_at = null
       else if (body.expires_at !== undefined) {
         const exp = parseExpiry(ctx, body.expires_at)
@@ -281,21 +322,26 @@ export function nodeShopRoutes(lookup: (id: string) => NodeRef | undefined, live
   }
 }
 
-/** 门户假后端读：在售商品（不回节点名）与某用户的持有 */
-export function shopForUser(userId: string): Array<{ id: string; name: string; description: string; prices: Array<{ id: string; interval: string; interval_count: number; amount: number }>; held: boolean; held_until: string | null; can_buy: boolean; can_renew: boolean }> {
-  return products
-    .filter((p) => p.status === 'active')
-    .map((p) => {
-      const g = grants.find((x) => x.user_id === userId && x.node_id === p.node_id && effective(x))
-      return {
-        id: p.id,
-        name: p.name,
-        description: p.description,
-        prices: p.prices.filter((x) => x.status === 'active').map(({ id, interval, interval_count, amount }) => ({ id, interval, interval_count, amount })),
-        held: g !== undefined,
-        held_until: g?.expires_at ?? null,
-        can_buy: g === undefined && p.allow_new_purchase,
-        can_renew: g !== undefined && g.expires_at !== null && p.allow_renewal,
-      }
-    })
+/** 门户假后端读（`portal/node-grants.ts`）：在售、节点还在服务的商品与在售价格档。授权在门户那边按场景各存一份，不读这里的 grants */
+export interface ShopProduct {
+  id: string
+  node_id: string
+  node_name: string
+  plan_id: string | null
+  name: string
+  description: string
+  prices: Array<{ id: string; interval: string; interval_count: number; amount: number }>
+  allow_new_purchase: boolean
+  allow_renewal: boolean
+}
+
+export function liveShopProducts(): ShopProduct[] {
+  const out: ShopProduct[] = []
+  for (const p of products) {
+    const v = viewOf(p)
+    const prices = p.prices.filter((x) => x.status === 'active').map(({ id, interval, interval_count, amount }) => ({ id, interval, interval_count, amount }))
+    if (p.status !== 'active' || !v.node_live || prices.length === 0) continue
+    out.push({ id: p.id, node_id: p.node_id, node_name: v.node_name, plan_id: p.plan_id, name: p.name, description: p.description, prices, allow_new_purchase: p.allow_new_purchase, allow_renewal: p.allow_renewal })
+  }
+  return out
 }

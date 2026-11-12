@@ -13,6 +13,7 @@ import { UpdateHelpLink } from '../common/UpdateHelp'
 import { ChangePick } from './ChangePick'
 import { Detail } from './Detail'
 import { NewPick } from './NewPick'
+import { NodeGrants } from './NodeGrants'
 import { useSheets } from './sheets'
 import { Copy } from './Copy'
 import { TopNotes } from './TopNotes'
@@ -138,6 +139,7 @@ function MySubs() {
           ))}
         </>
       )}
+      <NodeGrants h={h} />
       {/* 仪表盘区块（11-09 借 ez-theme）：四格按当前看着的那一份算；官方 App 后台没填就不画 */}
       <StatTiles sub={h.held.find((s) => s.id === selected) ?? null} />
       <OfficialApps />

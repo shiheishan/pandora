@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nodeShopView, type NodeShopItem } from './nodeShop'
+import { myGrantExpiry, myGrantStatus, nodeShopView, type MyNodeGrant, type NodeShopItem } from './nodeShop'
 import { orderTitle } from './orders'
 
 function item(over: Partial<NodeShopItem> = {}): NodeShopItem {
@@ -12,9 +12,42 @@ function item(over: Partial<NodeShopItem> = {}): NodeShopItem {
     held_until: null,
     can_buy: true,
     can_renew: true,
+    bound_subscription_id: null,
+    bind_targets: ['s1'],
     ...over,
   }
 }
+
+function grant(over: Partial<MyNodeGrant> = {}): MyNodeGrant {
+  return {
+    id: 'g1',
+    node_name: '东京 01',
+    subscription_id: 's1',
+    state: 'active',
+    source: 'order',
+    expires_at: '2026-12-05T12:00:00Z',
+    can_rebind: false,
+    bind_targets: [],
+    ...over,
+  }
+}
+
+describe('我的独立节点', () => {
+  it('在用：绿标、写到哪天', () => {
+    expect(myGrantStatus(grant())).toEqual({ label: '在用', tone: 'ok', note: null })
+    expect(myGrantExpiry(grant())).toMatch(/^用到 2026-12-0[56]$/)
+  })
+  it('暂停：能换一份就让换，不能就让续费那一份', () => {
+    expect(myGrantStatus(grant({ state: 'paused', can_rebind: true, bind_targets: ['s2'] })).note).toContain('换一份放')
+    expect(myGrantStatus(grant({ state: 'paused' })).note).toContain('续上或重置')
+    expect(myGrantStatus(grant({ state: 'paused', subscription_id: null })).note).toContain('还没放进')
+  })
+  it('已到期与长期有效', () => {
+    expect(myGrantStatus(grant({ state: 'ended' })).label).toBe('已到期')
+    expect(myGrantExpiry(grant({ state: 'ended' }))).toMatch(/已到期$/)
+    expect(myGrantExpiry(grant({ expires_at: null }))).toBe('长期有效')
+  })
+})
 
 describe('nodeShopView', () => {
   it('没买过：给购买按钮，没有订阅时写原因', () => {

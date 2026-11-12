@@ -148,6 +148,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['node.ech_generate', '生成 ECH 密钥'],
   ['node.grant_create', '独立节点授权'],
   ['node.grant_purchase', '购买独立节点'],
+  ['node.grant_rebind', '换独立节点放的那一份'],
   ['node.grant_renew', '续费独立节点'],
   ['node.grant_revoke', '收回独立节点'],
   ['node.grant_update', '改独立节点授权'],

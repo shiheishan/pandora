@@ -2,7 +2,8 @@ import type { Json, MockModule } from '../types.ts'
 import { assertNoPendingBoost, assertNoPendingReset, BillingError, couponCheck, couponFace, isUuid, readStrict } from './billing.ts'
 import { findPlan, MIN_PAYMENT, plansNow, type CatalogPlan, type CatalogPrice } from './catalog.ts'
 import { addInterval, gate, isDead, isLiveSub, isRevivable, portalState, subPermanent, usedBytes, type PortalState, type SubFixture } from './fixtures.ts'
-import { shopForUser } from '../admin/node-shop.ts'
+import { liveShopProducts } from '../admin/node-shop.ts'
+import { portalShop } from './node-grants.ts'
 import { applyBalance, waiveSmallDue, type Balance } from './purchase.ts'
 // ---------------------------------------------------------------------------
 // 统一报价：POST /v1/me/checkout/quote 与建单接口共用。
@@ -191,8 +192,6 @@ export interface QuoteInput {
   new_copy?: unknown
   node_product_id?: unknown
   boost_bytes?: unknown
-  /** 仅 mock 内部：路由填入当前用户 */
-  user_id?: string
 }
 
 /** 每人份数上限（Go order/service/limits.go 的 subscriptionCap 同口径）：手里的份（生效的 + 过期但还能续费的）+ 全部待付新购单（不看付款期限）。没开（0）或没到上限回 null */
@@ -315,8 +314,11 @@ export function quoteRows(state: PortalState, req: QuoteInput, at: number, stric
     case 'node': {
       if (coupon !== undefined && coupon !== null && coupon !== '') throw new BillingError(422, 'validation_failed', '购买独立节点暂不支持优惠码')
       if (!state.subs.some((s) => isLiveSub(s))) throw new BillingError(409, 'conflict', '需要先有一份生效的套餐，才能买独立节点', { reason: 'need_subscription' })
-      const item = shopForUser(req.user_id ?? '').find((i) => i.id === req.node_product_id)
-      if (!item) throw new BillingError(404, 'not_found', '商品不存在')
+      const item = portalShop(state).find((i) => i.id === req.node_product_id)
+      if (!item) {
+        if (liveShopProducts().some((p) => p.id === req.node_product_id)) throw new BillingError(409, 'conflict', '独立节点要在按时长计费的套餐生效期间购买，一次性流量套餐不能买')
+        throw new BillingError(404, 'not_found', '商品不存在')
+      }
       if (!item.held && !item.can_buy) throw new BillingError(409, 'conflict', '这个节点暂时不卖了')
       if (item.held && !item.can_renew) throw new BillingError(409, 'conflict', '这个节点暂时不能续费')
       const prevEnd = item.held ? item.held_until : null
@@ -447,7 +449,7 @@ export const quote: MockModule = {
       const state = portalState(ctx.user.userId)
       const at = Date.now()
       try {
-        const req = { ...body, user_id: ctx.user.userId } as unknown as QuoteInput
+        const req = body as unknown as QuoteInput
         const plan = req.action === 'new' && isUuid(req.plan_id) ? findPlan(req.plan_id) : undefined
         if (plan) assertNoPendingNew(state, plan.id, plan.name)
         const quotes = quoteRows(state, req, at)

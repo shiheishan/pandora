@@ -12,6 +12,8 @@ export const grantSchema = z.object({
   node_name: z.string(),
   user_id: z.string(),
   user_email: z.string(),
+  // 节点放在这个用户的哪一份；null = 还没放（不服务，等用户或管理员放进一份）
+  subscription_id: z.string().nullable(),
   source: z.enum(['admin', 'order']),
   status: z.enum(['active', 'revoked', 'expired']),
   effective: z.boolean(),

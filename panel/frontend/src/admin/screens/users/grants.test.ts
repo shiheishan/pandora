@@ -5,7 +5,7 @@ const NOW = new Date('2026-11-05T08:00:00Z')
 
 function g(over: Partial<Grant>): Grant {
   return {
-    id: 'g', node_id: 'n', node_name: '节点', user_id: 'u', user_email: 'a@example.test', source: 'admin', status: 'active', effective: true,
+    id: 'g', node_id: 'n', node_name: '节点', user_id: 'u', user_email: 'a@example.test', subscription_id: 's', source: 'admin', status: 'active', effective: true,
     expires_at: null, note: '', created_at: '2026-11-01T00:00:00Z', revoked_at: null, ...over,
   }
 }

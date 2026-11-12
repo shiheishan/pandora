@@ -24,7 +24,7 @@ const KIND_OPTIONS: readonly SegmentedOption<PlanKind>[] = [
 ]
 
 const SEG_CAPS: Readonly<Record<PlanKind | 'node', string>> = {
-  node: '单独买一个节点，加进你自己的套餐，到期自动消失；需要同时有生效的套餐',
+  node: '单独买一个节点，放进你的一份套餐里用，流量也记在那一份上，到期自动消失；需要有一份正在用的按时间套餐',
   subscription: '月 / 季 / 半年 / 年付，每期给流量，到下一期重新给满',
   one_time: '付一次，流量用完为止，不会清零',
 }
