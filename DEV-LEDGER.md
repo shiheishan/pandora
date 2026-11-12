@@ -62,11 +62,11 @@
 | 3 | hy2：端口跳跃两批、mod.5、自建 Transport、UDP 逐包路由；hop 第二批闸门「可合」 | `feat/hy2-upgrade`（12 个，含 `feat/hy2-hop`、`fix/hy2-udp-per-packet-route`） | **已合** `a94c15fc1`（用户「4照你建议」，门禁见下方 hy2 一节） |
 | 后 | 订阅拉取 ETag 与 304（两版，都没上线、不在 main） | `claude/heuristic-turing-c15c04`、`claude/sleepy-williamson-2b3632` | 新功能，放后面 |
 | — | Clash Meta 测速间隔 180 / 120 秒（main 与线上是 600 / 300）；同分支的 DNS 两项 main 已有 | `claude/intelligent-sutherland-d1b2f9` `c8ba0fb07` | 用户「6不动」：保持 600 / 300，不合 |
-| 后 | 独立节点绑订阅（迁移改 00141 起）、HY3 超集（`claude/brave-mendeleev-b0d822`）、2FA | — | 功能新增，放最后 |
+| 后 | 独立节点绑订阅（`feat/node-bind-sub` `8a7d0e83f`，fork-6 已做完未合；迁移合 main 时改 00143）、HY3 超集（`claude/brave-mendeleev-b0d822`）、2FA | — | 功能新增，放最后 |
 | 后 | 下架候选 | — | 用户定全部保留 |
 
 **11-12 第二轮全分支复核**（按提交新增行在 main 里的命中率抽查）：ip 库、工单图片、后台客服发图、实例心跳、运维标记、多实例运行状态、DoH 直连等都已在 main（命中 85% 以上）。真正还没进 main 的只有三批：
-- `feat/db-slim`（11-10，用户要求）：四张大表压体积，迁移原号 00135/00136 已被占用，要改号；属于数据迁移，单独发，等用户定。
+- `feat/db-slim`（11-10，用户要求，11-12 用户「开始做」）：四张大表压体积，保留期与接口不变。**已合进本地 main**，迁移改号为 `00141_access_daily_slim`（access_daily 换存法，无损）、`00142_node_history_compaction`（节点指标与留档分级压缩、node_traffic_reports 去掉没人用的 id 列）；每日任务 `node:compact` 04:14（已登记进 panel-app 分钟表）。门禁：Go 1.26.10，一次性库迁移包 5 PASS（含往返）；access、node 全部子包真 PG 1045 PASS，1 SKIP 是要外部真实数据集的 `TestPolicyExpansionRealDataset`。**未发布**：线上跑这两个迁移会重写大表、锁 node_traffic_reports，要单独一车，按迁移前预检、低峰执行，回滚走 Down（00142 的压缩删掉的点不可恢复，Down 只恢复结构）。`db-roles_pg18_test.sh` 没跑。
 - `ops-money-paths` / `rel-m`（同一批三个提交的两份）：迟到款、渠道已退款、取消的钱路径 PG 测试与浏览器脚本。**已合**（用户「合，在这里做」）：`f2cdeadf3`～`dd50a738e`；main 上的 `stack.do` 11-11 被当无人用删掉，改由钱路径辅助文件自带。门禁：Go 1.26.10 真 PG，6 个 `*RealPath` 用例 PASS、0 SKIP，gofmt、vet 通过。浏览器脚本 `refund_click.sh` 没跑（要起整套服务）。
 - `claude/nervous-noyce-e608a3`：Wless/Fless 新协议第一期样稿，属于功能新增，放最后。
 
@@ -87,7 +87,7 @@
 | 项 | 状态 |
 |---|---|
 | CI | GitHub 账单未恢复，push 触发已撤（`f1f201862`），门禁靠本机 |
-| 迁移 00140 撞号 | 11-12 已定：工单消息修订先合进 main（`a06e0bed1`，用户在该窗口要求「提交main」），占用 00140；`feat/node-bind-sub` 合 main 时改用 00141 起 |
+| 迁移 00140 撞号 | 11-12 已定：工单消息修订先合进 main（`a06e0bed1`，用户在该窗口要求「提交main」），占用 00140；db-slim 11-12 先合占 00141、00142，`feat/node-bind-sub` 合 main 时改用 00143 |
 | 工单消息编辑撤回、独立节点非独享说明 | 已合入本地 main `a06e0bed1`，未推送未部署；前端嵌入与发布前验收未做（据 fork-6） |
 | 独立节点绑订阅 | 后端在分支，前端没做 |
 | hy2 #1、#2、端口跳跃 | 已合本地 main（见「hy2 升级线合入 main」一节），未发布；节点端要升级才有批量收发 |

@@ -1,12 +1,13 @@
 package service
 
 import (
-	"encoding/hex"
+	"encoding/binary"
 	"time"
 )
 
-// 一天按 UTC 分成 1440 个分钟格，日汇总里用一个 1440 位的位图记「哪几分钟有过这条连接」：同一条（账号、来源、目标、端口）
-// 一天里重复出现的桶合并成一行，只留活跃的分钟，不留每个桶的明细。位图固定 180 字节，比逐桶存行小一个数量级。
+// 一天按 UTC 分成 1440 个分钟格，日汇总里记「哪几分钟有过这条连接」：同一条（账号、来源、目标、端口）
+// 一天里重复出现的桶合并成一行，只留活跃的分钟，不留每个桶的明细。入账时先在内存里用位图标，
+// 写库时编成升序的分钟序号列表（每个 2 字节）：绝大多数行一天只活跃几分钟，列表比固定 180 字节的位图小一个数量级。
 const (
 	dayMinutes   = 1440
 	bitmapBytes  = dayMinutes / 8
@@ -18,7 +19,6 @@ type Span struct{ From, To int }
 
 type bitmap [bitmapBytes]byte
 
-// 高位在前，与 PG 把 ('x' || 十六进制)::bit(1440) 还原时的位序一致：第 0 分钟是第 0 字节的最高位。
 func (b *bitmap) set(i int) { b[i/8] |= 0x80 >> (i % 8) }
 
 // markBucket 把一个桶的首末时间覆盖的分钟标进位图；时间落在 day 之外的夹到当天的两端。
@@ -41,26 +41,35 @@ func (b *bitmap) markBucket(day string, first, last time.Time) {
 	}
 }
 
-// hex 是传给库的写法：360 个十六进制字符，库里 ('x' || 值)::bit(1440) 还原。
-func (b *bitmap) hex() string { return hex.EncodeToString(b[:]) }
+// list 是存进库的写法：标过的分钟序号升序排列，每个是大端 uint16。库里的 access_minutes_union 按同一写法合并两份。
+func (b *bitmap) list() []byte {
+	out := make([]byte, 0, 16)
+	for i := range dayMinutes {
+		if b[i/8]&(0x80>>(i%8)) != 0 {
+			out = binary.BigEndian.AppendUint16(out, uint16(i)) //nolint:gosec // i < 1440
+		}
+	}
+	return out
+}
 
-// SpansFromBits 把库里 bit(1440) 的文本（1440 个 0/1）整理成连续区间；长度不对或全零返回空。
-func SpansFromBits(bits string) []Span {
-	if len(bits) != dayMinutes {
+// SpansFromMinutes 把库里的分钟序号列表整理成连续区间；长度不是偶数、序号越界或不是严格升序返回空，空列表也返回空。
+func SpansFromMinutes(list []byte) []Span {
+	if len(list)%2 != 0 {
 		return nil
 	}
 	var out []Span
-	for i := 0; i < dayMinutes; {
-		if bits[i] != '1' {
-			i++
-			continue
+	prev := -1
+	for i := 0; i < len(list); i += 2 {
+		m := int(binary.BigEndian.Uint16(list[i:]))
+		if m >= dayMinutes || m <= prev {
+			return nil
 		}
-		j := i
-		for j+1 < dayMinutes && bits[j+1] == '1' {
-			j++
+		if n := len(out); n > 0 && out[n-1].To+1 == m {
+			out[n-1].To = m
+		} else {
+			out = append(out, Span{From: m, To: m})
 		}
-		out = append(out, Span{From: i, To: j})
-		i = j + 1
+		prev = m
 	}
 	return out
 }

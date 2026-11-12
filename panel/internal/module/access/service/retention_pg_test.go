@@ -19,8 +19,10 @@ func seedRetention(t *testing.T, e *env, ctx context.Context, server uuid.UUID, 
 		args []any
 	}{
 		{`INSERT INTO access_windows (server_id, window_start, window_end, buckets) VALUES (?, ?, ?, 1)`, []any{server, start, end}},
-		{`INSERT INTO access_daily (server_id, node_uid, day, src, inbound, dst, port, network, conns, first_at, last_at)
-		  VALUES (?, 7, ?::date, '203.0.113.9', 'in-1', ?, 443, 'tcp', 1, ?, ?)`, []any{server, end.UTC().Format("2006-01-02"), dst, start, end}},
+		{`INSERT INTO access_origins (server_id, inbound) VALUES (?, 'in-1') ON CONFLICT DO NOTHING`, []any{server}},
+		{`INSERT INTO access_daily (origin_id, node_uid, day, src, dst, port, udp, conns, first_at, last_at)
+		  SELECT id, 7, ?::date, '203.0.113.9', ?, 443, false, 1, ?, ? FROM access_origins WHERE server_id = ? AND inbound = 'in-1'`,
+			[]any{end.UTC().Format("2006-01-02"), dst, start, end, server}},
 		{`INSERT INTO access_gaps (server_id, window_start, window_end, reason, lost) VALUES (?, ?, ?, 'queue_full', 3)`, []any{server, start, end}},
 	} {
 		if err := e.row(ctx, q.sql+` RETURNING 1`, q.args...).Scan(new(int)); err != nil && err.Error() != "sql: no rows in result set" {
@@ -46,10 +48,10 @@ func TestPurgeRetentionPG(t *testing.T) {
 		want int64
 	}{
 		{`SELECT count(*) FROM access_windows WHERE server_id = ?`, 1},
-		{`SELECT count(*) FROM access_daily WHERE server_id = ?`, 2},
+		{`SELECT count(*) FROM access_daily WHERE origin_id IN (SELECT id FROM access_origins WHERE server_id = ?)`, 2},
 		{`SELECT count(*) FROM access_gaps WHERE server_id = ?`, 2},
-		{`SELECT count(*) FROM access_daily WHERE server_id = ? AND dst = 'ancient.test'`, 0},
-		{`SELECT count(*) FROM access_daily WHERE server_id = ? AND dst = 'mid.test'`, 1},
+		{`SELECT count(*) FROM access_daily WHERE origin_id IN (SELECT id FROM access_origins WHERE server_id = ?) AND dst = 'ancient.test'`, 0},
+		{`SELECT count(*) FROM access_daily WHERE origin_id IN (SELECT id FROM access_origins WHERE server_id = ?) AND dst = 'mid.test'`, 1},
 	} {
 		if got := e.count(t, ctx, c.q, server); got != c.want {
 			t.Fatalf("%s：得 %d，期望 %d", c.q, got, c.want)

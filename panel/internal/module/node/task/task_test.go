@@ -61,7 +61,15 @@ type fakeSvc struct {
 	alertErr  error
 
 	dailyRuns int
-	dailyErr  error
+
+	compactRuns int
+	compactErr  error
+	dailyErr    error
+}
+
+func (f *fakeSvc) CompactHistory(_ context.Context) (service.CompactResult, error) {
+	f.compactRuns++
+	return service.CompactResult{MetricsThinned: 5}, f.compactErr
 }
 
 func (f *fakeSvc) RollupDefenseDaily(_ context.Context) (int64, error) {
@@ -159,8 +167,8 @@ func optsOf(p []asynq.Option) (queue string, retry int, unique, timeout time.Dur
 
 func TestPeriodicSchedule(t *testing.T) {
 	ps := New(&fakeSvc{}).Periodic()
-	if len(ps) != 13 {
-		t.Fatalf("periodic: got %d want 13", len(ps))
+	if len(ps) != 14 {
+		t.Fatalf("periodic: got %d want 14", len(ps))
 	}
 	e := ps[0]
 	if e.Type != TypeRetention || e.Cronspec != "44 3 * * *" {
@@ -585,5 +593,35 @@ func TestGrantExpireScheduleAndCallsService(t *testing.T) {
 	fp := &fakeSvc{}
 	if err := New(fp).grantExpire(context.Background(), asynq.NewTask(TypeGrantExpire, nil)); err != nil || fp.grantExpires != 1 {
 		t.Fatalf("grantExpire: err=%v calls=%d", err, fp.grantExpires)
+	}
+}
+
+func TestCompactScheduleAndWrapsError(t *testing.T) {
+	var e *jobs.Periodic
+	ps := New(&fakeSvc{}).Periodic()
+	for i := range ps {
+		if ps[i].Type == TypeCompact {
+			e = &ps[i]
+		}
+	}
+	if e == nil || e.Cronspec != "14 4 * * *" {
+		t.Fatalf("compact periodic = %+v", e)
+	}
+	queue, retry, unique, timeout := optsOf(e.Opts)
+	if queue != "low" || retry != 0 || unique != 23*time.Hour || timeout != 10*time.Minute {
+		t.Fatalf("compact opts: queue=%q retry=%d unique=%v timeout=%v", queue, retry, unique, timeout)
+	}
+	fp := &fakeSvc{}
+	if err := New(fp).compact(context.Background(), asynq.NewTask(TypeCompact, nil)); err != nil || fp.compactRuns != 1 {
+		t.Fatalf("compact: err=%v runs=%d", err, fp.compactRuns)
+	}
+	sentinel := errors.New("db down")
+	if err := New(&fakeSvc{compactErr: sentinel}).compact(context.Background(), asynq.NewTask(TypeCompact, nil)); !errors.Is(err, sentinel) {
+		t.Fatalf("errors.Is: %v", err)
+	}
+	mux := asynq.NewServeMux()
+	New(&fakeSvc{}).Register(mux)
+	if _, pattern := mux.Handler(asynq.NewTask(TypeCompact, nil)); pattern != TypeCompact {
+		t.Fatalf("没注册到 mux：%q", pattern)
 	}
 }

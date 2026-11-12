@@ -121,6 +121,14 @@ paths:
 - 安装令牌（`bootstrap_tokens`）只删没用过、且过期或作废满 30 天的（`repo/bootstrap_retention.go`，也排除被身份引用的）；用过的跟身份走，永远不删（`server_identities.enroll_token_id` 以 RESTRICT 引用）。
 - 库里 `bootstrap_tokens_guard`（迁移 00037）对 DELETE 只放行同一类行，30 天写死在函数体里：改保留期要同时改 `BootstrapTokenRetentionDays` 并另写迁移改函数。
 - 截止时刻在库里按 `now()` 算（`make_interval`），不用进程时钟，免得面板时钟快于库时被 guard 拒掉整批。
+
+## 分级压缩（11-10，迁移 00142，用户定：保留期不变，越旧压得越狠，不漏关键信息）
+- 任务 `node:compact`（每天 04:14，排在保留期清理之后）调 `service/compact.go` 的 `CompactHistory`，三步都可重复执行，每天把保留期内够年龄的时间段全走一遍（漏跑的天自动补上）；出错或超时停在当前位置，已做的不回退。守卫 `service/compact_pg_test.go`。
+- 指标 `node_metrics`：2 天内原样（产品只读最近 24 小时）；2～7 天按 5 分钟一桶、7 天以上按 1 小时一桶，每桶留第一个点（锚点）和「与锚点相比超出容差」的点里变化最大的 3 / 6 个，其余删掉——一小时都一样就只剩锚点。规则与两层的年龄下限在库函数 `thin_node_metrics(from, to, tier)` 里（SECURITY DEFINER，已登记白名单），Go 传得更早也会被收回；改 `MetricsRawDays` / `MetricsFineDays` 要同时改函数。量度是和锚点比而不是和前一个点比，所以重复执行结果不变；每桶有上限是因为多实例服务器的两台机器交替上报，点与点之间一直在跳。
+- `node_metrics_recorded_at_idx` 已删：按时间段取数靠主键 `(server_id, recorded_at)` 的跳扫（PG 18），`purge_node_metrics` 不再排序。不要加回来，也不要换成 BRIN（降采样后旧页被新行复用，BRIN 会失效）。
+- 流量留档 `node_traffic_reports`：3 天后没有问题的上报（`invalid_count = 0 AND unlisted_count = 0`）把 `entries` 清成 `[]`（库函数 `trim_node_traffic_reports`），行、合计、条数、摘要都在，`(server_id, report_id)` 去重与质量统计不受影响；有问题的上报原文留到保留期满。所以 `entry_count > 0` 而 `entries = []` 表示原文已清，不是数据坏了。清空后的行不再提前删：它是防重放扣费的去重记录，缩短去重期是钱上的决定，要用户定。`id` 列已删，主键就是 `(server_id, report_id)`（约束名仍是 `node_traffic_reports_server_report_key`）。
+- 节点 × 订阅小时汇总 `node_user_traffic_hourly`：63 天以前的按北京时间并成每天一行，落在当天零点（UTC 16:00）那一行（`repo/compact.go` 的 `RollupUserTrafficDay`，一条语句）。63 天 = 按小时读它的最远距离（流量排行 30 天区间 + 快照最早 31 天前）再留余量；更早的只有按北京时间分天的读取，合并后结果不变。新加按小时读这张表、且回看超过 63 天的功能，要先改 `UserHourlyDetailDays`。
+- 实测（11-10，线上导出到本机）：指标每天 17.5 万点 → 2～7 天层每天 2.56 万点；留档 3 天前的行均 842 → 171 字节；小时汇总按日合并 24.8 万行 → 5.4 万行。压缩只是不再长那么快：已有文件不会自己缩小，删掉的空间由新数据复用。
 - 删掉之后再拿这枚令牌来登记，拒绝原因从 `token_expired` 变成 `token_unknown`（行已不在）；面板与节点端都不该依赖这两个原因的区别。
 
 ## 删权限组

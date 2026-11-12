@@ -68,13 +68,13 @@ func TestIngestAccessStoresAndMergesPG(t *testing.T) {
 	if err != nil || skipped != 0 {
 		t.Fatalf("IngestAccess: skipped=%d err=%v", skipped, err)
 	}
-	if n := e.count(t, ctx, `SELECT conns FROM access_daily WHERE server_id = ? AND dst = 'example.com' AND host(src) = '203.0.113.9'`, server); n != 5 {
+	if n := e.count(t, ctx, `SELECT conns FROM access_daily WHERE origin_id IN (SELECT id FROM access_origins WHERE server_id = ?) AND dst = 'example.com' AND host(src) = '203.0.113.9'`, server); n != 5 {
 		t.Fatalf("同键应累加成 5，得 %d", n)
 	}
-	if n := e.count(t, ctx, `SELECT fail FROM access_daily WHERE server_id = ? AND dst = 'example.com' AND host(src) = '203.0.113.9'`, server); n != 3 {
+	if n := e.count(t, ctx, `SELECT fail FROM access_daily WHERE origin_id IN (SELECT id FROM access_origins WHERE server_id = ?) AND dst = 'example.com' AND host(src) = '203.0.113.9'`, server); n != 3 {
 		t.Fatalf("失败数应累加成 3，得 %d", n)
 	}
-	if n := e.count(t, ctx, `SELECT count(*) FROM access_daily WHERE server_id = ?`, server); n != 3 {
+	if n := e.count(t, ctx, `SELECT count(*) FROM access_daily WHERE origin_id IN (SELECT id FROM access_origins WHERE server_id = ?)`, server); n != 3 {
 		t.Fatalf("应有 3 行（两个目标、一个 IPv6 来源，来源不并 /64），得 %d", n)
 	}
 	if n := e.count(t, ctx, `SELECT count(*) FROM access_windows WHERE server_id = ?`, server); n != 2 {
@@ -101,7 +101,7 @@ func TestIngestAccessIsIdempotentPerWindowPG(t *testing.T) {
 	if _, err := e.svc.IngestAccess(ctx, server, Report{Windows: []Window{w1, w2}}); err != nil {
 		t.Fatal(err)
 	}
-	if n := e.count(t, ctx, `SELECT conns FROM access_daily WHERE server_id = ? AND dst = 'a.test'`, server); n != 4 {
+	if n := e.count(t, ctx, `SELECT conns FROM access_daily WHERE origin_id IN (SELECT id FROM access_origins WHERE server_id = ?) AND dst = 'a.test'`, server); n != 4 {
 		t.Fatalf("w1 的 3 次只算一回，加 w2 的 1 次共 4，得 %d", n)
 	}
 }
@@ -119,8 +119,8 @@ func TestIngestAccessDayAttributionPG(t *testing.T) {
 		t.Fatal(err)
 	}
 	var d1, d2 string
-	_ = e.row(ctx, `SELECT day::text FROM access_daily WHERE server_id = ? AND dst = 'end.test'`, server).Scan(&d1)
-	_ = e.row(ctx, `SELECT day::text FROM access_daily WHERE server_id = ? AND dst = 'cross.test'`, server).Scan(&d2)
+	_ = e.row(ctx, `SELECT day::text FROM access_daily WHERE origin_id IN (SELECT id FROM access_origins WHERE server_id = ?) AND dst = 'end.test'`, server).Scan(&d1)
+	_ = e.row(ctx, `SELECT day::text FROM access_daily WHERE origin_id IN (SELECT id FROM access_origins WHERE server_id = ?) AND dst = 'cross.test'`, server).Scan(&d2)
 	if d1 != midnight.Add(-time.Hour).Format(time.DateOnly) || d2 != midnight.Format(time.DateOnly) {
 		t.Fatalf("归档日不对：end=%s cross=%s", d1, d2)
 	}
@@ -146,7 +146,7 @@ func TestIngestAccessSkipsInvalidBucketsAndRepairsFixableOnesPG(t *testing.T) {
 	var fail int64
 	var src string
 	var firstBeforeLast bool
-	if err := e.row(ctx, `SELECT fail, host(src), first_at <= last_at FROM access_daily WHERE server_id = ? AND dst = 'fix.test'`, server).Scan(&fail, &src, &firstBeforeLast); err != nil {
+	if err := e.row(ctx, `SELECT fail, host(src), first_at <= last_at FROM access_daily WHERE origin_id IN (SELECT id FROM access_origins WHERE server_id = ?) AND dst = 'fix.test'`, server).Scan(&fail, &src, &firstBeforeLast); err != nil {
 		t.Fatal(err)
 	}
 	if fail != 2 || src != "203.0.113.10" || !firstBeforeLast {
@@ -214,16 +214,29 @@ func TestIngestAccessKeepsActiveMinutesPG(t *testing.T) {
 	if _, err := e.svc.IngestAccess(ctx, server, Report{Windows: []Window{w1}}); err != nil {
 		t.Fatal(err)
 	}
-	var bits string
-	if err := e.row(ctx, `SELECT minutes::text FROM access_daily WHERE server_id = ?`, server).Scan(&bits); err != nil {
+	var list []byte
+	if err := e.row(ctx, `SELECT minutes FROM access_daily WHERE origin_id IN (SELECT id FROM access_origins WHERE server_id = ?)`, server).Scan(&list); err != nil {
 		t.Fatal(err)
 	}
-	spans := SpansFromBits(bits)
+	spans := SpansFromMinutes(list)
 	n := 0
 	for _, s := range spans {
 		n += s.To - s.From + 1
 	}
 	if n != 4 || len(spans) != 2 {
 		t.Fatalf("应有 2 段共 4 分钟，得 %v", spans)
+	}
+
+	// 另一份上报里的窗口与已入账的分钟有重叠：库里取并集，重叠的那一分钟不重复，列表仍然升序。
+	w3 := window(end.Add(time.Minute), bucket(7, "203.0.113.9", "example.com", 1, 0, end.Add(time.Minute)))
+	if _, err := e.svc.IngestAccess(ctx, server, Report{Windows: []Window{w3}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.row(ctx, `SELECT minutes FROM access_daily WHERE origin_id IN (SELECT id FROM access_origins WHERE server_id = ?)`, server).Scan(&list); err != nil {
+		t.Fatal(err)
+	}
+	spans = SpansFromMinutes(list)
+	if len(list) != 10 || len(spans) != 2 || spans[0].To-spans[0].From != 2 {
+		t.Fatalf("并集应是 5 分钟、两段（前一段 3 分钟），得 %v（%d 字节）", spans, len(list))
 	}
 }

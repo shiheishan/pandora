@@ -46,3 +46,4 @@ paths:
 | 03:56 | `retention:plugin` | `module/plugin/task` |
 | 03:57 | `retention:activity_daily` | `module/report/task` |
 | 03:59 | `retention:payment_unverified_events` | `module/payment/task` |
+| 04:14 | `node:compact` | `module/node/task` |

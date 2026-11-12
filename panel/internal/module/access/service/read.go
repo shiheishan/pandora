@@ -88,7 +88,7 @@ func (s *Service) ListDaily(ctx context.Context, q DailyQuery) (DailyPage, error
 		src, _ := netip.ParseAddr(r.Src)
 		page.Items = append(page.Items, Daily{
 			ServerID: r.ServerID, NodeUID: r.NodeUID, Day: day, Src: src, Inbound: r.Inbound, Dst: r.Dst, Port: r.Port,
-			Network: r.Network, Conns: r.Conns, Fail: r.Fail, FirstAt: r.FirstAt.UTC(), LastAt: r.LastAt.UTC(), Spans: SpansFromBits(r.Minutes),
+			Network: r.Network, Conns: r.Conns, Fail: r.Fail, FirstAt: r.FirstAt.UTC(), LastAt: r.LastAt.UTC(), Spans: SpansFromMinutes(r.Minutes),
 		})
 	}
 	for _, g := range gaps {
