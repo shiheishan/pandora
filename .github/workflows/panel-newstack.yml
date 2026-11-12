@@ -302,6 +302,7 @@ jobs:
       EXPIRY_E2E_DISPOSABLE: YES_DELETE_FIXTURES
       NODE_KICK_E2E_DISPOSABLE: YES_DELETE_FIXTURES
       NODE_MULTI_E2E_DISPOSABLE: YES_DELETE_FIXTURES
+      PERFSEED_E2E_DISPOSABLE: YES_DELETE_FIXTURES
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -310,6 +311,9 @@ jobs:
           cache-dependency-path: panel/go.sum
       - name: Build pandora
         run: go build -mod=readonly -o "$RUNNER_TEMP/pandora" ./cmd/pandora
+      # perfseed 冒烟（tests/perfseed_e2e.sh）用；与面板同一个模块
+      - name: Build perfseed
+        run: go build -mod=readonly -o "$RUNNER_TEMP/perfseed" ./tools/perfseed
       # 模拟器在 pdnd 模块里（用真实的节点客户端 pdnd/panel），按 pdnd 的 go.mod 构建；只编它用到的几个依赖，不开缓存
       - uses: actions/setup-go@v7
         with:
@@ -332,6 +336,7 @@ jobs:
           export ADMIN_PASS="E2e!Admin-$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
           export NODESIM="$RUNNER_TEMP/nodesim"
           export PANDORA_NATIVE="$RUNNER_TEMP/pandora-native"
+          export PERFSEED="$RUNNER_TEMP/perfseed"
           # SINGBOX 留空：脚本下载钉住版本的官方 sing-box 并核对 SHA-256
           export SERVE_LOG="$RUNNER_TEMP/serve.log"
           bin="$RUNNER_TEMP/pandora"
@@ -355,7 +360,8 @@ jobs:
           test -n "$ok" || { cat "$SERVE_LOG"; exit 1; }
 
           failed=0
-          for s in node_smoke_e2e.sh expiry_e2e.sh node_kick_e2e.sh node_multi_e2e.sh; do
+          # perfseed_e2e 要求库里还没有订单，排第一
+          for s in perfseed_e2e.sh node_smoke_e2e.sh expiry_e2e.sh node_kick_e2e.sh node_multi_e2e.sh; do
             echo "::group::$s"
             if bash "tests/$s"; then echo "$s 通过"; else echo "::error::$s 失败"; failed=$((failed+1)); fi
             echo "::endgroup::"
