@@ -135,3 +135,4 @@
 - 「打开用户端」跳主域名（`28f0db3b3`）。未验证：线上后台与用户端是否不同域（没找到后台前缀所在的 nginx 配置）。
 - 以上未部署；线上仍 `74dc9bd0`、库 141。
 - 工单按问题类型五类、门户必选（用户「五类，必选」，`f3f1b80fe`，迁移 00145）：连不上 / 速度慢 / 支付 / 流量 / 其他；只有支付推 high，其余 normal，已存优先级不动。存量映射 technical→connect、billing 不变、其余→other；线上只读查得 general 405、subscription 6、technical 3，上线后为 other 411、connect 3。Down 有损（other 回 general）。门禁：support 真 PG 全过 0 SKIP、必选红绿、一次性库迁移往返 5 PASS、lint 0；前端 vitest 2392 全过、typecheck、eslint、knip 无报。未验证：浏览器里点一遍新建工单；`support_e2e.sh` 本机跑不了。未部署。
+- 体检报告转来 11 项（「只做技术缺陷与 bug」）对照后用户定：令牌降噪维持不改；安全角标只数高风险、退役节点收口两项已做的保留；节点列表「⋯」与内联样式/颜色变量不做。00143 核实已在 main（`b22d8f812` + 补全 `fe628c23e`）。数据巡检三条并入批 3，只报警。
