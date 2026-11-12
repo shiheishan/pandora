@@ -103,7 +103,7 @@ func mustUpload(t *testing.T, s *Service, ctx context.Context, ticketID *uuid.UU
 
 func newTicket(t *testing.T, e *env, uctx context.Context) Ticket {
 	t.Helper()
-	tk, err := e.svc.Create(uctx, CreateInput{Body: createBody(randHex(6))})
+	tk, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody(randHex(6))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestPGAttachmentUploadAttachAndShow(t *testing.T) {
 	if staged.Mime != imagesafe.MimeJPEG || staged.Width != 16 || staged.Height != 12 || staged.Remaining != StagedImageLimit-1 {
 		t.Fatalf("staged %+v", staged)
 	}
-	tk, err := e.svc.Create(uctx, CreateInput{Body: createBody("img"), AttachmentIDs: []uuid.UUID{staged.ID, staged.ID}})
+	tk, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("img"), AttachmentIDs: []uuid.UUID{staged.ID, staged.ID}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestPGAttachmentAttachRejects(t *testing.T) {
 	uctx, octx := asUser(ctx, user), asUser(ctx, other)
 
 	theirs := mustUpload(t, e.svc, octx, nil, testJPEG(t))
-	_, err := e.svc.Create(uctx, CreateInput{Body: createBody("x"), AttachmentIDs: []uuid.UUID{theirs.ID}})
+	_, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("x"), AttachmentIDs: []uuid.UUID{theirs.ID}})
 	mustCode(t, err, errs.ValidationFailed)
 	if e.countAtt(t, ctx, "id = ? AND ticket_id IS NULL", theirs.ID) != 1 {
 		t.Fatal("别人的附件不该被挂走")

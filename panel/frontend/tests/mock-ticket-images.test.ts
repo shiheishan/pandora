@@ -34,7 +34,7 @@ describe('mock api · portal ticket images', () => {
     const staged = (await res.json()) as { id: string; width: number; height: number; remaining: number }
     expect(staged).toMatchObject({ width: 40, height: 30, remaining: 9 })
 
-    const created = await mockFetch(base, auth, 'POST', '/v1/support/tickets', { subject: '截图里的报错', category: 'technical', body: '添加时报错，截图附上，麻烦看看', attachment_ids: [staged.id] }, crypto.randomUUID())
+    const created = await mockFetch(base, auth, 'POST', '/v1/support/tickets', { subject: '截图里的报错', category: 'connect', body: '添加时报错，截图附上，麻烦看看', attachment_ids: [staged.id] }, crypto.randomUUID())
     expect(created.status).toBe(201)
     const { id } = (await created.json()) as { id: string }
     const t = await detail(id)
@@ -66,13 +66,21 @@ describe('mock api · portal ticket images', () => {
     expect(gif.status).toBe(422)
     expect(((await gif.json()) as { error: { fields: Record<string, string> } }).error.fields.file).toBe('只支持 JPG、PNG、WebP 图片')
 
-    const created = await mockFetch(base, auth, 'POST', '/v1/support/tickets', { subject: '连续上传测试', category: 'general', body: '这张单用来测每轮上传上限' }, crypto.randomUUID())
+    const created = await mockFetch(base, auth, 'POST', '/v1/support/tickets', { subject: '连续上传测试', category: 'other', body: '这张单用来测每轮上传上限' }, crypto.randomUUID())
     const { id } = (await created.json()) as { id: string }
     const png = demoPng(8, 8)
     for (let i = 0; i < 10; i++) expect((await upload(`/v1/support/tickets/${id}/attachments`, form(png))).status).toBe(201)
     const over = await upload(`/v1/support/tickets/${id}/attachments`, form(png))
     expect(over.status).toBe(409)
     expect(((await over.json()) as { error: { message: string } }).error.message).toBe('客服回复之前最多发 10 张图片，请等客服回复后再发')
+  })
+
+  it('requires a ticket category (same as Go normalizeCreate)', async () => {
+    const missing = await mockFetch(base, auth, 'POST', '/v1/support/tickets', { subject: '没有选分类', body: '这里的内容超过十个字了' }, crypto.randomUUID())
+    expect(missing.status).toBe(422)
+    expect(((await missing.json()) as { error: { fields: Record<string, string> } }).error.fields.category).toBe('请选择问题类型')
+    const old = await mockFetch(base, auth, 'POST', '/v1/support/tickets', { subject: '旧的分类代号', category: 'general', body: '这里的内容超过十个字了' }, crypto.randomUUID())
+    expect(((await old.json()) as { error: { fields: Record<string, string> } }).error.fields.category).toBe('无效的分类')
   })
 })
 

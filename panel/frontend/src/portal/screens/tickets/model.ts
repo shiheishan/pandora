@@ -75,16 +75,19 @@ const BODY_RANGE = [10, 5000] as const
 export const REPLY_MAX = 5000
 
 export interface TicketErrors {
+  category?: string
   subject?: string
   body?: string
 }
 
 const runes = (s: string) => [...s.trim()].length
 
-export function validateTicket(input: { subject: string; body: string }): TicketErrors {
+/** 建单前的前端校验；分类必选（用户 11-12 定），只在传了 category 时检查（回复不带分类）。 */
+export function validateTicket(input: { category?: string; subject: string; body: string }): TicketErrors {
   const errors: TicketErrors = {}
   const s = runes(input.subject)
   const b = runes(input.body)
+  if (input.category !== undefined && input.category === '') errors.category = '请选择问题类型'
   if (s === 0) errors.subject = '请填写标题'
   else if (s < SUBJECT_RANGE[0] || s > SUBJECT_RANGE[1]) errors.subject = `标题需在 ${SUBJECT_RANGE[0]}–${SUBJECT_RANGE[1]} 字之间`
   if (b < BODY_RANGE[0]) errors.body = `至少写 ${BODY_RANGE[0]} 个字，客服才好判断`

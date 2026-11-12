@@ -196,7 +196,7 @@ func TestPortalListRowKeys(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	f := &fakeSvc{myTickets: func() ([]service.Ticket, error) {
 		return []service.Ticket{{
-			ID: uuid.New(), TicketNo: "TK1", Subject: "s", Category: "general", Priority: "normal",
+			ID: uuid.New(), TicketNo: "TK1", Subject: "s", Category: "other", Priority: "normal",
 			Status: "open", CreatedAt: now, UpdatedAt: now, MessageCount: 0, LastReplyAt: now,
 		}}, nil
 	}}
@@ -222,7 +222,7 @@ func TestPortalDetailMessagesAndOrder(t *testing.T) {
 		}
 		return service.TicketDetail{
 			Ticket: service.Ticket{
-				ID: tid, TicketNo: "TK", Subject: "s", Category: "general", Priority: "normal",
+				ID: tid, TicketNo: "TK", Subject: "s", Category: "other", Priority: "normal",
 				Status: "open", CreatedAt: now, UpdatedAt: now, MessageCount: 1, LastReplyAt: now,
 				RelatedOrder: &service.OrderRef{ID: oid, OrderNo: "O1"},
 			},
@@ -244,7 +244,7 @@ func TestPortalDetailMessagesAndOrder(t *testing.T) {
 
 	f2 := &fakeSvc{myTicket: func(uuid.UUID) (service.TicketDetail, error) {
 		return service.TicketDetail{Ticket: service.Ticket{
-			ID: tid, TicketNo: "TK", Subject: "s", Category: "general", Priority: "normal",
+			ID: tid, TicketNo: "TK", Subject: "s", Category: "other", Priority: "normal",
 			Status: "open", CreatedAt: now, UpdatedAt: now, MessageCount: 0, LastReplyAt: now,
 		}, Messages: []service.Message{}}, nil
 	}}
@@ -265,19 +265,19 @@ func TestCreateReplyAndValidation(t *testing.T) {
 	f := &fakeSvc{create: func(in service.CreateInput) (service.Ticket, error) {
 		got = in
 		return service.Ticket{
-			ID: uuid.New(), TicketNo: "TK", Subject: "sub", Category: "general", Priority: "normal",
+			ID: uuid.New(), TicketNo: "TK", Subject: "sub", Category: "other", Priority: "normal",
 			Status: "open", CreatedAt: now, UpdatedAt: now, MessageCount: 1, LastReplyAt: now,
 		}, nil
 	}}
 	rec := &kitRec{}
 	w := do(newEngine(f, false, rec), http.MethodPost, "/v1/support/tickets",
-		`{"subject":"sub","category":"general","body":"1234567890"}`)
+		`{"subject":"sub","category":"other","body":"1234567890"}`)
 	mustStatus(t, w, http.StatusCreated)
 	keysExactly(t, obj(t, w.Body.Bytes()), portalRowKeys)
 	if got.Reply == nil {
 		t.Fatal("Reply 应为非 nil")
 	}
-	r, err := got.Reply(service.Ticket{ID: uuid.New(), TicketNo: "TK", Subject: "sub", Category: "general",
+	r, err := got.Reply(service.Ticket{ID: uuid.New(), TicketNo: "TK", Subject: "sub", Category: "other",
 		Priority: "normal", Status: "open", CreatedAt: now, UpdatedAt: now, MessageCount: 1, LastReplyAt: now})
 	if err != nil || r.Status != http.StatusCreated {
 		t.Fatalf("reply %d %v", r.Status, err)
@@ -298,12 +298,12 @@ func TestAdminQueueJSONShape(t *testing.T) {
 	f := &fakeSvc{queue: func(service.QueueFilter) ([]service.Ticket, int64, error) {
 		return []service.Ticket{
 			{
-				ID: uuid.New(), TicketNo: "A", Subject: "s", Category: "general", Priority: "normal",
+				ID: uuid.New(), TicketNo: "A", Subject: "s", Category: "other", Priority: "normal",
 				Status: "open", CreatedAt: now, UpdatedAt: now, MessageCount: 0, LastReplyAt: now,
 				UserID: uid, UserEmail: "u@e", SLAFirstResponseDue: now, SLAResolutionDue: now,
 			},
 			{
-				ID: uuid.New(), TicketNo: "B", Subject: "s", Category: "general", Priority: "urgent",
+				ID: uuid.New(), TicketNo: "B", Subject: "s", Category: "other", Priority: "urgent",
 				Status: "escalated", CreatedAt: now, UpdatedAt: now, ResolvedAt: &now, MessageCount: 2, LastReplyAt: now,
 				UserID: uid, UserEmail: "u@e", AssignedTo: &assignID, AssigneeEmail: strPtr("a@e"),
 				SLAFirstResponseDue: now, SLAResolutionDue: now, FirstRespondedAt: &now, EscalatedAt: &now,
@@ -380,7 +380,7 @@ func TestAdminDetailInternalNote(t *testing.T) {
 	f := &fakeSvc{adminTicket: func(id uuid.UUID) (service.TicketDetail, error) {
 		return service.TicketDetail{
 			Ticket: service.Ticket{
-				ID: tid, TicketNo: "TK", Subject: "s", Category: "general", Priority: "normal",
+				ID: tid, TicketNo: "TK", Subject: "s", Category: "other", Priority: "normal",
 				Status: "open", CreatedAt: now, UpdatedAt: now, MessageCount: 2, LastReplyAt: now,
 				UserID: uuid.New(), UserEmail: "u@e", SLAFirstResponseDue: now, SLAResolutionDue: now,
 			},

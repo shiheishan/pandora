@@ -41,7 +41,7 @@ func TestPluginTicketCreated(t *testing.T) {
 	uctx := asUser(ctx, user)
 
 	body := "首行当标题\n" + createBody("")
-	tk, err := e.svc.Create(uctx, CreateInput{Body: body})
+	tk, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: body})
 	if err != nil {
 		t.Fatal(err)
 	}

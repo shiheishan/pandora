@@ -64,7 +64,7 @@ func TestPGPurgeUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := e.row(ctx, `INSERT INTO tickets (ticket_no, user_id, subject, category, priority, sla_first_response_due, sla_resolution_due)
-		VALUES (?, ?, '清除测试工单', 'general', 'normal', now() + interval '12 hours', now() + interval '72 hours') RETURNING id`, ticketNo(t), target.ID).Scan(&ticketID); err != nil {
+		VALUES (?, ?, '清除测试工单', 'other', 'normal', now() + interval '12 hours', now() + interval '72 hours') RETURNING id`, ticketNo(t), target.ID).Scan(&ticketID); err != nil {
 		t.Fatal(err)
 	}
 	mustExec(`INSERT INTO ticket_messages (ticket_id, author_kind, author_id, body) VALUES (?, 'user', ?, '你好')`, ticketID, target.ID)

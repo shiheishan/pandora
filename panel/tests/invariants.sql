@@ -194,7 +194,7 @@ VALUES ('00000000-0000-7000-8000-000000000c31', 'INVTEST10', 'Inv 立减', 1.00,
 INSERT INTO tickets (id, ticket_no, user_id, subject, category, priority,
                      sla_first_response_due, sla_resolution_due)
 VALUES ('00000000-0000-7000-8000-000000000d01', 'TK20260101-INVAAAAA',
-        '00000000-0000-7000-8000-000000000101', 'Inv 无法连接', 'technical', 'normal',
+        '00000000-0000-7000-8000-000000000101', 'Inv 无法连接', 'connect', 'normal',
         now() + interval '4 hours', now() + interval '24 hours');
 
 INSERT INTO node_traffic_reports (server_id, report_id, entries, content_sha256,

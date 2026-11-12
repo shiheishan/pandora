@@ -16,7 +16,7 @@ func TestPGMessageRevisions(t *testing.T) {
 	user := e.mkUser(t, ctx, nil)
 	admin := e.mkAdmin(t, ctx, nil)
 	uctx, actx := asUser(ctx, user), e.asAdmin(ctx, admin)
-	tk, err := e.svc.Create(uctx, CreateInput{Body: createBody("")})
+	tk, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestPGMessageRevisions(t *testing.T) {
 func TestPGMessageRevisionConcurrent(t *testing.T) {
 	e, ctx := newCommittedEnv(t)
 	user, admin := e.mkUser(t, ctx, nil), e.mkAdmin(t, ctx, nil)
-	tk, err := e.svc.Create(asUser(ctx, user), CreateInput{Body: createBody("")})
+	tk, err := e.svc.Create(asUser(ctx, user), CreateInput{Category: "other", Body: createBody("")})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -87,10 +87,10 @@ sec "2. 用户建单"
 
 CATS=$(curl -s "$PUB/v1/support/categories" -H "$UH" | python3 -c "
 import sys,json;print(len(json.load(sys.stdin)['categories']))" 2>/dev/null)
-[ "$CATS" -ge 6 ] 2>/dev/null && ok "分类列表可读（$CATS 个）" || bad "分类列表异常" "$CATS"
+[ "$CATS" = 5 ] 2>/dev/null && ok "分类列表可读（$CATS 个）" || bad "分类列表异常" "$CATS"
 
 R=$(curl -s -w '\n%{http_code}' -X POST "$PUB/v1/support/tickets" -H "$UH" -H "$(idem create-main)" -H 'Content-Type: application/json' \
-  -d '{"subject":"香港节点连接超时","category":"technical","body":"最近三天香港节点无法连接，其他地区正常，请协助排查。"}')
+  -d '{"subject":"香港节点连接超时","category":"connect","body":"最近三天香港节点无法连接，其他地区正常，请协助排查。"}')
 C=$(echo "$R" | tail -1); BODY=$(echo "$R" | sed '$d')
 [ "$C" = 201 ] && ok "建单 HTTP 201" || { bad "建单非 201" "HTTP $C $BODY"; exit 1; }
 TID=$(echo "$BODY" | jqr "['id']"); TNO=$(echo "$BODY" | jqr "['ticket_no']"); TPRIO=$(echo "$BODY" | jqr "['priority']")
@@ -98,7 +98,7 @@ TID=$(echo "$BODY" | jqr "['id']"); TNO=$(echo "$BODY" | jqr "['ticket_no']"); T
 
 # priority 不在 createRequest DTO；BindJSON DisallowUnknownFields → 400
 C=$(code -X POST "$PUB/v1/support/tickets" -H "$UH" -H "$(idem create-priority-invalid)" -H 'Content-Type: application/json' \
-  -d '{"subject":"尝试自定优先级的工单","category":"general","body":"验证接口是否接受用户指定的优先级字段。","priority":"urgent"}')
+  -d '{"subject":"尝试自定优先级的工单","category":"other","body":"验证接口是否接受用户指定的优先级字段。","priority":"urgent"}')
 [ "$C" = 400 ] && ok "接口拒绝用户自定 priority 字段（400）" || bad "priority 字段被接受" "HTTP $C"
 
 R2=$(curl -s -X POST "$PUB/v1/support/tickets" -H "$UH" -H "$(idem create-billing)" -H 'Content-Type: application/json' \
@@ -107,12 +107,17 @@ P2=$(echo "$R2" | jqr "['priority']")
 [ "$P2" = "high" ] && ok "billing 分类自动置为 high（priorityFor）" || bad "优先级推导异常" "$R2"
 
 C=$(code -X POST "$PUB/v1/support/tickets" -H "$UH" -H "$(idem create-short)" -H 'Content-Type: application/json' \
-  -d '{"subject":"短","category":"technical","body":"太短"}')
+  -d '{"subject":"短","category":"connect","body":"太短"}')
 [ "$C" = 422 ] && ok "过短的标题与内容被拒（422）" || bad "校验未生效" "HTTP $C"
 
 C=$(code -X POST "$PUB/v1/support/tickets" -H "$UH" -H "$(idem create-category-invalid)" -H 'Content-Type: application/json' \
   -d '{"subject":"分类不存在的工单标题","category":"nonexistent","body":"这里的内容长度是足够的，超过十个字。"}')
 [ "$C" = 422 ] && ok "非法分类被拒（422）" || bad "分类校验未生效" "HTTP $C"
+
+# 分类必选（11-12 用户定）：不带分类回 422
+C=$(code -X POST "$PUB/v1/support/tickets" -H "$UH" -H "$(idem create-category-missing)" -H 'Content-Type: application/json' \
+  -d '{"subject":"没有选择分类的工单","body":"这里的内容长度是足够的，超过十个字。"}')
+[ "$C" = 422 ] && ok "未选分类被拒（422）" || bad "分类必选未生效" "HTTP $C"
 
 #-------------------------------------------------------------------------------
 sec "3. 客服处理"
@@ -215,7 +220,7 @@ C=$(code -X POST "$PUB/v1/support/tickets/$TID/reply" -H "$UH" -H "$(idem user-r
 sec "7. SLA 超时自动升级"
 
 T2=$(curl -s -X POST "$PUB/v1/support/tickets" -H "$UH" -H "$(idem create-sla)" -H 'Content-Type: application/json' \
-  -d '{"subject":"这是一个用于验证SLA升级的工单","category":"general","body":"用于验证首次响应超时后能否自动升级并提高优先级。"}' | jqr "['id']")
+  -d '{"subject":"这是一个用于验证SLA升级的工单","category":"other","body":"用于验证首次响应超时后能否自动升级并提高优先级。"}' | jqr "['id']")
 [ -n "$T2" ] && ok "已创建待超时工单" || bad "创建失败" ""
 
 "$PSQL" -X -qAtc "UPDATE tickets SET sla_first_response_due = now() - interval '1 hour' WHERE id='$T2'" >/dev/null
@@ -248,11 +253,11 @@ sec "8. 未结工单上限（工单设置 max_open_tickets，缺省 5）"
 
 for i in 1 2 3; do
   curl -s -X POST "$PUB/v1/support/tickets" -H "$UH" -H "$(idem create-limit-$i)" -H 'Content-Type: application/json' \
-    -d "{\"subject\":\"批量测试工单编号 $i 号\",\"category\":\"general\",\"body\":\"用于验证未结工单数量上限的测试工单内容。\"}" >/dev/null
+    -d "{\"subject\":\"批量测试工单编号 $i 号\",\"category\":\"other\",\"body\":\"用于验证未结工单数量上限的测试工单内容。\"}" >/dev/null
 done
 OPENN=$("$PSQL" -X -qAtc "SELECT count(*) FROM tickets WHERE user_id='$UID_' AND status NOT IN ('resolved','closed')" | tr -d '[:space:]')
 C=$(code -X POST "$PUB/v1/support/tickets" -H "$UH" -H "$(idem create-over-limit)" -H 'Content-Type: application/json' \
-  -d '{"subject":"这一单应当被上限拦下来","category":"general","body":"未结工单达到上限后不应再允许创建新的工单。"}')
+  -d '{"subject":"这一单应当被上限拦下来","category":"other","body":"未结工单达到上限后不应再允许创建新的工单。"}')
 [ "$C" = 409 ] && ok "未结达 5 后拒绝新建（当前未结 $OPENN，409）" || bad "上限未生效" "HTTP $C，未结 $OPENN"
 
 #-------------------------------------------------------------------------------

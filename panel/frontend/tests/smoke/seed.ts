@@ -559,7 +559,7 @@ step('门户工单（触发插件钩子 ticket.created）与后台回复')
 const ticket = await call(PUB, '/v1/support/tickets', {
   token: user,
   idem: true,
-  body: { subject: '无法连接节点', category: 'technical', body: '今天开始所有节点都连不上，请帮忙看看。' },
+  body: { subject: '无法连接节点', category: 'connect', body: '今天开始所有节点都连不上，请帮忙看看。' },
   expect: [200, 201],
 })
 const ticketId = str(ticket, 'id')

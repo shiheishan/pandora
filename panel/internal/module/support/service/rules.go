@@ -12,14 +12,13 @@ import (
 )
 
 // categories 是允许的工单分类（封闭枚举：分类用于路由、统计与 SLA，自由文本会让这三样失效）；
-// 顺序即门户下拉框的顺序。
+// 按用户遇到的问题分五类，门户建单必选（用户 11-12 定，迁移 00145）。顺序即门户选项的顺序。
 var categories = []Category{
-	{Code: "general", Name: "一般咨询"},
-	{Code: "technical", Name: "连接与技术"},
-	{Code: "subscription", Name: "套餐与链接"},
-	{Code: "billing", Name: "账单与支付"},
-	{Code: "account", Name: "账号与安全"},
-	{Code: "abuse", Name: "举报与投诉"},
+	{Code: "connect", Name: "连不上"},
+	{Code: "slow", Name: "速度慢"},
+	{Code: "billing", Name: "支付"},
+	{Code: "traffic", Name: "流量"},
+	{Code: "other", Name: "其他"},
 }
 
 // Categories 返回工单分类（固定顺序）。
@@ -40,13 +39,12 @@ func validCategory(code string) bool {
 
 // 文本长度上限（按字符数）。
 const (
-	subjectMin  = 4
-	subjectMax  = 120
-	createMin   = 10
-	bodyMax     = 5000
-	reasonMax   = 500
-	macroTitle  = 20
-	defaultCode = "general"
+	subjectMin = 4
+	subjectMax = 120
+	createMin  = 10
+	bodyMax    = 5000
+	reasonMax  = 500
+	macroTitle = 20
 )
 
 // slaHours 按优先级给出「首次响应 / 解决」的小时数；必须保持首次响应 < 解决时限。
@@ -68,11 +66,8 @@ func slaDue(priority string, from time.Time) (first, resolution time.Time) {
 
 // priorityFor 由分类推导优先级：用户不能自选（谁都会选 urgent），客服可以事后调整。
 func priorityFor(category string) string {
-	switch category {
-	case "billing", "account":
+	if category == "billing" {
 		return PriorityHigh
-	case "abuse":
-		return PriorityUrgent
 	}
 	return PriorityNormal
 }
@@ -115,16 +110,13 @@ func subjectFromBody(body string) string {
 	return ""
 }
 
-// normalizeCreate 去空白并补默认值后校验建单输入；不合法回 422（字段级）。
+// normalizeCreate 去空白后校验建单输入（标题为空时取正文首行；分类必选）；不合法回 422（字段级）。
 func normalizeCreate(in *CreateInput) error {
 	in.Subject = strings.TrimSpace(in.Subject)
 	in.Category = strings.TrimSpace(in.Category)
 	in.Body = strings.TrimSpace(in.Body)
 	if in.Subject == "" {
 		in.Subject = subjectFromBody(in.Body)
-	}
-	if in.Category == "" {
-		in.Category = defaultCode
 	}
 	fields := map[string]string{}
 	if n := utf8.RuneCountInString(in.Subject); n < subjectMin || n > subjectMax || hasNUL(in.Subject) {
@@ -133,7 +125,10 @@ func normalizeCreate(in *CreateInput) error {
 	if n := utf8.RuneCountInString(in.Body); n < createMin || n > bodyMax || hasNUL(in.Body) {
 		fields["body"] = "内容需在 10–5000 字之间"
 	}
-	if !validCategory(in.Category) {
+	switch {
+	case in.Category == "":
+		fields["category"] = "请选择问题类型"
+	case !validCategory(in.Category):
 		fields["category"] = "无效的分类"
 	}
 	if len(fields) > 0 {

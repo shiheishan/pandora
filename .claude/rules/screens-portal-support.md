@@ -17,6 +17,7 @@ paths:
 - 会话底部三选一：已关闭的结尾块（已撤回「你撤回了这张工单」、已自动关闭「这张工单已自动关闭」、其余「✓ 这张工单已关闭」，都接「还有问题的话，提交新工单」）；`reply_blocked` 的一句话；回复框（textarea：Enter 发送、Shift+Enter 换行、组字回车不算）。「客服已回复」用 brand 色标签。
 - 后台开了「须等客服回复」时以详情的 `reply_blocked` 为准换掉回复框（不在前端从消息推算）；`auto_closed` 显示「已自动关闭」。
 - 按钮可见条件：撤回要未关闭且客服没回复过（与后端一致）；「问题已解决」照设计稿要未关闭且客服回复过（后端未关闭即可关，前端更严，两个按钮互斥）；回复只要未关闭（resolved 仍可回复、会重开）；`closed` 靠 `closed_reason` 分「已撤回」与「已关闭」。
+- 新建工单的「遇到了什么问题」五选一必选（2026-11-12）：起始不选，提交时没选就在选项下面提示「请选择问题类型」（`model.ts` 的 `validateTicket` 传 `category` 才检查），后端 422 `fields.category` 也标在这里；分类接口失败时用 `NewTicket.tsx` 的 `FALLBACK_CATEGORIES`（与 Go `rules.go` 同序）。方向键在还没选时右/下落到第一项、左/上落到最后一项。
 - 新建、回复、关闭幂等（一次意图一把键）；撤回不幂等、请求体必须带 `{}`。撤回与关闭都先 ConfirmModal（关闭不可逆，设计稿没有确认框，按规则补上）。
 - 图片（2026-11-11，`Attachments.tsx`）：回复框左侧「添加图片」、新建工单正文下「添加截图」，也可以粘贴或拖进输入区；选中就上传（`POST v1/support/attachments` 建单前暂存，`…/tickets/:id/attachments` 回复用，multipart 字段 `file`，不幂等），发送时带 `attachment_ids`。前端先拦格式（JPG / PNG / WebP）与 10 MB、每条最多 10 张（`ui/image-drafts.ts` 的 `imageFileProblem` / `imageSlots`；待发一排、上传队列、粘贴拖入在 `ui/ImageDrafts.tsx`，后台回复框共用，门户 `Attachments.tsx` 只留添加按钮与会话里的图），更细的张数以回包 `remaining` 与 409 为准；上传中禁用发送，失败的就地写原因、可移除。带图时回复正文可为空，新建工单正文仍要 ≥ 10 字。会话里缩略图一排（`?thumb=1`），点开 Sheet 看大图；字节经 `core/authImage` 带令牌取回转 data: URL，查询键 `['portal','ticket-images',…]`、不随工单刷新重下。
 - 客服按 D-F-2 统一显示「客服」不显示姓名；正文按后端要求 ≥ 10 字（报错照设计稿「请填写标题」「至少写 10 个字，客服才好判断」）；页头副标题不承诺「10 分钟内首次响应」（后端 SLA 普通 12 小时）；回车发送时输入法组字的回车不算。

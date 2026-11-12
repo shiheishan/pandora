@@ -11,12 +11,11 @@ const waitForReply = () => scenario() === 'multi'
 
 // support/service Categories 的固定顺序
 const CATEGORIES: ReadonlyArray<[string, string]> = [
-  ['general', '一般咨询'],
-  ['technical', '连接与技术'],
-  ['subscription', '套餐与链接'],
-  ['billing', '账单与支付'],
-  ['account', '账号与安全'],
-  ['abuse', '举报与投诉'],
+  ['connect', '连不上'],
+  ['slow', '速度慢'],
+  ['billing', '支付'],
+  ['traffic', '流量'],
+  ['other', '其他'],
 ]
 const CATEGORY_CODES = new Set(CATEGORIES.map(([c]) => c))
 
@@ -62,7 +61,7 @@ function ticketsOf(userId: string): TicketFixture[] {
 
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
 const ticketNo = () => `TK${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${randomBytes(5).toString('hex').toUpperCase().slice(0, 8)}`
-const priorityOf = (category: string) => (category === 'billing' || category === 'account' ? 'high' : category === 'abuse' ? 'urgent' : 'normal')
+const priorityOf = (category: string) => (category === 'billing' ? 'high' : 'normal')
 const msg = (author_kind: MessageFixture['author_kind'], body: string, at: string): MessageFixture => ({ id: randomUUID(), author_kind, body, created_at: at })
 
 function seed(init: Omit<TicketFixture, 'id' | 'ticket_no' | 'priority' | 'updated_at' | 'resolved_at'> & { resolved_at?: string | null }): TicketFixture {
@@ -77,7 +76,7 @@ function build(portal: PortalState, userId: string): TicketFixture[] {
   const list = [
     seed({
       subject: '香港节点晚高峰丢包严重',
-      category: 'technical',
+      category: 'slow',
       status: 'open',
       created_at: ago(3 * H),
       closed_reason: null,
@@ -86,7 +85,7 @@ function build(portal: PortalState, userId: string): TicketFixture[] {
     }),
     seed({
       subject: '链接添加到 Clash Verge 失败',
-      category: 'technical',
+      category: 'connect',
       status: 'pending_user',
       created_at: ago(2 * DAY_MS),
       closed_reason: null,
@@ -109,7 +108,7 @@ function build(portal: PortalState, userId: string): TicketFixture[] {
     // 已解决：还能回复（回复后重开），按钮是「问题已解决」
     seed({
       subject: 'iPhone 上怎么添加',
-      category: 'subscription',
+      category: 'other',
       status: 'resolved',
       created_at: ago(6 * DAY_MS),
       resolved_at: ago(6 * DAY_MS - 2 * H),
@@ -137,7 +136,7 @@ function build(portal: PortalState, userId: string): TicketFixture[] {
     }),
     seed({
       subject: '续费后流量没有重置',
-      category: 'subscription',
+      category: 'traffic',
       status: 'closed',
       created_at: ago(34 * DAY_MS),
       closed_reason: 'withdrawn',
@@ -146,7 +145,7 @@ function build(portal: PortalState, userId: string): TicketFixture[] {
     }),
     seed({
       subject: '账号登录异常需要核实',
-      category: 'account',
+      category: 'other',
       status: 'closed',
       created_at: ago(40 * DAY_MS),
       resolved_at: ago(39 * DAY_MS),
@@ -166,7 +165,7 @@ function build(portal: PortalState, userId: string): TicketFixture[] {
   // multi：未结工单凑满 5 个，新建回 409
   if (s === 'multi') {
     for (const [i, subject] of ['节点列表里看不到东京 03', '设备数上限能否临时提高', '支付完成但订单显示处理中'].entries()) {
-      list.push(seed({ subject, category: 'general', status: 'pending_agent', created_at: ago((5 + i) * DAY_MS), closed_reason: null, order: null, messages: [msg('user', `${subject}，麻烦看一下，谢谢。`, ago((5 + i) * DAY_MS))] }))
+      list.push(seed({ subject, category: 'other', status: 'pending_agent', created_at: ago((5 + i) * DAY_MS), closed_reason: null, order: null, messages: [msg('user', `${subject}，麻烦看一下，谢谢。`, ago((5 + i) * DAY_MS))] }))
     }
   }
   return list.sort((a, b) => b.updated_at.localeCompare(a.updated_at))
@@ -294,7 +293,8 @@ export const tickets: MockModule = {
       const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
       await ctx.idempotent('support_ticket_create', () => {
         const text = str(body.body)
-        const category = str(body.category) || 'general'
+        // 分类必选（同 Go normalizeCreate，11-12）：空的不补默认
+        const category = str(body.category)
         let subject = str(body.subject)
         if (!subject) {
           // subjectFromBody：正文首个非空行，截 120 字，短于 4 字加前缀
@@ -304,7 +304,8 @@ export const tickets: MockModule = {
         const fields: Record<string, string> = {}
         if ([...subject].length < 4 || [...subject].length > 120) fields.subject = '标题需在 4–120 字之间'
         if ([...text].length < 10 || [...text].length > 5000) fields.body = '内容需在 10–5000 字之间'
-        if (!CATEGORY_CODES.has(category)) fields.category = '无效的分类'
+        if (!category) fields.category = '请选择问题类型'
+        else if (!CATEGORY_CODES.has(category)) fields.category = '无效的分类'
         if (ids.length > ROUND_LIMIT) fields.attachment_ids = `一次最多带 ${ROUND_LIMIT} 张图片`
         if (Object.keys(fields).length) return new BillingError(422, 'validation_failed', '请求参数校验未通过', fields).result()
         if (!attachable(ids, ctx.user.userId, null)) return attachGone()

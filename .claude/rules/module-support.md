@@ -12,7 +12,8 @@ paths:
 - 状态六种（`StatusOpen`、`StatusPendingUser`、`StatusPendingAgent`、`StatusEscalated`、`StatusResolved`、`StatusClosed`）。转换走 `panel/internal/module/support/service/rules.go` 的转换表 `CanTransition`，写库带 `WHERE status = 旧状态`。
   - 客服能直接设的状态见 `agentSettable`；`pending_user` 只由客服公开回复驱动，手工设成「等待用户」却没有回复，用户会一直等。
   - 撤回不是新状态，是 closed 加原因。关闭原因四种（`ClosedByUser`、`ClosedWithdrawn`、`ClosedByAgent`、`ClosedAuto`），门户展示与解决率统计都靠它；转出 closed 时清空原因与说明。改状态时各列怎么写统一在 `agentStatusCols`，新增改状态的路径照它写，不要各写一份。
-- 优先级由分类推导（`priorityFor`），用户不能自选；分类是封闭枚举。SLA 截止时间建单时按优先级算好（`slaDue`，首次响应时限必须小于解决时限）。
+- 分类按用户遇到的问题分五类（用户 2026-11-12 定「五类，必选」，迁移 00145）：`connect` 连不上 / `slow` 速度慢 / `billing` 支付 / `traffic` 流量 / `other` 其他，封闭枚举，库里 CHECK `tickets_category_check` 同一份。门户建单必选：`normalizeCreate` 不补默认，空回 422 `fields.category`「请选择问题类型」，不认识的「无效的分类」。存量映射 technical→connect、billing 不变、其余→other；Down 有损（other 回 general）。
+- 优先级由分类推导（`priorityFor`：只有 billing 是 high，其余 normal），用户不能自选；工单上已存的优先级不随分类改动重算。SLA 截止时间建单时按优先级算好（`slaDue`，首次响应时限必须小于解决时限）。
 - SLA 升级是 asynq 定时任务 `support:escalate_sla`（每 5 分钟），只做「首次响应已超时且未响应 → escalated」这一件幂等的事，审计记 system；后台手动触发走同一个 `escalateOverdue`。
 - 客服公开回复经 `ReplyNotifier`（notify 实现）在同一事务里给提单人排一条通知，去重键 `ticket-replied:<消息 id>`；通知写失败回复一起回滚。
 - 写接口的幂等在业务同一事务里完成（service 里的 `completeIdem`，handler 传 `ReplyFunc`）；`Withdraw` 没有幂等。

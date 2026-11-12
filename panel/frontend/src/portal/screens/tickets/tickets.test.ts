@@ -16,7 +16,7 @@ const ROW = {
   id: 't1',
   ticket_no: 'TK20260924-ABCD1234',
   subject: '香港节点晚高峰丢包',
-  category: 'technical',
+  category: 'connect',
   priority: 'normal',
   status: 'open',
   created_at: '2026-09-24T01:00:00Z',
@@ -118,5 +118,8 @@ describe('新建表单校验（与 support.create 同口径）', () => {
     expect(validateTicket({ subject: '丢包', body: '晚上很卡' }).subject).toBe('标题需在 4–120 字之间')
     expect(validateTicket({ subject: '节点丢包', body: '  晚上很卡  ' }).body).toBe('至少写 10 个字，客服才好判断')
     expect(validateTicket({ subject: '节点丢包严重', body: '每天晚上九点到十一点丢包' })).toEqual({})
+    // 分类必选（11-12）：建单传了空分类就提示，选了就过
+    expect(validateTicket({ category: '', subject: '节点丢包严重', body: '每天晚上九点到十一点丢包' })).toEqual({ category: '请选择问题类型' })
+    expect(validateTicket({ category: 'slow', subject: '节点丢包严重', body: '每天晚上九点到十一点丢包' })).toEqual({})
   })
 })

@@ -175,7 +175,7 @@ func TestRealtimeCreateTicket(t *testing.T) {
 	chAdmin := realtime.ChannelAdmin()
 
 	tk, err := svc.Create(uctx, CreateInput{
-		Category: "general",
+		Category: "other",
 		Subject:  "测试主题",
 		Body:     createBody("x"),
 	})
@@ -200,7 +200,7 @@ func TestRealtimeUserReply(t *testing.T) {
 	uctx := asUser(context.Background(), user)
 	chUser := realtime.ChannelUser(user)
 
-	tk, err := svc.Create(uctx, CreateInput{Category: "general", Subject: "测试主题", Body: createBody("")})
+	tk, err := svc.Create(uctx, CreateInput{Category: "other", Subject: "测试主题", Body: createBody("")})
 	if err != nil {
 		t.Fatal(err)
 	}

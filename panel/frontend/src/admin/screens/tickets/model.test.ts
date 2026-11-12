@@ -125,7 +125,7 @@ describe('schema', () => {
     id: 't',
     ticket_no: 'TK20260924-AAAA4821',
     subject: 's',
-    category: 'technical',
+    category: 'connect',
     priority: 'high',
     status: 'open',
     created_at: ago(10),

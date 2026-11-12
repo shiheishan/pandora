@@ -18,11 +18,11 @@ func TestCreateTicketDefaultsAndSLA(t *testing.T) {
 	uctx := asUser(ctx, user)
 
 	body := "首行当标题\n" + createBody("")
-	tk, err := e.svc.Create(uctx, CreateInput{Body: body})
+	tk, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: body})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tk.Subject != "首行当标题" || tk.Category != "general" || tk.Priority != PriorityNormal || tk.Status != StatusOpen {
+	if tk.Subject != "首行当标题" || tk.Category != "other" || tk.Priority != PriorityNormal || tk.Status != StatusOpen {
 		t.Fatalf("字段不对: %+v", tk)
 	}
 	if tk.MessageCount != 1 || tk.RelatedOrder != nil {
@@ -46,12 +46,40 @@ func TestCreateTicketDefaultsAndSLA(t *testing.T) {
 		t.Fatalf("SLA 首次响应应为建单+12h，差 %v", d)
 	}
 
-	abuse, err := e.svc.Create(uctx, CreateInput{Body: createBody("abuse"), Category: "abuse"})
+	billing, err := e.svc.Create(uctx, CreateInput{Body: createBody("billing"), Category: "billing"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if abuse.Priority != PriorityUrgent {
-		t.Fatalf("abuse 应为 urgent，得到 %s", abuse.Priority)
+	if billing.Priority != PriorityHigh {
+		t.Fatalf("billing 应为 high，得到 %s", billing.Priority)
+	}
+
+	// 分类必选：不带分类建单回 422 fields.category，不落库。
+	_, err = e.svc.Create(uctx, CreateInput{Body: createBody("nocat")})
+	mustValidationField(t, err, "category")
+}
+
+// TestTicketCategoryCheckPG 证明库里的 CHECK 只收五类（迁移 00145）：旧代号直接写库被拒。
+func TestTicketCategoryCheckPG(t *testing.T) {
+	e, ctx := newEnv(t)
+	user := e.mkUser(t, ctx, nil)
+	tk, err := e.svc.Create(asUser(ctx, user), CreateInput{Category: "connect", Body: createBody("chk")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.exec(ctx, `SAVEPOINT cat_chk`); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.exec(ctx, `UPDATE tickets SET category = 'general' WHERE id = ?`, tk.ID); err == nil || !strings.Contains(err.Error(), "tickets_category_check") {
+		t.Fatalf("旧分类 general 应被 tickets_category_check 拒绝，得到 %v", err)
+	}
+	if err := e.exec(ctx, `ROLLBACK TO SAVEPOINT cat_chk`); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []string{"slow", "billing", "traffic", "other"} {
+		if err := e.exec(ctx, `UPDATE tickets SET category = ? WHERE id = ?`, c, tk.ID); err != nil {
+			t.Fatalf("%s 应能写入: %v", c, err)
+		}
 	}
 }
 
@@ -61,12 +89,12 @@ func TestCreateOpenLimitAndClose(t *testing.T) {
 	uctx := asUser(ctx, user)
 
 	for i := 0; i < settingssvc.DefaultSupportMaxOpenTickets; i++ {
-		_, err := e.svc.Create(uctx, CreateInput{Body: createBody(randHex(4))})
+		_, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody(randHex(4))})
 		if err != nil {
 			t.Fatalf("第 %d 张: %v", i+1, err)
 		}
 	}
-	_, err := e.svc.Create(uctx, CreateInput{Body: createBody("sixth")})
+	_, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("sixth")})
 	mustCode(t, err, errs.Conflict)
 
 	list, err := e.svc.MyTickets(uctx)
@@ -76,7 +104,7 @@ func TestCreateOpenLimitAndClose(t *testing.T) {
 	if err := e.svc.UserClose(uctx, list[0].ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	_, err = e.svc.Create(uctx, CreateInput{Body: createBody("after-close")})
+	_, err = e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("after-close")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,19 +118,19 @@ func TestCreateOpenLimitFollowsSettings(t *testing.T) {
 	uctx := asUser(ctx, user)
 
 	for i := 0; i < 2; i++ {
-		_, err := e.svc.Create(uctx, CreateInput{Body: createBody(randHex(4))})
+		_, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody(randHex(4))})
 		if err != nil {
 			t.Fatalf("第 %d 张: %v", i+1, err)
 		}
 	}
-	_, err := e.svc.Create(uctx, CreateInput{Body: createBody("third")})
+	_, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("third")})
 	mustCode(t, err, errs.Conflict)
 	if !strings.Contains(err.Error(), "2 个进行中的工单") {
 		t.Fatalf("期望文案含 2 个进行中的工单，得到 %v", err)
 	}
 
 	rules.rules.MaxOpenTickets = 3
-	_, err = e.svc.Create(uctx, CreateInput{Body: createBody("third-ok")})
+	_, err = e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("third-ok")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +147,7 @@ func TestCreateOrderNotOwned(t *testing.T) {
 	}{owner: owner, no: "ORD-1"}
 
 	_, err := e.svc.Create(asUser(ctx, other), CreateInput{
-		Body: createBody(""), OrderID: &oid,
+		Category: "other", Body: createBody(""), OrderID: &oid,
 	})
 	ve := errs.As(err)
 	if ve == nil || ve.Code != errs.ValidationFailed || ve.Fields["order_id"] == "" {
@@ -131,7 +159,7 @@ func TestMyTicketsIsolation(t *testing.T) {
 	e, ctx := newEnv(t)
 	u1 := e.mkUser(t, ctx, nil)
 	u2 := e.mkUser(t, ctx, nil)
-	tk, err := e.svc.Create(asUser(ctx, u1), CreateInput{Body: createBody("")})
+	tk, err := e.svc.Create(asUser(ctx, u1), CreateInput{Category: "other", Body: createBody("")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +183,7 @@ func TestInternalNotesHiddenFromPortal(t *testing.T) {
 	adminName := "客服甲"
 	admin := e.mkAdmin(t, ctx, &adminName)
 
-	tk, err := e.svc.Create(asUser(ctx, user), CreateInput{Body: createBody("")})
+	tk, err := e.svc.Create(asUser(ctx, user), CreateInput{Category: "other", Body: createBody("")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +229,7 @@ func TestUserReplyStates(t *testing.T) {
 	uctx := asUser(ctx, user)
 	actx := e.asAdmin(ctx, admin)
 
-	tk, err := e.svc.Create(uctx, CreateInput{Body: createBody("")})
+	tk, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +258,7 @@ func TestUserClose(t *testing.T) {
 	e, ctx := newEnv(t)
 	user := e.mkUser(t, ctx, nil)
 	uctx := asUser(ctx, user)
-	tk, err := e.svc.Create(uctx, CreateInput{Body: createBody("")})
+	tk, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +288,7 @@ func TestWithdraw(t *testing.T) {
 	admin := e.mkAdmin(t, ctx, nil)
 	uctx := asUser(ctx, user)
 
-	tk, err := e.svc.Create(uctx, CreateInput{Body: createBody("")})
+	tk, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +310,7 @@ func TestWithdraw(t *testing.T) {
 		t.Fatalf("withdraw 字段 reason=%s note=%v", reason, closedNote)
 	}
 
-	tk2, err := e.svc.Create(uctx, CreateInput{Body: createBody("2")})
+	tk2, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("2")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +321,7 @@ func TestWithdraw(t *testing.T) {
 
 	mustCode(t, e.svc.Withdraw(uctx, tk.ID, ""), errs.Conflict)
 
-	tk3, err := e.svc.Create(uctx, CreateInput{Body: createBody("3")})
+	tk3, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("3")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +334,7 @@ func TestAuditOmitsTicketBody(t *testing.T) {
 	uctx := asUser(ctx, user)
 	secret := "秘密片段-" + randHex(8)
 	body := createBody(secret)
-	tk, err := e.svc.Create(uctx, CreateInput{Body: body})
+	tk, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: body})
 	if err != nil {
 		t.Fatal(err)
 	}

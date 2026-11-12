@@ -43,7 +43,7 @@ func TestWaitForReply(t *testing.T) {
 	admin := e.mkAdmin(t, ctx, nil)
 	uctx := asUser(ctx, user)
 
-	tk, err := e.svc.Create(uctx, CreateInput{Body: createBody("wait")})
+	tk, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("wait")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestAdminTicketNotifier(t *testing.T) {
 	user := e.mkUser(t, ctx, nil)
 	uctx := asUser(ctx, user)
 
-	tk, err := e.svc.Create(uctx, CreateInput{Body: "提醒标题\n" + createBody("notice")})
+	tk, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: "提醒标题\n" + createBody("notice")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestAdminTicketNotifier(t *testing.T) {
 	// 提醒写去重键或投递失败（notify 读上下文失败不算，只写「—」）：错误从建单事务里返回，生产上整笔回滚。
 	// 本环境整个用例跑在一个外层事务里（testkit.TxCtx），内层返回错误不会回滚，所以这里只查错误传出来了。
 	n.err = errors.New("notify down")
-	if _, err := e.svc.Create(uctx, CreateInput{Body: createBody("rollback")}); err == nil {
+	if _, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("rollback")}); err == nil {
 		t.Fatal("提醒失败时建单应返回错误")
 	}
 }
@@ -141,15 +141,15 @@ func TestAutoCloseScheduled(t *testing.T) {
 	uctx := asUser(ctx, user)
 	actx := e.asAdmin(ctx, admin)
 
-	old, err := e.svc.Create(uctx, CreateInput{Body: createBody("old")})
+	old, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("old")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	fresh, err := e.svc.Create(uctx, CreateInput{Body: createBody("fresh")})
+	fresh, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("fresh")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	waiting, err := e.svc.Create(uctx, CreateInput{Body: createBody("waiting")})
+	waiting, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("waiting")})
 	if err != nil {
 		t.Fatal(err)
 	}

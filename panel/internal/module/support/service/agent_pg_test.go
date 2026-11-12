@@ -19,7 +19,7 @@ func TestAgentReplyPublicAndInternal(t *testing.T) {
 	uctx := asUser(ctx, user)
 	actx := e.asAdmin(ctx, admin)
 
-	tk, err := e.svc.Create(uctx, CreateInput{Body: createBody("")})
+	tk, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestAgentReplyNotifierError(t *testing.T) {
 	e, ctx := newEnv(t)
 	user := e.mkUser(t, ctx, nil)
 	admin := e.mkAdmin(t, ctx, nil)
-	tk, err := e.svc.Create(asUser(ctx, user), CreateInput{Body: createBody("")})
+	tk, err := e.svc.Create(asUser(ctx, user), CreateInput{Category: "other", Body: createBody("")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestAssign(t *testing.T) {
 	admin := e.mkAdmin(t, ctx, nil)
 	notAdmin := e.mkUser(t, ctx, nil)
 	actx := e.asAdmin(ctx, admin)
-	tk, err := e.svc.Create(asUser(ctx, user), CreateInput{Body: createBody("")})
+	tk, err := e.svc.Create(asUser(ctx, user), CreateInput{Category: "other", Body: createBody("")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestSetStatus(t *testing.T) {
 	user := e.mkUser(t, ctx, nil)
 	admin := e.mkAdmin(t, ctx, nil)
 	actx := e.asAdmin(ctx, admin)
-	tk, err := e.svc.Create(asUser(ctx, user), CreateInput{Body: createBody("")})
+	tk, err := e.svc.Create(asUser(ctx, user), CreateInput{Category: "other", Body: createBody("")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestSetStatus(t *testing.T) {
 		t.Fatal("resolved 应清 closed 列")
 	}
 
-	tk2, err := e.svc.Create(asUser(ctx, user), CreateInput{Body: createBody("2")})
+	tk2, err := e.svc.Create(asUser(ctx, user), CreateInput{Category: "other", Body: createBody("2")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,11 +195,11 @@ func TestEscalateOverdue(t *testing.T) {
 	user := e.mkUser(t, ctx, nil)
 	admin := e.mkAdmin(t, ctx, nil)
 	uctx := asUser(ctx, user)
-	t1, err := e.svc.Create(uctx, CreateInput{Body: createBody("a")})
+	t1, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("a")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t2, err := e.svc.Create(uctx, CreateInput{Body: createBody("b")})
+	t2, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("b")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +264,7 @@ func TestQueueFiltersAndShape(t *testing.T) {
 	uctx := asUser(ctx, user)
 	actx := e.asAdmin(ctx, admin)
 
-	tk, err := e.svc.Create(uctx, CreateInput{Body: createBody("queue")})
+	tk, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("queue")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +278,7 @@ func TestQueueFiltersAndShape(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tk2, err := e.svc.Create(uctx, CreateInput{Body: createBody("plain")})
+	tk2, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("plain")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +342,7 @@ func TestAdminTicketAndAssignees(t *testing.T) {
 	an := "管理员显示名"
 	admin := e.mkAdmin(t, ctx, &an)
 	actx := e.asAdmin(ctx, admin)
-	tk, err := e.svc.Create(asUser(ctx, user), CreateInput{Body: createBody("")})
+	tk, err := e.svc.Create(asUser(ctx, user), CreateInput{Category: "other", Body: createBody("")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -425,7 +425,7 @@ func TestPortalForbiddenOnAdminAPI(t *testing.T) {
 func TestTicketLabels(t *testing.T) {
 	e, ctx := newEnv(t)
 	user := e.mkUser(t, ctx, nil)
-	tk, err := e.svc.Create(asUser(ctx, user), CreateInput{Body: createBody("")})
+	tk, err := e.svc.Create(asUser(ctx, user), CreateInput{Category: "other", Body: createBody("")})
 	if err != nil {
 		t.Fatal(err)
 	}

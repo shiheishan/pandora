@@ -34,15 +34,30 @@ func TestSubjectFromBody(t *testing.T) {
 
 func TestNormalizeCreate(t *testing.T) {
 	longBody := strings.Repeat("正", 10)
-	in := CreateInput{Body: longBody}
+	in := CreateInput{Body: longBody, Category: " connect "}
 	if err := normalizeCreate(&in); err != nil {
 		t.Fatal(err)
 	}
-	if in.Subject == "" || in.Category != defaultCode {
-		t.Fatalf("空标题/分类应补默认，得到 subject=%q category=%q", in.Subject, in.Category)
+	if in.Subject == "" || in.Category != "connect" {
+		t.Fatalf("空标题应取正文首行、分类应去空白，得到 subject=%q category=%q", in.Subject, in.Category)
 	}
 
-	short := CreateInput{Subject: "标题够长", Body: strings.Repeat("短", 9)}
+	// 分类必选（用户 11-12 定）：空的、只有空白的都回 fields.category，不再补默认分类。
+	for _, cat := range []string{"", "  "} {
+		noCat := CreateInput{Subject: "标题够长", Body: longBody, Category: cat}
+		err := normalizeCreate(&noCat)
+		mustValidationField(t, err, "category")
+		if got := errs.As(err).Fields["category"]; got != "请选择问题类型" {
+			t.Fatalf("未选分类的提示 = %q", got)
+		}
+	}
+	// 旧六类的代号不再收。
+	for _, old := range []string{"general", "technical", "subscription", "account", "abuse"} {
+		oldCat := CreateInput{Subject: "标题够长", Body: longBody, Category: old}
+		mustValidationField(t, normalizeCreate(&oldCat), "category")
+	}
+
+	short := CreateInput{Subject: "标题够长", Body: strings.Repeat("短", 9), Category: "other"}
 	err := normalizeCreate(&short)
 	mustValidationField(t, err, "body")
 
@@ -50,7 +65,7 @@ func TestNormalizeCreate(t *testing.T) {
 	err = normalizeCreate(&badCat)
 	mustValidationField(t, err, "category")
 
-	nul := CreateInput{Subject: "标题够长", Body: "十个字正文哈\x00"}
+	nul := CreateInput{Subject: "标题够长", Body: "十个字正文哈\x00", Category: "other"}
 	err = normalizeCreate(&nul)
 	mustValidationField(t, err, "body")
 }
@@ -96,14 +111,13 @@ func TestNormalizeBodyAndReasonAndMacro(t *testing.T) {
 }
 
 func TestPriorityForAndSLA(t *testing.T) {
-	if priorityFor("billing") != PriorityHigh || priorityFor("account") != PriorityHigh {
-		t.Fatal("billing/account 应为 high")
+	if priorityFor("billing") != PriorityHigh {
+		t.Fatal("billing 应为 high")
 	}
-	if priorityFor("abuse") != PriorityUrgent {
-		t.Fatal("abuse 应为 urgent")
-	}
-	if priorityFor("general") != PriorityNormal {
-		t.Fatal("其它应为 normal")
+	for _, c := range []string{"connect", "slow", "traffic", "other"} {
+		if priorityFor(c) != PriorityNormal {
+			t.Fatalf("%s 应为 normal", c)
+		}
 	}
 
 	from := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
@@ -168,10 +182,10 @@ func TestCanTransition(t *testing.T) {
 func TestCategoriesCopy(t *testing.T) {
 	var s Service
 	first := s.Categories()
-	if len(first) != 6 {
-		t.Fatalf("应有 6 个分类，得到 %d", len(first))
+	if len(first) != 5 {
+		t.Fatalf("应有 5 个分类，得到 %d", len(first))
 	}
-	want := []string{"general", "technical", "subscription", "billing", "account", "abuse"}
+	want := []string{"connect", "slow", "billing", "traffic", "other"}
 	for i, code := range want {
 		if first[i].Code != code {
 			t.Fatalf("顺序[%d]=%q 期望 %q", i, first[i].Code, code)
@@ -179,7 +193,7 @@ func TestCategoriesCopy(t *testing.T) {
 	}
 	first[0].Code = "mutated"
 	second := s.Categories()
-	if second[0].Code != "general" {
+	if second[0].Code != "connect" {
 		t.Fatal("返回切片不应影响下次调用")
 	}
 }

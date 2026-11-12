@@ -131,7 +131,7 @@ func (e *pgEnv) insertTestTicket(t *testing.T, userID uuid.UUID) uuid.UUID {
 	no := "TK20260101-" + base32.StdEncoding.EncodeToString(b)[:8]
 	var row struct{ ID uuid.UUID }
 	if err := e.scan(e.ctx, &row, `INSERT INTO tickets (ticket_no, user_id, subject, category, priority, sla_first_response_due, sla_resolution_due)
-VALUES (?, ?, '测试工单主题', 'general', 'normal', now() + interval '12 hours', now() + interval '72 hours') RETURNING id`, no, userID); err != nil {
+VALUES (?, ?, '测试工单主题', 'other', 'normal', now() + interval '12 hours', now() + interval '72 hours') RETURNING id`, no, userID); err != nil {
 		t.Fatal(err)
 	}
 	return row.ID

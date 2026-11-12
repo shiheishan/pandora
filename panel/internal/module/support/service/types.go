@@ -189,7 +189,7 @@ type MacroInput struct {
 // ReplyFunc 由 handler 提供：把成功响应编码好，service 在业务事务里用它完成幂等认领；nil 时不完成。
 type ReplyFunc func() (idemsvc.Response, error)
 
-// CreateInput 是门户建单的输入。Subject 为空时取正文首行，Category 为空时取 general。
+// CreateInput 是门户建单的输入。Subject 为空时取正文首行；Category 必填（五类之一，空回 422）。
 type CreateInput struct {
 	Subject  string
 	Category string

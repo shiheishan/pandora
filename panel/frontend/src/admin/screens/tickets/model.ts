@@ -90,12 +90,11 @@ export const PRIORITY_LABELS: Record<TicketPriority, string> = {
 }
 
 export const CATEGORY_LABELS: Record<TicketCategory, string> = {
-  general: '一般咨询',
-  billing: '账单与支付',
-  subscription: '套餐与链接',
-  technical: '连接与技术',
-  account: '账号与安全',
-  abuse: '举报与投诉',
+  connect: '连不上',
+  slow: '速度慢',
+  billing: '支付',
+  traffic: '流量',
+  other: '其他',
 }
 
 export const CLOSED_REASON_LABELS = {
