@@ -42,11 +42,7 @@ func (s *Service) Rosters(ctx context.Context, serverIDs []uuid.UUID) (map[uuid.
 	}
 	slices.SortFunc(pools, compareUUID)
 	pools = slices.Compact(pools)
-	byPool, entries, err := s.poolRosters(ctx, pools)
-	if err != nil {
-		return nil, err
-	}
-	// 独立节点授权：节点自己的有效授权用户并进这个节点的名单（池名单之外的补充），授权不看池与用户组
+	// 独立节点授权：绑在授权上的那一份订阅并进这个节点的名单（池名单之外的补充），授权不看池与用户组
 	var servedNodes []uuid.UUID
 	for _, r := range rows {
 		if r.NodeID != nil {
@@ -54,6 +50,11 @@ func (s *Service) Rosters(ctx context.Context, serverIDs []uuid.UUID) (map[uuid.
 		}
 	}
 	grants, err := s.repo.ActiveGrantsByNodes(ctx, servedNodes, s.now())
+	if err != nil {
+		return nil, err
+	}
+	// 节点一个池都不在时也要算订阅名单项，否则授权的那份订阅进不了名单
+	byPool, entries, err := s.poolRosters(ctx, pools, len(grants) > 0)
 	if err != nil {
 		return nil, err
 	}
@@ -90,11 +91,11 @@ type poolRoster struct {
 
 // poolRosters 按池算名单：订阅侧可服务、主人账号 active、套餐版本绑了这个池、池的用户组限定放行（poolAdmits）；
 // 主人是管理员的订阅（sub.Admin）例外，进每一个池。
-// 每个池都有结果（没人可放行的是空名单）；pools 为空时不查库。strict 模式下跨节点去重后超限的订阅整条不下发
-// （设备数字段两种模式照样下发，节点端各自限）。
-func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID) (map[uuid.UUID]poolRoster, map[uuid.UUID][]RosterUser, error) {
+// 每个池都有结果（没人可放行的是空名单）；pools 为空且不要授权名单项（withEntries 为假）时不查库。strict 模式下跨节点去重后超限的订阅整条不下发
+// （设备数字段两种模式照样下发，节点端各自限）。第二个返回值是订阅 id → 名单项（独立节点授权并名单时用）。
+func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID, withEntries bool) (map[uuid.UUID]poolRoster, map[uuid.UUID]RosterUser, error) {
 	out := make(map[uuid.UUID]poolRoster, len(pools))
-	if len(pools) == 0 {
+	if len(pools) == 0 && !withEntries {
 		return out, nil, nil
 	}
 	poolGroups, err := s.repo.PoolUserGroupIDs(ctx, pools)
@@ -143,8 +144,8 @@ func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID) (map[uuid.
 		wanted[p] = true
 	}
 	users := make(map[uuid.UUID][]RosterUser, len(pools))
-	// entries 是每个用户（非管理员、账号 active、没被 strict 排除）名下可服务订阅的名单项，独立节点授权并名单时用
-	entries := make(map[uuid.UUID][]RosterUser)
+	// entries 是每份可服务订阅（账号 active、没被 strict 排除）的名单项，按订阅 id，独立节点授权并名单时用
+	entries := make(map[uuid.UUID]RosterUser)
 	// subs 已按 NodeUID 升序，追加后每个池的名单天然有序
 	for _, sub := range subs {
 		if excluded[sub.ID] {
@@ -157,6 +158,7 @@ func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID) (map[uuid.
 		if sub.Admin {
 			// 管理员的订阅进每一个池：不看套餐绑池、池的用户组限定，也不套用套餐版本的限速与设备数（只认订阅上的设备数覆盖）
 			u := RosterUser{UID: sub.NodeUID, UUID: sub.ProxyUUID, DeviceLimit: adminDeviceLimit(sub.DeviceLimit)}
+			entries[sub.ID] = u
 			for _, p := range pools {
 				users[p] = append(users[p], u)
 			}
@@ -172,7 +174,7 @@ func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID) (map[uuid.
 			speed = clampUint32(*sub.ThrottleOverride)
 		}
 		u := RosterUser{UID: sub.NodeUID, UUID: sub.ProxyUUID, SpeedLimitKbps: speed, DeviceLimit: devices}
-		entries[sub.UserID] = append(entries[sub.UserID], u)
+		entries[sub.ID] = u
 		for _, p := range planPools[v.PlanID] {
 			if wanted[p] && poolAdmits(poolGroups[p], group) {
 				users[p] = append(users[p], u)
@@ -191,20 +193,18 @@ func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID) (map[uuid.
 	return out, entries, nil
 }
 
-// withGrantedUsers 在池名单之外并上这个节点的独立节点授权用户（他们名下可服务的订阅），去重、保持按 UID 升序，重算版本。
-// 池名单的切片被同池节点共用，这里复制后再改，不动它。
-func withGrantedUsers(pr poolRoster, granted []uuid.UUID, entries map[uuid.UUID][]RosterUser) ([]RosterUser, string) {
+// withGrantedUsers 在池名单之外并上这个节点授权绑定的那几份订阅（只并可服务的：不在 entries 里的就是到期、停用、流量用完，节点对它暂停），
+// 去重、保持按 UID 升序，重算版本。池名单的切片被同池节点共用，这里复制后再改，不动它。
+func withGrantedUsers(pr poolRoster, granted []uuid.UUID, entries map[uuid.UUID]RosterUser) ([]RosterUser, string) {
 	have := make(map[int64]bool, len(pr.users))
 	for _, u := range pr.users {
 		have[u.UID] = true
 	}
 	merged := slices.Clone(pr.users)
-	for _, uid := range granted {
-		for _, u := range entries[uid] {
-			if !have[u.UID] {
-				have[u.UID] = true
-				merged = append(merged, u)
-			}
+	for _, subID := range granted {
+		if u, ok := entries[subID]; ok && !have[u.UID] {
+			have[u.UID] = true
+			merged = append(merged, u)
 		}
 	}
 	if len(merged) == len(pr.users) {

@@ -324,7 +324,8 @@ func (s *Service) MyOrder(ctx context.Context, id uuid.UUID) (MyOrderDetail, err
 			out.CouponCode = &code
 		}
 	}
-	if o.SubscriptionID != nil {
+	// 节点购买单上的订阅只是「节点放进了哪一份」，那份的到期日不是这单买到的东西，不给
+	if o.SubscriptionID != nil && o.Kind != KindNode {
 		sub, err := s.subs.Get(ctx, *o.SubscriptionID, &userID)
 		switch {
 		case err == nil:

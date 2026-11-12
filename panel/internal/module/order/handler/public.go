@@ -184,11 +184,20 @@ func (h *Handler) createNodeOrder(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	created, err := h.svc.CreateNodeOrder(c.Request.Context(), service.NodeOrderInput{
+	in := service.NodeOrderInput{
 		PriceID:  priceID,
 		Checkout: req.checkout(),
 		Reply:    createdReply,
-	})
+	}
+	if req.SubscriptionID != "" {
+		subID, err := parseID("subscription_id", req.SubscriptionID)
+		if err != nil {
+			httpx.Fail(c, err)
+			return
+		}
+		in.SubscriptionID = &subID
+	}
+	created, err := h.svc.CreateNodeOrder(c.Request.Context(), in)
 	if err != nil {
 		httpx.Fail(c, err)
 		return

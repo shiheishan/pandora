@@ -15,18 +15,20 @@ import (
 )
 
 type grantResponse struct {
-	ID        string     `json:"id"`
-	NodeID    string     `json:"node_id"`
-	NodeName  string     `json:"node_name"`
-	UserID    string     `json:"user_id"`
-	UserEmail string     `json:"user_email"`
-	Source    string     `json:"source"`
-	Status    string     `json:"status"`
-	Effective bool       `json:"effective"`
-	ExpiresAt *time.Time `json:"expires_at"`
-	Note      string     `json:"note"`
-	CreatedAt time.Time  `json:"created_at"`
-	RevokedAt *time.Time `json:"revoked_at"`
+	ID        string `json:"id"`
+	NodeID    string `json:"node_id"`
+	NodeName  string `json:"node_name"`
+	UserID    string `json:"user_id"`
+	UserEmail string `json:"user_email"`
+	// SubscriptionID 是节点放在这个用户的哪一份；为空 = 还没放（不服务）
+	SubscriptionID *string    `json:"subscription_id"`
+	Source         string     `json:"source"`
+	Status         string     `json:"status"`
+	Effective      bool       `json:"effective"`
+	ExpiresAt      *time.Time `json:"expires_at"`
+	Note           string     `json:"note"`
+	CreatedAt      time.Time  `json:"created_at"`
+	RevokedAt      *time.Time `json:"revoked_at"`
 }
 
 type grantListResponse struct {
@@ -38,18 +40,22 @@ type grantCreateRequest struct {
 	// ExpiresAt 是 RFC 3339 时间；不给表示长期有效
 	ExpiresAt *string `json:"expires_at"`
 	Note      string  `json:"note"`
+	// SubscriptionID 选填：放进这个用户的哪一份；不给放他当前合格的那份
+	SubscriptionID *string `json:"subscription_id"`
 }
 
 type grantPatchRequest struct {
 	ExpiresAt   *string `json:"expires_at"`
 	ClearExpiry bool    `json:"clear_expiry"`
 	Note        *string `json:"note"`
+	// SubscriptionID 非空是改放到这一份
+	SubscriptionID *string `json:"subscription_id"`
 }
 
 func grantFrom(g service.Grant) grantResponse {
 	return grantResponse{
 		ID: g.ID.String(), NodeID: g.NodeID.String(), NodeName: g.NodeName, UserID: g.UserID.String(), UserEmail: g.UserEmail,
-		Source: g.Source, Status: g.Status, Effective: g.Effective, ExpiresAt: g.ExpiresAt, Note: g.Note,
+		SubscriptionID: idString(g.SubscriptionID), Source: g.Source, Status: g.Status, Effective: g.Effective, ExpiresAt: g.ExpiresAt, Note: g.Note,
 		CreatedAt: g.CreatedAt, RevokedAt: g.RevokedAt,
 	}
 }
@@ -123,7 +129,12 @@ func (h *Handler) createUserGrant(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	g, err := h.svc.CreateGrant(c.Request.Context(), service.GrantInput{NodeID: nodeID, UserID: userID, ExpiresAt: exp, Note: req.Note})
+	subID, err := grantBindFrom(req.SubscriptionID)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	g, err := h.svc.CreateGrant(c.Request.Context(), service.GrantInput{NodeID: nodeID, UserID: userID, SubscriptionID: subID, ExpiresAt: exp, Note: req.Note})
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -147,7 +158,12 @@ func (h *Handler) patchGrant(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	g, err := h.svc.UpdateGrant(c.Request.Context(), id, service.GrantPatch{ExpiresAt: exp, ClearExpiry: req.ClearExpiry, Note: req.Note})
+	subID, err := grantBindFrom(req.SubscriptionID)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	g, err := h.svc.UpdateGrant(c.Request.Context(), id, service.GrantPatch{ExpiresAt: exp, ClearExpiry: req.ClearExpiry, Note: req.Note, SubscriptionID: subID})
 	if err != nil {
 		httpx.Fail(c, err)
 		return

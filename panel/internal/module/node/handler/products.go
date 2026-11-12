@@ -234,6 +234,9 @@ type shopItemResponse struct {
 	HeldUntil *time.Time `json:"held_until"`
 	CanBuy    bool       `json:"can_buy"`
 	CanRenew  bool       `json:"can_renew"`
+	// BoundSubscriptionID 是持有时节点放在哪一份；BindTargets 是新买时能放进的那几份（第一份是缺省）
+	BoundSubscriptionID *string  `json:"bound_subscription_id"`
+	BindTargets         []string `json:"bind_targets"`
 }
 
 type shopResponse struct {
@@ -257,8 +260,10 @@ func (h *Handler) shop(c *gin.Context) {
 			ID: it.ID.String(), Name: it.Name, Description: it.Description, Prices: make([]shopPriceResponse, len(it.Prices)),
 			Held: it.Held, HeldUntil: it.HeldUntil,
 			// 能不能买：没持有看新购开关；持有且有到期日看续费开关；长期有效的不用买
-			CanBuy:   !it.Held && it.AllowNew,
-			CanRenew: it.Held && it.HeldUntil != nil && it.AllowRenewal,
+			CanBuy:              !it.Held && it.AllowNew,
+			CanRenew:            it.Held && it.HeldUntil != nil && it.AllowRenewal,
+			BoundSubscriptionID: idString(it.BoundSubscription),
+			BindTargets:         idStrings(it.BindTargets),
 		}
 		for i, pr := range it.Prices {
 			cents, err := money.ToCents(pr.Amount)

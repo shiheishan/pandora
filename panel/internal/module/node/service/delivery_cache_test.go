@@ -147,7 +147,7 @@ func TestDeliverableNodesCacheKey(t *testing.T) {
 	query := func(version uuid.UUID, group *uuid.UUID) {
 		t.Helper()
 		nodes, err := s.DeliverableNodes(ctx, subsvc.NodeQuery{
-			SubscriptionID: uuid.New(), PlanVersionID: version, UserGroupID: group, // 不带用户：按用户并入的独立节点授权在缓存之外，见 TestNodeGrantsPG
+			PlanVersionID: version, UserGroupID: group, // 不带订阅：按订阅并入的独立节点授权在缓存之外，见 TestNodeGrantsPG
 		})
 		if err != nil {
 			t.Fatal(err)

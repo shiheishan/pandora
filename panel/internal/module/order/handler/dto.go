@@ -153,8 +153,13 @@ type createRenewalRequest struct {
 // createStackRequest 是 POST /me/subscriptions/:id/stack；price_id 为空取套餐当前在售价。
 type createStackRequest = createRenewalRequest
 
-// createNodeOrderRequest 是 POST /me/node-orders：price_id 是节点商品的价格档。
-type createNodeOrderRequest = createRenewalRequest
+// createNodeOrderRequest 是 POST /me/node-orders：price_id 是节点商品的价格档；
+// subscription_id 选填，是节点放进哪一份（不填取到期最晚的那份合格的；续费沿用原来那份）。
+type createNodeOrderRequest struct {
+	PriceID        string `json:"price_id"`
+	SubscriptionID string `json:"subscription_id"`
+	checkoutReq
+}
 
 // createTopupRequest 是 POST /me/topups：金额是分。
 type createTopupRequest struct {

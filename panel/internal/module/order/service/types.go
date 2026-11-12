@@ -223,8 +223,10 @@ type NewOrderInput struct {
 }
 
 // NodeOrderInput 是门户买独立节点（POST /v1/orders/node）。PriceID 是节点商品的价格档；不支持优惠码。
+// SubscriptionID 是节点放进哪一份（新买时用；为空取到期最晚的那份合格的）；续费沿用原来绑的那份，只有原来没绑时才用它。
 type NodeOrderInput struct {
-	PriceID uuid.UUID
+	PriceID        uuid.UUID
+	SubscriptionID *uuid.UUID
 	Checkout
 	Reply CreatedReply
 }
