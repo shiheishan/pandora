@@ -20,6 +20,7 @@ import (
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
 	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
 	"github.com/aegispanel/aegis/internal/module/node/repo"
+	usagerepo "github.com/aegispanel/aegis/internal/module/usage/repo"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
 	"github.com/aegispanel/aegis/internal/pkg/crypto"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -151,6 +152,7 @@ func newPoolEnvMode(t *testing.T, committed bool) (*poolEnv, context.Context) {
 	svc.UseCatalog(cat)
 	svc.UseUserGroups(groups)
 	svc.UseVersionsInUse(&fakeVersionsInUse{})
+	withUsage(svc, usagerepo.New(d))
 
 	e := &poolEnv{
 		svc: svc, cat: cat, groups: groups, mr: mr, committed: committed,

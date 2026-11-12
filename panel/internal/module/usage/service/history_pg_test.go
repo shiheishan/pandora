@@ -7,8 +7,8 @@ import (
 
 // 订阅流量历史：两个序列连续补零；只算这份订阅、窗口内的行；按日按北京时间切天；Billed 是扣量口径。
 func TestSubscriptionTrafficPG(t *testing.T) {
-	e, ctx := newTrafficEnv(t)
-	f := newTrafficFixture(t, ctx, e)
+	e, ctx := newUsageEnv(t)
+	f := newUsageFixture(t, ctx, e)
 	now := e.svc.now()
 	ins := func(hour time.Time, node, sub any, up, down, billed int64) {
 		t.Helper()
@@ -74,8 +74,8 @@ func TestSubscriptionTrafficPG(t *testing.T) {
 
 // 北京时间切天：UTC 16:00 是北京时间次日 0 点，应记到次日。
 func TestSubscriptionTrafficDayBoundaryPG(t *testing.T) {
-	e, ctx := newTrafficEnv(t)
-	f := newTrafficFixture(t, ctx, e)
+	e, ctx := newUsageEnv(t)
+	f := newUsageFixture(t, ctx, e)
 	// 取最近的一个 UTC 16:00 整点（不晚于当前小时）
 	h := e.hour
 	for h.UTC().Hour() != 16 {

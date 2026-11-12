@@ -22,6 +22,7 @@ import (
 
 	"github.com/aegispanel/aegis/internal/module/node/service"
 	"github.com/aegispanel/aegis/internal/module/node/wire"
+	usagesvc "github.com/aegispanel/aegis/internal/module/usage/service"
 )
 
 var testServerID = uuid.MustParse("0190a000-0000-7000-8000-000000000001")
@@ -458,7 +459,7 @@ func TestSessionTrafficAckOnConflict(t *testing.T) {
 	client, _ := startControl(t, b, testSessionOpt, true)
 
 	// 冲突仍回 ack
-	b.setTrafficErr(service.ErrTrafficReportConflict)
+	b.setTrafficErr(usagesvc.ErrTrafficReportConflict)
 	ctx1, cancel1 := streamCtx(t)
 	defer cancel1()
 	stream1, err := client.Session(ctx1)

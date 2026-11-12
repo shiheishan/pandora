@@ -17,7 +17,9 @@ func TestIngestOnlineFiltersAndLiveStatsPG(t *testing.T) {
 	e, ctx := newTrafficEnv(t)
 	f := newTrafficFixture(t, ctx, e)
 	ghostUID := int64(1 << 40) // 名单内但查不到订阅
-	f.members[trafficKey{f.n1, ghostUID}] = true
+	f.members[memberKey{f.n1, ghostUID}] = true
+	// 别的服务器上的节点哪怕名单里有，也只能由那台服务器报：这里只靠「是不是本服务器的节点」挡下
+	f.members[memberKey{f.nx, f.uidA}] = true
 	ip := netip.MustParseAddr
 
 	entries := []OnlineEntry{
@@ -62,6 +64,7 @@ func TestIngestOnlineFiltersAndLiveStatsPG(t *testing.T) {
 }
 
 func TestIngestOnlineRefreshGranularityPG(t *testing.T) {
+	const aliveRefresh = 2 * time.Minute // usage 的在线记录刷新粒度
 	e, ctx := newTrafficEnv(t)
 	f := newTrafficFixture(t, ctx, e)
 	base := e.svc.now()

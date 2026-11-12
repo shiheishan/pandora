@@ -6,7 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/aegispanel/aegis/internal/module/node/repo"
+	"github.com/aegispanel/aegis/internal/module/usage/repo"
 )
 
 const (

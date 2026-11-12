@@ -10,6 +10,7 @@ import (
 
 	"go.uber.org/zap"
 
+	usagesvc "github.com/aegispanel/aegis/internal/module/usage/service"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 )
 
@@ -40,7 +41,7 @@ func (s *Session) HandleConfigAck(ctx context.Context, a ConfigAck) {
 	}
 }
 
-// HandleTraffic 入账一份流量上报。成功、同 id 内容不同（ErrTrafficReportConflict）或上报不合规（ErrTrafficReportInvalid）
+// HandleTraffic 入账一份流量上报。成功、同 id 内容不同（usagesvc.ErrTrafficReportConflict）或上报不合规（usagesvc.ErrTrafficReportInvalid）
 // 都回 TrafficAck；后两种是节点端缺陷，不回 ack 节点会原样重发、死循环。其它错误不回 ack（节点保留这一批，重连后按原 id 重发）。
 func (s *Session) HandleTraffic(ctx context.Context, r TrafficReport) {
 	s.mu.Lock()
@@ -49,7 +50,7 @@ func (s *Session) HandleTraffic(ctx context.Context, r TrafficReport) {
 	err := s.m.b.IngestTraffic(ctx, s.serverID, r, s)
 	switch {
 	case err == nil:
-	case errors.Is(err, ErrTrafficReportConflict), errors.Is(err, ErrTrafficReportInvalid):
+	case errors.Is(err, usagesvc.ErrTrafficReportConflict), errors.Is(err, usagesvc.ErrTrafficReportInvalid):
 		s.log(ctx).Error("上报与已入账的同编号内容不同或上报不合规：不入账，照样回 ack", zap.String("report_id", r.ReportID), zap.Error(err))
 	default:
 		s.log(ctx).Error("流量入账失败，不回 ack，等节点重发", zap.String("report_id", r.ReportID), zap.Error(err))

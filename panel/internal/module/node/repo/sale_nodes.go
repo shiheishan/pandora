@@ -1,6 +1,7 @@
 package repo
 
-// 给别的模块的节点事实批量读：catalog 的独立节点商品（名字、退役、售卖开关）、subscription 的独立节点授权列表（名字）。
+// 给别的模块的节点事实批量读：catalog 的独立节点商品（名字、退役、售卖开关）、subscription 的独立节点授权列表（名字）、
+// usage 的流量与用量聚合（名称与展示名）。
 
 import (
 	"context"
@@ -27,6 +28,23 @@ func (r *Repo) SaleNodeFacts(ctx context.Context, ids []uuid.UUID) ([]SaleNodeRo
 	err := r.d.Conn(ctx).Raw(`
 		SELECT id, coalesce(nullif(display_name, ''), name) AS name, retired_at, deleted_at, allow_standalone_sale
 		  FROM nodes WHERE id IN ?`, ids).Scan(&rows).Error
+	return rows, err
+}
+
+// NodeLabelRow 是节点的名称与展示名（原值，展示名可空）。
+type NodeLabelRow struct {
+	ID          uuid.UUID `gorm:"column:id"`
+	Name        string    `gorm:"column:name"`
+	DisplayName *string   `gorm:"column:display_name"`
+}
+
+// NodeLabels 批量取节点的名称与展示名，含已删除的节点（usage 的流量与用量聚合只有节点 id，名字在这里补）。一条 SQL。
+func (r *Repo) NodeLabels(ctx context.Context, ids []uuid.UUID) ([]NodeLabelRow, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	var rows []NodeLabelRow
+	err := r.d.Conn(ctx).Raw(`SELECT id, name, display_name FROM nodes WHERE id IN ?`, ids).Scan(&rows).Error
 	return rows, err
 }
 

@@ -24,6 +24,7 @@ import (
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	subrepo "github.com/aegispanel/aegis/internal/module/subscription/repo"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
+	usagerepo "github.com/aegispanel/aegis/internal/module/usage/repo"
 	"github.com/aegispanel/aegis/internal/pkg/config"
 	"github.com/aegispanel/aegis/internal/pkg/crypto"
 	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
@@ -58,6 +59,7 @@ func newDevicesEnv(t *testing.T) (*devicesEnv, context.Context) {
 	svc.UseCatalog(cat)
 	svc.UseDelivery(subs, ids, cat)
 	svc.UseDevices(st, subs, ids, cat)
+	withUsage(svc, usagerepo.New(d))
 	de := &deliveryEnv{
 		svc: svc, mr: mr, versionPlan: map[uuid.UUID]uuid.UUID{},
 		exec: func(ctx context.Context, q string, args ...any) error { return d.Conn(ctx).Exec(q, args...).Error },

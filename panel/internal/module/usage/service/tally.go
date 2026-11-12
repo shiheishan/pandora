@@ -14,8 +14,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
-	"github.com/aegispanel/aegis/internal/module/node/repo"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
+	"github.com/aegispanel/aegis/internal/module/usage/repo"
 )
 
 // maxTrafficEntryBytes 是一条上报里单个用户单个方向的上限：链路 2 Gbps 跑满两个上报周期（120 秒）约 30 GB，超过的不可能来自正常节点。
@@ -27,7 +27,7 @@ const maxTrafficReportEntries = 5000
 
 // ErrTrafficReportInvalid 是上报编号不合规（1–64 个 [A-Za-z0-9._:-]）或条目超过 maxTrafficReportEntries。只有节点端缺陷才会出现；
 // 会话层按 ErrTrafficReportConflict 同样处理（记日志、回 ack、不入账），否则节点会原样重发、死循环。
-var ErrTrafficReportInvalid = errors.New("node: 流量上报编号不合规")
+var ErrTrafficReportInvalid = errors.New("usage: 流量上报编号不合规")
 
 // validReportID 校验编号：1–64 个 [A-Za-z0-9._:-]（与迁移 00022 的 CHECK 相同）。
 func validReportID(id string) bool {
@@ -156,7 +156,7 @@ type trafficTally struct {
 //   - 不合规（Invalid）：节点不在 rates 里（不属于这台服务器）、UID <= 0、任一方向超过 maxTrafficEntryBytes；
 //   - 合规的计入合计与节点合计；其中 m.Has(NodeID, UID) 为假的算名单外（Unlisted），不计费；
 //   - 名单内且字节 > 0 的按 (节点, uid) 合并，每个键按 billedBytes(上行 + 下行, 节点倍率) 折算一次。
-func tallyTraffic(entries []TrafficEntry, rates map[uuid.UUID]decimal.Decimal, m RosterMembership) trafficTally {
+func tallyTraffic(entries []TrafficEntry, rates map[uuid.UUID]decimal.Decimal, m Membership) trafficTally {
 	t := trafficTally{Nodes: map[uuid.UUID]*trafficUsage{}, Users: map[trafficKey]*trafficUsage{}}
 	for _, e := range entries {
 		if _, ok := rates[e.NodeID]; !ok || e.UID <= 0 || e.Upload > maxTrafficEntryBytes || e.Download > maxTrafficEntryBytes {

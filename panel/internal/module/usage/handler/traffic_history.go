@@ -4,16 +4,12 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
-	"github.com/aegispanel/aegis/internal/module/node/service"
+	"github.com/aegispanel/aegis/internal/module/usage/service"
+	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/httpx"
-	"github.com/aegispanel/aegis/internal/pkg/route"
 )
-
-// registerTrafficHistory 注册后台看一份订阅流量历史的只读路由。
-func (h *Handler) registerTrafficHistory(v1 *gin.RouterGroup, k route.Kit) {
-	v1.GET("/subscriptions/:id/traffic", k.RequireAuth, h.subscriptionTraffic)
-}
 
 // trafficDayResponse 是按日的一天：day 是北京时间日期。
 type trafficDayResponse struct {
@@ -51,9 +47,10 @@ func subscriptionTrafficResponseFrom(t service.TrafficHistory) subscriptionTraff
 }
 
 func (h *Handler) subscriptionTraffic(c *gin.Context) {
-	id, err := poolPathID(c, "id")
+	// 路径里的 id 不是 UUID 回 404（与 node 时期同口径）
+	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
-		httpx.Fail(c, err)
+		httpx.Fail(c, errs.New(errs.NotFound))
 		return
 	}
 	t, err := h.svc.SubscriptionTraffic(c.Request.Context(), id)

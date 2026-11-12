@@ -9,11 +9,14 @@ import (
 	guardsvc "github.com/aegispanel/aegis/internal/module/guard/service"
 	nodesvc "github.com/aegispanel/aegis/internal/module/node/service"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
+	usagesvc "github.com/aegispanel/aegis/internal/module/usage/service"
 )
 
-// guardNode 把 node 的防御与在线使用读接口适配成防御中心要的节点侧端口，订阅换成账号这一步用 subscription 的主人查询。
+// guardNode 把 node 的防御读接口与 usage 的在线使用读接口适配成防御中心要的节点侧端口，订阅换成账号这一步用 subscription 的主人查询，
+// 节点名由 node 补。
 type guardNode struct {
 	n *nodesvc.Service
+	u *usagesvc.Service
 	s *subsvc.Service
 }
 
@@ -42,7 +45,7 @@ func (a guardNode) SourceFacts(ctx context.Context, ips []string) ([]guardsvc.No
 
 // Holders 反查用过这个来源地址的账号：设备键摘要 → 订阅 → 主人，同一账号的多个订阅合并。
 func (a guardNode) Holders(ctx context.Context, ip string, days int) ([]guardsvc.NodeHolder, error) {
-	hs, err := a.n.DeviceHolders(ctx, ip, days)
+	hs, err := a.u.DeviceHolders(ctx, ip, days)
 	if err != nil || len(hs) == 0 {
 		return nil, err
 	}
@@ -94,7 +97,15 @@ func (a guardNode) Usage(ctx context.Context, userID uuid.UUID, days int) (guard
 	for _, s := range us.Subscriptions {
 		ids = append(ids, s.ID)
 	}
-	u, err := a.n.AccountUsage(ctx, ids, days)
+	u, err := a.u.AccountUsage(ctx, ids, days)
+	if err != nil {
+		return guardsvc.NodeUsage{}, err
+	}
+	nodeIDs := make([]uuid.UUID, len(u.Nodes))
+	for i, n := range u.Nodes {
+		nodeIDs[i] = n.NodeID
+	}
+	labels, err := a.n.NodeLabels(ctx, nodeIDs)
 	if err != nil {
 		return guardsvc.NodeUsage{}, err
 	}
@@ -103,14 +114,22 @@ func (a guardNode) Usage(ctx context.Context, userID uuid.UUID, days int) (guard
 		out.Days = append(out.Days, guardsvc.NodeUsageDay{Day: d.Day.Format("2006-01-02"), Devices: d.Devices, Nodes: d.Nodes, Bytes: d.Bytes})
 	}
 	for _, n := range u.Nodes {
-		out.Nodes = append(out.Nodes, guardsvc.NodeUsageNode(n))
+		l, ok := labels[n.NodeID]
+		if !ok {
+			continue // 节点行已不在（与原来连 nodes 表时同口径）
+		}
+		out.Nodes = append(out.Nodes, guardsvc.NodeUsageNode{NodeID: n.NodeID, Name: l.Name, Devices: n.Devices, Days: n.Days, Last: n.Last, Bytes: n.Bytes})
 	}
 	return out, nil
 }
 
 // RuleFacts 把按订阅算的节点侧事实换成按账号，同一账号多个订阅取最大值。
 func (a guardNode) RuleFacts(ctx context.Context) (map[uuid.UUID]guardsvc.NodeRuleFact, error) {
-	f, err := a.n.RuleFacts(ctx)
+	srcs, err := a.n.ScannerSources(ctx)
+	if err != nil {
+		return nil, err
+	}
+	f, err := a.u.RuleFacts(ctx, srcs)
 	if err != nil {
 		return nil, err
 	}

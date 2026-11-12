@@ -31,6 +31,7 @@ import (
 	settingsh "github.com/aegispanel/aegis/internal/module/settings/handler"
 	subh "github.com/aegispanel/aegis/internal/module/subscription/handler"
 	supporth "github.com/aegispanel/aegis/internal/module/support/handler"
+	usageh "github.com/aegispanel/aegis/internal/module/usage/handler"
 	webhookh "github.com/aegispanel/aegis/internal/module/webhook/handler"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
 	"github.com/aegispanel/aegis/internal/pkg/config"
@@ -258,6 +259,7 @@ func newEngines(r *runtime, svc *services, hub *realtime.Hub, httpm *metrics.HTT
 		promoh.New(svc.promo),
 		subH,
 		nodeh.New(svc.node),
+		usageh.New(svc.usage),
 		paymenth.New(svc.payment, svc.limiter),
 		orderh.New(svc.order, svc.limiter),
 		giftcardh.New(svc.giftcard, svc.limiter),

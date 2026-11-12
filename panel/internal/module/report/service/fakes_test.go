@@ -21,6 +21,7 @@ import (
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	supportsvc "github.com/aegispanel/aegis/internal/module/support/service"
+	usagesvc "github.com/aegispanel/aegis/internal/module/usage/service"
 	"github.com/aegispanel/aegis/internal/pkg/integrity"
 )
 
@@ -238,8 +239,8 @@ type fakePorts struct {
 	certs          nodesvc.CertAttention
 	configLagging  int64
 	nodeTraffic    []nodesvc.NodeTraffic
-	subTraffic     []nodesvc.SubscriptionTraffic
-	trafficQuality nodesvc.TrafficQuality
+	subTraffic     []usagesvc.SubscriptionTraffic
+	trafficQuality usagesvc.TrafficQuality
 	trafficCalls   [][2]time.Time // TrafficByNode / TrafficBySubscription 收到的 [from, to)
 
 	revenueDays  []ledgersvc.RevenueDay
@@ -389,12 +390,12 @@ func (f *fakePorts) TrafficByNode(_ context.Context, from, to time.Time) ([]node
 	return f.nodeTraffic, f.err("TrafficByNode")
 }
 
-func (f *fakePorts) TrafficBySubscription(_ context.Context, from, to time.Time) ([]nodesvc.SubscriptionTraffic, error) {
+func (f *fakePorts) TrafficBySubscription(_ context.Context, from, to time.Time) ([]usagesvc.SubscriptionTraffic, error) {
 	f.trafficCalls = append(f.trafficCalls, [2]time.Time{from, to})
 	return f.subTraffic, f.err("TrafficBySubscription")
 }
 
-func (f *fakePorts) TrafficQuality(context.Context, time.Time, time.Time) (nodesvc.TrafficQuality, error) {
+func (f *fakePorts) TrafficQuality(context.Context, time.Time, time.Time) (usagesvc.TrafficQuality, error) {
 	return f.trafficQuality, f.err("TrafficQuality")
 }
 
@@ -474,7 +475,7 @@ func newTestEnv() *testEnv {
 	tx := &fakeTx{}
 	rd := &fakeRedis{}
 	deps := Deps{
-		Settings: p, Users: p, Subscriptions: p, Nodes: p, Ledger: p, Orders: p, Payments: p, Plans: p,
+		Settings: p, Users: p, Subscriptions: p, Nodes: p, Usage: p, Ledger: p, Orders: p, Payments: p, Plans: p,
 		Commissions: p, Giftcards: p, Tickets: p, Notices: p, Activity: p, Redis: rd,
 	}
 	svc := newService(st, tx, au, deps, Options{})

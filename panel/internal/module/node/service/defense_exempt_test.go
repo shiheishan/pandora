@@ -6,6 +6,8 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
+
+	usagesvc "github.com/aegispanel/aegis/internal/module/usage/service"
 )
 
 func TestParseExemptionPrefix(t *testing.T) {
@@ -49,7 +51,7 @@ func TestSourcePrefixSameKeyAsDeviceKey(t *testing.T) {
 	for _, s := range []string{"1.2.3.4", "::ffff:1.2.3.4", "2001:db8::1", "2001:db8:0:1:ffff::9"} {
 		a := netip.MustParseAddr(s)
 		p := sourcePrefix(a)
-		want := deviceKey(a)
+		want := usagesvc.DeviceKey(a)
 		got := p.Addr().String()
 		if p.Addr().Is6() {
 			got = p.String()

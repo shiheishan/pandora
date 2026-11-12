@@ -47,7 +47,7 @@ type NodeConfigDoc struct {
 
 // TrafficReport 是节点的一份流量上报（这台服务器各节点的增量）。
 type TrafficReport struct {
-	// ReportID 是节点给的幂等键：同一服务器同一 id 只入账一次，内容不同是错误（ErrTrafficReportConflict）
+	// ReportID 是节点给的幂等键：同一服务器同一 id 只入账一次，内容不同是错误（usagesvc.ErrTrafficReportConflict）
 	ReportID string
 	Entries  []TrafficEntry
 }

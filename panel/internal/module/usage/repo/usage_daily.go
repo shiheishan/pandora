@@ -99,28 +99,26 @@ func (r *Repo) UsageDays(ctx context.Context, subIDs []uuid.UUID, sinceDay time.
 	return out, err
 }
 
-// UsageNodeRow 是订阅集合在一个节点上的合计。
+// UsageNodeRow 是订阅集合在一个节点上的合计（节点名属 node，由调用方另取）。
 type UsageNodeRow struct {
 	NodeID  uuid.UUID `gorm:"column:node_id"`
-	Name    string    `gorm:"column:name"`
 	Devices int       `gorm:"column:devices"`
 	Days    int       `gorm:"column:days"`
 	Last    time.Time `gorm:"column:last_at"`
 }
 
-// UsageNodes 取订阅集合 sinceDay 以来在各节点上的不同设备数、活跃天数与最近在线。
+// UsageNodes 取订阅集合 sinceDay 以来在各节点上的不同设备数、活跃天数与最近在线，最近在线的在前。
 func (r *Repo) UsageNodes(ctx context.Context, subIDs []uuid.UUID, sinceDay time.Time) ([]UsageNodeRow, error) {
 	if len(subIDs) == 0 {
 		return nil, nil
 	}
 	var out []UsageNodeRow
 	err := r.d.Conn(ctx).Raw(`
-		SELECT u.node_id, n.name, count(DISTINCT u.ip_hash) AS devices, count(DISTINCT u.day) AS days, max(u.last_seen_at) AS last_at
-		  FROM node_usage_daily u
-		  JOIN nodes n ON n.id = u.node_id
-		 WHERE u.subscription_id IN ? AND u.day >= ?::date
-		 GROUP BY u.node_id, n.name
-		 ORDER BY max(u.last_seen_at) DESC`, subIDs, sinceDay.Format(dayLayout)).Scan(&out).Error
+		SELECT node_id, count(DISTINCT ip_hash) AS devices, count(DISTINCT day) AS days, max(last_seen_at) AS last_at
+		  FROM node_usage_daily
+		 WHERE subscription_id IN ? AND day >= ?::date
+		 GROUP BY node_id
+		 ORDER BY max(last_seen_at) DESC`, subIDs, sinceDay.Format(dayLayout)).Scan(&out).Error
 	return out, err
 }
 
@@ -186,30 +184,5 @@ func (r *Repo) UsageSharedHashes(ctx context.Context, sinceDay time.Time, atLeas
 		SELECT DISTINCT encode(u.ip_hash, $$hex$$) AS ip_hash, u.subscription_id, s.subs
 		  FROM node_usage_daily u JOIN shared s USING (ip_hash)
 		 WHERE u.day >= ?::date`, sinceDay.Format(dayLayout), atLeast, sinceDay.Format(dayLayout)).Scan(&out).Error
-	return out, err
-}
-
-// ScannerSource 是节点防御层近 N 天看到过扫描类信号的来源（来源键：IPv4 地址或 IPv6 /64 前缀地址）。
-type ScannerSource struct {
-	Source    string    `gorm:"column:source"`
-	Events    int64     `gorm:"column:events"`
-	Scenarios string    `gorm:"column:scenarios"`
-	LastSeen  time.Time `gorm:"column:last_seen"`
-}
-
-// ScannerSources 取 since 以来出现过 scenarios 里任一扫描类场景、累计事件不少于 atLeast 的来源。
-// 不排除认证成功过的来源：「既扫节点又用节点」正是要找的线索。
-func (r *Repo) ScannerSources(ctx context.Context, since time.Time, scenarios []int16, atLeast int, limit int) ([]ScannerSource, error) {
-	var out []ScannerSource
-	err := r.d.Conn(ctx).Raw(`
-		SELECT host(source) AS source, sum(event_count)::bigint AS events,
-		       array_to_string(array_agg(DISTINCT scenario ORDER BY scenario), $$,$$) AS scenarios,
-		       max(hour_start) + interval $$1 hour$$ AS last_seen
-		  FROM node_defense_hourly
-		 WHERE hour_start >= ? AND scenario IN ?
-		 GROUP BY host(source)
-		HAVING sum(event_count) >= ?
-		 ORDER BY sum(event_count) DESC
-		 LIMIT ?`, since, scenarios, atLeast, limit).Scan(&out).Error
 	return out, err
 }

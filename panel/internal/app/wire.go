@@ -51,6 +51,8 @@ import (
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	supportrepo "github.com/aegispanel/aegis/internal/module/support/repo"
 	supportsvc "github.com/aegispanel/aegis/internal/module/support/service"
+	usagerepo "github.com/aegispanel/aegis/internal/module/usage/repo"
+	usagesvc "github.com/aegispanel/aegis/internal/module/usage/service"
 	webhookrepo "github.com/aegispanel/aegis/internal/module/webhook/repo"
 	webhooksvc "github.com/aegispanel/aegis/internal/module/webhook/service"
 	"github.com/aegispanel/aegis/internal/pkg/config"
@@ -84,6 +86,7 @@ type services struct {
 	giftcard   *giftcardsvc.Service
 	guard      *guardsvc.Service
 	node       *nodesvc.Service
+	usage      *usagesvc.Service
 	access     *accesssvc.Service
 	content    *contentsvc.Service
 	appearance *appearancesvc.Service
@@ -190,6 +193,10 @@ func buildServices(r *runtime) (*services, error) {
 	orderSvc := ordersvc.New(orderrepo.New(r.db), txm, catalogSvc, ledgerSvc, promoSvc, subSvc, paymentSvc, identitySvc, idemSvc, auditSvc)
 	commissionSvc := commissionsvc.New(commissionrepo.New(r.db), txm, ledgerSvc, settingsSvc, sealer, auditSvc)
 	nodeSvc := nodesvc.New(noderepo.New(r.db), txm, auditSvc, r.redis)
+	// 节点上报的流量与在线：留档、小时汇总、在线来源在 usage，扣量经 subscription（配额 → 流量包 → 按日用量），
+	// 设备键只存 HMAC 摘要；node 编排入账、读计数
+	usageSvc := usagesvc.New(usagerepo.New(r.db), subSvc, keys)
+	nodeSvc.UseUsage(usageSvc)
 	// 节点端一键安装：二进制从发布包的 pdnd-dist 目录发，安装脚本里写入面板地址
 	nodeSvc.UsePdndDist(cfg.Pdnd.DistDir, cfg.PublicBaseURL)
 	nodeSvc.UseIdempotency(idemSvc)
@@ -263,7 +270,7 @@ func buildServices(r *runtime) (*services, error) {
 	guardSvc.UseBehavior(guardFetches{s: subSvc}, identitySvc, guardAccounts{id: identitySvc})
 	// 订阅水印：开关在防御设置里，订阅拉取读开关；溯源按标记查回凭据
 	guardSvc.UseMarkTracer(guardMarks{s: subSvc})
-	guardSvc.UseNodeSide(guardNode{n: nodeSvc, s: subSvc})
+	guardSvc.UseNodeSide(guardNode{n: nodeSvc, u: usageSvc, s: subSvc})
 	guardSvc.UsePaid(orderSvc)
 	authSvc.UseLoginObserver(guardSources{g: guardSvc})
 	identitySvc.UseRegistrationObserver(guardSources{g: guardSvc})
@@ -331,9 +338,6 @@ func buildServices(r *runtime) (*services, error) {
 	identitySvc.UseJobQueue(queue)
 	// 溯源总览：identity 经 subscription 取拉取日志的按 IP、按用户聚合
 	identitySvc.UseTraceFetches(subSvc)
-	// 节点上报的流量经 subscription 扣量（配额 → 流量包 → 按日用量）
-	nodeSvc.UseTrafficCharger(subSvc)
-	nodeSvc.UseKeys(keys)
 	// 防御画像的面板侧佐证：同一个 IP 上登录过面板的账号数（审计）
 	nodeSvc.UseLoginCorroboration(defenseLogins{a: auditSvc})
 	nodeSvc.UsePSKDeriver(keys)
@@ -426,7 +430,7 @@ func buildServices(r *runtime) (*services, error) {
 	// 巡检告警经 notify 发到管理员群组
 	inspector := asynq.NewInspector(redisOpt)
 	reportSvc := reportsvc.New(reportrepo.New(r.db), txm, auditSvc, reportsvc.Deps{
-		Settings: settingsSvc, Users: identitySvc, Subscriptions: subSvc, Nodes: nodeSvc, Ledger: ledgerSvc,
+		Settings: settingsSvc, Users: identitySvc, Subscriptions: subSvc, Nodes: nodeSvc, Usage: usageSvc, Ledger: ledgerSvc,
 		Orders: orderSvc, Payments: paymentSvc, Plans: catalogSvc, Commissions: commissionSvc, Giftcards: giftcardSvc, Tickets: supportSvc,
 		Notices: notifySvc, Activity: auditSvc, Redis: reportRedis{c: r.redis}, Domains: reportDomains{st: settingsSvc, sub: subSvc}, Access: reportAccess{a: accessSvc}, GeoDBs: reportGeoDBs{geo: geo, qq: qq},
 		Queues: reportQueues{in: inspector, rdb: r.redis},
@@ -488,6 +492,7 @@ func buildServices(r *runtime) (*services, error) {
 		giftcard:   giftcardSvc,
 		guard:      guardSvc,
 		node:       nodeSvc,
+		usage:      usageSvc,
 		access:     accessSvc,
 		content:    contentSvc,
 		appearance: appearanceSvc,

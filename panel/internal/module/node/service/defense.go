@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/aegispanel/aegis/internal/module/node/repo"
+	usagesvc "github.com/aegispanel/aegis/internal/module/usage/service"
 )
 
 // FeatureDefenseV1 是「能收防御层上报」的能力名（Hello.features / Welcome.features）。
@@ -173,7 +174,7 @@ func mergeDefenseBuckets(in []DefenseBucket, now time.Time) []repo.DefenseEventR
 		if !b.Source.IsValid() || b.Scenario < 1 || b.Scenario > defenseMaxScenario || b.Count == 0 {
 			continue
 		}
-		src := deviceKey(b.Source)
+		src := usagesvc.DeviceKey(b.Source)
 		detail := b.Detail
 		if detail < 0 || detail > defenseMaxDetail {
 			detail = 0

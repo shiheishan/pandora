@@ -30,6 +30,7 @@ import (
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	supportsvc "github.com/aegispanel/aegis/internal/module/support/service"
+	usagesvc "github.com/aegispanel/aegis/internal/module/usage/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/integrity"
 	"github.com/aegispanel/aegis/internal/pkg/tx"
@@ -126,8 +127,12 @@ type Nodes interface {
 	// ServingNodeCounts 给同一项巡检：每个套餐绑定线路里可服务的节点数（与套餐列表同口径）。
 	ServingNodeCounts(ctx context.Context, planIDs []uuid.UUID) (map[uuid.UUID]int64, error)
 	TrafficByNode(ctx context.Context, from, to time.Time) ([]nodesvc.NodeTraffic, error)
-	TrafficBySubscription(ctx context.Context, from, to time.Time) ([]nodesvc.SubscriptionTraffic, error)
-	TrafficQuality(ctx context.Context, from, to time.Time) (nodesvc.TrafficQuality, error)
+}
+
+// Usage 是 usage 的流量聚合读（节点上报的流量与留档属 usage）；*usagesvc.Service 直接满足。
+type Usage interface {
+	TrafficBySubscription(ctx context.Context, from, to time.Time) ([]usagesvc.SubscriptionTraffic, error)
+	TrafficQuality(ctx context.Context, from, to time.Time) (usagesvc.TrafficQuality, error)
 }
 
 // Ledger 是 ledger 的聚合读；*ledgersvc.Service 直接满足。
@@ -214,6 +219,7 @@ type Deps struct {
 	Users         Users
 	Subscriptions Subscriptions
 	Nodes         Nodes
+	Usage         Usage
 	Ledger        Ledger
 	Orders        Orders
 	Payments      Payments
@@ -284,6 +290,7 @@ func (s *Service) MissingPorts() []string {
 		{"Users", d.Users != nil},
 		{"Subscriptions", d.Subscriptions != nil},
 		{"Nodes", d.Nodes != nil},
+		{"Usage", d.Usage != nil},
 		{"Ledger", d.Ledger != nil},
 		{"Orders", d.Orders != nil},
 		{"Payments", d.Payments != nil},

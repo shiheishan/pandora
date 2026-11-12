@@ -21,6 +21,7 @@ import (
 	auditrepo "github.com/aegispanel/aegis/internal/module/audit/repo"
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
 	"github.com/aegispanel/aegis/internal/module/node/repo"
+	usagerepo "github.com/aegispanel/aegis/internal/module/usage/repo"
 	"github.com/aegispanel/aegis/internal/pkg/crypto"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/reqid"
@@ -88,6 +89,7 @@ func newInvEnvMode(t *testing.T, committed bool) (*invEnv, context.Context) {
 	// Xboard 补齐的两个端口：站点时区（流量周期、时段倍率）、ECH 私钥封存（假封存器，密文里带 AAD 便于断言）
 	e.svc.UseSiteSettings(fakeSite{tz: "UTC"})
 	e.svc.UseECHSealer(fakeSealer{})
+	withUsage(e.svc, usagerepo.New(d))
 	return e, reqid.With(ctx, reqid.New())
 }
 

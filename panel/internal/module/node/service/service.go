@@ -61,11 +61,8 @@ type Service struct {
 	// idem 在签安装令牌的事务里以不可重放完成幂等认领（bootstrap.go 的 UseIdempotency）
 	idem IdemCompleter
 
-	// 流量扣量（traffic_charger.go 的 UseTrafficCharger）
-	charger TrafficCharger
-
-	// keys 给在线设备键做 HMAC（online.go 的 UseKeys）
-	keys DeviceKeyHasher
+	// 流量与在线入账、用量读数（usage_port.go 的 UseUsage）
+	usage Usage
 
 	// 名单要的订阅、账号、套餐版本读取面（delivery.go 的 UseDelivery）
 	subs     ServingSubscriptions
@@ -139,8 +136,7 @@ func (s *Service) MissingPorts() []string {
 		{"UserGroups", s.groups != nil},
 		{"VersionsInUse", s.inUse != nil},
 		{"IdemCompleter", s.idem != nil},
-		{"TrafficCharger", s.charger != nil},
-		{"DeviceKeyHasher", s.keys != nil},
+		{"Usage", s.usage != nil},
 		{"ServingSubscriptions", s.subs != nil},
 		{"ServingUsers", s.users != nil},
 		{"PlanVersions", s.versions != nil},

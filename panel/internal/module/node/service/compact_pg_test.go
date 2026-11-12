@@ -128,8 +128,9 @@ func TestCompactHistoryMergesOldUserHourlyPG(t *testing.T) {
 	e, ctx := newTrafficEnv(t)
 	f := newTrafficFixture(t, ctx, e)
 	dayStart := func(daysAgo int) time.Time {
-		d := usageDay(e.hour.AddDate(0, 0, -daysAgo))
-		return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, usageLoc).UTC()
+		cst := time.FixedZone("CST", 8*3600) // 北京时间（usage 的「一天」口径）
+		d := e.hour.AddDate(0, 0, -daysAgo).In(cst)
+		return time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, cst).UTC()
 	}
 	seed := func(at time.Time, node any) {
 		e.mustExec(t, ctx, `INSERT INTO node_user_traffic_hourly (hour_start, node_id, subscription_id, upload_bytes, download_bytes, billed_bytes)

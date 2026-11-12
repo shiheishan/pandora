@@ -3,13 +3,12 @@ package service
 // 节点侧使用与扫描的关联读（给后台防御中心的 IP 画像、账号画像和行为规则用）。
 //
 // 数据来源三处：在线设备每日历史（node_usage_daily，设备键只有 HMAC 摘要）、每订阅每节点每小时流量、
-// 节点防御层的小时汇总。它们之间靠设备键对上：拿一个明文 IP 现算设备键摘要，去在线历史里找哪些订阅用过它；
-// 反过来摘要不能还原成 IP，所以也不存在「由账号查出明文来源」的路径。
+// 节点防御层的小时汇总（属 node，扫描类来源由调用方从 node 取来传进 RuleFacts）。它们之间靠设备键对上：拿一个明文 IP
+// 现算设备键摘要，去在线历史里找哪些订阅用过它；反过来摘要不能还原成 IP，所以也不存在「由账号查出明文来源」的路径。
 
 import (
 	"context"
 	"encoding/hex"
-	"errors"
 	"net/netip"
 	"sort"
 	"strings"
@@ -17,7 +16,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/aegispanel/aegis/internal/module/node/repo"
 	"github.com/aegispanel/aegis/internal/pkg/crypto"
 )
 
@@ -26,18 +24,12 @@ const (
 	UsageRetentionDays = 90
 	// UsageMaxWindowDays 是单次读取的最大回看天数。
 	UsageMaxWindowDays = 31
-	// 扫描关联：回看天数不超过防御小时汇总的保留期；至少这么多条事件才算「被扫描类信号标过」。
-	scannerLinkDays      = 7
-	scannerLinkMinEvents = 3
-	scannerLinkMaxRows   = 2000
+	// ScannerLinkDays 是扫描关联的回看天数（不超过防御小时汇总的保留期）：node 按它取扫描类来源，这里按它反查在线历史。
+	ScannerLinkDays = 7
 )
 
 // usageLoc 是「一天」的口径：北京时间，和 guard 的每日拉取汇总一致。
 var usageLoc = time.FixedZone("CST", 8*3600)
-
-// scannerScenarios 是算作「扫描类」的场景编号：多端口探测（9）、内核层端口扫描（11）、ClientHello 命中扫描工具指纹（12）。
-// 其余场景（握手失败、认证失败等）真用户的网络抖动也会触发，不用来关联账号。
-var scannerScenarios = []int16{9, 11, 12}
 
 func usageDay(t time.Time) time.Time { return t.In(usageLoc) }
 
@@ -51,15 +43,9 @@ func clampDays(days int) int {
 // deviceHash 算一个来源地址的设备键摘要（小写 hex）。
 func (s *Service) deviceHash(a netip.Addr) (string, error) {
 	if s.keys == nil {
-		return "", errors.New("node: 在线设备键的 HMAC 密钥未装配")
+		return "", errKeysMissing
 	}
-	return hex.EncodeToString(s.keys.HMAC(crypto.InfoHMACNodeDevice, []byte(deviceKey(a)))), nil
-}
-
-// recordUsageDaily 把这一批在线设备记进当天的历史；是遥测，失败只返回错误由调用方记日志，不挡在线上报。
-func (s *Service) recordUsageDaily(ctx context.Context, rows []repo.AliveRow) error {
-	now := s.now().UTC().Truncate(time.Microsecond)
-	return s.repo.UpsertUsageDaily(ctx, usageDay(now), now, aliveRefresh, rows)
+	return hex.EncodeToString(s.keys.HMAC(crypto.InfoHMACNodeDevice, []byte(DeviceKey(a)))), nil
 }
 
 // DeviceHolder 是一个来源地址的设备键在节点上被某订阅使用的合计。
@@ -103,10 +89,9 @@ type UsageDay struct {
 	Bytes   int64
 }
 
-// UsageNode 是一个账号在一个节点上的合计。
+// UsageNode 是一个账号在一个节点上的合计（节点名属 node，由调用方补）。
 type UsageNode struct {
 	NodeID  uuid.UUID
-	Name    string
 	Devices int
 	Days    int
 	Last    time.Time
@@ -163,7 +148,7 @@ func (s *Service) AccountUsage(ctx context.Context, subIDs []uuid.UUID, days int
 	}
 	sort.Slice(out.Days, func(i, j int) bool { return out.Days[i].Day.Before(out.Days[j].Day) })
 	for _, r := range nodeRows {
-		out.Nodes = append(out.Nodes, UsageNode{NodeID: r.NodeID, Name: r.Name, Devices: r.Devices, Days: r.Days, Last: r.Last, Bytes: nodeBytes[r.NodeID]})
+		out.Nodes = append(out.Nodes, UsageNode{NodeID: r.NodeID, Devices: r.Devices, Days: r.Days, Last: r.Last, Bytes: nodeBytes[r.NodeID]})
 	}
 	return out, nil
 }
@@ -198,8 +183,17 @@ type RuleFacts struct {
 	Scanner    map[uuid.UUID]ScannerLink
 }
 
-// RuleFacts 一次算出近 7 天的节点侧规则事实：每订阅多设备天数、设备键共用、扫描关联。读失败整体返回错误，由调用方决定跳过这一类规则。
-func (s *Service) RuleFacts(ctx context.Context) (RuleFacts, error) {
+// ScannerSource 是节点防御层近 ScannerLinkDays 天看到过扫描类信号的来源（来源键：IPv4 地址或 IPv6 /64 前缀地址），由 node 给。
+type ScannerSource struct {
+	Source    string
+	Events    int64
+	Scenarios []int
+	LastSeen  time.Time
+}
+
+// RuleFacts 一次算出近 7 天的节点侧规则事实：每订阅多设备天数、设备键共用、扫描关联（scanners 是 node 给的扫描类来源）。
+// 读失败整体返回错误，由调用方决定跳过这一类规则。
+func (s *Service) RuleFacts(ctx context.Context, scanners []ScannerSource) (RuleFacts, error) {
 	out := RuleFacts{DeviceDays: map[uuid.UUID]int{}, MaxDevices: map[uuid.UUID]int{}, SharedWith: map[uuid.UUID]int{}, Scanner: map[uuid.UUID]ScannerLink{}}
 	now := s.now()
 	since := usageDay(now.AddDate(0, 0, -(ruleWindowDays - 1)))
@@ -224,17 +218,16 @@ func (s *Service) RuleFacts(ctx context.Context) (RuleFacts, error) {
 	for _, r := range shared {
 		out.SharedWith[r.SubscriptionID] = max(out.SharedWith[r.SubscriptionID], r.Subs-1)
 	}
-	return out, s.scannerLinks(ctx, now, &out)
+	return out, s.scannerLinks(ctx, now, scanners, &out)
 }
 
 // scannerLinks 找「既被节点防御层标过扫描信号、又被某订阅当设备用过」的来源：
 // 对近期扫描类来源逐个现算设备键摘要，一条语句去在线历史里反查。
-func (s *Service) scannerLinks(ctx context.Context, now time.Time, out *RuleFacts) error {
-	srcs, err := s.repo.ScannerSources(ctx, now.AddDate(0, 0, -scannerLinkDays), scannerScenarios, scannerLinkMinEvents, scannerLinkMaxRows)
-	if err != nil || len(srcs) == 0 {
-		return err
+func (s *Service) scannerLinks(ctx context.Context, now time.Time, srcs []ScannerSource, out *RuleFacts) error {
+	if len(srcs) == 0 {
+		return nil
 	}
-	bySource := map[string]repo.ScannerSource{} // 摘要 -> 来源
+	bySource := map[string]ScannerSource{} // 摘要 -> 来源
 	hashes := make([]string, 0, len(srcs))
 	for _, sr := range srcs {
 		a, err := netip.ParseAddr(sr.Source)
@@ -250,7 +243,7 @@ func (s *Service) scannerLinks(ctx context.Context, now time.Time, out *RuleFact
 			hashes = append(hashes, h)
 		}
 	}
-	holders, err := s.repo.UsageHoldersByHash(ctx, hashes, usageDay(now.AddDate(0, 0, -(scannerLinkDays-1))))
+	holders, err := s.repo.UsageHoldersByHash(ctx, hashes, usageDay(now.AddDate(0, 0, -(ScannerLinkDays-1))))
 	if err != nil {
 		return err
 	}
@@ -260,26 +253,8 @@ func (s *Service) scannerLinks(ctx context.Context, now time.Time, out *RuleFact
 		if sr.Events < link.Events {
 			continue // 同一订阅有多个扫描来源时留事件最多的一个
 		}
-		link = ScannerLink{SubscriptionID: h.SubscriptionID, Events: sr.Events, Scenarios: parseScenarios(sr.Scenarios), LastSeen: sr.LastSeen}
+		link = ScannerLink{SubscriptionID: h.SubscriptionID, Events: sr.Events, Scenarios: sr.Scenarios, LastSeen: sr.LastSeen}
 		out.Scanner[h.SubscriptionID] = link
 	}
 	return nil
-}
-
-func parseScenarios(s string) []int {
-	var out []int
-	for _, p := range strings.Split(s, ",") {
-		n := 0
-		for _, c := range p {
-			if c < '0' || c > '9' {
-				n = -1
-				break
-			}
-			n = n*10 + int(c-'0')
-		}
-		if n > 0 {
-			out = append(out, n)
-		}
-	}
-	return out
 }
