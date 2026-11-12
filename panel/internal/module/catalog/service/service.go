@@ -57,6 +57,8 @@ type Service struct {
 	pools PoolGuard
 	now   func() time.Time
 	rt    *realtime.Publisher // 实时推送（realtime.go 的 UseRealtime）；nil 时不推
+	// saleNodes 由 node 实现（node_product_reads.go 的 SaleNodes）：独立节点商品要的节点名与能不能卖
+	saleNodes SaleNodes
 }
 
 // New 构造 catalog service。users 一般是 identity service。
@@ -206,6 +208,7 @@ func (s *Service) MissingPorts() []string {
 		{"PublishGate", s.gate != nil},
 		{"PoolGuard", s.pools != nil},
 		{"Realtime", s.rt != nil},
+		{"SaleNodes", s.saleNodes != nil},
 	} {
 		if !p.ok {
 			out = append(out, p.name)

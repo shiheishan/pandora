@@ -359,8 +359,8 @@ func buildServices(r *runtime) (*services, error) {
 	commissionSvc.UseReferrals(identitySvc)
 	commissionSvc.UseSourceMatcher(auditSvc)
 	orderSvc.UsePaidHook(commissionSvc)
-	orderSvc.UseNodeShop(nodeSvc)
-	nodeSvc.UseShopSubscriptions(subSvc)
+	// 独立节点商品（表属 catalog）：catalog 向 node 取节点名与能不能卖；买家资格、取价与履约由 order 拼 catalog 与 subscription
+	catalogSvc.UseSaleNodes(nodeSvc)
 	// 独立节点授权（表属 subscription）：subscription 向 node 取节点事实与推名单纪元，node 的名单与线路向 subscription 读有效授权
 	subSvc.UseGrantNodes(nodeSvc)
 	nodeSvc.UseNodeGrants(subSvc)

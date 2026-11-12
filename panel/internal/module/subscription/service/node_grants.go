@@ -39,8 +39,6 @@ type GrantNodes interface {
 	GrantNodeNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error)
 	// GrantNode 是一个没删除的节点的展示名；节点不存在或已删除回 false。
 	GrantNode(ctx context.Context, id uuid.UUID) (string, bool, error)
-	// NodeBindPlans 是这个节点挂过的商品所属的套餐；open 为真表示不限套餐（没有商品，或有没挂套餐的旧商品）。
-	NodeBindPlans(ctx context.Context, nodeID uuid.UUID) (plans []uuid.UUID, open bool, err error)
 	// MarkUsersChanged 登记提交后推进名单纪元（同一事务只推一次；ctx 没有事务时立即推）。
 	MarkUsersChanged(ctx context.Context)
 	// BumpUsersEpoch 立即推进名单纪元，失败返回错误（周期任务用）。

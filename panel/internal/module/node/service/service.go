@@ -46,7 +46,6 @@ type Service struct {
 	access AccessSink
 
 	// 目录与用户组的读写面（pools_ports.go 的 UseCatalog、UseUserGroups、UseVersionsInUse）
-	shopSubs ShopSubscriptions
 	// grants 是名单与订阅线路读的有效独立节点授权（grant_nodes.go 的 UseNodeGrants）
 	grants  NodeGrants
 	catalog Catalog
@@ -136,7 +135,6 @@ func (s *Service) MissingPorts() []string {
 		ok   bool
 	}{
 		{"Catalog", s.catalog != nil},
-		{"ShopSubscriptions", s.shopSubs != nil},
 		{"NodeGrants", s.grants != nil},
 		{"UserGroups", s.groups != nil},
 		{"VersionsInUse", s.inUse != nil},

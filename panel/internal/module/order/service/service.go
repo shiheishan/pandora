@@ -52,6 +52,11 @@ type Catalog interface {
 	PricesByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]catalogsvc.Price, error)
 	// MonthlyPrices 是套餐在售的月价：迁入订阅没有订单，换套餐折算时拿它估基数
 	MonthlyPrices(ctx context.Context, planIDs []uuid.UUID) (map[uuid.UUID]decimal.Decimal, error)
+	// 独立节点商品（表属 catalog）：门户列表、报价取商品与价格档、建单按价格档取价（核过能卖）、付款时查是否下架
+	ListNodeProducts(ctx context.Context) ([]catalogsvc.NodeProduct, error)
+	NodeProduct(ctx context.Context, id uuid.UUID) (catalogsvc.NodeProduct, error)
+	NodeProductOffer(ctx context.Context, priceID uuid.UUID, lock bool) (catalogsvc.NodeOffer, error)
+	NodeProductArchived(ctx context.Context, productID uuid.UUID) (bool, error)
 }
 
 // Ledger 是 ledger service 用到的面。
@@ -101,6 +106,12 @@ type Subscriptions interface {
 	HeldCountsByUser(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]int, error)
 	// NodeBindTarget 定一次独立节点新买落到买家的哪一份（requested 为空取到期最晚的合格那份），不合格回 422、一份都没有回 409
 	NodeBindTarget(ctx context.Context, userID, nodeID uuid.UUID, productPlan, requested *uuid.UUID) (uuid.UUID, error)
+	// HeldNodeGrants 是买家此刻持有的有效独立节点授权：节点 id → 持有情况（门户商品列表）
+	HeldNodeGrants(ctx context.Context, userID uuid.UUID) (map[uuid.UUID]subsvc.HeldNodeGrant, error)
+	// NodeGrantHolding 是买家在这个节点上的有效授权（加行锁；到期未翻状态的当没有）
+	NodeGrantHolding(ctx context.Context, nodeID, userID uuid.UUID) (subsvc.HeldNodeGrant, bool, error)
+	// ApplyNodePurchase 是独立节点购买付款后的履约：新建或顺延授权
+	ApplyNodePurchase(ctx context.Context, in subsvc.NodePurchase) error
 }
 
 // Payments 是 payment service 用到的面。
@@ -150,7 +161,6 @@ type Service struct {
 	hook     PaidHook        // UsePaidHook 注入，可为 nil
 	limits   PurchaseLimits  // UsePurchaseLimits 注入；nil 时不限（测试）
 	pending  PendingNotifier // UsePendingNotifier 注入（manual_notify.go）
-	nodes    NodeShop        // UseNodeShop 注入（node_order.go）；nil 时不卖独立节点
 	now      func() time.Time
 	rt       *realtime.Publisher // 实时推送，装配时注入（realtime.go）；nil 时不推
 }

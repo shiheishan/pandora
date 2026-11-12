@@ -8,7 +8,7 @@
 | 板块 | 文件 | 后端模块 | 后台入口 |
 |---|---|---|---|
 | A 账号 | [A-account.md](A-account.md) | identity、auth | 用户 |
-| B 商品 | [B-catalog.md](B-catalog.md) | catalog、promo、giftcard；独立节点商品在 `node/service/shop*` | 套餐、优惠 |
+| B 商品 | [B-catalog.md](B-catalog.md) | catalog、promo、giftcard；独立节点商品在 `catalog/service/node_product*`，门户列表与下单在 `order/service/node_shop.go` | 套餐、优惠 |
 | C 交易与钱 | [C-money.md](C-money.md) | order、payment、ledger、commission | 订单、支付 |
 | D 订阅与下发 | [D-subscription.md](D-subscription.md) | subscription（含独立节点授权，2026-11-12 由 node 迁来） | 订阅下发 |
 | E 节点与机群 | [E-nodes.md](E-nodes.md) | node | 节点、服务器 |

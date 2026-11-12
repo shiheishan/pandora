@@ -3,6 +3,7 @@ package service
 // 独立节点购买（V-84 二期）：用户在门户买一个节点商品，付款后节点授权给他自己、加进他的订阅线路。
 // 买家须同时有生效的套餐订阅（独立节点是套餐之外的补充）；不能赠送、不用优惠券、不自动退款（用户 2026-11-05 定）。
 // 续费（买家已有这个节点的有效授权）在原到期日上顺延一个周期。商品下架后到账的待付单不开通，钱转余额（与套餐归档同一条路）。
+// 商品与价格属 catalog，授权属 subscription（履约 ApplyNodePurchase）；取价与资格见 node_shop.go。
 
 import (
 	"context"
@@ -13,27 +14,12 @@ import (
 	"github.com/shopspring/decimal"
 
 	idemsvc "github.com/aegispanel/aegis/internal/module/idempotency/service"
-	nodesvc "github.com/aegispanel/aegis/internal/module/node/service"
 	"github.com/aegispanel/aegis/internal/module/order/model"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
-// NodeShop 是 order 用到的 node service 的面：下单取价、报价、履约落授权、付款时查商品是否已下架。
-type NodeShop interface {
-	PurchaseOffer(ctx context.Context, userID, priceID uuid.UUID, lock bool) (nodesvc.PurchaseOffer, error)
-	ProductOffers(ctx context.Context, userID, productID uuid.UUID) ([]nodesvc.PurchaseOffer, error)
-	ApplyPurchase(ctx context.Context, in nodesvc.PurchaseApply) error
-	ProductArchived(ctx context.Context, productID uuid.UUID) (bool, error)
-}
-
-var _ NodeShop = (*nodesvc.Service)(nil)
-
-// UseNodeShop 注入独立节点商品口；只在启动装配时调用（不并发安全）。
-func (s *Service) UseNodeShop(n NodeShop) { s.nodes = n }
-
 var (
-	errNodeShopMissing = fmt.Errorf("order: 独立节点商品口未装配")
 	// ErrCouponNotForNode 是节点购买带了优惠码：二期不支持，明说，免得用户以为折扣生效了。
 	ErrCouponNotForNode = errs.Newf(errs.ValidationFailed, "购买独立节点暂不支持优惠码")
 	// ErrNodeNeedsSubscription 是买家没有生效中的套餐订阅：独立节点只在订阅里下发，先买套餐。
@@ -79,7 +65,7 @@ func (s *Service) pendingNodeOrderConflict(ctx context.Context, userID, productI
 	return e
 }
 
-func nodeOrderItem(o nodesvc.PurchaseOffer) *model.Item {
+func nodeOrderItem(o NodeOffer) *model.Item {
 	pid, prid := o.ProductID, o.PriceID
 	interval, count := o.Interval, o.IntervalCount
 	return &model.Item{
@@ -96,16 +82,13 @@ func nodeOrderItem(o nodesvc.PurchaseOffer) *model.Item {
 
 // quoteNodeLines 独立节点报价：商品每个在售价格档一条；续费从原授权到期日起算，否则从现在起算。
 func quoteNodeLines(ctx context.Context, s *Service, userID uuid.UUID, in QuoteInput, now time.Time) ([]Quote, error) {
-	if s.nodes == nil {
-		return nil, errNodeShopMissing
-	}
 	if in.NodeProductID == nil || *in.NodeProductID == uuid.Nil {
 		return nil, errs.Invalid(map[string]string{"node_product_id": "必填"})
 	}
 	if err := s.requireLiveSubscription(ctx, userID); err != nil {
 		return nil, err
 	}
-	offers, err := s.nodes.ProductOffers(ctx, userID, *in.NodeProductID)
+	offers, err := s.nodeProductOffers(ctx, userID, *in.NodeProductID)
 	if err != nil {
 		return nil, err
 	}
@@ -152,9 +135,6 @@ func quoteNodeLines(ctx context.Context, s *Service, userID uuid.UUID, in QuoteI
 
 // CreateNodeOrder 门户买（或续）一个独立节点。
 func (s *Service) CreateNodeOrder(ctx context.Context, in NodeOrderInput) (Created, error) {
-	if s.nodes == nil {
-		return Created{}, errNodeShopMissing
-	}
 	userID, err := portalUser(ctx)
 	if err != nil {
 		return Created{}, err
@@ -176,7 +156,7 @@ func (s *Service) CreateNodeOrder(ctx context.Context, in NodeOrderInput) (Creat
 		if err := s.requireLiveSubscription(ctx, userID); err != nil {
 			return err
 		}
-		offer, err := s.nodes.PurchaseOffer(ctx, userID, in.PriceID, true)
+		offer, err := s.nodePurchaseOffer(ctx, userID, in.PriceID, true)
 		if err != nil {
 			return err
 		}
@@ -224,11 +204,8 @@ func (s *Service) CreateNodeOrder(ctx context.Context, in NodeOrderInput) (Creat
 	return created, nil
 }
 
-// fulfilNode 节点购买单的履约：把节点授权给买家（新建授权或在原到期日上顺延一个周期）。
+// fulfilNode 节点购买单的履约：按商品找到节点，交给 subscription 落授权（新建授权或在原到期日上顺延一个周期，见 subsvc.ApplyNodePurchase）。
 func (s *Service) fulfilNode(ctx context.Context, o model.Order, at time.Time) error {
-	if s.nodes == nil {
-		return errNodeShopMissing
-	}
 	it, err := s.onlyItem(ctx, o)
 	if err != nil {
 		return err
@@ -236,9 +213,13 @@ func (s *Service) fulfilNode(ctx context.Context, o model.Order, at time.Time) e
 	if it.NodeProductID == nil || it.SnapshotInterval == nil || it.SnapshotIntervalCount == nil {
 		return fmt.Errorf("order: 节点购买订单行缺商品或周期 %s", o.ID)
 	}
-	return s.nodes.ApplyPurchase(ctx, nodesvc.PurchaseApply{
+	prod, err := s.catalog.NodeProduct(ctx, *it.NodeProductID)
+	if err != nil {
+		return err
+	}
+	return s.subs.ApplyNodePurchase(ctx, subsvc.NodePurchase{
 		UserID:        o.UserID,
-		ProductID:     *it.NodeProductID,
+		NodeID:        prod.NodeID,
 		OrderID:       o.ID,
 		OrderNo:       o.OrderNo,
 		Interval:      *it.SnapshotInterval,

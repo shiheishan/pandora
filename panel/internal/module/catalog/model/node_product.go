@@ -7,7 +7,7 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// NodeProduct 是 node_products 表的一行：独立节点商品（一个商品 = 一个节点，用户买了加进自己的订阅线路）。
+// NodeProduct 是 node_products 表的一行（2026-11-12 从 node 迁来）：独立节点商品（一个商品 = 一个节点，用户买了加进自己的订阅线路）。
 type NodeProduct struct {
 	ID               uuid.UUID  `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
 	PlanID           *uuid.UUID `gorm:"column:plan_id;type:uuid"`

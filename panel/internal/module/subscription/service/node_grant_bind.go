@@ -42,7 +42,7 @@ type MyNodeGrant struct {
 	BindTargets []uuid.UUID
 }
 
-// ErrNodeNeedsTimedPlan 是买家手里没有生效的订阅套餐（门户原话，不写「订阅」）；node 的商品列表与下单取价也用它。
+// ErrNodeNeedsTimedPlan 是买家手里没有生效的订阅套餐（门户原话，不写「订阅」）；order 的独立节点下单取价也用它。
 var ErrNodeNeedsTimedPlan = errs.Newf(errs.Conflict, "独立节点要在按时长计费的套餐生效期间购买，一次性流量套餐不能买")
 
 // errBindNotEligible 是要绑的那份不合格：门户原话（不写「订阅」）。
@@ -52,13 +52,9 @@ func errBindNotEligible(msg string) *errs.Error {
 	return e
 }
 
-// grantBindPlans 是这个节点能绑哪些套餐的订阅：open 为真不限套餐。
+// grantBindPlans 是这个节点能绑哪些套餐的订阅（节点挂过的商品所属的套餐，商品表属 catalog）：open 为真不限套餐。
 func (s *Service) grantBindPlans(ctx context.Context, nodeID uuid.UUID) (map[uuid.UUID]bool, bool, error) {
-	gn, err := s.grantNodesPort()
-	if err != nil {
-		return nil, false, err
-	}
-	plans, open, err := gn.NodeBindPlans(ctx, nodeID)
+	plans, open, err := s.catalog.NodeBindPlans(ctx, nodeID)
 	if err != nil {
 		return nil, false, err
 	}

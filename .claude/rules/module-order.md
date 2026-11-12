@@ -34,7 +34,7 @@ paths:
   - 用户手续费（surcharge，00042）：payment 交来的 `SettleInput.Amount` 已扣掉 surcharge、等于订单应付，订单核对与佣金基数都不含它；`SettleInput.Surcharge` 由 `postSettlement` 原样传给账本（`OrderPaid.Surcharge`、充值同理），在同一笔交易里单独贷记 `platform_revenue / payment_surcharge`（`ledgersvc.RefSurcharge`），不新增交易类型。订单总额与应付不变。用例在 `settle_surcharge_pg_test.go`（充值单余额只加应付、新购单佣金钩子拿到的金额不含手续费、只付应付被拒）。
 - 给门户看的原话（409 / 422 原样显示）用门户叫法「套餐 / 一份 / 本期 / 链接」，不写「订阅、周期、续回、剩余价值、抵扣、降级」（禁用词表以 `panel/frontend/tests/mock-portal-wording.test.ts` 为准，后端原话没有自动守卫，改文案时自己对照；只给后台看的原话不受限）。门户假后端抄了其中几句（`dev/mock/portal/`），改一处同步另一处。
 - 订单模型与金额约束（钱 R1–R6）：
-  - 种类七种（`KindNew`、`KindRenewal`、`KindUpgrade`、`KindStack`、`KindTopup`、`KindTrafficReset`、`KindBoost`；节点购买 `KindNode` 另见 module-node）；`KindStack` 是一次性套餐再买同一个叠加到原订阅（履约调 `subs.Stack`：总流量加上、天数顺延、版本切到下单时的当前版本）；状态五种（`StatusPending`、`StatusPaid`、`StatusFulfilled`、`StatusCancelled`、`StatusExpired`）。`KindUpgrade` 覆盖升级与降级。
+  - 种类七种（`KindNew`、`KindRenewal`、`KindUpgrade`、`KindStack`、`KindTopup`、`KindTrafficReset`、`KindBoost`；节点购买 `KindNode` 见下面「独立节点购买」）；`KindStack` 是一次性套餐再买同一个叠加到原订阅（履约调 `subs.Stack`：总流量加上、天数顺延、版本切到下单时的当前版本）；状态五种（`StatusPending`、`StatusPaid`、`StatusFulfilled`、`StatusCancelled`、`StatusExpired`）。`KindUpgrade` 覆盖升级与降级。
   - 库里恒等式 `total = greatest(subtotal − discount − proration_credit, 0) − waived`；`OrderTotal` 只算前半段，`waived` 由调用方另减。`proration_credit` 仅 upgrade 单非零。
   - 券只按套餐限定（`promosvc.Target{UserID, PlanID, Subtotal}`）；新购、续费、叠加、换套餐给套餐 id；充值与流量重置不用券。
   - 续费只许订阅套餐（catalog `UseRenewal` 拒一次性与关了续费的）；续费单的订单行记套餐当前版本，提前续费由配额滚动在新周期开始时切过去，过期恢复当场切。
@@ -111,3 +111,8 @@ paths:
 - 写入口 `Service.ImportOpening(ctx, userID, amount, source)`（`service/opening.go`）：`LockUser` → 拒已注销 → 已迁过则跳过 → 一笔分录同时锁余额与可提现佣金（锁序同手动转余额）→ 写 `commission_openings` → 审计 `commission.opening_imported`。余额不够搬时回 409 `ErrOpeningInsufficient`（迁入的钱已被花掉，需人工核对）。
 - 迁入命令 `pandora import-xboard-commission --file users-new.ndjson [--apply]`（`app/import_xboard_commission.go`，默认演练回滚，重跑安全）：给已迁入、旧站有佣金余额的账号把那部分从余额搬回佣金科目。
 - 门户佣金记录列表（entries）看不到期初佣金，只在「可提现」金额里体现。
+
+## 独立节点购买（`KindNode`；商品属 catalog，授权属 subscription，2026-11-12 4.2b 起在这里拼）
+- `service/node_shop.go`：门户商品列表 `NodeShop`（`GET v1/me/node-shop`，只挂登录、不挂下单开关；每项带 `bind_targets`〔新买可选的那几份，到期晚的在前〕与 `bound_subscription_id`，不回节点名）、取价 `nodePurchaseOffer`（先经 catalog `NodeProductOffer` 核商品与价格档能卖，再判资格与持有）、报价 `nodeProductOffers`。资格只认买家生效中的订阅套餐（一次性不算，用户 11-11 定）：挂了套餐的商品要正好是那个套餐，没挂套餐的旧商品要有任意一个（`shopEligible`）；持有长期有效的授权回 409，持有到期的是续费（看续费开关），否则看新购开关。
+- `node_order.go`：下单（落点由 subscription 的 `NodeBindTarget` 定，续费沿用原来那份）、履约 `fulfilNode`（catalog `NodeProduct` 取节点 → subscription `ApplyNodePurchase`）；`archived.go` 付款时经 catalog `NodeProductArchived` 判下架。
+- 守卫：`node_order_pg_test.go`（`TestNodeOrderLifecyclePG`、`TestNodeShopNeedsTimedPlanPG`）、`handler/node_shop_test.go`。

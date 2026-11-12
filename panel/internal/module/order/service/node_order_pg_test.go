@@ -17,17 +17,18 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/testkit"
 )
 
-// nodeShopEnv 在订单测试环境上接一个真的 node service（同一个库与事务）。
-func nodeShopEnv(t *testing.T, e *env) *nodesvc.Service {
+// nodeShopEnv 在订单测试环境上接一个真的 node service（同一个库与事务）：给 catalog 的商品提供节点事实、给 subscription 的授权提供节点名。
+// 返回订单环境里的 catalog service（商品表属它）。
+func nodeShopEnv(t *testing.T, e *env) *catalogsvc.Service {
 	t.Helper()
 	d := testkit.DB(t)
 	_, rdb := testkit.Redis(t)
 	ns := nodesvc.New(noderepo.New(d), e.txm, e.svc.audit.(*auditsvc.Service), rdb)
 	ns.UseDevices(nil, nil, e.users, nil)
-	ns.UseShopSubscriptions(e.subs)
 	e.subs.UseGrantNodes(ns)
-	e.svc.UseNodeShop(ns)
-	return ns
+	cat := e.svc.catalog.(*catalogsvc.Service)
+	cat.UseSaleNodes(ns)
+	return cat
 }
 
 // mkNode 插一个服务中的节点，返回 id。
@@ -62,19 +63,18 @@ func grantEnd(t *testing.T, e *env, ctx context.Context, user uuid.UUID) (*time.
 // TestNodeOrderLifecyclePG：买独立节点的完整链路——报价、下单、付款履约、续费顺延、商品下架后到账不开通。
 func TestNodeOrderLifecyclePG(t *testing.T) {
 	e, ctx := newEnv(t)
-	ns := nodeShopEnv(t, e)
+	cat := nodeShopEnv(t, e)
 	e.mkPayProvider(t, ctx, "epay-node")
 
 	node := e.mkNode(t, ctx, "日本专线")
 	planID, versionID, planPrice := e.mkPlan(t, ctx, 3000, "month")
-	ns.UseCatalog(e.svc.catalog.(*catalogsvc.Service))
 	if err := e.exec(ctx, `UPDATE nodes SET allow_standalone_sale = true WHERE id = ?`, node); err != nil {
 		t.Fatal(err)
 	}
-	prod, err := ns.CreateProduct(ctx, nodesvc.ProductInput{
+	prod, err := cat.CreateNodeProduct(ctx, catalogsvc.NodeProductInput{
 		PlanID: planID,
 		NodeID: node, Name: "日本专线", Description: "独享", AllowNew: true, AllowRenewal: true,
-		Prices: []nodesvc.PriceInput{
+		Prices: []catalogsvc.NodePriceInput{
 			{Interval: "month", IntervalCount: 1, Amount: dec("10")},
 			{Interval: "month", IntervalCount: 3, Amount: dec("27")},
 		},
@@ -82,7 +82,7 @@ func TestNodeOrderLifecyclePG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ns.CreateProduct(ctx, nodesvc.ProductInput{NodeID: node}); codeOf(err) != errs.ValidationFailed {
+	if _, err := cat.CreateNodeProduct(ctx, catalogsvc.NodeProductInput{NodeID: node}); codeOf(err) != errs.ValidationFailed {
 		t.Fatalf("新商品缺套餐应拒绝，得 %v", err)
 	}
 	var monthPrice, quarterPrice uuid.UUID
@@ -114,7 +114,7 @@ func TestNodeOrderLifecyclePG(t *testing.T) {
 	if err := e.exec(ctx, `UPDATE nodes SET allow_standalone_sale = false WHERE id = ?`, node); err != nil {
 		t.Fatal(err)
 	}
-	if archived, err := ns.ProductArchived(ctx, legacyProduct); err != nil || archived {
+	if archived, err := cat.NodeProductArchived(ctx, legacyProduct); err != nil || archived {
 		t.Fatalf("旧商品不应停卖：%v %v", archived, err)
 	}
 	if err := e.exec(ctx, `UPDATE nodes SET allow_standalone_sale = true WHERE id = ?`, node); err != nil {
@@ -125,10 +125,10 @@ func TestNodeOrderLifecyclePG(t *testing.T) {
 	other := e.mkUser(t, ctx)
 	otherPlan, otherVersion, otherPrice := e.mkPlan(t, ctx, 2000, "month")
 	e.provision(t, ctx, other, otherPlan, otherVersion, otherPrice, 2000)
-	if _, err := ns.PurchaseOffer(ctx, other, monthPrice, false); codeOf(err) != errs.Conflict {
+	if _, err := e.svc.nodePurchaseOffer(ctx, other, monthPrice, false); codeOf(err) != errs.Conflict {
 		t.Fatalf("跨套餐购买应 409，得 %v", err)
 	}
-	items, err := ns.ShopList(ctx, other)
+	items, err := e.svc.NodeShop(asUser(ctx, other))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestNodeOrderLifecyclePG(t *testing.T) {
 	if err := e.exec(ctx, `UPDATE nodes SET allow_standalone_sale = false WHERE id = ?`, node); err != nil {
 		t.Fatal(err)
 	}
-	if archived, err := ns.ProductArchived(ctx, prod.ID); err != nil || !archived {
+	if archived, err := cat.NodeProductArchived(ctx, prod.ID); err != nil || !archived {
 		t.Fatalf("关闭后应阻止付款：%v %v", archived, err)
 	}
 	if err := e.exec(ctx, `UPDATE nodes SET allow_standalone_sale = true WHERE id = ?`, node); err != nil {
@@ -201,7 +201,7 @@ func TestNodeOrderLifecyclePG(t *testing.T) {
 	if d := time.Until(*end1); d < 27*24*time.Hour || d > 32*24*time.Hour {
 		t.Fatalf("到期应在一个月后，还剩 %s", d)
 	}
-	shop, err := ns.ShopList(ctx, user)
+	shop, err := e.svc.NodeShop(asUser(ctx, user))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ func TestNodeOrderLifecyclePG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ns.ArchiveProduct(ctx, prod.ID, prod.RowVersion); err != nil {
+	if _, err := cat.ArchiveNodeProduct(ctx, prod.ID, prod.RowVersion); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.svc.Pay(asUser(ctx, late), PayInput{OrderID: c4.OrderID, Provider: "epay-node"}); codeOf(err) != errs.OrderLapsed {
@@ -285,15 +285,14 @@ func TestNodeOrderLifecyclePG(t *testing.T) {
 // 一次性套餐买不了也续不了，没挂套餐的旧商品同样要求，新建商品不能挂一次性套餐。
 func TestNodeShopNeedsTimedPlanPG(t *testing.T) {
 	e, ctx := newEnv(t)
-	ns := nodeShopEnv(t, e)
-	ns.UseCatalog(e.svc.catalog.(*catalogsvc.Service))
+	cat := nodeShopEnv(t, e)
 
 	node := e.mkNode(t, ctx, "家宽独享")
 	e.mustExec(t, ctx, `UPDATE nodes SET allow_standalone_sale = true WHERE id = ?`, node)
 	otPlan, otVersion, otPrice := e.mkOneTimePlan(t, ctx, 1000, 100*gib, nil)
-	if _, err := ns.CreateProduct(ctx, nodesvc.ProductInput{
+	if _, err := cat.CreateNodeProduct(ctx, catalogsvc.NodeProductInput{
 		PlanID: otPlan, NodeID: node, Name: "家宽独享", AllowNew: true, AllowRenewal: true,
-		Prices: []nodesvc.PriceInput{{Interval: "month", IntervalCount: 1, Amount: dec("10")}},
+		Prices: []catalogsvc.NodePriceInput{{Interval: "month", IntervalCount: 1, Amount: dec("10")}},
 	}); codeOf(err) != errs.ValidationFailed {
 		t.Fatalf("挂一次性套餐应拒绝，得 %v", err)
 	}
@@ -307,7 +306,7 @@ func TestNodeShopNeedsTimedPlanPG(t *testing.T) {
 		t.Fatal(err)
 	}
 	listed := func(user uuid.UUID) bool {
-		items, err := ns.ShopList(ctx, user)
+		items, err := e.svc.NodeShop(asUser(ctx, user))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -322,7 +321,7 @@ func TestNodeShopNeedsTimedPlanPG(t *testing.T) {
 	// 只有一次性套餐：看不到、买不了
 	oneTime := e.mkUser(t, ctx)
 	e.provision(t, ctx, oneTime, otPlan, otVersion, otPrice, 1000)
-	if _, err := ns.PurchaseOffer(ctx, oneTime, legacyPrice, false); codeOf(err) != errs.Conflict {
+	if _, err := e.svc.nodePurchaseOffer(ctx, oneTime, legacyPrice, false); codeOf(err) != errs.Conflict {
 		t.Fatalf("一次性套餐买家买旧商品应 409，得 %v", err)
 	}
 	if listed(oneTime) {
@@ -331,7 +330,7 @@ func TestNodeShopNeedsTimedPlanPG(t *testing.T) {
 
 	// 已持有授权、只剩一次性套餐：续费也拒
 	e.mustExec(t, ctx, `INSERT INTO node_grants (node_id, user_id, source, status, expires_at) VALUES (?, ?, 'admin', 'active', now() + interval '10 days')`, node, oneTime)
-	if _, err := ns.PurchaseOffer(ctx, oneTime, legacyPrice, false); codeOf(err) != errs.Conflict {
+	if _, err := e.svc.nodePurchaseOffer(ctx, oneTime, legacyPrice, false); codeOf(err) != errs.Conflict {
 		t.Fatalf("一次性套餐买家续费应 409，得 %v", err)
 	}
 
@@ -339,7 +338,7 @@ func TestNodeShopNeedsTimedPlanPG(t *testing.T) {
 	timed := e.mkUser(t, ctx)
 	planID, versionID, planPrice := e.mkPlan(t, ctx, 3000, "month")
 	e.provision(t, ctx, timed, planID, versionID, planPrice, 3000)
-	if _, err := ns.PurchaseOffer(ctx, timed, legacyPrice, false); err != nil {
+	if _, err := e.svc.nodePurchaseOffer(ctx, timed, legacyPrice, false); err != nil {
 		t.Fatalf("订阅套餐买家应能买旧商品：%v", err)
 	}
 	if !listed(timed) {

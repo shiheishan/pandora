@@ -1,4 +1,4 @@
-// Package handler 是 catalog 模块的 HTTP 层：后台的套餐（分块编辑）、门户的公开目录。
+// Package handler 是 catalog 模块的 HTTP 层：后台的套餐（分块编辑）与独立节点商品、门户的公开目录。
 //
 // 金额在 JSON 里一律是整数分（money.FromCents / money.MustCents 换算），流量一律字节。
 // 后台列表与详情里的「在用订阅数」「可服务节点数」属于别的模块，经可选端口取；没装配时计数为 0。
@@ -28,6 +28,10 @@ type Service interface {
 	PublishVersion(ctx context.Context, planID, versionID uuid.UUID, expected int64) (service.PlanDetail, error)
 	ReorderPlans(ctx context.Context, ids []uuid.UUID) error
 	PortalCatalog(ctx context.Context, userID *uuid.UUID) ([]service.OfferPlan, error)
+	ListNodeProducts(ctx context.Context) ([]service.NodeProduct, error)
+	CreateNodeProduct(ctx context.Context, in service.NodeProductInput) (service.NodeProduct, error)
+	UpdateNodeProduct(ctx context.Context, id uuid.UUID, in service.NodeProductPatch) (service.NodeProduct, error)
+	ArchiveNodeProduct(ctx context.Context, id uuid.UUID, rowVersion int64) (service.NodeProduct, error)
 }
 
 // SubscriptionCounter 由 subscription 模块实现：每个套餐在用（未到期）的订阅数，一条 SQL。
@@ -80,6 +84,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.PUT("/plans/:id/pools", k.RequireAuth, k.Idempotency("catalog_plan_pools"), h.updatePools)
 	v1.PUT("/plans/:id/usage", k.RequireAuth, k.Idempotency("catalog_plan_usage"), h.updateUsage)
 	v1.POST("/plans/:id/versions/:versionID/publish", k.RequireAuth, k.Idempotency("catalog_plan_version_publish"), h.publishVersion)
+	h.registerNodeProducts(v1, k)
 }
 
 // counts 一次批量取列表或单个套餐的在用订阅数与可服务节点数；端口没装配时计数为 0。

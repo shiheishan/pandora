@@ -263,6 +263,10 @@ func TestRegisteredRoutes(t *testing.T) {
 		"PUT /v1/plans/:id/pools",
 		"PUT /v1/plans/:id/usage",
 		"POST /v1/plans/:id/versions/:versionID/publish",
+		"GET /v1/node-products",
+		"POST /v1/node-products",
+		"PATCH /v1/node-products/:id",
+		"POST /v1/node-products/:id/archive",
 	}
 	for _, w := range want {
 		if !containsRoute(admin, w) {

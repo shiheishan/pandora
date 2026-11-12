@@ -50,6 +50,8 @@ type Catalog interface {
 	PricesByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]catalogsvc.Price, error)
 	// GetPlan 读一个套餐的详情（含全部价格）；后台换套餐用，不存在回 catalog 的 ErrNotFound。
 	GetPlan(ctx context.Context, planID uuid.UUID) (catalogsvc.PlanDetail, error)
+	// NodeBindPlans 是这个节点挂过的独立节点商品所属的套餐；open 为真表示不限套餐（没有商品，或有没挂套餐的旧商品）。
+	NodeBindPlans(ctx context.Context, nodeID uuid.UUID) (plans []uuid.UUID, open bool, err error)
 }
 
 // Users 是 subscription 要的用户读取面；*identitysvc.Service 直接满足。

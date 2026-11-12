@@ -13,12 +13,11 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
-// fakeGrantNodes 代替 node 实现 GrantNodes：节点名单、能绑哪些套餐、名单纪元推了几次。
+// fakeGrantNodes 代替 node 实现 GrantNodes：节点名单、名单纪元推了几次。能绑哪些套餐读 catalog 的商品表（用 sellNode 插商品）。
 type fakeGrantNodes struct {
 	mu      sync.Mutex
 	names   map[uuid.UUID]string // 没删除的节点
 	deleted map[uuid.UUID]string // 已删除的节点（只在 GrantNodeNames 里出现）
-	plans   map[uuid.UUID][]uuid.UUID
 	marks   int
 	bumps   int
 }
@@ -38,11 +37,6 @@ func (f *fakeGrantNodes) GrantNodeNames(_ context.Context, ids []uuid.UUID) (map
 func (f *fakeGrantNodes) GrantNode(_ context.Context, id uuid.UUID) (string, bool, error) {
 	n, ok := f.names[id]
 	return n, ok, nil
-}
-
-func (f *fakeGrantNodes) NodeBindPlans(_ context.Context, nodeID uuid.UUID) ([]uuid.UUID, bool, error) {
-	p, ok := f.plans[nodeID]
-	return p, !ok, nil
 }
 
 func (f *fakeGrantNodes) MarkUsersChanged(context.Context) {
@@ -72,6 +66,12 @@ func grantNode(t *testing.T, e *env, ctx context.Context, gn *fakeGrantNodes, na
 	return node
 }
 
+// sellNode 给节点挂一个所属套餐的商品（node_products 属 catalog）：节点从此只能放进这些套餐的订阅。
+func sellNode(t *testing.T, e *env, ctx context.Context, node, plan uuid.UUID) {
+	t.Helper()
+	e.exec(t, ctx, `INSERT INTO node_products (node_id, plan_id, name) VALUES (?, ?, '商品')`, node, plan)
+}
+
 func grantCode(err error) errs.Code {
 	if e := errs.As(err); e != nil {
 		return e.Code
@@ -82,7 +82,7 @@ func grantCode(err error) errs.Code {
 func newGrantEnv(t *testing.T) (*env, context.Context, *fakeGrantNodes) {
 	t.Helper()
 	e := newEnv(t)
-	gn := &fakeGrantNodes{names: map[uuid.UUID]string{}, deleted: map[uuid.UUID]string{}, plans: map[uuid.UUID][]uuid.UUID{}}
+	gn := &fakeGrantNodes{names: map[uuid.UUID]string{}, deleted: map[uuid.UUID]string{}}
 	e.svc.UseGrantNodes(gn)
 	return e, e.txCtx(), gn
 }
@@ -266,11 +266,13 @@ func TestNodeGrantBindPG(t *testing.T) {
 	}
 
 	// 节点只挂在别的套餐的商品下：这个套餐的订阅都不能放
-	gn.plans[node] = []uuid.UUID{uuid.New()}
+	otherPlan, _ := newPlan(t, e, ctx)
+	sellNode(t, e, ctx, node, otherPlan)
 	if err := e.svc.BindMyNodeGrant(ctx, u, g.ID, sub1.ID); grantCode(err) != errs.ValidationFailed {
 		t.Fatalf("跨套餐应 422，得 %v", err)
 	}
-	gn.plans[node] = []uuid.UUID{plan}
+	// 再挂一个这个套餐的商品：这个套餐的订阅又能放了
+	sellNode(t, e, ctx, node, plan)
 
 	// sub2 停用：显示暂停，不自动换到 sub1
 	endSub(t, e, ctx, sub2.ID)
@@ -309,7 +311,7 @@ func TestNodePurchaseGrantPG(t *testing.T) {
 	sub := provision(t, e, ctx, u, plan, ver, "")
 	_ = provision(t, e, ctx, onlyOnce, oncePlan, onceVer, "")
 	node := grantNode(t, e, ctx, gn, "shop-node")
-	gn.plans[node] = []uuid.UUID{plan}
+	sellNode(t, e, ctx, node, plan)
 
 	// 下单落点：缺省取合格那份；指定别的套餐的商品不行；只有一次性套餐的回 409
 	if got, err := e.svc.NodeBindTarget(ctx, u, node, &plan, nil); err != nil || got != sub.ID {

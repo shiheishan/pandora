@@ -29,10 +29,7 @@ func (s *Service) productArchivedFor(ctx context.Context, it model.Item) (bool, 
 	if it.NodeProductID == nil {
 		return false, nil
 	}
-	if s.nodes == nil {
-		return false, errNodeShopMissing
-	}
-	return s.nodes.ProductArchived(ctx, *it.NodeProductID)
+	return s.catalog.NodeProductArchived(ctx, *it.NodeProductID)
 }
 
 // CloseArchivedOrder 实现 paymentsvc.Settler：SettlePayment 回 archived_plan 后，payment 在同一事务里调它关单并把钱转余额。

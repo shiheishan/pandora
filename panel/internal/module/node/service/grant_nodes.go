@@ -54,11 +54,6 @@ func (s *Service) GrantNode(ctx context.Context, id uuid.UUID) (string, bool, er
 	return displayOrName(n), true, nil
 }
 
-// NodeBindPlans 是这个节点挂过的商品所属的套餐；open 为真表示不限套餐（没有商品，或有没挂套餐的旧商品）。
-func (s *Service) NodeBindPlans(ctx context.Context, nodeID uuid.UUID) ([]uuid.UUID, bool, error) {
-	return s.repo.NodeProductPlans(ctx, nodeID)
-}
-
 // BumpUsersEpoch 立即推进名单纪元，失败返回错误（授权到期的周期任务用）。
 func (s *Service) BumpUsersEpoch(ctx context.Context) error {
 	return s.bumpErr(ctx, UsersEpochKey, "users")

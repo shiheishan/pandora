@@ -1,15 +1,16 @@
 package handler
 
-// 独立节点商品的接口：后台管理（上架、改价、下架）与门户商品列表（V-84 二期）。金额一律是分。
+// 独立节点商品的后台接口：上架、改价、下架（V-84 二期；2026-11-12 从 node 迁来，路径、JSON 与幂等作用域不变）。金额一律是分。
+// 门户的商品列表要看买家的套餐与持有情况，在 order 模块（GET /me/node-shop）。
 
 import (
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
-	"github.com/aegispanel/aegis/internal/module/node/service"
-	"github.com/aegispanel/aegis/internal/pkg/authn"
+	"github.com/aegispanel/aegis/internal/module/catalog/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/httpx"
 	"github.com/aegispanel/aegis/internal/pkg/money"
@@ -45,46 +46,46 @@ type productListResponse struct {
 	Products []productResponse `json:"products"`
 }
 
-type priceRequest struct {
+type productPriceRequest struct {
 	Interval      string `json:"interval"`
 	IntervalCount int    `json:"interval_count"`
 	Amount        int64  `json:"amount"`
 }
 
 type productCreateRequest struct {
-	PlanID           string         `json:"plan_id"`
-	NodeID           string         `json:"node_id"`
-	Name             string         `json:"name"`
-	Description      string         `json:"description"`
-	AllowNewPurchase *bool          `json:"allow_new_purchase"`
-	AllowRenewal     *bool          `json:"allow_renewal"`
-	SortOrder        int            `json:"sort_order"`
-	Prices           []priceRequest `json:"prices"`
+	PlanID           string                `json:"plan_id"`
+	NodeID           string                `json:"node_id"`
+	Name             string                `json:"name"`
+	Description      string                `json:"description"`
+	AllowNewPurchase *bool                 `json:"allow_new_purchase"`
+	AllowRenewal     *bool                 `json:"allow_renewal"`
+	SortOrder        int                   `json:"sort_order"`
+	Prices           []productPriceRequest `json:"prices"`
 }
 
 type productPatchRequest struct {
-	RowVersion       int64           `json:"row_version"`
-	Name             *string         `json:"name"`
-	Description      *string         `json:"description"`
-	AllowNewPurchase *bool           `json:"allow_new_purchase"`
-	AllowRenewal     *bool           `json:"allow_renewal"`
-	SortOrder        *int            `json:"sort_order"`
-	Prices           *[]priceRequest `json:"prices"`
+	RowVersion       int64                  `json:"row_version"`
+	Name             *string                `json:"name"`
+	Description      *string                `json:"description"`
+	AllowNewPurchase *bool                  `json:"allow_new_purchase"`
+	AllowRenewal     *bool                  `json:"allow_renewal"`
+	SortOrder        *int                   `json:"sort_order"`
+	Prices           *[]productPriceRequest `json:"prices"`
 }
 
 type productArchiveRequest struct {
 	RowVersion int64 `json:"row_version"`
 }
 
-func priceInputs(in []priceRequest) []service.PriceInput {
-	out := make([]service.PriceInput, len(in))
+func productPriceInputs(in []productPriceRequest) []service.NodePriceInput {
+	out := make([]service.NodePriceInput, len(in))
 	for i, p := range in {
-		out[i] = service.PriceInput{Interval: p.Interval, IntervalCount: p.IntervalCount, Amount: money.FromCents(p.Amount)}
+		out[i] = service.NodePriceInput{Interval: p.Interval, IntervalCount: p.IntervalCount, Amount: money.FromCents(p.Amount)}
 	}
 	return out
 }
 
-func productFrom(p service.Product) (productResponse, error) {
+func productFrom(p service.NodeProduct) (productResponse, error) {
 	out := productResponse{
 		ID: p.ID.String(), PlanID: p.PlanID, NodeID: p.NodeID.String(), NodeName: p.NodeName, NodeLive: p.NodeLive, Name: p.Name,
 		Description: p.Description, Status: p.Status, AllowNewPurchase: p.AllowNew, AllowRenewal: p.AllowRenewal,
@@ -100,8 +101,17 @@ func productFrom(p service.Product) (productResponse, error) {
 	return out, nil
 }
 
+// productPathID 解析路径里的商品 id；格式不对按不存在回 404。
+func productPathID(c *gin.Context) (uuid.UUID, error) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		return uuid.Nil, errs.New(errs.NotFound)
+	}
+	return id, nil
+}
+
 func (h *Handler) listProducts(c *gin.Context) {
-	list, err := h.svc.ListProducts(c.Request.Context())
+	list, err := h.svc.ListNodeProducts(c.Request.Context())
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -124,9 +134,14 @@ func (h *Handler) createProduct(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	planID, err := nodeParseRequiredID("plan_id", req.PlanID)
+	rawPlan := strings.TrimSpace(req.PlanID)
+	if rawPlan == "" {
+		httpx.Fail(c, errs.Invalid(map[string]string{"plan_id": "必填"}))
+		return
+	}
+	planID, err := uuid.Parse(rawPlan)
 	if err != nil {
-		httpx.Fail(c, err)
+		httpx.Fail(c, errs.Invalid(map[string]string{"plan_id": "格式不正确"}))
 		return
 	}
 	nodeID, err := uuid.Parse(req.NodeID)
@@ -141,9 +156,9 @@ func (h *Handler) createProduct(c *gin.Context) {
 	if req.AllowRenewal != nil {
 		allowRenew = *req.AllowRenewal
 	}
-	p, err := h.svc.CreateProduct(c.Request.Context(), service.ProductInput{
+	p, err := h.svc.CreateNodeProduct(c.Request.Context(), service.NodeProductInput{
 		PlanID: planID, NodeID: nodeID, Name: req.Name, Description: req.Description, AllowNew: allowNew, AllowRenewal: allowRenew,
-		SortOrder: req.SortOrder, Prices: priceInputs(req.Prices),
+		SortOrder: req.SortOrder, Prices: productPriceInputs(req.Prices),
 	})
 	if err != nil {
 		httpx.Fail(c, err)
@@ -158,7 +173,7 @@ func (h *Handler) createProduct(c *gin.Context) {
 }
 
 func (h *Handler) patchProduct(c *gin.Context) {
-	id, err := poolPathID(c, "id")
+	id, err := productPathID(c)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -168,15 +183,15 @@ func (h *Handler) patchProduct(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	patch := service.ProductPatch{
+	patch := service.NodeProductPatch{
 		RowVersion: req.RowVersion, Name: req.Name, Description: req.Description,
 		AllowNew: req.AllowNewPurchase, AllowRenewal: req.AllowRenewal, SortOrder: req.SortOrder,
 	}
 	if req.Prices != nil {
-		in := priceInputs(*req.Prices)
+		in := productPriceInputs(*req.Prices)
 		patch.Prices = &in
 	}
-	p, err := h.svc.UpdateProduct(c.Request.Context(), id, patch)
+	p, err := h.svc.UpdateNodeProduct(c.Request.Context(), id, patch)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -190,7 +205,7 @@ func (h *Handler) patchProduct(c *gin.Context) {
 }
 
 func (h *Handler) archiveProduct(c *gin.Context) {
-	id, err := poolPathID(c, "id")
+	id, err := productPathID(c)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -200,7 +215,7 @@ func (h *Handler) archiveProduct(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	p, err := h.svc.ArchiveProduct(c.Request.Context(), id, req.RowVersion)
+	p, err := h.svc.ArchiveNodeProduct(c.Request.Context(), id, req.RowVersion)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -213,73 +228,8 @@ func (h *Handler) archiveProduct(c *gin.Context) {
 	httpx.OK(c, r)
 }
 
-// ---------------------------------------------------------------------------
-// 门户：商品列表（只给用户该看的：名称、说明、在售价格、自己当前的持有情况；不回节点名与地址）
-// ---------------------------------------------------------------------------
-
-type shopPriceResponse struct {
-	ID            string `json:"id"`
-	Interval      string `json:"interval"`
-	IntervalCount int    `json:"interval_count"`
-	Amount        int64  `json:"amount"`
-}
-
-type shopItemResponse struct {
-	ID          string              `json:"id"`
-	Name        string              `json:"name"`
-	Description string              `json:"description"`
-	Prices      []shopPriceResponse `json:"prices"`
-	// Held 为真表示此刻持有；HeldUntil 为空且 Held 为真是长期有效（后台赠的）
-	Held      bool       `json:"held"`
-	HeldUntil *time.Time `json:"held_until"`
-	CanBuy    bool       `json:"can_buy"`
-	CanRenew  bool       `json:"can_renew"`
-	// BoundSubscriptionID 是持有时节点放在哪一份；BindTargets 是新买时能放进的那几份（第一份是缺省）
-	BoundSubscriptionID *string  `json:"bound_subscription_id"`
-	BindTargets         []string `json:"bind_targets"`
-}
-
-type shopResponse struct {
-	Items []shopItemResponse `json:"items"`
-}
-
-func (h *Handler) shop(c *gin.Context) {
-	p, ok := authn.From(c.Request.Context())
-	if !ok || p.UserID == uuid.Nil {
-		httpx.Fail(c, errs.New(errs.Unauthorized))
-		return
-	}
-	list, err := h.svc.ShopList(c.Request.Context(), p.UserID)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	out := shopResponse{Items: make([]shopItemResponse, 0, len(list))}
-	for _, it := range list {
-		row := shopItemResponse{
-			ID: it.ID.String(), Name: it.Name, Description: it.Description, Prices: make([]shopPriceResponse, len(it.Prices)),
-			Held: it.Held, HeldUntil: it.HeldUntil,
-			// 能不能买：没持有看新购开关；持有且有到期日看续费开关；长期有效的不用买
-			CanBuy:              !it.Held && it.AllowNew,
-			CanRenew:            it.Held && it.HeldUntil != nil && it.AllowRenewal,
-			BoundSubscriptionID: idString(it.BoundSubscription),
-			BindTargets:         idStrings(it.BindTargets),
-		}
-		for i, pr := range it.Prices {
-			cents, err := money.ToCents(pr.Amount)
-			if err != nil {
-				httpx.Fail(c, errs.Wrap(errs.Internal, err))
-				return
-			}
-			row.Prices[i] = shopPriceResponse{ID: pr.ID.String(), Interval: pr.Interval, IntervalCount: pr.IntervalCount, Amount: cents}
-		}
-		out.Items = append(out.Items, row)
-	}
-	httpx.OK(c, out)
-}
-
-// registerProducts 注册商品的后台路由：读要登录；上架、改、下架要重新认证并防重试。
-func (h *Handler) registerProducts(v1 *gin.RouterGroup, k route.Kit) {
+// registerNodeProducts 注册商品的后台路由：读要登录；上架、改、下架防重试（作用域名沿用 node_product_*）。
+func (h *Handler) registerNodeProducts(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/node-products", k.RequireAuth, h.listProducts)
 	v1.POST("/node-products", k.RequireAuth, k.Idempotency("node_product_create"), h.createProduct)
 	v1.PATCH("/node-products/:id", k.RequireAuth, k.Idempotency("node_product_update"), h.patchProduct)

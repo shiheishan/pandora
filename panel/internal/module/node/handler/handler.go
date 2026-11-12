@@ -25,10 +25,8 @@ type Handler struct {
 // New 构造 Handler。
 func New(svc *service.Service) *Handler { return &Handler{svc: svc} }
 
-// RegisterPublic 门户：独立节点商品列表（买是 order 模块的 POST /me/node-orders；我的独立节点与改放在 subscription 模块）。
-func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
-	v1.GET("/me/node-shop", k.RequireAuth, h.shop)
-}
+// RegisterPublic 门户 /v1 下没有 node 的路由：独立节点商品列表与购买在 order，我的独立节点与改放在 subscription。
+func (h *Handler) RegisterPublic(*gin.RouterGroup, route.Kit) {}
 
 // RegisterRoot 注册 public 根路径下的节点端一键安装（/pdnd/...）。
 func (h *Handler) RegisterRoot(r gin.IRoutes) { h.registerPdndDist(r) }
@@ -44,5 +42,4 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	h.registerTrafficHistory(v1, k)
 	h.registerXB(v1, k)
 	h.registerDefense(v1, k)
-	h.registerProducts(v1, k)
 }
