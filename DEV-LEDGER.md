@@ -120,3 +120,8 @@
 - 构建清单补元数据：`built_at`、`go`、`proto_tree`、`frontend_admin`、`frontend_portal`、`gate`；构建前加跑 `go vet ./...`，任何门禁失败不出产物、不留半成品目录（维护者本机 `ops-local/release/build.sh`）。`deploy.sh` 部署时打印这些字段；沙箱测试 14 项通过。
 - 发布开关：复用现有 `feature_switches`，用法写进 `.claude/rules/feature-switches.md`（`release.<板块>.<功能>`、迁移种 `enabled=false`、读错按关、稳定后删开关）。
 - **新门禁当场查出 main 编译不过**：`order/service/node_order.go:237` 引用节点服务 `PurchaseApply.SubscriptionID`，该字段不存在。原因是独立节点绑套餐（00143）只合了前半（`b22d8f812`），补全的后端提交 `7177dd191`（分支 `feat/node-bind-on-main`）按用户 11-12「先不动」没合。线上不受影响（00140/00141 是从临时回退的提交构建的）。待用户定：合 `7177dd191` 补全，还是从 main 回退 `b22d8f812`。
+- 用户选「合 7177dd191 补全」：合入 `fe628c23e`，build/vet/lint 0 问题，node、order、subscription 2324 项通过（1 个已知 SKIP）。嵌入前端过期（web 测试报 admin 入口引用的资源未嵌入），重建嵌入提交 `da47bfdff`。
+- **main 能出发布包了**：`da47bfdf` 构建 BUILD_OK，二进制 sha256 前 16 位 `9d87b09bca22eea4`，max_migration=143；同提交重建两次 sha 一致（可复现）。未部署（线上仍是 `74dc9bd0`、库 141，带 00142/00143 两个迁移，上线要用户点头）。
+- 门禁口径修正：原 `test-migrations` 没接库，往返用例全 SKIP 但 `go test` 仍返回 0，标签不实。`build.sh` 改为每次建一次性库真跑往返（5 项 PASS），出现 SKIP 就拒绝出包；反向验证：不接库时会被拦下。
+- 面板机 `deploy.sh` 换成带清单打印的新版（sha 前 16 位 `71e86d0e8661c58c`，旧版备份 `deploy.sh.bak-20261112`），只读演练 DEPLOY_NOOP 正确，服务未受影响。
+- 批 1 完成。下一步批 2 小修。
