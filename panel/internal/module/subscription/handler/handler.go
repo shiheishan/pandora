@@ -63,6 +63,7 @@ type Service interface {
 	AdminAdjust(ctx context.Context, subID uuid.UUID, a service.AdminAdjustment) ([]string, error)
 	DomainService
 	DoHKeyService
+	NodeGrantService
 }
 
 var _ Service = (*service.Service)(nil)
@@ -160,6 +161,7 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/me/subscriptions/:id/rotate", k.RequireAuth, h.rotateLimit(), h.rotateSubscriptionLink)
 	v1.GET("/me/subscriptions/:id/nodes", k.RequireAuth, h.mySubscriptionNodes)
 	v1.GET("/me/subscriptions/:id/usage", k.RequireAuth, h.mySubscriptionUsage)
+	h.registerPublicGrants(v1, k)
 	// 订阅域名探测：门户登录后领票据（按账号每小时 6 次），隐藏 iframe 打开探测页，探测页凭票据上报（票据鉴权，按 IP 限流）
 	v1.POST("/sub-probe/ticket", k.RequireAuth,
 		h.limit(ratelimit.Dimension{Rule: ratelimit.PerWindow("sub_probe_ticket", probeTicketsPerHour, time.Hour), Key: byAccount}),
@@ -204,6 +206,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/doh-keys", k.RequireAuth, h.adminCreateDoHKey)
 	v1.PATCH("/doh-keys/:id", k.RequireAuth, h.adminUpdateDoHKey)
 	v1.POST("/doh-keys/:id/revoke", k.RequireAuth, h.adminRevokeDoHKey)
+	h.registerAdminGrants(v1, k)
 }
 
 // RegisterRoot 注册订阅链接拉取 GET /:prefix/:token：公开、不在 /v1 下（链接里出现 /v1/subscribe 这样的字样等于自带指纹）。

@@ -145,3 +145,12 @@ paths:
 
 ## 批 3 有效订阅线路巡检
 - `LiveSubscriptionsByPlan` 只读聚合 active 且没到期的订阅，排除管理员，按套餐返回份数及最多 5 个样例；report 再经 node.ServingNodeCounts 核对。按套餐绑池判断，不把它说成逐用户线路可达性检查（未套用户组过滤/独立授权）。
+
+## 独立节点授权（`node_grants`，2026-11-12 由 node 迁来，表属本模块）
+- 一条授权 = 某个节点单独给某个用户，只绑他的一份订阅（`subscription_id`，可空 = 还没绑、不服务；迁移 00143 复合外键 (subscription_id,user_id)）：只有那一份的线路与名单里有它，流量记在那一份上。不看池与用户组；仍要那一份生效。同一节点不限人数。代码：`model/node_grant.go`、`repo/node_grants.go`、`service/node_grants.go`（后台增改收回、到期、给 node 的两个读口）、`node_grant_bind.go`（门户我的独立节点、改绑、下单落点）、`node_grant_purchase.go`（购买的持有情况与履约）、`handler/node_grants.go`、`task` 的 `node:grant_expire`。
+- 节点事实经端口 `GrantNodes`（`UseGrantNodes`，node 实现，在 `MissingPorts` 里）：展示名（列表含已删除节点）、节点在不在、能绑哪些套餐、提交后推名单纪元（`MarkUsersChanged`）、到期任务立即推纪元（`BumpUsersEpoch`）。repo 不 JOIN nodes。node 的名单与线路经它自己的 `NodeGrants` 端口调本模块的 `ActiveGrantNodeIDs` / `ActiveGrantsByNodes`（SQL 与迁来前逐字相同）。
+- **迁移时刻意不变**：路径（`GET/POST /users/:id/node-grants`、`GET /nodes/:id/grants`、`PATCH/DELETE /node-grants/:id`、门户 `GET /me/node-grants`、`POST /me/node-grants/:id/bind`）、JSON 形状、幂等作用域 `node_grant_create` / `node_grant_revoke`、审计代号 `node.grant_create|update|rebind|revoke|purchase|renew`（资源类型 `user`）、错误文案、定时任务类型名 `node:grant_expire` 与调度（每分钟、low、Unique 50 秒）。
+- 能绑哪份（`grantBindable`）：生效中、订阅套餐（一次性不算），且套餐是节点挂过的商品所属套餐之一；节点没有商品或有没挂套餐的旧商品时不限套餐。新买落点 `NodeBindTarget`（order 下单调；不给取到期最晚的合格那份，没有回 `ErrNodeNeedsTimedPlan`）；续费沿用原来那份。后台建授权可指定（只要属于这个用户、没彻底停用），不指定放合格的那份，一份都没有先不放。
+- 绑的那份到期、停用、流量用完：节点暂停（`MyNodeGrants` 的 `paused`），**不自动换**（用户 11-11 定）。改绑都写审计 `node.grant_rebind`（from/to）并推名单纪元；门户改绑不挂幂等键（放到已在的那份不改）。
+- 购买（V-84 二期）：商品、价格、能不能买在 node；`NodeGrantHolding`（加行锁，到期未翻状态的当没有）给下单取价，`HeldNodeGrants` 给门户商品列表，`ApplyNodePurchase` 加入 order 履约事务：没有有效授权新建（来源 order，到期 = 付款时间 + 一个周期，备注「节点购买 订单号」），已有顺延一个周期，长期有效的不动，过期未翻状态的先收口再新开并接着用旧的那份。
+- 守卫：`service/node_grants_pg_test.go`（`TestNodeGrantAdminPG` 的有效集合去掉到期条件会变红，2026-11-12 验证过；`TestNodeGrantBindPG`、`TestNodePurchaseGrantPG`、`TestGrantBindable`）、`task/task_test.go`（类型名与调度）、node 的 `TestGrantDeliveryPG`、order 的 `node_order_pg_test.go`。

@@ -49,7 +49,7 @@ func (s *Service) Rosters(ctx context.Context, serverIDs []uuid.UUID) (map[uuid.
 			servedNodes = append(servedNodes, *r.NodeID)
 		}
 	}
-	grants, err := s.repo.ActiveGrantsByNodes(ctx, servedNodes, s.now())
+	grants, err := s.activeGrantsByNodes(ctx, servedNodes)
 	if err != nil {
 		return nil, err
 	}

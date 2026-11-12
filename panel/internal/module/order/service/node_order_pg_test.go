@@ -11,6 +11,7 @@ import (
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
 	noderepo "github.com/aegispanel/aegis/internal/module/node/repo"
 	nodesvc "github.com/aegispanel/aegis/internal/module/node/service"
+	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/money"
 	"github.com/aegispanel/aegis/internal/pkg/testkit"
@@ -23,7 +24,8 @@ func nodeShopEnv(t *testing.T, e *env) *nodesvc.Service {
 	_, rdb := testkit.Redis(t)
 	ns := nodesvc.New(noderepo.New(d), e.txm, e.svc.audit.(*auditsvc.Service), rdb)
 	ns.UseDevices(nil, nil, e.users, nil)
-	ns.UseShopSubscriptions(e.svc.subs)
+	ns.UseShopSubscriptions(e.subs)
+	e.subs.UseGrantNodes(ns)
 	e.svc.UseNodeShop(ns)
 	return ns
 }
@@ -43,9 +45,9 @@ func (e *env) mkNode(t *testing.T, ctx context.Context, name string) uuid.UUID {
 	return node
 }
 
-func grantEnd(t *testing.T, e *env, ctx context.Context, ns *nodesvc.Service, user uuid.UUID) (*time.Time, string) {
+func grantEnd(t *testing.T, e *env, ctx context.Context, user uuid.UUID) (*time.Time, string) {
 	t.Helper()
-	list, err := ns.ListUserGrants(ctx, user)
+	list, err := e.subs.ListUserNodeGrants(ctx, user)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,8 +194,8 @@ func TestNodeOrderLifecyclePG(t *testing.T) {
 	if got := e.order(t, ctx, c.OrderID); got.Status != StatusFulfilled {
 		t.Fatalf("订单状态 %s", got.Status)
 	}
-	end1, src := grantEnd(t, e, ctx, ns, user)
-	if end1 == nil || src != nodesvc.GrantSourceOrder {
+	end1, src := grantEnd(t, e, ctx, user)
+	if end1 == nil || src != subsvc.NodeGrantSourceOrder {
 		t.Fatalf("授权 end=%v source=%s", end1, src)
 	}
 	if d := time.Until(*end1); d < 27*24*time.Hour || d > 32*24*time.Hour {
@@ -225,7 +227,7 @@ func TestNodeOrderLifecyclePG(t *testing.T) {
 	if !ackOK(e.payAndNotify(t, ctx, user, c2.OrderID, "epay-node", "ref-node-2")) {
 		t.Fatal("续费回调未确认")
 	}
-	end2, _ := grantEnd(t, e, ctx, ns, user)
+	end2, _ := grantEnd(t, e, ctx, user)
 	if end2 == nil || end2.Sub(*end1) < 88*24*time.Hour || end2.Sub(*end1) > 93*24*time.Hour {
 		t.Fatalf("续费应在原到期日上加一个季度：%v → %v", end1, end2)
 	}
@@ -272,7 +274,7 @@ func TestNodeOrderLifecyclePG(t *testing.T) {
 	if got := e.order(t, ctx, c3.OrderID); got.Status == StatusFulfilled {
 		t.Fatalf("下架后到账的订单不该开通，状态 %s", got.Status)
 	}
-	if end, _ := grantEnd(t, e, ctx, ns, other); end != nil {
+	if end, _ := grantEnd(t, e, ctx, other); end != nil {
 		t.Fatal("下架后到账不该授权")
 	}
 	mustEq(t, "余额转入", e.balanceOf(t, ctx, other).Sub(before), dec("10"))

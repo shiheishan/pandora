@@ -10,7 +10,7 @@
 | A 账号 | [A-account.md](A-account.md) | identity、auth | 用户 |
 | B 商品 | [B-catalog.md](B-catalog.md) | catalog、promo、giftcard；独立节点商品在 `node/service/shop*` | 套餐、优惠 |
 | C 交易与钱 | [C-money.md](C-money.md) | order、payment、ledger、commission | 订单、支付 |
-| D 订阅与下发 | [D-subscription.md](D-subscription.md) | subscription；独立节点授权在 `node/service/grants*` | 订阅下发 |
+| D 订阅与下发 | [D-subscription.md](D-subscription.md) | subscription（含独立节点授权，2026-11-12 由 node 迁来） | 订阅下发 |
 | E 节点与机群 | [E-nodes.md](E-nodes.md) | node | 节点、服务器 |
 | F 用量 | [F-usage.md](F-usage.md) | node（traffic、online、heartbeat） | 仪表盘、用户详情 |
 | G 安全 | [G-security.md](G-security.md) | guard、node/service/defense*、access、audit | 安全（4 页） |

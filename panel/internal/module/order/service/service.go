@@ -99,6 +99,8 @@ type Subscriptions interface {
 	ImportedPeriodsBySubscriptions(ctx context.Context, subIDs []uuid.UUID) (map[uuid.UUID]bool, error)
 	// HeldCountsByUser 是每个用户手里还算一份的订阅数（生效的加能续回的）：下单检查每人订阅数上限
 	HeldCountsByUser(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]int, error)
+	// NodeBindTarget 定一次独立节点新买落到买家的哪一份（requested 为空取到期最晚的合格那份），不合格回 422、一份都没有回 409
+	NodeBindTarget(ctx context.Context, userID, nodeID uuid.UUID, productPlan, requested *uuid.UUID) (uuid.UUID, error)
 }
 
 // Payments 是 payment service 用到的面。

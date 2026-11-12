@@ -6,7 +6,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// NodeGrant 是 node_grants 表的一行：某个节点单独授权给某个用户（独立节点）。
+// NodeGrant 是 node_grants 表的一行：某个节点单独授权给某个用户（独立节点）。表的属主是 subscription（2026-11-12 由 node 迁来）。
 type NodeGrant struct {
 	ID     uuid.UUID `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
 	NodeID uuid.UUID `gorm:"column:node_id;type:uuid"`

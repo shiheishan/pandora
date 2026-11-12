@@ -52,7 +52,7 @@ func (s *Service) withGrantedNodes(ctx context.Context, base []render.Node, subs
 	if subscriptionID == uuid.Nil {
 		return base, nil
 	}
-	ids, err := s.repo.ActiveGrantNodeIDs(ctx, subscriptionID, s.now())
+	ids, err := s.activeGrantNodeIDs(ctx, subscriptionID)
 	if err != nil {
 		return nil, err
 	}

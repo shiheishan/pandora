@@ -10,6 +10,7 @@ func TestMissingPortsZeroValueListsAllRequired(t *testing.T) {
 	want := []string{
 		"Catalog",
 		"ShopSubscriptions",
+		"NodeGrants",
 		"UserGroups",
 		"VersionsInUse",
 		"IdemCompleter",

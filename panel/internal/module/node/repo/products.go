@@ -128,7 +128,6 @@ func (r *Repo) ArchivePrice(ctx context.Context, id uuid.UUID, now time.Time) er
 		`UPDATE node_product_prices SET status = 'archived', archived_at = ? WHERE id = ? AND status = 'active'`, now, id).Error
 }
 
-// ActiveGrantFor 取某用户在某节点上的有效（未收回；是否到期由调用方看 expires_at）授权并加行锁。没有返回 false。
 // NodeProductPlans 是这个节点挂过的商品所属的套餐（含已下架的商品，去重）；open 为真表示没有商品、或有没挂套餐的旧商品，
 // 此时不限套餐。改绑时判「只能绑同一个套餐的订阅」用。
 func (r *Repo) NodeProductPlans(ctx context.Context, nodeID uuid.UUID) (plans []uuid.UUID, open bool, err error) {
@@ -149,18 +148,22 @@ func (r *Repo) NodeProductPlans(ctx context.Context, nodeID uuid.UUID) (plans []
 	return plans, open, nil
 }
 
-func (r *Repo) ActiveGrantFor(ctx context.Context, nodeID, userID uuid.UUID) (model.NodeGrant, bool, error) {
-	var out []model.NodeGrant
-	err := r.d.Conn(ctx).Raw(
-		`SELECT * FROM node_grants WHERE node_id = ? AND user_id = ? AND status = 'active' FOR UPDATE`, nodeID, userID).Scan(&out).Error
-	if err != nil || len(out) == 0 {
-		return model.NodeGrant{}, false, err
+// NodeDisplayNames 是这些节点的展示名（展示名优先、没有用名称），含已删除的节点（独立节点授权列表要显示被删节点的名字）。
+func (r *Repo) NodeDisplayNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {
+	out := make(map[uuid.UUID]string, len(ids))
+	if len(ids) == 0 {
+		return out, nil
 	}
-	return out[0], true, nil
-}
-
-// ExpireGrantByID 把一条有效授权翻成 expired（购买时遇到已过期、周期任务还没翻的旧授权先收口）。
-func (r *Repo) ExpireGrantByID(ctx context.Context, id uuid.UUID, now time.Time) (bool, error) {
-	res := r.d.Conn(ctx).Exec("UPDATE node_grants SET status = 'expired', updated_at = ? WHERE id = ? AND status = 'active'", now, id)
-	return res.RowsAffected == 1, res.Error
+	var rows []struct {
+		ID   uuid.UUID
+		Name string
+	}
+	if err := r.d.Conn(ctx).Raw(
+		`SELECT id, coalesce(nullif(display_name, ''), name) AS name FROM nodes WHERE id IN ?`, ids).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.ID] = row.Name
+	}
+	return out, nil
 }

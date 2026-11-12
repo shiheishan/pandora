@@ -25,7 +25,6 @@ type NodeShop interface {
 	ProductOffers(ctx context.Context, userID, productID uuid.UUID) ([]nodesvc.PurchaseOffer, error)
 	ApplyPurchase(ctx context.Context, in nodesvc.PurchaseApply) error
 	ProductArchived(ctx context.Context, productID uuid.UUID) (bool, error)
-	PurchaseBindTarget(ctx context.Context, userID, nodeID uuid.UUID, productPlan, requested *uuid.UUID) (uuid.UUID, error)
 }
 
 var _ NodeShop = (*nodesvc.Service)(nil)
@@ -187,7 +186,7 @@ func (s *Service) CreateNodeOrder(ctx context.Context, in NodeOrderInput) (Creat
 		// 节点放进哪一份：续费沿用原来绑的那份；新买或原来没绑的，按用户选的（没选取到期最晚的合格那份）
 		target := offer.BoundSubscription
 		if !offer.Renewal || target == nil {
-			sub, err := s.nodes.PurchaseBindTarget(ctx, userID, offer.NodeID, offer.PlanID, in.SubscriptionID)
+			sub, err := s.subs.NodeBindTarget(ctx, userID, offer.NodeID, offer.PlanID, in.SubscriptionID)
 			if err != nil {
 				return err
 			}

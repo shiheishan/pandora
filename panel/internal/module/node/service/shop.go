@@ -2,7 +2,7 @@ package service
 
 // 独立节点商品（node_products）：一个商品 = 一个节点，用户在门户买了加进自己的订阅线路（V-84 二期）。
 // 价格只许月 / 季 / 半年 / 年 / 2 年 / 3 年六档，只追加：改价 = 归档旧档、新建一档，订单行指向下单时那一档。
-// 购买落到独立节点授权（grants.go）：没有有效授权就新建（来源 order），已有就在原到期日上顺延一个周期。
+// 购买落到独立节点授权（表属 subscription，经 ShopSubscriptions 端口）：没有有效授权就新建（来源 order），已有就在原到期日上顺延一个周期。
 // 商品下架后不能再买，已购的授权不受影响；本文件的 PurchaseOffer / ApplyPurchase 是 order 模块下单与履约调用的口。
 
 import (
@@ -451,16 +451,9 @@ func (s *Service) ShopList(ctx context.Context, userID uuid.UUID) ([]ShopItem, e
 	if err != nil {
 		return nil, err
 	}
-	grants, err := s.repo.ListGrantsByUser(ctx, userID)
+	held, err := s.shopSubs.HeldNodeGrants(ctx, userID)
 	if err != nil {
 		return nil, err
-	}
-	now := s.now()
-	held := map[uuid.UUID]model.NodeGrant{}
-	for _, g := range grants {
-		if g.Status == GrantActive && (g.ExpiresAt == nil || g.ExpiresAt.After(now)) {
-			held[g.NodeID] = g.NodeGrant
-		}
 	}
 	out := make([]ShopItem, 0, len(views))
 	for _, v := range views {
@@ -531,18 +524,15 @@ func (s *Service) PurchaseOffer(ctx context.Context, userID, priceID uuid.UUID, 
 		return PurchaseOffer{}, err
 	}
 	if len(allowed) == 0 {
-		return PurchaseOffer{}, errShopNeedsTimedPlan
+		return PurchaseOffer{}, subsvc.ErrNodeNeedsTimedPlan
 	}
 	if !shopEligible(allowed, p.PlanID) {
 		return PurchaseOffer{}, errs.Newf(errs.Conflict, "需要先有这个商品所属的生效套餐")
 	}
-	now := s.now()
-	g, held, err := s.repo.ActiveGrantFor(ctx, p.NodeID, userID)
+	// 到期了、周期任务还没翻状态的当没有，购买时会顺延成从现在起算
+	g, held, err := s.shopSubs.NodeGrantHolding(ctx, p.NodeID, userID)
 	if err != nil {
 		return PurchaseOffer{}, err
-	}
-	if held && g.ExpiresAt != nil && !g.ExpiresAt.After(now) {
-		held = false // 到期了、周期任务还没翻状态：当没有，购买时会顺延成从现在起算
 	}
 	out := PurchaseOffer{
 		ProductID: p.ID, ProductName: p.Name, NodeID: p.NodeID, NodeName: p.NodeName, PriceID: price.ID,
@@ -577,11 +567,8 @@ type PurchaseApply struct {
 	SubscriptionID *uuid.UUID
 }
 
-// ApplyPurchase 履约：买家在这个节点上没有有效授权就新建一条（来源 order，到期 = 付款时间 + 一个周期）；
-// 已有且未过期就在原到期日上顺延一个周期；已过期但周期任务还没翻状态的当没有。
-// 长期有效的授权不动（下单时就拒了，这里只是兜底）。
+// ApplyPurchase 履约：按商品找到节点，交给 subscription 落授权（没有有效授权就新建、已有就顺延一个周期，见 subsvc.ApplyNodePurchase）。
 func (s *Service) ApplyPurchase(ctx context.Context, in PurchaseApply) error {
-	price := subsvc.PriceSnapshot{Interval: in.Interval, IntervalCount: in.IntervalCount}
 	prod, ok, err := s.repo.ProductByID(ctx, in.ProductID, false)
 	if err != nil {
 		return err
@@ -589,65 +576,13 @@ func (s *Service) ApplyPurchase(ctx context.Context, in PurchaseApply) error {
 	if !ok {
 		return errs.New(errs.NotFound)
 	}
-	nodeID := prod.NodeID
-	cur, held, err := s.repo.ActiveGrantFor(ctx, nodeID, in.UserID)
-	if err != nil {
-		return err
+	if s.shopSubs == nil {
+		return errs.New(errs.Unavailable)
 	}
-	now := s.now()
-	var g model.NodeGrant
-	switch {
-	case held && cur.ExpiresAt == nil:
-		return nil
-	case held && cur.ExpiresAt.After(now):
-		end := subsvc.PeriodEndFor(*cur.ExpiresAt, price)
-		fields := map[string]any{"expires_at": end, "order_id": in.OrderID}
-		if cur.SubscriptionID == nil && in.SubscriptionID != nil {
-			fields["subscription_id"] = *in.SubscriptionID
-			cur.SubscriptionID = in.SubscriptionID
-		}
-		if err := s.repo.UpdateGrantFields(ctx, cur.ID, fields); err != nil {
-			return grantMapDBErr(err)
-		}
-		g = cur
-		g.ExpiresAt = &end
-		if err := s.audit.Write(ctx, auditsvc.Event{
-			Action: "node.grant_renew", ResourceType: "user", ResourceID: &in.UserID, Data: purchaseAuditData(g, nodeID, in.OrderNo),
-		}); err != nil {
-			return err
-		}
-	default:
-		if held {
-			// 过期未翻状态的旧授权先收口，再开新的（唯一索引只允许一条有效）
-			if _, err := s.repo.ExpireGrantByID(ctx, cur.ID, now); err != nil {
-				return err
-			}
-		}
-		end := subsvc.PeriodEndFor(in.PaidAt, price)
-		orderID := in.OrderID
-		subID := in.SubscriptionID
-		if subID == nil && held {
-			subID = cur.SubscriptionID // 过期未翻状态的旧授权绑的那份，接着用
-		}
-		g = model.NodeGrant{
-			NodeID: nodeID, UserID: in.UserID, SubscriptionID: subID, Source: GrantSourceOrder, Status: GrantActive,
-			ExpiresAt: &end, Note: "节点购买 " + in.OrderNo, OrderID: &orderID,
-		}
-		if err := s.repo.InsertGrant(ctx, &g); err != nil {
-			return grantMapDBErr(err)
-		}
-		if err := s.audit.Write(ctx, auditsvc.Event{
-			Action: "node.grant_purchase", ResourceType: "user", ResourceID: &in.UserID, Data: purchaseAuditData(g, nodeID, in.OrderNo),
-		}); err != nil {
-			return err
-		}
-	}
-	s.MarkUsersChanged(ctx)
-	return nil
-}
-
-func purchaseAuditData(g model.NodeGrant, nodeID uuid.UUID, orderNo string) map[string]any {
-	return map[string]any{"grant_id": g.ID.String(), "node_id": nodeID.String(), "order_no": orderNo, "expires_at": g.ExpiresAt.UTC().Format(time.RFC3339)}
+	return s.shopSubs.ApplyNodePurchase(ctx, subsvc.NodePurchase{
+		UserID: in.UserID, NodeID: prod.NodeID, OrderID: in.OrderID, OrderNo: in.OrderNo,
+		Interval: in.Interval, IntervalCount: in.IntervalCount, PaidAt: in.PaidAt, SubscriptionID: in.SubscriptionID,
+	})
 }
 
 // ProductOffers 解出一个商品的全部在售价格档对应的购买（报价用）：每档一条，Renewal / CurrentEnd 是买家当前的持有情况。

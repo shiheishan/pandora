@@ -6,12 +6,10 @@ paths:
 # 节点模块：编排、下发与会话
 
 - 套餐所属独立商品（2026-11-06，迁移 00114）：`nodes.allow_standalone_sale` 默认 false；新建 `node_products` 必填 `plan_id`，由已有 Catalog 端口校验套餐存在，锁节点核对售卖开关。active 唯一键分为 `(plan_id,node_id)` 与旧商品 `plan_id IS NULL` 的 `node_id`；旧商品不迁、不停卖。商品归属不可编辑，订单引用商品即固定其套餐归属。`ShopSubscriptions.ByUser` 只读买家自己的生效套餐，ShopList 与 PurchaseOffer（新购与续费同一入口）校验资格：**只认生效中的订阅套餐（`KindSubscription`），一次性套餐不算**（用户 2026-11-11 定：授权节点只在买家有可服务的订阅时才进名单，一次性套餐流量用完就移出名单，买了也用不上）；挂了套餐的商品要正好是那个套餐，没挂套餐的旧商品要有任意一个生效的订阅套餐（`shopEligible`，`service/shop_plans.go`），不够格的买家门户列表里看不到。CreateProduct 拒挂一次性套餐（422 `plan_id`）。守卫 order 的 `TestNodeShopNeedsTimedPlanPG`（2026-11-11 去掉套餐类型判断验证过变红）。节点售卖关闭的套餐商品在 ProductArchived 判不可付，走现有迟到付款转余额。node 不直接读取 catalog 的表。
-- 独立节点放进一份订阅（2026-11-11 用户定，迁移 00143 `node_grants.subscription_id`，可空，复合外键 (subscription_id,user_id)）：一条授权只放进用户的一份订阅，线路（`withGrantedNodes` 按 `q.SubscriptionID`）与名单（`Rosters` → `withGrantedUsers` 按订阅 id）只有那一份有它，流量记在那一份上；同一用户的别的几份看不到。为空 = 还没放（不服务）。
-  - 能放哪份（`bindable`，`service/grant_bind.go`）：生效中、订阅套餐，且套餐是这个节点挂过的商品所属套餐之一；节点没有商品或有没挂套餐的旧商品时不限套餐（`repo.NodeProductPlans` 的 open）。用户选「只能同一个套餐的」（11-11）。
-  - 新买：下单带可选 `subscription_id`（订单 `orders.subscription_id` 记节点放进哪一份，节点单详情不显示那份的到期日），不给取到期最晚的合格那份（`PurchaseBindTarget`）；续费沿用原来那份。后台建授权可指定，不指定放合格的那份，一份都没有先不放。
-  - 放的那份到期、停用、流量用完：节点暂停（`MyGrants` 的 `paused`），等用户改放；**不自动换**（用户 11-11 定）。改放：门户 `POST v1/me/node-grants/:id/bind`（`BindMyGrant`，只能放自己名下合格的；不挂幂等键，放到已在的那份不改），后台 `PATCH v1/node-grants/:id` 带 `subscription_id`（只要属于这个用户、没彻底停用），都写审计 `node.grant_rebind`（from/to）并推名单纪元。
-  - 门户：`GET v1/me/node-grants`（我的独立节点：放在哪份、到期日、状态 active/paused/ended、可改放去哪几份），`GET v1/me/node-shop` 每项带 `bind_targets`（新买可选的那几份）与 `bound_subscription_id`。
-  - 名单：节点不在任何池时授权也进名单（`poolRosters` 的 `withEntries`）。守卫 `TestNodeGrantBindPG`（名单改回按用户放行会变红，11-11 验证过）、`TestBindable`（去掉订阅套餐判断会变红）。
+- 独立节点授权（`node_grants`）2026-11-12 迁到 subscription（表、授权的增改收回、门户「我的独立节点」与改放、购买履约、到期任务都在那边，见 `module-subscription.md`「独立节点授权」）。node 这边只剩：
+  - 线路（`withGrantedNodes` 按 `q.SubscriptionID`）与名单（`Rosters` → `withGrantedUsers` 按订阅 id）经端口 `NodeGrants`（`UseNodeGrants`，subscription 实现，在 `MissingPorts` 里）读有效授权；只有授权绑的那一份有这个节点。没装配时当没有授权（只少并上，不多放行；`service/grant_nodes.go`）。节点不在任何池时授权也进名单（`poolRosters` 的 `withEntries`）。守卫 `TestGrantDeliveryPG`（名单不并授权会变红，2026-11-12 验证过）。
+  - 给 subscription 提供节点事实（实现它的 `GrantNodes`）：`GrantNodeNames`（含已删除的节点，`repo.NodeDisplayNames`）、`GrantNode`（只认没删除的）、`NodeBindPlans`（`repo.NodeProductPlans`：节点挂过的商品所属套餐，没有商品或有没挂套餐的旧商品时 open = 不限）、`MarkUsersChanged`、`BumpUsersEpoch`。
+  - 商品（`shop.go`）经 `ShopSubscriptions` 读买家的持有情况（`HeldNodeGrants`、加行锁的 `NodeGrantHolding`）与履约（`ApplyPurchase` 按商品找到节点后交给 `ApplyNodePurchase`）；`GET v1/me/node-shop` 每项带 `bind_targets`（新买可选的那几份）与 `bound_subscription_id`。下单落到哪一份由 order 调 subscription 的 `NodeBindTarget`。
 
 ## 通道与装配
 - Hysteria2 跳跃能力 `hy2_hop` 要求服务器所有在线实例均声明；混合新旧实例时禁止保存跳跃配置。共同文档路径 `serverConfigsWithSkips` 在能力不足时去掉 `hop_ports` / `hop_interval` 并重算摘要，配置下发、服务器落后计数与实例汇总共用该期望，存储配置不变。实例登记、替换或退出导致能力集合翻转时，经现有 `markDirty(false, true)` 安排重算，不依赖 Redis 纪元变化；守卫 `session_hy2_hop_test.go`、`hy2_hop_config_pg_test.go`。
@@ -50,7 +48,7 @@ paths:
 - 失效：本进程推进下发纪元时（`epoch.go` 的 `bumpErr`）整份清空，后台改了线路下一次拉取就是新的；心跳失联等别的变化最多晚 5 秒进订阅。缓存第一次用到时才建（库的清理 goroutine 停不掉）。不是安全边界：能不能连看节点名单（纪元推送），订阅与账号资格由拉取路径每次现查。
 - 返回的切片与 `render.Node.Config` 被所有命中者共享：调用方只读不改；不要在事务里调（事务内的读会经缓存给到别人）。测分层、过滤逻辑用不经缓存的 `loadDeliverableNodes` / `deliverableFromRows`（`service/node_source.go`）。
 
-- 独立节点授权（`node_grants`）并进订阅线路时排在套餐线路**前面**（`withGrantedNodes`，用户 2026-11-11 定：独立节点排最前），套餐线路里与授权同一条的不重复；守卫 `TestNodeGrantsPG` 里不排序的顺序断言（改回把授权追加在后面会变红，2026-11-11 验证过）。
+- 独立节点授权（`node_grants`）并进订阅线路时排在套餐线路**前面**（`withGrantedNodes`，用户 2026-11-11 定：独立节点排最前），套餐线路里与授权同一条的不重复；守卫 `TestGrantDeliveryPG` 里不排序的顺序断言（原 `TestNodeGrantsPG`，改回把授权追加在后面会变红，2026-11-11 验证过）。
 
 ## 生效路由与配置文档
 - 合并只有 `mergeRouting`（`service/routing.go`）：层序节点私有 → 各路由组（`sort_order, id`）→ 全局；规则按层拼接，出站从低到高同 tag 覆盖且保留首次位置。读层用 `nodeRoutingLayers`（`service/routing_layers.go`）。下发配置用 `ServerConfigs`（`service/config_docs.go`），不要另写合并。

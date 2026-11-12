@@ -107,6 +107,7 @@ type Service struct {
 	admins       AdminDirectory // 管理员名单，UseAdmins 注入（admin_nodes.go）
 	linkNotifier LinkNotifier   // 后台换链接后通知属主，UseLinkNotifier 注入（link_notify.go）
 	notes        AdminNotes     // 「调整」表单改属主的后台备注，UseAdminNotes 注入（admin_adjust.go）
+	grantNodes   GrantNodes     // 独立节点授权要的节点事实与名单纪元，UseGrantNodes 注入（node_grants.go）
 	online       OnlineDeviceCounter
 	now          func() time.Time
 	rt           *realtime.Publisher // 实时推送，装配时注入（realtime.go）；nil 时不推
@@ -311,6 +312,7 @@ func (s *Service) MissingPorts() []string {
 		{"AdminDirectory", s.admins != nil},
 		{"LinkNotifier", s.linkNotifier != nil},
 		{"AdminNotes", s.notes != nil},
+		{"GrantNodes", s.grantNodes != nil},
 		{"WebhookEvents", s.events != nil},
 		{"Realtime", s.rt != nil},
 		{"DomainScores", s.scores != nil},

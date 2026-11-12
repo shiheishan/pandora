@@ -361,6 +361,9 @@ func buildServices(r *runtime) (*services, error) {
 	orderSvc.UsePaidHook(commissionSvc)
 	orderSvc.UseNodeShop(nodeSvc)
 	nodeSvc.UseShopSubscriptions(subSvc)
+	// 独立节点授权（表属 subscription）：subscription 向 node 取节点事实与推名单纪元，node 的名单与线路向 subscription 读有效授权
+	subSvc.UseGrantNodes(nodeSvc)
+	nodeSvc.UseNodeGrants(subSvc)
 	// 礼品卡：套餐卡「换掉那一份」按 order 的折算退剩余价值；新用户、付费用户两种条件
 	giftcardSvc.UsePlanChangeValuer(orderSvc)
 	giftcardSvc.UsePaidHistory(orderSvc)

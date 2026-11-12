@@ -170,3 +170,4 @@
 
 ## 2026-11-12 批 4 结构整理（用户「开始批 4」，本地提交、未部署）
 - 4.1 plugin 改名 webhook：代码目录 `module/plugin` → `module/webhook`、事件口 `pkg/pluginevents` → `pkg/webhookevents`、注入方法 `UseWebhookEvents`、启动检查端口名 `WebhookEvents`、六个模块的 `webhook_events.go`。接口路径 `/plugin-hooks`、表名、任务名 `plugin:dispatch`、幂等 scope、审计代号、加密 AAD `plugin_hook:` 与日志文字不变（已落库、在队列里、前端在用）。门禁：build、vet、golangci-lint 0、deadcode、depguard 无漂移、webhook 与六个发事件模块及 app 的测试（含真 PG）全过（Go 1.26.10）。行为零变化，无迁移。
+- 4.2a 独立节点授权迁 subscription（`node_grants` 表属主改为 subscription）：表的读写、后台授权增改收回、门户「我的独立节点」与改放、下单落点（`NodeBindTarget`，order 改调 subscription）、购买履约、到期任务都搬过去；node 只经端口给节点事实（名字、在不在、能绑哪些套餐、推名单纪元），名单与订阅线路经端口读有效授权，商品经端口读持有情况与履约。路径、JSON、幂等作用域、审计代号 `node.grant_*`、错误文案、任务类型名 `node:grant_expire` 与调度、SQL 都不变。门禁：gofmt、build、vet、golangci-lint 0、deadcode、depguard 无漂移、subscription / node / order / app / tools 测试（含真 PG）全过（Go 1.26.10）；两处变异验证（有效授权不看到期、名单不并授权）新测试都变红。行为零变化，无迁移。4.2b（商品迁 catalog）未做。

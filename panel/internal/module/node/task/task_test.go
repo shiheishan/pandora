@@ -26,10 +26,9 @@ type fakeSvc struct {
 	rechecks   int
 	recheckErr error
 
-	resets       int
-	grantExpires int
-	resetRet     int
-	resetErr     error
+	resets   int
+	resetRet int
+	resetErr error
 
 	echPurges   int
 	echPurgeRet int64
@@ -119,11 +118,6 @@ func (f *fakeSvc) RecheckStrictDevices(_ context.Context) error {
 	return f.recheckErr
 }
 
-func (f *fakeSvc) ExpireGrants(_ context.Context) (int64, error) {
-	f.grantExpires++
-	return 0, nil
-}
-
 func (f *fakeSvc) ResetDueNodeTraffic(_ context.Context) (int, error) {
 	f.resets++
 	if f.resetErr != nil {
@@ -167,8 +161,9 @@ func optsOf(p []asynq.Option) (queue string, retry int, unique, timeout time.Dur
 
 func TestPeriodicSchedule(t *testing.T) {
 	ps := New(&fakeSvc{}).Periodic()
-	if len(ps) != 14 {
-		t.Fatalf("periodic: got %d want 14", len(ps))
+	// 独立节点授权到期（node:grant_expire）2026-11-12 随授权迁到 subscription 的任务
+	if len(ps) != 13 {
+		t.Fatalf("periodic: got %d want 13", len(ps))
 	}
 	e := ps[0]
 	if e.Type != TypeRetention || e.Cronspec != "44 3 * * *" {
@@ -572,27 +567,6 @@ func TestCrowdSecSyncScheduleAndWrapsError(t *testing.T) {
 	err := New(&fakeSvc{crowdsecErr: sentinel}).crowdsecSync(context.Background(), asynq.NewTask(TypeCrowdSecSync, nil))
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("errors.Is: %v", err)
-	}
-}
-
-func TestGrantExpireScheduleAndCallsService(t *testing.T) {
-	var e *jobs.Periodic
-	ps := New(&fakeSvc{}).Periodic()
-	for i := range ps {
-		if ps[i].Type == TypeGrantExpire {
-			e = &ps[i]
-		}
-	}
-	if e == nil || e.Cronspec != "@every 1m" {
-		t.Fatalf("grant expire periodic = %+v", e)
-	}
-	queue, retry, unique, timeout := optsOf(e.Opts)
-	if queue != "low" || retry != 0 || unique != 50*time.Second || timeout != 30*time.Second {
-		t.Fatalf("grant expire opts: queue=%q retry=%d unique=%v timeout=%v", queue, retry, unique, timeout)
-	}
-	fp := &fakeSvc{}
-	if err := New(fp).grantExpire(context.Background(), asynq.NewTask(TypeGrantExpire, nil)); err != nil || fp.grantExpires != 1 {
-		t.Fatalf("grantExpire: err=%v calls=%d", err, fp.grantExpires)
 	}
 }
 
