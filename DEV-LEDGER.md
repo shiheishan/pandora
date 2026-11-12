@@ -114,3 +114,9 @@
 - 异地备份暂停到开发完毕（用户「先停止」）：面板机 `deploy.env` 的 `PANDORA_BACKUP_REMOTE_HOOK` 已注释，原文件另存 `deploy.env.bak-pause-offsite-20261112`；本地加密备份照常。恢复：去掉注释。
 - CI 仍关：GitHub 账单未恢复（`f1f201862`）。
 - 「迁移后漏 grants」根因：产品安装器升级本来含 grants，CI 也有 `db-roles_pg18_test.sh`；是手敲部署绕开了它。修法在维护者本机 `ops-local/release/deploy.sh`（唯一部署入口，source 线上安装器函数库：锁→precheck→核旧哈希→停服→有迁移才备份→换程序留 .prev→migrate→grants→起服→readyz→查新增 error，失败自动换回旧程序）。沙箱 14 项通过，删掉 grants 后 3 项变红；已装到面板机，只读演练正确，服务未受影响。未验证：真实带迁移的一次部署。
+
+## 2026-11-12 批 1 发布护栏收尾（用户「做完批 1」）
+
+- 构建清单补元数据：`built_at`、`go`、`proto_tree`、`frontend_admin`、`frontend_portal`、`gate`；构建前加跑 `go vet ./...`，任何门禁失败不出产物、不留半成品目录（维护者本机 `ops-local/release/build.sh`）。`deploy.sh` 部署时打印这些字段；沙箱测试 14 项通过。
+- 发布开关：复用现有 `feature_switches`，用法写进 `.claude/rules/feature-switches.md`（`release.<板块>.<功能>`、迁移种 `enabled=false`、读错按关、稳定后删开关）。
+- **新门禁当场查出 main 编译不过**：`order/service/node_order.go:237` 引用节点服务 `PurchaseApply.SubscriptionID`，该字段不存在。原因是独立节点绑套餐（00143）只合了前半（`b22d8f812`），补全的后端提交 `7177dd191`（分支 `feat/node-bind-on-main`）按用户 11-12「先不动」没合。线上不受影响（00140/00141 是从临时回退的提交构建的）。待用户定：合 `7177dd191` 补全，还是从 main 回退 `b22d8f812`。
