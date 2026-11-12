@@ -12,7 +12,7 @@ export interface ShellRoute {
 }
 
 /**
- * 门户两套外框（classic 的 Shell、七七云的 skins/qiqiyun/Shell）共用的路由逻辑：
+ * 门户各套外框（classic 的 Shell、七七云 skins/qiqiyun、左侧栏 skins/sidebar）共用的路由逻辑（行为与数据的公共部分在 shell-common.tsx）：
  * 解析页面、把地址改写成规范形式、换页回到顶部、记站内跳转步数给「返回」用。
  * desktop 为真时 #/me（只有手机有）落回我的套餐，七七云外框的「更多」就是 #/me，传 false。
  */

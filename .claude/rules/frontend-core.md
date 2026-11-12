@@ -48,7 +48,7 @@ paths:
   - 幂等重放的响应不带 `Content-Disposition`，文件名用 `core/download.ts` 的 `filenameFromDisposition` 回退
 - 需要登录的图片（工单附件）经 `core/authImage.ts` 的 `fetchImageDataUrl`：`requestRaw` 带 Bearer 取回、核对 Content-Type 是图片，转成 data: URL 交给 `<img>`；入口页 CSP 只放 `img-src 'self' data:`，不用 `URL.createObjectURL`（blob: 不在 CSP 里），也不把令牌拼进 `src`。上传用 `api.post(path, schema, { body: formData })`：`api.ts` 对 FormData 原样发、不设 Content-Type（浏览器补 boundary）。
 - SSE 只能经 `api.openStream` 用 fetch 流读，不能用 `EventSource`：认证只有 Bearer 头，`EventSource` 带不上
-- 每个入口只开一条 SSE（后台在 `admin/Shell.tsx`，门户在 `portal/Shell.tsx`，都用 `shell/realtime.ts` 的 `useRealtime`；它不在 `shell/runtime.tsx` 里，免得事件流解析进登录前的主包）
+- 每个入口只开一条 SSE（后台在 `admin/Shell.tsx`，门户在三份外框共用的 `portal/shell-common.tsx` 的 `useShellData`，都用 `shell/realtime.ts` 的 `useRealtime`；它不在 `shell/runtime.tsx` 里，免得事件流解析进登录前的主包）
   - 页面要随事件刷新，就在查询的 `meta.topics` 里声明，由 `createRealtimeInvalidator` 失效，不另开连接
 - `core/query.ts` 的 `REALTIME_TOPICS` 要与 Go 对齐：`panel/internal/pkg/realtime/realtime.go` 的 `Topic*` 常量（含 `ticket.updated`、`switches.changed`）。Go 新增 topic 时这里同步加，守卫是 `realtime` 包的 `TestRealtimeTopicsMatchFrontend`
 - 令牌清空（退出、任一请求 401、其它标签页广播退出）时，`createAppRuntime` 会清空查询缓存，下一个登录的人看不到上一个人的数据。不要绕开 runtime 自建 `QueryClient`

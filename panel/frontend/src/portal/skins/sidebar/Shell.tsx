@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
-import { formatMoney } from '../../../core/format'
+import { useEffect, useRef, useState } from 'react'
 import { href } from '../../../core/router'
-import { setTheme, useTheme } from '../../../core/theme'
-import { ScreenFrame } from '../../../shell/ScreenFrame'
-import { useRealtime } from '../../../shell/realtime'
 import { signOut, useRuntime } from '../../../shell/runtime'
-import { PageHeadProvider, type PageHead } from '../../head'
 import { Avatar, Icon, Num, cx } from '../../kit'
 import { HOME_PAGE, PAGE_ICONS, PAGES, SIDE_GROUPS, WIDE_PAGES, pagePath, sideOwner } from '../../pages'
-import { displayName, useBalance, usePendingOrderCount, usePortalMe, useUnreadCount } from '../../queries'
-import { SCREENS } from '../../screens'
-import { useDeviceProbe } from '../../device-probe'
+import {
+  NavCount,
+  ScreenOutlet,
+  ThemeToggle,
+  navCount,
+  useAccountMenu,
+  useDesktop,
+  useHeadSlot,
+  useShellData,
+} from '../../shell-common'
 import { useShellRoute } from '../../shell-route'
 import { SiteBrand } from '../../SiteBrand'
 import css from './Shell.module.css'
@@ -24,93 +26,29 @@ import css from './Shell.module.css'
 /** 侧栏分组标题（aurora 原版有「订阅 / 财务 / 用户」三组；第一组不写名，Vitayr 用 CSS 把组名都藏掉） */
 const GROUP_LABELS: readonly (string | null)[] = [null, '订单与返利', '支持与账号']
 
-const DESKTOP_MQ = '(min-width: 960px)'
-const subscribeDesktop = (notify: () => void) => {
-  const mq = window.matchMedia(DESKTOP_MQ)
-  mq.addEventListener('change', notify)
-  return () => mq.removeEventListener('change', notify)
-}
-const useDesktop = () => useSyncExternalStore(subscribeDesktop, () => window.matchMedia(DESKTOP_MQ).matches, () => true)
-
 function AccountMenu({ name, email, balance, path }: { name: string; email: string; balance: string | null; path: string }) {
   const runtime = useRuntime()
-  const menuId = useId()
-  // 记下在哪一页打开的：换页后自然算收起
-  const [openOn, setOpenOn] = useState<string | null>(null)
-  const open = openOn === path
-  const setOpen = useCallback((next: boolean) => setOpenOn(next ? path : null), [path])
-  const wrapRef = useRef<HTMLDivElement>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (open) menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (e: PointerEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [open, setOpen])
-
-  const onMenuKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      setOpen(false)
-      triggerRef.current?.focus()
-      return
-    }
-    if (e.key === 'Tab') {
-      setOpen(false)
-      return
-    }
-    const items = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
-    const i = items.indexOf(document.activeElement as HTMLElement)
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault()
-      items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus()
-    } else if (e.key === 'Home' || e.key === 'End') {
-      e.preventDefault()
-      items[e.key === 'Home' ? 0 : items.length - 1]?.focus()
-    }
-  }
+  const { open, close, wrapRef, triggerProps, menuProps } = useAccountMenu(path)
 
   return (
     <div ref={wrapRef} className={css.acct}>
-      <button
-        ref={triggerRef}
-        type="button"
-        className={css.me}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        onClick={() => setOpen(!open)}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-            e.preventDefault()
-            setOpen(true)
-          }
-        }}
-      >
+      <button type="button" {...triggerProps} className={css.me}>
         <Avatar name={name || email} size="sm" solid />
         <span className={css.meName}>{name}</span>
         <Icon name="updown" size={16} className={css.meChev} />
       </button>
       {open && (
-        <div ref={menuRef} id={menuId} role="menu" aria-label="账户" className={css.menu} onKeyDown={onMenuKeyDown}>
+        <div {...menuProps} className={css.menu}>
           <div className={css.menuHead}>
             <b>{name}</b>
             <small>{email}</small>
           </div>
-          <a role="menuitem" tabIndex={-1} href={href('/wallet')} className={css.menuItem} onClick={() => setOpen(false)}>
+          <a role="menuitem" tabIndex={-1} href={href('/wallet')} className={css.menuItem} onClick={close}>
             <Icon name="wallet" size={17} />
             钱包
             {balance && <Num className={css.menuValue}>{balance}</Num>}
           </a>
-          <a role="menuitem" tabIndex={-1} href={href('/account')} className={css.menuItem} onClick={() => setOpen(false)}>
+          <a role="menuitem" tabIndex={-1} href={href('/account')} className={css.menuItem} onClick={close}>
             <Icon name="shield" size={17} />
             账号安全
           </a>
@@ -127,17 +65,10 @@ function AccountMenu({ name, email, balance, path }: { name: string; email: stri
 export function Shell() {
   const desktop = useDesktop()
   const { location, page, rest, canonical, goBack } = useShellRoute(true)
-  useDeviceProbe()
-  const me = usePortalMe()
-  const balance = useBalance()
-  const pending = usePendingOrderCount()
-  const unread = useUnreadCount()
-  const theme = useTheme()
-  const [head, setHead] = useState<PageHead | null>(null)
-  const [aside, setAside] = useState<HTMLElement | null>(null)
+  const { name, email, balance, pending, unread } = useShellData()
+  const { head, setHead, aside, setAside } = useHeadSlot()
   const [drawerOn, setDrawer] = useState(false)
   const menuBtn = useRef<HTMLButtonElement>(null)
-  useRealtime(true)
 
   // 换页收起抽屉（渲染期按地址推导，不在 effect 里 setState）；桌面上抽屉这个状态不起作用
   const [prevPath, setPrevPath] = useState(location.path)
@@ -159,9 +90,6 @@ export function Shell() {
     return () => document.removeEventListener('keydown', onKey)
   }, [drawer])
 
-  const name = displayName(me.data)
-  const balanceLabel = balance.data ? formatMoney(balance.data.balance) : null
-  const Screen = SCREENS[page]
   const side = sideOwner(page)
   const title = head?.title ?? PAGES[page]
   const offscreen = !desktop && !drawer
@@ -183,8 +111,6 @@ export function Shell() {
             <div key={i} className={css.navGroup}>
               {GROUP_LABELS[i] && <div className={css.groupLabel}>{GROUP_LABELS[i]}</div>}
               {group.map((key) => {
-                const count = key === 'orders' ? pending : key === 'messages' ? unread : null
-                const showCount = count != null && count > 0
                 return (
                   <a
                     key={key}
@@ -194,11 +120,7 @@ export function Shell() {
                   >
                     <Icon name={PAGE_ICONS[key]} size={19} />
                     {PAGES[key]}
-                    {showCount && (
-                      <span className={css.count} aria-hidden="true">
-                        {count > 99 ? '99+' : count}
-                      </span>
-                    )}
+                    <NavCount count={navCount(key, pending, unread)} className={css.count} />
                   </a>
                 )
               })}
@@ -219,26 +141,15 @@ export function Shell() {
           )}
           <h1 className={css.title}>{title}</h1>
           <div className={css.tools}>
-            <button
-              type="button"
-              className={css.iconBtn}
-              aria-label={theme === 'dark' ? '切换到浅色' : '切换到深色'}
-              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-            >
-              <Icon name="moon" size={19} />
-            </button>
-            <AccountMenu name={name} email={me.data?.email ?? ''} balance={balanceLabel} path={location.path} />
+            <ThemeToggle className={css.iconBtn} />
+            <AccountMenu name={name} email={email} balance={balance} path={location.path} />
           </div>
         </header>
 
         <main className={css.main}>
           <div key={page} className={cx(css.col, WIDE_PAGES.has(page) && css.wide)}>
             <div ref={setAside} className={css.headAside} />
-            <ScreenFrame resetKey={canonical}>
-              <PageHeadProvider set={setHead} aside={aside}>
-                <Screen rest={rest} />
-              </PageHeadProvider>
-            </ScreenFrame>
+            <ScreenOutlet page={page} rest={rest} canonical={canonical} setHead={setHead} aside={aside} />
           </div>
         </main>
       </div>

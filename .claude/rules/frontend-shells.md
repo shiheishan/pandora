@@ -91,7 +91,8 @@ paths:
 - 七七云的全局覆盖在 `portal/skins/qiqiyun/skin.css`（覆盖 `roles.css` 里门户的角色令牌：控件高度、圆角、品牌实心按钮、弹窗；按钮投影用中性色，保留外框已有的中性半透明表面），三套 skin.css 都由 `skin.ts` 静态 import、随主样式表下发（11-09 起；原来按界面动态 import，三个加载桩把首屏 JS 顶过预算，CSS 晚到还会让登录页先画缺省色；CSS 预算余量大）；外框自己的样式在 `Shell.module.css`。要让某一页在七七云下长得不一样：在那一页的 module.css 里加 `:global(:root[data-skin='qiqiyun']) .类名 { … }`，不改 classic 的规则，不复制页面逻辑。
 - 七七云照 ez-theme（2026-11-09，用户定「换色 + 底纹 + 仪表盘」）：`skin.css` 自带 ez-theme 的蓝（`--brand` 浅色 `#2d55ff`，深色另一组，中性色去掉绿调）、页面底是三团淡彩光斑（`--page-bg` 的 radial-gradient，`.app` 上 `background-attachment: fixed`）、卡片半透明白 + 16px 圆角（`--lift` 换成细线 + 淡投影）。**默认主题会把整套森林绿令牌原样下发**，门户写成 `<html>` 行内样式会盖掉皮肤的蓝，所以 `appearance.ts` 的 `pickThemeTokens` 在界面是七七云时跳过与内置默认值（`design-tokens.ts` 的 `COLOR_TOKENS`）相同的令牌、浅色品牌色没改过就不推导深色；管理员改过的颜色照写、照样优先（守卫 `portal/portal.test.ts`）。标题卡在我的套餐写「欢迎回来」、更多页写「更多功能」（`Shell.tsx` 的 `TITLES`）；商店顶部四张固定文案的卖点卡（`plans/index.tsx` 的 `FEATURES`，`Plans.module.css` 只在七七云下画，`aria-hidden`）；「更多」页（`#/me`）的三格与分组行在七七云下变成带图标方块的网格卡（`Me.module.css`）。我的套餐的公告板 / 四格 / 官方 App 两套界面共用，见 screens-portal-subs.md。
 - 七七云账户菜单与 classic 同口径：打开后首项聚焦，方向键与 Home / End 切项，Esc 收起并回到账户按钮，Tab 收起，不靠鼠标才能使用。
-- 两套外框共用 `portal/shell-route.ts` 的 `useShellRoute`（解析页面、规范地址、换页回顶、返回步数）。
+- 三份外框（classic `Shell.tsx`、`skins/qiqiyun/Shell.tsx`、`skins/sidebar/Shell.tsx`）共用 `portal/shell-route.ts` 的 `useShellRoute`（解析页面、规范地址、换页回顶、返回步数）。
+- 行为与数据的公共部分在 `portal/shell-common.tsx`（2026-11-12 批 4 的 4.8）：`useDesktop`（≥ 960）、`useShellData`（设备上报、账号、余额、待付笔数、未读数、本入口唯一一条 `useRealtime`）、`useHeadSlot` + `ScreenOutlet`（页标题与插槽、错误边界、页面挂载）、`navCount` + `NavCount`（订单 = 待付、消息 = 未读，99+，`aria-hidden`）、`ThemeToggle`（七七云与左侧栏的明暗按钮）、`useAccountMenu`（账户菜单的开合、点外面 / Esc / Tab / 换页收起、方向键与 Home / End，按钮上按上下键直接打开；返回 `triggerProps` / `menuProps` 展开到外框自己的按钮与容器上）。外框只管「长什么样」：标记、类名、样式文件、导航项与文案。改账户菜单键盘、取数或角标口径只改这一处，三份外框一起生效；新加一套外框也从这里取，不再复制。守卫：`portal/shell-common.test.tsx`（角标）、浏览器用例。
 
 ## 门户界面第三、四套（2026-11-09）：Vitayr 与 aurora
 
@@ -102,4 +103,4 @@ paths:
 - 后台：`content/schemas.ts` 的 skin 枚举四个值、`theme.ts` 的 `themeSkinLabel`（「Vitayr 界面」「极光界面」）、假后端 `dev/mock/admin/content.ts` 种两套内置主题；后端见 module-appearance.md 迁移 00120。
 
 ## 门户设备特征上报（2026-11-10 第 3 批 d）
-- 三个门户外框（classic `Shell.tsx`、`skins/qiqiyun/Shell.tsx`、`skins/sidebar/Shell.tsx`）挂上时各调一次 `portal/device-probe.ts` 的 `useDeviceProbe()`：同一页面加载只报一次 `POST v1/me/device`（平台、屏幕「宽x高@倍率」、核数、IANA 时区，`collectDevice` 按后端 `deviceKey` 的格式清洗，不认的值置空），失败静默、不重试、不存任何东西。它在外框分包里，不进登录前的主包。后台「关联团伙」用它，见 module-identity.md。
+- 三个门户外框（classic `Shell.tsx`、`skins/qiqiyun/Shell.tsx`、`skins/sidebar/Shell.tsx`）挂上时各调一次 `portal/device-probe.ts` 的 `useDeviceProbe()`（经 `shell-common.tsx` 的 `useShellData`）：同一页面加载只报一次 `POST v1/me/device`（平台、屏幕「宽x高@倍率」、核数、IANA 时区，`collectDevice` 按后端 `deviceKey` 的格式清洗，不认的值置空），失败静默、不重试、不存任何东西。它在外框分包里，不进登录前的主包。后台「关联团伙」用它，见 module-identity.md。
