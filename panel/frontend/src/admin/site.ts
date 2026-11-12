@@ -20,6 +20,26 @@ export function useSiteSettings() {
   return useQuery({ queryKey: SITE_SETTINGS_KEY, queryFn: ({ signal }) => api.get('v1/settings/site', siteSettingsSchema, { signal }) })
 }
 
+/**
+ * 「打开用户端」的地址：主域名（存的值，空就用配置值，与后端 SiteURL 同口径）的根。
+ * 后台挂在前缀后面、可能和用户端不在同一个域名上，所以不能写死 `../`（11-12 体检 B16）；
+ * 设置没回来、值不是 http(s) 地址时才退回 `../`（后台与用户端同域时就是用户端根）
+ */
+export function portalUrl(s: Pick<SiteSettings, 'url' | 'url_fallback'> | undefined): string {
+  const raw = (s?.url.trim() || s?.url_fallback.trim()) ?? ''
+  try {
+    const u = new URL(raw)
+    if (u.protocol === 'https:' || u.protocol === 'http:') return `${u.origin}/`
+  } catch {
+    // 空串或写坏的值：走下面的回退
+  }
+  return '../'
+}
+
+export function usePortalUrl(): string {
+  return portalUrl(useSiteSettings().data)
+}
+
 /** 已登录的外框用：接口回来以接口为准，回来之前用入口页里的值 */
 export function useAdminSiteName(): string {
   return useSiteSettings().data?.name.trim() || documentSiteName()

@@ -18,7 +18,7 @@ import {
   THEME_ICONS,
 } from './nav-icons'
 import { PALETTE_SHORTCUT } from './shortcut'
-import { useAdminSiteName } from './site'
+import { useAdminSiteName, usePortalUrl } from './site'
 import { guardBadges } from './screens/guard/behaviorLogic'
 import { useGuardAttention } from './screens/guard/behaviorQueries'
 import { useAlertCount } from './screens/security/alertsQueries'
@@ -40,6 +40,7 @@ export interface SidebarProps {
 export function Sidebar(p: SidebarProps) {
   const { current, open, offscreen, onOpenPalette, onChangePassword, onBindTelegram, onMySubscription } = p
   const siteName = useAdminSiteName()
+  const portal = usePortalUrl()
   const theme = useTheme()
   const scalePref = useScalePref()
   const runtime = useRuntime()
@@ -184,7 +185,7 @@ export function Sidebar(p: SidebarProps) {
             },
           ]}
         />
-        <a className={css.ib} href="../" target="_blank" rel="noopener" aria-label="打开用户端" title="打开用户端">
+        <a className={css.ib} href={portal} target="_blank" rel="noopener" aria-label="打开用户端" title="打开用户端">
           <HugeiconsIcon icon={PORTAL_ICON} size={16} strokeWidth={1.6} aria-hidden="true" />
         </a>
         <IconButton
