@@ -97,3 +97,12 @@
 | nginx 模板正则 `{36}` 没加引号 | 11-12 核对：main 已加引号，`render-nginx_test.sh` 有守卫，已关 |
 | 下架候选 R1–R9、拍板 D1–D8 | 见审计报告第 7、10 节，等用户定 |
 | 留在线上的测试工单 `TK20261111-WLIKXOHS` | 未撤回 |
+
+
+## 2026-11-12 上线 00140、00141（用户「一起上线」）
+
+- 发布包：临时 main 发布链构建提交 `74dc9bd06`，只含 00140 工单消息修订和 00141 access_daily 瘦身；main 最终恢复到 `b22d8f812`。制品 SHA256 `cdb7a956…f981d9`。
+- 线上从库 139 升到 141；serve、worker active，9000/9001 readyz 200。回滚件：`<AT-PANEL>:/root/pandora-deploy-74dc9bd0/pandora.prev`；备份：`/var/backups/pandora/pandora-postgres-20261112T052117Z.dump.age`，本地 `verify-backup.sh` 通过。
+- 发布中第一次迁移调用因没有按安装器加载 secrets 环境而未执行，旧二进制已恢复，库保持 139；第二次确认 `runuser` 清环境问题后按安装器方式重试成功。
+- 00141 首次运行时发现 `pandora_app` 对新表 `access_origins` 没权限，节点访问留证出现 permission denied 并重试；立即执行正式 `bootstrap.sh grants`，新错误消失。此项是发布流程权限收敛缺口，未丢数据。
+- 异地 WebDAV 上传卡住，本地备份已校验但异地成功未确认；停止备份服务后继续发布，标记为未完成。00142 未上线，`node:compact` 未启用，历史节点数据精度不变。

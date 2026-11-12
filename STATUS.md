@@ -1,16 +1,16 @@
 # Pandora 线上状态（一页，每次发布覆盖重写）
 
 > 只写「现在是什么」，不写历史；历史在 `DEV-LEDGER.md`（11-12 之前的在 `ledger/archive/`）。线上机器用别名 `<AT-PANEL>`。
-> 最后更新：2026-11-12（bb82ac98d 合回 main）
+> 最后更新：2026-11-12（00140、00141 已上线）
 
 ## 线上面板
 
 | 项 | 值 |
 |---|---|
-| 二进制 SHA256 | `e8a63214c0c698a0…`（2026-11-11 19:15 上线） |
-| 对应提交 | `bb82ac98d`（独立节点只卖给有生效订阅套餐的用户，基于 `a1dd908f`），已合进 main（合并提交 `3c688d27c`） |
-| 库版本 | 139（`00139_subscription_permanent`） |
-| 回滚件 | `<AT-PANEL>:/root/pandora-predeploy-20261111-node-shop2-bb82ac98/pandora.prev`（= `455abd76`，即 `a1dd908f`） |
+| 二进制 SHA256 | `cdb7a956fa960e83…f981d9`（2026-11-12 06:48 CET 上线） |
+| 对应提交 | 临时发布构建提交 `74dc9bd06`（只含 00140、00141；main 已恢复） |
+| 库版本 | 141（`00140_ticket_message_revisions`、`00141_access_daily_slim`） |
+| 回滚件 | `<AT-PANEL>:/root/pandora-deploy-74dc9bd0/pandora.prev`；数据库备份 `/var/backups/pandora/pandora-postgres-20261112T052117Z.dump.age`（本地 verify 通过） |
 
 ## 发布规则（2026-11-11 起，阶段 0）
 
@@ -23,12 +23,19 @@
 
 | 项 | 状态 |
 |---|---|
-| 独立节点绑订阅（`feat/node-bind-sub`，迁移原号 00140） | 后端已在分支上提交，前端没做；合并前改号 |
-| 工单消息修订（主目录未提交，迁移 `00140_ticket_message_revisions`） | 和上一条撞号，合并前改号 |
-| hy2 一系列（#1、#2、hop） | 本地分支，未发布 |
-| CI | GitHub 账单未恢复，push 到 main 的触发已撤（`f1f201862`），门禁靠本机 |
+| 00142 node 历史分级压缩 | 已合入 main，未上线；等单独低峰发布 |
+| 00143 独立节点绑定指定套餐 | 已合入 main，未上线 |
+| 规则文件精简 | 会话超时，未完成 |
+| CI | GitHub 账单未恢复，门禁靠本机 |
 
 ## main 与线上的差别（`git diff bb82ac98d main`，2026-11-12 核对：`panel/internal`、`panel/frontend/src`、`panel/db` 只差 `versions_test.go` 与 `stack_pg_test.go` 两个测试文件）
 
 - 业务 Go 代码与前端源码：**没有差别**（审计报告里按提交标题比出的「main 独有 7 项」，实际已用别的哈希摘上线，是误报）。
 - 只多了运维脚本与测试：备份脚本 `--local-only` 与留存 3 份、nginx 模板里后台构建产物不套限速（线上 nginx 是另配的，模板改动不自动生效）、e2e 脚本去掉二次认证、迁移号守卫。
+
+## 本次上线验收（2026-11-12）
+
+- serve / worker active；public/admin readyz 均 200；库版本 141；线上二进制哈希与制品一致。
+- 00141 上线后访问留证新表首次报运行角色权限不足；已执行正式 `bootstrap.sh grants` 收敛权限，之后日志未再出现该错误。
+- 备份本地加密文件、封条和摘要均在；`verify-backup.sh` 通过。异地 WebDAV 上传本次卡住后停止，未确认异地备份成功，按未完成记录。
+- 00142 未上线，因此没有启用 `node:compact`，线上历史节点数据精度未因本次发布改变。
