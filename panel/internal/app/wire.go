@@ -26,8 +26,6 @@ import (
 	fleetsvc "github.com/aegispanel/aegis/internal/module/fleet/service"
 	giftcardrepo "github.com/aegispanel/aegis/internal/module/giftcard/repo"
 	giftcardsvc "github.com/aegispanel/aegis/internal/module/giftcard/service"
-	guardrepo "github.com/aegispanel/aegis/internal/module/guard/repo"
-	guardsvc "github.com/aegispanel/aegis/internal/module/guard/service"
 	idemrepo "github.com/aegispanel/aegis/internal/module/idempotency/repo"
 	idemsvc "github.com/aegispanel/aegis/internal/module/idempotency/service"
 	identityrepo "github.com/aegispanel/aegis/internal/module/identity/repo"
@@ -46,6 +44,8 @@ import (
 	promosvc "github.com/aegispanel/aegis/internal/module/promo/service"
 	reportrepo "github.com/aegispanel/aegis/internal/module/report/repo"
 	reportsvc "github.com/aegispanel/aegis/internal/module/report/service"
+	securityrepo "github.com/aegispanel/aegis/internal/module/security/repo"
+	securitysvc "github.com/aegispanel/aegis/internal/module/security/service"
 	settingsrepo "github.com/aegispanel/aegis/internal/module/settings/repo"
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	"github.com/aegispanel/aegis/internal/module/subscription/render"
@@ -86,7 +86,7 @@ type services struct {
 	order      *ordersvc.Service
 	commission *commissionsvc.Service
 	giftcard   *giftcardsvc.Service
-	guard      *guardsvc.Service
+	security   *securitysvc.Service
 	node       *nodesvc.Service
 	usage      *usagesvc.Service
 	fleet      *fleetsvc.Service
@@ -249,8 +249,8 @@ func buildServices(r *runtime) (*services, error) {
 	subSvc.UseGeo(geo)
 	giftcardSvc := giftcardsvc.New(giftcardrepo.New(r.db), txm, auditSvc, idemSvc, catalogSvc, subSvc, ledgerSvc, identitySvc, keys, sealer)
 	// 防御中心：名单、模式、拦截事件与统计；判定在进程内，由订阅拉取等入口直接调 Check
-	guardSvc := guardsvc.New(guardrepo.New(r.db), auditSvc, limiter)
-	guardSvc.UseIPClass(nodeSvc)
+	securitySvc := securitysvc.New(securityrepo.New(r.db), auditSvc, limiter)
+	securitySvc.UseIPClass(nodeSvc)
 	// 纯真库（归属单位，只给后台 IP 画像看）：没放文件只记 Info，文件在却打不开才 Warn，都不影响启动。
 	// 归属单位分层：纯真库优先，没有结果再用外部库的 AS 组织名（IPv6 与海外 IPv4）；两样都没有画像该栏为空
 	var qq *qqwry.DB
@@ -264,25 +264,25 @@ func buildServices(r *runtime) (*services, error) {
 		}
 	}
 	if ext := geo.External(); qq != nil || ext != nil {
-		guardSvc.UseOwner(ownerChain{q: qq, ext: ext})
+		securitySvc.UseOwner(ownerChain{q: qq, ext: ext})
 	}
 	if geo != nil {
-		guardSvc.UseGeo(guardGeo{r: geo})
+		securitySvc.UseGeo(guardGeo{r: geo})
 	}
 	// 异常来源先过人机验证：配置与核对都走 identity 已有的人机验证（与登录、注册同一套服务商与密钥）
-	guardSvc.UseChallenger(identitySvc)
-	guardSvc.UseRedis(r.redis)
-	guardSvc.UseAlerter(guardAlerts{n: notifySvc})
-	guardSvc.UseFetchSource(guardFetches{s: subSvc})
-	guardSvc.UseBehavior(guardFetches{s: subSvc}, identitySvc, guardAccounts{id: identitySvc})
+	securitySvc.UseChallenger(identitySvc)
+	securitySvc.UseRedis(r.redis)
+	securitySvc.UseAlerter(guardAlerts{n: notifySvc})
+	securitySvc.UseFetchSource(guardFetches{s: subSvc})
+	securitySvc.UseBehavior(guardFetches{s: subSvc}, identitySvc, guardAccounts{id: identitySvc})
 	// 订阅水印：开关在防御设置里，订阅拉取读开关；溯源按标记查回凭据
-	guardSvc.UseMarkTracer(guardMarks{s: subSvc})
-	guardSvc.UseNodeSide(guardNode{n: nodeSvc, u: usageSvc, s: subSvc})
-	guardSvc.UsePaid(orderSvc)
-	authSvc.UseLoginObserver(guardSources{g: guardSvc})
-	identitySvc.UseRegistrationObserver(guardSources{g: guardSvc})
-	subSvc.UseWatermark(guardSvc)
-	guardSvc.UseTx(txm)
+	securitySvc.UseMarkTracer(guardMarks{s: subSvc})
+	securitySvc.UseNodeSide(guardNode{n: nodeSvc, u: usageSvc, s: subSvc})
+	securitySvc.UsePaid(orderSvc)
+	authSvc.UseLoginObserver(guardSources{g: securitySvc})
+	identitySvc.UseRegistrationObserver(guardSources{g: securitySvc})
+	subSvc.UseWatermark(securitySvc)
+	securitySvc.UseTx(txm)
 	// 内容页：发版经 catalog 校验限定套餐、门户经 subscription 取生效套餐、后台经 identity 显示作者
 	contentSvc := contentsvc.New(contentrepo.New(r.db), txm, auditSvc, catalogSvc, subSvc, identitySvc)
 	// 外观：插槽更新时间按 settings 的站点时区显示
@@ -474,7 +474,7 @@ func buildServices(r *runtime) (*services, error) {
 	if err := checkPorts([]portCheck{
 		{"settings", settingsSvc}, {"audit", auditSvc}, {"identity", identitySvc}, {"catalog", catalogSvc},
 		{"promo", promoSvc}, {"subscription", subSvc}, {"payment", paymentSvc}, {"order", orderSvc},
-		{"commission", commissionSvc}, {"giftcard", giftcardSvc}, {"guard", guardSvc}, {"node", nodeSvc}, {"fleet", fleetSvc}, {"support", supportSvc}, {"ledger", ledgerSvc},
+		{"commission", commissionSvc}, {"giftcard", giftcardSvc}, {"security", securitySvc}, {"node", nodeSvc}, {"fleet", fleetSvc}, {"support", supportSvc}, {"ledger", ledgerSvc},
 		{"notify", notifySvc}, {"report", reportSvc}, {"content", contentSvc},
 	}); err != nil {
 		_ = queue.Close()
@@ -497,7 +497,7 @@ func buildServices(r *runtime) (*services, error) {
 		order:      orderSvc,
 		commission: commissionSvc,
 		giftcard:   giftcardSvc,
-		guard:      guardSvc,
+		security:   securitySvc,
 		node:       nodeSvc,
 		usage:      usageSvc,
 		fleet:      fleetSvc,

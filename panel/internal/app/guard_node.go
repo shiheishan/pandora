@@ -6,8 +6,8 @@ import (
 
 	"github.com/google/uuid"
 
-	guardsvc "github.com/aegispanel/aegis/internal/module/guard/service"
 	nodesvc "github.com/aegispanel/aegis/internal/module/node/service"
+	securitysvc "github.com/aegispanel/aegis/internal/module/security/service"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	usagesvc "github.com/aegispanel/aegis/internal/module/usage/service"
 )
@@ -21,14 +21,14 @@ type guardNode struct {
 }
 
 // SourceFacts 取来源地址在节点防御层的现状；没有事件也没有生效规则的地址不返回。
-func (a guardNode) SourceFacts(ctx context.Context, ips []string) ([]guardsvc.NodeSourceFacts, error) {
+func (a guardNode) SourceFacts(ctx context.Context, ips []string) ([]securitysvc.NodeSourceFacts, error) {
 	v := a.n.UserDefense(ctx, ips)
-	out := make([]guardsvc.NodeSourceFacts, 0, len(v.Sources))
+	out := make([]securitysvc.NodeSourceFacts, 0, len(v.Sources))
 	for _, s := range v.Sources {
 		if s.Events == 0 && !s.Blocked {
 			continue
 		}
-		f := guardsvc.NodeSourceFacts{IP: s.Source, Events: s.Events, Blocked: s.Blocked, Level: s.Level}
+		f := securitysvc.NodeSourceFacts{IP: s.Source, Events: s.Events, Blocked: s.Blocked, Level: s.Level}
 		if s.Risk != nil {
 			f.Score = s.Risk.Score
 			f.Band = string(s.Risk.Band)
@@ -44,7 +44,7 @@ func (a guardNode) SourceFacts(ctx context.Context, ips []string) ([]guardsvc.No
 }
 
 // Holders 反查用过这个来源地址的账号：设备键摘要 → 订阅 → 主人，同一账号的多个订阅合并。
-func (a guardNode) Holders(ctx context.Context, ip string, days int) ([]guardsvc.NodeHolder, error) {
+func (a guardNode) Holders(ctx context.Context, ip string, days int) ([]securitysvc.NodeHolder, error) {
 	hs, err := a.u.DeviceHolders(ctx, ip, days)
 	if err != nil || len(hs) == 0 {
 		return nil, err
@@ -57,7 +57,7 @@ func (a guardNode) Holders(ctx context.Context, ip string, days int) ([]guardsvc
 	if err != nil {
 		return nil, err
 	}
-	byUser := map[uuid.UUID]*guardsvc.NodeHolder{}
+	byUser := map[uuid.UUID]*securitysvc.NodeHolder{}
 	var order []uuid.UUID
 	for _, h := range hs {
 		uid, ok := owners[h.SubscriptionID]
@@ -66,7 +66,7 @@ func (a guardNode) Holders(ctx context.Context, ip string, days int) ([]guardsvc
 		}
 		cur := byUser[uid]
 		if cur == nil {
-			cur = &guardsvc.NodeHolder{UserID: uid, First: h.First, Last: h.Last}
+			cur = &securitysvc.NodeHolder{UserID: uid, First: h.First, Last: h.Last}
 			byUser[uid] = cur
 			order = append(order, uid)
 		}
@@ -80,7 +80,7 @@ func (a guardNode) Holders(ctx context.Context, ip string, days int) ([]guardsvc
 			cur.Last = h.Last
 		}
 	}
-	out := make([]guardsvc.NodeHolder, 0, len(order))
+	out := make([]securitysvc.NodeHolder, 0, len(order))
 	for _, uid := range order {
 		out = append(out, *byUser[uid])
 	}
@@ -88,10 +88,10 @@ func (a guardNode) Holders(ctx context.Context, ip string, days int) ([]guardsvc
 }
 
 // Usage 取账号（所有订阅合起来）近 days 天在节点上的使用。
-func (a guardNode) Usage(ctx context.Context, userID uuid.UUID, days int) (guardsvc.NodeUsage, error) {
+func (a guardNode) Usage(ctx context.Context, userID uuid.UUID, days int) (securitysvc.NodeUsage, error) {
 	us, err := a.s.ByUser(ctx, userID)
 	if err != nil {
-		return guardsvc.NodeUsage{}, err
+		return securitysvc.NodeUsage{}, err
 	}
 	ids := make([]uuid.UUID, 0, len(us.Subscriptions))
 	for _, s := range us.Subscriptions {
@@ -99,7 +99,7 @@ func (a guardNode) Usage(ctx context.Context, userID uuid.UUID, days int) (guard
 	}
 	u, err := a.u.AccountUsage(ctx, ids, days)
 	if err != nil {
-		return guardsvc.NodeUsage{}, err
+		return securitysvc.NodeUsage{}, err
 	}
 	nodeIDs := make([]uuid.UUID, len(u.Nodes))
 	for i, n := range u.Nodes {
@@ -107,24 +107,24 @@ func (a guardNode) Usage(ctx context.Context, userID uuid.UUID, days int) (guard
 	}
 	labels, err := a.n.NodeLabels(ctx, nodeIDs)
 	if err != nil {
-		return guardsvc.NodeUsage{}, err
+		return securitysvc.NodeUsage{}, err
 	}
-	out := guardsvc.NodeUsage{Days: make([]guardsvc.NodeUsageDay, 0, len(u.Days)), Nodes: make([]guardsvc.NodeUsageNode, 0, len(u.Nodes))}
+	out := securitysvc.NodeUsage{Days: make([]securitysvc.NodeUsageDay, 0, len(u.Days)), Nodes: make([]securitysvc.NodeUsageNode, 0, len(u.Nodes))}
 	for _, d := range u.Days {
-		out.Days = append(out.Days, guardsvc.NodeUsageDay{Day: d.Day.Format("2006-01-02"), Devices: d.Devices, Nodes: d.Nodes, Bytes: d.Bytes})
+		out.Days = append(out.Days, securitysvc.NodeUsageDay{Day: d.Day.Format("2006-01-02"), Devices: d.Devices, Nodes: d.Nodes, Bytes: d.Bytes})
 	}
 	for _, n := range u.Nodes {
 		l, ok := labels[n.NodeID]
 		if !ok {
 			continue // 节点行已不在（与原来连 nodes 表时同口径）
 		}
-		out.Nodes = append(out.Nodes, guardsvc.NodeUsageNode{NodeID: n.NodeID, Name: l.Name, Devices: n.Devices, Days: n.Days, Last: n.Last, Bytes: n.Bytes})
+		out.Nodes = append(out.Nodes, securitysvc.NodeUsageNode{NodeID: n.NodeID, Name: l.Name, Devices: n.Devices, Days: n.Days, Last: n.Last, Bytes: n.Bytes})
 	}
 	return out, nil
 }
 
 // RuleFacts 把按订阅算的节点侧事实换成按账号，同一账号多个订阅取最大值。
-func (a guardNode) RuleFacts(ctx context.Context) (map[uuid.UUID]guardsvc.NodeRuleFact, error) {
+func (a guardNode) RuleFacts(ctx context.Context) (map[uuid.UUID]securitysvc.NodeRuleFact, error) {
 	srcs, err := a.n.ScannerSources(ctx)
 	if err != nil {
 		return nil, err
@@ -143,7 +143,7 @@ func (a guardNode) RuleFacts(ctx context.Context) (map[uuid.UUID]guardsvc.NodeRu
 	for id := range f.Scanner {
 		seen[id] = struct{}{}
 	}
-	out := map[uuid.UUID]guardsvc.NodeRuleFact{}
+	out := map[uuid.UUID]securitysvc.NodeRuleFact{}
 	if len(seen) == 0 {
 		return out, nil
 	}
@@ -183,7 +183,7 @@ func (a guardNode) RuleFacts(ctx context.Context) (map[uuid.UUID]guardsvc.NodeRu
 const ownersBatch = 5000
 
 // guardSources 把门户登录、注册成功告诉防御中心，记来源的归类结果（只存运营商号、国家等，不存 IP）。
-type guardSources struct{ g *guardsvc.Service }
+type guardSources struct{ g *securitysvc.Service }
 
 // NoteLogin 记一次门户登录。
 func (a guardSources) NoteLogin(ctx context.Context, userID uuid.UUID) {

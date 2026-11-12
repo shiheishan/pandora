@@ -17,8 +17,6 @@ import (
 	contenth "github.com/aegispanel/aegis/internal/module/content/handler"
 	fleeth "github.com/aegispanel/aegis/internal/module/fleet/handler"
 	giftcardh "github.com/aegispanel/aegis/internal/module/giftcard/handler"
-	guardh "github.com/aegispanel/aegis/internal/module/guard/handler"
-	guardsvc "github.com/aegispanel/aegis/internal/module/guard/service"
 	idemh "github.com/aegispanel/aegis/internal/module/idempotency/handler"
 	identityh "github.com/aegispanel/aegis/internal/module/identity/handler"
 	ledgerh "github.com/aegispanel/aegis/internal/module/ledger/handler"
@@ -29,6 +27,8 @@ import (
 	promoh "github.com/aegispanel/aegis/internal/module/promo/handler"
 	realtimeh "github.com/aegispanel/aegis/internal/module/realtime/handler"
 	reporth "github.com/aegispanel/aegis/internal/module/report/handler"
+	securityh "github.com/aegispanel/aegis/internal/module/security/handler"
+	securitysvc "github.com/aegispanel/aegis/internal/module/security/service"
 	settingsh "github.com/aegispanel/aegis/internal/module/settings/handler"
 	subh "github.com/aegispanel/aegis/internal/module/subscription/handler"
 	supporth "github.com/aegispanel/aegis/internal/module/support/handler"
@@ -130,7 +130,7 @@ func runServe(ctx context.Context, configPath string) error {
 
 	// 防御中心：落库、重读名单、清保留期；只在 serve 里跑（判定在这里）
 	g.Go(func() error {
-		svc.guard.Run(gctx)
+		svc.security.Run(gctx)
 		return nil
 	})
 
@@ -245,10 +245,10 @@ func newEngines(r *runtime, svc *services, hub *realtime.Hub, httpm *metrics.HTT
 		RequireAuth: authH.RequireAuth(),
 		Idempotency: idemH.Middleware,
 		Switch:      settingsH.Switch,
-		Guard:       siteGuard(svc.guard),
+		Guard:       siteGuard(svc.security),
 	}
 	subH := subh.New(svc.sub, svc.limiter, r.cfg.RateLimit.IPPerMin)
-	subH.UseGuard(svc.guard)
+	subH.UseGuard(svc.security)
 	mods := []route.Module{
 		settingsH,
 		audith.New(svc.audit),
@@ -265,7 +265,7 @@ func newEngines(r *runtime, svc *services, hub *realtime.Hub, httpm *metrics.HTT
 		paymenth.New(svc.payment, svc.limiter),
 		orderh.New(svc.order, svc.limiter),
 		giftcardh.New(svc.giftcard, svc.limiter),
-		guardh.New(svc.guard),
+		securityh.New(svc.security),
 		commissionh.New(svc.commission),
 		contenth.New(svc.content),
 		appearanceh.New(svc.appearance),
@@ -279,7 +279,7 @@ func newEngines(r *runtime, svc *services, hub *realtime.Hub, httpm *metrics.HTT
 	publicEng := newEngine(r, r.cfg.HTTP.Public, httpm.Middleware("public"),
 		authH.Authenticate(authn.AudiencePublic),
 		authH.DomainGuard(authn.AudiencePublic),
-		requireIPv4(svc.guard),
+		requireIPv4(svc.security),
 		roles,
 	)
 	adminEng := newEngine(r, r.cfg.HTTP.Admin, httpm.Middleware("admin"),
@@ -307,7 +307,7 @@ func newEngines(r *runtime, svc *services, hub *realtime.Hub, httpm *metrics.HTT
 	// 没匹配任何路由的请求记进探测路径统计（G8）：只留净化后的路径与客户端类别，回应照旧
 	publicEng.NoRoute(func(c *gin.Context) {
 		meta := reqmeta.From(c.Request.Context())
-		svc.guard.NoteProbe(c.Request.Context(), meta.IP, meta.UserAgent, c.Request.URL.Path)
+		svc.security.NoteProbe(c.Request.Context(), meta.IP, meta.UserAgent, c.Request.URL.Path)
 		httpx.NoRoute(c)
 	})
 	publicV1 := publicEng.Group("/v1")
@@ -407,16 +407,16 @@ func startPprofServer(addr string) *http.Server {
 }
 
 // siteGuard 是防御中心对网站入口的判定：命中且处于拦截模式时回统一的「操作太频繁」，不说明是哪条规则；监控模式只记录、照常放行。
-func siteGuard(g *guardsvc.Service) gin.HandlerFunc {
+func siteGuard(g *securitysvc.Service) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx := c.Request.Context()
 		meta := reqmeta.From(ctx)
-		switch g.Check(ctx, guardsvc.ScopeSite, meta.IP, meta.UserAgent, "") {
-		case guardsvc.DecisionChallenge:
+		switch g.Check(ctx, securitysvc.ScopeSite, meta.IP, meta.UserAgent, "") {
+		case securitysvc.DecisionChallenge:
 			httpx.Fail(c, errs.New(errs.CaptchaRequired))
 			c.Abort()
 			return
-		case guardsvc.DecisionPass:
+		case securitysvc.DecisionPass:
 		default:
 			httpx.Fail(c, errs.Newf(errs.RateLimited, "操作太频繁，请稍后再试"))
 			c.Abort()

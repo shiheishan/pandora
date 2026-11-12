@@ -42,7 +42,7 @@ paths:
   - 日志页第三个分段「告警」（`#/security/logs/alerts`，`AlertsTab.tsx`；数据层 `alerts.ts` 只放 zod 与纯函数、`alertsQueries.ts` 放查询，外框只 import 后者的 `useAlertCount`，不把列表组件拉进外框分包）：待确认 / 全部（地址 `?state=all`、`?o=` 翻页），每条一张卡（级别标签、标题、最近一次时间〔悬停看第一次〕、「来源 · 节点 · 已触发 N 次」、正文、建议），「确认」与页头「全部确认」；查询挂 `alerts.changed`，计数另 60 秒兜底。假后端 `dev/mock/admin/alerts.ts`（五条种子，两条已确认），守卫 `tests/mock-admin-alerts.test.ts`。
   - 徽标：`guardBadges(attention, alerts)` 把待确认告警算进侧栏「安全」的数，落在「日志」页签与「告警」分段；`AttentionBar` 第一项「待确认告警 N 条」。
   - 工作台（`Workbench.tsx`）：安全模块每页页头一个「工作台 N」按钮（N = 待确认告警 + 待复核账号 + 处理中案件），点开右侧抽屉：最近 5 条待确认告警（就地确认、全部确认、看全部）与待处理五项（建议封禁、关注、案件、24 小时要求验证、24 小时本应拦截），每项链到处理页；抽屉打开才取列表。
-  - 溯源深链：`#/security/todo/trace?ip=<IP>` / `?account=<用户 id>` 直接打开画像抽屉，`?q=` 预填并搜索（`behaviorLogic.ts` 的 `traceStartOf`，`SearchCard` 按查询串做 key 重挂）。⌘K 的「溯源」组靠它（见 frontend-shells.md）。后端搜索整串是 UUID 时按用户 id 找账号（`guard/service/profile.go` 的 `Search`）。
+  - 溯源深链：`#/security/todo/trace?ip=<IP>` / `?account=<用户 id>` 直接打开画像抽屉，`?q=` 预填并搜索（`behaviorLogic.ts` 的 `traceStartOf`，`SearchCard` 按查询串做 key 重挂）。⌘K 的「溯源」组靠它（见 frontend-shells.md）。后端搜索整串是 UUID 时按用户 id 找账号（`security/service/profile.go` 的 `Search`）。
 
 - 风控页的看法（2026-11-10 第 3 批，`RiskTab.tsx` 顶部 `Segmented`「风控看法」，地址 `?lens=`）：同源 IP（缺省，原来的聚类卡片与设备策略）/ 境外注册（`OverseasView.tsx`，数据层 `overseas.ts`）。境外注册：时间窗 7 / 30 / 90 天（缺省 30），概览四格（注册账号、境外注册、已转正与转正率、共用出口未计），按地区一行，名单分「全部 / 已转正 / 未转正」（前端过滤），列：账号（链到用户详情，`traceUserLabel`）、注册时间、注册 IP · 归属地（机房标签）、同 IP 注册、已用流量（没订阅写「没有订阅」）、转正。只看不拦，页面写明「只作线索，不改风险等级」。查询 `useOverseas`，不轮询、5 分钟新鲜。假后端 `overseasReport` 由注册审计现算（种子第 5、16、27、38 位在境外注册，`OVERSEAS_REG`；画像的 `registered_geo` / `registered_overseas` 同步改成按 GEO 现算）。
 

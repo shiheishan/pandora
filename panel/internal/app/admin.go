@@ -288,7 +288,7 @@ func newGuardResetCmd(configPath *string) *cobra.Command {
 		Short: "防御回到监控模式（拦错了人、后台也进不去时用；名单与其余设置保留）",
 		RunE: func(c *cobra.Command, _ []string) error {
 			return withServices(c.Context(), *configPath, func(ctx context.Context, svc *services) error {
-				changed, err := svc.guard.ResetToMonitor(ctx, "服务器本机执行 pandora admin guard-reset")
+				changed, err := svc.security.ResetToMonitor(ctx, "服务器本机执行 pandora admin guard-reset")
 				if err != nil {
 					return err
 				}

@@ -11,7 +11,6 @@ import (
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
 	commissionsvc "github.com/aegispanel/aegis/internal/module/commission/service"
 	contentsvc "github.com/aegispanel/aegis/internal/module/content/service"
-	guardsvc "github.com/aegispanel/aegis/internal/module/guard/service"
 	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
 	ledgersvc "github.com/aegispanel/aegis/internal/module/ledger/service"
 	nodesvc "github.com/aegispanel/aegis/internal/module/node/service"
@@ -19,6 +18,7 @@ import (
 	ordersvc "github.com/aegispanel/aegis/internal/module/order/service"
 	promosvc "github.com/aegispanel/aegis/internal/module/promo/service"
 	reportsvc "github.com/aegispanel/aegis/internal/module/report/service"
+	securitysvc "github.com/aegispanel/aegis/internal/module/security/service"
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	supportsvc "github.com/aegispanel/aegis/internal/module/support/service"
@@ -433,7 +433,7 @@ func (a opsDefenseAdapter) UserDefense(ctx context.Context, ips []string) (ident
 type guardAlerts struct{ n *notifysvc.Service }
 
 // NotifyAdminsDefense 转给 notify；两边的字段一一对应。
-func (a guardAlerts) NotifyAdminsDefense(ctx context.Context, d guardsvc.Alert) (bool, error) {
+func (a guardAlerts) NotifyAdminsDefense(ctx context.Context, d securitysvc.Alert) (bool, error) {
 	return a.n.NotifyAdminsDefense(ctx, notifysvc.DefenseAlert{Key: d.Key, Title: d.Title, Server: d.Server, Detail: d.Detail, Advice: d.Advice,
 		Source: notifysvc.AlertSourceSubDefense, Severity: d.Severity})
 }
@@ -442,55 +442,55 @@ func (a guardAlerts) NotifyAdminsDefense(ctx context.Context, d guardsvc.Alert) 
 type guardFetches struct{ s *subsvc.Service }
 
 // FetchIPs 取时间窗内拉取次数最多的 limit 个来源 IP（明文）。
-func (a guardFetches) FetchIPs(ctx context.Context, since time.Time, limit int) ([]guardsvc.FetchIP, error) {
+func (a guardFetches) FetchIPs(ctx context.Context, since time.Time, limit int) ([]securitysvc.FetchIP, error) {
 	set, err := a.s.TraceFetchIPs(ctx, identitysvc.TraceFetchIPQuery{Since: since, Limit: limit})
 	if err != nil {
 		return nil, err
 	}
-	out := make([]guardsvc.FetchIP, 0, len(set.Rows))
+	out := make([]securitysvc.FetchIP, 0, len(set.Rows))
 	for _, r := range set.Rows {
 		if r.IP != "" {
-			out = append(out, guardsvc.FetchIP{IP: r.IP, Fetches: r.Fetches})
+			out = append(out, securitysvc.FetchIP{IP: r.IP, Fetches: r.Fetches})
 		}
 	}
 	return out, nil
 }
 
 // FetchRows 逐行取拉取日志（明文），时间从旧到新。
-func (a guardFetches) FetchRows(ctx context.Context, since time.Time, limit int) ([]guardsvc.FetchRow, error) {
+func (a guardFetches) FetchRows(ctx context.Context, since time.Time, limit int) ([]securitysvc.FetchRow, error) {
 	rows, err := a.s.FetchRows(ctx, since, limit)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]guardsvc.FetchRow, 0, len(rows))
+	out := make([]securitysvc.FetchRow, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, guardsvc.FetchRow{At: r.At, IP: r.IP, UserAgent: r.UserAgent, Family: r.Family, Result: r.Result, UserID: r.UserID})
+		out = append(out, securitysvc.FetchRow{At: r.At, IP: r.IP, UserAgent: r.UserAgent, Family: r.Family, Result: r.Result, UserID: r.UserID})
 	}
 	return out, nil
 }
 
 // FetchDaily 按用户按天（北京时间）汇总 [from, to) 内的拉取。
-func (a guardFetches) FetchDaily(ctx context.Context, from, to time.Time) ([]guardsvc.DailyRow, error) {
+func (a guardFetches) FetchDaily(ctx context.Context, from, to time.Time) ([]securitysvc.DailyRow, error) {
 	rows, err := a.s.FetchDaily(ctx, from, to)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]guardsvc.DailyRow, 0, len(rows))
+	out := make([]securitysvc.DailyRow, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, guardsvc.DailyRow{UserID: r.UserID, Day: r.Day, Pulls: r.Pulls, Failures: r.Failures, IPs: r.IPs})
+		out = append(out, securitysvc.DailyRow{UserID: r.UserID, Day: r.Day, Pulls: r.Pulls, Failures: r.Failures, IPs: r.IPs})
 	}
 	return out, nil
 }
 
 // AccountFacts 取账号的订阅事实：开通时间、是否生效、近期流量。
-func (a guardFetches) AccountFacts(ctx context.Context, usedSince time.Time) ([]guardsvc.AccountFact, error) {
+func (a guardFetches) AccountFacts(ctx context.Context, usedSince time.Time) ([]securitysvc.AccountFact, error) {
 	rows, err := a.s.AccountFacts(ctx, usedSince)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]guardsvc.AccountFact, 0, len(rows))
+	out := make([]securitysvc.AccountFact, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, guardsvc.AccountFact{UserID: r.UserID, Created: r.Created, Active: r.Active, UsedBytes: r.UsedBytes})
+		out = append(out, securitysvc.AccountFact{UserID: r.UserID, Created: r.Created, Active: r.Active, UsedBytes: r.UsedBytes})
 	}
 	return out, nil
 }
@@ -508,22 +508,22 @@ func (a guardAccounts) Restore(ctx context.Context, userID uuid.UUID) error {
 	return a.id.SetStatus(ctx, userID, identitysvc.StatusActive, "")
 }
 
-func fetchRowsOf(rows []subsvc.FetchRowView) []guardsvc.FetchRow {
-	out := make([]guardsvc.FetchRow, 0, len(rows))
+func fetchRowsOf(rows []subsvc.FetchRowView) []securitysvc.FetchRow {
+	out := make([]securitysvc.FetchRow, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, guardsvc.FetchRow{At: r.At, IP: r.IP, UserAgent: r.UserAgent, Family: r.Family, Result: r.Result, UserID: r.UserID})
+		out = append(out, securitysvc.FetchRow{At: r.At, IP: r.IP, UserAgent: r.UserAgent, Family: r.Family, Result: r.Result, UserID: r.UserID})
 	}
 	return out
 }
 
 // FetchByIP 取某个来源 IP 的拉取（新到旧）。
-func (a guardFetches) FetchByIP(ctx context.Context, ip string, since time.Time, limit int) ([]guardsvc.FetchRow, error) {
+func (a guardFetches) FetchByIP(ctx context.Context, ip string, since time.Time, limit int) ([]securitysvc.FetchRow, error) {
 	rows, err := a.s.FetchByIP(ctx, ip, since, limit)
 	return fetchRowsOf(rows), err
 }
 
 // FetchByUser 取某个账号的拉取（新到旧）。
-func (a guardFetches) FetchByUser(ctx context.Context, userID uuid.UUID, since time.Time, limit int) ([]guardsvc.FetchRow, error) {
+func (a guardFetches) FetchByUser(ctx context.Context, userID uuid.UUID, since time.Time, limit int) ([]securitysvc.FetchRow, error) {
 	rows, err := a.s.FetchByUser(ctx, userID, since, limit)
 	return fetchRowsOf(rows), err
 }
@@ -531,14 +531,14 @@ func (a guardFetches) FetchByUser(ctx context.Context, userID uuid.UUID, since t
 // guardMarks 让防御中心按订阅水印标记查回账号：标记由订阅模块按凭据算，这里只换类型。
 type guardMarks struct{ s *subsvc.Service }
 
-func (a guardMarks) MarkOwners(ctx context.Context, text string) ([]guardsvc.MarkRef, error) {
+func (a guardMarks) MarkOwners(ctx context.Context, text string) ([]securitysvc.MarkRef, error) {
 	owners, err := a.s.MarkOwners(ctx, text)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]guardsvc.MarkRef, 0, len(owners))
+	out := make([]securitysvc.MarkRef, 0, len(owners))
 	for _, o := range owners {
-		out = append(out, guardsvc.MarkRef{Mark: o.Mark, UserID: o.UserID, CredentialID: o.CredentialID, Revoked: o.Revoked})
+		out = append(out, securitysvc.MarkRef{Mark: o.Mark, UserID: o.UserID, CredentialID: o.CredentialID, Revoked: o.Revoked})
 	}
 	return out, nil
 }
@@ -574,9 +574,9 @@ func (o ownerChain) Lookup(addr netip.Addr) string {
 // guardGeo 把 geoip.Resolver 包成 guard 画像要的归属地查询。
 type guardGeo struct{ r *geoip.Resolver }
 
-func (g guardGeo) Lookup(addr netip.Addr) guardsvc.GeoView {
+func (g guardGeo) Lookup(addr netip.Addr) securitysvc.GeoView {
 	l := g.r.Lookup(addr.String())
-	return guardsvc.GeoView{Country: l.Country, Region: l.Region, City: l.City, ISP: l.ISP, Display: l.Display}
+	return securitysvc.GeoView{Country: l.Country, Region: l.Region, City: l.City, ISP: l.ISP, Display: l.Display}
 }
 
 // supportAttachmentAlerts 让工单附件对账在字节表超标时经 notify 进告警中心（每天一条）。

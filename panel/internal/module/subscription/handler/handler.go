@@ -73,7 +73,7 @@ var (
 )
 
 // Guard 是防御中心的判定面：返回 "pass" 放行、"block" 拦下（回与失败同形的页面）、"honeypot" 给假订阅；
-// 监控模式下命中也只返回 "pass"。*guardsvc.Service 满足。
+// 监控模式下命中也只返回 "pass"。*securitysvc.Service 满足。
 type Guard interface {
 	Check(ctx context.Context, scope, ip, userAgent, token string) string
 	// NoteDenied 记一次令牌不存在或已失效的拉取（猜链接检测用）

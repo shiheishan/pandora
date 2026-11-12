@@ -156,6 +156,7 @@ nodeapi/                         buf 生成的 Go 代码，单独的 Go module�
 | appearance | site_themes、site_slots | 主题和槽位 |
 | webhook（原 plugin） | plugin_hooks、plugin_hook_deliveries | 插件钩子 |
 | audit | audit_events、ip_cluster_reviews | 审计写入与查询、风控聚类复核 |
+| security | guard_events、guard_login_sources、guard_probe_daily、guard_pull_daily、guard_rule_hits、guard_rules、guard_verdicts（2026-11-12 由 guard 模块改名，表名不改） | 安全板块：订阅拉取与网站入口的守卫（名单、模式、风险评分与蜜罐、拦截事件）、登录来源、扫描探测统计、行为判定与案件、画像与溯源、告警 |
 | idempotency | idempotency_keys | Claim、Complete、Replay |
 | report | activity_daily、revenue_report_adjustments、integrity_checks | 看板、营收报表与数据巡检结果；其余数据一律调属主 service 的聚合读接口（巡检的检查也是属主 service 的只读方法） |
 
