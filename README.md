@@ -461,20 +461,19 @@ nginx 只反代门户与后台的 HTTP；节点 gRPC（9443）由面板直接对
 
 ## 当前进度
 
-截至 2026-10-13：
+截至 2026-11-12。线上现在是哪一版看 [STATUS.md](STATUS.md)，产品有哪些功能看 [docs/features/](docs/features/README.md)，定过的口径看 [docs/decisions.md](docs/decisions.md)，按时间的记录看 [DEV-LEDGER.md](DEV-LEDGER.md)。
 
 | 项 | 状态 |
 |---|---|
-| 方向 | 后端已换成主流技术栈（见「架构」与 [docs/architecture.md](docs/architecture.md)）；还没有任何生产部署，新栈直接替换，不做数据迁移与兼容期 |
-| 换栈 | P0–P7 完成（2026-10-13）：全部模块在单二进制 `pandora` 上；旧栈代码、旧迁移、旧部署脚本与旧 CI 已删；安装脚本改为单二进制直装；e2e、前端冒烟与 Playwright 购买路径都对新二进制跑。真机安装验证随 P8 |
-| 分支 | `main` 是发布分支，发版在 `main` 上打 `v*` 标签（`.github/workflows/release.yml` 构建、出来源证明、建 Release）；日常开发在 `feat/panel-redesign` |
-| CI | 以 `feat/panel-redesign` 上的最新结论为准（见上文门禁清单） |
-| 前端 | `panel/frontend` 不换，接口 JSON 形状保持不变；鉴权改为短期 access 令牌 + refresh cookie |
-| 客户端登录（CLIENT-AUTH） | 2026-10-05 移出主线，专心做面板：设备码登录与设备签名的实现代码、发布门禁脚本和 8 个 `pandora-*` 命令在 tag `archive/client-auth`；三份冻结设计稿和两个从未应用的迁移也一并存档在该 tag，以后做客户端时从那里取 |
+| 生产 | 已有生产部署并承载真实用户（11-08 起），首个 Release `v2026.10.17` |
+| 分支与发布 | 只从 `main` 发布：改动先合进 `main`，再从 `main` 构建；迁移号在合进 `main` 时才定（守卫 `panel/db/migrations/versions_test.go`）。发版在 `main` 上打 `v*` 标签（`.github/workflows/release.yml`） |
+| CI | 暂停：push 触发已撤，门禁在本机按 verify skill 跑 |
+| 前端 | `panel/frontend`，后台与用户端（四套界面）；接口 JSON 形状保持不变 |
+| 客户端登录（CLIENT-AUTH） | 2026-10-05 移出主线：实现代码、门禁脚本与设计稿存档在 tag `archive/client-auth` |
 
 ## 路线图
 
-换栈分步走，每步的内容与完成标准见 [docs/architecture.md](docs/architecture.md) 第 17 节：
+换栈（P0–P8，2026-10 完成）的每步内容与完成标准见 [docs/architecture.md](docs/architecture.md) 第 17 节；之后的待办按板块写在 [docs/features/](docs/features/README.md) 里状态为「计划」的行。
 
 | 步 | 内容 | 状态 |
 |---|---|---|

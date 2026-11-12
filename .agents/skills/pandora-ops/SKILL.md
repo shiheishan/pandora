@@ -12,7 +12,7 @@ version: 1
 ## 先做的事（每次）
 
 1. 以用户原话确定对象、范围和验收标准；不要扩展到相邻节点、套餐或机场。
-2. 读项目账本 `DEV-LEDGER.md` 顶部压缩段和末尾近期开口，必要时读 `~/ai/assets/projects/pandora.md`、`servers/fleet.md`；先查是否已有别的主会话/发布会话在做。
+2. 先读 `STATUS.md`（线上现状），再读账本 `DEV-LEDGER.md`（11-12 起的新账本，末尾「未完成与待用户定」；更早的历史在 `ledger/archive/`），必要时读 `~/ai/assets/projects/pandora.md`、`servers/fleet.md`；先查是否已有别的主会话/发布会话在做。
 3. 分清：面板节点 `host/port` 是用户入口，`custom_outbounds` 是节点出站；中转线是 `node_relays`，不是父节点地址。不要把入口当出站改。
 4. 线上改动前加载 `node-change-protocol` 或 `service-operations`；以 Komari 为准找机器，SSH 失败用 `~/ai/assets/scripts/kx.sh`。
 5. 记录改前基线（节点真实客户端连通/首字节/吞吐，或服务端端口、进程、日志、磁盘/内存）；准备备份与回滚路径。一次只改一台/一个变量。
