@@ -44,6 +44,22 @@
 - 1.3 下架用的使用数据已只读查完，数字只写在本机审计报告附录 C（不进公开仓库）。结论：用户端只有 classic 一套在用（报告原先推测七七云，不对）；支付只有 epay 在用，btcpay、coinbase、coinpayments 线上没建渠道；礼品卡从没用过；优惠券只有 1 张用过。R1、R3、R5 用户先说「按建议定」，随后改口「别下架吧留着」：四套界面、三个加密货币适配器、礼品卡都保留不动；顺序改为先做合并与修复，功能新增和删除放到最后（已记 `docs/decisions.md`）。没动代码，三张下架任务卡已撤。
 - 待做：1.4 `docs/features/` 十个板块功能目录（用户过目）；1.5 规则文件精简到 200KB 内、README 进度改写。
 
+## 2026-11-12 合并修复清单（用户「其他的合并修复你先做，最后来做这些功能新增和删除」）
+
+按补丁内容比对 main（`git log --cherry-pick`）后，还有 main 没有的改动：
+
+| 顺序 | 项 | 分支 / 提交 | 类别 |
+|---|---|---|---|
+| 1 | pdnd mux 子流带来源地址：9 台节点已在跑，main 没有 | `rel-mx` `29ca5a424` | 合并（线上有 main 无） |
+| 2 | 只封 gRPC 演练、多传输盘点等 4 篇文档 | `audit/transport-preflight-1111` | 合并（文档） |
+| 3 | hy2：端口跳跃两批、mod.5、自建 Transport、UDP 逐包路由；hop 第二批闸门「可合」 | `feat/hy2-upgrade`（12 个，含 `feat/hy2-hop`、`fix/hy2-udp-per-packet-route`） | 合并，归 hy2 会话 |
+| 后 | 订阅拉取 ETag 与 304（两版，都没上线、不在 main） | `claude/heuristic-turing-c15c04`、`claude/sleepy-williamson-2b3632` | 新功能，放后面 |
+| 后 | Clash Meta 测速间隔 180 / 120 秒（main 与线上是 600 / 300）；同分支的 DNS 两项 main 已有（`17ac30d53`、`06e1ce23c`） | `claude/intelligent-sutherland-d1b2f9` `c8ba0fb07` | 改口径，等用户定 |
+| 后 | 独立节点绑订阅、工单消息修订（00140 撞号）、HY3 超集（`claude/brave-mendeleev-b0d822`）、2FA | — | 功能新增，放最后 |
+| 后 | 下架候选 | — | 用户定全部保留 |
+
+`deploy-manual-order-20261111` 只多两条旧账本记录，内容已在 `STATUS.md`，不再合。
+
 ---
 
 ## 未完成与待用户定（随时更新）
@@ -57,6 +73,6 @@
 | mux 节点升级 | 部分节点已升，其余进行中（据会话） |
 | 备用通道切回 gRPC 最慢约 20 分钟 | 演练发现，没修 |
 | 迁入订阅要带价格依据（代码修） | 等折算口径确认 |
-| nginx 模板正则 `{36}` 没加引号 | 待修，重新渲染会重现 |
+| nginx 模板正则 `{36}` 没加引号 | 11-12 核对：main 已加引号，`render-nginx_test.sh` 有守卫，已关 |
 | 下架候选 R1–R9、拍板 D1–D8 | 见审计报告第 7、10 节，等用户定 |
 | 留在线上的测试工单 `TK20261111-WLIKXOHS` | 未撤回 |
