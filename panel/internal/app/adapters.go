@@ -26,6 +26,8 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/geoip"
 	"github.com/aegispanel/aegis/internal/pkg/qqwry"
+	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
+	"github.com/aegispanel/aegis/internal/pkg/realtime"
 	"github.com/aegispanel/aegis/internal/pkg/redisx"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
@@ -263,6 +265,17 @@ type reportRedis struct{ c *redis.Client }
 func (a reportRedis) Ping(ctx context.Context) error { return redisx.Ping(ctx, a.c) }
 
 var _ reportsvc.Pinger = reportRedis{}
+
+// reportFallbacks 把限流器的降级放行与实时发布器没发出的计数交给系统状态页。
+type reportFallbacks struct {
+	l *ratelimit.Limiter
+	p *realtime.Publisher
+}
+
+func (a reportFallbacks) RateLimitFallbacks() (int64, time.Time) { return a.l.Fallbacks() }
+func (a reportFallbacks) PublishFailures() (int64, time.Time)    { return a.p.Failures() }
+
+var _ reportsvc.RedisFallbacks = reportFallbacks{}
 
 // commissionVoidAdapter 把 commission 的注销作废适配成 identity 要的 CommissionVoider。
 type commissionVoidAdapter struct{ s *commissionsvc.Service }

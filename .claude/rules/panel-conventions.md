@@ -27,7 +27,7 @@ paths:
 
 ## 实时推送
 - `panel/internal/pkg/realtime`：事件只带 topic 与定位 id，不带业务数据，客户端收到后经 REST 拉，权限过滤留在 REST。topic 常量在 `realtime.go`，新增 topic 同步前端 `core/query.ts` 的 `REALTIME_TOPICS`；守卫是 `realtime` 包的 `TestRealtimeTopicsMatchFrontend`。
-- 由属主 service 在提交后发（`Publisher.Changed` / `Publisher.Notify`，配合 `tx.AfterCommit`）。发布失败只记日志，不回滚业务。
+- 由属主 service 在提交后发（`Publisher.Changed` / `Publisher.Notify`，配合 `tx.AfterCommit`）。发布失败只记日志，不回滚业务；没发出的次数（客户端取消不算）由 `Publisher.Failures` 计进进程内的 `redisx.Degraded`，系统状态页 sse 一项近 10 分钟内有就转 warn 并写累计次数（只是 serve 进程的，worker 的不在里面，2026-11-13 批 6.1）。
 
 ## Redis
 - 客户端一律经 `redisx.New` / `redisx.Options` 构造：打开 `ContextTimeoutEnabled`，读写、拨号、等池超时收在同一量级，ctx 期限才对命令生效（go-redis 缺省不看 ctx 期限）。

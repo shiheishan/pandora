@@ -446,7 +446,7 @@ func buildServices(r *runtime) (*services, error) {
 		Settings: settingsSvc, Users: identitySvc, Subscriptions: subSvc, Nodes: nodeSvc, Usage: usageSvc, Ledger: ledgerSvc,
 		Orders: orderSvc, Payments: paymentSvc, Plans: catalogSvc, Commissions: commissionSvc, Giftcards: giftcardSvc, Tickets: supportSvc,
 		Notices: notifySvc, Activity: auditSvc, Redis: reportRedis{c: r.redis}, Domains: reportDomains{st: settingsSvc, sub: subSvc}, Access: reportAccess{a: accessSvc}, GeoDBs: reportGeoDBs{geo: geo, qq: qq},
-		Queues: reportQueues{in: inspector, rdb: r.redis},
+		Queues: reportQueues{in: inspector, rdb: r.redis}, Fallbacks: reportFallbacks{l: limiter, p: rt},
 	}, reportsvc.Options{BackupDir: cfg.Backup.Dir})
 	reportSvc.UseCache(r.redis)
 

@@ -207,6 +207,12 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
+// RedisFallbacks 报告本进程因 Redis 不可用而降级的累计次数与最近一次时间（系统状态页 redis、sse 两项），由 app 装配限流器与实时发布器。
+type RedisFallbacks interface {
+	RateLimitFallbacks() (int64, time.Time)
+	PublishFailures() (int64, time.Time)
+}
+
 // StreamCounter 报告本机 SSE 连接数与广播订阅是否正常（系统状态页的 sse 组件），由 app 装配 Hub 实现。
 type StreamCounter interface {
 	Count() int
@@ -238,6 +244,8 @@ type Deps struct {
 	GeoDBs GeoDBVersions
 	// Queues 给系统状态的任务队列一项：asynq 各队列积压与失败；可为 nil（该项显示状态未知）
 	Queues TaskQueues
+	// Fallbacks 给系统状态的 redis、sse 两项：限流降级放行、实时推送没发出的计数；可为 nil（不显示降级）
+	Fallbacks RedisFallbacks
 }
 
 // Options 是 report 的可配项。

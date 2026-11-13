@@ -387,3 +387,33 @@ func TestContextErrorsFollowRedisFailurePolicy(t *testing.T) {
 		}
 	}
 }
+
+// Redis 断了时普通规则的放行要计数（系统状态页据此显示降级），严格规则拒绝、正常判定都不算。
+func TestRedisDownFallbacksCounted(t *testing.T) {
+	mr, rdb := testRedis(t)
+	lim := New(rdb)
+	ctx := context.Background()
+
+	if err := lim.Allow(ctx, PerMinute("ok", 5), "x"); err != nil {
+		t.Fatal(err)
+	}
+	if n, last := lim.Fallbacks(); n != 0 || !last.IsZero() {
+		t.Fatalf("Redis 正常时不该计数：%d %v", n, last)
+	}
+
+	mr.Close()
+	_ = lim.Allow(ctx, PerMinute("strict", 1).StrictMode(), "x")
+	if n, _ := lim.Fallbacks(); n != 0 {
+		t.Fatalf("严格规则拒绝不算放行：%d", n)
+	}
+	before := time.Now()
+	_ = lim.Allow(ctx, PerMinute("loose", 1), "x")
+	_ = lim.Allow(ctx, FixedWindow("fw", 1, time.Hour), "x")
+	n, last := lim.Fallbacks()
+	if n != 2 {
+		t.Fatalf("GCRA 与固定窗口各放行一次，应为 2：%d", n)
+	}
+	if last.Before(before) {
+		t.Fatalf("最近一次时间没更新：%v", last)
+	}
+}

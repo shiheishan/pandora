@@ -41,7 +41,7 @@ paths:
 - 每条幂等路由用自己的 scope 名，只有同一动作的别名路由才共享，否则同一个键在两边会被当成重放。
 
 ## 限流
-- `panel/internal/pkg/ratelimit`：缺省 GCRA（`PerMinute` / `PerWindow`）；产品写死的严格上限（如「每天 5 次」）用 `FixedWindow` 或 `Cooldown`。Redis 故障时普通规则放行，`StrictMode()` 的规则拒绝（注册、找回密码这类用它）；请求已被客户端取消（ctx 已取消）时不再访问后续限流维度，也不走 Redis 故障放行，回 Unavailable；请求到期（deadline）仍按 Redis 的实际结果处理。
+- `panel/internal/pkg/ratelimit`：缺省 GCRA（`PerMinute` / `PerWindow`）；产品写死的严格上限（如「每天 5 次」）用 `FixedWindow` 或 `Cooldown`。Redis 故障时普通规则放行，`StrictMode()` 的规则拒绝（注册、找回密码这类用它）；放行经 `Limiter.fallback` 记日志并计数（`Limiter.Fallbacks`，进程内 `redisx.Degraded`），系统状态页 redis 一项近 10 分钟内有放行就转 warn 写累计次数，不伪装成限流正常（2026-11-13 批 6.1）；请求已被客户端取消（ctx 已取消）时不再访问后续限流维度，也不走 Redis 故障放行，回 Unavailable；请求到期（deadline）仍按 Redis 的实际结果处理。
 - 中间件 `Limiter.Middleware(dims...)` 按声明顺序判，首个超限即停：「间隔」要声明在「总次数」前面。按 IP 的键用 `ByIP` / `ByIPPrefix` / `ByRoute`，不要拿原始路径做键。
 
 ## 防御中心（guard，2026-11-03）

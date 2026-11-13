@@ -96,6 +96,9 @@ func (s *Service) buildComponents(ctx context.Context, now time.Time, db *Databa
 			rc.State, rc.LatencyMS = StateOK, millis(time.Since(start))
 		}
 	}
+	if s.deps.Fallbacks != nil {
+		markFallback(&rc, now, "Redis 不可用，限流降级放行过", s.deps.Fallbacks.RateLimitFallbacks)
+	}
 	out = append(out, rc)
 
 	out = append(out, s.nodeFabricComponent(ctx, now))
@@ -121,6 +124,9 @@ func (s *Service) buildComponents(ctx context.Context, now time.Time, db *Databa
 			sse.Message = "实时广播订阅中断，正在重连"
 		}
 	}
+	if s.deps.Fallbacks != nil {
+		markFallback(&sse, now, "实时推送没发出去过（Redis 不可用）", s.deps.Fallbacks.PublishFailures)
+	}
 	out = append(out, sse)
 
 	out = append(out, backupComponent(backup))
@@ -129,6 +135,26 @@ func (s *Service) buildComponents(ctx context.Context, now time.Time, db *Databa
 	out = append(out, s.diskComponent(), s.jobsComponent(ctx, now), s.queuesComponent(ctx), s.pullComponent(ctx, now), s.certComponent(ctx, now), s.accessComponent(ctx), s.geoDBComponent(now))
 
 	return out
+}
+
+// fallbackWindow 内有过降级，系统状态把对应一项标成 warn；更早的只是历史，不再告警。
+const fallbackWindow = 10 * time.Minute
+
+// markFallback 在近 fallbackWindow 内有降级时给组件补一句说明，正常的改成 warn（down、unknown 保持原状）。
+// 计数只是本进程（serve）的：worker 里没发出去的推送不在这里。
+func markFallback(c *Component, now time.Time, what string, stats func() (int64, time.Time)) {
+	n, last := stats()
+	if n == 0 || last.IsZero() || now.Sub(last) > fallbackWindow {
+		return
+	}
+	msg := fmt.Sprintf("近 %d 分钟内%s，本进程累计 %d 次", int(fallbackWindow.Minutes()), what, n)
+	if c.Message != "" {
+		msg = c.Message + "；" + msg
+	}
+	c.Message = msg
+	if c.State == StateOK {
+		c.State = StateWarn
+	}
 }
 
 // postgresComponent 连不上为 down；连得上但统计没读到为 warn、metrics 空；都好为 ok、三项齐全。
