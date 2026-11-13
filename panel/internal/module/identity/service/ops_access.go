@@ -102,6 +102,10 @@ func higherRisk(a, b string) string {
 	return b
 }
 
+// accessBlocked 是访问明细里「被拦截」那一路的分类：防御中心真拦下（拦截、换假订阅、要求先验证）的请求（2026-11-13）。
+// 行的动作是 guard.<范围>（subscription / site），结果是处置（blocked / honeypot / challenged），Reason 是命中原因。
+const accessBlocked = "blocked"
+
 // accessMaxOffset 是访问明细最多往后翻的条数（加上每页上限 200 不超过 audit 单次最多取的 10000 行）。
 const accessMaxOffset = 9800
 
@@ -141,7 +145,7 @@ func (s *Service) AccessLog(ctx context.Context, q AccessLogQuery) ([]AccessItem
 	outcome := strings.ToLower(strings.TrimSpace(q.Outcome))
 
 	include, exclude, known := auditCategoryFilter(category)
-	if !known && category != "subscribe" {
+	if !known && category != "subscribe" && category != accessBlocked {
 		return nil, errs.Invalid(map[string]string{"category": "不认识的分类"})
 	}
 	switch outcome {
@@ -178,8 +182,9 @@ func (s *Service) AccessLog(ctx context.Context, q AccessLogQuery) ([]AccessItem
 	var err error
 	var audits []auditsvc.AccessEvent
 	var fetches []FetchRecord
+	var hits []BlockedHit
 
-	if category != "subscribe" {
+	if category != "subscribe" && category != accessBlocked {
 		var inc, exc []string
 		if category != "" {
 			inc, exc = include, exclude
@@ -220,7 +225,16 @@ func (s *Service) AccessLog(ctx context.Context, q AccessLogQuery) ([]AccessItem
 		}
 	}
 
-	items := make([]AccessItem, 0, len(audits)+len(fetches))
+	// 被拦截的请求算非成功（「仅错误」分段带上它）；没装配（只在测试里）就不并
+	includeHits := outcome == "" || outcome == "error"
+	if (category == "" || category == accessBlocked) && includeHits && s.blocks != nil {
+		hits, err = s.blocks.BlockedHits(ctx, BlockedHitQuery{IP: ip, FilterUsers: filterActors, UserIDs: actorIDs, Limit: fetchLimit})
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	items := make([]AccessItem, 0, len(audits)+len(fetches)+len(hits))
 	for _, a := range audits {
 		items = append(items, AccessItem{
 			Category:     categoryFromAction(a.Action),
@@ -244,6 +258,18 @@ func (s *Service) AccessLog(ctx context.Context, q AccessLogQuery) ([]AccessItem
 			UserID:    f.UserID,
 			At:        f.At,
 			Ops:       f.Ops,
+		})
+	}
+	for _, h := range hits {
+		items = append(items, AccessItem{
+			Category:  accessBlocked,
+			Action:    "guard." + h.Scope,
+			Outcome:   h.Verdict,
+			Reason:    h.Reason,
+			IP:        h.IP,
+			UserAgent: h.UserAgent,
+			UserID:    h.UserID,
+			At:        h.At,
 		})
 	}
 

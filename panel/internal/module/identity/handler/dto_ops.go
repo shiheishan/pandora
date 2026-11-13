@@ -295,6 +295,8 @@ type accessLogItem struct {
 	OccurredAt      time.Time `json:"occurred_at"`
 	// Ops 为真是我们自己的运维请求，后台标「运维」
 	Ops bool `json:"ops,omitempty"`
+	// Reason 只有被拦截的行有：防御中心的命中原因代号（ip_deny、datacenter_ip 等）
+	Reason string `json:"reason,omitempty"`
 }
 
 // ipClustersResponse 是同源 IP 聚类列表。
@@ -437,6 +439,7 @@ func accessItemFrom(it service.AccessItem) accessLogItem {
 		Outcome:     it.Outcome,
 		OccurredAt:  it.At,
 		Ops:         it.Ops,
+		Reason:      it.Reason,
 	}
 	if it.UserID != nil {
 		row.UserID = it.UserID.String()

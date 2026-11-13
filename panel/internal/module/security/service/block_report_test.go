@@ -28,6 +28,28 @@ func (b *blockSubs) BlockedTokenOwner(_ context.Context, h string) (BlockedSub, 
 	return s, ok, nil
 }
 
+func (b *blockSubs) TokenOwners(_ context.Context, hs []string) (map[string]uuid.UUID, error) {
+	out := map[string]uuid.UUID{}
+	for _, h := range hs {
+		if s, ok := b.valid[h]; ok {
+			out[h] = s.UserID
+		}
+	}
+	return out, nil
+}
+
+func (b *blockSubs) TokenHashesByUsers(_ context.Context, ids []uuid.UUID) ([]string, error) {
+	var out []string
+	for h, s := range b.valid {
+		for _, id := range ids {
+			if s.UserID == id {
+				out = append(out, h)
+			}
+		}
+	}
+	return out, nil
+}
+
 type blockDir map[uuid.UUID]string
 
 func (d blockDir) Emails(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {

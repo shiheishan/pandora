@@ -119,6 +119,8 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['guard.rule.auto_ban', '自动临时封禁来源'],
   ['guard.rule.delete', '删防御名单'],
   ['guard.settings.save', '改防御设置'],
+  ['guard.site', '网站请求被防御拦下'],
+  ['guard.subscription', '订阅拉取被防御拦下'],
   ['guard.trace_mark', '按水印查订阅归属'],
   ['guard.verdict.review', '复核行为判定'],
   ['home.settings_changed', '改门户首页设置'],
@@ -461,7 +463,7 @@ export const ACCESS_PAGE = 50
 /** 实时监控的轮询间隔：审计表不在 SSE 监听里（契约） */
 export const TAIL_MS = 5000
 
-export type AccessView = 'all' | 'error' | 'admin' | 'login' | 'register' | 'subscribe'
+export type AccessView = 'all' | 'error' | 'admin' | 'login' | 'register' | 'subscribe' | 'blocked'
 export const ACCESS_VIEWS: ReadonlyArray<readonly [AccessView, string]> = [
   ['all', '全部'],
   ['error', '仅错误'],
@@ -469,6 +471,7 @@ export const ACCESS_VIEWS: ReadonlyArray<readonly [AccessView, string]> = [
   ['login', '登录'],
   ['register', '注册'],
   ['subscribe', '订阅拉取'],
+  ['blocked', '被拦截'],
 ]
 
 export interface AccessFilter {
@@ -513,10 +516,22 @@ export const CATEGORY_LABEL: Record<AccessCategory, string> = {
   admin: '管理',
   other: '其他',
   subscribe: '订阅',
+  blocked: '被拦截',
 }
 
-/** 订阅拉取的 result（迁移 00017 CHECK）：ok / expired / rate_limited / error / not_found / revoked（00100） */
-const FETCH_RESULT: Record<string, string> = { ok: '成功', expired: '已过期提示', rate_limited: '被限流', error: '失败', not_found: '链接无效', revoked: '旧链接仍被拉取' }
+/** 订阅拉取的 result（迁移 00017 CHECK）：ok / expired / rate_limited / error / not_found / revoked（00100）；
+ *  被拦截行的处置（防御中心 verdict，只并进真拦下的三种）：blocked / honeypot / challenged */
+const FETCH_RESULT: Record<string, string> = {
+  ok: '成功',
+  expired: '已过期提示',
+  rate_limited: '被限流',
+  error: '失败',
+  not_found: '链接无效',
+  revoked: '旧链接仍被拉取',
+  blocked: '已拦',
+  honeypot: '给了假订阅',
+  challenged: '要求先验证',
+}
 
 export type AccessTone = 'ok' | 'warn' | 'bad' | 'none'
 
@@ -525,7 +540,7 @@ export function accessTone(item: Pick<AccessItem, 'outcome'>): AccessTone {
   const o = item.outcome
   if (o === undefined) return 'none'
   if (o === 'success' || o === 'ok') return 'ok'
-  if (o === 'rate_limited') return 'warn'
+  if (o === 'rate_limited' || o === 'challenged') return 'warn'
   return 'bad'
 }
 

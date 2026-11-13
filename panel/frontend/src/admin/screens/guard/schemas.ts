@@ -68,6 +68,9 @@ const eventSchema = z.object({
   token_hash: z.string(),
   /** 按来源网络判的写 AS 名，其余为空串 */
   detail: z.string(),
+  /** 令牌主人（含已吊销的凭据）；没带令牌或认不出为 null 与空串 */
+  user_id: z.string().nullable(),
+  email: z.string(),
 })
 export type GuardEvent = z.output<typeof eventSchema>
 export const eventsResponse = z.object({ events: z.array(eventSchema), total: z.number().int() })

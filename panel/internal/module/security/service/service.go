@@ -550,6 +550,9 @@ type Event struct {
 	UserAgent string
 	TokenHash string
 	Detail    string
+	// UserID / Email 是令牌主人（按令牌哈希反查，含已吊销的凭据）；没带令牌、认不出或反查失败时为空
+	UserID *uuid.UUID
+	Email  string
 }
 
 // EventFilter 是事件列表的筛选。
@@ -568,6 +571,7 @@ func (s *Service) ListEvents(ctx context.Context, f EventFilter) ([]Event, int64
 	for _, e := range rows {
 		out = append(out, Event{ID: e.ID, At: e.At, Scope: e.Scope, Verdict: e.Verdict, Reason: e.Reason, IP: e.IP, UserAgent: e.UserAgent, TokenHash: e.TokenHash, Detail: e.Detail})
 	}
+	s.fillOwners(ctx, out)
 	return out, total, nil
 }
 

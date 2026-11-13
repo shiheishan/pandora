@@ -460,6 +460,34 @@ func (a guardBlockedSubs) BlockedTokenOwner(ctx context.Context, hashHex string)
 	return securitysvc.BlockedSub(b), ok, err
 }
 
+// TokenOwners 转给 subscription：按令牌哈希批量认主人，给拦截记录标账号。
+func (a guardBlockedSubs) TokenOwners(ctx context.Context, hashHexes []string) (map[string]uuid.UUID, error) {
+	return a.s.TokenOwners(ctx, hashHexes)
+}
+
+// TokenHashesByUsers 转给 subscription：访问日志按账号筛被拦记录时取他名下的令牌哈希。
+func (a guardBlockedSubs) TokenHashesByUsers(ctx context.Context, userIDs []uuid.UUID) ([]string, error) {
+	return a.s.TokenHashesByUsers(ctx, userIDs)
+}
+
+// accessBlocksAdapter 把防御中心拦下的请求交给 identity 的访问日志（「被拦截」分段）。
+type accessBlocksAdapter struct{ s *securitysvc.Service }
+
+var _ identitysvc.AccessBlocks = accessBlocksAdapter{}
+
+// BlockedHits 转给 security 的 HitEvents；两边字段一一对应。
+func (a accessBlocksAdapter) BlockedHits(ctx context.Context, q identitysvc.BlockedHitQuery) ([]identitysvc.BlockedHit, error) {
+	rows, err := a.s.HitEvents(ctx, securitysvc.HitQuery(q))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]identitysvc.BlockedHit, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, identitysvc.BlockedHit(r))
+	}
+	return out, nil
+}
+
 // guardFetches 把订阅拉取日志按来源 IP 聚合的头部交给防御中心做归属分析（经 subscription 现成的溯源读）。
 type guardFetches struct{ s *subsvc.Service }
 

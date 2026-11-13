@@ -96,6 +96,9 @@ type Service struct {
 
 	// 溯源总览（trace.go）：拉取这一路由 subscription 实现，装配时注入。
 	traceFetches TraceFetches
+
+	// 访问日志的「被拦截」一路（ops_access.go）：security 实现，装配时注入。
+	blocks AccessBlocks
 }
 
 // New 构造 identity service。keys 用于验证码、收件目标与限流键的 HMAC；rdb 存改密失败计数；
@@ -264,6 +267,7 @@ func (s *Service) MissingPorts() []string {
 		{"CommissionVoider", s.voidCommission != nil},
 		{"TelegramUnbinder", s.tgUnbind != nil},
 		{"TraceFetches", s.traceFetches != nil},
+		{"AccessBlocks", s.blocks != nil},
 	} {
 		if !p.ok {
 			out = append(out, p.name)

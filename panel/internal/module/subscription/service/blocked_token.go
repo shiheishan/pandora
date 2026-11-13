@@ -55,3 +55,45 @@ func (s *Service) BlockedTokenOwner(ctx context.Context, hashHex string) (Blocke
 	}
 	return out, true, nil
 }
+
+// tokenOwnersMax 是一次按令牌哈希反查主人最多收的个数（防御事件一页、访问日志一页都远小于它）。
+const tokenOwnersMax = 500
+
+// TokenOwners 按令牌哈希（十六进制，同 BlockedTokenOwner）批量找订阅主人，含已吊销的凭据；
+// 给防御中心的拦截记录与访问日志标「是谁」。认不出的哈希不在结果里。一条 SQL。
+func (s *Service) TokenOwners(ctx context.Context, hexes []string) (map[string]uuid.UUID, error) {
+	out := map[string]uuid.UUID{}
+	sums := make([][]byte, 0, len(hexes))
+	for _, h := range hexes {
+		if len(sums) >= tokenOwnersMax {
+			break
+		}
+		if b, err := hex.DecodeString(h); err == nil && len(b) == 32 {
+			sums = append(sums, b)
+		}
+	}
+	rows, err := s.repo.TokenOwners(ctx, sums)
+	if err != nil {
+		return nil, subErr(err)
+	}
+	for k, id := range rows {
+		out[hex.EncodeToString([]byte(k))] = id
+	}
+	return out, nil
+}
+
+// tokenHashesMax 是按用户取令牌哈希最多回几个（访问日志按账号筛被拦记录用；一个人通常只有几条凭据）。
+const tokenHashesMax = 2000
+
+// TokenHashesByUsers 取这些用户名下全部凭据（含已吊销）的令牌哈希（十六进制），最多 tokenHashesMax 个。
+func (s *Service) TokenHashesByUsers(ctx context.Context, userIDs []uuid.UUID) ([]string, error) {
+	rows, err := s.repo.TokenHashesByUsers(ctx, userIDs, tokenHashesMax)
+	if err != nil {
+		return nil, subErr(err)
+	}
+	out := make([]string, 0, len(rows))
+	for _, b := range rows {
+		out = append(out, hex.EncodeToString(b))
+	}
+	return out, nil
+}

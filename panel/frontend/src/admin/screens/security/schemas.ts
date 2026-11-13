@@ -36,7 +36,7 @@ export const auditResponse = z.object({ events: z.array(auditEventSchema), total
 // ---------------------------------------------------------------------------
 // 访问日志（安全事件：audit_events 与 subscription_fetch_log 两路归并）
 // ---------------------------------------------------------------------------
-const ACCESS_CATEGORIES = ['login', 'register', 'reset_password', 'order', 'payment', 'ticket', 'admin', 'other', 'subscribe'] as const
+const ACCESS_CATEGORIES = ['login', 'register', 'reset_password', 'order', 'payment', 'ticket', 'admin', 'other', 'subscribe', 'blocked'] as const
 export type AccessCategory = (typeof ACCESS_CATEGORIES)[number]
 
 const accessItemSchema = z.object({
@@ -51,8 +51,10 @@ const accessItemSchema = z.object({
   geo: z.string().optional(),
   network_kind: z.string().optional(),
   user_agent: z.string().optional(),
-  /** 审计四种结果之一，或订阅拉取的原始 result（ok 即成功） */
+  /** 审计四种结果之一，或订阅拉取的原始 result（ok 即成功），或被拦截行的处置（blocked / honeypot / challenged） */
   outcome: z.string().optional(),
+  /** 只有被拦截的行有：防御中心的命中原因代号 */
+  reason: z.string().optional(),
   occurred_at: z.string(),
   /** 我们自己的运维请求（带对了运维令牌），统计不算它，行上标「运维」 */
   ops: z.boolean().optional(),

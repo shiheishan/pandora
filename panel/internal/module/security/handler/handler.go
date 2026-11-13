@@ -259,6 +259,9 @@ type eventDTO struct {
 	Detail string `json:"detail"`
 	// TokenHash 只给前 12 位，够认同一个令牌、又拼不出名单条目
 	TokenHash string `json:"token_hash"`
+	// UserID / Email 是令牌主人（含已吊销的凭据）；认不出为 null 与空串
+	UserID *uuid.UUID `json:"user_id"`
+	Email  string     `json:"email"`
 }
 
 type eventsResponse struct {
@@ -279,11 +282,7 @@ func (h *Handler) listEvents(c *gin.Context) {
 	}
 	out := eventsResponse{Events: make([]eventDTO, 0, len(rows)), Total: total}
 	for _, e := range rows {
-		d := eventDTO{ID: e.ID, At: e.At, Scope: e.Scope, Verdict: e.Verdict, Reason: e.Reason, IP: e.IP, UserAgent: e.UserAgent, TokenHash: e.TokenHash, Detail: e.Detail}
-		if len(d.TokenHash) > 12 {
-			d.TokenHash = d.TokenHash[:12]
-		}
-		out.Events = append(out.Events, d)
+		out.Events = append(out.Events, eventToDTO(e))
 	}
 	httpx.OK(c, out)
 }

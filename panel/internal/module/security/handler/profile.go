@@ -123,7 +123,7 @@ func timePtr(t time.Time) *time.Time {
 }
 
 func eventToDTO(e service.Event) eventDTO {
-	d := eventDTO{ID: e.ID, At: e.At, Scope: e.Scope, Verdict: e.Verdict, Reason: e.Reason, IP: e.IP, UserAgent: e.UserAgent, TokenHash: e.TokenHash, Detail: e.Detail}
+	d := eventDTO{ID: e.ID, At: e.At, Scope: e.Scope, Verdict: e.Verdict, Reason: e.Reason, IP: e.IP, UserAgent: e.UserAgent, TokenHash: e.TokenHash, Detail: e.Detail, UserID: e.UserID, Email: e.Email}
 	if len(d.TokenHash) > 12 {
 		d.TokenHash = d.TokenHash[:12]
 	}

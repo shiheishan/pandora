@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { href, navigate, useHashLocation } from '../../../core/router'
 import { Button, Checkbox, Empty, FilterTabs, QueryView, Tag } from '../../../ui'
 import { BulkAction, BulkBar, StatusDot } from '../../kit'
+import { reasonLabel as guardReasonLabel } from '../guard/logic'
 import type { RuleAction } from '../guard/schemas'
 import { AccessExportButton, AccessPresetBar, AddIpsDialog } from './AccessTools'
 import { DebouncedInput } from './DebouncedInput'
@@ -210,6 +211,7 @@ function AccessRow({ item, picked, onPick }: { item: AccessItem; picked: boolean
             {actionText !== item.action && <span className={css.logCode}>{item.action}</span>}
           </span>
         )}
+        {item.reason && <span className={css.logAction}>{` · ${guardReasonLabel(item.reason)}`}</span>}
       </span>
     </div>
   )

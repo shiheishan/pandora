@@ -114,6 +114,8 @@ const profileEventSchema = z.object({
   user_agent: z.string(),
   token_hash: z.string(),
   detail: z.string(),
+  user_id: z.string().nullable(),
+  email: z.string(),
 })
 
 export const ipProfileResponse = z.object({

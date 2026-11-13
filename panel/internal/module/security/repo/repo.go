@@ -164,6 +164,31 @@ func (r *Repo) ListEvents(ctx context.Context, f EventFilter) ([]model.Event, in
 	return rows, total, err
 }
 
+// HitFilter 是访问日志「被拦截」一路的筛选：Verdicts 必填；IP 非空按来源 IP；FilterTokens 为真时只看 Tokens 这些令牌哈希
+// （空就一条都没有，调用方不该来查）。
+type HitFilter struct {
+	Verdicts     []string
+	IP           string
+	FilterTokens bool
+	Tokens       []string
+	Limit        int
+}
+
+// HitEvents 按时间倒序取真拦下（或换了假订阅、要求先验证）的事件，一条 SQL；
+// 按来源 IP 走 guard_events_ip_idx，按令牌走 guard_events_token_idx（00152），都不带时走 guard_events_at_idx。
+func (r *Repo) HitEvents(ctx context.Context, f HitFilter) ([]model.Event, error) {
+	q := r.d.Conn(ctx).Model(&model.Event{}).Where("verdict IN ?", f.Verdicts)
+	if f.IP != "" {
+		q = q.Where("ip = ?", f.IP)
+	}
+	if f.FilterTokens {
+		q = q.Where("token_hash <> '' AND token_hash IN ?", f.Tokens)
+	}
+	var rows []model.Event
+	err := q.Order("at DESC, id DESC").Limit(f.Limit).Find(&rows).Error
+	return rows, err
+}
+
 // HourlySince 读 since 之后的小时汇总。
 func (r *Repo) HourlySince(ctx context.Context, since time.Time) ([]model.Hourly, error) {
 	var rows []model.Hourly

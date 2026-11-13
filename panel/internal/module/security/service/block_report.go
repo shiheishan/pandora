@@ -48,11 +48,15 @@ type BlockedSub struct {
 }
 
 // BlockedSubs 按令牌哈希（TokenHash 的十六进制）找回能用的那份订阅；令牌不存在或失效回 false。
+// TokenOwners 按令牌哈希批量认主人（含已吊销的凭据），给拦截记录标「是谁」；认不出的不在结果里。
+// TokenHashesByUsers 反过来取这些用户名下全部凭据的令牌哈希（访问日志按账号筛被拦记录用）。
 type BlockedSubs interface {
 	BlockedTokenOwner(ctx context.Context, hashHex string) (BlockedSub, bool, error)
+	TokenOwners(ctx context.Context, hashHexes []string) (map[string]uuid.UUID, error)
+	TokenHashesByUsers(ctx context.Context, userIDs []uuid.UUID) ([]string, error)
 }
 
-// UseBlockedSubs 接上拦截报告查订阅的端口。可选：没接时不出报告（开关打开也一样），所以不进 MissingPorts。
+// UseBlockedSubs 接上拦截报告与拦截记录认主人用的端口。可选：没接时不出报告（开关打开也一样）、拦截记录不标账号，所以不进 MissingPorts。
 func (s *Service) UseBlockedSubs(b BlockedSubs) { s.blockedSubs = b }
 
 type blockHit struct {

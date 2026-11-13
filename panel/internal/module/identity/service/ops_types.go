@@ -276,7 +276,36 @@ type AccessItem struct {
 	At              time.Time
 	// Ops 为真是我们自己的运维请求（带对了运维令牌），后台标「运维」
 	Ops bool
+	// Reason 只有被拦截的行（Category blocked）有：防御中心的命中原因代号
+	Reason string
 }
+
+// BlockedHitQuery 是访问日志「被拦截」一路的筛选（语义同 FetchQuery 的 IP 与 FilterUsers）。
+type BlockedHitQuery struct {
+	IP          string
+	FilterUsers bool
+	UserIDs     []uuid.UUID
+	Limit       int
+}
+
+// BlockedHit 是防御中心真拦下（含换假订阅、要求先验证）的一次请求；UserID 是令牌主人，认不出为空。
+type BlockedHit struct {
+	At        time.Time
+	Scope     string
+	Verdict   string
+	Reason    string
+	IP        string
+	UserAgent string
+	UserID    *uuid.UUID
+}
+
+// AccessBlocks 由 app 适配器包 security 实现：把防御中心拦下的请求并进访问日志（2026-11-13）。
+type AccessBlocks interface {
+	BlockedHits(ctx context.Context, q BlockedHitQuery) ([]BlockedHit, error)
+}
+
+// UseAccessBlocks 只在启动装配时调用（不并发安全）。
+func (s *Service) UseAccessBlocks(b AccessBlocks) { s.blocks = b }
 
 // IPCluster 是一个同源 IP 聚类（近 90 天同一来源 IP 关联到多个用户账号）。
 type IPCluster struct {

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { MockContext, MockModule } from '../types.ts'
 import { recordAdminAudit } from './security.ts'
+import { userStore } from './users.ts'
 
 // ---------------------------------------------------------------------------
 // 防御中心：行为判定、案件、溯源、配置模拟（镜像 guard/handler/behavior.go、profile.go）
@@ -260,7 +261,8 @@ export const guardBehavior: MockModule = {
       })
     },
     'GET /v1/guard/profile/account/:user_id': (ctx) => {
-      const u = users.find((x) => x.id === ctx.params.user_id)
+      // Go 按 id 找任何账号：拦截记录的「账号」列链到用户表里的人，这里也认用户表
+      const u = users.find((x) => x.id === ctx.params.user_id) ?? userStore.find((x) => x.id === ctx.params.user_id)
       if (!u) return notFound(ctx)
       ctx.send(200, {
         user_id: u.id,

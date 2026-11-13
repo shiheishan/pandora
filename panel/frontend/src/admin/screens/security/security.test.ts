@@ -197,6 +197,15 @@ describe('access log', () => {
     expect(accessOutcomeLabel({})).toBe('—')
   })
 
+  it('names the blocked segment and the three dispositions guard merges in', () => {
+    expect(accessQuery({ view: 'blocked', ip: '', user: '' }, 0)).toMatchObject({ category: 'blocked', outcome: undefined })
+    expect(accessOutcomeLabel({ outcome: 'blocked' })).toBe('已拦')
+    expect(accessOutcomeLabel({ outcome: 'honeypot' })).toBe('给了假订阅')
+    expect(accessOutcomeLabel({ outcome: 'challenged' })).toBe('要求先验证')
+    expect(accessTone({ outcome: 'blocked' })).toBe('bad')
+    expect(accessTone({ outcome: 'challenged' })).toBe('warn')
+  })
+
   it('puts the account in the row: email, short id, anonymous trial login or anonymous', () => {
     expect(accessUser({ user_email: 'a@example.test', user_id: 'u1' })).toBe('a@example.test')
     expect(accessAccount({ user_email: 'a@example.test', user_id: 'u1' })).toEqual({ prefix: '', label: 'a@example.test', userId: 'u1' })

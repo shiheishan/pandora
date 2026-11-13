@@ -731,7 +731,24 @@ const CATEGORY_RULES: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['ticket', ['ticket.']],
 ]
 const categoryOf = (action: string) => CATEGORY_RULES.find(([, ps]) => ps.some((p) => action.startsWith(p)))?.[0] ?? 'other'
-const KNOWN_CATEGORIES = new Set([...CATEGORY_RULES.map(([c]) => c), 'other', 'subscribe'])
+const KNOWN_CATEGORIES = new Set([...CATEGORY_RULES.map(([c]) => c), 'other', 'subscribe', 'blocked'])
+
+/** 防御中心拦下的请求（访问日志「被拦截」一路，照 Go security 的 HitEvents）：guard.ts 登记，这里不反向 import */
+export interface GuardHit {
+  at: string
+  scope: string
+  verdict: string
+  reason: string
+  ip: string
+  user_agent: string
+  user_id: string | null
+}
+let guardHits: () => GuardHit[] = () => []
+export function setGuardHitSource(fn: () => GuardHit[]): void {
+  guardHits = fn
+}
+/** 只并真拦下的三种（Go 的 hitVerdicts） */
+const HIT_VERDICTS = new Set(['blocked', 'honeypot', 'challenged'])
 
 type AccessItem = Record<string, string>
 /** omitempty：空串的键不出现 */
@@ -778,7 +795,7 @@ function accessList(ctx: MockContext, exportAll = false): MockResult {
   const fetchUserHit = (userId: string | undefined) => ids === null || (userId !== undefined && ids.has(userId))
 
   const items: Array<Record<string, string | boolean> & { occurred_at: string }> = []
-  if (category !== 'subscribe') {
+  if (category !== 'subscribe' && category !== 'blocked') {
     for (const r of audit) {
       if (category && categoryOf(r.action) !== category) continue
       if (ip && r.source_ip !== ip) continue
@@ -795,6 +812,19 @@ function accessList(ctx: MockContext, exportAll = false): MockResult {
       if (outcome === 'error' && f.result === 'ok') continue
       const g = geoOf(f.ip)
       items.push({ ...compact({ category: 'subscribe', action: 'subscription.fetch', user_id: f.user?.id ?? '', user_email: f.user?.email ?? '', ip: f.ip, geo: g.geo, network_kind: g.kind, user_agent: f.ua, outcome: f.result }), ...(f.ops ? { ops: true } : {}), occurred_at: f.at })
+    }
+  }
+  if ((category === '' || category === 'blocked') && ['', 'error'].includes(outcome)) {
+    for (const h of guardHits()) {
+      if (!HIT_VERDICTS.has(h.verdict)) continue
+      if (ip && h.ip !== ip) continue
+      // 按账号筛时只认得出带令牌的（Go 先取账号名下的令牌哈希）
+      if (ids !== null && (h.user_id === null || !ids.has(h.user_id))) continue
+      const g = geoOf(h.ip)
+      items.push({
+        ...compact({ category: 'blocked', action: `guard.${h.scope}`, user_id: h.user_id ?? '', user_email: emailOf(h.user_id) ?? '', ip: h.ip, geo: g.geo, network_kind: g.kind, user_agent: h.user_agent, outcome: h.verdict, reason: h.reason }),
+        occurred_at: h.at,
+      })
     }
   }
   items.sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))

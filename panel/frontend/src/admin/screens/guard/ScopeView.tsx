@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { formatDateTime } from '../../../core/format'
-import { navigate } from '../../../core/router'
+import { href, navigate } from '../../../core/router'
 import { useMutation } from '@tanstack/react-query'
 import { useApi } from '../../../shell/runtime'
 import { Card, Menu, Pager, QueryView, Segmented, Select, StatStrip, Table, Tag, useToast, type TableColumn } from '../../../ui'
@@ -156,7 +156,18 @@ function Events({ scope }: { scope: Scope }) {
         </>
       ),
     },
-    { key: 'token', header: '令牌', width: '130px', hideOnMobile: true, render: (e) => <span className={`${css.mono} ${css.muted}`}>{e.token_hash ? `${e.token_hash}…` : '—'}</span> },
+    {
+      key: 'account',
+      header: '账号',
+      render: (e) =>
+        e.user_id ? (
+          <a className={`${css.link} ${css.ellipsis}`} href={href('/security/todo/trace', { account: e.user_id })} title={`溯源 ${e.email || e.user_id}`}>
+            {e.email || '已注销的账号'}
+          </a>
+        ) : (
+          <span className={`${css.mono} ${css.muted}`}>{e.token_hash ? `${e.token_hash}…` : '—'}</span>
+        ),
+    },
     { key: 'verdict', header: '结果', width: '120px', render: (e) => <Tag tone={VERDICT_TONE[e.verdict]}>{VERDICT_LABEL[e.verdict]}</Tag> },
     {
       key: 'actions',

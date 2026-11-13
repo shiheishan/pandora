@@ -96,6 +96,22 @@ describe('mock api · admin security and operations', () => {
     expect((accessResponse.parse(await json(await call('GET', '/v1/access-log?limit=2&offset=1')))).items).toHaveLength(2)
   })
 
+  it('merges guard hits as the blocked segment (only real dispositions, owner by token)', async () => {
+    const blocked = accessResponse.parse(await json(await call('GET', '/v1/access-log?category=blocked&limit=200'))).items
+    expect(blocked.length).toBeGreaterThan(0)
+    expect(blocked.every((i) => i.category === 'blocked' && i.action?.startsWith('guard.') && ['blocked', 'honeypot', 'challenged'].includes(i.outcome ?? '') && Boolean(i.reason))).toBe(true)
+    const owned = blocked.find((i) => i.user_id)!
+    expect(owned.user_email).toBeTruthy()
+    const mine = accessResponse.parse(await json(await call('GET', `/v1/access-log?category=blocked&user=${owned.user_id}&limit=200`))).items
+    expect(mine.length).toBeGreaterThan(0)
+    expect(mine.every((i) => i.user_id === owned.user_id)).toBe(true)
+    // 「仅错误」带上被拦截的；只看成功时没有
+    const errors = accessResponse.parse(await json(await call('GET', '/v1/access-log?outcome=error&limit=200'))).items
+    expect(errors.some((i) => i.category === 'blocked')).toBe(true)
+    const ok = accessResponse.parse(await json(await call('GET', '/v1/access-log?category=blocked&outcome=success&limit=200'))).items
+    expect(ok).toHaveLength(0)
+  })
+
   it('links accounts into rings by signup IP and same device + IP', async () => {
     const r = ringsResponse.parse(await json(await call('GET', '/v1/risk/rings')))
     expect(r.total).toBe(r.rings.length)

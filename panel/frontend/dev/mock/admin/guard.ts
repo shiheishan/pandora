@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { MockContext, MockModule } from '../types.ts'
-import { recordAdminAudit } from './security.ts'
+import { recordAdminAudit, setGuardHitSource } from './security.ts'
+import { userStore } from './users.ts'
 
 // ---------------------------------------------------------------------------
 // 防御中心（镜像 guard/handler/handler.go + service/service.go）
@@ -75,19 +76,29 @@ interface Event {
   user_agent: string
   token_hash: string
   detail: string
+  user_id: string | null
+  email: string
 }
+
+// 令牌 tok-0…tok-3 是用户表前四位的订阅（Go 按令牌哈希反查主人），tok-4…tok-6 认不出（扫描器乱猜的）
+const tokenOwner = (i: number) => (i % 7 < 4 ? userStore[i % 7] : undefined)
 
 const events: Event[] = Array.from({ length: 36 }, (_, i) => ({
   id: randomUUID(),
   at: new Date(Date.now() - (i * 37 + 3) * 60_000).toISOString(),
   scope: (i % 6 === 5 ? 'site' : 'subscription') as 'subscription' | 'site',
-  verdict: (REASONS[i % REASONS.length] === 'score_honeypot' ? 'would_honeypot' : 'would_block') as Event['verdict'],
+  // 每 4 条有 1 条是切拦截模式之后真拦下的（访问日志「被拦截」分段只看这些）
+  verdict: (REASONS[i % REASONS.length] === 'score_honeypot' ? (i % 4 === 0 ? 'honeypot' : 'would_honeypot') : i % 4 === 0 ? 'blocked' : 'would_block') as Event['verdict'],
   reason: REASONS[i % REASONS.length]!,
   ip: IPS[i % IPS.length]!,
   user_agent: UAS[i % UAS.length]!,
   token_hash: sha(`tok-${i % 7}`).slice(0, 12),
+  user_id: tokenOwner(i)?.id ?? null,
+  email: tokenOwner(i)?.email ?? '',
   detail: REASONS[i % REASONS.length] === 'datacenter_ip' ? AS_NAMES[i % AS_NAMES.length]! : REASONS[i % REASONS.length] === 'score_honeypot' ? '65 分：ua_script、datacenter' : '',
 }))
+
+setGuardHitSource(() => events.map((e) => ({ at: e.at, scope: e.scope, verdict: e.verdict, reason: e.reason, ip: e.ip, user_agent: e.user_agent, user_id: e.user_id })))
 
 function overview(hours: number) {
   const now = Date.now()
