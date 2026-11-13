@@ -1,0 +1,101 @@
+package service
+
+// 分销中心的读与换链接：没配分销专用组时不许开、列表不给链接；配了以后链接出在分销域名上；
+// 按链接认得出自己的分销订阅、认不出别人的；换链接后旧链接认不出、新链接认得出。
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+)
+
+func TestResellerReadsAndRotate(t *testing.T) {
+	de := newDeliveryEnv(t, true)
+	ctx := de.txCtx()
+	owner, other := newUser(t, de.env, ctx), newUser(t, de.env, ctx)
+	planID, versionID := newPlan(t, de.env, ctx, quotaSpec{MetricTraffic, PeriodCycle, i64(10 * gib)})
+	open := func(user uuid.UUID, label string) Subscription {
+		t.Helper()
+		sub, err := de.svc.Provision(ctx, Provision{
+			UserID: user, PlanID: planID, PlanVersionID: versionID, Price: monthly(), Label: label,
+			Actor: Actor{Kind: ActorSystem}, Reseller: true,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sub
+	}
+	a, b := open(owner, "订单 1001"), open(owner, "订单 1002")
+	theirs := open(other, "别人的")
+
+	if err := de.svc.ResellerReady(ctx); !errors.Is(err, ErrResellerDomainMissing) {
+		t.Fatalf("没配分销专用组应不许开，got %v", err)
+	}
+	page, err := de.svc.ResellerSubscriptions(ctx, owner, ResellerFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 2 || len(page.Items) != 2 || page.Items[0].Link != "" {
+		t.Fatalf("没配分销专用组时不给链接: %+v", page)
+	}
+
+	// 配上：零售缺省组 + 分销专用组
+	if _, err := de.svc.AdminSaveDomainConfig(adminCtx(ctx, uuid.New()), []DomainGroupInput{
+		{Name: "缺省", IsDefault: true, Domains: []Domain{{BaseURL: "https://sub.example.test", Weight: 1}}},
+		{Name: "分销", IsReseller: true, Domains: []Domain{{BaseURL: "https://r.example.test", Weight: 1}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	de.svc.extras.snap.Store(nil)
+	if err := de.svc.ResellerReady(ctx); err != nil {
+		t.Fatalf("配好后应可以开: %v", err)
+	}
+	page, err = de.svc.ResellerSubscriptions(ctx, owner, ResellerFilter{Q: "1002"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 1 || page.Items[0].ID != b.ID || page.Items[0].State != "pending" ||
+		!strings.HasPrefix(page.Items[0].Link, "https://r.example.test/"+testPrefix+"/") || page.Items[0].TrafficLimit == nil {
+		t.Fatalf("按备注搜、链接出在分销域名: %+v", page.Items)
+	}
+	if page, err = de.svc.ResellerSubscriptions(ctx, owner, ResellerFilter{State: "live"}); err != nil || page.Total != 0 {
+		t.Fatalf("待激活的不算生效: %+v %v", page, err)
+	}
+	if _, err := de.svc.ResellerSubscriptions(ctx, owner, ResellerFilter{State: "bogus"}); err == nil {
+		t.Fatal("非法状态应 422")
+	}
+
+	linkA := "https://r.example.test/" + testPrefix + "/" + de.tokenOf(t, ctx, a.ID)
+	theirLink := "https://r.example.test/" + testPrefix + "/" + de.tokenOf(t, ctx, theirs.ID)
+	got, err := de.svc.ResellerResolveLinks(ctx, owner, []string{linkA + ".yaml", theirLink, "nonsense"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[linkA+".yaml"] != a.ID {
+		t.Fatalf("只认得出自己的: %+v", got)
+	}
+
+	newLink, err := de.svc.ResellerRotate(ctx, a.ID, owner, Actor{Kind: ActorUser, ID: &owner})
+	if err != nil {
+		t.Fatalf("换链接: %v", err)
+	}
+	if newLink == linkA || !strings.HasPrefix(newLink, "https://r.example.test/") {
+		t.Fatalf("新链接 %q", newLink)
+	}
+	got, err = de.svc.ResellerResolveLinks(ctx, owner, []string{linkA, newLink})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got[linkA]; ok || got[newLink] != a.ID {
+		t.Fatalf("换链接后旧的认不出、新的认得出: %+v", got)
+	}
+	if _, err := de.svc.ResellerRotate(ctx, theirs.ID, owner, Actor{Kind: ActorUser, ID: &owner}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("换别人的应 not found，got %v", err)
+	}
+	c, err := de.svc.ResellerCountsOf(ctx, owner)
+	if err != nil || c.Pending != 2 {
+		t.Fatalf("份数: %+v %v", c, err)
+	}
+}

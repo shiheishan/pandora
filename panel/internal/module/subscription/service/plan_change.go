@@ -43,7 +43,7 @@ func (s *Service) ChangePlan(ctx context.Context, in PlanChange) (PlanChangeResu
 			return err
 		}
 		now := s.clock()
-		if StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, now) == StateEnded {
+		if StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, m.ActivationPending, now) == StateEnded {
 			return ErrRenewalWindowClosed
 		}
 		start := now

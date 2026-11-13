@@ -40,6 +40,8 @@ const (
 	EventPeriodEndSet = "period_end_set"
 	// EventQuotaLimitSet 是后台改一行配额的当期上限；状态不变
 	EventQuotaLimitSet = "quota_limit_set"
+	// EventFirstUse 是分销订阅被客户第一次拉取、从待激活转为开始计时（周期与配额窗口整体平移到那一刻）；状态不变
+	EventFirstUse = "first_use"
 )
 
 // 流量重置原因。
@@ -167,8 +169,11 @@ type Subscription struct {
 	ProxyUUID     uuid.UUID
 	NodeUID       int64
 	SourceOrderID *uuid.UUID
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	// Reseller 为真是分销订阅；ActivationPending 为真是还没被客户第一次拉取（周期没开始算，PeriodStart/End 是占位）
+	Reseller          bool
+	ActivationPending bool
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 }
 
 // Quota 是一行配额余额。Limit 为 nil 表示不限；Bonus 是本期送的量；Remaining = Limit + Bonus − Consumed（不限时为 nil）。
@@ -252,6 +257,8 @@ type Provision struct {
 	Label string
 	// Actor 写进 activated 事件（订单结算 payment，礼品卡 user，后台 admin）
 	Actor Actor
+	// Reseller 为真开成分销订阅：待激活（客户第一次拉取才开始算周期）、不进门户与零售路径。只有分销订单结算传
+	Reseller bool
 }
 
 // Renewal 是在原订阅上续一期的输入（续费订单、同套餐的订阅套餐卡）。只许订阅套餐（一次性回 ErrRenewOneTime）。
@@ -269,6 +276,8 @@ type Renewal struct {
 	Actor          Actor
 	// Source 写进 renewed 事件：order 或 gift_card
 	Source string
+	// Reseller 为真是分销续费：只认 UserID 名下的分销订阅（零售续费碰不到分销订阅，反过来也一样）
+	Reseller bool
 }
 
 // RenewalResult 是一次续期的结果。

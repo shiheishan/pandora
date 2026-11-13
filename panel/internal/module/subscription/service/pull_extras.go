@@ -191,8 +191,18 @@ func liveRequest(in liveInput) render.Request {
 }
 
 // subscribeURLFor 是 Surfboard、Surge 托管配置里写的订阅链接：用户所在组里基础权重最高的订阅域名（托管配置要固定地址，不随机），
-// 没有组用面板对外地址 fallback。
-func subscribeURLFor(ex *extrasSnapshot, userGroupID *uuid.UUID, fallback, prefix, token string) string {
+// 没有组用面板对外地址 fallback。分销订阅只用分销专用组，没有就回空串（渲染层去掉含链接的行），绝不回落到面板地址。
+func subscribeURLFor(ex *extrasSnapshot, reseller bool, userGroupID *uuid.UUID, fallback, prefix, token string) string {
+	if reseller {
+		if ex == nil {
+			return ""
+		}
+		g := ex.domains.resellerGroup()
+		if g == nil {
+			return ""
+		}
+		return linkURL(stableBaseURL(g), prefix, token)
+	}
 	base := fallback
 	if ex != nil {
 		if g := ex.domains.groupFor(userGroupID); g != nil {

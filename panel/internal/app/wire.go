@@ -44,6 +44,8 @@ import (
 	promosvc "github.com/aegispanel/aegis/internal/module/promo/service"
 	reportrepo "github.com/aegispanel/aegis/internal/module/report/repo"
 	reportsvc "github.com/aegispanel/aegis/internal/module/report/service"
+	resellerrepo "github.com/aegispanel/aegis/internal/module/reseller/repo"
+	resellersvc "github.com/aegispanel/aegis/internal/module/reseller/service"
 	securityrepo "github.com/aegispanel/aegis/internal/module/security/repo"
 	securitysvc "github.com/aegispanel/aegis/internal/module/security/service"
 	settingsrepo "github.com/aegispanel/aegis/internal/module/settings/repo"
@@ -92,6 +94,7 @@ type services struct {
 	fleet      *fleetsvc.Service
 	access     *accesssvc.Service
 	content    *contentsvc.Service
+	reseller   *resellersvc.Service
 	appearance *appearancesvc.Service
 	support    *supportsvc.Service
 	webhook    *webhooksvc.Service
@@ -475,6 +478,12 @@ func buildServices(r *runtime) (*services, error) {
 	settingsSvc.UseHomeChangeListener(homeSnap)
 	// 门户建单查购买限制（每人未支付订单数、每人订阅数），每次现查 settings
 	orderSvc.UsePurchaseLimits(settingsSvc)
+	// 分销中心：分销商与申请归 reseller；开、续、退款走 order，订阅列表与换链接走 subscription，设置每次现查 settings；
+	// 分销订阅在 App 里的配置名取分销商的品牌名（subscription 的 ResellerBrands 端口）
+	resellerSvc := resellersvc.New(resellerrepo.New(r.db), txm, auditSvc, resellersvc.Deps{
+		Settings: settingsSvc, Users: identitySvc, Orders: orderSvc, Subs: subSvc, Balances: ledgerSvc, Idem: idemSvc,
+	})
+	subSvc.UseResellerBrands(resellerSvc)
 
 	// 装配自检：所有带 Use* 注入的 service 在这里统一检查必需端口（各自的 MissingPorts），缺了就拒绝启动
 	if err := checkPorts([]portCheck{
@@ -509,6 +518,7 @@ func buildServices(r *runtime) (*services, error) {
 		fleet:      fleetSvc,
 		access:     accessSvc,
 		content:    contentSvc,
+		reseller:   resellerSvc,
 		appearance: appearanceSvc,
 		support:    supportSvc,
 		webhook:    webhookSvc,

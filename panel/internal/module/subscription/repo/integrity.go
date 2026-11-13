@@ -39,14 +39,14 @@ func (r *Repo) LiveSubscriptionsByPlan(ctx context.Context, now time.Time, exclu
 	return out, nil
 }
 
-// ExpireOverdueRows 找到期时间早于 before 仍是 active 的订阅（到期扫描该改 expired 而没改）。
+// ExpireOverdueRows 找到期时间早于 before 仍是 active 的订阅（到期扫描该改 expired 而没改；待激活的期末是占位，不算）。
 // 走 subscriptions_active_end_idx（current_period_end，WHERE status = 'active'）的范围扫描。样例是订阅 id。
 func (r *Repo) ExpireOverdueRows(ctx context.Context, before time.Time) ([]integrity.Row, error) {
 	var out []integrity.Row
 	err := r.d.Conn(ctx).Raw(`
 		SELECT id::text AS id, count(*) OVER () AS n
 		  FROM subscriptions
-		 WHERE status = 'active' AND current_period_end < ?
+		 WHERE status = 'active' AND current_period_end < ? AND NOT activation_pending
 		 ORDER BY id DESC
 		 LIMIT ?`, before, integrity.SampleLimit).Scan(&out).Error
 	if err != nil {

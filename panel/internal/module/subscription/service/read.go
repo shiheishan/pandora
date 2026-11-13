@@ -83,7 +83,7 @@ func (s *Service) RenewableForPlan(ctx context.Context, userID, planID uuid.UUID
 		return Subscription{}, false, err
 	}
 	// 锁住后复核：读和锁之间可能刚被关窗，或被并发的换套餐换到了别的套餐
-	if m.PlanID != planID || !StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, s.clock()).AcceptsChange() {
+	if m.PlanID != planID || !StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, m.ActivationPending, s.clock()).AcceptsChange() {
 		return Subscription{}, false, nil
 	}
 	return toSubscription(m), true, nil

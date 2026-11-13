@@ -197,7 +197,7 @@ func (s *Service) setTrafficUsed(ctx context.Context, subID uuid.UUID, bytes int
 	if err != nil {
 		return err
 	}
-	if StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, s.clock()) == StateEnded {
+	if StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, m.ActivationPending, s.clock()) == StateEnded {
 		return ErrAdminPlanEnded
 	}
 	plan, err := s.planOf(ctx, m.PlanID)

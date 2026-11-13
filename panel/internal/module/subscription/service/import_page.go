@@ -46,6 +46,10 @@ func (s *Service) ImportPage(ctx context.Context, req ImportRequest) (ImportView
 		return ImportView{}, err
 	}
 	row, owner := auth.row, auth.owner
+	if row.Reseller {
+		// 分销订阅没有导入页：页面上有站点名与续费入口，客户会顺着找到我们。按不存在处理（伪装 404），也不算第一次使用
+		return ImportView{}, ErrPullDenied
+	}
 	site, err := s.settings.Site(ctx)
 	if err != nil {
 		return ImportView{}, err
@@ -69,7 +73,7 @@ func (s *Service) ImportPage(ctx context.Context, req ImportRequest) (ImportView
 		ProfileName: render.ProfileName(site.Name, label, plans[row.PlanID].Name),
 		PlanName:    plans[row.PlanID].Name,
 		Label:       label,
-		Link:        subscribeURLFor(ex, owner.UserGroupID, d.siteBase(ctx), req.Prefix, auth.token),
+		Link:        subscribeURLFor(ex, false, owner.UserGroupID, d.siteBase(ctx), req.Prefix, auth.token),
 		SiteURL:     d.siteBase(ctx),
 		Used:        info.Download,
 		Total:       info.Total,

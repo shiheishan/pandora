@@ -40,14 +40,16 @@ func toSubscription(m model.Subscription) Subscription {
 			Interval:      m.SnapshotInterval,
 			IntervalCount: m.SnapshotIntervalCount,
 		},
-		DeviceLimit:   m.DeviceLimit,
-		Overrides:     overridesOf(m),
-		Label:         m.Label,
-		ProxyUUID:     m.ProxyUUID,
-		NodeUID:       m.NodeUID,
-		SourceOrderID: m.SourceOrderID,
-		CreatedAt:     m.CreatedAt,
-		UpdatedAt:     m.UpdatedAt,
+		DeviceLimit:       m.DeviceLimit,
+		Overrides:         overridesOf(m),
+		Label:             m.Label,
+		ProxyUUID:         m.ProxyUUID,
+		NodeUID:           m.NodeUID,
+		SourceOrderID:     m.SourceOrderID,
+		Reseller:          m.Reseller,
+		ActivationPending: m.ActivationPending,
+		CreatedAt:         m.CreatedAt,
+		UpdatedAt:         m.UpdatedAt,
 	}
 }
 
@@ -129,6 +131,10 @@ func (s *Service) loadSub(ctx context.Context, id uuid.UUID, owner *uuid.UUID, l
 		return model.Subscription{}, subErr(err)
 	}
 	if !ok || (owner != nil && m.UserID != *owner) {
+		return model.Subscription{}, ErrNotFound
+	}
+	// 分销订阅对按属主取的路径（门户、零售订单、礼品卡）当作不存在：只经分销入口（reseller.go）与后台改
+	if owner != nil && m.Reseller {
 		return model.Subscription{}, ErrNotFound
 	}
 	return m, nil

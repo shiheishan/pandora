@@ -39,7 +39,7 @@ func (s *Service) Stack(ctx context.Context, in Stacking) (RenewalResult, error)
 			return err
 		}
 		now := s.clock()
-		if StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, now) == StateEnded {
+		if StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, m.ActivationPending, now) == StateEnded {
 			return ErrRenewalWindowClosed
 		}
 		plan, err := s.planOf(ctx, m.PlanID)

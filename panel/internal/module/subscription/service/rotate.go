@@ -35,7 +35,7 @@ func (s *Service) MyRotate(ctx context.Context, subID uuid.UUID) (string, error)
 		if err != nil {
 			return err
 		}
-		if StateAt(sub.Status, sub.CurrentPeriodEnd, sub.RenewalClosedAt, s.clock()) != StateLive {
+		if StateAt(sub.Status, sub.CurrentPeriodEnd, sub.RenewalClosedAt, sub.ActivationPending, s.clock()) != StateLive {
 			return ErrRotateWhileExpired
 		}
 		if err := s.rotateLocked(ctx, sub, actorFrom(p), "user"); err != nil {
@@ -104,8 +104,9 @@ func (s *Service) AdminRotate(ctx context.Context, subID uuid.UUID, reason strin
 		}); err != nil {
 			return err
 		}
-		// 后台换的要告诉用户：旧链接已失效，App 里要重新添加（门户自己换的不通知）
-		if s.linkNotifier == nil {
+		// 后台换的要告诉用户：旧链接已失效，App 里要重新添加（门户自己换的不通知）。
+		// 分销订阅不通知：通知带站点名、发到分销商邮箱，链接是他转卖出去的，他在分销中心看得到
+		if s.linkNotifier == nil || sub.Reseller {
 			return nil
 		}
 		label := ""

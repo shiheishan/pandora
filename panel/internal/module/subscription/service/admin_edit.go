@@ -44,7 +44,7 @@ func (s *Service) AdminSetPeriodEnd(ctx context.Context, subID uuid.UUID, end ti
 			return err
 		}
 		now := s.clock()
-		if StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, now) != StateLive {
+		if StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, m.ActivationPending, now) != StateLive {
 			return errs.Newf(errs.Conflict, "只能改正在生效的订阅；已过期的请用「加时长」救回")
 		}
 		if !end.After(now) || !end.After(m.CurrentPeriodStart) || end.After(now.AddDate(10, 0, 0)) {
@@ -133,7 +133,7 @@ func (s *Service) AdminSetQuotaLimit(ctx context.Context, subID uuid.UUID, metri
 			return err
 		}
 		now := s.clock()
-		if StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, now) == StateEnded {
+		if StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, m.ActivationPending, now) == StateEnded {
 			return errs.Newf(errs.Conflict, "这一份已停用，不能再改")
 		}
 

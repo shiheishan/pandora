@@ -132,7 +132,7 @@ func (s *Service) AdminSetTrafficOverride(ctx context.Context, subID uuid.UUID, 
 		if err != nil {
 			return err
 		}
-		if StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, s.clock()) == StateEnded {
+		if StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, m.ActivationPending, s.clock()) == StateEnded {
 			return ErrAdminPlanEnded
 		}
 		plan, err := s.planOf(ctx, m.PlanID)
@@ -228,7 +228,7 @@ func (s *Service) AdminSetSpeedOverride(ctx context.Context, subID uuid.UUID, kb
 		if err != nil {
 			return err
 		}
-		if StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, s.clock()) == StateEnded {
+		if StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, m.ActivationPending, s.clock()) == StateEnded {
 			return ErrAdminPlanEnded
 		}
 		if eqPtr(m.ThrottleKbpsOverride, kbps) {

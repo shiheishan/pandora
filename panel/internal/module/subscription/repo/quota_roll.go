@@ -51,11 +51,12 @@ type RolledQuota struct {
 //   - day / month：周期末已过；或周期末被错写得过长（日多出 1 小时以上、月多出 4 天以上）且起点之后已满一个自然周期。
 //   - cycle：周期末已过、订阅已续到更晚（提前续费留下的本期行）。
 //
-// 订阅已过期或走过到期日的不滚。OR 分支让这条筛选不走 period_end 索引（配额行数随订阅线性，10 分钟一次）。
+// 订阅已过期或走过到期日的不滚；待激活的不滚（激活时整套配额窗口平移到激活时刻）。OR 分支让这条筛选不走 period_end 索引（配额行数随订阅线性，10 分钟一次）。
 const quotaRollDueWhere = `
  WHERE qb.period_end IS NOT NULL
    AND s.status = 'active'
    AND s.current_period_end > ?
+   AND NOT s.activation_pending
    AND ((qb.period IN ('day', 'month')
          AND (qb.period_end <= ?
               OR (qb.period_end > qb.period_start + CASE qb.period WHEN 'day' THEN interval '1 day 1 hour' ELSE interval '1 month 4 days' END

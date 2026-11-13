@@ -68,6 +68,9 @@ func (s *Service) provisionAt(ctx context.Context, in Provision, v catalogsvc.Ve
 			SnapshotInterval:      in.Price.Interval,
 			SnapshotIntervalCount: in.Price.IntervalCount,
 			SourceOrderID:         in.SourceOrderID,
+			// 分销订阅开出来就是待激活：[start, end) 只是占位，客户第一次拉取时整体平移到那一刻（activate.go）
+			Reseller:          in.Reseller,
+			ActivationPending: in.Reseller,
 		}
 		if err := s.repo.CreateSubscription(ctx, &m); err != nil {
 			return subErr(err)

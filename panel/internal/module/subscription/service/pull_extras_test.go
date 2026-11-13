@@ -337,7 +337,7 @@ func TestSubscribeURLFor(t *testing.T) {
 	token := "tok"
 
 	// 1. ex == nil → 用 fallback
-	gotNil := subscribeURLFor(nil, nil, fallback, prefix, token)
+	gotNil := subscribeURLFor(nil, false, nil, fallback, prefix, token)
 	wantNil := linkURL(fallback, prefix, token)
 	if gotNil != wantNil {
 		t.Fatalf("ex nil: got %q want %q", gotNil, wantNil)
@@ -366,22 +366,22 @@ func TestSubscribeURLFor(t *testing.T) {
 	}
 
 	exWithDefault := &extrasSnapshot{domains: newDomainSet([]DomainGroup{defGroup, vipGroup})}
-	if got := subscribeURLFor(exWithDefault, nil, fallback, prefix, token); got != linkURL("https://b.example.test", prefix, token) {
+	if got := subscribeURLFor(exWithDefault, false, nil, fallback, prefix, token); got != linkURL("https://b.example.test", prefix, token) {
 		t.Fatalf("缺省组无用户组: got %q want %q", got, linkURL("https://b.example.test", prefix, token))
 	}
-	if got := subscribeURLFor(exWithDefault, &userGroupG, fallback, prefix, token); got != linkURL("https://d.example.test", prefix, token) {
+	if got := subscribeURLFor(exWithDefault, false, &userGroupG, fallback, prefix, token); got != linkURL("https://d.example.test", prefix, token) {
 		t.Fatalf("用户组 G: got %q want %q", got, linkURL("https://d.example.test", prefix, token))
 	}
-	if got := subscribeURLFor(exWithDefault, &otherUserGroup, fallback, prefix, token); got != linkURL("https://b.example.test", prefix, token) {
+	if got := subscribeURLFor(exWithDefault, false, &otherUserGroup, fallback, prefix, token); got != linkURL("https://b.example.test", prefix, token) {
 		t.Fatalf("未分配的用户组: got %q want %q", got, linkURL("https://b.example.test", prefix, token))
 	}
 
 	// 4. 只有非缺省组、用户没分到 → fallback
 	exNoDefault := &extrasSnapshot{domains: newDomainSet([]DomainGroup{vipGroup})}
-	if got := subscribeURLFor(exNoDefault, nil, fallback, prefix, token); got != wantNil {
+	if got := subscribeURLFor(exNoDefault, false, nil, fallback, prefix, token); got != wantNil {
 		t.Fatalf("只有非缺省组用户未分组: got %q want %q", got, wantNil)
 	}
-	if got := subscribeURLFor(exNoDefault, &otherUserGroup, fallback, prefix, token); got != wantNil {
+	if got := subscribeURLFor(exNoDefault, false, &otherUserGroup, fallback, prefix, token); got != wantNil {
 		t.Fatalf("只有非缺省组用户分到未登记组: got %q want %q", got, wantNil)
 	}
 }

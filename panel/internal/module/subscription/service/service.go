@@ -108,6 +108,7 @@ type Service struct {
 	roster       RosterNotifier
 	admins       AdminDirectory // 管理员名单，UseAdmins 注入（admin_nodes.go）
 	linkNotifier LinkNotifier   // 后台换链接后通知属主，UseLinkNotifier 注入（link_notify.go）
+	brands       ResellerBrands // 分销订阅的配置名取分销商品牌名，UseResellerBrands 注入（reseller.go）
 	notes        AdminNotes     // 「调整」表单改属主的后台备注，UseAdminNotes 注入（admin_adjust.go）
 	grantNodes   GrantNodes     // 独立节点授权要的节点事实与名单纪元，UseGrantNodes 注入（node_grants.go）
 	online       OnlineDeviceCounter
@@ -313,6 +314,7 @@ func (s *Service) MissingPorts() []string {
 		{"RosterNotifier", s.roster != nil},
 		{"AdminDirectory", s.admins != nil},
 		{"LinkNotifier", s.linkNotifier != nil},
+		{"ResellerBrands", s.brands != nil},
 		{"AdminNotes", s.notes != nil},
 		{"GrantNodes", s.grantNodes != nil},
 		{"WebhookEvents", s.events != nil},

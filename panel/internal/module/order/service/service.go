@@ -112,6 +112,10 @@ type Subscriptions interface {
 	NodeGrantHolding(ctx context.Context, nodeID, userID uuid.UUID) (subsvc.HeldNodeGrant, bool, error)
 	// ApplyNodePurchase 是独立节点购买付款后的履约：新建或顺延授权
 	ApplyNodePurchase(ctx context.Context, in subsvc.NodePurchase) error
+	// LockReseller 锁住 owner 名下的一份分销订阅（分销续费、销毁退款先锁它；零售的 Lock 碰不到分销订阅）
+	LockReseller(ctx context.Context, id, owner uuid.UUID) (subsvc.Subscription, error)
+	// ResellerDestroy 停掉 owner 名下的一份分销订阅（退款由 order 在同一事务里记）
+	ResellerDestroy(ctx context.Context, id, owner uuid.UUID, actor subsvc.Actor) error
 }
 
 // Payments 是 payment service 用到的面。

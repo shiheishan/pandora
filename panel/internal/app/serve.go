@@ -27,6 +27,7 @@ import (
 	promoh "github.com/aegispanel/aegis/internal/module/promo/handler"
 	realtimeh "github.com/aegispanel/aegis/internal/module/realtime/handler"
 	reporth "github.com/aegispanel/aegis/internal/module/report/handler"
+	resellerh "github.com/aegispanel/aegis/internal/module/reseller/handler"
 	securityh "github.com/aegispanel/aegis/internal/module/security/handler"
 	securitysvc "github.com/aegispanel/aegis/internal/module/security/service"
 	settingsh "github.com/aegispanel/aegis/internal/module/settings/handler"
@@ -268,6 +269,7 @@ func newEngines(r *runtime, svc *services, hub *realtime.Hub, httpm *metrics.HTT
 		securityh.New(svc.security),
 		commissionh.New(svc.commission),
 		contenth.New(svc.content),
+		resellerh.New(svc.reseller),
 		appearanceh.New(svc.appearance),
 		supporth.New(svc.support, svc.limiter),
 		webhookh.New(svc.webhook),

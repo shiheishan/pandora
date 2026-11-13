@@ -121,7 +121,7 @@ func (r *Repo) ExpiringLive(ctx context.Context, now, until time.Time) ([]Expiri
 	err := r.d.Conn(ctx).Raw(`
 		SELECT id, current_period_end
 		  FROM subscriptions
-		 WHERE status = 'active' AND renewal_closed_at IS NULL AND current_period_end > ? AND current_period_end <= ?
+		 WHERE status = 'active' AND renewal_closed_at IS NULL AND NOT activation_pending AND current_period_end > ? AND current_period_end <= ?
 		 ORDER BY current_period_end`, now, until).Scan(&out).Error
 	if err != nil {
 		return nil, mapErr(err)

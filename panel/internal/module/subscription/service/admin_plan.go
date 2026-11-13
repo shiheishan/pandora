@@ -67,7 +67,7 @@ func (s *Service) AdminChangePlan(ctx context.Context, subID, planID uuid.UUID) 
 		if err != nil {
 			return err
 		}
-		if StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, s.clock()) == StateEnded {
+		if StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, m.ActivationPending, s.clock()) == StateEnded {
 			return ErrAdminPlanEnded
 		}
 		if m.PlanID == target.ID {

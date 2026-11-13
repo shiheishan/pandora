@@ -42,7 +42,7 @@ func (s *Service) GrantBonus(ctx context.Context, in BonusGrant) (int64, error) 
 		if err != nil {
 			return err
 		}
-		if StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, s.clock()) != StateLive {
+		if StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, m.ActivationPending, s.clock()) != StateLive {
 			return ErrNotActive
 		}
 		plan, err := s.planOf(ctx, m.PlanID)

@@ -116,3 +116,11 @@ paths:
 - `service/node_shop.go`：门户商品列表 `NodeShop`（`GET v1/me/node-shop`，只挂登录、不挂下单开关；每项带 `bind_targets`〔新买可选的那几份，到期晚的在前〕与 `bound_subscription_id`，不回节点名）、取价 `nodePurchaseOffer`（先经 catalog `NodeProductOffer` 核商品与价格档能卖，再判资格与持有）、报价 `nodeProductOffers`。资格只认买家生效中的订阅套餐（一次性不算，用户 11-11 定）：挂了套餐的商品要正好是那个套餐，没挂套餐的旧商品要有任意一个（`shopEligible`）；持有长期有效的授权回 409，持有到期的是续费（看续费开关），否则看新购开关。
 - `node_order.go`：下单（落点由 subscription 的 `NodeBindTarget` 定，续费沿用原来那份）、履约 `fulfilNode`（catalog `NodeProduct` 取节点 → subscription `ApplyNodePurchase`）；`archived.go` 付款时经 catalog `NodeProductArchived` 判下架。
 - 守卫：`node_order_pg_test.go`（`TestNodeOrderLifecyclePG`、`TestNodeShopNeedsTimedPlanPG`）、`handler/node_shop_test.go`。
+
+## 分销单（批 9，2026-11-13，迁移 00149，`service/reseller.go`）
+- `orders.channel`：`retail`（缺省）/ `reseller`；CHECK `orders_reseller_shape`：分销单只能是新购或续费、不带券、`discount_amount = 0`、`proration_credit_amount = 0`。`place` 是唯一建单处，`Channel` 一律显式写。
+- 单价 = 零售价 × (1 − 折扣万分比)，`resellerPrice` 向零截断到分、只截一次；记在订单行单价与订阅价格快照上（剩余价值按实付算，不另写口径）。折扣与每日上限由 reseller 模块读 settings 后传入。
+- `draft.Reseller`：不过 `purchaseGate`（门户购买限制）、不收券、`balanceFor` 自动用余额付满整单，应付仍为正就整单 `ErrResellerBalance`（409）；应付为 0 走 `settleZeroPay`，不调 `PaidHook`（不计佣）；`PaidForNotify` 只取 `channel = 'retail'`（不给分销商发几百封「已开通」，也不给管理员发收款提醒）。
+- `OpenResellerBatch`：一批一事务；先拿 `order:reseller_opens:<用户>` 咨询锁、数今天（站点时区零点起，调用方传）建过的分销新购单（`orders_reseller_user_created_idx`），超上限 409；余额先整批核一遍；逐份建单、扣款、开通（待激活分销订阅）；一批一条审计 `order.reseller_opened`。`RenewResellerBatch`：按订阅 id 升序 `subs.LockReseller` 再 `placeRenewal`（`renewalDraft.Reseller` 打折），审计 `order.reseller_renewed`。任一份失败整批回滚。
+- `DestroyReseller`：锁序 订阅 → 平台收入与用户余额。挂着未完结的续费单回 `ErrOpenChange`；待激活退本周期付费合计（`basis.Value`，原数），已激活按 `prorationCredit`；先 `subs.ResellerDestroy` 再记 `reseller_refund`（借 平台收入 main / 贷 用户余额，来源 `subscription`，`OnePerSource`，进 `ledger_transactions_source_once_key`）；审计 `order.reseller_refunded`。
+- 守卫 `service/reseller_pg_test.go`；11-13 变异 9 条里 7 条红，存活两条是第二道防线（批量余额预检之后 place 还会拒；只退一次另有订阅已停用与库唯一索引兜底）。

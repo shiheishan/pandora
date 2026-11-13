@@ -85,10 +85,22 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 		return PullResult{}, err
 	}
 	row, owner, verdict, token := auth.row, auth.owner, auth.verdict, auth.token
-	now := s.clock()
 	if verdict == pullLive && s.nodes == nil {
 		return PullResult{}, ErrDeliveryUnavailable
 	}
+	if verdict == pullLive && row.ActivationPending && countsAsFirstUse(ua, family) {
+		// 分销订阅被客户第一次拉取：从这一刻开始计时（周期与配额窗口整体平移），再按新的期末回给客户端
+		act, err := s.activateOnFirstUse(ctx, row.SubscriptionID)
+		if err != nil {
+			return PullResult{}, err
+		}
+		row.PeriodEnd, row.ActivationPending = act.PeriodEnd, false
+		if row.TrafficPeriodEnd != nil {
+			shifted := row.TrafficPeriodEnd.Add(act.Shift)
+			row.TrafficPeriodEnd = &shifted
+		}
+	}
+	now := s.clock()
 
 	credID, subID := row.CredentialID, row.SubscriptionID
 	entry := fetchEntry{credID: &credID, subID: &subID, format: format, family: family}
@@ -105,13 +117,13 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 	if err != nil {
 		return fail(err)
 	}
-	label := ""
-	if row.Label != nil {
-		label = *row.Label
+	profile, err := s.profileNameOf(ctx, row, site.Name, now)
+	if err != nil {
+		return fail(err)
 	}
 	res := PullResult{
 		Userinfo:           userinfoOf(row),
-		ContentDisposition: render.ContentDisposition(render.ProfileName(site.Name, label, s.planNames.get(ctx, s.catalog, row.PlanID, now))),
+		ContentDisposition: render.ContentDisposition(profile),
 	}
 
 	if verdict == pullExpired {
@@ -119,7 +131,10 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 		res.Body, res.ContentType = render.RenderExpired(format, notice)
 		res.UpdateIntervalHours = expiredUpdateIntervalHours
 		res.Expired = true
-		res.WebPageURL = renewalPageURL(d.siteBase(ctx), subID)
+		if !row.Reseller {
+			// 分销订阅不给续费页：那是我们的门户，客户找分销商续
+			res.WebPageURL = renewalPageURL(d.siteBase(ctx), subID)
+		}
 		if err := s.allowFetch(ctx, d, cfg.FetchLimitPerHour, entry, FetchExpired); err != nil {
 			return PullResult{}, err
 		}
@@ -142,7 +157,7 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 	if err != nil {
 		return fail(err)
 	}
-	subscribeURL := subscribeURLFor(ex, owner.UserGroupID, d.siteBase(ctx), req.Prefix, token)
+	subscribeURL := subscribeURLFor(ex, row.Reseller, owner.UserGroupID, d.siteBase(ctx), req.Prefix, token)
 	// 按 UA 选客户端内核认得的写法。nodes 可能来自 node 模块的进程内缓存、被别的请求共享：只读不改（前处理只改副本）
 	body, contentType, count := render.RenderRequest(liveRequest(liveInput{
 		Format: format, Nodes: nodes, Row: row, UA: ua, Options: d.Render, Extras: ex,
@@ -166,10 +181,28 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 	// 经令牌主人所在组的订阅域名到达的成功拉取，是这个域名「能连上」的信号；别组的域名（Host 可伪造）不加分。
 	// 按拉取者 IP 的省份与运营商同时记三级；查归属地在凭据去重通过之后才做（同一凭据对同一域名每小时一次）。
 	// 进程内攒批写 Redis，不多一次往返
-	if base, ok := ex.domains.hostBaseURL(req.Host); ok && groupHas(ex.domains.groupFor(owner.UserGroupID), base) {
+	if base, ok := ex.domains.hostBaseURL(req.Host); ok && groupHas(ex.domains.groupForSub(row.Reseller, owner.UserGroupID), base) {
 		s.scores.NoteSuccess(ctx, base, credID.String(), func() domainRegion { return s.regionOf(reqmeta.From(ctx).IP) }, now)
 	}
 	return res, nil
+}
+
+// profileNameOf 是 App 里显示的配置名：零售订阅「备注名」或「站点名 · 套餐名」（render.ProfileName）；
+// 分销订阅是分销商品牌名，没设用套餐名，绝不带站点名（resellerProfileName）。
+func (s *Service) profileNameOf(ctx context.Context, row repo.PullRow, siteName string, now time.Time) (string, error) {
+	plan := s.planNames.get(ctx, s.catalog, row.PlanID, now)
+	if row.Reseller {
+		brand, err := s.brands.BrandName(ctx, row.UserID)
+		if err != nil {
+			return "", err
+		}
+		return resellerProfileName(brand, plan), nil
+	}
+	label := ""
+	if row.Label != nil {
+		label = *row.Label
+	}
+	return render.ProfileName(siteName, label, plan), nil
 }
 
 // pullAuth 是一次认证通过的结果。
@@ -205,7 +238,7 @@ func (s *Service) authenticate(ctx context.Context, d *Delivery, prefix, rawToke
 	verdict := pullDenied
 	// 库里按唯一索引等值查到之后，再做一次定时安全比较
 	if found && hmac.Equal(row.TokenHash, sum[:]) {
-		verdict = verdictOf(row.CredentialStatus, row.GraceUntil, StateAt(row.Status, row.PeriodEnd, row.RenewalClosedAt, now), now)
+		verdict = verdictOf(row.CredentialStatus, row.GraceUntil, StateAt(row.Status, row.PeriodEnd, row.RenewalClosedAt, row.ActivationPending, now), now)
 	}
 	if verdict == pullDenied {
 		if found && row.CredentialStatus == credRevoked {

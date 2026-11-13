@@ -32,6 +32,9 @@ type draft struct {
 	// AuditAction 为空时 place 不写审计（人工单在线下结清之后自己写）
 	AuditAction string
 	AuditData   map[string]any
+	// Reseller 为真是分销中心的单（channel = reseller）：不过购买限制、不收券、必须余额全额付清（当场履约），
+	// 开出来的订阅是分销订阅。单价已由调用方按分销折扣算好写在 Subtotal 与订单行上
+	Reseller bool
 }
 
 // manualDraft 是人工单的部分：赠送全额减免；线下已收款不受最低额限制（建单后由调用方在同一事务里结清）。
@@ -68,6 +71,10 @@ func (s *Service) balanceFor(ctx context.Context, d draft, total decimal.Decimal
 		return BalancePlan{}, err
 	}
 	requested := d.Checkout.UseBalance
+	if d.Reseller {
+		// 分销单只用余额：能扣多少扣多少，扣不满由 place 整单拒绝
+		requested = total
+	}
 	available := decimal.Zero
 	// 余额开关打开，或应付低于最低额（Forced / BelowMinimum 与开关无关）时要知道余额
 	if requested.IsPositive() || total.LessThan(minPay) {
@@ -89,6 +96,10 @@ func (s *Service) place(ctx context.Context, d draft) (Created, model.Order, err
 	lim, err := s.purchaseGate(ctx, d, now)
 	if err != nil {
 		return Created{}, model.Order{}, err
+	}
+	if d.Reseller && (d.Checkout.CouponCode != "" || d.Manual != nil || (d.Kind != KindNew && d.Kind != KindRenewal)) {
+		// 分销单只有新购与续费、不收券、不是人工单（库里 CHECK orders_reseller_shape 兜底）
+		return Created{}, model.Order{}, errResellerShape
 	}
 
 	var discount decimal.Decimal
@@ -138,6 +149,10 @@ func (s *Service) place(ctx context.Context, d draft) (Created, model.Order, err
 	if err != nil {
 		return Created{}, model.Order{}, err
 	}
+	if d.Reseller && bal.Payable.IsPositive() {
+		// 分销单只用余额付，余额不够整单拒绝（批量开时整批回滚，不会扣了钱只开一半）
+		return Created{}, model.Order{}, ErrResellerBalance
+	}
 	if d.Manual == nil && bal.Payable.IsPositive() {
 		if err := s.checkUnpaidCap(ctx, d.UserID, lim.MaxUnpaidOrders, now); err != nil {
 			return Created{}, model.Order{}, err
@@ -178,6 +193,10 @@ func (s *Service) place(ctx context.Context, d draft) (Created, model.Order, err
 		SubscriptionLabel:     d.Label,
 		StateVersion:          1,
 		ExpiresAt:             now.Add(PaymentWindow),
+		Channel:               ChannelRetail,
+	}
+	if d.Reseller {
+		o.Channel = ChannelReseller
 	}
 	if d.Manual != nil {
 		by := d.Manual.CreatedBy

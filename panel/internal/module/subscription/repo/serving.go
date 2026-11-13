@@ -21,7 +21,7 @@ type ServingRow struct {
 }
 
 // ServingSubscriptions 一条 SQL 取全部订阅侧可服务的订阅，按 node_uid 升序：
-// status = 'active' 且到期时间晚于 now；流量没耗尽——本期窗口（trafficQuotaWindowCond）里没有任何一行
+// status = 'active' 且到期时间晚于 now、不是待激活（分销订阅客户第一次拉取才激活，激活时通知名单）；流量没耗尽——本期窗口（trafficQuotaWindowCond）里没有任何一行
 // remaining <= 0（remaining 是生成列 = limit + bonus − consumed，含本期送的量；不限量行为 NULL 不算）。
 // 一个指标可以有多个周期（如 total + day），任一限量行用满都算耗尽，与扣量取「最紧的那行」同一口径；
 // 一次性套餐流量用完后订阅仍 active，但不进名单，直到期末。
@@ -49,6 +49,7 @@ func (r *Repo) ServingSubscriptions(ctx context.Context, now time.Time, adminIDs
 		  FROM subscriptions s
 		 WHERE s.status = 'active'
 		   AND s.current_period_end > ?
+		   AND NOT s.activation_pending
 		   AND `+cond+`
 		 ORDER BY s.node_uid`, args...).Scan(&out).Error
 	if err != nil {

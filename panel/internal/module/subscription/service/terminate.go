@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/aegispanel/aegis/internal/module/subscription/model"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
 )
@@ -48,66 +49,72 @@ func (s *Service) AdminTerminate(ctx context.Context, subID uuid.UUID, reason st
 			return err
 		}
 		email = emails[sub.UserID]
-		now := s.clock()
-
-		wasActive := sub.Status == StatusActive
-		if wasActive {
-			cols := map[string]any{}
-			if sub.CurrentPeriodEnd.After(now) && now.After(sub.CurrentPeriodStart) {
-				cols["current_period_end"] = now
-				cols["permanent"] = false
-			}
-			if err := s.transition(ctx, sub, StatusExpired, cols); err != nil {
-				return err
-			}
-			from := StatusActive
-			if err := s.writeEvent(ctx, sub.ID, EventExpired, &from, StatusExpired, actor, nil, map[string]any{
-				"reason":       RevokedAdminTerminated,
-				"previous_end": sub.CurrentPeriodEnd,
-			}); err != nil {
-				return err
-			}
-		}
-
-		closed, err := s.repo.CloseRenewalWindows(ctx, []uuid.UUID{sub.ID}, now)
+		wasActive, revoked, err := s.terminateLocked(ctx, sub, actor, RevokedAdminTerminated)
 		if err != nil {
-			return subErr(err)
+			return err
 		}
-		if len(closed) > 0 {
-			from := StatusExpired
-			if err := s.writeEvent(ctx, sub.ID, EventRenewalClosed, &from, StatusExpired, actor, nil, map[string]any{
-				"reason": RevokedAdminTerminated,
-			}); err != nil {
-				return err
-			}
-		}
-		if wasActive || len(closed) > 0 {
-			s.rtChanged(ctx, tableSubscriptions, realtime.OpUpdate, sub.ID, sub.UserID)
-		}
-
-		revoked, err := s.repo.RevokeCredentialsOnClose(ctx, []uuid.UUID{sub.ID}, now, RevokedAdminTerminated)
-		if err != nil {
-			return subErr(err)
-		}
-		for _, c := range revoked {
-			s.rtChanged(ctx, tableCredentials, realtime.OpUpdate, c.ID, c.UserID)
-		}
-
-		if err := s.writeAudit(ctx, ActionTerminatedByAdmin, sub.ID, map[string]any{
+		return s.writeAudit(ctx, ActionTerminatedByAdmin, sub.ID, map[string]any{
 			"reason":              reason,
 			"user_id":             sub.UserID.String(),
 			"was_active":          wasActive,
-			"revoked_credentials": len(revoked),
-		}); err != nil {
-			return err
-		}
-		if wasActive {
-			s.notifyRoster(ctx, sub.ID)
-		}
-		return nil
+			"revoked_credentials": revoked,
+		})
 	})
 	if err != nil {
 		return AdminRotateResult{}, err
 	}
 	return AdminRotateResult{SubscriptionID: subID, UserEmail: email}, nil
+}
+
+// terminateLocked 停掉一份已锁住的订阅（后台终止与分销销毁共用）：生效中的改 expired（到期截到现在、清掉永久与待激活标记），
+// 关续费窗口，吊销全部有效凭据（原因 cause），写事件、推实时变更，提交后通知名单。返回原来是否生效中、吊销了几条凭据。审计由调用方写。
+func (s *Service) terminateLocked(ctx context.Context, sub model.Subscription, actor Actor, cause string) (bool, int, error) {
+	now := s.clock()
+	wasActive := sub.Status == StatusActive
+	if wasActive {
+		// 待激活的一并清掉标记（库里 CHECK：待激活只许 active）
+		cols := map[string]any{"activation_pending": false}
+		if sub.CurrentPeriodEnd.After(now) && now.After(sub.CurrentPeriodStart) {
+			cols["current_period_end"] = now
+			cols["permanent"] = false
+		}
+		if err := s.transition(ctx, sub, StatusExpired, cols); err != nil {
+			return false, 0, err
+		}
+		from := StatusActive
+		if err := s.writeEvent(ctx, sub.ID, EventExpired, &from, StatusExpired, actor, nil, map[string]any{
+			"reason":       cause,
+			"previous_end": sub.CurrentPeriodEnd,
+		}); err != nil {
+			return false, 0, err
+		}
+	}
+
+	closed, err := s.repo.CloseRenewalWindows(ctx, []uuid.UUID{sub.ID}, now)
+	if err != nil {
+		return false, 0, subErr(err)
+	}
+	if len(closed) > 0 {
+		from := StatusExpired
+		if err := s.writeEvent(ctx, sub.ID, EventRenewalClosed, &from, StatusExpired, actor, nil, map[string]any{
+			"reason": cause,
+		}); err != nil {
+			return false, 0, err
+		}
+	}
+	if wasActive || len(closed) > 0 {
+		s.rtChanged(ctx, tableSubscriptions, realtime.OpUpdate, sub.ID, sub.UserID)
+	}
+
+	revoked, err := s.repo.RevokeCredentialsOnClose(ctx, []uuid.UUID{sub.ID}, now, cause)
+	if err != nil {
+		return false, 0, subErr(err)
+	}
+	for _, c := range revoked {
+		s.rtChanged(ctx, tableCredentials, realtime.OpUpdate, c.ID, c.UserID)
+	}
+	if wasActive {
+		s.notifyRoster(ctx, sub.ID)
+	}
+	return wasActive, len(revoked), nil
 }

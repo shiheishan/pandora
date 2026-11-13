@@ -34,11 +34,17 @@ func (s *Service) Renew(ctx context.Context, in Renewal) (RenewalResult, error) 
 	}
 	var out RenewalResult
 	err := s.tx.Do(ctx, func(ctx context.Context) error {
-		m, err := s.lockOwned(ctx, in.SubscriptionID, &in.UserID)
+		lock := s.lockOwned
+		if in.Reseller {
+			lock = func(ctx context.Context, id uuid.UUID, owner *uuid.UUID) (model.Subscription, error) {
+				return s.lockReseller(ctx, id, *owner)
+			}
+		}
+		m, err := lock(ctx, in.SubscriptionID, &in.UserID)
 		if err != nil {
 			return err
 		}
-		if StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, s.clock()) == StateEnded {
+		if StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, m.ActivationPending, s.clock()) == StateEnded {
 			return ErrRenewalWindowClosed
 		}
 		plan, err := s.planOf(ctx, m.PlanID)
@@ -50,6 +56,10 @@ func (s *Service) Renew(ctx context.Context, in Renewal) (RenewalResult, error) 
 		}
 		paidAt := in.PaidAt.UTC().Truncate(time.Microsecond)
 		base, restart := RenewalBase(m.CurrentPeriodEnd, paidAt, in.OrderCreatedAt)
+		if m.ActivationPending {
+			// 待激活的期末是占位：一律接在占位期末之后，激活时整体平移，客户拿到的是完整的几期
+			base, restart = m.CurrentPeriodEnd, false
+		}
 		end := PeriodEndFor(base, in.Price)
 		from := m.Status
 		if restart {
