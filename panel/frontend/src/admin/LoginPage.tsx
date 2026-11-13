@@ -124,7 +124,6 @@ export function LoginPage() {
             {challenge ? (
               <Suspense fallback={null}>
                 <SecondFactorStep
-                  site={site}
                   challenge={challenge}
                   onBack={(message) => {
                     setChallenge(null)

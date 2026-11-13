@@ -13,11 +13,9 @@ import css from './LoginPage.module.css'
  * 只在拿到凭证后才懒加载，不进登录页主包。凭证 5 分钟、最多试 5 次，过期或作废回 401，退回输入密码。
  */
 export default function SecondFactorStep({
-  site,
   challenge,
   onBack,
 }: {
-  site: string
   challenge: SecondFactorChallenge
   /** 回到输入密码；message 是凭证过期之类的原因，显示在表单上 */
   onBack: (message?: string) => void
@@ -66,7 +64,7 @@ export default function SecondFactorStep({
       <div className={css.header}>
         <h1 className={css.title}>两步验证</h1>
         <p className={css.subtitle}>
-          {recovery ? '输入保存下来的一个恢复码，每个只能用一次。' : `打开手机上的验证器，输入 ${site} 的 6 位动态码。`}
+          {recovery ? '输入保存下来的一个恢复码，每个只能用一次。' : '打开手机上的验证器，输入显示的 6 位动态码。'}
         </p>
       </div>
       <form className={css.form} onSubmit={submit} noValidate>
