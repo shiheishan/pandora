@@ -25,6 +25,7 @@ type ImportView struct {
 	SiteName    string
 	ProfileName string
 	PlanName    string
+	Label       string // 订阅备注；有就当页面标题，没有才显示站点名
 	Link        string // 订阅链接（按用户组的订阅域名生成，与门户里复制到的一致）
 	SiteURL     string
 	RenewURL    string // 过期且还能续费时才有
@@ -67,6 +68,7 @@ func (s *Service) ImportPage(ctx context.Context, req ImportRequest) (ImportView
 		SiteName:    site.Name,
 		ProfileName: render.ProfileName(site.Name, label, plans[row.PlanID].Name),
 		PlanName:    plans[row.PlanID].Name,
+		Label:       label,
 		Link:        subscribeURLFor(ex, owner.UserGroupID, d.siteBase(ctx), req.Prefix, auth.token),
 		SiteURL:     d.siteBase(ctx),
 		Used:        info.Download,

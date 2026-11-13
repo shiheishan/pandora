@@ -42,6 +42,21 @@ func TestImportDevice(t *testing.T) {
 	}
 }
 
+// 页面大标题：有订阅备注显示备注，没有才显示站点名。
+func TestRenderImportPageHeading(t *testing.T) {
+	v := service.ImportView{SiteName: "七七云", PlanName: "小杯80G", Link: "https://sub.example.test/pfx/abcdefghijklmnop", Total: 1 << 30, ExpireText: "2027-01-02"}
+	out, err := renderImportPage(v, "N")
+	if err != nil || !strings.Contains(string(out), "<h1>七七云</h1>") {
+		t.Fatalf("没备注应显示站点名: %v", err)
+	}
+	v.Label = "妈妈的 iPad"
+	out, _ = renderImportPage(v, "N")
+	s := string(out)
+	if !strings.Contains(s, "<h1>妈妈的 iPad</h1>") || strings.Contains(s, "<h1>七七云</h1>") {
+		t.Fatal("有备注应只显示备注")
+	}
+}
+
 func TestRenderImportPage(t *testing.T) {
 	v := service.ImportView{
 		SiteName: `站点<script>alert(1)</script>`, ProfileName: "站点 · 手机", PlanName: "年付",
