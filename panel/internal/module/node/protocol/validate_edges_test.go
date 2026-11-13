@@ -269,7 +269,7 @@ func TestEdgeValidateHysteria2(t *testing.T) {
 		edgeMustField(t, f, c.field)
 	}
 
-	// 端口跳跃 hop_ports 与 hop_interval
+	// 端口跳跃 hop_ports 与 hop_interval；HY3 超集字段：客户端带宽上限、自适应 Brutal、能力协商
 	for _, c := range []struct {
 		raw   string
 		field string
@@ -293,6 +293,20 @@ func TestEdgeValidateHysteria2(t *testing.T) {
 		{`{` + base + `,"hop_interval":"2h"}`, "protocol_config.hop_interval"},
 		{`{` + base + `,"hop_interval":"5500ms"}`, "protocol_config.hop_interval"},
 		{`{` + base + `,"hop_interval":"1h"}`, ""},
+		{`{` + base + `,"bandwidth_cap_mbps":100}`, ""},
+		{`{` + base + `,"bandwidth_cap_mbps":0}`, ""},
+		{`{` + base + `,"bandwidth_cap_mbps":-1}`, "protocol_config.bandwidth_cap_mbps"},
+		{`{` + base + `,"bandwidth_cap_mbps":1000001}`, "protocol_config.bandwidth_cap_mbps"},
+		{`{` + base + `,"bandwidth_cap_mbps":"100"}`, ""},
+		{`{` + base + `,"ignore_client_bandwidth":true,"bandwidth_cap_mbps":100}`, "protocol_config.bandwidth_cap_mbps"},
+		{`{` + base + `,"adaptive_brutal":true}`, ""},
+		{`{` + base + `,"adaptive_brutal":"yes"}`, "protocol_config"},
+		{`{` + base + `,"ignore_client_bandwidth":true,"adaptive_brutal":true}`, "protocol_config.adaptive_brutal"},
+		{`{` + base + `,"hy3_caps":"adaptive-cc, portpool"}`, ""},
+		{`{` + base + `,"hy3_caps":""}`, ""},
+		{`{` + base + `,"hy3_caps":"adaptive-cc,typo"}`, "protocol_config.hy3_caps"},
+		{`{` + base + `,"hy3_caps":"adaptive-cc,,fec"}`, "protocol_config.hy3_caps"},
+		{`{` + base + `,"hy3_caps":1}`, "protocol_config"},
 	} {
 		_, f := Validate("hysteria2", 443, json.RawMessage(c.raw))
 		if c.field == "" {

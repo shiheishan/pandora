@@ -11,6 +11,31 @@ import (
 
 var errDuplicateJSONKey = errors.New("duplicate JSON object key")
 
+// hy3CapNames 是 HY3 能力协商认的名字，与 pdnd internal/nativewire/hy3 的 capNames 同口径。
+// 面板先挡拼错的名字，免得改到节点上才发现启动失败。
+var hy3CapNames = []string{"adaptive-cc", "obfs2", "fec", "mp", "portpool", "tcp-fallback"}
+
+// hysteria2MaxClientCapMbps 与 pdnd kernel/hysteria2.go 的上限同值。
+const hysteria2MaxClientCapMbps = 1_000_000
+
+// hy3CapsProblem 校验逗号分隔的能力名，空串合法（不协商）。
+func hy3CapsProblem(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return ""
+	}
+	for _, part := range strings.Split(value, ",") {
+		name := strings.TrimSpace(part)
+		if name == "" {
+			return "HY3 能力列表里有空项，请去掉多余的逗号"
+		}
+		if !containsString(hy3CapNames, name) {
+			return "未知的 HY3 能力：" + name
+		}
+	}
+	return ""
+}
+
 // validateKernelShape 校验一次协议写入。未填协议类型的草稿返回 version 0；
 // 已填的必须是当前服务端 schema。
 func validateKernelShape(nodeType string, port int, raw json.RawMessage) (int, map[string]string) {
@@ -153,6 +178,9 @@ func validateKernelShape(nodeType string, port int, raw json.RawMessage) (int, m
 			UDPTimeout            json.RawMessage `json:"udp_timeout"`
 			HopPorts              json.RawMessage `json:"hop_ports"`
 			HopInterval           json.RawMessage `json:"hop_interval"`
+			ClientBandwidthCap    json.RawMessage `json:"bandwidth_cap_mbps"`
+			AdaptiveBrutal        bool            `json:"adaptive_brutal"`
+			Hy3Caps               string          `json:"hy3_caps"`
 		}
 		if err := decodeStrictProtocolObject(raw, &cfg); err != nil {
 			setProtocolObjectError(fields, err, "Hysteria2 配置包含不支持的字段或类型")
@@ -177,6 +205,20 @@ func validateKernelShape(nodeType string, port int, raw json.RawMessage) (int, m
 		validateHysteria2Timeout(fields, "udp_timeout", cfg.UDPTimeout)
 		validateHysteria2HopPorts(fields, "hop_ports", cfg.HopPorts, port)
 		validateHysteria2HopInterval(fields, "hop_interval", cfg.HopInterval)
+		// 客户端带宽上限：服务端只认这个值（客户端声明的更高也不采用），与强制 BBR 互斥。
+		validateHysteria2Int(fields, "bandwidth_cap_mbps", cfg.ClientBandwidthCap)
+		if mbps, ok := hysteria2IntValue(cfg.ClientBandwidthCap); ok && mbps > hysteria2MaxClientCapMbps {
+			fields["protocol_config.bandwidth_cap_mbps"] = "客户端带宽上限不能超过 1000000 Mbps"
+		}
+		if cfg.IgnoreClientBandwidth && hysteria2IntPositive(cfg.ClientBandwidthCap) {
+			fields["protocol_config.bandwidth_cap_mbps"] = "强制 BBR 时不能设客户端带宽上限，请清空上限或关掉强制 BBR"
+		}
+		if cfg.AdaptiveBrutal && cfg.IgnoreClientBandwidth {
+			fields["protocol_config.adaptive_brutal"] = "自适应 Brutal 与强制 BBR 不能同时开：前者按实测丢包调速率，后者忽略客户端带宽"
+		}
+		if problem := hy3CapsProblem(cfg.Hy3Caps); problem != "" {
+			fields["protocol_config.hy3_caps"] = problem
+		}
 		if cfg.Obfs != nil {
 			typ, _ := cfg.Obfs["type"].(string)
 			if strings.ToLower(strings.TrimSpace(typ)) != "salamander" {

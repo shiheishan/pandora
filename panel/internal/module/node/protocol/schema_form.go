@@ -270,6 +270,9 @@ var protocolForms = map[string]formSpec{
 				{Path: "bandwidth.down", Label: "下行带宽（Mbps）", Placeholder: "留空不限", ShowIf: showHy2Bandwidth},
 				{Path: "hop_ports", Label: "端口跳跃范围", Advanced: true, Placeholder: "例如 20000-20050；最多 64 个，留空不跳跃"},
 				{Path: "hop_interval", Label: "跳跃时间间隔", Advanced: true, Placeholder: "例如 30s；留空按默认 30s"},
+				{Path: "bandwidth_cap_mbps", Label: "客户端带宽上限（Mbps）", Placeholder: "留空按节点带宽", ShowIf: showHy2Bandwidth},
+				{Path: "adaptive_brutal", Label: "自适应 Brutal（按丢包调速率）", Default: false, ShowIf: showHy2Bandwidth},
+				{Path: "hy3_caps", Label: "HY3 能力协商", Advanced: true, Placeholder: "留空不协商；如 adaptive-cc,portpool"},
 				{Path: "udp_timeout", Label: "UDP 超时", Advanced: true, Placeholder: "留空按 5m"},
 			},
 			clientTLSFieldsForCertMode(nil),
@@ -277,6 +280,9 @@ var protocolForms = map[string]formSpec{
 		hints: map[string]string{
 			"tls_settings.server_name":    "只进订阅，告诉客户端握手用的域名。",
 			"tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
+			"bandwidth_cap_mbps":          "每个用户的带宽总上限（Mbps）：客户端填得再高也按这个值发，同一用户开多条连接时按连接数平分，防止虚报挤占节点。留空按节点上行带宽。",
+			"adaptive_brutal":             "按实测延迟自动调 Brutal 速率：队列堆积（延迟远高于基准）时降速、稳定后逐步加回。客户端把带宽填高于线路实际时更稳；与强制 BBR 互斥。",
+			"hy3_caps":                    "HY3 能力协商：服务端声明支持哪些扩展能力（adaptive-cc、obfs2、fec、mp、portpool、tcp-fallback，逗号分隔）。留空保持纯 HY2 行为；只有客户端与服务端都声明同一能力才启用。",
 		},
 	},
 	"tuic": {

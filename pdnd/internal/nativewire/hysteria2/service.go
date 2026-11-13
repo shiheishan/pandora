@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"os"
 	"runtime"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/aegispanel/nodeagent/internal/nativewire/hy3"
 	"github.com/aegispanel/nodeagent/internal/nativewire/hysteria2/internal/protocol"
 	"github.com/sagernet/quic-go"
 	"github.com/sagernet/quic-go/congestion"
@@ -40,10 +42,22 @@ type ServiceOptions struct {
 	SendBPS               uint64
 	ReceiveBPS            uint64
 	IgnoreClientBandwidth bool
-	SalamanderPassword    string
-	TLSConfig             aTLS.ServerConfig
-	UDPDisabled           bool
-	UDPTimeout            time.Duration
+	// ServerCaps 是节点声明的 HY3 能力位。0 表示不协商，认证响应不带
+	// Hysteria-Caps 头，行为与 HY2 完全一致。
+	ServerCaps hy3.Capability
+	// AdaptiveBrutal 开启后按实测 RTT 闭环调整 Brutal 目标速率；
+	// 只在走 Brutal 时生效（客户端声明了 rx，且没有强制 BBR）。
+	AdaptiveBrutal bool
+	// BrutalMinBPS 是降速下限（bps），非正或用 1 Mbps。
+	BrutalMinBPS uint64
+	// BrutalProbeInterval 是降速后的试探周期，非正或用 30s。
+	BrutalProbeInterval time.Duration
+	// BrutalCapBPS 是服务端允许的 Brutal 最高速率（bps），0 表示只受 SendBPS 限制。
+	BrutalCapBPS       uint64
+	SalamanderPassword string
+	TLSConfig          aTLS.ServerConfig
+	UDPDisabled        bool
+	UDPTimeout         time.Duration
 	// UDPQueueSize 是每个 UDP 会话的接收队列长度，非正值用 DefaultUDPQueueSize。
 	UDPQueueSize int
 	// PreAuthHeaderTimeout 是认证前每条请求流读请求头的时限（Pandora 改动），超时只拒
@@ -68,20 +82,28 @@ type Service[U comparable] struct {
 	sendBPS               uint64
 	receiveBPS            uint64
 	ignoreClientBandwidth bool
-	salamanderPassword    string
-	tlsConfig             aTLS.ServerConfig
-	quicConfig            *quic.Config
-	userAccess            sync.RWMutex
-	userMap               map[string]U
-	udpDisabled           bool
-	udpTimeout            time.Duration
-	udpQueueSize          int
-	preAuthHeaderTimeout  time.Duration
-	preAuthIdleTimeout    time.Duration
-	handler               ServerHandler
-	masqueradeHandler     http.Handler
-	quicListener          io.Closer
-	quicTransport         io.Closer
+	serverCaps            hy3.Capability
+	adaptiveBrutal        bool
+	brutalMinBPS          uint64
+	brutalProbeInterval   time.Duration
+	brutalCapBPS          uint64
+	// brutalBudget 在 BrutalCapBPS > 0 时建：cap 是每用户总预算，按该用户当前
+	// 的连接数平分（brutal_budget.go），防同一用户开多条连接绕过封顶。
+	brutalBudget         *brutalBudget[U]
+	salamanderPassword   string
+	tlsConfig            aTLS.ServerConfig
+	quicConfig           *quic.Config
+	userAccess           sync.RWMutex
+	userMap              map[string]U
+	udpDisabled          bool
+	udpTimeout           time.Duration
+	udpQueueSize         int
+	preAuthHeaderTimeout time.Duration
+	preAuthIdleTimeout   time.Duration
+	handler              ServerHandler
+	masqueradeHandler    http.Handler
+	quicListener         io.Closer
+	quicTransport        io.Closer
 }
 
 // ServerMaxIncomingStreams 是每条 QUIC 连接上对端可同时打开的双向流数（Pandora
@@ -121,6 +143,12 @@ func NewService[U comparable](options ServiceOptions) (*Service[U], error) {
 	if quicConfig.EnableDatagrams {
 		quicConfig.AssumePeerMaxDatagramFrameSize = assumedPeerMaxDatagramFrameSize
 	}
+	if options.BrutalMinBPS == 0 {
+		options.BrutalMinBPS = hysteria.MbpsToBps
+	}
+	if options.BrutalProbeInterval <= 0 {
+		options.BrutalProbeInterval = 30 * time.Second
+	}
 	if options.PreAuthHeaderTimeout <= 0 {
 		options.PreAuthHeaderTimeout = DefaultPreAuthHeaderTimeout
 	}
@@ -133,13 +161,18 @@ func NewService[U comparable](options ServiceOptions) (*Service[U], error) {
 	if len(options.TLSConfig.NextProtos()) == 0 {
 		options.TLSConfig.SetNextProtos([]string{http3.NextProtoH3})
 	}
-	return &Service[U]{
+	service := &Service[U]{
 		ctx:                   options.Context,
 		logger:                options.Logger,
 		brutalDebug:           options.BrutalDebug,
 		sendBPS:               options.SendBPS,
 		receiveBPS:            options.ReceiveBPS,
 		ignoreClientBandwidth: options.IgnoreClientBandwidth,
+		serverCaps:            options.ServerCaps,
+		adaptiveBrutal:        options.AdaptiveBrutal,
+		brutalMinBPS:          options.BrutalMinBPS,
+		brutalProbeInterval:   options.BrutalProbeInterval,
+		brutalCapBPS:          options.BrutalCapBPS,
 		salamanderPassword:    options.SalamanderPassword,
 		tlsConfig:             options.TLSConfig,
 		quicConfig:            quicConfig,
@@ -151,7 +184,11 @@ func NewService[U comparable](options ServiceOptions) (*Service[U], error) {
 		preAuthIdleTimeout:    options.PreAuthIdleTimeout,
 		handler:               options.Handler,
 		masqueradeHandler:     options.MasqueradeHandler,
-	}, nil
+	}
+	if options.BrutalCapBPS > 0 {
+		service.brutalBudget = newBrutalBudget[U]()
+	}
+	return service, nil
 }
 
 func (s *Service[U]) UpdateUsers(userList []U, passwordList []string) {
@@ -308,6 +345,14 @@ func (s *Service[U]) handleConnection(connection *quic.Conn) {
 		connDone:   make(chan struct{}),
 		udpConnMap: make(map[uint32]*udpPacketConn),
 	}
+	// 连接结束（含认证后断开）时把这条连接从每用户预算里摘掉，剩下的连接重新平分。
+	if s.brutalBudget != nil {
+		defer func() {
+			if session.brutalMember != nil {
+				s.brutalBudget.leave(session.brutalUser, session.brutalMember, s.brutalCapBPS)
+			}
+		}()
+	}
 	hconn, err := (&http3.Server{Handler: session}).NewRawServerConn(connection)
 	if err != nil {
 		_ = connection.CloseWithError(0, "")
@@ -458,6 +503,22 @@ type serverSession[U comparable] struct {
 	udpConnMap map[uint32]*udpPacketConn
 	// destCache 只在 loopMessages 里用（Pandora 改动）。
 	destCache destinationCache
+	// brutalUser / brutalMember 是这条连接在每用户带宽预算里的登记（Pandora 改动，
+	// brutal_budget.go）；没走 Brutal 或没配 cap 时为 nil。
+	brutalUser   U
+	brutalMember *brutalMember
+}
+
+// writeHY3Headers 在服务端声明了能力位时才写回协商结果；未配置 HY3 的节点
+// 不写任何头，认证响应与 HY2 完全一致。
+func writeHY3Headers(h http.Header, effective hy3.Capability, rx uint64, serverCaps hy3.Capability) {
+	if serverCaps == 0 {
+		return
+	}
+	h.Set(hy3.HeaderCaps, effective.String())
+	if rx > 0 {
+		h.Set(hy3.HeaderBW, strconv.FormatUint(rx, 10))
+	}
 }
 
 func (s *serverSession[U]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -468,6 +529,9 @@ func (s *serverSession[U]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// 并发两次 /auth 会把 authUser 来回改（流量记到另一个用户）并起两个 loopMessages
 		// （destCache 只许单协程）。已认证之后的 /auth 照旧回 OK，但不改身份。
 		request := protocol.AuthRequestFromHeader(r.Header)
+		// 客户端能力位只作协商，不认识的名称自动忽略；老客户端不发这个头，
+		// 交集为 0，与 HY2 行为一致。
+		clientCaps := hy3.ParseCaps(r.Header.Get(hy3.HeaderCaps))
 		s.connAccess.Lock()
 		if s.authenticated.Load() {
 			s.connAccess.Unlock()
@@ -476,6 +540,7 @@ func (s *serverSession[U]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				Rx:         s.receiveBPS,
 				RxAuto:     s.receiveBPS == 0 && s.ignoreClientBandwidth,
 			})
+			writeHY3Headers(w.Header(), clientCaps&s.serverCaps, s.receiveBPS, s.serverCaps)
 			w.WriteHeader(protocol.StatusAuthOK)
 			return
 		}
@@ -500,7 +565,28 @@ func (s *serverSession[U]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if s.sendBPS > 0 && rx > s.sendBPS {
 				rx = s.sendBPS
 			}
+			// 服务端策略上限：客户端声明只作提示，防虚报。与
+			// ignore_client_bandwidth 的互斥在 kernel 校验层。
+			if s.brutalCapBPS > 0 && rx > s.brutalCapBPS {
+				rx = s.brutalCapBPS
+			}
+			// 每用户预算：cap 按该用户的连接数平分，多开一条大家的份额一起缩。
+			// 没有它时上面那一步只是每连接上限，同一用户开 N 条就是 N 倍。
+			if s.brutalBudget != nil {
+				member := &brutalMember{conn: s.quicConn, base: rx, debug: s.brutalDebug, logger: s.logger}
+				s.brutalUser = s.authUser
+				s.brutalMember = member
+				rx = s.brutalBudget.join(s.authUser, member, s.brutalCapBPS)
+			}
 			s.quicConn.SetCongestionControl(hyCC.NewBrutalSender(rx, s.brutalDebug, s.logger))
+			if s.adaptiveBrutal {
+				ctrl := newBrutalController(s.quicConn, rx, s.brutalMinBPS,
+					s.brutalProbeInterval, s.brutalDebug, s.logger)
+				if s.brutalMember != nil {
+					s.brutalMember.attach(ctrl)
+				}
+				go ctrl.run(s.ctx, s.quicConn.Context())
+			}
 		} else {
 			timeFunc := ntp.TimeFuncFromContext(s.ctx)
 			if timeFunc == nil {
@@ -518,6 +604,7 @@ func (s *serverSession[U]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Rx:         s.receiveBPS,
 			RxAuto:     rxAuto,
 		})
+		writeHY3Headers(w.Header(), clientCaps&s.serverCaps, s.receiveBPS, s.serverCaps)
 		w.WriteHeader(protocol.StatusAuthOK)
 		if s.ctx.Done() != nil {
 			go func() {
