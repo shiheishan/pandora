@@ -215,3 +215,10 @@
 - 过程事故（已处理）：一次 sed 链失败后把别处遗留的 `/tmp/ins.txt` 插进了 mock 测试，已 `git checkout` 还原；一次把规则改到了主目录的 `.claude/rules`（不是工作区），已当场改回，主目录无残留。
 - 线上构建脚本（11-13，用户「改 build.sh」）：`ops-local/release/build.sh`（仓库外、被忽略，备份 `build.sh.bak-20261113`）编面板时经 `-ldflags -X` 注入版本号（`git describe --tags --match 'v*' --always`）与完整提交号，模块路径读 go.mod；清单多一行 `version=`。代码有 `internal/app/build_meta.go` 时编完核对二进制里真有这两个值，没有就不出包；批 8 之前的提交跳过核对照常出包。验证：把新加的构建段原样摘出来，在当前 main（8d28773d2，有 build_meta.go）上注入成功并核对通过；在 177bf695f（批 8 之前）上照常出包并提示「未记录」；把 -X 路径故意写错时被拦下（「二进制里找不到提交号」）；`deploy_mock_test.sh` 14 项全过。没跑整条 build.sh（会生成正式产物，同一提交不能再构建）。回滚：`cp build.sh.bak-20261113 build.sh`。
 - 更正：本工作区 `main-merge` 检出的是本地 `main`，批 7、批 8 的提交（68b262a97 … 8d28773d2）都直接在本地 main 上，未推送；之前汇报说在 deploy-manual-order-20261111 分支是看错了（那是主目录的检出分支）。
+
+## 2026-11-13 发版准备（用户「准备发版」，未部署）
+- 线上只读核对：二进制 `cdb7a956fa960e83…`（11-12 临时构建 74dc9bd06）、库 141、serve / worker active；线上 deploy.sh `71e86d0e8661c58c`、precheck `fa0baf61d5b41d4f` 与本地一致。
+- 这次带 5 个迁移 00142–00146（自 bb82ac98d 起 269 个提交，含批 5–8）。线上预检：node_traffic_reports 363,303 行 / 365 MB（00142 重建索引约秒级，不必单独低峰发）；退役仍带运行状态的节点 22 个（00144 收口）；tickets 417；node_grants 4；node_metrics 135 万。
+- 嵌入前端提交 d4c426917；`build.sh` BUILD_OK：`ops-local/pandora-d4c42691/`，sha256 `686734c86c7bc27a…`，max_migration=146，门禁 vet 全仓、web 测试、迁移往返 6 PASS 0 SKIP，版本注入生效（版本号回落为短提交 d4c426917：现有 v* 标签不是当前 main 的祖先）。
+- 性能闸门未跑：这台机器上没有面板闸门环境（无 `ops-local/netcup-perf/gate.env`，资产库只有 pdnd 的 nodegate-vm2），待用户定。
+- 部署方式（待用户点头）：传到 `<AT-PANEL>:/root/pandora-deploy-d4c42691/`，先 `deploy.sh … cdb7a956fa960e83 --dry-run`，再正式跑；deploy.sh 有迁移时自动做升级前备份、留 `.prev`、失败回退程序。
