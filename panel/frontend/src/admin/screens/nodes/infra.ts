@@ -182,6 +182,15 @@ export function instanceNodesLabel(n: ServerInstance['nodes']): string {
   return parts.join(' · ')
 }
 
+/**
+ * 一台机器这次会话缺的可选能力（后端 instance.capabilities，名字与原因都由后端给）：
+ * 离线或没有在途会话（清单为空）返回 null，不猜；全部支持返回空数组
+ */
+export function missingCapabilities(i: Pick<ServerInstance, 'online' | 'capabilities'>): ServerInstance['capabilities'] | null {
+  if (!i.online || i.capabilities.length === 0) return null
+  return i.capabilities.filter((c) => !c.supported)
+}
+
 export function serverSubtitle(s: Pick<Server, 'region' | 'public_ipv4' | 'public_ipv6' | 'agent_version' | 'transport'>): string {
   const region = s.region?.trim() || '地区待识别'
   const parts = [region]

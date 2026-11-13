@@ -301,6 +301,30 @@ function upgradeOf(s: MockServer, online: boolean): { available: boolean; target
  * 机器列表每台的节点汇总（照 Go 的 instanceNodesResponse）：期望 = 这台服务器的在役节点；
  * 假后端里在线机器的节点都在跑、配置都跟上，离线的没报过，全算落后
  */
+/** 同 Go node/service/capabilities.go 的 nodeCapabilities 与 capabilitiesOf（文案逐字一致）；假后端当访问留证已开 */
+const CAPABILITIES: readonly (readonly [code: string, label: string, missing: string])[] = [
+  ['defense_v1', '防御层', '节点端版本不支持：防御开关与规则包不会下发到这台机器，防御中心对它不生效'],
+  ['upgrade_v1', '在线升级', '节点端版本过旧，或机器上没装 root 侧升级助手：后台不能在线升级这台，要用安装命令手动升级'],
+  ['hy2_hop', '端口跳跃（hysteria2）', '节点端版本不支持：这台服务器的 hysteria2 节点不能设跳跃端口（要求服务器上所有在线机器都支持）'],
+  ['users_delta', '名单增量', '节点端版本不支持：名单每次整份重发，功能正常，只是流量与内存多一些'],
+  ['access_v1', '访问留证', '节点端版本不支持：这台机器不上报访问留证，溯源里看不到经它的连接'],
+]
+const CAPABILITY_CODES = CAPABILITIES.map(([code]) => code)
+
+function capabilitiesOut(features: readonly string[], dnsKnown: boolean) {
+  const out = CAPABILITIES.map(([code, label, missing]) => {
+    const supported = features.includes(code)
+    return { code, label, supported, reason: supported ? '' : missing }
+  })
+  out.push({
+    code: 'dns_providers',
+    label: 'DNS 托管商清单',
+    supported: dnsKnown,
+    reason: dnsKnown ? '' : '旧版节点端没报自己认哪些 DNS-01 托管商：面板按都支持处理，选了它不认的托管商时证书会签不下来，要看节点日志',
+  })
+  return out
+}
+
 function instanceNodesOut(s: MockServer, nodes: readonly InfraNode[], online: boolean) {
   const expected = nodes.filter((n) => n.server_id === s.id && n.serving_status === 'active').length
   return online
@@ -727,6 +751,7 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
       servers.splice(servers.indexOf(s), 1)
       ctx.send(200, { ok: true, id: s.id })
     },
+    // 主机器当新版节点端（能力全有）；加进来的机器当旧版（只有名单增量、没报 DNS 清单），后台两种说明都看得到
     'GET /v1/servers/:id/instances': (ctx) => {
       const s = findServer(ctx.params.id)
       if (!s) return reply(ctx, notFound())
@@ -738,6 +763,7 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
             configured_transports: s.identity.status === 'active' && !heartbeatStale(s.last_heartbeat_at) ? (s.configuredTransports ?? ['grpc']) : [],
             identity_expires_at: s.identity.status === 'active' ? s.identity.expires_at : null, created_at: s.identity.issued_at,
             nodes: instanceNodesOut(s, nodes, s.identity.status === 'active' && !heartbeatStale(s.last_heartbeat_at)),
+            capabilities: s.identity.status === 'active' && !heartbeatStale(s.last_heartbeat_at) ? capabilitiesOut(CAPABILITY_CODES, true) : [],
           }]
         : []
       const extra = (s.instances ?? []).map((i) => ({
@@ -747,6 +773,7 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
         configured_transports: !i.revoked && !heartbeatStale(i.last_heartbeat_at) ? ['grpc', 'websocket'] : [],
         identity_expires_at: i.revoked ? null : new Date(Date.now() + 90 * 86400 * 1000).toISOString(), created_at: i.created_at,
         nodes: instanceNodesOut(s, nodes, !i.revoked && !heartbeatStale(i.last_heartbeat_at)),
+        capabilities: !i.revoked && !heartbeatStale(i.last_heartbeat_at) ? capabilitiesOut(['users_delta'], false) : [],
       }))
       ctx.send(200, { instances: [...main, ...extra] })
     },

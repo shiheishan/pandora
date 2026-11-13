@@ -41,6 +41,8 @@ type InstanceView struct {
 	CreatedAt      time.Time
 	// Nodes 是这台机器自己报的节点状态汇总（server_instance_nodes）；旧版只有服务器合并的那份
 	Nodes InstanceNodeSummary
+	// Capabilities 是这台机器在途会话协商到的可选能力（capabilities.go）；没有在途会话为空，不猜
+	Capabilities []CapabilityView
 }
 
 // InstanceNodeSummary 是一台机器上节点的汇总：运行状态按这台机器最近一拍心跳，配置按这台机器的回执。
@@ -87,6 +89,9 @@ func (s *Service) ServerInstances(ctx context.Context, serverID uuid.UUID) ([]In
 			IdentityExpiry: r.IdentityExpiry, CreatedAt: r.CreatedAt, Transport: transports[r.ID].Current,
 			ConfiguredTransports: append([]string{}, transports[r.ID].Configured...),
 			Nodes:                sums[r.ID],
+		}
+		if f, ok := transports[r.ID]; ok {
+			v.Capabilities = capabilitiesOf(f, s.AccessEnabled())
 		}
 		if r.RemoteIP != nil {
 			// inet 列读出来可能带 /32 之类的掩码，只留地址

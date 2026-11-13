@@ -54,6 +54,7 @@ import {
   serverCoverageMatches,
   serverTransportCoverage,
   instanceNodesLabel,
+  missingCapabilities,
 } from './infra'
 import { nodeRowSchema, poolsResponse, serverSchema, serversResponse, UPGRADE_STATUSES, type NodeRow, type Server } from './schemas'
 
@@ -69,6 +70,24 @@ describe('instanceNodesLabel', () => {
     expect(
       instanceNodesLabel({ expected: 4, running: 1, degraded: 1, down: 1, config_current: 2, config_lagging: 2, config_failed: 1 }),
     ).toBe('节点 运行 1/4 · 降级 1 · 没起来 1 · 配置落后 2 · 装不上 1')
+  })
+})
+
+describe('missingCapabilities', () => {
+  const cap = (code: string, supported: boolean) => ({ code, label: code, supported, reason: supported ? '' : `缺 ${code}` })
+  it('离线或没有会话不猜', () => {
+    expect(missingCapabilities({ online: false, capabilities: [cap('hy2_hop', false)] })).toBeNull()
+    expect(missingCapabilities({ online: true, capabilities: [] })).toBeNull()
+  })
+  it('全部支持返回空数组', () => {
+    expect(missingCapabilities({ online: true, capabilities: [cap('defense_v1', true)] })).toEqual([])
+  })
+  it('只留不支持的，顺序照后端', () => {
+    const got = missingCapabilities({
+      online: true,
+      capabilities: [cap('defense_v1', true), cap('hy2_hop', false), cap('dns_providers', false)],
+    })
+    expect(got?.map((c) => c.code)).toEqual(['hy2_hop', 'dns_providers'])
   })
 })
 

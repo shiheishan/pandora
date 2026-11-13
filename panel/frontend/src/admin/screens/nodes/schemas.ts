@@ -415,6 +415,8 @@ export const serverInstance = z.object({
     config_lagging: z.number().int(),
     config_failed: z.number().int(),
   }),
+  /** 在途会话协商到的可选能力（Go node/service/capabilities.go）；reason 只在不支持时有：原因与影响。没有在途会话为空 */
+  capabilities: list(z.object({ code: z.string(), label: z.string(), supported: z.boolean(), reason: z.string() })),
 })
 export const serverInstancesResponse = z.object({ instances: list(serverInstance) })
 export type ServerInstance = z.infer<typeof serverInstance>

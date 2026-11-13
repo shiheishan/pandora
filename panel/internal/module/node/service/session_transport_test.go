@@ -86,3 +86,23 @@ func TestSessionsTransports(t *testing.T) {
 		t.Fatalf("没装配会话层应为空：%q", got)
 	}
 }
+
+// TransportFacts 带上协商到的能力与「报没报 DNS 托管商清单」，后台机器列表按它说明能力（capabilities.go）。
+func TestTransportFactsCarryCapabilities(t *testing.T) {
+	ctx := context.Background()
+	m := NewSessionManager(newFakeBackend(), nil, fastOptions())
+	serverID, newer, older := uuid.New(), uuid.New(), uuid.New()
+	if _, err := m.OpenInstanceVerified(ctx, serverID, newer, Hello{Features: []string{FeatureHy2Hop, FeatureDefenseV1, featureDNSProviders, dnsProviderPrefix + "cloudflare"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.OpenInstanceVerified(ctx, serverID, older, Hello{Features: []string{"unknown_feature"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	facts := m.TransportFacts(serverID)
+	if f := facts[newer]; !f.DNSKnown || !slices.Contains(f.Features, FeatureHy2Hop) || !slices.Contains(f.Features, FeatureDefenseV1) {
+		t.Fatalf("新版机器的能力 = %+v", f)
+	}
+	if f := facts[older]; f.DNSKnown || len(f.Features) != 0 {
+		t.Fatalf("旧版机器不该有能力（面板不认的能力名不算）：%+v", f)
+	}
+}

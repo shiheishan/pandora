@@ -92,6 +92,16 @@ type instanceResponse struct {
 	CreatedAt      time.Time  `json:"created_at"`
 	// Nodes：这台机器自己报的节点状态汇总（多机时与服务器合并的那份可能不同）
 	Nodes instanceNodesResponse `json:"nodes"`
+	// Capabilities：在途会话协商到的可选能力，不支持的带原因；没有在途会话为空数组
+	Capabilities []capabilityResponse `json:"capabilities"`
+}
+
+// capabilityResponse 是一台机器的一项可选能力；reason 只在不支持时非空（原因与影响，给管理员看）。
+type capabilityResponse struct {
+	Code      string `json:"code"`
+	Label     string `json:"label"`
+	Supported bool   `json:"supported"`
+	Reason    string `json:"reason"`
 }
 
 // instanceNodesResponse 是一台机器上节点的汇总：expected 是面板要这台服务器跑的节点数。
@@ -121,6 +131,10 @@ func instancesResponseFrom(in []service.InstanceView) instancesResponse {
 				Expected: v.Nodes.Expected, Running: v.Nodes.Running, Degraded: v.Nodes.Degraded, Down: v.Nodes.Down,
 				ConfigCurrent: v.Nodes.ConfigCurrent, ConfigLagging: v.Nodes.ConfigLagging, ConfigFailed: v.Nodes.ConfigFailed,
 			},
+			Capabilities: make([]capabilityResponse, len(v.Capabilities)),
+		}
+		for j, c := range v.Capabilities {
+			out.Instances[i].Capabilities[j] = capabilityResponse{Code: c.Code, Label: c.Label, Supported: c.Supported, Reason: c.Reason}
 		}
 	}
 	return out

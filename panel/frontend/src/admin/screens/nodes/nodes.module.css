@@ -483,3 +483,27 @@
   font-size: var(--fs-caption);
 }
 
+
+/* 机器行的能力清单：缺项时折叠，展开逐项写原因与影响 */
+.caps > summary {
+  width: fit-content;
+  color: var(--warn);
+  cursor: pointer;
+}
+
+.caps > summary:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-tag);
+}
+
+.caps > ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: var(--space-8) 0 0;
+  padding-left: var(--space-16);
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  overflow-wrap: anywhere;
+}

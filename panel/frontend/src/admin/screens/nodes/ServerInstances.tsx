@@ -3,7 +3,7 @@ import { formatDateTime } from '../../../core/format'
 import { Button, ConfirmModal, QueryView } from '../../../ui'
 import { Row, RowList, SectionTitle, StatusDot } from '../../kit'
 import { InstallModal } from './InstallModal'
-import { instanceNodesLabel, transportLabel } from './infra'
+import { instanceNodesLabel, missingCapabilities, transportLabel } from './infra'
 import { heartbeatLabel } from './logic'
 import css from './nodes.module.css'
 import { useServerInstances } from './queries'
@@ -24,6 +24,43 @@ function instanceState(i: ServerInstance): { tone: 'ok' | 'bad' | 'off'; label: 
   if (i.identity_status === 'revoked') return { tone: 'bad', label: '已吊销' }
   if (i.identity_status !== 'active') return { tone: 'off', label: '未接入' }
   return i.online ? { tone: 'ok', label: '在线' } : { tone: 'off', label: '离线' }
+}
+
+/** 一台在线机器缺了哪些可选能力：逐项写原因与影响（折叠，键盘可展开）；全部支持只写一句 */
+function InstanceCapabilities({ missing }: { missing: ServerInstance['capabilities'] }) {
+  if (missing.length === 0) return <div>可选能力全部支持</div>
+  return (
+    <details className={css.caps}>
+      <summary>
+        缺 {missing.length} 项能力：{missing.map((c) => c.label).join('、')}
+      </summary>
+      <ul>
+        {missing.map((c) => (
+          <li key={c.code}>
+            <b>{c.label}</b>：{c.reason}
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+/** 机器行的附加行：节点汇总与证书到期一行，下面是能力清单；离线或没有会话的机器不写能力 */
+function instanceExtra(i: ServerInstance) {
+  const info = [
+    i.online ? instanceNodesLabel(i.nodes) : '',
+    i.identity_status === 'active' && i.identity_expires_at ? `证书到期 ${formatDateTime(i.identity_expires_at)}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const missing = missingCapabilities(i)
+  if (!info && missing === null) return undefined
+  return (
+    <>
+      {info ? <div>{info}</div> : null}
+      {missing !== null ? <InstanceCapabilities missing={missing} /> : null}
+    </>
+  )
 }
 
 /** 服务器详情里的「机器」：同一份配置接入的多台真实机器，能加一台、能单台吊销；用哪台由 DNS 决定，面板不管 */
@@ -57,14 +94,7 @@ export function ServerInstances({ server: s }: { server: Pick<Server, 'id' | 'na
                     </>
                   }
                   meta={`${instanceMeta(i)} · 心跳 ${heartbeatLabel(i.last_heartbeat_at)}`}
-                  extra={
-                    [
-                      i.online ? instanceNodesLabel(i.nodes) : '',
-                      i.identity_status === 'active' && i.identity_expires_at ? `证书到期 ${formatDateTime(i.identity_expires_at)}` : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ') || undefined
-                  }
+                  extra={instanceExtra(i)}
                   value={<StatusDot tone={state.tone}>{state.label}</StatusDot>}
                   actions={
                     i.identity_status === 'active' ? (
