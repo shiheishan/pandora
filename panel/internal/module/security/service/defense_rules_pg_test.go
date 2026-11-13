@@ -408,7 +408,7 @@ func TestPolicyCompilePG(t *testing.T) {
 	}
 
 	// 关掉策略：策略前缀全部消失
-	if _, err := svc.UpdateDefensePolicyCN(ctx, DefenseModeOff, "先关掉看看"); err != nil {
+	if _, err := svc.UpdateDefensePolicyCN(ctx, DefenseModeOff, "先关掉看看", EnforceAck{}); err != nil {
 		t.Fatal(err)
 	}
 	b, info = currentBundle(t, svc, ctx)
@@ -420,16 +420,19 @@ func TestPolicyCompilePG(t *testing.T) {
 func TestPolicyEnforceGateAndAuditPG(t *testing.T) {
 	svc, e, ctx, admin := newRulesEnv(t)
 	loadCNTable(t, svc, "sha-2")
-	if f := exFields(t, errOf(svc.UpdateDefensePolicyCN(ctx, "bogus", ""))); f["mode"] == "" || f["note"] != "" {
+	if f := exFields(t, errOf(svc.UpdateDefensePolicyCN(ctx, "bogus", "", EnforceAck{}))); f["mode"] == "" || f["note"] != "" {
 		t.Fatalf("应只报取值，原因选填：%v", f)
 	}
-	if f := exFields(t, errOf(svc.UpdateDefensePolicyCN(ctx, DefenseModeOff, strings.Repeat("字", 201)))); f["note"] == "" {
+	if f := exFields(t, errOf(svc.UpdateDefensePolicyCN(ctx, DefenseModeOff, strings.Repeat("字", 201), EnforceAck{}))); f["note"] == "" {
 		t.Fatal("原因过长应 422")
 	}
-	// 还没观察满 30 天：不能 enforce
-	_, err := svc.UpdateDefensePolicyCN(ctx, DefenseModeEnforce, "上线")
-	if ae := errs.As(err); ae == nil || ae.Code != errs.Conflict || !strings.Contains(ae.Message, "回放") {
-		t.Fatalf("闸门没过应 409：%v", err)
+	// 还没观察满 30 天：是警告等级。没按等级确认 409；确认了但没写原因 422
+	_, err := svc.UpdateDefensePolicyCN(ctx, DefenseModeEnforce, "上线", EnforceAck{})
+	if ae := errs.As(err); ae == nil || ae.Code != errs.Conflict || !strings.Contains(ae.Message, "3 级") {
+		t.Fatalf("没确认风险等级应 409：%v", err)
+	}
+	if f := exFields(t, errOf(svc.UpdateDefensePolicyCN(ctx, DefenseModeEnforce, " ", EnforceAck{Level: RiskWarning}))); f["note"] == "" {
+		t.Fatalf("警告等级没写原因应 422：%v", f)
 	}
 	if p, _ := svc.DefensePolicyCN(ctx); p.Mode != DefenseModeMonitor || p.Revision != 1 {
 		t.Fatalf("失败的请求不该改策略：%+v", p)
@@ -440,7 +443,7 @@ func TestPolicyEnforceGateAndAuditPG(t *testing.T) {
 	// 观察满 30 天且没有认证成功的机房来源：可以
 	e.mustExec(t, ctx, `INSERT INTO node_defense_observation (id, started_at) VALUES (true, ?::timestamptz)
 		ON CONFLICT (id) DO UPDATE SET started_at = EXCLUDED.started_at`, svc.now().Add(-31*24*time.Hour))
-	p, err := svc.UpdateDefensePolicyCN(ctx, DefenseModeEnforce, " 回放干净，上线 ")
+	p, err := svc.UpdateDefensePolicyCN(ctx, DefenseModeEnforce, " 回放干净，上线 ", EnforceAck{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -467,19 +470,27 @@ func TestPolicyEnforceGateAndAuditPG(t *testing.T) {
 		}
 	}
 	// 同模式再提交：不推进修订号，不写审计
-	if p2, err := svc.UpdateDefensePolicyCN(ctx, DefenseModeEnforce, "重复"); err != nil || p2.Revision != 2 {
+	if p2, err := svc.UpdateDefensePolicyCN(ctx, DefenseModeEnforce, "重复", EnforceAck{}); err != nil || p2.Revision != 2 {
 		t.Fatalf("同模式应无变化：%+v %v", p2, err)
 	}
 	// 降回 monitor 不需要闸门
-	if _, err := svc.UpdateDefensePolicyCN(ctx, DefenseModeMonitor, "回退"); err != nil {
+	if _, err := svc.UpdateDefensePolicyCN(ctx, DefenseModeMonitor, "回退", EnforceAck{}); err != nil {
 		t.Fatal(err)
 	}
 	// 闸门不通过的另一种情形：有认证成功过的国内机房来源没被豁免
 	e.mustExec(t, ctx, `INSERT INTO node_defense_auth_sources (source, kind, confidence, domestic, asn, as_name, country, first_seen, last_seen)
 		VALUES ('1.0.0.9', 'datacenter', 'high', true, 37963, 'ALIBABA-CN-NET', 'CN', ?::timestamptz, ?::timestamptz)`, svc.now().Add(-time.Hour), svc.now().Add(-time.Hour))
 	e.mustExec(t, ctx, `UPDATE node_defense_auth_sources SET last_seen = ?::timestamptz - interval '10 days' WHERE source = '1.0.0.9'`, svc.now())
-	if _, err := svc.UpdateDefensePolicyCN(ctx, DefenseModeEnforce, "再试"); err == nil {
-		t.Fatal("有认证成功过的国内机房来源又没被豁免覆盖，不能 enforce")
+	// 现在是危险等级：缺确认语 422；全齐可以手动开，审计记下风险等级 4
+	if f := exFields(t, errOf(svc.UpdateDefensePolicyCN(ctx, DefenseModeEnforce, "再试", EnforceAck{Level: RiskDanger}))); f["confirm_text"] == "" {
+		t.Fatalf("危险等级缺确认语应 422：%v", f)
+	}
+	if p, err := svc.UpdateDefensePolicyCN(ctx, DefenseModeEnforce, "知道风险，手动开", EnforceAck{Level: RiskDanger, ConfirmText: RiskDangerConfirmText}); err != nil || p.Mode != DefenseModeEnforce {
+		t.Fatalf("危险等级确认齐了应能手动开：%+v %v", p, err)
+	}
+	var risky string
+	if err := e.row(ctx, `SELECT data::text FROM audit_events WHERE action = ? AND data->>'reason' = '知道风险，手动开'`, ActionDefensePolicy).Scan(&risky); err != nil || !strings.Contains(risky, `"risk_level": 4`) {
+		t.Fatalf("审计应记风险等级 4：%s %v", risky, err)
 	}
 }
 

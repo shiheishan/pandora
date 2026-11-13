@@ -119,24 +119,46 @@ export const POLICY_MODES: ReadonlyArray<{ value: DefenseMode; label: string }> 
 export interface PolicyForm {
   mode: DefenseMode
   note: string
+  /** 风险等级 2 及以上切到强制执行时勾选「我知道风险」 */
+  ack?: boolean
+  /** 危险等级要手输的确认语 */
+  confirm?: string
 }
 
-/** 请求体里的 key 缺省是国内机房策略；灰名单策略要显式写 greylist */
-export type PolicyBody = PolicyForm & { key?: 'greylist' }
+/** 危险等级下要手输的确认语（同 Go 的 RiskDangerConfirmText） */
+export const RISK_CONFIRM_TEXT = '确认开启'
+
+/** 请求体里的 key 缺省是国内机房策略；灰名单策略要显式写 greylist；国内机房切到强制执行时带风险确认 */
+export interface PolicyBody {
+  key?: 'greylist'
+  mode: DefenseMode
+  note: string
+  ack_level?: number
+  confirm_text?: string
+}
 
 export type BuiltPolicy = { ok: true; body: PolicyBody } | { ok: false; errors: Record<string, string> }
 
-export function buildPolicyBody(form: PolicyForm, current: Pick<DefensePolicy, 'mode'>, key?: 'greylist'): BuiltPolicy {
+/**
+ * risk 是国内机房策略的风险等级（1–4，同 Go service/defense_risk.go）；只在国内机房策略切到强制执行时用：
+ * 2 级起要勾「我知道风险」，3 级起要写原因，4 级还要输入「确认开启」。服务端会按现算的等级再核一遍。
+ */
+export function buildPolicyBody(form: PolicyForm, current: Pick<DefensePolicy, 'mode'>, key?: 'greylist', risk?: number): BuiltPolicy {
   const errors: Record<string, string> = {}
   const note = form.note.trim()
   if ([...note].length > NOTE_MAX) errors.note = `原因最多 ${NOTE_MAX} 字`
   if (form.mode === current.mode) errors.mode = '和当前模式一样，不需要改'
+  const gated = !key && form.mode === 'enforce' && risk !== undefined && risk > 1
+  if (gated) {
+    if (!form.ack) errors.ack = '请先确认已了解风险'
+    if (risk >= 3 && note === '') errors.note = '风险等级为警告及以上，必须写开启原因'
+    if (risk >= 4 && (form.confirm ?? '').trim() !== RISK_CONFIRM_TEXT) errors.confirm_text = `请输入「${RISK_CONFIRM_TEXT}」`
+  }
   if (Object.keys(errors).length > 0) return { ok: false, errors }
-  return { ok: true, body: key ? { key, mode: form.mode, note } : { mode: form.mode, note } }
+  if (key) return { ok: true, body: { key, mode: form.mode, note } }
+  if (gated) return { ok: true, body: { mode: form.mode, note, ack_level: risk, confirm_text: risk >= 4 ? (form.confirm ?? '').trim() : '' } }
+  return { ok: true, body: { mode: form.mode, note } }
 }
-
-/** 切到强制执行前能不能点：门禁没过就挡在前端，服务端也会再校验 */
-export const canEnforce = (p: DefensePolicy): boolean => p.gate_ok
 
 /** 策略卡片上的一句话 */
 export function policySummary(p: DefensePolicy, b: RulesBundle | null): string {

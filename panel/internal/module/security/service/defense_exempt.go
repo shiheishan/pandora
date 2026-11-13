@@ -76,6 +76,8 @@ type ExemptionOverview struct {
 	Manual []Exemption
 	// Infra 是自家服务器的公网地址（IPv6 写 /64），只读。
 	Infra []string
+	// Own 是「自己的机器」标记（不是豁免，见 defense_own.go）。
+	Own []OwnSource
 }
 
 // sourcePrefix 把来源地址规整成豁免比对用的前缀：IPv4 是 /32，IPv6 是 /64（与设备键同口径）。
@@ -153,12 +155,20 @@ func (s *Service) loadExemptions(ctx context.Context, now time.Time, withLearned
 		if err != nil {
 			return set, err
 		}
+		// 标成「自己的机器」的来源不享受自动豁免：标记不是豁免，别人借我们的机器作恶照样封（defense_own.go）
+		own, err := s.listOwnSources(ctx)
+		if err != nil {
+			return set, err
+		}
 		for _, r := range src {
 			if r.Kind != string(ipintel.KindDatacenter) {
 				continue
 			}
 			if ip, err := netip.ParseAddr(r.Source); err == nil {
-				set.learned = append(set.learned, sourcePrefix(ip))
+				p := sourcePrefix(ip)
+				if _, marked := ownMatch(own, p); !marked {
+					set.learned = append(set.learned, p)
+				}
 			}
 		}
 	}
@@ -199,6 +209,9 @@ func (s *Service) ExemptionOverview(ctx context.Context) (ExemptionOverview, err
 		}
 	}
 	sort.Strings(out.Infra)
+	if out.Own, err = s.listOwnSources(ctx); err != nil {
+		return out, err
+	}
 	return out, nil
 }
 

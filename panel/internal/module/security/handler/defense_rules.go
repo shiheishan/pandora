@@ -84,6 +84,8 @@ type defensePolicyDTO struct {
 	IntelLoaded bool      `json:"intel_loaded"`
 	GateOK      bool      `json:"gate_ok"`
 	GateReasons []string  `json:"gate_reasons"`
+	// RiskLevel 是手动切到强制执行的风险等级 1–4（service/defense_risk.go）；PUT 的响应里是 0（不现算，页面随后重读）。
+	RiskLevel int `json:"risk_level"`
 }
 
 type rulesNodeDTO struct {
@@ -174,7 +176,7 @@ func rulesOverviewFrom(v service.RulesOverview) defenseRulesResponse {
 		SignerReady: v.SignerReady, Pending: v.Pending,
 		Policy: defensePolicyDTO{
 			Key: v.Policy.Key, Mode: v.Policy.Mode, Revision: v.Policy.Revision, Note: v.Policy.Note, UpdatedAt: v.Policy.UpdatedAt,
-			IntelLoaded: v.IntelLoaded, GateOK: v.GateOK, GateReasons: append([]string{}, v.GateReasons...),
+			IntelLoaded: v.IntelLoaded, GateOK: v.GateOK, GateReasons: append([]string{}, v.GateReasons...), RiskLevel: int(v.Risk),
 		},
 		Greylist: greylistFrom(v),
 		Rules:    make([]defenseRuleDTO, 0, len(v.Rules)),
@@ -308,6 +310,9 @@ type policyRequest struct {
 	Key  string `json:"key"`
 	Mode string `json:"mode"`
 	Note string `json:"note"`
+	// AckLevel、ConfirmText 只在国内机房策略切到 enforce 时用：页面看到的风险等级与危险等级下手输的确认语（service/defense_risk.go）。
+	AckLevel    int    `json:"ack_level"`
+	ConfirmText string `json:"confirm_text"`
 }
 
 func (h *Handler) updateDefensePolicy(c *gin.Context) {
@@ -320,7 +325,7 @@ func (h *Handler) updateDefensePolicy(c *gin.Context) {
 	var err error
 	switch req.Key {
 	case "", service.PolicyCNDatacenter:
-		p, err = h.svc.UpdateDefensePolicyCN(c.Request.Context(), req.Mode, req.Note)
+		p, err = h.svc.UpdateDefensePolicyCN(c.Request.Context(), req.Mode, req.Note, service.EnforceAck{Level: service.RiskLevel(req.AckLevel), ConfirmText: req.ConfirmText})
 	case service.PolicyGreylist:
 		p, err = h.svc.UpdateDefensePolicyGreylist(c.Request.Context(), req.Mode, req.Note)
 	default:

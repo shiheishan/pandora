@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { noContent } from '../../../core/api'
 import { useApi } from '../../../shell/runtime'
-import { Button, Input, Modal, Select, useToast } from '../../../ui'
+import { Button, Checkbox, Input, Modal, Select, Tag, useToast } from '../../../ui'
 import { useFailure, useIntentKey, useInvalidateDefense } from './queries'
 import {
   LEVEL_LABEL,
@@ -10,7 +10,7 @@ import {
   buildPolicyBody,
   buildRuleBody,
   buildWriteReason,
-  canEnforce,
+  RISK_CONFIRM_TEXT,
   defaultTTL,
   emptyRuleForm,
   evidenceBrief,
@@ -20,6 +20,7 @@ import {
   type RuleForm,
 } from './rules'
 import { policySchema, ruleSchema, type DefenseMode, type DefensePolicy, type DefenseRule } from './schemas'
+import { riskView } from './exempt'
 import css from './defense.module.css'
 
 const LEVEL_OPTIONS = [
@@ -239,7 +240,7 @@ export function RevokeRuleModal({ rule, onClose }: { rule: DefenseRule; onClose:
   )
 }
 
-/** 改「国内机房」策略的模式：原因选填；切到强制执行要先过误判回放门禁 */
+/** 改「国内机房」策略的模式：原因选填；切到强制执行按误判回放的风险等级确认（门禁没过也能开） */
 export function PolicyModal({ policy, onClose }: { policy: DefensePolicy; onClose: () => void }) {
   return <PolicyDialog title="修改国内机房策略" mode={policy.mode} gate={policy} onClose={onClose} />
 }
@@ -264,16 +265,17 @@ function PolicyDialog({ title, mode, gate, greylist, onClose }: PolicyDialogProp
   const fail = useFailure()
   const intent = useIntentKey()
   const invalidate = useInvalidateDefense()
-  const [form, setForm] = useState<PolicyForm>({ mode, note: '' })
+  const [form, setForm] = useState<PolicyForm>({ mode, note: '', ack: false, confirm: '' })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
-  const policy = gate
-  const blocked = form.mode === 'enforce' && policy !== undefined && !canEnforce(policy)
+  // 门禁没过也能手动开，按风险等级确认（rules.ts 的 buildPolicyBody、Go 的 checkEnforceAck）
+  const risk = gate ? Math.max(1, gate.risk_level) : undefined
+  const gated = form.mode === 'enforce' && risk !== undefined && risk > 1
+  const view = risk !== undefined ? riskView(risk) : undefined
 
   const submit = async (event?: FormEvent) => {
     event?.preventDefault()
-    if (blocked) return
-    const built = buildPolicyBody(form, { mode }, greylist ? 'greylist' : undefined)
+    const built = buildPolicyBody(form, { mode }, greylist ? 'greylist' : undefined, risk)
     if (!built.ok) return setErrors(built.errors)
     setBusy(true)
     try {
@@ -295,7 +297,7 @@ function PolicyDialog({ title, mode, gate, greylist, onClose }: PolicyDialogProp
       onClose={onClose}
       eyebrow="敏感操作 · 需要重新认证"
       title={title}
-      subtitle="改动进审计，原因选填"
+      subtitle={gated && risk !== undefined && risk >= 3 ? '改动进审计，必须写原因' : '改动进审计，原因选填'}
       size={520}
       dismissible={!busy}
       actions={
@@ -303,8 +305,8 @@ function PolicyDialog({ title, mode, gate, greylist, onClose }: PolicyDialogProp
           <Button size="dialog" onClick={onClose} disabled={busy}>
             取消
           </Button>
-          <Button size="dialog" variant="primary" busy={busy} disabled={blocked} onClick={() => void submit()}>
-            保存
+          <Button size="dialog" variant={gated && risk !== undefined && risk >= 3 ? 'danger' : 'primary'} busy={busy} onClick={() => void submit()}>
+            {gated ? '仍然开启' : '保存'}
           </Button>
         </>
       }
@@ -321,9 +323,35 @@ function PolicyDialog({ title, mode, gate, greylist, onClose }: PolicyDialogProp
             setErrors((x) => ({ ...x, mode: '' }))
           }}
         />
-        {blocked && policy && (
-          <div className={css.noteWarn}>
-            误判回放门禁还没通过，不能切到“强制执行”：{policy.gate_reasons.length > 0 ? policy.gate_reasons.join('；') : '请先到“误判与豁免”页处理。'}
+        {gated && gate && view && risk !== undefined && (
+          <div className={risk >= 3 ? css.noteWarn : css.noteQuiet} role="alert">
+            <p className={css.riskHead}>
+              <Tag tone={view.tone}>
+                {risk} 级 · {view.label}
+              </Tag>
+              门禁还没通过，可以手动开，但要确认风险
+            </p>
+            <p>{view.body}</p>
+            {gate.gate_reasons.length > 0 && <p>没通过的原因：{gate.gate_reasons.join('；')}</p>}
+          </div>
+        )}
+        {gated && (
+          <div>
+            <Checkbox
+              label="我已了解风险，确认要开启"
+              checked={form.ack ?? false}
+              aria-invalid={errors.ack ? true : undefined}
+              onChange={(e) => {
+                const ack = e.target.checked
+                setForm((f) => ({ ...f, ack }))
+                setErrors((x) => ({ ...x, ack: '' }))
+              }}
+            />
+            {errors.ack && (
+              <p className={css.ackError} role="alert">
+                {errors.ack}
+              </p>
+            )}
           </div>
         )}
         {greylist && (
@@ -336,12 +364,26 @@ function PolicyDialog({ title, mode, gate, greylist, onClose }: PolicyDialogProp
           placeholder="为什么改"
           value={form.note}
           error={errors.note}
-          hint={`选填，最多 ${NOTE_MAX} 字`}
+          hint={gated && risk !== undefined && risk >= 3 ? `必填，最多 ${NOTE_MAX} 字；会进审计` : `选填，最多 ${NOTE_MAX} 字`}
           onChange={(e) => {
             setForm((f) => ({ ...f, note: e.target.value }))
             setErrors((x) => ({ ...x, note: '' }))
           }}
         />
+        {gated && risk !== undefined && risk >= 4 && (
+          <Input
+            label={`输入「${RISK_CONFIRM_TEXT}」`}
+            placeholder={RISK_CONFIRM_TEXT}
+            value={form.confirm ?? ''}
+            error={errors.confirm_text}
+            autoComplete="off"
+            onChange={(e) => {
+              const confirm = e.target.value
+              setForm((f) => ({ ...f, confirm }))
+              setErrors((x) => ({ ...x, confirm_text: '' }))
+            }}
+          />
+        )}
         <button type="submit" hidden />
       </form>
     </Modal>

@@ -11,6 +11,8 @@ import (
 	"sort"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/aegispanel/aegis/internal/pkg/ipintel"
 )
 
@@ -65,6 +67,10 @@ type ReplaySource struct {
 	Hits       int64
 	Exemption  ExemptionSource // 空表示没有任何豁免
 	ExemptNote string
+	// Own 为真表示这个来源被标成「自己的机器」（不是豁免，见 defense_own.go）；OwnID、OwnNote 是那条标记。
+	Own     bool
+	OwnID   uuid.UUID
+	OwnNote string
 }
 
 // ReplayReport 是误判回放的结果。
@@ -80,8 +86,15 @@ type ReplayReport struct {
 	HighUncovered int
 	// OverseasDatacenter 是认证成功过的境外机房来源数，仅供参考（境外机房不受「封国内机房」影响）。
 	OverseasDatacenter int
-	GateOK             bool
-	GateReasons        []string
+	// OwnMarked 是标成「自己的机器」的来源数：不算还没登记（有人看过），但也不是豁免。
+	OwnMarked int
+	// NoExemption、HighNoExemption 是连 7 天自动豁免都没有的来源数（其中把握高的），决定风险等级（defense_risk.go）。
+	NoExemption     int
+	HighNoExemption int
+	GateOK          bool
+	GateReasons     []string
+	// Risk 是手动切到「强制执行」的风险等级（1 可以启用 … 4 危险），切换时要按它确认。
+	Risk RiskLevel
 }
 
 // DomesticDatacenterReplay 生成回放报告与启用门禁结论。
@@ -109,6 +122,10 @@ func (s *Service) DomesticDatacenterReplay(ctx context.Context) (ReplayReport, e
 	}
 	strict := set
 	strict.learned = nil
+	own, err := s.listOwnSources(ctx)
+	if err != nil {
+		return rep, err
+	}
 	for _, r := range rows {
 		ip, err := netip.ParseAddr(r.Source)
 		if err != nil {
@@ -123,15 +140,25 @@ func (s *Service) DomesticDatacenterReplay(ctx context.Context) (ReplayReport, e
 		}
 		p := sourcePrefix(ip)
 		src := ReplaySource{Source: r.Source, Class: classFromRow(r), FirstSeen: r.FirstSeen.UTC(), LastSeen: r.LastSeen.UTC(), Hits: r.Hits}
+		high := r.Confidence == string(ipintel.ConfHigh)
 		if how, note, ok := strict.match(p); ok {
 			src.Exemption, src.ExemptNote = how, note
+		} else if o, ok := ownMatch(own, p); ok {
+			// 自己的机器：有人看过，不算还没登记；不是豁免，自动豁免也不护着它（loadExemptions 已剔掉）
+			src.Own, src.OwnID, src.OwnNote = true, o.ID, o.Note
+			rep.OwnMarked++
 		} else {
 			rep.Uncovered++
-			if r.Confidence == string(ipintel.ConfHigh) {
+			if high {
 				rep.HighUncovered++
 			}
 			if how, note, ok := set.match(p); ok {
 				src.Exemption, src.ExemptNote = how, note
+			} else {
+				rep.NoExemption++
+				if high {
+					rep.HighNoExemption++
+				}
 			}
 		}
 		rep.DomesticSources = append(rep.DomesticSources, src)
@@ -163,19 +190,11 @@ func (s *Service) DomesticDatacenterReplay(ctx context.Context) (ReplayReport, e
 		rep.GateReasons = append(rep.GateReasons, "还有认证成功过的国内机房来源没有登记豁免，需要逐个确认")
 	}
 	rep.GateOK = len(rep.GateReasons) == 0
+	rep.Risk = riskOf(rep)
 	return rep, nil
 }
 
+// coveredStrict 报告来源是否已有人处理过（自家服务器、人工豁免、标成自己的机器），排序时排在还没处理的后面。
 func coveredStrict(r ReplaySource) bool {
-	return r.Exemption == ExemptInfra || r.Exemption == ExemptManual
-}
-
-// DomesticDatacenterGate 是「封国内机房」策略启用前的代码门禁：观察期满 30 天，且认证成功过的国内机房来源全部有豁免登记。
-// 不满足返回原因；读不到数据也算不通过（宁可不放行）。
-func (s *Service) DomesticDatacenterGate(ctx context.Context) (ok bool, reasons []string, err error) {
-	rep, err := s.DomesticDatacenterReplay(ctx)
-	if err != nil {
-		return false, []string{"读取回放数据失败，不能启用"}, err
-	}
-	return rep.GateOK, rep.GateReasons, nil
+	return r.Exemption == ExemptInfra || r.Exemption == ExemptManual || r.Own
 }

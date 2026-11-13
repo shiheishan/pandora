@@ -18,7 +18,7 @@ describe('mock api · admin node defense rules and policy', () => {
   const json = async (res: Response) => (await res.json()) as unknown
   const overview = async () => rulesResponse.parse(await json(await call('GET', '/v1/node-defense/rules')))
   const post = (body: unknown, key: string) => call('POST', '/v1/node-defense/rules', body, key)
-  const errorOf = async (res: Response) => ((await json(res)) as { error: { code: string; fields?: Record<string, string> } }).error
+  const errorOf = async (res: Response) => ((await json(res)) as { error: { code: string; message: string; fields?: Record<string, string> } }).error
 
   it('serves an overview the page schema accepts: pending proposals first, node rows from the server list', async () => {
     const o = await overview()
@@ -103,16 +103,28 @@ describe('mock api · admin node defense rules and policy', () => {
     expect(confirmed.events[0]).toMatchObject({ action: 'node.defense_rule.confirm', reason: '持续爆破，确认封一周' })
   })
 
-  it('changes the policy with an optional capped reason and only passes enforce through the replay gate', async () => {
+  it('changes the policy with an optional capped reason and confirms enforce by the replay risk level', async () => {
     const put = (body: unknown, key: string) => call('PUT', '/v1/node-defense/policy', body, key)
     expect((await errorOf(await put({ mode: 'monitor', note: 'a'.repeat(201) }, 'p-1'))).fields).toHaveProperty('note')
     expect((await errorOf(await put({ mode: 'nope', note: 'x' }, 'p-2'))).fields).toHaveProperty('mode')
     expect((await put({ mode: 'monitor', note: 'x', bogus: 1 }, 'p-3')).status).toBe(400)
+    expect((await put({ mode: 'enforce', note: 'x', ack_level: '4' }, 'p-3b')).status).toBe(400)
 
+    // 种子里有把握高、连自动豁免都没有的来源：4 级，概览与回放同一个数
     const gate = replayResponse.parse(await json(await call('GET', '/v1/node-defense/replay')))
-    const enforce = await put({ mode: 'enforce', note: '准备启用' }, 'p-4')
-    if (gate.gate_ok) expect(enforce.status).toBe(200)
-    else expect((await errorOf(enforce)).code).toBe('conflict')
+    expect(gate.risk_level).toBe(4)
+    expect((await overview()).policy.risk_level).toBe(4)
+    // 没确认等级：409，原话带现在的等级
+    const plain = await errorOf(await put({ mode: 'enforce', note: '准备启用' }, 'p-4'))
+    expect(plain.code).toBe('conflict')
+    expect(plain.message).toBe('现在的风险等级是 4 级（危险），请按这个等级重新确认')
+    // 等级对了还要原因与确认语，一次标全
+    const missing = await errorOf(await put({ mode: 'enforce', note: ' ', ack_level: 4 }, 'p-4b'))
+    expect(Object.keys(missing.fields ?? {}).sort()).toEqual(['confirm_text', 'note'])
+    // 全齐：开得了；PUT 的回包不带风险读数
+    const on = await put({ mode: 'enforce', note: '等不及了', ack_level: 4, confirm_text: ' 确认开启 ' }, 'p-4c')
+    expect(on.status).toBe(200)
+    expect(policySchema.parse(await json(on))).toMatchObject({ mode: 'enforce', risk_level: 0 })
 
     const before = await overview()
     const off = await put({ mode: 'off', note: '先关掉' }, 'p-5')

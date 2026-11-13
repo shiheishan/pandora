@@ -239,6 +239,9 @@ const replaySourceSchema = z.object({
   /** 空串 = 没有任何豁免 */
   exemption: z.enum(EXEMPTION_KINDS),
   exempt_note: z.string(),
+  /** 非 null = 标成了「自己的机器」（只是标记，不是豁免：封国内机房照样会封它） */
+  own_id: z.string().nullable(),
+  own_note: z.string(),
 })
 export type ReplaySource = z.output<typeof replaySourceSchema>
 
@@ -252,8 +255,15 @@ export const replayResponse = z.object({
   uncovered: z.number().int(),
   high_uncovered: z.number().int(),
   overseas_datacenter: z.number().int(),
+  /** 标成「自己的机器」的来源数（看过了，但不是豁免） */
+  own_marked: z.number().int(),
+  /** 连 7 天自动豁免都没有的来源数（其中把握高的），决定风险等级 */
+  no_exemption: z.number().int(),
+  high_no_exemption: z.number().int(),
   gate_ok: z.boolean(),
   gate_reasons: z.array(z.string()),
+  /** 手动切到强制执行的风险等级：1 可以启用、2 注意、3 警告、4 危险 */
+  risk_level: z.number().int(),
   sources: z.array(replaySourceSchema),
 })
 export type ReplayReport = z.output<typeof replayResponse>
@@ -269,10 +279,20 @@ export const exemptionSchema = z.object({
 })
 export type Exemption = z.output<typeof exemptionSchema>
 
+export const ownSourceSchema = z.object({
+  id: z.string(),
+  prefix: z.string(),
+  note: z.string(),
+  created_at: z.string(),
+})
+export type OwnSource = z.output<typeof ownSourceSchema>
+
 export const exemptionsResponse = z.object({
   manual: z.array(exemptionSchema),
   /** 自家服务器公网地址（IPv6 写 /64），只读 */
   infra: z.array(z.string()),
+  /** 「自己的机器」标记（不是豁免） */
+  own: z.array(ownSourceSchema),
 })
 export type ExemptionList = z.output<typeof exemptionsResponse>
 
@@ -329,9 +349,11 @@ export const policySchema = z.object({
   updated_at: z.string(),
   /** ASN 数据集是否已加载（没加载时策略展开不出前缀） */
   intel_loaded: z.boolean(),
-  /** 能不能切到「强制执行」：观察满 30 天且认证成功过的国内机房来源都已豁免 */
+  /** 门禁是否全过：观察满 30 天且认证成功过的国内机房来源都已处理（不过也能手动开，按风险等级确认） */
   gate_ok: z.boolean(),
   gate_reasons: z.array(z.string()),
+  /** 手动切到强制执行的风险等级 1–4；PUT 的响应里是 0（不现算） */
+  risk_level: z.number().int(),
 })
 export type DefensePolicy = z.output<typeof policySchema>
 

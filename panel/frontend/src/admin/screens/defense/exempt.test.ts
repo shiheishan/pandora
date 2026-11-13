@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildExemptionBody, emptyExemptionForm, exemptTone, expiryText, gateSummary, observedText, prefixOfSource } from './exempt'
-import type { Exemption, ReplayReport } from './schemas'
+import { buildExemptionBody, buildOwnBody, emptyExemptionForm, exemptTitle, exemptTone, expiryText, gateSummary, observedText, prefixOfSource, riskView, sourceTag } from './exempt'
+import type { Exemption, ReplayReport, ReplaySource } from './schemas'
 
 const NOW = new Date('2026-10-30T12:00:00Z')
 
@@ -12,9 +12,26 @@ const report = (over: Partial<ReplayReport> = {}): ReplayReport => ({
   uncovered: 0,
   high_uncovered: 0,
   overseas_datacenter: 0,
+  own_marked: 0,
+  no_exemption: 0,
+  high_no_exemption: 0,
+  risk_level: 3,
   gate_ok: false,
   gate_reasons: [],
   sources: [],
+  ...over,
+})
+
+const source = (over: Partial<ReplaySource> = {}): ReplaySource => ({
+  source: '203.0.113.7',
+  class: { kind: 'datacenter', confidence: 'high', domestic: true, asn: 64500, as_name: '示例云', country: 'CN', evidence: [] },
+  first_seen: '2026-10-20T00:00:00Z',
+  last_seen: '2026-10-29T00:00:00Z',
+  hits: 3,
+  exemption: '',
+  exempt_note: '',
+  own_id: null,
+  own_note: '',
   ...over,
 })
 
@@ -29,8 +46,22 @@ describe('gate wording', () => {
   it('says not started, then progress, and mirrors the server verdict', () => {
     expect(observedText(report({ observed_since: null, observed_days: 0 }))).toBe('还没开始')
     expect(observedText(report())).toBe('12 / 30 天')
-    expect(gateSummary(report({ gate_ok: true }))).toEqual({ tone: 'ok', label: '可以启用' })
-    expect(gateSummary(report())).toEqual({ tone: 'warn', label: '暂不能启用' })
+    expect(gateSummary(report({ gate_ok: true, risk_level: 1 }))).toEqual({ tone: 'ok', label: '可以启用' })
+    expect(gateSummary(report({ risk_level: 2 }))).toEqual({ tone: 'info', label: '2 级 · 注意' })
+    expect(gateSummary(report())).toEqual({ tone: 'warn', label: '3 级 · 警告' })
+    expect(gateSummary(report({ risk_level: 4 }))).toEqual({ tone: 'danger', label: '4 级 · 危险' })
+  })
+  it('treats an unknown risk level as the most dangerous', () => {
+    expect(riskView(0)).toBe(riskView(4))
+    expect(riskView(9).label).toBe('危险')
+  })
+  it('shows an own-machine mark ahead of the exemption, and says it is not an exemption', () => {
+    expect(sourceTag(source())).toEqual({ tone: 'warn', label: '未登记' })
+    expect(sourceTag(source({ exemption: 'learned' }))).toEqual({ tone: 'info', label: '自动豁免' })
+    const own = source({ own_id: 'o1', own_note: '自家中转' })
+    expect(sourceTag(own)).toEqual({ tone: 'neutral', label: '自己的机器' })
+    expect(exemptTitle(own)).toContain('自家中转')
+    expect(exemptTitle(own)).toContain('不是豁免')
   })
   it('flags an unregistered source as needing attention and a registered one as fine', () => {
     expect(exemptTone('')).toBe('warn')
@@ -59,6 +90,15 @@ describe('buildExemptionBody', () => {
       expect(out).toMatchObject({ ok: true, body: { note: '' } })
     }
     expect(buildExemptionBody({ prefix: '203.0.113.0/24', note: '字'.repeat(201), days: '0' }, NOW)).toMatchObject({ ok: false, errors: { note: expect.any(String) } })
+  })
+})
+
+describe('buildOwnBody', () => {
+  it('requires a prefix, trims, keeps the note optional and caps it', () => {
+    expect(buildOwnBody({ prefix: ' ', note: '' })).toMatchObject({ ok: false, errors: { prefix: expect.any(String) } })
+    expect(buildOwnBody({ prefix: ' 203.0.113.7/32 ', note: ' 自家中转 ' })).toEqual({ ok: true, body: { prefix: '203.0.113.7/32', note: '自家中转' } })
+    expect(buildOwnBody({ prefix: '203.0.113.7', note: '' })).toEqual({ ok: true, body: { prefix: '203.0.113.7', note: '' } })
+    expect(buildOwnBody({ prefix: '203.0.113.7', note: '字'.repeat(201) })).toMatchObject({ ok: false, errors: { note: expect.any(String) } })
   })
 })
 

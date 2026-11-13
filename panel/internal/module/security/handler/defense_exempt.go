@@ -19,6 +19,8 @@ func (h *Handler) registerDefenseExempt(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/node-defense/exemptions", k.RequireAuth, h.defenseExemptions)
 	v1.POST("/node-defense/exemptions", k.RequireAuth, k.Idempotency("node_defense_exemption_create"), h.createDefenseExemption)
 	v1.DELETE("/node-defense/exemptions/:id", k.RequireAuth, k.Idempotency("node_defense_exemption_delete"), h.deleteDefenseExemption)
+	v1.POST("/node-defense/own-sources", k.RequireAuth, k.Idempotency("node_defense_own_create"), h.createDefenseOwn)
+	v1.DELETE("/node-defense/own-sources/:id", k.RequireAuth, k.Idempotency("node_defense_own_delete"), h.deleteDefenseOwn)
 }
 
 type replaySourceDTO struct {
@@ -29,20 +31,28 @@ type replaySourceDTO struct {
 	Hits       int64           `json:"hits"`
 	Exemption  string          `json:"exemption"` // "" / manual / infra / learned
 	ExemptNote string          `json:"exempt_note"`
+	// OwnID 非空表示标成了「自己的机器」（不是豁免）；OwnNote 是标记的备注。
+	OwnID   *string `json:"own_id"`
+	OwnNote string  `json:"own_note"`
 }
 
 // replayResponse 是 GET /v1/node-defense/replay 的响应。observed_since 为 null 表示还没开始记录。
 type replayResponse struct {
-	ObservedSince      *time.Time        `json:"observed_since"`
-	ObservedDays       int               `json:"observed_days"`
-	MinDays            int               `json:"min_days"`
-	DomesticTotal      int               `json:"domestic_total"`
-	Uncovered          int               `json:"uncovered"`
-	HighUncovered      int               `json:"high_uncovered"`
-	OverseasDatacenter int               `json:"overseas_datacenter"`
-	GateOK             bool              `json:"gate_ok"`
-	GateReasons        []string          `json:"gate_reasons"`
-	Sources            []replaySourceDTO `json:"sources"`
+	ObservedSince      *time.Time `json:"observed_since"`
+	ObservedDays       int        `json:"observed_days"`
+	MinDays            int        `json:"min_days"`
+	DomesticTotal      int        `json:"domestic_total"`
+	Uncovered          int        `json:"uncovered"`
+	HighUncovered      int        `json:"high_uncovered"`
+	OverseasDatacenter int        `json:"overseas_datacenter"`
+	OwnMarked          int        `json:"own_marked"`
+	NoExemption        int        `json:"no_exemption"`
+	HighNoExemption    int        `json:"high_no_exemption"`
+	GateOK             bool       `json:"gate_ok"`
+	GateReasons        []string   `json:"gate_reasons"`
+	// RiskLevel 是手动切到强制执行的风险等级 1–4（service/defense_risk.go）。
+	RiskLevel int               `json:"risk_level"`
+	Sources   []replaySourceDTO `json:"sources"`
 }
 
 func (h *Handler) defenseReplay(c *gin.Context) {
@@ -65,7 +75,8 @@ func replayFrom(r service.ReplayReport) replayResponse {
 	out := replayResponse{
 		ObservedSince: utcPtr(r.ObservedSince), ObservedDays: r.ObservedDays, MinDays: service.DefenseReplayMinDays,
 		DomesticTotal: r.DomesticTotal, Uncovered: r.Uncovered, HighUncovered: r.HighUncovered,
-		OverseasDatacenter: r.OverseasDatacenter, GateOK: r.GateOK,
+		OverseasDatacenter: r.OverseasDatacenter, OwnMarked: r.OwnMarked, NoExemption: r.NoExemption, HighNoExemption: r.HighNoExemption,
+		GateOK: r.GateOK, RiskLevel: int(r.Risk),
 		GateReasons: append([]string{}, r.GateReasons...),
 		Sources:     make([]replaySourceDTO, 0, len(r.DomesticSources)),
 	}
@@ -74,12 +85,17 @@ func replayFrom(r service.ReplayReport) replayResponse {
 		if ev == nil {
 			ev = []string{}
 		}
+		var ownID *string
+		if s.Own {
+			id := s.OwnID.String()
+			ownID = &id
+		}
 		out.Sources = append(out.Sources, replaySourceDTO{
 			Source: sourceText(s.Source),
 			Class: defenseClassDTO{Kind: string(s.Class.Kind), Confidence: string(s.Class.Confidence), Domestic: s.Class.Domestic,
 				ASN: s.Class.ASN, ASName: s.Class.ASName, Country: s.Class.Country, Evidence: ev},
 			FirstSeen: s.FirstSeen, LastSeen: s.LastSeen, Hits: s.Hits,
-			Exemption: string(s.Exemption), ExemptNote: s.ExemptNote,
+			Exemption: string(s.Exemption), ExemptNote: s.ExemptNote, OwnID: ownID, OwnNote: s.OwnNote,
 		})
 	}
 	return out
@@ -98,6 +114,19 @@ type exemptionDTO struct {
 type exemptionsResponse struct {
 	Manual []exemptionDTO `json:"manual"`
 	Infra  []string       `json:"infra"`
+	// Own 是「自己的机器」标记（不是豁免）。
+	Own []ownSourceDTO `json:"own"`
+}
+
+type ownSourceDTO struct {
+	ID        string    `json:"id"`
+	Prefix    string    `json:"prefix"`
+	Note      string    `json:"note"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func ownFrom(o service.OwnSource) ownSourceDTO {
+	return ownSourceDTO{ID: o.ID.String(), Prefix: o.Prefix.String(), Note: o.Note, CreatedAt: o.CreatedAt.UTC()}
 }
 
 func exemptionFrom(e service.Exemption) exemptionDTO {
@@ -110,7 +139,10 @@ func (h *Handler) defenseExemptions(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	out := exemptionsResponse{Manual: make([]exemptionDTO, 0, len(v.Manual)), Infra: append([]string{}, v.Infra...)}
+	out := exemptionsResponse{Manual: make([]exemptionDTO, 0, len(v.Manual)), Infra: append([]string{}, v.Infra...), Own: make([]ownSourceDTO, 0, len(v.Own))}
+	for _, o := range v.Own {
+		out.Own = append(out.Own, ownFrom(o))
+	}
 	for _, e := range v.Manual {
 		out.Manual = append(out.Manual, exemptionFrom(e))
 	}
@@ -157,6 +189,46 @@ func (h *Handler) deleteDefenseExemption(c *gin.Context) {
 		}
 	}
 	if err := h.svc.DeleteExemption(c.Request.Context(), id, req.Note); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.NoContent(c)
+}
+
+// ownRequest 是标记「自己的机器」的请求体；多余字段 400（BindJSON）。
+type ownRequest struct {
+	Prefix string `json:"prefix"`
+	Note   string `json:"note"`
+}
+
+func (h *Handler) createDefenseOwn(c *gin.Context) {
+	var req ownRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	o, err := h.svc.CreateOwnSource(c.Request.Context(), req.Prefix, req.Note)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.Created(c, ownFrom(o))
+}
+
+func (h *Handler) deleteDefenseOwn(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		httpx.Fail(c, errs.New(errs.NotFound))
+		return
+	}
+	var req exemptionDeleteRequest
+	if c.Request.ContentLength != 0 {
+		if err := httpx.BindJSON(c, &req); err != nil {
+			httpx.Fail(c, err)
+			return
+		}
+	}
+	if err := h.svc.DeleteOwnSource(c.Request.Context(), id, req.Note); err != nil {
 		httpx.Fail(c, err)
 		return
 	}

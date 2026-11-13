@@ -1,7 +1,7 @@
 import type { Server } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { MOCK_ACCOUNTS } from '../dev/mock-api'
-import { exemptionSchema, exemptionsResponse, replayResponse } from '../src/admin/screens/defense/schemas'
+import { exemptionSchema, exemptionsResponse, ownSourceSchema, replayResponse } from '../src/admin/screens/defense/schemas'
 import { bearer, close, loginAs, mockFetch, serve } from './mock-helpers'
 
 describe('mock api · admin node defense replay and exemptions', () => {
@@ -26,12 +26,52 @@ describe('mock api · admin node defense replay and exemptions', () => {
     expect(r.domestic_total).toBe(r.sources.length)
     expect(r.sources.some((s) => s.source.endsWith('/64'))).toBe(true)
     expect(r.sources.every((s) => s.class.kind === 'datacenter' && s.class.domestic)).toBe(true)
-    expect(r.uncovered).toBe(r.sources.filter((s) => !strict(s.exemption)).length)
+    expect(r.uncovered).toBe(r.sources.filter((s) => !strict(s.exemption) && s.own_id === null).length)
     const firstCovered = r.sources.findIndex((s) => strict(s.exemption))
-    if (firstCovered >= 0) expect(r.sources.slice(firstCovered).every((s) => strict(s.exemption))).toBe(true)
+    if (firstCovered >= 0) expect(r.sources.slice(firstCovered).every((s) => strict(s.exemption) || s.own_id !== null)).toBe(true)
     expect(r.gate_ok).toBe(false)
     expect(r.gate_reasons.length).toBeGreaterThan(0)
     expect(r.sources.some((s) => s.exemption === 'infra')).toBe(true)
+    // 风险等级同 Go riskOf：种子里有把握高、过了 7 天的来源 → 4 级
+    const bare = r.sources.filter((s) => s.exemption === '' && s.own_id === null)
+    expect(r.no_exemption).toBe(bare.length)
+    expect(r.high_no_exemption).toBe(bare.filter((s) => s.class.confidence === 'high').length)
+    expect(r.risk_level).toBe(4)
+  })
+
+  it('marks own machines without exempting them: no longer uncovered, lose the 7-day exemption, risk drops', async () => {
+    const mark = (body: unknown, key: string) => call('POST', '/v1/node-defense/own-sources', body, key)
+    const before = replayResponse.parse(await json(await call('GET', '/v1/node-defense/replay')))
+    // 先标那个把握高、没有任何豁免的：等级从危险降到警告（观察还不满 30 天）
+    const bare = before.sources.find((s) => s.exemption === '' && s.own_id === null && s.class.confidence === 'high')!
+    const res = await mark({ prefix: bare.source, note: ' 自家中转 ' }, 'o-1')
+    expect(res.status).toBe(201)
+    const o = ownSourceSchema.parse(await json(res))
+    expect(o.note).toBe('自家中转')
+    const after = replayResponse.parse(await json(await call('GET', '/v1/node-defense/replay')))
+    expect(after).toMatchObject({ own_marked: before.own_marked + 1, uncovered: before.uncovered - 1, high_no_exemption: 0, risk_level: 3 })
+    expect(after.sources.find((s) => s.source === bare.source)).toMatchObject({ own_id: o.id, own_note: '自家中转', exemption: '' })
+    // 7 天内认证过的来源标上以后，自动豁免也没了
+    const learned = after.sources.find((s) => s.exemption === 'learned')!
+    expect((await mark({ prefix: learned.source.includes('/') ? learned.source : `${learned.source}/32` }, 'o-2')).status).toBe(201)
+    const again = replayResponse.parse(await json(await call('GET', '/v1/node-defense/replay')))
+    expect(again.sources.find((s) => s.source === learned.source)).toMatchObject({ exemption: '' })
+    expect(again.sources.find((s) => s.source === learned.source)?.own_id).not.toBeNull()
+    // 列表带上标记；重复、太宽、多余字段照 Go
+    const l = exemptionsResponse.parse(await json(await call('GET', '/v1/node-defense/exemptions')))
+    expect(l.own.some((x) => x.id === o.id)).toBe(true)
+    expect((await errorOf(await mark({ prefix: o.prefix }, 'o-dup'))).fields).toEqual({ prefix: '这个网段已经标记过了' })
+    expect((await errorOf(await mark({ prefix: '203.0.0.0/15' }, 'o-wide'))).fields).toEqual({ prefix: 'IPv4 网段不能比 /16 更宽' })
+    expect((await errorOf(await mark({ prefix: '10.1.0.0/16' }, 'o-priv'))).fields).toEqual({ prefix: '只能标记公网地址' })
+    expect((await mark({ prefix: '203.0.113.9', bogus: 1 }, 'o-unk')).status).toBe(400)
+    // 取消：原因超长 422（先于 404）；取消后回到危险；再取消 404
+    const unmark = (id: string, body: unknown, key: string) => call('DELETE', `/v1/node-defense/own-sources/${id}`, body, key)
+    expect((await unmark(o.id, { note: '改'.repeat(201) }, 'o-long')).status).toBe(422)
+    expect((await unmark(o.id, { note: '不是我们的' }, 'o-del')).status).toBe(204)
+    expect(replayResponse.parse(await json(await call('GET', '/v1/node-defense/replay'))).risk_level).toBe(4)
+    expect((await unmark(o.id, {}, 'o-del2')).status).toBe(404)
+    const audit = (await json(await call('GET', '/v1/audit?action=node.defense_own.delete'))) as { events: Array<{ action: string; reason: string | null }> }
+    expect(audit.events[0]).toMatchObject({ action: 'node.defense_own.delete', reason: '不是我们的' })
   })
 
   it('lists manual exemptions (expired ones included) and the read-only own-server addresses', async () => {

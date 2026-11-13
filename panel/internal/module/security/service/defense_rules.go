@@ -317,13 +317,13 @@ func (s *Service) DefensePolicy(ctx context.Context, key string) (DefensePolicy,
 	return policyFrom(r), nil
 }
 
-// UpdateDefensePolicyCN 改「国内机房」策略的模式。任何改动都要写原因（审计留痕）；
-// 切到 enforce 还要过误判回放闸门（DomesticDatacenterGate：观察满 30 天，且认证成功过的机房来源都已被豁免覆盖）。
-func (s *Service) UpdateDefensePolicyCN(ctx context.Context, mode, note string) (DefensePolicy, error) {
-	return s.updateDefensePolicy(ctx, PolicyCNDatacenter, mode, note)
+// UpdateDefensePolicyCN 改「国内机房」策略的模式。改动进审计，原因选填；
+// 切到 enforce 按误判回放的风险等级确认（defense_risk.go：门禁全过直接开，其余按等级要确认、原因、确认语）。
+func (s *Service) UpdateDefensePolicyCN(ctx context.Context, mode, note string, ack EnforceAck) (DefensePolicy, error) {
+	return s.updateDefensePolicy(ctx, PolicyCNDatacenter, mode, note, ack)
 }
 
-func (s *Service) updateDefensePolicy(ctx context.Context, key, mode, note string) (DefensePolicy, error) {
+func (s *Service) updateDefensePolicy(ctx context.Context, key, mode, note string, ack EnforceAck) (DefensePolicy, error) {
 	note = strings.TrimSpace(note)
 	fields := map[string]string{}
 	if !validDefenseMode(mode) {
@@ -350,26 +350,32 @@ func (s *Service) updateDefensePolicy(ctx context.Context, key, mode, note strin
 			out = policyFrom(old)
 			return nil
 		}
-		var gateReasons []string
+		gateReasons := []string{}
+		risk := RiskOK
 		if key == PolicyCNDatacenter && mode == DefenseModeEnforce {
-			okGate, reasons, err := s.DomesticDatacenterGate(ctx)
+			rep, err := s.DomesticDatacenterReplay(ctx)
 			if err != nil {
+				return errs.Wrap(errs.Internal, err)
+			}
+			if err := checkEnforceAck(rep.Risk, ack, note); err != nil {
 				return err
 			}
-			if !okGate {
-				return errs.Newf(errs.Conflict, "误判回放还没通过，不能切到 enforce："+strings.Join(reasons, "；"))
-			}
-			gateReasons = reasons
+			gateReasons, risk = rep.GateReasons, rep.Risk
 		}
 		row, err := s.repo.UpdateDefensePolicy(ctx, key, mode, note, by, now)
 		if err != nil {
 			return err
 		}
 		out = policyFrom(row)
+		data := map[string]any{"policy": key, "from": old.Mode, "to": mode, "revision": row.Revision, "reason": note, "gate": gateReasons}
+		if key == PolicyCNDatacenter && mode == DefenseModeEnforce {
+			// 手动开启时的风险等级进审计：等级大于 1 说明是带着没通过的门禁开的
+			data["risk_level"] = int(risk)
+		}
 		return s.audit.Write(ctx, auditsvc.Event{
 			Action: ActionDefensePolicy, ResourceType: "node_defense_policy",
 			// 用 reason 而不是 note：审计列表把 data->>'reason' 直接显示成「原因」，note 只进展开详情
-			Data: map[string]any{"policy": key, "from": old.Mode, "to": mode, "revision": row.Revision, "reason": note, "gate": gateReasons},
+			Data: data,
 		})
 	})
 	if err != nil {
