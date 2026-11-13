@@ -15,4 +15,5 @@ paths:
   - 提交了数据的用例别假定同包别的用例没留数据；按自己建的 id 查，不按全表计数断言。
 - Redis 用 `testkit.Redis(t)` 起 miniredis，不连真 Redis。
 - 夹具只用虚构数据（仓库公开）。
+- 状态取值守卫用 `testkit.AssertCheckValues(t, d, 表, 列, Go 集合)`：读 `pg_constraint` 里这一列唯一一条 `= ANY` 的取值 CHECK 与 Go 集合比（去重排序），找不到或不止一条也失败；Go 集合从转换表取用 `testkit.TransitionStates`。
 - 证明测试真的在测：把被测代码临时改回错误写法，确认新用例变红再改回来，报告里写明做过。

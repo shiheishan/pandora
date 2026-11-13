@@ -273,6 +273,9 @@ func (s *Service) CompleteIntent(ctx context.Context, d IntentDraft) (IntentResu
 			zap.Error(logErr),
 		)
 		if txErr := s.tx.Do(wctx, func(ctx context.Context) error {
+			if !CanTransition(IntentRequiresAction, IntentCancelled) {
+				return errors.New("payment: 意图状态机不允许作废占位意图")
+			}
 			_, cancelErr := s.repo.CancelPlaceholderIntent(ctx, d.intentID)
 			return cancelErr
 		}); txErr != nil {

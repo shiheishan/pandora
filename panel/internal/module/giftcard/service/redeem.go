@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -55,6 +56,9 @@ func (s *Service) Redeem(ctx context.Context, in RedeemInput) (RedeemResult, err
 		now := s.clock()
 		if c.ExpiresAt != nil && !c.ExpiresAt.After(now) {
 			// 顺手改成 expired：不改的话后台看不出哪些码已经作废。提交这一步，事务外再回不可用
+			if !CanTransition(CodeUnused, CodeExpired) {
+				return errs.Wrap(errs.Internal, fmt.Errorf("卡密状态机不允许 %s -> %s", CodeUnused, CodeExpired))
+			}
 			if _, err := s.repo.UpdateCodeStatus(ctx, c.ID, CodeUnused, CodeExpired, nil, nil); err != nil {
 				return gcErr(err)
 			}
@@ -116,6 +120,9 @@ func (s *Service) Redeem(ctx context.Context, in RedeemInput) (RedeemResult, err
 			}
 		}
 		// 防重：码先转 used（与发放同一事务），并发兑同一张码的后到者在行锁后看到 used
+		if !CanTransition(CodeUnused, CodeUsed) {
+			return errs.Wrap(errs.Internal, fmt.Errorf("卡密状态机不允许 %s -> %s", CodeUnused, CodeUsed))
+		}
 		moved, err := s.repo.UpdateCodeStatus(ctx, c.ID, CodeUnused, CodeUsed, &user, &now)
 		if err != nil {
 			return gcErr(err)

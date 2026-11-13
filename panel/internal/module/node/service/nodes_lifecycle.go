@@ -4,6 +4,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -319,6 +320,9 @@ func (s *Service) DeleteNode(ctx context.Context, id uuid.UUID, rowVersion int64
 		version := rowVersion
 		switch n.ServingStatus {
 		case NodeDraft:
+			if !CanNodeTransition(NodeDraft, NodeRetired) {
+				return errs.Wrap(errs.Internal, fmt.Errorf("节点状态机不允许 %s -> %s", NodeDraft, NodeRetired))
+			}
 			ok, err := s.repo.SetNodeServing(ctx, id, NodeDraft, rowVersion, NodeRetired)
 			if err != nil {
 				return nodeWriteErr(err, nodeInt(n.ServerPort), nodeStr(n.ListenL4))

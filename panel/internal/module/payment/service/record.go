@@ -541,6 +541,9 @@ func (s *Service) quarantine(ctx context.Context, evID uuid.UUID, in recordInput
 // markIntentSucceeded 把付款对应的意图转成 succeeded。意图是读时的快照、没加锁，这期间可能已被「换个方式付」作废：
 // 钱已经结算或挂账，意图状态只是记录，所以更新不到时记日志、不让整笔入账回滚（回滚了渠道重推也一样）。
 func (s *Service) markIntentSucceeded(ctx context.Context, intent model.Intent) error {
+	if !CanTransition(IntentRequiresAction, IntentSucceeded) {
+		return errors.New("payment: 意图状态机不允许 requires_action -> succeeded")
+	}
 	ok, err := s.repo.SetIntentStatus(ctx, intent.ID, string(IntentRequiresAction), string(IntentSucceeded))
 	if err != nil {
 		return err

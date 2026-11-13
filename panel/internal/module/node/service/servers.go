@@ -356,6 +356,13 @@ func (s *Service) DeleteServer(ctx context.Context, id uuid.UUID, rowVersion int
 			return &errs.Error{Code: errs.Conflict, Message: "服务器仍在服务，请先在「状态」里退役",
 				Fields: map[string]string{"status": m.Status}}
 		}
+		// 软删把草稿服务器记为 retired、名下在役节点退役（repo 的 SQL 里写死了这两种转换），先过转换表
+		if m.Status == ServerDraft && !CanServerTransition(ServerDraft, ServerRetired) {
+			return errs.Wrap(errs.Internal, fmt.Errorf("服务器状态机不允许 %s -> %s", ServerDraft, ServerRetired))
+		}
+		if !CanNodeTransition(NodeActive, NodeRetired) {
+			return errs.Wrap(errs.Internal, fmt.Errorf("节点状态机不允许 %s -> %s", NodeActive, NodeRetired))
+		}
 		silenced, unbound, nodeIDs, err := s.repo.DetachServerNodes(ctx, id)
 		if err != nil {
 			return serverWriteErr(err)

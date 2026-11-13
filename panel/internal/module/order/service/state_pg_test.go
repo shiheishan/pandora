@@ -2,31 +2,18 @@ package service
 
 import (
 	"errors"
-	"regexp"
-	"slices"
 	"testing"
 	"time"
 
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
+	"github.com/aegispanel/aegis/internal/pkg/testkit"
 )
 
-// Go 里的订单状态集合与库里 orders 的 status CHECK 取值一致（两边改了一边，这里变红）。
+// 订单转换表里的状态、筛选用的状态集合都与库里 orders 的 status CHECK 一致（两边改了一边，这里变红）。
 func TestOrderStatusCheckMatchesGo(t *testing.T) {
-	e, ctx := newEnv(t)
-	def := e.strCol(t, ctx, `SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'orders'::regclass AND conname = 'orders_status_check'`)
-	if def == "" {
-		t.Fatal("找不到 orders_status_check")
-	}
-	var inDB []string
-	for _, m := range regexp.MustCompile(`'([a-z_]+)'::text`).FindAllStringSubmatch(def, -1) {
-		inDB = append(inDB, m[1])
-	}
-	inGo := slices.Clone(FilterStatuses)
-	slices.Sort(inDB)
-	slices.Sort(inGo)
-	if !slices.Equal(inDB, inGo) {
-		t.Fatalf("库里 %v，Go 里 %v", inDB, inGo)
-	}
+	d := testkit.DB(t)
+	testkit.AssertCheckValues(t, d, "orders", "status", testkit.TransitionStates(orderTransitions))
+	testkit.AssertCheckValues(t, d, "orders", "status", FilterStatuses)
 }
 
 // 状态只经转换表写：非法转换（待付直接履约）回 ErrStateChanged、不写库；

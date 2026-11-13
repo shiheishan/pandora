@@ -2,12 +2,14 @@ package service
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/google/uuid"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
 	idemsvc "github.com/aegispanel/aegis/internal/module/idempotency/service"
 	"github.com/aegispanel/aegis/internal/module/support/model"
+	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
 )
 
@@ -38,6 +40,12 @@ func (s *Service) escalateOverdue(ctx context.Context, reply func(int) (idemsvc.
 		rows, err := s.repo.EscalateOverdue(ctx, now, EscalateBatch)
 		if err != nil {
 			return err
+		}
+		// 升级的 SQL 按部分索引 tickets_sla_idx 的条件选来源状态，这里逐行再过一次转换表：表与 SQL 对不上时整批回滚，不写出表外的转换
+		for _, r := range rows {
+			if !CanTransition(r.BeforeStatus, StatusEscalated) {
+				return errs.Wrap(errs.Internal, fmt.Errorf("工单状态机不允许 %s -> %s", r.BeforeStatus, StatusEscalated))
+			}
 		}
 		if len(rows) == 0 {
 			n = 0

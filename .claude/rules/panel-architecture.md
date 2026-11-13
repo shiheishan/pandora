@@ -32,6 +32,8 @@ paths:
 - 提交后的副作用（发实时事件、推节点纪元、入队任务、Kick 投递）用 `tx.AfterCommit(ctx, key, fn)` 登记：回滚丢弃，key 非空时同一事务内去重；ctx 里没有事务时立即执行。不要在事务里直接发。
 - 事务里要「失败只撤回一段」时用保存点，只经 `db.DB` 的 `Savepoint` / `RollbackToSavepoint`（repo 里调，现有用法是 payment 的 `payment_settle`、`payment_late_repurchase`）：回滚到保存点时，保存点之后经 `tx.AfterCommit` 登记的提交后函数连同去重键一起丢弃（`db.TxState` 记位置），否则「写入撤了、提交后照样推送节点名单 / 实时事件 / 入队」。不要在 repo 里直接写 `ROLLBACK TO SAVEPOINT`（commission 的探测插入不登记钩子，可以例外）。守卫：`db/hooks_test.go`、payment 的 `TestRepurchaseAfterCommitFollowsSavepoint`（真提交）。
 - 隔离级别 READ COMMITTED 加显式行锁；状态更新带 `WHERE status = 旧状态`，影响 0 行当并发冲突。
+- 状态机（2026-11-12 批 5）：有转换表的状态列（order、payment 意图与挂账、subscription、support、node 节点与服务器、giftcard 卡密、promo 券占用）每一处写状态都先过本模块的 `CanTransition`，包括 SQL 里写死目标状态的批量写（工单超时升级、删服务器时退役名下节点）：表外的转换回 `errs.Internal` 整笔回滚，不落库。批量 SQL 的来源条件跟着部分索引写的（如 `tickets_sla_idx`），不改成从 Go 传集合，改为写后逐行或写前查表。每个模块一条 `*StatusCheck*MatchesGo` 守卫（`testkit.AssertCheckValues` + `TransitionStates`）钉住「转换表里的状态 = 库里取值 CHECK」；新加状态要连迁移、转换表一起改。没有转换表、不在守卫里的：节点身份与实例、支付回调事件处理状态、独立节点授权、优惠券启停。
+
 
 ## 库里留什么
 - 约束类的进库：NOT NULL、CHECK、UNIQUE、外键、追加写触发器 `deny_mutation` / `deny_delete`、账本配平 `assert_ledger_balanced`。业务状态机与编排在 Go。
