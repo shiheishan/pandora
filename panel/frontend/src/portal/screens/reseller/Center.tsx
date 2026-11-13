@@ -26,7 +26,9 @@ const STATE_OPTIONS: ReadonlyArray<{ value: StateFilter; label: string }> = [
 export function Center({ me }: { me: ResellerMe }) {
   const api = useApi()
   const toast = useToast()
-  const active = me.status === 'active' && me.enabled
+  // 换链接、销毁只看有没有被暂停；开、续还要总开关开着（后端同口径）
+  const manage = me.status === 'active'
+  const sell = manage && me.enabled
   const [q, setQ] = useState('')
   const [state, setState] = useState<StateFilter>('')
   const [offset, setOffset] = useState(0)
@@ -101,10 +103,10 @@ export function Center({ me }: { me: ResellerMe }) {
           客户第一次在 App 里用链接时才开始计时。
         </Meta>
         <div className={css.acts}>
-          <Btn tone="hot" grow disabled={!active} onClick={() => setOpening(true)}>
+          <Btn tone="hot" grow disabled={!sell} onClick={() => setOpening(true)}>
             开一批
           </Btn>
-          <Btn tone="soft" grow disabled={!active} onClick={() => setRenewing({ kind: 'links' })}>
+          <Btn tone="soft" grow disabled={!sell} onClick={() => setRenewing({ kind: 'links' })}>
             按链接续费
           </Btn>
           <Btn tone="soft" grow href={href('/wallet')}>
@@ -143,7 +145,7 @@ export function Center({ me }: { me: ResellerMe }) {
       {picked.size > 0 && (
         <div className={css.bulk} role="region" aria-label="批量操作">
           <span>已选 {picked.size} 份</span>
-          <Btn size="sm" disabled={!active} onClick={() => setRenewing({ kind: 'ids', items: [...picked.values()] })}>
+          <Btn size="sm" disabled={!sell} onClick={() => setRenewing({ kind: 'ids', items: [...picked.values()] })}>
             续费所选
           </Btn>
           <Btn size="sm" tone="soft" onClick={() => (exportItems([...picked.values()], 'txt') ? undefined : toast('所选的份里没有能用的链接'))}>
@@ -164,7 +166,8 @@ export function Center({ me }: { me: ResellerMe }) {
                   key={it.id}
                   item={it}
                   picked={picked.has(it.id)}
-                  active={active}
+                  canRenew={sell}
+                  canManage={manage}
                   onPick={() => togglePick(it)}
                   onRenew={() => setRenewing({ kind: 'ids', items: [it] })}
                   onRotate={() => setRotating(it)}
@@ -196,7 +199,8 @@ export function Center({ me }: { me: ResellerMe }) {
 function ItemRow({
   item,
   picked,
-  active,
+  canRenew,
+  canManage,
   onPick,
   onRenew,
   onRotate,
@@ -204,7 +208,8 @@ function ItemRow({
 }: {
   item: Item
   picked: boolean
-  active: boolean
+  canRenew: boolean
+  canManage: boolean
   onPick: () => void
   onRenew: () => void
   onRotate: () => void
@@ -243,13 +248,13 @@ function ItemRow({
       </div>
       {usable && (
         <div className={css.itemActs}>
-          <Btn size="sm" tone="soft" disabled={!active} onClick={onRenew}>
+          <Btn size="sm" tone="soft" disabled={!canRenew} onClick={onRenew}>
             续费
           </Btn>
-          <Btn size="sm" tone="soft" disabled={!active} onClick={onRotate}>
+          <Btn size="sm" tone="soft" disabled={!canManage} onClick={onRotate}>
             换链接
           </Btn>
-          <Btn size="sm" tone="soft" disabled={!active} onClick={onDestroy}>
+          <Btn size="sm" tone="soft" disabled={!canManage} onClick={onDestroy}>
             销毁
           </Btn>
         </div>
