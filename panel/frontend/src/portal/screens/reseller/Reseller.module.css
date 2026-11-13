@@ -66,6 +66,17 @@
   color: var(--brand-ink);
 }
 
+/* 「自己试也会开始计时」：警示色淡底，文字用正文色保证对比度，不只靠颜色（开头写「注意」） */
+.selfTest {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--card-radius-sm, 12px);
+  background: var(--warn-soft);
+  color: var(--text);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
 .acts {
   display: flex;
   flex-wrap: wrap;

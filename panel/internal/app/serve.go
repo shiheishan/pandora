@@ -269,7 +269,7 @@ func newEngines(r *runtime, svc *services, hub *realtime.Hub, httpm *metrics.HTT
 		securityh.New(svc.security),
 		commissionh.New(svc.commission),
 		contenth.New(svc.content),
-		resellerh.New(svc.reseller),
+		resellerh.New(svc.reseller, svc.limiter),
 		appearanceh.New(svc.appearance),
 		supporth.New(svc.support, svc.limiter),
 		webhookh.New(svc.webhook),

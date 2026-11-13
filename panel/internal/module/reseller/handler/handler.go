@@ -16,10 +16,12 @@ import (
 	idemsvc "github.com/aegispanel/aegis/internal/module/idempotency/service"
 	"github.com/aegispanel/aegis/internal/module/reseller/service"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
+	"github.com/aegispanel/aegis/internal/pkg/authn"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/httpx"
 	"github.com/aegispanel/aegis/internal/pkg/money"
 	"github.com/aegispanel/aegis/internal/pkg/pagination"
+	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
 	"github.com/aegispanel/aegis/internal/pkg/route"
 )
 
@@ -52,15 +54,40 @@ const (
 )
 
 // Handler 是 reseller 模块的 HTTP 入口。
-type Handler struct{ svc Service }
+// applyPerHour 是每个账号每小时最多提交几次分销申请（驳回后可再申请；同时只有一条待审由库约束兜底）。
+const applyPerHour = 5
+
+// Handler 是分销中心的路由。lim 为 nil 时不挂限流（单测用）。
+type Handler struct {
+	svc Service
+	lim *ratelimit.Limiter
+}
 
 // New 构造 Handler。
-func New(svc Service) *Handler { return &Handler{svc: svc} }
+func New(svc Service, lim *ratelimit.Limiter) *Handler { return &Handler{svc: svc, lim: lim} }
+
+// limit 挂限流；没有 Limiter 时放行。
+func (h *Handler) limit(dims ...ratelimit.Dimension) gin.HandlerFunc {
+	if h.lim == nil {
+		return func(c *gin.Context) { c.Next() }
+	}
+	return h.lim.Middleware(dims...)
+}
+
+// byAccount 以登录主体的用户 ID 为限流键。
+func byAccount(c *gin.Context) (string, bool) {
+	p, ok := authn.FromGin(c)
+	if !ok {
+		return "", false
+	}
+	return p.UserID.String(), true
+}
 
 // RegisterPublic 注册门户「分销中心」路由（均需登录）。
 func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/me/reseller", k.RequireAuth, h.me)
-	v1.POST("/me/reseller/apply", k.RequireAuth, h.apply)
+	v1.POST("/me/reseller/apply", k.RequireAuth,
+		h.limit(ratelimit.Dimension{Rule: ratelimit.PerWindow("reseller_apply", applyPerHour, time.Hour), Key: byAccount}), h.apply)
 	v1.POST("/me/reseller/brand", k.RequireAuth, h.setBrand)
 	v1.GET("/me/reseller/subscriptions", k.RequireAuth, h.subscriptions)
 	v1.POST("/me/reseller/open", k.RequireAuth, k.Idempotency(ScopeOpen), h.open)

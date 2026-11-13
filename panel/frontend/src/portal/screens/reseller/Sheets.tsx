@@ -127,7 +127,7 @@ export function OpenSheet({ open, me, onClose }: { open: boolean; me: ResellerMe
         }
       >
         <Meta>
-          开了 <b>{done.ids.length}</b> 份，从余额扣了 <b>{formatMoney(done.total)}</b>。每一份都是「待激活」，客户第一次在 App 里用时才开始计时。
+          开了 <b>{done.ids.length}</b> 份，从余额扣了 <b>{formatMoney(done.total)}</b>。每一份都是「待激活」，客户第一次在 App 里用时才开始计时；你自己在 App 里试用也会开始计时。
           <br />
           「导出链接」是一行一条的纯文本，可以直接在发卡网批量添加卡密；「导出表格」带备注、到期与流量，留着自己对账。
         </Meta>

@@ -102,6 +102,7 @@ export function Center({ me }: { me: ResellerMe }) {
           分销价：零售价<b>{discountText(me.discount_bp)}</b>，余额付款，不能用优惠码；每天最多新开 <b>{me.daily_limit}</b> 份。
           客户第一次在 App 里用链接时才开始计时。
         </Meta>
+        <p className={css.selfTest}>注意：你自己在 App 里添加或更新这条链接，也算第一次使用，会马上开始计时；卖出去之前不要自己试。想先看看效果，单独开一份留着自己用。</p>
         <div className={css.acts}>
           <Btn tone="hot" grow disabled={!sell} onClick={() => setOpening(true)}>
             开一批
