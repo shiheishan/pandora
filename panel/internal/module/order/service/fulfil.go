@@ -17,16 +17,11 @@ import (
 
 // markPaid 把待付订单转 paid：paid_amount = 订单总额（含余额抵扣部分），paid_at = at。返回更新后的订单。
 func (s *Service) markPaid(ctx context.Context, o model.Order, at time.Time) (model.Order, error) {
-	ok, err := s.repo.UpdateOrder(ctx, o.ID, StatusPending, map[string]any{
-		"status":      StatusPaid,
+	if err := s.moveOrder(ctx, o, StatusPaid, map[string]any{
 		"paid_amount": o.TotalAmount,
 		"paid_at":     at,
-	})
-	if err != nil {
+	}); err != nil {
 		return model.Order{}, err
-	}
-	if !ok {
-		return model.Order{}, ErrStateChanged
 	}
 	s.orderChanged(ctx, realtime.OpUpdate, o)
 	return s.reload(ctx, o.ID)
@@ -44,13 +39,10 @@ func (s *Service) markPaid(ctx context.Context, o model.Order, at time.Time) (mo
 //
 // 订阅上的价格快照取订单行（建单时的价格档单价）。
 func (s *Service) fulfil(ctx context.Context, o model.Order, at time.Time, actor subsvc.Actor) (model.Order, error) {
-	if o.Status != StatusPaid {
+	if !CanTransition(o.Status, StatusFulfilled) {
 		return model.Order{}, ErrStateChanged
 	}
-	cols := map[string]any{
-		"status":       StatusFulfilled,
-		"fulfilled_at": at,
-	}
+	cols := map[string]any{"fulfilled_at": at}
 	switch o.Kind {
 	case KindTopup:
 	case KindNew:
@@ -166,12 +158,8 @@ func (s *Service) fulfil(ctx context.Context, o model.Order, at time.Time, actor
 	default:
 		return model.Order{}, fmt.Errorf("order: 不支持履约的订单种类 %q", o.Kind)
 	}
-	ok, err := s.repo.UpdateOrder(ctx, o.ID, StatusPaid, cols)
-	if err != nil {
+	if err := s.moveOrder(ctx, o, StatusFulfilled, cols); err != nil {
 		return model.Order{}, err
-	}
-	if !ok {
-		return model.Order{}, ErrStateChanged
 	}
 	s.orderChanged(ctx, realtime.OpUpdate, o)
 	return s.reload(ctx, o.ID)

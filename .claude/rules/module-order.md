@@ -8,6 +8,7 @@ paths:
 
 # 订单、账本、佣金与优惠券模块
 
+- 订单状态机（2026-11-12 批 5.1）：转换表只有 `service/state.go` 的 `orderTransitions`（pending_payment → paid / cancelled / expired，paid → fulfilled，三个终态无出边），判定 `CanTransition`；状态只经 `moveOrder` 写（先查表，再 `repo.UpdateOrder` 带 `WHERE status = 旧状态`，非法或被并发改走都回 `ErrStateChanged`、不写库），`UpdateOrder` 不许有别的调用方。`fulfil`、`releaseOrderWith` 在做副作用之前先按表判。守卫：`state_test.go` 穷举 5×5、`state_pg_test.go` 的 `TestOrderStatusCheckMatchesGo`（Go 状态集合 = 库里 `orders_status_check`）与 `TestMoveOrderRejectsIllegalAndStale`；并发见 `TestConcurrentCancelVersusWebhook`、`TestExpireDueSkipsLockedOrder`。加状态要同时改迁移的 CHECK、`FilterStatuses`、转换表与前端 `ORDER_STATUSES`。
 - 锁序（防死锁 40P01）：
   - 结算主链：订单行（`OrderByID` 锁行）→ 订阅（`subs.Lock`，续费/换套餐/叠加/流量重置）→ 预留确认（`captureReservation` 锁券）→ 记账（`postSettlement`，经 `lockAccounts` 稳定顺序锁科目）→ 订单状态（`markPaid`）→ `PaidHook` → 履约（`fulfil`）。
   - 购买限制（settings 的 `purchase` 组，`PurchaseLimits` 端口，`UsePurchaseLimits` 注入，每次现查；`service/limits.go`、`repo/limits.go`）：只管门户建单（`draft.Manual == nil`），后台人工开单与礼品卡兑换不受限。两项都为 0（缺省）时只多读一次设置、不拿锁不计数；任一开着时 `place` 开头（`now` 之后、锁券之前）拿本人的建单咨询锁 `order:purchases:<用户 id>`（`LockUserPurchases`，只有 place 拿它，与结算、取消不交叉；放在锁券之后会与同券的新购 + 续费并发互等）。
