@@ -21,6 +21,8 @@ type Auth interface {
 	// LoginWithCaptcha 是 HTTP 口令登录的唯一入口（先过人机验证）；不经人机验证的 Login 不进这个接口
 	LoginWithCaptcha(ctx context.Context, audience, email, password, captchaToken string) (service.Tokens, error)
 	ConsumeQuickLogin(ctx context.Context, token string) (service.Tokens, error)
+	// CompleteSecondFactor 是开了两步验证的账号登录的第二步
+	CompleteSecondFactor(ctx context.Context, audience, challenge, code string) (service.Tokens, error)
 	Refresh(ctx context.Context, audience, raw string) (service.Tokens, error)
 	Logout(ctx context.Context, audience, rawRefresh string) error
 	Authenticate(ctx context.Context, audience, bearer string) (authn.Principal, error)
@@ -74,6 +76,7 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	)
 	// 登录类接口会下发 HttpOnly 的 refresh cookie：挡跨站（防登录 CSRF）
 	v1.POST("/auth/login", h.sameOrigin, authLimit, h.login(authn.AudiencePublic))
+	v1.POST("/auth/login/second-factor", h.sameOrigin, authLimit, h.completeSecondFactor(authn.AudiencePublic))
 	v1.POST("/auth/quick-login", k.Site(), h.sameOrigin, authLimit, h.consumeQuickLogin)
 	v1.POST("/auth/refresh", h.sameOrigin,
 		h.limit(ratelimit.Dimension{Rule: ratelimit.PerMinute("auth_refresh", n*6).StrictMode(), Key: ratelimit.ByIP}),
@@ -97,6 +100,12 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 			ratelimit.Dimension{Rule: ratelimit.PerWindow("adm_auth_net", n*6, 10*time.Minute).StrictMode(), Key: ratelimit.ByIPPrefix},
 		),
 		h.login(authn.AudienceAdmin))
+	v1.POST("/auth/login/second-factor", k.Site(), h.sameOrigin,
+		h.limit(
+			ratelimit.Dimension{Rule: ratelimit.PerMinute("adm_auth", n).StrictMode(), Key: ratelimit.ByRoute},
+			ratelimit.Dimension{Rule: ratelimit.PerWindow("adm_auth_net", n*6, 10*time.Minute).StrictMode(), Key: ratelimit.ByIPPrefix},
+		),
+		h.completeSecondFactor(authn.AudienceAdmin))
 	v1.POST("/auth/refresh", h.sameOrigin,
 		h.limit(ratelimit.Dimension{Rule: ratelimit.PerMinute("adm_refresh", n*6).StrictMode(), Key: ratelimit.ByIP}),
 		h.refresh(authn.AudienceAdmin))
@@ -122,6 +131,10 @@ func (h *Handler) login(aud string) gin.HandlerFunc {
 		t, err := h.svc.LoginWithCaptcha(c.Request.Context(), aud, req.Email, req.Password, req.CaptchaToken)
 		if err != nil {
 			httpx.Fail(c, err)
+			return
+		}
+		if t.SecondFactor != "" {
+			httpx.OK(c, secondFactorOut(t))
 			return
 		}
 		h.setRefreshCookie(c, aud, t.Refresh, t.RefreshExpires)

@@ -113,6 +113,9 @@ func (s *Service) UserDetail(ctx context.Context, id uuid.UUID) (UserDetail, err
 	if d.IsAdmin, err = s.isStaff(ctx, id); err != nil {
 		return UserDetail{}, err
 	}
+	if d.TwoFactor, err = s.TwoFactorEnabled(ctx, id); err != nil {
+		return UserDetail{}, err
+	}
 	if ref, ok, err := s.repo.Referrer(ctx, id); err != nil {
 		return UserDetail{}, err
 	} else if ok {

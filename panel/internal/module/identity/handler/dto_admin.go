@@ -53,6 +53,7 @@ type userDetailResponse struct {
 	userRowResponse
 	EmailVerified bool                      `json:"email_verified"`
 	IsAdmin       bool                      `json:"is_admin"`
+	TwoFactor     bool                      `json:"two_factor"`
 	Referrer      *admUserRefResponse       `json:"referrer"`
 	Stats         admUserStatsResponse      `json:"stats"`
 	Subscriptions []admSubscriptionResponse `json:"subscriptions"`
@@ -179,6 +180,7 @@ func admUserDetailFrom(d service.UserDetail) (userDetailResponse, error) {
 		userRowResponse: admUserRowFrom(&cc, d.UserRow),
 		EmailVerified:   d.EmailVerified,
 		IsAdmin:         d.IsAdmin,
+		TwoFactor:       d.TwoFactor,
 		Subscriptions:   make([]admSubscriptionResponse, 0, len(d.Subscriptions)),
 		RecentOrders:    make([]admOrderRowResponse, 0, len(d.RecentOrders)),
 		PurgedBefore:    make([]admPurgedBeforeResponse, 0, len(d.PurgedBefore)),

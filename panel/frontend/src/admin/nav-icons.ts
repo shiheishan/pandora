@@ -20,6 +20,7 @@ import {
   Shield01Icon,
   Sun03Icon,
   TelegramIcon,
+  TwoFactorAccessIcon,
   UserMultipleIcon,
 } from '@hugeicons/core-free-icons'
 import type { ModuleKey } from './modules'
@@ -55,6 +56,9 @@ export const THEME_ICONS = { light: Moon02Icon, dark: Sun03Icon } as const
 
 /** 账户菜单：修改密码 */
 export const PASSWORD_ICON = Key01Icon
+
+/** 账户菜单：两步验证 */
+export const TWO_FACTOR_ICON = TwoFactorAccessIcon
 
 /** 账户菜单：绑定 Telegram */
 export const TELEGRAM_ICON = TelegramIcon

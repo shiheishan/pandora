@@ -140,6 +140,11 @@ export function demoPng(width = 640, height = 400, accent: [number, number, numb
       raw.set(px, row + 1 + x * 3)
     }
   }
+  return rgbPng(width, height, raw)
+}
+
+/** 8 位 RGB 的 PNG：raw 是逐行「过滤字节 0 + 每像素 3 字节」（两步验证的演示二维码也用它） */
+export function rgbPng(width: number, height: number, raw: Buffer): Buffer {
   const ihdr = Buffer.alloc(13)
   ihdr.writeUInt32BE(width, 0)
   ihdr.writeUInt32BE(height, 4)

@@ -228,7 +228,9 @@ type UserDetail struct {
 	UserRow
 	EmailVerified bool
 	// IsAdmin 是否在管理员名单里（后台不分角色，只有是或不是）
-	IsAdmin       bool
+	IsAdmin bool
+	// TwoFactor 是否开着两步验证（后台据此给「替他关闭」）
+	TwoFactor     bool
 	Referrer      *UserRef
 	ReferralCount int64
 	AdminNote     *string

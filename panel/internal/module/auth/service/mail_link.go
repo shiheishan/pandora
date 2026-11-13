@@ -197,6 +197,14 @@ func (s *Service) ConsumeMailLogin(ctx context.Context, token string) (Tokens, e
 		return Tokens{}, errMailLinkInvalid
 	}
 
+	twoFactor, err := s.users.TwoFactorEnabled(ctx, uid)
+	if err != nil {
+		return Tokens{}, err
+	}
+	if twoFactor {
+		return s.challengeSecondFactor(ctx, secondFactorChallenge{UserID: uid, Audience: authn.AudiencePublic, Epoch: epoch, AMR: amrMailLink})
+	}
+
 	now := s.now()
 	rec, refresh, err := s.newSession(ctx, uid, authn.AudiencePublic, []string{amrMailLink}, epoch, now)
 	if err != nil {

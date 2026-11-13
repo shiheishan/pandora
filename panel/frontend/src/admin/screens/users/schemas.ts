@@ -108,6 +108,8 @@ export const userDetailSchema = z.object({
   deleted_at: time.nullable(),
   // 该邮箱此前被彻底删除的记录（再次注册的账号上标出）；没有为空数组
   purged_before: z.array(z.object({ purged_user_id: z.string(), purged_at: time, reason: z.string() })),
+  // 开了两步验证（只说开没开，密钥与恢复码后台看不到）
+  two_factor: z.boolean(),
 })
 export type UserDetail = z.output<typeof userDetailSchema>
 export type SubscriptionRow = z.output<typeof subscriptionSchema>

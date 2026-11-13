@@ -73,6 +73,11 @@ func (s *Service) Login(ctx context.Context, audience, email, password string) (
 
 	t, counted, err := s.login(ctx, audience, email, password, eh, u0.ID)
 	switch {
+	case err == nil && t.SecondFactor != "":
+		// 口令对了但还差第二步：只退回名额、不清零，免得反复输对口令就能刷新动态码的试错额度
+		if rerr := s.sessions.attempts.Release(ctx, key); rerr != nil {
+			plog.From(ctx).Warn("退回登录失败名额失败", zap.Error(rerr))
+		}
 	case err == nil:
 		if cerr := s.sessions.attempts.Reset(ctx, key); cerr != nil {
 			plog.From(ctx).Warn("清除登录失败计数失败", zap.Error(cerr))
@@ -162,6 +167,15 @@ func (s *Service) login(ctx context.Context, audience, email, password, eh strin
 		s.loginFailed(ctx, audience, eh, knownUID, reasonStaffPortal)
 		// 门户上管理账号一律按「该邮箱未注册」回（也占失败名额），不透露这是管理账号；审计里仍记 staff_portal_blocked 供排查
 		return Tokens{}, true, identitysvc.ErrEmailNotRegistered
+	}
+
+	twoFactor, err := s.users.TwoFactorEnabled(ctx, u.ID)
+	if err != nil {
+		return Tokens{}, false, err
+	}
+	if twoFactor {
+		t, err := s.challengeSecondFactor(ctx, secondFactorChallenge{UserID: u.ID, Audience: audience, Epoch: epoch0, AMR: amrPassword})
+		return t, false, err
 	}
 
 	rec, refresh, err := s.newSession(ctx, u.ID, audience, []string{amrPassword}, epoch0, now)

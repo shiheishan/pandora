@@ -10,6 +10,8 @@ import { DeviceList } from './DeviceList'
 import { shortUserId } from './model'
 import { PasswordSheet } from './PasswordSheet'
 import { QuickLoginSheet, useQuickLogin } from './QuickLoginSheet'
+import { useTwoFactor } from './api'
+import { TwoFactorSheet } from './TwoFactorSheet'
 
 export default function Account() {
   const runtime = useRuntime()
@@ -18,6 +20,8 @@ export default function Account() {
 
   const [pwOpen, setPwOpen] = useState(false)
   const [qlOpen, setQlOpen] = useState(false)
+  const [tfOpen, setTfOpen] = useState(false)
+  const twoFactor = useTwoFactor()
 
   return (
     <>
@@ -52,6 +56,18 @@ export default function Account() {
           onClick={() => setPwOpen(true)}
         />
         <Row
+          icon="shield"
+          title="两步验证"
+          sub={
+            twoFactor.data?.enabled
+              ? `已开启 · 还剩 ${twoFactor.data.recovery_codes} 个恢复码`
+              : '登录时再输一次手机验证器上的动态码'
+          }
+          value={twoFactor.data ? (twoFactor.data.enabled ? '管理' : '开启') : undefined}
+          valueTone="action"
+          onClick={() => setTfOpen(true)}
+        />
+        <Row
           icon="link"
           title="在新设备上登录"
           sub="扫码或打开一次性链接，不用输密码"
@@ -82,6 +98,7 @@ export default function Account() {
 
       <PasswordSheet open={pwOpen} onClose={() => setPwOpen(false)} />
       <QuickLoginSheet open={qlOpen} onClose={() => setQlOpen(false)} quick={quick} />
+      <TwoFactorSheet open={tfOpen} onClose={() => setTfOpen(false)} />
     </>
   )
 }

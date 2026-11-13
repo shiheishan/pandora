@@ -41,7 +41,7 @@ func exitCode(err error) int {
 func newAdminCmd(configPath *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "admin",
-		Short: "管理后台管理员（create、reset-password、grant、revoke、list、has-admin、disable-captcha、guard-reset）",
+		Short: "管理后台管理员（create、reset-password、grant、revoke、list、has-admin、disable-captcha、guard-reset、reset-2fa）",
 	}
 
 	var email string
@@ -119,6 +119,7 @@ func newAdminCmd(configPath *string) *cobra.Command {
 		newHasAdminCmd(configPath),
 		newDisableCaptchaCmd(configPath),
 		newGuardResetCmd(configPath),
+		newResetTwoFactorCmd(configPath),
 	)
 	return cmd
 }

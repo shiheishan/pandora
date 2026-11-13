@@ -18,3 +18,4 @@ paths:
 - Telegram 卡的讨论群入口只看 `GET v1/me/telegram` 的 `discuss_link`（恒在，null 不显示），只渲染 https 链接；入群审核开没开门户不知道，文案只说「可能需要」。
 - 假后端（`dev/mock/portal/account.ts`）：取码 8 秒后视为已在 Telegram 发送；`multi` 场景已绑定且有用户名，`empty` 场景绑上后没有用户名（演示 C2），`legacy` 场景站点没开 Telegram。
 - 登录的设备先列 5 台（当前这台排第一），其余「展开其余 N 台设备」（`DeviceList.tsx` 的 `DEVICES_SHOWN`；2026-11-09 真站一个账号 60 多条会话，整页四千多像素）。
+- 两步验证（2026-11-13 批 7）：「登录」区「密码」下一行「两步验证」（开着写「已开启 · 还剩 N 个恢复码」+「管理」，没开写「登录时再输一次手机验证器上的动态码」+「开启」），点开 `TwoFactorSheet.tsx`（一个 kit `Sheet` 换步骤，关掉回第一步）：状态页 →（没开）「开始设置」扫码页：二维码 PNG 放在白底方框里（深色模式也白底，验证器才扫得出）、手动密钥每 4 位空一格可复制、输码「确认开启」→ 恢复码页：10 个码两列、下载 txt（`core/two-factor.ts` 的 `recoveryCodesText` / `recoveryCodesFilename`）、复制全部、「我已存好」；（开着）「关闭两步验证」→ 当前密码 + 动态码或恢复码（口令错是 422 `fields.password`，不用 `passwordCheck`）。查询键 `['portal','account','two-factor']`（`api.ts` 的 `useTwoFactor`），开启、关闭后失效重拉；接口没挂幂等，不带键。

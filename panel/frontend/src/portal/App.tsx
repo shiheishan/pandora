@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { isApiError } from '../core/api'
+import type { SecondFactorChallenge } from '../core/second-factor'
 import { navigate, parseHash, useHashLocation } from '../core/router'
 import { RuntimeProvider, useRuntime, useSession, type AppRuntime } from '../shell/runtime'
 import { SessionPending } from '../shell/SessionGate'
@@ -27,7 +28,12 @@ export function App({ runtime, invite }: { runtime: AppRuntime; invite: string |
   )
 }
 
-type UrlLoginState = { phase: 'idle' } | { phase: 'pending' } | { phase: 'failed'; message: string }
+type UrlLoginState =
+  | { phase: 'idle' }
+  | { phase: 'pending' }
+  | { phase: 'failed'; message: string }
+  // 邮件链接已过第一步、账号开了两步验证：等输动态码
+  | { phase: 'factor'; challenge: SecondFactorChallenge }
 
 function Root({ invite }: { invite: string | null }) {
   useAppearanceTheme()
@@ -76,6 +82,7 @@ function Root({ invite }: { invite: string | null }) {
     return <ShellLoader />
   }
   if (mail.phase === 'failed') return <AuthPage initialTab="mail" notice={mail.message} />
+  if (mail.phase === 'factor') return <AuthPage challenge={mail.challenge} />
   if (quick.phase === 'failed') return <AuthPage initialTab="quick" notice={quick.message} />
   if (showHome) return null
   // key 随地址里的页签变：#/login 与 #/register 之间切换时重新挂载、换到对应页签
@@ -114,7 +121,7 @@ function useMailLoginFromUrl(): UrlLoginState {
     started.current = true
     navigate('/subs', { replace: true })
     consumeMailLogin(api, tokens, token).then(
-      () => setState({ phase: 'idle' }),
+      (challenge) => setState(challenge ? { phase: 'factor', challenge } : { phase: 'idle' }),
       (err: unknown) =>
         setState({ phase: 'failed', message: isApiError(err) ? err.message : '邮件登录失败，请重新获取登录链接' }),
     )

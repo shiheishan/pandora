@@ -83,6 +83,8 @@ export interface User {
   deleted_at?: string | null
   /** 该邮箱此前被彻底删除的记录（再次注册的账号上标出）；缺省视为空 */
   purged_before?: Array<{ purged_user_id: string; purged_at: string; reason: string }>
+  /** 开了两步验证；缺省视为没开 */
+  two_factor?: boolean
 }
 
 export interface Group {
@@ -209,6 +211,9 @@ users[29]!.admin_note = '内部测试号'
 // 第 2 位（…02）：专业版 + 体验版，两份都在用、不同款。开别的套餐时没有默认落点
 // 第 5 位（…05）：该邮箱曾被彻底删除后再次注册（后台详情标出）
 users[4]!.purged_before = [{ purged_user_id: randomUUID(), purged_at: new Date(Date.now() - 40 * DAY).toISOString(), reason: '用户要求删除全部数据' }]
+// 第 1、3 位（…01、…03）：开了两步验证（详情右栏「两步验证 · 已开启」与「关闭」）
+users[0]!.two_factor = true
+users[2]!.two_factor = true
 const duo = users[1]!.subs
 if (duo.length === 2) {
   duo[0]!.label = '我的手机'
@@ -455,6 +460,7 @@ function detail(u: User) {
     admin_note: u.admin_note ?? null,
     deleted_at: u.deleted_at ?? null,
     purged_before: u.purged_before ?? [],
+    two_factor: u.two_factor ?? false,
   }
 }
 

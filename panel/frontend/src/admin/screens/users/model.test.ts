@@ -327,6 +327,7 @@ describe('schema', () => {
       admin_note: null,
       deleted_at: null,
       purged_before: [],
+      two_factor: false,
     }
     expect(userDetailSchema.safeParse(detail).success).toBe(true)
     // 已注销（xb-reg）：状态 deleted、注销时间与后台备注可有值

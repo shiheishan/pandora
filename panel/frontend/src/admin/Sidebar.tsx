@@ -15,6 +15,7 @@ import {
   PORTAL_ICON,
   SEARCH_ICON,
   TELEGRAM_ICON,
+  TWO_FACTOR_ICON,
   THEME_ICONS,
 } from './nav-icons'
 import { PALETTE_SHORTCUT } from './shortcut'
@@ -33,12 +34,13 @@ export interface SidebarProps {
   offscreen: boolean
   onOpenPalette: () => void
   onChangePassword: () => void
+  onTwoFactor: () => void
   onBindTelegram: () => void
   onMySubscription: () => void
 }
 
 export function Sidebar(p: SidebarProps) {
-  const { current, open, offscreen, onOpenPalette, onChangePassword, onBindTelegram, onMySubscription } = p
+  const { current, open, offscreen, onOpenPalette, onChangePassword, onTwoFactor, onBindTelegram, onMySubscription } = p
   const siteName = useAdminSiteName()
   const portal = usePortalUrl()
   const theme = useTheme()
@@ -146,6 +148,12 @@ export function Sidebar(p: SidebarProps) {
               label: '修改密码',
               icon: icon(PASSWORD_ICON),
               onSelect: onChangePassword,
+            },
+            {
+              key: 'two-factor',
+              label: '两步验证',
+              icon: icon(TWO_FACTOR_ICON),
+              onSelect: onTwoFactor,
             },
             {
               key: 'telegram',

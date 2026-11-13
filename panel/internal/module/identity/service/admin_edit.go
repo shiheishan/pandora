@@ -280,6 +280,9 @@ func (s *Service) DeleteUser(ctx context.Context, userID uuid.UUID, reason strin
 		if err := s.repo.DeletePassword(ctx, userID); err != nil {
 			return err
 		}
+		if _, err := s.repo.DeleteTOTP(ctx, userID); err != nil {
+			return err
+		}
 		invites, err := s.repo.DisableOwnerInvites(ctx, userID)
 		if err != nil {
 			return err

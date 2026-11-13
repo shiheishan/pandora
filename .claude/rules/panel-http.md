@@ -40,6 +40,10 @@ paths:
 - 需要与业务同事务完成的写（下单、续费、换套餐、充值、流量包、工单等）在 service 事务里完成认领；不要在事务外补写。
 - 每条幂等路由用自己的 scope 名，只有同一动作的别名路由才共享，否则同一个键在两边会被当成重放。
 
+## 只读模式放行表（`admin.writes`）
+- 后台降级开关 `admin.writes` 关着时，写接口只放行 `settings/handler/middleware.go` 的 `adminWriteAllowlist`：登录（含两步验证第二步 `POST /auth/login/second-factor`）、刷新、登出、改自己密码、自己的两步验证（`/me/two-factor/setup|enable|disable`，2026-11-13 批 7）、切开关本身、邮件模板预览。新挂的写接口默认受只读模式约束；加项要同步假后端 `ADMIN_WRITE_ALLOWLIST`（守卫 `TestAdminWriteAllowlistMatchesMock`）。后台替用户关两步验证（`/users/:id/two-factor/reset`）不在表里，只读时照样被拦。
+- 两步验证第二步在两个引擎上都挂（public `sameOrigin` + 与登录同一个 `authLimit`；admin `Site()` + `sameOrigin` + 与后台登录同规则的限流），`serve_pg_test.go` 的 open 表登记它是不要登录的接口。
+
 ## 限流
 - `panel/internal/pkg/ratelimit`：缺省 GCRA（`PerMinute` / `PerWindow`）；产品写死的严格上限（如「每天 5 次」）用 `FixedWindow` 或 `Cooldown`。Redis 故障时普通规则放行，`StrictMode()` 的规则拒绝（注册、找回密码这类用它）；放行经 `Limiter.fallback` 记日志并计数（`Limiter.Fallbacks`，进程内 `redisx.Degraded`），系统状态页 redis 一项近 10 分钟内有放行就转 warn 写累计次数，不伪装成限流正常（2026-11-13 批 6.1）；请求已被客户端取消（ctx 已取消）时不再访问后续限流维度，也不走 Redis 故障放行，回 Unavailable；请求到期（deadline）仍按 Redis 的实际结果处理。
 - 中间件 `Limiter.Middleware(dims...)` 按声明顺序判，首个超限即停：「间隔」要声明在「总次数」前面。按 IP 的键用 `ByIP` / `ByIPPrefix` / `ByRoute`，不要拿原始路径做键。

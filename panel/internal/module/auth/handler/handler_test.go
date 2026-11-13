@@ -20,6 +20,8 @@ import (
 
 type fakeAuth struct {
 	principals map[string]authn.Principal
+	// secondFactor 是两步验证第二步的假实现；nil 时回 401
+	secondFactor func(audience, challenge, code string) (service.Tokens, error)
 
 	loginAud     string
 	loginEmail   string
@@ -55,6 +57,13 @@ type fakeAuth struct {
 	adminProfErr error
 
 	authErr error
+}
+
+func (f *fakeAuth) CompleteSecondFactor(_ context.Context, audience, challenge, code string) (service.Tokens, error) {
+	if f.secondFactor == nil {
+		return service.Tokens{}, errs.New(errs.Unauthorized)
+	}
+	return f.secondFactor(audience, challenge, code)
 }
 
 func (f *fakeAuth) LoginWithCaptcha(ctx context.Context, audience, email, password, captchaToken string) (service.Tokens, error) {

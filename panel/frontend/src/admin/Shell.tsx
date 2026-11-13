@@ -32,6 +32,7 @@ import { useGuardAttention } from './screens/guard/behaviorQueries'
 import { useAlertCount } from './screens/security/alertsQueries'
 import { tabBadges, useDashboardTasks } from './tasks'
 import { TelegramBindDialog } from './TelegramBindDialog'
+import { TwoFactorDialog } from './TwoFactorDialog'
 import { Topbar } from './Topbar'
 
 /** 媒体查询是否命中（SSR / 没有 matchMedia 时为 false） */
@@ -65,6 +66,7 @@ export function Shell() {
   const [palette, setPalette] = useState(false)
   const [password, setPassword] = useState(false)
   const [telegram, setTelegram] = useState(false)
+  const [twoFactor, setTwoFactor] = useState(false)
   const [mySub, setMySub] = useState(false)
 
   // 页头插槽（见 kit/PageActions）：手机上操作格换成顶栏右侧那格，标题行整行隐藏
@@ -167,6 +169,7 @@ export function Shell() {
           offscreen={narrow && !drawer}
           onOpenPalette={() => setPalette(true)}
           onChangePassword={() => setPassword(true)}
+          onTwoFactor={() => setTwoFactor(true)}
           onMySubscription={() => setMySub(true)}
           onBindTelegram={() => setTelegram(true)}
         />
@@ -215,6 +218,7 @@ export function Shell() {
         <CommandPalette open={palette} onClose={() => setPalette(false)} onPick={(item) => go(item.module, item.tab)} />
         <ChangePasswordDialog open={password} onClose={() => setPassword(false)} />
         <TelegramBindDialog open={telegram} onClose={() => setTelegram(false)} />
+        <TwoFactorDialog open={twoFactor} onClose={() => setTwoFactor(false)} />
         <MySubscriptionDialog open={mySub} onClose={() => setMySub(false)} />
       </div>
   </PageActionsProvider>

@@ -222,6 +222,39 @@ export function ReferrerDialog({ user, open, onClose, onDone }: { user: UserDeta
 // ---------------------------------------------------------------------------
 // 注销账号：POST v1/users/{id}/delete（reauth；请求体 {}）。只留一个红按钮确认，不填原因、不抄邮箱（11-10）
 // ---------------------------------------------------------------------------
+/**
+ * 替用户关闭两步验证：POST v1/users/{id}/two-factor/reset（无幂等，原因选填、界面不填）。
+ * 给手机和恢复码都丢了的人用（用户 11-13 定）；管理员自己丢了只能在服务器上跑 pandora admin reset-2fa
+ */
+export function TwoFactorResetDialog({ user, open, onClose, onDone }: { user: UserDetail; open: boolean; onClose: () => void; onDone: () => void }) {
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const [busy, setBusy] = useState(false)
+
+  const submit = async () => {
+    setBusy(true)
+    try {
+      await api.post(`v1/users/${encodeURIComponent(user.id)}/two-factor/reset`, okSchema, { body: {} })
+      toast(`已关闭 ${user.email} 的两步验证`)
+      onClose()
+      onDone()
+    } catch (e) {
+      fail(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <ActionModal open={open} title={`关闭 ${user.email} 的两步验证？`} busy={busy} confirm="关闭两步验证" tone="danger" onCancel={onClose} onConfirm={() => void submit()}>
+      <p className={css.dialogText}>
+        关闭后 TA 登录只要密码，原来的验证器和恢复码都失效；TA 可以登录后在「账号安全」重新开启。只在确认是本人、手机和恢复码都丢了时再关。这次操作会写进审计。
+      </p>
+    </ActionModal>
+  )
+}
+
 export function DeleteDialog({ user, open, onClose, onDone }: { user: UserDetail; open: boolean; onClose: () => void; onDone: () => void }) {
   const api = useApi()
   const toast = useToast()

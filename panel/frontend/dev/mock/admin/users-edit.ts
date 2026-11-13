@@ -54,6 +54,18 @@ export function editRoutes(store: { users: User[] }): Record<string, MockRoute> 
       ctx.send(200, { ok: true, email })
     },
 
+    // 替用户关闭两步验证（identity AdminResetTwoFactor）：原因选填；没开的回 409，文案同 Go
+    'POST /v1/users/:id/two-factor/reset': async (ctx) => {
+      const body = await ctx.body()
+      if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
+      if (!reasonOk(body.reason)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { reason: REASON_MSG })
+      const u = findUser(users, ctx)
+      if (!u) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
+      if (!u.two_factor) return ctx.fail(409, 'conflict', '这个账号没有开启两步验证')
+      u.two_factor = false
+      ctx.send(200, { ok: true })
+    },
+
     'POST /v1/users/:id/note': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')

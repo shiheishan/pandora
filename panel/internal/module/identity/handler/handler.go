@@ -22,6 +22,11 @@ type Service interface {
 	CompletePasswordReset(ctx context.Context, email, code, newPassword string) error
 	Profile(ctx context.Context, id uuid.UUID) (service.Profile, error)
 	ChangePassword(ctx context.Context, oldPassword, newPassword string) error
+	MyTwoFactor(ctx context.Context) (service.TwoFactorStatus, error)
+	BeginTwoFactor(ctx context.Context) (service.TwoFactorSetup, error)
+	EnableTwoFactor(ctx context.Context, code string) ([]string, error)
+	DisableTwoFactor(ctx context.Context, password, code string) error
+	AdminResetTwoFactor(ctx context.Context, userID uuid.UUID, reason string) error
 	MyInvite(ctx context.Context, userID uuid.UUID) (service.Invite, []service.Invitee, error)
 	ListUsers(ctx context.Context, f service.UserFilter, srt service.UserSort, limit, offset int) ([]service.UserListItem, int64, error)
 	UserDetail(ctx context.Context, id uuid.UUID) (service.UserDetail, error)
@@ -99,6 +104,7 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/me/invite", k.RequireAuth, h.myInvite)
 	v1.POST("/me/invite/codes", k.RequireAuth, h.createInviteCode)
 	v1.POST("/me/device", k.RequireAuth, h.deviceLimit(), h.reportDevice)
+	h.registerTwoFactorMe(v1, k.RequireAuth)
 	// 邀请链接访问量：公开、按 IP 限频（Redis 故障放行），后端按 IP 去重计数、不存 IP
 	v1.POST("/invite/visit", h.inviteVisitLimit(), h.inviteVisit)
 }
@@ -146,8 +152,10 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	// 彻底删除：先预览各类数据条数（只读），再要近期重认证、邮箱确认与原因才执行；不可撤销
 	v1.GET("/users/:id/purge-preview", k.RequireAuth, h.purgePreview)
 	v1.POST("/users/:id/purge", k.RequireAuth, h.purgeUser)
+	v1.POST("/users/:id/two-factor/reset", k.RequireAuth, h.resetUserTwoFactor)
 	v1.POST("/users/:id/referrer", k.RequireAuth, h.setUserReferrer)
 	v1.POST("/me/password", k.RequireAuth, h.mePasswordLimit(), h.changePassword)
+	h.registerTwoFactorMe(v1, k.RequireAuth)
 }
 
 // strict 是注册与找回密码的严格限流：perIP 为 true 时加按路由加 IP 一维；按网段，global 时再加整站一维；Redis 故障回 503。

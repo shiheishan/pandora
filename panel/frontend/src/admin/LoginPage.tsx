@@ -1,22 +1,20 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowRight02Icon, Shield01Icon, ViewIcon, ViewOffSlashIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { z } from 'zod'
+import { isChallenge, loginResultSchema, type SecondFactorChallenge } from '../core/second-factor'
 import { Logo } from '../shell/Logo'
 import { useRuntime } from '../shell/runtime'
 import { CAPTCHA_STALE, captchaConfigSchema, useCaptcha, type CaptchaConfig } from '../ui/Captcha'
 import { useToast } from '../ui/Toast'
 import { usePasswordReveal } from '../ui/usePasswordReveal'
-import { hasLoginErrors, loginFailure, validateLogin, type LoginErrors } from './login-form'
+import { hasLoginErrors, loginFailure, loginTokenSchema, validateLogin, type LoginErrors } from './login-form'
 import css from './LoginPage.module.css'
 import { documentSiteName } from './site-name'
 
-const loginSchema = z.object({
-  access_token: z.string().min(1),
-  token_type: z.literal('Bearer'),
-  expires_in: z.number(),
-  user_id: z.string(),
-})
+const loginSchema = loginResultSchema(loginTokenSchema)
+// 两步验证的第二步只在账号开了两步验证时才用到：拿到凭证再下载，不进登录页主包
+const SecondFactorStep = lazy(() => import('./SecondFactorStep'))
 
 const loginConfigSchema = z.object({ captcha: captchaConfigSchema })
 
@@ -46,6 +44,8 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [errors, setErrors] = useState<LoginErrors>({})
   const [busy, setBusy] = useState(false)
+  // 口令对了、账号开了两步验证：换成输动态码
+  const [challenge, setChallenge] = useState<SecondFactorChallenge | null>(null)
 
   const emailInputRef = useRef<HTMLInputElement>(null)
   const passwordInputRef = useRef<HTMLInputElement>(null)
@@ -83,6 +83,12 @@ export function LoginPage() {
       const body: { email: string; password: string; captcha_token?: string } = { email: email.trim(), password }
       if (captchaToken) body.captcha_token = captchaToken
       const out = await api.post('v1/auth/login', loginSchema, { auth: false, withCookies: true, body })
+      if (isChallenge(out)) {
+        cap.reset()
+        setBusy(false)
+        setChallenge(out)
+        return
+      }
       tokens.set(out.access_token)
       toast('登录成功，正在进入控制台')
     } catch (err) {
@@ -115,6 +121,20 @@ export function LoginPage() {
           </header>
 
           <div className={css.formWrap}>
+            {challenge ? (
+              <Suspense fallback={null}>
+                <SecondFactorStep
+                  site={site}
+                  challenge={challenge}
+                  onBack={(message) => {
+                    setChallenge(null)
+                    setPassword('')
+                    setErrors(message ? { form: message } : {})
+                  }}
+                />
+              </Suspense>
+            ) : (
+            <>
             <div className={css.header}>
               <h1 className={css.title}>登录 {site} 控制台</h1>
               <p className={css.subtitle}>运营、账务与节点网络，在同一张桌面上完成。</p>
@@ -218,6 +238,8 @@ export function LoginPage() {
                 )}
               </button>
             </form>
+            </>
+            )}
           </div>
         </div>
 

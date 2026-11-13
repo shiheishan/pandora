@@ -438,6 +438,13 @@
     padding: 36px 0 28px;
   }
 
+  /* 文字操作（用恢复码、换个邮箱、返回登录）手机点击区至少 44 高 */
+  .linkBtn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
   .brand {
     margin-bottom: 22px;
   }

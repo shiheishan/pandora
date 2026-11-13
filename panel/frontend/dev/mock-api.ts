@@ -11,6 +11,7 @@ import { PORTAL_MODULES } from './mock/portal/index.ts'
 import { effectiveRegistrationMode, patchPortalSignup, portalSignup } from './mock/portal/signup.ts'
 import { consumeQuickLogin } from './mock/quick-login.ts'
 import { allowMailLinkSend, consumeMailLink, issueMailLink, lastMailLink } from './mock/mail-link.ts'
+import { consumeChallenge, issueChallenge, meTwoFactor, seedTwoFactor, tryChallenge, twoFactorEnabled, verifySecondFactor } from './mock/two-factor.ts'
 import { findRoute, matchPattern, type AnonContext, type Json, type MockApp, type MockContext, type MockRaw, type MockResult, type MockUser } from './mock/types.ts'
 
 // ---------------------------------------------------------------------------
@@ -26,6 +27,12 @@ export const MOCK_ACCOUNTS = {
 
 /** 门户演示用的停用账号：口令对时登录回 403「账号已停用」，口令错照旧 401（与 Go 一致）；不在用户表里，拿不到会话 */
 export const MOCK_DISABLED_ACCOUNT = { email: 'disabled@example.test', password: 'pandora-dev-pass' } as const
+
+/**
+ * 已开好两步验证的演示账号（门户与后台各一个，同邮箱同口令）：口令对后要动态码。
+ * 密钥是 RFC 6238 文档里常见的示例值（低熵、公开），用 dev/mock/two-factor.ts 的 totpAt 或任何验证器算码
+ */
+export const MOCK_TWO_FACTOR_ACCOUNT = { email: 'totp@example.test', password: 'pandora-dev-pass', secret: 'JBSWY3DPEHPK3PXP' } as const
 
 /** 与 Go auth/service/store.go 的 refreshGrace 一致 */
 const REFRESH_GRACE_MS = 30 * 1000
@@ -105,6 +112,10 @@ const ADMIN_WRITE_ALLOWLIST = [
   'POST /auth/refresh',
   'POST /auth/logout',
   'POST /me/password',
+  'POST /auth/login/second-factor',
+  'POST /me/two-factor/setup',
+  'POST /me/two-factor/enable',
+  'POST /me/two-factor/disable',
   'POST /switches/:code',
   'POST /mail/templates/preview',
 ] as const
@@ -164,8 +175,10 @@ function captchaFieldError(body: Json): Record<string, string> | null {
 }
 
 function initialUsers(app: MockApp): MockUser[] {
-  if (app === 'portal') return [{ ...MOCK_ACCOUNTS.portal, userId: randomUUID(), displayName: '张伟' }]
-  return [{ ...MOCK_ACCOUNTS.admin, userId: randomUUID(), displayName: '林舟' }]
+  const tf = { email: MOCK_TWO_FACTOR_ACCOUNT.email, password: MOCK_TWO_FACTOR_ACCOUNT.password, userId: randomUUID(), displayName: '周宁' }
+  seedTwoFactor(tf.userId, MOCK_TWO_FACTOR_ACCOUNT.secret)
+  if (app === 'portal') return [{ ...MOCK_ACCOUNTS.portal, userId: randomUUID(), displayName: '张伟' }, tf]
+  return [{ ...MOCK_ACCOUNTS.admin, userId: randomUUID(), displayName: '林舟' }, tf]
 }
 
 export function mockApi(app: MockApp): Plugin {
@@ -288,6 +301,33 @@ export function mockApi(app: MockApp): Plugin {
       if (app === 'portal' && !user) return fail(res, 404, 'not_found', '该邮箱未注册')
       if (app === 'portal' && user && user.password !== str(body.password)) return fail(res, 401, 'unauthorized', '密码错误')
       if (!user || user.password !== str(body.password)) return fail(res, 401, 'unauthorized', '邮箱或密码不正确')
+      // 同 Go：开了两步验证只给凭证，不建会话、不种 cookie
+      if (twoFactorEnabled(user.userId)) return send(res, 200, issueChallenge(user.userId, app, 'pwd'))
+      const token = issue(user.userId, req)
+      bindRefresh(res, user.userId)
+      return send(res, 200, tokenPayload(token, user))
+    }
+    // 同 Go auth/handler/two_factor.go：凭证 5 分钟、试 5 次即作废，不跨入口；码对才建会话
+    if (route === 'POST /v1/auth/login/second-factor') {
+      const body = await base.body()
+      if (!body) return fail(res, 400, 'bad_request', '请求体不是合法的 JSON')
+      const extra = Object.keys(body).find((k) => k !== 'challenge' && k !== 'code')
+      if (extra) return fail(res, 400, 'bad_request', '请求体含有未知字段')
+      const missing: Record<string, string> = {}
+      if (!str(body.challenge)) missing.challenge = '必填'
+      if (!str(body.code)) missing.code = '必填'
+      if (Object.keys(missing).length) return fail(res, 422, 'validation_failed', '请求参数校验未通过', missing)
+      const expired = () => fail(res, 401, 'unauthorized', '验证已超时，请重新登录')
+      const c = tryChallenge(str(body.challenge), app)
+      if (!c) return expired()
+      const user = userById(c.userId)
+      const method = user ? verifySecondFactor(c.userId, str(body.code)) : 'off'
+      if (method === 'off' || !user) {
+        consumeChallenge(str(body.challenge))
+        return expired()
+      }
+      if (method === null) return fail(res, 422, 'validation_failed', '请求参数校验未通过', { code: '动态码不正确或已用过' })
+      consumeChallenge(str(body.challenge))
       const token = issue(user.userId, req)
       bindRefresh(res, user.userId)
       return send(res, 200, tokenPayload(token, user))
@@ -463,6 +503,8 @@ export function mockApi(app: MockApp): Plugin {
       const body = await base.body()
       const userId = consumeMailLink(str(body?.token))
       if (!userId) return fail(res, 401, 'unauthorized', '登录链接无效或已过期，请重新获取')
+      // 同 Go（用户 11-13 定）：开了两步验证的账号用邮件链接登录也要动态码
+      if (twoFactorEnabled(userId)) return send(res, 200, issueChallenge(userId, app, 'mail_link'))
       const token = issue(userId, req)
       bindRefresh(res, userId)
       return send(res, 200, { access_token: token, token_type: 'Bearer', expires_in: ACCESS_EXPIRES_IN })
@@ -520,6 +562,11 @@ export function mockApi(app: MockApp): Plugin {
     if (!auth || !user) return fail(res, 401, 'unauthorized', '需要登录')
 
     if (route === 'GET /v1/events') return stream(req, res)
+
+    // 「我的」两步验证：两个入口共用（同 Go identity/handler/two_factor.go 的 registerTwoFactorMe）
+    if (path.startsWith('/v1/me/two-factor')) {
+      if (await meTwoFactor(route, user, base)) return
+    }
 
     if (app === 'admin') {
       if (route === 'GET /v1/me') {

@@ -37,6 +37,10 @@ type Users interface {
 	VerifyPassword(ctx context.Context, audience string, userID uuid.UUID, password string) error
 	// TouchLastLogin 记最近登录时间（会话建成后调用）。
 	TouchLastLogin(ctx context.Context, userID uuid.UUID) error
+	// TwoFactorEnabled 报告账号是否开着两步验证。
+	TwoFactorEnabled(ctx context.Context, userID uuid.UUID) (bool, error)
+	// VerifySecondFactor 校验动态码或恢复码，成功返回方式；码错回 identity.ErrSecondFactorInvalid，没开回 identity.ErrTwoFactorNotEnabled。
+	VerifySecondFactor(ctx context.Context, userID uuid.UUID, code string) (string, error)
 	// NotifyRosterChanged 在调用方事务里登记「提交后推进节点名单纪元」：用户进出管理员名单后，他的订阅进哪些池变了。
 	NotifyRosterChanged(ctx context.Context, userID uuid.UUID)
 }
@@ -138,6 +142,9 @@ type Tokens struct {
 	Refresh string
 	// RefreshExpires 是 cookie 的过期时间（会话的绝对过期）。
 	RefreshExpires time.Time
+	// SecondFactor 非空表示这个账号开着两步验证：没建会话、没发令牌，拿这张凭证加动态码调 CompleteSecondFactor。
+	SecondFactor          string
+	SecondFactorExpiresIn int // 秒
 }
 
 // SessionInfo 是门户「我的登录设备」的一行。

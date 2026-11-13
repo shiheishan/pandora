@@ -169,11 +169,12 @@ func routesOf(e *gin.Engine) []string {
 func TestRoutes(t *testing.T) {
 	pub := routesOf(newEngine(&fakeSvc{}, false, nil))
 	wantPub := []string{
-		"GET /v1/me", "GET /v1/me/invite",
+		"GET /v1/me", "GET /v1/me/invite", "GET /v1/me/two-factor",
 		"POST /v1/auth/password-reset/complete", "POST /v1/auth/password-reset/start",
 		"POST /v1/auth/register/complete", "POST /v1/auth/register/start",
 		"POST /v1/invite/visit", "POST /v1/me/device", "POST /v1/me/invite/codes",
 		"POST /v1/me/password",
+		"POST /v1/me/two-factor/disable", "POST /v1/me/two-factor/enable", "POST /v1/me/two-factor/setup",
 	}
 	if strings.Join(pub, "\n") != strings.Join(wantPub, "\n") {
 		t.Fatalf("门户路由:\n%s", strings.Join(pub, "\n"))
@@ -181,17 +182,19 @@ func TestRoutes(t *testing.T) {
 	adm := routesOf(newEngine(&fakeSvc{}, true, nil))
 	wantAdm := []string{
 		"DELETE /v1/user-groups/:id",
-		"GET /v1/access-log", "GET /v1/access-log/export", "GET /v1/ip-clusters", "GET /v1/risk/overseas", "GET /v1/risk/rings",
+		"GET /v1/access-log", "GET /v1/access-log/export", "GET /v1/ip-clusters", "GET /v1/me/two-factor", "GET /v1/risk/overseas", "GET /v1/risk/rings",
 		"GET /v1/trace/accounts", "GET /v1/trace/clients", "GET /v1/trace/ips", "GET /v1/trace/reveal", "GET /v1/trace/subscribers",
 		"GET /v1/user-groups", "GET /v1/users", "GET /v1/users/:id", "GET /v1/users/:id/invitees", "GET /v1/users/:id/node-access", "GET /v1/users/:id/profile", "GET /v1/users/:id/purge-preview",
 		"GET /v1/users/bulk/export", "GET /v1/users/bulk/generate/jobs",
 		"GET /v1/users/bulk/generate/jobs/:id", "GET /v1/users/bulk/generate/jobs/:id/result",
 		"POST /v1/ip-clusters/:key/disable-accounts", "POST /v1/ip-clusters/:key/review",
-		"POST /v1/me/password", "POST /v1/user-groups", "POST /v1/user-groups/:id",
+		"POST /v1/me/password",
+		"POST /v1/me/two-factor/disable", "POST /v1/me/two-factor/enable", "POST /v1/me/two-factor/setup",
+		"POST /v1/user-groups", "POST /v1/user-groups/:id",
 		"POST /v1/user-groups/:id/status",
 		"POST /v1/users/:id/delete", "POST /v1/users/:id/email",
 		"POST /v1/users/:id/group", "POST /v1/users/:id/note", "POST /v1/users/:id/purge", "POST /v1/users/:id/referrer",
-		"POST /v1/users/:id/reset-password", "POST /v1/users/:id/status",
+		"POST /v1/users/:id/reset-password", "POST /v1/users/:id/status", "POST /v1/users/:id/two-factor/reset",
 		"POST /v1/users/bulk/ban", "POST /v1/users/bulk/generate", "POST /v1/users/bulk/preview",
 	}
 	if strings.Join(adm, "\n") != strings.Join(wantAdm, "\n") {
@@ -419,7 +422,7 @@ func TestAdminUserJSONKeys(t *testing.T) {
 	det := decodeMap(t, w.Body.Bytes())
 	detailExtra := []string{
 		"email_verified", "is_admin", "referrer", "stats", "subscriptions", "recent_orders",
-		"telegram", "admin_note", "deleted_at", "purged_before",
+		"telegram", "admin_note", "deleted_at", "purged_before", "two_factor",
 	}
 	assertKeys(t, det, append(rowKeys, detailExtra...)...)
 	stats, _ := det["stats"].(map[string]any)
