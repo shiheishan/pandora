@@ -9,18 +9,17 @@ paths:
   - "pdnd/addpanel.go"
   - "pdnd/buildinfo.go"
   - "pdnd/core/scoped.go"
-  - "pdnd/acme_config.go"
-  - "pdnd/certs/**"
-  - "pdnd/upgrade_cmd.go"
-  - "pdnd/upgrade/**"
-  - "pdnd/release/signmanifest/**"
   - "pdnd/release/pandora-native*.service"
-  - "pdnd/release/pandora-native-upgrade.path"
   - "panel/internal/module/node/service/pdnd_install.sh.tmpl"
   - "proto/pandora/node/**"
 ---
 
 # 节点端与面板的闭环（pdnd/node、pdnd/panel）
+
+> 证书申请在 `pdnd-node-certs.md`、在线升级在 `pdnd-node-upgrade.md`、防御层上报与开关与安装器在 `pdnd-node-defense.md`，各按路径单独加载。
+
+
+
 
 通道搬的是一条双向会话流（`proto/pandora/node/v1/node.proto`，设计见 `docs/architecture.md` 第 11 节）：
 `EnrollmentService.Enroll` 一次性接入换客户端证书，`ControlService.Session` 是 mTLS 长连接会话。
@@ -120,50 +119,6 @@ paths:
 - 落盘缓存（`<cache_dir>/nodes/`）：`server.json` 记身份与节点顺序，每节点 `config.json`（原字节 base64 + 摘要）与 `users.json`，
   0600 / 0700。读回时核对摘要，换了身份的缓存整个丢弃。冷启动先装缓存再连面板，心跳报 `serving_cached_config` 直到 Welcome。
 
-## 在线升级（pdnd/upgrade、upgrade_cmd.go、node/upgrade.go）
-
-两块共用的规格（文件格式、原因码、路径、能力名）以 `docs/architecture.md` 11.6 为准；面板侧在 `panel/internal/module/node/`。
-
-- 信任根是二进制里 `go:embed` 的 `upgrade/keys/*.pub`：面板给的清单、签名、地址都只当搬运工。节点进程与 root 助手各验一遍（`upgrade.Check`：验签 → 解析 → 本机架构 → serial），
-  助手用的是**已安装的 root 属主二进制自己的**公钥与 buildSerial。`keys/` 里没有 `.pub` = 一切升级 `signature_invalid`。
-- `main.buildSerial` 由 `panel/deploy/build-release.sh` 以 `-X` 注入（提交时间）；缺省 `"0"` 是 dev 构建，不声明能力、助手也拒绝。
-  `upgrade_v1` 只在四项都满足时声明（`upgradeEnv.upgradeUnsupported`）：serial > 0、内置公钥非空、二进制就是 `/usr/local/bin/pandora-native`、装了 `/etc/systemd/system/pandora-native-upgrade.path`。
-- 节点进程（`upgrade.Agent`）只写 `/var/lib/pandora-native/upgrade/`：下载只走 https（`upgrade.allow_http` 只给验收），不跟随降到 http 的跳转，5 分钟、128 MiB；
-  日志与回报里的地址去掉查询串。`next.tmp` 核过摘要才 rename，`request` 最后写；任一步失败不留半截。`request` 或 `applying` 已在 = `busy`。
-- root 助手（`upgrade-apply`，`upgrade.Helper`）：单元平时跑装着的二进制，工作区有 `applying`（被打断要续做）且 `.prev` 可执行时改跑 `.prev`——续做时装着的是还没确认的新版，它一启动就崩的话回退跑不起来（10-21 真机测出）。所以续做与回退的逻辑以旧版为准：新版里对续做、回退的修复要到再下一次升级才生效。不收参数，路径全用固定值，不信 request 里的任何路径。暂存目录一律经 `os.Root`；每个文件 Lstat 只认普通文件、大小上限、
-  `O_NOFOLLOW|O_NONBLOCK` 打开后 `SameFile` 核对、链接数必须为 1（防硬链接），先拷进 root 0700 工作区 `/var/lib/pandora-native-upgrade/` 再验，验过的那份才装。
-  工作区 `applying` 记 installing / installed / rolling_back，被打断后按当前二进制摘要续做；只补一次确认窗口（`Resumed`），回退不来回循环；记录最后删。
-  重启前必须写成暂存 `applying` 并删掉旧 `healthy`（`prepareMarker`）：写不了就不重启、直接装回 `.prev`，结局 `apply_failed`（否则新进程写不出 healthy、面板却在新 Hello 上记成功、随后必然回退）。删不掉暂存 `request` 时报错退出，免得 path 单元空转。
-  节点安装器重跑时先停助手、清掉工作区与暂存件（`pandora_reset_upgrade`，`result` 留着），免得续做把 `.prev` 装回来盖掉新装的版本。
-- 编排（`node/upgrade.go`）：只有本条流 Welcome 协商到 `upgrade_v1` 才接指令；暂存在 goroutine 里跑，结局经 `upgradeDone` 回主循环，主循环仍单 goroutine 无锁。
-  同时只许一次。Welcome 时写 `healthy`（`applying` 的目标摘要等于自己的 binary_sha256 才写）；Hello 带上的 `last_upgrade` 内容一致才删结果文件；内务节拍把结果报出去后删。
-  成功不写结果文件：面板看新 Hello 的 binary_sha256。`LastUpgrade()` 在会话 goroutine 里调，只读文件。
-- systemd：`pandora-native-upgrade.path` 监视 `request` 与工作区 `applying`（后者让助手被打断后开机续做）；助手单元 oneshot、`TimeoutStartSec=600`，加固后只能写 `/usr/local/bin`、暂存目录与自己的工作区，只有 AF_UNIX、能力只剩 CAP_DAC_OVERRIDE、PrivateNetwork：助手要读写新路径、联网、chown 或用别的能力时，同时改发布包单元与安装器 HELPERUNIT，并上真机验证（单元测试不跑 systemd，挡不住 EPERM / EROFS）。助手单元写死 `/usr/local/bin/pandora-native`，不跟 `PANDORA_INSTALL_DIR`。
-  主单元 `StartLimitIntervalSec=300` / `StartLimitBurst=10`，助手重启前先 `reset-failed`。三个单元由安装器内联生成，`TestInstallScriptUpgradeUnitsMatchPackaged` 逐行对照 `pdnd/release/`。
-- 测试不需要 root 与 systemd：Agent / Helper 的根目录、二进制路径、`ServiceManager`、时钟、睡眠都可注入。
-
-## 防御层上报（特性 defense_v1，pdnd/node/defense_report.go，设计见 docs/node-defense/）
-
-- 协商：节点 Hello.features 带 `defense_v1`（`sessionFeatures`），面板 Welcome 回同名才算协商成功（`onWelcomeDefense`）；断流、墓碑都清掉协商状态。没协商就不取窗口、不发。
-- 取数：上报节拍里 `reportDefense` 经 `core.DefenseReporter` 取内核防御层这一窗口的 (来源, 场景, 入站) 聚合。**每个面板自己的取数方名**（`ScopedCore` 加面板前缀），一个进程接多个面板时各取各的；`ScopedCore.DrainDefenseWindow` 只放行属于本面板入站的桶并把标签还原成面板自己的节点 id，别的面板的入站被扫描的情况不外泄。内核不是防御层（没实现接口）就什么都不做。
-- 有界：待发队列 `defensePendingMax`（8 份），满了丢最旧并把桶数记进下一份的 `dropped_buckets`；一份至多 `defenseMaxBucketsPerReport`（2000）桶，按计数从大到小取；内核窗口每个取数方至多 4096 桶、16 个取数方。窗口里什么都没发生时 5 分钟才发一份只带统计的。发送失败留在队列、下个节拍补发；链接不实现 `SendDefenseReport` 的旧替身不崩。
-- 内容：只有来源键（IPv4 地址 / IPv6 /64 前缀地址）、场景编号、计数、时间、入站标签、级别与两个标记，不含用户标识、口令、载荷。字段白名单测试 `TestDefenseBucketFieldsAreWhitelisted`，加字段先过隐私评审。
-- 2026-11-09 加的三个字段（proto `DefenseBucket` 13–15，面板侧先按未知字段忽略、B 批再消费）：`detail` 场景子原因编号（现在只有 `reality_reject` 用，取值是 `internal/reality` 的 `RejectDetail`：1 不是 TLS、2 不是 TLS 1.3、3 SNI 不在名单、4 没有 X25519 key share、5 认证不过、6 时间偏差、7 short id 不对、8 客户端版本不对；子原因不同的信号分桶）；`distinct_credentials` 该桶里见过的不同凭据个数（认证失败时协议层把凭据原文交给 `base.MarkAuthAttempt`，节点里只留 16 位 FNV 哈希的去重集合、每桶最多 32 个，离开节点的只有个数，`credSetMax` 封顶）；`infrastructure` 来源是本机 `defense.json` 里 `infrastructure` / `proxy_protocol.from` 网段，桶的 `source` 是网段地址、计数是整个网段折起来的，不计分、不进来源表、永不丢弃。
-- 去重：面板按 (服务器, boot_id) 的批次号水位去重，只收 `batch_seq` 比水位大的（节点按序发、队列满丢最旧，序号单调；00122 起取代逐批登记），节点进程每次启动换 boot_id。场景编号与线格式 `DefenseScenario` 一一对应，`TestScenarioNumbersMatchWireEnum`（pdnd）与 `TestDefenseScenarioNumbersAreFrozen`（nodeapi）钉住，编号只增不改。
-- 面板侧：`panel/internal/module/node/service/defense.go` 的 `IngestDefense`（校验、按设备键口径重新规整来源、同键（来源、场景、入站、子原因）合并、时间夹进 [now-72h, now+10min]、事务内推进水位再累加小时汇总与写状态）；`recvLoop` 分发到 `Session.HandleDefense`，后端没实现 `DefenseBackend` 就忽略。表见迁移 00071 与 00122：没有原始行表，小时汇总保留 365 天、按天汇总永久，清理走 node 的保留期任务（`RetentionTables`，细节见 `module-node.md`「防御存储与总览结论层」）。旧面板收到 `defense_report` 是未知字段，走「无法识别的消息，忽略」，流不断（`nodeapi` 的 `compat_test.go`）。
-- 去重：面板按 (服务器, boot_id, batch_seq) 幂等，节点进程每次启动换 boot_id。场景编号与线格式 `DefenseScenario` 一一对应，`TestScenarioNumbersMatchWireEnum`（pdnd）与 `TestDefenseScenarioNumbersAreFrozen`（nodeapi）钉住，编号只增不改。
-- 面板侧：`panel/internal/module/node/service/defense.go` 的 `IngestDefense`（校验、按设备键口径重新规整来源、同键合并、时间夹进 [now-72h, now+10min]、事务内登记批次再写原始行与小时汇总与状态）；`recvLoop` 分发到 `Session.HandleDefense`，后端没实现 `DefenseBackend` 就忽略。表见迁移 00071：原始行与批次保留 3 天、小时汇总 30 天，清理走 node 的保留期任务（`RetentionTables`）。旧面板收到 `defense_report` 是未知字段，走「无法识别的消息，忽略」，流不断（`nodeapi` 的 `compat_test.go`）。
-- 规则下发的字段 `SessionResponse.defense_rules` 已占位，内容、签名、校验在规则功能（DEF-4xx）里定义，在那之前面板不发、节点收到也忽略。
-
-## 防御开关（面板存、下发给节点；DEF-205）
-
-- 面板存期望档位：表 `node_defense_settings`（迁移 00072，单行，`revision` 每次真正变化 +1，缺省与节点未配置时一致：总开关与 L2 强制执行，L3–L5 仅观察）。后台页 `#/defense`（总览 + 开关设置）；接口 `GET /v1/node-defense/{overview,settings}`、`PUT /v1/node-defense/settings`（登录 + `RecentReauth` + 幂等 `node_defense_settings`；五项必须都给，取值只能是 off/monitor/enforce，否则 422 逐字段；内容没变不推进修订号也不写审计；审计动作 `node.defense_settings.update`，资源类型 `node_defense`，带前后值；提交后 `MarkConfigChanged` 推进配置纪元）。
-- 下发：`SessionResponse.defense_settings`（字段 18）。会话建流对齐之后发一次；之后配置纪元推进的轮次里 `pushDefenseAll` 对每条协商了 `defense_v1` 的在途会话再发，只发修订号比该会话已发的新的（`Session.defenseSent`）。读库失败只记日志、不影响配置与名单下发，下一轮重试。没协商的旧节点不发。
-- 节点合并（`pdnd/kernel/defense_panel.go`）：本机 `defense.json` 是基线；**本机总开关是上限**（本机 off 永远压过面板，本机 monitor 则面板最多到 monitor）；某一级一旦有面板设置过就以面板为准，多面板共用一个节点时各级取最保守的一档；修订号比已记下的小的忽略（乱序）；不合法的整份丢弃并记日志。面板集合改了要重启进程，没有运行时移除面板的路径（`ForgetPanelDefense` / `ForgetPanelRules` 只在 `kernel/defense_helpers_test.go` 给测试用）。
-- 回报：`DefenseStats.effective_levels`（形如 `L2=enforce,L3=monitor,L4=monitor,L5=monitor`，已含总开关）与 `applied_settings_revision`，后台页据此显示每台服务器「已同步 / 待应用 / 本地压低 / 未应用 / 失联」（15 分钟没上报算失联）。
-- 总览页的来源排行不含窗口内认证成功过的来源（多半是真用户，只在合计里计数）；IPv6 来源带 `/64`。L4、L5 引擎还没实现，页面上标「引擎尚未实现」，设置会存会下发但现在没有动作。
-- 测试：内核 `defense_panel_test.go`、节点 `defense_report_test.go`、面板 PG（`defense_settings_pg_test.go`，其中真提交的用例会还原全局唯一的开关行）、会话下发 `session_defense_test.go`、handler `defense_test.go`、gRPC `defense_test.go`；变异检查 `docs/node-defense/mutate-switch.sh`（28 个，全部杀死，一个只差日志文案的等价变异体不计）。
-
 ## 心跳与运行状态
 
 - 心跳带 `HostMetrics`（整数口径：CPU 万分比、负载 ×100、字节）与每个节点的 `NodeRuntime`：
@@ -181,29 +136,6 @@ paths:
 - 内核端口冲突原因 `port_in_use:<端口>/<tcp|udp>:<占用者节点 id 或 other>` 上报时拆成 `reason=port_in_use:<端口>/<L4>`
   与 `reason_node_id`（同一台服务器的节点才写得出 id：入站归属按服务器身份哈希登记）。
 - 在线地址按 (节点, uid) 上报，设备键口径由内核保证（IPv4 按地址、IPv6 按 /64，`core.DeviceKey`）；一条消息至多 5000 条。
-
-## 自动申请入站证书（pdnd/certs、node/certs.go、acme_config.go）
-
-产品规则与用户文档见 `docs/node-certificates.md` 第 1 节；排障见 `panel/deploy/RUNBOOK.md` 11.5。
-
-- `certs.Manager` 用 lego v5 向 Let's Encrypt 申请（缺省 HTTP-01，本机 80 端口；配置文档带 `cert_challenge=dns` 时走 DNS-01，见下；IP 标识符带 `shortlived` 档，续期带 ARI 的 replaces），单 goroutine `Run` 逐件办：
-  申请 / 续期 > 7 天闲置回收 > 每 6 小时查 ARI。失败退避 15 分钟起翻倍到 4 小时（±10%），`rate_limited` 按 Retry-After，80 被占每 5 分钟。
-  原因码表在 `certs/reason.go`，面板前端 `runtime.ts` 的 `certReasonText` 与 RUNBOOK 11.5 跟着它改。
-- 落盘 `<cache_dir>/acme/`（目录 0700、文件 0600，原子写）：`account.json` 与 `certs/<规整后的标识符>/`（`meta.json` 与 `bundle.pem`；私钥在前、证书链在后合成一个文件一次 rename，续期中途被杀不留不配对的一对）。账户无邮箱、注册即同意订户协议。
-  回收在锁内复核「仍闲置满 7 天」再删；注册账户期间被 `Purge`（gen 变了）就不挂回账户、删掉写回的 account.json。
-  读盘的证书冷启动即可用；`Certificate` 只做原子读（写时复制的 map），内核握手路径上不加锁。
-- 编排（`node/certs.go`）：每次 ServerConfig（与冷启动的缓存）先把全部 acme 标识符整体交给 `Want`，不论这次能不能装上；
-  装之前 `certPrecheck`：证书没到返回 `*core.CertPendingError`、不碰内核，走坏版本台账（日志只打 Info「等证书申请下来再装入站」，首次申请必经、不算故障；申请失败由 Manager 打 Warn）；`Updates()` 一到，因这个标识符 cert_pending 的节点立刻重装。
-  `Want` 的集合 = 本次下发的标识符 ∪ 正在服务的旧版本的标识符（换标识符时新证书没到前旧证书不被回收），装上新版本后再同步一次。冷启动缓存装不上也记进坏版本台账，证书一到即装、不等面板。
-  在服务的证书过期报 DEGRADED `cert_expired`。Tombstone 时 `Purge` 删掉账户与全部证书。node 包只认 `CertManager` 接口，不 import `certs` 与 `kernel`。
-- 装配（`main.go`）：内核 `SetCertSource` 与 `node.Options.Certs` 在冷启动之前就位；Manager 建不起来只记错，手填证书的节点照常服务。
-  config.json 的 `acme` 段（`directory_url` 只收 https、`http_port`、`ca_file`）只给验收与测试，生产不写。Hello 声明 `cert_acme_v1`。
-- DNS-01（`certs/dnsproviders.go`、`dnswant.go`）：`core.InboundCertWant` 从配置文档取 `cert_challenge` / `dns_provider` / `dns_env`，经 `CertManager.Want([]core.CertWant)` 交给 Manager；内置 16 家托管商（带云 SDK 的 Route 53、Azure DNS、Google Cloud DNS、华为云、Linode 2026-11-03 已删，二进制小约 14 MB，只有一种构建）（lego provider，注册表键与面板 `protocol.DNSProviders` 一致，节点端测试 `certs/dnsproviders_names_test.go` 读 `dnsProviders` 的声明写法，别改）。
-  Hello 的 features 追加 `dns_providers_v1` 加每家 `dns:<正名>`（`panel.DNSProviderFeatures`）；面板 `session_dns.go` 解析后，下发了节点端二进制不含的托管商配置时记一条 WARN（配置照发，由节点端拒绝）。
-  没有 `dns_providers_v1` 标记的旧版节点端清单未知，面板不据此判断不支持。`pandora-native --build-info` 打印 `{"version","dns_providers":[...]}`。
-  凭据**只在内存**：申请期间由 `withDNSEnv` 串行设为进程环境变量（lego 的 provider 从环境读），结束后还原；不落盘、不进心跳、错误详情里值被抹成 `***`（`scrubSecrets`）。变量名不合规 → `dns_config_invalid`；托管商写记录失败或等待时限内不可见 → `dns_provider_failed`（`dnsIssueError`）。
-  DNS 配置变了（`sameDNS`）立刻清退避重试；IP 标识符拒绝走 DNS-01；同一 Manager 里 HTTP-01 与 DNS-01 的件可并存。面板「不下发证书」的口径不变：下发的是**托管商凭据**，不是证书或私钥，私钥仍只在节点机。
-- 测试：`certs/` 用进程内 pebble + 假 DNS（`testca_test.go`；DNS-01 用 `dns_test.go` 的假托管商把 TXT 写进假 DNS），不联网；`node/certs_test.go` 用 fake 管理器。
 
 ## 节点配置文档（NodeConfig.config_json）里节点端读取的键
 
@@ -261,12 +193,6 @@ paths:
 
 数字一律经 `internal/confnum` 解析（JSON 数字与数字串都认）；时长类键（udp_timeout、auth_timeout、heartbeat、max_time_diff）
 接受秒数或 Go 时长串。改内核读的键要同步这张表与面板的配置组装。
-
-## 安装器与内核层防御（DEF-504）
-- `pdnd_install.sh.tmpl` 里内核层防御是可选项：`--kernel-defense` 才装（或这台机器已经装过单元时自动刷新）；`--uninstall-kernel-defense` 卸载，不需要面板参数，与 `--kernel-defense` 互斥。缺 nft 在 `pandora_preflight` 里就拒绝（早于接入面板消耗令牌）。三个 heredoc（`DEFPATH` / `DEFTIMER` / `DEFSERVICE`）与 `pdnd/release/pandora-native-defense.*` 逐行一致，`TestInstallScriptDefenseUnitsMatchPackaged` 钉住；改任何一边要同步另一边、助手 service 的加固项（`pdnd/defense_unit_test.go`）和 `build.sh` / `verify.sh` 的模板清单。
-- `defense.json` 里 `kernel_fw` 由 `pandora_set_kernel_fw` 维护：只改安装器自己写的紧凑形式 `"kernel_fw":{"enabled":…}`，管理员手写的不碰只提示；新建与改写都是 root:pandora 0640、先写 `.new` 再 mv。卸载先关 kernel_fw，再等节点把规则文件改成 `enabled:false`（最多 30 秒，节点没在运行就不等），然后才删单元与目录；兜底 `nft delete table inet pandora_defense`。
-- 规则目录 `/var/lib/pandora-native/defense` 归 pandora（0750），里面的文件按惯例以 pandora 身份删（root 不在 pandora 可写的目录里动文件）。主 unit 的 `ReadWritePaths` 已含 `/var/lib/pandora-native`，不需要改。
-- 变异检查 `docs/node-defense/mutate-installer.sh`（26 个，不得有 SURVIVED，需 bash 4+）；真 systemd 演练 `docs/node-defense/lab/installer-defense-e2e.sh`（一次性机器，root；它会拒绝在已有这些路径或 pandora 用户的机器上运行）。
 
 ## 配置文档的 cert_mode=self（2026-11-03）
 - `cert_mode: "self"` 时文档带 `cert_pem` / `key_pem`（面板生成的自签证书，PEM 文本），不带 cert_path / key_path；`core.InboundCertMode` 返回 `CertModeSelf`，`kernel/inbound_cert.go` 入站启动时 `tls.X509KeyPair` 解析一次，各协议共用。私钥只在面板（封存）、mTLS 通道与节点内存里，日志不得打印配置文档。

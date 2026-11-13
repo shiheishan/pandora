@@ -1,0 +1,75 @@
+---
+paths:
+  - "pdnd/kernel/defense_*"
+  - "pdnd/kernel/source_guard*"
+  - "pdnd/kernel/probe_*"
+  - "pdnd/kernel/accept_proxyproto*"
+  - "pdnd/kernel/inbound_tls_ech*"
+  - "pdnd/fwhelper/**"
+  - "pdnd/internal/tlsfp/**"
+  - "pdnd/defense_*"
+---
+
+# NativeCore 节点侧防御（pdnd/kernel）
+
+> 从 `pdnd-kernel.md` 拆出的小节，文字未改。其余规则在 `pdnd-kernel.md`；完整原文见 `docs/rules-history/`。
+
+## 认证失败的回落
+
+- ECH 只经 `applyInboundECH`（`inbound_tls_ech.go`）装进 base `tls.Config`，在 `loadInboundTLSConfig` 返回前与 AnyTLS 构造 base 时各调一次；之后 Web ALPN 派生配置 `Clone` 会带上它。不要在握手路径上改 `EncryptedClientHelloKeys`。REALITY（`internal/reality/**`）与 QUIC 类入站不接 ECH。
+- Trojan / AnyTLS / Naive 认证不过、或不是本协议客户端，一律交给 `probe_fallback*.go`：配了 `fallback` 由回落站点应答，没配是中性 404；不回 407、不带 realm。
+- HTTP 承载的回落里，CONNECT 不走 `httputil.ReverseProxy`：Go 1.26.9 起它对 CONNECT 一律走 ErrorHandler（CVE-2026-56866），回成节点合成的 502 就是指纹。改由 `probeFallbackConnect` 发 `CONNECT /`：只转请求头、不带请求体（探测方在 CONNECT 后面带的字节一个也不进回落站点），专用 Transport 关 keep-alive，回落站点回 2xx 也只转这一个响应、不建隧道。守卫 `probe_resistance_connect_test.go`（h2 与 http/1.1 都带走私字节）。
+- 来源防御引擎 `source_guard.go`（进程级 `defaultSourceGuard`；信号模型 `defense_signal.go`；本地配置 `defense_config.go`，节点配置目录下的 `defense.json`，`WatchDefenseConfig` 热加载；设计与待办见 `docs/node-defense/`）：只对**认证之前**的 TCP 连接按来源处置，已认证连接与已建立会话完全不经过它（I1）。键同设备口径 `core.DeviceKey`：IPv4 单地址、IPv6 /64。**信号只在连接失败漏斗 `reportAdapterConnErrorAddr` 里发一处**（`emitSignal`，按 `base.ClassifyConnError` 与错误类型映射成 `Scenario`），适配器不要另写按 IP 的计数；分数 = 各场景权重之和（`scenarioWeights`），10 分钟半衰期，≥5 为 L1 观察、≥30 为 L2 降级、≥100 为 L3 拖延。接入点固定：`withHandshakeDeadline`（TLS 类）与 `RealityListener.startHandshake` 取握手名额（`acquireHandshake`，L2 并发 128→4）和 L3 拖延（`tarpit`，每来源与全局名额有上限，满了退回 L2 行为，拖延期间可被 Close 打断）、`probeFallback.serveConn` 与 REALITY 回落取回落名额（`acquireFallback`，L2 并发 32→2 加令牌桶 1/s 桶深 4）、`onlineDevices.enter` 的 `markGood`（认证成功过的来源 7 天内免限，也不拖延）。名额一律用栈上的 `guardSlot`（热路径 0 分配，`BenchmarkSourceGuardGoodHandshake`），握手结束或转入 dest 转发前就 `release`。UDP 来源只计数、不进表、不处置（I10）；状态只在内存，条目上限默认 65536（`max_sources`，有在途连接的条目不淘汰）。三态 off / monitor / enforce，总开关与各级别取较小者，monitor 只计「本来会处置」；缺省总开关 enforce、L2 enforce、L3 监控（DESIGN 里自动处置缺省 monitor 的阶段性取舍见 `defense_config.go`），坏配置文件保留上一份有效配置。内部 panic 一律 recover 放行连接（I2），累计 10 次整层熄火。重放命中必须用 `base.MarkReplay` 标记（类型 `replayedError`，仍归 auth），漏斗按类型而不是错误文本映射成 `replay_hit`；回落通道撞上字节上限（`relayProbeFallback` 的上下行、HTTP 回落的 `uploadCapNotifier` 与 `cappedReadCloser.onCap`）经 `noteFallbackAbuse` 记 `fallback_abuse`。级别有最短停留 `sourceMinDwell`（2 分钟）：被敌意信号确认过的级别在停留期内不下降，新信号续期。新增入站协议要走这些点并保证失败经漏斗上报，并在 `defense_scenarios_test.go` 里加一条经真实入站触发的用例。测试包默认把总开关关掉（`main_defense_test.go` 的 `TestMain`），守卫测试用 `withDefense` / `newTestGuard` 显式打开并换新引擎。守卫：`source_guard_test.go`（引擎）、`defense_signal_test.go`（场景映射、漏斗、配置解析与热加载）、`defense_scenarios_test.go`（每个场景经真实入站 / 适配器触发，含 UDP 适配器只观察）、`source_guard_wire_test.go`（真 Trojan 入站「扫描器刷到降级后真用户照常连通」、REALITY 握手名额与拖延、`withHandshakeDeadline`、`online_devices` 接入）；变异检查脚本是 `docs/node-defense/mutate-guard.sh`（变异体清单见 progress.md），改引擎前后都要重跑一遍，不得有 SURVIVED。别把失败计数条目的「空闲」阈值改回 1：一次失败后衰减略小于 1，条目会在两次探测之间被删，逐个来的扫描器永远累计不起来（`sourceIdleFails`）。上报窗口的桶里还带源端口比较摘要（`defense_port.go` 的 `portTrack`：相邻两次连接端口相同 / 只大 1～4 的对数，`agg.record` 的最后一个参数是端口；UDP 与多端口合成信号传 0 不采样；给 `core.DefenseBucket` 加字段要先过 `TestDefenseBucketFieldsAreWhitelisted` 的隐私评审）。
+- 防御数据质量一批（2026-11-09，背景：线上 7 天 207 万条事件里 92% 来自自家中转入口这 6 个已认证来源，防御对中转后的节点失明；设计见 `docs/node-defense/progress.md` 当日条目）：
+  - **基础设施来源折桶**：`defense.json` 的 `infrastructure`（网段列表，最多 256 条，`parsePrefixList`）与 `proxy_protocol.from` 都算基础设施（`DefenseConfig.infrastructurePrefix`）。`signalEx` 一进来先查：命中就把信号按 (网段地址, 场景, 入站, 子原因) 记进上报窗口（桶带 `Infrastructure`），**不计分、不进来源表**，`neverBlocked` 与内核层 `fwNeverBlock` 也放行。入口机本来就是 markGood 的，折桶只是让面板看到「入口后面有多少失败」而不是几千条按入口地址散落的事件。
+  - **可信前置的 PROXY protocol**（`accept_proxyproto.go`，用 `github.com/pires/go-proxyproto`）：来源落在 `proxy_protocol.from` 的 TCP 连接，accept 循环把它交给 `acceptProxyProtocol` 在连接自己的 goroutine 里读 v1 / v2 头（限时 `proxyHeaderTimeout` 5 秒，同时等头的连接数上限 `proxyPendingMax` 1024，超出直接关），之后整条连接的 `RemoteAddr()` 是头里的客户端地址，防御、设备数、路由来源一行不改。非可信来源的字节一律当协议数据，谁也伪造不了来源；可信来源没带头按前置地址服务并 Warn（第 1 次与每 1000 次）；头非法关连接；LOCAL 命令（健康检查）保留前置地址；读出真实地址后再 `denyBySourceRules` 一次（accept 循环那次判的是入口地址，入口永不丢）。`proxyConn` 实现 `core.TransparentConn`：bufio 吐完后交出底层 TCP，Vision 直通的 splice 照走。UDP 入口（hy2 / TUIC / Juicity）不带头，来源仍是入口地址。入口端对应 ANY 中转的 `send_proxy_protocol`。
+  - **REALITY 拒绝子原因**：fork 的 `internal/reality/handoff.go`（我们自己的文件，不是上游的）在 `RejectedError.Detail` 带 `RejectDetail`（NotTLS / Version / SNI / NoKeyShare / Auth / TimeSkew / ShortID / ClientVer），`signalExtraOf` 取出来进 `bucketKey.detail`。
+  - **auth_fail 的凭据基数**：各协议认证失败时用 `base.MarkAuthAttempt(err, 凭据原文)` 代替 `MarkConnError(ConnErrAuth, …)`（VLESS uuid、Trojan 口令摘要、VMess authID、hy2 Auth 头、Juicity uuid、Naive / SOCKS5 / HTTP 用户名口令；TUIC 与 Shadowsocks 没有可取的凭据，不改），错误类型仍归 auth。节点里只留 16 位 FNV 哈希的去重集合（`credSet`，每桶最多 `credSetMax` 32 个），上报的只有个数。一个来源拿一把错钥匙反复试与拿几十把钥匙轮着试，面板现在分得开。
+  - 守卫 `defense_quality_test.go`（配置解析、折桶、子原因经真 REALITY 监听器、凭据基数经真 Trojan 入站、PROXY v1 / v2 / 缺头 / LOCAL / 非法头 / 不可信来源 / 超时不卡 accept / 真实地址过 L4 规则 / 等头名额 / 经真 Trojan 入站来源记成头里的客户端）。
+- 面板规则执行点 `defense_rules.go`（面板下发的 L4/L5 封禁规则；规则包格式、前缀树、验签在共享模块 `nodeapi/defrules`，节点和面板共用）：规则是数据，节点只验证和执行，从不自己决定封谁。**入口只有 `applyPanelRules`**（节点 `onDefenseRules` 经 `core.DefenseRuleController` 调进来）：公钥第一次收到就钉住，之后只认这把；验签、SHA-256、`Decode` 严格解码任何一步失败都保留旧规则表并计数 `rules_rejected`；**熔断**（`defrules.AuthBreaker`，数据来自 `goodSourceList`）：新包里命中最近认证来源的数量 ×200 超过这些来源的总数就整包拒收（`breaker_trips`），所以面板被攻破或配置错误也封不掉真用户。通过后原子替换整张表（`atomic.Pointer`），到期的规则查询时视为不存在，没有任何失败路径会变成「封」。**执行点只有 accept 循环里一处**：`if denyBySourceRules(conn) { _ = conn.Close(); continue }`，在握手之前；`neverBlocked`（已认证来源、回环 / 私网 / 链路本地 / 组播 / 未指定地址、配置 `never_block` 最多 256 条）和 UDP 永不丢；各级 L4 / L5 沿用 `defense.json` 的 off / monitor / enforce，`defrules.ReasonObserve` 位让单条规则只观察；同一前缀的规则取最高级别，同级时执行规则压过只观察规则（`ruleOutranks`）。执行点 0 分配（`TestDenyBySourceRulesAllocations`）。统计 `ruleStats` 随防御上报带回面板（`rules_seq / rules_active / rules_rejected / breaker_trips / rule_drops / would_rule_drop`）。守卫：`defense_rules_test.go`、`node/defense_rules_test.go`；变异检查 `docs/node-defense/mutate-pdndrules.sh`（57 个）与 `mutate-defrules.sh`（46 个），改这条链路前后都要重跑，不得有 SURVIVED。
+- 面板规则执行点 `defense_rules.go`（面板下发的 L4/L5 封禁规则；规则包格式、前缀树、验签在共享模块 `nodeapi/defrules`，节点和面板共用）：规则是数据，节点只验证和执行，从不自己决定封谁。**入口只有 `applyPanelRules`**（节点 `onDefenseRules` 经 `core.DefenseRuleController` 调进来）：公钥第一次收到就钉住，之后只认这把；验签、SHA-256、`Decode` 严格解码任何一步失败都保留旧规则表并计数 `rules_rejected`；**熔断**（`defrules.AuthBreaker`，数据来自 `goodSourceList`）：新包里命中最近认证来源的数量 ×200 超过这些来源的总数就整包拒收（`breaker_trips`），所以面板被攻破或配置错误也封不掉真用户。通过后原子替换整张表（`atomic.Pointer`），到期的规则查询时视为不存在，没有任何失败路径会变成「封」。**执行点只有 accept 循环里一处**：`if denyBySourceRules(conn) { _ = conn.Close(); continue }`，在握手之前；`neverBlocked`（已认证来源、回环 / 私网 / 链路本地 / 组播 / 未指定地址、配置 `never_block` 最多 256 条）和 UDP 永不丢；各级 L4 / L5 沿用 `defense.json` 的 off / monitor / enforce，`defrules.ReasonObserve` 位让单条规则只观察；同一前缀的规则取最高级别，同级时执行规则压过只观察规则（`ruleOutranks`）。执行点 0 分配（`TestDenyBySourceRulesAllocations`）。统计 `ruleStats` 随防御上报带回面板（`rules_seq / rules_active / rules_rejected / breaker_trips / rule_drops / would_rule_drop`）。守卫：`defense_rules_test.go`、`node/defense_rules_test.go`；变异检查 `docs/node-defense/mutate-pdndrules.sh`（58 个）与 `mutate-defrules.sh`（46 个），改这条链路前后都要重跑，不得有 SURVIVED。
+- 本机 Go 1.27.1 早于这批修复（h1 服务端 CONNECT 后不关连接，会接着服务流水线请求）：跑这组测试用 `GOTOOLCHAIN=go<go.mod 版本>`（现在是 go1.26.10），与 CI 同版本。
+- Shadowsocks（经典 AEAD 与 2022）与 VMess 认证失败（含 salt / authID 重放、SS2022 的身份头查不到用户与时间戳超窗、请求头没读全）不立刻关，返回 `drainAfterReport`，上报之后由 `drainUntilPeerClose`（`replay_filter.go`）读到对端关（排空），关闭发 FIN 而不是带着未读字节的 RST。约束：
+  - 读满 `drainMaxBytes`（16MB）即关；读缓冲 2KB（`TestDrainMemoryPerConn`）。
+  - 全进程同时排空的上限 `drainMaxConcurrentDefault`（4096），名额满时踢最老的一条放新的进来，不拒新：拒新会让占满名额的一方把别的认证失败逼回 RST（`replay_filter_drain.go` 的 `drainRegistry`，守卫 `TestDrainFullEvictsOldestWithFIN`、`TestDrainRegistryCountUnderChurn`）。
+  - 同一来源（IPv4 单个地址、IPv6 /64，`drainSource`）同时排空至多 `drainMaxPerSourceDefault`（16）条，同样踢本来源最老的；同源上限先于全局上限生效（`TestDrainPerSourceCap`、`TestDrainSourceKey`）。
+  - 每条排空总时限在 [5, 10) 分钟里随机（`drainMaxDurationDefault` 加 `drainJitterDefault`），与对端行为无关，到点发 FIN 关（`TestDrainMaxDurationClosesWithFIN`）。
+  - 各协议的排空用例：`TestShadowsocks*DrainsUntilPeerClose`、`TestSS2022TCP*DrainsUntilPeerClose`、`TestVMess*DrainsUntilPeerClose`。
+
+## 内核层助手（fwhelper，DEF-502）
+
+- 主进程没有网络管理权限，只写 `/var/lib/pandora-native/defense/rules.json`（`fwhelper.Rules`：严格固定格式 JSON，字段见 `rules.go`，永远不是 nft 语法）。root 助手 `pandora-native defense-apply` 由 `pandora-native-defense.path`（PathChanged）与 `.timer`（60 秒）触发：校验 → `Compile(now)` → 渲染脚本 → `nft -c` 预检 → 单事务应用；表缺失时退回 `/var/lib/pandora-native-defense/last-good.json`。结果写 `status.json`，被标记的扫描来源写 `scanners.json`（都是 0644，节点只读）。
+- 新加规则字段要同时改 `Validate`/`Compile` 的上限与前缀下限（IPv4 /8、IPv6 /16）、`render.go`、`mutate-fwhelper.sh`；封禁项用绝对时间 `expires_unix`，不要写相对 TTL（助手重跑会把相对 TTL 续命）。嵌套前缀由 `prefix.go` 拆成互不相交，总元素数上限 40 万，超了整份拒绝而不是截断。
+- 检测集合在重复应用时保留（不 flush），静态集合 flush 后重填；集合类型不兼容时只在预检通过后才删除重建。IPv6 的扫描键是 /64。观察模式（`Scan.Drop=false`）只标记，不丢包。
+- 单元不能开 PrivateNetwork（要改宿主的表）；只放 AF_NETLINK，能力集 CAP_NET_ADMIN + CAP_DAC_OVERRIDE，`ReadWritePaths=-/var/lib/pandora-native/defense`。`defense_unit_test.go` 守着这些加固项，改单元要同步。
+- 真 nft 的测试在新网络命名空间里跑，没有 root 会跳过（变异会存活），所以 `mutate-fwhelper.sh` 要 root 下跑。端到端：`docs/node-defense/lab/defense-helper-e2e.sh <仓库根>`（会占用 `/var/lib/pandora-native*` 与 `/usr/local/bin/pandora-native`，结束时清理）。
+- 方案对比与参数的来龙去脉见 `docs/node-defense/ADR-001-port-scan-detection.md`。
+
+## 内核层桥接（DEF-503，`kernel/defense_fw.go`、`defense_fw_run.go`）
+- 节点侧只做两件事：把「本机配置 + 各面板规则表 + 认证成功过的来源 + 自己在服务的 TCP 端口」合成助手认的 `fwhelper.Rules`（纯函数 `buildFirewallRules`），内容变化才原子写出（0600，最短间隔 `fwMinWrite`=15 秒）；读助手的 `status.json` 与 `scanners.json`，把新标记的来源作为 `syn_scan` 信号（权重 30，一次到 L2）送进来源守卫与上报窗口。`main.go` 里 `go kernel.RunKernelFirewall(ctx, log)`，本机配置没开时每轮只是一次原子读。
+- 开关只看本机文件 `defense.json` 的 `kernel_fw.enabled`（缺省关；面板打不开它）。`fwActive`：`kernel_fw` 开且 L4 或 L5 的生效状态不是 off。关闭（含从开到关、含上个进程留下启用文件而这次关着）时把文件改写成 `enabled:false`，助手据此拆表；从没用过且没有文件就什么都不写。节点退出不拆表：重启期间内核里的丢弃继续有效，条目自带 TTL。
+- 映射：L4 enforce → 扫描判定会丢（`Scan.Drop`）；monitor → 只标记；deny 只收 L4/L5 级、该级生效状态是 enforce、没带 `ReasonObserve`、没过期的条目，到期时刻取规则自己的墙钟 `Deadline.Unix()`（同一份规则每次合成结果一致，不会因取整抖动被当成「变了」），条数超过上限留到期最晚的。never-block 先放固定网段（本机、内网、链路本地、组播）、本机配置 `never_block`，再放认证成功过的来源（IPv4 /32、IPv6 /64，排序后截断到助手的 8192）。没有任何服务端口时扫描判定关掉（否则每个 SYN 都算打到没监听的端口）。
+- **放行名单溢出必须整层退化**（I1）：认证来源超过 `fwhelper.MaxNeverBlock` 时，被截断的那些在内核里没有豁免，而 deny 与扫描判定照样会丢它们的新连接。所以 `fwNeverBlock` 返回「是否截断」，`buildFirewallRules` 在截断时把 `Scan.Drop` 置 false 并清空 `Deny`——这一轮内核只标记、不丢包；`syncRules` 用 `warnOnce("neverblock-truncated", …)` 记一条 WARN（同一条只记一次）。**不要**把这里改回「照样丢」：宁可这一刻不拦，也不能赌溢出的是哪些来源。进程内防御按来源逐条判，没有这个上限，不受影响。守卫 `TestFirewallNeverBlockOverflowFailsSafe`、`TestChaosNeverBlockOverflowFailsSafe`，变异体 `c-never-truncation-not-reported`、`c-never-overflow-still-drops`。
+- 助手的 never-block 不设前缀宽度下限（放得再宽也只会少丢，且 `fc00::/7` 本来就比 deny 的 /16 下限宽）；deny 仍是 IPv4 ≥/8、IPv6 ≥/16。
+- 助手没装、目录不可写、快照过期都只记一条日志（同一条错误只记一次，恢复后清掉），不影响进程内的防御。`FirewallStatsNow()` 已删（没有调用方，DEF-701 要展示时再按需加）；上报里只带 `KernelFWScanFlags`。
+- 真内核端到端 `TestKernelFirewallEndToEnd`（root + nft，新网络命名空间，回环上加几个源地址）：扫描者被标记并发信号、之后什么都被丢；普通新用户、宿主上别的服务（节点不知道的端口）、认证过的用户、本机回环不受影响；L4 规则丢与撤；规则覆盖认证过的用户时他仍放行；只观察与 monitor 不进内核；关闭后表被拆。变异检查 `docs/node-defense/mutate-fwbridge.sh`（root 下跑，不得有 SURVIVED）。
+
+## ClientHello 指纹（DEF-601，`internal/tlsfp`、`kernel/defense_fp.go`）
+- `internal/tlsfp` 是纯解析与哈希（无 I/O、无全局状态，输入不可信）：`ParseHandshake` 把 ClientHello 解成 `Hello`（记录层的 `ParseRecord` 自 1f64510f 起只在 `record_test.go` 里给测试向量用，生产里 REALITY 与标准库都直接给握手消息），`JA4()` 给 FoxIO 的 JA4（TCP/TLS：`a` 版本 + SNI + 套件数 + 扩展数 + ALPN 首尾，`b` 排序套件的 SHA-256 前 12 位，`c` 排序扩展（不含 SNI/ALPN）+ 原序签名算法的前 12 位；GREASE 一律忽略）。算法用 Chrome 公布的套件哈希 `8daaf6152771` 与完整指纹 `t13d1516h2_8daaf6152771_02713d6af862` 核对过。标准库的 TLS 入站拿不到原始字节，用 `FromClientHelloInfo` 还原，测试对每个客户端预设逐个核对它与原始字节解析结果一致。
+- `Classify` 只认两类：`knownScanners`（nmap 7.94 真实探测向量里形状规则漏掉的 JA4，向量在 `testdata/*.hex`，由 `docs/node-defense/lab/capture-scanner-hello.sh` 在实验室抓取）和 `structural` 的两条形状规则（无 SNI 无 ALPN 且套件 ≥40 扩展 ≤3 的枚举；协商上限 ≤TLS 1.1 的无 SNI 无 ALPN hello）。**宁可漏掉，也不能把真实用户当成扫描器**：改规则或加指纹前，`TestClassifyNeverFlagsRealClients`（utls 的 Chrome/Firefox/Safari/iOS/Edge/360/QQ/Android/随机化预设各握手 25 次，带与不带 SNI）与 curl/openssl 向量必须仍然通过；表里每一项必须是形状规则漏掉的（测试守着）。masscan 不发 ClientHello（连上后等服务端说话），所以没有 TLS 指纹，靠内核层端口扫描判定。
+- 接线：REALITY 在 `reality.Config.OnClientHello`（`handshake_server.go` 的 `readClientHello` 解出 hello 之后、版本协商之前，所以只会说 TLS ≤1.1 的探测也看得到；调用时持有镜像锁，回调不得 panic 或阻塞）；TLS 入站在 `withInboundWebALPN` 返回的配置里把 `withHelloObserver` 挂在 `GetConfigForClient` 前面（原有回调照常链式执行；trojan、vless、vmess、anytls 都经过它）。标准库在调用回调前就拒掉 SSLv3 的 hello，所以 TLS 入站看不到 SSLv3 探测（只留下 `tls_garbage`），REALITY 入站看得到。
+- 命中发 `scanner_fp` 信号（场景编号 12，权重 15：单次不限制来源，第二次到 L2）。信号只进来源评分，不直接丢连接。防御总开关关闭时不解析也不计数；`fpInspected` 数被解析过的 hello（测试用，断言开关关着时为 0、开着时每个 hello 恰好一次）。观测里的 `recover` 是兜底，没法注入 panic，不在变异范围内。
+- 变异检查 `docs/node-defense/mutate-fp.sh`（75 个：解析、JA4、分类、标准库适配、接线、面板评分与名称；面板侧的名字与常量对照用例在 `node/wire`）不得有 SURVIVED；等价变异体要换掉而不是留着。
+
+## 灰名单规则的节点执行（DEF-602，`kernel/defense_grey.go`、`nodeapi/defrules` 的 Grey 操作）
+- `defrules.Table` 把灰名单（级别 2 / 3）与丢弃规则（级别 4 / 5）分开存、分开查：`Current()` 只含丢弃规则，`Grey()` 只含灰名单；`Entries()`（给内核层）与熔断都只看丢弃规则。更长前缀的灰名单条目不能遮住更短前缀的丢弃规则，灰名单永远进不了内核丢弃集合。
+- `denyBySourceRules` 先查丢弃规则（命中且该级为 enforce 才丢），放行后再 `greylistBySourceRules`：多个面板的表取最高级（同级时真处置压过只观察），守卫关着 / 熄火、该级 off、never-block 都不动；带 `ReasonObserve` 只计 `wouldGrey`；否则 `seedFloor` 把来源分数抬到该级门槛（`sourceDegradeFails` / `sourceTarpitScore`），**只抬不降、不累加**，认证成功过的来源不动，并记 `peak` 让最短停留期生效。之后的限制全部走已有的 L2 / L3 逻辑（只限制未认证连接、半衰期回落），灰名单自己不丢连接。
+- `seedFloor` 自带 `recover`，守卫自己出 panic 时放行并计入熄火阈值；没命中的热路径零分配（`TestGreylistLookupAllocatesNothing`）。计数 `greyApplied` / `wouldGrey`（测试经 `defense_helpers_test.go` 的 `GreyStatsNow()` 读）。
+- 规则包里有 Grey 操作时旧版节点整包拒收（见 module-node.md「外部情报灰名单」的发布顺序）。变异检查 `docs/node-defense/mutate-greylist.sh` 不得有 SURVIVED。
+
+## 对抗与混沌套件（DEF-801 / DEF-802，`kernel/defense_adversarial_test.go`、`defense_chaos_test.go`）
+- 对抗套件把设计 §7 的六种扫描行为经**真实入站**重放，断言只有两件事：来源被处置到哪一级（`levelOfSource`）、耗时量级（3 秒上界）。新增协议或改接入点时，在 `defense_adversarial_test.go` 里补一条对应的真实入站用例；不要用直接灌信号代替（`TestAdversarialMultiPortSweep` 是唯一例外，它走的是生产同一条失败漏斗）。每条攻击性用例都要有对照面：`TestAdversarialRealClientFromNoisyRangeStaysClean` 守「不抓错」，`TestAdversarialSharedNATProtectsRealUser` 守「`markGood` 不能被拿掉」——后者是取舍的钉子，改 NAT 相关逻辑前先看它。
+- 混沌套件的统一手法：先造故障，再让真实客户端走一次完整往返（TLS + Trojan 认证 + 双向字节）。注入故障时只能用**配置、文件、时钟、内存上限**这几类手段，不要去换全局引擎（见下条）。空规则包是合法的「只同步 key」，不是坏包，别往坏包表里加。
+- **测试夹具的全局引擎约束**：`withDefense` / `newTestGuard` 会换掉进程级 `defaultSourceGuard`，`newFWHarness().setCfg` 也走这条路；而生产入站 goroutine 直接读这个全局（`inbound_tls.go` 的 `withHandshakeDeadline`）。所以**入站一旦开始接客，就不得再调 `withDefense` / `setCfg`**——`-race` 会报「测试换全局 vs 入站读全局」。需要在同一用例里同时要防火墙桥接和防御层时，用 `newTestGuard(t, mutate)` 一次装好（`chaosEnforce` 里带 `KernelFW`），桥接读的就是这份配置。
+- 读来源条目必须持分片锁：`entryOf` 只适合「确认条目存在」，拿到指针后在锁外读任何字段（`levelOf`、`hs`、`score`）都会与 `signal()` 竞争。用 `levelOfSource` / `handshakesOf` / `scoreOf` 这类持锁辅助。
+- `mutate-guard.sh` 的 `runp8` 跑 `TestAdversarial|TestChaos` 全量（不加 `-short`）；改这两个套件或改引擎的处置路径后，整个脚本（现在 39 个变异体）必须零 SURVIVED。变异体被杀死不算完——若某个变异体暴露的是**断言缺口**（测试本不该通过却通过），先补断言再算通过。
