@@ -235,3 +235,12 @@
 - 修复（`pdnd/panel/transport_https.go`）：没拿到会话号时 `pollStream.Recv` 直接回 `io.EOF`，不再等会话号；收包 goroutine 在 Hello 发成之后才起，那段等待只会在 open 失败后 `helloSendError` 再读一次时走到，等下去就是死锁。守卫 `TestSessionHTTPSOpenEOFReconnects`（假通道掐断一次 open → 必须在 HTTPS 上重连）：修前 10 秒超时红，修后连跑 3 次绿。
 - 门禁（Go 1.26.10，WSL）：build、vet、`panel` 包全量测试、linelimit、golangci-lint 0、deadcode 无未忽略项、gofmt（`panel/`）干净。规则 `pdnd-node-panel.md` HTTPS 一条已补。
 - 未做：节点端发版与升级（要用户明说）；在那之前，其他配了 https 通道的节点在面板重启时都可能同样卡住，发面板前后要看一眼「2 分钟内上报的服务器数」是否回到原数。
+
+## 2026-11-13 节点端 2026.11.13-487b1fdb 出版并升级 1 台金丝雀（用户「Upgrade one node first」，选「线上版本 + 两处通道修复」）
+- 范围（用户选）：在线上节点端 29ca5a42 之上只摘 pdnd 文件：cccb68e78（HTTPS 长轮询死锁）与 8cc22d057（B13，探优先通道的计时按会话记）。不带 main 上的 hy2 升级线（16 个 pdnd 提交里的其余部分），那条线要另在 hy2 节点上做金丝雀。分支 `rel-pdnd-1113`（工作区 `.claude/worktrees/rel-pdnd-1113`），提交 487b1fdb；4 个文件与 main 逐字相同，`pdnd/panel` 与 main 只差 hy2 线的 `types.go`。
+- 检查（Go 1.26.10，WSL，在发布分支上）：gofmt（panel）、全仓 vet、`./panel` 与根包测试、golangci 0。构建 `ops-local/build-pdnd-1113.sh`（`PANDORA_PDND_ONLY=1`，与 29ca5a42 同参数）：version `2026.11.13-487b1fdb`、serial 1794561412、amd64 32,997,502 B（预算 33,200,000）`c513b56d…`、arm64 30,670,974 B `6ae78bc8…`。
+- 分发：面板机 `pdnd-dist` 先备份为 `pdnd-dist.bak-20261113-29ca5a42`，换入新件后 `pdnd-sign-dist` 签名，内置公钥核对通过。面板按（大小、修改时间）重读清单，不用重启。
+- 金丝雀「日本家宽sonet」（vless + anytls，配了 ws+https 备用通道）：后台接口下发升级 10:21:51，暂存 9 秒、换版重启，10:22:09 新版经 gRPC 连回并确认，任务 succeeded（共 18 秒）。改前：1b84d0e1、`cc93e833…`、33 条连接、10 分钟内 10 份流量上报（75 条、约 3.1 MB）。改后：`2026.11.13-487b1fdb`、`c513b56d…`、28 条连接、1.5 分钟内 3 份上报（26 条、约 1.8 MB，invalid 0、unlisted 0），两个节点 running 无原因，2 分钟内上报服务器 48，serve 0 error（该服务器唯一一条 warn 是升级前就有的「不合规的桶」，今天已 121 条）。门户测试账号不在这台节点的可见组，没做我们自己的客户端测速；验收靠真实用户流量。
+- 回滚：节点 `cp -p /usr/local/bin/pandora-native.prev /usr/local/bin/pandora-native && systemctl restart pandora-native`（.prev 现在是 1b84d0e1）；分发目录换回 `pdnd-dist.bak-20261113-29ca5a42`。
+- 插曲：本机到面板机的直连（SSH 与 HTTPS，含 `jiankong` 域名）在 10:10 前后断了（握手被断），从美国机看面板机正常；之后经 `ssh -J us-netcup austria` 操作，kx.sh 同样经跳板调。本机网络原因未查。
+- 未做：其余节点未升级（要用户点头后分批推）；hy2 升级线的节点端发版。
