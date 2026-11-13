@@ -24,6 +24,7 @@ import { SettingsTab as NodeGuardSettingsTab } from '../defense/SettingsTab'
 import { AccessTab } from './AccessTab'
 import { AlertsTab } from './AlertsTab'
 import { AuditTab } from './AuditTab'
+import { HomeOverview } from './HomeOverview'
 import { RiskTab } from './RiskTab'
 import { SwitchesTab } from './SwitchesTab'
 import { TraceTab as RankingTab } from './TraceTab'
@@ -94,7 +95,8 @@ const ADVANCED_HINT: Record<string, string> = {
   'security:logs': 'IP 访问、订阅更新、账号综合三张排行',
 }
 
-// 面板自己的判定与防御（待处理、防御）顶上放待处理条；名单、日志不放
+// 面板自己的判定与防御（待处理、防御）顶上放待处理条；名单、日志不放。
+// 待处理是安全中心的首页（缺省页签），待处理条下面再放「防御概况」（2026-11-13，用户「做第 3 步」）。
 const WITH_ATTENTION = new Set(['todo', 'protect'])
 
 /** 「高级」折叠：地址点名某个面（#/security/logs/ranking）就展开它；用户手动开合与切面只改组件状态，不写地址。换页签或地址换面时由 key 重挂 */
@@ -135,6 +137,7 @@ export default function Security({ tab, rest }: AdminScreenProps) {
     <div className={guardCss.stack}>
       <Workbench />
       {WITH_ATTENTION.has(current) && <AttentionBar />}
+      {current === 'todo' && <HomeOverview />}
       {subs.length > 1 && sub && (
         <Segmented
           className={css.switch}

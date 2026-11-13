@@ -51,7 +51,7 @@ const GEO: ReadonlyArray<readonly [string, string, string]> = [
   ['203.0.113.1', '美国 洛杉矶 Vultr', 'datacenter'],
   ['192.0.2.', '中国 浙江 电信', 'residential'],
 ]
-function geoOf(ip: string): { geo: string; kind: string } {
+export function geoOf(ip: string): { geo: string; kind: string } {
   const hit = ip ? GEO.find(([p]) => ip.startsWith(p)) : undefined
   return hit ? { geo: hit[1], kind: hit[2] } : { geo: '', kind: '' }
 }

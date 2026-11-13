@@ -437,7 +437,7 @@ export const PAGE_SUBTITLE: Readonly<Record<string, string>> = {
   'system:templates': '各渠道的通知模板',
   'system:hooks': '事件发生时向插件端点投递签名的 JSON',
   'system:setup': '还没配好的事列在这里，点「去设置」直接跳过去',
-  'security:todo': '要人复核的账号、案件与共用 IP；没事就是空的',
+  'security:todo': '拦了多少、被拦最多的人；要复核的账号与案件',
   'security:protect': '订阅、网站、节点三个范围的防御与设置',
   'security:lists': '面板名单，节点的拦截规则与豁免',
   'security:logs': '访问、审计日志与告警；排行在「高级」里',

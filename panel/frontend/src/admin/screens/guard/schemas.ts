@@ -94,6 +94,16 @@ export const overviewResponse = z.object({
   scope: z.object({ subscription: scopeStatsSchema, site: scopeStatsSchema }),
 })
 
+/** 安全中心首页「被拦最多」两张排行（GET v1/guard/top，handler/top_hits.go）；次数是事件条数（同一来源一分钟内去重） */
+const topIPSchema = z.object({ ip: z.string(), geo: z.string(), hits: z.number().int(), last: z.string() })
+const topAccountSchema = z.object({ user_id: z.string(), email: z.string(), hits: z.number().int(), last: z.string(), tokens: z.number().int() })
+export const topHitsResponse = z.object({
+  hours: z.number().int(),
+  ips: z.array(topIPSchema),
+  accounts: z.array(topAccountSchema),
+  unknown_token_hits: z.number().int(),
+})
+
 const bucketSchema = z.object({ key: z.string(), name: z.string(), ips: z.number().int(), fetches: z.number().int() })
 export type GuardBucket = z.output<typeof bucketSchema>
 export const analysisResponse = z.object({

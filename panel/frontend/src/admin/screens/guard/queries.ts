@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { analysisResponse, probesResponse, eventsResponse, overviewResponse, rulesResponse, settingsSchema, type RuleAction, type RuleKind, type RuleScope } from './schemas'
+import { analysisResponse, probesResponse, eventsResponse, overviewResponse, rulesResponse, settingsSchema, topHitsResponse, type RuleAction, type RuleKind, type RuleScope } from './schemas'
 
 export { useFailure } from '../../actions'
 
@@ -15,6 +15,16 @@ export function useGuardOverview(hours: number) {
   return useQuery({
     queryKey: [...GK, 'overview', hours],
     queryFn: ({ signal }) => api.get('v1/guard/overview', overviewResponse, { query: { hours }, signal }),
+    placeholderData: keepPreviousData,
+    refetchInterval: OVERVIEW_POLL_MS,
+  })
+}
+
+export function useGuardTop(hours: number) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...GK, 'top', hours],
+    queryFn: ({ signal }) => api.get('v1/guard/top', topHitsResponse, { query: { hours }, signal }),
     placeholderData: keepPreviousData,
     refetchInterval: OVERVIEW_POLL_MS,
   })

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { MockContext, MockModule } from '../types.ts'
-import { recordAdminAudit, setGuardHitSource } from './security.ts'
+import { geoOf, recordAdminAudit, setGuardHitSource } from './security.ts'
 import { userStore } from './users.ts'
 
 // ---------------------------------------------------------------------------
@@ -100,6 +100,38 @@ const events: Event[] = Array.from({ length: 36 }, (_, i) => ({
 
 setGuardHitSource(() => events.map((e) => ({ at: e.at, scope: e.scope, verdict: e.verdict, reason: e.reason, ip: e.ip, user_agent: e.user_agent, user_id: e.user_id })))
 
+/** 首页两张排行（照 Go security/service/top_hits.go）：命中规则的都算、观察不算；账号按令牌主人合并，认不出的只计条数；各取前 10 */
+function topHits(hours: number) {
+  const since = Date.now() - hours * HOUR
+  const rows = events.filter((e) => e.verdict !== 'observe' && Date.parse(e.at) >= since)
+  const ips = new Map<string, { hits: number; last: string }>()
+  const accounts = new Map<string, { user_id: string; email: string; hits: number; last: string; tokens: Set<string> }>()
+  let unknown = 0
+  for (const e of rows) {
+    const ip = ips.get(e.ip) ?? { hits: 0, last: e.at }
+    ip.hits++
+    if (e.at > ip.last) ip.last = e.at
+    ips.set(e.ip, ip)
+    if (!e.token_hash) continue
+    if (!e.user_id) {
+      unknown++
+      continue
+    }
+    const a = accounts.get(e.user_id) ?? { user_id: e.user_id, email: e.email, hits: 0, last: e.at, tokens: new Set<string>() }
+    a.hits++
+    a.tokens.add(e.token_hash)
+    if (e.at > a.last) a.last = e.at
+    accounts.set(e.user_id, a)
+  }
+  const byHits = <T extends { hits: number; last: string }>(a: T, b: T) => b.hits - a.hits || b.last.localeCompare(a.last)
+  return {
+    hours,
+    ips: [...ips.entries()].map(([ip, v]) => ({ ip, geo: geoOf(ip).geo, ...v })).sort(byHits).slice(0, 10),
+    accounts: [...accounts.values()].map(({ tokens, ...a }) => ({ ...a, tokens: tokens.size })).sort(byHits).slice(0, 10),
+    unknown_token_hits: unknown,
+  }
+}
+
 function overview(hours: number) {
   const now = Date.now()
   const start = Math.floor(now / HOUR) * HOUR - (hours - 1) * HOUR
@@ -174,6 +206,11 @@ export const guard: MockModule = {
       const n = Number(ctx.query.get('hours') ?? '24')
       if (!Number.isInteger(n) || n < 1 || n > 720) return ctx.fail(422, 'validation_failed', '请求参数不合法', { hours: '填 1 到 720' })
       ctx.send(200, overview(n))
+    },
+    'GET /v1/guard/top': (ctx) => {
+      const n = Number(ctx.query.get('hours') ?? '24')
+      if (!Number.isInteger(n) || n < 1 || n > 720) return ctx.fail(422, 'validation_failed', '请求参数不合法', { hours: '填 1 到 720' })
+      ctx.send(200, topHits(n))
     },
     'GET /v1/guard/settings': (ctx) => ctx.send(200, { ...settings }),
     'PUT /v1/guard/settings': async (ctx: MockContext) => {
