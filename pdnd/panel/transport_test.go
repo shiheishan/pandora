@@ -91,6 +91,30 @@ func TestSessionOverHTTPS(t *testing.T) {
 	roundTrip(t, s, fc, nodev1.Transport_TRANSPORT_HTTPS)
 }
 
+// 面板重启时长轮询 open 被掐断（客户端拿到 EOF）：会话要按退避重连，不能卡在等会话号的 Recv 里
+// （11-13 线上一台节点因此在面板重启后再没连回，直到重启进程）。
+func TestSessionHTTPSOpenEOFReconnects(t *testing.T) {
+	pki := newTestPKI(t)
+	id := newTestIdentity(t, pki, newServerID(), time.Now().Add(30*24*time.Hour))
+	fc := newHandoffControl()
+	s, _, ch := newMultiFixture(t, pki, id, fc, func(o *SessionOptions) {
+		o.TransportOrder = []Transport{TransportHTTPS, TransportGRPC}
+		o.Rand = func(int64) int64 { return 0 }
+	})
+	st := fc.takeStream(t, 5*time.Second)
+	if err := st.SendWelcome(60, 30); err != nil {
+		t.Fatal(err)
+	}
+	nextEvent(t, s, EventWelcome)
+	ch.dropOpens.Store(1)
+	st.end()
+	st = fc.takeStream(t, 10*time.Second)
+	if st.HelloMsg.GetTransport() != nodev1.Transport_TRANSPORT_HTTPS {
+		t.Fatalf("Hello.transport=%v，想要仍在 HTTPS 上重连", st.HelloMsg.GetTransport())
+	}
+	st.end()
+}
+
 // roundTrip 在当前通道上走一遍：Welcome → 心跳 → 流量 → ack。
 func roundTrip(t *testing.T, s *Session, fc *fakeControl, want nodev1.Transport) {
 	t.Helper()

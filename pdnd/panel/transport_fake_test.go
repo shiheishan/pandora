@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -110,15 +111,17 @@ func (p *pollBidi) finish(err error) {
 
 // fakeChannel 是假的通道服务：一个 TLS 监听，WebSocket 会话 + 长轮询 + 两种接入。
 type fakeChannel struct {
-	t       *testing.T
-	fc      *fakeControl
-	inner   *tls.Config
-	plain   *tls.Config
-	enroll  func(*nodev1.EnrollRequest) (*nodev1.EnrollResponse, *framing.Status)
-	reject  *framing.Status // 非空时每条 WebSocket 会话握手后直接回这个状态帧
-	mu      sync.Mutex
-	polls   map[string]*pollBidi
-	pollSeq int
+	t      *testing.T
+	fc     *fakeControl
+	inner  *tls.Config
+	plain  *tls.Config
+	enroll func(*nodev1.EnrollRequest) (*nodev1.EnrollResponse, *framing.Status)
+	reject *framing.Status // 非空时每条 WebSocket 会话握手后直接回这个状态帧
+	// dropOpens 是还要掐断的长轮询 open 个数：不回响应直接断连接，客户端拿到 EOF（面板重启时就是这样）
+	dropOpens atomic.Int32
+	mu        sync.Mutex
+	polls     map[string]*pollBidi
+	pollSeq   int
 }
 
 // startFakeChannel 起假通道服务，返回它的监听地址。
@@ -233,6 +236,9 @@ func (ch *fakeChannel) lookup(w http.ResponseWriter, r *http.Request) *pollBidi 
 }
 
 func (ch *fakeChannel) pollOpen(w http.ResponseWriter, r *http.Request) {
+	if ch.dropOpens.Add(-1) >= 0 {
+		panic(http.ErrAbortHandler)
+	}
 	if r.TLS == nil || len(r.TLS.PeerCertificates) == 0 {
 		w.WriteHeader(http.StatusUnauthorized)
 		return

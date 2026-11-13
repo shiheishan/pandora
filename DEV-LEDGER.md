@@ -229,3 +229,9 @@
 - 教训：迁移加了 SECURITY DEFINER 函数或改了 grants 时，发布前把 `panel/deploy/` 下对应运维文件同步到线上；发布流程不自动带这些文件（未改流程，待定）。
 - 发现 pdnd 缺陷（上线前就有，面板重启触发）：一台家宽节点在 gRPC、WebSocket 各两次连不上后切到 HTTPS 长轮询，open 请求回 EOF，`helloSendError` 因 EOF 再调一次 `Recv`；`pollStream.Recv` 在没有会话号时一直等，而它的 ctx 要等 `runStream` 返回才取消——死锁，进程不重启永不重连。节点用缓存配置继续服务（流量缓存在本地、名单变更收不到）。其余 47 台正常连回。待用户定：重启该节点进程、修 pdnd（`transport_https.go` / `helloSendError`）。
 - 未验证：节点侧真实客户端测速（面板发布不改节点）；新的分级压缩任务（00142）第一次运行的结果。
+
+## 2026-11-13 家宽节点恢复与 pdnd 长轮询死锁修复（用户「Restart it, then fix pdnd」，本地提交、未推送、未升级节点）
+- 节点恢复：先发 SIGQUIT 取全部 goroutine 栈（存在该节点 `/root/pdnd-sigquit-20261113.txt`），会话 goroutine 卡在 `pollStream.Recv`（transport_https.go:174）← `helloSendError`（transport_grpc.go:114）← `runStream`，与读代码的结论一致；systemd 随即拉起（on-failure，NRestarts=1）。约 1 秒后经 gRPC 重新建会话，面板 2 分钟内上报指标的服务器回到 48；面板收到该节点一份流量上报（7 条用户条目、约 318 KB 上 / 117 KB 下，invalid 0、unlisted 0），即真实用户在用。代价：09:47 起这台节点的流量只在内存里、重启时丢了，这段用户流量没记账（利好用户）。门户测试账号不在这台节点的可见组，没做真实客户端测速。
+- 修复（`pdnd/panel/transport_https.go`）：没拿到会话号时 `pollStream.Recv` 直接回 `io.EOF`，不再等会话号；收包 goroutine 在 Hello 发成之后才起，那段等待只会在 open 失败后 `helloSendError` 再读一次时走到，等下去就是死锁。守卫 `TestSessionHTTPSOpenEOFReconnects`（假通道掐断一次 open → 必须在 HTTPS 上重连）：修前 10 秒超时红，修后连跑 3 次绿。
+- 门禁（Go 1.26.10，WSL）：build、vet、`panel` 包全量测试、linelimit、golangci-lint 0、deadcode 无未忽略项、gofmt（`panel/`）干净。规则 `pdnd-node-panel.md` HTTPS 一条已补。
+- 未做：节点端发版与升级（要用户明说）；在那之前，其他配了 https 通道的节点在面板重启时都可能同样卡住，发面板前后要看一眼「2 分钟内上报的服务器数」是否回到原数。

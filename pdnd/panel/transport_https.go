@@ -170,13 +170,10 @@ func (p *pollStream) Recv() (*nodev1.SessionResponse, error) {
 		opened := p.sessionID != ""
 		p.mu.Unlock()
 		if !opened {
-			// Hello 还没发出去（Send 在另一个 goroutine 里）：等一下再看
-			select {
-			case <-p.ctx.Done():
-				return nil, p.ctx.Err()
-			case <-time.After(50 * time.Millisecond):
-			}
-			continue
+			// 收包 goroutine 在 Hello 发成之后才起，走到这里只可能是 open 失败后 helloSendError 再读一次：
+			// 没有会话就没有可读的，回 EOF 让它报 open 的原错误。不能等会话号——它永远不会来，
+			// 而 p.ctx 要等 runStream 返回才取消，等下去就是死锁（11-13 面板重启后一台节点因此再没连回）。
+			return nil, io.EOF
 		}
 		resp, err := p.post(p.ctx, pathPollRecv, nil, pollRecvLimit)
 		if err != nil {
