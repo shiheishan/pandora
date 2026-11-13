@@ -268,6 +268,7 @@ func buildServices(r *runtime) (*services, error) {
 	securitySvc.UseChallenger(identitySvc)
 	securitySvc.UseRedis(r.redis)
 	securitySvc.UseAlerter(guardAlerts{n: notifySvc})
+	securitySvc.UseBlockedSubs(guardBlockedSubs{s: subSvc})
 	securitySvc.UseFetchSource(guardFetches{s: subSvc})
 	securitySvc.UseBehavior(guardFetches{s: subSvc}, identitySvc, guardAccounts{id: identitySvc})
 	// 订阅水印：开关在防御设置里，订阅拉取读开关；溯源按标记查回凭据

@@ -448,7 +448,16 @@ type guardAlerts struct{ n *notifysvc.Service }
 // NotifyAdminsDefense 转给 notify；两边的字段一一对应。
 func (a guardAlerts) NotifyAdminsDefense(ctx context.Context, d securitysvc.Alert) (bool, error) {
 	return a.n.NotifyAdminsDefense(ctx, notifysvc.DefenseAlert{Key: d.Key, Title: d.Title, Server: d.Server, Detail: d.Detail, Advice: d.Advice,
-		Source: notifysvc.AlertSourceSubDefense, Severity: d.Severity})
+		Trace: d.Trace, Source: notifysvc.AlertSourceSubDefense, Severity: d.Severity})
+}
+
+// guardBlockedSubs 让拦截报告按令牌哈希找回那份订阅（subscription 的 BlockedTokenOwner）。
+type guardBlockedSubs struct{ s *subsvc.Service }
+
+// BlockedTokenOwner 转给 subscription；两边的字段一一对应。
+func (a guardBlockedSubs) BlockedTokenOwner(ctx context.Context, hashHex string) (securitysvc.BlockedSub, bool, error) {
+	b, ok, err := a.s.BlockedTokenOwner(ctx, hashHex)
+	return securitysvc.BlockedSub(b), ok, err
 }
 
 // guardFetches 把订阅拉取日志按来源 IP 聚合的头部交给防御中心做归属分析（经 subscription 现成的溯源读）。

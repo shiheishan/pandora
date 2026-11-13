@@ -7,6 +7,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -65,10 +66,12 @@ type AlertView struct {
 	Server   string
 	Detail   string
 	Advice   string
-	Hits     int
-	FirstAt  time.Time
-	LastAt   time.Time
-	AckedAt  *time.Time
+	// Trace 是「溯源」链接的查询串（如 account=<用户 id>），空 = 没有链接
+	Trace   string
+	Hits    int
+	FirstAt time.Time
+	LastAt  time.Time
+	AckedAt *time.Time
 }
 
 // AlertPage 是一页告警与计数：Total 是符合筛选的条数，Open 是全部没确认的条数（工作台徽标用）。
@@ -128,7 +131,27 @@ func (s *Service) ListAlerts(ctx context.Context, openOnly bool, limit, offset i
 
 func alertView(r model.AdminAlert) AlertView {
 	return AlertView{ID: r.ID, Source: r.Source, Severity: r.Severity, Title: r.Title, Server: r.Server, Detail: r.Detail,
-		Advice: r.Advice, Hits: r.Hits, FirstAt: r.FirstAt, LastAt: r.LastAt, AckedAt: r.AckedAt}
+		Advice: r.Advice, Trace: r.Trace, Hits: r.Hits, FirstAt: r.FirstAt, LastAt: r.LastAt, AckedAt: r.AckedAt}
+}
+
+// traceOf 只认两种溯源查询串：account=<用户 id>、ip=<地址>（与后台 #/security/todo/trace 的参数同口径），其余一律清空，
+// 免得调用方把任意文字写进链接。
+func traceOf(q string) string {
+	k, v, ok := strings.Cut(q, "=")
+	if !ok {
+		return ""
+	}
+	switch k {
+	case "account":
+		if id, err := uuid.Parse(v); err == nil {
+			return "account=" + id.String()
+		}
+	case "ip":
+		if a, err := netip.ParseAddr(v); err == nil {
+			return "ip=" + a.Unmap().String()
+		}
+	}
+	return ""
 }
 
 // AckAlert 确认一条告警（写审计）；不存在回 404，早已确认的照样成功、不再写审计。

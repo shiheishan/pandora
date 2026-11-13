@@ -21,6 +21,8 @@ const (
 type Alert struct {
 	Key, Title, Server, Detail, Advice string
 	Severity                           string
+	// Trace 是告警中心「溯源」链接的查询串（如 account=<用户 id>），空 = 没有链接
+	Trace string
 }
 
 // Alerter 把告警记进后台告警中心并排进管理员群组（Telegram；没配群组时只记告警中心、返回 false）。notify 经 app 的适配器满足。

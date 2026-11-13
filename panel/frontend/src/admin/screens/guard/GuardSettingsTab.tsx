@@ -158,6 +158,12 @@ function Form({ saved }: { saved: GuardSettings }) {
               <NumberField label="封多久（分钟）" value={form.autoBanMinutes} onChange={(v) => set({ autoBanMinutes: v })} error={errors.auto_ban_minutes} hint="5 到 43200（30 天），默认 60；同一来源再犯会从再犯时起重新计" />
             </div>
           </SettingRow>
+          <SettingRow
+            title="名单拦下真实订阅时出拦截报告"
+            description="令牌、IP、客户端黑名单或自动封禁在「拦截」模式下拦下一个真实可用的订阅链接时，给告警中心和管理员群组发一份报告：结论与建议、账号（邮箱打码）、套餐、剩余流量与到期、来源归属地与网络类型、客户端、风险分、近 7 天拉取情况，点「溯源」直接看这个账号。同一链接同一来源 6 小时只报一次；只报告，不改拦截。"
+            checked={form.blockReport}
+            onChange={(v) => set({ blockReport: v })}
+          />
         </div>
       </Card>
 

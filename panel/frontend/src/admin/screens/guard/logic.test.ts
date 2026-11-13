@@ -58,6 +58,7 @@ const saved: GuardSettings = {
   auto_ban: false,
   auto_ban_hits: 30,
   auto_ban_minutes: 60,
+  block_report: false,
   updated_at: '2026-11-03T10:00:00Z',
 }
 
@@ -153,6 +154,7 @@ describe('设置表单', () => {
       auto_ban: false,
       auto_ban_hits: 30,
       auto_ban_minutes: 60,
+      block_report: false,
       reason: '调整',
     })
     // 请求体的键与已保存设置的键一一对应（除 updated_at）

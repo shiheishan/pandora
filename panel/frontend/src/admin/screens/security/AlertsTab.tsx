@@ -1,8 +1,8 @@
 import { formatCount, formatDateTime } from '../../../core/format'
-import { navigate, useHashLocation } from '../../../core/router'
+import { href, navigate, useHashLocation } from '../../../core/router'
 import { Button, Empty, FilterTabs, Pager, QueryView, Tag, useToast } from '../../../ui'
 import { EmptyArt, PageActions } from '../../kit'
-import { ALERT_SEVERITY_LABEL, ALERT_SEVERITY_TONE, alertMeta, alertStateFromQuery, type AdminAlert, type AlertState } from './alerts'
+import { ALERT_SEVERITY_LABEL, ALERT_SEVERITY_TONE, alertMeta, alertStateFromQuery, alertTraceQuery, type AdminAlert, type AlertState } from './alerts'
 import { useAckAlert, useAckAllAlerts, useAlerts } from './alertsQueries'
 import { useFailure } from './queries'
 import css from './security.module.css'
@@ -76,6 +76,7 @@ function AlertCard({ a }: { a: AdminAlert }) {
   const ack = useAckAlert()
   const fail = useFailure()
   const acked = a.acked_at != null
+  const trace = alertTraceQuery(a.trace)
   return (
     <article className={acked ? `${css.alert} ${css.alertAcked}` : css.alert} aria-label={a.title}>
       <div className={css.alertHead}>
@@ -95,6 +96,11 @@ function AlertCard({ a }: { a: AdminAlert }) {
       <div className={css.alertMeta}>{alertMeta(a)}</div>
       {a.detail && <p className={css.alertBody}>{a.detail}</p>}
       {a.advice && <p className={css.alertAdvice}>建议：{a.advice}</p>}
+      {trace && (
+        <p className={css.alertAdvice}>
+          <a href={href('/security/todo/trace', trace)}>{'account' in trace ? '溯源这个账号 →' : '溯源这个 IP →'}</a>
+        </p>
+      )}
     </article>
   )
 }

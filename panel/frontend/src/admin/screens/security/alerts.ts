@@ -16,6 +16,7 @@ export const alertSchema = z.object({
   server: z.string(),
   detail: z.string(),
   advice: z.string(),
+  trace: z.string(),
   hits: z.number().int(),
   first_at: z.string(),
   last_at: z.string(),
@@ -52,6 +53,18 @@ export function alertMeta(a: Pick<AdminAlert, 'source' | 'server' | 'hits'>): st
   if (a.server) parts.push(a.server)
   if (a.hits > 1) parts.push(`已触发 ${a.hits} 次`)
   return parts.join(' · ')
+}
+
+/**
+ * 告警的「溯源」链接：后端只给 account=<用户 id> 或 ip=<地址>（notify 的 traceOf），这里再按同样两种形状认一遍，
+ * 认不出就不给链接，免得把别的东西拼进地址。
+ */
+export function alertTraceQuery(trace: string): { account: string } | { ip: string } | null {
+  const m = /^(account|ip)=([0-9a-fA-F:.-]{2,64})$/.exec(trace)
+  const key = m?.[1]
+  const value = m?.[2]
+  if (!value) return null
+  return key === 'account' ? { account: value } : { ip: value }
 }
 
 /** 侧栏徽标与页签数字的悬停口径 */

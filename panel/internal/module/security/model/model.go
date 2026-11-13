@@ -48,6 +48,7 @@ type Settings struct {
 	AutoBan             bool       `gorm:"column:auto_ban"`
 	AutoBanHits         int        `gorm:"column:auto_ban_hits"`
 	AutoBanMinutes      int        `gorm:"column:auto_ban_minutes"`
+	BlockReport         bool       `gorm:"column:block_report"`
 	UpdatedBy           *uuid.UUID `gorm:"column:updated_by;type:uuid"`
 	UpdatedAt           time.Time  `gorm:"column:updated_at;autoUpdateTime"`
 }

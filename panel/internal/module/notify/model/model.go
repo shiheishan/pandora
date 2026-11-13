@@ -164,6 +164,7 @@ type AdminAlert struct {
 	Server   string     `gorm:"column:server"`
 	Detail   string     `gorm:"column:detail"`
 	Advice   string     `gorm:"column:advice"`
+	Trace    string     `gorm:"column:trace"`
 	Hits     int        `gorm:"column:hits"`
 	FirstAt  time.Time  `gorm:"column:first_at"`
 	LastAt   time.Time  `gorm:"column:last_at"`

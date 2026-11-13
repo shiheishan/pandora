@@ -163,6 +163,8 @@ type snapshot struct {
 	autoBan     bool
 	autoBanHits int
 	autoBanFor  time.Duration
+	// blockReport：名单拦下带有效令牌的拉取时出拦截报告
+	blockReport bool
 	watermark   bool
 	requireIPv4 bool
 	policy      map[string]scopePolicy
@@ -173,7 +175,7 @@ func buildSnapshot(st model.Settings, rules []model.Rule) *snapshot {
 	snap := &snapshot{
 		mode: st.Mode, scoreObserve: st.ScoreObserve, scoreHoneypot: st.ScoreHoneypot, scoreBlock: st.ScoreBlock,
 		alertHitsPerHour: st.AlertHitsPerHour, alertLeakIPs: st.AlertLeakIPs, enumLimit: st.SubEnumLimit, watermark: st.SubWatermark, requireIPv4: st.SiteRequireIPv4,
-		dailyPullLimit: st.SubDailyPullLimit, autoBan: st.AutoBan, autoBanHits: st.AutoBanHits, autoBanFor: time.Duration(st.AutoBanMinutes) * time.Minute,
+		dailyPullLimit: st.SubDailyPullLimit, autoBan: st.AutoBan, autoBanHits: st.AutoBanHits, autoBanFor: time.Duration(st.AutoBanMinutes) * time.Minute, blockReport: st.BlockReport,
 		policy: map[string]scopePolicy{
 			ScopeSubscription: {ipPerMin: st.SubIPPerMinute, blockDC: st.BlockDatacenter, blockScanner: st.BlockScanner},
 			ScopeSite:         {ipPerMin: st.SiteIPPerMinute, blockDC: st.SiteBlockDatacenter, blockScanner: st.SiteBlockScanner, challenge: st.SiteChallenge},

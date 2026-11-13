@@ -88,6 +88,11 @@ paths:
 ## 告警中心（2026-11-10，迁移 00126）
 - `GET v1/alerts`、`POST v1/alerts/:id/ack`、`POST v1/alerts/ack-all`（notify 模块，`handler/alerts.go`）：只要登录，不挂幂等（确认只改「算不算待处理」，重发结果一样）；`TestAdminRoutesRequireAuth` 逐条钉住。口径见 module-notify.md「告警中心」。
 
+## 防御中心：拦截报告（2026-11-13，迁移 00151；用户「按方案做」，参考别家订阅网关的「管理员 IP 黑名单拦截」通知）
+- 开关 `guard_settings.block_report`（缺省关，防御设置「拉取额度与自动封禁」卡里一行）。拦截模式下名单类原因（`token_deny` / `ip_deny` / `auto_ban` / `ua_deny`，`blockReportReasons`）拦下一次带令牌的订阅拉取时，热路径只非阻塞入队（`noteBlockHit`，队列 128）；`Run` 每 10 秒 `processBlockReports`：一趟最多查 `blockReportBatch`（10）个，其余这趟丢掉（扫描器用随机令牌刷也打不满库）。
+- 一次报告（`service/block_report.go` 的 `reportBlock`）：先 `EXISTS guard:brep:<哈希前 16>:<来源网络>`（报过的不再查库）→ 经可选端口 `BlockedSubs`（app 的 `guardBlockedSubs` → subscription 的 `BlockedTokenOwner`，与拉取同一条 `PullByTokenHash`，凭据有效或宽限内、订阅生效或可救回才算）→ `SETNX` 同一键 6 小时（令牌无效不写键）→ 邮箱（`UserDirectory`）、归属地（`GeoLookup`）、网络类型（`IPClassifier`）、同令牌 24 小时来源数（`guard:tip:` 的 HLL）、近 7 天拉取（`FetchByUser`，≤2000 行）→ `blockReportAlert` 纯函数出告警：标题「名单拦下了有效订阅」、`Server` 是命中原因（如「IP 黑名单」，告警卡上显示成「订阅防御 · IP 黑名单」）、正文含结论、邮箱打码（`maskEmail`）、套餐、剩余流量、到期、令牌指纹（哈希前 12）、来源与归属、客户端、风险分（`score`）、近 7 天成功 / 失败 / 来源数 / 最近成功；建议按 `blockVerdict`（家宽或手机且别处正常在用 → 疑似误拦；机房 / 扫描器 / 来源 ≥10 → 疑似外泄；分数 ≥60 → 高风险；其余「已拦下」）。级别 warn，`Trace` 是 `account=<用户 id>`。只报告，不改拦截、不封号；监控模式不报。
+- 没接 `UseBlockedSubs` 时开关打开也不出（可选端口，不进 MissingPorts）。守卫 `service/block_report_test.go`（只报一次、关着 / 只记录 / 令牌无效 / 没被拦都不报、一趟只查 10 个、结论分档、正文不带令牌与完整邮箱）。
+
 ## 防御中心：每日拉取额度与自动临时封禁（2026-11-10 第 2 批，迁移 00127）
 - 用户定「开关不开，不然会误杀很多人」：`guard_settings.sub_daily_pull_limit`（0 = 不限，缺省 0）与 `auto_ban`（缺省关）默认都不生效；`auto_ban_hits`（5–10000，缺省 30）、`auto_ban_minutes`（5–43200，缺省 60）保存时填 0 补缺省（`withBanDefaults`）。
 - 每日额度（`service/autoban.go` 的 `dailyPulls`）：只管订阅，同一令牌北京时间一天的拉取在 Redis `guard:daily:<yyyymmdd>:<哈希前 32 位>` 上 INCR（26 小时过期），超了原因 `daily_quota`，按处置方式记或拦；排在猜链接之后、按来源限流之前，只数还没被前面拦下的；令牌 / IP 放行整体豁免；Redis 不可用时不计不拦。配置模拟按「账号 × 北京日」近似（日志里没有令牌）。

@@ -19,8 +19,8 @@ func (r *Repo) RaiseAlert(ctx context.Context, a model.AdminAlert) (id uuid.UUID
 		Inserted bool      `gorm:"column:inserted"`
 	}
 	res := r.d.Conn(ctx).Raw(
-		`INSERT INTO admin_alerts (source, severity, dedup_key, title, server, detail, advice)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO admin_alerts (source, severity, dedup_key, title, server, detail, advice, trace)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT (dedup_key) DO UPDATE
 		    SET hits = admin_alerts.hits + 1,
 		        last_at = now(),
@@ -28,9 +28,10 @@ func (r *Repo) RaiseAlert(ctx context.Context, a model.AdminAlert) (id uuid.UUID
 		        title = EXCLUDED.title,
 		        server = EXCLUDED.server,
 		        detail = EXCLUDED.detail,
-		        advice = EXCLUDED.advice
+		        advice = EXCLUDED.advice,
+		        trace = EXCLUDED.trace
 		 RETURNING id, (xmax = 0) AS inserted`,
-		a.Source, a.Severity, a.DedupKey, a.Title, a.Server, a.Detail, a.Advice).Scan(&row)
+		a.Source, a.Severity, a.DedupKey, a.Title, a.Server, a.Detail, a.Advice, a.Trace).Scan(&row)
 	if res.Error != nil {
 		return uuid.Nil, false, res.Error
 	}

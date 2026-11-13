@@ -96,6 +96,7 @@ type settingsDTO struct {
 	AutoBan             bool      `json:"auto_ban"`
 	AutoBanHits         int       `json:"auto_ban_hits"`
 	AutoBanMinutes      int       `json:"auto_ban_minutes"`
+	BlockReport         bool      `json:"block_report"`
 	UpdatedAt           time.Time `json:"updated_at"`
 }
 
@@ -120,6 +121,7 @@ type settingsRequest struct {
 	AutoBan             bool   `json:"auto_ban"`
 	AutoBanHits         int    `json:"auto_ban_hits"`
 	AutoBanMinutes      int    `json:"auto_ban_minutes"`
+	BlockReport         bool   `json:"block_report"`
 	Reason              string `json:"reason"`
 }
 
@@ -143,7 +145,7 @@ func (h *Handler) putSettings(c *gin.Context) {
 		ScoreObserve: req.ScoreObserve, ScoreHoneypot: req.ScoreHoneypot, ScoreBlock: req.ScoreBlock,
 		SiteIPPerMinute: req.SiteIPPerMinute, SiteBlockDatacenter: req.SiteBlockDatacenter, SiteBlockScanner: req.SiteBlockScanner, SiteChallenge: req.SiteChallenge, SiteRequireIPv4: req.SiteRequireIPv4, SubEnumLimit: req.SubEnumLimit, SubWatermark: req.SubWatermark,
 		AlertHitsPerHour: req.AlertHitsPerHour, AlertLeakIPs: req.AlertLeakIPs,
-		SubDailyPullLimit: req.SubDailyPullLimit, AutoBan: req.AutoBan, AutoBanHits: req.AutoBanHits, AutoBanMinutes: req.AutoBanMinutes,
+		SubDailyPullLimit: req.SubDailyPullLimit, AutoBan: req.AutoBan, AutoBanHits: req.AutoBanHits, AutoBanMinutes: req.AutoBanMinutes, BlockReport: req.BlockReport,
 	}, req.Reason)
 	if err != nil {
 		httpx.Fail(c, err)

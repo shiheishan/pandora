@@ -27,6 +27,8 @@ type DefenseAlert struct {
 	Server string // 涉及的服务器名；整体告警写「全部节点」
 	Detail string
 	Advice string
+	// Trace 是告警中心「溯源」链接的查询串；只进告警中心，不进 Telegram
+	Trace string
 	// Source 是告警中心里的来源（AlertSource*），空串按节点防御；Severity 是级别（Alert*），空串按警告
 	Source   string
 	Severity string
@@ -41,7 +43,7 @@ func (s *Service) NotifyAdminsDefense(ctx context.Context, in DefenseAlert) (boo
 	}
 	alert := model.AdminAlert{
 		Source: alertSourceOf(in.Source), Severity: alertSeverityOf(in.Severity), DedupKey: "defense:" + in.Key,
-		Title: in.Title, Server: in.Server, Detail: in.Detail, Advice: in.Advice,
+		Title: in.Title, Server: in.Server, Detail: in.Detail, Advice: in.Advice, Trace: traceOf(in.Trace),
 	}
 	chatID, ok, err := s.adminChat(ctx)
 	if err != nil {

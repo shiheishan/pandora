@@ -46,6 +46,7 @@ type alertDTO struct {
 	Server   string     `json:"server"`
 	Detail   string     `json:"detail"`
 	Advice   string     `json:"advice"`
+	Trace    string     `json:"trace"`
 	Hits     int        `json:"hits"`
 	FirstAt  time.Time  `json:"first_at"`
 	LastAt   time.Time  `json:"last_at"`

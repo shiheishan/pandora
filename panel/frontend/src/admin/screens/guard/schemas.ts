@@ -32,6 +32,7 @@ export const settingsSchema = z.object({
   alert_leak_ips: z.number().int(),
   sub_daily_pull_limit: z.number().int(),
   auto_ban: z.boolean(),
+  block_report: z.boolean(),
   auto_ban_hits: z.number().int(),
   auto_ban_minutes: z.number().int(),
   updated_at: z.string(),

@@ -207,6 +207,7 @@ export interface SettingsForm {
   alertLeakIPs: string
   dailyPullLimit: string
   autoBan: boolean
+  blockReport: boolean
   autoBanHits: string
   autoBanMinutes: string
 }
@@ -231,6 +232,7 @@ export function settingsToForm(s: GuardSettings): SettingsForm {
     alertLeakIPs: String(s.alert_leak_ips),
     dailyPullLimit: String(s.sub_daily_pull_limit),
     autoBan: s.auto_ban,
+    blockReport: s.block_report,
     autoBanHits: String(s.auto_ban_hits),
     autoBanMinutes: String(s.auto_ban_minutes),
   }
@@ -289,6 +291,7 @@ export function settingsBody(f: SettingsForm, reason: string) {
     alert_leak_ips: Number(f.alertLeakIPs),
     sub_daily_pull_limit: Number(f.dailyPullLimit),
     auto_ban: f.autoBan,
+    block_report: f.blockReport,
     auto_ban_hits: Number(f.autoBanHits),
     auto_ban_minutes: Number(f.autoBanMinutes),
     reason: reason.trim(),

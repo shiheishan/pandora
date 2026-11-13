@@ -189,6 +189,7 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 			verdict, decision = VerdictHoneypot, DecisionHoneypot
 		}
 	}
+	s.noteBlockHit(snap, scope, decision, reason, ip, userAgent, hash)
 	return s.record(scope, verdict, decision, reason, detail, ip, userAgent, hash)
 }
 

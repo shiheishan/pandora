@@ -41,6 +41,7 @@ const settings = {
   alert_leak_ips: 8,
   sub_daily_pull_limit: 0,
   auto_ban: false,
+  block_report: false,
   auto_ban_hits: 30,
   auto_ban_minutes: 60,
   updated_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
@@ -199,6 +200,7 @@ export const guard: MockModule = {
       for (const k of nums) settings[k] = body[k] as number
       settings.sub_daily_pull_limit = daily as number
       settings.auto_ban = body.auto_ban as boolean
+      settings.block_report = body.block_report === true
       settings.auto_ban_hits = hits as number
       settings.auto_ban_minutes = mins as number
       settings.updated_at = new Date().toISOString()

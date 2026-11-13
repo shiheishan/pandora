@@ -117,6 +117,9 @@ type Service struct {
 	banQueue     chan banCandidate
 	autoBanDay   string
 	autoBanToday int
+	// 拦截报告（block_report.go）：查订阅的端口与入队的命中
+	blockedSubs BlockedSubs
+	blockHits   chan blockHit
 	// evSeen 记着同一条事件最近一次入队的时刻（event_dedup.go），一分钟内重复的只计数、不再逐条落事件
 	evSeen map[eventKey]time.Time
 	// memo 是「同一令牌的不同来源 IP 数」的短期本地缓存（见 check.go）
@@ -144,7 +147,7 @@ type Service struct {
 
 // New 构造 guard service；lim 为 nil 时不做按来源 IP 的额外限流。
 func New(r *repo.Repo, audit *auditsvc.Service, lim Limiter) *Service {
-	s := &Service{repo: r, audit: audit, lim: lim, events: make(chan model.Event, eventQueueSize), counters: map[counterKey]int64{}, hits: map[int64]int64{}, evSeen: map[eventKey]time.Time{}, memo: map[string]distinctMemo{}, leaks: make(chan leakEvent, 64), enum: newEnumTracker(), bans: newBanTracker(), banQueue: make(chan banCandidate, 256), probes: map[probeKey]*probeAgg{}, lsrc: map[loginKey]*loginAgg{}}
+	s := &Service{repo: r, audit: audit, lim: lim, events: make(chan model.Event, eventQueueSize), counters: map[counterKey]int64{}, hits: map[int64]int64{}, evSeen: map[eventKey]time.Time{}, memo: map[string]distinctMemo{}, leaks: make(chan leakEvent, 64), enum: newEnumTracker(), bans: newBanTracker(), banQueue: make(chan banCandidate, 256), blockHits: make(chan blockHit, blockReportQueue), probes: map[probeKey]*probeAgg{}, lsrc: map[loginKey]*loginAgg{}}
 	s.snap.Store(buildSnapshot(model.Settings{Mode: ModeMonitor}, nil))
 	return s
 }
@@ -282,6 +285,7 @@ func (s *Service) Run(ctx context.Context) {
 			s.flushLoginSources(ctx)
 			s.checkAlerts(ctx)
 			s.processBans(ctx)
+			s.processBlockReports(ctx)
 		case <-reloadT.C:
 			if err := s.Reload(ctx); err != nil {
 				plog.From(ctx).Warn("防御名单重读失败，沿用旧快照", zap.Error(err))
@@ -350,7 +354,9 @@ type Settings struct {
 	// AutoBan：自动临时封禁；AutoBanHits 是 10 分钟内坏请求次数门槛，AutoBanMinutes 是封多久
 	AutoBan                     bool
 	AutoBanHits, AutoBanMinutes int
-	UpdatedAt                   time.Time
+	// BlockReport：名单拦下带有效令牌的拉取时出拦截报告（block_report.go）
+	BlockReport bool
+	UpdatedAt   time.Time
 }
 
 // GetSettings 读设置。
@@ -476,7 +482,7 @@ func (s *Service) saveValidated(ctx context.Context, in Settings, before model.S
 		ScoreObserve: in.ScoreObserve, ScoreHoneypot: in.ScoreHoneypot, ScoreBlock: in.ScoreBlock,
 		SiteIPPerMinute: in.SiteIPPerMinute, SiteBlockDatacenter: in.SiteBlockDatacenter, SiteBlockScanner: in.SiteBlockScanner, SiteChallenge: in.SiteChallenge, SiteRequireIPv4: in.SiteRequireIPv4, SubEnumLimit: in.SubEnumLimit, SubWatermark: in.SubWatermark,
 		AlertHitsPerHour: in.AlertHitsPerHour, AlertLeakIPs: in.AlertLeakIPs,
-		SubDailyPullLimit: in.SubDailyPullLimit, AutoBan: in.AutoBan, AutoBanHits: in.AutoBanHits, AutoBanMinutes: in.AutoBanMinutes,
+		SubDailyPullLimit: in.SubDailyPullLimit, AutoBan: in.AutoBan, AutoBanHits: in.AutoBanHits, AutoBanMinutes: in.AutoBanMinutes, BlockReport: in.BlockReport,
 	}
 	if p, ok := authn.From(ctx); ok {
 		id := p.UserID
@@ -504,7 +510,7 @@ func settingsFrom(st model.Settings) Settings {
 		ScoreObserve: st.ScoreObserve, ScoreHoneypot: st.ScoreHoneypot, ScoreBlock: st.ScoreBlock,
 		SiteIPPerMinute: st.SiteIPPerMinute, SiteBlockDatacenter: st.SiteBlockDatacenter, SiteBlockScanner: st.SiteBlockScanner, SiteChallenge: st.SiteChallenge, SiteRequireIPv4: st.SiteRequireIPv4, SubEnumLimit: st.SubEnumLimit, SubWatermark: st.SubWatermark,
 		AlertHitsPerHour: st.AlertHitsPerHour, AlertLeakIPs: st.AlertLeakIPs,
-		SubDailyPullLimit: st.SubDailyPullLimit, AutoBan: st.AutoBan, AutoBanHits: st.AutoBanHits, AutoBanMinutes: st.AutoBanMinutes,
+		SubDailyPullLimit: st.SubDailyPullLimit, AutoBan: st.AutoBan, AutoBanHits: st.AutoBanHits, AutoBanMinutes: st.AutoBanMinutes, BlockReport: st.BlockReport,
 		UpdatedAt: st.UpdatedAt,
 	}
 }
@@ -515,7 +521,7 @@ func settingsAudit(st model.Settings) map[string]any {
 		"score_observe": st.ScoreObserve, "score_honeypot": st.ScoreHoneypot, "score_block": st.ScoreBlock,
 		"site_ip_per_minute": st.SiteIPPerMinute, "site_block_datacenter": st.SiteBlockDatacenter, "site_block_scanner": st.SiteBlockScanner, "site_challenge": st.SiteChallenge, "site_require_ipv4": st.SiteRequireIPv4, "sub_enum_limit": st.SubEnumLimit, "sub_watermark": st.SubWatermark,
 		"alert_hits_per_hour": st.AlertHitsPerHour, "alert_leak_ips": st.AlertLeakIPs,
-		"sub_daily_pull_limit": st.SubDailyPullLimit, "auto_ban": st.AutoBan, "auto_ban_hits": st.AutoBanHits, "auto_ban_minutes": st.AutoBanMinutes,
+		"sub_daily_pull_limit": st.SubDailyPullLimit, "auto_ban": st.AutoBan, "auto_ban_hits": st.AutoBanHits, "auto_ban_minutes": st.AutoBanMinutes, "block_report": st.BlockReport,
 	}
 }
 

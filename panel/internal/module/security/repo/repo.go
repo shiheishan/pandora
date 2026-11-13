@@ -207,6 +207,7 @@ func settingsUpdates(s model.Settings) map[string]any {
 		"auto_ban":              s.AutoBan,
 		"auto_ban_hits":         s.AutoBanHits,
 		"auto_ban_minutes":      s.AutoBanMinutes,
+		"block_report":          s.BlockReport,
 		"updated_by":            s.UpdatedBy,
 		"updated_at":            time.Now(),
 	}
