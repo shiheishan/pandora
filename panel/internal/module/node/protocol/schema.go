@@ -87,7 +87,7 @@ func stableSchemas() []Schema {
 				"hop_ports", "hop_interval",
 				"bandwidth_cap_mbps", "adaptive_brutal", "hy3_caps",
 				"tls_settings.server_name", "tls_settings.allow_insecure"},
-			Enums: map[string][]string{"network": {"udp"}, "cert_mode": {"self", "acme", "file"}, "obfs.type": {"salamander"}},
+			Enums: map[string][]string{"network": {"udp"}, "cert_mode": {"self", "acme", "file"}, "obfs.type": {"salamander", "obfs2"}},
 			PropertyTypes: map[string]string{
 				"ignore_client_bandwidth": "boolean",
 				"adaptive_brutal":         "boolean",

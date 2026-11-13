@@ -255,6 +255,9 @@ func prepare(r Request) renderCtx {
 func filterNodes(nodes []Node, types, keywords []string) []Node {
 	out := make([]Node, 0, len(nodes))
 	for _, n := range nodes {
+		if hy3Only(n) {
+			continue
+		}
 		if len(types) > 0 && !containsStr(types, n.Type) {
 			continue
 		}
@@ -264,6 +267,17 @@ func filterNodes(nodes []Node, types, keywords []string) []Node {
 		out = append(out, n)
 	}
 	return out
+}
+
+// hy3Only 判断节点是不是只有 HY3 专属客户端能连：hysteria2 开了 obfs2 混淆（混淆在
+// QUIC 握手之前，不能协商，第三方客户端连不上）。现有格式都是第三方客户端，一律不出。
+func hy3Only(n Node) bool {
+	if n.Type != "hysteria2" {
+		return false
+	}
+	obfs, _ := n.Config["obfs"].(map[string]any)
+	typ, _ := obfs["type"].(string)
+	return strings.EqualFold(strings.TrimSpace(typ), "obfs2")
 }
 
 // nodeMatches 与 Xboard 的 filter 同口径：关键字是节点名的子串（不分大小写），或等于节点的某个标签（整串相等；关键字已转小写，标签也按小写比）。

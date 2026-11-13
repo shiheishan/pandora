@@ -1,9 +1,9 @@
-// Package hy3 定义 HY3 的能力协商。
+// Package hy3wire 定义 HY3 的能力协商。
 //
 // HY3 不换线格式：认证端点、帧类型、TCP 请求与 UDP datagram 都与 HY2 一致，
 // 只在 /auth 的请求与响应里各加一个 Hysteria-Caps 头。不认这个头的 HY2
 // 客户端会忽略它，行为与原来完全一样；两侧都声明同一能力时才启用。
-package hy3
+package hy3wire
 
 import (
 	"fmt"

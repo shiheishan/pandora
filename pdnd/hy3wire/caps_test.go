@@ -1,4 +1,4 @@
-package hy3
+package hy3wire
 
 import "testing"
 

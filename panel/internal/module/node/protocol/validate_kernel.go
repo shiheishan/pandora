@@ -221,10 +221,11 @@ func validateKernelShape(nodeType string, port int, raw json.RawMessage) (int, m
 		}
 		if cfg.Obfs != nil {
 			typ, _ := cfg.Obfs["type"].(string)
-			if strings.ToLower(strings.TrimSpace(typ)) != "salamander" {
-				fields["protocol_config.obfs"] = "Hysteria2 仅支持 salamander 混淆"
+			typ = strings.ToLower(strings.TrimSpace(typ))
+			if typ != "salamander" && typ != "obfs2" {
+				fields["protocol_config.obfs"] = "Hysteria2 只支持 salamander 或 obfs2 混淆"
 			} else if password, _ := cfg.Obfs["password"].(string); strings.TrimSpace(password) == "" {
-				fields["protocol_config.obfs"] = "salamander 混淆必须提供 password"
+				fields["protocol_config.obfs"] = typ + " 混淆必须提供 password"
 			}
 		}
 	case "juicity":

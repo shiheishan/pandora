@@ -177,6 +177,30 @@ func surfboardAutoSelectRefs(body string) []string {
 }
 
 // filter 与 Xboard 同口径：关键字是节点名子串，或整串等于某个标签；标签不进订阅内容。
+// HY3 的 obfs2 节点只有专属客户端能连，现有格式（都是第三方客户端）一律不出；
+// salamander 与不混淆的 hysteria2 照常。
+func TestFilterNodesDropsHY3OnlyNodes(t *testing.T) {
+	nodes := []Node{
+		{Name: "hy3", Type: "hysteria2", Config: map[string]any{"obfs": map[string]any{"type": "obfs2", "password": "x"}}},
+		{Name: "hy2-obfs", Type: "hysteria2", Config: map[string]any{"obfs": map[string]any{"type": "salamander", "password": "x"}}},
+		{Name: "hy2", Type: "hysteria2", Config: map[string]any{}},
+		{Name: "vless", Type: "vless", Config: map[string]any{"obfs": map[string]any{"type": "obfs2"}}},
+	}
+	var got []string
+	for _, n := range filterNodes(nodes, nil, nil) {
+		got = append(got, n.Name)
+	}
+	if !reflect.DeepEqual(got, []string{"hy2-obfs", "hy2", "vless"}) {
+		t.Fatalf("got %v", got)
+	}
+	for _, f := range []Format{FormatClash, FormatSingbox, FormatURI} {
+		body, _, _ := RenderRequest(Request{Format: f, Nodes: nodes[:1], ProxyUUID: "00000000-0000-4000-8000-000000000000"})
+		if strings.Contains(string(body), "obfs2") {
+			t.Fatalf("%v 订阅里出现了 obfs2 节点", f)
+		}
+	}
+}
+
 func TestFilterNodesMatchesNameOrTag(t *testing.T) {
 	nodes := []Node{
 		{Name: "香港 01", Type: "vless", Tags: []string{"客户端", "IEPL"}},

@@ -45,7 +45,7 @@ var showNetworkXHTTP = map[string][]string{"network": {"xhttp", "xhttp-h3"}}
 var showNetworkWS = map[string][]string{"network": {"ws"}}
 var showNetworkMKCP = map[string][]string{"network": {"mkcp"}}
 var showFlowVLESS = map[string][]string{"tls": {"1", "2"}, "network": {"tcp", ""}}
-var showObfsSalamander = map[string][]string{"obfs.type": {"salamander"}}
+var showObfsPassword = map[string][]string{"obfs.type": {"salamander", "obfs2"}}
 
 // showHy2Bandwidth：带宽上限只对 Brutal 有意义，强制 BBR 时藏起来（填了后端也会拒绝）。
 var showHy2Bandwidth = map[string][]string{"ignore_client_bandwidth": {"", "false"}}
@@ -263,8 +263,8 @@ var protocolForms = map[string]formSpec{
 			[]FormField{{Path: "network", Label: "传输方式", Default: "udp"}},
 			certModeFields(nil),
 			[]FormField{
-				{Path: "obfs.type", Label: "混淆类型", OptionLabels: map[string]string{"": "不混淆"}},
-				{Path: "obfs.password", Label: "混淆密码", ShowIf: showObfsSalamander},
+				{Path: "obfs.type", Label: "混淆类型", OptionLabels: map[string]string{"": "不混淆", "obfs2": "obfs2（HY3，仅专属客户端）"}},
+				{Path: "obfs.password", Label: "混淆密码", ShowIf: showObfsPassword},
 				{Path: "ignore_client_bandwidth", Label: "强制 BBR（忽略客户端带宽）", Default: false},
 				{Path: "bandwidth.up", Label: "上行带宽（Mbps）", Placeholder: "留空不限", ShowIf: showHy2Bandwidth},
 				{Path: "bandwidth.down", Label: "下行带宽（Mbps）", Placeholder: "留空不限", ShowIf: showHy2Bandwidth},

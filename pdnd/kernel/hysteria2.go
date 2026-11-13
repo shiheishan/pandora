@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/aegispanel/nodeagent/core"
+	"github.com/aegispanel/nodeagent/hy3wire"
 	"github.com/aegispanel/nodeagent/internal/confnum"
-	"github.com/aegispanel/nodeagent/internal/nativewire/hy3"
 	hy2 "github.com/aegispanel/nodeagent/internal/nativewire/hysteria2"
 	"github.com/aegispanel/nodeagent/route"
 	"github.com/sagernet/sing-quic/hysteria"
@@ -110,18 +110,8 @@ func (a *hysteria2Adapter) Validate(spec InboundSpec) error {
 	if err := checkInboundCertificate(spec.Config.Raw); err != nil {
 		return fmt.Errorf("hysteria2 %w", err)
 	}
-	if raw, ok := spec.Config.Raw["obfs"]; ok && raw != nil {
-		obj, ok := raw.(map[string]any)
-		if !ok {
-			return fmt.Errorf("hysteria2 obfs must be an object")
-		}
-		typ := strings.ToLower(strings.TrimSpace(base.RawString(obj, "type")))
-		if typ != string(hy2.ObfsTypeSalamander) {
-			return fmt.Errorf("hysteria2 only supports salamander obfs, got %q", typ)
-		}
-		if strings.TrimSpace(base.RawString(obj, "password")) == "" {
-			return fmt.Errorf("hysteria2 salamander password is required")
-		}
+	if _, _, err := hysteria2Obfs(spec.Config.Raw); err != nil {
+		return err
 	}
 	for _, key := range []string{"up_mbps", "down_mbps"} {
 		if value, exists := spec.Config.Raw[key]; exists {
@@ -242,15 +232,37 @@ func hysteria2AdaptiveBrutal(raw map[string]any) (bool, error) {
 	return on, nil
 }
 
+// hysteria2Obfs 读可选的 obfs：salamander（HY2 标准）或 obfs2（HY3，只有专属客户端
+// 能连）。没配返回空类型。
+func hysteria2Obfs(raw map[string]any) (typ, password string, err error) {
+	value, ok := raw["obfs"]
+	if !ok || value == nil {
+		return "", "", nil
+	}
+	obj, ok := value.(map[string]any)
+	if !ok {
+		return "", "", fmt.Errorf("hysteria2 obfs must be an object")
+	}
+	typ = strings.ToLower(strings.TrimSpace(base.RawString(obj, "type")))
+	if typ != hy2.ObfsTypeSalamander && typ != hy2.ObfsTypeObfs2 {
+		return "", "", fmt.Errorf("hysteria2 obfs type must be salamander or obfs2, got %q", typ)
+	}
+	password = strings.TrimSpace(base.RawString(obj, "password"))
+	if password == "" {
+		return "", "", fmt.Errorf("hysteria2 %s password is required", typ)
+	}
+	return typ, password, nil
+}
+
 // hysteria2ServerCaps 读可选的 hy3_caps（逗号分隔的能力名）。空表示不协商，
 // 认证响应不带 Hysteria-Caps 头，行为与 HY2 完全一致。未知能力名报错，
 // 避免拼错后被静默忽略。
-func hysteria2ServerCaps(raw map[string]any) (hy3.Capability, error) {
+func hysteria2ServerCaps(raw map[string]any) (hy3wire.Capability, error) {
 	value := strings.TrimSpace(base.RawString(raw, "hy3_caps"))
 	if value == "" {
 		return 0, nil
 	}
-	return hy3.ParseCapsStrict(value)
+	return hy3wire.ParseCapsStrict(value)
 }
 
 func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks AdapterHooks) error {
@@ -269,9 +281,11 @@ func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks
 	ctx, cancel := context.WithCancel(parent)
 	connErr := newConnErrorReporter(hooks, spec, "hysteria2")
 
-	var salamander string
-	if obj, ok := spec.Config.Raw["obfs"].(map[string]any); ok {
-		salamander = strings.TrimSpace(base.RawString(obj, "password"))
+	var salamander, obfs2 string
+	if typ, password, _ := hysteria2Obfs(spec.Config.Raw); typ == hy2.ObfsTypeObfs2 {
+		obfs2 = password
+	} else {
+		salamander = password
 	}
 	up, _ := nonNegativeInt(spec.Config.Raw["up_mbps"])
 	down, _ := nonNegativeInt(spec.Config.Raw["down_mbps"])
@@ -302,7 +316,7 @@ func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks
 	service, err := hy2.NewService[int](hy2.ServiceOptions{
 		Context: ctx, Logger: newSingConnErrorLogger(connErr, nil), SendBPS: uint64(up) * hysteria.MbpsToBps,
 		ReceiveBPS: uint64(down) * hysteria.MbpsToBps, IgnoreClientBandwidth: ignoreClientBandwidth, SalamanderPassword: salamander,
-		ServerCaps: serverCaps, AdaptiveBrutal: adaptiveBrutal, BrutalCapBPS: capBPS,
+		Obfs2Password: obfs2, ServerCaps: serverCaps, AdaptiveBrutal: adaptiveBrutal, BrutalCapBPS: capBPS,
 		TLSConfig: tlsConfig, UDPTimeout: udpTimeout, UDPQueueSize: udpQueueSize, Handler: a,
 		MasqueradeHandler: hysteria2RejectHandler(connErr),
 	})

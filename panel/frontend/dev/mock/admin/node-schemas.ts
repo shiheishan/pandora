@@ -630,7 +630,8 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "udp"
         ],
         "obfs.type": [
-          "salamander"
+          "salamander",
+          "obfs2"
         ]
       },
       "property_types": {
@@ -665,7 +666,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
         "network": "这个协议固定走 UDP，不用改。",
         "obfs.password": "混淆密码，客户端要填同一个。",
-        "obfs.type": "salamander 会把 UDP 包混淆成随机字节，抗识别；选了要填混淆密码。留空表示不混淆。",
+        "obfs.type": "salamander 会把 UDP 包混淆成随机字节，抗识别；选了要填混淆密码。obfs2 是 HY3 的加密混淆，校验不过的包一律不回、防重放，但只有我们的专属客户端能连，订阅里不会给第三方客户端下发这个节点。留空表示不混淆。",
         "tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
         "tls_settings.server_name": "只进订阅，告诉客户端握手用的域名。"
       },
@@ -769,7 +770,8 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "path": "obfs.type",
           "label": "混淆类型",
           "option_labels": {
-            "": "不混淆"
+            "": "不混淆",
+            "obfs2": "obfs2（HY3，仅专属客户端）"
           }
         },
         {
@@ -777,7 +779,8 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "label": "混淆密码",
           "show_if": {
             "obfs.type": [
-              "salamander"
+              "salamander",
+              "obfs2"
             ]
           }
         },

@@ -223,6 +223,7 @@ func TestEdgeValidateHysteria2(t *testing.T) {
 		{`{"network":"udp"` + cert + `,"udp_timeout":[]}`, "protocol_config.udp_timeout"},
 		{`{"network":"udp"` + cert + `,"obfs":{"type":"plain"}}`, "protocol_config.obfs"},
 		{`{"network":"udp"` + cert + `,"obfs":{"type":"salamander"}}`, "protocol_config.obfs"},
+		{`{"network":"udp"` + cert + `,"obfs":{"type":"obfs2"}}`, "protocol_config.obfs"},
 	}
 	for _, c := range cases {
 		_, f := validateKernelShape("hysteria2", 443, json.RawMessage(c.raw))
@@ -307,6 +308,7 @@ func TestEdgeValidateHysteria2(t *testing.T) {
 		{`{` + base + `,"hy3_caps":"adaptive-cc,typo"}`, "protocol_config.hy3_caps"},
 		{`{` + base + `,"hy3_caps":"adaptive-cc,,fec"}`, "protocol_config.hy3_caps"},
 		{`{` + base + `,"hy3_caps":1}`, "protocol_config"},
+		{`{` + base + `,"obfs":{"type":"obfs2","password":"p"}}`, ""},
 	} {
 		_, f := Validate("hysteria2", 443, json.RawMessage(c.raw))
 		if c.field == "" {

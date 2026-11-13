@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/aegispanel/nodeagent/internal/nativewire/hy3"
+	"github.com/aegispanel/nodeagent/hy3wire"
 	"github.com/aegispanel/nodeagent/internal/nativewire/hysteria2/internal/protocol"
 	"github.com/sagernet/quic-go"
 	"github.com/sagernet/quic-go/congestion"
@@ -44,7 +44,7 @@ type ServiceOptions struct {
 	IgnoreClientBandwidth bool
 	// ServerCaps 是节点声明的 HY3 能力位。0 表示不协商，认证响应不带
 	// Hysteria-Caps 头，行为与 HY2 完全一致。
-	ServerCaps hy3.Capability
+	ServerCaps hy3wire.Capability
 	// AdaptiveBrutal 开启后按实测 RTT 闭环调整 Brutal 目标速率；
 	// 只在走 Brutal 时生效（客户端声明了 rx，且没有强制 BBR）。
 	AdaptiveBrutal bool
@@ -55,9 +55,12 @@ type ServiceOptions struct {
 	// BrutalCapBPS 是服务端允许的 Brutal 最高速率（bps），0 表示只受 SendBPS 限制。
 	BrutalCapBPS       uint64
 	SalamanderPassword string
-	TLSConfig          aTLS.ServerConfig
-	UDPDisabled        bool
-	UDPTimeout         time.Duration
+	// Obfs2Password 非空时用 HY3 的 obfs2 混淆（hy3wire/obfs2.go），与 Salamander 互斥。
+	// 开了它的入站只有 HY3 客户端能连；能力位里自动带上 obfs2。
+	Obfs2Password string
+	TLSConfig     aTLS.ServerConfig
+	UDPDisabled   bool
+	UDPTimeout    time.Duration
 	// UDPQueueSize 是每个 UDP 会话的接收队列长度，非正值用 DefaultUDPQueueSize。
 	UDPQueueSize int
 	// PreAuthHeaderTimeout 是认证前每条请求流读请求头的时限（Pandora 改动），超时只拒
@@ -82,7 +85,7 @@ type Service[U comparable] struct {
 	sendBPS               uint64
 	receiveBPS            uint64
 	ignoreClientBandwidth bool
-	serverCaps            hy3.Capability
+	serverCaps            hy3wire.Capability
 	adaptiveBrutal        bool
 	brutalMinBPS          uint64
 	brutalProbeInterval   time.Duration
@@ -91,6 +94,7 @@ type Service[U comparable] struct {
 	// 的连接数平分（brutal_budget.go），防同一用户开多条连接绕过封顶。
 	brutalBudget         *brutalBudget[U]
 	salamanderPassword   string
+	obfs2                *obfs2Obfs
 	tlsConfig            aTLS.ServerConfig
 	quicConfig           *quic.Config
 	userAccess           sync.RWMutex
@@ -188,6 +192,17 @@ func NewService[U comparable](options ServiceOptions) (*Service[U], error) {
 	if options.BrutalCapBPS > 0 {
 		service.brutalBudget = newBrutalBudget[U]()
 	}
+	if options.Obfs2Password != "" {
+		if options.SalamanderPassword != "" {
+			return nil, E.New("hysteria2: salamander and obfs2 are mutually exclusive")
+		}
+		obfs, err := newObfs2Obfs(options.Obfs2Password)
+		if err != nil {
+			return nil, err
+		}
+		service.obfs2 = obfs
+		service.serverCaps |= hy3wire.CapObfs2
+	}
 	return service, nil
 }
 
@@ -232,6 +247,8 @@ func (s *Service[U]) UserCount() int {
 func (s *Service[U]) Start(conn net.PacketConn) error {
 	if s.salamanderPassword != "" {
 		conn = newServerSalamanderConn(conn, []byte(s.salamanderPassword))
+	} else if s.obfs2 != nil {
+		conn = newServerObfs2Conn(conn, s.obfs2)
 	}
 	err := qtls.ConfigureHTTP3(s.tlsConfig)
 	if err != nil {
@@ -260,7 +277,7 @@ func (s *Service[U]) listen(conn net.PacketConn) (*quic.Listener, error) {
 	if err != nil {
 		return nil, err
 	}
-	obfsEnabled := s.salamanderPassword != ""
+	obfsEnabled := s.salamanderPassword != "" || s.obfs2 != nil
 	transport := &quic.Transport{Conn: conn, DisableVersionNegotiationPackets: obfsEnabled}
 	if !obfsEnabled {
 		transport.StatelessResetKey = new(quic.StatelessResetKey)
@@ -511,13 +528,13 @@ type serverSession[U comparable] struct {
 
 // writeHY3Headers 在服务端声明了能力位时才写回协商结果；未配置 HY3 的节点
 // 不写任何头，认证响应与 HY2 完全一致。
-func writeHY3Headers(h http.Header, effective hy3.Capability, rx uint64, serverCaps hy3.Capability) {
+func writeHY3Headers(h http.Header, effective hy3wire.Capability, rx uint64, serverCaps hy3wire.Capability) {
 	if serverCaps == 0 {
 		return
 	}
-	h.Set(hy3.HeaderCaps, effective.String())
+	h.Set(hy3wire.HeaderCaps, effective.String())
 	if rx > 0 {
-		h.Set(hy3.HeaderBW, strconv.FormatUint(rx, 10))
+		h.Set(hy3wire.HeaderBW, strconv.FormatUint(rx, 10))
 	}
 }
 
@@ -531,7 +548,7 @@ func (s *serverSession[U]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		request := protocol.AuthRequestFromHeader(r.Header)
 		// 客户端能力位只作协商，不认识的名称自动忽略；老客户端不发这个头，
 		// 交集为 0，与 HY2 行为一致。
-		clientCaps := hy3.ParseCaps(r.Header.Get(hy3.HeaderCaps))
+		clientCaps := hy3wire.ParseCaps(r.Header.Get(hy3wire.HeaderCaps))
 		s.connAccess.Lock()
 		if s.authenticated.Load() {
 			s.connAccess.Unlock()

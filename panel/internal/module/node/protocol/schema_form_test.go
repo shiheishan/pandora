@@ -69,7 +69,7 @@ func TestSchemaFormSpotChecks(t *testing.T) {
 	if f == nil {
 		t.Fatal("hysteria2 缺少 obfs.password 字段")
 	}
-	want := map[string][]string{"obfs.type": {"salamander"}}
+	want := map[string][]string{"obfs.type": {"salamander", "obfs2"}}
 	if !reflect.DeepEqual(f.ShowIf, want) {
 		t.Fatalf("hysteria2 obfs.password 的 show_if=%#v，期望 %#v", f.ShowIf, want)
 	}

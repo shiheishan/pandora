@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aegispanel/nodeagent/internal/nativewire/hy3"
+	"github.com/aegispanel/nodeagent/hy3wire"
 	"github.com/sagernet/sing-quic/hysteria"
 )
 
@@ -72,7 +72,7 @@ func TestHysteria2ServerCaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := hy3.CapAdaptiveCC | hy3.CapPortPool
+	want := hy3wire.CapAdaptiveCC | hy3wire.CapPortPool
 	if got != want {
 		t.Fatalf("caps=%v want=%v", got, want)
 	}

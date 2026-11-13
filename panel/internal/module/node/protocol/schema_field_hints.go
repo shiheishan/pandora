@@ -23,7 +23,7 @@ var fieldHintDefaults = map[string]string{
 	"mask_password":                 "mKCP 掩码选 mkcp-aes128gcm 时用的密码，客户端要填同一个。",
 	"congestion_control":            "拥塞控制算法，不懂就保持默认；bbr 在高延迟线路上通常更快。",
 	"zero_rtt":                      "0-RTT：省一次握手往返、连接更快，但有被重放的理论风险；不懂就保持默认。",
-	"obfs.type":                     "salamander 会把 UDP 包混淆成随机字节，抗识别；选了要填混淆密码。留空表示不混淆。",
+	"obfs.type":                     "salamander 会把 UDP 包混淆成随机字节，抗识别；选了要填混淆密码。obfs2 是 HY3 的加密混淆，校验不过的包一律不回、防重放，但只有我们的专属客户端能连，订阅里不会给第三方客户端下发这个节点。留空表示不混淆。",
 	"obfs.password":                 "混淆密码，客户端要填同一个。",
 	"bandwidth.up":                  "上行带宽上限（Mbps），留空不限；不懂就留空。",
 	"bandwidth.down":                "下行带宽上限（Mbps），留空不限；不懂就留空。",
