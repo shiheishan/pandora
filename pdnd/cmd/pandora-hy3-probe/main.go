@@ -45,6 +45,7 @@ func run() error {
 	timeout := flag.Duration("timeout", 15*time.Second, "总时限")
 	fecGroup := flag.Int("fec", 0, "FEC 组大小（-caps 含 fec 时用，0 为缺省 8）")
 	mp := flag.Bool("mp", false, "再开一条路径并进会话组（-caps 要含 mp）")
+	tcpFallback := flag.Bool("tcp-fallback", false, "走 TCP 回落（节点要开 tcp-fallback）")
 	flag.Parse()
 	if *server == "" || *passwordFile == "" {
 		return errors.New("-server 与 -password-file 必填")
@@ -71,7 +72,7 @@ func run() error {
 	defer cancel()
 
 	start := time.Now()
-	client, err := hy3client.Dial(ctx, hy3client.Options{Server: *server, Password: password, Obfs2Password: obfs2, TLS: tlsConf, Caps: declared, FECGroup: *fecGroup})
+	client, err := hy3client.Dial(ctx, hy3client.Options{Server: *server, Password: password, Obfs2Password: obfs2, TLS: tlsConf, Caps: declared, FECGroup: *fecGroup, TCPFallback: *tcpFallback})
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)
 	}

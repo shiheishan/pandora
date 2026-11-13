@@ -99,6 +99,6 @@ func (c *tcpConn) LocalAddr() net.Addr  { return c.local }
 func (c *tcpConn) RemoteAddr() net.Addr { return c.remote }
 
 func (c *tcpConn) Close() error {
-	c.Stream.CancelRead(0)
+	c.CancelRead(0)
 	return c.Stream.Close()
 }

@@ -12,6 +12,7 @@
 | sing-mux | 11-10 | 已上线（部分节点） | 其余节点进行中 |
 | VLESS / VMess mux 子流带来源地址 | 11-11 | 已上线（9 台节点），合 main 中 | `rel-mx` `29ca5a424` |
 | hy2：强制 BBR、UDP 逐包路由、mod.5、端口跳跃两批、自建 Transport | 11-09～11 | 分支 | `feat/hy2-upgrade`，hop 第二批闸门「可合」 |
-| hy2 HY3 超集 P0（能力协商、Brutal 封顶） | 11-11 | 分支 | `claude/brave-mendeleev-b0d822` |
+| hy2 HY3 超集 P0（能力协商、Brutal 封顶） | 11-11 | 已合进 `feat/hy3` | `claude/brave-mendeleev-b0d822` |
+| HY3 五项能力：obfs2、fec、mp、portpool、tcp-fallback（只给专属客户端，`docs/features/hy3.md`） | 11-13 | 分支，未上线 | `feat/hy3` |
 | WireGuard 出站、DNS 规则、geosite、WS early data、VLESS Encryption | — | 计划 | 没排期 |
 | 不做：Hysteria v1；适配其他节点后端 | 10-29 | — | 见 decisions |

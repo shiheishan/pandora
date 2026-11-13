@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"github.com/aegispanel/nodeagent/core"
+	"github.com/aegispanel/nodeagent/hy3wire"
 )
 
 // ============================================================
@@ -55,7 +56,13 @@ func inboundPortKeys(cfg *core.InboundConfig) []portKey {
 	network = strings.ToLower(strings.TrimSpace(network))
 	proto := strings.ToLower(strings.TrimSpace(cfg.Protocol))
 	switch proto {
-	case "hysteria2", "hy2", "tuic", "juicity":
+	case "hysteria2", "hy2":
+		// HY3 tcp-fallback 同端口再听 TCP。
+		if hy3TCPFallback(cfg.Raw) {
+			return []portKey{{port: port, l4: "tcp"}, {port: port, l4: "udp"}}
+		}
+		return []portKey{{port: port, l4: "udp"}}
+	case "tuic", "juicity":
 		return []portKey{{port: port, l4: "udp"}}
 	case "vless", "vmess":
 		if network == "xhttp-h3" || mkcp.IsNetwork(network) {
@@ -77,6 +84,12 @@ func inboundPortKeys(cfg *core.InboundConfig) []portKey {
 	default:
 		return []portKey{{port: port, l4: "tcp"}}
 	}
+}
+
+// hy3TCPFallback 判断 hysteria2 入站要不要同端口再听 TCP（hy3_caps 含 tcp-fallback）。
+// 放在这里（底座）而不是 hysteria2 的文件里：端口登记也要用，底座不能引用协议文件。
+func hy3TCPFallback(raw map[string]any) bool {
+	return hy3wire.ParseCaps(base.RawString(raw, "hy3_caps")).Has(hy3wire.CapTCPFallback)
 }
 
 // portL4Label 把一组键的 L4 拼成 "tcp"、"udp" 或 "tcp+udp"（tcp 在前）。

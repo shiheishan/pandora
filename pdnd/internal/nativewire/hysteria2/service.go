@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"runtime"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -117,6 +116,9 @@ type Service[U comparable] struct {
 	masqueradeHandler    http.Handler
 	quicListener         io.Closer
 	quicTransport        io.Closer
+	// HY3 tcp-fallback 那一路（hy3_tcpfallback.go），没开时为 nil。
+	fallbackListener  io.Closer
+	fallbackTransport io.Closer
 }
 
 // ServerMaxIncomingStreams 是每条 QUIC 连接上对端可同时打开的双向流数（Pandora
@@ -201,30 +203,8 @@ func NewService[U comparable](options ServiceOptions) (*Service[U], error) {
 	if options.BrutalCapBPS > 0 {
 		service.brutalBudget = newBrutalBudget[U]()
 	}
-	if options.ServerCaps.Has(hy3wire.CapPortPool) {
-		if len(options.PortPool) < 2 {
-			return nil, E.New("hysteria2: hy3 portpool needs hop ports")
-		}
-		service.portPool = append([]uint16(nil), options.PortPool...)
-		service.portPoolInterval = options.PortPoolInterval
-		if service.portPoolInterval <= 0 {
-			service.portPoolInterval = 30 * time.Second
-		}
-		service.portPoolSecret = make([]byte, 32)
-		if _, err := rand.Read(service.portPoolSecret); err != nil {
-			return nil, err
-		}
-	}
-	if options.Obfs2Password != "" {
-		if options.SalamanderPassword != "" {
-			return nil, E.New("hysteria2: salamander and obfs2 are mutually exclusive")
-		}
-		obfs, err := newObfs2Obfs(options.Obfs2Password)
-		if err != nil {
-			return nil, err
-		}
-		service.obfs2 = obfs
-		service.serverCaps |= hy3wire.CapObfs2
+	if err := service.applyHY3Options(options); err != nil {
+		return nil, err
 	}
 	return service, nil
 }
@@ -321,6 +301,8 @@ func (s *Service[U]) Close() error {
 	return common.Close(
 		s.quicListener,
 		s.quicTransport,
+		s.fallbackListener,
+		s.fallbackTransport,
 	)
 }
 
@@ -558,18 +540,6 @@ type serverSession[U comparable] struct {
 	// brutal_budget.go）；没走 Brutal 或没配 cap 时为 nil。
 	brutalUser   U
 	brutalMember *brutalMember
-}
-
-// writeHY3Headers 在服务端声明了能力位时才写回协商结果；未配置 HY3 的节点
-// 不写任何头，认证响应与 HY2 完全一致。
-func writeHY3Headers(h http.Header, effective hy3wire.Capability, rx uint64, serverCaps hy3wire.Capability) {
-	if serverCaps == 0 {
-		return
-	}
-	h.Set(hy3wire.HeaderCaps, effective.String())
-	if rx > 0 {
-		h.Set(hy3wire.HeaderBW, strconv.FormatUint(rx, 10))
-	}
 }
 
 func (s *serverSession[U]) ServeHTTP(w http.ResponseWriter, r *http.Request) {

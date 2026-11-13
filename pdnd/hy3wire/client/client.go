@@ -52,6 +52,9 @@ type Options struct {
 	FECGroup int
 	// MPRedundant 为真时请求冗余多路径（声明了 mp 才用）。
 	MPRedundant bool
+	// TCPFallback 为真时不走 UDP：连 Server 的 TCP，TLS 之后发前言，QUIC 包装在 TCP 里
+	// （节点要开 tcp-fallback）。这时 Obfs2Password 不用（外面已经是 TLS）。
+	TCPFallback bool
 	// PacketConn 给测试与回落路径换底层连接；nil 时按 Server 新开 UDP socket。
 	PacketConn net.PacketConn
 	// RemoteAddr 与 PacketConn 一起给：底层连接上对端的地址。
@@ -135,7 +138,7 @@ func (c *Client) addPath(p *path) {
 }
 
 func (c *Client) dialPath(ctx context.Context, opts Options, join string) (*path, http.Header, error) {
-	pc, remote, own, err := openPacketConn(opts)
+	pc, remote, own, err := openPacketConn(ctx, opts)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -160,7 +163,31 @@ func (c *Client) dialPath(ctx context.Context, opts Options, join string) (*path
 	return p, header, nil
 }
 
-func openPacketConn(opts Options) (net.PacketConn, net.Addr, bool, error) {
+// openTCPFallback 连 TCP、做 TLS（ALPN 按普通浏览器给 h2 / http/1.1）、发前言。
+func openTCPFallback(ctx context.Context, opts Options) (net.PacketConn, net.Addr, error) {
+	raw, err := (&net.Dialer{}).DialContext(ctx, "tcp", opts.Server)
+	if err != nil {
+		return nil, nil, err
+	}
+	tlsConf := opts.TLS.Clone()
+	tlsConf.NextProtos = []string{"h2", "http/1.1"}
+	conn := tls.Client(raw, tlsConf)
+	if err := conn.HandshakeContext(ctx); err != nil {
+		_ = raw.Close()
+		return nil, nil, err
+	}
+	if _, err := conn.Write([]byte(hy3wire.TCPPreface)); err != nil {
+		_ = conn.Close()
+		return nil, nil, err
+	}
+	return hy3wire.NewStreamPacketConn(conn), conn.RemoteAddr(), nil
+}
+
+func openPacketConn(ctx context.Context, opts Options) (net.PacketConn, net.Addr, bool, error) {
+	if opts.TCPFallback {
+		pc, remote, err := openTCPFallback(ctx, opts)
+		return pc, remote, true, err
+	}
 	pc, remote, own := opts.PacketConn, opts.RemoteAddr, false
 	if pc == nil {
 		addr, err := net.ResolveUDPAddr("udp", opts.Server)

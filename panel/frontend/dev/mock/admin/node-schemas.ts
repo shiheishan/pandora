@@ -661,7 +661,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
         "hop_interval": "客户端换端口的间隔，5 秒到 1 小时之间的整秒（如 30s、1m）；留空按客户端默认（30 秒）。",
         "hop_ports": "客户端在主端口和这组 UDP 端口之间轮换连接，躲开运营商对单个 UDP 端口的限速；留空只用主端口。写区间或逗号列表（如 20000-20050 或 20000,20005），最多 64 个；节点端要先升级到支持端口跳跃的版本，否则保存会被拒绝。订阅里只有 Clash Meta 与 sing-box 1.11 以上带跳跃端口，其余客户端只连主端口。",
-        "hy3_caps": "HY3 能力协商：服务端声明支持哪些扩展能力（adaptive-cc、obfs2、fec、mp、portpool、tcp-fallback，逗号分隔）。留空保持纯 HY2 行为；只有客户端与服务端都声明同一能力才启用。",
+        "hy3_caps": "HY3 能力（逗号分隔，只对我们的专属客户端生效，第三方客户端照常按 HY2 连）：fec 给 UDP 加纠错、丢包时当场恢复；mp 多条线路合成一个会话，切网络不断；portpool 给每个用户下发自己的一组跳跃端口（要先填端口跳跃范围）；tcp-fallback 同端口再听 TCP，UDP 被封时走 TCP；adaptive-cc 自适应 Brutal。obfs2 在「混淆类型」里选。留空保持纯 HY2。",
         "ignore_client_bandwidth": "开了以后服务端不按客户端填的带宽硬发（Brutal），一律用 BBR 拥塞控制，客户端也跟着走 BBR。客户端带宽填高于线路实际时会持续丢包、吞吐忽高忽低，开这个更稳；代价是跑不满线路时提速慢一点。开了就不能再填上下行带宽；套餐与用户的限速照常生效，与此无关。",
         "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
         "network": "这个协议固定走 UDP，不用改。",

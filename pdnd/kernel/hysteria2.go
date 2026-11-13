@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"github.com/aegispanel/nodeagent/kernel/base"
+	"io"
 	"net"
 	"net/http"
 	"strconv"
@@ -64,19 +65,22 @@ type hysteria2Adapter struct {
 	sessions userSessions
 	online   onlineDevices
 	// udpQuota 限每用户在途 UDP 会话数（udp_session_quota.go）。
-	udpQuota  udpSessionQuota
-	service   *hy2.Service[int]
-	packet    net.PacketConn
-	plane     DataPlane
-	connErr   connErrorReporter
-	limiters  core.SpeedLimiters
-	ctx       context.Context
-	cancel    context.CancelFunc
-	closed    bool
-	active    map[net.Conn]struct{}
-	closeOnce sync.Once
-	wg        sync.WaitGroup
-	updateMu  sync.Mutex
+	udpQuota udpSessionQuota
+	service  *hy2.Service[int]
+	packet   net.PacketConn
+	// tcpListener / tcpMux 是 HY3 tcp-fallback 的 TCP 入口（hysteria2_tcpfallback.go），没开为 nil。
+	tcpListener net.Listener
+	tcpMux      io.Closer
+	plane       DataPlane
+	connErr     connErrorReporter
+	limiters    core.SpeedLimiters
+	ctx         context.Context
+	cancel      context.CancelFunc
+	closed      bool
+	active      map[net.Conn]struct{}
+	closeOnce   sync.Once
+	wg          sync.WaitGroup
+	updateMu    sync.Mutex
 
 	salamander string
 	upBPS      uint64
@@ -420,6 +424,12 @@ func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks
 		_ = a.Close()
 		return fmt.Errorf("hysteria2 listen: %w", err)
 	}
+	if hy3TCPFallback(spec.Config.Raw) {
+		if err := a.startTCPFallback(ctx, listen, spec.Config.Port, stdTLS); err != nil {
+			_ = a.Close()
+			return err
+		}
+	}
 	warnSmallQUICSocketBuffers("hysteria2", spec.Config.Port, packet)
 	return nil
 }
@@ -686,6 +696,7 @@ func (a *hysteria2Adapter) Close() error {
 		a.mu.Lock()
 		a.closed = true
 		cancel, service, packet := a.cancel, a.service, a.packet
+		tcpListener, tcpMux := a.tcpListener, a.tcpMux
 		active := make([]net.Conn, 0, len(a.active))
 		for conn := range a.active {
 			active = append(active, conn)
@@ -693,6 +704,10 @@ func (a *hysteria2Adapter) Close() error {
 		a.mu.Unlock()
 		if cancel != nil {
 			cancel()
+		}
+		if tcpListener != nil {
+			_ = tcpListener.Close()
+			_ = tcpMux.Close()
 		}
 		if service != nil {
 			_ = service.Close()

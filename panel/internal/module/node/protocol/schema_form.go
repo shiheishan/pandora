@@ -282,7 +282,7 @@ var protocolForms = map[string]formSpec{
 			"tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
 			"bandwidth_cap_mbps":          "每个用户的带宽总上限（Mbps）：客户端填得再高也按这个值发，同一用户开多条连接时按连接数平分，防止虚报挤占节点。留空按节点上行带宽。",
 			"adaptive_brutal":             "按实测延迟自动调 Brutal 速率：队列堆积（延迟远高于基准）时降速、稳定后逐步加回。客户端把带宽填高于线路实际时更稳；与强制 BBR 互斥。",
-			"hy3_caps":                    "HY3 能力协商：服务端声明支持哪些扩展能力（adaptive-cc、obfs2、fec、mp、portpool、tcp-fallback，逗号分隔）。留空保持纯 HY2 行为；只有客户端与服务端都声明同一能力才启用。",
+			"hy3_caps":                    "HY3 能力（逗号分隔，只对我们的专属客户端生效，第三方客户端照常按 HY2 连）：fec 给 UDP 加纠错、丢包时当场恢复；mp 多条线路合成一个会话，切网络不断；portpool 给每个用户下发自己的一组跳跃端口（要先填端口跳跃范围）；tcp-fallback 同端口再听 TCP，UDP 被封时走 TCP；adaptive-cc 自适应 Brutal。obfs2 在「混淆类型」里选。留空保持纯 HY2。",
 		},
 	},
 	"tuic": {

@@ -1,11 +1,58 @@
 package hysteria2
 
 import (
+	"crypto/rand"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/aegispanel/nodeagent/hy3wire"
+	E "github.com/sagernet/sing/common/exceptions"
 )
+
+// applyHY3Options 在 NewService 里装 HY3 的服务端选项：portpool 的候选端口与密钥、
+// obfs2（与 Salamander 互斥，开了就在能力位里带上 obfs2）。
+func (s *Service[U]) applyHY3Options(options ServiceOptions) error {
+	if options.ServerCaps.Has(hy3wire.CapPortPool) {
+		if len(options.PortPool) < 2 {
+			return E.New("hysteria2: hy3 portpool needs hop ports")
+		}
+		s.portPool = append([]uint16(nil), options.PortPool...)
+		s.portPoolInterval = options.PortPoolInterval
+		if s.portPoolInterval <= 0 {
+			s.portPoolInterval = 30 * time.Second
+		}
+		s.portPoolSecret = make([]byte, 32)
+		if _, err := rand.Read(s.portPoolSecret); err != nil {
+			return err
+		}
+	}
+	if options.Obfs2Password != "" {
+		if options.SalamanderPassword != "" {
+			return E.New("hysteria2: salamander and obfs2 are mutually exclusive")
+		}
+		obfs, err := newObfs2Obfs(options.Obfs2Password)
+		if err != nil {
+			return err
+		}
+		s.obfs2 = obfs
+		s.serverCaps |= hy3wire.CapObfs2
+	}
+	return nil
+}
+
+// writeHY3Headers 在服务端声明了能力位时才写回协商结果；未配置 HY3 的节点
+// 不写任何头，认证响应与 HY2 完全一致。
+func writeHY3Headers(h http.Header, effective hy3wire.Capability, rx uint64, serverCaps hy3wire.Capability) {
+	if serverCaps == 0 {
+		return
+	}
+	h.Set(hy3wire.HeaderCaps, effective.String())
+	if rx > 0 {
+		h.Set(hy3wire.HeaderBW, strconv.FormatUint(rx, 10))
+	}
+}
 
 // negotiateHY3 在认证成功、写响应头之前按生效能力位（客户端 ∩ 服务端）装好这条
 // 连接的 fec / mp / portpool，并把各自的参数写进响应头（Pandora 改动，上游没有）。

@@ -28,8 +28,15 @@ const (
 // startHY3Node 起一个 hysteria2 入站（回声数据面），返回端口。extra 合进配置。
 func startHY3Node(t *testing.T, extra map[string]any) int {
 	t.Helper()
-	certPath, keyPath := testXHTTPServerCertFiles(t)
 	port := freeUDPPort(t)
+	startHY3NodeOn(t, port, extra)
+	return port
+}
+
+// startHY3NodeOn 同上，端口由调用方给。
+func startHY3NodeOn(t *testing.T, port int, extra map[string]any) {
+	t.Helper()
+	certPath, keyPath := testXHTTPServerCertFiles(t)
 	raw := map[string]any{"cert_path": certPath, "key_path": keyPath, "network": "udp"}
 	for k, v := range extra {
 		raw[k] = v
@@ -48,7 +55,6 @@ func startHY3Node(t *testing.T, extra map[string]any) int {
 	if err := adapter.AddUsers([]core.User{{ID: 7, UUID: hy3TestUser}}); err != nil {
 		t.Fatal(err)
 	}
-	return port
 }
 
 func hy3TLS() *tls.Config {
