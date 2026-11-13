@@ -254,3 +254,9 @@
 - 没升：离线的 日本zou1（29ca5a42，最后心跳 06:16）、日本zou2（1b84d0e1），上线后要单独点升级。
 - 回滚：节点上 `.prev` 是各自的旧版（大多 29ca5a42）；分发目录换回 `pdnd-dist.bak-20261113-29ca5a42`。
 - 后续（11-13，用户「Speed up DDNS」）：台湾机 DDNS 脚本已改为先同步 DNS 再探测，并加 30 秒快速跟随；预期换 IP 后约 30–40 秒 DNS 跟上（真实换 IP 时未验证）。机器改动不在本仓库，记在资产库 `servers/twbage-ddns.md`（含回滚）。
+
+## 2026-11-13 推送 main、看压缩任务、发布带运维文件（用户「1 做一下。3 看一下，5 看一下」，选「HY3 挪分支覆盖 main」「只同步部署时用的文件」）
+- 推送：远端 main 比本地多 4 个 HY3 提交（别的会话 11-11 推的；4 个文档提交本地已有同内容）。先推备份分支 `archive/main-20261113`（旧远端 main 顶 f8be6d447）与 `hy3/superset-p0`（HY3 顶 9bdc69f49），gitleaks 公开与私有规则扫 origin/main..main 138 个提交无命中，再 `--force-with-lease` 推 main：f8be6d447 → eaac00d0f。用户另定「HY3 是单独的、暂不用」，已记进记忆。
+- 00142 压缩任务：每天 04:14 UTC，worker 09:51 重启后还没到点，第一次在 11-14 05:14（奥地利）。两个 SECURITY DEFINER 函数在库里、`pandora_app` 有执行权。压缩前基线：`node_metrics` 1,367,875 行 / 289 MB，`node_traffic_reports` 353 MB。
+- 发布带运维文件（ops-local，仓库外）：build.sh 从发布提交取 `configure-app-role.sql`、`bootstrap.sh` 进包并写进清单，另带整个 `panel/deploy` 的哈希表；precheck 只认这两个名字并核哈希（旧清单照放行）；deploy.sh 只换与线上不同的、在 migrate 之后 grants 之前换，失败与程序一起换回，并列出其余运维文件的漂移（只报不换）。mock 测试 14 → 26 项全过，两处变异（不换回、换到 grants 之后）都被抓住；build.sh 新段落单独在当前 main 上跑过（两个文件与提交原文一致、哈希表 59 行）。线上 deploy.sh `71e86d0e…` → `087447c1…`、precheck `fa0baf61…` → `638b920b…`（旧版留 `.bak-20261113`），用现有发布目录 dry-run：`deploy_files=0`、NOOP，旧清单兼容。
+- 线上运维文件漂移（只记录，未动）：`backup-postgres.sh` 线上旧版（按天留存），仓库新版要 deploy.env 加 `PANDORA_BACKUP_RETENTION_COUNT`，直接覆盖会让备份失败；`/opt/pandora/deploy/systemd/` 单元副本旧，`/etc/systemd/system/` 生效的已含 `@chown` 日志轮转修复，0 个空 .gz。

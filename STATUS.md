@@ -19,7 +19,7 @@
 1. **只从 main 发布**：先合进 main，再用 `ops-local/release/build.sh <工作区>` 构建；它拒绝不在 main 上的提交，产出 `release.manifest`。
 2. **一条命令部署**：`<AT-PANEL>:/root/pandora-release/deploy.sh <发布目录> <旧哈希前 16 位>`，先 `--dry-run`；第一步跑 precheck。
 3. **迁移号**：合进 main 时才定号，紧接 main 的最大号；守卫 `panel/db/migrations/versions_test.go`。
-4. **发布包只带二进制**：`/opt/pandora/deploy/` 下的运维文件（`configure-app-role.sql` 等）不随包更新。新迁移加了 SECURITY DEFINER 函数、改了 grants 时，部署前先把这些文件同步上去（11-13 因此 grants 失败过一次，见账本）。
+4. **部署时用的运维文件随包走**（11-13 起）：`configure-app-role.sql`、`bootstrap.sh` 由 build.sh 从发布提交里取出带进包，deploy.sh 在 migrate 之后、grants 之前换上（失败一起换回）。其余运维文件（备份脚本、单元、nginx 模板）只在 dry-run 与正式跑时列出漂移、不自动换，要人工核对。当前已知漂移：`backup-postgres.sh` 线上是旧版（按天留存），仓库新版要 deploy.env 加 `PANDORA_BACKUP_RETENTION_COUNT`，不能直接覆盖；`/opt/pandora/deploy/systemd/` 下的单元副本旧，但 `/etc/systemd/system/` 里实际生效的已含日志轮转修复。
 
 ## 进行中
 
@@ -28,7 +28,8 @@
 | pdnd HTTPS 长轮询死锁 | 已修复并全量升级：48 台在线服务器都是 `2026.11.13-487b1fdb`（线上 29ca5a42 + 本修复 + B13，分支 `rel-pdnd-1113`）。离线的 日本zou1（29ca5a42）、日本zou2（1b84d0e1）没升，上线后要补点升级 |
 | 性能闸门 | 本次发布未跑（用户定「不跑，直接发」），本机无面板闸门环境 |
 | CI | GitHub 账单未恢复，门禁靠本机 |
-| 本地 main | 未推送 |
+| 本地 main | 11-13 已推送（覆盖远端 main：远端原有的 4 个 HY3 提交按用户定挪到分支 `hy3/superset-p0`，旧 main 顶留 `archive/main-20261113`；HY3 单独、暂不用） |
+| 00142 分级压缩 | 每天 04:14 UTC（奥地利 05:14）跑，第一次在 11-14；函数与运行角色执行权已核对。压缩前：`node_metrics` 1,367,875 行 / 289 MB，`node_traffic_reports` 353 MB |
 
 ## 本次上线验收（2026-11-13）
 
