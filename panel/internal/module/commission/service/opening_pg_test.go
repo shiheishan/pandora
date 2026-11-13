@@ -7,14 +7,13 @@ import (
 	"github.com/google/uuid"
 
 	ledgersvc "github.com/aegispanel/aegis/internal/module/ledger/service"
-	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
-// 期初佣金：余额里的一笔佣金搬回可提现佣金科目，可用佣金口径加上它，可再转回余额；只能搬一次。
-func TestImportOpening(t *testing.T) {
+// 期初佣金的存量（迁入工具 2026-11-13 已删，线上还有迁进来的期初佣金）：可用佣金口径加上它，能像别的可提现佣金一样转回余额。
+// 照迁入时的样子造数据：一笔 commission_opening 分录（借 用户余额 / 贷 可提现佣金）加一行 commission_openings。
+func TestOpeningCountsAsAvailable(t *testing.T) {
 	e, ctx := newEnv(t)
-	admin, user := newUser(t, e, ctx), newUser(t, e, ctx)
-	actx := adminCtx(ctx, admin)
+	user := newUser(t, e, ctx)
 	// 先给余额 30（模拟迁入时旧站余额与佣金一起并进余额）
 	if _, err := e.ledger.Post(ctx, ledgersvc.Posting{
 		Kind: ledgersvc.KindGiftCardBalance, SourceType: "gift_card_code", SourceID: uuid.New(), Memo: "测试：迁入余额",
@@ -25,37 +24,19 @@ func TestImportOpening(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-
-	for _, bad := range []string{"0", "-1.00", "0.001"} {
-		if _, err := e.svc.ImportOpening(actx, user, dec2(bad), OpeningSourceXboard); errCode(err) != errs.ValidationFailed {
-			t.Fatalf("金额 %s 应 422: %v", bad, err)
-		}
+	openingID := uuid.New()
+	txnID, err := e.ledger.Post(ctx, ledgersvc.Posting{
+		Kind: ledgersvc.KindCommissionOpening, SourceType: "commission_opening", SourceID: openingID, Memo: "测试：迁入的邀请佣金",
+		Legs: []ledgersvc.Leg{
+			{Account: ledgersvc.UserAccount(ledgersvc.UserBalance, user), Direction: ledgersvc.Debit, Amount: dec2("12.50")},
+			{Account: ledgersvc.UserAccount(ledgersvc.UserCommissionAvailable, user), Direction: ledgersvc.Credit, Amount: dec2("12.50")},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := e.svc.ImportOpening(actx, user, dec2("1.00"), "other"); errCode(err) != errs.ValidationFailed {
-		t.Fatalf("来源不认识应 422: %v", err)
-	}
-	// 余额只有 30，搬 30.01 不行
-	if _, err := e.svc.ImportOpening(actx, user, dec2("30.01"), OpeningSourceXboard); !errors.Is(err, ErrOpeningInsufficient) {
-		t.Fatalf("余额不够应拒绝: %v", err)
-	}
-
-	moved, err := e.svc.ImportOpening(actx, user, dec2("12.50"), OpeningSourceXboard)
-	if err != nil || !moved {
-		t.Fatalf("搬回佣金: moved=%v err=%v", moved, err)
-	}
-	if bal := accountBalance(t, e, ctx, user, ledgersvc.UserBalance); !bal.Equal(dec2("17.50")) {
-		t.Fatalf("余额科目 %s", bal)
-	}
-	if bal := accountBalance(t, e, ctx, user, ledgersvc.UserCommissionAvailable); !bal.Equal(dec2("12.50")) {
-		t.Fatalf("可提现佣金科目 %s", bal)
-	}
-	// 再搬一次：已记过，什么都不变
-	moved, err = e.svc.ImportOpening(actx, user, dec2("12.50"), OpeningSourceXboard)
-	if err != nil || moved {
-		t.Fatalf("重复搬应跳过: moved=%v err=%v", moved, err)
-	}
-	if bal := accountBalance(t, e, ctx, user, ledgersvc.UserCommissionAvailable); !bal.Equal(dec2("12.50")) {
-		t.Fatalf("重复后可提现佣金科目 %s", bal)
+	if err := e.exec(ctx, `INSERT INTO commission_openings (id, user_id, amount, source, ledger_txn_id) VALUES (?, ?, 12.50, 'xboard', ?)`, openingID, user, txnID); err != nil {
+		t.Fatal(err)
 	}
 
 	mc, err := e.svc.MyCommission(ctx, user)

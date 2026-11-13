@@ -2,7 +2,6 @@ package service
 
 import (
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
@@ -15,13 +14,15 @@ func TestImportedPeriodsPG(t *testing.T) {
 	user := newUser(t, e, ctx)
 	planID, versionID := newPlan(t, e, ctx, quotaSpec{MetricTraffic, PeriodCycle, i64(100 * gib)})
 
-	end := time.Now().UTC().AddDate(0, 2, 0)
-	imported, err := e.svc.ImportSubscription(ctx, ImportedSubscription{
-		UserID: user, PlanID: planID, PlanVersionID: versionID, Token: importTestToken, End: &end, TrafficLimit: 100 * gib,
+	// 迁入工具已删，线上还有迁入开的订阅：照它的样子开一份 0 元订阅，补一条带 import 的开通事件（事件表只追加，判定看最近一条）
+	imported, err := e.svc.Provision(ctx, Provision{
+		UserID: user, PlanID: planID, PlanVersionID: versionID,
+		Price: PriceSnapshot{Amount: decimal.Zero, Interval: "month", IntervalCount: 1}, Actor: Actor{Kind: ActorSystem},
 	})
 	if err != nil {
 		t.Fatalf("迁入: %v", err)
 	}
+	e.exec(t, ctx, `INSERT INTO subscription_events (subscription_id, event_type, to_status, actor_kind, payload) VALUES (?, 'activated', 'active', 'system', '{"import":"xboard"}')`, imported.ID)
 	plain, err := e.svc.Provision(ctx, Provision{
 		UserID: newUser(t, e, ctx), PlanID: planID, PlanVersionID: versionID,
 		Price: PriceSnapshot{Amount: decimal.Zero, Interval: "month", IntervalCount: 1}, Actor: Actor{Kind: ActorSystem},

@@ -30,16 +30,6 @@ func (r *Repo) LegacyPassword(ctx context.Context, userID uuid.UUID) (algo, hash
 	return row.Algo, row.Hash, true, nil
 }
 
-// UpsertLegacyPassword 写入或覆盖账号的旧口令哈希（迁入工具用）。
-func (r *Repo) UpsertLegacyPassword(ctx context.Context, userID uuid.UUID, algo, hash string, at time.Time) error {
-	err := r.d.Conn(ctx).Exec(
-		`INSERT INTO user_legacy_passwords (user_id, algo, hash, imported_at) VALUES (?, ?, ?, ?)
-		 ON CONFLICT (user_id) DO UPDATE SET algo = EXCLUDED.algo, hash = EXCLUDED.hash, imported_at = EXCLUDED.imported_at`,
-		userID, algo, hash, at,
-	).Error
-	return mapErr(err)
-}
-
 // PurgeLegacyPasswords 分批删除导入时间早于 before 的旧口令哈希。
 func (r *Repo) PurgeLegacyPasswords(ctx context.Context, before time.Time, batch int) (int, error) {
 	res := r.d.Conn(ctx).Exec(

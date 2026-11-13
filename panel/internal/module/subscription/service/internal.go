@@ -288,18 +288,15 @@ func CredentialAAD(subID uuid.UUID) []byte { return []byte("sub-credential:" + s
 
 // issueCredential 给订阅签发一条订阅链接凭据：库里存令牌的 SHA-256 与封存后的原文（AAD 见 CredentialAAD）。
 // 令牌原文不返回、不进日志；轮换见 rotate.go，渲染在拉取（pull.go）。
-func (s *Service) issueCredential(ctx context.Context, sub model.Subscription, fixedToken string) error {
+func (s *Service) issueCredential(ctx context.Context, sub model.Subscription) error {
 	if s.sealer == nil {
 		return errs.Wrap(errs.Internal, errors.New("subscription: 没有注入封存器"))
 	}
-	token := fixedToken
-	if token == "" {
-		b := make([]byte, tokenBytes)
-		if _, err := rand.Read(b); err != nil {
-			return errs.Wrap(errs.Internal, fmt.Errorf("subscription: 生成令牌: %w", err))
-		}
-		token = base64.RawURLEncoding.EncodeToString(b)
+	b := make([]byte, tokenBytes)
+	if _, err := rand.Read(b); err != nil {
+		return errs.Wrap(errs.Internal, fmt.Errorf("subscription: 生成令牌: %w", err))
 	}
+	token := base64.RawURLEncoding.EncodeToString(b)
 	sum := sha256.Sum256([]byte(token))
 	sealed, err := s.sealer.Seal([]byte(token), CredentialAAD(sub.ID))
 	if err != nil {

@@ -81,7 +81,7 @@ func (s *Service) provisionAt(ctx context.Context, in Provision, v catalogsvc.Ve
 				return err
 			}
 		}
-		if err := s.issueCredential(ctx, m, in.importToken); err != nil {
+		if err := s.issueCredential(ctx, m); err != nil {
 			return err
 		}
 		payload := map[string]any{

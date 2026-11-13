@@ -6,31 +6,10 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
-	"gorm.io/gorm/clause"
 
 	"github.com/aegispanel/aegis/internal/module/order/model"
 	"github.com/aegispanel/aegis/internal/pkg/db"
 )
-
-// legacyBatch 是批量导入每条 INSERT 的行数。
-const legacyBatch = 500
-
-// InsertLegacyOrders 批量写迁入的历史订单；(来源, 订单 id) 或 (来源, 订单号) 已存在的行跳过，返回新写入的行数。
-func (r *Repo) InsertLegacyOrders(ctx context.Context, rows []model.LegacyOrder) (int64, error) {
-	if len(rows) == 0 {
-		return 0, nil
-	}
-	for _, row := range rows {
-		if err := checkMoney(row.TotalAmount, row.DiscountAmount, row.HandlingAmount, row.BalanceAmount, row.CommissionAmount); err != nil {
-			return 0, err
-		}
-	}
-	res := r.d.Conn(ctx).Clauses(clause.OnConflict{DoNothing: true}).CreateInBatches(rows, legacyBatch)
-	if res.Error != nil {
-		return 0, mapErr(res.Error)
-	}
-	return res.RowsAffected, nil
-}
 
 // LegacyListParams 是历史订单列表的查询条件；零值字段不参与过滤。
 type LegacyListParams struct {

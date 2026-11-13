@@ -18,51 +18,6 @@ var (
 	legacyStatuses = []string{"completed", "cancelled", "offset"}
 )
 
-// LegacyOrderInput 是迁入工具给出的一条历史订单。
-type LegacyOrderInput struct {
-	Source           string
-	SourceOrderID    int64
-	TradeNo          string
-	UserID           uuid.UUID
-	Kind             string
-	Status           string
-	PlanName         string
-	Period           string
-	TotalAmount      decimal.Decimal
-	DiscountAmount   decimal.Decimal
-	HandlingAmount   decimal.Decimal
-	BalanceAmount    decimal.Decimal
-	PaymentName      string
-	CommissionAmount decimal.Decimal
-	ReferrerUserID   *uuid.UUID
-	CreatedAt        time.Time
-	PaidAt           *time.Time
-}
-
-// ImportLegacyOrders 批量写入历史订单，已存在的（同来源同订单 id 或订单号）跳过，返回新写入的条数。在 ctx 的事务里执行。
-func (s *Service) ImportLegacyOrders(ctx context.Context, in []LegacyOrderInput) (int64, error) {
-	rows := make([]model.LegacyOrder, len(in))
-	for i, o := range in {
-		rows[i] = model.LegacyOrder{
-			Source: o.Source, SourceOrderID: o.SourceOrderID, TradeNo: o.TradeNo, UserID: o.UserID,
-			Kind: o.Kind, Status: o.Status, PlanName: optStr(o.PlanName), Period: o.Period,
-			TotalAmount: o.TotalAmount, DiscountAmount: o.DiscountAmount, HandlingAmount: o.HandlingAmount,
-			BalanceAmount: o.BalanceAmount, PaymentName: optStr(o.PaymentName),
-			CommissionAmount: o.CommissionAmount, ReferrerUserID: o.ReferrerUserID,
-			CreatedAt: o.CreatedAt, PaidAt: o.PaidAt,
-		}
-	}
-	return s.repo.InsertLegacyOrders(ctx, rows)
-}
-
-// optStr 把空串变成 nil。
-func optStr(v string) *string {
-	if v == "" {
-		return nil
-	}
-	return &v
-}
-
 // LegacyOrderView 是一条历史订单的显示形状。
 type LegacyOrderView struct {
 	ID               uuid.UUID

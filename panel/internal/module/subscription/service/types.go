@@ -116,8 +116,6 @@ var (
 	ErrStackNotOneTime = errs.Newf(errs.Conflict, "只有同一个一次性套餐才能叠加")
 	// ErrVersionUnavailable 是开通、换套餐给的版本不存在、不属于该套餐或没发布。
 	ErrVersionUnavailable = errs.Newf(errs.Conflict, "该套餐尚未发布可用版本")
-	// ErrNeedExpiry 是迁入订阅套餐的用户没有到期时间（订阅套餐不能永久）
-	ErrNeedExpiry = errs.Newf(errs.Conflict, "订阅套餐的迁入需要到期时间")
 	// ErrStateChanged 是带旧状态的条件更新影响 0 行（并发改了状态）。
 	ErrStateChanged = errs.Newf(errs.Conflict, "这一份的状态刚变了，请刷新后重试")
 	// ErrRotateWhileExpired 是门户在订阅不生效时换链接：续费后原链接自动恢复，过期期间换掉会让所有设备上的旧链接在续费后失效。
@@ -254,8 +252,6 @@ type Provision struct {
 	Label string
 	// Actor 写进 activated 事件（订单结算 payment，礼品卡 user，后台 admin）
 	Actor Actor
-	// importToken 只给迁入用：沿用旧系统的订阅令牌，空串则随机签发
-	importToken string
 }
 
 // Renewal 是在原订阅上续一期的输入（续费订单、同套餐的订阅套餐卡）。只许订阅套餐（一次性回 ErrRenewOneTime）。

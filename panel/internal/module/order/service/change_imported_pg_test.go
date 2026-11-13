@@ -1,12 +1,30 @@
 package service
 
 import (
+	"context"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 
 	ledgersvc "github.com/aegispanel/aegis/internal/module/ledger/service"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 )
+
+// mkImportedSub 照迁入订阅的样子造一份：0 元价格快照，最近一条开通事件带 import（迁入工具已删，线上还有这样的订阅；事件表只追加，补一条）。
+func mkImportedSub(t *testing.T, e *env, ctx context.Context, user, plan, version uuid.UUID) subsvc.Subscription {
+	t.Helper()
+	sub, err := e.subs.Provision(ctx, subsvc.Provision{
+		UserID: user, PlanID: plan, PlanVersionID: version,
+		Price: subsvc.PriceSnapshot{Amount: decimal.Zero, Interval: "month", IntervalCount: 1}, Actor: subsvc.Actor{Kind: subsvc.ActorSystem},
+	})
+	if err != nil {
+		t.Fatalf("迁入订阅: %v", err)
+	}
+	e.mustExec(t, ctx, `INSERT INTO subscription_events (subscription_id, event_type, to_status, actor_kind, payload) VALUES (?, 'activated', 'active', 'system', '{"import":"xboard"}')`, sub.ID)
+	return sub
+}
 
 // 迁入的订阅没有订单、价格快照 0 元：换套餐的剩余价值按套餐当前月价估（月价 × 剩余天数 / 30 天），抵不完的退进余额。
 // 周期 60 天用掉 15 天，月价 20 元 → 剩余 45 天 = 30 元；换成 10 元的套餐，应付 0、退 20 元。
@@ -16,13 +34,7 @@ func TestPlanChangeImportedSubscriptionCreditsByMonthlyPrice(t *testing.T) {
 	planA, versionA, _ := e.mkPlan(t, ctx, 2000, "month")
 	wall := time.Now().UTC().Truncate(time.Microsecond)
 	end := wall.Add(60 * day)
-	sub, err := e.subs.ImportSubscription(ctx, subsvc.ImportedSubscription{
-		UserID: user, PlanID: planA, PlanVersionID: versionA, Token: "imp-" + randHex(12), End: &end,
-		TrafficLimit: 100 * gib, TrafficUsed: 5 * gib,
-	})
-	if err != nil {
-		t.Fatalf("迁入订阅: %v", err)
-	}
+	sub := mkImportedSub(t, e, ctx, user, planA, versionA)
 	// 把周期定在 [wall, wall+60d)、时钟定在用掉 15 天那一刻，金额不随跑测时刻漂
 	e.mustExec(t, ctx, `UPDATE subscriptions SET current_period_start = ?, current_period_end = ? WHERE id = ?`, wall, end, sub.ID)
 	at := wall.Add(15 * day)
@@ -59,12 +71,7 @@ func TestPlanChangeImportedSubscriptionCreditCapped(t *testing.T) {
 	planA, versionA, _ := e.mkPlan(t, ctx, 2000, "month")
 	wall := time.Now().UTC().Truncate(time.Microsecond)
 	end := wall.Add(3650 * day)
-	sub, err := e.subs.ImportSubscription(ctx, subsvc.ImportedSubscription{
-		UserID: user, PlanID: planA, PlanVersionID: versionA, Token: "imp-" + randHex(12), End: &end, TrafficLimit: 100 * gib,
-	})
-	if err != nil {
-		t.Fatalf("迁入订阅: %v", err)
-	}
+	sub := mkImportedSub(t, e, ctx, user, planA, versionA)
 	e.mustExec(t, ctx, `UPDATE subscriptions SET current_period_start = ?, current_period_end = ? WHERE id = ?`, wall, end, sub.ID)
 	at := wall.Add(15 * day)
 	e.svc.now = func() time.Time { return at }

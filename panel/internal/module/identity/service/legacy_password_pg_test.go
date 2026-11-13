@@ -21,6 +21,11 @@ func legacyCount(t *testing.T, e *env, ctx context.Context, table string, id any
 	return n
 }
 
+// seedLegacyBcrypt 照迁入时的样子给账号写一条 bcrypt 旧口令（迁入工具已删，线上还有这样的账号）。
+func seedLegacyBcrypt(e *env, ctx context.Context, userID any, hash string, at time.Time) error {
+	return e.exec(ctx, "INSERT INTO user_legacy_passwords (user_id, algo, hash, imported_at) VALUES ($1, 'bcrypt', $2, $3)", userID, hash, at)
+}
+
 // 迁入账号只有 bcrypt 旧口令：错口令进不去；对口令登录后换成 Argon2id、旧哈希被删，下次走 Argon2id。
 func TestLegacyBcryptLoginUpgradesToArgon2id(t *testing.T) {
 	e, ctx := newEnv(t)
@@ -34,7 +39,7 @@ func TestLegacyBcryptLoginUpgradesToArgon2id(t *testing.T) {
 		t.Fatal(err)
 	}
 	hash := "$2y$" + strings.TrimPrefix(string(raw), "$2a$")
-	if err := e.svc.ImportLegacyBcrypt(ctx, u.ID, hash, time.Now()); err != nil {
+	if err := seedLegacyBcrypt(e, ctx, u.ID, hash, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -64,7 +69,7 @@ func TestLegacyBcryptInactiveAccountNotUpgraded(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, _ := bcrypt.GenerateFromPassword([]byte("OldPass123"), 4)
-	if err := e.svc.ImportLegacyBcrypt(ctx, u.ID, string(raw), time.Now()); err != nil {
+	if err := seedLegacyBcrypt(e, ctx, u.ID, string(raw), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.exec(ctx, "UPDATE users SET status = 'suspended' WHERE id = $1", u.ID); err != nil {
@@ -83,7 +88,7 @@ func TestLegacyBcryptClearedByPasswordWriteAndPurge(t *testing.T) {
 	e, ctx := newEnv(t)
 	u := e.mkUser(t, ctx, "legacy-clear@example.test", "Passw0rdLong1")
 	raw, _ := bcrypt.GenerateFromPassword([]byte("OldPass123"), 4)
-	if err := e.svc.ImportLegacyBcrypt(ctx, u.ID, string(raw), time.Now()); err != nil {
+	if err := seedLegacyBcrypt(e, ctx, u.ID, string(raw), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	// 账号已有 Argon2id 口令：这一步模拟「改密」写 user_passwords
@@ -98,7 +103,7 @@ func TestLegacyBcryptClearedByPasswordWriteAndPurge(t *testing.T) {
 	if err := e.exec(ctx, "DELETE FROM user_passwords WHERE user_id = $1", u2.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.ImportLegacyBcrypt(ctx, u2.ID, string(raw), time.Now().AddDate(0, 0, -(LegacyPasswordRetentionDays+1))); err != nil {
+	if err := seedLegacyBcrypt(e, ctx, u2.ID, string(raw), time.Now().AddDate(0, 0, -(LegacyPasswordRetentionDays+1))); err != nil {
 		t.Fatal(err)
 	}
 	n, err := e.svc.PurgeLegacyPasswords(ctx, time.Now().AddDate(0, 0, -LegacyPasswordRetentionDays), 100)
@@ -107,33 +112,5 @@ func TestLegacyBcryptClearedByPasswordWriteAndPurge(t *testing.T) {
 	}
 	if legacyCount(t, e, ctx, "user_legacy_passwords", u2.ID) != 0 {
 		t.Fatal("超期旧哈希该被清掉")
-	}
-}
-
-// 迁入工具建账号：邮箱已验证、保留原注册时间、只带 bcrypt；登录一次后换 Argon2id；同邮箱再迁入回 Conflict。
-func TestImportUserThenLogin(t *testing.T) {
-	e, ctx := newEnv(t)
-	raw, _ := bcrypt.GenerateFromPassword([]byte("OldPass123"), 4)
-	created := time.Now().AddDate(-1, 0, 0).UTC().Truncate(time.Second)
-	u, err := e.svc.ImportUser(ctx, ImportedUser{
-		Email: "Imported-User@Example.test", BcryptHash: "$2y$" + strings.TrimPrefix(string(raw), "$2a$"), CreatedAt: created,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if u.Email != "imported-user@example.test" || u.Status != StatusActive {
-		t.Fatalf("账号不对：%+v", u)
-	}
-	if !u.CreatedAt.Equal(created) {
-		t.Fatalf("应保留原注册时间：%v want %v", u.CreatedAt, created)
-	}
-	if _, err := e.svc.Authenticate(ctx, authn.AudiencePublic, "imported-user@example.test", "OldPass123"); err != nil {
-		t.Fatalf("旧口令登录: %v", err)
-	}
-	if legacyCount(t, e, ctx, "user_passwords", u.ID) != 1 {
-		t.Fatal("登录后该有 Argon2id")
-	}
-	if _, err := e.svc.ImportUser(ctx, ImportedUser{Email: "imported-user@example.test", BcryptHash: "x", CreatedAt: created}); err == nil {
-		t.Fatal("同邮箱再迁入该报错")
 	}
 }

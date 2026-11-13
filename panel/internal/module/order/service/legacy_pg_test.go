@@ -8,35 +8,24 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// 迁入的历史订单：重复导入跳过；门户只看自己的；后台可按邮箱搜；销售拆分与续费估算读得到。
+// 迁入的旧系统历史订单（迁入工具已删，表里的数据照旧读）：门户只看自己的；后台可按邮箱搜；销售拆分与续费估算读得到。
 func TestLegacyOrders(t *testing.T) {
 	e, ctx := newEnv(t)
 	a, b := e.mkUser(t, ctx), e.mkUser(t, ctx)
 	paid := time.Now().UTC().Add(-48 * time.Hour)
-	mk := func(id int64, user uuid.UUID, kind, status, total string) LegacyOrderInput {
-		in := LegacyOrderInput{
-			Source: "xboard", SourceOrderID: id, TradeNo: "T" + total + kind + status + user.String()[:4], UserID: user,
-			Kind: kind, Status: status, PlanName: "年卡", Period: "yearly",
-			TotalAmount: decimal.RequireFromString(total), CreatedAt: paid,
-		}
+	mk := func(id int64, user uuid.UUID, kind, status, total string) {
+		var paidAt *time.Time
 		if status != "cancelled" {
-			in.PaidAt = &paid
+			paidAt = &paid
 		}
-		return in
+		e.mustExec(t, ctx, `INSERT INTO legacy_orders (source, source_order_id, trade_no, user_id, kind, status, plan_name, period, total_amount, created_at, paid_at)
+			VALUES ('xboard', ?, ?, ?, ?, ?, '年卡', 'yearly', ?, ?, ?)`,
+			id, "T"+total+kind+status+user.String()[:4], user, kind, status, total, paid, paidAt)
 	}
-	in := []LegacyOrderInput{
-		mk(1, a, "new", "completed", "10.00"),
-		mk(2, a, "renewal", "completed", "20.00"),
-		mk(3, a, "renewal", "cancelled", "99.00"),
-		mk(4, b, "new", "offset", "5.00"),
-	}
-	n, err := e.svc.ImportLegacyOrders(ctx, in)
-	if err != nil || n != 4 {
-		t.Fatalf("导入 n=%d err=%v", n, err)
-	}
-	if n, err = e.svc.ImportLegacyOrders(ctx, in); err != nil || n != 0 {
-		t.Fatalf("重复导入应跳过 n=%d err=%v", n, err)
-	}
+	mk(1, a, "new", "completed", "10.00")
+	mk(2, a, "renewal", "completed", "20.00")
+	mk(3, a, "renewal", "cancelled", "99.00")
+	mk(4, b, "new", "offset", "5.00")
 
 	mine, err := e.svc.MyLegacyOrders(asUser(ctx, a), LegacyFilter{Limit: 10})
 	if err != nil || mine.Total != 3 || len(mine.Orders) != 3 || mine.Orders[0].UserID != uuid.Nil {

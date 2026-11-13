@@ -90,19 +90,6 @@ type Forfeiture struct {
 // TableName 固定表名。
 func (Forfeiture) TableName() string { return "commission_forfeitures" }
 
-// Opening 是 commission_openings 表的一行（只追加）：迁入账号的期初可提现佣金，每人每个来源最多一行。
-type Opening struct {
-	ID          uuid.UUID       `gorm:"column:id;type:uuid;primaryKey"`
-	UserID      uuid.UUID       `gorm:"column:user_id;type:uuid"`
-	Amount      decimal.Decimal `gorm:"column:amount"`
-	Source      string          `gorm:"column:source"`
-	LedgerTxnID uuid.UUID       `gorm:"column:ledger_txn_id;type:uuid"`
-	CreatedAt   time.Time       `gorm:"column:created_at;autoCreateTime"`
-}
-
-// TableName 固定表名。
-func (Opening) TableName() string { return "commission_openings" }
-
 // Override 是 commission_user_overrides 表的一行：按用户单独设的佣金比例与计佣范围（nil 跟全局走）。
 type Override struct {
 	UserID      uuid.UUID  `gorm:"column:user_id;type:uuid;primaryKey"`

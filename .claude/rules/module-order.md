@@ -39,7 +39,7 @@ paths:
   - 券只按套餐限定（`promosvc.Target{UserID, PlanID, Subtotal}`）；新购、续费、叠加、换套餐给套餐 id；充值与流量重置不用券。
   - 续费只许订阅套餐（catalog `UseRenewal` 拒一次性与关了续费的）；续费单的订单行记套餐当前版本，提前续费由配额滚动在新周期开始时切过去，过期恢复当场切。
   - 换套餐剩余价值（`proration.go`，可以跨类型）：原订阅是订阅套餐 `= 本周期付费合计 × 剩余付费时间比`（付费天数先用、赠天最后用，不看流量）；是一次性套餐 `= 本周期付费合计（含叠加单）× min(剩余付费天数比, 剩余付费流量比)`：天数与流量都只算付费单买下的（天数 = 各付费单价格有效天数之和，流量 = 各付费单订单行快照的 total 流量之和），礼品卡叠加送的天数最后用、送的流量不进上限、已用量全记在付费上；付费买下永久的天数比按 1，送成永久的仍按付费天数；不限流量的流量比按 1。向零截断到分，比值交叉相乘。
-  - 迁入订阅（本周期的开通事件是迁入工具写的，没有订单、价格快照 0 元；2026-11-11 用户选「按月价估」）：只限订阅套餐，`loadBases` 在本周期没有付费订单时调 `subs.ImportedPeriodsBySubscriptions` 判断，再用 `catalog.MonthlyPrices` 取套餐在售月价，`basisOf` 把整个本周期按付费算：`PaidSpan = min(周期长, 365 天)`，`Value = 月价 × PaidSpan / 30 天`（向下取到分），所以剩余价值 = 月价 × 剩余付费时间 / 30 天，抵不完的照常退进余额；超出 365 天的部分当赠送最后用、不折钱（有到期日在百年后的迁入订阅，不设上限会退出几万元）。月价是现价、不是旧站实付，只是估价；套餐没有按月价、一次性套餐、迁入后续过费或换过档（周期已重起、有订单）的不走这条，仍按订单算。用例 `service/change_imported_pg_test.go`。
+  - 迁入订阅（本周期最近一条开通事件的 payload 带 `import`，没有订单、价格快照 0 元；迁入工具 2026-11-13 已删、存量还在，用例照这个样子造：0 元 `Provision` 后补一条带 `import` 的开通事件，事件表只追加；2026-11-11 用户选「按月价估」）：只限订阅套餐，`loadBases` 在本周期没有付费订单时调 `subs.ImportedPeriodsBySubscriptions` 判断，再用 `catalog.MonthlyPrices` 取套餐在售月价，`basisOf` 把整个本周期按付费算：`PaidSpan = min(周期长, 365 天)`，`Value = 月价 × PaidSpan / 30 天`（向下取到分），所以剩余价值 = 月价 × 剩余付费时间 / 30 天，抵不完的照常退进余额；超出 365 天的部分当赠送最后用、不折钱（有到期日在百年后的迁入订阅，不设上限会退出几万元）。月价是现价、不是旧站实付，只是估价；套餐没有按月价、一次性套餐、迁入后续过费或换过档（周期已重起、有订单）的不走这条，仍按订单算。用例 `service/change_imported_pg_test.go`。
   - 余额抵扣 `PlanBalance`；换套餐零头免除 `WaiveSmallDue`（仅 upgrade 单，上限 99 分，单独记 `waived_amount`，不并入券折扣）。
 - 换套餐与购买落点：
   - 同一订阅同时只许一张未完结的续费、叠加或变更单（库约束 `orders_one_open_subscription_change` 覆盖 renewal、upgrade、stack，建单先拦截回 409 `ErrOpenChange`）。
@@ -103,13 +103,12 @@ paths:
 - 状态 `completed` / `cancelled` / `offset`（Xboard 2/3/4：已取消、已完成、已折抵），种类 `new` / `renewal` / `upgrade` / `reset_traffic`（Xboard type 1–4）；(来源, 订单 id) 与 (来源, 订单号) 各自唯一，重跑跳过。
 - 读口：门户 `GET v1/legacy-orders`（本人，响应不带用户信息，不收 q、不认 user_id）、后台 `GET v1/legacy-orders`（`q` 搜订单号或邮箱，带 `user_id` / `user_email`；2026-11-11 起可选查询参数 `user_id` 按用户筛，走 `legacy_orders_user_idx`，给用户详情「历史订单」页签用，不是合法 uuid 时与订单列表同样回 422 `fields.user_id`「格式不正确」）；金额整数分。响应里没有支付凭证类字段：`trade_no` 是旧站自己的订单号（不是渠道流水号，门户也原样显示、后台按它搜），`payment_name` 是支付方式名。守卫 `handler/legacy_test.go` 的 `TestAdminLegacyOrdersByUser`、`service/legacy_pg_test.go`。
 - 报表接入：仪表盘销售拆分 `SalesBreakdown` 把 `legacy_orders` 并进去（口径同 `salesOrderCond`：已完成或已折抵、新购/续费/升级、按 `paid_at`；套餐按名字归并）；到期前瞻在订阅没有面板付费订单时用 `LegacyLastPaidByUser`（所有者最近一笔新购或续费）估续费额。
-- 迁入命令 `pandora import-xboard-history --file orders-all.ndjson [--apply]`（`app/import_xboard_history.go`，默认演练后回滚）：订单、佣金记录（按订单号挂到订单上）和邀请码一起写；邮箱对不上账号的行跳过并计数。
+- 写入历史订单的 `ImportLegacyOrders` 与迁入命令 `import-xboard-history` 在 2026-11-13 删除（批 4.9）；表与上面的读口不变，用例直接写表造数据。
 
 ## 迁入账号的期初可提现佣金（V-79，2026-11-05，迁移 00099；用户定「余额和邀请佣金分开，佣金可提现」）
 - 旧站佣金没有面板订单，造不出合法的 `commission_entries`（条目必须挂订单与计提流水）。所以另有只追加表 `commission_openings`（commission 模块属主，每人每个来源最多一行，`id` 即账本交易来源 id），账本新增交易类型 `commission_opening`（借 用户余额 / 贷 可提现佣金，同来源只记一笔，进 `ledger_transactions_source_once_key`）。
 - 唯一的可用佣金口径多一项：`available = 已解冻 + 期初佣金 − 在途提现 − 已打款 − 已转余额 − 注销作废`（`availableFrom`）；门户汇总的 `TotalEarned` 也加上它。提现、转余额、注销作废都读这个口径，期初佣金与普通可提现佣金同池、不区分。
-- 写入口 `Service.ImportOpening(ctx, userID, amount, source)`（`service/opening.go`）：`LockUser` → 拒已注销 → 已迁过则跳过 → 一笔分录同时锁余额与可提现佣金（锁序同手动转余额）→ 写 `commission_openings` → 审计 `commission.opening_imported`。余额不够搬时回 409 `ErrOpeningInsufficient`（迁入的钱已被花掉，需人工核对）。
-- 迁入命令 `pandora import-xboard-commission --file users-new.ndjson [--apply]`（`app/import_xboard_commission.go`，默认演练回滚，重跑安全）：给已迁入、旧站有佣金余额的账号把那部分从余额搬回佣金科目。
+- 写入口 `ImportOpening` 与迁入命令 `import-xboard-commission` 在 2026-11-13 删除（批 4.9，七七云迁入不再重跑）；表、账本交易类型 `commission_opening`、上面的可用口径与审计标签 `commission.opening_imported` 照旧留着读存量。
 - 门户佣金记录列表（entries）看不到期初佣金，只在「可提现」金额里体现。
 
 ## 独立节点购买（`KindNode`；商品属 catalog，授权属 subscription，2026-11-12 4.2b 起在这里拼）

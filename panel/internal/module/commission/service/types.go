@@ -65,7 +65,6 @@ const (
 	ActionWithdrawalPaid      = "withdrawal.paid"
 	ActionTransferredToBal    = "commission.transferred_to_balance"
 	ActionAutoTransferred     = "commission.auto_transferred_to_balance"
-	ActionOpeningImported     = "commission.opening_imported"
 	ActionEntryApproved       = "commission.entry_approved"
 	ActionEntryVoided         = "commission.entry_voided"
 
@@ -81,8 +80,6 @@ const (
 	SourceCommissionTransfer = "commission_transfer"
 	// SourceCommissionForfeiture 是注销时作废可提现佣金的冲回交易来源（commission_forfeitures 的一行）。
 	SourceCommissionForfeiture = "commission_forfeiture"
-	// SourceCommissionOpening 是迁入账号期初可提现佣金的交易来源（commission_openings 的一行）。
-	SourceCommissionOpening = "commission_opening"
 )
 
 // ReasonAccountDeleted 是账号注销时作废佣金、驳回提现记的原因（条目 void_reason、提现 reject_reason、

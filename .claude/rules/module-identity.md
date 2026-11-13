@@ -91,10 +91,10 @@ paths:
 
 ## 迁入账号的旧口令（V-77，2026-11-04，迁移 00093，迁移专用、限期）
 - 从 Xboard 迁来的账号口令是 bcrypt，`user_passwords.phc` 仍只收 Argon2id；迁入的 bcrypt 哈希放 `user_legacy_passwords`（只收 `$2a/b/x/y$`）。`Authenticate` 在账号没有 Argon2id 口令、但有旧哈希时走 `authenticateLegacy`（`service/legacy_password.go`）：用 bcrypt 验（口令超过 72 字节照 PHP 截断），验过先判账号状态（停用回 `ErrAccountInactive`、不换哈希），再在同一个并发名额里算 Argon2id、写 `user_passwords`，触发器 `user_passwords_clear_legacy`（INSERT/UPDATE/DELETE 都触发）同时删旧哈希——所以改密、重置、清除口令之后旧口令不再可用。
-- 旧哈希保留 `LegacyPasswordRetentionDays`（730，用户 11-04 定两年）天，`retention:identity` 清理；超期没登录的账号走找回密码。迁入工具经 `ImportLegacyBcrypt` 写入（账号已有 Argon2id 口令时不要写）。迁移结束、旧哈希清空后，这套兼容代码与表整体删除（不留长期双轨）。
+- 旧哈希保留 `LegacyPasswordRetentionDays`（730，用户 11-04 定两年）天，`retention:identity` 清理；超期没登录的账号走找回密码。写入旧哈希的迁入工具已于 2026-11-13 删除（批 4.9），不再有新的旧哈希写进来；测试里直接写表造数据。迁移结束、旧哈希清空后，这套兼容代码与表整体删除（不留长期双轨）。
 
 ## 迁入的邀请码（V-79，2026-11-05）
-- `Service.ImportInvites` 把旧站邀请码原样写进 `invite_codes`（所有者、访问量、来源渠道 `xboard`；不限次数、不过期；`ON CONFLICT DO NOTHING`，citext 判重），老链接 `/?invite=旧码` 继续能用。旧码是 8 位大小写字母数字，含 0/1/I/L/O，所以 `RecordInviteVisit` 的字符检查放宽到字母数字（新生成的码仍用 31 字符表）。
+- 旧站邀请码迁入时原样写进了 `invite_codes`（所有者、访问量、来源渠道 `xboard`；不限次数、不过期；写入方法 `ImportInvites` 随迁入工具在 2026-11-13 删除），老链接 `/?invite=旧码` 继续能用。旧码是 8 位大小写字母数字，含 0/1/I/L/O，所以 `RecordInviteVisit` 的字符检查放宽到字母数字（新生成的码仍用 31 字符表）。
 - 迁入的码是个人码：设置「邀请码永不失效」关闭时，与别的个人码一样用一次即失效。
 
 ## 风控聚类：共用出口排除（V-80，2026-11-05，借鉴订阅网关的查内鬼功能）

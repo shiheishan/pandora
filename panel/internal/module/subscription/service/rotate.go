@@ -197,7 +197,7 @@ func (s *Service) rotateLocked(ctx context.Context, sub model.Subscription, acto
 	for _, credID := range revoked {
 		s.rtChanged(ctx, tableCredentials, realtime.OpUpdate, credID, sub.UserID)
 	}
-	if err := s.issueCredential(ctx, sub, ""); err != nil {
+	if err := s.issueCredential(ctx, sub); err != nil {
 		return err
 	}
 	id, err := s.repo.RotateProxyUUID(ctx, sub.ID)

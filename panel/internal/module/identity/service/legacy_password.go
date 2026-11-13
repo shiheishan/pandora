@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/google/uuid"
 	"go.uber.org/zap"
 	"golang.org/x/crypto/bcrypt"
 
@@ -24,11 +23,6 @@ const LegacyPasswordRetentionDays = 730
 
 // legacyBcryptMaxBytes 是 bcrypt 只看的口令字节数：PHP 的 password_hash 超出部分静默截断，Go 的实现会报错，这里照 PHP 截。
 const legacyBcryptMaxBytes = 72
-
-// ImportLegacyBcrypt 给账号记下迁入的 bcrypt 哈希（迁入工具用）。账号已有 Argon2id 口令时不写：新口令优先。
-func (s *Service) ImportLegacyBcrypt(ctx context.Context, userID uuid.UUID, hash string, at time.Time) error {
-	return s.repo.UpsertLegacyPassword(ctx, userID, "bcrypt", hash, at)
-}
 
 // verifyLegacyBcrypt 核对口令与 bcrypt 哈希；哈希本身坏了按不匹配处理并记警告。
 func verifyLegacyBcrypt(ctx context.Context, password, hash string) bool {
