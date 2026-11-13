@@ -100,7 +100,7 @@ h1{font-size:20px;margin:8px 0 2px}
 </head>
 <body>
 <main>
-<h1>{{.SiteName}}</h1>
+<h1>{{if .Label}}{{.Label}}{{else}}{{.SiteName}}{{end}}</h1>
 <div class="sub">{{.PlanName}}</div>
 <section class="card">
 {{if .HasTotal}}<div class="row"><span>已用 {{.UsedText}} / {{.TotalTxt}}</span><span>到期 {{.ExpireText}}</span></div><div class="bar"><i data-pct="{{.Percent}}" id="pct"></i></div>
