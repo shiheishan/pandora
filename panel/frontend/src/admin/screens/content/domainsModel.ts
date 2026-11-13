@@ -37,6 +37,7 @@ export const subscriptionHostsSchema = z.object({
       id: z.string(),
       name: z.string(),
       is_default: z.boolean(),
+      is_reseller: z.boolean(),
       domains: z.array(z.object({ base_url: z.string(), weight: z.number().int() })),
       user_group_ids: z.array(z.string()),
     }),
@@ -51,9 +52,10 @@ export const paymentBaseSchema = z.object({
   public_base_url: z.string(),
 })
 
-/** 订阅域名能不能在这里直接改：没有分组，或只有一个分组且至多一个域名；返回当前基址（没有为空串） */
+/** 订阅域名能不能在这里直接改：没有分组，或只有一个分组且至多一个域名（分销专用组不在这里改）；返回当前基址（没有为空串） */
 export function simpleSubscription(groups: SubscriptionGroups): { editable: boolean; baseUrl: string } {
   if (groups.length === 0) return { editable: true, baseUrl: '' }
+  if (groups.some((g) => g.is_reseller)) return { editable: false, baseUrl: '' }
   const only = groups.length === 1 ? groups[0] : undefined
   if (only && only.domains.length <= 1) return { editable: true, baseUrl: only.domains[0]?.base_url ?? '' }
   return { editable: false, baseUrl: '' }
@@ -62,10 +64,10 @@ export function simpleSubscription(groups: SubscriptionGroups): { editable: bool
 /** 把唯一的一个域名改成 baseUrl（空串 = 清掉，订阅回到沿用官网域名）后的整份 PUT 内容；没有分组时建一个默认组 */
 export function subscriptionSaveBody(groups: SubscriptionGroups, baseUrl: string) {
   const domains = baseUrl ? [{ base_url: baseUrl, weight: groups[0]?.domains[0]?.weight ?? 100 }] : []
-  if (groups.length === 0) return { groups: domains.length ? [{ name: '默认', is_default: true, domains, user_group_ids: [] as string[] }] : [] }
+  if (groups.length === 0) return { groups: domains.length ? [{ name: '默认', is_default: true, is_reseller: false, domains, user_group_ids: [] as string[] }] : [] }
   const g = groups[0]
   if (!g) return { groups: [] }
-  return { groups: [{ name: g.name, is_default: g.is_default, domains, user_group_ids: g.user_group_ids }] }
+  return { groups: [{ name: g.name, is_default: g.is_default, is_reseller: g.is_reseller, domains, user_group_ids: g.user_group_ids }] }
 }
 
 /** 取地址里的主机名（小写、去协议与端口）；取不出来为空 */

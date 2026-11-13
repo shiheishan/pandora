@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { href } from '../../../core/router'
 import { signOut, useRuntime } from '../../../shell/runtime'
 import { Avatar, Icon, Num, cx } from '../../kit'
-import { HOME_PAGE, PAGE_ICONS, PAGES, SIDE_GROUPS, WIDE_PAGES, pagePath, sideOwner } from '../../pages'
+import { HOME_PAGE, PAGE_ICONS, PAGES, SIDE_GROUPS, WIDE_PAGES, pagePath, sideOwner, visibleGroup } from '../../pages'
+import { useResellerEntry } from '../../reseller-entry'
 import {
   NavCount,
   ScreenOutlet,
@@ -93,6 +94,7 @@ export function Shell() {
   const side = sideOwner(page)
   const title = head?.title ?? PAGES[page]
   const offscreen = !desktop && !drawer
+  const showReseller = useResellerEntry()
 
   return (
     <div className={css.app}>
@@ -110,7 +112,7 @@ export function Shell() {
           {SIDE_GROUPS.map((group, i) => (
             <div key={i} className={css.navGroup}>
               {GROUP_LABELS[i] && <div className={css.groupLabel}>{GROUP_LABELS[i]}</div>}
-              {group.map((key) => {
+              {visibleGroup(group, showReseller).map((key) => {
                 return (
                   <a
                     key={key}

@@ -24,6 +24,7 @@ const SUBTITLES: Readonly<Partial<Record<PageKey, string>>> = {
   orders: '查看和管理你的订单',
   wallet: '余额、充值与礼品卡',
   referral: '邀请好友注册使用，获取佣金收入',
+  reseller: '批量开套餐，管理卖出去的每一份',
   tickets: '遇到问题？提交工单联系我们',
   messages: '站内公告与通知',
   help: '使用教程与常见问题',
@@ -48,7 +49,7 @@ const NAV: readonly NavItem[] = [
 /** 导航高亮：确认页算商店；订单、钱包、消息、工单、账号安全都收在「更多」里 */
 export function navOwner(page: PageKey): PageKey {
   if (page === 'checkout') return 'plans'
-  if (page === 'orders' || page === 'wallet' || page === 'messages' || page === 'tickets' || page === 'account') return 'me'
+  if (page === 'orders' || page === 'wallet' || page === 'reseller' || page === 'messages' || page === 'tickets' || page === 'account') return 'me'
   return page
 }
 

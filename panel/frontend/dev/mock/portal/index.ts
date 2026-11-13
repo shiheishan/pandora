@@ -9,6 +9,7 @@ import { overview } from './overview.ts'
 import { plans } from './plans.ts'
 import { quote } from './quote.ts'
 import { referral } from './referral.ts'
+import { reseller } from './reseller.ts'
 import { subdomains } from './subdomains.ts'
 import { subs } from './subs.ts'
 import { tickets } from './tickets.ts'
@@ -25,6 +26,7 @@ export const PORTAL_MODULES: readonly MockModule[] = [
   orders,
   wallet,
   referral,
+  reseller,
   tickets,
   messages,
   help,

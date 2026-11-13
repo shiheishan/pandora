@@ -17,6 +17,7 @@ const LOADERS: Readonly<Record<PageKey, Loader>> = {
   orders: () => import('./orders'),
   wallet: () => import('./wallet'),
   referral: () => import('./referral'),
+  reseller: () => import('./reseller'),
   tickets: () => import('./tickets'),
   messages: () => import('./messages'),
   help: () => import('./help'),

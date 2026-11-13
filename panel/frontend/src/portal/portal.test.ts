@@ -17,7 +17,7 @@ import {
   INVITE_STORAGE_KEY,
 } from './entry-links'
 import { hasServerHome, setHomeHidden, HOME_ATTR } from './home'
-import { HIDDEN_TITLE_PAGES, PAGES, SIDE_GROUPS, TAB_PAGES, WIDE_PAGES, resolvePage, sideOwner, tabLabel, tabOwner } from './pages'
+import { HIDDEN_TITLE_PAGES, PAGES, SIDE_GROUPS, TAB_PAGES, WIDE_PAGES, resolvePage, sideOwner, tabLabel, tabOwner, visibleGroup } from './pages'
 import { displayName } from './queries'
 
 describe('pages', () => {
@@ -45,13 +45,15 @@ describe('pages', () => {
     expect(resolvePage('/orders', { desktop: true }).page).toBe('orders')
   })
 
-  it('侧栏三组、底部标签栏四项（样稿 v5）', () => {
+  it('侧栏三组、底部标签栏四项（样稿 v5）；分销中心只在开放或已是分销商时显示', () => {
     expect(SIDE_GROUPS.map((g) => g.map((p) => PAGES[p]))).toEqual([
       ['我的套餐', '选购', '钱包'],
-      ['订单', '邀请返利'],
+      ['订单', '邀请返利', '分销中心'],
       ['消息', '工单支持', '帮助中心', '账号安全'],
     ])
     expect(TAB_PAGES.map(tabLabel)).toEqual(['套餐', '选购', '钱包', '我的'])
+    expect(visibleGroup(SIDE_GROUPS[1]!, false)).toEqual(['orders', 'referral'])
+    expect(visibleGroup(SIDE_GROUPS[1]!, true)).toEqual(['orders', 'referral', 'reseller'])
   })
 
   it('高亮：确认页都不亮，手机上「我的」收下其余页面', () => {

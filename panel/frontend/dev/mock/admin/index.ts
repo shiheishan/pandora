@@ -12,6 +12,7 @@ import { marketing } from './marketing.ts'
 import { nodeCoverHostsModule } from './node-cover-hosts.ts'
 import { nodes } from './nodes.ts'
 import { plans } from './plans.ts'
+import { reseller } from './reseller.ts'
 import { security } from './security.ts'
 import { setup } from './setup.ts'
 import { signupSettings } from './signup-settings.ts'
@@ -29,6 +30,7 @@ export const ADMIN_MODULES: readonly MockModule[] = [
   plans,
   billing,
   marketing,
+  reseller,
   nodes,
   defense,
   guard,

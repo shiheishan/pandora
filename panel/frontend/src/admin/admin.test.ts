@@ -189,8 +189,8 @@ describe('nav groups', () => {
       if (title === null) continue
       for (const k of mods) expect(MODULES[k].group).toBe(title)
     }
-    // 11-10 样稿：侧栏 12 项分三组，安全在底部单列；分组里每个模块页签 ≤ 4（设置例外）
-    expect(NAV_GROUPS.map(([t, mods]) => [t, mods.length])).toEqual([[null, 1], ['经营', 6], ['网络', 3], ['系统', 2]])
+    // 11-10 样稿：侧栏分三组（11-13 经营组加「分销」，共 13 项），安全在底部单列；分组里每个模块页签 ≤ 4（设置例外）
+    expect(NAV_GROUPS.map(([t, mods]) => [t, mods.length])).toEqual([[null, 1], ['经营', 7], ['网络', 3], ['系统', 2]])
     expect(NAV_FOOT).toEqual(['security'])
     for (const [, mods] of NAV_GROUPS) for (const k of mods) if (k !== 'system') expect(MODULES[k].tabs?.length ?? 0, k).toBeLessThanOrEqual(4)
   })

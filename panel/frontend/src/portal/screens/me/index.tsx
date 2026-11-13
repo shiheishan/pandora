@@ -12,6 +12,7 @@ import { useTheme, setTheme } from '../../../core/theme'
 import { formatMoney } from '../../../core/format'
 import { signOut, useRuntime } from '../../../shell/runtime'
 import { Segmented } from '../../../ui'
+import { useResellerEntry } from '../../reseller-entry'
 import { useTickets } from '../tickets/api'
 import css from './Me.module.css'
 
@@ -29,6 +30,7 @@ export default function Me() {
   const theme = useTheme()
   // 「N 张客服已回复」：与工单列表的「客服已回复」标签同口径（status = pending_user，用户回复或关闭前一直算）；0 张只写标题
   const replied = useTickets().data?.filter((t) => t.status === 'pending_user').length ?? 0
+  const showReseller = useResellerEntry()
 
   return (
     <>
@@ -83,6 +85,7 @@ export default function Me() {
 
       {/* 分组行 */}
       <Rows className={css.rows}>
+        {showReseller && <Row href={href('/reseller')} icon="shop" title="分销中心" sub="批量开套餐，卖给你的客户" />}
         <Row href={href('/help')} icon="help" title="帮助中心" />
         <Row href={href('/account')} icon="shield" title="账号安全" sub="密码、登录的设备、Telegram" />
         <Row

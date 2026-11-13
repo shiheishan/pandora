@@ -4,6 +4,7 @@ export type ModuleKey =
   | 'billing'
   | 'plans'
   | 'marketing'
+  | 'reseller'
   | 'tickets'
   | 'content'
   | 'nodes'
@@ -58,6 +59,15 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
     tabs: [
       ['coupons', '优惠券'],
       ['gifts', '礼品卡'],
+    ],
+  },
+  reseller: {
+    title: '分销',
+    group: '经营',
+    tabs: [
+      ['applications', '申请审核'],
+      ['resellers', '分销商'],
+      ['settings', '分销设置'],
     ],
   },
   tickets: { title: '工单', group: '经营', fullBleed: true },
@@ -118,7 +128,7 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
  */
 export const NAV_GROUPS: ReadonlyArray<readonly [string | null, readonly ModuleKey[]]> = [
   [null, ['dash']],
-  ['经营', ['users', 'billing', 'plans', 'marketing', 'tickets', 'content']],
+  ['经营', ['users', 'billing', 'plans', 'marketing', 'reseller', 'tickets', 'content']],
   ['网络', ['nodes', 'servers', 'subscription']],
   ['系统', ['payment', 'system']],
 ]

@@ -15,9 +15,11 @@ import {
   sideOwner,
   tabLabel,
   tabOwner,
+  visibleGroup,
   type PageKey,
 } from './pages'
 import { useActivePlanName } from './queries'
+import { useResellerEntry } from './reseller-entry'
 import { NavCount, ScreenOutlet, navCount, useAccountMenu, useDesktop, useHeadSlot, useShellData } from './shell-common'
 import { useShellRoute } from './shell-route'
 import css from './Shell.module.css'
@@ -126,6 +128,7 @@ export function Shell() {
   const side = sideOwner(page)
   const tab = tabOwner(page)
   const meTabAlert = unread > 0 || (pending != null && pending > 0)
+  const showReseller = useResellerEntry()
 
   const back = () => goBack(head?.parent ?? pagePath(HOME_PAGE))
 
@@ -138,7 +141,7 @@ export function Shell() {
         <nav className={css.nav} aria-label="主导航">
           {SIDE_GROUPS.map((group, i) => (
             <div key={i} className={css.navGroup}>
-              {group.map((key) => {
+              {visibleGroup(group, showReseller).map((key) => {
                 const aria = sideLinkAriaLabel(key, pending, unread)
                 return (
                   <a

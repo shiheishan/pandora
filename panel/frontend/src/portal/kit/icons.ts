@@ -30,6 +30,7 @@ import {
   Shield01Icon,
   ShoppingBag01Icon,
   SmartPhone01Icon,
+  Store01Icon,
   TelegramIcon,
   Tick02Icon,
   UnfoldMoreIcon,
@@ -75,6 +76,8 @@ export const ICONS = {
   // 左侧栏外框（Vitayr / aurora）手机抽屉的开与关
   menu: Menu01Icon,
   close: Cancel01Icon,
+  // 分销中心
+  shop: Store01Icon,
 } as const satisfies Record<string, IconSvgElement>
 
 export type IconName = keyof typeof ICONS
