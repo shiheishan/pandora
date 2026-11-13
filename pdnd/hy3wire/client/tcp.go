@@ -25,7 +25,12 @@ const (
 // DialTCP 经这条连接开一条到 addr（host:port）的 TCP 代理流。请求立即发出；服务端
 // 的响应在第一次 Read 时读（服务端可能等上游有数据才回），拒绝在那时报错。
 func (c *Client) DialTCP(ctx context.Context, addr string) (net.Conn, error) {
-	stream, err := c.conn.OpenStreamSync(ctx)
+	paths := c.livePaths()
+	if len(paths) == 0 {
+		return nil, net.ErrClosed
+	}
+	conn := paths[0].conn
+	stream, err := conn.OpenStreamSync(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +43,7 @@ func (c *Client) DialTCP(ctx context.Context, addr string) (net.Conn, error) {
 		_ = stream.Close()
 		return nil, err
 	}
-	return &tcpConn{Stream: stream, reader: bufio.NewReader(stream), local: c.conn.LocalAddr(), remote: c.conn.RemoteAddr()}, nil
+	return &tcpConn{Stream: stream, reader: bufio.NewReader(stream), local: conn.LocalAddr(), remote: conn.RemoteAddr()}, nil
 }
 
 func readTCPResponse(r *bufio.Reader) error {

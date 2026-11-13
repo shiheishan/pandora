@@ -43,6 +43,8 @@ func run() error {
 	tcpTarget := flag.String("tcp", "www.example.com:80", "TCP 测试目标")
 	udpTarget := flag.String("udp", "1.1.1.1:53", "UDP（DNS）测试目标")
 	timeout := flag.Duration("timeout", 15*time.Second, "总时限")
+	fecGroup := flag.Int("fec", 0, "FEC 组大小（-caps 含 fec 时用，0 为缺省 8）")
+	mp := flag.Bool("mp", false, "再开一条路径并进会话组（-caps 要含 mp）")
 	flag.Parse()
 	if *server == "" || *passwordFile == "" {
 		return errors.New("-server 与 -password-file 必填")
@@ -69,12 +71,23 @@ func run() error {
 	defer cancel()
 
 	start := time.Now()
-	client, err := hy3client.Dial(ctx, hy3client.Options{Server: *server, Password: password, Obfs2Password: obfs2, TLS: tlsConf, Caps: declared})
+	client, err := hy3client.Dial(ctx, hy3client.Options{Server: *server, Password: password, Obfs2Password: obfs2, TLS: tlsConf, Caps: declared, FECGroup: *fecGroup})
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)
 	}
 	defer client.Close()
 	fmt.Printf("auth ok in %v, caps=%q\n", time.Since(start).Round(time.Millisecond), client.Caps.String())
+	if *mp {
+		// 第二条路径：另开一个本地 UDP socket（真机上是另一张网卡）并进同一个会话组。
+		if err := client.AddPath(ctx, hy3client.Options{Server: *server, Password: password, Obfs2Password: obfs2, TLS: tlsConf, Caps: declared, FECGroup: *fecGroup}); err != nil {
+			return fmt.Errorf("add path: %w", err)
+		}
+		fmt.Println("multipath: second path joined")
+	}
+	if client.Caps.Has(hy3wire.CapPortPool) {
+		ports, interval, err := client.PortPool()
+		fmt.Printf("port pool: %v every %v (err=%v)\n", ports, interval, err)
+	}
 
 	if err := probeTCP(ctx, client, *tcpTarget); err != nil {
 		return fmt.Errorf("tcp: %w", err)
@@ -82,6 +95,8 @@ func run() error {
 	if err := probeUDP(ctx, client, *udpTarget); err != nil {
 		return fmt.Errorf("udp: %w", err)
 	}
+	stats := client.QUIC(0).ConnectionStats()
+	fmt.Printf("rtt %v, lost %d, fec recovered %d\n", stats.SmoothedRTT.Round(time.Millisecond), stats.PacketsLost, client.FECRecovered())
 	return nil
 }
 

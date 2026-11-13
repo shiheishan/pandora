@@ -58,9 +58,13 @@ type ServiceOptions struct {
 	// Obfs2Password 非空时用 HY3 的 obfs2 混淆（hy3wire/obfs2.go），与 Salamander 互斥。
 	// 开了它的入站只有 HY3 客户端能连；能力位里自动带上 obfs2。
 	Obfs2Password string
-	TLSConfig     aTLS.ServerConfig
-	UDPDisabled   bool
-	UDPTimeout    time.Duration
+	// PortPool 是 HY3 portpool 能挑的端口（主端口加跳跃端口），PortPoolInterval 是
+	// 建议客户端换端口的间隔。没协商 portpool 时不用。
+	PortPool         []uint16
+	PortPoolInterval time.Duration
+	TLSConfig        aTLS.ServerConfig
+	UDPDisabled      bool
+	UDPTimeout       time.Duration
 	// UDPQueueSize 是每个 UDP 会话的接收队列长度，非正值用 DefaultUDPQueueSize。
 	UDPQueueSize int
 	// PreAuthHeaderTimeout 是认证前每条请求流读请求头的时限（Pandora 改动），超时只拒
@@ -92,9 +96,14 @@ type Service[U comparable] struct {
 	brutalCapBPS          uint64
 	// brutalBudget 在 BrutalCapBPS > 0 时建：cap 是每用户总预算，按该用户当前
 	// 的连接数平分（brutal_budget.go），防同一用户开多条连接绕过封顶。
-	brutalBudget         *brutalBudget[U]
-	salamanderPassword   string
-	obfs2                *obfs2Obfs
+	brutalBudget       *brutalBudget[U]
+	salamanderPassword string
+	obfs2              *obfs2Obfs
+	// HY3 的 portpool 与 mp（hy3_negotiate.go、hy3_link.go）。portPoolSecret 按进程随机。
+	portPool             []uint16
+	portPoolInterval     time.Duration
+	portPoolSecret       []byte
+	mpGroups             mpRegistry[U]
 	tlsConfig            aTLS.ServerConfig
 	quicConfig           *quic.Config
 	userAccess           sync.RWMutex
@@ -191,6 +200,20 @@ func NewService[U comparable](options ServiceOptions) (*Service[U], error) {
 	}
 	if options.BrutalCapBPS > 0 {
 		service.brutalBudget = newBrutalBudget[U]()
+	}
+	if options.ServerCaps.Has(hy3wire.CapPortPool) {
+		if len(options.PortPool) < 2 {
+			return nil, E.New("hysteria2: hy3 portpool needs hop ports")
+		}
+		service.portPool = append([]uint16(nil), options.PortPool...)
+		service.portPoolInterval = options.PortPoolInterval
+		if service.portPoolInterval <= 0 {
+			service.portPoolInterval = 30 * time.Second
+		}
+		service.portPoolSecret = make([]byte, 32)
+		if _, err := rand.Read(service.portPoolSecret); err != nil {
+			return nil, err
+		}
 	}
 	if options.Obfs2Password != "" {
 		if options.SalamanderPassword != "" {
@@ -356,12 +379,20 @@ const (
 
 func (s *Service[U]) handleConnection(connection *quic.Conn) {
 	session := &serverSession[U]{
-		Service:    s,
-		ctx:        s.ctx,
-		quicConn:   connection,
-		connDone:   make(chan struct{}),
-		udpConnMap: make(map[uint32]*udpPacketConn),
+		Service:  s,
+		ctx:      s.ctx,
+		quicConn: connection,
+		connDone: make(chan struct{}),
+		link:     &connLink{conn: connection},
+		udp:      newUDPTable(),
 	}
+	// HY3：连接结束时退出会话组（组里还有别的成员就不收尾 UDP 会话）、停 FEC 补发计时。
+	defer func() {
+		session.closeUDPSessions()
+		if session.link.fec != nil {
+			session.link.fec.Close()
+		}
+	}()
 	// 连接结束（含认证后断开）时把这条连接从每用户预算里摘掉，剩下的连接重新平分。
 	if s.brutalBudget != nil {
 		defer func() {
@@ -514,10 +545,13 @@ type serverSession[U comparable] struct {
 	preAuthAccess   sync.Mutex
 	preAuthInflight int
 	preAuthIdle     *time.Timer
-	udpAccess       sync.RWMutex
-	// udpClosed 由 closeUDPSessions 在 udpAccess 内置位，此后不再建会话（Pandora 改动）。
-	udpClosed  bool
-	udpConnMap map[uint32]*udpPacketConn
+	// udp 是这条连接的 UDP 会话表；并进 HY3 会话组后换成组的那份（Pandora 改动，hy3_link.go）。
+	udp *udpTable
+	// link 是这条连接的 DATAGRAM 出口；fecDec 是协商了 HY3 fec 时的上行收端，只在
+	// loopMessages 里用；mp 是所在的会话组。三者都在认证时定下、之后不变。
+	link   *connLink
+	fecDec *hy3wire.FECDecoder
+	mp     *mpGroup[U]
 	// destCache 只在 loopMessages 里用（Pandora 改动）。
 	destCache destinationCache
 	// brutalUser / brutalMember 是这条连接在每用户带宽预算里的登记（Pandora 改动，
@@ -622,6 +656,9 @@ func (s *serverSession[U]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			RxAuto:     rxAuto,
 		})
 		writeHY3Headers(w.Header(), clientCaps&s.serverCaps, s.receiveBPS, s.serverCaps)
+		if err := s.negotiateHY3(w.Header(), r.Header, clientCaps&s.serverCaps); err != nil {
+			s.logger.Error(E.Cause(err, "negotiate hy3"))
+		}
 		w.WriteHeader(protocol.StatusAuthOK)
 		if s.ctx.Done() != nil {
 			go func() {
@@ -698,20 +735,16 @@ func (s *serverSession[U]) closeWithError(err error) {
 // closeUDPSessions 在连接断开时关掉挂在它上面的全部 UDP 会话（Pandora 改动）。
 // 会话的 ctx 派生自服务而不是这条连接，上游不关的话要等 udpTimeout（缺省 5 分钟）
 // 空闲才收尾：期间一直占着上游 socket、转发 goroutine、在线设备与每用户会话名额，
-// 客户端早已断开却仍按在线上报。Close 里的 onDestroy 自己拿 udpAccess，这里先拷出再关。
+// 客户端早已断开却仍按在线上报。
+//
+// 在 HY3 会话组里时只退出组：组里还有别的成员，会话照常（下行改走别的成员），最后
+// 一个成员走了才关。连接结束时会调两次（closeWithError 与 handleConnection 收尾），
+// 两次都安全。
 func (s *serverSession[U]) closeUDPSessions() {
-	s.udpAccess.Lock()
-	// 置标记与拷列表在同一把锁里：TUIC 的 quic 中继模式在各单向流的 goroutine 里也会
-	// 建会话，标记挡住拷贝之后才到的插入（handleUDPMessage）。
-	s.udpClosed = true
-	conns := make([]*udpPacketConn, 0, len(s.udpConnMap))
-	for _, conn := range s.udpConnMap {
-		conns = append(conns, conn)
+	if s.mp != nil && !s.mpGroups.leave(s.mp, s) {
+		return
 	}
-	s.udpAccess.Unlock()
-	for _, conn := range conns {
-		_ = conn.Close()
-	}
+	s.udp.closeAll()
 }
 
 type serverConn struct {

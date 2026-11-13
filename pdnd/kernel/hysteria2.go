@@ -131,8 +131,16 @@ func (a *hysteria2Adapter) Validate(spec InboundSpec) error {
 	if _, err := hysteria2AdaptiveBrutal(spec.Config.Raw); err != nil {
 		return err
 	}
-	if _, err := hysteria2ServerCaps(spec.Config.Raw); err != nil {
+	caps, err := hysteria2ServerCaps(spec.Config.Raw)
+	if err != nil {
 		return err
+	}
+	if _, _, err := hysteria2PortPool(spec.Config.Raw, spec.Config.Port, caps); err != nil {
+		return err
+	}
+	// obfs2 在混淆类型里开，能力位由服务端自动带上；只写在 hy3_caps 里等于谎报。
+	if typ, _, _ := hysteria2Obfs(spec.Config.Raw); caps.Has(hy3wire.CapObfs2) && typ != hy2.ObfsTypeObfs2 {
+		return fmt.Errorf("hysteria2 hy3_caps obfs2 requires obfs.type obfs2")
 	}
 	if value, exists := spec.Config.Raw["udp_timeout"]; exists {
 		if _, err := parseHysteriaDuration(value); err != nil {
@@ -254,6 +262,34 @@ func hysteria2Obfs(raw map[string]any) (typ, password string, err error) {
 	return typ, password, nil
 }
 
+// hysteria2PortPool 给 HY3 portpool 取候选端口（主端口加跳跃端口）与换端口间隔
+// （hop_interval，缺省 30s）。声明了 portpool 却没配跳跃端口时报错：没有端口可分。
+func hysteria2PortPool(raw map[string]any, mainPort int, caps hy3wire.Capability) ([]uint16, time.Duration, error) {
+	if !caps.Has(hy3wire.CapPortPool) {
+		return nil, 0, nil
+	}
+	hop, err := parseHysteria2HopPorts(base.RawString(raw, "hop_ports"), mainPort)
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(hop) == 0 {
+		return nil, 0, fmt.Errorf("hysteria2 hy3_caps portpool requires hop_ports")
+	}
+	pool := []uint16{uint16(mainPort)}
+	for _, p := range hop {
+		pool = append(pool, uint16(p))
+	}
+	interval := 30 * time.Second
+	if s := strings.TrimSpace(base.RawString(raw, "hop_interval")); s != "" {
+		d, err := time.ParseDuration(s)
+		if err != nil || d <= 0 {
+			return nil, 0, fmt.Errorf("hysteria2 hop_interval: invalid duration %q", s)
+		}
+		interval = d
+	}
+	return pool, interval, nil
+}
+
 // hysteria2ServerCaps 读可选的 hy3_caps（逗号分隔的能力名）。空表示不协商，
 // 认证响应不带 Hysteria-Caps 头，行为与 HY2 完全一致。未知能力名报错，
 // 避免拼错后被静默忽略。
@@ -313,7 +349,13 @@ func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks
 	}
 	adaptiveBrutal, _ := hysteria2AdaptiveBrutal(spec.Config.Raw)
 	serverCaps, _ := hysteria2ServerCaps(spec.Config.Raw)
+	portPool, portPoolInterval, err := hysteria2PortPool(spec.Config.Raw, spec.Config.Port, serverCaps)
+	if err != nil {
+		cancel()
+		return err
+	}
 	service, err := hy2.NewService[int](hy2.ServiceOptions{
+		PortPool: portPool, PortPoolInterval: portPoolInterval,
 		Context: ctx, Logger: newSingConnErrorLogger(connErr, nil), SendBPS: uint64(up) * hysteria.MbpsToBps,
 		ReceiveBPS: uint64(down) * hysteria.MbpsToBps, IgnoreClientBandwidth: ignoreClientBandwidth, SalamanderPassword: salamander,
 		Obfs2Password: obfs2, ServerCaps: serverCaps, AdaptiveBrutal: adaptiveBrutal, BrutalCapBPS: capBPS,

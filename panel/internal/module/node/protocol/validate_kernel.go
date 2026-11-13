@@ -36,6 +36,32 @@ func hy3CapsProblem(value string) string {
 	return ""
 }
 
+// hy3CapsDependencyProblem 查能力之间的前提（与 pdnd kernel/hysteria2.go 同口径）：
+// portpool 要有跳跃端口可分；obfs2 由混淆类型开，只写在能力里等于谎报。
+func hy3CapsDependencyProblem(caps string, hopPorts json.RawMessage, obfs map[string]any) string {
+	has := func(name string) bool {
+		for _, part := range strings.Split(caps, ",") {
+			if strings.TrimSpace(part) == name {
+				return true
+			}
+		}
+		return false
+	}
+	if has("portpool") {
+		var ports string
+		if json.Unmarshal(hopPorts, &ports) != nil || strings.TrimSpace(ports) == "" {
+			return "端口池（portpool）要先填端口跳跃范围"
+		}
+	}
+	if has("obfs2") {
+		typ, _ := obfs["type"].(string)
+		if !strings.EqualFold(strings.TrimSpace(typ), "obfs2") {
+			return "obfs2 在「混淆类型」里选，不用写进能力协商"
+		}
+	}
+	return ""
+}
+
 // validateKernelShape 校验一次协议写入。未填协议类型的草稿返回 version 0；
 // 已填的必须是当前服务端 schema。
 func validateKernelShape(nodeType string, port int, raw json.RawMessage) (int, map[string]string) {
@@ -217,6 +243,8 @@ func validateKernelShape(nodeType string, port int, raw json.RawMessage) (int, m
 			fields["protocol_config.adaptive_brutal"] = "自适应 Brutal 与强制 BBR 不能同时开：前者按实测丢包调速率，后者忽略客户端带宽"
 		}
 		if problem := hy3CapsProblem(cfg.Hy3Caps); problem != "" {
+			fields["protocol_config.hy3_caps"] = problem
+		} else if problem := hy3CapsDependencyProblem(cfg.Hy3Caps, cfg.HopPorts, cfg.Obfs); problem != "" {
 			fields["protocol_config.hy3_caps"] = problem
 		}
 		if cfg.Obfs != nil {

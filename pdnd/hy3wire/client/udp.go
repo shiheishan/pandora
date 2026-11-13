@@ -8,6 +8,7 @@ import (
 	"net"
 	"sync"
 
+	"github.com/aegispanel/nodeagent/hy3wire"
 	"github.com/sagernet/quic-go"
 	"github.com/sagernet/quic-go/quicvarint"
 )
@@ -22,8 +23,6 @@ const (
 	udpQueue = 256
 	// defragSlots 是每个会话同时重组中的分片包上限。
 	defragSlots = 8
-	// datagramMargin 与服务端 nativewire/dgram 的 AckMargin 同值。
-	datagramMargin = 64
 )
 
 // ErrUDPDisabled 表示服务端没开 UDP。
@@ -35,7 +34,8 @@ type UDPPacket struct {
 	Data []byte
 }
 
-// UDPSession 是一个代理 UDP 会话（对应服务端一个上游 socket）。
+// UDPSession 是一个代理 UDP 会话（对应服务端一个上游 socket）。多路径时会话属于
+// 整个会话组，哪条连接都能收发。
 type UDPSession struct {
 	client   *Client
 	id       uint32
@@ -44,6 +44,10 @@ type UDPSession struct {
 	recv     chan UDPPacket
 	done     chan struct{}
 	once     sync.Once
+	// dup 只在冗余多路径时有：服务端在每条连接上各发一份，去重。
+	dup *hy3wire.DupFilter
+	// fragMu 保护分片重组（多路径时几条连接的收包 goroutine 都会进来）。
+	fragMu   sync.Mutex
 	frags    [defragSlots]fragSlot
 	nextSlot int
 }
@@ -60,10 +64,12 @@ func (c *Client) ListenUDP() (*UDPSession, error) {
 	if !c.udpEnabled {
 		return nil, ErrUDPDisabled
 	}
-	c.recvOnce.Do(func() { go c.receiveLoop() })
 	c.udpMu.Lock()
 	defer c.udpMu.Unlock()
 	s := &UDPSession{client: c, id: c.udpNextID, recv: make(chan UDPPacket, udpQueue), done: make(chan struct{})}
+	if c.redundant {
+		s.dup = new(hy3wire.DupFilter)
+	}
 	c.udpNextID++
 	c.udpByID[s.id] = s
 	return s, nil
@@ -81,21 +87,15 @@ func (s *UDPSession) WriteTo(data []byte, addr string) error {
 		b = quicvarint.Append(b, uint64(len(addr)))
 		return append(b, addr...)
 	}
-	whole := append(header(0, 1), data...)
-	err := s.client.sendDatagram(whole)
-	var tooLarge *quic.DatagramTooLargeError
-	if !errors.As(err, &tooLarge) {
-		return err
+	limit := s.client.datagramSize()
+	if len(header(0, 1))+len(data) <= limit {
+		return s.client.sendDatagram(append(header(0, 1), data...))
 	}
-	// 留 datagramMargin：贴着上限的 DATAGRAM 碰上同包要带 ACK 时装不下，quic-go 会丢。
-	chunk := int(tooLarge.MaxDatagramPayloadSize) - datagramMargin - len(header(0, 1))
-	if chunk <= 0 {
-		return err
+	chunk := limit - len(header(0, 1))
+	if chunk <= 0 || (len(data)+chunk-1)/chunk > 255 {
+		return &quic.DatagramTooLargeError{MaxDatagramPayloadSize: int64(limit)}
 	}
 	count := (len(data) + chunk - 1) / chunk
-	if count > 255 {
-		return err
-	}
 	for i := 0; i < count; i++ {
 		part := data[i*chunk : min((i+1)*chunk, len(data))]
 		if err := s.client.sendDatagram(append(header(uint8(i), uint8(count)), part...)); err != nil {
@@ -114,7 +114,7 @@ func (s *UDPSession) ReadFrom(ctx context.Context) (UDPPacket, error) {
 		return UDPPacket{}, net.ErrClosed
 	case <-ctx.Done():
 		return UDPPacket{}, ctx.Err()
-	case <-s.client.conn.Context().Done():
+	case <-s.client.closed:
 		return UDPPacket{}, io.EOF
 	}
 }
@@ -130,17 +130,55 @@ func (s *UDPSession) Close() error {
 	return nil
 }
 
-func (c *Client) sendDatagram(b []byte) error {
-	return c.conn.SendDatagram(b)
+// datagramSize 是单条消息（含消息头）整包能发的上限：各条活着的连接里最小的
+// （冗余模式下每条都要装得下），开了 FEC 的再扣 FEC 开销。
+func (c *Client) datagramSize() int {
+	size := 0
+	for _, p := range c.livePaths() {
+		s := p.limit.Size(p.conn)
+		if p.fecEnc != nil {
+			s -= hy3wire.FECOverhead
+		}
+		if size == 0 || s < size {
+			size = s
+		}
+	}
+	return max(size, 1)
 }
 
-func (c *Client) receiveLoop() {
+// sendDatagram：冗余模式每条连接发一份；否则发第一条活着的，失败换下一条。
+func (c *Client) sendDatagram(b []byte) error {
+	err := net.ErrClosed
+	for _, p := range c.livePaths() {
+		var sendErr error
+		if p.fecEnc != nil {
+			sendErr = p.fecEnc.Send(b)
+		} else {
+			sendErr = p.conn.SendDatagram(b)
+		}
+		if sendErr == nil {
+			err = nil
+			if !c.redundant {
+				return nil
+			}
+		} else if err != nil {
+			err = sendErr
+		}
+	}
+	return err
+}
+
+func (c *Client) receiveLoop(p *path) {
 	for {
-		b, err := c.conn.ReceiveDatagram(context.Background())
+		b, err := p.conn.ReceiveDatagram(context.Background())
 		if err != nil {
 			return
 		}
-		c.dispatch(b)
+		if p.fecDec != nil {
+			_ = p.fecDec.Feed(b, c.dispatch)
+		} else {
+			c.dispatch(b)
+		}
 	}
 }
 
@@ -163,6 +201,9 @@ func (c *Client) dispatch(b []byte) {
 	if s == nil {
 		return
 	}
+	if s.dup != nil && s.dup.Seen(packetID, fragID) {
+		return
+	}
 	if fragCount > 1 {
 		var ok bool
 		if data, ok = s.defrag(packetID, fragID, fragCount, data); !ok {
@@ -177,11 +218,12 @@ func (c *Client) dispatch(b []byte) {
 	}
 }
 
-// defrag 只在收包 goroutine 里调。
 func (s *UDPSession) defrag(packetID uint16, fragID, fragCount uint8, data []byte) ([]byte, bool) {
 	if fragID >= fragCount {
 		return nil, false
 	}
+	s.fragMu.Lock()
+	defer s.fragMu.Unlock()
 	var slot *fragSlot
 	for i := range s.frags {
 		if s.frags[i].used && s.frags[i].packetID == packetID {

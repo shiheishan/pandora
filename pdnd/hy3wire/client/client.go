@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/aegispanel/nodeagent/hy3wire"
+	"github.com/aegispanel/nodeagent/internal/nativewire/dgram"
 	"github.com/sagernet/quic-go"
 	"github.com/sagernet/quic-go/http3"
 )
@@ -47,57 +48,116 @@ type Options struct {
 	Caps hy3wire.Capability
 	// RxBPS 是客户端声明的下行带宽（bps），0 让服务端用 BBR。
 	RxBPS uint64
+	// FECGroup 是要求的 FEC 组大小（声明了 fec 才用；0 用缺省）。
+	FECGroup int
+	// MPRedundant 为真时请求冗余多路径（声明了 mp 才用）。
+	MPRedundant bool
 	// PacketConn 给测试与回落路径换底层连接；nil 时按 Server 新开 UDP socket。
 	PacketConn net.PacketConn
 	// RemoteAddr 与 PacketConn 一起给：底层连接上对端的地址。
 	RemoteAddr net.Addr
-	// ExtraHeaders 附在认证请求上（各能力的参数，如 Hysteria-FEC、Hysteria-Join）。
-	ExtraHeaders http.Header
 }
 
-// Client 是一条已认证的 HY3 连接。
+// Client 是一个已认证的 HY3 会话：一条或几条（多路径）QUIC 连接。
 type Client struct {
-	conn *quic.Conn
-	h3   *http3.ClientConn
-	pc   net.PacketConn
-	// ownPC 为真时 Close 连底层连接一起关。
-	ownPC bool
 	// Caps 是服务端回的生效能力（交集）。
 	Caps hy3wire.Capability
-	// AuthHeader 是服务端认证响应的完整头，各能力从这里取参数。
+	// AuthHeader 是第一条连接认证响应的完整头。
 	AuthHeader http.Header
 	udpEnabled bool
+	mpToken    string
+	redundant  bool
+
+	pathMu sync.Mutex
+	paths  []*path
 
 	udpMu      sync.Mutex
 	udpNextID  uint32
 	udpByID    map[uint32]*UDPSession
-	recvOnce   sync.Once
 	closedOnce sync.Once
+	closed     chan struct{}
+}
+
+// path 是一条 QUIC 连接。
+type path struct {
+	conn   *quic.Conn
+	pc     net.PacketConn
+	ownPC  bool
+	fecEnc *hy3wire.FECEncoder
+	fecDec *hy3wire.FECDecoder
+	limit  dgram.Limit
 }
 
 // ErrAuthFailed 表示服务端没回 233（口令不对时服务端按伪装站点回 404）。
 var ErrAuthFailed = errors.New("hy3: authentication failed")
 
-// Dial 建一条连接并完成认证。
+// Dial 建第一条连接并完成认证。
 func Dial(ctx context.Context, opts Options) (*Client, error) {
-	pc, remote, own, err := openPacketConn(opts)
+	c := &Client{udpByID: make(map[uint32]*UDPSession), closed: make(chan struct{})}
+	p, header, err := c.dialPath(ctx, opts, "")
 	if err != nil {
 		return nil, err
+	}
+	c.AuthHeader = header
+	c.Caps = hy3wire.ParseCaps(header.Get(hy3wire.HeaderCaps))
+	c.udpEnabled, _ = strconv.ParseBool(header.Get(headerUDP))
+	if c.Caps.Has(hy3wire.CapMultipath) {
+		c.mpToken = header.Get(hy3wire.HeaderSession)
+		c.redundant = header.Get(hy3wire.HeaderMP) == hy3wire.MPRedundant
+	}
+	c.addPath(p)
+	return c, nil
+}
+
+// AddPath 经另一条路径（opts 里另给底层连接或地址）再连一次并并进同一个会话组。
+// 要第一条连接协商出 mp。
+func (c *Client) AddPath(ctx context.Context, opts Options) error {
+	if c.mpToken == "" {
+		return errors.New("hy3: multipath not negotiated")
+	}
+	p, header, err := c.dialPath(ctx, opts, c.mpToken)
+	if err != nil {
+		return err
+	}
+	if header.Get(hy3wire.HeaderSession) != c.mpToken {
+		p.close()
+		return errors.New("hy3: server did not join the path to the group")
+	}
+	c.addPath(p)
+	return nil
+}
+
+func (c *Client) addPath(p *path) {
+	c.pathMu.Lock()
+	c.paths = append(c.paths, p)
+	c.pathMu.Unlock()
+	go c.receiveLoop(p)
+}
+
+func (c *Client) dialPath(ctx context.Context, opts Options, join string) (*path, http.Header, error) {
+	pc, remote, own, err := openPacketConn(opts)
+	if err != nil {
+		return nil, nil, err
 	}
 	conn, err := dialQUIC(ctx, pc, remote, opts.TLS)
 	if err != nil {
 		if own {
 			_ = pc.Close()
 		}
-		return nil, err
+		return nil, nil, err
 	}
-	c := &Client{conn: conn, pc: pc, ownPC: own, udpByID: make(map[uint32]*UDPSession)}
-	c.h3 = (&http3.Transport{}).NewClientConn(conn)
-	if err := c.authenticate(ctx, opts); err != nil {
-		_ = c.Close()
-		return nil, err
+	p := &path{conn: conn, pc: pc, ownPC: own}
+	header, err := authenticate(ctx, conn, opts, join)
+	if err != nil {
+		p.close()
+		return nil, nil, err
 	}
-	return c, nil
+	if hy3wire.ParseCaps(header.Get(hy3wire.HeaderCaps)).Has(hy3wire.CapFEC) {
+		k := hy3wire.ParseFECParam(header.Get(hy3wire.HeaderFEC))
+		p.fecEnc = hy3wire.NewFECEncoder(k, conn.SendDatagram)
+		p.fecDec = &hy3wire.FECDecoder{}
+	}
+	return p, header, nil
 }
 
 func openPacketConn(opts Options) (net.PacketConn, net.Addr, bool, error) {
@@ -138,7 +198,7 @@ func dialQUIC(ctx context.Context, pc net.PacketConn, remote net.Addr, base *tls
 	})
 }
 
-func (c *Client) authenticate(ctx context.Context, opts Options) error {
+func authenticate(ctx context.Context, conn *quic.Conn, opts Options, join string) (http.Header, error) {
 	req := &http.Request{
 		Method: http.MethodPost,
 		URL:    &url.URL{Scheme: "https", Host: authHost, Path: authPath},
@@ -150,34 +210,85 @@ func (c *Client) authenticate(ctx context.Context, opts Options) error {
 	if opts.Caps != 0 {
 		req.Header.Set(hy3wire.HeaderCaps, opts.Caps.String())
 	}
-	for key, values := range opts.ExtraHeaders {
-		req.Header[key] = values
+	if opts.Caps.Has(hy3wire.CapFEC) && opts.FECGroup > 0 {
+		req.Header.Set(hy3wire.HeaderFEC, hy3wire.FormatFECParam(opts.FECGroup))
+	}
+	if opts.Caps.Has(hy3wire.CapMultipath) {
+		if join != "" {
+			req.Header.Set(hy3wire.HeaderJoin, join)
+		}
+		if opts.MPRedundant {
+			req.Header.Set(hy3wire.HeaderMP, hy3wire.MPRedundant)
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, handshakeExpiry)
 	defer cancel()
-	resp, err := c.h3.RoundTrip(req.WithContext(ctx))
+	resp, err := (&http3.Transport{}).NewClientConn(conn).RoundTrip(req.WithContext(ctx))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	_ = resp.Body.Close()
 	if resp.StatusCode != statusAuthOK {
-		return fmt.Errorf("%w: status %d", ErrAuthFailed, resp.StatusCode)
+		return nil, fmt.Errorf("%w: status %d", ErrAuthFailed, resp.StatusCode)
 	}
-	c.AuthHeader = resp.Header
-	c.Caps = hy3wire.ParseCaps(resp.Header.Get(hy3wire.HeaderCaps))
-	c.udpEnabled, _ = strconv.ParseBool(resp.Header.Get(headerUDP))
-	return nil
+	return resp.Header, nil
 }
 
-// QUIC 返回底层连接，给测试看统计与关连接用。
-func (c *Client) QUIC() *quic.Conn { return c.conn }
+// livePaths 返回还活着的连接（第一条在前）。
+func (c *Client) livePaths() []*path {
+	c.pathMu.Lock()
+	defer c.pathMu.Unlock()
+	out := make([]*path, 0, len(c.paths))
+	for _, p := range c.paths {
+		if p.conn.Context().Err() == nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
 
-// Close 关连接（底层连接是自己开的就一起关）。
+// QUIC 返回第 i 条连接（测试看统计、模拟断线用）。
+func (c *Client) QUIC(i int) *quic.Conn {
+	c.pathMu.Lock()
+	defer c.pathMu.Unlock()
+	return c.paths[i].conn
+}
+
+// PortPool 返回服务端下发的端口池（协商了 portpool 才有）。
+func (c *Client) PortPool() ([]uint16, time.Duration, error) {
+	return hy3wire.ParsePortPool(c.AuthHeader.Get(hy3wire.HeaderPortPool))
+}
+
+// FECRecovered 返回各连接上靠 FEC 恢复的下行包数之和（读的时候不加锁，只给测试用）。
+func (c *Client) FECRecovered() uint64 {
+	var n uint64
+	for _, p := range c.livePaths() {
+		if p.fecDec != nil {
+			n += p.fecDec.Recovered()
+		}
+	}
+	return n
+}
+
+func (p *path) close() {
+	if p.fecEnc != nil {
+		p.fecEnc.Close()
+	}
+	_ = p.conn.CloseWithError(0, "")
+	if p.ownPC {
+		_ = p.pc.Close()
+	}
+}
+
+// Close 关掉全部连接。
 func (c *Client) Close() error {
 	c.closedOnce.Do(func() {
-		_ = c.conn.CloseWithError(0, "")
-		if c.ownPC {
-			_ = c.pc.Close()
+		close(c.closed)
+		c.pathMu.Lock()
+		paths := c.paths
+		c.pathMu.Unlock()
+		for _, p := range paths {
+			p.close()
 		}
 	})
 	return nil

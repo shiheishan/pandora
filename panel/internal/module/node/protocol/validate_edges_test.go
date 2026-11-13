@@ -303,12 +303,16 @@ func TestEdgeValidateHysteria2(t *testing.T) {
 		{`{` + base + `,"adaptive_brutal":true}`, ""},
 		{`{` + base + `,"adaptive_brutal":"yes"}`, "protocol_config"},
 		{`{` + base + `,"ignore_client_bandwidth":true,"adaptive_brutal":true}`, "protocol_config.adaptive_brutal"},
-		{`{` + base + `,"hy3_caps":"adaptive-cc, portpool"}`, ""},
+		{`{` + base + `,"hy3_caps":"adaptive-cc, fec"}`, ""},
 		{`{` + base + `,"hy3_caps":""}`, ""},
 		{`{` + base + `,"hy3_caps":"adaptive-cc,typo"}`, "protocol_config.hy3_caps"},
 		{`{` + base + `,"hy3_caps":"adaptive-cc,,fec"}`, "protocol_config.hy3_caps"},
 		{`{` + base + `,"hy3_caps":1}`, "protocol_config"},
 		{`{` + base + `,"obfs":{"type":"obfs2","password":"p"}}`, ""},
+		{`{` + base + `,"hy3_caps":"portpool"}`, "protocol_config.hy3_caps"},
+		{`{` + base + `,"hy3_caps":"portpool","hop_ports":"20000-20010"}`, ""},
+		{`{` + base + `,"hy3_caps":"obfs2"}`, "protocol_config.hy3_caps"},
+		{`{` + base + `,"hy3_caps":"obfs2,fec","obfs":{"type":"obfs2","password":"p"}}`, ""},
 	} {
 		_, f := Validate("hysteria2", 443, json.RawMessage(c.raw))
 		if c.field == "" {
