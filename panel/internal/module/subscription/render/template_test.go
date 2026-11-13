@@ -121,8 +121,8 @@ func TestSingboxTemplateCarriesTunDNSAndRoutes(t *testing.T) {
 	if doc.Route.Final != "节点选择" || !doc.Route.AutoDetectInterface || doc.Route.DefaultDomainResolver.Server != "dns-direct" {
 		t.Fatalf("route frame = final %q auto_detect %v resolver %q", doc.Route.Final, doc.Route.AutoDetectInterface, doc.Route.DefaultDomainResolver)
 	}
-	// 规则顺序：嗅探 → 劫持 DNS → 私网直连 → 国内直连
-	want := []string{"sniff", "hijack-dns", "private", "cn"}
+	// 规则顺序：嗅探 → 劫持 DNS → 私网直连 → 固定走代理的域名 → 国内直连
+	want := []string{"sniff", "hijack-dns", "private", "proxy-domains", "cn"}
 	var got []string
 	for _, r := range doc.Route.Rules {
 		switch {
@@ -132,6 +132,8 @@ func TestSingboxTemplateCarriesTunDNSAndRoutes(t *testing.T) {
 			got = append(got, "hijack-dns")
 		case r["ip_is_private"] == true && r["outbound"] == "direct":
 			got = append(got, "private")
+		case r["outbound"] == "节点选择" && r["domain_suffix"] != nil:
+			got = append(got, "proxy-domains")
 		case r["outbound"] == "direct" && strings.Contains(strings.Join(anyStrings(r["rule_set"]), ","), "geosite-cn,geoip-cn"):
 			got = append(got, "cn")
 		default:

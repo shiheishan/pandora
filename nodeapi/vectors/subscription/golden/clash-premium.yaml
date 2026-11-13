@@ -37,5 +37,6 @@ proxy-groups:
   - {name: 节点选择, type: select, proxies: [自动选择, "ss-aes128", "ss-chacha", "socks", "socks-udp", "socks-tls", "http", "http-tls", "trojan-tls-tcp", "trojan-tls-ws", "trojan-tls-grpc", "trojan-tls-fallback", "vmess-ws", "vmess-tcp", "vmess-grpc", "vmess-tls-h2", "trojan-legacy-cert", "香港 · 3", "自动选择 · 1", "东京 · 1", "香港 · 1", "direct · 1", "DIRECT · 1", "REJECT · 1", "block · 1", "节点选择 · 1", "节点 · 2", "shadowtls · shadowtls"]}
 
 rules:
+  - DOMAIN-SUFFIX,ac.luji.ai,节点选择
   - GEOIP,CN,DIRECT
   - MATCH,节点选择

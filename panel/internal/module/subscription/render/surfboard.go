@@ -24,6 +24,7 @@ internet-test-url = http://www.gstatic.com/generate_204
 {{proxy_groups}}
 
 [Rule]
+DOMAIN-SUFFIX,ac.luji.ai,节点选择
 GEOIP,CN,DIRECT
 FINAL,节点选择
 `

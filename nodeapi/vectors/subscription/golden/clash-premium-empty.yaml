@@ -9,5 +9,6 @@ proxy-groups:
   - {name: 节点选择, type: select, proxies: [DIRECT]}
 
 rules:
+  - DOMAIN-SUFFIX,ac.luji.ai,节点选择
   - GEOIP,CN,DIRECT
   - MATCH,节点选择

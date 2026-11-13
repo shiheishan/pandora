@@ -21,7 +21,7 @@ import (
 	"strings"
 )
 
-const defaultClashTemplate = "mixed-port: 7890\nallow-lan: false\nmode: rule\nlog-level: info\n\n{{proxies}}\n\nproxy-groups:\n{{proxy_groups}}\n\nrules:\n  - GEOIP,CN,DIRECT\n  - MATCH,节点选择\n"
+const defaultClashTemplate = "mixed-port: 7890\nallow-lan: false\nmode: rule\nlog-level: info\n\n{{proxies}}\n\nproxy-groups:\n{{proxy_groups}}\n\nrules:\n  - DOMAIN-SUFFIX,ac.luji.ai,节点选择\n  - GEOIP,CN,DIRECT\n  - MATCH,节点选择\n"
 
 // renderClash 渲染 Clash 系配置（Clash Meta / Premium / Stash）。
 // 用内置 defaultClashTemplate 做占位替换生成。

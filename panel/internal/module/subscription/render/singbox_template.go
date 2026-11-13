@@ -57,6 +57,10 @@ const (
 	singboxGeositeAds = "geosite-category-ads-all"
 )
 
+// proxyDomainSuffixes 是固定走「节点选择」的域名后缀，排在国内直连规则之前（用户 2026-11-13 要求 ac.luji.ai 默认走代理）。
+// Clash、Surge、Surfboard 模板里的同名规则写在各自模板文本里，改这里要一起改。
+var proxyDomainSuffixes = []string{"ac.luji.ai"}
+
 // withDefaults 去掉前缀首尾空白，空的换成缺省值。
 func (t SingboxTemplate) withDefaults() SingboxTemplate {
 	t.GeositeURLPrefix = strings.TrimSpace(t.GeositeURLPrefix)
@@ -152,6 +156,11 @@ func singboxFrame(outbounds []map[string]any, proxy, ruleSetVia string, dialect 
 		dnsRules = append(dnsRules, map[string]any{"rule_set": []string{singboxGeositeAds}, "action": "reject"})
 		routeRules = append(routeRules, map[string]any{"rule_set": []string{singboxGeositeAds}, "action": "reject"})
 		ruleSets = append(ruleSets, remoteRuleSet(singboxGeositeAds, t.GeositeURLPrefix))
+	}
+	if proxy != "direct" {
+		routeRules = append(routeRules, map[string]any{
+			"domain_suffix": proxyDomainSuffixes, "action": "route", "outbound": proxy,
+		})
 	}
 	dnsRules = append(dnsRules, map[string]any{
 		"rule_set": []string{singboxGeositeCN}, "action": "route", "server": singboxDNSDirectTag,

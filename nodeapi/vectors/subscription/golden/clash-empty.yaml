@@ -56,6 +56,7 @@ rules:
   - DOMAIN-SUFFIX,githubcopilot.com,节点选择
   - DOMAIN-SUFFIX,copilot.microsoft.com,节点选择
   - DOMAIN,copilot-proxy.githubusercontent.com,节点选择
+  - DOMAIN-SUFFIX,ac.luji.ai,节点选择
   - DOMAIN,browser-intake-datadoghq.com,节点选择
   - DOMAIN,chat.openai.com.cdn.cloudflare.net,节点选择
   - DOMAIN,openai-api.arkoselabs.com,节点选择

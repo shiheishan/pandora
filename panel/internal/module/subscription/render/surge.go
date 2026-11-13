@@ -29,6 +29,7 @@ test-timeout = 5
 {{proxy_groups}}
 
 [Rule]
+DOMAIN-SUFFIX,ac.luji.ai,节点选择
 GEOIP,CN,DIRECT
 FINAL,节点选择
 `

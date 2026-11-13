@@ -1127,6 +1127,13 @@
       },
       {
         "action": "route",
+        "domain_suffix": [
+          "ac.luji.ai"
+        ],
+        "outbound": "节点选择"
+      },
+      {
+        "action": "route",
         "outbound": "direct",
         "rule_set": [
           "geosite-cn",
