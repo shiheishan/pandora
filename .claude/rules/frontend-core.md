@@ -10,7 +10,7 @@ paths:
 
 - 依赖方向是 core → ui → shell → admin / portal，不许反向
   - core 不 import 组件
-  - ui 里依赖 core 的只有 `QueryView`（`core/api` 的 `isApiError`）与工单图片的 `ImageDrafts.tsx`（`isApiError`、`core/authImage` 的 `blobToDataUrl`）
+  - ui 里依赖 core 的只有 `QueryView`（`core/api` 的 `isApiError`、`core/error-ref` 的 `errorRef`）与工单图片的 `ImageDrafts.tsx`（`isApiError`、`core/authImage` 的 `blobToDataUrl`）
   - 没有守卫测试，靠约定维持
 - core 不持有单例：`TokenStore`、`ApiClient`、`QueryClient` 由各入口经 `shell/runtime.tsx` 的 `createAppRuntime` 各建一份
   - 两个网关的令牌互不通用
@@ -62,3 +62,7 @@ paths:
 
 ## 人机验证挑战（2026-11-03）
 - 403 `captcha_required`（防御中心要求这个来源先过人机验证）在 `core/api.ts` 里这样处理：先调 `requestChallenge`（`createAppRuntime` 为两个入口都建好，`shell/challenge.ts` 的控制器，并发的请求共用一次弹框），通过就重放原请求一次，取消或第二次仍被要求就把原错误抛出。弹窗 `shell/ChallengeDialog.tsx`（两个入口的 `App.tsx` 各挂一次）取 `GET v1/guard/challenge` 渲染 `ui/Captcha` 的 `useCaptcha`，令牌交给 `POST v1/guard/challenge`（action `guard_challenge`，与后端同值），失败在框内显示并重置部件。CSP 已为所选服务商放行来源（`portal_csp.go` 按是否开了人机验证），前端不改。守卫：`core/api.test.ts` 的 captcha_required、`shell/challenge.test.ts`。
+
+## 排障编号（2026-11-13 批 8.1）
+- 错误信封的 `request_id` 解析进 `ApiError.requestId`；界面只露末尾 8 位（`core/error-ref.ts` 的 `errorRef`）：面板是 UUIDv7，前 8 位是毫秒时间戳的高位、一分钟内都一样，末尾才是随机段；也认 nginx 413 / 429 / 502 / 504 信封里的 `$request_id`（32 位十六进制，记在 pandora-access.log）。格式不对、边缘拦截、断网都不显示。维护者拿 8 位在日志里按结尾搜。
+- 写失败的提示文字一律经 `failureText(error, 兜底)`：服务端的话，**5xx 时**再接「（排障编号 xxxxxxxx）」；4xx 是业务结论（余额不足、已被改过……）不加。后台经 `useFailure`（`classifyFailure`）统一，门户与少数直接 Toast 的地方各自调；新写「Toast 服务端原话」的地方照这个写，不再写 `isApiError(e) ? e.message : …`。读取失败（`ui/QueryView`）只要有编号就显示，不分 4xx / 5xx。守卫：`core/error-ref.test.ts`、`admin/admin.test.ts` 的 classifyFailure。

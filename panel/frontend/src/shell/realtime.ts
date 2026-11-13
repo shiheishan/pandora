@@ -9,7 +9,7 @@ import { useRuntime } from './runtime'
 // 只有外框用，单独一个文件：事件流解析（core/sse）跟外框分包走，不进登录前的主包。
 // unavailable = 4xx 停止。
 // ---------------------------------------------------------------------------
-type RealtimeStatus = 'off' | 'connecting' | 'open' | 'reconnecting' | 'unavailable'
+export type RealtimeStatus = 'off' | 'connecting' | 'open' | 'reconnecting' | 'unavailable'
 
 export function useRealtime(enabled: boolean): RealtimeStatus {
   const { api, queryClient } = useRuntime()

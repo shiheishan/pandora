@@ -108,7 +108,7 @@ run_build() {
   : >"$T/goargs.log"
   env PATH="$T/stub:$PATH" FAKE_GO_LOG="$T/go.log" FAKE_CURL_LOG="$T/curl.log" \
     FAKE_GO_ARGS_LOG="$T/goargs.log" \
-    PANDORA_VERSION=toolchain-test PANDORA_BUILD_SERIAL=1792540800 GOTOOLCHAIN=local "$@" \
+    PANDORA_VERSION=toolchain-test PANDORA_BUILD_SERIAL=1792540800 PANDORA_COMMIT=0123456789abcdef0123456789abcdef01234567 GOTOOLCHAIN=local "$@" \
     bash "$T/tree/panel/deploy/build-release.sh" "$T/out" >"$T/stdout" 2>"$T/stderr"
 }
 
@@ -188,6 +188,11 @@ cmp -s "$T/out/pandora-panel_toolchain-test_linux_amd64/pdnd-dist/pdnd-manifest.
 pdnd_builds="$(grep -E '/tree/pdnd\|build ' "$T/goargs.log" || true)"
 [ "$(grep -c . <<<"$pdnd_builds")" = 2 ] || fail "expected two pdnd builds in goargs.log, got: $pdnd_builds"
 grep -vq -- '-X main.buildSerial=1792540800' <<<"$pdnd_builds" && fail 'pdnd build missing buildSerial ldflag'
+# 面板两次构建都带版本号与提交号（批 8.3：-buildvcs=false 下诊断摘要的「版本」「构建提交」靠它们）
+panel_builds="$(grep -E '/tree/panel\|build .*cmd/pandora' "$T/goargs.log" || true)"
+[ "$(grep -c . <<<"$panel_builds")" = 2 ] || fail "expected two panel builds in goargs.log, got: $panel_builds"
+grep -vq -- '-X example.test/panel/internal/app.buildVersion=toolchain-test' <<<"$panel_builds" && fail 'panel build missing buildVersion ldflag'
+grep -vq -- '-X example.test/panel/internal/app.buildCommit=0123456789abcdef0123456789abcdef01234567' <<<"$panel_builds" && fail 'panel build missing buildCommit ldflag'
 
 # --- 3. curl 每个库一次（v4、v6 共两次）；再构建命中缓存 ---
 curl_calls="$(wc -l <"$T/curl.log" | tr -d ' ')"

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { isApiError } from '../core/api'
+import { errorRef } from '../core/error-ref'
 import { Button } from './Button'
 import { Empty } from './Empty'
 import { Skeleton } from './Skeleton'
@@ -43,11 +44,14 @@ export function QueryView<T>({ query, empty, isEmpty, rows = 3, children }: Quer
     if (isApiError(query.error) && query.error.intercepted) {
       return <Empty bare title="请求被安全验证拦截" description="这块内容暂时读不到。请用页面上的提示刷新页面，完成人机验证后再继续。" />
     }
+    // 读取失败一律是意外：有排障编号就带上（不分 4xx / 5xx），用户报错时能对到日志里那一次
+    const ref = errorRef(query.error)
+    const reason = isApiError(query.error) ? query.error.message : '暂时连不上服务器。'
     return (
       <Empty
         bare
         title="读取失败"
-        description={isApiError(query.error) ? query.error.message : '暂时连不上服务器。'}
+        description={ref ? `${reason}（排障编号 ${ref}）` : reason}
         action={
           <Button size="sm" onClick={() => void query.refetch()}>
             重试

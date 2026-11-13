@@ -18,6 +18,7 @@ import { useAppearance, useSignupConfig, useSiteConfig } from './queries'
 import { SiteBrand } from './SiteBrand'
 import { Btn } from './kit/Btn'
 import { Icon } from './kit/Icon'
+import { failureText } from '../core/error-ref'
 
 type View = 'login' | 'reg' | 'forgot' | 'mail' | 'quick' | 'factor'
 
@@ -32,7 +33,7 @@ const registerStartSchema = z.object({
 })
 const registerCompleteSchema = z.object({ user_id: z.string(), email: z.string() })
 
-const message = (err: unknown, fallback: string) => (isApiError(err) ? err.message : fallback)
+const message = failureText
 
 /**
  * 邮箱密码登录并写令牌；注册完成后也走它（complete 不签发令牌）。开了人机验证时带上 action 为 login 的令牌。

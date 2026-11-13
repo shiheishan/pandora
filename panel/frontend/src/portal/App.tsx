@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { z } from 'zod'
-import { isApiError } from '../core/api'
+import { failureText } from '../core/error-ref'
 import type { SecondFactorChallenge } from '../core/second-factor'
 import { navigate, parseHash, useHashLocation } from '../core/router'
 import { RuntimeProvider, useRuntime, useSession, type AppRuntime } from '../shell/runtime'
@@ -102,7 +102,7 @@ function useQuickLoginFromUrl(): UrlLoginState {
     navigate('/subs', { replace: true })
     consumeQuickLogin(api, tokens, token).then(
       () => setState({ phase: 'idle' }),
-      (err: unknown) => setState({ phase: 'failed', message: isApiError(err) ? err.message : '快捷登录失败，请稍后重试' }),
+      (err: unknown) => setState({ phase: 'failed', message: failureText(err, '快捷登录失败，请稍后重试') }),
     )
   }, [token, api, tokens])
 
@@ -123,7 +123,7 @@ function useMailLoginFromUrl(): UrlLoginState {
     consumeMailLogin(api, tokens, token).then(
       (challenge) => setState(challenge ? { phase: 'factor', challenge } : { phase: 'idle' }),
       (err: unknown) =>
-        setState({ phase: 'failed', message: isApiError(err) ? err.message : '邮件登录失败，请重新获取登录链接' }),
+        setState({ phase: 'failed', message: failureText(err, '邮件登录失败，请重新获取登录链接') }),
     )
   }, [token, api, tokens])
 

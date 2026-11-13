@@ -34,6 +34,7 @@ import { tabBadges, useDashboardTasks } from './tasks'
 import { TelegramBindDialog } from './TelegramBindDialog'
 import { TwoFactorDialog } from './TwoFactorDialog'
 import { Topbar } from './Topbar'
+import { RealtimeNotice } from './RealtimeNotice'
 
 /** 媒体查询是否命中（SSR / 没有 matchMedia 时为 false） */
 function useMedia(query: string): boolean {
@@ -52,8 +53,9 @@ function useMedia(query: string): boolean {
 }
 
 export function Shell() {
-  // 后台的实时推送只用来让页面数据自己刷新（查询的 meta.topics 声明关心哪些事件）；没有单独的「动态」面板
-  useRealtime(true)
+  // 后台的实时推送只用来让页面数据自己刷新（查询的 meta.topics 声明关心哪些事件）；没有单独的「动态」面板。
+  // 断开时外框顶部出一条提示（RealtimeNotice），免得页面不再自己刷新却看上去像「没变化」
+  const realtime = useRealtime(true)
   const location = useHashLocation()
   const site = useAdminSiteName()
   const route = resolveRoute(location.path)
@@ -176,6 +178,7 @@ export function Shell() {
         {navOpen && <div className={css.scrim} onClick={() => setDrawer(false)} aria-hidden="true" />}
         <div className={css.main}>
           <Topbar title={def.title} navOpen={navOpen} onOpenNav={() => setDrawer(true)} actionsRef={setTopActions} />
+          <RealtimeNotice status={realtime} />
           <main className={cx(css.page, bleed && css.bleed)}>
             <div className={bleed ? css.bleedCol : css.col}>
               {showTitle && (

@@ -145,7 +145,8 @@ function sendRaw(res: ServerResponse, status: number, raw: MockRaw, replay = fal
 }
 
 function fail(res: ServerResponse, status: number, code: string, message: string, fields?: Record<string, string>) {
-  send(res, status, { error: { code, message, ...(fields ? { fields } : {}), request_id: randomUUID().slice(0, 8) } })
+  // request_id 同 Go：完整 UUID（Go 是 v7，这里 v4，形状一样）
+  send(res, status, { error: { code, message, ...(fields ? { fields } : {}), request_id: randomUUID() } })
 }
 
 async function readBytes(req: IncomingMessage): Promise<Buffer> {
@@ -186,6 +187,9 @@ export function mockApi(app: MockApp): Plugin {
   const sessions = new Map<string, Session>()
   const registrations = new Map<string, { email: string; code: string | null }>()
   const resets = new Map<string, { code: string; attempts: number }>()
+  // 实时事件流的演示开关（POST /__mock/events）与开着的流（切断开时掐掉）
+  let eventsMode: 'up' | 'down' | 'stop' = 'up'
+  const openStreams = new Set<ServerResponse>()
   /** POST /__mock/edge-guard：让所有 /v1/ 请求回一张边缘防护的 HTML 403（登录与 refresh 放行，免得连演示账号都进不去） */
   let edgeGuard = false
   /**
@@ -512,6 +516,16 @@ export function mockApi(app: MockApp): Plugin {
     if (app === 'portal' && route === 'POST /v1/invite/visit') {
       return send(res, 200, { ok: true })
     }
+    // 只有假后端有：让实时事件流断开（测后台「实时更新已暂停」提示，批 8.2）。mode：up 正常；down 断开并让重连回 503（会一直重连）；
+    // stop 断开并回 403（前端按 4xx 停下、不再连）。切到 down / stop 时立刻掐断已开的流
+    if (route === 'POST /__mock/events') {
+      const body = await base.body()
+      const mode = str(body?.mode)
+      if (mode !== 'up' && mode !== 'down' && mode !== 'stop') return fail(res, 422, 'validation_failed', '请求参数校验未通过', { mode: '只能是 up、down、stop' })
+      eventsMode = mode
+      if (mode !== 'up') for (const open of openStreams) open.destroy()
+      return send(res, 200, { mode })
+    }
     // 只有假后端有：把所有会话的上一次轮换拨到宽限之外，用来测「旧 cookie 超过 30 秒再用 = 重放」
     if (route === 'POST /__mock/expire-refresh-grace') {
       refreshFamilies.forEach((f) => (f.rotatedAt = 0))
@@ -561,7 +575,11 @@ export function mockApi(app: MockApp): Plugin {
     const user = auth ? userById(auth.session.userId) : undefined
     if (!auth || !user) return fail(res, 401, 'unauthorized', '需要登录')
 
-    if (route === 'GET /v1/events') return stream(req, res)
+    if (route === 'GET /v1/events') {
+      if (eventsMode === 'down') return fail(res, 503, 'service_unavailable', '服务暂时不可用，请稍后重试')
+      if (eventsMode === 'stop') return fail(res, 403, 'forbidden', '没有权限执行此操作')
+      return stream(req, res)
+    }
 
     // 「我的」两步验证：两个入口共用（同 Go identity/handler/two_factor.go 的 registerTwoFactorMe）
     if (path.startsWith('/v1/me/two-factor')) {
@@ -651,6 +669,7 @@ export function mockApi(app: MockApp): Plugin {
   // 与后端同帧格式：首帧 retry，事件 id / event / data，25 秒注释心跳；这里每 15 秒随机推一条表变更（后台取种子里真有的行，见 mock/admin/events.ts），
   // 后台另在降级开关切换后立即推 switches.changed
   function stream(req: IncomingMessage, res: ServerResponse) {
+    openStreams.add(res)
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' })
     res.write('retry: 5000\n\n')
     let seq = 0
@@ -661,6 +680,7 @@ export function mockApi(app: MockApp): Plugin {
     }, 15_000)
     const ping = setInterval(() => res.write(': ping\n\n'), 25_000)
     req.on('close', () => {
+      openStreams.delete(res)
       unsubscribe()
       clearInterval(tick)
       clearInterval(ping)

@@ -431,6 +431,9 @@ describe('actions', () => {
     expect(classifyFailure(invalid, false)).toEqual({ kind: 'toast', message: '请求参数校验未通过' })
     expect(classifyFailure(conflict, true)).toEqual({ kind: 'toast', message: '已被他人修改' })
     expect(classifyFailure(new Error('boom'), true)).toEqual({ kind: 'toast', message: '操作失败，请稍后重试' })
+    // 服务端出错带排障编号（request_id 末尾 8 位），4xx 业务结论不带
+    const broken = new ApiError({ status: 500, code: 'internal_error', message: '服务器内部错误', requestId: '019a7c3e-1f20-7abc-8def-0123456789ab' })
+    expect(classifyFailure(broken, true)).toEqual({ kind: 'toast', message: '服务器内部错误（排障编号 456789ab）' })
   })
 
   // 契约 1.5 与 R85：后端只重放 2xx，4xx 业务拒绝后同 key 会重新执行或回 409

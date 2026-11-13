@@ -8,6 +8,7 @@ import type { Holdings } from '../common/holdings'
 import { myGrantExpiry, myGrantStatus, useBindNodeGrant, useMyNodeGrants, type MyNodeGrant } from '../common/nodeShop'
 import css from './Sheets.module.css'
 import subsCss from './Subs.module.css'
+import { failureText } from '../../../core/error-ref'
 
 const FORM_ID = 'node-bind-form'
 
@@ -138,7 +139,7 @@ function BindForm({ grant, h, bind, onClose }: { grant: MyNodeGrant; h: Holdings
         },
         onError: (e) => {
           if (isApiError(e, 'validation_failed') && e.fields?.subscription_id) setError(e.fields.subscription_id)
-          else setError(isApiError(e) ? e.message : '没换成，请稍后再试')
+          else setError(failureText(e, '没换成，请稍后再试'))
         },
       },
     )

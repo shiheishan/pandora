@@ -5,6 +5,7 @@ import { Btn, Icon, Row, Rows, Sheet } from '../../kit'
 import css from './Account.module.css'
 import { useRevokeSession, useSessions, type Session } from './api'
 import { deviceKind, deviceName, lastSeenLabel, loginAtLabel, sortSessions } from './model'
+import { failureText } from '../../../core/error-ref'
 
 /** 先列几台（当前这台排第一，见 sortSessions），其余收起：11-09 真站一个账号 60 多条会话，整页四千多像素 */
 const DEVICES_SHOWN = 5
@@ -132,7 +133,7 @@ function RevokeConfirmSheet({
         if (isApiError(e, 'not_found')) {
           toast('这个会话已经下线')
         } else {
-          toast(e.message || '操作失败，请稍后重试', 'danger')
+          toast(failureText(e, '操作失败，请稍后重试'), 'danger')
         }
       },
     })

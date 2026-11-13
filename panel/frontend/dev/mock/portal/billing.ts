@@ -18,7 +18,7 @@ export class BillingError extends Error {
     super(message)
   }
   result(): MockResult {
-    return { status: this.status, body: { error: { code: this.code, message: this.message, ...(this.fields ? { fields: this.fields } : {}), request_id: randomUUID().slice(0, 8) } } }
+    return { status: this.status, body: { error: { code: this.code, message: this.message, ...(this.fields ? { fields: this.fields } : {}), request_id: randomUUID() } } }
   }
 }
 

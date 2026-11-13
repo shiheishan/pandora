@@ -10,6 +10,7 @@ import { copyText } from '../common/clients'
 import { formatDate } from '../common/traffic'
 import css from './Account.module.css'
 import { useDisableTwoFactor, useEnableTwoFactor, useTwoFactor, useTwoFactorSetup } from './api'
+import { failureText } from '../../../core/error-ref'
 
 type Step = { kind: 'status' } | { kind: 'setup'; setup: TwoFactorSetup } | { kind: 'codes'; codes: string[] } | { kind: 'disable' }
 
@@ -39,7 +40,7 @@ function StatusStep({ open, onClose, onStart, onDisable }: { open: boolean; onCl
     setup.mutate(undefined, {
       onSuccess: onStart,
       onError: (e) => {
-        toast(isApiError(e) ? e.message : '生成失败，请稍后重试', 'danger')
+        toast(failureText(e, '生成失败，请稍后重试'), 'danger')
         // 别的设备刚开启了：重拉状态
         if (isApiError(e) && e.status === 409) void status.refetch()
       },

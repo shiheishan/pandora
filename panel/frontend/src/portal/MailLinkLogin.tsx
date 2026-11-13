@@ -11,11 +11,12 @@ import css from './AuthPage.module.css'
 import { Btn } from './kit/Btn'
 import { Icon } from './kit/Icon'
 import { useAppearance, useSignupConfig } from './queries'
+import { failureText } from '../core/error-ref'
 
 const startSchema = z.object({ ok: z.literal(true), message: z.string() })
 const loginSchema = loginResultSchema(z.object({ access_token: z.string().min(1) }))
 
-const message = (err: unknown, fallback: string) => (isApiError(err) ? err.message : fallback)
+const message = failureText
 
 /** POST v1/auth/mail-link/login：邮件里的 token 换访问令牌；账号开了两步验证时不发令牌，返回第二步的凭证（用户 11-13 定）。 */
 export async function consumeMailLogin(api: ApiClient, tokens: TokenStore, token: string): Promise<SecondFactorChallenge | null> {

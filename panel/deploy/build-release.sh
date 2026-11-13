@@ -40,6 +40,20 @@ if [[ ! "$BUILD_SERIAL" =~ ^[0-9]{1,19}$ ]]; then
   exit 1
 fi
 
+# 面板的版本号与提交号经 -ldflags -X 编进二进制（批 8.3）：-buildvcs=false 下 build info 没有提交号，
+# 后台诊断摘要的「版本」「构建提交」靠这两个值。不是 git 工作区时提交号为空，诊断照写「未记录」。
+COMMIT="${PANDORA_COMMIT:-$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)}"
+if [ -n "$COMMIT" ] && [[ ! "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "PANDORA_COMMIT must be a full 40-char lowercase hex commit, got: $COMMIT" >&2
+  exit 1
+fi
+PANEL_MODULE="$(tr -d '\r' < "$ROOT/go.mod" | awk '$1 == "module" { print $2; exit }')"
+if [ -z "$PANEL_MODULE" ]; then
+  echo "cannot read the module path from $ROOT/go.mod" >&2
+  exit 1
+fi
+PANEL_LDFLAGS="-s -w -buildid= -X $PANEL_MODULE/internal/app.buildVersion=$VERSION -X $PANEL_MODULE/internal/app.buildCommit=$COMMIT"
+
 # 与 panel/go.mod 里 github.com/lionsoul2014/ip2region/binding/golang 伪版本同一提交（xdb 与读取库配套），约 11 MB。
 GEOIP_V4_URL_DEFAULT='https://raw.githubusercontent.com/lionsoul2014/ip2region/5a401aaebbe26b80cf0702bcc1934f1a556c9cf7/data/ip2region_v4.xdb'
 GEOIP_V4_SHA256_DEFAULT='7ae88a996f8b464b68813609fe725f687bf484f5b1480c39f0f3eeb1c6c597be'
@@ -260,7 +274,7 @@ for arch in amd64 arm64; do
 
   echo "building linux/$arch pandora"
   (cd "$ROOT" && GOTOOLCHAIN="$PANEL_TOOLCHAIN" GOFLAGS='' CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
-    go build -buildvcs=false -trimpath -ldflags="-s -w -buildid=" \
+    go build -buildvcs=false -trimpath -ldflags="$PANEL_LDFLAGS" \
     -o "$target/bin/pandora" ./cmd/pandora)
   require_binary_toolchain "$PANEL_TOOLCHAIN" "$target/bin/pandora"
 

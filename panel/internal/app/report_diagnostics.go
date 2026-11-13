@@ -34,16 +34,21 @@ func (a reportRuntime) RuntimeDiagnostics(ctx context.Context) ([]reportsvc.Diag
 	add("go", "Go 工具链", goruntime.Version(), "", "runtime.Version")
 	add("max_migration", "二进制最大迁移（非数据库当前版本）", strconv.FormatInt(migrations.MaxVersion(), 10), "", "内嵌 goose SQL 文件名")
 	add("uptime", "运行时长", strconv.FormatInt(int64(time.Since(a.started).Seconds()), 10), "秒", "serve 启动时刻")
-	revision := "未记录（构建未嵌入 VCS 信息）"
-	if bi, ok := debug.ReadBuildInfo(); ok {
-		for _, s := range bi.Settings {
-			if s.Key == "vcs.revision" {
-				revision = s.Value
-			}
-		}
+	version := buildVersion
+	if version == "" {
+		version = "未记录（不是发版脚本构建的）"
 	}
-	add("revision", "构建提交", revision, "", "Go build info / vcs.revision")
-	if strings.HasPrefix(revision, "未记录") {
+	add("version", "版本", version, "", "发版脚本注入（-ldflags -X）")
+	if buildVersion == "" {
+		out[len(out)-1].State = reportsvc.StateUnknown
+	}
+	var settings []debug.BuildSetting
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		settings = bi.Settings
+	}
+	revision, source, known := buildRevision(buildCommit, settings)
+	add("revision", "构建提交", revision, "", source)
+	if !known {
 		out[len(out)-1].State = reportsvc.StateUnknown
 	}
 	families, err := a.reg.Gather()

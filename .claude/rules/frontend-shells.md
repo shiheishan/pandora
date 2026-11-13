@@ -105,3 +105,6 @@ paths:
 
 ## 门户设备特征上报（2026-11-10 第 3 批 d）
 - 三个门户外框（classic `Shell.tsx`、`skins/qiqiyun/Shell.tsx`、`skins/sidebar/Shell.tsx`）挂上时各调一次 `portal/device-probe.ts` 的 `useDeviceProbe()`（经 `shell-common.tsx` 的 `useShellData`）：同一页面加载只报一次 `POST v1/me/device`（平台、屏幕「宽x高@倍率」、核数、IANA 时区，`collectDevice` 按后端 `deviceKey` 的格式清洗，不认的值置空），失败静默、不重试、不存任何东西。它在外框分包里，不进登录前的主包。后台「关联团伙」用它，见 module-identity.md。
+
+## 后台实时断开提示（2026-11-13 批 8.2）
+- `Shell.tsx` 拿 `useRealtime(true)` 的状态交给 `RealtimeNotice.tsx`：Topbar 下一条吸顶窄条（桌面 top 0，窄屏吸在 52 高顶栏下），`unavailable`（4xx 停下、不再连）立刻出「实时更新已停止，页面数据不会自动刷新」；`connecting / reconnecting` 一段持续满 15 秒（`realtime-notice.ts` 的 `STALL_MS`）才出「实时更新连接中断，正在重连；页面数据可能不是最新」，抖几秒不出；右边「刷新数据」= `queryClient.refetchQueries({ type: 'active' })`，不整页刷新；连回来自动消失（重连本身由失效器全量重拉）。判定是纯函数（`realtime-notice.test.ts`），组件只计时与摆放（一段连不上算一个 episode，计时器只给这一段标「已久」，不在渲染里读时钟）。门户不加（用户 11-13 同意：门户靠实时的只有工单与消息，轮询兜底）。

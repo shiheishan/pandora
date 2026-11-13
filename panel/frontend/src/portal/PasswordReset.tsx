@@ -10,6 +10,7 @@ import css from './AuthPage.module.css'
 import { Btn } from './kit/Btn'
 import { Icon } from './kit/Icon'
 import { useSignupConfig } from './queries'
+import { failureText } from '../core/error-ref'
 
 // ---------------------------------------------------------------------------
 // 找回密码（契约 POST v1/auth/password-reset/start、/complete；用户 2026-10-07 定：邮件验证码，
@@ -23,7 +24,7 @@ const startSchema = z.object({
 })
 const completeSchema = z.object({ ok: z.literal(true) })
 
-const message = (err: unknown, fallback: string) => (isApiError(err) ? err.message : fallback)
+const message = failureText
 
 /** 与注册同一套本地预检：至少 8 位、同时有字母和数字（后端仍是最终裁判） */
 function resetPasswordProblem(value: string): string | null {

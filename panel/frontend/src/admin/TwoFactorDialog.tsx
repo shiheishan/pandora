@@ -20,6 +20,7 @@ import { CopyButton } from './kit'
 import { useAdminMe } from './me'
 import { useAdminSiteName } from './site'
 import css from './TwoFactorDialog.module.css'
+import { failureText } from '../core/error-ref'
 
 const TWO_FACTOR_KEY = ['admin', 'me', 'two-factor'] as const
 
@@ -94,7 +95,7 @@ function StatusStep({
       onStart(await api.post('v1/me/two-factor/setup', twoFactorSetupSchema))
     } catch (err) {
       setBusy(false)
-      toast(isApiError(err) ? err.message : '生成失败，请稍后重试', 'danger')
+      toast(failureText(err, '生成失败，请稍后重试'), 'danger')
       if (isApiError(err) && err.status === 409) onConflict()
     }
   }

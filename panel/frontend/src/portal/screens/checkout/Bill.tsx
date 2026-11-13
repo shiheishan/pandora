@@ -9,6 +9,7 @@ import { useCancelOrder } from '../common/orders'
 import type { QuoteRow, RefusalInfo } from '../common/quote'
 import type { ConfirmCopy, Note, PayCopy } from './copy'
 import css from './Checkout.module.css'
+import { failureText } from '../../../core/error-ref'
 
 // ---------------------------------------------------------------------------
 // 确认页右栏账单卡（样稿 .bill）
@@ -250,7 +251,7 @@ export function Refusal({ refusal, onCleared }: { refusal: RefusalInfo; onCleare
                   toast('那张单已取消，没有扣钱。现在可以重新下单了')
                   onCleared()
                 },
-                (e: unknown) => toast((e instanceof Error && e.message) || '没取消成，请稍后再试', 'danger'),
+                (e: unknown) => toast(failureText(e, '没取消成，请稍后再试'), 'danger'),
               )
             }
           >
