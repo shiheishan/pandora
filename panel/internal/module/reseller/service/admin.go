@@ -132,11 +132,13 @@ func (s *Service) lockPending(ctx context.Context, id uuid.UUID) (model.Applicat
 
 // ResellerView 是后台分销商列表的一行。
 type ResellerView struct {
-	UserID     uuid.UUID
-	Email      string
-	Status     string
-	BrandName  string
-	Note       string
+	UserID    uuid.UUID
+	Email     string
+	Status    string
+	BrandName string
+	Note      string
+	// DiscountBP 是专属折扣；nil = 跟统一折扣（后台页面另读分销设置显示统一值）
+	DiscountBP *int
 	ApprovedAt time.Time
 }
 
@@ -171,25 +173,39 @@ func (s *Service) AdminResellers(ctx context.Context, status string, limit, offs
 	out := ResellerPage{Items: make([]ResellerView, 0, len(rows)), Total: total}
 	for _, m := range rows {
 		out.Items = append(out.Items, ResellerView{
-			UserID: m.UserID, Email: emails[m.UserID], Status: m.Status, BrandName: m.BrandName, Note: m.Note, ApprovedAt: m.ApprovedAt,
+			UserID: m.UserID, Email: emails[m.UserID], Status: m.Status, BrandName: m.BrandName, Note: m.Note, DiscountBP: m.DiscountBP,
+			ApprovedAt: m.ApprovedAt,
 		})
 	}
 	return out, nil
 }
 
-// ResellerUpdate 是后台改一位分销商：nil 的项不改。
-type ResellerUpdate struct {
-	Status *string
-	Note   *string
+// DiscountBPMax 是专属折扣的上限（万分比），与统一折扣、00150 的 CHECK 同值：9000 = 最低一折。
+const DiscountBPMax = 9000
+
+// DiscountUpdate 是改专属折扣：BP 为 nil 是改回跟统一折扣。
+type DiscountUpdate struct {
+	BP *int
 }
 
-// AdminUpdateReseller 暂停 / 恢复分销商、改后台备注；同值不写不审计。暂停后不能再开、续、换链接、销毁，已卖出的订阅照常能用。
+// ResellerUpdate 是后台改一位分销商：nil 的项不改。
+type ResellerUpdate struct {
+	Status   *string
+	Note     *string
+	Discount *DiscountUpdate
+}
+
+// AdminUpdateReseller 暂停 / 恢复分销商、改后台备注、设专属折扣；同值不写不审计。暂停后不能再开、续、换链接、销毁，已卖出的订阅照常能用。
+// 专属折扣只影响之后的开通与续费，已付的单不动（销毁退款按当时实付算）。
 func (s *Service) AdminUpdateReseller(ctx context.Context, userID uuid.UUID, in ResellerUpdate) error {
 	if _, err := adminPrincipal(ctx); err != nil {
 		return err
 	}
 	if in.Status != nil && *in.Status != StatusActive && *in.Status != StatusSuspended {
 		return errs.Invalid(map[string]string{"status": "状态只能是 active、suspended"})
+	}
+	if in.Discount != nil && in.Discount.BP != nil && (*in.Discount.BP < 0 || *in.Discount.BP > DiscountBPMax) {
+		return errs.Invalid(map[string]string{"discount_bp": "折扣要在 0 到 90% 之间"})
 	}
 	if in.Note != nil {
 		n := strings.TrimSpace(*in.Note)
@@ -219,11 +235,25 @@ func (s *Service) AdminUpdateReseller(ctx context.Context, userID uuid.UUID, in 
 				return err
 			}
 		}
+		if in.Discount != nil && !sameDiscount(m.DiscountBP, in.Discount.BP) {
+			cols["discount_bp"] = in.Discount.BP
+			if err := s.writeAudit(ctx, ActionDiscountChanged, resourceUser, userID, map[string]any{"before": m.DiscountBP, "after": in.Discount.BP}); err != nil {
+				return err
+			}
+		}
 		if len(cols) == 0 {
 			return nil
 		}
 		return s.repo.UpdateReseller(ctx, userID, cols, s.clock())
 	})
+}
+
+// sameDiscount 比两个专属折扣（nil = 跟统一折扣，与任何数都不同）。
+func sameDiscount(a, b *int) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }
 
 // clampPage 把每页条数收在 1–adminPageMax（缺省 20）。

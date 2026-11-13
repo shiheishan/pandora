@@ -3,7 +3,9 @@
 package handler
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"time"
 
@@ -462,11 +464,13 @@ func (h *Handler) reject(c *gin.Context) {
 }
 
 type resellerDTO struct {
-	UserID     string `json:"user_id"`
-	Email      string `json:"email"`
-	Status     string `json:"status"`
-	BrandName  string `json:"brand_name"`
-	Note       string `json:"note"`
+	UserID    string `json:"user_id"`
+	Email     string `json:"email"`
+	Status    string `json:"status"`
+	BrandName string `json:"brand_name"`
+	Note      string `json:"note"`
+	// DiscountBP 是专属折扣（万分比）；null = 跟统一折扣
+	DiscountBP *int   `json:"discount_bp"`
 	ApprovedAt string `json:"approved_at"`
 }
 
@@ -489,16 +493,33 @@ func (h *Handler) adminResellers(c *gin.Context) {
 	out := resellersResponse{Items: make([]resellerDTO, 0, len(page.Items)), Total: page.Total}
 	for _, m := range page.Items {
 		out.Items = append(out.Items, resellerDTO{
-			UserID: m.UserID.String(), Email: m.Email, Status: m.Status, BrandName: m.BrandName, Note: m.Note,
+			UserID: m.UserID.String(), Email: m.Email, Status: m.Status, BrandName: m.BrandName, Note: m.Note, DiscountBP: m.DiscountBP,
 			ApprovedAt: m.ApprovedAt.UTC().Format(time.RFC3339),
 		})
 	}
 	httpx.OK(c, out)
 }
 
+// updateResellerRequest 的 discount_bp 有三种：不传 = 不改，null = 改回跟统一折扣，整数 = 专属折扣（万分比）。
 type updateResellerRequest struct {
-	Status *string `json:"status"`
-	Note   *string `json:"note"`
+	Status     *string         `json:"status"`
+	Note       *string         `json:"note"`
+	DiscountBP json.RawMessage `json:"discount_bp"`
+}
+
+// discountUpdate 把 discount_bp 的原文解成 service 的改动；不传回 nil。
+func (r updateResellerRequest) discountUpdate() (*service.DiscountUpdate, error) {
+	if len(r.DiscountBP) == 0 {
+		return nil, nil
+	}
+	if bytes.Equal(bytes.TrimSpace(r.DiscountBP), []byte("null")) {
+		return &service.DiscountUpdate{}, nil
+	}
+	var bp int
+	if err := json.Unmarshal(r.DiscountBP, &bp); err != nil {
+		return nil, errs.Invalid(map[string]string{"discount_bp": "折扣要填整数（万分比）或留空跟统一折扣"})
+	}
+	return &service.DiscountUpdate{BP: &bp}, nil
 }
 
 func (h *Handler) updateReseller(c *gin.Context) {
@@ -511,7 +532,12 @@ func (h *Handler) updateReseller(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	if err := h.svc.AdminUpdateReseller(c.Request.Context(), id, service.ResellerUpdate{Status: req.Status, Note: req.Note}); err != nil {
+	discount, err := req.discountUpdate()
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	if err := h.svc.AdminUpdateReseller(c.Request.Context(), id, service.ResellerUpdate{Status: req.Status, Note: req.Note, Discount: discount}); err != nil {
 		httpx.Fail(c, err)
 		return
 	}

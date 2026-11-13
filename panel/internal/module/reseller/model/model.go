@@ -26,10 +26,12 @@ func (Application) TableName() string { return "reseller_applications" }
 
 // Reseller 是 resellers 表的一行（审核通过的分销商）。
 type Reseller struct {
-	UserID     uuid.UUID  `gorm:"column:user_id;type:uuid;primaryKey"`
-	Status     string     `gorm:"column:status"`
-	BrandName  string     `gorm:"column:brand_name"`
-	Note       string     `gorm:"column:note"`
+	UserID    uuid.UUID `gorm:"column:user_id;type:uuid;primaryKey"`
+	Status    string    `gorm:"column:status"`
+	BrandName string    `gorm:"column:brand_name"`
+	Note      string    `gorm:"column:note"`
+	// DiscountBP 是专属折扣（万分比，00150）；nil = 跟后台统一折扣
+	DiscountBP *int       `gorm:"column:discount_bp"`
 	ApprovedBy *uuid.UUID `gorm:"column:approved_by;type:uuid"`
 	ApprovedAt time.Time  `gorm:"column:approved_at"`
 	UpdatedAt  time.Time  `gorm:"column:updated_at"`

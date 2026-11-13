@@ -12,28 +12,38 @@ import (
 
 	idemsvc "github.com/aegispanel/aegis/internal/module/idempotency/service"
 	ordersvc "github.com/aegispanel/aegis/internal/module/order/service"
+	"github.com/aegispanel/aegis/internal/module/reseller/model"
+	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
-// requireActive 取登录的、状态为 active 的分销商（写入口用）。
-func (s *Service) requireActive(ctx context.Context) (authn.Principal, error) {
+// requireActive 取登录的、状态为 active 的分销商（写入口用），连同分销商这一行（开、续要它的专属折扣）。
+func (s *Service) requireActive(ctx context.Context) (authn.Principal, model.Reseller, error) {
 	p, err := principal(ctx)
 	if err != nil {
-		return p, err
+		return p, model.Reseller{}, err
 	}
 	m, ok, err := s.repo.Reseller(ctx, p.UserID, false)
 	if err != nil {
-		return p, err
+		return p, model.Reseller{}, err
 	}
 	if !ok {
-		return p, errNotReseller
+		return p, model.Reseller{}, errNotReseller
 	}
 	if m.Status != StatusActive {
-		return p, errSuspended
+		return p, model.Reseller{}, errSuspended
 	}
-	return p, nil
+	return p, m, nil
+}
+
+// discountOf 是这位分销商生效的折扣（万分比）：设了专属折扣用它，否则用后台统一折扣。
+func discountOf(m model.Reseller, cfg settingssvc.ResellerSettings) int {
+	if m.DiscountBP != nil {
+		return *m.DiscountBP
+	}
+	return cfg.DiscountBP
 }
 
 // requireReseller 取登录的分销商（active 或 suspended，只读入口用）。
@@ -92,7 +102,7 @@ func (s *Service) withReply(ctx context.Context, fn func(ctx context.Context) er
 // Open 批量开分销订阅：总开关开着、分销专用域名配好了、余额够、没超每日上限才开，整批一个事务。
 // reply 是幂等重放用的响应（handler 给，与首发同一个转换）。
 func (s *Service) Open(ctx context.Context, in OpenInput, reply func(Opened) (idemsvc.Response, error)) (Opened, error) {
-	p, err := s.requireActive(ctx)
+	p, m, err := s.requireActive(ctx)
 	if err != nil {
 		return Opened{}, err
 	}
@@ -124,7 +134,7 @@ func (s *Service) Open(ctx context.Context, in OpenInput, reply func(Opened) (id
 	err = s.withReply(ctx, func(ctx context.Context) error {
 		got, err := s.orders.OpenResellerBatch(ctx, ordersvc.ResellerBatch{
 			UserID: p.UserID, PlanID: in.PlanID, PriceID: in.PriceID, Labels: labels,
-			DiscountBP: cfg.DiscountBP, DailyLimit: cfg.DailyLimit, DayStart: start, Actor: orderActor(p),
+			DiscountBP: discountOf(m, cfg), DailyLimit: cfg.DailyLimit, DayStart: start, Actor: orderActor(p),
 		})
 		out = Opened{SubscriptionIDs: got.SubscriptionIDs, UnitPrice: got.UnitPrice, Total: got.Total}
 		return err
@@ -159,7 +169,7 @@ type Renewed struct {
 
 // Renew 批量续分销订阅。链接里有认不出的（不是自己的分销订阅、已换过链接、已销毁）整批拒绝并列出前几条，不扣钱。
 func (s *Service) Renew(ctx context.Context, in RenewInput, reply func(Renewed) (idemsvc.Response, error)) (Renewed, error) {
-	p, err := s.requireActive(ctx)
+	p, m, err := s.requireActive(ctx)
 	if err != nil {
 		return Renewed{}, err
 	}
@@ -198,7 +208,7 @@ func (s *Service) Renew(ctx context.Context, in RenewInput, reply func(Renewed) 
 	var out Renewed
 	err = s.withReply(ctx, func(ctx context.Context) error {
 		got, err := s.orders.RenewResellerBatch(ctx, ordersvc.ResellerRenewals{
-			UserID: p.UserID, SubscriptionIDs: ids, PriceID: in.PriceID, DiscountBP: cfg.DiscountBP, Actor: orderActor(p),
+			UserID: p.UserID, SubscriptionIDs: ids, PriceID: in.PriceID, DiscountBP: discountOf(m, cfg), Actor: orderActor(p),
 		})
 		out = Renewed{Count: got.Count, Total: got.Total}
 		return err
@@ -228,7 +238,7 @@ func unknownLinksMsg(unknown []string) string {
 
 // Destroy 销毁一份分销订阅并按剩余价值退回余额（还没被客户用过的原数退回），返回退了多少。
 func (s *Service) Destroy(ctx context.Context, subID uuid.UUID, reply func(decimal.Decimal) (idemsvc.Response, error)) (decimal.Decimal, error) {
-	p, err := s.requireActive(ctx)
+	p, _, err := s.requireActive(ctx)
 	if err != nil {
 		return decimal.Zero, err
 	}
@@ -246,7 +256,7 @@ func (s *Service) Destroy(ctx context.Context, subID uuid.UUID, reply func(decim
 
 // Rotate 换一份分销订阅的链接，返回新链接。
 func (s *Service) Rotate(ctx context.Context, subID uuid.UUID) (string, error) {
-	p, err := s.requireActive(ctx)
+	p, _, err := s.requireActive(ctx)
 	if err != nil {
 		return "", err
 	}

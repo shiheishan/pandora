@@ -23,3 +23,9 @@ paths:
 ## 站点信息不外露的守卫（2026-11-13）
 - `subscription/service/reseller_leak_pg_test.go`：站点名、官网域名、零售订阅域名、备注设成已知值，分销订阅在在用 / 已到期、9 种客户端 UA 下拉取，配置名、正文、续费页都不能出现它们，托管配置里的订阅地址只能是分销专用域名。改拉取、渲染、配置名、订阅地址选择的代码后这条要跑。
 - 用户 11-13 定：分销订阅也用独立 DoH 域名（`subscription.doh_base_url` 与备用前缀），不特殊处理。已知：分销商自己用链接试会激活它。
+
+## 专属折扣（2026-11-13，用户「默认的是八折，我可以给他们手动改到 7 这样」，迁移 00150）
+- `resellers.discount_bp`（可空，0–9000，CHECK `resellers_discount_bp_check`）：空 = 跟统一折扣 `reseller.discount_bp`；生效值只有 `service/center.go` 的 `discountOf(分销商, 设置)` 一处算，开通、续费交给 order 的 `DiscountBP` 与门户 `GET /me/reseller` 的 `discount_bp` 都用它（订单审计记的是生效值）。只影响之后的开、续，已付的单不动，销毁退款按当时实付。
+- 后台 `PATCH /resellers/:id` 的 `discount_bp` 三态（`handler.go` 的 `updateResellerRequest.discountUpdate`，`json.RawMessage`）：不传不改、`null` 改回统一、整数设专属；越界 422 `fields.discount_bp`「折扣要在 0 到 90% 之间」，不是整数 422；同值不写不审计，改了写 `reseller.discount_changed`（before / after，null 是跟统一）。`GET /resellers` 每行多 `discount_bp`（可空）。
+- 前端：分销商列表多「折扣」列（`memberDiscountText`：「打 7 折（专属）」/「打 8 折（统一）」，统一值读分销设置）与「折扣」弹窗（`ownDiscountBody`：按 % 填、留空改回统一，动钱点保存）；手机上折扣并进第一格。门户只读生效值，假后端是另一个进程，门户 mock 仍按统一折扣。
+- 守卫：`service/discount_pg_test.go`（专属优先、别人不受影响、改统一折扣不影响专属、同值无审计、越界 422、改回统一、门户会话 403）、`handler/handler_test.go`（三态解码）、前端 `logic.test.ts`、`tests/mock-admin-reseller.test.ts`。

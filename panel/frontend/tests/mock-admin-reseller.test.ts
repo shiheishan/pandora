@@ -55,6 +55,22 @@ describe('mock api · admin reseller', () => {
     expect((await call('PATCH', `/v1/resellers/${m.user_id}`, { brand_name: 'x' })).status).toBe(400)
   })
 
+  it('sets, keeps and clears a reseller own discount like Go', async () => {
+    const m = (await members()).items[0]!
+    expect((await call('PATCH', `/v1/resellers/${m.user_id}`, { discount_bp: 3500 })).status).toBe(204)
+    expect((await members()).items.find((x) => x.user_id === m.user_id)!.discount_bp).toBe(3500)
+    // 不传不改
+    expect((await call('PATCH', `/v1/resellers/${m.user_id}`, { note: '只改备注' })).status).toBe(204)
+    expect((await members()).items.find((x) => x.user_id === m.user_id)!.discount_bp).toBe(3500)
+    const over = await call('PATCH', `/v1/resellers/${m.user_id}`, { discount_bp: 9500 })
+    expect(over.status).toBe(422)
+    expect(await over.json()).toMatchObject({ error: { fields: { discount_bp: '折扣要在 0 到 90% 之间' } } })
+    expect((await call('PATCH', `/v1/resellers/${m.user_id}`, { discount_bp: '30' })).status).toBe(422)
+    // null 改回跟统一折扣
+    expect((await call('PATCH', `/v1/resellers/${m.user_id}`, { discount_bp: null })).status).toBe(204)
+    expect((await members()).items.find((x) => x.user_id === m.user_id)!.discount_bp).toBeNull()
+  })
+
   it('saves settings as a whole with the Go wording', async () => {
     const cur = resellerSettingsSchema.parse(await (await call('GET', '/v1/settings/reseller')).json())
     const missing = await call('POST', '/v1/settings/reseller', { enabled: true })

@@ -25,6 +25,8 @@ interface Member {
   status: 'active' | 'suspended'
   brand_name: string
   note: string
+  /** 专属折扣（万分比）；null = 跟统一折扣（同 Go 00150） */
+  discount_bp: number | null
   approved_at: string
 }
 
@@ -43,8 +45,8 @@ const apps: App[] = [
   { id: 'ae5e0000-0000-4000-8000-000000000005', user_id: u(9).id, contact: 'Telegram @old_shop', channel: '异次元发卡', expected_volume: '每天 20 份', status: 'approved', reject_reason: '', created_at: dayAgo(40), reviewed_at: dayAgo(39) },
 ]
 let members: Member[] = [
-  { user_id: u(5).id, status: 'active', brand_name: '星河加速', note: '月结，渠道稳定', approved_at: dayAgo(19) },
-  { user_id: u(9).id, status: 'suspended', brand_name: '', note: '客户投诉多，先暂停', approved_at: dayAgo(39) },
+  { user_id: u(5).id, status: 'active', brand_name: '星河加速', note: '月结，渠道稳定', discount_bp: 3000, approved_at: dayAgo(19) },
+  { user_id: u(9).id, status: 'suspended', brand_name: '', note: '客户投诉多，先暂停', discount_bp: null, approved_at: dayAgo(39) },
 ]
 const settings = { enabled: true, discount_bp: 2000, daily_limit: 200 }
 
@@ -111,7 +113,7 @@ export const reseller: MockModule = {
       const m = members.find((x) => x.user_id === a.user_id)
       // 同 Go 的 UpsertReseller：以前做过分销商的恢复成 active
       if (m) Object.assign(m, { status: 'active', approved_at: now })
-      else members = [{ user_id: a.user_id, status: 'active', brand_name: '', note: '', approved_at: now }, ...members]
+      else members = [{ user_id: a.user_id, status: 'active', brand_name: '', note: '', discount_bp: null, approved_at: now }, ...members]
       recordAdminAudit(ctx, { action: 'reseller.approved', resource_type: 'reseller_application', resource_id: a.id })
       ctx.send(204)
     },
@@ -141,7 +143,13 @@ export const reseller: MockModule = {
     },
     'PATCH /v1/resellers/:id': async (ctx) => {
       const body = await ctx.body()
-      if (!strictBody(ctx, body, ['status', 'note'])) return
+      if (!strictBody(ctx, body, ['status', 'note', 'discount_bp'])) return
+      // discount_bp：不传不改、null 改回统一折扣、整数是专属折扣（同 Go 的 updateResellerRequest）
+      const hasDiscount = Object.prototype.hasOwnProperty.call(body, 'discount_bp')
+      const discount = body.discount_bp
+      if (hasDiscount && discount !== null && (typeof discount !== 'number' || !Number.isInteger(discount))) {
+        return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { discount_bp: '折扣要填整数（万分比）或留空跟统一折扣' })
+      }
       for (const k of ['status', 'note'] as const) {
         if (body[k] !== undefined && body[k] !== null && typeof body[k] !== 'string') return ctx.fail(400, 'bad_request', `字段 "${k}" 类型不正确`)
       }
@@ -153,9 +161,16 @@ export const reseller: MockModule = {
       if (note !== undefined && (runeLen(note) > 200 || hasControl(note, true))) {
         return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { note: '备注最多 200 个字' })
       }
+      if (hasDiscount && typeof discount === 'number' && (discount < 0 || discount > DISCOUNT_BP_MAX)) {
+        return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { discount_bp: '折扣要在 0 到 90% 之间' })
+      }
       const m = members.find((x) => x.user_id === ctx.params.id)
       if (!m) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
       // 同值不写、不审计（同 Go）
+      if (hasDiscount && (discount ?? null) !== m.discount_bp) {
+        m.discount_bp = (discount as number | null) ?? null
+        recordAdminAudit(ctx, { action: 'reseller.discount_changed', resource_type: 'user', resource_id: m.user_id })
+      }
       if (status !== undefined && status !== m.status) {
         m.status = status
         recordAdminAudit(ctx, { action: 'reseller.status_changed', resource_type: 'user', resource_id: m.user_id })

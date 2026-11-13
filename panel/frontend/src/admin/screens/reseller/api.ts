@@ -36,6 +36,8 @@ export const resellerSchema = z.object({
   status: z.enum(['active', 'suspended']),
   brand_name: z.string(),
   note: z.string(),
+  /** 专属折扣（万分比）；null = 跟统一折扣 */
+  discount_bp: z.number().int().nullable(),
   approved_at: z.string(),
 })
 export type Reseller = z.output<typeof resellerSchema>

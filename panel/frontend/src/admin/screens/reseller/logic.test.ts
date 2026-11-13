@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { discountText, noteProblem, parseFilter, rejectReasonProblem, settingsBody, settingsToForm } from './logic'
+import { discountText, memberDiscountText, noteProblem, ownDiscountBody, parseFilter, rejectReasonProblem, settingsBody, settingsToForm } from './logic'
 
 describe('分销设置表单', () => {
   it('万分比与百分数互转；折扣说法', () => {
@@ -34,5 +34,21 @@ describe('分销设置表单', () => {
     expect(parseFilter('active', ['active', 'suspended'] as const)).toBe('active')
     expect(parseFilter('x', ['active'] as const)).toBe('')
     expect(parseFilter(null, ['active'] as const)).toBe('')
+  })
+})
+
+describe('专属折扣', () => {
+  it('留空改回统一，百分数按万分比发，越界报错', () => {
+    expect(ownDiscountBody('  ')).toEqual({ body: { discount_bp: null } })
+    expect(ownDiscountBody('30')).toEqual({ body: { discount_bp: 3000 } })
+    expect(ownDiscountBody('12.5')).toEqual({ body: { discount_bp: 1250 } })
+    expect(ownDiscountBody('90.01')).toMatchObject({ error: expect.stringContaining('90%') })
+    expect(ownDiscountBody('七折')).toMatchObject({ error: expect.any(String) })
+  })
+
+  it('列表说法：专属优先，没设写跟的统一值', () => {
+    expect(memberDiscountText(3000, 2000)).toBe('打 7 折（专属）')
+    expect(memberDiscountText(null, 2000)).toBe('打 8 折（统一）')
+    expect(memberDiscountText(null, undefined)).toBe('跟统一折扣')
   })
 })

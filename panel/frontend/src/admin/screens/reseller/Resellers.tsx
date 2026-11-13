@@ -3,10 +3,10 @@ import { useState, type FormEvent } from 'react'
 import { z } from 'zod'
 import { href, navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { Button, ConfirmModal, FilterTabs, Modal, Pager, QueryView, Table, Tag, TextArea, useToast } from '../../../ui'
+import { Button, ConfirmModal, FilterTabs, Input, Modal, Pager, QueryView, Table, Tag, TextArea, useToast } from '../../../ui'
 import { formatDateTime } from '../marketing/logic'
-import { PAGE, useFailure, useInvalidateReseller, useResellers, type Reseller } from './api'
-import { RESELLER_STATUS, noteProblem, parseFilter } from './logic'
+import { PAGE, useFailure, useInvalidateReseller, useResellerSettings, useResellers, type Reseller } from './api'
+import { RESELLER_STATUS, bpToPercent, discountText, memberDiscountText, noteProblem, ownDiscountBody, parseFilter } from './logic'
 import css from './reseller.module.css'
 
 const STATUSES = ['active', 'suspended'] as const
@@ -19,6 +19,9 @@ export function Resellers() {
   const list = useResellers(filter, offset)
   const [toggling, setToggling] = useState<Reseller | null>(null)
   const [noting, setNoting] = useState<Reseller | null>(null)
+  const [pricing, setPricing] = useState<Reseller | null>(null)
+  // 没设专属折扣的分销商跟统一折扣：列表与弹窗都要显示统一值
+  const unified = useResellerSettings().data?.discount_bp
 
   const pick = (next: Filter) => {
     setOffset(0)
@@ -57,6 +60,7 @@ export function Resellers() {
                       {m.email || '已注销的用户'}
                     </a>
                     <span className={`${css.sub} m-only`}>品牌名：{m.brand_name || '没设（用套餐名）'}</span>
+                    <span className={`${css.sub} m-only`}>折扣：{memberDiscountText(m.discount_bp, unified)}</span>
                   </span>
                 ),
               },
@@ -65,6 +69,15 @@ export function Resellers() {
                 header: '品牌名',
                 hideOnMobile: true,
                 render: (m) => <span className={css.main}>{m.brand_name || <span className={css.sub}>没设（用套餐名）</span>}</span>,
+              },
+              {
+                key: 'discount',
+                header: '折扣',
+                width: '130px',
+                hideOnMobile: true,
+                render: (m) => (
+                  <span className={m.discount_bp === null ? css.sub : css.main}>{memberDiscountText(m.discount_bp, unified)}</span>
+                ),
               },
               {
                 key: 'note',
@@ -81,10 +94,13 @@ export function Resellers() {
               {
                 key: 'actions',
                 header: '',
-                width: '170px',
+                width: '210px',
                 align: 'right',
                 render: (m) => (
                   <span className={css.acts}>
+                    <Button size="sm" variant="link" onClick={() => setPricing(m)}>
+                      折扣
+                    </Button>
                     <Button size="sm" variant="link" onClick={() => setNoting(m)}>
                       备注
                     </Button>
@@ -101,6 +117,7 @@ export function Resellers() {
       </QueryView>
       <ToggleDialog reseller={toggling} onClose={() => setToggling(null)} />
       <NoteDialog key={noting?.user_id ?? ''} reseller={noting} onClose={() => setNoting(null)} />
+      <DiscountDialog key={pricing?.user_id ?? ''} reseller={pricing} unified={unified} onClose={() => setPricing(null)} />
     </div>
   )
 }
@@ -194,6 +211,81 @@ function NoteDialog({ reseller, onClose }: { reseller: Reseller | null; onClose:
           data-autofocus=""
           hint="最多 200 字，如渠道、结算方式"
         />
+      </form>
+    </Modal>
+  )
+}
+
+// 专属折扣：留空 = 跟统一折扣；只影响之后的开通与续费，已卖出的不动。动钱，填完点保存
+function DiscountDialog({ reseller, unified, onClose }: { reseller: Reseller | null; unified: number | undefined; onClose: () => void }) {
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const invalidate = useInvalidateReseller()
+  const [text, setText] = useState(reseller?.discount_bp === null || reseller === null ? '' : bpToPercent(reseller.discount_bp))
+  const [error, setError] = useState<string | undefined>()
+  const built = ownDiscountBody(text)
+  const save = useMutation({
+    mutationFn: (body: { discount_bp: number | null }) => api.request(`v1/resellers/${reseller!.user_id}`, z.undefined(), { method: 'PATCH', body }),
+    onSuccess: (_, body) => {
+      toast(body.discount_bp === null ? '已改回跟统一折扣' : `已设为${discountText(body.discount_bp)}`)
+      void invalidate()
+      onClose()
+    },
+    onError: (e) => {
+      if (!fail(e, (f) => setError(f.discount_bp))) onClose()
+    },
+  })
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if ('error' in built) return setError(built.error)
+    save.mutate(built.body)
+  }
+  const unifiedText = unified === undefined ? '统一折扣' : `统一折扣（${discountText(unified)}）`
+  const hint =
+    'body' in built
+      ? built.body.discount_bp === null
+        ? `留空：跟${unifiedText}，后台改统一折扣时跟着变`
+        : `优惠 ${bpToPercent(built.body.discount_bp)}%，即零售价${discountText(built.body.discount_bp)}；最多 90%`
+      : '填优惠的百分数，如 30 = 打 7 折；留空跟统一折扣'
+  return (
+    <Modal
+      open={reseller !== null}
+      onClose={onClose}
+      dismissible={!save.isPending}
+      title="专属折扣"
+      subtitle={reseller?.email}
+      actions={
+        <>
+          {text.trim() !== '' && (
+            <Button size="dialog" variant="link" onClick={() => setText('')} disabled={save.isPending}>
+              改回统一
+            </Button>
+          )}
+          <Button size="dialog" onClick={onClose} disabled={save.isPending}>
+            取消
+          </Button>
+          <Button size="dialog" variant="primary" type="submit" form="reseller-discount" busy={save.isPending}>
+            保存
+          </Button>
+        </>
+      }
+    >
+      <form id="reseller-discount" className={css.stack} onSubmit={submit} noValidate>
+        <Input
+          label="专属折扣（%）"
+          inputMode="decimal"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value)
+            setError(undefined)
+          }}
+          placeholder={`留空跟${unifiedText}`}
+          error={error}
+          data-autofocus=""
+          hint={hint}
+        />
+        <p className={css.sub}>只影响这位分销商之后的开通与续费；已经卖出去的订阅不动，销毁退款仍按当时实付算。</p>
       </form>
     </Modal>
   )

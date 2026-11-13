@@ -41,7 +41,8 @@ type ApplicationView struct {
 	ReviewedAt     *time.Time
 }
 
-// Me 是门户「分销中心」的总览：开没开放、申请到哪一步、是不是分销商、折扣与每日上限、今天还能开几份、余额、各状态份数。
+// Me 是门户「分销中心」的总览：开没开放、申请到哪一步、是不是分销商、折扣（分销商的是生效值：专属折扣优先）与每日上限、
+// 今天还能开几份、余额、各状态份数。
 type Me struct {
 	Enabled     bool
 	Application *ApplicationView
@@ -89,7 +90,8 @@ func (s *Service) MyReseller(ctx context.Context) (Me, error) {
 	if !ok {
 		return out, nil
 	}
-	out.Status, out.BrandName = m.Status, m.BrandName
+	// 分销商看到的是自己生效的折扣（专属折扣优先），与开、续时扣钱同一个口径
+	out.Status, out.BrandName, out.DiscountBP = m.Status, m.BrandName, discountOf(m, cfg)
 	if out.Balance, err = s.balances.Balance(ctx, p.UserID); err != nil {
 		return Me{}, err
 	}

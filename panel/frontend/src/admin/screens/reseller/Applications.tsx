@@ -137,7 +137,7 @@ function ApproveDialog({ application, onClose }: { application: Application | nu
       title="通过这条分销申请？"
       body={
         application
-          ? `${application.email} 将成为分销商：可以用余额按统一折扣批量开订阅、续费、销毁退款。以后可以在「分销商」里暂停。`
+          ? `${application.email} 将成为分销商：可以用余额按统一折扣批量开订阅、续费、销毁退款。以后可以在「分销商」里单独设折扣或暂停。`
           : null
       }
       confirmLabel="通过"

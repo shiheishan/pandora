@@ -55,7 +55,8 @@ func (fakeUsers) Emails(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]strin
 func (fakeUsers) IsDeleted(context.Context, uuid.UUID) (bool, error) { return false, nil }
 
 type fakeOrders struct {
-	opened []ordersvc.ResellerBatch
+	opened  []ordersvc.ResellerBatch
+	renewed []ordersvc.ResellerRenewals
 }
 
 func (f *fakeOrders) OpenResellerBatch(_ context.Context, in ordersvc.ResellerBatch) (ordersvc.ResellerOpened, error) {
@@ -64,6 +65,7 @@ func (f *fakeOrders) OpenResellerBatch(_ context.Context, in ordersvc.ResellerBa
 }
 
 func (f *fakeOrders) RenewResellerBatch(_ context.Context, in ordersvc.ResellerRenewals) (ordersvc.ResellerRenewed, error) {
+	f.renewed = append(f.renewed, in)
 	return ordersvc.ResellerRenewed{Count: len(in.SubscriptionIDs)}, nil
 }
 

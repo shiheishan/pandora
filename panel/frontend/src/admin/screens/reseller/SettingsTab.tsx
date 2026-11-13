@@ -49,7 +49,7 @@ function SettingsCard({ saved }: { saved: ResellerSettings }) {
     <form onSubmit={submit} noValidate>
       <Card
         title="分销设置"
-        subtitle="分销价 = 套餐零售价 × 统一折扣；分销订阅不能用优惠券"
+        subtitle="分销价 = 套餐零售价 × 折扣；没设专属折扣的分销商按这里的统一折扣，分销订阅不能用优惠券"
         flush
         footer={
           <div className={css.footer}>

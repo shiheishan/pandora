@@ -208,6 +208,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['reseller.applied', '申请成为分销商'],
   ['reseller.approved', '通过分销申请'],
   ['reseller.brand_changed', '分销商改品牌名'],
+  ['reseller.discount_changed', '改分销商专属折扣'],
   ['reseller.note_changed', '改分销商备注'],
   ['reseller.rejected', '驳回分销申请'],
   ['reseller.status_changed', '暂停或恢复分销商'],
