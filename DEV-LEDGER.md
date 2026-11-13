@@ -222,3 +222,10 @@
 - 嵌入前端提交 d4c426917；`build.sh` BUILD_OK：`ops-local/pandora-d4c42691/`，sha256 `686734c86c7bc27a…`，max_migration=146，门禁 vet 全仓、web 测试、迁移往返 6 PASS 0 SKIP，版本注入生效（版本号回落为短提交 d4c426917：现有 v* 标签不是当前 main 的祖先）。
 - 性能闸门未跑：这台机器上没有面板闸门环境（无 `ops-local/netcup-perf/gate.env`，资产库只有 pdnd 的 nodegate-vm2），待用户定。
 - 部署方式（待用户点头）：传到 `<AT-PANEL>:/root/pandora-deploy-d4c42691/`，先 `deploy.sh … cdb7a956fa960e83 --dry-run`，再正式跑；deploy.sh 有迁移时自动做升级前备份、留 `.prev`、失败回退程序。
+
+## 2026-11-13 上线 d4c42691（用户「不跑，直接发」：不跑性能闸门）
+- 结果：线上 `686734c86c7bc27a…`、库 146、serve / worker / feed active，日志无新增 error；门户测试账号登录、我的套餐、订阅链接、拉订阅都 200。现状与回滚件见 `STATUS.md`。
+- 第一次部署失败并自动回退程序：迁移 141 → 146 跑完后 grants 失败——发布包只带二进制，线上 `/opt/pandora/deploy/configure-app-role.sql` 还是 11-08 的版本，不认 00142 新加的 SECURITY DEFINER 函数。deploy.sh 换回旧程序、readyz 正常，库停在 146（旧程序照常服务）。同步该文件（与仓库只差登记两个函数，旧版留 `.bak-20261113`）后重跑 `DEPLOY_OK`。前后两次各停服约 1 分钟。
+- 教训：迁移加了 SECURITY DEFINER 函数或改了 grants 时，发布前把 `panel/deploy/` 下对应运维文件同步到线上；发布流程不自动带这些文件（未改流程，待定）。
+- 发现 pdnd 缺陷（上线前就有，面板重启触发）：一台家宽节点在 gRPC、WebSocket 各两次连不上后切到 HTTPS 长轮询，open 请求回 EOF，`helloSendError` 因 EOF 再调一次 `Recv`；`pollStream.Recv` 在没有会话号时一直等，而它的 ctx 要等 `runStream` 返回才取消——死锁，进程不重启永不重连。节点用缓存配置继续服务（流量缓存在本地、名单变更收不到）。其余 47 台正常连回。待用户定：重启该节点进程、修 pdnd（`transport_https.go` / `helloSendError`）。
+- 未验证：节点侧真实客户端测速（面板发布不改节点）；新的分级压缩任务（00142）第一次运行的结果。

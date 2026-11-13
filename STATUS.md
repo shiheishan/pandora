@@ -1,41 +1,38 @@
 # Pandora 线上状态（一页，每次发布覆盖重写）
 
 > 只写「现在是什么」，不写历史；历史在 `DEV-LEDGER.md`（11-12 之前的在 `ledger/archive/`）。线上机器用别名 `<AT-PANEL>`。
-> 最后更新：2026-11-12（00140、00141 已上线）
+> 最后更新：2026-11-13（d4c42691 已上线，库 146）
 
 ## 线上面板
 
 | 项 | 值 |
 |---|---|
-| 二进制 SHA256 | `cdb7a956fa960e83…f981d9`（2026-11-12 06:48 CET 上线） |
-| 对应提交 | 临时发布构建提交 `74dc9bd06`（只含 00140、00141；main 已恢复） |
-| 库版本 | 141（`00140_ticket_message_revisions`、`00141_access_daily_slim`） |
-| 回滚件 | `<AT-PANEL>:/root/pandora-deploy-74dc9bd0/pandora.prev`；数据库备份 `/var/backups/pandora/pandora-postgres-20261112T052117Z.dump.age`（本地 verify 通过） |
+| 二进制 SHA256 | `686734c86c7bc27a…`（2026-11-13 09:51 CET 上线） |
+| 对应提交 | main `d4c426917`（批 5–8 与 00142–00146；版本号注入为 `d4c426917`，诊断摘要能看到「版本」「构建提交」） |
+| 库版本 | 146（00142 节点历史分级压缩、00143 独立节点绑套餐、00144 退役节点运行状态收口、00145 工单分类、00146 两步验证） |
+| 回滚件 | 程序 `<AT-PANEL>:/opt/pandora/bin/pandora.prev`（= `cdb7a956…`，只认到库 141）；升级前备份 `/var/backups/pandora/pre-upgrade-20261113-094736.dump`；库要回退须先按 RUNBOOK 恢复这份备份再换回旧程序 |
+| 运维文件 | `/opt/pandora/deploy/configure-app-role.sql` 已同步到 main 的版本（登记 00142 的两个清理函数），旧版留 `.bak-20261113` |
 
 ## 发布规则（2026-11-11 起，阶段 0）
 
 1. **只从 main 发布**：先合进 main，再用 `ops-local/release/build.sh <工作区>` 构建；它拒绝不在 main 上的提交，产出 `release.manifest`。
-2. **线上前置检查**：每个部署脚本第一步跑 `<AT-PANEL>:/root/pandora-release/precheck.sh <发布目录>`：没有清单、哈希不符、线上库版本高于二进制认识的最大迁移，一律拒绝。
+2. **一条命令部署**：`<AT-PANEL>:/root/pandora-release/deploy.sh <发布目录> <旧哈希前 16 位>`，先 `--dry-run`；第一步跑 precheck。
 3. **迁移号**：合进 main 时才定号，紧接 main 的最大号；守卫 `panel/db/migrations/versions_test.go`。
-4. 部署照旧拿 `/run/lock/pandora-deploy.lock`，换前核对线上哈希（`expected_old`）。
+4. **发布包只带二进制**：`/opt/pandora/deploy/` 下的运维文件（`configure-app-role.sql` 等）不随包更新。新迁移加了 SECURITY DEFINER 函数、改了 grants 时，部署前先把这些文件同步上去（11-13 因此 grants 失败过一次，见账本）。
 
 ## 进行中
 
 | 项 | 状态 |
 |---|---|
-| 00142 node 历史分级压缩 | 已合入 main，未上线；等单独低峰发布 |
-| 00143 独立节点绑定指定套餐 | 已合入 main，未上线 |
-| 规则文件精简 | 会话超时，未完成 |
+| 一台家宽节点没连回面板 | pdnd 的 HTTPS 长轮询通道在面板重启时卡死（open 回 EOF 后 `helloSendError` 再 `Recv`，没有会话号的 `Recv` 永远等），进程不重启就不会重连；节点仍用缓存配置服务。待用户定：重启该节点进程、修 pdnd |
+| 性能闸门 | 本次发布未跑（用户定「不跑，直接发」），本机无面板闸门环境 |
 | CI | GitHub 账单未恢复，门禁靠本机 |
+| 本地 main | 未推送 |
 
-## main 与线上的差别（`git diff bb82ac98d main`，2026-11-12 核对：`panel/internal`、`panel/frontend/src`、`panel/db` 只差 `versions_test.go` 与 `stack_pg_test.go` 两个测试文件）
+## 本次上线验收（2026-11-13）
 
-- 业务 Go 代码与前端源码：**没有差别**（审计报告里按提交标题比出的「main 独有 7 项」，实际已用别的哈希摘上线，是误报）。
-- 只多了运维脚本与测试：备份脚本 `--local-only` 与留存 3 份、nginx 模板里后台构建产物不套限速（线上 nginx 是另配的，模板改动不自动生效）、e2e 脚本去掉二次认证、迁移号守卫。
-
-## 本次上线验收（2026-11-12）
-
-- serve / worker active；public/admin readyz 均 200；库版本 141；线上二进制哈希与制品一致。
-- 00141 上线后访问留证新表首次报运行角色权限不足；已执行正式 `bootstrap.sh grants` 收敛权限，之后日志未再出现该错误。
-- 备份本地加密文件、封条和摘要均在；`verify-backup.sh` 通过。异地 WebDAV 上传本次卡住后停止，未确认异地备份成功，按未完成记录。
-- 00142 未上线，因此没有启用 `node:compact`，线上历史节点数据精度未因本次发布改变。
+- 第一次部署：迁移 141 → 146 跑完后 grants 失败（线上 `configure-app-role.sql` 是 11-08 的旧版，不认 00142 的 `trim_node_traffic_reports`），deploy.sh 自动换回旧程序、起服、readyz 正常，库停在 146；旧程序在 146 上照常服务、日志无新增 error。约 09:47–09:48 停服约 1 分钟。
+- 同步 `configure-app-role.sql`（与线上旧版只差登记 `thin_node_metrics`、`trim_node_traffic_reports` 两个函数）后重跑：`DEPLOY_OK new=686734c86c7bc27a db=146`，约 09:50–09:51 再停服约 1 分钟。
+- 上线后：线上二进制哈希与制品一致、二进制里有注入的提交号；serve / worker / feed active；库 146；serve、worker 日志无新增 error（4 条 warn 是上线前就有的「访问留证上报里有不合规的桶」，当天上线前已有 862 条）。
+- 真实路径（门户测试账号，公网域名）：登录 200、我的套餐 4 份、订阅链接 4 条、拉订阅 200（74 个节点行，上线前 75；推测差的一个是下面这台离线节点，未核对）。
+- 节点：2 分钟内上报指标的服务器 47（上线前 48），差的一台见「进行中」第一条。
