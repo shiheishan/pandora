@@ -226,6 +226,8 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['route_group.delete', '删除路由组'],
   ['route_group.update', '改路由组'],
   ['security.access_exported', '导出访问日志'],
+  ['security.gateway_imported', '迁入网关历史'],
+  ['security.gateway_rollback', '撤回网关历史批次'],
   ['security.node_access_viewed', '查看账号节点访问'],
   ['security.source_ip_viewed', '查看明文 IP'],
   ['server.create', '新建服务器'],

@@ -16,6 +16,11 @@ paths:
 - 用户门户只接受 IPv4（2026-11-05，迁移 00102 `guard_settings.site_require_ipv4`，缺省关）：开着时公开引擎的 `requireIPv4`（`app/ipv4_only.go`，排在 Authenticate/DomainGuard 之后）对 IPv6 来源拒绝两类请求——`POST /v1/auth/*`（登录、注册、找回、刷新）和带登录态的任何请求，回 403 `forbidden` 与提示「请切换到 IPv4」；匿名公开读取、订阅拉取、支付回调、节点通道不受影响，后台引擎不挂。读 `guard.Service.RequireIPv4()`（快照，热路径不查库）。 被拒记进防御总览（网站范围、已拦、原因 `ipv6_rejected`，不计入每小时命中告警），登录类尝试另记一条事件（`Service.RejectIPv6`）。订阅泄露检测数“不同来源 IP”时 IPv6 按 /64 归一（`sourceNet`）。
 - 挑战接口 `GET /v1/guard/challenge`（给前端 provider 与 site key，没配好为 `{captcha:null}`）、`POST /v1/guard/challenge {token}`（`SolveChallenge`：按来源 IP 每分钟 10 次严格限流 → identity 的 `VerifyChallenge`，action `guard_challenge` → 记已通过），门户与后台两个引擎都挂、不登录、不经防御判定；失败回人机验证的 422 `fields.captcha`。注册设置新增 `signup.captcha_mode`（`always` 缺省 / `suspicious`）：`suspicious` 时口令登录、注册、找回、邮件登录平时不验（`Signup.CaptchaRequired()` 为假，`signup-config` 与 `login-config` 的 `captcha` 为 null，页面不出验证部件），只在被挑战时由全局弹窗验；`always` 与以前完全一样。
 
+## 网关历史归档
+- `guard_gateway_history`（00155）归 security，只保存净化后的七七云历史；证据加密、只追加、按来源编号幂等，同编号内容不同拒绝覆盖。历史不参与实时统计、评分、名单或自动封禁；用户彻底删除会清其已关联归档。
+- `GET v1/guard/gateway-history` 只要后台登录，收 kind/ip/user_id/limit/offset，返回 rows/total；行带原始时间、身份（可空）、来源质量、摘要、解封证据与内容 SHA256。导入与按批次撤回仅本机 `admin gateway-history`，不开放 HTTP 写口；撤回函数登记运行角色白名单。
+- 回环保留原记录但不进入来源命中排行与拉取行为关联，IP 画像拒绝用回环关联账号；不得因此豁免限流或鉴权，运维仍只认 Ops 标记。
+
 ## 防御中心：行为判定、案件、溯源、水印（2026-11-03，迁移 00089）
 - 接口（都在 `security/handler/behavior.go`、`profile.go`）：`POST guard/simulate`（拿表单里的设置重放最近 ≤14 天拉取日志，令牌名单不参与）、`GET guard/attention`、`GET guard/behavior/rules`、`GET guard/verdicts`、`POST guard/verdicts/:user_id/review`、`GET guard/pull-history/:user_id`、`GET|POST guard/cases`、`GET|PATCH guard/cases/:id`（PATCH 带 revision 防覆盖）、`POST guard/cases/:id/snapshots`、`GET guard/cases/:id/diff`、`POST guard/cases/:id/suspend|restore`（重认证）、`GET guard/search`、`GET guard/profile/ip`（只看 7 天：拉取日志没有 ip_hash 索引，不加）、`GET guard/profile/account/:user_id`、`POST guard/trace-mark`（重认证，写审计 `guard.trace_mark`，只记命中的账号）。
 - 行为判定是定时任务按拉取日志算：11 条规则（`service/behavior_rules.go`，另 5 条里 2 条已在 V-76 做成「入口」家族，其余 3 条做不了或已由节点家族近似，原因写在文件头），只标记「关注 / 建议封禁」，不自动封号；复核为误报 30 天内不再算待处理。案件快照 `guard_case_snapshots` 有 SHA-256，追加写（BEFORE UPDATE 触发器 `deny_mutation`）。

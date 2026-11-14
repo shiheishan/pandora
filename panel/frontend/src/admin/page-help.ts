@@ -339,6 +339,11 @@ export const PAGE_HELP: Readonly<Record<string, PageHelp>> = {
       },
     ],
   },
+  'security:logs/history': one('网关历史是什么', '七七云独立前的安全记录归档', [
+    '按原始时间保存请求、告警、案件与证据；只作历史，不参与现在的统计、评分或封禁。',
+    '可按类型、账号 UUID、来源 IP 筛选，点击一行展开净化后的证据。',
+    '回环地址表示真实来源未记录，不能据此认定多个账号共用出口；不会自动改成公网 IP。',
+  ]),
   'security:logs/alerts': one('告警是什么', '面板自己发现的状况都记在这里', [
     { term: '来源', text: '节点防御（断路器、规则包被拒、防御层熄火）、订阅防御（疑似泄露、有人在猜链接、命中突增）、访问记录（写入卡住）、数据巡检（账本或数据对不上）。' },
     '配了 Telegram 管理员群组时同时推到群里；没配也照样记在这里。',
@@ -442,7 +447,7 @@ export const PAGE_SUBTITLE: Readonly<Record<string, string>> = {
   'security:todo': '拦了多少、被拦最多的人；要复核的账号与案件',
   'security:protect': '订阅、网站、节点三个范围的防御与设置',
   'security:lists': '面板名单，节点的拦截规则与豁免',
-  'security:logs': '访问、审计日志与告警；排行在「高级」里',
+  'security:logs': '访问、审计、告警与网关历史；排行在「高级」里',
 }
 
 export function pageSubtitle(module: ModuleKey, tab: string | null): string | undefined {

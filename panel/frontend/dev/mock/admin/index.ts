@@ -6,6 +6,7 @@ import { dash } from './dash.ts'
 import { defense } from './defense.ts'
 import { dohKeysModule } from './doh-keys.ts'
 import { guard } from './guard.ts'
+import { gatewayHistoryModule } from './gateway-history.ts'
 import { guardBehavior } from './guard-behavior.ts'
 import { commissionOverrides } from './commission-overrides.ts'
 import { marketing } from './marketing.ts'
@@ -35,6 +36,7 @@ export const ADMIN_MODULES: readonly MockModule[] = [
   defense,
   guard,
   guardBehavior,
+  gatewayHistoryModule,
   content,
   system,
   security,

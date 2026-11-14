@@ -120,6 +120,7 @@ func newAdminCmd(configPath *string) *cobra.Command {
 		newDisableCaptchaCmd(configPath),
 		newGuardResetCmd(configPath),
 		newResetTwoFactorCmd(configPath),
+		newGatewayHistoryCmd(configPath),
 	)
 	return cmd
 }

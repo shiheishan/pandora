@@ -123,6 +123,9 @@ func (s *Service) IPProfileOf(ctx context.Context, ip string) (IPProfile, error)
 		return IPProfile{}, errs.New(errs.Unavailable)
 	}
 	addr = addr.Unmap()
+	if addr.IsLoopback() {
+		return IPProfile{}, errs.Invalid(map[string]string{"ip": "回环地址没有记录真实访客来源，不能据此关联账号"})
+	}
 	out := IPProfile{IP: addr.String()}
 	if s.class != nil {
 		out.Net = netInfo(s.class.ClassifySource(ctx, addr))

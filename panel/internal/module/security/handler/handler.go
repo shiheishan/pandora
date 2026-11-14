@@ -63,6 +63,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/guard/rules", k.RequireAuth, h.addRules)
 	v1.DELETE("/guard/rules/:id", k.RequireAuth, h.deleteRule)
 	v1.GET("/guard/events", k.RequireAuth, h.listEvents)
+	v1.GET("/guard/gateway-history", k.RequireAuth, h.gatewayHistory)
 	v1.GET("/guard/ip-analysis", k.RequireAuth, h.ipAnalysis)
 	v1.GET("/guard/probes", k.RequireAuth, h.probes)
 	h.registerChallenge(v1)
