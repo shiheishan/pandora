@@ -172,7 +172,7 @@ describe('确认页的钱（原型 S7 / S7b / S7c 与最低额）', () => {
 describe('确认页的文字', () => {
   const s4 = sub({ usedGiB: 20, current_period_end: '2026-11-01T12:00:00Z' })
   const naming = makeNaming([s4], undefined)
-  // 订阅套餐的原份只按剩余付费时间算（Go proration.go）：流量两项恒为 0
+  // 订阅套餐的原份（Go proration.go）：流量两项为 0 = 不限流量，只按剩余付费时间算
   const credit = { paid: 3000, days_left: 24, days_total: 30, traffic_left: 0, traffic_total: 0, ratio_ppm: 800000 }
 
   it('换便宜：算式与明细', () => {
@@ -198,6 +198,21 @@ describe('确认页的文字', () => {
     expect(c.swap?.to.name).toBe('基础版')
     expect(tierNote({ kind: 'change', subId: 'x', planId: 'basic' }, r)).toEqual(['¥15 − ¥24', '= 退 ¥9'])
     expect(changeFormula(row({ subtotal: 4500, credit: 2400, total: 2100 }))).toBe('¥45.00 − 原套餐没用完的 ¥24.00 = 今天付 ¥21.00')
+  })
+
+  it('换套餐：订阅原份也看流量，本期按少的；按月重置的说本月这段取少、后面按天数', () => {
+    const detail = { paid: 3000, days_left: 24, days_total: 30, traffic_left: 10 * 2 ** 30, traffic_total: 100 * 2 ** 30, ratio_ppm: 100000 }
+    const r = row({ plan_id: 'basic', price_id: 'basic1', subtotal: 1500, credit: 300, credit_detail: detail, total: 1200, refund: 0, period_end: '2026-11-07T12:00:00Z', previous_end: '2026-11-01T12:00:00Z' })
+    const copyFor = (oldPlan: typeof STD) => confirmCopy({ target: { kind: 'change', subId: s4.id, planId: 'basic' }, sub: s4, plan: BASIC, oldPlan, row: r, naming, held: [s4], now: NOW })
+    const cycle = copyFor(STD)
+    expect(cycle.rows.find((x) => x.k === '原套餐没用完的部分')?.calc).toBe(
+      '标准版这期付了 ¥30.00。还剩 24/30 天（80%），本期流量还剩 10G/100G（10%），按少的那项算：¥30.00 × 10% = ¥3.00。按下单那一刻算；送的天数和流量不算钱。',
+    )
+    expect(cycle.notes[0]).toMatchObject({ b: '标准版这期没用完的 24 天和剩下的 10G，已经按 ¥3.00 算给你了' })
+    expect(cycle.notes.some((n) => typeof n === 'string' && n.startsWith('你的流量用得比天数快'))).toBe(true)
+    const monthly = copyFor({ ...STD, traffic_reset: 'month' as const })
+    expect(monthly.rows.find((x) => x.k === '原套餐没用完的部分')?.calc).toContain("本月流量还剩 10G/100G（10%），本月这段按天数和流量里少的那项算、后面的月份按天数算：")
+    expect(monthly.notes.some((n) => typeof n === 'string' && n.startsWith('你的流量用得比天数快'))).toBe(false)
   })
 
   it('换套餐的流量一句：两边都按月重置说「每月流量」，口径不同不拼成同一句', () => {

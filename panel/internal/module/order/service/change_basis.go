@@ -192,6 +192,7 @@ func basisOf(src basisSource, orderIDs []uuid.UUID, po periodOrders, monthly dec
 		}
 		return b
 	}
+	b.Window = subscriptionWindow(src.Quotas, sub.PeriodEnd)
 	b.PaidSpan = paidUntil.Sub(sub.PeriodStart)
 	if span := sub.PeriodEnd.Sub(sub.PeriodStart); b.PaidSpan <= 0 && monthly.IsPositive() && span > 0 {
 		// 迁入的订阅没有订单：本周期（最多 importedMaxSpan）按套餐月价估成付费，Value = 月价 × 付费时长 / 30 天，向下取到分
@@ -200,6 +201,33 @@ func basisOf(src basisSource, orderIDs []uuid.UUID, po periodOrders, monthly dec
 		b.Value = monthly.Mul(decimal.NewFromInt(int64(span))).Div(decimal.NewFromInt(int64(importedMonth))).RoundDown(2)
 	}
 	return b
+}
+
+// subscriptionWindow 取订阅套餐的流量主行：有 cycle 流量行就用它（不限量为 nil）；没有再取 month 行（按月重置的套餐）。
+// 非按月重置套餐上的 month、day 行是独立的滚动窗口，不是主行，有 cycle 行时不看它们。
+func subscriptionWindow(quotas []subsvc.Quota, periodEnd time.Time) *trafficWindow {
+	pick := func(period string) (subsvc.Quota, bool) {
+		for _, q := range quotas {
+			if q.Metric == catalogsvc.MetricTraffic && q.Period == period {
+				return q, true
+			}
+		}
+		return subsvc.Quota{}, false
+	}
+	q, ok := pick(catalogsvc.PeriodCycle)
+	if !ok {
+		if q, ok = pick(catalogsvc.PeriodMonth); !ok {
+			return nil
+		}
+	}
+	if q.Limit == nil {
+		return nil
+	}
+	end := periodEnd
+	if q.PeriodEnd != nil {
+		end = *q.PeriodEnd
+	}
+	return &trafficWindow{trafficAllowance: trafficAllowance{Cap: *q.Limit, Consumed: q.Consumed}, Start: q.PeriodStart, End: end}
 }
 
 // importedMonthly 读迁入订阅估价用的套餐月价（订阅 id → 月价）：只看订阅套餐、本周期是迁入开通的；没有的不在结果里。
