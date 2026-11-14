@@ -294,7 +294,7 @@ export function ComponentsDemo() {
       <Modal
         open={modal === 'reauth'}
         onClose={() => setModal(null)}
-        eyebrow="敏感操作 · 需要重新认证"
+        eyebrow="敏感操作"
         title="发布配置到全部节点"
         actions={
           <>

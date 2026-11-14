@@ -341,7 +341,7 @@ function AddModal({ initialPrefix, onClose }: { initialPrefix: string; onClose: 
     <Modal
       open
       onClose={onClose}
-      eyebrow="敏感操作 · 需要重新认证"
+      eyebrow="敏感操作"
       title="新增豁免"
       subtitle="命中的来源永远不会被自动封禁或处置"
       size={480}
@@ -491,7 +491,7 @@ function RemoveModal({ target, onClose }: { target: Removal; onClose: () => void
     <Modal
       open={target !== null}
       onClose={onClose}
-      eyebrow="敏感操作 · 需要重新认证"
+      eyebrow="敏感操作"
       title={text.title}
       subtitle={target ? target.label : undefined}
       size={480}

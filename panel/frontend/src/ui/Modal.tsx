@@ -11,7 +11,7 @@ export interface ModalProps {
   open: boolean
   onClose: () => void
   title: ReactNode
-  /** 标题上方的小字，如「敏感操作 · 需要重新认证」 */
+  /** 标题上方的小字，如「敏感操作」 */
   eyebrow?: ReactNode
   /** 标题下的一行灰字说明 */
   subtitle?: ReactNode

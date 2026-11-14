@@ -150,6 +150,7 @@ export const ROLE_TOKENS: readonly RoleToken[] = [
   r('--body-size', 'var(--fs-body)', 'var(--fs-body)', '正文字号'),
   r('--body-leading', 'var(--lh-body)', 'var(--lh-body-sm)', '正文行高 1.55 / 1.5'),
   r('--h-control', '50px', '34px', '门户主按钮与输入框（样稿 v5 50 高）/ 后台默认按钮与输入框'),
+  r('--hit-min', '0px', '0px', '按钮看不见的最小点击高度（后台触屏设备上 44，见 roles.css；门户窄屏按钮本身已 44）'),
   r('--h-control-sm', '38px', '28px', '门户小按钮 / 后台工具栏与表格内'),
   r('--h-control-xs', '32px', '24px', '门户顶栏控件 / 后台紧凑按钮'),
   r('--pad-button', '22px', '12px', '按钮水平内边距（实心按钮 +2）'),

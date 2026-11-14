@@ -69,7 +69,7 @@ export function RuleModal({ onClose }: { onClose: () => void }) {
     <Modal
       open
       onClose={onClose}
-      eyebrow="敏感操作 · 需要重新认证"
+      eyebrow="敏感操作"
       title="新增规则"
       subtitle="规则到期自动失效；与豁免重叠的地址不能封"
       size={480}
@@ -140,7 +140,7 @@ export function ConfirmRuleModal({ rule, onClose }: { rule: DefenseRule; onClose
     <Modal
       open
       onClose={onClose}
-      eyebrow="敏感操作 · 需要重新认证"
+      eyebrow="敏感操作"
       title="确认长期封禁"
       subtitle={`${rule.prefix} · ${LEVEL_LABEL[5]}`}
       size={480}
@@ -205,7 +205,7 @@ export function RevokeRuleModal({ rule, onClose }: { rule: DefenseRule; onClose:
     <Modal
       open
       onClose={onClose}
-      eyebrow="敏感操作 · 需要重新认证"
+      eyebrow="敏感操作"
       title={pending ? '驳回这条提议？' : '撤销这条规则？'}
       subtitle={`${rule.prefix} · ${LEVEL_LABEL[rule.level]}`}
       size={480}
@@ -295,7 +295,7 @@ function PolicyDialog({ title, mode, gate, greylist, onClose }: PolicyDialogProp
     <Modal
       open
       onClose={onClose}
-      eyebrow="敏感操作 · 需要重新认证"
+      eyebrow="敏感操作"
       title={title}
       subtitle={gated && risk !== undefined && risk >= 3 ? '改动进审计，必须写原因' : '改动进审计，原因选填'}
       size={520}

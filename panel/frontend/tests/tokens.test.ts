@@ -101,6 +101,13 @@ describe('role tokens', () => {
     }
   })
 
+  it('pads admin button hit areas to 44px on touch devices without changing how buttons look', () => {
+    const coarse = /@media \(pointer: coarse\)\s*\{\s*:root\[data-app='admin'\]\s*\{([^}]+)\}/.exec(read('roles.css'))?.[1]
+    expect(coarse).toContain('--hit-min: 44px')
+    const button = readFileSync(new URL('../src/ui/Button.module.css', import.meta.url), 'utf8')
+    expect(button).toMatch(/\.button::before\s*\{[^}]*height: max\(100%, var\(--hit-min\)\)/)
+  })
+
   it.each(ROLE_TOKENS.map((t) => [t.name, t] as const))('%s', (name, token) => {
     expect(portal.get(name)).toBe(token.portal)
     expect(admin.get(name)).toBe(token.admin)

@@ -21,6 +21,8 @@
   --h-control: 50px;
   --h-control-sm: 38px;
   --h-control-xs: 32px;
+  /* 按钮看不见的最小点击高度：门户窄屏按钮本身已 44（下面的媒体规则），这里不另垫 */
+  --hit-min: 0px;
   /* 按钮 22 / 输入框 12 的水平内边距；实心按钮再加 2（样稿 v5：主按钮 0 24） */
   --pad-button: 22px;
   --pad-input: 12px;
@@ -128,6 +130,8 @@
   --h-control: 34px;
   --h-control-sm: 28px;
   --h-control-xs: 24px;
+  /* 按钮看不见的最小点击高度：鼠标设备不垫，触屏设备在下面的媒体规则里垫到 44（外观不变） */
+  --hit-min: 0px;
   /* 主按钮 0 12，输入框 0 10 */
   --pad-button: 12px;
   --pad-input: 10px;
@@ -200,6 +204,13 @@
   --button-danger-color: var(--on-danger);
   --button-danger-border: transparent;
   --button-danger-hover-bg: color-mix(in srgb, var(--danger) 86%, var(--shade));
+}
+
+/* 后台触屏设备（手机、平板）：按钮外观不变，看不见的点击区垫到 44 高（ui/Button.module.css 的 ::before） */
+@media (pointer: coarse) {
+  :root[data-app='admin'] {
+    --hit-min: 44px;
+  }
 }
 
 /* ===========================================================================
