@@ -106,9 +106,22 @@ func TestResellerPendingActivatesOnFirstPull(t *testing.T) {
 	if !pending {
 		t.Fatal("浏览器或预览机器人拉取不该激活")
 	}
-	// 导入页：分销订阅一律伪装 404
+	// 没配分销专用域名组：导入页按不存在处理（不能回落主域名）
 	if _, err := de.svc.ImportPage(ctx, ImportRequest{Prefix: testPrefix, Token: token}); !errors.Is(err, ErrPullDenied) {
-		t.Fatalf("分销订阅不该有导入页，got %v", err)
+		t.Fatalf("没配分销域名时导入页应伪装 404，got %v", err)
+	}
+	if _, err := de.svc.AdminSaveDomainConfig(adminCtx(ctx, uuid.New()), []DomainGroupInput{
+		{Name: "分销", IsReseller: true, Domains: []Domain{{BaseURL: "https://reseller-sub.example.test", Weight: 1}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	de.svc.extras.snap.Store(nil)
+	// 导入页（11-14 起分销订阅也有，不露站点）：打开不算第一次使用，仍待激活；到期写「第一次更新后开始计时」
+	if v, err := de.svc.ImportPage(ctx, ImportRequest{Prefix: testPrefix, Token: token}); err != nil || !v.Pending || v.ExpireText != resellerPendingExpireText {
+		t.Fatalf("分销订阅导入页：%+v %v", v, err)
+	}
+	if err := de.row(ctx, `SELECT activation_pending FROM subscriptions WHERE id = ?`, sub.ID).Scan(&pending); err != nil || !pending {
+		t.Fatalf("打开导入页不该激活：pending=%v %v", pending, err)
 	}
 
 	before := time.Now()

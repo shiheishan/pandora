@@ -42,6 +42,30 @@ func TestResellerPullLeaksNoSiteIdentity(t *testing.T) {
 		"clash-verge/v2.5.8", "sing-box/1.12.0", "Surge iOS/3000", "Surfboard/2.0.0",
 		"Shadowrocket/2070 CFNetwork/1410.0.3", "Stash/2.7.0", "Loon/800", "Quantumult%20X/1.0.0", "curl/8.5.0",
 	}
+	// 浏览器打开链接的导入页（11-14 起分销订阅也有）：每个字段都不能带站点身份，链接只能是分销专用域名，没有续费入口
+	checkImport := func(stage string, wantPending bool) {
+		t.Helper()
+		v, err := de.svc.ImportPage(pullCtx(base, "198.51.100.9", "Mozilla/5.0 (iPhone)"), ImportRequest{Prefix: testPrefix, Token: token})
+		if err != nil {
+			t.Fatalf("%s 导入页: %v", stage, err)
+		}
+		fields := []string{v.SiteName, v.ProfileName, v.PlanName, v.Label, v.Link, v.SiteURL, v.RenewURL, v.ExpireText}
+		for _, f := range forbidden {
+			for _, got := range fields {
+				if strings.Contains(got, f) {
+					t.Fatalf("%s 导入页出现 %q：%+v", stage, f, v)
+				}
+			}
+		}
+		if !strings.HasPrefix(v.Link, "https://reseller-sub.example.test/") || v.RenewURL != "" || v.SiteURL != "" || v.Label != "" {
+			t.Fatalf("%s 导入页 link=%q renew=%q site=%q label=%q", stage, v.Link, v.RenewURL, v.SiteURL, v.Label)
+		}
+		if v.SiteName != "星河加速" || v.Pending != wantPending {
+			t.Fatalf("%s 导入页 name=%q pending=%v", stage, v.SiteName, v.Pending)
+		}
+	}
+	checkImport("待激活", true)
+
 	sawManaged := false
 	check := func(stage, ua string) {
 		t.Helper()
@@ -69,6 +93,7 @@ func TestResellerPullLeaksNoSiteIdentity(t *testing.T) {
 	for _, ua := range uas {
 		check("在用", ua)
 	}
+	checkImport("在用", false)
 	// 已到期（续费窗口内）：提示配置也不带续费页
 	de.exec(t, ctx, `UPDATE subscriptions SET current_period_start = now() - interval '40 days', current_period_end = now() - interval '2 days' WHERE id = ?`, sub.ID)
 	de.exec(t, ctx, `UPDATE quota_balances SET period_start = now() - interval '40 days', period_end = now() - interval '2 days' WHERE subscription_id = ?`, sub.ID)

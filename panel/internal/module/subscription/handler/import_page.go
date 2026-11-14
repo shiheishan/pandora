@@ -103,8 +103,8 @@ h1{font-size:20px;margin:8px 0 2px}
 <h1>{{if .Label}}{{.Label}}{{else}}{{.SiteName}}{{end}}</h1>
 <div class="sub">{{.PlanName}}</div>
 <section class="card">
-{{if .HasTotal}}<div class="row"><span>已用 {{.UsedText}} / {{.TotalTxt}}</span><span>到期 {{.ExpireText}}</span></div><div class="bar"><i data-pct="{{.Percent}}" id="pct"></i></div>
-{{else}}<div class="row"><span>已用 {{.UsedText}}，不限量</span><span>到期 {{.ExpireText}}</span></div>{{end}}
+{{if .HasTotal}}<div class="row"><span>已用 {{.UsedText}} / {{.TotalTxt}}</span><span>{{if .Pending}}{{.ExpireText}}{{else}}到期 {{.ExpireText}}{{end}}</span></div><div class="bar"><i data-pct="{{.Percent}}" id="pct"></i></div>
+{{else}}<div class="row"><span>已用 {{.UsedText}}，不限量</span><span>{{if .Pending}}{{.ExpireText}}{{else}}到期 {{.ExpireText}}{{end}}</span></div>{{end}}
 {{if .Expired}}<div class="warn">订阅已到期，续费后原链接自动恢复。{{if .RenewURL}} <a href="{{.RenewURL}}">去续费</a>{{end}}</div>{{end}}
 </section>
 <section class="card">
