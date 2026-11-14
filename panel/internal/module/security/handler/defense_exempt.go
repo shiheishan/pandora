@@ -34,6 +34,9 @@ type replaySourceDTO struct {
 	// OwnID 非空表示标成了「自己的机器」（不是豁免）；OwnNote 是标记的备注。
 	OwnID   *string `json:"own_id"`
 	OwnNote string  `json:"own_note"`
+	// Blockable 为真表示「封国内机房」会封这个来源；LearnedUntil 是 7 天自动豁免的到期时刻（不是自动豁免时为 null）。
+	Blockable    bool       `json:"blockable"`
+	LearnedUntil *time.Time `json:"learned_until"`
 }
 
 // replayResponse 是 GET /v1/node-defense/replay 的响应。observed_since 为 null 表示还没开始记录。
@@ -46,7 +49,6 @@ type replayResponse struct {
 	HighUncovered      int        `json:"high_uncovered"`
 	OverseasDatacenter int        `json:"overseas_datacenter"`
 	OwnMarked          int        `json:"own_marked"`
-	NoExemption        int        `json:"no_exemption"`
 	HighNoExemption    int        `json:"high_no_exemption"`
 	GateOK             bool       `json:"gate_ok"`
 	GateReasons        []string   `json:"gate_reasons"`
@@ -75,7 +77,7 @@ func replayFrom(r service.ReplayReport) replayResponse {
 	out := replayResponse{
 		ObservedSince: utcPtr(r.ObservedSince), ObservedDays: r.ObservedDays, MinDays: service.DefenseReplayMinDays,
 		DomesticTotal: r.DomesticTotal, Uncovered: r.Uncovered, HighUncovered: r.HighUncovered,
-		OverseasDatacenter: r.OverseasDatacenter, OwnMarked: r.OwnMarked, NoExemption: r.NoExemption, HighNoExemption: r.HighNoExemption,
+		OverseasDatacenter: r.OverseasDatacenter, OwnMarked: r.OwnMarked, HighNoExemption: r.HighNoExemption,
 		GateOK: r.GateOK, RiskLevel: int(r.Risk),
 		GateReasons: append([]string{}, r.GateReasons...),
 		Sources:     make([]replaySourceDTO, 0, len(r.DomesticSources)),
@@ -96,6 +98,7 @@ func replayFrom(r service.ReplayReport) replayResponse {
 				ASN: s.Class.ASN, ASName: s.Class.ASName, Country: s.Class.Country, Evidence: ev},
 			FirstSeen: s.FirstSeen, LastSeen: s.LastSeen, Hits: s.Hits,
 			Exemption: string(s.Exemption), ExemptNote: s.ExemptNote, OwnID: ownID, OwnNote: s.OwnNote,
+			Blockable: s.Blockable, LearnedUntil: utcPtr(s.LearnedUntil),
 		})
 	}
 	return out

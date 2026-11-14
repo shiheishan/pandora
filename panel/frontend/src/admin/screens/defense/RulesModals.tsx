@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { noContent } from '../../../core/api'
 import { useApi } from '../../../shell/runtime'
 import { Button, Checkbox, Input, Modal, Select, Tag, useToast } from '../../../ui'
-import { useFailure, useIntentKey, useInvalidateDefense } from './queries'
+import { useNow } from '../../kit'
+import { useFailure, useIntentKey, useInvalidateDefense, useReplay } from './queries'
 import {
   LEVEL_LABEL,
   NOTE_MAX,
@@ -20,7 +21,7 @@ import {
   type RuleForm,
 } from './rules'
 import { policySchema, ruleSchema, type DefenseMode, type DefensePolicy, type DefenseRule } from './schemas'
-import { riskView } from './exempt'
+import { EXPIRING_SOON_DAYS, expiringLearned, expiringText, riskView } from './exempt'
 import css from './defense.module.css'
 
 const LEVEL_OPTIONS = [
@@ -259,6 +260,23 @@ interface PolicyDialogProps {
   onClose: () => void
 }
 
+/**
+ * 开启前提醒：会被封、只靠自动豁免、几天内就到期的来源。开启后它们到期再来会在认证前被丢、没法再认证续上，
+ * 所以要先去「节点豁免」登记或标记。只在选了强制执行时挂上（这时才去取回放）；取不到就不提示，不挡开启。
+ */
+function ExpiringNote() {
+  const replay = useReplay()
+  const now = useNow()
+  const list = replay.data ? expiringLearned(replay.data.sources, now) : []
+  if (list.length === 0) return null
+  return (
+    <div className={css.noteWarn} role="note">
+      有 {list.length} 个会被封的来源只靠自动豁免挡着、{EXPIRING_SOON_DAYS} 天内就到期：{expiringText(list)}。
+      开启后它们到期再来会在认证前被丢、没法再认证续上；是真用户的话，先到“节点豁免”登记豁免或标成自己的机器。
+    </div>
+  )
+}
+
 function PolicyDialog({ title, mode, gate, greylist, onClose }: PolicyDialogProps) {
   const api = useApi()
   const toast = useToast()
@@ -335,6 +353,7 @@ function PolicyDialog({ title, mode, gate, greylist, onClose }: PolicyDialogProp
             {gate.gate_reasons.length > 0 && <p>没通过的原因：{gate.gate_reasons.join('；')}</p>}
           </div>
         )}
+        {gated && <ExpiringNote />}
         {gated && (
           <div>
             <Checkbox

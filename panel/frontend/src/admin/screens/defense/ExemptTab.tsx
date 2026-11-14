@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useApi } from '../../../shell/runtime'
 import { formatCount, formatDateTime, relativeTime } from '../../../core/format'
 import { Button, Card, Input, Modal, QueryView, Select, StatStrip, Table, Tag, useToast, type TableColumn } from '../../../ui'
-import { Callout } from '../../kit'
+import { Callout, useNow } from '../../kit'
 import {
   EXPIRY_OPTIONS,
   NOTE_MAX,
@@ -16,6 +16,9 @@ import {
   observedText,
   prefixOfSource,
   riskView,
+  EXPIRING_SOON_DAYS,
+  expiringLearned,
+  expiringText,
   sourceTag,
   type ExemptionForm,
 } from './exempt'
@@ -82,6 +85,7 @@ function ReplayCard({
 }) {
   const gate = gateSummary(r)
   const view = riskView(r.risk_level)
+  const expiring = expiringLearned(r.sources, useNow())
   return (
     <>
       <StatStrip
@@ -90,7 +94,7 @@ function ReplayCard({
         items={[
           { label: '观察进度', value: observedText(r) },
           { label: '认证成功的国内机房来源', value: formatCount(r.domestic_total) },
-          { label: r.high_uncovered > 0 ? `还没登记豁免（${r.high_uncovered} 个把握高）` : '还没登记豁免', value: formatCount(r.uncovered) },
+          { label: `还没登记豁免（${r.high_uncovered} 个会被封）`, value: formatCount(r.uncovered) },
           { label: '境外机房来源（参考）', value: formatCount(r.overseas_datacenter) },
         ]}
       />
@@ -105,6 +109,11 @@ function ReplayCard({
               {view.body}
               {r.own_marked > 0 && ` 另有 ${formatCount(r.own_marked)} 个来源标成了自己的机器：不算还没登记，但照样会封。`}
             </span>
+            {expiring.length > 0 && (
+              <span className={css.noteWarn}>
+                自动豁免 {EXPIRING_SOON_DAYS} 天内到期：{expiringText(expiring)}。开启后它们到期再来会在认证前被丢、没法再续上，是真用户的话先登记或标记。
+              </span>
+            )}
             {r.gate_reasons.length > 0 && (
               <ul className={css.reasons}>
                 {r.gate_reasons.map((t) => (

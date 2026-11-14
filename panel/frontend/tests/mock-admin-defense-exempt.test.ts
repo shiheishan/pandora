@@ -32,11 +32,22 @@ describe('mock api · admin node defense replay and exemptions', () => {
     expect(r.gate_ok).toBe(false)
     expect(r.gate_reasons.length).toBeGreaterThan(0)
     expect(r.sources.some((s) => s.exemption === 'infra')).toBe(true)
+    // 只有把握高的会被封（同 Go policyBlocks）；门禁与风险只看它们
+    expect(r.sources.every((s) => s.blockable === (s.class.confidence === 'high'))).toBe(true)
+    const open = r.sources.filter((s) => !strict(s.exemption) && s.own_id === null)
+    expect(r.high_uncovered).toBe(open.filter((s) => s.blockable).length)
+    expect(r.high_no_exemption).toBe(open.filter((s) => s.blockable && s.exemption === '').length)
+    expect(r.gate_reasons).toContain('还有会被封的国内云厂商来源没有登记豁免，需要逐个确认')
     // 风险等级同 Go riskOf：种子里有把握高、过了 7 天的来源 → 4 级
-    const bare = r.sources.filter((s) => s.exemption === '' && s.own_id === null)
-    expect(r.no_exemption).toBe(bare.length)
-    expect(r.high_no_exemption).toBe(bare.filter((s) => s.class.confidence === 'high').length)
     expect(r.risk_level).toBe(4)
+    // 自动豁免带到期时刻（最近一次认证 + 7 天），其余为 null
+    for (const s of r.sources) {
+      if (s.exemption === 'learned') expect(Date.parse(s.learned_until!) - Date.parse(s.last_seen)).toBe(7 * 86400_000)
+      else expect(s.learned_until).toBeNull()
+    }
+    // 种子里那个只认证过一次的阿里云来源：自动豁免还剩约 1.5 天
+    const soon = r.sources.find((s) => s.source === '198.51.100.150')!
+    expect((Date.parse(soon.learned_until!) - Date.now()) / 86400_000).toBeCloseTo(1.5, 1)
   })
 
   it('marks own machines without exempting them: no longer uncovered, lose the 7-day exemption, risk drops', async () => {

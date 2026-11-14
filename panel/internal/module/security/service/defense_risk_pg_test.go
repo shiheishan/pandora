@@ -36,10 +36,10 @@ func TestDefenseRiskLevelsAndOwnSourcesPG(t *testing.T) {
 	if r := risk(); r != RiskNotice {
 		t.Fatalf("只靠自动豁免应是注意，got %d", r)
 	}
-	// 中把握的来源过了 7 天，自动豁免没了 → 警告
+	// 中把握的来源过了 7 天、自动豁免没了：封国内机房不封它，等级不变
 	seedAuth(t, svc, ctx, "100.64.1.2", "datacenter", "medium", true, now.AddDate(0, 0, -10))
-	if r := risk(); r != RiskWarning {
-		t.Fatalf("中把握连自动豁免都没有应是警告，got %d", r)
+	if r := risk(); r != RiskNotice {
+		t.Fatalf("中把握的来源不在封禁范围里，不该抬高等级，got %d", r)
 	}
 	// 高把握的来源过了 7 天 → 危险
 	seedAuth(t, svc, ctx, "100.64.1.3", "datacenter", "high", true, now.AddDate(0, 0, -10))
@@ -47,13 +47,13 @@ func TestDefenseRiskLevelsAndOwnSourcesPG(t *testing.T) {
 		t.Fatalf("高把握连自动豁免都没有应是危险，got %d", r)
 	}
 
-	// 把高把握那个标成自己的机器：不再推高等级（回到警告），回放里单独计数，不是豁免
+	// 把高把握那个标成自己的机器：不再推高等级（回到注意：1.1 还只靠自动豁免），回放里单独计数，不是豁免
 	own, err := svc.CreateOwnSource(ctx, "100.64.1.3", "自家中转")
 	if err != nil {
 		t.Fatal(err)
 	}
 	rep, _ := svc.DomesticDatacenterReplay(ctx)
-	if rep.Risk != RiskWarning || rep.OwnMarked != 1 || rep.HighNoExemption != 0 || rep.Uncovered != 2 {
+	if rep.Risk != RiskNotice || rep.OwnMarked != 1 || rep.HighNoExemption != 0 || rep.Uncovered != 2 || rep.HighUncovered != 1 {
 		t.Fatalf("标记后：%+v", rep)
 	}
 	for _, s := range rep.DomesticSources {

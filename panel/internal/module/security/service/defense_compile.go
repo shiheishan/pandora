@@ -143,7 +143,11 @@ type compiledBundle struct {
 }
 
 func matchCNDatacenter(i ipintel.Info) bool {
-	c := ipintel.Classify(ipintel.Input{Found: true, ASN: i.ASN, ASName: i.Name, Country: i.Country})
+	return policyBlocks(ipintel.Classify(ipintel.Input{Found: true, ASN: i.ASN, ASName: i.Name, Country: i.Country}))
+}
+
+// policyBlocks 是「封国内机房」策略封谁的唯一口径：把握高的国内机房（云厂商）。误判回放的门禁与风险等级也按它算（defense_replay.go）。
+func policyBlocks(c ipintel.Class) bool {
 	return c.Kind == ipintel.KindDatacenter && c.Confidence == ipintel.ConfHigh && c.Domestic
 }
 

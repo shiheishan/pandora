@@ -303,6 +303,11 @@ func TestDomesticDatacenterGatePG(t *testing.T) {
 	if rep.DomesticSources[0].Source != "100.64.1.1" || rep.DomesticSources[0].Exemption != ExemptLearned {
 		t.Fatalf("高置信度在前，且 7 天内认证过的显示自学习：%+v", rep.DomesticSources[0])
 	}
+	// 只有把握高的会被封；自动豁免带到期时刻（最近一次认证 + 7 天）
+	if s0, s1 := rep.DomesticSources[0], rep.DomesticSources[1]; !s0.Blockable || s1.Blockable ||
+		s0.LearnedUntil == nil || !s0.LearnedUntil.Equal(s0.LastSeen.Add(DefenseLearnedExemptionTTL)) {
+		t.Fatalf("blockable / learned_until：%+v %+v", s0, s1)
+	}
 
 	// 自学习只是运行期保护，不算有人看过：仍然不能通过
 	if ok, _, _ := gateOf(svc, ctx); ok {
@@ -316,6 +321,11 @@ func TestDomesticDatacenterGatePG(t *testing.T) {
 	rep, _ = svc.DomesticDatacenterReplay(ctx)
 	if !rep.GateOK || rep.Uncovered != 0 || rep.DomesticSources[0].Exemption != ExemptManual {
 		t.Fatalf("两个都被人工段覆盖应通过：%+v", rep)
+	}
+	// 新出现一个把握中的未登记来源：「封国内机房」不封它，门禁照样通过
+	seedAuth(t, svc, ctx, "100.64.6.6", "datacenter", "medium", true, now.AddDate(0, 0, -10))
+	if rep, _ := svc.DomesticDatacenterReplay(ctx); !rep.GateOK || rep.Risk != RiskOK || rep.Uncovered != 1 || rep.HighUncovered != 0 {
+		t.Fatalf("把握中的来源不影响门禁与风险：%+v", rep)
 	}
 	// 新出现一个未登记的：又不通过；用自家服务器地址覆盖它：通过
 	seedAuth(t, svc, ctx, "100.64.5.5", "datacenter", "high", true, now)

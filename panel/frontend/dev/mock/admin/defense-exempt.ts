@@ -156,13 +156,16 @@ export const own: Own[] = [{ id: randomUUID(), prefix: '198.51.100.64/26', note:
 /** 同 Go CreateOwnSource：宽窄、公网规则同豁免，文案换成标记的说法 */
 const ownPrefixMsg = (msg: string): string => msg.replaceAll('，豁免范围太大等于关掉策略', '').replaceAll('豁免', '标记')
 
-/** 同 Go riskOf：1 可以启用、2 注意、3 警告、4 危险 */
-function riskOf(r: { observed_days: number; observed: boolean; uncovered: number; no_exemption: number; high_no_exemption: number }): number {
+/** 同 Go riskOf：1 可以启用、2 注意、3 警告、4 危险；只看会被封的来源（high_*） */
+function riskOf(r: { observed_days: number; observed: boolean; high_uncovered: number; high_no_exemption: number }): number {
   if (r.high_no_exemption > 0) return 4
-  if (!r.observed || r.observed_days < MIN_DAYS || r.no_exemption > 0) return 3
-  if (r.uncovered > 0) return 2
+  if (!r.observed || r.observed_days < MIN_DAYS) return 3
+  if (r.high_uncovered > 0) return 2
   return 1
 }
+
+/** 同 Go policyBlocks：「封国内机房」只封把握高的国内机房（云厂商） */
+const policyBlocks = (c: Seen['cls']): boolean => c.kind === 'datacenter' && c.confidence === 'high' && c.domestic
 
 interface Seen {
   source: string
@@ -184,6 +187,8 @@ function seenSources(): Seen[] {
     { source: '192.0.2.77', hits: 95, lastMin: 190, cls: dc('medium', 136958, 'UNICOM-GUANGZHOU-IDC China Unicom Guangdong IP network', ['asn_word:IDC']) },
     { source: '203.0.113.40', hits: 38, lastMin: 3 * 60, cls: dc('medium', 4837, 'CHINA169-IDC-BJ China Unicom Beijing', ['asn_word:IDC']) },
     { source: '2001:db8:77::/64', hits: 9, lastMin: 9 * 1440, cls: dc('high', 45090, 'TENCENT-NET-AP-CN', ['asn_vendor:TENCENT']) },
+    // 只认证过一次、5 天半前：自动豁免还剩 1.5 天，开启前要提醒
+    { source: '198.51.100.150', hits: 1, lastMin: 5.5 * 1440, cls: dc('high', 37963, 'ALIBABA-CN-NET Hangzhou Alibaba Advertising Co.,Ltd.', ['asn_vendor:ALIBABA']) },
   ]
 }
 
@@ -216,29 +221,29 @@ export function replay() {
         exempt_note: srv ? `自家服务器 ${text(srv).split('/')[0]}` : man ? text(man) : learned ? '最近 7 天认证成功过' : '',
         own_id: mark ? mark.id : null,
         own_note: mark ? mark.note : '',
+        blockable: policyBlocks(s.cls),
+        learned_until: learned ? new Date(now - s.lastMin * 60_000 + LEARNED_TTL_MS).toISOString() : null,
       },
     }
   })
   // 同 Go coveredStrict：自家服务器、人工豁免、标成自己的机器的排在后面
   const rank = (e: (typeof src)[number]) => (e.strict === '' && !e.mark ? 0 : 1)
   src.sort((a, b) => rank(a) - rank(b) || (a.row.class.confidence === 'high' ? 0 : 1) - (b.row.class.confidence === 'high' ? 0 : 1) || a.row.last_seen.localeCompare(b.row.last_seen) * -1)
-  const high = (e: (typeof src)[number]) => e.row.class.confidence === 'high'
   const uncovered = src.filter((e) => e.strict === '' && !e.mark)
-  const bare = uncovered.filter((e) => !e.learned)
+  const blockable = uncovered.filter((e) => e.row.blockable)
   const reasons: string[] = []
   if (OBSERVED_DAYS < MIN_DAYS) reasons.push('观察期不足 30 天')
-  if (uncovered.length > 0) reasons.push('还有认证成功过的国内机房来源没有登记豁免，需要逐个确认')
-  const counts = { uncovered: uncovered.length, no_exemption: bare.length, high_no_exemption: bare.filter(high).length }
+  if (blockable.length > 0) reasons.push('还有会被封的国内云厂商来源没有登记豁免，需要逐个确认')
+  const counts = { high_uncovered: blockable.length, high_no_exemption: blockable.filter((e) => !e.learned).length }
   return {
     observed_since: new Date(now - OBSERVED_DAYS * 86400_000).toISOString(),
     observed_days: OBSERVED_DAYS,
     min_days: MIN_DAYS,
     domestic_total: src.length,
-    uncovered: counts.uncovered,
-    high_uncovered: uncovered.filter(high).length,
+    uncovered: uncovered.length,
+    high_uncovered: counts.high_uncovered,
     overseas_datacenter: 4,
     own_marked: src.filter((e) => e.mark).length,
-    no_exemption: counts.no_exemption,
     high_no_exemption: counts.high_no_exemption,
     risk_level: riskOf({ observed: true, observed_days: OBSERVED_DAYS, ...counts }),
     gate_ok: reasons.length === 0,
