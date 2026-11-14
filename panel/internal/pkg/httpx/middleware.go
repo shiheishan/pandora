@@ -26,6 +26,9 @@ const (
 	requestEndDeadline  = "deadline"
 )
 
+// statusClientClosed 是访问日志里「客户端已断开、5xx 没送到」的状态码（沿用 nginx 的 499）。
+const statusClientClosed = 499
+
 // requestEnd 判断请求怎么结束的。incoming 是 Timeout 包装之前的请求 ctx，final 是处理结束后 c.Request 上的 ctx。
 // Timeout 返回时总会 cancel 自己的子 ctx，所以 final 只用来认「期限先到」（到期后再 cancel，Err 仍是 DeadlineExceeded）；
 // 客户端取消只看 incoming，不能拿已被 defer cancel 的子 ctx 猜。
@@ -71,16 +74,25 @@ func AccessLog() gin.HandlerFunc {
 		status := c.Writer.Status()
 		st := reqstats.From(c.Request.Context())
 		end := requestEnd(incoming, c.Request.Context())
+		// 客户端已断开时写出的 5xx 没人收到：status 记 499（nginx 的「客户端关闭请求」），按 5xx 统计与告警时不算它；
+		// 实际写出的码留在 resp_status 备查。只改日志，不改响应。
+		logged := status
+		if status >= 500 && end == requestEndCanceled {
+			logged = statusClientClosed
+		}
 		fields := []zap.Field{
 			zap.String("method", c.Request.Method),
 			zap.String("route", route(c)),
-			zap.Int("status", status),
+			zap.Int("status", logged),
 			zap.String("request_end", end),
 			zap.Float64("dur_ms", float64(time.Since(start).Microseconds())/1000),
 			zap.Int("bytes", c.Writer.Size()),
 			zap.Int64("sql_n", st.SQLCount()),
 			zap.Float64("sql_ms", float64(st.SQLDuration().Microseconds())/1000),
 			zap.Int64("redis_n", st.RedisCount()),
+		}
+		if logged != status {
+			fields = append(fields, zap.Int("resp_status", status))
 		}
 		l := plog.From(c.Request.Context())
 		// 客户端已断开的 5xx 没有人收到，不是服务故障；真故障由 Errors 另记一条 request failed（独立错误仍是 ERROR），

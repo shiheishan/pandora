@@ -45,6 +45,8 @@ const (
 	fetchLogAAD = "sub-fetch-log"
 	// maxUAFamily 是 ua_family 列的长度上限（迁移 CHECK）。
 	maxUAFamily = 32
+	// fetchLogWriteTimeout 是客户端断开后仍写完一条拉取日志的时限（一条 INSERT）。
+	fetchLogWriteTimeout = 3 * time.Second
 )
 
 // fetchEntry 是一条要记的拉取。未认证失败的 credID、subID 为 nil。
@@ -112,8 +114,11 @@ func cleanFamily(f string) string {
 }
 
 // logFetch 尽力追加一条拉取日志（自己的语句，不在调用方事务里）；失败只记警告，不影响响应。
+// 写入与请求的取消脱钩、只留 fetchLogWriteTimeout：扫描器与旧链接拉取多是发完就断，最该留证的正是这些行。
 func (s *Service) logFetch(ctx context.Context, d *Delivery, e fetchEntry) {
-	if err := s.repo.InsertFetchLog(ctx, s.fetchLogRow(ctx, d, e)); err != nil {
+	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), fetchLogWriteTimeout)
+	defer cancel()
+	if err := s.repo.InsertFetchLog(wctx, s.fetchLogRow(ctx, d, e)); err != nil {
 		plog.From(ctx).Warn("订阅拉取日志写入失败", zap.String("result", e.result), zap.Error(err))
 	}
 }

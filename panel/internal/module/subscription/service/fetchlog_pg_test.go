@@ -1,8 +1,9 @@
 package service
 
-// 拉取日志的 PG 集成测试：保留期清理、只追加、库函数的截止下限与批量范围、最近一条的时间。
+// 拉取日志的 PG 集成测试：保留期清理、只追加、库函数的截止下限与批量范围、最近一条的时间、客户端断开后照写。
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -78,6 +79,18 @@ func TestPurgeFunctionFloor(t *testing.T) {
 	bad := de.txCtx()
 	if err := de.row(bad, `SELECT purge_subscription_fetch_log(now(), 0)`).Scan(&n); err == nil {
 		t.Fatal("每批 0 行应报错")
+	}
+}
+
+// 客户端已断开（请求 ctx 已取消）时拉取日志照样写进去：扫描与旧链接拉取多是发完就断（11-14 审计 S2）。
+func TestLogFetchSurvivesClientCancel(t *testing.T) {
+	de := newDeliveryEnv(t, true)
+	base := de.txCtx()
+	ctx, cancel := context.WithCancel(base)
+	cancel()
+	de.svc.logFetch(ctx, de.svc.delivery, fetchEntry{result: FetchNotFound, family: "cancel-test"})
+	if n := countRows(t, de.env, base, `SELECT count(*) FROM subscription_fetch_log WHERE ua_family = 'cancel-test'`); n != 1 {
+		t.Fatalf("取消后的拉取日志有 %d 行，想要 1", n)
 	}
 }
 
