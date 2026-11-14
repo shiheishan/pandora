@@ -15,7 +15,7 @@ import {
   emptyBasic,
   freePort,
   enumOptions,
-  isStable,
+  isSelectable,
   mapProtocolErrors,
   patchBody,
   protocolChanged,
@@ -24,6 +24,7 @@ import {
   protocolKind,
   protocolLabel,
   protocolNotices,
+  protocolOptionLabel,
   realityEnabled,
   realityKeypairToast,
   serverPickOptions,
@@ -257,7 +258,7 @@ export function NodeCreateWizard({
   const nodes = useNodes()
   const allNodes = useMemo(() => nodes.data?.nodes ?? [], [nodes.data])
 
-  const stable = useMemo(() => (schemas.data ?? []).filter(isStable), [schemas.data])
+  const stable = useMemo(() => (schemas.data ?? []).filter(isSelectable), [schemas.data])
   const defaultType = useMemo(() => PROTOCOL_ORDER.find((t) => stable.some((s) => s.node_type === t)) ?? stable[0]?.node_type ?? '', [stable])
 
   const [step, setStep] = useState(0)
@@ -538,7 +539,7 @@ export function NodeCreateWizard({
                     className={`${css.protoCard} ${on ? css.protoCardOn : ''}`}
                     onClick={() => pickProto(t)}
                   >
-                    <span>{protocolLabel(t)}</span>
+                    <span>{protocolOptionLabel(sch)}</span>
                     <span className={css.protoKind}>{protocolKind(sch)}</span>
                   </button>
                 )
@@ -711,7 +712,7 @@ export function NodeForm({ node, onSaved, onDirtyChange }: { node: NodeDetail; o
   const keepSecrets = basic.nodeType === node.node_type
   const liveCleared = keepSecrets ? cleared : new Set<string>()
 
-  const stable = (schemas.data ?? []).filter(isStable)
+  const stable = (schemas.data ?? []).filter(isSelectable)
   const legacy = node.node_type && !stable.some((s) => s.node_type === node.node_type)
 
   const dirty = basicDirty(node, basic) || protocolChanged(fields, initial, current, liveCleared, schema?.property_types)
@@ -828,7 +829,7 @@ export function NodeForm({ node, onSaved, onDirtyChange }: { node: NodeDetail; o
             disabled={disabled}
             options={[
               ...(legacy && node.node_type ? [{ value: node.node_type, label: protocolLabel(node.node_type), disabled: true }] : []),
-              ...stable.map((s) => ({ value: s.node_type, label: protocolLabel(s.node_type) })),
+              ...stable.map((s) => ({ value: s.node_type, label: protocolOptionLabel(s) })),
             ]}
           />
         </div>

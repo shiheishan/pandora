@@ -7,6 +7,7 @@ paths:
 
 ## 协议名单的单一事实源
 - 协议名单、传输与安全能力、DNS-01 托管商及凭据方案在 `nodeapi/protocols/protocols.json`（语言无关数据，`nodeapi/protocols` 包 embed 读入）。pdnd 的 `kernel/capabilities.go`、面板的 `stableTypes`、`DNSProviders` 都从它读，不再各存一份，也没有源码正则对齐脚本。
+- 预留协议（2026-11-14，hy3 / fless / fraw）：`protocols.json` 里 `status: reserved`，`protocols.All` / `Names` 跳过（不进 pdnd 能力矩阵与 `stableTypes`），`ReservedNames` 单列。面板 `protocol/reserved.go`：`reservedSchemas` 的字段是占位（hy3 抄 hysteria2 加 `hy3_mode`，fless 是 REALITY + 承载方式 + 非对称下行，fraw 只有 network），表单在 `reservedForms`（`withForms` 回落到它），`Validate` 走宽松的 `validateReservedRaw`（键、类型、枚举，hy3 查能力名与 masque/auto 不配 obfs）；`ListenL4` 见 `port_l4.go`；handler 的 schema 接口与假后端导出是 `Schemas()` 加 `ReservedSchemas()`。能存草稿，上线与批量启用 409 `nodeReservedActivateMsg`（`service/nodes_lifecycle.go`，假后端逐字副本），订阅不出。前端 `logic.isSelectable` 收 stable 与 reserved，下拉标「（预留）」（`protocolOptionLabel`）。转正：pdnd 实现适配器后把状态改 stable、字段搬进 `stableSchemas` 并接严格校验，删掉 reserved 里那一份。守卫 `protocol/reserved_test.go`、`nodeapi/protocols` 的 `TestReservedProtocolsSeparated`。
 - 加协议：改 `protocols.json`、`protocol/schema.go` 加 `stableSchemas` 项、pdnd 注册适配器；`protocol/helpers_test.go` 检查名单与 schema 一致，`kernel` 的自检检查名单与适配器注册表一致。加 DNS 托管商：改 `protocols.json` 与 pdnd `certs/dnsproviders.go`（`certs/dnsproviders_names_test.go` 检查）。
 
 ## 敏感键与 PATCH

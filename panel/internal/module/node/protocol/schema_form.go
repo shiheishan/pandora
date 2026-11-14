@@ -404,6 +404,9 @@ func withForms(in []Schema) []Schema {
 		out[i] = s
 		spec, ok := protocolForms[s.NodeType]
 		if !ok {
+			spec, ok = reservedForms[s.NodeType]
+		}
+		if !ok {
 			continue
 		}
 		out[i].Note = spec.note

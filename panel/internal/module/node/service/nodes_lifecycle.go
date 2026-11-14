@@ -11,6 +11,7 @@ import (
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
 	"github.com/aegispanel/aegis/internal/module/node/model"
+	"github.com/aegispanel/aegis/internal/module/node/protocol"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
@@ -23,6 +24,8 @@ const nodeStatusBatchMax = 100
 const (
 	nodeNoPoolWarning      = "未划入权限组，不服务任何用户"
 	nodePoolUnboundWarning = "所在权限组没有绑定任何套餐，暂时不服务任何用户"
+	// 预留协议（protocol.IsReserved）节点端还没实现，只能存草稿。
+	nodeReservedActivateMsg = "这个协议是预留协议，节点端还不支持，暂时不能上线"
 )
 
 // serverNoActiveNodeMsg 是服务器没有在役节点却要进 ready 时的提示：服务器随节点「上线」自动投入服务。
@@ -79,6 +82,10 @@ func (s *Service) BatchNodeStatus(ctx context.Context, in NodeStatusBatch) error
 			if n.ServerID == nil {
 				return &errs.Error{Code: errs.Conflict, Message: nodeUnboundActivateMsg,
 					Fields: map[string]string{"server_id": nodeUnboundActivateMsg, "id": n.ID.String()}}
+			}
+			if protocol.IsReserved(nodeStr(n.NodeType)) {
+				return &errs.Error{Code: errs.Conflict, Message: nodeReservedActivateMsg,
+					Fields: map[string]string{"node_type": nodeReservedActivateMsg, "id": n.ID.String()}}
 			}
 			ready := false
 			if nodeProtocolReady(n) && n.ServerID != nil {
@@ -177,6 +184,8 @@ func (s *Service) ActivateNode(ctx context.Context, id uuid.UUID, rowVersion int
 				Fields: map[string]string{"server_id": nodeUnboundActivateMsg}}
 		case !nodeProtocolReady(n):
 			return inventoryConflict("节点的协议配置还没就绪（协议类型、对外地址、端口），补齐后再上线")
+		case protocol.IsReserved(nodeStr(n.NodeType)):
+			return inventoryConflict(nodeReservedActivateMsg)
 		}
 		// 锁序：节点行 → 服务器行
 		srv, found, err := s.lockServerRow(ctx, *n.ServerID)

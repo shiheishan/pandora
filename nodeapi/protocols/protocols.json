@@ -12,7 +12,10 @@
     {"name": "naive", "networks": ["tcp"], "features": ["https-connect", "probe-fallback"]},
     {"name": "shadowtls", "networks": ["tcp"], "features": ["shadowtls-v3"]},
     {"name": "mieru", "networks": ["tcp", "udp"], "features": ["native-listener"]},
-    {"name": "juicity", "networks": ["udp"], "features": ["quic", "tcp-forward", "udp-forward"]}
+    {"name": "juicity", "networks": ["udp"], "features": ["quic", "tcp-forward", "udp-forward"]},
+    {"name": "hy3", "status": "reserved", "networks": ["udp"], "features": ["quic"]},
+    {"name": "fless", "status": "reserved", "networks": ["tcp"], "security": ["reality"]},
+    {"name": "fraw", "status": "reserved", "networks": ["tcp", "udp"]}
   ],
   "dns_providers": {
     "alidns": [["ALICLOUD_ACCESS_KEY", "ALICLOUD_SECRET_KEY"], ["ALICLOUD_RAM_ROLE"]],

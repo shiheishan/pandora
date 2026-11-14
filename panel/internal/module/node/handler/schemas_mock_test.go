@@ -21,7 +21,7 @@ var mockSchemasPath = filepath.Join("..", "..", "..", "..", "frontend", "dev", "
 // renderMockSchemas 按 GET /v1/node-protocol-schemas 的响应形状拼出 node-schemas.ts 的全文。
 func renderMockSchemas(t *testing.T) []byte {
 	t.Helper()
-	list := protocol.Schemas()
+	list := append(protocol.Schemas(), protocol.ReservedSchemas()...)
 	out := make([]nodeProtocolSchemaResponse, 0, len(list))
 	for _, s := range list {
 		out = append(out, nodeProtocolSchemaFrom(s))

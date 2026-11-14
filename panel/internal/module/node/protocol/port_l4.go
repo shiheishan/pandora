@@ -43,6 +43,18 @@ func listenL4(nodeType string, raw json.RawMessage) string {
 		return ListenUDP
 	case "tuic", "juicity":
 		return ListenUDP
+	case "hy3":
+		// 预留协议（reserved.go）：同 hysteria2，tcp-fallback 时同端口再听 TCP。
+		for _, name := range strings.Split(stringField(cfg, "hy3_caps"), ",") {
+			if strings.TrimSpace(name) == "tcp-fallback" {
+				return ListenTCPUDP
+			}
+		}
+		return ListenUDP
+	case "fraw":
+		if network == "udp" {
+			return ListenUDP
+		}
 	case "vless", "vmess":
 		if network == "xhttp-h3" || isMKCPNetworkName(network) {
 			return ListenUDP

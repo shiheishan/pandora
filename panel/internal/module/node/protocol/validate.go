@@ -43,6 +43,15 @@ func validateForm(nodeType string, port int, raw json.RawMessage) (int, map[stri
 		return 0, map[string]string{"protocol_config": "协议配置不能包含重复字段"}
 	}
 
+	// 预留协议（reserved.go）：节点端还没实现，只按 schema 查字段与取值，不经内核翻译与严格校验。
+	if IsReserved(canonical) {
+		version, fields := validateReservedRaw(canonical, raw)
+		if port < 1 || port > 65535 {
+			fields["server_port"] = "端口必须在 1–65535 之间"
+		}
+		return version, fields
+	}
+
 	var stored map[string]any
 	if err := json.Unmarshal(raw, &stored); err != nil || stored == nil {
 		return 0, map[string]string{"protocol_config": "协议配置必须是 JSON 对象"}
