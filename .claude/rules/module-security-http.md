@@ -18,7 +18,7 @@ paths:
 
 ## 网关历史归档
 - `guard_gateway_history`（00155）归 security，只保存净化后的七七云历史；证据加密、只追加、按来源编号幂等，同编号内容不同拒绝覆盖。历史不参与实时统计、评分、名单或自动封禁；用户彻底删除会清其已关联归档。
-- `GET v1/guard/gateway-history` 只要后台登录，收 kind/ip/user_id/limit/offset，返回 rows/total；行带原始时间、身份（可空）、来源质量、摘要、解封证据与内容 SHA256。导入与按批次撤回仅本机 `admin gateway-history`，不开放 HTTP 写口；撤回函数登记运行角色白名单。
+- `GET v1/guard/gateway-history` 只要后台登录，收 kind/ip/user_id/anonymous/limit/offset，返回 rows/total/summary；summary 是全档四类来源、关联/未关联记录数与去重账号数，不受筛选和分页影响。anonymous 只收 all/loopback/private/unknown/identity_unknown（最后一类=未关联但来源已记录），都要求 user_id IS NULL；这是现状分类，不推断原始匿名原因。行带原始时间、身份（可空）、来源质量、摘要、解封证据与内容 SHA256。导入与按批次撤回仅本机 `admin gateway-history`，不开放 HTTP 写口；撤回函数登记运行角色白名单。
 - 回环保留原记录但不进入来源命中排行与拉取行为关联，IP 画像拒绝用回环关联账号；不得因此豁免限流或鉴权，运维仍只认 Ops 标记。
 
 ## 防御中心：行为判定、案件、溯源、水印（2026-11-03，迁移 00089）

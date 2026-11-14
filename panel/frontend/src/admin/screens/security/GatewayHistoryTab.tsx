@@ -3,10 +3,10 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { formatDateTime } from '../../../core/format'
 import { href, navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { Card, Pager, QueryView, Select, Table, type TableColumn } from '../../../ui'
+import { Card, Pager, QueryView, Select, StatStrip, Table, type TableColumn } from '../../../ui'
 import { Callout } from '../../kit'
 import { DebouncedInput } from './DebouncedInput'
-import { gatewayHistoryResponse, HISTORY_KINDS, sourceText, type GatewayHistoryRow } from './gateway-history'
+import { gatewayHistoryResponse, ANONYMOUS_FILTERS, HISTORY_KINDS, sourceText, type GatewayHistoryRow } from './gateway-history'
 import css from '../guard/guard.module.css'
 import detailCss from './GatewayHistory.module.css'
 
@@ -18,11 +18,12 @@ export function GatewayHistoryTab() {
   const kind = query.get('kind') ?? ''
   const ip = query.get('ip') ?? ''
   const user = query.get('user_id') ?? ''
+  const anonymous = query.get('anonymous') ?? ''
   const rawOffset = Number(query.get('o') ?? '0')
   const offset = Number.isSafeInteger(rawOffset) && rawOffset >= 0 ? rawOffset : 0
   const [expanded, setExpanded] = useState<string | null>(null)
   const api = useApi()
-  const params = { kind, ip, user_id: user, limit: PAGE, offset }
+  const params = { kind, ip, user_id: user, anonymous, limit: PAGE, offset }
   const list = useQuery({
     queryKey: ['admin', 'guard', 'gateway-history', params],
     queryFn: ({ signal }) => api.get('v1/guard/gateway-history', gatewayHistoryResponse, { query: params, signal }),
@@ -47,16 +48,28 @@ export function GatewayHistoryTab() {
     <div className={css.stack}>
       <div className={css.toolbar}>
         <Select aria-label="历史类型" emptyOption="全部类型" value={kind} options={HISTORY_KINDS.map(([value, label]) => ({ value, label }))} onChange={(e) => go({ kind: e.target.value, o: '' })} />
+        <Select aria-label="未关联分类" value={anonymous} options={ANONYMOUS_FILTERS.map(([value, label]) => ({ value, label }))} onChange={(e) => go({ anonymous: e.target.value, o: '' })} />
         <DebouncedInput aria-label="按历史 IP 筛选" placeholder="来源 IP" value={ip} onChange={(v) => go({ ip: v, o: '' })} />
         <DebouncedInput aria-label="按历史账号筛选" placeholder="账号 UUID" value={user} onChange={(v) => go({ user_id: v, o: '' })} />
       </div>
-      <QueryView query={list} rows={5} isEmpty={(d) => d.total === 0} empty={<Callout>没有符合条件的网关历史。</Callout>}>
-        {(d) => <Card title="网关历史" subtitle="保留原始时间与来源，点击记录展开证据" flush>
-          <Table<GatewayHistoryRow> label="网关历史记录" fixedLayout columns={columns} rows={d.rows} rowKey={(r) => r.source_id}
-            onRowClick={(r) => setExpanded(expanded === r.source_id ? null : r.source_id)}
-            expanded={{ keys: new Set(expanded ? [expanded] : []), render: (r) => <div className={detailCss.content}><p>来源编号：{r.source_id} · 导入批次：{r.batch_id}</p><pre className={detailCss.evidence}>{JSON.stringify(r.evidence, null, 2)}</pre></div> }}
-            footer={<Pager inline total={d.total} limit={PAGE} offset={offset} onChange={(o) => go({ o: String(o) })} />} />
-        </Card>}
+      <QueryView query={list} rows={5} isEmpty={() => false} empty={null}>
+        {(d) => <>
+          <StatStrip label="全部归档来源与身份汇总" items={[
+            { label: '来源已记录', value: d.summary.recorded },
+            { label: '回环来源', value: d.summary.loopback },
+            { label: '私有 / 内网来源', value: d.summary.private },
+            { label: '来源未记录', value: d.summary.unknown },
+            { label: '已关联记录', value: d.summary.linked },
+            { label: '未关联记录', value: d.summary.anonymous },
+            { label: '关联账号（去重）', value: d.summary.accounts },
+          ]} />
+          {d.total === 0 ? <Callout>没有符合条件的网关历史。</Callout> : <Card title="网关历史" subtitle="保留原始时间与来源，点击记录展开证据" flush>
+            <Table<GatewayHistoryRow> label="网关历史记录" fixedLayout columns={columns} rows={d.rows} rowKey={(r) => r.source_id}
+              onRowClick={(r) => setExpanded(expanded === r.source_id ? null : r.source_id)}
+              expanded={{ keys: new Set(expanded ? [expanded] : []), render: (r) => <div className={detailCss.content}><p>来源编号：{r.source_id} · 导入批次：{r.batch_id}</p><pre className={detailCss.evidence}>{JSON.stringify(r.evidence, null, 2)}</pre></div> }}
+              footer={<Pager inline total={d.total} limit={PAGE} offset={offset} onChange={(o) => go({ o: String(o) })} />} />
+          </Card>}
+        </>}
       </QueryView>
     </div>
   )

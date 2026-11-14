@@ -33,9 +33,21 @@ type gatewayHistoryDTO struct {
 	SHA256        string          `json:"sha256"`
 }
 
+type gatewayHistorySummaryDTO struct {
+	Total     int64 `json:"total"`
+	Recorded  int64 `json:"recorded"`
+	Loopback  int64 `json:"loopback"`
+	Private   int64 `json:"private"`
+	Unknown   int64 `json:"unknown"`
+	Linked    int64 `json:"linked"`
+	Anonymous int64 `json:"anonymous"`
+	Accounts  int64 `json:"accounts"`
+}
+
 type gatewayHistoryResponse struct {
-	Rows  []gatewayHistoryDTO `json:"rows"`
-	Total int64               `json:"total"`
+	Rows    []gatewayHistoryDTO      `json:"rows"`
+	Total   int64                    `json:"total"`
+	Summary gatewayHistorySummaryDTO `json:"summary"`
 }
 
 func (h *Handler) gatewayHistory(c *gin.Context) {
@@ -44,7 +56,7 @@ func (h *Handler) gatewayHistory(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	f := service.GatewayHistoryFilter{Kind: c.Query("kind"), IP: c.Query("ip"), Limit: limit, Offset: offset}
+	f := service.GatewayHistoryFilter{Kind: c.Query("kind"), IP: c.Query("ip"), Anonymous: c.Query("anonymous"), Limit: limit, Offset: offset}
 	if raw := c.Query("user_id"); raw != "" {
 		id, err := uuid.Parse(raw)
 		if err != nil {
@@ -63,7 +75,7 @@ func (h *Handler) gatewayHistory(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	out := gatewayHistoryResponse{Rows: []gatewayHistoryDTO{}, Total: r.Total}
+	out := gatewayHistoryResponse{Rows: []gatewayHistoryDTO{}, Total: r.Total, Summary: gatewayHistorySummaryDTO{Total: r.Summary.Total, Recorded: r.Summary.Recorded, Loopback: r.Summary.Loopback, Private: r.Summary.Private, Unknown: r.Summary.Unknown, Linked: r.Summary.Linked, Anonymous: r.Summary.Anonymous, Accounts: r.Summary.Accounts}}
 	for _, x := range r.Rows {
 		out.Rows = append(out.Rows, gatewayHistoryDTO{SourceID: x.SourceID, BatchID: x.BatchID, Kind: x.Kind, At: x.At, UserID: x.UserID, Email: x.Email, IP: x.IP, SourceQuality: x.SourceQuality, Summary: x.Summary, Evidence: x.Evidence, SHA256: x.SHA256})
 	}

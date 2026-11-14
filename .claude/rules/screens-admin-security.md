@@ -5,7 +5,7 @@ paths:
 
 # 后台 · 安全与运维
 
-- 日志第四分段「网关历史」（`#/security/logs/history`，`GatewayHistoryTab.tsx`）：按 kind/ip/user_id/o 筛选分页，点行展开净化证据；只读历史，不并入实时告警和风险统计。回环写明「真实来源未记录」，防御事件行不为回环露一键加名单。页面说明放 `PAGE_HELP`，长证据强制换行。
+- 日志第四分段「网关历史」（`#/security/logs/history`，`GatewayHistoryTab.tsx`）：按 kind/ip/user_id/anonymous/o 筛选分页，点行展开净化证据；顶部全档来源与身份汇总在空结果时仍显示，来源已记录不代表已核实访客。未关联分类只依据空 user_id 与来源类别，不声称缺凭据或用户已删除。只读历史，不并入实时告警和风险统计。回环写明「真实来源未记录」，防御事件行不为回环露一键加名单。页面说明放 `PAGE_HELP`，长证据强制换行。
 
 - 11-10 第五批起模块叫「安全」，4 个页签：待处理 / 防御 / 名单 / 日志，分段与「高级」折叠见 screens-admin.md 第五批一条；本文件里的 `#/security/access`、`#/security/audit`、`#/security/trace`、`/security/switches`、`/security/risk` 等旧地址都由 `LEGACY_TABS` 改写到新地址（访问日志 `#/security/logs/access`、审计 `#/security/logs/audit`、来源排行 `#/security/logs/ranking`、风控分段 `#/security/todo/risk`（旧 `/security/risk` 落到待处理页的默认分段）、降级开关在 `#/security/protect/settings` 页下半），组件文件没动。原因（名单增删、设置保存）11-10 起选填。
 

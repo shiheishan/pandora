@@ -11,7 +11,7 @@ describe('gateway history source evidence', () => {
     expect(sourceText('')).toBe('真实来源未记录')
   })
   it('accepts empty history but not missing contract fields', () => {
-    expect(gatewayHistoryResponse.parse({ rows: [], total: 0 })).toEqual({ rows: [], total: 0 })
+    expect(gatewayHistoryResponse.parse({ summary: { total: 0, recorded: 0, loopback: 0, private: 0, unknown: 0, linked: 0, anonymous: 0, accounts: 0 }, rows: [], total: 0 })).toEqual({ summary: { total: 0, recorded: 0, loopback: 0, private: 0, unknown: 0, linked: 0, anonymous: 0, accounts: 0 }, rows: [], total: 0 })
     expect(() => gatewayHistoryResponse.parse({ rows: [{}], total: 1 })).toThrow()
   })
 })

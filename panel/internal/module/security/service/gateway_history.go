@@ -31,6 +31,7 @@ const (
 
 var gatewayID = regexp.MustCompile(`^qiqiyun:[a-z_]+:[0-9]{1,20}$`)
 var gatewayKinds = map[string]bool{"request": true, "alert": true, "case": true, "snapshot": true, "case_event": true, "verdict": true, "rule_hit": true, "token_history": true, "daily": true}
+var gatewayAnonymousKinds = map[string]bool{"": true, "all": true, "loopback": true, "private": true, "unknown": true, "identity_unknown": true}
 
 // GatewayImportRow 是运维离线导入的白名单字段；不接收原始请求、明文令牌或其他机场。
 type GatewayImportRow struct {
@@ -251,21 +252,27 @@ type GatewayHistoryRow struct {
 
 // GatewayHistoryFilter 是后台归档筛选，不向入口暴露 repository 类型。
 type GatewayHistoryFilter struct {
-	Kind, IP      string
-	UserID        *uuid.UUID
-	Limit, Offset int
+	Kind, IP, Anonymous string
+	UserID              *uuid.UUID
+	Limit, Offset       int
+}
+
+// GatewayHistorySummary 是整张归档表的来源与身份计数。
+type GatewayHistorySummary struct {
+	Total, Recorded, Loopback, Private, Unknown, Linked, Anonymous, Accounts int64
 }
 
 // GatewayHistoryList 是后台归档读取结果。
 type GatewayHistoryList struct {
-	Rows  []GatewayHistoryRow
-	Total int64
+	Rows    []GatewayHistoryRow
+	Total   int64
+	Summary GatewayHistorySummary
 }
 
 // ListGatewayHistory 的上限在 service 再钉一次，CLI 与 HTTP 共享同一边界。
 func (s *Service) ListGatewayHistory(ctx context.Context, f GatewayHistoryFilter) (GatewayHistoryList, error) {
 	out := GatewayHistoryList{Rows: []GatewayHistoryRow{}}
-	if f.Limit < 1 || f.Limit > 200 || f.Offset < 0 || (f.Kind != "" && !gatewayKinds[f.Kind]) {
+	if f.Limit < 1 || f.Limit > 200 || f.Offset < 0 || (f.Kind != "" && !gatewayKinds[f.Kind]) || !gatewayAnonymousKinds[f.Anonymous] {
 		return out, errs.New(errs.ValidationFailed)
 	}
 	if f.IP != "" {
@@ -275,11 +282,16 @@ func (s *Service) ListGatewayHistory(ctx context.Context, f GatewayHistoryFilter
 		}
 		f.IP = a.Unmap().String()
 	}
-	rows, total, err := s.repo.ListGatewayHistory(ctx, repo.GatewayHistoryFilter{Kind: f.Kind, IP: f.IP, UserID: f.UserID, Limit: f.Limit, Offset: f.Offset})
+	rows, total, err := s.repo.ListGatewayHistory(ctx, repo.GatewayHistoryFilter{Kind: f.Kind, IP: f.IP, Anonymous: f.Anonymous, UserID: f.UserID, Limit: f.Limit, Offset: f.Offset})
 	if err != nil {
 		return out, err
 	}
 	out.Total = total
+	summary, err := s.repo.GatewayHistorySummary(ctx)
+	if err != nil {
+		return out, err
+	}
+	out.Summary = GatewayHistorySummary{Total: summary.Total, Recorded: summary.Recorded, Loopback: summary.Loopback, Private: summary.Private, Unknown: summary.Unknown, Linked: summary.Linked, Anonymous: summary.Anonymous, Accounts: summary.Accounts}
 	if s.sealer == nil {
 		return out, errors.New("历史证据封存器未就绪")
 	}

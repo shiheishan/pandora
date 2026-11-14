@@ -15,6 +15,7 @@ describe('mock api · isolated gateway history', () => {
     const call = (query: string) => mockFetch(base, auth, 'GET', `/v1/guard/gateway-history${query}`)
     const all = gatewayHistoryResponse.parse(await (await call('')).json())
     expect(all.total).toBe(9)
+    expect(all.summary).toEqual({ total: 9, recorded: 5, loopback: 2, private: 1, unknown: 1, linked: 5, anonymous: 4, accounts: 1 })
     const single = gatewayHistoryResponse.parse(await (await call('?kind=case')).json())
     expect(single.total).toBe(1)
     expect(single.rows[0]!.kind).toBe('case')
@@ -23,5 +24,15 @@ describe('mock api · isolated gateway history', () => {
     expect((await call('?kind=invalid')).status).toBe(422)
     expect((await call('?user_id=wrong')).status).toBe(422)
     expect((await call('?limit=no')).status).toBe(422)
+    for (const reason of ['loopback', 'private', 'unknown', 'identity_unknown']) {
+      const result = gatewayHistoryResponse.parse(await (await call(`?anonymous=${reason}`)).json())
+      expect(result.total).toBe(1)
+      expect(result.rows[0]!.user_id).toBeNull()
+      expect(result.summary).toEqual(all.summary)
+    }
+    expect(await (await call('?anonymous=all')).json()).toMatchObject({ total: 4 })
+    expect(await (await call(`?anonymous=all&user_id=${single.rows[0]!.user_id ?? all.rows[4]!.user_id}`)).json()).toMatchObject({ total: 0, summary: all.summary })
+    expect(await (await call('?offset=99&limit=1')).json()).toMatchObject({ rows: [], summary: all.summary })
+    expect((await call('?anonymous=bogus')).status).toBe(422)
   })
 })
