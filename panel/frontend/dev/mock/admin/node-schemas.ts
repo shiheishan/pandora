@@ -640,7 +640,6 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "bandwidth.up": "number",
         "bandwidth_cap_mbps": "number",
         "dns_env": "json",
-        "hy3_caps": "string",
         "ignore_client_bandwidth": "boolean",
         "tls_settings.allow_insecure": "boolean"
       },

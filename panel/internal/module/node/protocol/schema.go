@@ -91,7 +91,6 @@ func stableSchemas() []Schema {
 			PropertyTypes: map[string]string{
 				"ignore_client_bandwidth": "boolean",
 				"adaptive_brutal":         "boolean",
-				"hy3_caps":                "string",
 				"bandwidth_cap_mbps":      "number",
 				"bandwidth.up":            "number", "bandwidth.down": "number",
 				"tls_settings.allow_insecure": "boolean"},
