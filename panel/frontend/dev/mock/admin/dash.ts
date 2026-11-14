@@ -109,6 +109,7 @@ const INTEGRITY_CODES = [
   'subscription_expire_overdue',
   'subscription_close_overdue',
   'node_retired_runtime',
+  'server_offline_long',
   'subscription_no_serving_node',
   'plan_name_traffic_mismatch',
 ]

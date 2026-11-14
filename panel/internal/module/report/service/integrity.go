@@ -47,6 +47,7 @@ const (
 	CheckSubscriptionNoNode    = "subscription_no_serving_node"
 	CheckPlanNameTraffic       = "plan_name_traffic_mismatch"
 	CheckNodeRetiredRuntime    = "node_retired_runtime"
+	CheckServerOfflineLong     = "server_offline_long"
 )
 
 // IntegrityWindow 是两项跨模块检查（收款、佣金条目 → 订单）回看的时长：只核对这段时间里新产生的记录，
@@ -104,6 +105,9 @@ func (s *Service) integrityChecks() []integrityCheck {
 		}},
 		{CheckNodeRetiredRuntime, "已退役节点还有运行状态", func(ctx context.Context, _ time.Time) (integrity.Result, error) {
 			return d.Nodes.CheckRetiredRuntime(ctx)
+		}},
+		{CheckServerOfflineLong, "服务器长时间离线", func(ctx context.Context, now time.Time) (integrity.Result, error) {
+			return d.Nodes.CheckLongOfflineServers(ctx, now)
 		}},
 		{CheckSubscriptionNoNode, "有效订阅的线路里没有可服务节点", s.subscriptionsWithoutNodes},
 		{CheckPlanNameTraffic, "套餐名里的流量与额度不符", func(ctx context.Context, _ time.Time) (integrity.Result, error) {

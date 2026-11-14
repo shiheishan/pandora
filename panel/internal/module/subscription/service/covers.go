@@ -121,8 +121,15 @@ func (s *Service) ResolveDoH(ctx context.Context, req DoHRequest) ([]byte, error
 	if strings.HasPrefix(req.Token, dohKeyTokenPrefix) {
 		return s.resolveKeyDoH(ctx, d, req)
 	}
+	// 回不来的拒绝（令牌不存在、已吊销过了宽限）缓存几分钟：停用的共用令牌每小时被问几千次，不必次次查库（doh_denied.go）
+	if s.dohDenied.has(req.Token) {
+		return nil, ErrPullDenied
+	}
 	auth, err := s.authenticate(ctx, d, req.Prefix, req.Token, render.UAFamily(reqmeta.From(ctx).UserAgent))
 	if err != nil {
+		if auth.gone {
+			s.dohDenied.add(req.Token)
+		}
 		return nil, err
 	}
 	if auth.verdict != pullLive {

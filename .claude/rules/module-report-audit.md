@@ -67,4 +67,5 @@ paths:
 - app 的 `reportRuntime` 从既有 Prometheus registry 白名单聚合，绝不返回路由标签、地址、身份或任务正文。HTTP P50/P95/P99 是进程启动后累计 histogram 桶内插值；最高桶以外只给下界，不是最近一分钟的精确统计。活跃请求含 SSE；SSE 结束后才计入耗时。
 - 前端沿用系统状态卡，增加诊断抽屉入口、重新采样和复制；不改布局。worker 增加短 TTL 的任务耗时快照和 asynq 调度条目逾期，节点增当前会话能力/计算代次/名单出队到匹配成功回执耗时与服务器生命周期聚合。没有协议采样时间戳的端到端流量上报延迟仍明确未采集，不拿接收时刻冒充。
 - 巡检共十二项：新增三项为 subscription_no_serving_node、plan_name_traffic_mismatch 和 `node_retired_runtime`（node 属主，只读查退役节点的运行状态、原因、原因节点和时间；00144 CHECK 不替代巡检需求）。三条新巡检都只报警、不改数据。
+- 第十三项 `server_offline_long`「服务器长时间离线」（2026-11-14，node 属主 `CheckLongOfflineServers` / `repo.LongOfflineServerRows`）：状态 ready、名下有在役节点、心跳早于 now − `ServerOfflineAlertAfter`（30 分钟）或从没心跳过的服务器；维护中、排空中、只有草稿节点的不算；样例是服务器 id（离线最久的在前）。只报警、不改状态，走巡检原有告警规则（台数变多才发）。前端 `INTEGRITY_CHECKS` 去处 `servers`，运维手册第 16 章有一节。守卫 `node/service/integrity_pg_test.go` 的 `TestCheckLongOfflineServersPG`（去掉在役节点条件会变红）。
 - worker 快照还要求 At 不早于 Inspector 当前进程 Started，避免相同 host/pid 快速复用后读到上一进程样本；过期、未来时间或 JSON 坏掉都算覆盖缺失。

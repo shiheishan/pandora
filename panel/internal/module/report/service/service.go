@@ -120,6 +120,8 @@ type Subscriptions interface {
 type Nodes interface {
 	ServerDiagnostics(ctx context.Context, now time.Time) (nodesvc.ServerDiagnostics, error)
 	CheckRetiredRuntime(ctx context.Context) (integrity.Result, error)
+	// CheckLongOfflineServers 给巡检「服务器长时间离线」：在用的服务器超过门槛没心跳。
+	CheckLongOfflineServers(ctx context.Context, now time.Time) (integrity.Result, error)
 	ReportNodeCounts(ctx context.Context, now time.Time) (nodesvc.ReportNodeCounts, error)
 	OfflineNodes(ctx context.Context, now time.Time, sample int) (nodesvc.OfflineNodes, error)
 	CertAttentionNodes(ctx context.Context, now time.Time, sample int) (nodesvc.CertAttention, error)

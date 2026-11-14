@@ -119,6 +119,42 @@ func TestResolveDoH(t *testing.T) {
 	}
 }
 
+// 私有 DoH 的拒绝缓存：回不来的拒绝（吊销过了宽限）记下后不再查库；能恢复的拒绝（主人停用）照常现查；订阅拉取不受影响。
+func TestResolveDoHDeniedCache(t *testing.T) {
+	de, ctx, user, sub, token := setupPull(t)
+	useCoverNodes(de)
+	ask := func() error {
+		_, err := de.svc.ResolveDoH(ctx, DoHRequest{Prefix: testPrefix, Token: token, Msg: dnsQuery(t, "cdn.example.org.", dnsmessage.TypeA)})
+		return err
+	}
+
+	de.owners.set(user, "suspended")
+	if err := ask(); !errors.Is(err, ErrPullDenied) {
+		t.Fatalf("主人停用应拒绝: %v", err)
+	}
+	de.owners.set(user, "active")
+	if err := ask(); err != nil {
+		t.Fatalf("主人恢复后应立即能用（停用不进缓存）: %v", err)
+	}
+
+	de.exec(t, ctx, `UPDATE subscription_credentials SET status = 'revoked', revoked_at = now(), revoked_reason = 'rotated' WHERE subscription_id = ?`, sub.ID)
+	if err := ask(); !errors.Is(err, ErrPullDenied) {
+		t.Fatalf("吊销后应拒绝: %v", err)
+	}
+	// 只为证明第二次没查库：把凭据改回有效（产品里不会发生），缓存期内 DoH 仍拒绝，订阅拉取照常现查
+	de.exec(t, ctx, `UPDATE subscription_credentials SET status = 'active', revoked_at = NULL, revoked_reason = NULL WHERE subscription_id = ?`, sub.ID)
+	if err := ask(); !errors.Is(err, ErrPullDenied) {
+		t.Fatalf("缓存期内应直接拒绝: %v", err)
+	}
+	if _, err := pull(de, ctx, token, testPrefix); err != nil {
+		t.Fatalf("订阅拉取不走这份缓存: %v", err)
+	}
+	de.svc.dohDenied.store().Purge()
+	if err := ask(); err != nil {
+		t.Fatalf("缓存清掉后按库里现状回答: %v", err)
+	}
+}
+
 func TestResolveDoHUnavailableWithoutNodes(t *testing.T) {
 	de := newDeliveryEnv(t, false)
 	if _, err := de.svc.ResolveDoH(de.txCtx(), DoHRequest{Prefix: testPrefix, Token: "x", Msg: []byte{1}}); !errors.Is(err, ErrDeliveryUnavailable) {
