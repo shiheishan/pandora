@@ -1,20 +1,20 @@
 # Pandora 线上状态（一页，每次发布覆盖重写）
 
 > 只写「现在是什么」，不写历史；历史在 `DEV-LEDGER.md`（11-12 之前的在 `ledger/archive/`）。线上机器用别名 `<AT-PANEL>`。
-> 最后更新：2026-11-14（1e8a3f50 已上线，库 154）
+> 最后更新：2026-11-14（8818063bb 已上线，库 155；七七云安全历史已导入）
 
 ## 线上面板
 
 | 项 | 值 |
 |---|---|
-| 二进制 SHA256 | `388a71c1f1394e4b…`（2026-11-14 09:21 CET 上线；部署、健康通过，起服后 0 error；巡检「已确认」后端与后台抽屉上线，线上还没确认过任何一项；巡检第 13 项 09:19 首轮报 2 台：日本zou1、zou2（用户 11-14 说流量用完掉线，先不管）） |
-| 对应提交 | main `1e8a3f50e`（1e8a3f50 数据巡检「已确认」〔迁移 00154〕；20b1e10b 服务器长时间离线巡检、私有 DoH 回不来的拒绝缓存 5 分钟；f3786cfc 补嵌入门户前端；03cbcb8b 续费弹窗分三种情况写清；934e8fe8 分销中心列表可粘贴链接搜到那一份；6ba7ce93 分销链接浏览器打开有不露站点的导入页；07254fc6 订阅套餐剩余价值也看流量〔换套餐、礼品卡换掉、分销销毁退款同一口径〕；575a1876 修后台终止订阅 / 换发链接 422；ffc25e84 星拓 Nextin 一键导入；edb2a017 修审计 B1/S2/S3） |
-| 库版本 | 153（00147–00149 分销；00150 分销商专属折扣列；00151 拦截报告开关与告警溯源列；00152 `guard_events (token_hash, at)` 部分索引；00153 `node_defense_own_sources`）；154（00154 `integrity_checks` 加确认三列）；另有运维加的 `monitoring` schema 放 pg_stat_statements（不归迁移管） |
+| 二进制 SHA256 | `522fcbfd4a4f59a6d76eac285375311eedd5b5af530d2c568e1d8a61d603b551`（2026-11-14 13:00 CET 发布；部署、健康与本批业务验收通过；用户亲自确认待做） |
+| 对应提交 | main `8818063bb`（网关历史归档与回环来源修补；包含此前1e8a3f50e及其祖先）（1e8a3f50 数据巡检「已确认」〔迁移 00154〕；20b1e10b 服务器长时间离线巡检、私有 DoH 回不来的拒绝缓存 5 分钟；f3786cfc 补嵌入门户前端；03cbcb8b 续费弹窗分三种情况写清；934e8fe8 分销中心列表可粘贴链接搜到那一份；6ba7ce93 分销链接浏览器打开有不露站点的导入页；07254fc6 订阅套餐剩余价值也看流量〔换套餐、礼品卡换掉、分销销毁退款同一口径〕；575a1876 修后台终止订阅 / 换发链接 422；ffc25e84 星拓 Nextin 一键导入；edb2a017 修审计 B1/S2/S3） |
+| 库版本 | 153（00147–00149 分销；00150 分销商专属折扣列；00151 拦截报告开关与告警溯源列；00152 `guard_events (token_hash, at)` 部分索引；00153 `node_defense_own_sources`）；154（00154 `integrity_checks` 加确认三列）；155（`guard_gateway_history`及批次撤回/用户清理函数）；另有运维加的 `monitoring` schema 放 pg_stat_statements（不归迁移管） |
 | 封国内机房 | 策略仍是「仅观察」；风险等级 3（观察 11 / 30 天）；会被封的（把握高的云厂商）来源 5 个：1 个是自家服务器，4 个只靠 7 天自动豁免：阿里云 123.57、华为云 124.70 天天连（不是我们的机器，用户 11-14 说明），阿里云 47.123、腾讯云 129.204 只连过 1 次；其余 23 个把握中的不在封禁范围里；「自己的机器」0 条 |
-| 回滚件 | 程序 `<AT-PANEL>:/opt/pandora/bin/pandora.prev`（= `c9e01b1af0cb9b17…`，20b1e10b，认库到 153）：要先 `pandora migrate down` 一步回 153（00154 的 Down 删确认三列），再换程序——不回库直接换，旧程序写回 0 时会撞「已确认只能在有违例时」的约束；升级前备份 `/var/backups/pandora/pre-upgrade-20261114-092056.dump`（库 153）；再往前 14828024（f3786cfc）、b5d18450（03cbcb8b） |
+| 回滚件 | 程序 `<AT-PANEL>:/opt/pandora/bin/pandora.prev` = `388a71c1f1394e4b…`（1e8a3f50e，认库到154）；升级前备份 `/var/backups/pandora/pre-upgrade-20261114-130039.dump`（223335581字节、库154）。整体回退前先另备归档，再Down回154并恢复旧权限脚本；单独撤回历史用本机CLI按批次撤回，保留审计与源库。safe-change保险业务验收后已取消 |
 | 慢查询统计 | 11-14 起开着 pg_stat_statements：`/etc/postgresql/18/main/conf.d/pg-stat-statements.conf`（只这一行预加载，产品的 `postgresql-pandora.conf` 仍没装）＋ 库里 `monitoring.pg_stat_statements`；查：`sudo -u postgres psql -p 5440 -d pandora -c "SELECT calls, round(total_exec_time) ms, left(query,80) FROM monitoring.pg_stat_statements ORDER BY total_exec_time DESC LIMIT 20"`；撤销：`DROP EXTENSION pg_stat_statements; DROP SCHEMA monitoring;` 删文件后重启 postgresql@18-main |
 | 拦截报告 | 已上线，**开关关着**（防御设置「拉取额度与自动封禁」卡里「名单拦下真实订阅时出拦截报告」）；防御处置方式是拦截模式 |
-| 运维文件 | `configure-app-role.sql`、`bootstrap.sh` 随包同步到 696f1aff 的版本 |
+| 运维文件 | `configure-app-role.sql` 已同步8818063bb，`bootstrap.sh`与随包版本一致；其他10个运维文件漂移仅报告、未替换 |
 | 分销 | 代码已上线并线上验收过（11-13）；后台订阅域名有「分销专用」组；**总开关已开**（11-13，统一 8 折、每日上限 200）；可在「分销商」里给单人设专属折扣（留空跟统一）；申请按账号每小时 5 次；门户测试账号留着一条已通过的分销商记录 |
 | 节点端分发 | `/opt/pandora/pdnd-dist/` = `2026.11.13-487b1fdb`（serial 1794561412，amd64 `c513b56d…`、arm64 `6ae78bc8…`，已签名并用内置公钥核对）；上一版 29ca5a42 留在 `pdnd-dist.bak-20261113-29ca5a42` |
 
@@ -35,7 +35,14 @@
 | 本地 main | 11-13 已推送（覆盖远端 main：远端原有的 4 个 HY3 提交按用户定挪到分支 `hy3/superset-p0`，旧 main 顶留 `archive/main-20261113`；HY3 单独、暂不用） |
 | 00142 分级压缩 | 每天 04:14 UTC（奥地利 05:14）跑，第一次在 11-14；函数与运行角色执行权已核对。压缩前：`node_metrics` 1,367,875 行 / 289 MB，`node_traffic_reports` 353 MB |
 
-## 本次上线验收（2026-11-13 16:53，696f1aff）
+## 本次上线验收（2026-11-14 13:00 CET，8818063bb）
+
+- 部署、健康、本批业务均通过；用户亲自确认待做。起服后serve/worker未见新增error，自动回滚保险已取消。
+- 七七云网关历史27438条（九类计数见账本），独立「安全 → 日志 → 网关历史」；重复校验新增0、已存在27438。回环129条原样保留标记，不参与实时风控与来源排行。
+- 四种订阅入口×Clash/sing-box两种格式共8次200，64235/48454字节，与改前一致。SubSieve active/enabled、其他机场不动、七七云专用feed disabled。
+- 真站后台展开证据/回环筛选、1280/375无横向溢出；真站截图超时未产出（本机mock双尺寸截图已产出）。旧独立判定/规则线索匿名，不猜用户；源库保留，镜像订单/流量/重置和profile_events不迁。
+
+## 既有业务验收（2026-11-13，分销）
 
 - 门禁（本机，Go 1.26.10）：全仓连真库 108 个包过；迁移包在共用测试库上失败（推测被别的会话迁过），build.sh 用一次性库重跑往返 6 项全过、0 跳过；lint 0、depguard 无漂移；前端 `npm run check` 210 文件 2449 用例全过。
 - 部署：dry-run 通过后正式跑，`DEPLOY_OK new=11b2cfc84ab6c69b db=149`，停服到起服约 1 分钟；30 秒内应用日志无新增 error，之后 serve、worker 也是 0 条。
