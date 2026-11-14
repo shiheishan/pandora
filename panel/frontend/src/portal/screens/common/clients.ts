@@ -18,6 +18,8 @@ const LINKS: Readonly<Record<string, LinkMaker>> = {
   'Clash Meta for Android': (u, n) => `clash://install-config?url=${enc(u)}&name=${enc(n)}`,
   Shadowrocket: (u, n) => `shadowrocket://add/sub://${btoa(u)}?remark=${enc(n)}`,
   Stash: (u, n) => `stash://install-config?url=${enc(u)}&name=${enc(n)}`,
+  // nextin.wiki「Deep Link」：只认 url（编码后的 http(s) 链接），没有名字参数，配置名由 App 自己取
+  '星拓 Nextin': (u) => `nextin://install-config?url=${enc(u)}`,
   Hiddify: (u, n) => `hiddify://import/${u}#${enc(n)}`,
   'sing-box': (u, n) => `sing-box://import-remote-profile?url=${enc(u)}#${enc(n)}`,
 }
@@ -35,6 +37,7 @@ export const CLIENTS: Readonly<Record<Device, { top: readonly ClientApp[]; rest:
       { name: 'Stash', note: '界面简单' },
     ],
     rest: [
+      { name: '星拓 Nextin', note: '' },
       { name: 'Quantumult X', note: '复制链接后手动粘贴' },
       { name: 'Loon', note: '复制链接后手动粘贴' },
       { name: 'sing-box', note: '' },

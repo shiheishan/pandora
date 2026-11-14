@@ -30,6 +30,7 @@ export const IMPORT_APP_LABEL: Readonly<Record<string, string>> = {
   'clash-meta-android': 'Clash Meta for Android',
   shadowrocket: 'Shadowrocket',
   stash: 'Stash',
+  nextin: '星拓 Nextin',
   hiddify: 'Hiddify',
   'sing-box': 'sing-box',
 }

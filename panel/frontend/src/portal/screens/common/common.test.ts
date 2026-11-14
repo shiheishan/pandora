@@ -391,6 +391,7 @@ describe('clients', () => {
     const name = 'Pandora · 妈妈的 iPad'
     expect(appLink('Clash Verge', url, name)).toBe(`clash://install-config?url=${encodeURIComponent(url)}&name=${encodeURIComponent(name)}`)
     expect(appLink('Shadowrocket', url, name)).toBe(`shadowrocket://add/sub://${btoa(url)}?remark=${encodeURIComponent(name)}`)
+    expect(appLink('星拓 Nextin', url, name)).toBe(`nextin://install-config?url=${encodeURIComponent(url)}`)
     expect(appLink('sing-box', url, name)).toBe(`sing-box://import-remote-profile?url=${encodeURIComponent(url)}#${encodeURIComponent(name)}`)
     expect(appLink('v2rayN', url, name)).toBeNull()
     expect(appLink('Quantumult X', url, name)).toBeNull()
@@ -497,7 +498,7 @@ describe('在 App 里点一次更新（按 App 的帮助）', () => {
       expect([s!.where, s!.tap, s!.ok].every((x) => x.length > 0), app).toBe(true)
     }
     // 先常用的，再「其他 App」
-    expect(guideApps('ios')).toEqual(['Shadowrocket', 'Stash', 'Quantumult X', 'Loon', 'sing-box'])
+    expect(guideApps('ios')).toEqual(['Shadowrocket', 'Stash', '星拓 Nextin', 'Quantumult X', 'Loon', 'sing-box'])
   })
 
   it('地址里的设备：认识的照用，不认识的按这台算', () => {

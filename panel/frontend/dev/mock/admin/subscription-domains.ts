@@ -288,7 +288,7 @@ export const subscriptionDomainsModule: MockModule = {
           opens: { shadowrocket: 4, 'clash-verge': 5, stash: 2, hiddify: 1 + (i % 2) },
         })),
         devices: ['ios', 'android', 'mac', 'windows'],
-        apps: ['clash-verge', 'clash-meta-android', 'shadowrocket', 'stash', 'hiddify', 'sing-box'],
+        apps: ['clash-verge', 'clash-meta-android', 'shadowrocket', 'stash', 'nextin', 'hiddify', 'sing-box'],
       })
     },
     'GET /v1/subscription-domains': (ctx) => {
