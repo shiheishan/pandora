@@ -1,5 +1,6 @@
 import { useMemo, useState, type ChangeEvent } from 'react'
 import { isApiError } from '../../../core/api'
+import { failureText } from '../../../core/error-ref'
 import { formatMoney } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
 import { Input, Segmented, Select, TextArea, useToast } from '../../../ui'
@@ -23,7 +24,6 @@ import {
 } from './model'
 import css from './Reseller.module.css'
 
-const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback)
 const firstField = (e: unknown) => (isApiError(e) ? Object.values(e.fields)[0] : undefined)
 
 /** 读上传的文本文件（txt、csv）；太大的不读 */
@@ -89,7 +89,7 @@ export function OpenSheet({ open, me, onClose }: { open: boolean; me: ResellerMe
         },
         onError: (e) => {
           if (endsIntent(e)) intent.reset()
-          setError(firstField(e) ?? errText(e, '开通失败，请稍后重试'))
+          setError(firstField(e) ?? failureText(e, '开通失败，请稍后重试'))
         },
       },
     )
@@ -103,7 +103,7 @@ export function OpenSheet({ open, me, onClose }: { open: boolean; me: ResellerMe
       const items = (await fetchAll(api, { q: '', state: '' })).filter((i) => want.has(i.id))
       if (!exportItems(items, kind)) toast('这批还没有能用的链接：站点还没配好分销域名，请联系客服')
     } catch (e) {
-      toast(errText(e, '导出失败，请稍后重试'))
+      toast(failureText(e, '导出失败，请稍后重试'))
     } finally {
       setExporting(false)
     }
@@ -209,7 +209,7 @@ export function OpenSheet({ open, me, onClose }: { open: boolean; me: ResellerMe
                     onChange={(e) =>
                       void readText(e)
                         .then((t) => t !== null && setLines(labelsFromFile(t)))
-                        .catch((err: unknown) => setError(errText(err, '读不了这个文件')))
+                        .catch((err: unknown) => setError(failureText(err, '读不了这个文件')))
                     }
                   />
                 </label>
@@ -270,7 +270,7 @@ export function RenewSheet({ target, onClose, onDone }: { target: RenewTarget | 
         },
         onError: (e) => {
           if (endsIntent(e)) intent.reset()
-          setError(firstField(e) ?? errText(e, '续费失败，请稍后重试'))
+          setError(firstField(e) ?? failureText(e, '续费失败，请稍后重试'))
         },
       },
     )
@@ -309,7 +309,7 @@ export function RenewSheet({ target, onClose, onDone }: { target: RenewTarget | 
                 onChange={(e) =>
                   void readText(e)
                     .then((t) => t !== null && setText(t))
-                    .catch((err: unknown) => setError(errText(err, '读不了这个文件')))
+                    .catch((err: unknown) => setError(failureText(err, '读不了这个文件')))
                 }
               />
             </label>
@@ -359,7 +359,7 @@ export function BrandSheet({ open, current, onClose }: { open: boolean; current:
         void invalidate()
         onClose()
       },
-      onError: (e) => setError(firstField(e) ?? errText(e, '保存失败，请稍后重试')),
+      onError: (e) => setError(firstField(e) ?? failureText(e, '保存失败，请稍后重试')),
     })
   }
 
