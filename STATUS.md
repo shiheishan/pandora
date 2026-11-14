@@ -1,17 +1,18 @@
 # Pandora 线上状态（一页，每次发布覆盖重写）
 
 > 只写「现在是什么」，不写历史；历史在 `DEV-LEDGER.md`（11-12 之前的在 `ledger/archive/`）。线上机器用别名 `<AT-PANEL>`。
-> 最后更新：2026-11-14（20b1e10b 已上线，库 153）
+> 最后更新：2026-11-14（1e8a3f50 已上线，库 154）
 
 ## 线上面板
 
 | 项 | 值 |
 |---|---|
-| 二进制 SHA256 | `c9e01b1af0cb9b17…`（2026-11-14 08:49 CET 上线；部署、健康通过，起服后 0 error；DoH 拒绝缓存已生效（部署后 404 九成不查库）；巡检第 13 项待 09:19 首轮） |
-| 对应提交 | main `20b1e10b4`（20b1e10b 服务器长时间离线巡检、私有 DoH 回不来的拒绝缓存 5 分钟；f3786cfc 补嵌入门户前端；03cbcb8b 续费弹窗分三种情况写清；934e8fe8 分销中心列表可粘贴链接搜到那一份；6ba7ce93 分销链接浏览器打开有不露站点的导入页；07254fc6 订阅套餐剩余价值也看流量〔换套餐、礼品卡换掉、分销销毁退款同一口径〕；575a1876 修后台终止订阅 / 换发链接 422；ffc25e84 星拓 Nextin 一键导入；edb2a017 修审计 B1/S2/S3；无迁移） |
-| 库版本 | 153（00147–00149 分销；00150 分销商专属折扣列；00151 拦截报告开关与告警溯源列；00152 `guard_events (token_hash, at)` 部分索引；00153 `node_defense_own_sources`） |
+| 二进制 SHA256 | `388a71c1f1394e4b…`（2026-11-14 09:21 CET 上线；部署、健康通过，起服后 0 error；巡检「已确认」后端与后台抽屉上线，线上还没确认过任何一项；巡检第 13 项 09:19 首轮报 2 台：日本zou1、zou2（用户 11-14 说流量用完掉线，先不管）） |
+| 对应提交 | main `1e8a3f50e`（1e8a3f50 数据巡检「已确认」〔迁移 00154〕；20b1e10b 服务器长时间离线巡检、私有 DoH 回不来的拒绝缓存 5 分钟；f3786cfc 补嵌入门户前端；03cbcb8b 续费弹窗分三种情况写清；934e8fe8 分销中心列表可粘贴链接搜到那一份；6ba7ce93 分销链接浏览器打开有不露站点的导入页；07254fc6 订阅套餐剩余价值也看流量〔换套餐、礼品卡换掉、分销销毁退款同一口径〕；575a1876 修后台终止订阅 / 换发链接 422；ffc25e84 星拓 Nextin 一键导入；edb2a017 修审计 B1/S2/S3） |
+| 库版本 | 153（00147–00149 分销；00150 分销商专属折扣列；00151 拦截报告开关与告警溯源列；00152 `guard_events (token_hash, at)` 部分索引；00153 `node_defense_own_sources`）；154（00154 `integrity_checks` 加确认三列）；另有运维加的 `monitoring` schema 放 pg_stat_statements（不归迁移管） |
 | 封国内机房 | 策略仍是「仅观察」；风险等级 3（观察 11 / 30 天）；会被封的（把握高的云厂商）来源 5 个：1 个是自家服务器，4 个只靠 7 天自动豁免：阿里云 123.57、华为云 124.70 天天连（不是我们的机器，用户 11-14 说明），阿里云 47.123、腾讯云 129.204 只连过 1 次；其余 23 个把握中的不在封禁范围里；「自己的机器」0 条 |
-| 回滚件 | 程序 `<AT-PANEL>:/opt/pandora/bin/pandora.prev`（= `1482802497d2a6c7…`，f3786cfc，同库 153，直接换回即可）；再往前 b5d18450（03cbcb8b，门户前端旧）、75f8ce33（6ba7ce93）、9248af0d（62e2dc8c）、6e651f9b（`115a450a…`）认库到 152，00153 只加空表、旧程序不读；升级前备份 `/var/backups/pandora/pre-upgrade-20261114-022918.dump`（库 152） |
+| 回滚件 | 程序 `<AT-PANEL>:/opt/pandora/bin/pandora.prev`（= `c9e01b1af0cb9b17…`，20b1e10b，认库到 153）：要先 `pandora migrate down` 一步回 153（00154 的 Down 删确认三列），再换程序——不回库直接换，旧程序写回 0 时会撞「已确认只能在有违例时」的约束；升级前备份 `/var/backups/pandora/pre-upgrade-20261114-092056.dump`（库 153）；再往前 14828024（f3786cfc）、b5d18450（03cbcb8b） |
+| 慢查询统计 | 11-14 起开着 pg_stat_statements：`/etc/postgresql/18/main/conf.d/pg-stat-statements.conf`（只这一行预加载，产品的 `postgresql-pandora.conf` 仍没装）＋ 库里 `monitoring.pg_stat_statements`；查：`sudo -u postgres psql -p 5440 -d pandora -c "SELECT calls, round(total_exec_time) ms, left(query,80) FROM monitoring.pg_stat_statements ORDER BY total_exec_time DESC LIMIT 20"`；撤销：`DROP EXTENSION pg_stat_statements; DROP SCHEMA monitoring;` 删文件后重启 postgresql@18-main |
 | 拦截报告 | 已上线，**开关关着**（防御设置「拉取额度与自动封禁」卡里「名单拦下真实订阅时出拦截报告」）；防御处置方式是拦截模式 |
 | 运维文件 | `configure-app-role.sql`、`bootstrap.sh` 随包同步到 696f1aff 的版本 |
 | 分销 | 代码已上线并线上验收过（11-13）；后台订阅域名有「分销专用」组；**总开关已开**（11-13，统一 8 折、每日上限 200）；可在「分销商」里给单人设专属折扣（留空跟统一）；申请按账号每小时 5 次；门户测试账号留着一条已通过的分销商记录 |
