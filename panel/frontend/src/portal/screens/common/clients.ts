@@ -58,6 +58,8 @@ export const CLIENTS: Readonly<Record<Device, { top: readonly ClientApp[]; rest:
     rest: [
       { name: 'Hiddify', note: '' },
       { name: 'Stash', note: '' },
+      // App Store 里是 iPad 版跑在 Mac 上：只有 M 系列芯片、macOS 12 起能装
+      { name: '星拓 Nextin', note: '只支持 M 系列芯片的 Mac' },
       { name: 'sing-box', note: '' },
     ],
   },

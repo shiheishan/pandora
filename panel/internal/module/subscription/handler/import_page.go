@@ -136,7 +136,7 @@ var APP={
 var DEV=[
  {k:'ios',n:'iPhone / iPad',apps:['shadowrocket','stash','nextin','sing-box'],store:'在 App Store 搜索对应名称下载。'},
  {k:'android',n:'安卓手机',apps:['clash-meta-android','hiddify','sing-box'],store:'在应用商店或 App 官网下载。'},
- {k:'mac',n:'Mac',apps:['clash-verge','hiddify','stash','sing-box'],store:'到 App 官网下载。'},
+ {k:'mac',n:'Mac',apps:['clash-verge','hiddify','stash','nextin','sing-box'],notes:{nextin:'只支持 M 系列芯片的 Mac'},store:'到 App 官网下载（Stash、星拓在 App Store）。'},
  {k:'windows',n:'Windows',apps:['clash-verge','hiddify','sing-box'],store:'到 App 官网下载。'}
 ];
 function guess(){var u=navigator.userAgent;
@@ -153,7 +153,8 @@ function show(k){
  DEV.forEach(function(x){var b=document.createElement('button');b.type='button';b.textContent=x.n;b.setAttribute('aria-pressed',x.k===k);b.onclick=function(){show(x.k)};tabs.appendChild(b)});
  d.apps.forEach(function(s){var a=APP[s],r=document.createElement('div');r.className='app';
   var t=document.createElement('div'),b=document.createElement('b');b.textContent=a.n;t.appendChild(b);
-  if(a.note){var m=document.createElement('small');m.textContent=a.note;t.appendChild(m)}
+  var nt=(d.notes&&d.notes[s])||a.note;
+  if(nt){var m=document.createElement('small');m.textContent=nt;t.appendChild(m)}
   var go=document.createElement('a');go.className='btn';go.textContent='一键导入';go.href=a.go(link,name);go.onclick=function(){send('open:'+s)};
   r.appendChild(t);r.appendChild(go);box.appendChild(r)});
  document.getElementById('store').textContent=d.store+' 点「一键导入」没反应，说明还没装，装好后再点；或者用下面的链接手动添加。';
