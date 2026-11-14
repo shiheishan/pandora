@@ -286,12 +286,12 @@ func TestConfigDocPerProtocol(t *testing.T) {
 }
 
 func TestHy2HopAndObfs(t *testing.T) {
-	p, err := Init(InitOptions{Dir: t.TempDir(), RealityDest: "127.0.0.1:19443", Hy2HopPorts: 3, Hy2Obfs: true})
+	p, err := Init(InitOptions{Dir: t.TempDir(), RealityDest: "127.0.0.1:19443", Hy2HopPorts: 3, Hy2Obfs: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
 	loaded, err := Load(filepath.Join(p.Dir, "profile.json"))
-	if err != nil || loaded.Hy2HopPorts != 3 || !loaded.Hy2Obfs {
+	if err != nil || loaded.Hy2HopPorts != 3 || loaded.Hy2Obfs != 1 {
 		t.Fatalf("profile.json 没存下跳跃与混淆: %+v %v", loaded, err)
 	}
 	body, _, err := p.ConfigDoc(Hy2)

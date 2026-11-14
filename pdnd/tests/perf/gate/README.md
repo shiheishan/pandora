@@ -127,7 +127,12 @@ pdnd/tests/perf/gate/gate.sh compare b0-a o1 --aa b0-b --target handshake.
 | `udp_rmem_8m` | 0 | 0 | 见下文 |
 | `settle_secs` | 10 | 10 | 场景间静置 |
 | `hy2_hop_ports` | 0 | 不支持 | hy2 入站的跳跃端口数（从 port_base+100 连续分配）；客户端按用户下标轮流连主端口与各跳跃端口。多机的 fw-guard 不守这些端口，所以只许单机 |
-| `hy2_obfs` | 0 | 0 | 1 = hy2 开 salamander 混淆（虚构口令，两端同时开） |
+| `hy2_obfs` | 0 | 0 | 1 = hy2 开 salamander 混淆，2 = HY3 obfs2（虚构口令，两端同时开） |
+| `hy3_fec` | 0 | 0 | HY3 fec 组大小（0 不开；开了节点 `hy3_caps=fec`） |
+
+| `hy3_client` | 0 | 0 | 1 = 什么 HY3 能力都不开，但 hy2 客户端也用 HY3 参考客户端（给 HY3 开关做对照组） |
+
+`hy2_obfs=2`、`hy3_fec>0` 或 `hy3_client=1` 时 loadgen 的 hy2 客户端换成 HY3 参考客户端（`pdnd/hy3wire/client`，quic-go 直连），与 sing-quic 客户端不是同一实现：比 HY3 开关的成本时，对照组用 `hy3_client=1`，不要拿 sing-quic 客户端的组直接比。
 
 ## 判定
 

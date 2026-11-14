@@ -155,10 +155,15 @@ type Profile struct {
 	Cert         Cert     `json:"cert"`
 	NodeCertPath string   `json:"node_cert_path"`
 	NodeKeyPath  string   `json:"node_key_path"`
-	// Hy2HopPorts 是 hy2 入站的跳跃端口数（0 不开跳跃）；Hy2Obfs 开 salamander 混淆。
-	Hy2HopPorts int    `json:"hy2_hop_ports,omitempty"`
-	Hy2Obfs     bool   `json:"hy2_obfs,omitempty"`
-	Dir         string `json:"-"` // profile.json 所在目录，Load 时填
+	// Hy2HopPorts 是 hy2 入站的跳跃端口数（0 不开跳跃）；Hy2Obfs 是混淆（0 不开、
+	// 1 Salamander、2 HY3 obfs2）；Hy3FEC 是 HY3 fec 的组大小（0 不开）。开了 HY3 的
+	// 任一项，loadgen 改用 HY3 参考客户端（pdnd/hy3wire/client）。
+	Hy2HopPorts int `json:"hy2_hop_ports,omitempty"`
+	Hy2Obfs     int `json:"hy2_obfs,omitempty"`
+	Hy3FEC      int `json:"hy3_fec,omitempty"`
+	// Hy3Client 为真时什么 HY3 能力都不开，也用 HY3 参考客户端（对照组）。
+	Hy3Client bool   `json:"hy3_client,omitempty"`
+	Dir       string `json:"-"` // profile.json 所在目录，Load 时填
 }
 
 // User 是名单中的一名用户。
@@ -176,7 +181,9 @@ type InitOptions struct {
 	RealityDest                string // target 诱饵站地址（host:port）
 	NodeCertDir                string // pdnd 读证书的目录；空则用 Dir/certs 的绝对路径
 	Hy2HopPorts                int
-	Hy2Obfs                    bool
+	Hy2Obfs                    int
+	Hy3FEC                     int
+	Hy3Client                  bool
 }
 
 // Load 读取 profile.json，校验并填充 Dir。
@@ -383,8 +390,14 @@ func (p *Profile) ConfigDoc(proto string) ([]byte, string, error) {
 			first := p.PortBase + Hy2HopPortOffset
 			doc["hop_ports"] = fmt.Sprintf("%d-%d", first, first+p.Hy2HopPorts-1)
 		}
-		if p.Hy2Obfs {
+		switch p.Hy2Obfs {
+		case 1:
 			doc["obfs"] = map[string]any{"type": "salamander", "password": Hy2ObfsPassword}
+		case 2:
+			doc["obfs"] = map[string]any{"type": "obfs2", "password": Hy2ObfsPassword}
+		}
+		if p.Hy3FEC > 0 {
+			doc["hy3_caps"] = "fec"
 		}
 	case TUIC:
 		doc["cert_path"] = p.NodeCertPath

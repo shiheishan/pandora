@@ -102,6 +102,9 @@ func newHy2Dialer(p *profile.Profile, node string, user profile.User) (Dialer, e
 		return nil, err
 	}
 	port := uint16(p.Hy2DialPort(user.Index))
+	if p.Hy2Obfs == 2 || p.Hy3FEC > 0 || p.Hy3Client {
+		return newHy3Dialer(p, tlsCfg.std, node, port, user)
+	}
 	opts := hy2.ClientOptions{
 		Context:       context.Background(),
 		Dialer:        N.SystemDialer,
@@ -110,7 +113,7 @@ func newHy2Dialer(p *profile.Profile, node string, user profile.User) (Dialer, e
 		Password:      user.UUID,
 		TLSConfig:     tlsCfg,
 	}
-	if p.Hy2Obfs {
+	if p.Hy2Obfs == 1 {
 		opts.SalamanderPassword = profile.Hy2ObfsPassword
 	}
 	client, err := hy2.NewClient(opts)

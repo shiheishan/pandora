@@ -54,6 +54,8 @@ DEFAULT_PARAMS: Dict[str, Dict[str, Any]] = {
         "port_base": 20000,
         "hy2_hop_ports": 0,
         "hy2_obfs": 0,
+        "hy3_fec": 0,
+        "hy3_client": 0,
     },
     "multi": {
         "users": 5000,
@@ -80,6 +82,8 @@ DEFAULT_PARAMS: Dict[str, Dict[str, Any]] = {
         "port_base": 20000,
         "hy2_hop_ports": 0,
         "hy2_obfs": 0,
+        "hy3_fec": 0,
+        "hy3_client": 0,
     },
 }
 
@@ -106,6 +110,8 @@ INT_PARAM_KEYS = frozenset(
         "port_base",
         "hy2_hop_ports",
         "hy2_obfs",
+        "hy3_fec",
+        "hy3_client",
     }
 )
 
@@ -546,7 +552,12 @@ class Run:
             f"{self.run_dir}/profile/certs",
             "--hy2-hop-ports",
             str(p["hy2_hop_ports"]),
-            f"--hy2-obfs={'true' if int(p['hy2_obfs']) == 1 else 'false'}",
+            "--hy2-obfs",
+            str(int(p["hy2_obfs"])),
+            "--hy3-fec",
+            str(int(p["hy3_fec"])),
+            "--hy3-client",
+            str(int(p["hy3_client"])),
             timeout=600.0,
         )
 
