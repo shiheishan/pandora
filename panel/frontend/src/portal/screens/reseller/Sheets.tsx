@@ -316,7 +316,19 @@ export function RenewSheet({ target, onClose, onDone }: { target: RenewTarget | 
           </>
         )}
         <Meta size="sm">
-          每份按原来买的时长、现在的分销价续一次，从余额扣；还没被客户用过的，续的时长直接加上去。有认不出的链接、或余额不够时整批不续、不扣钱。
+          <p className={css.rulesLead}>每份按原来买的时长、现在的分销价续一次，从余额扣，链接不变。以买 1 个月为例：</p>
+          <ul className={css.rules}>
+            <li>
+              <b>客户还没用过</b>：时长叠上去，一共 2 个月，从客户第一次用开始算
+            </li>
+            <li>
+              <b>客户在用</b>：从原来的到期日往后加 1 个月，剩下的天数不浪费。比如还剩 20 天，续完是 20 天再加 1 个月
+            </li>
+            <li>
+              <b>已经到期</b>：从续费这一刻起重新算 1 个月；到期超过 30 天就续不了了
+            </li>
+          </ul>
+          <p className={css.rulesLead}>流量每个月给一份，到下个月再给新的一份，这个月剩下的流量不会变多。有认不出的链接、或余额不够时整批不续、不扣钱。</p>
         </Meta>
         {error && (
           <p className={css.error} role="alert">
