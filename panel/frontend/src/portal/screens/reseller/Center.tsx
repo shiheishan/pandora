@@ -139,7 +139,7 @@ export function Center({ me }: { me: ResellerMe }) {
         卖出的每一份
       </SectionTitle>
       <div className={css.filters}>
-        <Input aria-label="按备注搜" placeholder="按备注搜" value={q} onChange={(e) => filterBy({ q: e.target.value })} />
+        <Input aria-label="按备注或链接搜" placeholder="按备注搜，或粘贴链接" value={q} onChange={(e) => filterBy({ q: e.target.value })} />
         <Segmented<StateFilter> size="sm" label="按状态筛选" value={state} onChange={(s) => filterBy({ state: s })} options={STATE_OPTIONS} />
       </div>
 

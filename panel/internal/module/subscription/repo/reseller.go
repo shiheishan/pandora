@@ -17,12 +17,13 @@ const (
 	ResellerStateEnded   = "ended"
 )
 
-// ResellerFilter 是分销中心列表的筛选。Q 按备注包含匹配（不分大小写）；State 为空不筛。
+// ResellerFilter 是分销中心列表的筛选。Q 按备注包含匹配（不分大小写）；TokenHash 非空时，当前有效链接是这个令牌的那一份也算命中（与 Q 是「或」）；State 为空不筛。
 type ResellerFilter struct {
-	Q      string
-	State  string
-	Limit  int
-	Offset int
+	Q         string
+	TokenHash []byte
+	State     string
+	Limit     int
+	Offset    int
 }
 
 // ResellerRow 是分销中心列表的一行：订阅、当前有效凭据（密文）、本期流量窗口里最紧的一行。
@@ -62,15 +63,22 @@ func resellerStateCond(state string) (string, int) {
 // ResellerSubscriptions 列 owner 名下的分销订阅（新开的在前），带当前有效凭据与本期流量。
 // 先在 subscriptions 上按 subscriptions_reseller_user_idx 取一页 id（总数在同一步用窗口函数数），再只对这一页连凭据与配额（LATERAL）。
 func (r *Repo) ResellerSubscriptions(ctx context.Context, owner uuid.UUID, f ResellerFilter, now time.Time) ([]ResellerRow, error) {
-	// 参数按 SQL 里出现的顺序：属主 → 状态条件里的 now → 备注模式
+	// 参数按 SQL 里出现的顺序：属主 → 状态条件里的 now → 备注模式 → 令牌哈希
 	cond, nowArgs := resellerStateCond(f.State)
 	args := []any{owner}
 	for range nowArgs {
 		args = append(args, now)
 	}
 	if f.Q != "" {
-		cond += ` AND s.label ILIKE ? ESCAPE '\'`
+		match := `s.label ILIKE ? ESCAPE '\'`
 		args = append(args, db.ContainsPattern(f.Q))
+		if len(f.TokenHash) > 0 {
+			// 走 token_hash 唯一索引
+			match += ` OR EXISTS (SELECT 1 FROM subscription_credentials c
+			            WHERE c.token_hash = ? AND c.subscription_id = s.id AND c.status = 'active')`
+			args = append(args, f.TokenHash)
+		}
+		cond += ` AND (` + match + `)`
 	}
 	wNow, wGrace := trafficQuotaWindow(now)
 	args = append(args, f.Limit, f.Offset, wNow, wGrace)

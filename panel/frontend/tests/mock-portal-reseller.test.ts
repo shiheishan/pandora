@@ -57,8 +57,13 @@ describe('mock api · portal reseller center', () => {
     const renewed = renewedSchema.parse(await (await call('POST', '/v1/me/reseller/renew', { subscription_ids: [], links: [pendingRows[0]!.link] }, randomUUID())).json())
     expect(renewed).toEqual({ count: 1, total: 2320 })
 
+    // 搜索框贴链接也能搜到那一份（同 Go）
+    const byLink = await list(`?q=${encodeURIComponent(pendingRows[1]!.link)}`)
+    expect(byLink.items.map((i) => i.id)).toEqual([pendingRows[1]!.id])
+
     const rotated = rotatedSchema.parse(await (await call('POST', `/v1/me/reseller/subscriptions/${pendingRows[1]!.id}/rotate`, undefined, randomUUID())).json())
     expect(rotated.link).not.toBe(pendingRows[1]!.link)
+    expect((await list(`?q=${encodeURIComponent(pendingRows[1]!.link)}`)).total).toBe(0)
 
     // 待激活的销毁：全额退回（开通 + 待激活期间的续费）
     const destroyed = destroyedSchema.parse(await (await call('POST', `/v1/me/reseller/subscriptions/${pendingRows[0]!.id}/destroy`, undefined, randomUUID())).json())
