@@ -56,6 +56,7 @@ DEFAULT_PARAMS: Dict[str, Dict[str, Any]] = {
         "hy2_obfs": 0,
         "hy3_fec": 0,
         "hy3_client": 0,
+        "pdnd_gctrace": 0,
     },
     "multi": {
         "users": 5000,
@@ -84,6 +85,7 @@ DEFAULT_PARAMS: Dict[str, Dict[str, Any]] = {
         "hy2_obfs": 0,
         "hy3_fec": 0,
         "hy3_client": 0,
+        "pdnd_gctrace": 0,
     },
 }
 
@@ -112,6 +114,7 @@ INT_PARAM_KEYS = frozenset(
         "hy2_obfs",
         "hy3_fec",
         "hy3_client",
+        "pdnd_gctrace",
     }
 )
 
@@ -471,6 +474,13 @@ class Run:
         n = len(self.loaders)
         return total // n
 
+    def pdnd_start_args(self) -> List[str]:
+        args = ["--label", self.label, "--bin", self.pdnd]
+        # 诊断用：GC 每轮一行写进 logs/pdnd.log，基线与候选都开才可比。
+        if int(self.params["pdnd_gctrace"]):
+            args += ["--gctrace", "1"]
+        return args
+
     def hold_proto(self) -> str:
         # vless_vision 是默认长连接协议；协议子集未启用它时，用第一个已启用协议，
         # 否则 hold 会全部 open_fail，场景永远等不到 ready。
@@ -705,7 +715,7 @@ class Run:
             )
             self.set_event("enroll_t1", time.time())
             log("  pdnd-start")
-            t_raw = self.node.remote("pdnd-start", "--label", self.label, "--bin", self.pdnd)
+            t_raw = self.node.remote("pdnd-start", *self.pdnd_start_args())
             pdnd_start = float(t_raw.decode("utf-8").strip())
             self.set_event("pdnd_start", pdnd_start)
             since_ms = str(int(pdnd_start * 1000))
@@ -1013,7 +1023,7 @@ class Run:
             self.save_lg("fo-newconn", "load1", nc)
             time.sleep(down_secs / 2)
             self.node.remote("pdnd-stop", "--label", self.label)
-            t_raw = self.node.remote("pdnd-start", "--label", self.label, "--bin", self.pdnd)
+            t_raw = self.node.remote("pdnd-start", *self.pdnd_start_args())
             restart = float(t_raw.decode("utf-8").strip())
             self.set_event("pdnd_restart", restart)
             since_ms = str(int(restart * 1000))

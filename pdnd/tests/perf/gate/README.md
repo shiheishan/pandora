@@ -131,6 +131,7 @@ pdnd/tests/perf/gate/gate.sh compare b0-a o1 --aa b0-b --target handshake.
 | `hy3_fec` | 0 | 0 | HY3 fec 组大小（0 不开；开了节点 `hy3_caps=fec`） |
 
 | `hy3_client` | 0 | 0 | 1 = 什么 HY3 能力都不开，但 hy2 客户端也用 HY3 参考客户端（给 HY3 开关做对照组） |
+| `pdnd_gctrace` | 0 | 0 | 1 = 节点进程设 `GODEBUG=gctrace=1`，每轮 GC 一行进 `logs/pdnd.log`（诊断 CPU / 内存来源用；基线与候选都开才可比） |
 
 `hy2_obfs=2`、`hy3_fec>0` 或 `hy3_client=1` 时 loadgen 的 hy2 客户端换成 HY3 参考客户端（`pdnd/hy3wire/client`，quic-go 直连），与 sing-quic 客户端不是同一实现：比 HY3 开关的成本时，对照组用 `hy3_client=1`，不要拿 sing-quic 客户端的组直接比。
 
