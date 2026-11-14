@@ -108,7 +108,7 @@ build_pdnd() {
   local ref=${1:?} sha tmp go_tc out
   sha=$(sha12 "$ref")
   out="$OUT/bin/pandora-native-$sha"
-  if [ -x "$out" ]; then
+  if [ -s "$out" ]; then # 用 -s：Git Bash 对无 .exe 后缀的 ELF 判 -x 为假
     echo "build: 本机已有 pandora-native-$sha"
     return 0
   fi
@@ -132,7 +132,7 @@ build_tools() {
   local tid=$1 go_tc dir
   tid=${1:?}
   dir="$OUT/bin/tools-$tid"
-  if [ -x "$dir/loadgen" ] && [ -x "$dir/scalepanel" ] && [ -x "$dir/target" ]; then
+  if [ -s "$dir/loadgen" ] && [ -s "$dir/scalepanel" ] && [ -s "$dir/target" ]; then
     echo "build: 本机已有 tools-$tid"
     return 0
   fi
