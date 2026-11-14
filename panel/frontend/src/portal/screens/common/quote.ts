@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { isApiError } from '../../../core/api'
+import { failureText } from '../../../core/error-ref'
 import { periodMonths, periodOf } from './catalog'
 import type { Subscription } from './subscriptions'
 import { useApi } from '../../../shell/runtime'
@@ -70,7 +71,8 @@ export interface RefusalInfo {
 }
 
 export function refusalOf(error: unknown, kind: ReturnType<typeof purchaseRefusal>): RefusalInfo {
-  const text = error instanceof Error && error.message ? error.message : '没下成单，请稍后再试'
+  // 服务端原话；5xx 时补排障编号（4xx 业务拒绝是结论，不加）
+  const text = failureText(error, '没下成单，请稍后再试')
   if (kind !== 'order_pending' || !isApiError(error)) return { kind: 'other', text, lapsed: false }
   return { kind, text, orderId: error.fields.order_id, lapsed: error.fields.lapsed === 'true' }
 }
