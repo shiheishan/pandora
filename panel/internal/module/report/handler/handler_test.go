@@ -59,6 +59,9 @@ type fakeSvc struct {
 	lastDays    int
 
 	userTrafficCalled bool
+
+	lastAck string
+	ackErr  error
 }
 
 func (f *fakeSvc) Overview(context.Context) (service.Overview, error) {
@@ -101,6 +104,32 @@ func (f *fakeSvc) NotificationBacklog(context.Context) (service.NotificationBack
 
 func (f *fakeSvc) Tasks(context.Context) (service.Tasks, error) {
 	return f.tasks, nil
+}
+
+func (f *fakeSvc) AckIntegrity(_ context.Context, code string) error {
+	f.lastAck = "ack " + code
+	return f.ackErr
+}
+
+func (f *fakeSvc) UnackIntegrity(_ context.Context, code string) error {
+	f.lastAck = "unack " + code
+	return f.ackErr
+}
+
+// 巡检确认：POST 确认、DELETE 取消，成功 204；service 的错误照原样回信封
+func TestIntegrityAckRoutes(t *testing.T) {
+	f := &fakeSvc{}
+	e := newAdminEngine(f, nil, nil)
+	if w := do(e, http.MethodPost, "/v1/dashboard/integrity/server_offline_long/ack", ""); w.Code != http.StatusNoContent || f.lastAck != "ack server_offline_long" {
+		t.Fatalf("确认 status=%d call=%q", w.Code, f.lastAck)
+	}
+	if w := do(e, http.MethodDelete, "/v1/dashboard/integrity/server_offline_long/ack", ""); w.Code != http.StatusNoContent || f.lastAck != "unack server_offline_long" {
+		t.Fatalf("取消 status=%d call=%q", w.Code, f.lastAck)
+	}
+	f.ackErr = errs.Newf(errs.Conflict, "这一项现在没有违例，不用确认")
+	if w := do(e, http.MethodPost, "/v1/dashboard/integrity/ledger_drift/ack", ""); w.Code != http.StatusConflict {
+		t.Fatalf("没有违例应回 409，实际 %d %s", w.Code, w.Body)
+	}
 }
 
 func (f *fakeSvc) SystemStatus(context.Context) (service.SystemStatus, error) {
@@ -298,6 +327,7 @@ func sampleAdjustment() service.Adjustment {
 func TestRoutesRegistered(t *testing.T) {
 	adm := routesOf(newAdminEngine(&fakeSvc{}, nil, nil))
 	want := []string{
+		"DELETE /v1/dashboard/integrity/:code/ack",
 		"GET /v1/dashboard/backlog/notifications",
 		"GET /v1/dashboard/sales",
 		"GET /v1/dashboard/setup",
@@ -310,6 +340,7 @@ func TestRoutesRegistered(t *testing.T) {
 		"GET /v1/stats/timeseries",
 		"GET /v1/system/diagnostics",
 		"GET /v1/system/status",
+		"POST /v1/dashboard/integrity/:code/ack",
 		"POST /v1/revenue/adjustments",
 		"POST /v1/revenue/adjustments/:id/reverse",
 	}

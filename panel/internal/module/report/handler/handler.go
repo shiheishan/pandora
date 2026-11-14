@@ -24,6 +24,8 @@ type Service interface {
 	UserTraffic(ctx context.Context, q service.TrafficQuery) (service.UserTraffic, error)
 	NotificationBacklog(ctx context.Context) (service.NotificationBacklog, error)
 	Tasks(ctx context.Context) (service.Tasks, error)
+	AckIntegrity(ctx context.Context, code string) error
+	UnackIntegrity(ctx context.Context, code string) error
 	SetupChecklist(ctx context.Context) (service.SetupChecklist, error)
 	SystemStatus(ctx context.Context) (service.SystemStatus, error)
 	Diagnostics(ctx context.Context) (service.Diagnostics, error)
@@ -60,6 +62,9 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/dashboard/traffic/users", k.RequireAuth, h.userTraffic)
 	v1.GET("/dashboard/backlog/notifications", k.RequireAuth, h.notificationBacklog)
 	v1.GET("/dashboard/tasks", k.RequireAuth, h.tasks)
+	// 数据巡检「已确认」：确认 / 取消确认一项；本身幂等（重复确认不重写），不挂幂等中间件
+	v1.POST("/dashboard/integrity/:code/ack", k.RequireAuth, h.ackIntegrity)
+	v1.DELETE("/dashboard/integrity/:code/ack", k.RequireAuth, h.unackIntegrity)
 	v1.GET("/dashboard/setup", k.RequireAuth, h.setup)
 	v1.GET("/system/status", k.RequireAuth, h.systemStatus)
 	v1.GET("/system/diagnostics", k.RequireAuth, h.diagnostics)
@@ -214,6 +219,22 @@ func (h *Handler) tasks(c *gin.Context) {
 		return
 	}
 	httpx.OK(c, resp)
+}
+
+func (h *Handler) ackIntegrity(c *gin.Context) {
+	if err := h.svc.AckIntegrity(c.Request.Context(), c.Param("code")); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.NoContent(c)
+}
+
+func (h *Handler) unackIntegrity(c *gin.Context) {
+	if err := h.svc.UnackIntegrity(c.Request.Context(), c.Param("code")); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.NoContent(c)
 }
 
 func (h *Handler) setup(c *gin.Context) {

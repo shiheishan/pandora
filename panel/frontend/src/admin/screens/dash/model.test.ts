@@ -7,6 +7,7 @@ import {
   formatPercent,
   greeting,
   integrityLabel,
+  reportingChecks,
   kpiTiles,
   percentChange,
   QUICK_ACTIONS,
@@ -144,8 +145,8 @@ describe('todoBoard', () => {
     const clean: TaskItem = {
       kind: 'integrity',
       checks: [
-        { code: 'ledger_drift', count: 0, checked_at: at },
-        { code: 'order_paid_unfulfilled', count: 0, checked_at: at },
+        { code: 'ledger_drift', count: 0, checked_at: at, failing_since: null, acked_at: null },
+        { code: 'order_paid_unfulfilled', count: 0, checked_at: at, failing_since: null, acked_at: null },
       ],
     }
     expect(todoBoard([...base, clean]).cards).toHaveLength(3)
@@ -154,9 +155,9 @@ describe('todoBoard', () => {
     const failing: TaskItem = {
       kind: 'integrity',
       checks: [
-        { code: 'order_paid_unfulfilled', count: 1, checked_at: at },
-        { code: 'ledger_drift', count: 2, checked_at: at },
-        { code: 'giftcard_redemption_mismatch', count: 0, checked_at: at },
+        { code: 'order_paid_unfulfilled', count: 1, checked_at: at, failing_since: null, acked_at: null },
+        { code: 'ledger_drift', count: 2, checked_at: at, failing_since: null, acked_at: null },
+        { code: 'giftcard_redemption_mismatch', count: 0, checked_at: at, failing_since: null, acked_at: null },
       ],
     }
     const board = todoBoard([...base, failing])
@@ -172,15 +173,34 @@ describe('todoBoard', () => {
     })
   })
 
+  it('integrity：已确认的项不进要处理，全确认时不出格；巡检明细照样列出', () => {
+    const at = '2026-11-14T08:00:00Z'
+    const item: TaskItem = {
+      kind: 'integrity',
+      checks: [
+        { code: 'server_offline_long', count: 2, checked_at: at, failing_since: at, acked_at: at },
+        { code: 'plan_name_traffic_mismatch', count: 5, checked_at: at, failing_since: at, acked_at: null },
+        { code: 'ledger_drift', count: 0, checked_at: at, failing_since: null, acked_at: null },
+      ],
+    }
+    const card = todoBoard([item]).cards.find((c) => c.key === 'integrity')
+    expect(card).toMatchObject({ count: 1, meta: '套餐名里的流量与额度不符 5', target: { module: 'plans', tab: null } })
+    expect(reportingChecks(item).map((c) => c.code)).toEqual(['server_offline_long', 'plan_name_traffic_mismatch'])
+
+    const allAcked: TaskItem = { ...item, checks: item.checks.map((c) => ({ ...c, acked_at: c.count > 0 ? at : null })) }
+    expect(todoBoard([allAcked]).cards.find((c) => c.key === 'integrity')).toBeUndefined()
+    expect(reportingChecks(allAcked)).toHaveLength(2)
+  })
+
   it('integrity：超过两项写「等 N 项」，去处跟第一项走，不认识的代号原样显示、排最后', () => {
     const at = '2026-10-20T08:00:00Z'
     const board = todoBoard([
       {
         kind: 'integrity',
         checks: [
-          { code: 'future_check', count: 4, checked_at: at },
-          { code: 'subscription_expire_overdue', count: 1, checked_at: at },
-          { code: 'commission_unpaid_order', count: 2, checked_at: at },
+          { code: 'future_check', count: 4, checked_at: at, failing_since: null, acked_at: null },
+          { code: 'subscription_expire_overdue', count: 1, checked_at: at, failing_since: null, acked_at: null },
+          { code: 'commission_unpaid_order', count: 2, checked_at: at, failing_since: null, acked_at: null },
         ],
       },
     ])
@@ -200,9 +220,9 @@ describe('todoBoard', () => {
       {
         kind: 'integrity',
         checks: [
-          { code: 'plan_name_traffic_mismatch', count: 2, checked_at: at },
-          { code: 'subscription_no_serving_node', count: 9, checked_at: at },
-          { code: 'node_retired_runtime', count: 1, checked_at: at },
+          { code: 'plan_name_traffic_mismatch', count: 2, checked_at: at, failing_since: null, acked_at: null },
+          { code: 'subscription_no_serving_node', count: 9, checked_at: at, failing_since: null, acked_at: null },
+          { code: 'node_retired_runtime', count: 1, checked_at: at, failing_since: null, acked_at: null },
         ],
       },
     ], at)
@@ -220,8 +240,8 @@ describe('todoBoard', () => {
     const item: TaskItem = {
       kind: 'integrity',
       checks: [
-        { code: 'ledger_drift', count: 0, checked_at: old },
-        { code: 'payment_unsettled', count: 0, checked_at: fresh },
+        { code: 'ledger_drift', count: 0, checked_at: old, failing_since: null, acked_at: null },
+        { code: 'payment_unsettled', count: 0, checked_at: fresh, failing_since: null, acked_at: null },
       ],
     }
     const board = todoBoard([item], fresh)
@@ -240,8 +260,8 @@ describe('todoBoard', () => {
     const both: TaskItem = {
       kind: 'integrity',
       checks: [
-        { code: 'ledger_drift', count: 2, checked_at: old },
-        { code: 'payment_unsettled', count: 1, checked_at: fresh },
+        { code: 'ledger_drift', count: 2, checked_at: old, failing_since: null, acked_at: null },
+        { code: 'payment_unsettled', count: 1, checked_at: fresh, failing_since: null, acked_at: null },
       ],
     }
     expect(todoBoard([both], fresh).cards.find((c) => c.key === 'integrity')).toMatchObject({

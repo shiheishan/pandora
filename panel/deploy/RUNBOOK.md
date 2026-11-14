@@ -936,6 +936,7 @@ sudo /opt/pandora/deploy/edge-tls.sh apply
 - 回到 0 不发。之后再出现算新的一段，从头算起。
 - 没开 Telegram 或没配管理员群组时不发。巡检结果照写，配好后下一轮照发。
 - 告警只带检查名和违例数，样例 id 在 `integrity_checks.sample` 里，最多 5 个，新的在前。
+- 已知不用处理的项可以「确认」：后台「要处理」分节右上角「巡检明细」里逐项点「确认」（审计 `integrity.acked`），记下此刻的违例数与样例。之后每轮结果没超出这个范围（违例数不变多、样例都在确认时的样例里），这一项就不进「要处理」、不发告警；违例变多、出现确认时没有的样例或回到 0，巡检自动清掉确认，照上面的规则报。「取消确认」（审计 `integrity.unacked`）让它马上回到「要处理」。确认只压提醒，不改数据，表里 `acked_count`、`acked_sample`、`acked_at` 三列记着确认时的样子。
 
 这些检查出现违例，都说明有 bug，或有人绕过面板手改过库，而不是用户操作造成的。处理的先后：
 
@@ -948,7 +949,7 @@ sudo /opt/pandora/deploy/edge-tls.sh apply
 
 ```bash
 # 每项最近一次的结果：count 违例数、sample 样例 id、failing_since 这一段从什么时候开始
-pg -c "SELECT code, count, sample, checked_at, failing_since, alerted_count FROM integrity_checks ORDER BY code;"
+pg -c "SELECT code, count, sample, checked_at, failing_since, alerted_count, acked_count, acked_at FROM integrity_checks ORDER BY code;"
 # 巡检本身有没有在跑、哪项失败（失败的那项保留上一次的结果，其余照跑）
 sudo grep -h '数据巡检' /var/log/pandora/worker.log | tail -n 20
 ```

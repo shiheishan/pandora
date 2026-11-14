@@ -124,6 +124,8 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['guard.trace_mark', '按水印查订阅归属'],
   ['guard.verdict.review', '复核行为判定'],
   ['home.settings_changed', '改门户首页设置'],
+  ['integrity.acked', '确认数据巡检项'],
+  ['integrity.unacked', '取消确认数据巡检项'],
   ['invite.code_created', '生成邀请码'],
   ['late_payment.applied', '处理迟到付款'],
   ['late_payment.refunded', '迟到付款标记已退款'],

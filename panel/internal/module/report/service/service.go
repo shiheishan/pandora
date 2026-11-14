@@ -73,6 +73,8 @@ type store interface {
 	LockIntegrityCheck(ctx context.Context, code string) (model.IntegrityCheck, bool, error)
 	// SaveIntegrityCheck 按代号覆盖写一项巡检结果。
 	SaveIntegrityCheck(ctx context.Context, c model.IntegrityCheck) error
+	// SetIntegrityAck 确认（at 非空，确认到此刻的违例数与样例）或清掉确认（at 为空）。
+	SetIntegrityAck(ctx context.Context, code string, at *time.Time) error
 	// IntegrityChecks 读全部巡检结果。
 	IntegrityChecks(ctx context.Context) ([]model.IntegrityCheck, error)
 	// Ping 做一次 SELECT 1 往返。

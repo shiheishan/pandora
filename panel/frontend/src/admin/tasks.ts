@@ -29,16 +29,19 @@ const taskItemSchema = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('orders_pending_stale'), count, threshold_seconds: count }),
   z.object({ kind: z.literal('notifications_backlog'), queued: count, failed_total: count, backlog_state: z.enum(['clear', 'backlogged']) }),
-  // 数据巡检：每项检查最近一次的违例数（code 是后端的检查代号，中文名见 dash/model 的 INTEGRITY_CHECKS）
+  // 数据巡检：每项检查最近一次的违例数（code 是后端的检查代号，中文名见 dash/model 的 INTEGRITY_CHECKS）；
+  // failing_since 是这一段违例的起点，acked_at 是管理员「已确认」的时刻（已确认的不算要处理），都可为 null
   z.object({
     kind: z.literal('integrity'),
-    checks: z.array(z.object({ code: z.string().min(1), count, checked_at: z.string() })),
+    checks: z.array(
+      z.object({ code: z.string().min(1), count, checked_at: z.string(), failing_since: z.string().nullable(), acked_at: z.string().nullable() }),
+    ),
   }),
 ])
 export const tasksSchema = z.object({ as_of: z.string(), items: z.array(taskItemSchema) })
 export type TaskItem = z.output<typeof taskItemSchema>
 
-const TASKS_QUERY_KEY = ['admin', 'dashboard', 'tasks'] as const
+export const TASKS_QUERY_KEY = ['admin', 'dashboard', 'tasks'] as const
 
 export function useDashboardTasks() {
   const api = useApi()
