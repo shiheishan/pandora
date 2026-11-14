@@ -13,6 +13,28 @@ import (
 	"golang.org/x/net/ipv4"
 )
 
+// 混淆层发包不比裸 socket 多分配：随机数缓冲曾放在栈上、经接口 seal 传出后逃逸，
+// 每包多一次 2KB 堆分配，闸门测出开混淆时每条空闲连接 RSS +15%（11-14）。
+func TestBatchObfsWriteAllocsMatchRawSocket(t *testing.T) {
+	a, b := udpPair(t)
+	to := b.LocalAddr().(*net.UDPAddr)
+	payload := bytes.Repeat([]byte{7}, 1200)
+	raw := testing.AllocsPerRun(200, func() { _, _, _ = a.WriteMsgUDP(payload, nil, to) })
+	obfs2, err := newObfs2Obfs("obfs2-alloc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, conn := range map[string]*batchObfsConn{
+		"salamander": newServerSalamanderConn(a, []byte("obfs-secret")).(*batchObfsConn),
+		"obfs2":      newServerObfs2Conn(a, obfs2).(*batchObfsConn),
+	} {
+		got := testing.AllocsPerRun(200, func() { _, _, _ = conn.WriteMsgUDP(payload, nil, to) })
+		if got > raw {
+			t.Errorf("%s 每包分配 %.1f 次，裸 socket %.1f 次", name, got, raw)
+		}
+	}
+}
+
 // 批量 obfs2 按 GSO 发出的一串段，对端用逐包实现逐个解出，内容与段边界不变；
 // 单包会补长，GSO 段不补长。
 func TestBatchObfs2GSOWriteDecodesPerPacket(t *testing.T) {

@@ -97,7 +97,7 @@ type batchObfsConn struct {
 func newBatchObfsConn(under batchUDPConn, obfs packetObfs) *batchObfsConn {
 	c := &batchObfsConn{conn: under, obfs: obfs}
 	c.writeBuffers.New = func() any {
-		b := make([]byte, 0, 1<<16+64*obfs.segmentOverhead())
+		b := make([]byte, 0, 1<<16+64*(obfs.segmentOverhead()+obfs.randSize()))
 		return &b
 	}
 	return c
@@ -235,18 +235,16 @@ func (c *batchObfsConn) WriteMsgUDP(b, oob []byte, addr *net.UDPAddr) (int, int,
 	pooled := c.writeBuffers.Get().(*[]byte)
 	defer c.writeBuffers.Put(pooled)
 	total := len(b) + count*c.obfs.maxOverhead()
-	if cap(*pooled) < total {
-		*pooled = make([]byte, total)
+	// 一次取够所有段的随机数（盐 / nonce / 补长），避免逐段一次 getrandom。随机数放在
+	// 池化缓冲的尾部：栈上数组经接口方法 seal 传出会逃逸，每包多一次 2KB 堆分配
+	// （11-14 闸门测出开混淆时每条空闲连接 RSS +15%）。
+	rs := c.obfs.randSize()
+	need := total + count*rs
+	if cap(*pooled) < need {
+		*pooled = make([]byte, need)
 	}
 	out := (*pooled)[:total]
-	// 一次取够所有段的随机数（盐 / nonce / 补长），避免逐段一次 getrandom。
-	rs := c.obfs.randSize()
-	var rndArray [64 * 32]byte
-	rnd := rndArray[:]
-	if count*rs > len(rnd) {
-		rnd = make([]byte, count*rs)
-	}
-	rnd = rnd[:count*rs]
+	rnd := (*pooled)[total:need]
 	if _, err := rand.Read(rnd); err != nil {
 		return 0, 0, err
 	}
