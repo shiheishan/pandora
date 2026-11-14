@@ -41,7 +41,7 @@ export function GatewayHistoryTab() {
   const columns: TableColumn<GatewayHistoryRow>[] = [
     { key: 'at', header: '原始时间', width: '168px', render: (r) => <span className={css.time}>{formatDateTime(r.at)}</span> },
     { key: 'kind', header: '类型', width: '100px', hideOnMobile: true, render: (r) => HISTORY_KINDS.find(([k]) => k === r.kind)?.[1] ?? r.kind },
-    { key: 'source', header: '账号与来源', render: (r) => <><span>{sourceText(r.ip, r.source_quality)}</span>{r.user_id && <div><a className={css.link} href={href('/security/todo/trace', { account: r.user_id })}>{r.email || '账号'}</a></div>}</> },
+    { key: 'source', header: '账号与来源', render: (r) => <><span>{sourceText(r.ip, r.source_quality)}</span>{r.user_id && <div><a className={css.link} href={href('/security/todo/trace', { account: r.user_id })}>{r.email || '账号'}</a></div>}{r.ip && sourceText(r.ip, r.source_quality).includes('回环') === false && <div><a className={css.link} href={href('/security/todo/trace', { ip: r.ip })}>查看 IP 画像</a></div>}</> },
     { key: 'summary', header: '历史记录', render: (r) => <span className={detailCss.content}>{r.summary}</span> },
   ]
   return (

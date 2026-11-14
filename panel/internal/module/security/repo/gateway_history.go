@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm/clause"
@@ -19,6 +20,16 @@ type GatewayHistoryFilter struct {
 // GatewayHistorySummary 是整张归档表的来源与身份计数。
 type GatewayHistorySummary struct {
 	Total, Recorded, Loopback, Private, Unknown, Linked, Anonymous, Accounts int64
+}
+
+// GatewayHistoryRef 是画像使用的轻量历史引用，不读取封存证据。
+type GatewayHistoryRef struct {
+	SourceID string
+	Kind     string
+	At       time.Time
+	UserID   *uuid.UUID
+	IP       string
+	Summary  string
 }
 
 // InsertGatewayHistory 同一源记录只写一次；不同内容的冲突由 service 先核对。
@@ -86,6 +97,20 @@ func (r *Repo) GatewayHistorySummary(ctx context.Context) (GatewayHistorySummary
 		       count(DISTINCT user_id) AS accounts
 		  FROM guard_gateway_history`).Scan(&out).Error
 	return out, err
+}
+
+// GatewayHistoryRefsByIP 返回指定 IP 的历史引用，不解封证据。
+func (r *Repo) GatewayHistoryRefsByIP(ctx context.Context, ip string, limit int) ([]GatewayHistoryRef, error) {
+	var rows []GatewayHistoryRef
+	err := r.d.Conn(ctx).Model(&model.GatewayHistory{}).Select("source_id, kind, at, user_id, ip, summary").Where("ip = ?", ip).Order("at DESC, source_id").Limit(limit).Find(&rows).Error
+	return rows, err
+}
+
+// GatewayHistoryRefsByUser 返回指定账号的历史引用，不解封证据。
+func (r *Repo) GatewayHistoryRefsByUser(ctx context.Context, userID uuid.UUID, limit int) ([]GatewayHistoryRef, error) {
+	var rows []GatewayHistoryRef
+	err := r.d.Conn(ctx).Model(&model.GatewayHistory{}).Select("source_id, kind, at, user_id, ip, summary").Where("user_id = ?", userID).Order("at DESC, source_id").Limit(limit).Find(&rows).Error
+	return rows, err
 }
 
 // DeleteGatewayBatch 只撤销指定导入批次，由专用函数越过只追加保护。
