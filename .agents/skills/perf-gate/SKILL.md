@@ -89,7 +89,7 @@ description: pandora 的同机性能闸门：在固定测试机上先量基线�
 |---|---|---|
 | 接入 / 名单全量 | `roster.` | `roster.enroll_s`、`roster.connect_s`、`roster.full_ack_s`、`roster.health_s` |
 | 名单增量 | `roster.` | `roster.delta_ack_s`、`roster.delta_conn_drops` |
-| 空闲长连接占用 | `idle.` | `idle.rss_kb_per_conn`、`idle.cpu_pct`、`idle.connect_p50` |
+| 空闲长连接占用 | `idle.` | `idle.rss_kb_per_conn`、`idle.cpu_us_per_pkt`（每包 CPU，不受保活包相位影响）、`idle.connect_p50` |
 | 握手 | `handshake.<协议>` | `handshake.<P>.rate`、`handshake.<P>.p50` |
 | 吞吐 | `tput.` | `tput.<P>.mbps`、`tput.<P>.cores_per_gbps` |
 | UDP | `udp.` | `udp.<P>.<R>.mbps`、`udp.<P>.<R>.loss_pct` |
