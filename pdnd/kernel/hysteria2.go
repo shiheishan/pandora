@@ -142,6 +142,9 @@ func (a *hysteria2Adapter) Validate(spec InboundSpec) error {
 	if _, _, err := hysteria2PortPool(spec.Config.Raw, spec.Config.Port, caps); err != nil {
 		return err
 	}
+	if _, err := hysteria2MASQUEMode(spec.Config.Raw); err != nil {
+		return err
+	}
 	// obfs2 在混淆类型里开，能力位由服务端自动带上；只写在 hy3_caps 里等于谎报。
 	if typ, _, _ := hysteria2Obfs(spec.Config.Raw); caps.Has(hy3wire.CapObfs2) && typ != hy2.ObfsTypeObfs2 {
 		return fmt.Errorf("hysteria2 hy3_caps obfs2 requires obfs.type obfs2")
@@ -358,8 +361,9 @@ func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks
 		cancel()
 		return err
 	}
+	masqueMode, _ := hysteria2MASQUEMode(spec.Config.Raw)
 	service, err := hy2.NewService[int](hy2.ServiceOptions{
-		PortPool: portPool, PortPoolInterval: portPoolInterval,
+		PortPool: portPool, PortPoolInterval: portPoolInterval, MASQUEMode: masqueMode,
 		Context: ctx, Logger: newSingConnErrorLogger(connErr, nil), SendBPS: uint64(up) * hysteria.MbpsToBps,
 		ReceiveBPS: uint64(down) * hysteria.MbpsToBps, IgnoreClientBandwidth: ignoreClientBandwidth, SalamanderPassword: salamander,
 		Obfs2Password: obfs2, ServerCaps: serverCaps, AdaptiveBrutal: adaptiveBrutal, BrutalCapBPS: capBPS,

@@ -61,9 +61,11 @@ type ServiceOptions struct {
 	// 建议客户端换端口的间隔。没协商 portpool 时不用。
 	PortPool         []uint16
 	PortPoolInterval time.Duration
-	TLSConfig        aTLS.ServerConfig
-	UDPDisabled      bool
-	UDPTimeout       time.Duration
+	// MASQUEMode 决定是否在同一监听上接标准 RFC 9298 CONNECT-UDP（hy3_masque.go）。
+	MASQUEMode  MASQUEMode
+	TLSConfig   aTLS.ServerConfig
+	UDPDisabled bool
+	UDPTimeout  time.Duration
 	// UDPQueueSize 是每个 UDP 会话的接收队列长度，非正值用 DefaultUDPQueueSize。
 	UDPQueueSize int
 	// PreAuthHeaderTimeout 是认证前每条请求流读请求头的时限（Pandora 改动），超时只拒
@@ -103,6 +105,7 @@ type Service[U comparable] struct {
 	portPoolInterval     time.Duration
 	portPoolSecret       []byte
 	mpGroups             mpRegistry[U]
+	masqueMode           MASQUEMode
 	tlsConfig            aTLS.ServerConfig
 	quicConfig           *quic.Config
 	userAccess           sync.RWMutex
@@ -189,6 +192,7 @@ func NewService[U comparable](options ServiceOptions) (*Service[U], error) {
 		brutalProbeInterval:   options.BrutalProbeInterval,
 		brutalCapBPS:          options.BrutalCapBPS,
 		salamanderPassword:    options.SalamanderPassword,
+		masqueMode:            options.MASQUEMode,
 		tlsConfig:             options.TLSConfig,
 		quicConfig:            quicConfig,
 		userMap:               make(map[string]U),
@@ -383,7 +387,8 @@ func (s *Service[U]) handleConnection(connection *quic.Conn) {
 			}
 		}()
 	}
-	hconn, err := (&http3.Server{Handler: session}).NewRawServerConn(connection)
+	// masque 要在 SETTINGS 里声明 H3_DATAGRAM，否则标准客户端不发数据报。
+	hconn, err := (&http3.Server{Handler: session, EnableDatagrams: s.masqueDatagrams()}).NewRawServerConn(connection)
 	if err != nil {
 		_ = connection.CloseWithError(0, "")
 		return
@@ -521,6 +526,8 @@ type serverSession[U comparable] struct {
 	// 写好，读侧先 Load 到 true 再读 authUser（Pandora 改动：并发 /auth 不再改身份）。
 	authenticated atomic.Bool
 	authUser      U
+	// masque 表示这条连接经 CONNECT-UDP 认证（与 authenticated 同在 connAccess 内置）。
+	masque bool
 	// preAuthAccess 保护 preAuthInflight 与 preAuthIdle 的启停（Pandora 改动）：
 	// preAuthInflight 是认证前同时在途的请求流数，见 preAuthMaxInflight；preAuthIdle
 	// 是未认证连接的空闲计时，见 preAuthIdleTimeout。
@@ -545,7 +552,12 @@ type serverSession[U comparable] struct {
 func (s *serverSession[U]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// 请求头已读完：撤掉认证前读请求头的限时，请求体与响应不受它约束（Pandora 改动）。
 	_ = http.NewResponseController(w).SetReadDeadline(time.Time{})
-	if r.Method == http.MethodPost && r.Host == protocol.URLHost && r.URL.Path == protocol.URLPath {
+	if s.masqueMode != MASQUEOff && hy3wire.IsMASQUERequest(r) {
+		s.serveMASQUE(w, r)
+		return
+	}
+	// masque 专用节点不接 hy2 认证，按伪装站处理。
+	if s.masqueMode != MASQUEOnly && r.Method == http.MethodPost && r.Host == protocol.URLHost && r.URL.Path == protocol.URLPath {
 		// 认证在 connAccess 内判定并只成功一次（Pandora 改动）：上游无同步，同一连接上
 		// 并发两次 /auth 会把 authUser 来回改（流量记到另一个用户）并起两个 loopMessages
 		// （destCache 只许单协程）。已认证之后的 /auth 照旧回 OK，但不改身份。
