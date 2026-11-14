@@ -24,6 +24,7 @@ func (r *Runtime) handle(n *nodeRuntime, c net.Conn) {
 		accepted = accepted || m == socks5.AuthTypeUsernamePassword
 	}
 	if !accepted {
+		r.report(n, "local_auth_failed")
 		_ = socks5.WriteAuthResponse(c, socks5.AuthResponse{Method: socks5.AuthTypeNoAcceptedMethods})
 		return
 	}
@@ -38,6 +39,8 @@ func (r *Runtime) handle(n *nodeRuntime, c net.Conn) {
 	status := socks5.UsernamePasswordStatusFailure
 	if ok == 1 {
 		status = socks5.UsernamePasswordStatusSuccess
+	} else {
+		r.report(n, "local_auth_failed")
 	}
 	if err := socks5.WriteUsernamePasswordAuthResponse(c, socks5.UsernamePasswordAuthResponse{Status: status}); err != nil || ok != 1 {
 		return
@@ -61,6 +64,7 @@ func (r *Runtime) handle(n *nodeRuntime, c net.Conn) {
 		}
 		remote, err := n.out.DialTCP(r.ctx, dest)
 		if err != nil {
+			r.reportUpstream(n, err)
 			_ = reply(c, socks5.ReplyCodeFailure, M.Socksaddr{})
 			return
 		}

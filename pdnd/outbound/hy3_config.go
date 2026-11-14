@@ -19,6 +19,27 @@ import (
 	"github.com/aegispanel/nodeagent/internal/jsoncheck"
 )
 
+const hy3ClientCaps = hy3wire.CapFEC | hy3wire.CapObfs2 | hy3wire.CapTCPFallback
+
+// HY3Features 返回此客户端入口实际可配置的能力，不包含服务端专有扩展。
+func HY3Features() []string {
+	return append([]string{"turbo", "tcp", "udp"}, strings.Split(hy3ClientCaps.String(), ",")...)
+}
+
+// ValidateHY3Settings 与出站构造共用解析器，仅校验配置，不拨号或监听。
+func ValidateHY3Settings(settings map[string]any) error {
+	_, _, err := hy3Settings(settings)
+	return err
+}
+
+func hy3Settings(settings map[string]any) (HY3Config, hy3client.Options, error) {
+	b, err := json.Marshal(settings)
+	if err != nil {
+		return HY3Config{}, hy3client.Options{}, errors.New("hy3 配置无法编码")
+	}
+	return parseHY3Config(b)
+}
+
 func parseHY3Config(b []byte) (HY3Config, hy3client.Options, error) {
 	var cfg HY3Config
 	var opts hy3client.Options
@@ -44,8 +65,7 @@ func parseHY3Config(b []byte) (HY3Config, hy3client.Options, error) {
 	if err != nil {
 		return cfg, opts, errors.New("hy3 能力名称不合法")
 	}
-	allowed := hy3wire.CapFEC | hy3wire.CapObfs2 | hy3wire.CapTCPFallback
-	if caps & ^allowed != 0 {
+	if caps & ^hy3ClientCaps != 0 {
 		return cfg, opts, errors.New("hy3 客户端暂未支持指定扩展")
 	}
 	if cfg.FECGroup != 0 && (!caps.Has(hy3wire.CapFEC) || cfg.FECGroup < 2 || cfg.FECGroup > 32) {

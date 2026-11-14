@@ -67,6 +67,7 @@ paths:
 
 - hysteria2 服务端流提供 CloseWrite（只发 FIN），Read 的正常 EOF 归一为 io.EOF，不让上游错误包装误触发 Relay 整流关闭。hysteria2 TCP 取消 NoHalfClose，仍复用 core.Relay 的半关闭空闲收尾与用户限速/计量。完整 Close 仍打断等待，用户撤销不改为半关闭。
 - `kernel/hy3_halfclose_test.go` 从认证 SOCKS5 经统一客户端核心、真实 NativeCore 到目标 TCP，目标等上传 FIN 后回响应；`hy3_clientcore_test.go` 覆盖统一入口 fallback TCP/UDP。不能只跑参考客户端自测。
+- `hy3_mihomo_interop_test.go` / `hy3_mihomo_helpers_test.go`（tag `interop_mihomo`）用哈希核验过的独立 Mihomo 与 pandora-core 进程验证 TCP FIN、UDP、测速、错凭据/pin 及退出不绕行，含实际 CLI 导入路径。Mihomo v1.19.33 的 SOCKS 入站先回 success 再拨上游，失败重试期限5秒；负例必须检查真实数据/测速/选择，不把本地握手成功当出口成功，不无依据要求3秒收尾。仅隔离回环，不代表平台/TUN/生产已验。
 
 ## 转发的空闲回收
 

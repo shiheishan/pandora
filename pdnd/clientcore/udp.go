@@ -23,6 +23,7 @@ func (r *Runtime) udp(n *nodeRuntime, ctrl net.Conn, reader *bufio.Reader, reque
 	defer cancel()
 	remote, err := n.out.ListenUDP(ctx, M.Socksaddr{})
 	if err != nil {
+		r.reportUpstream(n, err)
 		_ = reply(ctrl, 1, M.Socksaddr{})
 		return
 	}

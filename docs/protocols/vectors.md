@@ -58,7 +58,11 @@ TLS 完成后发 ASCII `HY3TCP/1`：
 
 随后一个内容为 `01 02 03` 的抽象包：`00 03 01 02 03`。仅测试包边界，不代表该内容是合法 QUIC。
 
-## 5. 尚待加入的向量
+## 5. 配置等价性（不是线协议 Golden）
+
+[单节点导入契约](client-input.md) 的两份虚构配置应得到相同中立 HY3 settings；固定测试在 `pdnd/clientinput/input_test.go`。端口小数/越界、未知字段、重复键、SPKI/ClientHello 指纹误用、完整配置和不支持的扩展均应拒绝。`clientcore/input_interop_test.go` 用导入结果到真实 HTTP/3 服务端做 TCP/UDP 回环，但不替代独立 Mihomo 进程验收。
+
+## 6. 尚待加入的向量
 
 - obfs2：固定公开测试输入（派生参数、nonce、时间与填充）的 AEAD 输出，必须由独立实现或标准密码库交叉确认，不能临时随机值生成后直接宣称 Golden。
 - FEC 组号/UDP 包号回绕，乱序、重复、两丢、短包、非法 count 与超界长度。

@@ -4,64 +4,132 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 
 	"github.com/aegispanel/nodeagent/clientcore"
+	"github.com/aegispanel/nodeagent/clientinput"
 	"github.com/aegispanel/nodeagent/outbound"
 )
 
 var buildVersion = "dev"
 
-func run(args []string, stdout io.Writer) error {
+type cliError struct {
+	code string
+	exit int
+}
+
+func (e *cliError) Error() string { return e.code }
+
+func exitCode(err error) int {
+	var failure *cliError
+	if errors.As(err, &failure) {
+		return failure.exit
+	}
+	return 1
+}
+
+func writeFailure(w io.Writer, err error) {
+	code := "internal_error"
+	var failure *cliError
+	if errors.As(err, &failure) {
+		code = failure.code
+	}
+	_ = json.NewEncoder(w).Encode(struct {
+		Level string `json:"level"`
+		Code  string `json:"code"`
+	}{"error", code})
+}
+
+func runWithDiagnostics(args []string, stdout, stderr io.Writer) error {
+	return execute(args, os.Stdin, stdout, stderr)
+}
+
+func execute(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("pandora-core", flag.ContinueOnError)
+	// flag 的默认错误含原始参数；不让它将未知输入或路径打印到日志。
+	fs.SetOutput(io.Discard)
 	cfgFile := fs.String("config", "", "中立 JSON 配置文件")
 	version := fs.Bool("version", false, "输出构建版本和已支持协议")
-	if err := fs.Parse(args); err != nil {
-		return err
+	check := fs.Bool("check", false, "只做完整配置校验，不监听或联网")
+	inputFormat := fs.String("import-node", "", "从 stdin 导入单节点，stdout 输出中立节点（含凭据）")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
+		return &cliError{"arguments_invalid", 2}
 	}
-	if fs.NArg() != 0 {
-		return fmt.Errorf("不接受额外参数")
+	if *inputFormat != "" {
+		if *version || *check || *cfgFile != "" {
+			return &cliError{"arguments_invalid", 2}
+		}
+		node, err := clientinput.Decode(*inputFormat, stdin)
+		if err != nil {
+			return &cliError{"node_input_invalid", 3}
+		}
+		return json.NewEncoder(stdout).Encode(node)
 	}
 	if *version {
+		if *check || *cfgFile != "" {
+			return &cliError{"arguments_invalid", 2}
+		}
 		return json.NewEncoder(stdout).Encode(struct {
-			Core          string   `json:"core"`
-			Version       string   `json:"version"`
-			Types         []string `json:"types"`
-			ConfigVersion int      `json:"config_version"`
-		}{"pandora", buildVersion, clientcore.SupportedTypes(), 1})
+			Core          string              `json:"core"`
+			Version       string              `json:"version"`
+			Types         []string            `json:"types"`
+			ConfigVersion int                 `json:"config_version"`
+			Features      map[string][]string `json:"features"`
+		}{"pandora", buildVersion, clientcore.SupportedTypes(), 1, clientcore.SupportedFeatures()})
 	}
 	if *cfgFile == "" {
-		return fmt.Errorf("需要 --config 文件或 --version")
+		return &cliError{"arguments_invalid", 2}
 	}
 	f, err := os.Open(*cfgFile)
 	if err != nil {
-		return fmt.Errorf("无法打开客户端配置")
+		return &cliError{"config_read_failed", 3}
 	}
 	cfg, err := clientcore.Decode(f)
 	_ = f.Close()
 	if err != nil {
-		return err
+		return &cliError{"config_invalid", 3}
+	}
+	if *check {
+		return json.NewEncoder(stdout).Encode(struct {
+			Code string `json:"code"`
+		}{"config_valid"})
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	var diagnosticMu sync.Mutex
 	// 默认仅用于用户态系统代理。TUN/Android 必须由宿主注入受保护的网络能力。
-	runtime, err := clientcore.Start(ctx, cfg, clientcore.Options{Dialer: outbound.NewDirect("client-network", "", nil)})
+	runtime, err := clientcore.Start(ctx, cfg, clientcore.Options{
+		Dialer: outbound.NewDirect("client-network", "", nil),
+		OnDiagnostic: func(d clientcore.Diagnostic) {
+			diagnosticMu.Lock()
+			defer diagnosticMu.Unlock()
+			_ = json.NewEncoder(stderr).Encode(d)
+		},
+	})
 	if err != nil {
-		return err
+		if errors.Is(err, clientcore.ErrListen) {
+			return &cliError{"listen_failed", 4}
+		}
+		return &cliError{"startup_failed", 1}
 	}
 	defer runtime.Close()
-	fmt.Fprintln(stdout, "pandora-core: 本地监听就绪（用户态，不接管 TUN）")
+	if _, err := fmt.Fprintln(stdout, `{"code":"local_ready","mode":"user"}`); err != nil {
+		return &cliError{"output_failed", 1}
+	}
 	<-ctx.Done()
 	return nil
 }
+
 func main() {
-	if err := run(os.Args[1:], os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+	if err := runWithDiagnostics(os.Args[1:], os.Stdout, os.Stderr); err != nil {
+		writeFailure(os.Stderr, err)
+		os.Exit(exitCode(err))
 	}
 }

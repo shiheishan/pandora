@@ -12,7 +12,11 @@ import (
 
 const maxConnections = 256
 
+// ErrListen 是稳定的本地绑定失败类别，不包含监听地址或系统错误文本。
+var ErrListen = errors.New("客户端本地端口无法绑定")
+
 type nodeRuntime struct {
+	index    int
 	config   Node
 	out      outbound.Outbound
 	listener net.Listener
@@ -21,14 +25,15 @@ type nodeRuntime struct {
 
 // Runtime 拥有本地监听、在途连接与出站；Close 可重复调用并等待收尾。
 type Runtime struct {
-	ctx    context.Context
-	cancel context.CancelFunc
-	nodes  []*nodeRuntime
-	mu     sync.Mutex
-	conns  map[net.Conn]struct{}
-	closed bool
-	once   sync.Once
-	wg     sync.WaitGroup
+	ctx          context.Context
+	cancel       context.CancelFunc
+	nodes        []*nodeRuntime
+	mu           sync.Mutex
+	conns        map[net.Conn]struct{}
+	closed       bool
+	once         sync.Once
+	wg           sync.WaitGroup
+	onDiagnostic func(Diagnostic)
 }
 
 func Start(ctx context.Context, cfg Config, opts Options) (*Runtime, error) {
@@ -39,8 +44,8 @@ func Start(ctx context.Context, cfg Config, opts Options) (*Runtime, error) {
 		return nil, errors.New("客户端缺少上游网络能力")
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	r := &Runtime{ctx: ctx, cancel: cancel, conns: make(map[net.Conn]struct{})}
-	for _, n := range cfg.Nodes {
+	r := &Runtime{ctx: ctx, cancel: cancel, conns: make(map[net.Conn]struct{}), onDiagnostic: opts.OnDiagnostic}
+	for index, n := range cfg.Nodes {
 		out, err := outbound.New(outbound.Options{Tag: n.Name, Type: n.Type, Settings: n.Settings, Dialer: opts.Dialer})
 		if err != nil {
 			_ = r.Close()
@@ -50,9 +55,9 @@ func Start(ctx context.Context, cfg Config, opts Options) (*Runtime, error) {
 		if err != nil {
 			_ = out.Close()
 			_ = r.Close()
-			return nil, errors.New("客户端本地端口无法绑定")
+			return nil, ErrListen
 		}
-		r.nodes = append(r.nodes, &nodeRuntime{config: n, out: out, listener: ln, slots: make(chan struct{}, maxConnections)})
+		r.nodes = append(r.nodes, &nodeRuntime{index: index, config: n, out: out, listener: ln, slots: make(chan struct{}, maxConnections)})
 	}
 	for _, n := range r.nodes {
 		r.wg.Add(1)

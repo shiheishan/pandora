@@ -79,12 +79,30 @@ func (c Config) validate() error {
 		if len(n.Username) < 16 || len(n.Username) > 255 || len(n.Password) < 16 || len(n.Password) > 255 {
 			return errors.New("本地 SOCKS5 用户名与密码需为 16–255 字节的随机凭据")
 		}
+		if err := outbound.ValidateHY3Settings(n.Settings); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
 // Options 注入全部上游网络能力；移动端须提供 protect，TUN 模式须提供绕行策略。
-type Options struct{ Dialer outbound.Dialer }
+type Options struct {
+	Dialer outbound.Dialer
+	// OnDiagnostic 可被并发调用；回调应及时返回，不能打印原始错误或配置。
+	OnDiagnostic func(Diagnostic)
+}
+
+// SupportedFeatures 由协议实现提供，不将平台可用性或远端协商结果混入构建声明。
+func SupportedFeatures() map[string][]string {
+	features := make(map[string][]string)
+	for _, typ := range SupportedTypes() {
+		if typ == "hy3" {
+			features[typ] = outbound.HY3Features()
+		}
+	}
+	return features
+}
 
 // SupportedTypes 只公布已接入此入口且在实际出站注册表中的协议，不混入服务端入站能力。
 func SupportedTypes() []string {

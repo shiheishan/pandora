@@ -2,7 +2,6 @@ package outbound
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -51,11 +50,7 @@ func newHY3(o Options) (Outbound, error) {
 	if o.Dialer == nil {
 		return nil, errors.New("hy3 缺少上游拨号器")
 	}
-	b, err := json.Marshal(o.Settings)
-	if err != nil {
-		return nil, errors.New("hy3 配置无法编码")
-	}
-	cfg, opts, err := parseHY3Config(b)
+	cfg, opts, err := hy3Settings(o.Settings)
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +122,7 @@ func (h *hy3Out) connect(wait chan struct{}) {
 		}
 	} else if err != nil {
 		// 不暴露节点地址、凭据或 TLS 错误中的现场值。
-		h.lastErr = errors.New("hy3 上游握手失败")
+		h.lastErr = safeHY3Error(err)
 		h.retryAt = time.Now().Add(time.Second)
 	} else {
 		h.client = c
@@ -143,7 +138,14 @@ func (h *hy3Out) DialTCP(ctx context.Context, dest M.Socksaddr) (net.Conn, error
 	if err != nil {
 		return nil, err
 	}
-	return c.DialTCPConfirmed(ctx, dest.String())
+	conn, err := c.DialTCPConfirmed(ctx, dest.String())
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, ErrHY3Target
+	}
+	return conn, nil
 }
 
 func (h *hy3Out) ListenUDP(ctx context.Context, _ M.Socksaddr) (net.PacketConn, error) {

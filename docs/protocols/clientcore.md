@@ -13,14 +13,19 @@ cmd/pandora-core -> clientcore（回环认证 SOCKS5）
 - 只公布 `hy3`；不注册 Fless/Fraw 空实现。`outbound.Types` 为出站注册表，与服务端入站/面板 reserved 清单分开。
 - 只支持 turbo、可选 FEC/obfs2、显式 TCP fallback；严格拒绝 masque/auto、portpool、MP、adaptive-cc 和 salamander 等尚未接入本入口的能力。
 - TCP fallback 是单独选择的承载，不能叠加 UDP obfs2，也不自动迁移已有连接。
-- 尚无 Clash/Mihomo、sing-box、Xray 格式导入层；下列是中立配置，不能用原始第三方 JSON/YAML 代替。
+- Mihomo/Clash Meta 与 sing-box 的单节点扩展导入见 [导入契约](client-input.md)，不是第三方完整配置兼容；Xray 尚无已定义的 HY3 映射，明确拒绝。下列仍是中立启动配置，不能直接用原始第三方 JSON/YAML 代替。
 - 本地监听就绪不代表远端认证完成；首个请求才共享握手，失败后 1 秒内不重复拨号，下一请求可再试，没有无限自主重连循环。
 - TCP/UDP 请求复用一个节点的 QUIC 连接；不同节点不共用身份和 session。
 
 ## 命令与配置
 
-`pandora-core --version` 输出 core=`pandora`、构建版本（缺省 dev）、实际入口可用 types、config_version=1。
+`pandora-core --version` 输出 core=`pandora`、构建版本（缺省 dev）、实际入口可用 types、config_version=1，以及按协议列出的 features。features 来自协议实现，不代表平台已验收或远端已协商。
 `pandora-core --config <文件>` 读取不超过 1 MiB 的 JSON，未知字段/重复键/多份 JSON/过深嵌套拒绝。
+`pandora-core --check --config <文件>` 共用启动的完整校验（含协议 settings），成功输出 `{"code":"config_valid"}`，不绑定端口、不解析节点域名、不连接远端。预检成功不保证启动时端口可用。
+
+CLI 失败向 stderr 写单行 JSON `{"level":"error","code":"…"}`，不回显参数、配置路径或底层错误。退出码：2 参数错误，3 配置读取/语义错误，4 本地绑定失败，1 其它启动/输出失败；成功为 0。稳定 code 分别是 `arguments_invalid`、`config_read_failed`、`config_invalid`、`listen_failed`、`startup_failed`、`output_failed`，未知内部错误用 `internal_error`。
+
+实际启动后 stdout 输出 `{"code":"local_ready","mode":"user"}`，仅表示所有回环监听已绑定；宿主还需逐个做 SOCKS5 认证探测，不代表远端认证/健康。运行失败诊断在 stderr，以 `level/code/node` 标识，node 是从 0 开始的配置数组下标，不记录节点名或目标。支持 `local_auth_failed`、`upstream_auth_failed`、`upstream_tls_failed`、`upstream_connect_failed`、`target_unconfirmed`；只有可可靠识别的 TLS/认证错误才细分，不能识别的握手错误保留连接类。运行诊断不是进程退出码，也不触发自动改选节点。
 
 ```json
 {
@@ -79,11 +84,21 @@ cmd/pandora-core -> clientcore（回环认证 SOCKS5）
 - 客户端与服务端均支持 FIN 半关闭，复用 core.Relay 的空闲收尾（默认半关闭后另一方向空闲 1 秒）；完整关闭会中止读写，不能把 Close 当成 CloseWrite。服务端 HY2 同样适用这项收尾改动，未改变线格式。
 - 远端主动关闭帧可唤醒 UDP 读者；静默断网仍依 QUIC 存活/空闲检测，不能承诺 3 秒识别。
 
+## 独立 Mihomo 验收（2026-11-14）
+
+`kernel/hy3_mihomo_interop_test.go` 以 `interop_mihomo` tag 显式启用，需 `MIHOMO_BIN/MIHOMO_SHA256` 与 `PANDORA_CORE_BIN/PANDORA_CORE_SHA256`。测试启动两个独立进程和回环 NativeCore/真实 TCP、UDP 目标，不接管系统流量。
+
+- 官方 Mihomo Meta v1.19.33 linux amd64（Go 1.26.10），发行压缩包 SHA-256 `132f6f3edf9a65e62f04853aed3358472e0b2b7666daa8419edfa2ddf5bb6323` 与 GitHub Release digest 一致；解压后二进制 SHA-256 `09c2cb429cf45fb56884ceb91a0e5b17cc8b2c866c07811bcf75dfb59fef7662`。
+- turbo、FEC、obfs2、显式 TCP fallback、Mihomo 扩展导入、sing-box 扩展导入共 6 组，各 3 轮 PASS。后两组通过实际 CLI 导入，再由 Mihomo 经本地 SOCKS5 使用，不是 stock sing-box 自己执行 HY3。
+- 每组覆盖认证就绪、真实测速及 DIRECT 对照、TCP 上传 FIN 后响应、UDP 64/1200/3000 字节、错误远端凭据/证书 pin 拒绝、核心退出无目标数据/测速失败/手动选择不变。
+- Mihomo 的 SOCKS 入站先回复本地成功，再拨上游，且 v1.19.33 有 5 秒拨号重试期限。因此退出负例检查实际数据和测速，并留 8 秒读截止，不能以本地握手成功判断绕行，也不能凭空要求 3 秒关闭。这不改变 pandora-core 自身 confirmed dial 契约。
+- 证据只覆盖 Linux 回环隔离互通，不证明 Windows/Android App、TUN、外网链路性能、多版本第三方兼容或生产部署就绪。
+
 ## 平台边界和剩余工作
 
 - HY3 的 UDP/TCP fallback 均经过 `outbound.Options.Dialer`。CLI 默认网络仅用于用户态系统代理，不配置系统 TUN。
 - Android protect、Windows 物理网卡/路由绕行仍需宿主实现注入并实测。接口具备注入能力不等于这些平台已完成。
 - 当前 UDP 用 connected net.Conn 薄封装提供 PacketConn，会失去裸 UDP 的部分批量能力；未作吞吐优化承诺，后续需要同机测量再优化。
 - 初次启动任一节点配置/绑定失败返回错误并清理已准备资源，不保留一个静默缺节点的核心；启动后单个远端失败不影响其它节点。
-- 配置热更新、细分错误诊断、第三方格式导入、实际 Mihomo 和移动端互操作仍未完成。
+- 首版配置更新由宿主预检后监督重启并保留旧代恢复；核心没有无损热更新，重启会断连接。结构化启动/连接失败诊断已接入；单节点扩展导入已接 CLI；官方 Mihomo v1.19.33 Linux 独立进程互通已验，Windows/Android 宿主与移动端互操作仍待验收。
 - 构建依赖检查需确认客户端不含 kernel/node/panel/certs/upgrade 启动链；服务端默认构建继续回归，新增出站不能当面板入站已转正。
