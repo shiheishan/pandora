@@ -25,6 +25,8 @@ paths:
 
 导入之后本仓库在基点之上的改动（合上游时要保住）：
 
+- hysteria2 TCP 半关闭（2026-11-14）：新增 `stream_halfclose.go` 的 `serverConn.CloseWrite` 只发 FIN，`service.go` 的 Read 将包装前的 EOF 归一成 `io.EOF`，避免 core.Relay 把正常 FIN 当错误整流关闭；kernel/hysteria2 取消 NoHalfClose。完整 Close 仍中止读写。守卫 `kernel/hy3_halfclose_test.go` 经真实 NativeCore/SOCKS5/目标 TCP 半关闭后读取响应；合上游保住，不把 Full Close 替换为半关闭。
+
 - reality：d3119d3（拒绝的握手转发到 dest）、eb24309（Vision 切原始 socket）、c6291f8、09317d5；新增 `coalesce_test.go`、`mlkem_handoff_test.go`（客户端只带 X25519MLKEM768 混合 key share 时 `ServerHandoff` 走完认证、协商结果是 X25519MLKEM768；Xray 的 chrome / firefox 指纹同时带普通 X25519，走不到这条分支。合上游时 `authenticateHandoff` 与 `handshake_server_tls13.go` 合成服务端握手的混合组分支要保住，改完跑它）。
 - realityquic：只有 137dcf1、bad0abf 改注释与链接。
 - shadowtls：f8173f0（认证前限时）；新增 `service_test.go`。

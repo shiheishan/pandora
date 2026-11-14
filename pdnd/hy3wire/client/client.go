@@ -59,6 +59,10 @@ type Options struct {
 	PacketConn net.PacketConn
 	// RemoteAddr 与 PacketConn 一起给：底层连接上对端的地址。
 	RemoteAddr net.Addr
+	// OpenPacket 创建并交出由 Client 拥有的上游包连接，供平台绑定网卡/protect。
+	OpenPacket func(context.Context, string) (net.PacketConn, net.Addr, error)
+	// DialContext 创建 TCP 回落的上游连接；nil 仅供参考探针使用默认拨号。
+	DialContext func(context.Context, string, string) (net.Conn, error)
 }
 
 // Client 是一个已认证的 HY3 会话：一条或几条（多路径）QUIC 连接。
@@ -83,12 +87,14 @@ type Client struct {
 
 // path 是一条 QUIC 连接。
 type path struct {
-	conn   *quic.Conn
-	pc     net.PacketConn
-	ownPC  bool
-	fecEnc *hy3wire.FECEncoder
-	fecDec *hy3wire.FECDecoder
-	limit  dgram.Limit
+	conn      *quic.Conn
+	pc        net.PacketConn
+	ownPC     bool
+	fecEnc    *hy3wire.FECEncoder
+	fecDec    *hy3wire.FECDecoder
+	limit     dgram.Limit
+	closeOnce sync.Once
+	sender    *datagramSender
 }
 
 // ErrAuthFailed 表示服务端没回 233（口令不对时服务端按伪装站点回 404）。
@@ -96,6 +102,9 @@ var ErrAuthFailed = errors.New("hy3: authentication failed")
 
 // Dial 建第一条连接并完成认证。
 func Dial(ctx context.Context, opts Options) (*Client, error) {
+	if opts.TLS == nil || opts.Password == "" {
+		return nil, errors.New("hy3: TLS and credential are required")
+	}
 	c := &Client{udpByID: make(map[uint32]*UDPSession), closed: make(chan struct{})}
 	p, header, err := c.dialPath(ctx, opts, "")
 	if err != nil {
@@ -115,6 +124,9 @@ func Dial(ctx context.Context, opts Options) (*Client, error) {
 // AddPath 经另一条路径（opts 里另给底层连接或地址）再连一次并并进同一个会话组。
 // 要第一条连接协商出 mp。
 func (c *Client) AddPath(ctx context.Context, opts Options) error {
+	if opts.TLS == nil || opts.Password == "" {
+		return errors.New("hy3: TLS and credential are required")
+	}
 	if c.mpToken == "" {
 		return errors.New("hy3: multipath not negotiated")
 	}
@@ -126,15 +138,38 @@ func (c *Client) AddPath(ctx context.Context, opts Options) error {
 		p.close()
 		return errors.New("hy3: server did not join the path to the group")
 	}
-	c.addPath(p)
+	if !c.addPath(p) {
+		return net.ErrClosed
+	}
 	return nil
 }
 
-func (c *Client) addPath(p *path) {
+func (c *Client) addPath(p *path) bool {
 	c.pathMu.Lock()
+	select {
+	case <-c.closed:
+		c.pathMu.Unlock()
+		p.close()
+		return false
+	default:
+	}
 	c.paths = append(c.paths, p)
 	c.pathMu.Unlock()
 	go c.receiveLoop(p)
+	go func() {
+		<-p.conn.Context().Done()
+		p.close()
+		c.pathMu.Lock()
+		alive := false
+		for _, current := range c.paths {
+			alive = alive || current.conn.Context().Err() == nil
+		}
+		if !alive {
+			c.closedOnce.Do(func() { close(c.closed) })
+		}
+		c.pathMu.Unlock()
+	}()
+	return true
 }
 
 func (c *Client) dialPath(ctx context.Context, opts Options, join string) (*path, http.Header, error) {
@@ -160,15 +195,38 @@ func (c *Client) dialPath(ctx context.Context, opts Options, join string) (*path
 		p.fecEnc = hy3wire.NewFECEncoder(k, conn.SendDatagram)
 		p.fecDec = &hy3wire.FECDecoder{}
 	}
+	send := conn.SendDatagram
+	if p.fecEnc != nil {
+		send = p.fecEnc.Send
+	}
+	p.sender = newDatagramSender(send)
 	return p, header, nil
 }
 
 // openTCPFallback 连 TCP、做 TLS（ALPN 按普通浏览器给 h2 / http/1.1）、发前言。
 func openTCPFallback(ctx context.Context, opts Options) (net.PacketConn, net.Addr, error) {
-	raw, err := (&net.Dialer{}).DialContext(ctx, "tcp", opts.Server)
+	dial := opts.DialContext
+	if dial == nil {
+		dial = (&net.Dialer{}).DialContext
+	}
+	raw, err := dial(ctx, "tcp", opts.Server)
 	if err != nil {
 		return nil, nil, err
 	}
+	// TLS 完成后的前言写入也必须受取消和握手期限约束。
+	deadline := time.Now().Add(handshakeExpiry)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	_ = raw.SetDeadline(deadline)
+	cancelDone := make(chan struct{})
+	stopCancel := context.AfterFunc(ctx, func() { _ = raw.SetDeadline(time.Now()); close(cancelDone) })
+	defer func() {
+		if !stopCancel() {
+			<-cancelDone
+		}
+		_ = raw.SetDeadline(time.Time{})
+	}()
 	tlsConf := opts.TLS.Clone()
 	tlsConf.NextProtos = []string{"h2", "http/1.1"}
 	conn := tls.Client(raw, tlsConf)
@@ -189,6 +247,23 @@ func openPacketConn(ctx context.Context, opts Options) (net.PacketConn, net.Addr
 		return pc, remote, true, err
 	}
 	pc, remote, own := opts.PacketConn, opts.RemoteAddr, false
+	if pc == nil && opts.OpenPacket != nil {
+		var err error
+		pc, remote, err = opts.OpenPacket(ctx, opts.Server)
+		if err != nil {
+			return nil, nil, false, err
+		}
+		if pc == nil {
+			return nil, nil, false, errors.New("hy3: packet provider returned no connection")
+		}
+		own = true
+	}
+	if pc != nil && remote == nil {
+		if own {
+			_ = pc.Close()
+		}
+		return nil, nil, false, errors.New("hy3: missing packet peer")
+	}
 	if pc == nil {
 		addr, err := net.ResolveUDPAddr("udp", opts.Server)
 		if err != nil {
@@ -298,25 +373,34 @@ func (c *Client) FECRecovered() uint64 {
 }
 
 func (p *path) close() {
-	if p.fecEnc != nil {
-		p.fecEnc.Close()
-	}
-	_ = p.conn.CloseWithError(0, "")
-	if p.ownPC {
-		_ = p.pc.Close()
-	}
+	p.closeOnce.Do(func() {
+		// 先打断阻塞的 DATAGRAM 发送，再等 FEC 锁，避免关闭与冲刷互等。
+		_ = p.conn.CloseWithError(0, "")
+		if p.sender != nil {
+			p.sender.Close()
+		}
+		if p.fecEnc != nil {
+			p.fecEnc.Close()
+		}
+		if p.ownPC {
+			_ = p.pc.Close()
+		}
+	})
 }
 
 // Close 关掉全部连接。
 func (c *Client) Close() error {
-	c.closedOnce.Do(func() {
-		close(c.closed)
-		c.pathMu.Lock()
-		paths := c.paths
-		c.pathMu.Unlock()
-		for _, p := range paths {
-			p.close()
-		}
-	})
+	c.pathMu.Lock()
+	c.closedOnce.Do(func() { close(c.closed) })
+	paths := append([]*path(nil), c.paths...)
+	c.pathMu.Unlock()
+	for _, p := range paths {
+		p.close()
+	}
 	return nil
+}
+
+// Closed 返回连接关闭通知 channel。
+func (c *Client) Closed() <-chan struct{} {
+	return c.closed
 }

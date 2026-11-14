@@ -756,6 +756,9 @@ func (c *serverConn) HandshakeSuccess() error {
 
 func (c *serverConn) Read(p []byte) (n int, err error) {
 	n, err = c.Stream.Read(p)
+	if errors.Is(err, io.EOF) {
+		return n, io.EOF
+	}
 	return n, qtls.WrapError(err)
 }
 

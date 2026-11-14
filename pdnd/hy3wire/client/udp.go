@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"sync"
+	"time"
 
 	"github.com/aegispanel/nodeagent/hy3wire"
 	"github.com/sagernet/quic-go"
@@ -40,7 +41,7 @@ type UDPSession struct {
 	client   *Client
 	id       uint32
 	packetID uint16
-	sendMu   sync.Mutex
+	sendGate chan struct{}
 	recv     chan UDPPacket
 	done     chan struct{}
 	once     sync.Once
@@ -57,6 +58,8 @@ type fragSlot struct {
 	packetID uint16
 	got      int
 	parts    [][]byte
+	total    int
+	expires  time.Time
 }
 
 // ListenUDP 开一个 UDP 会话。
@@ -66,7 +69,15 @@ func (c *Client) ListenUDP() (*UDPSession, error) {
 	}
 	c.udpMu.Lock()
 	defer c.udpMu.Unlock()
-	s := &UDPSession{client: c, id: c.udpNextID, recv: make(chan UDPPacket, udpQueue), done: make(chan struct{})}
+	select {
+	case <-c.closed:
+		return nil, net.ErrClosed
+	default:
+	}
+	if len(c.udpByID) >= 1024 {
+		return nil, errors.New("hy3: UDP session limit")
+	}
+	s := &UDPSession{client: c, id: c.udpNextID, recv: make(chan UDPPacket, udpQueue), done: make(chan struct{}), sendGate: make(chan struct{}, 1)}
 	if c.redundant {
 		s.dup = new(hy3wire.DupFilter)
 	}
@@ -77,8 +88,30 @@ func (c *Client) ListenUDP() (*UDPSession, error) {
 
 // WriteTo 把 data 发往 addr（host:port）；超过单个 DATAGRAM 的上限时分片。
 func (s *UDPSession) WriteTo(data []byte, addr string) error {
-	s.sendMu.Lock()
-	defer s.sendMu.Unlock()
+	return s.WriteToContext(context.Background(), data, addr)
+}
+
+// WriteToContext 的上下文覆盖进入本地有界发送队列；已提交给 QUIC 的包不可撤回。
+func (s *UDPSession) WriteToContext(ctx context.Context, data []byte, addr string) error {
+	// 等同关联的前一次写完成时也允许取消。
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-s.done:
+		return net.ErrClosed
+	case s.sendGate <- struct{}{}:
+	}
+	defer func() { <-s.sendGate }()
+	select {
+	case <-s.done:
+		return net.ErrClosed
+	case <-s.client.closed:
+		return net.ErrClosed
+	default:
+	}
+	if len(data) > 4096 {
+		return errors.New("hy3: UDP payload exceeds 4096 bytes")
+	}
 	s.packetID++
 	header := func(fragID, fragCount uint8) []byte {
 		b := binary.BigEndian.AppendUint32(nil, s.id)
@@ -89,7 +122,7 @@ func (s *UDPSession) WriteTo(data []byte, addr string) error {
 	}
 	limit := s.client.datagramSize()
 	if len(header(0, 1))+len(data) <= limit {
-		return s.client.sendDatagram(append(header(0, 1), data...))
+		return s.client.sendDatagram(ctx, s.done, append(header(0, 1), data...))
 	}
 	chunk := limit - len(header(0, 1))
 	if chunk <= 0 || (len(data)+chunk-1)/chunk > 255 {
@@ -98,7 +131,7 @@ func (s *UDPSession) WriteTo(data []byte, addr string) error {
 	count := (len(data) + chunk - 1) / chunk
 	for i := 0; i < count; i++ {
 		part := data[i*chunk : min((i+1)*chunk, len(data))]
-		if err := s.client.sendDatagram(append(header(uint8(i), uint8(count)), part...)); err != nil {
+		if err := s.client.sendDatagram(ctx, s.done, append(header(uint8(i), uint8(count)), part...)); err != nil {
 			return err
 		}
 	}
@@ -147,15 +180,10 @@ func (c *Client) datagramSize() int {
 }
 
 // sendDatagram：冗余模式每条连接发一份；否则发第一条活着的，失败换下一条。
-func (c *Client) sendDatagram(b []byte) error {
+func (c *Client) sendDatagram(ctx context.Context, association <-chan struct{}, b []byte) error {
 	err := net.ErrClosed
 	for _, p := range c.livePaths() {
-		var sendErr error
-		if p.fecEnc != nil {
-			sendErr = p.fecEnc.Send(b)
-		} else {
-			sendErr = p.conn.SendDatagram(b)
-		}
+		sendErr := p.sender.Send(ctx, association, b)
 		if sendErr == nil {
 			err = nil
 			if !c.redundant {
@@ -189,12 +217,18 @@ func (c *Client) dispatch(b []byte) {
 	id := binary.BigEndian.Uint32(b[0:4])
 	packetID := binary.BigEndian.Uint16(b[4:6])
 	fragID, fragCount := b[6], b[7]
+	if fragCount == 0 || fragID >= fragCount {
+		return
+	}
 	addrLen, n, err := quicvarint.Parse(b[udpHeaderFixed:])
 	if err != nil || addrLen > maxAddrLength || uint64(len(b)-udpHeaderFixed-n) < addrLen {
 		return
 	}
 	rest := b[udpHeaderFixed+n:]
 	addr, data := string(rest[:addrLen]), rest[addrLen:]
+	if addrLen == 0 || len(data) > 4096 {
+		return
+	}
 	c.udpMu.Lock()
 	s := c.udpByID[id]
 	c.udpMu.Unlock()
@@ -226,6 +260,9 @@ func (s *UDPSession) defrag(packetID uint16, fragID, fragCount uint8, data []byt
 	defer s.fragMu.Unlock()
 	var slot *fragSlot
 	for i := range s.frags {
+		if s.frags[i].used && time.Now().After(s.frags[i].expires) {
+			s.frags[i] = fragSlot{}
+		}
 		if s.frags[i].used && s.frags[i].packetID == packetID {
 			slot = &s.frags[i]
 			break
@@ -234,11 +271,16 @@ func (s *UDPSession) defrag(packetID uint16, fragID, fragCount uint8, data []byt
 	if slot == nil || len(slot.parts) != int(fragCount) {
 		slot = &s.frags[s.nextSlot]
 		s.nextSlot = (s.nextSlot + 1) % defragSlots
-		*slot = fragSlot{used: true, packetID: packetID, parts: make([][]byte, fragCount)}
+		*slot = fragSlot{used: true, packetID: packetID, parts: make([][]byte, fragCount), expires: time.Now().Add(5 * time.Second)}
 	}
 	if slot.parts[fragID] != nil {
 		return nil, false
 	}
+	if slot.total+len(data) > 4096 {
+		*slot = fragSlot{}
+		return nil, false
+	}
+	slot.total += len(data)
 	slot.parts[fragID] = append([]byte(nil), data...)
 	slot.got++
 	if slot.got != len(slot.parts) {
@@ -246,6 +288,10 @@ func (s *UDPSession) defrag(packetID uint16, fragID, fragCount uint8, data []byt
 	}
 	var whole []byte
 	for _, part := range slot.parts {
+		if len(whole)+len(part) > 4096 {
+			*slot = fragSlot{}
+			return nil, false
+		}
 		whole = append(whole, part...)
 	}
 	*slot = fragSlot{}

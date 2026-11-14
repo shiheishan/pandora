@@ -63,6 +63,11 @@ paths:
 - SS2022 的 UDP 不查 salt（每包没有 salt），按 SIP022 每个会话一个客户端 packet id 滑动窗口（sing-shadowsocks2 导出的 `SlidingWindow`，读循环与慢路径 worker 都会查同一会话，`winMu` 保护），每包另查时间戳 ±30 秒；窗口拒的包计 `udpDrops.replay`。会话按 session id 路由（见下文 UDP 一节）：会话在时，伪造来源重放一个合法包会落到同一个会话的窗口上被拒，不会另建会话；会话因任何原因结束后重建，窗口从空开始（见 SS2022 一节的已知取舍）。
 - 旧版 Shadowsocks AEAD 的 UDP 每个认证通过的包都查 salt，用单独一张同类型的表（`shadowsocks_udp_replay.go` 的 `sharedSSUDPSaltBloom`，块 1<<12 起、上限 1<<21，总量约 15MB）：UDP 每包一条，与 TCP 共用会把 TCP 的保留期挤短。1 万包/秒时保留约 7 分钟，估算写在常量注释里。
 
+## HY3 / HY2 TCP 半关闭（2026-11-14）
+
+- hysteria2 服务端流提供 CloseWrite（只发 FIN），Read 的正常 EOF 归一为 io.EOF，不让上游错误包装误触发 Relay 整流关闭。hysteria2 TCP 取消 NoHalfClose，仍复用 core.Relay 的半关闭空闲收尾与用户限速/计量。完整 Close 仍打断等待，用户撤销不改为半关闭。
+- `kernel/hy3_halfclose_test.go` 从认证 SOCKS5 经统一客户端核心、真实 NativeCore 到目标 TCP，目标等上传 FIN 后回响应；`hy3_clientcore_test.go` 覆盖统一入口 fallback TCP/UDP。不能只跑参考客户端自测。
+
 ## 转发的空闲回收
 
 - `core.Relay` 两个方向都没有数据超过 `runtime.connection_idle_seconds`（默认 1800 即 30 分钟，用户 10-08 定；与 Xray connIdle 同义但 Xray 默认 300；0 不回收）即断开，整段无数据的长连接（iperf3 的控制连接、不发保活的 SSH）也在此列。

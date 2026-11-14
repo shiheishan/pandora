@@ -27,6 +27,14 @@ paths:
 - `cmd/pandora-h3-probe` 只证明「我方客户端 ↔ 我方服务端」，不构成 REALITY+XHTTP+H3 的第三方独立验证；在独立客户端跑通之前不得因它解除 `external-reality-xhttp-h3-unverified` 边界（见 `release/README.md`）。
 - 探针只依赖 `internal/reality` 与 `internal/realityquic/http3` 的线协议，刻意不经 NativeCore 运行时，作为日后桌面/移动客户端的验收缝；不要把它改成调 `kernel`。
 
+## 统一客户端核心（2026-11-14，首批 HY3）
+
+- `cmd/pandora-core` 是客户端薄入口，`clientcore` 负责回环认证 SOCKS5、资源与生命周期，协议出站复用 `outbound` 注册表，不另建平行 Adapter 框架。客户端不得导入 kernel/node/panel/certs/upgrade 启动链。配置与剩余边界见 `docs/protocols/clientcore.md`。
+- 只公布 HY3 turbo 已接入能力；Fless/Fraw 仍预留，服务端入站/面板名单不因客户端出站注册而转正。外部格式转换、TUN/Android/Windows 宿主集成没有完成，不得当作已兼容这些客户端。
+- `hy3wire/client` 支持 OpenPacket/DialContext 注入，远端最后路径关闭时通知 Closed；上游连接所有权与主动 Close 分开保证幂等。HY3 出站共享握手、请求可独立取消、Close 中止握手；配置错误不打印秘密。`internal/jsoncheck` 拒绝重复键/多份 JSON/深嵌套。
+- 可靠性补强：HY3 每路径 64 项有界 DATAGRAM 提交任务隔离不可取消的底层发送，关联关闭/上下文取消打断入队等待；成功只表示本地入队。TCP 出站 confirmed dial 后才回 SOCKS success，转发复用 core.Relay 保留半关闭。`kernel/hy3_clientcore_test.go` 与 `hy3_halfclose_test.go` 验证统一入口 fallback TCP/UDP 和真实节点 FIN 收尾，不只是参考客户端自测。
+- 测试：`clientcore` 用真 HTTP/3 HY3 服务端（目标回声替身）走认证 SOCKS5 TCP/UDP、obfs2/FEC、指纹拒绝、来源绑定、截止更新、关停、多节点；不代替外部 Mihomo 和真机移动端验收。
+
 ## 发布物
 
 - `release/runtime-acceptance.sh` 的模拟面板是 `release/acceptancepanel`（Go 写的假面板：自签 CA、gRPC 的 Enroll 与 Session，`-channel-listen` 再起 WebSocket / HTTPS 通道），按 pdnd-node-panel 规则文件的通道契约独立实现，不 import 节点代码（帧格式用共享的 `nodeapi/framing`）。

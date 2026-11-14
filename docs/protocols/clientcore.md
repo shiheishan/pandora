@@ -1,0 +1,89 @@
+# Pandora 客户端核心：首批 HY3 接线
+
+状态：开发实现，尚未发行/部署，不代表 Windows/Android App 已接入。协议线格式见 [HY3 基线](hy3.md)。
+
+## 架构与实际支持
+
+```text
+cmd/pandora-core -> clientcore（回环认证 SOCKS5）
+                -> outbound（现有注册与 TCP/UDP 生命周期）
+                -> hy3wire/client -> 注入 Dialer -> HY3 服务端
+```
+
+- 只公布 `hy3`；不注册 Fless/Fraw 空实现。`outbound.Types` 为出站注册表，与服务端入站/面板 reserved 清单分开。
+- 只支持 turbo、可选 FEC/obfs2、显式 TCP fallback；严格拒绝 masque/auto、portpool、MP、adaptive-cc 和 salamander 等尚未接入本入口的能力。
+- TCP fallback 是单独选择的承载，不能叠加 UDP obfs2，也不自动迁移已有连接。
+- 尚无 Clash/Mihomo、sing-box、Xray 格式导入层；下列是中立配置，不能用原始第三方 JSON/YAML 代替。
+- 本地监听就绪不代表远端认证完成；首个请求才共享握手，失败后 1 秒内不重复拨号，下一请求可再试，没有无限自主重连循环。
+- TCP/UDP 请求复用一个节点的 QUIC 连接；不同节点不共用身份和 session。
+
+## 命令与配置
+
+`pandora-core --version` 输出 core=`pandora`、构建版本（缺省 dev）、实际入口可用 types、config_version=1。
+`pandora-core --config <文件>` 读取不超过 1 MiB 的 JSON，未知字段/重复键/多份 JSON/过深嵌套拒绝。
+
+```json
+{
+  "version": 1,
+  "nodes": [
+    {
+      "name": "HY3 示例",
+      "type": "hy3",
+      "listen": "127.0.0.1:31001",
+      "username": "<随机本地用户名，16至255字节>",
+      "password": "<随机本地密码，16至255字节>",
+      "settings": {
+        "server": "node.example.test",
+        "server_port": 443,
+        "password": "<远端用户凭据>",
+        "server_name": "node.example.test",
+        "certificate_sha256": "<证书DER的64位SHA256十六进制>",
+        "mode": "turbo",
+        "caps": "fec",
+        "fec_group": 8
+      }
+    }
+  ]
+}
+```
+
+占位字符串必须替换后才可运行。配置包含秘密，使用平台私有目录和相应权限，不放公开仓库、不写日志。
+
+| settings 字段 | 规则 |
+|---|---|
+| server/server_port | 必填节点主机、1–65535 整数端口 |
+| password | 远端用户口令，保留空白字节，不是本地 SOCKS5 密码 |
+| server_name | 缺省按 server 验证 TLS 名字 |
+| certificate_sha256 | 可选证书 DER SHA-256 钉扎，不能填 ClientHello 指纹名字 |
+| insecure | 缺省 false；若有钉扎，true 也不绕过钉扎 |
+| mode | 缺席或 turbo；其它值拒绝 |
+| obfs/obfs_password | 同时设置 `obfs2` 与非空密码；其它混淆拒绝 |
+| caps | 只允许本入口已接入的 fec/obfs2/tcp-fallback；不是“支持所有能力”的别名 |
+| fec_group | 仅在 caps 包含 fec 时设置 2–32，0 为线协议缺省 |
+| tcp_fallback | 显式走 TCP 包承载，不与 obfs 同用 |
+
+本格式不同于早期 sidecar 的 `{nodes:[{raw:...}]}`；正式接 Windows sidecar 时必须修改配置生成及测试，不留两个宽松解析器猜字段。
+
+## 资源与关闭行为
+
+- 1–128 节点，每节点最多 256 个在途本地 TCP 控制连接，超额关闭新连接。
+- 本地监听必须是回环 IP 字面量，禁止通配地址/主机名；端口 0 仅为内嵌/测试分配，sidecar 应给固定端口。
+- 本地用户名/密码必须非空且长度 16–255 字节；宿主负责生成密码学随机值，核心不能从长度证明随机性。
+- SOCKS5 协商 10 秒，远端共享握手 15 秒；运行时主动关闭会打断未完成握手与流。
+- UDP 关联由控制 TCP 拥有；首个合法 UDP 来源固定后不接受另一个端口抢占。首包绑定不是本机恶意进程隔离的替代品。
+- UDP 上行空闲 5 分钟回收；应用数据报上限 4096，FRAG!=0/非法 RSV/目标/超界包丢弃，不截断。
+- 参考 HY3 每客户端 UDP 关联上限 1024，接收队列 256；本地适配额外接收队列 16；重组最多 8 槽，每组累计至多 4096 字节，5 秒过期在后续分片到达时清理。
+- `net.PacketConn` 支持更新/清除读截止并唤醒已等待读者；非零写截止明确返回不支持，不假装底层 QUIC DATAGRAM 写可以独立取消。
+- 每条 QUIC 路径有一个发送任务与 64 项本地队列，入队等待受关联关闭/上下文取消约束；尚未进入底层发送的已取消包跳过。WriteTo 成功只表示进入本地队列，UDP 不承诺送达；已进入 QUIC/FEC 的数据不能单独撤回，不为取消某关联关闭共享 QUIC。整体关闭先关闭 QUIC 再等待发送任务。
+- TCP 出站等待服务端目标状态后才报告 SOCKS5 success（最长 15 秒或请求更短期限）；不能在超时后假装成功，旧版延迟到首个目标数据才响应的服务端可能不兼容。参考探针仍可选择惰性 DialTCP。
+- 客户端与服务端均支持 FIN 半关闭，复用 core.Relay 的空闲收尾（默认半关闭后另一方向空闲 1 秒）；完整关闭会中止读写，不能把 Close 当成 CloseWrite。服务端 HY2 同样适用这项收尾改动，未改变线格式。
+- 远端主动关闭帧可唤醒 UDP 读者；静默断网仍依 QUIC 存活/空闲检测，不能承诺 3 秒识别。
+
+## 平台边界和剩余工作
+
+- HY3 的 UDP/TCP fallback 均经过 `outbound.Options.Dialer`。CLI 默认网络仅用于用户态系统代理，不配置系统 TUN。
+- Android protect、Windows 物理网卡/路由绕行仍需宿主实现注入并实测。接口具备注入能力不等于这些平台已完成。
+- 当前 UDP 用 connected net.Conn 薄封装提供 PacketConn，会失去裸 UDP 的部分批量能力；未作吞吐优化承诺，后续需要同机测量再优化。
+- 初次启动任一节点配置/绑定失败返回错误并清理已准备资源，不保留一个静默缺节点的核心；启动后单个远端失败不影响其它节点。
+- 配置热更新、细分错误诊断、第三方格式导入、实际 Mihomo 和移动端互操作仍未完成。
+- 构建依赖检查需确认客户端不含 kernel/node/panel/certs/upgrade 启动链；服务端默认构建继续回归，新增出站不能当面板入站已转正。

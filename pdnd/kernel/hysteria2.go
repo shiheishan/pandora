@@ -622,8 +622,8 @@ func (a *hysteria2Adapter) NewConnectionEx(ctx context.Context, conn net.Conn, s
 				return
 			}
 		}
-		// 子流的 Close 语义与 TCP 半关闭不同：沿用「一侧结束即两端全关」。
-		sess.relay(conn, upstream, core.RelayOptions{Limiter: a.limiters.For(user), NoHalfClose: true})
+		// QUIC 流通过 CloseWrite 发送 FIN，保留下行；空闲收尾由共用 Relay 限时。
+		sess.relay(conn, upstream, core.RelayOptions{Limiter: a.limiters.For(user)})
 		_ = index
 	})
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"time"
 
 	"github.com/sagernet/quic-go"
 	"github.com/sagernet/quic-go/quicvarint"
@@ -25,6 +26,19 @@ const (
 // DialTCP 经这条连接开一条到 addr（host:port）的 TCP 代理流。请求立即发出；服务端
 // 的响应在第一次 Read 时读（服务端可能等上游有数据才回），拒绝在那时报错。
 func (c *Client) DialTCP(ctx context.Context, addr string) (net.Conn, error) {
+	return c.dialTCP(ctx, addr, false)
+}
+
+// DialTCPConfirmed 等服务端确认目标已连接后返回，供本地 SOCKS5 正确报告成功。
+// 对仍采用延迟响应的旧服务端会超时，不静默回退为成功。
+func (c *Client) DialTCPConfirmed(ctx context.Context, addr string) (net.Conn, error) {
+	return c.dialTCP(ctx, addr, true)
+}
+
+func (c *Client) dialTCP(ctx context.Context, addr string, confirm bool) (net.Conn, error) {
+	if len(addr) == 0 || len(addr) > maxAddrLength {
+		return nil, errors.New("hy3: invalid TCP target length")
+	}
 	paths := c.livePaths()
 	if len(paths) == 0 {
 		return nil, net.ErrClosed
@@ -34,6 +48,19 @@ func (c *Client) DialTCP(ctx context.Context, addr string) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
+	deadline := time.Now().Add(handshakeExpiry)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	_ = stream.SetDeadline(deadline)
+	finished := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() { _ = stream.SetDeadline(time.Now()); close(finished) })
+	defer func() {
+		if !stop() {
+			<-finished
+		}
+		_ = stream.SetDeadline(time.Time{})
+	}()
 	req := quicvarint.Append(nil, frameTypeTCPRequest)
 	req = quicvarint.Append(req, uint64(len(addr)))
 	req = append(req, addr...)
@@ -43,7 +70,19 @@ func (c *Client) DialTCP(ctx context.Context, addr string) (net.Conn, error) {
 		_ = stream.Close()
 		return nil, err
 	}
-	return &tcpConn{Stream: stream, reader: bufio.NewReader(stream), local: conn.LocalAddr(), remote: conn.RemoteAddr()}, nil
+	result := &tcpConn{Stream: stream, reader: bufio.NewReader(stream), local: conn.LocalAddr(), remote: conn.RemoteAddr()}
+	if confirm {
+		if err := readTCPResponse(result.reader); err != nil {
+			_ = result.Close()
+			return nil, err
+		}
+		result.responseRead = true
+	}
+	if err := ctx.Err(); err != nil {
+		_ = result.Close()
+		return nil, err
+	}
+	return result, nil
 }
 
 func readTCPResponse(r *bufio.Reader) error {
@@ -98,7 +137,10 @@ func (c *tcpConn) Read(p []byte) (int, error) {
 func (c *tcpConn) LocalAddr() net.Addr  { return c.local }
 func (c *tcpConn) RemoteAddr() net.Addr { return c.remote }
 
+// CloseWrite 只发送 FIN，保留下行读取；Close 则中止读写，唤醒背压等待者。
+func (c *tcpConn) CloseWrite() error { return c.Stream.Close() }
 func (c *tcpConn) Close() error {
 	c.CancelRead(0)
-	return c.Stream.Close()
+	c.CancelWrite(0)
+	return nil
 }
