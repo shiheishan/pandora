@@ -34,6 +34,7 @@ type Runtime struct {
 	once         sync.Once
 	wg           sync.WaitGroup
 	onDiagnostic func(Diagnostic)
+	diagnostics  diagnosticLimiter
 }
 
 func Start(ctx context.Context, cfg Config, opts Options) (*Runtime, error) {
@@ -44,7 +45,8 @@ func Start(ctx context.Context, cfg Config, opts Options) (*Runtime, error) {
 		return nil, errors.New("客户端缺少上游网络能力")
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	r := &Runtime{ctx: ctx, cancel: cancel, conns: make(map[net.Conn]struct{}), onDiagnostic: opts.OnDiagnostic}
+	r := &Runtime{ctx: ctx, cancel: cancel, conns: make(map[net.Conn]struct{}), onDiagnostic: opts.OnDiagnostic,
+		diagnostics: diagnosticLimiter{now: time.Now}}
 	for index, n := range cfg.Nodes {
 		out, err := outbound.New(outbound.Options{Tag: n.Name, Type: n.Type, Settings: n.Settings, Dialer: opts.Dialer})
 		if err != nil {

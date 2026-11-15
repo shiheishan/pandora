@@ -28,7 +28,7 @@ cmd/pandora-core -> clientcore（回环认证 SOCKS5）
 
 CLI 失败向 stderr 写单行 JSON `{"level":"error","code":"…"}`，不回显参数、配置路径或底层错误。退出码：2 参数错误，3 配置读取/语义错误，4 本地绑定失败，1 其它启动/输出失败；成功为 0。稳定 code 分别是 `arguments_invalid`、`config_read_failed`、`config_invalid`、`listen_failed`、`startup_failed`、`output_failed`，未知内部错误用 `internal_error`。
 
-实际启动后 stdout 输出 `{"code":"local_ready","mode":"user"}`，仅表示所有回环监听已绑定；宿主还需逐个做 SOCKS5 认证探测，不代表远端认证/健康。运行失败诊断在 stderr，以 `level/code/node` 标识，node 是从 0 开始的配置数组下标，不记录节点名或目标。支持 `local_auth_failed`、`upstream_auth_failed`、`upstream_tls_failed`、`upstream_connect_failed`、`target_unconfirmed`；只有可可靠识别的 TLS/认证错误才细分，不能识别的握手错误保留连接类。运行诊断不是进程退出码，也不触发自动改选节点。
+实际启动后 stdout 输出 `{"code":"local_ready","mode":"user"}`，仅表示所有回环监听已绑定；宿主还需逐个做 SOCKS5 认证探测，不代表远端认证/健康。运行失败诊断在 stderr，以 `level/code/node` 标识，node 是从 0 开始的配置数组下标，不记录节点名或目标。支持 `local_auth_failed`、`upstream_auth_failed`、`upstream_tls_failed`、`upstream_connect_failed`、`target_unconfirmed`；只有可可靠识别的 TLS/认证错误才细分，不能识别的握手错误保留连接类。运行诊断不是进程退出码，也不触发自动改选节点。同一节点的同一类诊断每秒最多报一条（11-15，断网时上游每次重试都失败，不限频实测 70 秒刷一万多行），省略的条数以 `suppressed` 随下一条同类诊断带出（没有省略时不出现该字段；最后一段省略要等下一次同类诊断才报）。
 
 ```json
 {
