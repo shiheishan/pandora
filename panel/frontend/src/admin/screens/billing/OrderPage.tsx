@@ -1,6 +1,7 @@
 import { RefreshIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 import { isApiError } from '../../../core/api'
+import { failureText } from '../../../core/error-ref'
 import { formatDateTime, formatMoney } from '../../../core/format'
 import { href } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
@@ -220,7 +221,7 @@ function QueryChannel({ o }: { o: OrderDetail }) {
         void invalidateUsers()
       }
     } catch (e) {
-      setResult({ tone: 'danger', text: e instanceof Error ? `查单失败：${e.message}` : '查单失败' })
+      setResult({ tone: 'danger', text: `查单失败：${failureText(e, '请稍后重试')}` })
       fail(e, { intent })
     } finally {
       setBusy(false)

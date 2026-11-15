@@ -636,7 +636,8 @@ function payErrorText(error: unknown): string {
   if (isApiError(error, 'network_error')) return '网络连接失败，检查网络后重试。'
   if (isApiError(error, 'internal_error')) return '支付渠道暂时不可用，稍后重试或换一种支付方式。'
   if (isApiError(error, 'payment_in_progress')) return '支付还在发起，请稍后点重试。'
-  return error instanceof Error && error.message ? error.message : '发起支付失败，请稍后重试。'
+  // 其余（含 5xx）用服务端原话，5xx 时再接排障编号
+  return failureText(error, '发起支付失败，请稍后重试。')
 }
 
 // ---------------------------------------------------------------------------
