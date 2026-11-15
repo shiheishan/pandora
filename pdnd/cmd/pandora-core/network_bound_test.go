@@ -52,7 +52,7 @@ func TestBindInterfaceArguments(t *testing.T) {
 	}
 }
 
-// ICE 只看得到绑定的那块网卡；别的网卡按名字或序号取都被拒绝。
+// ICE 只看得到绑定的那块网卡；别的网卡按名字或序号取都被拒绝（序号与名字两种写法绑到同一块）。
 func TestBoundPionNetExposesOnlyBoundInterface(t *testing.T) {
 	name := loopbackInterface(t)
 	loop, _ := net.InterfaceByName(name)
