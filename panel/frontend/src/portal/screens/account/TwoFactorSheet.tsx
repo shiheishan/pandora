@@ -107,7 +107,8 @@ function SetupStep({ open, setup, onClose, onEnabled }: { open: boolean; setup: 
     setError(null)
     enable.mutate(normalizeCode(code), {
       onSuccess: (out) => onEnabled(out.recovery_codes),
-      onError: (e) => setError(isApiError(e) ? (e.fields.code ?? e.message) : '开启失败，请稍后重试'),
+      // 422 的字段错误标在输入框；其余（5xx）带排障编号
+      onError: (e) => setError((isApiError(e) ? e.fields.code : undefined) ?? failureText(e, '开启失败，请稍后重试')),
     })
   }
 
@@ -229,7 +230,7 @@ function DisableStep({ open, onClose, onBack }: { open: boolean; onClose: () => 
         onError: (e) => {
           if (!isApiError(e)) return setErrors({ code: '关闭失败，请稍后重试' })
           if (e.fields.password || e.fields.code) return setErrors({ password: e.fields.password, code: e.fields.code })
-          setErrors({ code: e.message })
+          setErrors({ code: failureText(e, '关闭失败，请稍后重试') })
         },
       },
     )

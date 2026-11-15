@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Add01Icon } from '@hugeicons/core-free-icons'
-import { isApiError } from '../../../core/api'
+import { failureText } from '../../../core/error-ref'
 import { formatMoney } from '../../../core/format'
 import { navigate } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
@@ -370,7 +370,7 @@ function BatchCodes({ batch }: { batch: Batch }) {
           await api.post(`v1/gift-cards/codes/${c.id}/toggle`, toggleResponse, { body: { disabled: kind === 'disable' } })
         },
         (c) => c.code_masked,
-        (e) => (isApiError(e) ? e.message : '失败'),
+        (e) => failureText(e, '失败'),
       )
       const parts = [`${CODE_BULK_LABEL[kind]}成功 ${outcome.done} 张`]
       if (plan.skipped.length > 0) parts.push(`跳过 ${plan.skipped.length} 张（状态不符）`)

@@ -185,7 +185,7 @@ function ReplyBox({ id, onError }: { id: string; onError: (message: string | nul
           if (endsIntent(e)) intentKey.reset()
           const fields = e instanceof ApiError ? e.fields : {}
           if (fields.body) setFieldError(fields.body)
-          else onError(fields.attachment_ids || e.message || '发送失败，请稍后重试')
+          else onError(fields.attachment_ids || failureText(e, '发送失败，请稍后重试'))
         },
       },
     )

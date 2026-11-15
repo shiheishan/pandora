@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { isApiError } from '../../../core/api'
+import { failureText } from '../../../core/error-ref'
 import { useApi } from '../../../shell/runtime'
 import { Segmented, Select, useToast } from '../../../ui'
 import { useFailure } from '../../actions'
@@ -82,7 +82,7 @@ export function BulkDialog({
           await requestFor(u)
         },
         userLabel,
-        (e) => (isApiError(e) ? e.message : '失败'),
+        (e) => failureText(e, '失败'),
       )
       const sum = outcomeSummary(kind, outcome, plan.skipped.length)
       toast(sum.text, sum.tone)

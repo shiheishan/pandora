@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { isApiError } from '../../../core/api'
+import { failureText } from '../../../core/error-ref'
 import { Empty, Input, TextArea, useToast } from '../../../ui'
 import { Btn, Hero, Meta, Note, Sticker } from '../../kit'
 import { formatDate } from '../common/traffic'
@@ -62,7 +63,7 @@ function ApplyForm() {
         },
         onError: (e) => {
           if (isApiError(e) && Object.keys(e.fields).length > 0) return setErrors(e.fields)
-          toast(e.message || '提交失败，请稍后重试')
+          toast(failureText(e, '提交失败，请稍后重试'))
           void invalidate()
         },
       },

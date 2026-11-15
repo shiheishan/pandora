@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { Add01Icon } from '@hugeicons/core-free-icons'
 import { useState } from 'react'
-import { isApiError } from '../../../core/api'
+import { failureText } from '../../../core/error-ref'
 import { saveFile, toCsv } from '../../../core/download'
 import { formatMoney } from '../../../core/format'
 import { navigate, useHashLocation } from '../../../core/router'
@@ -84,7 +84,7 @@ export function Coupons({ rest }: { rest: string[] }) {
           await api.post(`v1/coupons/${c.id}/status`, okResponse, { body: { status: kind === 'enable' ? 'active' : 'paused' } })
         },
         (c) => c.code,
-        (e) => (isApiError(e) ? e.message : '失败'),
+        (e) => failureText(e, '失败'),
       )
       const sum = couponOutcomeText(kind, outcome, plan.skipped.length)
       toast(sum.text, sum.tone)

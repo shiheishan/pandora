@@ -120,7 +120,7 @@ export function WithdrawSheet({ open, onClose, summary }: { open: boolean; onClo
           if (methodErr || payoutFieldMsg) {
             setErrors({ method: methodErr, payout: payoutFieldMsg })
           } else {
-            setErrors({ form: e.message || '提交失败，请稍后重试' })
+            setErrors({ form: failureText(e, '提交失败，请稍后重试') })
           }
         },
       },

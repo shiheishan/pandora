@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Add01Icon } from '@hugeicons/core-free-icons'
-import { isApiError, newIdempotencyKey } from '../../../core/api'
+import { newIdempotencyKey } from '../../../core/api'
+import { failureText } from '../../../core/error-ref'
 import { navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Button, ConfirmModal, Empty, FilterTabs, Menu, Modal, QueryView, Table, Tag, Toolbar, SearchField, IconClose, useToast } from '../../../ui'
@@ -71,7 +72,7 @@ export function KbTab({ rest }: { rest: string[] }) {
           await api.post(`v1/content-pages/${p.id}/archive`, pageArchived, { body: { expected_version: p.version }, idempotencyKey: newIdempotencyKey() })
         },
         (a) => a.latest.title,
-        (e) => (isApiError(e) ? e.message : '失败'),
+        (e) => failureText(e, '失败'),
       )
       const parts = [`已归档 ${outcome.done} 篇`]
       if (outcome.failed.length > 0) parts.push(`失败 ${outcome.failed.length} 篇（${outcome.failed[0]!.label}：${outcome.failed[0]!.message}）`)
