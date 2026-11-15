@@ -59,7 +59,11 @@ func execute(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	version := fs.Bool("version", false, "输出构建版本和已支持协议")
 	check := fs.Bool("check", false, "只做完整配置校验，不监听或联网")
 	inputFormat := fs.String("import-node", "", "从 stdin 导入单节点，stdout 输出中立节点（含凭据）")
+	bindInterface := fs.String("bind-interface", "", "到节点的连接全部绑定到这块网卡（宿主开 TUN 时用）")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
+		return &cliError{"arguments_invalid", 2}
+	}
+	if *bindInterface != "" && (*cfgFile == "" || *check || *version || *inputFormat != "") {
 		return &cliError{"arguments_invalid", 2}
 	}
 	if *inputFormat != "" {
@@ -101,12 +105,21 @@ func execute(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			Code string `json:"code"`
 		}{"config_valid"})
 	}
+	// 默认仅用于用户态系统代理；宿主开 TUN 时用 --bind-interface 绑物理网卡。Android 由宿主注入 protect。
+	var network outbound.Dialer = userNetwork{outbound.NewDirect("client-network", "", nil)}
+	mode := "user"
+	if *bindInterface != "" {
+		bound, err := newBoundNetwork(*bindInterface)
+		if err != nil {
+			return &cliError{"bind_interface_invalid", 3}
+		}
+		network, mode = bound, "bound"
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	var diagnosticMu sync.Mutex
-	// 默认仅用于用户态系统代理。TUN/Android 必须由宿主注入受保护的网络能力。
 	runtime, err := clientcore.Start(ctx, cfg, clientcore.Options{
-		Dialer: userNetwork{outbound.NewDirect("client-network", "", nil)},
+		Dialer: network,
 		OnDiagnostic: func(d clientcore.Diagnostic) {
 			diagnosticMu.Lock()
 			defer diagnosticMu.Unlock()
@@ -120,7 +133,7 @@ func execute(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return &cliError{"startup_failed", 1}
 	}
 	defer runtime.Close()
-	if _, err := fmt.Fprintln(stdout, `{"code":"local_ready","mode":"user"}`); err != nil {
+	if _, err := fmt.Fprintf(stdout, "{\"code\":\"local_ready\",\"mode\":%q}\n", mode); err != nil {
 		return &cliError{"output_failed", 1}
 	}
 	<-ctx.Done()

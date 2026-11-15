@@ -106,7 +106,8 @@ CLI 失败向 stderr 写单行 JSON `{"level":"error","code":"…"}`，不回显
 ## 平台边界和剩余工作
 
 - HY3 的 UDP/TCP fallback 均经过 `outbound.Options.Dialer`。CLI 默认网络仅用于用户态系统代理，不配置系统 TUN。
-- Android protect、Windows 物理网卡/路由绕行仍需宿主实现注入并实测。接口具备注入能力不等于这些平台已完成。
+- `--bind-interface <网卡名或序号>`（11-15，只能和 `--config` 一起用）：到节点的 TCP、UDP 与 Fraw 的 ICE socket 全部绑到这块网卡（Windows `IP_UNICAST_IF`、Linux `SO_BINDTODEVICE`、macOS `IP_BOUND_IF`，用 sing `control`），ICE 只看得到这块网卡；网卡不存在或未启用以 `bind_interface_invalid`（退出码 3）退出，就绪行为 `{"code":"local_ready","mode":"bound"}`。域名仍经系统解析器：宿主 TUN 用 fake-ip 时会解析出假地址，节点地址应是 IP（Pandora 订阅即如此）。Windows 本机实证（开着 Clash Meta TUN）：默认模式到节点的 TCP 落在 TUN 网卡，绑定后落在物理网卡、节点看到的来源随之改变；Fraw 的 ICE UDP 绑定后 6/6 在物理网卡（默认模式有 2 个在 TUN）。
+- Android protect 仍需宿主注入（clientcore 的 `Dialer` + `FrawNetworkProvider`）并实测；Windows 宿主在 TUN 模式要把物理网卡序号传给 `--bind-interface`（客户端 P3 未接）。
 - 当前 UDP 用 connected net.Conn 薄封装提供 PacketConn，会失去裸 UDP 的部分批量能力；未作吞吐优化承诺，后续需要同机测量再优化。
 - 初次启动任一节点配置/绑定失败返回错误并清理已准备资源，不保留一个静默缺节点的核心；启动后单个远端失败不影响其它节点。
 - 首版配置更新由宿主预检后监督重启并保留旧代恢复；核心没有无损热更新，重启会断连接。结构化启动/连接失败诊断已接入；单节点扩展导入已接 CLI；官方 Mihomo v1.19.33 Linux 独立进程互通已验，Windows/Android 宿主与移动端互操作仍待验收。
