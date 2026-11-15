@@ -19,8 +19,12 @@ type boundNetwork struct {
 	name string
 }
 
-// newBoundNetwork 接受网卡名或序号（宿主从路由表拿到的是序号，Windows 网卡名还可能是本地化文字）。
+// newBoundNetwork 接受网卡名或序号（宿主从路由表拿到的是序号，Windows 网卡名还可能是本地化文字），
+// 或 auto（每个 socket 现取物理出口网卡，见 uplink.go）。
 func newBoundNetwork(name string) (*boundNetwork, error) {
+	if name == autoInterface {
+		return newAutoNetwork()
+	}
 	var iface *net.Interface
 	var err error
 	if index, convErr := strconv.Atoi(name); convErr == nil && index > 0 {

@@ -59,7 +59,7 @@ func execute(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	version := fs.Bool("version", false, "输出构建版本和已支持协议")
 	check := fs.Bool("check", false, "只做完整配置校验，不监听或联网")
 	inputFormat := fs.String("import-node", "", "从 stdin 导入单节点，stdout 输出中立节点（含凭据）")
-	bindInterface := fs.String("bind-interface", "", "到节点的连接全部绑定到这块网卡（宿主开 TUN 时用）")
+	bindInterface := fs.String("bind-interface", "", "到节点的连接全部绑定到这块网卡（宿主开 TUN 时用）；auto 表示每次现取物理出口网卡")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
 		return &cliError{"arguments_invalid", 2}
 	}
@@ -114,6 +114,9 @@ func execute(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			return &cliError{"bind_interface_invalid", 3}
 		}
 		network, mode = bound, "bound"
+		if *bindInterface == autoInterface {
+			mode = "bound-auto"
+		}
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
