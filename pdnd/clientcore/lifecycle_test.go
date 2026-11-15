@@ -83,6 +83,33 @@ func TestHY3UDPReadDeadlineUpdates(t *testing.T) {
 	}
 }
 
+// ListenUDP 的 ctx 只管建立（同 net.ListenConfig）：宿主（如 mihomo）拿拨号超时的 ctx 来建，
+// 建好就取消；通道要活到 Close，不能跟着 ctx 一起断。
+func TestHY3UDPOutlivesSetupContext(t *testing.T) {
+	_, n := startNode(t, false)
+	out, err := outbound.New(outbound.Options{Type: "hy3", Settings: n.Settings, Dialer: outbound.NewDirect("network", "", nil)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	pc, err := out.ListenUDP(ctx, M.Socksaddr{})
+	cancel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pc.Close()
+	if _, err := pc.WriteTo([]byte("after setup"), M.ParseSocksaddr("example.test:53")); err != nil {
+		t.Fatal(err)
+	}
+	_ = pc.SetReadDeadline(time.Now().Add(2 * time.Second))
+	buf := make([]byte, 4096)
+	size, _, err := pc.ReadFrom(buf)
+	if err != nil || string(buf[:size]) != "after setup" {
+		t.Fatal("建立用的 ctx 取消后 UDP 通道不可用", err)
+	}
+}
+
 func TestRuntimeMultipleNodesIsolation(t *testing.T) {
 	_, good := startNode(t, false)
 	bad := good

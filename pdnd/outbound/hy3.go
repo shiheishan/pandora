@@ -157,7 +157,8 @@ func (h *hy3Out) ListenUDP(ctx context.Context, _ M.Socksaddr) (net.PacketConn, 
 	if err != nil {
 		return nil, err
 	}
-	return newHY3Packet(ctx, s), nil
+	// ctx 只管建立（同 net.ListenConfig）：宿主常拿拨号超时的 ctx 来建、建好即取消，通道活到 Close。
+	return newHY3Packet(context.WithoutCancel(ctx), s), nil
 }
 
 func (h *hy3Out) Close() error {
