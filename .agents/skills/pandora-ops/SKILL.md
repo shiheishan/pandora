@@ -1,5 +1,6 @@
 ---
 name: pandora-ops
+description: Pandora 运维总入口：查节点、修节点、改入口、发订阅模板、查转发、发面板、发布 pdnd、Cloudflare 与域名、清理旧服务、验证客户端时先用，按对象分流到对应流程和技能。
 version: 1
 ---
 
@@ -14,7 +15,7 @@ version: 1
 1. 以用户原话确定对象、范围和验收标准；不要扩展到相邻节点、套餐或机场。
 2. 先读 `STATUS.md`（线上现状），再读账本 `DEV-LEDGER.md`（11-12 起的新账本，末尾「未完成与待用户定」；更早的历史在 `ledger/archive/`），必要时读 `~/ai/assets/projects/pandora.md`、`servers/fleet.md`；先查是否已有别的主会话/发布会话在做。
 3. 分清：面板节点 `host/port` 是用户入口，`custom_outbounds` 是节点出站；中转线是 `node_relays`，不是父节点地址。不要把入口当出站改。
-4. 线上改动前加载 `node-change-protocol` 或 `service-operations`；以 Komari 为准找机器，SSH 失败用 `~/ai/assets/scripts/kx.sh`。
+4. 线上改动前加载 `node-change-protocol` 或 `service-operations`；以 Komari 为准找机器；在机器上执行命令用维护者本机的 `rx.sh`（SSH 优先，连不上自动走 Komari，见本机技能 `remote-exec`）。
 5. 记录改前基线（节点真实客户端连通/首字节/吞吐，或服务端端口、进程、日志、磁盘/内存）；准备备份与回滚路径。一次只改一台/一个变量。
 6. 预计超过两分钟的命令后台跑；每个阶段向用户报进度。凭据不进命令行、日志、仓库或回复。
 
@@ -46,8 +47,8 @@ version: 1
 
 ### D. 面板/发布/pdnd
 
-- 主会话是唯一发布者。本会话只交提交号、基线、检查和回滚，不 push、tag、Release、不直接替主会话部署。
-- 主线可能带未发布提交：发布前必须确认线上版本包含关系、部署锁、旧二进制哈希和数据库版本；不要整包从 main 发布不相关改动，按线上线摘取。
+- 只从 main 发布（11-11 起）：先合进 main，再 `ops-local/release/build.sh`（拒绝不在 main 上的提交），面板机 `deploy.sh` 先 `--dry-run`；不再从 rel-* 分支摘取。各会话自己的任务自己发、直接向用户汇报；push、tag、Release、节点端升级须用户明说。
+- 发布前确认线上版本包含关系、旧二进制哈希和数据库版本，读 `STATUS.md`「发布规则」。
 - 面板代码改动：`gofmt`、受影响包 `go vet/go test`、前端 `npm run typecheck`、eslint、vitest、必要时 `npm run build`、`go test ./web`；迁移走 up/down/up；改模块边界时 depguard/refactorcheck。
 - pdnd 改动：pdnd 自身 gofmt/vet/test，Linux 专属再按规则测；先金丝雀升级、真实客户端、再分波。分发目录与备份写进账本。
 - 线上回滚写清：面板二进制/迁移顺序、pdnd 旧件/重启方式、nginx/规则备份。
