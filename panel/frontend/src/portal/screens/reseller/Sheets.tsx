@@ -26,6 +26,12 @@ import css from './Reseller.module.css'
 
 const firstField = (e: unknown) => (isApiError(e) ? Object.values(e.fields)[0] : undefined)
 
+/** 读文件的失败：本机抛的原因（文件太大等）原样显示；接口错误才走 failureText（5xx 带排障编号） */
+const fileReadText = (e: unknown) => {
+  if (isApiError(e)) return failureText(e, '读不了这个文件')
+  return e instanceof Error && e.message ? e.message : '读不了这个文件'
+}
+
 /** 读上传的文本文件（txt、csv）；太大的不读 */
 async function readText(e: ChangeEvent<HTMLInputElement>): Promise<string | null> {
   const file = e.target.files?.[0]
@@ -209,7 +215,7 @@ export function OpenSheet({ open, me, onClose }: { open: boolean; me: ResellerMe
                     onChange={(e) =>
                       void readText(e)
                         .then((t) => t !== null && setLines(labelsFromFile(t)))
-                        .catch((err: unknown) => setError(failureText(err, '读不了这个文件')))
+                        .catch((err: unknown) => setError(fileReadText(err)))
                     }
                   />
                 </label>
@@ -309,7 +315,7 @@ export function RenewSheet({ target, onClose, onDone }: { target: RenewTarget | 
                 onChange={(e) =>
                   void readText(e)
                     .then((t) => t !== null && setText(t))
-                    .catch((err: unknown) => setError(failureText(err, '读不了这个文件')))
+                    .catch((err: unknown) => setError(fileReadText(err)))
                 }
               />
             </label>
