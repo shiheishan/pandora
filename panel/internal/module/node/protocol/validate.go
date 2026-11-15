@@ -43,20 +43,16 @@ func validateForm(nodeType string, port int, raw json.RawMessage) (int, map[stri
 		return 0, map[string]string{"protocol_config": "协议配置不能包含重复字段"}
 	}
 
-	// 预留协议（reserved.go）：节点端还没实现，只按 schema 查字段与取值，不经内核翻译与严格校验。
-	if IsReserved(canonical) {
-		version, fields := validateReservedRaw(canonical, raw)
-		if port < 1 || port > 65535 {
-			fields["server_port"] = "端口必须在 1–65535 之间"
-		}
-		return version, fields
-	}
-
 	var stored map[string]any
 	if err := json.Unmarshal(raw, &stored); err != nil || stored == nil {
 		return 0, map[string]string{"protocol_config": "协议配置必须是 JSON 对象"}
 	}
 
+	formFields := map[string]string{}
+	if canonical == "fless" {
+		// 附加入口的表单形状只在翻译补齐之前看得到
+		flessFormProblems(stored, formFields)
+	}
 	kernelShape := toKernelConfig(canonical, stored)
 	// 客户端提示（SNI、跳过证书校验）不归内核校验器管：它是严格解码，见到
 	// 不认识的键就拒。先剥出来单独校验，剩下的再交给它。
@@ -65,6 +61,9 @@ func validateForm(nodeType string, port int, raw json.RawMessage) (int, map[stri
 	challengeFields, _ := takeCertChallenge(canonical, kernelShape)
 	// 客户端专属参数（client_*）同理，只给订阅渲染用。
 	for key, msg := range takeClientParams(canonical, kernelShape) {
+		challengeFields[key] = msg
+	}
+	for key, msg := range formFields {
 		challengeFields[key] = msg
 	}
 	kernelRaw, err := json.Marshal(kernelShape)
@@ -93,7 +92,7 @@ func validateForm(nodeType string, port int, raw json.RawMessage) (int, map[stri
 // tls_settings.allow_insecure 的协议。vless / vmess 只在普通 TLS（tls=1）时用它；
 // REALITY 的 SNI 走 reality_settings.server_name。
 var clientTLSHintProtocols = map[string]bool{
-	"trojan": true, "hysteria2": true, "tuic": true, "anytls": true, "naive": true,
+	"trojan": true, "hysteria2": true, "hy3": true, "fraw": true, "tuic": true, "anytls": true, "naive": true,
 	"vless": true, "vmess": true,
 }
 

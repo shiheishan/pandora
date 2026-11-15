@@ -146,6 +146,8 @@ type liveInput struct {
 	// Covers 与 DoHURL 见 render.Request：伪装域名表与这份订阅专属的私有 DoH 地址
 	Covers map[string]string
 	DoHURL string
+	// PandoraTypes 是请求头 X-Pandora-Core-Types 原文
+	PandoraTypes string
 	// DoHBackups 与 DNSBackups 见 render.Request
 	DoHBackups []string
 	DNSBackups []string
@@ -187,6 +189,8 @@ func liveRequest(in liveInput) render.Request {
 		DoHURL:         in.DoHURL,
 		DoHBackups:     in.DoHBackups,
 		DNSBackups:     in.DNSBackups,
+		PandoraTypes:   render.ParsePandoraTypes(in.PandoraTypes),
+		NodeUID:        in.Row.NodeUID,
 	}
 }
 

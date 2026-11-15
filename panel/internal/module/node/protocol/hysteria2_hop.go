@@ -76,7 +76,7 @@ func Hy2HopInterval(raw string) (time.Duration, error) {
 // NodeHopPorts 取节点存储形状协议配置里的 hysteria2 跳跃端口（Hy2HopPorts 口径）。
 // 别的协议、没填、或存量值解析不了都回 nil：入库前 Validate 已拦过，这里只给同机端口门禁读。
 func NodeHopPorts(nodeType string, raw json.RawMessage, mainPort int) []int {
-	if CanonicalType(nodeType) != "hysteria2" || len(raw) == 0 {
+	if t := CanonicalType(nodeType); (t != "hysteria2" && t != "hy3") || len(raw) == 0 {
 		return nil
 	}
 	var cfg struct {

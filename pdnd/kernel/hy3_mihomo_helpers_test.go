@@ -28,6 +28,13 @@ func hy3InteropImport(t *testing.T, binary, mode string, node clientcore.Node) c
 		format = "sing-box"
 		input = map[string]any{"tag": node.Name, "type": node.Type, "server": s["server"], "server_port": s["server_port"], "password": s["password"], "tls": map[string]any{"enabled": true, "insecure": true}}
 	}
+	if node.Type != "hy3" {
+		nameKey := "name"
+		if format == "sing-box" {
+			nameKey = "tag"
+		}
+		input = map[string]any{nameKey: node.Name, "type": node.Type, "pandora": map[string]any{"version": 1, "settings": s}}
+	}
 	b, err := json.Marshal(input)
 	if err != nil {
 		t.Fatal(err)

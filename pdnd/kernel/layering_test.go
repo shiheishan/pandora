@@ -20,7 +20,7 @@ import (
 // 需要改规则或加例外时，改这里并在提交说明里写理由。
 
 var protocolFilePrefixes = []string{
-	"anytls", "hysteria2", "tuic", "juicity", "mieru", "naive",
+	"anytls", "fless", "fraw", "hysteria2", "tuic", "juicity", "mieru", "naive",
 	"shadowsocks", "shadowtls", "trojan", "vless", "vmess", "proxy",
 }
 

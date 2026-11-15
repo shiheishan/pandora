@@ -69,7 +69,7 @@ func (c Config) validate() error {
 		}
 		names[n.Name] = true
 		if !slices.Contains(SupportedTypes(), n.Type) {
-			return errors.New("客户端当前只支持 hy3 出站")
+			return errors.New("客户端出站类型不支持")
 		}
 		a, err := netip.ParseAddrPort(n.Listen)
 		if err != nil || !a.Addr().IsLoopback() {
@@ -79,8 +79,17 @@ func (c Config) validate() error {
 		if len(n.Username) < 16 || len(n.Username) > 255 || len(n.Password) < 16 || len(n.Password) > 255 {
 			return errors.New("本地 SOCKS5 用户名与密码需为 16–255 字节的随机凭据")
 		}
-		if err := outbound.ValidateHY3Settings(n.Settings); err != nil {
-			return err
+		var settingsErr error
+		switch n.Type {
+		case "hy3":
+			settingsErr = outbound.ValidateHY3Settings(n.Settings)
+		case "fless":
+			settingsErr = outbound.ValidateFlessSettings(n.Settings)
+		case "fraw":
+			settingsErr = outbound.ValidateFrawSettings(n.Settings)
+		}
+		if settingsErr != nil {
+			return settingsErr
 		}
 	}
 	return nil
@@ -97,8 +106,13 @@ type Options struct {
 func SupportedFeatures() map[string][]string {
 	features := make(map[string][]string)
 	for _, typ := range SupportedTypes() {
-		if typ == "hy3" {
+		switch typ {
+		case "hy3":
 			features[typ] = outbound.HY3Features()
+		case "fless":
+			features[typ] = outbound.FlessFeatures()
+		case "fraw":
+			features[typ] = outbound.FrawFeatures()
 		}
 	}
 	return features
@@ -108,7 +122,8 @@ func SupportedFeatures() map[string][]string {
 func SupportedTypes() []string {
 	var types []string
 	for _, typ := range outbound.Types() {
-		if typ == "hy3" {
+		switch typ {
+		case "hy3", "fless", "fraw":
 			types = append(types, typ)
 		}
 	}

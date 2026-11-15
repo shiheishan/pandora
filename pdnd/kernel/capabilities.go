@@ -30,6 +30,8 @@ type Capability struct {
 // registry. A boundary is listed explicitly when a similar-looking transport
 // is intentionally rejected rather than silently delegated to a third-party
 // core. The data comes from nodeapi/protocols (the single source of truth).
+// hy3、fless、fraw 于 2026-11-15 转正；投放仍受面板 proto_*_v1 能力门禁约束。
+// NativeCapabilities 只返回 nodeapi 中 status=stable 的协议。
 func NativeCapabilities() []Capability {
 	described := protocols.All()
 	capabilities := make([]Capability, len(described))

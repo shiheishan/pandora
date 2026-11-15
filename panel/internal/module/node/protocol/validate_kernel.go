@@ -191,8 +191,13 @@ func validateKernelShape(nodeType string, port int, raw json.RawMessage) (int, m
 		if ws := strings.ToLower(strings.TrimSpace(cfg.WildcardSNI)); ws != "" && ws != "off" && ws != "authed" && ws != "all" {
 			fields["protocol_config.wildcard_sni"] = "通配 SNI 只能是 off、authed 或 all"
 		}
-	case "hysteria2":
+	case "fless":
+		validateFlessKernel(fields, port, raw)
+	case "fraw":
+		validateFrawKernel(fields, raw)
+	case "hysteria2", "hy3":
 		var cfg struct {
+			Hy3Mode               string          `json:"hy3_mode"`
 			Network               string          `json:"network"`
 			CertPath              string          `json:"cert_path"`
 			KeyPath               string          `json:"key_path"`
@@ -216,6 +221,7 @@ func validateKernelShape(nodeType string, port int, raw json.RawMessage) (int, m
 		if network := strings.ToLower(strings.TrimSpace(cfg.Network)); network != "" && network != "udp" {
 			fields["protocol_config.network"] = "Hysteria2 仅支持 UDP"
 		}
+		validateHY3Mode(fields, nodeType, cfg.Hy3Mode, cfg.Obfs)
 		if !acme && strings.TrimSpace(cfg.CertPath) == "" {
 			fields["protocol_config.cert_path"] = "Hysteria2 必须提供 cert_path"
 		}

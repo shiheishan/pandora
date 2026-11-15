@@ -161,7 +161,7 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 	// 按 UA 选客户端内核认得的写法。nodes 可能来自 node 模块的进程内缓存、被别的请求共享：只读不改（前处理只改副本）
 	body, contentType, count := render.RenderRequest(liveRequest(liveInput{
 		Format: format, Nodes: nodes, Row: row, UA: ua, Options: d.Render, Extras: ex,
-		Types: req.Types, Filter: req.Filter, Loc: siteLocation(site.Timezone),
+		Types: req.Types, Filter: req.Filter, PandoraTypes: req.PandoraTypes, Loc: siteLocation(site.Timezone),
 		SubscribeURL: subscribeURL,
 		Covers:       covers, DoHURL: dohURLFor(d.DoHBase, req.Prefix, token, subscribeURL, covers),
 		DoHBackups: dohBackupURLsFor(d.DoHBackupBases, req.Prefix, token, covers),

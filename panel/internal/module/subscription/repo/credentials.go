@@ -22,6 +22,7 @@ type PullRow struct {
 	PlanID           uuid.UUID  `gorm:"column:plan_id"`
 	PlanVersionID    uuid.UUID  `gorm:"column:plan_version_id"`
 	ProxyUUID        uuid.UUID  `gorm:"column:proxy_uuid"`
+	NodeUID          int64      `gorm:"column:node_uid"`
 	Status           string     `gorm:"column:status"`
 	PeriodEnd        time.Time  `gorm:"column:period_end"`
 	Permanent        bool       `gorm:"column:permanent"`
@@ -54,6 +55,7 @@ func (r *Repo) PullByTokenHash(ctx context.Context, hash []byte, now time.Time) 
 		       s.plan_id,
 		       s.plan_version_id,
 		       s.proxy_uuid,
+		       s.node_uid,
 		       s.status AS status,
 		       s.current_period_end AS period_end,
 		       s.permanent,

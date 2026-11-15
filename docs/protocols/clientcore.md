@@ -1,4 +1,4 @@
-# Pandora 客户端核心：首批 HY3 接线
+# Pandora 客户端核心：HY3 / Fless / Fraw 开发中接线
 
 状态：开发实现，尚未发行/部署，不代表 Windows/Android App 已接入。协议线格式见 [HY3 基线](hy3.md)。
 
@@ -7,15 +7,18 @@
 ```text
 cmd/pandora-core -> clientcore（回环认证 SOCKS5）
                 -> outbound（现有注册与 TCP/UDP 生命周期）
-                -> hy3wire/client -> 注入 Dialer -> HY3 服务端
+                -> HY3 / Fless / Fraw 共享协议层
+                -> 注入 Dialer / WebRTC 网络 -> NativeCore 服务端
 ```
 
-- 只公布 `hy3`；不注册 Fless/Fraw 空实现。`outbound.Types` 为出站注册表，与服务端入站/面板 reserved 清单分开。
-- 只支持 turbo、可选 FEC/obfs2、显式 TCP fallback；严格拒绝 masque/auto、portpool、MP、adaptive-cc 和 salamander 等尚未接入本入口的能力。
+- 中立config v1入口已接 `hy3`、`fless`、`fraw`，使用各协议实际构造与同一无网络settings校验器。`outbound.Types` 为出站注册表，与服务端入站/面板 reserved 清单分开；客户端types不表示整个协议已完整落地。
+- HY3只支持 turbo、可选 FEC/obfs2、显式 TCP fallback；严格拒绝 masque/auto、portpool、MP、adaptive-cc 和 salamander 等尚未接入本入口的能力。
+- Fless支持standard/asymmetric、direct/ftps/webdav及可选fragment，完整参数见[Fless](fless.md)。显式下行迁移目前仅出站API提供，统一CLI不声明迁移控制能力。
+- Fraw接动态HTTPS/WSS的DataChannel与媒体模式（mode=media，11-15）、TCP/UoT，完整参数见[Fraw](fraw.md)。features列media；预共享不在features里，媒体模式不许预共享信令。CLI通过显式userNetwork提供用户态WebRTC网络，不代表TUN绕行/Android protect完成；内嵌宿主缺少FrawNetworkProvider必须拒绝。
 - TCP fallback 是单独选择的承载，不能叠加 UDP obfs2，也不自动迁移已有连接。
 - Mihomo/Clash Meta 与 sing-box 的单节点扩展导入见 [导入契约](client-input.md)，不是第三方完整配置兼容；Xray 尚无已定义的 HY3 映射，明确拒绝。下列仍是中立启动配置，不能直接用原始第三方 JSON/YAML 代替。
-- 本地监听就绪不代表远端认证完成；首个请求才共享握手，失败后 1 秒内不重复拨号，下一请求可再试，没有无限自主重连循环。
-- TCP/UDP 请求复用一个节点的 QUIC 连接；不同节点不共用身份和 session。
+- 本地监听就绪不代表远端认证完成；首个请求才共享握手。HY3/Fraw失败后1秒内不重复拨号，下一请求可再试；Fless沿用AnyTLS会话池，不承诺相同冷却策略。没有自主改选节点或协议回落循环。
+- TCP/UDP请求复用各协议节点的会话（HY3为QUIC，Fless为AnyTLS，Fraw为WebRTC）；不同节点不共用身份和session。
 
 ## 命令与配置
 
@@ -93,6 +96,12 @@ CLI 失败向 stderr 写单行 JSON `{"level":"error","code":"…"}`，不回显
 - 每组覆盖认证就绪、真实测速及 DIRECT 对照、TCP 上传 FIN 后响应、UDP 64/1200/3000 字节、错误远端凭据/证书 pin 拒绝、核心退出无目标数据/测速失败/手动选择不变。
 - Mihomo 的 SOCKS 入站先回复本地成功，再拨上游，且 v1.19.33 有 5 秒拨号重试期限。因此退出负例检查实际数据和测速，并留 8 秒读截止，不能以本地握手成功判断绕行，也不能凭空要求 3 秒关闭。这不改变 pandora-core 自身 confirmed dial 契约。
 - 证据只覆盖 Linux 回环隔离互通，不证明 Windows/Android App、TUN、外网链路性能、多版本第三方兼容或生产部署就绪。
+
+### Fraw 动态模式独立进程验收
+
+`kernel/fraw_mihomo_interop_test.go`复用同一已核验Mihomo与业务断言。HTTPS、WSS、Mihomo扩展CLI导入、sing-box扩展CLI导入共4组，各3轮race PASS；覆盖真实测速、TCP FIN后响应、UDP64/1200/3000、错凭据/pin及核心退出不绕行、选择不变。首轮客户端制品SHA256为 `871fee030fd27a6a9b581e149f0a40b87e2c8900fb8b2cd06528cec881b308e8`；严格拒null/映射候选补强后的最新版客户端 `766a4ae53fcc18392617140dcc57809811f2edd30b9748a07e65d39046517909` 与测试制品 `3bbf161e0c833f92dd838a96044111a4e0ac97dbe1eed48bd20e6d85ec42d3b6` 摘要核验后，同样四模式各三轮race PASS。
+
+该证据仅覆盖动态DataChannel模式；不是独立Fraw协议实现、预共享或媒体验收。Fless独立进程验收仍未完成：隔离测试机443已被现有服务占用，未停服务、抢端口或放宽生产443约束。
 
 ## 平台边界和剩余工作
 

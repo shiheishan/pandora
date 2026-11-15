@@ -25,7 +25,7 @@ func TestVersionAndArguments(t *testing.T) {
 	if err := json.Unmarshal(output.Bytes(), &v); err != nil {
 		t.Fatal(err)
 	}
-	if v.Core != "pandora" || v.ConfigVersion != 1 || len(v.Types) != 1 || v.Types[0] != "hy3" {
+	if v.Core != "pandora" || v.ConfigVersion != 1 || len(v.Types) != 3 || v.Types[0] != "fless" || v.Types[1] != "fraw" || v.Types[2] != "hy3" {
 		t.Fatalf("版本声明错误: %+v", v)
 	}
 	if len(v.Features["hy3"]) != 6 {

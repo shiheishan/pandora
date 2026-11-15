@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -157,6 +158,10 @@ func (s *Service) deliverableFromRowsLoc(ctx context.Context, rows []repo.Delive
 			break
 		}
 	}
+	// 三协议的能力门：服务器不支持就不进订阅（节点端也不会下发，见 config_docs.go）
+	rows = slices.DeleteFunc(rows, func(r repo.DeliveryNodeRow) bool {
+		return !s.protoSupported(r.ServerID, r.NodeType, []byte(r.ProtocolConfig))
+	})
 	if err := gateHy2Hop(rows, s.hy2HopSupported); err != nil {
 		return nil, err
 	}
@@ -189,6 +194,7 @@ func deliverableFromRows(rows []repo.DeliveryNodeRow, userGroupID *uuid.UUID, no
 		if err := applySS2022ServerPSK(psk, row.ID, row.NodeType, kernel); err != nil {
 			return nil, fmt.Errorf("node: 节点 %s: %w", row.ID, err)
 		}
+		applyFlessScope(row.ID, row.NodeType, kernel)
 		if row.SelfCertFingerprint != "" && protocol.CertMode(row.NodeType, kernel) == protocol.CertModeSelf {
 			kernel["cert_fingerprint"] = row.SelfCertFingerprint
 		}

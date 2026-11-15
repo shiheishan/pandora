@@ -52,6 +52,21 @@ var xboardRename = map[string]map[string]string{
 		// 校验器才发现内核那边 Obfs 是 map[string]any、还要求 type 必须是
 		// salamander——那条映射会把对象压成字符串，把好好的配置改坏。
 	},
+	// hy3 与 hysteria2 同一套字段，只多 hy3_mode（两边同名，透传）。
+	"hy3": {
+		"bandwidth_up":                "up_mbps",
+		"bandwidth_down":              "down_mbps",
+		"tls_settings_server_name":    "server_name",
+		"tls_settings_allow_insecure": "allow_insecure",
+	},
+	"fless": {
+		"reality_settings_public_key":  "public_key",
+		"reality_settings_private_key": "private_key",
+		"reality_settings_short_id":    "short_ids",
+		"reality_settings_server_name": "server_names",
+		"reality_settings_dest":        "dest",
+	},
+	"fraw":    {"tls_settings_server_name": "server_name"},
 	"vless":   xboardStreamRename,
 	"vmess":   xboardStreamRename,
 	"trojan":  xboardStreamRename,
@@ -246,6 +261,23 @@ func applyKernelShapeFixups(nodeType string, cfg map[string]any) {
 		normalizeRealityLists(cfg)
 	case "anytls":
 		normalizeRealityLists(cfg)
+	case "fless":
+		// 线协议版本与外层安全固定（docs/protocols/integration.md）；附加入口补齐主入口的 REALITY 参数。
+		cfg["security"] = "reality"
+		cfg["wire_version"] = 1
+		normalizeRealityLists(cfg)
+		expandFlessListeners(cfg)
+	case "fraw":
+		cfg["wire_version"] = 1
+		cfg["tls"] = true
+		if _, has := cfg["mode"]; !has {
+			cfg["mode"] = "datachannel"
+		}
+		if v, ok := cfg["candidate_ips"]; ok {
+			if _, already := v.([]any); !already {
+				cfg["candidate_ips"] = asStringSlice(v)
+			}
+		}
 	case "shadowtls":
 		// 握手目标的端口折进 server（host:port）。节点端拿 server（其次
 		// handshake_server）当握手目标，没带端口时补 raw 里的 server_port——

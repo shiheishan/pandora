@@ -202,9 +202,9 @@ func ECHUnsupportedReason(nodeType string, kernel map[string]any) string {
 			return "只有开启 TLS 的节点能用 ECH"
 		}
 		return ""
-	case "hysteria2", "tuic", "juicity":
+	case "hysteria2", "hy3", "tuic", "juicity":
 		return "QUIC 类协议暂不支持 ECH"
-	case "shadowsocks", "socks", "http", "mieru", "shadowtls":
+	case "shadowsocks", "socks", "http", "mieru", "shadowtls", "fless", "fraw":
 		return "该协议不支持 ECH"
 	default:
 		if canonical == "" {

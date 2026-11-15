@@ -49,7 +49,8 @@ const UsersChunkSize = 500
 const UsersDeltaMax = 5000
 
 // panelFeatures 是面板支持的可选能力。
-var panelFeatures = []string{FeatureUsersDelta, FeatureUpgradeV1, FeatureDefenseV1, FeatureHy2Hop}
+var panelFeatures = []string{FeatureUsersDelta, FeatureUpgradeV1, FeatureDefenseV1, FeatureHy2Hop,
+	FeatureProtoHY3, FeatureProtoFless, FeatureProtoFraw, FeatureFrawMedia}
 
 // 会话结束的原因（传输层译成 gRPC 状态码）。
 var (
@@ -297,10 +298,10 @@ func (m *Sessions) OpenInstanceVerified(ctx context.Context, serverID, instanceI
 		inst = map[uuid.UUID]*Session{}
 		m.byServer[serverID] = inst
 	}
-	hopBefore := sessionsSupportHy2Hop(inst)
+	hopBefore := sessionsGatedFeatures(inst)
 	old := inst[instanceID]
 	inst[instanceID] = s
-	hopChanged := hopBefore != sessionsSupportHy2Hop(inst)
+	hopChanged := hopBefore != sessionsGatedFeatures(inst)
 	m.mu.Unlock()
 	if hopChanged {
 		m.markDirty(false, true)
@@ -354,9 +355,9 @@ func (m *Sessions) unregister(s *Session) {
 	m.mu.Lock()
 	hopChanged := false
 	if inst := m.byServer[s.serverID]; inst[s.instanceID] == s {
-		hopBefore := sessionsSupportHy2Hop(inst)
+		hopBefore := sessionsGatedFeatures(inst)
 		delete(inst, s.instanceID)
-		hopChanged = hopBefore != sessionsSupportHy2Hop(inst)
+		hopChanged = hopBefore != sessionsGatedFeatures(inst)
 		if len(inst) == 0 {
 			delete(m.byServer, s.serverID)
 		}

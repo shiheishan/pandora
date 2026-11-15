@@ -36,6 +36,16 @@ const FeatureDefense = "defense_v1"
 // FeatureHy2Hop 是 Hello 里「能监听 Hysteria2 跳跃端口」的能力名。
 const FeatureHy2Hop = "hy2_hop"
 
+// FeatureProtoHY3、FeatureProtoFless、FeatureProtoFraw 是 Hello 里「能运行该入站」的能力名，
+// 面板要求服务器每个在线实例都报了才投放该协议的节点（docs/protocols/integration.md）。
+const (
+	FeatureProtoHY3   = "proto_hy3_v1"
+	FeatureProtoFless = "proto_fless_v1"
+	FeatureProtoFraw  = "proto_fraw_v1"
+	// FeatureFrawMedia 表示 fraw 入站能跑 mode=media（docs/protocols/fraw.md 5.2）；面板据此放行媒体模式节点。
+	FeatureFrawMedia = "fraw_media_v1"
+)
+
 // FeatureAccess 是 Hello / Welcome 里「能收发访问留证上报」的能力名（docs/pdnd-access-log.md）。
 const FeatureAccess = "access_v1"
 

@@ -8,6 +8,108 @@
 
 ---
 
+## 2026-11-14 Fless / Fraw 优先完整落地（用户「先把 fless fraw 完全开发完毕落地」，确认 Fraw「对，就是它」）
+
+- 方向调整：先完成 Fless、Fraw，原 Windows/HY3 优先顺序暂缓。Fraw 明确对应历史提交 `1c12e10d2`《三协议开发手册》第三篇 WebRTC 音视频隧道，产品独立标识为 `fraw`；之前「Fraw 无已核实来源」被本条取代，不代表 wire 已冻结或实现已完成。
+- Fless 沿用历史已确认目标（设计 `d9cc19377`、下行补充 `e5e230c29`）：443 + REALITY、收编 Wless 的 ftps/webdav/direct、AnyTLS/UoT、standard/asymmetric、上下行独立票据、下行迁移、可选首包分写。先贯通基础路径是实施顺序，不得将其当全功能完成。
+- Fraw 目标保留 ICE/DTLS、DataChannel 与 SRTP 媒体承载、认证信令及预共享 ICE 设计、TCP/UDP 和可配置整形。复用成熟 WebRTC 栈，不自写密码协议；旧文档的 QoS/不可识别保证、207 隧道升级、HMAC/HKDF 混称、只换 socket 即无损迁移等表述需按实际机制纠正，不作为完成判据。
+- 现状：统一核心前两批已本地提交 `86a794215` / `f8d9ea50f`，后者含官方 Mihomo 六组各三轮互通；Fless/Fraw 尚未在本分支实现，面板继续预留。下一步冻结工程方案，再按双端、面板、真实互通和资源门禁逐项实施。
+- 边界：本次确认是命名与开发顺序，不自动授权线上部署、推送、并 main、UA/订阅上线、TUN 或覆盖正式客户端。回滚本轮文档可单独撤回；没有新增运行时行为。
+
+## 2026-11-14 两协议执行首批（用户「开始做开发计划执行直到完成目标」，开发中未提交）
+
+- 已新增 Fless 三种 carrier 编解码、真实 AnyTLS 客户端会话、子流内逐目标确认和方向 FIN、standard 出站与开发中 NativeCore 入站。保留原 AnyTLS 帧语义，不改普通 AnyTLS 的关闭规则；WebDAV 路径使用能力发现 + 合法 CONNECT，不把 207 当升级。尚未接默认服务端注册表、统一 CLI 或面板 stable，不代表完整落地。
+- 已验证：Go1.26.10 原生 REALITY TCP 正负例/半关闭/取消3轮、Fless共享层和真实AnyTLS会话3轮、原 HY3出站3轮、Linux kernel vet通过。首次真实集成三carrier的TCP通过、UDP因误拒UoT内部端口0而失败；分离内部UoT入口与普通目标校验后，Linux隔离真实TCP/UDP/计量/删用户及分层3轮通过。仅本机编译制品、测试机回环运行，没有改变在跑的服务。
+- Fraw 固定 Pion WebRTC v4.2.26，MIT，核对官方证书验证公告修复范围；本机直连下载超时后，经现有本地代理下载成功。错指纹负例曾因failed/closed终态竞态失败；核对源码后改为记录同步DTLS认证失败事件，不读关闭后的终态，标准DataChannel/RTP、网络拒绝及错指纹拒绝共3项各10轮通过，未关闭证书验证。RTP负载只是虚构传输探针，不是可解码媒体。
+- 尚未验证/完成：Fless配置严格类型/资源收敛及安全回归、非对称/票据/迁移、Fraw认证信令/预共享/媒体、CLI导入/面板闭环、独立端/真实Mihomo/长期资源门禁。下一步先补首批缺口；未推送、合main、部署、改UA或启TUN。
+
+## 2026-11-14 两协议执行续作恢复点（开发中，未提交）
+
+- Fless standard 三carrier双端真实TCP/UDP/计量/撤销已有Linux三轮通过；共享层与双端各三轮race通过（后续提取公共帧/UoT桥后需再验）。补AnyTLS认证/目标写取消、可选256子流上限与10秒目标头期限，普通AnyTLS缺省不变；相关回归3轮及Linux lint 0 issues。数据帧与包长守卫已提取 `internal/streamframe`，服务端共用UoT桥 `kernel/stream_uot.go`，避免两协议复制。
+- Fraw新增动态HTTPS挑战认证信令（绑定身份/SDP、一次性30秒挑战、容量1024、在途32）、显式注入Pion网络和本地/远端候选过滤、64通道限额、取消名额回收与关闭等待；真实TLS信令→3条通道小缓冲读大消息、真实目标TCP/FIN/拒绝、重放/非法字段/明文/重定向拒绝已通过；信令/Peer前一版Linux race3轮通过、当时lint0。最新改动还需重跑，不泛化为Fraw完整实现。
+- Fraw开发中NativeCore入站 `kernel/fraw*.go`：用户ID作信令标识、UUID作秘密，认证凭据摘要绑定到建立会话时快照，复用userSessions/online/计量/限速与DataPlane；真实TCP/UDP64/1200/3000、计量/设备归并/撤销立即断线已在Linux隔离回环各3轮通过，Fless三carrier及分层回归同轮通过。出站 `outbound/fraw.go` 要求Dialer显式实现FrawNetworkProvider，HTTPS证书默认验证或DER pin、候选IP白名单、共享惰性会话；尚未验完整出站链。
+- 保持开发边界：Fless/Fraw未进默认服务端注册表、clientcore实际types和面板stable。尚缺非对称/票据/迁移、Fraw媒体/预共享/WebSocket、面板及导入、实际Mihomo/独立端与长期资源门禁。现有新适配器尚只有集成测试装配，不能作为可发布收尾；完成生产装配前不得宣称deadcode门禁通过。
+- 工具：Go1.26.10便携Windows；golangci-lint须由Node子进程设Windows PATH为 `C:/Users/AUAS/Tools/go1.26.10/go/bin;C:/Windows/System32`，Git Bash冒号PATH及双反斜杠字符串均未生效。测试制品本机交叉编译，仅在既有授权隔离目录回环nice19执行，不碰在跑服务。没有推送/并main/部署/UA/TUN操作。
+
+## 2026-11-14 两协议基础链路与关闭补强（开发中，未提交）
+
+- 完整Fraw出站→NativeCore（不再只直接调用Peer）经实际HTTPS叶证书钉扎、ICE/DTLS、DataChannel，TCP上传FIN后响应、UDP64/1200/3000、计量/设备归并/撤销断线，Linux隔离回环各3轮通过；Fless三carrier与分层同轮通过。此版本验收不含后续新增关闭修复。
+- Fraw只在ICE/DTLS实际连接后发布共享会话，未协商Peer15秒关闭；配置拒绝空查询、空/零/越界端口。新增默认不可信证书/错误pin不发送认证请求、单等待者取消不取消共享握手、Close打断信令及等待者、真实15秒回收负例，专项3轮通过。
+- Fless并发Close提前返回、AnyTLS清理任务Close后仍睡30秒，均以失败负例复现；增加共享关闭完成通知及可取消ticker，修后共享两协议/AnyTLS全子包3轮通过。当前Linux lint0，最新内核/出站race制品已编译，尚待运行；Windows出站全包因既有sendmsg用例不支持失败，不能记为全包通过。
+- Pion直接import对应依赖改为direct声明，版本未变。未完成项不变：非对称/票据/迁移、WebSocket/预共享/媒体、统一核心/面板接线及完整互通资源门禁；协议继续reserved。没有提交、推送、合main或部署。
+
+## 2026-11-14 WebSocket信令与用户凭据补强（开发中）
+
+- 新增WSS `/signal`，复用HTTPS挑战、身份/SDP证明、凭据快照和完整SDP交换，32在途/128KiB/15秒；显式signaling选择、不自动回退，不声称trickle ICE。正常认证、错口令、非法/超长首帧、跨来源及重定向拒绝3轮通过，最新相关lint0。两条旧HTTPS负例原先未设Content-Type只到入口拒绝，已补正确头并重验，不能继续沿用旧测试的深层覆盖说法。
+- Fless换凭据负例在Linux确实失败：旧凭据还留在表内、旧会话未关闭。已按用户ID替换旧凭据、拒绝重复/跨用户凭据归属、串行发布与撤销；Fraw用户发布与撤销也串行化并拒绝重复ID。增加真实三carrier换凭据→旧会话断线→新凭据往返→删用户断线测试，最新v8制品尚待隔离验收。
+- 已完成的阶段版本证据：内核race-v4真实集成3轮、Linux出站全包race1轮通过。后续WebSocket/凭据改动不能沿用v4证据。v5编译失败被组合命令末项成功遮蔽，输出已核实、该制品不可用；之后改用&&和新制品名。公开gitleaks扫描flesswire/frawwire/outbound/kernel/streamframe无泄漏，不代表全部私有规则或最终提交门禁已过。
+- v8新证据：内核全部Fless/Fraw专项（含三carrier换凭据恢复、Fraw HTTPS/WSS真实TCP/UDP、凭据/撤销/分层）race3轮通过，frawwire全包race3轮通过。公共帧固定hex Golden发送/逐字节读取及出站专项3轮通过。之后补父ctx取消监听、WSS处理者Close等待及目标拒绝→OnConnError，v10回收负例尚待运行，不外推v8结论。当前相关lint0、773个非豁免Go文件≤800行、AnyTLS公开秘密扫描无泄漏；Windows/Linux客户端构建通过且生产依赖未引kernel/node/certs/upgrade或第三方内核，不代表CLI已公开新协议。
+- v12基础阶段收尾：内核专项race三轮通过（父ctx取消监听/握手、等待首帧WSS关闭、目标拒绝真到OnConnError、Close后会话/设备清零），普通AnyTLS独立sing-anytls客户端plain/TLS/大写入/SYNACK/UoT三轮通过；既有统一核心/导入/CLI回归通过。v10上传未完成即执行报Text file busy，没有把它当测试失败；后续串行构建上传执行，v11两端SHA256一致。
+- 完整目标仍未完成，默认服务端/统一核心/面板继续不宣称两协议就绪；没有提交、推送或线上变更。
+
+## 2026-11-14 Fless非对称逻辑流（开发中，未提交）
+
+- 新增版本化114字节方向票据，绑定作用域/用户/会话/方向/代次/时间/nonce，HKDF-SHA256派生方向密钥、HMAC认证；Node标准密码库独立固定向量、逐字节篡改/时效/跨服务负例通过。原子配对与重放、每用户16/全局256会话、8192项重放/结束记号，准入失败不换旧路径；未接业务前不把随机ID当授权。
+- 新增有界下行回放（每会话1MiB/256记录、owner32MiB）、offset/ACK/FIN/FINACK与接收去重。全双工负例抓到ACK排在上行数据后互锁，已改下行反向独立ACK；Relay返回立即Close截断缓存响应，已加FIN确认与EOF终态保留。非法帧误判断路、过期写截止漏检、已取消迁移拆旧路都有先红后绿证据。
+- 逻辑流真实TCP目标2MiB迁移保持一次目标连接、票据握手双路径连续三次迁移、撤销/取消/失败回收，局部三轮通过；含FINACK方向race-v4及含会话管理器双端race-v5均Linux三轮通过，相关lint0。上述不是REALITY/AnyTLS/NativeCore非对称完整证据。
+- 最新已接开发中入站/出站：显式topology/scope/user_id/独立downlink安全参数、票据与内层AnyTLS用户ID一致性、撤销关闭逻辑owner；摘要核验后的v2内核race三carrier×standard/asymmetric真实TCP/UDP关联迁移/换凭据/撤销/身份拒绝三轮通过。v3摘要核验后内核race3轮通过：三carrier真实TCP 2MiB下载中途迁移且目标不重建、UDP原关联继续往返。无流量下行断开进入恢复窗口、30秒到期回收的生产sweep负例局部3轮通过。当前单owner入口，不宣称跨进程/跨机转发已完成；面板、CLI仍不公开新协议。未提交、推送、合main或部署。
+
+## 2026-11-14 Fless迁移取消与持续传输补强（开发中，未提交）
+
+- 排队迁移原用普通mutex，已复现等待期间无法响应请求取消；改为可取消的单令牌准入，排队、旧读者退出和新路径协商共用15秒总期限。排队取消不拆旧路径，进入换路后的不确定失败仍终止逻辑会话，不重拨目标。
+- Go1.26.10 Fless共享包全包3轮通过，Linux race-v6摘要核验后全包3轮通过，包含4MiB双向持续流八次迁移、八路并发迁移、请求取消/排队截止/会话关闭、无流量下行恢复窗口回收；相关vet及lint0。随后race-v7摘要核验后三轮通过，新增逐字节切断帧头/负载后从已消费offset恢复，以及逻辑读者阻塞时迁移取消/回收；该取消用例曾因要求特定net.ErrClosed失败，核实pipe关闭约定后允许io.ErrClosedPipe，未改生产关闭行为。持续迁移最初的测试处理者未做CloseWrite导致截断，修正夹具后通过，未将该夹具问题冒充生产修复。
+- 真实REALITY/AnyTLS/NativeCore链路新增连续下载四次迁移测试；摘要核验后的内核race-v4三轮通过，覆盖三carrier×standard/asymmetric，下载逐字节一致、目标只连一次、原UDP关联继续往返及凭据撤销。跨进程/跨机、首包分写、Fraw预共享/媒体、核心/面板与最终资源门仍未完成。不提交、不推送、不合main、不部署。
+
+## 2026-11-14 Fless同owner多入口（开发中，未提交）
+
+- 非对称适配器新增additional_listeners（最多3个附加独立IP，产品端口仍443）；各入口独立REALITY密钥、SNI、short-id与carrier，共用用户表、owner、预算及计量；任一监听失败清理已开入口，关闭等待全部入口。跨进程/跨机仍未实现，不用同scope冒充共享状态。
+- 真实双入口不同安全参数/carrier的TCP/UDP/迁移/撤销，Linux race-v1三轮通过。空值负例复现carrier/xver的null被JSON解码为零值后错误接受，修为逐项严格解码、拒任意层null；映射IP先Unmap再判通配/组播/重复。最新race-v3摘要核验后三轮通过，含20次多入口启动关闭与一次不完整装配失败清理；相关vet/lint0、独立运行既有行数守卫通过。Windows全主包因既有syscall限制无法编译，未记为全包通过。
+- 同用户16个独立客户端池/owner会话的真实双入口迁移、16个目标连接不重建、设备归并与精确应用字节计量，摘要核验后的race-v5三轮通过；v4有测试字段/数值类型编译错误，未运行、不可作为通过证据。最新race-v6摘要核验后三轮通过，进一步验证第17个逻辑会话及时拒绝、原16会话继续迁移与精确计量，以及第二入口绑定失败关闭首入口但不影响被占用的原监听。剩余跨机、首包分写、Fraw预共享/媒体、核心/导入/面板、独立Mihomo与长期资源门未完成；未提交、推送、合main或部署。
+
+## 2026-11-14 Fless可选ClientHello分写（开发中，未提交）
+
+- 客户端主路径与downlink分别支持严格布尔fragment，默认关闭；仅把首个完整ClientHello TLS记录按64字节边界分成两次Write，后续不拆、不延时、不改TLS字节或认证。失败不回退、不重拨；不承诺对应TCP分包或规避效果。
+- Go1.26.10出站专项三轮通过（字节/次数、非ClientHello拒绝、第二段错误、请求取消、非法开关类型）；内核制品SHA256核验后，fragment-kernel-v1三轮race通过，覆盖三carrier standard关闭与asymmetric双方向开启、16独立会话迁移/精确计量、限额、TCP/UDP、撤销。相关vet/lint0、行数守卫/客户端依赖边界通过。补充两段短写专项三轮通过；fragment-kernel-v2摘要核验后三轮race通过，上/下行错公钥、short-id、SNI均无法到达业务目标。既有clientcore/clientinput/CLI/jsoncheck回归和Windows/Linux客户端build通过；不代表统一核心已公开两协议。
+- 尚缺跨进程/跨机owner受信链、长期资源及独立Mihomo、Fraw预共享/媒体、统一核心/导入/面板；协议继续开发中，不称完整落地。没有提交、推送、合main或线上操作。
+
+## 2026-11-14 Fless受信owner转交链（开发中，未提交）
+
+- 新增entry/owner内部角色：入口独立REALITY/carrier，方向流经专用TLS1.3 mTLS、CA链+叶摘要白名单、ALPN及scope绑定转交同一个owner；入口不拥有第二张配对表、不拨业务目标，用户授权/撤销/应用计量仍由owner负责。内部来源只取入口观察的socket，固定有界前言传递，专用PKI不复用面板节点身份。
+- 空闲TLS关闭会等不读对端的close_notify，已负例复现并改为先关物理socket；这不代表逻辑FIN。共享层全包3轮、Linux relay-race-v1摘要核验后三轮通过，含认证/错CA/错pin/错主机名/错scope/畸形前言/取消及迁移收尾；相关vet/lint0。
+- NativeCore正常启动已装配两角色，证书读取与内部监听失败整体回收；内部TCP端口进现有进程级占用表。relay-kernel-v3摘要核验后三轮race通过（3carrier×standard/同owner双入口/mTLS转交入口，16独立会话迁移/精确计量、第17拒绝、TCP/UDP及撤销、启动失败清理、既有端口回归）。随后新增owner独立子进程回归，测试PKI只经stdin传递；本机三轮及摘要核验后的Linux relay-process-race-v1全包三轮通过，16会话并发迁移、字节一致、处理者只启动16次，结束后会话和回放预算归零。这证明独立进程，不是跨机器验收。
+- 内部端口冲突明确返回实际内部端口的PortInUseError，不被外层误报443；relay-kernel-v4摘要核验后三轮race通过。完整NativeCore双进程三carrier、16个目标连接迁移不重建、owner精确计量及入口零计量，native-process-v1摘要核验后三轮race通过。双进程UDP64/1200/3000原关联迁移、owner撤销立即断线与分用户计量，native-process-v2摘要核验后三轮race通过；入口没有用户计量与在线设备，owner关闭后两用户会话/设备清零。
+- 强化中继安全负例：发送完整方向请求并断言服务端主动拒绝，不用客户端超时关闭冒充拒绝；relay-process-race-v2摘要核验后共享层全包三轮race通过。
+- 行数守卫/公开规则秘密扫描通过。仍缺跨机与长期资源、Fraw预共享/媒体、核心/导入/面板/独立Mihomo；面板内部端口保存门禁与能力投放待接，不转stable。未提交、推送、合main或部署。
+
+## 2026-11-14 Fraw预共享完整参数与Peer（开发中，未提交）
+
+- 固定Pion ORTC探针以序列化ICE候选/凭据、显式ICE与DTLS互补角色、证书指纹、SCTP参数实现无SDP交换DataChannel，正常/错指纹/取消三轮通过；不依赖公共STUN/TURN，不等于订阅分发或完整产品模式已接。
+- 新增逐用户/作用域/会话/角色/最多5分钟有效期的认证参数描述与PreparePreshared/Start，候选需显式宿主地址策略，复用Peer的通道边界/64名额/关闭/请求处理。null解成零值后绕过规范化MAC的负例已复现，解码前拒任意层null；已取消Start消耗资格的负例已修，进入建链后的失败仍关闭、不重试。
+- 真实Peer子流、一次建链、八路并发仅一次成功、正确MAC错DTLS指纹拒绝、身份配对、取消/关闭/到期及严格描述专项三轮通过；Pion建链前GetCapabilities返回0，改发布实际配置的16384接收上限。相关vet/lint0、行数/公开秘密扫描通过。最新Linux preshared-race-v2制品摘要核验后全包三轮race通过，含动态HTTPS/WSS原有回归；不沿用修复前v1制品。
+- 新增PresharedRegistry准备表（记录1024、活动128、每用户4），原子消费scope/session，撤销/改凭据关闭准备或活动Peer，结束ID留到描述失效。查凭据期间撤销被旧准备请求越过已负例复现，常数空间撤销纪元修复后专项三轮通过。并发准备/到期清理/关闭中断专项三轮通过；含纪元但不含这批新测试的registry-race-v1仅已构建、未运行，不作为通过证据；registry-race-v2摘要核验后Linux全包race三轮通过，包含动态信令/Peer原有回归。
+- 结束记录保留整个Peer/取消函数/凭据摘要的负例已复现，改为结束时清掉引用、仅保留失效记号，整体Close清空记录；准备表专项三轮通过，最新registry-race-v3制品SHA256为996d23892941c78a83b0fab3fdd88ef14080afd26f0922b51a565eda0a51a677，远端摘要核验后Linux全包race三轮PASS，包含该修复；不包含随后新增的独立MAC向量。
+- 独立预共享MAC向量已由Node标准crypto计算、Go核对，向量及准备表/Peer专项三轮通过。首次失败原因是Node把Pion实际数字枚举protocol=1、DTLS role=2误写字符串；修的是独立夹具，不改认证算法。公开生成器/完整输入/hex输出已登记vectors文档；单例不等于整体wire冻结。
+- 补准备表总活动128个真实Peer、1024条结束记录准入及候选收集中请求取消/撤销/关闭，专项三轮通过。Peer满额/关闭仍先构造DataChannel、Close未等待构造两处均先红后绿：构造前占名额，opening与入站共享64上限，Close等待在途Open；Peer/预共享专项三轮、64并发准入专项三轮及vet/lint0通过，Linux admission-race-v2摘要核验后全包race三轮PASS（SHA256 1615ccc2dadd2414715aeab0186cf9ad22f7d8edd5d61e0655765e4ee69e0df5），含最新独立向量与并发构造测试；真实Fraw HTTPS/WSS/直接Peer TCP/UDP、目标拒绝/撤销与生命周期Linux kernel-v1 race三轮通过；Linux出站全包race三轮通过。Windows统一核心/导入/CLI/公共帧及Fraw出站三轮通过，但outbound全包的TestGuardedUDPBatchDropsPrivateDestinations因sendmsg未在Windows实现失败，未改无关代码，不能记Windows全包通过。Pion Detach移除对象列表，但未detach历史/ID长期成本仍未验，不称已全面有界。
+- 出站/NativeCore/分发接线未完成；不将探针/Peer/准备表当预共享完整落地。媒体、整形、核心/面板、独立端和长期资源仍未完成，未提交/推送/部署。
+
+## 2026-11-14 Fless/Fraw统一客户端入口（开发中，未提交）
+
+- clientcore config v1已接Fless standard/asymmetric三carrier与Fraw动态HTTPS/WSS DataChannel；预检复用出站同一解析器，先验全部节点再绑定。types/features只公布已实现模式，不含Fraw预共享/媒体/stable，面板仍reserved。clientinput已加入显式Pandora version/settings扩展：Fless/Fraw各自强类型转换后输出中立JSON，HY3原字段与口令字节保持不变；导入/核心/CLI三轮通过，protocol-import-kernel-v1摘要核验后Linux三轮race通过，含Fless三carrier×两导入格式、Fraw HTTPS/WSS导入、原standard/asymmetric/relay/撤销与分层回归（SHA256 4dae83b770f52e6464d1489b89bce84d3432c02d05fdf35b2d60f14b31bc7267）；不是外部Mihomo进程。
+- CLI显式装配仅用户态WebRTC网络，嵌入宿主仍须提供完整网络能力，缺失拒绝，不声称Android protect/TUN绕行。核心/CLI预检三轮通过，Windows/Linux客户端构建和实际--version已验。
+- 新增认证SOCKS5→统一核心→NativeCore集成：v1因测试接口类型编译失败，修正后v2仅构建未运行；v3三轮复现两协议UDP关联都被拒绝，TCP已走通。根因是核心创建UDP关联时没有初始目标，协议却要求非零目标。共用UDPAssociationDestination规范化空/unspecified:0为0.0.0.0:0，只对多目标关联生效，TCP及UoT IsConnect仍需非零目标，每包路由校验不变；v4已确认UDP关联/真实数据可用，但测试夹具沿用的SOCKS封装把报头计入WriteTo长度、不监听控制TCP关闭，导致Fraw长度断言与撤销断线断言失败；改夹具为有界负载计数、由控制TCP关闭UDP并等待收尾，v5制品摘要核验后五组链路各三轮race PASS：Fless三carrier与Fraw HTTPS/WSS，真实TCP半关闭、UDP64/1200/3000、目标拒绝、计量/设备归并和撤销主动断线；SHA256 a066584e9321dc9f5402c770588d49361e59b447ca7521edfc6281b9e72e8d0e。不代替外部Mihomo/跨机器验收。
+- 最新共享层/核心/CLI普通回归通过，相关lint0；独立Mihomo验收复用既有实际进程/测速/FIN/UDP/错误凭据/pin/退出不绕行断言，新加Fraw HTTPS/WSS及两种CLI导入模式，带interop_mihomo标签lint0；fraw-mihomo-kernel-v1摘要核验后四模式各三轮race PASS，含真实测速/TCP FIN/UDP64、1200、3000/错凭据和pin/退出不绕行及选择不变。客户端制品SHA256 871fee030fd27a6a9b581e149f0a40b87e2c8900fb8b2cd06528cec881b308e8，测试制品SHA256 7379e580ffa29e58921d3223d202e1834b97f8dd088b0e5f32827088f6dab048；clientcore全包Linux race三轮PASS（制品SHA256 33a7dd83cd5e5d5adbbcaca5140c4b6b3c75c43f367b739bd32294f7d1019a04）；共用夹具的HY3六模式回归首次因Git Bash转换远端环境变量路径而在制品校验处失败，未执行业务用例，禁用路径转换后六模式各三轮race PASS，未修改HY3生产协议行为。测试机443被既有服务占用，不停服务/不抢端口，Fless独立进程验收仍未做；Fraw使用回环随机端口，不改变生产配置规则。预共享分发、媒体、面板与长期资源仍未完成，未提交/推送/合并/部署。
+
+## 2026-11-14 新客户端入口严格校验补强（开发中，未提交）
+
+- 直接中立配置仍能用显式null落入Fless默认carrier/short-id/topology或Fraw默认信令/信任设置，已由负例复现；新增可选jsoncheck.ObjectNoNull供两协议及新扩展导入共用，不改变Object及HY3原有契约。
+- Fraw候选先Unmap再检查通配/组播/链路本地与去重，映射通配与映射重复负例先红后绿；候选白名单依旧必须显式提供，不放宽远端网络策略。
+- jsoncheck/导入/核心/CLI与两协议出站专项三轮通过，带interop_mihomo标签lint0、Linux受影响包vet与Windows/Linux客户端构建通过。最新protocol-validation-kernel-v1与客户端制品分别核验SHA256 3bbf161e0c833f92dd838a96044111a4e0ac97dbe1eed48bd20e6d85ec42d3b6 / 766a4ae53fcc18392617140dcc57809811f2edd30b9748a07e65d39046517909 后，Fless真实链路（含两格式导入/非对称/转交）、Fraw真实链路、Fraw独立Mihomo四模式及分层均三轮race PASS。此为严格校验修改后的证据；最新Linux节点端生产构建也通过（Go1.26.10）。预共享宿主分发/媒体/面板/跨机器与长期资源仍未完成。
+
+## 2026-11-15 Fraw预共享宿主接线（开发中，未提交）
+
+- 预共享宿主薄适配已拆入kernel/fraw_preshared.go：准备对象纳入与动态Peer共用128名额；Start在任何网络握手前验证/消费描述并登记用户会话，复用设备/计量/撤销；处理器只允许预共享启动前单次绑定，registry指针锁内快照，关闭等待在途请求。已修测试残留io.EOF与拆文件漏time导入两次编译失败。共享层全包普通三轮通过；kernel-v2（SHA256 884dbaf4144327d0438c929ccfe443f832b7ec717057e72ce4f4b555c5fb4f2f）远端摘要核验后，真实预共享TCP FIN/UDP64、1200、3000/计量/设备/重放/撤销及动态全部模式、scope拒绝/关闭、WSS父取消/分层三轮Linux race PASS。随后接入开发中HTTPS短期可信分发challenge→prepare→start→watch，凭据快照/完整描述/防重放/篡改/候选筛选及撤销主动关闭均有回归；kernel-v9（SHA256 64076d34fc93a67f85eac08216ccab9b4dade5425f0c8ea92581017f32d07a3f）远端摘要核验后三轮Linux race PASS。它不是离线长期订阅或零信令；媒体/面板/独立预共享对端/长期资源仍未完成，不能宣布产品闭环。
+- 当前修稳范围已完成：启动锁平衡、registry指针同步、握手前用户会话登记、关闭等待在途请求、动态/预共享共用活动名额。共享层/客户端/入口和golangci静态检查通过；Windows outbound全包仍因既有sendmsg未实现失败，不能记全绿。阶段1媒体可行性闸门已完成：Pion RTP/RTCP/SRTP 依赖仅提供传输底座，仓库没有真实 codec 编解码实现；现有 webrtc_probe 只做虚构 VP8 payload 字节回环，本机也没有 ffmpeg/GStreamer/Opus/VPX 工具。因此真实可解码媒体记为阻断，不伪造媒体、不把 RTP 回环当支持。Fraw开发中面板草稿schema已补齐 wire_version/mode/signaling/endpoint/user/password/candidate/local-candidate 字段、敏感键和表单说明；schema定向测试通过。NativeCapabilities仍明确排除 reserved fless/fraw。新增Fraw重复启停20次资源回收测试，Linux race制品SHA256 9c63f7760a2437ffbab98a0932531bc0ecc9a2f403776c405edeb5d276dd98af，远端三轮PASS。独立预共享对端、跨机、30分钟长并发、完整FD/heap/RSS闸门仍未完成；不转stable、不提交/推送/合并/部署。
+
 ## 2026-11-04 ～ 11-11 摘要（从归档提炼，细节去归档查）
 
 - **规模**：7 天 main 进了 529 个提交，新增迁移 00099 → 00139；线上面板 11-07～11-11 部署 81 次。全貌见 `ops-local/reports/Pandora-项目审计报告-2026-11-11.md`（只在维护者本机）。
@@ -321,3 +423,17 @@
   - Fless 不能把 FTPS/WebDAV 草图直接当标准隧道；已记录认证/会话版本/票据编码/非对称配对与迁移的定稿条件。Fraw 当前只有面板预留，不能擅自等同 WebRTC/FakeTCP。两者在本工作树未见实际实现，故不声称 wire v1 已冻结。随后收到客户端会话来源信息并亲自只读核实：历史分支 `refs/heads/claude/nervous-noyce-e608a3`（HEAD `06ffcfda4`）有 Fless 专项设计及早期 FTPS + AnyTLS 服务端样稿；设计晚于样稿，源码端口/默认 TLS/模式与设计不一致，未见 carrier/topology/方向票据/迁移实现，Relay 只是实验配对双向桥，不等同非对称传输。差异写入 Fless 规范第 0 节；未合并代码、未重跑历史分支测试。Fraw 仍缺已核实协议来源。
   - 验证：Go 1.26.10 的 `hy3wire/...`、`internal/nativewire/hysteria2/...` 回归通过；8 份文档相对链接/行数及 TCP/UDP/FEC/fallback 示例字节检查通过，`git diff --check` 通过。示例还不是独立跨实现 Golden 测试。仅文档改动，未提交、未推送、未部署；既有 `cmd/hy3core` 和 client.go 未提交原型保持不动。
   - 11-14 浏览器验收（假后端 + ego-browser）：新建向导列出 16 个协议，末三张是「HY3（预留）」「Fless（预留）」「Fraw（预留）」；HY3 走完三步建成草稿，详情「上线节点」被拦，提示「这个协议是预留协议，节点端还不支持，暂时不能上线」。顺带查出并修了 feat/hy3 上原有的问题：hysteria2 schema 给 `hy3_caps` 标了 `property_types: string`，前端 zod 只认 number/boolean/json/list，整份协议 schema 解析失败、新建向导一个协议都不显示（main 没有这行，不受影响）；删掉这一项（字符串本来就是缺省），重导假后端。之前说「vitest 全过」漏跑了 `nodes.test.ts`（它正因这个解析失败而红），已补跑 `src/admin` 全部 88 个文件通过。
+- 11-15 三协议接入方向（用户定）：目标「完成三个协议的接入pandora面板，pdnd后端，客户端实现pdnd内核」，三协议 = hy3、fless、fraw。
+  - 决定：Fraw 媒体按 SRTP 承载 + 整形做（不引入 codec，如实说明不是可播放视频）；四品牌 Windows/Android 客户端嵌入本轮一起做；HY3 纳入同批转正（合 main、升节点仍逐项问）；测试机用闲置的香港 bage6–12，不新开。
+  - 方案：能力开关（Hello 上报 proto_*_v1，全部在线实例都报才可上线）、修活动节点 PATCH 绕过 reserved、Pandora 专属订阅格式、Chromium 作 Fraw 独立对端。未开工，等长计划确认。
+- 11-15 三协议接入 A/B1/C 落地（本地未提交）：合同 docs/protocols/integration.md；pdnd 注册 hy3/fless/fraw 并上报 proto_*_v1；面板三协议转 stable、删除 reserved 预留机制、加能力门（新建/绑定/换协议 422、上线 409、下发与订阅剔除）。回滚：整批未提交，丢弃工作区改动即可。
+  - 验证：面板 node+subscription 真库 1877 PASS / 0 SKIP（Go 1.26.10，WSL）；PATCH 换协议能力门红绿已验；前端 typecheck、lint+knip、节点 vitest 299 过。pdnd Linux vet/build 过，kernel race 远端三轮见后续记录。
+  - 未做：Fraw 媒体（fraw_media_v1）、订阅专属格式、客户端嵌入、跨机与独立对端验收；三协议在现有订阅格式里仍被跳过，不能对外使用。
+  - 11-15 补证：pdnd kernel race 制品在 hk-bage9 三轮 PASS（三协议注册、配置公共键、hysteria2/hy3、fless/fraw、分层、端口登记）；根包全量在测试机源码目录 PASS（含能力列表、行数守卫）。订阅专属格式（render/pandora.go）已落地，渲染结果经真实 pandora-core 导入三种都通过；pdnd/面板 golangci 均过。
+- 11-15 Fraw 媒体模式（用户选「Fraw 媒体模式」，本地未提交）：SRTP 承载 + 整形，不引 codec、不是可播放视频（docs/protocols/fraw.md 5.2）。SDP 只有一条 VP8 视频；SCTP 包放 RTP 载荷，其上 DCEP 通道复用现有 64 名额与请求帧；两端模式须一致、不回落；预共享不支持媒体。能力 `fraw_media_v1`（节点 Hello 报；面板 mode=media 的新建/绑定/改 mode/上线/下发/订阅都按它门）；订阅另需客户端在 X-Pandora-Core-Types 声明 `fraw-media`。
+  - 验证：frawwire 全包、kernel fraw（新增 media-outbound、media-core-websocket 真实 NativeCore 链路）、outbound fraw 在 hk-bage9 Linux race 三轮 PASS（Go 1.26.10）；面板 node+subscription 真库 1883 PASS / 0 SKIP + golangci，PATCH 改 mode 能力门红绿已验；pdnd golangci 0、deadcode 净；前端节点 vitest 268 过；gitleaks 公开规则扫改动目录无命中。
+  - 未验：Chromium 等独立 WebRTC 对端、跨机、30 分钟资源、抓包形态；不宣称能过任何 DPI。
+- 11-15 三协议跨机验收（用户「跨机加独立对端验收」，本地未提交）：bage11 真 pandora-native（模拟面板下发面板真实生成的配置文档）↔ bage9 pandora-core（专属订阅逐个导入），hy3/fless/fraw-dc/fraw-media 三轮 PASS（TCP 大块双向摘要、8 路并发、UDP 三种包长）。跨机发现并修两处：fraw 入站白名单漏 network 键（面板文档带它，入站起不来）；媒体关联断后 Peer 不结束（客户端复用僵尸会话）。
+- 11-15 30 分钟浸泡（每端点 2 路）：hy3/fless TCP 0 失败，fraw-dc 7/11810、fraw-media 42/11092 下行提前结束，UDP 全通；结束 7 分钟后节点 FD/UDP/TCP 回到起始以下，客户端同样，无泄漏。Fraw 失败当时推测是上行半关闭后 Relay 1 秒收尾撞上 SCTP 最小重传 1 秒（同日已修并验证，见下条）。浸泡中另修三处（本地未提交）：UoT 正常结束误记入站失败；anytls fork 子流 dieHook/dieErr 数据竞争（上游同样写法，已登记 pdnd-forks）；Fless 测试对子流 FIN 先到时 Close 返回 ErrClosed 过严。修后 Linux race 相关套件 3 轮 PASS、lint 0；修复后的制品未再跨机复跑。
+- 11-15 Fraw 半关闭收尾（用户「修半关闭收尾」，本地未提交）：转发的单向收尾改为取进程设置与承载声明下限（`core.HalfCloseFloor`）的较大者，只有 Fraw 子流声明 5 秒，其余协议仍是 1 秒。理由：SCTP 最小重传 1 秒，一次丢包恢复就超过 1 秒收尾，节点和客户端两侧都会截断；只放宽节点一侧仍有失败。跨机 A/B：旧版 30 分钟 7/11810、42/11092，新版两侧 10 分钟 0/4683、0/4737。回滚：去掉 channelConn 的 HalfCloseFloor 即回到原行为。
+- 11-15 独立 WebRTC 对端（用户选在 bage9 起独立实现）：aiortc 1.15.0 + 按合同自写的客户端（不用 Pandora 代码）跨机连 bage11 的 Fraw DataChannel 节点，TCP 双向内容摘要、4 路并发、UDP 三种包长 20/20、目标拒绝都通过。缺省 aiortc 约 3/22 轮新开通道超时，原因是它只等本端方向重置就复用流号（RFC 8831 §6.7 要求两向都重置完），不复用流号的对照 15/15 通过；判为 aiortc 问题（推测，有对照支持），节点不改。本机 Chromium 那条被本机 Clash TUN 挡在 DTLS，没动 Clash。媒体模式没有第三方实现可对。

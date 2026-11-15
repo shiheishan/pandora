@@ -68,4 +68,32 @@ TLS 完成后发 ASCII `HY3TCP/1`：
 - FEC 组号/UDP 包号回绕，乱序、重复、两丢、短包、非法 count 与超界长度。
 - MP 令牌拒绝/满组/跨用户行为和端口池 HMAC 选样固定输入输出。
 - MASQUE HTTP/3 SETTINGS、请求流标识、Context ID、Capsule 子集与不支持路径的独立对端向量。
-- Fless/Fraw：待各自线协议来源核实与格式定稿后再给向量，不复用 HY3 示例代替。
+- Fless/Fraw 的方向票据、迁移、预共享及媒体仍待对应格式定稿，不能用基础帧向量代替。
+
+## 7. Fless / Fraw 共用子流基础向量（开发中）
+
+目标确认成功、数据 ASCII `ABC`、方向FIN，连续字节为：
+
+```text
+01 00                 # version=1，status=成功
+01 00 03 41 42 43     # kind=数据，长度3，ABC
+00 00 00              # kind=方向FIN，长度0
+```
+
+目标拒绝为 `01 01`，不得后随内部错误文本。`pdnd/internal/streamframe/stream_test.go` 用独立固定hex核对发送，并逐字节喂入验证读取；不是只让同一编解码器自回环。该向量仅覆盖基础子流，不表示Fless/Fraw完整wire或第三方互通已完成。
+
+## 8. Fraw 预共享认证描述固定向量（开发中）
+
+独立生成器：[preshared-vector.cjs](../../pdnd/frawwire/testdata/preshared-vector.cjs)，只用Node标准crypto，不调用Go或Pion编码器。核对测试为 `TestPresharedParametersIndependentGolden`。全部输入均为公开虚构夹具。
+
+- 口令：`public-preshared-password`；key为其UTF-8字节的SHA256。
+- MAC输入：ASCII `pandora/fraw/preshared/v1`、一个NUL字节、下列UTF-8 JSON；无BOM、空白或换行，字段顺序固定，proof为空。
+- 当前Pion的ICEProtocolUDP序列化为数字1、DTLSRoleClient为数字2；候选type通过MarshalText序列化为host字符串。不得使用String()输出替代实际JSON。
+
+```json
+{"version":1,"scope":"01010101010101010101010101010101","user":"public-user-fixture","session":"02020202020202020202020202020202","role":"controlling","issued_at":1800000000,"expires_at":1800000060,"ice":{"usernameFragment":"publicIceUser","password":"publicIceFixturepublicIceFixture","iceLite":false},"candidates":[{"foundation":"1234","priority":2130706431,"address":"192.0.2.1","protocol":1,"port":23456,"type":"host","component":1,"relatedAddress":"","relatedPort":0,"tcpType":"","sdpMid":"","sdpMLineIndex":0}],"dtls":{"role":2,"fingerprints":[{"algorithm":"sha-256","value":"01:01:01:01:01:01:01:01:01:01:01:01:01:01:01:01:01:01:01:01:01:01:01:01:01:01:01:01:01:01:01:01"}]},"sctp":{"maxMessageSize":16384},"proof":""}
+```
+
+HMAC-SHA256结果（hex）：`00b35ef9c5e6468f9c2f792ec90b89245004c378aaf147bbb0e10a5d04295c88`。线上proof为该32字节的无填充base64url编码，不是hex。测试在Unix时间1800000001验证该签名描述。
+
+该单例只证明这一公开输入的跨语言认证字节一致；缺失默认值、字符串转义等完整规范化矩阵和独立Fraw对端仍待验，不代表预共享分发、媒体或整个wire已经冻结。

@@ -13,9 +13,9 @@
     {"name": "shadowtls", "networks": ["tcp"], "features": ["shadowtls-v3"]},
     {"name": "mieru", "networks": ["tcp", "udp"], "features": ["native-listener"]},
     {"name": "juicity", "networks": ["udp"], "features": ["quic", "tcp-forward", "udp-forward"]},
-    {"name": "hy3", "status": "reserved", "networks": ["udp"], "features": ["quic"]},
-    {"name": "fless", "status": "reserved", "networks": ["tcp"], "security": ["reality"]},
-    {"name": "fraw", "status": "reserved", "networks": ["tcp", "udp"]}
+    {"name": "hy3", "networks": ["udp"], "security": ["tls"], "features": ["quic", "hy3-turbo", "hy3-masque", "fec", "mp", "portpool", "obfs2", "tcp-fallback", "adaptive-cc", "udp-forward"], "boundaries": ["masque-rfc9298-subset", "client-turbo-only"]},
+    {"name": "fless", "networks": ["tcp"], "security": ["reality"], "features": ["anytls", "udp-over-tcp", "carrier-ftps", "carrier-webdav", "carrier-direct", "asymmetric", "downlink-migration"], "boundaries": ["port-443-only", "relay-not-in-panel-v1"]},
+    {"name": "fraw", "networks": ["tcp", "udp"], "security": ["tls", "dtls"], "features": ["webrtc-datachannel", "signaling-https", "signaling-websocket", "preshared-https", "udp-over-datachannel", "srtp-media-vp8"], "boundaries": ["media-needs-fraw_media_v1", "media-not-playable-video", "media-no-preshared", "no-nat-1to1"]}
   ],
   "dns_providers": {
     "alidns": [["ALICLOUD_ACCESS_KEY", "ALICLOUD_SECRET_KEY"], ["ALICLOUD_RAM_ROLE"]],

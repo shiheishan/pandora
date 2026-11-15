@@ -24,7 +24,6 @@ import {
   protocolKind,
   protocolLabel,
   protocolNotices,
-  protocolOptionLabel,
   realityEnabled,
   realityKeypairToast,
   serverPickOptions,
@@ -539,7 +538,7 @@ export function NodeCreateWizard({
                     className={`${css.protoCard} ${on ? css.protoCardOn : ''}`}
                     onClick={() => pickProto(t)}
                   >
-                    <span>{protocolOptionLabel(sch)}</span>
+                    <span>{protocolLabel(sch.node_type)}</span>
                     <span className={css.protoKind}>{protocolKind(sch)}</span>
                   </button>
                 )
@@ -829,7 +828,7 @@ export function NodeForm({ node, onSaved, onDirtyChange }: { node: NodeDetail; o
             disabled={disabled}
             options={[
               ...(legacy && node.node_type ? [{ value: node.node_type, label: protocolLabel(node.node_type), disabled: true }] : []),
-              ...stable.map((s) => ({ value: s.node_type, label: protocolOptionLabel(s) })),
+              ...stable.map((s) => ({ value: s.node_type, label: protocolLabel(s.node_type) })),
             ]}
           />
         </div>

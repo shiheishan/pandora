@@ -359,7 +359,7 @@ func (h *Handler) realityKeypair(c *gin.Context) {
 
 // protocolSchemas 返回全部稳定协议的 schema（纯数据，不经 service）。
 func (h *Handler) protocolSchemas(c *gin.Context) {
-	list := append(protocol.Schemas(), protocol.ReservedSchemas()...)
+	list := protocol.Schemas()
 	out := make([]nodeProtocolSchemaResponse, 0, len(list))
 	for _, s := range list {
 		out = append(out, nodeProtocolSchemaFrom(s))

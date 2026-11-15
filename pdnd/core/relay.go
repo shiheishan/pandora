@@ -34,7 +34,8 @@ import (
 //     空闲阻塞读只拿一份 2KB 小缓冲，读满了才换池里的 32KB 大缓冲，读短了还回去。
 //   - 每搬一块就把字节数原子加到调用方给的计数器上，上报周期随时可取增量。
 //   - 一个方向正常结束（EOF）：把半关闭传给对端，另一方向进入「单向收尾」，
-//     空闲超过 HalfCloseTimeout（默认 1 秒）即收尾；任一方向出错：立刻关两端。
+//     空闲超过 HalfCloseTimeout（默认 1 秒；承载实现 HalfCloseFloor 时取较大者）即收尾；
+//     任一方向出错：立刻关两端。
 //   - 两个方向都开着时，空闲超过 IdleTimeout（默认 30 分钟）回收。两个值与 Xray
 //     的 uplinkOnly/downlinkOnly、connIdle 同一含义。
 
@@ -113,6 +114,20 @@ func (s *SplitStream) Read(p []byte) (int, error)  { return s.R.Read(p) }
 func (s *SplitStream) Write(p []byte) (int, error) { return s.W.Write(p) }
 func (s *SplitStream) Close() error                { return s.C.Close() }
 
+// HalfCloseFloor 由「自带重传、一次丢包恢复就可能停顿超过进程收尾时间」的承载实现
+// （Fraw 走 SCTP，最小重传超时 1 秒，与默认单向收尾相同）：单向收尾取它与进程设置的
+// 较大者，还在重传恢复的方向不会被当成空闲截断。它只放宽收尾时间，不取消收尾。
+type HalfCloseFloor interface {
+	HalfCloseFloor() time.Duration
+}
+
+func halfCloseFloor(s RelayStream) time.Duration {
+	if f, ok := s.(HalfCloseFloor); ok {
+		return f.HalfCloseFloor()
+	}
+	return 0
+}
+
 // TransparentConn 由「不缓冲、不改字节」的透明包装实现（出站租约连接等），
 // 转发据此取到底下的裸 TCP，走无缓冲等待。会缓冲的包装（TLS、bufio）不能实现它。
 type TransparentConn interface {
@@ -175,6 +190,7 @@ type relayState struct {
 
 func newRelayState(client, upstream RelayStream, opt RelayOptions) *relayState {
 	idle, halfClose := RelayTimeouts()
+	halfClose = max(halfClose, halfCloseFloor(client), halfCloseFloor(upstream))
 	r := &relayState{client: client, upstream: upstream, opt: opt, idle: idle, halfClose: halfClose}
 	if opt.Limiter != nil {
 		// 只有限速时才需要：令牌桶的等待要能被收尾打断，否则低速用户被踢、

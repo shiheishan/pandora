@@ -106,7 +106,7 @@ func execute(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	var diagnosticMu sync.Mutex
 	// 默认仅用于用户态系统代理。TUN/Android 必须由宿主注入受保护的网络能力。
 	runtime, err := clientcore.Start(ctx, cfg, clientcore.Options{
-		Dialer: outbound.NewDirect("client-network", "", nil),
+		Dialer: userNetwork{outbound.NewDirect("client-network", "", nil)},
 		OnDiagnostic: func(d clientcore.Diagnostic) {
 			diagnosticMu.Lock()
 			defer diagnosticMu.Unlock()

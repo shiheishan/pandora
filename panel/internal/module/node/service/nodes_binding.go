@@ -82,6 +82,9 @@ func (s *Service) BindNode(ctx context.Context, id uuid.UUID, in NodeBindInput) 
 		if same && port == nodeInt(before.ServerPort) {
 			return nil
 		}
+		if err := s.checkProtoServable(&in.ServerID, nodeStr(before.NodeType), []byte(before.ProtocolConfig)); err != nil {
+			return err
+		}
 		raw := json.RawMessage(before.ProtocolConfig)
 		if len(raw) == 0 {
 			raw = json.RawMessage("{}")

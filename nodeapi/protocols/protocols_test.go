@@ -37,36 +37,6 @@ func TestDescriptorShape(t *testing.T) {
 }
 
 // 预留协议不进 All / Names（节点端能力矩阵与面板可下发名单），只进 ReservedNames。
-func TestReservedProtocolsSeparated(t *testing.T) {
-	reserved := ReservedNames()
-	if !sort.StringsAreSorted(reserved) {
-		t.Fatalf("ReservedNames 应排序: %v", reserved)
-	}
-	for _, want := range []string{"fless", "fraw", "hy3"} {
-		found := false
-		for _, name := range reserved {
-			found = found || name == want
-		}
-		if !found {
-			t.Errorf("预留名单缺 %q: %v", want, reserved)
-		}
-	}
-	live := map[string]bool{}
-	for _, name := range Names() {
-		live[name] = true
-	}
-	for _, p := range All() {
-		if p.Status == StatusReserved {
-			t.Errorf("All 不应含预留协议 %q", p.Name)
-		}
-	}
-	for _, name := range reserved {
-		if live[name] {
-			t.Errorf("预留协议 %q 不应在 Names 里", name)
-		}
-	}
-}
-
 func TestAllReturnsCopies(t *testing.T) {
 	first := All()
 	first[0].Networks[0] = "changed"

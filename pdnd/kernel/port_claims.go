@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/aegispanel/nodeagent/kernel/base"
 	"github.com/aegispanel/nodeagent/kernel/transport/mkcp"
+	"net/netip"
 	"sort"
 	"strconv"
 	"strings"
@@ -56,7 +57,16 @@ func inboundPortKeys(cfg *core.InboundConfig) []portKey {
 	network = strings.ToLower(strings.TrimSpace(network))
 	proto := strings.ToLower(strings.TrimSpace(cfg.Protocol))
 	switch proto {
-	case "hysteria2", "hy2":
+	case "fless":
+		keys := []portKey{{port: port, l4: "tcp"}}
+		if relay, ok := cfg.Raw["relay"].(map[string]any); ok && relay["role"] == "owner" {
+			address, _ := relay["address"].(string)
+			if endpoint, err := netip.ParseAddrPort(address); err == nil && endpoint.Port() != 0 && int(endpoint.Port()) != port {
+				keys = append(keys, portKey{port: int(endpoint.Port()), l4: "tcp"})
+			}
+		}
+		return keys
+	case "hysteria2", "hy2", "hy3":
 		// HY3 tcp-fallback 同端口再听 TCP。
 		if hy3TCPFallback(cfg.Raw) {
 			return []portKey{{port: port, l4: "tcp"}, {port: port, l4: "udp"}}

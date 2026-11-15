@@ -7,17 +7,18 @@
 1. [统一边界与兼容契约](shared-contract.md)：三个协议共用什么，服务端与客户端分别做什么。
 2. [HY3 实现基线](hy3.md)：按当前 `feat/hy3` 源码核对的线上字节格式、参数与缺口。
 3. [Fless 设计收敛](fless.md)：已有设计意图、不能直接实现的矛盾、定稿检查表。
-4. [Fraw 定义边界](fraw.md)：已知事实与必须补齐的定义；不将它擅自解释成 WebRTC 或 FakeTCP。
+4. [Fraw WebRTC 目标](fraw.md)：用户已确认对应历史手册第三篇 WebRTC 隧道；完整范围、工程定稿与验收缺口。
 5. [HY3 字节向量](vectors.md)：TCP/UDP/FEC/TCP fallback 的最小可复核示例及未覆盖项。
 6. [客户端核心接线](clientcore.md)：中立配置、实际能力、预检/诊断、资源限制与未完成的平台集成。
 7. [单节点导入契约](client-input.md)：Mihomo/Clash Meta 与 sing-box 的本产品扩展字段及拒绝范围；Xray 暂无 HY3 映射。
+8. [三协议接入合同 v1](integration.md)（11-15 冻结）：能力名、面板门禁、面板→节点配置键、订阅请求头 `X-Pandora-Core-Types` 与扩展节点写法、客户端执行链、发布顺序。
 
 本文档中的三种标签：
 - **实现基线**：有本工作树的代码依据；不自动代表已部署、已兼容第三方或已安全审计。
 - **目标要求**：后续开发必须满足的契约；当前代码可能尚未满足。
 - **待定 / 阻塞**：缺少可核实来源或语义决策；不得发布支持声明，也不得靠猜测填字节格式。
 
-HY3 当前基线是本分支 `hy3wire` 与 `internal/nativewire/hysteria2`。Fless 的设计与早期服务端样稿已在历史分支 `refs/heads/claude/nervous-noyce-e608a3`（核对 HEAD=`06ffcfda4`）核实，详见 Fless 第 0 节；不在本工作树，且没有实现后期设计的全部功能。Fraw 当前仍无已核实的 wire 规范/实现来源。历史样稿迁入前必须审查并重新验证，不能拿设计替代互通证据。
+HY3 当前基线是本分支 `hy3wire` 与 `internal/nativewire/hysteria2`。Fless 的设计与早期服务端样稿已在历史分支 `refs/heads/claude/nervous-noyce-e608a3`（核对 HEAD=`06ffcfda4`）核实，详见 Fless 第 0 节；不在本工作树，且没有实现后期设计的全部功能。Fraw 已由用户在 2026-11-14 确认对应历史提交 `1c12e10d2` 手册第三篇 WebRTC 音视频隧道；方向来源已确认，wire 与实现仍待完成。历史样稿迁入前必须审查并重新验证，不能拿设计替代互通证据。
 
 ## 2. 修订旧设计的口径
 
@@ -28,20 +29,20 @@ HY3 当前基线是本分支 `hy3wire` 与 `internal/nativewire/hysteria2`。Fle
 - “auto 自动在同一 QUIC 连接切换两种模式”：当前是服务端接受两类请求，数据报所有权在连接级互斥。
 - “多 IP/不同 Ticket 保证不可关联”“分段保证规避识别”“FEC 消除所有卡顿”：均没有这种保证。
 - “WebDAV 207 可直接升级任意双向隧道”：207 本身不是隧道升级机制。
-- 将旧手册的 WebRTC 第三篇直接改名为 Fraw：没有已核实的命名依据。
+- 旧手册第三篇现按用户确认命名为 Fraw；命名确认不代表 DataChannel、媒体承载、预共享 ICE 草图均已工程定稿。
 
 ## 3. 就绪矩阵
 
 | 项 | 本工作树状态 | 发布条件 |
 |---|---|---|
-| HY3 turbo 服务端 | 挂在 hysteria2 入站上的能力扩展 | 独立 hy3 名称接线与配置严格校验仍要补 |
+| HY3 turbo 服务端 | hysteria2 实现以 `hy3` 名注册（11-15），面板 stable，按 `proto_hy3_v1` 门禁投放 | 订阅专属格式、平台客户端与真实端验收 |
 | HY3 turbo 参考客户端 | TCP/UDP、FEC、应用层 MP、显式 TCP 回落等参考实现 | 可靠生命周期、平台 socket、安全参数与真实端验收 |
 | HY3 MASQUE | 服务端 CONNECT-UDP 子集 | 标准符合性审查、独立客户端互通、能力精确声明 |
-| Fless | 本分支面板预留；历史分支有 FTPS + AnyTLS 服务端样稿 | 与后期设计的差异收敛，wire 定稿、审查与双端互通 |
-| Fraw | 面板预留 | 先确认协议本体，再定义线格式与双端实现 |
-| 外部节点格式 | 本产品扩展 v1：Mihomo/Clash Meta、sing-box 单节点导入 | 等价性/真实 HTTP/3 回环及官方 Mihomo v1.19.33 独立进程互通通过；平台宿主仍待验，Xray 暂不支持 |
+| Fless | 11-15 注册进默认适配器、面板 stable（按 `proto_fless_v1` 门禁）； standard/asymmetric三carrier、方向票据/下行迁移、mTLS owner转交；统一核心/扩展导入真实TCP/UDP已验，面板仍预留 | 跨机器/长期资源、面板完整接线及独立互通验收 |
+| Fraw | 11-15 注册进默认适配器、面板 stable（按 `proto_fraw_v1` 门禁）；HTTPS/WSS认证信令、DataChannel TCP/UDP；媒体模式（SRTP 承载 + 整形，`fraw_media_v1` 门禁，订阅 `fraw-media` 声明）已实现并过 Linux race 三轮；统一核心/扩展导入真实链路已验，预共享共享层已有准备表 | 预共享宿主分发、独立 WebRTC 对端互通、跨机与资源验收 |
+| 外部节点格式 | HY3原扩展与Fless/Fraw显式Pandora v1单节点导入 | 原HY3及两新协议导入真实TCP/UDP已验；HY3/Fraw另有官方Mihomo v1.19.33独立进程证据，Fless仍待验；平台宿主未验，Xray不支持 |
 
-完成本文档不等于完成后三项协议实现。预留协议仍不能上线或进入订阅。
+接入合同见 [integration.md](integration.md)。转正只表示能被投放到报了能力的节点；订阅专属格式、平台客户端与跨机 / 独立对端验收未完成前，不宣称可对外使用。
 
 ## 4. 后续修改纪律
 

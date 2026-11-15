@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
+	"github.com/aegispanel/aegis/internal/module/subscription/render"
 	"github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/httpx"
@@ -76,6 +77,8 @@ func (h *Handler) subscribe(c *gin.Context) {
 		Target: subscribeTarget(c),
 		Types:  c.Query("types"),
 		Filter: c.Query("filter"),
+		// 专属客户端声明自己能执行的自研协议（docs/protocols/integration.md 第 4 节）
+		PandoraTypes: c.GetHeader(render.PandoraCoreTypesHeader),
 	})
 	if err != nil {
 		if errors.Is(err, service.ErrPullDenied) {

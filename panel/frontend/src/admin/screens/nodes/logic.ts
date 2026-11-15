@@ -385,11 +385,8 @@ export interface ProtocolField {
   optionLabels: Record<string, string>
 }
 
-/** 能选来新建 / 编辑的协议：stable 加预留（reserved：节点端还没实现，只能存草稿，上线后端 409） */
-export const isSelectable = (s: ProtocolSchema) => s.status === 'stable' || s.status === 'reserved'
-
-/** 下拉与协议卡片上的名字：预留协议后面标「预留」 */
-export const protocolOptionLabel = (s: ProtocolSchema) => (s.status === 'reserved' ? `${protocolLabel(s.node_type)}（预留）` : protocolLabel(s.node_type))
+/** 能选来新建 / 编辑的协议：只有 stable */
+export const isSelectable = (s: ProtocolSchema) => s.status === 'stable'
 
 /** 读接口按名字在任意深度抹掉的键（node/protocol 的 sensitiveProtocolKey，R107 补了 mask_password，DNS-01 补了 dns_env）：这些字段永远读不回来，只能写 */
 const REDACTED_KEYS = new Set(['password', 'passwd', 'secret', 'token', 'private_key', 'private-key', 'psk', 'obfs_password', 'obfs-password', 'mask_password', 'dns_env'])

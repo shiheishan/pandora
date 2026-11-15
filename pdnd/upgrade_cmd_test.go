@@ -101,7 +101,8 @@ func TestNewUpgraderAndFeatures(t *testing.T) {
 		t.Fatalf("不支持时应返回 nil，得 %#v", up)
 	}
 	dnsFeatures := panel.DNSProviderFeatures(certs.DNSProviderNames())
-	if got := sessionFeatures(up); !slices.Equal(got, append([]string{panel.FeatureUsersDelta, panel.FeatureCertACME, panel.FeatureDefense, panel.FeatureHy2Hop}, dnsFeatures...)) {
+	if got := sessionFeatures(up); !slices.Equal(got, append([]string{panel.FeatureUsersDelta, panel.FeatureCertACME, panel.FeatureDefense, panel.FeatureHy2Hop,
+		panel.FeatureProtoHY3, panel.FeatureProtoFless, panel.FeatureProtoFraw, panel.FeatureFrawMedia}, dnsFeatures...)) {
 		t.Fatalf("features = %v", got)
 	}
 
@@ -114,7 +115,8 @@ func TestNewUpgraderAndFeatures(t *testing.T) {
 	if agent.Dir != upgrade.DefaultStateDir || agent.BuildSerial != 100 || agent.BinarySHA256 != "abc" || !agent.AllowHTTP {
 		t.Fatalf("Agent 参数不对: %+v", agent)
 	}
-	if got := sessionFeatures(up); !slices.Equal(got, append([]string{panel.FeatureUsersDelta, panel.FeatureCertACME, panel.FeatureDefense, panel.FeatureHy2Hop, panel.FeatureUpgrade}, dnsFeatures...)) {
+	if got := sessionFeatures(up); !slices.Equal(got, append([]string{panel.FeatureUsersDelta, panel.FeatureCertACME, panel.FeatureDefense, panel.FeatureHy2Hop,
+		panel.FeatureProtoHY3, panel.FeatureProtoFless, panel.FeatureProtoFraw, panel.FeatureFrawMedia, panel.FeatureUpgrade}, dnsFeatures...)) {
 		t.Fatalf("features = %v", got)
 	}
 }

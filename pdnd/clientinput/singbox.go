@@ -32,5 +32,5 @@ func decodeSingbox(b []byte) (Node, error) {
 	if v.Pandora != nil {
 		v.Pandora.apply(&c)
 	}
-	return Node{Name: v.Tag, Type: v.Type, Settings: c}, nil
+	return nodeWithSettings(v.Tag, v.Type, c)
 }

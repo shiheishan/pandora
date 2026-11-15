@@ -28,7 +28,7 @@ var certIdentifierCGNAT = netip.MustParsePrefix("100.64.0.0/10")
 func UsesCertificate(nodeType string, kernel map[string]any) bool {
 	canonical := CanonicalType(nodeType)
 	switch canonical {
-	case "hysteria2", "tuic", "juicity", "naive":
+	case "hysteria2", "hy3", "fraw", "tuic", "juicity", "naive":
 		return true
 	case "anytls":
 		sec, _ := kernel["security"].(string)

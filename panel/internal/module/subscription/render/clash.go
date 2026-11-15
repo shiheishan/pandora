@@ -42,7 +42,12 @@ func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 			}
 		}
 		var p map[string]any
-		if kind == clashStash {
+		if isPandoraType(n.Type) {
+			// 自研协议只给 Clash Meta、且请求头声明了该类型的专属客户端（pandora.go）
+			if kind == clashMeta && slices.Contains(rc.pandoraTypes, n.Type) {
+				p, _ = nodeToPandora(n, rc.uuid, rc.nodeUID, rc.pandoraTypes)
+			}
+		} else if kind == clashStash {
 			p, _ = nodeToStash(n, rc.uuid)
 		} else {
 			p, _ = nodeToClash(n, rc.uuid, kind == clashPremium)

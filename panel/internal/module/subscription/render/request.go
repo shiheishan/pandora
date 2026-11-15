@@ -59,6 +59,10 @@ type Request struct {
 	// 只答伪装域名）。Clash Meta 把它们与 DoHURL 一起写进伪装域名的解析列表（谁先答用谁），Stash 只带 DoHBackups。
 	DoHBackups []string
 	DNSBackups []string
+	// PandoraTypes 是请求头 X-Pandora-Core-Types 声明的自研协议（ParsePandoraTypes 的结果）；只有 Clash Meta 写这些节点（pandora.go）
+	PandoraTypes []string
+	// NodeUID 是这份订阅的节点用户号（subscriptions.node_uid）：Fraw 的用户标识、非对称 Fless 的 user_id
+	NodeUID int64
 }
 
 // renderCtx 是前处理之后交给各格式的输入。
@@ -74,6 +78,8 @@ type renderCtx struct {
 	dohURL       string
 	dohBackups   []string
 	dnsBackups   []string
+	pandoraTypes []string
+	nodeUID      int64
 }
 
 // clashKind 是 renderClash 要出的 Clash 系变体。
@@ -248,6 +254,8 @@ func prepare(r Request) renderCtx {
 		dohURL:       r.DoHURL,
 		dohBackups:   r.DoHBackups,
 		dnsBackups:   r.DNSBackups,
+		pandoraTypes: r.PandoraTypes,
+		nodeUID:      r.NodeUID,
 	}
 }
 

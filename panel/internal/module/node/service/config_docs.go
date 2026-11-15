@@ -108,12 +108,24 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 	}
 
 	out, skips = assembleServerConfigs(rows, layersByNode, echByNode, echBad, s.psk, selfByNode)
+	// 三协议的能力门：服务器不是每台在线机器都支持就不下发这类节点，记为跳过（后台显示原因），存储不变
+	for serverID, docs := range out {
+		kept := docs[:0]
+		for _, d := range docs {
+			if s.protoSupported(serverID, d.NodeType, d.JSON) {
+				kept = append(kept, d)
+				continue
+			}
+			skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeProtoUnsupportedMsg}
+		}
+		out[serverID] = kept
+	}
 	for serverID, docs := range out {
 		if s.hy2HopSupported(serverID) {
 			continue
 		}
 		for i := range docs {
-			if docs[i].NodeType != "hysteria2" {
+			if docs[i].NodeType != "hysteria2" && docs[i].NodeType != "hy3" {
 				continue
 			}
 			var cfg map[string]json.RawMessage
@@ -218,6 +230,9 @@ func buildNodeConfigDoc(nodeID uuid.UUID, nodeType string, port int, host string
 	}
 	// 客户端专属参数只给订阅用，不下发到节点
 	protocol.StripClientParams(doc)
+	// fless、fraw 的入站按白名单严格校验：只给订阅的键（公钥、候选 IP、客户端 SNI）不下发
+	protocol.StripSubscriptionOnly(nodeType, doc)
+	applyFlessScope(nodeID, nodeType, doc)
 	if protocol.CertMode(nodeType, doc) == protocol.CertModeACME {
 		id := protocol.CertIdentifier(doc, host)
 		if id == "" {

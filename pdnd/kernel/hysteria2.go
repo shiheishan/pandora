@@ -86,6 +86,8 @@ type hysteria2Adapter struct {
 	upBPS      uint64
 	downBPS    uint64
 	udpTimeout time.Duration
+	// hy3 为真时以 hy3 名义注册（同一实现，见 docs/protocols/integration.md）。
+	hy3 bool
 }
 
 var _ Adapter = (*hysteria2Adapter)(nil)
@@ -99,11 +101,23 @@ func newHysteria2Adapter(spec InboundSpec) (Adapter, error) {
 	}, nil
 }
 
-func (a *hysteria2Adapter) Protocol() string { return "hysteria2" }
+// newHY3Adapter 是 hy3 入站：与 hysteria2 共用实现，只换协议名，面板按 proto_hy3_v1 门禁投放。
+func newHY3Adapter(spec InboundSpec) (Adapter, error) {
+	adapter, _ := newHysteria2Adapter(spec)
+	adapter.(*hysteria2Adapter).hy3 = true
+	return adapter, nil
+}
+
+func (a *hysteria2Adapter) Protocol() string {
+	if a.hy3 {
+		return "hy3"
+	}
+	return "hysteria2"
+}
 
 func (a *hysteria2Adapter) Validate(spec InboundSpec) error {
-	if !strings.EqualFold(spec.Config.Protocol, "hysteria2") {
-		return fmt.Errorf("hysteria2 adapter received protocol %q", spec.Config.Protocol)
+	if !strings.EqualFold(spec.Config.Protocol, a.Protocol()) {
+		return fmt.Errorf("%s adapter received protocol %q", a.Protocol(), spec.Config.Protocol)
 	}
 	if spec.Config.Port < 1 || spec.Config.Port > 65535 {
 		return fmt.Errorf("hysteria2 port is invalid")
@@ -322,7 +336,7 @@ func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks
 	stdTLS := &tls.Config{GetCertificate: getCert, MinVersion: tls.VersionTLS13}
 	tlsConfig := &hysteria2TLSConfig{std: stdTLS}
 	ctx, cancel := context.WithCancel(parent)
-	connErr := newConnErrorReporter(hooks, spec, "hysteria2")
+	connErr := newConnErrorReporter(hooks, spec, a.Protocol())
 
 	var salamander, obfs2 string
 	if typ, password, _ := hysteria2Obfs(spec.Config.Raw); typ == hy2.ObfsTypeObfs2 {
@@ -434,7 +448,7 @@ func (a *hysteria2Adapter) Start(parent context.Context, spec InboundSpec, hooks
 			return err
 		}
 	}
-	warnSmallQUICSocketBuffers("hysteria2", spec.Config.Port, packet)
+	warnSmallQUICSocketBuffers(a.Protocol(), spec.Config.Port, packet)
 	return nil
 }
 
@@ -593,7 +607,7 @@ func (a *hysteria2Adapter) NewConnectionEx(ctx context.Context, conn net.Conn, s
 		}
 		epoch := a.sessions.epoch()
 		index, user, ok := a.userFromContext(ctx)
-		if admitErr := base.AdmissionError("hysteria2", ok, ok && a.online.enter(user, source.AddrString())); admitErr != nil {
+		if admitErr := base.AdmissionError(a.Protocol(), ok, ok && a.online.enter(user, source.AddrString())); admitErr != nil {
 			a.connErr.addr(StageSession, source.UDPAddr(), admitErr)
 			if hs, ok := conn.(N.HandshakeFailure); ok {
 				_ = hs.HandshakeFailure(fmt.Errorf("hysteria2 user is not authorized"))
@@ -607,7 +621,7 @@ func (a *hysteria2Adapter) NewConnectionEx(ctx context.Context, conn net.Conn, s
 			return
 		}
 		defer sess.close()
-		meta := route.Meta{Domain: destination.Fqdn, IP: destination.Addr, Port: destination.Port, Network: "tcp", Protocol: "hysteria2", SourceIP: source.Addr, SourcePort: source.Port, UserID: user.ID}
+		meta := route.Meta{Domain: destination.Fqdn, IP: destination.Addr, Port: destination.Port, Network: "tcp", Protocol: a.Protocol(), SourceIP: source.Addr, SourcePort: source.Port, UserID: user.ID}
 		upstream, err := a.plane.DialTCP(ctx, meta, destination)
 		if err != nil {
 			a.connErr.addr(StageSession, source.UDPAddr(), err)
@@ -646,17 +660,17 @@ func (a *hysteria2Adapter) NewPacketConnectionEx(ctx context.Context, conn N.Pac
 		// epoch 要在查用户之前取，见 userSessions 的竞态说明。
 		epoch := a.sessions.epoch()
 		_, user, ok := a.userFromContext(ctx)
-		if admitErr := base.AdmissionError("hysteria2", ok, ok && a.online.enter(user, source.AddrString())); admitErr != nil {
+		if admitErr := base.AdmissionError(a.Protocol(), ok, ok && a.online.enter(user, source.AddrString())); admitErr != nil {
 			a.connErr.addr(StageSession, source.UDPAddr(), admitErr)
 			return
 		}
 		defer a.online.leave(user, source.AddrString())
 		if !a.udpQuota.acquire(user.ID) {
-			a.connErr.addr(StageSession, source.UDPAddr(), udpSessionLimitError("hysteria2"))
+			a.connErr.addr(StageSession, source.UDPAddr(), udpSessionLimitError(a.Protocol()))
 			return
 		}
 		defer a.udpQuota.release(user.ID)
-		meta := route.Meta{Domain: destination.Fqdn, IP: destination.Addr, Port: destination.Port, Network: "udp", Protocol: "hysteria2", SourceIP: source.Addr, SourcePort: source.Port, UserID: user.ID}
+		meta := route.Meta{Domain: destination.Fqdn, IP: destination.Addr, Port: destination.Port, Network: "udp", Protocol: a.Protocol(), SourceIP: source.Addr, SourcePort: source.Port, UserID: user.ID}
 		guard := newUDPRouteGuard(a.plane, meta, destination)
 		upstream, err := a.plane.ListenUDP(ctx, meta, destination)
 		if err != nil {

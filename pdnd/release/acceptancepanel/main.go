@@ -88,6 +88,23 @@ type options struct {
 	upgrade *upgradeJob
 	// transportOrder 非空时随 Welcome 下发通道优先序（grpc / websocket / https）。
 	transportOrder []string
+	// nodes 非空时代替缺省的 socks 节点下发（跨机验收用，-nodes-file）；每项的 config 自带 server_port。
+	nodes []nodeSpec
+	// userUUID 非空时用它当唯一用户（uid 1）的凭据，否则随机。
+	userUUID string
+}
+
+// nodeSpec 是 -nodes-file 里的一项：节点类型与原样下发的配置文档。
+type nodeSpec struct {
+	Type   string          `json:"type"`
+	Config json.RawMessage `json:"config"`
+}
+
+// acceptNode 是下发的一个节点。nodes[0] 也经 nodeID / configJSON / configSHA 访问。
+type acceptNode struct {
+	id, typ string
+	json    []byte
+	sha     string
 }
 
 type fakePanel struct {
@@ -103,6 +120,7 @@ type fakePanel struct {
 	userUUID   string
 	configJSON []byte
 	configSHA  string
+	nodes      []acceptNode
 	upgrade    *upgradeJob
 	upgradeID  string
 	transports []string
@@ -131,21 +149,37 @@ func newFakePanel(o options) (*fakePanel, error) {
 	if err != nil {
 		return nil, err
 	}
-	configJSON, err := json.Marshal(map[string]any{"server_port": o.nodePort})
-	if err != nil {
-		return nil, err
+	specs := o.nodes
+	if len(specs) == 0 {
+		configJSON, err := json.Marshal(map[string]any{"server_port": o.nodePort})
+		if err != nil {
+			return nil, err
+		}
+		specs = []nodeSpec{{Type: "socks", Config: configJSON}}
 	}
-	sum := sha256.Sum256(configJSON)
+	nodes := make([]acceptNode, 0, len(specs))
+	for _, spec := range specs {
+		if spec.Type == "" || !json.Valid(spec.Config) {
+			return nil, errors.New("节点类型为空或配置不是 JSON")
+		}
+		sum := sha256.Sum256(spec.Config)
+		nodes = append(nodes, acceptNode{id: uuid.NewString(), typ: spec.Type, json: spec.Config, sha: hex.EncodeToString(sum[:])})
+	}
+	userUUID := o.userUUID
+	if userUUID == "" {
+		userUUID = uuid.NewString()
+	}
 	return &fakePanel{
 		pki:        p,
 		creds:      credentials.NewTLS(cfg),
 		statePath:  o.statePath,
 		token:      strings.TrimSpace(o.token),
 		serverID:   uuid.NewString(),
-		nodeID:     uuid.NewString(),
-		userUUID:   uuid.NewString(),
-		configJSON: configJSON,
-		configSHA:  hex.EncodeToString(sum[:]),
+		nodeID:     nodes[0].id,
+		userUUID:   userUUID,
+		configJSON: nodes[0].json,
+		configSHA:  nodes[0].sha,
+		nodes:      nodes,
 		upgrade:    o.upgrade,
 		upgradeID:  uuid.NewString(),
 		transports: o.transportOrder,
@@ -306,15 +340,15 @@ func (p *fakePanel) session(stream sessionStream, reqID string, clientOK bool) e
 	}
 	if p.helloHasConfig(hello) {
 		p.record(func(s *State) { s.HellosWithAppliedConfig++ })
-	} else if err := send(&nodev1.SessionResponse{Body: &nodev1.SessionResponse_Config{Config: &nodev1.ServerConfig{
-		ReleaseId: p.configSHA[:16],
-		Nodes:     []*nodev1.NodeConfig{{NodeId: p.nodeID, NodeType: "socks", ConfigJson: p.configJSON, ContentSha256: p.configSHA}},
-	}}}); err != nil {
+	} else if err := send(&nodev1.SessionResponse{Body: &nodev1.SessionResponse_Config{Config: p.serverConfig()}}); err != nil {
 		return err
 	}
-	if !p.helloHasUsers(hello) {
+	for _, n := range p.nodes {
+		if p.helloHasUsers(hello, n.id) {
+			continue
+		}
 		if err := send(&nodev1.SessionResponse{Body: &nodev1.SessionResponse_UsersFull{UsersFull: &nodev1.UsersFull{
-			NodeId: p.nodeID, Version: usersVersion, ChunkIndex: 0, ChunkTotal: 1,
+			NodeId: n.id, Version: usersVersion, ChunkIndex: 0, ChunkTotal: 1,
 			Users: []*nodev1.User{{Uid: 1, Uuid: p.userUUID}},
 		}}}); err != nil {
 			return err
@@ -415,18 +449,36 @@ func (p *fakePanel) clientCertOK(ctx context.Context) bool {
 	return p.certOK(&info.State)
 }
 
-func (p *fakePanel) helloHasConfig(h *nodev1.Hello) bool {
-	for _, a := range h.GetAppliedConfigs() {
-		if a.GetNodeId() == p.nodeID && a.GetContentSha256() == p.configSHA {
-			return true
-		}
+// serverConfig 是整份下发（全量，按 nodes 顺序）；ReleaseId 取各节点摘要拼起来的摘要。
+func (p *fakePanel) serverConfig() *nodev1.ServerConfig {
+	all := sha256.New()
+	out := make([]*nodev1.NodeConfig, 0, len(p.nodes))
+	for _, n := range p.nodes {
+		all.Write([]byte(n.sha))
+		out = append(out, &nodev1.NodeConfig{NodeId: n.id, NodeType: n.typ, ConfigJson: n.json, ContentSha256: n.sha})
 	}
-	return false
+	return &nodev1.ServerConfig{ReleaseId: hex.EncodeToString(all.Sum(nil))[:16], Nodes: out}
 }
 
-func (p *fakePanel) helloHasUsers(h *nodev1.Hello) bool {
+// helloHasConfig：每个节点都报了已应用这一版才算。
+func (p *fakePanel) helloHasConfig(h *nodev1.Hello) bool {
+	for _, n := range p.nodes {
+		found := false
+		for _, a := range h.GetAppliedConfigs() {
+			if a.GetNodeId() == n.id && a.GetContentSha256() == n.sha {
+				found = true
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *fakePanel) helloHasUsers(h *nodev1.Hello, nodeID string) bool {
 	for _, a := range h.GetAppliedUsers() {
-		if a.GetNodeId() == p.nodeID && a.GetVersion() == usersVersion {
+		if a.GetNodeId() == nodeID && a.GetVersion() == usersVersion {
 			return true
 		}
 	}
@@ -474,6 +526,8 @@ func main() {
 	upURL := flag.String("upgrade-url", "", "本机架构二进制的下载地址")
 	channelListen := flag.String("channel-listen", "", "WebSocket / HTTPS 长轮询通道的监听地址（空即不开）")
 	transportOrder := flag.String("transport-order", "", "随 Welcome 下发的通道优先序，逗号分隔（grpc,websocket,https；空即不带）")
+	nodesFile := flag.String("nodes-file", "", "要下发的节点（JSON 数组，每项 {type, config}；空即缺省的 socks 节点）")
+	userFile := flag.String("user-uuid-file", "", "唯一用户（uid 1）的凭据文件（空即随机）")
 	flag.Parse()
 	if *statePath == "" || *tokenFile == "" || *fpOut == "" || *nodePort == 0 {
 		log.Fatal("-node-port、-state、-token-file、-ca-fingerprint-out 都必填")
@@ -490,7 +544,25 @@ func main() {
 	if *transportOrder != "" {
 		order = strings.Split(*transportOrder, ",")
 	}
-	p, err := newFakePanel(options{serverName: *serverName, nodePort: *nodePort, statePath: *statePath, token: string(token), upgrade: job, transportOrder: order})
+	var nodes []nodeSpec
+	if *nodesFile != "" {
+		b, err := os.ReadFile(*nodesFile)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := json.Unmarshal(b, &nodes); err != nil || len(nodes) == 0 {
+			log.Fatal("-nodes-file 不是非空的 JSON 数组")
+		}
+	}
+	var userUUID string
+	if *userFile != "" {
+		b, err := os.ReadFile(*userFile)
+		if err != nil {
+			log.Fatal(err)
+		}
+		userUUID = strings.TrimSpace(string(b))
+	}
+	p, err := newFakePanel(options{serverName: *serverName, nodePort: *nodePort, statePath: *statePath, token: string(token), upgrade: job, transportOrder: order, nodes: nodes, userUUID: userUUID})
 	if err != nil {
 		log.Fatal(err)
 	}

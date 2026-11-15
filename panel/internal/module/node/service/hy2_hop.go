@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/google/uuid"
 
@@ -24,36 +23,10 @@ const FeatureHy2Hop = "hy2_hop"
 // hy2HopField 是跳跃端口在表单与 422 里的路径。
 const hy2HopField = "protocol_config.hop_ports"
 
-// hy2HopSupported 报告这台服务器能不能用端口跳跃：至少一个在线会话，且每个在线实例都报了 FeatureHy2Hop。
+// hy2HopSupported 报告这台服务器能不能用端口跳跃：至少一个在线会话，且每个在线实例都报了 FeatureHy2Hop（proto_gate.go 的 featureSupported）。
 // 会话层没装配、服务器不在线都算不能（宁可不出，也不给听不到的端口）。
 func (s *Service) hy2HopSupported(serverID uuid.UUID) bool {
-	if s.sessions == nil {
-		return false
-	}
-	facts := s.sessions.TransportFacts(serverID)
-	if len(facts) == 0 {
-		return false
-	}
-	for _, f := range facts {
-		if !slices.Contains(f.Features, FeatureHy2Hop) {
-			return false
-		}
-	}
-	return true
-}
-
-// sessionsSupportHy2Hop 在登记锁内比较实例集合的能力，不取会话锁。
-// 退出中的实例留到 unregister 移除时再算恢复，避免漏掉恢复重算。
-func sessionsSupportHy2Hop(instances map[uuid.UUID]*Session) bool {
-	if len(instances) == 0 {
-		return false
-	}
-	for _, s := range instances {
-		if !slices.Contains(s.features, FeatureHy2Hop) {
-			return false
-		}
-	}
-	return true
+	return s.featureSupported(serverID, FeatureHy2Hop)
 }
 
 // checkHy2Hop 是 claimNodePort 里跳跃端口的那一段（调用方已持服务器行锁）：

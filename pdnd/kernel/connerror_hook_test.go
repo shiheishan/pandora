@@ -61,6 +61,20 @@ func (r *connErrorRecorder) wait(t *testing.T, protocol, stage, category string)
 	}
 }
 
+// quiet 先清掉已收到的上报，再断言 d 内没有新的上报（正常结束的连接不得算失败）。
+func (r *connErrorRecorder) quiet(t *testing.T, d time.Duration, action func()) {
+	t.Helper()
+	for len(r.ch) > 0 {
+		<-r.ch
+	}
+	action()
+	select {
+	case ev := <-r.ch:
+		t.Fatalf("正常结束却上报了失败 %s/%s: %v", ev.Protocol, ev.Stage, ev.Err)
+	case <-time.After(d):
+	}
+}
+
 // refusePlane 让所有出站都失败，用来走「鉴权已过、拨目标失败」那条路径。
 type refusePlane struct{}
 

@@ -146,6 +146,9 @@ func (s *Service) createNode(ctx context.Context, in NodeInput, auditExtra map[s
 	var warnings []string
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
 		if in.ServerID != nil {
+			if err := s.checkProtoServable(in.ServerID, nodeType, raw); err != nil {
+				return err
+			}
 			srv, err := s.lockServerForNodes(ctx, *in.ServerID)
 			if err != nil {
 				return err
@@ -411,6 +414,13 @@ func (s *Service) patchNodeTx(ctx context.Context, id uuid.UUID, in NodePatch) (
 			port != nodeInt(before.ServerPort) ||
 			version != before.ProtocolSchemaVersion || !nodeSameJSON(raw, stored)
 		if err := s.ensureSelfCert(ctx, id, newType, host, raw); err != nil {
+			return nil, err
+		}
+	}
+
+	// 换协议或改到要新能力的配置时服务器要支持（三协议的能力门；PATCH 不能绕过上线时的检查）
+	if needsNewFeatures(oldType, stored, newType, raw) {
+		if err := s.checkProtoServable(before.ServerID, newType, raw); err != nil {
 			return nil, err
 		}
 	}

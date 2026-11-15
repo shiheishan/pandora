@@ -46,17 +46,10 @@ var load = sync.OnceValue(func() document {
 	return doc
 })
 
-// StatusReserved 是预留协议：面板先有表单、能存草稿，节点端还没实现，不进能力矩阵、
-// 不进可下发名单。节点端实现后把状态改掉即转正。
-const StatusReserved = "reserved"
-
-// All 返回全部已实现（非预留）协议（按描述文件里的顺序）的拷贝，调用方可以随意改。
+// All 返回全部协议（按描述文件里的顺序）的拷贝，调用方可以随意改。
 func All() []Protocol {
 	var out []Protocol
 	for _, p := range load().Protocols {
-		if p.Status == StatusReserved {
-			continue
-		}
 		p.Networks = append([]string(nil), p.Networks...)
 		p.Security = append([]string(nil), p.Security...)
 		p.Features = append([]string(nil), p.Features...)
@@ -66,22 +59,11 @@ func All() []Protocol {
 	return out
 }
 
-// Names 返回全部已实现（非预留）协议名（排序）。
+// Names 返回全部协议名（排序）。
 func Names() []string {
-	return namesWhere(func(p Protocol) bool { return p.Status != StatusReserved })
-}
-
-// ReservedNames 返回预留协议名（排序）。
-func ReservedNames() []string {
-	return namesWhere(func(p Protocol) bool { return p.Status == StatusReserved })
-}
-
-func namesWhere(keep func(Protocol) bool) []string {
 	var names []string
 	for _, p := range load().Protocols {
-		if keep(p) {
-			names = append(names, p.Name)
-		}
+		names = append(names, p.Name)
 	}
 	sort.Strings(names)
 	return names

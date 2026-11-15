@@ -36,6 +36,39 @@ func TestCheckValidatesProtocolSettings(t *testing.T) {
 	}
 }
 
+func TestCheckFlessFrawSettings(t *testing.T) {
+	for _, typ := range []string{"fless", "fraw"} {
+		t.Run(typ, func(t *testing.T) {
+			settings := map[string]any{"endpoint": "https://signal.example.test", "user": "public-fixture", "password": "public-remote-fixture", "candidate_ips": []string{"192.0.2.1"}, "mode": "datachannel", "wire_version": 1}
+			if typ == "fless" {
+				settings = map[string]any{"server": "node.example.test", "server_port": 443, "server_name": "node.example.test", "password": "public-remote-fixture", "public_key": "CQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "short_id": "01020304", "wire_version": 1}
+			}
+			for _, valid := range []bool{true, false} {
+				if !valid {
+					settings["wire_version"] = 2
+				}
+				cfg := map[string]any{"version": 1, "nodes": []any{map[string]any{"name": "public-fixture", "type": typ, "listen": "127.0.0.1:0", "username": "public-local-user", "password": "public-local-password", "settings": settings}}}
+				wire, err := json.Marshal(cfg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				path := filepath.Join(t.TempDir(), "client.json")
+				if err := os.WriteFile(path, wire, 0600); err != nil {
+					t.Fatal(err)
+				}
+				var output bytes.Buffer
+				err = run([]string{"--check", "--config", path}, &output)
+				if valid && (err != nil || !strings.Contains(output.String(), `"code":"config_valid"`)) {
+					t.Fatalf("合法协议预检失败：%v %s", err, output.String())
+				}
+				if !valid && (err == nil || exitCode(err) != 3 || output.Len() != 0) {
+					t.Fatalf("非法协议预检未中性拒绝：%v %s", err, output.String())
+				}
+			}
+		})
+	}
+}
+
 func TestCheckDoesNotBind(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

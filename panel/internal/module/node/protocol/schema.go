@@ -253,6 +253,12 @@ func stableSchemas() []Schema {
 			}),
 		},
 	}
+	for _, s := range out {
+		if s.NodeType == "hysteria2" {
+			out = append(out, newProtocolSchemas(s)...)
+			break
+		}
+	}
 	for i := range out {
 		out[i] = withClientParams(withDNSChallenge(out[i]))
 	}

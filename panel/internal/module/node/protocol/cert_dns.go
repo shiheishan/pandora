@@ -226,7 +226,7 @@ func takeCertChallenge(nodeType string, kernelShape map[string]any) (fields map[
 // 但管理员先填验证方式、后开 TLS 的顺序是合理的，校验不该因此拒绝。
 func certModeAllowsChallenge(nodeType string) bool {
 	switch nodeType {
-	case "hysteria2", "tuic", "juicity", "naive", "anytls", "socks", "http", "trojan", "vless", "vmess":
+	case "hysteria2", "hy3", "fraw", "tuic", "juicity", "naive", "anytls", "socks", "http", "trojan", "vless", "vmess":
 		return true
 	}
 	return false

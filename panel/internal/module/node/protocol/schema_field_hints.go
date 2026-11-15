@@ -43,6 +43,7 @@ var fieldHintOverrides = map[string]map[string]string{
 	"vmess":     {"network": transportNetworkHint, "security": "VMess 的数据加密算法，缺省 auto 即可，客户端会自动协商。"},
 	"trojan":    {"network": transportNetworkHint, "tls": "选 1 · TLS 要证书（自动申请或手填）；选 2 · REALITY 借用真实站点的握手、不要证书。不懂就保持默认。"},
 	"hysteria2": {"network": udpFixedHint},
+	"hy3":       {"network": udpFixedHint},
 	"tuic":      {"network": udpFixedHint, "congestion_control": "拥塞控制算法，缺省 cubic；bbr 在高延迟线路上通常更快。"},
 	"juicity":   {"network": udpFixedHint},
 	"mieru":     {"transport": "TCP 或 UDP，缺省 TCP；客户端要选同一种。"},

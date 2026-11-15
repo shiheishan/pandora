@@ -14,32 +14,51 @@ import (
 
 // Node 是不含本地监听/认证的中立远端节点；宿主分配本地资源后组装 config v1。
 type Node struct {
-	Name     string             `json:"name"`
-	Type     string             `json:"type"`
-	Settings outbound.HY3Config `json:"settings"`
+	Name     string          `json:"name"`
+	Type     string          `json:"type"`
+	Settings json.RawMessage `json:"settings"`
 }
 
-// Decode 导入 pandora 节点扩展 v1，不代表对应第三方原生内核支持 HY3。
+// Decode 导入pandora节点扩展v1，不代表第三方原生内核支持自研协议。
 func Decode(format string, r io.Reader) (Node, error) {
 	b, err := io.ReadAll(io.LimitReader(r, (1<<20)+1))
 	if err != nil || len(b) > 1<<20 {
 		return Node{}, errors.New("节点输入读取失败或超过 1 MiB")
 	}
+	if format == "mihomo" || format == "clash-meta" {
+		b, err = yamlDocumentJSON(b)
+		if err != nil {
+			return Node{}, err
+		}
+	}
+	if format != "xray" {
+		if err := jsoncheck.Object(b); err != nil {
+			return Node{}, errors.New("节点 JSON 结构不合法")
+		}
+	}
+	var kind struct {
+		Type string `json:"type"`
+	}
+	_ = json.Unmarshal(b, &kind)
 	var n Node
-	switch format {
-	case "mihomo", "clash-meta":
-		n, err = decodeMihomo(b)
-	case "sing-box":
-		n, err = decodeSingbox(b)
-	case "xray":
-		n, err = decodeXray(b)
-	default:
-		return Node{}, errors.New("节点格式不支持")
+	if (kind.Type == "fless" || kind.Type == "fraw") && (format == "mihomo" || format == "clash-meta" || format == "sing-box") {
+		n, err = decodeProtocolExtension(format, b)
+	} else {
+		switch format {
+		case "mihomo", "clash-meta":
+			n, err = decodeMihomo(b)
+		case "sing-box":
+			n, err = decodeSingbox(b)
+		case "xray":
+			n, err = decodeXray(b)
+		default:
+			return Node{}, errors.New("节点格式不支持")
+		}
 	}
 	if err != nil {
 		return Node{}, err
 	}
-	if n.Name == "" || len(n.Name) > 256 || n.Type != "hy3" {
+	if n.Name == "" || len(n.Name) > 256 || (n.Type != "hy3" && n.Type != "fless" && n.Type != "fraw") {
 		return Node{}, errors.New("节点名称或协议不合法")
 	}
 	encoded, err := json.Marshal(n.Settings)
@@ -52,7 +71,15 @@ func Decode(format string, r io.Reader) (Node, error) {
 	if err := decoder.Decode(&settings); err != nil {
 		return Node{}, errors.New("节点参数无法解析")
 	}
-	if err := outbound.ValidateHY3Settings(settings); err != nil {
+	switch n.Type {
+	case "hy3":
+		err = outbound.ValidateHY3Settings(settings)
+	case "fless":
+		err = outbound.ValidateFlessSettings(settings)
+	case "fraw":
+		err = outbound.ValidateFrawSettings(settings)
+	}
+	if err != nil {
 		return Node{}, err
 	}
 	return n, nil
@@ -70,26 +97,26 @@ func strictJSON(b []byte, value any) error {
 	return nil
 }
 
-func strictYAML(b []byte, value any) error {
+func yamlDocumentJSON(b []byte) ([]byte, error) {
 	decoder := yaml.NewDecoder(bytes.NewReader(b))
 	decoder.SetStrict(true)
 	var raw any
 	if decoder.Decode(&raw) != nil {
-		return errors.New("节点 YAML 重复键或结构不合法")
+		return nil, errors.New("节点 YAML 重复键或结构不合法")
 	}
 	if decoder.Decode(new(any)) != io.EOF {
-		return errors.New("只接受单个 YAML 节点")
+		return nil, errors.New("只接受单个 YAML 节点")
 	}
-	// yaml.v2 直接解到整数会截断小数；转为保留标量类型的 JSON 再严格解码。
+	// yaml.v2 直接解到整数会截断小数；先转为保留标量类型的 JSON。
 	normalized, err := yamlJSON(raw, 0)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	data, err := json.Marshal(normalized)
 	if err != nil {
-		return errors.New("节点 YAML 标量不支持")
+		return nil, errors.New("节点 YAML 标量不支持")
 	}
-	return strictJSON(data, value)
+	return data, nil
 }
 
 func yamlJSON(value any, depth int) (any, error) {

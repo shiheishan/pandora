@@ -24,8 +24,8 @@ func TestConfigBounds(t *testing.T) {
 	bad.Password = ""
 	cases["no auth"] = bad
 	bad = n
-	bad.Type = "fless"
-	cases["reserved"] = bad
+	bad.Type = "unsupported"
+	cases["unsupported"] = bad
 	for name, node := range cases {
 		t.Run(name, func(t *testing.T) {
 			b, _ := json.Marshal(Config{Version: 1, Nodes: []Node{node}})

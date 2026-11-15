@@ -69,7 +69,22 @@ paths:
 - `kernel/hy3_halfclose_test.go` 从认证 SOCKS5 经统一客户端核心、真实 NativeCore 到目标 TCP，目标等上传 FIN 后回响应；`hy3_clientcore_test.go` 覆盖统一入口 fallback TCP/UDP。不能只跑参考客户端自测。
 - `hy3_mihomo_interop_test.go` / `hy3_mihomo_helpers_test.go`（tag `interop_mihomo`）用哈希核验过的独立 Mihomo 与 pandora-core 进程验证 TCP FIN、UDP、测速、错凭据/pin 及退出不绕行，含实际 CLI 导入路径。Mihomo v1.19.33 的 SOCKS 入站先回 success 再拨上游，失败重试期限5秒；负例必须检查真实数据/测速/选择，不把本地握手成功当出口成功，不无依据要求3秒收尾。仅隔离回环，不代表平台/TUN/生产已验。
 
+## Fless / Fraw 接线（2026-11-14，11-15 转正）
+
+- 11-15 起 fless、fraw 与 hy3（hysteria2 实现以 `hy3` 名注册，`newHY3Adapter`，`Protocol()` 随名）进默认注册与能力表，节点 Hello 报 `proto_*_v1`（`upgrade_cmd.go` 的 `sessionFeatures`），守卫 `fraw_capability_test.go`。fless/fraw 的白名单放行配置文档公共键 `base.IsConfigEnvelopeKey`（`config_envelope_test.go`），fraw 另放行 DNS-01 三键。基础路径互通不能代替非对称/迁移、预共享/媒体或面板全验收，不能为消除deadcode而加豁免。
+- Fless 三carrier均在已认证REALITY内，再走fork AnyTLS用户认证；目标确认/方向FIN在私有子流帧中，不改普通AnyTLS帧语义。Fraw HTTPS与WebSocket共用挑战认证/完整SDP，信令请求结束不关闭Peer，用户撤销则关闭Peer及全部通道；未协商Peer15秒回收。
+- 两者共用 `internal/streamframe` 的确认/方向FIN与4096字节报文边界，服务端UoT共用 `stream_uot.go`（客户端结束上行后桥关闭产生的 ErrClosedPipe 是正常收尾，不上报 OnConnError；守卫 `fraw_integration_test.go` 的 quiet 断言），仍按目标走DataPlane/路由/每用户UDP名额和限速计量。多目标UDP关联允许0.0.0.0:0初始标记（空目标规范化），不得将标记拨号；TCP、UoT IsConnect与每个业务报文仍要求有效非零目标。不得从客户端引用kernel；WebRTC客户端必须显式注入平台完整网络能力，缺失即拒绝。
+- 基础验收在 `fless_integration_test.go` / `fraw_integration_test.go`，真实安全握手→协议出站→NativeCore→TCP/UDP目标、FIN后响应、计量和撤销；隔离回环证据不等于独立客户端、App/TUN或线上验收。
+- Fless凭据表按UUID查找，但更新先按用户ID清理旧凭据，拒绝重复/跨用户凭据占用；两协议用户批次发布与撤销串行，撤销在适配器锁外关闭会话。入站父ctx取消必须关闭listener；Fraw关闭还要等HTTP/WSS处理者（含劫持后等待首帧）退出，不能只依赖http.Server.Close。
+- Fless非对称方向票据与内层AnyTLS用户ID必须一致；单owner持有方向/代次、重放、回放预算和撤销。上下行仍各自完成REALITY/carrier；非对称可用additional_listeners追加最多3个独立IP的443入口，各自显式配置REALITY与carrier，共用同一适配器的用户表/owner/流量。多个入口启动任一失败回收已开监听，关闭等待全部入口；嵌套未知字段、任意层null、通配/组播/重复IP（含IPv4映射）拒绝。开发中relay.role=entry只转交方向流，owner复用本适配器状态；内部链必须专用mTLS链+叶证书摘要白名单+ALPN+scope绑定，入口socket来源随固定前言传给owner。owner内部额外TCP监听纳入端口登记，PKI/监听装配失败回收整个入站；未完成独立进程/跨机验收前不能仅凭同scope宣称支持。面板仍reserved，内部端口保存门禁与能力投放待接。显式迁移串行准入可取消，排队、旧读者退出和新路径握手共用15秒总期限，排队取消不拆旧路；进入换路后若协商结果不确定则结束会话，不重拨目标或偷偷跳代重试。
+- Fless客户端主路径/downlink各自可选fragment布尔值：只将REALITY首个完整ClientHello记录分为64字节和剩余部分两次Write，不修改TLS字节；短写/错误/取消仍失败，不关认证、不自动降级。此开关不改变服务端、不能保证TCP分包或规避效果；未知/非法类型拒绝，真实双路径握手与迁移须回归。
+
+- Fraw 媒体模式（11-15，`frawwire/media.go`、`media_peer.go`，设计 docs/protocols/fraw.md 5.2）：入站 `mode=media`（`frawAdapter.media`）只接媒体 offer、预共享拒绝；SDP 只有一条 VP8 视频，SCTP 包放 RTP 载荷（1 字节 VP8 描述符），pion/sctp + datachannel DCEP 复用 64 名额与 channelConn；连接后 15 秒建不成关联即回收；`sdpMatchesMode` 要求两端模式一致、不回落。Hello 报 `fraw_media_v1`。验收：`media_peer_test.go`、`fraw_integration_test.go` 的 `media-outbound` / `media-core-websocket`；不是可播放视频，没有独立 WebRTC 对端互通证据。
+- Fraw开发中预共享由Pion ORTC运行完整ICE/DTLS/SCTP，不能仅填ICE密码冒充协商。描述绑定逐用户/scope/session/角色/时效，严格拒null/重复/未知键、非法候选与签名；正确MAC仍须验证真实DTLS指纹。PreparePreshared保留候选socket/证书，单对象一次Start；已取消请求不消耗资格，进入建链后失败关闭，不自动退回动态信令。共享Peer只复用通道名额/帧/关闭，不引入第二套代理数据面；构造中/等待/活动通道共用64名额，出站先占位再构造，Close等待在途Open；跨对象消费/撤销由PresharedRegistry拥有（1024记录/128活动/每用户4），结束记录只留到期防重放记号，不保留Peer/取消函数/凭据；Close清空记录并等待任务。NativeCore薄适配将准备Peer计入动态/预共享共同128名额，StartWithSetup在网络握手前登记会话；处理器只在预共享启动前单次绑定。HTTPS短期分发/激活与出站signaling=preshared开发中，真实来源只取请求socket，认证快照在准备表读取凭据时再复核，不持用户批次锁收集候选。客户端local_candidate_ips独立筛选本地候选，不把远端candidate_ips白名单兼作本地接口列表。分发/独立对端与资源验收未齐，不宣称可投放。
+
 ## 转发的空闲回收
+
+- 单向收尾（默认 1 秒，`runtime.half_close_seconds`）取进程设置与两端承载 `core.HalfCloseFloor` 的较大者。Fraw 子流（`frawwire.channelConn`，经 `streamframe.Stream` 透传）声明 5 秒：SCTP 最小重传超时 1 秒，一次尾部丢包恢复就让下行停顿超过 1 秒，节点与客户端两侧的 Relay 都会把还在传的下行截断（11-15 跨机浸泡 0.06%/0.38%；只放宽节点一侧仍有 1/4645、4/4625，两侧都改后 0/9420）。下限只放宽、不取消收尾。守卫 `core/relay_floor_test.go`、`internal/streamframe/floor_test.go`。别的承载不要随手声明下限。
 
 - `core.Relay` 两个方向都没有数据超过 `runtime.connection_idle_seconds`（默认 1800 即 30 分钟，用户 10-08 定；与 Xray connIdle 同义但 Xray 默认 300；0 不回收）即断开，整段无数据的长连接（iperf3 的控制连接、不发保活的 SSH）也在此列。
 

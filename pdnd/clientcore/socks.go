@@ -69,7 +69,7 @@ func (r *Runtime) handle(n *nodeRuntime, c net.Conn) {
 			return
 		}
 		defer remote.Close()
-		// HY3 出站已确认服务端目标连接结果，才报告 SOCKS5 成功。
+		// 出站已确认服务端目标连接结果，才报告 SOCKS5 成功。
 		if err := reply(c, 0, M.SocksaddrFromNet(c.LocalAddr())); err != nil {
 			return
 		}

@@ -329,9 +329,6 @@ const NO_POOL_NOTE = '未划入权限组，不服务任何用户'
 const SERVER_TO_READY = ['draft', 'draining', 'maintenance']
 // 节点还没绑服务器就上线时的文案（activate 与批量改状态同一条）
 const UNBOUND_ACTIVATE = '节点还没有绑定服务器，先在节点详情「身份与操作」里绑定服务器再上线'
-/** 照 Go nodeReservedActivateMsg：预留协议只能存草稿 */
-const RESERVED_ACTIVATE = '这个协议是预留协议，节点端还不支持，暂时不能上线'
-const isReservedType = (t: string | null) => SCHEMAS.some((s) => s.node_type === t && s.status === 'reserved')
 /** 照 Go serverNotEnrolledMsg */
 const SERVER_NOT_ENROLLED = '服务器还没接入：先到「服务器」页签发安装令牌，在机器上用 root 执行安装命令'
 
@@ -542,10 +539,10 @@ function flatten(obj: unknown, prefix = ''): Array<[string, unknown]> {
   return Object.entries(obj).flatMap(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v) && !['headers', 'padding_scheme'].includes(k) ? flatten(v, `${prefix}${k}.`) : [[`${prefix}${k}`, v]]))
 }
 
-/** 简化的协议校验：协议必须 stable 或 reserved（预留协议只能存草稿）、字段在 allowed 内、必填齐、枚举值合法；vless/trojan REALITY 需要五项；vless 裸 tcp / trojan 缺 tls 校验 */
+/** 简化的协议校验：协议必须 stable、字段在 allowed 内、必填齐、枚举值合法；vless/trojan REALITY 需要五项；vless 裸 tcp / trojan 缺 tls 校验 */
 function validateProtocol(nodeType: string, config: unknown): Record<string, string> {
   const s = SCHEMAS.find((x) => x.node_type === nodeType)
-  if (!s || (s.status !== 'stable' && s.status !== 'reserved')) return { node_type: `不支持的协议：${nodeType}` }
+  if (!s || s.status !== 'stable') return { node_type: `不支持的协议：${nodeType}` }
   if (!config || typeof config !== 'object' || Array.isArray(config)) return { protocol_config: '必须是 JSON 对象' }
   const fields: Record<string, string> = {}
   const flat = new Map(flatten(config))
@@ -673,7 +670,6 @@ function batchStatusCheck(rows: Node[], to: string): MockResult | null {
     if (!EDGES[n.serving_status]!.includes(to)) return err(409, 'conflict', '不允许的节点服务状态转换', { serving_status: `${n.serving_status} -> ${to}` })
     if (to === 'active') {
       if (!n.server_id) return err(409, 'conflict', UNBOUND_ACTIVATE, { server_id: UNBOUND_ACTIVATE, id: n.id })
-      if (isReservedType(n.node_type)) return err(409, 'conflict', RESERVED_ACTIVATE, { node_type: RESERVED_ACTIVATE, id: n.id })
       const srv = serverById(n.server_id)
       if (!protocolReady(n) || !srv || srv.status !== 'ready') {
         return err(409, 'conflict', '节点协议未配好或所在服务器未就绪，不能启用；新服务器上的节点请用「上线」', { id: n.id })
@@ -973,7 +969,6 @@ export const nodes: MockModule = {
         if (n.serving_status === 'retired') return err(409, 'conflict', '节点已退役，不能上线')
         if (!n.server_id) return err(409, 'conflict', UNBOUND_ACTIVATE, { server_id: UNBOUND_ACTIVATE })
         if (!protocolReady(n)) return err(409, 'conflict', '节点的协议配置还没就绪（协议类型、对外地址、端口），补齐后再上线')
-        if (isReservedType(n.node_type)) return err(409, 'conflict', RESERVED_ACTIVATE)
         const srv = serverById(n.server_id)
         if (!srv) return err(409, 'conflict', '节点所在的服务器已删除，不能上线')
         if (!serverEnrolled(srv)) return err(409, 'conflict', SERVER_NOT_ENROLLED, { server_id: SERVER_NOT_ENROLLED })

@@ -20,7 +20,7 @@ type mihomoNode struct {
 
 func decodeMihomo(b []byte) (Node, error) {
 	var v mihomoNode
-	if err := strictYAML(b, &v); err != nil {
+	if err := strictJSON(b, &v); err != nil {
 		return Node{}, err
 	}
 	if v.UDP != nil && !*v.UDP {
@@ -30,5 +30,5 @@ func decodeMihomo(b []byte) (Node, error) {
 	if v.Pandora != nil {
 		v.Pandora.apply(&c)
 	}
-	return Node{Name: v.Name, Type: v.Type, Settings: c}, nil
+	return nodeWithSettings(v.Name, v.Type, c)
 }

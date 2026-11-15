@@ -86,13 +86,20 @@ func runHY3Mihomo(t *testing.T, mihomo, binary, mode string) {
 		t.Fatal(err)
 	}
 	defer a.Close()
+	runClientCoreMihomo(t, mihomo, binary, mode, "hy3", settings)
+}
 
+// 共用独立进程与实际业务断言，不把某个协议的配置装配带给其它协议。
+func runClientCoreMihomo(t *testing.T, mihomo, binary, mode, protocol string, settings map[string]any) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 	defer target.Close()
 	udp := hy3InteropUDP(t)
 	upload := hy3InteropHalfClose(t)
 	local := net.JoinHostPort("127.0.0.1", itoa(reserveTCPPort(t)))
-	n := clientcore.Node{Name: "hy3-fixture", Type: "hy3", Listen: local, Username: "local-user-fixture", Password: "local-password-fixture", Settings: settings}
+	n := clientcore.Node{Name: "hy3-fixture", Type: protocol, Listen: local, Username: "local-user-fixture", Password: "local-password-fixture", Settings: settings}
 	if mode == "mihomo-input" || mode == "singbox-input" {
 		n = hy3InteropImport(t, binary, mode, n)
 	}

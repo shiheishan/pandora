@@ -10,9 +10,32 @@
 
 Mihomo/Clash Meta 共用 YAML 输入适配；sing-box 用 JSON。两者的 `type: hy3` 和 `pandora` 对象都是**本产品扩展**，不是 stock 第三方核心已经支持的协议。这里的版本 1 是我们自己的节点扩展契约，不是第三方内核版本；尚未建立跨第三方版本全面兼容认证。
 
-Xray/XrayR：尚无已冻结的 HY3 节点表达，`--import-node xray` 明确拒绝。不编造 settings.servers 或把 XrayR 服务端配置当客户端格式。Fless/Fraw 不导入、不注册。
+Xray/XrayR：尚无已冻结的自研协议节点表达，`--import-node xray` 明确拒绝。不编造 settings.servers 或把 XrayR 服务端配置当客户端格式。Fless/Fraw 使用下节的显式Pandora扩展导入；这不改变服务端入站/面板reserved状态。
 
-## 字段矩阵
+## Fless / Fraw 显式扩展（开发中）
+
+两协议不猜测第三方原生字段。Mihomo/Clash Meta外层只接受 `name`、`type`、`pandora`；sing-box把 `name` 换成 `tag`。`pandora` 必须是 `{"version":1,"settings":{…}}`；settings分别严格解码为FlessConfig/FrawConfig，再交给实际出站解析器校验。未知字段、重复键、任意层null、小数整数、错误版本与尚未实现的模式全部拒绝；不忽略外层server、TLS或其它安全字段。
+
+```yaml
+name: Fraw 示例
+type: fraw
+pandora:
+  version: 1
+  settings:
+    endpoint: https://signal.example.test
+    user: '<用户标识>'
+    password: '<远端凭据>'
+    candidate_ips: ['192.0.2.1']
+    mode: datachannel
+    signaling: https
+    wire_version: 1
+```
+
+Fless settings使用[协议配置](fless.md)中的server/server_port=443/password/server_name/public_key/short_id/carrier/wire_version，以及显式topology/scope/user_id/downlink/fragment；每条路径独立校验。Fraw只接受[Fraw动态DataChannel配置](fraw.md)，不导入尚未接线的预共享/媒体。示例均是虚构数据，正式凭据必须由宿主私有输入。
+
+中立输出的settings仍为JSON对象，不因Go内存表示改为RawMessage而变成字符串或base64；各协议输入先经强类型转换，不直接透传未知JSON。原HY3输入和输出JSON保持不变，口令首尾空白保留。该扩展不是stock Mihomo/sing-box已原生实现自研协议的声明。
+
+## HY3 字段矩阵
 
 | 语义 | Mihomo / Clash Meta 单节点 | sing-box 单出站 | 中立字段及规则 |
 |---|---|---|---|
@@ -55,5 +78,7 @@ pandora:
 ```
 
 ## 验收边界
+
+Fless/Fraw扩展的等价输入/拒绝矩阵见 `clientinput/protocol_test.go`，CLI实际入口见 `cmd/pandora-core/import_test.go`。`kernel/protocol_clientcore_test.go`将导入结果送入真实认证SOCKS5核心，`fless_integration_test.go`三carrier与`fraw_integration_test.go` HTTPS/WSS路径已通过Linux三轮race，含TCP FIN、UDP64/1200/3000、拒绝/撤销/计量；Fraw两种CLI导入又经独立Mihomo/pandora-core进程各三轮race验收通过（TCP/UDP/测速/错凭据与pin/核心退出），见[核心验收](clientcore.md#fraw-动态模式独立进程验收)；Fless独立Mihomo仍未验。
 
 等价输入与拒绝矩阵见 `pdnd/clientinput/input_test.go`；CLI 实际入口见 `cmd/pandora-core/import_test.go`；导入后到真实 HTTP/3 服务端的 TCP/UDP 回环见 `clientcore/input_interop_test.go`。这些不是外部 Mihomo 二进制或 Windows/Android 真机验收。真实进程用例在 `kernel/hy3_mihomo_interop_test.go`，必须提供审核过的外部二进制/哈希才执行；skip 不能算已互通。2026-11-14 已用官方 Mihomo v1.19.33 Linux 验证两种扩展格式经实际 CLI 导入后进入独立 pandora-core，再经 Mihomo 完成 TCP/UDP/测速及失败路径，各3轮 PASS。版本、摘要和边界见 [核心验收记录](clientcore.md)。这不是 sing-box 原生执行 HY3，也不是 Windows/Android App 验收。

@@ -24,7 +24,6 @@ import {
   filterNodes,
   heartbeatLabel,
   isSelectable,
-  protocolOptionLabel,
   mapProtocolErrors,
   moveItem,
   nodeCounts,
@@ -34,6 +33,7 @@ import {
   orderItems,
   parseNodeFilter,
   patchBody,
+  protocolLabel,
   protocolChanged,
   protocolFields,
   protocolNotices,
@@ -137,13 +137,11 @@ const row = (over: Partial<Record<string, unknown>> = {}): NodeDetail =>
   })
 
 describe('schemas', () => {
-  it('accepts the real schema dump: 13 stable plus the reserved hy3 / fless / fraw', () => {
+  it('accepts the real schema dump: 16 stable protocols including hy3 / fless / fraw', () => {
     expect(SCHEMAS).toHaveLength(16)
-    expect(SCHEMAS.filter((s) => s.status === 'stable')).toHaveLength(13)
-    expect(SCHEMAS.filter((s) => s.status === 'reserved').map((s) => s.node_type)).toEqual(['fless', 'fraw', 'hy3'])
+    expect(SCHEMAS.filter((s) => s.status === 'stable')).toHaveLength(16)
     expect(SCHEMAS.filter(isSelectable)).toHaveLength(16)
-    expect(protocolOptionLabel(schemaOf('hy3'))).toBe('HY3（预留）')
-    expect(protocolOptionLabel(schemaOf('vless'))).toBe('VLESS')
+    expect(protocolLabel('hy3')).toBe('HY3')
     expect(SCHEMAS.some((s) => s.status === 'legacy-read-compatible' || s.node_type === 'v2ray' || s.node_type === 'hysteria')).toBe(false)
     // Go 的 nil required 归一成 []（mieru 没有必填项）
     expect(schemaOf('mieru').required).toEqual([])

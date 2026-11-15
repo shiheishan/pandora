@@ -1,6 +1,7 @@
 package clientinput
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -30,7 +31,10 @@ func TestEquivalentNodes(t *testing.T) {
 		if i == 0 {
 			want = n
 		}
-		if !reflect.DeepEqual(n, want) || n.Settings.Password != "  public credential  " {
+		var settings struct {
+			Password string `json:"password"`
+		}
+		if json.Unmarshal(n.Settings, &settings) != nil || !reflect.DeepEqual(n, want) || settings.Password != "  public credential  " {
 			t.Fatal("格式转换或口令字节不一致")
 		}
 	}

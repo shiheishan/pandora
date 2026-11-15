@@ -122,7 +122,7 @@ func TestRedactDropsDNSEnv(t *testing.T) {
 
 func TestDNSChallengeSchemaWiring(t *testing.T) {
 	certProtocols := map[string]bool{}
-	for _, name := range []string{"hysteria2", "tuic", "juicity", "anytls", "naive", "trojan", "socks", "http", "vless", "vmess"} {
+	for _, name := range []string{"hysteria2", "hy3", "fraw", "tuic", "juicity", "anytls", "naive", "trojan", "socks", "http", "vless", "vmess"} {
 		certProtocols[name] = true
 	}
 	for _, s := range Schemas() {

@@ -362,6 +362,319 @@ export const NODE_PROTOCOL_SCHEMAS = {
       ]
     },
     {
+      "node_type": "fless",
+      "version": 1,
+      "status": "stable",
+      "required": [
+        "reality_settings.dest",
+        "reality_settings.server_name",
+        "reality_settings.private_key",
+        "reality_settings.public_key",
+        "reality_settings.short_id",
+        "carrier"
+      ],
+      "allowed_properties": [
+        "network",
+        "reality_settings.dest",
+        "reality_settings.server_name",
+        "reality_settings.private_key",
+        "reality_settings.public_key",
+        "reality_settings.short_id",
+        "carrier",
+        "topology",
+        "additional_listeners"
+      ],
+      "enums": {
+        "carrier": [
+          "ftps",
+          "webdav",
+          "direct"
+        ],
+        "network": [
+          "tcp"
+        ],
+        "topology": [
+          "standard",
+          "asymmetric"
+        ]
+      },
+      "property_types": {
+        "additional_listeners": "json",
+        "reality_settings.server_name": "list",
+        "reality_settings.short_id": "list"
+      },
+      "sensitive_properties": [
+        "private_key"
+      ],
+      "hints": {
+        "additional_listeners": "只在上下行分离时填：1 到 3 个本机独立公网 IP，例如 [{\"listen\":\"203.0.113.9\",\"carrier\":\"webdav\"}]；REALITY 参数沿用上面这组，下行用第一个。",
+        "carrier": "REALITY 里面的业务外壳：ftps 模拟 FTPS 文件传输，webdav 模拟网盘，direct 不加外壳、最快。",
+        "network": "Fless 固定走 TCP，端口必须是 443。",
+        "reality_settings.dest": "借用握手的真实公网站点，域名:端口，例如 www.apple.com:443；dest 需支持 TLS 1.3 + X25519。不能填 IP、localhost 或内网域名。要让客户端用上后量子（X25519MLKEM768），dest 也得支持它；节点会自测，结果在节点详情「协议参数」页。",
+        "reality_settings.private_key": "REALITY 私钥：只保存在面板和节点上，读接口不再回显，不要外传。点「生成密钥对」会自动生成；编辑时留空表示不改。",
+        "reality_settings.public_key": "与私钥配对的公钥，会写进用户订阅。点「生成密钥对」时与私钥一起更新，不要手改。",
+        "reality_settings.server_name": "可填多个，用逗号分隔；每个用户的订阅按固定规则分到其中一个，分散特征。",
+        "reality_settings.short_id": "必填，可填多个（逗号分隔），每个不超过 16 位十六进制；每个用户的订阅分到其中一个。",
+        "topology": "standard：上下行同一个地址；asymmetric：上行连本节点主地址，下行连下面填的附加入口（本机另一个公网 IP 的 443），抓包时两条连接对不上号。"
+      },
+      "note": "Fless 走 TCP 443 + REALITY，借用大厂站点握手、不用域名和证书；只下发给声明支持它的专属客户端。",
+      "fields": [
+        {
+          "path": "network",
+          "label": "传输方式",
+          "default": "tcp"
+        },
+        {
+          "path": "reality_settings.dest",
+          "label": "REALITY 目标站（dest）",
+          "default": "www.apple.com:443",
+          "placeholder": "www.apple.com:443"
+        },
+        {
+          "path": "reality_settings.server_name",
+          "label": "REALITY SNI",
+          "default": "www.apple.com",
+          "placeholder": "www.apple.com"
+        },
+        {
+          "path": "reality_settings.private_key",
+          "label": "REALITY 私钥"
+        },
+        {
+          "path": "reality_settings.public_key",
+          "label": "REALITY 公钥"
+        },
+        {
+          "path": "reality_settings.short_id",
+          "label": "REALITY short_id",
+          "placeholder": "0a1b2c3d"
+        },
+        {
+          "path": "carrier",
+          "label": "业务外壳",
+          "default": "webdav",
+          "option_labels": {
+            "direct": "direct · 不加外壳",
+            "ftps": "ftps · FTPS 文件传输",
+            "webdav": "webdav · 网盘"
+          }
+        },
+        {
+          "path": "topology",
+          "label": "上下行",
+          "default": "standard",
+          "option_labels": {
+            "asymmetric": "上下行分离（附加入口）",
+            "standard": "同一地址"
+          }
+        },
+        {
+          "path": "additional_listeners",
+          "label": "附加入口",
+          "show_if": {
+            "topology": [
+              "asymmetric"
+            ]
+          },
+          "placeholder": "[{\"listen\":\"203.0.113.9\",\"carrier\":\"webdav\"}]"
+        }
+      ]
+    },
+    {
+      "node_type": "fraw",
+      "version": 1,
+      "status": "stable",
+      "required": [
+        "cert_mode",
+        "cert_path",
+        "key_path",
+        "candidate_ips"
+      ],
+      "allowed_properties": [
+        "network",
+        "mode",
+        "cert_mode",
+        "cert_path",
+        "key_path",
+        "candidate_ips",
+        "tls_settings.server_name",
+        "cert_challenge",
+        "dns_provider",
+        "dns_env"
+      ],
+      "enums": {
+        "cert_challenge": [
+          "http",
+          "dns"
+        ],
+        "cert_mode": [
+          "self",
+          "acme",
+          "file"
+        ],
+        "dns_provider": [
+          "alidns",
+          "bunny",
+          "cloudflare",
+          "desec",
+          "digitalocean",
+          "duckdns",
+          "gandi",
+          "godaddy",
+          "hetzner",
+          "namecheap",
+          "namesilo",
+          "netlify",
+          "ovh",
+          "porkbun",
+          "tencentcloud",
+          "vultr"
+        ],
+        "mode": [
+          "datachannel",
+          "media"
+        ],
+        "network": [
+          "tcp"
+        ]
+      },
+      "property_types": {
+        "candidate_ips": "list",
+        "dns_env": "json"
+      },
+      "sensitive_properties": [
+        "dns_env"
+      ],
+      "hints": {
+        "candidate_ips": "这台机器网卡上的公网 IP（可填多个，逗号分隔），客户端只连这些地址；不能填通配、回环、组播或链路本地地址。机器在 1:1 NAT 后面（网卡上没有公网 IP）暂不支持。",
+        "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
+        "cert_mode": "自签（缺省）：面板自动生成长期自签证书，订阅带指纹，客户端只认这一张，全程不用填。自动申请：节点向 Let's Encrypt 申请并续期（缺省 HTTP-01，要 80 端口通公网；证书名用客户端 SNI，没填用节点地址），选它即同意其订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机，填路径。",
+        "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
+        "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
+        "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
+        "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
+        "mode": "datachannel：用 WebRTC 数据通道代理 TCP/UDP；media：同样代理 TCP/UDP，但外面看是一路 VP8 视频通话（SRTP 加密的视频包），不是可播放的视频。media 要求服务器上所有在线机器的节点端都支持，客户端也要支持才连得上。",
+        "network": "端口是 HTTPS 信令（TCP）；数据走 WebRTC，UDP 端口由系统分配，不占这个端口。"
+      },
+      "note": "Fraw 用 WebRTC 代理流量（数据通道或视频通话外形），信令走 HTTPS；只下发给声明支持它的专属客户端。",
+      "fields": [
+        {
+          "path": "network",
+          "label": "传输方式",
+          "default": "tcp"
+        },
+        {
+          "path": "mode",
+          "label": "工作模式",
+          "default": "datachannel",
+          "option_labels": {
+            "datachannel": "DataChannel · TCP/UDP 代理",
+            "media": "media · 视频通话外形"
+          }
+        },
+        {
+          "path": "cert_mode",
+          "label": "证书来源",
+          "default": "self",
+          "option_labels": {
+            "acme": "自动申请（Let's Encrypt）",
+            "file": "手填证书路径",
+            "self": "自签（自动，客户端按指纹校验）"
+          }
+        },
+        {
+          "path": "cert_challenge",
+          "label": "验证方式",
+          "show_if": {
+            "cert_mode": [
+              "acme"
+            ]
+          },
+          "default": "http",
+          "option_labels": {
+            "": "默认（HTTP-01）",
+            "dns": "DNS-01（托管商 API，免 80 端口）",
+            "http": "HTTP-01（要 80 端口）"
+          }
+        },
+        {
+          "path": "dns_provider",
+          "label": "DNS 托管商",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ]
+          },
+          "option_labels": {
+            "": "请选择托管商",
+            "alidns": "阿里云 DNS",
+            "bunny": "Bunny",
+            "cloudflare": "Cloudflare",
+            "desec": "deSEC",
+            "digitalocean": "DigitalOcean",
+            "duckdns": "DuckDNS",
+            "gandi": "Gandi",
+            "godaddy": "GoDaddy",
+            "hetzner": "Hetzner",
+            "namecheap": "Namecheap",
+            "namesilo": "NameSilo",
+            "netlify": "Netlify",
+            "ovh": "OVH",
+            "porkbun": "Porkbun",
+            "tencentcloud": "腾讯云 DNSPod",
+            "vultr": "Vultr"
+          }
+        },
+        {
+          "path": "dns_env",
+          "label": "托管商凭据",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ]
+          },
+          "placeholder": "{\"CLOUDFLARE_DNS_API_TOKEN\":\"...\"}"
+        },
+        {
+          "path": "cert_path",
+          "label": "证书路径",
+          "show_if": {
+            "cert_mode": [
+              "file"
+            ]
+          },
+          "placeholder": "/etc/pandora-native/certs/example.com/fullchain.pem"
+        },
+        {
+          "path": "key_path",
+          "label": "私钥路径",
+          "show_if": {
+            "cert_mode": [
+              "file"
+            ]
+          },
+          "placeholder": "/etc/pandora-native/certs/example.com/privkey.pem"
+        },
+        {
+          "path": "candidate_ips",
+          "label": "公网候选 IP",
+          "placeholder": "203.0.113.10"
+        },
+        {
+          "path": "tls_settings.server_name",
+          "label": "客户端 SNI",
+          "advanced": true,
+          "placeholder": "example.com"
+        }
+      ]
+    },
+    {
       "node_type": "http",
       "version": 1,
       "status": "stable",
@@ -558,6 +871,327 @@ export const NODE_PROTOCOL_SCHEMAS = {
           "label": "security",
           "advanced": true,
           "default": "none"
+        }
+      ]
+    },
+    {
+      "node_type": "hy3",
+      "version": 1,
+      "status": "stable",
+      "required": [
+        "cert_mode",
+        "cert_path",
+        "key_path"
+      ],
+      "allowed_properties": [
+        "network",
+        "cert_mode",
+        "cert_path",
+        "key_path",
+        "obfs.type",
+        "obfs.password",
+        "ignore_client_bandwidth",
+        "bandwidth.up",
+        "bandwidth.down",
+        "udp_timeout",
+        "hop_ports",
+        "hop_interval",
+        "bandwidth_cap_mbps",
+        "adaptive_brutal",
+        "hy3_caps",
+        "tls_settings.server_name",
+        "tls_settings.allow_insecure",
+        "hy3_mode",
+        "cert_challenge",
+        "dns_provider",
+        "dns_env"
+      ],
+      "enums": {
+        "cert_challenge": [
+          "http",
+          "dns"
+        ],
+        "cert_mode": [
+          "self",
+          "acme",
+          "file"
+        ],
+        "dns_provider": [
+          "alidns",
+          "bunny",
+          "cloudflare",
+          "desec",
+          "digitalocean",
+          "duckdns",
+          "gandi",
+          "godaddy",
+          "hetzner",
+          "namecheap",
+          "namesilo",
+          "netlify",
+          "ovh",
+          "porkbun",
+          "tencentcloud",
+          "vultr"
+        ],
+        "hy3_mode": [
+          "turbo",
+          "masque",
+          "auto"
+        ],
+        "network": [
+          "udp"
+        ],
+        "obfs.type": [
+          "salamander",
+          "obfs2"
+        ]
+      },
+      "property_types": {
+        "adaptive_brutal": "boolean",
+        "bandwidth.down": "number",
+        "bandwidth.up": "number",
+        "bandwidth_cap_mbps": "number",
+        "dns_env": "json",
+        "ignore_client_bandwidth": "boolean",
+        "tls_settings.allow_insecure": "boolean"
+      },
+      "sensitive_properties": [
+        "obfs.password",
+        "dns_env"
+      ],
+      "hints": {
+        "adaptive_brutal": "按实测延迟自动调 Brutal 速率：队列堆积（延迟远高于基准）时降速、稳定后逐步加回。客户端把带宽填高于线路实际时更稳；与强制 BBR 互斥。",
+        "bandwidth.down": "下行带宽上限（Mbps），留空不限；不懂就留空。",
+        "bandwidth.up": "上行带宽上限（Mbps），留空不限；不懂就留空。",
+        "bandwidth_cap_mbps": "每个用户的带宽总上限（Mbps）：客户端填得再高也按这个值发，同一用户开多条连接时按连接数平分，防止虚报挤占节点。留空按节点上行带宽。",
+        "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
+        "cert_mode": "自签（缺省）：面板自动生成长期自签证书，订阅带指纹，客户端只认这一张，全程不用填。自动申请：节点向 Let's Encrypt 申请并续期（缺省 HTTP-01，要 80 端口通公网；证书名用客户端 SNI，没填用节点地址），选它即同意其订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机，填路径。",
+        "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
+        "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
+        "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
+        "hop_interval": "客户端换端口的间隔，5 秒到 1 小时之间的整秒（如 30s、1m）；留空按客户端默认（30 秒）。",
+        "hop_ports": "客户端在主端口和这组 UDP 端口之间轮换连接，躲开运营商对单个 UDP 端口的限速；留空只用主端口。写区间或逗号列表（如 20000-20050 或 20000,20005），最多 64 个；节点端要先升级到支持端口跳跃的版本，否则保存会被拒绝。订阅里只有 Clash Meta 与 sing-box 1.11 以上带跳跃端口，其余客户端只连主端口。",
+        "hy3_caps": "HY3 能力（逗号分隔，只对我们的专属客户端生效，第三方客户端照常按 HY2 连）：fec 给 UDP 加纠错、丢包时当场恢复；mp 多条线路合成一个会话，切网络不断；portpool 给每个用户下发自己的一组跳跃端口（要先填端口跳跃范围）；tcp-fallback 同端口再听 TCP，UDP 被封时走 TCP；adaptive-cc 自适应 Brutal。obfs2 在「混淆类型」里选。留空保持纯 HY2。",
+        "hy3_mode": "turbo：HY3 能力协商（缺省，我们的客户端用这个）；masque：只接标准 RFC 9298 CONNECT-UDP，可过 CDN 与企业 HTTP/3 网关，我们的客户端暂不支持，订阅不出；auto：两种都接。masque 与 auto 不能配混淆。",
+        "ignore_client_bandwidth": "开了以后服务端不按客户端填的带宽硬发（Brutal），一律用 BBR 拥塞控制，客户端也跟着走 BBR。客户端带宽填高于线路实际时会持续丢包、吞吐忽高忽低，开这个更稳；代价是跑不满线路时提速慢一点。开了就不能再填上下行带宽；套餐与用户的限速照常生效，与此无关。",
+        "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
+        "network": "这个协议固定走 UDP，不用改。",
+        "obfs.password": "混淆密码，客户端要填同一个。",
+        "obfs.type": "salamander 会把 UDP 包混淆成随机字节，抗识别；选了要填混淆密码。obfs2 是 HY3 的加密混淆，校验不过的包一律不回、防重放，但只有我们的专属客户端能连，订阅里不会给第三方客户端下发这个节点。留空表示不混淆。",
+        "tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
+        "tls_settings.server_name": "只进订阅，告诉客户端握手用的域名。"
+      },
+      "note": "HY3 是我们自己的 QUIC 协议（hysteria2 的超集），只下发给声明支持它的专属客户端；服务器上所有在线机器的节点端都要支持才能上线。",
+      "fields": [
+        {
+          "path": "network",
+          "label": "传输方式",
+          "default": "udp"
+        },
+        {
+          "path": "hy3_mode",
+          "label": "工作模式",
+          "default": "turbo",
+          "option_labels": {
+            "auto": "auto · 两种都接",
+            "masque": "masque · 标准 CONNECT-UDP",
+            "turbo": "turbo · 能力协商"
+          }
+        },
+        {
+          "path": "cert_mode",
+          "label": "证书来源",
+          "default": "self",
+          "option_labels": {
+            "acme": "自动申请（Let's Encrypt）",
+            "file": "手填证书路径",
+            "self": "自签（自动，客户端按指纹校验）"
+          }
+        },
+        {
+          "path": "cert_challenge",
+          "label": "验证方式",
+          "show_if": {
+            "cert_mode": [
+              "acme"
+            ]
+          },
+          "default": "http",
+          "option_labels": {
+            "": "默认（HTTP-01）",
+            "dns": "DNS-01（托管商 API，免 80 端口）",
+            "http": "HTTP-01（要 80 端口）"
+          }
+        },
+        {
+          "path": "dns_provider",
+          "label": "DNS 托管商",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ]
+          },
+          "option_labels": {
+            "": "请选择托管商",
+            "alidns": "阿里云 DNS",
+            "bunny": "Bunny",
+            "cloudflare": "Cloudflare",
+            "desec": "deSEC",
+            "digitalocean": "DigitalOcean",
+            "duckdns": "DuckDNS",
+            "gandi": "Gandi",
+            "godaddy": "GoDaddy",
+            "hetzner": "Hetzner",
+            "namecheap": "Namecheap",
+            "namesilo": "NameSilo",
+            "netlify": "Netlify",
+            "ovh": "OVH",
+            "porkbun": "Porkbun",
+            "tencentcloud": "腾讯云 DNSPod",
+            "vultr": "Vultr"
+          }
+        },
+        {
+          "path": "dns_env",
+          "label": "托管商凭据",
+          "show_if": {
+            "cert_challenge": [
+              "dns"
+            ],
+            "cert_mode": [
+              "acme"
+            ]
+          },
+          "placeholder": "{\"CLOUDFLARE_DNS_API_TOKEN\":\"...\"}"
+        },
+        {
+          "path": "cert_path",
+          "label": "证书路径",
+          "show_if": {
+            "cert_mode": [
+              "file"
+            ]
+          },
+          "placeholder": "/etc/pandora-native/certs/example.com/fullchain.pem"
+        },
+        {
+          "path": "key_path",
+          "label": "私钥路径",
+          "show_if": {
+            "cert_mode": [
+              "file"
+            ]
+          },
+          "placeholder": "/etc/pandora-native/certs/example.com/privkey.pem"
+        },
+        {
+          "path": "obfs.type",
+          "label": "混淆类型",
+          "option_labels": {
+            "": "不混淆",
+            "obfs2": "obfs2（HY3，仅专属客户端）"
+          }
+        },
+        {
+          "path": "obfs.password",
+          "label": "混淆密码",
+          "show_if": {
+            "obfs.type": [
+              "salamander",
+              "obfs2"
+            ]
+          }
+        },
+        {
+          "path": "ignore_client_bandwidth",
+          "label": "强制 BBR（忽略客户端带宽）",
+          "default": false
+        },
+        {
+          "path": "bandwidth.up",
+          "label": "上行带宽（Mbps）",
+          "show_if": {
+            "ignore_client_bandwidth": [
+              "",
+              "false"
+            ]
+          },
+          "placeholder": "留空不限"
+        },
+        {
+          "path": "bandwidth.down",
+          "label": "下行带宽（Mbps）",
+          "show_if": {
+            "ignore_client_bandwidth": [
+              "",
+              "false"
+            ]
+          },
+          "placeholder": "留空不限"
+        },
+        {
+          "path": "hop_ports",
+          "label": "端口跳跃范围",
+          "advanced": true,
+          "placeholder": "例如 20000-20050；最多 64 个，留空不跳跃"
+        },
+        {
+          "path": "hop_interval",
+          "label": "跳跃时间间隔",
+          "advanced": true,
+          "placeholder": "例如 30s；留空按默认 30s"
+        },
+        {
+          "path": "bandwidth_cap_mbps",
+          "label": "客户端带宽上限（Mbps）",
+          "show_if": {
+            "ignore_client_bandwidth": [
+              "",
+              "false"
+            ]
+          },
+          "placeholder": "留空按节点带宽"
+        },
+        {
+          "path": "adaptive_brutal",
+          "label": "自适应 Brutal（按丢包调速率）",
+          "show_if": {
+            "ignore_client_bandwidth": [
+              "",
+              "false"
+            ]
+          },
+          "default": false
+        },
+        {
+          "path": "hy3_caps",
+          "label": "HY3 能力协商",
+          "advanced": true,
+          "placeholder": "留空不协商；如 adaptive-cc,portpool"
+        },
+        {
+          "path": "udp_timeout",
+          "label": "UDP 超时",
+          "advanced": true,
+          "placeholder": "留空按 5m"
+        },
+        {
+          "path": "tls_settings.server_name",
+          "label": "客户端 SNI",
+          "placeholder": "example.com"
+        },
+        {
+          "path": "tls_settings.allow_insecure",
+          "label": "允许不安全证书",
+          "show_if": {
+            "cert_mode": [
+              "file"
+            ]
+          }
         }
       ]
     },
@@ -4023,516 +4657,6 @@ export const NODE_PROTOCOL_SCHEMAS = {
               "h2mux",
               "smux",
               "yamux"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "node_type": "fless",
-      "version": 1,
-      "status": "reserved",
-      "required": [],
-      "allowed_properties": [
-        "network",
-        "reality_settings.dest",
-        "reality_settings.server_name",
-        "reality_settings.private_key",
-        "reality_settings.public_key",
-        "reality_settings.short_id",
-        "carrier",
-        "ftps_mode",
-        "fragment",
-        "topology",
-        "downlink.address",
-        "downlink.server_name",
-        "downlink.carrier"
-      ],
-      "enums": {
-        "carrier": [
-          "ftps",
-          "webdav",
-          "direct"
-        ],
-        "downlink.carrier": [
-          "webdav",
-          "direct"
-        ],
-        "ftps_mode": [
-          "implicit",
-          "explicit"
-        ],
-        "network": [
-          "tcp"
-        ],
-        "topology": [
-          "standard",
-          "asymmetric"
-        ]
-      },
-      "property_types": {
-        "fragment": "boolean",
-        "reality_settings.server_name": "list",
-        "reality_settings.short_id": "list"
-      },
-      "sensitive_properties": [
-        "private_key"
-      ],
-      "hints": {
-        "carrier": "REALITY 里面的业务外壳：ftps 模拟 FTPS 文件传输，webdav 模拟网盘，direct 不加外壳、最快。",
-        "downlink.address": "上下行分离时下行的地址，主机:端口，例如 203.0.113.9:443。",
-        "downlink.carrier": "下行的外壳，大流量建议 webdav 或 direct。",
-        "downlink.server_name": "下行借用的 SNI，留空沿用上行的。",
-        "fragment": "客户端把握手首包拆成几小段发送，躲开按单包匹配的识别；只影响客户端，节点不用改。",
-        "ftps_mode": "FTPS 外壳的握手方式：隐式（缺省）一连上就进加密会话；显式先发 AUTH TLS，只在特殊中转兼容时用。",
-        "network": "Fless 固定走 TCP，端口建议 443。",
-        "reality_settings.dest": "借用握手的真实公网站点，域名:端口，例如 www.apple.com:443；dest 需支持 TLS 1.3 + X25519。不能填 IP、localhost 或内网域名。要让客户端用上后量子（X25519MLKEM768），dest 也得支持它；节点会自测，结果在节点详情「协议参数」页。",
-        "reality_settings.private_key": "REALITY 私钥：只保存在面板和节点上，读接口不再回显，不要外传。点「生成密钥对」会自动生成；编辑时留空表示不改。",
-        "reality_settings.public_key": "与私钥配对的公钥，会写进用户订阅。点「生成密钥对」时与私钥一起更新，不要手改。",
-        "reality_settings.server_name": "可填多个，用逗号分隔；每个用户的订阅按固定规则分到其中一个，分散特征。",
-        "reality_settings.short_id": "必填，可填多个（逗号分隔），每个不超过 16 位十六进制；每个用户的订阅分到其中一个。",
-        "topology": "standard：上下行同一个地址；asymmetric：上行连本节点，下行连下面填的另一个地址（也走 REALITY 443），两条连接用各自的凭证，抓包关联不起来。"
-      },
-      "note": "预留协议：节点端还没实现，只能保存草稿，不能上线，订阅也不会下发。参数按目前的设计先占位，节点端实现后照常可用。Fless 走 TCP 443 + REALITY，借用大厂站点握手、不用域名和证书。",
-      "fields": [
-        {
-          "path": "network",
-          "label": "传输方式",
-          "default": "tcp"
-        },
-        {
-          "path": "reality_settings.dest",
-          "label": "REALITY 目标站（dest）",
-          "default": "www.apple.com:443",
-          "placeholder": "www.apple.com:443"
-        },
-        {
-          "path": "reality_settings.server_name",
-          "label": "REALITY SNI",
-          "default": "www.apple.com",
-          "placeholder": "www.apple.com"
-        },
-        {
-          "path": "reality_settings.private_key",
-          "label": "REALITY 私钥"
-        },
-        {
-          "path": "reality_settings.public_key",
-          "label": "REALITY 公钥"
-        },
-        {
-          "path": "reality_settings.short_id",
-          "label": "REALITY short_id",
-          "placeholder": "0a1b2c3d"
-        },
-        {
-          "path": "carrier",
-          "label": "业务外壳",
-          "default": "ftps",
-          "option_labels": {
-            "direct": "direct · 不加外壳",
-            "ftps": "ftps · FTPS 文件传输",
-            "webdav": "webdav · 网盘"
-          }
-        },
-        {
-          "path": "ftps_mode",
-          "label": "FTPS 模式",
-          "show_if": {
-            "carrier": [
-              "ftps"
-            ]
-          },
-          "default": "implicit",
-          "option_labels": {
-            "explicit": "显式",
-            "implicit": "隐式"
-          }
-        },
-        {
-          "path": "fragment",
-          "label": "握手首包分段",
-          "default": false
-        },
-        {
-          "path": "topology",
-          "label": "上下行",
-          "default": "standard",
-          "option_labels": {
-            "asymmetric": "上下行分离（两个地址）",
-            "standard": "同一地址"
-          }
-        },
-        {
-          "path": "downlink.address",
-          "label": "下行地址",
-          "show_if": {
-            "topology": [
-              "asymmetric"
-            ]
-          },
-          "placeholder": "203.0.113.9:443"
-        },
-        {
-          "path": "downlink.server_name",
-          "label": "下行 SNI",
-          "show_if": {
-            "topology": [
-              "asymmetric"
-            ]
-          },
-          "placeholder": "留空沿用上行"
-        },
-        {
-          "path": "downlink.carrier",
-          "label": "下行外壳",
-          "show_if": {
-            "topology": [
-              "asymmetric"
-            ]
-          },
-          "option_labels": {
-            "": "沿用上行"
-          }
-        }
-      ]
-    },
-    {
-      "node_type": "fraw",
-      "version": 1,
-      "status": "reserved",
-      "required": [],
-      "allowed_properties": [
-        "network"
-      ],
-      "enums": {
-        "network": [
-          "tcp",
-          "udp"
-        ]
-      },
-      "hints": {
-        "network": "承载方式，客户端要选同一种。其余参数待协议定稿后补上。"
-      },
-      "note": "预留协议：节点端还没实现，只能保存草稿，不能上线，订阅也不会下发。参数按目前的设计先占位，节点端实现后照常可用。参数待协议定稿后补齐。",
-      "fields": [
-        {
-          "path": "network",
-          "label": "传输方式",
-          "default": "tcp"
-        }
-      ]
-    },
-    {
-      "node_type": "hy3",
-      "version": 1,
-      "status": "reserved",
-      "required": [],
-      "allowed_properties": [
-        "network",
-        "hy3_mode",
-        "cert_mode",
-        "cert_path",
-        "key_path",
-        "obfs.type",
-        "obfs.password",
-        "ignore_client_bandwidth",
-        "bandwidth.up",
-        "bandwidth.down",
-        "udp_timeout",
-        "hop_ports",
-        "hop_interval",
-        "bandwidth_cap_mbps",
-        "adaptive_brutal",
-        "hy3_caps",
-        "tls_settings.server_name",
-        "tls_settings.allow_insecure",
-        "cert_challenge",
-        "dns_provider",
-        "dns_env"
-      ],
-      "enums": {
-        "cert_challenge": [
-          "http",
-          "dns"
-        ],
-        "cert_mode": [
-          "self",
-          "acme",
-          "file"
-        ],
-        "dns_provider": [
-          "alidns",
-          "bunny",
-          "cloudflare",
-          "desec",
-          "digitalocean",
-          "duckdns",
-          "gandi",
-          "godaddy",
-          "hetzner",
-          "namecheap",
-          "namesilo",
-          "netlify",
-          "ovh",
-          "porkbun",
-          "tencentcloud",
-          "vultr"
-        ],
-        "hy3_mode": [
-          "turbo",
-          "masque",
-          "auto"
-        ],
-        "network": [
-          "udp"
-        ],
-        "obfs.type": [
-          "salamander",
-          "obfs2"
-        ]
-      },
-      "property_types": {
-        "adaptive_brutal": "boolean",
-        "bandwidth.down": "number",
-        "bandwidth.up": "number",
-        "bandwidth_cap_mbps": "number",
-        "dns_env": "json",
-        "ignore_client_bandwidth": "boolean",
-        "tls_settings.allow_insecure": "boolean"
-      },
-      "sensitive_properties": [
-        "obfs.password",
-        "dns_env"
-      ],
-      "hints": {
-        "adaptive_brutal": "按实测延迟自动调 Brutal 速率：队列堆积时降速、稳定后逐步加回；与强制 BBR 互斥。",
-        "bandwidth.down": "下行带宽上限（Mbps），留空不限；不懂就留空。",
-        "bandwidth.up": "上行带宽上限（Mbps），留空不限；不懂就留空。",
-        "bandwidth_cap_mbps": "每个用户的带宽总上限（Mbps）：客户端填得再高也按这个值发。留空按节点上行带宽。",
-        "cert_challenge": "HTTP-01：节点机 80 端口必须能从公网访问，域名要解析到节点机，IP 也能申请。DNS-01：节点端通过 DNS 托管商的 API 写验证用的 TXT 记录，不占用 80 端口，节点在 NAT 或 CDN 后面也行；只能给域名申请，不能给 IP。",
-        "cert_mode": "自签（缺省）：面板自动生成长期自签证书，订阅带指纹，客户端只认这一张，全程不用填。自动申请：节点向 Let's Encrypt 申请并续期（缺省 HTTP-01，要 80 端口通公网；证书名用客户端 SNI，没填用节点地址），选它即同意其订户协议（https://letsencrypt.org/repository/）。手填：自己把证书放到节点机，填路径。",
-        "cert_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/fullchain.pem（见 docs/node-certificates.md）。",
-        "dns_env": "JSON 对象，键是托管商的环境变量名，值是密钥，例如 Cloudflare：{\"CLOUDFLARE_DNS_API_TOKEN\":\"…\"}；阿里云：ALICLOUD_ACCESS_KEY + ALICLOUD_SECRET_KEY；腾讯云：TENCENTCLOUD_SECRET_ID + TENCENTCLOUD_SECRET_KEY。凭据只会下发到这个节点所在的服务器、只保存在节点进程内存里，保存后读接口不再回显；编辑时留空表示不改。",
-        "dns_provider": "域名的 DNS 解析托管在哪家。需要下面「托管商凭据」里的 API 密钥有改这个域名解析记录的权限。",
-        "hop_interval": "客户端换端口的间隔，5 秒到 1 小时之间的整秒（如 30s、1m）；留空按客户端默认（30 秒）。",
-        "hop_ports": "客户端在主端口和这组 UDP 端口之间轮换连接，躲开运营商对单个 UDP 端口的限速；留空只用主端口。写区间或逗号列表（如 20000-20050 或 20000,20005），最多 64 个；节点端要先升级到支持端口跳跃的版本，否则保存会被拒绝。订阅里只有 Clash Meta 与 sing-box 1.11 以上带跳跃端口，其余客户端只连主端口。",
-        "hy3_caps": "HY3 能力（逗号分隔）：fec 纠错、mp 多路径、portpool 每用户跳跃端口（要先填端口跳跃范围）、tcp-fallback 同端口再听 TCP、adaptive-cc 自适应 Brutal。",
-        "hy3_mode": "turbo：HY3 能力协商（缺省）；masque：只接标准 RFC 9298 CONNECT-UDP，可过 CDN 与企业 HTTP/3 网关；auto：两种都接。masque 与 auto 不能配混淆。",
-        "ignore_client_bandwidth": "开了以后服务端不按客户端填的带宽硬发（Brutal），一律用 BBR 拥塞控制，客户端也跟着走 BBR。客户端带宽填高于线路实际时会持续丢包、吞吐忽高忽低，开这个更稳；代价是跑不满线路时提速慢一点。开了就不能再填上下行带宽；套餐与用户的限速照常生效，与此无关。",
-        "key_path": "绝对路径，放在 /etc/pandora-native/certs/ 下，例如 /etc/pandora-native/certs/example.com/privkey.pem。",
-        "network": "这个协议固定走 UDP，不用改。",
-        "obfs.password": "混淆密码，客户端要填同一个。",
-        "obfs.type": "salamander 会把 UDP 包混淆成随机字节，抗识别；选了要填混淆密码。obfs2 是 HY3 的加密混淆，校验不过的包一律不回、防重放，但只有我们的专属客户端能连，订阅里不会给第三方客户端下发这个节点。留空表示不混淆。",
-        "tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
-        "tls_settings.server_name": "只进订阅，告诉客户端握手用的域名。"
-      },
-      "note": "预留协议：节点端还没实现，只能保存草稿，不能上线，订阅也不会下发。参数按目前的设计先占位，节点端实现后照常可用。HY3 是我们自己的 QUIC 协议，只下发给我们的客户端。",
-      "fields": [
-        {
-          "path": "network",
-          "label": "传输方式",
-          "default": "udp"
-        },
-        {
-          "path": "hy3_mode",
-          "label": "工作模式",
-          "default": "turbo",
-          "option_labels": {
-            "auto": "auto · 两种都接",
-            "masque": "masque · 标准 CONNECT-UDP",
-            "turbo": "turbo · 能力协商"
-          }
-        },
-        {
-          "path": "cert_mode",
-          "label": "证书来源",
-          "default": "self",
-          "option_labels": {
-            "acme": "自动申请（Let's Encrypt）",
-            "file": "手填证书路径",
-            "self": "自签（自动，客户端按指纹校验）"
-          }
-        },
-        {
-          "path": "cert_challenge",
-          "label": "验证方式",
-          "show_if": {
-            "cert_mode": [
-              "acme"
-            ]
-          },
-          "default": "http",
-          "option_labels": {
-            "": "默认（HTTP-01）",
-            "dns": "DNS-01（托管商 API，免 80 端口）",
-            "http": "HTTP-01（要 80 端口）"
-          }
-        },
-        {
-          "path": "dns_provider",
-          "label": "DNS 托管商",
-          "show_if": {
-            "cert_challenge": [
-              "dns"
-            ],
-            "cert_mode": [
-              "acme"
-            ]
-          },
-          "option_labels": {
-            "": "请选择托管商",
-            "alidns": "阿里云 DNS",
-            "bunny": "Bunny",
-            "cloudflare": "Cloudflare",
-            "desec": "deSEC",
-            "digitalocean": "DigitalOcean",
-            "duckdns": "DuckDNS",
-            "gandi": "Gandi",
-            "godaddy": "GoDaddy",
-            "hetzner": "Hetzner",
-            "namecheap": "Namecheap",
-            "namesilo": "NameSilo",
-            "netlify": "Netlify",
-            "ovh": "OVH",
-            "porkbun": "Porkbun",
-            "tencentcloud": "腾讯云 DNSPod",
-            "vultr": "Vultr"
-          }
-        },
-        {
-          "path": "dns_env",
-          "label": "托管商凭据",
-          "show_if": {
-            "cert_challenge": [
-              "dns"
-            ],
-            "cert_mode": [
-              "acme"
-            ]
-          },
-          "placeholder": "{\"CLOUDFLARE_DNS_API_TOKEN\":\"...\"}"
-        },
-        {
-          "path": "cert_path",
-          "label": "证书路径",
-          "show_if": {
-            "cert_mode": [
-              "file"
-            ]
-          },
-          "placeholder": "/etc/pandora-native/certs/example.com/fullchain.pem"
-        },
-        {
-          "path": "key_path",
-          "label": "私钥路径",
-          "show_if": {
-            "cert_mode": [
-              "file"
-            ]
-          },
-          "placeholder": "/etc/pandora-native/certs/example.com/privkey.pem"
-        },
-        {
-          "path": "obfs.type",
-          "label": "混淆类型",
-          "option_labels": {
-            "": "不混淆"
-          }
-        },
-        {
-          "path": "obfs.password",
-          "label": "混淆密码",
-          "show_if": {
-            "obfs.type": [
-              "salamander",
-              "obfs2"
-            ]
-          }
-        },
-        {
-          "path": "ignore_client_bandwidth",
-          "label": "强制 BBR（忽略客户端带宽）",
-          "default": false
-        },
-        {
-          "path": "bandwidth.up",
-          "label": "上行带宽（Mbps）",
-          "show_if": {
-            "ignore_client_bandwidth": [
-              "",
-              "false"
-            ]
-          },
-          "placeholder": "留空不限"
-        },
-        {
-          "path": "bandwidth.down",
-          "label": "下行带宽（Mbps）",
-          "show_if": {
-            "ignore_client_bandwidth": [
-              "",
-              "false"
-            ]
-          },
-          "placeholder": "留空不限"
-        },
-        {
-          "path": "bandwidth_cap_mbps",
-          "label": "客户端带宽上限（Mbps）",
-          "show_if": {
-            "ignore_client_bandwidth": [
-              "",
-              "false"
-            ]
-          },
-          "placeholder": "留空按节点带宽"
-        },
-        {
-          "path": "adaptive_brutal",
-          "label": "自适应 Brutal",
-          "show_if": {
-            "ignore_client_bandwidth": [
-              "",
-              "false"
-            ]
-          },
-          "default": false
-        },
-        {
-          "path": "hy3_caps",
-          "label": "HY3 能力",
-          "placeholder": "如 fec,mp,portpool"
-        },
-        {
-          "path": "hop_ports",
-          "label": "端口跳跃范围",
-          "advanced": true,
-          "placeholder": "例如 20000-20050"
-        },
-        {
-          "path": "hop_interval",
-          "label": "跳跃时间间隔",
-          "advanced": true,
-          "placeholder": "例如 30s"
-        },
-        {
-          "path": "udp_timeout",
-          "label": "UDP 超时",
-          "advanced": true,
-          "placeholder": "留空按 5m"
-        },
-        {
-          "path": "tls_settings.server_name",
-          "label": "客户端 SNI",
-          "placeholder": "example.com"
-        },
-        {
-          "path": "tls_settings.allow_insecure",
-          "label": "允许不安全证书",
-          "show_if": {
-            "cert_mode": [
-              "file"
             ]
           }
         }
