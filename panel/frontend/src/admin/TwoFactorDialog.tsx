@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { isApiError } from '../core/api'
+import { failureText } from '../core/error-ref'
 import { saveFile } from '../core/download'
 import { formatDateTime } from '../core/format'
 import { codeProblem, normalizeCode } from '../core/second-factor'
@@ -20,7 +21,6 @@ import { CopyButton } from './kit'
 import { useAdminMe } from './me'
 import { useAdminSiteName } from './site'
 import css from './TwoFactorDialog.module.css'
-import { failureText } from '../core/error-ref'
 
 const TWO_FACTOR_KEY = ['admin', 'me', 'two-factor'] as const
 
@@ -144,7 +144,8 @@ function SetupStep({ setup, onClose, onEnabled }: { setup: TwoFactorSetup; onClo
       onEnabled(out.recovery_codes)
     } catch (err) {
       setBusy(false)
-      setError(isApiError(err) ? (err.fields.code ?? err.message) : '开启失败，请稍后重试')
+      // 422 的字段错误标在输入框；其余（5xx）带排障编号
+      setError((isApiError(err) ? err.fields.code : undefined) ?? failureText(err, '开启失败，请稍后重试'))
     }
   }
 
@@ -261,7 +262,7 @@ function DisableStep({ onClose, onBack, onDisabled }: { onClose: () => void; onB
       setBusy(false)
       if (!isApiError(err)) return setErrors({ code: '关闭失败，请稍后重试' })
       if (err.fields.password || err.fields.code) return setErrors({ password: err.fields.password, code: err.fields.code })
-      setErrors({ code: err.message })
+      setErrors({ code: failureText(err, '关闭失败，请稍后重试') })
     }
   }
 

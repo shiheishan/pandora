@@ -1,6 +1,7 @@
 import { RefreshIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 import { isApiError } from '../../../core/api'
+import { errorRef, failureText } from '../../../core/error-ref'
 import { formatDateTime, formatMoney } from '../../../core/format'
 import { href } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
@@ -160,13 +161,15 @@ function OrderView({
 
 function PaymentsSection({ id }: { id: string }) {
   const q = useOrderPayments(id)
+  // 读取失败有排障编号就带上（与 ui/QueryView 同口径，不分 4xx / 5xx）
+  const ref = errorRef(q.error)
   return (
     <section>
       <SectionTitle>支付记录</SectionTitle>
       {q.isPending ? (
         <Skeleton height={44} />
       ) : q.isError ? (
-        <span className={css.muted}>{isApiError(q.error, 'not_found') ? '记录不存在' : `读取失败：${q.error.message}`}</span>
+        <span className={css.muted}>{isApiError(q.error, 'not_found') ? '记录不存在' : `读取失败：${q.error.message}${ref ? `（排障编号 ${ref}）` : ''}`}</span>
       ) : paymentLines(q.data).length === 0 ? (
         <p className={css.muted}>尚无支付尝试</p>
       ) : (
@@ -220,7 +223,7 @@ function QueryChannel({ o }: { o: OrderDetail }) {
         void invalidateUsers()
       }
     } catch (e) {
-      setResult({ tone: 'danger', text: e instanceof Error ? `查单失败：${e.message}` : '查单失败' })
+      setResult({ tone: 'danger', text: `查单失败：${failureText(e, '请稍后重试')}` })
       fail(e, { intent })
     } finally {
       setBusy(false)

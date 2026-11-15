@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { ArrowRight02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { isApiError } from '../core/api'
+import { failureText } from '../core/error-ref'
 import { codeProblem, normalizeCode, SECOND_FACTOR_PATH, type SecondFactorChallenge } from '../core/second-factor'
 import { useRuntime } from '../shell/runtime'
 import { useToast } from '../ui/Toast'
@@ -54,7 +55,8 @@ export default function SecondFactorStep({
       setBusy(false)
       // 凭证过期、试满 5 次、两步之间改了密：只能从头登录
       if (isApiError(err) && err.status === 401) return onBack(err.message)
-      setError(isApiError(err) ? (err.fields.code ?? err.message) : '验证失败，请稍后重试')
+      // 422 的字段错误标在输入框；其余（5xx）带排障编号
+      setError(isApiError(err) ? (err.fields.code ?? failureText(err, '验证失败，请稍后重试')) : failureText(err, '验证失败，请稍后重试'))
       inputRef.current?.select()
     }
   }

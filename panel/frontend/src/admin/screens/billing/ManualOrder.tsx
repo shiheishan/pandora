@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { isApiError } from '../../../core/api'
+import { errorRef } from '../../../core/error-ref'
 import { useApi } from '../../../shell/runtime'
 import { Button, Input, Modal, Select, useToast } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
@@ -274,6 +275,8 @@ function UserPicker({
   }, [text])
   const pick = useUserPick(term, value === null)
   const found = pick.data ?? []
+  // 读取失败有排障编号就带上（与 ui/QueryView 同口径，不分 4xx / 5xx）
+  const pickRef = errorRef(pick.error)
 
   if (value)
     return (
@@ -303,7 +306,7 @@ function UserPicker({
           {pick.isPending ? (
             <li className={css.pickEmpty}>搜索中…</li>
           ) : pick.isError ? (
-            <li className={css.pickEmpty}>搜索失败：{pick.error.message}</li>
+            <li className={css.pickEmpty}>搜索失败：{pick.error.message}{pickRef ? `（排障编号 ${pickRef}）` : ''}</li>
           ) : found.length === 0 ? (
             <li className={css.pickEmpty}>没有匹配的用户</li>
           ) : (

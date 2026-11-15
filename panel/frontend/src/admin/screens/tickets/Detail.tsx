@@ -2,6 +2,7 @@ import { ArrowLeft01Icon, ArrowUp01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { isApiError } from '../../../core/api'
+import { errorRef } from '../../../core/error-ref'
 import { Button, Empty, Skeleton, Tag } from '../../../ui'
 import { Avatar } from '../../kit'
 import { useInvalidateTickets, useTicketDetail, type TicketDetail } from './api'
@@ -53,12 +54,14 @@ export function Detail({ id, backHref, ...dc }: { id: string | null; backHref: s
   if (q.isError) {
     // 契约：工单不存在回 404（CodeNotFound）
     if (isApiError(q.error, 'not_found')) return <Empty bare className={css.detailEmpty} title="工单不存在" description="它可能已被删除，或链接有误。" />
+    // 读取失败有排障编号就带上（与 ui/QueryView 同口径，不分 4xx / 5xx）
+    const ref = errorRef(q.error)
     return (
       <Empty
         bare
         className={css.detailEmpty}
         title="工单读取失败"
-        description={q.error.message}
+        description={ref ? `${q.error.message}（排障编号 ${ref}）` : q.error.message}
         action={
           <Button size="sm" onClick={() => void q.refetch()}>
             重试

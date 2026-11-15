@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { failureText } from '../../../core/error-ref'
 import { formatMoney } from '../../../core/format'
 import { href } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
@@ -61,7 +62,7 @@ export function Center({ me }: { me: ResellerMe }) {
       const all = await fetchAll(api, { q, state })
       if (!exportItems(all, kind)) toast('这些份里没有能用的链接')
     } catch (e) {
-      toast(e instanceof Error && e.message ? e.message : '导出失败，请稍后重试')
+      toast(failureText(e, '导出失败，请稍后重试'))
     } finally {
       setExporting(false)
     }
@@ -277,7 +278,7 @@ function DestroyDialog({ item, onClose }: { item: Item | null; onClose: () => vo
       toast(r.refund > 0 ? `已销毁，退回余额 ${formatMoney(r.refund)}` : '已销毁，这一份已经没有可退的金额')
     } catch (e) {
       if (endsIntent(e)) intent.reset()
-      toast(e instanceof Error && e.message ? e.message : '销毁失败，请稍后重试')
+      toast(failureText(e, '销毁失败，请稍后重试'))
     } finally {
       void invalidate()
       onClose()
@@ -316,7 +317,7 @@ function RotateDialog({ item, onClose }: { item: Item | null; onClose: () => voi
       toast(copied ? '已换新链接并复制，发给客户重新添加' : '已换新链接，在列表里复制新链接发给客户')
     } catch (e) {
       if (endsIntent(e)) intent.reset()
-      toast(e instanceof Error && e.message ? e.message : '换链接失败，请稍后重试')
+      toast(failureText(e, '换链接失败，请稍后重试'))
     } finally {
       void invalidate()
       onClose()
