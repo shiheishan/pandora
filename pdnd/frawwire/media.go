@@ -25,6 +25,10 @@ const (
 	// mediaFrame 是帧节拍（约 30fps），mediaClock 是 VP8 的 90 kHz 时钟。
 	mediaFrame = time.Second / 30
 	mediaClock = 90000
+	// 连续 mediaIdleAfter 没有数据就把填充降到每 mediaIdleFrame 一个（约 1fps，像关了摄像头的通话），
+	// 省掉空闲时每秒约 30 个包的收发与唤醒（用户 11-16 定 B3）；一有数据立即发出并恢复 30fps。
+	mediaIdleAfter = time.Second
+	mediaIdleFrame = time.Second
 	// VP8 载荷描述符：S 位标帧首包，N 位（非参考帧）在这里标填充包，接收端丢弃。
 	vp8DescStart   = 0x10
 	vp8DescPadding = 0x20 | vp8DescStart
@@ -51,7 +55,7 @@ func newMediaAPI(se webrtc.SettingEngine) (*webrtc.API, error) {
 
 // mediaConn 把 RTP 视频收发变成 SCTP 用的包式 net.Conn：一次 Read 返回一个 SCTP 包，一次 Write 发一个。
 type mediaConn struct {
-	track *webrtc.TrackLocalStaticRTP
+	write func(*rtp.Packet) error
 	in    chan []byte
 	out   chan []byte
 	ctx   context.Context
@@ -63,16 +67,18 @@ type mediaConn struct {
 	readDeadline time.Time
 }
 
-func newMediaConn(parent context.Context, track *webrtc.TrackLocalStaticRTP) *mediaConn {
+// newMediaConn 的 write 是视频轨的 WriteRTP（测试换成计数器）。
+func newMediaConn(parent context.Context, write func(*rtp.Packet) error) *mediaConn {
 	ctx, stop := context.WithCancel(parent)
-	c := &mediaConn{track: track, in: make(chan []byte, mediaQueue), out: make(chan []byte, mediaQueue), ctx: ctx, stop: stop}
+	c := &mediaConn{write: write, in: make(chan []byte, mediaQueue), out: make(chan []byte, mediaQueue), ctx: ctx, stop: stop}
 	c.done.Add(1)
 	go c.pace()
 	return c
 }
 
 // pace 按帧节拍发包：有数据立即发出，同一帧（约 33ms）内的包共用时间戳，突发的最后一包置 marker；
-// 一整帧没有数据时补一个填充包，保持视频式的连续包流。
+// 一整帧没有数据时补一个填充包，保持视频式的连续包流。空闲超过 mediaIdleAfter 改按 mediaIdleFrame 补，
+// 时间戳仍按墙钟换算，跳过的帧就像低帧率视频。
 func (c *mediaConn) pace() {
 	defer c.done.Done()
 	start := time.Now()
@@ -92,24 +98,34 @@ func (c *mediaConn) pace() {
 		payload[0] = desc
 		copy(payload[1:], body)
 		seq++
-		_ = c.track.WriteRTP(&rtp.Packet{Header: rtp.Header{Version: 2, Marker: marker, SequenceNumber: seq,
+		_ = c.write(&rtp.Packet{Header: rtp.Header{Version: 2, Marker: marker, SequenceNumber: seq,
 			Timestamp: frame * (mediaClock / 30)}, Payload: payload})
 	}
 	ticker := time.NewTicker(mediaFrame)
 	defer ticker.Stop()
-	sent := false
+	sent, idle := false, false
+	lastData := time.Now()
 	for {
 		select {
 		case <-c.ctx.Done():
 			return
 		case packet := <-c.out:
 			sent = true
+			lastData = time.Now()
+			if idle {
+				idle = false
+				ticker.Reset(mediaFrame)
+			}
 			send(0, packet, len(c.out) == 0)
 		case <-ticker.C:
 			if !sent {
 				send(vp8DescPadding, nil, true)
 			}
 			sent = false
+			if !idle && time.Since(lastData) >= mediaIdleAfter {
+				idle = true
+				ticker.Reset(mediaIdleFrame)
+			}
 		}
 	}
 }

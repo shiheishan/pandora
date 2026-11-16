@@ -13,6 +13,10 @@ import (
 	M "github.com/sagernet/sing/common/metadata"
 )
 
+// frawServerPeerIdle：服务端 Peer 没有任何通道满 5 分钟就关闭（用户 11-16 定「空闲回收」）。新客户端 1 分钟
+// 自行回收，这里兜住不回收的旧客户端；一个空闲媒体 Peer 每分钟约耗 1.2 秒 CPU，并占着在线设备名额。
+const frawServerPeerIdle = 5 * time.Minute
+
 func (a *frawAdapter) acceptOffer(request context.Context, id, offer string) (string, error) {
 	epoch := a.sessions.epoch()
 	a.mu.Lock()
@@ -43,7 +47,7 @@ func (a *frawAdapter) acceptOffer(request context.Context, id, offer string) (st
 		}
 	}()
 	peer, err := frawwire.NewPeer(a.ctx, frawwire.PeerOptions{
-		Network: a.network, AllowIP: a.allowIP, AllowRemoteIP: a.allowPeer, Media: media,
+		Network: a.network, AllowIP: a.allowIP, AllowRemoteIP: a.allowPeer, Media: media, IdleTimeout: frawServerPeerIdle,
 		Handle: func(ctx context.Context, conn net.Conn) { a.handleFrawStream(ctx, conn, user, source) },
 	})
 	if err != nil {

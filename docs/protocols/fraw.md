@@ -108,7 +108,8 @@ scope在宿主由SHA256(`pandora/fraw/scope/v1`+NUL+已作用域化入站tag)前
 - SDP：只协商一条 VP8 视频收发（sendrecv），**不带 DataChannel / SCTP 的 m-line**，抓包看到的是一条普通视频通话；DTLS-SRTP 由 WebRTC 完成，指纹、ICE 与现有信令（HTTPS/WSS 挑战认证、完整 SDP）不变。
 - 承载：每个 RTP 包载荷 = 1 字节 VP8 载荷描述符 + 一个 SCTP 包。SCTP（pion/sctp）跑在这条 RTP 双向通道之上，MTU 1100，负责可靠、重传、拥塞控制；SCTP 之上照旧是 pion/datachannel 的 DCEP 通道，标签 `stream`、协议 `pandora-fraw/1`、64 名额、请求帧与 TCP/UDP 语义与 DataChannel 模式完全相同（复用 channelConn 与 streamframe）。
 - RTP 头：PT 取协商的 VP8，SSRC 由轨道给，序号逐包递增，时间戳 90 kHz、按约 33 ms 一帧前进，一帧的最后一个包置 marker；描述符 S 位标帧首包。RTCP 用 Pion 缺省拦截器（SR/RR、NACK、TWCC）正常收发。
-- 整形：每 Peer 一个有界发送队列（1024 包），按帧节拍发出；空闲时每帧发一个小的填充包（描述符 N 位置 1，接收端丢弃），保持视频式的连续包流；队列满时写阻塞（背压给 SCTP），不丢 SCTP 包。
+- 整形：每 Peer 一个有界发送队列（1024 包），按帧节拍发出；一帧没有数据时发一个小的填充包（描述符 N 位置 1，接收端丢弃），保持视频式的连续包流；队列满时写阻塞（背压给 SCTP），不丢 SCTP 包。11-16 起（用户定 B3，方案见 `docs/perf/2026-11-16-fraw-idle-power-plan.md`）：连续 1 秒没有数据，填充降到每秒 1 个（像关了摄像头的通话），一有数据立即发出并恢复 30 fps；只改本端发送节奏，线格式不变，新旧两端可混用。
+- 空闲回收（11-16，两种模式都适用）：Peer 上通道数（活动、待打开、打开中）连续为 0 满时长就关闭整个 Peer，停掉 ICE 保活与 RTCP。客户端 1 分钟，下次请求重新信令建链（拿到会话正好被回收时换新会话重试一次）；服务端 5 分钟，兜住不回收的旧客户端。`PeerOptions.IdleTimeout`，不进面板。
 - 能力：节点实现并验收后才报 `fraw_media_v1`；面板 `mode=media` 只在服务器全部在线实例报了它时可选；客户端 features 只在实现后列 media。没有该能力不得回落到 DataChannel 模式冒充媒体。
 - 不保证：不保证任何 DPI 都识别为视频；包长分布只做帧节拍与填充，不模拟真实编码器的码率曲线。
 - 实现（11-15）：`pdnd/frawwire/media.go`（VP8 MediaEngine + 缺省拦截器、`mediaConn` 包式 net.Conn 与帧节拍/填充）、`media_peer.go`（发起方 sctp Client / 应答方 Server，连接建立后 15 秒内建不成关联即回收；datachannel Dial/Accept 复用 64 名额与 channelConn；`sdpMatchesMode` 要求对端 SDP 与本端模式一致，媒体恰好一条视频、DataChannel 只有 application）。`PeerOptions.Media`；预共享路径拒绝 Media。节点 `mode=media` 入站只接媒体 offer；出站 `mode=media` 只许 https/websocket 信令；客户端 features 列 `media`；Hello 报 `fraw_media_v1`。

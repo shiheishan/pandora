@@ -44,7 +44,7 @@ func (p *Peer) setupMedia() error {
 	if err != nil {
 		return err
 	}
-	m := &mediaSession{peer: p, conn: newMediaConn(p.ctx, track), ready: make(chan struct{}), logs: silentLogs()}
+	m := &mediaSession{peer: p, conn: newMediaConn(p.ctx, track.WriteRTP), ready: make(chan struct{}), logs: silentLogs()}
 	p.media = m
 	p.stopTransport = func() error {
 		p.mu.Lock()
@@ -143,6 +143,7 @@ func (m *mediaSession) acceptLoop(assoc *sctp.Association) {
 		ok := handle != nil && !p.closed && len(p.channels)+len(p.pending)+p.opening < 64
 		if ok {
 			p.opening++
+			p.idleCheckLocked()
 			p.wg.Add(1)
 		}
 		p.mu.Unlock()
@@ -163,6 +164,7 @@ func (m *mediaSession) accept(stream *sctp.Stream, handle func(context.Context, 
 	if err != nil || dc.Label != "stream" || dc.Protocol != channelProtocol || dc.ChannelType != datachannel.ChannelTypeReliable || dc.ReliabilityParameter != 0 {
 		p.mu.Lock()
 		p.opening--
+		p.idleCheckLocked()
 		p.mu.Unlock()
 		if dc != nil {
 			_ = dc.Close()
@@ -197,6 +199,7 @@ func (m *mediaSession) open(ctx context.Context) (net.Conn, error) {
 	id, assoc := m.nextID, m.assoc
 	m.nextID += 2
 	p.opening++
+	p.idleCheckLocked()
 	p.wg.Add(1)
 	p.mu.Unlock()
 	defer p.wg.Done()
@@ -204,6 +207,7 @@ func (m *mediaSession) open(ctx context.Context) (net.Conn, error) {
 	if err != nil {
 		p.mu.Lock()
 		p.opening--
+		p.idleCheckLocked()
 		p.mu.Unlock()
 		return nil, errSignal
 	}
@@ -226,6 +230,7 @@ func (m *mediaSession) adopt(dc *datachannel.DataChannel) *channelConn {
 	}
 	conn := &channelConn{channel: dc, owner: p, local: frawAddress("local"), remote: frawAddress("peer")}
 	p.channels[conn] = struct{}{}
+	p.idleCheckLocked()
 	p.mu.Unlock()
 	return conn
 }

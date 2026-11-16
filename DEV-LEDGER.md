@@ -130,6 +130,12 @@
   - Fraw 媒体空闲时每秒约 500 次唤醒，不适合手机常驻。
   - 原因都还没 profile，属推测。
 - 11-16 M7 部分清理（用户选「先做 M7 里能先删的死代码」）：两端客户端都已换内核分支，删掉没有调用方的 `cmd/pandora-core`、回环 SOCKS5 中转 `clientcore`、空目录 `cmd/hy3core` 和依赖 pandora-core 进程的三个 `interop_mihomo` 用例，以及只有 `--version` 在用的出站 `*Features`。内核分支在用的 `clientinput` 保留，`hostnet` 从 `clientcore/hostnet` 挪到 `pdnd/hostnet`；出站 `Validate*Settings` 只有内核分支在调，写进 deadcode 豁免。原来经中转的测试改成直接用出站：HY3 显式 TCP 回落、FIN 半关闭、Fless/Fraw 的 mihomo/sing-box 导入（`import-*`）。现行说明改为 `docs/protocols/client-outbound.md`。门禁：pdnd 全量 41 包 PASS、vet（含 interop_mihomo tag）、golangci 0、deadcode 净、客户端包 Windows/Android 编译过，gitleaks 公开与私有规则 0。未做：内核分支仍引用旧路径 `clientcore/hostnet`，下次同步 third_party 时改；推送分支仓库、删 M4 上游对照工作树仍待做。
+- 11-16 Fraw 空闲省电（用户先要方案「出 Fraw 省电方案」，再定「A 加 B3」）：方案与依据见 `docs/perf/2026-11-16-fraw-idle-power-plan.md`。
+  - A 空闲回收：Peer 连上后通道数（活动、待认领、打开中）为 0 持续 `IdleTimeout` 就关闭。客户端 1 分钟，服务端 5 分钟（兜住不回收的旧客户端）。客户端出站拿到的 Peer 恰好被回收时，换新会话重试一次。
+  - B3 媒体空闲降帧：连续 1 秒没数据，填充包从 30 fps 降到每秒 1 个；有数据立即发并恢复 30 fps。
+  - 线格式不变，新旧两端可以混用。不改面板和订阅。
+  - 本机验证：frawwire 新用例（两种模式回收、服务端回收、关闭开关与重建、降帧与恢复）race 通过，改坏回收和降帧后对应用例全红；outbound 回收后重建用例通过；frawwire、outbound fraw、kernel fraw/fless 的 Linux race 三轮通过，vet、golangci 0。
+  - 未做：测试机空闲实测（方案第 4 节，等 bage11/bage9 空出）；内核分支和两个客户端随下次 third_party 同步带上。
 
 ## 2026-11-04 ～ 11-11 摘要（从归档提炼，细节去归档查）
 

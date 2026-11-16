@@ -57,7 +57,7 @@ func PreparePreshared(parent context.Context, opts PresharedOptions) (*Preshared
 		return nil, errSignal
 	}
 	ctx, cancel := context.WithCancel(parent)
-	p := &Peer{ctx: ctx, cancel: cancel, handler: opts.Handle, channels: make(map[*channelConn]struct{}), pending: make(map[*webrtc.DataChannel]struct{}), connected: make(chan struct{})}
+	p := &Peer{ctx: ctx, cancel: cancel, handler: opts.Handle, channels: make(map[*channelConn]struct{}), pending: make(map[*webrtc.DataChannel]struct{}), connected: make(chan struct{}), idleTimeout: opts.IdleTimeout}
 	var settings webrtc.SettingEngine
 	settings.SetNet(opts.Network)
 	settings.SetIPFilter(opts.AllowIP)
@@ -236,7 +236,7 @@ func (p *PresharedPeer) Start(request context.Context, remoteWire []byte) error 
 		_ = p.peer.Close()
 		return errSignal
 	}
-	p.peer.connectOnce.Do(func() { close(p.peer.connected) })
+	p.peer.markConnected()
 	return nil
 }
 
