@@ -144,7 +144,9 @@ func (s *Service) publishTx(ctx context.Context, planID, versionID uuid.UUID, ex
 		return errs.Invalid(map[string]string{"prices": "发布前至少设一档在售价格"})
 	}
 
-	if s.gate != nil {
+	// 只有首个版本（上架）要过线路检查；已有当前版本的套餐发新版本只改用量，不动线路，
+	// 线路能否服务由改线路时的检查与巡检负责（用户 2026-11-16 定：不为发 80 GB 修正给内鬼组加节点）
+	if s.gate != nil && plan.CurrentVersionID == nil {
 		if err := s.gate.CheckPublishable(ctx, planID); err != nil {
 			return err
 		}

@@ -12,7 +12,7 @@ paths:
   - 配额 period 由 `trafficQuotas(kind, reset, bytes)` 按类型与 `traffic_reset` 落（一次性 → total，订阅 + month → month，其余 → cycle），不让人选版本里的 period；不限流量就没有配额行。改用量（`UpdateUsage`）沿用套餐当前的 `traffic_reset`。
 - 后台写接口按块拆（基本信息、销售、流量重置、价格、线路、用量、发布），每块都以**套餐的 row_version** 做乐观锁：改价、改线路、改用量这些不落在 plans 行上的改动也经 `bumpPlanRow` 推进它。所有写用例第一步 `lockEditablePlan`（FOR UPDATE、row_version 对上）。
 - 新建（`CreatePlan`）一个事务建成：套餐 → 草稿版本 1（用量）→ 线路 → 价格 → 可选发布（`publishTx`）。code 由名称自动生成（`code.go`，与设计稿 autoCode 同一套词表与规则，重名加 `-2`、`-3`），之后不改。
-- 用量（流量、设备、限速）改动写进草稿版本（没有就新建，权益从当前版本复制），发布后成为当前版本：新购用新版本；订阅老用户下个周期切换（subscription 的周期滚动做）；一次性老用户不受影响。发布要求至少一档在售价，并经 node 的 `PublishGate.CheckPublishable(planID)` 确认线路里有可服务节点。首个版本发布即上架（draft → active）。
+- 用量（流量、设备、限速）改动写进草稿版本（没有就新建，权益从当前版本复制），发布后成为当前版本：新购用新版本；订阅老用户下个周期切换（subscription 的周期滚动做）；一次性老用户不受影响。发布要求至少一档在售价；只有首个版本（套餐还没有当前版本）才经 node 的 `PublishGate.CheckPublishable(planID)` 确认线路里有可服务节点，已上架套餐发新版本只改用量、不过这道检查（2026-11-16 用户定；改线路仍过检查，守卫 `TestPublishVersionGateOnlyForFirstVersion`）。首个版本发布即上架（draft → active）。
 - 价格只追加：改价 = 归档旧价、建新价（`UpdatePrices`，先归档再插，唯一索引保证同档只有一个在售）；在售套餐至少保留一档。价格行不可删（守卫 `catalog_guard_price`）。
 - 流量加油包（2026-11-08，迁移 00119）挂在订阅套餐上：表 `plan_boosts`（`plan_id`、`traffic_bytes`、`price`，同套餐流量不重复，至多 6 档，流量 1 GiB–10 TiB，价格 > 0），`PUT v1/plans/:id/boosts` 整体替换（`UpdateBoosts`，套餐 `row_version` 乐观锁，reauth + 幂等 `catalog_plan_boosts`，审计 `plan.boosts_update`），空数组 = 全部关掉；一次性套餐不能配（422 `fields.boosts`）。档位由 `plansWithGroups` 批量挂到 `Plan.Boosts`（按流量从小到大），订单模块经 `PlansByIDs` 读。订单行快照流量与金额，所以档位随时可改、不随版本冻结。
 - 流量重置挂在套餐上：`plans.reset_price`（空 = 不卖，> 0）与 `reset_limit`（空 = 不限，1–1000；订阅按每周期（`traffic_reset=month` 的套餐按每月）、一次性按有效期内，计数在 subscription）。订单行快照了金额，所以直接可改、不随版本冻结。
