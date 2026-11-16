@@ -142,7 +142,8 @@ func (a *frawAdapter) handleFrawStream(ctx context.Context, raw net.Conn, user c
 	}
 	if command == frawwire.CommandUDP {
 		meta.Network = "udp"
-		err := relayStreamUOT(ctx, stream, a.plane, meta, user, sess, &a.udpQuota, &a.limiters, func(err error) { a.connErr.addr(StageSession, source.TCPAddr(), err) })
+		// 下行数据报一条条写，承载按消息收发，写忙时攒成一条发，消息条数不再卡住 UDP 吞吐。
+		err := relayStreamUOT(ctx, streamframe.Coalesce(stream), a.plane, meta, user, sess, &a.udpQuota, &a.limiters, func(err error) { a.connErr.addr(StageSession, source.TCPAddr(), err) })
 		if err != nil {
 			a.connErr.addr(StageSession, source.TCPAddr(), err)
 		}
