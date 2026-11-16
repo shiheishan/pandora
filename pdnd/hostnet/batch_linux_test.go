@@ -1,0 +1,103 @@
+//go:build linux
+
+package hostnet
+
+import (
+	"bytes"
+	"net"
+	"testing"
+	"time"
+)
+
+func listenBatch(t *testing.T) net.PacketConn {
+	t.Helper()
+	raw, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pc := wrapBatch("udp4", raw)
+	if _, ok := pc.(*batchConn); !ok {
+		t.Fatal("没有包上批量层")
+	}
+	t.Cleanup(func() { _ = pc.Close() })
+	return pc
+}
+
+func TestBatchConnDeliversAllPacketsIntact(t *testing.T) {
+	a, b := listenBatch(t), listenBatch(t)
+	const total = 600
+	payload := func(i int) []byte {
+		p := bytes.Repeat([]byte{byte(i)}, 100+i%900)
+		p[0], p[1] = byte(i>>8), byte(i)
+		return p
+	}
+	go func() {
+		for i := 0; i < total; i++ {
+			if _, err := a.WriteTo(payload(i), b.LocalAddr()); err != nil {
+				return
+			}
+			if i%25 == 24 {
+				time.Sleep(time.Millisecond) // 不压垮回环的接收缓冲
+			}
+		}
+	}()
+	_ = b.SetReadDeadline(time.Now().Add(5 * time.Second))
+	buf := make([]byte, 2048)
+	got := 0
+	for got < total {
+		n, addr, err := b.ReadFrom(buf)
+		if err != nil {
+			t.Fatalf("收到 %d/%d 个后出错：%v", got, total, err)
+		}
+		i := int(buf[0])<<8 | int(buf[1])
+		if !bytes.Equal(buf[:n], payload(i)) {
+			t.Fatalf("第 %d 个报文内容不符", i)
+		}
+		if addr.String() != a.LocalAddr().String() {
+			t.Fatalf("源地址 %v，应为 %v", addr, a.LocalAddr())
+		}
+		got++
+	}
+}
+
+func TestBatchConnAddrPortPathAndGrowth(t *testing.T) {
+	a, b := listenBatch(t), listenBatch(t)
+	bc := b.(*batchConn)
+	dst := b.LocalAddr().(*net.UDPAddr).AddrPort()
+	const total = 300
+	for i := 0; i < total; i++ {
+		if _, err := a.(*batchConn).WriteToAddrPort([]byte{byte(i), 1, 2, 3}, dst); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = b.SetReadDeadline(time.Now().Add(5 * time.Second))
+	buf := make([]byte, 64)
+	for i := 0; i < total; i++ {
+		n, ap, err := bc.ReadFromAddrPort(buf)
+		if err != nil || n != 4 || !ap.IsValid() {
+			t.Fatalf("第 %d 个：n=%d ap=%v err=%v", i, n, ap, err)
+		}
+	}
+	if len(bc.rmsgs) < 2 {
+		t.Fatalf("积压后收批应已增大，实际 %d", len(bc.rmsgs))
+	}
+}
+
+func TestBatchConnCloseUnblocksReadAndWrite(t *testing.T) {
+	a := listenBatch(t)
+	done := make(chan error, 1)
+	go func() { _, _, err := a.ReadFrom(make([]byte, 16)); done <- err }()
+	time.Sleep(50 * time.Millisecond)
+	_ = a.Close()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("关闭后读应报错")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("关闭后读没有返回")
+	}
+	if _, err := a.WriteTo([]byte("x"), &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 9}); err == nil {
+		t.Fatal("关闭后写应报错")
+	}
+}
