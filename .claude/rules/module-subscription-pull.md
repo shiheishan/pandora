@@ -1,0 +1,28 @@
+---
+paths:
+  - "panel/internal/module/subscription/service/pull*"
+  - "panel/internal/module/subscription/service/fetch*"
+  - "panel/internal/module/subscription/service/trace_*"
+  - "panel/internal/module/subscription/service/plan_names*"
+  - "panel/internal/module/subscription/handler/subscribe*"
+  - "panel/internal/module/subscription/repo/fetch*"
+  - "panel/internal/module/subscription/repo/trace_*"
+---
+
+# 订阅模块：订阅拉取（`GET /:prefix/:token`）
+
+- 认证不缓存；前缀进程内 `atomic.Pointer` 缓存，不对就不查库（`service/pull.go`）
+- 除「令牌有效、可救回」外一律 `ErrPullDenied` → handler 伪装 404；过期回 200 + `render.RenderExpired`（`service/pull.go`、`handler/subscribe.go`）
+- 凭据可用：`active`，或已吊销但 `grace_until` 仍晚于 now；换链接 `rotateLocked` 吊销时 `grace` 传 nil、立即失效（`service/pull.go`、`service/rotate.go`）
+- 令牌按 `token_hash` 查库后再 `hmac.Equal`；短于 16 字符不查库（`service/pull.go`）
+- 凭据每小时拉取上限是 settings 的 `subscription.fetch_limit_per_hour`（缺省 60、1–10000），拉取经 `SubscriptionDelivery` 每次现读，改了立即生效；后台在订阅附加设置卡改（`GET/POST v1/settings/subscription` 的 `fetch_limit_per_hour`，部分更新）。
+- 成功/过期提示才占凭据每小时限流；未认证失败按来源 IP HMAC 采样落库（`service/pull.go`、`service/fetchlog.go`）
+- 给 identity 溯源总览的读（`service/trace_reads.go`，实现 identity 的 `TraceFetches` 端口）：`TraceFetchIPs`、`TraceFetchUsers` 各一条 SQL，都先在原表窄聚合，后面的 CTE 从窄聚合派生，不物化整窗原始行；只补查（Limit = 0）时共用 IP 那一步的 CTE `other` 必须 `MATERIALIZED`；按明文补查的 IP 规范写法后用 `InfoHMACSubAudit` 算哈希（与审计盐不同，两路只按明文合并）；排序列只从 repo 白名单取。`pandora_app` 语句超时 15 秒，拉取日志到约 150 万行量级前改按日汇总表，不加 ip_hash 索引（拉取是最热的写路径）
+- 永久（订阅上的 `permanent` 列；期末仍落远期哨兵，`PermanentFor` 按价格定、不再按期末猜）对客户端不显示年份：`Subscription-Userinfo` 不写 `expire`（`expireUnix`），信息节点「套餐到期」走渲染层的零值「长期有效」（`shownEnd`），导入页写「长期有效」（`expireText`）；这三个函数都收 `PullRow.Permanent`。守卫：`pull_test.go` 的 `TestUserinfoOf`。
+- `Profile-Update-Interval`：正常 12 小时，过期 1 小时；续费页 `renewalPageURL`（`service/pull.go`）
+- 查询参数：`target`/`flag`/`type` 选格式（`subscribeTarget`）；`types` 按协议过滤、`filter` 按名字关键字过滤（`render.ParseTypes`/`ParseKeywords`，口径照 Xboard）（`handler/subscribe.go`）
+- 订阅附加设置（信息节点、协议前缀）与订阅域名分组在拉取侧走进程内快照，30 秒过期只是兜底（`service/pull_extras.go`）：附加设置由 settings 在提交后经 `SubscriptionExtrasListener` 回调 `SubscriptionExtrasChanged`，本进程保存订阅域名后同样调 `invalidate()`（代号加一并清空，失效前开始的重读读完也不写回；读时与当前代号比对）。重读失败时有旧快照就沿用、打 Warn、5 秒后再试，没有旧快照才让拉取失败；若请求 context 已取消且错误链含 `context.Canceled`，则直接返回，不沿用旧快照、不延长重试窗口；请求到期（deadline）与其他依赖故障仍沿用旧快照。
+- 信息节点的「距下次重置」用 `PullByTokenHash` 里同一行配额顺带取的 `traffic_period_end`（`PullRow.TrafficPeriodEnd`），不另查库；`Subscription-Userinfo` 的总量 = 这一行的上限 + 送的量（`bonus_value`，不限量的行按 0）
+- 拉取信号、域名选组见 `module-subscription-domains.md`；配置名与套餐名缓存见 `module-subscription-links.md`；分销订阅的第一次使用激活见 `module-subscription-reseller.md`。
+
+> 从 `module-subscription.md` 拆出，按路径单独加载；历史理由与完整原文在 `docs/rules-history/module-subscription.md`。
