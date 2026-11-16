@@ -151,6 +151,12 @@
 - 顺带查（线上只读）：另有 `guard_case_snapshots.taken_by → users ON DELETE SET NULL`，但它的守卫是行级 BEFORE UPDATE，只在该用户真有快照时才拒删，不会连累所有删除；不在本次范围，未改。
 - 已快进合入本地 main（`839152885`，门禁即在该提交上跑的）；下次发布会带一次迁移（库 155→156）。
 
+### 2026-11-16 pdnd 旧协议对 mihomo 服务端入站性能对照（用户「pdnd 的旧协议和 mihomo 的性能对比一下」）
+- 范围（用户选）：客户端固定同一个 mihomo，服务端 pdnd（main `24498bf1c`）对 mihomo 自带入站，同机；vless-vision、hysteria2、tuic、trojan、ss2022、anytls；3 轮，只测不优化。详见 `docs/perf/2026-11-16-pdnd-vs-mihomo-server.md`。
+- 结论：TCP 吞吐与服务端每 GB CPU 基本持平；服务端内存 pdnd 33–40 MB、mihomo 49–68 MB；**唯一明确落后：vless、anytls 的 UDP（pdnd 服务端 CPU 约高 33–42%、21%）**；ss2022 TCP 下行客户端 CPU 约高 40%（但 ss2022 两边不等价，pdnd 多用户）；空闲 pdnd 服务端约多 90–100 ms/分（含模拟面板心跳）。
+- 未验证：差异原因（没取 profile）；真实面板下的空闲开销；模拟面板用了 feat/hy3 版（main 的不支持入站清单文件）。
+- 下一步待用户定：是否对 vless/anytls UDP 路径取 pprof 查原因。
+
 ## 未完成与待用户定（截至 11-15 最后一条记录）
 
 | 项 | 状态 |
