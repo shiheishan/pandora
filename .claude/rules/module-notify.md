@@ -4,6 +4,9 @@ paths:
 ---
 
 # 通知、公告与 Telegram
+> 按路径拆出的小节（碰到对应源码才加载；改这些功能前先读对应文件）：
+> - Telegram bot、管理员群组提醒、工单提醒回写 → `module-notify-telegram.md`（`notify/service/telegram*`、`repo/telegram*`、`handler/telegram*`）
+> - 后台对用户的操作通知、数据巡检与节点防御告警、告警中心 → `module-notify-alerts.md`（`notify/service/alerts*`、`admin_*`、`notice_admin_ops*`、`registry_admin_ops*`、`repo/alerts*`、`handler/alerts*`）
 
 - 「决定要发」与「实际送出」分两步，中间隔着投递表：业务事务里只写一行 queued 投递（`SendToAddress`、`NotifyUser`），提交后入队 `notify:dispatch`；派发失败按退避重试（1、2、4…分钟，封顶 32 分钟）。业务路径不要直接调 SMTP 或 Telegram，发信故障不能让业务回滚。
 - 补派（`kick`）用 `asynq.Unique(DispatchTimeout)` 去重，载荷固定（`kickPayload`，不带 req_id）：已有排队或在跑的补派就不再入队，另有每 30 秒的周期派发兜底；入队失败只记日志。**不要给补派用固定 TaskID**：任务超时失败进 asynq 归档后会永久占着这个 TaskID，之后每次 kick 都撞 `ErrTaskIDConflict` 被悄悄丢掉（线上 11-04 15:31 起六天没有一次补派生效，验证码也要等周期任务，多等 15 到 60 秒）；去重锁只占 `DispatchTimeout`，到期自动放开。守卫 `kick_redis_test.go`（用 miniredis 复现「归档过旧补派任务」的状态）。
@@ -21,33 +24,8 @@ paths:
   - 偏好目录固定 5 项（`inbox.go` 的 `preferenceCatalog`）：marketing 没有 Telegram 一格（10-21 删，没有消费方），读不到、写回 422；库里 CHECK `notification_preferences_marketing_email_only`（迁移 00065）兜底。以后真给营销类加 Telegram 模板，同一提交里放开目录、迁移改 CHECK、门户 `PREF_ROWS` 加回渠道。
 - 迟到付款转入余额通知（用户 2026-11-10 定，`registry_late.go`、`scan_late.go`，种子迁移 00129）：`order.late_applied`（站内信 / 邮件 / Telegram，transactional）给用户，`admin.late_applied`（Telegram）给管理员群组，管理员那条没有后台开关、配了管理员群组就发。不是结算事务里的钩子，而是 `Scan` 里 `scanLate` 按游标 `late_applied`（`notify_scan_cursors`，迁移放开 CHECK）经 `Payments` 端口 `LateAppliedForNotify` 读 `late_payment_cases` 里已转入余额的 `released_order` 案，去重键 `late-applied:<案 id>` / `admin-late-applied:<案 id>`；后台人工把挂账的 `released_order` 案转入余额也会触发同样的通知。
   - 自动重买成功的案（`repurchase_order_id` 非空，见 module-payment.md）不进 `LateAppliedForNotify`，不发「已转入余额」；新单照常经 `PaidForNotify` 发开通通知。
-- 后台对用户的操作通知（用户 10-21 定，`registry_admin_ops.go`、`notice_admin_ops.go`，种子迁移 00063）：只有后台换链接 `subscription.link_rotated`（subscription 的 `AdminRotate` 经 `LinkNotifier` 调 `NotifyLinkRotated`，去重键 `link-rotated:<订阅>:<换的时刻微秒>`）与后台开待付单 `order.pending_created`（order 的人工开单 pending 经 `PendingNotifier` 调 `NotifyOrderPending`，去重键 `order-pending:<订单>`）；加时长、加流量、重置流量、门户自己换链接、赠送与线下开单都不通知。
-  - 两个都是 transactional、邮件 / 站内信 / Telegram 三渠道：别人替用户做的、改变能不能用或要不要付钱的事，关掉了用户会连不上或错过付款期限，不让退订（与 `order.paid` 同类）。
-  - 都在调用方事务里经 `NotifyUser` 写，写失败业务回滚；app 适配器在 `internal/app/adapters.go`（`subLinkNotifier`、`orderPendingNotifier`），subscription / order 不 import notify。
-  - 套餐名经 `Plans` 读，换链接带备注名（`备注名 · 套餐名`，与门户卡片一致）；付款期限按站点时区到分钟（`noticeTime`），金额两位小数加「 元」；链接只经 settings 的 `SiteURL` 拼（`portalURL`：`<主域名>/#/subs`、`/#/orders`（门户订单详情按订单 id 定位，不认订单号，所以链到订单页，待付卡在页顶））。文案按门户叫法（套餐、一份、链接、App），不出现门户禁用词。
+
 - 扫描 `notify:scan` 约每 5 分钟：先按游标写支付成功通知（`scan_paid.go`，停机多久都不漏，第一次只回看 `paidLookback`），再扫到期提醒、过期召回与流量预警。每轮最多写 `scanBatch` 件，余下的下一轮接着写（一轮写完会超任务时限）。时刻按站点时区显示到分钟；永久的一次性套餐（`subsvc.IsPermanent`）的到期写「永久」（`paidExpiry`）。
   支付成功只有 `order.paid` 一套模板（新购、续费、叠加、换套餐共用）；剩余流量取配额行的 `Remaining`，已含本期赠送（`bonus_value`），TG `/traffic` 的「共」按已用 + 剩余算。
 - `SaveMailSettings` 在一个事务里先写 SMTP 设置再写注册设置：开启邮箱验证的校验要读到新的 SMTP 值。
 - 公告：已撤回不可再编辑，已发布只能保持发布（`canSaveAs`）；定时公告由 `PublishDueAnnouncements` 每分钟转为已发布。
-- Telegram bot（`telegram.go`、`telegram_bot.go`）只认私聊、管理员群组里的回复、用户群的入群申请三种更新，其余一律忽略、不回话：
-  - 私聊命令：`/start`（不带参数回后台欢迎文案，空则内置「请发送面板上显示的 8 位绑定码。」；带参数走绑定）、`/traffic`、`/sub`（开关 `telegram.sub_command_enabled`，缺省关：订阅链接等同账号凭据）、`/unbind`（与门户解绑同一个 `unbindTelegram`，审计记本人、via=telegram；本人此刻是管理员时 audience 记 admin）。`/traffic`、`/sub` 要求账号 active（`Directory.ActiveUserGroups`），停用的回「账号已停用」。命令菜单（setMyCommands）在保存 Telegram 设置或扩展设置、webhook 已注册时同步。 webhook 地址 = settings 的 `SiteURL`（主域名）+ `/v1/webhooks/telegram`，不是 https 不注册；后台改了主域名，notify 作为 settings 的 `SiteURLChangeListener` 在提交后用现有 secret 重新 setWebhook（`drop_pending_updates=false`）并同步命令菜单，失败只记日志、不回滚设置（`telegram_settings.go` 的 `SiteURLChanged`）。
-  - 入群审核（`telegram.join_review_enabled`，缺省关）：只处理 `telegram.user_group_chat_id` 那个群；已绑定、账号 active 且有生效订阅（`LivePlanIDs`）批准，否则拒绝；读库出错不批也不拒。开关一变就用现有 secret 重设 webhook 的 `allowed_updates`（加或去 `chat_join_request`），这时 `drop_pending_updates=false`，不丢 Telegram 那边排队的更新；只有换 token、换 secret 时才丢。
-  - 管理员群组里回复工单提醒：chat.id 必须是管理员群组、发消息的人经 `telegram_bindings.chat_id`（私聊 chat id 就是 TG 用户 id）对到用户、`Admins.IsActiveAdmin` 为真、被回复的消息在 `telegram_ticket_messages` 里找得到工单，任何一步不过都静默忽略；然后经 `TicketReplier`（app 适配器，以该管理员的后台主体调 `support.AgentReply`，后台只读时拒绝）回复。回复与去重键 `tg-admin-reply:<chat_id>:<message_id>`（`notification_events`）在同一事务里：Telegram 重推同一条消息时撞键直接成功，回复失败去重键一起回滚。管理员的绑定与门户同表同流程（后台 `/v1/me/telegram`，发码要重认证）。
-  - 管理员吊销会话、改密码都不影响已绑定的 Telegram：TG 回复只看绑定与 `IsActiveAdmin`（在名单里且账号 active），要让某个 TG 账号失效，得解绑、取消管理员或停用账号。
-  - 管理员群组、用户群的 chat id 必须是负数（群组与超级群都是负数），后台与 settings 两层校验；正数是私聊，在私聊里回复会被当成绑定码。
-- 管理员群组提醒（模板 `admin.order_paid`、`admin.ticket_opened`、`admin.ticket_replied`，开关 `telegram.admin_paid_notify` / `telegram.admin_ticket_notify`，缺省关）同样走投递表：`writeAdminNotice` 写一行 `user_id` 为空、收件地址为群 chat id 的投递（为空才不会被用户解绑时的 `SuppressQueuedTelegram` 压掉），去重键 `admin-paid:<订单>` / `admin-ticket:<消息>`，`notification_events.user_id` 记事件涉及的用户。
-  - 收款提醒随 `scan_paid.go` 的支付成功通知在同一事务里写（游标保证不漏不重）；金额 `paidAmount` 是订单总额两位小数加「 元」（order 的 `PaidNotice.Total`，如 `29.90 元`）。
-  - 流量重置单（用户 10-14 定）：不给用户写支付成功通知（没有专门模板，门户下单页当场显示结果），收款提醒照发，「套餐」一栏写 `流量重置 · <套餐名>`（模板正文不改，与 00044 种子逐字一致）。实现是只写管理员提醒的扫描条目（`scanItem.Code` 为空、`Key` 用 `admin-paid:<订单>`，`writeScanItems` 只调 `writeAdminNotice`）；收款提醒关着时跳过、游标照样推进。
-  - 工单提醒由 support 在建单、用户回复的事务里经 `AdminTicketNotifier` → `NotifyAdminsTicket` 写，附提单人的套餐、剩余流量、到期、余额（经 `SubscriptionSummaries`、`Balances` 批量读这一个人），邮箱打码，正文截到 `adminTicketBodyMax`。这些上下文读失败只记 Warn、写「—」，不拖垮建单与回复；只有写去重键与投递失败才随调用方事务回滚。
-  - Bot API 回包最多读 64 KiB（`tgResponseMax`：sendMessage 成功时整条消息按 `\uXXXX` 转义回来，4096 字的中文约 24 KB）；2xx 却解析不了或缺 message_id 记永久失败，不重发，免得群里重复。
-  - 派发把工单提醒发出去后，按 Telegram 回的 message_id 写 `telegram_ticket_messages`（payload 里的 `ticket_id`）；映射保留 `TicketMessageRetentionDays`，由 `retention:notify` 清理。
-- 数据巡检告警（模板 `admin.integrity_alert`，迁移 00059 种子与 `registry.go` 逐字一致）：report 的 `RunIntegrity` 在自己的事务里调 `NotifyAdminsIntegrity`，变量只有 `check`（中文名）、`code`、`count`，不带样例与业务数据；没有后台开关，`adminChat` 不可发时只记告警中心（见下）、不写投递、回 false（report 据此不记告警时的数）。去重键 `integrity:<code>:<这一段违例起点的秒>:<count>`，撞键也回 true。这条去重键不关某个用户：`notification_events.user_id` 自 00059 起可空（`model.Event.UserID` 是指针，`adminNotice.AboutID` 为 `uuid.Nil` 时写空）。
-
-- 节点防御告警（模板 `admin.defense_alert`，迁移 00079 种子与 `registry.go` 逐字一致）：node 的 `node:defense_alerts` 每分钟调 `NotifyAdminsDefense`，变量 `title` / `server` / `detail` / `advice`（各自按字数截断后再进模板），去重键 `defense:<Key>`；与数据巡检告警一样不关某个用户、没有后台开关。新增管理员群组模板时两处都要改：`registry.go` 的 `templateDefs` 与迁移种子（`TestSeedTemplatesMatchRegistry` 守着），并在 `writeAdminNotice` 的无用户白名单里显式放行。
-
-- 告警中心（2026-11-10，迁移 00126 `admin_alerts`，`service/alerts.go`、`repo/alerts.go`、`handler/alerts.go`）：节点防御、订阅防御（guard 经 `guardAlerts` 适配）、访问记录健康（access）、数据巡检四类告警进 `NotifyAdminsDefense` / `NotifyAdminsIntegrity` 时，先在调用方事务里 `raiseAlert` 落一行（来源 `source`、级别 `severity` 都有 CHECK；`DefenseAlert` 的 `Source` / `Severity` 空串按 `node_defense` / `warn`），再照旧在群组可发时写 Telegram 投递；没配管理员群组也落库。去重键 `defense:<Key>` / `integrity:<code>:<起点秒>`（UNIQUE）：同一键再触发只 `hits+1`、刷新 `last_at` 与正文和级别，已确认的不重新打开（同一件事 Telegram 也只发一次）；情况变了由调用方换键（节点防御键带累计数、订阅防御按天 / 按小时）。提交后推实时 topic `alerts.changed`（只发管理端）。
-  - 后台接口 `GET v1/alerts`（`state=open` 缺省 / `all`，其余 422；分页 `pagination.Parse` 缺省 20、上限 100；回 `{alerts,total,open}`，`open` 恒为全部未确认数，给徽标用）、`POST v1/alerts/:id/ack`（不存在 404，已确认的照样 200、不再写审计）、`POST v1/alerts/ack-all`（回 `{acked}`，0 条不写审计）；只要登录，不挂幂等。审计 `alert.acked` / `alert.acked_all`，对象类型 `admin_alert`。
-  - 保留期：`retention:notify` 按 `last_at` 删 180 天前的（`AlertRetentionDays`）。
-  - 第五类来源 `system`（迁移 00133 改 CHECK）：report 的系统状态评估经 `RaiseSystemAlert`（`service/admin_system.go`）写，只进告警中心、不写 Telegram 投递，去重键 `system:<组件>:<UTC 日 yyyymmdd>`。组件恢复后 `ResolveSystemAlerts` 自动收口（见 module-report-audit.md）。前端 `security/alerts.ts` 的 `ALERT_SOURCES` 同步。
-  - 溯源链接（迁移 00151 `admin_alerts.trace`，≤80 字，缺省空串）：`DefenseAlert.Trace` 经 `traceOf` 只留 `account=<用户 id>` / `ip=<地址>` 两种形状，其余写空；只进告警中心不进 Telegram。DTO `trace`，后台告警卡有值就画「溯源这个账号 / IP →」（`security/alerts.ts` 的 `alertTraceQuery` 再认一遍形状），链到 `#/security/todo/trace?…`。现在只有拦截报告带它（见 panel-http.md「拦截报告」）。守卫 `service/alerts_trace_test.go`。
-  - guard 的告警（`security/service/alerts.go`）带级别：疑似泄露 warn、命中突增 warn（键 `guard-surge:<小时>`；同一小时只在第一次过线、或命中数翻倍时再报，翻倍那次只刷新告警中心的次数与正文，Telegram 撞去重键不重发；免得每 10 秒刷一次）、「有来源在猜订阅链接」info（`scanTally` 按 UTC 日数猜链接的来源，最多 5000 个，来源数变多才重发，键 `guard-scan:<日>`）。
