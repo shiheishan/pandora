@@ -77,10 +77,10 @@ func Wrap(network string, pc net.PacketConn) net.PacketConn {
 		return pc
 	}
 	c := &batchConn{udp: udp}
-	switch network {
-	case "udp4":
+	switch socketFamily(network, udp) {
+	case 4:
 		c.io = ipv4.NewPacketConn(udp)
-	case "udp6":
+	case 6:
 		c.io = ipv6.NewPacketConn(udp)
 	default:
 		return pc
@@ -90,6 +90,25 @@ func Wrap(network string, pc net.PacketConn) net.PacketConn {
 	c.growRead(1)
 	go c.writeLoop()
 	return c
+}
+
+// socketFamily 返回 socket 的地址族（4 或 6），认不出（如双栈通配）返回 0。
+// ICE 的主机候选传的 network 是「udp」，要看绑定的本地地址：具体 IPv4 地址对应 AF_INET。
+func socketFamily(network string, udp *net.UDPConn) int {
+	switch network {
+	case "udp4":
+		return 4
+	case "udp6":
+		return 6
+	}
+	local, ok := udp.LocalAddr().(*net.UDPAddr)
+	if !ok || local.IP == nil || local.IP.IsUnspecified() {
+		return 0
+	}
+	if local.IP.To4() != nil {
+		return 4
+	}
+	return 6
 }
 
 func (c *batchConn) growRead(size int) {

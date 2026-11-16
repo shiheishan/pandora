@@ -134,3 +134,23 @@ func TestNetWrapsListenPacketAndListenUDP(t *testing.T) {
 		t.Fatalf("n=%d err=%v", n, err)
 	}
 }
+
+func TestWrapRecognizesFamilyFromBoundAddress(t *testing.T) {
+	raw, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pc := Wrap("udp", raw)
+	defer pc.Close()
+	if _, ok := pc.(*batchConn); !ok {
+		t.Fatalf("network=udp、绑定具体 IPv4 地址应包批量层，实际 %T", pc)
+	}
+	wild, err := net.ListenPacket("udp", ":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer wild.Close()
+	if got := Wrap("udp", wild); got != wild {
+		t.Fatal("双栈通配 socket 不应包装")
+	}
+}
