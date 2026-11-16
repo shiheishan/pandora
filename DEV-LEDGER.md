@@ -321,3 +321,11 @@
 | 留在线上的测试工单 `TK20261111-WLIKXOHS` | 未撤回 |
 | 性能闸门 | 发版前统一跑，一直未跑；本机无闸门环境 |
 | CI | GitHub 账单未恢复，门禁靠本机 |
+
+### Surge 订阅下发 VLESS 并发布 main（2026-11-16，用户「合并并发布」「确认全部发布」）
+- 起因：客户反馈 Surge 已支持 VLESS，要求订阅对 Surge 下发。官方手册 `manual.nssurge.com/policies/vless.html`：iOS 6.0.0+、Mac 6.12.0+；tcp（无加密/TLS/REALITY，Vision 配 TLS 或 REALITY）、ws/httpupgrade（无加密/TLS）、grpc（TLS/REALITY）、xhttp（无加密/TLS/REALITY）；mKCP 不支持。
+- 决定：按手册生成；h2、mkcp、xhttp-h3、REALITY 配 ws、无加密 grpc 跳过；grpc 显式写 `grpc-authority` 为下发的 Host。订阅不按 Surge 版本区分，老版本 Surge 拿到 vless 行会怎样**未验证**。
+- 发布：提交 `d9f7bf5d4`（变基到 main 后快进）；发布整个 main，同批带上 c659a7100 之后全部提交（hy3/fless/fraw 面板侧、`00156` 迁移等，用户确认）。库 155→156；旧二进制 `2553a62c…` 留作 `.prev`；升级前备份 `pre-upgrade-20261116-172651.dump`。
+- 验证：门禁 subscription 581 PASS、lint 通过；构建/precheck/dry-run/deploy 全部成功，`DEPLOY_OK`，serve 与 worker active，readyz 200，30 秒后无新增 error。用测试账号拉真实订阅：Surge UA 出现 30 条 vless、3 条 vmess，行写法与手册一致。
+- **未验证**：真机 Surge 导入与连通、老版本 Surge 的表现、hy3/fless/fraw 在线上的真实订阅与节点端（节点未升级）、用户实测。
+- 同日其他：从面板配置删除备用 DoH（国内备案域名那一条，现场值不入库）（备份 `/etc/pandora/config.yaml.bak-rm-backup-doh-20261116`）；备用明文 DNS 只答伪装域名，答案与伪装域名表一致（新增只读核对脚本 `dns-backup-check.sh`，在资产库 scripts）。
