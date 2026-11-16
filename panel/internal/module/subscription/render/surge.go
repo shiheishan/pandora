@@ -2,7 +2,8 @@ package render
 
 // Surge 整份配置，写法按 Surge 手册的 Proxy Policy 一节（https://manual.nssurge.com/policy/proxy.html）。
 // 骨架与 Surfboard 同一套（surfboard.go 的 renderManagedProfile），单节点写法按 Surge 自己的：
-// 字段之间用 `, `；没有 VLESS；REALITY、gRPC、httpupgrade、xhttp 都没有对应写法，一律跳过。
+// 字段之间用 `, `；VLESS 按手册 https://manual.nssurge.com/policies/vless.html 写（iOS 6.0.0+、Mac 6.12.0+），
+// 老版本 Surge 没有这种节点，订阅里没有按版本区分；REALITY 只用于 VLESS，VMess、Trojan 仍然没有；h2、mKCP、XHTTP over HTTP/3 没有写法，一律跳过。
 //
 // 能连的组合只按手册写，手册没提的写法不猜：Shadowsocks 2022 多用户密钥（iPSK:uPSK）、Hysteria2 的 salamander 混淆
 // 手册里都没有，这样的节点跳过，而不是写一条多半连不上的近似配置。
@@ -127,7 +128,7 @@ func surgeNodeLine(n Node, uuid string) (string, string) {
 		return strings.Join(parts, ", "), ""
 
 	case "vless":
-		return "", "Surge 没有 vless 节点"
+		return surgeVLESSLine(n, uuid)
 
 	case "hysteria2":
 		if hysteria2ObfsPassword(n.Config) != "" {
@@ -203,4 +204,72 @@ func surgeNodeLine(n Node, uuid string) (string, string) {
 	default:
 		return "", "Surge 没有 " + n.Type + " 节点"
 	}
+}
+
+// surgeVLESSLine 按 Surge 手册的 VLESS 一节写一行。手册列出的组合：RAW（无加密、TLS、REALITY）、WebSocket 与
+// HTTPUpgrade（无加密、TLS）、gRPC（TLS、REALITY）、XHTTP（无加密、TLS、REALITY）；Vision 只配 RAW 且要 TLS 或 REALITY。
+// 手册之外的组合（h2、mKCP、REALITY 配 ws）一律跳过，不写一条多半连不上的近似配置。
+func surgeVLESSLine(n Node, uuid string) (string, string) {
+	o := parseStream(n, uuid)
+	if o.Unsupported != "" {
+		return "", o.Unsupported
+	}
+	switch o.Network {
+	case "tcp", "ws", "httpupgrade", "grpc", "xhttp":
+	default:
+		return "", "Surge 的 VLESS 不支持 " + o.Network + " 传输"
+	}
+	secured := o.TLS || o.Reality
+	switch o.Network {
+	case "ws", "httpupgrade":
+		if o.Reality {
+			return "", "Surge 的 VLESS 在 " + o.Network + " 传输上不支持 REALITY"
+		}
+	case "grpc":
+		if !secured {
+			return "", "Surge 的 VLESS 走 gRPC 必须有 TLS 或 REALITY"
+		}
+	}
+	if o.Flow != "" && (o.Network != "tcp" || !secured) {
+		return "", "Surge 的 VLESS Vision 流控只用于带 TLS 或 REALITY 的 RAW 传输"
+	}
+	if hasFieldSeparator(o.Path, o.Host, o.SNI, o.PublicKey, o.ShortID, o.ServiceName, o.Mode, o.Flow) {
+		return "", surgeSeparatorReason
+	}
+
+	parts := []string{n.Name + " = vless", n.Host, strconv.Itoa(n.Port), "username=" + uuid}
+	if o.Flow != "" {
+		parts = append(parts, "flow="+o.Flow)
+	}
+	if o.Reality {
+		parts = append(parts, "reality-public-key="+o.PublicKey)
+		if o.ShortID != "" {
+			parts = append(parts, "reality-short-id="+o.ShortID)
+		}
+	} else if o.TLS {
+		parts = append(parts, "tls=true")
+	}
+	if secured {
+		parts = append(parts, surgeTLSParts(o.SNI, o.Insecure)...)
+	}
+	switch o.Network {
+	case "ws", "httpupgrade":
+		parts = append(parts, "ws=true", "ws-path="+o.Path)
+		if o.Network == "httpupgrade" {
+			parts = append(parts, "ws-http-upgrade=true")
+		}
+		if o.Host != "" {
+			parts = append(parts, "ws-headers=Host:"+o.Host)
+		}
+	case "grpc":
+		// 节点端校验 :authority 等于下发的 Host，Surge 默认取 sni，显式写出才一致
+		parts = append(parts, "grpc=true", "grpc-service-name="+o.ServiceName, "grpc-authority="+o.Host)
+	case "xhttp":
+		parts = append(parts, "xhttp=true", "xhttp-path="+o.Path, "xhttp-host="+o.Host)
+		if o.Mode != "" && o.Mode != "auto" {
+			parts = append(parts, "xhttp-mode="+o.Mode)
+		}
+	}
+	parts = append(parts, "udp-relay=true")
+	return strings.Join(parts, ", "), ""
 }

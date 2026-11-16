@@ -18,7 +18,7 @@ paths:
 
 ## Surge 与 Quantumult X 的写法（2026-10-29）
 - 只按公开文档写（Surge 手册 Proxy Policy 一节、Quantumult X 仓库 `sample.conf` 的 `[server_local]`），文档没有的写法跳过节点、不近似；本机没有真机，未经客户端导入验证，上线前要拿真机导入一次（见下）
-- Surge：ss（经典 AEAD）、vmess/trojan（tcp、ws，TLS 带 sni 与 skip-cert-verify，Trojan 不写 tls 开关）、hysteria2（带 salamander 混淆的跳过）、tuic-v5、anytls、socks5/socks5-tls、http/https、ShadowTLS（ss + `shadow-tls-*`，version=3）。没有 vless、REALITY、grpc、httpupgrade、xhttp、SS2022（多用户 iPSK:uPSK 写法没有依据）
+- Surge：ss（经典 AEAD）、vmess/trojan（tcp、ws，TLS 带 sni 与 skip-cert-verify，Trojan 不写 tls 开关）、hysteria2（带 salamander 混淆的跳过）、tuic-v5、anytls、socks5/socks5-tls、http/https、ShadowTLS（ss + `shadow-tls-*`，version=3）。vless 按手册 `policies/vless.html`（iOS 6.0.0+、Mac 6.12.0+；订阅不按 Surge 版本区分，老版本没有这种节点）写：tcp（无加密、TLS、REALITY，Vision 只配带 TLS/REALITY 的 tcp）、ws/httpupgrade（无加密、TLS）、grpc（TLS 或 REALITY，显式写 `grpc-authority` 为下发的 Host）、xhttp（无加密、TLS、REALITY，非 auto 才写 `xhttp-mode`）；h2、mkcp、xhttp-h3、REALITY 配 ws、无加密 grpc 跳过。vmess/trojan 仍没有 REALITY、grpc、httpupgrade、xhttp；没有 SS2022（多用户 iPSK:uPSK 写法没有依据）
 - Quantumult X：shadowsocks（经典 AEAD）、vmess（`method=chacha20-ietf-poly1305`）、vless、trojan、http、socks5；传输只有 tcp/ws。TLS 写法：tcp 是 `obfs=over-tls`（Trojan 是 `over-tls=true`），ws 是 `obfs=wss`；`tls-verification` 取 `allow_insecure` 取反，`tls-host` 写 SNI（没配 SNI 而 ws Host 是别的域名时写服务器地址，因为 wss 的 SNI 缺省会跟着 `obfs-host`）。IPv6 地址加方括号（`net.JoinHostPort`）
 - Quantumult X 的 VLESS 参数 `vless-flow`、`reality-base64-pubkey`、`reality-hex-shortid` 是按社区转换器的写法，不在 `sample.conf` 里，**没经真机确认**；真机连不上就把 REALITY 分支改成跳过。Surge 的 anytls、hysteria2 要较新的 Surge 版本，旧版导入遇到不认识的类型会整份报错
 - 过期提示：Surge 与 Surfboard 共用 `renderExpiredSurfboard`；Quantumult X 是一行 shadowsocks 占位节点，提示写在 `tag=`

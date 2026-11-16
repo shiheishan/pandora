@@ -184,8 +184,14 @@ func TestSurgeQuantumultXPlainTLS(t *testing.T) {
 			t.Errorf("surge vmess ws+tls lacks %q: %s", want, surgeWS)
 		}
 	}
-	if line, reason := nodeToSurge(vless, fixtureUUID); line != "" || !strings.Contains(reason, "vless") {
-		t.Errorf("surge has no vless: line=%q reason=%q", line, reason)
+	surgeVless, _ := nodeToSurge(vless, fixtureUUID)
+	for _, want := range []string{"= vless, 203.0.113.9, 443", "username=" + fixtureUUID, "flow=xtls-rprx-vision", "tls=true", "sni=edge.example.com", "skip-cert-verify=true"} {
+		if !strings.Contains(surgeVless, want) {
+			t.Errorf("surge vless tls lacks %q: %s", want, surgeVless)
+		}
+	}
+	if strings.Contains(surgeVless, "reality") {
+		t.Errorf("plain TLS must not render REALITY parameters: %s", surgeVless)
 	}
 
 	qxVmess, _ := nodeToQuantumultX(vmess, fixtureUUID)
