@@ -59,7 +59,7 @@
 - 识别方式：订阅请求头 `X-Pandora-Core-Types: hy3,fless,fraw`（逗号分隔，只列客户端真正能执行的类型）。模式能力单独列：`fraw-media` 表示能跑 Fraw 媒体模式，没列的客户端拿不到 `mode=media` 的 fraw 节点（旧核心会整条拒绝）。不使用 UA 推断：UA 带品牌名不等于能执行这些协议。
 - 格式：仍然按原有 `DetectFormat` 选择 Clash Meta/Mihomo YAML。只有当请求头声明了某个类型时，才在 `proxies` 中输出该类型的扩展节点。其它格式和没有带请求头的请求，继续跳过这三种类型（`filterNodes` 现有守卫不变）。
 - 节点写法与 [client-input.md](client-input.md) 一致，客户端直接对每个节点调用 `--import-node mihomo`：
-  - `hy3`：顶层 `name/type/server/port/password/sni/udp`，私有设置放在 `pandora:{caps,fec_group,obfs,obfs_password,tcp_fallback,certificate_sha256}`。`hy3_mode=masque` 的节点不输出，因为客户端未实现 MASQUE；`auto` 按 turbo 输出。
+  - `hy3`：顶层 `name/type/server/port/password/sni/udp`，私有设置放在 `pandora:{caps,fec_group,obfs,obfs_password,certificate_sha256}`。节点开了 tcp-fallback 只写进 `caps`，客户端先走 UDP、不通才回落 TCP；不写强制只走 TCP 的 `tcp_fallback`（11-16 实测强制 TCP 时吞吐约减半）。`hy3_mode=masque` 的节点不输出，因为客户端未实现 MASQUE；`auto` 按 turbo 输出。
   - `fless`：`name/type` 加 `pandora:{version:1, settings:{server, server_port:443, password, server_name, public_key, short_id, carrier, wire_version:1, topology, scope, user_id, downlink}}`。
     - `password` 是用户 UUID，`public_key` 由私钥派生，`server_name` 和 `short_id` 取第一项。
     - asymmetric 时，`downlink` 取第一个附加入口。

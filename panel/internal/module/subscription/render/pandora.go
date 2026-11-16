@@ -85,11 +85,10 @@ func hy3Proxy(n Node, uuid string) (map[string]any, string) {
 		ext["obfs_password"] = password
 		caps = append(caps, "obfs2")
 	}
+	// caps 里的 tcp-fallback 只表示节点能回落：客户端先走 UDP，UDP 不通才改走 TCP。不写 tcp_fallback（那是强制
+	// 只走 TCP，逐包套 TLS，实测吞吐约减半、服务端 CPU 约三倍，见 docs/perf/2026-11-16-client-protocol-comparison.md）。
 	if len(caps) > 0 {
 		ext["caps"] = strings.Join(caps, ",")
-	}
-	if slices.Contains(caps, "tcp-fallback") {
-		ext["tcp_fallback"] = true
 	}
 	if len(ext) > 0 {
 		p["pandora"] = ext

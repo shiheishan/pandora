@@ -48,7 +48,7 @@ func TestPandoraNodesOnlyForDeclaredClients(t *testing.T) {
 		t.Fatalf("应写 4 个节点（MASQUE 跳过），得 %d:\n%s", count, s)
 	}
 	for _, want := range []string{
-		`type: "hy3"`, `password: "` + fixtureUUID + `"`, `pandora: {caps: "fec,tcp-fallback", certificate_sha256: "` + strings.Repeat("ab", 32) + `", tcp_fallback: true}`,
+		`type: "hy3"`, `password: "` + fixtureUUID + `"`, `pandora: {caps: "fec,tcp-fallback", certificate_sha256: "` + strings.Repeat("ab", 32) + `"}`,
 		`type: "fless"`, `scope: "` + strings.Repeat("1f", 16) + `"`, `user_id: 4242`, `downlink: {`, `server: "203.0.113.23"`,
 		`type: "fraw"`, `endpoint: "https://node.example.test:9443"`, `user: "4242"`, `candidate_ips: ["203.0.113.24"]`,
 		`version: 1`, `wire_version: 1`,
@@ -56,6 +56,10 @@ func TestPandoraNodesOnlyForDeclaredClients(t *testing.T) {
 		if !strings.Contains(s, want) {
 			t.Fatalf("缺 %s:\n%s", want, s)
 		}
+	}
+	// 节点能回落不等于客户端要强制走 TCP：不写 tcp_fallback，客户端先 UDP、不通才回落。
+	if strings.Contains(s, "tcp_fallback") {
+		t.Fatalf("不应写 tcp_fallback:\n%s", s)
 	}
 	if strings.Contains(s, "HY3 MASQUE") {
 		t.Fatalf("MASQUE 节点不该写给专属客户端:\n%s", s)

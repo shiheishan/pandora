@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/aegispanel/nodeagent/hy3wire"
 	hy3client "github.com/aegispanel/nodeagent/hy3wire/client"
 	M "github.com/sagernet/sing/common/metadata"
 )
@@ -110,9 +111,13 @@ func (h *hy3Out) session(ctx context.Context) (*hy3client.Client, error) {
 	}
 }
 
+// hy3UDPAttempt 是自动回落时先试 UDP 的时限：运营商封 UDP 时 QUIC 收不到任何回包，只能等超时。
+// 正常线路的 QUIC 握手加认证在 1 秒内，留足余量又不让首连在封 UDP 的网络里等太久。
+var hy3UDPAttempt = 4 * time.Second
+
 func (h *hy3Out) connect(wait chan struct{}) {
 	ctx, cancel := context.WithTimeout(h.ctx, 15*time.Second)
-	c, err := hy3client.Dial(ctx, h.opts)
+	c, err := h.dial(ctx)
 	cancel()
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -131,6 +136,25 @@ func (h *hy3Out) connect(wait chan struct{}) {
 	}
 	h.connecting = nil
 	close(wait)
+}
+
+// dial 选承载：显式 tcp_fallback 只走 TCP；节点声明了 tcp-fallback 能力（caps）而没有显式要求时先试 UDP，
+// hy3UDPAttempt 内建不成再改走 TCP（回落承载不叠 UDP 混淆）；都没有就只走 UDP。
+// TCP 承载是逐包套 TLS 记录、逐包一次系统调用，吞吐与 CPU 都明显不如 UDP，只在 UDP 不通时用。
+// 口令错（服务端按伪装站点回 404）换承载也不会对，直接报错。
+func (h *hy3Out) dial(ctx context.Context) (*hy3client.Client, error) {
+	if h.opts.TCPFallback || !h.opts.Caps.Has(hy3wire.CapTCPFallback) {
+		return hy3client.Dial(ctx, h.opts)
+	}
+	udpCtx, cancel := context.WithTimeout(ctx, hy3UDPAttempt)
+	c, err := hy3client.Dial(udpCtx, h.opts)
+	cancel()
+	if err == nil || ctx.Err() != nil || errors.Is(err, hy3client.ErrAuthFailed) {
+		return c, err
+	}
+	tcp := h.opts
+	tcp.TCPFallback, tcp.Obfs2Password = true, ""
+	return hy3client.Dial(ctx, tcp)
 }
 
 func (h *hy3Out) DialTCP(ctx context.Context, dest M.Socksaddr) (net.Conn, error) {

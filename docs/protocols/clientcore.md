@@ -66,9 +66,9 @@ CLI 失败向 stderr 写单行 JSON `{"level":"error","code":"…"}`，不回显
 | insecure | 缺省 false；若有钉扎，true 也不绕过钉扎 |
 | mode | 缺席或 turbo；其它值拒绝 |
 | obfs/obfs_password | 同时设置 `obfs2` 与非空密码；其它混淆拒绝 |
-| caps | 只允许本入口已接入的 fec/obfs2/tcp-fallback；不是“支持所有能力”的别名 |
+| caps | 只允许本入口已接入的 fec/obfs2/tcp-fallback；不是“支持所有能力”的别名。含 tcp-fallback 而没写 tcp_fallback 时自动回落：先走 UDP，4 秒内建不成（运营商封 UDP）再改走同端口 TCP（回落承载不叠 obfs2） |
 | fec_group | 仅在 caps 包含 fec 时设置 2–32，0 为线协议缺省 |
-| tcp_fallback | 显式走 TCP 包承载，不与 obfs 同用 |
+| tcp_fallback | 强制只走 TCP 包承载（逐包套 TLS，吞吐约为 UDP 的一半、服务端 CPU 约三倍），不与 obfs 同用；面板订阅不写，只供手工排障 |
 
 本格式不同于早期 sidecar 的 `{nodes:[{raw:...}]}`；正式接 Windows sidecar 时必须修改配置生成及测试，不留两个宽松解析器猜字段。
 
