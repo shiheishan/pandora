@@ -154,3 +154,22 @@ func TestWrapRecognizesFamilyFromBoundAddress(t *testing.T) {
 		t.Fatal("双栈通配 socket 不应包装")
 	}
 }
+
+func TestBatchConnFallbackToSingleSyscalls(t *testing.T) {
+	a, b := listenBatch(t), listenBatch(t)
+	a.(*batchConn).noBatchWrite = true
+	b.(*batchConn).noBatchRead = true
+	for i := 0; i < 50; i++ {
+		if _, err := a.WriteTo([]byte{byte(i), 9}, b.LocalAddr()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = b.SetReadDeadline(time.Now().Add(3 * time.Second))
+	buf := make([]byte, 8)
+	for i := 0; i < 50; i++ {
+		n, _, err := b.ReadFrom(buf)
+		if err != nil || n != 2 || buf[0] != byte(i) {
+			t.Fatalf("第 %d 个：n=%d err=%v buf=%v", i, n, err, buf[:n])
+		}
+	}
+}

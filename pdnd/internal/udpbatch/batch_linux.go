@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/pion/transport/v5"
@@ -59,6 +60,9 @@ type batchConn struct {
 	rhead  int // 已收到、尚未交给调用方的区间 [rhead, rcount)
 	rcount int
 	rsolo  int // 连续只收到 1 个的次数
+
+	noBatchRead  bool // recvmmsg 不可用，已退回逐包
+	noBatchWrite bool // sendmmsg 不可用，已退回逐包
 
 	// 发
 	mu       sync.Mutex
@@ -134,7 +138,7 @@ func (c *batchConn) fill() error {
 		for i := range c.rmsgs {
 			c.rmsgs[i].Buffers[0] = (*c.rbufs[i])[:batchPktSize]
 		}
-		n, err := c.io.ReadBatch(c.rmsgs, 0)
+		n, err := c.readBatch()
 		if err != nil {
 			return err
 		}
@@ -157,6 +161,28 @@ func (c *batchConn) fill() error {
 		}
 		return nil
 	}
+}
+
+// readBatch 优先 recvmmsg；系统调用被拒（ENOSYS/EPERM/EINVAL，如被沙箱过滤）就永久退回逐包 recvmsg。
+func (c *batchConn) readBatch() (int, error) {
+	if !c.noBatchRead {
+		n, err := c.io.ReadBatch(c.rmsgs, 0)
+		if err == nil || !syscallRefused(err) {
+			return n, err
+		}
+		c.noBatchRead = true
+	}
+	m := &c.rmsgs[0]
+	n, _, flags, addr, err := c.udp.ReadMsgUDP(m.Buffers[0], nil)
+	if err != nil {
+		return 0, err
+	}
+	m.N, m.Flags, m.Addr = n, flags, addr
+	return 1, nil
+}
+
+func syscallRefused(err error) bool {
+	return errors.Is(err, syscall.ENOSYS) || errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EINVAL)
 }
 
 func (c *batchConn) next(b []byte) (int, net.Addr, error) {
@@ -252,7 +278,16 @@ func (c *batchConn) writeLoop() {
 			msgs = append(msgs, ipv4.Message{Buffers: [][]byte{(*p.buf)[:p.n]}, Addr: p.addr})
 		}
 		for sent := 0; sent < len(msgs); {
+			if c.noBatchWrite {
+				_, _ = c.udp.WriteToUDP(msgs[sent].Buffers[0], msgs[sent].Addr.(*net.UDPAddr))
+				sent++
+				continue
+			}
 			n, err := c.io.WriteBatch(msgs[sent:], 0)
+			if err != nil && n <= 0 && syscallRefused(err) {
+				c.noBatchWrite = true // sendmmsg 被拒：本条起改逐包
+				continue
+			}
 			if err != nil {
 				// 单个目的地址出错（不可达等）只丢这一个，其余继续；socket 关了则整体结束。
 				if c.isClosed() {
