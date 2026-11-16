@@ -136,6 +136,9 @@
   - 线格式不变，新旧两端可以混用。不改面板和订阅。
   - 本机验证：frawwire 新用例（两种模式回收、服务端回收、关闭开关与重建、降帧与恢复）race 通过，改坏回收和降帧后对应用例全红；outbound 回收后重建用例通过；frawwire、outbound fraw、kernel fraw/fless 的 Linux race 三轮通过，vet、golangci 0。
   - 未做：测试机空闲实测（方案第 4 节，等 bage11/bage9 空出）；内核分支和两个客户端随下次 third_party 同步带上。
+  - 实测制品与脚本已备好（本机，未碰测试机）：新制品的客户端取分支 `f05c0fd` 的副本并同步本提交的 pdnd，旧制品是原来的 perf/bin；`deploy-idle.sh`、`idle-run.sh`（回收场景与空闲长连接场景）、`idle-analyze.mjs`。
+- 11-16 HY3 走 UDP 的模拟器验证（用户的待办，借 bage11 的 /root/3proto 测试节点）：订阅 HY3 节点不含 `tcp_fallback: true`（caps 仍带 tcp-fallback），x86_64 调试包（含分支 f05c0fd）连上后，/proc/net 里去节点 41443 只有 1 个 UDP socket，没有 TCP；首页出口 IP 是节点地址。测完已断开 VPN，测试节点和假后端已停。结论只覆盖模拟器上的 HY3 走 UDP，没有测吞吐。
+  - 两端客户端已本地提交（未推送）：Android `105b992`（third_party 同步加两个 ABI 的 libclash.so，不含 .cxx 构建产物），Windows `08404df`（随包 mihomo v1.19.33-pandora.3，只含 manifest 与 mihomo.exe，工作区里 Cargo 等别的改动没动）。
 
 ## 2026-11-04 ～ 11-11 摘要（从归档提炼，细节去归档查）
 
