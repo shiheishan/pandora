@@ -290,15 +290,6 @@ func (s *Service) PeriodOrderIDs(ctx context.Context, subID uuid.UUID) ([]uuid.U
 	return m[subID], nil
 }
 
-// ImportedPeriodsBySubscriptions 报告哪些订阅的本周期是迁入开通的（没有订单、价格快照 0 元）：order 换套餐折算时据此按套餐月价估基数。
-func (s *Service) ImportedPeriodsBySubscriptions(ctx context.Context, subIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
-	m, err := s.repo.ImportedPeriodsBySubscriptions(ctx, subIDs)
-	if err != nil {
-		return nil, subErr(err)
-	}
-	return m, nil
-}
-
 // PeriodOrderIDsBySubscriptions 是 PeriodOrderIDs 的批量版（报价、后台开单预览一次读多份）：每个传入的订阅都有一项，
 // 没有订单时是空切片（永不为 nil）。
 func (s *Service) PeriodOrderIDsBySubscriptions(ctx context.Context, subIDs []uuid.UUID) (map[uuid.UUID][]uuid.UUID, error) {

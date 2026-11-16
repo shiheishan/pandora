@@ -16,7 +16,7 @@ paths:
   - 库里恒等式 `total = greatest(subtotal − discount − proration_credit, 0) − waived`；`OrderTotal` 只算前半段，`waived` 由调用方另减。`proration_credit` 仅 upgrade 单非零。
   - 券只按套餐限定（`promosvc.Target{UserID, PlanID, Subtotal}`）；新购、续费、叠加、换套餐给套餐 id；充值与流量重置不用券。
   - 续费只许订阅套餐（catalog `UseRenewal` 拒一次性与关了续费的）；续费单的订单行记套餐当前版本，提前续费由配额滚动在新周期开始时切过去，过期恢复当场切。
-  - 换套餐剩余价值的公式、迁入订阅按月价估在 `module-order-proration.md`；分销销毁退款、礼品卡换掉、后台开单预览都走 `proration.go` 那一处，不另写口径。向零截断到分，比值交叉相乘。
+  - 换套餐剩余价值的公式、迁入订阅不抵扣在 `module-order-proration.md`；分销销毁退款、礼品卡换掉、后台开单预览都走 `proration.go` 那一处，不另写口径。向零截断到分，比值交叉相乘。
   - 余额抵扣 `PlanBalance`；换套餐零头免除 `WaiveSmallDue`（仅 upgrade 单，上限 99 分，单独记 `waived_amount`，不并入券折扣）。
 - 换套餐与购买落点：
   - 同一订阅同时只许一张未完结的续费、叠加或变更单（库约束 `orders_one_open_subscription_change` 覆盖 renewal、upgrade、stack，建单先拦截回 409 `ErrOpenChange`）。

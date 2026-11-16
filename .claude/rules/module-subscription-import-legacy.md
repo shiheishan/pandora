@@ -22,7 +22,7 @@ paths:
 
 ## 旧版订阅地址兼容（V-77，2026-11-04，迁入 Xboard 用户用）
 - `GET /api/v1/client/subscribe?token=<令牌>`（`handler/legacy.go`，挂在订阅根路由上）：Xboard 的旧订阅链接。迁入的凭据保留原令牌，入口只补上配置的路径前缀（`Service.PathPrefix`）与 `token` 路由参数，之后与 `/:prefix/:token` 完全同一条链（防御中心、限流、拉取、伪装 404）；没有 token 或超过 128 字符回伪装 404。`flag`、`target`、`type` 查询参数照旧当客户端类型。`domainrole.Classify` 把这条路径归为订阅类（订阅域名与官网域名分开时只在订阅域名上有）。用户原来的订阅网关把请求转发到面板的回环地址即可；`render-nginx.sh` 生成的订阅域名块还没放行这条路径（线上面板走共享 nginx 与回环转发，不经它），要用时同批补。迁移结束后连同兼容代码一起删除。
-- 迁入订阅的写入（`ImportSubscription`、`Provision.importToken`、`ErrNeedExpiry`）与 `pandora import-xboard`、identity 的 `ImportUser` 在 2026-11-13 删除（批 4.9，用户确认迁入不再重跑）；`issueCredential` 只随机签发。存量迁入订阅照旧：沿用了旧令牌、价格快照 0 元、开通事件 payload 带 `import`（order 换套餐按月价估值靠 `ImportedPeriodsBySubscriptions` 认它）。上面的旧订阅地址兼容这次没删。
+- 迁入订阅的写入（`ImportSubscription`、`Provision.importToken`、`ErrNeedExpiry`）与 `pandora import-xboard`、identity 的 `ImportUser` 在 2026-11-13 删除（批 4.9，用户确认迁入不再重跑）；`issueCredential` 只随机签发。存量迁入订阅照旧：沿用了旧令牌、价格快照 0 元、开通事件 payload 带 `import`（order 换套餐不再认它：迁入订阅没有剩余价值，见 `module-order-proration.md`）。上面的旧订阅地址兼容这次没删。
 
 ## 旧链接仍被拉取的归因（V-80，2026-11-05，迁移 00100）
 - 拉取日志 `result` 新增 `revoked`：凭据已吊销、过了宽限期的旧链接仍被拉取。`authenticate` 里 `found` 且凭据状态是 `revoked` 的拒绝，调 `recordRevoked`（带凭据与订阅落一行 `revoked`），其余拒绝（前缀不对、令牌不存在、订阅已停用等）仍是匿名 `not_found`。对外响应不变（伪装 404）；`subscription_fetch_log_cred_shape` 不用改（revoked 不是 not_found，必须带凭据与订阅）。

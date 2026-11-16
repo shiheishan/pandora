@@ -26,58 +26,38 @@ func mkImportedSub(t *testing.T, e *env, ctx context.Context, user, plan, versio
 	return sub
 }
 
-// 迁入的订阅没有订单、价格快照 0 元：换套餐的剩余价值按套餐当前月价估（月价 × 剩余天数 / 30 天），抵不完的退进余额。
-// 周期 60 天用掉 15 天，月价 20 元 → 剩余 45 天 = 30 元；换成 10 元的套餐，应付 0、退 20 元。
-func TestPlanChangeImportedSubscriptionCreditsByMonthlyPrice(t *testing.T) {
-	e, ctx := newEnv(t)
-	user := e.mkUser(t, ctx)
-	planA, versionA, _ := e.mkPlan(t, ctx, 2000, "month")
-	wall := time.Now().UTC().Truncate(time.Microsecond)
-	end := wall.Add(60 * day)
-	sub := mkImportedSub(t, e, ctx, user, planA, versionA)
-	// 把周期定在 [wall, wall+60d)、时钟定在用掉 15 天那一刻，金额不随跑测时刻漂
-	e.mustExec(t, ctx, `UPDATE subscriptions SET current_period_start = ?, current_period_end = ? WHERE id = ?`, wall, end, sub.ID)
-	at := wall.Add(15 * day)
-	e.svc.now = func() time.Time { return at }
-	planB, _, priceB := e.mkPlan(t, ctx, 1000, "month")
+// 迁入的订阅没有订单、旧站的付款不在本账本里：换套餐没有剩余价值可抵，按新套餐现价全额付，也不会退进余额。
+// 历史：11-11 曾按旧套餐现价估剩余价值，降级时把估出来的差价退成现金余额，平台白付了钱（11-16 一笔 398.84）。
+func TestPlanChangeImportedSubscriptionHasNoCredit(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		periodLen time.Duration
+		oldPrice  int64
+		newPrice  int64
+	}{
+		{"降级到便宜套餐", 60 * day, 2000, 1000},
+		{"到期日在十年后", 3650 * day, 2000, 1000},
+		{"升级到贵套餐", 60 * day, 1000, 2000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, ctx := newEnv(t)
+			user := e.mkUser(t, ctx)
+			planA, versionA, _ := e.mkPlan(t, ctx, tc.oldPrice, "month")
+			wall := time.Now().UTC().Truncate(time.Microsecond)
+			sub := mkImportedSub(t, e, ctx, user, planA, versionA)
+			e.mustExec(t, ctx, `UPDATE subscriptions SET current_period_start = ?, current_period_end = ? WHERE id = ?`, wall, wall.Add(tc.periodLen), sub.ID)
+			at := wall.Add(15 * day)
+			e.svc.now = func() time.Time { return at }
+			planB, _, _ := e.mkPlan(t, ctx, tc.newPrice, "month")
 
-	q, exp := e.changeQuote(t, ctx, user, sub.ID, planB)
-	mustEq(t, "报价 credit", q.Credit, dec("30"))
-	mustEq(t, "报价 total", q.Total, dec("0"))
-	mustEq(t, "报价 refund", q.Refund, dec("20"))
-
-	c, err := e.svc.CreatePlanChangeOrder(asUser(ctx, user), PlanChangeOrderInput{
-		SubscriptionID: sub.ID, PlanID: planB, PriceID: priceB, Checkout: Checkout{Expect: exp},
-	})
-	if err != nil {
-		t.Fatalf("换套餐下单: %v", err)
+			q, _ := e.changeQuote(t, ctx, user, sub.ID, planB)
+			mustEq(t, "报价 credit", q.Credit, dec("0"))
+			mustEq(t, "报价 refund", q.Refund, dec("0"))
+			mustEq(t, "报价 total", q.Total, decimal.NewFromInt(tc.newPrice).Div(decimal.NewFromInt(100)))
+			if n := e.count(t, ctx, `SELECT count(*) FROM ledger_transactions WHERE kind = ?`, string(ledgersvc.KindPlanChangeRefund)); n != 0 {
+				t.Fatalf("不该有 plan_change_refund，实际 %d 笔", n)
+			}
+			mustEq(t, "余额", e.balanceOf(t, ctx, user), dec("0"))
+		})
 	}
-	if c.Status != StatusFulfilled || c.Change == nil {
-		t.Fatalf("结果 %+v", c)
-	}
-	mustEq(t, "BalanceRefund", c.Change.BalanceRefund, dec("20"))
-	if n := e.txnCount(t, ctx, ledgersvc.KindPlanChangeRefund, c.OrderID); n != 1 {
-		t.Fatalf("plan_change_refund %d 笔", n)
-	}
-	mustEq(t, "换后余额", e.balanceOf(t, ctx, user), dec("20"))
-	e.assertNoDrift(t, ctx)
-}
-
-// 到期日在十年后的迁入订阅：最多按 365 天估成付费，超出的部分当赠送不折钱，否则会把几万元退进余额。
-// 月价 20 元、用掉 15 天：付费 365 天剩 350 天，Value = 20 × 365 / 30 = 243.33，剩余价值 = 243.33 × 350 / 365 = 233.33。
-func TestPlanChangeImportedSubscriptionCreditCapped(t *testing.T) {
-	e, ctx := newEnv(t)
-	user := e.mkUser(t, ctx)
-	planA, versionA, _ := e.mkPlan(t, ctx, 2000, "month")
-	wall := time.Now().UTC().Truncate(time.Microsecond)
-	end := wall.Add(3650 * day)
-	sub := mkImportedSub(t, e, ctx, user, planA, versionA)
-	e.mustExec(t, ctx, `UPDATE subscriptions SET current_period_start = ?, current_period_end = ? WHERE id = ?`, wall, end, sub.ID)
-	at := wall.Add(15 * day)
-	e.svc.now = func() time.Time { return at }
-	planB, _, _ := e.mkPlan(t, ctx, 1000, "month")
-
-	q, _ := e.changeQuote(t, ctx, user, sub.ID, planB)
-	mustEq(t, "报价 credit", q.Credit, dec("233.33"))
-	mustEq(t, "报价 refund", q.Refund, dec("223.33"))
 }

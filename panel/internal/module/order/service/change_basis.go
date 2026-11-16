@@ -135,16 +135,8 @@ func saturatingAdd(a, b int64) int64 {
 	return a + b
 }
 
-// 迁入订阅的估价月长：剩余价值 = 套餐月价 × 剩余时间 / importedMonth。
-// importedMaxSpan 是最多按多长估成付费：迁入订阅里有到期日在百年后的（等于永久），不设上限会把几万元退进余额；
-// 超出的部分当赠送最后用、不折钱（与礼品卡送的天数同口径）。
-const (
-	importedMonth   = 30 * day
-	importedMaxSpan = 365 * day
-)
-
-// basisOf 组一份订阅的折算输入。monthly 是迁入订阅（本周期没有付费订单）估价用的套餐月价，不是迁入订阅或没有月价为零。
-func basisOf(src basisSource, orderIDs []uuid.UUID, po periodOrders, monthly decimal.Decimal) prorationBasis {
+// basisOf 组一份订阅的折算输入。迁入的订阅没有付费订单，基数就是 0：旧站的付款不在本账本里，不按现价估成钱。
+func basisOf(src basisSource, orderIDs []uuid.UUID, po periodOrders) prorationBasis {
 	sub := src.Sub
 	oneTime := src.Kind == catalogsvc.KindOneTime
 	b := prorationBasis{
@@ -194,12 +186,6 @@ func basisOf(src basisSource, orderIDs []uuid.UUID, po periodOrders, monthly dec
 	}
 	b.Window = subscriptionWindow(src.Quotas, sub.PeriodEnd)
 	b.PaidSpan = paidUntil.Sub(sub.PeriodStart)
-	if span := sub.PeriodEnd.Sub(sub.PeriodStart); b.PaidSpan <= 0 && monthly.IsPositive() && span > 0 {
-		// 迁入的订阅没有订单：本周期（最多 importedMaxSpan）按套餐月价估成付费，Value = 月价 × 付费时长 / 30 天，向下取到分
-		span = min(span, importedMaxSpan)
-		b.PaidSpan = span
-		b.Value = monthly.Mul(decimal.NewFromInt(int64(span))).Div(decimal.NewFromInt(int64(importedMonth))).RoundDown(2)
-	}
 	return b
 }
 
@@ -230,45 +216,6 @@ func subscriptionWindow(quotas []subsvc.Quota, periodEnd time.Time) *trafficWind
 	return &trafficWindow{trafficAllowance: trafficAllowance{Cap: *q.Limit, Consumed: q.Consumed}, Start: q.PeriodStart, End: end}
 }
 
-// importedMonthly 读迁入订阅估价用的套餐月价（订阅 id → 月价）：只看订阅套餐、本周期是迁入开通的；没有的不在结果里。
-func (s *Service) importedMonthly(ctx context.Context, srcs []basisSource, po periodOrders) (map[uuid.UUID]decimal.Decimal, error) {
-	var cand []uuid.UUID
-	for _, src := range srcs {
-		if src.Kind == catalogsvc.KindSubscription && len(po.ids[src.Sub.ID]) == 0 {
-			cand = append(cand, src.Sub.ID)
-		}
-	}
-	out := map[uuid.UUID]decimal.Decimal{}
-	if len(cand) == 0 {
-		return out, nil
-	}
-	imported, err := s.subs.ImportedPeriodsBySubscriptions(ctx, cand)
-	if err != nil {
-		return nil, err
-	}
-	var planIDs []uuid.UUID
-	planOf := map[uuid.UUID]uuid.UUID{}
-	for _, src := range srcs {
-		if imported[src.Sub.ID] {
-			planOf[src.Sub.ID] = src.Sub.PlanID
-			planIDs = append(planIDs, src.Sub.PlanID)
-		}
-	}
-	if len(planIDs) == 0 {
-		return out, nil
-	}
-	prices, err := s.catalog.MonthlyPrices(ctx, planIDs)
-	if err != nil {
-		return nil, err
-	}
-	for subID, planID := range planOf {
-		if m, ok := prices[planID]; ok {
-			out[subID] = m
-		}
-	}
-	return out, nil
-}
-
 // loadBases 批量读折算输入（订阅 id → 输入）。
 func (s *Service) loadBases(ctx context.Context, srcs []basisSource) (map[uuid.UUID]prorationBasis, error) {
 	bases := make(map[uuid.UUID]prorationBasis, len(srcs))
@@ -283,12 +230,8 @@ func (s *Service) loadBases(ctx context.Context, srcs []basisSource) (map[uuid.U
 	if err != nil {
 		return nil, err
 	}
-	monthly, err := s.importedMonthly(ctx, srcs, po)
-	if err != nil {
-		return nil, err
-	}
 	for _, src := range srcs {
-		bases[src.Sub.ID] = basisOf(src, po.ids[src.Sub.ID], po, monthly[src.Sub.ID])
+		bases[src.Sub.ID] = basisOf(src, po.ids[src.Sub.ID], po)
 	}
 	return bases, nil
 }

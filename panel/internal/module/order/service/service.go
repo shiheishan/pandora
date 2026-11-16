@@ -50,8 +50,6 @@ type Catalog interface {
 	VersionsByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]catalogsvc.Version, error)
 	// PricesByIDs 读价格档（含已归档；价格行不可改，履约时据订单行的 price_id 取一次性价的有效天数）
 	PricesByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]catalogsvc.Price, error)
-	// MonthlyPrices 是套餐在售的月价：迁入订阅没有订单，换套餐折算时拿它估基数
-	MonthlyPrices(ctx context.Context, planIDs []uuid.UUID) (map[uuid.UUID]decimal.Decimal, error)
 	// 独立节点商品（表属 catalog）：门户列表、报价取商品与价格档、建单按价格档取价（核过能卖）、付款时查是否下架
 	ListNodeProducts(ctx context.Context) ([]catalogsvc.NodeProduct, error)
 	NodeProduct(ctx context.Context, id uuid.UUID) (catalogsvc.NodeProduct, error)
@@ -100,8 +98,6 @@ type Subscriptions interface {
 	ResetsUsed(ctx context.Context, subID uuid.UUID) (int, error)
 	// PeriodOrderIDsBySubscriptions 是每份订阅本周期的付费来源订单（按发生先后）：换套餐折算剩余价值的基数
 	PeriodOrderIDsBySubscriptions(ctx context.Context, subIDs []uuid.UUID) (map[uuid.UUID][]uuid.UUID, error)
-	// ImportedPeriodsBySubscriptions 报告哪些订阅的本周期是迁入开通的（没有订单）
-	ImportedPeriodsBySubscriptions(ctx context.Context, subIDs []uuid.UUID) (map[uuid.UUID]bool, error)
 	// HeldCountsByUser 是每个用户手里还算一份的订阅数（生效的加能续回的）：下单检查每人订阅数上限
 	HeldCountsByUser(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]int, error)
 	// NodeBindTarget 定一次独立节点新买落到买家的哪一份（requested 为空取到期最晚的合格那份），不合格回 422、一份都没有回 409
