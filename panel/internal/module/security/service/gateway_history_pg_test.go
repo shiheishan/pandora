@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -52,6 +53,35 @@ func TestGatewayHistorySummaryAndAnonymousPG(t *testing.T) {
 	}
 	if _, err := e.svc.ListGatewayHistory(e.ctx, GatewayHistoryFilter{Anonymous: "bogus", Limit: 10}); err == nil {
 		t.Fatal("非法匿名筛选应拒绝")
+	}
+}
+
+// 00156：外键是 RESTRICT。SET NULL 时外键动作会触发表上的语句级 deny_mutation，任何删用户都被拒。
+func TestGatewayHistoryUserForeignKeyPG(t *testing.T) {
+	e := newPGEnv(t)
+	sealer, err := crypto.NewSealer(bytes.Repeat([]byte{0x42}, 32), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.svc.UseDefenseSealer(sealer)
+	linked, plain := e.user("fk-linked@example.test"), e.user("fk-plain@example.test")
+	row := GatewayImportRow{Source: "qiqiyun", SourceID: "qiqiyun:request:901", Kind: "request", At: e.svc.clock().Add(-time.Hour), UserID: &linked, IP: "198.51.100.9", Summary: "历史记录", Evidence: json.RawMessage(`{}`)}
+	if _, err := e.svc.ImportGatewayHistory(e.ctx, uuid.New(), []GatewayImportRow{row}, true); err != nil {
+		t.Fatal(err)
+	}
+	conn := testkit.DB(t).Conn(e.ctx)
+	if err := conn.Exec("DELETE FROM users WHERE id = ?", plain).Error; err != nil {
+		t.Fatalf("没有历史的用户应能删除: %v", err)
+	}
+	if err := conn.Exec("SAVEPOINT fk_restrict").Error; err != nil {
+		t.Fatal(err)
+	}
+	err = conn.Exec("DELETE FROM users WHERE id = ?", linked).Error
+	if err == nil || !strings.Contains(err.Error(), "guard_gateway_history_user_id_fkey") {
+		t.Fatalf("有历史的用户应被外键拒绝: %v", err)
+	}
+	if err := conn.Exec("ROLLBACK TO SAVEPOINT fk_restrict").Error; err != nil {
+		t.Fatal(err)
 	}
 }
 
