@@ -30,6 +30,7 @@ paths:
 
 - 证据类表（账本、审计、流水）挂 `deny_mutation()`（BEFORE UPDATE OR DELETE OR TRUNCATE，FOR EACH STATEMENT）；允许改状态、不许删的表挂 `deny_delete()`。两个函数在 `00001_base.sql`，用例 `TestDenyMutation`。
 - 语句级触发器对空表也拒：Down 里不要对这类表 DELETE，直接 DROP 表或保留行。
+- 同理，挂语句级 `deny_mutation` 的表指向别表的外键只用 RESTRICT / NO ACTION：SET NULL、CASCADE 的外键动作即使改 0 行也触发它，被引用表的任何删除都会失败（00155→00156 踩过）。
 - 保留期清理走 `SECURITY DEFINER` 函数，定义上带 `SET search_path = pg_catalog, public, pg_temp` 与 `SET session_replication_role = replica`，分批、每批有上限，并 `REVOKE ALL … FROM PUBLIC`（照 `00023_node_retention.sql` 的 `purge_node_metrics`）。新加一个这类函数，要同时在 `panel/deploy/configure-app-role.sql` 的白名单里登记，否则 grants 失败。
   - 00118 的 `purge_user_data(uuid)` 是另一类 SECURITY DEFINER：按用户彻底删除，同样关外键触发器、同样登记白名单；不分批（一个用户的数据量有限），自带残留引用检查。
 
