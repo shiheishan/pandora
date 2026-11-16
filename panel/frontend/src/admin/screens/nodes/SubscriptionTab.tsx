@@ -11,6 +11,7 @@ import {
 import { useFailure, useInvalidateSubscription, useSubscriptionExtras } from './subscriptionQueries'
 import { CoverHosts } from './CoverHosts'
 import { DohKeys } from './DohKeys'
+import { HostRewrites } from './HostRewrites'
 import { ImportStats } from './ImportStats'
 import { SubscriptionDomains } from './SubscriptionDomains'
 import { SubscriptionTemplates } from './SubscriptionTemplates'
@@ -24,6 +25,7 @@ export function SubscriptionTab() {
       <SubscriptionDomains />
       <ImportStats />
       <CoverHosts />
+      <RewritesSection />
       <DohKeys />
     </div>
   )
@@ -34,6 +36,15 @@ function ExtrasSection() {
   return (
     <QueryView query={settings} rows={4} empty={null}>
       {(saved) => <ExtrasFormView saved={saved} />}
+    </QueryView>
+  )
+}
+
+function RewritesSection() {
+  const settings = useSubscriptionExtras()
+  return (
+    <QueryView query={settings} rows={3} empty={null}>
+      {(saved) => <HostRewrites list={saved.host_rewrites} />}
     </QueryView>
   )
 }
