@@ -234,6 +234,19 @@ func (c *uotRoutedPacketConn) readUpstream(key string, upstream *uotUpstream) {
 }
 
 func (c *uotRoutedPacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
+	result, err := c.next()
+	if err != nil {
+		return 0, nil, err
+	}
+	if len(p) < len(result.payload) {
+		return 0, nil, fmt.Errorf("uot packet exceeds read buffer")
+	}
+	return copy(p, result.payload), result.addr, nil
+}
+
+// next 取下一个回包（按读截止与 ctx 等待，下行按包过限速桶）。payload 是调用方独占的副本，
+// 不必再复制；不想给每个读者备一块 64KB 缓冲的调用方（vless mux 子流）直接用它。
+func (c *uotRoutedPacketConn) next() (uotDatagram, error) {
 	c.mu.Lock()
 	deadline := c.deadline
 	c.mu.Unlock()
@@ -242,7 +255,7 @@ func (c *uotRoutedPacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
 	if !deadline.IsZero() {
 		d := time.Until(deadline)
 		if d <= 0 {
-			return 0, nil, netErrTimeout{}
+			return uotDatagram{}, netErrTimeout{}
 		}
 		timer = time.NewTimer(d)
 		timerC = timer.C
@@ -250,17 +263,14 @@ func (c *uotRoutedPacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
 	}
 	select {
 	case <-c.ctx.Done():
-		return 0, nil, net.ErrClosed
+		return uotDatagram{}, net.ErrClosed
 	case <-timerC:
-		return 0, nil, netErrTimeout{}
+		return uotDatagram{}, netErrTimeout{}
 	case result := <-c.results:
-		if len(p) < len(result.payload) {
-			return 0, nil, fmt.Errorf("uot packet exceeds read buffer")
-		}
 		if !hy2WaitTokens(c.ctx, c.limits.limiter, len(result.payload)) {
-			return 0, nil, net.ErrClosed
+			return uotDatagram{}, net.ErrClosed
 		}
-		return copy(p, result.payload), result.addr, nil
+		return result, nil
 	}
 }
 
