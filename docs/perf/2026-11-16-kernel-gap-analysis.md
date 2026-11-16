@@ -19,7 +19,7 @@
 | 协议/能力 | pdnd 服务端 | mihomo 分支 | 备注 |
 |---|---|---|---|
 | hy3 / fless / fraw | 有（唯一实现） | 经副本原生出站 | 无「谁更好」问题，问题是副本同步 |
-| hysteria2（含端口跳跃） | 有，`kernel/hysteria2*`、`*_hop*` | 有，出站与监听都有 | 两份独立实现，待逐项对拍 |
+| hysteria2（含端口跳跃） | 有，`kernel/hysteria2*`、`*_hop*` | 有，出站与监听都有 | 两份独立实现。客户端侧已有同服务端对拍（见第 2.1 节）；服务端侧还没有对拍 |
 | hysteria2 masque、TCP 回落 | 有 | 有 masque 出站；回落待查 | 待查 |
 | tuic、trojan、vless、vmess、ss、ss2022、anytls | 有（入站，含 vision、xhttp、mux、2022 全套 UDP） | 有（出站为主，监听也有） | 角色不同；服务端特性（回落、重放过滤、会话配额）多在 pdnd |
 | shadowtls、mieru | 有 | 有 | 待查 |
@@ -28,6 +28,19 @@
 | 节点防御（防火墙、灰名单、指纹、端口占用）、按用户计量、面板下发 | 有 | 无 | 服务端专有，不适用客户端 |
 | UDP GSO、重放过滤（布隆）、会话配额 | 有（`datagram_gso*`、`replay_filter*`） | transport 里有同名线索，待查是否同一用途 | 待查 |
 | TUN、DNS、规则集、分流 | 无 | 有 | 客户端专有 |
+
+## 2.1 已有实测：客户端协议性能对照（同日，`2026-11-16-client-protocol-comparison.md`）
+
+客户端一律是 Pandora 内核，服务端一律是同一个 pdnd 进程，所以它比的是「mihomo 客户端上不同协议」，**不是**「pdnd 实现 vs mihomo 实现」。可直接引用的结论（3 轮中位数，1 核香港测试机，噪声约 10%）：
+
+| 对比 | 结论 | 对本表的含义 |
+|---|---|---|
+| hysteria2 原生 vs HY3（走 UDP，修复后，1 轮） | 吞吐持平（430 对 411～458 Mbps）；客户端每 GB CPU 下行持平，上行 HY3 约 1.6 倍（原因推测，未追） | pdnd 的 hy3 服务端路径与 mihomo 客户端配合没有明显劣势；上行 1.6 倍是待追缺口 |
+| hysteria2 原生 vs tuic 原生 | 吞吐、每 GB CPU 基本相同（约 440～450 Mbps，约 1.1 万 ms/GB） | 两者在 mihomo 客户端上表现相当，服务端是 pdnd |
+| vless-reality-vision 原生 vs Fless | 吞吐都约 1 Gbps；Fless 客户端每 GB CPU 多约 20%，服务端多 35～50% | Fless 比成熟原生协议重一点，不是数量级差距 |
+| Fraw | TCP 100～180 Mbps，UDP 约 6 Mbps，空闲媒体模式每秒约 500 次唤醒 | 已知重型协议，空闲省电见 `2026-11-16-fraw-idle-power-plan.md` |
+
+没覆盖：服务端换成 mihomo 自带监听后的对比（即「谁的服务端实现更好」）；原生 anytls（mihomo 客户端鉴权不通，未测成）；手机真实耗电。
 
 ## 3. 初步判断（待证实）
 
