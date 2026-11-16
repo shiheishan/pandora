@@ -21,11 +21,6 @@ import (
 
 const hy3ClientCaps = hy3wire.CapFEC | hy3wire.CapObfs2 | hy3wire.CapTCPFallback
 
-// HY3Features 返回此客户端入口实际可配置的能力，不包含服务端专有扩展。
-func HY3Features() []string {
-	return append([]string{"turbo", "tcp", "udp"}, strings.Split(hy3ClientCaps.String(), ",")...)
-}
-
 // ValidateHY3Settings 与出站构造共用解析器，仅校验配置，不拨号或监听。
 func ValidateHY3Settings(settings map[string]any) error {
 	_, _, err := hy3Settings(settings)

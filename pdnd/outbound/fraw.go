@@ -28,11 +28,6 @@ import (
 
 func init() { Register("fraw", newFraw) }
 
-// FrawFeatures只声明动态DataChannel模式，不包含未接入的预共享与媒体。
-func FrawFeatures() []string {
-	return []string{"tcp", "udp", "datachannel", "media", "https", "websocket"}
-}
-
 // ValidateFrawSettings与构造共用解析器，不创建WebRTC网络或发送信令。
 func ValidateFrawSettings(settings map[string]any) error {
 	_, _, _, err := parseFrawConfig(settings)
