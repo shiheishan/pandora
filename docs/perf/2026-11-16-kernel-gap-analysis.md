@@ -1,0 +1,49 @@
+# pdnd 与 Pandora 内核（mihomo 分支）对照表（2026-11-16，只读初表）
+
+范围：只做目录、依赖、协议清单、代码规模的盘点，**没有逐协议读实现、没有跑对比**；下面凡标「待查」的都是还没证实的判断。
+目的：回答「两边谁的实现更好、哪些该互相吸收」，先把事实摆平，再逐项决定。
+
+## 1. 两边的角色与规模
+
+| 项 | pdnd（节点端） | Pandora 内核（mihomo v1.19.33 分支） |
+|---|---|---|
+| 角色 | 服务端：入站、面板下发、计量、防御；另带一组出站（落地用） | 客户端：规则、路由、TUN、DNS、各协议出站，另有一组入站监听 |
+| 协议代码 | `kernel/` 约 2.5 万行、213 个测试文件；`outbound/` 约 2.9 千行 | `adapter/outbound` 约 1.2 万行、`transport` 约 5.5 万行、`listener` 约 1.5 万行（上游自带，测试文件很少） |
+| 三个自有协议 | hy3、fless、fraw 的唯一实现（`hy3wire`、`flesswire`、`frawwire`） | 经 `third_party/pandora` 手动同步的副本，没有自己的实现 |
+| 底座库 | sagernet 系：sing 0.8.14、sing-quic 0.6.1、sing-vmess 0.2.8，REALITY 用 xtls；hy2 是仓库内 `internal/nativewire/hysteria2`（apernet quic-go） | metacubex 系：sing 0.5.8、sing-quic、sing-tun、quic-go 分支；另间接引入 sagernet sing 0.8.14 |
+
+要点：**两边建在不同的库栈上**。同名协议的实现不是同一份代码的两个版本，不能直接互相替换，只能按能力逐项移植或对拍。
+
+## 2. 协议覆盖对照（按是否只有一边有）
+
+| 协议/能力 | pdnd 服务端 | mihomo 分支 | 备注 |
+|---|---|---|---|
+| hy3 / fless / fraw | 有（唯一实现） | 经副本原生出站 | 无「谁更好」问题，问题是副本同步 |
+| hysteria2（含端口跳跃） | 有，`kernel/hysteria2*`、`*_hop*` | 有，出站与监听都有 | 两份独立实现，待逐项对拍 |
+| hysteria2 masque、TCP 回落 | 有 | 有 masque 出站；回落待查 | 待查 |
+| tuic、trojan、vless、vmess、ss、ss2022、anytls | 有（入站，含 vision、xhttp、mux、2022 全套 UDP） | 有（出站为主，监听也有） | 角色不同；服务端特性（回落、重放过滤、会话配额）多在 pdnd |
+| shadowtls、mieru | 有 | 有 | 待查 |
+| juicity、naive | 有（服务端） | 未发现 | 只在 pdnd |
+| wireguard、ssh、snell、shadowquic、sudoku、trusttunnel、kcptun、mkcp、restls、openvpn、tailscale、zerotier | 未发现 | 有 | 只在 mihomo，客户端用不到的不必吸收 |
+| 节点防御（防火墙、灰名单、指纹、端口占用）、按用户计量、面板下发 | 有 | 无 | 服务端专有，不适用客户端 |
+| UDP GSO、重放过滤（布隆）、会话配额 | 有（`datagram_gso*`、`replay_filter*`） | transport 里有同名线索，待查是否同一用途 | 待查 |
+| TUN、DNS、规则集、分流 | 无 | 有 | 客户端专有 |
+
+## 3. 初步判断（待证实）
+
+1. 整体合并代码没有收益：角色不同、库栈不同，合并会同时拖大两边。
+2. 重叠只有「同名通用协议」。其中真正可能互相补的是 hysteria2、tuic、shadowsocks 这类两边都有完整实现的，要逐项对拍：特性清单、边界处理、测试覆盖、性能。pdnd 一侧测试密度明显更高（213 对 42 个测试文件，但量不同，仅作参考）。
+3. 三协议副本是目前最大的维护风险：手动同步，两边容易漂移。优先把它改成按版本直接依赖。
+4. 客户端用不到的 mihomo 协议（wireguard、ssh 等）不需要吸收进 pdnd；pdnd 的 juicity、naive 若客户端要用，才需要给 mihomo 分支加出站。
+
+## 4. 建议的逐项对拍清单（下一步，需用户选）
+
+| 项 | 对拍内容 | 产出 |
+|---|---|---|
+| A hysteria2 | 特性（混淆、跳跃、masque、回落、UDP 分片、重连）、测试、同机性能 | 缺口表 + 谁吸收谁 |
+| B tuic | 同上 | 同上 |
+| C shadowsocks / ss2022 | UDP 路径、重放、特性 | 同上 |
+| D 副本同步 | `third_party` 改依赖的可行性：go.mod 版本冲突、replace、构建 | 方案与风险 |
+| E juicity / naive | 客户端是否需要 | 决定要不要加出站 |
+
+不做：没有证据前不改任何代码、不动线上、不推送。
