@@ -1,5 +1,6 @@
 import { useId, useState, type KeyboardEvent } from 'react'
 import { ApiError } from '../../../core/api'
+import { failureText } from '../../../core/error-ref'
 import { href, navigate } from '../../../core/router'
 import { ImageDraftStrip, imageDropHandlers, Input, Select, Skeleton, TextArea, useToast } from '../../../ui'
 import { Btn } from '../../kit'
@@ -58,7 +59,7 @@ export function NewTicket({ orderId }: { orderId: string | null }) {
           const f = e instanceof ApiError ? e.fields : {}
           if (f.subject || f.body || f.order_id || f.category || f.attachment_ids)
             setErrors({ category: f.category, subject: f.subject, body: f.body, order: f.order_id, form: f.attachment_ids })
-          else setErrors({ form: e.message || '提交失败，请稍后重试' })
+          else setErrors({ form: failureText(e, '提交失败，请稍后重试') })
         },
       },
     )

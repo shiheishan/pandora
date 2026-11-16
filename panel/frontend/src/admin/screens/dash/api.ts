@@ -1,6 +1,10 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { useApi } from '../../../shell/runtime'
+import { noContent } from '../../../core/api'
+import { useToast } from '../../../ui'
+import { useFailure } from '../../actions'
+import { TASKS_QUERY_KEY } from '../../tasks'
 
 // ---------------------------------------------------------------------------
 // 共用片段。zod 是和后端对账的防线：按契约与 Go 实际编码写全、写严，后端必回的
@@ -339,3 +343,26 @@ export const diagnosticsSchema = z.object({
     value: z.string(), unit: z.string(), source: z.string(), state: z.enum(['ok', 'warn', 'down', 'unknown']),
   })),
 })
+
+// ---------------------------------------------------------------------------
+// POST / DELETE v1/dashboard/integrity/:code/ack：数据巡检「已确认」与取消（204）。
+// 后端本身幂等（重复确认不重写），不带幂等键；成功后重取待办，「要处理」与侧栏一起变
+// ---------------------------------------------------------------------------
+export function useIntegrityAck() {
+  const api = useApi()
+  const qc = useQueryClient()
+  const fail = useFailure()
+  const toast = useToast()
+  return useMutation({
+    mutationFn: ({ code, ack }: { code: string; ack: boolean }) =>
+      (ack ? api.post(`v1/dashboard/integrity/${code}/ack`, noContent) : api.delete(`v1/dashboard/integrity/${code}/ack`, noContent)).then(() => ack),
+    onSuccess: (ack) => {
+      toast(ack ? '已确认，结果没超出现在的范围就不再提醒' : '已取消确认，这一项回到「要处理」')
+      void qc.invalidateQueries({ queryKey: TASKS_QUERY_KEY })
+    },
+    onError: (error) => {
+      fail(error)
+      void qc.invalidateQueries({ queryKey: TASKS_QUERY_KEY })
+    },
+  })
+}

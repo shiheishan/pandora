@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent } from 'react'
 import { ApiError } from '../../../core/api'
+import { failureText } from '../../../core/error-ref'
 import { href } from '../../../core/router'
 import { ConfirmModal, ImageDraftStrip, imageDropHandlers, QueryView, Tag, TextArea, useToast } from '../../../ui'
 import { Btn } from '../../kit'
@@ -39,7 +40,7 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
       toast('感谢反馈，工单已关闭')
     } catch (e) {
       if (endsIntent(e)) closeKey.reset()
-      setError(e instanceof Error ? e.message : '关闭失败，请稍后重试')
+      setError(failureText(e, '关闭失败，请稍后重试'))
     }
     setConfirm(null)
   }
@@ -49,7 +50,7 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
       await withdraw.mutateAsync()
       toast('工单已撤回')
     } catch (e) {
-      setError(e instanceof Error ? e.message : '撤回失败，请稍后重试')
+      setError(failureText(e, '撤回失败，请稍后重试'))
     }
     setConfirm(null)
   }
@@ -184,7 +185,7 @@ function ReplyBox({ id, onError }: { id: string; onError: (message: string | nul
           if (endsIntent(e)) intentKey.reset()
           const fields = e instanceof ApiError ? e.fields : {}
           if (fields.body) setFieldError(fields.body)
-          else onError(fields.attachment_ids || e.message || '发送失败，请稍后重试')
+          else onError(fields.attachment_ids || failureText(e, '发送失败，请稍后重试'))
         },
       },
     )

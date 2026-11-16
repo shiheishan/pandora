@@ -212,10 +212,13 @@ type pullAuth struct {
 	verdict pullVerdict
 	// token 是去掉扩展名之后的令牌（拼订阅链接用）
 	token string
+	// gone 只在拒绝时有意义：令牌不存在，或凭据已吊销且过了宽限期——回不来的拒绝，私有 DoH 据此缓存（doh_denied.go）
+	gone bool
 }
 
 // authenticate 是订阅拉取与私有 DoH 共用的认证：前缀、令牌、凭据、订阅状态、主人账号。
-// 任何一步不过都回 ErrPullDenied，并已按来源采样记过日志；认证从不缓存。
+// 任何一步不过都回 ErrPullDenied，并已按来源采样记过日志；认证本身不缓存（私有 DoH 另把回不来的拒绝缓存几分钟，见 doh_denied.go）。
+// 拒绝时返回的 pullAuth 只有 gone 有意义。
 func (s *Service) authenticate(ctx context.Context, d *Delivery, prefix, rawToken, family string) (pullAuth, error) {
 	token := rawToken
 	for _, ext := range tokenExts {
@@ -247,7 +250,8 @@ func (s *Service) authenticate(ctx context.Context, d *Delivery, prefix, rawToke
 		} else {
 			s.recordUnauthenticated(ctx, d, family)
 		}
-		return pullAuth{}, ErrPullDenied
+		inGrace := row.GraceUntil != nil && row.GraceUntil.After(now)
+		return pullAuth{gone: !found || (row.CredentialStatus == credRevoked && !inGrace)}, ErrPullDenied
 	}
 	// 主人账号停用、封禁：按「不在服务」处理（与节点名单不收他的订阅同一口径），过期提示也不给；
 	// 凭据不吊销，恢复后原链接照常可用。线路要的用户组也取自这一次读取，不再另读

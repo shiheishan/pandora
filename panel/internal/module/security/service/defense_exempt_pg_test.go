@@ -266,7 +266,7 @@ func TestDomesticDatacenterGatePG(t *testing.T) {
 	svc, e, ctx, _ := newDefenseSettingsEnv(t)
 	now := svc.now()
 
-	ok, reasons, err := svc.DomesticDatacenterGate(ctx)
+	ok, reasons, err := gateOf(svc, ctx)
 	if err != nil || ok || len(reasons) != 1 || !strings.Contains(reasons[0], "还没开始记录") {
 		t.Fatalf("没开始观察不能通过，原因要说清楚没开始：%v %v %v", ok, reasons, err)
 	}
@@ -276,15 +276,15 @@ func TestDomesticDatacenterGatePG(t *testing.T) {
 	}
 
 	e.mustExec(t, ctx, `INSERT INTO node_defense_observation (id, started_at) VALUES (true, ?)`, now.AddDate(0, 0, -10))
-	if ok, _, _ := svc.DomesticDatacenterGate(ctx); ok {
+	if ok, _, _ := gateOf(svc, ctx); ok {
 		t.Fatal("观察 10 天不够")
 	}
 	e.mustExec(t, ctx, `UPDATE node_defense_observation SET started_at = ?`, now.AddDate(0, 0, -30).Add(-time.Minute))
-	if ok, _, _ := svc.DomesticDatacenterGate(ctx); !ok {
+	if ok, _, _ := gateOf(svc, ctx); !ok {
 		t.Fatal("观察满 30 天且没有来源，应通过")
 	}
 	e.mustExec(t, ctx, `UPDATE node_defense_observation SET started_at = ?`, now.AddDate(0, 0, -30).Add(time.Minute))
-	if ok, _, _ := svc.DomesticDatacenterGate(ctx); ok {
+	if ok, _, _ := gateOf(svc, ctx); ok {
 		t.Fatal("差一分钟满 30 天不能通过")
 	}
 	e.mustExec(t, ctx, `UPDATE node_defense_observation SET started_at = ?`, now.AddDate(0, 0, -40))
@@ -303,9 +303,14 @@ func TestDomesticDatacenterGatePG(t *testing.T) {
 	if rep.DomesticSources[0].Source != "100.64.1.1" || rep.DomesticSources[0].Exemption != ExemptLearned {
 		t.Fatalf("高置信度在前，且 7 天内认证过的显示自学习：%+v", rep.DomesticSources[0])
 	}
+	// 只有把握高的会被封；自动豁免带到期时刻（最近一次认证 + 7 天）
+	if s0, s1 := rep.DomesticSources[0], rep.DomesticSources[1]; !s0.Blockable || s1.Blockable ||
+		s0.LearnedUntil == nil || !s0.LearnedUntil.Equal(s0.LastSeen.Add(DefenseLearnedExemptionTTL)) {
+		t.Fatalf("blockable / learned_until：%+v %+v", s0, s1)
+	}
 
 	// 自学习只是运行期保护，不算有人看过：仍然不能通过
-	if ok, _, _ := svc.DomesticDatacenterGate(ctx); ok {
+	if ok, _, _ := gateOf(svc, ctx); ok {
 		t.Fatal("只有自学习豁免不能通过门禁")
 	}
 	// 人工登记其中一个：还差一个
@@ -317,9 +322,14 @@ func TestDomesticDatacenterGatePG(t *testing.T) {
 	if !rep.GateOK || rep.Uncovered != 0 || rep.DomesticSources[0].Exemption != ExemptManual {
 		t.Fatalf("两个都被人工段覆盖应通过：%+v", rep)
 	}
+	// 新出现一个把握中的未登记来源：「封国内机房」不封它，门禁照样通过
+	seedAuth(t, svc, ctx, "100.64.6.6", "datacenter", "medium", true, now.AddDate(0, 0, -10))
+	if rep, _ := svc.DomesticDatacenterReplay(ctx); !rep.GateOK || rep.Risk != RiskOK || rep.Uncovered != 1 || rep.HighUncovered != 0 {
+		t.Fatalf("把握中的来源不影响门禁与风险：%+v", rep)
+	}
 	// 新出现一个未登记的：又不通过；用自家服务器地址覆盖它：通过
 	seedAuth(t, svc, ctx, "100.64.5.5", "datacenter", "high", true, now)
-	if ok, _, _ := svc.DomesticDatacenterGate(ctx); ok {
+	if ok, _, _ := gateOf(svc, ctx); ok {
 		t.Fatal("新来源未登记应不通过")
 	}
 	srv := seedTrafficServer(t, ctx, e)
@@ -330,7 +340,7 @@ func TestDomesticDatacenterGatePG(t *testing.T) {
 	}
 	// 人工豁免到期后不再覆盖
 	e.mustExec(t, ctx, `UPDATE node_defense_exemptions SET created_at = ?, expires_at = ?`, now.Add(-2*time.Hour), now.Add(-time.Hour))
-	if ok, _, _ := svc.DomesticDatacenterGate(ctx); ok {
+	if ok, _, _ := gateOf(svc, ctx); ok {
 		t.Fatal("人工豁免到期后应又不通过")
 	}
 	// 30 天前最后一次出现的来源不进回放
@@ -448,4 +458,10 @@ func TestUpsertAuthSourceRefreshesClassPG(t *testing.T) {
 	if !r.LastSeen.Equal(now.Add(-2 * time.Hour)) {
 		t.Fatalf("最近时间不该倒退：%v", r.LastSeen)
 	}
+}
+
+// gateOf 是测试里读门禁结论的简写（生产代码直接用回放报告的 GateOK / Risk）。
+func gateOf(svc *Service, ctx context.Context) (bool, []string, error) {
+	rep, err := svc.DomesticDatacenterReplay(ctx)
+	return rep.GateOK, rep.GateReasons, err
 }

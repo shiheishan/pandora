@@ -177,6 +177,7 @@ const INTEGRITY_CHECKS: ReadonlyArray<{ code: string; label: string; target: Tar
   { code: 'subscription_expire_overdue', label: '订阅到期没停', target: { module: 'users', tab: 'list' } },
   { code: 'subscription_close_overdue', label: '过期订阅没关续费窗口', target: { module: 'users', tab: 'list' } },
   { code: 'node_retired_runtime', label: '已退役节点还有运行状态', target: { module: 'nodes', tab: 'nodes' } },
+  { code: 'server_offline_long', label: '服务器长时间离线', target: { module: 'servers', tab: null } },
   { code: 'subscription_no_serving_node', label: '有效订阅的线路里没有可服务节点', target: { module: 'plans', tab: null } },
   { code: 'plan_name_traffic_mismatch', label: '套餐名里的流量与额度不符', target: { module: 'plans', tab: null } },
 ]
@@ -188,13 +189,23 @@ export function integrityLabel(code: string): string {
 
 type IntegrityCheckRow = Extract<TaskItem, { kind: 'integrity' }>['checks'][number]
 
-/** 有违例的巡检项（按 INTEGRITY_CHECKS 顺序，前端不认识的排最后） */
-function failingChecks(item: Extract<TaskItem, { kind: 'integrity' }> | undefined): IntegrityCheckRow[] {
+/** 正在报的巡检项，含已确认的（按 INTEGRITY_CHECKS 顺序，前端不认识的排最后）；巡检明细抽屉列它们 */
+export function reportingChecks(item: Extract<TaskItem, { kind: 'integrity' }> | undefined): IntegrityCheckRow[] {
   const order = (code: string) => {
     const i = INTEGRITY_CHECKS.findIndex((c) => c.code === code)
     return i === -1 ? INTEGRITY_CHECKS.length : i
   }
   return (item?.checks ?? []).filter((c) => c.count > 0).sort((a, b) => order(a.code) - order(b.code))
+}
+
+/** 要处理的巡检项：正在报、且管理员没确认（确认过、结果没超出确认范围的，后端留着 acked_at） */
+function failingChecks(item: Extract<TaskItem, { kind: 'integrity' }> | undefined): IntegrityCheckRow[] {
+  return reportingChecks(item).filter((c) => c.acked_at === null)
+}
+
+/** 巡检项对应的后台页（不认识的代号没有去处） */
+export function integrityTarget(code: string): Target | undefined {
+  return INTEGRITY_CHECKS.find((c) => c.code === code)?.target
 }
 
 /** 巡检每 30 分钟一轮；某项超过这么久没更新，说明巡检没在跑或这一项每轮都失败（失败的项保留上一次的结果） */
@@ -291,7 +302,7 @@ export function todoBoard(items: readonly TaskItem[] | undefined, asOf?: string)
       count: problems.size,
       meta: meta.filter(Boolean).join(' · '),
       action: '去核对',
-      target: (firstFailing && INTEGRITY_CHECKS.find((c) => c.code === firstFailing.code)?.target) ?? { module: 'billing', tab: null },
+      target: (firstFailing && integrityTarget(firstFailing.code)) ?? { module: 'billing', tab: null },
       hot: true,
     })
   }

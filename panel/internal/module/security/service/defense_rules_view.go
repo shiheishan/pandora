@@ -34,9 +34,11 @@ type RulesOverview struct {
 	IntelLoaded bool
 	GateOK      bool
 	GateReasons []string
-	Rules       []DefenseRule
-	Pending     int
-	Nodes       []RulesNode
+	// Risk 是手动切到强制执行的风险等级（defense_risk.go）；读回放失败按危险。
+	Risk    RiskLevel
+	Rules   []DefenseRule
+	Pending int
+	Nodes   []RulesNode
 	// Greylist 是外部情报灰名单的策略与来源状态（DEF-602）。
 	Greylist GreylistStatus
 }
@@ -55,10 +57,11 @@ func (s *Service) DefenseRulesOverview(ctx context.Context) (RulesOverview, erro
 		return out, err
 	}
 	out.IntelLoaded = s.intelLoaded(ctx)
-	if ok, reasons, gerr := s.DomesticDatacenterGate(ctx); gerr == nil {
-		out.GateOK, out.GateReasons = ok, reasons
+	// 读不到回放按危险、不通过（宁可多确认，不让人以为没风险）
+	if rep, gerr := s.DomesticDatacenterReplay(ctx); gerr == nil {
+		out.GateOK, out.GateReasons, out.Risk = rep.GateOK, rep.GateReasons, rep.Risk
 	} else {
-		out.GateReasons = reasons
+		out.GateReasons, out.Risk = []string{"读取回放数据失败，不能判断风险"}, RiskDanger
 	}
 	if out.Rules, err = s.ListDefenseRules(ctx); err != nil {
 		return out, err

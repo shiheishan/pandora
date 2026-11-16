@@ -25,9 +25,19 @@ func TestDefenseExemptRoutesRequireLogin(t *testing.T) {
 		{http.MethodGet, "/v1/node-defense/exemptions"},
 		{http.MethodPost, "/v1/node-defense/exemptions"},
 		{http.MethodDelete, "/v1/node-defense/exemptions/" + id},
+		{http.MethodPost, "/v1/node-defense/own-sources"},
+		{http.MethodDelete, "/v1/node-defense/own-sources/" + id},
 	} {
 		poolExpectErr(t, doPool(e, r[0], r[1], `{}`), errs.Unauthorized, "")
 	}
+}
+
+// 「自己的机器」标记：多余字段 400，网段校验在碰库前（文案按标记说）
+func TestDefenseOwnCreateRejectsBadBody(t *testing.T) {
+	e := newDefenseEngine(true)
+	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/own-sources", `{"prefix":"203.0.113.0/24","expires_at":null}`), errs.BadRequest, "")
+	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/own-sources", `{}`), errs.ValidationFailed, "prefix")
+	poolExpectErr(t, doPool(e, http.MethodPost, "/v1/node-defense/own-sources", `{"prefix":"10.1.0.0/16"}`), errs.ValidationFailed, "prefix")
 }
 
 func TestDefenseExemptCreateRejectsBadBody(t *testing.T) {
@@ -69,7 +79,7 @@ func jsonMap(t *testing.T, v any) map[string]any {
 func TestDefenseReplayEmptyShape(t *testing.T) {
 	m := jsonMap(t, replayFrom(service.ReplayReport{}))
 	poolExpectKeys(t, poolSortedKeys(m), "observed_since", "observed_days", "min_days", "domestic_total", "uncovered", "high_uncovered",
-		"overseas_datacenter", "gate_ok", "gate_reasons", "sources")
+		"overseas_datacenter", "own_marked", "high_no_exemption", "gate_ok", "gate_reasons", "risk_level", "sources")
 	for _, k := range []string{"gate_reasons", "sources"} {
 		if arr, ok := m[k].([]any); !ok || len(arr) != 0 {
 			t.Fatalf("%s 没有数据时应是 []：%v", k, m[k])
@@ -84,10 +94,10 @@ func TestDefenseReplayShape(t *testing.T) {
 	at := time.Date(2026, 10, 12, 8, 0, 0, 0, time.UTC)
 	m := jsonMap(t, replayFrom(service.ReplayReport{
 		ObservedSince: &at, ObservedDays: 31, DomesticTotal: 2, Uncovered: 1, HighUncovered: 1, OverseasDatacenter: 3,
-		GateReasons: []string{"还有认证成功过的国内机房来源没有登记豁免，需要逐个确认"},
+		GateReasons: []string{"还有会被封的国内云厂商来源没有登记豁免，需要逐个确认"},
 		DomesticSources: []service.ReplaySource{
 			{Source: "2001:db8::", Class: ipintel.Class{Kind: ipintel.KindDatacenter, Confidence: ipintel.ConfHigh, Domestic: true, ASN: 45102, ASName: "ALIBABA-CN-NET", Country: "CN"},
-				FirstSeen: at, LastSeen: at, Hits: 5},
+				FirstSeen: at, LastSeen: at, Hits: 5, Blockable: true, LearnedUntil: &at},
 			{Source: "203.0.113.7", Class: ipintel.Class{Kind: ipintel.KindDatacenter, Domestic: true}, FirstSeen: at, LastSeen: at, Hits: 1,
 				Exemption: service.ExemptManual, ExemptNote: "203.0.113.0/24"},
 		},
@@ -97,7 +107,16 @@ func TestDefenseReplayShape(t *testing.T) {
 	}
 	srcs := m["sources"].([]any)
 	first := srcs[0].(map[string]any)
-	poolExpectKeys(t, poolSortedKeys(first), "source", "class", "first_seen", "last_seen", "hits", "exemption", "exempt_note")
+	poolExpectKeys(t, poolSortedKeys(first), "source", "class", "first_seen", "last_seen", "hits", "exemption", "exempt_note", "own_id", "own_note", "blockable", "learned_until")
+	if first["own_id"] != nil {
+		t.Fatalf("没标成自己的机器时 own_id 应为 null：%v", first)
+	}
+	if first["blockable"] != true || first["learned_until"] != "2026-10-12T08:00:00Z" {
+		t.Fatalf("会被封、自动豁免到期时刻：%v", first)
+	}
+	if second := srcs[1].(map[string]any); second["blockable"] != false || second["learned_until"] != nil {
+		t.Fatalf("不是自动豁免时 learned_until 应为 null：%v", second)
+	}
 	if first["source"] != "2001:db8::/64" || first["exemption"] != "" {
 		t.Fatalf("IPv6 来源应带 /64，没有豁免时是空串：%v", first)
 	}

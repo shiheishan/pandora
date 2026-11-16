@@ -64,7 +64,7 @@ func (s *Service) RunBehavior(ctx context.Context) error {
 	byUser := map[uuid.UUID]*acctInput{}
 	ipUsers := map[string]map[uuid.UUID]struct{}{}
 	for _, r := range rows {
-		if r.UserID == nil || r.IP == "" {
+		if r.UserID == nil || r.IP == "" || SourceQuality(r.IP) == "loopback" {
 			continue
 		}
 		a := byUser[*r.UserID]

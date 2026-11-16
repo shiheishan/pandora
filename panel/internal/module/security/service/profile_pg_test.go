@@ -64,6 +64,9 @@ func TestProfilesAndSearch(t *testing.T) {
 	if ip.Geo.Country != "示例国" || ip.Geo.City != "示例城" || ip.Geo.Display != "示例国 示例城" {
 		t.Fatalf("归属地应来自注入的查询：%+v", ip.Geo)
 	}
+	if len(ip.GatewayHistory) != 0 {
+		t.Fatalf("没有网关历史夹具时不应凭空出现：%+v", ip.GatewayHistory)
+	}
 	foundVerdict := false
 	for _, a := range ip.Accounts {
 		if a.UserID == u && a.Verdict != "" {

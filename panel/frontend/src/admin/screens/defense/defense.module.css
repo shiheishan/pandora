@@ -186,6 +186,33 @@
   line-height: 1.6;
 }
 
+/* 手动开启「封国内机房」时的风险说明：等级标签 + 一句话 */
+.riskHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.riskFoot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 0;
+}
+
+.acts {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.ackError {
+  margin-top: 4px;
+  color: var(--danger);
+  font-size: var(--fs-caption);
+}
+
 /* 窄屏隐藏「网络」列后，把类别标签挂在来源地址下面 */
 .mobileKind {
   display: none;

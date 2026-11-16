@@ -368,3 +368,7 @@ func TestSubscriptionsWithoutNodes(t *testing.T) {
 func (f *fakePorts) CheckRetiredRuntime(context.Context) (integrity.Result, error) {
 	return f.check("CheckRetiredRuntime")
 }
+
+func (f *fakePorts) CheckLongOfflineServers(context.Context, time.Time) (integrity.Result, error) {
+	return f.check("CheckLongOfflineServers")
+}

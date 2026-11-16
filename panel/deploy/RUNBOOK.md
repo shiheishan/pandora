@@ -936,6 +936,7 @@ sudo /opt/pandora/deploy/edge-tls.sh apply
 - 回到 0 不发。之后再出现算新的一段，从头算起。
 - 没开 Telegram 或没配管理员群组时不发。巡检结果照写，配好后下一轮照发。
 - 告警只带检查名和违例数，样例 id 在 `integrity_checks.sample` 里，最多 5 个，新的在前。
+- 已知不用处理的项可以「确认」：后台「要处理」分节右上角「巡检明细」里逐项点「确认」（审计 `integrity.acked`），记下此刻的违例数与样例。之后每轮结果没超出这个范围（违例数不变多、样例都在确认时的样例里），这一项就不进「要处理」、不发告警；违例变多、出现确认时没有的样例或回到 0，巡检自动清掉确认，照上面的规则报。「取消确认」（审计 `integrity.unacked`）让它马上回到「要处理」。确认只压提醒，不改数据，表里 `acked_count`、`acked_sample`、`acked_at` 三列记着确认时的样子。
 
 这些检查出现违例，都说明有 bug，或有人绕过面板手改过库，而不是用户操作造成的。处理的先后：
 
@@ -948,7 +949,7 @@ sudo /opt/pandora/deploy/edge-tls.sh apply
 
 ```bash
 # 每项最近一次的结果：count 违例数、sample 样例 id、failing_since 这一段从什么时候开始
-pg -c "SELECT code, count, sample, checked_at, failing_since, alerted_count FROM integrity_checks ORDER BY code;"
+pg -c "SELECT code, count, sample, checked_at, failing_since, alerted_count, acked_count, acked_at FROM integrity_checks ORDER BY code;"
 # 巡检本身有没有在跑、哪项失败（失败的那项保留上一次的结果，其余照跑）
 sudo grep -h '数据巡检' /var/log/pandora/worker.log | tail -n 20
 ```
@@ -1241,6 +1242,22 @@ sudo grep -h 'subscription:expire' /var/log/pandora/worker.log | tail -n 20
 **处理。** 同上一节，不改库，让到期扫描恢复。
 
 **修好之后。** `renewal_closed_at` 有值，下一轮巡检回到 0。
+
+### server_offline_long 服务器长时间离线
+
+**是什么。** 服务器状态是「就绪」（ready）、名下有在役节点，但超过 30 分钟（`ServerOfflineAlertAfter`）没有心跳，或从没心跳过。有新鲜节点时下发会先摘掉它的节点（`preferFresh`），用户多半拿不到这些线路，后台不看就没人知道。维护中、排空中的服务器和只有草稿节点的服务器不算。样例是服务器 id（离线最久的在前）。只报警，不改状态。告警只在台数变多时发：一台恢复、另一台同时掉线，台数不变就不会再发一次，以后台「要处理」里的数为准。
+
+**确认。**
+
+```bash
+pg -c "SELECT id, name, status, last_heartbeat_at FROM servers WHERE id = '<服务器 id>';"
+```
+
+后台「服务器」里打开这台，看最后心跳与每台机器的状态；再用探针（Komari）或 SSH 看机器本身是否还活着、`pandora-native` 是否在跑。
+
+**处理。** 不改库。机器还在就让节点程序恢复（重启、查网络）；机器不要了就在后台把它的节点停用，或把服务器转「维护」，这一项就不再算它。
+
+**修好之后。** 心跳恢复，或节点停用、服务器转维护后，下一轮巡检回到 0。
 
 ### subscription_no_serving_node 有效订阅的线路里没有可服务节点
 

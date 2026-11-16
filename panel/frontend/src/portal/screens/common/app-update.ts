@@ -44,6 +44,12 @@ export const APP_UPDATE: Readonly<Record<string, AppUpdateSteps>> = {
     tap: '找到你的配置名，用它旁边的刷新或更新把它更新一次',
     ok: '节点列表刷新成新的，就好了',
   },
+  // wiki.nextinnet.com「订阅与配置管理」：个人中心 → 服务配置，长按配置或向左滑动，选「更新订阅」；没写成功提示，只写通用说法
+  '星拓 Nextin': {
+    where: ['打开星拓，进入', { button: '个人中心' }, '里的', { button: '服务配置' }],
+    tap: ['找到你的配置，长按或向左滑，选', { button: '更新订阅', note: REFRESH_NOTE }],
+    ok: '节点列表刷新成新的，就好了',
+  },
   // 没有官方界面文档；多篇带截图的教程一致：节点那一栏里向左滑，点「更新」
   'Quantumult X': {
     where: '点右下角的风车按钮，往下找到「节点」那一栏',

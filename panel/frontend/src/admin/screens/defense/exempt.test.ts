@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildExemptionBody, emptyExemptionForm, exemptTone, expiryText, gateSummary, observedText, prefixOfSource } from './exempt'
-import type { Exemption, ReplayReport } from './schemas'
+import { buildExemptionBody, buildOwnBody, emptyExemptionForm, exemptTitle, exemptTone, expiringLearned, expiringText, expiryText, gateSummary, observedText, prefixOfSource, riskView, sourceTag } from './exempt'
+import type { Exemption, ReplayReport, ReplaySource } from './schemas'
 
 const NOW = new Date('2026-10-30T12:00:00Z')
 
@@ -12,9 +12,27 @@ const report = (over: Partial<ReplayReport> = {}): ReplayReport => ({
   uncovered: 0,
   high_uncovered: 0,
   overseas_datacenter: 0,
+  own_marked: 0,
+  high_no_exemption: 0,
+  risk_level: 3,
   gate_ok: false,
   gate_reasons: [],
   sources: [],
+  ...over,
+})
+
+const source = (over: Partial<ReplaySource> = {}): ReplaySource => ({
+  source: '203.0.113.7',
+  class: { kind: 'datacenter', confidence: 'high', domestic: true, asn: 64500, as_name: '示例云', country: 'CN', evidence: [] },
+  first_seen: '2026-10-20T00:00:00Z',
+  last_seen: '2026-10-29T00:00:00Z',
+  hits: 3,
+  exemption: '',
+  exempt_note: '',
+  own_id: null,
+  own_note: '',
+  blockable: true,
+  learned_until: null,
   ...over,
 })
 
@@ -29,8 +47,31 @@ describe('gate wording', () => {
   it('says not started, then progress, and mirrors the server verdict', () => {
     expect(observedText(report({ observed_since: null, observed_days: 0 }))).toBe('还没开始')
     expect(observedText(report())).toBe('12 / 30 天')
-    expect(gateSummary(report({ gate_ok: true }))).toEqual({ tone: 'ok', label: '可以启用' })
-    expect(gateSummary(report())).toEqual({ tone: 'warn', label: '暂不能启用' })
+    expect(gateSummary(report({ gate_ok: true, risk_level: 1 }))).toEqual({ tone: 'ok', label: '可以启用' })
+    expect(gateSummary(report({ risk_level: 2 }))).toEqual({ tone: 'info', label: '2 级 · 注意' })
+    expect(gateSummary(report())).toEqual({ tone: 'warn', label: '3 级 · 警告' })
+    expect(gateSummary(report({ risk_level: 4 }))).toEqual({ tone: 'danger', label: '4 级 · 危险' })
+  })
+  it('treats an unknown risk level as the most dangerous', () => {
+    expect(riskView(0)).toBe(riskView(4))
+    expect(riskView(9).label).toBe('危险')
+  })
+  it('shows an own-machine mark ahead of the exemption, and says it is not an exemption', () => {
+    expect(sourceTag(source())).toEqual({ tone: 'warn', label: '未登记' })
+    expect(sourceTag(source({ exemption: 'learned' }))).toEqual({ tone: 'info', label: '自动豁免' })
+    const own = source({ own_id: 'o1', own_note: '自家中转' })
+    expect(sourceTag(own)).toEqual({ tone: 'neutral', label: '自己的机器' })
+    expect(exemptTitle(own)).toContain('自家中转')
+    expect(exemptTitle(own)).toContain('不是豁免')
+  })
+  it('does not alarm about sources the policy would not block', () => {
+    const medium = source({ blockable: false, class: { ...source().class, confidence: 'medium' } })
+    expect(sourceTag(medium)).toEqual({ tone: 'neutral', label: '不会被封' })
+    expect(sourceTag({ ...medium, exemption: 'learned' })).toEqual({ tone: 'neutral', label: '不会被封' })
+    expect(sourceTag({ ...medium, exemption: 'manual' })).toEqual({ tone: 'ok', label: '已登记' })
+    expect(exemptTitle(medium)).toContain('不封这类')
+    expect(exemptTitle(source())).toContain('会误伤')
+    expect(exemptTitle(source({ exemption: 'learned' }))).toContain('没法续上')
   })
   it('flags an unregistered source as needing attention and a registered one as fine', () => {
     expect(exemptTone('')).toBe('warn')
@@ -62,6 +103,15 @@ describe('buildExemptionBody', () => {
   })
 })
 
+describe('buildOwnBody', () => {
+  it('requires a prefix, trims, keeps the note optional and caps it', () => {
+    expect(buildOwnBody({ prefix: ' ', note: '' })).toMatchObject({ ok: false, errors: { prefix: expect.any(String) } })
+    expect(buildOwnBody({ prefix: ' 203.0.113.7/32 ', note: ' 自家中转 ' })).toEqual({ ok: true, body: { prefix: '203.0.113.7/32', note: '自家中转' } })
+    expect(buildOwnBody({ prefix: '203.0.113.7', note: '' })).toEqual({ ok: true, body: { prefix: '203.0.113.7', note: '' } })
+    expect(buildOwnBody({ prefix: '203.0.113.7', note: '字'.repeat(201) })).toMatchObject({ ok: false, errors: { note: expect.any(String) } })
+  })
+})
+
 describe('expiryText', () => {
   const base: Exemption = { id: 'x', prefix: '203.0.113.0/24', note: '', created_at: '2026-10-01T00:00:00Z', expires_at: null, active: true }
   const fmt = (iso: string) => iso.slice(0, 10)
@@ -69,5 +119,33 @@ describe('expiryText', () => {
     expect(expiryText(base, fmt)).toBe('长期有效')
     expect(expiryText({ ...base, expires_at: '2026-12-01T00:00:00Z' }, fmt)).toBe('2026-12-01 到期')
     expect(expiryText({ ...base, expires_at: '2026-10-02T00:00:00Z', active: false }, fmt)).toBe('2026-10-02 已到期')
+  })
+})
+
+describe('expiringLearned', () => {
+  const learned = (src: string, until: string, over: Partial<ReplaySource> = {}) => source({ source: src, exemption: 'learned', learned_until: until, ...over })
+  it('lists blockable sources whose 7-day exemption ends within 3 days, soonest first', () => {
+    const list = expiringLearned(
+      [
+        learned('203.0.113.1', '2026-11-02T00:00:00Z'), // 2.5 天
+        learned('203.0.113.2', '2026-10-31T00:00:00Z'), // 0.5 天
+        learned('203.0.113.3', '2026-11-04T00:00:00Z'), // 4.5 天：不提醒
+        learned('203.0.113.4', '2026-10-31T00:00:00Z', { blockable: false }), // 不会被封
+        learned('203.0.113.5', '2026-10-31T00:00:00Z', { own_id: 'o1' }), // 已标记
+        source({ source: '203.0.113.6', exemption: 'manual' }),
+        learned('203.0.113.7', '2026-10-30T00:00:00Z'), // 已过期：按 0 天
+      ],
+      NOW,
+    )
+    expect(list).toEqual([
+      { source: '203.0.113.7', daysLeft: 0 },
+      { source: '203.0.113.2', daysLeft: 0.5 },
+      { source: '203.0.113.1', daysLeft: 2.5 },
+    ])
+  })
+  it('names at most five and counts the rest', () => {
+    const list = Array.from({ length: 7 }, (_, i) => ({ source: `203.0.113.${i}`, daysLeft: 1 }))
+    expect(expiringText(list.slice(0, 1))).toBe('203.0.113.0（还剩 1 天）')
+    expect(expiringText(list)).toMatch(/203\.0\.113\.4（还剩 1 天） 等 7 个$/)
   })
 })

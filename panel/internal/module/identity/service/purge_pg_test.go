@@ -6,8 +6,10 @@ import (
 	"crypto/sha256"
 	"encoding/base32"
 	"encoding/hex"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -70,6 +72,8 @@ func TestPGPurgeUser(t *testing.T) {
 	mustExec(`INSERT INTO ticket_messages (ticket_id, author_kind, author_id, body) VALUES (?, 'user', ?, '你好')`, ticketID, target.ID)
 	mustExec(`INSERT INTO notification_inbox (user_id, template_code, subject, body) VALUES (?, 't', 's', 'b')`, target.ID)
 	mustExec(`INSERT INTO guard_verdicts (user_id, verdict, score, rules) VALUES (?, 'watch', 10, 1)`, target.ID)
+	mustExec(`INSERT INTO guard_gateway_history (source_id, batch_id, kind, at, user_id, ip, source_quality, summary, evidence, sha256)
+		VALUES (?, ?, 'request', now(), ?, '127.0.0.1', 'loopback', '历史来源', '\x01', decode(repeat('00',32),'hex'))`, "qiqiyun:request:"+fmt.Sprint(time.Now().UnixNano()), uuid.New(), target.ID)
 
 	// 预览：只读，条数对得上
 	info, err := e.svc.PurgePreview(actx, target.ID)
@@ -84,6 +88,9 @@ func TestPGPurgeUser(t *testing.T) {
 		t.Fatal("预览不该删任何东西")
 	}
 
+	if info.Counts["guard_records"] != 2 {
+		t.Fatalf("预览必须含网关历史：%+v", info.Counts)
+	}
 	// 原因超长：整笔不动
 	if _, err := e.svc.PurgeUser(actx, target.ID, strings.Repeat("长", 501)); err == nil {
 		t.Fatal("原因超过 500 字应拒绝")
@@ -109,6 +116,7 @@ func TestPGPurgeUser(t *testing.T) {
 		`SELECT count(*) FROM tickets WHERE user_id = ?`,
 		`SELECT count(*) FROM notification_inbox WHERE user_id = ?`,
 		`SELECT count(*) FROM guard_verdicts WHERE user_id = ?`,
+		`SELECT count(*) FROM guard_gateway_history WHERE user_id = ?`,
 		`SELECT count(*) FROM subscription_credentials WHERE user_id = ?`,
 		`SELECT count(*) FROM subscription_events WHERE subscription_id IN (SELECT id FROM subscriptions WHERE user_id = ?)`,
 		`SELECT count(*) FROM subscription_usage_daily WHERE subscription_id IN (SELECT id FROM subscriptions WHERE user_id = ?)`,

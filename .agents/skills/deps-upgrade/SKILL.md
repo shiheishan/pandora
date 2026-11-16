@@ -63,7 +63,7 @@ git grep -nE 'go1\.2[0-9]|golang:1\.|GO_SERIES|Go 1\.2[0-9]|go 1\.2[0-9]' -- ':!
 | `panel/deploy/platform.sh` 的 `pandora_go_version_ok`（`-ge 26`） | 不用改 | 改，跟 go 指令的最低小版本一致 |
 | `README.md`、`docs/architecture.md` 里写的「Go 1.26」「Go 1.26.9」（用上面的 grep 找行） | 不用改 | 改 |
 | 根 `CLAUDE.md`「环境与工具坑」里写死的本机 `GOTOOLCHAIN=go1.26.9`（verify 已写成 `go<go.mod 版本>`，不用改） | 改（并确认本机模块缓存里有新版本的工具链） | 改 |
-| `.claude/rules/pdnd-kernel.md` 里写死的 `GOTOOLCHAIN=go1.26.9`（用上面的 grep 找行） | 改 | 改 |
+| `.claude/rules/pdnd-kernel-defense.md` 里写死的 `GOTOOLCHAIN=go1.26.9`（用上面的 grep 找行） | 改 | 改 |
 | **sing-box 的 go:linkname 前提**：sing-box v1.13.14 在 `transport/v2rayhttp/force_close.go:46` 用 `//go:linkname` 取 `golang.org/x/net/http2.(*Transport).connPool`，Go 1.27 下该符号不存在、链接失败。2026-10-14 起 pdnd 已不依赖 sing-box（兼容层删除，CI 查 `go list -deps -test ./...`），只剩 `subscription-e2e/tools` 受影响 | 不涉及 | pdnd 不再受限（升前用 `GOTOOLCHAIN=go1.27.x go test -run XXX ./...` 确认能链接）；subscription-e2e/tools 要换到不再依赖该符号的 sing-box 版本，或等 x/net 在 1.27 下可用 |
 | `.github/workflows/*.yml`：setup-go 全部用 `go-version-file`，装 go 指令那个精确版本（go.mod 没有 `toolchain` 行），没有写死版本 | 不用改 | 不用改 |
 

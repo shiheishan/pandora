@@ -344,8 +344,9 @@ func TestShapeTasks(t *testing.T) {
 		t.Fatalf("checks len %d", len(checks))
 	}
 	ck := checks[0].(map[string]any)
-	wantKeys(t, "integrity check", ck, "code", "count", "checked_at")
-	if ck["code"] != "ledger_drift" || ck["count"].(float64) != 6 || ck["checked_at"] != "2026-10-20T08:00:00Z" {
+	wantKeys(t, "integrity check", ck, "code", "count", "checked_at", "failing_since", "acked_at")
+	// 没确认时 acked_at 是 null（不省略），前端按 null 判「要处理」
+	if ck["code"] != "ledger_drift" || ck["count"].(float64) != 6 || ck["checked_at"] != "2026-10-20T08:00:00Z" || ck["acked_at"] != nil {
 		t.Fatalf("check %v", ck)
 	}
 	wd := items[1].(map[string]any)

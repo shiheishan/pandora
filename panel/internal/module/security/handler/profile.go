@@ -90,21 +90,31 @@ type geoDTO struct {
 	Display string `json:"display"`
 }
 
+type gatewayHistoryRefDTO struct {
+	SourceID string     `json:"source_id"`
+	Kind     string     `json:"kind"`
+	At       time.Time  `json:"at"`
+	UserID   *uuid.UUID `json:"user_id"`
+	IP       string     `json:"ip"`
+	Summary  string     `json:"summary"`
+}
+
 type ipProfileResponse struct {
-	IP       string         `json:"ip"`
-	Net      netDTO         `json:"net"`
-	Pulls    int            `json:"pulls"`
-	Failures int            `json:"failures"`
-	First    *time.Time     `json:"first"`
-	Last     *time.Time     `json:"last"`
-	Accounts []ipAccountDTO `json:"accounts"`
-	Families []countDTO     `json:"families"`
-	Daily    []dayCountDTO  `json:"daily"`
-	Events   []eventDTO     `json:"events"`
-	Listed   string         `json:"listed"`
-	Owner    string         `json:"owner"`
-	Geo      geoDTO         `json:"geo"`
-	Node     *nodeIPDTO     `json:"node"`
+	IP             string                 `json:"ip"`
+	Net            netDTO                 `json:"net"`
+	Pulls          int                    `json:"pulls"`
+	Failures       int                    `json:"failures"`
+	First          *time.Time             `json:"first"`
+	Last           *time.Time             `json:"last"`
+	Accounts       []ipAccountDTO         `json:"accounts"`
+	Families       []countDTO             `json:"families"`
+	Daily          []dayCountDTO          `json:"daily"`
+	Events         []eventDTO             `json:"events"`
+	Listed         string                 `json:"listed"`
+	Owner          string                 `json:"owner"`
+	Geo            geoDTO                 `json:"geo"`
+	Node           *nodeIPDTO             `json:"node"`
+	GatewayHistory []gatewayHistoryRefDTO `json:"gateway_history"`
 }
 
 func counts(in []service.Count) []countDTO {
@@ -138,9 +148,12 @@ func (h *Handler) ipProfile(c *gin.Context) {
 	}
 	out := ipProfileResponse{IP: p.IP, Net: netDTO(p.Net), Pulls: p.Pulls, Failures: p.Failures, First: timePtr(p.First), Last: timePtr(p.Last),
 		Accounts: make([]ipAccountDTO, 0, len(p.Accounts)), Families: counts(p.Families), Daily: make([]dayCountDTO, 0, len(p.Daily)),
-		Events: make([]eventDTO, 0, len(p.Events)), Listed: p.Listed, Owner: p.Owner, Geo: geoDTO(p.Geo), Node: nodeIPToDTO(p.Node)}
+		Events: make([]eventDTO, 0, len(p.Events)), Listed: p.Listed, Owner: p.Owner, Geo: geoDTO(p.Geo), Node: nodeIPToDTO(p.Node), GatewayHistory: make([]gatewayHistoryRefDTO, 0, len(p.GatewayHistory))}
 	for _, a := range p.Accounts {
 		out.Accounts = append(out.Accounts, ipAccountDTO(a))
+	}
+	for _, x := range p.GatewayHistory {
+		out.GatewayHistory = append(out.GatewayHistory, gatewayHistoryRefDTO{SourceID: x.SourceID, Kind: x.Kind, At: x.At, UserID: x.UserID, IP: x.IP, Summary: x.Summary})
 	}
 	for _, d := range p.Daily {
 		out.Daily = append(out.Daily, dayCountDTO(d))
@@ -167,16 +180,17 @@ type recentFetchDTO struct {
 }
 
 type accountProfileResponse struct {
-	UserID   uuid.UUID        `json:"user_id"`
-	Email    string           `json:"email"`
-	Verdict  *verdictDTO      `json:"verdict"`
-	Cases    []caseDTO        `json:"cases"`
-	IPs      []accountIPDTO   `json:"ips"`
-	Families []countDTO       `json:"families"`
-	Daily    []pullDayDTO     `json:"daily"`
-	Recent   []recentFetchDTO `json:"recent"`
-	Node     *nodeUsageDTO    `json:"node"`
-	Logins   []loginSourceDTO `json:"logins"`
+	UserID         uuid.UUID              `json:"user_id"`
+	Email          string                 `json:"email"`
+	Verdict        *verdictDTO            `json:"verdict"`
+	Cases          []caseDTO              `json:"cases"`
+	IPs            []accountIPDTO         `json:"ips"`
+	Families       []countDTO             `json:"families"`
+	Daily          []pullDayDTO           `json:"daily"`
+	Recent         []recentFetchDTO       `json:"recent"`
+	Node           *nodeUsageDTO          `json:"node"`
+	Logins         []loginSourceDTO       `json:"logins"`
+	GatewayHistory []gatewayHistoryRefDTO `json:"gateway_history"`
 }
 
 func verdictToDTO(v service.VerdictView) verdictDTO {
@@ -200,7 +214,7 @@ func (h *Handler) accountProfile(c *gin.Context) {
 		return
 	}
 	out := accountProfileResponse{UserID: p.UserID, Email: p.Email, Cases: make([]caseDTO, 0, len(p.Cases)), IPs: make([]accountIPDTO, 0, len(p.IPs)),
-		Families: counts(p.Families), Daily: make([]pullDayDTO, 0, len(p.Daily)), Recent: make([]recentFetchDTO, 0, len(p.Recent)), Node: nodeUsageToDTO(p.Node), Logins: make([]loginSourceDTO, 0, len(p.Logins))}
+		Families: counts(p.Families), Daily: make([]pullDayDTO, 0, len(p.Daily)), Recent: make([]recentFetchDTO, 0, len(p.Recent)), Node: nodeUsageToDTO(p.Node), Logins: make([]loginSourceDTO, 0, len(p.Logins)), GatewayHistory: make([]gatewayHistoryRefDTO, 0, len(p.GatewayHistory))}
 	for _, x := range p.Logins {
 		out.Logins = append(out.Logins, loginSourceDTO(x))
 	}
@@ -219,6 +233,9 @@ func (h *Handler) accountProfile(c *gin.Context) {
 	}
 	for _, x := range p.Recent {
 		out.Recent = append(out.Recent, recentFetchDTO{At: x.At, IP: x.IP, UserAgent: x.UserAgent, Family: x.Family, Result: x.Result})
+	}
+	for _, x := range p.GatewayHistory {
+		out.GatewayHistory = append(out.GatewayHistory, gatewayHistoryRefDTO{SourceID: x.SourceID, Kind: x.Kind, At: x.At, UserID: x.UserID, IP: x.IP, Summary: x.Summary})
 	}
 	httpx.OK(c, out)
 }

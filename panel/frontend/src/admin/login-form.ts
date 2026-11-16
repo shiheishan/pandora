@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { isApiError } from '../core/api'
+import { failureText } from '../core/error-ref'
 
 /** 后台登录成功的响应（口令登录与两步验证第二步同形）：后台不分权限，不带权限码 */
 export const loginTokenSchema = z.object({
@@ -69,5 +70,6 @@ export function loginFailure(err: unknown): LoginErrors {
     return { password: err.message }
   }
 
-  return { form: err.message }
+  // 429 / 5xx 等：服务端原话，5xx 带排障编号
+  return { form: failureText(err, '登录失败，请稍后重试') }
 }

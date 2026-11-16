@@ -5,11 +5,13 @@ import { recordAdminAudit } from './security.ts'
 
 // ---------------------------------------------------------------------------
 // 误判回放与豁免（镜像 node/handler/defense_exempt.go + service/defense_exempt.go、defense_replay.go）
-// GET replay / GET exemptions / POST exemptions / DELETE exemptions/:id（写：RequireAuth + RecentReauth + Idempotency）
+// GET replay / GET exemptions / POST exemptions / DELETE exemptions/:id（写：RequireAuth + Idempotency）
+// 「自己的机器」标记（service/defense_own.go）：POST own-sources / DELETE own-sources/:id；不是豁免，见 replay()
 // ---------------------------------------------------------------------------
 const MIN_DAYS = 30
 const MAX_LIFE_MS = 366 * 86_400_000
 const MAX_MANUAL = 500
+const MAX_OWN = 500
 const NOTE_MAX = 200
 const LEARNED_TTL_MS = 7 * 86_400_000
 
@@ -141,6 +143,30 @@ export const manual: Manual[] = [
 export const active = (m: Manual): boolean => m.expires_at === null || Date.parse(m.expires_at) > Date.now()
 const row = (m: Manual) => ({ ...m, active: active(m) })
 
+export interface Own {
+  id: string
+  prefix: string
+  note: string
+  created_at: string
+}
+
+/** 「自己的机器」：种子是一台还没出现在回放里的备用落地机（同 Go 按 created_at 倒序） */
+export const own: Own[] = [{ id: randomUUID(), prefix: '198.51.100.64/26', note: '自家落地机（备用）', created_at: new Date(Date.now() - 5 * 86400_000).toISOString() }]
+
+/** 同 Go CreateOwnSource：宽窄、公网规则同豁免，文案换成标记的说法 */
+const ownPrefixMsg = (msg: string): string => msg.replaceAll('，豁免范围太大等于关掉策略', '').replaceAll('豁免', '标记')
+
+/** 同 Go riskOf：1 可以启用、2 注意、3 警告、4 危险；只看会被封的来源（high_*） */
+function riskOf(r: { observed_days: number; observed: boolean; high_uncovered: number; high_no_exemption: number }): number {
+  if (r.high_no_exemption > 0) return 4
+  if (!r.observed || r.observed_days < MIN_DAYS) return 3
+  if (r.high_uncovered > 0) return 2
+  return 1
+}
+
+/** 同 Go policyBlocks：「封国内机房」只封把握高的国内机房（云厂商） */
+const policyBlocks = (c: Seen['cls']): boolean => c.kind === 'datacenter' && c.confidence === 'high' && c.domestic
+
 interface Seen {
   source: string
   hits: number
@@ -154,13 +180,15 @@ export function infraAddrs(): string[] {
 }
 
 function seenSources(): Seen[] {
-  const own = infraAddrs()[0] ?? '203.0.113.5'
+  const server = infraAddrs()[0] ?? '203.0.113.5'
   return [
     { source: '198.51.100.23', hits: 412, lastMin: 6, cls: dc('high', 45102, 'ALIBABA-CN-NET Alibaba US Technology Co., Ltd.', ['asn_vendor:ALIBABA', 'geo:datacenter']) },
-    { source: own, hits: 1288, lastMin: 1, cls: dc('high', 132203, 'TENCENT-NET-AP Shenzhen Tencent Computer Systems Company Limited', ['asn_vendor:TENCENT']) },
+    { source: server, hits: 1288, lastMin: 1, cls: dc('high', 132203, 'TENCENT-NET-AP Shenzhen Tencent Computer Systems Company Limited', ['asn_vendor:TENCENT']) },
     { source: '192.0.2.77', hits: 95, lastMin: 190, cls: dc('medium', 136958, 'UNICOM-GUANGZHOU-IDC China Unicom Guangdong IP network', ['asn_word:IDC']) },
     { source: '203.0.113.40', hits: 38, lastMin: 3 * 60, cls: dc('medium', 4837, 'CHINA169-IDC-BJ China Unicom Beijing', ['asn_word:IDC']) },
     { source: '2001:db8:77::/64', hits: 9, lastMin: 9 * 1440, cls: dc('high', 45090, 'TENCENT-NET-AP-CN', ['asn_vendor:TENCENT']) },
+    // 只认证过一次、5 天半前：自动豁免还剩 1.5 天，开启前要提醒
+    { source: '198.51.100.150', hits: 1, lastMin: 5.5 * 1440, cls: dc('high', 37963, 'ALIBABA-CN-NET Hangzhou Alibaba Advertising Co.,Ltd.', ['asn_vendor:ALIBABA']) },
   ]
 }
 
@@ -170,14 +198,19 @@ export function replay() {
   const now = Date.now()
   const manualPrefixes = manual.filter(active).map((m) => parsePrefix(m.prefix) as Prefix)
   const infra = infraAddrs().map((a) => parsePrefix(`${a}/32`) as Prefix)
+  const marks = own.map((o) => ({ o, p: parsePrefix(o.prefix) as Prefix }))
   const src = seenSources().map((s) => {
     const p = parsePrefix(s.source.includes('/') ? s.source : `${s.source}/32`) as Prefix
-    const own = infra.find((i) => overlaps(i, p))
+    const srv = infra.find((i) => overlaps(i, p))
     const man = manualPrefixes.find((m) => overlaps(m, p))
-    const strict = own ? ('infra' as const) : man ? ('manual' as const) : ''
-    const learned = !strict && s.lastMin * 60_000 <= LEARNED_TTL_MS
+    const strict = srv ? ('infra' as const) : man ? ('manual' as const) : ''
+    // 自己的机器：不是豁免，自动豁免也不护着它（同 Go loadExemptions 剔掉与标记重叠的 learned）
+    const mark = strict ? undefined : marks.find((m) => overlaps(m.p, p))?.o
+    const learned = !strict && !mark && s.lastMin * 60_000 <= LEARNED_TTL_MS
     return {
       strict,
+      mark,
+      learned,
       row: {
         source: s.source,
         class: s.cls,
@@ -185,28 +218,58 @@ export function replay() {
         last_seen: new Date(now - s.lastMin * 60_000).toISOString(),
         hits: s.hits,
         exemption: strict || (learned ? 'learned' : ''),
-        exempt_note: own ? `自家服务器 ${text(own).split('/')[0]}` : man ? text(man) : learned ? '最近 7 天认证成功过' : '',
+        exempt_note: srv ? `自家服务器 ${text(srv).split('/')[0]}` : man ? text(man) : learned ? '最近 7 天认证成功过' : '',
+        own_id: mark ? mark.id : null,
+        own_note: mark ? mark.note : '',
+        blockable: policyBlocks(s.cls),
+        learned_until: learned ? new Date(now - s.lastMin * 60_000 + LEARNED_TTL_MS).toISOString() : null,
       },
     }
   })
-  const rank = (e: (typeof src)[number]) => (e.strict === '' ? 0 : 1)
+  // 同 Go coveredStrict：自家服务器、人工豁免、标成自己的机器的排在后面
+  const rank = (e: (typeof src)[number]) => (e.strict === '' && !e.mark ? 0 : 1)
   src.sort((a, b) => rank(a) - rank(b) || (a.row.class.confidence === 'high' ? 0 : 1) - (b.row.class.confidence === 'high' ? 0 : 1) || a.row.last_seen.localeCompare(b.row.last_seen) * -1)
-  const uncovered = src.filter((e) => e.strict === '')
+  const uncovered = src.filter((e) => e.strict === '' && !e.mark)
+  const blockable = uncovered.filter((e) => e.row.blockable)
   const reasons: string[] = []
   if (OBSERVED_DAYS < MIN_DAYS) reasons.push('观察期不足 30 天')
-  if (uncovered.length > 0) reasons.push('还有认证成功过的国内机房来源没有登记豁免，需要逐个确认')
+  if (blockable.length > 0) reasons.push('还有会被封的国内云厂商来源没有登记豁免，需要逐个确认')
+  const counts = { high_uncovered: blockable.length, high_no_exemption: blockable.filter((e) => !e.learned).length }
   return {
     observed_since: new Date(now - OBSERVED_DAYS * 86400_000).toISOString(),
     observed_days: OBSERVED_DAYS,
     min_days: MIN_DAYS,
     domestic_total: src.length,
     uncovered: uncovered.length,
-    high_uncovered: uncovered.filter((e) => e.row.class.confidence === 'high').length,
+    high_uncovered: counts.high_uncovered,
     overseas_datacenter: 4,
+    own_marked: src.filter((e) => e.mark).length,
+    high_no_exemption: counts.high_no_exemption,
+    risk_level: riskOf({ observed: true, observed_days: OBSERVED_DAYS, ...counts }),
     gate_ok: reasons.length === 0,
     gate_reasons: reasons,
     sources: src.map((e) => e.row),
   }
+}
+
+async function createOwn(ctx: MockContext): Promise<MockResult> {
+  const body = await ctx.body()
+  if (!body) return err(400, 'bad_request', '请求体不是合法 JSON')
+  const unknown = Object.keys(body).find((k) => !['prefix', 'note'].includes(k))
+  if (unknown) return err(400, 'bad_request', `未知字段 ${unknown}`)
+  const fields: Record<string, string> = {}
+  const checked = checkPrefix(typeof body.prefix === 'string' ? body.prefix : '')
+  if ('msg' in checked) fields.prefix = ownPrefixMsg(checked.msg)
+  const note = typeof body.note === 'string' ? body.note.trim() : ''
+  if ([...note].length > NOTE_MAX) fields.note = '备注最多 200 字'
+  if (Object.keys(fields).length > 0 || 'msg' in checked) return err(422, 'validation_failed', '请求参数不合法', fields)
+  const prefix = text(checked.p)
+  if (own.length >= MAX_OWN) return err(409, 'conflict', '「自己的机器」标记已达上限，请先清理不用的')
+  if (own.some((o) => o.prefix === prefix)) return err(422, 'validation_failed', '请求参数不合法', { prefix: '这个网段已经标记过了' })
+  const o: Own = { id: randomUUID(), prefix, note, created_at: new Date().toISOString() }
+  own.unshift(o)
+  recordAdminAudit(ctx, { action: 'node.defense_own.create', resource_type: 'node_defense_own_source', resource_id: o.id, reason: note })
+  return { status: 201, body: o }
 }
 
 async function create(ctx: MockContext): Promise<MockResult> {
@@ -241,7 +304,25 @@ async function create(ctx: MockContext): Promise<MockResult> {
 
 export const defenseExemptRoutes = {
   'GET /v1/node-defense/replay': (ctx: MockContext) => ctx.send(200, replay()),
-  'GET /v1/node-defense/exemptions': (ctx: MockContext) => ctx.send(200, { manual: manual.map(row), infra: infraAddrs().map((a) => (a.includes(':') ? text(parsePrefix(`${a}/64`) as Prefix) : a)) }),
+  'GET /v1/node-defense/exemptions': (ctx: MockContext) =>
+    ctx.send(200, { manual: manual.map(row), infra: infraAddrs().map((a) => (a.includes(':') ? text(parsePrefix(`${a}/64`) as Prefix) : a)), own }),
+  'POST /v1/node-defense/own-sources': async (ctx: MockContext) => {
+    await ctx.idempotent('node_defense_own_create', () => createOwn(ctx))
+  },
+  'DELETE /v1/node-defense/own-sources/:id': async (ctx: MockContext) => {
+    await ctx.idempotent('node_defense_own_delete', async () => {
+      const body = (await ctx.body()) ?? {}
+      const unknown = Object.keys(body).find((k) => k !== 'note')
+      if (unknown) return err(400, 'bad_request', `未知字段 ${unknown}`)
+      const note = typeof body.note === 'string' ? body.note.trim() : ''
+      if ([...note].length > NOTE_MAX) return err(422, 'validation_failed', '请求参数不合法', { note: '原因最多 200 字' })
+      const i = own.findIndex((o) => o.id === ctx.params.id)
+      if (i < 0) return err(404, 'not_found', '资源不存在或无权访问')
+      const [gone] = own.splice(i, 1)
+      recordAdminAudit(ctx, { action: 'node.defense_own.delete', resource_type: 'node_defense_own_source', resource_id: gone!.id, reason: note })
+      return { status: 204 }
+    })
+  },
   'POST /v1/node-defense/exemptions': async (ctx: MockContext) => {
     await ctx.idempotent('node_defense_exemption_create', () => create(ctx))
   },

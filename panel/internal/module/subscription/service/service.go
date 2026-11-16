@@ -128,6 +128,8 @@ type Service struct {
 	extras pullExtras
 	// covers 是伪装域名表的进程内快照（covers.go），30 秒过期。
 	covers coverCache
+	// dohDenied 是私有 DoH 回不来的拒绝（令牌不存在、已吊销过了宽限）的进程内缓存（doh_denied.go），5 分钟过期。
+	dohDenied dohDenied
 	// planNames 是拉取路径取套餐名的进程内缓存（plan_names.go），30 秒过期。
 	planNames planNameCache
 	// scores 是订阅域名的分数（Redis，domain_scores.go）；装配时经 UseDomainScores 注入，nil 时一律按基础权重

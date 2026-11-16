@@ -23,6 +23,9 @@ func TestTopHitsPG(t *testing.T) {
 		return model.Event{At: now.Add(-ago), Scope: ScopeSubscription, Verdict: verdict, Reason: ReasonIPDeny, IP: ip, TokenHash: tok}
 	}
 	rows := []model.Event{
+		ev(time.Minute, VerdictBlocked, "127.0.0.1", ""),
+		ev(time.Minute, VerdictBlocked, "::1", ""),
+		ev(time.Minute, VerdictBlocked, "::ffff:127.0.0.1", ""),
 		ev(time.Minute, VerdictBlocked, "198.51.100.81", tokA),
 		ev(2*time.Minute, VerdictBlocked, "198.51.100.81", tokB),
 		ev(3*time.Minute, VerdictWouldBlock, "198.51.100.81", tokA),

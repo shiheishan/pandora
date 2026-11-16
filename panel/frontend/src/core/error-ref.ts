@@ -10,10 +10,15 @@ import { isApiError } from './api'
 
 const REQUEST_ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})$/i
 
+/** 排障编号（request_id 末尾 8 位，小写）；格式不对返回 null。给拿得到 request_id、但不是 ApiError 的展示用（如人工开单落点预览） */
+export function requestRef(requestId: string | undefined): string | null {
+  return requestId && REQUEST_ID.test(requestId) ? requestId.slice(-8).toLowerCase() : null
+}
+
 /** 排障编号（request_id 末尾 8 位，小写）；拿不到返回 null */
 export function errorRef(error: unknown): string | null {
-  if (!isApiError(error) || error.intercepted || !error.requestId || !REQUEST_ID.test(error.requestId)) return null
-  return error.requestId.slice(-8).toLowerCase()
+  if (!isApiError(error) || error.intercepted) return null
+  return requestRef(error.requestId)
 }
 
 /**

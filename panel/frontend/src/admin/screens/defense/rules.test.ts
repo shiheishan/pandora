@@ -4,7 +4,6 @@ import {
   buildPolicyBody,
   buildRuleBody,
   buildWriteReason,
-  canEnforce,
   crowdsecHealth,
   defaultTTL,
   emptyRuleForm,
@@ -59,6 +58,7 @@ const policy = (over: Partial<DefensePolicy> = {}): DefensePolicy => ({
   intel_loaded: true,
   gate_ok: false,
   gate_reasons: [],
+  risk_level: 3,
   ...over,
 })
 
@@ -166,9 +166,37 @@ describe('buildPolicyBody', () => {
     if (!same.ok) expect(same.errors.mode).toBeTruthy()
     expect(buildPolicyBody({ mode: 'off', note: ' 先关掉 ' }, cur)).toEqual({ ok: true, body: { mode: 'off', note: '先关掉' } })
   })
-  it('enforce is gated on the replay result', () => {
-    expect(canEnforce(policy({ gate_ok: false }))).toBe(false)
-    expect(canEnforce(policy({ gate_ok: true }))).toBe(true)
+  it('level 1 switches to enforce without any acknowledgement', () => {
+    expect(buildPolicyBody({ mode: 'enforce', note: '' }, policy(), undefined, 1)).toEqual({ ok: true, body: { mode: 'enforce', note: '' } })
+  })
+  it('level 2 needs the checkbox; the reason stays optional', () => {
+    const missing = buildPolicyBody({ mode: 'enforce', note: '' }, policy(), undefined, 2)
+    expect(missing).toMatchObject({ ok: false, errors: { ack: expect.any(String) } })
+    if (!missing.ok) expect(missing.errors.note).toBeUndefined()
+    expect(buildPolicyBody({ mode: 'enforce', note: '', ack: true }, policy(), undefined, 2)).toEqual({
+      ok: true,
+      body: { mode: 'enforce', note: '', ack_level: 2, confirm_text: '' },
+    })
+  })
+  it('level 3 also needs a reason', () => {
+    expect(buildPolicyBody({ mode: 'enforce', note: '  ', ack: true }, policy(), undefined, 3)).toMatchObject({ ok: false, errors: { note: expect.any(String) } })
+    expect(buildPolicyBody({ mode: 'enforce', note: ' 等不及了 ', ack: true }, policy(), undefined, 3)).toEqual({
+      ok: true,
+      body: { mode: 'enforce', note: '等不及了', ack_level: 3, confirm_text: '' },
+    })
+  })
+  it('level 4 also needs the exact confirm text, and reports every missing piece at once', () => {
+    const all = buildPolicyBody({ mode: 'enforce', note: '' }, policy(), undefined, 4)
+    expect(all).toMatchObject({ ok: false, errors: { ack: expect.any(String), note: expect.any(String), confirm_text: expect.any(String) } })
+    expect(buildPolicyBody({ mode: 'enforce', note: '原因', ack: true, confirm: '确认' }, policy(), undefined, 4).ok).toBe(false)
+    expect(buildPolicyBody({ mode: 'enforce', note: '原因', ack: true, confirm: ' 确认开启 ' }, policy(), undefined, 4)).toEqual({
+      ok: true,
+      body: { mode: 'enforce', note: '原因', ack_level: 4, confirm_text: '确认开启' },
+    })
+  })
+  it('only switching to enforce is gated; turning it down never asks', () => {
+    expect(buildPolicyBody({ mode: 'off', note: '' }, policy({ mode: 'enforce' }), undefined, 4)).toEqual({ ok: true, body: { mode: 'off', note: '' } })
+    expect(buildPolicyBody({ mode: 'enforce', note: '' }, policy(), 'greylist', 4)).toEqual({ ok: true, body: { key: 'greylist', mode: 'enforce', note: '' } })
   })
 })
 

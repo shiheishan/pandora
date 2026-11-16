@@ -8,6 +8,7 @@ import { StatusBanner } from '../../kit'
 import { countText, hitCount, modeBanner, rates, rateText, reasonLabel, reasonRows, trendBars, VERDICT_LABEL, VERDICT_TONE } from './logic'
 import { useFailure, useGuardEvents, useGuardOverview, useInvalidateGuard } from './queries'
 import { addRulesResponse, type GuardEvent, type RuleAction, type ScopeStats } from './schemas'
+import { sourceQuality, sourceText } from '../security/gateway-history'
 import css from './guard.module.css'
 
 const WINDOWS = [
@@ -144,7 +145,7 @@ function Events({ scope }: { scope: Scope }) {
   const list = useGuardEvents({ scope, ...(verdict ? { verdict } : {}), limit: PAGE, offset })
   const columns: TableColumn<GuardEvent>[] = [
     { key: 'at', header: '时间', width: '168px', render: (e) => <span className={css.time}>{formatDateTime(e.at)}</span> },
-    { key: 'ip', header: '来源 IP', render: (e) => <span className={css.mono}>{e.ip || '—'}</span> },
+    { key: 'ip', header: '来源 IP', render: (e) => <span className={css.mono}>{sourceText(e.ip)}</span> },
     { key: 'ua', header: '客户端标识', hideOnMobile: true, render: (e) => <span className={`${css.ellipsis} ${css.muted}`}>{e.user_agent || '—'}</span> },
     {
       key: 'reason',
@@ -175,7 +176,7 @@ function Events({ scope }: { scope: Scope }) {
       width: '56px',
       align: 'right',
       render: (e) =>
-        e.ip ? (
+        e.ip && sourceQuality(e.ip) === 'recorded' ? (
           <Menu
             label={`${e.ip} 的操作`}
             triggerLabel={`${e.ip} 的操作`}

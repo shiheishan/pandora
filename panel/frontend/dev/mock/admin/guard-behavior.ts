@@ -249,6 +249,7 @@ export const guardBehavior: MockModule = {
         families: [{ name: 'clash', n: 40 }],
         daily: [{ day: '2026-11-02', n: 20 }],
         events: [],
+        gateway_history: [{ source_id: 'qiqiyun:request:1', kind: 'request', at: iso(DAY), user_id: null, ip, summary: '历史订阅请求' }],
         listed: '',
         owner: ip.startsWith('198.51.100') ? '示例省示例市 示例大学计算中心' : '',
         geo: ip.startsWith('198.51.100') ? { country: '中国', region: '示例省', city: '示例市', isp: '教育网', display: '中国 示例省 示例市 教育网' } : ip.includes(':') ? { country: '示例国', region: 'Example State', city: 'Example City', isp: 'Example Hosting Ltd', display: '示例国 Example State Example City Example Hosting Ltd' } : { country: '', region: '', city: '', isp: '', display: '' },
@@ -273,6 +274,7 @@ export const guardBehavior: MockModule = {
         families: [{ name: 'clash', n: 30 }],
         daily: [{ day: '2026-11-02', pulls: 30, failures: 0, ips: 6 }],
         recent: [],
+        gateway_history: [{ source_id: 'qiqiyun:request:2', kind: 'request', at: iso(DAY), user_id: u.id, ip: '203.0.113.45', summary: '历史订阅请求' }],
         node: {
           days: [
             { day: '2026-11-02', devices: 3, nodes: 2, bytes: 5_368_709_120 },

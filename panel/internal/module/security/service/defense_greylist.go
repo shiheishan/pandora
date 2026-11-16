@@ -312,5 +312,5 @@ func (s *Service) GreylistStatus(ctx context.Context) (GreylistStatus, error) {
 
 // UpdateDefensePolicyGreylist 改灰名单策略的模式，原因选填、写了进审计。灰名单只降级不封禁，所以切到 enforce 不需要误判回放闸门。
 func (s *Service) UpdateDefensePolicyGreylist(ctx context.Context, mode, note string) (DefensePolicy, error) {
-	return s.updateDefensePolicy(ctx, PolicyGreylist, mode, note)
+	return s.updateDefensePolicy(ctx, PolicyGreylist, mode, note, EnforceAck{})
 }

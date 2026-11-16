@@ -359,8 +359,9 @@ func TestAdminRotate(t *testing.T) {
 	f := &deliverySvc{adminOut: service.AdminRotateResult{UserEmail: "user@example.test"}}
 	e := newEngine(f, true)
 	path := "/v1/subscriptions/" + uuid.NewString() + "/rotate"
-	if w := do(e, http.MethodPost, path, `{"reason":"太短"}`); w.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("原因太短: %d", w.Code)
+	// 原因选填（11-10 起前端不传）：空请求体照常换
+	if w := do(e, http.MethodPost, path, `{}`); w.Code != http.StatusOK || f.adminReason != "" {
+		t.Fatalf("不填原因: %d reason=%q", w.Code, f.adminReason)
 	}
 	w := do(e, http.MethodPost, path, `{"reason":"  用户说链接泄露了  "}`)
 	if w.Code != http.StatusOK || f.adminReason != "用户说链接泄露了" {
@@ -545,13 +546,13 @@ func (f *deliverySvc) AdminTerminate(_ context.Context, _ uuid.UUID, reason stri
 	return f.adminOut, f.revealErr
 }
 
-// 后台终止订阅：原因不足 5 字被拒且不调服务，成功响应只含 terminated 与 user_email，已终止的回 409，坏 id 回 404。
+// 后台终止订阅：原因选填（空请求体照常终止），成功响应只含 terminated 与 user_email，已终止的回 409，坏 id 回 404。
 func TestAdminTerminate(t *testing.T) {
 	f := &deliverySvc{adminOut: service.AdminRotateResult{UserEmail: "user@example.test"}}
 	e := newEngine(f, true)
 	path := "/v1/subscriptions/" + uuid.NewString() + "/terminate"
-	if w := do(e, http.MethodPost, path, `{"reason":"太短"}`); w.Code != http.StatusUnprocessableEntity || f.adminReason != "" {
-		t.Fatalf("原因太短: %d reason=%q", w.Code, f.adminReason)
+	if w := do(e, http.MethodPost, path, `{}`); w.Code != http.StatusOK || f.adminReason != "" {
+		t.Fatalf("不填原因: %d reason=%q", w.Code, f.adminReason)
 	}
 	w := do(e, http.MethodPost, path, `{"reason":"  用户退出，后台终止  "}`)
 	if w.Code != http.StatusOK || f.adminReason != "用户退出，后台终止" {

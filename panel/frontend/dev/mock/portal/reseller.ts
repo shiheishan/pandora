@@ -226,8 +226,11 @@ export const reseller: MockModule = {
       const limit = Math.min(Math.max(Number(ctx.query.get('limit') ?? 50) || 50, 1), 500)
       const offset = Math.max(Number(ctx.query.get('offset') ?? 0) || 0, 0)
       const now = Date.now()
+      // 同 Go：搜索词也可以是整条链接或裸令牌，只认当前有效的链接
+      const qToken = (q.split('?')[0] ?? '').replace(/\/+$/, '').replace(/\.[a-z]+$/i, '').split('/').pop() ?? ''
+      const hit = (it: Item) => it.label.toLowerCase().includes(q.toLowerCase()) || (qToken.length >= 16 && !it.ended && it.token === qToken)
       const rows = r.items
-        .filter((it) => (!q || it.label.includes(q)) && (!state || stateName(it, now) === state))
+        .filter((it) => (!q || hit(it)) && (!state || stateName(it, now) === state))
         .sort((a, b) => b.created_at.localeCompare(a.created_at))
       ctx.send(200, { items: rows.slice(offset, offset + limit).map((it) => view(it, now)), total: rows.length })
     },

@@ -5,6 +5,8 @@ paths:
 
 # 节点模块：编排、下发与会话
 
+> 部分小节已拆到 `module-node-ipintel.md`（按路径单独加载）。
+
 - 独立节点商品（`node_products`、`node_product_prices`）2026-11-12 迁到 catalog（表、后台上架改价下架、`node.product_*` 审计都在那边，见 `module-catalog.md`「独立节点商品」；门户商品列表、买家资格与取价在 order）。node 只剩两件事：`nodes.allow_standalone_sale`（独立售卖开关，默认 false，迁移 00114）；给 catalog 提供节点事实（实现它的 `SaleNodes`，`service/sale_nodes.go`）：`SaleNodeFacts`（一条 SQL，展示名、是否退役或删除、售卖开关，含已删除的节点，`repo.SaleNodeFacts`）、`LockSaleNode`（上架时锁节点行，与改开关、退役互斥）。node 不读 catalog 的表。
 - 独立节点授权（`node_grants`）2026-11-12 迁到 subscription（表、授权的增改收回、门户「我的独立节点」与改放、购买履约、到期任务都在那边，见 `module-subscription.md`「独立节点授权」）。node 这边只剩：
   - 线路（`withGrantedNodes` 按 `q.SubscriptionID`）与名单（`Rosters` → `withGrantedUsers` 按订阅 id）经端口 `NodeGrants`（`UseNodeGrants`，subscription 实现，在 `MissingPorts` 里）读有效授权；只有授权绑的那一份有这个节点。没装配时当没有授权（只少并上，不多放行；`service/grant_nodes.go`）。节点不在任何池时授权也进名单（`poolRosters` 的 `withEntries`）。守卫 `TestGrantDeliveryPG`（名单不并授权会变红，2026-11-12 验证过）。
@@ -136,26 +138,12 @@ paths:
 ## 删权限组
 - `DeletePool`（`service/pools.go`）：锁池行 → 没有未删节点 → catalog `PoolUsage` 的 `Plans`为 0（套餐没有归档，有套餐绑着就删不了，先在套餐的线路里去掉）→ 删池；不推纪元（能删的池已没有在役节点）。node 只经 `Catalog` 端口调，不碰 `plan_node_pools`。
 
-## IP 情报（ASN 表与来源归类，迁移 00073；防御体系 DEF-301/302）
-- 纯计算在 `internal/pkg/ipintel`（不碰网络与库）：`ParseIP2ASN` 解析 iptoasn 的 `ip2asn-combined`（五列制表符；AS0 丢弃；坏行比例上限 0.1%；区间重叠、超行数、空数据整份拒绝），`Table.Lookup` 二分查询（不可变、无锁），`CheckReplace` 骤降守卫（新表低于绝对下限，或相对旧表行数 / v4 覆盖地址数缩水超过 30% 就拒绝），`Classify` 把 ASN 表与 ip2region 合成 `Class`（kind、confidence、evidence 短码、是否国内）。
-- 拉取与存取在 node service（`service/ip_intel.go`，repo `repo/ip_intel.go`）：定时任务 `node:ipintel_refresh` 每小时条件请求（ETag / Last-Modified，源没变回 304；内容 sha256 没变也不换）；下载 ≤ 64 MB、解压后 ≤ 256 MB；走 `safehttp` 的防 SSRF 拨号，只把总超时放宽到 3 分钟。合格才在事务里存成生效版，库里每个来源只留「生效 + 上一版」（`ip_intel_datasets`，gzip 原文 + sha256 + 规模），失败只写 `ip_intel_status`（失败次数、原因）与告警日志，**旧数据继续用**。
-- 加载：`IPIntelTable` 每 5 分钟比对一次库里的生效版 sha256，别的进程换了就跟着换（web 与 worker 各自一份，共用库）；生效版读不出来（损坏、校验和不符、低于下限）依次退回上一版并在状态里标 `fell_back`；两版都坏就没有表，所有来源归 unknown，不报错。超过 48 小时没成功算 `stale`。
-- 归类规则的底线：**宁可 unknown 也不乱猜**。只有 datacenter（国内起点 L4、海外起点 L2）和 scanner（L3）会被策略处置，所以云厂商清单与扫描器清单只收名字就是那家机构的 AS（按「词」匹配，短厂商词只认整词）；运营商骨干永远只判 isp / mobile / education，不判机房；名字带 IDC / 数据中心的运营商子网只给中等把握。enforce 级别的策略应只认高把握，并先过 DEF-305 的误判回放。
-- 总览接口 `GET /v1/node-defense/overview` 的来源排行每行带 `class`，另有 `ip_intel`（数据集状态，读不到为 null）；页面「节点防御 › 总览」来源排行加了「网络」列和底栏状态。
-- 测试与变异：`ipintel` 包表驱动 + 真实数据冒烟（设 `IPINTEL_REAL_FILE` 指向下载的 `ip2asn-combined.tsv.gz` 才跑）；service PG 测试用本地 httptest 数据源（拉取、条件请求、骤降、坏源、网络错误、大小上限、两版保留、跟随其它进程、回滚、校验和）；`docs/node-defense/mutate-intel.sh` 36 个变异体全杀死。
-
 ## 发布检查的提示
 - `CheckPublishable`（`service/plan_pools.go`）三种拒绝分开写：没绑池 `poolNoteUnbound`、绑的池都停用 `poolNoteAllDisabled`、池里没有可服务节点；后台据此排查（用户 2026-10-14 定）。门户侧不暴露原因。池状态只管能不能再绑，不影响已有绑定的下发。
 
 ## 节点防御（2026-11-12 批 4.5b 起在 security）
 - `node_defense_*` 13 张表与规则、豁免、策略、分组设置、总览、画像、告警、灰名单、决策、规则包编译签发、5 个定时任务都在 security，规则见 `module-security.md`。node 留：会话层的协商与下发（`FeatureDefenseV1`、`session_defense.go` 的 `DefenseBackend` / `DefenseSettingsBackend` / `DefenseSettingsForBackend` / `DefenseRulesBackend`，由 `*Service` 转给 security）、IP 情报与前缀名单的拉取、灰名单公开名单的拉取（`UseGreyLists`）。
 - 两个端口在 `service/defense_port.go`：node 定义 `Defense`（`UseDefense`，进 `MissingPorts`）由 security 实现；node 的 `*Service` 实现 security 的 `DefenseNodes`（服务器、节点、权限组事实走 `repo/defense_facts.go` 的批量读，各一条 SQL；ASN 表与名单状态；自家地址；`MarkConfigChanged`）。测试：`defense_port_pg_test.go`（端口实现、DDNS、灰名单拉取守卫、在线入账交出的地址），`defense_stmt_pg_test.go`（装真的 security 量各路径 SQL 条数，与搬家前对比）；流量环境里的 `fakeDefense` 是给不测防御的用例的空实现。
-
-## 前缀名单（Tor 出口、云厂商地址段，防御体系 DEF-307）
-- 纯计算在 `internal/pkg/ipintel/lists.go`（`ParsePrefixList` / `ParseAWSRanges` / `ParseGCPRanges`、`PrefixSet`、`CheckListReplace`），拉取与存取在 `service/ip_lists.go`。**不是 ASN 表**：只回答「这个地址在不在名单里」，用来补 AS 名看不出来的机房和标出 Tor 出口，结果只进 `Classify` 的 `Input.Tor` / `Input.CloudList`，不直接生成封禁规则。
-- 存取复用 `ip_intel_datasets / ip_intel_status`（`source` 为 `list_tor_exit / list_aws / list_gcp`，≤32 字符），没有新迁移；存的是规范化文本（`PrefixSet.Encode` 的 gzip），校验和是规范化明文的 SHA-256。`fetchConditional` 是 ASN 表与名单共用的条件请求。
-- 守卫：严格解析（一行坏数据整份拒绝）、前缀不宽于 IPv4 /8、IPv6 /16、条目上限、合并后区间数有下限（`defaultIPLists` 里 Tor 300、AWS 1000、GCP 60，改了要同步 `TestDefaultIPListSources` 与 RESEARCH 的实测数字）、相对旧版缩水云名单 30% / Tor 60%；每个名单独立，一个失败不影响别的，旧数据保持不动；只留生效版与上一版，读不出来退回上一版。新增名单只要往 `defaultIPLists` 加一项并给解析器。
-- 分类优先级：内网 → 扫描器 → **Tor 出口（`KindTor`，高把握，不自动处置）** → 厂商机房 → ip2region 机房 → **云名单命中（机房，中等把握，证据 `list:aws`）** → 教育 → 通用机房词 …。任务 `node:iplists_refresh` 每 6 小时；总览接口 `ip_lists`（没有数据为 `[]`）。变异检查 `docs/node-defense/mutate-lists.sh`（61 个），改这条链路前后都要重跑，不得有 SURVIVED。
 
 ## 订阅伪装域名（`node_cover_hosts`，迁移 00084，2026-11-03）
 - 表属 node 模块：`address`（IPv4 或 IPv6 字面量，主键，写入取规范小写、IPv4 映射写法按 IPv4）→ `cover_host`（小写点分域名；迁移 00094 起在每个地址族里唯一，同一域名可各挂一个 IPv4 与一个 IPv6，部分唯一索引 `node_cover_hosts_cover_v4_key` / `_v6_key`），库里 CHECK 与 `service/covers.go` 的校验同口径（改一边改另一边）。伪装域名挂在入口地址上，节点与中转线路按各自 `server_host` 共用，不动 `nodes`、`node_relays` 的写路径。IPv6 行只给私有 DoH 的 AAAA 用：订阅线路按 `Node.Host`（IPv4）匹配，v6 行不会改写任何节点的 server。
@@ -167,30 +155,11 @@ paths:
 - `pdnd/node/config_apply.go` 的 `applyConfigOnce`：节点已在服务、节点类型没变、新旧配置去掉分流键（`outbounds`、`routes`、`final`）后规范序列化相同（`routingOnlyChange`）→ 只调内核 `SetRouting` 热换分流，不重建入站（在线连接不断、用户表不动、不重装名单）。`Core` 接口新增 `SetRouting`（`ScopedCore` 加前缀转给内核；内核原来就有，整份 `Build` 校验通过才换，被拒时旧分流原样保留）。其余任何键变了（端口、协议参数、证书、限速等）仍整代重建。
 - 分流被拒走原有的坏版本台账（旧配置继续服务、按退避重试，重试不会重建入站）。动机：2026-11-03 实测在后台改一条路由，节点日志出现「入站已就绪」（入站被重建），在线用户会瞬间重连。守卫：`node/config_routing_hot_test.go`。
 
-## 节点侧使用与扫描关联（V-73，迁移 00090，2026-11-04）
-- 2026-11-12 起表与读接口（`DeviceHolders`、`AccountUsage`、`RuleFacts`）都在 usage 模块（`usage/service/profile.go`）；`ScannerSources`（从防御小时汇总挑扫描类来源，守卫 `TestScannerSourcesPG`）4.5b 起在 security（`service/defense_scanner_sources.go`），app 的 `guardNode` 把它传给 `usage.RuleFacts`，节点名经 `NodeLabels` 补。下面是口径，文件位置以 usage 为准。
-- `node_usage_daily`（日、节点、订阅、设备键 HMAC 摘要；首次/最近在线、刷新次数）给 `node_alive_ips` 补上历史，保留 90 天（`UsageRetentionDays`，`RetentionTables` 末尾；表不是追加写，清理走普通分批 DELETE）。`IngestOnline` 在写完 alive 之后顺带写它，节奏同 `aliveRefresh`（2 分钟内不重写），失败只记警告不挡上报。一天按北京时间（`usageLoc`，和 guard 的每日拉取同口径）。
-- 读接口在 `service/usage.go`，给防御中心用：`DeviceHolders(ip, days)`（现算该来源的设备键摘要去反查订阅，**只有 IP → 订阅这个方向**，摘要不能还原成 IP）、`AccountUsage(subIDs, days)`（每日设备数、节点数、流量〔`node_user_traffic_hourly`，北京时间分天〕，各节点分布）、`RuleFacts`（近 7 天：每订阅「一天 ≥10 个不同设备键」的天数、设备键被 ≥3 个订阅共用、扫描关联）。扫描关联 = 防御小时汇总里近 7 天出现过场景 9/11/12（多端口、内核端口扫描、扫描工具指纹）且 ≥3 条事件的来源，现算摘要去在线历史里找哪些订阅用过；握手失败、认证失败这类场景真用户也会触发，不用来关联账号（`TestAccountUsageAndRuleFactsPG` 钉住，做过变异：把场景 3 加进去会变红）。
-- 设备键就是来源地址（IPv4 按地址、IPv6 按 /64），手机换网会增加，公司出口会被多个账号共用，所以这些信号都只是弱信号，规则分低且不算强证据。
-- 服务器 DDNS 域名（11-05，迁移 00104，用户定家宽一律用域名）：`servers.ddns_host`（后台录入，节点通道不碰；库里 CHECK 小写域名至少两段）。自家基础设施防御豁免（security 的 `loadExemptions`、`ExemptionOverview`）经 node 的 `DefenseInfraAddrs`（`service/ddns.go` 的 `infraAddrs`，守卫 `defense_port_pg_test.go` 的 `TestInfraAddrsFollowDDNSPG`）：填了域名的按域名现解析（系统解析器、3 秒超时、进程内缓存 5 分钟，失败也缓存），解析不出来才退回库里记的 IP；没填的照旧。接入时回填的 `public_ipv4` 对家宽会过期，所以不再当家宽的依据。后台服务器编辑框多「动态域名」，详情侧栏显示。
-
-- 节点可同时属于多个权限组（2026-11-05，用户定，对齐 Xboard 的 `server.group_ids`；迁移 00112）：表 `node_pool_members(node_id, pool_id)` 取代 `nodes.pool_id`（已删列与索引），`model.Node.PoolIDs`（`[]uuid.UUID`，gorm `serializer:json`，读库经 `repo.nodePoolIDsCol` 聚合、只读）；写走 `repo.SetNodePools`（先清后写，调用方在事务里）。`CreateNode` 的 `NodeInput.PoolIDs`、`PatchNode` 的 `NodePatch.PoolIDs`（`*[]uuid.UUID`：nil 不改，给了整体替换，空 = 清空）、批量修改的 `NodeBatchFields.PoolIDs` 都经 `nodeLockPools`（去重、按 id 升序、≤64 个、`LockAssignablePools` 全部要存在且未停用，否则 422 `pool_ids`）；在役节点不许清空（422 `pool_ids`）。接口一律 `pool_ids`（请求数组、`AdminNode.pool_ids`），列表行是 `pools:[{id,name,status}]`（按名称排序）。
-  - 下发：`DeliveryNodes(poolIDs)` 用 `node_pool_members` 子查询，一个节点在多个所取的池里也只出一行；池的「仅限用户组」只看「节点所属 ∩ 套餐所取」的那些池——其中有不限组的池就对所有组开放，否则取各池名单并集（`deliveryNodesWhere` 的 `groupsExpr`）。名单 `Rosters`：节点的名单是它所属各池名单按 UID 去重的并集（`nodePoolRoster`，同一组池共用一份结果；单池仍共用池名单切片，只读）。防御开关的池覆盖按「这台服务器上各节点所属的池」合并（`effectiveDefenseQuery`）。`activationWarnings`、列表的 `Pooled/PoolActive/PoolBound/GrantedPlans` 都按「任一所属池」判。
-  - 权限组就是 Xboard 的 server_group（低级、企业、试用、高级、软路由、boos 等基础组），不再拼「A + B + C」组合池；套餐绑的是这些基础组。boos 是管理员专用的权限组（管理员订阅本来就拿全部在线节点，见上一条）。「客户端」不做权限组：对应 Xboard 的节点标签 `tags`，极速系列节点打「客户端」标签，客户端订阅用 `?filter=客户端` 取（节点名子串或标签整串相等，见 `module-subscription.md`）。
-  - 守卫：`delivery_multipool_pg_test.go`（线路只出一次、限组口径、名单并集）、`node_list_pg_test.go` 的 `TestNodeMultiPoolPG`。
-
 ## 订阅流量历史（2026-11-10，后台用户详情「流量」页签）
 - 2026-11-12 起路由、handler 与 service 都移到 usage 模块（`usage/handler/traffic_history.go`、`usage/service/history.go`，路径与 JSON 不变）；下面的口径照旧。
 - `GET /v1/subscriptions/:id/traffic`（usage handler `traffic_history.go`，只读，`RequireAuth`，`Cache-Control: no-store`）：读 `node_user_traffic_hourly`（已是每小时汇总，不扫原始上报）。回 `{daily:[{day,upload,download,billed}], hourly:[{at,upload,download,billed}]}`：`daily` 固定近 `TrafficHistoryDays`=31 天、按北京时间（`usageLoc`，同 `AccountUsage` 与 guard 每日拉取）切天、`day` 是日期串；`hourly` 固定近 `TrafficHistoryHours`=72 个整点（UTC，RFC 3339）；两个序列都连续升序、没有流量的桶补 0（`service/traffic_history.go` 补零，repo 只回有数据的桶）。upload / download 是实际字节，billed 是乘过节点倍率后扣进配额的字节。订阅不存在或没有流量时全 0、不报错（node 不读订阅表，属主是 subscription，所以不校验订阅是否存在）。
 - 与 subscription 的 `subscription_usage_daily`（按站点时区切日的扣量，给用户端「用量」曲线）是两份数据：这里按节点入账汇总、北京时间切天，口径不同，不互相对账。保留期见「保留期」一节（小时汇总 400 天，窗口 31 天内不受影响）。
 - 守卫：`service/traffic_history_pg_test.go`（合并节点、排除别的订阅与窗口外、补零连续、北京时间切天；把按日 SQL 的时区改成 UTC 边界用例会变红，2026-11-10 验证过）。
-
-## IP 归属地库分层兜底（2026-11-11，只用于展示，不进判定）
-- `internal/pkg/geoip` 的 `Resolver.Lookup` 先查 ip2region，缺项再用外部 MMDB 兜底库（`External`，DB-IP Lite 城市 + ASN）补：国家、省、城市、运营商各自缺才补，已有的一个字不动；ip2region 已给中文国家时不混入外部库的英文省市；补来的运营商是 AS 组织名（英文），按名字重判网络性质。IPv6 没有 xdb 或海外 IPv4 缺城市时靠它。风控判定仍只认 `ipintel`，`Classify` 的 `Input.GeoRegion`（ip2region 的省）只用来纠正「ASN 表记 CN、ip2region 记香港 / 澳门 / 台湾」：港澳台一律不算国内（阿里云香港、腾讯云香港）。
-- 归属单位（`guard` 画像的 `owner`）分层在 `app/adapters.go` 的 `ownerChain`：纯真库优先（IPv4），没有结果再用外部库的 AS 组织名；画像 `geo`（country / region / city / isp / display）来自 `guardGeo` 包的 `Resolver`，`GET /v1/guard/profile/ip` 只增字段。
-- 热换：`Resolver` 每 5 分钟（`reloadInterval`，由 Lookup 里抢到 CAS 的那次查询做，不另起 goroutine）比对 xdb 与 MMDB 文件的大小和修改时间，变了就换新并清缓存；xdb 搜索器必须在 `ipv4SearchMu` / `ipv6SearchMu` 锁内取（换库在同一把锁里替换并关闭旧的）；MMDB 换库在写锁内关闭旧 reader，查询持读锁。新文件打不开保留旧库。更新脚本 `deploy/update-geoip.sh` 每月原子替换文件（见 `deploy-scripts.md`、RUNBOOK 第 20 章）。
-- 配置 `geoip.city_db` / `geoip.asn_db`（缺省 `/opt/pandora/geoip/dbip-{city,asn}-lite.mmdb`），缺文件只记 Info。系统状态新增组件 `geo_db`「IP 归属地库」（第 15 个，`report/service/system_geo.go`）：库日期 = xdb 文件头第 4–7 字节生成时间 / MMDB 构建时间 / 纯真库末条记录里的日期；自动更新的库超过 90 天告警，纯真库只显示（`Informational`）。
-- 守卫：`geoip/external_test.go`（合并规则、缓存、换库；设 `GEOIP_REAL_CITY_DB` / `GEOIP_REAL_ASN_DB` 才跑真实文件冒烟与 rename 原子替换）、`ipintel/classify_test.go` 的港澳台用例、`deploy/update-geoip_mock_test.sh`。授权与署名见 `docs/third-party-data.md`。
 
 ## 批 3 退役运行状态巡检
 - `CheckRetiredRuntime` → repo `RetiredRuntimeRows` 仅查退役行中 runtime_status/runtime_reason/runtime_reason_node_id/runtime_state_at 的残留；返回违例数和最多 5 个 id，只报警不更新。00144 CHECK 继续有效，PG 测试用合法的“原因残留”验证，不删库约束。

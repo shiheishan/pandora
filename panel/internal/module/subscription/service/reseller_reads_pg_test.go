@@ -76,6 +76,16 @@ func TestResellerReadsAndRotate(t *testing.T) {
 	if len(got) != 1 || got[linkA+".yaml"] != a.ID {
 		t.Fatalf("只认得出自己的: %+v", got)
 	}
+	// 搜索框贴整条链接、裸令牌都能搜到那一份；别人的链接搜不到
+	for _, q := range []string{linkA, " " + linkA + "?flag=clash ", de.tokenOf(t, ctx, a.ID)} {
+		page, err = de.svc.ResellerSubscriptions(ctx, owner, ResellerFilter{Q: q})
+		if err != nil || page.Total != 1 || page.Items[0].ID != a.ID {
+			t.Fatalf("按链接搜 %q: %+v %v", q, page.Items, err)
+		}
+	}
+	if page, err = de.svc.ResellerSubscriptions(ctx, owner, ResellerFilter{Q: theirLink}); err != nil || page.Total != 0 {
+		t.Fatalf("别人的链接不该搜到: %+v %v", page.Items, err)
+	}
 
 	newLink, err := de.svc.ResellerRotate(ctx, a.ID, owner, Actor{Kind: ActorUser, ID: &owner})
 	if err != nil {
@@ -90,6 +100,12 @@ func TestResellerReadsAndRotate(t *testing.T) {
 	}
 	if _, ok := got[linkA]; ok || got[newLink] != a.ID {
 		t.Fatalf("换链接后旧的认不出、新的认得出: %+v", got)
+	}
+	if page, err = de.svc.ResellerSubscriptions(ctx, owner, ResellerFilter{Q: linkA}); err != nil || page.Total != 0 {
+		t.Fatalf("换链接后旧链接不该搜到: %+v %v", page.Items, err)
+	}
+	if page, err = de.svc.ResellerSubscriptions(ctx, owner, ResellerFilter{Q: newLink}); err != nil || page.Total != 1 || page.Items[0].ID != a.ID {
+		t.Fatalf("新链接应搜到: %+v %v", page.Items, err)
 	}
 	if _, err := de.svc.ResellerRotate(ctx, theirs.ID, owner, Actor{Kind: ActorUser, ID: &owner}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("换别人的应 not found，got %v", err)

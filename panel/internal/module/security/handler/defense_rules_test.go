@@ -115,7 +115,7 @@ func TestDefenseRulesOverviewShape(t *testing.T) {
 	}))
 	b := full["bundle"].(map[string]any)
 	poolExpectKeys(t, poolSortedKeys(b), "seq", "key_id", "issued_at", "rules", "manual", "auto", "policy", "skipped", "policy_mode", "notes")
-	poolExpectKeys(t, poolSortedKeys(full["policy"].(map[string]any)), "key", "mode", "revision", "note", "updated_at", "intel_loaded", "gate_ok", "gate_reasons")
+	poolExpectKeys(t, poolSortedKeys(full["policy"].(map[string]any)), "key", "mode", "revision", "note", "updated_at", "intel_loaded", "gate_ok", "gate_reasons", "risk_level")
 	r := full["rules"].([]any)[0].(map[string]any)
 	poolExpectKeys(t, poolSortedKeys(r), "id", "prefix", "level", "reason", "origin", "status", "note", "evidence", "strikes", "ttl_seconds",
 		"created_at", "expires_at", "activated_at", "confirmed_at", "revoked_at")

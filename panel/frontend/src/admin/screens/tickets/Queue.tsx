@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Clock01Icon, MoreHorizontalIcon, Settings01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
+import { errorRef } from '../../../core/error-ref'
 import { href } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Button, Empty, Menu, SearchField, Skeleton, Tabs, Tag, useToast } from '../../../ui'
@@ -34,6 +35,8 @@ export function Queue({
   const q = useTicketQueue(params)
   const tickets = q.data?.pages.flatMap((p) => p.tickets) ?? []
   const total = q.data?.pages[0]?.total ?? 0
+  // 读取失败有排障编号就带上（与 ui/QueryView 同口径，不分 4xx / 5xx）
+  const readRef = errorRef(q.error)
   // 侧栏徽标数的是「待处理」（要客服动作）；别的筛选下标题旁的数更大，给一个跳到待处理的入口说清两个数的关系
   const todo = taskCount(useDashboardTasks().data?.items, 'tickets_open')
   const filterLabel = FILTERS.find(([v]) => v === filter)?.[1] ?? ''
@@ -123,7 +126,7 @@ export function Queue({
           <Empty
             bare
             title="工单队列读取失败"
-            description={q.error.message}
+            description={readRef ? `${q.error.message}（排障编号 ${readRef}）` : q.error.message}
             action={
               <Button size="sm" onClick={() => void q.refetch()}>
                 重试

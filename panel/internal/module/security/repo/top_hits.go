@@ -19,6 +19,7 @@ func (r *Repo) TopHitIPs(ctx context.Context, since time.Time, verdicts []string
 		SELECT ip AS key, count(*) AS n, max(at) AS last
 		  FROM guard_events
 		 WHERE at >= ? AND verdict IN ? AND ip <> ''
+               AND ip !~* '^(127\.|::1$|::ffff:127\.|0:0:0:0:0:0:0:1$)'
 		 GROUP BY ip
 		 ORDER BY n DESC, last DESC
 		 LIMIT ?`, since, verdicts, limit).Scan(&rows).Error

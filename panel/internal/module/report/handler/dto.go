@@ -209,9 +209,11 @@ type taskIntegrity struct {
 }
 
 type taskIntegrityCheck struct {
-	Code      string    `json:"code"`
-	Count     int64     `json:"count"`
-	CheckedAt time.Time `json:"checked_at"`
+	Code         string     `json:"code"`
+	Count        int64      `json:"count"`
+	CheckedAt    time.Time  `json:"checked_at"`
+	FailingSince *time.Time `json:"failing_since"` // 这一段违例从哪次巡检开始；没有违例为 null
+	AckedAt      *time.Time `json:"acked_at"`      // 管理员确认的时刻；没确认为 null（已确认的不算「要处理」）
 }
 
 type systemStatusResponse struct {
@@ -456,7 +458,7 @@ func tasksFrom(t service.Tasks) (tasksResponse, error) {
 	}
 	checks := make([]taskIntegrityCheck, len(t.Integrity))
 	for i, c := range t.Integrity {
-		checks[i] = taskIntegrityCheck{Code: c.Code, Count: c.Count, CheckedAt: c.CheckedAt}
+		checks[i] = taskIntegrityCheck{Code: c.Code, Count: c.Count, CheckedAt: c.CheckedAt, FailingSince: c.FailingSince, AckedAt: c.AckedAt}
 	}
 	items := []any{
 		taskTicketsOpen{

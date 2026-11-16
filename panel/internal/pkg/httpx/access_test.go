@@ -123,6 +123,10 @@ func TestCanceledRequestIsDebugAndClassified(t *testing.T) {
 	if access[0].Level != zap.InfoLevel {
 		t.Fatalf("canceled 5xx access level=%v, want info", access[0].Level)
 	}
+	// 没送到的 5xx 按 499 记，实际写出的码留在 resp_status（按 5xx 统计时不算它）。
+	if m := access[0].ContextMap(); m["status"] != int64(499) || m["resp_status"] != int64(500) {
+		t.Fatalf("canceled 5xx access status=%v resp_status=%v, want 499 / 500", m["status"], m["resp_status"])
+	}
 }
 
 func TestDeadlineRequestIsClassified(t *testing.T) {
@@ -147,9 +151,12 @@ func TestDeadlineRequestIsClassified(t *testing.T) {
 	if failed := logs.FilterMessage("request failed").All(); len(failed) != 1 || failed[0].Level != zap.ErrorLevel {
 		t.Fatalf("deadline failure logs=%v, want one error entry", failed)
 	}
-	// 到期是服务端的问题，访问行照旧记 ERROR。
+	// 到期是服务端的问题，访问行照旧记 ERROR，状态码照实记。
 	if access[0].Level != zap.ErrorLevel {
 		t.Fatalf("deadline access level=%v, want error", access[0].Level)
+	}
+	if m := access[0].ContextMap(); m["status"] != int64(504) || m["resp_status"] != nil {
+		t.Fatalf("deadline access status=%v resp_status=%v, want 504 / absent", m["status"], m["resp_status"])
 	}
 }
 

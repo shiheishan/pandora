@@ -103,8 +103,8 @@ h1{font-size:20px;margin:8px 0 2px}
 <h1>{{if .Label}}{{.Label}}{{else}}{{.SiteName}}{{end}}</h1>
 <div class="sub">{{.PlanName}}</div>
 <section class="card">
-{{if .HasTotal}}<div class="row"><span>已用 {{.UsedText}} / {{.TotalTxt}}</span><span>到期 {{.ExpireText}}</span></div><div class="bar"><i data-pct="{{.Percent}}" id="pct"></i></div>
-{{else}}<div class="row"><span>已用 {{.UsedText}}，不限量</span><span>到期 {{.ExpireText}}</span></div>{{end}}
+{{if .HasTotal}}<div class="row"><span>已用 {{.UsedText}} / {{.TotalTxt}}</span><span>{{if .Pending}}{{.ExpireText}}{{else}}到期 {{.ExpireText}}{{end}}</span></div><div class="bar"><i data-pct="{{.Percent}}" id="pct"></i></div>
+{{else}}<div class="row"><span>已用 {{.UsedText}}，不限量</span><span>{{if .Pending}}{{.ExpireText}}{{else}}到期 {{.ExpireText}}{{end}}</span></div>{{end}}
 {{if .Expired}}<div class="warn">订阅已到期，续费后原链接自动恢复。{{if .RenewURL}} <a href="{{.RenewURL}}">去续费</a>{{end}}</div>{{end}}
 </section>
 <section class="card">
@@ -129,13 +129,14 @@ var APP={
  'clash-meta-android':{n:'Clash Meta for Android',note:'最常用',go:function(u,m){return 'clash://install-config?url='+enc(u)+'&name='+enc(m)}},
  'shadowrocket':{n:'Shadowrocket',note:'小火箭，最常用',go:function(u,m){return 'shadowrocket://add/sub://'+btoa(u)+'?remark='+enc(m)}},
  'stash':{n:'Stash',note:'界面简单',go:function(u,m){return 'stash://install-config?url='+enc(u)+'&name='+enc(m)}},
+ 'nextin':{n:'星拓 Nextin',note:'',go:function(u){return 'nextin://install-config?url='+enc(u)}},
  'hiddify':{n:'Hiddify',note:'一键连接',go:function(u,m){return 'hiddify://import/'+u+'#'+enc(m)}},
  'sing-box':{n:'sing-box',note:'',go:function(u,m){return 'sing-box://import-remote-profile?url='+enc(u)+'#'+enc(m)}}
 };
 var DEV=[
- {k:'ios',n:'iPhone / iPad',apps:['shadowrocket','stash','sing-box'],store:'在 App Store 搜索对应名称下载。'},
+ {k:'ios',n:'iPhone / iPad',apps:['shadowrocket','stash','nextin','sing-box'],store:'在 App Store 搜索对应名称下载。'},
  {k:'android',n:'安卓手机',apps:['clash-meta-android','hiddify','sing-box'],store:'在应用商店或 App 官网下载。'},
- {k:'mac',n:'Mac',apps:['clash-verge','hiddify','stash','sing-box'],store:'到 App 官网下载。'},
+ {k:'mac',n:'Mac',apps:['clash-verge','hiddify','stash','nextin','sing-box'],notes:{nextin:'只支持 M 系列芯片的 Mac'},store:'到 App 官网下载（Stash、星拓在 App Store）。'},
  {k:'windows',n:'Windows',apps:['clash-verge','hiddify','sing-box'],store:'到 App 官网下载。'}
 ];
 function guess(){var u=navigator.userAgent;
@@ -152,7 +153,8 @@ function show(k){
  DEV.forEach(function(x){var b=document.createElement('button');b.type='button';b.textContent=x.n;b.setAttribute('aria-pressed',x.k===k);b.onclick=function(){show(x.k)};tabs.appendChild(b)});
  d.apps.forEach(function(s){var a=APP[s],r=document.createElement('div');r.className='app';
   var t=document.createElement('div'),b=document.createElement('b');b.textContent=a.n;t.appendChild(b);
-  if(a.note){var m=document.createElement('small');m.textContent=a.note;t.appendChild(m)}
+  var nt=(d.notes&&d.notes[s])||a.note;
+  if(nt){var m=document.createElement('small');m.textContent=nt;t.appendChild(m)}
   var go=document.createElement('a');go.className='btn';go.textContent='一键导入';go.href=a.go(link,name);go.onclick=function(){send('open:'+s)};
   r.appendChild(t);r.appendChild(go);box.appendChild(r)});
  document.getElementById('store').textContent=d.store+' 点「一键导入」没反应，说明还没装，装好后再点；或者用下面的链接手动添加。';

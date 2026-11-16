@@ -71,10 +71,22 @@ function IPBody({ p, onOpen }: { p: IPProfile; onOpen: (t: ProfileTarget) => voi
       <Card title="客户端" flush>
         <p className={css.reasonRow}>{p.families.length ? p.families.map((f) => `${f.name} ${f.n}`).join(' · ') : '没有记录'}</p>
       </Card>
+      {p.gateway_history.length > 0 && <GatewayHistoryCard rows={p.gateway_history} onOpen={onOpen} />}
       {p.node && <NodeIPCard node={p.node} onOpen={onOpen} />}
       <EventList events={p.events} />
     </div>
   )
+}
+
+function GatewayHistoryCard({ rows, onOpen }: { rows: IPProfile['gateway_history']; onOpen: (t: ProfileTarget) => void }) {
+  return <Card title="七七云网关历史" subtitle="只读归档，不参与当前风控" flush>
+    <Table label="IP 网关历史" rows={rows} rowKey={(r) => r.source_id} columns={[
+      { key: 'at', header: '时间', width: '140px', render: (r) => <span className={css.mono}>{formatDateTime(r.at)}</span> },
+      { key: 'kind', header: '类型', width: '90px', render: (r) => r.kind },
+      { key: 'account', header: '账号', render: (r) => r.user_id ? <button type="button" className={css.link} onClick={() => onOpen({ kind: 'account', key: r.user_id! })}>查看账号</button> : '未关联' },
+      { key: 'summary', header: '记录', render: (r) => r.summary },
+    ]} />
+  </Card>
 }
 
 function EventList({ events }: { events: IPProfile['events'] }) {
@@ -168,6 +180,7 @@ function AccountBody({ p, onOpen }: { p: AccountProfile; onOpen: (t: ProfileTarg
         />
       </Card>
       {p.node && <NodeUsageCards node={p.node} onOpen={onOpen} />}
+      {p.gateway_history.length > 0 && <GatewayHistoryCard rows={p.gateway_history} onOpen={onOpen} />}
       {p.logins.length > 0 && <LoginSourcesCard logins={p.logins} />}
       <Card title="每日拉取" subtitle="最近 31 天" flush>
         <Table<AccountProfile['daily'][number]>

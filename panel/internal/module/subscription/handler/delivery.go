@@ -16,9 +16,6 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
 )
 
-// minRotateReason 是后台换链接原因的最少字数。
-const minRotateReason = 5
-
 // maxRevealReason 是后台复制订阅链接时选填原因的最多字数（与审计原因同上限）。
 const maxRevealReason = 200
 
@@ -85,7 +82,7 @@ func (h *Handler) mySubscriptionUsage(c *gin.Context) {
 	httpx.OK(c, toUsageResponse(u))
 }
 
-// adminRotateLink 是后台替用户换链接：要写原因（进审计），回应里没有新链接。
+// adminRotateLink 是后台替用户换链接：原因选填（≤200 字，service 校验，进审计），回应里没有新链接。
 func (h *Handler) adminRotateLink(c *gin.Context) {
 	id, ok := subID(c)
 	if !ok {
@@ -97,10 +94,6 @@ func (h *Handler) adminRotateLink(c *gin.Context) {
 		return
 	}
 	reason := strings.TrimSpace(req.Reason)
-	if utf8.RuneCountInString(reason) < minRotateReason {
-		httpx.Fail(c, errs.Invalid(map[string]string{"reason": "请写清为什么要换这条订阅链接，至少 5 个字。这条会进审计"}))
-		return
-	}
 	res, err := h.svc.AdminRotate(c.Request.Context(), id, reason)
 	if err != nil {
 		httpx.Fail(c, err)
@@ -205,10 +198,6 @@ func (h *Handler) adminTerminate(c *gin.Context) {
 		return
 	}
 	reason := strings.TrimSpace(req.Reason)
-	if utf8.RuneCountInString(reason) < minRotateReason {
-		httpx.Fail(c, errs.Invalid(map[string]string{"reason": "请写清为什么要终止这份订阅，至少 5 个字。这条会进审计"}))
-		return
-	}
 	res, err := h.svc.AdminTerminate(c.Request.Context(), id, reason)
 	if err != nil {
 		httpx.Fail(c, err)

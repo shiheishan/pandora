@@ -133,7 +133,7 @@ function overview() {
   return {
     signer_ready: true,
     bundle: b,
-    policy: { ...policy, intel_loaded: true, gate_ok: gate.gate_ok, gate_reasons: gate.gate_reasons },
+    policy: { ...policy, intel_loaded: true, gate_ok: gate.gate_ok, gate_reasons: gate.gate_reasons, risk_level: gate.risk_level },
     greylist: {
       ...greyPolicy,
       rules: greyPolicy.mode === 'off' ? 0 : GREY_RULES,
@@ -272,11 +272,29 @@ async function revoke(ctx: MockContext): Promise<MockResult> {
   return { status: 204 }
 }
 
+const RISK_NAMES: Record<number, string> = { 1: '可以启用', 2: '注意', 3: '警告', 4: '危险' }
+const RISK_CONFIRM_TEXT = '确认开启'
+
+/** 同 Go checkEnforceAck：1 级直接过；等级对不上 409；3 级起要原因；4 级还要确认语 */
+function checkEnforceAck(level: number, ack: { level: number; confirmText: string }, note: string): MockResult | null {
+  if (level <= 1) return null
+  if (ack.level !== level) return err(409, 'conflict', `现在的风险等级是 ${level} 级（${RISK_NAMES[level]}），请按这个等级重新确认`)
+  const fields: Record<string, string> = {}
+  if (level >= 3 && note.trim() === '') fields.note = '风险等级为警告及以上，必须写开启原因'
+  if (level === 4 && ack.confirmText.trim() !== RISK_CONFIRM_TEXT) fields.confirm_text = `请输入「${RISK_CONFIRM_TEXT}」`
+  return Object.keys(fields).length > 0 ? err(422, 'validation_failed', '请求参数不合法', fields) : null
+}
+
 async function putPolicy(ctx: MockContext): Promise<MockResult> {
   const body = await ctx.body()
   if (!body) return err(400, 'bad_request', '请求体不是合法 JSON')
-  const unknown = Object.keys(body).find((k) => !['key', 'mode', 'note'].includes(k))
+  const unknown = Object.keys(body).find((k) => !['key', 'mode', 'note', 'ack_level', 'confirm_text'].includes(k))
   if (unknown) return err(400, 'bad_request', `未知字段 ${unknown}`)
+  // 同 Go policyRequest：ack_level 是整数、confirm_text 是字符串，类型不对是 JSON 解码失败
+  if ((body.ack_level !== undefined && !Number.isInteger(body.ack_level)) || (body.confirm_text !== undefined && typeof body.confirm_text !== 'string')) {
+    return err(400, 'bad_request', '请求体不是合法的 JSON')
+  }
+  const ack = { level: (body.ack_level as number | undefined) ?? 0, confirmText: (body.confirm_text as string | undefined) ?? '' }
   const fields: Record<string, string> = {}
   const key = body.key === undefined ? 'cn_datacenter' : body.key
   if (key !== 'cn_datacenter' && key !== 'greylist') fields.key = '只能是 cn_datacenter 或 greylist'
@@ -286,18 +304,19 @@ async function putPolicy(ctx: MockContext): Promise<MockResult> {
   if ([...note].length > NOTE_MAX) fields.note = '原因最多 200 字'
   if (Object.keys(fields).length > 0) return err(422, 'validation_failed', '请求参数不合法', fields)
   if (key === 'greylist') {
-    const same = { key, mode: greyPolicy.mode, revision: greyPolicy.revision, note: greyPolicy.note, updated_at: greyPolicy.updated_at, intel_loaded: true, gate_ok: true, gate_reasons: [] as string[] }
+    const same = { key, mode: greyPolicy.mode, revision: greyPolicy.revision, note: greyPolicy.note, updated_at: greyPolicy.updated_at, intel_loaded: true, gate_ok: true, gate_reasons: [] as string[], risk_level: 0 }
     if (mode === greyPolicy.mode) return { status: 200, body: same }
     Object.assign(greyPolicy, { mode, note, revision: greyPolicy.revision + 1, updated_at: new Date().toISOString() })
     bump()
     recordAdminAudit(ctx, { action: 'node.defense_policy.update', resource_type: 'node_defense_policy', resource_id: null, reason: note })
     return { status: 200, body: { ...same, mode, revision: greyPolicy.revision, note, updated_at: greyPolicy.updated_at } }
   }
-  const out = { key: policy.key, mode: policy.mode, revision: policy.revision, note: policy.note, updated_at: policy.updated_at, intel_loaded: false, gate_ok: false, gate_reasons: [] as string[] }
+  // PUT 的回包同 Go policyFrom：没有门禁与风险读数（gate_ok false、risk_level 0）
+  const out = { key: policy.key, mode: policy.mode, revision: policy.revision, note: policy.note, updated_at: policy.updated_at, intel_loaded: false, gate_ok: false, gate_reasons: [] as string[], risk_level: 0 }
   if (mode === policy.mode) return { status: 200, body: out }
   if (mode === 'enforce') {
-    const gate = replay()
-    if (!gate.gate_ok) return err(409, 'conflict', `误判回放还没通过，不能切到 enforce：${gate.gate_reasons.join('；')}`)
+    const refused = checkEnforceAck(replay().risk_level, ack, note)
+    if (refused) return refused
   }
   Object.assign(policy, { mode, note, revision: policy.revision + 1, updated_at: new Date().toISOString() })
   bump()

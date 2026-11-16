@@ -318,3 +318,29 @@
     font-size: 19px;
   }
 }
+
+/* 「要处理」分节标题右侧的「巡检明细」：与分节里的箭头链接同样式，是按钮（打开抽屉） */
+.extraBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.extraBtn:hover {
+  color: var(--text);
+}
+
+.extraBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-tag);
+}

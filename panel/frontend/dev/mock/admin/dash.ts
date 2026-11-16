@@ -1,5 +1,6 @@
 import type { MockContext, MockModule } from '../types.ts'
 import { stalePendingCount } from './billing-store.ts'
+import { recordAdminAudit } from './security.ts'
 import { certAttentionSummary, nodeTrafficRows, offlineNodes, reportNodeCounts } from './nodes.ts'
 
 // ---------------------------------------------------------------------------
@@ -109,9 +110,20 @@ const INTEGRITY_CODES = [
   'subscription_expire_overdue',
   'subscription_close_overdue',
   'node_retired_runtime',
+  'server_offline_long',
   'subscription_no_serving_node',
   'plan_name_traffic_mismatch',
 ]
+
+// 巡检结果（照 report/service/integrity.go）：两台服务器长时间离线在报，其余为 0；已确认的记 acked_at
+const INTEGRITY_FAILING: Record<string, number> = { server_offline_long: 2 }
+const integrityFailingSince = new Date(Date.now() - 2 * 86400_000).toISOString()
+const integrityAcked = new Map<string, string>()
+
+function integrityCheck(code: string, checkedAt: string) {
+  const count = INTEGRITY_FAILING[code] ?? 0
+  return { code, count, checked_at: checkedAt, failing_since: count > 0 ? integrityFailingSince : null, acked_at: integrityAcked.get(code) ?? null }
+}
 
 function isInt(raw: string | null): boolean {
   return raw !== null && /^-?\d+$/.test(raw)
@@ -129,10 +141,28 @@ export const dash: MockModule = {
         // 与订单假后端同一份数据：待支付筛选里能看到这几张
         { kind: 'orders_pending_stale', count: stalePendingCount(1800 * 1000), threshold_seconds: 1800 },
         { kind: 'notifications_backlog', queued: BACKLOG.counts.ready + BACKLOG.counts.scheduled, failed_total: BACKLOG.counts.failed_total, backlog_state: BACKLOG.backlog_state },
-        // 数据巡检：九项都是 0（有违例时总览待办才出第四格「数据巡检」）
-        { kind: 'integrity', checks: INTEGRITY_CODES.map((code) => ({ code, count: 0, checked_at: checkedAt })) },
+        // 数据巡检：服务器长时间离线 2 台在报，其余为 0（有没确认的违例时总览待办才出第四格「数据巡检」）
+        { kind: 'integrity', checks: INTEGRITY_CODES.map((code) => integrityCheck(code, checkedAt)) },
       ]
       ctx.send(200, { as_of: new Date().toISOString(), items })
+    },
+
+    // 巡检「已确认」（照 report/service/integrity_ack.go）：不认识的代号 404、没有违例 409、重复确认 / 取消没确认的不写不审计
+    'POST /v1/dashboard/integrity/:code/ack': (ctx) => {
+      const code = ctx.params.code ?? ''
+      if (!INTEGRITY_CODES.includes(code)) return ctx.send(404, { error: { code: 'not_found', message: '不存在或已删除' } })
+      if (!(INTEGRITY_FAILING[code] ?? 0)) return ctx.send(409, { error: { code: 'conflict', message: '这一项现在没有违例，不用确认' } })
+      if (!integrityAcked.has(code)) {
+        integrityAcked.set(code, new Date().toISOString())
+        recordAdminAudit(ctx, { action: 'integrity.acked', resource_type: 'integrity_check', resource_id: null })
+      }
+      ctx.send(204)
+    },
+    'DELETE /v1/dashboard/integrity/:code/ack': (ctx) => {
+      const code = ctx.params.code ?? ''
+      if (!INTEGRITY_CODES.includes(code)) return ctx.send(404, { error: { code: 'not_found', message: '不存在或已删除' } })
+      if (integrityAcked.delete(code)) recordAdminAudit(ctx, { action: 'integrity.unacked', resource_type: 'integrity_check', resource_id: null })
+      ctx.send(204)
     },
 
     'GET /v1/dashboard/backlog/notifications': (ctx) => {

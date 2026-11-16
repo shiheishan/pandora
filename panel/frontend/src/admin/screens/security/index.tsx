@@ -25,6 +25,7 @@ import { AccessTab } from './AccessTab'
 import { AlertsTab } from './AlertsTab'
 import { AuditTab } from './AuditTab'
 import { HomeOverview } from './HomeOverview'
+import { GatewayHistoryTab } from './GatewayHistoryTab'
 import { RiskTab } from './RiskTab'
 import { SwitchesTab } from './SwitchesTab'
 import { TraceTab as RankingTab } from './TraceTab'
@@ -69,6 +70,8 @@ function body(tab: string, sub: string | null) {
       return <AccessTab />
     case 'logs/alerts':
       return <AlertsTab />
+    case 'logs/history':
+      return <GatewayHistoryTab />
     case 'protect/sub':
       return <SubscriptionTab />
     default:

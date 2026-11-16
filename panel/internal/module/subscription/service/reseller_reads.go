@@ -60,7 +60,8 @@ type ResellerPage struct {
 // ResellerCounts 是分销中心概览的各状态份数。
 type ResellerCounts = repo.ResellerCounts
 
-// ResellerFilter 是分销中心列表的筛选：Q 按备注包含匹配；State 见 ResellerItem.State，空 = 全部。
+// ResellerFilter 是分销中心列表的筛选：Q 按备注包含匹配，或是一条当前有效的链接（裸令牌也行）；State 见 ResellerItem.State，空 = 全部。
+// TokenHash 由 ResellerSubscriptions 按 Q 自己算，调用方不填。
 type ResellerFilter = repo.ResellerFilter
 
 // resellerBase 取分销专用组的稳定域名；没有组回 false。
@@ -104,6 +105,12 @@ func (s *Service) ResellerSubscriptions(ctx context.Context, owner uuid.UUID, f 
 	}
 	f.Offset = max(f.Offset, 0)
 	f.Q = strings.TrimSpace(f.Q)
+	// 搜索词也可以是整条链接或裸令牌（客户拿链接来问是哪一份），同「按链接续费」只认当前有效的链接
+	f.TokenHash = nil
+	if token := tokenFromLink(f.Q); len(token) >= minTokenLen {
+		sum := sha256.Sum256([]byte(token))
+		f.TokenHash = sum[:]
+	}
 	d, err := s.needDelivery()
 	if err != nil {
 		return ResellerPage{}, err

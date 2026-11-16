@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { formatCount, formatDateTime, relativeTime } from '../../../core/format'
 import { Button, Card, QueryView, StatStrip, Table, Tag, type TableColumn } from '../../../ui'
 import { Callout } from '../../kit'
+import { gateSummary } from './exempt'
 import { nodeModeLabel } from './logic'
 import { useRules } from './queries'
 import { ConfirmRuleModal, GreylistModal, PolicyModal, RevokeRuleModal, RuleModal } from './RulesModals'
@@ -77,6 +78,7 @@ function RulesBody({ v, onDialog }: { v: RulesOverview; onDialog: (d: Dialog) =>
 function PolicyCard({ v, onEdit }: { v: RulesOverview; onEdit: () => void }) {
   const p = v.policy
   const b = v.bundle
+  const gate = gateSummary(p)
   return (
     <Card
       title="国内机房策略"
@@ -101,7 +103,8 @@ function PolicyCard({ v, onEdit }: { v: RulesOverview; onEdit: () => void }) {
     >
       <div className={css.rowDesc}>{policySummary(p, b)}</div>
       <div className={css.noteQuiet}>
-        启用门禁：{p.gate_ok ? '已通过，可以切到“强制执行”。' : p.gate_reasons.length > 0 ? p.gate_reasons.join('；') : '暂不能启用。'}
+        开启风险：<Tag tone={gate.tone}>{gate.label}</Tag>{' '}
+        {p.gate_ok ? '门禁已通过，可以直接切到“强制执行”。' : `门禁没过也能手动开，按等级确认${p.gate_reasons.length > 0 ? `：${p.gate_reasons.join('；')}` : ''}。`}
         {p.note && ` 最近一次修改的原因：${p.note}`}
       </div>
     </Card>

@@ -156,7 +156,7 @@ nodeapi/                         buf 生成的 Go 代码，单独的 Go module�
 | appearance | site_themes、site_slots | 主题和槽位 |
 | webhook（原 plugin） | plugin_hooks、plugin_hook_deliveries | 插件钩子 |
 | audit | audit_events、ip_cluster_reviews | 审计写入与查询、风控聚类复核 |
-| security | guard_events、guard_login_sources、guard_probe_daily、guard_pull_daily、guard_rule_hits、guard_rules、guard_verdicts（2026-11-12 由 guard 模块改名，表名不改）；node_defense_settings、node_defense_group_settings、node_defense_policies、node_defense_rules、node_defense_exemptions、node_defense_bundle、node_defense_signing_key、node_defense_status、node_defense_hourly、node_defense_daily、node_defense_watermarks、node_defense_auth_sources、node_defense_observation（节点防御，2026-11-12 批 4.5b 从 node 迁入，表名不改） | 安全板块：订阅拉取与网站入口的守卫（名单、模式、风险评分与蜜罐、拦截事件）、登录来源、扫描探测统计、行为判定与案件、画像与溯源、告警；节点防御（入账、开关与分组覆盖、规则与豁免、策略、规则包编译签发、决策、画像、告警、灰名单与 CrowdSec）。往节点推开关与规则包在 node 的会话层 |
+| security | guard_events、guard_login_sources、guard_probe_daily、guard_pull_daily、guard_rule_hits、guard_rules、guard_verdicts（2026-11-12 由 guard 模块改名，表名不改）；node_defense_settings、node_defense_group_settings、node_defense_policies、node_defense_rules、node_defense_exemptions、node_defense_own_sources、node_defense_bundle、node_defense_signing_key、node_defense_status、node_defense_hourly、node_defense_daily、node_defense_watermarks、node_defense_auth_sources、node_defense_observation（节点防御，2026-11-12 批 4.5b 从 node 迁入，表名不改） | 安全板块：订阅拉取与网站入口的守卫（名单、模式、风险评分与蜜罐、拦截事件）、登录来源、扫描探测统计、行为判定与案件、画像与溯源、告警；节点防御（入账、开关与分组覆盖、规则与豁免、策略、规则包编译签发、决策、画像、告警、灰名单与 CrowdSec）。往节点推开关与规则包在 node 的会话层 |
 | idempotency | idempotency_keys | Claim、Complete、Replay |
 | report | activity_daily、revenue_report_adjustments、integrity_checks | 看板、营收报表与数据巡检结果；其余数据一律调属主 service 的聚合读接口（巡检的检查也是属主 service 的只读方法） |
 

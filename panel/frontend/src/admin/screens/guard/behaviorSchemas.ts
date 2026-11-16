@@ -101,6 +101,8 @@ const nodeSourceSchema = z.object({
   band: z.string(),
   score: z.number().int(),
 })
+const gatewayHistoryRefSchema = z.object({ source_id: z.string(), kind: z.string(), at: z.string(), user_id: z.string().nullable(), ip: z.string(), summary: z.string() })
+
 const netSchema = z.object({ kind: z.string(), confidence: z.string(), asn: z.number(), as_name: z.string(), country: z.string(), domestic: z.boolean() })
 const countSchema = z.object({ name: z.string(), n: z.number().int() })
 const dayCountSchema = z.object({ day: z.string(), n: z.number().int() })
@@ -139,6 +141,7 @@ export const ipProfileResponse = z.object({
       holders: z.array(z.object({ user_id: z.string(), email: z.string(), nodes: z.number().int(), days: z.number().int(), hits: z.number().int(), first: z.string(), last: z.string() })),
     })
     .nullable(),
+  gateway_history: z.array(gatewayHistoryRefSchema),
 })
 export type IPProfile = z.output<typeof ipProfileResponse>
 
@@ -158,6 +161,7 @@ export const accountProfileResponse = z.object({
       flagged: z.array(nodeSourceSchema),
     })
     .nullable(),
+  gateway_history: z.array(gatewayHistoryRefSchema),
   logins: z.array(
     z.object({
       asn: z.number().int(),

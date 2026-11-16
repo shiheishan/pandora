@@ -62,21 +62,31 @@ type IPAccount struct {
 }
 
 // IPProfile 是一个来源 IP 的画像。
-type IPProfile struct {
+type GatewayHistoryRef struct {
+	SourceID string
+	Kind     string
+	At       time.Time
+	UserID   *uuid.UUID
 	IP       string
-	Net      NetInfo
-	Pulls    int
-	Failures int
-	First    time.Time
-	Last     time.Time
-	Accounts []IPAccount
-	Families []Count
-	Daily    []DayCount
-	Events   []Event
-	Listed   string      // allow / deny / 空：订阅范围的名单里有没有这个地址
-	Owner    string      // 归属单位（纯真库），没有数据时为空
-	Geo      GeoView     // 归属地（国家、省、城市、运营商）；IPv6 与海外 IPv4 由外部库兜底，没有数据时全空
-	Node     *NodeIPView // 节点侧：防御现状与用过它的账号；没装配或没有记录为 nil
+	Summary  string
+}
+
+type IPProfile struct {
+	IP             string
+	Net            NetInfo
+	Pulls          int
+	Failures       int
+	First          time.Time
+	Last           time.Time
+	Accounts       []IPAccount
+	Families       []Count
+	Daily          []DayCount
+	Events         []Event
+	Listed         string      // allow / deny / 空：订阅范围的名单里有没有这个地址
+	Owner          string      // 归属单位（纯真库），没有数据时为空
+	Geo            GeoView     // 归属地（国家、省、城市、运营商）；IPv6 与海外 IPv4 由外部库兜底，没有数据时全空
+	Node           *NodeIPView // 节点侧：防御现状与用过它的账号；没装配或没有记录为 nil
+	GatewayHistory []GatewayHistoryRef
 }
 
 func topCounts(m map[string]int, n int) []Count {
@@ -113,7 +123,7 @@ func dailyCounts(rows []FetchRow, loc *time.Location) []DayCount {
 	return out
 }
 
-// IPProfileOf 画一个来源 IP：网络性质、拉取次数、出现过的账号、客户端、每天次数、防御事件、名单状态。
+// IPProfileOf 画一个来源 IP：网络性质、拉取次数、出现过的账号、客户端、每天次数、防御事件、历史归档与名单状态。
 func (s *Service) IPProfileOf(ctx context.Context, ip string) (IPProfile, error) {
 	addr, err := netip.ParseAddr(strings.TrimSpace(ip))
 	if err != nil {
@@ -123,6 +133,9 @@ func (s *Service) IPProfileOf(ctx context.Context, ip string) (IPProfile, error)
 		return IPProfile{}, errs.New(errs.Unavailable)
 	}
 	addr = addr.Unmap()
+	if addr.IsLoopback() {
+		return IPProfile{}, errs.Invalid(map[string]string{"ip": "回环地址没有记录真实访客来源，不能据此关联账号"})
+	}
 	out := IPProfile{IP: addr.String()}
 	if s.class != nil {
 		out.Net = netInfo(s.class.ClassifySource(ctx, addr))
@@ -137,6 +150,13 @@ func (s *Service) IPProfileOf(ctx context.Context, ip string) (IPProfile, error)
 	rows, err := s.behavior.FetchByIP(ctx, out.IP, s.clock().Add(-ipProfileDays*24*time.Hour), profileRows)
 	if err != nil {
 		return IPProfile{}, err
+	}
+	refs, err := s.repo.GatewayHistoryRefsByIP(ctx, out.IP, 100)
+	if err != nil {
+		return IPProfile{}, err
+	}
+	for _, ref := range refs {
+		out.GatewayHistory = append(out.GatewayHistory, GatewayHistoryRef{SourceID: ref.SourceID, Kind: ref.Kind, At: ref.At, UserID: ref.UserID, IP: ref.IP, Summary: ref.Summary})
 	}
 	type acc struct {
 		pulls int
@@ -211,18 +231,19 @@ type AccountIP struct {
 	Last  time.Time
 }
 
-// AccountProfile 是一个账号的画像。
+// AccountProfile 是一个账号的画像，含网关历史轻量引用。
 type AccountProfile struct {
-	UserID   uuid.UUID
-	Email    string
-	Verdict  *VerdictView
-	Cases    []Case
-	IPs      []AccountIP
-	Families []Count
-	Daily    []PullDay // 长期汇总，最近 90 天
-	Recent   []FetchRow
-	Node     *NodeUsage        // 节点侧使用；没装配为 nil
-	Logins   []LoginSourceView // 登录与注册来源（只有归类结果）
+	UserID         uuid.UUID
+	Email          string
+	Verdict        *VerdictView
+	Cases          []Case
+	IPs            []AccountIP
+	Families       []Count
+	Daily          []PullDay // 长期汇总，最近 90 天
+	Recent         []FetchRow
+	Node           *NodeUsage        // 节点侧使用；没装配为 nil
+	Logins         []LoginSourceView // 登录与注册来源（只有归类结果）
+	GatewayHistory []GatewayHistoryRef
 }
 
 // AccountProfileOf 画一个账号：判定与命中的规则、案件、用过的来源、客户端、每日拉取、最近的拉取。
@@ -231,6 +252,13 @@ func (s *Service) AccountProfileOf(ctx context.Context, userID uuid.UUID) (Accou
 		return AccountProfile{}, errs.New(errs.Unavailable)
 	}
 	out := AccountProfile{UserID: userID, Email: s.emailOf(ctx, userID)}
+	refs, err := s.repo.GatewayHistoryRefsByUser(ctx, userID, 100)
+	if err != nil {
+		return AccountProfile{}, err
+	}
+	for _, ref := range refs {
+		out.GatewayHistory = append(out.GatewayHistory, GatewayHistoryRef{SourceID: ref.SourceID, Kind: ref.Kind, At: ref.At, UserID: ref.UserID, IP: ref.IP, Summary: ref.Summary})
+	}
 	if v, err := s.repo.VerdictOf(ctx, userID); err != nil {
 		return AccountProfile{}, err
 	} else if v != nil {

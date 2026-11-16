@@ -303,7 +303,7 @@ describe('dashboard/tasks', () => {
   })
 
   it('数据巡检条目：每项 code / count / checked_at，旧的 ledger_drift 不再认', () => {
-    const integrity = { kind: 'integrity', checks: [{ code: 'ledger_drift', count: 2, checked_at: '2026-10-20T08:00:00Z' }] }
+    const integrity = { kind: 'integrity', checks: [{ code: 'ledger_drift', count: 2, checked_at: '2026-10-20T08:00:00Z', failing_since: '2026-10-20T07:30:00Z', acked_at: null }] }
     const nodeCerts = {
       kind: 'node_certs',
       count: 3,
@@ -316,6 +316,8 @@ describe('dashboard/tasks', () => {
     expect(tasksSchema.safeParse({ ...payload, items: [{ kind: 'integrity', checks: [] }] }).success).toBe(true)
     expect(tasksSchema.safeParse({ ...payload, items: [{ kind: 'integrity', checks: [{ code: 'ledger_drift', count: -1, checked_at: 'x' }] }] }).success).toBe(false)
     expect(tasksSchema.safeParse({ ...payload, items: [{ kind: 'integrity', checks: [{ code: 'ledger_drift', count: 1 }] }] }).success).toBe(false)
+    // 确认字段 Go 恒回（null 不省略），缺了判为不符约定
+    expect(tasksSchema.safeParse({ ...payload, items: [{ kind: 'integrity', checks: [{ code: 'ledger_drift', count: 1, checked_at: 'x', failing_since: null }] }] }).success).toBe(false)
     expect(tasksSchema.safeParse({ ...payload, items: [{ kind: 'ledger_drift', count: 0 }] }).success).toBe(false)
   })
 

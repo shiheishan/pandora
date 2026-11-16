@@ -3,6 +3,10 @@ package service
 // 订阅导入页：用浏览器打开订阅链接时看到的页面（Xboard 同类的「一键导入」）。
 // 认证与拉取同一套（失败一律 ErrPullDenied，handler 回伪装 404），但不渲染节点、不占拉取限流额度、不写拉取日志：
 // 打开页面不是一次订阅拉取，混进去会让「在线设备」「来源数」之类的统计失真。
+//
+// 分销订阅（用户 11-14「批量生成的链接打不开」）也给导入页，但不露站点（与拉取同一口径）：标题与配置名用分销商品牌名
+// （没设用套餐名），不显示分销商记的备注，没有续费入口，链接只取分销专用域名组（没配就当不存在）；
+// 待激活的不写占位到期日，写「第一次在 App 里更新后开始计时」。打开页面不算第一次使用、不激活。
 
 import (
 	"context"
@@ -33,6 +37,7 @@ type ImportView struct {
 	Expire      time.Time
 	ExpireText  string
 	Expired     bool
+	Pending     bool // 分销订阅待激活：ExpireText 是「从什么时候开始计时」，不是到期日
 }
 
 // ImportPage 认证后返回导入页内容。
@@ -47,8 +52,7 @@ func (s *Service) ImportPage(ctx context.Context, req ImportRequest) (ImportView
 	}
 	row, owner := auth.row, auth.owner
 	if row.Reseller {
-		// 分销订阅没有导入页：页面上有站点名与续费入口，客户会顺着找到我们。按不存在处理（伪装 404），也不算第一次使用
-		return ImportView{}, ErrPullDenied
+		return s.resellerImportPage(ctx, d, req, auth)
 	}
 	site, err := s.settings.Site(ctx)
 	if err != nil {
@@ -86,3 +90,48 @@ func (s *Service) ImportPage(ctx context.Context, req ImportRequest) (ImportView
 	}
 	return v, nil
 }
+
+// resellerImportPage 是分销订阅的导入页：只有分销商品牌名、套餐名、用量与到期，不带站点名、官网与零售域名、备注、续费入口。
+func (s *Service) resellerImportPage(ctx context.Context, d *Delivery, req ImportRequest, auth pullAuth) (ImportView, error) {
+	row := auth.row
+	ex, err := s.extras.get(ctx, d.Extras, extrasSource{s}, s.clock())
+	if err != nil {
+		return ImportView{}, err
+	}
+	link := subscribeURLFor(ex, true, auth.owner.UserGroupID, "", req.Prefix, auth.token)
+	if link == "" {
+		// 没配分销专用域名：不能回落主域名，按不存在处理
+		return ImportView{}, ErrPullDenied
+	}
+	site, err := s.settings.Site(ctx)
+	if err != nil {
+		return ImportView{}, err
+	}
+	name, err := s.profileNameOf(ctx, row, site.Name, s.clock())
+	if err != nil {
+		return ImportView{}, err
+	}
+	plans, err := s.catalog.PlansByIDs(ctx, []uuid.UUID{row.PlanID})
+	if err != nil {
+		return ImportView{}, err
+	}
+	info := userinfoOf(row)
+	v := ImportView{
+		SiteName:    name,
+		ProfileName: name,
+		PlanName:    plans[row.PlanID].Name,
+		Link:        link,
+		Used:        info.Download,
+		Total:       info.Total,
+		Expire:      shownEnd(row.PeriodEnd, row.Permanent),
+		ExpireText:  expireText(row.PeriodEnd, row.Permanent, siteLocation(site.Timezone)),
+		Expired:     auth.verdict == pullExpired,
+	}
+	if row.ActivationPending {
+		v.Expire, v.ExpireText, v.Pending = time.Time{}, resellerPendingExpireText, true
+	}
+	return v, nil
+}
+
+// resellerPendingExpireText 是待激活分销订阅在导入页上的到期说法：占位期末不是真的到期日。
+const resellerPendingExpireText = "第一次在 App 里更新后开始计时"

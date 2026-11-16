@@ -73,6 +73,8 @@ type store interface {
 	LockIntegrityCheck(ctx context.Context, code string) (model.IntegrityCheck, bool, error)
 	// SaveIntegrityCheck 按代号覆盖写一项巡检结果。
 	SaveIntegrityCheck(ctx context.Context, c model.IntegrityCheck) error
+	// SetIntegrityAck 确认（at 非空，确认到此刻的违例数与样例）或清掉确认（at 为空）。
+	SetIntegrityAck(ctx context.Context, code string, at *time.Time) error
 	// IntegrityChecks 读全部巡检结果。
 	IntegrityChecks(ctx context.Context) ([]model.IntegrityCheck, error)
 	// Ping 做一次 SELECT 1 往返。
@@ -120,6 +122,8 @@ type Subscriptions interface {
 type Nodes interface {
 	ServerDiagnostics(ctx context.Context, now time.Time) (nodesvc.ServerDiagnostics, error)
 	CheckRetiredRuntime(ctx context.Context) (integrity.Result, error)
+	// CheckLongOfflineServers 给巡检「服务器长时间离线」：在用的服务器超过门槛没心跳。
+	CheckLongOfflineServers(ctx context.Context, now time.Time) (integrity.Result, error)
 	ReportNodeCounts(ctx context.Context, now time.Time) (nodesvc.ReportNodeCounts, error)
 	OfflineNodes(ctx context.Context, now time.Time, sample int) (nodesvc.OfflineNodes, error)
 	CertAttentionNodes(ctx context.Context, now time.Time, sample int) (nodesvc.CertAttention, error)
