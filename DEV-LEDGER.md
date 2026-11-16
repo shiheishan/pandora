@@ -145,6 +145,7 @@
   - 同日 third_party 同步（用户「用这段空档把 third_party 同步做了」）：内核分支同步 Pandora `c3c21e988`（含 Fraw 空闲回收与降帧、M7 删 clientcore），`pandora_net.go` 的 hostnet 路径已改，分支本地提交 `7a4f6d9`（未推送）。验证：Windows amd64、linux arm64 编译，`go test -run Pandora`（adapter/outbound、listener/inbound）通过。Android 内嵌副本已同步成与分支一致（只剩它自己的 `test` 目录），两个 ABI 的 libclash.so 编译通过（产物只放 Temp，**没有替换 jniLibs 里的 .so**，Android 副本改动当时未提交）。
   - 用户「重编并提交」：Android 同步副本加两个 ABI 重编的 libclash.so（头文件未变）本地提交 `508dd5f`；Windows 随包内核换成 `v1.19.33-pandora.4`（分支 `7a4f6d9`，Verify-WindowsAssets 通过，`-v` 能启动）本地提交 `7605823`。都未推送。
   - 用户「重打 Android 调试包」「装到模拟器，确认能启动、能导入订阅」：x86_64 调试包重打成功（包内 libclash.so 大小与新编的一致，文件尾 362 字节不同，判断是打包时剥离符号，未另行证实）；装到模拟器后能启动，「更新订阅」向假后端发出请求，节点页列出 HY3、Fless、Fraw、原生 hysteria2 等节点及协议标签，应用进程在、内核无 error/panic 行。日志里 5 次 SIGSEGV 全是 MuMu 上 uiautomator 取界面树退出时的 Shutdown thread（脚本每次取界面树一次，已知现象），不是应用。**没有连接节点**，所以 Fraw 回收与降帧在设备上还没跑过；节点页的延迟是旧缓存。未做：新包连节点复验与真机复验，要用 bage11，等压测补跑完。
+- 11-16 用户「Fraw 跑模拟器」：x86_64 调试包（pandora.4 内核）连 bage11 新服务端（Pandora e02e50af3，含空闲回收）。Fraw DC：generate_204 5/5、UDP 64/1200 各 20/20、出口为节点；Fraw 媒体：同样 5/5、20/20、20/20；空闲约 100 秒后再测 3/3、20/20、20/20，应用日志无 panic/FATAL。**覆盖范围**：模拟器功能与空闲后恢复；没在设备上观测到回收日志（内核日志无 [Pandora] 行），回收只靠 11-16 主机实测；没测吞吐，真机未测。测完已断 VPN，bage11/bage9 测试进程与假后端已停。
   - 两端客户端已本地提交（未推送）：Android `105b992`（third_party 同步加两个 ABI 的 libclash.so，不含 .cxx 构建产物），Windows `08404df`（随包 mihomo v1.19.33-pandora.3，只含 manifest 与 mihomo.exe，工作区里 Cargo 等别的改动没动）。
 
 ## 2026-11-04 ～ 11-11 摘要（从归档提炼，细节去归档查）
