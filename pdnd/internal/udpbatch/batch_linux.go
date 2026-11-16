@@ -3,12 +3,14 @@
 package udpbatch
 
 import (
+	"errors"
 	"net"
 	"net/netip"
 	"os"
 	"sync"
 	"time"
 
+	"github.com/pion/transport/v5"
 	"golang.org/x/net/ipv4"
 	"golang.org/x/net/ipv6"
 )
@@ -267,3 +269,37 @@ func (c *batchConn) LocalAddr() net.Addr                { return c.udp.LocalAddr
 func (c *batchConn) SetDeadline(t time.Time) error      { return c.udp.SetDeadline(t) }
 func (c *batchConn) SetReadDeadline(t time.Time) error  { return c.udp.SetReadDeadline(t) }
 func (c *batchConn) SetWriteDeadline(t time.Time) error { return c.udp.SetWriteDeadline(t) }
+
+// 以下补齐 pion 的 transport.UDPConn（ICE 的主机候选经 ListenUDP 拿到的是它）。
+// 批量层只收发无连接的报文：Write（要求已 connect）与带控制信息的收发不支持，
+// ICE 的主机候选不使用这些。
+
+func (c *batchConn) RemoteAddr() net.Addr                             { return nil }
+func (c *batchConn) SetReadBuffer(n int) error                        { return c.udp.SetReadBuffer(n) }
+func (c *batchConn) SetWriteBuffer(n int) error                       { return c.udp.SetWriteBuffer(n) }
+func (c *batchConn) Read(b []byte) (int, error)                       { n, _, err := c.next(b); return n, err }
+func (c *batchConn) Write([]byte) (int, error)                        { return 0, errUnconnected }
+func (c *batchConn) WriteToUDP(b []byte, a *net.UDPAddr) (int, error) { return c.enqueue(b, a) }
+
+func (c *batchConn) ReadFromUDP(b []byte) (int, *net.UDPAddr, error) {
+	n, addr, err := c.next(b)
+	u, _ := addr.(*net.UDPAddr)
+	return n, u, err
+}
+
+func (c *batchConn) ReadMsgUDP(b, _ []byte) (int, int, int, *net.UDPAddr, error) {
+	n, u, err := c.ReadFromUDP(b)
+	return n, 0, 0, u, err
+}
+
+func (c *batchConn) WriteMsgUDP(b, oob []byte, a *net.UDPAddr) (int, int, error) {
+	if len(oob) != 0 {
+		return 0, 0, errUnconnected
+	}
+	n, err := c.enqueue(b, a)
+	return n, 0, err
+}
+
+var errUnconnected = errors.New("批量 UDP 层不支持已连接写与控制信息")
+
+var _ transport.UDPConn = (*batchConn)(nil)

@@ -18,3 +18,16 @@ func (n batchNet) ListenPacket(network, address string) (net.PacketConn, error) 
 	}
 	return Wrap(network, pc), nil
 }
+
+func (n batchNet) ListenUDP(network string, laddr *net.UDPAddr) (transport.UDPConn, error) {
+	conn, err := n.Net.ListenUDP(network, laddr)
+	if err != nil {
+		return nil, err
+	}
+	if udp, ok := conn.(*net.UDPConn); ok {
+		if b, ok := Wrap(network, udp).(transport.UDPConn); ok {
+			return b, nil
+		}
+	}
+	return conn, nil
+}

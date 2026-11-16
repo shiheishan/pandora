@@ -4,6 +4,7 @@ package udpbatch
 
 import (
 	"bytes"
+	"github.com/pion/transport/v5/stdnet"
 	"net"
 	"testing"
 	"time"
@@ -99,5 +100,37 @@ func TestBatchConnCloseUnblocksReadAndWrite(t *testing.T) {
 	}
 	if _, err := a.WriteTo([]byte("x"), &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 9}); err == nil {
 		t.Fatal("关闭后写应报错")
+	}
+}
+
+func TestNetWrapsListenPacketAndListenUDP(t *testing.T) {
+	std, err := stdnet.NewNet()
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := Net(std)
+	pc, err := n.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pc.Close()
+	if _, ok := pc.(*batchConn); !ok {
+		t.Fatalf("ListenPacket 返回 %T，应为批量层", pc)
+	}
+	uc, err := n.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer uc.Close()
+	if _, ok := uc.(*batchConn); !ok {
+		t.Fatalf("ListenUDP 返回 %T，应为批量层", uc)
+	}
+	if _, err := uc.WriteToUDP([]byte("hi"), pc.LocalAddr().(*net.UDPAddr)); err != nil {
+		t.Fatal(err)
+	}
+	_ = pc.SetReadDeadline(time.Now().Add(2 * time.Second))
+	buf := make([]byte, 16)
+	if n, _, err := pc.ReadFrom(buf); err != nil || string(buf[:n]) != "hi" {
+		t.Fatalf("n=%d err=%v", n, err)
 	}
 }
