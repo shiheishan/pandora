@@ -1,6 +1,6 @@
 //go:build linux
 
-package hostnet
+package udpbatch
 
 import (
 	"bytes"
@@ -15,7 +15,7 @@ func listenBatch(t *testing.T) net.PacketConn {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pc := wrapBatch("udp4", raw)
+	pc := Wrap("udp4", raw)
 	if _, ok := pc.(*batchConn); !ok {
 		t.Fatal("没有包上批量层")
 	}

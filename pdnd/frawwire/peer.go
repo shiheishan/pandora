@@ -11,6 +11,8 @@ import (
 	"github.com/pion/ice/v4"
 	"github.com/pion/transport/v5"
 	"github.com/pion/webrtc/v4"
+
+	"github.com/aegispanel/nodeagent/internal/udpbatch"
 )
 
 const channelProtocol = "pandora-fraw/1"
@@ -60,7 +62,7 @@ func NewPeer(parent context.Context, opts PeerOptions) (*Peer, error) {
 	}
 	ctx, cancel := context.WithCancel(parent)
 	var se webrtc.SettingEngine
-	se.SetNet(opts.Network)
+	se.SetNet(udpbatch.Net(opts.Network))
 	se.SetIPFilter(opts.AllowIP)
 	se.SetRemoteIPFilter(opts.AllowRemoteIP)
 	se.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4, webrtc.NetworkTypeUDP6})

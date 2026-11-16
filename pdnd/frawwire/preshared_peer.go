@@ -11,6 +11,8 @@ import (
 
 	"github.com/pion/ice/v4"
 	"github.com/pion/webrtc/v4"
+
+	"github.com/aegispanel/nodeagent/internal/udpbatch"
 )
 
 // PresharedOptions只定义本次准备的身份和时效，密码由当前用户事实提供，不使用全局共享口令。
@@ -59,7 +61,7 @@ func PreparePreshared(parent context.Context, opts PresharedOptions) (*Preshared
 	ctx, cancel := context.WithCancel(parent)
 	p := &Peer{ctx: ctx, cancel: cancel, handler: opts.Handle, channels: make(map[*channelConn]struct{}), pending: make(map[*webrtc.DataChannel]struct{}), connected: make(chan struct{}), idleTimeout: opts.IdleTimeout}
 	var settings webrtc.SettingEngine
-	settings.SetNet(opts.Network)
+	settings.SetNet(udpbatch.Net(opts.Network))
 	settings.SetIPFilter(opts.AllowIP)
 	settings.SetRemoteIPFilter(opts.AllowRemoteIP)
 	settings.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4, webrtc.NetworkTypeUDP6})

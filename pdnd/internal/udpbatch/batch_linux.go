@@ -1,6 +1,6 @@
 //go:build linux
 
-package hostnet
+package udpbatch
 
 import (
 	"net"
@@ -68,8 +68,8 @@ type batchConn struct {
 	lastAddr *net.UDPAddr
 }
 
-// wrapBatch 在 udp4/udp6 的 *net.UDPConn 外包批量层；其它情况原样返回。
-func wrapBatch(network string, pc net.PacketConn) net.PacketConn {
+// Wrap 在 udp4/udp6 的 *net.UDPConn 外包批量层；其它情况原样返回。
+func Wrap(network string, pc net.PacketConn) net.PacketConn {
 	udp, ok := pc.(*net.UDPConn)
 	if !ok || !batchEnabled {
 		return pc

@@ -54,11 +54,7 @@ func (n *pionNet) InterfaceByName(name string) (*transport.Interface, error) {
 }
 
 func (n *pionNet) ListenPacket(network, address string) (net.PacketConn, error) {
-	pc, err := n.host.listenConfig().ListenPacket(context.Background(), network, address)
-	if err != nil {
-		return nil, err
-	}
-	return wrapBatch(network, pc), nil
+	return n.host.listenConfig().ListenPacket(context.Background(), network, address)
 }
 
 func (n *pionNet) ListenUDP(network string, locAddr *net.UDPAddr) (transport.UDPConn, error) {
