@@ -32,7 +32,7 @@
 ## 结论
 
 1. **Fless 与原生 vless-reality-vision 基本持平**：吞吐都到约 1 Gbps（这条链路上限）；每 GB CPU 客户端多约 20%，服务端多约 35–50%；空闲代价相同。UDP（经 TCP 承载）29 Mbps 时丢 3–8%，vision 不到 0.4%。
-2. **HY3 的 TCP 明显落后原生 hysteria2，问题在 TCP 流路径**：连的是同一个服务端入站，HY3 下行吞吐只有约一半，客户端每 GB CPU 约 1.5 倍（上行 2.5 倍），**服务端约 3.2 倍**。UDP 与 hysteria2 持平，FEC 开关不影响。所以差距在 HY3 的 TCP 承载路径，不在 QUIC 本身或 FEC。
+2. **（已查明并修复，见文末「更正」）HY3 的 TCP 明显落后原生 hysteria2**：连的是同一个服务端入站，HY3 下行吞吐只有约一半，客户端每 GB CPU 约 1.5 倍（上行 2.5 倍），**服务端约 3.2 倍**。UDP 与 hysteria2 持平，FEC 开关不影响。所以差距在 HY3 的 TCP 承载路径，不在 QUIC 本身或 FEC。
 3. **Fraw 是重型协议**：TCP 只有 100–180 Mbps，每 GB CPU 是 vision 的 8–14 倍（客户端）、25–35 倍（服务端）。**UDP 能力约 6 Mbps**，29 Mbps 时丢约 80%。
 4. **空闲耗电**：HY3、hysteria2、tuic、Fless、vision 空闲时每分钟 5–10ms CPU、约 190–420 次唤醒，可以忽略。**Fraw 媒体空闲时仍每秒约 500 次唤醒、每分钟 665ms CPU**（服务端每分钟 1.2 秒），等于一直在发包；Fraw DataChannel 每秒约 50–70 次唤醒，是其他协议的 10 倍以上。在手机上，持续发包会让无线电一直处在高功耗状态，比 CPU 更耗电（推测，没在手机上实测）。
 
@@ -45,3 +45,18 @@
 ## 复现
 
 脚本不进仓库，在维护者本机 `Temp/3proto/perf/`：`gen.mjs`（生成对照入站与客户端配置）、`build.sh`、`deploy-srv.sh` / `deploy-cli.sh`、`round.sh <轮次>`（`CLIENT=` 指定客户端机）、`analyze.mjs`。三台机器上的文件在 `/root/perf-srv`、`/root/perf-cli`，进程已全部停掉。总流量约 25 GB。
+
+## 更正：HY3 的差距来自强制 TCP 回落（同日查明并修复，`3bac35ffa`）
+
+- 上表 HY3 两行（带 / 不带 FEC）测的其实是 **TCP 回落承载**：面板订阅只要节点有 tcp-fallback 能力就写 `tcp_fallback: true`，客户端把它当「强制只走 TCP」。服务端 CPU profile：62% 在 `hy3wire.(*TCPPacketMux).WriteTo` → `crypto/tls.Write` → 逐包 `write` 系统调用（每个 QUIC 包一条 TLS 记录、一次系统调用）。
+- 修复：订阅只在 caps 里写 tcp-fallback；客户端先走 UDP，4 秒内建不成（运营商封 UDP）才改走 TCP。
+- 修复后同机对照（同一服务端入站，1 轮）：
+
+| | TCP 下行 Mbps | 客户端 CPU ms/GB（下行） | 服务端 CPU ms/GB（下行） | TCP 上行 Mbps | 客户端 CPU ms/GB（上行） |
+|---|---|---|---|---|---|
+| HY3（UDP，带 FEC 能力） | 458 | 9984 | 11207 | 443 | 10580 |
+| HY3（UDP，无 caps） | 411 | 9835 | 13633 | 411 | 11548 |
+| hysteria2（原生） | 430 | 10468 | 10601 | 409 | 6482 |
+| HY3（强制 TCP 回落，修复前的实际状态） | 221 | 16578 | 32858 | 358 | 15944 |
+
+- 结论：走 UDP 时 HY3 与原生 hysteria2 持平。上行时客户端每 GB CPU 仍约 1.6 倍，推测与客户端 QUIC 的拥塞控制或上游包连接包装有关，未追。TCP 回落本身仍然很贵，只在 UDP 不通时用。

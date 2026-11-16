@@ -120,7 +120,11 @@
   - 门禁（合入 main 47b43e7ab 后）：前端 typecheck / eslint+knip / vitest 2477 全过；面板 PASS 5322，唯一失败 `TestAdminsForeignKeys` 在干净 main 上同样失败（00155 的语句级只追加触发器挡住外键 SET NULL，生产没有直接删 users 的路径），不是本分支引入；pdnd PASS 2462（修了写死 13 个能力的用例）；两边全量 golangci 0、deadcode 净；嵌入前端 `d0d98fd02`；跨机复跑 HEAD 制品，三协议都通。
 - 11-16 客户端协议性能与耗电对照（用户「性能测试，耗电测试…做好变量对照实验」）：香港同规格 1 核测试机，同一 pdnd 服务端、同一内核客户端，3 轮加换客户端机复测 1 轮，数据与方法见 `docs/perf/2026-11-16-client-protocol-comparison.md`。结论：
   - Fless 与 vless-reality-vision 基本持平。
-  - HY3 的 TCP 吞吐约为原生 hysteria2 的一半，服务端每 GB CPU 约 3.2 倍；UDP 持平，与 FEC 无关。
+  - HY3 的 TCP 吞吐约为原生 hysteria2 的一半，服务端每 GB CPU 约 3.2 倍；UDP 持平，与 FEC 无关。**已查明并修复（`3bac35ffa`）**：
+    - 原因：面板订阅只要节点有 tcp-fallback 就写 `tcp_fallback: true`，客户端当成强制走 TCP，HY3 从没走过 UDP。profile 显示服务端 62% 的 CPU 耗在逐包套 TLS 加逐包 write。
+    - 修法：订阅只在 caps 里写 tcp-fallback。客户端先走 UDP，4 秒内建不成再回落 TCP。
+    - 改后同机对照：HY3 下行 458 Mbps（hysteria2 430）；每 GB CPU 客户端 9984 ms、服务端 11207 ms（hysteria2 分别是 10468、10601）。上行 443 Mbps（hysteria2 409），客户端每 GB CPU 仍约 1.6 倍，未追。
+    - 内核分支 third_party 与两个客户端还没同步这次修复，M6 打包前要先同步。
   - Fraw 是重型协议，UDP 只有约 6 Mbps。
   - Fraw 媒体空闲时每秒约 500 次唤醒，不适合手机常驻。
   - 原因都还没 profile，属推测。
