@@ -118,6 +118,7 @@
 - 原生协议回归（M4）：分支把 go 版本从 1.20 升到 1.26.10，连带共用依赖和 GODEBUG 默认值都变了。30 份真实订阅、1279 个节点，上游与分支各两轮对照，差别在波动内，不额外钉 godebug。
 - 11-16 起 M5：本分支合入 main 的更新后跑全量门禁、自查，再问用户合 main（与「HY3 暂不合 main」旧约定冲突，须用户定）。
   - 门禁（合入 main 47b43e7ab 后）：前端 typecheck / eslint+knip / vitest 2477 全过；面板 PASS 5322，唯一失败 `TestAdminsForeignKeys` 在干净 main 上同样失败（00155 的语句级只追加触发器挡住外键 SET NULL，生产没有直接删 users 的路径），不是本分支引入；pdnd PASS 2462（修了写死 13 个能力的用例）；两边全量 golangci 0、deadcode 净；嵌入前端 `d0d98fd02`；跨机复跑 HEAD 制品，三协议都通。
+- 11-16 M5.2 合入前自查（主会话按清单自查）：无阻塞项；最终全量门禁面板 PASS 5326、pdnd PASS 2465，lint 0，gitleaks 扫 34 个提交无命中。用户「合进本地 main」：在 main-merge 工作区 `git merge --ff-only feat/hy3`，main 快进到 `ec19245ac`，未推送。旧约定「HY3 暂不合 main」作废。发版前还要跑性能闸门；内核分支与客户端还要同步 HY3 修复（M6）。
 - 11-16 客户端协议性能与耗电对照（用户「性能测试，耗电测试…做好变量对照实验」）：香港同规格 1 核测试机，同一 pdnd 服务端、同一内核客户端，3 轮加换客户端机复测 1 轮，数据与方法见 `docs/perf/2026-11-16-client-protocol-comparison.md`。结论：
   - Fless 与 vless-reality-vision 基本持平。
   - HY3 的 TCP 吞吐约为原生 hysteria2 的一半，服务端每 GB CPU 约 3.2 倍；UDP 持平，与 FEC 无关。**已查明并修复（`3bac35ffa`）**：
