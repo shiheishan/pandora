@@ -140,6 +140,18 @@
 - 线上 dry-run 通过后正式部署：库 155 无迁移，`DEPLOY_OK`，旧程序留 `<AT-PANEL>:/opt/pandora/bin/pandora.prev`；serve/worker active，两个 readyz 通过，等待 30 秒日志无新增 ERROR。线上另有 10 个运维文件漂移，按规则只提示未自动替换。
 - 真实业务验收：四入口×Clash/sing-box 共 8 次 200（64253 / 48347 字节），网关历史 27438 条及汇总、未关联分类、回环画像保护通过。用户亲自确认与真站截图仍未做；不改其他机场、节点或 nginx。
 
+### 2026-11-15 旧七七云用户1652邀请与订单只读对账
+- 用户详情备注「迁自七七云（原 id 1652）」；旧 Xboard `v2_user.id=1652` 的 `invite_user_id` 为空，旧库没有该用户自己的 `v2_invite_code`，也没有下线记录、佣金记录或作为邀请人的订单记录。
+- 旧库该用户有两笔已完成订单：旧订单 7636 / 8248；均已在 Pandora `legacy_orders` 中，来源为 xboard，状态 completed，金额分别 ¥3.50 / ¥256.00，佣金为 0，`referrer_user_id` 为空。当前 Pandora 另有一笔 2026-11-15 的调整订单，不属于旧迁移订单。
+- 结论：本样本没有发现遗漏的邀请关系或佣金；无需重复迁移。旧库其他用户是否存在邀请/佣金缺口尚未全量核对，后续若要补迁需先做全量只读差异报告与幂等方案。未改旧库、未改 Pandora 数据。
+
+### 2026-11-15 旧七七云邀请/佣金全量只读差异报告
+- 报告文件（本机受控目录，不进仓库）：`C:/Users/AUAS/ego/qiqiyun-old-audit-20261115/diff-report-summary.json`；原始只读导出同目录 `old-identities.out`、`pandora-identities.out`，未输出密码、令牌、邀请码原文。
+- 旧库汇总：3642 用户、401 条邀请关系、482 条佣金记录、5975 笔订单；旧佣金 `get_amount` 合计 178545 分，订单有邀请人 1036 笔。
+- Pandora 对照：按邮箱映射到 3230/3642 个旧用户；3270 个用户带「迁自七七云」备注；旧订单按 `trade_no` 匹配 5974 笔，1 笔零金额旧订单未匹配；Pandora 多 5 笔 xboard legacy_orders（取消/冲正或后补记录，需按迁移批次确认，不自动删除）。
+- 邀请缺口：401 条旧邀请关系中 394 条两端可按邮箱映射，7 条涉及未映射用户，不能安全补迁。佣金字段口径不同：旧表 482 行 get_amount 合计 178545 分，Pandora legacy_orders 476 行带 commission_amount 合计约 1768.50 元；当前 commission_entries 为 0，不能直接据此判定佣金丢失，需查原迁移账本/期初佣金与余额流水。
+- 本批只读完成，未改旧 Xboard、Pandora 数据或旧服务；后续若补迁，必须先确认1笔零金额订单、5笔多出的 legacy_orders、7条无法映射邀请关系和佣金口径。
+
 ### 2026-11-16 修 main 必红用例 TestAdminsForeignKeys（用户选「改成 RESTRICT」；用户 11-16 定合入本地 main，未推送、未部署）
 - 现象：干净 main 上 `auth/repo` 的 `TestAdminsForeignKeys` 失败，`guard_gateway_history 是只追加的表，不允许 UPDATE (SQLSTATE 23001)`（feat/hy3 M5 门禁发现，与三协议分支无关）。
 - 原因：00155 的 `guard_gateway_history.user_id … ON DELETE SET NULL` 与同表语句级 `deny_mutation()` 冲突；外键动作即使更新 0 行也触发语句级触发器，任何直接 `DELETE FROM users` 都被拒。
