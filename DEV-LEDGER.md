@@ -344,3 +344,8 @@
 - 验证过：Go 842 项、lint、前端类型检查与 eslint 与 knip 与 vitest；线上接口写、读、非法写法 422、清空；readyz 200。
 - 未验证：真实 Surge、Quantumult X 等客户端拉订阅后的地址；页面真实版面。线上现在没有任何规则，没有节点会变。
 - 下一步（待用户定）：要真正让不支持 DoH 的客户端拿到 v6 域名，节点要先接到 AWS 日本入口（ANY 转发规则加 haproxy SNI 路由），范围未定；该域名只有 AAAA，没有 IPv6 的客户端网络连不上。
+
+## 2026-11-16 替换映射首条规则：AWS 日本入口给不支持 DoH 的客户端用 v6 域名（用户：「只需要把 aws 入口的从假的域名换成 v6 的，给不支持 doh 的」）
+- 线上录入一条（后台设置，非代码）：查找 AWS 日本入口 IPv4（伪装域名表里 `static-a7` 对应的那个）→ 替换成 `awsddns2` 那个只有 AAAA 的域名；适用 clash-premium、shadowrocket、surge、surfboard、quantumultx、sip008、uri。不改线路，不动 DoH 客户端（Clash Meta 等仍用伪装域名）。
+- 验证：管理员自己的订阅，加规则前后分别用 Surge、Clash Verge、Quantumult X 的 UA 拉取：Surge 与 Quantumult X 从该 IPv4 变成 v6 域名，Clash Verge 不变（仍伪装域名）；该入口的节点端口（含 2096）从面板机经 v6 域名可连。
+- 未验证：真实 Surge / Quantumult X 客户端连通；没有 IPv6 的网络会连不上这些节点（用户知情选择）；回滚：后台替换映射里关掉或移除这条。
