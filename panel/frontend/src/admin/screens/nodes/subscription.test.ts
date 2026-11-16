@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { CLIENT_FORMATS, extrasAutoBuild, extrasBody, extrasFormFrom, fetchLimitError, type SubscriptionExtras } from './subscription'
+import { CLIENT_FORMATS, NO_DOH_FORMATS, REWRITE_CLIENTS, checkRewriteForm, extrasAutoBuild, extrasBody, extrasFormFrom, fetchLimitError, type SubscriptionExtras } from './subscription'
 
 const saved: SubscriptionExtras = {
   info_nodes: false,
   protocol_prefix: true,
   fetch_limit_per_hour: 60,
+  host_rewrites: [],
 }
 
 describe('extrasFormFrom', () => {
@@ -68,7 +69,7 @@ describe('CLIENT_FORMATS', () => {
 })
 
 describe('extrasAutoBuild', () => {
-  const s: SubscriptionExtras = { info_nodes: false, protocol_prefix: false, fetch_limit_per_hour: 60 }
+  const s: SubscriptionExtras = { info_nodes: false, protocol_prefix: false, fetch_limit_per_hour: 60, host_rewrites: [] }
   const f = extrasFormFrom(s)
   it('没改动给 null，只带改了的键', () => {
     expect(extrasAutoBuild(f, s)).toBeNull()
@@ -76,5 +77,22 @@ describe('extrasAutoBuild', () => {
   })
   it('拉取上限不合法时给错误、不发请求', () => {
     expect(extrasAutoBuild({ ...f, fetchLimit: '0' }, s)).toEqual({ errors: { fetch_limit_per_hour: '每小时拉取上限要在 1 到 10000 之间' } })
+  })
+})
+
+describe('checkRewriteForm', () => {
+  it('normalizes and requires both addresses and at least one client', () => {
+    expect(checkRewriteForm(' Old.Example.com ', 'V6.example.com', ['surge'])).toEqual({
+      ok: true,
+      rule: { find: 'old.example.com', replace: 'v6.example.com', formats: ['surge'], enabled: true, note: '' },
+    })
+    expect(checkRewriteForm('', 'a.example.com', ['surge']).ok).toBe(false)
+    expect(checkRewriteForm('a.example.com', 'A.example.com', ['surge']).ok).toBe(false)
+    expect(checkRewriteForm('a.example.com', 'b.example.com', []).ok).toBe(false)
+  })
+
+  it('no-DoH preset only lists known clients', () => {
+    const known = new Set(REWRITE_CLIENTS.map((c) => c.value))
+    expect(NO_DOH_FORMATS.every((f) => known.has(f))).toBe(true)
   })
 })

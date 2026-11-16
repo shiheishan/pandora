@@ -5,6 +5,7 @@ package service
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -154,6 +155,23 @@ type liveInput struct {
 	Now        time.Time
 }
 
+// hostRewritesFor 挑出对这个格式启用的替换，做成「小写原地址 → 新地址」；同一地址有多条时取表里靠前的。
+func hostRewritesFor(format render.Format, rules []settingssvc.HostRewrite) map[string]string {
+	var out map[string]string
+	for _, r := range rules {
+		if !r.Enabled || !slices.Contains(r.Formats, string(format)) {
+			continue
+		}
+		if out == nil {
+			out = map[string]string{}
+		}
+		if _, dup := out[r.Find]; !dup {
+			out[r.Find] = r.Replace
+		}
+	}
+	return out
+}
+
 // liveRequest 组 render.Request。
 func liveRequest(in liveInput) render.Request {
 	ui := userinfoOf(in.Row)
@@ -170,8 +188,10 @@ func liveRequest(in liveInput) render.Request {
 		infoLines = render.InfoLines(st, in.Row.TrafficPeriodEnd, in.Now)
 	}
 	prefix := false
+	var rewrites map[string]string
 	if in.Extras != nil {
 		prefix = in.Extras.settings.ProtocolPrefix
+		rewrites = hostRewritesFor(in.Format, in.Extras.settings.HostRewrites)
 	}
 	return render.Request{
 		Format:         in.Format,
@@ -187,6 +207,7 @@ func liveRequest(in liveInput) render.Request {
 		SubscribeURL:   in.SubscribeURL,
 		Covers:         in.Covers,
 		DoHURL:         in.DoHURL,
+		HostRewrites:   rewrites,
 		DoHBackups:     in.DoHBackups,
 		DNSBackups:     in.DNSBackups,
 		PandoraTypes:   render.ParsePandoraTypes(in.PandoraTypes),

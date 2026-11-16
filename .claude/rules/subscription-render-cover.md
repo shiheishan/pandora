@@ -19,4 +19,9 @@ paths:
 - 渲染包对 `Covers` 只读不改；节点副本改 `Host` 只在 `renderClash` 的 `convert` 里发生。
 - 备用解析（`Request.DoHBackups` / `DNSBackups`，2026-11-09）：Clash Meta 的 `proxy-server-nameserver-policy` 每个伪装域名写成 `[主 DoH, 备用 DoH…, 明文 DNS…]`，Stash 的 `proxy-server-nameserver` 写 `[主 DoH, 备用 DoH…]`（`renderCtx.coverNameservers(plain)`，`render/clash_cover.go`）；没配备用时输出不变。来源与取舍见 `module-subscription.md` 的私有 DoH 一节。
 
+## 节点地址替换映射（2026-11-16，用户定）
+- 后台「替换映射」像查找替换：设置键 `subscription.host_rewrites`（`settings/service/subscription_rewrites.go`，最多 100 条，每条 `find` / `replace` / `formats` / `enabled` / `note`；地址收 IP 或至少两段的域名，转小写，不带协议端口）。拉取时 `hostRewritesFor(format, 规则)`（`subscription/service/pull_extras.go`）挑出对本次格式启用的，同一地址取表里靠前的，经 `Request.HostRewrites` 交给渲染；`prepare` 在过滤之后、对自己的节点副本做一次精确匹配（不区分大小写，不连环替换，`render/rewrite.go`），只换 `Host`，规则、分组、SNI 不动。
+- 与伪装域名的关系：替换发生在伪装域名查表之前，所以某个地址在 Clash Meta、Stash、Loon、sing-box 上被替换后，不再命中伪装域名（也就不写 DoH 解析）；想让这些客户端继续用伪装域名就别给它们选这条。后台的「选中不支持 DoH 的」预设是 clash-premium、shadowrocket、surge、surfboard、quantumultx、sip008、uri；sing-box 里低版本与 Hiddify 同一格式分不开，需要时自己勾选。
+- 设置组写在 `SetSubscriptionExtras`（整张表替换、只在有改动时写审计，`diff` 改用 `reflect.DeepEqual`）；格式清单 `HostRewriteFormats` 与 `render.Format` 取值一致，守卫 `TestHostRewriteFormatsMatchRender`。没有 IPv6 的客户端网络连不上只有 AAAA 的目标域名，界面说明里写了。
+
 > 从 `subscription-render.md` 拆出，按路径单独加载，文字未改。

@@ -1,9 +1,19 @@
 import { z } from 'zod'
 
+export const hostRewriteSchema = z.object({
+  find: z.string(),
+  replace: z.string(),
+  formats: z.array(z.string()),
+  enabled: z.boolean(),
+  note: z.string(),
+})
+export type HostRewrite = z.output<typeof hostRewriteSchema>
+
 export const subscriptionExtrasSchema = z.object({
   info_nodes: z.boolean(),
   protocol_prefix: z.boolean(),
   fetch_limit_per_hour: z.number().int(),
+  host_rewrites: z.array(hostRewriteSchema),
 })
 export type SubscriptionExtras = z.output<typeof subscriptionExtrasSchema>
 
@@ -120,4 +130,47 @@ export function extrasAutoBuild(form: ExtrasForm, saved: SubscriptionExtras): { 
   if (msg) return { errors: { fetch_limit_per_hour: msg } }
   const { body } = extrasBody(form, saved)
   return Object.keys(body).length > 0 ? { body } : null
+}
+
+// ---------------------------------------------------------------------------
+// 节点地址替换映射（settings 键 subscription.host_rewrites）：像查找替换，
+// 在选中的客户端格式的订阅里，把节点地址（域名或 IP）换成另一个地址。格式取值与后端 render.Format 一致。
+// ---------------------------------------------------------------------------
+
+export interface RewriteClient {
+  value: string
+  label: string
+}
+
+export const REWRITE_CLIENTS: readonly RewriteClient[] = [
+  { value: 'clash', label: 'Clash Meta / Verge / Mihomo' },
+  { value: 'clash-premium', label: 'Clash Premium / ClashX' },
+  { value: 'stash', label: 'Stash' },
+  { value: 'singbox', label: 'sing-box / Hiddify / Karing' },
+  { value: 'loon', label: 'Loon' },
+  { value: 'shadowrocket', label: 'Shadowrocket' },
+  { value: 'surge', label: 'Surge' },
+  { value: 'surfboard', label: 'Surfboard' },
+  { value: 'quantumultx', label: 'Quantumult X' },
+  { value: 'sip008', label: 'Shadowsocks 官方' },
+  { value: 'uri', label: 'v2rayN / v2rayNG 等通用' },
+]
+
+/** 不使用伪装域名与私有 DoH 的格式（Clash Meta、Stash、Loon、sing-box 之外）；sing-box 里低版本与 Hiddify 也拿真实地址，但同一格式分不开，需要时自己勾选 */
+export const NO_DOH_FORMATS: readonly string[] = ['clash-premium', 'shadowrocket', 'surge', 'surfboard', 'quantumultx', 'sip008', 'uri']
+
+export function rewriteClientLabel(value: string): string {
+  return REWRITE_CLIENTS.find((c) => c.value === value)?.label ?? value
+}
+
+export type RewriteCheck = { ok: true; rule: HostRewrite } | { ok: false; error: string }
+
+/** 提交前的本地检查；地址写法的完整校验在后端（IP 或 a.example.com 这样的域名） */
+export function checkRewriteForm(find: string, replace: string, formats: readonly string[]): RewriteCheck {
+  const f = find.trim().toLowerCase()
+  const r = replace.trim().toLowerCase()
+  if (f === '' || r === '') return { ok: false, error: '查找和替换成的地址都要填' }
+  if (f === r) return { ok: false, error: '查找和替换成的地址不能相同' }
+  if (formats.length === 0) return { ok: false, error: '至少选一种客户端' }
+  return { ok: true, rule: { find: f, replace: r, formats: [...formats], enabled: true, note: '' } }
 }

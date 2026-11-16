@@ -55,6 +55,8 @@ type Request struct {
 	// Clash Meta 把地址命中的节点的 server 写成伪装域名，并带上 DoH 解析配置（clash.go）。只读。
 	Covers map[string]string
 	DoHURL string
+	// HostRewrites 是「小写原地址 → 新地址」的节点地址替换（rewrite.go），已按本次格式挑好；空不替换。只读
+	HostRewrites map[string]string
 	// DoHBackups 是备用私有 DoH 地址（同一份订阅令牌，别的域名与线路），DNSBackups 是备用的明文 DNS（udp:// 或 tcp://，
 	// 只答伪装域名）。Clash Meta 把它们与 DoHURL 一起写进伪装域名的解析列表（谁先答用谁），Stash 只带 DoHBackups。
 	DoHBackups []string
@@ -226,6 +228,7 @@ func FormatBytes(b int64) string {
 // prepare 做文件头说的前处理。
 func prepare(r Request) renderCtx {
 	nodes := filterNodes(r.Nodes, r.Types, r.Keywords)
+	applyHostRewrites(nodes, r.HostRewrites)
 	if r.ProtocolPrefix {
 		for i := range nodes {
 			nodes[i].Name = protocolPrefixes[nodes[i].Type] + strings.TrimSpace(nodes[i].Name)
