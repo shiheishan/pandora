@@ -155,7 +155,8 @@
 - 范围（用户选）：客户端固定同一个 mihomo，服务端 pdnd（main `24498bf1c`）对 mihomo 自带入站，同机；vless-vision、hysteria2、tuic、trojan、ss2022、anytls；3 轮，只测不优化。详见 `docs/perf/2026-11-16-pdnd-vs-mihomo-server.md`。
 - 结论：TCP 吞吐与服务端每 GB CPU 基本持平；服务端内存 pdnd 33–40 MB、mihomo 49–68 MB；**唯一明确落后：vless、anytls 的 UDP（pdnd 服务端 CPU 约高 33–42%、21%）**；ss2022 TCP 下行客户端 CPU 约高 40%（但 ss2022 两边不等价，pdnd 多用户）；空闲 pdnd 服务端约多 90–100 ms/分（含模拟面板心跳）。
 - 未验证：差异原因（没取 profile）；真实面板下的空闲开销；模拟面板用了 feat/hy3 版（main 的不支持入站清单文件）。
-- 下一步待用户定：是否对 vless/anytls UDP 路径取 pprof 查原因。
+- UDP 原因（用户 11-16「查 UDP 原因」，本机 WSL 剖析 + 读代码，没上测试机）：测试里 vless UDP 走 xudp，pdnd 的 `vless_mux.go` 每个上行包起 goroutine、新建上游 socket 并关闭、分配 64 KB 缓冲，只收一个回包；本机基准每包 68–75 µs、46 次分配、约 70 KB，对照已建好 socket 的 5.2 µs。顺带的行为问题（读代码，未实测）：多回包的 UDP 第二个回包起丢；只发不回的包每个占 socket 与 goroutine 2 秒。anytls 的 UoT 每包多复制、多 `time.Now`、多限速检查（推测，未剖析）。
+- 下一步待用户定：是否改 vless mux 的 UDP 为按流保持上游 socket（协议路径改动，需互通测试与同机 A/B）；anytls 收益小，排后。
 
 ## 未完成与待用户定（截至 11-15 最后一条记录）
 

@@ -39,11 +39,36 @@ TCP 上行与 4 路并发下行与单路下行结论一致（吞吐差在噪声�
 6. **tuic TCP 吞吐 pdnd 略低**：下行 435 对 472（约 −8%），4 路 463 对 500（约 −7%），两处范围都不重叠，上行持平；服务端 ms/GB 差在噪声内。幅度小，只当线索。
 7. **空闲：pdnd 服务端每分钟多花约 90–100 ms CPU**（105–115 对 10–20），约一个核的 0.15–0.2%；客户端空闲 CPU 与唤醒两边一致。包含模拟面板每秒一次的心跳，真实面板间隔不同，不能直接当线上数字。
 
-## 推测（未验证）
+## UDP 差距的原因（读代码 + 本机剖析）
 
-- vless、anytls 的 UDP：pdnd 的 UDP-over-TCP 路径（逐包封装、拷贝层数）比 mihomo 多；要两边各取一次服务端 CPU profile 才能定（pdnd 用 `PDND_PPROF_ADDR`）。
+用户 11-16 要求查 vless、anytls 的 UDP。没有再上测试机，在本机 WSL 做了剖析（i7-13700K，Go 1.26.10；脚本、profile 在维护者本机 `Temp/pdcmp/udp-profile/`，临时基准不进仓库）。
+
+**vless：测试里的 UDP 走的是 xudp（mux），不是 command=UDP。** 客户端内核对 vless 的 UDP 默认用 xudp（`packet-encoding` 缺省即 xudp），所以服务端走 `kernel/vless_mux.go` 的 `handleVLESSMux`，不是 `vless_udp.go`。这条路径**每个上行 UDP 包都**：
+1. 起一个新 goroutine（`handleVLESSMux` 里 `go func` → `forwardUDP`）；
+2. `plane.ListenUDP` 新建一个上游 UDP socket（socket、bind、注册 epoll），收到一个回包或 2 秒超时后 `Close`；
+3. 分配一个 64 KB 的接收缓冲（`make([]byte, vlessUDPMaxPacket)`）；
+4. 只读一个回包，之后回包一律不收。
+
+本机基准（1200 字节包、同步往返、回环回声，3 次）：直接用已建好的 UDP socket 每包约 5.2 µs、2 次分配、52 B；pdnd 的 mux 路径每包约 68–75 µs、**46 次分配、约 70 KB**。profile 里 `forwardUDP` 占全部 CPU 的约 39%：新建 socket（`net.ListenUDP`）约 11%、大块分配约 5% 加上它造成的 GC（`gcDrain` 约 16%）、写上游 `writeTo` 约 7.6%、`Close` 约 3.3%。这与测试机上 pdnd 服务端 CPU 高出约 35% 方向一致。限制：本机用的是测试数据面（直接 `net.ListenUDP`），真实数据面的 `ListenUDP` 还多一步路由，所以没有把本机微秒数和测试机的毫秒/GB 直接换算。
+
+**这不只是性能问题，也是行为限制（读代码得出，没有实测）：**
+- 一个请求只收一个回包，多回包的 UDP（QUIC、游戏、STUN 之类）第二个回包起会丢。回声式测试看不出来。
+- 只发不回的 UDP 包（日志、遥测、很多游戏上行）每个包会占一个 goroutine、一个 socket 2 秒。3000 pps 的单向流同时占约 6000 个 socket，可能撞 fd 上限。
+- mihomo 一侧的 xudp 服务端实现没有读过，不能说它有没有这两点。
+
+**anytls：UoT 路径每包多了几处固定开销（读代码推测，没有剖析）。** `kernel/uot_bridge.go`：下行每包 `append([]byte(nil), data[:n]...)` 复制一份（1200 B 分配）、经 channel 交给另一个 goroutine；上下行每包各 `time.Now()`（`touch`）、各过一次限速器 `hy2WaitTokens`、每包 `resolveUDPAddr` 与 `SocksaddrFromNet`，读侧有读截止时还每包起一个 `time.Timer`。socket 是按目标复用的（不是每包新建），所以代价比 vless 小，约 21% 与此相符。
+
+**ss2022 UDP 反而省**：它用会话表 + 单读循环 + 每包 0 分配的快路径（`ssUDPHub`），和 pdnd 其余 UDP 路径设计不同，这正好是上面两条的参照。
+
+## 其他推测（未验证）
+
 - ss2022 客户端 CPU：pdnd 下行写出的 AEAD 分块更小，客户端要解的块更多。
 - 空闲差：心跳 + 状态上报的固定开销。
+
+## 可行的改法（没动代码，要用户定）
+
+- vless mux：UDP 子流按流保持一个上游 socket 和一个下行 goroutine（参照 `ssUDPHub` 或 `uotRoutedPacketConn`：按目标复用 socket、空闲回收、名额计数），去掉每包 goroutine 与 64 KB 分配。同时修多回包与只发不回两个行为问题。属于协议路径改动，要有互通测试（mihomo / Xray 的 xudp 客户端）和同机 A/B 复测。
+- anytls UoT：去掉下行每包复制（用池化缓冲或直接把 `results` 换成带缓冲回收的结构）、`touch` 改成按计数或粗粒度时间。收益预计小（约 20% 的差距里只是一部分），优先级低于 vless。
 
 ## 复现与数据
 
