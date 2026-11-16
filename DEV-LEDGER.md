@@ -140,7 +140,7 @@
 - 线上 dry-run 通过后正式部署：库 155 无迁移，`DEPLOY_OK`，旧程序留 `<AT-PANEL>:/opt/pandora/bin/pandora.prev`；serve/worker active，两个 readyz 通过，等待 30 秒日志无新增 ERROR。线上另有 10 个运维文件漂移，按规则只提示未自动替换。
 - 真实业务验收：四入口×Clash/sing-box 共 8 次 200（64253 / 48347 字节），网关历史 27438 条及汇总、未关联分类、回环画像保护通过。用户亲自确认与真站截图仍未做；不改其他机场、节点或 nginx。
 
-### 2026-11-16 修 main 必红用例 TestAdminsForeignKeys（用户选「改成 RESTRICT」；已提交本地分支，未合 main、未部署）
+### 2026-11-16 修 main 必红用例 TestAdminsForeignKeys（用户选「改成 RESTRICT」；用户 11-16 定合入本地 main，未推送、未部署）
 - 现象：干净 main 上 `auth/repo` 的 `TestAdminsForeignKeys` 失败，`guard_gateway_history 是只追加的表，不允许 UPDATE (SQLSTATE 23001)`（feat/hy3 M5 门禁发现，与三协议分支无关）。
 - 原因：00155 的 `guard_gateway_history.user_id … ON DELETE SET NULL` 与同表语句级 `deny_mutation()` 冲突；外键动作即使更新 0 行也触发语句级触发器，任何直接 `DELETE FROM users` 都被拒。
 - 线上影响（已核）：代码里没有直接删 users 的路径，注销是 `status='deleted'` 软删，`purge_user_data` 也不删 users 行（且在 replica 模式先删历史行）；只有测试直接删 users。线上（只读查）该表 27438 行、20 MB，外键名 `guard_gateway_history_user_id_fkey`。
@@ -149,7 +149,7 @@
 - 验收：本机真 PG `TestAdminsForeignKeys`、`TestRoundTrip`、`purge_user_data` 用例、网关历史用例通过（`pgate.sh -m panel`）。不推送、不部署。
 - 结果：迁移 `00156_guard_gateway_history_user_restrict.sql`，新用例 `TestGatewayHistoryUserForeignKeyPG`；`pgate.sh -m panel` 跑 migrations、auth/repo、identity/service、security/service 四包 PASS 413 / FAIL 0 / SKIP 1（`TestPolicyExpansionRealDataset` 需真实数据文件，原本就跳过），gofmt、vet 过。变异：00156 改回 SET NULL 后两条用例都变红（报原错误），已还原。
 - 顺带查（线上只读）：另有 `guard_case_snapshots.taken_by → users ON DELETE SET NULL`，但它的守卫是行级 BEFORE UPDATE，只在该用户真有快照时才拒删，不会连累所有删除；不在本次范围，未改。
-- 合 main 后发布时会带一次迁移（库 155→156）。
+- 已快进合入本地 main（`839152885`，门禁即在该提交上跑的）；下次发布会带一次迁移（库 155→156）。
 
 ## 未完成与待用户定（截至 11-15 最后一条记录）
 
