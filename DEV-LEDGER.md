@@ -434,3 +434,8 @@
   - 回滚：客户端装回 pandora.5 / 之前安装包；本地提交未推送。
   - 未验证：真机 Windows 上的实际视频缓冲；多流并发吞吐（perfdrv 4 路测试两个协议都恰好 300 s 超时，是驱动参数问题，作废）；带丢包场景；Android 内核有没有同样的缓冲问题（Android 内核由客户端仓库自己编，需同步）；rmem_max 小的服务器上放不大的情形。
   - 测试环境已清理：bage9 netem 延迟已撤、bage11 实验进程已停（线上 pandora-native 未动）；bage11 上 `/root/perf-srv/pandora-native` 现为实验版，nodes-perf.json 已改为只含 hy3/fraw（备份 `nodes-perf.json.orig`）。
+- 补（11-17 18:50，用户在 Chrome 看 YouTube 8K 一直转圈，TUN 开着，「你来操作」）：
+  - 根因（与 Fraw/HY3 无关，换 HY3、换香港极速01 同样）：客户端 TUN 模式补 `nameserver` 时取订阅的 `default-nameserver`（223.5.5.5 等国内明文 DNS，`crates/starnet-mihomo/src/lib.rs` `fill_missing_tun_nameserver`），redir-host + sniffer `override-destination: true`，googlevideo 被国内 DNS 污染成假 IP（如 rr5---sn-ajhoaq-5i → 203.0.113.115，真实为 172.217.158.229；AAAA 是 `2a03:2880:…face:b00c:0:25de` 假地址），连接被改去连假 IP；用户页面卡在 `c.youtube.com` 连接只收到 1389 字节，ego 浏览器访问 googlevideo 报 CONNECTION_CLOSED / CERT_COMMON_NAME_INVALID。bage11 本机直连正常（排除节点出口）。
+  - 过程：把「节点选择」临时切到 HY3 与香港极速01 排查，已切回「测试-Fraw」。未改配置/代码。
+  - 用户定：参照开源代理软件（Clash Verge / mihomo 官方推荐）的 TUN DNS 做法来修。待办：查开源默认 → 改客户端 TUN DNS → 本机验证 googlevideo 解析正确且视频能播。
+  - 未验证：修后视频能否播放；8K 带宽是否足够。
