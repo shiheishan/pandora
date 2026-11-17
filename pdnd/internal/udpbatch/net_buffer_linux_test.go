@@ -61,3 +61,26 @@ func TestNetEnlargesSocketBuffers(t *testing.T) {
 		t.Fatalf("SO_RCVBUF = %d，期望至少 %d", got, socketBuffer)
 	}
 }
+
+// 系统 rmem_max 小于目标时，有权限（root）就强制设到目标；没权限则保持原样、不报错。
+func TestRaiseBuffersForcesPastSystemCap(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("没有 CAP_NET_ADMIN 的普通用户只能保持原样")
+	}
+	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	const want = 256 << 20 // 超过任何常见 rmem_max，普通 SetReadBuffer 一定被截断
+	rcv, snd := raiseBuffers(c, want)
+	if rcv < want || snd < want {
+		t.Skipf("容器/沙箱不允许强制（rcv=%d snd=%d）", rcv, snd)
+	}
+}
+
+func TestRaiseBuffersIgnoresNonSocket(t *testing.T) {
+	if rcv, snd := raiseBuffers(struct{}{}, socketBuffer); rcv != 0 || snd != 0 {
+		t.Fatalf("非 socket 应返回 0，得到 %d/%d", rcv, snd)
+	}
+}

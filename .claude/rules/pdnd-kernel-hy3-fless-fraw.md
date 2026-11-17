@@ -33,6 +33,6 @@ paths:
 
 - Fraw / ICE 的 UDP socket 缓冲（11-17，`internal/udpbatch/net.go`）：`udpbatch.Net` 建出的每个 UDP socket 把收发缓冲放大到 4 MiB（尽力而为，受系统 `rmem_max` 约束，放不大不报错）。225 ms RTT 实测：默认 208 KB 缓冲下 SCTP 在途数据冲满缓冲，每次传输都有 UDP RcvbufErrors，单流下载只有 10–20 Mbps；放大后无丢包，100+ Mbps，与 HY3 同量级。SCTP 接收窗口（1 MiB）、MinCwnd 等参数在放大缓冲后没有额外收益，不动。守卫 `internal/udpbatch/net_buffer_linux_test.go`。
 - ICE UDP 发送微合批与 GSO（11-17，`internal/udpbatch/batch_linux.go`、`gso_linux.go`）：发送协程刚发过（200µs 内）而队里不足 8 个报文时，让出两次再等 30µs 凑批；空闲时不等，延迟不变。此前 1 核机上 sendmmsg 每批约 1 个包（生产者与发送协程交替运行）。在此之上同目的、等长的相邻报文并成一条 `UDP_SEGMENT` 消息（最多 32 段，更短的只能当最后一段），内核或网卡不支持（EIO/EINVAL/EOPNOTSUPP/ENOPROTOOPT/EMSGSIZE）时第一次失败即永久退回普通 sendmmsg。开关：`PDND_UDP_MICROBATCH=0`、`PDND_UDP_GSO=0`、`PDND_UDP_BATCH=0`。收包侧 GRO 没做。守卫 `gso_linux_test.go`。
-- 节点出站 UDP 中继 socket（`outbound/direct.go`、`hostnet`）也调 `udpbatch.EnlargeBuffers`：默认约 200 KB 缓冲在读协程被延迟几十毫秒时溢出，29 Mbps UDP 丢包 80% 的主要原因。同样受 `rmem_max` 约束（已知缺口：没有 `SO_RCVBUFFORCE` 回退，也不记录实际拿到的大小）。
+- 节点出站 UDP 中继 socket（`outbound/direct.go`、`hostnet`）也调 `udpbatch.EnlargeBuffers`：默认约 200 KB 缓冲在读协程被延迟几十毫秒时溢出，29 Mbps UDP 丢包 80% 的主要原因。受 `rmem_max` 约束时，有权限（root）就用 `SO_RCVBUFFORCE/SO_SNDBUFFORCE` 强制设到 4 MiB（`buffer_linux.go`），仍放不大就记一条 Warn 日志（只记一次，含实际大小）。守卫 `net_buffer_linux_test.go`。
 
 > 从 `pdnd-kernel.md` 拆出，按路径单独加载，文字未改。
