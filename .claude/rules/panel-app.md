@@ -16,6 +16,7 @@ paths:
 - 停机：先让 SSE 长连接结束再 Shutdown HTTP（否则一直等到超时），gRPC 与 WebSocket / HTTPS 通道停之前先关节点会话。新加的常驻循环要挂在同一个停机流程里。
 
 ## admin 子命令
+- `pandora admin correct-recovered-refund --refund <原退款交易UUID> --recovery <余额扣回交易UUID> [--apply]` 默认仅核验；写入经 ledger 服务追加内部重分类与审计，不改用户余额、原始交易或订单。原退款/扣回均不可复用；核对同用户、金额、分录形状与净扣回；只有本机 CLI，没有 HTTP 入口。
 - `pandora admin gateway-history --batch <UUID> [--apply]` 从 stdin 读取净化 NDJSON，默认只校验，每 200 行事务；失败可能已经提交此前批次，重复执行按来源编号与内容摘要核对。`--rollback-batch <UUID>` 只撤回该批新增记录并留审计；两种操作不提供 HTTP 写接口。
 - 「第一个管理员从哪来」只走 `pandora admin create`，只在服务器本机跑，不做成 HTTP 接口。
 - 口令只从标准输入读（`--password-stdin`），不加 `--password` 参数：进程参数会进 ps 与 shell 历史。安装器靠 `has-admin` 的退出码判断要不要问（见 `.claude/rules/deploy-scripts.md`）。
