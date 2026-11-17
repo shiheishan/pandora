@@ -476,3 +476,4 @@
   - **测试机回滚保险**：bage香港11-3 tifa2 的节点端升级仍待真机验收；保险已按用户要求延长，现在 11-18 03:08 CST 触发退回旧二进制（c03988d7）；真机验收通过后写 `/root/mx-canary-ok`。
   - **未验证**：高延迟下表现（两端 netem 脚本没送到 bage11）、空闲耗电、服务端每 GB CPU、客户端微合批在真实客户端上的效果、Android 真机 GSO；真机验收（授权并开启 → 8K + Telegram ≥5 分钟）仍待用户。
   - 下一步：缓冲 `SO_RCVBUFFORCE` 回退与日志；计划第 2～6 项（GC/分配、SCTP 包大小、两端 netem + SCTP 观测、空闲心跳、媒体丢包）；客户端打包 pandora.9。
+- 11-17 夜 缓冲上限修复（用户「修缓冲上限」）：本地 main 提交 `EnlargeBuffers` 在 `rmem_max` 截断时（默认约 208 KB 的节点）用 `SO_RCVBUFFORCE/SO_SNDBUFFORCE` 强制设到 4 MiB（需要 root，节点以 root 运行；无权限保持原样），仍小于目标时记一条 Warn 日志（含实际大小，只记一次）。门禁 udpbatch/hostnet/outbound/frawwire 全包 -race 272 通过，Windows vet 过，gitleaks 0；强制设置的用例在本机 WSL（root）真跑通过。**未验证**：在 `rmem_max` 为默认值的真实节点上实测丢包是否消失（bage11 的 rmem_max 是 32 MB，测不出差别）；未发布、未升级节点。上条「已知缺口」据此解除。
