@@ -92,9 +92,11 @@ func (p *Peer) ListenUDP(ctx context.Context, dest M.Socksaddr) (net.PacketConn,
 	if err != nil {
 		return nil, err
 	}
-	packet, err := (&uot.Client{Version: uot.Version}).DialConn(stream, false, dest)
+	// 上行同理：写忙时数据报攒成一条消息发出。
+	coalesced := streamframe.Coalesce(stream)
+	packet, err := (&uot.Client{Version: uot.Version}).DialConn(coalesced, false, dest)
 	if err != nil {
-		_ = stream.Close()
+		_ = coalesced.Close()
 		return nil, err
 	}
 	return streamframe.BoundedPacket(packet), nil

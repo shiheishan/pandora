@@ -37,17 +37,11 @@ func (flessLivePlane) ListenUDP(context.Context, route.Meta, M.Socksaddr) (net.P
 
 func TestFlessRealTCPUDP(t *testing.T) {
 	for _, carrier := range []string{"direct", "ftps", "webdav"} {
-		for _, topology := range []string{"standard", "asymmetric", "relay", "core-standard", "core-mihomo", "core-singbox"} {
+		for _, topology := range []string{"standard", "asymmetric", "relay", "import-mihomo", "import-singbox"} {
 			t.Run(carrier+"/"+topology, func(t *testing.T) {
-				coreMode := topology == "core-standard" || topology == "core-mihomo" || topology == "core-singbox"
-				var formats []string
-				if topology == "core-mihomo" {
-					formats = []string{"mihomo"}
-				}
-				if topology == "core-singbox" {
-					formats = []string{"sing-box"}
-				}
-				if coreMode {
+				// import-* 先把 settings 经订阅导入还原，再走标准拓扑。
+				format := map[string]string{"import-mihomo": "mihomo", "import-singbox": "sing-box"}[topology]
+				if format != "" {
 					topology = "standard"
 				}
 				// 复用已验证的标准 TLS 诱饵站，不复用 AnyTLS 协议适配器。
@@ -131,14 +125,9 @@ func TestFlessRealTCPUDP(t *testing.T) {
 					settings["topology"], settings["scope"], settings["user_id"] = "asymmetric", raw["scope"], 9901
 					settings["downlink"] = downSettings
 				}
-				var client frawTestClient
-				if coreMode {
-					client = protocolClientCore(t, ctx, "fless", settings, dialer, formats...)
-				} else {
-					client, err = outbound.New(outbound.Options{Type: "fless", Tag: "fixture", Settings: settings, Dialer: dialer})
-					if err != nil {
-						t.Fatal(err)
-					}
+				client, err := outbound.New(outbound.Options{Type: "fless", Tag: "fixture", Settings: importedSettings(t, "fless", settings, format), Dialer: dialer})
+				if err != nil {
+					t.Fatal(err)
 				}
 				defer client.Close()
 				tcpTarget, err := net.Listen("tcp", "127.0.0.1:0")
@@ -227,7 +216,7 @@ func TestFlessRealTCPUDP(t *testing.T) {
 				if topology != "standard" {
 					verifyFlessFragmentRejectsInvalidSecurity(t, settings, dialer)
 					verifyFlessConcurrentEndpoints(t, ctx, adapter, settings, dialer)
-					verifyFlessTCPMigration(t, ctx, client.(outbound.Outbound))
+					verifyFlessTCPMigration(t, ctx, client)
 					if err := client.(interface{ MigrateDownlink(context.Context) error }).MigrateDownlink(ctx); err != nil {
 						t.Fatal(err)
 					}

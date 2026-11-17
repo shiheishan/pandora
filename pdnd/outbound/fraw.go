@@ -28,11 +28,6 @@ import (
 
 func init() { Register("fraw", newFraw) }
 
-// FrawFeatures只声明动态DataChannel模式，不包含未接入的预共享与媒体。
-func FrawFeatures() []string {
-	return []string{"tcp", "udp", "datachannel", "media", "https", "websocket"}
-}
-
 // ValidateFrawSettings与构造共用解析器，不创建WebRTC网络或发送信令。
 func ValidateFrawSettings(settings map[string]any) error {
 	_, _, _, err := parseFrawConfig(settings)
@@ -73,9 +68,14 @@ type frawOut struct {
 	connecting chan struct{}
 	retryAt    time.Time
 	lastErr    error
+	idle       time.Duration
 }
 
 var errFrawConnect = errors.New("fraw 上游连接或认证失败")
+
+// frawPeerIdle：Peer 上没有任何通道满这么久就关掉，下次请求再建（用户 11-16 定「空闲回收」）。
+// 订阅里没被选中的 Fraw 节点被测速连过一次后不再常驻发包，手机无线电才能睡下去。
+const frawPeerIdle = time.Minute
 
 func parseFrawConfig(settings map[string]any) (FrawConfig, *url.URL, map[netip.Addr]bool, error) {
 	var cfg FrawConfig
@@ -190,7 +190,7 @@ func newFraw(o Options) (Outbound, error) {
 		return o.Dialer.DialContext(ctx, network, M.ParseSocksaddr(address))
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &frawOut{tag: o.Tag, cfg: cfg, http: &http.Client{Transport: t, Timeout: 15 * time.Second}, transport: t, network: network, allowed: allowed, ctx: ctx, cancel: cancel}, nil
+	return &frawOut{tag: o.Tag, cfg: cfg, http: &http.Client{Transport: t, Timeout: 15 * time.Second}, transport: t, network: network, allowed: allowed, ctx: ctx, cancel: cancel, idle: frawPeerIdle}, nil
 }
 
 func (f *frawOut) Tag() string  { return f.tag }
@@ -262,6 +262,7 @@ func (f *frawOut) connect(wait chan struct{}) {
 		AllowIP:       f.allowLocalCandidate,
 		AllowRemoteIP: func(ip net.IP) bool { addr, ok := netip.AddrFromSlice(ip); return ok && f.allowed[addr.Unmap()] },
 		Media:         f.cfg.Mode == "media",
+		IdleTimeout:   f.idle,
 	}
 	var peer *frawwire.Peer
 	var err error
@@ -312,31 +313,40 @@ func (f *frawOut) connect(wait chan struct{}) {
 	f.mu.Unlock()
 }
 
-func (f *frawOut) DialTCP(ctx context.Context, dest M.Socksaddr) (net.Conn, error) {
-	peer, err := f.session(ctx)
-	if err != nil {
-		return nil, err
-	}
-	conn, err := peer.DialTCP(ctx, dest)
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
+// withSession 在当前会话上发起请求；拿到会话后它正好空闲到点被回收（或刚断开）时换新会话重试一次。
+func withSession[T any](ctx context.Context, f *frawOut, do func(*frawwire.Peer) (T, error)) (T, *frawwire.Peer, error) {
+	var zero T
+	for attempt := 0; ; attempt++ {
+		peer, err := f.session(ctx)
+		if err != nil {
+			return zero, nil, err
 		}
-		return nil, errFrawConnect
+		value, err := do(peer)
+		if err == nil {
+			return value, peer, nil
+		}
+		if ctx.Err() != nil {
+			return zero, nil, ctx.Err()
+		}
+		select {
+		case <-peer.Done():
+			if attempt == 0 {
+				continue
+			}
+		default:
+		}
+		return zero, nil, errFrawConnect
 	}
-	return conn, nil
+}
+
+func (f *frawOut) DialTCP(ctx context.Context, dest M.Socksaddr) (net.Conn, error) {
+	conn, _, err := withSession(ctx, f, func(p *frawwire.Peer) (net.Conn, error) { return p.DialTCP(ctx, dest) })
+	return conn, err
 }
 func (f *frawOut) ListenUDP(ctx context.Context, dest M.Socksaddr) (net.PacketConn, error) {
-	peer, err := f.session(ctx)
+	conn, peer, err := withSession(ctx, f, func(p *frawwire.Peer) (net.PacketConn, error) { return p.ListenUDP(ctx, dest) })
 	if err != nil {
 		return nil, err
-	}
-	conn, err := peer.ListenUDP(ctx, dest)
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		return nil, errFrawConnect
 	}
 	packet := &frawPacketConn{PacketConn: conn, peer: peer, closed: make(chan struct{})}
 	go packet.monitor()

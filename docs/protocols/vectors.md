@@ -60,7 +60,7 @@ TLS 完成后发 ASCII `HY3TCP/1`：
 
 ## 5. 配置等价性（不是线协议 Golden）
 
-[单节点导入契约](client-input.md) 的两份虚构配置应得到相同中立 HY3 settings；固定测试在 `pdnd/clientinput/input_test.go`。端口小数/越界、未知字段、重复键、SPKI/ClientHello 指纹误用、完整配置和不支持的扩展均应拒绝。`clientcore/input_interop_test.go` 用导入结果到真实 HTTP/3 服务端做 TCP/UDP 回环，但不替代独立 Mihomo 进程验收。
+[单节点导入契约](client-input.md) 的两份虚构配置应得到相同中立 HY3 settings；固定测试在 `pdnd/clientinput/input_test.go`。端口小数/越界、未知字段、重复键、SPKI/ClientHello 指纹误用、完整配置和不支持的扩展均应拒绝。`kernel` 的 `import-*` 集成用例把导入结果交给真实出站与 NativeCore，但不替代内核分支的真进程验收。
 
 ## 6. 尚待加入的向量
 

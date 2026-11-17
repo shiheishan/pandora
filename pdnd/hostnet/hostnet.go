@@ -1,4 +1,4 @@
-// Package hostnet 把宿主的 socket 控制套到统一客户端核心的全部出站 socket 上：
+// Package hostnet 把宿主的 socket 控制套到客户端协议出站（Pandora 内核即 mihomo 分支引用）的全部 socket 上：
 // 到节点的 TCP、UDP，以及 Fraw 的 ICE（候选 socket、STUN 与连通性检查）。
 // 桌面 TUN 模式下的控制是绑物理网卡，Android 是 VpnService.protect；协议层不另建裸 socket。
 package hostnet

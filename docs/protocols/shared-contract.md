@@ -6,7 +6,7 @@
 
 - 面板保留 `hy3`、`fless`、`fraw` 三个真实类型，客户端同一核心可承载多个类型。
 - 服务端保持现有 `core.Core` → `kernel.AdapterRegistry` 入站编排；不能把客户端 session 塞进用户名单/计量接口。
-- 客户端优先复用 `pdnd/outbound` 的 `DialTCP` / `ListenUDP` / `Close`、注册与 `Options.Dialer`；`clientcore` 只补本地入口、平台 hooks、节点生命周期。
+- 客户端优先复用 `pdnd/outbound` 的 `DialTCP` / `ListenUDP` / `Close`、注册与 `Options.Dialer`；平台 socket 控制由 `hostnet` 注入，节点生命周期由宿主内核（mihomo 分支）管理。
 - `outbound.Outbound` 现有私有实例标识使外包不能直接实现该接口；扩展时先处理装配与实例身份，不新增平行注册表绕过它。
 - 底层编解码、认证原语、测试向量由协议包拥有；服务端入站与客户端出站各做薄适配。编译期组合，不做动态 Go plugin。
 - 客户端构建不得引入节点面板通道、自动证书申请、节点升级、防火墙管理等外围启动链。
@@ -49,7 +49,7 @@
 - 目标域名保留给远端解析，节点服务器域名由可控引导解析器解析；不得混淆两种 DNS。
 - 未支持且影响认证/连接/路由/安全的字段拒绝；界面展示字段可保留但不得静默解释成安全配置。
 
-HY3原单节点扩展以及Fless/Fraw显式pandora.version/settings扩展v1已接开发入口，见[导入契约](client-input.md)；新协议按各自强类型校验后输出中立JSON，不透传未知安全字段。Fraw预共享/媒体等未接线模式仍不导入；已接动态模式不代表完整wire冻结或面板可投放。面板占位键不是正式客户端配置，旧 `hy3core` 原型已被 `pandora-core` 替代。
+HY3原单节点扩展以及Fless/Fraw显式pandora.version/settings扩展v1已接开发入口，见[导入契约](client-input.md)；新协议按各自强类型校验后输出中立JSON，不透传未知安全字段。Fraw预共享/媒体等未接线模式仍不导入；已接动态模式不代表完整wire冻结或面板可投放。面板占位键不是正式客户端配置；旧 `hy3core` 原型与之后的 `pandora-core` 命令已删除，客户端只经内核分支使用三协议。
 
 ## 4. 公共 TCP/UDP 行为
 

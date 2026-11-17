@@ -39,7 +39,7 @@ type frawTestClient interface {
 }
 
 func TestFrawRealTCPUDPRevocation(t *testing.T) {
-	for _, mode := range []string{"peer", "preshared", "preshared-http", "core-preshared", "outbound", "websocket", "core-https", "core-websocket", "core-mihomo-https", "core-singbox-websocket", "media-outbound", "media-core-websocket"} {
+	for _, mode := range []string{"peer", "preshared", "preshared-http", "outbound", "websocket", "import-mihomo-https", "import-singbox-websocket", "media-outbound", "media-websocket"} {
 		t.Run(mode, func(t *testing.T) { runFrawRealTCPUDP(t, mode) })
 	}
 }
@@ -92,10 +92,10 @@ func runFrawRealTCPUDP(t *testing.T, mode string) {
 		client = connectFrawPreshared(t, ctx, adapter, network, "9911", "public-password-fixture")
 	} else if mode != "peer" {
 		signaling := "https"
-		if mode == "websocket" || mode == "core-websocket" || mode == "core-singbox-websocket" {
+		if mode == "websocket" || mode == "import-singbox-websocket" {
 			signaling = "websocket"
 		}
-		if mode == "preshared-http" || mode == "core-preshared" {
+		if mode == "preshared-http" {
 			signaling = "preshared"
 		}
 		pin := sha256.Sum256(tlsConfig.Certificates[0].Certificate[0])
@@ -103,20 +103,11 @@ func runFrawRealTCPUDP(t *testing.T, mode string) {
 			"endpoint": "https://" + listener.Addr().String(), "user": "9911", "password": "public-password-fixture", "signaling": signaling,
 			"certificate_sha256": hex.EncodeToString(pin[:]), "candidate_ips": []string{"127.0.0.1"}, "local_candidate_ips": []string{"127.0.0.1"}, "mode": wireMode, "wire_version": 1,
 		}
-		if mode == "core-https" || mode == "core-websocket" || mode == "core-mihomo-https" || mode == "core-singbox-websocket" || mode == "core-preshared" {
-			var formats []string
-			if mode == "core-mihomo-https" {
-				formats = []string{"mihomo"}
-			}
-			if mode == "core-singbox-websocket" {
-				formats = []string{"sing-box"}
-			}
-			client = protocolClientCore(t, ctx, "fraw", settings, frawTestDialer{network}, formats...)
-		} else {
-			client, err = outbound.New(outbound.Options{Type: "fraw", Tag: "fixture", Dialer: frawTestDialer{network}, Settings: settings})
-			if err != nil {
-				t.Fatal(err)
-			}
+		// import-* 先把 settings 经订阅导入还原。
+		format := map[string]string{"import-mihomo-https": "mihomo", "import-singbox-websocket": "sing-box"}[mode]
+		client, err = outbound.New(outbound.Options{Type: "fraw", Tag: "fixture", Dialer: frawTestDialer{network}, Settings: importedSettings(t, "fraw", settings, format)})
+		if err != nil {
+			t.Fatal(err)
 		}
 	} else {
 		peer, peerErr := frawwire.NewPeer(ctx, frawwire.PeerOptions{Network: network, AllowIP: allow, AllowRemoteIP: allow})

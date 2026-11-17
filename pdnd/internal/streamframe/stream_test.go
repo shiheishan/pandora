@@ -66,3 +66,35 @@ func TestStreamReadsGoldenWire(t *testing.T) {
 		t.Fatalf("读取=%q err=%v", got, err)
 	}
 }
+
+// writeCounter 记录底层 Write 的次数：承载是按消息收发的通道时，次数就是消息条数。
+type writeCounter struct {
+	net.Conn
+	writes int
+}
+
+func (c *writeCounter) Write(p []byte) (int, error) {
+	c.writes++
+	return len(p), nil
+}
+
+func TestStreamWriteIsOneUnderlyingWritePerFrame(t *testing.T) {
+	left, right := net.Pipe()
+	defer left.Close()
+	defer right.Close()
+	counter := &writeCounter{Conn: left}
+	stream := &Stream{Conn: counter}
+	if _, err := stream.Write(make([]byte, 100)); err != nil {
+		t.Fatal(err)
+	}
+	if counter.writes != 1 {
+		t.Fatalf("单帧底层写 %d 次，应为 1 次", counter.writes)
+	}
+	counter.writes = 0
+	if _, err := stream.Write(make([]byte, maxPayload*2+1)); err != nil {
+		t.Fatal(err)
+	}
+	if counter.writes != 3 {
+		t.Fatalf("三帧底层写 %d 次，应为 3 次", counter.writes)
+	}
+}
