@@ -460,3 +460,9 @@
   - Fraw 断线（用户：节点用一会儿就断，故障转移自动切到香港02-中转）：19:36:10 会话建好，之后约 1 分钟内经过 Fraw 的新连接大批 `context deadline exceeded`（约 42 次）和少量 `fraw 上游连接或认证失败`，随后节点被切走；19:10 那次约 30 秒断网同型。推测根因（**未直接证实**，日志没记通道数）：一条 Fraw 会话只有 64 个通道，Chrome 8K、Telegram、Cursor 等同时开连接占满，而我 11-17 早些时候加的「通道满则排队等名额」让多出的拨号一直等到超时，被故障转移当成节点故障。
   - 修复（Pandora 工作树分支 `claude/laughing-agnesi-7c6fb4`，**未提交**，仅客户端单边）：`pdnd/outbound/fraw.go` 由单会话改成会话池，通道满就再建一条会话（上限 `frawMaxPeers`=4，到上限才排队），多出的会话各自空闲回收；新增测试 `TestFrawDialOpensSecondSessionWhenFull`（65 个连接 → 第二条会话、回声通）与 `TestFrawDialQueuesWhenAllSessionsFull`（会话数压成 1 时仍排队）；`TestFraw*` 全部 PASS（46 项，WSL Go 1.26.10）。待做：race 与 kernel Fraw 集成测试、提交、同步 mihomo fork 的 third_party、打包安装后让用户用 8K+Telegram 复测；节点侧「每用户会话数」上限未核实（动态 Peer 总数 128），多开会话是否被节点拒绝**未验证**。
   - 注意：今天沙箱里没法结束管理员权限的客户端进程，装新包前需要用户从托盘退出。
+- 补（11-17 21:50，用户「再看 Fraw 服务端测试，对 tuic 还差多少，给对比报告和优化计划」）：
+  - 做了什么：本地 main 合并 Fraw 四个提交（预热重试、排队、UDP 4MiB 缓冲、会话池，合并提交 `66c8a934a`，未推送）；用户「还是用原来的服务器」后出节点包 `2026.11.17-66c8a934`（serial 1794917444，amd64 `a692ccfa…`、arm64 `59b0dfc9…`，已签名验签），分发目录换新件（旧件 `/opt/pandora/pdnd-dist.bak-20261117b-c03988d7`），**只升了测试机「bage香港11-3 tifa2」**，其余 47 台没动；75 分钟保险约 21:28 到期，**验收标记未写**（待真实客户端验收）。客户端 Windows 1.0.16 带内核 pandora.7 已装到本机（清单哈希补正，此前清单仍是 pandora.4 的哈希）。
+  - 实测（bage9→bage11，1 核，3 轮中位数）：单流下载 tuic 442、HY3 209、Fraw 媒体 202、Fraw 数据通道 91 Mbps（数据通道是 tuic 的 21%）；客户端每 GB CPU Fraw 数据通道是 tuic 的 4.2 倍，服务端约 8 倍（12 秒 pprof：Fraw 78% CPU 跑 91 Mbps，tuic 45% 跑 429 Mbps）；服务端 Fraw CPU 去向：sendmmsg 约 36%、pion SCTP/DTLS 约 28%、内存分配加 GC 约 25%；空闲 CPU Fraw 105～155 ms/分，tuic 10。UDP 29Mbps 丢包数据通道 0.8%（11-16 是 80%），媒体 12%。
+  - **11-17 18:00 记的「缓冲放大后 224 ms 下 101～104 Mbps」今晚没复现**（同客户端加旧服务端只有 8～12 Mbps，两端 UDP 收缓冲溢出为 0；Fraw 同条件三次相差 5 倍）。原因未查清。加延迟的服务端一半没生效（脚本没传到 bage11），**没有注入丢包**，不能当丢包结果。
+  - 计划与目标（待用户确认）：见 `docs/perf/2026-11-17-fraw-vs-tuic.md`——UDP GSO/GRO、降分配与 GC、SCTP 单包放大、高延迟波动的观测与复现、空闲降频。
+  - 未验证：真实客户端上的断线是否修好（会话池、8K+Telegram）；节点是否接受多条会话；免提权 TUN 授权（本轮复现到授权提示已出现，用户尚未点授权）。
