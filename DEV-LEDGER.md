@@ -466,3 +466,13 @@
   - **11-17 18:00 记的「缓冲放大后 224 ms 下 101～104 Mbps」今晚没复现**（同客户端加旧服务端只有 8～12 Mbps，两端 UDP 收缓冲溢出为 0；Fraw 同条件三次相差 5 倍）。原因未查清。加延迟的服务端一半没生效（脚本没传到 bage11），**没有注入丢包**，不能当丢包结果。
   - 计划与目标（待用户确认）：见 `docs/perf/2026-11-17-fraw-vs-tuic.md`——UDP GSO/GRO、降分配与 GC、SCTP 单包放大、高延迟波动的观测与复现、空闲降频。
   - 未验证：真实客户端上的断线是否修好（会话池、8K+Telegram）；节点是否接受多条会话；免提权 TUN 授权（本轮复现到授权提示已出现，用户尚未点授权）。
+- 11-17 夜 Fraw 发送优化（用户「按计划做」第 1 项，再「先写账本定 GSO」）：本地 main 新增 `67379e6e4`（UDP GSO，`UDP_SEGMENT`，不支持自动退回 sendmmsg）、`a200a1a4e`（ICE 发送忙时微合批 + 节点出站 UDP 中继 socket 放大缓冲）、`ece22a944`（文档与规则）；未推送、未发布、未升级任何节点。
+  - 同机两端同升 A/B/C（bage9→bage11，1 核，3 轮中位数）：Fraw 数据通道单流下载 85 → 147（微合批）→ 155 Mbps（再加 GSO），客户端 CPU/GB 49.3k → 26.7k → 25.1k ms；Fraw 媒体 177 → 201 → 217；29Mbps UDP 丢包 0.3%～0.5%（DC 与媒体均≤0.5%，A 档媒体 1.9%）。同时段 tuic 383 Mbps（上午 442，机器漂移）。表见 `docs/perf/2026-11-17-fraw-vs-tuic.md`「实施结果」。
+  - **决定：保留 GSO，默认开**（只多约 5%～8%，在噪声边缘；有永久退回路径和 `PDND_UDP_GSO=0`）。开关还有 `PDND_UDP_MICROBATCH=0`、`PDND_UDP_BATCH=0`。
+  - 对 tuic 的差距：数据通道约 40%，媒体约 57%，**原目标 ≥70% 未达**，按计划继续第 2 项（GC/分配）起；目标数字仍待用户确认。
+  - UDP 丢包 80% 的主因查明：节点出站中继 socket 默认约 200 KB 缓冲溢出，已放大（`outbound/direct.go`、`hostnet`）。**已知缺口**：`EnlargeBuffers` 受系统 `rmem_max` 约束，没有 `SO_RCVBUFFORCE` 回退也不记实际大小；bage11 的 rmem_max 是 32 MB，默认约 208 KB 的节点可能不生效（未验证）。
+  - 门禁：udpbatch/hostnet/outbound/frawwire 全包含 -race 270 项通过（udpbatch -count=5 通过），gitleaks 公开与私有 0。修了测试里一口气 300 包撑爆默认接收缓冲、微合批开关的数据竞争。
+  - 内核 fork（`pandora-mihomo`，本地）同步 `4aff1f2`，pandora.9（linux/windows）已编，**未打进客户端包**；测试机 bage11 `/root/perf-srv` 与 bage9 `/root/perf-cli` 已装新二进制（非线上服务），进程已停。
+  - **测试机回滚保险**：bage香港11-3 tifa2 的节点端升级仍待真机验收；保险已按用户要求延长，现在 11-18 03:08 CST 触发退回旧二进制（c03988d7）；真机验收通过后写 `/root/mx-canary-ok`。
+  - **未验证**：高延迟下表现（两端 netem 脚本没送到 bage11）、空闲耗电、服务端每 GB CPU、客户端微合批在真实客户端上的效果、Android 真机 GSO；真机验收（授权并开启 → 8K + Telegram ≥5 分钟）仍待用户。
+  - 下一步：缓冲 `SO_RCVBUFFORCE` 回退与日志；计划第 2～6 项（GC/分配、SCTP 包大小、两端 netem + SCTP 观测、空闲心跳、媒体丢包）；客户端打包 pandora.9。
