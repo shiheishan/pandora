@@ -439,3 +439,9 @@
   - 过程：把「节点选择」临时切到 HY3 与香港极速01 排查，已切回「测试-Fraw」。未改配置/代码。
   - 用户定：参照开源代理软件（Clash Verge / mihomo 官方推荐）的 TUN DNS 做法来修。待办：查开源默认 → 改客户端 TUN DNS → 本机验证 googlevideo 解析正确且视频能播。
   - 未验证：修后视频能否播放；8K 带宽是否足够。
+- 补（11-17 19:05，YouTube 转圈修复：TUN 改 fake-ip，已装真机，待用户确认播放）：
+  - 做法（参照 Clash Verge Rev / mihomo 官方推荐）：客户端 TUN 模式下，订阅没配 fake-ip 时强制 `enhanced-mode: fake-ip`，补 `fake-ip-range 198.18.0.1/16`、`fake-ip-range6 fdfe:dcba:9876::1/64` 与 `fake-ip-filter`（局域网、NTP、微软连通性检测等）；订阅自带 fake-ip 则不动（`ensure_tun_fake_ip`，`crates/starnet-mihomo/src/lib.rs`，客户端提交 `96a4a35`，两个旧测试改为期望 fake-ip）。效果：域名由节点那端解析，不再受国内 DNS 污染。这条覆盖了客户端「不替换订阅 DNS」的旧约束，仅限 TUN。
+  - 包：`sn-win-m62/artifacts/brands/qiqiyun/20261117-184517-fe59d77c`；回滚：重装 `20261117-175112-c0897f72`（pandora.6，无 fake-ip）。
+  - 安装坑：客户端与 mihomo 以管理员运行，沙箱无权结束；UAC 弹窗在用户桌面看不到，需用户从托盘退出后再静默安装（`/S /UPDATE`）并经计划任务启动。
+  - 已验证（真机，用户连上 TUN、节点「测试-Fraw」后）：真实磁盘 exe 已更新；运行配置 `enhanced-mode: fake-ip`；curl 访问 googlevideo / www.youtube.com / i.ytimg.com 的 generate_204 全部 204，远端 IP 为 fake-ip 段（fdfe:dcba:9876::），耗时 0.7–0.9 s。
+  - 未验证：用户 Chrome 里 YouTube 能否实际播放（含 8K）；真机 Fraw 吞吐（此前只测到 33/10 Mbps，可能是线路丢包）；面板订阅模板（`clash_meta_dns.go`）是否也要改成 fake-ip 以覆盖其他客户端（未做，需用户定）；Android 同类；发布 1.0.16 到更新通道与节点升级 UDP 缓冲改动（均需用户授权）；Pandora 提交 `0910b9a24`/`ca3c6eee3` 尚在工作树分支，未并本地 main。
