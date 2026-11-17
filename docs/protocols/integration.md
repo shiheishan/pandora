@@ -66,7 +66,7 @@
   - `fraw`：`pandora:{version:1, settings:{endpoint:"https://<host>:<port>", user:"<用户ID>", password:"<UUID>", server_name, certificate_sha256?, candidate_ips, mode:"datachannel"|"media", signaling:"https", wire_version:1}}`。
     - 只有自签证书才输出 `certificate_sha256`。
     - 预共享描述和 challenge 不写进订阅，因为它们是短期材料；客户端用这份凭据自行走 `prepare/start`。
-- 订阅只列出节点，DNS、规则和策略组仍由原模板生成；扩展节点要像普通节点一样能被策略组引用。
+- 订阅只列出节点，DNS、规则和策略组仍由原模板生成；扩展节点能在「节点选择」「流媒体」里手选，另有「专属协议」手动组（11-17）；它们**不进**「自动选择」「故障转移」，没有通用节点时这两个组才放专属节点。
 - 实现（11-15）：`panel/internal/module/subscription/render/pandora.go`。hy3 的 `caps` 只写客户端实现了的 fec、tcp-fallback（obfs2 由混淆类型带出），mp、portpool 留给服务端协商；手填证书又开「跳过校验」的 hy3/fraw 节点跳过（扩展只认证书钉扎）；缺 `node_uid` 时 fraw 与非对称 fless 跳过。渲染结果逐个经真实 `clientinput` Mihomo 导入通过（hy3、fraw、非对称 fless 各一；11-15 时经 `pandora-core --import-node`，同一份导入代码）。
 
 ## 5. 客户端执行链
