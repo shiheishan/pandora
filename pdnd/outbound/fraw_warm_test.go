@@ -87,9 +87,7 @@ func TestFrawWarmEstablishesSessionBeforeFirstDial(t *testing.T) {
 	value.Warm()
 	deadline := time.Now().Add(15 * time.Second)
 	for {
-		value.mu.Lock()
-		ready := value.peer != nil
-		value.mu.Unlock()
+		ready := value.firstPeer() != nil
 		if ready {
 			break
 		}
@@ -167,9 +165,42 @@ func TestFrawConnectGivesUpAfterAllAttempts(t *testing.T) {
 	}
 }
 
-// 会话通道数到上限（64）时，多出来的连接排队等名额，名额一空就拿到，而不是被拒绝。
-func TestFrawDialQueuesWhenSessionFull(t *testing.T) {
+// 一条会话 64 个通道占满后，第 65 个连接不排队，而是再建一条会话立刻拿到通道（11-17 真机：
+// Chrome 8K、Telegram 等一起开连接，排队等名额把拨号拖到超时，被判成节点故障）。
+func TestFrawDialOpensSecondSessionWhenFull(t *testing.T) {
+	value, signals := frawWarmFixture(t, 0)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	conns := make([]net.Conn, 0, 65)
+	defer func() {
+		for _, c := range conns {
+			_ = c.Close()
+		}
+	}()
+	for i := range 65 {
+		c, err := value.DialTCP(ctx, M.ParseSocksaddr("127.0.0.1:9"))
+		if err != nil {
+			t.Fatalf("第 %d 个 DialTCP: %v", i+1, err)
+		}
+		conns = append(conns, c)
+	}
+	if got := signals.Load(); got != 2 {
+		t.Fatalf("信令次数 = %d，期望 2（第 65 个连接应触发第二条会话）", got)
+	}
+	_ = conns[64].SetDeadline(time.Now().Add(10 * time.Second))
+	if _, err := conns[64].Write([]byte("ping")); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]byte, 4)
+	if _, err := io.ReadFull(conns[64], got); err != nil || string(got) != "ping" {
+		t.Fatalf("第二条会话上的回声 = %q err=%v", got, err)
+	}
+}
+
+// 会话数也到上限（这里压成 1 条）时，多出来的连接排队等名额，名额一空就拿到，而不是被拒绝。
+func TestFrawDialQueuesWhenAllSessionsFull(t *testing.T) {
 	value, _ := frawWarmFixture(t, 0)
+	value.maxPeers = 1
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	conns := make([]net.Conn, 0, 64)

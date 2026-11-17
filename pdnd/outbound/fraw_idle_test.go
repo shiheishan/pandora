@@ -71,9 +71,7 @@ func TestFrawIdlePeerReclaimedAndRebuilt(t *testing.T) {
 		}
 	}
 	dial()
-	value.mu.Lock()
-	first := value.peer
-	value.mu.Unlock()
+	first := value.firstPeer()
 	select {
 	case <-first.Done():
 	case <-time.After(10 * time.Second):

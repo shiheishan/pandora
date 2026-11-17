@@ -64,7 +64,8 @@ type frawOut struct {
 	cancel     context.CancelFunc
 	mu         sync.Mutex
 	closed     bool
-	peer       *frawwire.Peer
+	maxPeers   int              // 0 取 frawMaxPeers，测试里压小用
+	peers      []*frawwire.Peer // 活着的会话；每条最多 64 个通道，满了再建下一条
 	connecting chan struct{}
 	retryAt    time.Time
 	lastErr    error
@@ -88,6 +89,9 @@ const (
 	frawConnectTimeout  = 20 * time.Second
 	// 会话通道数满（64）时，突发连接排队等名额的轮询间隔。
 	frawFullPoll = 30 * time.Millisecond
+	// 同时存在的会话上限：一条会话 64 个通道，Chrome 8K、Telegram 等一起开连接时一条不够用。
+	// 节点侧每用户另有会话数限制，客户端不超过这个数。
+	frawMaxPeers = 4
 )
 
 // frawWarmIdle：由 Warm 预热出来的会话（节点被选中，随时会有流量）空闲多久才回收。
@@ -214,6 +218,45 @@ func (f *frawOut) Tag() string  { return f.tag }
 func (f *frawOut) Type() string { return "fraw" }
 
 func (f *frawOut) session(ctx context.Context) (*frawwire.Peer, error) {
+	return f.sessionExcept(ctx, nil)
+}
+
+func (f *frawOut) peerLimit() int {
+	if f.maxPeers > 0 {
+		return f.maxPeers
+	}
+	return frawMaxPeers
+}
+
+// pruneLocked 关掉并去掉已断开的会话。
+func (f *frawOut) pruneLocked() {
+	live := f.peers[:0]
+	for _, p := range f.peers {
+		select {
+		case <-p.Done():
+			_ = p.Close()
+		default:
+			live = append(live, p)
+		}
+	}
+	clear(f.peers[len(live):])
+	f.peers = live
+}
+
+// firstPeer 返回最早建立且还活着的会话（没有则 nil）。
+func (f *frawOut) firstPeer() *frawwire.Peer {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pruneLocked()
+	if len(f.peers) == 0 {
+		return nil
+	}
+	return f.peers[0]
+}
+
+// sessionExcept 返回一条不在 skip 里的会话（skip 是刚报过通道已满的）。能用的都在 skip 里时再建一条；
+// 已到 frawMaxPeers 上限或新会话刚失败退避中，返回 frawwire.ErrFull，由调用方排队等名额。
+func (f *frawOut) sessionExcept(ctx context.Context, skip map[*frawwire.Peer]bool) (*frawwire.Peer, error) {
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -223,13 +266,9 @@ func (f *frawOut) session(ctx context.Context) (*frawwire.Peer, error) {
 			f.mu.Unlock()
 			return nil, net.ErrClosed
 		}
-		if f.peer != nil {
-			select {
-			case <-f.peer.Done():
-				_ = f.peer.Close()
-				f.peer = nil
-			default:
-				p := f.peer
+		f.pruneLocked()
+		for _, p := range f.peers {
+			if !skip[p] {
 				f.mu.Unlock()
 				return p, nil
 			}
@@ -244,8 +283,15 @@ func (f *frawOut) session(ctx context.Context) (*frawwire.Peer, error) {
 				return nil, ctx.Err()
 			}
 		}
+		if len(f.peers) >= f.peerLimit() {
+			f.mu.Unlock()
+			return nil, frawwire.ErrFull
+		}
 		if time.Now().Before(f.retryAt) {
 			err := f.lastErr
+			if len(f.peers) > 0 {
+				err = frawwire.ErrFull
+			}
 			f.mu.Unlock()
 			return nil, err
 		}
@@ -279,17 +325,8 @@ func (f *frawOut) Warm() {
 		f.mu.Unlock()
 		return
 	}
-	if f.peer != nil {
-		select {
-		case <-f.peer.Done():
-			_ = f.peer.Close()
-			f.peer = nil
-		default:
-			f.mu.Unlock()
-			return
-		}
-	}
-	if f.connecting != nil || time.Now().Before(f.retryAt) {
+	f.pruneLocked()
+	if len(f.peers) > 0 || f.connecting != nil || time.Now().Before(f.retryAt) {
 		f.mu.Unlock()
 		return
 	}
@@ -382,7 +419,7 @@ func (f *frawOut) connect(wait chan struct{}, idle time.Duration) {
 		f.retryAt = time.Now().Add(time.Second)
 	} else {
 		f.log("fraw 会话已建立（共用 %d ms）", time.Since(begun).Milliseconds())
-		f.peer = peer
+		f.peers = append(f.peers, peer)
 		f.lastErr = nil
 		f.retryAt = time.Time{}
 	}
@@ -400,11 +437,23 @@ func (f *frawOut) redact(err error) string {
 	return text
 }
 
-// withSession 在当前会话上发起请求；拿到会话后它正好空闲到点被回收（或刚断开）时换新会话重试一次。
+// withSession 在有空位的会话上发起请求；拿到会话后它正好空闲到点被回收（或刚断开）时换新会话重试一次。
+// 一条会话通道满了就换下一条、没有就再建一条；会话数到上限仍满时排队等名额，直到调用方 ctx 到期。
 func withSession[T any](ctx context.Context, f *frawOut, do func(*frawwire.Peer) (T, error)) (T, *frawwire.Peer, error) {
 	var zero T
+	full := map[*frawwire.Peer]bool{}
 	for attempt := 0; ; attempt++ {
-		peer, err := f.session(ctx)
+		peer, err := f.sessionExcept(ctx, full)
+		if errors.Is(err, frawwire.ErrFull) {
+			select {
+			case <-time.After(frawFullPoll):
+			case <-ctx.Done():
+				return zero, nil, ctx.Err()
+			}
+			clear(full) // 名额随时会空出来，下一轮重新看所有会话
+			attempt--
+			continue
+		}
 		if err != nil {
 			return zero, nil, err
 		}
@@ -415,14 +464,9 @@ func withSession[T any](ctx context.Context, f *frawOut, do func(*frawwire.Peer)
 		if ctx.Err() != nil {
 			return zero, nil, ctx.Err()
 		}
-		// 会话通道数满：突发连接排队等名额，直到调用方 ctx 到期，不当成会话故障。
 		if errors.Is(err, frawwire.ErrFull) {
-			select {
-			case <-time.After(frawFullPoll):
-			case <-ctx.Done():
-				return zero, nil, ctx.Err()
-			}
-			attempt-- // 等名额不占「换会话重试一次」的机会
+			full[peer] = true
+			attempt-- // 换会话不占「换新会话重试一次」的机会
 			continue
 		}
 		select {
@@ -477,10 +521,10 @@ func (f *frawOut) Close() error {
 	f.mu.Lock()
 	f.closed = true
 	f.cancel()
-	peer, wait := f.peer, f.connecting
-	f.peer = nil
+	peers, wait := f.peers, f.connecting
+	f.peers = nil
 	f.mu.Unlock()
-	if peer != nil {
+	for _, peer := range peers {
 		_ = peer.Close()
 	}
 	if wait != nil {
