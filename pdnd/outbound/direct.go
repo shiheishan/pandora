@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aegispanel/nodeagent/internal/udpbatch"
+
 	M "github.com/sagernet/sing/common/metadata"
 )
 
@@ -157,7 +159,12 @@ func (d *Direct) ListenPacket(ctx context.Context, dest M.Socksaddr) (net.Packet
 		network = "udp4"
 	}
 	var lc net.ListenConfig
-	return lc.ListenPacket(ctx, network, ":0")
+	pc, err := lc.ListenPacket(ctx, network, ":0")
+	if err != nil {
+		return nil, err
+	}
+	udpbatch.EnlargeBuffers(pc) // 中继 socket 的默认缓冲约 200 KB，突发回程会被读协程的调度延迟顶满
+	return pc, nil
 }
 
 // resolve 按策略排序解析结果。

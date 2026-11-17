@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"runtime"
 	"sync"
 	"syscall"
 	"time"
@@ -255,6 +256,7 @@ func (c *batchConn) WriteToAddrPort(b []byte, ap netip.AddrPort) (int, error) {
 func (c *batchConn) writeLoop() {
 	st := newSendState()
 	batch := make([]outPkt, 0, batchMax)
+	var lastFlush time.Time
 	for {
 		c.mu.Lock()
 		for len(c.queue) == 0 && !c.closed {
@@ -268,6 +270,23 @@ func (c *batchConn) writeLoop() {
 			c.mu.Unlock()
 			return
 		}
+		if microBatch.Load() && len(c.queue) < microWant && time.Since(lastFlush) < microBusy {
+			// 刚发过、队里又只有零星几个：多半是大流量下生产者逐包入队，让出一下，凑够一批再发。
+			c.mu.Unlock()
+			for i := 0; i < 2; i++ {
+				runtime.Gosched()
+			}
+			c.mu.Lock()
+			if len(c.queue) < microWant && !c.closed {
+				c.mu.Unlock()
+				time.Sleep(microSleep)
+				c.mu.Lock()
+			}
+			if c.closed || len(c.queue) == 0 {
+				c.mu.Unlock()
+				continue
+			}
+		}
 		k := min(len(c.queue), batchMax)
 		batch = append(batch[:0], c.queue[:k]...)
 		c.queue = append(c.queue[:0], c.queue[k:]...)
@@ -275,6 +294,7 @@ func (c *batchConn) writeLoop() {
 		c.mu.Unlock()
 
 		c.flush(st, batch)
+		lastFlush = time.Now()
 		for _, p := range batch {
 			pktPool.Put(p.buf)
 		}

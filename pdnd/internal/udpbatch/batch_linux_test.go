@@ -64,6 +64,7 @@ func TestBatchConnDeliversAllPacketsIntact(t *testing.T) {
 func TestBatchConnAddrPortPathAndGrowth(t *testing.T) {
 	a, b := listenBatch(t), listenBatch(t)
 	bc := b.(*batchConn)
+	EnlargeBuffers(bc) // 一口气发 300 个，默认接收缓冲（约 277 个小包）装不下
 	dst := b.LocalAddr().(*net.UDPAddr).AddrPort()
 	const total = 300
 	for i := 0; i < total; i++ {

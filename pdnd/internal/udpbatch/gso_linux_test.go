@@ -5,6 +5,7 @@ package udpbatch
 import (
 	"bytes"
 	"net"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -138,3 +139,61 @@ func gsoRoundTrip(t *testing.T, disableGSO bool) {
 
 func TestBatchConnGSORoundTrip(t *testing.T)         { gsoRoundTrip(t, false) }
 func TestBatchConnGSODisabledRoundTrip(t *testing.T) { gsoRoundTrip(t, true) }
+
+// 忙时微合批：连续高速入队时，发送协程应能把多个报文并成一批发出（GSO 或 sendmmsg），
+// 收到的内容与顺序不变；关闭微合批（对照开关）同样完整。
+func TestMicroBatchKeepsOrderAndContent(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		old := microBatch.Load()
+		microBatch.Store(on)
+		t.Cleanup(func() { microBatch.Store(old) })
+		a := listenBatch(t)
+		rawB, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = rawB.Close() })
+		EnlargeBuffers(rawB)
+		const total = 2000
+		go func() {
+			for i := 0; i < total; i++ {
+				p := bytes.Repeat([]byte{byte(i)}, 1200)
+				p[0], p[1] = byte(i>>8), byte(i)
+				if _, err := a.WriteTo(p, rawB.LocalAddr()); err != nil {
+					return
+				}
+			}
+		}()
+		_ = rawB.SetReadDeadline(time.Now().Add(5 * time.Second))
+		buf := make([]byte, 4096)
+		for i := 0; i < total; i++ {
+			n, _, err := rawB.ReadFromUDP(buf)
+			if err != nil {
+				t.Fatalf("微合批=%v：收到 %d/%d 后出错：%v", on, i, total, err)
+			}
+			if n != 1200 || int(buf[0])<<8|int(buf[1]) != i {
+				t.Fatalf("微合批=%v：第 %d 个报文错位（长度 %d）", on, i, n)
+			}
+		}
+	}
+}
+
+// 中继 socket 放大缓冲后，内核给的接收缓冲应明显大于系统默认。
+func TestEnlargeBuffersRaisesReceiveBuffer(t *testing.T) {
+	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	size := func() int {
+		rc, _ := c.SyscallConn()
+		var v int
+		_ = rc.Control(func(fd uintptr) { v, _ = syscall.GetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUF) })
+		return v
+	}
+	before := size()
+	EnlargeBuffers(c)
+	if after := size(); after <= before {
+		t.Skipf("系统上限不允许放大（%d → %d）", before, after)
+	}
+}

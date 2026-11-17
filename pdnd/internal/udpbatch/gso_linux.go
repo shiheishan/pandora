@@ -8,6 +8,7 @@ import (
 	"os"
 	"sync/atomic"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/net/ipv4"
@@ -107,3 +108,14 @@ func gsoUnsupported(err error) bool {
 
 // gsoSent 统计经 GSO 消息发出的报文数（测试与排查用）。
 var gsoSent atomic.Uint64
+
+// 忙时微合批：发送协程醒来时，若刚发过（microBusy 内）而队里不足 microWant 个，先让出一下再等 microSleep，
+// 凑成一批再发，让 sendmmsg 与 GSO 真正有东西可合。空闲时（距上次发送超过 microBusy）不等，延迟不变。
+// PDND_UDP_MICROBATCH=0 关闭。
+const (
+	microWant  = 8
+	microBusy  = 200 * time.Microsecond
+	microSleep = 30 * time.Microsecond
+)
+
+var microBatch = func() *atomic.Bool { b := new(atomic.Bool); b.Store(os.Getenv("PDND_UDP_MICROBATCH") != "0"); return b }()

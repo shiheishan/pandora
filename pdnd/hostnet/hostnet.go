@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/aegispanel/nodeagent/internal/udpbatch"
 	"github.com/aegispanel/nodeagent/outbound"
 	"github.com/pion/transport/v5"
 	"github.com/pion/transport/v5/stdnet"
@@ -73,7 +74,12 @@ func (n *Network) ListenPacket(ctx context.Context, dest M.Socksaddr) (net.Packe
 	if dest.IsIP() && dest.Addr.Is6() && !dest.Addr.Is4In6() {
 		network = "udp6"
 	}
-	return n.listenConfig().ListenPacket(ctx, network, ":0")
+	pc, err := n.listenConfig().ListenPacket(ctx, network, ":0")
+	if err != nil {
+		return nil, err
+	}
+	udpbatch.EnlargeBuffers(pc)
+	return pc, nil
 }
 
 // FrawNetwork 给 ICE：只暴露 Interface 放行的网卡，建 socket 的方法都经 Control。
