@@ -86,6 +86,8 @@ const (
 	frawConnectBackoff  = 300 * time.Millisecond
 	frawAttemptTimeout  = 8 * time.Second
 	frawConnectTimeout  = 20 * time.Second
+	// 会话通道数满（64）时，突发连接排队等名额的轮询间隔。
+	frawFullPoll = 30 * time.Millisecond
 )
 
 // frawWarmIdle：由 Warm 预热出来的会话（节点被选中，随时会有流量）空闲多久才回收。
@@ -350,6 +352,7 @@ func (f *frawOut) dialPeer(ctx context.Context, idle time.Duration) (*frawwire.P
 func (f *frawOut) connect(wait chan struct{}, idle time.Duration) {
 	ctx, cancel := context.WithTimeout(f.ctx, frawConnectTimeout)
 	defer cancel()
+	begun := time.Now()
 	var peer *frawwire.Peer
 	var err error
 	for attempt := 1; attempt <= frawConnectAttempts; attempt++ {
@@ -378,6 +381,7 @@ func (f *frawOut) connect(wait chan struct{}, idle time.Duration) {
 		f.lastErr = errFrawConnect
 		f.retryAt = time.Now().Add(time.Second)
 	} else {
+		f.log("fraw 会话已建立（共用 %d ms）", time.Since(begun).Milliseconds())
 		f.peer = peer
 		f.lastErr = nil
 		f.retryAt = time.Time{}
@@ -410,6 +414,16 @@ func withSession[T any](ctx context.Context, f *frawOut, do func(*frawwire.Peer)
 		}
 		if ctx.Err() != nil {
 			return zero, nil, ctx.Err()
+		}
+		// 会话通道数满：突发连接排队等名额，直到调用方 ctx 到期，不当成会话故障。
+		if errors.Is(err, frawwire.ErrFull) {
+			select {
+			case <-time.After(frawFullPoll):
+			case <-ctx.Done():
+				return zero, nil, ctx.Err()
+			}
+			attempt-- // 等名额不占「换会话重试一次」的机会
+			continue
 		}
 		select {
 		case <-peer.Done():

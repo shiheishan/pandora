@@ -3,6 +3,7 @@ package frawwire
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"sync"
 	"time"
@@ -16,6 +17,9 @@ import (
 )
 
 const channelProtocol = "pandora-fraw/1"
+
+// ErrFull 表示单个 Peer 的通道数已到上限（64）。仍满足 errors.Is(err, net.ErrClosed)，宿主可据此排队等名额而不是换会话。
+var ErrFull = fmt.Errorf("frawwire: 通道数已满: %w", net.ErrClosed)
 
 // PeerOptions 要求宿主显式注入完整网络；生产调用方不能默认绕过 socket 保护。
 type PeerOptions struct {
@@ -192,9 +196,13 @@ func (p *Peer) Open(ctx context.Context) (net.Conn, error) {
 	}
 	// 在调用Pion前预留名额，拒绝请求不能继续向上游历史表追加对象。
 	p.mu.Lock()
-	if p.closed || len(p.channels)+len(p.pending)+p.opening >= 64 {
+	if p.closed {
 		p.mu.Unlock()
 		return nil, net.ErrClosed
+	}
+	if len(p.channels)+len(p.pending)+p.opening >= 64 {
+		p.mu.Unlock()
+		return nil, ErrFull
 	}
 	p.opening++
 	p.idleCheckLocked()

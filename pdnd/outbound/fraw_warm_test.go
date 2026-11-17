@@ -166,3 +166,45 @@ func TestFrawConnectGivesUpAfterAllAttempts(t *testing.T) {
 		t.Fatalf("信令次数 = %d，期望 %d", got, frawConnectAttempts)
 	}
 }
+
+// 会话通道数到上限（64）时，多出来的连接排队等名额，名额一空就拿到，而不是被拒绝。
+func TestFrawDialQueuesWhenSessionFull(t *testing.T) {
+	value, _ := frawWarmFixture(t, 0)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	conns := make([]net.Conn, 0, 64)
+	for range 64 {
+		c, err := value.DialTCP(ctx, M.ParseSocksaddr("127.0.0.1:9"))
+		if err != nil {
+			t.Fatalf("占满名额时 DialTCP: %v", err)
+		}
+		conns = append(conns, c)
+	}
+	defer func() {
+		for _, c := range conns {
+			_ = c.Close()
+		}
+	}()
+	got := make(chan error, 1)
+	go func() {
+		c, err := value.DialTCP(ctx, M.ParseSocksaddr("127.0.0.1:9"))
+		if err == nil {
+			_ = c.Close()
+		}
+		got <- err
+	}()
+	select {
+	case err := <-got:
+		t.Fatalf("名额已满时第 65 个连接不应立即返回：%v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	_ = conns[0].Close()
+	select {
+	case err := <-got:
+		if err != nil {
+			t.Fatalf("释放名额后排队连接失败：%v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("释放名额后排队连接没有拿到名额")
+	}
+}

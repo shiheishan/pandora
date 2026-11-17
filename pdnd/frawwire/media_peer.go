@@ -192,9 +192,13 @@ func (m *mediaSession) open(ctx context.Context) (net.Conn, error) {
 		return nil, net.ErrClosed
 	}
 	p.mu.Lock()
-	if p.closed || len(p.channels)+len(p.pending)+p.opening >= 64 {
+	if p.closed {
 		p.mu.Unlock()
 		return nil, net.ErrClosed
+	}
+	if len(p.channels)+len(p.pending)+p.opening >= 64 {
+		p.mu.Unlock()
+		return nil, ErrFull
 	}
 	id, assoc := m.nextID, m.assoc
 	m.nextID += 2
