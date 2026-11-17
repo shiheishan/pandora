@@ -421,3 +421,8 @@
   - 随包：客户端内核 pandora.5（客户端仓库 `3d6840c`，本地）。sync 同时带进了 Pandora 里较新的 Fraw P2 改动（UDP、frawwire、streamframe）。
   - 回滚：客户端装回上一版安装包（内核 pandora.4）；Pandora 提交未合 main，无线上影响。
   - 未验证：真机客户端里选中 Fraw 后的实际体感与测速；移动网络/睡眠恢复下 5 分钟预热会话对省电的影响（用户 11-16 定过 1 分钟回收，预热会话放宽到 5 分钟是我的取舍，需用户认可）；冷突发超时；协商式 DataChannel、信令往返、节点 CPU 剖析等其他优化项未做；Pandora 提交未合 main，未推送。
+- 补（11-17 17:20，Fraw 预热的 Linux 两机验证，用户「先用内核在 linux 做测试，两台机器跑客户端和服务端」）：
+  - 环境：服务端 bage11（`/root/perf-srv`，pandora-native 取 Pandora `0910b9a24`，只开 Fraw 数据通道 42443 与 HY3 51443；机上原 443/41443 被线上 pandora-native 占着，所以 HY3 改 51443，fless 不开），客户端 bage9（`/root/perf-cli`，`mihomo.warm`=分支 `pandora-fraw-warm` HEAD，`mihomo`=其父提交即改前，哈希与重建一致），bage9→bage11 出站加 netem 延迟 224 ms（RTT 224.6 ms，只对 bage11 的 IP，40 分钟后自动撤销）。负载用 perfdrv。
+  - 首个 1KB 请求（3 轮，数值几乎不抖）：Fraw 改前 选中后立刻 2.89 s、等 6 秒后 2.89 s；改后 立刻 2.87 s（物理下限，建会话约 9 个 RTT）、等 6 秒后 0.45 s。HY3 稳定 1.36 s。70 并发 1KB：改前 4.3–5.1 s，改后 预热后 1.8–2.3 s、冷 4.24 s，全部成功；HY3 1.73 s。
+  - **新发现（比首请求更根本）：Fraw 单流下载吞吐在 225 ms RTT 下很低**：96MB 单流 9.4 与 17.7 Mbps，HY3 同条件 101 与 124 Mbps；Fraw 4 路并发 4×32MB 300 s 超时未完成（约 3.6 Mbps）。推测：SCTP 接收窗口 1MiB 封顶（1MiB/225ms≈37 Mbps）加上 pion SCTP 经典拥塞控制在高延迟下爬升很慢；未验证。这很可能就是用户在 YouTube 上缓冲健康度 0 秒的原因，首请求优化解决不了。
+  - 未做：吞吐的根因定位与调优（接收窗口、pion sctp 参数、多会话并行）；带丢包场景；Fraw 4 路并发为什么比单流更差。
