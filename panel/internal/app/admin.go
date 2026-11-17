@@ -121,6 +121,7 @@ func newAdminCmd(configPath *string) *cobra.Command {
 		newGuardResetCmd(configPath),
 		newResetTwoFactorCmd(configPath),
 		newGatewayHistoryCmd(configPath),
+		newRefundCorrectionCmd(configPath),
 	)
 	return cmd
 }

@@ -28,6 +28,7 @@ paths:
 - 给门户看的原话（409 / 422 原样显示）用门户叫法「套餐 / 一份 / 本期 / 链接」，不写「订阅、周期、续回、剩余价值、抵扣、降级」（禁用词表以 `panel/frontend/tests/mock-portal-wording.test.ts` 为准，后端原话没有自动守卫，改文案时自己对照；只给后台看的原话不受限）。门户假后端抄了其中几句（`dev/mock/portal/`），改一处同步另一处。
 
 - 账本与佣金：
+  - 已扣回错误退款的内部重分类仅经 `CorrectRecoveredRefund`：复用 `balance_adjusted`，专用 `source_type=refund_correction` 指向原退款，备注绑定实际扣回交易；咨询锁防重复，科目按 ID 同批加锁，借 suspense/manual_adjust、贷 platform_revenue/main，不改用户余额。保留实际执行时间；`RevenueByDay` 对该来源按原退款时间归日，总额只统计一次，不另加展示调整。
   - 余额流水读接口在 `module-ledger-reads.md`。改记账写路径时守住「先锁科目、再插分录、分录 id 用库默认 uuidv7」，否则余额流水与门户钱包两个读接口的顺序与变动后余额都会错。
   - 账本科目按 id 升序加锁（见上面「科目怎么加锁」）。`Post` 拒收专用 kind（`KindBalanceHold`, `KindBalanceRelease`, `KindOrderPaid`, `KindBalanceAdjusted` 须调专用方法）。
   - 佣金细则在 `module-commission.md`。可用佣金唯一口径：`available = 已解冻 + 期初佣金 − 在途提现 − 已打款 − 已转余额 − 注销作废`（`availableFrom`），提现、转余额、注销作废都读它；提现申请与转余额都先 `LockUser`；提现申请与审批只改状态，打款 `MarkWithdrawalPaid` 才记账。
