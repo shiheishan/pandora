@@ -63,6 +63,7 @@ type batchConn struct {
 
 	noBatchRead  bool // recvmmsg 不可用，已退回逐包
 	noBatchWrite bool // sendmmsg 不可用，已退回逐包
+	noGSO        bool // 路径不支持 UDP_SEGMENT，已退回只用 sendmmsg（只有发送协程读写）
 
 	// 发
 	mu       sync.Mutex
@@ -252,7 +253,7 @@ func (c *batchConn) WriteToAddrPort(b []byte, ap netip.AddrPort) (int, error) {
 }
 
 func (c *batchConn) writeLoop() {
-	msgs := make([]ipv4.Message, 0, batchMax)
+	st := newSendState()
 	batch := make([]outPkt, 0, batchMax)
 	for {
 		c.mu.Lock()
@@ -273,33 +274,54 @@ func (c *batchConn) writeLoop() {
 		c.notFull.Broadcast()
 		c.mu.Unlock()
 
-		msgs = msgs[:0]
+		c.flush(st, batch)
 		for _, p := range batch {
-			msgs = append(msgs, ipv4.Message{Buffers: [][]byte{(*p.buf)[:p.n]}, Addr: p.addr})
+			pktPool.Put(p.buf)
 		}
-		for sent := 0; sent < len(msgs); {
+	}
+}
+
+// flush 发出 batch 里的全部报文：能合的合成 GSO 消息，再用 sendmmsg 一次发出。
+func (c *batchConn) flush(st *sendState, batch []outPkt) {
+	for pos := 0; pos < len(batch); {
+		st.build(batch[pos:], gsoEnabled && !c.noGSO && !c.noBatchWrite)
+		restart := false
+		for sent := 0; sent < len(st.msgs) && !restart; {
 			if c.noBatchWrite {
-				_, _ = c.udp.WriteToUDP(msgs[sent].Buffers[0], msgs[sent].Addr.(*net.UDPAddr))
+				// sendmmsg 不可用：逐包 sendto（此时不会有 GSO 消息，build 已按逐包构造）。
+				_, _ = c.udp.WriteToUDP(st.msgs[sent].Buffers[0], st.msgs[sent].Addr.(*net.UDPAddr))
+				pos += st.counts[sent]
 				sent++
 				continue
 			}
-			n, err := c.io.WriteBatch(msgs[sent:], 0)
-			if err != nil && n <= 0 && syscallRefused(err) {
-				c.noBatchWrite = true // sendmmsg 被拒：本条起改逐包
+			n, err := c.io.WriteBatch(st.msgs[sent:], 0)
+			if err != nil && n <= 0 {
+				switch {
+				case len(st.msgs[sent].OOB) > 0 && gsoUnsupported(err):
+					c.noGSO = true // 这条路径不支持 GSO：本批剩余部分起改用普通 sendmmsg
+					restart = true
+				case syscallRefused(err):
+					c.noBatchWrite = true // sendmmsg 被拒：本条起改逐包
+					restart = true
+				case c.isClosed():
+					return
+				default:
+					// 单个目的地址出错（不可达等）只丢这一条，其余继续。
+					pos += st.counts[sent]
+					sent++
+				}
 				continue
 			}
-			if err != nil {
-				// 单个目的地址出错（不可达等）只丢这一个，其余继续；socket 关了则整体结束。
-				if c.isClosed() {
-					break
+			if err != nil && c.isClosed() {
+				return
+			}
+			for i := 0; i < n; i++ {
+				if len(st.msgs[sent+i].OOB) > 0 {
+					gsoSent.Add(uint64(st.counts[sent+i]))
 				}
-				sent += max(n, 0) + 1
-				continue
+				pos += st.counts[sent+i]
 			}
 			sent += n
-		}
-		for _, p := range batch {
-			pktPool.Put(p.buf)
 		}
 	}
 }
