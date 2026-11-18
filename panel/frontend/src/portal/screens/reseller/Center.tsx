@@ -147,7 +147,7 @@ export function Center({ me }: { me: ResellerMe }) {
         卖出的每一份
       </SectionTitle>
       <div className={css.filters}>
-        <Input aria-label="按备注或链接搜" placeholder="按备注搜，或粘贴链接" value={q} onChange={(e) => filterBy({ q: e.target.value })} />
+        <Input aria-label="按备注、编号或链接搜索" placeholder="搜备注、编号末 8 位或完整编号，也可粘贴链接" value={q} onChange={(e) => filterBy({ q: e.target.value })} />
         <Select label="套餐类型" value={kind} onChange={(v) => { setKind(v.target.value); setPlan(''); setOffset(0) }} options={[{ value: '', label: '全部类型' }, { value: 'subscription', label: '按时间套餐' }, { value: 'one_time', label: '一次性套餐' }]} />
         <Select label="具体套餐" value={plan} onChange={(v) => { setPlan(v.target.value); setOffset(0) }} disabled={!plans.data} options={[{ value: '', label: '全部套餐' }, ...(plans.data ?? []).filter(p => !kind || p.kind === kind).map(p => ({ value: p.id, label: p.name }))]} />
         {plans.isError && <QueryView query={plans} empty={null}>{() => null}</QueryView>}
@@ -247,7 +247,7 @@ function ItemRow({
           <button type="button" className={css.textBtn} onClick={onUsage}>使用摘要</button>
         </div>
         <div className={css.itemSub} title={view.hint || undefined}>
-          {item.plan_name} · {when} · {trafficText(item.traffic_used, item.traffic_limit)}
+          编号 {item.id.slice(-8)} · {item.plan_name} · {when} · {trafficText(item.traffic_used, item.traffic_limit)}
         </div>
         {item.link ? (
           <div className={css.linkRow}>

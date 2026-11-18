@@ -33,6 +33,7 @@ const linkCopiedPerMinute = 20
 
 // Service 是 handler 用到的 subscription service 方法；*service.Service 实现它。
 type Service interface {
+	AdminFindResellerIDs(context.Context, string) ([]service.ResellerLookupItem, error)
 	MySubscriptions(ctx context.Context) (service.MySubscriptions, error)
 	SetMyLabel(ctx context.Context, subID uuid.UUID, label *string) (service.LabelResult, error)
 	NoteLinkCopied(ctx context.Context, subID uuid.UUID) error
@@ -172,6 +173,7 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 
 // RegisterAdmin 注册后台路由。加时长、加流量每执行一次多一份，要近期重认证与独立的幂等作用域。
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
+	v1.GET("/reseller/subscription-lookup", k.RequireAuth, h.lookupResellerID)
 	// 管理员自己的订阅链接（后台账号菜单「我的订阅」）：与门户同一个 handler，按登录主体取本人名下的订阅，不是「复制别人的」，不写查看审计
 	v1.GET("/me/subscription-links", k.RequireAuth, h.mySubscriptionLinks)
 	v1.POST("/subscriptions/:id/extend", k.RequireAuth, k.Idempotency(ExtendIdempotencyScope), h.adminExtend)
@@ -261,4 +263,13 @@ func isSubPrefix(s string) bool {
 		}
 	}
 	return true
+}
+
+func (h *Handler) lookupResellerID(c *gin.Context) {
+	rows, err := h.svc.AdminFindResellerIDs(c.Request.Context(), c.Query("q"))
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, rows)
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/google/uuid"
+	"strings"
 	"time"
 )
 
@@ -78,6 +79,39 @@ func (s *Service) ResellerUsage(ctx context.Context, owner, id uuid.UUID) (Usage
 	}
 	for _, d := range days {
 		out.Days = append(out.Days, ResellerUsageDay{d.Day, d.N, d.First, d.Last})
+	}
+	return out, nil
+}
+
+type ResellerLookupItem struct {
+	ID    uuid.UUID `json:"id"`
+	Owner uuid.UUID `json:"owner"`
+	Plan  string    `json:"plan"`
+	Label string    `json:"label"`
+}
+
+func (s *Service) AdminFindResellerIDs(ctx context.Context, q string) ([]ResellerLookupItem, error) {
+	if _, err := adminPrincipal(ctx); err != nil {
+		return nil, err
+	}
+	rows, err := s.repo.FindResellerIDs(ctx, strings.TrimSpace(q))
+	if err != nil {
+		return nil, subErr(err)
+	}
+	out := []ResellerLookupItem{}
+	if len(rows) == 0 {
+		return out, nil
+	}
+	ids := make([]uuid.UUID, 0, len(rows))
+	for _, r := range rows {
+		ids = append(ids, r.PlanID)
+	}
+	plans, err := s.catalog.PlansByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out = append(out, ResellerLookupItem{r.ID, r.UserID, plans[r.PlanID].Name, r.Label})
 	}
 	return out, nil
 }

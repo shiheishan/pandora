@@ -36,6 +36,23 @@ func TestResellerReadsAndRotate(t *testing.T) {
 	if d, err := de.svc.ResellerUsage(ctx, owner, a.ID); err != nil || d.FirstUse != nil || len(d.Days) != 0 {
 		t.Fatalf("待激活摘要：%+v %v", d, err)
 	}
+	for _, q := range []string{a.ID.String(), strings.ToUpper(a.ID.String()[28:])} {
+		page, e := de.svc.ResellerSubscriptions(ctx, owner, ResellerFilter{Q: q})
+		if e != nil || page.Total != 1 || page.Items[0].ID != a.ID {
+			t.Fatalf("本人按编号查失败: %+v %v", page, e)
+		}
+		page, e = de.svc.ResellerSubscriptions(ctx, other, ResellerFilter{Q: q})
+		if e != nil || page.Total != 0 {
+			t.Fatal("编号查询跨属主")
+		}
+		rows, e := de.svc.AdminFindResellerIDs(adminCtx(ctx, other), q)
+		if e != nil || len(rows) != 1 || rows[0].Owner != owner || rows[0].ID != a.ID {
+			t.Fatalf("管理员查编号: %+v %v", rows, e)
+		}
+		if _, e = de.svc.AdminFindResellerIDs(userCtx(ctx, owner), q); e == nil {
+			t.Fatal("普通会话不得全局查询")
+		}
+	}
 	if opts, err := de.svc.ResellerPlanChoices(ctx, owner); err != nil || len(opts) != 1 || opts[0].ID != planID {
 		t.Fatalf("名下套餐：%+v %v", opts, err)
 	}

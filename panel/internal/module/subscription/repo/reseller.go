@@ -2,6 +2,8 @@ package repo
 
 import (
 	"context"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -93,6 +95,10 @@ func (r *Repo) ResellerSubscriptions(ctx context.Context, owner uuid.UUID, f Res
 	if f.Q != "" {
 		match := `s.label ILIKE ? ESCAPE '\'`
 		args = append(args, db.ContainsPattern(f.Q))
+		if pred, arg := resellerIDMatch(f.Q); pred != "" {
+			match += " OR " + pred
+			args = append(args, arg)
+		}
 		if len(f.TokenHash) > 0 {
 			// 走 token_hash 唯一索引
 			match += ` OR EXISTS (SELECT 1 FROM subscription_credentials c
@@ -176,4 +182,33 @@ func (r *Repo) ResellerCountsByOwner(ctx context.Context, owner uuid.UUID, now t
 		       count(*) FILTER (WHERE renewal_closed_at IS NOT NULL) AS ended
 		  FROM subscriptions WHERE user_id = ? AND reseller`, now, now, owner).Scan(&c).Error
 	return c, mapErr(err)
+}
+
+var subTail = regexp.MustCompile("^[0-9a-fA-F]{8}$")
+
+func resellerIDMatch(q string) (string, any) {
+	if len(q) == 36 {
+		if id, e := uuid.Parse(q); e == nil {
+			return "s.id=?", id
+		}
+	}
+	if subTail.MatchString(q) {
+		return "right(s.id::text,8)=?", strings.ToLower(q)
+	}
+	return "", nil
+}
+
+type ResellerMatch struct {
+	ID, UserID, PlanID uuid.UUID
+	Label              string
+}
+
+func (r *Repo) FindResellerIDs(ctx context.Context, q string) ([]ResellerMatch, error) {
+	pred, arg := resellerIDMatch(q)
+	out := []ResellerMatch{}
+	if pred == "" {
+		return out, nil
+	}
+	err := r.d.Conn(ctx).Raw("SELECT s.id,s.user_id,s.plan_id,s.label FROM subscriptions s WHERE s.reseller AND "+pred+" ORDER BY s.id", arg).Scan(&out).Error
+	return out, err
 }

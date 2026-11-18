@@ -131,6 +131,11 @@ export const reseller: MockModule = {
       recordAdminAudit(ctx, { action: 'reseller.rejected', resource_type: 'reseller_application', resource_id: a.id, reason })
       ctx.send(204)
     },
+    'GET /v1/reseller/subscription-lookup': (ctx) => {
+      const id = '00000000-0000-4000-8000-00000abc1234'
+      const q = ctx.query.get('q')?.trim().toLowerCase()
+      ctx.send(200, members[0] && (q === id || q === id.slice(-8)) ? [{ id, owner: members[0].user_id, plan: '月付套餐', label: '山茶' }] : [])
+    },
     'GET /v1/resellers': (ctx) => {
       const status = ctx.query.get('status') ?? ''
       if (!['', 'active', 'suspended'].includes(status)) {
