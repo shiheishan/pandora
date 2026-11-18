@@ -13,7 +13,6 @@ import { quickLoginTokenFromInput, readStoredInvite } from './entry-links'
 import { CAPTCHA_STALE, type CaptchaConfig, useCaptcha } from '../ui/Captcha'
 import captchaCss from '../ui/Captcha.module.css'
 import { MailLinkLoginForm } from './MailLinkLogin'
-import { PasswordResetForm } from './PasswordReset'
 import { useAppearance, useSignupConfig, useSiteConfig } from './queries'
 import { SiteBrand } from './SiteBrand'
 import { Btn } from './kit/Btn'
@@ -25,6 +24,7 @@ type View = 'login' | 'reg' | 'forgot' | 'mail' | 'quick' | 'factor'
 const tokenSchema = z.object({ access_token: z.string().min(1) })
 const loginSchema = loginResultSchema(tokenSchema)
 // 两步验证的第二步只在账号开了两步验证时才用到：拿到凭证再下载，不进登录页主包
+const PasswordResetForm = lazy(() => import('./PasswordReset').then(({ PasswordResetForm }) => ({ default: PasswordResetForm })))
 const SecondFactorForm = lazy(() => import('./SecondFactorForm'))
 const registerStartSchema = z.object({
   registration_token: z.string(),
@@ -166,13 +166,15 @@ export function AuthPage({
             />
           )}
           {view === 'forgot' && canReset && (
-            <PasswordResetForm
-              onCancel={() => goView('login')}
-              onDone={(email) => {
-                setDone({ email, text: '密码已重设，所有设备上的登录都已退出，请用新密码登录。' })
-                setView('login')
-              }}
-            />
+            <Suspense fallback={<p role="status">正在加载找回密码表单…</p>}>
+              <PasswordResetForm
+                onCancel={() => goView('login')}
+                onDone={(email) => {
+                  setDone({ email, text: '密码已重设，所有设备上的登录都已退出，请用新密码登录。' })
+                  setView('login')
+                }}
+              />
+            </Suspense>
           )}
           {view === 'mail' && (
             <MailLinkLoginForm
