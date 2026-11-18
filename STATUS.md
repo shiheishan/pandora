@@ -1,17 +1,17 @@
 # Pandora 线上状态（一页，每次发布覆盖重写）
 
 > 只写「现在是什么」，不写历史；历史在 `DEV-LEDGER.md`（11-12 之前的在 `ledger/archive/`）。线上机器用别名 `<AT-PANEL>`。
-> 最后更新：2026-11-17（面板 32efbda2 已上线，库 156，无迁移；节点端灰度 `2026.11.17-c03988d7` 共 2 台）
+> 最后更新：2026-11-18（面板 c6dc530b，库 156，无迁移；本批未升级节点）
 
 ## 线上面板
 
 | 项 | 值 |
 |---|---|
-| 二进制 SHA256 | `8ff656ea0f74cd659da7e84f9bd10efcae24d1a8818fde51a3993eafa31c0f3d`（2026-11-17 12:3x 北京时间发布；部署、健康通过、线上订阅读写通过；真实客户端未验；用户实测待做） |
-| 对应提交 | main `32efbda21`（Clash Meta 订阅里 hy3/fless/fraw 不进自动选择与故障转移，另有「专属协议」手动组）；其前一版 main `52512a2b6`（订阅替换映射），再前 `7f3604299`。此次相对上一版只有 `panel/` 渲染一处改动，无迁移 |
+| 二进制 SHA256 | `c624ab065b755f8c35a18942ea07602179af71175ac945d8f42ca5a1c621124a`，serve/worker 运行哈希已核。 |
+| 对应提交 | 本地 main `c6dc530b`（分销摘要、筛选、手机布局与找回密码表单按需加载）。受控分销账户桌面/手机摘要及 CSV 通过；用户实测待确认。 |
 | 库版本 | 156（00156 `guard_gateway_history.user_id` 外键改 RESTRICT）；此前 153（00147–00149 分销；00150 分销商专属折扣列；00151 拦截报告开关与告警溯源列；00152 `guard_events (token_hash, at)` 部分索引；00153 `node_defense_own_sources`）；154（00154 `integrity_checks` 加确认三列）；155（`guard_gateway_history`及批次撤回/用户清理函数）；另有运维加的 `monitoring` schema 放 pg_stat_statements（不归迁移管） |
 | 封国内机房 | 策略仍是「仅观察」；风险等级 3（观察 11 / 30 天）；会被封的（把握高的云厂商）来源 5 个：1 个是自家服务器，4 个只靠 7 天自动豁免：阿里云 123.57、华为云 124.70 天天连（不是我们的机器，用户 11-14 说明），阿里云 47.123、腾讯云 129.204 只连过 1 次；其余 23 个把握中的不在封禁范围里；「自己的机器」0 条 |
-| 回滚件 | 程序 `<AT-PANEL>:/opt/pandora/bin/pandora.prev` = `bcc579e7338bdcc7…`（52512a2b，库 156，无迁移，可直接换回）；部署日志 `/root/deploy-32efbda2.log` |
+| 回滚件 | `<AT-PANEL>:/opt/pandora/bin/pandora.prev` 对应 `edd6d683`，哈希前缀 `69ed8a17269a5081`；旧正式包已核实。 |
 | 慢查询统计 | 11-14 起开着 pg_stat_statements：`/etc/postgresql/18/main/conf.d/pg-stat-statements.conf`（只这一行预加载，产品的 `postgresql-pandora.conf` 仍没装）＋ 库里 `monitoring.pg_stat_statements`；查：`sudo -u postgres psql -p 5440 -d pandora -c "SELECT calls, round(total_exec_time) ms, left(query,80) FROM monitoring.pg_stat_statements ORDER BY total_exec_time DESC LIMIT 20"`；撤销：`DROP EXTENSION pg_stat_statements; DROP SCHEMA monitoring;` 删文件后重启 postgresql@18-main |
 | 拦截报告 | 已上线，**开关关着**（防御设置「拉取额度与自动封禁」卡里「名单拦下真实订阅时出拦截报告」）；防御处置方式是拦截模式 |
 | 运维文件 | `configure-app-role.sql` 已同步8818063bb，`bootstrap.sh`与随包版本一致；其他10个运维文件漂移仅报告、未替换 |
