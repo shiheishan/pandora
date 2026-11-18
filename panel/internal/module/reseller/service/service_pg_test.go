@@ -319,3 +319,10 @@ func TestRenewRejectsUnknownLinks(t *testing.T) {
 		t.Fatalf("认得出的链接续费: %+v %v", got, err)
 	}
 }
+
+func (f *fakeSubs) ResellerUsage(context.Context, uuid.UUID, uuid.UUID) (subsvc.UsageDigest, error) {
+	return subsvc.UsageDigest{}, nil
+}
+func (f *fakeSubs) ResellerPlanChoices(context.Context, uuid.UUID) ([]subsvc.ResellerChoice, error) {
+	return nil, nil
+}

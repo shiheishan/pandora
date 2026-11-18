@@ -39,6 +39,9 @@ export const rotatedSchema = z.object({ link: z.string() })
 export interface ListFilter {
   q: string
   state: ItemState | ''
+  kind?: string
+  plan_id?: string
+  expiry?: string
   offset: number
 }
 
@@ -47,6 +50,16 @@ export const LIST_PAGE = 50
 
 const RK = ['portal', 'reseller'] as const
 
+function listParams(f: Omit<ListFilter, 'offset'>) {
+  return { q: f.q.trim() || undefined, state: f.state || undefined, kind: f.kind || undefined, plan_id: f.plan_id || undefined, expiry: f.expiry || undefined }
+}
+
+const plansSchema = z.array(z.object({ id: z.string(), name: z.string(), kind: z.string() }))
+export function useOwnedPlans() {
+  const api = useApi()
+  return useQuery({ queryKey: [...RK, 'owned-plans'], queryFn: ({ signal }) => api.get('v1/me/reseller/plans-owned', plansSchema, { signal }) })
+}
+
 export function useResellerList(f: ListFilter, enabled: boolean) {
   const api = useApi()
   return useQuery({
@@ -54,7 +67,7 @@ export function useResellerList(f: ListFilter, enabled: boolean) {
     queryFn: ({ signal }) =>
       api.get('v1/me/reseller/subscriptions', listSchema, {
         signal,
-        query: { ...(f.q.trim() ? { q: f.q.trim() } : {}), ...(f.state ? { state: f.state } : {}), limit: LIST_PAGE, offset: f.offset },
+        query: { ...listParams(f), limit: LIST_PAGE, offset: f.offset },
       }),
     enabled,
     placeholderData: (prev) => prev,
@@ -62,11 +75,11 @@ export function useResellerList(f: ListFilter, enabled: boolean) {
 }
 
 /** 导出用：按筛选一页 500 份翻完（最多 20 页 = 1 万份） */
-export async function fetchAll(api: ApiClient, f: Pick<ListFilter, 'q' | 'state'>): Promise<Item[]> {
+export async function fetchAll(api: ApiClient, f: Omit<ListFilter, 'offset'>): Promise<Item[]> {
   const out: Item[] = []
   for (let page = 0; page < 20; page++) {
     const got = await api.get('v1/me/reseller/subscriptions', listSchema, {
-      query: { ...(f.q.trim() ? { q: f.q.trim() } : {}), ...(f.state ? { state: f.state } : {}), limit: PAGE_MAX, offset: page * PAGE_MAX },
+      query: { ...listParams(f), limit: PAGE_MAX, offset: page * PAGE_MAX },
     })
     out.push(...got.items)
     if (out.length >= got.total || got.items.length === 0) break

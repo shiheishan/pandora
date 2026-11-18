@@ -30,6 +30,15 @@ func TestResellerReadsAndRotate(t *testing.T) {
 	a, b := open(owner, "订单 1001"), open(owner, "订单 1002")
 	theirs := open(other, "别人的")
 
+	if _, err := de.svc.ResellerUsage(ctx, owner, theirs.ID); err == nil {
+		t.Fatal("不得读取其他分销商摘要")
+	}
+	if d, err := de.svc.ResellerUsage(ctx, owner, a.ID); err != nil || d.FirstUse != nil || len(d.Days) != 0 {
+		t.Fatalf("待激活摘要：%+v %v", d, err)
+	}
+	if opts, err := de.svc.ResellerPlanChoices(ctx, owner); err != nil || len(opts) != 1 || opts[0].ID != planID {
+		t.Fatalf("名下套餐：%+v %v", opts, err)
+	}
 	if err := de.svc.ResellerReady(ctx); !errors.Is(err, ErrResellerDomainMissing) {
 		t.Fatalf("没配分销专用组应不许开，got %v", err)
 	}

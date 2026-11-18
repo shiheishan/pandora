@@ -30,6 +30,8 @@ type Service interface {
 	MyReseller(ctx context.Context) (service.Me, error)
 	Apply(ctx context.Context, in service.ApplyInput) (service.ApplicationView, error)
 	SetBrand(ctx context.Context, brand string) error
+	UsageDigest(context.Context, uuid.UUID) (subsvc.UsageDigest, error)
+	PlanChoices(context.Context) ([]subsvc.ResellerChoice, error)
 	Subscriptions(ctx context.Context, f subsvc.ResellerFilter) (subsvc.ResellerPage, error)
 	Open(ctx context.Context, in service.OpenInput, reply func(service.Opened) (idemsvc.Response, error)) (service.Opened, error)
 	Renew(ctx context.Context, in service.RenewInput, reply func(service.Renewed) (idemsvc.Response, error)) (service.Renewed, error)
@@ -89,6 +91,8 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/me/reseller/apply", k.RequireAuth,
 		h.limit(ratelimit.Dimension{Rule: ratelimit.PerWindow("reseller_apply", applyPerHour, time.Hour), Key: byAccount}), h.apply)
 	v1.POST("/me/reseller/brand", k.RequireAuth, h.setBrand)
+	v1.GET("/me/reseller/plans-owned", k.RequireAuth, h.planChoices)
+	v1.GET("/me/reseller/subscriptions/:id/usage", k.RequireAuth, h.usageDigest)
 	v1.GET("/me/reseller/subscriptions", k.RequireAuth, h.subscriptions)
 	v1.POST("/me/reseller/open", k.RequireAuth, k.Idempotency(ScopeOpen), h.open)
 	v1.POST("/me/reseller/renew", k.RequireAuth, k.Idempotency(ScopeRenew), h.renew)
@@ -261,7 +265,7 @@ func (h *Handler) subscriptions(c *gin.Context) {
 		return
 	}
 	page, err := h.svc.Subscriptions(c.Request.Context(), subsvc.ResellerFilter{
-		Q: c.Query("q"), State: c.Query("state"), Limit: limit, Offset: offset,
+		Plan: c.Query("plan_id"), Kind: c.Query("kind"), Expiry: c.Query("expiry"), Q: c.Query("q"), State: c.Query("state"), Limit: limit, Offset: offset,
 	})
 	if err != nil {
 		httpx.Fail(c, err)
@@ -569,4 +573,25 @@ func (h *Handler) updateReseller(c *gin.Context) {
 		return
 	}
 	httpx.NoContent(c)
+}
+
+func (h *Handler) usageDigest(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	v, e := h.svc.UsageDigest(c.Request.Context(), id)
+	if e != nil {
+		httpx.Fail(c, e)
+		return
+	}
+	httpx.OK(c, v)
+}
+func (h *Handler) planChoices(c *gin.Context) {
+	v, e := h.svc.PlanChoices(c.Request.Context())
+	if e != nil {
+		httpx.Fail(c, e)
+		return
+	}
+	httpx.OK(c, v)
 }

@@ -86,6 +86,8 @@ type Orders interface {
 // Subscriptions 是分销中心要的订阅读写面；*subsvc.Service 直接满足。
 type Subscriptions interface {
 	ResellerReady(ctx context.Context) error
+	ResellerUsage(context.Context, uuid.UUID, uuid.UUID) (subsvc.UsageDigest, error)
+	ResellerPlanChoices(context.Context, uuid.UUID) ([]subsvc.ResellerChoice, error)
 	ResellerSubscriptions(ctx context.Context, owner uuid.UUID, f subsvc.ResellerFilter) (subsvc.ResellerPage, error)
 	ResellerCountsOf(ctx context.Context, owner uuid.UUID) (subsvc.ResellerCounts, error)
 	ResellerResolveLinks(ctx context.Context, owner uuid.UUID, links []string) (map[string]uuid.UUID, error)

@@ -272,3 +272,18 @@ func (s *Service) Subscriptions(ctx context.Context, f subsvc.ResellerFilter) (s
 	}
 	return s.subs.ResellerSubscriptions(ctx, p.UserID, f)
 }
+
+func (s *Service) UsageDigest(ctx context.Context, id uuid.UUID) (subsvc.UsageDigest, error) {
+	p, e := s.requireReseller(ctx)
+	if e != nil {
+		return subsvc.UsageDigest{}, e
+	}
+	return s.subs.ResellerUsage(ctx, p.UserID, id)
+}
+func (s *Service) PlanChoices(ctx context.Context) ([]subsvc.ResellerChoice, error) {
+	p, e := s.requireReseller(ctx)
+	if e != nil {
+		return nil, e
+	}
+	return s.subs.ResellerPlanChoices(ctx, p.UserID)
+}

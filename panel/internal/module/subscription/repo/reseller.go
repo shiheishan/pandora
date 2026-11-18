@@ -19,11 +19,12 @@ const (
 
 // ResellerFilter 是分销中心列表的筛选。Q 按备注包含匹配（不分大小写）；TokenHash 非空时，当前有效链接是这个令牌的那一份也算命中（与 Q 是「或」）；State 为空不筛。
 type ResellerFilter struct {
-	Q         string
-	TokenHash []byte
-	State     string
-	Limit     int
-	Offset    int
+	Kind, Plan, Expiry string
+	Q                  string
+	TokenHash          []byte
+	State              string
+	Limit              int
+	Offset             int
 }
 
 // ResellerRow 是分销中心列表的一行：订阅、当前有效凭据（密文）、本期流量窗口里最紧的一行。
@@ -68,6 +69,26 @@ func (r *Repo) ResellerSubscriptions(ctx context.Context, owner uuid.UUID, f Res
 	args := []any{owner}
 	for range nowArgs {
 		args = append(args, now)
+	}
+	if f.Kind == "one_time" {
+		cond += " AND s.snapshot_interval='one_time'"
+	} else if f.Kind == "subscription" {
+		cond += " AND s.snapshot_interval<>'one_time'"
+	}
+	if f.Plan != "" {
+		cond += " AND s.plan_id=?"
+		args = append(args, f.Plan)
+	}
+	switch f.Expiry {
+	case "7", "30":
+		days := 7
+		if f.Expiry == "30" {
+			days = 30
+		}
+		cond += " AND NOT s.permanent AND NOT s.activation_pending AND s.renewal_closed_at IS NULL AND s.status='active' AND s.current_period_end>? AND s.current_period_end<=?"
+		args = append(args, now, now.AddDate(0, 0, days))
+	case "permanent":
+		cond += " AND s.permanent AND NOT s.activation_pending AND s.renewal_closed_at IS NULL"
 	}
 	if f.Q != "" {
 		match := `s.label ILIKE ? ESCAPE '\'`
