@@ -59,9 +59,9 @@ func pickChainLinkPort(used []int) (int, error) {
 	return 0, inventoryConflict("落地服务器上没有空闲的链路端口")
 }
 
-// chainLinkHost 是入口连落地链路用的地址：公网 IPv4，其次动态域名，再其次公网 IPv6。
+// chainLinkHost 是入口连落地链路用的地址：配了动态域名（家宽 IP 会变，记录里的 IP 可能已过期）就用域名，其次公网 IPv4，再其次公网 IPv6。
 func chainLinkHost(srv model.Server) string {
-	for _, v := range []*string{srv.PublicIPv4, srv.DDNSHost, srv.PublicIPv6} {
+	for _, v := range []*string{srv.DDNSHost, srv.PublicIPv4, srv.PublicIPv6} {
 		if v != nil && *v != "" {
 			return *v
 		}
