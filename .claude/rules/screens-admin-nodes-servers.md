@@ -23,4 +23,3 @@ paths:
 - 添加服务器弹窗顶部写「不用填 IP：机器接入后，地区、IP、系统与规格会自动回填。」（10-21 测试员以为漏了 IP 栏），页脚只留重新验证一句；服务器卡片「在役 N / 容量 M」悬停解释两个数。
 - 签安装令牌在服务器卡片与服务器详情页头（`serverActions.ts` 的 `useIssueServerToken`，`v1/servers/:id/bootstrap-token`），签好后弹安装弹窗（`InstallModal.tsx`；第 1 步一条安装命令，自动换行不横向滚动，令牌就在命令里、脚本不另要；第 2 步「新建节点（预选这台）」跳 `?new=`；关闭即不再显示，别再加「粘贴令牌」那一步）；节点详情「身份与操作」只显示节点 ID、身份、证书指纹（`identity.fingerprint_sha256`）与服务器待用令牌数，不签发令牌、没有单节点令牌（10-14 删了 `v1/nodes/bootstrap-token` 与 UniProxy 服务端令牌）。
 - 服务器列表操作格（2026-11-10 后台重做第五批）：条件主按钮（安装令牌 / 新建节点）之后是「详情」文字按钮（`infra.module.css` 的 `.rowLink`，≤639 隐藏，名称本身仍可点进详情），再是「⋯」；菜单里不再有「打开详情」，剩 安装令牌 / 新建节点 / 标记维护或恢复 / 删除。
-- 服务器组（2026-11-19，`ServerGroupTab.tsx` 的 `ServerGroups`，放在服务器列表页底部，不单开页签：节点模块页签已满 4 个）：组卡片（名称、在线数 Tag、入口域名、成员表带移出、加入下拉）+ 新建 / 编辑 / 删除；只有未入组且未退役的服务器出现在候选里。假后端 `dev/mock/admin/server-groups.ts`，守卫 `tests/mock-admin-server-groups.test.ts`。

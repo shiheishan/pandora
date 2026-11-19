@@ -37,11 +37,6 @@ func (h *Handler) registerXB(v1 *gin.RouterGroup, k route.Kit) {
 	v1.PATCH("/chain-members/:id", k.RequireAuth, h.patchChainMember)
 	v1.DELETE("/chain-members/:id", k.RequireAuth, h.removeChainMember)
 	v1.PUT("/servers/:id/role", k.RequireAuth, h.setServerRole)
-	v1.GET("/server-groups", k.RequireAuth, h.listServerGroups)
-	v1.POST("/server-groups", k.RequireAuth, k.Idempotency("server_group_create"), h.createServerGroup)
-	v1.PATCH("/server-groups/:id", k.RequireAuth, h.patchServerGroup)
-	v1.DELETE("/server-groups/:id", k.RequireAuth, h.deleteServerGroup)
-	v1.PUT("/servers/:id/group", k.RequireAuth, h.setServerGroup)
 	// 订阅伪装域名：入口 IPv4 → 订阅里替它出面的域名（改与删要重认证）
 	v1.GET("/node-cover-hosts", k.RequireAuth, h.listCoverHosts)
 	v1.PUT("/node-cover-hosts/:address", k.RequireAuth, h.putCoverHost)

@@ -84,7 +84,3 @@ paths:
 - 表属 node 模块，细则在 `module-node-xb.md`。读口 `Service.CoverHosts` 给 subscription 的 `NodeSource`，不经线路缓存、也不推纪元。
 
 > 历史理由、实现细节与被精简条目的完整原文在 `docs/rules-history/module-node.md`（不自动加载，需要背景时再读）。
-
-## 服务器组（入口组，2026-11-19）
-- 表 `server_groups`（00158）+ `servers.group_id`（ON DELETE SET NULL）；成员只由该列决定，一台服务器至多一个组，组不存状态：在线 = 未退役且 `last_heartbeat_at` 在 `HeartbeatFreshWindow` 内，机器死了只显示离线。`domain` 只作显示，不驱动 DNS。
-- 接口 `GET|POST /server-groups`、`PATCH|DELETE /server-groups/:id`（带 row_version）、`PUT /servers/:id/group`；与链式组并列、互不引用。
