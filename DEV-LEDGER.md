@@ -579,3 +579,4 @@
 - 做法：`/root/airport-ops/entry-tune.sh`（副本 `~/ai/assets/scripts/entry-tune.sh`）按内存自适应写 `/etc/sysctl.d/99-entry-optimize.conf`（bbr+fq、64MB 缓冲、fastopen、keepalive、文件句柄等），`sysctl -p` 即时生效，可重复执行。接进 `/var/lib/ny-zhaji-any/detect.py` 的 `pdnd_install`：安装成功后经同一终端会话送 gzip+base64 脚本执行，失败只打印 `tune skipped`，不影响接入。改前备份 `detect.py.bak-tune-1119`。
 - 验证：脚本在本机 WSL 跑通（cc=bbr qdisc=fq rmem_max=64MB）；detect.py 编译通过并已替换。
 - 未验证：真实新机轮换时终端送脚本是否成功（行长约 1.8K 字符）；该优化对"卡"是否有效（缺前后对比，现有三台未应用）。
+- 2026-11-19 用户提出：把主机网络检测与调优（含落地机、MTU 同步）做成 pdnd 自带功能，作后续开发任务；已记入 `.claude/TASKS.md`「待排期」，未开工。`entry-tune.sh` 改成开关（已开 bbr 或已有调优配置则不动，FORCE=1 强制）。
