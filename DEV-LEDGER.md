@@ -541,3 +541,9 @@
 - 做了：面板侧接线，不需要升级节点端。`usage` 的 `PreparedTraffic.ServiceBytes` 取 uid ≤ 0 条目，node 在入账事务里按链路节点找组与编号写 `chain_member_usage_hourly`（`chain_usage.go`）。普通上报不多读库（语句数守卫 plain=4 不变），含 uid ≤ 0 条目的上报多 1 条查询。
 - 验证：node/usage/repo 门禁 PASS（node/service 640、0 失败）；新用例撤掉接线即红、恢复即绿；已有 lint 报 `chain_link_pg_test.go` 两处 errcheck（不是本次引入，未处理）。
 - 未做：线上未发布（须走 main 与正式发布）；历史三次测试流量不回填；后台页面还没有显示成员用量。
+
+## 2026-11-19 面板发布 0570e5c6（用户「发布面板」）
+- 做了：本地 main 快进到 0570e5c60；build.sh（门禁 go-vet-all、test-web、test-migrations、前端重建一致）、precheck、dry-run、deploy 全走正式入口，DEPLOY_OK，库 158，无迁移。
+- 验证：readyz 200、两进程 active、部署后日志无新增 error；金丝雀机本机再跑一次真实 Mihomo 走链（出口落地机、204、20MB），约 100 秒后 `chain_member_usage_hourly` 出现该组成员 1 的一行（上行 3898、下行 20047929），三台入口机节点 running 1、配置生效。
+- 回滚：`/opt/pandora/bin/pandora.prev`，或用旧发布目录重发 2dbdc023。
+- 未做：443 切换（须先暂停 ANY zhaji-entry:443）、公网验收、成员用量在后台页面的显示、用户实测；未推送远端。
