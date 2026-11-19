@@ -655,3 +655,11 @@
 - 重传高：整机 TCP 重传 56.10 约 6%（样本小）、18.138 约 6%、13.212 约 1.9%（已开机 8 小时）。面板网段重传（近 1/6 小时）整机约 7.5%，集中在 117.176/16、116.169/16、39.157/16、120.244/16 这几个网段，各约 17–21%，合计占整机重传约八成；其余网段约 1.9%。这些网段推测是中国移动用户（未核实）。
 - 结论：慢主要是这批用户到 AWS 入口的线路丢包，不是入口机资源问题。面板网段数据按服务器汇总，分不出是哪台入口机。
 - 没做：没改任何配置；没验证换入口位置或协议能否改善。
+
+## 2026-11-19 sgsgsgv6：IPv6 节点经入口机 UDP 转发（进行中，用户定；ANY 加纯 v6 模式）
+- 目标（用户定）：给「高速IPv6」7 个 tuic 节点（港/日/新/美01/美02/德/英）用单独的 IPv6 域名 sgsgsgv6，经炸鸡入口机在 ANY 面板做 UDP 转发，端口用 200 左右（201–207，不是 20000）；用户后补「家宽-中转」两个也在截图里，是否一起做未定（默认不动）。节点现状：地址是落地机 IPv4 直连，客户端 Timeout。
+- 已做：只读核对。ANY 面板支持 UDP 规则（`network: udp`）；炸鸡入口 8 台机器都有公网 IPv6；ANY 有 DNS 同步（`/api/device-groups/:id/dns`，Cloudflare 账号），原先只有 gz-entry 与 ali-gz-entry 开了，zhaji-entry 没开，sgsgsg 域名不由 ANY 维护。已给 zhaji-entry 存一份**关闭状态**的设置（名 sgsgsgv6 域名、同 tx 的账号与区、TTL 60、count 3、dual_stack 开、rotate 关），预览不应用，线上 DNS 未动。
+- 发现：ANY DNS 同步只有只写 v4 或双栈（`dual_stack`），没有纯 v6，预览双栈会写 3 个 A + 3 个 AAAA。用户定：改 ANY 加纯 v6 模式。
+- 改法（未开工）：ANY 源码在 zcode 工作区 draft-b949eb52…/any-panel/src（Rust，crates/control/src/dns_sync/，config.rs 的 `dual_stack` 字段与 reconcile.rs:81 的分支，API 字段表 FIELDS）。注意该仓库工作区有 11 个别人未提交的改动（dns_sync 目录是干净的），构建部署前要先弄清，不要把它们带进线上二进制。ANY 控制端在美国机 /opt/any-panel/bin/any-control，构建用本机 zigbuild aarch64，升级顺序先 agent 再 control 再 web（本次只改 control）；改前备份二进制。
+- 后续步骤：①加纯 v6（比如 `family: v4|v6|dual`，兼容旧 dual_stack）并加测试 → ②构建、部署 ANY 控制端（要用户明说）→ ③zhaji-entry 开 sgsgsgv6 同步（只 v6）→ ④建 7 条 UDP 规则（201–207）→ ⑤先试一个节点，用真实 tuic 客户端验收，再换其余 6 个节点的地址 → ⑥账本。
+- 未验证：入口机 UDP 是否放行（AWS 安全组/防火墙）、tuic 换地址后证书域名校验、ANY 源码与线上二进制是否一致。
