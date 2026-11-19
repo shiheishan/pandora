@@ -33,3 +33,4 @@ paths:
 - 守卫：`service/traffic_history_pg_test.go`（合并节点、排除别的订阅与窗口外、补零连续、北京时间切天；把按日 SQL 的时区改成 UTC 边界用例会变红，2026-11-10 验证过）。
 
 > 从 `module-node.md` 拆出，按路径单独加载；历史理由与完整原文在 `docs/rules-history/module-node.md`。
+- 客户端网段重传 `server_peer_loss_hourly`（迁移 00159）：按 (服务器, 小时, 网段) 累加心跳增量，保留 48 小时（`PeerLossRetention`），在 `compact` 里随指标一起清。读接口 `GET /v1/servers/:id/peer-loss?hours=`（只读）给整机重传、前 5 网段与「去掉它们后」的重传率。

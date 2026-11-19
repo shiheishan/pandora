@@ -466,3 +466,24 @@ export const echSchema = z.object({
   retired_keys: z.number(),
 })
 export type NodeECH = z.output<typeof echSchema>
+
+// 服务器按客户端网段看重传（GET v1/servers/:id/peer-loss，只读；网段是 IPv4 /16、IPv6 /32 的前缀，prefix 为空串是「其余」合计）
+const peerLossRowSchema = z.object({
+  prefix: z.string(),
+  conns: z.number(),
+  segs_out: z.number(),
+  segs_retrans: z.number(),
+  bytes_sent: z.number(),
+  bytes_retrans: z.number(),
+  retrans_permille: z.number(),
+  share_of_retrans_permille: z.number(),
+})
+export const peerLossSchema = z.object({
+  window_hours: z.number(),
+  total_segs_out: z.number(),
+  total_segs_retrans: z.number(),
+  total_retrans_permille: z.number(),
+  peers: list(peerLossRowSchema),
+  rest_retrans_permille: z.number().nullable(),
+})
+export type PeerLoss = z.output<typeof peerLossSchema>

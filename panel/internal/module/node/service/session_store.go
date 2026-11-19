@@ -14,8 +14,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 
 	"github.com/aegispanel/aegis/internal/module/node/repo"
+	plog "github.com/aegispanel/aegis/internal/pkg/log"
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
 )
 
@@ -259,6 +261,12 @@ func (s *Service) RecordHeartbeat(ctx context.Context, serverID uuid.UUID, nodes
 	res, err := s.repo.RecordBeat(ctx, w)
 	if err != nil {
 		return err
+	}
+	if res.Found && m != nil && len(m.PeerLoss) > 0 {
+		// 网段重传只是诊断数据，记不上不让心跳失败
+		if err := s.repo.AddPeerLoss(ctx, serverID, at, peerLossRows(m.PeerLoss)); err != nil {
+			plog.From(ctx).Warn("记对端网段重传失败", zap.Error(err))
+		}
 	}
 	if res.Found && beatFlipsOnline(res.Prev, at) {
 		s.serverChanged(ctx, realtime.OpUpdate, serverID)

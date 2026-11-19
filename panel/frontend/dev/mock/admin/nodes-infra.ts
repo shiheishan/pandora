@@ -777,6 +777,27 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
       }))
       ctx.send(200, { instances: [...main, ...extra] })
     },
+    // 按客户端网段看重传：虚构网段，一个网段占大头，模拟「个别用户线路拉高整机重传」
+    'GET /v1/servers/:id/peer-loss': (ctx) => {
+      const row = (prefix: string, conns: number, out: number, re: number, share: number) => ({
+        prefix,
+        conns,
+        segs_out: out,
+        segs_retrans: re,
+        bytes_sent: out * 1200,
+        bytes_retrans: re * 1200,
+        retrans_permille: Math.round((re * 1000) / out),
+        share_of_retrans_permille: share,
+      })
+      ctx.send(200, {
+        window_hours: 24,
+        total_segs_out: 1_200_000,
+        total_segs_retrans: 69_000,
+        total_retrans_permille: 57,
+        peers: [row('198.51.0.0/16', 6, 90_000, 62_000, 898), row('203.0.0.0/16', 12, 160_000, 3_800, 55), row('2001:db8::/32', 3, 40_000, 1_100, 16)],
+        rest_retrans_permille: 3,
+      })
+    },
     'POST /v1/servers/:id/instances/:instance_id/revoke': (ctx) => {
       const s = findServer(ctx.params.id)
       if (!s) return reply(ctx, notFound())

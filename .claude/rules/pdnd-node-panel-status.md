@@ -24,5 +24,6 @@ paths:
 - 内核端口冲突原因 `port_in_use:<端口>/<tcp|udp>:<占用者节点 id 或 other>` 上报时拆成 `reason=port_in_use:<端口>/<L4>`
   与 `reason_node_id`（同一台服务器的节点才写得出 id：入站归属按服务器身份哈希登记）。
 - 在线地址按 (节点, uid) 上报，设备键口径由内核保证（IPv4 按地址、IPv6 按 /64，`core.DeviceKey`）；一条消息至多 5000 条。
+- `HostMetrics.peer_loss`（字段 14，2026-11-19，只加字段）：按客户端网段的 TCP 重传增量。pdnd 经 netlink INET_DIAG 读已建立连接的 tcp_info（`pdnd/panel/peer_loss*.go`，仅 Linux），按套接字 cookie 与上一节拍相减，首个节拍只记基线；网段 IPv4 /16、IPv6 /32（IPv4 映射先还原），回环为空不计；每节拍最多 10 个网段加一条 prefix 为空的「其余」。读不到就不带，不算 partial。不带完整 IP、不关联用户。
 
 > 从 `pdnd-node-panel.md` 拆出，按路径单独加载，文字未改。

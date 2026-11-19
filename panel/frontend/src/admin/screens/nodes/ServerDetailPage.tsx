@@ -44,6 +44,7 @@ import x from './infra.module.css'
 import { InstallModal } from './InstallModal'
 import { serverBanner } from './serverBanner'
 import { ServerInstances } from './ServerInstances'
+import { ServerPeerLoss } from './ServerPeerLoss'
 import { addressLabel, heartbeatLabel, nodeState, protocolLabel, type Tone } from './logic'
 import css from './nodes.module.css'
 import { useFailure, useInvalidateNodes, useNodes, useServers } from './queries'
@@ -403,6 +404,7 @@ function ServerDetailBody({
             </RowList>
           )}
           <ServerInstances server={s} />
+          <ServerPeerLoss serverId={s.id} />
           {s.status !== 'retired' && (
             <DangerRow
               title="退役"

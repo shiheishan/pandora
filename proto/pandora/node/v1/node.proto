@@ -156,6 +156,24 @@ message HostMetrics {
   uint64 uptime_sec = 12;
   // 有数据源读不到（非 Linux、被裁的容器），对应字段为零。
   bool partial = 13;
+
+  // 重传最高的对端网段（IPv4 /16、IPv6 /32 聚合，含客户端与出站目标），最多 10 个；
+  // 其余网段合并成一条 prefix 为空的记录。只带本节拍内的增量，不带完整地址与用户身份。
+  repeated PeerLoss peer_loss = 14;
+}
+
+// PeerLoss 是一个对端网段在一个心跳节拍内的 TCP 发送与重传增量。
+message PeerLoss {
+  // 例 "203.0.0.0/16"；空串表示未进前 10 的其余网段合计。
+  string prefix = 1;
+  // 本节拍末该网段处于已建立状态的连接数。
+  uint32 conns = 2;
+  // 本节拍内发出的数据段数与重传段数（增量）。
+  uint64 segs_out = 3;
+  uint64 segs_retrans = 4;
+  // 本节拍内发出与重传的字节数（增量）。
+  uint64 bytes_sent = 5;
+  uint64 bytes_retrans = 6;
 }
 
 // NodeRuntime 是一个节点（入站）在本机的运行状态。

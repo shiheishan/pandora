@@ -79,6 +79,8 @@ type HostMetrics struct {
 	UptimeSec                     uint64
 	// Partial 为真表示有的项没采到（取 0）
 	Partial bool
+	// PeerLoss 是对端网段的重传增量（可选，旧节点不带）
+	PeerLoss []PeerLoss
 }
 
 // RosterMembership 回答「最近真正发给这台服务器的两版名单（当前与上一版）里，节点 nodeID 有没有 uid」，由会话层按自己已下发的名单实现。

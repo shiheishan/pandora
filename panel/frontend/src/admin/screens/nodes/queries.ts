@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useApi } from '../../../shell/runtime'
 import { chainGroupsResponse } from './chain'
-import { effectiveRoutingSchema, globalRoutingSchema, groupRoutingSchema, identitySchema, metricsSchema, nodeDetailResponse, nodeRoutingSchema, nodesResponse, poolsResponse, protocolSchemasResponse, routeGroupsResponse, serverInstancesResponse, serversResponse } from './schemas'
+import { effectiveRoutingSchema, globalRoutingSchema, groupRoutingSchema, identitySchema, metricsSchema, nodeDetailResponse, peerLossSchema, nodeRoutingSchema, nodesResponse, poolsResponse, protocolSchemasResponse, routeGroupsResponse, serverInstancesResponse, serversResponse } from './schemas'
 
 export { endsIntent, useFailure, useIntentKey } from '../../actions'
 
@@ -179,4 +179,14 @@ export function useEffectiveRouting(id: string) {
 export function useInvalidateNodes() {
   const client = useQueryClient()
   return useCallback(() => client.invalidateQueries({ queryKey: NK }), [client])
+}
+
+/** 近 hours 小时按客户端网段的重传；没有数据时后端回空 peers */
+export function useServerPeerLoss(serverId: string, hours = 24) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...NK, 'peer-loss', serverId, hours],
+    queryFn: ({ signal }) => api.get(`v1/servers/${serverId}/peer-loss`, peerLossSchema, { signal, query: { hours } }),
+    refetchInterval: 60_000,
+  })
 }

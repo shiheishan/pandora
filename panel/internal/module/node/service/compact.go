@@ -20,9 +20,10 @@ const (
 
 // CompactResult 是一轮压缩各自处理的行数。
 type CompactResult struct {
-	MetricsThinned int64 // 删掉的指标点
-	ReportsTrimmed int64 // 清空了条目原文的上报
-	HourlyMerged   int64 // 并进日行的小时行
+	MetricsThinned  int64 // 删掉的指标点
+	ReportsTrimmed  int64 // 清空了条目原文的上报
+	HourlyMerged    int64 // 并进日行的小时行
+	PeerLossTrimmed int64 // 过期的对端网段重传小时汇总
 }
 
 // CompactHistory 跑一轮分级压缩：指标降采样，再交给 usage 清流量留档原文、按日合并节点 × 订阅小时汇总。
@@ -52,7 +53,12 @@ func (s *Service) CompactHistory(ctx context.Context) (CompactResult, error) {
 		}
 	}
 
-	var err error
+	n, err := s.repo.TrimPeerLoss(ctx, now.Add(-PeerLossRetention))
+	res.PeerLossTrimmed = n
+	if err != nil {
+		return res, err
+	}
+
 	res.ReportsTrimmed, res.HourlyMerged, err = s.usage.CompactTraffic(ctx, now)
 	return res, err
 }

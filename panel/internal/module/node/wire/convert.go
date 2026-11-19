@@ -92,6 +92,13 @@ func HeartbeatFromProto(hb *nodev1.Heartbeat) service.Heartbeat {
 			UptimeSec: m.GetUptimeSec(),
 			Partial:   m.GetPartial(),
 		}
+		for _, p := range m.GetPeerLoss() {
+			out.Metrics.PeerLoss = append(out.Metrics.PeerLoss, service.PeerLoss{
+				Prefix: p.GetPrefix(), Conns: p.GetConns(),
+				SegsOut: p.GetSegsOut(), SegsRetrans: p.GetSegsRetrans(),
+				BytesSent: p.GetBytesSent(), BytesRetrans: p.GetBytesRetrans(),
+			})
+		}
 	}
 	for _, n := range hb.GetNodes() {
 		id, ok := parseID(n.GetNodeId())
