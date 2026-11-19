@@ -2,6 +2,8 @@ package repo
 
 import (
 	"context"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,11 +21,12 @@ const (
 
 // ResellerFilter 是分销中心列表的筛选。Q 按备注包含匹配（不分大小写）；TokenHash 非空时，当前有效链接是这个令牌的那一份也算命中（与 Q 是「或」）；State 为空不筛。
 type ResellerFilter struct {
-	Q         string
-	TokenHash []byte
-	State     string
-	Limit     int
-	Offset    int
+	Kind, Plan, Expiry string
+	Q                  string
+	TokenHash          []byte
+	State              string
+	Limit              int
+	Offset             int
 }
 
 // ResellerRow 是分销中心列表的一行：订阅、当前有效凭据（密文）、本期流量窗口里最紧的一行。
@@ -69,9 +72,33 @@ func (r *Repo) ResellerSubscriptions(ctx context.Context, owner uuid.UUID, f Res
 	for range nowArgs {
 		args = append(args, now)
 	}
+	if f.Kind == "one_time" {
+		cond += " AND s.snapshot_interval='one_time'"
+	} else if f.Kind == "subscription" {
+		cond += " AND s.snapshot_interval<>'one_time'"
+	}
+	if f.Plan != "" {
+		cond += " AND s.plan_id=?"
+		args = append(args, f.Plan)
+	}
+	switch f.Expiry {
+	case "7", "30":
+		days := 7
+		if f.Expiry == "30" {
+			days = 30
+		}
+		cond += " AND NOT s.permanent AND NOT s.activation_pending AND s.renewal_closed_at IS NULL AND s.status='active' AND s.current_period_end>? AND s.current_period_end<=?"
+		args = append(args, now, now.AddDate(0, 0, days))
+	case "permanent":
+		cond += " AND s.permanent AND NOT s.activation_pending AND s.renewal_closed_at IS NULL"
+	}
 	if f.Q != "" {
 		match := `s.label ILIKE ? ESCAPE '\'`
 		args = append(args, db.ContainsPattern(f.Q))
+		if pred, arg := resellerIDMatch(f.Q); pred != "" {
+			match += " OR " + pred
+			args = append(args, arg)
+		}
 		if len(f.TokenHash) > 0 {
 			// 走 token_hash 唯一索引
 			match += ` OR EXISTS (SELECT 1 FROM subscription_credentials c
@@ -155,4 +182,33 @@ func (r *Repo) ResellerCountsByOwner(ctx context.Context, owner uuid.UUID, now t
 		       count(*) FILTER (WHERE renewal_closed_at IS NOT NULL) AS ended
 		  FROM subscriptions WHERE user_id = ? AND reseller`, now, now, owner).Scan(&c).Error
 	return c, mapErr(err)
+}
+
+var subTail = regexp.MustCompile("^[0-9a-fA-F]{8}$")
+
+func resellerIDMatch(q string) (string, any) {
+	if len(q) == 36 {
+		if id, e := uuid.Parse(q); e == nil {
+			return "s.id=?", id
+		}
+	}
+	if subTail.MatchString(q) {
+		return "right(s.id::text,8)=?", strings.ToLower(q)
+	}
+	return "", nil
+}
+
+type ResellerMatch struct {
+	ID, UserID, PlanID uuid.UUID
+	Label              string
+}
+
+func (r *Repo) FindResellerIDs(ctx context.Context, q string) ([]ResellerMatch, error) {
+	pred, arg := resellerIDMatch(q)
+	out := []ResellerMatch{}
+	if pred == "" {
+		return out, nil
+	}
+	err := r.d.Conn(ctx).Raw("SELECT s.id,s.user_id,s.plan_id,s.label FROM subscriptions s WHERE s.reseller AND "+pred+" ORDER BY s.id", arg).Scan(&out).Error
+	return out, err
 }

@@ -24,12 +24,13 @@ type GatewayHistorySummary struct {
 
 // GatewayHistoryRef 是画像使用的轻量历史引用，不读取封存证据。
 type GatewayHistoryRef struct {
-	SourceID string
-	Kind     string
-	At       time.Time
-	UserID   *uuid.UUID
-	IP       string
-	Summary  string
+	SourceID  string    `gorm:"column:source_id"`
+	RequestID *string   `gorm:"column:request_id"`
+	Kind      string    `gorm:"column:kind"`
+	At        time.Time `gorm:"column:at"`
+	UserID    *uuid.UUID
+	IP        string
+	Summary   string
 }
 
 // InsertGatewayHistory 同一源记录只写一次；不同内容的冲突由 service 先核对。
@@ -102,14 +103,22 @@ func (r *Repo) GatewayHistorySummary(ctx context.Context) (GatewayHistorySummary
 // GatewayHistoryRefsByIP 返回指定 IP 的历史引用，不解封证据。
 func (r *Repo) GatewayHistoryRefsByIP(ctx context.Context, ip string, limit int) ([]GatewayHistoryRef, error) {
 	var rows []GatewayHistoryRef
-	err := r.d.Conn(ctx).Model(&model.GatewayHistory{}).Select("source_id, kind, at, user_id, ip, summary").Where("ip = ?", ip).Order("at DESC, source_id").Limit(limit).Find(&rows).Error
+	err := r.d.Conn(ctx).Model(&model.GatewayHistory{}).Select("source_id, request_id, kind, at, user_id, ip, summary").Where("ip = ?", ip).Order("at DESC, source_id").Limit(limit).Find(&rows).Error
 	return rows, err
 }
 
 // GatewayHistoryRefsByUser 返回指定账号的历史引用，不解封证据。
 func (r *Repo) GatewayHistoryRefsByUser(ctx context.Context, userID uuid.UUID, limit int) ([]GatewayHistoryRef, error) {
 	var rows []GatewayHistoryRef
-	err := r.d.Conn(ctx).Model(&model.GatewayHistory{}).Select("source_id, kind, at, user_id, ip, summary").Where("user_id = ?", userID).Order("at DESC, source_id").Limit(limit).Find(&rows).Error
+	err := r.d.Conn(ctx).Model(&model.GatewayHistory{}).Select("source_id, request_id, kind, at, user_id, ip, summary").Where("user_id = ?", userID).Order("at DESC, source_id").Limit(limit).Find(&rows).Error
+	return rows, err
+}
+
+// GatewayHistoryByRequestID 只取完整编号命中的有限归档，不统计全档、不取自由文本摘要。
+func (r *Repo) GatewayHistoryByRequestID(ctx context.Context, id string, limit int) ([]model.GatewayHistory, error) {
+	var rows []model.GatewayHistory
+	err := r.d.Conn(ctx).Select("source_id, at, kind, user_id, evidence").Where("request_id = ?", id).
+		Order("at DESC, source_id").Limit(limit).Find(&rows).Error
 	return rows, err
 }
 

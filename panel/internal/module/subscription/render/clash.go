@@ -60,6 +60,7 @@ func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 
 	realProxies := make([]map[string]any, 0, len(realNodes))
 	realNames := make([]string, 0, len(realNodes))
+	var exclusiveNames []string // 专属协议节点：不进自动选择与故障转移（clashMetaGroups）
 	for _, n := range realNodes {
 		p := convert(n)
 		if p == nil {
@@ -67,6 +68,9 @@ func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 		}
 		realProxies = append(realProxies, p)
 		realNames = append(realNames, n.Name)
+		if isPandoraType(n.Type) {
+			exclusiveNames = append(exclusiveNames, n.Name)
+		}
 	}
 
 	// 一个真实节点都写不出时信息节点也不写
@@ -102,7 +106,7 @@ func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 	if kind == clashMeta {
 		body := fillTemplate(defaultClashMetaTemplate, map[string]string{
 			phProxies:     proxiesVal,
-			phProxyGroups: clashMetaGroups(realNames, infoNames),
+			phProxyGroups: clashMetaGroups(realNames, infoNames, exclusiveNames),
 			phDNSPolicy:   clashMetaDNSPolicy(covers, rc.coverNameservers(true)),
 			phRules:       clashMetaRules,
 		})

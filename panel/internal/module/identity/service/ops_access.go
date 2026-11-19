@@ -239,6 +239,7 @@ func (s *Service) AccessLog(ctx context.Context, q AccessLogQuery) ([]AccessItem
 		items = append(items, AccessItem{
 			Category:     categoryFromAction(a.Action),
 			Action:       a.Action,
+			RequestID:    a.RequestID,
 			Outcome:      a.Outcome,
 			IP:           a.IP,
 			UserAgent:    a.UserAgent,
@@ -252,6 +253,7 @@ func (s *Service) AccessLog(ctx context.Context, q AccessLogQuery) ([]AccessItem
 		items = append(items, AccessItem{
 			Category:  "subscribe",
 			Action:    "subscription.fetch",
+			RequestID: f.RequestID,
 			Outcome:   f.Result,
 			IP:        f.IP,
 			UserAgent: f.UserAgent,
@@ -264,6 +266,7 @@ func (s *Service) AccessLog(ctx context.Context, q AccessLogQuery) ([]AccessItem
 		items = append(items, AccessItem{
 			Category:  accessBlocked,
 			Action:    "guard." + h.Scope,
+			RequestID: h.RequestID,
 			Outcome:   h.Verdict,
 			Reason:    h.Reason,
 			IP:        h.IP,

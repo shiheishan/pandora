@@ -232,13 +232,22 @@ func TestTimeoutSetsDeadlineUnlessExempt(t *testing.T) {
 
 func TestRequestIDSetsReqMeta(t *testing.T) {
 	e := newTestEngine()
+	var meta reqmeta.Meta
+	var logID string
 	e.GET("/m", func(c *gin.Context) {
-		m := reqmeta.From(c.Request.Context())
-		OK(c, gin.H{"ip": m.IP, "ua": m.UserAgent})
+		meta = reqmeta.From(c.Request.Context())
+		logID = reqid.From(c.Request.Context())
+		NoContent(c)
 	})
-	w, _ := do(t, e, http.MethodGet, "/m", "", map[string]string{"User-Agent": "probe-ua"})
-	if !strings.Contains(w.Body.String(), "probe-ua") || !strings.Contains(w.Body.String(), "192.0.2.1") {
-		t.Fatalf("reqmeta missing: %s", w.Body.String())
+	for _, given := range []string{"018F1234-5678-7ABC-8DEF-0123456789AB", "", "not-a-uuid"} {
+		w, _ := do(t, e, http.MethodGet, "/m", "", map[string]string{"User-Agent": "probe-ua", reqid.Header: given})
+		id := w.Header().Get(reqid.Header)
+		if w.Code != http.StatusNoContent || !reqid.Valid(id) || meta.RequestID != id || logID != id || (reqid.Valid(given) && id != strings.ToLower(given)) {
+			t.Fatalf("请求头、日志与元数据编号不一致：输入=%q 响应=%q 日志=%q 元数据=%q", given, id, logID, meta.RequestID)
+		}
+		if meta.UserAgent != "probe-ua" || meta.IP != "192.0.2.1" {
+			t.Fatalf("来源信息不符：%+v", meta)
+		}
 	}
 }
 

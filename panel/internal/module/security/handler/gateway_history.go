@@ -22,6 +22,7 @@ type gatewayHistoryService interface {
 type gatewayHistoryDTO struct {
 	SourceID      string          `json:"source_id"`
 	BatchID       uuid.UUID       `json:"batch_id"`
+	RequestID     *string         `json:"request_id"`
 	Kind          string          `json:"kind"`
 	At            time.Time       `json:"at"`
 	UserID        *uuid.UUID      `json:"user_id"`
@@ -77,7 +78,7 @@ func (h *Handler) gatewayHistory(c *gin.Context) {
 	}
 	out := gatewayHistoryResponse{Rows: []gatewayHistoryDTO{}, Total: r.Total, Summary: gatewayHistorySummaryDTO{Total: r.Summary.Total, Recorded: r.Summary.Recorded, Loopback: r.Summary.Loopback, Private: r.Summary.Private, Unknown: r.Summary.Unknown, Linked: r.Summary.Linked, Anonymous: r.Summary.Anonymous, Accounts: r.Summary.Accounts}}
 	for _, x := range r.Rows {
-		out.Rows = append(out.Rows, gatewayHistoryDTO{SourceID: x.SourceID, BatchID: x.BatchID, Kind: x.Kind, At: x.At, UserID: x.UserID, Email: x.Email, IP: x.IP, SourceQuality: x.SourceQuality, Summary: x.Summary, Evidence: x.Evidence, SHA256: x.SHA256})
+		out.Rows = append(out.Rows, gatewayHistoryDTO{SourceID: x.SourceID, BatchID: x.BatchID, RequestID: x.RequestID, Kind: x.Kind, At: x.At, UserID: x.UserID, Email: x.Email, IP: x.IP, SourceQuality: x.SourceQuality, Summary: x.Summary, Evidence: x.Evidence, SHA256: x.SHA256})
 	}
 	httpx.OK(c, out)
 }

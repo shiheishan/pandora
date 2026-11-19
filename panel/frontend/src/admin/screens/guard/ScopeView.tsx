@@ -9,6 +9,9 @@ import { countText, hitCount, modeBanner, rates, rateText, reasonLabel, reasonRo
 import { useFailure, useGuardEvents, useGuardOverview, useInvalidateGuard } from './queries'
 import { addRulesResponse, type GuardEvent, type RuleAction, type ScopeStats } from './schemas'
 import { sourceQuality, sourceText } from '../security/gateway-history'
+import { RequestNumber } from '../security/RequestNumber'
+import { clientFamilyLabel } from '../security/trace'
+import { uaFamily } from '../security/ua-family'
 import css from './guard.module.css'
 
 const WINDOWS = [
@@ -144,9 +147,9 @@ function Events({ scope }: { scope: Scope }) {
   const [verdict, setVerdict] = useState('')
   const list = useGuardEvents({ scope, ...(verdict ? { verdict } : {}), limit: PAGE, offset })
   const columns: TableColumn<GuardEvent>[] = [
-    { key: 'at', header: '时间', width: '168px', render: (e) => <span className={css.time}>{formatDateTime(e.at)}</span> },
-    { key: 'ip', header: '来源 IP', render: (e) => <span className={css.mono}>{sourceText(e.ip)}</span> },
-    { key: 'ua', header: '客户端标识', hideOnMobile: true, render: (e) => <span className={`${css.ellipsis} ${css.muted}`}>{e.user_agent || '—'}</span> },
+    { key: 'at', header: '时间', width: '152px', hideOnMobile: true, render: (e) => <span className={css.time}>{formatDateTime(e.at)}</span> },
+    { key: 'ip', header: '来源 IP', render: (e) => <><span className={css.mono}>{sourceText(e.ip)}</span><RequestNumber id={e.request_id} /><small className="m-only">{formatDateTime(e.at)}</small></> },
+    { key: 'ua', header: '客户端家族', hideOnMobile: true, render: (e) => clientFamilyLabel(uaFamily(e.user_agent)) },
     {
       key: 'reason',
       header: '原因',
@@ -195,7 +198,7 @@ function Events({ scope }: { scope: Scope }) {
     <Card
       flush
       title="最近命中的请求"
-      subtitle="只保留 30 天；放行的请求只计数，不逐条记录"
+      subtitle="近 30 天的防御样本；同一分钟内重复命中只保留首条，放行不逐条记录"
       extra={
         <Select
           size="sm"

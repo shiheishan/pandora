@@ -121,6 +121,7 @@ func (f *opsFake) GenerationResult(context.Context, uuid.UUID) ([]service.Genera
 func (f *opsFake) UserProfile(_ context.Context, id uuid.UUID) (service.UserProfile, error) {
 	f.lastProfile = id
 	at := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
+	requestID := "018f1234-5678-7abc-8def-0123456789ab"
 	return service.UserProfile{
 		Events: []service.ProfileEvent{{
 			Action: "login", Outcome: "success", IP: "203.0.113.10",
@@ -132,7 +133,7 @@ func (f *opsFake) UserProfile(_ context.Context, id uuid.UUID) (service.UserProf
 		}},
 		Related: []service.UserRef{},
 		Fetches: []service.FetchRecord{{
-			IP: "203.0.113.11", UserAgent: "fetch-ua", Family: "clash",
+			IP: "203.0.113.11", RequestID: &requestID, UserAgent: "fetch-ua", Family: "clash",
 			Result: "ok", Format: "yaml", At: at,
 		}},
 		FetchSources7d: 1, RegisteredIP: "203.0.113.1", Risk: "high",
@@ -492,7 +493,13 @@ func TestOpsUserProfileShape(t *testing.T) {
 		t.Fatalf("risk %v", got["risk"])
 	}
 	fx0, _ := got["fetches"].([]any)[0].(map[string]any)
-	assertKeys(t, fx0, "at", "family", "format", "ip", "result", "ua")
+	assertKeys(t, fx0, "at", "family", "format", "ip", "request_id", "result", "ua")
+	if fx0["request_id"] != "018f1234-5678-7abc-8def-0123456789ab" {
+		t.Fatalf("request_id %v", fx0["request_id"])
+	}
+	if fx0["request_id"] != "018f1234-5678-7abc-8def-0123456789ab" {
+		t.Fatalf("request_id %v", fx0["request_id"])
+	}
 	// 防御块：形状照 defenseViewResponse；来源里不带任何账号身份
 	def, _ := got["defense"].(map[string]any)
 	assertKeys(t, def, "blocked", "sources", "worst")
@@ -529,11 +536,11 @@ func TestOpsAccessLogShape(t *testing.T) {
 	assertKeys(t, got, "items")
 	items, _ := got["items"].([]any)
 	assertKeys(t, items[0].(map[string]any),
-		"action", "category", "geo", "ip", "network_kind", "occurred_at", "outcome", "user_agent", "user_email", "user_id",
+		"action", "category", "geo", "ip", "network_kind", "occurred_at", "outcome", "request_id", "user_agent", "user_email", "user_id",
 	)
-	assertKeys(t, items[1].(map[string]any), "category", "occurred_at")
+	assertKeys(t, items[1].(map[string]any), "category", "occurred_at", "request_id")
 	assertKeys(t, items[2].(map[string]any),
-		"action", "category", "ip", "occurred_at", "outcome", "target_user_email", "target_user_id",
+		"action", "category", "ip", "occurred_at", "outcome", "request_id", "target_user_email", "target_user_id",
 	)
 
 	_ = do(e, http.MethodGet, "/v1/access-log?limit=20&offset=40", "")

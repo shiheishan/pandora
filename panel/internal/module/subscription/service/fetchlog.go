@@ -83,6 +83,10 @@ func (s *Service) fetchLogRow(ctx context.Context, d *Delivery, e fetchEntry) *m
 		f := string(e.format)
 		row.Format = &f
 	}
+	if meta.RequestID != "" {
+		rid := meta.RequestID
+		row.RequestID = &rid
+	}
 	row.IPHash, row.IPEnc = s.protect(d, meta.IP)
 	row.UAHash, row.UAEnc = s.protect(d, meta.UserAgent)
 	return row

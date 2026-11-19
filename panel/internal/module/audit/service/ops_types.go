@@ -84,6 +84,7 @@ type AccessQuery struct {
 type AccessEvent struct {
 	Action       string
 	Outcome      string
+	RequestID    *string
 	IP           string
 	UserAgent    string
 	ActorID      *uuid.UUID

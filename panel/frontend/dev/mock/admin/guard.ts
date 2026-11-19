@@ -68,6 +68,7 @@ const IPS = ['203.0.113.45', '203.0.113.77', '192.0.2.88', '198.51.100.141']
 
 interface Event {
   id: string
+  request_id: string | null
   at: string
   scope: 'subscription' | 'site'
   verdict: 'would_block' | 'blocked' | 'observe' | 'would_honeypot' | 'honeypot' | 'challenged'
@@ -85,6 +86,7 @@ const tokenOwner = (i: number) => (i % 7 < 4 ? userStore[i % 7] : undefined)
 
 const events: Event[] = Array.from({ length: 36 }, (_, i) => ({
   id: randomUUID(),
+  request_id: i < 8 ? randomUUID() : null,
   at: new Date(Date.now() - (i * 37 + 3) * 60_000).toISOString(),
   scope: (i % 6 === 5 ? 'site' : 'subscription') as 'subscription' | 'site',
   // 每 4 条有 1 条是切拦截模式之后真拦下的（访问日志「被拦截」分段只看这些）
@@ -98,7 +100,9 @@ const events: Event[] = Array.from({ length: 36 }, (_, i) => ({
   detail: REASONS[i % REASONS.length] === 'datacenter_ip' ? AS_NAMES[i % AS_NAMES.length]! : REASONS[i % REASONS.length] === 'score_honeypot' ? '65 分：ua_script、datacenter' : '',
 }))
 
-setGuardHitSource(() => events.map((e) => ({ at: e.at, scope: e.scope, verdict: e.verdict, reason: e.reason, ip: e.ip, user_agent: e.user_agent, user_id: e.user_id })))
+setGuardHitSource(() => events)
+
+export const guardEventsByIP = (ip: string) => events.filter((e) => e.ip === ip)
 
 /** 首页两张排行（照 Go security/service/top_hits.go）：命中规则的都算、观察不算；账号按令牌主人合并，认不出的只计条数；各取前 10 */
 function topHits(hours: number) {

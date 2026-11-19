@@ -21,6 +21,7 @@ import (
 	"github.com/aegispanel/aegis/internal/module/security/model"
 	"github.com/aegispanel/aegis/internal/module/security/repo"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
+	"github.com/aegispanel/aegis/internal/pkg/reqid"
 )
 
 const (
@@ -35,14 +36,15 @@ var gatewayAnonymousKinds = map[string]bool{"": true, "all": true, "loopback": t
 
 // GatewayImportRow 是运维离线导入的白名单字段；不接收原始请求、明文令牌或其他机场。
 type GatewayImportRow struct {
-	Source   string          `json:"source"`
-	SourceID string          `json:"source_id"`
-	Kind     string          `json:"kind"`
-	At       time.Time       `json:"at"`
-	UserID   *uuid.UUID      `json:"user_id"`
-	IP       string          `json:"ip"`
-	Summary  string          `json:"summary"`
-	Evidence json.RawMessage `json:"evidence"`
+	Source    string          `json:"source"`
+	SourceID  string          `json:"source_id"`
+	RequestID *string         `json:"request_id,omitempty"` // 无编号时不改变旧版参与 SHA256 的 JSON。
+	Kind      string          `json:"kind"`
+	At        time.Time       `json:"at"`
+	UserID    *uuid.UUID      `json:"user_id"`
+	IP        string          `json:"ip"`
+	Summary   string          `json:"summary"`
+	Evidence  json.RawMessage `json:"evidence"`
 }
 
 // GatewayImportResult 的批次只属于这次新增的记录，重复导入不会接管旧批次。
@@ -76,6 +78,14 @@ func canonicalGatewayRow(in GatewayImportRow, now time.Time) (GatewayImportRow, 
 		return in, nil, errors.New("历史时间不合法")
 	}
 	in.At = in.At.UTC()
+	if in.RequestID != nil {
+		id := strings.TrimSpace(*in.RequestID)
+		if !reqid.Valid(id) {
+			return in, nil, errors.New("关联请求编号不合法")
+		}
+		id = strings.ToLower(id)
+		in.RequestID = &id
+	}
 	if in.UserID != nil && *in.UserID == uuid.Nil {
 		return in, nil, errors.New("历史账号编号不合法")
 	}
@@ -173,7 +183,7 @@ func (s *Service) ImportGatewayHistory(ctx context.Context, batch uuid.UUID, inp
 		if err != nil {
 			return out, err
 		}
-		rows = append(rows, model.GatewayHistory{SourceID: r.SourceID, BatchID: batch, Kind: r.Kind, At: r.At, UserID: r.UserID, IP: r.IP, SourceQuality: SourceQuality(r.IP), Summary: r.Summary, Evidence: sealed, SHA256: sum[:]})
+		rows = append(rows, model.GatewayHistory{SourceID: r.SourceID, BatchID: batch, Kind: r.Kind, At: r.At, RequestID: r.RequestID, UserID: r.UserID, IP: r.IP, SourceQuality: SourceQuality(r.IP), Summary: r.Summary, Evidence: sealed, SHA256: sum[:]})
 	}
 	if len(users) > 0 {
 		known, err := s.dir.Emails(ctx, users)
@@ -242,6 +252,7 @@ func (s *Service) RollbackGatewayHistory(ctx context.Context, batch uuid.UUID) (
 type GatewayHistoryRow struct {
 	SourceID                          string
 	BatchID                           uuid.UUID
+	RequestID                         *string
 	Kind                              string
 	At                                time.Time
 	UserID                            *uuid.UUID
@@ -306,17 +317,25 @@ func (s *Service) ListGatewayHistory(ctx context.Context, f GatewayHistoryFilter
 		return out, err
 	}
 	for _, r := range rows {
-		plain, err := s.sealer.Open(r.Evidence, []byte(gatewayAAD+":"+r.SourceID))
+		plain, err := s.openGatewayEvidence(r)
 		if err != nil {
-			return out, fmt.Errorf("历史证据解封失败: %w", err)
+			return out, err
 		}
 		email := ""
 		if r.UserID != nil {
 			email = emails[*r.UserID]
 		}
-		out.Rows = append(out.Rows, GatewayHistoryRow{SourceID: r.SourceID, BatchID: r.BatchID, Kind: r.Kind, At: r.At, UserID: r.UserID, Email: email, IP: r.IP, SourceQuality: r.SourceQuality, Summary: r.Summary, Evidence: plain, SHA256: hex.EncodeToString(r.SHA256)})
+		out.Rows = append(out.Rows, GatewayHistoryRow{SourceID: r.SourceID, BatchID: r.BatchID, RequestID: r.RequestID, Kind: r.Kind, At: r.At, UserID: r.UserID, Email: email, IP: r.IP, SourceQuality: r.SourceQuality, Summary: r.Summary, Evidence: plain, SHA256: hex.EncodeToString(r.SHA256)})
 	}
 	return out, nil
+}
+
+func (s *Service) openGatewayEvidence(r model.GatewayHistory) ([]byte, error) {
+	plain, err := s.sealer.Open(r.Evidence, []byte(gatewayAAD+":"+r.SourceID))
+	if err != nil {
+		return nil, fmt.Errorf("历史证据解封失败: %w", err)
+	}
+	return plain, nil
 }
 
 func (s *Service) emailsForGateway(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {

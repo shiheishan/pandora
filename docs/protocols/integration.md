@@ -1,6 +1,6 @@
 # 三协议接入合同 v1（面板 / NativeCore / 统一客户端）
 
-状态：2026-11-15 冻结（用户定方向：hy3、fless、fraw 三协议接入面板、pdnd 节点端与 `pandora-core` 客户端）。本文是**接入合同**：协议名、能力名、配置键、订阅表达和门禁语义。线上字节仍以各协议规范为准；实现未完成的项目，仍按照“目标要求”处理。
+状态：2026-11-15 冻结（用户定方向：hy3、fless、fraw 三协议接入面板、pdnd 节点端与客户端内核；11-16 起客户端内核为 mihomo 分支，见第 5 节）。本文是**接入合同**：协议名、能力名、配置键、订阅表达和门禁语义。线上字节仍以各协议规范为准；实现未完成的项目，仍按照“目标要求”处理。
 
 ## 1. 名称与版本
 
@@ -66,18 +66,17 @@
   - `fraw`：`pandora:{version:1, settings:{endpoint:"https://<host>:<port>", user:"<用户ID>", password:"<UUID>", server_name, certificate_sha256?, candidate_ips, mode:"datachannel"|"media", signaling:"https", wire_version:1}}`。
     - 只有自签证书才输出 `certificate_sha256`。
     - 预共享描述和 challenge 不写进订阅，因为它们是短期材料；客户端用这份凭据自行走 `prepare/start`。
-- 订阅只列出节点，DNS、规则和策略组仍由原模板生成；扩展节点要像普通节点一样能被策略组引用。
-- 实现（11-15）：`panel/internal/module/subscription/render/pandora.go`。hy3 的 `caps` 只写客户端实现了的 fec、tcp-fallback（obfs2 由混淆类型带出），mp、portpool 留给服务端协商；手填证书又开「跳过校验」的 hy3/fraw 节点跳过（扩展只认证书钉扎）；缺 `node_uid` 时 fraw 与非对称 fless 跳过。渲染结果逐个经真实 `pandora-core --import-node mihomo` 导入通过（hy3、fraw、非对称 fless 各一）。
+- 订阅只列出节点，DNS、规则和策略组仍由原模板生成；扩展节点能在「节点选择」「流媒体」里手选，另有「专属协议」手动组（11-17）；它们**不进**「自动选择」「故障转移」，没有通用节点时这两个组才放专属节点。
+- 实现（11-15）：`panel/internal/module/subscription/render/pandora.go`。hy3 的 `caps` 只写客户端实现了的 fec、tcp-fallback（obfs2 由混淆类型带出），mp、portpool 留给服务端协商；手填证书又开「跳过校验」的 hy3/fraw 节点跳过（扩展只认证书钉扎）；缺 `node_uid` 时 fraw 与非对称 fless 跳过。渲染结果逐个经真实 `clientinput` Mihomo 导入通过（hy3、fraw、非对称 fless 各一；11-15 时经 `pandora-core --import-node`，同一份导入代码）。
 
 ## 5. 客户端执行链
 
-- 客户端宿主（Windows / Android）读取订阅，挑出扩展节点，逐个调用 `pandora-core --import-node` 生成中立节点；然后为每个节点分配回环监听和随机本地认证，启动 `pandora-core`。
-- 宿主把这些节点在 Mihomo 配置中改写成 `type: socks5`，指向回环地址并带本地认证，节点名不变，原有策略组引用保持有效。
+- 11-16 起客户端（Windows / Android）的内核换成 Pandora 内核（mihomo 分支，`v1.19.33-pandora.N`）：订阅里的扩展节点由内核直接加载（`adapter/outbound/pandora.go` 经 `clientinput` 导入后交给 pdnd 出站），节点名与策略组引用照常，不再有本地 SOCKS5 中转。11-14 至 11-15 的 `pandora-core` 子进程方案已删除。
 - 平台网络：
-  - pandora-core 的所有上游 socket（含 ICE UDP、节点 DNS）都必须经过宿主注入的受保护网络，不能在协议层直连。
-  - Windows：绑定物理网卡，绕开 TUN。
-  - Android：每个 fd 都经过 `VpnService.protect`，protect 失败即拒绝该连接。
-- 升级兼容：旧版客户端不发送请求头，只能拿到普通节点；新版宿主在缓存里记录 pandora-core 版本，执行旧版覆盖升级路径验证。
+  - 三协议所有上游 socket（含 ICE UDP）都经 `hostnet` 套宿主的 socket 控制，不能在协议层直连；内核分支把 mihomo 拨号器的网卡绑定、routing-mark 与 Android socket hook 接到这里。
+  - Windows：TUN 模式下绑定物理网卡（mihomo auto-detect-interface）。
+  - Android：每个 fd 都经过 `VpnService.protect`；VPN 起来后重置三协议与 hysteria2/tuic 的旧会话。
+- 升级兼容：旧版客户端不发送请求头，只能拿到普通节点；新版客户端发请求头，执行旧版覆盖升级路径验证。
 
 ## 6. 发布顺序
 

@@ -236,6 +236,7 @@ type FetchQuery struct {
 // FetchRecord 是一次订阅拉取；IP、UA 是解封后的明文（解不开为空串）。未认证失败的拉取没有 UserID。
 type FetchRecord struct {
 	UserID    *uuid.UUID
+	RequestID *string
 	IP        string
 	UserAgent string
 	Family    string
@@ -264,6 +265,7 @@ type AccessLogQuery struct {
 type AccessItem struct {
 	Category        string
 	Action          string
+	RequestID       *string
 	UserID          *uuid.UUID
 	UserEmail       string
 	TargetUserID    *uuid.UUID
@@ -291,6 +293,7 @@ type BlockedHitQuery struct {
 // BlockedHit 是防御中心真拦下（含换假订阅、要求先验证）的一次请求；UserID 是令牌主人，认不出为空。
 type BlockedHit struct {
 	At        time.Time
+	RequestID *string
 	Scope     string
 	Verdict   string
 	Reason    string

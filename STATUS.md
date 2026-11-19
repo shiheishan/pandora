@@ -1,22 +1,22 @@
 # Pandora 线上状态（一页，每次发布覆盖重写）
 
 > 只写「现在是什么」，不写历史；历史在 `DEV-LEDGER.md`（11-12 之前的在 `ledger/archive/`）。线上机器用别名 `<AT-PANEL>`。
-> 最后更新：2026-11-17（edd6d683 已上线，库 156；迁入错退款已内部冲正，不改用户余额）
+> 最后更新：2026-11-18（面板 f1ce3ba2，库 156，无迁移；本批未升级节点）
 
 ## 线上面板
 
 | 项 | 值 |
 |---|---|
-| 二进制 SHA256 | `69ed8a17269a50818bff9246e2a2525e549f04396c79a8ed2fea2e4d0d6ab68f`（2026-11-17 05:45 CET 发布；部署、健康与财务冲正验收通过；不涉及节点升级） |
-| 对应提交 | main `edd6d683f`（已扣回错退款内部冲正并恢复原日营收；此前含 `52512a2b6` 替换映射、`7f3604299` 迁入订阅换套餐不抵扣；pdnd 节点端改动不随本次面板发布） |
+| 二进制 SHA256 | `51359e5e7fc0665da94fad12a132321290e592d80602267953f0eb3ed99806da`，两个运行进程已核。 |
+| 对应提交 | `f1ce3ba2` 双端按完整编号或末八位查分销订阅。双端本地真页面验证；生产管理员接口两份只读核对通过，用户实测待确认。 |
 | 库版本 | 156（00156 `guard_gateway_history.user_id` 外键改 RESTRICT）；此前 153（00147–00149 分销；00150 分销商专属折扣列；00151 拦截报告开关与告警溯源列；00152 `guard_events (token_hash, at)` 部分索引；00153 `node_defense_own_sources`）；154（00154 `integrity_checks` 加确认三列）；155（`guard_gateway_history`及批次撤回/用户清理函数）；另有运维加的 `monitoring` schema 放 pg_stat_statements（不归迁移管） |
 | 封国内机房 | 策略仍是「仅观察」；风险等级 3（观察 11 / 30 天）；会被封的（把握高的云厂商）来源 5 个：1 个是自家服务器，4 个只靠 7 天自动豁免：阿里云 123.57、华为云 124.70 天天连（不是我们的机器，用户 11-14 说明），阿里云 47.123、腾讯云 129.204 只连过 1 次；其余 23 个把握中的不在封禁范围里；「自己的机器」0 条 |
-| 回滚件 | 程序 `<AT-PANEL>:/opt/pandora/bin/pandora.prev` = `14bfabfce3d8da0c…`（d9f7bf5d4，库 156，无迁移，可直接换回）；上一版 `2553a62c…`（c659a7100，认库到155）；部署日志 `/root/deploy-7f360429.log` |
+| 回滚件 | `<AT-PANEL>:/opt/pandora/bin/pandora.prev` 对应 `c6dc530b`，哈希前缀 `c624ab065b755f8c`。 |
 | 慢查询统计 | 11-14 起开着 pg_stat_statements：`/etc/postgresql/18/main/conf.d/pg-stat-statements.conf`（只这一行预加载，产品的 `postgresql-pandora.conf` 仍没装）＋ 库里 `monitoring.pg_stat_statements`；查：`sudo -u postgres psql -p 5440 -d pandora -c "SELECT calls, round(total_exec_time) ms, left(query,80) FROM monitoring.pg_stat_statements ORDER BY total_exec_time DESC LIMIT 20"`；撤销：`DROP EXTENSION pg_stat_statements; DROP SCHEMA monitoring;` 删文件后重启 postgresql@18-main |
 | 拦截报告 | 已上线，**开关关着**（防御设置「拉取额度与自动封禁」卡里「名单拦下真实订阅时出拦截报告」）；防御处置方式是拦截模式 |
 | 运维文件 | `configure-app-role.sql` 已同步8818063bb，`bootstrap.sh`与随包版本一致；其他10个运维文件漂移仅报告、未替换 |
 | 分销 | 代码已上线并线上验收过（11-13）；后台订阅域名有「分销专用」组；**总开关已开**（11-13，统一 8 折、每日上限 200）；可在「分销商」里给单人设专属折扣（留空跟统一）；申请按账号每小时 5 次；门户测试账号留着一条已通过的分销商记录 |
-| 节点端分发 | `/opt/pandora/pdnd-dist/` = `2026.11.13-487b1fdb`（serial 1794561412，amd64 `c513b56d…`、arm64 `6ae78bc8…`，已签名并用内置公钥核对）；上一版 29ca5a42 留在 `pdnd-dist.bak-20261113-29ca5a42` |
+| 节点端分发 | `/opt/pandora/pdnd-dist/` = `2026.11.17-c03988d7`（main c03988d71，serial 1794887214，amd64 `4436371c…`、arm64 `a6197331…`，已签名并核对；11-17 换上，**只升了「菲律宾ISP01-xbnode」（灰度）与测试机「bage香港11-3 tifa2」两台**，其余 46 台仍是 `2026.11.13-487b1fdb`（离线的 日本zou1/zou2 更旧），面板显示它们可升级但没有自动升）；上一版 `pdnd-dist.bak-20261117-487b1fdb`，再前 `pdnd-dist.bak-20261113-29ca5a42` |
 
 ## 发布规则（2026-11-11 起，阶段 0）
 

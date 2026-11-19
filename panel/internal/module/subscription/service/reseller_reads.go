@@ -100,6 +100,14 @@ func (s *Service) ResellerSubscriptions(ctx context.Context, owner uuid.UUID, f 
 	default:
 		return ResellerPage{}, errs.Invalid(map[string]string{"state": "状态只能是 pending、live、expired、ended"})
 	}
+	if f.Plan != "" {
+		if _, err := uuid.Parse(f.Plan); err != nil {
+			return ResellerPage{}, errs.Invalid(map[string]string{"plan_id": "套餐编号无效"})
+		}
+	}
+	if f.Kind != "" && f.Kind != "one_time" && f.Kind != "subscription" || f.Expiry != "" && f.Expiry != "permanent" && f.Expiry != "7" && f.Expiry != "30" {
+		return ResellerPage{}, errs.Invalid(map[string]string{"filter": "筛选条件无效"})
+	}
 	if f.Limit <= 0 || f.Limit > ResellerPageMax {
 		f.Limit = ResellerPageMax
 	}

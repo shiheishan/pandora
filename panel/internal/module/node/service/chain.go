@@ -1,6 +1,6 @@
 package service
 
-// 入口链式组（chain_groups / chain_members，迁移 00157）的业务层。
+// 入口链式组（chain_groups / chain_members，迁移 00158）的业务层。
 // 一个入口节点一组，组下挂多个落地成员：成员不是 nodes 行、不占入口端口；订阅里一个成员一条线路，
 // 每条线路用（用户、组、编号）派生的独立凭据，入口节点按凭据认出走哪个落地。用户扣量仍只按入口节点记。
 // 加成员时在 chain_link.go 里同事务开通到落地的内部链路节点（link_node_id / link_port），移除成员或删组时一起撤掉。

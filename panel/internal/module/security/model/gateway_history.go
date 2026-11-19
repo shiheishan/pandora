@@ -12,6 +12,7 @@ type GatewayHistory struct {
 	BatchID       uuid.UUID  `gorm:"column:batch_id"`
 	Kind          string     `gorm:"column:kind"`
 	At            time.Time  `gorm:"column:at"`
+	RequestID     *string    `gorm:"column:request_id"`
 	UserID        *uuid.UUID `gorm:"column:user_id"`
 	IP            string     `gorm:"column:ip"`
 	SourceQuality string     `gorm:"column:source_quality"`

@@ -7,7 +7,7 @@ paths:
   - "pdnd/kernel/selfcheck.go"
   - "pdnd/kernel/runtime.go"
   - "pdnd/cmd/**"
-  - "pdnd/clientcore/**"
+  - "pdnd/hostnet/**"
   - "pdnd/clientinput/**"
   - "pdnd/release/**"
 ---
@@ -29,14 +29,14 @@ paths:
 - `cmd/pandora-h3-probe` 只证明「我方客户端 ↔ 我方服务端」，不构成 REALITY+XHTTP+H3 的第三方独立验证；在独立客户端跑通之前不得因它解除 `external-reality-xhttp-h3-unverified` 边界（见 `release/README.md`）。
 - 探针只依赖 `internal/reality` 与 `internal/realityquic/http3` 的线协议，刻意不经 NativeCore 运行时，作为日后桌面/移动客户端的验收缝；不要把它改成调 `kernel`。
 
-## 统一客户端核心（2026-11-14，首批 HY3）
+## 客户端协议出站（11-16 起只经 Pandora 内核）
 
-- `cmd/pandora-core` 是客户端薄入口，`clientcore` 负责回环认证 SOCKS5、资源与生命周期，协议出站复用 `outbound` 注册表，不另建平行 Adapter 框架。客户端不得导入 kernel/node/panel/certs/upgrade 启动链。配置与剩余边界见 `docs/protocols/clientcore.md`。
-- 客户端入口已接HY3 turbo、Fless standard/asymmetric（三carrier）、Fraw动态HTTPS/WSS DataChannel，各自settings由出站同一解析器做无网络预检；features只列实际模式（Fraw 11-15 起含 media），不包含Fraw预共享或stable。服务端入站与面板 11-15 已转正，客户端 types 本身不构成投放依据。CLI显式注入仅用户态的WebRTC网络，内嵌/TUN/移动端仍必须注入宿主网络能力，不能在协议层回退裸socket。宿主网络能力的唯一实现是 `clientcore/hostnet`（11-15）：宿主给一个 socket Control（桌面绑网卡、Android 的 VpnService.protect），它套到节点 TCP/UDP 与 Fraw ICE 的每个 socket 上，ICE 只暴露宿主放行的网卡，解析器可注入（宿主 TUN 用 fake-ip 时必须注入）；守卫 `hostnet_test.go`。CLI 的 `--bind-interface`（`cmd/pandora-core/network_bound.go`）给桌面 TUN 模式用，就是 hostnet 加 sing 的 BindToInterface，守卫 `network_bound_test.go`；`--bind-interface auto`（仅 Windows，`uplink*.go`）每个 socket 现取物理出口网卡（同 mihomo auto-detect-interface，换网不重启），选网卡规则与 Windows 客户端的虚拟网卡判断一致，守卫 `uplink_test.go` 与 Windows 上的 `uplink_windows_test.go`；Android 把 clientcore 编进 libclash.so，用 hostnet 接 mihomo 的 socket hook。`clientinput` 导入本产品HY3原扩展及Fless/Fraw显式pandora.version/settings扩展（Mihomo/Clash Meta、sing-box）；新协议按各自强类型解析后输出JSON对象，拒未知/重复/null，HY3字段与口令字节不变。不是第三方完整配置或原生协议支持；Xray 无已定义映射时拒绝。TUN/Android/Windows 宿主集成未完成，不得当作已兼容这些客户端。
+- 客户端唯一使用方式是 Pandora 内核（mihomo 分支，`adapter/outbound/pandora.go`）：它 import `clientinput`（订阅扩展节点严格导入）与 `hostnet`（宿主 socket 控制），连接交给 `outbound` 注册表的 hy3/fless/fraw 出站。11-14 起的 `cmd/pandora-core` 与回环 SOCKS5 中转 `clientcore` 已于 11-16 删除，不再恢复。这两个包在本模块没有 main 入口调用方，出站的 `Validate*Settings` 因此在 deadcode 里豁免（`.deadcode-ignore`）；改它们的导出 API 要同步内核分支（`scripts/sync-pandora.sh` 后改调用处）。现行说明 `docs/protocols/client-outbound.md`。
+- 客户端代码（outbound、clientinput、hostnet、协议 wire 包）不得导入 kernel/node/panel/certs/upgrade 启动链。
+- `hostnet` 是宿主网络能力的唯一实现：宿主给一个 socket Control（桌面绑网卡、Android 的 VpnService.protect），套到节点 TCP/UDP 与 Fraw ICE 的每个 socket 上，ICE 只暴露宿主放行的网卡，解析器可注入（宿主 TUN 用 fake-ip 时必须注入）；协议层不回退裸 socket，Fraw 缺 `FrawNetworkProvider` 即拒绝。守卫 `hostnet_test.go`。
+- `clientinput` 导入本产品HY3原扩展及Fless/Fraw显式pandora.version/settings扩展（Mihomo/Clash Meta、sing-box）；新协议按各自强类型解析后输出JSON对象，拒未知/重复/null，HY3字段与口令字节不变。不是第三方完整配置或原生协议支持；Xray 无已定义映射时拒绝。
 - `hy3wire/client` 支持 OpenPacket/DialContext 注入，远端最后路径关闭时通知 Closed；上游连接所有权与主动 Close 分开保证幂等。HY3 出站共享握手、请求可独立取消、Close 中止握手；配置错误不打印秘密。`internal/jsoncheck` 拒绝重复键/多份 JSON/深嵌套；ObjectNoNull另为Fless/Fraw中立配置与显式扩展导入拒绝任意层null，Object/HY3既有语义不变。Fraw候选先Unmap再检查地址类别与重复。
-- 可靠性补强：HY3 每路径 64 项有界 DATAGRAM 提交任务隔离不可取消的底层发送，关联关闭/上下文取消打断入队等待；成功只表示本地入队。TCP 出站 confirmed dial 后才回 SOCKS success，转发复用 core.Relay 保留半关闭。`kernel/hy3_clientcore_test.go` 与 `hy3_halfclose_test.go` 验证统一入口 fallback TCP/UDP 和真实节点 FIN 收尾，不只是参考客户端自测。
-- `--check --config` 与 Start 共用各协议 settings 的无网络校验，先校验全部节点再绑定。版本 features 来自协议实现；本地 ready 不代表远端健康。CLI 错误仅输出稳定 JSON 类别，运行诊断只记录节点数组下标，不打印参数、路径、节点名、目标或原始错误。宿主首版更新采用预检+监督重启，不承诺无损热更新。
-- 测试：`clientcore` 用真 HTTP/3 HY3 服务端（目标回声替身）走认证 SOCKS5 TCP/UDP、obfs2/FEC、指纹拒绝、来源绑定、截止更新、关停、多节点；不代替外部 Mihomo 和真机移动端验收。
+- 可靠性补强：HY3 每路径 64 项有界 DATAGRAM 提交任务隔离不可取消的底层发送，关联关闭/上下文取消打断入队等待；成功只表示本地入队。DialTCP 等服务端确认目标后才返回，CloseWrite 只发 FIN。守卫 `kernel/hy3_tcpfallback_test.go`（显式 TCP 回落的 TCP/UDP）、`hy3_autofallback_test.go`、`hy3_halfclose_test.go`（真实 NativeCore 上的 FIN 收尾），不只是参考客户端自测。
 
 ## 发布物
 

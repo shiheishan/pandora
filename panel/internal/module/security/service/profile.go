@@ -63,12 +63,13 @@ type IPAccount struct {
 
 // IPProfile 是一个来源 IP 的画像。
 type GatewayHistoryRef struct {
-	SourceID string
-	Kind     string
-	At       time.Time
-	UserID   *uuid.UUID
-	IP       string
-	Summary  string
+	SourceID  string
+	RequestID *string
+	Kind      string
+	At        time.Time
+	UserID    *uuid.UUID
+	IP        string
+	Summary   string
 }
 
 type IPProfile struct {
@@ -156,7 +157,7 @@ func (s *Service) IPProfileOf(ctx context.Context, ip string) (IPProfile, error)
 		return IPProfile{}, err
 	}
 	for _, ref := range refs {
-		out.GatewayHistory = append(out.GatewayHistory, GatewayHistoryRef{SourceID: ref.SourceID, Kind: ref.Kind, At: ref.At, UserID: ref.UserID, IP: ref.IP, Summary: ref.Summary})
+		out.GatewayHistory = append(out.GatewayHistory, GatewayHistoryRef{SourceID: ref.SourceID, RequestID: ref.RequestID, Kind: ref.Kind, At: ref.At, UserID: ref.UserID, IP: ref.IP, Summary: ref.Summary})
 	}
 	type acc struct {
 		pulls int
@@ -257,7 +258,7 @@ func (s *Service) AccountProfileOf(ctx context.Context, userID uuid.UUID) (Accou
 		return AccountProfile{}, err
 	}
 	for _, ref := range refs {
-		out.GatewayHistory = append(out.GatewayHistory, GatewayHistoryRef{SourceID: ref.SourceID, Kind: ref.Kind, At: ref.At, UserID: ref.UserID, IP: ref.IP, Summary: ref.Summary})
+		out.GatewayHistory = append(out.GatewayHistory, GatewayHistoryRef{SourceID: ref.SourceID, RequestID: ref.RequestID, Kind: ref.Kind, At: ref.At, UserID: ref.UserID, IP: ref.IP, Summary: ref.Summary})
 	}
 	if v, err := s.repo.VerdictOf(ctx, userID); err != nil {
 		return AccountProfile{}, err

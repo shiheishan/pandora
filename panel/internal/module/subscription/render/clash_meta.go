@@ -213,7 +213,11 @@ const probeGstatic = "url: 'https://www.gstatic.com/generate_204', expected-stat
 //   - 流媒体：默认跟节点选择，可单独指定节点。
 //
 // 没有真实节点时节点选择只含 DIRECT，流媒体跟它走。没有 AI 服务组（2026-11-09 用户定，这一版去掉）。
-func clashMetaGroups(realNames, infoNames []string) string {
+//
+// exclusiveNames 是专属协议（hy3、fless、fraw）节点：另有「专属协议」手动组，节点选择与流媒体里照常能手选，
+// 但不进自动选择与故障转移，免得测速把还在验证的新协议自动选成出口。只有专属协议节点、没有通用节点时，
+// 两个自动组（不能为空）仍放全部节点。
+func clashMetaGroups(realNames, infoNames, exclusiveNames []string) string {
 	if len(realNames) == 0 {
 		return "  - {name: 节点选择, type: select, proxies: [DIRECT]}\n" +
 			"  - {name: 流媒体, type: select, proxies: [节点选择]}"
@@ -223,8 +227,17 @@ func clashMetaGroups(realNames, infoNames []string) string {
 	if len(infoNames) > 0 {
 		selectNames = joinQuoted(infoNames) + ", " + nodes
 	}
-	return "  - {name: 节点选择, type: select, proxies: [自动选择, 故障转移, " + selectNames + ", DIRECT]}\n" +
-		"  - {name: 自动选择, type: url-test, " + probeGstatic + ", interval: 600, tolerance: 300, lazy: true, timeout: 5000, proxies: [" + nodes + "]}\n" +
-		"  - {name: 故障转移, type: fallback, " + probeGstatic + ", interval: 300, lazy: true, timeout: 5000, proxies: [" + nodes + "]}\n" +
-		"  - {name: 流媒体, type: select, proxies: [节点选择, " + nodes + "]}"
+	autoNodes := nodes
+	if general := slices.DeleteFunc(slices.Clone(realNames), func(n string) bool { return slices.Contains(exclusiveNames, n) }); len(general) > 0 {
+		autoNodes = joinQuoted(general)
+	}
+	exclusiveRef, exclusiveGroup := "", ""
+	if len(exclusiveNames) > 0 {
+		exclusiveRef = "专属协议, "
+		exclusiveGroup = "\n  - {name: 专属协议, type: select, proxies: [" + joinQuoted(exclusiveNames) + "]}"
+	}
+	return "  - {name: 节点选择, type: select, proxies: [自动选择, 故障转移, " + exclusiveRef + selectNames + ", DIRECT]}\n" +
+		"  - {name: 自动选择, type: url-test, " + probeGstatic + ", interval: 600, tolerance: 300, lazy: true, timeout: 5000, proxies: [" + autoNodes + "]}\n" +
+		"  - {name: 故障转移, type: fallback, " + probeGstatic + ", interval: 300, lazy: true, timeout: 5000, proxies: [" + autoNodes + "]}\n" +
+		"  - {name: 流媒体, type: select, proxies: [节点选择, " + nodes + "]}" + exclusiveGroup
 }

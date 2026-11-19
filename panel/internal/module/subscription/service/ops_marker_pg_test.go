@@ -24,7 +24,8 @@ func TestOpsFetchMarkedAndExcludedPG(t *testing.T) {
 	}
 	opsIP, userIP := traceIPv6(t), traceIPv6(t)
 	d := de.svc.delivery
-	opsCtx := reqmeta.With(ctx, reqmeta.Meta{IP: opsIP, UserAgent: "clash.meta", Ops: true})
+	opsID := uuid.NewString()
+	opsCtx := reqmeta.With(ctx, reqmeta.Meta{IP: opsIP, UserAgent: "clash.meta", Ops: true, RequestID: opsID})
 	for i := 0; i < 3; i++ {
 		if err := de.svc.recordFetch(opsCtx, d, fetchEntry{credID: &cred, subID: &sub.ID, result: FetchOK, family: "clash"}); err != nil {
 			t.Fatalf("运维拉取记日志: %v", err)
@@ -78,9 +79,11 @@ func TestOpsFetchMarkedAndExcludedPG(t *testing.T) {
 	for _, r := range recs {
 		if r.Ops {
 			ops++
-			if r.IP != opsIP {
-				t.Fatalf("运维行解出的来源不对：%s", r.IP)
+			if r.IP != opsIP || r.RequestID == nil || *r.RequestID != opsID {
+				t.Fatalf("运维行的来源或请求编号不对：%+v", r)
 			}
+		} else if r.RequestID != nil {
+			t.Fatalf("未带编号的拉取不应补造编号：%+v", r)
 		}
 	}
 	if len(recs) != 4 || ops != 3 {

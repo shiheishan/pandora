@@ -1,6 +1,6 @@
 package repo
 
-// 入口链式组（chain_groups / chain_members / chain_member_usage_hourly，迁移 00157）的数据访问层。
+// 入口链式组（chain_groups / chain_members / chain_member_usage_hourly，迁移 00158）的数据访问层。
 // 成员不是 nodes 行：同机端口门禁不许同端口两个节点，成员不占入口端口、不进名单与配置文档。
 
 import (

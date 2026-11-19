@@ -1,8 +1,8 @@
 package render
 
 // Pandora 专属客户端的扩展节点（合同 docs/protocols/integration.md 第 4 节）：hy3、fless、fraw 只有我们的
-// pandora-core 能执行，只在订阅请求头 X-Pandora-Core-Types 声明了该类型时，写进 Clash Meta 的 proxies；
-// 写法与 pdnd clientinput 的 Mihomo 单节点导入同形，客户端宿主逐个交给 `pandora-core --import-node mihomo`。
+// Pandora 内核（mihomo 分支）能执行，只在订阅请求头 X-Pandora-Core-Types 声明了该类型时，写进 Clash Meta 的 proxies；
+// 写法与 pdnd clientinput 的 Mihomo 单节点导入同形，内核加载订阅时逐个交给它导入。
 
 import (
 	"net"

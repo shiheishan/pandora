@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { z } from 'zod'
 import { href, navigate, useHashLocation } from '../../../core/router'
@@ -8,6 +8,14 @@ import { formatDateTime } from '../marketing/logic'
 import { PAGE, useFailure, useInvalidateReseller, useResellerSettings, useResellers, type Reseller } from './api'
 import { RESELLER_STATUS, bpToPercent, discountText, memberDiscountText, noteProblem, ownDiscountBody, parseFilter } from './logic'
 import css from './reseller.module.css'
+
+const matches = z.array(z.object({id:z.string(),owner:z.string(),plan:z.string(),label:z.string()}))
+function NumberLookup(){
+  const api=useApi(), [raw,setRaw]=useState(''); const q=raw.trim().toLowerCase();
+  const valid=/^(?:[a-f0-9]{8}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.test(q)
+  const query=useQuery({queryKey:['admin','reseller','lookup',q],enabled:valid,queryFn:({signal})=>api.get('v1/reseller/subscription-lookup',matches,{signal,query:{q}})})
+  return <section><Input label="查分销订阅编号" placeholder="输入完整编号或末 8 位" value={raw} onChange={e=>setRaw(e.target.value)}/>{q && !valid && <p>请输入 8 位十六进制尾号或完整编号。</p>}{valid && <QueryView query={query} isEmpty={rows=>rows.length===0} empty={<p>没有匹配的分销订阅</p>}>{rows=><ul>{rows.map(r=><li key={r.id}>{r.plan} · {r.label||'无备注'} · <code>{r.id}</code> · <a href={href('/users/list/'+r.owner)}>查看所属分销商</a></li>)}</ul>}</QueryView>}</section>
+}
 
 const STATUSES = ['active', 'suspended'] as const
 type Filter = (typeof STATUSES)[number] | ''
@@ -30,6 +38,7 @@ export function Resellers() {
 
   return (
     <div className={css.stack}>
+      <NumberLookup />
       <FilterTabs<Filter>
         label="按状态筛选"
         value={filter}

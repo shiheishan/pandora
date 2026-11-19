@@ -101,13 +101,14 @@ const nodeSourceSchema = z.object({
   band: z.string(),
   score: z.number().int(),
 })
-const gatewayHistoryRefSchema = z.object({ source_id: z.string(), kind: z.string(), at: z.string(), user_id: z.string().nullable(), ip: z.string(), summary: z.string() })
+const gatewayHistoryRefSchema = z.object({ source_id: z.string(), request_id: z.string().nullable(), kind: z.string(), at: z.string(), user_id: z.string().nullable(), ip: z.string(), summary: z.string() })
 
 const netSchema = z.object({ kind: z.string(), confidence: z.string(), asn: z.number(), as_name: z.string(), country: z.string(), domestic: z.boolean() })
 const countSchema = z.object({ name: z.string(), n: z.number().int() })
 const dayCountSchema = z.object({ day: z.string(), n: z.number().int() })
 const profileEventSchema = z.object({
   id: z.string(),
+  request_id: z.string().nullable(),
   at: z.string(),
   scope: z.string(),
   verdict: z.string(),
@@ -153,7 +154,7 @@ export const accountProfileResponse = z.object({
   ips: z.array(z.object({ ip: z.string(), net: netSchema, pulls: z.number().int(), last: z.string() })),
   families: z.array(countSchema),
   daily: z.array(pullDaySchema),
-  recent: z.array(z.object({ at: z.string(), ip: z.string(), user_agent: z.string(), family: z.string(), result: z.string() })),
+  recent: z.array(z.object({ at: z.string(), request_id: z.string().nullable(), ip: z.string(), user_agent: z.string(), family: z.string(), result: z.string() })),
   node: z
     .object({
       days: z.array(z.object({ day: z.string(), devices: z.number().int(), nodes: z.number().int(), bytes: z.number() })),

@@ -3,15 +3,16 @@ import { failureText } from '../../../core/error-ref'
 import { formatMoney } from '../../../core/format'
 import { href } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { Checkbox, ConfirmModal, Input, Pager, QueryView, Segmented, Tag, useToast } from '../../../ui'
+import { Checkbox, ConfirmModal, Input, Pager, QueryView, Select, Segmented, Tag, useToast } from '../../../ui'
 import { BigNumber, Btn, Hero, Meta, Note, Num, SectionTitle } from '../../kit'
 import { copyText } from '../common/clients'
 import { endsIntent, useIntentKey } from '../common/intent'
 import { formatDate } from '../common/traffic'
-import { fetchAll, LIST_PAGE, useDestroy, useInvalidateReseller, useResellerList, useRotate, type Item, type ResellerMe } from './api'
+import { fetchAll, useOwnedPlans, LIST_PAGE, useDestroy, useInvalidateReseller, useResellerList, useRotate, type Item, type ResellerMe } from './api'
 import { exportItems } from './exportFiles'
 import { discountText, STATE_VIEW, trafficText, type ItemState } from './model'
 import { BrandSheet, OpenSheet, RenewSheet, type RenewTarget } from './Sheets'
+import { UsageDrawer } from './UsageDrawer'
 import css from './Reseller.module.css'
 
 type StateFilter = ItemState | ''
@@ -33,7 +34,13 @@ export function Center({ me }: { me: ResellerMe }) {
   const [q, setQ] = useState('')
   const [state, setState] = useState<StateFilter>('')
   const [offset, setOffset] = useState(0)
-  const list = useResellerList({ q, state, offset }, true)
+  const [kind, setKind] = useState('')
+  const [plan, setPlan] = useState('')
+  const [expiry, setExpiry] = useState('')
+  const [usage, setUsage] = useState<Item | null>(null)
+  const plans = useOwnedPlans()
+  const filters = { q, state, kind, plan_id: plan, expiry }
+  const list = useResellerList({ ...filters, offset }, true)
   const [picked, setPicked] = useState<ReadonlyMap<string, Item>>(new Map())
   const [opening, setOpening] = useState(false)
   const [renewing, setRenewing] = useState<RenewTarget | null>(null)
@@ -59,7 +66,7 @@ export function Center({ me }: { me: ResellerMe }) {
   const exportFiltered = async (kind: 'txt' | 'csv') => {
     setExporting(true)
     try {
-      const all = await fetchAll(api, { q, state })
+      const all = await fetchAll(api, filters)
       if (!exportItems(all, kind)) toast('这些份里没有能用的链接')
     } catch (e) {
       toast(failureText(e, '导出失败，请稍后重试'))
@@ -140,7 +147,11 @@ export function Center({ me }: { me: ResellerMe }) {
         卖出的每一份
       </SectionTitle>
       <div className={css.filters}>
-        <Input aria-label="按备注或链接搜" placeholder="按备注搜，或粘贴链接" value={q} onChange={(e) => filterBy({ q: e.target.value })} />
+        <Input aria-label="按备注、编号或链接搜索" placeholder="搜备注、编号末 8 位或完整编号，也可粘贴链接" value={q} onChange={(e) => filterBy({ q: e.target.value })} />
+        <Select label="套餐类型" value={kind} onChange={(v) => { setKind(v.target.value); setPlan(''); setOffset(0) }} options={[{ value: '', label: '全部类型' }, { value: 'subscription', label: '按时间套餐' }, { value: 'one_time', label: '一次性套餐' }]} />
+        <Select label="具体套餐" value={plan} onChange={(v) => { setPlan(v.target.value); setOffset(0) }} disabled={!plans.data} options={[{ value: '', label: '全部套餐' }, ...(plans.data ?? []).filter(p => !kind || p.kind === kind).map(p => ({ value: p.id, label: p.name }))]} />
+        {plans.isError && <QueryView query={plans} empty={null}>{() => null}</QueryView>}
+        <Select label="剩余有效期" value={expiry} onChange={(v) => { setExpiry(v.target.value); setOffset(0) }} options={[{ value: '', label: '全部期限' }, { value: '7', label: '7 天内到期' }, { value: '30', label: '30 天内到期' }, { value: 'permanent', label: '长期有效' }]} />
         <Segmented<StateFilter> size="sm" label="按状态筛选" value={state} onChange={(s) => filterBy({ state: s })} options={STATE_OPTIONS} />
       </div>
 
@@ -159,7 +170,7 @@ export function Center({ me }: { me: ResellerMe }) {
         </div>
       )}
 
-      <QueryView query={list} rows={4} isEmpty={(d) => d.items.length === 0} empty={<p className={css.empty}>{q || state ? '没有符合的' : '还没有开过，点「开一批」开始'}</p>}>
+      <QueryView query={list} rows={4} isEmpty={(d) => d.items.length === 0} empty={<p className={css.empty}>{q || state || kind || plan || expiry ? '没有符合的' : '还没有开过，点「开一批」开始'}</p>}>
         {(d) => (
           <>
             <ul className={css.list} aria-label="卖出的每一份">
@@ -170,6 +181,7 @@ export function Center({ me }: { me: ResellerMe }) {
                   picked={picked.has(it.id)}
                   canRenew={sell}
                   canManage={manage}
+                  onUsage={() => setUsage(it)}
                   onPick={() => togglePick(it)}
                   onRenew={() => setRenewing({ kind: 'ids', items: [it] })}
                   onRotate={() => setRotating(it)}
@@ -182,6 +194,7 @@ export function Center({ me }: { me: ResellerMe }) {
         )}
       </QueryView>
 
+      {usage && <UsageDrawer key={usage.id} item={usage} onClose={() => setUsage(null)} />}
       <OpenSheet open={opening} me={me} onClose={() => setOpening(false)} />
       <RenewSheet
         target={renewing}
@@ -203,6 +216,7 @@ function ItemRow({
   picked,
   canRenew,
   canManage,
+  onUsage,
   onPick,
   onRenew,
   onRotate,
@@ -212,6 +226,7 @@ function ItemRow({
   picked: boolean
   canRenew: boolean
   canManage: boolean
+  onUsage: () => void
   onPick: () => void
   onRenew: () => void
   onRotate: () => void
@@ -229,9 +244,10 @@ function ItemRow({
         <div className={css.itemHead}>
           <b className={css.itemName}>{item.label || '没有备注'}</b>
           <Tag tone={view.tone}>{view.label}</Tag>
+          <button type="button" className={css.textBtn} onClick={onUsage}>使用摘要</button>
         </div>
         <div className={css.itemSub} title={view.hint || undefined}>
-          {item.plan_name} · {when} · {trafficText(item.traffic_used, item.traffic_limit)}
+          编号 {item.id.slice(-8)} · {item.plan_name} · {when} · {trafficText(item.traffic_used, item.traffic_limit)}
         </div>
         {item.link ? (
           <div className={css.linkRow}>

@@ -47,10 +47,11 @@ func requestEnd(incoming, final context.Context) string {
 // 并放一个每请求计数器（reqstats），供访问日志与指标读取。
 func RequestID(base *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		id := reqid.Normalize(c.GetHeader(reqid.Header))
+		// HTTP、审计与离线网关统一用小写 UUID；不改变任务与 gRPC 的编号契约。
+		id := strings.ToLower(reqid.Normalize(c.GetHeader(reqid.Header)))
 		c.Header(reqid.Header, id)
 		ctx := plog.WithReqID(c.Request.Context(), base, id)
-		ctx = reqmeta.With(ctx, reqmeta.Meta{IP: c.ClientIP(), UserAgent: c.Request.UserAgent()})
+		ctx = reqmeta.With(ctx, reqmeta.Meta{IP: c.ClientIP(), UserAgent: c.Request.UserAgent(), RequestID: id})
 		ctx = reqstats.With(ctx, reqstats.New())
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()

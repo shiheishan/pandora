@@ -13,7 +13,7 @@ type Server struct {
 	ID     uuid.UUID `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
 	Name   string    `gorm:"column:name"`
 	Status string    `gorm:"column:status"`
-	// Role 是链式角色（迁移 00157）：landing / entry / exit，缺省 landing
+	// Role 是链式角色（迁移 00158）：landing / entry / exit，缺省 landing
 	Role          string  `gorm:"column:role"`
 	StatusReason  *string `gorm:"column:status_reason"`
 	RowVersion    int64   `gorm:"column:row_version;default:1"`

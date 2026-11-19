@@ -44,6 +44,7 @@ type Query struct {
 // Record 是查询出的一行（只取后台要的列）。
 type Record struct {
 	ID            uuid.UUID  `gorm:"column:id"`
+	RequestID     *string    `gorm:"column:request_id"`
 	OccurredAt    time.Time  `gorm:"column:occurred_at"`
 	ActorKind     string     `gorm:"column:actor_kind"`
 	ActorID       *uuid.UUID `gorm:"column:actor_id"`
@@ -121,7 +122,7 @@ func (r *Repo) Purge(ctx context.Context, before time.Time, batch int) (int, err
 // selectRecords 取 Record 的列；extra 追加列（列表多取整份 data）。
 func selectRecords(tx *gorm.DB, extra ...string) *gorm.DB {
 	cols := []string{
-		"id", "occurred_at", "actor_kind", "actor_id", "actor_audience", "auth_context",
+		"id", "request_id", "occurred_at", "actor_kind", "actor_id", "actor_audience", "auth_context",
 		"action", "resource_type", "resource_id", "outcome",
 		"data->>'reason' AS reason", "ip_enc",
 	}

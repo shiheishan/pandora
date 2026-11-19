@@ -26,7 +26,7 @@ paths:
 
 ## 来源地址
 - 引擎只信 nginx 覆写的 `X-Real-IP`（`TrustedPlatform`，不解析 X-Forwarded-For），所以两个 HTTP 监听在生产必须绑回环（`panel/internal/pkg/config/validate.go` 强制）。
-- IP、UA 由 `RequestID` 中间件写进 ctx（`reqmeta.With`），审计、限流、登录记录用 `reqmeta.From(ctx)` 取，不沿调用链传参。
+- `RequestID` 中间件接受合法 `X-Request-ID`，缺失或非法则新建；HTTP 统一转为小写 UUID，响应头、日志上下文与 `reqmeta.Meta.RequestID` 是同一个值。IP、UA 同样写入 `reqmeta`，不沿调用链传参。编号可由客户端提供，不能用作身份、唯一性或送达证明。
 - 运维请求（2026-11-10，用户定「本机也有节点，不能按回环放行；agent 的操作和用户的操作要分开」，迁移 00130）：请求头 `X-Pandora-Ops` 与配置的 `secrets.ops_token`（只来自环境变量 `PANDORA_SECRETS_OPS_TOKEN`，可选、≥32 字节）相同时，`httpx.OpsMark` 给 `reqmeta.Meta.Ops` 打标（两边先 sha256 再常量时间比较），不论对错都删掉这个头；没配令牌一律不认，带错的照普通用户处理、不回提示。打了标的：guard 的 `Check` 直接放行且不计数不记事件，`NoteDenied`（猜链接、自动封禁）、`NoteProbe`、`NoteAccountSource` 不记，identity 的设备特征不记，订阅拉取不改凭据的「最近拉取」；拉取日志与审计照写但列 `ops = true`。统计与判断类的读一律 `AND NOT ops`：subscription 的 `FetchRows` / `FetchDaily` / `FetchRowsByIPHash` / `FetchRowsByUser`（防御）、`TraceIPs` / `TraceUsers` / `TraceClients`（溯源）、`ActiveUsersByDay`（看板）、`LinksByUser` 的来源数（门户）、`OpsFetchSources`（画像）；audit 的 `ActorIPStats`、`Clusters` / `ClusterMembers`、`TraceIPs` / `TraceUsers`、`SharesSource`（佣金同源）、`Registrations`、`ActivityByDay`。展示类的读（访问明细 `AccessEvents` / `OpsFetches`、画像拉取列表 `OpsUserFetches`）照列并带 `ops`，后台访问日志行上标「运维」。新加按拉取日志或审计做统计、判断的 SQL 要同样排除。守卫：`httpx/ops_test.go`、`security/service/ops_test.go`、`subscription/service/ops_marker_pg_test.go`、`audit/service/ops_marker_pg_test.go`。
 
 ## handler 与 DTO

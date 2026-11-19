@@ -97,7 +97,7 @@ func (a *frawAdapter) PreparePreshared(request context.Context, user, session, r
 		return nil, err
 	}
 	wire, peer, err := registry.PreparePeer(request, user, session, role, lifetime, frawwire.PeerOptions{
-		Network: network, AllowIP: allowIP, AllowRemoteIP: allowPeer, Media: media,
+		Network: network, AllowIP: allowIP, AllowRemoteIP: allowPeer, Media: media, IdleTimeout: frawServerPeerIdle,
 	})
 	if err != nil {
 		return nil, err

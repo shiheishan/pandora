@@ -109,3 +109,62 @@ func TestPandoraNodesNeedNodeUID(t *testing.T) {
 		t.Fatalf("缺用户号时应只剩 hy3 与 hysteria2（count=%d）:\n%s", count, s)
 	}
 }
+
+// 专属协议节点不进自动选择与故障转移，只能手选；另有「专属协议」手动组。
+func TestPandoraNodesStayOutOfAutoGroups(t *testing.T) {
+	groupLine := func(s, name string) string {
+		for _, l := range strings.Split(s, "\n") {
+			if strings.HasPrefix(l, "  - {name: "+name+",") {
+				return l
+			}
+		}
+		return ""
+	}
+	exclusive := []string{"HY3 东京", "Fless 香港", "Fraw 新加坡"}
+	body, _, _ := RenderRequest(Request{Format: FormatClash, Nodes: pandoraFixtureNodes(), ProxyUUID: fixtureUUID,
+		PandoraTypes: []string{"fless", "fraw", "hy3"}, NodeUID: 4242})
+	s := string(body)
+	for _, g := range []string{"自动选择", "故障转移"} {
+		line := groupLine(s, g)
+		if line == "" || !strings.Contains(line, "普通 HY2") {
+			t.Fatalf("%s 应有通用节点:\n%s", g, s)
+		}
+		for _, n := range exclusive {
+			if strings.Contains(line, n) {
+				t.Fatalf("%s 不该含专属协议节点 %s:\n%s", g, n, line)
+			}
+		}
+	}
+	group := groupLine(s, "专属协议")
+	if group == "" || strings.Contains(group, "普通 HY2") {
+		t.Fatalf("专属协议组只放专属协议节点:\n%s", s)
+	}
+	for _, n := range exclusive {
+		if !strings.Contains(group, n) {
+			t.Fatalf("专属协议组缺 %s:\n%s", n, group)
+		}
+		// 节点选择与流媒体里仍可手选
+		for _, g := range []string{"节点选择", "流媒体"} {
+			if !strings.Contains(groupLine(s, g), n) {
+				t.Fatalf("%s 里该能手选 %s", g, n)
+			}
+		}
+	}
+	if !strings.Contains(groupLine(s, "节点选择"), "专属协议") {
+		t.Fatalf("节点选择应能切到专属协议组:\n%s", s)
+	}
+
+	// 只有专属协议节点时，自动组不能为空，仍放全部节点
+	only := pandoraFixtureNodes()[2:4]
+	body, _, _ = RenderRequest(Request{Format: FormatClash, Nodes: only, ProxyUUID: fixtureUUID,
+		PandoraTypes: []string{"fless", "fraw", "hy3"}, NodeUID: 4242})
+	if line := groupLine(string(body), "自动选择"); !strings.Contains(line, "Fless 香港") || !strings.Contains(line, "Fraw 新加坡") {
+		t.Fatalf("只有专属节点时自动选择仍要有节点:\n%s", body)
+	}
+
+	// 没有专属协议节点（没带请求头）时不出现专属协议组
+	body, _, _ = RenderRequest(Request{Format: FormatClash, Nodes: pandoraFixtureNodes(), ProxyUUID: fixtureUUID})
+	if strings.Contains(string(body), "专属协议") {
+		t.Fatalf("没有专属协议节点不该有专属协议组:\n%s", body)
+	}
+}

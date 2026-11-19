@@ -3,6 +3,7 @@ package frawwire
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"sync"
 	"time"
@@ -11,9 +12,14 @@ import (
 	"github.com/pion/ice/v4"
 	"github.com/pion/transport/v5"
 	"github.com/pion/webrtc/v4"
+
+	"github.com/aegispanel/nodeagent/internal/udpbatch"
 )
 
 const channelProtocol = "pandora-fraw/1"
+
+// ErrFull 表示单个 Peer 的通道数已到上限（64）。仍满足 errors.Is(err, net.ErrClosed)，宿主可据此排队等名额而不是换会话。
+var ErrFull = fmt.Errorf("frawwire: 通道数已满: %w", net.ErrClosed)
 
 // PeerOptions 要求宿主显式注入完整网络；生产调用方不能默认绕过 socket 保护。
 type PeerOptions struct {
@@ -24,6 +30,9 @@ type PeerOptions struct {
 	Handle func(context.Context, net.Conn)
 	// Media 为真时走媒体模式（SDP 只有一条 VP8 视频，见 media.go）；两端必须一致，不一致协商失败、不回落。
 	Media bool
+	// IdleTimeout 大于 0 时，会话建立后通道数（活动、待打开、打开中）连续为 0 这么久就关闭 Peer，
+	// 停掉 ICE 保活与 RTCP，让手机无线电能睡下去；0 不回收。客户端按需重建，服务端用来兜住不回收的旧客户端。
+	IdleTimeout time.Duration
 }
 
 // Peer 拥有一个用户的一条 WebRTC 会话，不拥有其它节点的生命周期。
@@ -45,6 +54,10 @@ type Peer struct {
 	connected     chan struct{}
 	connectOnce   sync.Once
 	media         *mediaSession
+	// 空闲回收：idleTimer 与 idleGen 由 mu 保护，idleGen 让已撤掉的计时器到点后不再生效。
+	idleTimeout time.Duration
+	idleTimer   *time.Timer
+	idleGen     uint64
 }
 
 func NewPeer(parent context.Context, opts PeerOptions) (*Peer, error) {
@@ -53,7 +66,7 @@ func NewPeer(parent context.Context, opts PeerOptions) (*Peer, error) {
 	}
 	ctx, cancel := context.WithCancel(parent)
 	var se webrtc.SettingEngine
-	se.SetNet(opts.Network)
+	se.SetNet(udpbatch.Net(opts.Network))
 	se.SetIPFilter(opts.AllowIP)
 	se.SetRemoteIPFilter(opts.AllowRemoteIP)
 	se.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4, webrtc.NetworkTypeUDP6})
@@ -77,7 +90,7 @@ func NewPeer(parent context.Context, opts PeerOptions) (*Peer, error) {
 		cancel()
 		return nil, errSignal
 	}
-	p := &Peer{pc: pc, ctx: ctx, cancel: cancel, handler: opts.Handle, channels: make(map[*channelConn]struct{}), pending: make(map[*webrtc.DataChannel]struct{}), connected: make(chan struct{})}
+	p := &Peer{pc: pc, ctx: ctx, cancel: cancel, handler: opts.Handle, channels: make(map[*channelConn]struct{}), pending: make(map[*webrtc.DataChannel]struct{}), connected: make(chan struct{}), idleTimeout: opts.IdleTimeout}
 	if opts.Media {
 		if err := p.setupMedia(); err != nil {
 			cancel()
@@ -94,7 +107,7 @@ func NewPeer(parent context.Context, opts PeerOptions) (*Peer, error) {
 	}
 	pc.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
 		if state == webrtc.PeerConnectionStateConnected {
-			p.connectOnce.Do(func() { close(p.connected) })
+			p.markConnected()
 		}
 		if state == webrtc.PeerConnectionStateFailed || state == webrtc.PeerConnectionStateClosed {
 			go p.Close()
@@ -183,11 +196,16 @@ func (p *Peer) Open(ctx context.Context) (net.Conn, error) {
 	}
 	// 在调用Pion前预留名额，拒绝请求不能继续向上游历史表追加对象。
 	p.mu.Lock()
-	if p.closed || len(p.channels)+len(p.pending)+p.opening >= 64 {
+	if p.closed {
 		p.mu.Unlock()
 		return nil, net.ErrClosed
 	}
+	if len(p.channels)+len(p.pending)+p.opening >= 64 {
+		p.mu.Unlock()
+		return nil, ErrFull
+	}
 	p.opening++
+	p.idleCheckLocked()
 	p.wg.Add(1)
 	p.mu.Unlock()
 	defer p.wg.Done()
@@ -198,6 +216,7 @@ func (p *Peer) Open(ctx context.Context) (net.Conn, error) {
 	if accepted {
 		p.pending[dc] = struct{}{}
 	}
+	p.idleCheckLocked()
 	p.mu.Unlock()
 	if !accepted {
 		if dc != nil {
@@ -276,6 +295,7 @@ func (p *Peer) reserve(dc *webrtc.DataChannel) bool {
 		return false
 	}
 	p.pending[dc] = struct{}{}
+	p.idleCheckLocked()
 	p.mu.Unlock()
 	dc.OnClose(func() { p.releasePending(dc) })
 	return true
@@ -284,6 +304,7 @@ func (p *Peer) reserve(dc *webrtc.DataChannel) bool {
 func (p *Peer) releasePending(dc *webrtc.DataChannel) {
 	p.mu.Lock()
 	delete(p.pending, dc)
+	p.idleCheckLocked()
 	p.mu.Unlock()
 }
 
@@ -293,6 +314,7 @@ func (p *Peer) detach(dc *webrtc.DataChannel) (*channelConn, error) {
 	defer p.mu.Unlock()
 	_, reserved := p.pending[dc]
 	delete(p.pending, dc)
+	defer p.idleCheckLocked()
 	if err != nil || p.closed || !reserved {
 		if detached != nil {
 			_ = detached.Close()
@@ -326,6 +348,7 @@ func (p *Peer) Close() error {
 	p.closeOnce.Do(func() {
 		p.mu.Lock()
 		p.closed = true
+		p.stopIdleLocked()
 		p.cancel()
 		active := make([]*channelConn, 0, len(p.channels))
 		for c := range p.channels {
@@ -395,7 +418,13 @@ func (c *channelConn) Write(b []byte) (int, error) {
 }
 func (c *channelConn) Close() error {
 	var err error
-	c.once.Do(func() { err = c.channel.Close(); c.owner.mu.Lock(); delete(c.owner.channels, c); c.owner.mu.Unlock() })
+	c.once.Do(func() {
+		err = c.channel.Close()
+		c.owner.mu.Lock()
+		delete(c.owner.channels, c)
+		c.owner.idleCheckLocked()
+		c.owner.mu.Unlock()
+	})
 	return err
 }
 

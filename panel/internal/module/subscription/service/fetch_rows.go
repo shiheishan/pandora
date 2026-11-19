@@ -15,6 +15,7 @@ import (
 // FetchRowView 是一条拉取日志的明文视图。
 type FetchRowView struct {
 	At        time.Time
+	RequestID *string
 	IP        string
 	UserAgent string
 	Family    string
@@ -32,9 +33,31 @@ func (s *Service) FetchRows(ctx context.Context, since time.Time, limit int) ([]
 	for i := len(rows) - 1; i >= 0; i-- {
 		r := rows[i]
 		out = append(out, FetchRowView{
-			At: r.At, IP: s.openFetchLogField(r.IPEnc), UserAgent: s.openFetchLogField(r.UAEnc),
+			At: r.At, RequestID: r.RequestID, IP: s.openFetchLogField(r.IPEnc), UserAgent: s.openFetchLogField(r.UAEnc),
 			Family: r.UAFamily, Result: r.Result, UserID: r.UserID,
 		})
+	}
+	return out, nil
+}
+
+// RequestFetch 是按完整请求编号读到的拉取事实；不解封原文，只交付日志记录的家族与结果。
+type RequestFetch struct {
+	ID                                   uuid.UUID
+	At                                   time.Time
+	UserID, SubscriptionID, CredentialID *uuid.UUID
+	UAFamily, Result                     string
+	Format                               *string
+	Ops                                  bool
+}
+
+func (s *Service) FetchByRequestID(ctx context.Context, id string, limit int) ([]RequestFetch, error) {
+	rows, err := s.repo.FetchByRequestID(ctx, id, limit)
+	if err != nil {
+		return nil, subErr(err)
+	}
+	out := make([]RequestFetch, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, RequestFetch(row))
 	}
 	return out, nil
 }
@@ -85,7 +108,7 @@ func (s *Service) AccountFacts(ctx context.Context, usedSince time.Time) ([]Acco
 func (s *Service) fetchViews(rows []repo.FetchRowRec) []FetchRowView {
 	out := make([]FetchRowView, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, FetchRowView{At: r.At, IP: s.openFetchLogField(r.IPEnc), UserAgent: s.openFetchLogField(r.UAEnc), Family: r.UAFamily, Result: r.Result, UserID: r.UserID})
+		out = append(out, FetchRowView{At: r.At, RequestID: r.RequestID, IP: s.openFetchLogField(r.IPEnc), UserAgent: s.openFetchLogField(r.UAEnc), Family: r.UAFamily, Result: r.Result, UserID: r.UserID})
 	}
 	return out
 }

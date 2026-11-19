@@ -17,7 +17,7 @@ type eventKey struct {
 	scope, verdict, reason, ip, token string
 }
 
-// enqueueEvent 把事件放进写库队列；一分钟内重复的、或队列满了的直接丢（计数已经在调用方记过）。
+// enqueueEvent 把事件放进写库队列；一分钟内同类重复会合并，保留第一条事件的请求关联键，队列满了直接丢（计数已经在调用方记过）。
 func (s *Service) enqueueEvent(e model.Event) {
 	k := eventKey{e.Scope, e.Verdict, e.Reason, e.IP, e.TokenHash}
 	now := e.At

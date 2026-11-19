@@ -4,8 +4,9 @@ import { href, navigate } from '../../../core/router'
 import { Button, Empty, QueryView, Table, Tag } from '../../../ui'
 import { Callout, KvList, KvRow, SectionTitle } from '../../kit'
 import { TERM_HINT } from '../security/logic'
-import { networkLabel } from '../security/trace'
+import { clientFamilyLabel, fetchResultLabel, networkLabel } from '../security/trace'
 import { useUserProfile, type UserDetail } from './api'
+import { RequestNumber } from '../security/RequestNumber'
 import { defenseAsnText, defenseBandTone, defenseEvidenceTitle, defenseKindText, defenseKindTone, defenseLevelTone, defenseRiskText, defenseRuleText } from './defense'
 import css from './Detail.module.css'
 import { recentIps } from './detail'
@@ -248,9 +249,20 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
                     key: 'family',
                     header: '客户端',
                     hideOnMobile: true,
-                    render: (r) => <span title={r.ua}>{r.family}</span>,
+                    render: (r) => clientFamilyLabel(r.family) || '—',
                   },
-                  { key: 'result', header: '结果', render: (r) => fetchResultLabel(r.result) },
+                  {
+                    key: 'request',
+                    header: '请求关联',
+                    width: '132px',
+                    hideOnMobile: true,
+                    render: (r) => <RequestNumber id={r.request_id} />,
+                  },
+                  {
+                    key: 'result',
+                    header: '结果',
+                    render: (r) => <><span>{fetchResultLabel(r.result)}</span><div className="m-only">{clientFamilyLabel(r.family) || '—'}<RequestNumber id={r.request_id} /></div></>,
+                  },
                   {
                     key: 'at',
                     header: '时间',
@@ -287,21 +299,4 @@ function maskIp(ip: string): string {
     if (parts.length >= 2) return `${parts[0]}:${parts[1]}:*`
   }
   return '*'
-}
-
-function fetchResultLabel(result: string): string {
-  switch (result) {
-    case 'ok':
-      return '成功'
-    case 'expired':
-      return '已过期提示'
-    case 'rate_limited':
-      return '被限流'
-    case 'error':
-      return '失败'
-    case 'not_found':
-      return '链接无效'
-    default:
-      return result
-  }
 }

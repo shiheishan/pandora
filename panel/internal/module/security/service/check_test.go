@@ -12,6 +12,7 @@ import (
 	"github.com/aegispanel/aegis/internal/module/security/model"
 	"github.com/aegispanel/aegis/internal/pkg/ipintel"
 	"github.com/aegispanel/aegis/internal/pkg/ratelimit"
+	"github.com/aegispanel/aegis/internal/pkg/reqmeta"
 )
 
 func rule(kind, action, scope, value string) model.Rule {
@@ -236,8 +237,8 @@ func TestDistinctIPsMemoSkipsRedisForRepeatSource(t *testing.T) {
 
 func TestRejectIPv6CountsWithoutHit(t *testing.T) {
 	s := newTestService(ModeEnforce, 0, nil)
-	s.RejectIPv6("2001:db8::1", "ua", true)
-	s.RejectIPv6("2001:db8::1", "ua", false)
+	s.RejectIPv6(context.Background(), "2001:db8::1", "ua", true)
+	s.RejectIPv6(context.Background(), "2001:db8::1", "ua", false)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var n int64
@@ -266,13 +267,42 @@ func TestSourceNet(t *testing.T) {
 	}
 }
 
+func TestCheckKeepsRequestIDAcrossDecisions(t *testing.T) {
+	const id = "018f1234-5678-7abc-8def-0123456789ad"
+	ctx := reqmeta.With(t.Context(), reqmeta.Meta{RequestID: id})
+	for _, tc := range []struct{ mode, decision, verdict string }{
+		{ModeMonitor, DecisionPass, VerdictWouldBlock},
+		{ModeEnforce, DecisionBlock, VerdictBlocked},
+		{ModeEnforce, DecisionChallenge, VerdictChallenged},
+	} {
+		s, _ := challengeService(t, true, &fakeChallenger{ok: true})
+		s.snap.Store(buildSnapshot(model.Settings{Mode: tc.mode, SiteIPPerMinute: 1, SiteChallenge: tc.decision == DecisionChallenge}, nil))
+		if got := s.Check(ctx, ScopeSite, "198.51.100.7", "example", ""); got != tc.decision || len(s.events) != 1 {
+			t.Fatalf("期望处置 %s 和一条样本，得到 %s、%d 条", tc.decision, got, len(s.events))
+		}
+		ev := <-s.events
+		if ev.Verdict != tc.verdict || ev.RequestID == nil || *ev.RequestID != id {
+			t.Fatalf("处置样本未保留本次请求：%+v", ev)
+		}
+	}
+}
+
 func TestEventsDedupWithinMinute(t *testing.T) {
 	s := newTestService(ModeEnforce, 0, nil)
+	firstID := "018f1234-5678-7abc-8def-0123456789ab"
 	for i := 0; i < 5; i++ {
-		s.RejectIPv6("2001:db8::9", "ua", true)
+		id := firstID
+		if i > 0 {
+			id = "018f1234-5678-7abc-8def-0123456789ac"
+		}
+		ctx := reqmeta.With(context.Background(), reqmeta.Meta{RequestID: id})
+		s.RejectIPv6(ctx, "2001:db8::9", "ua", true)
 	}
 	if len(s.events) != 1 {
 		t.Fatalf("一分钟内重复只落 1 条事件，得 %d", len(s.events))
+	}
+	if ev := <-s.events; ev.RequestID == nil || *ev.RequestID != firstID {
+		t.Fatalf("重复事件应保留第一条 request_id，得 %+v", ev.RequestID)
 	}
 	n := int64(0)
 	s.mu.Lock()
@@ -285,8 +315,8 @@ func TestEventsDedupWithinMinute(t *testing.T) {
 	if n != 5 {
 		t.Fatalf("计数不能丢，得 %d", n)
 	}
-	s.RejectIPv6("2001:db8::a", "ua", true)
-	if len(s.events) != 2 {
-		t.Fatalf("不同来源各记一条，得 %d", len(s.events))
+	s.RejectIPv6(context.Background(), "2001:db8::a", "ua", true)
+	if len(s.events) != 1 {
+		t.Fatalf("读取首条后，不同来源仍应再记一条，得 %d", len(s.events))
 	}
 }

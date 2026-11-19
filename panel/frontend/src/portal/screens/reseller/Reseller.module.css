@@ -292,8 +292,13 @@
 }
 
 @media (max-width: 959px) {
+  .page,
   .filters {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .filters [role='radiogroup'] {
+    flex-wrap: wrap;
   }
 
   .item {

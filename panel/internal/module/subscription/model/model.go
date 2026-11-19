@@ -129,6 +129,7 @@ type FetchLog struct {
 	CredentialID   *uuid.UUID `gorm:"column:credential_id;type:uuid"`
 	SubscriptionID *uuid.UUID `gorm:"column:subscription_id;type:uuid"`
 	FetchedAt      time.Time  `gorm:"column:fetched_at;autoCreateTime"`
+	RequestID      *string    `gorm:"column:request_id"`
 	IPHash         []byte     `gorm:"column:ip_hash;type:bytea"`
 	UAHash         []byte     `gorm:"column:ua_hash;type:bytea"`
 	IPEnc          []byte     `gorm:"column:ip_enc;type:bytea"`

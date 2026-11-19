@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"net"
 	"net/http"
 	"strings"
@@ -19,7 +20,7 @@ import (
 // ipv4Policy 是 guard 服务给这条规则的两个口：开关、被拒记账。
 type ipv4Policy interface {
 	RequireIPv4() bool
-	RejectIPv6(ip, userAgent string, event bool)
+	RejectIPv6(ctx context.Context, ip, userAgent string, event bool)
 }
 
 func requireIPv4(g ipv4Policy) gin.HandlerFunc {
@@ -32,7 +33,7 @@ func requireIPv4(g ipv4Policy) gin.HandlerFunc {
 		_, authed := authn.FromGin(c)
 		attempt := c.Request.Method == http.MethodPost && strings.HasPrefix(c.Request.URL.Path, "/v1/auth/")
 		if authed || attempt {
-			g.RejectIPv6(meta.IP, meta.UserAgent, attempt)
+			g.RejectIPv6(c.Request.Context(), meta.IP, meta.UserAgent, attempt)
 			httpx.Fail(c, errs.Newf(errs.Forbidden, "本站暂不支持 IPv6 网络访问，请切换到 IPv4 网络后再试"))
 			c.Abort()
 			return

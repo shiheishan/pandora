@@ -13,6 +13,9 @@ import (
 
 const maxPayload = 16384
 
+// frameBufPool 借还写帧用的合并缓冲，空闲的子流不占。
+var frameBufPool = sync.Pool{New: func() any { b := make([]byte, 0, 3+maxPayload); return &b }}
+
 var ErrTargetRefused = errors.New("目标连接未确认")
 var errFrame = errors.New("子流帧不合法")
 
@@ -129,14 +132,15 @@ func (s *Stream) Write(p []byte) (int, error) {
 	written := 0
 	for written < len(p) {
 		n := min(maxPayload, len(p)-written)
-		var header [3]byte
-		header[0] = 1
-		binary.BigEndian.PutUint16(header[1:], uint16(n))
-		if err := WriteAll(s.Conn, header[:]); err != nil {
-			_ = s.Close()
-			return written, err
-		}
-		if err := WriteAll(s.Conn, p[written:written+n]); err != nil {
+		// 帧头与载荷合成一次写：承载是按消息收发的 DataChannel，分两次写就是两条 SCTP 消息，
+		// 每个 UDP 数据报白白多一条小消息，消息条数成了吞吐上限（Fraw UDP 约 550 包/秒）。
+		fb := frameBufPool.Get().(*[]byte)
+		frame := append((*fb)[:0], 1, byte(n>>8), byte(n))
+		frame = append(frame, p[written:written+n]...)
+		err := WriteAll(s.Conn, frame)
+		*fb = frame[:0]
+		frameBufPool.Put(fb)
+		if err != nil {
 			_ = s.Close()
 			return written, err
 		}

@@ -18,11 +18,6 @@ import (
 
 func init() { Register("fless", newFless) }
 
-// FlessFeatures只声明客户端已实现模式，不表示面板已转为stable。
-func FlessFeatures() []string {
-	return []string{"tcp", "udp", "standard", "asymmetric", "direct", "ftps", "webdav", "fragment"}
-}
-
 // ValidateFlessSettings与构造共用解析器，不拨号或监听。
 func ValidateFlessSettings(settings map[string]any) error {
 	_, _, err := parseFlessConfig(settings)

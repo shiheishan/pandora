@@ -7,7 +7,7 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// 服务器角色（servers.role，迁移 00157）：缺省落地；入口、出口只有手动选上才是。
+// 服务器角色（servers.role，迁移 00158）：缺省落地；入口、出口只有手动选上才是。
 const (
 	ServerRoleLanding = "landing"
 	ServerRoleEntry   = "entry"
@@ -20,7 +20,7 @@ const (
 	ChainLinkReality = "reality"
 )
 
-// ChainGroup 是 chain_groups 表的一行（迁移 00157）：一个入口节点一组，组下挂多个落地成员。
+// ChainGroup 是 chain_groups 表的一行（迁移 00158）：一个入口节点一组，组下挂多个落地成员。
 type ChainGroup struct {
 	ID           uuid.UUID `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
 	Name         string    `gorm:"column:name"`

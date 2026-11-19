@@ -23,6 +23,7 @@ type Service interface {
 	ProfileService
 	ProbeService
 	DefenseService
+	LookupRequest(context.Context, string) (service.RequestLookup, error)
 	GetSettings(ctx context.Context) (service.Settings, error)
 	SaveSettings(ctx context.Context, in service.Settings, reason string) (service.Settings, error)
 	ListRules(ctx context.Context, f service.RuleFilter) ([]service.Rule, int64, error)
@@ -64,6 +65,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.DELETE("/guard/rules/:id", k.RequireAuth, h.deleteRule)
 	v1.GET("/guard/events", k.RequireAuth, h.listEvents)
 	v1.GET("/guard/gateway-history", k.RequireAuth, h.gatewayHistory)
+	v1.GET("/guard/request-lookup", k.RequireAuth, h.requestLookup)
 	v1.GET("/guard/ip-analysis", k.RequireAuth, h.ipAnalysis)
 	v1.GET("/guard/probes", k.RequireAuth, h.probes)
 	h.registerChallenge(v1)
@@ -252,6 +254,7 @@ func (h *Handler) deleteRule(c *gin.Context) {
 
 type eventDTO struct {
 	ID        uuid.UUID `json:"id"`
+	RequestID *string   `json:"request_id"`
 	At        time.Time `json:"at"`
 	Scope     string    `json:"scope"`
 	Verdict   string    `json:"verdict"`

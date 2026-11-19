@@ -9,18 +9,21 @@ paths:
   - "panel/frontend/src/admin/screens/security/alerts*"
   - "panel/frontend/src/admin/screens/security/GatewayHistory*"
   - "panel/frontend/src/admin/screens/security/gateway-history*"
+  - "panel/frontend/src/admin/screens/security/RequestLookup*"
+  - "panel/frontend/src/admin/screens/security/request-lookup*"
   - "panel/frontend/src/admin/screens/security/Workbench*"
   - "panel/frontend/src/admin/screens/security/DebouncedInput*"
 ---
 
 # 后台 · 安全：日志、告警、工作台
 
+- 「网关历史」顶部可粘贴完整请求号，已提交的合法全号回写 `?request_id=`；查号时不挂载全档列表，不混用历史分页或上一个编号的结果。网关处置和订阅服务端结果分列；多行独立展示、超出上限明示。凭据编号不是令牌，订阅属主不是使用者。清空回到原有归档筛选；展开的网关记录及 `RequestNumber` 组件有全号时可直接跳到查询。
 - 日志第四分段「网关历史」（`#/security/logs/history`，`GatewayHistoryTab.tsx`）：按 kind/ip/user_id/anonymous/o 筛选分页，点行展开净化证据；顶部全档来源与身份汇总在空结果时仍显示，来源已记录不代表已核实访客。未关联分类只依据空 user_id 与来源类别，不声称缺凭据或用户已删除。只读历史，不并入实时告警和风险统计。回环写明「真实来源未记录」，防御事件行不为回环露一键加名单。页面说明放 `PAGE_HELP`，长证据强制换行。
 - 10-16 设计稿：审计日志「结果」单独一列（每行都有标签）；访问日志行里直接显示账号（`accessAccount`：本人邮箱 > 短用户 id；匿名的登录失败显示「匿名 · 试登 <被试邮箱>」，取后端 `target_user_id/email`；有 id 的账号是到用户详情的链接），后接「· 动作中文名」与代号小字，工具栏右侧显示本页条数与「清空筛选」。IP 格后接灰色小字「 · 归属地」（后端早有 `geo`，`logic.accessIpText`，正文字体，单行省略号；悬停再加网络类型，10-21 用户同意显示城市）。`user` 筛选是用户 UUID 时，工具条下一行写「只看 <邮箱> 的记录（含冲着这个账号的登录失败）」（`accessUserFilterLabel` 从本页行里找 `user_id` / `target_user_id` 的邮箱，找不到不显示）。
 - 审计与访问日志的筛选、翻页都在地址上（`auditFromQuery` / `auditToQuery`：`q`、`action`、`actor`、`outcome`、`o`；`accessFromQuery` / `accessToQuery`：`view`、`ip`、`user`、`o`；`navigate` 用 replace），搜索框与动作前缀都是 `DebouncedInput`（停手 300ms 回写，地址变了跟着地址走；受地址直接控制的输入框会在 hashchange 前被还原，光标跳、输入法组字被打断）。用户详情「看登录记录 →」（`#/security/access?view=login&user=<id>`）、「看审计记录 →」（`#/security/audit?q=<用户 id>`）与风控成员行的「登录记录」靠这个深链；`paused` 仍是组件状态。
 - 动作显示中文名：`logic.ts` 的 `ACTION_NAMES` 覆盖 Go 写进审计的全部代号（10-21 核过 181 个，同日随接口删掉 5 个复制节点、重下发、改组成员、订阅模板的动作，剩 176 个）外加访问日志的 `subscription.fetch`，`actionLabel` 查不到回退代号；Go 新增、改名、删除审计动作时同改这张表（单测查重复、代号格式、按代号排序；前后端对照守卫是 Go 侧 `panel/internal/module/audit/service/actions_frontend_test.go` 的 `TestAuditActionsMatchFrontend`，两边差一个都红，访问日志伪动作登记在它的 `frontendOnlyActions`）。对象类型中文名 `RESOURCE_TYPE_LABEL`（后端给了 `resource_label` 就显示它，否则 `objectLabel` 写「类型 · id 前 8 位」；Go 给用户、工单、套餐、套餐版本解析可读名，假后端 `labelOf` 同口径）；登录失败原因码 `reasonLabel`，在对象下面直接显示，不藏在悬停里。
 - 审计搜索框占位 `AUDIT_SEARCH_PLACEHOLDER`（邮箱、动作代号或对象 ID）与 Go 搜索口径一致：邮箱命中操作人或「对象是这个用户」，名称搜不到，空结果的说明里写明。操作者类型只有库里的四种（`ACTOR_KINDS`：user / admin / system / anonymous），订阅拉取结果只有迁移 00017 的五种（`FETCH_RESULT`）。
-- 访问日志行本身不可点，不加悬停底色（只有账号链接可点）。术语就地解释：表头与风险标签用 `TERM_HINT` 作 `title`，表头文字套 `.term`（点线下划线）；页面说明里同名 `{ term, text }` 条目口径一致。
+- 访问日志行本身不可点，不加悬停底色；账号链接、IP 勾选和请求编号各自独立。列表用末八位提示，审计与网关历史点行看全号，其余仅展开该条编号；尾号相同不证明请求相同，无号不暗示交付结果。术语就地解释：表头与风险标签用 `TERM_HINT` 作 `title`，表头文字套 `.term`（点线下划线）；页面说明里同名 `{ term, text }` 条目口径一致。
 - av4（样稿 admin-v4）：
   - 访问日志是亮底白框（不再是深色终端）：头部两行——第一行 `StatusDot`（监控中 / 已暂停 / 查看更早的记录）+ 说明 + 第一页的「暂停 / 继续」，第二行 `FilterTabs` 分段；事件行是 5 列 grid（时间、分类标签、结果、IP · 归属地（最宽 240）、账号 · 动作；时间列 104 放得下跨天的「MM-DD HH:mm:ss」），手机（≤639）分两行：时间、分类、结果、IP 一行，账号 · 动作占满第二行；页脚常显，「回到最新」第一页置灰。结果色档在 `logic.ts` 的 `accessTone`：成功绿、订阅拉取 `rate_limited` 黄、其余非成功红、无结果灰。
   - 审计日志：点一行展开细节（10-21 用户同意，「只做 5 样」之外的例外）：后端列表每行带 `data`（库里原样的 JSON 对象，空回 `{}`；导出 CSV 不带），`audit-detail.ts` 的 `auditDetail` 拆成「改前 → 改后」（`before`/`after` 两个对象逐键；`X_before`/`X_after`、`before_X`/`after_X`、只有 `before_X` 而有 `X`；标量 `before` 配 `status`（identity 改账号状态，值译成正常 / 已停用等，只在这一对里译）或 `enabled`（降级开关）；`previous_end` → `period_end`）与其余键值，只有一边的 before / after 对象逐键列成「改前 · 键」；没变的键写「（没变）」淡显；键名中文表 `KEY_LABEL`，查不到显示原键（等宽），值：布尔是 / 否、ISO 时间按本地、标量数组顿号连、`reason` 走 `reasonLabel`。细节行最上一行补完整时间、动作代号、来源 IP、认证、对象 ID（手机上这几列收起）。行可 Tab 聚焦，Enter / 空格展开（ui `Table` 的 `expanded` + `onRowClick`，行带 `aria-expanded`），结果标签后有转向的箭头。

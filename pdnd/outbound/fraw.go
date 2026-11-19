@@ -28,11 +28,6 @@ import (
 
 func init() { Register("fraw", newFraw) }
 
-// FrawFeatures只声明动态DataChannel模式，不包含未接入的预共享与媒体。
-func FrawFeatures() []string {
-	return []string{"tcp", "udp", "datachannel", "media", "https", "websocket"}
-}
-
 // ValidateFrawSettings与构造共用解析器，不创建WebRTC网络或发送信令。
 func ValidateFrawSettings(settings map[string]any) error {
 	_, _, _, err := parseFrawConfig(settings)
@@ -69,13 +64,39 @@ type frawOut struct {
 	cancel     context.CancelFunc
 	mu         sync.Mutex
 	closed     bool
-	peer       *frawwire.Peer
+	maxPeers   int              // 0 取 frawMaxPeers，测试里压小用
+	peers      []*frawwire.Peer // 活着的会话；每条最多 64 个通道，满了再建下一条
 	connecting chan struct{}
 	retryAt    time.Time
 	lastErr    error
+	idle       time.Duration
+	warmIdle   time.Duration
+	logf       func(format string, args ...any)
 }
 
 var errFrawConnect = errors.New("fraw 上游连接或认证失败")
+
+// frawPeerIdle：Peer 上没有任何通道满这么久就关掉，下次请求再建（用户 11-16 定「空闲回收」）。
+// 订阅里没被选中的 Fraw 节点被测速连过一次后不再常驻发包，手机无线电才能睡下去。
+const frawPeerIdle = time.Minute
+
+// 建会话（信令→ICE→DTLS→SCTP）的重试与时限：冷启动实测约 3.4 s，单次失败多半是丢包或
+// 信令偶发，同一次等待里重试，等待中的连接不会被一次失败全部拒绝。
+const (
+	frawConnectAttempts = 3
+	frawConnectBackoff  = 300 * time.Millisecond
+	frawAttemptTimeout  = 8 * time.Second
+	frawConnectTimeout  = 20 * time.Second
+	// 会话通道数满（64）时，突发连接排队等名额的轮询间隔。
+	frawFullPoll = 30 * time.Millisecond
+	// 同时存在的会话上限：一条会话 64 个通道，Chrome 8K、Telegram 等一起开连接时一条不够用。
+	// 节点侧每用户另有会话数限制，客户端不超过这个数。
+	frawMaxPeers = 4
+)
+
+// frawWarmIdle：由 Warm 预热出来的会话（节点被选中，随时会有流量）空闲多久才回收。
+// 比普通会话长，避免选中后停一会儿再用又要重等 3 秒多；没被选中的节点不会走到这里。
+const frawWarmIdle = 5 * time.Minute
 
 func parseFrawConfig(settings map[string]any) (FrawConfig, *url.URL, map[netip.Addr]bool, error) {
 	var cfg FrawConfig
@@ -190,13 +211,52 @@ func newFraw(o Options) (Outbound, error) {
 		return o.Dialer.DialContext(ctx, network, M.ParseSocksaddr(address))
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &frawOut{tag: o.Tag, cfg: cfg, http: &http.Client{Transport: t, Timeout: 15 * time.Second}, transport: t, network: network, allowed: allowed, ctx: ctx, cancel: cancel}, nil
+	return &frawOut{tag: o.Tag, cfg: cfg, http: &http.Client{Transport: t, Timeout: 15 * time.Second}, transport: t, network: network, allowed: allowed, ctx: ctx, cancel: cancel, idle: frawPeerIdle, warmIdle: frawWarmIdle, logf: o.Logf}, nil
 }
 
 func (f *frawOut) Tag() string  { return f.tag }
 func (f *frawOut) Type() string { return "fraw" }
 
 func (f *frawOut) session(ctx context.Context) (*frawwire.Peer, error) {
+	return f.sessionExcept(ctx, nil)
+}
+
+func (f *frawOut) peerLimit() int {
+	if f.maxPeers > 0 {
+		return f.maxPeers
+	}
+	return frawMaxPeers
+}
+
+// pruneLocked 关掉并去掉已断开的会话。
+func (f *frawOut) pruneLocked() {
+	live := f.peers[:0]
+	for _, p := range f.peers {
+		select {
+		case <-p.Done():
+			_ = p.Close()
+		default:
+			live = append(live, p)
+		}
+	}
+	clear(f.peers[len(live):])
+	f.peers = live
+}
+
+// firstPeer 返回最早建立且还活着的会话（没有则 nil）。
+func (f *frawOut) firstPeer() *frawwire.Peer {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pruneLocked()
+	if len(f.peers) == 0 {
+		return nil
+	}
+	return f.peers[0]
+}
+
+// sessionExcept 返回一条不在 skip 里的会话（skip 是刚报过通道已满的）。能用的都在 skip 里时再建一条；
+// 已到 frawMaxPeers 上限或新会话刚失败退避中，返回 frawwire.ErrFull，由调用方排队等名额。
+func (f *frawOut) sessionExcept(ctx context.Context, skip map[*frawwire.Peer]bool) (*frawwire.Peer, error) {
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -206,13 +266,9 @@ func (f *frawOut) session(ctx context.Context) (*frawwire.Peer, error) {
 			f.mu.Unlock()
 			return nil, net.ErrClosed
 		}
-		if f.peer != nil {
-			select {
-			case <-f.peer.Done():
-				_ = f.peer.Close()
-				f.peer = nil
-			default:
-				p := f.peer
+		f.pruneLocked()
+		for _, p := range f.peers {
+			if !skip[p] {
 				f.mu.Unlock()
 				return p, nil
 			}
@@ -227,15 +283,22 @@ func (f *frawOut) session(ctx context.Context) (*frawwire.Peer, error) {
 				return nil, ctx.Err()
 			}
 		}
+		if len(f.peers) >= f.peerLimit() {
+			f.mu.Unlock()
+			return nil, frawwire.ErrFull
+		}
 		if time.Now().Before(f.retryAt) {
 			err := f.lastErr
+			if len(f.peers) > 0 {
+				err = frawwire.ErrFull
+			}
 			f.mu.Unlock()
 			return nil, err
 		}
 		wait := make(chan struct{})
 		f.connecting = wait
 		f.mu.Unlock()
-		go f.connect(wait)
+		go f.connect(wait, f.idle)
 	}
 }
 
@@ -255,13 +318,37 @@ func (f *frawOut) allowLocalCandidate(ip net.IP) bool {
 	return false
 }
 
-func (f *frawOut) connect(wait chan struct{}) {
-	ctx, cancel := context.WithTimeout(f.ctx, 15*time.Second)
-	defer cancel()
+// Warm 在后台建好会话；已有可用会话、正在建立或刚失败（退避中）时什么也不做。
+func (f *frawOut) Warm() {
+	f.mu.Lock()
+	if f.closed {
+		f.mu.Unlock()
+		return
+	}
+	f.pruneLocked()
+	if len(f.peers) > 0 || f.connecting != nil || time.Now().Before(f.retryAt) {
+		f.mu.Unlock()
+		return
+	}
+	wait := make(chan struct{})
+	f.connecting = wait
+	f.mu.Unlock()
+	go f.connect(wait, f.warmIdle)
+}
+
+func (f *frawOut) log(format string, args ...any) {
+	if f.logf != nil {
+		f.logf(format, args...)
+	}
+}
+
+// dialPeer 完成一次完整的建会话：信令、ICE、DTLS、SCTP。失败时已关闭半成品。
+func (f *frawOut) dialPeer(ctx context.Context, idle time.Duration) (*frawwire.Peer, error) {
 	opts := frawwire.PeerOptions{Network: f.network,
 		AllowIP:       f.allowLocalCandidate,
 		AllowRemoteIP: func(ip net.IP) bool { addr, ok := netip.AddrFromSlice(ip); return ok && f.allowed[addr.Unmap()] },
 		Media:         f.cfg.Mode == "media",
+		IdleTimeout:   idle,
 	}
 	var peer *frawwire.Peer
 	var err error
@@ -294,6 +381,34 @@ func (f *frawOut) connect(wait chan struct{}) {
 		_ = peer.Close()
 		peer = nil
 	}
+	return peer, err
+}
+
+// connect 在后台建会话，最多 frawConnectAttempts 次。期间 session() 里等待的连接一直排队，
+// 只有全部尝试都失败才一起拿到 errFrawConnect。失败原因写宿主日志（去掉端点地址）。
+func (f *frawOut) connect(wait chan struct{}, idle time.Duration) {
+	ctx, cancel := context.WithTimeout(f.ctx, frawConnectTimeout)
+	defer cancel()
+	begun := time.Now()
+	var peer *frawwire.Peer
+	var err error
+	for attempt := 1; attempt <= frawConnectAttempts; attempt++ {
+		attemptCtx, attemptCancel := context.WithTimeout(ctx, frawAttemptTimeout)
+		started := time.Now()
+		peer, err = f.dialPeer(attemptCtx, idle)
+		attemptCancel()
+		if err == nil {
+			break
+		}
+		f.log("fraw 建立会话失败（第 %d/%d 次，用时 %d ms）：%s", attempt, frawConnectAttempts, time.Since(started).Milliseconds(), f.redact(err))
+		if attempt == frawConnectAttempts || ctx.Err() != nil {
+			break
+		}
+		select {
+		case <-time.After(frawConnectBackoff):
+		case <-ctx.Done():
+		}
+	}
 	f.mu.Lock()
 	if f.closed {
 		if peer != nil {
@@ -303,7 +418,8 @@ func (f *frawOut) connect(wait chan struct{}) {
 		f.lastErr = errFrawConnect
 		f.retryAt = time.Now().Add(time.Second)
 	} else {
-		f.peer = peer
+		f.log("fraw 会话已建立（共用 %d ms）", time.Since(begun).Milliseconds())
+		f.peers = append(f.peers, peer)
 		f.lastErr = nil
 		f.retryAt = time.Time{}
 	}
@@ -312,31 +428,66 @@ func (f *frawOut) connect(wait chan struct{}) {
 	f.mu.Unlock()
 }
 
-func (f *frawOut) DialTCP(ctx context.Context, dest M.Socksaddr) (net.Conn, error) {
-	peer, err := f.session(ctx)
-	if err != nil {
-		return nil, err
+// redact 去掉错误文本里的端点地址，其余原样保留（Pion 与 HTTP 的错误不含密钥）。
+func (f *frawOut) redact(err error) string {
+	text := err.Error()
+	if f.cfg.Endpoint != "" {
+		text = strings.ReplaceAll(text, f.cfg.Endpoint, "<endpoint>")
 	}
-	conn, err := peer.DialTCP(ctx, dest)
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
+	return text
+}
+
+// withSession 在有空位的会话上发起请求；拿到会话后它正好空闲到点被回收（或刚断开）时换新会话重试一次。
+// 一条会话通道满了就换下一条、没有就再建一条；会话数到上限仍满时排队等名额，直到调用方 ctx 到期。
+func withSession[T any](ctx context.Context, f *frawOut, do func(*frawwire.Peer) (T, error)) (T, *frawwire.Peer, error) {
+	var zero T
+	full := map[*frawwire.Peer]bool{}
+	for attempt := 0; ; attempt++ {
+		peer, err := f.sessionExcept(ctx, full)
+		if errors.Is(err, frawwire.ErrFull) {
+			select {
+			case <-time.After(frawFullPoll):
+			case <-ctx.Done():
+				return zero, nil, ctx.Err()
+			}
+			clear(full) // 名额随时会空出来，下一轮重新看所有会话
+			attempt--
+			continue
 		}
-		return nil, errFrawConnect
+		if err != nil {
+			return zero, nil, err
+		}
+		value, err := do(peer)
+		if err == nil {
+			return value, peer, nil
+		}
+		if ctx.Err() != nil {
+			return zero, nil, ctx.Err()
+		}
+		if errors.Is(err, frawwire.ErrFull) {
+			full[peer] = true
+			attempt-- // 换会话不占「换新会话重试一次」的机会
+			continue
+		}
+		select {
+		case <-peer.Done():
+			if attempt == 0 {
+				continue
+			}
+		default:
+		}
+		return zero, nil, errFrawConnect
 	}
-	return conn, nil
+}
+
+func (f *frawOut) DialTCP(ctx context.Context, dest M.Socksaddr) (net.Conn, error) {
+	conn, _, err := withSession(ctx, f, func(p *frawwire.Peer) (net.Conn, error) { return p.DialTCP(ctx, dest) })
+	return conn, err
 }
 func (f *frawOut) ListenUDP(ctx context.Context, dest M.Socksaddr) (net.PacketConn, error) {
-	peer, err := f.session(ctx)
+	conn, peer, err := withSession(ctx, f, func(p *frawwire.Peer) (net.PacketConn, error) { return p.ListenUDP(ctx, dest) })
 	if err != nil {
 		return nil, err
-	}
-	conn, err := peer.ListenUDP(ctx, dest)
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		return nil, errFrawConnect
 	}
 	packet := &frawPacketConn{PacketConn: conn, peer: peer, closed: make(chan struct{})}
 	go packet.monitor()
@@ -370,10 +521,10 @@ func (f *frawOut) Close() error {
 	f.mu.Lock()
 	f.closed = true
 	f.cancel()
-	peer, wait := f.peer, f.connecting
-	f.peer = nil
+	peers, wait := f.peers, f.connecting
+	f.peers = nil
 	f.mu.Unlock()
-	if peer != nil {
+	for _, peer := range peers {
 		_ = peer.Close()
 	}
 	if wait != nil {

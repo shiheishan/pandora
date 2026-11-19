@@ -3,6 +3,7 @@ import type { Json, MockContext, MockModule, MockResult } from '../types.ts'
 import { userDefense } from './defense-user.ts'
 import { plans } from './plans-store.ts'
 import { traceRoutes } from './security-trace.ts'
+import { uaFamily } from '../../../src/admin/screens/security/ua-family.ts'
 import { setProfileSource, userStore, type User } from './users.ts'
 
 // ---------------------------------------------------------------------------
@@ -105,6 +106,8 @@ interface AuditRow {
   user_agent: string | null
   /** 同一来源 IP 的稳定键（Go 是 HMAC，这里直接用 IP 串）；存量行 source_ip 为 null 但 ip_hash 仍在；不出现在任何响应里 */
   ip_hash: string | null
+  /** 请求关联键；旧审计行没有请求级关联。 */
+  request_id?: string | null
   /** 审计的 data（reason 之外的键）；列表回 data 时并上 reason，与 Go 的 data->>'reason' 同源 */
   data?: Record<string, unknown>
 }
@@ -172,6 +175,7 @@ function seed(row: AuditSeedInput): void {
     actor_email,
     ip_hash: hash,
     ...rest,
+    request_id: legacy || rest.actor_kind === 'system' ? null : randomUUID(),
     source_ip: legacy ? null : rest.source_ip,
     auth_context: legacy ? null : rest.auth_context,
   }
@@ -497,6 +501,7 @@ const csvCell = (s: string) => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"
 /** AuditRow 的 JSON：actor_id 与 user_agent 只给访问日志用，审计列表不出 */
 const auditJson = (r: AuditRow) => ({
   id: r.id,
+  request_id: r.request_id ?? null,
   occurred_at: r.occurred_at,
   actor_kind: r.actor_kind,
   actor_email: r.actor_email,
@@ -580,7 +585,7 @@ function exportRange(q: URLSearchParams): { from: number | null; to: number | nu
 // ---------------------------------------------------------------------------
 // 访问日志：审计与订阅拉取两路归并（access_log.go）
 // ---------------------------------------------------------------------------
-interface Fetch {
+type Fetch = ({ request_id: null } | { request_id: string; id: string; subscription_id: string | null; credential_id: string | null }) & {
   at: string
   user: User | null
   ip: string
@@ -592,24 +597,20 @@ interface Fetch {
 }
 const fetches: Fetch[] = []
 const CLIENTS = ['clash-verge/2.0.4', 'sing-box/1.10.1', 'Shadowrocket/2.2.53', 'v2rayN/7.1']
+const sharedRequest = '10000000-0000-4000-8000-00001234abcd'
+const sameSuffixRequest = '20000000-0000-4000-8000-00001234abcd'
 
-/** 照 Go render.UAFamily：按顺序匹配，先命中者胜 */
-const UA_FAMILIES: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ['sing-box', ['sing-box', 'sfi/', 'sfa/']],
-  ['shadowrocket', ['shadowrocket']],
-  ['stash', ['stash']],
-  ['loon', ['loon']],
-  ['surfboard', ['surfboard']],
-  ['clash', ['clash', 'mihomo']],
-  ['quantumult', ['quantumult']],
-  ['surge', ['surge']],
-  ['v2ray', ['v2ray']],
-  ['shadowsocks', ['shadowsocks']],
-]
-function uaFamily(ua: string): string {
-  const s = ua.toLowerCase()
-  if (!s) return 'none'
-  return UA_FAMILIES.find(([, needles]) => needles.some((n) => s.includes(n)))?.[0] ?? 'other'
+/** 订阅份和凭据在造拉取行时记定，不由查询时的当前订阅或网关身份反推。 */
+export function fetchesForRequest(id: string) {
+  return fetches.flatMap((f) => f.request_id === id ? [{ id: f.id, at: f.at, user_id: f.user?.id ?? null, email: f.user?.email ?? '',
+    subscription_id: f.subscription_id, credential_id: f.credential_id, ua_family: uaFamily(f.ua), result: f.result, format: f.format || null, ops: f.ops ?? false,
+  }] : []).sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id))
+}
+
+/** 画像复用访问明细的同一条拉取；行为画像不计运维请求。 */
+export function recentAccountFetches(userID: string) {
+  return fetches.filter((f) => f.user?.id === userID && !f.ops).slice(0, 30)
+    .map((f) => ({ at: f.at, request_id: f.request_id, ip: f.ip, user_agent: f.ua, family: uaFamily(f.ua), result: f.result }))
 }
 
 function fetchFormat(ua: string): string {
@@ -624,10 +625,11 @@ function fetchFormat(ua: string): string {
 const userHasLiveSub = (u: User) => u.subs.some((s) => s.status === 'active')
 
 ;(function seedFetches() {
+  const credentials = new Map<string, string>()
   for (let k = 0; k < 120; k++) {
     const scan = k % 11 === 5
     if (scan) {
-      fetches.push({ at: iso((k * 37 + 1) * MIN), user: null, ip: '203.0.113.14', ua: 'curl/8.4.0', result: 'not_found', format: '' })
+      fetches.push({ at: iso((k * 37 + 1) * MIN), request_id: null, user: null, ip: '203.0.113.14', ua: 'curl/8.4.0', result: 'not_found', format: '' })
       continue
     }
     const idx = (k * 7 + 1) % 48
@@ -636,10 +638,16 @@ const userHasLiveSub = (u: User) => u.subs.some((s) => s.status === 'active')
     const uaStr = CLIENTS[idx % CLIENTS.length]!
     const live = userHasLiveSub(user)
     const result = !live ? 'expired' : k % 17 === 8 ? 'rate_limited' : k % 23 === 11 ? 'error' : 'ok'
-    fetches.push({ at: iso((k * 37 + 1) * MIN), user, ip, ua: uaStr, result, format: fetchFormat(uaStr) })
+    const row = { at: iso((k * 37 + 1) * MIN), user, ip, ua: uaStr, result, format: fetchFormat(uaStr) }
+    const sub = user.subs[0]
+    if (k >= 12 || !sub) { fetches.push({ ...row, request_id: null }); continue }
+    let credential = credentials.get(sub.id)
+    if (!credential) { credential = randomUUID(); credentials.set(sub.id, credential) }
+    const request = k === 0 || k === 2 ? sharedRequest : k === 1 ? sameSuffixRequest : randomUUID()
+    fetches.push({ ...row, request_id: request, id: randomUUID(), subscription_id: sub.id, credential_id: credential })
   }
   // 一条运维拉取（我们自己的验收脚本）：访问日志能看到并标「运维」，统计不算
-  fetches.unshift({ at: iso(2 * MIN), user: userStore[0]!, ip: '198.51.100.250', ua: 'clash.meta', result: 'ok', format: 'clash', ops: true })
+  fetches.unshift({ at: iso(2 * MIN), request_id: null, user: userStore[0]!, ip: '198.51.100.250', ua: 'clash.meta', result: 'ok', format: 'clash', ops: true })
 })()
 
 /** 最近一条冲着 k.liu 的匿名登录失败是否在 10 分钟内 */
@@ -690,7 +698,7 @@ function tick() {
           })
         } else {
           const uaStr = CLIENTS[ui % CLIENTS.length]!
-          fetches.unshift({ at, user: u, ip, ua: uaStr, result: 'ok', format: fetchFormat(uaStr) })
+          fetches.unshift({ at, request_id: null, user: u, ip, ua: uaStr, result: 'ok', format: fetchFormat(uaStr) })
         }
       } else if (u.status === 'active') {
         // Go 只让 active 账号登录成功：停用、待激活的这一拍什么都不写
@@ -714,7 +722,7 @@ function tick() {
       }
     } else {
       const uaStr = CLIENTS[ui % CLIENTS.length]!
-      fetches.unshift({ at, user: u, ip, ua: uaStr, result: 'ok', format: fetchFormat(uaStr) })
+      fetches.unshift({ at, request_id: null, user: u, ip, ua: uaStr, result: 'ok', format: fetchFormat(uaStr) })
     }
   }
   if (due > 0) lastTick = Date.now()
@@ -736,6 +744,7 @@ const KNOWN_CATEGORIES = new Set([...CATEGORY_RULES.map(([c]) => c), 'other', 's
 /** 防御中心拦下的请求（访问日志「被拦截」一路，照 Go security 的 HitEvents）：guard.ts 登记，这里不反向 import */
 export interface GuardHit {
   at: string
+  request_id: string | null
   scope: string
   verdict: string
   reason: string
@@ -750,7 +759,7 @@ export function setGuardHitSource(fn: () => GuardHit[]): void {
 /** 只并真拦下的三种（Go 的 hitVerdicts） */
 const HIT_VERDICTS = new Set(['blocked', 'honeypot', 'challenged'])
 
-type AccessItem = Record<string, string>
+type AccessItem = Record<string, string | null | boolean>
 /** omitempty：空串的键不出现 */
 const compact = (o: Record<string, string>): AccessItem => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== ''))
 
@@ -761,6 +770,7 @@ function accessAuditItem(r: AuditRow): AccessItem & { occurred_at: string } {
       ? { target_user_id: r.resource_id, target_user_email: emailOf(r.resource_id) ?? '' }
       : { target_user_id: '', target_user_email: '' }
   return {
+    request_id: r.request_id ?? null,
     ...compact({
       category: categoryOf(r.action),
       action: r.action,
@@ -794,7 +804,7 @@ function accessList(ctx: MockContext, exportAll = false): MockResult {
     ids === null || (r.actor_id !== null && ids.has(r.actor_id)) || (r.action === 'user.login_failed' && r.resource_type === 'user' && r.resource_id !== null && ids.has(r.resource_id))
   const fetchUserHit = (userId: string | undefined) => ids === null || (userId !== undefined && ids.has(userId))
 
-  const items: Array<Record<string, string | boolean> & { occurred_at: string }> = []
+  const items: Array<Record<string, string | null | boolean> & { occurred_at: string }> = []
   if (category !== 'subscribe' && category !== 'blocked') {
     for (const r of audit) {
       if (category && categoryOf(r.action) !== category) continue
@@ -811,7 +821,7 @@ function accessList(ctx: MockContext, exportAll = false): MockResult {
       if (outcome === 'success' && f.result !== 'ok') continue
       if (outcome === 'error' && f.result === 'ok') continue
       const g = geoOf(f.ip)
-      items.push({ ...compact({ category: 'subscribe', action: 'subscription.fetch', user_id: f.user?.id ?? '', user_email: f.user?.email ?? '', ip: f.ip, geo: g.geo, network_kind: g.kind, user_agent: f.ua, outcome: f.result }), ...(f.ops ? { ops: true } : {}), occurred_at: f.at })
+      items.push({ request_id: f.request_id, ...compact({ category: 'subscribe', action: 'subscription.fetch', user_id: f.user?.id ?? '', user_email: f.user?.email ?? '', ip: f.ip, geo: g.geo, network_kind: g.kind, user_agent: f.ua, outcome: f.result }), ...(f.ops ? { ops: true } : {}), occurred_at: f.at })
     }
   }
   if ((category === '' || category === 'blocked') && ['', 'error'].includes(outcome)) {
@@ -822,6 +832,7 @@ function accessList(ctx: MockContext, exportAll = false): MockResult {
       if (ids !== null && (h.user_id === null || !ids.has(h.user_id))) continue
       const g = geoOf(h.ip)
       items.push({
+        request_id: h.request_id,
         ...compact({ category: 'blocked', action: `guard.${h.scope}`, user_id: h.user_id ?? '', user_email: emailOf(h.user_id) ?? '', ip: h.ip, geo: g.geo, network_kind: g.kind, user_agent: h.user_agent, outcome: h.verdict, reason: h.reason }),
         occurred_at: h.at,
       })
@@ -1039,7 +1050,7 @@ function accessExport(ctx: MockContext): void {
   const r = accessList(ctx, true)
   if (r.status !== 200) return reply(ctx, r)
   const items = (r.body as { items: Array<AccessItem & { occurred_at: string }> }).items
-  const s = (v: string | null | undefined) => v ?? ''
+  const s = (v: AccessItem[string] | undefined) => (typeof v === 'string' ? v : '')
   const lines = [
     ACCESS_EXPORT_HEAD,
     ...items.map((it) =>
@@ -1277,6 +1288,7 @@ function profileOf(u: User) {
   const myFetches = fetches.filter((f) => f.user?.id === u.id)
   const fetchesOut = myFetches.slice(0, 50).map((f) => ({
     ip: f.ip,
+    request_id: f.request_id,
     ua: f.ua,
     family: uaFamily(f.ua),
     result: f.result,

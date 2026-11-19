@@ -173,7 +173,7 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 			return DecisionPass
 		}
 		if s.challengeAvailable(ctx) {
-			return s.record(scope, VerdictChallenged, DecisionChallenge, reason, detail, ip, userAgent, hash)
+			return s.record(ctx, scope, VerdictChallenged, DecisionChallenge, reason, detail, ip, userAgent, hash)
 		}
 	}
 	verdict, decision := VerdictObserve, DecisionPass
@@ -190,16 +190,16 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 		}
 	}
 	s.noteBlockHit(snap, scope, decision, reason, ip, userAgent, hash)
-	return s.record(scope, verdict, decision, reason, detail, ip, userAgent, hash)
+	return s.record(ctx, scope, verdict, decision, reason, detail, ip, userAgent, hash)
 }
 
 // record 记一次命中：计数加一，另记一条事件（队列满了、或一分钟内同一条已记过就只计数，不挡请求），返回处置。
-func (s *Service) record(scope, verdict, decision, reason, detail, ip, userAgent, hash string) string {
+func (s *Service) record(ctx context.Context, scope, verdict, decision, reason, detail, ip, userAgent, hash string) string {
 	s.count(scope, verdict, reason)
 	if len(userAgent) > maxUALen {
 		userAgent = userAgent[:maxUALen]
 	}
-	s.enqueueEvent(model.Event{At: s.clock(), Scope: scope, Verdict: verdict, Reason: reason, IP: ip, UserAgent: userAgent, TokenHash: hash, Detail: detail})
+	s.enqueueEvent(model.Event{At: s.clock(), RequestID: requestIDPtr(reqmeta.From(ctx).RequestID), Scope: scope, Verdict: verdict, Reason: reason, IP: ip, UserAgent: userAgent, TokenHash: hash, Detail: detail})
 	return decision
 }
 
@@ -235,6 +235,13 @@ func (s *Service) scoreReason(ctx context.Context, snap *snapshot, rawUA string,
 		return "", "", ""
 	}
 	return reason, strconv.Itoa(total) + " 分：" + strings.Join(why, "、"), kind
+}
+
+func requestIDPtr(id string) *string {
+	if id == "" {
+		return nil
+	}
+	return &id
 }
 
 func has(m map[string]struct{}, k string) bool {
