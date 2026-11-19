@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 func TestInstanceNodeStatesPG(t *testing.T) {
@@ -110,5 +112,72 @@ func TestInstanceNodeStatesPG(t *testing.T) {
 	}
 	if n != 0 {
 		t.Fatalf("解绑后应清掉每台机器的状态，还剩 %d 行", n)
+	}
+}
+
+// 机器接入时已在用面板期望的配置（Hello 自报），面板不会再下发、节点也不会再回执：已应用版本要按 Hello 记进这台机器那一行，
+// 否则机器列表一直显示「配置落后」，直到下次改配置（2026-11-19 炸鸡入口重装时线上出现过）。
+func TestHelloAppliedFillsInstancePG(t *testing.T) {
+	e, ctx := newIdentEnv(t, false)
+	sid := seedIdentServer(t, ctx, e, "ready")
+	a := identEnroll(t, ctx, e, sid)
+	b := identJoin(t, ctx, e, sid)
+	ia, ib := authInstance(t, ctx, e, sid, a), authInstance(t, ctx, e, sid, b)
+	n1, n2 := seedIdentNode(t, ctx, e, sid), seedIdentNode(t, ctx, e, sid)
+	other := seedIdentNode(t, ctx, e, seedIdentServer(t, ctx, e, "ready"))
+	at := time.Now()
+	shaA, shaB, shaC := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64)
+
+	// B 之前：n1 的 A 版装不上；n2 的 C 版装不上
+	for _, ack := range []ConfigAck{{NodeID: n1, SHA256: shaA, Phase: ConfigFailed, ReasonCode: "bind_failed"}, {NodeID: n2, SHA256: shaC, Phase: ConfigFailed, ReasonCode: "bind_failed"}} {
+		if err := e.svc.RecordConfigAck(withInstance(ctx, ib), sid, ack, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// B 重连：自报 n1 在用 A、n2 在用 B；别的服务器的节点与坏摘要不记
+	h := Hello{AgentVersion: "joined-1", AppliedConfigs: map[uuid.UUID]string{n1: shaA, n2: shaB, other: shaA, uuid.New(): "zz"}}
+	if err := e.svc.RecordHello(withInstance(ctx, ib), sid, h, at.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	// 主机器同样按 Hello 记
+	if err := e.svc.RecordHello(withInstance(ctx, ia), sid, Hello{AgentVersion: "main-1", AppliedConfigs: map[uuid.UUID]string{n1: shaB}}, at.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+
+	states, err := e.svc.repo.InstanceNodeStates(ctx, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, st := range states {
+		k := map[uuid.UUID]string{ia: "A", ib: "B"}[st.InstanceID] + "/" + map[uuid.UUID]string{n1: "n1", n2: "n2"}[st.NodeID]
+		applied, failed := "", ""
+		if st.AppliedSHA256 != nil {
+			applied = (*st.AppliedSHA256)[:1]
+		}
+		if st.FailedSHA256 != nil {
+			failed = (*st.FailedSHA256)[:1]
+		}
+		got[k] = applied + "|" + failed
+	}
+	want := map[string]string{
+		"B/n1": "a|",  // 自报在用的正是装不上的那版：失败记录作废
+		"B/n2": "b|c", // 在用 B，C 版的失败记录还算数
+		"A/n1": "b|",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("行数不对（别的服务器的节点、坏摘要不该记）：%v", got)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Fatalf("%s = %q，想要 %q（全部 %v）", k, got[k], v, got)
+		}
+	}
+	var otherRows int64
+	if err := e.row(ctx, `SELECT count(*) FROM server_instance_nodes WHERE node_id = ?`, other).Scan(&otherRows); err != nil {
+		t.Fatal(err)
+	}
+	if otherRows != 0 {
+		t.Fatalf("别的服务器的节点不该记：%d 行", otherRows)
 	}
 }

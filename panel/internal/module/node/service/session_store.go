@@ -52,6 +52,18 @@ func (s *Service) touchInstanceBeat(ctx context.Context, inst uuid.UUID, at time
 	return s.repo.TouchInstanceHeartbeat(ctx, inst, at, at.Add(-instanceBeatGrain))
 }
 
+// recordInstanceApplied 把 Hello 自报的已应用摘要记进这台机器自己那一行：会话层把它当作已下发（不再重发、也就没有回执），
+// 不记的话这台机器在列表里一直「配置落后」。坏摘要丢掉；服务器级合并的那份不在这里写（只认回执）。
+func (s *Service) recordInstanceApplied(ctx context.Context, serverID, inst uuid.UUID, h Hello, at time.Time) error {
+	rows := make([]repo.InstanceApplied, 0, len(h.AppliedConfigs))
+	for id, sha := range h.AppliedConfigs {
+		if sha256Hex.MatchString(sha) {
+			rows = append(rows, repo.InstanceApplied{NodeID: id, SHA256: sha})
+		}
+	}
+	return s.repo.MarkInstanceConfigsReported(ctx, serverID, inst, rows, at)
+}
+
 // cleanText 是节点自报文本（Hello、心跳原因、配置回执原因码、接入时的主机信息）唯一的规整入口：
 // 去非法 UTF-8、去掉全部 unicode.IsControl（含 NUL、换行、TAB、ESC、DEL、C1）、TrimSpace、按 rune 截到 maxChars、再 TrimSpace；空串返回 nil。
 func cleanText(s string, maxChars int) *string {
@@ -139,6 +151,9 @@ func (s *Service) RecordHello(ctx context.Context, serverID uuid.UUID, h Hello, 
 		if err := s.touchInstanceBeat(ctx, inst, at); err != nil {
 			return err
 		}
+		if err := s.recordInstanceApplied(ctx, serverID, inst, h, at); err != nil {
+			return err
+		}
 		prev, found, err := s.repo.TouchServerHeartbeat(ctx, serverID, at)
 		if err != nil {
 			return err
@@ -162,6 +177,9 @@ func (s *Service) RecordHello(ctx context.Context, serverID uuid.UUID, h Hello, 
 			return err
 		}
 		if err := s.touchInstanceBeat(ctx, inst, at); err != nil {
+			return err
+		}
+		if err := s.recordInstanceApplied(ctx, serverID, inst, h, at); err != nil {
 			return err
 		}
 	}

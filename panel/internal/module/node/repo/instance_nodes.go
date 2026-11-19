@@ -4,6 +4,7 @@ package repo
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -18,6 +19,35 @@ ON CONFLICT (instance_id, node_id) DO UPDATE SET
   apply_failed_sha256 = NULL, apply_failed_reason = NULL, apply_failed_at = NULL
 WHERE s.applied_config_sha256 IS DISTINCT FROM EXCLUDED.applied_config_sha256 OR s.apply_failed_sha256 IS NOT NULL`,
 		instanceID, sha, at, nodeID, serverID).Error
+}
+
+// InstanceApplied 是机器在 Hello 里自报的一个节点的已应用摘要。
+type InstanceApplied struct {
+	NodeID uuid.UUID `json:"node_id"`
+	SHA256 string    `json:"sha"`
+}
+
+// MarkInstanceConfigsReported 按 Hello 自报的已应用摘要补写这台机器的已应用版本（一条语句）：
+// 机器接入时已在用期望的配置，面板不再下发、也就没有回执，不补写机器列表会一直显示「配置落后」。
+// 只记这台服务器名下未删除的节点；已是这一版不写；失败记录只在失败的正是这一版时作废（别的版本装不上仍算数）。
+func (r *Repo) MarkInstanceConfigsReported(ctx context.Context, serverID, instanceID uuid.UUID, applied []InstanceApplied, at time.Time) error {
+	if len(applied) == 0 {
+		return nil
+	}
+	payload, err := json.Marshal(applied)
+	if err != nil {
+		return err
+	}
+	return r.d.Conn(ctx).Exec(`INSERT INTO server_instance_nodes AS s (instance_id, node_id, applied_config_sha256, applied_config_at)
+SELECT ?, n.id, a.sha, ? FROM jsonb_to_recordset(?::jsonb) AS a(node_id uuid, sha text)
+JOIN nodes n ON n.id = a.node_id AND n.server_id = ? AND n.deleted_at IS NULL
+ON CONFLICT (instance_id, node_id) DO UPDATE SET
+  applied_config_sha256 = EXCLUDED.applied_config_sha256, applied_config_at = EXCLUDED.applied_config_at,
+  apply_failed_sha256 = CASE WHEN s.apply_failed_sha256 = EXCLUDED.applied_config_sha256 THEN NULL ELSE s.apply_failed_sha256 END,
+  apply_failed_reason = CASE WHEN s.apply_failed_sha256 = EXCLUDED.applied_config_sha256 THEN NULL ELSE s.apply_failed_reason END,
+  apply_failed_at = CASE WHEN s.apply_failed_sha256 = EXCLUDED.applied_config_sha256 THEN NULL ELSE s.apply_failed_at END
+WHERE s.applied_config_sha256 IS DISTINCT FROM EXCLUDED.applied_config_sha256`,
+		instanceID, at, string(payload), serverID).Error
 }
 
 // MarkInstanceConfigFailed 记这台机器上节点某版配置装不上（已应用的版本不动）；与已有失败记录相同时不写。
