@@ -88,290 +88,60 @@ echo "$*" >> "` + applied + `"
 	}
 }
 
-// writeNetworkStubs 造桩 sysctl 与桩 modprobe。sysctl -n <键> 按 values 回，不在表里就读不到（退出 1）。
-// loadFlag 非空时：桩 modprobe 一跑就建这个标志文件，此后桩 sysctl 报告的可用拥塞控制里才多出 bbr
-// （模拟「模块还没加载，modprobe 之后才有」）。modprobeLog 记下每次 modprobe 的参数。
-func writeNetworkStubs(t *testing.T, root string, values map[string]string, loadFlag string) (fakeBin, modprobeLog string) {
-	t.Helper()
-	fakeBin = filepath.Join(root, "bin")
-	if err := os.MkdirAll(fakeBin, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	modprobeLog = filepath.Join(root, "modprobe.log")
-	var cases strings.Builder
-	for key, value := range values {
-		if key == "net.ipv4.tcp_available_congestion_control" && loadFlag != "" {
-			cases.WriteString("    " + key + ") printf '%s' '" + value + "'; [ -f '" + loadFlag + "' ] && printf ' bbr'; echo ;;\n")
-			continue
-		}
-		cases.WriteString("    " + key + ") printf '%s\\n' '" + value + "' ;;\n")
-	}
-	sysctl := "#!/bin/sh\nif [ \"$1\" = \"-n\" ]; then\n  case \"$2\" in\n" + cases.String() + "    *) exit 1 ;;\n  esac\n  exit 0\nfi\nexit 0\n"
-	if err := os.WriteFile(filepath.Join(fakeBin, "sysctl"), []byte(sysctl), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	modprobe := "#!/bin/sh\necho \"$*\" >> '" + modprobeLog + "'\n"
-	if loadFlag != "" {
-		modprobe += "touch '" + loadFlag + "'\n"
-	}
-	if err := os.WriteFile(filepath.Join(fakeBin, "modprobe"), []byte(modprobe), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	return fakeBin, modprobeLog
-}
-
-// 网络质量参数只在第一次装、且当时还没有 bbr（拥塞控制还是发行版缺省的 cubic / reno）时补一整段：
-// 内核没加载 bbr 就先试着加载，缓冲上限只放大不缩小；已经有 bbr / 别的拥塞控制设置、或读不到（容器）整段不动。
-// 补没补都留一行标记，以后重装不再判断（见 TestInstallScriptNetworkQualityOnlyOnce）。
-func TestInstallScriptSysctlNetworkQuality(t *testing.T) {
+// 网络质量参数（bbr、缓冲、队列）交给节点端的 net-tune 子命令（pdnd/nettune，规则与测试在那边）：
+// 系统参数段结束后调用已装好的二进制；它失败只告警、不让安装失败；二进制不在时跳过。
+func TestInstallScriptCallsNetTune(t *testing.T) {
 	bash := bashOrSkip(t)
 	script := writeRenderedScript(t)
-	const (
-		tcpRmem6M = "4096\t131072\t6291456"
-		tcpWmem4M = "4096\t16384\t4194304"
-	)
-	cases := []struct {
-		name         string
-		values       map[string]string
-		loadFlag     bool
-		wantLines    []string
-		wantAbsent   []string
-		wantMarker   string
-		wantModprobe bool
+	for _, tc := range []struct {
+		name    string
+		binBody string // 空表示不放二进制
+		wantLog bool
+		wantErr string
 	}{
-		{
-			name: "发行版缺省全部调到位",
-			values: map[string]string{
-				"net.ipv4.tcp_available_congestion_control": "reno cubic bbr",
-				"net.ipv4.tcp_congestion_control":           "cubic",
-				"net.core.default_qdisc":                    "fq_codel",
-				"net.ipv4.tcp_slow_start_after_idle":        "1",
-				"net.ipv4.tcp_mtu_probing":                  "0",
-				"net.ipv4.tcp_rmem":                         tcpRmem6M,
-				"net.ipv4.tcp_wmem":                         tcpWmem4M,
-			},
-			wantLines: []string{
-				"net.ipv4.tcp_congestion_control = bbr",
-				"net.core.default_qdisc = fq",
-				"net.ipv4.tcp_slow_start_after_idle = 0",
-				"net.ipv4.tcp_mtu_probing = 1",
-				"net.ipv4.tcp_rmem = 4096 131072 16777216",
-				"net.ipv4.tcp_wmem = 4096 16384 16777216",
-			},
-			wantMarker: "applied",
-		},
-		{
-			name: "没有 bbr 时补，但机器上已经更大的值保持原值、已有的队列不换",
-			values: map[string]string{
-				"net.ipv4.tcp_available_congestion_control": "reno cubic bbr",
-				"net.ipv4.tcp_congestion_control":           "reno",
-				"net.core.default_qdisc":                    "cake",
-				"net.ipv4.tcp_slow_start_after_idle":        "0",
-				"net.ipv4.tcp_mtu_probing":                  "2",
-				"net.ipv4.tcp_rmem":                         tcpRmem6M,
-				"net.ipv4.tcp_wmem":                         "4096\t16384\t33554432",
-			},
-			wantLines: []string{
-				"net.ipv4.tcp_congestion_control = bbr",
-				"net.ipv4.tcp_slow_start_after_idle = 0",
-				"net.ipv4.tcp_mtu_probing = 2",
-				"net.ipv4.tcp_rmem = 4096 131072 16777216",
-				"net.ipv4.tcp_wmem = 4096 16384 33554432",
-			},
-			wantAbsent: []string{"net.core.default_qdisc"},
-			wantMarker: "applied",
-		},
-		{
-			name: "管理员自己选了 bbr2：整段不动，只留标记",
-			values: map[string]string{
-				"net.ipv4.tcp_available_congestion_control": "reno cubic bbr2",
-				"net.ipv4.tcp_congestion_control":           "bbr2",
-				"net.core.default_qdisc":                    "cake",
-				"net.ipv4.tcp_slow_start_after_idle":        "1",
-				"net.ipv4.tcp_mtu_probing":                  "0",
-				"net.ipv4.tcp_rmem":                         tcpRmem6M,
-				"net.ipv4.tcp_wmem":                         tcpWmem4M,
-			},
-			wantAbsent: []string{"tcp_congestion_control", "default_qdisc", "tcp_slow_start_after_idle", "tcp_mtu_probing", "tcp_rmem", "tcp_wmem"},
-			wantMarker: "skipped",
-		},
-		{
-			name: "已经有 bbr（别人配好的）：什么都不补，也不去重写它",
-			values: map[string]string{
-				"net.ipv4.tcp_available_congestion_control": "reno cubic bbr",
-				"net.ipv4.tcp_congestion_control":           "bbr",
-				"net.core.default_qdisc":                    "pfifo_fast",
-				"net.ipv4.tcp_slow_start_after_idle":        "1",
-				"net.ipv4.tcp_mtu_probing":                  "0",
-				"net.ipv4.tcp_rmem":                         tcpRmem6M,
-			},
-			wantAbsent: []string{"tcp_congestion_control", "default_qdisc", "tcp_slow_start_after_idle", "tcp_mtu_probing", "tcp_rmem", "tcp_wmem"},
-			wantMarker: "skipped",
-		},
-		{
-			name: "bbr 模块还没加载：先 modprobe 再启用",
-			values: map[string]string{
-				"net.ipv4.tcp_available_congestion_control": "reno cubic",
-				"net.ipv4.tcp_congestion_control":           "cubic",
-				"net.core.default_qdisc":                    "pfifo_fast",
-			},
-			loadFlag:     true,
-			wantLines:    []string{"net.ipv4.tcp_congestion_control = bbr", "net.core.default_qdisc = fq"},
-			wantMarker:   "applied",
-			wantModprobe: true,
-		},
-		{
-			name: "内核根本没有 bbr：试过加载，不写拥塞控制，其余照常",
-			values: map[string]string{
-				"net.ipv4.tcp_available_congestion_control": "reno cubic",
-				"net.ipv4.tcp_congestion_control":           "cubic",
-				"net.core.default_qdisc":                    "fq_codel",
-				"net.ipv4.tcp_mtu_probing":                  "0",
-			},
-			wantLines:    []string{"net.ipv4.tcp_mtu_probing = 1"},
-			wantAbsent:   []string{"net.ipv4.tcp_congestion_control", "net.core.default_qdisc"},
-			wantMarker:   "applied",
-			wantModprobe: true,
-		},
-		{
-			name:       "什么都读不到（容器）：网络质量整段跳过，原有参数照写",
-			values:     map[string]string{},
-			wantLines:  []string{"net.ipv4.tcp_tw_reuse = 1"},
-			wantAbsent: []string{"tcp_congestion_control", "default_qdisc", "tcp_slow_start_after_idle", "tcp_mtu_probing", "tcp_rmem", "tcp_wmem"},
-			wantMarker: "skipped",
-		},
-	}
-	for _, tc := range cases {
+		{name: "调用 net-tune", binBody: "#!/bin/sh\necho \"$*\" >> \"$NETTUNE_LOG\"\n", wantLog: true},
+		{name: "net-tune 失败不影响安装", binBody: "#!/bin/sh\necho \"$*\" >> \"$NETTUNE_LOG\"\nexit 1\n", wantLog: true, wantErr: "网络参数检测失败"},
+		{name: "没有二进制就跳过"},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
-			flag := ""
-			if tc.loadFlag {
-				flag = filepath.Join(root, "bbr-loaded")
+			fakeBin, installDir := filepath.Join(root, "bin"), filepath.Join(root, "install")
+			for _, d := range []string{fakeBin, installDir} {
+				if err := os.MkdirAll(d, 0o700); err != nil {
+					t.Fatal(err)
+				}
 			}
-			fakeBin, modprobeLog := writeNetworkStubs(t, root, tc.values, flag)
-			hashsize := filepath.Join(root, "hashsize")
-			if err := os.WriteFile(hashsize, []byte("2048\n"), 0o600); err != nil {
+			// 桩 sysctl：什么都读不到、写入成功，只为让系统参数段能跑完
+			if err := os.WriteFile(filepath.Join(fakeBin, "sysctl"), []byte("#!/bin/sh\n[ \"$1\" = -n ] && exit 1\nexit 0\n"), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			sysctlDir := filepath.Join(root, "sysctl.d")
+			logFile := filepath.Join(root, "nettune.log")
+			if tc.binBody != "" {
+				if err := os.WriteFile(filepath.Join(installDir, "pandora-native"), []byte(tc.binBody), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
 			out, code := runLib(t, bash, script, `pandora_tune_sysctl`, []string{
 				"PATH=" + fakeBin + ":" + os.Getenv("PATH"),
-				"PANDORA_SYSCTL_DIR=" + sysctlDir,
+				"PANDORA_SYSCTL_DIR=" + filepath.Join(root, "sysctl.d"),
 				"PANDORA_MODPROBE_DIR=" + filepath.Join(root, "modprobe.d"),
-				"PANDORA_CONNTRACK_HASHSIZE_PATH=" + hashsize,
+				"PANDORA_CONNTRACK_HASHSIZE_PATH=" + filepath.Join(root, "hashsize"),
+				"PANDORA_INSTALL_DIR=" + installDir,
+				"NETTUNE_LOG=" + logFile,
 			})
 			if code != 0 {
-				t.Fatalf("sysctl 段执行失败：%d\n%s", code, out)
+				t.Fatalf("系统参数段应成功：%d\n%s", code, out)
 			}
-			raw, err := os.ReadFile(filepath.Join(sysctlDir, "90-pandora-native.conf"))
-			if err != nil {
-				t.Fatal(err)
+			got, _ := os.ReadFile(logFile)
+			if tc.wantLog && strings.TrimSpace(string(got)) != "net-tune" {
+				t.Fatalf("应以 net-tune 调用二进制，记录=%q", got)
 			}
-			conf := string(raw)
-			for _, line := range tc.wantLines {
-				if !strings.Contains(conf, line+"\n") {
-					t.Fatalf("drop-in 缺少 %q：\n%s", line, conf)
-				}
+			if !tc.wantLog && len(got) != 0 {
+				t.Fatalf("没有二进制不该有调用记录：%q", got)
 			}
-			for _, key := range tc.wantAbsent {
-				if strings.Contains(conf, key) {
-					t.Fatalf("drop-in 不该出现 %q：\n%s", key, conf)
-				}
-			}
-			if !strings.Contains(conf, "# pandora-network-quality: "+tc.wantMarker) {
-				t.Fatalf("drop-in 应留下标记 %q：\n%s", tc.wantMarker, conf)
-			}
-			logged, _ := os.ReadFile(modprobeLog)
-			if tc.wantModprobe != strings.Contains(string(logged), "tcp_bbr") {
-				t.Fatalf("modprobe 调用 = %q，期望尝试加载=%v", logged, tc.wantModprobe)
+			if tc.wantErr != "" && !strings.Contains(out, tc.wantErr) {
+				t.Fatalf("应提示 %q：\n%s", tc.wantErr, out)
 			}
 		})
 	}
-}
-
-// 只做一次：第一次装时补上的，重装原样保留（哪怕此时机器已经是 bbr，或被别人改回了别的）；
-// 第一次装时就已经有 bbr 的，之后机器变成 cubic 也不去补。
-func TestInstallScriptNetworkQualityOnlyOnce(t *testing.T) {
-	bash := bashOrSkip(t)
-	script := writeRenderedScript(t)
-	hashsizeOf := func(root string) string {
-		p := filepath.Join(root, "hashsize")
-		if err := os.WriteFile(p, []byte("2048\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return p
-	}
-	run := func(t *testing.T, root string, values map[string]string) string {
-		t.Helper()
-		fakeBin, _ := writeNetworkStubs(t, root, values, "")
-		sysctlDir := filepath.Join(root, "sysctl.d")
-		out, code := runLib(t, bash, script, `pandora_tune_sysctl`, []string{
-			"PATH=" + fakeBin + ":" + os.Getenv("PATH"),
-			"PANDORA_SYSCTL_DIR=" + sysctlDir,
-			"PANDORA_MODPROBE_DIR=" + filepath.Join(root, "modprobe.d"),
-			"PANDORA_CONNTRACK_HASHSIZE_PATH=" + hashsizeOf(root),
-		})
-		if code != 0 {
-			t.Fatalf("sysctl 段执行失败：%d\n%s", code, out)
-		}
-		raw, err := os.ReadFile(filepath.Join(sysctlDir, "90-pandora-native.conf"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(raw)
-	}
-	cubic := map[string]string{
-		"net.ipv4.tcp_available_congestion_control": "reno cubic bbr",
-		"net.ipv4.tcp_congestion_control":           "cubic",
-		"net.core.default_qdisc":                    "fq_codel",
-		"net.ipv4.tcp_slow_start_after_idle":        "1",
-		"net.ipv4.tcp_mtu_probing":                  "0",
-		"net.ipv4.tcp_rmem":                         "4096\t131072\t6291456",
-		"net.ipv4.tcp_wmem":                         "4096\t16384\t4194304",
-	}
-	afterApply := map[string]string{ // 第一次装完之后机器的样子：已经是 bbr + fq
-		"net.ipv4.tcp_available_congestion_control": "reno cubic bbr",
-		"net.ipv4.tcp_congestion_control":           "bbr",
-		"net.core.default_qdisc":                    "fq",
-		"net.ipv4.tcp_slow_start_after_idle":        "0",
-		"net.ipv4.tcp_mtu_probing":                  "1",
-		"net.ipv4.tcp_rmem":                         "4096\t131072\t16777216",
-		"net.ipv4.tcp_wmem":                         "4096\t16384\t16777216",
-	}
-	block := func(conf string) string {
-		_, rest, _ := strings.Cut(conf, "# pandora-network-quality")
-		return rest
-	}
-
-	t.Run("第一次补上的，重装时原样保留", func(t *testing.T) {
-		root := t.TempDir()
-		first := run(t, root, cubic)
-		if !strings.Contains(first, "net.ipv4.tcp_congestion_control = bbr\n") {
-			t.Fatalf("第一次应补 bbr：\n%s", first)
-		}
-		// 重装时机器已是 bbr（我们自己补的）：不能因为「现在有 bbr 了」就把这段从 drop-in 里丢掉，否则重启后又回 cubic。
-		second := run(t, root, afterApply)
-		if block(second) != block(first) {
-			t.Fatalf("重装应原样保留第一次的内容\n第一次：%q\n第二次：%q", block(first), block(second))
-		}
-		// 再被别人改回 cubic 也不去争：仍然是原样保留，不重新判断。
-		third := run(t, root, cubic)
-		if block(third) != block(first) {
-			t.Fatalf("第三次也应原样保留\n第一次：%q\n第三次：%q", block(first), block(third))
-		}
-	})
-	t.Run("第一次装时已经有 bbr 的，之后变成 cubic 也不补", func(t *testing.T) {
-		root := t.TempDir()
-		first := run(t, root, afterApply)
-		if strings.Contains(first, "tcp_congestion_control") || !strings.Contains(first, "# pandora-network-quality: skipped") {
-			t.Fatalf("已有 bbr 时不该写拥塞控制，只留 skipped 标记：\n%s", first)
-		}
-		second := run(t, root, cubic)
-		if strings.Contains(second, "tcp_congestion_control") || strings.Contains(second, "tcp_rmem") {
-			t.Fatalf("以后机器变了也不再补：\n%s", second)
-		}
-		if block(second) != block(first) {
-			t.Fatalf("skipped 标记应原样保留\n第一次：%q\n第二次：%q", block(first), block(second))
-		}
-	})
 }

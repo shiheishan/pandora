@@ -227,6 +227,20 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "net-tune" {
+		if err := netTuneCommand(os.Args[2:], os.Geteuid, os.Stdout, "", execRunner); err != nil {
+			fmt.Fprintln(os.Stderr, "net-tune failed:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "net-restore" {
+		if err := netRestoreCommand(os.Args[2:], os.Geteuid, os.Stdout, ""); err != nil {
+			fmt.Fprintln(os.Stderr, "net-restore failed:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "add-panel" {
 		if err := addPanelCommand(os.Args[2:], os.Stdin, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "add-panel failed:", err)
