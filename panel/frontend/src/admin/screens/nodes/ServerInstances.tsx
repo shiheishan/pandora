@@ -67,6 +67,7 @@ function instanceExtra(i: ServerInstance) {
 export function ServerInstances({ server: s }: { server: Pick<Server, 'id' | 'name' | 'status'> }) {
   const [install, setInstall] = useState<InstallSecret | null>(null)
   const [revoking, setRevoking] = useState<ServerInstance | null>(null)
+  const [showRevoked, setShowRevoked] = useState(false)
   const query = useServerInstances(s.id)
   const token = useIssueServerToken(setInstall)
   const revoke = useRevokeInstance()
@@ -75,12 +76,17 @@ export function ServerInstances({ server: s }: { server: Pick<Server, 'id' | 'na
   return (
     <>
       <SectionTitle
-        hint={query.data ? `${query.data.filter((i) => i.online).length} 台在线 / 共 ${query.data.length} 台` : undefined}
+        hint={query.data ? `${query.data.filter((i) => i.online).length} 台在线 / 共 ${query.data.filter((i) => i.identity_status !== 'revoked').length} 台` : undefined}
       >
         机器
       </SectionTitle>
       <QueryView query={query} rows={2} isEmpty={(list) => list.length === 0} empty={<div className={css.faint}>还没有机器接入</div>}>
-        {(list) => (
+        {(all) => {
+          // 已吊销的机器（多半是轮换掉的旧 VPS）默认折叠，点开才看
+          const revokedCount = all.filter((i) => i.identity_status === 'revoked').length
+          const list = showRevoked ? all : all.filter((i) => i.identity_status !== 'revoked')
+          return (
+          <>
           <RowList label="这台服务器上接入的机器">
             {list.map((i) => {
               const state = instanceState(i)
@@ -107,7 +113,14 @@ export function ServerInstances({ server: s }: { server: Pick<Server, 'id' | 'na
               )
             })}
           </RowList>
-        )}
+          {revokedCount > 0 && (
+            <Button size="sm" variant="ghost" onClick={() => setShowRevoked(!showRevoked)}>
+              {showRevoked ? '收起已吊销的机器' : `已吊销 ${revokedCount} 台（点开查看）`}
+            </Button>
+          )}
+          </>
+          )
+        }}
       </QueryView>
       {!retired && (
         <div>
