@@ -59,6 +59,7 @@ func statusLine(st Status) string {
 
 // nodeToURI 返回分享链接；不能渲染时返回空串和跳过原因。
 func nodeToURI(n Node, uuid string) (string, string) {
+	uuid = n.takeCredential(uuid)
 	// 掩码参数在分享链接里无处安放，给出去的链接一定连不上。
 	if hasUnshareableMask(n.Config) {
 		return "", "mKCP 掩码在分享链接里没有参数可放"

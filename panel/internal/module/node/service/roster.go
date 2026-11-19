@@ -14,7 +14,7 @@ import (
 // 会话层在名单纪元变了、节点新建流时调；一批服务器共用一次查询，同一内容的名单只编码一次。
 // 不存在或已删除的服务器不在结果里；存在但没有该跑节点的服务器对应空切片（节点端停掉全部入站）。
 //
-// 一轮固定 7 次读（与服务器、节点、订阅个数无关）：该跑的节点与池、池的用户组名单、可服务的订阅、
+// 一轮固定 8 次读（与服务器、节点、订阅个数无关）：该跑的节点与池、链路节点判定、池的用户组名单、可服务的订阅、
 // active 账号与组、套餐版本（catalog 内 3 条：版本、权益、配额）、版本绑池，另读一次设备限制策略；
 // strict 模式再读一次 Redis 里周期任务算好的超限集合（不扫在线表）。然后在内存里按池分发。
 // 名单只取决于节点所在的池（节点自身条件已在 ServedOnServerCond 里），所以按池算一次、同池的节点共用
@@ -58,6 +58,15 @@ func (s *Service) Rosters(ctx context.Context, serverIDs []uuid.UUID) (map[uuid.
 	if err != nil {
 		return nil, err
 	}
+	// 入口链式组的内部链路节点：名单只有一个服务账号，不看池与订阅（chain_link.go）
+	linkIDs, err := s.repo.ChainLinkNodeIDs(ctx, servedNodes)
+	if err != nil {
+		return nil, err
+	}
+	linkSet := make(map[uuid.UUID]bool, len(linkIDs))
+	for _, id := range linkIDs {
+		linkSet[id] = true
+	}
 	empty := poolRoster{users: []RosterUser{}, version: rosterVersion(nil)}
 	// 属于多个池的节点，名单是这些池名单的并集；同一组池的节点共用一份合并结果
 	merged := make(map[string]poolRoster)
@@ -68,8 +77,15 @@ func (s *Service) Rosters(ctx context.Context, serverIDs []uuid.UUID) (map[uuid.
 		}
 		if r.NodeID != nil {
 			pr := nodePoolRoster(r.PoolIDs, byPool, empty, merged)
+			if linkSet[*r.NodeID] {
+				lr, err := chainLinkRoster(s.psk, *r.NodeID)
+				if err != nil {
+					return nil, err
+				}
+				pr = lr
+			}
 			users, version := pr.users, pr.version
-			if g := grants[*r.NodeID]; len(g) > 0 {
+			if g := grants[*r.NodeID]; len(g) > 0 && !linkSet[*r.NodeID] {
 				users, version = withGrantedUsers(pr, g, entries)
 			}
 			list = append(list, NodeRoster{NodeID: *r.NodeID, Version: version, Users: users})

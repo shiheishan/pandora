@@ -1,4 +1,5 @@
 import type { AdminScreenProps } from '../index'
+import { ChainTab } from './ChainTab'
 import { DETAIL_TABS, NodeDetailPage } from './NodeDetailPage'
 import { NodesTab } from './NodesTab'
 import { PoolsTab } from './PoolsTab'
@@ -9,6 +10,8 @@ export default function Nodes({ tab, rest }: AdminScreenProps) {
   switch (tab) {
     case 'pools':
       return <PoolsTab />
+    case 'chain':
+      return <ChainTab />
     case 'routing':
       return <RoutingTab rest={rest} />
     default:

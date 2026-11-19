@@ -37,7 +37,7 @@ func TestNodeListStatementCountPG(t *testing.T) {
 	if small != large {
 		t.Fatalf("2 台服务器 2 个节点 %d 条，6 台 10 个节点 %d 条：列表在逐行查", small, large)
 	}
-	if want := int64(10); large != want { // 2026-11-13 量得
+	if want := int64(11); large != want { // 2026-11-13 量得 10；11-18 配置文档读入口链式成员加 1 条
 		t.Errorf("节点列表 %d 条 SQL，钉住的是 %d（多出来先看是不是加了往返）", large, want)
 	}
 }

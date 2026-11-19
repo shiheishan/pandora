@@ -26,6 +26,22 @@ func (h *Handler) registerXB(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/nodes/:id/ech", k.RequireAuth, k.Idempotency("node_ech_generate"), h.generateNodeECH)
 	// 停用 ECH（重认证）
 	v1.DELETE("/nodes/:id/ech", k.RequireAuth, h.disableNodeECH)
+	// 入口链式组：组与成员的增删改排，服务器角色
+	v1.GET("/chain-groups", k.RequireAuth, h.listChainGroups)
+	v1.POST("/chain-groups", k.RequireAuth, k.Idempotency("chain_group_create"), h.createChainGroup)
+	v1.GET("/chain-groups/:id", k.RequireAuth, h.getChainGroup)
+	v1.PATCH("/chain-groups/:id", k.RequireAuth, h.patchChainGroup)
+	v1.DELETE("/chain-groups/:id", k.RequireAuth, h.deleteChainGroup)
+	v1.POST("/chain-groups/:id/members", k.RequireAuth, k.Idempotency("chain_member_add"), h.addChainMember)
+	v1.PUT("/chain-groups/:id/order", k.RequireAuth, h.reorderChainMembers)
+	v1.PATCH("/chain-members/:id", k.RequireAuth, h.patchChainMember)
+	v1.DELETE("/chain-members/:id", k.RequireAuth, h.removeChainMember)
+	v1.PUT("/servers/:id/role", k.RequireAuth, h.setServerRole)
+	v1.GET("/server-groups", k.RequireAuth, h.listServerGroups)
+	v1.POST("/server-groups", k.RequireAuth, k.Idempotency("server_group_create"), h.createServerGroup)
+	v1.PATCH("/server-groups/:id", k.RequireAuth, h.patchServerGroup)
+	v1.DELETE("/server-groups/:id", k.RequireAuth, h.deleteServerGroup)
+	v1.PUT("/servers/:id/group", k.RequireAuth, h.setServerGroup)
 	// 订阅伪装域名：入口 IPv4 → 订阅里替它出面的域名（改与删要重认证）
 	v1.GET("/node-cover-hosts", k.RequireAuth, h.listCoverHosts)
 	v1.PUT("/node-cover-hosts/:address", k.RequireAuth, h.putCoverHost)

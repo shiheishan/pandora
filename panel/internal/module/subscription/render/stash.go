@@ -7,6 +7,7 @@ import "strings"
 
 // nodeToStash 返回一条 Stash 的 proxy 映射；不能渲染时返回 nil 和跳过原因。
 func nodeToStash(n Node, uuid string) (map[string]any, string) {
+	uuid = n.takeCredential(uuid)
 	if n.Type == "naive" {
 		return nil, "Stash 没有 naive 出站"
 	}

@@ -19,6 +19,7 @@ paths:
 | `outbounds` | 数组，可选 | 每项 `tag`、`type`（字符串，必填）、`settings`（对象，可选，按出站类型解析）。 |
 | `routes` | 数组，可选 | 每项 `outbound`（必填，引用 outbounds 的 tag）、`matcher`（对象，可选）。 |
 | `final` | 字符串，可选 | 没命中规则时走的出站。outbounds / routes / final 都不给 = 没配分流（直出）；给了空的 = 清空已有规则。 |
+| `chain` | 对象，可选 | 入口链式组（11-18）：`group_id`、`members:[{code}]`。节点端给每个用户对每个编号多派生一个别名凭据（`HMAC(用户UUID, "pandora-chain-v1\0组\0编号")` 成 UUID，面板 `render.ChainCredential` 同算法），别名与本人同 uid，认到别名的连接带 `ChainCode`；与 outbounds/routes 一样属分流键，成员增减只热换别名、不重建入站。路由 matcher 用 `chain_code`（正整数）。mieru 入口不支持。 |
 | `cert_mode` | 字符串，可选 | `acme`（节点端自动申请）/ `file`（缺省）。只对带证书的协议有意义（见下「TLS 证书」）。 |
 | `cert_identifier` | 字符串，acme 时必填 | 证书名字：SNI，没有就用节点地址（面板 `config_docs.go` 写入，协议配置里夹带的会被删掉）。 |
 | `cert_challenge` / `dns_provider` / `dns_env` | 字符串 / 字符串 / 对象，可选 | 仅 `cert_mode=acme` 时有意义：`cert_challenge=dns` 走 DNS-01，`dns_provider` 选托管商，`dns_env` 是它要的环境变量（名 → 密钥）；缺省 HTTP-01。面板只在 acme+dns 时写这三个键。 |

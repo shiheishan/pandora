@@ -1,6 +1,8 @@
 import type { MockModule } from '../types.ts'
 import { alertsModule } from './alerts.ts'
 import { billing } from './billing.ts'
+import { chainGroupsModule } from './chain-groups.ts'
+import { serverGroupsModule } from './server-groups.ts'
 import { content } from './content.ts'
 import { dash } from './dash.ts'
 import { defense } from './defense.ts'
@@ -46,5 +48,7 @@ export const ADMIN_MODULES: readonly MockModule[] = [
   commissionOverrides,
   subscriptionDomainsModule,
   nodeCoverHostsModule,
+  chainGroupsModule,
+  serverGroupsModule,
   dohKeysModule,
 ]

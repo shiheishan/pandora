@@ -137,6 +137,7 @@ func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 
 // nodeToClash 返回一条 proxy；不能渲染时返回 nil 和跳过原因。
 func nodeToClash(n Node, uuid string, premium bool) (map[string]any, string) {
+	uuid = n.takeCredential(uuid)
 	if premium {
 		if reason := clashPremiumUnsupported(n); reason != "" {
 			return nil, reason

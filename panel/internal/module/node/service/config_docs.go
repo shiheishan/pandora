@@ -3,7 +3,7 @@ package service
 // 节点配置文档。
 //
 // 文档形状：协议字段经 protocol.KernelConfig 摊平在顶层；必有 server_port、protocol（只进摘要）；
-// shadowsocks 2022 方法有 password（base64 服务端身份密钥）；有生效路由时才有 outbounds、routes、final。JSON 用 json.Marshal(map) 确定性编码（键排序、无多余空白）。
+// shadowsocks 2022 方法有 password（base64 服务端身份密钥）；入口链式组的入口节点有 chain 段（chain_config.go）；有生效路由时才有 outbounds、routes、final。JSON 用 json.Marshal(map) 确定性编码（键排序、无多余空白）。
 
 import (
 	"context"
@@ -25,7 +25,7 @@ import (
 var configDocReservedKeys = []string{
 	"server_port", "protocol",
 	"outbounds", "routes", "final",
-	"ech_keys", "cert_identifier", "cert_pem", "key_pem",
+	"chain", "ech_keys", "cert_identifier", "cert_pem", "key_pem",
 }
 
 // ServerConfigs 一次算出这些服务器上每个该跑的节点（repo.ServedOnServerCond）的生效配置文档：
@@ -108,6 +108,33 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 	}
 
 	out, skips = assembleServerConfigs(rows, layersByNode, echByNode, echBad, s.psk, selfByNode)
+	// 入口节点的 chain 段（链式组成员的链路参数）
+	if len(nodeIDs) > 0 {
+		entries, err := s.chainEntriesByNode(ctx, nodeIDs)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(entries) > 0 {
+			for serverID, docs := range out {
+				bad, err := applyChainSections(docs, entries, s.psk)
+				if err != nil {
+					return nil, nil, err
+				}
+				if len(bad) == 0 {
+					continue
+				}
+				kept := docs[:0]
+				for _, d := range docs {
+					if reason, isBad := bad[d.NodeID]; isBad {
+						skips[d.NodeID] = configSkip{ServerID: serverID, Reason: reason}
+						continue
+					}
+					kept = append(kept, d)
+				}
+				out[serverID] = kept
+			}
+		}
+	}
 	// 三协议的能力门：服务器不是每台在线机器都支持就不下发这类节点，记为跳过（后台显示原因），存储不变
 	for serverID, docs := range out {
 		kept := docs[:0]

@@ -11,7 +11,7 @@ import (
 )
 
 // serverColumns 是读 servers 一行的列清单（别名 s）；inet 列用 host() 取纯地址。
-const serverColumns = `s.id, s.name, s.status, s.status_reason, s.row_version, s.region,
+const serverColumns = `s.id, s.name, s.status, s.role, s.status_reason, s.row_version, s.region,
  host(s.public_ipv4) AS public_ipv4, host(s.public_ipv6) AS public_ipv6, host(s.private_ipv4) AS private_ipv4,
  s.capacity_nodes, s.notes, s.hostname, s.ddns_host, s.os_name, s.architecture, s.agent_version, s.binary_sha256,
  s.cpu_cores, s.memory_mb, s.disk_gb, s.last_heartbeat_at, s.retired_at, s.deleted_at, s.created_at, s.updated_at`

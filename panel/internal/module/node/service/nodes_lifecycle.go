@@ -299,6 +299,9 @@ func (s *Service) RetireNode(ctx context.Context, id uuid.UUID, rowVersion int64
 		}); err != nil {
 			return err
 		}
+		if err := s.releaseChainLinksOfLanding(ctx, id); err != nil {
+			return err
+		}
 		s.MarkUsersChanged(ctx)
 		s.MarkConfigChanged(ctx)
 		return nil
@@ -338,6 +341,9 @@ func (s *Service) DeleteNode(ctx context.Context, id uuid.UUID, rowVersion int64
 				return nodeVersionConflict(n.RowVersion)
 			}
 			version++
+			if err := s.releaseChainLinksOfLanding(ctx, id); err != nil {
+				return err
+			}
 			s.MarkConfigChanged(ctx)
 		case NodeRetired:
 		default:

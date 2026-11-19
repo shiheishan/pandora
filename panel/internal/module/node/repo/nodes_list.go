@@ -95,7 +95,8 @@ type NodeListRow struct {
 
 // nodeListFilterSQL 按筛选拼 WHERE（节点别名 n、服务器别名 s），只拼用到的条件。
 func nodeListFilterSQL(f NodeListFilter) (string, []any) {
-	conds := []string{"n.deleted_at IS NULL"}
+	// 入口链式组的内部链路节点不进后台节点列表（它们由链式组管，页面上看链式组）
+	conds := []string{"n.deleted_at IS NULL", "NOT EXISTS (SELECT 1 FROM chain_members lk WHERE lk.link_node_id = n.id)"}
 	args := []any{}
 	if !f.IncludeRetired {
 		conds = append(conds, "n.serving_status <> 'retired'")

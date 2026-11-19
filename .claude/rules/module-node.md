@@ -29,7 +29,7 @@ paths:
 ## 名单与线路资格
 - 名单 `Rosters`、订阅线路 `node_source.go` 共用 `poolAdmits`（`service/delivery.go`）；池限组时空名单 = 不限，默认组用户进不了限组池。
 - 后台节点列表 `state=cert` 与仪表盘 `CertAttentionNodes` 共用 `repo.CertAttentionBaseCond` / `CertFailingCond` / `CertExpiringCond`（`repo/report_reads.go`，两个占位符依次是 IP 证书、域名证书的门槛，service 按 `CertExpiringIP` / `CertExpiringDomain` 算好传入）；别在别处另写一份证书门槛。
-- 后台节点列表 `QueryNodes` 一页固定 10 条 SQL，与行数无关；守卫 `service/node_list_stmt_pg_test.go`。加列先看能不能并进已有的批量读。
+- 后台节点列表 `QueryNodes` 一页固定 11 条 SQL（11-18 配置文档读入口链式成员加 1 条），与行数无关；守卫 `service/node_list_stmt_pg_test.go`。加列先看能不能并进已有的批量读。
 - 「节点自己能不能下发」只有 `repo.DeliverableNodeCond`；「服务器上该跑哪些节点」只有 `repo.ServedOnServerCond`（`repo/repo.go`）。订阅拉取、后台列表「是否下发」都引用前者，不另写 SQL 变体。
 - 心跳超时不写进 `DeliverableNodeCond`；从没心跳过的服务器不满足条件。运行异常只降级：`repo.NodeDegradedCond`，`preferFresh` 先摘降级节点，全是降级时仍下发（`repo/delivery.go`、`service/delivery.go` 的 `HeartbeatFreshWindow`）。
 - 名单版本 `rosterVersion` 前缀 `u1-`（`service/delivery.go`）；同池节点共用一份 `Users` 切片，不要改切片。
@@ -84,3 +84,7 @@ paths:
 - 表属 node 模块，细则在 `module-node-xb.md`。读口 `Service.CoverHosts` 给 subscription 的 `NodeSource`，不经线路缓存、也不推纪元。
 
 > 历史理由、实现细节与被精简条目的完整原文在 `docs/rules-history/module-node.md`（不自动加载，需要背景时再读）。
+
+## 服务器组（入口组，2026-11-19）
+- 表 `server_groups`（00158）+ `servers.group_id`（ON DELETE SET NULL）；成员只由该列决定，一台服务器至多一个组，组不存状态：在线 = 未退役且 `last_heartbeat_at` 在 `HeartbeatFreshWindow` 内，机器死了只显示离线。`domain` 只作显示，不驱动 DNS。
+- 接口 `GET|POST /server-groups`、`PATCH|DELETE /server-groups/:id`（带 row_version）、`PUT /servers/:id/group`；与链式组并列、互不引用。

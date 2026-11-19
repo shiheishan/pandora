@@ -177,7 +177,7 @@ func (s *vlessMuxSession) newStream(id uint16, network byte, destination M.Socks
 func (s *vlessMuxSession) startUDP(stream *vlessMuxStream) {
 	a := s.adapter
 	ctx, cancel := context.WithCancel(s.ctx)
-	meta := route.Meta{Network: "udp", Protocol: "vless-mux", SourceIP: s.source, UserID: s.user.ID}
+	meta := route.Meta{Network: "udp", Protocol: "vless-mux", SourceIP: s.source, UserID: s.user.ID, ChainCode: s.user.ChainCode}
 	remote := base.StringAddr(s.source.String())
 	u := &vlessMuxUDP{
 		up:     make(chan vlessMuxUDPPacket, vlessMuxUDPQueue),
@@ -240,7 +240,7 @@ func (s *vlessMuxSession) forwardTCP(stream *vlessMuxStream, reality bool) {
 		s.removeStream(stream.sessionID, true)
 		return
 	}
-	meta := route.Meta{Domain: stream.dest.Fqdn, IP: stream.dest.Addr, Port: stream.dest.Port, Network: "tcp", Protocol: "vless-mux", SourceIP: s.source, UserID: s.user.ID}
+	meta := route.Meta{Domain: stream.dest.Fqdn, IP: stream.dest.Addr, Port: stream.dest.Port, Network: "tcp", Protocol: "vless-mux", SourceIP: s.source, UserID: s.user.ID, ChainCode: s.user.ChainCode}
 	if reality {
 		meta.Protocol = "vless-reality-mux"
 	}

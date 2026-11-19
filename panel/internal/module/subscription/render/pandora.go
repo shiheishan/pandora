@@ -44,6 +44,7 @@ func isPandoraType(t string) bool { return slices.Contains(pandoraTypes, t) }
 
 // nodeToPandora 把自研协议节点写成 Clash Meta 扩展节点；写不出返回原因。uid 是这份订阅的节点用户号，declared 是客户端声明的协议与模式能力。
 func nodeToPandora(n Node, uuid string, uid int64, declared []string) (map[string]any, string) {
+	uuid = n.takeCredential(uuid)
 	switch n.Type {
 	case "hy3":
 		return hy3Proxy(n, uuid)

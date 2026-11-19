@@ -24,6 +24,8 @@ type Node struct {
 	// known 是已下发给内核的用户，按用户号（订阅的 node_uid）记，一个号只有一份凭据。
 	// 面板每次给全量时靠它算增量：全量重推会打断所有在线连接。
 	known map[int64]core.User
+	// chain 是内核里当前装着的入口链式组（别名账号按它展开，chain_alias.go）；零值是没有链式。
+	chain chainState
 	// userVersion 是内核里已是哪一版名单（u1-<hex>）；空串表示不确定，增量一律不收、要全量。
 	// known 与 userVersion 说的是同一件事「内核里已是这一版」，只能经 resetUserMirror 一起作废。
 	userVersion string

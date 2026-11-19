@@ -41,6 +41,7 @@ func renderSurge(rc renderCtx) ([]byte, string, int) {
 
 // nodeToSurge 在拼好一行后检查换行：Surge 一行一个节点，字段里的 \r/\n 会把配置拆成多行。
 func nodeToSurge(n Node, uuid string) (string, string) {
+	uuid = n.takeCredential(uuid)
 	line, reason := surgeNodeLine(n, uuid)
 	if line != "" && strings.ContainsAny(line, "\r\n") {
 		return "", "字段里有换行，写不进 Surge 的一行"

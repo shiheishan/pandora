@@ -25,9 +25,25 @@ type DeliveryRelay struct {
 	HostHeader *string `json:"host_header"`
 }
 
+// DeliveryChainMember 是入口链式组里一个已启用的落地成员（订阅里一个成员一条线路）。
+type DeliveryChainMember struct {
+	Code int `json:"code"`
+	// Name 已按「成员名，空则落地节点名」取好
+	Name   string          `json:"name"`
+	Factor decimal.Decimal `json:"factor"`
+}
+
+// DeliveryChain 是入口节点的链式组（组与成员都启用才有）。
+type DeliveryChain struct {
+	GroupID uuid.UUID             `json:"group_id"`
+	Members []DeliveryChainMember `json:"members"`
+}
+
 // DeliveryNodeRow 是一条候选线路：池里满足 DeliverableNodeCond 的节点。
 type DeliveryNodeRow struct {
-	ID uuid.UUID
+	// Chain 非空表示这个节点是入口且组内有启用成员：订阅只出成员线路
+	Chain *DeliveryChain
+	ID    uuid.UUID
 	// ServerID 是节点所在服务器（投放按它查节点端能力，如端口跳跃）
 	ServerID uuid.UUID
 	// Name 是 display_name，空则用 name
@@ -72,6 +88,7 @@ type deliveryNodeScan struct {
 	ECHConfigList  []byte          `gorm:"column:ech_config_list"`
 	SelfCertFP     string          `gorm:"column:self_cert_fp"`
 	Relays         string          `gorm:"column:relays"`
+	Chain          string          `gorm:"column:chain"`
 	RelayOnly      bool            `gorm:"column:relay_only"`
 	HeartbeatFresh bool            `gorm:"column:heartbeat_fresh"`
 	Degraded       bool            `gorm:"column:degraded"`
@@ -129,7 +146,15 @@ func (r *Repo) deliveryNodesWhere(ctx context.Context, cond string, ids, groupPo
 		                                                     'sni', r.sni, 'host_header', r.host_header)
 		                                 ORDER BY r.sort_order, r.id)
 		                  FROM node_relays r WHERE r.parent_node_id = n.id AND r.enabled), '[]'::jsonb)::text AS relays,
-		       coalesce(s.last_heartbeat_at >= ?, false) AS heartbeat_fresh,
+		       (SELECT jsonb_build_object('group_id', g.id, 'members', jsonb_agg(
+                               jsonb_build_object('code', cm.code, 'name', coalesce(cm.name, nullif(ln.display_name, ''), ln.name),
+                                                  'factor', cm.traffic_rate_factor) ORDER BY cm.sort_order, cm.code))::text
+                      FROM chain_groups g
+                      JOIN chain_members cm ON cm.group_id = g.id AND cm.enabled
+                      JOIN nodes ln ON ln.id = cm.landing_node_id AND ln.deleted_at IS NULL AND ln.serving_status <> 'retired'
+                     WHERE g.entry_node_id = n.id AND g.enabled
+                     GROUP BY g.id) AS chain,
+                   coalesce(s.last_heartbeat_at >= ?, false) AS heartbeat_fresh,
 		       `+NodeDegradedCond+` AS degraded,
 		       `+groupsExpr+` AS pool_group_ids
 		  FROM nodes n
@@ -157,8 +182,16 @@ func (r *Repo) deliveryNodesWhere(ctx context.Context, cond string, ids, groupPo
 				return nil, fmt.Errorf("node: 中转列表解析失败: %w", err)
 			}
 		}
+		var chain *DeliveryChain
+		if row.Chain != "" {
+			chain = &DeliveryChain{}
+			if err := json.Unmarshal([]byte(row.Chain), chain); err != nil {
+				return nil, fmt.Errorf("node: 链式成员解析失败: %w", err)
+			}
+		}
 		out[i] = DeliveryNodeRow{
-			ID: row.ID, ServerID: row.ServerID, Name: row.Name, NodeType: row.NodeType,
+			Chain: chain,
+			ID:    row.ID, ServerID: row.ServerID, Name: row.Name, NodeType: row.NodeType,
 			Host: row.Host, Port: row.Port, ProtocolConfig: row.ProtocolConfig, TrafficRate: row.TrafficRate,
 			RateSchedule: row.RateSchedule, ECHConfigList: row.ECHConfigList, SelfCertFingerprint: row.SelfCertFP, Relays: relays, RelayOnly: row.RelayOnly,
 			HeartbeatFresh: row.HeartbeatFresh, Degraded: row.Degraded, PoolGroupIDs: groups, Tags: tags,

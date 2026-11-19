@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useApi } from '../../../shell/runtime'
+import { chainGroupsResponse } from './chain'
+import { serverGroupsResponse } from './serverGroup'
 import { effectiveRoutingSchema, globalRoutingSchema, groupRoutingSchema, identitySchema, metricsSchema, nodeDetailResponse, nodeRoutingSchema, nodesResponse, poolsResponse, protocolSchemasResponse, routeGroupsResponse, serverInstancesResponse, serversResponse } from './schemas'
 
 export { endsIntent, useFailure, useIntentKey } from '../../actions'
@@ -104,6 +106,26 @@ export function usePools() {
     queryFn: ({ signal }) => api.get('v1/node-pools', poolsResponse, { signal }).then((r) => r.pools),
     meta: { topics: ['nodes.changed'] },
     staleTime: 30_000,
+  })
+}
+
+/** 入口链式组（含成员）：成员名取自落地节点，节点改名/退役也会变，挂 nodes.changed */
+export function useChainGroups() {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...NK, 'chain-groups'],
+    queryFn: ({ signal }) => api.get('v1/chain-groups', chainGroupsResponse, { signal }).then((r) => r.groups),
+    meta: { topics: ['nodes.changed'] },
+  })
+}
+
+/** 服务器组（含成员与在线数）：在线取心跳，随节点实时事件刷新 */
+export function useServerGroups() {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...NK, 'server-groups'],
+    queryFn: ({ signal }) => api.get('v1/server-groups', serverGroupsResponse, { signal }).then((r) => r.groups),
+    meta: { topics: ['nodes.changed'] },
   })
 }
 

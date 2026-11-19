@@ -16,6 +16,8 @@ type User struct {
 	UUID        string
 	SpeedLimit  int // kbps，0 表示不限
 	DeviceLimit int
+	// ChainCode 非 0 表示这是入口链式成员的别名凭据（UUID 是派生出的成员凭据，ID 仍是本人）；认到它的连接带着这个编号选落地出站。
+	ChainCode int
 }
 
 // UserTraffic 是一个用户在一个统计周期内的用量。

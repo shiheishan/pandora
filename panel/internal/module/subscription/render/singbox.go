@@ -119,6 +119,7 @@ func uniqueTag(base string, used map[string]bool) string {
 // nodeToSingbox 返回一个出站；不能渲染时返回 nil 和跳过原因。
 // ShadowTLS 的外层出站由 renderSingbox 补（它要知道全部 tag 才能取名）。
 func nodeToSingbox(n Node, uuid string) (map[string]any, string) {
+	uuid = n.takeCredential(uuid)
 	o := map[string]any{"tag": n.Name, "server": n.Host, "server_port": n.Port}
 
 	switch n.Type {

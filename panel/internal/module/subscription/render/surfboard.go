@@ -82,6 +82,7 @@ func renderManagedProfile(rc renderCtx, tmpl string, nodeLine func(Node, string)
 
 // nodeToSurfboard 在拼好一行后检查换行：Surfboard 一行一个节点，字段里的 \r/\n 会把配置拆成多行。
 func nodeToSurfboard(n Node, uuid string) (string, string) {
+	uuid = n.takeCredential(uuid)
 	line, reason := surfboardNodeLine(n, uuid)
 	if line != "" && strings.ContainsAny(line, "\r\n") {
 		return "", "字段里有换行，写不进 Surfboard 的一行"

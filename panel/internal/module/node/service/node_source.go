@@ -216,6 +216,20 @@ func deliverableFromRows(rows []repo.DeliveryNodeRow, userGroupID *uuid.UUID, no
 			Tags:          row.Tags,
 		}
 
+		// 入口链式组：入口节点只出成员线路，一个落地一条，凭据在渲染时按（用户、组、编号）派生；
+		// Config 与父节点共享（只读），倍率 = 入口倍率 × 成员倍率（仅展示）
+		if row.Chain != nil && len(row.Chain.Members) > 0 {
+			for _, m := range row.Chain.Members {
+				n := parentNode
+				n.Name = m.Name
+				n.TrafficRate = parentNode.TrafficRate * m.Factor.InexactFloat64()
+				n.ChainGroup = row.Chain.GroupID.String()
+				n.ChainCode = m.Code
+				cands = append(cands, deliveryCandidate{node: n, fresh: row.HeartbeatFresh, degraded: row.Degraded})
+			}
+			continue
+		}
+
 		// 只出中转线：入口转发在别的面板做，节点自己的线（落地地址）不进订阅；没有启用的中转时照常出，免得节点整条消失
 		if !row.RelayOnly || len(row.Relays) == 0 {
 			cands = append(cands, deliveryCandidate{

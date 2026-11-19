@@ -363,6 +363,9 @@ func (s *Service) DeleteServer(ctx context.Context, id uuid.UUID, rowVersion int
 		if !CanNodeTransition(NodeActive, NodeRetired) {
 			return errs.Wrap(errs.Internal, fmt.Errorf("节点状态机不允许 %s -> %s", NodeActive, NodeRetired))
 		}
+		if err := s.releaseChainLinksOfServer(ctx, id); err != nil {
+			return err
+		}
 		silenced, unbound, nodeIDs, err := s.repo.DetachServerNodes(ctx, id)
 		if err != nil {
 			return serverWriteErr(err)

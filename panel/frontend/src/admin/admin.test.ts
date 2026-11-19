@@ -145,7 +145,7 @@ describe('resolveRoute', () => {
   })
 
   it('节点模块只剩 节点 / 权限组 / 路由；服务器与订阅下发是独立模块', () => {
-    expect(MODULES.nodes.tabs!.map(([k]) => k)).toEqual(['nodes', 'pools', 'routing'])
+    expect(MODULES.nodes.tabs!.map(([k]) => k)).toEqual(['nodes', 'pools', 'routing', 'chain'])
     expect(MODULES.servers.tabs).toBeUndefined()
     expect(MODULES.subscription.tabs).toBeUndefined()
     expect(MODULES.payment.tabs!.map(([k]) => k)).toEqual(['providers', 'commission'])

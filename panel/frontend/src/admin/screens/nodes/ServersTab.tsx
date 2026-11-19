@@ -1,4 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
+import { ServerGroups } from './ServerGroupTab'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PlusSignIcon } from '@hugeicons/core-free-icons'
 import { navigate, useHashLocation } from '../../../core/router'
@@ -241,6 +242,7 @@ export function ServersTab() {
         }}
         onCancel={() => setConfirmUpgrade(false)}
       />
+      <ServerGroups />
     </div>
   )
 }
