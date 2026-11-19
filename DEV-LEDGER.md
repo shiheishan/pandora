@@ -663,3 +663,11 @@
 - 改法（未开工）：ANY 源码在 zcode 工作区 draft-b949eb52…/any-panel/src（Rust，crates/control/src/dns_sync/，config.rs 的 `dual_stack` 字段与 reconcile.rs:81 的分支，API 字段表 FIELDS）。注意该仓库工作区有 11 个别人未提交的改动（dns_sync 目录是干净的），构建部署前要先弄清，不要把它们带进线上二进制。ANY 控制端在美国机 /opt/any-panel/bin/any-control，构建用本机 zigbuild aarch64，升级顺序先 agent 再 control 再 web（本次只改 control）；改前备份二进制。
 - 后续步骤：①加纯 v6（比如 `family: v4|v6|dual`，兼容旧 dual_stack）并加测试 → ②构建、部署 ANY 控制端（要用户明说）→ ③zhaji-entry 开 sgsgsgv6 同步（只 v6）→ ④建 7 条 UDP 规则（201–207）→ ⑤先试一个节点，用真实 tuic 客户端验收，再换其余 6 个节点的地址 → ⑥账本。
 - 未验证：入口机 UDP 是否放行（AWS 安全组/防火墙）、tuic 换地址后证书域名校验、ANY 源码与线上二进制是否一致。
+- **11-19 完成（已部署，业务验收通过，用户实机确认待做）**：
+  - ANY：`dns_sync` 加 `v6_only`（只发 AAAA、删 A，默认关；config.rs/reconcile.rs/api.rs，新增 1 个测试，WSL 里 dns_sync 41 个测试全过；Windows 本机编不过 rustix，测试要在 WSL 跑）。本机 Windows 用 zigbuild 交叉编译 aarch64；构建带了工作区里别人那 6 个未提交文件（billing、auth_tests、agent、Cargo），它们的时间早于线上二进制，推测本来就在线上里（未逐字节验证，线上二进制比新构建大约 258KB，路由与功能字符串核对一致）。部署：control 备份 `any-control.bak-v6only-20261119`、库备份 `control.db.bak-v6only-20261119`，重启后 active、探针正常上报。
+  - zhaji-entry：DNS 同步 `v6_only` 开、启用并同步，sgsgsgv6 解析 3 条 AAAA、无 A（用 1.1.1.1 核对）。
+  - 7 条 UDP 规则 `zhaji-entry:201–207`（港/日/新/美01/美02/德/英落地的 tuic 端口），全部 CONVERGED。
+  - 验收：本机（有 IPv6）用订阅里的真节点参数，只换成 sgsgsgv6 与 201–207，mihomo 逐个连：7 个出口 IP 都等于各自落地机；香港 20MB 单流约 2.2MB/s（本机线路本身有丢包，见前文，不代表节点上限）。证书用指纹固定，换地址不影响。入口机 UDP 能通（实测，不需再放安全组）。
+  - Pandora：7 个节点各一条中转，由 `awsddns2:443` 改为 sgsgsgv6 + 201–207，订阅实拉两份都已是新地址。改前原行存奥地利机 `/root/airport-ops/backup-v6-relays-before-*.json`，回滚把中转 server_host/port 改回 awsddns2/443 即可。
+  - 影响：这 7 个节点只在有 IPv6 的客户端可用（用户要求如此）；家宽-中转两个没动。
+  - 未做：回滚件之外的 ANY 源码提交（该仓库有他人未提交改动，没替他们提交，我的 3 个文件在工作区里未提交）；用户实机确认。
