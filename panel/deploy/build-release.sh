@@ -47,7 +47,8 @@ if [ -n "$COMMIT" ] && [[ ! "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
   echo "PANDORA_COMMIT must be a full 40-char lowercase hex commit, got: $COMMIT" >&2
   exit 1
 fi
-PANEL_MODULE="$(tr -d '\r' < "$ROOT/go.mod" | awk '$1 == "module" { print $2; exit }')"
+# awk 直接读文件、不经管道：awk 提前 exit 时上游 tr 会吃 SIGPIPE，pipefail 下整个脚本退出（WSL 分块读 /mnt/c 时必现）
+PANEL_MODULE="$(awk '{ sub(/\r$/, "") } $1 == "module" { print $2; exit }' "$ROOT/go.mod")"
 if [ -z "$PANEL_MODULE" ]; then
   echo "cannot read the module path from $ROOT/go.mod" >&2
   exit 1
@@ -89,7 +90,7 @@ fi
 # 不写死版本号、不信构建机上恰好装着哪一版。
 go_toolchain_of() {
   local dir="$1" directive
-  directive="$(tr -d '\r' < "$dir/go.mod" | awk '/^go[[:space:]]+[0-9]/ { print $2; exit }')"
+  directive="$(awk '{ sub(/\r$/, "") } /^go[[:space:]]+[0-9]/ { print $2; exit }' "$dir/go.mod")"
   if [[ ! "$directive" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     echo "$dir/go.mod: the go directive must be a full x.y.z version to pin the toolchain, got '${directive:-none}'" >&2
     return 1
