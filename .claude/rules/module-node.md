@@ -57,6 +57,7 @@ paths:
 
 ## 流量上报
 - 留档、扣量、小时汇总与在线来源都属 usage 模块（`module-usage.md`），node 只编排：入口 `IngestTraffic` 事务外 `usagesvc.PrepareTraffic`，事务里读节点倍率 → `usage.RecordTraffic` → `repo.AddNodeUsage`。`report_id` 必填，`UNIQUE(server_id, report_id)` 去重；同 id 不同摘要不入账并回 `usagesvc.ErrTrafficReportConflict`（仍 ack，防死循环）。
+- 入口链式成员用量（2026-11-19，`service/chain_usage.go`）：落地链路节点的服务账号条目（uid ≤ 0，usage 里算不合规只留档）经 `PreparedTraffic.ServiceBytes` 取出，按 `chain_members.link_node_id` 找到组与编号，同事务累加进 `chain_member_usage_hourly`；没有 uid ≤ 0 条目的上报不多读库，有则多 1 条查链路节点的 SQL。不扣量、不改节点用量。守卫 `chain_usage_pg_test.go`、`ingest_stmt_pg_test.go`。
 - 只扣当前名单成员（`RosterMembership`，实现 `usagesvc.Membership`）；名单外与不合规条目留档、计 `Invalid`/`Unlisted`，不拒整份。遇 `40P01`/`40001` 整笔重试最多 `trafficRetryAttempts`（3）次。
 - 在线 `IngestOnline` 只按服务器、名单过滤后交 `usage.RecordOnline`，再把留下的条目的地址经 `Defense` 端口交给 security 记认证来源；在线与流量、设备计数等读都经 `Usage` 端口（`UseUsage`，进 `MissingPorts`），窗口由 node 按设备策略算好传过去。
 

@@ -98,6 +98,10 @@ func (s *Service) ingestTrafficTx(ctx context.Context, serverID uuid.UUID, p usa
 		return err
 	}
 
+	if err := s.recordChainMemberUsage(ctx, p, now); err != nil {
+		return err
+	}
+
 	adds := make([]repo.NodeUsageAdd, 0, len(res.NodeBytes))
 	for nodeID, b := range res.NodeBytes {
 		adds = append(adds, repo.NodeUsageAdd{NodeID: nodeID, Bytes: b})

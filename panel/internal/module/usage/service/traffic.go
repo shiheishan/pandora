@@ -76,6 +76,24 @@ func (p PreparedTraffic) NodeIDs() []uuid.UUID {
 	return ids
 }
 
+// ServiceBytes 是这份上报里 uid <= 0 的条目（服务账号，如入口链式的内部链路节点）按节点合计的字节，
+// 供调用方另记（这些条目在 RecordTraffic 里算不合规、只留档不扣费）。单条超过上限的不算；没有这类条目返回 nil。
+func (p PreparedTraffic) ServiceBytes() map[uuid.UUID][2]int64 {
+	var out map[uuid.UUID][2]int64
+	for _, e := range p.entries {
+		if e.UID > 0 || e.Upload > maxTrafficEntryBytes || e.Download > maxTrafficEntryBytes {
+			continue
+		}
+		if out == nil {
+			out = map[uuid.UUID][2]int64{}
+		}
+		b := out[e.NodeID]
+		b[0], b[1] = satAdd(b[0], int64(e.Upload)), satAdd(b[1], int64(e.Download))
+		out[e.NodeID] = b
+	}
+	return out
+}
+
 // TrafficResult 是一份上报入账的结果。
 type TrafficResult struct {
 	// Replay 为真表示同一份已入账过（摘要相同），这次什么都没写

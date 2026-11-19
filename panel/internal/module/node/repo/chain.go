@@ -263,6 +263,23 @@ func (r *Repo) ChainLinkNodeIDs(ctx context.Context, nodeIDs []uuid.UUID) ([]uui
 	return out, err
 }
 
+// ChainLinkRef 是一个内部链路节点所属的成员（组与编号）。
+type ChainLinkRef struct {
+	LinkNodeID uuid.UUID `gorm:"column:link_node_id"`
+	GroupID    uuid.UUID `gorm:"column:group_id"`
+	Code       int       `gorm:"column:code"`
+}
+
+// ChainLinkRefs 从这些节点里挑出内部链路节点，连同它们所属的组与成员编号。
+func (r *Repo) ChainLinkRefs(ctx context.Context, nodeIDs []uuid.UUID) ([]ChainLinkRef, error) {
+	if len(nodeIDs) == 0 {
+		return nil, nil
+	}
+	var out []ChainLinkRef
+	err := r.d.Conn(ctx).Raw(`SELECT link_node_id, group_id, code FROM chain_members WHERE link_node_id IN ?`, nodeIDs).Scan(&out).Error
+	return out, err
+}
+
 // ChainLinkedMembersByLanding 列出以这个节点为落地、且已开通链路的成员。
 func (r *Repo) ChainLinkedMembersByLanding(ctx context.Context, landingNodeID uuid.UUID) ([]model.ChainMember, error) {
 	var out []model.ChainMember

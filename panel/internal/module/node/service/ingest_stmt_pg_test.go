@@ -32,10 +32,17 @@ func TestIngestStatementCountsPG(t *testing.T) {
 		"replay": sqlOf("流量重放", func(c context.Context) error {
 			return e.svc.IngestTraffic(c, f.server, f.mixedReport("r-stmt"), f.members)
 		}),
+		// 没有 uid <= 0 条目的普通上报：与链式成员用量接线前相同，不多读库
+		"plain": sqlOf("普通流量", func(c context.Context) error {
+			return e.svc.IngestTraffic(c, f.server, TrafficReport{ReportID: "r-plain", Entries: []TrafficEntry{
+				{NodeID: f.n1, UID: f.uidA, Upload: 1, Download: 2},
+			}}, f.members)
+		}),
 		"online": sqlOf("在线", func(c context.Context) error { return e.svc.IngestOnline(c, f.server, online, f.members) }),
 	}
 	// 拆分前用同一份测试在 4.2b 的提交（cd0915a7e）上量过，三项一样（2026-11-12）
-	want := map[string]int64{"traffic": 4, "replay": 3, "online": 8}
+	// mixedReport 含 uid 0 的条目，所以比拆分前多 1 条：查它是不是链式的内部链路节点（chain_usage.go）；重放不走这一步
+	want := map[string]int64{"traffic": 5, "plain": 4, "replay": 3, "online": 8}
 	for k, w := range want {
 		if got[k] != w {
 			t.Fatalf("%s 发了 %d 条 SQL，期望 %d（全部：%v）", k, got[k], w, got)
