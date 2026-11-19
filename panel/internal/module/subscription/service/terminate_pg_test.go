@@ -67,3 +67,22 @@ func TestPGAdminTerminateRejectsDeletedOwner(t *testing.T) {
 		t.Fatalf("不该写事件，得到 %d 条", n)
 	}
 }
+
+// 永久订阅被终止：期末被截短，permanent 必须同时清掉（否则撞 subscriptions_permanent_horizon 约束或留下矛盾状态）。
+func TestPGAdminTerminateClearsPermanent(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.txCtx()
+	user := newUser(t, e, ctx)
+	admin := newUser(t, e, ctx)
+	actx := adminCtx(ctx, admin)
+	planID, versionID := newPlan(t, e, ctx, quotaSpec{MetricTraffic, PeriodCycle, i64(10 * gib)})
+	sub := provision(t, e, ctx, user, planID, versionID, "")
+	e.exec(t, ctx, `UPDATE subscriptions SET current_period_end = current_period_start + interval '100 years', permanent = true WHERE id = ?`, sub.ID)
+
+	if _, err := e.svc.AdminTerminate(actx, sub.ID, "永久订阅终止"); err != nil {
+		t.Fatal(err)
+	}
+	if n := countRows(t, e, ctx, `SELECT count(*) FROM subscriptions WHERE id = ? AND status = 'expired' AND permanent = false AND current_period_end < now() + interval '1 day'`, sub.ID); n != 1 {
+		t.Fatalf("终止后应 expired、permanent=false 且期末不再是远期哨兵")
+	}
+}
