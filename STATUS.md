@@ -1,17 +1,17 @@
 # Pandora 线上状态（一页，每次发布覆盖重写）
 
 > 只写「现在是什么」，不写历史；历史在 `DEV-LEDGER.md`（11-12 之前的在 `ledger/archive/`）。线上机器用别名 `<AT-PANEL>`。
-> 最后更新：2026-11-18（面板 f1ce3ba2，库 156，无迁移；本批未升级节点）
+> 最后更新：2026-11-19（面板 2dbdc023，库 158，含迁移 00157、00158；本批未升级节点）
 
 ## 线上面板
 
 | 项 | 值 |
 |---|---|
-| 二进制 SHA256 | `51359e5e7fc0665da94fad12a132321290e592d80602267953f0eb3ed99806da`，两个运行进程已核。 |
-| 对应提交 | `f1ce3ba2` 双端按完整编号或末八位查分销订阅。双端本地真页面验证；生产管理员接口两份只读核对通过，用户实测待确认。 |
-| 库版本 | 156（00156 `guard_gateway_history.user_id` 外键改 RESTRICT）；此前 153（00147–00149 分销；00150 分销商专属折扣列；00151 拦截报告开关与告警溯源列；00152 `guard_events (token_hash, at)` 部分索引；00153 `node_defense_own_sources`）；154（00154 `integrity_checks` 加确认三列）；155（`guard_gateway_history`及批次撤回/用户清理函数）；另有运维加的 `monitoring` schema 放 pg_stat_statements（不归迁移管） |
+| 二进制 SHA256 | `8a82095fb88386382...`（前 16 位 `8a82095fb8838638`，完整值见发布清单），两个运行进程 active，readyz 200。 |
+| 对应提交 | `2dbdc023` 入口链式组（mieru 入口，节点端暂未升级，组为空）、后台服务器机器列表折叠已吊销机器、链式审计动作中文名。已部署、健康通过；链式业务与客户端实测未做。 |
+| 库版本 | 158（00157 访问请求关联；00158 链式组 chain_groups/chain_members 与 servers.role）；此前 156（00156 `guard_gateway_history.user_id` 外键改 RESTRICT）；此前 153（00147–00149 分销；00150 分销商专属折扣列；00151 拦截报告开关与告警溯源列；00152 `guard_events (token_hash, at)` 部分索引；00153 `node_defense_own_sources`）；154（00154 `integrity_checks` 加确认三列）；155（`guard_gateway_history`及批次撤回/用户清理函数）；另有运维加的 `monitoring` schema 放 pg_stat_statements（不归迁移管） |
 | 封国内机房 | 策略仍是「仅观察」；风险等级 3（观察 11 / 30 天）；会被封的（把握高的云厂商）来源 5 个：1 个是自家服务器，4 个只靠 7 天自动豁免：阿里云 123.57、华为云 124.70 天天连（不是我们的机器，用户 11-14 说明），阿里云 47.123、腾讯云 129.204 只连过 1 次；其余 23 个把握中的不在封禁范围里；「自己的机器」0 条 |
-| 回滚件 | `<AT-PANEL>:/opt/pandora/bin/pandora.prev` 对应 `c6dc530b`，哈希前缀 `c624ab065b755f8c`。 |
+| 回滚件 | `<AT-PANEL>:/opt/pandora/bin/pandora.prev` 对应 `f1ce3ba2`，哈希前缀 `51359e5e7fc0665d`；升级前库备份 `/var/backups/pandora/pre-upgrade-20261119-070425.dump`（含两个迁移，回退程序须同时按迁移 Down 处理，先问）。 |
 | 慢查询统计 | 11-14 起开着 pg_stat_statements：`/etc/postgresql/18/main/conf.d/pg-stat-statements.conf`（只这一行预加载，产品的 `postgresql-pandora.conf` 仍没装）＋ 库里 `monitoring.pg_stat_statements`；查：`sudo -u postgres psql -p 5440 -d pandora -c "SELECT calls, round(total_exec_time) ms, left(query,80) FROM monitoring.pg_stat_statements ORDER BY total_exec_time DESC LIMIT 20"`；撤销：`DROP EXTENSION pg_stat_statements; DROP SCHEMA monitoring;` 删文件后重启 postgresql@18-main |
 | 拦截报告 | 已上线，**开关关着**（防御设置「拉取额度与自动封禁」卡里「名单拦下真实订阅时出拦截报告」）；防御处置方式是拦截模式 |
 | 运维文件 | `configure-app-role.sql` 已同步8818063bb，`bootstrap.sh`与随包版本一致；其他10个运维文件漂移仅报告、未替换 |
