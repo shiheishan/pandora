@@ -8,7 +8,9 @@ import { KvList, KvRow } from '../../kit'
 import { caseSchema, type AccountProfile, type IPProfile } from './behaviorSchemas'
 import { useAccountProfile, useIPProfile } from './behaviorQueries'
 import { CASE_STATUS, evidenceText, NET_KIND, VERDICT_NAME } from './behaviorLogic'
+import { clientFamilyLabel, fetchResultLabel } from '../security/trace'
 import { LoginSourcesCard, NodeIPCard, NodeUsageCards } from './NodeSideCards'
+import { RequestNumber } from '../security/RequestNumber'
 import { reasonLabel } from './logic'
 import { useFailure, useInvalidateGuard } from './queries'
 import css from './guard.module.css'
@@ -56,7 +58,7 @@ function IPBody({ p, onOpen }: { p: IPProfile; onOpen: (t: ProfileTarget) => voi
         <KvRow label="首次 / 最近">{p.first ? formatDateTime(p.first) : '—'} / {p.last ? formatDateTime(p.last) : '—'}</KvRow>
         <KvRow label="名单">{p.listed || '不在名单里'}</KvRow>
       </KvList>
-      <Card title="用过它的账号" subtitle="点邮箱看这个账号的全部来源" flush>
+      <Card title="拉取记录关联的账号" subtitle="账号是订阅属主，不一定是使用者；点邮箱看该账号的来源" flush>
         <Table<IPProfile['accounts'][number]>
           label="来源上的账号"
           rows={p.accounts}
@@ -82,17 +84,17 @@ function GatewayHistoryCard({ rows, onOpen }: { rows: IPProfile['gateway_history
   return <Card title="七七云网关历史" subtitle="只读归档，不参与当前风控" flush>
     <Table label="IP 网关历史" rows={rows} rowKey={(r) => r.source_id} columns={[
       { key: 'at', header: '时间', width: '140px', render: (r) => <span className={css.mono}>{formatDateTime(r.at)}</span> },
-      { key: 'kind', header: '类型', width: '90px', render: (r) => r.kind },
+      { key: 'kind', header: '类型', width: '80px', hideOnMobile: true, render: (r) => r.kind },
       { key: 'account', header: '账号', render: (r) => r.user_id ? <button type="button" className={css.link} onClick={() => onOpen({ kind: 'account', key: r.user_id! })}>查看账号</button> : '未关联' },
-      { key: 'summary', header: '记录', render: (r) => r.summary },
+      { key: 'summary', header: '记录', render: (r) => <>{r.summary}<RequestNumber id={r.request_id} /></> },
     ]} />
   </Card>
 }
 
 function EventList({ events }: { events: IPProfile['events'] }) {
   const columns: TableColumn<IPProfile['events'][number]>[] = [
-    { key: 'at', header: '时间', width: '140px', render: (e) => <span className={css.mono}>{formatDateTime(e.at)}</span> },
-    { key: 'reason', header: '原因', render: (e) => reasonLabel(e.reason) },
+    { key: 'at', header: '时间', hideOnMobile: true, width: '140px', render: (e) => <span className={css.mono}>{formatDateTime(e.at)}</span> },
+    { key: 'reason', header: '原因', render: (e) => <>{reasonLabel(e.reason)}<small className="m-only">{formatDateTime(e.at)}</small><RequestNumber id={e.request_id} /></> },
   ]
   return (
     <Card title="防御事件" subtitle="最近 30 天" flush>
@@ -182,6 +184,14 @@ function AccountBody({ p, onOpen }: { p: AccountProfile; onOpen: (t: ProfileTarg
       {p.node && <NodeUsageCards node={p.node} onOpen={onOpen} />}
       {p.gateway_history.length > 0 && <GatewayHistoryCard rows={p.gateway_history} onOpen={onOpen} />}
       {p.logins.length > 0 && <LoginSourcesCard logins={p.logins} />}
+      <Card title="最近订阅拉取" subtitle="最多 30 条；记录的是服务端结果，不代表客户端已收到" flush>
+        <Table label="账号最近订阅拉取" rows={p.recent} rowKey={(r) => `${r.at}-${r.ip}-${r.request_id ?? ''}`} columns={[
+          { key: 'at', header: '时间', width: '140px', hideOnMobile: true, render: (r) => <span className={css.mono}>{formatDateTime(r.at)}</span> },
+          { key: 'ip', header: '来源 IP', render: (r) => <><span className={css.mono}>{r.ip || '—'}</span><small className="m-only">{formatDateTime(r.at)}</small></> },
+          { key: 'family', header: '客户端', hideOnMobile: true, render: (r) => clientFamilyLabel(r.family) || '—' },
+          { key: 'result', header: '拉取结果', render: (r) => <>{fetchResultLabel(r.result)}<small className="m-only">{clientFamilyLabel(r.family) || '—'}</small><RequestNumber id={r.request_id} /></> },
+        ]} />
+      </Card>
       <Card title="每日拉取" subtitle="最近 31 天" flush>
         <Table<AccountProfile['daily'][number]>
           label="每日拉取"

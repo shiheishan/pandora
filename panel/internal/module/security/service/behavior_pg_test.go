@@ -39,6 +39,9 @@ type fakeBehavior struct {
 	facts []AccountFact
 }
 
+func (f *fakeBehavior) FetchByRequestID(context.Context, string, int) ([]RequestFetch, error) {
+	return nil, nil
+}
 func (f *fakeBehavior) FetchRows(context.Context, time.Time, int) ([]FetchRow, error) {
 	return f.rows, nil
 }

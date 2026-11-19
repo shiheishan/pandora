@@ -22,8 +22,9 @@ func TestHitEventsAndOwnersPG(t *testing.T) {
 	e.svc.UseBlockedSubs(&blockSubs{valid: map[string]BlockedSub{known: {UserID: owner}}})
 
 	base := time.Date(2026, 11, 13, 8, 0, 0, 0, time.UTC)
+	id := uuid.NewString()
 	rows := []model.Event{
-		{At: base.Add(4 * time.Minute), Scope: ScopeSubscription, Verdict: VerdictBlocked, Reason: ReasonIPDeny, IP: "198.51.100.61", UserAgent: "clash", TokenHash: known},
+		{RequestID: &id, At: base.Add(4 * time.Minute), Scope: ScopeSubscription, Verdict: VerdictBlocked, Reason: ReasonIPDeny, IP: "198.51.100.61", UserAgent: "clash", TokenHash: known},
 		{At: base.Add(3 * time.Minute), Scope: ScopeSubscription, Verdict: VerdictWouldBlock, Reason: ReasonIPDeny, IP: "198.51.100.61", TokenHash: known},
 		{At: base.Add(2 * time.Minute), Scope: ScopeSubscription, Verdict: VerdictHoneypot, Reason: "score_honeypot", IP: "198.51.100.62", TokenHash: unknown},
 		{At: base.Add(1 * time.Minute), Scope: ScopeSite, Verdict: VerdictChallenged, Reason: ReasonRateIP, IP: "198.51.100.63"},
@@ -45,6 +46,9 @@ func TestHitEventsAndOwnersPG(t *testing.T) {
 	}
 	if len(mine) != 3 || mine[0].Verdict != VerdictBlocked || mine[1].Verdict != VerdictHoneypot || mine[2].Verdict != VerdictChallenged {
 		t.Fatalf("只并真拦下的三种、按时间倒序：%+v", mine)
+	}
+	if mine[0].RequestID == nil || *mine[0].RequestID != id || mine[1].RequestID != nil || mine[2].RequestID != nil {
+		t.Fatalf("样本编号不能和无编号的处置混淆：%+v", mine)
 	}
 	if mine[0].UserID == nil || *mine[0].UserID != owner || mine[1].UserID != nil || mine[2].UserID != nil {
 		t.Fatalf("令牌主人标错：%+v", mine)

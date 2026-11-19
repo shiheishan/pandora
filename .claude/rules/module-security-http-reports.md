@@ -20,6 +20,8 @@ paths:
 ## 网关历史归档
 - `guard_gateway_history`（00155）归 security，只保存净化后的七七云历史；证据加密、只追加、按来源编号幂等，同编号内容不同拒绝覆盖。历史不参与实时统计、评分、名单或自动封禁；用户彻底删除会清其已关联归档。`user_id` 外键是 RESTRICT（00156）：只追加表不能用 SET NULL / CASCADE，外键动作会触发语句级 `deny_mutation`，连带任何删用户都失败。
 - `GET v1/guard/gateway-history` 只要后台登录，收 kind/ip/user_id/anonymous/limit/offset，返回 rows/total/summary；summary 是全档四类来源、关联/未关联记录数与去重账号数，不受筛选和分页影响。anonymous 只收 all/loopback/private/unknown/identity_unknown（最后一类=未关联但来源已记录），都要求 user_id IS NULL；这是现状分类，不推断原始匿名原因。行带原始时间、身份（可空）、来源质量、摘要、解封证据与内容 SHA256。导入与按批次撤回仅本机 `admin gateway-history`，不开放 HTTP 写口；撤回函数登记运行角色白名单。
+- `source_id` 标识归档记录，`user_id` 是原记录关联的账号，可空的 `request_id` 才用于核对请求。导入的编号规范成小写；无编号时沿用旧摘要字节，后台响应显式返回 `request_id: null`，不按时间、IP 或尾号补号。网关放行不等于订阅已生成或客户端已收到。
+- 后台只读 `GET v1/guard/request-lookup?request_id=<完整 UUID>`：两来源独立按小写全号精确读取，各返回最近 20 条与 `has_more`，不做全档计数。只从匹配归档的证据提取明确的白名单 `action`；缺失或不识别回 `null`，不回传自由文本、摘要或原始证据。拉取由 subscription 读凭据属主、订阅份/凭据编号、家族、格式、结果和运维标记，不解封原始 UA/IP 或令牌。任一来源读取失败整次报错；只比全号，不按 IP、属主、尾号或时间补配，不认定身份和送达。
 - 回环保留原记录但不进入来源命中排行与拉取行为关联，IP 画像拒绝用回环关联账号；不得因此豁免限流或鉴权，运维仍只认 Ops 标记。
 
 ## 防御中心：探测路径（V-75，2026-11-04，迁移 00091）

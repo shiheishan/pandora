@@ -265,13 +265,14 @@ type profileUserResponse struct {
 }
 
 type profileFetchResponse struct {
-	IP     string    `json:"ip"`
-	UA     string    `json:"ua"`
-	Family string    `json:"family"`
-	Result string    `json:"result"`
-	Format string    `json:"format"`
-	At     time.Time `json:"at"`
-	Ops    bool      `json:"ops,omitempty"`
+	IP        string    `json:"ip"`
+	RequestID *string   `json:"request_id"`
+	UA        string    `json:"ua"`
+	Family    string    `json:"family"`
+	Result    string    `json:"result"`
+	Format    string    `json:"format"`
+	At        time.Time `json:"at"`
+	Ops       bool      `json:"ops,omitempty"`
 }
 
 // accessLogResponse 是访问明细列表。
@@ -283,6 +284,7 @@ type accessLogResponse struct {
 type accessLogItem struct {
 	Category        string    `json:"category"`
 	Action          string    `json:"action,omitempty"`
+	RequestID       *string   `json:"request_id"`
 	UserID          string    `json:"user_id,omitempty"`
 	UserEmail       string    `json:"user_email,omitempty"`
 	TargetUserID    string    `json:"target_user_id,omitempty"`
@@ -383,7 +385,7 @@ func profileFrom(p service.UserProfile) userProfileResponse {
 	fetches := make([]profileFetchResponse, 0, len(p.Fetches))
 	for _, f := range p.Fetches {
 		fetches = append(fetches, profileFetchResponse{
-			IP: f.IP, UA: f.UserAgent, Family: f.Family, Result: f.Result, Format: f.Format, At: f.At, Ops: f.Ops,
+			IP: f.IP, RequestID: f.RequestID, UA: f.UserAgent, Family: f.Family, Result: f.Result, Format: f.Format, At: f.At, Ops: f.Ops,
 		})
 	}
 	return userProfileResponse{
@@ -431,6 +433,7 @@ func accessItemFrom(it service.AccessItem) accessLogItem {
 	row := accessLogItem{
 		Category:    it.Category,
 		Action:      it.Action,
+		RequestID:   it.RequestID,
 		UserEmail:   it.UserEmail,
 		IP:          it.IP,
 		Geo:         it.Geo,

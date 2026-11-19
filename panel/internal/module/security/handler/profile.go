@@ -91,12 +91,13 @@ type geoDTO struct {
 }
 
 type gatewayHistoryRefDTO struct {
-	SourceID string     `json:"source_id"`
-	Kind     string     `json:"kind"`
-	At       time.Time  `json:"at"`
-	UserID   *uuid.UUID `json:"user_id"`
-	IP       string     `json:"ip"`
-	Summary  string     `json:"summary"`
+	SourceID  string     `json:"source_id"`
+	RequestID *string    `json:"request_id"`
+	Kind      string     `json:"kind"`
+	At        time.Time  `json:"at"`
+	UserID    *uuid.UUID `json:"user_id"`
+	IP        string     `json:"ip"`
+	Summary   string     `json:"summary"`
 }
 
 type ipProfileResponse struct {
@@ -133,7 +134,7 @@ func timePtr(t time.Time) *time.Time {
 }
 
 func eventToDTO(e service.Event) eventDTO {
-	d := eventDTO{ID: e.ID, At: e.At, Scope: e.Scope, Verdict: e.Verdict, Reason: e.Reason, IP: e.IP, UserAgent: e.UserAgent, TokenHash: e.TokenHash, Detail: e.Detail, UserID: e.UserID, Email: e.Email}
+	d := eventDTO{ID: e.ID, RequestID: e.RequestID, At: e.At, Scope: e.Scope, Verdict: e.Verdict, Reason: e.Reason, IP: e.IP, UserAgent: e.UserAgent, TokenHash: e.TokenHash, Detail: e.Detail, UserID: e.UserID, Email: e.Email}
 	if len(d.TokenHash) > 12 {
 		d.TokenHash = d.TokenHash[:12]
 	}
@@ -153,7 +154,7 @@ func (h *Handler) ipProfile(c *gin.Context) {
 		out.Accounts = append(out.Accounts, ipAccountDTO(a))
 	}
 	for _, x := range p.GatewayHistory {
-		out.GatewayHistory = append(out.GatewayHistory, gatewayHistoryRefDTO{SourceID: x.SourceID, Kind: x.Kind, At: x.At, UserID: x.UserID, IP: x.IP, Summary: x.Summary})
+		out.GatewayHistory = append(out.GatewayHistory, gatewayHistoryRefDTO{SourceID: x.SourceID, RequestID: x.RequestID, Kind: x.Kind, At: x.At, UserID: x.UserID, IP: x.IP, Summary: x.Summary})
 	}
 	for _, d := range p.Daily {
 		out.Daily = append(out.Daily, dayCountDTO(d))
@@ -173,6 +174,7 @@ type accountIPDTO struct {
 
 type recentFetchDTO struct {
 	At        time.Time `json:"at"`
+	RequestID *string   `json:"request_id"`
 	IP        string    `json:"ip"`
 	UserAgent string    `json:"user_agent"`
 	Family    string    `json:"family"`
@@ -232,10 +234,10 @@ func (h *Handler) accountProfile(c *gin.Context) {
 		out.Daily = append(out.Daily, pullDayDTO(x))
 	}
 	for _, x := range p.Recent {
-		out.Recent = append(out.Recent, recentFetchDTO{At: x.At, IP: x.IP, UserAgent: x.UserAgent, Family: x.Family, Result: x.Result})
+		out.Recent = append(out.Recent, recentFetchDTO{At: x.At, RequestID: x.RequestID, IP: x.IP, UserAgent: x.UserAgent, Family: x.Family, Result: x.Result})
 	}
 	for _, x := range p.GatewayHistory {
-		out.GatewayHistory = append(out.GatewayHistory, gatewayHistoryRefDTO{SourceID: x.SourceID, Kind: x.Kind, At: x.At, UserID: x.UserID, IP: x.IP, Summary: x.Summary})
+		out.GatewayHistory = append(out.GatewayHistory, gatewayHistoryRefDTO{SourceID: x.SourceID, RequestID: x.RequestID, Kind: x.Kind, At: x.At, UserID: x.UserID, IP: x.IP, Summary: x.Summary})
 	}
 	httpx.OK(c, out)
 }

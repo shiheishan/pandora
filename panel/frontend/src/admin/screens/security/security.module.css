@@ -85,12 +85,19 @@
   white-space: nowrap;
 }
 
+.correlation {
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-caption);
+  white-space: nowrap;
+}
+
 /* ---- 审计日志表格 -------------------------------------------------------- */
 .auditTableHost {
   min-width: 0;
 }
 
-/* 桌面七列定宽，窄于 880 时表格内横向滚动 */
+/* 桌面八列定宽，窄于 880 时表格内横向滚动 */
 @media (min-width: 640px) {
   .auditTableHost table {
     table-layout: fixed;
@@ -297,10 +304,10 @@ tr[aria-expanded='true'] .chevron {
 .logRow {
   display: grid;
   /* 时间列放得下跨天的「MM-DD HH:mm:ss」（等宽 12px 约 101px）；当天只有 HH:mm:ss */
-  grid-template-columns: 104px 64px 72px minmax(0, 240px) minmax(0, 1fr);
+  grid-template-columns: 104px 64px 72px minmax(0, 220px) minmax(0, 1fr);
   align-items: center;
   gap: 12px;
-  height: 38px;
+  min-height: 38px;
   padding: 0 16px;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
@@ -319,8 +326,11 @@ tr[aria-expanded='true'] .chevron {
     padding: 8px 16px;
   }
 
-  .logAccount {
+  .logRow .logAccount {
     grid-column: 1 / -1;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
   }
 }
 
@@ -370,15 +380,34 @@ tr[aria-expanded='true'] .chevron {
 }
 
 .logAccount {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   min-width: 0;
+  color: var(--text);
+}
+
+.logAccountText {
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text);
 }
 
 .logAction {
   color: var(--text-3);
+}
+
+.logCorrelation {
+  flex: none;
+  max-width: 100%;
+}
+
+.logAccount:has(details[open]) {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
 }
 
 .term {

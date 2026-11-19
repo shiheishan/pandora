@@ -59,6 +59,7 @@ type OpsFetchFilter struct {
 // OpsFetchRow 是一次订阅拉取（repo 层）。
 type OpsFetchRow struct {
 	UserID    *uuid.UUID `gorm:"column:user_id"`
+	RequestID *string    `gorm:"column:request_id"`
 	IPEnc     []byte     `gorm:"column:ip_enc"`
 	UAEnc     []byte     `gorm:"column:ua_enc"`
 	UAFamily  string     `gorm:"column:ua_family"`
@@ -149,7 +150,7 @@ func (r *Repo) OpsFetches(ctx context.Context, f OpsFetchFilter) ([]OpsFetchRow,
 		return []OpsFetchRow{}, nil
 	}
 	q := `
-		SELECT s.user_id, f.ip_enc, f.ua_enc, f.ua_family, f.result,
+		SELECT s.user_id, f.request_id, f.ip_enc, f.ua_enc, f.ua_family, f.result,
 		       COALESCE(f.format, '') AS format, f.fetched_at, f.ops
 		  FROM subscription_fetch_log f
 		  LEFT JOIN subscriptions s ON s.id = f.subscription_id
@@ -187,7 +188,7 @@ func (r *Repo) OpsFetches(ctx context.Context, f OpsFetchFilter) ([]OpsFetchRow,
 func (r *Repo) OpsUserFetches(ctx context.Context, userID uuid.UUID, limit int) ([]OpsFetchRow, error) {
 	var out []OpsFetchRow
 	err := r.d.Conn(ctx).Raw(`
-		SELECT c.user_id, f.ip_enc, f.ua_enc, f.ua_family, f.result,
+		SELECT c.user_id, f.request_id, f.ip_enc, f.ua_enc, f.ua_family, f.result,
 		       COALESCE(f.format, '') AS format, f.fetched_at, f.ops
 		  FROM subscription_fetch_log f
 		  JOIN subscription_credentials c ON c.id = f.credential_id

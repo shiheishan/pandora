@@ -163,6 +163,7 @@ func (s *Service) opsFetchRowsToRecords(rows []repo.OpsFetchRow) []identitysvc.F
 	for i, r := range rows {
 		out[i] = identitysvc.FetchRecord{
 			UserID:    r.UserID,
+			RequestID: r.RequestID,
 			IP:        s.openFetchLogField(r.IPEnc),
 			UserAgent: s.openFetchLogField(r.UAEnc),
 			Family:    r.UAFamily,

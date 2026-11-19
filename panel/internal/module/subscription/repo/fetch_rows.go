@@ -12,24 +12,49 @@ import (
 
 // FetchRowRec 是一条拉取日志加上它所属的用户（没认证成功的失败行没有用户）。
 type FetchRowRec struct {
-	At       time.Time  `gorm:"column:at"`
-	IPEnc    []byte     `gorm:"column:ip_enc"`
-	UAEnc    []byte     `gorm:"column:ua_enc"`
-	UAFamily string     `gorm:"column:ua_family"`
-	Result   string     `gorm:"column:result"`
-	UserID   *uuid.UUID `gorm:"column:user_id"`
+	At        time.Time  `gorm:"column:at"`
+	RequestID *string    `gorm:"column:request_id"`
+	IPEnc     []byte     `gorm:"column:ip_enc"`
+	UAEnc     []byte     `gorm:"column:ua_enc"`
+	UAFamily  string     `gorm:"column:ua_family"`
+	Result    string     `gorm:"column:result"`
+	UserID    *uuid.UUID `gorm:"column:user_id"`
 }
 
 // FetchRows 取 since 之后最近的 limit 行（时间从新到旧）。
 func (r *Repo) FetchRows(ctx context.Context, since time.Time, limit int) ([]FetchRowRec, error) {
 	var rows []FetchRowRec
 	err := r.d.Conn(ctx).Raw(`
-SELECT f.fetched_at AS at, f.ip_enc, f.ua_enc, f.ua_family, f.result, c.user_id
+SELECT f.fetched_at AS at, f.request_id, f.ip_enc, f.ua_enc, f.ua_family, f.result, c.user_id
   FROM subscription_fetch_log f
   LEFT JOIN subscription_credentials c ON c.id = f.credential_id
  WHERE f.fetched_at > ? AND NOT f.ops
  ORDER BY f.fetched_at DESC
  LIMIT ?`, since, limit).Scan(&rows).Error
+	return rows, mapErr(err)
+}
+
+// RequestFetchRec 是管理员精确查询的白名单投影，不读原始 IP、UA、哈希或令牌。
+type RequestFetchRec struct {
+	ID                                   uuid.UUID
+	At                                   time.Time
+	UserID, SubscriptionID, CredentialID *uuid.UUID
+	UAFamily, Result                     string
+	Format                               *string
+	Ops                                  bool
+}
+
+// FetchByRequestID 列出同一全号的独立拉取，包含运维行；未识别凭据的失败不借用别的行认人。
+func (r *Repo) FetchByRequestID(ctx context.Context, id string, limit int) ([]RequestFetchRec, error) {
+	var rows []RequestFetchRec
+	err := r.d.Conn(ctx).Raw(`
+SELECT f.id, f.fetched_at AS at, c.user_id, f.subscription_id, f.credential_id,
+       f.ua_family, f.result, f.format, f.ops
+  FROM subscription_fetch_log f
+  LEFT JOIN subscription_credentials c ON c.id = f.credential_id
+ WHERE f.request_id = ?
+ ORDER BY f.fetched_at DESC, f.id
+ LIMIT ?`, id, limit).Scan(&rows).Error
 	return rows, mapErr(err)
 }
 
@@ -88,7 +113,7 @@ SELECT s.user_id, min(s.created_at) AS created_at, bool_or(s.status = 'active') 
 func (r *Repo) FetchRowsByIPHash(ctx context.Context, ipHashHex string, since time.Time, limit int) ([]FetchRowRec, error) {
 	var rows []FetchRowRec
 	err := r.d.Conn(ctx).Raw(`
-SELECT f.fetched_at AS at, f.ip_enc, f.ua_enc, f.ua_family, f.result, c.user_id
+SELECT f.fetched_at AS at, f.request_id, f.ip_enc, f.ua_enc, f.ua_family, f.result, c.user_id
   FROM subscription_fetch_log f
   LEFT JOIN subscription_credentials c ON c.id = f.credential_id
  WHERE f.ip_hash = decode(?, 'hex') AND f.fetched_at > ? AND NOT f.ops
@@ -101,7 +126,7 @@ SELECT f.fetched_at AS at, f.ip_enc, f.ua_enc, f.ua_family, f.result, c.user_id
 func (r *Repo) FetchRowsByUser(ctx context.Context, userID uuid.UUID, since time.Time, limit int) ([]FetchRowRec, error) {
 	var rows []FetchRowRec
 	err := r.d.Conn(ctx).Raw(`
-SELECT f.fetched_at AS at, f.ip_enc, f.ua_enc, f.ua_family, f.result, c.user_id
+SELECT f.fetched_at AS at, f.request_id, f.ip_enc, f.ua_enc, f.ua_family, f.result, c.user_id
   FROM subscription_credentials c
   JOIN subscription_fetch_log f ON f.credential_id = c.id
  WHERE c.user_id = ? AND f.fetched_at > ? AND NOT f.ops

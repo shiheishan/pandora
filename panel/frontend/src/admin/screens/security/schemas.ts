@@ -11,6 +11,7 @@ export type Outcome = (typeof OUTCOMES)[number]
 
 const auditEventSchema = z.object({
   id: z.string(),
+  request_id: z.string().nullable(),
   occurred_at: z.string(),
   actor_kind: z.enum(ACTOR_KINDS),
   actor_email: z.string().nullable(),
@@ -42,6 +43,7 @@ export type AccessCategory = (typeof ACCESS_CATEGORIES)[number]
 const accessItemSchema = z.object({
   category: z.enum(ACCESS_CATEGORIES),
   action: z.string().optional(),
+  request_id: z.string().nullable(),
   user_id: z.string().optional(),
   user_email: z.string().optional(),
   /** 仅匿名的登录失败（user.login_failed）才有，是被试登的账号（审计对象） */

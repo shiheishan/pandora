@@ -59,6 +59,7 @@ func (Settings) TableName() string { return "guard_settings" }
 // Event 是 guard_events 的一行（只有被拦与本应被拦的请求）。
 type Event struct {
 	ID        uuid.UUID `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
+	RequestID *string   `gorm:"column:request_id"`
 	At        time.Time `gorm:"column:at"`
 	Scope     string    `gorm:"column:scope"`
 	Verdict   string    `gorm:"column:verdict"`

@@ -73,6 +73,9 @@ func TestWriteSubjectIsActorAdmin(t *testing.T) {
 	if total != 1 || len(rows) != 1 {
 		t.Fatalf("list total=%d len=%d", total, len(rows))
 	}
+	if rows[0].RequestID == nil || *rows[0].RequestID != ridStr {
+		t.Fatalf("审计列表请求编号 %v，期望 %s", rows[0].RequestID, ridStr)
+	}
 	if rows[0].SourceIP == nil || *rows[0].SourceIP != "203.0.113.7" {
 		t.Fatalf("source_ip %v", rows[0].SourceIP)
 	}

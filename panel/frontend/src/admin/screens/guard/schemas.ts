@@ -59,6 +59,7 @@ export const addRulesResponse = z.object({ added: z.number().int(), existing: z.
 
 const eventSchema = z.object({
   id: z.string(),
+  request_id: z.string().nullable(),
   at: z.string(),
   scope: z.enum(['subscription', 'site']),
   verdict: z.enum(['would_block', 'blocked', 'observe', 'would_honeypot', 'honeypot', 'challenged']),

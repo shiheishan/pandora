@@ -12,6 +12,7 @@ import (
 // FetchRow 是一条订阅拉取日志的明文视图（没认证成功的失败行 UserID 为 nil）。
 type FetchRow struct {
 	At        time.Time
+	RequestID *string
 	IP        string
 	UserAgent string
 	Family    string
@@ -39,6 +40,7 @@ type AccountFact struct {
 // BehaviorSource 提供拉取日志逐行、每日汇总和账号事实；subscription 经 app 的适配器满足。
 type BehaviorSource interface {
 	ProfileSource
+	FetchByRequestID(ctx context.Context, id string, limit int) ([]RequestFetch, error)
 	FetchRows(ctx context.Context, since time.Time, limit int) ([]FetchRow, error)
 	FetchDaily(ctx context.Context, from, to time.Time) ([]DailyRow, error)
 	AccountFacts(ctx context.Context, usedSince time.Time) ([]AccountFact, error)

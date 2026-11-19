@@ -8,7 +8,7 @@ export const HISTORY_KINDS = [
 export const gatewayHistoryResponse = z.object({
   summary: z.object({ total: z.number().int(), recorded: z.number().int(), loopback: z.number().int(), private: z.number().int(), unknown: z.number().int(), linked: z.number().int(), anonymous: z.number().int(), accounts: z.number().int() }),
   rows: z.array(z.object({
-    source_id: z.string(), batch_id: z.string(), kind: z.string(), at: z.string(),
+    source_id: z.string(), batch_id: z.string(), request_id: z.string().nullable(), kind: z.string(), at: z.string(),
     user_id: z.string().nullable(), email: z.string(), ip: z.string(),
     source_quality: z.enum(['recorded', 'loopback', 'private', 'unknown']),
     summary: z.string(), evidence: z.record(z.string(), z.unknown()), sha256: z.string(),
@@ -25,12 +25,21 @@ export function sourceQuality(ip: string): 'recorded' | 'loopback' | 'unknown' {
   return 'recorded'
 }
 
+/** 只处理展示副本。归档原文和参与 SHA256 的字节不变；嵌套对象、数组也可能带 UA。 */
+export function gatewayEvidenceText(evidence: GatewayHistoryRow['evidence']): string {
+  return JSON.stringify(evidence, (key, value: unknown) => {
+    const field = key.toLowerCase().replace(/[-_\s]/g, '')
+    return field === 'ua' || field === 'rawua' || field === 'useragent' || field === 'rawuseragent' ? '（已隐藏原始 UA）' : value
+  }, 2)
+}
+
 export const ANONYMOUS_FILTERS = [
   ['', '全部身份'], ['all', '全部未关联记录'], ['loopback', '未关联 · 回环来源'], ['private', '未关联 · 私有来源'], ['unknown', '未关联 · 未记录来源'], ['identity_unknown', '未关联 · 来源已记录'],
 ] as const
 
 export function sourceText(ip: string, quality: 'recorded' | 'loopback' | 'private' | 'unknown' = sourceQuality(ip)): string {
   if (quality === 'loopback') return `${ip} · 回环，真实来源未记录`
-  if (!ip) return '真实来源未记录'
+  if (!ip || quality === 'unknown') return '真实来源未记录'
+  if (quality === 'private') return `${ip} · 私有 / 内网来源`
   return ip
 }

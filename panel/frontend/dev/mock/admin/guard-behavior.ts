@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { MockContext, MockModule } from '../types.ts'
-import { recordAdminAudit } from './security.ts'
+import { gatewayRefs } from './gateway-history.ts'
+import { guardEventsByIP } from './guard.ts'
+import { recentAccountFetches, recordAdminAudit } from './security.ts'
 import { userStore } from './users.ts'
 
 // ---------------------------------------------------------------------------
@@ -248,8 +250,8 @@ export const guardBehavior: MockModule = {
         accounts: users.slice(0, 2).map((u) => ({ user_id: u.id, email: u.email, pulls: 20, last: iso(3_600_000), verdict: verdicts.find((v) => v.user_id === u.id)?.verdict ?? '' })),
         families: [{ name: 'clash', n: 40 }],
         daily: [{ day: '2026-11-02', n: 20 }],
-        events: [],
-        gateway_history: [{ source_id: 'qiqiyun:request:1', kind: 'request', at: iso(DAY), user_id: null, ip, summary: '历史订阅请求' }],
+        events: guardEventsByIP(ip),
+        gateway_history: gatewayRefs('ip', ip),
         listed: '',
         owner: ip.startsWith('198.51.100') ? '示例省示例市 示例大学计算中心' : '',
         geo: ip.startsWith('198.51.100') ? { country: '中国', region: '示例省', city: '示例市', isp: '教育网', display: '中国 示例省 示例市 教育网' } : ip.includes(':') ? { country: '示例国', region: 'Example State', city: 'Example City', isp: 'Example Hosting Ltd', display: '示例国 Example State Example City Example Hosting Ltd' } : { country: '', region: '', city: '', isp: '', display: '' },
@@ -273,8 +275,8 @@ export const guardBehavior: MockModule = {
         ips: [{ ip: '203.0.113.45', net, pulls: 30, last: iso(3_600_000) }],
         families: [{ name: 'clash', n: 30 }],
         daily: [{ day: '2026-11-02', pulls: 30, failures: 0, ips: 6 }],
-        recent: [],
-        gateway_history: [{ source_id: 'qiqiyun:request:2', kind: 'request', at: iso(DAY), user_id: u.id, ip: '203.0.113.45', summary: '历史订阅请求' }],
+        recent: recentAccountFetches(u.id),
+        gateway_history: gatewayRefs('user_id', u.id),
         node: {
           days: [
             { day: '2026-11-02', devices: 3, nodes: 2, bytes: 5_368_709_120 },

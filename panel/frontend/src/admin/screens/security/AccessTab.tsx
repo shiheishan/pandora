@@ -26,6 +26,7 @@ import {
   type AccessTone,
   type AccessView,
 } from './logic'
+import { RequestNumber } from './RequestNumber'
 import { useAccessLog } from './queries'
 import type { AccessItem } from './schemas'
 import css from './security.module.css'
@@ -168,7 +169,7 @@ export function AccessTab() {
   )
 }
 
-/** 一行事件（样稿 .lg）：时间、分类、结果、IP、账号 · 动作 */
+/** 一行事件（样稿 .lg）：时间、分类、结果、IP、账号 · 动作 · 请求关联 */
 function AccessRow({ item, picked, onPick }: { item: AccessItem; picked: boolean; onPick: (ip: string) => void }) {
   const acc = accessAccount(item)
   const actionText = item.action ? actionLabel(item.action) : null
@@ -195,24 +196,15 @@ function AccessRow({ item, picked, onPick }: { item: AccessItem; picked: boolean
         {ipCell.ip}
         {ipCell.geo && <span className={css.logGeo}> · {ipCell.geo}</span>}
       </span>
-      <span role="cell" className={css.logAccount}>
-        {acc.prefix && <span className={css.logAction}>{acc.prefix}</span>}
-        {acc.userId ? (
-          <a className={css.logLink} href={href(`/users/list/${encodeURIComponent(acc.userId)}`)}>
-            {acc.label}
-          </a>
-        ) : (
-          acc.label
-        )}
-        {actionText && (
-          <span className={css.logAction}>
-            {' · '}
-            {actionText}
-            {actionText !== item.action && <span className={css.logCode}>{item.action}</span>}
-          </span>
-        )}
-        {item.reason && <span className={css.logAction}>{` · ${guardReasonLabel(item.reason)}`}</span>}
-      </span>
+      <div role="cell" className={css.logAccount}>
+        <span className={css.logAccountText}>
+          {acc.prefix && <span className={css.logAction}>{acc.prefix}</span>}
+          {acc.userId ? <a className={css.logLink} href={href(`/users/list/${encodeURIComponent(acc.userId)}`)}>{acc.label}</a> : acc.label}
+          {actionText && <span className={css.logAction}> · {actionText}{actionText !== item.action && <span className={css.logCode}>{item.action}</span>}</span>}
+          {item.reason && <span className={css.logAction}>{` · ${guardReasonLabel(item.reason)}`}</span>}
+        </span>
+        <div className={css.logCorrelation}><RequestNumber id={item.request_id} /></div>
+      </div>
     </div>
   )
 }

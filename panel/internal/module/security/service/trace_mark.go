@@ -10,6 +10,7 @@ import (
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
 	"github.com/aegispanel/aegis/internal/module/security/model"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
+	"github.com/aegispanel/aegis/internal/pkg/reqmeta"
 )
 
 // 水印溯源：管理员粘贴一段被转贴的订阅内容，按里面的标记查回是哪份凭据、哪个账号。
@@ -45,7 +46,7 @@ func (s *Service) RequireIPv4() bool { return s.snap.Load().requireIPv4 }
 // RejectIPv6 记一次 IPv6 来源被拒（网站范围、已拦、原因 ipv6_rejected），防御总览的原因分布和命中趋势里能看到被拒次数，
 // 用来判断这条规则挡掉了多少人。已登录用户的每个请求都会被拒，所以只有 event 为真（登录、注册这类尝试）才另记一条事件；
 // 计数不进「每小时命中数告警」，免得一条常开的规则把告警刷出来。
-func (s *Service) RejectIPv6(ip, userAgent string, event bool) {
+func (s *Service) RejectIPv6(ctx context.Context, ip, userAgent string, event bool) {
 	hour := s.clock().Truncate(time.Hour).Unix()
 	s.mu.Lock()
 	s.counters[counterKey{hour, ScopeSite, VerdictBlocked, ReasonIPv6Rejected}]++
@@ -56,7 +57,7 @@ func (s *Service) RejectIPv6(ip, userAgent string, event bool) {
 	if len(userAgent) > maxUALen {
 		userAgent = userAgent[:maxUALen]
 	}
-	s.enqueueEvent(model.Event{At: s.clock(), Scope: ScopeSite, Verdict: VerdictBlocked, Reason: ReasonIPv6Rejected, IP: ip, UserAgent: userAgent})
+	s.enqueueEvent(model.Event{At: s.clock(), RequestID: requestIDPtr(reqmeta.From(ctx).RequestID), Scope: ScopeSite, Verdict: VerdictBlocked, Reason: ReasonIPv6Rejected, IP: ip, UserAgent: userAgent})
 }
 
 // MarkHit 是一个标记的溯源结果。

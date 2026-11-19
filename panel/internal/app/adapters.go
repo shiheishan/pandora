@@ -514,7 +514,7 @@ func (a guardFetches) FetchRows(ctx context.Context, since time.Time, limit int)
 	}
 	out := make([]securitysvc.FetchRow, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, securitysvc.FetchRow{At: r.At, IP: r.IP, UserAgent: r.UserAgent, Family: r.Family, Result: r.Result, UserID: r.UserID})
+		out = append(out, securitysvc.FetchRow{At: r.At, RequestID: r.RequestID, IP: r.IP, UserAgent: r.UserAgent, Family: r.Family, Result: r.Result, UserID: r.UserID})
 	}
 	return out, nil
 }
@@ -561,7 +561,7 @@ func (a guardAccounts) Restore(ctx context.Context, userID uuid.UUID) error {
 func fetchRowsOf(rows []subsvc.FetchRowView) []securitysvc.FetchRow {
 	out := make([]securitysvc.FetchRow, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, securitysvc.FetchRow{At: r.At, IP: r.IP, UserAgent: r.UserAgent, Family: r.Family, Result: r.Result, UserID: r.UserID})
+		out = append(out, securitysvc.FetchRow{At: r.At, RequestID: r.RequestID, IP: r.IP, UserAgent: r.UserAgent, Family: r.Family, Result: r.Result, UserID: r.UserID})
 	}
 	return out
 }
@@ -576,6 +576,19 @@ func (a guardFetches) FetchByIP(ctx context.Context, ip string, since time.Time,
 func (a guardFetches) FetchByUser(ctx context.Context, userID uuid.UUID, since time.Time, limit int) ([]securitysvc.FetchRow, error) {
 	rows, err := a.s.FetchByUser(ctx, userID, since, limit)
 	return fetchRowsOf(rows), err
+}
+
+// FetchByRequestID 只传所查编号的拉取投影，不走会解封 IP 和 UA 的行为画像读口。
+func (a guardFetches) FetchByRequestID(ctx context.Context, id string, limit int) ([]securitysvc.RequestFetch, error) {
+	rows, err := a.s.FetchByRequestID(ctx, id, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]securitysvc.RequestFetch, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, securitysvc.RequestFetch(r))
+	}
+	return out, nil
 }
 
 // guardMarks 让防御中心按订阅水印标记查回账号：标记由订阅模块按凭据算，这里只换类型。

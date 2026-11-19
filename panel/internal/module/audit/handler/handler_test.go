@@ -111,7 +111,7 @@ func getExport(t *testing.T, e *gin.Engine, path string) (*httptest.ResponseReco
 }
 
 var wantEventKeys = []string{
-	"id", "occurred_at", "actor_kind", "actor_email", "action", "resource_type", "resource_id",
+	"id", "request_id", "occurred_at", "actor_kind", "actor_email", "action", "resource_type", "resource_id",
 	"api_domain", "outcome", "reason", "resource_label", "auth_context", "source_ip", "data",
 }
 

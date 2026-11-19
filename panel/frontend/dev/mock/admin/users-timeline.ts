@@ -98,6 +98,8 @@ export function userTimelineRoutes(deps: { users: User[] }): Record<string, Mock
           resource_label: t.resource ? (t.resource.type === 'user' ? user.email : t.resource.label) : null,
           auth_context: t.who === 'anon' ? null : 'session',
           source_ip: ip,
+          // 独立生成的历史样本与审计列表不是同一批请求，不为它拼接编号。
+          request_id: null,
           data: t.data ?? {},
         }
       }).filter((e) => matches(category, e))

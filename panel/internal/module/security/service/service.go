@@ -542,6 +542,7 @@ func scoreOrderProblem(observe, honeypot, block int) string {
 // Event 是一条被拦或本应被拦的请求。
 type Event struct {
 	ID        uuid.UUID
+	RequestID *string
 	At        time.Time
 	Scope     string
 	Verdict   string
@@ -569,7 +570,7 @@ func (s *Service) ListEvents(ctx context.Context, f EventFilter) ([]Event, int64
 	}
 	out := make([]Event, 0, len(rows))
 	for _, e := range rows {
-		out = append(out, Event{ID: e.ID, At: e.At, Scope: e.Scope, Verdict: e.Verdict, Reason: e.Reason, IP: e.IP, UserAgent: e.UserAgent, TokenHash: e.TokenHash, Detail: e.Detail})
+		out = append(out, Event{ID: e.ID, RequestID: e.RequestID, At: e.At, Scope: e.Scope, Verdict: e.Verdict, Reason: e.Reason, IP: e.IP, UserAgent: e.UserAgent, TokenHash: e.TokenHash, Detail: e.Detail})
 	}
 	s.fillOwners(ctx, out)
 	return out, total, nil

@@ -48,6 +48,7 @@ type ActorIPRow struct {
 type AccessRow struct {
 	Action       string     `gorm:"column:action"`
 	Outcome      string     `gorm:"column:outcome"`
+	RequestID    *string    `gorm:"column:request_id"`
 	IPEnc        []byte     `gorm:"column:ip_enc"`
 	UserAgent    string     `gorm:"column:user_agent"`
 	ActorID      *uuid.UUID `gorm:"column:actor_id"`
@@ -193,7 +194,7 @@ func (r *Repo) AccessEvents(ctx context.Context, f AccessFilter) ([]AccessRow, e
 	}
 	var rows []AccessRow
 	err := tx.Select(
-		"action", "outcome", "ip_enc",
+		"action", "outcome", "request_id", "ip_enc",
 		"COALESCE(user_agent,'') AS user_agent",
 		"actor_id", "resource_type", "resource_id", "occurred_at", "ops",
 	).Order("occurred_at DESC, id DESC").Limit(f.Limit).Scan(&rows).Error

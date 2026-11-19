@@ -589,11 +589,11 @@ export function accessUser(item: Pick<AccessItem, 'user_email' | 'user_id' | 'ta
   return prefix + label
 }
 
-/** 行提示：账号、动作、客户端与网络类型（契约：邮箱与 UA 放 tooltip） */
+/** 访问明细的悬停提示同样不展示原始 UA。 */
 export function accessTooltip(item: AccessItem): string {
   const kind = item.network_kind ? NETWORK_LABEL[item.network_kind] : undefined
   const actionLine = item.action ? `${actionLabel(item.action)}（${item.action}）` : undefined
-  return [accessUser(item), actionLine, item.user_agent, kind, formatDateTime(item.occurred_at)].filter(Boolean).join('\n')
+  return [accessUser(item), actionLine, kind, formatDateTime(item.occurred_at)].filter(Boolean).join('\n')
 }
 
 const ACCESS_VIEW_SET = new Set(ACCESS_VIEWS.map(([v]) => v))

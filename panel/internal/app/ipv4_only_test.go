@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -14,8 +15,8 @@ import (
 
 type fakePolicy struct{ on bool }
 
-func (f fakePolicy) RequireIPv4() bool             { return f.on }
-func (fakePolicy) RejectIPv6(string, string, bool) {}
+func (f fakePolicy) RequireIPv4() bool                              { return f.on }
+func (fakePolicy) RejectIPv6(context.Context, string, string, bool) {}
 
 func TestRequireIPv4(t *testing.T) {
 	gin.SetMode(gin.TestMode)

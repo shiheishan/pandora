@@ -7,6 +7,7 @@ import {
   accessQuery,
   accessToQuery,
   accessTone,
+  accessTooltip,
   accessUser,
   accessUserFilterLabel,
   ACTION_NAMES,
@@ -106,7 +107,7 @@ describe('audit log', () => {
   })
 
   it('rejects legacy node, agent and plugin actors, accepts anonymous and rejects unknown outcomes', () => {
-    const row = { id: '1', occurred_at: '2026-09-01T00:00:00Z', actor_kind: 'anonymous', actor_email: null, action: 'node.enroll', resource_type: null, resource_id: null, api_domain: 'node', outcome: 'success', reason: null, resource_label: null, auth_context: null, source_ip: null, data: {} }
+    const row = { id: '1', request_id: null, occurred_at: '2026-09-01T00:00:00Z', actor_kind: 'anonymous', actor_email: null, action: 'node.enroll', resource_type: null, resource_id: null, api_domain: 'node', outcome: 'success', reason: null, resource_label: null, auth_context: null, source_ip: null, data: {} }
     expect(auditResponse.safeParse({ events: [row], total: 1 }).success).toBe(true)
     expect(auditResponse.safeParse({ events: [{ ...row, actor_kind: 'node' }], total: 1 }).success).toBe(false)
     expect(auditResponse.safeParse({ events: [{ ...row, actor_kind: 'agent' }], total: 1 }).success).toBe(false)
@@ -176,6 +177,14 @@ describe('audit log', () => {
 })
 
 describe('access log', () => {
+  it('普通行的悬停不暴露完整 UA 或完整请求编号', () => {
+    const item = { category: 'subscribe' as const, occurred_at: '2026-09-25T00:00:00Z', action: 'subscription.fetch', user_agent: 'Clash/2.0 (device-example)', request_id: '018f1234-5678-7abc-8def-0123456789ab' }
+    const text = accessTooltip(item)
+    expect(text).toContain('subscription.fetch')
+    expect(text).not.toContain(item.user_agent)
+    expect(text).not.toContain(item.request_id)
+  })
+
   it('maps segments to category or outcome=error and trims the two filters', () => {
     expect(accessQuery(EMPTY_ACCESS_FILTER, 0)).toEqual({ limit: 50, offset: 0, category: undefined, outcome: undefined, ip: undefined, user: undefined })
     expect(accessQuery({ view: 'error', ip: ' 192.0.2.4 ', user: '' }, 50)).toEqual({ limit: 50, offset: 50, category: undefined, outcome: 'error', ip: '192.0.2.4', user: undefined })
@@ -235,9 +244,10 @@ describe('access log', () => {
   it('resolves user filter UUID to email from page items', () => {
     const uuid = '0192abcd-ef00-7000-8000-000000000000'
     const items = [
-      { category: 'login' as const, occurred_at: '2026-09-25T00:00:00Z', user_id: uuid, user_email: 'a@example.test' },
+      { category: 'login' as const, request_id: null, occurred_at: '2026-09-25T00:00:00Z', user_id: uuid, user_email: 'a@example.test' },
       {
         category: 'login' as const,
+        request_id: null,
         occurred_at: '2026-09-26T00:00:00Z',
         target_user_id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
         target_user_email: 'target@example.test',
@@ -250,12 +260,13 @@ describe('access log', () => {
   })
 
   it('accepts omitempty rows, target user fields and rejects unknown categories', () => {
-    expect(accessResponse.safeParse({ items: [{ category: 'subscribe', occurred_at: '2026-09-25T00:00:00Z' }] }).success).toBe(true)
+    expect(accessResponse.safeParse({ items: [{ category: 'subscribe', request_id: null, occurred_at: '2026-09-25T00:00:00Z' }] }).success).toBe(true)
     expect(
       accessResponse.safeParse({
         items: [
           {
             category: 'login',
+            request_id: null,
             occurred_at: '2026-09-25T00:00:00Z',
             target_user_id: '0192abcd-ef00-7000-8000-000000000000',
             target_user_email: 'k.liu@example.com',

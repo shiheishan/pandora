@@ -76,6 +76,7 @@ type HitQuery struct {
 // HitEvent 是一条被拦的请求；UserID 是令牌主人（认不出为空）。邮箱由调用方补。
 type HitEvent struct {
 	At        time.Time
+	RequestID *string
 	Scope     string
 	Verdict   string
 	Reason    string
@@ -107,12 +108,12 @@ func (s *Service) HitEvents(ctx context.Context, q HitQuery) ([]HitEvent, error)
 	}
 	events := make([]Event, 0, len(rows))
 	for _, e := range rows {
-		events = append(events, Event{At: e.At, Scope: e.Scope, Verdict: e.Verdict, Reason: e.Reason, IP: e.IP, UserAgent: e.UserAgent, TokenHash: e.TokenHash})
+		events = append(events, Event{At: e.At, RequestID: e.RequestID, Scope: e.Scope, Verdict: e.Verdict, Reason: e.Reason, IP: e.IP, UserAgent: e.UserAgent, TokenHash: e.TokenHash})
 	}
 	s.fillOwners(ctx, events)
 	out := make([]HitEvent, 0, len(events))
 	for _, e := range events {
-		out = append(out, HitEvent{At: e.At, Scope: e.Scope, Verdict: e.Verdict, Reason: e.Reason, IP: e.IP, UserAgent: e.UserAgent, UserID: e.UserID})
+		out = append(out, HitEvent{At: e.At, RequestID: e.RequestID, Scope: e.Scope, Verdict: e.Verdict, Reason: e.Reason, IP: e.IP, UserAgent: e.UserAgent, UserID: e.UserID})
 	}
 	return out, nil
 }

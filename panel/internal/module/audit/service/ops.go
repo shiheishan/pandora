@@ -98,6 +98,7 @@ func (s *Service) AccessEvents(ctx context.Context, q AccessQuery) ([]AccessEven
 		}
 		out = append(out, AccessEvent{
 			Action:       row.Action,
+			RequestID:    row.RequestID,
 			Outcome:      row.Outcome,
 			IP:           s.openIP(row.IPEnc),
 			UserAgent:    row.UserAgent,
