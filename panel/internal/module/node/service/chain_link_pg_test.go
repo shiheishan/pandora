@@ -121,7 +121,7 @@ func TestChainLinkRejectsPG(t *testing.T) {
 	}
 	// Reality 链路暂未开通
 	_, err := e.svc.AddChainMember(ctx, gid, ChainMemberInput{LandingNodeID: landing.ID})
-	invWantCode(t, err, errs.Conflict)
+	_ = invWantCode(t, err, errs.Conflict)
 
 	// 落地没绑服务器
 	if err := e.exec(ctx, `UPDATE chain_groups SET link_protocol = 'ss2022' WHERE id = ?`, gid); err != nil {
@@ -132,7 +132,7 @@ func TestChainLinkRejectsPG(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = e.svc.AddChainMember(ctx, gid, ChainMemberInput{LandingNodeID: unbound.ID})
-	invWantCode(t, err, errs.ValidationFailed)
+	_ = invWantCode(t, err, errs.ValidationFailed)
 
 	// 失败不留半截：组里没有成员
 	g, err := e.svc.GetChainGroup(ctx, gid)

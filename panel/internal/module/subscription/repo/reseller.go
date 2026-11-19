@@ -72,9 +72,10 @@ func (r *Repo) ResellerSubscriptions(ctx context.Context, owner uuid.UUID, f Res
 	for range nowArgs {
 		args = append(args, now)
 	}
-	if f.Kind == "one_time" {
+	switch f.Kind {
+	case "one_time":
 		cond += " AND s.snapshot_interval='one_time'"
-	} else if f.Kind == "subscription" {
+	case "subscription":
 		cond += " AND s.snapshot_interval<>'one_time'"
 	}
 	if f.Plan != "" {
