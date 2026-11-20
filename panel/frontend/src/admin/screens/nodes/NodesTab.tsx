@@ -1,6 +1,6 @@
 import { ArrowUpDownIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { useMutation } from '@tanstack/react-query'
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatBytes } from '../../../core/format'
 import { href, navigate, parseHash, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
@@ -35,7 +35,8 @@ import { NodeCopyDialog } from './NodeCopy'
 import { NodeCreateWizard } from './NodeForm'
 import css from './nodes.module.css'
 import s from './NodesTab.module.css'
-import { NODE_PAGE, useFailure, useIntentKey, useInvalidateNodes, useNodePage, useNodes, useServers } from './queries'
+import { ChainFold } from './ChainMembers'
+import { NODE_PAGE, useChainGroups, useFailure, useIntentKey, useInvalidateNodes, useNodePage, useNodes, useServers } from './queries'
 import { batchStatusResponse, okUpdated, type NodeRow } from './schemas'
 import { NODE_BATCH_EDIT_MAX, trafficPercent, trafficUsageLabel } from './xb'
 
@@ -101,19 +102,26 @@ export function NodesTab() {
 
   const list = useNodes()
   const servers = useServers()
+  const chains = useChainGroups()
+  // 链式组的成员落地节点默认折叠进入口节点下面，不再平铺在列表里；「链式落地」开关可以把它们摊开
+  const [showLanding, setShowLanding] = useState(false)
+  const groupByEntry = useMemo(() => new Map((chains.data ?? []).map((g) => [g.entry_node_id, g])), [chains.data])
+  const landingIds = useMemo(() => new Set((chains.data ?? []).flatMap((g) => g.members.map((m) => m.landing_node_id))), [chains.data])
+  const nodeById = useMemo(() => new Map((list.data?.nodes ?? []).map((n) => [n.id, n])), [list.data?.nodes])
   const serverMode = !!list.data && list.data.total > list.data.nodes.length
   const serverQuery = useDebounced(query.trim(), SEARCH_DEBOUNCE_MS)
   const page = useNodePage({ state: filter, q: serverQuery, tag, offset }, serverMode)
   const source = serverMode ? page : list
   const loaded = source.data?.nodes
 
-  const rows = useMemo(
-    () => sorting ?? (serverMode ? (loaded ?? []) : list.data ? filterNodes(list.data.nodes, filter, query, tag, now) : []),
-    [sorting, serverMode, loaded, list.data, filter, query, tag, now],
-  )
+  const rows = useMemo(() => {
+    if (sorting) return sorting
+    const all = serverMode ? (loaded ?? []) : list.data ? filterNodes(list.data.nodes, filter, query, tag, now) : []
+    return showLanding || landingIds.size === 0 ? all : all.filter((n) => !landingIds.has(n.id))
+  }, [sorting, serverMode, loaded, list.data, filter, query, tag, now, showLanding, landingIds])
   const pickedRows = (loaded ?? []).filter((n) => picked.has(n.id))
   const allTags = useMemo(() => tagOptions(list.data?.nodes ?? []), [list.data?.nodes])
-  const counts = useMemo(() => nodeCounts(list.data?.nodes ?? []), [list.data?.nodes])
+  const counts = useMemo(() => nodeCounts((list.data?.nodes ?? []).filter((n) => showLanding || !landingIds.has(n.id))), [list.data?.nodes, showLanding, landingIds])
 
   const setParams = useCallback(
     (patch: { f?: NodeFilter; q?: string; tag?: string }) => {
@@ -342,6 +350,17 @@ export function NodesTab() {
               ]}
             />
           )}
+          {landingIds.size > 0 && (
+            <button
+              type="button"
+              className={showLanding ? `${s.chipf} ${s.chipfSet}` : s.chipf}
+              aria-pressed={showLanding}
+              title="链式组的落地节点默认折叠在入口节点下面；点这里把它们也平铺出来"
+              onClick={() => setShowLanding((v) => !v)}
+            >
+              {showLanding ? '链式落地节点：已展开' : `链式落地节点：已折叠 ${landingIds.size}`}
+            </button>
+          )}
           <span className={s.spacer} />
           {filter !== 'retired' && (
             <Button size="sm" icon={sorting ? undefined : ArrowUpDownIcon} className={s.hideNarrow} onClick={toggleSort} busy={saveOrder.isPending} variant={sorting ? 'primary' : 'secondary'}>
@@ -397,24 +416,26 @@ export function NodesTab() {
         >
           {() =>
             rows.map((n, i) => (
-              <NodeLine
-                key={n.id}
-                node={n}
-                run={runState(n)}
-                now={now}
-                index={i}
-                picked={picked.has(n.id)}
-                sorting={!!sorting}
-                onPick={togglePick}
-                onOpen={openNode}
-                onMove={moveNode}
-                onToggle={onToggle}
-                onAction={onRowAction}
-                toggling={togglingId === n.id}
-                first={i === 0}
-                last={i === rows.length - 1}
-                flipUp={rows.length > 6 && i >= rows.length - 3}
-              />
+              <Fragment key={n.id}>
+                <NodeLine
+                  node={n}
+                  run={runState(n)}
+                  now={now}
+                  index={i}
+                  picked={picked.has(n.id)}
+                  sorting={!!sorting}
+                  onPick={togglePick}
+                  onOpen={openNode}
+                  onMove={moveNode}
+                  onToggle={onToggle}
+                  onAction={onRowAction}
+                  toggling={togglingId === n.id}
+                  first={i === 0}
+                  last={i === rows.length - 1}
+                  flipUp={rows.length > 6 && i >= rows.length - 3}
+                />
+                {!sorting && groupByEntry.has(n.id) && <ChainFold group={groupByEntry.get(n.id)!} nodeById={nodeById} />}
+              </Fragment>
             ))
           }
         </QueryView>

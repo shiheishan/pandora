@@ -2,9 +2,10 @@ import { PlusSignIcon } from '@hugeicons/core-free-icons'
 import { useMutation } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { Button, Checkbox, ConfirmModal, Empty, Input, Modal, QueryView, Select, Switch, Table, Tag, useToast } from '../../../ui'
+import { Button, Checkbox, ConfirmModal, Empty, Input, Modal, QueryView, Select, Switch, Tag, useToast } from '../../../ui'
 import { EmptyArt, PageActions } from '../../kit'
-import { CHAIN_LINK_LABEL, CHAIN_LINK_PROTOCOLS, chainGroupSchema, memberLabel, moveMember, parseFactor, chainMemberSchema, type ChainGroup, type ChainLinkProtocol, type ChainMember } from './chain'
+import { CHAIN_LINK_LABEL, CHAIN_LINK_PROTOCOLS, chainGroupSchema, memberLabel, parseFactor, chainMemberSchema, type ChainGroup, type ChainLinkProtocol, type ChainMember } from './chain'
+import { ChainMemberList } from './ChainMembers'
 import x from './infra.module.css'
 import css from './nodes.module.css'
 import { useChainGroups, useFailure, useIntentKey, useInvalidateNodes, useNodes } from './queries'
@@ -129,22 +130,6 @@ function Members({ group: g, nodeById, allNodes, entryIds }: { group: ChainGroup
     },
     onError: (e) => fail(e, { intent: addIntent }),
   })
-  const patch = useMutation({
-    mutationFn: ({ m, enabled }: { m: ChainMember; enabled: boolean }) => api.request(`v1/chain-members/${m.id}`, chainMemberSchema, { method: 'PATCH', body: { row_version: m.row_version, enabled } }),
-    onSuccess: () => void invalidate(),
-    onError: (e) => {
-      fail(e)
-      void invalidate()
-    },
-  })
-  const reorder = useMutation({
-    mutationFn: (ids: string[]) => api.request(`v1/chain-groups/${g.id}/order`, chainGroupSchema, { method: 'PUT', body: { member_ids: ids } }),
-    onSuccess: () => void invalidate(),
-    onError: (e) => {
-      fail(e)
-      void invalidate()
-    },
-  })
   const drop = useMutation({
     mutationFn: (m: ChainMember) => api.delete(`v1/chain-members/${m.id}`, deletedResponse, { body: { row_version: m.row_version } }),
     onSuccess: () => {
@@ -157,46 +142,9 @@ function Members({ group: g, nodeById, allNodes, entryIds }: { group: ChainGroup
     },
   })
 
-  const ids = g.members.map((m) => m.id)
-  const busy = reorder.isPending || patch.isPending || drop.isPending
-
   return (
     <>
-      <Table
-        label={`链式组 ${g.name} 的落地`}
-        rows={g.members}
-        rowKey={(m) => m.id}
-        empty="还没有落地节点，订阅里入口节点仍发布自己的线路。"
-        columns={[
-          { key: 'code', header: '编号', mono: true, render: (m) => m.code },
-          { key: 'name', header: '线路名', render: (m) => memberLabel(m, nodeById.get(m.landing_node_id)?.name) },
-          { key: 'landing', header: '落地节点', render: (m) => nodeById.get(m.landing_node_id)?.name ?? '—' },
-          { key: 'rate', header: '倍率', mono: true, render: (m) => `×${m.traffic_rate_factor}` },
-          { key: 'link', header: '链路', mono: true, render: (m) => (m.link_port ? `:${m.link_port}` : '未开通') },
-          { key: 'enabled', header: '启用', render: (m) => <Switch aria-label={`启用落地 ${m.code}`} checked={m.enabled} disabled={busy} onChange={(e) => patch.mutate({ m, enabled: e.target.checked })} /> },
-          {
-            key: 'actions',
-            header: '',
-            align: 'right',
-            render: (m) => {
-              const i = ids.indexOf(m.id)
-              return (
-                <>
-                  <Button size="sm" variant="link" disabled={busy || i === 0} aria-label={`上移落地 ${m.code}`} onClick={() => reorder.mutate(moveMember(ids, i, -1))}>
-                    ↑
-                  </Button>
-                  <Button size="sm" variant="link" disabled={busy || i === ids.length - 1} aria-label={`下移落地 ${m.code}`} onClick={() => reorder.mutate(moveMember(ids, i, 1))}>
-                    ↓
-                  </Button>
-                  <Button size="sm" variant="link" disabled={busy} onClick={() => setRemoving(m)}>
-                    移除
-                  </Button>
-                </>
-              )
-            },
-          },
-        ]}
-      />
+      <ChainMemberList group={g} nodeById={nodeById} onRemove={setRemoving} />
       <div className={css.grid2}>
         <Select label="加入落地节点" value={pick} disabled={add.isPending} onChange={(e) => setPick(e.target.value)} options={[{ value: '', label: candidates.length ? '选择节点…' : '没有可加入的节点' }, ...candidates.map((n) => ({ value: n.id, label: n.name }))]} />
         <div>

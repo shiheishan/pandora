@@ -51,6 +51,22 @@ export function parseFactor(raw: string): number | null {
   return n > 0 ? n : null
 }
 
+/** 拖动排序：把 id 序列里的 from 项挪到 to 项的位置（其余顺延），任一越界或相同原样返回 */
+export function moveTo(ids: readonly string[], from: number, to: number): string[] {
+  if (from === to || from < 0 || to < 0 || from >= ids.length || to >= ids.length) return [...ids]
+  const out = [...ids]
+  const [item] = out.splice(from, 1)
+  out.splice(to, 0, item!)
+  return out
+}
+
+/** 按 order 里的顺序排成员；order 里没有的成员保持原相对顺序排在后面 */
+export function orderMembers(members: readonly ChainMember[], order: readonly string[] | null): ChainMember[] {
+  if (!order) return [...members]
+  const rank = new Map(order.map((id, i) => [id, i]))
+  return [...members].sort((a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length))
+}
+
 /** 把成员 id 序列里第 i 项与相邻项互换，越界原样返回 */
 export function moveMember(ids: readonly string[], i: number, delta: -1 | 1): string[] {
   const j = i + delta
