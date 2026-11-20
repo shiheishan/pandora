@@ -765,3 +765,10 @@
 - 盘点结论：IP 查询其实已是分层单入口——纯计算 `pkg/ipintel`、数据集生命周期在 node（`ClassifySource`）、security 只经 `IPClassifier` 与 `OwnerLookup` 两个端口取、归属单位在 `app/adapters.go` 的 `ownerChain`。没有第二份实现可合并，所以不新开公共包、不动端口（有第二个独立使用方再抽）。
 - 改了一处真重复：订阅判定里「来源网络开关」与「风险评分」各归类一次，同一请求查两遍（ASN 表、ip2region、名单）。加 `lazyClass`，一次判定只归一次类；判定顺序与结果不变（`check.go`、`simulate.go`，新测试 `TestLazyClassClassifiesOnce`）。
 - 验证：安全模块包 PASS 243 / FAIL 0 / SKIP 1（缺外部数据集，与本改动无关）、gofmt、vet 通过。未量：省下的耗时（没有基准，估计很小）；`Classify` 没改，所以没重跑变异脚本。
+
+## 2026-11-20 P2 后端热路径：共享设备键查询扫表两遍改一遍
+
+- 方法：只读线上库的 `monitoring.pg_stat_statements` 与 EXPLAIN ANALYZE，没写数据。
+- 改了：`usage/repo/usage_daily.go` 的 `UsageSharedHashes`（规则作业的「同一设备键被多个订阅共用」，单次 181.6 ms × 945）。原写法先聚合再回连，扫表两遍；改为先去重成（摘要, 订阅）对再按摘要开窗计数，扫一遍。线上同参数只读对照：缓冲命中 6.1 万 → 2.4 千，耗时 358 ms → 105 ms，结果都是 22514 行。usage + security 包 PASS 255 / FAIL 0 / SKIP 1（缺外部数据集，无关），gofmt、vet 通过。
+- 没动（结论）：`access_daily` 写入（27.4 万次 × 8.35 ms，11-10 已做过压缩与字典化，每份上报一条语句；再快只能把多份上报合成一条，会改变按窗口幂等的口径，需要你定）；`quota_balances` 扣量（1.74 ms × 35 万，单次不重）；来源分类批量读 `node_defense_auth_sources`（12.2 ms × 5.97 万，调用频率高，加缓存会改变规则下发时效，需要你定）。这三项只记录，不改。
+- 未验证：线上未发布，真实耗时下降要发布后再量；IP 情报页前面那条 4.2 s → 80 ms 同样未发布。
