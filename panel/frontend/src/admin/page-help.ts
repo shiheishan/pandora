@@ -142,6 +142,13 @@ export const PAGE_HELP: Readonly<Record<string, PageHelp>> = {
     { term: '被拦时', text: '请求收到「操作太频繁」，不说明是哪条规则命中；只记录模式下照常放行，只在这里记一笔。' },
     { term: '别把自己锁在外面', text: '后台登录也在这里：拦截模式下先把自己的出口 IP 加进放行名单。' },
   ]),
+  'security:intel': one('IP 情报怎么看', '节点防御封过的来源都在这里，上面看全局，下面按来源逐个查', [
+    { term: '数从哪来', text: '封禁记录（永久保留）与节点上报的小时汇总；不新增数据，也不影响任何判定。' },
+    { term: '为什么被封', text: '按规则当时的证据归类：扫描器、协议探测、认证攻击、机房网络、高频持续、管理员手工。国内机房策略展开的网段不算具体来源，单列一行。' },
+    { term: '封多久', text: '图里是规则设定的有效期；表里「累计」是实际封过多久，撤销或到期后按实际算。' },
+    { term: '归属单位', text: '纯真库优先，查不到再用补漏库，右边小标写明来自哪一路；只做显示，不参与判定。纯真只有 IPv4。' },
+    { term: '点一块、点一行', text: '点图里的原因或来源类型，下面的档案跟着筛选；点档案的一行打开溯源画像。' },
+  ]),
   'security:lists/geo': one('IP 归属怎么看', '订阅拉取的来源 IP 逐个用离线库归类，不把任何地址发到外面', [
     { term: '来源网络的性质', text: '住宅宽带与手机网络是真用户；机房与云厂商多是脚本、代理或扫描。只认把握高的分类，认不出的单独列出。' },
     { term: '占比', text: '按拉取次数算，不是按 IP 个数；一个 IP 拉得多会让它所在的类别占比变大。' },
@@ -462,6 +469,7 @@ export const PAGE_SUBTITLE: Readonly<Record<string, string>> = {
   'security:protect': '订阅、网站、节点三个范围的防御与设置',
   'security:lists': '面板名单，节点的拦截规则与豁免',
   'security:logs': '访问、审计、告警与网关历史；排行在「高级」里',
+  'security:intel': '谁被封、为什么、封多久、封几次、做了什么',
 }
 
 export function pageSubtitle(module: ModuleKey, tab: string | null): string | undefined {

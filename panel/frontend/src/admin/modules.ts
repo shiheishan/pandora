@@ -120,6 +120,7 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
       ['protect', '防御'],
       ['lists', '名单'],
       ['logs', '日志'],
+      ['intel', 'IP 情报'],
     ],
   },
 }

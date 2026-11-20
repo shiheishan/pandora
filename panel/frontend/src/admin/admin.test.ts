@@ -121,9 +121,11 @@ describe('resolveRoute', () => {
     }
   })
 
-  it('安全中心 4 个页签，每页分段 ≤ 4、都登记在 SUBPAGES；高级面不在分段里', () => {
-    expect(MODULES.security.tabs!.map(([k]) => k)).toEqual(['todo', 'protect', 'lists', 'logs'])
+  it('安全中心 5 个页签（IP 情报是单页、没有分段），其余每页分段 ≤ 4、都登记在 SUBPAGES；高级面不在分段里', () => {
+    expect(MODULES.security.tabs!.map(([k]) => k)).toEqual(['todo', 'protect', 'lists', 'logs', 'intel'])
+    expect(SUBPAGES['security:intel']).toBeUndefined()
     for (const [tab] of MODULES.security.tabs!) {
+      if (tab === 'intel') continue
       const subs = SUBPAGES[`security:${tab}`]!
       expect(subs.length, tab).toBeGreaterThan(0)
       expect(subs.length, tab).toBeLessThanOrEqual(4)

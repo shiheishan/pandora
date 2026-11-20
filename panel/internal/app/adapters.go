@@ -662,13 +662,24 @@ type ownerChain struct {
 }
 
 func (o ownerChain) Lookup(addr netip.Addr) string {
+	s, _ := o.LookupWithSource(addr)
+	return s
+}
+
+// LookupWithSource 同 Lookup，另外说明来自哪一路：纯真库还是补漏的外部库（IP 情报页要标出来，对账时分得清）。
+func (o ownerChain) LookupWithSource(addr netip.Addr) (string, string) {
 	if o.q != nil {
 		if s := o.q.Lookup(addr); s != "" {
-			return s
+			return s, securitysvc.OwnerFromQQWry
 		}
 	}
-	return o.ext.Lookup(addr).Org
+	if s := o.ext.Lookup(addr).Org; s != "" {
+		return s, securitysvc.OwnerFromFallback
+	}
+	return "", ""
 }
+
+var _ securitysvc.OwnerSourceLookup = ownerChain{}
 
 // guardGeo 把 geoip.Resolver 包成 guard 画像要的归属地查询。
 type guardGeo struct{ r *geoip.Resolver }

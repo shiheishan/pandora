@@ -5,6 +5,7 @@ import { chainGroupsModule } from './chain-groups.ts'
 import { content } from './content.ts'
 import { dash } from './dash.ts'
 import { defense } from './defense.ts'
+import { ipIntelModule } from './defense-ipintel.ts'
 import { dohKeysModule } from './doh-keys.ts'
 import { guard } from './guard.ts'
 import { gatewayHistoryModule } from './gateway-history.ts'
@@ -35,6 +36,7 @@ export const ADMIN_MODULES: readonly MockModule[] = [
   reseller,
   nodes,
   defense,
+  ipIntelModule,
   guard,
   guardBehavior,
   gatewayHistoryModule,

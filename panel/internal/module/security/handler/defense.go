@@ -21,6 +21,7 @@ func (h *Handler) registerDefense(v1 *gin.RouterGroup, k route.Kit) {
 	v1.PUT("/node-defense/settings", k.RequireAuth, k.Idempotency("node_defense_settings"), h.putDefenseSettings)
 	h.registerDefenseExempt(v1, k)
 	h.registerDefenseRules(v1, k)
+	h.registerIPIntel(v1, k)
 }
 
 // 防御总览的响应 DTO，形状照前端 panel/frontend/src/admin/screens/defense/schemas.ts。

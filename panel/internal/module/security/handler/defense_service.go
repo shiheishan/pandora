@@ -31,4 +31,6 @@ type DefenseService interface {
 	DefenseGroupSettings(ctx context.Context) ([]service.DefenseGroupSettings, error)
 	UpsertDefenseGroupSettings(ctx context.Context, in service.DefenseGroupInput) (service.DefenseGroupSettings, error)
 	DeleteDefenseGroupSettings(ctx context.Context, poolID uuid.UUID, note string) error
+	IPIntelSummary(ctx context.Context, days int) (service.IPIntelSummaryView, error)
+	IPIntelSources(ctx context.Context, f service.IPIntelFilter) (service.IPIntelSourcesView, error)
 }
