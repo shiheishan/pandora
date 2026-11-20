@@ -257,11 +257,3 @@ var agentActionText = map[string]string{
 	StatusOpen:           "未解决",
 	StatusActionEscalate: "已升级",
 }
-
-// idString 把可空 id 转成审计里的字符串或 nil。
-func idString(id *uuid.UUID) any {
-	if id == nil {
-		return nil
-	}
-	return id.String()
-}

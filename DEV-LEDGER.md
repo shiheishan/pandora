@@ -779,3 +779,9 @@
 - 改了（只后台，门户不动）：入口页 `#root` 静态放一份外框剪影（侧栏 + 顶栏 + 卡片，`styles/boot.css`，外链样式，不违反 CSP）；`theme-boot.js` 在有后台登录标志（`pandora-admin-session`）时给 `<html>` 写 `data-boot`，才显示，没有标志要去登录页，不画；React 侧 `shell/BootSkeleton.tsx` 画同一份，用于恢复登录中（`SessionGate`）与外框分包加载中（`createShellLoader` 的 `skeleton` 选项），衔接不跳。减少动态效果的用户不呼吸动画。
 - 验证：ego-browser 拦下主包脚本，有标志时剪影整屏显示（浅、深色底色/侧栏/线条色都对），无标志不显示；放开后有标志 FCP 约 0.81 s（快）/ 2.1 s（慢），随后进入「暂时连不上服务器」页（测试环境无后端，符合预期）。tsc、eslint + knip（顺带删了 IP 情报页两个没人用的导出）、vitest 全过；首屏体积：主 JS 396,146 / 400,000，入口 CSS 29,970 / 40,000。
 - 未验证：没有量化「空白时长」前后对照（基线是空白，现在 0.8 s 起已有画面，口径不同）；手机宽度、`make frontend-embed` 后 `panel/web/app_test.go` 对嵌入产物的裁决（panel/web 不入库，发布构建时才生成）；线上未发布。
+
+## 2026-11-20 P4 代码瘦身：盘点结果与一处死代码
+
+- 盘点：Go 单文件均 ≤800 行（最大 757）；前端 knip 清零（顺手删了 IP 情报页两个没人用的导出）；Go `deadcode -test` 只报出 `support/service/agent.go` 的 `idString`（工单简化删掉调用方后遗留），已删，其余是编译期断言 `_`。
+- 没做（结论）：没有证据支持的大块删减——行数与包体积没有「再降」的具体目标，按「有测试覆盖、有对照才删」不凭感觉砍；前端未用依赖、大块样式未逐项核（未验证）。
+- 验证：support 包 PASS 95 / FAIL 0，gofmt、vet 通过。
