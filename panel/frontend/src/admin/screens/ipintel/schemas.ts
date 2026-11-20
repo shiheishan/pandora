@@ -9,9 +9,6 @@ import { NETWORK_KINDS } from '../defense/schemas'
 export const IP_CATS = ['scan', 'probe', 'auth', 'datacenter', 'persistent', 'manual', 'other'] as const
 export type IPCat = (typeof IP_CATS)[number]
 
-/** 设定时长分档 */
-export const IP_DURS = ['lt_1h', 'lt_24h', 'lt_7d', 'ge_7d'] as const
-
 const bucket = z.object({ key: z.string(), n: z.number().int() })
 
 const catCounts = z.object({
@@ -95,4 +92,3 @@ export const sourcesResponse = z.object({
   truncated: z.boolean(),
   sources: z.array(sourceSchema),
 })
-export type IPSources = z.output<typeof sourcesResponse>

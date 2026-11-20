@@ -22,6 +22,12 @@
   }
   root.setAttribute('data-theme', theme)
   if (skin) root.setAttribute('data-skin', skin)
+  // 后台有登录标志（冷启动多半是刷新后仍登录着）：让 styles/boot.css 在脚本到齐前先画外框剪影；没有标志要去登录页，不画
+  try {
+    if (root.getAttribute('data-app') === 'admin' && storage && storage.getItem('pandora-admin-session') === '1') root.setAttribute('data-boot', '1')
+  } catch {
+    // 存储读不了就不画剪影
+  }
 
   // 门户首页片段（服务端插在 #root 之前，见 portal/home.ts）：有门户登录标志（pandora-portal-session，不含秘密；令牌只在内存）、地址带 hash 页面或邀请码时，
   // 首帧前先藏起来（<html data-home="off">，样式在 portal/home.css），免得已登录用户和直接进登录页的访客闪一下首页；
