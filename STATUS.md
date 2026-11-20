@@ -1,17 +1,17 @@
 # Pandora 线上状态（一页，每次发布覆盖重写）
 
 > 只写「现在是什么」，不写历史；历史在 `DEV-LEDGER.md`（11-12 之前的在 `ledger/archive/`）。线上机器用别名 `<AT-PANEL>`。
-> 最后更新：2026-11-19 12:55 CET（面板 13233e39，库 159，含迁移 00159；炸鸡入口三台 pdnd 都是 2026.11.19-d3a3b14f）
+> 最后更新：2026-11-20 CET（面板 bfae8df97，库 160，含迁移 00160；炸鸡入口三台 pdnd 都是 2026.11.19-d3a3b14f）
 
 ## 线上面板
 
 | 项 | 值 |
 |---|---|
-| 二进制 SHA256 | `803700144eeca2ea`（前 16 位，完整值见发布清单；上一版 `4dc653b9c21804eb`），两个运行进程 active，readyz 200，部署后日志无新增 error。 |
-| 对应提交 | `13233e39`：Hello 自报的已应用摘要记进这台机器（修新接入机器一直「配置落后」），另含别的会话的 lint 小修 `e87fd1ad`。已部署、健康通过；业务验收：炸鸡入口四条机器记录全部「配置跟上」（金丝雀由落后 1 变为跟上 1）。此前 `8ec9c559`：按客户端网段看重传（心跳 `peer_loss`、表 00159、`GET /v1/servers/:id/peer-loss`、服务器详情「网络」段）＋ 安装脚本改调节点端 `net-tune`。已部署、健康通过；业务验收：接口 200、真站详情页「网络」段显示真实数据（无 JS 报错）、生成的安装脚本含 `net-tune`。未做：用户实测。此前 `c5f4631d` 链路节点地址优先服务器动态域名。 |
-| 库版本 | 159（00159 `server_peer_loss_hourly`，保留 48 小时）；此前 158（00157 访问请求关联；00158 链式组 chain_groups/chain_members 与 servers.role）；此前 156（00156 `guard_gateway_history.user_id` 外键改 RESTRICT）；此前 153（00147–00149 分销；00150 分销商专属折扣列；00151 拦截报告开关与告警溯源列；00152 `guard_events (token_hash, at)` 部分索引；00153 `node_defense_own_sources`）；154（00154 `integrity_checks` 加确认三列）；155（`guard_gateway_history`及批次撤回/用户清理函数）；另有运维加的 `monitoring` schema 放 pg_stat_statements（不归迁移管） |
+| 二进制 SHA256 | `4a0e7a7d7aa00e52`（前 16 位，完整值见发布清单；上一版 `803700144eeca2ea`），两个运行进程 active，readyz 200，部署后日志无新增 error。 |
+| 对应提交 | `bfae8df97`（功能提交 `526e3bfdb`）：伪装域名表的入口地址可以写域名，私有 DoH 对域名现解析（1 秒缓存、解析失败沿用上次结果，域名条目答案 TTL 30 秒，IP 条目仍 600 秒）。已部署、健康通过；业务验收：测试账号拉订阅，七七云 13 条中转线都是伪装域名:443＋新 SNI，DoH 查该伪装域名得新入口地址、TTL 30、AAAA 空。未验证：入口域名换 IP 后 DoH 实际跟随（只有单测）；lint/deadcode 全量未跑；用户确认。此前 `13233e39`：Hello 自报的已应用摘要记进这台机器（修新接入机器一直「配置落后」），另含别的会话的 lint 小修 `e87fd1ad`。已部署、健康通过；业务验收：炸鸡入口四条机器记录全部「配置跟上」（金丝雀由落后 1 变为跟上 1）。此前 `8ec9c559`：按客户端网段看重传（心跳 `peer_loss`、表 00159、`GET /v1/servers/:id/peer-loss`、服务器详情「网络」段）＋ 安装脚本改调节点端 `net-tune`。已部署、健康通过；业务验收：接口 200、真站详情页「网络」段显示真实数据（无 JS 报错）、生成的安装脚本含 `net-tune`。未做：用户实测。此前 `c5f4631d` 链路节点地址优先服务器动态域名。 |
+| 库版本 | 160（00160 `node_cover_hosts` 地址 CHECK 放开域名）；此前 159（00159 `server_peer_loss_hourly`，保留 48 小时）；此前 158（00157 访问请求关联；00158 链式组 chain_groups/chain_members 与 servers.role）；此前 156（00156 `guard_gateway_history.user_id` 外键改 RESTRICT）；此前 153（00147–00149 分销；00150 分销商专属折扣列；00151 拦截报告开关与告警溯源列；00152 `guard_events (token_hash, at)` 部分索引；00153 `node_defense_own_sources`）；154（00154 `integrity_checks` 加确认三列）；155（`guard_gateway_history`及批次撤回/用户清理函数）；另有运维加的 `monitoring` schema 放 pg_stat_statements（不归迁移管） |
 | 封国内机房 | 策略仍是「仅观察」；风险等级 3（观察 11 / 30 天）；会被封的（把握高的云厂商）来源 5 个：1 个是自家服务器，4 个只靠 7 天自动豁免：阿里云 123.57、华为云 124.70 天天连（不是我们的机器，用户 11-14 说明），阿里云 47.123、腾讯云 129.204 只连过 1 次；其余 23 个把握中的不在封禁范围里；「自己的机器」0 条 |
-| 回滚件 | `<AT-PANEL>:/opt/pandora/bin/pandora.prev` 对应 `8ec9c559`，哈希前缀 `4dc653b9c21804eb`（同库版本 159，可直接换回）；再往前回 `c5f4631d` 要按 00159 Down 删表，升级前库备份 `/var/backups/pandora/pre-upgrade-20261119-120911.dump`，先问。 |
+| 回滚件 | `<AT-PANEL>:/opt/pandora/bin/pandora.prev` 对应 `13233e39`，哈希前缀 `803700144eeca2ea`；换回前须先按 00160 Down 退到库 159（会删掉伪装域名表里的域名行，七七云中转的 DoH 解析随之失效），升级前库备份 `/var/backups/pandora/pre-upgrade-20261120-071521.dump`，先问。 |
 | 慢查询统计 | 11-14 起开着 pg_stat_statements：`/etc/postgresql/18/main/conf.d/pg-stat-statements.conf`（只这一行预加载，产品的 `postgresql-pandora.conf` 仍没装）＋ 库里 `monitoring.pg_stat_statements`；查：`sudo -u postgres psql -p 5440 -d pandora -c "SELECT calls, round(total_exec_time) ms, left(query,80) FROM monitoring.pg_stat_statements ORDER BY total_exec_time DESC LIMIT 20"`；撤销：`DROP EXTENSION pg_stat_statements; DROP SCHEMA monitoring;` 删文件后重启 postgresql@18-main |
 | 拦截报告 | 已上线，**开关关着**（防御设置「拉取额度与自动封禁」卡里「名单拦下真实订阅时出拦截报告」）；防御处置方式是拦截模式 |
 | 运维文件 | `configure-app-role.sql` 已同步8818063bb，`bootstrap.sh`与随包版本一致；其他10个运维文件漂移仅报告、未替换 |
