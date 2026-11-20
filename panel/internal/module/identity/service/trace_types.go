@@ -77,8 +77,9 @@ type TraceFetchClient struct {
 	Accounts int
 }
 
-// TraceFetchClientSet 是两张汇总，各按次数降序。
+// TraceFetchClientSet 是三张汇总，各按次数降序；Kinds 的 Key 是 reseller（分销订阅）或 retail（零售订阅）。
 type TraceFetchClientSet struct {
+	Kinds    []TraceFetchClient
 	Families []TraceFetchClient
 	Results  []TraceFetchClient
 }

@@ -40,6 +40,9 @@ paths:
 
 - `audit/service/report_reads.go` 的 `ActivityByDay`：按站点时区切日统计注册/登录/下单与 `unique_ips`（`ip_hash` 去重）；report 的 `liveActivity` / `RefreshActivity` 只调此端口，不在 report repo 里拼 audit SQL。
 
+## audit 给 identity「操作排行」的读（`service/trace_actions.go`、`repo/trace_actions.go`）
+- `TraceActions`：按动作分组（`traceActionsEvCTE` 的 CASE，与前端 `trace.ts` 的 `ACTION_GROUPS` 同值）统计次数、IP 数、账号数，加前 200 个操作最多的 IP；支付用 `LATERAL` 按 `resource_id` 回挂最早的下单行（`order.created` / `balance.topup_created`，actor 为 user）的 ip_hash / ip_enc；`TraceUnmatchedPayments` 数挂不上的。守卫 `service/trace_actions_pg_test.go`。
+
 ## audit 给 identity 溯源总览的读（`service/trace_reads.go`，2026-10-20）
 - `TraceIPs`（按来源 IP 聚合，只算 actor_kind 为 user / anonymous、带 ip_hash 的事件；窗口总数用窗口函数随行带回）与 `TraceUsers`（按用户聚合，带每人最多 100 个 IP 与是否和别人共用）。取头部（Limit > 0）各一条 SQL，走 `audit_events_time_idx`；按 IP 的那条先窄聚合到 (ip_hash, user_agent, actor_kind, actor_id) 再按 IP 合并（直接在原表上 count(DISTINCT) 会让规划器顺着 `audit_events_ip_idx` 逐行回表，30 天 113 万行 4.4 秒 → 1.1 秒）；按用户的那条先在原表窄聚合到 (actor_id, ip_hash, user_agent)，后面几个 CTE 都从它派生，不让整窗原始行因被引用两次而物化。只补查（Limit = 0）走另一条窄 SQL：按 ip_hash 过滤（`audit_events_ip_idx`）或按操作者过滤（`audit_events_actor_idx`，共用 IP 用 EXISTS 回查），不算全窗总数（为 0）。排序列只从 repo 的白名单取（`traceUserSort`），拼进 SQL 的不是用户输入。
 - 按明文补查的 IP 在这里做 `netip` 规范写法再算 `InfoHMACIP`；数组参数以文本字面量传（`CAST(? AS text[])`），GORM 会把切片展开成列表。

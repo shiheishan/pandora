@@ -7,6 +7,7 @@ import { overseasResponse, type OverseasWindow } from './overseas'
 import { ringsResponse } from './rings'
 import {
   traceAccountsResponse,
+  traceActionsResponse,
   traceClientsResponse,
   traceIPsResponse,
   traceQuery,
@@ -137,6 +138,17 @@ export function useTraceClients(window: TraceWindow) {
     queryKey: [...TRACE_KEY, 'clients', window],
     queryFn: ({ signal }) => api.get('v1/trace/clients', traceClientsResponse, { query: traceQuery(window), signal }),
     enabled: window !== '30d',
+    placeholderData: (prev) => prev,
+    ...TRACE_CACHE,
+  })
+}
+
+/** 操作排行：审计整窗聚合，24h / 7d / 30d 都可看 */
+export function useTraceActions(window: TraceWindow) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...TRACE_KEY, 'actions', window],
+    queryFn: ({ signal }) => api.get('v1/trace/actions', traceActionsResponse, { query: traceQuery(window), signal }),
     placeholderData: (prev) => prev,
     ...TRACE_CACHE,
   })

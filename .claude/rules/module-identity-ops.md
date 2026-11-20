@@ -34,6 +34,9 @@ paths:
 - 路由 `GET /v1/trace/{ips,subscribers,accounts,reveal}` 挂在后台安全页同组，只要 `RequireAuth`；window / sort 的取值在 service 校验（422 `fields.window` / `fields.sort`）。
 - 客户端排行 `GET /v1/trace/clients`（2026-11-10 第 3 批，`service/trace_clients.go`、`handler/trace_clients.go`）：经端口 `TraceFetches.TraceFetchClients`（subscription 一条 SQL，`GROUPING SETS ((ua_family), (result))`）按客户端家族、按返回结果各汇总次数、失败、来源 IP 数、账号数（行内去重）；只收 24h、7d，30d 回 422「客户端排行最多看 7 天」（两组去重计数在整表上会顶到语句超时）。只有统计、没有 IP，不写审计。
 
+- 订阅类型汇总：`/trace/clients` 多一张 `kinds`（key `reseller` / `retail`，同一条 SQL 的第三个 GROUPING SET，按 `subscriptions.reseller` 分；没认出令牌的请求算零售那一栏，只有汇总、没有逐 IP）。
+- 操作排行 `GET /v1/trace/actions`（`service/trace_actions.go`、`handler/trace_actions.go`，经 `auditOps.TraceActions`）：用户关键操作按类型（登录成功、登录失败、注册、换链接、改密、下单、支付）合计，加操作最多的前 200 个来源 IP（打码 + 「显示」令牌，同上）；只算 actor_kind 为 user / anonymous 且排除运维。**支付算下单时的真实 IP**：`payment.succeeded` 是支付商回调写的（来源是支付商），按订单号回挂到同订单的 `order.created` / `balance.topup_created` 行的 IP；挂不上的（后台、分销代开）不进来源表，只计 `unmatched_payments`。不新增动作、表、迁移。
+
 ## 后台安全读路径（`service/ops_*.go`）
 
 - 访问明细 `AccessLog`：按账号筛选时给 audit 传 `TargetActions: [auditsvc.ActionLoginFailed]`，冲着这个账号的匿名登录失败也列出；匿名登录失败的被试账号由 `accessTarget` 取（操作者为空、动作 `user.login_failed`、对象 user），放进 `TargetUserID` / `TargetUserEmail`，与操作人邮箱同一次 `Emails` 查完；别的匿名事件（如 `session.refresh_reuse`）不挂到人身上。登录失败的动作代号只有 audit service 的 `ActionLoginFailed` 一份（auth 写、identity 读都用它）。访问分类 login 含 `user.login`（及 `user.login_failed`）、`auth.quick_login`、`auth.mail_link_login`（`accessCategoryRules`，假后端 `CATEGORY_RULES` 同步），「看登录记录」才不漏快捷登录与邮件链接登录。守卫 `ops_access_test.go` 的 `TestAccessTarget`、`ops_risk_pg_test.go` 的 `TestPGAccessLog`。

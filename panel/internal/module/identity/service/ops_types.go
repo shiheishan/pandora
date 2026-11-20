@@ -430,6 +430,8 @@ type auditOps interface {
 	// 溯源总览的两个聚合读（audit/service/trace_reads.go）
 	TraceIPs(ctx context.Context, q auditsvc.TraceIPQuery) (auditsvc.TraceIPSet, error)
 	TraceUsers(ctx context.Context, q auditsvc.TraceUserQuery) ([]auditsvc.TraceUser, error)
+	// TraceActions 是「操作」排行的读：用户关键操作按类型合计、按来源 IP 数（audit/service/trace_actions.go）
+	TraceActions(ctx context.Context, q auditsvc.TraceActionQuery) (auditsvc.TraceActionSet, error)
 	// Registrations 是境外注册观察读的注册记录（audit/service/registrations.go）
 	Registrations(ctx context.Context, since time.Time) ([]auditsvc.Registration, error)
 }

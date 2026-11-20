@@ -16,12 +16,15 @@ func (s *Service) TraceFetchClients(ctx context.Context, since time.Time) (ident
 	if err != nil {
 		return identitysvc.TraceFetchClientSet{}, subErr(err)
 	}
-	out := identitysvc.TraceFetchClientSet{Families: []identitysvc.TraceFetchClient{}, Results: []identitysvc.TraceFetchClient{}}
+	out := identitysvc.TraceFetchClientSet{Families: []identitysvc.TraceFetchClient{}, Results: []identitysvc.TraceFetchClient{}, Kinds: []identitysvc.TraceFetchClient{}}
 	for _, r := range rows {
 		row := identitysvc.TraceFetchClient{Key: r.Key, Fetches: r.Fetches, Failures: r.Failures, IPs: r.IPs, Accounts: r.Accounts}
-		if r.Dim == "family" {
+		switch r.Dim {
+		case "family":
 			out.Families = append(out.Families, row)
-		} else {
+		case "kind":
+			out.Kinds = append(out.Kinds, row)
+		default:
 			out.Results = append(out.Results, row)
 		}
 	}

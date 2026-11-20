@@ -18,6 +18,7 @@ func (f *traceClientsFake) TraceClients(_ context.Context, window string) (servi
 		Window: window, Since: traceAt,
 		Families: []service.TraceFetchClient{{Key: "clash_meta", Fetches: 9, Failures: 1, IPs: 3, Accounts: 2}},
 		Results:  []service.TraceFetchClient{},
+		Kinds:    []service.TraceFetchClient{{Key: "reseller", Fetches: 4, IPs: 2, Accounts: 1}},
 	}, nil
 }
 
@@ -33,7 +34,7 @@ func TestTraceClientsShape(t *testing.T) {
 		t.Fatalf("window %q", f.window)
 	}
 	got := decodeMap(t, w.Body.Bytes())
-	assertKeys(t, got, "families", "results", "since", "window")
+	assertKeys(t, got, "families", "kinds", "results", "since", "window")
 	fam, _ := got["families"].([]any)
 	if len(fam) != 1 {
 		t.Fatalf("families %v", got["families"])

@@ -14,6 +14,7 @@ type traceClientsResponse struct {
 	Since    time.Time             `json:"since"`
 	Families []traceClientResponse `json:"families"`
 	Results  []traceClientResponse `json:"results"`
+	Kinds    []traceClientResponse `json:"kinds"`
 }
 
 // traceClientResponse 是一行：key 是客户端家族代号或拉取结果代号。
@@ -36,7 +37,7 @@ func (h *Handler) traceClients(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	httpx.OK(c, traceClientsResponse{Window: r.Window, Since: r.Since, Families: traceClientRows(r.Families), Results: traceClientRows(r.Results)})
+	httpx.OK(c, traceClientsResponse{Window: r.Window, Since: r.Since, Families: traceClientRows(r.Families), Results: traceClientRows(r.Results), Kinds: traceClientRows(r.Kinds)})
 }
 
 func traceClientRows(in []service.TraceFetchClient) []traceClientResponse {

@@ -103,7 +103,7 @@ interface ClientRow {
 }
 
 /** 客户端排行（照 Go 的 GROUPING SETS：按家族、按结果各汇总，来源与账号在行内去重；次数降序、同次数按 key） */
-function buildClients(deps: TraceDeps, sinceMs: number): { families: ClientRow[]; results: ClientRow[] } {
+function buildClients(deps: TraceDeps, sinceMs: number): { families: ClientRow[]; results: ClientRow[]; kinds: ClientRow[] } {
   const group = (keyOf: (f: TraceFetchEvent) => string): ClientRow[] => {
     const m = new Map<string, { n: number; failed: number; ips: Set<string>; users: Set<string> }>()
     for (const f of deps.fetches) {
@@ -123,7 +123,73 @@ function buildClients(deps: TraceDeps, sinceMs: number): { families: ClientRow[]
       .map(([key, g]) => ({ key, fetches: g.n, failures: g.failed, ips: g.ips.size, accounts: g.users.size }))
       .sort((a, b) => b.fetches - a.fetches || a.key.localeCompare(b.key))
   }
-  return { families: group((f) => deps.uaFamily(f.ua)), results: group((f) => f.result) }
+  // 假后端没有分销订阅，拉取一律算零售（Go 按 subscriptions.reseller 分）
+  return { families: group((f) => deps.uaFamily(f.ua)), results: group((f) => f.result), kinds: group(() => 'retail') }
+}
+
+/** 操作类型（照 audit/repo/trace_actions.go 的 CASE）；支付在假后端没有订单号，挂不上下单 IP，只算「无真实来源」 */
+const ACTION_GROUP: Record<string, string> = {
+  'user.login': 'login',
+  'user.login_failed': 'login_failed',
+  'user.registered': 'registered',
+  'subscription.link_copied': 'link',
+  'subscription.link_rotated': 'link',
+  'user.password_changed': 'password',
+  'user.password_reset': 'password',
+  'user.password_reset_requested': 'password',
+  'order.created': 'order',
+  'balance.topup_created': 'order',
+  'subscription.plan_change_created': 'order',
+  'subscription.renewal_created': 'order',
+}
+
+/** 「操作」排行（照 Go TraceActions）：各类型合计，加操作最多的前 N 个来源 IP */
+function buildActions(deps: TraceDeps, w: { window: string; since: string; sinceMs: number }, adminId: string) {
+  const rows = auditTraceRows(deps, w.sinceMs).filter((r) => r.source_ip && ACTION_GROUP[r.action] && (r.action !== 'user.login' || r.outcome === 'success'))
+  const groups = new Map<string, { events: number; ips: Set<string>; accounts: Set<string> }>()
+  const perIP = new Map<string, { counts: Record<string, number>; accounts: Map<string, Set<string>>; last: string }>()
+  for (const r of rows) {
+    const grp = ACTION_GROUP[r.action] as string
+    const ip = normIP(r.source_ip ?? '')
+    const g = groups.get(grp) ?? { events: 0, ips: new Set<string>(), accounts: new Set<string>() }
+    g.events++
+    g.ips.add(ip)
+    if (r.actor_kind === 'user' && r.actor_id) g.accounts.add(r.actor_id)
+    groups.set(grp, g)
+    const p = perIP.get(ip) ?? { counts: {}, accounts: new Map<string, Set<string>>(), last: r.occurred_at }
+    p.counts[grp] = (p.counts[grp] ?? 0) + 1
+    const acc = p.accounts.get(grp) ?? new Set<string>()
+    if (r.actor_kind === 'user' && r.actor_id) acc.add(r.actor_id)
+    p.accounts.set(grp, acc)
+    if (r.occurred_at > p.last) p.last = r.occurred_at
+    perIP.set(ip, p)
+  }
+  const ips = [...perIP]
+    .map(([ip, p]) => {
+      const geo = deps.geoOf(ip)
+      return {
+        token: traceTokenFor(ip, adminId),
+        ip_masked: traceMaskIp(ip),
+        geo: geo.geo,
+        network_kind: geo.kind,
+        counts: p.counts,
+        total: Object.values(p.counts).reduce((s, n) => s + n, 0),
+        accounts: Math.max(0, ...[...p.accounts.values()].map((s) => s.size)),
+        last: p.last,
+      }
+    })
+    .sort((a, b) => b.total - a.total || a.ip_masked.localeCompare(b.ip_masked))
+    .slice(0, 200)
+  const unmatched = deps.audit.filter((r) => r.action === 'payment.succeeded' && inWindow(r.occurred_at, w.sinceMs)).length
+  return {
+    window: w.window,
+    since: w.since,
+    groups: [...groups]
+      .map(([group, g]) => ({ group, events: g.events, ips: g.ips.size, accounts: g.accounts.size }))
+      .sort((a, b) => b.events - a.events || a.group.localeCompare(b.group)),
+    ips,
+    unmatched_payments: unmatched,
+  }
 }
 
 function auditTraceRows(deps: TraceDeps, sinceMs: number): TraceAuditEvent[] {
@@ -784,6 +850,11 @@ export function traceRoutes(deps: TraceDeps): Record<string, MockRoute> {
       if ('status' in w) return reply(ctx, w)
       if (w.window === '30d') return reply(ctx, invalid({ window: '客户端排行最多看 7 天' }))
       ctx.send(200, { window: w.window, since: w.since, ...buildClients(deps, w.sinceMs) })
+    },
+    'GET /v1/trace/actions': (ctx) => {
+      const w = parseWindow(ctx.query)
+      if ('status' in w) return reply(ctx, w)
+      ctx.send(200, buildActions(deps, w, ctx.user.userId))
     },
     'GET /v1/trace/reveal': (ctx) => {
       const token = (ctx.query.get('token') ?? '').trim()

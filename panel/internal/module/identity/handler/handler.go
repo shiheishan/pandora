@@ -56,6 +56,7 @@ type Service interface {
 	TraceIPs(ctx context.Context, window string) (service.TraceIPReport, error)
 	TraceSubscribers(ctx context.Context, window, sort string) (service.TraceSubscriberReport, error)
 	TraceClients(ctx context.Context, window string) (service.TraceClientReport, error)
+	TraceActions(ctx context.Context, window string) (service.TraceActionReport, error)
 	OverseasSignups(ctx context.Context, window string) (service.OverseasReport, error)
 	Rings(ctx context.Context) (service.RingReport, error)
 	ReportDevice(ctx context.Context, in service.DeviceReport) error
@@ -130,6 +131,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/trace/subscribers", k.RequireAuth, h.traceSubscribers)
 	v1.GET("/trace/accounts", k.RequireAuth, h.traceAccounts)
 	v1.GET("/trace/clients", k.RequireAuth, h.traceClients)
+	v1.GET("/trace/actions", k.RequireAuth, h.traceActions)
 	v1.GET("/risk/overseas", k.RequireAuth, h.overseasSignups)
 	v1.GET("/risk/rings", k.RequireAuth, h.rings)
 	v1.GET("/trace/reveal", k.RequireAuth, h.traceReveal)

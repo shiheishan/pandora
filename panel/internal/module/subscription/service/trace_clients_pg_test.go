@@ -40,6 +40,9 @@ func TestTraceFetchClientsPG(t *testing.T) {
 	if e := find(set.Results, string(FetchError)); e.Fetches < 1 || e.Failures != e.Fetches {
 		t.Fatalf("error 行的失败数应等于次数：%+v", e)
 	}
+	if retail := find(set.Kinds, "retail"); retail.Fetches < 5 {
+		t.Fatalf("零售订阅应至少 5 次：%+v", retail)
+	}
 	for i := 1; i < len(set.Families); i++ {
 		if set.Families[i].Fetches > set.Families[i-1].Fetches {
 			t.Fatalf("家族应按次数降序：%+v", set.Families)

@@ -13,6 +13,8 @@ type TraceClientReport struct {
 	Since    time.Time
 	Families []TraceFetchClient
 	Results  []TraceFetchClient
+	// Kinds 是按订阅类型（分销 / 零售）的汇总
+	Kinds []TraceFetchClient
 }
 
 // TraceClients 返回时间窗内的客户端家族与返回结果汇总；只有统计，没有 IP，不写审计。
@@ -36,5 +38,5 @@ func (s *Service) TraceClients(ctx context.Context, window string) (TraceClientR
 	if err != nil {
 		return TraceClientReport{}, err
 	}
-	return TraceClientReport{Window: win, Since: since, Families: set.Families, Results: set.Results}, nil
+	return TraceClientReport{Window: win, Since: since, Families: set.Families, Results: set.Results, Kinds: set.Kinds}, nil
 }

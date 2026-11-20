@@ -17,6 +17,7 @@ export const TRACE_VIEWS = [
   ['subscribers', '订阅更新排行'],
   ['accounts', '账号综合排行'],
   ['clients', '客户端排行'],
+  ['actions', '操作排行'],
 ] as const
 export type TraceView = (typeof TRACE_VIEWS)[number][0]
 
@@ -36,6 +37,57 @@ export const traceClientsResponse = z.object({
   since: z.string(),
   families: z.array(traceClientSchema),
   results: z.array(traceClientSchema),
+  /** 按订阅类型：key 是 reseller（分销订阅）或 retail（零售订阅） */
+  kinds: z.array(traceClientSchema),
+})
+
+const SUB_KIND_LABEL: Record<string, string> = { reseller: '分销订阅', retail: '零售订阅' }
+export const subKindLabel = (k: string): string => SUB_KIND_LABEL[k] ?? k
+
+// ---------------------------------------------------------------------------
+// 操作排行（identity/handler/trace_actions.go）：用户关键操作按类型合计、按来源 IP 数；支付按订单号回挂下单时的真实 IP
+// ---------------------------------------------------------------------------
+/** 操作类型（audit/service/trace_actions.go 的 TraceAct*），顺序即页面列顺序 */
+export const ACTION_GROUPS = [
+  ['login', '登录'],
+  ['login_failed', '登录失败'],
+  ['registered', '注册'],
+  ['link', '换链接'],
+  ['password', '改密'],
+  ['order', '下单'],
+  ['payment', '支付'],
+] as const
+export const actionGroupLabel = (g: string): string => ACTION_GROUPS.find(([k]) => k === g)?.[1] ?? g
+
+const traceActionGroupSchema = z.object({
+  group: z.string(),
+  events: z.number().int(),
+  ips: z.number().int(),
+  accounts: z.number().int(),
+})
+export type TraceActionGroup = z.output<typeof traceActionGroupSchema>
+
+const traceActionIPSchema = z.object({
+  token: z.string(),
+  ip_masked: z.string(),
+  geo: z.string(),
+  network_kind: z.string(),
+  /** 各操作类型的次数，没做过的类型不在里面 */
+  counts: z.record(z.string(), z.number().int()),
+  total: z.number().int(),
+  /** 各类型账号数里最大的一个，至少这么多不同账号 */
+  accounts: z.number().int(),
+  last: z.string(),
+})
+export type TraceActionIP = z.output<typeof traceActionIPSchema>
+
+export const traceActionsResponse = z.object({
+  window: z.string(),
+  since: z.string(),
+  groups: z.array(traceActionGroupSchema),
+  ips: z.array(traceActionIPSchema),
+  /** 挂不上下单 IP 的成功支付数（后台、分销代开的订单） */
+  unmatched_payments: z.number().int(),
 })
 
 /** 客户端家族（subscription/render 的 UAFamily）的中文名；认不出的原样显示 */

@@ -5,6 +5,7 @@ import { userStore } from '../dev/mock/admin/users'
 import { auditResponse } from '../src/admin/screens/security/schemas'
 import {
   traceAccountsResponse,
+  traceActionsResponse,
   traceClientsResponse,
   traceIPsResponse,
   traceRevealResponse,
@@ -156,7 +157,30 @@ describe('mock api · admin trace overview（由审计与拉取日志现算）',
     expect(sum(clients.results)).toBe(trace.overview.fetches)
     expect(clients.results.filter((r) => r.key !== 'ok').reduce((n, r) => n + r.fetches, 0)).toBe(trace.overview.fetch_failures)
     expect(clients.results.find((r) => r.key === 'ok')?.failures ?? 0).toBe(0)
+    expect(sum(clients.kinds)).toBe(trace.overview.fetches)
     expect(monthRes.status).toBe(422)
+  })
+
+  it('action ranking: group totals match the audit rows, per-IP totals add up, bad window is refused', async () => {
+    const [actRes, badRes] = await Promise.all([get('/v1/trace/actions'), get('/v1/trace/actions?window=1y')])
+    const act = traceActionsResponse.parse(await json(actRes))
+    expect(badRes.status).toBe(422)
+    const events = await fetchAllAudit()
+    const since = Date.parse(act.since)
+    const logins = events.filter(
+      (e) =>
+        Date.parse(e.occurred_at) > since &&
+        e.source_ip !== null &&
+        (e.actor_kind === 'user' || e.actor_kind === 'anonymous') &&
+        e.action === 'user.login' &&
+        e.outcome === 'success',
+    ).length
+    expect(act.groups.find((g) => g.group === 'login')?.events ?? 0).toBe(logins)
+    for (const ip of act.ips) {
+      expect(Object.values(ip.counts).reduce((n, v) => n + v, 0)).toBe(ip.total)
+      expect(ip.ip_masked).not.toMatch(/\d+\.\d+\.\d+\.\d+/)
+    }
+    for (let i = 1; i < act.ips.length; i++) expect(act.ips[i - 1]!.total).toBeGreaterThanOrEqual(act.ips[i]!.total)
   })
 
   it('subscriber fetch totals reconcile with overview and sort by fetches desc', async () => {
