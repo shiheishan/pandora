@@ -70,6 +70,32 @@ func ownMatch(own []OwnSource, p netip.Prefix) (OwnSource, bool) {
 	return OwnSource{}, false
 }
 
+// IsOwnAddr 报告地址是不是自家的：`servers` 表里的公网地址（经 node 的 DefenseInfraAddrs）或标成「自己的机器」的网段。
+// 溯源页「加入名单」用它拦住对自家地址的手动拦截；只读，统计不受影响。
+func (s *Service) IsOwnAddr(ctx context.Context, addr netip.Addr) (bool, error) {
+	p := sourcePrefix(addr.Unmap())
+	own, err := s.listOwnSources(ctx)
+	if err != nil {
+		return false, err
+	}
+	if _, ok := ownMatch(own, p); ok {
+		return true, nil
+	}
+	if s.nodes == nil {
+		return false, nil
+	}
+	addrs, err := s.nodes.DefenseInfraAddrs(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, a := range addrs {
+		if ip, perr := netip.ParseAddr(a); perr == nil && sourcePrefix(ip.Unmap()).Overlaps(p) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // CreateOwnSource 把一个网段标成自己的机器：校验（同人工豁免：只收公网、IPv4 不比 /16 宽、IPv6 不比 /48 宽）、去重、限条数、写审计。
 func (s *Service) CreateOwnSource(ctx context.Context, prefix, note string) (OwnSource, error) {
 	fields := map[string]string{}

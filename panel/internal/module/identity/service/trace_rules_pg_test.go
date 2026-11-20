@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"errors"
+	"net/netip"
 	"testing"
 
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -10,6 +12,12 @@ import (
 type fakeTraceRules struct {
 	got      []TraceRuleInput
 	existing bool
+	own      map[string]bool
+	ownErr   error
+}
+
+func (f *fakeTraceRules) IsOwnIP(_ context.Context, ip netip.Addr) (bool, error) {
+	return f.own[ip.String()], f.ownErr
 }
 
 func (f *fakeTraceRules) AddIPRule(_ context.Context, in TraceRuleInput) (bool, error) {
@@ -69,6 +77,28 @@ func TestPGTraceAddRule(t *testing.T) {
 		tok := traceToken(sealer, admin, "127.0.0.1", now)
 		if _, err := e.svc.TraceAddRule(actx, TraceRuleRequest{Token: tok, Action: "allow", Scope: "all"}); err != nil {
 			t.Fatalf("放行本机应可以：%v", err)
+		}
+	})
+
+	t.Run("deny refuses own servers, allow does not, read failure refuses", func(t *testing.T) {
+		fake.own = map[string]bool{"198.51.100.50": true}
+		defer func() { fake.own, fake.ownErr = nil, nil }()
+		n := len(fake.got)
+		tok := traceToken(sealer, admin, "198.51.100.50", now)
+		_, err := e.svc.TraceAddRule(actx, TraceRuleRequest{Token: tok, Action: "deny", Scope: "all"})
+		if err == nil || errs.As(err).Code != errs.ValidationFailed {
+			t.Fatalf("自家地址拦截应被拒：%v", err)
+		}
+		if len(fake.got) != n {
+			t.Fatalf("被拒的不该调名单")
+		}
+		if _, err := e.svc.TraceAddRule(actx, TraceRuleRequest{Token: tok, Action: "allow", Scope: "all"}); err != nil {
+			t.Fatalf("自家地址放行应可以：%v", err)
+		}
+		fake.ownErr = errors.New("读失败")
+		other := traceToken(sealer, admin, "198.51.100.51", now)
+		if _, err := e.svc.TraceAddRule(actx, TraceRuleRequest{Token: other, Action: "deny", Scope: "all"}); err == nil {
+			t.Fatal("读自家地址失败时不该放行拦截")
 		}
 	})
 

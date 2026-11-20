@@ -505,6 +505,11 @@ func (a traceRulesAdapter) AddIPRule(ctx context.Context, in identitysvc.TraceRu
 	return res.Added == 0 && res.Existing > 0, nil
 }
 
+// IsOwnIP 报告地址是不是自家服务器或标成「自己的机器」的网段。
+func (a traceRulesAdapter) IsOwnIP(ctx context.Context, ip netip.Addr) (bool, error) {
+	return a.s.IsOwnAddr(ctx, ip)
+}
+
 // guardFetches 把订阅拉取日志按来源 IP 聚合的头部交给防御中心做归属分析（经 subscription 现成的溯源读）。
 type guardFetches struct{ s *subsvc.Service }
 

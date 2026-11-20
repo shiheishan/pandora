@@ -12,6 +12,8 @@ import (
 // 名单的校验、审计与快照刷新都在 security 里，identity 只负责把「显示」令牌换成明文。
 type TraceRules interface {
 	AddIPRule(ctx context.Context, in TraceRuleInput) (existing bool, err error)
+	// IsOwnIP 报告地址是不是自家服务器或标成「自己的机器」的网段；拦截前用，统计不受影响。
+	IsOwnIP(ctx context.Context, ip netip.Addr) (bool, error)
 }
 
 // TraceRuleInput 是加名单的一行：IP 已是明文；Action 是 deny / allow，Scope 是 subscription / site / all。
@@ -54,8 +56,19 @@ func (s *Service) TraceAddRule(ctx context.Context, req TraceRuleRequest) (Trace
 		return TraceRuleResult{}, errTraceTokenInvalid()
 	}
 	if strings.TrimSpace(req.Action) == "deny" {
-		if a, perr := netip.ParseAddr(ip); perr == nil && !publicSource(a.Unmap()) {
-			return TraceRuleResult{}, errs.Invalid(map[string]string{"action": "这是本机或内网地址，不是真实访客，不能拦截"})
+		if a, perr := netip.ParseAddr(ip); perr == nil {
+			a = a.Unmap()
+			if !publicSource(a) {
+				return TraceRuleResult{}, errs.Invalid(map[string]string{"action": "这是本机或内网地址，不是真实访客，不能拦截"})
+			}
+			// 自家机器可能被别人借用，所以只统计、不手动拦；读失败按拦不成处理（宁可不拦）
+			own, oerr := s.traceRules.IsOwnIP(ctx, a)
+			if oerr != nil {
+				return TraceRuleResult{}, oerr
+			}
+			if own {
+				return TraceRuleResult{}, errs.Invalid(map[string]string{"action": "这是自家服务器的地址，不拦截（只统计）"})
+			}
 		}
 	}
 	existing, err := s.traceRules.AddIPRule(ctx, TraceRuleInput{
