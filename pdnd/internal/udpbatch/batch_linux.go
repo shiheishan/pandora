@@ -33,6 +33,8 @@ const (
 	batchQueueMax = 256  // 发送队列上限，满了 WriteTo 阻塞（和 socket 发送缓冲满时一样）
 	batchPktSize  = 4096 // 单个收包缓冲，大于 WebRTC 的 MTU（1200～1500）
 	batchShrinkAt = 64   // 连续这么多次只收到 1 个就缩回批大小 1
+
+	closeDrainWait = 200 * time.Millisecond // Close 等发送协程发完剩余报文的上限
 )
 
 type batchIO interface {
@@ -72,6 +74,7 @@ type batchConn struct {
 	notFull  *sync.Cond
 	queue    []outPkt
 	closed   bool
+	drained  chan struct{} // 发送协程退出（队列里剩下的报文已尽力发完）后关闭
 	lastAP   netip.AddrPort
 	lastAddr *net.UDPAddr
 }
@@ -93,6 +96,7 @@ func Wrap(network string, pc net.PacketConn) net.PacketConn {
 	}
 	c.notEmpty = sync.NewCond(&c.mu)
 	c.notFull = sync.NewCond(&c.mu)
+	c.drained = make(chan struct{})
 	c.growRead(1)
 	go c.writeLoop()
 	return c
@@ -254,6 +258,7 @@ func (c *batchConn) WriteToAddrPort(b []byte, ap netip.AddrPort) (int, error) {
 }
 
 func (c *batchConn) writeLoop() {
+	defer close(c.drained)
 	st := newSendState()
 	batch := make([]outPkt, 0, batchMax)
 	var lastFlush time.Time
@@ -262,15 +267,13 @@ func (c *batchConn) writeLoop() {
 		for len(c.queue) == 0 && !c.closed {
 			c.notEmpty.Wait()
 		}
-		if c.closed {
-			for _, p := range c.queue {
-				pktPool.Put(p.buf)
-			}
-			c.queue = nil
+		// 关闭时队列里还有的报文（SCTP 的 SHUTDOWN / ABORT 这类收尾包）先发完再退出，
+		// 不能丢：对端靠它们才知道会话结束；Close 会等这里退出（有时限）再关 socket。
+		if c.closed && len(c.queue) == 0 {
 			c.mu.Unlock()
 			return
 		}
-		if microBatch.Load() && len(c.queue) < microWant && time.Since(lastFlush) < microBusy {
+		if !c.closed && microBatch.Load() && len(c.queue) < microWant && time.Since(lastFlush) < microBusy {
 			// 刚发过、队里又只有零星几个：多半是大流量下生产者逐包入队，让出一下，凑够一批再发。
 			c.mu.Unlock()
 			for i := 0; i < 2; i++ {
@@ -358,13 +361,22 @@ func (c *batchConn) Close() error {
 	c.notEmpty.Broadcast()
 	c.notFull.Broadcast()
 	c.mu.Unlock()
+	// 等发送协程把队列里剩下的报文发完；发送卡住（socket 缓冲满）最多等 closeDrainWait。
+	select {
+	case <-c.drained:
+	case <-time.After(closeDrainWait):
+	}
 	return c.udp.Close()
 }
 
-func (c *batchConn) LocalAddr() net.Addr                { return c.udp.LocalAddr() }
-func (c *batchConn) SetDeadline(t time.Time) error      { return c.udp.SetDeadline(t) }
-func (c *batchConn) SetReadDeadline(t time.Time) error  { return c.udp.SetReadDeadline(t) }
-func (c *batchConn) SetWriteDeadline(t time.Time) error { return c.udp.SetWriteDeadline(t) }
+func (c *batchConn) LocalAddr() net.Addr { return c.udp.LocalAddr() }
+
+// 写期限不转给底层 socket：WriteTo 只是入队，真正的 sendmmsg 在内部发送协程里。ICE / DTLS 收尾时会把
+// 写期限设成「现在」去打断阻塞的写，转下去就让队里还没发的收尾包（SCTP 的 SHUTDOWN / ABORT）全部 i/o timeout 丢掉，
+// 对端只能等自己超时（微合批把包在队里多留几十微秒后，这个窗口才被稳定撞上）。
+func (c *batchConn) SetDeadline(t time.Time) error     { return c.udp.SetReadDeadline(t) }
+func (c *batchConn) SetReadDeadline(t time.Time) error { return c.udp.SetReadDeadline(t) }
+func (c *batchConn) SetWriteDeadline(time.Time) error  { return nil }
 
 // 以下补齐 pion 的 transport.UDPConn（ICE 的主机候选经 ListenUDP 拿到的是它）。
 // 批量层只收发无连接的报文：Write（要求已 connect）与带控制信息的收发不支持，

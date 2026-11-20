@@ -803,3 +803,10 @@
 - 定位到的事实：设 `PDND_UDP_MICROBATCH=0` 或 `PDND_UDP_BATCH=0` 两条都通过，只关 GSO 仍失败。即失败与发送协程的「忙时微合批」（`batch_linux.go` 的 writeLoop）相关；根因没找到（未验证：是微合批延迟了收尾小包，还是测试对时序过敏）。
 - 影响与结论：媒体模式（`fraw_media_v1`，非 UDP 首选）会话收尾可能变慢或不收尾，普通动态信令模式的集成测试通过。**在查清前，这批 Fraw UDP 提交不该发布、不该升级节点端。** 同机 A/B 吞吐没重测。
 - 下一步：先二分（用 `PDND_UDP_MICROBATCH` 开关与提交对照）找根因，再决定修微合批还是改测试；vless/anytls UDP 追因与 HY3 回落批量写未开始。
+
+### 追加：根因已查清并修复（同日，未提交前的工作区改动，本条随修复一起提交）
+- 根因（两处叠加）：① `batchConn.SetWriteDeadline/SetDeadline` 把写期限转给了真实 UDP socket，但 `WriteTo` 只是入队、真正的 sendmmsg 在内部发送协程里；pion ICE/DTLS 收尾时把写期限设成「现在」去打断阻塞的写，队里还没发的收尾包（SCTP SHUTDOWN / ABORT）全部 `i/o timeout` 丢掉，对端只能等自己超时。② `writeLoop` 在 `closed` 时直接丢弃剩余队列，`Close` 也不等发送协程。微合批让包在队里多留几十微秒，窗口才被几乎每次撞上（所以关微合批就过）。
+- 修复（`internal/udpbatch/batch_linux.go`）：写期限不再转给底层 socket（读期限照转）；关闭时发送协程把剩余队列发完再退出，`Close` 最多等 200 ms（`closeDrainWait`）后再关 socket。线上字节不变，微合批与 GSO 保持开启。
+- 证据：两条媒体模式测试各连跑 15 次，修前 4/12 与 2/12 通过，修后 15/15 与 15/15；消融：只修写期限、不等排空 6/15 与 2/15。新增回归测试 `batch_linux_close_test.go`（写期限设过去不丢队列包、Close 先发完队列），红绿验证：还原写期限转发 → 前者红；去掉排空等待 → 后者红；现状全绿。
+- 门禁：gofmt、vet 通过；`udpbatch`、`frawwire`（30 s）、`outbound`、`streamframe`、`kernel`（111 s）全绿。
+- 仍未做/未验证：同机吞吐 A/B 没重测（理论上只改收尾与期限，不改热路径）；vless/anytls UDP 追因、HY3 回落批量写未开始；Fraw UDP 仍未发布、未升级节点端，需用户明说。
