@@ -12,13 +12,15 @@ const err = (status: number, code: string, message: string, fields?: Record<stri
 const invalid = (fields: Record<string, string>) => err(422, 'validation_failed', '请求参数校验未通过', fields)
 const reply = (ctx: MockContext, r: MockResult) => ctx.send(r.status, r.body)
 
-const ADDRESS_MSG = '入口地址要写 IPv4 或 IPv6 地址'
+const ADDRESS_MSG = '入口地址要写 IPv4、IPv6 地址或域名'
 const COVER_MSG = '伪装域名要写成 a.example.com 这样的域名'
 
 const OCTET = '(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)'
 const IPV4_RE = new RegExp(`^(${OCTET}\\.){3}${OCTET}$`)
 const LABEL = '[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
 const COVER_RE = new RegExp(`^${LABEL}(\\.${LABEL})+$`)
+// 地址写成域名（自家 DDNS）：最后一段以字母开头，与 Go 的 coverAddrHostRe、库 CHECK 同口径
+const ADDR_HOST_RE = new RegExp(`^${LABEL}(\\.${LABEL})*\\.[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 interface Cover {
   address: string
@@ -48,7 +50,8 @@ const isIPv6 = (a: string): boolean => {
 }
 const checkAddress = (raw: string): string | null => {
   const a = raw.trim()
-  return IPV4_RE.test(a) || isIPv6(a) ? a.toLowerCase() : null
+  const lower = a.toLowerCase()
+  return IPV4_RE.test(a) || isIPv6(a) || (lower.length <= 253 && ADDR_HOST_RE.test(lower)) ? lower : null
 }
 /** coverCheckHost：trim、转小写，长度 ≤ 253 且符合域名正则 */
 const checkHost = (raw: string): string | null => {

@@ -12,7 +12,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
-	"net/netip"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -264,13 +263,8 @@ func (s *Service) resolveKeyDoH(ctx context.Context, d *Delivery, req DoHRequest
 	if err != nil {
 		return nil, err
 	}
-	byName := make(map[string][]netip.Addr, len(covers))
-	for addr, cover := range covers {
-		if a, err := netip.ParseAddr(addr); err == nil {
-			byName[cover] = appendAddr(byName[cover], a)
-		}
-	}
+	byName, short := s.coverAnswers(ctx, covers, nil)
 	// 最近使用时间只是展示用，写失败不影响回答
 	_ = s.repo.TouchDoHKey(ctx, row.ID, s.clock(), dohKeyTouchGap)
-	return answerCover(req.Msg, byName)
+	return answerCover(req.Msg, byName, dohTTLFor(short))
 }

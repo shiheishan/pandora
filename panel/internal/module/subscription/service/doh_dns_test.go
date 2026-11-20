@@ -8,6 +8,11 @@ import (
 	"golang.org/x/net/dns/dnsmessage"
 )
 
+// answerCoverDefault 是所有条目都用 dohTTL 的写法，给只看答案内容的用例。
+func answerCoverDefault(msg []byte, byName map[string][]netip.Addr) ([]byte, error) {
+	return answerCover(msg, byName, dohTTLFor(nil))
+}
+
 func dnsQuery(t *testing.T, name string, typ dnsmessage.Type) []byte {
 	t.Helper()
 	n, err := dnsmessage.NewName(name)
@@ -49,7 +54,7 @@ func TestAnswerCover(t *testing.T) {
 	byName := map[string][]netip.Addr{"cdn.example.org": {netip.MustParseAddr("203.0.113.10")}}
 
 	t.Run("A 记录回地址，ID 与递归位照抄", func(t *testing.T) {
-		out, err := answerCover(dnsQuery(t, "cdn.example.org.", dnsmessage.TypeA), byName)
+		out, err := answerCoverDefault(dnsQuery(t, "cdn.example.org.", dnsmessage.TypeA), byName)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -67,7 +72,7 @@ func TestAnswerCover(t *testing.T) {
 	})
 
 	t.Run("大小写不敏感", func(t *testing.T) {
-		out, err := answerCover(dnsQuery(t, "CDN.Example.ORG.", dnsmessage.TypeA), byName)
+		out, err := answerCoverDefault(dnsQuery(t, "CDN.Example.ORG.", dnsmessage.TypeA), byName)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -77,7 +82,7 @@ func TestAnswerCover(t *testing.T) {
 	})
 
 	t.Run("只有 IPv4 时 AAAA 空答案 NOERROR", func(t *testing.T) {
-		out, err := answerCover(dnsQuery(t, "cdn.example.org.", dnsmessage.TypeAAAA), byName)
+		out, err := answerCoverDefault(dnsQuery(t, "cdn.example.org.", dnsmessage.TypeAAAA), byName)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -89,7 +94,7 @@ func TestAnswerCover(t *testing.T) {
 
 	t.Run("双栈：A 回 IPv4、AAAA 回 IPv6", func(t *testing.T) {
 		dual := map[string][]netip.Addr{"cdn.example.org": {netip.MustParseAddr("203.0.113.10"), netip.MustParseAddr("2001:db8::10")}}
-		out, err := answerCover(dnsQuery(t, "cdn.example.org.", dnsmessage.TypeAAAA), dual)
+		out, err := answerCoverDefault(dnsQuery(t, "cdn.example.org.", dnsmessage.TypeAAAA), dual)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -101,7 +106,7 @@ func TestAnswerCover(t *testing.T) {
 		if !ok || netip.AddrFrom16(aaaa.AAAA) != dual["cdn.example.org"][1] || ans[0].Header.TTL != dohTTL {
 			t.Fatalf("答案不对: %+v", ans[0])
 		}
-		out, err = answerCover(dnsQuery(t, "cdn.example.org.", dnsmessage.TypeA), dual)
+		out, err = answerCoverDefault(dnsQuery(t, "cdn.example.org.", dnsmessage.TypeA), dual)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -111,7 +116,7 @@ func TestAnswerCover(t *testing.T) {
 	})
 
 	t.Run("其它类型空答案 NOERROR", func(t *testing.T) {
-		out, err := answerCover(dnsQuery(t, "cdn.example.org.", dnsmessage.TypeTXT), byName)
+		out, err := answerCoverDefault(dnsQuery(t, "cdn.example.org.", dnsmessage.TypeTXT), byName)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -122,7 +127,7 @@ func TestAnswerCover(t *testing.T) {
 	})
 
 	t.Run("不在表里 NXDOMAIN，不泄露别的名字", func(t *testing.T) {
-		out, err := answerCover(dnsQuery(t, "other.example.org.", dnsmessage.TypeA), byName)
+		out, err := answerCoverDefault(dnsQuery(t, "other.example.org.", dnsmessage.TypeA), byName)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -133,7 +138,7 @@ func TestAnswerCover(t *testing.T) {
 	})
 
 	t.Run("空表对谁都 NXDOMAIN", func(t *testing.T) {
-		out, err := answerCover(dnsQuery(t, "cdn.example.org.", dnsmessage.TypeA), nil)
+		out, err := answerCoverDefault(dnsQuery(t, "cdn.example.org.", dnsmessage.TypeA), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -144,14 +149,14 @@ func TestAnswerCover(t *testing.T) {
 
 	t.Run("脏报文被拒", func(t *testing.T) {
 		q := dnsQuery(t, "cdn.example.org.", dnsmessage.TypeA)
-		resp, _ := answerCover(q, byName)
+		resp, _ := answerCoverDefault(q, byName)
 		for name, msg := range map[string][]byte{
 			"空":     {},
 			"太短":    {1, 2, 3},
 			"截断":    q[:len(q)-3],
 			"是响应报文": resp,
 		} {
-			if _, err := answerCover(msg, byName); !errors.Is(err, ErrBadDNS) {
+			if _, err := answerCoverDefault(msg, byName); !errors.Is(err, ErrBadDNS) {
 				t.Errorf("%s: err = %v", name, err)
 			}
 		}

@@ -86,6 +86,27 @@ func TestCoverHostsPG(t *testing.T) {
 	wantErrCode(t, err, errs.Conflict)
 }
 
+// 入口地址可以写域名（自家 DDNS）：规范成小写入库，列表与 CoverHosts 都带出来，删除同样按域名。
+func TestCoverHostDomainAddressPG(t *testing.T) {
+	env, ctx := newInvEnv(t)
+
+	got, err := env.svc.PutCoverHost(ctx, " Entry.Example.Test ", "ddns.example.org")
+	if err != nil || got.Address != "entry.example.test" || got.CoverHost != "ddns.example.org" {
+		t.Fatalf("写域名地址: %+v err=%v", got, err)
+	}
+	m, err := env.svc.CoverHosts(ctx)
+	if err != nil || m["entry.example.test"] != "ddns.example.org" {
+		t.Fatalf("CoverHosts: %v err=%v", m, err)
+	}
+	if err := env.svc.DeleteCoverHost(ctx, "ENTRY.example.test"); err != nil {
+		t.Fatalf("删域名地址: %v", err)
+	}
+	wantErrCode(t, env.svc.DeleteCoverHost(ctx, "entry.example.test"), errs.NotFound)
+	// 残缺 IP 不能被当成域名写进库
+	_, err = env.svc.PutCoverHost(ctx, "1.2.3", "x.example.org")
+	wantErrCode(t, err, errs.ValidationFailed)
+}
+
 func TestCoverHostSecondV6Conflict(t *testing.T) {
 	env, ctx := newInvEnv(t)
 	if _, err := env.svc.PutCoverHost(ctx, "2001:db8::10", "cdn.example.org"); err != nil {

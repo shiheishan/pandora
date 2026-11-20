@@ -36,6 +36,7 @@ paths:
 - 批量修改 `BatchEditNodes`（`service/nodes_batch.go`）：白名单字段（池、倍率、标签、服务状态、流量上限与重置日、时段倍率），一个事务，按 id 升序锁全部节点，状态先走 `BatchNodeStatus`，其余逐个走 `patchNodeTx`；任一失败整批回滚，错误带 `node_id`；上限 `NodeBatchEditMax`；接口要重认证与幂等，审计 `node.batch_update`。
 ## 订阅伪装域名（`node_cover_hosts`，迁移 00084，2026-11-03）
 - 表属 node 模块：`address`（IPv4 或 IPv6 字面量，主键，写入取规范小写、IPv4 映射写法按 IPv4）→ `cover_host`（小写点分域名；迁移 00094 起在每个地址族里唯一，同一域名可各挂一个 IPv4 与一个 IPv6，部分唯一索引 `node_cover_hosts_cover_v4_key` / `_v6_key`），库里 CHECK 与 `service/covers.go` 的校验同口径（改一边改另一边）。伪装域名挂在入口地址上，节点与中转线路按各自 `server_host` 共用，不动 `nodes`、`node_relays` 的写路径。IPv6 行只给私有 DoH 的 AAAA 用：订阅线路按 `Node.Host`（IPv4）匹配，v6 行不会改写任何节点的 server。
+- 地址也可以写域名（迁移 00160，自家 DDNS）：`coverCheckAddress` 收 IP 或小写点分域名（最后一段以字母开头，免得残缺 IP 混进来；库 CHECK 同口径），规范成小写。域名行归在「非 IPv6」族的唯一索引里。节点或中转的 `server_host` 写同一个域名就命中；私有 DoH 回答时现解析（`subscription/service/doh_resolve.go`，同一域名至多每秒解析一次，失败沿用上次结果，答案 TTL 30 秒），订阅里仍只出伪装域名。
 - 后台接口：`GET /v1/node-cover-hosts`、`PUT|DELETE /v1/node-cover-hosts/:address`（改与删要重认证；审计 `node.cover_host_put` / `node.cover_host_delete`）。前端在「节点与服务器 › 订阅下发」页的「伪装域名」卡（见 `screens-admin-nodes-routing.md`）。
 - 读：`Service.CoverHosts` 给 subscription 的 `NodeSource`；不经线路缓存、也不推纪元，订阅侧自己快照 30 秒。订阅怎么用见 `subscription-render.md`「伪装域名与私有 DoH」。
 - 单元的写在同一个事务里时，唯一冲突会让事务作废（测试共用事务时把冲突用例放最后，见 `service/covers_pg_test.go`）。

@@ -154,24 +154,14 @@ func (s *Service) ResolveDoH(ctx context.Context, req DoHRequest) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	byName := make(map[string][]netip.Addr)
+	hit := make(map[string]struct{})
 	for _, n := range nodes {
-		cover := covers[n.Host]
-		if cover == "" {
-			continue
-		}
-		if a, err := netip.ParseAddr(n.Host); err == nil {
-			byName[cover] = appendAddr(byName[cover], a)
+		if cover := covers[n.Host]; cover != "" {
+			hit[cover] = struct{}{}
 		}
 	}
-	// 同一个伪装域名在表里挂的另一族地址（IPv6）也答出去：只补这份订阅已命中的域名，不泄露别的条目
-	for addr, cover := range covers {
-		if _, hit := byName[cover]; !hit {
-			continue
-		}
-		if a, err := netip.ParseAddr(addr); err == nil {
-			byName[cover] = appendAddr(byName[cover], a)
-		}
-	}
-	return answerCover(req.Msg, byName)
+	// 同一个伪装域名在表里挂的另一族地址（IPv6）也答出去：只补这份订阅已命中的域名，不泄露别的条目；
+	// 地址写成域名的条目在这里现解析（doh_resolve.go）
+	byName, short := s.coverAnswers(ctx, covers, hit)
+	return answerCover(req.Msg, byName, dohTTLFor(short))
 }

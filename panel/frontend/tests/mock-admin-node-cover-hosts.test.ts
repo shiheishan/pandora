@@ -51,7 +51,7 @@ describe('mock api · admin node cover hosts', () => {
     for (const addr of ['not-an-ip', 'fe80::1%eth0', '203.0.113.256', '01.2.3.4']) {
       const res = await call('PUT', `/v1/node-cover-hosts/${encodeURIComponent(addr)}`, { cover_host: 'ok.example.org' })
       expect(res.status).toBe(422)
-      expect(await json(res)).toMatchObject({ error: { code: 'validation_failed', fields: { address: '入口地址要写 IPv4 或 IPv6 地址' } } })
+      expect(await json(res)).toMatchObject({ error: { code: 'validation_failed', fields: { address: '入口地址要写 IPv4、IPv6 地址或域名' } } })
     }
     for (const host of ['', 'nodots', 'a..b.com', '-a.example.org', 'under_score.example.org', 'a b.example.org']) {
       const res = await call('PUT', '/v1/node-cover-hosts/203.0.113.31', { cover_host: host })

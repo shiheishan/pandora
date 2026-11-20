@@ -24,7 +24,10 @@ const IPV4_RE = new RegExp(`^(${OCTET}\\.){3}${OCTET}$`)
 const LABEL = '[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
 const COVER_RE = new RegExp(`^${LABEL}(\\.${LABEL})+$`)
 
-export const ADDRESS_MSG = '入口地址要写 IPv4 或 IPv6 地址'
+/** 地址写成域名（自家 DDNS）：小写点分域名，至少两段，最后一段以字母开头（与 Go 的 coverAddrHostRe、库 CHECK 同口径） */
+const ADDR_HOST_RE = new RegExp(`^${LABEL}(\\.${LABEL})*\\.[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+export const ADDRESS_MSG = '入口地址要写 IPv4、IPv6 地址或域名'
 /** IPv6 字面量：含冒号，且能作为 URL 主机名解析（不收区域标识；写法的规范化交给后端） */
 function isIPv6(a: string): boolean {
   if (!a.includes(':')) return false
@@ -45,7 +48,8 @@ export function checkCoverForm(
   const a = address.trim()
   const h = coverHost.trim().toLowerCase()
   const errors: { address?: string; cover_host?: string } = {}
-  if (!IPV4_RE.test(a) && !isIPv6(a)) errors.address = ADDRESS_MSG
+  const addrHost = a.toLowerCase()
+  if (!IPV4_RE.test(a) && !isIPv6(a) && !(addrHost.length <= 253 && ADDR_HOST_RE.test(addrHost))) errors.address = ADDRESS_MSG
   if (h.length > 253 || !COVER_RE.test(h)) errors.cover_host = COVER_MSG
   if (errors.address || errors.cover_host) return { ok: false, errors }
   return { ok: true, address: a.toLowerCase(), coverHost: h }

@@ -32,12 +32,25 @@ func coverFromModel(m model.NodeCoverHost) CoverHost {
 	return CoverHost{Address: m.Address, CoverHost: m.CoverHost, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}
 }
 
-// coverCheckAddress 收 IPv4 或 IPv6 字面量（DoH 对 A 回 IPv4、对 AAAA 回 IPv6）；返回规范写法。
-// IPv4 映射的 IPv6 写法按 IPv4 收，带区域（%eth0）的不收。
+// coverAddrHostRe 与库里 node_cover_hosts 地址 CHECK 的域名分支同一口径：小写点分域名，至少两段，最后一段以字母开头
+// （免得 1.2.3 这类残缺 IP 被当成域名）。
+var coverAddrHostRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// coverCheckAddress 收 IPv4、IPv6 字面量或域名（自家 DDNS）；返回规范写法。
+// IP：DoH 对 A 回 IPv4、对 AAAA 回 IPv6，IPv4 映射的 IPv6 写法按 IPv4 收，带区域（%eth0）的不收。
+// 域名：转小写；私有 DoH 回答时现解析（subscription 的 doh_resolve.go），节点 host 写同一个域名就能命中。
 func coverCheckAddress(raw string) (string, error) {
-	a, err := netip.ParseAddr(strings.TrimSpace(raw))
-	if err != nil || a.Zone() != "" {
-		return "", inventoryInvalid("address", "入口地址要写 IPv4 或 IPv6 地址")
+	s := strings.TrimSpace(raw)
+	a, err := netip.ParseAddr(s)
+	if err != nil {
+		h := strings.ToLower(s)
+		if len(h) <= 253 && coverAddrHostRe.MatchString(h) {
+			return h, nil
+		}
+		return "", inventoryInvalid("address", "入口地址要写 IPv4、IPv6 地址或域名")
+	}
+	if a.Zone() != "" {
+		return "", inventoryInvalid("address", "入口地址要写 IPv4、IPv6 地址或域名")
 	}
 	return a.Unmap().String(), nil
 }

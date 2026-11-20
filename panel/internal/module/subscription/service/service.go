@@ -128,6 +128,8 @@ type Service struct {
 	extras pullExtras
 	// covers 是伪装域名表的进程内快照（covers.go），30 秒过期。
 	covers coverCache
+	// hosts 解析伪装域名表里地址写成域名的条目（doh_resolve.go），同一域名至多每秒解析一次。
+	hosts hostResolver
 	// dohDenied 是私有 DoH 回不来的拒绝（令牌不存在、已吊销过了宽限）的进程内缓存（doh_denied.go），5 分钟过期。
 	dohDenied dohDenied
 	// planNames 是拉取路径取套餐名的进程内缓存（plan_names.go），30 秒过期。

@@ -8,8 +8,12 @@ describe('checkCoverForm', () => {
     expect(checkCoverForm(' 2001:DB8::10 ', 'cdn.example.org')).toEqual({ ok: true, address: '2001:db8::10', coverHost: 'cdn.example.org' })
   })
 
-  it('rejects addresses that are neither IPv4 nor IPv6', () => {
-    for (const bad of ['', 'not-an-ip', 'fe80::1%eth0', '2001:db8::g', '2001:db8:::1', '[2001:db8::1]', '203.0.113.256', '203.0.113', '203.0.113.1.5', '01.2.3.4', '203.0.113.1:80']) {
+  it('accepts a domain as the address (DDNS), lowercased', () => {
+    expect(checkCoverForm(' Entry.Example.Test ', 'cdn.example.org')).toEqual({ ok: true, address: 'entry.example.test', coverHost: 'cdn.example.org' })
+  })
+
+  it('rejects addresses that are neither IP nor domain', () => {
+    for (const bad of ['', 'not-an-ip', 'nodots', 'a..example.test', 'under_score.example.test', 'host.example.test.', '1.2.3.4.5','fe80::1%eth0', '2001:db8::g', '2001:db8:::1', '[2001:db8::1]', '203.0.113.256', '203.0.113', '203.0.113.1.5', '01.2.3.4', '203.0.113.1:80']) {
       expect(checkCoverForm(bad, 'cdn.example.org')).toEqual({ ok: false, errors: { address: ADDRESS_MSG } })
     }
   })
