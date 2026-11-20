@@ -29,19 +29,6 @@ const (
 
 var errFrameTooLarge = errors.New("hy3 tcp: frame too large")
 
-func writeFrame(w io.Writer, mu *sync.Mutex, p []byte) error {
-	if len(p) > TCPFrameMax {
-		return errFrameTooLarge
-	}
-	buf := make([]byte, 2+len(p))
-	binary.BigEndian.PutUint16(buf, uint16(len(p)))
-	copy(buf[2:], p)
-	mu.Lock()
-	defer mu.Unlock()
-	_, err := w.Write(buf)
-	return err
-}
-
 func readFrame(r *bufio.Reader, p []byte) (int, error) {
 	var hdr [2]byte
 	if _, err := io.ReadFull(r, hdr[:]); err != nil {
@@ -63,14 +50,14 @@ func readFrame(r *bufio.Reader, p []byte) (int, error) {
 // StreamPacketConn 把一条（已经过 TLS 与前言的）流连接包成 net.PacketConn，给客户端
 // 的 QUIC 用：对端只有一个，地址就是流的对端地址。
 type StreamPacketConn struct {
-	conn    net.Conn
-	reader  *bufio.Reader
-	writeMu sync.Mutex
+	conn   net.Conn
+	reader *bufio.Reader
+	writer *frameWriter
 }
 
 // NewStreamPacketConn 包装 conn。调用方先发好 TCPPreface。
 func NewStreamPacketConn(conn net.Conn) *StreamPacketConn {
-	return &StreamPacketConn{conn: conn, reader: bufio.NewReaderSize(conn, 64<<10)}
+	return &StreamPacketConn{conn: conn, reader: bufio.NewReaderSize(conn, 64<<10), writer: newFrameWriter(conn)}
 }
 
 func (c *StreamPacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
@@ -86,13 +73,16 @@ func (c *StreamPacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
 }
 
 func (c *StreamPacketConn) WriteTo(p []byte, _ net.Addr) (int, error) {
-	if err := writeFrame(c.conn, &c.writeMu, p); err != nil {
+	if err := c.writer.write(p); err != nil {
 		return 0, err
 	}
 	return len(p), nil
 }
 
-func (c *StreamPacketConn) Close() error                       { return c.conn.Close() }
+func (c *StreamPacketConn) Close() error {
+	c.writer.close()
+	return c.conn.Close()
+}
 func (c *StreamPacketConn) LocalAddr() net.Addr                { return c.conn.LocalAddr() }
 func (c *StreamPacketConn) SetDeadline(t time.Time) error      { return c.conn.SetDeadline(t) }
 func (c *StreamPacketConn) SetReadDeadline(t time.Time) error  { return c.conn.SetReadDeadline(t) }
@@ -111,8 +101,8 @@ type TCPPacketMux struct {
 }
 
 type muxConn struct {
-	conn    net.Conn
-	writeMu sync.Mutex
+	conn   net.Conn
+	writer *frameWriter
 }
 
 type muxPacket struct {
@@ -135,7 +125,7 @@ func NewTCPPacketMux(local net.Addr) *TCPPacketMux {
 // 关掉它。reader 是读前言时用的那个（里面可能已经缓冲了后面的帧）。阻塞调用。
 func (m *TCPPacketMux) Serve(conn net.Conn, reader *bufio.Reader) {
 	key := conn.RemoteAddr().String()
-	mc := &muxConn{conn: conn}
+	mc := &muxConn{conn: conn, writer: newFrameWriter(conn)}
 	m.mu.Lock()
 	m.conns[key] = mc
 	m.mu.Unlock()
@@ -145,6 +135,7 @@ func (m *TCPPacketMux) Serve(conn net.Conn, reader *bufio.Reader) {
 			delete(m.conns, key)
 		}
 		m.mu.Unlock()
+		mc.writer.close()
 		_ = conn.Close()
 	}()
 	for {
@@ -187,7 +178,7 @@ func (m *TCPPacketMux) WriteTo(p []byte, addr net.Addr) (int, error) {
 		// 流连接已经断了：当成丢包（QUIC 自己会处理）。
 		return len(p), nil
 	}
-	if err := writeFrame(mc.conn, &mc.writeMu, p); err != nil {
+	if err := mc.writer.write(p); err != nil {
 		_ = mc.conn.Close()
 		return len(p), nil
 	}
@@ -200,6 +191,7 @@ func (m *TCPPacketMux) Close() error {
 		close(m.done)
 		m.mu.Lock()
 		for _, mc := range m.conns {
+			mc.writer.close()
 			_ = mc.conn.Close()
 		}
 		m.mu.Unlock()

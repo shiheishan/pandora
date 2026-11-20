@@ -826,3 +826,10 @@
 - anytls：服务端 UoT 管线（`handleUOT`：`uotRoutedPacketConn` + 计数 + sing `uot.ServerConn`）本机逐包基准+CPU 剖析（回环、200B/1200B、每轮 3 次）：每往返约 29 次分配、710/1785 B（1200B 时基本就是负载拷贝），`ensureUpstream` 0.8%、`next` 0.7%、mallocgc 3%、memmove 0.6%，其余是 sendto 与调度。11-16 推测的「每包多复制、多 time.Now、多限速检查」在这条路径上**不构成可见开销**（推测被否）。
 - 结论：anytls UDP 剩余的约 21% 不在 UoT 桥接这一层；要定位只能在测试机上同机取 pdnd 与 mihomo 的 CPU 剖析（含 TLS 与 anytls 分帧、每包 sing 解码）。本机逐包代价已很小，**建议不改代码**；收益小（11-16 即排后）。
 - 未验证：跨机真实 anytls 客户端下 pdnd 服务端剖析；剖析用回环假上游，不含 TLS 与 anytls 分帧。临时基准未入库。
+
+## 2026-11-20 P5-C HY3 TCP 回落批量写
+- 原因（11-16 剖析 + 读代码）：`hy3wire` 的 `writeFrame` 每个 QUIC 包分配一块缓冲、各占一条 TLS 记录与一次 `write` 系统调用，服务端 CPU 大头在此。
+- 改动：新增 `hy3wire/tcpframe_writer.go` 的 `frameWriter`（每条回落连接一个写协程，帧入队、上一块在写时后到的帧并进下一块，空闲时单包立即发，不为凑批多等；待写上限 48 KB 起背压；复用缓冲上限 96 KB；写出错后后续写返回该错）。服务端 `TCPPacketMux` 与客户端 `StreamPacketConn` 都用它；线格式不变（长度 u16 ‖ 包），新旧端互通。
+- 本机基准（TLS 1.3 回环，1200B，每次 4 轮）：每包 3.2 µs → 0.72 µs（-78%），吞吐约 375 → 1670 MB/s，1337 → 36 B/op。新增 `hy3wire/tcpframe_test.go` 三条（4 写者并发按写者保序全收齐、客户端写到服务端收齐、对端断开后 WriteTo 不阻塞；`-race` 通过）。
+- 门禁：gofmt、vet、`hy3wire/...`、`kernel` 的 HY3/Hysteria2/回落相关测试（101 s）全绿。
+- 注意：WriteTo 改为入队即返回，写错误延迟到后续调用才报（对 UDP 语义的 QUIC 包无影响，出错仍会关连接）。未验证：跨机真实 HY3 客户端经回落通道的 CPU 与吞吐；节点端升级前线上无变化。
