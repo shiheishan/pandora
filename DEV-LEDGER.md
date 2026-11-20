@@ -711,7 +711,7 @@
 
 ## 2026-11-20 工单简化第 2 步＋提单 IP＋单独发邮件＋分销待审角标（用户「你全部任务需求一次性做好一次发布」「工单自动关闭设置默认写死」）
 - 上线 `e234062a`（库 162，迁移 00162，升级前备份 `pre-upgrade-20261120-145532.dump`，回滚件 `pandora.prev` = `b3e59657`）。工单只有未解决 / 已解决；「待处理」= `awaiting_agent`；未解决满 3 天自动解决（固定，设置里去掉开关与小时数，旧 `support.auto_close_*` 行留库不读）；已解决后用户回复重开；图片统一已解决 7 天后删；升级只写 `escalated_at`。
-- 后台工单右栏加提单 IP（`created_ip`，取 `ticket.create` 审计，不新增审计）、图片按原比例；用户行菜单与详情「更多操作」加「发邮件」：事务类、不看营销偏好、幂等、限于一用户一封、审计 `user.mail_sent` 只记主题长度；侧栏与「申请审核」页签显示待审分销数（`4ae3314ad`）。
+- 后台工单右栏加提单 IP（`created_ip`，取 `ticket.create` 审计，不新增审计）、图片按原比例；用户行菜单与详情「更多操作」加「发邮件」：事务类、不看营销偏好、有幂等键（没有额外限流）、一次一个收件人、审计 `user.mail_sent` 只记主题长度；侧栏与「申请审核」页签显示待审分销数（`4ae3314ad`）。
 - 线上核对：工单 426 张前后一致；映射 pending_user 1→open，closed 410 + resolved 15→resolved（15 张原无原因记 agent_closed）。部署后日志无新增 error。
 - 红绿：`TestQueueAwaitingAgent`、`TestAdminTicketCreatedIP` 做过；迁移映射与邮件新增用例只验绿。
 - 未验证：真站点浏览器目测、真实邮件送达、已解决「找得到旧单」的页面核对（只在库里核了数）。已知：`panel/frontend/dev/mock/admin/guard.ts` 类型错误与 `report/service/fakes_test.go` gofmt 为发布前已有，未动。
