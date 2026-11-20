@@ -37,6 +37,11 @@ const dayAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString(
 const u = (i: number) => userStore[i]!
 
 // 种子：两条待审、一条已驳回、两位分销商（一位暂停）
+/** 待审申请数：仪表盘待办与侧栏角标同一份数据（单向 import，本文件不 import dash.ts） */
+export function pendingApplicationCount(): number {
+  return apps.filter((a) => a.status === 'pending').length
+}
+
 const apps: App[] = [
   { id: 'ae5e0000-0000-4000-8000-000000000001', user_id: u(3).id, contact: 'Telegram @demo_seller', channel: '自己的发卡网，主要卖给游戏玩家\n也在两个群里卖', expected_volume: '每月 300 份左右', status: 'pending', reject_reason: '', created_at: dayAgo(0.2), reviewed_at: null },
   { id: 'ae5e0000-0000-4000-8000-000000000002', user_id: u(8).id, contact: 'seller-b@example.com', channel: '', expected_volume: '', status: 'pending', reject_reason: '', created_at: dayAgo(1), reviewed_at: null },

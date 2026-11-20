@@ -1,5 +1,6 @@
 import type { MockContext, MockModule } from '../types.ts'
 import { stalePendingCount } from './billing-store.ts'
+import { pendingApplicationCount } from './reseller.ts'
 import { recordAdminAudit } from './security.ts'
 import { certAttentionSummary, nodeTrafficRows, offlineNodes, reportNodeCounts } from './nodes.ts'
 
@@ -136,6 +137,7 @@ export const dash: MockModule = {
       const items = [
         { kind: 'tickets_open', count: 7, high_priority: 2, oldest_wait_seconds: 3 * 3600 + 540 },
         { kind: 'withdrawals_pending', count: 3, amount: 128_000 },
+        { kind: 'reseller_applications', count: pendingApplicationCount() },
         { kind: 'nodes_offline', ...offlineNodes(3) },
         { kind: 'node_certs', ...certAttentionSummary(3) },
         // 与订单假后端同一份数据：待支付筛选里能看到这几张

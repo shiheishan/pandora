@@ -449,9 +449,13 @@ func buildServices(r *runtime) (*services, error) {
 	// 看板、营收报表与数据巡检：数字一律经各属主模块的聚合读与只读检查；report 只拥有报表调整、按天行为汇总、巡检结果三张表，
 	// 巡检告警经 notify 发到管理员群组
 	inspector := asynq.NewInspector(redisOpt)
+	// 分销：看板待办要数待审申请，所以在 report 之前建（它不依赖 report）
+	resellerSvc := resellersvc.New(resellerrepo.New(r.db), txm, auditSvc, resellersvc.Deps{
+		Settings: settingsSvc, Users: identitySvc, Orders: orderSvc, Subs: subSvc, Balances: ledgerSvc, Idem: idemSvc,
+	})
 	reportSvc := reportsvc.New(reportrepo.New(r.db), txm, auditSvc, reportsvc.Deps{
 		Settings: settingsSvc, Users: identitySvc, Subscriptions: subSvc, Nodes: nodeSvc, Usage: usageSvc, Ledger: ledgerSvc,
-		Orders: orderSvc, Payments: paymentSvc, Plans: catalogSvc, Commissions: commissionSvc, Giftcards: giftcardSvc, Tickets: supportSvc,
+		Orders: orderSvc, Payments: paymentSvc, Plans: catalogSvc, Commissions: commissionSvc, Resellers: resellerSvc, Giftcards: giftcardSvc, Tickets: supportSvc,
 		Notices: notifySvc, Activity: auditSvc, Redis: reportRedis{c: r.redis}, Domains: reportDomains{st: settingsSvc, sub: subSvc}, Access: reportAccess{a: accessSvc}, GeoDBs: reportGeoDBs{geo: geo, qq: qq},
 		Queues: reportQueues{in: inspector, rdb: r.redis}, Fallbacks: reportFallbacks{l: limiter, p: rt},
 	}, reportsvc.Options{BackupDir: cfg.Backup.Dir})
@@ -484,9 +488,6 @@ func buildServices(r *runtime) (*services, error) {
 	orderSvc.UsePurchaseLimits(settingsSvc)
 	// 分销中心：分销商与申请归 reseller；开、续、退款走 order，订阅列表与换链接走 subscription，设置每次现查 settings；
 	// 分销订阅在 App 里的配置名取分销商的品牌名（subscription 的 ResellerBrands 端口）
-	resellerSvc := resellersvc.New(resellerrepo.New(r.db), txm, auditSvc, resellersvc.Deps{
-		Settings: settingsSvc, Users: identitySvc, Orders: orderSvc, Subs: subSvc, Balances: ledgerSvc, Idem: idemSvc,
-	})
 	subSvc.UseResellerBrands(resellerSvc)
 
 	// 装配自检：所有带 Use* 注入的 service 在这里统一检查必需端口（各自的 MissingPorts），缺了就拒绝启动

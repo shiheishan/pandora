@@ -13,6 +13,8 @@ const count = int.nonnegative()
 const taskItemSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('tickets_open'), count, high_priority: count, oldest_wait_seconds: count.nullable() }),
   z.object({ kind: z.literal('withdrawals_pending'), count, amount: int }),
+  // 待审核的分销申请（侧栏「分销」与「申请审核」页签的数字）
+  z.object({ kind: z.literal('reseller_applications'), count }),
   z.object({
     kind: z.literal('nodes_offline'),
     count,
@@ -89,12 +91,14 @@ export function navBadges(items: readonly TaskItem[] | undefined): Partial<Recor
   if (withdrawals > 0) out.payment = { count: withdrawals, label: `提现待审核 ${withdrawals} 笔` }
   const nodes = taskCount(items, 'nodes_offline')
   if (nodes > 0) out.nodes = { count: nodes, label: `离线节点 ${nodes} 个` }
+  const applications = taskCount(items, 'reseller_applications')
+  if (applications > 0) out.reseller = { count: applications, label: `待审核分销申请 ${applications} 条` }
   return out
 }
 
 /**
  * 页签上的数字：把侧栏徽标落到模块里对应的页签上，与侧栏的数相等。键是「模块:页签」，为 0 的不返回。
- * 订单 = 「订单」页签（超时未支付）；支付 = 「佣金与提现」页签（提现待审核）；节点 = 「节点」页签（离线）。
+ * 订单 = 「订单」页签（超时未支付）；支付 = 「佣金与提现」页签（提现待审核）；节点 = 「节点」页签（离线）；分销 = 「申请审核」页签（待审申请）。
  * 「待处理到账」没有数字：它和侧栏徽标是两回事，也不进待办。
  */
 export interface TabBadge {
@@ -113,6 +117,8 @@ export function tabBadges(items: readonly TaskItem[] | undefined): Record<string
   if (withdrawals > 0) out['payment:commission'] = { count: withdrawals, label: `提现待审核 ${withdrawals} 笔` }
   const offline = taskCount(items, 'nodes_offline')
   if (offline > 0) out['nodes:nodes'] = { count: offline, label: `离线节点 ${offline} 个` }
+  const applications = taskCount(items, 'reseller_applications')
+  if (applications > 0) out['reseller:applications'] = { count: applications, label: `待审核分销申请 ${applications} 条` }
   return out
 }
 

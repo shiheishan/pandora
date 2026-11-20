@@ -20,6 +20,10 @@ paths:
 - 门户页 `#/reseller`「分销中心」（`portal/screens/reseller/`，宽列）：不是分销商时是申请页（审核中 / 驳回原因 / 申请表）；是分销商时是总览主卡（余额、各状态份数、开一批 / 按链接续费 / 充值）+ 品牌名行 + 列表（按备注搜，也可粘贴整条链接或裸令牌，按令牌哈希只认当前有效链接，与备注是「或」（2026-11-14，分销商要拿客户的链接查是哪一份）；状态分段、勾选后续费所选 / 导出所选、每行复制链接 / 续费 / 换链接 / 销毁）。导出在前端做：「导出链接」一行一条的 txt（发卡网批量添加卡密，独角数卡 / 异次元的格式未在真站核对），「导出表格」CSV（`core/download` 的 `toCsv`）。按链接续费从粘贴文字或上传的 txt / csv 里自动找链接（`model.ts` 的 `extractLinks`）。开一批的备注三种：不写 / 前缀 + 序号 / 一行一个（可从文件第一列读），每份最多 16 字。
 - 导航入口：`portal/reseller-entry.ts` 的 `useResellerMe`（`GET v1/me/reseller`，外框与页面共用查询键，不放 `queries.ts`：那是登录前的主包）；后台开放了或本人已是分销商才显示（`showResellerEntry`），classic 与左侧栏外框经 `pages.ts` 的 `visibleGroup` 过滤，手机「我的」与七七云「更多」里多一行。门户界面文字照禁用词表（不写「订阅」「剩余价值」等）。假后端 `dev/mock/portal/reseller.ts`（审核在后台进程，门户这边用 `POST /v1/__mock/reseller {status, enabled?, balance?}` 模拟；守卫 `tests/mock-portal-reseller.test.ts`）。
 
+## 待审申请角标（2026-11-20，用户发现有人申请分销但分销页签没数字）
+- `GET /v1/dashboard/tasks` 多一项 `reseller_applications {kind,count}`（report 经 `Resellers` 端口调 `PendingApplicationCount`，与申请列表的待审总数同口径）；前端侧栏「分销」与「申请审核」页签显示这个数（`admin/tasks.ts`）。仪表盘「要处理」卡没加。守卫：report 的 `TestTasksMapping`、`TestShapeTasks`，前端 `admin.test.ts` 的 navBadges / tabBadges。
+- 装配：`wire.go` 里分销 service 要在 report 之前建。
+
 ## 站点信息不外露的守卫（2026-11-13）
 - `subscription/service/reseller_leak_pg_test.go`：站点名、官网域名、零售订阅域名、备注设成已知值，分销订阅在在用 / 已到期、9 种客户端 UA 下拉取，配置名、正文、续费页都不能出现它们，托管配置里的订阅地址只能是分销专用域名。改拉取、渲染、配置名、订阅地址选择的代码后这条要跑。
 - 用户 11-13 定：分销订阅也用独立 DoH 域名（`subscription.doh_base_url` 与备用前缀），不特殊处理。分销商自己用链接试会激活它（页面已提示，见下文）。

@@ -366,6 +366,10 @@ describe('dashboard/tasks', () => {
     }).items
     expect(navBadges(both).billing?.count).toBe(2)
     expect(navBadges(both).payment?.count).toBe(3)
+    // 分销待审申请挂在「分销」上；0 省略
+    const apps = tasksSchema.parse({ as_of: '2026-09-24T08:00:00Z', items: [{ kind: 'reseller_applications', count: 2 }] }).items
+    expect(navBadges(apps)).toEqual({ reseller: { count: 2, label: '待审核分销申请 2 条' } })
+    expect(navBadges(tasksSchema.parse({ as_of: '2026-09-24T08:00:00Z', items: [{ kind: 'reseller_applications', count: 0 }] }).items)).toEqual({})
     expect(navBadges(undefined)).toEqual({})
   })
 
@@ -376,6 +380,7 @@ describe('dashboard/tasks', () => {
         { kind: 'orders_pending_stale', count: 2, threshold_seconds: 3600 },
         { kind: 'withdrawals_pending', count: 3, amount: 12000 },
         { kind: 'nodes_offline', count: 1, sample: [], longest_offline_seconds: null },
+        { kind: 'reseller_applications', count: 2 },
       ],
     }).items
     const tabs = tabBadges(items)
@@ -383,7 +388,9 @@ describe('dashboard/tasks', () => {
       'billing:orders': { count: 2, label: '超时未支付订单 2 个：下单超过 60 分钟还没到账' },
       'payment:commission': { count: 3, label: '提现待审核 3 笔' },
       'nodes:nodes': { count: 1, label: '离线节点 1 个' },
+      'reseller:applications': { count: 2, label: '待审核分销申请 2 条' },
     })
+    expect(tabs['reseller:applications']!.count).toBe(navBadges(items).reseller!.count)
     // 页签上的数就是所在模块侧栏徽标的数
     const nav = navBadges(items)
     expect(tabs['billing:orders']!.count).toBe(nav.billing!.count)

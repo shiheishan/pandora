@@ -182,6 +182,11 @@ type Commissions interface {
 	EntriesSince(ctx context.Context, since time.Time) ([]integrity.OrderRef, error)
 }
 
+// Resellers 是 reseller 的聚合读：待审分销申请数；*resellersvc.Service 直接满足。
+type Resellers interface {
+	PendingApplicationCount(ctx context.Context) (int64, error)
+}
+
 // Giftcards 是 giftcard 的只读检查；*giftcardsvc.Service 直接满足。
 type Giftcards interface {
 	CheckRedemptions(ctx context.Context) (integrity.Result, error)
@@ -235,6 +240,7 @@ type Deps struct {
 	Payments      Payments
 	Plans         Plans
 	Commissions   Commissions
+	Resellers     Resellers
 	Giftcards     Giftcards
 	Tickets       Tickets
 	Notices       Notices
@@ -308,6 +314,7 @@ func (s *Service) MissingPorts() []string {
 		{"Payments", d.Payments != nil},
 		{"Plans", d.Plans != nil},
 		{"Commissions", d.Commissions != nil},
+		{"Resellers", d.Resellers != nil},
 		{"Giftcards", d.Giftcards != nil},
 		{"Tickets", d.Tickets != nil},
 		{"Notices", d.Notices != nil},

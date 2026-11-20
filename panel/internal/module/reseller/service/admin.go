@@ -23,6 +23,11 @@ type ApplicationPage struct {
 	Pending int64
 }
 
+// PendingApplicationCount 数待审申请，给看板「需要处理」与侧栏角标用；与申请列表里的待审总数同口径。
+func (s *Service) PendingApplicationCount(ctx context.Context) (int64, error) {
+	return s.repo.PendingApplications(ctx)
+}
+
 // AdminApplications 列分销申请（新的在前），带申请人邮箱与待审总数。status 为空是全部。
 func (s *Service) AdminApplications(ctx context.Context, status string, limit, offset int) (ApplicationPage, error) {
 	if _, err := adminPrincipal(ctx); err != nil {

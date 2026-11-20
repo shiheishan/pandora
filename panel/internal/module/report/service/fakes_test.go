@@ -256,7 +256,8 @@ type fakePorts struct {
 	pendingStale int64
 	stuck        int64
 	withdrawals  commissionsvc.PendingWithdrawalSum
-	tickets      supportsvc.OpenTicketStats
+	resellerApps int64
+	tickets     supportsvc.OpenTicketStats
 	backlog      notifysvc.DeliveryBacklog
 	channels     map[string]notifysvc.ChannelDeliveryCounts
 
@@ -430,6 +431,10 @@ func (f *fakePorts) StuckCallbackCount(context.Context, time.Time) (int64, error
 	return f.stuck, f.err("StuckCallbackCount")
 }
 
+func (f *fakePorts) PendingApplicationCount(context.Context) (int64, error) {
+	return f.resellerApps, f.err("PendingApplicationCount")
+}
+
 func (f *fakePorts) PendingWithdrawalSums(context.Context) (commissionsvc.PendingWithdrawalSum, error) {
 	return f.withdrawals, f.err("PendingWithdrawalSums")
 }
@@ -476,7 +481,7 @@ func newTestEnv() *testEnv {
 	rd := &fakeRedis{}
 	deps := Deps{
 		Settings: p, Users: p, Subscriptions: p, Nodes: p, Usage: p, Ledger: p, Orders: p, Payments: p, Plans: p,
-		Commissions: p, Giftcards: p, Tickets: p, Notices: p, Activity: p, Redis: rd,
+		Commissions: p, Resellers: p, Giftcards: p, Tickets: p, Notices: p, Activity: p, Redis: rd,
 	}
 	svc := newService(st, tx, au, deps, Options{})
 	svc.now = func() time.Time { return testNow }

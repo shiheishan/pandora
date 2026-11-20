@@ -212,6 +212,7 @@ type Tasks struct {
 	AsOf                 time.Time
 	TicketsOpen          TicketsOpenTask
 	WithdrawalsPending   WithdrawalsPendingTask
+	ResellerApplications ResellerApplicationsTask
 	NodesOffline         NodesOfflineTask
 	NodeCerts            NodeCertsTask
 	OrdersPendingStale   OrdersPendingStaleTask
@@ -230,6 +231,11 @@ type TicketsOpenTask struct {
 type WithdrawalsPendingTask struct {
 	Count  int64
 	Amount decimal.Decimal
+}
+
+// ResellerApplicationsTask 是待审核的分销申请。
+type ResellerApplicationsTask struct {
+	Count int64
 }
 
 // NodeRef 是失联节点样例。

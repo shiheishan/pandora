@@ -169,6 +169,11 @@ type taskWithdrawalsPending struct {
 	Amount int64  `json:"amount"`
 }
 
+type taskResellerApplications struct {
+	Kind  string `json:"kind"`
+	Count int64  `json:"count"`
+}
+
 type taskNodesOffline struct {
 	Kind                  string           `json:"kind"`
 	Count                 int64            `json:"count"`
@@ -466,6 +471,7 @@ func tasksFrom(t service.Tasks) (tasksResponse, error) {
 			OldestWaitSeconds: t.TicketsOpen.OldestWaitSeconds,
 		},
 		taskWithdrawalsPending{Kind: "withdrawals_pending", Count: t.WithdrawalsPending.Count, Amount: withdrawAmount},
+		taskResellerApplications{Kind: "reseller_applications", Count: t.ResellerApplications.Count},
 		taskNodesOffline{
 			Kind: "nodes_offline", Count: t.NodesOffline.Count, Sample: sample,
 			LongestOfflineSeconds: t.NodesOffline.LongestOfflineSeconds,
