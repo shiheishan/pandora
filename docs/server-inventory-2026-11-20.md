@@ -22,7 +22,7 @@
 | Fraw UDP | 11-17 已改代码并实测达标（29 Mbps 丢包 0.4%～0.7%），**未合 main、未发布**；新旧混用时收益只在改过的一侧 |
 | Fraw TCP | 单流约 91 Mbps，客户端每 GB CPU 是 tuic 的 4.2 倍；空闲 CPU 是 tuic 的约 10 倍。差距来自 SCTP 消息条数上限与逐包 sendto，已有诊断 |
 | HY3 | 上行 CPU 约为原生 hysteria2 的 1.6 倍（原因未追）；TCP 回落服务端 62% CPU 在逐包 TLS 记录与系统调用 |
-| 旧协议对拍 | 六个旧协议服务端 TCP 吞吐与 CPU 与 mihomo 持平；pdnd 内存小（33～40 MB 对 49～68 MB）；**唯一明确落后**：vless-reality-vision UDP 贵约 33%～42%，anytls UDP 约 21%；空闲每分钟多约 100 ms CPU（含模拟面板心跳，不能直接当线上数字） |
+| 旧协议对拍 | 六个旧协议服务端 TCP 吞吐与 CPU 与 mihomo 持平；pdnd 内存小（33～40 MB 对 49～68 MB）；**唯一明确落后（11-16 测时）**：vless-reality-vision UDP 贵约 33%～42%，anytls UDP 约 21%；vless UDP 已于 11-16 改为按流复用上游 socket（服务端 CPU 约降 47%，已在 main），anytls 剖析见账本 11-20「vless/anytls UDP 追因」；空闲每分钟多约 100 ms CPU（含模拟面板心跳，不能直接当线上数字） |
 | 测试覆盖（测试文件数） | kernel 230、internal 55、flesswire 27、node 22、outbound 20、panel 18、frawwire 18、core 12、hy3wire 6、route 3、clientinput 2、access 2、nettune 1。hy3wire 与 route、access 相对源码偏薄（推测，未核实源码量） |
 | 超大文件 | 单文件 >30 KB 的源文件仅 5 个：面板 `app/wire.go`、`node/protocol/validate_kernel.go`，pdnd 的 `reality`、`realityquic` 里上游 fork（豁免）；面板两个要核对是否超 800 行上限 |
 | 性能闸门 | 11-16 第一遍总评「退回」（5 退化、10 改善，疑似噪声），第二遍结果未出；STATUS 称本次发布未跑、本机无面板闸门环境 |
