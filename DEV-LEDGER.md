@@ -759,3 +759,9 @@
 - 基线表见 `docs/platform-baseline-2026-11-20.md`。后端：`access_daily` 写入累计第一（27.4 万次、2288 s、均 8.35 ms）；共享 IP 检测单次最重（181.6 ms × 945）；来源分类批量读 12.2 ms × 5.97 万。前端：`#root` 空，冷启动出内容约 1.0 s（快 4G + CPU 4 倍）/2.3 s（慢 4G），这段整屏空白。IP 查询引用 136 处、27 个文件。
 - 没量：线上真实用户首屏、deadcode/knip 当前报告、`COPY` 来源（推测备份或导出，未核实）。未改代码、未动线上。
 - 后续按计划 P1→P6 依次做，每批一个提交；任务存档在 `~/ai/assets/tasks/2026-11-20-pandora-收口提速P0-P6.md`。
+
+## 2026-11-20 P1 IP 查询入口盘点与热路径去重复
+
+- 盘点结论：IP 查询其实已是分层单入口——纯计算 `pkg/ipintel`、数据集生命周期在 node（`ClassifySource`）、security 只经 `IPClassifier` 与 `OwnerLookup` 两个端口取、归属单位在 `app/adapters.go` 的 `ownerChain`。没有第二份实现可合并，所以不新开公共包、不动端口（有第二个独立使用方再抽）。
+- 改了一处真重复：订阅判定里「来源网络开关」与「风险评分」各归类一次，同一请求查两遍（ASN 表、ip2region、名单）。加 `lazyClass`，一次判定只归一次类；判定顺序与结果不变（`check.go`、`simulate.go`，新测试 `TestLazyClassClassifiesOnce`）。
+- 验证：安全模块包 PASS 243 / FAIL 0 / SKIP 1（缺外部数据集，与本改动无关）、gofmt、vet 通过。未量：省下的耗时（没有基准，估计很小）；`Classify` 没改，所以没重跑变异脚本。

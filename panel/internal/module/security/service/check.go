@@ -125,6 +125,7 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 		allowed = allowed || tokOK
 	}
 	uaTrusted := containsAny(ua, sr.uaAllow)
+	lc := &lazyClass{s: s, addr: addr}
 	// 限流与猜链接按「一个来源网络」计：IPv6 取 /64，同一 /64 里换地址换不到新额度
 	src := sourceNet(ip)
 	if !allowed {
@@ -139,7 +140,7 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 			reason = ReasonUADeny
 		}
 		if reason == "" && s.class != nil && addr.IsValid() && (pol.blockDC || pol.blockScanner) {
-			reason, detail = s.classReason(ctx, pol, addr)
+			reason, detail = s.classReason(ctx, pol, lc)
 		}
 		if reason == "" && scope == ScopeSubscription && snap.enumLimit > 0 && ip != "" && s.enum.count(src, s.clock()) >= snap.enumLimit {
 			reason = ReasonTokenEnum
@@ -155,7 +156,7 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 			}
 		}
 		if reason == "" && scope == ScopeSubscription && scoring {
-			reason, detail, kind = s.scoreReason(ctx, snap, userAgent, uaTrusted, addr, distinct)
+			reason, detail, kind = s.scoreReason(ctx, snap, userAgent, uaTrusted, addr, lc, distinct)
 		}
 	}
 	if reason == "" {
@@ -203,9 +204,25 @@ func (s *Service) record(ctx context.Context, scope, verdict, decision, reason, 
 	return decision
 }
 
+// lazyClass 让一次判定里同一个来源只归一次类：来源网络开关与风险评分都要它，订阅热路径上不重复查表。
+// 只在一次判定的单个 goroutine 里用，不加锁；调用前 s.class 非空。
+type lazyClass struct {
+	s    *Service
+	addr netip.Addr
+	cl   ipintel.Class
+	done bool
+}
+
+func (l *lazyClass) get(ctx context.Context) ipintel.Class {
+	if !l.done {
+		l.cl, l.done = l.s.class.ClassifySource(ctx, l.addr), true
+	}
+	return l.cl
+}
+
 // classReason 按来源网络的性质判定；只认高把握的分类（名字里带 IDC 这类中把握的不动），分类宁可漏判也不误伤。
-func (s *Service) classReason(ctx context.Context, pol scopePolicy, addr netip.Addr) (reason, detail string) {
-	cl := s.class.ClassifySource(ctx, addr)
+func (s *Service) classReason(ctx context.Context, pol scopePolicy, lc *lazyClass) (reason, detail string) {
+	cl := lc.get(ctx)
 	if cl.Confidence != ipintel.ConfHigh {
 		return "", ""
 	}
@@ -223,10 +240,10 @@ func (s *Service) classReason(ctx context.Context, pol scopePolicy, addr netip.A
 }
 
 // scoreReason 算风险分并按分数线挑处置；detail 写「分数 + 命中的线索」。
-func (s *Service) scoreReason(ctx context.Context, snap *snapshot, rawUA string, uaTrusted bool, addr netip.Addr, distinct int) (reason, detail, kind string) {
+func (s *Service) scoreReason(ctx context.Context, snap *snapshot, rawUA string, uaTrusted bool, addr netip.Addr, lc *lazyClass, distinct int) (reason, detail, kind string) {
 	in := scoreInput{ua: rawUA, uaTrusted: uaTrusted}
 	if s.class != nil && addr.IsValid() {
-		in.class = s.class.ClassifySource(ctx, addr)
+		in.class = lc.get(ctx)
 	}
 	in.distinctIPs = distinct
 	total, why := score(in)
