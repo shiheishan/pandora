@@ -30,8 +30,11 @@ func buildQueueWhere(f QueueFilter) (string, []any) {
 	}
 	if f.Query != "" {
 		pat := db.ContainsPattern(f.Query)
-		q := "(t.ticket_no ILIKE ? ESCAPE '\\' OR t.subject ILIKE ? ESCAPE '\\'"
-		args = append(args, pat, pat)
+		// 正文取当前展示的版本（编辑后的新正文；撤回的不参与），内部备注客服自己可搜
+		q := "(t.ticket_no ILIKE ? ESCAPE '\\' OR t.subject ILIKE ? ESCAPE '\\'" +
+			" OR EXISTS (SELECT 1 FROM ticket_messages m LEFT JOIN ticket_message_revisions r ON r.message_id = m.id" +
+			" WHERE m.ticket_id = t.id AND coalesce(r.withdrawn, false) = false AND coalesce(r.body, m.body) ILIKE ? ESCAPE '\\')"
+		args = append(args, pat, pat, pat)
 		if len(f.UserIDs) > 0 {
 			q += " OR t.user_id IN ?"
 			args = append(args, f.UserIDs)
@@ -54,9 +57,19 @@ const queueOrder = `(t.status = 'escalated') DESC,
           CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,
           t.created_at, t.id`
 
-// Queue 后台队列：升级的最前，再按优先级、建单时间、id；统计数全部消息。返回本页与总数。
+// recentOrder 是「最近动过的在前」：按最后一条消息时间倒序（没有消息按建单时间），已解决、全部与搜索用。
+const recentOrder = `coalesce((SELECT max(m.created_at) FROM ticket_messages m WHERE m.ticket_id = t.id), t.created_at) DESC, t.id DESC`
+
+// Queue 后台队列：缺省升级的最前，再按优先级、建单时间、id；f.Recent 时按最后消息时间倒序。统计数全部消息。返回本页与总数。
 func (r *Repo) Queue(ctx context.Context, f QueueFilter) ([]TicketRow, int64, error) {
 	where, args := buildQueueWhere(f)
+	order := queueOrder
+	outerOrder := queueOrder
+	if f.Recent {
+		order = recentOrder
+		// 外层只对这一页重排：用已算好的 last_reply_at，不再回表
+		outerOrder = `last_reply_at DESC, t.id DESC`
+	}
 	conn := r.d.Conn(ctx)
 
 	var total int64
@@ -71,7 +84,7 @@ func (r *Repo) Queue(ctx context.Context, f QueueFilter) ([]TicketRow, int64, er
 	sql := `WITH page AS MATERIALIZED (
   SELECT t.* FROM tickets t
    WHERE ` + where + `
-   ORDER BY ` + queueOrder + `
+   ORDER BY ` + order + `
    LIMIT ? OFFSET ?
 )
 SELECT t.*, coalesce(m.cnt, 0) AS message_count, coalesce(m.last_at, t.created_at) AS last_reply_at,
@@ -85,7 +98,7 @@ SELECT t.*, coalesce(m.cnt, 0) AS message_count, coalesce(m.last_at, t.created_a
      WHERE ticket_id = t.id AND internal_note = false AND author_kind <> 'system'
      ORDER BY created_at DESC, id DESC LIMIT 1
   ) lk ON true
- ORDER BY ` + queueOrder
+ ORDER BY ` + outerOrder
 	if err := conn.Raw(sql, listArgs...).Scan(&rows).Error; err != nil {
 		return nil, 0, mapErr(err)
 	}

@@ -210,8 +210,10 @@ type QueueFilter struct {
 	AssignedTo   *uuid.UUID
 	Query        string
 	OnlyBreached bool
-	Limit        int
-	Offset       int
+	// Recent 按最后一条消息时间倒序（前端 sort=recent）
+	Recent bool
+	Limit  int
+	Offset int
 }
 
 // 回复来源。

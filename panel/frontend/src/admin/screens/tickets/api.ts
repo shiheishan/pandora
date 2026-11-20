@@ -116,6 +116,8 @@ export interface QueueParams {
   assigned_to?: string
   breached?: '1'
   q?: string
+  /** recent = 按最后一条消息时间倒序（已解决、全部、搜索）；缺省是升级优先再按优先级、建单时间 */
+  sort?: 'recent'
 }
 
 /** 队列按「加载更多」翻页：limit / offset，页尾以 total 判断还有没有 */

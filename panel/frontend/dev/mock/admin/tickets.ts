@@ -415,6 +415,8 @@ export const tickets: MockModule = {
       const assignee = qs.get('assigned_to') ?? ''
       const text = (qs.get('q') ?? '').toLowerCase()
       const onlyBreach = qs.get('breached') === '1'
+      const sortParam = qs.get('sort') ?? ''
+      if (sortParam !== '' && sortParam !== 'recent') return ctx.fail(422, 'validation_failed', '请求参数不合法', { sort: '不支持的排序' })
       let limit = Number.parseInt(qs.get('limit') ?? '', 10)
       if (!(limit > 0 && limit <= 100)) limit = 25
       const offset = Math.max(0, Number.parseInt(qs.get('offset') ?? '', 10) || 0)
@@ -423,9 +425,14 @@ export const tickets: MockModule = {
         .filter((t) => !priority || t.priority === priority)
         .filter((t) => !category || t.category === category)
         .filter((t) => !assignee || t.assigned_to === assignee)
-        .filter((t) => !text || `${t.ticket_no} ${t.subject} ${t.user_email}`.toLowerCase().includes(text))
+        // 正文也搜（撤回的消息不参与，同 Go 的 coalesce(r.body, m.body)）
+        .filter((t) => !text || `${t.ticket_no} ${t.subject} ${t.user_email}`.toLowerCase().includes(text) || t.messages.some((m) => !m.withdrawn && m.body.toLowerCase().includes(text)))
         .filter((t) => !onlyBreach || breached(t))
-        .sort((a, b) => Number(b.status === 'escalated') - Number(a.status === 'escalated') || PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] || a.created_at.localeCompare(b.created_at))
+        .sort((a, b) =>
+          sortParam === 'recent'
+            ? lastReplyAt(b).localeCompare(lastReplyAt(a)) || b.id.localeCompare(a.id)
+            : Number(b.status === 'escalated') - Number(a.status === 'escalated') || PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] || a.created_at.localeCompare(b.created_at),
+        )
       const staff = assigneesFor(ctx)
       ctx.send(200, { tickets: hits.slice(offset, offset + limit).map((t) => view(t, staff, false)), total: hits.length })
     },

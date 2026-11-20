@@ -41,6 +41,21 @@ describe('mock api · admin tickets', () => {
     expect((await mockFetch(base, auth, 'PATCH', `/v1/tickets/${t.id}/messages/${user.id}`, { body: '不可修改用户', version: 1 }, crypto.randomUUID())).status).toBe(409)
   })
 
+  it('sort=recent 按最后消息时间倒序；坏 sort 回 422；搜索跨状态并含未撤回的正文', async () => {
+    const all = await get<{ tickets: Ticket[] }>('/v1/tickets?limit=100&sort=recent')
+    const times = all.tickets.map((t) => t.last_reply_at)
+    expect(times).toEqual([...times].sort().reverse())
+    const bad = await mockFetch(base, auth, 'GET', '/v1/tickets?sort=oldest')
+    expect(bad.status).toBe(422)
+    expect(((await bad.json()) as { error: { fields: Record<string, string> } }).error.fields.sort).toBeTruthy()
+    // 正文里的词：取一张单的第一条消息的一段，搜得到这张单
+    const first = all.tickets[0]!
+    const d = await get<{ messages: Array<{ body: string; withdrawn: boolean }> }>(`/v1/tickets/${first.id}`)
+    const word = d.messages.find((m) => !m.withdrawn && m.body.length >= 4)!.body.slice(0, 4)
+    const hit = await get<{ tickets: Ticket[] }>(`/v1/tickets?limit=100&sort=recent&q=${encodeURIComponent(word)}`)
+    expect(hit.tickets.map((t) => t.id)).toContain(first.id)
+  })
+
   it('R114: detail joins the related order and counts messages like the queue', async () => {
     const queue = await get<{ tickets: Ticket[] }>('/v1/tickets?limit=100')
     expect(queue.tickets.every((t) => t.related_order === null)).toBe(true)

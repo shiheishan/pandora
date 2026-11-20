@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/aegispanel/aegis/internal/module/support/service"
+	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/httpx"
 	"github.com/aegispanel/aegis/internal/pkg/pagination"
 )
@@ -16,6 +17,11 @@ func (h *Handler) queue(c *gin.Context) {
 	limit, offset, err := pagination.Parse(c, 25, 100)
 	if err != nil {
 		httpx.Fail(c, err)
+		return
+	}
+	sort := strings.TrimSpace(c.Query("sort"))
+	if sort != "" && sort != "recent" {
+		httpx.Fail(c, errs.Invalid(map[string]string{"sort": "不支持的排序"}))
 		return
 	}
 	var statuses []string
@@ -44,6 +50,7 @@ func (h *Handler) queue(c *gin.Context) {
 		AssignedTo:   assignedTo,
 		Query:        strings.TrimSpace(c.Query("q")),
 		OnlyBreached: c.Query("breached") == "1",
+		Recent:       sort == "recent",
 		Limit:        limit,
 		Offset:       offset,
 	}

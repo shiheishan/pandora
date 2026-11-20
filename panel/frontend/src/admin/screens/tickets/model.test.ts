@@ -9,10 +9,17 @@ const later = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000).to
 describe('分段筛选 → 后端 query', () => {
   it('按契约映射，搜索词去空白后带上', () => {
     expect(queueParams('active', 'me', '')).toEqual({ status: 'open,pending_user,pending_agent,escalated' })
-    expect(queueParams('todo', 'me', '  TK2026 ')).toEqual({ status: 'open,pending_agent,escalated', q: 'TK2026' })
+    expect(queueParams('todo', 'me', '')).toEqual({ status: 'open,pending_agent,escalated' })
     expect(queueParams('mine', 'u-1', '')).toEqual({ status: 'open,pending_user,pending_agent,escalated', assigned_to: 'u-1' })
     expect(queueParams('breached', 'me', '')).toEqual({ breached: '1' })
-    expect(queueParams('all', 'me', 'x')).toEqual({ q: 'x' })
+    expect(queueParams('resolved', 'me', '')).toEqual({ status: 'resolved,closed', sort: 'recent' })
+    expect(queueParams('all', 'me', '')).toEqual({ sort: 'recent' })
+  })
+
+  it('搜索跨所有状态：不带页签的状态条件，按最近动过排序，词去空白', () => {
+    for (const f of ['active', 'todo', 'mine', 'breached', 'resolved', 'all'] as const) {
+      expect(queueParams(f, 'u-1', '  TK2026 ')).toEqual({ q: 'TK2026', sort: 'recent' })
+    }
   })
 
   it('「我的」在拿不到自己 id 时不退化成全部未解决', () => {

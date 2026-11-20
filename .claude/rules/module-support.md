@@ -19,6 +19,7 @@ paths:
 - 写接口的幂等在业务同一事务里完成（service 里的 `completeIdem`，handler 传 `ReplyFunc`）；`Withdraw` 没有幂等。
 - 工单正文可能含用户隐私：审计只记 id、状态、计数，不记正文、标题、撤回说明、改状态原因。
 - 文本校验统一在 `rules.go`（`normalizeBody` 等）：去空白、按字符数限长、拒 NUL（PG 的 text 不收 NUL，放进库会变 500）。
+- 后台队列排序与搜索：缺省升级优先、优先级、建单时间；`sort=recent`（handler 只认空或 `recent`，其余 422 `fields.sort`）按最后一条消息时间倒序（含内部备注与系统消息，同 `last_reply_at`）。搜索 `q` 匹配工单号、标题、提单人邮箱，以及未撤回消息的正文（取修订表当前正文，`EXISTS` 子查询；量级按线上 ~2000 条消息，工单与消息再涨两个数量级前不加索引）。守卫 `TestQueueRecentAndBodySearch`（做过红绿：关掉 recent 排序后变红；撤回过滤是防御，撤回后修订表正文为空，去掉它用例仍过）。
 - 后台队列的在用套餐名经 `PlanNames` 端口从 subscription 取，不直接读订阅表。
 - 工单规则在 settings（`SupportRules`，经 `Settings` 端口读，缺省都关）：
   - 须等客服回复（`support.wait_for_reply`，Xboard 的 ticket_must_wait_reply）：最后一条公开消息（不算内部备注与系统消息，`LastPublicAuthorKind`）是用户自己的时，`UserReply` 回 `ErrWaitForAgent`（409），门户详情 `reply_blocked` 为真。

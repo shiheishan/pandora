@@ -32,6 +32,7 @@ func (s *Service) Queue(ctx context.Context, f QueueFilter) ([]Ticket, int64, er
 		AssignedTo:   f.AssignedTo,
 		Query:        f.Query,
 		OnlyBreached: f.OnlyBreached,
+		Recent:       f.Recent,
 		Now:          now,
 		Limit:        f.Limit,
 		Offset:       f.Offset,

@@ -66,9 +66,11 @@ type QueueFilter struct {
 	UserIDs []uuid.UUID
 	// OnlyBreached 只取首次响应已超时且未响应、未解决未关闭的（以 Now 为准）
 	OnlyBreached bool
-	Now          time.Time
-	Limit        int
-	Offset       int
+	// Recent 为真时按最后一条消息时间倒序（已解决、全部、搜索用），缺省是升级优先再按优先级、建单时间
+	Recent bool
+	Now    time.Time
+	Limit  int
+	Offset int
 }
 
 // Escalated 是 SLA 升级里被改动的一张工单。

@@ -336,6 +336,91 @@ func TestQueueFiltersAndShape(t *testing.T) {
 	}
 }
 
+// 后台队列：recent 排序按最后一条消息时间倒序；搜索含正文、不挑状态，撤回的正文搜不到
+func TestQueueRecentAndBodySearch(t *testing.T) {
+	e, ctx := newEnv(t)
+	user := e.mkUser(t, ctx, nil)
+	admin := e.mkAdmin(t, ctx, nil)
+	uctx, actx := asUser(ctx, user), e.asAdmin(ctx, admin)
+
+	a, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("a")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("b")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: a.ID, Body: "斑马关键词七七"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: b.ID, Body: "长颈鹿关键词九九"}); err != nil {
+		t.Fatal(err)
+	}
+	// 消息表只追加，事务内临时绕过守卫改时间（只给测试库用）；事务内 now() 恒等于事务开始时间，所以时间显式写死
+	if err := e.exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.exec(ctx, `UPDATE ticket_messages SET created_at = now() - interval '5 hours' WHERE ticket_id = ?`, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.exec(ctx, `UPDATE ticket_messages SET created_at = now() - interval '9 hours' WHERE ticket_id = ? AND author_kind = 'user'`, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.exec(ctx, `UPDATE ticket_messages SET created_at = now() - interval '1 hour' WHERE ticket_id = ? AND author_kind = 'agent'`, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	// 把 b 关掉：搜索与已解决排序都不能因为状态漏掉它
+	if err := e.svc.SetStatus(actx, StatusInput{TicketID: b.ID, Status: StatusClosed}); err != nil {
+		t.Fatal(err)
+	}
+	// 关单插的系统消息压到 2 小时前：b 最后一条仍是 1 小时前的客服回复，整体比 a 新。
+	// 建单顺序 a 在前，缺省排序 a 也在前，所以只有 recent 才能把 b 排到前面
+	if err := e.exec(ctx, `UPDATE ticket_messages SET created_at = now() - interval '2 hours' WHERE ticket_id = ? AND author_kind = 'system'`, b.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	pos := func(rows []Ticket, id uuid.UUID) int {
+		for i, r := range rows {
+			if r.ID == id {
+				return i
+			}
+		}
+		return -1
+	}
+	rows, _, err := e.svc.Queue(actx, QueueFilter{Recent: true, Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pa, pb := pos(rows, a.ID), pos(rows, b.ID); pa < 0 || pb < 0 || pb > pa {
+		t.Fatalf("recent 应按最后消息时间倒序（b 在 a 前）：a=%d b=%d", pa, pb)
+	}
+
+	rows, _, err = e.svc.Queue(actx, QueueFilter{Query: "长颈鹿关键词", Recent: true, Limit: 100})
+	if err != nil || pos(rows, b.ID) < 0 || pos(rows, a.ID) >= 0 {
+		t.Fatalf("正文搜索应命中已关闭的 b、不命中 a：err=%v len=%d", err, len(rows))
+	}
+
+	// 撤回后的正文搜不到
+	d, err := e.svc.AdminTicket(actx, b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var msgID uuid.UUID
+	for _, m := range d.Messages {
+		if m.AuthorKind == AuthorAgent && !m.InternalNote {
+			msgID = m.ID
+		}
+	}
+	if err := e.svc.WithdrawMessage(actx, MessageWithdrawInput{TicketID: b.ID, MessageID: msgID, Version: 1}); err != nil {
+		t.Fatal(err)
+	}
+	rows, _, err = e.svc.Queue(actx, QueueFilter{Query: "长颈鹿关键词", Recent: true, Limit: 100})
+	if err != nil || pos(rows, b.ID) >= 0 {
+		t.Fatalf("撤回后的正文不应被搜到：err=%v", err)
+	}
+}
+
 func TestAdminTicketAndAssignees(t *testing.T) {
 	e, ctx := newEnv(t)
 	user := e.mkUser(t, ctx, nil)

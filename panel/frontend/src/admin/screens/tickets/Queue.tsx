@@ -138,7 +138,7 @@ export function Queue({
             bare
             icon={params.q ? undefined : <EmptyArt module="tickets" />}
             title={params.q ? '没有匹配的工单' : '此分类下没有工单'}
-            description={params.q ? '换个关键词，或切到「全部」再搜。' : '用户提交工单后会出现在这里。'}
+            description={params.q ? '已在全部状态（含已解决、已关闭）里搜过，换个关键词试试。' : filter === 'resolved' ? '已解决或已关闭的工单会出现在这里。' : '用户提交工单后会出现在这里。'}
           />
         ) : (
           <>
@@ -181,7 +181,7 @@ function SearchBox({ value, onChange }: { value: string; onChange: (q: string) =
     <SearchField
       value={text}
       onChange={(e) => setText(e.target.value)}
-      placeholder="标题、用户或编号"
+      placeholder="标题、用户、编号或内容"
       aria-label="搜索工单"
       width="100%"
     />

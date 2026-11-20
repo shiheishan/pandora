@@ -12,6 +12,7 @@ export const FILTERS = [
   ['mine', '我的'],
   // 左栏最窄 240，五段中文放不下「SLA 超时」四个字，缩成「超时」
   ['breached', '超时'],
+  ['resolved', '已解决'],
   ['all', '全部'],
 ] as const
 export type QueueFilter = (typeof FILTERS)[number][0]
@@ -26,7 +27,9 @@ export function isFilter(value: string | null): value is QueueFilter {
 
 export function queueParams(filter: QueueFilter, me: string | undefined, q: string): QueueParams {
   const text = q.trim()
-  const base: QueueParams = text ? { q: text } : {}
+  // 搜索跨所有状态（含已解决、已关闭），最近动过的在前；不受当前页签限制，否则关闭的单永远搜不到
+  if (text) return { q: text, sort: 'recent' }
+  const base: QueueParams = {}
   switch (filter) {
     case 'active':
       return { ...base, status: UNRESOLVED }
@@ -37,8 +40,11 @@ export function queueParams(filter: QueueFilter, me: string | undefined, q: stri
       return { ...base, status: UNRESOLVED, assigned_to: me ?? '-' }
     case 'breached':
       return { ...base, breached: '1' }
+    case 'resolved':
+      // 已解决 + 已关闭（关闭就是解决）；最近动过的在前
+      return { ...base, status: 'resolved,closed', sort: 'recent' }
     case 'all':
-      return base
+      return { ...base, sort: 'recent' }
   }
 }
 
