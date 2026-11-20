@@ -69,6 +69,9 @@ function listQueryParams(f: NodeFilter, q: string, tag: string) {
   }
 }
 
+/** 打开详情时记下列表所在页，退回时接着看（同一个地址才认） */
+let pageBack: { search: string; offset: number } | null = null
+
 export function NodesTab() {
   const location = useHashLocation()
   const api = useApi()
@@ -93,7 +96,12 @@ export function NodesTab() {
     setQuery(urlQuery)
   }
 
-  const [offset, setOffset] = useState(0)
+  // 从详情退回时接着原来那一页（服务端分页才有）；只认同一组筛选，用过即清
+  const [offset, setOffset] = useState(() => {
+    const back = pageBack
+    pageBack = null
+    return back && back.search === window.location.hash ? back.offset : 0
+  })
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const [sorting, setSorting] = useState<NodeRow[] | null>(null)
   const [creating, setCreating] = useState(false)
@@ -243,9 +251,13 @@ export function NodesTab() {
     })
   }, [])
 
-  const openNode = useCallback((id: string) => {
-    navigate(`/nodes/nodes/${id}`, { query: Object.fromEntries(parseHash(window.location.hash).query) })
-  }, [])
+  const openNode = useCallback(
+    (id: string) => {
+      pageBack = { search: window.location.hash, offset }
+      navigate(`/nodes/nodes/${id}`, { query: Object.fromEntries(parseHash(window.location.hash).query) })
+    },
+    [offset],
+  )
 
   const [copyTarget, setCopyTarget] = useState<NodeRow | null>(null)
   const onRowAction = useCallback(

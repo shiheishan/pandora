@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { navigate, parseHash, useHashLocation } from '../core/router'
 import { ScreenFrame } from '../shell/ScreenFrame'
 import { useRealtime } from '../shell/realtime'
@@ -35,6 +35,9 @@ import { TelegramBindDialog } from './TelegramBindDialog'
 import { TwoFactorDialog } from './TwoFactorDialog'
 import { Topbar } from './Topbar'
 import { RealtimeNotice } from './RealtimeNotice'
+
+// 各页面路径离开时的滚动位置，只给「详情退回列表」恢复用
+const savedScroll = new Map<string, number>()
 
 /** 媒体查询是否命中（SSR / 没有 matchMedia 时为 false） */
 function useMedia(query: string): boolean {
@@ -86,6 +89,8 @@ export function Shell() {
   // 换页就关抽屉（渲染期比较上一次地址，不在 effect 里 setState）
   const [prevPath, setPrevPath] = useState(location.path)
   if (location.path !== prevPath) {
+    // 此刻 DOM 还是旧页面，滚动位置就是离开前的；记下来给「从详情返回」用
+    savedScroll.set(prevPath, window.scrollY)
     setPrevPath(location.path)
     setDrawer(false)
   }
@@ -94,8 +99,24 @@ export function Shell() {
 
   // 换页回到顶部（同门户外框）：切模块、切页签、进出详情都从页头看起；只改查询串（筛选）时不动。
   // 不复位的话，往下滚过再切页签，新页签先画的短骨架会把滚动位置压下来，页头和页签栏跟着跳
+  // 例外：从详情（列表路径的下一级）退回列表，回到离开时的位置；列表先画出来才够高，最多等约 0.5 秒
+  const fromPath = useRef(location.path)
   useEffect(() => {
-    window.scrollTo(0, 0)
+    const from = fromPath.current
+    fromPath.current = location.path
+    const target = from.startsWith(`${location.path}/`) ? savedScroll.get(location.path) : undefined
+    if (!target) {
+      window.scrollTo(0, 0)
+      return
+    }
+    let frames = 0
+    let raf = 0
+    const restore = () => {
+      window.scrollTo(0, target)
+      if (Math.abs(window.scrollY - target) > 2 && ++frames < 30) raf = requestAnimationFrame(restore)
+    }
+    restore()
+    return () => cancelAnimationFrame(raf)
   }, [location.path])
 
   // 2 小时无操作自动退出（后台轮询会让服务端的空闲计时一直续上，见 idle.ts）
