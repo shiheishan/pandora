@@ -2,14 +2,23 @@
 <html lang="zh-CN" data-app="admin">
   <head>
     <meta charset="UTF-8" />
-    <script src="./assets/theme-boot-a3e331a7.js"></script>
+    <script src="./assets/theme-boot-3695b7bf.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="pandora-app" content="admin" />
     <title>Pandora · 管理控制台</title>
-    <script type="module" crossorigin src="./assets/index-o2U2o3br.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-gAawh1cI.css">
+    <script type="module" crossorigin src="./assets/index-Cg4zlVzv.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bo7zHz_0.css">
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- 首帧占位：与 shell/BootSkeleton.tsx 同形，样式 styles/boot.css；有后台登录标志时 theme-boot.js 才让它显示 -->
+      <div class="boot-skel" aria-hidden="true">
+        <div class="boot-side"><i class="boot-line"></i><i class="boot-line"></i><i class="boot-line"></i><i class="boot-line"></i><i class="boot-line"></i><i class="boot-line"></i><i class="boot-line"></i></div>
+        <div class="boot-main">
+          <div class="boot-top"></div>
+          <div class="boot-body"><i class="boot-card"></i><i class="boot-card"></i><i class="boot-card"></i><i class="boot-card"></i></div>
+        </div>
+      </div>
+    </div>
   </body>
 </html>
