@@ -140,7 +140,7 @@ curl -s -X POST "$ADM/v1/tickets/$TID/reply" -H "$AH" -H "$(idem agent-public-re
   -d '{"body":"您好，已收到反馈，正在排查香港节点，请稍候。","internal_note":false}' >/dev/null
 ST=$("$PSQL" -X -qAtc "SELECT status FROM tickets WHERE id='$TID'" | tr -d '[:space:]')
 FR=$("$PSQL" -X -qAtc "SELECT coalesce(first_responded_at::text,'null') FROM tickets WHERE id='$TID'" | tr -d '[:space:]')
-[ "$ST" = "pending_user" ] && ok "对外回复后状态转为 pending_user" || bad "状态未流转" "$ST"
+[ "$ST" = "open" ] && ok "对外回复后状态仍是未解决（open）" || bad "状态异常" "$ST"
 [ "$FR" != "null" ] && ok "首次响应时间已记录" || bad "首次响应未记录" ""
 
 #-------------------------------------------------------------------------------
@@ -195,7 +195,7 @@ sec "6. 用户回复与状态流转"
 curl -s -X POST "$PUB/v1/support/tickets/$TID/reply" -H "$UH" -H "$(idem user-reply-observe)" -H 'Content-Type: application/json' \
   -d '{"body":"好的，我这边再观察一下，附上测速截图说明。"}' >/dev/null
 ST=$("$PSQL" -X -qAtc "SELECT status FROM tickets WHERE id='$TID'" | tr -d '[:space:]')
-[ "$ST" = "pending_agent" ] && ok "用户回复后 pending_agent" || bad "状态未回转" "$ST"
+[ "$ST" = "open" ] && ok "用户回复后仍是未解决（open）" || bad "状态异常" "$ST"
 
 curl -s -X POST "$ADM/v1/tickets/$TID/status" -H "$AH" -H "$(idem status-resolved)" -H 'Content-Type: application/json' \
   -d '{"status":"resolved","reason":"香港节点已恢复"}' >/dev/null
@@ -207,14 +207,16 @@ curl -s -X POST "$PUB/v1/support/tickets/$TID/reply" -H "$UH" -H "$(idem user-re
   -d '{"body":"今天又出现了同样的问题，麻烦再看一下。"}' >/dev/null
 ST=$("$PSQL" -X -qAtc "SELECT status FROM tickets WHERE id='$TID'" | tr -d '[:space:]')
 RS=$("$PSQL" -X -qAtc "SELECT resolved_at IS NULL FROM tickets WHERE id='$TID'" | tr -d '[:space:]')
-[ "$ST" = "pending_agent" ] && [ "$RS" = "t" ] && ok "追问后自动重开，resolved_at 清空" || bad "重开异常" "$ST/$RS"
+[ "$ST" = "open" ] && [ "$RS" = "t" ] && ok "追问后自动重开，resolved_at 清空" || bad "重开异常" "$ST/$RS"
 
 curl -s -X POST "$PUB/v1/support/tickets/$TID/close" -H "$UH" -H "$(idem user-close)" >/dev/null
 ST=$("$PSQL" -X -qAtc "SELECT status FROM tickets WHERE id='$TID'" | tr -d '[:space:]')
-[ "$ST" = "closed" ] && ok "用户可自行关闭工单" || bad "关单失败" "$ST"
+[ "$ST" = "resolved" ] && ok "用户可自行关闭工单（关闭 = 已解决）" || bad "关单失败" "$ST"
 
 C=$(code -X POST "$PUB/v1/support/tickets/$TID/reply" -H "$UH" -H "$(idem user-reply-after-close)" -H 'Content-Type: application/json' -d '{"body":"再补充一句"}')
-[ "$C" = 409 ] && ok "已关闭工单不可再回复（409）" || bad "已关闭仍可回复" "HTTP $C"
+ST=$("$PSQL" -X -qAtc "SELECT status FROM tickets WHERE id='$TID'" | tr -d '[:space:]')
+[ "${C:0:1}" = 2 ] && [ "$ST" = "open" ] && ok "已解决的工单用户回复后重新打开（HTTP $C）" || bad "已解决工单回复异常" "HTTP $C / $ST"
+curl -s -X POST "$PUB/v1/support/tickets/$TID/close" -H "$UH" -H "$(idem user-close-again)" >/dev/null
 
 #-------------------------------------------------------------------------------
 sec "7. SLA 超时自动升级"
@@ -229,7 +231,8 @@ PRIO_BEFORE=$("$PSQL" -X -qAtc "SELECT priority FROM tickets WHERE id='$T2'" | t
 R=$(curl -s -X POST "$ADM/v1/tickets/escalate" -H "$AH" -H "$(idem escalate-first)")
 ST=$("$PSQL" -X -qAtc "SELECT status FROM tickets WHERE id='$T2'" | tr -d '[:space:]')
 PRIO_AFTER=$("$PSQL" -X -qAtc "SELECT priority FROM tickets WHERE id='$T2'" | tr -d '[:space:]')
-[ "$ST" = "escalated" ] && ok "超时工单终态 escalated（worker 可能已抢先升级）" || bad "未升级" "$ST"
+ESCN=$("$PSQL" -X -qAtc "SELECT escalated_at IS NOT NULL FROM tickets WHERE id='$T2'" | tr -d '[:space:]')
+[ "$ST" = "open" ] && [ "$ESCN" = "t" ] && ok "超时工单已升级：状态仍是 open、escalated_at 已记录（worker 可能已抢先升级）" || bad "未升级" "$ST/$ESCN"
 [ "$PRIO_BEFORE" = "normal" ] && [ "$PRIO_AFTER" = "high" ] \
   && ok "优先级已提升 $PRIO_BEFORE → $PRIO_AFTER（repo EscalateOverdue）" || bad "优先级未提升" "$PRIO_BEFORE → $PRIO_AFTER"
 
@@ -242,8 +245,8 @@ PRIO2=$("$PSQL" -X -qAtc "SELECT priority FROM tickets WHERE id='$T2'" | tr -d '
 [ "$ESC1" = "$ESC2" ] && [ -n "$ESC1" ] && ok "escalated_at 未被覆盖" || bad "escalated_at 变化" "$ESC1 → $ESC2"
 [ "$PRIO2" = "high" ] && ok "优先级未被二次抬高" || bad "优先级重复提升" "$PRIO2"
 
-FIRST=$(curl -s "$ADM/v1/tickets?limit=5" -H "$AH" | jqr "['tickets'][0]['status']")
-[ "$FIRST" = "escalated" ] && ok "队列把升级工单排在最前" || echo "  [note] 队首状态为 $FIRST"
+FIRST=$(curl -s "$ADM/v1/tickets?limit=5" -H "$AH" | jqr "['tickets'][0]['id']")
+[ "$FIRST" = "$T2" ] && ok "队列把升级工单排在最前" || echo "  [note] 队首工单为 $FIRST"
 
 NB=$(curl -s "$ADM/v1/tickets?breached=1" -H "$AH" | jqr "['total']")
 [ -n "$NB" ] && ok "breached=1 过滤器可用（total=$NB）" || bad "过滤器异常" ""
@@ -255,7 +258,7 @@ for i in 1 2 3; do
   curl -s -X POST "$PUB/v1/support/tickets" -H "$UH" -H "$(idem create-limit-$i)" -H 'Content-Type: application/json' \
     -d "{\"subject\":\"批量测试工单编号 $i 号\",\"category\":\"other\",\"body\":\"用于验证未结工单数量上限的测试工单内容。\"}" >/dev/null
 done
-OPENN=$("$PSQL" -X -qAtc "SELECT count(*) FROM tickets WHERE user_id='$UID_' AND status NOT IN ('resolved','closed')" | tr -d '[:space:]')
+OPENN=$("$PSQL" -X -qAtc "SELECT count(*) FROM tickets WHERE user_id='$UID_' AND status = 'open'" | tr -d '[:space:]')
 C=$(code -X POST "$PUB/v1/support/tickets" -H "$UH" -H "$(idem create-over-limit)" -H 'Content-Type: application/json' \
   -d '{"subject":"这一单应当被上限拦下来","category":"other","body":"未结工单达到上限后不应再允许创建新的工单。"}')
 [ "$C" = 409 ] && ok "未结达 5 后拒绝新建（当前未结 $OPENN，409）" || bad "上限未生效" "HTTP $C，未结 $OPENN"

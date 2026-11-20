@@ -18,6 +18,16 @@ import (
 // accessMaxRows 是访问明细审计这一路单次最多取的行数。
 const accessMaxRows = 10000
 
+// ResourceSourceIP 返回某对象上指定动作最早一条审计的来源 IP 明文（如工单的 ticket.create）；没有或解不开回空串。
+// 读取不记审计（用户 10-21 定）。
+func (s *Service) ResourceSourceIP(ctx context.Context, action, resourceType string, resourceID uuid.UUID) (string, error) {
+	enc, err := s.repo.ResourceIPEnc(ctx, action, resourceType, resourceID)
+	if err != nil {
+		return "", err
+	}
+	return s.openIP(enc), nil
+}
+
 // UserActivity 组装用户作为操作者的审计画像。
 func (s *Service) UserActivity(ctx context.Context, userID uuid.UUID) (Activity, error) {
 	out := Activity{

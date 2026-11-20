@@ -5,7 +5,7 @@ import { currentSubscription } from './model'
 import { rowActions, type DialogAction, type RowAction, type RowActionKey } from './rowActions'
 import { ResetTrafficDialog } from './SubEditDialogs'
 import { PurgeDialog } from './PurgeDialog'
-import { DeleteDialog, EmailDialog, NoteDialog, ReferrerDialog } from './UserEditDialogs'
+import { DeleteDialog, EmailDialog, MailDialog, NoteDialog, ReferrerDialog } from './UserEditDialogs'
 
 // ---------------------------------------------------------------------------
 // 账号级操作的菜单与对话框：用户列表的行菜单与详情页「更多操作」用同一份清单（rowActions.ts），
@@ -46,6 +46,8 @@ export function UserDialogs({ d, dialog, onClose }: { d: UserDetail; dialog: Dia
       return <ReferrerDialog user={d} open onClose={onClose} onDone={done} />
     case 'password':
       return <ResetPasswordDialog user={d} open onClose={onClose} />
+    case 'mail':
+      return <MailDialog user={d} open onClose={onClose} />
     case 'delete':
       return <DeleteDialog user={d} open onClose={onClose} onDone={done} />
     case 'purge':

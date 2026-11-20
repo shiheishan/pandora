@@ -121,6 +121,98 @@ func TestQiqiyunBrandMigration(t *testing.T) {
 	}
 }
 
+// 00162 工单收成两状态：先退回六状态造数，再 Up，核对映射、总数与列形状；再 Down 确认能退回。
+func TestTicketTwoStatesMigration(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	if err := Up(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	transaction, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = transaction.Rollback() }()
+	source, err := files.ReadFile("00162_ticket_two_states.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(string(source), "-- +goose Down")
+	if !ok {
+		t.Fatal("missing down migration")
+	}
+	if _, err := transaction.ExecContext(ctx, down); err != nil {
+		t.Fatalf("down: %v", err)
+	}
+
+	var userID string
+	if err := transaction.QueryRowContext(ctx, `INSERT INTO users (email) VALUES ('mig-two-states@example.test') RETURNING id`).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	// 六状态下各造一张；列形状按旧 CHECK（closed 带时间与原因，escalated 带升级时间，resolved 带解决时间）
+	cases := []struct {
+		no, status, extra string
+		wantStatus        string
+		wantReason        string // 空 = 未解决，三列都应为空
+	}{
+		{"TK20261120-AAAAAAAA", "open", "", "open", ""},
+		{"TK20261120-AAAAAAAB", "pending_user", "", "open", ""},
+		{"TK20261120-AAAAAAAC", "pending_agent", "", "open", ""},
+		{"TK20261120-AAAAAAAD", "escalated", ", escalated_at = now()", "open", ""},
+		{"TK20261120-AAAAAAAE", "resolved", ", resolved_at = now()", "resolved", "agent_closed"},
+		{"TK20261120-AAAAAAAF", "closed", ", closed_at = now(), closed_reason = 'withdrawn'", "resolved", "withdrawn"},
+		{"TK20261120-AAAAAAAG", "closed", ", closed_at = now(), closed_reason = 'auto_closed'", "resolved", "auto_closed"},
+	}
+	ids := make([]string, len(cases))
+	for i, c := range cases {
+		// 先插成默认行再按状态改，避免长 VALUES 里漏列
+		if err := transaction.QueryRowContext(ctx, `INSERT INTO tickets (ticket_no, user_id, subject, category, priority, sla_first_response_due, sla_resolution_due)
+			VALUES ($1, $2, '迁移映射用工单', 'other', 'normal', now() + interval '1 hour', now() + interval '2 hours') RETURNING id`, c.no, userID).Scan(&ids[i]); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := transaction.ExecContext(ctx, `UPDATE tickets SET status = '`+c.status+`'`+c.extra+` WHERE id = $1`, ids[i]); err != nil {
+			t.Fatalf("造 %s: %v", c.status, err)
+		}
+	}
+
+	if _, err := transaction.ExecContext(ctx, up); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	var total int
+	if err := transaction.QueryRowContext(ctx, `SELECT count(*) FROM tickets WHERE user_id = $1`, userID).Scan(&total); err != nil || total != len(cases) {
+		t.Fatalf("迁移前后工单数应一致：得到 %d err=%v", total, err)
+	}
+	for i, c := range cases {
+		var status string
+		var reason sql.NullString
+		var resolvedAt, closedAt, escalatedAt sql.NullTime
+		if err := transaction.QueryRowContext(ctx, `SELECT status, closed_reason, resolved_at, closed_at, escalated_at FROM tickets WHERE id = $1`, ids[i]).Scan(&status, &reason, &resolvedAt, &closedAt, &escalatedAt); err != nil {
+			t.Fatal(err)
+		}
+		if status != c.wantStatus || reason.String != c.wantReason || reason.Valid != (c.wantReason != "") {
+			t.Fatalf("%s：应映射为 %s/%q，得到 %s/%v", c.status, c.wantStatus, c.wantReason, status, reason)
+		}
+		if resolvedAt.Valid != (c.wantStatus == "resolved") || closedAt.Valid != (c.wantStatus == "resolved") {
+			t.Fatalf("%s：解决时间与关闭时间应只在已解决时有值", c.status)
+		}
+		if c.status == "escalated" && !escalatedAt.Valid {
+			t.Fatal("升级过的单应保留 escalated_at")
+		}
+	}
+
+	// 退回：已解决一律成 closed，未解决不变；然后再 Up 回两状态，数不变
+	if _, err := transaction.ExecContext(ctx, down); err != nil {
+		t.Fatalf("down again: %v", err)
+	}
+	var closed int
+	if err := transaction.QueryRowContext(ctx, `SELECT count(*) FROM tickets WHERE user_id = $1 AND status = 'closed'`, userID).Scan(&closed); err != nil || closed != 3 {
+		t.Fatalf("退回后已解决的 3 张应成 closed，得到 %d err=%v", closed, err)
+	}
+	if _, err := transaction.ExecContext(ctx, up); err != nil {
+		t.Fatalf("up after down: %v", err)
+	}
+}
+
 func TestDenyMutation(t *testing.T) {
 	ctx := context.Background()
 	db := openTestDB(t)

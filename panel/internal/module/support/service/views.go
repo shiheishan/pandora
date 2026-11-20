@@ -69,10 +69,9 @@ func ticketFromRow(r repo.TicketRow, now time.Time) Ticket {
 	return out
 }
 
-// breached 报告首次响应是否已超时：还没响应、截止已过、未解决未关闭。
+// breached 报告首次响应是否已超时：还没响应、截止已过、未解决。
 func breached(t model.Ticket, now time.Time) bool {
-	return t.FirstRespondedAt == nil && t.SLAFirstResponseDue.Before(now) &&
-		t.Status != StatusResolved && t.Status != StatusClosed
+	return t.FirstRespondedAt == nil && t.SLAFirstResponseDue.Before(now) && t.Status == StatusOpen
 }
 
 // orderRefOf 返回工单关联的订单（建单时存下的订单号）。

@@ -83,7 +83,7 @@ type store interface {
 	DeleteMacro(ctx context.Context, id uuid.UUID) (string, bool, error)
 	// LastPublicAuthorKind 一张工单最后一条非内部备注、非系统消息的作者类型；没有这样的消息 ok 为 false。
 	LastPublicAuthorKind(ctx context.Context, ticketID uuid.UUID) (kind string, ok bool, err error)
-	// LockAutoCloseCandidates 取 status = pending_user 且 updated_at <= before 的工单（最多 limit 张，按 updated_at、id，FOR UPDATE SKIP LOCKED）。
+	// LockAutoCloseCandidates 取 status = open 且 updated_at <= before 的工单（最多 limit 张，按 updated_at、id，FOR UPDATE SKIP LOCKED）。
 	LockAutoCloseCandidates(ctx context.Context, before time.Time, limit int) ([]repo.AutoCloseRow, error)
 
 	// 图片附件（repo/attachments.go）
@@ -93,7 +93,6 @@ type store interface {
 	AttachToMessage(ctx context.Context, ids []uuid.UUID, by repo.Uploader, ticketID, messageID uuid.UUID, staged bool) (int64, error)
 	TicketAttachments(ctx context.Context, ticketID uuid.UUID, public bool) ([]model.Attachment, error)
 	AttachmentBlob(ctx context.Context, ticketID, attID uuid.UUID, owner *uuid.UUID, thumb bool) (repo.Blob, bool, error)
-	SweepClosed(ctx context.Context, limit int) (int64, error)
 	SweepResolvedBefore(ctx context.Context, before time.Time, limit int) (int64, error)
 	SweepPending(ctx context.Context, before time.Time, limit int) (int64, error)
 	SweepUsers(ctx context.Context, userIDs []uuid.UUID, limit int) (int64, error)
@@ -131,6 +130,11 @@ type Orders interface {
 type PlanNames interface {
 	// ActivePlanNames 返回这些用户当前订阅生效时的套餐名；没有生效订阅的用户不在结果里。
 	ActivePlanNames(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]string, error)
+}
+
+// SourceIPs 读审计里记下的来源 IP（属 audit）；*auditsvc.Service 直接满足。后台详情用它显示提单 IP。
+type SourceIPs interface {
+	ResourceSourceIP(ctx context.Context, action, resourceType string, resourceID uuid.UUID) (string, error)
 }
 
 // ReplyNotifier 由 notify 实现：客服公开回复后，在回复的同一事务里给提单人排一条「工单有新回复」通知
@@ -188,6 +192,7 @@ type Service struct {
 	admins        Admins
 	orders        Orders
 	plans         PlanNames
+	ips           SourceIPs
 	notifier      ReplyNotifier
 	settings      Settings
 	adminNotifier AdminTicketNotifier
@@ -229,6 +234,9 @@ func (s *Service) UseOrders(o Orders) { s.orders = o }
 // UsePlanNames 接上在用套餐名（启动装配时调用）。没接上时队列与详情不带 user_active_plan。
 func (s *Service) UsePlanNames(p PlanNames) { s.plans = p }
 
+// UseSourceIPs 接上来源 IP 读取（启动装配时调用）。
+func (s *Service) UseSourceIPs(x SourceIPs) { s.ips = x }
+
 // UseReplyNotifier 接上客服回复通知（启动装配时调用）。
 func (s *Service) UseReplyNotifier(n ReplyNotifier) { s.notifier = n }
 
@@ -246,6 +254,9 @@ func (s *Service) MissingPorts() []string {
 	}
 	if s.plans == nil {
 		out = append(out, "PlanNames")
+	}
+	if s.ips == nil {
+		out = append(out, "SourceIPs")
 	}
 	if s.notifier == nil {
 		out = append(out, "ReplyNotifier")

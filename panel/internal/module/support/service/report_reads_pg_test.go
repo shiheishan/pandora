@@ -33,7 +33,7 @@ func TestOpenTicketStatsPG(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := e.exec(ctx,
-		`UPDATE tickets SET status = 'resolved', resolved_at = now() WHERE id = ?`, tkNorm.ID); err != nil {
+		`UPDATE tickets SET status = 'resolved', resolved_at = now(), closed_at = now(), closed_reason = 'agent_closed' WHERE id = ?`, tkNorm.ID); err != nil {
 		t.Fatal(err)
 	}
 

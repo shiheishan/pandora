@@ -10,15 +10,18 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
-// 工单状态。
+// 工单状态只有两种（迁移 00162）：未解决与已解决。关闭（用户、客服、撤回、自动）都是已解决，原因记在 closed_reason；
+// 升级不是状态，只看 escalated_at。
 const (
-	StatusOpen         = "open"
-	StatusPendingUser  = "pending_user"
-	StatusPendingAgent = "pending_agent"
-	StatusEscalated    = "escalated"
-	StatusResolved     = "resolved"
-	StatusClosed       = "closed"
+	StatusOpen     = "open"
+	StatusResolved = "resolved"
 )
+
+// StatusActionEscalate 是后台「改状态」接口里的升级动作：不改状态（仍是未解决，已解决的会重新打开），只记升级时间并把优先级提到至少 high。
+const StatusActionEscalate = "escalated"
+
+// AutoCloseAfter 是自动关闭的等待时长（用户 2026-11-20 定：3 天没有新消息，写死，不进后台设置）。
+const AutoCloseAfter = 72 * time.Hour
 
 // 优先级。
 const (
@@ -33,7 +36,7 @@ const (
 	ClosedByUser    = "user_closed"
 	ClosedWithdrawn = "withdrawn"
 	ClosedByAgent   = "agent_closed"
-	ClosedAuto      = "auto_closed" // 客服回复后用户太久没回，定时任务按后台设置自动关闭
+	ClosedAuto      = "auto_closed" // 未解决的工单 3 天没有新消息，定时任务自动标为已解决
 )
 
 // 消息作者类型。
@@ -77,9 +80,8 @@ const (
 var (
 	ErrTicketNotFound     = errs.Newf(errs.NotFound, "工单不存在")
 	ErrMacroNotFound      = errs.Newf(errs.NotFound, "快捷回复不存在")
-	ErrReplyClosed        = errs.Newf(errs.Conflict, "工单已关闭，如需继续请新建工单")
-	ErrAlreadyClosed      = errs.Newf(errs.Conflict, "这个工单已经关闭了")
-	ErrAgentReplied       = errs.Newf(errs.Conflict, "客服已经回复过这个工单，不能再撤回。如果问题已解决，请直接关闭")
+	ErrAlreadyClosed      = errs.Newf(errs.Conflict, "这个工单已经解决了")
+	ErrAgentReplied       = errs.Newf(errs.Conflict, "客服已经回复过这个工单，不能再撤回。如果问题已解决，请直接标为已解决")
 	ErrStatusConflict     = errs.Newf(errs.Conflict, "工单状态已变化，请刷新后重试")
 	ErrWaitForAgent       = errs.Newf(errs.Conflict, "请等客服回复后再继续发送")
 	ErrMessageNotFound    = errs.Newf(errs.NotFound, "消息不存在")
@@ -137,6 +139,8 @@ type Ticket struct {
 	LastMessageAuthorKind string
 	// UserActivePlan 是提单人当前生效订阅的套餐名，没有为 nil
 	UserActivePlan *string
+	// CreatedIP 是提单时的来源 IP（只后台详情填；审计里没有或解不开为空串）
+	CreatedIP string
 }
 
 // Message 是一条工单消息。
@@ -210,6 +214,8 @@ type QueueFilter struct {
 	AssignedTo   *uuid.UUID
 	Query        string
 	OnlyBreached bool
+	// AwaitingAgent 只取未解决且等客服处理的（前端「待处理」，handler 的 awaiting_agent=1）
+	AwaitingAgent bool
 	// Recent 按最后一条消息时间倒序（前端 sort=recent）
 	Recent bool
 	Limit  int

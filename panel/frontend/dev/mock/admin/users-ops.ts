@@ -340,6 +340,24 @@ export function opsRoutes(store: UsersStore): Record<string, MockRoute> {
         return { status: 200, body: { queued: hits.length - skipped, skipped } }
       })
     },
+    // 单独给一个用户发邮件：幂等 user_mail；先校验再动状态，不看营销偏好
+    'POST /v1/users/:id/mail': async (ctx) => {
+      const body = await ctx.body()
+      await ctx.idempotent('user_mail', () => {
+        const target = users.find((u) => u.id === ctx.params.id)
+        if (!target) return err(404, 'not_found', '资源不存在或无权访问')
+        if (!body) return err(400, 'bad_request', '请求体不是合法的 JSON')
+        const extra = unknownField(body, ['subject', 'body'])
+        if (extra) return err(400, 'bad_request', `请求体包含未知字段 "${extra}"`)
+        const subject = typeof body.subject === 'string' ? body.subject.trim() : ''
+        const text = typeof body.body === 'string' ? body.body.trim() : ''
+        if (runes(subject) < 1 || runes(subject) > 200 || /[\r\n\0]/.test(subject)) {
+          return err(422, 'validation_failed', '请求参数校验未通过', { subject: '主题必填，不超过 200 字，不能换行' })
+        }
+        if (runes(text) < 1 || runes(text) > 20000) return err(422, 'validation_failed', '请求参数校验未通过', { body: '正文必填，不超过 20000 字' })
+        return { status: 200, body: { queued: true } }
+      })
+    },
 
     // 批量封禁：reauth + 幂等 user_bulk_ban
     'POST /v1/users/bulk/ban': async (ctx) => {

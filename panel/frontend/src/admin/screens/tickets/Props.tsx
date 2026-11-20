@@ -2,7 +2,7 @@ import { ArrowUp01Icon } from '@hugeicons/core-free-icons'
 import { Button } from '../../../ui'
 import type { TicketDetail } from './api'
 import type { TicketControls } from './Controls'
-import { CATEGORY_LABELS, CLOSED_REASON_LABELS, PRIORITY_LABELS, slaLines } from './model'
+import { CATEGORY_LABELS, CLOSED_REASON_LABELS, PRIORITY_LABELS, messageTime, slaLines } from './model'
 import { useNow } from '../../kit'
 import css from './Props.module.css'
 
@@ -20,7 +20,7 @@ export function Props({ t, controls, userHref, orderHref }: { t: TicketDetail; c
           {controls.status}
           {t.closed_reason && (
             <div className={css.closedReason}>
-              关闭原因：{CLOSED_REASON_LABELS[t.closed_reason]}
+              解决方式：{CLOSED_REASON_LABELS[t.closed_reason]}
             </div>
           )}
         </div>
@@ -73,6 +73,32 @@ export function Props({ t, controls, userHref, orderHref }: { t: TicketDetail; c
         <a className={css.link} href={userHref}>
           查看用户 →
         </a>
+      </div>
+
+      <h4>来源</h4>
+      <div className={css.pr}>
+        <span>提单 IP</span>
+        <div className={css.v} title={t.created_ip ?? '没有记录'}>
+          <span className={css.mono}>{t.created_ip ?? '没有记录'}</span>
+        </div>
+      </div>
+      <div className={css.pr}>
+        <span>提单时间</span>
+        <div className={css.v}>
+          <span>{messageTime(t.created_at, now)}</span>
+        </div>
+      </div>
+      <div className={css.pr}>
+        <span>消息</span>
+        <div className={css.v}>
+          <span>{t.message_count} 条</span>
+        </div>
+      </div>
+      <div className={css.pr}>
+        <span>最后动静</span>
+        <div className={css.v}>
+          <span>{messageTime(t.last_reply_at, now)}</span>
+        </div>
       </div>
 
       {t.related_order && orderHref && (

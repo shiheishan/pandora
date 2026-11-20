@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { isApiError } from '../../../core/api'
 import { useApi } from '../../../shell/runtime'
 import { Input, TextArea, useToast } from '../../../ui'
-import { useFailure } from '../../actions'
-import { emailSetSchema, okSchema, userDeletedSchema, useFindUserByEmail, type UserDetail } from './api'
+import { useFailure, useIntentKey } from '../../actions'
+import { emailSetSchema, okSchema, userDeletedSchema, userMailSchema, useFindUserByEmail, type UserDetail } from './api'
 import { ActionModal } from './dialogs'
 import css from './Users.module.css'
 
@@ -71,6 +71,72 @@ export function EmailDialog({ user, open, onClose, onDone }: { user: UserDetail;
         }}
         error={errors.email || undefined}
         data-autofocus=""
+      />
+    </ActionModal>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// 单独给用户发邮件：POST v1/users/{id}/mail（幂等 user_mail）。
+// 是管理员对这个人说的一件具体的事，不看他的营销邮件偏好；邮件异步发送，审计只记主题长度。
+// ---------------------------------------------------------------------------
+export function MailDialog({ user, open, onClose }: { user: UserDetail; open: boolean; onClose: () => void }) {
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const intent = useIntentKey()
+  const [subject, setSubject] = useState('')
+  const [body, setBody] = useState('')
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+
+  const close = resetOnClose(onClose, () => {
+    setSubject('')
+    setBody('')
+    setErrors({})
+  })
+
+  const submit = async () => {
+    const local: Record<string, string> = {}
+    if ([...subject.trim()].length < 1 || [...subject.trim()].length > 200) local.subject = '主题必填，不超过 200 字'
+    if ([...body.trim()].length < 1 || [...body.trim()].length > 20000) local.body = '正文必填，不超过 20000 字'
+    if (Object.keys(local).length) return setErrors(local)
+    const payload = { subject: subject.trim(), body: body.trim() }
+    setBusy(true)
+    try {
+      await api.post(`v1/users/${encodeURIComponent(user.id)}/mail`, userMailSchema, { body: payload, idempotencyKey: intent.keyFor(payload) })
+      intent.reset()
+      toast('邮件已排队，稍后发出')
+      close()
+    } catch (e) {
+      fail(e, { fields: setErrors, intent })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <ActionModal open={open} title={`给 ${user.email} 发邮件`} busy={busy} confirm="发送" onCancel={close} onConfirm={() => void submit()}>
+      <Input
+        label="主题"
+        value={subject}
+        error={errors.subject}
+        onChange={(e) => {
+          setSubject(e.target.value)
+          setErrors({})
+        }}
+        data-autofocus=""
+      />
+      <TextArea
+        label="正文"
+        rows={6}
+        value={body}
+        error={errors.body}
+        hint="不做变量替换；即使用户关了营销邮件也会收到，发出后无法撤回，审计记一条"
+        onChange={(e) => {
+          setBody(e.target.value)
+          setErrors({})
+        }}
       />
     </ActionModal>
   )

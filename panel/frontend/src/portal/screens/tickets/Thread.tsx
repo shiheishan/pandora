@@ -7,7 +7,7 @@ import { Btn } from '../../kit'
 import { endsIntent, useIntentKey } from '../common/intent'
 import { ImagePickButton, MessageImages, useTicketImageDrafts } from './Attachments'
 import { useCloseTicket, useReplyTicket, useTicket, useWithdrawTicket, type TicketDetail } from './api'
-import { authorLabel, canClose, canReply, canWithdraw, messageTime, REPLY_MAX, ticketStatus } from './model'
+import { authorLabel, canClose, canWithdraw, messageTime, REPLY_MAX, ticketStatus } from './model'
 import css from './Tickets.module.css'
 
 export function TicketView({ id, category }: { id: string; category: (code: string) => string }) {
@@ -108,24 +108,25 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
           ),
         )}
       </ol>
-      {!canReply(ticket) ? (
-        // 已关闭的三种结尾都引导新建；已撤回没有 ✓ 圆标
+      {ticket.status === 'resolved' && (
+        // 已解决的单仍可回复（回复会重新打开）；已撤回没有 ✓ 圆标
         <div className={css.thEnd}>
           {ticket.closed_reason === 'withdrawn' ? (
             <b>你撤回了这张工单</b>
           ) : ticket.closed_reason === 'auto_closed' ? (
-            <b>这张工单已自动关闭</b>
+            <b>这张工单已自动解决</b>
           ) : (
             <>
               <div className={css.ok} aria-hidden="true">
                 ✓
               </div>
-              <b>这张工单已关闭</b>
+              <b>这张工单已解决</b>
             </>
           )}
-          还有问题的话，<a className={css.endLink} href={href('/tickets/new')}>提交新工单</a>
+          还有问题，直接在下面回复即可；也可以<a className={css.endLink} href={href('/tickets/new')}>提交新工单</a>
         </div>
-      ) : ticket.reply_blocked ? (
+      )}
+      {ticket.reply_blocked ? (
         <div className={css.thWait}>
           <i aria-hidden="true" />
           已收到你的消息，请等客服回复后再继续发送。
@@ -146,8 +147,8 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
       <ConfirmModal
         open={confirm === 'close'}
         title="问题已经解决了？"
-        body="关闭后不能再回复这张工单，如有新问题请重新提交。"
-        confirmLabel="关闭工单"
+        body="标为已解决后，之后再回复这张工单会重新打开。"
+        confirmLabel="已解决"
         cancelLabel="再想想"
         onConfirm={doClose}
         onCancel={() => setConfirm(null)}

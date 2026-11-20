@@ -13,6 +13,7 @@ describe('rowActions', () => {
       'note',
       'referrer',
       'password',
+      'mail',
       'order',
       'reveal',
       'rotate',
@@ -62,7 +63,7 @@ describe('rowActions', () => {
 
   it('要弹对话框的、点了就做的、只是跳转的分得清', () => {
     const active = rowActions(row('active'))
-    expect(active.filter((x) => isDialogAction(x.key)).map((x) => x.key)).toEqual(['email', 'note', 'referrer', 'password', 'reveal', 'rotate', 'resetTraffic', 'delete', 'purge'])
+    expect(active.filter((x) => isDialogAction(x.key)).map((x) => x.key)).toEqual(['email', 'note', 'referrer', 'password', 'mail', 'reveal', 'rotate', 'resetTraffic', 'delete', 'purge'])
     expect(active.filter((x) => isStatusAction(x.key)).map((x) => x.key)).toEqual(['disable', 'ban'])
     expect(STATUS_ACTIONS).toEqual({ disable: 'suspended', ban: 'banned', enable: 'active' })
     for (const nav of ['detail', 'order', 'orders', 'traffic'] as const) {

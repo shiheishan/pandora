@@ -7,6 +7,12 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/db"
 )
 
+// awaitingAgentCond 是「等客服处理」：最后一条非内部备注、非系统消息不是客服发的（没有公开消息也算）。
+// 状态收成未解决 / 已解决后，原来的「等待客服 / 等待用户」靠它区分；写在 t 别名的 tickets 行上。
+const awaitingAgentCond = `(SELECT lm.author_kind FROM ticket_messages lm
+   WHERE lm.ticket_id = t.id AND lm.internal_note = false AND lm.author_kind <> 'system'
+   ORDER BY lm.created_at DESC, lm.id DESC LIMIT 1) IS DISTINCT FROM 'agent'`
+
 // buildQueueWhere 拼后台队列 WHERE 子句与参数（用户输入只走占位符）。
 func buildQueueWhere(f QueueFilter) (string, []any) {
 	var parts []string
@@ -43,8 +49,11 @@ func buildQueueWhere(f QueueFilter) (string, []any) {
 		parts = append(parts, q)
 	}
 	if f.OnlyBreached {
-		parts = append(parts, "t.first_responded_at IS NULL AND t.sla_first_response_due < ? AND t.status NOT IN ('resolved','closed')")
+		parts = append(parts, "t.first_responded_at IS NULL AND t.sla_first_response_due < ? AND t.status = 'open'")
 		args = append(args, f.Now)
+	}
+	if f.AwaitingAgent {
+		parts = append(parts, "t.status = 'open' AND "+awaitingAgentCond)
 	}
 	if len(parts) == 0 {
 		return "true", nil
@@ -53,7 +62,7 @@ func buildQueueWhere(f QueueFilter) (string, []any) {
 }
 
 // queueOrder 是后台队列的排序：升级的最前，再按优先级、建单时间、id。
-const queueOrder = `(t.status = 'escalated') DESC,
+const queueOrder = `(t.status = 'open' AND t.escalated_at IS NOT NULL) DESC,
           CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,
           t.created_at, t.id`
 

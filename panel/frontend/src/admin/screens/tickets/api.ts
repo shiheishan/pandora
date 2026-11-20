@@ -7,10 +7,13 @@ import { useApi } from '../../../shell/runtime'
 // ---------------------------------------------------------------------------
 // 枚举：后端封闭列表（库 CHECK、support.Categories；分类 11-12 起五类，迁移 00145），未知值判为不符约定
 // ---------------------------------------------------------------------------
-const TICKET_STATUSES = ['open', 'pending_user', 'pending_agent', 'escalated', 'resolved', 'closed'] as const
+// 状态只有两个（迁移 00162）：未解决 / 已解决；关闭都是已解决，原因看 closed_reason，升级看 escalated_at
+const TICKET_STATUSES = ['open', 'resolved'] as const
 const TICKET_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const
 const TICKET_CATEGORIES = ['connect', 'slow', 'billing', 'traffic', 'other'] as const
 export type TicketStatus = (typeof TICKET_STATUSES)[number]
+/** 「改状态」接口收的动作：两个状态加「升级」（升级不改状态，只记升级时间并把优先级提到至少高） */
+export type StatusAction = TicketStatus | 'escalated'
 export type TicketPriority = (typeof TICKET_PRIORITIES)[number]
 export type TicketCategory = (typeof TICKET_CATEGORIES)[number]
 
@@ -80,6 +83,8 @@ const messageSchema = z.object({
 
 // 详情的 messages 在 Go 里是 omitempty 的切片：一条都没有时整个键省略，归一成 []
 export const ticketDetailSchema = ticketSchema.extend({
+  // 提单时的来源 IP（审计里没有或解不开时整个键省略）
+  created_ip: z.string().optional(),
   messages: z
     .array(messageSchema)
     .optional()
@@ -115,6 +120,8 @@ export interface QueueParams {
   status?: string
   assigned_to?: string
   breached?: '1'
+  /** 待处理：未解决且最后一条公开消息不是客服发的 */
+  awaiting_agent?: '1'
   q?: string
   /** recent = 按最后一条消息时间倒序（已解决、全部、搜索）；缺省是升级优先再按优先级、建单时间 */
   sort?: 'recent'

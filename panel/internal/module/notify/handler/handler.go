@@ -31,6 +31,8 @@ type Notify interface {
 
 	// 群发邮件
 	SendBulkMail(ctx context.Context, in service.BulkMailInput) (service.BulkMailResult, error)
+	// 给单个用户发邮件
+	SendUserMail(ctx context.Context, in service.UserMailInput) error
 
 	// 站内信与通知偏好
 	Inbox(ctx context.Context, userID uuid.UUID, onlyUnread bool, limit int) ([]service.InboxEntry, int64, error)
@@ -122,6 +124,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/announcements/:id/withdraw", k.RequireAuth, k.Idempotency("announcement_withdraw"), h.withdrawAnnouncement)
 
 	v1.POST("/users/bulk/mail", k.RequireAuth, k.Idempotency("user_bulk_mail"), h.sendBulkMail)
+	v1.POST("/users/:id/mail", k.RequireAuth, k.Idempotency("user_mail"), h.sendUserMail)
 
 	registerAlerts(v1, k, h.svc)
 }

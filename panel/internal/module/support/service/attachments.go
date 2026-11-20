@@ -162,9 +162,6 @@ func (s *Service) UploadAttachment(ctx context.Context, ticketID *uuid.UUID, raw
 			if !ok {
 				return ErrTicketNotFound
 			}
-			if t.Status == StatusClosed {
-				return ErrReplyClosed
-			}
 			if err := s.checkWaitForAgent(ctx, t.ID); err != nil {
 				return err
 			}
@@ -196,7 +193,7 @@ func (s *Service) UploadAttachment(ctx context.Context, ticketID *uuid.UUID, raw
 }
 
 // AdminUploadAttachment 后台客服在一张工单上传一张图片（随 AgentReply 的 attachment_ids 发出）。
-// 客服的图不占用户这一轮的 RoundImageLimit，只受这张工单累计 TicketImageLimit 约束；关闭的工单不能传。
+// 客服的图不占用户这一轮的 RoundImageLimit，只受这张工单累计 TicketImageLimit 约束。
 func (s *Service) AdminUploadAttachment(ctx context.Context, ticketID uuid.UUID, raw []byte) (Upload, error) {
 	actor, err := adminUser(ctx)
 	if err != nil {
@@ -219,9 +216,6 @@ func (s *Service) AdminUploadAttachment(ctx context.Context, ticketID uuid.UUID,
 		}
 		if !ok {
 			return ErrTicketNotFound
-		}
-		if t.Status == StatusClosed {
-			return ErrReplyClosed
 		}
 		_, total, err := s.repo.RoundCounts(ctx, t.ID)
 		if err != nil {

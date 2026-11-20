@@ -125,6 +125,8 @@ export function useGenerationJobs() {
   })
 }
 export const bulkMailSchema = z.object({ queued: count, skipped: count })
+/** POST v1/users/{id}/mail：给单个用户发邮件，恒回 queued: true */
+export const userMailSchema = z.object({ queued: z.literal(true) })
 
 // ---------------------------------------------------------------------------
 // GET v1/devices：生效中的订阅按在线数倒序，最多 200 条

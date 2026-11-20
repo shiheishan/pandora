@@ -209,7 +209,7 @@ func TestRealtimeUserReply(t *testing.T) {
 	spy.expect(t, chUser, realtime.TopicTickets, map[string]any{"table": "ticket_messages", "op": realtime.OpInsert})
 
 	stored := st.tickets[tk.ID]
-	stored.Status = StatusPendingUser
+	stored.Status = StatusResolved
 	st.tickets[tk.ID] = stored
 
 	if err := svc.UserReply(uctx, tk.ID, createBody("reply"), nil, nil); err != nil {
@@ -310,8 +310,6 @@ func (s *rtStore) TicketAttachments(context.Context, uuid.UUID, bool) ([]model.A
 func (s *rtStore) AttachmentBlob(context.Context, uuid.UUID, uuid.UUID, *uuid.UUID, bool) (repo.Blob, bool, error) {
 	return repo.Blob{}, false, nil
 }
-
-func (s *rtStore) SweepClosed(context.Context, int) (int64, error) { return 0, nil }
 
 func (s *rtStore) SweepResolvedBefore(context.Context, time.Time, int) (int64, error) { return 0, nil }
 

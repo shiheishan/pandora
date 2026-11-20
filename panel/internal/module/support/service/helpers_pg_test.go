@@ -155,6 +155,7 @@ type env struct {
 	orders   *fakeOrders
 	plans    *fakePlans
 	notifier *fakeNotifier
+	audit    *auditsvc.Service
 	row      func(ctx context.Context, q string, args ...any) *sql.Row
 	exec     func(ctx context.Context, q string, args ...any) error
 }
@@ -211,6 +212,7 @@ func buildEnv(t *testing.T, committed bool) (*env, context.Context) {
 		orders:   orders,
 		plans:    plans,
 		notifier: notifier,
+		audit:    auditSvc,
 		row: func(ctx context.Context, q string, args ...any) *sql.Row {
 			return d.Conn(ctx).Raw(q, args...).Row()
 		},

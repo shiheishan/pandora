@@ -124,18 +124,7 @@ func (r *Repo) AttachmentBlob(ctx context.Context, ticketID, attID uuid.UUID, ow
 	return rows[0], true, nil
 }
 
-// deleteTicketAttachments 删一张工单的全部附件（字节随外键级联删）。关单时由 UpdateTicket 在同一事务里调。
-func (r *Repo) deleteTicketAttachments(ctx context.Context, ticketID uuid.UUID) error {
-	return mapErr(r.d.Conn(ctx).Exec(`DELETE FROM ticket_attachments WHERE ticket_id = ?`, ticketID).Error)
-}
-
-// SweepClosed 删已关闭工单上残留的附件（关单时没删掉的兜底），最多 limit 张，返回删掉的张数。
-func (r *Repo) SweepClosed(ctx context.Context, limit int) (int64, error) {
-	return r.sweep(ctx, `SELECT a.id FROM ticket_attachments a JOIN tickets t ON t.id = a.ticket_id
- WHERE t.status = 'closed' ORDER BY a.id LIMIT ?`, limit)
-}
-
-// SweepResolvedBefore 删已解决（resolved）且解决时间早于 before 的工单的附件，最多 limit 张。
+// SweepResolvedBefore 删已解决（resolved，含用户关闭、撤回、自动）且解决时间早于 before 的工单的附件，最多 limit 张。
 func (r *Repo) SweepResolvedBefore(ctx context.Context, before time.Time, limit int) (int64, error) {
 	return r.sweep(ctx, `SELECT a.id FROM ticket_attachments a JOIN tickets t ON t.id = a.ticket_id
  WHERE t.status = 'resolved' AND t.resolved_at < ? ORDER BY a.id LIMIT ?`, before, limit)

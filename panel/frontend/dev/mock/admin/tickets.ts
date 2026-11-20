@@ -4,7 +4,6 @@ import { orders } from './billing-store.ts'
 import { userStore } from './users.ts'
 import {
   attachmentView,
-  dropImagesOfTicket,
   IMAGE_MAX_BYTES,
   imageById,
   imageInfo,
@@ -23,7 +22,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 // ---------------------------------------------------------------------------
 // 状态放在模块级变量里，vite 重启即复原。时间相对启动时刻生成。
 // ---------------------------------------------------------------------------
-type Status = 'open' | 'pending_user' | 'pending_agent' | 'escalated' | 'resolved' | 'closed'
+// 迁移 00162：只有未解决 / 已解决；升级只记 escalated_at，状态仍是 open
+type Status = 'open' | 'resolved'
 type Priority = 'low' | 'normal' | 'high' | 'urgent'
 
 interface Msg {
@@ -67,7 +67,7 @@ const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * MIN).toISO
 // support.slaHours：[首次响应, 解决] 小时
 const SLA: Record<Priority, [number, number]> = { urgent: [1, 8], high: [4, 24], normal: [12, 72], low: [24, 168] }
 const PRIORITY_ORDER: Record<Priority, number> = { urgent: 0, high: 1, normal: 2, low: 3 }
-const AGENT_SETTABLE = new Set(['resolved', 'closed', 'escalated', 'pending_agent'])
+const AGENT_SETTABLE = new Set(['open', 'resolved', 'escalated'])
 
 /** 固定的另外三位客服；当前登录的管理员也会出现在可指派目录里 */
 const STAFF = [
@@ -138,7 +138,7 @@ const rows: Row[] = [
     '标准版',
     'billing',
     'urgent',
-    'escalated',
+    'open',
     184,
     [
       msg('user', null, '已经扣款了，订单 PD-2609-3290 还是待支付。', 184),
@@ -156,7 +156,7 @@ const rows: Row[] = [
     '专业版',
     'other',
     'low',
-    'pending_user',
+    'open',
     300,
     [msg('user', null, '剩余天数可以折算吗？', 300), msg('agent', '周敏', '可以，按剩余价值折算后补差价。需要我帮您操作吗？', 270)],
     { assigned_to: STAFF[0].id },
@@ -174,14 +174,15 @@ const rows: Row[] = [
     [
       msg('user', null, '家里第 7 台设备连不上。', 26 * 60),
       msg('agent', '林舟', '已将您的订阅设备上限临时调整为 8 台。', 25 * 60),
-      msg('system', null, '客服将工单状态改为 resolved', 25 * 60),
+      msg('system', null, '客服将工单标为已解决', 25 * 60),
     ],
-    { resolved_at: at(25 * 60) },
+    { resolved_at: at(25 * 60), closed_reason: 'agent_closed' },
   ),
-  seed(4801, '误提交，已自己解决', 'mira@example.com', '标准版', 'other', 'low', 'closed', 50 * 60, [msg('user', null, '不好意思，已经可以用了。', 50 * 60), msg('system', null, '用户撤回了工单', 49 * 60)], {
+  seed(4801, '误提交，已自己解决', 'mira@example.com', '标准版', 'other', 'low', 'resolved', 50 * 60, [msg('user', null, '不好意思，已经可以用了。', 50 * 60), msg('system', null, '用户撤回了工单', 49 * 60)], {
     closed_reason: 'withdrawn',
+    resolved_at: at(49 * 60),
   }),
-  // support:auto_close：客服回复后用户 24 小时没动静，系统自动关闭
+  // support:auto_close：未解决的单 3 天没有新消息，系统自动解决
   seed(
     4800,
     '换设备后如何迁移订阅',
@@ -189,14 +190,14 @@ const rows: Row[] = [
     '标准版',
     'other',
     'low',
-    'closed',
+    'resolved',
     55 * 60,
     [
       msg('user', null, '新手机上要重新导入订阅吗？旧手机还能继续用吗？', 55 * 60),
       msg('agent', '林舟', '在新设备上复制订阅链接导入即可，旧设备不受影响。', 54 * 60),
-      msg('system', null, '客服回复后 24 小时内没有新的回复，工单已自动关闭；如还有问题请新建工单', 30 * 60),
+      msg('system', null, '3 天没有新消息，工单已自动解决', 30 * 60),
     ],
-    { closed_reason: 'auto_closed' },
+    { closed_reason: 'auto_closed', resolved_at: at(30 * 60) },
   ),
 ]
 
@@ -211,10 +212,10 @@ if (unpaid && billingTicket) {
 // 再造一批旧工单，让「加载更多」有东西可翻
 for (let i = 0; i < 26; i++) {
   rows.push(
-    seed(4700 - i, `历史咨询 #${i + 1}：节点切换后速度变化`, `user${i + 1}@example.com`, i % 3 ? '标准版' : null, 'slow', i % 4 === 0 ? 'normal' : 'low', i % 5 === 0 ? 'pending_user' : 'resolved', (60 + i) * 60, [
+    seed(4700 - i, `历史咨询 #${i + 1}：节点切换后速度变化`, `user${i + 1}@example.com`, i % 3 ? '标准版' : null, 'slow', i % 4 === 0 ? 'normal' : 'low', i % 5 === 0 ? 'open' : 'resolved', (60 + i) * 60, [
       msg('user', null, '切换节点后速度有变化，想确认一下是不是正常的。', (60 + i) * 60),
       msg('agent', '唐一鸣', '属于正常波动，不同线路出口不同。', (59 + i) * 60),
-    ]),
+    ], i % 5 === 0 ? {} : { resolved_at: at((59 + i) * 60), closed_reason: 'agent_closed' }),
   )
 }
 
@@ -259,7 +260,13 @@ let macros = [
 // 视图：与 Go 的 json tag 一致——omitempty 的字段为空时省略，closed_reason / related_order 恒在
 // ---------------------------------------------------------------------------
 function breached(t: Row): boolean {
-  return t.first_responded_at === null && Date.parse(t.sla_first_response_due) < Date.now() && t.status !== 'resolved' && t.status !== 'closed'
+  return t.first_responded_at === null && Date.parse(t.sla_first_response_due) < Date.now() && t.status === 'open'
+}
+
+/** 待处理：未解决且最后一条非内部、非系统消息的作者不是客服（同 Go 的 awaiting_agent） */
+function awaitingAgent(t: Row): boolean {
+  const last = [...t.messages].reverse().find((m) => !m.internal_note && m.author_kind !== 'system')
+  return t.status === 'open' && last?.author_kind !== 'agent'
 }
 
 function relatedOrder(t: Row): { id: string; order_no: string } | null {
@@ -303,6 +310,8 @@ function view(t: Row, assignees: ReadonlyArray<{ id: string; email: string }>, d
   if (breached(t)) out.sla_breached = true
   if (detail) {
     if (t.user_active_plan) out.user_active_plan = t.user_active_plan
+    // 提单 IP：Go 来自审计 ticket.create 的封存来源；假数据用文档段 IP，按工单号定下来
+    out.created_ip = `203.0.113.${10 + ([...t.ticket_no].reduce((s, c) => s + c.charCodeAt(0), 0) % 200)}`
     out.messages = t.messages.map((m) => ({ id: m.id, author_kind: m.author_kind, author_name: m.author_name, body: m.withdrawn ? '' : m.body, edited: m.edited ?? false, withdrawn: m.withdrawn ?? false, version: m.version ?? 1, attachments: m.withdrawn ? [] : imagesOfMessage(m.id), ...(m.internal_note ? { internal_note: true } : {}), created_at: m.created_at }))
   } else {
     const last = [...t.messages].reverse().find((m) => !m.internal_note && m.author_kind !== 'system')
@@ -366,25 +375,21 @@ async function reviseMessage(ctx: MockContext, withdraw: boolean) {
   })
 }
 
-const supportSettings = { wait_for_reply: false, auto_close_enabled: false, auto_close_hours: 24, max_open_tickets: 5 }
+// 自动关闭固定 3 天，不再可设
+const supportSettings = { wait_for_reply: false, max_open_tickets: 5 }
 
 async function saveSupportSettings(ctx: MockContext): Promise<MockResult> {
   const body = await ctx.body()
   if (!body) return { status: 400, body: envelope('bad_request', '请求体不是合法的 JSON') }
-  const unknown = Object.keys(body).filter((k) => !['wait_for_reply', 'auto_close_enabled', 'auto_close_hours', 'max_open_tickets'].includes(k))
+  const unknown = Object.keys(body).filter((k) => !['wait_for_reply', 'max_open_tickets'].includes(k))
   if (unknown.length) return { status: 400, body: envelope('bad_request', `未知字段：${unknown.join(', ')}`) }
   const fields: Record<string, string> = {}
   if (typeof body.wait_for_reply !== 'boolean') fields.wait_for_reply = '必填'
-  if (typeof body.auto_close_enabled !== 'boolean') fields.auto_close_enabled = '必填'
-  if (typeof body.auto_close_hours !== 'number' || !Number.isInteger(body.auto_close_hours)) fields.auto_close_hours = '必填'
-  else if (body.auto_close_hours < 1 || body.auto_close_hours > 720) fields.auto_close_hours = '自动关闭时长要在 1 到 720 小时之间'
   if (typeof body.max_open_tickets !== 'number' || !Number.isInteger(body.max_open_tickets)) fields.max_open_tickets = '必填'
   else if (body.max_open_tickets < 1 || body.max_open_tickets > 50) fields.max_open_tickets = '同时打开的工单上限要在 1 到 50 之间'
   if (Object.keys(fields).length) return { status: 422, body: envelope('validation_failed', '请求参数校验未通过', fields) }
   Object.assign(supportSettings, {
     wait_for_reply: body.wait_for_reply === true,
-    auto_close_enabled: body.auto_close_enabled === true,
-    auto_close_hours: body.auto_close_hours as number,
     max_open_tickets: body.max_open_tickets as number,
   })
   return { status: 200, body: { ...supportSettings } }
@@ -415,6 +420,7 @@ export const tickets: MockModule = {
       const assignee = qs.get('assigned_to') ?? ''
       const text = (qs.get('q') ?? '').toLowerCase()
       const onlyBreach = qs.get('breached') === '1'
+      const onlyAwaiting = qs.get('awaiting_agent') === '1'
       const sortParam = qs.get('sort') ?? ''
       if (sortParam !== '' && sortParam !== 'recent') return ctx.fail(422, 'validation_failed', '请求参数不合法', { sort: '不支持的排序' })
       let limit = Number.parseInt(qs.get('limit') ?? '', 10)
@@ -428,10 +434,11 @@ export const tickets: MockModule = {
         // 正文也搜（撤回的消息不参与，同 Go 的 coalesce(r.body, m.body)）
         .filter((t) => !text || `${t.ticket_no} ${t.subject} ${t.user_email}`.toLowerCase().includes(text) || t.messages.some((m) => !m.withdrawn && m.body.toLowerCase().includes(text)))
         .filter((t) => !onlyBreach || breached(t))
+        .filter((t) => !onlyAwaiting || awaitingAgent(t))
         .sort((a, b) =>
           sortParam === 'recent'
             ? lastReplyAt(b).localeCompare(lastReplyAt(a)) || b.id.localeCompare(a.id)
-            : Number(b.status === 'escalated') - Number(a.status === 'escalated') || PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] || a.created_at.localeCompare(b.created_at),
+            : Number(b.escalated_at !== null) - Number(a.escalated_at !== null) || PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] || a.created_at.localeCompare(b.created_at),
         )
       const staff = assigneesFor(ctx)
       ctx.send(200, { tickets: hits.slice(offset, offset + limit).map((t) => view(t, staff, false)), total: hits.length })
@@ -442,9 +449,8 @@ export const tickets: MockModule = {
       await ctx.idempotent('admin_ticket_escalate', () => {
         let n = 0
         for (const t of rows) {
-          if (!breached(t) || t.status === 'escalated') continue
-          t.status = 'escalated'
-          t.escalated_at ??= new Date().toISOString()
+          if (!breached(t) || t.escalated_at) continue
+          t.escalated_at = new Date().toISOString()
           t.priority = t.priority === 'low' ? 'normal' : t.priority === 'normal' ? 'high' : 'urgent'
           t.messages.push(msg('system', null, '首次响应超时，系统自动升级', 0))
           touch(t)
@@ -472,7 +478,6 @@ export const tickets: MockModule = {
       if (!info) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { file: '只支持 JPG、PNG、WebP 图片' })
       const t = find(ctx)
       if (!t) return ctx.fail(404, 'not_found', '工单不存在')
-      if (t.status === 'closed') return ctx.fail(409, 'conflict', '工单已关闭，如需继续请新建工单')
       const total = imagesWhere((a) => a.ticketId === t.id).length
       if (total >= TICKET_IMAGE_LIMIT) return ctx.fail(409, 'conflict', `这张工单的图片已达 ${TICKET_IMAGE_LIMIT} 张上限`)
       const a = storeImage({ userId: ctx.user.userId, ticketId: t.id, messageId: null, ...info, bytes: Buffer.from(raw) })
@@ -485,7 +490,7 @@ export const tickets: MockModule = {
       ctx.send(200, view(t, assigneesFor(ctx), true))
     },
 
-    // 回复 / 内部备注：非内部回复 → pending_user、清 resolved_at，首回记 first_responded_at；备注不改状态
+    // 回复 / 内部备注：非内部回复 → 状态为 open（已解决的重开）、清 resolved_at，首回记 first_responded_at；备注不改状态
     'POST /v1/tickets/:id/reply': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
@@ -515,7 +520,7 @@ export const tickets: MockModule = {
         t.messages.push(m)
         for (const id of ids) imageById(id)!.messageId = m.id
         if (!internal) {
-          t.status = 'pending_user'
+          t.status = 'open'
           t.resolved_at = null
           t.closed_reason = null
           t.first_responded_at ??= new Date().toISOString()
@@ -541,8 +546,8 @@ export const tickets: MockModule = {
       })
     },
 
-    // 改状态：只收 resolved / closed / escalated / pending_agent；写 system 消息；
-    // 人工升级把优先级提到至少 high（R60）；客服关闭写 agent_closed，重新打开清空（R25）
+    // 改状态：只收 open / resolved / escalated；写 system 消息；
+    // escalated 不是状态，只记 escalated_at、优先级提到至少 high、状态变回 open；标已解决写 agent_closed，重新打开清空
     'POST /v1/tickets/:id/status': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
@@ -553,19 +558,18 @@ export const tickets: MockModule = {
         if ([...reason].length > 500) return { status: 422, body: envelope('validation_failed', '请求参数校验未通过', { reason: '原因不能超过 500 个字符' }) }
         const t = find(ctx)
         if (!t) return notFound
-        const before = t.status
-        const next = status as Status
         const now = new Date().toISOString()
+        const next: Status = status === 'resolved' ? 'resolved' : 'open'
+        const before = t.status
         t.status = next
-        t.resolved_at = next === 'resolved' ? (t.resolved_at ?? now) : next === 'closed' ? t.resolved_at : null
-        t.closed_reason = next !== 'closed' ? null : before === 'closed' ? (t.closed_reason ?? 'agent_closed') : 'agent_closed'
-        // 关单与 Go 同一事务删图（连字节）
-        if (next === 'closed') dropImagesOfTicket(t.id)
-        if (next === 'escalated') {
+        t.resolved_at = next === 'resolved' ? (t.resolved_at ?? now) : null
+        t.closed_reason = next === 'resolved' ? (before === 'resolved' ? (t.closed_reason ?? 'agent_closed') : 'agent_closed') : null
+        if (status === 'escalated') {
           t.escalated_at ??= now
           if (t.priority === 'low' || t.priority === 'normal') t.priority = 'high'
         }
-        t.messages.push(msg('system', null, `客服将工单状态改为 ${next}${reason ? `：${reason}` : ''}`, 0))
+        const label = status === 'resolved' ? '标为已解决' : status === 'escalated' ? '升级' : '重新打开'
+        t.messages.push(msg('system', null, `客服将工单${label}${reason ? `：${reason}` : ''}`, 0))
         touch(t)
         return { status: 200, body: { ok: true } }
       })

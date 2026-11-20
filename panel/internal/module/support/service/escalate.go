@@ -41,10 +41,10 @@ func (s *Service) escalateOverdue(ctx context.Context, reply func(int) (idemsvc.
 		if err != nil {
 			return err
 		}
-		// 升级的 SQL 按部分索引 tickets_sla_idx 的条件选来源状态，这里逐行再过一次转换表：表与 SQL 对不上时整批回滚，不写出表外的转换
+		// 升级只写 escalated_at 与优先级、不改状态；SQL 只挑 open 的单，这里确认来源状态在表里：对不上整批回滚
 		for _, r := range rows {
-			if !CanTransition(r.BeforeStatus, StatusEscalated) {
-				return errs.Wrap(errs.Internal, fmt.Errorf("工单状态机不允许 %s -> %s", r.BeforeStatus, StatusEscalated))
+			if !CanTransition(r.BeforeStatus, StatusOpen) {
+				return errs.Wrap(errs.Internal, fmt.Errorf("工单状态机不允许 %s -> %s", r.BeforeStatus, StatusOpen))
 			}
 		}
 		if len(rows) == 0 {

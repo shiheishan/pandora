@@ -52,11 +52,6 @@ export function storeImage(init: Omit<StoredImage, 'id' | 'createdAt'>): StoredI
   return a
 }
 
-/** 关单、注销：连字节一起删 */
-export function dropImagesOfTicket(ticketId: string) {
-  for (const [id, a] of images) if (a.ticketId === ticketId) images.delete(id)
-}
-
 // ---------------------------------------------------------------------------
 // 上传：multipart 里名为 file 的第一个部分
 // ---------------------------------------------------------------------------

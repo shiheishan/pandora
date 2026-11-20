@@ -172,7 +172,8 @@ type adminMessageDTO struct {
 
 type adminDetailDTO struct {
 	adminTicketDTO
-	Messages []adminMessageDTO `json:"messages"`
+	CreatedIP string            `json:"created_ip,omitempty"`
+	Messages  []adminMessageDTO `json:"messages"`
 }
 
 type queueResponse struct {
@@ -302,7 +303,7 @@ func adminTicketFrom(t service.Ticket) adminTicketDTO {
 }
 
 func adminDetailFrom(d service.TicketDetail) adminDetailDTO {
-	out := adminDetailDTO{adminTicketDTO: adminTicketFrom(d.Ticket), Messages: make([]adminMessageDTO, 0, len(d.Messages))}
+	out := adminDetailDTO{adminTicketDTO: adminTicketFrom(d.Ticket), CreatedIP: d.CreatedIP, Messages: make([]adminMessageDTO, 0, len(d.Messages))}
 	for _, m := range d.Messages {
 		msg := adminMessageDTO{
 			ID: m.ID.String(), AuthorKind: m.AuthorKind, AuthorName: m.AuthorName,

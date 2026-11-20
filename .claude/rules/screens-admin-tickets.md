@@ -25,4 +25,5 @@ paths:
 - 客服发图（2026-11-11）：回复框底栏「图片」按钮选图，也可往回复框里粘贴或拖入；待发一排与上传队列用 ui 的 `useImageDrafts` / `ImageDraftStrip` / `imageDropHandlers`（与门户共用），上传 `POST v1/tickets/:id/attachments`（`api.ts` 的 `useUploadImage`，不幂等），发送时 `attachment_ids` 进回复请求体与意图指纹。公开回复与内部备注都能带图，带图时正文可空；上传中点发送提示「图片还在上传，传完再发」；成功后清空。`Detail.tsx` 给 `Composer` 加 `key={t.id}`：换工单整块重挂，传在上一张单上的图不带过去。假后端 `dev/mock/admin/tickets.ts` 同口径（不占用户一轮、整单 50 张、关闭 409）。
 - 「回复并解决」是先 reply 再 status 两把幂等键：第二步失败重试时不重发回复（`Composer.tsx` 记住本次意图的回复已送达）。
 - 升级到 L2 只改状态与优先级、不发通知（D-B-6 已决），确认框保留，文案不承诺「通知二线值班」。关闭工单先弹对话框填说明（选填）。
-- 「工单设置」对话框（`TicketSettingsDialog.tsx`）读写 `/v1/settings/support`，四个键整份提交（等待回复、自动关闭开关与时长、每人同时打开的工单上限 `max_open_tickets` 1–50）；关闭原因多了 `auto_closed`（「自动关闭」）。
+- 「工单设置」对话框（`TicketSettingsDialog.tsx`）读写 `/v1/settings/support`，只有两个键（须等客服回复 `wait_for_reply`、每人同时打开的工单上限 `max_open_tickets` 1–50）；自动解决固定 3 天，界面只写一句说明，不再有开关与小时数。
+- 状态只有「未解决 / 已解决」（2026-11-20）：筛选页签的「待处理」按 `awaiting_agent`；属性栏多一行「提单 IP」（`created_ip`，没有显示「未记录」）；解决原因写在状态下面（客服 / 用户 / 撤回 / 自动）。图片缩略图按原始宽高比显示（`AttachmentView.module.css`）。

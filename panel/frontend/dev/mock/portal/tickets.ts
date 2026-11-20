@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import type { MockContext, MockModule } from '../types.ts'
 import { BillingError, isUuid, readStrict } from './billing.ts'
 import { gate, portalState, scenario, type PortalState } from './fixtures.ts'
-import { attachmentView, dropImagesOfTicket, IMAGE_MAX_BYTES, imageById, imageInfo, imagesOfMessage, imagesWhere, multipartFile, seedImage, storeImage } from '../ticket-images.ts'
+import { attachmentView, IMAGE_MAX_BYTES, imageById, imageInfo, imagesOfMessage, imagesWhere, multipartFile, seedImage, storeImage } from '../ticket-images.ts'
 
 const DAY_MS = 86_400_000
 const ZERO_TIME = '0001-01-01T00:00:00Z'
@@ -19,7 +19,8 @@ const CATEGORIES: ReadonlyArray<[string, string]> = [
 ]
 const CATEGORY_CODES = new Set(CATEGORIES.map(([c]) => c))
 
-type Status = 'open' | 'pending_user' | 'pending_agent' | 'escalated' | 'resolved' | 'closed'
+// 迁移 00162：只有未解决 / 已解决；关闭、撤回、自动解决都是 resolved，原因在 closed_reason
+type Status = 'open' | 'resolved'
 type ClosedReason = 'user_closed' | 'withdrawn' | 'agent_closed' | 'auto_closed'
 
 interface MessageFixture {
@@ -86,7 +87,7 @@ function build(portal: PortalState, userId: string): TicketFixture[] {
     seed({
       subject: '链接添加到 Clash Verge 失败',
       category: 'connect',
-      status: 'pending_user',
+      status: 'open',
       created_at: ago(2 * DAY_MS),
       closed_reason: null,
       order: null,
@@ -99,20 +100,20 @@ function build(portal: PortalState, userId: string): TicketFixture[] {
     seed({
       subject: '续费后到期日没有顺延',
       category: 'billing',
-      status: 'pending_agent',
+      status: 'open',
       created_at: ago(20 * H),
       closed_reason: null,
       order: paid ? { id: paid.id, order_no: paid.order_no } : null,
       messages: [msg('user', '昨天用支付宝续了一个月，订单显示已支付，但我的套餐里到期日还是原来的日期，没有顺延。', ago(20 * H))],
     }),
-    // 已解决：还能回复（回复后重开），按钮是「问题已解决」
+    // 已解决：还能回复（回复后重开）
     seed({
       subject: 'iPhone 上怎么添加',
       category: 'other',
       status: 'resolved',
       created_at: ago(6 * DAY_MS),
       resolved_at: ago(6 * DAY_MS - 2 * H),
-      closed_reason: null,
+      closed_reason: 'user_closed',
       order: null,
       messages: [
         msg('user', '买好了，但是不知道 iPhone 上怎么添加，App Store 里搜不到你们的 App。', ago(6 * DAY_MS)),
@@ -123,7 +124,7 @@ function build(portal: PortalState, userId: string): TicketFixture[] {
     seed({
       subject: '年付订单需要开发票',
       category: 'billing',
-      status: 'closed',
+      status: 'resolved',
       created_at: ago(20 * DAY_MS),
       resolved_at: ago(19 * DAY_MS),
       closed_reason: 'agent_closed',
@@ -137,8 +138,9 @@ function build(portal: PortalState, userId: string): TicketFixture[] {
     seed({
       subject: '续费后流量没有重置',
       category: 'traffic',
-      status: 'closed',
+      status: 'resolved',
       created_at: ago(34 * DAY_MS),
+      resolved_at: ago(34 * DAY_MS - 30 * 60_000),
       closed_reason: 'withdrawn',
       order: null,
       messages: [msg('user', '续费成功了，但是本期已用流量还是上个周期的数字。', ago(34 * DAY_MS)), msg('system', '用户已撤回此工单', ago(34 * DAY_MS - 30 * 60_000))],
@@ -146,7 +148,7 @@ function build(portal: PortalState, userId: string): TicketFixture[] {
     seed({
       subject: '账号登录异常需要核实',
       category: 'other',
-      status: 'closed',
+      status: 'resolved',
       created_at: ago(40 * DAY_MS),
       resolved_at: ago(39 * DAY_MS),
       closed_reason: 'auto_closed',
@@ -154,7 +156,7 @@ function build(portal: PortalState, userId: string): TicketFixture[] {
       messages: [
         msg('user', '昨天突然提示密码错误，我确定没有改密码，麻烦帮忙看一下账号状态。', ago(40 * DAY_MS)),
         msg('agent', '已核实你的账号正常，建议先退出后重新登录；若仍失败请回复具体报错截图。', ago(39 * DAY_MS)),
-        msg('system', '客服回复后 24 小时内没有新的回复，工单已自动关闭；如还有问题请新建工单', ago(38 * DAY_MS)),
+        msg('system', '3 天没有新消息，工单已自动解决；如还有问题直接回复即可重新打开', ago(38 * DAY_MS)),
       ],
     }),
   ]
@@ -165,7 +167,7 @@ function build(portal: PortalState, userId: string): TicketFixture[] {
   // multi：未结工单凑满 5 个，新建回 409
   if (s === 'multi') {
     for (const [i, subject] of ['节点列表里看不到东京 03', '设备数上限能否临时提高', '支付完成但订单显示处理中'].entries()) {
-      list.push(seed({ subject, category: 'other', status: 'pending_agent', created_at: ago((5 + i) * DAY_MS), closed_reason: null, order: null, messages: [msg('user', `${subject}，麻烦看一下，谢谢。`, ago((5 + i) * DAY_MS))] }))
+      list.push(seed({ subject, category: 'other', status: 'open', created_at: ago((5 + i) * DAY_MS), closed_reason: null, order: null, messages: [msg('user', `${subject}，麻烦看一下，谢谢。`, ago((5 + i) * DAY_MS))] }))
     }
   }
   return list.sort((a, b) => b.updated_at.localeCompare(a.updated_at))
@@ -189,7 +191,7 @@ function lastPublicAuthorKind(messages: MessageFixture[]): MessageFixture['autho
 }
 
 function replyBlocked(t: TicketFixture): boolean {
-  return waitForReply() && t.status !== 'closed' && lastPublicAuthorKind(t.messages) === 'user'
+  return waitForReply() && lastPublicAuthorKind(t.messages) === 'user'
 }
 
 function detailView(t: TicketFixture, displayName: string | null) {
@@ -254,7 +256,6 @@ async function upload(ctx: MockContext, ticket: TicketFixture | null) {
     if (staged >= STAGED_LIMIT) return ctx.fail(409, 'conflict', `提交工单最多带 ${STAGED_LIMIT} 张图片`)
     remaining = STAGED_LIMIT - staged - 1
   } else {
-    if (ticket.status === 'closed') return ctx.fail(409, 'conflict', '工单已关闭，如需继续请新建工单')
     if (replyBlocked(ticket)) return ctx.fail(409, 'conflict', '请等客服回复后再继续发送')
     const lastAgent = ticket.messages.filter((m) => m.author_kind === 'agent').at(-1)
     const since = lastAgent ? Date.parse(lastAgent.created_at) : 0
@@ -310,7 +311,7 @@ export const tickets: MockModule = {
         if (Object.keys(fields).length) return new BillingError(422, 'validation_failed', '请求参数校验未通过', fields).result()
         if (!attachable(ids, ctx.user.userId, null)) return attachGone()
         const list = ticketsOf(ctx.user.userId)
-        if (list.filter((t) => t.status !== 'resolved' && t.status !== 'closed').length >= 5) return new BillingError(409, 'conflict', '您有 5 个进行中的工单，请先处理完再提交新的').result()
+        if (list.filter((t) => t.status === 'open').length >= 5) return new BillingError(409, 'conflict', '您有 5 个进行中的工单，请先处理完再提交新的').result()
         let order: TicketFixture['order'] = null
         const orderId = str(body.order_id)
         if (orderId) {
@@ -338,14 +339,13 @@ export const tickets: MockModule = {
         if (ids.length > ROUND_LIMIT) return new BillingError(422, 'validation_failed', '请求参数校验未通过', { attachment_ids: `一次最多带 ${ROUND_LIMIT} 张图片` }).result()
         const t = find(ctx)
         if (!t) return notFound()
-        if (t.status === 'closed') return new BillingError(409, 'conflict', '工单已关闭，如需继续请新建工单').result()
         if (replyBlocked(t)) return new BillingError(409, 'conflict', '请等客服回复后再继续发送').result()
         if (!attachable(ids, ctx.user.userId, t.id)) return attachGone()
         const m = msg('user', text, new Date().toISOString())
         attachTo(ids, t.id, m.id)
         t.messages.push(m)
-        // 球回到客服；已解决的被追问即重开（修订 R25：重开清空关闭原因）
-        t.status = 'pending_agent'
+        // 已解决的被追问即重开（清空解决时间与原因）
+        t.status = 'open'
         t.resolved_at = null
         t.closed_reason = null
         touch(t)
@@ -365,21 +365,22 @@ export const tickets: MockModule = {
     'GET /v1/support/tickets/:id/attachments/:aid': (ctx) => {
       const t = find(ctx)
       const a = isUuid(ctx.params.aid) ? imageById(ctx.params.aid) : undefined
-      if (!t || !a || a.ticketId !== t.id || a.userId !== ctx.user.userId || a.messageId === null || t.status === 'closed')
+      if (!t || !a || a.ticketId !== t.id || a.userId !== ctx.user.userId || a.messageId === null)
         return ctx.fail(404, 'not_found', '图片不存在或已删除')
       // 真后端缩略图恒为 JPEG；演示不做缩略，原字节原样回
       ctx.sendRaw(200, { contentType: a.mime, text: a.bytes })
     },
 
-    // 不解码请求体；已关闭回 404（不是 409）
+    // 不解码请求体；已解决回 404（不是 409）；图片不随关单删，已解决满 7 天由后台任务统一删
     'POST /v1/support/tickets/:id/close': async (ctx) => {
       await ctx.idempotent('support_ticket_user_close', () => {
         const t = find(ctx)
-        if (!t || t.status === 'closed') return notFound()
-        t.status = 'closed'
+        if (!t || t.status === 'resolved') return notFound()
+        const now = new Date().toISOString()
+        t.status = 'resolved'
+        t.resolved_at = now
         t.closed_reason = 'user_closed'
-        dropImagesOfTicket(t.id)
-        t.messages.push(msg('system', '用户已关闭此工单', new Date().toISOString()))
+        t.messages.push(msg('system', '用户已关闭此工单', now))
         touch(t)
         return { status: 200, body: { ok: true } }
       })
@@ -394,11 +395,11 @@ export const tickets: MockModule = {
       if ([...reason].length > 500) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { reason: '撤回说明不能超过 500 字' })
       const t = find(ctx)
       if (!t) return ctx.fail(404, 'not_found', '资源不存在或无权访问')
-      if (t.status === 'closed') return ctx.fail(409, 'conflict', '这个工单已经关闭了')
+      if (t.status === 'resolved') return ctx.fail(409, 'conflict', '这个工单已经解决了')
       if (t.messages.some((m) => m.author_kind === 'agent')) return ctx.fail(409, 'conflict', '客服已经回复过这个工单，不能再撤回。如果问题已解决，请直接关闭')
-      t.status = 'closed'
+      t.status = 'resolved'
+      t.resolved_at = new Date().toISOString()
       t.closed_reason = 'withdrawn'
-      dropImagesOfTicket(t.id)
       t.messages.push(msg('system', '用户已撤回此工单', new Date().toISOString()))
       touch(t)
       ctx.send(200, { withdrawn: true })

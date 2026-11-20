@@ -26,16 +26,17 @@ func (s *Service) Queue(ctx context.Context, f QueueFilter) ([]Ticket, int64, er
 	}
 	now := s.now()
 	rf := repo.QueueFilter{
-		Statuses:     f.Statuses,
-		Priority:     f.Priority,
-		Category:     f.Category,
-		AssignedTo:   f.AssignedTo,
-		Query:        f.Query,
-		OnlyBreached: f.OnlyBreached,
-		Recent:       f.Recent,
-		Now:          now,
-		Limit:        f.Limit,
-		Offset:       f.Offset,
+		Statuses:      f.Statuses,
+		Priority:      f.Priority,
+		Category:      f.Category,
+		AssignedTo:    f.AssignedTo,
+		Query:         f.Query,
+		OnlyBreached:  f.OnlyBreached,
+		AwaitingAgent: f.AwaitingAgent,
+		Recent:        f.Recent,
+		Now:           now,
+		Limit:         f.Limit,
+		Offset:        f.Offset,
 	}
 	if rf.Limit <= 0 {
 		rf.Limit = queueDefaultLimit
@@ -87,6 +88,13 @@ func (s *Service) AdminTicket(ctx context.Context, id uuid.UUID) (TicketDetail, 
 	}
 	view := ticketFrom(t, now)
 	view.RelatedOrder = orderRefOf(t)
+	if s.ips != nil {
+		ip, err := s.ips.ResourceSourceIP(ctx, ActionCreate, ResourceTicket, id)
+		if err != nil {
+			return TicketDetail{}, err
+		}
+		view.CreatedIP = ip
+	}
 	ts := []Ticket{view}
 	contacts, err := s.fillAdmin(ctx, ts, authorIDs(ms))
 	if err != nil {
@@ -152,7 +160,7 @@ func (s *Service) AgentReply(ctx context.Context, in AgentReplyInput) error {
 		if !ok {
 			return ErrTicketNotFound
 		}
-		if !in.InternalNote && !CanTransition(t.Status, StatusPendingUser) {
+		if !in.InternalNote && !CanTransition(t.Status, StatusOpen) {
 			return ErrStatusConflict
 		}
 		msg := &model.Message{
@@ -186,9 +194,9 @@ func (s *Service) AgentReply(ctx context.Context, in AgentReplyInput) error {
 			return s.completeIdem(ctx, in.Reply)
 		}
 
-		// 关闭原因与说明随重新打开一起作废，免得门户展示与解决率统计认错
+		// 已解决的单被客服回复就重新打开；关闭原因与说明随重新打开一起作废，免得门户展示与解决率统计认错
 		cols := map[string]any{
-			"status":        StatusPendingUser,
+			"status":        StatusOpen,
 			"resolved_at":   nil,
 			"closed_at":     nil,
 			"closed_reason": nil,
@@ -208,7 +216,7 @@ func (s *Service) AgentReply(ctx context.Context, in AgentReplyInput) error {
 		s.ticketReplied(ctx, t.ID, t.UserID)
 		auditData := map[string]any{
 			"from":          t.Status,
-			"to":            StatusPendingUser,
+			"to":            StatusOpen,
 			"message_id":    msg.ID.String(),
 			"internal_note": false,
 		}
@@ -277,7 +285,7 @@ func (s *Service) Assign(ctx context.Context, in AssignInput) error {
 	})
 }
 
-// SetStatus 客服改状态（resolved、closed、escalated、pending_agent），并记一条系统消息。
+// SetStatus 客服改状态（resolved 已解决、open 重新打开、escalated 升级动作：状态落在 open），并记一条系统消息。
 func (s *Service) SetStatus(ctx context.Context, in StatusInput) error {
 	if _, err := adminUser(ctx); err != nil {
 		return err
@@ -298,7 +306,7 @@ func (s *Service) SetStatus(ctx context.Context, in StatusInput) error {
 		if !ok {
 			return ErrTicketNotFound
 		}
-		if !CanTransition(t.Status, to) {
+		if !CanTransition(t.Status, agentTargetStatus(to)) {
 			return ErrStatusConflict
 		}
 		cols := agentStatusCols(t.Status, to, t.ResolvedAt, t.ClosedAt, t.EscalatedAt, t.ClosedReason, t.ClosedNote,
@@ -311,7 +319,7 @@ func (s *Service) SetStatus(ctx context.Context, in StatusInput) error {
 			return ErrStatusConflict
 		}
 		s.ticketChanged(ctx, realtime.OpUpdate, t.ID, t.UserID)
-		note := "客服将工单状态改为 " + to
+		note := "客服将工单标为" + agentActionText[to]
 		if reason != "" {
 			note += "：" + reason
 		}
@@ -333,6 +341,13 @@ func (s *Service) SetStatus(ctx context.Context, in StatusInput) error {
 		}
 		return s.completeIdem(ctx, in.Reply)
 	})
+}
+
+// agentActionText 是改状态系统消息里的动作文字（前端 systemText 认「客服将工单标为…」）。
+var agentActionText = map[string]string{
+	StatusResolved:       "已解决",
+	StatusOpen:           "未解决",
+	StatusActionEscalate: "已升级",
 }
 
 // idString 把可空 id 转成审计里的字符串或 nil。

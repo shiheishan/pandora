@@ -58,7 +58,8 @@ describe('mock api · portal ticket images', () => {
     expect((await detail(id)).messages.at(-1)!.attachments).toHaveLength(1)
 
     expect((await mockFetch(base, auth, 'POST', `/v1/support/tickets/${id}/close`, undefined, crypto.randomUUID())).status).toBe(200)
-    expect((await mockFetch(base, auth, 'GET', `/v1/support/tickets/${id}/attachments/${staged.id}`)).status).toBe(404)
+    // 已解决不再删图（已解决满 7 天才由后台任务统一删），本人仍能看
+    expect((await mockFetch(base, auth, 'GET', `/v1/support/tickets/${id}/attachments/${staged.id}`)).status).toBe(200)
   })
 
   it('rejects non-images and enforces the per-round limit', async () => {
@@ -108,7 +109,7 @@ describe('mock api · admin ticket images', () => {
 
   it('lets the agent upload and reply with images only', async () => {
     const queue = (await (await mockFetch(base, auth, 'GET', '/v1/tickets?limit=100')).json()) as { tickets: Array<{ id: string; status: string }> }
-    const row = queue.tickets.find((t) => t.status !== 'closed')!
+    const row = queue.tickets.find((t) => t.status === 'open')!
     const res = await fetch(`${base}/v1/tickets/${row.id}/attachments`, { method: 'POST', headers: auth, body: form(demoPng(20, 10)) })
     expect(res.status).toBe(201)
     const up = (await res.json()) as { id: string; width: number; remaining: number }

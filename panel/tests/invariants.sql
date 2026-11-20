@@ -1313,7 +1313,7 @@ SELECT _reject('XB-TG', '提醒消息 id 必须为正', $sql$
 $sql$);
 
 SELECT _accept('XB-TG', '自动关闭原因应当通过', $sql$
-  UPDATE tickets SET status = 'closed', closed_at = now(), closed_reason = 'auto_closed', closed_note = NULL
+  UPDATE tickets SET status = 'resolved', resolved_at = now(), closed_at = now(), closed_reason = 'auto_closed', closed_note = NULL
    WHERE id = '00000000-0000-7000-8000-000000000d01';
 $sql$);
 

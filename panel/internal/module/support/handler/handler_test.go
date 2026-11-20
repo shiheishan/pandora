@@ -304,7 +304,7 @@ func TestAdminQueueJSONShape(t *testing.T) {
 			},
 			{
 				ID: uuid.New(), TicketNo: "B", Subject: "s", Category: "other", Priority: "urgent",
-				Status: "escalated", CreatedAt: now, UpdatedAt: now, ResolvedAt: &now, MessageCount: 2, LastReplyAt: now,
+				Status: "open", CreatedAt: now, UpdatedAt: now, ResolvedAt: &now, MessageCount: 2, LastReplyAt: now,
 				UserID: uid, UserEmail: "u@e", AssignedTo: &assignID, AssigneeEmail: strPtr("a@e"),
 				SLAFirstResponseDue: now, SLAResolutionDue: now, FirstRespondedAt: &now, EscalatedAt: &now,
 				SLABreached: true, LastMessageAuthorKind: "user", UserActivePlan: &plan,
@@ -359,10 +359,13 @@ func TestAdminQueueParams(t *testing.T) {
 		got = ftr
 		return []service.Ticket{}, 0, nil
 	}}
-	path := "/v1/tickets?status=open,%20pending_agent,&assigned_to=-&breached=1&q=%20x%20&limit=500"
+	path := "/v1/tickets?status=open,%20resolved,&assigned_to=-&breached=1&awaiting_agent=1&q=%20x%20&limit=500"
 	w := do(newEngine(f, true, nil), http.MethodGet, path, "")
 	mustStatus(t, w, http.StatusOK)
-	want := []string{"open", "pending_agent"}
+	if !got.AwaitingAgent {
+		t.Fatalf("awaiting_agent=1 应传到 service：%+v", got)
+	}
+	want := []string{"open", "resolved"}
 	if len(got.Statuses) != 2 || got.Statuses[0] != want[0] || got.Statuses[1] != want[1] {
 		t.Fatalf("Statuses %+v", got.Statuses)
 	}

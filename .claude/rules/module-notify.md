@@ -27,5 +27,6 @@ paths:
 
 - 扫描 `notify:scan` 约每 5 分钟：先按游标写支付成功通知（`scan_paid.go`，停机多久都不漏，第一次只回看 `paidLookback`），再扫到期提醒、过期召回与流量预警。每轮最多写 `scanBatch` 件，余下的下一轮接着写（一轮写完会超任务时限）。时刻按站点时区显示到分钟；永久的一次性套餐（`subsvc.IsPermanent`）的到期写「永久」（`paidExpiry`）。
   支付成功只有 `order.paid` 一套模板（新购、续费、叠加、换套餐共用）；剩余流量取配额行的 `Remaining`，已含本期赠送（`bonus_value`），TG `/traffic` 的「共」按已用 + 剩余算。
+- 单独给一个用户发邮件（2026-11-20，`service/user_mail.go`、`handler/user_mail.go`，`POST /v1/users/:id/mail`，幂等 scope `user_mail`）：借 `admin.broadcast` 的外壳模板（主题、正文由管理员填、不做变量替换），写一行 queued 投递并提交后 kick；**不看营销邮件偏好**（这是对这个人说的一件具体的事，如「分销申请已通过」），审计 `user.mail_sent` 只记投递 id 与主题长度，不记正文与邮箱；用户没有邮箱回 404。后台入口是用户行菜单与详情「更多操作」的「发邮件」（`rowActions.ts` 的 `mail`）。守卫 `TestSendUserMailPG`、`TestSendUserMail`。
 - `SaveMailSettings` 在一个事务里先写 SMTP 设置再写注册设置：开启邮箱验证的校验要读到新的 SMTP 值。
 - 公告：已撤回不可再编辑，已发布只能保持发布（`canSaveAs`）；定时公告由 `PublishDueAnnouncements` 每分钟转为已发布。

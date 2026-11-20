@@ -119,7 +119,7 @@ func (r *Repo) LockTicket(ctx context.Context, id uuid.UUID, owner *uuid.UUID) (
 }
 
 // UpdateTicket 按 id 且 status = from 更新 cols（列名 → 值，nil 写 NULL），并写 updated_at；返回是否改到行。
-// 改成 closed 时顺带删掉这张工单的图片附件。
+// 图片不在这里删：已解决满 7 天由对账任务删（用户 2026-11-20 定，不再关单即删）。
 func (r *Repo) UpdateTicket(ctx context.Context, id uuid.UUID, from string, cols map[string]any) (bool, error) {
 	m := make(map[string]any, len(cols)+1)
 	for k, v := range cols {
@@ -132,12 +132,6 @@ func (r *Repo) UpdateTicket(ctx context.Context, id uuid.UUID, from string, cols
 	}
 	if res.RowsAffected != 1 {
 		return false, nil
-	}
-	// 关单的唯一出口：用户关闭、撤回、客服关闭、自动关闭都经这里，图片附件在同一事务里删掉（迁移 00136）。
-	if cols["status"] == "closed" {
-		if err := r.deleteTicketAttachments(ctx, id); err != nil {
-			return false, err
-		}
 	}
 	return true, nil
 }
@@ -154,7 +148,7 @@ func (r *Repo) LockUserTickets(ctx context.Context, userID uuid.UUID) error {
 func (r *Repo) CountOpenTickets(ctx context.Context, userID uuid.UUID) (int64, error) {
 	var n int64
 	err := r.d.Conn(ctx).Raw(
-		"SELECT count(*) FROM tickets WHERE user_id = ? AND status NOT IN ('resolved','closed')",
+		"SELECT count(*) FROM tickets WHERE user_id = ? AND status = 'open'",
 		userID,
 	).Scan(&n).Error
 	return n, mapErr(err)
@@ -178,8 +172,8 @@ func (r *Repo) Messages(ctx context.Context, ticketID uuid.UUID, includeInternal
 	return out, nil
 }
 
-// EscalateOverdue 把首次响应超时、未响应、未解决未关闭、从没升级过的工单置为 escalated，返回改动的工单（含 user_id）。
-// 只看 escalated_at IS NULL：每张单只自动升级一次，客服手动降回后不会被反复升级、优先级不会一路涨到 urgent。
+// EscalateOverdue 把首次响应超时、未响应、未解决、从没升级过的工单记升级（escalated_at、优先级上调，状态仍是 open），返回改动的工单（含 user_id）。
+// 只看 escalated_at IS NULL：每张单只自动升级一次，优先级不会一路涨到 urgent。
 func (r *Repo) EscalateOverdue(ctx context.Context, t time.Time, limit int) ([]Escalated, error) {
 	var out []Escalated
 	err := r.d.Conn(ctx).Raw(`
@@ -189,13 +183,13 @@ WITH candidates AS MATERIALIZED (
    WHERE first_responded_at IS NULL
      AND sla_first_response_due < ?
      AND escalated_at IS NULL
-     AND status NOT IN ('resolved', 'closed', 'escalated')
+     AND status = 'open'
    ORDER BY sla_first_response_due, id
    LIMIT ?
    FOR UPDATE SKIP LOCKED
 ), updated AS (
   UPDATE tickets AS t
-     SET status = 'escalated', escalated_at = ?, updated_at = ?,
+     SET escalated_at = ?, updated_at = ?,
          priority = CASE t.priority WHEN 'low' THEN 'normal' WHEN 'normal' THEN 'high' ELSE 'urgent' END
     FROM candidates AS c
    WHERE t.id = c.id

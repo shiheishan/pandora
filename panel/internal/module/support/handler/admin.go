@@ -44,15 +44,16 @@ func (h *Handler) queue(c *gin.Context) {
 		}
 	}
 	f := service.QueueFilter{
-		Statuses:     statuses,
-		Priority:     c.Query("priority"),
-		Category:     c.Query("category"),
-		AssignedTo:   assignedTo,
-		Query:        strings.TrimSpace(c.Query("q")),
-		OnlyBreached: c.Query("breached") == "1",
-		Recent:       sort == "recent",
-		Limit:        limit,
-		Offset:       offset,
+		Statuses:      statuses,
+		Priority:      c.Query("priority"),
+		Category:      c.Query("category"),
+		AssignedTo:    assignedTo,
+		Query:         strings.TrimSpace(c.Query("q")),
+		OnlyBreached:  c.Query("breached") == "1",
+		AwaitingAgent: c.Query("awaiting_agent") == "1",
+		Recent:        sort == "recent",
+		Limit:         limit,
+		Offset:        offset,
 	}
 	rows, total, err := h.svc.Queue(c.Request.Context(), f)
 	if err != nil {

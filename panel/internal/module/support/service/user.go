@@ -201,7 +201,7 @@ func (s *Service) MyTicket(ctx context.Context, id uuid.UUID) (TicketDetail, err
 	if err != nil {
 		return TicketDetail{}, err
 	}
-	if rules.WaitForReply && t.Status != StatusClosed {
+	if rules.WaitForReply {
 		for i := len(ms) - 1; i >= 0; i-- {
 			if ms[i].AuthorKind != AuthorSystem {
 				if ms[i].AuthorKind == AuthorUser {
@@ -241,9 +241,7 @@ func (s *Service) UserReply(ctx context.Context, id uuid.UUID, body string, atta
 		if !ok {
 			return ErrTicketNotFound
 		}
-		if t.Status == StatusClosed {
-			return ErrReplyClosed
-		}
+		// 已解决的单用户再回复就重新打开成未解决（用户 2026-11-20 定），不再有「已关闭不能回复」
 		if rules.WaitForReply {
 			kind, ok, err := s.repo.LastPublicAuthorKind(ctx, t.ID)
 			if err != nil {
@@ -253,7 +251,7 @@ func (s *Service) UserReply(ctx context.Context, id uuid.UUID, body string, atta
 				return ErrWaitForAgent
 			}
 		}
-		if !CanTransition(t.Status, StatusPendingAgent) {
+		if !CanTransition(t.Status, StatusOpen) {
 			return ErrStatusConflict
 		}
 		msg := &model.Message{
@@ -268,9 +266,13 @@ func (s *Service) UserReply(ctx context.Context, id uuid.UUID, body string, atta
 		if err := s.attach(ctx, attIDs, repo.Uploader{ID: uid}, t.ID, msg.ID, false); err != nil {
 			return err
 		}
+		// 已解决的单重新打开：解决时间、关闭原因与说明一并清空
 		cols := map[string]any{
-			"status":      StatusPendingAgent,
-			"resolved_at": nil,
+			"status":        StatusOpen,
+			"resolved_at":   nil,
+			"closed_at":     nil,
+			"closed_reason": nil,
+			"closed_note":   nil,
 		}
 		updated, err := s.repo.UpdateTicket(ctx, t.ID, t.Status, cols)
 		if err != nil {
@@ -284,7 +286,7 @@ func (s *Service) UserReply(ctx context.Context, id uuid.UUID, body string, atta
 		s.ticketReplied(ctx, t.ID, t.UserID)
 		if err := s.writeAudit(ctx, ActionReply, ResourceTicket, t.ID, map[string]any{
 			"from":       t.Status,
-			"to":         StatusPendingAgent,
+			"to":         StatusOpen,
 			"message_id": msg.ID.String(),
 			"images":     len(attIDs),
 		}); err != nil {
@@ -319,14 +321,15 @@ func (s *Service) UserClose(ctx context.Context, id uuid.UUID, reply ReplyFunc) 
 		if err != nil {
 			return err
 		}
-		if !ok || t.Status == StatusClosed {
+		if !ok || t.Status == StatusResolved {
 			return ErrTicketNotFound
 		}
-		if !CanTransition(t.Status, StatusClosed) {
+		if !CanTransition(t.Status, StatusResolved) {
 			return ErrStatusConflict
 		}
 		cols := map[string]any{
-			"status":        StatusClosed,
+			"status":        StatusResolved,
+			"resolved_at":   now,
 			"closed_at":     now,
 			"closed_reason": ClosedByUser,
 			"closed_note":   nil,
@@ -350,7 +353,7 @@ func (s *Service) UserClose(ctx context.Context, id uuid.UUID, reply ReplyFunc) 
 		s.messagesAdded(ctx, t.UserID, []*model.Message{sysMsg})
 		if err := s.writeAudit(ctx, ActionClose, ResourceTicket, t.ID, map[string]any{
 			"from":          t.Status,
-			"to":            StatusClosed,
+			"to":            StatusResolved,
 			"closed_reason": ClosedByUser,
 		}); err != nil {
 			return err
@@ -378,13 +381,13 @@ func (s *Service) Withdraw(ctx context.Context, id uuid.UUID, reason string) err
 		if !ok {
 			return ErrTicketNotFound
 		}
-		if t.Status == StatusClosed {
+		if t.Status == StatusResolved {
 			return ErrAlreadyClosed
 		}
 		if t.FirstRespondedAt != nil {
 			return ErrAgentReplied
 		}
-		if !CanTransition(t.Status, StatusClosed) {
+		if !CanTransition(t.Status, StatusResolved) {
 			return ErrStatusConflict
 		}
 		var closedNote *string
@@ -392,7 +395,8 @@ func (s *Service) Withdraw(ctx context.Context, id uuid.UUID, reason string) err
 			closedNote = &reason
 		}
 		cols := map[string]any{
-			"status":        StatusClosed,
+			"status":        StatusResolved,
+			"resolved_at":   now,
 			"closed_at":     now,
 			"closed_reason": ClosedWithdrawn,
 			"closed_note":   closedNote,
@@ -420,7 +424,7 @@ func (s *Service) Withdraw(ctx context.Context, id uuid.UUID, reason string) err
 		s.messagesAdded(ctx, t.UserID, []*model.Message{sysMsg})
 		return s.writeAudit(ctx, ActionWithdraw, ResourceTicket, t.ID, map[string]any{
 			"from":          t.Status,
-			"to":            StatusClosed,
+			"to":            StatusResolved,
 			"closed_reason": ClosedWithdrawn,
 			"has_note":      reason != "",
 		})

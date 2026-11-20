@@ -171,8 +171,11 @@ func TestNewTicketNo(t *testing.T) {
 }
 
 func TestCanTransition(t *testing.T) {
-	if !CanTransition(StatusClosed, StatusPendingUser) {
-		t.Fatal("closed → pending_user 应允许")
+	if !CanTransition(StatusResolved, StatusOpen) || !CanTransition(StatusOpen, StatusResolved) {
+		t.Fatal("open ↔ resolved 应允许")
+	}
+	if CanTransition("pending_user", StatusOpen) || CanTransition(StatusOpen, "closed") {
+		t.Fatal("旧状态不应再在转换表里")
 	}
 	if CanTransition("bogus", StatusOpen) {
 		t.Fatal("未知 from 应拒绝")
@@ -202,9 +205,9 @@ func TestAgentStatusCols(t *testing.T) {
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	resolved := now.Add(-time.Hour)
 
-	t.Run("open→closed", func(t *testing.T) {
-		cols := agentStatusCols(StatusOpen, StatusClosed, &resolved, nil, nil, nil, nil, PriorityNormal, now)
-		if cols["status"] != StatusClosed {
+	t.Run("open→resolved", func(t *testing.T) {
+		cols := agentStatusCols(StatusOpen, StatusResolved, &resolved, nil, nil, nil, nil, PriorityNormal, now)
+		if cols["status"] != StatusResolved {
 			t.Fatal(cols)
 		}
 		if cols["closed_reason"] != ClosedByAgent {
@@ -216,16 +219,16 @@ func TestAgentStatusCols(t *testing.T) {
 		if cols["closed_at"] != now {
 			t.Fatal("closed_at 应为 now")
 		}
-		if p, _ := cols["resolved_at"].(*time.Time); p == nil || !p.Equal(resolved) {
+		if cols["resolved_at"] != resolved {
 			t.Fatal("resolved_at 应保留传入值")
 		}
 	})
 
-	t.Run("closed保留原因", func(t *testing.T) {
+	t.Run("resolved保留原因", func(t *testing.T) {
 		closedAt := now.Add(-2 * time.Hour)
 		reason := ClosedWithdrawn
 		note := "x"
-		cols := agentStatusCols(StatusClosed, StatusClosed, nil, &closedAt, nil, &reason, &note, PriorityNormal, now)
+		cols := agentStatusCols(StatusResolved, StatusResolved, nil, &closedAt, nil, &reason, &note, PriorityNormal, now)
 		if n, _ := cols["closed_note"].(*string); cols["closed_reason"] != ClosedWithdrawn || n == nil || *n != "x" {
 			t.Fatal(cols)
 		}
@@ -234,29 +237,33 @@ func TestAgentStatusCols(t *testing.T) {
 		}
 	})
 
-	t.Run("closed→resolved", func(t *testing.T) {
-		cols := agentStatusCols(StatusClosed, StatusResolved, nil, nil, nil, nil, nil, PriorityNormal, now)
-		if cols["resolved_at"] != now {
-			t.Fatal("无 resolved_at 时应写 now")
+	t.Run("resolved→open", func(t *testing.T) {
+		reason := ClosedByAgent
+		cols := agentStatusCols(StatusResolved, StatusOpen, &resolved, &resolved, nil, &reason, nil, PriorityNormal, now)
+		if cols["status"] != StatusOpen {
+			t.Fatal(cols)
 		}
-		if !mapValIsNil(cols, "closed_at") || !mapValIsNil(cols, "closed_reason") || !mapValIsNil(cols, "closed_note") {
-			t.Fatal("应清空 closed 相关列")
+		if !mapValIsNil(cols, "resolved_at") || !mapValIsNil(cols, "closed_at") || !mapValIsNil(cols, "closed_reason") || !mapValIsNil(cols, "closed_note") {
+			t.Fatal("重新打开应清空已解决相关列")
 		}
 	})
 
-	t.Run("normal→escalated", func(t *testing.T) {
-		cols := agentStatusCols(StatusOpen, StatusEscalated, nil, nil, nil, nil, nil, PriorityNormal, now)
+	t.Run("normal→escalated动作", func(t *testing.T) {
+		cols := agentStatusCols(StatusOpen, StatusActionEscalate, nil, nil, nil, nil, nil, PriorityNormal, now)
+		if cols["status"] != StatusOpen {
+			t.Fatal("升级是动作，状态仍是 open")
+		}
 		if cols["priority"] != PriorityHigh || cols["escalated_at"] != now {
 			t.Fatal(cols)
 		}
-		cols = agentStatusCols(StatusOpen, StatusEscalated, nil, nil, nil, nil, nil, PriorityUrgent, now)
+		cols = agentStatusCols(StatusOpen, StatusActionEscalate, nil, nil, nil, nil, nil, PriorityUrgent, now)
 		if cols["priority"] != PriorityUrgent {
 			t.Fatal("urgent 应保持")
 		}
 	})
 
-	t.Run("→pending_agent", func(t *testing.T) {
-		cols := agentStatusCols(StatusOpen, StatusPendingAgent, nil, nil, nil, nil, nil, PriorityNormal, now)
+	t.Run("→open不动升级与优先级", func(t *testing.T) {
+		cols := agentStatusCols(StatusResolved, StatusOpen, nil, nil, nil, nil, nil, PriorityNormal, now)
 		if !mapValIsNil(cols, "resolved_at") {
 			t.Fatal("resolved_at 应为 nil")
 		}

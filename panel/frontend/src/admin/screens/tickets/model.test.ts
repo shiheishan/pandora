@@ -8,11 +8,11 @@ const later = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000).to
 
 describe('分段筛选 → 后端 query', () => {
   it('按契约映射，搜索词去空白后带上', () => {
-    expect(queueParams('active', 'me', '')).toEqual({ status: 'open,pending_user,pending_agent,escalated' })
-    expect(queueParams('todo', 'me', '')).toEqual({ status: 'open,pending_agent,escalated' })
-    expect(queueParams('mine', 'u-1', '')).toEqual({ status: 'open,pending_user,pending_agent,escalated', assigned_to: 'u-1' })
+    expect(queueParams('active', 'me', '')).toEqual({ status: 'open' })
+    expect(queueParams('todo', 'me', '')).toEqual({ status: 'open', awaiting_agent: '1' })
+    expect(queueParams('mine', 'u-1', '')).toEqual({ status: 'open', assigned_to: 'u-1' })
     expect(queueParams('breached', 'me', '')).toEqual({ breached: '1' })
-    expect(queueParams('resolved', 'me', '')).toEqual({ status: 'resolved,closed', sort: 'recent' })
+    expect(queueParams('resolved', 'me', '')).toEqual({ status: 'resolved', sort: 'recent' })
     expect(queueParams('all', 'me', '')).toEqual({ sort: 'recent' })
   })
 
@@ -34,29 +34,24 @@ describe('分段筛选 → 后端 query', () => {
 })
 
 describe('状态', () => {
-  it('escalated 显示为处理中；closed 是设计稿没有的「已关闭」', () => {
-    expect(statusView('escalated')).toEqual({ label: '处理中', tone: 'info' })
-    expect(statusView('closed').label).toBe('已关闭')
+  it('只有未解决与已解决两种', () => {
+    expect(statusView('open')).toEqual({ label: '未解决', tone: 'info' })
+    expect(statusView('resolved')).toEqual({ label: '已解决', tone: 'ok' })
   })
 
-  it('下拉：open / pending_user 置灰；escalated 只在当前就是它时出现且置灰', () => {
-    const plain = STATUS_OPTIONS('open')
-    expect(plain.map((o) => [o.value, o.disabled])).toEqual([
-      ['open', true],
-      ['pending_user', true],
-      ['pending_agent', false],
-      ['resolved', false],
-      ['closed', false],
+  it('下拉：两个状态都能选', () => {
+    expect(STATUS_OPTIONS()).toEqual([
+      { value: 'open', label: '未解决' },
+      { value: 'resolved', label: '已解决' },
     ])
-    expect(STATUS_OPTIONS('escalated').find((o) => o.value === 'escalated')).toEqual({ value: 'escalated', label: '处理中 · 已升级', disabled: true })
   })
 })
 
 describe('等待时长与 SLA', () => {
   it('等待 = now − last_reply_at；等用户的给「已回复」；SLA 超时单独标；结束的不算等待', () => {
     expect(waitLabel({ status: 'open', last_reply_at: ago(18) }, NOW)).toEqual({ text: '等 18 分钟', late: false })
-    expect(waitLabel({ status: 'pending_agent', last_reply_at: ago(184), sla_breached: true }, NOW)).toEqual({ text: '等 3 小时 4 分', late: true })
-    expect(waitLabel({ status: 'pending_user', last_reply_at: ago(30), sla_breached: true }, NOW)).toEqual({ text: '已回复', late: true })
+    expect(waitLabel({ status: 'open', last_reply_at: ago(184), sla_breached: true, last_message_author_kind: 'user' }, NOW)).toEqual({ text: '等 3 小时 4 分', late: true })
+    expect(waitLabel({ status: 'open', last_reply_at: ago(30), sla_breached: true, last_message_author_kind: 'agent' }, NOW)).toEqual({ text: '已回复', late: true })
     expect(waitLabel({ status: 'resolved', last_reply_at: ago(5), sla_breached: true }, NOW)).toEqual({ text: '已结束', late: false })
   })
 
@@ -69,7 +64,7 @@ describe('等待时长与 SLA', () => {
       { label: '首次响应', text: '剩 30 分钟', tone: 'warn' },
       { label: '解决时限', text: '剩 10 小时', tone: 'neutral' },
     ])
-    expect(slaLines({ status: 'escalated', sla_first_response_due: ago(125), sla_resolution_due: later(3000), resolved_at: null }, NOW)[0]).toEqual({
+    expect(slaLines({ status: 'open', sla_first_response_due: ago(125), sla_resolution_due: later(3000), resolved_at: null }, NOW)[0]).toEqual({
       label: '首次响应',
       text: '已超时 2 小时 5 分',
       tone: 'danger',
@@ -91,7 +86,8 @@ describe('消息', () => {
     expect(messageView({ ...base, author_kind: 'system', author_name: null }, 'a@b.c', NOW).kind).toBe('system')
   })
 
-  it('系统消息里的状态码换成界面叫法，其余原样', () => {
+  it('新系统消息已是中文，原样；迁移前的历史消息里的状态码换成当年的叫法，其余原样', () => {
+    expect(systemText('客服将工单标为已解决：已恢复')).toBe('客服将工单标为已解决：已恢复')
     expect(systemText('客服将工单状态改为 resolved')).toBe('客服将工单状态改为「已解决」')
     expect(systemText('客服将工单状态改为 closed：用户确认已恢复')).toBe('客服将工单状态改为「已关闭」：用户确认已恢复')
     expect(systemText('客服将工单状态改为 escalated')).toBe('客服将工单状态改为「已升级」')
@@ -152,13 +148,16 @@ describe('schema', () => {
     expect(queueSchema.safeParse({ tickets: [row], total: 1 }).success).toBe(true)
   })
 
-  it('closed_reason 支持 auto_closed 且标签是「自动关闭」', () => {
-    expect(queueSchema.safeParse({ tickets: [{ ...row, status: 'closed', closed_reason: 'auto_closed' }], total: 1 }).success).toBe(true)
-    expect(CLOSED_REASON_LABELS.auto_closed).toBe('自动关闭')
+  it('closed_reason 支持 auto_closed，已解决的单带着原因', () => {
+    expect(queueSchema.safeParse({ tickets: [{ ...row, status: 'resolved', closed_reason: 'auto_closed' }], total: 1 }).success).toBe(true)
+    expect(CLOSED_REASON_LABELS.auto_closed).toContain('自动')
   })
 
-  it('封闭枚举之外的状态、缺 closed_reason 都判为不符约定', () => {
+  it('封闭枚举之外的状态（含旧的六个状态）、缺 closed_reason 都判为不符约定', () => {
     expect(queueSchema.safeParse({ tickets: [{ ...row, status: 'withdrawn' }], total: 1 }).success).toBe(false)
+    for (const old of ['pending_user', 'pending_agent', 'escalated', 'closed']) {
+      expect(queueSchema.safeParse({ tickets: [{ ...row, status: old }], total: 1 }).success, old).toBe(false)
+    }
     const missing: Record<string, unknown> = { ...row }
     delete missing.closed_reason
     expect(queueSchema.safeParse({ tickets: [missing], total: 1 }).success).toBe(false)

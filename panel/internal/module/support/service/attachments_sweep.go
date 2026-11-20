@@ -1,6 +1,6 @@
 package service
 
-// 附件对账（定时任务 support:attachments_sweep）：关单时同一事务已经删过，这里兜住漏网的，
+// 附件对账（定时任务 support:attachments_sweep）：已解决满 7 天的工单删图（关单不再立刻删），
 // 每类一轮最多 SweepBatch 张，剩下的下一轮接着删；最后看一眼字节表的体积，超过 alertBytes（缺省 AttachmentAlertBytes）记系统告警。
 
 import (
@@ -23,22 +23,19 @@ func (s *Service) UseAttachmentAlerts(a AttachmentAlerts) { s.alerts = a }
 
 // SweepResult 是一轮对账删掉的张数与字节表体积。
 type SweepResult struct {
-	Closed, Resolved, Pending, DeletedUsers int64
-	BlobBytes                               int64
+	Resolved, Pending, DeletedUsers int64
+	BlobBytes                       int64
 }
 
 // ownerPage 是按页查注销状态时一页的用户数。
 const ownerPage = 500
 
-// SweepAttachments 删掉不该还在的附件：已关闭工单的、已解决满 ResolvedAttachmentTTL 仍没重开的、
+// SweepAttachments 删掉不该还在的附件：已解决满 ResolvedAttachmentTTL 仍没重开的、
 // 上传超过 PendingAttachmentTTL 还没发出的、已注销用户的。系统动作，不写审计（附件本身不是证据）。
 func (s *Service) SweepAttachments(ctx context.Context) (SweepResult, error) {
 	var r SweepResult
 	var err error
 	now := s.now()
-	if r.Closed, err = s.repo.SweepClosed(ctx, SweepBatch); err != nil {
-		return r, err
-	}
 	if r.Resolved, err = s.repo.SweepResolvedBefore(ctx, now.Add(-ResolvedAttachmentTTL), SweepBatch); err != nil {
 		return r, err
 	}

@@ -37,7 +37,7 @@ func (f *fakeAdminNotifier) TicketActivity(_ context.Context, n AdminTicketNotic
 
 func TestWaitForReply(t *testing.T) {
 	e, ctx := newEnv(t)
-	rules := &fakeRules{rules: settingssvc.SupportRules{WaitForReply: true, AutoCloseHours: 24}}
+	rules := &fakeRules{rules: settingssvc.SupportRules{WaitForReply: true}}
 	e.svc.UseSettings(rules)
 	user := e.mkUser(t, ctx, nil)
 	admin := e.mkAdmin(t, ctx, nil)
@@ -134,8 +134,6 @@ func TestAdminTicketNotifier(t *testing.T) {
 
 func TestAutoCloseScheduled(t *testing.T) {
 	e, ctx := newEnv(t)
-	rules := &fakeRules{rules: settingssvc.SupportRules{AutoClose: false, AutoCloseHours: 24}}
-	e.svc.UseSettings(rules)
 	user := e.mkUser(t, ctx, nil)
 	admin := e.mkAdmin(t, ctx, nil)
 	uctx := asUser(ctx, user)
@@ -159,41 +157,56 @@ func TestAutoCloseScheduled(t *testing.T) {
 	if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: fresh.ID, Body: "请提供截图"}); err != nil {
 		t.Fatal(err)
 	}
-	// old 与 waiting 都很久没动；waiting 还在等客服，不该被关
-	if err := e.exec(ctx, `UPDATE tickets SET updated_at = now() - interval '25 hours' WHERE id IN (?, ?)`, old.ID, waiting.ID); err != nil {
-		t.Fatal(err)
-	}
-
-	// 开关关着：什么都不做
-	n, err := e.svc.AutoCloseScheduled(ctx)
-	if err != nil || n != 0 {
-		t.Fatalf("开关关着应关 0 张，得到 %d err=%v", n, err)
-	}
-
-	rules.rules.AutoClose = true
-	// 定时任务的 ctx 没有请求来源（审计据此记 system）；环境的 ctx 带着测试用的请求 IP，这里清掉
-	n, err = e.svc.AutoCloseScheduled(reqmeta.With(ctx, reqmeta.Meta{}))
+	// 已解决的旧单不该被动：老单 old/waiting 3 天没消息，resolvedOld 已经是已解决
+	resolvedOld, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("resolved")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n < 1 {
-		t.Fatalf("应至少关 1 张，得到 %d", n)
+	if err := e.svc.SetStatus(actx, StatusInput{TicketID: resolvedOld.ID, Status: StatusResolved}); err != nil {
+		t.Fatal(err)
+	}
+	// old 是客服回复后没动静，waiting 是用户在等客服；固定 3 天，两种都算：超过 3 天没动的未解决单一律自动解决
+	if err := e.exec(ctx, `UPDATE tickets SET updated_at = now() - interval '73 hours' WHERE id IN (?, ?, ?)`, old.ID, waiting.ID, resolvedOld.ID); err != nil {
+		t.Fatal(err)
+	}
+	// 只过了 71 小时的不动
+	if err := e.exec(ctx, `UPDATE tickets SET updated_at = now() - interval '71 hours' WHERE id = ?`, fresh.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// 定时任务的 ctx 没有请求来源（审计据此记 system）；环境的 ctx 带着测试用的请求 IP，这里清掉
+	n, err := e.svc.AutoCloseScheduled(reqmeta.With(ctx, reqmeta.Meta{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n < 2 {
+		t.Fatalf("应至少自动解决 2 张，得到 %d", n)
 	}
 
 	var status, reason string
 	if err := e.row(ctx, `SELECT status, coalesce(closed_reason, '') FROM tickets WHERE id = ?`, old.ID).Scan(&status, &reason); err != nil {
 		t.Fatal(err)
 	}
-	if status != StatusClosed || reason != ClosedAuto {
+	if status != StatusResolved || reason != ClosedAuto {
 		t.Fatalf("old 应已自动关闭，得到 %s/%s", status, reason)
 	}
-	for _, id := range []any{fresh.ID, waiting.ID} {
-		if err := e.row(ctx, `SELECT status FROM tickets WHERE id = ?`, id).Scan(&status); err != nil {
-			t.Fatal(err)
-		}
-		if status == StatusClosed {
-			t.Fatalf("工单 %v 不该被关", id)
-		}
+	if err := e.row(ctx, `SELECT status, coalesce(closed_reason, '') FROM tickets WHERE id = ?`, waiting.ID).Scan(&status, &reason); err != nil {
+		t.Fatal(err)
+	}
+	if status != StatusResolved || reason != ClosedAuto {
+		t.Fatalf("等客服的单同样 3 天没消息就自动解决，得到 %s/%s", status, reason)
+	}
+	if err := e.row(ctx, `SELECT status, coalesce(closed_reason, '') FROM tickets WHERE id = ?`, resolvedOld.ID).Scan(&status, &reason); err != nil {
+		t.Fatal(err)
+	}
+	if status != StatusResolved || reason != ClosedByAgent {
+		t.Fatalf("已解决的单不该被改原因，得到 %s/%s", status, reason)
+	}
+	if err := e.row(ctx, `SELECT status FROM tickets WHERE id = ?`, fresh.ID).Scan(&status); err != nil {
+		t.Fatal(err)
+	}
+	if status != StatusOpen {
+		t.Fatalf("71 小时的单不该被关，得到 %s", status)
 	}
 
 	var sysMsgs int

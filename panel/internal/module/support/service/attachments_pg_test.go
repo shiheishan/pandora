@@ -15,7 +15,6 @@ import (
 
 	"github.com/google/uuid"
 
-	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/imagesafe"
 	"github.com/aegispanel/aegis/internal/pkg/reqid"
@@ -228,10 +227,13 @@ func TestPGAttachmentDownloadAuth(t *testing.T) {
 	if err := e.svc.UserClose(uctx, tk.ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	_, err = e.svc.MyAttachment(uctx, tk.ID, sent.ID, false)
-	mustCode(t, err, errs.NotFound)
-	_, err = e.svc.AdminAttachment(actx, tk.ID, sent.ID, false)
-	mustCode(t, err, errs.NotFound)
+	// 已解决只是状态，图保留到满 7 天，期间仍能下载
+	if _, err = e.svc.MyAttachment(uctx, tk.ID, sent.ID, false); err != nil {
+		t.Fatalf("已解决的单本人仍应能看图：%v", err)
+	}
+	if _, err = e.svc.AdminAttachment(actx, tk.ID, sent.ID, false); err != nil {
+		t.Fatalf("已解决的单后台仍应能看图：%v", err)
+	}
 }
 
 // 客服发图：公开回复的图用户看得到、下得到；内部备注上的图门户既看不到也下不到；客服的图不占用户这一轮的额度。
@@ -305,15 +307,16 @@ func TestPGAttachmentAgentImages(t *testing.T) {
 		t.Fatalf("后台应能下载内部备注上的图：%v", err)
 	}
 
+	attBefore := e.countAtt(t, ctx, "ticket_id = ?", tk.ID)
 	if err := e.svc.UserClose(uctx, tk.ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	_, err = e.svc.AdminUploadAttachment(actx, tk.ID, testJPEG(t))
-	if !errors.Is(err, ErrReplyClosed) {
-		t.Fatalf("已关闭的工单不能再传，得 %v", err)
+	// 已解决只是状态：图保留到已解决满 7 天，期间客服照样能传（随后发回复会重新打开）
+	if _, err = e.svc.AdminUploadAttachment(actx, tk.ID, testJPEG(t)); err != nil {
+		t.Fatalf("已解决的工单客服仍可传图：%v", err)
 	}
-	if e.countAtt(t, ctx, "ticket_id = ?", tk.ID) != 0 {
-		t.Fatal("关单应删掉客服的图")
+	if e.countAtt(t, ctx, "ticket_id = ?", tk.ID) != attBefore+1 {
+		t.Fatal("关单不再立刻删图")
 	}
 }
 
@@ -396,11 +399,9 @@ func TestPGAttachmentRejectsBadFiles(t *testing.T) {
 	}
 }
 
-// 四条关单路径都在同一事务里删图（连字节）；已解决不删。
-func TestPGAttachmentDeletedOnEveryClosePath(t *testing.T) {
+// 四条关单路径（用户关、撤回、客服关、3 天自动）都只是标为已解决，图都保留；删图只靠已解决满 7 天的对账。
+func TestPGAttachmentKeptOnEveryClosePath(t *testing.T) {
 	e, ctx := newEnv(t)
-	rules := &fakeRules{rules: settingssvc.SupportRules{AutoClose: true, AutoCloseHours: 24}}
-	e.svc.UseSettings(rules)
 	user := e.mkUser(t, ctx, nil)
 	admin := e.mkAdmin(t, ctx, nil)
 	uctx, actx := asUser(ctx, user), e.asAdmin(ctx, admin)
@@ -429,7 +430,7 @@ func TestPGAttachmentDeletedOnEveryClosePath(t *testing.T) {
 			}
 		},
 		"agent_close": func(tk Ticket) {
-			if err := e.svc.SetStatus(actx, StatusInput{TicketID: tk.ID, Status: StatusClosed}); err != nil {
+			if err := e.svc.SetStatus(actx, StatusInput{TicketID: tk.ID, Status: StatusResolved}); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -437,7 +438,7 @@ func TestPGAttachmentDeletedOnEveryClosePath(t *testing.T) {
 			if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: "请提供截图"}); err != nil {
 				t.Fatal(err)
 			}
-			if err := e.exec(ctx, `UPDATE tickets SET updated_at = now() - interval '25 hours' WHERE id = ?`, tk.ID); err != nil {
+			if err := e.exec(ctx, `UPDATE tickets SET updated_at = now() - interval '73 hours' WHERE id = ?`, tk.ID); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := e.svc.AutoCloseScheduled(reqmeta.With(ctx, reqmeta.Meta{})); err != nil {
@@ -452,30 +453,23 @@ func TestPGAttachmentDeletedOnEveryClosePath(t *testing.T) {
 		}
 		closeIt(tk)
 		var st string
-		if err := e.row(ctx, `SELECT status FROM tickets WHERE id = ?`, tk.ID).Scan(&st); err != nil || st != StatusClosed {
-			t.Fatalf("%s：应已关闭，得 %s %v", name, st, err)
+		if err := e.row(ctx, `SELECT status FROM tickets WHERE id = ?`, tk.ID).Scan(&st); err != nil || st != StatusResolved {
+			t.Fatalf("%s：应已解决，得 %s %v", name, st, err)
 		}
-		if n := e.countAtt(t, ctx, "ticket_id = ?", tk.ID); n != 0 {
-			t.Fatalf("%s：关单后附件应删掉，剩 %d", name, n)
+		if n := e.countAtt(t, ctx, "ticket_id = ?", tk.ID); n != 2 {
+			t.Fatalf("%s：关单不再删图，应剩 2 张，得 %d", name, n)
 		}
 		if n := e.countBlobsOf(t, ctx, tk.ID); n != 0 {
-			t.Fatalf("%s：字节表有 %d 行没跟着删", name, n)
+			t.Fatalf("%s：字节表有 %d 行没有对应附件", name, n)
 		}
 	}
 
-	res := withImages()
-	if err := e.svc.SetStatus(actx, StatusInput{TicketID: res.ID, Status: StatusResolved}); err != nil {
-		t.Fatal(err)
-	}
-	if n := e.countAtt(t, ctx, "ticket_id = ?", res.ID); n != 2 {
-		t.Fatalf("已解决不删，应剩 2 张，得 %d", n)
-	}
 	if e.countAtt(t, ctx, "id = ?", staged.ID) != 1 {
 		t.Fatal("别的暂存附件不该被删")
 	}
 }
 
-// 对账：漏删的已关闭、过期没发出的、已注销用户的、已解决超期的（TTL 为 0 时不删）；字节表超线告警。
+// 对账：过期没发出的、已注销用户的、已解决满 7 天的；字节表超线告警。
 func TestPGAttachmentSweep(t *testing.T) {
 	e, ctx := newEnv(t)
 	alerts := &fakeAttachmentAlerts{}
@@ -488,12 +482,6 @@ func TestPGAttachmentSweep(t *testing.T) {
 	oldPending := mustUpload(t, e.svc, uctx, nil, img)
 	freshPending := mustUpload(t, e.svc, uctx, nil, img)
 	if err := e.exec(ctx, `UPDATE ticket_attachments SET created_at = now() - interval '2 hours' WHERE id = ?`, oldPending.ID); err != nil {
-		t.Fatal(err)
-	}
-	leak := newTicket(t, e, uctx)
-	mustUpload(t, e.svc, uctx, &leak.ID, img)
-	// 绕过 UpdateTicket 直接改成关闭：模拟漏删
-	if err := e.exec(ctx, `UPDATE tickets SET status = 'closed', closed_reason = 'agent_closed', closed_at = now() WHERE id = ?`, leak.ID); err != nil {
 		t.Fatal(err)
 	}
 	goneAtt := mustUpload(t, e.svc, gctx, nil, img)
@@ -515,17 +503,16 @@ func TestPGAttachmentSweep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Closed < 1 || r.Pending < 1 || r.DeletedUsers < 1 || r.Resolved < 1 || r.BlobBytes <= 0 {
+	if r.Pending < 1 || r.DeletedUsers < 1 || r.Resolved < 1 || r.BlobBytes <= 0 {
 		t.Fatalf("对账结果 %+v", r)
 	}
 	if len(alerts.got) != 1 || alerts.got[0] != r.BlobBytes {
 		t.Fatalf("超线应告警一次：%v", alerts.got)
 	}
 	for name, c := range map[string]int{
-		"old_pending":   e.countAtt(t, ctx, "id = ?", oldPending.ID),
-		"leaked_closed": e.countAtt(t, ctx, "ticket_id = ?", leak.ID),
-		"deleted_user":  e.countAtt(t, ctx, "id = ?", goneAtt.ID),
-		"resolved_30d":  e.countAtt(t, ctx, "ticket_id = ?", resolved.ID),
+		"old_pending":  e.countAtt(t, ctx, "id = ?", oldPending.ID),
+		"deleted_user": e.countAtt(t, ctx, "id = ?", goneAtt.ID),
+		"resolved_30d": e.countAtt(t, ctx, "ticket_id = ?", resolved.ID),
 	} {
 		if c != 0 {
 			t.Fatalf("%s 应被删", name)

@@ -66,6 +66,8 @@ type QueueFilter struct {
 	UserIDs []uuid.UUID
 	// OnlyBreached 只取首次响应已超时且未响应、未解决未关闭的（以 Now 为准）
 	OnlyBreached bool
+	// AwaitingAgent 只取未解决且等客服处理的（最后一条公开消息不是客服发的）
+	AwaitingAgent bool
 	// Recent 为真时按最后一条消息时间倒序（已解决、全部、搜索用），缺省是升级优先再按优先级、建单时间
 	Recent bool
 	Now    time.Time

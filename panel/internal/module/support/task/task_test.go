@@ -36,7 +36,7 @@ func (f *fakeService) AutoCloseScheduled(_ context.Context) (int, error) {
 
 func (f *fakeService) SweepAttachments(context.Context) (service.SweepResult, error) {
 	f.sweepCalls++
-	return service.SweepResult{Closed: 1}, f.sweepErr
+	return service.SweepResult{Resolved: 1}, f.sweepErr
 }
 
 func TestSweepAttachments(t *testing.T) {

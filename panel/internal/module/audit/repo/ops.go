@@ -93,6 +93,24 @@ func (r *Repo) RegisteredIPEnc(ctx context.Context, userID uuid.UUID) ([]byte, e
 	return row.IPEnc, nil
 }
 
+// ResourceIPEnc 取某对象上指定动作最早一条审计的来源 IP 密文（如工单的 ticket.create）；没有为 nil。
+func (r *Repo) ResourceIPEnc(ctx context.Context, action, resourceType string, resourceID uuid.UUID) ([]byte, error) {
+	var row struct {
+		IPEnc []byte `gorm:"column:ip_enc"`
+	}
+	res := r.d.Conn(ctx).Raw(`
+		SELECT ip_enc FROM audit_events
+		 WHERE action = ? AND resource_type = ? AND resource_id = ? AND ip_enc IS NOT NULL
+		 ORDER BY occurred_at, id LIMIT 1`, action, resourceType, resourceID).Scan(&row)
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if res.RowsAffected == 0 || len(row.IPEnc) == 0 {
+		return nil, nil
+	}
+	return row.IPEnc, nil
+}
+
 // ActorEvents 取用户作为操作者的最近审计。
 func (r *Repo) ActorEvents(ctx context.Context, userID uuid.UUID, limit int) ([]ActorEventRow, error) {
 	var rows []ActorEventRow

@@ -15,7 +15,7 @@ type reportStore interface {
 
 var _ reportStore = (*repo.Repo)(nil)
 
-// OpenTicketStats 是待客服处理的工单（open、pending_agent、escalated）统计。
+// OpenTicketStats 是待客服处理的工单（未解决，且最后一条公开消息不是客服发的）统计。
 type OpenTicketStats struct {
 	Count             int64
 	HighPriority      int64  // 优先级 high 或 urgent

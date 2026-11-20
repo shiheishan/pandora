@@ -112,7 +112,7 @@ func TestCreateOpenLimitAndClose(t *testing.T) {
 
 func TestCreateOpenLimitFollowsSettings(t *testing.T) {
 	e, ctx := newEnv(t)
-	rules := &fakeRules{rules: settingssvc.SupportRules{AutoCloseHours: 24, MaxOpenTickets: 2}}
+	rules := &fakeRules{rules: settingssvc.SupportRules{MaxOpenTickets: 2}}
 	e.svc.UseSettings(rules)
 	user := e.mkUser(t, ctx, nil)
 	uctx := asUser(ctx, user)
@@ -243,14 +243,25 @@ func TestUserReplyStates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Status != StatusPendingAgent || d.ResolvedAt != nil {
-		t.Fatalf("resolved 追问后 pending_agent 且 resolved_at 空: status=%s", d.Status)
+	if d.Status != StatusOpen || d.ResolvedAt != nil {
+		t.Fatalf("已解决的单用户追问后重开成未解决且 resolved_at 空: status=%s", d.Status)
 	}
 
+	// 用户自己关闭也是已解决；之后再回复照样重开（不再有「已关闭不能回复」）
 	if err := e.svc.UserClose(uctx, tk.ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	mustCode(t, e.svc.UserReply(uctx, tk.ID, "不能再回", nil, nil), errs.Conflict)
+	if err := e.svc.UserReply(uctx, tk.ID, "关了又想问", nil, nil); err != nil {
+		t.Fatalf("已解决的单用户回复应重开: %v", err)
+	}
+	var st string
+	var reason *string
+	if err := e.row(ctx, `SELECT status, closed_reason FROM tickets WHERE id = ?`, tk.ID).Scan(&st, &reason); err != nil {
+		t.Fatal(err)
+	}
+	if st != StatusOpen || reason != nil {
+		t.Fatalf("重开后应是未解决且关闭原因清空: %s %v", st, reason)
+	}
 	mustCode(t, e.svc.UserReply(uctx, tk.ID, "", nil, nil), errs.ValidationFailed)
 }
 

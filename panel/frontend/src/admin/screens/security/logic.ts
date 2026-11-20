@@ -320,6 +320,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['user.login', '登录成功'],
   ['user.login_failed', '登录失败'],
   ['user.logout', '退出登录'],
+  ['user.mail_sent', '给用户发邮件'],
   ['user.note_changed', '改显示名与备注'],
   ['user.password_changed', '改密码'],
   ['user.password_reset', '找回密码完成'],

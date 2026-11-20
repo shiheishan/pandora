@@ -175,15 +175,11 @@ func normalizeMacro(in MacroInput) (MacroInput, error) {
 // hasNUL 报告文本里有没有 NUL（PG 的 text 不收，放进库会变成 500）。
 func hasNUL(s string) bool { return strings.IndexByte(s, 0) >= 0 }
 
-// transitions 是工单状态的转换表。用户侧动作另有限制（关闭后不能回复、不能再关闭或撤回），在各方法里判断；
-// 客服可以从任何状态重新打开（回复、改状态），所以 closed 也能转出。
+// transitions 是工单状态的转换表。用户侧动作另有限制（已解决后不能再关闭或撤回），在各方法里判断；
+// 已解决的工单用户回复、客服回复或手动改状态都会重新打开。
 var transitions = map[string][]string{
-	StatusOpen:         {StatusPendingUser, StatusPendingAgent, StatusEscalated, StatusResolved, StatusClosed},
-	StatusPendingUser:  {StatusPendingUser, StatusPendingAgent, StatusEscalated, StatusResolved, StatusClosed},
-	StatusPendingAgent: {StatusPendingUser, StatusPendingAgent, StatusEscalated, StatusResolved, StatusClosed},
-	StatusEscalated:    {StatusPendingUser, StatusPendingAgent, StatusEscalated, StatusResolved, StatusClosed},
-	StatusResolved:     {StatusPendingUser, StatusPendingAgent, StatusEscalated, StatusResolved, StatusClosed},
-	StatusClosed:       {StatusPendingUser, StatusPendingAgent, StatusEscalated, StatusResolved, StatusClosed},
+	StatusOpen:     {StatusOpen, StatusResolved},
+	StatusResolved: {StatusOpen, StatusResolved},
 }
 
 // CanTransition 报告工单能否从 from 转到 to。
@@ -196,46 +192,46 @@ func CanTransition(from, to string) bool {
 	return false
 }
 
-// agentSettable 是客服能直接设置的状态。pending_user 只由客服回复驱动：手工设成「等待用户」却没有回复，用户会一直等。
+// agentSettable 是客服能直接设置的：已解决、重新打开（未解决），以及升级动作（StatusActionEscalate，状态落在未解决）。
 var agentSettable = map[string]bool{
-	StatusResolved: true, StatusClosed: true, StatusEscalated: true, StatusPendingAgent: true,
+	StatusResolved: true, StatusOpen: true, StatusActionEscalate: true,
 }
 
-// agentStatusCols 算客服把工单从 t 当前状态改成 to 时要写的列：
-//   - resolved：resolved_at 保留已有、没有则 now；closed：保留 resolved_at；其它清空
-//   - closed：closed_at 保留已有、没有则 now；其它清空
-//   - closed_reason：转出 closed 时清空；原本就是 closed 时保留原因（没有则 agent_closed）；否则 agent_closed
-//   - closed_note：closed → closed 时保留，其它清空
-//   - escalated：escalated_at 保留已有、没有则 now，优先级至少 high；其它状态不动 escalated_at
+// agentTargetStatus 把客服请求的状态（含升级动作）换成真正写库的状态。
+func agentTargetStatus(to string) string {
+	if to == StatusActionEscalate {
+		return StatusOpen
+	}
+	return to
+}
+
+// agentStatusCols 算客服把工单从 from 改成 to（可为升级动作）时要写的列：
+//   - 已解决：resolved_at、closed_at 保留已有、没有则 now；closed_reason 原本已解决时保留原因，否则 agent_closed；closed_note 已解决 → 已解决时保留
+//   - 未解决（含升级）：resolved_at、closed_at、closed_reason、closed_note 一律清空（重新打开）
+//   - 升级：escalated_at 保留已有、没有则 now，优先级至少 high；其它不动 escalated_at
 func agentStatusCols(from, to string, resolvedAt, closedAt, escalatedAt *time.Time, closedReason, closedNote *string,
 	priority string, now time.Time) map[string]any {
-	cols := map[string]any{"status": to}
-	switch to {
-	case StatusResolved:
+	cols := map[string]any{"status": agentTargetStatus(to)}
+	if to == StatusResolved {
 		cols["resolved_at"] = keepOr(resolvedAt, now)
-	case StatusClosed:
-		cols["resolved_at"] = resolvedAt
-	default:
-		cols["resolved_at"] = nil
-	}
-	if to == StatusClosed {
 		cols["closed_at"] = keepOr(closedAt, now)
 		reason := ClosedByAgent
-		if from == StatusClosed && closedReason != nil {
+		if from == StatusResolved && closedReason != nil {
 			reason = *closedReason
 		}
 		cols["closed_reason"] = reason
-		if from == StatusClosed {
+		if from == StatusResolved {
 			cols["closed_note"] = closedNote
 		} else {
 			cols["closed_note"] = nil
 		}
 	} else {
+		cols["resolved_at"] = nil
 		cols["closed_at"] = nil
 		cols["closed_reason"] = nil
 		cols["closed_note"] = nil
 	}
-	if to == StatusEscalated {
+	if to == StatusActionEscalate {
 		cols["escalated_at"] = keepOr(escalatedAt, now)
 		cols["priority"] = escalatedPriority(priority)
 	}

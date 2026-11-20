@@ -403,6 +403,7 @@ func buildServices(r *runtime) (*services, error) {
 	}
 	supportSvc.UseOrders(supportOrders{o: orderSvc})
 	supportSvc.UsePlanNames(supportPlans{s: subSvc})
+	supportSvc.UseSourceIPs(auditSvc)
 	// 客服公开回复后，在回复的同一事务里经 notify 给提单人写「工单有新回复」
 	supportSvc.UseReplyNotifier(supportReplyNotifier{n: notifySvc})
 	// 后台换链接、后台开待付单：在同一事务里经 notify 通知用户（用户 10-21 定；门户自己换、赠送与线下开单不通知）
