@@ -810,3 +810,8 @@
 - 证据：两条媒体模式测试各连跑 15 次，修前 4/12 与 2/12 通过，修后 15/15 与 15/15；消融：只修写期限、不等排空 6/15 与 2/15。新增回归测试 `batch_linux_close_test.go`（写期限设过去不丢队列包、Close 先发完队列），红绿验证：还原写期限转发 → 前者红；去掉排空等待 → 后者红；现状全绿。
 - 门禁：gofmt、vet 通过；`udpbatch`、`frawwire`（30 s）、`outbound`、`streamframe`、`kernel`（111 s）全绿。
 - 仍未做/未验证：同机吞吐 A/B 没重测（理论上只改收尾与期限，不改热路径）；vless/anytls UDP 追因、HY3 回落批量写未开始；Fraw UDP 仍未发布、未升级节点端，需用户明说。
+
+## 2026-11-20 发布 fa6eba83（面板，无迁移）
+- 内容：IP 情报页与小时汇总提速（4.2 s→80 ms）、共享设备键查询提速（358→105 ms）、订阅判定 lazyClass、后台冷启动骨架。前端嵌入提交 fa6eba83。pdnd 的 Fraw UDP 修复（e261e7746）随 main 但**不在面板二进制行为内**，节点端未升级。
+- 部署：旧 `3a7c11bd9cf8862e` → 新 `df85ed35c52b5f60`，dry-run 干净；deploy.sh 执行中 SSH 被重置，事后只读核对程序已换（21:27）、服务 active、readyz 200、随包文件哈希一致、无新增 error。回滚：`/opt/pandora/bin/pandora.prev`。
+- 未验证：真站目测 IP 情报页/骨架/手机宽度；deploy.sh 自己的 30 秒日志检查因断线没看到输出（已人工补查）。
