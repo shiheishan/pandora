@@ -119,11 +119,11 @@ describe('mock api · admin ticket images', () => {
     expect((await mockFetch(base, auth, 'POST', `/v1/tickets/${row.id}/reply`, { body: '' }, crypto.randomUUID())).status).toBe(422)
     expect((await mockFetch(base, auth, 'POST', `/v1/tickets/${row.id}/reply`, { body: 'x', attachment_ids: ['bad'] }, crypto.randomUUID())).status).toBe(422)
 
-    const reply = await mockFetch(base, auth, 'POST', `/v1/tickets/${row.id}/reply`, { body: '', internal_note: true, attachment_ids: [up.id] }, crypto.randomUUID())
+    const reply = await mockFetch(base, auth, 'POST', `/v1/tickets/${row.id}/reply`, { body: '', attachment_ids: [up.id] }, crypto.randomUUID())
     expect(reply.status).toBe(200)
     const t = adminDetailSchema.parse(await (await mockFetch(base, auth, 'GET', `/v1/tickets/${row.id}`)).json())
     const last = t.messages.at(-1)!
-    expect(last).toMatchObject({ author_kind: 'agent', body: '', internal_note: true })
+    expect(last).toMatchObject({ author_kind: 'agent', body: '' })
     expect(last.attachments.map((a) => a.id)).toEqual([up.id])
   })
 })

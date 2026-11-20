@@ -59,8 +59,6 @@ type QueueFilter struct {
 	Statuses []string
 	Priority string
 	Category string
-	// AssignedTo 非 nil 时只取指派给他的
-	AssignedTo *uuid.UUID
 	// Query 非空时按工单号、标题包含匹配，或提单人在 UserIDs 里
 	Query   string
 	UserIDs []uuid.UUID

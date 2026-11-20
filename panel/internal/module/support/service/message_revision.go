@@ -72,17 +72,10 @@ func (s *Service) mutateMessage(ctx context.Context, in MessageMutationInput, wi
 		if !updated {
 			return ErrMessageVersion
 		}
-		if m.InternalNote {
-			s.rt.Notify(ctx, realtime.TopicTickets, map[string]any{
-				"table": rtTableMessages, "op": realtime.OpUpdate, "id": m.ID.String(),
-			}, realtime.ChannelAdmin())
-		} else {
-			s.rt.Changed(ctx, realtime.TopicTickets, rtTableMessages, realtime.OpUpdate, m.ID, &t.UserID)
-			s.ticketReplied(ctx, t.ID, t.UserID)
-		}
+		s.rt.Changed(ctx, realtime.TopicTickets, rtTableMessages, realtime.OpUpdate, m.ID, &t.UserID)
+		s.ticketReplied(ctx, t.ID, t.UserID)
 		if err := s.writeAudit(ctx, action, ResourceTicket, t.ID, map[string]any{
-			"message_id": m.ID.String(), "version": in.Version + 1,
-			"internal_note": m.InternalNote, "withdrawn": withdraw,
+			"message_id": m.ID.String(), "version": in.Version + 1, "withdrawn": withdraw,
 		}); err != nil {
 			return err
 		}

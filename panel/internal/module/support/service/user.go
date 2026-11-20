@@ -181,7 +181,7 @@ func (s *Service) MyTicket(ctx context.Context, id uuid.UUID) (TicketDetail, err
 	if !ok {
 		return TicketDetail{}, ErrTicketNotFound
 	}
-	ms, err := s.repo.Messages(ctx, id, false)
+	ms, err := s.repo.Messages(ctx, id)
 	if err != nil {
 		return TicketDetail{}, err
 	}

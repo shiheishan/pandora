@@ -10,12 +10,6 @@
   border-color: var(--border-hover);
 }
 
-.composer.note {
-  border-style: dashed;
-  border-color: var(--warn-line);
-  background: var(--warn-soft);
-}
-
 /* 快捷回复行（样稿 .qr） */
 .macros {
   display: flex;

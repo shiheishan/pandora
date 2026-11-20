@@ -68,7 +68,7 @@ describe('幂等：2xx 同键重放与换请求体 409', () => {
     const before = (await api.get(`v1/tickets/${s.ticket_id}`, ticketDetailSchema)).messages.length
     const key = randomUUID()
     const path = `v1/tickets/${s.ticket_id}/reply`
-    const body = { body: '冒烟：幂等首发', internal_note: false }
+    const body = { body: '冒烟：幂等首发' }
     await api.post(path, ticketOk, { body, idempotencyKey: key })
     await api.post(path, ticketOk, { body, idempotencyKey: key })
     const replayed = [...lastHeaders.entries()].reverse().find(([u]) => u.includes(`/${path}`))?.[1].get('Idempotency-Replayed')

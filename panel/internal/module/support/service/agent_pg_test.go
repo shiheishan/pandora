@@ -12,7 +12,7 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
-func TestAgentReplyPublicAndInternal(t *testing.T) {
+func TestAgentReplyPublic(t *testing.T) {
 	e, ctx := newEnv(t)
 	user := e.mkUser(t, ctx, nil)
 	admin := e.mkAdmin(t, ctx, nil)
@@ -23,17 +23,6 @@ func TestAgentReplyPublicAndInternal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: "内部", InternalNote: true}); err != nil {
-		t.Fatal(err)
-	}
-	var fr *time.Time
-	if err := e.row(ctx, `SELECT first_responded_at FROM tickets WHERE id = ?`, tk.ID).Scan(&fr); err != nil {
-		t.Fatal(err)
-	}
-	if fr != nil {
-		t.Fatal("内部备注不应写 first_responded_at")
-	}
-
 	if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: "公开回复"}); err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +34,7 @@ func TestAgentReplyPublicAndInternal(t *testing.T) {
 		t.Fatal("通知主体不对")
 	}
 	var msgID uuid.UUID
-	if err := e.row(ctx, `SELECT id FROM ticket_messages WHERE ticket_id = ? AND internal_note = false AND author_kind = 'agent' ORDER BY created_at DESC LIMIT 1`, tk.ID).Scan(&msgID); err != nil {
+	if err := e.row(ctx, `SELECT id FROM ticket_messages WHERE ticket_id = ? AND author_kind = 'agent' ORDER BY created_at DESC LIMIT 1`, tk.ID).Scan(&msgID); err != nil {
 		t.Fatal(err)
 	}
 	if n.MessageID != msgID {
@@ -89,43 +78,6 @@ func TestAgentReplyNotifierError(t *testing.T) {
 	err = e.svc.AgentReply(e.asAdmin(ctx, admin), AgentReplyInput{TicketID: tk.ID, Body: "公开"})
 	if !errors.Is(err, errDown) {
 		t.Fatalf("应返回 notifier 错误，得到 %v", err)
-	}
-}
-
-func TestAssign(t *testing.T) {
-	e, ctx := newEnv(t)
-	user := e.mkUser(t, ctx, nil)
-	admin := e.mkAdmin(t, ctx, nil)
-	notAdmin := e.mkUser(t, ctx, nil)
-	actx := e.asAdmin(ctx, admin)
-	tk, err := e.svc.Create(asUser(ctx, user), CreateInput{Category: "other", Body: createBody("")})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = e.svc.Assign(actx, AssignInput{TicketID: tk.ID, AssigneeID: &notAdmin})
-	ve := errs.As(err)
-	if ve == nil || ve.Code != errs.ValidationFailed || ve.Fields["assigned_to"] == "" {
-		t.Fatalf("非管理员指派应 422，得到 %v", err)
-	}
-
-	if err := e.svc.Assign(actx, AssignInput{TicketID: tk.ID, AssigneeID: &admin}); err != nil {
-		t.Fatal(err)
-	}
-	d, err := e.svc.AdminTicket(actx, tk.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if d.AssignedTo == nil || *d.AssignedTo != admin || d.AssigneeEmail == nil {
-		t.Fatal("指派信息不对")
-	}
-
-	if err := e.svc.Assign(actx, AssignInput{TicketID: tk.ID, AssigneeID: nil}); err != nil {
-		t.Fatal(err)
-	}
-	d, err = e.svc.AdminTicket(actx, tk.ID)
-	if err != nil || d.AssignedTo != nil {
-		t.Fatalf("取消指派后 AssignedTo 应为 nil: %v %+v", err, d.AssignedTo)
 	}
 }
 
@@ -269,9 +221,6 @@ func TestQueueFiltersAndShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: "内", InternalNote: true}); err != nil {
-		t.Fatal(err)
-	}
 	if err := e.svc.UserReply(uctx, tk.ID, "用户再说话", nil, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -296,11 +245,11 @@ func TestQueueFiltersAndShape(t *testing.T) {
 	}
 	// 最后一条是改状态的系统消息，但未读只看人发的消息（用户 2026-10-14 定）：取到的是用户追问
 	if rows[0].LastMessageAuthorKind != AuthorUser {
-		t.Fatalf("最后非内部、非系统消息应为用户，得到 %q", rows[0].LastMessageAuthorKind)
+		t.Fatalf("最后非系统消息应为用户，得到 %q", rows[0].LastMessageAuthorKind)
 	}
-	// 用户首帖、内部备注、用户追问、改状态系统消息
-	if rows[0].MessageCount != 4 {
-		t.Fatalf("MessageCount 应含内部与系统，得到 %d", rows[0].MessageCount)
+	// 用户首帖、用户追问、改状态系统消息
+	if rows[0].MessageCount != 3 {
+		t.Fatalf("MessageCount 应含系统消息，得到 %d", rows[0].MessageCount)
 	}
 
 	frag := strings.Split(e.users.contacts[user].Email, "@")[0]
@@ -311,12 +260,6 @@ func TestQueueFiltersAndShape(t *testing.T) {
 	rows, _, err = e.svc.Queue(actx, QueueFilter{Query: tk.TicketNo[2:6], Limit: 50})
 	if err != nil || len(rows) == 0 {
 		t.Fatalf("按工单号搜: %v", err)
-	}
-
-	zero := uuid.Nil
-	rows, total, err = e.svc.Queue(actx, QueueFilter{AssignedTo: &zero, Limit: 50})
-	if err != nil || total != 0 || len(rows) != 0 {
-		t.Fatalf("uuid.Nil 指派筛应 0 条 total=%d len=%d", total, len(rows))
 	}
 
 	if err := e.exec(ctx, `UPDATE tickets SET sla_first_response_due = now() - interval '1 hour' WHERE id = ?`, tk2.ID); err != nil {
@@ -409,7 +352,7 @@ func TestQueueRecentAndBodySearch(t *testing.T) {
 	}
 	var msgID uuid.UUID
 	for _, m := range d.Messages {
-		if m.AuthorKind == AuthorAgent && !m.InternalNote {
+		if m.AuthorKind == AuthorAgent {
 			msgID = m.ID
 		}
 	}
@@ -422,7 +365,7 @@ func TestQueueRecentAndBodySearch(t *testing.T) {
 	}
 }
 
-func TestAdminTicketAndAssignees(t *testing.T) {
+func TestAdminTicketAuthorName(t *testing.T) {
 	e, ctx := newEnv(t)
 	user := e.mkUser(t, ctx, nil)
 	an := "管理员显示名"
@@ -432,37 +375,27 @@ func TestAdminTicketAndAssignees(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: "备注", InternalNote: true}); err != nil {
+	if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: "回复"}); err != nil {
 		t.Fatal(err)
 	}
 	d, err := e.svc.AdminTicket(actx, tk.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	seenInternal := false
+	seen := false
 	for _, m := range d.Messages {
-		if m.InternalNote && m.Body == "备注" {
-			seenInternal = true
-		}
-		if m.AuthorKind == AuthorAgent && m.AuthorName != nil && *m.AuthorName != an {
-			t.Fatalf("客服 AuthorName 应为 %q", an)
+		if m.AuthorKind == AuthorAgent {
+			seen = true
+			if m.AuthorName == nil || *m.AuthorName != an {
+				t.Fatalf("客服 AuthorName 应为 %q", an)
+			}
 		}
 	}
-	if !seenInternal {
-		t.Fatal("后台应见内部备注")
+	if !seen {
+		t.Fatal("后台应见客服回复")
 	}
 	_, err = e.svc.AdminTicket(actx, uuid.New())
 	mustCode(t, err, errs.NotFound)
-
-	list, err := e.svc.Assignees(actx)
-	if err != nil || len(list) < 1 {
-		t.Fatal(err)
-	}
-	for i := 1; i < len(list); i++ {
-		if list[i].Email < list[i-1].Email {
-			t.Fatal("Assignees 应按邮箱升序")
-		}
-	}
 }
 
 // 后台详情带提单 IP：从审计 ticket.create 的封存来源解出；没接 SourceIPs 或没有审计时为空串
@@ -494,7 +427,7 @@ func TestAdminTicketCreatedIP(t *testing.T) {
 	}
 }
 
-// 「待处理」= 未解决且最后一条公开消息不是客服发的；内部备注、系统消息不改变它
+// 「待处理」= 未解决且最后一条公开消息不是客服发的；系统消息不改变它
 func TestQueueAwaitingAgent(t *testing.T) {
 	e, ctx := newEnv(t)
 	user := e.mkUser(t, ctx, nil)
@@ -511,22 +444,20 @@ func TestQueueAwaitingAgent(t *testing.T) {
 	replied := mk("replied")  // 客服已回复：不待处理
 	followed := mk("follow")  // 客服回复后用户又说：待处理
 	resolved := mk("resolve") // 已解决：不待处理
-	noted := mk("note")       // 只有内部备注：仍待处理
 
-	reply := func(id uuid.UUID, note bool) {
-		if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: id, Body: "回复内容", InternalNote: note}); err != nil {
+	reply := func(id uuid.UUID) {
+		if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: id, Body: "回复内容"}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	reply(replied.ID, false)
-	reply(followed.ID, false)
+	reply(replied.ID)
+	reply(followed.ID)
 	if err := e.svc.UserReply(uctx, followed.ID, "我又补充一下", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.svc.SetStatus(actx, StatusInput{TicketID: resolved.ID, Status: StatusResolved}); err != nil {
 		t.Fatal(err)
 	}
-	reply(noted.ID, true)
 
 	rows, _, err := e.svc.Queue(actx, QueueFilter{Statuses: []string{StatusOpen}, AwaitingAgent: true, Limit: 100})
 	if err != nil {
@@ -536,7 +467,7 @@ func TestQueueAwaitingAgent(t *testing.T) {
 	for _, r := range rows {
 		got[r.ID] = true
 	}
-	for id, want := range map[uuid.UUID]bool{fresh.ID: true, replied.ID: false, followed.ID: true, resolved.ID: false, noted.ID: true} {
+	for id, want := range map[uuid.UUID]bool{fresh.ID: true, replied.ID: false, followed.ID: true, resolved.ID: false} {
 		if got[id] != want {
 			t.Fatalf("工单 %s 待处理应为 %v，得到 %v", id, want, got[id])
 		}

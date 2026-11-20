@@ -1,11 +1,11 @@
 // Package service 是 support 模块的业务层：门户的提单、我的工单、回复、关闭、撤回；
-// 后台的队列、详情、客服回复与内部备注、指派、改状态、SLA 升级、快捷回复。
+// 后台的队列、详情、客服回复、改状态、SLA 升级、快捷回复（指派与内部备注 2026-11-20 起已删）。
 //
 // 两条必须守住的性质：
 //
-//  1. 内部备注对用户不可见。门户的读取路径一律在 SQL 里带 internal_note = false，不在 Go 里过滤；
-//     门户的消息作者名只给用户自己的显示名，客服一律为 null。
-//  2. SLA 超时自动升级。截止时间建单时按优先级算好，扫描只做「过期且未响应 → escalated」这一件幂等的事。
+//  1. 门户的消息作者名只给用户自己的显示名，客服一律为 null；库里 internal_note 列暂留（线上 0 行），
+//     读路径仍在 SQL 里带 internal_note = false。
+//  2. SLA 超时自动升级。截止时间建单时按优先级算好，扫描只做「过期且未响应 → 升级」这一件幂等的事。
 //
 // 工单正文可能含用户隐私：审计只记 id、状态、计数，不记正文、标题、撤回说明、改状态原因。
 // 状态转换走转换表（CanTransition）加 WHERE status = 旧状态（docs/architecture.md 第 5.4 节）。
@@ -64,8 +64,8 @@ type store interface {
 	UserTickets(ctx context.Context, userID uuid.UUID, limit int) ([]repo.TicketRow, error)
 	// Queue 后台队列：升级的最前，再按优先级（urgent→low）、建单时间、id；统计数全部消息。返回本页与总数。
 	Queue(ctx context.Context, f repo.QueueFilter) ([]repo.TicketRow, int64, error)
-	// Messages 一张工单的消息，按 created_at、id 升序；includeInternal 为 false 时 SQL 里排除内部备注。
-	Messages(ctx context.Context, ticketID uuid.UUID, includeInternal bool) ([]model.Message, error)
+	// Messages 一张工单的消息，按 created_at、id 升序。
+	Messages(ctx context.Context, ticketID uuid.UUID) ([]model.Message, error)
 	MessageRevisionByID(ctx context.Context, ticketID, messageID uuid.UUID) (model.Message, repo.MessageRevision, bool, error)
 	UpdateMessageRevision(ctx context.Context, ticketID, messageID, actor uuid.UUID, body string, withdrawn bool, version int) (bool, error)
 	// EscalateOverdue 把首次响应超时、未响应、未解决未关闭、从没升级过的工单（最多 limit 张，FOR UPDATE SKIP LOCKED）
@@ -110,14 +110,6 @@ type Users interface {
 	IDsByEmail(ctx context.Context, q string, limit int) ([]uuid.UUID, error)
 	// DeletedUserIDs 这些用户里已注销的（附件对账用）。
 	DeletedUserIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
-}
-
-// Admins 是管理员名单（属 auth）；*authsvc.Service 直接满足。可指派的客服就是可登录的管理员。
-type Admins interface {
-	// ActiveAdminIDs 返回在名单里且账号 active 的管理员。
-	ActiveAdminIDs(ctx context.Context) ([]uuid.UUID, error)
-	// IsActiveAdmin 报告该用户此刻是不是可登录的管理员。
-	IsActiveAdmin(ctx context.Context, userID uuid.UUID) (bool, error)
 }
 
 // Orders 校验门户用户关联的订单（属 order），由 app 装配适配器实现。
@@ -189,7 +181,6 @@ type Service struct {
 	audit         auditWriter
 	idem          idempotency
 	users         Users
-	admins        Admins
 	orders        Orders
 	plans         PlanNames
 	ips           SourceIPs
@@ -207,20 +198,19 @@ type Service struct {
 	alertBytes int64
 }
 
-// New 构造 support service。users 是 identity service，admins 是 auth service。
-func New(r *repo.Repo, txm *tx.Manager, audit *auditsvc.Service, idem *idemsvc.Service, users Users, admins Admins) *Service {
-	return newService(r, txm, audit, idem, users, admins)
+// New 构造 support service。users 是 identity service。
+func New(r *repo.Repo, txm *tx.Manager, audit *auditsvc.Service, idem *idemsvc.Service, users Users) *Service {
+	return newService(r, txm, audit, idem, users)
 }
 
 // newService 是 New 的接口版本，单测用假实现。
-func newService(r store, txm txRunner, audit auditWriter, idem idempotency, users Users, admins Admins) *Service {
+func newService(r store, txm txRunner, audit auditWriter, idem idempotency, users Users) *Service {
 	return &Service{
 		repo:       r,
 		tx:         txm,
 		audit:      audit,
 		idem:       idem,
 		users:      users,
-		admins:     admins,
 		imgSlots:   make(chan struct{}, decodeSlots),
 		imgWait:    decodeWait,
 		alertBytes: AttachmentAlertBytes,

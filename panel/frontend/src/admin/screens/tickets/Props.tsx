@@ -26,10 +26,6 @@ export function Props({ t, controls, userHref, orderHref }: { t: TicketDetail; c
         </div>
       </div>
       <div className={css.pr}>
-        <span>指派</span>
-        <div className={css.fieldBox}>{controls.assign}</div>
-      </div>
-      <div className={css.pr}>
         <span>优先级</span>
         <div className={css.v}>
           <i className={`${css.pd} ${css[`pd_${t.priority}`]}`} />

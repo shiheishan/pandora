@@ -30,13 +30,9 @@ func buildQueueWhere(f QueueFilter) (string, []any) {
 		parts = append(parts, "t.category = ?")
 		args = append(args, f.Category)
 	}
-	if f.AssignedTo != nil {
-		parts = append(parts, "t.assigned_to = ?")
-		args = append(args, *f.AssignedTo)
-	}
 	if f.Query != "" {
 		pat := db.ContainsPattern(f.Query)
-		// 正文取当前展示的版本（编辑后的新正文；撤回的不参与），内部备注客服自己可搜
+		// 正文取当前展示的版本（编辑后的新正文；撤回的不参与）
 		q := "(t.ticket_no ILIKE ? ESCAPE '\\' OR t.subject ILIKE ? ESCAPE '\\'" +
 			" OR EXISTS (SELECT 1 FROM ticket_messages m LEFT JOIN ticket_message_revisions r ON r.message_id = m.id" +
 			" WHERE m.ticket_id = t.id AND coalesce(r.withdrawn, false) = false AND coalesce(r.body, m.body) ILIKE ? ESCAPE '\\')"

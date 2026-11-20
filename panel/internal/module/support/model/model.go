@@ -16,7 +16,6 @@ type Ticket struct {
 	Category            string     `gorm:"column:category"`
 	Priority            string     `gorm:"column:priority"`
 	Status              string     `gorm:"column:status"`
-	AssignedTo          *uuid.UUID `gorm:"column:assigned_to;type:uuid"`
 	RelatedOrderID      *uuid.UUID `gorm:"column:related_order_id;type:uuid"`
 	RelatedOrderNo      *string    `gorm:"column:related_order_no"`
 	SLAFirstResponseDue time.Time  `gorm:"column:sla_first_response_due"`
@@ -36,16 +35,15 @@ func (Ticket) TableName() string { return "tickets" }
 
 // Message 是 ticket_messages 表的一行（只追加）。
 type Message struct {
-	ID           uuid.UUID  `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
-	TicketID     uuid.UUID  `gorm:"column:ticket_id;type:uuid"`
-	AuthorID     *uuid.UUID `gorm:"column:author_id;type:uuid"`
-	AuthorKind   string     `gorm:"column:author_kind"`
-	Body         string     `gorm:"column:body"`
-	InternalNote bool       `gorm:"column:internal_note"`
-	CreatedAt    time.Time  `gorm:"column:created_at;autoCreateTime"`
-	Edited       bool       `gorm:"column:edited;->;-:migration"`
-	Withdrawn    bool       `gorm:"column:withdrawn;->;-:migration"`
-	Version      int        `gorm:"column:version;->;-:migration"`
+	ID         uuid.UUID  `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`
+	TicketID   uuid.UUID  `gorm:"column:ticket_id;type:uuid"`
+	AuthorID   *uuid.UUID `gorm:"column:author_id;type:uuid"`
+	AuthorKind string     `gorm:"column:author_kind"`
+	Body       string     `gorm:"column:body"`
+	CreatedAt  time.Time  `gorm:"column:created_at;autoCreateTime"`
+	Edited     bool       `gorm:"column:edited;->;-:migration"`
+	Withdrawn  bool       `gorm:"column:withdrawn;->;-:migration"`
+	Version    int        `gorm:"column:version;->;-:migration"`
 }
 
 // TableName 固定表名。

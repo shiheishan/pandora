@@ -38,14 +38,12 @@ const ticketSchema = z.object({
   resolved_at: time.nullable(),
   user_id: z.string(),
   user_email: z.string(),
-  assigned_to: z.string().optional(),
-  assignee_email: z.string().optional(),
   sla_first_response_due: time,
   sla_resolution_due: time,
   first_responded_at: time.optional(),
   escalated_at: time.optional(),
   sla_breached: z.boolean().optional(),
-  // R60：队列行有，最后一条非内部备注消息的作者；为 user 时加粗（代替已读表）
+  // R60：队列行有，最后一条非系统消息的作者；为 user 时加粗（代替已读表）
   last_message_author_kind: z.enum(['user', 'agent', 'system']).optional(),
   // R60 / R118：队列与详情都有，当前订阅在用时的套餐名；没有在用订阅时整个键不返回
   user_active_plan: z.string().optional(),
@@ -77,7 +75,6 @@ const messageSchema = z.object({
   version: z.number().int().positive(),
   // Go 里恒在（没有图为空数组）
   attachments: z.array(attachmentSchema),
-  internal_note: z.literal(true).optional(),
   created_at: time,
 })
 
@@ -95,10 +92,6 @@ export const queueSchema = z.object({ tickets: z.array(ticketSchema), total: cou
 export type Ticket = z.output<typeof ticketSchema>
 export type TicketDetail = z.output<typeof ticketDetailSchema>
 export type Message = z.output<typeof messageSchema>
-
-const assigneeSchema = z.object({ id: z.string(), email: z.string(), display_name: z.string().optional() })
-export const assigneesSchema = z.object({ assignees: z.array(assigneeSchema) })
-export type Assignee = z.output<typeof assigneeSchema>
 
 const macroSchema = z.object({ id: z.string(), title: z.string(), body: z.string(), sort_order: z.number().int(), updated_at: time })
 export const macrosSchema = z.object({ macros: z.array(macroSchema) })
@@ -118,7 +111,6 @@ const QUEUE_PAGE = 25
 /** 队列筛选（已映射成后端 query，见 model.queueParams） */
 export interface QueueParams {
   status?: string
-  assigned_to?: string
   breached?: '1'
   /** 待处理：未解决且最后一条公开消息不是客服发的 */
   awaiting_agent?: '1'
@@ -181,15 +173,6 @@ export function useTicketImage(ticketId: string, attachmentId: string, thumb: bo
       }),
     staleTime: Infinity,
     gcTime: 10 * 60_000,
-  })
-}
-
-export function useAssignees() {
-  const api = useApi()
-  return useQuery({
-    queryKey: [...TK, 'assignees'],
-    queryFn: ({ signal }) => api.get('v1/tickets/assignees', assigneesSchema, { signal }).then((r) => r.assignees),
-    staleTime: 5 * 60_000,
   })
 }
 

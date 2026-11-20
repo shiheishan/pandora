@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # 工单端到端（support 模块）：
 #   1. 门户建单、分类推导优先级、校验；后台队列与回复；状态流转（open → pending_user → pending_agent → resolved → 重开 → closed）。
-#   2. OPS-001 核心：内部备注对用户不可见（详情、列表 message_count）；客服可见；库 CHECK 拒绝用户写 internal_note。
-#   3. 越权隔离（他人工单 404）；SLA 首次响应超时升级（含 worker 可能抢先扫描的幂等）；未结工单上限 5；指派与审计。
+#   2. 内部备注与指派已删除：回复带 internal_note 回 400，assign 路由 404。
+#   3. 越权隔离（他人工单 404）；SLA 首次响应超时升级（含 worker 可能抢先扫描的幂等）；未结工单上限 5；审计。
 #
-# 共 9 段（1 账号 → 9 指派与审计）；路由为 $PUB/v1/support/* 与 $ADM/v1/tickets/*。
+# 共 9 段（1 账号 → 9 审计）；路由为 $PUB/v1/support/* 与 $ADM/v1/tickets/*。
 #
 # 断言口径：
 #   - 管理员在 users 表（00006_auth.sql），口令来自环境变量。
@@ -16,7 +16,6 @@
 # 仍用 SQL 的步骤及原因：
 #   - 读 status / first_responded_at / resolved_at / 未结数：比多轮 HTTP 更快、与 service 落库语义一致。
 #   - SLA 把 sla_first_response_due 拨到过去：无对外「改 SLA」接口，仅 e2e 夹具。
-#   - INSERT 违反 ticket_messages_internal_only_from_staff：验证库约束，API 层测不到。
 #   - 审计条数、用户 id：登录响应没有 user_id，按邮箱查 users。
 #
 # 会建用户与工单，只许一次性库：SUPPORT_E2E_DISPOSABLE=YES_DELETE_FIXTURES，库名带独立 test/e2e 段。
@@ -127,50 +126,27 @@ FOUND=$(echo "$Q" | jqr "['tickets'][0]['ticket_no']")
 UEMAIL=$(echo "$Q" | jqr "['tickets'][0]['user_email']")
 [ "$FOUND" = "$TNO" ] && ok "客服队列可检索到该工单，提单人 $UEMAIL" || bad "队列检索失败" "$Q"
 
-R=$(curl -s -X POST "$ADM/v1/tickets/$TID/reply" -H "$AH" -H "$(idem agent-internal-note)" -H 'Content-Type: application/json' \
-  -d "{\"body\":\"$SECRET\",\"internal_note\":true}")
-[ "$(echo "$R" | jqr "['ok']")" = "True" ] && ok "客服已写入内部备注（internal_note）" || bad "写内部备注失败" "$R"
-
-ST=$("$PSQL" -X -qAtc "SELECT status FROM tickets WHERE id='$TID'" | tr -d '[:space:]')
-FR=$("$PSQL" -X -qAtc "SELECT coalesce(first_responded_at::text,'null') FROM tickets WHERE id='$TID'" | tr -d '[:space:]')
-[ "$ST" = "open" ] && ok "内部备注未改变工单状态（仍为 open）" || bad "内部备注改了状态" "$ST"
-[ "$FR" = "null" ] && ok "内部备注不计入首次响应" || bad "内部备注被计为首次响应" "$FR"
-
 curl -s -X POST "$ADM/v1/tickets/$TID/reply" -H "$AH" -H "$(idem agent-public-reply)" -H 'Content-Type: application/json' \
-  -d '{"body":"您好，已收到反馈，正在排查香港节点，请稍候。","internal_note":false}' >/dev/null
+  -d '{"body":"您好，已收到反馈，正在排查香港节点，请稍候。"}' >/dev/null
 ST=$("$PSQL" -X -qAtc "SELECT status FROM tickets WHERE id='$TID'" | tr -d '[:space:]')
 FR=$("$PSQL" -X -qAtc "SELECT coalesce(first_responded_at::text,'null') FROM tickets WHERE id='$TID'" | tr -d '[:space:]')
 [ "$ST" = "open" ] && ok "对外回复后状态仍是未解决（open）" || bad "状态异常" "$ST"
 [ "$FR" != "null" ] && ok "首次响应时间已记录" || bad "首次响应未记录" ""
 
 #-------------------------------------------------------------------------------
-sec "4. OPS-001 内部备注对用户不可见（核心）"
+sec "4. 内部备注与指派已删除"
+
+C=$(code -X POST "$ADM/v1/tickets/$TID/reply" -H "$AH" -H "$(idem agent-internal-note)" -H 'Content-Type: application/json' \
+  -d "{\"body\":\"$SECRET\",\"internal_note\":true}")
+[ "$C" = 400 ] && ok "回复不再收 internal_note（400）" || bad "internal_note 仍被接受" "HTTP $C"
+
+C=$(code -X POST "$ADM/v1/tickets/$TID/assign" -H "$AH" -H "$(idem assign-gone)" -H 'Content-Type: application/json' -d '{"assigned_to":"x"}')
+[ "$C" = 404 ] && ok "指派接口已删（404）" || bad "指派接口还在" "HTTP $C"
 
 DETAIL=$(curl -s "$PUB/v1/support/tickets/$TID" -H "$UH")
 echo "$DETAIL" | grep -qF "$SECRET" \
-  && bad "内部备注泄露给了用户！" "$DETAIL" \
-  || ok "用户详情接口不含内部备注内容"
-
-echo "$DETAIL" | grep -q '"internal_note":true' \
-  && bad "用户看到了 internal_note=true 的消息" "" \
-  || ok "用户消息列表中没有任何内部备注标记"
-
-UCOUNT=$(curl -s "$PUB/v1/support/tickets" -H "$UH" | python3 -c "
-import sys,json
-for t in json.load(sys.stdin)['tickets']:
-    if t['ticket_no']=='$TNO': print(t['message_count']); break" 2>/dev/null)
-DBALL=$("$PSQL" -X -qAtc "SELECT count(*) FROM ticket_messages WHERE ticket_id='$TID'" | tr -d '[:space:]')
-DBPUB=$("$PSQL" -X -qAtc "SELECT count(*) FROM ticket_messages WHERE ticket_id='$TID' AND internal_note=false" | tr -d '[:space:]')
-[ "$UCOUNT" = "$DBPUB" ] && [ "$DBALL" -gt "$DBPUB" ] \
-  && ok "用户侧 message_count=$UCOUNT，库内公开 $DBPUB / 全部 $DBALL" \
-  || bad "消息计数不符" "用户看到 $UCOUNT，公开 $DBPUB，全部 $DBALL"
-
-ADETAIL=$(curl -s "$ADM/v1/tickets/$TID" -H "$AH")
-echo "$ADETAIL" | grep -qF "$SECRET" && ok "客服详情接口可见内部备注" || bad "客服看不到内部备注" ""
-
-CHK=$("$PSQL" -X -qAtc "INSERT INTO ticket_messages (ticket_id, author_id, author_kind, body, internal_note)
-  VALUES ('$TID', '$UID_', 'user', '偷写', true)" 2>&1 | grep -c ticket_messages_internal_only_from_staff || true)
-[ "${CHK:-0}" -ge 1 ] && ok "数据库 CHECK 拒绝用户身份写 internal_note" || bad "数据库层未拦截" "$CHK"
+  && bad "被拒的备注内容出现在用户详情里" "$DETAIL" \
+  || ok "用户详情接口不含被拒的备注内容"
 
 #-------------------------------------------------------------------------------
 sec "5. 越权隔离"
@@ -264,26 +240,14 @@ C=$(code -X POST "$PUB/v1/support/tickets" -H "$UH" -H "$(idem create-over-limit
 [ "$C" = 409 ] && ok "未结达 5 后拒绝新建（当前未结 $OPENN，409）" || bad "上限未生效" "HTTP $C，未结 $OPENN"
 
 #-------------------------------------------------------------------------------
-sec "9. 指派与审计"
+sec "9. 审计"
 
-OUID=$("$PSQL" -X -qAtc "SELECT id FROM users WHERE email='$OE'" | tr -d '[:space:]')
-C=$(code -X POST "$ADM/v1/tickets/$T2/assign" -H "$AH" -H "$(idem assign-invalid)" -H 'Content-Type: application/json' \
-  -d "{\"assigned_to\":\"$OUID\"}")
-[ "$C" = 422 ] && ok "不能指派给非管理员（422）" || bad "指派校验未生效" "HTTP $C"
-
-AUID=$(curl -s "$ADM/v1/me" -H "$AH" | jqr "['user_id']")
-[ -z "$AUID" ] && AUID=$("$PSQL" -X -qAtc "SELECT id FROM users WHERE email='$ADMIN_EMAIL'" | tr -d '[:space:]')
-curl -s -X POST "$ADM/v1/tickets/$T2/assign" -H "$AH" -H "$(idem assign-admin)" -H 'Content-Type: application/json' \
-  -d "{\"assigned_to\":\"$AUID\"}" >/dev/null
-ASG=$("$PSQL" -X -qAtc "SELECT assigned_to FROM tickets WHERE id='$T2'" | tr -d '[:space:]')
-[ "$ASG" = "$AUID" ] && ok "已指派给管理员" || bad "指派失败" "$ASG"
-
-# TID：create, internal_note, reply×3, status_change, close；T2：create, sla_escalate, assign → 至少 10
+# TID：create, reply×3, status_change, close；T2：create, sla_escalate → 至少 8
 NA=$("$PSQL" -X -qAtc "SELECT count(*) FROM audit_events WHERE action IN (
-  'ticket.create','ticket.assign','ticket.status_change','ticket.close',
-  'ticket.reply','ticket.internal_note','ticket.sla_escalate'
+  'ticket.create','ticket.status_change','ticket.close',
+  'ticket.reply','ticket.sla_escalate'
 ) AND resource_id IN ('$TID','$T2')" | tr -d '[:space:]')
-[ "${NA:-0}" -ge 10 ] && ok "本脚本 TID/T2 审计 $NA 条" || bad "审计不足" "count=$NA（期望≥10）"
+[ "${NA:-0}" -ge 8 ] && ok "本脚本 TID/T2 审计 $NA 条" || bad "审计不足" "count=$NA（期望≥8）"
 
 #-------------------------------------------------------------------------------
 echo

@@ -88,7 +88,7 @@ func (s *rtStore) Queue(context.Context, repo.QueueFilter) ([]repo.TicketRow, in
 	return []repo.TicketRow{}, 0, nil
 }
 
-func (s *rtStore) Messages(context.Context, uuid.UUID, bool) ([]model.Message, error) {
+func (s *rtStore) Messages(context.Context, uuid.UUID) ([]model.Message, error) {
 	return []model.Message{}, nil
 }
 
@@ -128,7 +128,7 @@ func (s *rtStore) DeleteMacro(context.Context, uuid.UUID) (string, bool, error) 
 func (s *rtStore) LastPublicAuthorKind(_ context.Context, ticketID uuid.UUID) (string, bool, error) {
 	for i := len(s.msgs) - 1; i >= 0; i-- {
 		m := s.msgs[i]
-		if m.TicketID == ticketID && !m.InternalNote && m.AuthorKind != AuthorSystem {
+		if m.TicketID == ticketID && m.AuthorKind != AuthorSystem {
 			return m.AuthorKind, true, nil
 		}
 	}
@@ -152,9 +152,7 @@ func newRTService(t *testing.T) (*Service, *rtStore, *rtSpy, uuid.UUID, uuid.UUI
 	user := uuid.New()
 	admin := uuid.New()
 	st := &rtStore{tickets: map[uuid.UUID]model.Ticket{}}
-	admins := &fakeAdmins{admins: map[uuid.UUID]bool{}}
-	admins.add(admin)
-	svc := newService(st, rtTx{}, rtAudit{}, nil, &fakeUsers{contacts: map[uuid.UUID]identitysvc.Contact{}}, admins)
+	svc := newService(st, rtTx{}, rtAudit{}, nil, &fakeUsers{contacts: map[uuid.UUID]identitysvc.Contact{}})
 	svc.UseReplyNotifier(&fakeNotifier{})
 	pub, spy := newRTSpy(t, realtime.ChannelUser(user), realtime.ChannelAdmin(), realtime.ChannelPublic())
 	svc.UseRealtime(pub)
@@ -231,7 +229,7 @@ func TestRealtimeAgentReplyPublic(t *testing.T) {
 	}
 
 	if err := svc.AgentReply(actx, AgentReplyInput{
-		TicketID: tid, Body: createBody("agent"), InternalNote: false,
+		TicketID: tid, Body: createBody("agent"),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -242,27 +240,6 @@ func TestRealtimeAgentReplyPublic(t *testing.T) {
 	spy.expect(t, chUser, realtime.TopicTickets, map[string]any{
 		"table": "ticket_messages", "op": realtime.OpInsert,
 	})
-}
-
-func TestRealtimeAgentInternalNote(t *testing.T) {
-	svc, st, spy, user, admin := newRTService(t)
-	actx := rtAdminCtx(admin)
-	chUser := realtime.ChannelUser(user)
-	chAdmin := realtime.ChannelAdmin()
-	tid := uuid.New()
-	st.tickets[tid] = model.Ticket{
-		ID: tid, UserID: user, Status: StatusOpen, TicketNo: "T-TEST", Subject: "测试",
-	}
-
-	if err := svc.AgentReply(actx, AgentReplyInput{
-		TicketID: tid, Body: createBody("note"), InternalNote: true,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	spy.expect(t, chAdmin, realtime.TopicTickets, map[string]any{
-		"table": "ticket_messages", "op": realtime.OpInsert,
-	})
-	spy.expectNoneOn(t, chUser, 300*time.Millisecond)
 }
 
 func TestRealtimeEscalate(t *testing.T) {

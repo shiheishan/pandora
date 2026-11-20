@@ -50,13 +50,11 @@ const (
 const (
 	ActionCreate          = "ticket.create"
 	ActionReply           = "ticket.reply"
-	ActionInternalNote    = "ticket.internal_note"
 	ActionClose           = "ticket.close"
 	ActionAutoClose       = "ticket.auto_closed"
 	ActionWithdraw        = "ticket.withdraw"
 	ActionMessageEdit     = "ticket.message_edit"
 	ActionMessageWithdraw = "ticket.message_withdraw"
-	ActionAssign          = "ticket.assign"
 	ActionStatusChange    = "ticket.status_change"
 	ActionSLAEscalate     = "ticket.sla_escalate"
 	ActionMacroSaved      = "ticket_macro.saved"
@@ -127,8 +125,6 @@ type Ticket struct {
 	// 后台
 	UserID              uuid.UUID
 	UserEmail           string
-	AssignedTo          *uuid.UUID
-	AssigneeEmail       *string
 	SLAFirstResponseDue time.Time
 	SLAResolutionDue    time.Time
 	FirstRespondedAt    *time.Time
@@ -148,13 +144,12 @@ type Message struct {
 	ID         uuid.UUID
 	AuthorKind string
 	// AuthorName 门户：用户消息是用户自己的显示名，客服与系统为 nil；后台：作者的显示名
-	AuthorName   *string
-	Edited       bool
-	Withdrawn    bool
-	Version      int
-	Body         string
-	InternalNote bool
-	CreatedAt    time.Time
+	AuthorName *string
+	Edited     bool
+	Withdrawn  bool
+	Version    int
+	Body       string
+	CreatedAt  time.Time
 	// Attachments 是随这条消息发出的图片（永不为 nil）
 	Attachments []Attachment
 }
@@ -165,13 +160,6 @@ type TicketDetail struct {
 	Messages []Message
 	// ReplyBlocked 门户：开了「须等客服回复」且最后一条公开消息是用户自己的，回复框要禁用（只门户详情填）
 	ReplyBlocked bool
-}
-
-// Assignee 是可指派的客服（可登录的管理员）。
-type Assignee struct {
-	ID          uuid.UUID
-	Email       string
-	DisplayName *string
 }
 
 // Macro 是一条快捷回复。
@@ -207,11 +195,9 @@ type CreateInput struct {
 
 // QueueFilter 是后台队列的筛选。
 type QueueFilter struct {
-	Statuses []string
-	Priority string
-	Category string
-	// AssignedTo 非 nil 时只取指派给他的（uuid.Nil 什么也匹配不到）
-	AssignedTo   *uuid.UUID
+	Statuses     []string
+	Priority     string
+	Category     string
 	Query        string
 	OnlyBreached bool
 	// AwaitingAgent 只取未解决且等客服处理的（前端「待处理」，handler 的 awaiting_agent=1）
@@ -227,11 +213,10 @@ const (
 	SourceTelegram = "telegram"
 )
 
-// AgentReplyInput 是客服回复或内部备注。
+// AgentReplyInput 是客服回复。
 type AgentReplyInput struct {
-	TicketID     uuid.UUID
-	Body         string
-	InternalNote bool
+	TicketID uuid.UUID
+	Body     string
 	// AttachmentIDs 是这位客服传在这张工单上、还没发出的图片（AdminUploadAttachment 上传的）
 	AttachmentIDs []uuid.UUID
 	// Source 是回复来源：空串是后台，"telegram" 是在 Telegram 管理员群组里回复；非空时写进审计 data 的 via
@@ -253,13 +238,6 @@ type MessageWithdrawInput struct {
 	MessageID uuid.UUID
 	Version   int
 	Reply     ReplyFunc
-}
-
-// AssignInput 是指派；AssigneeID 为 nil 表示取消指派。
-type AssignInput struct {
-	TicketID   uuid.UUID
-	AssigneeID *uuid.UUID
-	Reply      ReplyFunc
 }
 
 // StatusInput 是客服改状态；Reason 可空。

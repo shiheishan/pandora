@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { queueSchema } from './api'
-import { assigneeOptions, CLOSED_REASON_LABELS, dayLabel, isFilter, messageTime, messageView, queueParams, shortNo, slaLines, STATUS_OPTIONS, statusView, systemText, waitLabel } from './model'
+import { CLOSED_REASON_LABELS, dayLabel, isFilter, messageTime, messageView, queueParams, shortNo, slaLines, STATUS_OPTIONS, statusView, systemText, waitLabel } from './model'
 
 const NOW = new Date('2026-09-24T12:00:00')
 const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString()
@@ -8,26 +8,22 @@ const later = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000).to
 
 describe('分段筛选 → 后端 query', () => {
   it('按契约映射，搜索词去空白后带上', () => {
-    expect(queueParams('active', 'me', '')).toEqual({ status: 'open' })
-    expect(queueParams('todo', 'me', '')).toEqual({ status: 'open', awaiting_agent: '1' })
-    expect(queueParams('mine', 'u-1', '')).toEqual({ status: 'open', assigned_to: 'u-1' })
-    expect(queueParams('breached', 'me', '')).toEqual({ breached: '1' })
-    expect(queueParams('resolved', 'me', '')).toEqual({ status: 'resolved', sort: 'recent' })
-    expect(queueParams('all', 'me', '')).toEqual({ sort: 'recent' })
+    expect(queueParams('active', '')).toEqual({ status: 'open' })
+    expect(queueParams('todo', '')).toEqual({ status: 'open', awaiting_agent: '1' })
+    expect(queueParams('breached', '')).toEqual({ breached: '1' })
+    expect(queueParams('resolved', '')).toEqual({ status: 'resolved', sort: 'recent' })
+    expect(queueParams('all', '')).toEqual({ sort: 'recent' })
   })
 
   it('搜索跨所有状态：不带页签的状态条件，按最近动过排序，词去空白', () => {
-    for (const f of ['active', 'todo', 'mine', 'breached', 'resolved', 'all'] as const) {
-      expect(queueParams(f, 'u-1', '  TK2026 ')).toEqual({ q: 'TK2026', sort: 'recent' })
+    for (const f of ['active', 'todo', 'breached', 'resolved', 'all'] as const) {
+      expect(queueParams(f, '  TK2026 ')).toEqual({ q: 'TK2026', sort: 'recent' })
     }
   })
 
-  it('「我的」在拿不到自己 id 时不退化成全部未解决', () => {
-    expect(queueParams('mine', undefined, '').assigned_to).toBe('-')
-  })
-
   it('地址里的筛选值只认已知的', () => {
-    expect(isFilter('mine')).toBe(true)
+    expect(isFilter('todo')).toBe(true)
+    expect(isFilter('mine')).toBe(false)
     expect(isFilter('open')).toBe(false)
     expect(isFilter(null)).toBe(false)
   })
@@ -79,10 +75,10 @@ describe('等待时长与 SLA', () => {
 describe('消息', () => {
   const base = { edited: false, withdrawn: false, version: 1, id: 'm', body: 'x', attachments: [], created_at: ago(5) }
 
-  it('发言人：author_name ?? (user ? 用户邮箱 : 客服)；备注与系统单独成类', () => {
+  it('发言人：author_name ?? (user ? 用户邮箱 : 客服)；系统单独成类', () => {
     expect(messageView({ ...base, author_kind: 'user', author_name: null }, 'a@b.c', NOW)).toEqual({ kind: 'user', who: 'a@b.c', at: '11:55' })
     expect(messageView({ ...base, author_kind: 'agent', author_name: null }, 'a@b.c', NOW).who).toBe('客服')
-    expect(messageView({ ...base, author_kind: 'agent', author_name: '林舟', internal_note: true }, 'a@b.c', NOW)).toMatchObject({ kind: 'note', who: '林舟' })
+    expect(messageView({ ...base, author_kind: 'agent', author_name: '林舟' }, 'a@b.c', NOW)).toMatchObject({ kind: 'agent', who: '林舟' })
     expect(messageView({ ...base, author_kind: 'system', author_name: null }, 'a@b.c', NOW).kind).toBe('system')
   })
 
@@ -105,21 +101,6 @@ describe('消息', () => {
     expect(messageTime('2026-09-24T09:05:00', NOW)).toBe('09:05')
     expect(messageTime('2026-09-22T11:20:00', NOW)).toBe('09-22 11:20')
     expect(messageTime('2025-12-31T23:59:00', NOW)).toBe('2025-12-31 23:59')
-  })
-})
-
-describe('指派下拉', () => {
-  it('display_name ?? email；当前指派人不在目录里也能显示', () => {
-    const list = [
-      { id: 'a', email: 'zhou@x', display_name: '周敏' },
-      { id: 'b', email: 'night@x' },
-    ]
-    expect(assigneeOptions(list, {})).toEqual([
-      { value: '', label: '未指派' },
-      { value: 'a', label: '周敏' },
-      { value: 'b', label: 'night@x' },
-    ])
-    expect(assigneeOptions(list, { id: 'gone', email: 'old@x' }).at(-1)).toEqual({ value: 'gone', label: 'old@x（已不可指派）' })
   })
 })
 

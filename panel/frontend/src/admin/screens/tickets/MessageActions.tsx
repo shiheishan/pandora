@@ -41,7 +41,7 @@ export function MessageActions({ ticketId, message }: { ticketId: string; messag
   return <>
     <Button size="sm" variant="secondary" onClick={() => open('edit')}>编辑</Button>
     <Button size="sm" variant="secondary" onClick={() => open('withdraw')}>撤回</Button>
-    <Modal open={mode === 'edit'} onClose={() => setMode(null)} title={message.internal_note ? '编辑内部备注' : '编辑客服消息'} size="md" dismissible={!busy}
+    <Modal open={mode === 'edit'} onClose={() => setMode(null)} title="编辑客服消息" size="md" dismissible={!busy}
       actions={<><Button size="dialog" disabled={busy} onClick={() => setMode(null)}>取消</Button><Button size="dialog" variant="primary" busy={busy} onClick={() => void submit()}>保存修改</Button></>}>
       <TextArea label="消息内容" rows={6} value={body} error={error} onChange={(e) => { setBody(e.target.value); setError(undefined) }} />
     </Modal>

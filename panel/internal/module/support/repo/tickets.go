@@ -26,14 +26,13 @@ func (r *Repo) MessageRevisionByID(ctx context.Context, ticketID, messageID uuid
 		AuthorID          *uuid.UUID `gorm:"column:author_id"`
 		AuthorKind        string     `gorm:"column:author_kind"`
 		Body              string     `gorm:"column:body"`
-		InternalNote      bool       `gorm:"column:internal_note"`
 		CreatedAt         time.Time  `gorm:"column:created_at"`
 		RevisionBody      *string    `gorm:"column:revision_body"`
 		RevisionWithdrawn *bool      `gorm:"column:revision_withdrawn"`
 		RevisionVersion   *int       `gorm:"column:revision_version"`
 	}
 	res := r.d.Conn(ctx).Raw(`
-SELECT m.id, m.ticket_id, m.author_id, m.author_kind, m.body, m.internal_note, m.created_at,
+SELECT m.id, m.ticket_id, m.author_id, m.author_kind, m.body, m.created_at,
        r.body AS revision_body, r.withdrawn AS revision_withdrawn, r.version AS revision_version
   FROM ticket_messages m
   LEFT JOIN ticket_message_revisions r ON r.message_id = m.id
@@ -44,7 +43,7 @@ SELECT m.id, m.ticket_id, m.author_id, m.author_kind, m.body, m.internal_note, m
 	if res.RowsAffected == 0 {
 		return model.Message{}, MessageRevision{}, false, nil
 	}
-	msg := model.Message{ID: row.ID, TicketID: row.TicketID, AuthorID: row.AuthorID, AuthorKind: row.AuthorKind, Body: row.Body, InternalNote: row.InternalNote, CreatedAt: row.CreatedAt}
+	msg := model.Message{ID: row.ID, TicketID: row.TicketID, AuthorID: row.AuthorID, AuthorKind: row.AuthorKind, Body: row.Body, CreatedAt: row.CreatedAt}
 	rev := MessageRevision{MessageID: row.ID, Body: row.Body, Version: 1}
 	if row.RevisionBody != nil {
 		rev.Body = *row.RevisionBody
@@ -154,14 +153,12 @@ func (r *Repo) CountOpenTickets(ctx context.Context, userID uuid.UUID) (int64, e
 	return n, mapErr(err)
 }
 
-// Messages 一张工单的消息，按 created_at、id 升序；includeInternal 为 false 时 SQL 里排除内部备注。
-func (r *Repo) Messages(ctx context.Context, ticketID uuid.UUID, includeInternal bool) ([]model.Message, error) {
+// Messages 一张工单的消息，按 created_at、id 升序。内部备注功能已删（2026-11-20），
+// 库里 internal_note 列暂留（线上 0 行），读路径仍排除它们，免得将来有残留行被用户看到。
+func (r *Repo) Messages(ctx context.Context, ticketID uuid.UUID) ([]model.Message, error) {
 	conn := r.d.Conn(ctx).Table("ticket_messages AS m").
-		Select("m.id, m.ticket_id, m.author_id, m.author_kind, m.internal_note, m.created_at, CASE WHEN coalesce(r.withdrawn, false) THEN '' ELSE coalesce(r.body, m.body) END AS body, (r.message_id IS NOT NULL AND NOT r.withdrawn) AS edited, coalesce(r.withdrawn, false) AS withdrawn, coalesce(r.version, 1) AS version").
-		Joins("LEFT JOIN ticket_message_revisions r ON r.message_id = m.id").Where("m.ticket_id = ?", ticketID)
-	if !includeInternal {
-		conn = conn.Where("m.internal_note = false")
-	}
+		Select("m.id, m.ticket_id, m.author_id, m.author_kind, m.created_at, CASE WHEN coalesce(r.withdrawn, false) THEN '' ELSE coalesce(r.body, m.body) END AS body, (r.message_id IS NOT NULL AND NOT r.withdrawn) AS edited, coalesce(r.withdrawn, false) AS withdrawn, coalesce(r.version, 1) AS version").
+		Joins("LEFT JOIN ticket_message_revisions r ON r.message_id = m.id").Where("m.ticket_id = ? AND m.internal_note = false", ticketID)
 	var out []model.Message
 	if err := conn.Order("m.created_at, m.id").Scan(&out).Error; err != nil {
 		return nil, mapErr(err)

@@ -41,7 +41,7 @@ export type DrawerControl = {
 
 export function Detail({ id, backHref, ...dc }: { id: string | null; backHref: string } & DrawerControl) {
   const q = useTicketDetail(id)
-  if (id === null) return <Empty bare className={css.detailEmpty} title="选择一张工单" description="对话、指派与状态都在这里处理。" />
+  if (id === null) return <Empty bare className={css.detailEmpty} title="选择一张工单" description="对话与状态都在这里处理。" />
   if (q.isPending) {
     return (
       <div className={css.detailSkeleton} role="status" aria-label="加载中">
@@ -126,9 +126,6 @@ function Loaded({ t, backHref, drawer, drawerHref, onDrawer }: { t: TicketDetail
               <label className={css.ctlLabel}>
                 状态 {controls.status}
               </label>
-              <label className={css.ctlLabel}>
-                指派 {controls.assign}
-              </label>
               <Button
                 size="sm"
                 variant="secondary"
@@ -188,7 +185,7 @@ function Messages({ t, now }: { t: TicketDetail; now: Date }) {
           )
         }
 
-        const msgKindClass = v.kind === 'user' ? css.msgUser : v.kind === 'agent' ? css.msgAgent : css.msgNote
+        const msgKindClass = v.kind === 'user' ? css.msgUser : css.msgAgent
 
         return (
           <Fragment key={m.id}>
@@ -198,7 +195,6 @@ function Messages({ t, now }: { t: TicketDetail; now: Date }) {
               <div className={css.msgBody}>
                 <div className={css.msgWho}>
                   <span className={css.msgIdentity}><b>{v.who}</b> · {v.at}</span>
-                  {v.kind === 'note' && <Tag tone="warn">仅内部可见</Tag>}
                   {m.edited && !m.withdrawn && <span>已编辑</span>}
                   <MessageActions ticketId={t.id} message={m} />
                 </div>

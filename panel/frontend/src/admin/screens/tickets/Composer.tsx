@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { Button, IMAGE_ACCEPT_ATTR, ImageDraftStrip, imageDropHandlers, Switch, useImageDrafts, useToast, type ImageDrafts } from '../../../ui'
+import { Button, IMAGE_ACCEPT_ATTR, ImageDraftStrip, imageDropHandlers, useImageDrafts, useToast, type ImageDrafts } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
 import { SUBMIT_SHORTCUT } from '../../shortcut'
 import { okSchema, useInvalidateTickets, useMacros, useUploadImage, type Macro, type TicketDetail } from './api'
@@ -23,7 +23,6 @@ export function Composer({ ticket }: { ticket: TicketDetail }) {
   const resolveKey = useIntentKey()
   const errorId = useId()
   const [body, setBody] = useState('')
-  const [note, setNote] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<Mode | null>(null)
   // 「回复并解决」第一步已成功、第二步失败时记下来：重试只补第二步，不重复回复
@@ -42,9 +41,9 @@ export function Composer({ ticket }: { ticket: TicketDetail }) {
     if (busy) return
     if (images.busy) return setError('图片还在上传，传完再发')
     // 带图时正文可以为空（与后端同口径）
-    if (length === 0 && images.ids.length === 0) return setError(note ? '备注内容不能为空' : '回复内容不能为空')
+    if (length === 0 && images.ids.length === 0) return setError('回复内容不能为空')
     if (tooLong) return setError(`最多 ${MESSAGE_MAX} 字`)
-    const reply = { body: text, internal_note: note, attachment_ids: images.ids }
+    const reply = { body: text, attachment_ids: images.ids }
     const intent = [ticket.id, reply]
     const fingerprint = JSON.stringify(intent)
     // state 在这次提交里是旧值，用局部变量记「这次意图的回复是否已送达」
@@ -68,7 +67,7 @@ export function Composer({ ticket }: { ticket: TicketDetail }) {
       setReplied(null)
       setBody('')
       images.clear()
-      toast(note ? '已添加内部备注' : mode === 'resolve' ? '已回复并解决' : '已回复，状态改为等待用户')
+      toast(mode === 'resolve' ? '已回复并解决' : '已回复，状态改为等待用户')
     } catch (e) {
       // 422 的 body 键标在输入框；其它错误 Toast。第一步已成功时说清楚只差解决。
       // 失败的是哪一步就交哪一把键：回复已送达时失败的只可能是标记解决
@@ -97,7 +96,7 @@ export function Composer({ ticket }: { ticket: TicketDetail }) {
   const hasMore = all.length > MACRO_CHIPS
 
   return (
-    <div className={note ? `${css.composer} ${css.note}` : css.composer} {...imageDropHandlers(images)}>
+    <div className={css.composer} {...imageDropHandlers(images)}>
       <div className={css.macros}>
         {macros.isError ? (
           <span className={css.macroHint}>快捷回复读取失败</span>
@@ -118,7 +117,7 @@ export function Composer({ ticket }: { ticket: TicketDetail }) {
       </div>
       <textarea
         className={css.textarea}
-        aria-label={note ? '内部备注' : '回复内容'}
+        aria-label="回复内容"
         aria-invalid={displayError ? true : undefined}
         aria-describedby={displayError ? errorId : undefined}
         rows={3}
@@ -128,7 +127,7 @@ export function Composer({ ticket }: { ticket: TicketDetail }) {
           setError(null)
         }}
         onKeyDown={onKeyDown}
-        placeholder={note ? `写给其他客服看的备注，用户看不到，${SUBMIT_SHORTCUT} 添加；可粘贴或拖入图片` : `回复用户，${SUBMIT_SHORTCUT} 发送；可粘贴或拖入图片`}
+        placeholder={`回复用户，${SUBMIT_SHORTCUT} 发送；可粘贴或拖入图片`}
       />
       <div className={css.images}>
         <ImageDraftStrip drafts={images} />
@@ -139,16 +138,13 @@ export function Composer({ ticket }: { ticket: TicketDetail }) {
         </p>
       )}
       <div className={css.bar}>
-        <Switch label="内部备注" checked={note} onChange={(e) => setNote(e.target.checked)} />
         <ImagePick drafts={images} disabled={busy !== null} />
         <span className={css.spacer} aria-hidden="true" />
-        {!note && (
-          <Button size="sm" busy={busy === 'resolve'} disabled={busy !== null} onClick={() => void submit('resolve')}>
-            回复并解决
-          </Button>
-        )}
+        <Button size="sm" busy={busy === 'resolve'} disabled={busy !== null} onClick={() => void submit('resolve')}>
+          回复并解决
+        </Button>
         <Button size="sm" variant="primary" busy={busy === 'reply'} disabled={busy !== null} onClick={() => void submit('reply')}>
-          {note ? '添加备注' : '发送回复'}
+          发送回复
         </Button>
       </div>
       <MacroManager open={managing} onClose={() => setManaging(false)} macros={all} />

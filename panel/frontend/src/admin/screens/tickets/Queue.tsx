@@ -191,7 +191,7 @@ function SearchBox({ value, onChange }: { value: string; onChange: (q: string) =
 function Row({ t, on, now, link }: { t: Ticket; on: boolean; now: Date; link: { f?: string; q: string } }) {
   const st = statusView(t.status)
   const wait = waitLabel(t, now)
-  // R60：最后一条人发的公开消息（不算内部备注与系统消息）是用户发的 = 等客服看，加粗（代替已读表）；已解决、已关闭的不算
+  // R60：最后一条人发的公开消息（不算系统消息）是用户发的 = 等客服看，加粗（代替已读表）；已解决、已关闭的不算
   const unread = t.last_message_author_kind === 'user' && t.status === 'open'
   const rowClasses = [css.row, on && css.rowOn, unread && css.rowUnread].filter(Boolean).join(' ')
 
@@ -209,7 +209,6 @@ function Row({ t, on, now, link }: { t: Ticket; on: boolean; now: Date; link: { 
       </div>
       <div className={css.r2}>
         {t.user_email ?? '—'} · {CATEGORY_LABELS[t.category]}
-        {t.assignee_email ? ` · ${t.assignee_email}` : ''}
       </div>
       <div className={css.r3}>
         <Tag tone={st.tone}>{st.label}</Tag>

@@ -1,4 +1,4 @@
-// Package handler 是 support 模块的 HTTP 层：门户的工单（分类、列表、详情、建单、回复、关闭、撤回）与后台的工单队列、详情、回复、指派、改状态、SLA 升级、快捷回复。
+// Package handler 是 support 模块的 HTTP 层：门户的工单（分类、列表、详情、建单、回复、关闭、撤回）与后台的工单队列、详情、回复、改状态、SLA 升级、快捷回复。
 package handler
 
 import (
@@ -32,11 +32,9 @@ type Service interface {
 	Withdraw(ctx context.Context, id uuid.UUID, reason string) error
 	Queue(ctx context.Context, f service.QueueFilter) ([]service.Ticket, int64, error)
 	AdminTicket(ctx context.Context, id uuid.UUID) (service.TicketDetail, error)
-	Assignees(ctx context.Context) ([]service.Assignee, error)
 	AgentReply(ctx context.Context, in service.AgentReplyInput) error
 	EditMessage(ctx context.Context, in service.MessageMutationInput) error
 	WithdrawMessage(ctx context.Context, in service.MessageWithdrawInput) error
-	Assign(ctx context.Context, in service.AssignInput) error
 	SetStatus(ctx context.Context, in service.StatusInput) error
 	EscalateOverdue(ctx context.Context, reply func(int) (idemsvc.Response, error)) (int, error)
 	ListMacros(ctx context.Context) ([]service.Macro, error)
@@ -55,7 +53,6 @@ const (
 	ScopeAgentReply      = "admin_ticket_reply"
 	ScopeMessageEdit     = "admin_ticket_message_edit"
 	ScopeMessageWithdraw = "admin_ticket_message_withdraw"
-	ScopeAssign          = "admin_ticket_assign"
 	ScopeStatus          = "admin_ticket_status"
 	ScopeEscalate        = "admin_ticket_escalate"
 )
@@ -88,7 +85,6 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 
 // RegisterAdmin 注册后台路由。
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
-	v1.GET("/tickets/assignees", k.RequireAuth, h.assignees)
 	v1.GET("/tickets", k.RequireAuth, h.queue)
 	v1.GET("/tickets/:id", k.RequireAuth, h.adminTicket)
 	v1.GET("/tickets/:id/attachments/:aid", k.RequireAuth, h.adminAttachment)
@@ -97,7 +93,6 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/tickets/:id/reply", k.RequireAuth, k.Idempotency(ScopeAgentReply), h.agentReply)
 	v1.PATCH("/tickets/:id/messages/:message_id", k.RequireAuth, k.Idempotency(ScopeMessageEdit), h.editMessage)
 	v1.POST("/tickets/:id/messages/:message_id/withdraw", k.RequireAuth, k.Idempotency(ScopeMessageWithdraw), h.withdrawMessage)
-	v1.POST("/tickets/:id/assign", k.RequireAuth, k.Idempotency(ScopeAssign), h.assign)
 	v1.POST("/tickets/:id/status", k.RequireAuth, k.Idempotency(ScopeStatus), h.setStatus)
 	v1.GET("/ticket-macros", k.RequireAuth, h.listMacros)
 	v1.POST("/ticket-macros", k.RequireAuth, h.saveMacro)

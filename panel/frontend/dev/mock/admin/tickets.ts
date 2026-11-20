@@ -31,7 +31,6 @@ interface Msg {
   author_kind: 'user' | 'agent' | 'system'
   author_name: string | null
   body: string
-  internal_note: boolean
   created_at: string
   edited?: boolean
   withdrawn?: boolean
@@ -51,7 +50,6 @@ interface Row {
   user_id: string
   user_email: string
   user_active_plan: string | null
-  assigned_to: string | null
   sla_first_response_due: string
   sla_resolution_due: string
   first_responded_at: string | null
@@ -69,15 +67,8 @@ const SLA: Record<Priority, [number, number]> = { urgent: [1, 8], high: [4, 24],
 const PRIORITY_ORDER: Record<Priority, number> = { urgent: 0, high: 1, normal: 2, low: 3 }
 const AGENT_SETTABLE = new Set(['open', 'resolved', 'escalated'])
 
-/** 固定的另外三位客服；当前登录的管理员也会出现在可指派目录里 */
-const STAFF = [
-  { id: '0b6f1c2a-1111-4a00-8000-000000000001', email: 'zhoumin@example.test', display_name: '周敏' },
-  { id: '0b6f1c2a-1111-4a00-8000-000000000002', email: 'tangyiming@example.test', display_name: '唐一鸣' },
-  { id: '0b6f1c2a-1111-4a00-8000-000000000003', email: 'night-shift@example.test' },
-] as const
-
-function msg(kind: Msg['author_kind'], name: string | null, body: string, minutesAgo: number, internal = false): Msg {
-  return { id: randomUUID(), author_kind: kind, author_name: name, body, internal_note: internal, created_at: at(minutesAgo) }
+function msg(kind: Msg['author_kind'], name: string | null, body: string, minutesAgo: number): Msg {
+  return { id: randomUUID(), author_kind: kind, author_name: name, body, created_at: at(minutesAgo) }
 }
 
 function seed(
@@ -107,10 +98,9 @@ function seed(
     user_id: randomUUID(),
     user_email: email,
     user_active_plan: plan,
-    assigned_to: null,
     sla_first_response_due: new Date(created + first * 3_600_000).toISOString(),
     sla_resolution_due: new Date(created + resolve * 3_600_000).toISOString(),
-    first_responded_at: messages.find((m) => m.author_kind === 'agent' && !m.internal_note)?.created_at ?? null,
+    first_responded_at: messages.find((m) => m.author_kind === 'agent')?.created_at ?? null,
     escalated_at: null,
     closed_reason: null,
     related_order_id: null,
@@ -128,9 +118,7 @@ const rows: Row[] = [
   seed(4821, '香港节点晚高峰丢包严重', 'wu.qing@example.org', '标准版', 'slow', 'high', 'open', 18, [
     msg('user', null, '每天 9 点到 11 点，HK-HKG-01 丢包大概 15%，看视频卡顿。换了 JP 节点正常。', 18),
   ]),
-  seed(4820, '订阅链接在 Clash 中导入失败', 'tomato@example.test', '家庭版', 'connect', 'normal', 'open', 62, [msg('user', null, 'Clash Verge 提示「解析失败」，截图附上。', 62)], {
-    assigned_to: STAFF[0].id,
-  }),
+  seed(4820, '订阅链接在 Clash 中导入失败', 'tomato@example.test', '家庭版', 'connect', 'normal', 'open', 62, [msg('user', null, 'Clash Verge 提示「解析失败」，截图附上。', 62)]),
   seed(
     4818,
     '支付宝付款后订单仍显示待支付',
@@ -144,7 +132,6 @@ const rows: Row[] = [
       msg('user', null, '已经扣款了，订单 PD-2609-3290 还是待支付。', 184),
       msg('system', null, '首次响应超时，系统自动升级', 120),
       msg('agent', '林舟', '已收到，正在和支付渠道核对回调，稍后给您答复。', 110),
-      msg('agent', '林舟', '渠道那边回调确实丢了，等对账结果再补单。', 100, true),
       msg('user', null, '好的，麻烦尽快。', 95),
     ],
     { escalated_at: at(120) },
@@ -159,7 +146,6 @@ const rows: Row[] = [
     'open',
     300,
     [msg('user', null, '剩余天数可以折算吗？', 300), msg('agent', '周敏', '可以，按剩余价值折算后补差价。需要我帮您操作吗？', 270)],
-    { assigned_to: STAFF[0].id },
   ),
   seed(4812, '账号被盗，登录记录里有陌生 IP', 'sec.check@mail.example.com', null, 'other', 'high', 'open', 7 * 60, [msg('user', null, '昨晚收到异地登录提醒，我已经改了密码。', 7 * 60)]),
   seed(
@@ -263,9 +249,9 @@ function breached(t: Row): boolean {
   return t.first_responded_at === null && Date.parse(t.sla_first_response_due) < Date.now() && t.status === 'open'
 }
 
-/** 待处理：未解决且最后一条非内部、非系统消息的作者不是客服（同 Go 的 awaiting_agent） */
+/** 待处理：未解决且最后一条非系统消息的作者不是客服（同 Go 的 awaiting_agent） */
 function awaitingAgent(t: Row): boolean {
-  const last = [...t.messages].reverse().find((m) => !m.internal_note && m.author_kind !== 'system')
+  const last = [...t.messages].reverse().find((m) => m.author_kind !== 'system')
   return t.status === 'open' && last?.author_kind !== 'agent'
 }
 
@@ -278,7 +264,7 @@ function lastReplyAt(t: Row): string {
   return t.messages.reduce((max, m) => (m.created_at > max ? m.created_at : max), t.created_at)
 }
 
-function view(t: Row, assignees: ReadonlyArray<{ id: string; email: string }>, detail: boolean): Record<string, unknown> {
+function view(t: Row, detail: boolean): Record<string, unknown> {
   const out: Record<string, unknown> = {
     id: t.id,
     ticket_no: t.ticket_no,
@@ -293,17 +279,12 @@ function view(t: Row, assignees: ReadonlyArray<{ id: string; email: string }>, d
     user_email: t.user_email,
     sla_first_response_due: t.sla_first_response_due,
     sla_resolution_due: t.sla_resolution_due,
-    // R114：详情的计数与最后回复与队列同口径（内部备注、系统消息都算，没有消息时取建单时间）
+    // R114：详情的计数与最后回复与队列同口径（系统消息也算，没有消息时取建单时间）
     message_count: t.messages.length,
     last_reply_at: lastReplyAt(t),
     closed_reason: t.closed_reason,
     // R114：详情按 related_order_id 联表出 { id, order_no }；队列恒为 null
     related_order: detail ? relatedOrder(t) : null,
-  }
-  if (t.assigned_to) {
-    out.assigned_to = t.assigned_to
-    const who = assignees.find((a) => a.id === t.assigned_to)
-    if (who) out.assignee_email = who.email
   }
   if (t.first_responded_at) out.first_responded_at = t.first_responded_at
   if (t.escalated_at) out.escalated_at = t.escalated_at
@@ -312,17 +293,12 @@ function view(t: Row, assignees: ReadonlyArray<{ id: string; email: string }>, d
     if (t.user_active_plan) out.user_active_plan = t.user_active_plan
     // 提单 IP：Go 来自审计 ticket.create 的封存来源；假数据用文档段 IP，按工单号定下来
     out.created_ip = `203.0.113.${10 + ([...t.ticket_no].reduce((s, c) => s + c.charCodeAt(0), 0) % 200)}`
-    out.messages = t.messages.map((m) => ({ id: m.id, author_kind: m.author_kind, author_name: m.author_name, body: m.withdrawn ? '' : m.body, edited: m.edited ?? false, withdrawn: m.withdrawn ?? false, version: m.version ?? 1, attachments: m.withdrawn ? [] : imagesOfMessage(m.id), ...(m.internal_note ? { internal_note: true } : {}), created_at: m.created_at }))
+    out.messages = t.messages.map((m) => ({ id: m.id, author_kind: m.author_kind, author_name: m.author_name, body: m.withdrawn ? '' : m.body, edited: m.edited ?? false, withdrawn: m.withdrawn ?? false, version: m.version ?? 1, attachments: m.withdrawn ? [] : imagesOfMessage(m.id), created_at: m.created_at }))
   } else {
-    const last = [...t.messages].reverse().find((m) => !m.internal_note && m.author_kind !== 'system')
+    const last = [...t.messages].reverse().find((m) => m.author_kind !== 'system')
     if (last) out.last_message_author_kind = last.author_kind
   }
   return out
-}
-
-function assigneesFor(ctx: MockContext) {
-  // 后台不分权限：当前管理员总在可指派名单里
-  return [{ id: ctx.user.userId, email: ctx.user.email, ...(ctx.user.displayName ? { display_name: ctx.user.displayName } : {}) }, ...STAFF]
 }
 
 function find(ctx: MockContext): Row | undefined {
@@ -407,17 +383,12 @@ export const tickets: MockModule = {
       ctx.send(r.status, r.body)
     },
 
-    'GET /v1/tickets/assignees': (ctx) => {
-      ctx.send(200, { assignees: assigneesFor(ctx) })
-    },
-
-    // 队列：status 逗号分隔（R60）、assigned_to、q（编号 / 标题 / 邮箱模糊）、breached=1、limit ≤ 100（默认 25）、offset
+    // 队列：status 逗号分隔（R60）、q（编号 / 标题 / 邮箱模糊）、breached=1、limit ≤ 100（默认 25）、offset
     'GET /v1/tickets': (ctx) => {
       const qs = ctx.query
       const statuses = (qs.get('status') ?? '').replaceAll(' ', '').split(',').filter(Boolean)
       const priority = qs.get('priority') ?? ''
       const category = qs.get('category') ?? ''
-      const assignee = qs.get('assigned_to') ?? ''
       const text = (qs.get('q') ?? '').toLowerCase()
       const onlyBreach = qs.get('breached') === '1'
       const onlyAwaiting = qs.get('awaiting_agent') === '1'
@@ -430,7 +401,6 @@ export const tickets: MockModule = {
         .filter((t) => statuses.length === 0 || statuses.includes(t.status))
         .filter((t) => !priority || t.priority === priority)
         .filter((t) => !category || t.category === category)
-        .filter((t) => !assignee || t.assigned_to === assignee)
         // 正文也搜（撤回的消息不参与，同 Go 的 coalesce(r.body, m.body)）
         .filter((t) => !text || `${t.ticket_no} ${t.subject} ${t.user_email}`.toLowerCase().includes(text) || t.messages.some((m) => !m.withdrawn && m.body.toLowerCase().includes(text)))
         .filter((t) => !onlyBreach || breached(t))
@@ -440,8 +410,7 @@ export const tickets: MockModule = {
             ? lastReplyAt(b).localeCompare(lastReplyAt(a)) || b.id.localeCompare(a.id)
             : Number(b.escalated_at !== null) - Number(a.escalated_at !== null) || PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] || a.created_at.localeCompare(b.created_at),
         )
-      const staff = assigneesFor(ctx)
-      ctx.send(200, { tickets: hits.slice(offset, offset + limit).map((t) => view(t, staff, false)), total: hits.length })
+      ctx.send(200, { tickets: hits.slice(offset, offset + limit).map((t) => view(t, false)), total: hits.length })
     },
 
     // 立即执行 SLA 扫描：静态段，要排在 :id 之前（findRoute 按键顺序匹配）
@@ -487,16 +456,15 @@ export const tickets: MockModule = {
     'GET /v1/tickets/:id': (ctx) => {
       const t = find(ctx)
       if (!t) return ctx.fail(404, 'not_found', '工单不存在')
-      ctx.send(200, view(t, assigneesFor(ctx), true))
+      ctx.send(200, view(t, true))
     },
 
-    // 回复 / 内部备注：非内部回复 → 状态为 open（已解决的重开）、清 resolved_at，首回记 first_responded_at；备注不改状态
+    // 回复：状态为 open（已解决的重开）、清 resolved_at，首回记 first_responded_at
     'POST /v1/tickets/:id/reply': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       await ctx.idempotent('admin_ticket_reply', () => {
         const text = typeof body.body === 'string' ? body.body.trim() : ''
-        const internal = body.internal_note === true
         const rawIds = body.attachment_ids ?? []
         if (!Array.isArray(rawIds) || !rawIds.every((s) => typeof s === 'string' && UUID_RE.test(s))) {
           return { status: 422, body: envelope('validation_failed', '请求参数校验未通过', { attachment_ids: '有图片已失效，请重新上传' }) }
@@ -516,31 +484,13 @@ export const tickets: MockModule = {
           return a !== undefined && a.userId === ctx.user.userId && a.ticketId === t.id && a.messageId === null
         })
         if (!ok) return { status: 422, body: envelope('validation_failed', '请求参数校验未通过', { attachment_ids: '有图片已失效，请重新上传' }) }
-        const m = msg('agent', ctx.user.displayName, text, 0, internal)
+        const m = msg('agent', ctx.user.displayName, text, 0)
         t.messages.push(m)
         for (const id of ids) imageById(id)!.messageId = m.id
-        if (!internal) {
-          t.status = 'open'
-          t.resolved_at = null
-          t.closed_reason = null
-          t.first_responded_at ??= new Date().toISOString()
-        }
-        touch(t)
-        return { status: 200, body: { ok: true } }
-      })
-    },
-
-    'POST /v1/tickets/:id/assign': async (ctx) => {
-      const body = await ctx.body()
-      if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
-      await ctx.idempotent('admin_ticket_assign', () => {
-        const target = typeof body.assigned_to === 'string' ? body.assigned_to : ''
-        if (target && !assigneesFor(ctx).some((a) => a.id === target)) {
-          return { status: 422, body: envelope('validation_failed', '请求参数校验未通过', { assigned_to: '该用户没有工单处理权限' }) }
-        }
-        const t = find(ctx)
-        if (!t) return notFound
-        t.assigned_to = target || null
+        t.status = 'open'
+        t.resolved_at = null
+        t.closed_reason = null
+        t.first_responded_at ??= new Date().toISOString()
         touch(t)
         return { status: 200, body: { ok: true } }
       })

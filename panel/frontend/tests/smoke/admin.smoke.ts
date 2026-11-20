@@ -32,7 +32,7 @@ import { planPoolsSchema, planResponseSchema, plansSchema, poolOptionsSchema } f
 import { accessResponse, auditResponse, clustersResponse, switchesResponse } from '../../src/admin/screens/security/schemas'
 import { traceAccountsResponse, traceIPsResponse, traceSubscribersResponse } from '../../src/admin/screens/security/trace'
 import { deliveriesResponse, hooksResponse, mailSettingsSchema, telegramExtrasSchema, telegramSettingsSchema, templatesResponse as mailTemplatesResponse } from '../../src/admin/screens/system/schemas'
-import { assigneesSchema, macrosSchema, queueSchema, ticketDetailSchema } from '../../src/admin/screens/tickets/api'
+import { macrosSchema, queueSchema, ticketDetailSchema } from '../../src/admin/screens/tickets/api'
 import { devicesSchema, planOptionsSchema, profileSchema, userDetailSchema, userGroupsSchema, usersSchema } from '../../src/admin/screens/users/api'
 import { rawGet, runTable, state, type Row } from './harness'
 
@@ -63,7 +63,6 @@ const rows: Row[] = [
   // ---- 工单 ----
   { at: 'tickets/api.ts', seed: '门户 POST support/tickets', path: 'v1/tickets', query: { status: 'open', limit: 25, offset: 0 }, schema: queueSchema },
   { at: 'tickets/api.ts', path: `v1/tickets/${s.ticket_id}`, schema: ticketDetailSchema },
-  { at: 'tickets/api.ts', seed: '种子管理员（pandora admin create）', path: 'v1/tickets/assignees', schema: assigneesSchema },
   { at: 'tickets/api.ts', seed: '后台 POST ticket-macros', path: 'v1/ticket-macros', schema: macrosSchema },
 
   // ---- 用户 ----

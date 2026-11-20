@@ -3,15 +3,13 @@ import { useState, type ReactNode } from 'react'
 import { useApi } from '../../../shell/runtime'
 import { Button, ConfirmModal, Modal, Select, TextArea, useToast } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
-import { okSchema, useAssignees, useInvalidateTickets, type StatusAction, type TicketDetail, type TicketStatus } from './api'
+import { okSchema, useInvalidateTickets, type StatusAction, type TicketDetail, type TicketStatus } from './api'
 import css from './Detail.module.css'
-import { assigneeOptions, STATUS_OPTIONS } from './model'
+import { STATUS_OPTIONS } from './model'
 
 export interface TicketControls {
   /** 状态下拉：<Select size="sm" aria-label="状态" options={STATUS_OPTIONS(t.status)} value={t.status} …/> */
   status: ReactNode
-  /** 指派下拉：<Select size="sm" aria-label="指派" options={assigneeOptions(…)} …/> */
-  assign: ReactNode
   /** 升级：已升级（t.escalated_at !== undefined）时按钮禁用；open() 打开确认框 */
   escalate: { escalated: boolean; open: () => void }
   /** 升级确认框 + 关闭工单对话框，调用方原样渲染一次 */
@@ -23,9 +21,7 @@ export function useTicketControls(t: TicketDetail): TicketControls {
   const toast = useToast()
   const fail = useFailure()
   const invalidate = useInvalidateTickets()
-  const assignees = useAssignees()
   const statusKey = useIntentKey()
-  const assignKey = useIntentKey()
   const [closing, setClosing] = useState(false)
   const [escalating, setEscalating] = useState(false)
 
@@ -37,18 +33,6 @@ export function useTicketControls(t: TicketDetail): TicketControls {
       void invalidate()
       toast(body.status === 'escalated' ? '已升级到 L2，优先级至少为高' : body.status === 'resolved' ? '工单已标为已解决' : '工单已重新打开')
     },
-  })
-
-  const assign = useMutation({
-    mutationFn: (assigned_to: string) =>
-      api.post(`v1/tickets/${encodeURIComponent(t.id)}/assign`, okSchema, { body: { assigned_to }, idempotencyKey: assignKey.keyFor([t.id, assigned_to]) }),
-    onSuccess: (_, assigned_to) => {
-      assignKey.reset()
-      void invalidate()
-      const who = assignees.data?.find((a) => a.id === assigned_to)
-      toast(assigned_to ? `已指派给 ${who?.display_name || who?.email || '所选客服'}` : '已取消指派')
-    },
-    onError: (e) => fail(e, { intent: assignKey }),
   })
 
   const onStatus = (value: string) => {
@@ -67,17 +51,6 @@ export function useTicketControls(t: TicketDetail): TicketControls {
       value={t.status}
       disabled={setStatus.isPending}
       onChange={(e) => onStatus(e.target.value)}
-    />
-  )
-
-  const assignNode = (
-    <Select
-      size="sm"
-      aria-label="指派"
-      options={assigneeOptions(assignees.data, { id: t.assigned_to, email: t.assignee_email })}
-      value={t.assigned_to ?? ''}
-      disabled={assign.isPending || assignees.isPending}
-      onChange={(e) => assign.mutate(e.target.value)}
     />
   )
 
@@ -116,7 +89,6 @@ export function useTicketControls(t: TicketDetail): TicketControls {
 
   return {
     status: statusNode,
-    assign: assignNode,
     escalate: {
       escalated: t.escalated_at !== undefined,
       open: () => setEscalating(true),

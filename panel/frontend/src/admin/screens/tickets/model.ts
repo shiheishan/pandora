@@ -1,4 +1,4 @@
-import type { Assignee, Message, QueueParams, Ticket, TicketCategory, TicketDetail, TicketPriority, TicketStatus } from './api'
+import type { Message, QueueParams, Ticket, TicketCategory, TicketDetail, TicketPriority, TicketStatus } from './api'
 
 /** 回复与备注的长度上限（后端 trim 后 1–5000 字） */
 export const MESSAGE_MAX = 5000
@@ -9,7 +9,6 @@ export const MESSAGE_MAX = 5000
 export const FILTERS = [
   ['active', '未解决'],
   ['todo', '待处理'],
-  ['mine', '我的'],
   // 左栏最窄 240，五段中文放不下「SLA 超时」四个字，缩成「超时」
   ['breached', '超时'],
   ['resolved', '已解决'],
@@ -23,7 +22,7 @@ export function isFilter(value: string | null): value is QueueFilter {
   return FILTERS.some(([v]) => v === value)
 }
 
-export function queueParams(filter: QueueFilter, me: string | undefined, q: string): QueueParams {
+export function queueParams(filter: QueueFilter, q: string): QueueParams {
   const text = q.trim()
   // 搜索跨所有状态（含已解决、已关闭），最近动过的在前；不受当前页签限制，否则关闭的单永远搜不到
   if (text) return { q: text, sort: 'recent' }
@@ -34,9 +33,6 @@ export function queueParams(filter: QueueFilter, me: string | undefined, q: stri
     case 'todo':
       // 待处理 = 未解决且最后一条公开消息不是客服发的（用户在等客服）
       return { ...base, status: UNRESOLVED, awaiting_agent: '1' }
-    case 'mine':
-      // me 还没回来时不能漏掉 assigned_to，否则「我的」会退化成全部未解决
-      return { ...base, status: UNRESOLVED, assigned_to: me ?? '-' }
     case 'breached':
       return { ...base, breached: '1' }
     case 'resolved':
@@ -106,7 +102,7 @@ function span(seconds: number): string {
 }
 
 /**
- * 队列行第一行右侧的等待时长（样稿「等 1 小时 30 分」）：= now − last_reply_at（契约：包含 system 与内部备注，近似值）；
+ * 队列行第一行右侧的等待时长（样稿「等 1 小时 30 分」）：= now − last_reply_at（契约：包含 system 消息，近似值）；
  * 最后一条公开消息是客服发的给「已回复」（在等用户），已解决的给「已结束」。late = SLA 已超时且工单没结束（第三行右侧标红「SLA 超时」）
  */
 export function waitLabel(t: Pick<Ticket, 'status' | 'last_reply_at' | 'sla_breached' | 'last_message_author_kind'>, now: Date): { text: string; late: boolean } {
@@ -193,20 +189,12 @@ export function systemText(body: string): string {
   return body.replace(/改为 (open|pending_user|pending_agent|escalated|resolved|closed)(?=：|$)/, (_, code: keyof typeof LEGACY_STATUS_TEXT) => `改为「${LEGACY_STATUS_TEXT[code]}」`)
 }
 
-type BubbleKind = 'user' | 'agent' | 'note' | 'system'
+type BubbleKind = 'user' | 'agent' | 'system'
 
 export function messageView(m: Message, userEmail: string, now: Date): { kind: BubbleKind; who: string; at: string } {
-  const kind: BubbleKind = m.author_kind === 'system' ? 'system' : m.internal_note ? 'note' : m.author_kind
+  const kind: BubbleKind = m.author_kind
   // 契约映射：who = author_name ?? (user ? user_email : '客服')
   const who = m.author_name ?? (m.author_kind === 'user' ? userEmail || '用户' : m.author_kind === 'system' ? '系统' : '客服')
   return { kind, who, at: messageTime(m.created_at, now) }
 }
 
-// ===========================================================================
-// 指派下拉：选项文字 display_name ?? email；当前指派人不在目录里（停用、不再是管理员）时也要能显示
-// ===========================================================================
-export function assigneeOptions(list: readonly Assignee[] | undefined, current: { id?: string; email?: string }) {
-  const options = (list ?? []).map((a) => ({ value: a.id, label: a.display_name || a.email }))
-  if (current.id && !options.some((o) => o.value === current.id)) options.push({ value: current.id, label: `${current.email ?? current.id.slice(0, 8)}（已不可指派）` })
-  return [{ value: '', label: '未指派' }, ...options]
-}

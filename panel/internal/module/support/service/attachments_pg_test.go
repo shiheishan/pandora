@@ -236,7 +236,7 @@ func TestPGAttachmentDownloadAuth(t *testing.T) {
 	}
 }
 
-// 客服发图：公开回复的图用户看得到、下得到；内部备注上的图门户既看不到也下不到；客服的图不占用户这一轮的额度。
+// 客服发图：公开回复的图用户看得到、下得到；客服的图不占用户这一轮的额度。
 func TestPGAttachmentAgentImages(t *testing.T) {
 	e, ctx := newEnv(t)
 	user := e.mkUser(t, ctx, nil)
@@ -251,19 +251,12 @@ func TestPGAttachmentAgentImages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	note, err := e.svc.AdminUploadAttachment(actx, tk.ID, testPNGAlpha(t))
-	if err != nil {
-		t.Fatal(err)
-	}
 	// 客服的图不能被用户拿去挂，用户的回复也挂不走
 	mustCode(t, e.svc.UserReply(uctx, tk.ID, "x", []uuid.UUID{pub.ID}, nil), errs.ValidationFailed)
 	// 没图又没字仍拒
 	mustCode(t, e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: " "}), errs.ValidationFailed)
 
-	if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: "", InternalNote: true, AttachmentIDs: []uuid.UUID{note.ID}}); err != nil {
-		t.Fatal(err)
-	}
-	// 客服的图不占用户这一轮（内部备注不清零，所以这里数的是同一轮）：用户仍能传满 10 张
+	// 客服传了图但没发出，不占用户这一轮：用户仍能传满 10 张
 	for i := 0; i < RoundImageLimit; i++ {
 		mustUpload(t, e.svc, uctx, &tk.ID, testJPEG(t))
 	}
@@ -289,8 +282,6 @@ func TestPGAttachmentAgentImages(t *testing.T) {
 	if _, err := e.svc.MyAttachment(uctx, tk.ID, pub.ID, false); err != nil {
 		t.Fatalf("用户应能下载客服公开发的图：%v", err)
 	}
-	_, err = e.svc.MyAttachment(uctx, tk.ID, note.ID, true)
-	mustCode(t, err, errs.NotFound)
 
 	ad, err := e.svc.AdminTicket(actx, tk.ID)
 	if err != nil {
@@ -300,11 +291,8 @@ func TestPGAttachmentAgentImages(t *testing.T) {
 	for _, m := range ad.Messages {
 		n += len(m.Attachments)
 	}
-	if n != 2 {
-		t.Fatalf("后台应看到两张，得 %d", n)
-	}
-	if _, err := e.svc.AdminAttachment(actx, tk.ID, note.ID, false); err != nil {
-		t.Fatalf("后台应能下载内部备注上的图：%v", err)
+	if n != 1 {
+		t.Fatalf("后台应看到一张，得 %d", n)
 	}
 
 	attBefore := e.countAtt(t, ctx, "ticket_id = ?", tk.ID)
@@ -320,7 +308,7 @@ func TestPGAttachmentAgentImages(t *testing.T) {
 	}
 }
 
-// 每轮 10 张：客服公开回复后清零，内部备注不清零；累计 50 张封顶；建单前暂存 10 张。
+// 每轮 10 张：客服公开回复后清零；累计 50 张封顶；建单前暂存 10 张。
 func TestPGAttachmentLimits(t *testing.T) {
 	e, ctx := newEnv(t)
 	user := e.mkUser(t, ctx, nil)
@@ -340,14 +328,6 @@ func TestPGAttachmentLimits(t *testing.T) {
 		_, err := e.svc.UploadAttachment(uctx, &tk.ID, img)
 		if !errors.Is(err, ErrImageRoundLimit) {
 			t.Fatalf("第 %d 轮第 11 张应拒，得 %v", round, err)
-		}
-		if round == 0 {
-			if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: "内部备注", InternalNote: true}); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := e.svc.UploadAttachment(uctx, &tk.ID, img); !errors.Is(err, ErrImageRoundLimit) {
-				t.Fatalf("内部备注不该清零，得 %v", err)
-			}
 		}
 		if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: "请继续"}); err != nil {
 			t.Fatal(err)

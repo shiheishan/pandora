@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react'
 import { href, navigate, useHashLocation } from '../../../core/router'
-import { useAdminMe } from '../../me'
 import type { AdminScreenProps } from '../index'
 import { Detail } from './Detail'
 import { drawerOf, ticketQuery, type TicketDrawer } from './drawer'
@@ -11,7 +10,6 @@ import css from './Tickets.module.css'
 
 export default function Tickets({ rest }: AdminScreenProps) {
   const location = useHashLocation()
-  const me = useAdminMe()
   const [settings, setSettings] = useState(false)
   const rawFilter = location.query.get('f')
   const filter: QueueFilter = isFilter(rawFilter) ? rawFilter : 'active'
@@ -45,7 +43,7 @@ export default function Tickets({ rest }: AdminScreenProps) {
       <Queue
         filter={filter}
         query={q}
-        params={queueParams(filter, me.data?.user_id, q)}
+        params={queueParams(filter, q)}
         selected={selected}
         onFilter={(f) => setQuery({ f })}
         onSearch={(text) => setQuery({ q: text })}

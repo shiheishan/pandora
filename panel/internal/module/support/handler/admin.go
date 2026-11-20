@@ -33,21 +33,10 @@ func (h *Handler) queue(c *gin.Context) {
 			}
 		}
 	}
-	var assignedTo *uuid.UUID
-	if raw := strings.TrimSpace(c.Query("assigned_to")); raw != "" {
-		id, err := uuid.Parse(raw)
-		if err != nil {
-			nilID := uuid.Nil
-			assignedTo = &nilID
-		} else {
-			assignedTo = &id
-		}
-	}
 	f := service.QueueFilter{
 		Statuses:      statuses,
 		Priority:      c.Query("priority"),
 		Category:      c.Query("category"),
-		AssignedTo:    assignedTo,
 		Query:         strings.TrimSpace(c.Query("q")),
 		OnlyBreached:  c.Query("breached") == "1",
 		AwaitingAgent: c.Query("awaiting_agent") == "1",
@@ -81,16 +70,6 @@ func (h *Handler) adminTicket(c *gin.Context) {
 	httpx.OK(c, adminDetailFrom(d))
 }
 
-// assignees 可指派客服列表。
-func (h *Handler) assignees(c *gin.Context) {
-	rows, err := h.svc.Assignees(c.Request.Context())
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	httpx.OK(c, assigneesFrom(rows))
-}
-
 // listMacros 快捷回复列表。
 func (h *Handler) listMacros(c *gin.Context) {
 	rows, err := h.svc.ListMacros(c.Request.Context())
@@ -101,7 +80,7 @@ func (h *Handler) listMacros(c *gin.Context) {
 	httpx.OK(c, macrosFrom(rows))
 }
 
-// agentReply 客服回复或内部备注。
+// agentReply 客服回复。
 func (h *Handler) agentReply(c *gin.Context) {
 	id, ok := pathID(c, "工单不存在")
 	if !ok {
@@ -118,32 +97,7 @@ func (h *Handler) agentReply(c *gin.Context) {
 		return
 	}
 	if err := h.svc.AgentReply(c.Request.Context(), service.AgentReplyInput{
-		TicketID: id, Body: req.Body, InternalNote: req.InternalNote, AttachmentIDs: att, Reply: okReply,
-	}); err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	httpx.OK(c, okResponse{OK: true})
-}
-
-// assign 指派或取消指派。
-func (h *Handler) assign(c *gin.Context) {
-	id, ok := pathID(c, "工单不存在")
-	if !ok {
-		return
-	}
-	var req assignRequest
-	if err := httpx.BindJSON(c, &req); err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	assigneeID, err := req.assigneeID()
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	if err := h.svc.Assign(c.Request.Context(), service.AssignInput{
-		TicketID: id, AssigneeID: assigneeID, Reply: okReply,
+		TicketID: id, Body: req.Body, AttachmentIDs: att, Reply: okReply,
 	}); err != nil {
 		httpx.Fail(c, err)
 		return

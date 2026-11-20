@@ -221,25 +221,6 @@
   color: var(--text);
 }
 
-.msgNote {
-  align-self: flex-end;
-  flex-direction: row-reverse;
-}
-
-.msgNote .msgWho {
-  text-align: right;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-.msgNote .bb {
-  background: var(--warn-soft);
-  border: 1px dashed var(--warn-line);
-  color: var(--text);
-}
-
 @media (max-width: 639px) {
   .head {
     padding: 10px 16px 12px;

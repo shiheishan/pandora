@@ -27,23 +27,17 @@ func TestPGMessageRevisions(t *testing.T) {
 	if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: "原客服回复", AttachmentIDs: []uuid.UUID{image.ID}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: "内部备注", InternalNote: true}); err != nil {
-		t.Fatal(err)
-	}
 	detail, err := e.svc.AdminTicket(actx, tk.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var agentID, userID, noteID uuid.UUID
+	var agentID, userID uuid.UUID
 	for _, m := range detail.Messages {
 		if m.AuthorKind == AuthorUser {
 			userID = m.ID
 		}
-		if m.AuthorKind == AuthorAgent && !m.InternalNote {
+		if m.AuthorKind == AuthorAgent {
 			agentID = m.ID
-		}
-		if m.InternalNote {
-			noteID = m.ID
 		}
 	}
 	edit := MessageMutationInput{TicketID: tk.ID, MessageID: agentID, Body: "修正后的回复", Version: 1}
@@ -75,9 +69,6 @@ func TestPGMessageRevisions(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, m := range portal.Messages {
-		if m.ID == noteID {
-			t.Fatal("内部备注泄露")
-		}
 		if m.ID == agentID && (!m.Edited || m.Version != 3 || m.Body != edit.Body) {
 			t.Fatalf("编辑状态错误: %+v", m)
 		}
@@ -102,9 +93,6 @@ func TestPGMessageRevisions(t *testing.T) {
 			t.Fatalf("撤回状态错误: %+v", m)
 		}
 	}
-	if err := e.svc.EditMessage(actx, MessageMutationInput{TicketID: tk.ID, MessageID: noteID, Body: "修正内部备注", Version: 1}); err != nil {
-		t.Fatal(err)
-	}
 	var original string
 	if err := e.row(ctx, `SELECT body FROM ticket_messages WHERE id = ?`, agentID).Scan(&original); err != nil {
 		t.Fatal(err)
@@ -116,7 +104,7 @@ func TestPGMessageRevisions(t *testing.T) {
 	if err := e.row(ctx, `SELECT string_agg(data::text, E'\n') FROM audit_events WHERE resource_id = ? AND action IN (?, ?)`, tk.ID, ActionMessageEdit, ActionMessageWithdraw).Scan(&audit); err != nil {
 		t.Fatal(err)
 	}
-	for _, secret := range []string{"原客服回复", "修正后的回复", "再次修正", "修正内部备注"} {
+	for _, secret := range []string{"原客服回复", "修正后的回复", "再次修正"} {
 		if strings.Contains(audit, secret) {
 			t.Fatal("审计不能含正文")
 		}

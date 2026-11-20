@@ -61,13 +61,7 @@ func TestWaitForReply(t *testing.T) {
 		t.Fatal("最后一条是用户消息时 ReplyBlocked 应为 true")
 	}
 
-	// 内部备注不算客服回复
 	actx := e.asAdmin(ctx, admin)
-	if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: "内部备注", InternalNote: true}); err != nil {
-		t.Fatal(err)
-	}
-	mustCode(t, e.svc.UserReply(uctx, tk.ID, "还是不行吗", nil, nil), errs.Conflict)
-
 	// 客服公开回复后放行
 	if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: "客服公开回复"}); err != nil {
 		t.Fatal(err)

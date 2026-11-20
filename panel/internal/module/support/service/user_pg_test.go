@@ -176,7 +176,7 @@ func TestMyTicketsIsolation(t *testing.T) {
 	mustCode(t, err, errs.NotFound)
 }
 
-func TestInternalNotesHiddenFromPortal(t *testing.T) {
+func TestPortalAuthorNames(t *testing.T) {
 	e, ctx := newEnv(t)
 	userName := "提单人"
 	user := e.mkUser(t, ctx, &userName)
@@ -188,9 +188,6 @@ func TestInternalNotesHiddenFromPortal(t *testing.T) {
 		t.Fatal(err)
 	}
 	actx := e.asAdmin(ctx, admin)
-	if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: "内部备注内容", InternalNote: true}); err != nil {
-		t.Fatal(err)
-	}
 	if err := e.svc.AgentReply(actx, AgentReplyInput{TicketID: tk.ID, Body: "公开回复内容"}); err != nil {
 		t.Fatal(err)
 	}
@@ -200,9 +197,6 @@ func TestInternalNotesHiddenFromPortal(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, m := range detail.Messages {
-		if m.Body == "内部备注内容" {
-			t.Fatal("门户不应看到内部备注")
-		}
 		if m.AuthorKind == AuthorAgent && m.AuthorName != nil {
 			t.Fatal("客服消息 AuthorName 应为 nil")
 		}
@@ -218,7 +212,7 @@ func TestInternalNotesHiddenFromPortal(t *testing.T) {
 		t.Fatal(err)
 	}
 	if list[0].MessageCount != 2 {
-		t.Fatalf("MessageCount 不数内部备注，期望 2 得到 %d", list[0].MessageCount)
+		t.Fatalf("MessageCount 期望 2 得到 %d", list[0].MessageCount)
 	}
 }
 
@@ -301,11 +295,6 @@ func TestWithdraw(t *testing.T) {
 
 	tk, err := e.svc.Create(uctx, CreateInput{Category: "other", Body: createBody("")})
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := e.svc.AgentReply(e.asAdmin(ctx, admin), AgentReplyInput{
-		TicketID: tk.ID, Body: "仅内部", InternalNote: true,
-	}); err != nil {
 		t.Fatal(err)
 	}
 	note := "撤回说明"

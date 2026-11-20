@@ -70,34 +70,6 @@ func (f *fakeUsers) set(id uuid.UUID, email string, displayName *string) {
 	f.mu.Unlock()
 }
 
-// fakeAdmins 代替 auth 管理员名单。
-type fakeAdmins struct {
-	mu     sync.Mutex
-	admins map[uuid.UUID]bool
-}
-
-func (f *fakeAdmins) ActiveAdminIDs(_ context.Context) ([]uuid.UUID, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	out := make([]uuid.UUID, 0, len(f.admins))
-	for id := range f.admins {
-		out = append(out, id)
-	}
-	return out, nil
-}
-
-func (f *fakeAdmins) IsActiveAdmin(_ context.Context, userID uuid.UUID) (bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.admins[userID], nil
-}
-
-func (f *fakeAdmins) add(id uuid.UUID) {
-	f.mu.Lock()
-	f.admins[id] = true
-	f.mu.Unlock()
-}
-
 // fakeOrders 校验门户用户名下订单。
 type fakeOrders struct {
 	orders map[uuid.UUID]struct {
@@ -151,7 +123,6 @@ func (f *fakeNotifier) TicketReplied(_ context.Context, n ReplyNotice) error {
 type env struct {
 	svc      *Service
 	users    *fakeUsers
-	admins   *fakeAdmins
 	orders   *fakeOrders
 	plans    *fakePlans
 	notifier *fakeNotifier
@@ -192,7 +163,6 @@ func buildEnv(t *testing.T, committed bool) (*env, context.Context) {
 	txm := tx.NewManager(d)
 	idemSvc := idemsvc.New(idemrepo.New(d), txm)
 	users := &fakeUsers{contacts: map[uuid.UUID]identitysvc.Contact{}}
-	admins := &fakeAdmins{admins: map[uuid.UUID]bool{}}
 	orders := &fakeOrders{orders: map[uuid.UUID]struct {
 		owner uuid.UUID
 		no    string
@@ -200,7 +170,7 @@ func buildEnv(t *testing.T, committed bool) (*env, context.Context) {
 	plans := &fakePlans{plans: map[uuid.UUID]string{}}
 	notifier := &fakeNotifier{}
 
-	svc := New(repo.New(d), txm, auditSvc, idemSvc, users, admins)
+	svc := New(repo.New(d), txm, auditSvc, idemSvc, users)
 	svc.UseOrders(orders)
 	svc.UsePlanNames(plans)
 	svc.UseReplyNotifier(notifier)
@@ -208,7 +178,6 @@ func buildEnv(t *testing.T, committed bool) (*env, context.Context) {
 	e := &env{
 		svc:      svc,
 		users:    users,
-		admins:   admins,
 		orders:   orders,
 		plans:    plans,
 		notifier: notifier,
@@ -252,9 +221,7 @@ func (e *env) mkUser(t *testing.T, ctx context.Context, displayName *string) uui
 
 func (e *env) mkAdmin(t *testing.T, ctx context.Context, displayName *string) uuid.UUID {
 	t.Helper()
-	id := e.mkUser(t, ctx, displayName)
-	e.admins.add(id)
-	return id
+	return e.mkUser(t, ctx, displayName)
 }
 
 func asUser(ctx context.Context, user uuid.UUID) context.Context {
