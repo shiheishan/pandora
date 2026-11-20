@@ -29,6 +29,7 @@ func TestMissingPortsZeroValueListsAllRequired(t *testing.T) {
 		"TelegramUnbinder",
 		"TraceFetches",
 		"AccessBlocks",
+		"TraceRules",
 	}
 	got := s.MissingPorts()
 	if !reflect.DeepEqual(got, want) {

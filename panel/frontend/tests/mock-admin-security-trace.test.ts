@@ -183,6 +183,31 @@ describe('mock api · admin trace overview（由审计与拉取日志现算）',
     for (let i = 1; i < act.ips.length; i++) expect(act.ips[i - 1]!.total).toBeGreaterThanOrEqual(act.ips[i]!.total)
   })
 
+  it('add to list: token → rule (once), deny refuses private sources, bad token refused', async () => {
+    const trace = traceIPsResponse.parse(await json(await get('/v1/trace/ips')))
+    const row = trace.ips.find((r) => r.token !== '')!
+    const post = (body: Record<string, unknown>) => mockFetch(base, auth, 'POST', '/v1/trace/rules', body)
+    const forge = (ip: string) => {
+      const [sec, issuer] = Buffer.from(row.token.slice(5), 'base64url').toString('utf8').split('|')
+      return `mock-${Buffer.from(`${sec}|${issuer}|${ip}`).toString('base64url')}`
+    }
+    const publicIp = '198.51.100.77'
+    const body = { token: forge(publicIp), action: 'allow', scope: 'all', note: 't', reason: '', expires_minutes: 10080 }
+    const first = await post(body)
+    expect(first.status).toBe(201)
+    expect(await first.json()).toEqual({ existing: false })
+    expect(await (await post(body)).json()).toEqual({ existing: true })
+    const rules = (await json(await get(`/v1/guard/rules?q=${publicIp}`))) as { rules: { value: string; expires_at: string | null }[] }
+    expect(rules.rules).toHaveLength(1)
+    expect(rules.rules[0]!.expires_at).not.toBeNull()
+    for (const ip of ['127.0.0.1', '10.1.2.3', '192.168.0.9', '169.254.1.1']) {
+      const res = await post({ ...body, token: forge(ip), action: 'deny' })
+      expect(res.status, ip).toBe(422)
+    }
+    expect((await post({ ...body, token: forge('127.0.0.1') })).status).toBe(201)
+    for (const token of ['', 'abc']) expect((await post({ ...body, token })).status).toBe(422)
+  })
+
   it('subscriber fetch totals reconcile with overview and sort by fetches desc', async () => {
     const [ipsRes, subsRes] = await Promise.all([
       get('/v1/trace/ips'),

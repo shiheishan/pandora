@@ -349,7 +349,7 @@ function traceTokenFor(ip: string, adminId: string): string {
   return `mock-${Buffer.from(`${sec}|${adminId}|${ip}`, 'utf8').toString('base64url')}`
 }
 
-function openTraceToken(token: string, adminId: string): string | null {
+export function openTraceToken(token: string, adminId: string): string | null {
   const t = token.trim()
   if (!t.startsWith('mock-')) return null
   try {

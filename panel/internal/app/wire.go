@@ -353,6 +353,8 @@ func buildServices(r *runtime) (*services, error) {
 	identitySvc.UseOpsGroupUsage(groupUsageAdapter{catalog: catalogSvc, promo: promoSvc, node: nodeSvc})
 	identitySvc.UseOpsDefense(opsDefenseAdapter{d: securitySvc})
 	identitySvc.UseAccessBlocks(accessBlocksAdapter{s: securitySvc})
+	// 溯源页「加入名单」经防御中心写名单
+	identitySvc.UseTraceRules(traceRulesAdapter{s: securitySvc})
 	identitySvc.UseJobQueue(queue)
 	// 溯源总览：identity 经 subscription 取拉取日志的按 IP、按用户聚合
 	identitySvc.UseTraceFetches(subSvc)

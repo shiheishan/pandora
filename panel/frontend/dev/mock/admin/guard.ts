@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { MockContext, MockModule } from '../types.ts'
 import { geoOf, recordAdminAudit, setGuardHitSource } from './security.ts'
+import { openTraceToken } from './security-trace.ts'
 import { userStore } from './users.ts'
 
 // ---------------------------------------------------------------------------
@@ -198,6 +199,18 @@ function tooWide(v: string): boolean {
   return Number(bits) < (addr.includes(':') ? 32 : 16)
 }
 
+/** 公网来源：排除回环、内网、链路本地、未指定（照 Go service 的 publicSource） */
+function isPublicIp(ip: string): boolean {
+  const v = ip.toLowerCase()
+  if (v.includes(':')) return !(v === '::1' || v === '::' || v.startsWith('fe80:') || v.startsWith('fc') || v.startsWith('fd'))
+  const [a = 0, b = 0] = v.split('.').map(Number)
+  if (a === 127 || a === 10 || a === 0 || a >= 224) return false
+  if (a === 192 && b === 168) return false
+  if (a === 172 && b >= 16 && b <= 31) return false
+  if (a === 169 && b === 254) return false
+  return true
+}
+
 export const guard: MockModule = {
   routes: {
     'GET /v1/guard/challenge': (ctx) => {
@@ -315,6 +328,30 @@ export const guard: MockModule = {
       if (valid === 0) return ctx.fail(422, 'validation_failed', '请求参数不合法', { values: '没有一条能识别：IP 写单个地址或网段，UA 至少 2 个字符，令牌写原文或 64 位哈希' })
       recordAdminAudit(ctx, { action: 'guard.rule.add', resource_type: 'guard_rule', resource_id: null, reason: String(body.reason).trim() })
       ctx.send(201, { added, existing, invalid })
+    },
+    // 溯源页「加入名单」：照 Go identity 的 TraceAddRule——令牌换明文 IP，拦截不收本机与内网，其余同 POST /v1/guard/rules
+    'POST /v1/trace/rules': async (ctx: MockContext) => {
+      const body = (await ctx.body()) ?? {}
+      const action = String(body.action ?? '')
+      const scope = String(body.scope ?? '')
+      const fields: Record<string, string> = {}
+      if (!['deny', 'allow'].includes(action)) fields.action = '动作不对'
+      if (!['subscription', 'site', 'all'].includes(scope)) fields.scope = '范围不对'
+      const expMin = body.expires_minutes ?? 0
+      if (typeof expMin !== 'number' || !Number.isInteger(expMin) || expMin < 0 || expMin > 525600) fields.expires_minutes = '填 0 到 525600 分钟（一年），0 表示永久'
+      const reasonMsg = reasonProblem(body.reason)
+      if (reasonMsg) fields.reason = reasonMsg
+      const ip = openTraceToken(String(body.token ?? ''), ctx.user.userId)
+      if (!ip) fields.token = '已失效，请刷新列表后再试'
+      else if (action === 'deny' && !isPublicIp(ip)) fields.action = '这是本机或内网地址，不是真实访客，不能拦截'
+      if (Object.keys(fields).length > 0 || !ip) return ctx.fail(422, 'validation_failed', '请求参数不合法', fields)
+      const exists = rules.some((r) => r.kind === 'ip' && r.action === action && r.scope === scope && r.value === ip)
+      if (!exists) {
+        const expiresAt = expMin > 0 ? new Date(Date.now() + expMin * 60_000).toISOString() : null
+        rules.push({ id: randomUUID(), kind: 'ip', action: action as Rule['action'], scope: scope as Rule['scope'], value: ip, note: String(body.note ?? '').trim(), created_at: new Date().toISOString(), expires_at: expiresAt, source: 'manual' })
+        recordAdminAudit(ctx, { action: 'guard.rule_add', resource_type: 'guard_rule', resource_id: null, reason: String(body.reason ?? '').trim() })
+      }
+      ctx.send(201, { existing: exists })
     },
     'DELETE /v1/guard/rules/:id': async (ctx: MockContext) => {
       const body = (await ctx.body()) ?? {}

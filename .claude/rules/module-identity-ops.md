@@ -37,6 +37,8 @@ paths:
 - 订阅类型汇总：`/trace/clients` 多一张 `kinds`（key `reseller` / `retail`，同一条 SQL 的第三个 GROUPING SET，按 `subscriptions.reseller` 分；没认出令牌的请求算零售那一栏，只有汇总、没有逐 IP）。
 - 操作排行 `GET /v1/trace/actions`（`service/trace_actions.go`、`handler/trace_actions.go`，经 `auditOps.TraceActions`）：用户关键操作按类型（登录成功、登录失败、注册、换链接、改密、下单、支付）合计，加操作最多的前 200 个来源 IP（打码 + 「显示」令牌，同上）；只算 actor_kind 为 user / anonymous 且排除运维。**支付算下单时的真实 IP**：`payment.succeeded` 是支付商回调写的（来源是支付商），按订单号回挂到同订单的 `order.created` / `balance.topup_created` 行的 IP；挂不上的（后台、分销代开）不进来源表，只计 `unmatched_payments`。不新增动作、表、迁移。
 
+- 加入名单 `POST /v1/trace/rules`（`service/trace_rules.go`、`handler/trace_rules.go`）：只收「显示」令牌 `token` 加 `action`（deny / allow）、`scope`、`note`、`reason`、`expires_minutes`；服务端 `openTraceToken` 取明文 IP（令牌失效回 422 `fields.token`），经端口 `TraceRules`（`UseTraceRules` 注入，`MissingPorts` 会列；`app/adapters.go` 的 `traceRulesAdapter` 调 security 的 `AddRules`，校验、审计 `guard.rule_add`、快照刷新照旧）写防御名单，明文不回前端、不写 `source_ip_viewed`。**拦截不收本机、内网、链路本地、未指定、组播地址**（`publicSource`，422 `fields.action`）；放行不限；已在名单回 `existing: true`。没有「自家服务器公网 IP」护栏。守卫 `trace_rules_pg_test.go`。
+
 ## 后台安全读路径（`service/ops_*.go`）
 
 - 访问明细 `AccessLog`：按账号筛选时给 audit 传 `TargetActions: [auditsvc.ActionLoginFailed]`，冲着这个账号的匿名登录失败也列出；匿名登录失败的被试账号由 `accessTarget` 取（操作者为空、动作 `user.login_failed`、对象 user），放进 `TargetUserID` / `TargetUserEmail`，与操作人邮箱同一次 `Emails` 查完；别的匿名事件（如 `session.refresh_reuse`）不挂到人身上。登录失败的动作代号只有 audit service 的 `ActionLoginFailed` 一份（auth 写、identity 读都用它）。访问分类 login 含 `user.login`（及 `user.login_failed`）、`auth.quick_login`、`auth.mail_link_login`（`accessCategoryRules`，假后端 `CATEGORY_RULES` 同步），「看登录记录」才不漏快捷登录与邮件链接登录。守卫 `ops_access_test.go` 的 `TestAccessTarget`、`ops_risk_pg_test.go` 的 `TestPGAccessLog`。

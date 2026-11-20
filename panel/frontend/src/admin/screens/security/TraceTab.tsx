@@ -3,6 +3,7 @@ import { formatDateTime, relativeTime } from '../../../core/format'
 import { href, useHashLocation } from '../../../core/router'
 import { Button, Empty, FilterTabs, QueryView, Segmented, StatStrip, Table, Tag, type TableColumn } from '../../../ui'
 import { TERM_HINT } from './logic'
+import { TraceRuleDialog } from './TraceRuleDialog'
 import { useFailure, useRefreshTrace, useTraceAccounts, useTraceActions, useTraceClients, useTraceIPs, useTraceReveal, useTraceSubscribers } from './queries'
 import {
   ACTION_GROUPS,
@@ -127,6 +128,8 @@ function ActionRanking({ win }: { win: TraceWindow }) {
   const reveal = useTraceReveal()
   const fail = useFailure()
   const [revealed, setRevealed] = useState<Record<string, string>>({})
+  const [rule, setRule] = useState<{ token: string; ip: string } | null>(null)
+  const [listed, setListed] = useState<Record<string, boolean>>({})
   const onReveal = (token: string) => {
     if (!token) return
     void reveal(token)
@@ -151,6 +154,9 @@ function ActionRanking({ win }: { win: TraceWindow }) {
             <Button size="sm" variant="link" onClick={() => onReveal(r.token)}>
               显示
             </Button>
+          )}
+          {r.token && (
+            <ListButton listed={listed[r.token]} onClick={() => setRule({ token: r.token, ip: r.ip_masked })} />
           )}
         </>
       ),
@@ -198,6 +204,17 @@ function ActionRanking({ win }: { win: TraceWindow }) {
         <>
           <Table boxed label="按操作类型" rows={d.groups} rowKey={(r) => r.group} columns={groupCols} />
           <Table boxed label="操作最多的来源" rows={d.ips} rowKey={(r) => r.token || r.ip_masked + r.last} columns={ipCols} />
+          {rule && (
+            <TraceRuleDialog
+              token={rule.token}
+              ipText={rule.ip}
+              onClose={() => setRule(null)}
+              onDone={() => {
+                setListed((m) => ({ ...m, [rule.token]: true }))
+                setRule(null)
+              }}
+            />
+          )}
           <p className={css.note}>
             只算用户自己的操作（不含管理员与运维）；登录只计成功，登录失败单列；最多列出 200 个 IP；支付按订单号回挂下单时的来源 IP，不用支付商回调的地址。
             {d.unmatched_payments > 0 && `另有 ${d.unmatched_payments.toLocaleString('zh-CN')} 笔成功支付挂不上下单来源（后台或分销代开的订单），无真实来源，不在上表。`}
@@ -205,6 +222,15 @@ function ActionRanking({ win }: { win: TraceWindow }) {
         </>
       )}
     </QueryView>
+  )
+}
+
+/** IP 行上的「加入名单」；加过的显示「已在名单」（本页状态，刷新后以名单页为准） */
+function ListButton({ listed, onClick }: { listed: boolean | undefined; onClick: () => void }) {
+  return (
+    <Button size="sm" variant="link" onClick={onClick} title={listed ? '这次已加入过，可以再加别的动作或范围' : undefined}>
+      {listed ? '已在名单' : '加入名单'}
+    </Button>
   )
 }
 
@@ -266,6 +292,8 @@ function IPRanking({ query }: { query: ReturnType<typeof useTraceIPs> }) {
   const [revealed, setRevealed] = useState<Record<string, string>>({})
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [pending, setPending] = useState<Record<string, boolean>>({})
+  const [rule, setRule] = useState<{ token: string; ip: string } | null>(null)
+  const [listed, setListed] = useState<Record<string, boolean>>({})
 
   const onReveal = (token: string) => {
     if (!token || pending[token]) return
@@ -293,6 +321,7 @@ function IPRanking({ query }: { query: ReturnType<typeof useTraceIPs> }) {
                 显示
               </Button>
             )}
+            {token && <ListButton listed={listed[token]} onClick={() => setRule({ token, ip: shown })} />}
           </>
         )
       },
@@ -372,7 +401,18 @@ function IPRanking({ query }: { query: ReturnType<typeof useTraceIPs> }) {
             rowKey={(r) => r.token || r.ip_masked + r.last_seen}
             columns={columns}
           />
-          <p className={css.note}>最多列出 100 个 IP；IP 默认打码，点「显示」查看完整地址并写入审计。</p>
+          {rule && (
+            <TraceRuleDialog
+              token={rule.token}
+              ipText={rule.ip}
+              onClose={() => setRule(null)}
+              onDone={() => {
+                setListed((m) => ({ ...m, [rule.token]: true }))
+                setRule(null)
+              }}
+            />
+          )}
+          <p className={css.note}>最多列出 100 个 IP；IP 默认打码，点「显示」查看完整地址并写入审计；「加入名单」不需要先显示，明文只在服务端用。</p>
         </>
       )}
     </QueryView>

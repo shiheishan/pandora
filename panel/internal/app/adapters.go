@@ -488,6 +488,23 @@ func (a accessBlocksAdapter) BlockedHits(ctx context.Context, q identitysvc.Bloc
 	return out, nil
 }
 
+// traceRulesAdapter 把溯源页「加入名单」转给防御中心的 AddRules（kind 恒为 ip，名单自己的校验与审计照旧）。
+type traceRulesAdapter struct{ s *securitysvc.Service }
+
+var _ identitysvc.TraceRules = traceRulesAdapter{}
+
+// AddIPRule 加一条 IP 名单；名单里本来就有时 existing 为真。
+func (a traceRulesAdapter) AddIPRule(ctx context.Context, in identitysvc.TraceRuleInput) (bool, error) {
+	res, err := a.s.AddRules(ctx, securitysvc.AddRulesInput{
+		Kind: securitysvc.KindIP, Action: in.Action, Scope: in.Scope, Note: in.Note, Reason: in.Reason,
+		Values: []string{in.IP}, ExpiresMinutes: in.ExpiresMinutes,
+	})
+	if err != nil {
+		return false, err
+	}
+	return res.Added == 0 && res.Existing > 0, nil
+}
+
 // guardFetches 把订阅拉取日志按来源 IP 聚合的头部交给防御中心做归属分析（经 subscription 现成的溯源读）。
 type guardFetches struct{ s *subsvc.Service }
 

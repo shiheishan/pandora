@@ -190,6 +190,7 @@ func TestRoutes(t *testing.T) {
 		"POST /v1/ip-clusters/:key/disable-accounts", "POST /v1/ip-clusters/:key/review",
 		"POST /v1/me/password",
 		"POST /v1/me/two-factor/disable", "POST /v1/me/two-factor/enable", "POST /v1/me/two-factor/setup",
+		"POST /v1/trace/rules",
 		"POST /v1/user-groups", "POST /v1/user-groups/:id",
 		"POST /v1/user-groups/:id/status",
 		"POST /v1/users/:id/delete", "POST /v1/users/:id/email",

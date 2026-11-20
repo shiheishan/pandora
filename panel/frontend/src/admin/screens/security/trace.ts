@@ -90,6 +90,9 @@ export const traceActionsResponse = z.object({
   unmatched_payments: z.number().int(),
 })
 
+/** 溯源页「加入名单」的响应：existing 为真表示名单里本来就有 */
+export const traceRuleResponse = z.object({ existing: z.boolean() })
+
 /** 客户端家族（subscription/render 的 UAFamily）的中文名；认不出的原样显示 */
 const CLIENT_FAMILY: Record<string, string> = {
   clash: 'Clash 系',
