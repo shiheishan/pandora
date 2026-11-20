@@ -56,7 +56,7 @@ func (s *Service) mutateMessage(ctx context.Context, in MessageMutationInput, wi
 		action := ActionMessageWithdraw
 		if !withdraw {
 			action = ActionMessageEdit
-			atts, err := s.attachmentsByMessage(ctx, t.ID, false)
+			atts, err := s.attachmentsByMessage(ctx, t.ID)
 			if err != nil {
 				return err
 			}

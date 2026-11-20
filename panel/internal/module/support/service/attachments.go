@@ -289,9 +289,9 @@ func (s *Service) attach(ctx context.Context, ids []uuid.UUID, by repo.Uploader,
 	return nil
 }
 
-// attachmentsByMessage 读一张工单已发出的附件，按消息分组（只读元数据）；public 为真（门户）时 SQL 里排除内部备注上的。
-func (s *Service) attachmentsByMessage(ctx context.Context, ticketID uuid.UUID, public bool) (map[uuid.UUID][]Attachment, error) {
-	rows, err := s.repo.TicketAttachments(ctx, ticketID, public)
+// attachmentsByMessage 读一张工单已发出的附件，按消息分组（只读元数据）。
+func (s *Service) attachmentsByMessage(ctx context.Context, ticketID uuid.UUID) (map[uuid.UUID][]Attachment, error) {
+	rows, err := s.repo.TicketAttachments(ctx, ticketID)
 	if err != nil {
 		return nil, err
 	}

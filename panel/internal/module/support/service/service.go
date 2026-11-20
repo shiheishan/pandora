@@ -3,8 +3,7 @@
 //
 // 两条必须守住的性质：
 //
-//  1. 门户的消息作者名只给用户自己的显示名，客服一律为 null；库里 internal_note 列暂留（线上 0 行），
-//     读路径仍在 SQL 里带 internal_note = false。
+//  1. 门户的消息作者名只给用户自己的显示名，客服一律为 null。
 //  2. SLA 超时自动升级。截止时间建单时按优先级算好，扫描只做「过期且未响应 → 升级」这一件幂等的事。
 //
 // 工单正文可能含用户隐私：审计只记 id、状态、计数，不记正文、标题、撤回说明、改状态原因。
@@ -91,7 +90,7 @@ type store interface {
 	RoundCounts(ctx context.Context, ticketID uuid.UUID) (round, total int64, err error)
 	CountStaged(ctx context.Context, userID uuid.UUID) (int64, error)
 	AttachToMessage(ctx context.Context, ids []uuid.UUID, by repo.Uploader, ticketID, messageID uuid.UUID, staged bool) (int64, error)
-	TicketAttachments(ctx context.Context, ticketID uuid.UUID, public bool) ([]model.Attachment, error)
+	TicketAttachments(ctx context.Context, ticketID uuid.UUID) ([]model.Attachment, error)
 	AttachmentBlob(ctx context.Context, ticketID, attID uuid.UUID, owner *uuid.UUID, thumb bool) (repo.Blob, bool, error)
 	SweepResolvedBefore(ctx context.Context, before time.Time, limit int) (int64, error)
 	SweepPending(ctx context.Context, before time.Time, limit int) (int64, error)

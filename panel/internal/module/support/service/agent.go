@@ -98,7 +98,7 @@ func (s *Service) AdminTicket(ctx context.Context, id uuid.UUID) (TicketDetail, 
 	if err != nil {
 		return TicketDetail{}, err
 	}
-	atts, err := s.attachmentsByMessage(ctx, id, false)
+	atts, err := s.attachmentsByMessage(ctx, id)
 	if err != nil {
 		return TicketDetail{}, err
 	}

@@ -191,7 +191,7 @@ func (s *Service) MyTicket(ctx context.Context, id uuid.UUID) (TicketDetail, err
 	}
 	view := ticketFrom(t, now)
 	view.RelatedOrder = orderRefOf(t)
-	atts, err := s.attachmentsByMessage(ctx, id, true)
+	atts, err := s.attachmentsByMessage(ctx, id)
 	if err != nil {
 		return TicketDetail{}, err
 	}

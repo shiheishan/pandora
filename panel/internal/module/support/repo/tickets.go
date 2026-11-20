@@ -153,12 +153,11 @@ func (r *Repo) CountOpenTickets(ctx context.Context, userID uuid.UUID) (int64, e
 	return n, mapErr(err)
 }
 
-// Messages 一张工单的消息，按 created_at、id 升序。内部备注功能已删（2026-11-20），
-// 库里 internal_note 列暂留（线上 0 行），读路径仍排除它们，免得将来有残留行被用户看到。
+// Messages 一张工单的消息，按 created_at、id 升序。
 func (r *Repo) Messages(ctx context.Context, ticketID uuid.UUID) ([]model.Message, error) {
 	conn := r.d.Conn(ctx).Table("ticket_messages AS m").
 		Select("m.id, m.ticket_id, m.author_id, m.author_kind, m.created_at, CASE WHEN coalesce(r.withdrawn, false) THEN '' ELSE coalesce(r.body, m.body) END AS body, (r.message_id IS NOT NULL AND NOT r.withdrawn) AS edited, coalesce(r.withdrawn, false) AS withdrawn, coalesce(r.version, 1) AS version").
-		Joins("LEFT JOIN ticket_message_revisions r ON r.message_id = m.id").Where("m.ticket_id = ? AND m.internal_note = false", ticketID)
+		Joins("LEFT JOIN ticket_message_revisions r ON r.message_id = m.id").Where("m.ticket_id = ?", ticketID)
 	var out []model.Message
 	if err := conn.Order("m.created_at, m.id").Scan(&out).Error; err != nil {
 		return nil, mapErr(err)
@@ -220,7 +219,7 @@ func (r *Repo) TicketNos(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]st
 	return out, nil
 }
 
-// UserTickets 门户「我的工单」：按 updated_at、id 倒序，最多 limit 张；统计只数非内部备注。
+// UserTickets 门户「我的工单」：按 updated_at、id 倒序，最多 limit 张。
 func (r *Repo) UserTickets(ctx context.Context, userID uuid.UUID, limit int) ([]TicketRow, error) {
 	var rows []TicketRow
 	err := r.d.Conn(ctx).Raw(`
@@ -229,7 +228,7 @@ SELECT t.*, coalesce(m.cnt, 0) AS message_count, coalesce(m.last_at, t.created_a
   LEFT JOIN LATERAL (
     SELECT count(*)::int AS cnt, max(created_at) AS last_at
       FROM ticket_messages
-     WHERE ticket_id = t.id AND internal_note = false
+     WHERE ticket_id = t.id
   ) m ON true
  WHERE t.user_id = ?
  ORDER BY t.updated_at DESC, t.id DESC
@@ -243,11 +242,11 @@ SELECT t.*, coalesce(m.cnt, 0) AS message_count, coalesce(m.last_at, t.created_a
 	return rows, nil
 }
 
-// LastPublicAuthorKind 一张工单最后一条非内部备注、非系统消息的作者类型；没有这样的消息 ok 为 false。
+// LastPublicAuthorKind 一张工单最后一条非系统消息的作者类型；没有这样的消息 ok 为 false。
 func (r *Repo) LastPublicAuthorKind(ctx context.Context, ticketID uuid.UUID) (string, bool, error) {
 	var authorKind string
 	res := r.d.Conn(ctx).Raw(
-		"SELECT author_kind FROM ticket_messages WHERE ticket_id = ? AND internal_note = false AND author_kind <> 'system' ORDER BY created_at DESC, id DESC LIMIT 1",
+		"SELECT author_kind FROM ticket_messages WHERE ticket_id = ? AND author_kind <> 'system' ORDER BY created_at DESC, id DESC LIMIT 1",
 		ticketID,
 	).Scan(&authorKind)
 	if res.Error != nil {

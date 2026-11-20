@@ -280,7 +280,7 @@ func (s *rtStore) AttachToMessage(context.Context, []uuid.UUID, repo.Uploader, u
 	return 0, nil
 }
 
-func (s *rtStore) TicketAttachments(context.Context, uuid.UUID, bool) ([]model.Attachment, error) {
+func (s *rtStore) TicketAttachments(context.Context, uuid.UUID) ([]model.Attachment, error) {
 	return []model.Attachment{}, nil
 }
 

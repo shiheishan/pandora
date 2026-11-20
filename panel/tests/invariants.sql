@@ -851,23 +851,6 @@ SELECT _reject('OPS-005', '营销类没有 Telegram 偏好', $sql$
 $sql$, 'notification_preferences_marketing_email_only');
 
 --------------------------------------------------------------------------------
--- OPS-001 内部备注只能由客服或系统写（00027_support.sql）
---------------------------------------------------------------------------------
-
--- ticket_messages_internal_only_from_staff（带 author_id，避开 ticket_messages_author_shape）
-SELECT _reject('OPS-001', '用户身份不能写内部备注', $sql$
-  INSERT INTO ticket_messages (ticket_id, author_id, author_kind, body, internal_note)
-  VALUES ('00000000-0000-7000-8000-000000000d01',
-          '00000000-0000-7000-8000-000000000101', 'user', '偷写内部备注', true);
-$sql$);
-
-SELECT _accept('OPS-001', '客服身份写内部备注应当通过', $sql$
-  INSERT INTO ticket_messages (ticket_id, author_id, author_kind, body, internal_note)
-  VALUES ('00000000-0000-7000-8000-000000000d01',
-          '00000000-0000-7000-8000-000000000102', 'agent', '仅客服可见', true);
-$sql$);
-
---------------------------------------------------------------------------------
 -- USE-002 用量上报去重（00022_node_traffic.sql：node_traffic_reports (server_id, report_id) 唯一）
 --------------------------------------------------------------------------------
 

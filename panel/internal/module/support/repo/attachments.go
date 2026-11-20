@@ -30,7 +30,7 @@ func (r *Repo) RoundCounts(ctx context.Context, ticketID uuid.UUID) (round, tota
 	err = r.d.Conn(ctx).Raw(`
 SELECT count(*) FILTER (WHERE a.user_id IS NOT NULL AND a.created_at > coalesce((
          SELECT max(m.created_at) FROM ticket_messages m
-          WHERE m.ticket_id = ? AND m.author_kind = 'agent' AND NOT m.internal_note), '-infinity')) AS round,
+          WHERE m.ticket_id = ? AND m.author_kind = 'agent'), '-infinity')) AS round,
        count(*) AS total
   FROM ticket_attachments a
  WHERE a.ticket_id = ?`, ticketID, ticketID).Scan(&out).Error
@@ -75,14 +75,9 @@ func (r *Repo) AttachToMessage(ctx context.Context, ids []uuid.UUID, by Uploader
 }
 
 // TicketAttachments 一张工单里已随消息发出的附件（只读元数据），按消息、上传时间、id 升序。
-// public 为真（门户）时不含挂在内部备注上的。
-func (r *Repo) TicketAttachments(ctx context.Context, ticketID uuid.UUID, public bool) ([]model.Attachment, error) {
+func (r *Repo) TicketAttachments(ctx context.Context, ticketID uuid.UUID) ([]model.Attachment, error) {
 	var out []model.Attachment
-	q := `SELECT a.* FROM ticket_attachments a`
-	if public {
-		q += ` JOIN ticket_messages m ON m.id = a.message_id AND m.internal_note = false`
-	}
-	q += ` WHERE a.ticket_id = ? AND a.message_id IS NOT NULL ORDER BY a.message_id, a.created_at, a.id`
+	q := `SELECT a.* FROM ticket_attachments a WHERE a.ticket_id = ? AND a.message_id IS NOT NULL ORDER BY a.message_id, a.created_at, a.id`
 	if err := r.d.Conn(ctx).Raw(q, ticketID).Scan(&out).Error; err != nil {
 		return nil, mapErr(err)
 	}
@@ -96,7 +91,7 @@ type Blob struct {
 }
 
 // AttachmentBlob 按工单与附件 id 取图片字节（thumb 为真取缩略图，缩略图恒为 JPEG）。
-// owner 非 nil（门户）时只取这个用户自己工单里、不在内部备注上的；只取已随消息发出的。不存在回 false。
+// owner 非 nil（门户）时只取这个用户自己工单里的；只取已随消息发出的。不存在回 false。
 func (r *Repo) AttachmentBlob(ctx context.Context, ticketID, attID uuid.UUID, owner *uuid.UUID, thumb bool) (Blob, bool, error) {
 	col, mime := "b.data", "a.mime"
 	if thumb {
@@ -111,7 +106,7 @@ func (r *Repo) AttachmentBlob(ctx context.Context, ticketID, attID uuid.UUID, ow
    AND NOT EXISTS (SELECT 1 FROM ticket_message_revisions r WHERE r.message_id = m.id AND r.withdrawn)`
 	args := []any{attID, ticketID}
 	if owner != nil {
-		q += ` AND m.internal_note = false AND t.user_id = ?`
+		q += ` AND t.user_id = ?`
 		args = append(args, *owner)
 	}
 	var rows []Blob
