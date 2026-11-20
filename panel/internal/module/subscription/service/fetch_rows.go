@@ -21,6 +21,9 @@ type FetchRowView struct {
 	Family    string
 	Result    string
 	UserID    *uuid.UUID
+	// 只有 FetchRows 填：这行属于哪份订阅、是不是分销订阅
+	SubscriptionID *uuid.UUID
+	Reseller       bool
 }
 
 // FetchRows 取 since 之后最近的 limit 行，时间从旧到新。
@@ -35,6 +38,7 @@ func (s *Service) FetchRows(ctx context.Context, since time.Time, limit int) ([]
 		out = append(out, FetchRowView{
 			At: r.At, RequestID: r.RequestID, IP: s.openFetchLogField(r.IPEnc), UserAgent: s.openFetchLogField(r.UAEnc),
 			Family: r.UAFamily, Result: r.Result, UserID: r.UserID,
+			SubscriptionID: r.SubscriptionID, Reseller: r.Reseller,
 		})
 	}
 	return out, nil
@@ -101,6 +105,28 @@ func (s *Service) AccountFacts(ctx context.Context, usedSince time.Time) ([]Acco
 	out := make([]AccountFactView, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, AccountFactView{UserID: r.UserID, Created: r.Created, Active: r.Active, UsedBytes: r.Used})
+	}
+	return out, nil
+}
+
+// ResellerSubFactView 是一份分销订阅的事实。
+type ResellerSubFactView struct {
+	SubscriptionID uuid.UUID
+	UserID         uuid.UUID // 属主，即分销商账号
+	Created        time.Time
+	Active         bool
+	UsedBytes      int64
+}
+
+// ResellerSubFacts 读每份分销订阅：属主、开通时间、是否生效、usedSince 以来用了多少流量。
+func (s *Service) ResellerSubFacts(ctx context.Context, usedSince time.Time) ([]ResellerSubFactView, error) {
+	rows, err := s.repo.ResellerSubFacts(ctx, usedSince)
+	if err != nil {
+		return nil, subErr(err)
+	}
+	out := make([]ResellerSubFactView, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, ResellerSubFactView{SubscriptionID: r.SubscriptionID, UserID: r.UserID, Created: r.Created, Active: r.Active, UsedBytes: r.Used})
 	}
 	return out, nil
 }

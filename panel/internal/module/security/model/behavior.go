@@ -47,6 +47,37 @@ type Verdict struct {
 // TableName 固定表名。
 func (Verdict) TableName() string { return "guard_verdicts" }
 
+// SubRuleHit 是 guard_sub_rule_hits 的一行：分销订阅命中某条行为规则的当前状态。
+type SubRuleHit struct {
+	SubscriptionID uuid.UUID `gorm:"column:subscription_id;primaryKey"`
+	OwnerUserID    uuid.UUID `gorm:"column:owner_user_id"`
+	RuleCode       string    `gorm:"column:rule_code;primaryKey"`
+	Score          int       `gorm:"column:score"`
+	Evidence       string    `gorm:"column:evidence;type:jsonb"`
+	FirstSeen      time.Time `gorm:"column:first_seen"`
+	LastSeen       time.Time `gorm:"column:last_seen"`
+}
+
+// TableName 固定表名。
+func (SubRuleHit) TableName() string { return "guard_sub_rule_hits" }
+
+// SubVerdict 是 guard_sub_verdicts 的一行：分销订阅级判定与人工复核标记。
+type SubVerdict struct {
+	SubscriptionID uuid.UUID  `gorm:"column:subscription_id;primaryKey"`
+	OwnerUserID    uuid.UUID  `gorm:"column:owner_user_id"`
+	Verdict        string     `gorm:"column:verdict"`
+	Score          int        `gorm:"column:score"`
+	Rules          int        `gorm:"column:rules"`
+	Strong         bool       `gorm:"column:strong"`
+	UpdatedAt      time.Time  `gorm:"column:updated_at"`
+	Review         *string    `gorm:"column:review"`
+	ReviewedAt     *time.Time `gorm:"column:reviewed_at"`
+	ReviewedUntil  *time.Time `gorm:"column:reviewed_until"`
+}
+
+// TableName 固定表名。
+func (SubVerdict) TableName() string { return "guard_sub_verdicts" }
+
 // Case 是 guard_cases 的一行。
 type Case struct {
 	ID        uuid.UUID  `gorm:"column:id;type:uuid;primaryKey;default:uuidv7()"`

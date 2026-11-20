@@ -50,7 +50,25 @@ export const verdictSchema = z.object({
 export type Verdict = z.output<typeof verdictSchema>
 export const verdictsResponse = z.object({ verdicts: z.array(verdictSchema), total: z.number().int() })
 
-const pullDaySchema = z.object({ day: z.string(), pulls: z.number().int(), failures: z.number().int(), ips: z.number().int() })
+/** 分销商卖出的订阅，每份单独判定（security/handler/behavior.go 的 subVerdictDTO） */
+export const subVerdictSchema = z.object({
+  subscription_id: z.string(),
+  owner_user_id: z.string(),
+  owner_email: z.string(),
+  verdict: z.string(),
+  score: z.number().int(),
+  rules: z.number().int(),
+  strong: z.boolean(),
+  updated_at: z.string(),
+  review: z.string(),
+  reviewed_at: z.string().nullable(),
+  reviewed_until: z.string().nullable(),
+  hits: z.array(hitSchema),
+})
+export type SubVerdict = z.output<typeof subVerdictSchema>
+export const subVerdictsResponse = z.object({ verdicts: z.array(subVerdictSchema), total: z.number().int() })
+
+const pullDaySchema =z.object({ day: z.string(), pulls: z.number().int(), failures: z.number().int(), ips: z.number().int() })
 
 export const caseSchema = z.object({
   id: z.string(),

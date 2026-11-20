@@ -35,4 +35,9 @@ paths:
 - 两条规则都不是强证据（`login_source_rules.go`）：`foreign_paid_no_activity_48h`（25 分：境外注册 + 已付款〔order 的 `PaidUsers`，口径同 `HasPaidOrder`，经 `UsePaid` 注入，没接就不跑〕+ 开通 ≥ 48 小时 + 近 7 天无成功拉取 + 流量 0）、`entry_ip_change_subscription_correlation`（15 分：近 7 天登录来源国家与成功拉取来源国家没有交集，拉取 ≥ 3 次，只算认得出国家的；拉订阅经代理时也会命中，所以分低）。只对功能上线之后的登录与注册生效，没有回填。读不到登录来源或付费状态时规则作业整轮放弃重试（同节点侧事实）。
 - 账号画像多 `logins`（登录与注册来源列表，没有 IP）。
 
+## 分销订阅单独判定（2026-11-20，迁移 00161）
+- 分销商（`subscriptions.reseller`）卖出的订阅按订阅各算各的：拉取行带 `Reseller` 与 `SubscriptionID`，`RunBehavior` 把它们分到 `bySub`，规则同零售（`evalAccount`），结果落 `guard_sub_rule_hits` / `guard_sub_verdicts`（外键级联删除，复核标记按订阅记、跨轮保留）；不并进分销商账号，也不进「共用 IP」的统计。
+- 分销商账号本身不再被汇总判定：`AccountFacts` 排除分销订阅，作业里分销商账号一律算「已重算」，上线前的旧命中与判定下一轮清掉；节点侧事实（设备、流量是所有客户合在一起的）也不拿来判分销商账号。
+- 接口 `GET guard/reseller-verdicts`、`POST guard/reseller-verdicts/:subscription_id/review`（读与复核，只要登录，复核写审计 `guard.verdict_mark`，对象类型 subscription）；后台「行为判定」页多一张「分销订阅」卡。待处理角标暂不含分销订阅。
+
 > 从 `module-security-http.md` 拆出，按路径单独加载，文字未改。

@@ -37,6 +37,7 @@ type fakeBehavior struct {
 	rows  []FetchRow
 	daily []DailyRow
 	facts []AccountFact
+	subs  []ResellerSubFact
 }
 
 func (f *fakeBehavior) FetchByRequestID(context.Context, string, int) ([]RequestFetch, error) {
@@ -50,6 +51,10 @@ func (f *fakeBehavior) FetchDaily(context.Context, time.Time, time.Time) ([]Dail
 }
 func (f *fakeBehavior) AccountFacts(context.Context, time.Time) ([]AccountFact, error) {
 	return f.facts, nil
+}
+
+func (f *fakeBehavior) ResellerSubFacts(context.Context, time.Time) ([]ResellerSubFact, error) {
+	return f.subs, nil
 }
 
 type fakeDir struct{ emails map[uuid.UUID]string }

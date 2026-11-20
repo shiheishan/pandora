@@ -61,10 +61,39 @@ func (s *Service) RunBehavior(ctx context.Context) error {
 		classOf[ip] = c
 		return c
 	}
+	// 分销订阅按订阅单独算：分销商把订阅卖给很多客户，并进账号会把全部客户的 IP、设备当成他一个人
+	subFacts, err := s.behavior.ResellerSubFacts(ctx, now.Add(-behaviorWindow))
+	if err != nil {
+		return err
+	}
+	subFactOf := make(map[uuid.UUID]ResellerSubFact, len(subFacts))
+	resellerOwners := map[uuid.UUID]struct{}{}
+	for _, f := range subFacts {
+		subFactOf[f.SubscriptionID] = f
+		resellerOwners[f.OwnerID] = struct{}{}
+	}
+	bySub := map[uuid.UUID]*acctInput{}
+
 	byUser := map[uuid.UUID]*acctInput{}
 	ipUsers := map[string]map[uuid.UUID]struct{}{}
 	for _, r := range rows {
 		if r.UserID == nil || r.IP == "" || SourceQuality(r.IP) == "loopback" {
+			continue
+		}
+		if r.Reseller {
+			if r.SubscriptionID == nil {
+				continue
+			}
+			a := bySub[*r.SubscriptionID]
+			if a == nil {
+				sf, ok := subFactOf[*r.SubscriptionID]
+				a = &acctInput{id: *r.SubscriptionID, fact: AccountFact{UserID: sf.OwnerID, Created: sf.Created, Active: sf.Active, UsedBytes: sf.UsedBytes}, hasFt: ok}
+				bySub[*r.SubscriptionID] = a
+			}
+			a.obs = append(a.obs, obs{
+				at: r.At, ip: r.IP, ua: r.UserAgent, family: r.Family,
+				ok: r.Result == "ok" || r.Result == "expired", class: classify(r.IP),
+			})
 			continue
 		}
 		a := byUser[*r.UserID]
@@ -118,17 +147,24 @@ func (s *Service) RunBehavior(ctx context.Context) error {
 			verdicts = append(verdicts, model.Verdict{UserID: id, Verdict: j.Verdict, Score: j.Score, Rules: j.Rules, Strong: j.Strong, UpdatedAt: now})
 		}
 	}
+	// 分销商账号的节点侧事实是他所有客户的设备与流量合在一起，归不到某一份订阅，不拿来判账号
+	nodeOf := func(id uuid.UUID) []Hit {
+		if _, reseller := resellerOwners[id]; reseller {
+			return nil
+		}
+		return evalNode(nodeFacts[id])
+	}
 	for id, a := range byUser {
 		evaluated = append(evaluated, id)
-		record(id, append(append(evalAccount(*a, shared, now), evalNode(nodeFacts[id])...), entry[id]...))
+		record(id, append(append(evalAccount(*a, shared, now), nodeOf(id)...), entry[id]...))
 	}
 	// 只有节点侧事实、近 7 天没拉过订阅的账号
-	for id, f := range nodeFacts {
+	for id := range nodeFacts {
 		if _, ok := byUser[id]; ok {
 			continue
 		}
 		evaluated = append(evaluated, id)
-		record(id, append(evalNode(f), entry[id]...))
+		record(id, append(nodeOf(id), entry[id]...))
 	}
 	// 既没拉过订阅、节点上也没有事实，只有登录来源命中的账号
 	for id, hits := range entry {
@@ -141,7 +177,43 @@ func (s *Service) RunBehavior(ctx context.Context) error {
 		evaluated = append(evaluated, id)
 		record(id, hits)
 	}
+	// 分销商账号一律算「已重算」：上线前按汇总算出的旧命中与判定在这一轮清掉，不等过期
+	seen := make(map[uuid.UUID]struct{}, len(evaluated))
+	for _, id := range evaluated {
+		seen[id] = struct{}{}
+	}
+	for id := range resellerOwners {
+		if _, ok := seen[id]; !ok {
+			evaluated = append(evaluated, id)
+		}
+	}
 	if err := s.repo.ReplaceRuleHits(ctx, evaluated, hitRows, verdicts); err != nil {
+		return err
+	}
+
+	// 分销订阅：每份各算各的，规则同零售账号；结果落在订阅级的两张表
+	subEvaluated := make([]uuid.UUID, 0, len(bySub))
+	var subHits []model.SubRuleHit
+	var subVerdicts []model.SubVerdict
+	for id, a := range bySub {
+		subEvaluated = append(subEvaluated, id)
+		hits := evalAccount(*a, shared, now)
+		if len(hits) == 0 {
+			continue
+		}
+		owner := a.fact.UserID
+		for _, h := range hits {
+			ev, _ := json.Marshal(h.Evidence)
+			subHits = append(subHits, model.SubRuleHit{SubscriptionID: id, OwnerUserID: owner, RuleCode: h.Code, Score: h.Score, Evidence: string(ev), FirstSeen: now, LastSeen: now})
+		}
+		if j := judge(hits); j.Verdict != "" {
+			subVerdicts = append(subVerdicts, model.SubVerdict{SubscriptionID: id, OwnerUserID: owner, Verdict: j.Verdict, Score: j.Score, Rules: j.Rules, Strong: j.Strong, UpdatedAt: now})
+		}
+	}
+	if err := s.repo.ReplaceSubRuleHits(ctx, subEvaluated, subHits, subVerdicts); err != nil {
+		return err
+	}
+	if err := s.repo.PurgeStaleSubBehavior(ctx, now.Add(-staleAfter)); err != nil {
 		return err
 	}
 	return s.repo.PurgeStaleBehavior(ctx, now.Add(-staleAfter))

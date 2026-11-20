@@ -514,7 +514,21 @@ func (a guardFetches) FetchRows(ctx context.Context, since time.Time, limit int)
 	}
 	out := make([]securitysvc.FetchRow, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, securitysvc.FetchRow{At: r.At, RequestID: r.RequestID, IP: r.IP, UserAgent: r.UserAgent, Family: r.Family, Result: r.Result, UserID: r.UserID})
+		out = append(out, securitysvc.FetchRow{At: r.At, RequestID: r.RequestID, IP: r.IP, UserAgent: r.UserAgent, Family: r.Family, Result: r.Result, UserID: r.UserID,
+			SubscriptionID: r.SubscriptionID, Reseller: r.Reseller})
+	}
+	return out, nil
+}
+
+// ResellerSubFacts 取每份分销订阅的事实：属主、开通时间、是否生效、近期流量。
+func (a guardFetches) ResellerSubFacts(ctx context.Context, usedSince time.Time) ([]securitysvc.ResellerSubFact, error) {
+	rows, err := a.s.ResellerSubFacts(ctx, usedSince)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]securitysvc.ResellerSubFact, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, securitysvc.ResellerSubFact{SubscriptionID: r.SubscriptionID, OwnerID: r.UserID, Created: r.Created, Active: r.Active, UsedBytes: r.UsedBytes})
 	}
 	return out, nil
 }

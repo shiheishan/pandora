@@ -19,15 +19,20 @@ type FetchRowRec struct {
 	UAFamily  string     `gorm:"column:ua_family"`
 	Result    string     `gorm:"column:result"`
 	UserID    *uuid.UUID `gorm:"column:user_id"`
+	// 只有 FetchRows 填：这行属于哪份订阅、是不是分销订阅（行为判定把分销订阅按订阅单独算）
+	SubscriptionID *uuid.UUID `gorm:"column:subscription_id"`
+	Reseller       bool       `gorm:"column:reseller"`
 }
 
 // FetchRows 取 since 之后最近的 limit 行（时间从新到旧）。
 func (r *Repo) FetchRows(ctx context.Context, since time.Time, limit int) ([]FetchRowRec, error) {
 	var rows []FetchRowRec
 	err := r.d.Conn(ctx).Raw(`
-SELECT f.fetched_at AS at, f.request_id, f.ip_enc, f.ua_enc, f.ua_family, f.result, c.user_id
+SELECT f.fetched_at AS at, f.request_id, f.ip_enc, f.ua_enc, f.ua_family, f.result, c.user_id,
+       f.subscription_id, COALESCE(s.reseller, false) AS reseller
   FROM subscription_fetch_log f
   LEFT JOIN subscription_credentials c ON c.id = f.credential_id
+  LEFT JOIN subscriptions s ON s.id = c.subscription_id
  WHERE f.fetched_at > ? AND NOT f.ops
  ORDER BY f.fetched_at DESC
  LIMIT ?`, since, limit).Scan(&rows).Error
@@ -99,13 +104,34 @@ WITH u AS (
   SELECT s.user_id, sum(d.bytes)::bigint AS used
     FROM subscription_usage_daily d
     JOIN subscriptions s ON s.id = d.subscription_id
-   WHERE d.day >= ?::date
+   WHERE d.day >= ?::date AND NOT s.reseller
    GROUP BY s.user_id
 )
 SELECT s.user_id, min(s.created_at) AS created_at, bool_or(s.status = 'active') AS active, COALESCE(max(u.used), 0)::bigint AS used
   FROM subscriptions s
   LEFT JOIN u ON u.user_id = s.user_id
+ WHERE NOT s.reseller
  GROUP BY s.user_id`, usedSince).Scan(&rows).Error
+	return rows, mapErr(err)
+}
+
+// ResellerSubFactRec 是一份分销订阅的事实：属主（分销商）、开通时间、是否生效、usedSince 以来的流量。
+type ResellerSubFactRec struct {
+	SubscriptionID uuid.UUID `gorm:"column:subscription_id"`
+	UserID         uuid.UUID `gorm:"column:user_id"`
+	Created        time.Time `gorm:"column:created_at"`
+	Active         bool      `gorm:"column:active"`
+	Used           int64     `gorm:"column:used"`
+}
+
+// ResellerSubFacts 读全部分销订阅的事实（一条 SQL）。
+func (r *Repo) ResellerSubFacts(ctx context.Context, usedSince time.Time) ([]ResellerSubFactRec, error) {
+	var rows []ResellerSubFactRec
+	err := r.d.Conn(ctx).Raw(`
+SELECT s.id AS subscription_id, s.user_id, s.created_at, (s.status = 'active') AS active,
+       COALESCE((SELECT sum(d.bytes) FROM subscription_usage_daily d WHERE d.subscription_id = s.id AND d.day >= ?::date), 0)::bigint AS used
+  FROM subscriptions s
+ WHERE s.reseller`, usedSince).Scan(&rows).Error
 	return rows, mapErr(err)
 }
 

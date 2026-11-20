@@ -26,6 +26,8 @@ type BehaviorService interface {
 	RuleCatalog(ctx context.Context) ([]service.RuleStat, error)
 	ListVerdicts(ctx context.Context, verdict string, pending bool, limit, offset int) ([]service.VerdictView, int64, error)
 	ReviewVerdict(ctx context.Context, userID uuid.UUID, review string) error
+	ListSubVerdicts(ctx context.Context, verdict string, pending bool, limit, offset int) ([]service.SubVerdictView, int64, error)
+	ReviewSubVerdict(ctx context.Context, subID uuid.UUID, review string) error
 	PullHistory(ctx context.Context, userID uuid.UUID, days int) ([]service.PullDay, error)
 	OpenCase(ctx context.Context, userID uuid.UUID, title, note string) (service.Case, error)
 	ListCases(ctx context.Context, status string, userID *uuid.UUID, limit, offset int) ([]service.Case, int64, error)
@@ -45,6 +47,8 @@ func (h *Handler) registerBehavior(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/guard/behavior/rules", k.RequireAuth, h.ruleCatalog)
 	v1.GET("/guard/verdicts", k.RequireAuth, h.listVerdicts)
 	v1.POST("/guard/verdicts/:user_id/review", k.RequireAuth, h.reviewVerdict)
+	v1.GET("/guard/reseller-verdicts", k.RequireAuth, h.listSubVerdicts)
+	v1.POST("/guard/reseller-verdicts/:subscription_id/review", k.RequireAuth, h.reviewSubVerdict)
 	v1.GET("/guard/pull-history/:user_id", k.RequireAuth, h.pullHistory)
 	v1.GET("/guard/cases", k.RequireAuth, h.listCases)
 	v1.POST("/guard/cases", k.RequireAuth, h.openCase)
@@ -237,6 +241,68 @@ func (h *Handler) reviewVerdict(c *gin.Context) {
 		return
 	}
 	if err := h.behavior().ReviewVerdict(c.Request.Context(), id, req.Review); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.NoContent(c)
+}
+
+// subVerdictDTO 是一份被标记的分销订阅：订阅 id、属主（分销商账号）与判定。
+type subVerdictDTO struct {
+	SubscriptionID uuid.UUID  `json:"subscription_id"`
+	OwnerUserID    uuid.UUID  `json:"owner_user_id"`
+	OwnerEmail     string     `json:"owner_email"`
+	Verdict        string     `json:"verdict"`
+	Score          int        `json:"score"`
+	Rules          int        `json:"rules"`
+	Strong         bool       `json:"strong"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+	Review         string     `json:"review"`
+	ReviewedAt     *time.Time `json:"reviewed_at"`
+	ReviewedUntil  *time.Time `json:"reviewed_until"`
+	Hits           []hitDTO   `json:"hits"`
+}
+
+type subVerdictsResponse struct {
+	Verdicts []subVerdictDTO `json:"verdicts"`
+	Total    int64           `json:"total"`
+}
+
+func (h *Handler) listSubVerdicts(c *gin.Context) {
+	limit, offset, err := pagination.Parse(c, listDefault, listMax)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	rows, total, err := h.behavior().ListSubVerdicts(c.Request.Context(), c.Query("verdict"), c.Query("pending") == "1", limit, offset)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	out := make([]subVerdictDTO, 0, len(rows))
+	for _, v := range rows {
+		d := subVerdictDTO{SubscriptionID: v.SubscriptionID, OwnerUserID: v.OwnerUserID, OwnerEmail: v.OwnerEmail, Verdict: v.Verdict,
+			Score: v.Score, Rules: v.Rules, Strong: v.Strong, UpdatedAt: v.UpdatedAt, Review: v.Review,
+			ReviewedAt: v.ReviewedAt, ReviewedUntil: v.ReviewedUntil, Hits: make([]hitDTO, 0, len(v.Hits))}
+		for _, x := range v.Hits {
+			d.Hits = append(d.Hits, hitDTO(x))
+		}
+		out = append(out, d)
+	}
+	httpx.OK(c, subVerdictsResponse{Verdicts: out, Total: total})
+}
+
+func (h *Handler) reviewSubVerdict(c *gin.Context) {
+	id, ok := idParam(c, "subscription_id")
+	if !ok {
+		return
+	}
+	var req reviewRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	if err := h.behavior().ReviewSubVerdict(c.Request.Context(), id, req.Review); err != nil {
 		httpx.Fail(c, err)
 		return
 	}

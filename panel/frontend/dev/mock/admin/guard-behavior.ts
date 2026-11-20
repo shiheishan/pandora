@@ -74,6 +74,28 @@ const verdicts: Verdict[] = [
   },
 ]
 
+interface SubVerdict extends Omit<Verdict, 'user_id' | 'email' | 'open_case'> {
+  subscription_id: string
+  owner_user_id: string
+  owner_email: string
+}
+const subVerdicts: SubVerdict[] = [
+  {
+    subscription_id: randomUUID(),
+    owner_user_id: users[1]!.id,
+    owner_email: users[1]!.email,
+    verdict: 'watch',
+    score: 35,
+    rules: 1,
+    strong: true,
+    updated_at: iso(2 * 3_600_000),
+    review: '',
+    reviewed_at: null,
+    reviewed_until: null,
+    hits: [{ code: 'shared_token', name: '疑似共享订阅', family: '共享', score: 35, evidence: { ips: 9, asns: 9 }, since: iso(DAY) }],
+  },
+]
+
 interface Case {
   id: string
   user_id: string
@@ -142,6 +164,23 @@ export const guardBehavior: MockModule = {
       row.review = review
       row.reviewed_at = review ? new Date().toISOString() : null
       recordAdminAudit(ctx, { action: 'guard.verdict.review', resource_type: 'guard_verdict', resource_id: row.user_id })
+      ctx.send(204)
+    },
+    'GET /v1/guard/reseller-verdicts': (ctx) => {
+      const v = ctx.query.get('verdict') ?? ''
+      const pending = ctx.query.get('pending') === '1'
+      const rows = subVerdicts.filter((x) => (!v || x.verdict === v) && (!pending || !x.review))
+      ctx.send(200, { verdicts: rows, total: rows.length })
+    },
+    'POST /v1/guard/reseller-verdicts/:subscription_id/review': async (ctx) => {
+      const row = subVerdicts.find((x) => x.subscription_id === ctx.params.subscription_id)
+      if (!row) return notFound(ctx)
+      const body = (await ctx.body()) ?? {}
+      const review = typeof body.review === 'string' ? body.review : ''
+      if (!['', 'confirmed', 'false_positive'].includes(review)) return ctx.fail(422, 'validation_failed', '请求参数不合法', { review: '只能是确认违规或误报' })
+      row.review = review
+      row.reviewed_at = review ? new Date().toISOString() : null
+      recordAdminAudit(ctx, { action: 'guard.verdict.review', resource_type: 'subscription', resource_id: row.subscription_id })
       ctx.send(204)
     },
     'GET /v1/guard/cases': (ctx) => {

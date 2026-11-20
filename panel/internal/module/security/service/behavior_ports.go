@@ -18,6 +18,9 @@ type FetchRow struct {
 	Family    string
 	Result    string
 	UserID    *uuid.UUID
+	// 只有 FetchRows 填：这行属于哪份订阅、是不是分销订阅（分销订阅按订阅单独算，不并进属主账号）
+	SubscriptionID *uuid.UUID
+	Reseller       bool
 }
 
 // DailyRow 是一个用户一天（北京时间）的拉取汇总。
@@ -37,6 +40,15 @@ type AccountFact struct {
 	UsedBytes int64
 }
 
+// ResellerSubFact 是一份分销订阅的事实，口径同 AccountFact，只是单位是订阅；OwnerID 是分销商账号。
+type ResellerSubFact struct {
+	SubscriptionID uuid.UUID
+	OwnerID        uuid.UUID
+	Created        time.Time
+	Active         bool
+	UsedBytes      int64
+}
+
 // BehaviorSource 提供拉取日志逐行、每日汇总和账号事实；subscription 经 app 的适配器满足。
 type BehaviorSource interface {
 	ProfileSource
@@ -44,6 +56,7 @@ type BehaviorSource interface {
 	FetchRows(ctx context.Context, since time.Time, limit int) ([]FetchRow, error)
 	FetchDaily(ctx context.Context, from, to time.Time) ([]DailyRow, error)
 	AccountFacts(ctx context.Context, usedSince time.Time) ([]AccountFact, error)
+	ResellerSubFacts(ctx context.Context, usedSince time.Time) ([]ResellerSubFact, error)
 }
 
 // UserDirectory 按 id 批量取邮箱；identity 满足。

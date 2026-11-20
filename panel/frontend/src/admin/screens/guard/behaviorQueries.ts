@@ -10,6 +10,7 @@ import {
   ipProfileResponse,
   ruleCatalogResponse,
   searchResponse,
+  subVerdictsResponse,
   verdictsResponse,
 } from './behaviorSchemas'
 
@@ -46,6 +47,19 @@ export function useVerdicts(p: VerdictQuery) {
     queryKey: [...GK, 'verdicts', p],
     queryFn: ({ signal }) =>
       api.get('v1/guard/verdicts', verdictsResponse, {
+        query: { ...(p.verdict ? { verdict: p.verdict } : {}), ...(p.pending ? { pending: '1' } : {}), limit: p.limit, offset: p.offset },
+        signal,
+      }),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useSubVerdicts(p: VerdictQuery) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...GK, 'sub-verdicts', p],
+    queryFn: ({ signal }) =>
+      api.get('v1/guard/reseller-verdicts', subVerdictsResponse, {
         query: { ...(p.verdict ? { verdict: p.verdict } : {}), ...(p.pending ? { pending: '1' } : {}), limit: p.limit, offset: p.offset },
         signal,
       }),
