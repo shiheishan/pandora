@@ -795,3 +795,11 @@
 - 新增 `pdnd/kernel/defense_protocol_scenarios_test.go` 四个用例（6 个断言点）：hy3 拒绝处理器（认证被拒记 auth_fail、非认证探测记 protocol_garbage，仍回 404）、fless 票据与内层身份不一致、fraw 乱码请求，都走适配器自己的失败点进漏斗并给来源计分；重连风暴：EOF、已关闭、取消、限额、上游失败各 400 次不计分、来源不入表，已认证来源连续 400 次重置级别仍 0、不拖延、握手名额不受限。**结论：没发现问题，不需要改防御代码。**
 - 红绿：把上述四处上报（hysteria2 拒绝处理器、fless 身份不一致、fraw 读请求失败、漏斗里的正常收尾过滤）各自改坏，四个用例全红（如「正常收尾类错误不该计分，得 800」）；还原后防御相关全部测试（TestDefense*、TestAdversarial*、TestSourceGuard*、已认证会话）通过，gofmt、vet 干净。
 - 没做：变异脚本 `mutate-guard.sh` 没重跑（没改引擎）；hy3 用例只测到拒绝处理器，没起真实 QUIC 监听；C 批（Fraw UDP 合 main 门禁、vless/anytls UDP 追因、HY3 回落批量写）未开始。
+
+## 2026-11-20 P5-C Fraw UDP 门禁：发现媒体模式两条测试稳定失败，与「微合批」有关
+
+- 范围：只跑门禁，没改代码、没合并、没发布。Fraw UDP 的提交（`491e85c63` GSO、`403506079` 微合批与缓冲）已经在本地 main 的历史里（旧清单写「未合 main」已过时）；未推送、未发布。
+- 结果：`udpbatch`、`outbound`、`streamframe` 包通过；`kernel` 里 Fraw / Fless / HY3 / Hysteria2 相关测试通过（111 s）；**`frawwire` 的 `TestMediaPeerCarriesStreams`（对端关闭后服务端 Peer 未收尾）与 `TestMediaPeerEndsWhenAssociationAborts`（关联被终止后客户端 Peer 没有结束）稳定失败（同一环境连跑 4 次都红）**。
+- 定位到的事实：设 `PDND_UDP_MICROBATCH=0` 或 `PDND_UDP_BATCH=0` 两条都通过，只关 GSO 仍失败。即失败与发送协程的「忙时微合批」（`batch_linux.go` 的 writeLoop）相关；根因没找到（未验证：是微合批延迟了收尾小包，还是测试对时序过敏）。
+- 影响与结论：媒体模式（`fraw_media_v1`，非 UDP 首选）会话收尾可能变慢或不收尾，普通动态信令模式的集成测试通过。**在查清前，这批 Fraw UDP 提交不该发布、不该升级节点端。** 同机 A/B 吞吐没重测。
+- 下一步：先二分（用 `PDND_UDP_MICROBATCH` 开关与提交对照）找根因，再决定修微合批还是改测试；vless/anytls UDP 追因与 HY3 回落批量写未开始。
