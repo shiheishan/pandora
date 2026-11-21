@@ -48,6 +48,7 @@ func (s *Service) CopyNode(ctx context.Context, id uuid.UUID, name string) (Admi
 		Tags:                decodeNodeTags(src.Tags),
 		TrafficLimitBytes:   src.TrafficLimitBytes,
 		TrafficResetDay:     src.TrafficResetDay,
+		SpeedLimitKbps:      src.SpeedLimitKbps,
 		TrafficRateSchedule: decodeRateScheduleInputs(src.TrafficRateSchedule),
 	}
 	extra := map[string]any{"copied_from": src.ID.String(), "copied_from_name": src.Name}

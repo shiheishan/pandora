@@ -288,6 +288,7 @@ func nodeRowFromList(row repo.NodeListRow, now time.Time, detail bool, x nodeLis
 		DeliveryDegraded:    nodeDegraded(row),
 		GrantedPlans:        []string{},
 		Tags:                decodeNodeTags(row.Tags),
+		SpeedLimitKbps:      row.SpeedLimitKbps,
 		Traffic: NodeTrafficLimit{
 			LimitBytes: row.TrafficLimitBytes,
 			ResetDay:   row.TrafficResetDay,

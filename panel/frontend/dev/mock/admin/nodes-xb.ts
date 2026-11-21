@@ -19,6 +19,7 @@ export interface XBState {
   tags: string[]
   limit_bytes: number | null
   reset_day: number | null
+  speed_limit_kbps: number | null
   used_bytes: number
   reset_at: string
   exceeded_at: string | null
@@ -144,6 +145,7 @@ export const xbDefaults = (): XBState => ({
   tags: [],
   limit_bytes: null,
   reset_day: null,
+  speed_limit_kbps: null,
   used_bytes: 0,
   reset_at: monthStartIso(),
   exceeded_at: null,
@@ -153,7 +155,7 @@ export const xbDefaults = (): XBState => ({
   ech_retired: 0,
 })
 
-export const XB_BODY_KEYS = ['tags', 'traffic_limit_bytes', 'traffic_reset_day', 'traffic_rate_schedule'] as const
+export const XB_BODY_KEYS = ['tags', 'traffic_limit_bytes', 'traffic_reset_day', 'speed_limit_kbps', 'traffic_rate_schedule'] as const
 
 export const XB_EXCEEDED_NOTE =
   '本周期流量已达上限，已停止下发，节点端也停掉了它的入站；到重置日自动恢复，也可以在节点设置里手动重置或调高上限'
@@ -183,6 +185,10 @@ export function xbErrors(body: Json): Record<string, string> {
       f.traffic_reset_day = '必须是 1 到 31 之间的整数；不自动重置请留空（短月取月末）'
     }
   }
+  if ('speed_limit_kbps' in body) {
+    const v = body.speed_limit_kbps
+    if (v !== null && (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > 10_000_000)) f.speed_limit_kbps = '必须是 1 到 10000000 之间的整数（kbps）；不限请留空'
+  }
   if ('traffic_rate_schedule' in body) {
     if (!Array.isArray(body.traffic_rate_schedule)) f.traffic_rate_schedule = '必须是数组'
     else {
@@ -200,6 +206,7 @@ export function applyXB(st: XBState, body: Json): void {
   }
   if ('traffic_limit_bytes' in body) st.limit_bytes = body.traffic_limit_bytes === null ? null : int(body.traffic_limit_bytes)
   if ('traffic_reset_day' in body) st.reset_day = body.traffic_reset_day === null ? null : int(body.traffic_reset_day)
+  if ('speed_limit_kbps' in body) st.speed_limit_kbps = body.speed_limit_kbps === null ? null : int(body.speed_limit_kbps)
   if ('traffic_rate_schedule' in body && Array.isArray(body.traffic_rate_schedule)) {
     const parsed = parseRateSchedule((body.traffic_rate_schedule as Json[]).map((s) => ({ start: text(s.start), end: text(s.end), rate: Number(s.rate) })))
     if (parsed.ok) st.schedule = parsed.sorted
@@ -214,12 +221,13 @@ function trafficRow(st: XBState) {
 export const xbRow = (st: XBState) => ({
   tags: st.tags,
   traffic: trafficRow(st),
+  speed_limit_kbps: st.speed_limit_kbps,
   traffic_rate_schedule: st.schedule,
   relay_count: st.relays.length,
   ech_enabled: st.ech !== null,
 })
 
-export const xbAdmin = (st: XBState) => ({ tags: st.tags, traffic: trafficRow(st), traffic_rate_schedule: st.schedule })
+export const xbAdmin = (st: XBState) => ({ tags: st.tags, traffic: trafficRow(st), speed_limit_kbps: st.speed_limit_kbps, traffic_rate_schedule: st.schedule })
 
 function storageTlsOn(nodeType: string | null, cfg: unknown): boolean {
   if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return false

@@ -29,7 +29,7 @@ func TestNativeCoreSharesLimitersPerPanel(t *testing.T) {
 	c := &NativeCore{}
 	mk := func(tag string) *ss2022Adapter {
 		a := &ss2022Adapter{}
-		c.shareLimiters(a, tag)
+		c.shareLimiters(a, &core.InboundConfig{Tag: tag})
 		return a
 	}
 	p1, p2 := core.TagScopePrefix("panel-a"), core.TagScopePrefix("panel-b")
@@ -40,5 +40,29 @@ func TestNativeCoreSharesLimitersPerPanel(t *testing.T) {
 	}
 	if a1.limiters.For(u) == b1.limiters.For(u) {
 		t.Fatal("不同面板同 ID 用户不能共用桶")
+	}
+}
+
+func TestNodeSpeedCapKbps(t *testing.T) {
+	mk := func(v any) *core.InboundConfig {
+		return &core.InboundConfig{Raw: map[string]any{"speed_limit_kbps": v}}
+	}
+	cases := []struct {
+		cfg  *core.InboundConfig
+		want int
+	}{
+		{nil, 0},
+		{&core.InboundConfig{}, 0},
+		{mk(float64(2000)), 2000},
+		{mk(300), 300},
+		{mk(float64(0)), 0},
+		{mk(float64(-5)), 0},
+		{mk(float64(20_000_000)), 0},
+		{mk("100"), 0},
+	}
+	for i, c := range cases {
+		if got := nodeSpeedCapKbps(c.cfg); got != c.want {
+			t.Errorf("用例 %d：得到 %d，期望 %d", i, got, c.want)
+		}
 	}
 }

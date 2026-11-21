@@ -755,4 +755,6 @@ func (a *hysteria2Adapter) usersBeforeStart() {}
 func (a *hysteria2Adapter) userSessionTable() *userSessions { return &a.sessions }
 
 // ShareLimiters 让本入站与同一面板的其它入站共用按用户限速的令牌桶（limiterSharer）。
-func (a *hysteria2Adapter) ShareLimiters(p *core.SpeedLimiters) { a.limiters.Share(p) }
+func (a *hysteria2Adapter) ShareLimiters(p *core.SpeedLimiters, nodeCapKbps int) {
+	a.limiters.Share(p, nodeCapKbps)
+}

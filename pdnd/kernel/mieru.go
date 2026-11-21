@@ -101,4 +101,6 @@ func (t mieruTransport) ListenUDP(ctx context.Context, meta route.Meta, destinat
 }
 
 // ShareLimiters 委托内层 mieru 入站（limiterSharer）。
-func (a *mieruAdapter) ShareLimiters(p *core.SpeedLimiters) { a.inner.ShareLimiters(p) }
+func (a *mieruAdapter) ShareLimiters(p *core.SpeedLimiters, nodeCapKbps int) {
+	a.inner.ShareLimiters(p, nodeCapKbps)
+}

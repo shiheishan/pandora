@@ -105,6 +105,7 @@ func (h *Handler) createNode(c *gin.Context) {
 		Tags:                req.Tags,
 		TrafficLimitBytes:   req.TrafficLimitBytes,
 		TrafficResetDay:     req.TrafficResetDay,
+		SpeedLimitKbps:      req.SpeedLimitKbps,
 		TrafficRateSchedule: rateRangesToService(req.TrafficRateSchedule),
 	})
 	if err != nil {
@@ -145,6 +146,9 @@ func (h *Handler) patchNode(c *gin.Context) {
 	}
 	if req.TrafficResetDay.Set {
 		in.TrafficResetDay = service.OptionalInt{Set: true, Value: req.TrafficResetDay.Value}
+	}
+	if req.SpeedLimitKbps.Set {
+		in.SpeedLimitKbps = service.OptionalInt{Set: true, Value: req.SpeedLimitKbps.Value}
 	}
 	if req.TrafficRateSchedule != nil {
 		sched := rateRangesToService(*req.TrafficRateSchedule)
