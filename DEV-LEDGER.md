@@ -8,6 +8,14 @@
 
 ---
 
+## 2026-11-21 独立节点商品不挂套餐、买了之后套餐过期不影响节点；上架华为曼谷（用户「改规则再上架」「买了之后就算普通套餐过期也没事」「独立算吧套餐过期就更新的订阅只下发独立节点，一起过期之后再说」；线上改动）
+- 决定：新建节点商品 `plan_id` 可空，买家有任意生效订阅套餐即可买（挂了套餐的仍要那个套餐）；已持有者续费不要生效套餐。订阅过期（含续费窗口已关）但绑着有效授权：名单仍放行（`GrantOnly` 只并进授权节点、不进套餐池），原订阅链接照常拉、只下发授权节点，私有 DoH 放行，门户状态仍「在用」。授权到期后回原判定。**两者都过期：未定（用户说之后再说）**。
+- 提交 `a1fa20b3`（本地 main，未推送），门禁：pgate panel 相关四模块 + lint 通过、迁移 8 项、无迁移；2026-11-21 17:0x 部署，deploy.sh 退出 0，回滚件 `pandora.prev`（`71f027f3…`），可直接换回。
+- 上架：商品「独立 | 🇹🇭华为曼谷 纯净」，节点 `01a1fd3b…`（REALITY 443，伪装 www.chula.ac.th），不挂套餐，月 3 元、季 8.5、半年 16、年 28.5（按现有套餐比例推，用户只定了月 3 元）；2y/3y 未设。
+- 未验证：真实买家下单与付款、套餐过期后用原链接真连独立节点、用户实测；前端后台「独立节点商品」页仍只能在套餐页下建（未加无套餐入口，本次用接口上架）；hkt/曼谷节点未用真实客户端验收。
+
+---
+
 ## 2026-11-21 日本家宽节点由 AnyTLS 改 vless+Reality，新加坡 443 由 any-agent 换 haproxy（用户指令；线上改动）
 - 现象：用户客户端里「独立 | 🇯🇵日本家宽」(AnyTLS) 显示失败，旁边别的节点也失败。查证时发现链路本身通（新加坡 443 带 SNI 握手拿到日本节点证书），AnyTLS 账号认证没能验证。用户指令：新加坡改装 haproxy 按 SNI 转发；再「改成 reality，SNI 用日本知名网站」。
 - 改动：①节点（id 前缀 01a1cb4b，端口 24445）node_type anytls→vless，security=reality、flow=xtls-rprx-vision、伪装站 www.yahoo.co.jp（日本机实测 TLS1.3+h2+X25519 可用），新生成 x25519 密钥与 short_id；旧配置备份奥地利机 `/root/.hermes/backups/pdjp/node.json`，还原 `austria-run.sh --admin pdjp.py back`（脚本在 ops-local/jp-reality-1121/）。②新加坡 aws新加坡1：装 haproxy，停 any-agent，443 按 SNI（日本知名站 SNI、旧分流域名）透传到 日本家宽的 DDNS 域名+原端口 24445（解析 30 秒刷新），其它 SNI 拒绝；回滚 `/root/sg-haproxy-1121/rollback.sh`（停 haproxy、起 any-agent），旧 haproxy 配置备份在 `/root/sg-haproxy-1121/haproxy.cfg.old`。ANY 面板里这台入口现为离线、其 443 规则不再生效。
