@@ -914,3 +914,18 @@
 - 未验证：真机导入；其他格式（sing-box、Surge、Loon 等）的规则表未查，本次只改了 Clash Meta。未部署。
 - 发布（同日，用户「确认连迁移一起发」）：提交 `ffa571ae`、二进制 `a01647d095cba6b6`，deploy.sh 退出 0，库 163→164（迁移 00164 节点级限速，别的会话已合进 main，本次随包带上，用户知情并确认）。升级前备份 `/var/backups/pandora/pre-upgrade-20261121-071112.dump`，回滚件 `/opt/pandora/bin/pandora.prev`（回滚程序需同时考虑库已到 164）。事前构建被拦一次：嵌入前端与提交不符，已重新嵌入提交 `ffa571ae7`。已验证：哈希、两服务 active、readyz 200、serve 累计 error 仍 8。未验证：真机导入订阅确认新规则、节点级限速功能、用户实测。
 - 发布后验证（同日）：用门户测试账号经面板本机端口拉真实订阅（运维标记不进统计）。Clash Meta UA 200、57261 字节，新加的 14 条规则全在（claude.com 行落「节点选择」，IP 段两条在）；sing-box 200、22931 字节，Surge 200、10776 字节（这两个格式本次没加规则，只核了能拉）。未验证：真机导入。
+
+### 2026-11-21 计划（待用户确认，未动手）：第二档——AI 域名 DNS 隔离（Clash Meta）
+- 目标：访问 Anthropic 等 AI 域名时，域名查询不发给本地运营商 DNS（DNS 泄露检测里那条），查询经代理出口发给公共 DoH。
+- 现状（代码）：`defaultClashMetaTemplate` 用 redir-host，不写 `nameserver`、`nameserver-policy`，普通域名走系统 DNS（11-10 用户定「照瑶瑶他们的配置」，理由是 fake-ip 会让手机其他 App 联网异常）；sniffer 开 `override-destination`，连接用嗅探域名，不受污染 IP 影响，但查询本身仍问了系统 DNS。`ipv6: true` 保留（只有 AAAA 的入口域名要它）。
+- 做法：只在 `dns` 段新增 `nameserver-policy`，键为 AI 规则里那批域名后缀（anthropic.com、claude.ai、claude.com、clau.de、claudemcpclient/-content、claudeusercontent、statsigapi.net、withpersona/frompersona 等，与 `clashMetaRulesHead` 同一批，不用 geosite、不用关键字），值为 IP 写法的公共 DoH 加 `#节点选择`（不用域名，避免先要解析 DoH 自己的域名而泄露）。其余域名仍走系统 DNS，不动 11-10 口径。同一批域名只在一处维护，渲染时从规则常量生成，避免两份漂移。
+- 不做：全局 fake-ip、全局 `nameserver`、关 IPv6、NTP、STUN（第三档）、sing-box / Surge / Loon 的 DNS（各自 DNS 段不同，本档只管 Clash Meta，其他格式另议）。
+- 取舍：局部改动 11-10 口径，需用户点头；代理断开时这批域名解析失败（等于不泄露、不通），这是想要的行为，但要在说明里写明。
+- 验收：①单测——模板含 `nameserver-policy`、域名与规则常量一致、不影响 `proxy-server-nameserver-policy`，更新 golden；②用 mihomo 本机实跑配置：不报错、`claude.ai` 的 DNS 查询经节点选择出去（抓包或 mihomo 日志）、非 AI 域名仍走系统 DNS；③真机（手机端内核）导入一次；④发布后拉真实订阅核对。
+- 未验证（风险点，动手前先实测）：mihomo 在不写 `nameserver` 只写 `nameserver-policy` 时，其余域名是否仍按系统 DNS 解析（可能回落到 `default-nameserver`，那会改变其他域名的行为，若如此需改成同时写 `nameserver: [system]`）；`#节点选择` 带中文组名在各内核版本（Clash Verge、Nextin、手机端）是否都认；首次查询延迟。
+- 发布：同一组件，单独发；改前后各记一次订阅字节数与规则行数；回滚=还原模板提交并重发。
+- 用户追加（同日）：准备两个 Clash Meta 模板——A 现在的（redir-host，不动）、B 用 fake-ip 的。计划随之调整：
+  - 模板 B 按 mihomo 文档写：`enhanced-mode: fake-ip`、`fake-ip-range`、`fake-ip-filter`（局域网、对时、连通性检测、Windows/苹果的连通检查域名等）、`nameserver`/`nameserver-policy` 走公共 DoH（IP 写法，`#节点选择`），节点域名仍用 `proxy-server-nameserver` 与伪装域名的 `proxy-server-nameserver-policy`；规则与策略组与 A 共用同一份，不复制两份。fake-ip 下所有域名查询都在本机应答、真实解析走代理侧，这才是彻底防 DNS 泄露的做法；代价就是 11-10 记下的「假地址让手机上其他 App 联网异常」，所以 B 做成可选，不替换 A。
+  - 第二档里「只给 AI 域名加 nameserver-policy」的做法并入 A：A 保持现状为默认，可选地加那段局部隔离（待用户定要不要）。
+  - 待用户定（动手前必须问）：①用户怎么选 B——订阅链接带参数、后台订阅设置里的开关、还是单独一个客户端标识（UA）；②B 是只给 Clash Meta，还是 sing-box 也做对应的 fake-ip 版；③A 是否同时加 AI 域名的局部隔离。
+  - 验收补充：B 用 mihomo 本机实跑，验 fake-ip 下 claude.ai 等能连通、DNS 泄露页无本地运营商 DNS、国内直连域名在 fake-ip 下仍正常；真机手机端验「其他 App 是否异常」（这是 11-10 弃用 fake-ip 的原因，必须复测）。
