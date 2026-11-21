@@ -12,6 +12,7 @@
 - 现象：用户客户端里「独立 | 🇯🇵日本家宽」(AnyTLS) 显示失败，旁边别的节点也失败。查证时发现链路本身通（新加坡 443 带 SNI 握手拿到日本节点证书），AnyTLS 账号认证没能验证。用户指令：新加坡改装 haproxy 按 SNI 转发；再「改成 reality，SNI 用日本知名网站」。
 - 改动：①节点（id 前缀 01a1cb4b，端口 24445）node_type anytls→vless，security=reality、flow=xtls-rprx-vision、伪装站 www.yahoo.co.jp（日本机实测 TLS1.3+h2+X25519 可用），新生成 x25519 密钥与 short_id；旧配置备份奥地利机 `/root/.hermes/backups/pdjp/node.json`，还原 `austria-run.sh --admin pdjp.py back`（脚本在 ops-local/jp-reality-1121/）。②新加坡 aws新加坡1：装 haproxy，停 any-agent，443 按 SNI（日本知名站 SNI、旧分流域名）透传到 日本家宽的 DDNS 域名+原端口 24445（解析 30 秒刷新），其它 SNI 拒绝；回滚 `/root/sg-haproxy-1121/rollback.sh`（停 haproxy、起 any-agent），旧 haproxy 配置备份在 `/root/sg-haproxy-1121/haproxy.cfg.old`。ANY 面板里这台入口现为离线、其 443 规则不再生效。
 - 根因（Reality 这一段）：日本节点的 pdnd 把来自新加坡的连接当「可信前置」处理，haproxy 不发 PROXY 头时 Reality 会话取不到，日志 `stage=reality-inspect reason=连接上取不到 REALITY 会话信息`；haproxy 后端加 `send-proxy-v2` 后真实 Reality 客户端（probe-node MANUAL=reality，经新加坡入口 443）首字节 6/6 为 200，20MB 单流约 59Mbps。
+- 后续（用户：「any 这个分组暂时删除，连设备组一起删」「清掉」）：ANY 面板里新加坡入口的设备组、规则（443 分流）、两个探针节点已全部删除，原文备份在奥地利机 /root/.hermes/backups/any-sg-gf-1121/；新加坡机 any-agent 已停用并禁止开机自启，443 由 haproxy 承载。用户确认日本家宽节点已连通（加 PROXY 头后）。
 - 未验证：用户自己客户端连通（用户说「还是连不上」是加 PROXY 头之前）；「旁边企业池 Shadowsocks 节点也失败」的原因没查；AnyTLS 为什么失败没定位；订阅里该节点下发的地址/SNI 没核对；ANY 面板里这台入口规则后续处理。
 
 ## 2026-11-21 新节点件 2026.11.21-6b7d5652 金丝雀一台「bage香港11-3 tifa2」，真实客户端测限速（用户「构建新节点件，金丝雀一台，真实客户端测限速和优先级」；线上改动）
