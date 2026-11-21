@@ -7,7 +7,7 @@ package service
 //   - 每个候选封禁前缀都过 FilterDenyPrefixes：与自家服务器、人工豁免、最近认证成功的来源重叠的整条剔掉；
 //     读豁免失败整次编译放弃，旧规则包原样保留（宁可不封，不能带着不完整的豁免去封）。
 //   - 策略前缀编译时先把豁免整段切掉（ipintel.Table.Prefixes 的 exclude），再过 FilterDenyPrefixes 兜底。
-//   - 内容没变（输入的哈希相同）且最近 6 小时内签发过，就不重复发；超过 6 小时会重发一次，让节点上的剩余 TTL 重新对齐。
+//   - 编译结果没变（规则指纹相同）且最近 6 小时内签发过，就不重复发；超过 6 小时会重发一次，让节点上的剩余 TTL 重新对齐。
 //   - 编译任何一步出错都不动库里的旧包；节点本来就会在规则 TTL 到期后自己放行（I6）。
 
 import (
@@ -40,7 +40,7 @@ const (
 	policyV6Min              = 24
 )
 
-// compileInputs 是一次编译用到的全部输入；它的哈希决定要不要出新包。
+// compileInputs 是一次编译用到的全部输入；要不要出新包看编译结果的指纹（compiledBundle.contentHash）。
 type compileInputs struct {
 	rules      []repo.DefenseRuleRow
 	policyMode string
@@ -98,8 +98,10 @@ func (s *Service) gatherCompileInputs(ctx context.Context, now time.Time) (compi
 	return in, nil
 }
 
-// hash 是输入的指纹：显式规则（含到期时间）、策略模式、数据集版本、全部豁免前缀。
-func (in compileInputs) hash(keyID string) []byte {
+// contentHash 是编译结果的指纹：只看真正会下发给节点的规则，输入里与结果无关的变化（比如新认证成功的来源落在
+// 策略覆盖范围之外）不会让指纹变，也就不会出新包。显式规则的 TTL 是「到期时刻减现在」，每分钟都在变，
+// 所以指纹里用绝对到期时刻；策略与灰名单规则的 TTL 是常量，直接用。签名密钥进指纹，换钥后必须出新包。
+func (cb compiledBundle) contentHash(keyID string, now time.Time) []byte {
 	h := sha256.New()
 	var b8 [8]byte
 	w := func(s string) {
@@ -107,26 +109,14 @@ func (in compileInputs) hash(keyID string) []byte {
 		h.Write(b8[:])
 		h.Write([]byte(s))
 	}
-	w("pandora-defense-bundle-v1")
+	w("pandora-defense-bundle-v2")
 	w(keyID)
-	for _, r := range in.rules {
-		w(strconv.FormatInt(r.ID, 10) + "|" + r.Prefix + "|" + strconv.Itoa(int(r.Level)) + "|" + strconv.Itoa(int(r.Reason)) + "|" + strconv.FormatInt(r.ExpiresAt.UnixNano(), 10))
-	}
-	w("policy:" + in.policyMode + ":" + in.tableSHA)
-	ex := in.exempt.prefixes()
-	strs := make([]string, len(ex))
-	for i, p := range ex {
-		strs[i] = p.String()
-	}
-	sort.Strings(strs)
-	for _, p := range strs {
-		w(p)
-	}
-	if in.greyMode != DefenseModeOff {
-		w("grey:" + in.greyMode)
-		for _, c := range in.grey {
-			w(c.prefix.String() + "|" + strconv.Itoa(int(c.level)) + "|" + strconv.Itoa(int(c.reason)))
+	for _, r := range cb.rules {
+		ttl := strconv.FormatInt(int64(r.TTL), 10)
+		if r.ID < policyRuleIDBase {
+			ttl = "at:" + strconv.FormatInt(now.Add(r.TTL).UnixNano(), 10)
 		}
+		w(strconv.Itoa(int(r.Op)) + "|" + strconv.Itoa(int(r.Level)) + "|" + r.Prefix.String() + "|" + ttl + "|" + strconv.FormatUint(r.ID, 10) + "|" + strconv.Itoa(int(r.Reason)))
 	}
 	return h.Sum(nil)
 }
@@ -362,18 +352,18 @@ func (s *Service) PublishDefenseRules(ctx context.Context) (PublishResult, error
 		if err != nil {
 			return err
 		}
-		hash := in.hash(sg.keyID)
 		prev, havePrev, err := s.repo.GetDefenseBundle(ctx)
 		if err != nil {
 			return err
 		}
-		if havePrev && bytes.Equal(prev.ContentHash, hash) && now.Sub(prev.IssuedAt) < bundleReissue {
-			res = PublishResult{Seq: prev.Seq, Rules: int(prev.RuleCount)}
-			return nil
-		}
 		cb, err := s.compile(ctx, in, now)
 		if err != nil {
 			return err
+		}
+		hash := cb.contentHash(sg.keyID, now)
+		if havePrev && bytes.Equal(prev.ContentHash, hash) && now.Sub(prev.IssuedAt) < bundleReissue {
+			res = PublishResult{Seq: prev.Seq, Rules: int(prev.RuleCount)}
+			return nil
 		}
 		if !havePrev && len(cb.rules) == 0 {
 			return nil // 从来没有规则：没有什么要告诉节点的

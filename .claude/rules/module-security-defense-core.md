@@ -31,7 +31,7 @@ paths:
 ## 节点防御告警（防御体系 DEF-702，`service/defense_alerts.go`、迁移 00079）
 - 评估任务 `node:defense_alerts` 每分钟跑：读 `node_defense_status`（每台服务器最近一份上报）与 `node_defense_hourly` 的每小时合计，产出四类告警——断路器触发、规则包被拒收（扣掉断路器拦下的）、防御层熄火、来源事件激增（上一整点小时 ≥1000 条且 ≥ 前 24 小时每小时平均的 10 倍，平均为 0 时只看绝对下限；前 24 小时至少 6 个有数据的小时才评估）。上报超过 15 分钟的节点视为失联，前三条不再触发。
 - 判定是纯函数 `defenseAlerts(rows, hours, now)`，`EvaluateDefenseAlerts` 只负责读库与发送；一条发送失败不挡其他条，返回第一个错误。没装配 `UseDefenseAlerts` 时什么都不做（不读库）。
-- 去重键 `breaker|rejected:<服务器>:<节点启动 id>:<累计数>`、`tripped:<服务器>:<节点启动 id>`、`surge:<小时>`：状态不变不重发，节点重启或计数增加是新的一次。键长度上界（服务器 UUID + 64 位启动 id + 计数）要留在 notify 的 150 字以内，加字段前先算。
+- 去重键 `breaker|rejected:<服务器>:<节点启动 id>`、`tripped:<服务器>:<节点启动 id>`、`surge:<小时>`：同一次启动只一条告警（后续只刷新次数与正文，累计数不进键；确认后同一次启动不再重开），节点重启是新的一次。键长度上界（服务器 UUID + 64 位启动 id）要留在 notify 的 150 字以内，加字段前先算。
 - 投递走 notify 的 `NotifyAdminsDefense`（模板 `admin.defense_alert`，迁移 00079 种子与 `registry.go` 逐字一致）：没有后台开关，配了管理员群组就发；变量只有 title / server / detail / advice，都按字数截断（60 / 80 / 300 / 300），不关某个用户（`writeAdminNotice` 的白名单里已加这个模板）。
 - 处置写在 `panel/deploy/RUNBOOK.md` 第 18 章（含回滚到仅观察或关闭的四步）。变异检查 `docs/node-defense/mutate-alerts.sh`（47 个）不得有 SURVIVED。内核层助手故障目前没有上报字段，评估不到，手册里写明靠 systemd 自查。
 

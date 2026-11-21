@@ -7,8 +7,8 @@ package service
 //   - 断路器触发（一份规则会命中大量近 7 天认证成功的来源，节点整包拒收）
 //   - 防御层熄火（累计 panic 过多，节点停止一切防御动作）
 //   - 来源事件激增（上一个整点小时的事件数远高于前 24 小时的平均）
-// 评估本身没有状态：每条告警的去重键含「服务器、节点启动 id、累计数」或「小时」，同一次事件重复评估撞去重键不会重发，
-// 节点重启或计数增加才是新的一次。没配管理员群组时 notify 什么都不写，群组配好后下一轮照常补发（条件仍在的话）。
+// 评估本身没有状态：每条告警的去重键含「服务器、节点启动 id」或「小时」，同一次启动里条件持续成立只刷新同一条（次数、正文里的累计数），
+// 不再按累计数另起一条（11-21 前按累计数起条，一台节点被拦 2658 次就落了 2148 条）；节点重启才是新的一次。已确认的不会因累计数增加重新打开。没配管理员群组时 notify 什么都不写，群组配好后下一轮照常补发（条件仍在的话）。
 // 灰名单没有单独告警：它只降级不封禁，数据在后台页（「灰名单 降级 / 本来会降级」）里看。
 // 内核层助手的故障目前没有上报字段，评估不到，在运维手册里写明靠 systemd 单元状态自查。
 
@@ -100,7 +100,7 @@ func defenseAlerts(rows []repo.DefenseServerRow, hours []repo.DefenseHourRow, no
 		who := r.ServerID.String() + ":" + r.BootID
 		if r.BreakerTrips > 0 {
 			out = append(out, DefenseAlert{
-				Key:    "breaker:" + who + ":" + strconv.FormatInt(r.BreakerTrips, 10),
+				Key:    "breaker:" + who,
 				Title:  "断路器触发，规则包被节点拒收",
 				Server: r.ServerName,
 				Detail: fmt.Sprintf("这台节点累计 %d 次拦下了规则包：规则会命中大量近 7 天认证成功的来源，节点整包拒收，当前仍在用上一份规则（第 %d 版）。", r.BreakerTrips, r.RulesSeq),
@@ -109,7 +109,7 @@ func defenseAlerts(rows []repo.DefenseServerRow, hours []repo.DefenseHourRow, no
 		}
 		if other := r.RulesRejected - r.BreakerTrips; other > 0 {
 			out = append(out, DefenseAlert{
-				Key:    "rejected:" + who + ":" + strconv.FormatInt(other, 10),
+				Key:    "rejected:" + who,
 				Title:  "节点拒收了规则包",
 				Server: r.ServerName,
 				Detail: fmt.Sprintf("这台节点累计 %d 次拒收规则包（验签、格式或条数不对，断路器拦下的不在内），当前停在第 %d 版。", other, r.RulesSeq),

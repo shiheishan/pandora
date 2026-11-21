@@ -50,7 +50,7 @@ func TestDefenseAlertsQuietWhenHealthy(t *testing.T) {
 func TestDefenseAlertsPerNodeKinds(t *testing.T) {
 	rows := []repo.DefenseServerRow{alertRow(func(r *repo.DefenseServerRow) { r.BreakerTrips, r.RulesRejected, r.Tripped, r.Panics = 2, 5, true, 9 })}
 	got := defenseAlerts(rows, nil, alertNow)
-	if want := []string{"breaker:" + alertWho + ":2", "rejected:" + alertWho + ":3", "tripped:" + alertWho}; strings.Join(alertKeys(got), "|") != strings.Join(want, "|") {
+	if want := []string{"breaker:" + alertWho, "rejected:" + alertWho, "tripped:" + alertWho}; strings.Join(alertKeys(got), "|") != strings.Join(want, "|") {
 		t.Fatalf("得 %v，期望 %v", alertKeys(got), want)
 	}
 	for _, a := range got {
@@ -89,7 +89,7 @@ func TestDefenseAlertsRejectedExcludesBreaker(t *testing.T) {
 		t.Fatalf("拒收数小于断路器数时不该有拒收告警：%v", got)
 	}
 	rejectedOnly := alertRow(func(r *repo.DefenseServerRow) { r.RulesRejected = 1 })
-	if got := alertKeys(defenseAlerts([]repo.DefenseServerRow{rejectedOnly}, nil, alertNow)); len(got) != 1 || got[0] != "rejected:"+alertWho+":1" {
+	if got := alertKeys(defenseAlerts([]repo.DefenseServerRow{rejectedOnly}, nil, alertNow)); len(got) != 1 || got[0] != "rejected:"+alertWho {
 		t.Fatalf("得 %v", got)
 	}
 }
@@ -107,7 +107,7 @@ func TestDefenseAlertsStaleNodesAreSilent(t *testing.T) {
 	}
 }
 
-// 去重键含节点启动 id 与累计数：重启是新的一次，累计数增加也是新的一次，不同服务器互不干扰。
+// 去重键含节点启动 id：重启是新的一次，不同服务器互不干扰；累计数不进键（见 TestDefenseAlertKeyIgnoresCounters）。
 func TestDefenseAlertKeysDistinguishEvents(t *testing.T) {
 	key := func(mod func(*repo.DefenseServerRow)) string {
 		return defenseAlerts([]repo.DefenseServerRow{alertRow(func(r *repo.DefenseServerRow) { r.RulesRejected = 1; mod(r) })}, nil, alertNow)[0].Key
@@ -118,7 +118,6 @@ func TestDefenseAlertKeysDistinguishEvents(t *testing.T) {
 	}
 	for name, mod := range map[string]func(*repo.DefenseServerRow){
 		"重启":   func(r *repo.DefenseServerRow) { r.BootID = "boot-b" },
-		"累计增加": func(r *repo.DefenseServerRow) { r.RulesRejected = 2 },
 		"换服务器": func(r *repo.DefenseServerRow) { r.ServerID = uuid.MustParse("22222222-2222-2222-2222-222222222222") },
 	} {
 		if key(mod) == base {
@@ -346,7 +345,7 @@ func TestSurgeAlertZeroBaseline(t *testing.T) {
 
 // 一条发送失败：其他照发，返回第一个错误，Sent 只数成功的（端到端版本在 TestEvaluateDefenseAlertsPG 末尾）。
 func TestDefenseAlertsFailureIsolated(t *testing.T) {
-	sender := &recordingSender{failOn: "breaker:" + alertWho + ":1"}
+	sender := &recordingSender{failOn: "breaker:" + alertWho}
 	rows := []repo.DefenseServerRow{alertRow(func(r *repo.DefenseServerRow) { r.BreakerTrips, r.RulesRejected, r.Tripped = 1, 2, true })}
 	alerts := defenseAlerts(rows, nil, alertNow)
 	if len(alerts) != 3 {
@@ -384,9 +383,19 @@ func TestEvaluateDefenseAlertsPartialFailurePG(t *testing.T) {
 	if err := svc.IngestDefense(ctx, server, rep); err != nil {
 		t.Fatal(err)
 	}
-	svc.UseDefenseAlerts(&recordingSender{failOn: "breaker:" + server.String() + ":boot-fail:1"})
+	svc.UseDefenseAlerts(&recordingSender{failOn: "breaker:" + server.String() + ":boot-fail"})
 	res, err := svc.EvaluateDefenseAlerts(ctx)
 	if err == nil || res.Raised != 3 || res.Sent != 2 {
 		t.Fatalf("一条失败时其余照发：%+v %v", res, err)
+	}
+}
+
+// 同一次启动里累计数增加：键不变（只刷新同一条告警的次数与正文），不再一个累计数一条。
+func TestDefenseAlertKeyIgnoresCounters(t *testing.T) {
+	at := func(trips, rejected int64) []string {
+		return alertKeys(defenseAlerts([]repo.DefenseServerRow{alertRow(func(r *repo.DefenseServerRow) { r.BreakerTrips, r.RulesRejected = trips, rejected })}, nil, alertNow))
+	}
+	if a, b := strings.Join(at(2, 5), "|"), strings.Join(at(2000, 2005), "|"); a != b {
+		t.Fatalf("累计数变了键不该变：%s vs %s", a, b)
 	}
 }
