@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -23,10 +24,25 @@ var (
 )
 
 // BreakerError 表示断路器拒收：新规则会命中太多近期认证成功过的来源（I4）。
-type BreakerError struct{ Hits, Sources int }
+type BreakerError struct {
+	Hits, Sources int
+	// Sample 是命中的来源里最先遇到的几个（至多 breakerSampleMax 个），写进日志让维护者知道是谁被规则覆盖了。
+	Sample []netip.Addr
+}
+
+// breakerSampleMax 是错误里最多带几个命中来源：够定位即可，日志不放大。
+const breakerSampleMax = 3
 
 func (e *BreakerError) Error() string {
-	return fmt.Sprintf("defrules: 断路器拒收：规则会命中 %d 个近期认证成功的来源（共 %d 个）", e.Hits, e.Sources)
+	msg := fmt.Sprintf("defrules: 断路器拒收：规则会命中 %d 个近期认证成功的来源（共 %d 个）", e.Hits, e.Sources)
+	if len(e.Sample) == 0 {
+		return msg
+	}
+	ips := make([]string, len(e.Sample))
+	for i, a := range e.Sample {
+		ips[i] = a.String()
+	}
+	return msg + "，例如 " + strings.Join(ips, "、")
 }
 
 // Breaker 在换表之前检查候选表。返回错误即拒收。
@@ -48,13 +64,17 @@ func (b AuthBreaker) Check(candidate *Set, now time.Time) error {
 	}
 	src := b.Sources()
 	hits := 0
+	var sample []netip.Addr
 	for _, a := range src {
 		if _, ok := candidate.Lookup(a, now); ok {
 			hits++
+			if len(sample) < breakerSampleMax {
+				sample = append(sample, a)
+			}
 		}
 	}
 	if hits > 0 && hits*200 > len(src) {
-		return &BreakerError{Hits: hits, Sources: len(src)}
+		return &BreakerError{Hits: hits, Sources: len(src), Sample: sample}
 	}
 	return nil
 }

@@ -9,6 +9,7 @@ import (
 	"math/rand"
 	"net/netip"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -571,6 +572,13 @@ func TestBreaker(t *testing.T) {
 	var be *BreakerError
 	if !errors.As(err, &be) || be.Hits != 4 || be.Sources != 400 {
 		t.Fatalf("应被断路器拒收：%v", err)
+	}
+	// 日志里要能看出是谁：最多 3 个，按遇到的顺序，写在原因后面
+	if len(be.Sample) != breakerSampleMax || !strings.Contains(err.Error(), "，例如 "+be.Sample[0].String()) {
+		t.Fatalf("拒收原因应带命中来源样例：%v %v", be.Sample, err)
+	}
+	if (&BreakerError{Hits: 1, Sources: 5}).Error() != "defrules: 断路器拒收：规则会命中 1 个近期认证成功的来源（共 5 个）" {
+		t.Fatal("没有样例时文案不变")
 	}
 	if tb.Seq() != 2 {
 		t.Fatal("拒收后版本与旧表都不该变")
