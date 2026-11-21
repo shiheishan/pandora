@@ -1,0 +1,152 @@
+package service
+
+import (
+	"context"
+	"time"
+
+	"github.com/google/uuid"
+
+	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
+	"github.com/aegispanel/aegis/internal/module/security/model"
+	"github.com/aegispanel/aegis/internal/pkg/authn"
+	"github.com/aegispanel/aegis/internal/pkg/errs"
+)
+
+// 内鬼组（迁移 00166 guard_insider_accounts）：后台手动确认的内鬼账号。组内账号拉订阅时只拿到按真订阅克隆的假线路
+// （subscription 的 fake_nodes.go），续费、购买、门户页面照旧。只增不删：库里拒绝改与删，没有移出接口，也没有自动入组。
+
+// ActionInsiderAccountAdd 是把账号加入内鬼组的审计动作；组只增不删，所以没有移出动作。
+const ActionInsiderAccountAdd = "guard.insider_account.add"
+
+// NodeIdentityRotator 换掉某账号所有订阅的节点身份（proxy_uuid），让他手里缓存的旧真配置立即连不上；
+// 订阅令牌不动，旧订阅链接继续有效（拉到的是假线路）。subscription 经 app 适配器满足。
+type NodeIdentityRotator interface {
+	RotateNodeIdentities(ctx context.Context, userID uuid.UUID) (int, error)
+}
+
+// UseNodeIdentityRotator 接上换节点身份的端口。
+func (s *Service) UseNodeIdentityRotator(r NodeIdentityRotator) { s.rotator = r }
+
+// InsiderAccount 是内鬼组里的一个账号。
+type InsiderAccount struct {
+	UserID    uuid.UUID
+	Email     string
+	Reason    string
+	CreatedAt time.Time
+}
+
+// IsInsiderAccount 回答某账号是否在内鬼组里：只读进程内快照，订阅拉取热路径用，不查库。
+func (s *Service) IsInsiderAccount(id uuid.UUID) bool {
+	m := s.insiderIDs.Load()
+	if m == nil {
+		return false
+	}
+	_, ok := (*m)[id]
+	return ok
+}
+
+// loadInsiderAccounts 重读整个内鬼组换进快照（Reload 里调）。
+func (s *Service) loadInsiderAccounts(ctx context.Context) error {
+	ids, err := s.repo.InsiderAccountIDs(ctx)
+	if err != nil {
+		return err
+	}
+	m := make(map[uuid.UUID]struct{}, len(ids))
+	for _, id := range ids {
+		m[id] = struct{}{}
+	}
+	s.insiderIDs.Store(&m)
+	return nil
+}
+
+// markInsider 在快照里加入或撤销一个账号（写时复制）。入组在提交前就先标上，换节点身份与提交之间的拉取也走假线路；
+// 事务失败再撤销。
+func (s *Service) markInsider(id uuid.UUID, in bool) {
+	s.insiderMu.Lock()
+	defer s.insiderMu.Unlock()
+	next := map[uuid.UUID]struct{}{}
+	if cur := s.insiderIDs.Load(); cur != nil {
+		for k := range *cur {
+			next[k] = struct{}{}
+		}
+	}
+	if in {
+		next[id] = struct{}{}
+	} else {
+		delete(next, id)
+	}
+	s.insiderIDs.Store(&next)
+}
+
+// AddInsiderAccount 把账号加入内鬼组：同一事务里写组记录、换掉他所有订阅的节点身份、写审计。
+// 已在组里返回 false，什么都不再做。不能把自己加进去（后台管理员误操作会让自己拿不到真订阅）。
+func (s *Service) AddInsiderAccount(ctx context.Context, userID uuid.UUID, reason string) (bool, error) {
+	if s.tx == nil || s.rotator == nil || s.dir == nil {
+		return false, errs.New(errs.Unavailable)
+	}
+	reason, rerr := requireReason(reason)
+	if rerr != nil {
+		return false, rerr
+	}
+	var creator *uuid.UUID
+	if p, ok := authn.From(ctx); ok {
+		if p.UserID == userID {
+			return false, errs.Invalid(map[string]string{"user_id": "不能把自己加入内鬼组"})
+		}
+		id := p.UserID
+		creator = &id
+	}
+	emails, err := s.dir.Emails(ctx, []uuid.UUID{userID})
+	if err != nil {
+		return false, err
+	}
+	if _, ok := emails[userID]; !ok {
+		return false, errs.New(errs.NotFound)
+	}
+	var added bool
+	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		var err error
+		added, err = s.repo.InsertInsiderAccount(ctx, model.InsiderAccount{UserID: userID, Reason: reason, CreatedBy: creator})
+		if err != nil || !added {
+			return err
+		}
+		s.markInsider(userID, true)
+		n, err := s.rotator.RotateNodeIdentities(ctx, userID)
+		if err != nil {
+			return err
+		}
+		return s.audit.Write(ctx, auditsvc.Event{Action: ActionInsiderAccountAdd, ResourceType: "user", ResourceID: &userID, Data: map[string]any{
+			"reason": reason, "subscriptions_rotated": n,
+		}})
+	})
+	if err != nil {
+		if added {
+			s.markInsider(userID, false)
+		}
+		return false, err
+	}
+	return added, nil
+}
+
+// ListInsiderAccounts 列出整个内鬼组（带邮箱），新的在前。
+func (s *Service) ListInsiderAccounts(ctx context.Context) ([]InsiderAccount, error) {
+	rows, err := s.repo.ListInsiderAccounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, 0, len(rows))
+	for _, r := range rows {
+		ids = append(ids, r.UserID)
+	}
+	var emails map[uuid.UUID]string
+	if s.dir != nil && len(ids) > 0 {
+		if emails, err = s.dir.Emails(ctx, ids); err != nil {
+			return nil, err
+		}
+	}
+	out := make([]InsiderAccount, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, InsiderAccount{UserID: r.UserID, Email: emails[r.UserID], Reason: r.Reason, CreatedAt: r.CreatedAt})
+	}
+	return out, nil
+}

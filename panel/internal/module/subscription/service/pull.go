@@ -150,6 +150,9 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 	if err != nil {
 		return fail(err)
 	}
+	if s.isInsider(row.UserID) {
+		row.ProxyUUID = fakeProxyUUID(row.UserID)
+	}
 	// 订阅附加设置与订阅域名分组走进程内快照（30 秒过期），不每次拉取都查库
 	ex, err := s.extras.get(ctx, d.Extras, extrasSource{s}, now)
 	if err != nil {
@@ -288,10 +291,15 @@ func (s *Service) deliverableNodes(ctx context.Context, row repo.PullRow, owner 
 			return nil, err
 		}
 	}
-	return s.nodes.DeliverableNodes(ctx, NodeQuery{
+	nodes, err := s.nodes.DeliverableNodes(ctx, NodeQuery{
 		SubscriptionID: row.SubscriptionID, UserID: row.UserID, PlanID: row.PlanID, PlanVersionID: row.PlanVersionID,
 		UserGroupID: owner.UserGroupID, Admin: admin, GrantOnly: grantOnly,
 	})
+	if err != nil || !s.isInsider(row.UserID) {
+		return nodes, err
+	}
+	// 内鬼组：真线路只用来决定假线路的数量与名字，克隆出的假线路里没有任何真地址与真密钥（只读 nodes，返回新切片）
+	return render.FakeNodes(insiderSeed(row.UserID), nodes), nil
 }
 
 // allowFetch 按凭据每小时的上限限流（成功与过期提示各算各的）；超限记一条 rate_limited 日志并交回 429。

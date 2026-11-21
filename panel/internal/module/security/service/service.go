@@ -101,6 +101,11 @@ type Service struct {
 	marks      MarkTracer
 	tx         *tx.Manager
 
+	// 内鬼组快照（insider_accounts.go）：订阅拉取热路径只读它，不查库
+	insiderIDs atomic.Pointer[map[uuid.UUID]struct{}]
+	insiderMu  sync.Mutex
+	rotator    NodeIdentityRotator
+
 	snap   atomic.Pointer[snapshot]
 	events chan model.Event
 
@@ -200,7 +205,7 @@ func (s *Service) Reload(ctx context.Context) error {
 		return err
 	}
 	s.snap.Store(buildSnapshot(st, rules))
-	return nil
+	return s.loadInsiderAccounts(ctx)
 }
 
 func (s *Service) count(scope, verdict, reason string) {
@@ -717,6 +722,9 @@ func (s *Service) MissingPorts() []string {
 	}
 	if s.sealer == nil {
 		missing = append(missing, "DefenseSealer")
+	}
+	if s.rotator == nil {
+		missing = append(missing, "NodeIdentityRotator")
 	}
 	return missing
 }
