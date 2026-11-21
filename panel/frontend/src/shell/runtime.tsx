@@ -3,6 +3,7 @@ import { createContext, useContext, useSyncExternalStore, type ReactNode } from 
 import { createApiClient, noContent, type ApiClient } from '../core/api'
 import { takeBootRefresh } from '../core/boot-refresh'
 import { createQueryClient } from '../core/query'
+import { clearSnapshot } from '../core/snapshot-clear'
 import { createTokenStore, type AppName, type TokenStore } from '../core/token'
 import { ToastProvider } from '../ui/Toast'
 import { createInterceptionController, type InterceptionController } from './interception'
@@ -47,10 +48,22 @@ export function createAppRuntime(
     onIntercepted: (error) => interception.report(error),
   })
   // 先挂清缓存，再建会话状态：令牌被清时缓存先清掉，界面再跟着换页
+  // 后台才有首屏快照（门户页面带个人数据，不存；存取在 core/snapshot.ts，随后台外框分包走）；令牌清空时快照一并删除
   tokens.subscribe(() => {
-    if (tokens.get() === null) queryClient.clear()
+    if (tokens.get() === null) {
+      queryClient.clear()
+      if (app === 'admin') clearSnapshot()
+    }
   })
   const session = createSessionTracker({ tokens, refresh: () => api.refreshSession(), restore: options.restoreSession })
+  // 会话被拒（refresh 4xx）时令牌本来就是空的、不会触发上面的订阅，快照要在这里删
+  if (app === 'admin') {
+    const dropIfSignedOut = () => {
+      if (session.get() === 'signed-out') clearSnapshot()
+    }
+    session.subscribe(dropIfSignedOut)
+    dropIfSignedOut()
+  }
   return { app, tokens, api, queryClient, session, interception, challenge }
 }
 

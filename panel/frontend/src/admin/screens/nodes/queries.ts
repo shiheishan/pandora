@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
+import type { ApiClient } from '../../../core/api'
 import { useApi } from '../../../shell/runtime'
 import { chainGroupsResponse } from './chain'
 import { effectiveRoutingSchema, globalRoutingSchema, groupRoutingSchema, identitySchema, metricsSchema, nodeDetailResponse, peerLossSchema, nodeRoutingSchema, nodesResponse, poolsResponse, protocolSchemasResponse, routeGroupsResponse, serverInstancesResponse, serversResponse } from './schemas'
@@ -23,11 +24,15 @@ const NODE_METRICS_REFRESH_MS = 30_000
  * 「全部」里藏掉已退役是前端筛选的事；刚退役的节点详情页还要能继续显示。
  * 服务器卡片与路由组成员也用这一份（超过 1000 个节点时只覆盖前 1000 个）
  */
+export const NODES_LIST_KEY = [...NK, 'list'] as const
+export const fetchNodesList = (api: ApiClient, signal?: AbortSignal) =>
+  api.get('v1/nodes', nodesResponse, { signal, query: { limit: NODE_PAGE, include_retired: '1' } })
+
 export function useNodes() {
   const api = useApi()
   return useQuery({
-    queryKey: [...NK, 'list'],
-    queryFn: ({ signal }) => api.get('v1/nodes', nodesResponse, { signal, query: { limit: NODE_PAGE, include_retired: '1' } }),
+    queryKey: NODES_LIST_KEY,
+    queryFn: ({ signal }) => fetchNodesList(api, signal),
     meta: { topics: ['nodes.changed'] },
     placeholderData: (prev) => prev,
     refetchInterval: NODE_METRICS_REFRESH_MS,

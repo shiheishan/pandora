@@ -78,7 +78,7 @@ describe('XSS · 令牌不能从页面里被读走', () => {
   const all = files(SRC)
 
   it('localStorage 只用于登录标志、主题与最近操作时间', () => {
-    const allowed = new Set(['core/token.ts', 'core/theme.ts', 'admin/idle.ts', 'admin/scale.ts', 'admin/screens/security/access-presets.ts','portal/appearance.ts', 'portal/skin.ts', 'portal/screens/subs/probe.ts', 'ui/usePasswordReveal.ts'])
+    const allowed = new Set(['core/snapshot-clear.ts', 'core/snapshot.ts', 'core/token.ts', 'core/theme.ts', 'admin/idle.ts', 'admin/scale.ts', 'admin/screens/security/access-presets.ts','portal/appearance.ts', 'portal/skin.ts', 'portal/screens/subs/probe.ts', 'ui/usePasswordReveal.ts'])
     const hits = all.filter((p) => /\blocalStorage\b/.test(read(p))).map(rel)
     expect(hits.sort()).toEqual([...allowed].sort())
   })
@@ -117,6 +117,13 @@ describe('XSS · 令牌不能从页面里被读走', () => {
     // 写进去的必须是 String(last) 这样的时间戳（last 由 now() 得到，缺省 Date.now）
     expect(idle).toContain('setItem(ACTIVITY_KEY, String(last))')
     expect(idle).toContain('const now = options.now ?? Date.now')
+    // 后台首屏快照只存声明了 meta.persist 的汇总查询，读出来必须过各自的 schema，令牌清空与会话被拒时整份删除
+    const snapshot = read(join(SRC, 'core/snapshot-clear.ts'))
+    expect(snapshot).toContain("SNAPSHOT_KEY = 'pandora-admin-snap'")
+    expect(read(join(SRC, 'core/snapshot.ts'))).toContain('q.meta?.persist !== true')
+    expect(/setItem\([^)]*token/i.test(snapshot)).toBe(false)
+    const runtime = read(join(SRC, 'shell/runtime.tsx'))
+    expect(runtime).toContain('clearSnapshot()')
     const presets = read(join(SRC, 'admin/screens/security/access-presets.ts'))
     // 访问日志的筛选预设只存名字、分段、IP、账号片段四个键（serializePresets 逐键挑），不含令牌与口令
     expect(presets).toContain("PRESETS_STORAGE_KEY = 'pandora-admin-access-presets'")

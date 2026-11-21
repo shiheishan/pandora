@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { z } from 'zod'
 import { useApi } from '../../../shell/runtime'
 import { noContent } from '../../../core/api'
+import { seedFor } from '../../../core/snapshot'
 import { useToast } from '../../../ui'
 import { useFailure } from '../../actions'
 import { TASKS_QUERY_KEY } from '../../tasks'
@@ -249,12 +250,19 @@ export type ActivityPoint = z.output<typeof activityPointSchema>
 // ---------------------------------------------------------------------------
 const MINUTE = 60_000
 
+const OVERVIEW_KEY = ['admin', 'dash', 'overview'] as const
+const REVENUE_KEY = (days: RevenueDays) => ['admin', 'dash', 'revenue', days] as const
+const ACTIVITY_KEY = (days: RevenueDays) => ['admin', 'dash', 'activity', days] as const
+const SALES_KEY = (days: RevenueDays) => ['admin', 'dash', 'sales', days] as const
+const SYSTEM_KEY = ['admin', 'dash', 'system'] as const
+
 export function useOverview() {
   const api = useApi()
   return useQuery({
-    queryKey: ['admin', 'dash', 'overview'],
+    queryKey: OVERVIEW_KEY,
     queryFn: ({ signal }) => api.get('v1/overview', overviewSchema, { signal }),
-    meta: { topics: ['orders.changed', 'subscriptions.changed', 'nodes.changed'] },
+    meta: { topics: ['orders.changed', 'subscriptions.changed', 'nodes.changed'], persist: true },
+    ...seedFor(OVERVIEW_KEY, overviewSchema),
     refetchInterval: MINUTE,
   })
 }
@@ -262,9 +270,10 @@ export function useOverview() {
 export function useRevenue(days: RevenueDays) {
   const api = useApi()
   return useQuery({
-    queryKey: ['admin', 'dash', 'revenue', days],
+    queryKey: REVENUE_KEY(days),
     queryFn: ({ signal }) => api.get('v1/revenue/timeseries', revenueSchema, { signal, query: { days } }),
-    meta: { topics: ['orders.changed'] },
+    meta: { topics: ['orders.changed'], persist: true },
+    ...seedFor(REVENUE_KEY(days), revenueSchema),
     // 切区间时保留上一张图，不闪骨架
     placeholderData: keepPreviousData,
   })
@@ -297,8 +306,10 @@ export function useUserTraffic(enabled: boolean, snapshotAt: string | undefined)
 export function useSystemStatus() {
   const api = useApi()
   return useQuery({
-    queryKey: ['admin', 'dash', 'system'],
+    queryKey: SYSTEM_KEY,
     queryFn: ({ signal }) => api.get('v1/system/status', systemStatusSchema, { signal }),
+    meta: { persist: true },
+    ...seedFor(SYSTEM_KEY, systemStatusSchema),
     refetchInterval: MINUTE,
   })
 }
@@ -306,8 +317,10 @@ export function useSystemStatus() {
 export function useActivity(days: RevenueDays) {
   const api = useApi()
   return useQuery({
-    queryKey: ['admin', 'dash', 'activity', days],
+    queryKey: ACTIVITY_KEY(days),
     queryFn: ({ signal }) => api.get('v1/stats/timeseries', activitySchema, { signal, query: { days } }),
+    meta: { persist: true },
+    ...seedFor(ACTIVITY_KEY(days), activitySchema),
     refetchInterval: 5 * MINUTE,
     // 切区间时保留上一张图，不闪骨架
     placeholderData: keepPreviousData,
@@ -329,9 +342,10 @@ export type Sales = z.output<typeof salesSchema>
 export function useSales(days: RevenueDays) {
   const api = useApi()
   return useQuery({
-    queryKey: ['admin', 'dash', 'sales', days],
+    queryKey: SALES_KEY(days),
     queryFn: ({ signal }) => api.get('v1/dashboard/sales', salesSchema, { signal, query: { days } }),
-    meta: { topics: ['orders.changed'] },
+    meta: { topics: ['orders.changed'], persist: true },
+    ...seedFor(SALES_KEY(days), salesSchema),
     placeholderData: keepPreviousData,
   })
 }

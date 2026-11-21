@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
+import { seedFor } from '../core/snapshot'
 import { useApi } from '../shell/runtime'
 import type { ModuleKey } from './modules'
 
@@ -50,7 +51,9 @@ export function useDashboardTasks() {
   return useQuery({
     queryKey: TASKS_QUERY_KEY,
     queryFn: ({ signal }) => api.get('v1/dashboard/tasks', tasksSchema, { signal }),
-    meta: { topics: ['tickets.changed', 'orders.changed', 'nodes.changed'] },
+    meta: { topics: ['tickets.changed', 'orders.changed', 'nodes.changed'], persist: true },
+    // 冷启动先用上次的数字画侧栏徽标与「要处理」；快照按「很旧」交给查询缓存，挂载时立刻静默重取
+    ...seedFor(TASKS_QUERY_KEY, tasksSchema),
     refetchInterval: 60_000,
   })
 }

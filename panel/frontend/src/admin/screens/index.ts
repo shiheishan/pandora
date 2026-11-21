@@ -1,4 +1,6 @@
+import type { QueryClient } from '@tanstack/react-query'
 import type { ComponentType } from 'react'
+import type { ApiClient } from '../../core/api'
 import { preloadable } from '../../shell/preloadable'
 import type { ModuleKey } from '../modules'
 
@@ -50,6 +52,22 @@ export function preloadScreen(hash: string): Promise<unknown> {
   // 只取地址的第一段（#/users/list?x → users）；不引 core/router，登录前的主包里没有它
   const [, head = ''] = hash.replace(/^#/, '').split('?')[0]!.split('/')
   return load(Object.hasOwn(LOADERS, head) ? (head as ModuleKey) : 'dash')
+}
+
+/**
+ * 首屏稳定后在后台把其余模块的首屏数据取进缓存（目前是节点列表）：之后点进去直接有数据。
+ * 只有动态 import，数据预取的代码随各模块分包走；失败不管（真进页面时照常取）。返回取消函数。
+ */
+export function prefetchScreenData(queryClient: QueryClient, api: ApiClient): () => void {
+  let cancelled = false
+  const timer = window.setTimeout(() => {
+    if (cancelled) return
+    void import('./nodes/prefetch').then((m) => (cancelled ? undefined : m.prefetchNodes(queryClient, api))).catch(() => undefined)
+  }, PRELOAD_AFTER_MS + 1000)
+  return () => {
+    cancelled = true
+    window.clearTimeout(timer)
+  }
 }
 
 // 外框挂上后等这么久再开始逐个预取别的模块：首屏的页面分包、字体和接口先走，不和它们抢带宽

@@ -40,41 +40,87 @@ html[data-app='admin'] .boot-skel[data-on] {
 }
 
 .boot-body {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: var(--space-16);
   padding: var(--space-24);
 }
 
+.boot-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.boot-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-16);
+}
+
+.boot-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-16);
+}
+
+.boot-logo,
+.boot-search,
 .boot-line,
+.boot-title,
+.boot-sub,
+.boot-kpi,
 .boot-card {
   display: block;
   border-radius: var(--radius-md, 10px);
   background: var(--surface-3);
 }
 
+.boot-logo {
+  width: 60%;
+  height: 22px;
+}
+
+.boot-search {
+  height: 34px;
+  margin-bottom: var(--space-8);
+}
+
 .boot-line {
   height: 14px;
 }
 
-.boot-line:first-child {
-  width: 60%;
-  height: 22px;
-  margin-bottom: var(--space-8);
+.boot-title {
+  width: 160px;
+  height: 24px;
+}
+
+.boot-sub {
+  width: 280px;
+  max-width: 100%;
+  height: 14px;
+}
+
+.boot-kpi {
+  height: 92px;
 }
 
 .boot-card {
-  height: 120px;
+  height: 240px;
 }
 
-.boot-card:nth-child(n + 4) {
-  grid-column: span 3;
-  height: 220px;
+.boot-wide {
+  height: 280px;
 }
 
 /* 轻微的呼吸，不是闪烁；减少动态效果的用户不动 */
 @media (prefers-reduced-motion: no-preference) {
+  .boot-logo,
+  .boot-search,
   .boot-line,
+  .boot-title,
+  .boot-sub,
+  .boot-kpi,
   .boot-card {
     animation: boot-pulse 1.4s ease-in-out infinite;
   }
@@ -92,11 +138,18 @@ html[data-app='admin'] .boot-skel[data-on] {
   }
 
   .boot-body {
-    grid-template-columns: minmax(0, 1fr);
     padding: var(--space-16);
   }
 
-  .boot-card:nth-child(n + 4) {
-    grid-column: auto;
+  .boot-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .boot-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .boot-wide {
+    height: 200px;
   }
 }

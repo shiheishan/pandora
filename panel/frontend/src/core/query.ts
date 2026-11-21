@@ -25,7 +25,8 @@ type RealtimeTopic = (typeof REALTIME_TOPICS)[number]
 declare module '@tanstack/react-query' {
   interface Register {
     defaultError: ApiError | Error
-    queryMeta: { topics?: readonly RealtimeTopic[] }
+    // persist：结果存进浏览器快照（core/snapshot.ts），只给不含个人信息的汇总数据用
+    queryMeta: { topics?: readonly RealtimeTopic[]; persist?: boolean }
   }
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { navigate, parseHash, useHashLocation } from '../core/router'
+import { installSnapshot } from '../core/snapshot'
 import { ScreenFrame } from '../shell/ScreenFrame'
 import { useRealtime } from '../shell/realtime'
 import { signOut, useRuntime } from '../shell/runtime'
@@ -22,7 +23,7 @@ import {
 } from './modules'
 import { pageHelp, pageSubtitle } from './page-help'
 import { PageHelpTip } from './PageHelp'
-import { preloadScreens, SCREENS } from './screens'
+import { prefetchScreenData, preloadScreens, SCREENS } from './screens'
 import css from './Shell.module.css'
 import { applyScale, resolveScale, sidebarBoost, useScalePref } from './scale'
 import { Sidebar } from './Sidebar'
@@ -123,6 +124,10 @@ export function Shell() {
   useEffect(() => startIdleWatch({ timeoutMs: ADMIN_IDLE_MS, onIdle: () => void signOut(runtime) }), [runtime])
   // 空闲时把各模块的分包都预取回来，之后切模块不再等下载
   useEffect(() => preloadScreens(), [])
+  // 其余模块的首屏数据也在后台取进缓存（实时事件照常按主题失效它们）
+  // 汇总类查询结果存成首屏快照，下次冷启动先画上次的数字
+  useEffect(() => installSnapshot(runtime.queryClient), [runtime])
+  useEffect(() => prefetchScreenData(runtime.queryClient, runtime.api), [runtime])
 
   // 未知模块、缺省标签一律改写成规范地址，刷新与分享都落在同一处；
   // 模块认得时查询串（页面的筛选条件）跟着走，落回仪表盘时丢掉
