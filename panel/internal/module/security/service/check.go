@@ -191,6 +191,7 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 		}
 	}
 	s.noteBlockHit(snap, scope, decision, reason, ip, userAgent, hash)
+	s.noteListHit(reason, scope, ip, decision)
 	return s.record(ctx, scope, verdict, decision, reason, detail, ip, userAgent, hash)
 }
 

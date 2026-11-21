@@ -112,6 +112,8 @@ type Service struct {
 	surgeHour, surgeHits int64
 	// scans 是今天在猜订阅链接的来源（告警用，alerts.go），零值可用
 	scans scanTally
+	// listHits 是今天命中拦截名单的来源（告警用，alerts_listhit.go），零值可用
+	listHits listHitTally
 	// 自动临时封禁（autoban.go）：坏请求计数、到阈值的候选队列、今天封了几个（s.mu 保护后两个）
 	bans         *banTracker
 	banQueue     chan banCandidate
