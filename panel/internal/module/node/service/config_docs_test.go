@@ -400,3 +400,49 @@ func TestAssembleServerConfigsSkipsBadNode(t *testing.T) {
 		t.Fatalf("n2 的跳过记录不符: %+v ok=%v", sk, ok)
 	}
 }
+
+// 节点级限速：没设（nil）文档与摘要原样不变；设了写进 speed_limit_kbps 并重算摘要。
+func TestWithNodeSpeedLimit(t *testing.T) {
+	doc := NodeConfigDoc{NodeID: uuid.New(), NodeType: "trojan", JSON: []byte(`{"server_port":443}`), SHA256: "old"}
+	same, err := withNodeSpeedLimit(doc, nil)
+	if err != nil || string(same.JSON) != string(doc.JSON) || same.SHA256 != "old" {
+		t.Fatalf("nil 应原样返回：%+v %v", same, err)
+	}
+	limit := 20000
+	got, err := withNodeSpeedLimit(doc, &limit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(got.JSON, &m); err != nil {
+		t.Fatal(err)
+	}
+	if m["speed_limit_kbps"] != float64(20000) || m["server_port"] != float64(443) {
+		t.Fatalf("文档内容不对：%v", m)
+	}
+	sum := sha256.Sum256(got.JSON)
+	if got.SHA256 != hex.EncodeToString(sum[:]) || got.SHA256 == "old" {
+		t.Fatalf("摘要没重算：%s", got.SHA256)
+	}
+	bad := NodeConfigDoc{JSON: []byte(`[1]`)}
+	if _, err := withNodeSpeedLimit(bad, &limit); err == nil {
+		t.Fatal("非对象文档应报错")
+	}
+}
+
+func TestNodeCheckSpeedLimit(t *testing.T) {
+	ok := []int{1, 100, NodeSpeedLimitMaxKbps}
+	for _, v := range ok {
+		if err := nodeCheckSpeedLimit(&v); err != nil {
+			t.Errorf("%d 应合法：%v", v, err)
+		}
+	}
+	if nodeCheckSpeedLimit(nil) != nil {
+		t.Error("nil（不限）应合法")
+	}
+	for _, v := range []int{0, -1, NodeSpeedLimitMaxKbps + 1} {
+		if nodeCheckSpeedLimit(&v) == nil {
+			t.Errorf("%d 应拒绝", v)
+		}
+	}
+}

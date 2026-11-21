@@ -56,6 +56,7 @@ type nodeCreateRequest struct {
 	Tags                []string               `json:"tags"`
 	TrafficLimitBytes   *int64                 `json:"traffic_limit_bytes"`
 	TrafficResetDay     *int                   `json:"traffic_reset_day"`
+	SpeedLimitKbps      *int                   `json:"speed_limit_kbps"`
 	TrafficRateSchedule []nodeRateRangeRequest `json:"traffic_rate_schedule"`
 }
 
@@ -75,6 +76,7 @@ type nodePatchRequest struct {
 	Tags                *[]string               `json:"tags"`
 	TrafficLimitBytes   nodeOptInt64            `json:"traffic_limit_bytes"`
 	TrafficResetDay     nodeOptInt              `json:"traffic_reset_day"`
+	SpeedLimitKbps      nodeOptInt              `json:"speed_limit_kbps"`
 	TrafficRateSchedule *[]nodeRateRangeRequest `json:"traffic_rate_schedule"`
 }
 
@@ -295,6 +297,7 @@ type nodeRowResponse struct {
 	DeliveryDegraded    bool                      `json:"delivery_degraded"`
 	Tags                []string                  `json:"tags"`
 	Traffic             nodeTrafficLimitResponse  `json:"traffic"`
+	SpeedLimitKbps      *int                      `json:"speed_limit_kbps"`
 	TrafficRateSchedule []nodeRateRangeResponse   `json:"traffic_rate_schedule"`
 	RelayCount          int                       `json:"relay_count"`
 	ECHEnabled          bool                      `json:"ech_enabled"`
@@ -345,6 +348,7 @@ type adminNodeResponse struct {
 	Warnings              []string                 `json:"warnings,omitempty"`
 	Tags                  []string                 `json:"tags"`
 	Traffic               nodeTrafficLimitResponse `json:"traffic"`
+	SpeedLimitKbps        *int                     `json:"speed_limit_kbps"`
 	TrafficRateSchedule   []nodeRateRangeResponse  `json:"traffic_rate_schedule"`
 }
 
@@ -477,6 +481,7 @@ func nodeRowFrom(r service.NodeRow) nodeRowResponse {
 		DeliveryDegraded:    r.DeliveryDegraded,
 		Tags:                r.Tags,
 		Traffic:             nodeTrafficLimitFrom(r.Traffic),
+		SpeedLimitKbps:      r.SpeedLimitKbps,
 		TrafficRateSchedule: nodeRateRangesFrom(r.RateSchedule),
 		RelayCount:          r.RelayCount,
 		ECHEnabled:          r.ECHEnabled,
@@ -544,6 +549,7 @@ func adminNodeFrom(n service.AdminNode) adminNodeResponse {
 		Warnings:              warnings,
 		Tags:                  n.Tags,
 		Traffic:               nodeTrafficLimitFrom(n.Traffic),
+		SpeedLimitKbps:        n.SpeedLimitKbps,
 		TrafficRateSchedule:   nodeRateRangesFrom(n.RateSchedule),
 	}
 	if out.Tags == nil {

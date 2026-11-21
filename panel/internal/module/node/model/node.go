@@ -34,9 +34,11 @@ type Node struct {
 	SortOrder             int             `gorm:"column:sort_order"`
 	RowVersion            int64           `gorm:"column:row_version;default:1"`
 	// 以下是 Xboard 补齐（迁移 00045）：标签、每周期流量上限与用量、时段倍率。jsonb 用 string 承载 JSON 文本
-	Tags                string     `gorm:"column:tags;type:jsonb"`
-	TrafficLimitBytes   *int64     `gorm:"column:traffic_limit_bytes"`
-	TrafficResetDay     *int       `gorm:"column:traffic_reset_day"`
+	Tags              string `gorm:"column:tags;type:jsonb"`
+	TrafficLimitBytes *int64 `gorm:"column:traffic_limit_bytes"`
+	TrafficResetDay   *int   `gorm:"column:traffic_reset_day"`
+	// SpeedLimitKbps 是节点级限速：该节点上每个用户的速度上限（kbps），nil = 不限（缺省，迁移 00164）。
+	SpeedLimitKbps      *int       `gorm:"column:speed_limit_kbps"`
 	TrafficUsedBytes    int64      `gorm:"column:traffic_used_bytes"`
 	TrafficResetAt      time.Time  `gorm:"column:traffic_reset_at"`
 	TrafficExceededAt   *time.Time `gorm:"column:traffic_exceeded_at"`

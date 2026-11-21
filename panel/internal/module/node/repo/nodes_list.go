@@ -84,6 +84,7 @@ type NodeListRow struct {
 	Tags                  string          `gorm:"column:tags"`
 	TrafficLimitBytes     *int64          `gorm:"column:traffic_limit_bytes"`
 	TrafficResetDay       *int            `gorm:"column:traffic_reset_day"`
+	SpeedLimitKbps        *int            `gorm:"column:speed_limit_kbps"`
 	TrafficUsedBytes      int64           `gorm:"column:traffic_used_bytes"`
 	TrafficResetAt        time.Time       `gorm:"column:traffic_reset_at"`
 	TrafficExceededAt     *time.Time      `gorm:"column:traffic_exceeded_at"`
@@ -164,7 +165,7 @@ SELECT n.id, n.node_no, n.row_version, n.name, n.serving_status, n.server_id, n.
        COALESCE(s.status = 'ready' AND s.deleted_at IS NULL, false) AS server_ready,
        COALESCE((` + DeliverableNodeCond + `), false) AS deliverable,
        n.tags::text AS tags, n.traffic_limit_bytes, n.traffic_reset_day, n.traffic_used_bytes, n.traffic_reset_at,
-       n.traffic_exceeded_at, n.traffic_rate_schedule::text AS rate_schedule,
+       n.traffic_exceeded_at, n.traffic_rate_schedule::text AS rate_schedule, n.speed_limit_kbps,
        (SELECT count(*) FROM node_relays r WHERE r.parent_node_id = n.id)::int AS relay_count,
        EXISTS (SELECT 1 FROM node_ech_keys k WHERE k.node_id = n.id AND k.superseded_at IS NULL) AS ech_enabled,
        pg.total

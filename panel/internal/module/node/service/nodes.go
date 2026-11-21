@@ -51,6 +51,7 @@ func adminNodeFromModel(n model.Node) AdminNode {
 		UpdatedAt:             n.UpdatedAt,
 		Tags:                  decodeNodeTags(n.Tags),
 		Traffic:               nodeTrafficFromModel(n),
+		SpeedLimitKbps:        n.SpeedLimitKbps,
 		RateSchedule:          decodeRateScheduleInputs(n.TrafficRateSchedule),
 	}
 }
@@ -123,6 +124,9 @@ func (s *Service) createNode(ctx context.Context, in NodeInput, auditExtra map[s
 	if err := nodeCheckTrafficLimit(in.TrafficLimitBytes); err != nil {
 		return AdminNode{}, err
 	}
+	if err := nodeCheckSpeedLimit(in.SpeedLimitKbps); err != nil {
+		return AdminNode{}, err
+	}
 	if err := nodeCheckResetDay(in.TrafficResetDay); err != nil {
 		return AdminNode{}, err
 	}
@@ -191,6 +195,7 @@ func (s *Service) createNode(ctx context.Context, in NodeInput, auditExtra map[s
 			Tags:                  encodeNodeTags(tags),
 			TrafficLimitBytes:     in.TrafficLimitBytes,
 			TrafficResetDay:       in.TrafficResetDay,
+			SpeedLimitKbps:        in.SpeedLimitKbps,
 			TrafficRateSchedule:   encodeRateSchedule(sched),
 		}
 		if err := s.repo.InsertNode(ctx, &n); err != nil {
@@ -266,6 +271,11 @@ func nodePatchPrecheck(in *NodePatch) error {
 	}
 	if in.TrafficResetDay.Set {
 		if err := nodeCheckResetDay(in.TrafficResetDay.Value); err != nil {
+			return err
+		}
+	}
+	if in.SpeedLimitKbps.Set {
+		if err := nodeCheckSpeedLimit(in.SpeedLimitKbps.Value); err != nil {
 			return err
 		}
 	}
@@ -345,6 +355,9 @@ func (s *Service) patchNodeTx(ctx context.Context, id uuid.UUID, in NodePatch) (
 				next.TrafficResetAt = start
 			}
 		}
+	}
+	if in.SpeedLimitKbps.Set {
+		next.SpeedLimitKbps = in.SpeedLimitKbps.Value
 	}
 	if in.TrafficRateSchedule != nil {
 		sched, err := ParseRateSchedule(*in.TrafficRateSchedule)
@@ -496,6 +509,7 @@ func (s *Service) patchNodeTx(ctx context.Context, id uuid.UUID, in NodePatch) (
 		"tags":                  decodeNodeTags(next.Tags),
 		"traffic_limit_bytes":   next.TrafficLimitBytes,
 		"traffic_reset_day":     next.TrafficResetDay,
+		"speed_limit_kbps":      next.SpeedLimitKbps,
 		"rate_schedule_changed": in.TrafficRateSchedule != nil,
 		"traffic_exceeded":      next.TrafficExceededAt != nil,
 	}); err != nil {

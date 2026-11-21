@@ -510,4 +510,6 @@ func (a *naiveAdapter) usersBeforeStart() {}
 func (a *naiveAdapter) userSessionTable() *userSessions { return &a.sessions }
 
 // ShareLimiters 让本入站与同一面板的其它入站共用按用户限速的令牌桶（limiterSharer）。
-func (a *naiveAdapter) ShareLimiters(p *core.SpeedLimiters) { a.limiters.Share(p) }
+func (a *naiveAdapter) ShareLimiters(p *core.SpeedLimiters, nodeCapKbps int) {
+	a.limiters.Share(p, nodeCapKbps)
+}

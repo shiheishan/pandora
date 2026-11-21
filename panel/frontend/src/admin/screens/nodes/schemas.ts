@@ -21,7 +21,8 @@ export type RateRange = z.output<typeof rateRangeSchema>
 /** limit_bytes / reset_day 为 null 是不限、不自动重置；exceeded_at 非空 = 本周期已超限、已停止下发 */
 const nodeTrafficSchema = z.object({ limit_bytes: z.number().nullable(), reset_day: z.number().nullable(), used_bytes: z.number(), reset_at: iso, exceeded_at: iso.nullable() })
 export type NodeTraffic = z.output<typeof nodeTrafficSchema>
-const xbNodeFields = { tags: strs, traffic: nodeTrafficSchema, traffic_rate_schedule: list(rateRangeSchema) }
+/** 节点级限速：该节点上每个用户的速度上限（kbps），null = 不限（缺省，迁移 00164） */
+const xbNodeFields = { tags: strs, traffic: nodeTrafficSchema, speed_limit_kbps: z.number().nullable().default(null), traffic_rate_schedule: list(rateRangeSchema) }
 
 export const nodeRowSchema = z.object({
   id: uuid,

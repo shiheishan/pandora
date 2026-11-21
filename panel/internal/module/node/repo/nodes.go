@@ -46,7 +46,7 @@ const nodeColumns = `n.id, n.node_no, n.server_id, n.allow_standalone_sale, n.re
  n.protocol_config::text AS protocol_config, n.protocol_schema_version, n.config_validated_at,
  n.traffic_rate, n.sort_order, n.row_version,
  n.tags::text AS tags, n.traffic_limit_bytes, n.traffic_reset_day, n.traffic_used_bytes, n.traffic_reset_at,
- n.traffic_exceeded_at, n.traffic_rate_schedule::text AS traffic_rate_schedule,
+ n.traffic_exceeded_at, n.traffic_rate_schedule::text AS traffic_rate_schedule, n.speed_limit_kbps,
  n.runtime_status, n.runtime_reason, n.runtime_reason_node_id, n.runtime_state_at,
  n.applied_config_sha256, n.applied_config_at,
  n.apply_failed_sha256, n.apply_failed_reason, n.apply_failed_detail, n.apply_failed_at,
@@ -141,12 +141,13 @@ func (r *Repo) InsertNode(ctx context.Context, n *model.Node) error {
 	err := r.d.Conn(ctx).Raw(`INSERT INTO nodes
 		(server_id, allow_standalone_sale, relay_only, name, display_name, country_code, serving_status, node_type, server_host,
 		 server_port, listen_l4, protocol_config, protocol_schema_version, config_validated_at,
-		 traffic_rate, sort_order, tags, traffic_limit_bytes, traffic_reset_day, traffic_rate_schedule)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?, ?, ?, ?, CAST(? AS jsonb), ?, ?, CAST(? AS jsonb))
+		 traffic_rate, sort_order, tags, traffic_limit_bytes, traffic_reset_day, traffic_rate_schedule, speed_limit_kbps)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?, ?, ?, ?, CAST(? AS jsonb), ?, ?, CAST(? AS jsonb), ?)
 		RETURNING id, node_no, created_at, updated_at, traffic_reset_at`,
 		n.ServerID, n.AllowStandaloneSale, n.RelayOnly, n.Name, n.DisplayName, n.CountryCode, n.ServingStatus, n.NodeType, n.ServerHost,
 		n.ServerPort, n.ListenL4, n.ProtocolConfig, n.ProtocolSchemaVersion, n.ConfigValidatedAt,
 		n.TrafficRate, n.SortOrder, jsonArrayText(n.Tags), n.TrafficLimitBytes, n.TrafficResetDay, jsonArrayText(n.TrafficRateSchedule),
+		n.SpeedLimitKbps,
 	).Scan(&got).Error
 	if err != nil {
 		return inventoryErr(err)
@@ -167,14 +168,14 @@ func (r *Repo) UpdateNodeSpec(ctx context.Context, id uuid.UUID, expected int64,
 		server_port = ?, listen_l4 = ?, protocol_config = CAST(? AS jsonb),
 		protocol_schema_version = ?, config_validated_at = ?, traffic_rate = ?,
 		tags = CAST(? AS jsonb), traffic_limit_bytes = ?, traffic_reset_day = ?, traffic_exceeded_at = ?,
-		traffic_rate_schedule = CAST(? AS jsonb), traffic_reset_at = GREATEST(traffic_reset_at, ?),
+		traffic_rate_schedule = CAST(? AS jsonb), traffic_reset_at = GREATEST(traffic_reset_at, ?), speed_limit_kbps = ?,
 		row_version = row_version + 1, updated_at = now()
 		WHERE id = ? AND row_version = ? AND deleted_at IS NULL`,
 		n.Name, n.DisplayName, n.CountryCode, n.AllowStandaloneSale, n.RelayOnly, n.NodeType, n.ServerHost,
 		n.ServerPort, n.ListenL4, n.ProtocolConfig,
 		n.ProtocolSchemaVersion, n.ConfigValidatedAt, n.TrafficRate,
 		jsonArrayText(n.Tags), n.TrafficLimitBytes, n.TrafficResetDay, n.TrafficExceededAt,
-		jsonArrayText(n.TrafficRateSchedule), n.TrafficResetAt,
+		jsonArrayText(n.TrafficRateSchedule), n.TrafficResetAt, n.SpeedLimitKbps,
 		id, expected,
 	)
 	if res.Error != nil {

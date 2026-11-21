@@ -224,6 +224,11 @@ func assembleServerConfigs(rows []repo.ConfigNodeRow, layersByNode map[uuid.UUID
 			skips[*row.NodeID] = configSkip{ServerID: row.ServerID, Reason: err.Error()}
 			continue
 		}
+		doc, err = withNodeSpeedLimit(doc, row.SpeedLimitKbps)
+		if err != nil {
+			skips[*row.NodeID] = configSkip{ServerID: row.ServerID, Reason: err.Error()}
+			continue
+		}
 		out[row.ServerID] = append(out[row.ServerID], doc)
 	}
 
@@ -361,4 +366,26 @@ func buildNodeConfigDoc(nodeID uuid.UUID, nodeType string, port int, host string
 		JSON:     body,
 		SHA256:   hex.EncodeToString(sum[:]),
 	}, nil
+}
+
+// withNodeSpeedLimit 把节点级限速（每用户上限，kbps）写进配置文档的 speed_limit_kbps 并重算摘要。
+// nil（缺省，不限）原样返回，文档与摘要不变：没设限速的节点和旧节点端不受影响。
+// fless、fraw 的入站按白名单严格校验，旧节点端收到这个键会拒绝入站，所以只在设了限速时才带。
+func withNodeSpeedLimit(doc NodeConfigDoc, kbps *int) (NodeConfigDoc, error) {
+	if kbps == nil {
+		return doc, nil
+	}
+	var m map[string]any
+	if err := json.Unmarshal(doc.JSON, &m); err != nil {
+		return NodeConfigDoc{}, fmt.Errorf("节点 %s 的配置文档不是 JSON 对象: %w", doc.NodeID, err)
+	}
+	m["speed_limit_kbps"] = *kbps
+	body, err := json.Marshal(m)
+	if err != nil {
+		return NodeConfigDoc{}, err
+	}
+	sum := sha256.Sum256(body)
+	doc.JSON = body
+	doc.SHA256 = hex.EncodeToString(sum[:])
+	return doc, nil
 }

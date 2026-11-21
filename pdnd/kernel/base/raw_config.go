@@ -65,7 +65,7 @@ func StringList(v any) ([]string, error) {
 // 分流），而不是协议参数。按白名单严格校验参数的适配器（fless、fraw）用它放行这些键。
 func IsConfigEnvelopeKey(key string) bool {
 	switch key {
-	case "server_port", "protocol", "outbounds", "routes", "final":
+	case "server_port", "protocol", "outbounds", "routes", "final", "speed_limit_kbps":
 		return true
 	}
 	return false

@@ -140,6 +140,8 @@ type AdminNode struct {
 	Tags []string
 	// Traffic 是每周期流量上限与本周期用量
 	Traffic NodeTrafficLimit
+	// SpeedLimitKbps 是节点级限速（每个用户在该节点的速度上限，kbps），nil = 不限
+	SpeedLimitKbps *int
 	// RateSchedule 是时段倍率（按开始时刻升序），永不为 nil
 	RateSchedule []RateRangeInput
 	// Warnings 是只提示、不拒绝的说明（保留端口、存量协议不满足现行规则、上线后不服务任何人）；没有时为 nil
@@ -175,6 +177,7 @@ type NodeInput struct {
 	Tags                []string
 	TrafficLimitBytes   *int64
 	TrafficResetDay     *int
+	SpeedLimitKbps      *int
 	TrafficRateSchedule []RateRangeInput
 }
 
@@ -216,6 +219,8 @@ type NodePatch struct {
 	// TrafficLimitBytes / TrafficResetDay：Set 且 Value 为 nil = 不限 / 不自动重置
 	TrafficLimitBytes OptionalInt64
 	TrafficResetDay   OptionalInt
+	// SpeedLimitKbps：Set 且 Value 为 nil = 不限
+	SpeedLimitKbps OptionalInt
 	// TrafficRateSchedule 为 nil 不改，给了就整体替换（空切片 = 清空）
 	TrafficRateSchedule *[]RateRangeInput
 }
@@ -380,6 +385,8 @@ type NodeRow struct {
 	Tags []string
 	// Traffic 是每周期流量上限与本周期用量
 	Traffic NodeTrafficLimit
+	// SpeedLimitKbps 是节点级限速（每个用户在该节点的速度上限，kbps），nil = 不限
+	SpeedLimitKbps *int
 	// RateSchedule 是时段倍率（按开始时刻升序），永不为 nil
 	RateSchedule []RateRangeInput
 	// RelayCount 是挂在这个节点下的中转条目数（含停用的）
