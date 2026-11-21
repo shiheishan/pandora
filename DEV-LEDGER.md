@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-11-21 日本家宽节点由 AnyTLS 改 vless+Reality，新加坡 443 由 any-agent 换 haproxy（用户指令；线上改动）
+- 现象：用户客户端里「独立 | 🇯🇵日本家宽」(AnyTLS) 显示失败，旁边别的节点也失败。查证时发现链路本身通（新加坡 443 带 SNI 握手拿到日本节点证书），AnyTLS 账号认证没能验证。用户指令：新加坡改装 haproxy 按 SNI 转发；再「改成 reality，SNI 用日本知名网站」。
+- 改动：①节点（id 前缀 01a1cb4b，端口 24445）node_type anytls→vless，security=reality、flow=xtls-rprx-vision、伪装站 www.yahoo.co.jp（日本机实测 TLS1.3+h2+X25519 可用），新生成 x25519 密钥与 short_id；旧配置备份奥地利机 `/root/.hermes/backups/pdjp/node.json`，还原 `austria-run.sh --admin pdjp.py back`（脚本在 ops-local/jp-reality-1121/）。②新加坡 aws新加坡1：装 haproxy，停 any-agent，443 按 SNI（日本知名站 SNI、旧分流域名）透传到 日本家宽的 DDNS 域名+原端口 24445（解析 30 秒刷新），其它 SNI 拒绝；回滚 `/root/sg-haproxy-1121/rollback.sh`（停 haproxy、起 any-agent），旧 haproxy 配置备份在 `/root/sg-haproxy-1121/haproxy.cfg.old`。ANY 面板里这台入口现为离线、其 443 规则不再生效。
+- 根因（Reality 这一段）：日本节点的 pdnd 把来自新加坡的连接当「可信前置」处理，haproxy 不发 PROXY 头时 Reality 会话取不到，日志 `stage=reality-inspect reason=连接上取不到 REALITY 会话信息`；haproxy 后端加 `send-proxy-v2` 后真实 Reality 客户端（probe-node MANUAL=reality，经新加坡入口 443）首字节 6/6 为 200，20MB 单流约 59Mbps。
+- 未验证：用户自己客户端连通（用户说「还是连不上」是加 PROXY 头之前）；「旁边企业池 Shadowsocks 节点也失败」的原因没查；AnyTLS 为什么失败没定位；订阅里该节点下发的地址/SNI 没核对；ANY 面板里这台入口规则后续处理。
+
 ## 2026-11-21 新节点件 2026.11.21-6b7d5652 金丝雀一台「bage香港11-3 tifa2」，真实客户端测限速（用户「构建新节点件，金丝雀一台，真实客户端测限速和优先级」；线上改动）
 - 构建：从本地 main `6b7d56524` 构建签名 `2026.11.21-6b7d5652`（serial 1795240693；amd64 `ee2d2e61…`、arm64 `e96c9ab8…`），vet 通过、签名验证通过。已换进面板机 `/opt/pandora/pdnd-dist/`（换前备份 `/opt/pandora/pdnd-dist.bak-20261121b-714e734f`）。**其余约 40 台仍是 714e734f，没放量。**
 - 金丝雀：tifa2（面板「升级」任务，约 20 秒完成，哈希、版本、心跳核对一致；75 分钟回滚保险验收后已停）。**纠正一处判断**：我按账本把它当纯测试机，实际它的「ss测试节点」承载 98 个用户、有真实流量，升级时有几秒入站中断、连接重连。升级前后「user authentication failed」都约 40–85 次/小时（别的客户端，不是回归）。
