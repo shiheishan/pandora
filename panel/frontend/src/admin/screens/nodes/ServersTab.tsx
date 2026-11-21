@@ -101,6 +101,7 @@ export function ServersTab() {
     setQuery(urlQuery)
   }
   const rows = useMemo(() => filterServers(list, filter, query).filter((s) => serverCoverageMatches(s, coverage)), [list, filter, query, coverage])
+  const retiredCount = useMemo(() => list.filter((s) => s.status === 'retired').length, [list])
   const online = useMemo(() => list.filter((s) => s.status === 'ready' && s.heartbeat_online).length, [list])
 
   const setParams = useCallback(
@@ -203,7 +204,8 @@ export function ServersTab() {
               })
             )}
             <div className={x.sfoot}>
-              {rows.length === list.length ? `共 ${list.length} 台服务器 · ${online} 台在线` : `显示 ${rows.length} / 共 ${list.length} 台服务器 · ${online} 台在线`}
+              {rows.length === list.length ? `共 ${list.length} 台服务器` : `显示 ${rows.length} / 共 ${list.length} 台服务器`}
+              {retiredCount > 0 ? `（含已退役 ${retiredCount} 台，顶部统计不含）` : ''} · {online} 台在线
             </div>
           </div>
         )}
@@ -309,11 +311,11 @@ function ServerRow({
           </StatusDot>
         </button>
         {s.status !== 'ready' && <Tag tone={status.tone}>{status.label}</Tag>}
-        {offer ? <Tag tone="info">{offer}</Tag> : null}
-        {coverage ? <Tag tone={coverage.label === '仅 gRPC' ? 'warn' : coverage.label === '备用通道接管中' ? 'info' : 'neutral'}>{coverage.label}</Tag> : null}
+        {offer && !upgradeLine ? <Tag tone="info">{offer}</Tag> : null}
+        {coverage ? <Tag tone={coverage.label === '仅 gRPC' ? 'warn' : coverage.label === '备用通道接管中' ? 'info' : 'neutral'} title={coverage.hint}>{coverage.label}</Tag> : null}
         <div className={x.ssub} title={serverSubtitle(s)}>{serverSubtitle(s)}</div>
         {nextStep ? <div className={x.snote} title={nextStep}>{nextStep}</div> : null}
-        {coverage ? <div className={x.snote} title={coverage.hint}>{coverage.hint}</div> : null}
+        {coverage && coverage.label !== '备用通道已配置' ? <div className={x.snote} title={coverage.hint}>{coverage.hint}</div> : null}
         {noteLines.map((n) => (
           <div key={n} className={x.snote} title={n}>
             {n}
