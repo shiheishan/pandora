@@ -1018,3 +1018,8 @@
 - 做法：迁移 00165 `guard_insiders`（append-only，邮箱小写、IP 单地址、（类型，值）唯一）；`GET|POST /v1/guard/insiders`；名单页底部只读卡；审计 `guard.insider.add`。
 - 验证：新增 PG 测试 3 个（规整、去重、append-only；把触发器改弱后 append-only 用例转红）；security/audit/迁移包 PASS 318 FAIL 0；前端 typecheck/eslint/knip/vitest 2536 全过。
 - 未做：发布与导入 fuckgfw 的内鬼邮箱/IP；未验证线上页面。
+
+## 2026-11-21 面板发布 9c4cb3c2（内鬼名单）与导入
+- 已部署、健康通过：二进制 c6f9dbe882bb6077，旧 72192f4e0647c9e2 留作 `pandora.prev`；迁移 00165，升级前备份 `/var/backups/pandora/pre-upgrade-20261121-151230.dump`；readyz 200，日志 0 error。回滚迁移会丢整份内鬼名单（Down 里写明），先回滚代码再说。
+- 已导入（接口 POST /v1/guard/insiders）：fuckgfw 标签含「内鬼」的 88 个邮箱 + 112 个 IP（含标签「内鬼账号·测活」的 1 个邮箱）；未导入 55 个邮箱（用户指定风险记录 46、待复核账号 8、manual-confirmed 1）和 1 条 UA，仍只在备份 `/root/.hermes/backups/fuckgfw-entries.json`。
+- 未验证：真站浏览器看名单页；是否拦注册登录未定；名单 IP 命中告警未见真实触发。
