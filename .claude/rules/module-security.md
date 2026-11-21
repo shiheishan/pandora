@@ -21,3 +21,7 @@ paths:
 - 新增任何影响真实流量的写接口：`Idempotency` + 原因字段（选填，≤200 rune，进审计的 `reason` 键而不是 `note`）+ 审计；内容没变时不推进修订号、不写审计。
 - 节点的 `applied_revision` 认的是 `push_revision`，加 / 改 / 撤权限组覆盖都必须经 `BumpDefenseGroupRevision`。
 - 新增场景或状态码要多处同改（`DefenseScenarioNames`、`defprofile` 常量、前端 `logic.ts` 与 mock、节点常量）；改编译、规则、决策、画像、灰名单前后重跑 `docs/node-defense/mutate-*.sh`，不得有 SURVIVED。
+
+## 内鬼名单（2026-11-21，迁移 00165 `guard_insiders`）
+- 后台独立的「内鬼邮箱 + 内鬼 IP」记录（来自风险情报库 fuckgfw），**只存、可查**：不参与 `Check`、不拦注册登录、不进守卫名单，也不受名单一键重置与到期清理影响。永不解除：库里 `deny_mutation` 拒绝 UPDATE / DELETE / TRUNCATE，接口只有 `GET|POST /v1/guard/insiders`，没有删改；`created_by` 不挂外键（语句级触发器表上 SET NULL 外键会让删用户失败，操作人看审计 `guard.insider.add`）。
+- 邮箱统一小写，IP 只收单个地址（不收网段），按（类型，值）去重；一次 ≤1000 条。前端在「名单」页最下面的只读卡（`guard/InsidersCard.tsx`），没有添加入口，导入走接口。是否拦注册 / 登录未定，要做先对照现有用户再开新批。

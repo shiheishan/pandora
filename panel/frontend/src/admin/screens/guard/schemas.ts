@@ -55,6 +55,17 @@ const ruleSchema = z.object({
 export type GuardRule = z.output<typeof ruleSchema>
 export const rulesResponse = z.object({ rules: z.array(ruleSchema), total: z.number().int() })
 
+const insiderSchema = z.object({
+  id: z.string(),
+  kind: z.enum(['email', 'ip']),
+  value: z.string(),
+  label: z.string(),
+  note: z.string(),
+  created_at: z.string(),
+})
+export type GuardInsider = z.output<typeof insiderSchema>
+export const insidersResponse = z.object({ insiders: z.array(insiderSchema), total: z.number().int(), emails: z.number().int(), ips: z.number().int() })
+
 export const addRulesResponse = z.object({ added: z.number().int(), existing: z.number().int(), invalid: z.array(z.string()) })
 
 const eventSchema = z.object({

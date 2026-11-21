@@ -23,6 +23,7 @@ type Service interface {
 	ProfileService
 	ProbeService
 	DefenseService
+	InsiderService
 	LookupRequest(context.Context, string) (service.RequestLookup, error)
 	GetSettings(ctx context.Context) (service.Settings, error)
 	SaveSettings(ctx context.Context, in service.Settings, reason string) (service.Settings, error)
@@ -56,6 +57,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	h.registerBehavior(v1, k)
 	h.registerProfile(v1, k)
 	h.registerDefense(v1, k)
+	h.registerInsiders(v1, k)
 	v1.GET("/guard/overview", k.RequireAuth, h.overview)
 	v1.GET("/guard/top", k.RequireAuth, h.topHits)
 	v1.GET("/guard/settings", k.RequireAuth, h.getSettings)

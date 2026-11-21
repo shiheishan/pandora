@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { analysisResponse, probesResponse, eventsResponse, overviewResponse, rulesResponse, settingsSchema, topHitsResponse, type RuleAction, type RuleKind, type RuleScope } from './schemas'
+import { analysisResponse, probesResponse, eventsResponse, overviewResponse, insidersResponse, rulesResponse, settingsSchema, topHitsResponse, type RuleAction, type RuleKind, type RuleScope } from './schemas'
 
 export { useFailure } from '../../actions'
 
@@ -52,6 +52,23 @@ export function useGuardRules(params: RuleQuery) {
   return useQuery({
     queryKey: [...GK, 'rules', params],
     queryFn: ({ signal }) => api.get('v1/guard/rules', rulesResponse, { query: { ...params }, signal }),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export interface InsiderQuery {
+  kind?: string
+  q?: string
+  limit: number
+  offset: number
+}
+
+/** 内鬼名单：只读，只增不删，不参与任何判定 */
+export function useGuardInsiders(params: InsiderQuery) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...GK, 'insiders', params],
+    queryFn: ({ signal }) => api.get('v1/guard/insiders', insidersResponse, { query: { ...params }, signal }),
     placeholderData: keepPreviousData,
   })
 }

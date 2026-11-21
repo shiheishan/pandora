@@ -1012,3 +1012,9 @@
 - 已部署、健康通过：二进制 72192f4e0647c9e2，旧 f6622c5e2a586997（f31c3239）留作 `pandora.prev` 可直接换回；无迁移；readyz 200，serve/worker active，日志 0 error。
 - 未验证：线上真实命中名单后告警是否出现；业务验收与用户实测未做。
 - 用户新要求（11-21）：黑名单邮箱与 IP 永不解除、独立存在。IP 已永久；邮箱新建独立黑名单表（用户选定），尚未开工，范围见下一批。
+
+## 2026-11-21 内鬼名单（本地，未发布）
+- 用户定：内鬼邮箱 + 内鬼 IP 在后台独立存在、永不解除；先只存可查，不拦登录注册；线上已加的 260 个守卫拦截 IP 不动。
+- 做法：迁移 00165 `guard_insiders`（append-only，邮箱小写、IP 单地址、（类型，值）唯一）；`GET|POST /v1/guard/insiders`；名单页底部只读卡；审计 `guard.insider.add`。
+- 验证：新增 PG 测试 3 个（规整、去重、append-only；把触发器改弱后 append-only 用例转红）；security/audit/迁移包 PASS 318 FAIL 0；前端 typecheck/eslint/knip/vitest 2536 全过。
+- 未做：发布与导入 fuckgfw 的内鬼邮箱/IP；未验证线上页面。

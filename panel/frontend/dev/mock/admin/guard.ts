@@ -211,6 +211,21 @@ function isPublicIp(ip: string): boolean {
   return true
 }
 
+// 内鬼名单（只增不删）：邮箱 + IP，不参与判定
+interface Insider {
+  id: string
+  kind: 'email' | 'ip'
+  value: string
+  label: string
+  note: string
+  created_at: string
+}
+const insiders: Insider[] = [
+  { id: randomUUID(), kind: 'email', value: 'leaker.one@example.com', label: '内鬼账号', note: '', created_at: '2026-11-21T12:00:00.000Z' },
+  { id: randomUUID(), kind: 'email', value: 'leaker.two@example.com', label: '待复核账号', note: '', created_at: '2026-11-21T12:00:00.000Z' },
+  { id: randomUUID(), kind: 'ip', value: '203.0.113.77', label: '内鬼账号', note: '', created_at: '2026-11-21T12:00:00.000Z' },
+]
+
 export const guard: MockModule = {
   routes: {
     'GET /v1/guard/challenge': (ctx) => {
@@ -364,6 +379,51 @@ export const guard: MockModule = {
       const [gone] = rules.splice(i, 1)
       recordAdminAudit(ctx, { action: 'guard.rule.delete', resource_type: 'guard_rule', resource_id: gone!.id, reason: String(body.reason).trim() })
       ctx.send(204)
+    },
+    'GET /v1/guard/insiders': (ctx) => {
+      const kind = ctx.query.get('kind') ?? ''
+      const q = (ctx.query.get('q') ?? '').trim().toLowerCase()
+      const limit = Math.min(200, Math.max(1, Number(ctx.query.get('limit') ?? '50') || 50))
+      const offset = Math.max(0, Number(ctx.query.get('offset') ?? '0') || 0)
+      const rows = insiders
+        .filter((r) => (!kind || r.kind === kind) && (!q || r.value.includes(q) || r.label.toLowerCase().includes(q) || r.note.toLowerCase().includes(q)))
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      ctx.send(200, {
+        insiders: rows.slice(offset, offset + limit),
+        total: rows.length,
+        emails: insiders.filter((r) => r.kind === 'email').length,
+        ips: insiders.filter((r) => r.kind === 'ip').length,
+      })
+    },
+    'POST /v1/guard/insiders': async (ctx: MockContext) => {
+      const body = (await ctx.body()) ?? {}
+      const entries = Array.isArray(body.entries) ? (body.entries as Record<string, unknown>[]) : []
+      const fields: Record<string, string> = {}
+      if (entries.length === 0 || entries.length > 1000) fields.entries = '一次填 1 到 1000 条'
+      const reasonMsg = reasonProblem(body.reason)
+      if (reasonMsg) fields.reason = reasonMsg
+      if (Object.keys(fields).length > 0) return ctx.fail(422, 'validation_failed', '请求参数不合法', fields)
+      const invalid: string[] = []
+      let added = 0
+      let existing = 0
+      for (const e of entries) {
+        const kind = e.kind === 'email' || e.kind === 'ip' ? e.kind : null
+        const raw = String(e.value ?? '').trim()
+        if (raw === '') continue
+        const value = kind === 'email' ? raw.toLowerCase() : raw
+        const ok = kind === 'email' ? /^[^@\s]+@[^@\s]+$/.test(value) : kind === 'ip' && (normalize('ip', value) !== null && !value.includes('/'))
+        if (!kind || !ok) {
+          invalid.push(raw)
+          continue
+        }
+        if (insiders.some((r) => r.kind === kind && r.value === value)) existing += 1
+        else {
+          insiders.push({ id: randomUUID(), kind, value, label: String(e.label ?? '').trim(), note: String(body.note ?? '').trim(), created_at: new Date().toISOString() })
+          added += 1
+        }
+      }
+      recordAdminAudit(ctx, { action: 'guard.insider.add', resource_type: 'guard_insider', resource_id: null, reason: String(body.reason ?? '').trim() })
+      ctx.send(201, { added, existing, invalid })
     },
     'GET /v1/guard/ip-analysis': (ctx) => {
       const days = Number(ctx.query.get('days') ?? '7')

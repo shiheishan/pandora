@@ -245,3 +245,10 @@
   background: var(--warn-soft);
   font-size: 13px;
 }
+
+/* 名单页里第二块（内鬼名单）的小标题 */
+.sectionTitle {
+  margin: 12px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+}
