@@ -37,14 +37,14 @@ func TestIPIntelSummaryShape(t *testing.T) {
 	})
 	poolExpectKeys(t, keys, "generated_at", "days", "cards", "trend", "categories", "durations", "kinds", "policy", "truncated")
 	card := m["cards"].(map[string]any)
-	poolExpectKeys(t, poolSortedKeys(card), "active", "new_today", "new_yesterday", "repeat", "dropped", "longest_seconds", "pending")
+	poolExpectKeys(t, poolSortedKeys(card), "active", "new_today", "new_yesterday", "repeat", "dropped", "would_drop", "longest_seconds", "pending")
 }
 
 func TestIPIntelTopShape(t *testing.T) {
 	keys, m := poolJSONKeys(t, ipIntelTopDTO{ByBans: ipIntelTopEntries(nil), ByEvents: ipIntelTopEntries([]service.IPIntelTopEntry{{Prefix: "203.0.113.1/32"}})})
 	poolExpectKeys(t, keys, "generated_at", "days", "by_bans", "by_events")
 	entry := m["by_events"].([]any)[0].(map[string]any)
-	poolExpectKeys(t, poolSortedKeys(entry), "prefix", "net", "owner", "owner_from", "bans", "events", "dropped", "servers", "last_seen", "live")
+	poolExpectKeys(t, poolSortedKeys(entry), "prefix", "net", "owner", "owner_from", "bans", "events", "throttled", "servers", "last_seen", "live")
 	if got := m["by_bans"].([]any); len(got) != 0 {
 		t.Fatalf("空榜应是 [] 而不是 null：%v", m["by_bans"])
 	}

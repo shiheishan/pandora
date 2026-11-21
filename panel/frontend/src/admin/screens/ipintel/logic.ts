@@ -152,11 +152,11 @@ export function topBarWidths(values: readonly number[]): number[] {
 /** 排行行的排序值：被封次数或事件数 */
 export const topValue = (e: Pick<IPTopEntry, 'bans' | 'events'>, m: TopMetric): number => (m === 'bans' ? e.bans : e.events)
 
-/** 排行行的第二行：另一个口径的数、丢弃与涉及的服务器 */
-export function topDetailText(e: Pick<IPTopEntry, 'bans' | 'events' | 'dropped' | 'servers'>, m: TopMetric): string {
+/** 排行行的第二行：另一个口径的数、被限速的事件与涉及的服务器 */
+export function topDetailText(e: Pick<IPTopEntry, 'bans' | 'events' | 'throttled' | 'servers'>, m: TopMetric): string {
   const parts: string[] = []
   parts.push(m === 'bans' ? `命中 ${formatCount(e.events)} 次` : `被封 ${e.bans} 次`)
-  if (e.dropped > 0) parts.push(`丢弃 ${formatCount(e.dropped)}`)
+  if (e.throttled > 0) parts.push(`被限速 ${formatCount(e.throttled)}`)
   if (e.servers > 0) parts.push(`${e.servers} 台服务器`)
   return parts.join(' · ')
 }

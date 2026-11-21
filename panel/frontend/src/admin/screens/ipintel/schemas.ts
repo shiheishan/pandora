@@ -29,8 +29,10 @@ export const summaryResponse = z.object({
     new_today: z.number().int(),
     new_yesterday: z.number().int(),
     repeat: z.number().int(),
-    /** 窗口内节点真正丢弃的连接数（事件等级 ≥4 且不是仅观察） */
+    /** 各节点按面板规则实际丢弃的连接数（自节点开机起累计，不分窗口） */
     dropped: z.number().int(),
+    /** monitor 档位下「本来会丢」的连接数（同样是累计） */
+    would_drop: z.number().int(),
     longest_seconds: z.number().int(),
     pending: z.number().int(),
   }),
@@ -96,8 +98,8 @@ export const topEntrySchema = z.object({
   bans: z.number().int(),
   /** 窗口内命中防御的事件数 */
   events: z.number().int(),
-  /** 其中节点真正丢弃连接的事件数 */
-  dropped: z.number().int(),
+  /** 其中被节点降级或拖延（L2 以上）的事件数 */
+  throttled: z.number().int(),
   servers: z.number().int(),
   last_seen: z.string().nullable(),
   /** 此刻正被封 */

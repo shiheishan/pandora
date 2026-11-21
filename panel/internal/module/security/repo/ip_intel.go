@@ -66,18 +66,20 @@ func (r *Repo) IPIntelCountsAt(ctx context.Context, now, since, todayStart time.
 	return out[0], nil
 }
 
-// IPIntelDropped 数 since 之后节点真正丢弃的连接：最高档位到了 L4 以上，且不是「仅观察」的行。
-func (r *Repo) IPIntelDropped(ctx context.Context, since time.Time) (int64, error) {
+// IPIntelRuleDrops 读各服务器最近一份上报里的规则丢弃：实际按面板规则丢了多少连接，以及 monitor 档位下「本来会丢」多少。
+// 两个数都是节点自开机起的累计，不是窗口内的（小时汇总里的事件等级只到 L3，L4 的丢弃不在里面）。
+func (r *Repo) IPIntelRuleDrops(ctx context.Context) (drops, would int64, err error) {
 	var out []struct {
-		N int64 `gorm:"column:n"`
+		Drops int64 `gorm:"column:drops"`
+		Would int64 `gorm:"column:would"`
 	}
-	err := r.d.Conn(ctx).Raw(`
-		SELECT coalesce(sum(event_count), 0)::bigint AS n
-		  FROM node_defense_hourly WHERE hour_start >= ? AND max_level >= 4 AND NOT observe_only`, since).Scan(&out).Error
+	err = r.d.Conn(ctx).Raw(`
+		SELECT coalesce(sum(rule_drops), 0)::bigint AS drops, coalesce(sum(would_rule_drop), 0)::bigint AS would
+		  FROM node_defense_status`).Scan(&out).Error
 	if err != nil || len(out) == 0 {
-		return 0, err
+		return 0, 0, err
 	}
-	return out[0].N, nil
+	return out[0].Drops, out[0].Would, nil
 }
 
 // IPIntelPolicy 读国内机房策略的模式与当前规则包里策略展开的条数（只读两个数，不取规则包内容）。
@@ -179,18 +181,18 @@ func (r *Repo) IPIntelTopEvents(ctx context.Context, since time.Time, limit int)
 	return out, err
 }
 
-// IPIntelTopDetailRow 是排行里一个前缀的补充数：窗口内事件、丢弃、涉及服务器、最近出现，以及覆盖它的封禁。
+// IPIntelTopDetailRow 是排行里一个前缀的补充数：窗口内事件、被降级或拖延的事件、涉及服务器、最近出现，以及覆盖它的封禁。
 type IPIntelTopDetailRow struct {
-	Prefix   string     `gorm:"column:prefix"`
-	Events   int64      `gorm:"column:events"`
-	Dropped  int64      `gorm:"column:dropped"`
-	Servers  int64      `gorm:"column:servers"`
-	LastSeen *time.Time `gorm:"column:last_seen"`
-	Bans     int64      `gorm:"column:bans"`
-	Live     bool       `gorm:"column:live"`
+	Prefix    string     `gorm:"column:prefix"`
+	Events    int64      `gorm:"column:events"`
+	Throttled int64      `gorm:"column:throttled"`
+	Servers   int64      `gorm:"column:servers"`
+	LastSeen  *time.Time `gorm:"column:last_seen"`
+	Bans      int64      `gorm:"column:bans"`
+	Live      bool       `gorm:"column:live"`
 }
 
-// IPIntelTopDetail 一次读完一批前缀（排行里至多二十个）的补充数。事件与丢弃口径同 IPIntelTopEvents（不含已认证与基础设施来源）；
+// IPIntelTopDetail一次读完一批前缀（排行里至多二十个）的补充数。事件与被限速口径同 IPIntelTopEvents（不含已认证与基础设施来源）；
 // 被封次数与「正被封」按封禁前缀覆盖该前缀算（含更宽的封禁）。
 func (r *Repo) IPIntelTopDetail(ctx context.Context, prefixes []string, since, now time.Time) ([]IPIntelTopDetailRow, error) {
 	if len(prefixes) == 0 {
@@ -200,12 +202,12 @@ func (r *Repo) IPIntelTopDetail(ctx context.Context, prefixes []string, since, n
 	var out []IPIntelTopDetailRow
 	err := r.d.Conn(ctx).Raw(`
 		SELECT p.prefix::text AS prefix,
-		       coalesce(e.events, 0)::bigint AS events, coalesce(e.dropped, 0)::bigint AS dropped, coalesce(e.servers, 0)::bigint AS servers, e.last_seen,
+		       coalesce(e.events, 0)::bigint AS events, coalesce(e.throttled, 0)::bigint AS throttled, coalesce(e.servers, 0)::bigint AS servers, e.last_seen,
 		       coalesce(b.bans, 0)::bigint AS bans, coalesce(b.live, false) AS live
 		  FROM unnest(?::cidr[]) AS p(prefix)
 		  LEFT JOIN LATERAL (
 		       SELECT sum(h.event_count) AS events,
-		              sum(h.event_count) FILTER (WHERE h.max_level >= 4 AND NOT h.observe_only) AS dropped,
+		              sum(h.event_count) FILTER (WHERE h.max_level >= 2 AND NOT h.observe_only) AS throttled,
 		              count(DISTINCT h.server_id) AS servers, max(h.hour_start) AS last_seen
 		         FROM node_defense_hourly h
 		        WHERE`+hourlyRange+` AND NOT h.authenticated AND NOT h.infrastructure) e ON true

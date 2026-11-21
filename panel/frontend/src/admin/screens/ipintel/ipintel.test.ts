@@ -62,13 +62,13 @@ describe('ipintel logic', () => {
   })
 
   it('writes the rank detail line and decides where a row opens', () => {
-    const e = { bans: 3, events: 1200, dropped: 800, servers: 2 }
+    const e = { bans: 3, events: 1200, throttled: 800, servers: 2 }
     expect(topValue(e, 'bans')).toBe(3)
     expect(topValue(e, 'events')).toBe(1200)
     expect(topDetailText(e, 'bans')).toContain('命中')
     expect(topDetailText(e, 'bans')).toContain('2 台服务器')
-    expect(topDetailText(e, 'events')).toBe(`被封 3 次 · 丢弃 ${formatCount(800)} · 2 台服务器`)
-    expect(topDetailText({ bans: 0, events: 5, dropped: 0, servers: 0 }, 'events')).toBe('被封 0 次')
+    expect(topDetailText(e, 'events')).toBe(`被封 3 次 · 被限速 ${formatCount(800)} · 2 台服务器`)
+    expect(topDetailText({ bans: 0, events: 5, throttled: 0, servers: 0 }, 'events')).toBe('被封 0 次')
     expect(topOpensArchive({ bans: 1, prefix: '203.0.113.9/32' })).toBe(true)
     expect(topOpensArchive({ bans: 1, prefix: '2001:db8:1::/64' })).toBe(true)
     expect(topOpensArchive({ bans: 1, prefix: '2001:db8:1::5/128' })).toBe(false)
@@ -93,7 +93,7 @@ describe('ipintel schemas', () => {
       summaryResponse.parse({
         generated_at: '2026-11-20T08:00:00Z',
         days: 7,
-        cards: { active: 0, new_today: 0, new_yesterday: 0, repeat: 0, dropped: 0, longest_seconds: 0, pending: 0 },
+        cards: { active: 0, new_today: 0, new_yesterday: 0, repeat: 0, dropped: 0, would_drop: 0, longest_seconds: 0, pending: 0 },
         trend: [day],
         categories: [],
         durations: [],
@@ -109,7 +109,7 @@ describe('ipintel schemas', () => {
       owner_from: '',
       bans: 1,
       events: 2,
-      dropped: 1,
+      throttled: 1,
       servers: 1,
       last_seen: null,
       live: false,

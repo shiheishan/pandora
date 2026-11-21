@@ -37,7 +37,7 @@ type ipIntelTopEntryDTO struct {
 	OwnerFrom string          `json:"owner_from"`
 	Bans      int64           `json:"bans"`
 	Events    int64           `json:"events"`
-	Dropped   int64           `json:"dropped"`
+	Throttled int64           `json:"throttled"`
 	Servers   int64           `json:"servers"`
 	LastSeen  *time.Time      `json:"last_seen"`
 	Live      bool            `json:"live"`
@@ -54,7 +54,7 @@ func ipIntelTopEntries(in []service.IPIntelTopEntry) []ipIntelTopEntryDTO {
 	out := make([]ipIntelTopEntryDTO, 0, len(in))
 	for _, e := range in {
 		out = append(out, ipIntelTopEntryDTO{Prefix: e.Prefix, Net: classDTOFromNet(e.Net), Owner: e.Owner, OwnerFrom: e.OwnerFrom,
-			Bans: e.Bans, Events: e.Events, Dropped: e.Dropped, Servers: e.Servers, LastSeen: e.LastSeen, Live: e.Live})
+			Bans: e.Bans, Events: e.Events, Throttled: e.Throttled, Servers: e.Servers, LastSeen: e.LastSeen, Live: e.Live})
 	}
 	return out
 }
@@ -95,6 +95,7 @@ type ipIntelCardsDTO struct {
 	NewYesterday   int64 `json:"new_yesterday"`
 	Repeat         int64 `json:"repeat"`
 	Dropped        int64 `json:"dropped"`
+	WouldDrop      int64 `json:"would_drop"`
 	LongestSeconds int64 `json:"longest_seconds"`
 	Pending        int64 `json:"pending"`
 }

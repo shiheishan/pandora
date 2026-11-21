@@ -142,7 +142,8 @@ function summary(ctx: MockContext) {
   for (const s of SOURCES) kinds[kindName(s)] = (kinds[kindName(s)] ?? 0) + 1
   const today = trend.find((t) => t.day === todayKey)?.total ?? 0
   const yesterday = trend.find((t) => t.day === dayKey(now - DAY))?.total ?? 0
-  const dropped = SOURCES.reduce((n, s) => n + s.daily.slice(-days).reduce((a, b) => a + b, 0), 0)
+  // 规则丢弃读节点状态的开机累计：当前各档位 L4 都是 monitor，没有真丢，只有「本来会丢」
+  const wouldDrop = SOURCES.reduce((n, s) => n + s.daily.reduce((a, b) => a + b, 0), 0)
   ctx.send(200, {
     generated_at: new Date(now).toISOString(),
     days,
@@ -151,7 +152,8 @@ function summary(ctx: MockContext) {
       new_today: today,
       new_yesterday: yesterday,
       repeat: SOURCES.filter(repeatOf).length,
-      dropped,
+      dropped: 0,
+      would_drop: wouldDrop,
       longest_seconds: Math.max(0, ...SOURCES.map((s) => Math.floor(s.setSeconds / s.bans))),
       pending: SOURCES.filter((s) => s.status === 'pending').length,
     },
@@ -234,7 +236,7 @@ function bansInWindow(s: Src, days: number, now: number): number {
 }
 
 /** 一个没被封过、但命中事件很多的来源，让「命中事件数」榜里有「没封过」的行 */
-const UNBANNED = { prefix: '192.0.2.250/32', events: 48_210, dropped: 0, servers: 3 }
+const UNBANNED = { prefix: '192.0.2.250/32', events: 48_210, throttled: 30_000, servers: 3 }
 
 function topEntry(s: Src, days: number, now: number) {
   const events = s.daily.slice(-days).reduce((a, b) => a + b, 0)
@@ -245,7 +247,7 @@ function topEntry(s: Src, days: number, now: number) {
     owner_from: s.ownerFrom,
     bans: bansInWindow(s, days, now),
     events,
-    dropped: Math.floor(events * 0.6),
+    throttled: Math.floor(events * 0.6),
     servers: s.servers,
     last_seen: s.lastSeenMs === null ? null : new Date(s.lastSeenMs).toISOString(),
     live: s.status === 'live',
@@ -269,7 +271,7 @@ function top(ctx: MockContext) {
     owner_from: 'qqwry',
     bans: 0,
     events: UNBANNED.events,
-    dropped: UNBANNED.dropped,
+    throttled: UNBANNED.throttled,
     servers: UNBANNED.servers,
     last_seen: new Date(now - 1_800_000).toISOString(),
     live: false,

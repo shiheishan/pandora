@@ -141,7 +141,7 @@ function cardItems(s: IPSummary): StatItem[] {
     { label: '正被封', value: formatCount(c.active) },
     { label: '今日新增', value: `${formatCount(c.new_today)}（较昨日 ${deltaText(c.new_today, c.new_yesterday)}）` },
     { label: '重复被封', value: formatCount(c.repeat) },
-    { label: `${s.days} 天丢弃连接`, value: formatCount(c.dropped) },
+    { label: '规则已丢弃（开机累计）', value: `${formatCount(c.dropped)}（本来会丢 ${formatCount(c.would_drop)}）` },
     { label: '最长封禁', value: formatSpan(c.longest_seconds) },
     { label: '待确认', value: formatCount(c.pending) },
   ]

@@ -136,7 +136,8 @@ type IPIntelCards struct {
 	NewToday       int64
 	NewYesterday   int64
 	Repeat         int64
-	Dropped        int64 // 窗口内节点真正丢弃的连接数
+	Dropped        int64 // 各节点按面板规则实际丢弃的连接数（自节点开机起累计，不分窗口）
+	WouldDrop      int64 // monitor 档位下「本来会丢」的连接数（同样是累计）
 	LongestSeconds int64
 	Pending        int64
 }
@@ -174,12 +175,12 @@ func (s *Service) IPIntelSummary(ctx context.Context, days int) (IPIntelSummaryV
 	if err != nil {
 		return out, err
 	}
-	dropped, err := s.repo.IPIntelDropped(ctx, since)
+	dropped, would, err := s.repo.IPIntelRuleDrops(ctx)
 	if err != nil {
 		return out, err
 	}
 	out.Cards = IPIntelCards{Active: counts.Active, NewToday: counts.NewSince, NewYesterday: counts.NewPrev, Repeat: counts.Repeat,
-		Dropped: dropped, LongestSeconds: counts.LongestSeconds, Pending: counts.Pending}
+		Dropped: dropped, WouldDrop: would, LongestSeconds: counts.LongestSeconds, Pending: counts.Pending}
 
 	rows, err := s.repo.IPIntelRules(ctx, since, ipIntelRuleLimit)
 	if err != nil {

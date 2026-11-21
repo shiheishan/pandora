@@ -22,7 +22,7 @@ type IPIntelTopEntry struct {
 	OwnerFrom string
 	Bans      int64 // 窗口内被封次数（封禁前缀覆盖到它的都算）
 	Events    int64 // 窗口内命中防御的事件数
-	Dropped   int64 // 其中节点真正丢弃连接的事件数
+	Throttled int64 // 其中被节点降级或拖延（L2 以上）的事件数
 	Servers   int64
 	LastSeen  *time.Time
 	Live      bool // 此刻正被封
@@ -69,7 +69,7 @@ func (s *Service) IPIntelTop(ctx context.Context, days int) (IPIntelTopView, err
 	}
 	byPrefix := make(map[string]IPIntelTopEntry, len(det))
 	for _, d := range det {
-		e := IPIntelTopEntry{Prefix: d.Prefix, Events: d.Events, Dropped: d.Dropped, Servers: d.Servers, LastSeen: utcTimePtr(d.LastSeen), Bans: d.Bans, Live: d.Live}
+		e := IPIntelTopEntry{Prefix: d.Prefix, Events: d.Events, Throttled: d.Throttled, Servers: d.Servers, LastSeen: utcTimePtr(d.LastSeen), Bans: d.Bans, Live: d.Live}
 		if p, err := netip.ParsePrefix(d.Prefix); err == nil {
 			addr := p.Addr()
 			if s.class != nil {

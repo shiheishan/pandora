@@ -73,6 +73,13 @@ func TestIPIntelSummaryAndSourcesPG(t *testing.T) {
 	e.mustExec(t, ctx, `INSERT INTO node_defense_hourly (hour_start, server_id, source, scenario, event_count, max_level) VALUES
 		(?, ?, '198.51.100.11', 12, 50, 4), (?, ?, '198.51.100.11', 6, 5, 4), (?, ?, '198.51.100.13', 1, 7, 2)`, hr, srv, hr, srv, hr, srv)
 
+	// 规则丢弃读状态表的累计（节点上报 rule_drops / would_rule_drop），不是小时汇总里的事件等级。
+	dr := defReport(e, "boot-intel", 1)
+	dr.Stats.RuleDrops, dr.Stats.WouldRuleDrop = 40, 15
+	if err := svc.IngestDefense(ctx, srv, dr); err != nil {
+		t.Fatal(err)
+	}
+
 	// 汇总：关键数按差值，趋势归类按证据码。
 	after, err := svc.IPIntelSummary(ctx, 7)
 	if err != nil {
@@ -81,8 +88,8 @@ func TestIPIntelSummaryAndSourcesPG(t *testing.T) {
 	if after.Cards.Active-before.Cards.Active != 1 || after.Cards.Pending-before.Cards.Pending != 1 {
 		t.Fatalf("生效 / 待确认应各 +1：%+v → %+v", before.Cards, after.Cards)
 	}
-	if after.Cards.Dropped-before.Cards.Dropped != 55 {
-		t.Fatalf("丢弃连接数应 +55（只算 max_level≥4）：%d → %d", before.Cards.Dropped, after.Cards.Dropped)
+	if after.Cards.Dropped-before.Cards.Dropped != 40 || after.Cards.WouldDrop-before.Cards.WouldDrop != 15 {
+		t.Fatalf("规则丢弃应 +40、本来会丢应 +15（读状态表累计，不看事件等级）：%+v → %+v", before.Cards, after.Cards)
 	}
 	if len(after.Trend) != 7 {
 		t.Fatalf("趋势应逐日补零到 7 天：%d", len(after.Trend))
@@ -221,7 +228,7 @@ func TestIPIntelTopPG(t *testing.T) {
 		return IPIntelTopEntry{}, -1
 	}
 	p21, at21 := find(v.ByBans, "192.0.2.21/32")
-	if at21 != 0 || p21.Bans != 6 || !p21.Live || p21.Events != 100 || p21.Dropped != 100 {
+	if at21 != 0 || p21.Bans != 6 || !p21.Live || p21.Events != 100 || p21.Throttled != 100 {
 		t.Fatalf("被封榜第一应是 .21（窗口内 6 次、正被封）：%d %+v", at21, p21)
 	}
 	p22, at22 := find(v.ByEvents, "192.0.2.22/32")
@@ -229,11 +236,11 @@ func TestIPIntelTopPG(t *testing.T) {
 	if at22 != 0 || at23 != 1 {
 		t.Fatalf("事件榜应是 .22、.23 在前：%d %d", at22, at23)
 	}
-	if p22.Events != 9000000 || p22.Dropped != 9000000 || p22.Bans != 1 || p22.Live || p22.Servers != 1 || p22.LastSeen == nil {
+	if p22.Events != 9000000 || p22.Throttled != 9000000 || p22.Bans != 1 || p22.Live || p22.Servers != 1 || p22.LastSeen == nil {
 		t.Fatalf(".22：%+v", p22)
 	}
-	if p23.Events != 8000000 || p23.Dropped != 0 || p23.Bans != 0 {
-		t.Fatalf(".23 没被封、没丢弃：%+v", p23)
+	if p23.Events != 8000000 || p23.Throttled != 8000000 || p23.Bans != 0 {
+		t.Fatalf(".23 没被封、事件全是 L2 被限速：%+v", p23)
 	}
 	if len(v.ByBans) > ipIntelTopLimit || len(v.ByEvents) > ipIntelTopLimit {
 		t.Fatalf("每张榜最多 %d 个", ipIntelTopLimit)
