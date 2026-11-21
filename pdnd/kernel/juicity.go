@@ -550,3 +550,6 @@ func sourceFromAddr(addr net.Addr) (netip.Addr, uint16) {
 func (a *juicityAdapter) usersBeforeStart() {}
 
 func (a *juicityAdapter) userSessionTable() *userSessions { return &a.sessions }
+
+// ShareLimiters 让本入站与同一面板的其它入站共用按用户限速的令牌桶（limiterSharer）。
+func (a *juicityAdapter) ShareLimiters(p *core.SpeedLimiters) { a.limiters.Share(p) }

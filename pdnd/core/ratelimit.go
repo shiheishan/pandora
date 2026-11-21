@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"sync"
+	"sync/atomic"
 
 	"golang.org/x/time/rate"
 )
@@ -27,9 +28,14 @@ import (
 // 拿到 User 的那一刻套上去。
 
 // SpeedLimiters 保存每个用户的令牌桶。零值可用。
+//
+// 默认每个适配器（每个入站）一份，只在本入站内共用。同一面板的多个入站要共用时，
+// 由 NativeCore 对每个适配器调 Share 指向同一个实例：用户同时连同节点的两个入站，
+// 也只有一个桶，限速不会按入站数翻倍。
 type SpeedLimiters struct {
-	mu sync.Mutex
-	m  map[int64]*speedLimiterEntry
+	mu     sync.RWMutex
+	m      map[int64]*speedLimiterEntry
+	shared atomic.Pointer[SpeedLimiters]
 }
 
 type speedLimiterEntry struct {
@@ -37,14 +43,38 @@ type speedLimiterEntry struct {
 	kbps    int
 }
 
+// Share 让本实例改用 p 保存令牌桶（p 为 nil 或就是自己时不动）。须在入站开始服务之前调用；
+// p 本身不能再指向别处。
+func (s *SpeedLimiters) Share(p *SpeedLimiters) {
+	if p == nil || p == s {
+		return
+	}
+	s.shared.Store(p)
+}
+
 // For 返回该用户的限速器；未限速时返回 nil。
 //
 // 限速值变了就重建桶：面板随时可能改套餐，改完之后还按老速率跑就是错的。
 func (s *SpeedLimiters) For(user User) *rate.Limiter {
+	if p := s.shared.Load(); p != nil {
+		return p.For(user)
+	}
 	if user.SpeedLimit <= 0 {
 		// 曾经限过速、现在改成不限，得把桶丢掉，否则永远按老值限。
-		s.Remove(user.ID)
+		// 绝大多数连接是没限速的用户，先用读锁确认有没有旧桶，没有就不必写锁。
+		s.mu.RLock()
+		_, had := s.m[user.ID]
+		s.mu.RUnlock()
+		if had {
+			s.Remove(user.ID)
+		}
 		return nil
+	}
+	s.mu.RLock()
+	entry, ok := s.m[user.ID]
+	s.mu.RUnlock()
+	if ok && entry.kbps == user.SpeedLimit {
+		return entry.limiter
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -54,7 +84,7 @@ func (s *SpeedLimiters) For(user User) *rate.Limiter {
 	if entry, ok := s.m[user.ID]; ok && entry.kbps == user.SpeedLimit {
 		return entry.limiter
 	}
-	entry := &speedLimiterEntry{
+	entry = &speedLimiterEntry{
 		limiter: rate.NewLimiter(rate.Limit(SpeedLimitBytesPerSecond(user.SpeedLimit)),
 			SpeedLimitBurst(user.SpeedLimit)),
 		kbps: user.SpeedLimit,
@@ -65,6 +95,10 @@ func (s *SpeedLimiters) For(user User) *rate.Limiter {
 
 // Remove 清掉某个用户的桶。用户被删掉时要调，否则 map 只增不减。
 func (s *SpeedLimiters) Remove(id int64) {
+	if p := s.shared.Load(); p != nil {
+		p.Remove(id)
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.m != nil {

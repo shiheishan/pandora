@@ -628,3 +628,6 @@ func writeMieruUDPPacket(tunnel *apicommon.PacketOverStreamTunnel, addr net.Addr
 	buf.Write(payload)
 	return tunnel.Write(buf.Bytes())
 }
+
+// ShareLimiters 让本入站改用同一面板共用的限速桶（kernel.limiterSharer）。
+func (i *Inbound) ShareLimiters(p *core.SpeedLimiters) { i.limiters.Share(p) }

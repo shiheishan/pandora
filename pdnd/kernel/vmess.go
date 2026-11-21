@@ -683,3 +683,6 @@ func (a *vmessAdapter) stopAccepting() { closeListener(&a.mu, &a.listener) }
 func (a *vmessAdapter) usersBeforeStart() {}
 
 func (a *vmessAdapter) userSessionTable() *userSessions { return &a.sessions }
+
+// ShareLimiters 让本入站与同一面板的其它入站共用按用户限速的令牌桶（limiterSharer）。
+func (a *vmessAdapter) ShareLimiters(p *core.SpeedLimiters) { a.limiters.Share(p) }

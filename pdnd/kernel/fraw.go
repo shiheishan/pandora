@@ -276,3 +276,6 @@ func (a *frawAdapter) Close() error {
 	a.wg.Wait()
 	return nil
 }
+
+// ShareLimiters 让本入站与同一面板的其它入站共用按用户限速的令牌桶（limiterSharer）。
+func (a *frawAdapter) ShareLimiters(p *core.SpeedLimiters) { a.limiters.Share(p) }

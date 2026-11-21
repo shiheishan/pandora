@@ -49,6 +49,9 @@ type NativeCore struct {
 	// retiredTraffic 是已退场入站（换代、删除、关停）还没交出去的流量，按 tag 记，
 	// 下一次 GetTraffic 一并取走。由 mu 保护。
 	retiredTraffic map[string][]core.UserTraffic
+	// limiters 按面板作用域（tag 前缀）共用的按用户限速桶：同一面板的各入站共用一份，
+	// 用户同时连多个入站也只有一个桶。由 mu 保护，见 limiter_scope.go。
+	limiters map[string]*core.SpeedLimiters
 }
 
 type nativeInbound struct {
@@ -277,6 +280,7 @@ func (c *NativeCore) applyInbound(cfg *core.InboundConfig, routing *core.Routing
 	if err != nil {
 		return &core.ConfigApplyError{Err: err, PreviousPreserved: previousExists}
 	}
+	c.shareLimiters(adapter, cfg.Tag)
 	// 名单装不上（某个用户凭据格式不对之类）不挡入站本身：与原先「装完入站再
 	// 同步用户」失败时一样，入站照起、名单留给下一轮同步，错误单独交回。
 	usersErr := preloadUsers(adapter, users)

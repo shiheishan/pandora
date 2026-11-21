@@ -276,3 +276,6 @@ func (a *shadowTLSAdapter) innerAdapter() Adapter { return a.inner }
 func (a *shadowTLSAdapter) stopAccepting() { closeListener(&a.mu, &a.listener) }
 
 func (a *shadowTLSAdapter) usersBeforeStart() {}
+
+// ShareLimiters 委托内层 Shadowsocks（limiterSharer）。
+func (a *shadowTLSAdapter) ShareLimiters(p *core.SpeedLimiters) { a.inner.limiters.Share(p) }

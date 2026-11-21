@@ -376,3 +376,6 @@ func (a *flessAdapter) lookupFlessUser(password string) (core.User, bool) {
 	user, ok := a.users[password]
 	return user, ok
 }
+
+// ShareLimiters 让本入站与同一面板的其它入站共用按用户限速的令牌桶（limiterSharer）。
+func (a *flessAdapter) ShareLimiters(p *core.SpeedLimiters) { a.limiters.Share(p) }
