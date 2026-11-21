@@ -10,6 +10,10 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/testkit"
 )
 
+type fakeSwitches struct{ on bool }
+
+func (f *fakeSwitches) SwitchEnabled(context.Context, string) (bool, error) { return f.on, nil }
+
 type fakeRotator struct {
 	calls []uuid.UUID
 	err   error
@@ -25,6 +29,10 @@ func TestInsiderAccountAddPG(t *testing.T) {
 	e := newPGEnv(t)
 	rot := &fakeRotator{}
 	e.svc.UseNodeIdentityRotator(rot)
+	e.svc.UseSwitches(&fakeSwitches{on: true})
+	if err := e.svc.Reload(e.ctx); err != nil {
+		t.Fatal(err)
+	}
 	u := e.user("insider@example.test")
 	if e.svc.IsInsiderAccount(u) {
 		t.Fatal("没入组前不该在快照里")
@@ -63,11 +71,44 @@ func TestInsiderAccountAddPG(t *testing.T) {
 func TestInsiderAccountAddRollsBackOnRotateFailurePG(t *testing.T) {
 	e := newPGEnv(t)
 	e.svc.UseNodeIdentityRotator(&fakeRotator{err: errors.New("boom")})
+	e.svc.UseSwitches(&fakeSwitches{on: true})
+	if err := e.svc.Reload(e.ctx); err != nil {
+		t.Fatal(err)
+	}
 	u := e.user("rollback@example.test")
 	if _, err := e.svc.AddInsiderAccount(e.ctx, u, ""); err == nil {
 		t.Fatal("换身份失败应报错")
 	}
 	if e.svc.IsInsiderAccount(u) {
 		t.Fatal("失败后快照应撤回")
+	}
+}
+
+// 发布开关关着：不能入组；已在组里的账号快照也不生效（照旧拿真订阅）；打开后重读才生效。
+func TestInsiderAccountReleaseSwitchPG(t *testing.T) {
+	e := newPGEnv(t)
+	e.svc.UseNodeIdentityRotator(&fakeRotator{})
+	sw := &fakeSwitches{on: true}
+	e.svc.UseSwitches(sw)
+	u := e.user("switch@example.test")
+	if err := e.svc.Reload(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.AddInsiderAccount(e.ctx, u, ""); err != nil {
+		t.Fatal(err)
+	}
+	sw.on = false
+	if err := e.svc.Reload(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if e.svc.IsInsiderAccount(u) {
+		t.Fatal("开关关着时组内账号不该走假线路")
+	}
+	if _, err := e.svc.AddInsiderAccount(e.ctx, e.user("other@example.test"), ""); err == nil {
+		t.Fatal("开关关着时不能入组")
+	}
+	sw.on = true
+	if err := e.svc.Reload(e.ctx); err != nil || !e.svc.IsInsiderAccount(u) {
+		t.Fatalf("打开后重读应生效：%v", err)
 	}
 }
