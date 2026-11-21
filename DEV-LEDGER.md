@@ -990,3 +990,9 @@
 - 业务验证：真实订阅 Clash Meta 200（57261 字节）、sing-box 200、Surge 200，Anthropic 规则仍在（开关缺省关，输出走模板 A）。
 - 未验证：开关打开后的真连（claude.ai、DNS 泄露页、国内直连、首次解析延迟）、手机 App 异常、用户实测。开关在后台「订阅」页附加设置卡。
 - 回滚：重新部署上一版（`pandora.prev`）或把开关关掉即回模板 A。
+
+## 2026-11-21 fuckgfw 风险情报 IP 导入订阅防御名单
+- 来源：Cloudflare D1 `cfworks-risk-intel.entries`（IP 260、邮箱 143、UA 1）；备份奥地利机 `/root/.hermes/backups/fuckgfw-entries.json`。
+- 已做：260 个 IP 以「拦截、范围 all、永久」加入守卫名单（新增 260、已有 0、无效 0）；导入前名单备份 `/root/.hermes/backups/fuckgfw-1121/rules-before.json`（原 1 条）。回滚=按备注「fuckgfw 风险情报导入」逐条删。拦截记录走访问日志「被拦截」视图。
+- 用户定：邮箱只留后台；命中告警另做（现有告警仅按每小时命中数阈值，`alert_hits_per_hour`=0 未开）。
+- 未做/未验证：节点防御侧未加；命中告警代码；「内鬼账号」110 个 IP 可能含真实用户（登录 IP 加密，无法完整比对），未观察误伤。
