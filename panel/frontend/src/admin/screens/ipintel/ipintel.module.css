@@ -454,6 +454,52 @@ button.barRow[aria-pressed='true'] {
   margin-top: 4px;
 }
 
+/* 排行：序号、来源、条、数字；整行可点 */
+.rank {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rankRow {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1.6fr) minmax(80px, 1fr) 88px;
+  align-items: center;
+  gap: var(--space-12);
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.rankRow:hover {
+  background: var(--surface-2);
+}
+
+.rankNo {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+@media (max-width: 639px) {
+  .rankRow {
+    grid-template-columns: 20px minmax(0, 1fr) 72px;
+  }
+  .rankRow .barTrack {
+    display: none;
+  }
+}
+
 /* 详情抽屉 */
 .drawerBody {
   display: flex;
@@ -504,6 +550,7 @@ button.barRow[aria-pressed='true'] {
   .col,
   .barFill,
   .barRow,
+  .rankRow,
   .kindRow,
   .donutArc,
   .chip {

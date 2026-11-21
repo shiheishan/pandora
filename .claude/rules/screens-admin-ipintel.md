@@ -9,5 +9,6 @@ paths:
 - 页签「IP 情报」（`/security/intel`）只读：`queries.ts` 两个查询 1 分钟轮询；schema 照 `security/handler/ip_intel.go` 的 DTO，假后端 `defense-ipintel.ts` 同形，守卫 `tests/mock-admin-defense-ipintel.test.ts`。
 - 图与档案联动：点原因条、来源类型筛选档案；状态页签计数随筛选变。档案点一行开 `SourceDrawer`（右侧抽屉），溯源画像从抽屉底部按钮进（`traceQuery`），不再整行直接跳转。
 - 归属单位纯真为主、补漏标出处（`owner_from`）；国内机房策略网段不进档案，只在原因占比单列。页面只展示，不改防御判定。
+- 排行卡「最常被拦的来源」（`TopCard.tsx`，接口 `GET v1/node-defense/ip-intel/top?days=7|30`，`service/ip_intel_top.go`）：窗口跟随顶部 7/30 天，两张榜各前 10，前端切口径不再请求。「被封次数」按 `node_defense_rules` 的前缀计，「命中事件数」按 `node_defense_hourly` 的单个来源计（不含已认证与基础设施来源）；每个来源再一次查询补事件、丢弃、服务器数、最近出现与「正被封」（封禁前缀覆盖到它的都算）。点一行：被封过的（IPv6 单地址 /128 除外）清掉其余筛选、在档案里搜它；没封过的去溯源。事件榜里常有没封过的来源，是有意显示的。
 - 档案固定回看 90 天、上限 5000 个前缀（`truncated` 时提示），不随顶部 7/30 天切换。
 - 文案、时长、图形几何在 `logic.ts`（纯函数，配单测）；时间的「N 分钟前」用 `agoText(relativeTime(…))`，`relativeTime` 本身不带「前」。

@@ -143,11 +143,77 @@ func (r *Repo) IPIntelSources(ctx context.Context, now, since time.Time, limit i
 // hourlyWithin 取落在前缀 p.prefix 里、hour_start 不早于 ? 的小时汇总行（列：scenario、event_count、hour_start、server_id）。
 // 单写 `source <<= prefix` 用不上 (source, hour_start) 索引，会把小时汇总全扫一遍再逐个前缀过滤；
 // 先用 source 的地址范围走索引，再用 <<= 精确过滤（线上 152 个前缀实测 4.2 s → 80 ms，合计事件数一致）。
-const hourlyWithin = `
-		SELECT h.scenario, h.event_count, h.hour_start, h.server_id FROM node_defense_hourly h
-		 WHERE h.source >= set_masklen(network(p.prefix)::inet, CASE WHEN family(p.prefix) = 4 THEN 32 ELSE 128 END)
+const hourlyRange = `
+		 h.source >= set_masklen(network(p.prefix)::inet, CASE WHEN family(p.prefix) = 4 THEN 32 ELSE 128 END)
 		   AND h.source <= set_masklen(broadcast(p.prefix::inet), CASE WHEN family(p.prefix) = 4 THEN 32 ELSE 128 END)
 		   AND h.source <<= p.prefix AND h.hour_start >= ?`
+
+const hourlyWithin = `
+		SELECT h.scenario, h.event_count, h.hour_start, h.server_id FROM node_defense_hourly h
+		 WHERE` + hourlyRange
+
+// IPIntelTopRow 是排行里的一个前缀与它的排序值（被封次数，或事件数）。
+type IPIntelTopRow struct {
+	Prefix string `gorm:"column:prefix"`
+	N      int64  `gorm:"column:n"`
+}
+
+// IPIntelTopBans 取 since 之后被封次数最多的前缀（同次数最近被封的在前），最多 limit 个。
+func (r *Repo) IPIntelTopBans(ctx context.Context, since time.Time, limit int) ([]IPIntelTopRow, error) {
+	var out []IPIntelTopRow
+	err := r.d.Conn(ctx).Raw(`
+		SELECT prefix::text AS prefix, count(*)::bigint AS n
+		  FROM node_defense_rules WHERE created_at >= ?
+		 GROUP BY prefix ORDER BY n DESC, max(created_at) DESC, prefix LIMIT ?`, since, limit).Scan(&out).Error
+	return out, err
+}
+
+// IPIntelTopEvents 取 since 之后事件数最多的单个来源（不含已认证与基础设施来源），最多 limit 个；前缀写成 /32 或 /128。
+func (r *Repo) IPIntelTopEvents(ctx context.Context, since time.Time, limit int) ([]IPIntelTopRow, error) {
+	var out []IPIntelTopRow
+	err := r.d.Conn(ctx).Raw(`
+		SELECT set_masklen(source, CASE WHEN family(source) = 4 THEN 32 ELSE 128 END)::cidr::text AS prefix, sum(event_count)::bigint AS n
+		  FROM node_defense_hourly
+		 WHERE hour_start >= ? AND NOT authenticated AND NOT infrastructure
+		 GROUP BY source ORDER BY n DESC, source LIMIT ?`, since, limit).Scan(&out).Error
+	return out, err
+}
+
+// IPIntelTopDetailRow 是排行里一个前缀的补充数：窗口内事件、丢弃、涉及服务器、最近出现，以及覆盖它的封禁。
+type IPIntelTopDetailRow struct {
+	Prefix   string     `gorm:"column:prefix"`
+	Events   int64      `gorm:"column:events"`
+	Dropped  int64      `gorm:"column:dropped"`
+	Servers  int64      `gorm:"column:servers"`
+	LastSeen *time.Time `gorm:"column:last_seen"`
+	Bans     int64      `gorm:"column:bans"`
+	Live     bool       `gorm:"column:live"`
+}
+
+// IPIntelTopDetail 一次读完一批前缀（排行里至多二十个）的补充数。事件与丢弃口径同 IPIntelTopEvents（不含已认证与基础设施来源）；
+// 被封次数与「正被封」按封禁前缀覆盖该前缀算（含更宽的封禁）。
+func (r *Repo) IPIntelTopDetail(ctx context.Context, prefixes []string, since, now time.Time) ([]IPIntelTopDetailRow, error) {
+	if len(prefixes) == 0 {
+		return nil, nil
+	}
+	arr := cidrArray(prefixes)
+	var out []IPIntelTopDetailRow
+	err := r.d.Conn(ctx).Raw(`
+		SELECT p.prefix::text AS prefix,
+		       coalesce(e.events, 0)::bigint AS events, coalesce(e.dropped, 0)::bigint AS dropped, coalesce(e.servers, 0)::bigint AS servers, e.last_seen,
+		       coalesce(b.bans, 0)::bigint AS bans, coalesce(b.live, false) AS live
+		  FROM unnest(?::cidr[]) AS p(prefix)
+		  LEFT JOIN LATERAL (
+		       SELECT sum(h.event_count) AS events,
+		              sum(h.event_count) FILTER (WHERE h.max_level >= 4 AND NOT h.observe_only) AS dropped,
+		              count(DISTINCT h.server_id) AS servers, max(h.hour_start) AS last_seen
+		         FROM node_defense_hourly h
+		        WHERE`+hourlyRange+` AND NOT h.authenticated AND NOT h.infrastructure) e ON true
+		  LEFT JOIN LATERAL (
+		       SELECT count(*) FILTER (WHERE r.created_at >= ?) AS bans, bool_or(r.status = 'active' AND r.expires_at > ?::timestamptz) AS live
+		         FROM node_defense_rules r WHERE r.prefix >>= p.prefix) b ON true`, arr, since, since, now).Scan(&out).Error
+	return out, err
+}
 
 // IPIntelActivityRow 是某个前缀下一个场景的事件数（来源落在前缀里的小时汇总行合计）。
 type IPIntelActivityRow struct {

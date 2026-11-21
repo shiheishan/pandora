@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { deltaText, donutArcs, formatSpan, share, sparkHeights, statusParam, traceQuery, trendBars, untilText } from './logic'
-import { sourcesResponse, summaryResponse } from './schemas'
+import { formatCount } from '../../../core/format'
+import { deltaText, donutArcs, formatSpan, share, sparkHeights, statusParam, topBarWidths, topDetailText, topOpensArchive, topValue, traceQuery, trendBars, untilText } from './logic'
+import { sourcesResponse, summaryResponse, topResponse } from './schemas'
 
 const zero = { scan: 0, probe: 0, auth: 0, datacenter: 0, persistent: 0, manual: 0, other: 0 }
 
@@ -54,6 +55,26 @@ describe('ipintel logic', () => {
     expect(sparkHeights([0, 0])).toEqual([0, 0])
   })
 
+  it('scales rank bars to the top value and keeps small ones visible', () => {
+    expect(topBarWidths([200, 100, 1, 0])).toEqual([100, 50, 2, 0])
+    expect(topBarWidths([0, 0])).toEqual([0, 0])
+    expect(topBarWidths([])).toEqual([])
+  })
+
+  it('writes the rank detail line and decides where a row opens', () => {
+    const e = { bans: 3, events: 1200, dropped: 800, servers: 2 }
+    expect(topValue(e, 'bans')).toBe(3)
+    expect(topValue(e, 'events')).toBe(1200)
+    expect(topDetailText(e, 'bans')).toContain('命中')
+    expect(topDetailText(e, 'bans')).toContain('2 台服务器')
+    expect(topDetailText(e, 'events')).toBe(`被封 3 次 · 丢弃 ${formatCount(800)} · 2 台服务器`)
+    expect(topDetailText({ bans: 0, events: 5, dropped: 0, servers: 0 }, 'events')).toBe('被封 0 次')
+    expect(topOpensArchive({ bans: 1, prefix: '203.0.113.9/32' })).toBe(true)
+    expect(topOpensArchive({ bans: 1, prefix: '2001:db8:1::/64' })).toBe(true)
+    expect(topOpensArchive({ bans: 1, prefix: '2001:db8:1::5/128' })).toBe(false)
+    expect(topOpensArchive({ bans: 0, prefix: '203.0.113.9/32' })).toBe(false)
+  })
+
   it('maps filters and links', () => {
     expect(statusParam('all')).toBeUndefined()
     expect(statusParam('repeat')).toBe('repeat')
@@ -81,6 +102,19 @@ describe('ipintel schemas', () => {
         truncated: false,
       }),
     ).not.toThrow()
+    const entry = {
+      prefix: '203.0.113.9/32',
+      net: { kind: 'datacenter', confidence: 'high', domestic: false, asn: 64500, as_name: 'X', country: 'ZZ', evidence: [] },
+      owner: '',
+      owner_from: '',
+      bans: 1,
+      events: 2,
+      dropped: 1,
+      servers: 1,
+      last_seen: null,
+      live: false,
+    }
+    expect(() => topResponse.parse({ generated_at: '2026-11-20T08:00:00Z', days: 7, by_bans: [entry], by_events: [] })).not.toThrow()
     expect(() => sourcesResponse.parse({ total: 0, counts: { all: 0, live: 0, repeat: 0, pending: 0, ended: 0 }, truncated: false, sources: [] })).not.toThrow()
   })
 })

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { formatCount, formatDateTime, relativeTime } from '../../../core/format'
 import { href } from '../../../core/router'
 import { Card, FilterTabs, Pager, QueryView, SearchField, Segmented, Select, StatStrip, Table, Tag, type StatItem, type TableColumn } from '../../../ui'
@@ -31,6 +31,7 @@ import {
 } from './logic'
 import { IP_CATS, type IPSource, type IPSummary } from './schemas'
 import { SourceDrawer } from './SourceDrawer'
+import { TopCard } from './TopCard'
 import css from './ipintel.module.css'
 
 const PAGE = 20
@@ -49,6 +50,7 @@ export function IPIntelTab() {
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<SortKey>('recent')
   const [offset, setOffset] = useState(0)
+  const archiveRef = useRef<HTMLDivElement>(null)
   const summary = useIPSummary(days)
   const sources = useIPSources({ status: statusParam(status), kind: kind || undefined, category: category || undefined, q: q.trim() || undefined, sort, limit: PAGE, offset })
 
@@ -58,6 +60,15 @@ export function IPIntelTab() {
   }
   const pickCategory = (key: string) => filter(() => setCategory((cur) => (cur === key ? '' : key)))
   const pickKind = (key: string) => filter(() => setKind((cur) => (cur === key ? '' : key)))
+  /** 排行点一行：清掉其余筛选，只搜这个 IP，并把档案卡滚进视野 */
+  const searchArchive = (ip: string) => {
+    setStatus('all')
+    setCategory('')
+    setKind('')
+    setQ(ip)
+    setOffset(0)
+    archiveRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }
 
   return (
     <div className={css.stack}>
@@ -80,6 +91,8 @@ export function IPIntelTab() {
           </>
         )}
       </QueryView>
+      <TopCard days={days} onSearch={searchArchive} />
+      <div ref={archiveRef}>
       <Card flush title="IP 档案" subtitle="每个被封过的来源一行；点一行看详情，再从详情进溯源画像">
         <div className={css.filters}>
           <FilterTabs
@@ -112,6 +125,7 @@ export function IPIntelTab() {
           {(d) => <Archive d={d} offset={offset} onOffset={setOffset} />}
         </QueryView>
       </Card>
+      </div>
     </div>
   )
 }

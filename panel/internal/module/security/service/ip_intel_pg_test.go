@@ -190,6 +190,59 @@ func TestIPIntelSummaryAndSourcesPG(t *testing.T) {
 	}
 }
 
+func TestIPIntelTopPG(t *testing.T) {
+	svc, e, ctx, _ := newRulesEnv(t)
+	srv := seedTrafficServer(t, ctx, e)
+	now := svc.now()
+	ev := `[{"code":"score","points":80,"detail":""},{"code":"scanner_fp","points":40,"detail":""}]`
+	// 192.0.2.21 在窗口内被封 6 次（最近一次仍生效），192.0.2.22 封 1 次，192.0.2.23 一次没封；
+	// 另有一条 40 天前的老规则，不该算进 7 天窗口。
+	for i := 0; i < 5; i++ {
+		ipIntelRule(t, e, ctx, "192.0.2.21/32", "auto", "expired", ev, 1, 3600, time.Duration(5-i)*24*time.Hour, time.Duration(5-i)*24*time.Hour, 0, now)
+	}
+	ipIntelRule(t, e, ctx, "192.0.2.21/32", "auto", "active", ev, 2, 86400, 2*time.Hour, time.Hour, 0, now)
+	ipIntelRule(t, e, ctx, "192.0.2.21/32", "auto", "expired", ev, 1, 3600, 40*24*time.Hour, 40*24*time.Hour, 0, now)
+	ipIntelRule(t, e, ctx, "192.0.2.22/32", "auto", "expired", ev, 1, 3600, 3*24*time.Hour, 3*24*time.Hour, 0, now)
+
+	hr := now.Truncate(time.Hour).Add(-2 * time.Hour)
+	e.mustExec(t, ctx, `INSERT INTO node_defense_hourly (hour_start, server_id, source, scenario, event_count, max_level) VALUES
+		(?, ?, '192.0.2.22', 12, 9000000, 4), (?, ?, '192.0.2.23', 12, 8000000, 2), (?, ?, '192.0.2.21', 12, 100, 4)`, hr, srv, hr, srv, hr, srv)
+
+	v, err := svc.IPIntelTop(ctx, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	find := func(list []IPIntelTopEntry, prefix string) (IPIntelTopEntry, int) {
+		for i, x := range list {
+			if x.Prefix == prefix {
+				return x, i
+			}
+		}
+		return IPIntelTopEntry{}, -1
+	}
+	p21, at21 := find(v.ByBans, "192.0.2.21/32")
+	if at21 != 0 || p21.Bans != 6 || !p21.Live || p21.Events != 100 || p21.Dropped != 100 {
+		t.Fatalf("被封榜第一应是 .21（窗口内 6 次、正被封）：%d %+v", at21, p21)
+	}
+	p22, at22 := find(v.ByEvents, "192.0.2.22/32")
+	p23, at23 := find(v.ByEvents, "192.0.2.23/32")
+	if at22 != 0 || at23 != 1 {
+		t.Fatalf("事件榜应是 .22、.23 在前：%d %d", at22, at23)
+	}
+	if p22.Events != 9000000 || p22.Dropped != 9000000 || p22.Bans != 1 || p22.Live || p22.Servers != 1 || p22.LastSeen == nil {
+		t.Fatalf(".22：%+v", p22)
+	}
+	if p23.Events != 8000000 || p23.Dropped != 0 || p23.Bans != 0 {
+		t.Fatalf(".23 没被封、没丢弃：%+v", p23)
+	}
+	if len(v.ByBans) > ipIntelTopLimit || len(v.ByEvents) > ipIntelTopLimit {
+		t.Fatalf("每张榜最多 %d 个", ipIntelTopLimit)
+	}
+	if _, err := svc.IPIntelTop(ctx, 14); err == nil {
+		t.Fatal("非法天数应报错")
+	}
+}
+
 func TestIPIntelCategoryPure(t *testing.T) {
 	for _, c := range []struct{ origin, ev, want string }{
 		{"manual", `[]`, IPIntelCatManual},

@@ -86,6 +86,33 @@ export const sourceSchema = z.object({
 })
 export type IPSource = z.output<typeof sourceSchema>
 
+/** 排行里的一个来源（security/handler/ip_intel.go：ipIntelTopEntryDTO） */
+export const topEntrySchema = z.object({
+  prefix: z.string(),
+  net: classSchema,
+  owner: z.string(),
+  owner_from: z.enum(['qqwry', 'fallback', '']),
+  /** 窗口内被封次数（封禁前缀覆盖到它的都算） */
+  bans: z.number().int(),
+  /** 窗口内命中防御的事件数 */
+  events: z.number().int(),
+  /** 其中节点真正丢弃连接的事件数 */
+  dropped: z.number().int(),
+  servers: z.number().int(),
+  last_seen: z.string().nullable(),
+  /** 此刻正被封 */
+  live: z.boolean(),
+})
+export type IPTopEntry = z.output<typeof topEntrySchema>
+
+export const topResponse = z.object({
+  generated_at: z.string(),
+  days: z.number().int(),
+  by_bans: z.array(topEntrySchema),
+  by_events: z.array(topEntrySchema),
+})
+export type IPTop = z.output<typeof topResponse>
+
 export const sourcesResponse = z.object({
   total: z.number().int(),
   counts: z.object({ all: z.number().int(), live: z.number().int(), repeat: z.number().int(), pending: z.number().int(), ended: z.number().int() }),

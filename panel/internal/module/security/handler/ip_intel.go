@@ -27,6 +27,49 @@ const (
 func (h *Handler) registerIPIntel(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/node-defense/ip-intel/summary", k.RequireAuth, h.ipIntelSummary)
 	v1.GET("/node-defense/ip-intel/sources", k.RequireAuth, h.ipIntelSources)
+	v1.GET("/node-defense/ip-intel/top", k.RequireAuth, h.ipIntelTop)
+}
+
+type ipIntelTopEntryDTO struct {
+	Prefix    string          `json:"prefix"`
+	Net       defenseClassDTO `json:"net"`
+	Owner     string          `json:"owner"`
+	OwnerFrom string          `json:"owner_from"`
+	Bans      int64           `json:"bans"`
+	Events    int64           `json:"events"`
+	Dropped   int64           `json:"dropped"`
+	Servers   int64           `json:"servers"`
+	LastSeen  *time.Time      `json:"last_seen"`
+	Live      bool            `json:"live"`
+}
+
+type ipIntelTopDTO struct {
+	GeneratedAt time.Time            `json:"generated_at"`
+	Days        int                  `json:"days"`
+	ByBans      []ipIntelTopEntryDTO `json:"by_bans"`
+	ByEvents    []ipIntelTopEntryDTO `json:"by_events"`
+}
+
+func ipIntelTopEntries(in []service.IPIntelTopEntry) []ipIntelTopEntryDTO {
+	out := make([]ipIntelTopEntryDTO, 0, len(in))
+	for _, e := range in {
+		out = append(out, ipIntelTopEntryDTO{Prefix: e.Prefix, Net: classDTOFromNet(e.Net), Owner: e.Owner, OwnerFrom: e.OwnerFrom,
+			Bans: e.Bans, Events: e.Events, Dropped: e.Dropped, Servers: e.Servers, LastSeen: e.LastSeen, Live: e.Live})
+	}
+	return out
+}
+
+func (h *Handler) ipIntelTop(c *gin.Context) {
+	days, ok := ipIntelDays(c)
+	if !ok {
+		return
+	}
+	v, err := h.svc.IPIntelTop(c.Request.Context(), days)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, ipIntelTopDTO{GeneratedAt: v.GeneratedAt, Days: v.Days, ByBans: ipIntelTopEntries(v.ByBans), ByEvents: ipIntelTopEntries(v.ByEvents)})
 }
 
 // ipIntelCats 是原因归类的固定键序，趋势每天都带齐，前端不用判缺。
@@ -81,15 +124,24 @@ func ipIntelBuckets(in []service.IPIntelBucket) []ipIntelBucketDTO {
 	return out
 }
 
-func (h *Handler) ipIntelSummary(c *gin.Context) {
+// ipIntelDays 解析统计窗口（7 或 30，缺省 30）；不合规时已写好 422，返回 false。
+func ipIntelDays(c *gin.Context) (int, bool) {
 	days := 30
 	if raw := c.Query("days"); raw != "" {
 		v, err := strconv.Atoi(raw)
 		if err != nil || (v != 7 && v != 30) {
 			httpx.Fail(c, errs.Invalid(map[string]string{"days": "只能是 7 或 30"}))
-			return
+			return 0, false
 		}
 		days = v
+	}
+	return days, true
+}
+
+func (h *Handler) ipIntelSummary(c *gin.Context) {
+	days, ok := ipIntelDays(c)
+	if !ok {
+		return
 	}
 	v, err := h.svc.IPIntelSummary(c.Request.Context(), days)
 	if err != nil {

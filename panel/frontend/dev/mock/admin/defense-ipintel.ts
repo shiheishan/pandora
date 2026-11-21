@@ -226,8 +226,61 @@ function sources(ctx: MockContext) {
   })
 }
 
+/** 窗口内的被封次数：每个来源的第 k 次封禁落在最近一次往前 2k 天（同 summary 的展开） */
+function bansInWindow(s: Src, days: number, now: number): number {
+  let n = 0
+  for (let k = 0; k < s.bans; k++) if (now - (s.lastBanMs - k * 2 * DAY) < days * DAY) n++
+  return n
+}
+
+/** 一个没被封过、但命中事件很多的来源，让「命中事件数」榜里有「没封过」的行 */
+const UNBANNED = { prefix: '192.0.2.250/32', events: 48_210, dropped: 0, servers: 3 }
+
+function topEntry(s: Src, days: number, now: number) {
+  const events = s.daily.slice(-days).reduce((a, b) => a + b, 0)
+  return {
+    prefix: s.prefix,
+    net: { kind: s.kind, confidence: s.kind === 'unknown' ? '' : 'high', domestic: s.domestic, asn: s.asn, as_name: s.asName, country: 'ZZ', evidence: [] },
+    owner: s.owner,
+    owner_from: s.ownerFrom,
+    bans: bansInWindow(s, days, now),
+    events,
+    dropped: Math.floor(events * 0.6),
+    servers: s.servers,
+    last_seen: s.lastSeenMs === null ? null : new Date(s.lastSeenMs).toISOString(),
+    live: s.status === 'live',
+  }
+}
+
+function top(ctx: MockContext) {
+  const raw = ctx.query.get('days')
+  const days = raw === null || raw === '' ? 30 : Number(raw)
+  if (days !== 7 && days !== 30) return err(ctx, { days: '只能是 7 或 30' })
+  const now = Date.now()
+  const all = SOURCES.map((s) => topEntry(s, days, now))
+  const byBans = all
+    .filter((e) => e.bans > 0)
+    .sort((a, b) => b.bans - a.bans || a.prefix.localeCompare(b.prefix))
+    .slice(0, 10)
+  const unbanned = {
+    prefix: UNBANNED.prefix,
+    net: { kind: 'datacenter', confidence: 'high', domestic: false, asn: 64_510, as_name: 'SAMPLE-IDC', country: 'ZZ', evidence: [] },
+    owner: '样例数据中心',
+    owner_from: 'qqwry',
+    bans: 0,
+    events: UNBANNED.events,
+    dropped: UNBANNED.dropped,
+    servers: UNBANNED.servers,
+    last_seen: new Date(now - 1_800_000).toISOString(),
+    live: false,
+  }
+  const byEvents = [...all.filter((e) => e.events > 0), unbanned].sort((a, b) => b.events - a.events || a.prefix.localeCompare(b.prefix)).slice(0, 10)
+  ctx.send(200, { generated_at: new Date(now).toISOString(), days, by_bans: byBans, by_events: byEvents })
+}
+
 export const ipIntelModule: MockModule = {
   routes: {
+    'GET /v1/node-defense/ip-intel/top': (ctx) => top(ctx),
     'GET /v1/node-defense/ip-intel/summary': (ctx) => summary(ctx),
     'GET /v1/node-defense/ip-intel/sources': (ctx) => sources(ctx),
   },

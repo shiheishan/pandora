@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useApi } from '../../../shell/runtime'
-import { summaryResponse, sourcesResponse } from './schemas'
+import { summaryResponse, sourcesResponse, topResponse } from './schemas'
 
 export const IPK = ['admin', 'defense', 'ip-intel'] as const
 
@@ -12,6 +12,16 @@ export function useIPSummary(days: 7 | 30) {
   return useQuery({
     queryKey: [...IPK, 'summary', days],
     queryFn: ({ signal }) => api.get('v1/node-defense/ip-intel/summary', summaryResponse, { query: { days }, signal }),
+    placeholderData: (prev) => prev,
+    refetchInterval: POLL_MS,
+  })
+}
+
+export function useIPTop(days: 7 | 30) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...IPK, 'top', days],
+    queryFn: ({ signal }) => api.get('v1/node-defense/ip-intel/top', topResponse, { query: { days }, signal }),
     placeholderData: (prev) => prev,
     refetchInterval: POLL_MS,
   })

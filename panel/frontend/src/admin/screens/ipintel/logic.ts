@@ -1,6 +1,6 @@
 import { formatCount } from '../../../core/format'
 import type { TagTone } from '../../../ui'
-import { IP_CATS, type IPCat, type IPSource, type IPSummary } from './schemas'
+import { IP_CATS, type IPCat, type IPSource, type IPSummary, type IPTopEntry } from './schemas'
 
 // 页面上的纯函数：文案、时长、图形几何。组件只负责摆放。
 
@@ -138,6 +138,32 @@ export function banSpanText(s: Pick<IPSource, 'eff_seconds' | 'set_seconds'>): s
 export function untilText(s: Pick<IPSource, 'status' | 'live_until'>, fmt: (iso: string) => string): string {
   return s.status === 'live' && s.live_until ? `至 ${fmt(s.live_until)}` : ''
 }
+
+export type TopMetric = 'bans' | 'events'
+export const TOP_METRICS: readonly TopMetric[] = ['bans', 'events']
+export const TOP_METRIC_LABEL: Readonly<Record<TopMetric, string>> = { bans: '被封次数', events: '命中事件数' }
+
+/** 排行条的长度：最大值顶满，其余按比例，有数的至少留 2%；全 0 返回全 0 */
+export function topBarWidths(values: readonly number[]): number[] {
+  const max = Math.max(0, ...values)
+  return values.map((n) => (max <= 0 || n <= 0 ? 0 : Math.max(2, Math.round((n / max) * 100))))
+}
+
+/** 排行行的排序值：被封次数或事件数 */
+export const topValue = (e: Pick<IPTopEntry, 'bans' | 'events'>, m: TopMetric): number => (m === 'bans' ? e.bans : e.events)
+
+/** 排行行的第二行：另一个口径的数、丢弃与涉及的服务器 */
+export function topDetailText(e: Pick<IPTopEntry, 'bans' | 'events' | 'dropped' | 'servers'>, m: TopMetric): string {
+  const parts: string[] = []
+  parts.push(m === 'bans' ? `命中 ${formatCount(e.events)} 次` : `被封 ${e.bans} 次`)
+  if (e.dropped > 0) parts.push(`丢弃 ${formatCount(e.dropped)}`)
+  if (e.servers > 0) parts.push(`${e.servers} 台服务器`)
+  return parts.join(' · ')
+}
+
+/** 排行点一行：被封过的在档案里搜它；没被封过的档案里没有，只能去溯源。
+ *  IPv6 单个地址（/128）被封是按 /64 记的，档案里搜不到这个地址文本，也去溯源 */
+export const topOpensArchive = (e: Pick<IPTopEntry, 'bans' | 'prefix'>): boolean => e.bans > 0 && !e.prefix.endsWith('/128')
 
 /** 溯源页的地址：IPv4 /32 与 IPv6 /64 去掉掩码，按 IP 打开画像抽屉 */
 export function traceQuery(prefix: string): { ip: string } {
