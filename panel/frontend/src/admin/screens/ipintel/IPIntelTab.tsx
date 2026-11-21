@@ -83,6 +83,7 @@ export function IPIntelTab() {
             <StatStrip label="IP 情报关键数" items={cardItems(s)} count={6} />
             <div className={css.charts}>
               <TrendCard s={s} />
+              <TopCard days={days} onSearch={searchArchive} />
               <ReasonCard s={s} active={category} onPick={pickCategory} />
               <DurationCard s={s} />
               <KindCard s={s} active={kind} onPick={pickKind} />
@@ -91,7 +92,6 @@ export function IPIntelTab() {
           </>
         )}
       </QueryView>
-      <TopCard days={days} onSearch={searchArchive} />
       <div ref={archiveRef}>
       <Card flush title="IP 档案" subtitle="每个被封过的来源一行；点一行看详情，再从详情进溯源画像">
         <div className={css.filters}>

@@ -77,16 +77,37 @@
   --c: var(--brand);
 }
 
+/* 六列网格：第一行趋势、排行各占三列；第二行原因、时长、来源网络各占两列（窄一点的屏幕上来源网络独占一行） */
 .charts {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--space-12);
   align-items: stretch;
 }
 
+.charts > :nth-child(1),
+.charts > :nth-child(2) {
+  grid-column: span 3;
+}
+
+.charts > :nth-child(n + 3) {
+  grid-column: span 2;
+}
+
+@media (max-width: 1199px) {
+  .charts > :nth-child(3),
+  .charts > :nth-child(4) {
+    grid-column: span 3;
+  }
+
+  .charts > :nth-child(5) {
+    grid-column: span 6;
+  }
+}
+
 @media (max-width: 959px) {
-  .charts {
-    grid-template-columns: minmax(0, 1fr);
+  .charts > :nth-child(n) {
+    grid-column: span 6;
   }
 }
 
@@ -462,6 +483,9 @@ button.barRow[aria-pressed='true'] {
   margin: 0;
   padding: 0;
   list-style: none;
+  /* 排行占图表区右上格，十行太高会把左边趋势图撑出大片空白，超出的在卡片里滚动 */
+  max-height: 360px;
+  overflow-y: auto;
 }
 
 .rankRow {
