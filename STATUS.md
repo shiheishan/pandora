@@ -25,6 +25,12 @@
 3. **迁移号**：合进 main 时才定号，紧接 main 的最大号；守卫 `panel/db/migrations/versions_test.go`。
 4. **部署时用的运维文件随包走**（11-13 起）：`configure-app-role.sql`、`bootstrap.sh` 由 build.sh 从发布提交里取出带进包，deploy.sh 在 migrate 之后、grants 之前换上（失败一起换回）。其余运维文件（备份脚本、单元、nginx 模板）只在 dry-run 与正式跑时列出漂移、不自动换，要人工核对。当前已知漂移：`backup-postgres.sh` 线上是旧版（按天留存），仓库新版要 deploy.env 加 `PANDORA_BACKUP_RETENTION_COUNT`，不能直接覆盖；`/opt/pandora/deploy/systemd/` 下的单元副本旧，但 `/etc/systemd/system/` 里实际生效的已含日志轮转修复。
 
+## 最新一批（2026-11-21 12:11 CET，f31c3239）：去掉 7 天自动豁免
+
+- 内容：认证成功 7 天自动豁免整个去掉（豁免只剩自家服务器、人工登记；「自己的机器」仍只是标记）；风险等级 1/3/4；回放来源 IP 可点开来源画像；用户风控页显示完整 UA。
+- 已部署：无迁移（库 164），新二进制 SHA256 `f6622c5e…`，旧程序在 `pandora.prev`（旧 `16095eb5…`）；`DEPLOY_DONE_WITH_ERRORS`：serve.log 新增 1 条 error 是停服瞬间的 `流量入账失败 … context canceled`（不回 ack，节点重发），serve/worker active。
+- 业务：后台登录后 `GET node-defense/replay` 200，无 `learned_until`/`high_no_exemption`、豁免只有 `''`/`infra`，`risk_level` 4（48 个来源里有会被封又没登记的）；来源画像接口 200。**未验证**：页面上点 IP 抽屉、用户风控页 UA 显示（未用浏览器看）；用户未确认。
+
 ## 进行中
 
 | 项 | 状态 |
