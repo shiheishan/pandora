@@ -99,3 +99,6 @@ func (t mieruTransport) DialTCP(ctx context.Context, meta route.Meta, destinatio
 func (t mieruTransport) ListenUDP(ctx context.Context, meta route.Meta, destination M.Socksaddr) (net.PacketConn, error) {
 	return t.plane.ListenUDP(ctx, meta, destination)
 }
+
+// ShareLimiters 委托内层 mieru 入站（limiterSharer）。
+func (a *mieruAdapter) ShareLimiters(p *core.SpeedLimiters) { a.inner.ShareLimiters(p) }
