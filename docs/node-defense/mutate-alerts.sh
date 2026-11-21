@@ -23,15 +23,15 @@ run() { # name file(相对仓库根) pkgdir(相对仓库根) regex sed-expr
   esac
 }
 
-S=panel/internal/module/node/service
+S=panel/internal/module/security/service
 A=$S/defense_alerts.go
 AR='^(TestDefenseAlert|TestSurge|TestEvaluateDefenseAlerts)'
 run a-fresh $A $S "$AR" 's#now.Sub(r.ReportedAt) > alertFresh#now.Sub(r.ReportedAt) >= alertFresh#'
 run a-fresh-loose $A $S "$AR" 's#now.Sub(r.ReportedAt) > alertFresh#now.Sub(r.ReportedAt) > alertFresh+time.Minute#'
 run a-breaker-zero $A $S "$AR" 's#if r.BreakerTrips > 0 {#if r.BreakerTrips >= 0 {#'
-run a-breaker-key $A $S "$AR" 's#"breaker:" + who + ":" + strconv.FormatInt(r.BreakerTrips, 10)#"breaker:" + who#'
+run a-breaker-key $A $S "$AR" 's#"breaker:" + who,#"breaker:" + who + ":" + strconv.FormatInt(r.BreakerTrips, 10),#'
 run a-rejected-breaker $A $S "$AR" 's#if other := r.RulesRejected - r.BreakerTrips; other > 0 {#if other := r.RulesRejected; other > 0 {#'
-run a-rejected-key $A $S "$AR" 's#"rejected:" + who + ":" + strconv.FormatInt(other, 10)#"rejected:" + who#'
+run a-rejected-key $A $S "$AR" 's#"rejected:" + who,#"rejected:" + who + ":" + strconv.FormatInt(other, 10),#'
 run a-tripped $A $S "$AR" 's#if r.Tripped {#if false {#'
 run a-tripped-key $A $S "$AR" 's#"tripped:" + who#"tripped"#'
 run a-who-boot $A $S "$AR" 's#who := r.ServerID.String() + ":" + r.BootID#who := r.ServerID.String()#'
@@ -48,7 +48,7 @@ run a-surge-history-edge $A $S "$AR" 's#history < surgeMinHistory#history <= sur
 run a-surge-window $A $S "$AR" 's#!hs.Before(last.Add(-24\*time.Hour))#!hs.Before(last.Add(-25*time.Hour))#'
 run a-surge-window-closed $A $S "$AR" 's#!hs.Before(last.Add(-24\*time.Hour))#hs.After(last.Add(-24*time.Hour))#'
 run a-surge-last $A $S "$AR" 's#case hs.Equal(last):#case hs.After(last):#'
-run a-surge-key $A $S "$AR" 's#"surge:" + strconv.FormatInt(last.Unix(), 10)#"surge"#'
+run a-surge-key $A $S "$AR" 's#"surge:" + strconv.FormatInt(last.Unix(), 10)#"surge:" + strconv.FormatInt(0, 10)#'
 run a-surge-zero $A $S "$AR" 's#if avg > 0 \&\& float64(lastEvents) < avg\*surgeFactor {#if avg > 0 \&\& float64(lastEvents) < 0 {#'
 run a-surge-server $A $S "$AR" 's#Server: "全部节点",#Server: "",#'
 run a-no-sender $A $S "$AR" 's#if s.alerts == nil {#if false {#'
@@ -73,7 +73,7 @@ run n-about $M/admin_notice.go $M '^(TestNotifyAdminsDefense|TestNotifyAdminsInt
 run n-template-allowed $M/registry.go $M '^(TestNotifyAdminsDefense|TestClipRunes)' 's#Allowed:     \[\]string{"title", "server", "detail", "advice"}#Allowed:     []string{"title", "server", "detail"}#'
 
 # 定时任务
-T=panel/internal/module/node/task
+T=panel/internal/module/security/task
 run t-period $T/task.go $T '^(TestDefenseAlerts|TestPeriodicSchedule)' 's#Type:     TypeDefenseAlerts,#Type:     TypeCrowdSecSync,#'
 run t-timeout $T/task.go $T '^(TestDefenseAlerts|TestPeriodicSchedule)' '/Type:     TypeDefenseAlerts,/{n;n;n;n;s#asynq.Timeout(1 \* time.Minute)#asynq.Timeout(2 * time.Minute)#}'
 run t-wrap $T/task.go $T '^(TestDefenseAlerts|TestPeriodicSchedule)' 's#return fmt.Errorf("节点防御告警评估: %w", err)#return nil#'

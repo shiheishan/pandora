@@ -23,7 +23,7 @@ run() { # name dir file regex expr [pkg]
   esac
 }
 
-S=panel/internal/module/node/service
+S=panel/internal/module/security/service
 RS='TestDefenseSigningKeyPG|TestCreateDefenseRule|TestPublish|TestPolicy|TestConfirmAndRevoke|TestPurgeDefenseRules|TestDecide|TestDefenseRules|TestSplitWide|TestCoveredBy|TestMatchCN|TestEvidenceFrom|TestSourcePrefixOf|TestCompile|TestListDefenseRules'
 C=defense_compile.go
 R=defense_rules.go
@@ -44,13 +44,16 @@ run c-covered-not-skipped $S $C "$RS" 's/if coveredBy(p, explicit) {/if false {/
 run c-private-policy-prefix-kept $S $C "$RS" 's/if !p.Addr().IsGlobalUnicast() || p.Addr().IsPrivate() {/if false {/'
 run c-short-ttl-kept $S $C "$RS" 's/if ttl < defrules.MinTTL {/if ttl < 0 {/'
 run c-manual-count-flipped $S $C "$RS" 's/if r.Origin == RuleOriginManual {/if r.Origin != RuleOriginManual {/'
-run c-hash-ignores-exempt $S $C "$RS" 's/ex := in.exempt.prefixes()/ex := []netip.Prefix(nil)/'
-run c-hash-ignores-policy $S $C "$RS" 's/w("policy:" + in.policyMode + ":" + in.tableSHA)/w("policy:")/'
-run c-hash-ignores-expiry $S $C "$RS" 's/ + "|" + strconv.FormatInt(r.ExpiresAt.UnixNano(), 10))/)/'
+run c-hash-ignores-expiry $S $C "$RS" 's/ttl = "at:" + strconv.FormatInt(now.Add(r.TTL).UnixNano(), 10)/ttl = "at"/'
+run c-hash-ignores-reason $S $C "$RS" 's/ + "|" + strconv.Itoa(int(r.Reason)))/)/'
+run c-hash-ignores-level $S $C "$RS" 's/strconv.Itoa(int(r.Op)) + "|" + strconv.Itoa(int(r.Level)) + "|"/strconv.Itoa(int(r.Op)) + "|"/'
+run c-hash-ignores-prefix $S $C "$RS" 's/ + r.Prefix.String() + "|"/ + "|"/'
+run c-hash-explicit-ttl-relative $S $C "$RS" 's/if r.ID < policyRuleIDBase {/if false {/'
+run c-hash-policy-ttl-absolute $S $C "$RS" 's/if r.ID < policyRuleIDBase {/if true {/'
 run c-hash-ignores-key $S $C "$RS" 's/w(keyID)/_ = keyID/'
 run c-empty-first-bundle-published $S $C "$RS" 's/if !havePrev \&\& len(cb.rules) == 0 {/if false {/'
 run c-seq-not-advanced $S $C "$RS" 's/seq = prev.Seq + 1/seq = prev.Seq/'
-run c-config-change-not-marked $S $C "$RS" 's/s.MarkConfigChanged(ctx)/_ = ctx/'
+run c-config-change-not-marked $S $C "$RS" 's/s.nodes.MarkConfigChanged(ctx)/_ = ctx/'
 run c-split-none $S $C "$RS" 's/step := 1 << uint(target-p.Bits())/step := 1/'
 run c-split-drops-last $S $C "$RS" 's/for i := 0; i < step; i++ {/for i := 0; i < step-1; i++ {/'
 run c-split-v4-offset $S $C "$RS" 's/off = 96/off = 0/'
@@ -76,7 +79,6 @@ run r-temp-max-ttl $S $T "$RS" 's/DefenseTempMaxTTL  = 24 \* time.Hour/DefenseTe
 run r-long-min-ttl $S $T "$RS" 's/DefenseLongMinTTL  = time.Hour/DefenseLongMinTTL = time.Second/'
 run r-long-max-ttl $S $T "$RS" 's/DefenseLongMaxTTL  = 30 \* 24 \* time.Hour/DefenseLongMaxTTL = 60 * 24 * time.Hour/'
 run r-note-not-trimmed $S $R "$RS" 's/note := strings.TrimSpace(in.Note)/note := in.Note/'
-run r-create-note-optional $S $R "$RS" 's/if note == "" {/if false {/'
 run r-cap-not-enforced $S $R "$RS" 's/} else if n >= DefenseRuleMax {/} else if n < 0 {/'
 run r-create-exempt-unchecked $S $R "$RS" 'perl:s/if reason, err := s\.exemptionConflict\(ctx, p\); err != nil \{(.*?)if reason, err := s\.exemptionConflict\(ctx, p\); err != nil \{/if reason, err := "", error(nil); err != nil {$1if reason, err := s.exemptionConflict(ctx, p); err != nil {/s'
 run r-confirm-exempt-unchecked $S $R "$RS" 'perl:s/(.*)if reason, err := s\.exemptionConflict\(ctx, p\); err != nil \{/$1if reason, err := func() (string, error) { _ = p; return "", nil }(); err != nil {/s'
@@ -90,7 +92,6 @@ run r-policy-audit-wrong $S $R "$RS" 's/Action: ActionDefensePolicy,/Action: "x.
 run r-list-window $S $R "$RS" 's/now.Add(-7\*24\*time.Hour)/now.Add(-70*24*time.Hour)/'
 run r-list-expired-unlabelled $S $R "$RS" 's/rule.Status = RuleStatusExpired/_ = rule/'
 run r-policy-gate-skipped $S $R "$RS" 's/if key == PolicyCNDatacenter \&\& mode == DefenseModeEnforce {/if false {/'
-run r-policy-note-optional $S $R "$RS" 's/if note == "" {/if false {/'
 run r-policy-note-not-in-audit $S $R "$RS" 's/"revision": row.Revision, "reason": note, "gate": gateReasons/"revision": row.Revision, "reason": "", "gate": gateReasons/'
 run r-policy-noop-not-detected $S $R "$RS" 's/if old.Mode == mode {/if false {/'
 run r-not-published-after-change $S $R "$RS" 's/s.publishQuietly(ctx)/_ = ctx/'
@@ -147,7 +148,7 @@ run p-propose-late $P decide.go "$DR" 's/Propose: strikes >= ProposeAfter/Propos
 run p-propose-early $P decide.go "$DR" 's/ProposeAfter = 3/ProposeAfter = 2/'
 run p-negative-strikes $P decide.go "$DR" 's/strikes := max(c.PriorStrikes, 0)/strikes := c.PriorStrikes/'
 run p-level-long $P decide.go "$DR" 's/Level: 4,/Level: 5,/'
-run p-proposal-ttl $P decide.go "TestDecideEscalates" 's/ProposalTTL = 7 \* 24 \* time.Hour/ProposalTTL = 30 * 24 * time.Hour/' ../../module/node/service
+run p-proposal-ttl $P decide.go "TestDecideEscalates" 's/ProposalTTL = 7 \* 24 \* time.Hour/ProposalTTL = 30 * 24 * time.Hour/' ../../module/security/service
 
 # --- 前缀展开 ---
 I=panel/internal/pkg/ipintel
