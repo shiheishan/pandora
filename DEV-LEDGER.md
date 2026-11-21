@@ -906,3 +906,9 @@
 - 未验证：hkbn1 上 mieru 进程是否监听 480（按用户说法就绪，未登录核对）；真实客户端经链式到 hkbn1 的连通；转发入口规则（用户说前置已做）。新成员未启用，待用户确认后启用并真实验收。
 - 同日补记（成员编号 29→8，用户定「只把 29 改成 8」）：全部重排编号不做——编号进了用户的链式凭据派生与入口路由，重排会让现有链式线路在用户更新订阅前失效。只改新成员：先经接口停用（推入口配置纪元）→ 一个事务改成员编号、用量表该编号的 1 行、链路节点名（先 ROLLBACK 演练，三条 UPDATE 各 1 行）→ 经接口重新启用。改前原值留在本次命令输出，未另做整库备份（奥地利机 CPU 常满，只改 3 行）。回滚：停用→按原值把编号改回 29、链路名改回 `-29`→启用。
 - 验证：用户自己在客户端测试完成（11-21，用户口述，未留首字节与出口 IP 数字）。未验证：入口转发规则按用户说法未核对；serve.log 累计 8 条 error 未按时间拆。
+
+### 2026-11-21 Clash Meta 内置规则补 Anthropic 域名与 IP 段（用户定「先做第一档」）
+- 依据：ip.net.coffee 的 Claude 分流规则页（静态文章，无检测功能）。在 `clashMetaRulesHead` 末尾补 14 条、全落节点选择：claude.com、clau.de、claudemcpclient/-content、claudeusercontent、statsigapi.net 根域名、browser-intake-us5-datadoghq.com、anthropic-com.ghost.io、servd-anthropic-website.b-cdn.net、KYC 三个（withpersona、frompersona、maps.googleapis.com）、Anthropic IPv4 `160.79.104.0/21` 与 IPv6 `2607:6bc0::/32`（no-resolve）。
+- 不做：ASN 规则（项目不依赖 geo 库）、datadog/sift 关键字（项目规则不用关键字）、NTP、DNS 与 STUN 方案（第二、三档待用户定）。
+- 验证：render 与 subscription 全包 PASS 599；golden（clash、clash-empty）各只多这 14 行。
+- 未验证：真机导入；其他格式（sing-box、Surge、Loon 等）的规则表未查，本次只改了 Clash Meta。未部署。

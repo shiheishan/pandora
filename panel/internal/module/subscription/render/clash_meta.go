@@ -89,7 +89,21 @@ const clashMetaRulesHead = `  - DOMAIN-SUFFIX,lan,DIRECT
   - DOMAIN-SUFFIX,githubcopilot.com,节点选择
   - DOMAIN-SUFFIX,copilot.microsoft.com,节点选择
   - DOMAIN,copilot-proxy.githubusercontent.com,节点选择
-  - DOMAIN-SUFFIX,ac.luji.ai,节点选择`
+  - DOMAIN-SUFFIX,ac.luji.ai,节点选择
+  - DOMAIN-SUFFIX,claude.com,节点选择
+  - DOMAIN-SUFFIX,clau.de,节点选择
+  - DOMAIN-SUFFIX,claudemcpclient.com,节点选择
+  - DOMAIN-SUFFIX,claudemcpcontent.com,节点选择
+  - DOMAIN-SUFFIX,claudeusercontent.com,节点选择
+  - DOMAIN-SUFFIX,statsigapi.net,节点选择
+  - DOMAIN,browser-intake-us5-datadoghq.com,节点选择
+  - DOMAIN,anthropic-com.ghost.io,节点选择
+  - DOMAIN,servd-anthropic-website.b-cdn.net,节点选择
+  - DOMAIN-SUFFIX,withpersona.com,节点选择
+  - DOMAIN-SUFFIX,frompersona.com,节点选择
+  - DOMAIN,maps.googleapis.com,节点选择
+  - IP-CIDR,160.79.104.0/21,节点选择,no-resolve
+  - IP-CIDR6,2607:6bc0::/32,节点选择,no-resolve`
 
 const clashMetaRulesTail = `  - DOMAIN-SUFFIX,apple.com,DIRECT
   - DOMAIN-SUFFIX,icloud.com,DIRECT
