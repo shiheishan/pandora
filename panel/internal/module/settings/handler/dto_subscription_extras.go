@@ -26,6 +26,7 @@ type hostRewriteDTO struct {
 type subscriptionExtrasResponse struct {
 	InfoNodes         bool             `json:"info_nodes"`
 	ProtocolPrefix    bool             `json:"protocol_prefix"`
+	ClashFakeIP       bool             `json:"clash_fake_ip"`
 	FetchLimitPerHour int              `json:"fetch_limit_per_hour"`
 	HostRewrites      []hostRewriteDTO `json:"host_rewrites"`
 }
@@ -33,6 +34,7 @@ type subscriptionExtrasResponse struct {
 type setSubscriptionExtrasRequest struct {
 	InfoNodes         *bool             `json:"info_nodes"`
 	ProtocolPrefix    *bool             `json:"protocol_prefix"`
+	ClashFakeIP       *bool             `json:"clash_fake_ip"`
 	FetchLimitPerHour *int              `json:"fetch_limit_per_hour"`
 	HostRewrites      *[]hostRewriteDTO `json:"host_rewrites"`
 }
@@ -45,6 +47,7 @@ func subscriptionExtrasToResponse(e service.SubscriptionExtras, fetchLimit int) 
 	return subscriptionExtrasResponse{
 		InfoNodes:         e.InfoNodes,
 		ProtocolPrefix:    e.ProtocolPrefix,
+		ClashFakeIP:       e.ClashFakeIP,
 		FetchLimitPerHour: fetchLimit,
 		HostRewrites:      rewrites,
 	}
@@ -75,6 +78,7 @@ func (h *Handler) setSubscriptionExtras(c *gin.Context) {
 	update := service.SubscriptionExtrasUpdate{
 		InfoNodes:         req.InfoNodes,
 		ProtocolPrefix:    req.ProtocolPrefix,
+		ClashFakeIP:       req.ClashFakeIP,
 		FetchLimitPerHour: req.FetchLimitPerHour,
 	}
 	if req.HostRewrites != nil {

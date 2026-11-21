@@ -4,13 +4,14 @@ import { CLIENT_FORMATS, NO_DOH_FORMATS, REWRITE_CLIENTS, checkRewriteForm, extr
 const saved: SubscriptionExtras = {
   info_nodes: false,
   protocol_prefix: true,
+  clash_fake_ip: false,
   fetch_limit_per_hour: 60,
   host_rewrites: [],
 }
 
 describe('extrasFormFrom', () => {
   it('keeps the two switches and the fetch limit', () => {
-    expect(extrasFormFrom(saved)).toEqual({ infoNodes: false, protocolPrefix: true, fetchLimit: '60' })
+    expect(extrasFormFrom(saved)).toEqual({ infoNodes: false, protocolPrefix: true, clashFakeIP: false, fetchLimit: '60' })
   })
 })
 
@@ -69,11 +70,12 @@ describe('CLIENT_FORMATS', () => {
 })
 
 describe('extrasAutoBuild', () => {
-  const s: SubscriptionExtras = { info_nodes: false, protocol_prefix: false, fetch_limit_per_hour: 60, host_rewrites: [] }
+  const s: SubscriptionExtras = { info_nodes: false, protocol_prefix: false, clash_fake_ip: false, fetch_limit_per_hour: 60, host_rewrites: [] }
   const f = extrasFormFrom(s)
   it('没改动给 null，只带改了的键', () => {
     expect(extrasAutoBuild(f, s)).toBeNull()
     expect(extrasAutoBuild({ ...f, protocolPrefix: true }, s)).toEqual({ body: { protocol_prefix: true } })
+    expect(extrasAutoBuild({ ...f, clashFakeIP: true }, s)).toEqual({ body: { clash_fake_ip: true } })
   })
   it('拉取上限不合法时给错误、不发请求', () => {
     expect(extrasAutoBuild({ ...f, fetchLimit: '0' }, s)).toEqual({ errors: { fetch_limit_per_hour: '每小时拉取上限要在 1 到 10000 之间' } })

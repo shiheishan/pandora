@@ -76,6 +76,11 @@ function ExtrasFormView({ saved }: { saved: SubscriptionExtras }) {
         description="如 [vless] 香港 01、[Hy2] 东京 02，方便在客户端里分辨协议。"
         {...auto.row('protocolPrefix')}
       />
+      <SettingRow
+        title="Clash Meta 订阅使用 fake-ip 模板"
+        description="全站一个开关，只影响 Clash Meta（Mihomo、Verge、FlClash 等）。开启后要走代理的域名不在本机解析，国内运营商 DNS 看不到；代价是少数手机 App 在 fake-ip 下可能联网异常。关闭是缺省的 redir-host 模板。"
+        {...auto.row('clashFakeIP')}
+      />
       <div className={css.extrasField}>
         <Input
           label="每条订阅链接每小时最多拉取几次"

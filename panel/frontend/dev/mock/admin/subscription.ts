@@ -25,9 +25,10 @@ async function decode(ctx: MockContext, shape: Record<string, 'boolean' | 'strin
   return { ok: true, body }
 }
 
-const extras: { info_nodes: boolean; protocol_prefix: boolean; fetch_limit_per_hour: number; host_rewrites: Json[] } = {
+const extras: { info_nodes: boolean; protocol_prefix: boolean; clash_fake_ip: boolean; fetch_limit_per_hour: number; host_rewrites: Json[] } = {
   info_nodes: false,
   protocol_prefix: false,
+  clash_fake_ip: false,
   fetch_limit_per_hour: 60,
   host_rewrites: [],
 }
@@ -38,7 +39,7 @@ export const subscriptionModule: MockModule = {
       ctx.send(200, { ...extras })
     },
     'POST /v1/settings/subscription': async (ctx) => {
-      const d = await decode(ctx, { info_nodes: 'boolean', protocol_prefix: 'boolean', fetch_limit_per_hour: 'int', host_rewrites: 'array' })
+      const d = await decode(ctx, { info_nodes: 'boolean', protocol_prefix: 'boolean', clash_fake_ip: 'boolean', fetch_limit_per_hour: 'int', host_rewrites: 'array' })
       if (!d.ok) return reply(ctx, d.result)
       const b = d.body
       // 先校验完再改状态，4xx 时内存里的设置保持原样
@@ -51,7 +52,8 @@ export const subscriptionModule: MockModule = {
       if (b.host_rewrites !== undefined) extras.host_rewrites = b.host_rewrites as Json[]
       if (b.info_nodes !== undefined) extras.info_nodes = b.info_nodes as boolean
       if (b.protocol_prefix !== undefined) extras.protocol_prefix = b.protocol_prefix as boolean
-      if (b.fetch_limit_per_hour !== undefined) extras.fetch_limit_per_hour = b.fetch_limit_per_hour as number
+      if (b.clash_fake_ip !== undefined) extras.clash_fake_ip = b.clash_fake_ip as boolean
+      if (b.fetch_limit_per_hour !== undefined) extras.fetch_limit_per_hour =b.fetch_limit_per_hour as number
       ctx.send(200, { ...extras })
     },
   },

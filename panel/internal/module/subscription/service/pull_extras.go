@@ -187,10 +187,11 @@ func liveRequest(in liveInput) render.Request {
 		// 「距下次重置」用认证查询里顺带取的本期配额行周期末
 		infoLines = render.InfoLines(st, in.Row.TrafficPeriodEnd, in.Now)
 	}
-	prefix := false
+	prefix, fakeIP := false, false
 	var rewrites map[string]string
 	if in.Extras != nil {
 		prefix = in.Extras.settings.ProtocolPrefix
+		fakeIP = in.Extras.settings.ClashFakeIP
 		rewrites = hostRewritesFor(in.Format, in.Extras.settings.HostRewrites)
 	}
 	return render.Request{
@@ -202,6 +203,7 @@ func liveRequest(in liveInput) render.Request {
 		Types:          render.ParseTypes(in.Types),
 		Keywords:       render.ParseKeywords(in.Filter),
 		ProtocolPrefix: prefix,
+		ClashFakeIP:    fakeIP,
 		InfoLines:      infoLines,
 		Status:         st,
 		SubscribeURL:   in.SubscribeURL,

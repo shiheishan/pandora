@@ -17,8 +17,18 @@ import (
 
 const (
 	phDNSPolicy = "{{dns_policy}}"
+	phDNSCore   = "{{dns_core}}"
 	phRules     = "{{rules}}"
 )
+
+// clashMetaDNSCore 是模板 A（redir-host，缺省）dns 段里 ipv6 之后到 proxy-server-nameserver 的部分；
+// 模板 B（fake-ip）换成 clashMetaFakeIPDNSCore，其余（通用选项、sniffer、节点、策略组、规则）与 A 共用同一份。
+const clashMetaDNSCore = `  enhanced-mode: redir-host
+  use-hosts: true
+  use-system-hosts: false
+  cache-algorithm: arc
+  default-nameserver: ` + clashMetaDefaultNameserver + `
+  proxy-server-nameserver: ` + clashMetaDoH
 
 // 国内 DoH：用 IP 写地址，免去先解析 DoH 域名；节点域名也用它们解析（不用 system，避免被本地网络污染）。
 // #DIRECT 显式固定直连出口，避免用户调整策略或网络环境后，公共 DoH 的查询绕经代理。
@@ -48,12 +58,7 @@ sniffer:
 dns:
   enable: true
   ipv6: true
-  enhanced-mode: redir-host
-  use-hosts: true
-  use-system-hosts: false
-  cache-algorithm: arc
-  default-nameserver: ` + clashMetaDefaultNameserver + `
-  proxy-server-nameserver: ` + clashMetaDoH + `
+{{dns_core}}
 {{dns_policy}}
 {{proxies}}
 

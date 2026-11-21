@@ -12,6 +12,7 @@ export type HostRewrite = z.output<typeof hostRewriteSchema>
 export const subscriptionExtrasSchema = z.object({
   info_nodes: z.boolean(),
   protocol_prefix: z.boolean(),
+  clash_fake_ip: z.boolean(),
   fetch_limit_per_hour: z.number().int(),
   host_rewrites: z.array(hostRewriteSchema),
 })
@@ -20,6 +21,7 @@ export type SubscriptionExtras = z.output<typeof subscriptionExtrasSchema>
 export interface ExtrasForm {
   infoNodes: boolean
   protocolPrefix: boolean
+  clashFakeIP: boolean
   /** 输入框原文，编辑中途可以为空 */
   fetchLimit: string
 }
@@ -28,6 +30,7 @@ export function extrasFormFrom(s: SubscriptionExtras): ExtrasForm {
   return {
     infoNodes: s.info_nodes,
     protocolPrefix: s.protocol_prefix,
+    clashFakeIP: s.clash_fake_ip,
     fetchLimit: String(s.fetch_limit_per_hour),
   }
 }
@@ -45,6 +48,7 @@ export function extrasBody(form: ExtrasForm, saved: SubscriptionExtras): { body:
   const body: Partial<SubscriptionExtras> = {}
   if (form.infoNodes !== saved.info_nodes) body.info_nodes = form.infoNodes
   if (form.protocolPrefix !== saved.protocol_prefix) body.protocol_prefix = form.protocolPrefix
+  if (form.clashFakeIP !== saved.clash_fake_ip) body.clash_fake_ip = form.clashFakeIP
   // 不合法的不放进 body：调用方提交前先用 fetchLimitError 校验
   const limit = Number(form.fetchLimit.trim())
   if (fetchLimitError(form.fetchLimit) === null && limit !== saved.fetch_limit_per_hour) {

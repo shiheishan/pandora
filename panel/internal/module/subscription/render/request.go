@@ -46,6 +46,8 @@ type Request struct {
 	Keywords []string
 	// ProtocolPrefix 为真时节点名前加协议前缀（后台开关，缺省关）
 	ProtocolPrefix bool
+	// ClashFakeIP 为真时 Clash Meta 用 fake-ip 模板（clash_meta_fakeip.go），其余格式不受影响（后台全站开关，缺省关）
+	ClashFakeIP bool
 	// InfoLines 是信息节点的名字（InfoLines 的结果），按顺序插在最前；空不插
 	InfoLines []string
 	Status    Status
@@ -82,6 +84,7 @@ type renderCtx struct {
 	dnsBackups   []string
 	pandoraTypes []string
 	nodeUID      int64
+	clashFakeIP  bool
 }
 
 // clashKind 是 renderClash 要出的 Clash 系变体。
@@ -259,6 +262,7 @@ func prepare(r Request) renderCtx {
 		dnsBackups:   r.DNSBackups,
 		pandoraTypes: r.PandoraTypes,
 		nodeUID:      r.NodeUID,
+		clashFakeIP:  r.ClashFakeIP,
 	}
 }
 

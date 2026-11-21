@@ -104,7 +104,12 @@ func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 
 	// Clash Meta 用自己的完整模板（clash_meta.go）；Premium 与 Stash 仍用精简模板
 	if kind == clashMeta {
+		dnsCore := clashMetaDNSCore
+		if rc.clashFakeIP {
+			dnsCore = clashMetaFakeIPDNSCore
+		}
 		body := fillTemplate(defaultClashMetaTemplate, map[string]string{
+			phDNSCore:     dnsCore,
 			phProxies:     proxiesVal,
 			phProxyGroups: clashMetaGroups(realNames, infoNames, exclusiveNames),
 			phDNSPolicy:   clashMetaDNSPolicy(covers, rc.coverNameservers(true)),

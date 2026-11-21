@@ -11,16 +11,18 @@ import (
 const (
 	keySubscriptionInfoNodes      = "subscription.info_nodes"      // bool，缺省 false
 	keySubscriptionProtocolPrefix = "subscription.protocol_prefix" // bool，缺省 false
+	keySubscriptionClashFakeIP    = "subscription.clash_fake_ip"   // bool，缺省 false
 )
 
 const auditSubscriptionExtrasChanged = "subscription.settings_changed"
 
-var subscriptionExtrasKeys = []string{keySubscriptionInfoNodes, keySubscriptionProtocolPrefix, keySubscriptionHostRewrites}
+var subscriptionExtrasKeys = []string{keySubscriptionInfoNodes, keySubscriptionProtocolPrefix, keySubscriptionClashFakeIP, keySubscriptionHostRewrites}
 
 var subscriptionExtrasLockKeys = []string{
 	keySubscriptionFetchLimit,
 	keySubscriptionInfoNodes,
 	keySubscriptionProtocolPrefix,
+	keySubscriptionClashFakeIP,
 	keySubscriptionHostRewrites,
 }
 
@@ -28,6 +30,7 @@ var subscriptionExtrasLockKeys = []string{
 type SubscriptionExtras struct {
 	InfoNodes      bool // 订阅开头插「剩余流量 / 距下次重置 / 到期」信息节点
 	ProtocolPrefix bool // 节点名前加协议前缀
+	ClashFakeIP    bool // Clash Meta 订阅改用 fake-ip 模板（全站一个开关）
 	// HostRewrites 是节点地址替换映射（subscription_rewrites.go），永不为 nil
 	HostRewrites []HostRewrite
 }
@@ -36,6 +39,7 @@ type SubscriptionExtras struct {
 type SubscriptionExtrasUpdate struct {
 	InfoNodes         *bool
 	ProtocolPrefix    *bool
+	ClashFakeIP       *bool
 	FetchLimitPerHour *int
 	// HostRewrites 非 nil 时整张表替换（空切片表示清空）
 	HostRewrites *[]HostRewrite
@@ -50,6 +54,10 @@ func decodeSubscriptionExtras(vals map[string]json.RawMessage) (SubscriptionExtr
 	if err != nil {
 		return SubscriptionExtras{}, err
 	}
+	fakeIP, err := decodeOr(vals, keySubscriptionClashFakeIP, false)
+	if err != nil {
+		return SubscriptionExtras{}, err
+	}
 	rewrites, err := decodeOr(vals, keySubscriptionHostRewrites, []HostRewrite{})
 	if err != nil {
 		return SubscriptionExtras{}, err
@@ -60,6 +68,7 @@ func decodeSubscriptionExtras(vals map[string]json.RawMessage) (SubscriptionExtr
 	return SubscriptionExtras{
 		InfoNodes:      info,
 		ProtocolPrefix: prefix,
+		ClashFakeIP:    fakeIP,
 		HostRewrites:   rewrites,
 	}, nil
 }
@@ -68,6 +77,7 @@ func subscriptionExtrasMap(e SubscriptionExtras) map[string]any {
 	return map[string]any{
 		keySubscriptionInfoNodes:      e.InfoNodes,
 		keySubscriptionProtocolPrefix: e.ProtocolPrefix,
+		keySubscriptionClashFakeIP:    e.ClashFakeIP,
 		keySubscriptionHostRewrites:   e.HostRewrites,
 	}
 }
@@ -125,6 +135,9 @@ func (s *Service) SetSubscriptionExtras(ctx context.Context, u SubscriptionExtra
 		}
 		if u.ProtocolPrefix != nil {
 			v.ProtocolPrefix = *u.ProtocolPrefix
+		}
+		if u.ClashFakeIP != nil {
+			v.ClashFakeIP = *u.ClashFakeIP
 		}
 		if u.HostRewrites != nil {
 			v.HostRewrites = rewrites

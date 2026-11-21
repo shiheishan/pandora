@@ -943,3 +943,9 @@
 - 用户定（同日）：开关全站一个（默认关，关=模板 A 不变）。仍待定：B 是否同时做 sing-box（倾向只做 Clash Meta）；A 是否加 AI 域名局部隔离；用户说「开工」前不动代码。
 - 用户定（同日）：B（fake-ip）只做 Clash Meta，sing-box 不做。仍待定：A 是否加 AI 域名局部隔离（未定前按「不加，A 完全不动」处理）；用户说「开工」前不动代码。
 - 用户定（同日）：A 不加 AI 域名局部隔离，A 完全不动。第二档范围已定：后台订阅模板页加全站开关（默认关）→ 开则 Clash Meta 给 fake-ip 模板 B，规则与策略组与 A 共用；sing-box 与其他格式不动。等用户说「开工」再动代码。
+
+## 2026-11-21 第二档实现（未发布，未推送）
+- 用户说「开工」后实现：订阅附加设置新增 `clash_fake_ip`（设置键 `subscription.clash_fake_ip`，全站一个、缺省关）；后台「订阅」页附加设置卡多一行开关；开启后 Clash Meta 订阅的 dns 段换成 fake-ip 写法（`render/clash_meta_fakeip.go`），其余与模板 A 共用；A 的输出与 golden 逐字不变（golden 未重生成，render/subscription/settings 全部 Go 测试 801 通过；前端 typecheck 与相关 vitest 通过）。
+- B 的写法：fake-ip-range 198.18.0.1/16；fake-ip-filter 放行局域网、时间同步、联网检测；nameserver 为境外 DoH（1.1.1.1、8.8.8.8，#节点选择）；nameserver-policy 把规则里全部 DIRECT 域名后缀走国内 DoH（#DIRECT）；节点域名仍走 proxy-server-nameserver。
+- 已验证：mihomo v1.19 `-t` 解析渲染出的 B 配置通过。未验证：真连（claude.ai、DNS 泄露页、国内直连站、首次解析延迟）、手机 App 异常（11-10 弃用 fake-ip 的原因）、`#节点选择` 在各内核的行为。未发布前开关缺省关，上线不改变任何现有订阅。
+- 回滚：撤销本提交并重新部署。下一步：用户确认后嵌入前端、单独发布，再用真实订阅验证并让用户开开关真机试。
