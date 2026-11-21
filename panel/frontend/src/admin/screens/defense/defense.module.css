@@ -263,6 +263,17 @@
   white-space: nowrap;
 }
 
+/* 来源 IP：点开来源画像 */
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--info);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
 .detail {
   display: flex;
   flex-direction: column;

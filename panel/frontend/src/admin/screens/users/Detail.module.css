@@ -17,6 +17,13 @@
   color: var(--text-3);
 }
 
+/* 完整 User-Agent：长串折行，不撑开表格 */
+.uaText {
+  font-size: 12px;
+  max-width: 420px;
+  overflow-wrap: anywhere;
+}
+
 .warn {
   color: var(--warn);
 }

@@ -54,12 +54,12 @@ type compileInputs struct {
 }
 
 func (e exemptionSet) prefixes() []netip.Prefix {
-	out := make([]netip.Prefix, 0, len(e.infra)+len(e.manual)+len(e.learned))
+	out := make([]netip.Prefix, 0, len(e.infra)+len(e.manual))
 	out = append(out, e.infra...)
 	for _, m := range e.manual {
 		out = append(out, m.Prefix)
 	}
-	return append(out, e.learned...)
+	return out
 }
 
 func (s *Service) gatherCompileInputs(ctx context.Context, now time.Time) (compileInputs, error) {
@@ -76,7 +76,7 @@ func (s *Service) gatherCompileInputs(ctx context.Context, now time.Time) (compi
 	if ok {
 		in.policyMode = pol.Mode
 	}
-	if in.exempt, err = s.loadExemptions(ctx, now, true); err != nil {
+	if in.exempt, err = s.loadExemptions(ctx, now); err != nil {
 		return in, err
 	}
 	gp, ok, err := s.repo.GetDefensePolicy(ctx, PolicyGreylist)

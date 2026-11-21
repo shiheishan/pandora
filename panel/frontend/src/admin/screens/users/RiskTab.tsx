@@ -249,7 +249,7 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
                     key: 'family',
                     header: '客户端',
                     hideOnMobile: true,
-                    render: (r) => clientFamilyLabel(r.family) || '—',
+                    render: (r) => <FetchClient family={r.family} ua={r.ua} />,
                   },
                   {
                     key: 'request',
@@ -261,7 +261,7 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
                   {
                     key: 'result',
                     header: '结果',
-                    render: (r) => <><span>{fetchResultLabel(r.result)}</span><div className="m-only">{clientFamilyLabel(r.family) || '—'}<RequestNumber id={r.request_id} /></div></>,
+                    render: (r) => <><span>{fetchResultLabel(r.result)}</span><div className="m-only"><FetchClient family={r.family} ua={r.ua} /><RequestNumber id={r.request_id} /></div></>,
                   },
                   {
                     key: 'at',
@@ -282,6 +282,18 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
         )
       }}
     </QueryView>
+  )
+}
+
+/** 订阅拉取的客户端：客户端系列写在上面，完整 User-Agent 写在下面（过长折行，悬停可看全文）。 */
+function FetchClient({ family, ua }: { family: string; ua: string }) {
+  const label = clientFamilyLabel(family) || '—'
+  if (!ua) return <>{label}</>
+  return (
+    <>
+      <div>{label}</div>
+      <div className={`${css.muted} ${css.uaText}`} title={ua}>{ua}</div>
+    </>
   )
 }
 

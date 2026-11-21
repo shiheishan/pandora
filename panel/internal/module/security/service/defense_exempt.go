@@ -1,9 +1,9 @@
 package service
 
-// 防御层的基础设施豁免（DEF-306）。来源有三种豁免，任何自动生成的处置规则都不得包含被豁免的地址：
+// 防御层的基础设施豁免（DEF-306）。来源有两种豁免，任何自动生成的处置规则都不得包含被豁免的地址：
 //   - infra   自家服务器（servers 表里的公网地址），实时推导，不入表；
-//   - manual  管理员登记的网段（自家中转、探针、合作机房；Komari 资产里的出口等），可带到期时间；
-//   - learned 机房类来源最近 7 天内认证成功过，自动豁免，不续期就过期（来源见 defense_replay.go 的认证来源记录）。
+//   - manual  管理员登记的网段（自家中转、探针、合作机房；Komari 资产里的出口等），可带到期时间。
+// 认证成功过的机房类来源不再自动豁免（2026-11-21 用户定）：要护着的真用户机房 IP 由管理员人工登记。
 // 规则编译（P4）必须经 FilterDenyPrefixes 过一遍：它把与任一豁免重叠的前缀整条剔掉并报告原因。
 
 import (
@@ -38,8 +38,6 @@ const (
 	ActionDefenseExemptionCreate = "node.defense_exemption.create"
 	ActionDefenseExemptionDelete = "node.defense_exemption.delete"
 
-	// DefenseLearnedExemptionTTL 是自学习豁免的有效期：最近一次认证成功起算，不续期就过期。
-	DefenseLearnedExemptionTTL = 7 * 24 * time.Hour
 	// DefenseExemptionMax 是同时有效的人工豁免条数上限（防名单失控）。
 	DefenseExemptionMax = 500
 	// DefenseExemptionNoteMax 是备注的最大字数。
@@ -55,9 +53,8 @@ const (
 type ExemptionSource string
 
 const (
-	ExemptManual  ExemptionSource = "manual"
-	ExemptInfra   ExemptionSource = "infra"
-	ExemptLearned ExemptionSource = "learned"
+	ExemptManual ExemptionSource = "manual"
+	ExemptInfra  ExemptionSource = "infra"
 )
 
 // Exemption 是一条人工豁免。
@@ -91,12 +88,11 @@ func sourcePrefix(a netip.Addr) netip.Prefix {
 
 // exemptionSet 是一次比对用的豁免快照。
 type exemptionSet struct {
-	manual  []Exemption
-	infra   []netip.Prefix
-	learned []netip.Prefix
+	manual []Exemption
+	infra  []netip.Prefix
 }
 
-// match 返回第一条与前缀重叠的豁免。优先级：infra、manual、learned。
+// match 返回第一条与前缀重叠的豁免。优先级：infra、manual。
 func (e exemptionSet) match(p netip.Prefix) (ExemptionSource, string, bool) {
 	for _, i := range e.infra {
 		if i.Overlaps(p) {
@@ -106,11 +102,6 @@ func (e exemptionSet) match(p netip.Prefix) (ExemptionSource, string, bool) {
 	for _, m := range e.manual {
 		if m.Prefix.Overlaps(p) {
 			return ExemptManual, m.Prefix.String(), true
-		}
-	}
-	for _, l := range e.learned {
-		if l.Overlaps(p) {
-			return ExemptLearned, "最近 7 天认证成功过", true
 		}
 	}
 	return "", "", false
@@ -129,8 +120,8 @@ func exemptionFromRow(r repo.ExemptionRow, now time.Time) (Exemption, bool) {
 	return ex, true
 }
 
-// loadExemptions 读当前有效的豁免。withLearned 为真时把最近 7 天认证成功过的机房类来源也算进去。
-func (s *Service) loadExemptions(ctx context.Context, now time.Time, withLearned bool) (exemptionSet, error) {
+// loadExemptions 读当前有效的豁免（自家服务器与有效的人工豁免）。
+func (s *Service) loadExemptions(ctx context.Context, now time.Time) (exemptionSet, error) {
 	var set exemptionSet
 	rows, err := s.repo.ListExemptions(ctx)
 	if err != nil {
@@ -148,28 +139,6 @@ func (s *Service) loadExemptions(ctx context.Context, now time.Time, withLearned
 	for _, a := range addrs {
 		if ip, err := netip.ParseAddr(a); err == nil {
 			set.infra = append(set.infra, sourcePrefix(ip))
-		}
-	}
-	if withLearned {
-		src, err := s.repo.ListAuthSources(ctx, now.Add(-DefenseLearnedExemptionTTL))
-		if err != nil {
-			return set, err
-		}
-		// 标成「自己的机器」的来源不享受自动豁免：标记不是豁免，别人借我们的机器作恶照样封（defense_own.go）
-		own, err := s.listOwnSources(ctx)
-		if err != nil {
-			return set, err
-		}
-		for _, r := range src {
-			if r.Kind != string(ipintel.KindDatacenter) {
-				continue
-			}
-			if ip, err := netip.ParseAddr(r.Source); err == nil {
-				p := sourcePrefix(ip)
-				if _, marked := ownMatch(own, p); !marked {
-					set.learned = append(set.learned, p)
-				}
-			}
 		}
 	}
 	return set, nil
@@ -362,10 +331,10 @@ type DroppedPrefix struct {
 	Reason string
 }
 
-// FilterDenyPrefixes 是规则编译的必经一步：候选的封禁前缀里只要与任何豁免（自家服务器、有效的人工豁免、最近 7 天认证成功过的来源）
+// FilterDenyPrefixes 是规则编译的必经一步：候选的封禁前缀里只要与任何豁免（自家服务器、有效的人工豁免）
 // 重叠，整条剔掉并返回原因；读豁免失败时返回错误，调用方必须放弃这次编译（宁可不封，不能带着不完整的豁免去封）。
 func (s *Service) FilterDenyPrefixes(ctx context.Context, candidates []netip.Prefix) (kept []netip.Prefix, dropped []DroppedPrefix, err error) {
-	set, err := s.loadExemptions(ctx, s.clock().UTC(), true)
+	set, err := s.loadExemptions(ctx, s.clock().UTC())
 	if err != nil {
 		return nil, nil, err
 	}

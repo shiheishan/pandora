@@ -156,8 +156,8 @@ func seedAuth(t *testing.T, svc *Service, ctx context.Context, src, kind, conf s
 	}
 }
 
-// 规则编译的必经一步：与自家服务器、有效的人工豁免、最近 7 天认证成功过的机房来源重叠的候选前缀整条剔掉；
-// 已到期的人工豁免、超过 7 天的自学习、非机房类来源不挡。
+// 规则编译的必经一步：与自家服务器、有效的人工豁免重叠的候选前缀整条剔掉；
+// 已到期的人工豁免不挡；认证成功过的机房来源不再自动豁免（2026-11-21 去掉），照样保留。
 func TestFilterDenyPrefixesPG(t *testing.T) {
 	svc, e, ctx, _ := newDefenseSettingsEnv(t)
 	now := svc.now()
@@ -168,9 +168,9 @@ func TestFilterDenyPrefixesPG(t *testing.T) {
 	}
 	e.mustExec(t, ctx, `INSERT INTO node_defense_exemptions (id, prefix, note, created_at, expires_at) VALUES (gen_random_uuid(), '192.0.2.0/24', '', ?, ?)`,
 		now.Add(-48*time.Hour), now.Add(-time.Hour)) // 已到期
-	seedAuth(t, svc, ctx, "100.64.1.1", "datacenter", "high", true, now.Add(-24*time.Hour))   // 近 7 天
+	seedAuth(t, svc, ctx, "100.64.1.1", "datacenter", "high", true, now.Add(-24*time.Hour))   // 近 7 天认证过：不豁免
 	seedAuth(t, svc, ctx, "100.64.2.2", "datacenter", "high", true, now.Add(-8*24*time.Hour)) // 超过 7 天
-	seedAuth(t, svc, ctx, "100.64.3.3", "scanner", "high", true, now.Add(-time.Hour))         // 扫描器不自动豁免
+	seedAuth(t, svc, ctx, "100.64.3.3", "scanner", "high", true, now.Add(-time.Hour))         // 扫描器
 
 	pfx := netip.MustParsePrefix
 	cands := []netip.Prefix{
@@ -180,9 +180,9 @@ func TestFilterDenyPrefixesPG(t *testing.T) {
 		pfx("203.0.113.55/32"),      // 在人工段内
 		pfx("203.0.0.0/16"),         // 包含人工段
 		pfx("192.0.2.9/32"),         // 人工豁免已到期
-		pfx("100.64.1.1/32"),        // 自学习，有效
-		pfx("100.64.1.0/28"),        // 包含自学习的来源
-		pfx("100.64.2.2/32"),        // 自学习，过期
+		pfx("100.64.1.1/32"),        // 近 7 天认证过的机房来源：不挡
+		pfx("100.64.1.0/28"),        // 包含它的前缀：不挡
+		pfx("100.64.2.2/32"),        // 超过 7 天
 		pfx("100.64.3.3/32"),        // 扫描器
 		pfx("100.65.0.0/16"),        // 无关
 	}
@@ -190,7 +190,7 @@ func TestFilterDenyPrefixesPG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantKept := map[string]bool{"192.0.2.9/32": true, "100.64.2.2/32": true, "100.64.3.3/32": true, "100.65.0.0/16": true}
+	wantKept := map[string]bool{"192.0.2.9/32": true, "100.64.1.1/32": true, "100.64.1.0/28": true, "100.64.2.2/32": true, "100.64.3.3/32": true, "100.65.0.0/16": true}
 	if len(kept) != len(wantKept) {
 		t.Fatalf("保留 %v，丢弃 %v", kept, dropped)
 	}
@@ -208,14 +208,14 @@ func TestFilterDenyPrefixesPG(t *testing.T) {
 	}
 	for p, want := range map[string]ExemptionSource{
 		"198.51.100.7/32": ExemptInfra, "198.51.100.0/24": ExemptInfra, "2001:db8:aaaa:1::/64": ExemptInfra,
-		"203.0.113.55/32": ExemptManual, "203.0.0.0/16": ExemptManual, "100.64.1.1/32": ExemptLearned, "100.64.1.0/28": ExemptLearned,
+		"203.0.113.55/32": ExemptManual, "203.0.0.0/16": ExemptManual,
 	} {
 		if srcOf[p] != want {
 			t.Errorf("%s 丢弃来源 %q，应为 %q", p, srcOf[p], want)
 		}
 	}
 	// 性质：保留下来的前缀和任何豁免都不重叠
-	set, err := svc.loadExemptions(ctx, now, true)
+	set, err := svc.loadExemptions(ctx, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +261,7 @@ func TestExemptionOverviewPG(t *testing.T) {
 	}
 }
 
-// 回放与门禁：没有观察期不通过；观察期满但还有未登记的国内机房来源不通过；自学习不算登记；登记（或自家服务器）后通过。
+// 回放与门禁：没有观察期不通过；观察期满但还有未登记的国内机房来源不通过；登记（或自家服务器）后通过。
 func TestDomesticDatacenterGatePG(t *testing.T) {
 	svc, e, ctx, _ := newDefenseSettingsEnv(t)
 	now := svc.now()
@@ -300,18 +300,17 @@ func TestDomesticDatacenterGatePG(t *testing.T) {
 	if rep.GateOK || rep.DomesticTotal != 2 || rep.Uncovered != 2 || rep.HighUncovered != 1 || rep.OverseasDatacenter != 1 || rep.ObservedDays != 40 {
 		t.Fatalf("回放读数不对：%+v", rep)
 	}
-	if rep.DomesticSources[0].Source != "100.64.1.1" || rep.DomesticSources[0].Exemption != ExemptLearned {
-		t.Fatalf("高置信度在前，且 7 天内认证过的显示自学习：%+v", rep.DomesticSources[0])
+	if rep.DomesticSources[0].Source != "100.64.1.1" || rep.DomesticSources[0].Exemption != "" {
+		t.Fatalf("高置信度在前，认证过也没有豁免：%+v", rep.DomesticSources[0])
 	}
-	// 只有把握高的会被封；自动豁免带到期时刻（最近一次认证 + 7 天）
-	if s0, s1 := rep.DomesticSources[0], rep.DomesticSources[1]; !s0.Blockable || s1.Blockable ||
-		s0.LearnedUntil == nil || !s0.LearnedUntil.Equal(s0.LastSeen.Add(DefenseLearnedExemptionTTL)) {
-		t.Fatalf("blockable / learned_until：%+v %+v", s0, s1)
+	// 只有把握高的会被封
+	if s0, s1 := rep.DomesticSources[0], rep.DomesticSources[1]; !s0.Blockable || s1.Blockable {
+		t.Fatalf("blockable：%+v %+v", s0, s1)
 	}
 
-	// 自学习只是运行期保护，不算有人看过：仍然不能通过
+	// 认证成功过但没人登记：不能通过
 	if ok, _, _ := gateOf(svc, ctx); ok {
-		t.Fatal("只有自学习豁免不能通过门禁")
+		t.Fatal("没登记的来源不能通过门禁")
 	}
 	// 人工登记其中一个：还差一个
 	if _, err := svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "100.64.1.0/30", Note: "验必填"}); err != nil {

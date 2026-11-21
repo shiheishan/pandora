@@ -272,7 +272,7 @@ async function revoke(ctx: MockContext): Promise<MockResult> {
   return { status: 204 }
 }
 
-const RISK_NAMES: Record<number, string> = { 1: '可以启用', 2: '注意', 3: '警告', 4: '危险' }
+const RISK_NAMES: Record<number, string> = { 1: '可以启用', 3: '警告', 4: '危险' }
 const RISK_CONFIRM_TEXT = '确认开启'
 
 /** 同 Go checkEnforceAck：1 级直接过；等级对不上 409；3 级起要原因；4 级还要确认语 */

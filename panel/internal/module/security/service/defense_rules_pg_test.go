@@ -610,8 +610,8 @@ func cloneForTest(s *Service) *Service {
 	return &Service{repo: s.repo, tx: s.tx, audit: s.audit, now: s.now, nodes: s.nodes, class: s.class}
 }
 
-// 规则包版本只随编译结果变：与现有规则无关的新「学到的豁免」来源不推进版本；豁免盖住了某条规则才推进。
-func TestPublishIgnoresUnrelatedLearnedExemptionPG(t *testing.T) {
+// 规则包版本只随编译结果变：认证成功过的来源不是豁免，新出现的来源不推进版本，也不挡住盖着它的规则；人工豁免盖住了规则才推进。
+func TestPublishIgnoresAuthSourcesPG(t *testing.T) {
 	svc, e, ctx, _ := newRulesEnv(t)
 	if _, err := svc.CreateDefenseRule(ctx, DefenseRuleInput{Prefix: "203.0.113.9", Level: 4, TTL: 12 * time.Hour, Note: "测试"}); err != nil {
 		t.Fatal(err)
@@ -623,11 +623,17 @@ func TestPublishIgnoresUnrelatedLearnedExemptionPG(t *testing.T) {
 	}
 	learn("198.51.100.7")
 	if res, err := svc.PublishDefenseRules(ctx); err != nil || res.Changed || res.Seq != info.Seq {
-		t.Fatalf("无关的学到豁免不该推进版本：%+v %v", res, err)
+		t.Fatalf("无关的认证来源不该推进版本：%+v %v", res, err)
 	}
 	learn("203.0.113.9")
+	if res, err := svc.PublishDefenseRules(ctx); err != nil || res.Changed || res.Seq != info.Seq {
+		t.Fatalf("认证成功过的来源不是豁免，盖着它的规则照发、版本不变：%+v %v", res, err)
+	}
+	if _, err := svc.CreateExemption(ctx, DefenseExemptionInput{Prefix: "203.0.113.0/24", Note: "人工登记"}); err != nil {
+		t.Fatal(err)
+	}
 	if res, err := svc.PublishDefenseRules(ctx); err != nil || !res.Changed || res.Seq != info.Seq+1 {
-		t.Fatalf("豁免盖住规则应推进版本：%+v %v", res, err)
+		t.Fatalf("人工豁免盖住规则应推进版本：%+v %v", res, err)
 	}
 	if b, _ := currentBundle(t, svc, ctx); len(b.Rules) != 0 {
 		t.Fatalf("被豁免的规则不该下发：%+v", b.Rules)

@@ -64,19 +64,17 @@ func TestSourcePrefixSameKeyAsDeviceKey(t *testing.T) {
 
 func TestExemptionSetMatchPriorityAndOverlap(t *testing.T) {
 	set := exemptionSet{
-		infra:   []netip.Prefix{netip.MustParsePrefix("198.51.100.7/32")},
-		manual:  []Exemption{{Prefix: netip.MustParsePrefix("203.0.113.0/24")}},
-		learned: []netip.Prefix{netip.MustParsePrefix("203.0.113.9/32"), netip.MustParsePrefix("192.0.2.1/32")},
+		infra:  []netip.Prefix{netip.MustParsePrefix("198.51.100.7/32")},
+		manual: []Exemption{{Prefix: netip.MustParsePrefix("203.0.113.0/24")}},
 	}
 	cases := []struct {
 		p    string
 		want ExemptionSource
 	}{
 		{"198.51.100.7/32", ExemptInfra},
-		{"203.0.113.9/32", ExemptManual}, // 人工优先于自学习
+		{"203.0.113.9/32", ExemptManual},
 		{"203.0.113.0/24", ExemptManual},
 		{"203.0.0.0/16", ExemptManual}, // 候选更宽，包含了豁免段：也算重叠
-		{"192.0.2.1/32", ExemptLearned},
 		{"192.0.2.2/32", ""},
 		{"2001:db8::/64", ""},
 	}

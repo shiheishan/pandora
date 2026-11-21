@@ -79,7 +79,7 @@ func jsonMap(t *testing.T, v any) map[string]any {
 func TestDefenseReplayEmptyShape(t *testing.T) {
 	m := jsonMap(t, replayFrom(service.ReplayReport{}))
 	poolExpectKeys(t, poolSortedKeys(m), "observed_since", "observed_days", "min_days", "domestic_total", "uncovered", "high_uncovered",
-		"overseas_datacenter", "own_marked", "high_no_exemption", "gate_ok", "gate_reasons", "risk_level", "sources")
+		"overseas_datacenter", "own_marked", "gate_ok", "gate_reasons", "risk_level", "sources")
 	for _, k := range []string{"gate_reasons", "sources"} {
 		if arr, ok := m[k].([]any); !ok || len(arr) != 0 {
 			t.Fatalf("%s 没有数据时应是 []：%v", k, m[k])
@@ -97,7 +97,7 @@ func TestDefenseReplayShape(t *testing.T) {
 		GateReasons: []string{"还有会被封的国内云厂商来源没有登记豁免，需要逐个确认"},
 		DomesticSources: []service.ReplaySource{
 			{Source: "2001:db8::", Class: ipintel.Class{Kind: ipintel.KindDatacenter, Confidence: ipintel.ConfHigh, Domestic: true, ASN: 45102, ASName: "ALIBABA-CN-NET", Country: "CN"},
-				FirstSeen: at, LastSeen: at, Hits: 5, Blockable: true, LearnedUntil: &at},
+				FirstSeen: at, LastSeen: at, Hits: 5, Blockable: true},
 			{Source: "203.0.113.7", Class: ipintel.Class{Kind: ipintel.KindDatacenter, Domestic: true}, FirstSeen: at, LastSeen: at, Hits: 1,
 				Exemption: service.ExemptManual, ExemptNote: "203.0.113.0/24"},
 		},
@@ -107,15 +107,15 @@ func TestDefenseReplayShape(t *testing.T) {
 	}
 	srcs := m["sources"].([]any)
 	first := srcs[0].(map[string]any)
-	poolExpectKeys(t, poolSortedKeys(first), "source", "class", "first_seen", "last_seen", "hits", "exemption", "exempt_note", "own_id", "own_note", "blockable", "learned_until")
+	poolExpectKeys(t, poolSortedKeys(first), "source", "class", "first_seen", "last_seen", "hits", "exemption", "exempt_note", "own_id", "own_note", "blockable")
 	if first["own_id"] != nil {
 		t.Fatalf("没标成自己的机器时 own_id 应为 null：%v", first)
 	}
-	if first["blockable"] != true || first["learned_until"] != "2026-10-12T08:00:00Z" {
-		t.Fatalf("会被封、自动豁免到期时刻：%v", first)
+	if first["blockable"] != true {
+		t.Fatalf("会被封：%v", first)
 	}
-	if second := srcs[1].(map[string]any); second["blockable"] != false || second["learned_until"] != nil {
-		t.Fatalf("不是自动豁免时 learned_until 应为 null：%v", second)
+	if second := srcs[1].(map[string]any); second["blockable"] != false {
+		t.Fatalf("把握不高的不在封禁范围：%v", second)
 	}
 	if first["source"] != "2001:db8::/64" || first["exemption"] != "" {
 		t.Fatalf("IPv6 来源应带 /64，没有豁免时是空串：%v", first)

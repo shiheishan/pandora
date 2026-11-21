@@ -226,7 +226,7 @@ export type DefenseSettings = z.output<typeof settingsResponse>
 // ---------------------------------------------------------------------------
 // 误判回放与豁免（node/handler/defense_exempt.go：replayResponse、exemptionsResponse）
 // ---------------------------------------------------------------------------
-export const EXEMPTION_KINDS = ['', 'manual', 'infra', 'learned'] as const
+export const EXEMPTION_KINDS = ['', 'manual', 'infra'] as const
 export type ExemptionKind = (typeof EXEMPTION_KINDS)[number]
 
 const replaySourceSchema = z.object({
@@ -244,8 +244,6 @@ const replaySourceSchema = z.object({
   own_note: z.string(),
   /** 「封国内机房」会不会封它（只封把握高的国内云厂商；把握中、低的不在封禁范围里） */
   blockable: z.boolean(),
-  /** 7 天自动豁免的到期时刻；不是自动豁免时为 null */
-  learned_until: z.string().nullable(),
 })
 export type ReplaySource = z.output<typeof replaySourceSchema>
 
@@ -255,17 +253,15 @@ export const replayResponse = z.object({
   observed_days: z.number().int(),
   min_days: z.number().int(),
   domestic_total: z.number().int(),
-  /** 还没被自家服务器或人工豁免覆盖的国内机房来源数（自学习不算）；high_uncovered 是其中会被封的 */
+  /** 还没被自家服务器或人工豁免覆盖的国内机房来源数；high_uncovered 是其中会被封的 */
   uncovered: z.number().int(),
   high_uncovered: z.number().int(),
   overseas_datacenter: z.number().int(),
   /** 标成「自己的机器」的来源数（看过了，但不是豁免） */
   own_marked: z.number().int(),
-  /** 会被封、又连 7 天自动豁免都没有的来源数，决定风险等级 */
-  high_no_exemption: z.number().int(),
   gate_ok: z.boolean(),
   gate_reasons: z.array(z.string()),
-  /** 手动切到强制执行的风险等级：1 可以启用、2 注意、3 警告、4 危险 */
+  /** 手动切到强制执行的风险等级：1 可以启用、3 警告、4 危险 */
   risk_level: z.number().int(),
   sources: z.array(replaySourceSchema),
 })

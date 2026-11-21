@@ -13,7 +13,6 @@ const MAX_LIFE_MS = 366 * 86_400_000
 const MAX_MANUAL = 500
 const MAX_OWN = 500
 const NOTE_MAX = 200
-const LEARNED_TTL_MS = 7 * 86_400_000
 
 const err = (status: number, code: string, message: string, fields?: Record<string, string>): MockResult => ({ status, body: { error: { code, message, ...(fields ? { fields } : {}) } } })
 
@@ -156,11 +155,10 @@ export const own: Own[] = [{ id: randomUUID(), prefix: '198.51.100.64/26', note:
 /** 同 Go CreateOwnSource：宽窄、公网规则同豁免，文案换成标记的说法 */
 const ownPrefixMsg = (msg: string): string => msg.replaceAll('，豁免范围太大等于关掉策略', '').replaceAll('豁免', '标记')
 
-/** 同 Go riskOf：1 可以启用、2 注意、3 警告、4 危险；只看会被封的来源（high_*） */
-function riskOf(r: { observed_days: number; observed: boolean; high_uncovered: number; high_no_exemption: number }): number {
-  if (r.high_no_exemption > 0) return 4
+/** 同 Go riskOf：1 可以启用、3 警告、4 危险；只看会被封的来源（high_*） */
+function riskOf(r: { observed_days: number; observed: boolean; high_uncovered: number }): number {
+  if (r.high_uncovered > 0) return 4
   if (!r.observed || r.observed_days < MIN_DAYS) return 3
-  if (r.high_uncovered > 0) return 2
   return 1
 }
 
@@ -187,7 +185,6 @@ function seenSources(): Seen[] {
     { source: '192.0.2.77', hits: 95, lastMin: 190, cls: dc('medium', 136958, 'UNICOM-GUANGZHOU-IDC China Unicom Guangdong IP network', ['asn_word:IDC']) },
     { source: '203.0.113.40', hits: 38, lastMin: 3 * 60, cls: dc('medium', 4837, 'CHINA169-IDC-BJ China Unicom Beijing', ['asn_word:IDC']) },
     { source: '2001:db8:77::/64', hits: 9, lastMin: 9 * 1440, cls: dc('high', 45090, 'TENCENT-NET-AP-CN', ['asn_vendor:TENCENT']) },
-    // 只认证过一次、5 天半前：自动豁免还剩 1.5 天，开启前要提醒
     { source: '198.51.100.150', hits: 1, lastMin: 5.5 * 1440, cls: dc('high', 37963, 'ALIBABA-CN-NET Hangzhou Alibaba Advertising Co.,Ltd.', ['asn_vendor:ALIBABA']) },
   ]
 }
@@ -204,25 +201,22 @@ export function replay() {
     const srv = infra.find((i) => overlaps(i, p))
     const man = manualPrefixes.find((m) => overlaps(m, p))
     const strict = srv ? ('infra' as const) : man ? ('manual' as const) : ''
-    // 自己的机器：不是豁免，自动豁免也不护着它（同 Go loadExemptions 剔掉与标记重叠的 learned）
+    // 自己的机器：只是标记，不是豁免
     const mark = strict ? undefined : marks.find((m) => overlaps(m.p, p))?.o
-    const learned = !strict && !mark && s.lastMin * 60_000 <= LEARNED_TTL_MS
     return {
       strict,
       mark,
-      learned,
       row: {
         source: s.source,
         class: s.cls,
         first_seen: new Date(now - (OBSERVED_DAYS - 1) * 86400_000).toISOString(),
         last_seen: new Date(now - s.lastMin * 60_000).toISOString(),
         hits: s.hits,
-        exemption: strict || (learned ? 'learned' : ''),
-        exempt_note: srv ? `自家服务器 ${text(srv).split('/')[0]}` : man ? text(man) : learned ? '最近 7 天认证成功过' : '',
+        exemption: strict,
+        exempt_note: srv ? `自家服务器 ${text(srv).split('/')[0]}` : man ? text(man) : '',
         own_id: mark ? mark.id : null,
         own_note: mark ? mark.note : '',
         blockable: policyBlocks(s.cls),
-        learned_until: learned ? new Date(now - s.lastMin * 60_000 + LEARNED_TTL_MS).toISOString() : null,
       },
     }
   })
@@ -234,7 +228,7 @@ export function replay() {
   const reasons: string[] = []
   if (OBSERVED_DAYS < MIN_DAYS) reasons.push('观察期不足 30 天')
   if (blockable.length > 0) reasons.push('还有会被封的国内云厂商来源没有登记豁免，需要逐个确认')
-  const counts = { high_uncovered: blockable.length, high_no_exemption: blockable.filter((e) => !e.learned).length }
+  const counts = { high_uncovered: blockable.length }
   return {
     observed_since: new Date(now - OBSERVED_DAYS * 86400_000).toISOString(),
     observed_days: OBSERVED_DAYS,
@@ -244,7 +238,6 @@ export function replay() {
     high_uncovered: counts.high_uncovered,
     overseas_datacenter: 4,
     own_marked: src.filter((e) => e.mark).length,
-    high_no_exemption: counts.high_no_exemption,
     risk_level: riskOf({ observed: true, observed_days: OBSERVED_DAYS, ...counts }),
     gate_ok: reasons.length === 0,
     gate_reasons: reasons,

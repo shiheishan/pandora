@@ -96,18 +96,19 @@ func TestDefenseStatementCountsPG(t *testing.T) {
 	sqlOf("greyStatus", func(c context.Context) error { _, err := sec.GreylistStatus(c); return err })
 	// 搬家前（182c5fd24，同样的数据与调用，2026-11-12 量）与现在：不同的只有三项，多出的都是向 node 取服务器 / 权限组事实的往返，
 	// 不在心跳上。settingsFor 在建流对齐与开关下发时每台服务器读一次（读服务器挂的池），总览与规则页总览只在后台打开时读。
-	// 「自己的机器」标记（80e602c95）之后，带自动豁免装载豁免、豁免总览、误判回放都多读一次登记的自家来源（listOwnSources），
+	// 「自己的机器」标记（80e602c95）之后，豁免总览、误判回放多读一次登记的自家来源（listOwnSources），
 	// 下面标「自家来源」的就是它；只在后台与每分钟的发布任务上，不在心跳上。
+	// 2026-11-21 去掉 7 天自动豁免：装载豁免不再读认证来源与自家来源，发布少 2 条 SQL（publish1 14、publish2 11）。
 	want := map[string]int64{
 		"ingest": 3, "current": 1, "rules": 1, "settings": 1,
-		"publish1":    18, // 原 16：+2 自家来源
-		"publish2":    15, // 原 13：+2 自家来源
+		"publish1":    14, // 原 16：+2 自家来源，去自动豁免后 −4
+		"publish2":    11, // 原 13：+2 自家来源，去自动豁免后 −4
 		"exemptions":  3,  // 原 2：+1 自家来源
 		"groups":      1,  // 这份数据没有分组覆盖；有覆盖时 +1 向 node 取权限组名（原来连表在同一条里）
 		"userDefense": 12, "decide": 3, "scanners": 1, "alerts": 0, "rollup": 1, "greyStatus": 7,
 		"settingsFor":   2,  // 原 1：+1 向 node 取这台服务器与它挂的权限组
 		"overview":      31, // 原 29：+1 服务器名，+1 服务器与权限组（这份数据的入站不是节点 id，不取节点名；是的话再 +1）
-		"rulesOverview": 20, // 原 17：+1 服务器名，+2 自家来源
+		"rulesOverview": 18, // 原 17：+1 服务器名，+2 自家来源，去自动豁免后 −2
 	}
 	for k, w := range want {
 		if got[k] != w {

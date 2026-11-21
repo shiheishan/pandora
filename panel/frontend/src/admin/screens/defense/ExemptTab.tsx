@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { useApi } from '../../../shell/runtime'
 import { formatCount, formatDateTime, relativeTime } from '../../../core/format'
 import { Button, Card, Input, Modal, QueryView, Select, StatStrip, Table, Tag, useToast, type TableColumn } from '../../../ui'
-import { Callout, useNow } from '../../kit'
+import { Callout } from '../../kit'
+import { ProfileDrawer, type ProfileTarget } from '../guard/ProfileDrawer'
 import {
   EXPIRY_OPTIONS,
   NOTE_MAX,
@@ -16,9 +17,6 @@ import {
   observedText,
   prefixOfSource,
   riskView,
-  EXPIRING_SOON_DAYS,
-  expiringLearned,
-  expiringText,
   sourceTag,
   type ExemptionForm,
 } from './exempt'
@@ -39,6 +37,7 @@ export function ExemptTab() {
   const list = useExemptions()
   const [adding, setAdding] = useState<Adding>(null)
   const [removing, setRemoving] = useState<Removal>(null)
+  const [profile, setProfile] = useState<ProfileTarget | null>(null)
   return (
     <div className={css.stack}>
       <Callout>
@@ -48,6 +47,7 @@ export function ExemptTab() {
         {(r) => (
           <ReplayCard
             r={r}
+            onProfile={(source) => setProfile({ kind: 'ip', key: source.replace(/\/\d+$/, '') })}
             onExempt={(source) => setAdding({ kind: 'exempt', prefix: prefixOfSource(source) })}
             onMark={(source) => setAdding({ kind: 'own', prefix: prefixOfSource(source) })}
             onUnmark={(s) => s.own_id !== null && setRemoving({ kind: 'own', id: s.own_id, label: s.source })}
@@ -68,24 +68,26 @@ export function ExemptTab() {
       {adding?.kind === 'exempt' && <AddModal key={adding.prefix} initialPrefix={adding.prefix} onClose={() => setAdding(null)} />}
       {adding?.kind === 'own' && <OwnModal key={adding.prefix} initialPrefix={adding.prefix} onClose={() => setAdding(null)} />}
       <RemoveModal target={removing} onClose={() => setRemoving(null)} />
+      <ProfileDrawer start={profile} onClose={() => setProfile(null)} />
     </div>
   )
 }
 
 function ReplayCard({
   r,
+  onProfile,
   onExempt,
   onMark,
   onUnmark,
 }: {
   r: ReplayReport
+  onProfile: (source: string) => void
   onExempt: (source: string) => void
   onMark: (source: string) => void
   onUnmark: (s: ReplaySource) => void
 }) {
   const gate = gateSummary(r)
   const view = riskView(r.risk_level)
-  const expiring = expiringLearned(r.sources, useNow())
   return (
     <>
       <StatStrip
@@ -109,11 +111,6 @@ function ReplayCard({
               {view.body}
               {r.own_marked > 0 && ` 另有 ${formatCount(r.own_marked)} 个来源标成了自己的机器：不算还没登记，但照样会封。`}
             </span>
-            {expiring.length > 0 && (
-              <span className={css.noteWarn}>
-                自动豁免 {EXPIRING_SOON_DAYS} 天内到期：{expiringText(expiring)}。开启后它们到期再来会在认证前被丢、没法再续上，是真用户的话先登记或标记。
-              </span>
-            )}
             {r.gate_reasons.length > 0 && (
               <ul className={css.reasons}>
                 {r.gate_reasons.map((t) => (
@@ -124,7 +121,7 @@ function ReplayCard({
           </div>
         }
       >
-        <ReplayTable rows={r.sources} onExempt={onExempt} onMark={onMark} onUnmark={onUnmark} />
+        <ReplayTable rows={r.sources} onProfile={onProfile} onExempt={onExempt} onMark={onMark} onUnmark={onUnmark} />
       </Card>
     </>
   )
@@ -132,11 +129,13 @@ function ReplayCard({
 
 function ReplayTable({
   rows,
+  onProfile,
   onExempt,
   onMark,
   onUnmark,
 }: {
   rows: ReplaySource[]
+  onProfile: (source: string) => void
   onExempt: (source: string) => void
   onMark: (source: string) => void
   onUnmark: (s: ReplaySource) => void
@@ -150,7 +149,9 @@ function ReplayTable({
         const tag = sourceTag(s)
         return (
           <>
-            {s.source}
+            <button type="button" className={css.link} title="查看这个来源的账号与拉取" onClick={() => onProfile(s.source)}>
+              {s.source}
+            </button>
             <span className={css.mobileKind}>
               <Tag tone={tag.tone}>{tag.label}</Tag>
             </span>
@@ -288,7 +289,7 @@ function ExemptionCard({
       <Card
         flush
         title="自己的机器"
-        subtitle="只是标记、不是豁免：封国内机房照样会封，自动豁免也不护着；回放里不再算“还没登记”"
+        subtitle="只是标记、不是豁免：封国内机房照样会封；回放里不再算“还没登记”"
         extra={
           <Button size="sm" variant="outline" onClick={onMark}>
             新增标记
@@ -422,7 +423,7 @@ function OwnModal({ initialPrefix, onClose }: { initialPrefix: string; onClose: 
       onClose={onClose}
       eyebrow="改动进审计"
       title="标成自己的机器"
-      subtitle="只是标记、不是豁免：封国内机房照样会封它，自动豁免也不护着它"
+      subtitle="只是标记、不是豁免：封国内机房照样会封它"
       size={480}
       dismissible={!busy}
       actions={
@@ -463,7 +464,7 @@ const REMOVAL_TEXT = {
   },
   own: {
     title: '取消“自己的机器”标记？',
-    desc: '取消后，这个网段里认证成功过的来源重新算作“还没登记”，开启“封国内机房”的风险等级可能升高；7 天内认证过的来源重新享受自动豁免。',
+    desc: '取消后，这个网段里认证成功过的来源重新算作“还没登记”，开启“封国内机房”的风险等级可能升高。',
     action: '取消标记',
     done: '已取消标记',
     path: 'v1/node-defense/own-sources',

@@ -36,18 +36,9 @@ describe('mock api · admin node defense replay and exemptions', () => {
     expect(r.sources.every((s) => s.blockable === (s.class.confidence === 'high'))).toBe(true)
     const open = r.sources.filter((s) => !strict(s.exemption) && s.own_id === null)
     expect(r.high_uncovered).toBe(open.filter((s) => s.blockable).length)
-    expect(r.high_no_exemption).toBe(open.filter((s) => s.blockable && s.exemption === '').length)
     expect(r.gate_reasons).toContain('还有会被封的国内云厂商来源没有登记豁免，需要逐个确认')
-    // 风险等级同 Go riskOf：种子里有把握高、过了 7 天的来源 → 4 级
+    // 风险等级同 Go riskOf：种子里有把握高、没登记的来源 → 4 级
     expect(r.risk_level).toBe(4)
-    // 自动豁免带到期时刻（最近一次认证 + 7 天），其余为 null
-    for (const s of r.sources) {
-      if (s.exemption === 'learned') expect(Date.parse(s.learned_until!) - Date.parse(s.last_seen)).toBe(7 * 86400_000)
-      else expect(s.learned_until).toBeNull()
-    }
-    // 种子里那个只认证过一次的阿里云来源：自动豁免还剩约 1.5 天
-    const soon = r.sources.find((s) => s.source === '198.51.100.150')!
-    expect((Date.parse(soon.learned_until!) - Date.now()) / 86400_000).toBeCloseTo(1.5, 1)
   })
 
   it('marks own machines without exempting them: no longer uncovered, lose the 7-day exemption, risk drops', async () => {
@@ -60,14 +51,8 @@ describe('mock api · admin node defense replay and exemptions', () => {
     const o = ownSourceSchema.parse(await json(res))
     expect(o.note).toBe('自家中转')
     const after = replayResponse.parse(await json(await call('GET', '/v1/node-defense/replay')))
-    expect(after).toMatchObject({ own_marked: before.own_marked + 1, uncovered: before.uncovered - 1, high_no_exemption: 0, risk_level: 3 })
+    expect(after).toMatchObject({ own_marked: before.own_marked + 1, uncovered: before.uncovered - 1 })
     expect(after.sources.find((s) => s.source === bare.source)).toMatchObject({ own_id: o.id, own_note: '自家中转', exemption: '' })
-    // 7 天内认证过的来源标上以后，自动豁免也没了
-    const learned = after.sources.find((s) => s.exemption === 'learned')!
-    expect((await mark({ prefix: learned.source.includes('/') ? learned.source : `${learned.source}/32` }, 'o-2')).status).toBe(201)
-    const again = replayResponse.parse(await json(await call('GET', '/v1/node-defense/replay')))
-    expect(again.sources.find((s) => s.source === learned.source)).toMatchObject({ exemption: '' })
-    expect(again.sources.find((s) => s.source === learned.source)?.own_id).not.toBeNull()
     // 列表带上标记；重复、太宽、多余字段照 Go
     const l = exemptionsResponse.parse(await json(await call('GET', '/v1/node-defense/exemptions')))
     expect(l.own.some((x) => x.id === o.id)).toBe(true)
