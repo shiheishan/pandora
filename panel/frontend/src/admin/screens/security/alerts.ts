@@ -55,6 +55,38 @@ export function alertMeta(a: Pick<AdminAlert, 'source' | 'server' | 'hits'>): st
   return parts.join(' · ')
 }
 
+export interface AlertGroup {
+  /** 组里最近的一条，卡片正文取它 */
+  latest: AdminAlert
+  /** 组内全部告警（新到旧） */
+  items: AdminAlert[]
+  /** 组内还没确认的 id */
+  openIds: string[]
+  /** 组内最早一次触发 */
+  firstAt: string
+}
+
+/**
+ * 同来源、同标题、同节点的告警折成一组（列表按时间新到旧，组按最近一条的先后排）。
+ * 后端每次触发都落一条，同一个问题持续时一分钟一条，一条条列出来会淹掉别的告警。
+ */
+export function groupAlerts(list: readonly AdminAlert[]): AlertGroup[] {
+  const groups = new Map<string, AlertGroup>()
+  for (const a of list) {
+    const key = `${a.source}\u0000${a.title}\u0000${a.server}`
+    const g = groups.get(key)
+    if (!g) {
+      groups.set(key, { latest: a, items: [a], openIds: a.acked_at == null ? [a.id] : [], firstAt: a.first_at })
+      continue
+    }
+    g.items.push(a)
+    if (a.acked_at == null) g.openIds.push(a.id)
+    if (a.first_at < g.firstAt) g.firstAt = a.first_at
+    if (a.last_at > g.latest.last_at) g.latest = a
+  }
+  return [...groups.values()]
+}
+
 /**
  * 告警的「溯源」链接：后端只给 account=<用户 id> 或 ip=<地址>（notify 的 traceOf），这里再按同样两种形状认一遍，
  * 认不出就不给链接，免得把别的东西拼进地址。

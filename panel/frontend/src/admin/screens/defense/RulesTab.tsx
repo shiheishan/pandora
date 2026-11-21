@@ -5,7 +5,7 @@ import { Callout } from '../../kit'
 import { gateSummary } from './exempt'
 import { nodeModeLabel } from './logic'
 import { useRules } from './queries'
-import { ConfirmRuleModal, GreylistModal, PolicyModal, RevokeRuleModal, RuleModal } from './RulesModals'
+import { ConfirmRuleModal, GreylistModal, PolicyModal, RejectAllModal, RevokeRuleModal, RuleModal } from './RulesModals'
 import {
   LEVEL_LABEL,
   STATUS_LABEL,
@@ -27,7 +27,7 @@ import {
 import type { DefenseRule, GreyList, Greylist, RulesBundle, RulesNode, RulesOverview } from './schemas'
 import css from './defense.module.css'
 
-type Dialog = { kind: 'add' } | { kind: 'policy' } | { kind: 'greylist' } | { kind: 'confirm'; rule: DefenseRule } | { kind: 'revoke'; rule: DefenseRule } | null
+type Dialog = { kind: 'add' } | { kind: 'policy' } | { kind: 'greylist' } | { kind: 'confirm'; rule: DefenseRule } | { kind: 'revoke'; rule: DefenseRule } | { kind: 'rejectAll'; rules: DefenseRule[] } | null
 
 export function RulesTab() {
   const rules = useRules()
@@ -44,6 +44,7 @@ export function RulesTab() {
       {dialog?.kind === 'add' && <RuleModal onClose={close} />}
       {dialog?.kind === 'confirm' && <ConfirmRuleModal rule={dialog.rule} onClose={close} />}
       {dialog?.kind === 'revoke' && <RevokeRuleModal rule={dialog.rule} onClose={close} />}
+      {dialog?.kind === 'rejectAll' && <RejectAllModal rules={dialog.rules} onClose={close} />}
       {dialog?.kind === 'policy' && rules.data && <PolicyModal policy={rules.data.policy} onClose={close} />}
       {dialog?.kind === 'greylist' && rules.data && <GreylistModal mode={rules.data.greylist.mode} onClose={close} />}
     </div>
@@ -68,7 +69,7 @@ function RulesBody({ v, onDialog }: { v: RulesOverview; onDialog: (d: Dialog) =>
       />
       <PolicyCard v={v} onEdit={() => onDialog({ kind: 'policy' })} />
       <GreylistCard g={v.greylist} onEdit={() => onDialog({ kind: 'greylist' })} />
-      {pending.length > 0 && <PendingCard rows={pending} onConfirm={(rule) => onDialog({ kind: 'confirm', rule })} onRevoke={(rule) => onDialog({ kind: 'revoke', rule })} />}
+      {pending.length > 0 && <PendingCard rows={pending} onConfirm={(rule) => onDialog({ kind: 'confirm', rule })} onRevoke={(rule) => onDialog({ kind: 'revoke', rule })} onRejectAll={() => onDialog({ kind: 'rejectAll', rules: pending })} />}
       <RuleCard rows={others} onAdd={() => onDialog({ kind: 'add' })} onRevoke={(rule) => onDialog({ kind: 'revoke', rule })} />
       <NodesCard nodes={v.nodes} bundle={v.bundle} />
     </>
@@ -158,7 +159,7 @@ function GreylistCard({ g, onEdit }: { g: Greylist; onEdit: () => void }) {
   )
 }
 
-function PendingCard({ rows, onConfirm, onRevoke }: { rows: DefenseRule[]; onConfirm: (r: DefenseRule) => void; onRevoke: (r: DefenseRule) => void }) {
+function PendingCard({ rows, onConfirm, onRevoke, onRejectAll }: { rows: DefenseRule[]; onConfirm: (r: DefenseRule) => void; onRevoke: (r: DefenseRule) => void; onRejectAll: () => void }) {
   const columns: TableColumn<DefenseRule>[] = [
     {
       key: 'prefix',
@@ -191,7 +192,17 @@ function PendingCard({ rows, onConfirm, onRevoke }: { rows: DefenseRule[]; onCon
     },
   ]
   return (
-    <Card flush title="待确认的 L5 提议" subtitle="反复被封的来源，系统只提议、不自动长期封禁；确认后才下发" extra={<Tag tone="warn">{rows.length} 条</Tag>}>
+    <Card flush title="待确认的 L5 提议" subtitle="反复被封的来源，系统只提议、不自动长期封禁；确认后才下发" extra={
+        <>
+          <Tag tone="warn">{rows.length} 条</Tag>{' '}
+          {rows.length > 1 && (
+            <Button size="sm" variant="outline" onClick={onRejectAll}>
+              全部驳回
+            </Button>
+          )}
+        </>
+      }
+    >
       <Table columns={columns} rows={rows} rowKey={(r) => String(r.id)} label="待确认的提议" empty="没有待确认的提议" />
     </Card>
   )

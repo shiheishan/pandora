@@ -241,6 +241,74 @@ export function RevokeRuleModal({ rule, onClose }: { rule: DefenseRule; onClose:
   )
 }
 
+/**
+ * 一次驳回全部待确认的提议：只做驳回、不提供批量确认——长期封禁必须有人看过证据。
+ * 后端没有批量接口，逐条发（每条自己的幂等键）；驳回的来源再次达到阈值时系统会重新提议。
+ */
+export function RejectAllModal({ rules, onClose }: { rules: DefenseRule[]; onClose: () => void }) {
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const invalidate = useInvalidateDefense()
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const run = async () => {
+    const built = buildWriteReason(note)
+    if (!built.ok) return setError(built.error)
+    setBusy(true)
+    let done = 0
+    try {
+      for (const r of rules) {
+        await api.delete(`v1/node-defense/rules/${r.id}`, noContent, { body: { note: built.note }, idempotencyKey: crypto.randomUUID() })
+        done += 1
+      }
+      toast(`已驳回 ${done} 条提议`)
+      onClose()
+    } catch (e) {
+      if (done > 0) toast(`已驳回 ${done} 条，其余没成功`)
+      fail(e)
+    } finally {
+      setBusy(false)
+      void invalidate()
+    }
+  }
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      eyebrow="敏感操作"
+      title={`驳回全部 ${rules.length} 条提议？`}
+      size={480}
+      actions={
+        <>
+          <Button size="dialog" onClick={onClose}>
+            取消
+          </Button>
+          <Button size="dialog" variant="danger" busy={busy} onClick={() => void run()}>
+            全部驳回
+          </Button>
+        </>
+      }
+    >
+      <div className={css.form}>
+        <div className={css.rowDesc}>驳回后都不会生效；这些来源再次达到阈值时系统会重新提议。想封哪几个，请先逐条「确认」，再来驳回其余的。</div>
+        <Input
+          label="原因"
+          placeholder="为什么驳回"
+          value={note}
+          error={error}
+          hint={`选填，最多 ${NOTE_MAX} 字；会进审计`}
+          onChange={(e) => {
+            setNote(e.target.value)
+            setError('')
+          }}
+        />
+      </div>
+    </Modal>
+  )
+}
+
 /** 改「国内机房」策略的模式：原因选填；切到强制执行按误判回放的风险等级确认（门禁没过也能开） */
 export function PolicyModal({ policy, onClose }: { policy: DefensePolicy; onClose: () => void }) {
   return <PolicyDialog title="修改国内机房策略" mode={policy.mode} gate={policy} onClose={onClose} />

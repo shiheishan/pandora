@@ -39,6 +39,20 @@ export function useAckAlert() {
   })
 }
 
+/** 一组同类告警一起确认：逐条发（后端没有批量接口），每次最多 10 条并发 */
+export function useAckAlertGroup() {
+  const api = useApi()
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (ids: readonly string[]) => {
+      for (let i = 0; i < ids.length; i += 10) {
+        await Promise.all(ids.slice(i, i + 10).map((id) => api.post(`v1/alerts/${encodeURIComponent(id)}/ack`, alertSchema)))
+      }
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: ALERTS_KEY }),
+  })
+}
+
 export function useAckAllAlerts() {
   const api = useApi()
   const client = useQueryClient()
