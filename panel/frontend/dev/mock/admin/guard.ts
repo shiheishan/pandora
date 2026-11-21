@@ -347,7 +347,9 @@ export const guard: MockModule = {
       if (Object.keys(fields).length > 0 || !ip) return ctx.fail(422, 'validation_failed', '请求参数不合法', fields)
       const exists = rules.some((r) => r.kind === 'ip' && r.action === action && r.scope === scope && r.value === ip)
       if (!exists) {
-        const expiresAt = expMin > 0 ? new Date(Date.now() + expMin * 60_000).toISOString() : null
+        // 走到这里 fields 为空，expMin 已校验过是整数；这里再收窄一次类型
+        const minutes = typeof expMin === 'number' ? expMin : 0
+        const expiresAt = minutes > 0 ? new Date(Date.now() + minutes * 60_000).toISOString() : null
         rules.push({ id: randomUUID(), kind: 'ip', action: action as Rule['action'], scope: scope as Rule['scope'], value: ip, note: String(body.note ?? '').trim(), created_at: new Date().toISOString(), expires_at: expiresAt, source: 'manual' })
         recordAdminAudit(ctx, { action: 'guard.rule_add', resource_type: 'guard_rule', resource_id: null, reason: String(body.reason ?? '').trim() })
       }
