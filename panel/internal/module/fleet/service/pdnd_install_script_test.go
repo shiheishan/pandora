@@ -464,6 +464,9 @@ func TestPackagedUpgradeUnitsContract(t *testing.T) {
 	for _, want := range []string{
 		"StartLimitIntervalSec=300",
 		"StartLimitBurst=10",
+		"Nice=-10",
+		"CPUWeight=200",
+		"OOMScoreAdjust=-500",
 	} {
 		if !strings.Contains(mainUnitContent, want) {
 			t.Errorf("主 service 单元缺少 %q", want)

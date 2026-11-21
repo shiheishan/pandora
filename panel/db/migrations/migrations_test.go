@@ -293,3 +293,60 @@ func TestServerInstancesBackfill(t *testing.T) {
 		}
 	}
 }
+
+// 00164 节点限速列：Up 后可空、拒 0 与超上限；Down 能退回（列与约束都消失），再 Up 回来。
+func TestNodeSpeedLimitMigration(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	if err := Up(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	source, err := files.ReadFile("00164_node_speed_limit.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(string(source), "-- +goose Down")
+	if !ok {
+		t.Fatal("missing down migration")
+	}
+	transaction, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = transaction.Rollback() }()
+
+	count := func(q string) int {
+		var n int
+		if err := transaction.QueryRowContext(ctx, q).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	const colQ = `SELECT count(*) FROM information_schema.columns WHERE table_name = 'nodes' AND column_name = 'speed_limit_kbps'`
+	const conQ = `SELECT count(*) FROM pg_constraint WHERE conname = 'nodes_speed_limit_range'`
+	if count(colQ) != 1 || count(conQ) != 1 {
+		t.Fatal("Up 后应有列与约束")
+	}
+	// 约束口径：NULL 与 1..10000000 合法，0、负数、超上限不合法（只验表达式，不造节点行）
+	var def string
+	if err := transaction.QueryRowContext(ctx, `SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'nodes_speed_limit_range'`).Scan(&def); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"speed_limit_kbps", "10000000"} {
+		if !strings.Contains(def, want) {
+			t.Fatalf("约束定义 %q 缺少 %q", def, want)
+		}
+	}
+	if _, err := transaction.ExecContext(ctx, down); err != nil {
+		t.Fatalf("down: %v", err)
+	}
+	if count(colQ) != 0 || count(conQ) != 0 {
+		t.Fatal("Down 后列与约束应消失")
+	}
+	if _, err := transaction.ExecContext(ctx, up); err != nil {
+		t.Fatalf("再次 up: %v", err)
+	}
+	if count(colQ) != 1 || count(conQ) != 1 {
+		t.Fatal("再次 Up 后应有列与约束")
+	}
+}
