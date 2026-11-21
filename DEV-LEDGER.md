@@ -949,3 +949,9 @@
 - B 的写法：fake-ip-range 198.18.0.1/16；fake-ip-filter 放行局域网、时间同步、联网检测；nameserver 为境外 DoH（1.1.1.1、8.8.8.8，#节点选择）；nameserver-policy 把规则里全部 DIRECT 域名后缀走国内 DoH（#DIRECT）；节点域名仍走 proxy-server-nameserver。
 - 已验证：mihomo v1.19 `-t` 解析渲染出的 B 配置通过。未验证：真连（claude.ai、DNS 泄露页、国内直连站、首次解析延迟）、手机 App 异常（11-10 弃用 fake-ip 的原因）、`#节点选择` 在各内核的行为。未发布前开关缺省关，上线不改变任何现有订阅。
 - 回滚：撤销本提交并重新部署。下一步：用户确认后嵌入前端、单独发布，再用真实订阅验证并让用户开开关真机试。
+
+## 2026-11-21 第二档发布（fake-ip 模板与全站开关）
+- 已部署：二进制 `71f027f353edcad5`（提交 `81a31b61`，无迁移，库 164，回滚件 `/opt/pandora/bin/pandora.prev` 为 `a01647d0…`）；deploy.sh 退出 0，serve/worker active，应用日志新增 error 0。
+- 业务验证：真实订阅 Clash Meta 200（57261 字节）、sing-box 200、Surge 200，Anthropic 规则仍在（开关缺省关，输出走模板 A）。
+- 未验证：开关打开后的真连（claude.ai、DNS 泄露页、国内直连、首次解析延迟）、手机 App 异常、用户实测。开关在后台「订阅」页附加设置卡。
+- 回滚：重新部署上一版（`pandora.prev`）或把开关关掉即回模板 A。
