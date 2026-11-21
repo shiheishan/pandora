@@ -31,6 +31,10 @@ func (s *Service) DeliverableNodes(ctx context.Context, q subsvc.NodeQuery) ([]r
 	if s.catalog == nil || s.versions == nil {
 		return nil, errDeliveryPortMissing
 	}
+	if q.GrantOnly {
+		// 订阅已过期，只给授权的独立节点（授权不进共享缓存）
+		return s.withGrantedNodes(ctx, []render.Node{}, q.SubscriptionID)
+	}
 	if q.Admin {
 		return s.lineCache.get(ctx, adminDeliveryKey, s.loadAdminDeliverableNodes)
 	}

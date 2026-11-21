@@ -21,6 +21,8 @@ type NodeQuery struct {
 	UserGroupID *uuid.UUID
 	// Admin 为真表示订阅主人是管理员：拿全部池里满足可下发条件的节点，不看套餐、池的用户组（admin_nodes.go）
 	Admin bool
+	// GrantOnly 为真表示订阅本身已过期、只因绑着有效的独立节点授权在拉取：只下发这些授权的节点，不下发套餐线路
+	GrantOnly bool
 }
 
 // NodeSource 由 node 模块实现：返回可下发的线路，协议配置已是内核字段名，已按新鲜度分层排好序。

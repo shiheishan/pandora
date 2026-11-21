@@ -18,6 +18,8 @@ type ServingRow struct {
 	DeviceLimit          *int      `gorm:"column:device_limit"`
 	ThrottleKbpsOverride *int      `gorm:"column:throttle_kbps_override"`
 	PeriodEnd            time.Time `gorm:"column:period_end"`
+	// GrantOnly 为真表示这份订阅本身已过期，只因绑着有效的独立节点授权才进名单（只放行授权节点）
+	GrantOnly bool `gorm:"column:grant_only"`
 }
 
 // ServingSubscriptions 一条 SQL 取全部订阅侧可服务的订阅，按 node_uid 升序：
@@ -43,14 +45,19 @@ func (r *Repo) ServingSubscriptions(ctx context.Context, now time.Time, adminIDs
 		cond = `(s.user_id IN ? OR ` + exhausted + `)`
 		args = []any{now, adminIDs, wNow, wGrace}
 	}
+	// 订阅自己已过期（或已停用）但绑着有效独立节点授权的也进名单（用户 2026-11-21 定：买了独立节点，套餐过期不影响它），
+	// 带 grant_only 标记，名单只放行它的授权节点；这类行不看流量窗口（过期订阅的配额窗口已不再滚动）
+	args = append([]any{now}, append(args, now, now)...)
 	err := r.d.Conn(ctx).Raw(`
 		SELECT s.id, s.user_id, s.plan_id, s.plan_version_id, s.node_uid, s.proxy_uuid, s.device_limit, s.throttle_kbps_override,
-		       s.current_period_end AS period_end
+		       s.current_period_end AS period_end,
+		       NOT (s.status = 'active' AND s.current_period_end > ?) AS grant_only
 		  FROM subscriptions s
-		 WHERE s.status = 'active'
-		   AND s.current_period_end > ?
-		   AND NOT s.activation_pending
-		   AND `+cond+`
+		 WHERE NOT s.activation_pending
+		   AND ((s.status = 'active' AND s.current_period_end > ? AND `+cond+`)
+		        OR (NOT (s.status = 'active' AND s.current_period_end > ?)
+		            AND EXISTS (SELECT 1 FROM node_grants g WHERE g.subscription_id = s.id AND g.status = 'active'
+		                           AND (g.expires_at IS NULL OR g.expires_at > ?))))
 		 ORDER BY s.node_uid`, args...).Scan(&out).Error
 	if err != nil {
 		return nil, mapErr(err)

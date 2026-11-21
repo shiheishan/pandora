@@ -78,8 +78,12 @@ func TestNodeProductRequests(t *testing.T) {
 	f := &fakeProducts{}
 	e := newAdminEngine(New(f), nil)
 	node := uuid.New()
-	if w := doJSON(e, http.MethodPost, "/v1/node-products", `{"node_id":"`+node.String()+`","name":"x"}`); w.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("缺套餐应 422，得 %d %s", w.Code, w.Body)
+	// 不挂套餐合法（2026-11-21 起）：买家有任意生效的订阅套餐即可买，传给 service 的 PlanID 是零值
+	if w := doJSON(e, http.MethodPost, "/v1/node-products", `{"node_id":"`+node.String()+`","name":"x"}`); w.Code != http.StatusCreated {
+		t.Fatalf("不挂套餐应 201，得 %d %s", w.Code, w.Body)
+	}
+	if f.createIn.PlanID != uuid.Nil {
+		t.Fatalf("不挂套餐时 PlanID 应为零值，得 %v", f.createIn.PlanID)
 	}
 	if w := doJSON(e, http.MethodPost, "/v1/node-products", `{"plan_id":"bad","node_id":"`+node.String()+`"}`); w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("套餐格式不对应 422，得 %d", w.Code)

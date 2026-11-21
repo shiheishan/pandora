@@ -28,7 +28,7 @@ paths:
 - `CheckPlanNameTraffic` 只报警，读取已发布套餐当前版本的 traffic.bytes。名字中恰好一个去重后的数字+G/T 与额度对比；不限量也算不符。单位推断可能误报（如 4G），不能当作改产品数据的依据；报告/运维手册须说明。
 
 ## 独立节点商品（2026-11-12 从 node 迁来，表 `node_products`、`node_product_prices` 属 catalog）
-- 一个商品 = 一个节点（V-84 二期，迁移 00108；00114 起新建必挂 `plan_id`）。代码：`service/node_products.go`（上架、改、下架）、`service/node_product_reads.go`（视图与给别的模块的读）、`repo/node_products.go`、`handler/node_products.go`。接口路径 `/v1/node-products`、JSON、幂等作用域 `node_product_create|update|archive`、审计代号 `node.product_*`（资源类型 `node_product`）都沿用迁移前的，已落库、前端在用，不改。
+- 一个商品 = 一个节点（V-84 二期，迁移 00108；`plan_id` 可空：2026-11-21 起新建可不挂套餐，买家有任意生效订阅套餐即可买，挂了套餐的仍要正好有那个套餐）。代码：`service/node_products.go`（上架、改、下架）、`service/node_product_reads.go`（视图与给别的模块的读）、`repo/node_products.go`、`handler/node_products.go`。接口路径 `/v1/node-products`、JSON、幂等作用域 `node_product_create|update|archive`、审计代号 `node.product_*`（资源类型 `node_product`）都沿用迁移前的，已落库、前端在用，不改。
 - 价格只许月 / 季 / 半年 / 年 / 2 年 / 3 年六档，只追加：改价 = 归档旧档再新建（`replaceNodePrices`），订单行指向下单时那一档。商品自身 `row_version` 管编辑冲突；套餐归属创建后不可改；只能挂订阅套餐（一次性 422 `plan_id`）。active 唯一键分 `(plan_id,node_id)` 与旧商品 `plan_id IS NULL` 的 `node_id`，旧商品不迁、不停卖。
 - 节点事实属 node：不连 nodes 表，经端口 `SaleNodes`（`UseSaleNodes`，node 实现，在 `MissingPorts` 里）批量取展示名、退役或删除、售卖开关；上架时 `LockSaleNode` 锁节点行核对没退役、开了 `allow_standalone_sale`。`NodeLive` = 节点没退役没删除，且（旧商品，或节点开着独立售卖）——与迁移前连表的 SQL 同口径（`nodeLive`）。
 - 给 order：`ListNodeProducts`、`NodeProduct`（门户列表、报价）、`NodeProductOffer`（按价格档取，商品下架 / 价格归档 / 节点不能卖回 409 `fields.reason = price_gone`，`lock` 时锁商品行）、`NodeProductArchived`（付款时判，不存在当下架）。买家资格（只认生效的订阅套餐、挂了套餐的要正好是那个）、持有情况与新购 / 续费开关在 order 的 `node_shop.go`。给 subscription：`NodeBindPlans`（节点挂过的商品所属套餐，含已下架；没有商品或有旧商品时 open = 不限）。

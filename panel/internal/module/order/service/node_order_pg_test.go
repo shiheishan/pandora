@@ -328,10 +328,13 @@ func TestNodeShopNeedsTimedPlanPG(t *testing.T) {
 		t.Fatal("一次性套餐买家不应看到独立节点")
 	}
 
-	// 已持有授权、只剩一次性套餐：续费也拒
+	// 已持有授权、只剩一次性套餐：可以续费（买了之后普通套餐过期不影响节点，2026-11-21 定），商品列表也还在
 	e.mustExec(t, ctx, `INSERT INTO node_grants (node_id, user_id, source, status, expires_at) VALUES (?, ?, 'admin', 'active', now() + interval '10 days')`, node, oneTime)
-	if _, err := e.svc.nodePurchaseOffer(ctx, oneTime, legacyPrice, false); codeOf(err) != errs.Conflict {
-		t.Fatalf("一次性套餐买家续费应 409，得 %v", err)
+	if o, err := e.svc.nodePurchaseOffer(ctx, oneTime, legacyPrice, false); err != nil || !o.Renewal {
+		t.Fatalf("持有节点的买家续费应放行，得 %+v %v", o, err)
+	}
+	if !listed(oneTime) {
+		t.Fatal("持有节点的买家应还能看到商品用来续费")
 	}
 
 	// 有生效订阅套餐：看得到、能买

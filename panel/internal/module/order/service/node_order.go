@@ -33,7 +33,16 @@ func needSubscription() *errs.Error {
 }
 
 // requireLiveSubscription 买家手里没有生效中的订阅时回 ErrNodeNeedsSubscription。
+// 已持有独立节点的买家放行：续费不要生效套餐（买了之后套餐过期不影响节点，用户 2026-11-21 定），
+// 新购的资格仍由 nodePurchaseOffer 按生效订阅套餐逐个商品判。
 func (s *Service) requireLiveSubscription(ctx context.Context, userID uuid.UUID) error {
+	held, err := s.subs.HeldNodeGrants(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if len(held) > 0 {
+		return nil
+	}
 	us, err := s.subs.ByUser(ctx, userID)
 	if err != nil {
 		return err

@@ -132,7 +132,7 @@ func (s *Service) ResolveDoH(ctx context.Context, req DoHRequest) ([]byte, error
 		}
 		return nil, err
 	}
-	if auth.verdict != pullLive {
+	if auth.verdict != pullLive && auth.verdict != pullGrantOnly {
 		return nil, ErrPullDenied
 	}
 	// 报文不合法放在认证之后：没有有效令牌的探测者不论发什么都只得到「路径不存在」
@@ -150,7 +150,7 @@ func (s *Service) ResolveDoH(ctx context.Context, req DoHRequest) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	nodes, err := s.deliverableNodes(ctx, auth.row, auth.owner)
+	nodes, err := s.deliverableNodes(ctx, auth.row, auth.owner, auth.verdict == pullGrantOnly)
 	if err != nil {
 		return nil, err
 	}

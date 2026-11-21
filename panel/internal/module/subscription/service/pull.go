@@ -46,6 +46,8 @@ const (
 	pullDenied pullVerdict = iota
 	pullLive
 	pullExpired
+	// pullGrantOnly：订阅本身已过期（含续费窗口已关），但绑着有效的独立节点授权：照常下发，只给授权的节点
+	pullGrantOnly
 )
 
 // credRevoked 是凭据状态「已吊销」（subscription_credentials.status）。
@@ -85,7 +87,7 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 		return PullResult{}, err
 	}
 	row, owner, verdict, token := auth.row, auth.owner, auth.verdict, auth.token
-	if verdict == pullLive && s.nodes == nil {
+	if (verdict == pullLive || verdict == pullGrantOnly) && s.nodes == nil {
 		return PullResult{}, ErrDeliveryUnavailable
 	}
 	if verdict == pullLive && row.ActivationPending && countsAsFirstUse(ua, family) {
@@ -144,7 +146,7 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 		return res, nil
 	}
 
-	nodes, err := s.deliverableNodes(ctx, row, owner)
+	nodes, err := s.deliverableNodes(ctx, row, owner, verdict == pullGrantOnly)
 	if err != nil {
 		return fail(err)
 	}
@@ -241,7 +243,18 @@ func (s *Service) authenticate(ctx context.Context, d *Delivery, prefix, rawToke
 	verdict := pullDenied
 	// 库里按唯一索引等值查到之后，再做一次定时安全比较
 	if found && hmac.Equal(row.TokenHash, sum[:]) {
-		verdict = verdictOf(row.CredentialStatus, row.GraceUntil, StateAt(row.Status, row.PeriodEnd, row.RenewalClosedAt, row.ActivationPending, now), now)
+		st := StateAt(row.Status, row.PeriodEnd, row.RenewalClosedAt, row.ActivationPending, now)
+		verdict = verdictOf(row.CredentialStatus, row.GraceUntil, st, now)
+		if st != StateLive && !row.Reseller && (row.CredentialStatus == "active" || (row.GraceUntil != nil && row.GraceUntil.After(now))) {
+			// 套餐过期了，但买过的独立节点还没到期：链接照常能拉，只下发这些节点
+			ids, err := s.repo.ActiveGrantNodeIDs(ctx, row.SubscriptionID, now)
+			if err != nil {
+				return pullAuth{}, subErr(err)
+			}
+			if len(ids) > 0 {
+				verdict = pullGrantOnly
+			}
+		}
 	}
 	if verdict == pullDenied {
 		if found && row.CredentialStatus == credRevoked {
@@ -267,14 +280,17 @@ func (s *Service) authenticate(ctx context.Context, d *Delivery, prefix, rawToke
 }
 
 // deliverableNodes 取这份订阅能拿的线路（拉取与私有 DoH 同一口径）。返回的切片可能被缓存共享，只读不改。
-func (s *Service) deliverableNodes(ctx context.Context, row repo.PullRow, owner identitysvc.User) ([]render.Node, error) {
-	admin, err := s.isAdmin(ctx, row.UserID)
-	if err != nil {
-		return nil, err
+func (s *Service) deliverableNodes(ctx context.Context, row repo.PullRow, owner identitysvc.User, grantOnly bool) ([]render.Node, error) {
+	admin := false
+	if !grantOnly {
+		var err error
+		if admin, err = s.isAdmin(ctx, row.UserID); err != nil {
+			return nil, err
+		}
 	}
 	return s.nodes.DeliverableNodes(ctx, NodeQuery{
 		SubscriptionID: row.SubscriptionID, UserID: row.UserID, PlanID: row.PlanID, PlanVersionID: row.PlanVersionID,
-		UserGroupID: owner.UserGroupID, Admin: admin,
+		UserGroupID: owner.UserGroupID, Admin: admin, GrantOnly: grantOnly,
 	})
 }
 

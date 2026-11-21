@@ -116,25 +116,25 @@ func nodePriceAudit(in []NodePriceInput) []string {
 	return out
 }
 
-// CreateNodeProduct 把一个节点上架成商品：要挂一个订阅套餐；节点不存在、已退役或没开独立售卖回校验错误；这个节点已有在售商品回 Conflict。
+// CreateNodeProduct 把一个节点上架成商品：可以挂一个订阅套餐（买家要正好有这个套餐），不挂则买家有任意生效的订阅套餐即可（用户 2026-11-21 定）；
+// 节点不存在、已退役或没开独立售卖回校验错误；这个节点已有在售商品回 Conflict。
 func (s *Service) CreateNodeProduct(ctx context.Context, in NodeProductInput) (NodeProduct, error) {
-	if in.PlanID == uuid.Nil {
-		return NodeProduct{}, nodeProductInvalid("plan_id", "请选择所属套餐")
-	}
 	port, err := s.saleNodesPort()
 	if err != nil {
 		return NodeProduct{}, err
 	}
-	plans, err := s.PlansByIDs(ctx, []uuid.UUID{in.PlanID})
-	if err != nil {
-		return NodeProduct{}, err
-	}
-	plan, ok := plans[in.PlanID]
-	if !ok {
-		return NodeProduct{}, nodeProductInvalid("plan_id", "套餐不存在")
-	}
-	if plan.Kind != KindSubscription {
-		return NodeProduct{}, nodeProductInvalid("plan_id", "独立节点只能挂在订阅套餐下，一次性套餐不能买")
+	if in.PlanID != uuid.Nil {
+		plans, err := s.PlansByIDs(ctx, []uuid.UUID{in.PlanID})
+		if err != nil {
+			return NodeProduct{}, err
+		}
+		plan, ok := plans[in.PlanID]
+		if !ok {
+			return NodeProduct{}, nodeProductInvalid("plan_id", "套餐不存在")
+		}
+		if plan.Kind != KindSubscription {
+			return NodeProduct{}, nodeProductInvalid("plan_id", "独立节点只能挂在订阅套餐下，一次性套餐不能买")
+		}
 	}
 	name, desc, err := checkNodeProductText(in.Name, in.Description)
 	if err != nil {
@@ -156,8 +156,12 @@ func (s *Service) CreateNodeProduct(ctx context.Context, in NodeProductInput) (N
 		if !node.AllowSale {
 			return nodeProductInvalid("node_id", "请先在节点列表打开独立售卖")
 		}
+		var planID *uuid.UUID
+		if in.PlanID != uuid.Nil {
+			planID = &in.PlanID
+		}
 		p := &model.NodeProduct{
-			PlanID: &in.PlanID,
+			PlanID: planID,
 			NodeID: in.NodeID, Name: name, Description: desc, Status: NodeProductActive,
 			AllowNewPurchase: in.AllowNew, AllowRenewal: in.AllowRenewal, SortOrder: in.SortOrder,
 		}

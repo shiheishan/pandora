@@ -274,11 +274,11 @@ func TestNodeGrantBindPG(t *testing.T) {
 	// 再挂一个这个套餐的商品：这个套餐的订阅又能放了
 	sellNode(t, e, ctx, node, plan)
 
-	// sub2 停用：显示暂停，不自动换到 sub1
+	// sub2 停用：节点照常可用（订阅过期不影响独立节点，2026-11-21 定），也不自动换到 sub1
 	endSub(t, e, ctx, sub2.ID)
 	mine, _ = e.svc.MyNodeGrants(ctx, u)
-	if mine[0].State != MyNodeGrantPaused || mine[0].SubscriptionID == nil || *mine[0].SubscriptionID != sub2.ID {
-		t.Fatalf("放的那份停用后应暂停且不换：%+v", mine[0])
+	if mine[0].State != MyNodeGrantActive || mine[0].SubscriptionID == nil || *mine[0].SubscriptionID != sub2.ID {
+		t.Fatalf("放的那份停用后仍应可用且不换：%+v", mine[0])
 	}
 
 	// 后台改放：别人的那份、已停用的那份被拒；放到 sub1 成功；放到已在的那份原样返回
@@ -303,6 +303,46 @@ func TestNodeGrantBindPG(t *testing.T) {
 }
 
 // TestNodePurchaseGrantPG：下单落点、持有情况与付款后的履约（新建、顺延、长期有效不动、过期未翻状态的先收口）。
+// TestGrantOnlyServingPG：订阅已过期但绑着有效独立节点授权时，名单来源仍带它（GrantOnly）；授权收回后就没了；
+// 生效中的订阅不带 GrantOnly。
+func TestGrantOnlyServingPG(t *testing.T) {
+	e, ctx, gn := newGrantEnv(t)
+	plan, ver := newPlan(t, e, ctx)
+	u := newUser(t, e, ctx)
+	sub := provision(t, e, ctx, u, plan, ver, "")
+	node := grantNode(t, e, ctx, gn, "own-node")
+	admin := adminCtx(ctx, newUser(t, e, ctx))
+	g, err := e.svc.CreateNodeGrant(admin, NodeGrantInput{NodeID: node, UserID: u})
+	if err != nil {
+		t.Fatal(err)
+	}
+	find := func() (ServingSubscription, bool) {
+		rows, err := e.svc.ServingSubscriptions(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range rows {
+			if r.ID == sub.ID {
+				return r, true
+			}
+		}
+		return ServingSubscription{}, false
+	}
+	if r, ok := find(); !ok || r.GrantOnly {
+		t.Fatalf("生效中的订阅应在名单且不带 GrantOnly：%+v %v", r, ok)
+	}
+	e.exec(t, ctx, `UPDATE subscriptions SET status = 'expired', current_period_start = now() - interval '31 days', current_period_end = now() - interval '1 day' WHERE id = ?`, sub.ID)
+	if r, ok := find(); !ok || !r.GrantOnly {
+		t.Fatalf("过期但绑着有效授权的订阅应以 GrantOnly 在名单：%+v %v", r, ok)
+	}
+	if err := e.svc.RevokeNodeGrant(admin, g.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := find(); ok {
+		t.Fatal("授权收回后过期订阅不应再在名单")
+	}
+}
+
 func TestNodePurchaseGrantPG(t *testing.T) {
 	e, ctx, gn := newGrantEnv(t)
 	plan, ver := newPlan(t, e, ctx)

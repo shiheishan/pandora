@@ -191,6 +191,10 @@ func (s *Service) poolRosters(ctx context.Context, pools []uuid.UUID, withEntrie
 		}
 		u := RosterUser{UID: sub.NodeUID, UUID: sub.ProxyUUID, SpeedLimitKbps: speed, DeviceLimit: devices}
 		entries[sub.ID] = u
+		if sub.GrantOnly {
+			// 订阅已过期、只因独立节点授权在名单里：只并进授权节点（withGrantedUsers），不进套餐绑的池
+			continue
+		}
 		for _, p := range planPools[v.PlanID] {
 			if wanted[p] && poolAdmits(poolGroups[p], group) {
 				users[p] = append(users[p], u)

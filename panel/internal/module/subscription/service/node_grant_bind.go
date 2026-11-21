@@ -70,10 +70,11 @@ func grantBindable(sum Summary, plans map[uuid.UUID]bool, open bool) bool {
 	return sum.State == StateLive && sum.PlanKind == catalogsvc.KindSubscription && (open || plans[sum.PlanID])
 }
 
-// grantServing 报告这份订阅此刻能不能用节点：生效中且流量没用完（与 ServingSubscriptions 进名单的口径一致；管理员豁免这里不管）。
+// grantServing 报告这份订阅此刻能不能用节点：生效中且流量没用完；订阅已过期的授权照常用（GrantOnly，不看流量，
+// 用户 2026-11-21 定）。与 ServingSubscriptions 进名单的口径一致；管理员豁免这里不管。
 func grantServing(sum Summary) bool {
 	if sum.State != StateLive {
-		return false
+		return sum.ID != uuid.Nil
 	}
 	return sum.TrafficLimit == nil || sum.TrafficUsed < *sum.TrafficLimit+sum.TrafficBonus
 }

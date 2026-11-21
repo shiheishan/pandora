@@ -134,15 +134,14 @@ func (h *Handler) createProduct(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	rawPlan := strings.TrimSpace(req.PlanID)
-	if rawPlan == "" {
-		httpx.Fail(c, errs.Invalid(map[string]string{"plan_id": "必填"}))
-		return
-	}
-	planID, err := uuid.Parse(rawPlan)
-	if err != nil {
-		httpx.Fail(c, errs.Invalid(map[string]string{"plan_id": "格式不正确"}))
-		return
+	// plan_id 可空：不挂套餐的商品，买家有任意生效的订阅套餐即可买
+	planID := uuid.Nil
+	if rawPlan := strings.TrimSpace(req.PlanID); rawPlan != "" {
+		var err error
+		if planID, err = uuid.Parse(rawPlan); err != nil {
+			httpx.Fail(c, errs.Invalid(map[string]string{"plan_id": "格式不正确"}))
+			return
+		}
 	}
 	nodeID, err := uuid.Parse(req.NodeID)
 	if err != nil {

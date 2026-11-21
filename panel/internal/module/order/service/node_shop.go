@@ -51,7 +51,8 @@ func (s *Service) NodeShop(ctx context.Context) ([]NodeShopItem, error) {
 	}
 	out := make([]NodeShopItem, 0, len(products))
 	for _, p := range products {
-		if p.Status != catalogsvc.NodeProductActive || !p.NodeLive || !shopEligible(allowed, p.PlanID) {
+		_, isHeld := held[p.NodeID]
+		if p.Status != catalogsvc.NodeProductActive || !p.NodeLive || (!isHeld && !shopEligible(allowed, p.PlanID)) {
 			continue
 		}
 		active := p.Prices[:0:0]
@@ -104,16 +105,19 @@ func (s *Service) nodePurchaseOffer(ctx context.Context, userID, priceID uuid.UU
 	if err != nil {
 		return NodeOffer{}, err
 	}
-	if len(allowed) == 0 {
-		return NodeOffer{}, subsvc.ErrNodeNeedsTimedPlan
-	}
-	if !shopEligible(allowed, o.PlanID) {
-		return NodeOffer{}, errs.Newf(errs.Conflict, "需要先有这个商品所属的生效套餐")
-	}
 	// 到期了、周期任务还没翻状态的当没有，购买时会顺延成从现在起算
 	g, held, err := s.subs.NodeGrantHolding(ctx, o.NodeID, userID)
 	if err != nil {
 		return NodeOffer{}, err
+	}
+	// 已持有的是续费：买了之后普通套餐过期不影响它（用户 2026-11-21 定），续费不再要生效套餐；新购才要
+	if !held {
+		if len(allowed) == 0 {
+			return NodeOffer{}, subsvc.ErrNodeNeedsTimedPlan
+		}
+		if !shopEligible(allowed, o.PlanID) {
+			return NodeOffer{}, errs.Newf(errs.Conflict, "需要先有这个商品所属的生效套餐")
+		}
 	}
 	out := NodeOffer{
 		ProductID: o.ID, ProductName: o.Name, NodeID: o.NodeID, NodeName: o.NodeName, PriceID: o.Price.ID,
