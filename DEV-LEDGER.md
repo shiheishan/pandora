@@ -912,3 +912,4 @@
 - 不做：ASN 规则（项目不依赖 geo 库）、datadog/sift 关键字（项目规则不用关键字）、NTP、DNS 与 STUN 方案（第二、三档待用户定）。
 - 验证：render 与 subscription 全包 PASS 599；golden（clash、clash-empty）各只多这 14 行。
 - 未验证：真机导入；其他格式（sing-box、Surge、Loon 等）的规则表未查，本次只改了 Clash Meta。未部署。
+- 发布（同日，用户「确认连迁移一起发」）：提交 `ffa571ae`、二进制 `a01647d095cba6b6`，deploy.sh 退出 0，库 163→164（迁移 00164 节点级限速，别的会话已合进 main，本次随包带上，用户知情并确认）。升级前备份 `/var/backups/pandora/pre-upgrade-20261121-071112.dump`，回滚件 `/opt/pandora/bin/pandora.prev`（回滚程序需同时考虑库已到 164）。事前构建被拦一次：嵌入前端与提交不符，已重新嵌入提交 `ffa571ae7`。已验证：哈希、两服务 active、readyz 200、serve 累计 error 仍 8。未验证：真机导入订阅确认新规则、节点级限速功能、用户实测。
