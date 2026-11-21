@@ -3,7 +3,7 @@ import { isApiError } from '../../../core/api'
 import { useApi } from '../../../shell/runtime'
 import { Input, TextArea, useToast } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
-import { emailSetSchema, okSchema, userDeletedSchema, userMailSchema, useFindUserByEmail, type UserDetail } from './api'
+import { emailSetSchema, insiderJoinedSchema, okSchema, userDeletedSchema, userMailSchema, useFindUserByEmail, type UserDetail } from './api'
 import { ActionModal } from './dialogs'
 import css from './Users.module.css'
 
@@ -346,6 +346,58 @@ export function DeleteDialog({ user, open, onClose, onDone }: { user: UserDetail
       <p className={css.dialogText}>
         将停掉全部订阅、解绑 Telegram、全部登录失效、邮箱换成占位、清掉显示名与备注、停用邀请码；冻结中与可提现的佣金作废，申请中的提现驳回（已打款、已转余额的不动）；订单、账本与审计保留。有已批准还没标记打款的提现时不能注销。<strong>不可撤销。</strong>
       </p>
+    </ActionModal>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// 加入内鬼组：POST v1/guard/insider-accounts。只增不删，没有移出；账号照常买、续、用，订阅只下发按真线路克隆的假线路，
+// 同时换掉他所有订阅的节点身份（旧真配置连不上），订阅链接不变。
+// ---------------------------------------------------------------------------
+export function InsiderDialog({ user, open, onClose }: { user: UserDetail; open: boolean; onClose: () => void }) {
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const intent = useIntentKey()
+  const [reason, setReason] = useState('')
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+
+  const close = resetOnClose(onClose, () => {
+    setReason('')
+    setErrors({})
+  })
+
+  const submit = async () => {
+    const payload = { user_id: user.id, reason: reason.trim() }
+    setBusy(true)
+    try {
+      const r = await api.post('v1/guard/insider-accounts', insiderJoinedSchema, { body: payload, idempotencyKey: intent.keyFor(payload) })
+      intent.reset()
+      toast(r.added ? '已加入内鬼组' : '早已在内鬼组里')
+      close()
+    } catch (e) {
+      fail(e, { fields: setErrors, intent })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <ActionModal open={open} title={`把 ${user.email} 加入内鬼组？`} busy={busy} confirm="加入内鬼组" tone="danger" onCancel={close} onConfirm={() => void submit()}>
+      <p className={css.dialogText}>
+        他仍能正常续费、购买和使用面板，但订阅里从此只有按真线路克隆的假线路（名字、数量、端口一样，地址与密钥是假的，连不上），他所有订阅的节点身份会立即换掉，订阅链接不变。<strong>不可撤销，没有移出。</strong>
+      </p>
+      <Input
+        label="原因（选填）"
+        value={reason}
+        maxLength={200}
+        onChange={(e) => {
+          setReason(e.target.value)
+          setErrors((f) => ({ ...f, reason: '' }))
+        }}
+        error={errors.reason || undefined}
+      />
     </ActionModal>
   )
 }

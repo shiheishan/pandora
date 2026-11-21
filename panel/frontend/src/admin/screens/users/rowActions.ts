@@ -24,11 +24,12 @@ export type RowActionKey =
   | 'enable'
   | 'delete'
   | 'purge'
+  | 'insider'
 
 /** 要弹对话框的几项（对话框由 UserMore.tsx 的 UserDialogs 统一挂载）；启停直接做（statusAction.ts）；其余是跳转 */
-export type DialogAction = Extract<RowActionKey, 'email' | 'note' | 'referrer' | 'password' | 'mail' | 'reveal' | 'rotate' | 'resetTraffic' | 'delete' | 'purge'>
+export type DialogAction = Extract<RowActionKey, 'email' | 'note' | 'referrer' | 'password' | 'mail' | 'reveal' | 'rotate' | 'resetTraffic' | 'delete' | 'purge' | 'insider'>
 
-const DIALOG_ACTIONS: ReadonlySet<RowActionKey> = new Set<DialogAction>(['email', 'note', 'referrer', 'password', 'mail', 'reveal', 'rotate', 'resetTraffic', 'delete', 'purge'])
+const DIALOG_ACTIONS: ReadonlySet<RowActionKey> = new Set<DialogAction>(['email', 'note', 'referrer', 'password', 'mail', 'reveal', 'rotate', 'resetTraffic', 'delete', 'purge', 'insider'])
 
 export function isDialogAction(key: RowActionKey): key is DialogAction {
   return DIALOG_ACTIONS.has(key)
@@ -85,6 +86,7 @@ export function rowActions(u: ActionSubject): RowAction[] {
           { key: 'disable', label: '停用账号', reason: gone ?? (u.status === 'active' ? null : '只有正常的账号才能停用'), separator: true } as const,
           { key: 'ban', label: '封禁账号', reason: gone ?? (u.status === 'active' ? null : '只有正常的账号才能封禁') } as const,
         ]),
+    { key: 'insider', label: '加入内鬼组…', reason: gone, danger: true },
     { key: 'delete', label: '注销账号', reason: gone, danger: true },
     { key: 'purge', label: '彻底删除…', reason: null, danger: true },
   ]

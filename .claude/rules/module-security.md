@@ -25,3 +25,9 @@ paths:
 ## 内鬼名单（2026-11-21，迁移 00165 `guard_insiders`）
 - 后台独立的「内鬼邮箱 + 内鬼 IP」记录（来自风险情报库 fuckgfw），**只存、可查**：不参与 `Check`、不拦注册登录、不进守卫名单，也不受名单一键重置与到期清理影响。永不解除：库里 `deny_mutation` 拒绝 UPDATE / DELETE / TRUNCATE，接口只有 `GET|POST /v1/guard/insiders`，没有删改；`created_by` 不挂外键（语句级触发器表上 SET NULL 外键会让删用户失败，操作人看审计 `guard.insider.add`）。
 - 邮箱统一小写，IP 只收单个地址（不收网段），按（类型，值）去重；一次 ≤1000 条。前端在「名单」页最下面的只读卡（`guard/InsidersCard.tsx`），没有添加入口，导入走接口。是否拦注册 / 登录未定，要做先对照现有用户再开新批。
+
+## 内鬼组（2026-11-21，迁移 00166 `guard_insider_accounts`，未发布）
+- 后台手动确认的内鬼账号，**只增不删**（`deny_mutation`，接口只有 `GET|POST /v1/guard/insider-accounts`，没有移出；不挂外键）。与内鬼名单（`guard_insiders`，只存可查）无关：入名单不影响下发，入组才影响。
+- 入组 `AddInsiderAccount`：一个事务里写组记录 → 经 `NodeIdentityRotator`（subscription 的 `RotateNodeIdentities`，换名下全部订阅的 `proxy_uuid`、令牌不动、旧链接仍有效）→ 写审计 `guard.insider_account.add`；已在组里返回 false 且什么都不做；不能把自己加进组；换身份失败整笔回滚并撤回快照。进程内快照 `IsInsiderAccount` 给 subscription 的拉取热路径用（不查库），`Reload` 重读。
+- 组内账号续费、购买、门户页面照旧，只在订阅下发处换假线路，见 `module-subscription-pull.md`「内鬼组」。独立节点授权本批不做假（有机会再做）。
+- 没做发布开关：入组与假下发随二进制上线即生效，入组只能由人在后台点；回滚靠换回上一版二进制（组内账号恢复拿到真线路，但节点身份已换，需刷新订阅）。迁移 Down 会丢整份组名单，先导出。

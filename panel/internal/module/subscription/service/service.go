@@ -111,6 +111,7 @@ type Service struct {
 	brands       ResellerBrands // 分销订阅的配置名取分销商品牌名，UseResellerBrands 注入（reseller.go）
 	notes        AdminNotes     // 「调整」表单改属主的后台备注，UseAdminNotes 注入（admin_adjust.go）
 	grantNodes   GrantNodes     // 独立节点授权要的节点事实与名单纪元，UseGrantNodes 注入（node_grants.go）
+	insiders     InsiderGroup   // 内鬼组：组内账号只下发假线路，UseInsiderGroup 注入（insider_group.go）
 	online       OnlineDeviceCounter
 	now          func() time.Time
 	rt           *realtime.Publisher // 实时推送，装配时注入（realtime.go）；nil 时不推
@@ -321,6 +322,7 @@ func (s *Service) MissingPorts() []string {
 		{"ResellerBrands", s.brands != nil},
 		{"AdminNotes", s.notes != nil},
 		{"GrantNodes", s.grantNodes != nil},
+		{"InsiderGroup", s.insiders != nil},
 		{"WebhookEvents", s.events != nil},
 		{"Realtime", s.rt != nil},
 		{"DomainScores", s.scores != nil},

@@ -26,3 +26,8 @@ paths:
 - 拉取信号、域名选组见 `module-subscription-domains.md`；配置名与套餐名缓存见 `module-subscription-links.md`；分销订阅的第一次使用激活见 `module-subscription-reseller.md`。
 
 > 从 `module-subscription.md` 拆出，按路径单独加载；历史理由与完整原文在 `docs/rules-history/module-subscription.md`。
+
+## 内鬼组假订阅（2026-11-21，未发布）
+- `deliverableNodes` 是真线路下发的唯一咽喉（拉取与私有 DoH 同走）：账号在内鬼组（`InsiderGroup.IsInsiderAccount`，security 实现，`UseInsiderGroup` 注入、`MissingPorts` 列 `InsiderGroup`）时，把真线路交给 `render.FakeNodes(种子=账号)` 克隆：名字、协议、端口、倍率、标签与非秘密写法照旧；Host 换同前两段假 IP 或换主域名的假域名（同后缀）；口令、公钥、短 ID、指纹等同长度同编码换假值；`private_key` 等只服务端的键丢弃；含真地址的字符串（SNI、Host 头）换成假地址；ECH 换掉。同账号同线路结果恒定（种子哈希）。
+- `Pull` 另把 `row.ProxyUUID` 换成 `render.FakeProxyUUID`；配置名、userinfo、拉取日志、限流全走原路，用户页面不变。私有 DoH 因 Host 是假的命不中伪装域名表。
+- 克隆只读入参（线路可能被缓存共享）。守卫：`render/fake_test.go`（同输入同输出、名称/端口/倍率不变、11 种格式里真地址与真密钥与真代理 UUID 一个字不出）、`service/insider_group_pg_test.go`（组内账号拿假线路、组外不变、换身份后旧链接仍有效）。新增格式或 Node 字段要同步看 `fakeSecretKeys` 是否漏了新的秘密键。

@@ -220,6 +220,9 @@ interface Insider {
   note: string
   created_at: string
 }
+// 内鬼组：只增不删，没有移出
+const insiderAccounts: { user_id: string; email: string; reason: string; created_at: string }[] = []
+
 const insiders: Insider[] = [
   { id: randomUUID(), kind: 'email', value: 'leaker.one@example.com', label: '内鬼账号', note: '', created_at: '2026-11-21T12:00:00.000Z' },
   { id: randomUUID(), kind: 'email', value: 'leaker.two@example.com', label: '待复核账号', note: '', created_at: '2026-11-21T12:00:00.000Z' },
@@ -394,6 +397,17 @@ export const guard: MockModule = {
         emails: insiders.filter((r) => r.kind === 'email').length,
         ips: insiders.filter((r) => r.kind === 'ip').length,
       })
+    },
+    'GET /v1/guard/insider-accounts': (ctx) => ctx.send(200, { accounts: [...insiderAccounts] }),
+    'POST /v1/guard/insider-accounts': async (ctx: MockContext) => {
+      const body = (await ctx.body()) ?? {}
+      const userID = String(body.user_id ?? '')
+      if (userID === '') return ctx.fail(422, 'validation_failed', '请求参数不合法', { user_id: '缺少账号' })
+      const reason = String(body.reason ?? '').trim()
+      const added = !insiderAccounts.some((a) => a.user_id === userID)
+      if (added) insiderAccounts.unshift({ user_id: userID, email: '', reason, created_at: new Date().toISOString() })
+      if (added) recordAdminAudit(ctx, { action: 'guard.insider_account.add', resource_type: 'user', resource_id: userID, reason })
+      ctx.send(201, { added })
     },
     'POST /v1/guard/insiders': async (ctx: MockContext) => {
       const body = (await ctx.body()) ?? {}

@@ -89,6 +89,8 @@ export const groupSavedSchema = z.object({ id: z.string() })
 
 // 后台改邮箱 / 备注 / 邀请人 / 注销（xb-reg）
 export const emailSetSchema = z.object({ ok: z.literal(true), email: z.string() })
+// POST v1/guard/insider-accounts：added 为假表示早已在组里
+export const insiderJoinedSchema = z.object({ added: z.boolean() })
 export const userDeletedSchema = z.object({ ok: z.literal(true), short_id: z.string(), terminated_subscriptions: count })
 // GET v1/users/{id}/purge-preview：彻底删除前各类数据的条数与挡着的原因；POST v1/users/{id}/purge 回清掉的条数
 export const userPurgePreviewSchema = z.object({ email: z.string(), status: z.string(), counts: z.record(z.string(), count), blockers: z.array(z.string()) })
