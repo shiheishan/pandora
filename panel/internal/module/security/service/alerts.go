@@ -139,6 +139,7 @@ drain:
 			s.scans.done(day, n)
 		}
 	}
+	s.sendListHits(ctx)
 	if snap.alertHitsPerHour <= 0 {
 		return
 	}
