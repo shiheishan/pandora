@@ -17,6 +17,7 @@ import {
   poolFormFrom,
   poolGroupsChanged,
   poolGroupsLabel,
+  poolPlanNote,
   quickToggle,
   serverDeleteBlock,
   serverDot,
@@ -417,6 +418,12 @@ describe('pools', () => {
     expect(planNamesLabel({ plan_names: ['专业版', '团队版'] })).toBe('专业版、团队版')
     expect(poolGroupsLabel(pool)).toBeNull()
     expect(poolGroupsLabel({ allowed_user_groups: [{ id: 'g1', name: '内测' }, { id: 'g2', name: 'VIP' }] })).toBe('仅限 内测、VIP')
+  })
+
+  it('notes pools whose plans get no live nodes, or that bind no plan', () => {
+    expect(poolPlanNote({ plan_names: ['月付100G'], active_nodes: 0 })?.tone).toBe('warn')
+    expect(poolPlanNote({ plan_names: [], active_nodes: 3 })?.tone).toBe('info')
+    expect(poolPlanNote({ plan_names: ['月付100G'], active_nodes: 2 })).toBeNull()
   })
 
   it('R104: sends allowed_user_group_ids only when the list changes (it triggers reauth)', () => {

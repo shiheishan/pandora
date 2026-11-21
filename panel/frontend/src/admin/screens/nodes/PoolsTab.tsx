@@ -7,7 +7,7 @@ import { Button, Checkbox, ConfirmModal, Empty, Input, Modal, QueryView, Select,
 import { EmptyArt, PageActions } from '../../kit'
 import { UK, useUserGroups } from '../users/api'
 import { assignableGroups, groupOptionLabel } from '../users/model'
-import { createPoolBody, emptyPoolForm, patchPoolBody, planNamesLabel, POOL_STATUS, poolDeleteBlock, poolFormFrom, poolGroupsChanged, poolGroupsLabel, type PoolForm } from './infra'
+import { createPoolBody, emptyPoolForm, patchPoolBody, planNamesLabel, POOL_STATUS, poolDeleteBlock, poolFormFrom, poolGroupsChanged, poolGroupsLabel, poolPlanNote, type PoolForm } from './infra'
 import x from './infra.module.css'
 import css from './nodes.module.css'
 import { useFailure, useInvalidateNodes, usePools } from './queries'
@@ -51,6 +51,7 @@ export function PoolsTab() {
             {list.map((p) => {
               const block = poolDeleteBlock(p)
               const groups = poolGroupsLabel(p)
+              const note = poolPlanNote(p)
               return (
                 <section key={p.id} className={x.card} aria-label={`权限组 ${p.name}`}>
                   <div className={x.ch}>
@@ -66,11 +67,7 @@ export function PoolsTab() {
                   <div className={x.kv2}>
                     <span>绑定套餐</span>
                     <span>
-                      {p.plan_names.length > 0 ? (
-                        planNamesLabel(p)
-                      ) : (
-                        <span className={x.note}>没有绑定套餐，暂时不服务任何用户</span>
-                      )}
+                      {planNamesLabel(p)}
                       {groups && (
                         <>
                           {' '}
@@ -79,6 +76,7 @@ export function PoolsTab() {
                       )}
                     </span>
                   </div>
+                  {note && <div className={note.tone === 'warn' ? x.note : css.faint}>{note.text}</div>}
                   <div className={x.cf}>
                     <span className={css.spacer} />
                     <Button size="sm" variant="secondary" onClick={() => setEditing(p)}>

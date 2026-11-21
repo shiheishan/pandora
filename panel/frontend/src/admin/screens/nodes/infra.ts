@@ -486,6 +486,16 @@ export const POOL_STATUS: Readonly<Record<PoolStatus, { label: string; tone: Ton
 /** 「绑定套餐」：套餐名用「、」连接，没有显示「—」 */
 export const planNamesLabel = (p: Pick<Pool, 'plan_names'>) => (p.plan_names.length ? p.plan_names.join('、') : '—')
 
+/**
+ * 权限组卡片「绑定套餐」一行下面的提示（没有就 null）：
+ * 绑了套餐但组里没有在役节点 → 套餐用户拿不到线路（警告）；没绑套餐 → 套餐用户暂时用不到这个组，独立售卖的节点不受影响（说明）。
+ */
+export function poolPlanNote(p: Pick<Pool, 'plan_names' | 'active_nodes'>): { tone: 'warn' | 'info'; text: string } | null {
+  if (p.plan_names.length > 0 && p.active_nodes === 0) return { tone: 'warn', text: '组里没有在役节点，绑定的套餐用户拿不到线路' }
+  if (p.plan_names.length === 0) return { tone: 'info', text: '没有绑定套餐，套餐用户暂时用不到；独立售卖的节点按授权单独服务' }
+  return null
+}
+
 /** 设计稿显示「仅限 A、B」；没有限定为 null */
 export const poolGroupsLabel = (p: Pick<Pool, 'allowed_user_groups'>) => (p.allowed_user_groups.length ? `仅限 ${p.allowed_user_groups.map((g) => g.name).join('、')}` : null)
 
