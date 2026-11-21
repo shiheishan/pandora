@@ -382,20 +382,20 @@ describe('degradation switches', () => {
   })
 
   it('orders switches by the dictionary order', () => {
-    const views = switchViews([row('notify.email'), row('billing.checkout'), row('auth.registration'), row('marketing.giftcard.redeem'), row('admin.writes')])
-    expect(views.map((v) => v.code)).toEqual(['auth.registration', 'billing.checkout', 'marketing.giftcard.redeem', 'admin.writes', 'notify.email'])
+    const views = switchViews([row('notify.email'), row('billing.checkout'), row('auth.registration'), row('marketing.giftcard.redeem'), row('admin.writes'), row('release.security.insider_group')])
+    expect(views.map((v) => v.code)).toEqual(['auth.registration', 'billing.checkout', 'marketing.giftcard.redeem', 'admin.writes', 'notify.email', 'release.security.insider_group'])
     expect(views.find((v) => v.code === 'notify.email')!.note).toContain('注册')
   })
 
   it('lists missing rows by their R58 default: new switches open, registration paused', () => {
     const views = switchViews([])
     const missing = Object.fromEntries(views.filter((v) => v.kind === 'missing').map((v) => [v.code, v.degraded]))
-    expect(missing).toEqual({ 'auth.registration': true, 'billing.checkout': false, 'marketing.giftcard.redeem': false, 'admin.writes': false, 'notify.email': false })
+    expect(missing).toEqual({ 'auth.registration': true, 'billing.checkout': false, 'marketing.giftcard.redeem': false, 'admin.writes': false, 'notify.email': false, 'release.security.insider_group': false })
   })
 
   it('drops the three unwired switches from the dictionary (R102)', () => {
     for (const code of ['ops.bulk_export', 'ops.reports', 'node.autoscale']) expect(SWITCH_META[code]).toBeUndefined()
-    expect(Object.keys(SWITCH_META)).toHaveLength(5)
+    expect(Object.keys(SWITCH_META)).toHaveLength(6)
   })
 
   it('keeps unknown codes toggleable with the backend polarity', () => {

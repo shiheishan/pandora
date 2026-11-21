@@ -1336,6 +1336,7 @@ const switches: Switch[] = [
   { code: 'billing.checkout', enabled: true, reason: null },
   { code: 'marketing.giftcard.redeem', enabled: true, reason: null },
   { code: 'notify.email', enabled: true, reason: null },
+  { code: 'release.security.insider_group', enabled: false, reason: '上线验收后打开' },
   { code: 'admin.writes', enabled: true, reason: null },
 ]
 /** admin.writes 缺行视为开启（R58）；外壳 mock-api.ts 的只读门按它把非豁免写请求回 503 */

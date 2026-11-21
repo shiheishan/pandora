@@ -38,7 +38,8 @@ func TestSeedSwitchesMatchMigration(t *testing.T) {
 	}
 	got := make([]string, len(rows))
 	for i, sw := range rows {
-		if !sw.Enabled {
+		// release.* 是迁移种成关闭的发布开关，验收后才在后台打开
+		if !sw.Enabled && !strings.HasPrefix(sw.Code, "release.") {
 			t.Fatalf("%s not enabled", sw.Code)
 		}
 		got[i] = sw.Code

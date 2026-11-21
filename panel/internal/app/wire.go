@@ -248,6 +248,7 @@ func buildServices(r *runtime) (*services, error) {
 	securitySvc.UseIPClass(nodeSvc)
 	// 内鬼组（名单属 security）：入组时 subscription 换掉他所有订阅的节点身份；拉取与私有 DoH 向 security 问是否在组里
 	securitySvc.UseNodeIdentityRotator(subSvc)
+	securitySvc.UseSwitches(settingsSvc)
 	subSvc.UseInsiderGroup(securitySvc)
 	// 纯真库（归属单位，只给后台 IP 画像看）：没放文件只记 Info，文件在却打不开才 Warn，都不影响启动。
 	// 归属单位分层：纯真库优先，没有结果再用外部库的 AS 组织名（IPv6 与海外 IPv4）；两样都没有画像该栏为空

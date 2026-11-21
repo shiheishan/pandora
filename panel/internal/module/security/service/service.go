@@ -105,6 +105,9 @@ type Service struct {
 	insiderIDs atomic.Pointer[map[uuid.UUID]struct{}]
 	insiderMu  sync.Mutex
 	rotator    NodeIdentityRotator
+	switches   SwitchReader
+	// insiderOn 是内鬼组发布开关的进程内副本（Reload 读）：关着时组内账号照旧拿真订阅、不能入组
+	insiderOn atomic.Bool
 
 	snap   atomic.Pointer[snapshot]
 	events chan model.Event
@@ -725,6 +728,9 @@ func (s *Service) MissingPorts() []string {
 	}
 	if s.rotator == nil {
 		missing = append(missing, "NodeIdentityRotator")
+	}
+	if s.switches == nil {
+		missing = append(missing, "SwitchReader")
 	}
 	return missing
 }

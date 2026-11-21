@@ -30,4 +30,4 @@ paths:
 - 后台手动确认的内鬼账号，**只增不删**（`deny_mutation`，接口只有 `GET|POST /v1/guard/insider-accounts`，没有移出；不挂外键）。与内鬼名单（`guard_insiders`，只存可查）无关：入名单不影响下发，入组才影响。
 - 入组 `AddInsiderAccount`：一个事务里写组记录 → 经 `NodeIdentityRotator`（subscription 的 `RotateNodeIdentities`，换名下全部订阅的 `proxy_uuid`、令牌不动、旧链接仍有效）→ 写审计 `guard.insider_account.add`；已在组里返回 false 且什么都不做；不能把自己加进组；换身份失败整笔回滚并撤回快照。进程内快照 `IsInsiderAccount` 给 subscription 的拉取热路径用（不查库），`Reload` 重读。
 - 组内账号续费、购买、门户页面照旧，只在订阅下发处换假线路，见 `module-subscription-pull.md`「内鬼组」。独立节点授权本批不做假（有机会再做）。
-- 没做发布开关：入组与假下发随二进制上线即生效，入组只能由人在后台点；回滚靠换回上一版二进制（组内账号恢复拿到真线路，但节点身份已换，需刷新订阅）。迁移 Down 会丢整份组名单，先导出。
+- 发布开关 `release.security.insider_group`（迁移 00167 种为 enabled=false，后台文案「暂停内鬼组假订阅」）：开着（暂停）时 `IsInsiderAccount` 恒为 false、组内账号照旧拿真订阅，且不能入组（422）；上线验收后在「安全 → 开关」关掉暂停才生效。进程内副本随 `Reload`（30 秒）重读，读开关出错按关处理。回滚：重新打开暂停即恢复真订阅（节点身份已换，需刷新订阅）；迁移 Down 会丢整份组名单，先导出。

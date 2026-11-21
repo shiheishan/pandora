@@ -111,6 +111,8 @@ const (
 	SwitchBillingCheckout  = "billing.checkout"
 	SwitchGiftCardRedeem   = "marketing.giftcard.redeem"
 	SwitchNotifyEmail      = "notify.email"
+	// SwitchReleaseInsiderGroup 是内鬼组假订阅的发布开关：迁移种为关闭（暂停），上线验收后在后台打开才生效（00167）。
+	SwitchReleaseInsiderGroup = "release.security.insider_group"
 	// SwitchAdminWrites 关闭时后台进入只读模式。
 	SwitchAdminWrites = "admin.writes"
 )
@@ -122,6 +124,7 @@ var SeedSwitches = []string{
 	SwitchBillingCheckout,
 	SwitchGiftCardRedeem,
 	SwitchNotifyEmail,
+	SwitchReleaseInsiderGroup,
 }
 
 // Switch 是一个降级开关；Enabled 为 true 表示功能可用。

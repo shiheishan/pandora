@@ -8,6 +8,7 @@ import (
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
 	"github.com/aegispanel/aegis/internal/module/security/model"
+	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
@@ -24,6 +25,14 @@ type NodeIdentityRotator interface {
 	RotateNodeIdentities(ctx context.Context, userID uuid.UUID) (int, error)
 }
 
+// SwitchReader 读降级 / 发布开关（settings 模块实现）；缺行按开启。
+type SwitchReader interface {
+	SwitchEnabled(ctx context.Context, code string) (bool, error)
+}
+
+// UseSwitches 接上开关读取（内鬼组发布开关 release.security.insider_group，迁移 00167 种为关闭）。
+func (s *Service) UseSwitches(r SwitchReader) { s.switches = r }
+
 // UseNodeIdentityRotator 接上换节点身份的端口。
 func (s *Service) UseNodeIdentityRotator(r NodeIdentityRotator) { s.rotator = r }
 
@@ -37,6 +46,9 @@ type InsiderAccount struct {
 
 // IsInsiderAccount 回答某账号是否在内鬼组里：只读进程内快照，订阅拉取热路径用，不查库。
 func (s *Service) IsInsiderAccount(id uuid.UUID) bool {
+	if !s.insiderOn.Load() {
+		return false
+	}
 	m := s.insiderIDs.Load()
 	if m == nil {
 		return false
@@ -45,8 +57,17 @@ func (s *Service) IsInsiderAccount(id uuid.UUID) bool {
 	return ok
 }
 
-// loadInsiderAccounts 重读整个内鬼组换进快照（Reload 里调）。
+// loadInsiderAccounts 重读发布开关与整个内鬼组换进快照（Reload 里调）。读开关出错按关处理（新功能的口径）。
 func (s *Service) loadInsiderAccounts(ctx context.Context) error {
+	on := false
+	if s.switches != nil {
+		var err error
+		if on, err = s.switches.SwitchEnabled(ctx, settingssvc.SwitchReleaseInsiderGroup); err != nil {
+			s.insiderOn.Store(false)
+			return err
+		}
+	}
+	s.insiderOn.Store(on)
 	ids, err := s.repo.InsiderAccountIDs(ctx)
 	if err != nil {
 		return err
@@ -83,6 +104,9 @@ func (s *Service) markInsider(id uuid.UUID, in bool) {
 func (s *Service) AddInsiderAccount(ctx context.Context, userID uuid.UUID, reason string) (bool, error) {
 	if s.tx == nil || s.rotator == nil || s.dir == nil {
 		return false, errs.New(errs.Unavailable)
+	}
+	if !s.insiderOn.Load() {
+		return false, errs.Invalid(map[string]string{"user_id": "内鬼组功能还没开启（安全 → 开关）"})
 	}
 	reason, rerr := requireReason(reason)
 	if rerr != nil {
