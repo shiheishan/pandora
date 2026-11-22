@@ -128,6 +128,8 @@ func (s *Service) IngestAccess(ctx context.Context, serverID uuid.UUID, r Report
 		skipped = 0
 		merged := map[dailyKey]*repo.DailyRow{}
 		marks := map[dailyKey]*bitmap{}
+		relayRows := map[relayKey]*repo.RelayRow{}
+		relayMarks := map[relayKey]*bitmap{}
 		for _, w := range r.Windows {
 			fresh, err := s.repo.InsertWindow(ctx, serverID, w.Start.UTC(), w.End.UTC(), received, len(w.Buckets))
 			if err != nil {
@@ -139,13 +141,17 @@ func (s *Service) IngestAccess(ctx context.Context, serverID uuid.UUID, r Report
 			// 按窗口结束前一纳秒所在的 UTC 日归档，与节点端文件同口径。
 			day := w.End.Add(-time.Nanosecond).UTC().Format(time.DateOnly)
 			for _, b := range w.Buckets {
-				if relays[b.Src.Unmap()] {
+				realSrc, isRelay := b.Src, relays[b.Src.Unmap()]
+				if isRelay {
 					b.Src = RelaySrc // 自家中转：来源并成占位地址，行数不随中转机数量膨胀
 				}
 				row, ok := cleanBucket(b, day)
 				if !ok {
 					skipped++
 					continue
+				}
+				if isRelay {
+					addRelay(relayRows, relayMarks, realSrc, row)
 				}
 				k := dailyKey{row.NodeUID, row.Day, row.Src, row.Inbound, row.Dst, row.Port, row.Network}
 				if marks[k] == nil {
@@ -175,6 +181,9 @@ func (s *Service) IngestAccess(ctx context.Context, serverID uuid.UUID, r Report
 			rows = append(rows, *row)
 		}
 		if err := s.repo.UpsertDaily(ctx, serverID, rows); err != nil {
+			return err
+		}
+		if err := s.repo.UpsertRelay(ctx, serverID, relayList(relayRows, relayMarks)); err != nil {
 			return err
 		}
 		if st := r.Stats; st != nil {

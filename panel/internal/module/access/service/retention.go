@@ -15,7 +15,7 @@ const (
 )
 
 // RetentionTables 是保留期清理的表名，定时任务按这个顺序逐表清。
-var RetentionTables = []string{"access_windows", "access_daily", "access_gaps"}
+var RetentionTables = []string{"access_windows", "access_daily", "access_relay_daily", "access_gaps"}
 
 // PurgeRetention 删 table 里过了保留期的一批（最多 batch 行），返回删除行数；table 不在 RetentionTables 里返回错误。
 func (s *Service) PurgeRetention(ctx context.Context, table string, now time.Time, batch int) (int64, error) {
@@ -24,6 +24,8 @@ func (s *Service) PurgeRetention(ctx context.Context, table string, now time.Tim
 		return s.repo.PurgeWindows(ctx, now.AddDate(0, 0, -WindowRetentionDays), batch)
 	case "access_daily":
 		return s.repo.PurgeDaily(ctx, now.AddDate(0, 0, -DailyRetentionDays), batch)
+	case "access_relay_daily":
+		return s.repo.PurgeRelay(ctx, now.AddDate(0, 0, -DailyRetentionDays), batch)
 	case "access_gaps":
 		return s.repo.PurgeGaps(ctx, now.AddDate(0, 0, -GapRetentionDays), batch)
 	default:

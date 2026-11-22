@@ -1,6 +1,8 @@
 package service
 
 import (
+	"github.com/aegispanel/aegis/internal/module/access/repo"
+
 	"context"
 	"net/netip"
 	"sync"
@@ -100,6 +102,44 @@ func (s *Service) relaySet(ctx context.Context, r Report) map[netip.Addr]bool {
 		if len(m) >= relayMinUsers || s.isOwn(ctx, a) {
 			out[a] = true
 		}
+	}
+	return out
+}
+
+// relayKey 是中转 IP 日汇总的键（服务器在一次入账里是固定的）。
+type relayKey struct {
+	day string
+	src string
+}
+
+// addRelay 把一个已整理好的桶累加进中转 IP 的日汇总：只留连接数、失败数、首末时间和活跃分钟，不带账号、目标、端口。
+func addRelay(rows map[relayKey]*repo.RelayRow, marks map[relayKey]*bitmap, src netip.Addr, row repo.DailyRow) {
+	k := relayKey{row.Day, src.Unmap().String()}
+	if marks[k] == nil {
+		marks[k] = &bitmap{}
+	}
+	marks[k].markBucket(row.Day, row.FirstAt, row.LastAt)
+	have := rows[k]
+	if have == nil {
+		rows[k] = &repo.RelayRow{Day: row.Day, Src: k.src, Conns: row.Conns, Fail: row.Fail, FirstAt: row.FirstAt, LastAt: row.LastAt}
+		return
+	}
+	have.Conns += row.Conns
+	have.Fail += row.Fail
+	if row.FirstAt.Before(have.FirstAt) {
+		have.FirstAt = row.FirstAt
+	}
+	if row.LastAt.After(have.LastAt) {
+		have.LastAt = row.LastAt
+	}
+}
+
+// relayList 取出累加好的中转 IP 日汇总，补上活跃分钟列表。
+func relayList(rows map[relayKey]*repo.RelayRow, marks map[relayKey]*bitmap) []repo.RelayRow {
+	out := make([]repo.RelayRow, 0, len(rows))
+	for k, r := range rows {
+		r.Minutes = marks[k].list()
+		out = append(out, *r)
 	}
 	return out
 }

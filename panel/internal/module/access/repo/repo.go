@@ -151,3 +151,43 @@ func (r *Repo) StatusRows(ctx context.Context) ([]StatusRow, error) {
 		  FROM access_status`).Scan(&out).Error
 	return out, err
 }
+
+// RelayRow 是一天里一个自家中转 IP 的汇总：只有连接数、失败数、活跃时间范围与活跃分钟，不带账号、目标、端口。
+type RelayRow struct {
+	Day     string    `json:"day"` // UTC 日期 YYYY-MM-DD
+	Src     string    `json:"src"`
+	Conns   int64     `json:"conns"`
+	Fail    int64     `json:"fail"`
+	FirstAt time.Time `json:"first_at"`
+	LastAt  time.Time `json:"last_at"`
+	Minutes []byte    `json:"minutes"` // 同 DailyRow.Minutes
+}
+
+// UpsertRelay 把自家中转 IP 的日汇总累加进 access_relay_daily（连接数、失败数相加，首末时间取更早、更晚，分钟取并集）。
+func (r *Repo) UpsertRelay(ctx context.Context, serverID uuid.UUID, rows []RelayRow) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	raw, err := json.Marshal(rows)
+	if err != nil {
+		return err
+	}
+	res := r.d.Conn(ctx).Exec(`
+		INSERT INTO access_relay_daily (day, server_id, src, conns, fail, first_at, last_at, minutes)
+		SELECT c.day::date, ?::uuid, c.src::inet, c.conns, c.fail, c.first_at, c.last_at, decode(c.minutes, 'base64')
+		FROM jsonb_to_recordset(?::jsonb) AS c(day text, src text, conns bigint, fail bigint, first_at timestamptz, last_at timestamptz, minutes text)
+		ON CONFLICT (day, server_id, src) DO UPDATE SET
+		  conns    = access_relay_daily.conns + EXCLUDED.conns,
+		  fail     = access_relay_daily.fail + EXCLUDED.fail,
+		  first_at = LEAST(access_relay_daily.first_at, EXCLUDED.first_at),
+		  last_at  = GREATEST(access_relay_daily.last_at, EXCLUDED.last_at),
+		  minutes  = access_minutes_union(access_relay_daily.minutes, EXCLUDED.minutes)`,
+		serverID, string(raw))
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected != int64(len(rows)) {
+		return fmt.Errorf("access: 中转记录写入 %d 行，应为 %d 行", res.RowsAffected, len(rows))
+	}
+	return nil
+}
