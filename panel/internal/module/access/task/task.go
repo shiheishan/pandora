@@ -17,6 +17,9 @@ import (
 // TypeHealth 是记录器健康评估任务类型：节点留证记不全、或很久没上报时给管理员群组提醒。
 const TypeHealth = "access:health"
 
+// TypePack 是旧日打包任务类型：把早于热窗口的 access_daily 逐行数据打包进 access_packed_daily（无损，见 service/pack.go）。
+const TypePack = "access:pack"
+
 // TypeRetention 是访问留证保留期清理任务类型。
 const TypeRetention = "retention:access"
 
@@ -28,6 +31,8 @@ const (
 // Service 是任务用到的 access service 方法。
 type Service interface {
 	PurgeRetention(ctx context.Context, table string, now time.Time, batch int) (int64, error)
+	// PackOld：旧日逐行数据打包（可被打断、可重跑）
+	PackOld(ctx context.Context, now time.Time) (service.PackResult, error)
 	// EvaluateHealth：评估记录器健康并经 notify 排给管理员群组；同一次事件只发一次。
 	EvaluateHealth(ctx context.Context) (service.HealthResult, error)
 }
@@ -47,6 +52,7 @@ func New(svc Service) *Module {
 func (m *Module) Register(mux *asynq.ServeMux) {
 	mux.HandleFunc(TypeRetention, m.retention)
 	mux.HandleFunc(TypeHealth, m.health)
+	mux.HandleFunc(TypePack, m.pack)
 }
 
 // Periodic 声明访问留证保留期清理（每天凌晨）与记录器健康评估（每 10 分钟；告警自带去重键，重复评估不重发）。
@@ -59,6 +65,17 @@ func (m *Module) Periodic() []jobs.Periodic {
 				asynq.Queue("low"),
 				asynq.MaxRetry(0),
 				asynq.Timeout(10 * time.Minute),
+				asynq.Unique(23 * time.Hour),
+			},
+		},
+		{
+			// 保留期清理之后、凌晨低峰；首轮要打完积压的十几天，给足时间，被打断下一晚接着来
+			Cronspec: "12 4 * * *",
+			Type:     TypePack,
+			Opts: []asynq.Option{
+				asynq.Queue("low"),
+				asynq.MaxRetry(0),
+				asynq.Timeout(90 * time.Minute),
 				asynq.Unique(23 * time.Hour),
 			},
 		},
@@ -83,6 +100,19 @@ func (m *Module) health(ctx context.Context, _ *asynq.Task) error {
 	}
 	if err != nil {
 		return fmt.Errorf("访问留证健康评估: %w", err)
+	}
+	return nil
+}
+
+// pack 打包一轮旧日数据；ctx 到期（被打断）算正常结束，已打完的单元不会重来。
+func (m *Module) pack(ctx context.Context, _ *asynq.Task) error {
+	res, err := m.svc.PackOld(ctx, m.now())
+	plog.From(ctx).Info("access pack done", zap.Int("days", res.Days), zap.Int("units", res.Units), zap.Int64("rows", res.Rows))
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+		return fmt.Errorf("访问留证旧日打包: %w", err)
 	}
 	return nil
 }

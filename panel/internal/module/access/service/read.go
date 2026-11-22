@@ -74,10 +74,23 @@ func (s *Service) ListDaily(ctx context.Context, q DailyQuery) (DailyPage, error
 	if len(f.NodeUIDs) == 0 {
 		return DailyPage{Items: []Daily{}, Gaps: []GapDay{}}, nil
 	}
-	rows, total, err := s.repo.ListDaily(ctx, f)
+	// 热表（最近几天逐行）与冷表（打包块）合起来排序分页：热表取到翻页所需的前 offset+limit 行，冷表在内存里解块筛选。
+	hotF := f
+	hotF.Offset, hotF.Limit = 0, f.Offset+f.Limit
+	rows, hotTotal, err := s.repo.ListDaily(ctx, hotF)
 	if err != nil {
 		return DailyPage{}, err
 	}
+	cold, err := s.coldDaily(ctx, f)
+	if err != nil {
+		return DailyPage{}, err
+	}
+	total := hotTotal + int64(len(cold))
+	if len(cold) > 0 {
+		rows = append(rows, cold...)
+		sortDaily(rows)
+	}
+	rows = rows[min(f.Offset, len(rows)):min(f.Offset+f.Limit, len(rows))]
 	gaps, err := s.repo.GapsForUser(ctx, f.NodeUIDs, f.From, f.To)
 	if err != nil {
 		return DailyPage{}, err

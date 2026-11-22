@@ -73,10 +73,10 @@ func (r *Repo) ListDaily(ctx context.Context, f DailyFilter) ([]DailyRead, int64
 		SELECT o.server_id, p.node_uid, p.day::text AS day, host(p.src) AS src, o.inbound, p.dst, p.port,
 		       CASE WHEN p.udp THEN 'udp' ELSE 'tcp' END AS network, p.conns, p.fail, p.first_at, p.last_at, p.minutes
 		  FROM (SELECT d.* FROM access_daily d WHERE `+where+`
-		         ORDER BY d.day DESC, d.last_at DESC, d.node_uid, d.dst, d.port
+		         ORDER BY d.day DESC, d.last_at DESC, d.node_uid, d.dst COLLATE "C", d.port
 		         LIMIT ? OFFSET ?) p
 		  JOIN access_origins o ON o.id = p.origin_id
-		 ORDER BY p.day DESC, p.last_at DESC, p.node_uid, p.dst, p.port`, append(args, f.Limit, f.Offset)...).Scan(&rows).Error
+		 ORDER BY p.day DESC, p.last_at DESC, p.node_uid, p.dst COLLATE "C", p.port`, append(args, f.Limit, f.Offset)...).Scan(&rows).Error
 	return rows, total, err
 }
 
@@ -86,13 +86,15 @@ func (r *Repo) GapsForUser(ctx context.Context, nodeUIDs []int64, from, to strin
 	err := r.d.Conn(ctx).Raw(`
 		WITH s AS (
 		  SELECT DISTINCT o.server_id
-		    FROM (SELECT DISTINCT origin_id FROM access_daily WHERE node_uid IN ? AND day BETWEEN ?::date AND ?::date) d
+		    FROM (SELECT origin_id FROM access_daily WHERE node_uid IN ? AND day BETWEEN ?::date AND ?::date
+		          UNION
+		          SELECT unnest(origin_ids) FROM access_packed_daily WHERE node_uid IN ? AND day BETWEEN ?::date AND ?::date) d(origin_id)
 		    JOIN access_origins o ON o.id = d.origin_id
 		)
 		SELECT g.server_id, ((g.window_end - interval '1 microsecond') AT TIME ZONE 'UTC')::date::text AS day, g.reason, count(*) AS windows, sum(g.lost)::bigint AS lost
 		  FROM access_gaps g JOIN s USING (server_id)
 		 WHERE ((g.window_end - interval '1 microsecond') AT TIME ZONE 'UTC')::date BETWEEN ?::date AND ?::date
 		 GROUP BY g.server_id, 2, g.reason
-		 ORDER BY 2 DESC, g.server_id, g.reason`, nodeUIDs, from, to, from, to).Scan(&rows).Error
+		 ORDER BY 2 DESC, g.server_id, g.reason`, nodeUIDs, from, to, nodeUIDs, from, to, from, to).Scan(&rows).Error
 	return rows, err
 }
