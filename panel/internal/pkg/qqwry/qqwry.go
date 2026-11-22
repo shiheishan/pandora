@@ -195,3 +195,13 @@ func (d *DB) Built() time.Time {
 	}
 	return time.Date(y, time.Month(m), day, 0, 0, 0, 0, time.UTC)
 }
+
+// LookupArea 只返回记录里的「地区」段（国内常是省市，海外常是国名连写地名），给归属地多数表决用；查不到、IPv6 返回空串。
+func (d *DB) LookupArea(addr netip.Addr) string {
+	full := d.Lookup(addr)
+	if full == "" {
+		return ""
+	}
+	area, _, _ := strings.Cut(full, " ")
+	return area
+}

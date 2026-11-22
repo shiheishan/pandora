@@ -126,6 +126,14 @@ func (s *Service) UserNodeAccess(ctx context.Context, userID uuid.UUID, q NodeAc
 		if it.Src.IsValid() {
 			src = it.Src.String()
 		}
+		if it.Src.IsValid() && it.Src.IsUnspecified() {
+			// 自家中转的占位来源（access 入账时并成 0.0.0.0）：不是真地址，不给归属与「显示」令牌
+			out.Items = append(out.Items, NodeAccessItem{
+				ServerID: it.ServerID, Day: it.Day, SrcMasked: "自家中转", Inbound: it.Inbound, Dst: it.Dst, Port: it.Port, Network: it.Network,
+				Conns: it.Conns, Fail: it.Fail, FirstAt: it.FirstAt, LastAt: it.LastAt, Spans: spansOf(it.Spans),
+			})
+			continue
+		}
 		loc := s.geo.Lookup(src)
 		out.Items = append(out.Items, NodeAccessItem{
 			ServerID: it.ServerID, Day: it.Day, SrcMasked: maskIP(src), Token: traceToken(sealer, p.UserID, src, now),

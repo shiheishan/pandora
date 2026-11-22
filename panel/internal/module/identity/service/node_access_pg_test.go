@@ -124,3 +124,20 @@ func TestPGUserNodeAccessRefusals(t *testing.T) {
 		t.Fatal("别的管理员的令牌应解不开")
 	}
 }
+
+// 入账时并成占位地址 0.0.0.0 的自家中转：显示「自家中转」，不给令牌（没有真地址可解）。
+func TestPGUserNodeAccessRelayPlaceholderHasNoToken(t *testing.T) {
+	e, ctx, fs := opsEnv(t)
+	pg := nodeAccessPage()
+	pg.Items[0].Src = accesssvc.RelaySrc
+	e.svc.UseOpsNodeAccess(&fakeNodeAccess{page: pg})
+	u := e.mkUser(t, ctx, uniqEmail(t, "nr"), "Passw0rdLong1").ID
+	fs.nodeUIDs = map[uuid.UUID][]int64{u: {7}}
+	page, err := e.svc.UserNodeAccess(asAdmin(ctx, uuid.New()), u, NodeAccessQuery{Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 1 || page.Items[0].SrcMasked != "自家中转" || page.Items[0].Token != "" {
+		t.Fatalf("占位来源应显示自家中转且无令牌：%+v", page.Items)
+	}
+}

@@ -260,6 +260,7 @@ func buildServices(r *runtime) (*services, error) {
 			r.log.Warn("打开纯真库失败，IP 画像的归属单位只用外部库", zap.String("qqwry_db", p), zap.Error(err))
 		} else {
 			qq = q
+			geo.UseQQWry(q) // 纯真也投一票国家（与 ip2region、外部库多数表决），见 geoip/arbitrate.go
 		}
 	}
 	if ext := geo.External(); qq != nil || ext != nil {
@@ -437,6 +438,7 @@ func buildServices(r *runtime) (*services, error) {
 	// 节点防御告警（规则包被拒收、断路器、防御层熄火、事件激增）经 notify 往管理员群组排提醒
 	securitySvc.UseDefenseAlerts(defenseAlerts{n: notifySvc})
 	accessSvc.UseHealthAlerts(accessHealthAlerts{n: notifySvc}, nodeSvc)
+	accessSvc.UseOwnAddr(securitySvc) // 自家中转合并：登记在册的自家服务器与「自己的机器」网段的来源并成占位地址
 	// 知识库占位变量：站点名与主域名经 settings，订阅链接经 subscription
 	contentSvc.UseSite(settingsSvc)
 	contentSvc.UseSubscribeLinks(contentSubscribeLinks{s: subSvc})

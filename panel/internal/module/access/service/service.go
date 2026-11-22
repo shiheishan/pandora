@@ -86,6 +86,9 @@ type Service struct {
 	// 健康告警的端口（可选，health.go 的 UseHealthAlerts）
 	alerts AlertSender
 	names  ServerNamer
+	// 自家中转合并（relay.go）：登记查询端口（可选）与查询缓存
+	own      OwnAddr
+	ownCache ownCache
 }
 
 // New 构造 Service。
@@ -120,6 +123,7 @@ func (s *Service) IngestAccess(ctx context.Context, serverID uuid.UUID, r Report
 		return 0, ErrReportInvalid
 	}
 	received := now.Truncate(time.Microsecond)
+	relays := s.relaySet(ctx, r) // 事务外先算好：登记查询要读库，不占着事务
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
 		skipped = 0
 		merged := map[dailyKey]*repo.DailyRow{}
@@ -135,6 +139,9 @@ func (s *Service) IngestAccess(ctx context.Context, serverID uuid.UUID, r Report
 			// 按窗口结束前一纳秒所在的 UTC 日归档，与节点端文件同口径。
 			day := w.End.Add(-time.Nanosecond).UTC().Format(time.DateOnly)
 			for _, b := range w.Buckets {
+				if relays[b.Src.Unmap()] {
+					b.Src = RelaySrc // 自家中转：来源并成占位地址，行数不随中转机数量膨胀
+				}
 				row, ok := cleanBucket(b, day)
 				if !ok {
 					skipped++
