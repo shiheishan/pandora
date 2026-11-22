@@ -47,3 +47,16 @@ func (r *Repo) PurgeGaps(ctx context.Context, before time.Time, batch int) (int6
 		before, batch)
 	return res.RowsAffected, res.Error
 }
+
+// PurgeRelay 删自家中转 IP 记录里日期早于 before 那一天的一批，返回删除行数。
+func (r *Repo) PurgeRelay(ctx context.Context, before time.Time, batch int) (int64, error) {
+	res := r.d.Conn(ctx).Exec(`
+		DELETE FROM access_relay_daily
+		 WHERE ctid = ANY (ARRAY(SELECT ctid
+		                           FROM access_relay_daily
+		                          WHERE day < ?::date
+		                          ORDER BY day
+		                          LIMIT ?))`,
+		before.UTC().Format(dayLayout), batch)
+	return res.RowsAffected, res.Error
+}
