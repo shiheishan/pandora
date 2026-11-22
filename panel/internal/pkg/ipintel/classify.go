@@ -81,7 +81,9 @@ func Classify(in Input) Class {
 	// 港澳台不算国内：ip2region 把香港记成「中国|香港特别行政区」，而 ASN 表里阿里云香港等段仍是 CN，
 	// 所以只要 ip2region 的国家或省份落在港澳台就压过 ASN 表的国家码。
 	inHkMoTw := hkMoTw(in.GeoCountry) || hkMoTw(in.GeoRegion)
-	c.Domestic = !inHkMoTw && (in.Country == "CN" || (!in.Found && strings.Contains(in.GeoCountry, "中国")))
+	// 物理位置压过 ASN 注册国：归属地库（多数表决后）明确说在国外的，不算国内（阿里云美国段 ASN 记 CN，但机房在美国）。
+	geoForeign := in.GeoCountry != "" && !strings.Contains(in.GeoCountry, "中国")
+	c.Domestic = !inHkMoTw && !geoForeign && (in.Country == "CN" || (!in.Found && strings.Contains(in.GeoCountry, "中国")))
 
 	if in.GeoKind == "loopback" || in.GeoKind == "private" {
 		c.Kind, c.Confidence, c.Evidence = KindPrivate, ConfHigh, []string{"geo:" + in.GeoKind}

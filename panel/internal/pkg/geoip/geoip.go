@@ -55,6 +55,8 @@ type Location struct {
 	// 各字段拼接的规则放在这里而不是前端：同一份数据会出现在后台列表、
 	// 导出的 CSV 和告警通知里，散在三处迟早拼得不一样。
 	Display string `json:"display,omitempty"`
+	// CountryNote 在三路国家有分歧时记一行各路结论与表决结果，给后台对账；一致时为空。
+	CountryNote string `json:"country_note,omitempty"`
 }
 
 // Resolver 解析 IP。零值不可用，用 Open 构造。
@@ -70,6 +72,7 @@ type Resolver struct {
 	// 兜底库与热换：xdb 文件月更，由更新脚本原子替换；Lookup 顺带每隔 reloadInterval 看一次文件，变了就换。
 	ext        extSource // 外部兜底库，没接为 nil
 	extFull    *External
+	qq         AreaLookup // 纯真库，没接为 nil；只参与国家表决
 	v4File     xdbFile
 	v6File     xdbFile
 	nextReload atomic.Int64 // 下次检查的 unix 纳秒；谁用 CAS 抢到谁去做，其余查询不等
@@ -264,7 +267,9 @@ func (r *Resolver) Lookup(ip string) Location {
 	if found {
 		loc = parseRegion(raw)
 	}
+	i2r := CountryKey(loc.Country)
 	loc = r.fillFromExternal(addr, loc)
+	loc = r.arbitrate(addr, loc, i2r)
 	if !found && loc == (Location{}) {
 		return loc // 查询没有结果就不缓存空值：可能是这一族没有库或库刚换
 	}

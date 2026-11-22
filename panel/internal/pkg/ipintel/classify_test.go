@@ -178,3 +178,22 @@ func probeIPs(tab *Table, asn uint32) []netip.Addr {
 	}
 	return nil
 }
+
+// 物理位置压过 ASN 注册国：阿里云美国段 ASN 记 CN，但归属地（表决后）在美国 → 不算国内；归属地在中国照旧国内。
+func TestClassifyDomesticFollowsGeoCountry(t *testing.T) {
+	base := Input{Found: true, ASN: 45102, ASName: "Alibaba US Technology Co., Ltd.", Country: "CN"}
+	us := base
+	us.GeoCountry = "美国"
+	if Classify(us).Domestic {
+		t.Fatal("归属地在美国不应算国内")
+	}
+	cn := base
+	cn.GeoCountry = "中国"
+	if !Classify(cn).Domestic {
+		t.Fatal("归属地在中国应算国内")
+	}
+	none := base
+	if !Classify(none).Domestic {
+		t.Fatal("没有归属地时沿用 ASN 国家码")
+	}
+}

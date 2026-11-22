@@ -46,3 +46,8 @@ paths:
 - 热换：`Resolver` 每 5 分钟（`reloadInterval`，由 Lookup 里抢到 CAS 的那次查询做，不另起 goroutine）比对 xdb 与 MMDB 文件的大小和修改时间，变了就换新并清缓存；xdb 搜索器必须在 `ipv4SearchMu` / `ipv6SearchMu` 锁内取（换库在同一把锁里替换并关闭旧的）；MMDB 换库在写锁内关闭旧 reader，查询持读锁。新文件打不开保留旧库。更新脚本 `deploy/update-geoip.sh` 每月原子替换文件（见 `deploy-scripts.md`、RUNBOOK 第 20 章）。
 - 配置 `geoip.city_db` / `geoip.asn_db`（缺省 `/opt/pandora/geoip/dbip-{city,asn}-lite.mmdb`），缺文件只记 Info。系统状态新增组件 `geo_db`「IP 归属地库」（第 15 个，`report/service/system_geo.go`）：库日期 = xdb 文件头第 4–7 字节生成时间 / MMDB 构建时间 / 纯真库末条记录里的日期；自动更新的库超过 90 天告警，纯真库只显示（`Informational`）。
 - 守卫：`geoip/external_test.go`（合并规则、缓存、换库；设 `GEOIP_REAL_CITY_DB` / `GEOIP_REAL_ASN_DB` 才跑真实文件冒烟与 rename 原子替换）、`ipintel/classify_test.go` 的港澳台用例、`deploy/update-geoip_mock_test.sh`。授权与署名见 `docs/third-party-data.md`。
+
+## 国家归属多数表决（2026-11-22，用户定）
+- `geoip/arbitrate.go`：纯真（`qqwry.LookupArea`，国内只写省市、海外国名连写地名，`CountryKey` 按国名前缀与省市词归成 ISO 键，港澳台并入 CN）、ip2region、外部 DB-IP 各投一票。规则：两个其他库一致 → 压过纯真；纯真与任一其他库一致 → 纯真赢；否则平票，**以其他库为准**（ip2region 优先于外部库）；其他库都没票才用纯真。装配 `Resolver.UseQQWry`（wire.go，只在纯真文件存在时）；没接纯真时不改任何结果、不多查外部库。
+- 只改国家与地区（改判时地区取外部库的英文省城，其余清空）；运营商 `ISP` 与画像的「归属单位」（`ownerChain`，纯真优先，中科院、学校等精准文字）一律不动。分歧时 `Location.CountryNote` 记各路结论与表决结果（一致时为空），暂未进 API。
+- `ipintel.Classify` 的 `Domestic`：归属地（表决后）国家明确不是中国时不算国内，压过 ASN 注册国（阿里云美国段 ASN 为 CN）。只会把国内降为非国内、不会新增国内；国内机房策略（enforce 的前提）因此对这类海外段不再命中，上线前用误判回放核对。守卫 `geoip/arbitrate_test.go`、`ipintel` 的 `TestClassifyDomesticFollowsGeoCountry`。
