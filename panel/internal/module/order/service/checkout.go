@@ -149,7 +149,9 @@ func (s *Service) place(ctx context.Context, d draft) (Created, model.Order, err
 	if d.CapCredit {
 		limit := decimal.Max(d.Subtotal.Sub(discount), decimal.Zero)
 		if d.ProrationCredit.GreaterThan(limit) {
-			extendDays = estimatedExtendDays(d.ProrationCredit.Sub(limit), d.Subtotal, d.Item, now)
+			if it := d.Item; it != nil && it.SnapshotInterval != nil && it.SnapshotIntervalCount != nil {
+				extendDays = estimatedExtendDays(d.ProrationCredit.Sub(limit), d.Subtotal, *it.SnapshotInterval, *it.SnapshotIntervalCount, now)
+			}
 			d.ProrationCredit = limit
 		}
 	}

@@ -355,8 +355,10 @@ type Quote struct {
 	CouponCode  *string
 	CouponError *string
 	// Credit 是换套餐时原套餐剩余价值（其余动作为 0）；CreditDetail 是「怎么算的」，只有换套餐时非 nil
-	Credit         decimal.Decimal
-	CreditDetail   *CreditDetail
+	Credit       decimal.Decimal
+	CreditDetail *CreditDetail
+	// ExtendDays 是迁入订阅估算抵扣超出新价的部分折成的延长天数（已含在 PeriodEnd 里），其余为 0
+	ExtendDays     int
 	Total          decimal.Decimal
 	Refund         decimal.Decimal
 	WithBalance    BalancePlan

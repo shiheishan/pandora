@@ -116,6 +116,7 @@ export function row(over: Partial<QuoteRow> = {}): QuoteRow {
     coupon_error: null,
     credit: 0,
     credit_detail: null,
+    extend_days: 0,
     total: 3000,
     refund: 0,
     with_balance: split({ payable: 3000 }),

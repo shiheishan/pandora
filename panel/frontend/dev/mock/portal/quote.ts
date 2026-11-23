@@ -22,6 +22,8 @@ export interface CreditDetail {
   traffic_left: number
   traffic_total: number
   ratio_ppm: number
+  /** 本期付费合计是估的（转过来的套餐）；mock 的种子都有付款，恒 false */
+  estimated: boolean
 }
 
 export interface QuoteRow {
@@ -39,6 +41,8 @@ export interface QuoteRow {
   coupon_error: string | null
   credit: number
   credit_detail: CreditDetail | null
+  /** 抵扣超出新价折成的天数；mock 不造这种情况，恒 0 */
+  extend_days: number
   total: number
   refund: number
   with_balance: Balance
@@ -71,6 +75,7 @@ export function creditOf(sub: SubFixture, at: number): { credit: number; detail:
     traffic_left: trafficLeft,
     traffic_total: trafficTotal,
     ratio_ppm: 0,
+    estimated: false,
   }
   if (!live || sub.amount <= 0) return { credit: 0, detail }
   let ratio: number
@@ -147,6 +152,7 @@ function row(state: PortalState, spec: RowSpec, coupon: unknown, strictCoupon: b
     coupon_error: couponError,
     credit,
     credit_detail: spec.credit?.detail ?? null,
+    extend_days: 0,
     total,
     refund,
     with_balance: waiveSmallDue(applyBalance(total, state.balance, state.balance, MIN_PAYMENT), spec.credit !== null),
@@ -340,6 +346,7 @@ export function quoteRows(state: PortalState, req: QuoteInput, at: number, stric
           coupon_error: null,
           credit: 0,
           credit_detail: null,
+          extend_days: 0,
           total: p.amount,
           refund: 0,
           with_balance: waiveSmallDue(applyBalance(p.amount, state.balance, state.balance, MIN_PAYMENT), false),

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
 	idemsvc "github.com/aegispanel/aegis/internal/module/idempotency/service"
@@ -186,6 +187,14 @@ func quoteChangeLines(ctx context.Context, s *Service, userID uuid.UUID, in Quot
 					return nil, err
 				}
 				q.Discount, q.CouponCode, q.CouponError = disc, cc, ce
+				if src.basis.Estimated {
+					detail.Estimated = true
+					// 超出新价的部分折成天数加到新周期末（建单与履约同口径，见 checkout.go）
+					if limit := decimal.Max(q.Subtotal.Sub(q.Discount), decimal.Zero); q.Credit.GreaterThan(limit) {
+						q.ExtendDays = estimatedExtendDays(q.Credit.Sub(limit), q.Subtotal, p.BillingInterval, p.IntervalCount, now)
+						end = end.AddDate(0, 0, q.ExtendDays)
+					}
+				}
 				q.Credit = capEstimatedCredit(src.basis, q.Credit, q.Subtotal, q.Discount)
 				q.Total = OrderTotal(q.Subtotal, q.Discount, q.Credit)
 				q.Refund = planChangeRefund(q.Credit, q.Subtotal, q.Discount)

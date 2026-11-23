@@ -281,6 +281,8 @@ type creditDetailResponse struct {
 	TrafficLeft  int64 `json:"traffic_left"`
 	TrafficTotal int64 `json:"traffic_total"`
 	RatioPPM     int64 `json:"ratio_ppm"`
+	// Estimated 为真：本期付费合计是按在售价估的（迁入的套餐），不是实付
+	Estimated bool `json:"estimated"`
 }
 
 // quoteRowResponse 是一条报价：subtotal − discount − credit = total（不低于 0）。
@@ -299,13 +301,15 @@ type quoteRowResponse struct {
 	CouponError    *string               `json:"coupon_error"`
 	Credit         int64                 `json:"credit"`
 	CreditDetail   *creditDetailResponse `json:"credit_detail"`
-	Total          int64                 `json:"total"`
-	Refund         int64                 `json:"refund"`
-	WithBalance    balanceSplitResponse  `json:"with_balance"`
-	WithoutBalance balanceSplitResponse  `json:"without_balance"`
-	PeriodStart    *time.Time            `json:"period_start"`
-	PeriodEnd      *time.Time            `json:"period_end"`
-	PreviousEnd    *time.Time            `json:"previous_end"`
+	// ExtendDays 抵扣超出新价的部分折成的天数，已含在 period_end 里；没有时为 0
+	ExtendDays     int                  `json:"extend_days"`
+	Total          int64                `json:"total"`
+	Refund         int64                `json:"refund"`
+	WithBalance    balanceSplitResponse `json:"with_balance"`
+	WithoutBalance balanceSplitResponse `json:"without_balance"`
+	PeriodStart    *time.Time           `json:"period_start"`
+	PeriodEnd      *time.Time           `json:"period_end"`
+	PreviousEnd    *time.Time           `json:"previous_end"`
 }
 
 // quoteResponse 是报价响应。
@@ -350,6 +354,7 @@ func quoteFrom(q service.QuoteResult) (quoteResponse, error) {
 			Discount:       cc.of(r.Discount),
 			CouponError:    r.CouponError,
 			Credit:         cc.of(r.Credit),
+			ExtendDays:     r.ExtendDays,
 			Total:          cc.of(r.Total),
 			Refund:         cc.of(r.Refund),
 			WithBalance:    balanceSplitFrom(&cc, r.WithBalance),
@@ -369,6 +374,7 @@ func quoteFrom(q service.QuoteResult) (quoteResponse, error) {
 				TrafficLeft:  d.TrafficLeft,
 				TrafficTotal: d.TrafficTotal,
 				RatioPPM:     d.RatioPPM,
+				Estimated:    d.Estimated,
 			}
 		}
 		out.Quotes = append(out.Quotes, row)

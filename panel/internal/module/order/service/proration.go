@@ -77,6 +77,8 @@ type CreditDetail struct {
 	TrafficLeft  int64
 	TrafficTotal int64
 	RatioPPM     int64
+	// Estimated 为真表示本期付费合计是按在售价估的（迁入订阅），不是实付
+	Estimated bool
 }
 
 // prorationCredit 算 now 时刻的剩余价值与明细。全程整数（分）与有理数比较，不经浮点；

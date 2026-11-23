@@ -63,6 +63,13 @@ func TestPlanChangeImportedSubscriptionEstimatedCreditNeverRefunds(t *testing.T)
 			} else if !q.Credit.LessThan(newPrice) {
 				t.Fatalf("升级时抵扣应小于新价 %s，实际 %s", newPrice, q.Credit)
 			}
+			// 报价与建单同口径：封顶才有延长天数，并且已含在报价的期末里；明细标成估算
+			if q.CreditDetail == nil || !q.CreditDetail.Estimated {
+				t.Fatalf("迁入订阅的报价明细该标成估算：%+v", q.CreditDetail)
+			}
+			if (q.ExtendDays > 0) != tc.capped {
+				t.Fatalf("报价 ExtendDays=%d，封顶=%v", q.ExtendDays, tc.capped)
+			}
 			mustEq(t, "报价 refund", q.Refund, dec("0"))
 			mustEq(t, "报价 total", q.Total, newPrice.Sub(q.Credit))
 			if n := e.count(t, ctx, `SELECT count(*) FROM ledger_transactions WHERE kind = ?`, string(ledgersvc.KindPlanChangeRefund)); n != 0 {
