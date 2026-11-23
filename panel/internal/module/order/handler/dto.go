@@ -283,6 +283,8 @@ type creditDetailResponse struct {
 	RatioPPM     int64 `json:"ratio_ppm"`
 	// Estimated 为真：本期付费合计是按在售价估的（迁入的套餐），不是实付
 	Estimated bool `json:"estimated"`
+	// Worth 是估算时按比例算出的抵扣（封顶前），非估算为 0；实际抵的是报价的 credit
+	Worth int64 `json:"worth"`
 }
 
 // quoteRowResponse 是一条报价：subtotal − discount − credit = total（不低于 0）。
@@ -375,6 +377,7 @@ func quoteFrom(q service.QuoteResult) (quoteResponse, error) {
 				TrafficTotal: d.TrafficTotal,
 				RatioPPM:     d.RatioPPM,
 				Estimated:    d.Estimated,
+				Worth:        cc.of(d.Worth),
 			}
 		}
 		out.Quotes = append(out.Quotes, row)

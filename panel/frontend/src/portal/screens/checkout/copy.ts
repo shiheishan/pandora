@@ -220,15 +220,18 @@ export function confirmCopy(c: ConfirmCtx): ConfirmCopy {
     const trafficPart = d ? `${subTraffic ? (monthly ? '本月' : '本期') : ''}流量还剩 ${gb(d.traffic_left)}/${gb(d.traffic_total)}（${pct(d.traffic_total ? d.traffic_left / d.traffic_total : 0)}）` : ''
     // 转过来的套餐没有付款记录：这期价钱按它现在在售的最低日价估，话要说明白
     const paidIs = d?.estimated ? `${op}是转过来的、没有付款记录，这期按现在的价钱估为 ${money(d.paid)}` : `${op}${oldOnce ? '' : '这期'}付了 ${money(d?.paid ?? 0)}`
+    // 转过来的套餐估出的抵扣超过新价时，算式写算出的数，再说明只抵到新价
+    const capped = !!d?.estimated && d.worth > row.credit
+    const got = capped && d ? `${money(d.worth)}，只抵到${np}的价钱 ${money(row.credit)}` : money(row.credit)
     const calc = !d
       ? undefined
       : !oldOnce && !subTraffic
-        ? `${paidIs}。${daysPart}，${money(d.paid)} × ${ratio} = ${money(row.credit)}。按下单那一刻算；送的天数不算钱。`
+        ? `${paidIs}。${daysPart}，${money(d.paid)} × ${ratio} = ${got}。按下单那一刻算；送的天数不算钱。`
         : !oldOnce
-          ? `${paidIs}。${daysPart}，${trafficPart}，${monthly ? '本月这段按天数和流量里少的那项算、后面的月份按天数算' : '按少的那项算'}：${money(d.paid)} × ${ratio} = ${money(row.credit)}。按下单那一刻算；送的天数和流量不算钱。`
+          ? `${paidIs}。${daysPart}，${trafficPart}，${monthly ? '本月这段按天数和流量里少的那项算、后面的月份按天数算' : '按少的那项算'}：${money(d.paid)} × ${ratio} = ${got}。按下单那一刻算；送的天数和流量不算钱。`
         : oldPermanent
-          ? `${paidIs}。${trafficPart}，${money(d.paid)} × ${ratio} = ${money(row.credit)}。按下单那一刻算；送的流量不算钱。`
-          : `${paidIs}。${daysPart}，${trafficPart}，按少的那项算：${money(d.paid)} × ${ratio} = ${money(row.credit)}。按下单那一刻算；送的天数和流量不算钱。`
+          ? `${paidIs}。${trafficPart}，${money(d.paid)} × ${ratio} = ${got}。按下单那一刻算；送的流量不算钱。`
+          : `${paidIs}。${daysPart}，${trafficPart}，按少的那项算：${money(d.paid)} × ${ratio} = ${got}。按下单那一刻算；送的天数和流量不算钱。`
     const notes: Note[] = []
     if (row.credit > 0 && d) {
       const unused = !oldOnce ? `${op}这期没用完的 ${d.days_left} 天${subTraffic ? `和${monthly ? '本月' : ''}剩下的 ${gb(d.traffic_left)}` : ''}` : oldPermanent ? `${op}没用完的 ${gb(d.traffic_left)}` : `${op}没用完的 ${gb(d.traffic_left)} 和 ${d.days_left} 天`
@@ -236,6 +239,9 @@ export function confirmCopy(c: ConfirmCtx): ConfirmCopy {
         b: `${unused}，已经按 ${money(row.credit)} 算给你了`,
         rest: `（先抵${np}的 ${money(row.subtotal - row.discount)}，${row.refund > 0 ? `多的 ${money(row.refund)} 退到钱包` : row.total > 0 ? `还需付 ${money(row.total)}` : '正好抵完'}）。从今天起按${np}（${trafficOf(plan, undefined)}）重新算。`,
       })
+    }
+    if (capped && row.extend_days === 0 && d) {
+      notes.push({ b: `没用完的部分比${np}的价钱还多，多出的 ${money(d.worth - row.credit)} 不退`, rest: '，也折不成天数。' })
     }
     if (row.extend_days > 0) {
       notes.push({ b: `没用完的部分比${np}的价钱还多，多出的折成 ${row.extend_days} 天`, rest: '，加在新到期日的后面，不退钱。' })

@@ -24,6 +24,7 @@ export interface CreditDetail {
   ratio_ppm: number
   /** 本期付费合计是估的（转过来的套餐）；mock 的种子都有付款，恒 false */
   estimated: boolean
+  worth: number
 }
 
 export interface QuoteRow {
@@ -76,6 +77,7 @@ export function creditOf(sub: SubFixture, at: number): { credit: number; detail:
     traffic_total: trafficTotal,
     ratio_ppm: 0,
     estimated: false,
+    worth: 0,
   }
   if (!live || sub.amount <= 0) return { credit: 0, detail }
   let ratio: number

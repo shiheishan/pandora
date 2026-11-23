@@ -79,6 +79,8 @@ type CreditDetail struct {
 	RatioPPM     int64
 	// Estimated 为真表示本期付费合计是按在售价估的（迁入订阅），不是实付
 	Estimated bool
+	// Worth 是估算时按比例算出的抵扣（封顶前）；封顶后实际抵的在报价的 credit。只有 Estimated 时填
+	Worth decimal.Decimal
 }
 
 // prorationCredit 算 now 时刻的剩余价值与明细。全程整数（分）与有理数比较，不经浮点；

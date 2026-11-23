@@ -28,6 +28,8 @@ const creditDetailSchema = z.object({
   ratio_ppm: z.number().int(),
   /** 本期付费合计是按现价估的（转过来的套餐没有付款记录），不是实付 */
   estimated: z.boolean(),
+  /** 估算时按比例算出的抵扣（封顶前）；非估算为 0，实际抵的是行上的 credit */
+  worth: z.number().int(),
 })
 
 const quoteRowSchema = z.object({
