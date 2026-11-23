@@ -24,6 +24,8 @@ type draft struct {
 	Checkout       Checkout
 	// ProrationCredit 是换套餐时原订阅的剩余价值（其余种类为 0）
 	ProrationCredit decimal.Decimal
+	// CapCredit 为真时剩余价值是估的（迁入订阅）：最多抵到新价（优惠后），多出的不退余额
+	CapCredit bool
 	// AllowWaive 为真时付不了的零头可以免（只有门户换套餐）
 	AllowWaive bool
 	// Manual 非 nil 是后台人工单：不用券、不用余额
@@ -140,6 +142,10 @@ func (s *Service) place(ctx context.Context, d draft) (Created, model.Order, err
 	// 人工赠送：新价全额减免（不带券）。不把原价记进 total：赠送没有收入
 	if d.Manual != nil && d.Manual.Grant {
 		discount = d.Subtotal
+	}
+
+	if d.CapCredit {
+		d.ProrationCredit = decimal.Min(d.ProrationCredit, decimal.Max(d.Subtotal.Sub(discount), decimal.Zero))
 	}
 
 	// total 是免零头之前的应付（报价的 total 同口径，expect 按它比）；免掉的零头单独记 waived_amount

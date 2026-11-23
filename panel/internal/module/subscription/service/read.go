@@ -290,6 +290,15 @@ func (s *Service) PeriodOrderIDs(ctx context.Context, subID uuid.UUID) ([]uuid.U
 	return m[subID], nil
 }
 
+// ImportedSubscriptions 批量判断订阅本周期是不是从旧站迁入的（换套餐折算用）；查不到事件的订阅不在结果里。
+func (s *Service) ImportedSubscriptions(ctx context.Context, subIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
+	m, err := s.repo.ImportedSubscriptions(ctx, subIDs)
+	if err != nil {
+		return nil, subErr(err)
+	}
+	return m, nil
+}
+
 // PeriodOrderIDsBySubscriptions 是 PeriodOrderIDs 的批量版（报价、后台开单预览一次读多份）：每个传入的订阅都有一项，
 // 没有订单时是空切片（永不为 nil）。
 func (s *Service) PeriodOrderIDsBySubscriptions(ctx context.Context, subIDs []uuid.UUID) (map[uuid.UUID][]uuid.UUID, error) {

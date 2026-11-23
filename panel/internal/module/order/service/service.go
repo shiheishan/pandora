@@ -98,6 +98,8 @@ type Subscriptions interface {
 	ResetsUsed(ctx context.Context, subID uuid.UUID) (int, error)
 	// PeriodOrderIDsBySubscriptions 是每份订阅本周期的付费来源订单（按发生先后）：换套餐折算剩余价值的基数
 	PeriodOrderIDsBySubscriptions(ctx context.Context, subIDs []uuid.UUID) (map[uuid.UUID][]uuid.UUID, error)
+	// ImportedSubscriptions 判断订阅本周期是不是从旧站迁入的：迁入的没有本站付费订单，换套餐按估算折算（见 change_estimate.go）
+	ImportedSubscriptions(ctx context.Context, subIDs []uuid.UUID) (map[uuid.UUID]bool, error)
 	// HeldCountsByUser 是每个用户手里还算一份的订阅数（生效的加能续回的）：下单检查每人订阅数上限
 	HeldCountsByUser(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]int, error)
 	// NodeBindTarget 定一次独立节点新买落到买家的哪一份（requested 为空取到期最晚的合格那份），不合格回 422、一份都没有回 409

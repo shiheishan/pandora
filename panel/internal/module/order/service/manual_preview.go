@@ -141,7 +141,7 @@ func (s *Service) ManualPreview(ctx context.Context, in ManualPreviewInput) (Man
 	if err != nil {
 		return ManualPreview{}, err
 	}
-	bases, err := s.loadBases(ctx, changeSrcs)
+	bases, err := s.loadChangeBases(ctx, changeSrcs)
 	if err != nil {
 		return ManualPreview{}, err
 	}
@@ -164,6 +164,9 @@ func (s *Service) ManualPreview(ctx context.Context, in ManualPreviewInput) (Man
 		if op.Kind == PlacementChange && op.SubscriptionID != nil {
 			b := bases[*op.SubscriptionID]
 			op.Credit, _ = prorationCredit(b, now)
+			if priced {
+				op.Credit = capEstimatedCredit(b, op.Credit, price.UnitAmount, decimal.Zero)
+			}
 			op.GiftDaysLost = giftedDaysLeft(b, now)
 		}
 		if priced {

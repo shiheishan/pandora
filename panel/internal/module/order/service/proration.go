@@ -58,6 +58,8 @@ type prorationBasis struct {
 	Traffic     []trafficAllowance // 仅一次性套餐有内容；Cap 只算付费单买下的流量
 	// Window 仅订阅套餐有：流量主行（cycle 行，没有时取按月重置的 month 行）；nil = 不限流量或没有流量行
 	Window *trafficWindow
+	// Estimated 为 true 表示迁入订阅、Value 是估的不是本站实付：只给换套餐，抵扣最多抵到新价、不退余额（change_estimate.go）
+	Estimated bool
 }
 
 // trafficWindow 是订阅套餐的流量主行：上限不含送的与加油包（那些在 bonus 里），已用量全记在上限上（偏向少折，同一次性）。

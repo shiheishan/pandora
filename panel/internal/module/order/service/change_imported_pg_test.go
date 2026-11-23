@@ -26,18 +26,21 @@ func mkImportedSub(t *testing.T, e *env, ctx context.Context, user, plan, versio
 	return sub
 }
 
-// 迁入的订阅没有订单、旧站的付款不在本账本里：换套餐没有剩余价值可抵，按新套餐现价全额付，也不会退进余额。
-// 历史：11-11 曾按旧套餐现价估剩余价值，降级时把估出来的差价退成现金余额，平台白付了钱（11-16 一笔 398.84）。
-func TestPlanChangeImportedSubscriptionHasNoCredit(t *testing.T) {
+// 迁入的订阅没有订单、旧站的付款不在本账本里：换套餐按原套餐在售价估算剩余价值（11-23 起），但只抵不退——
+// 估出的抵扣最多抵到新价，多出的不退进余额。
+// 历史：11-11 曾按旧套餐现价估剩余价值并把差价退成现金余额，平台白付了钱（11-16 一笔 398.84）；11-16 改成完全不抵，
+// 用户从迁入的 240G 换高级 100G 一分钱不抵（11-23），所以改成估算加封顶。
+func TestPlanChangeImportedSubscriptionEstimatedCreditNeverRefunds(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		periodLen time.Duration
 		oldPrice  int64
 		newPrice  int64
+		capped    bool // 估出的抵扣超过新价，被封顶在新价
 	}{
-		{"降级到便宜套餐", 60 * day, 2000, 1000},
-		{"到期日在十年后", 3650 * day, 2000, 1000},
-		{"升级到贵套餐", 60 * day, 1000, 2000},
+		{"降级到便宜套餐", 60 * day, 2000, 1000, true},
+		{"到期日在十年后", 3650 * day, 2000, 1000, true},
+		{"升级到贵套餐", 60 * day, 1000, 2000, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, ctx := newEnv(t)
@@ -51,9 +54,17 @@ func TestPlanChangeImportedSubscriptionHasNoCredit(t *testing.T) {
 			planB, _, _ := e.mkPlan(t, ctx, tc.newPrice, "month")
 
 			q, _ := e.changeQuote(t, ctx, user, sub.ID, planB)
-			mustEq(t, "报价 credit", q.Credit, dec("0"))
+			newPrice := decimal.NewFromInt(tc.newPrice).Div(decimal.NewFromInt(100))
+			if !q.Credit.IsPositive() {
+				t.Fatalf("迁入订阅该按估算抵扣，实际 credit=%s", q.Credit)
+			}
+			if tc.capped {
+				mustEq(t, "报价 credit 封顶在新价", q.Credit, newPrice)
+			} else if !q.Credit.LessThan(newPrice) {
+				t.Fatalf("升级时抵扣应小于新价 %s，实际 %s", newPrice, q.Credit)
+			}
 			mustEq(t, "报价 refund", q.Refund, dec("0"))
-			mustEq(t, "报价 total", q.Total, decimal.NewFromInt(tc.newPrice).Div(decimal.NewFromInt(100)))
+			mustEq(t, "报价 total", q.Total, newPrice.Sub(q.Credit))
 			if n := e.count(t, ctx, `SELECT count(*) FROM ledger_transactions WHERE kind = ?`, string(ledgersvc.KindPlanChangeRefund)); n != 0 {
 				t.Fatalf("不该有 plan_change_refund，实际 %d 笔", n)
 			}

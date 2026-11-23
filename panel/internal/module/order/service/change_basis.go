@@ -238,6 +238,11 @@ func (s *Service) loadBases(ctx context.Context, srcs []basisSource) (map[uuid.U
 
 // loadBasis 读一份订阅的折算输入：配额现读（s.subs.Quotas），套餐类型现读（s.catalog.PlansByIDs）。
 func (s *Service) loadBasis(ctx context.Context, sub subsvc.Subscription) (prorationBasis, error) {
+	return s.loadBasisOpt(ctx, sub, false)
+}
+
+// loadBasisOpt 是 loadBasis；estimate 为真时迁入订阅加估算（只给换套餐，见 change_estimate.go）。
+func (s *Service) loadBasisOpt(ctx context.Context, sub subsvc.Subscription, estimate bool) (prorationBasis, error) {
 	quotas, err := s.subs.Quotas(ctx, sub.ID)
 	if err != nil {
 		return prorationBasis{}, err
@@ -250,7 +255,12 @@ func (s *Service) loadBasis(ctx context.Context, sub subsvc.Subscription) (prora
 	if !ok {
 		return prorationBasis{}, catalogsvc.ErrNotFound
 	}
-	bases, err := s.loadBases(ctx, []basisSource{{Sub: sub, Kind: plan.Kind, Quotas: quotas}})
+	src := []basisSource{{Sub: sub, Kind: plan.Kind, Quotas: quotas}}
+	load := s.loadBases
+	if estimate {
+		load = s.loadChangeBases
+	}
+	bases, err := load(ctx, src)
 	if err != nil {
 		return prorationBasis{}, err
 	}

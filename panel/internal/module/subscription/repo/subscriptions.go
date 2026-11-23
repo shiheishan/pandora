@@ -185,6 +185,36 @@ func (r *Repo) PeriodOrderIDsBySubscriptions(ctx context.Context, subIDs []uuid.
 	return out, mapErr(rows.Err())
 }
 
+// ImportedSubscriptions 批量判断订阅本周期是不是从旧站迁入的：最近一次让周期重新起算的事件是带 import 标记的开通。
+// 迁入后换过套餐、过期续回（周期已按本站订单重起）的不算。没有事件的订阅不在结果里。
+func (r *Repo) ImportedSubscriptions(ctx context.Context, subIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
+	out := make(map[uuid.UUID]bool, len(subIDs))
+	if len(subIDs) == 0 {
+		return out, nil
+	}
+	rows, err := r.d.Conn(ctx).Raw(`
+		SELECT DISTINCT ON (subscription_id) subscription_id,
+		       (event_type = 'activated' AND payload->>'import' IS NOT NULL)
+		  FROM subscription_events
+		 WHERE subscription_id IN ?
+		   AND (event_type IN ('activated', 'plan_changed')
+		        OR (event_type IN ('renewed', 'extended') AND payload->>'restart' = 'true'))
+		 ORDER BY subscription_id, id DESC`, subIDs).Rows()
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var subID uuid.UUID
+		var imported bool
+		if err := rows.Scan(&subID, &imported); err != nil {
+			return nil, mapErr(err)
+		}
+		out[subID] = imported
+	}
+	return out, mapErr(rows.Err())
+}
+
 // HasLiveNonTrialSubscription 报告用户在 now 时刻是否有一份生效中、且不是注册试用发的订阅
 // （status='active'、current_period_end > now、没关续费窗口，口径同 service.StateAt 的 StateLive；
 // 注册试用发的那份记在 subscription_trials.subscription_id，续过费 id 也不变，同样不算）。

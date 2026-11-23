@@ -96,7 +96,7 @@ func (s *Service) changeSourcesFor(ctx context.Context, userID, planID uuid.UUID
 		}
 		srcs = append(srcs, basisSource{Sub: sum.Subscription, Kind: sum.PlanKind, Quotas: sum.Quotas})
 	}
-	bases, err := s.loadBases(ctx, srcs)
+	bases, err := s.loadChangeBases(ctx, srcs)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +130,7 @@ func quoteChangeLines(ctx context.Context, s *Service, userID uuid.UUID, in Quot
 		if hasPlan && *in.PlanID == sub.PlanID {
 			return nil, ErrPlanChangeSamePlan
 		}
-		basis, err := s.loadBasis(ctx, sub)
+		basis, err := s.loadChangeBasis(ctx, sub)
 		if err != nil {
 			return nil, err
 		}
@@ -186,6 +186,7 @@ func quoteChangeLines(ctx context.Context, s *Service, userID uuid.UUID, in Quot
 					return nil, err
 				}
 				q.Discount, q.CouponCode, q.CouponError = disc, cc, ce
+				q.Credit = capEstimatedCredit(src.basis, q.Credit, q.Subtotal, q.Discount)
 				q.Total = OrderTotal(q.Subtotal, q.Discount, q.Credit)
 				q.Refund = planChangeRefund(q.Credit, q.Subtotal, q.Discount)
 				out = append(out, q)
@@ -232,7 +233,7 @@ func (s *Service) placeChange(ctx context.Context, d changeDraft) (Created, mode
 	if err != nil {
 		return Created{}, model.Order{}, err
 	}
-	basis, err := s.loadBasis(ctx, d.Sub)
+	basis, err := s.loadChangeBasis(ctx, d.Sub)
 	if err != nil {
 		return Created{}, model.Order{}, err
 	}
@@ -260,6 +261,7 @@ func (s *Service) placeChange(ctx context.Context, d changeDraft) (Created, mode
 		Item:            item,
 		Checkout:        d.Checkout,
 		ProrationCredit: credit,
+		CapCredit:       basis.Estimated,
 		AllowWaive:      d.Manual == nil,
 		Manual:          d.Manual,
 		Actor:           d.Actor,
