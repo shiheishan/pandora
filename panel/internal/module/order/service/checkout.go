@@ -144,8 +144,14 @@ func (s *Service) place(ctx context.Context, d draft) (Created, model.Order, err
 		discount = d.Subtotal
 	}
 
+	// 迁入订阅的估算抵扣超出新价的部分不退余额，折成天数在履约时加到新周期期末上
+	var extendDays int
 	if d.CapCredit {
-		d.ProrationCredit = decimal.Min(d.ProrationCredit, decimal.Max(d.Subtotal.Sub(discount), decimal.Zero))
+		limit := decimal.Max(d.Subtotal.Sub(discount), decimal.Zero)
+		if d.ProrationCredit.GreaterThan(limit) {
+			extendDays = estimatedExtendDays(d.ProrationCredit.Sub(limit), d.Subtotal, d.Item, now)
+			d.ProrationCredit = limit
+		}
 	}
 
 	// total 是免零头之前的应付（报价的 total 同口径，expect 按它比）；免掉的零头单独记 waived_amount
@@ -190,6 +196,7 @@ func (s *Service) place(ctx context.Context, d draft) (Created, model.Order, err
 		DiscountAmount:        discount,
 		ProrationCreditAmount: d.ProrationCredit,
 		WaivedAmount:          waived,
+		ExtendDays:            extendDays,
 		TotalAmount:           total.Sub(waived),
 		BalanceApplied:        bal.Applied,
 		PayableAmount:         bal.Payable,

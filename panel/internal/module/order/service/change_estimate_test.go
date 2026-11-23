@@ -7,6 +7,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
+	"github.com/aegispanel/aegis/internal/module/order/model"
 )
 
 func estPrice(amount string, interval string, count int, status string) catalogsvc.Price {
@@ -42,6 +43,31 @@ func TestEstimateImportedBasisNoUsablePrice(t *testing.T) {
 	}
 	if got := estimateImportedBasis(prorationBasis{PeriodStart: start, PeriodEnd: start}, []catalogsvc.Price{estPrice("10.00", "month", 1, catalogsvc.PriceActive)}); got.Estimated {
 		t.Fatal("本期没有时长不该估")
+	}
+}
+
+// 超出新价的部分按新价档的整天数折成天数：向下取整，最多一整档；一次性价（没有档）与缺档位信息的不折。
+func TestEstimatedExtendDays(t *testing.T) {
+	now := time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC)
+	mk := func(interval string, count int) *model.Item {
+		return &model.Item{SnapshotInterval: &interval, SnapshotIntervalCount: &count}
+	}
+	// 年付 96 元（365 天）：多出 24 元 = 91 天（24×365/96 = 91.25，向下取整）
+	if got := estimatedExtendDays(dec("24"), dec("96"), mk("year", 1), now); got != 91 {
+		t.Fatalf("多出 24 元 = %d 天，期望 91", got)
+	}
+	// 多出的超过一整档：最多一整档（365 天）
+	if got := estimatedExtendDays(dec("500"), dec("96"), mk("year", 1), now); got != 365 {
+		t.Fatalf("封顶一整档 = %d 天，期望 365", got)
+	}
+	if got := estimatedExtendDays(dec("5"), dec("10"), mk("one_time", 1), now); got != 0 {
+		t.Fatalf("一次性价不折，实际 %d", got)
+	}
+	if got := estimatedExtendDays(dec("5"), dec("10"), nil, now); got != 0 {
+		t.Fatalf("没有订单行不折，实际 %d", got)
+	}
+	if got := estimatedExtendDays(dec("0"), dec("10"), mk("month", 1), now); got != 0 {
+		t.Fatalf("没有多出不折，实际 %d", got)
 	}
 }
 

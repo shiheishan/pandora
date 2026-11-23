@@ -20,22 +20,24 @@ type Order struct {
 	DiscountAmount        decimal.Decimal `gorm:"column:discount_amount"`
 	ProrationCreditAmount decimal.Decimal `gorm:"column:proration_credit_amount"`
 	WaivedAmount          decimal.Decimal `gorm:"column:waived_amount"`
-	TotalAmount           decimal.Decimal `gorm:"column:total_amount"`
-	BalanceApplied        decimal.Decimal `gorm:"column:balance_applied"`
-	PayableAmount         decimal.Decimal `gorm:"column:payable_amount"`
-	PaidAmount            decimal.Decimal `gorm:"column:paid_amount"`
-	CouponID              *uuid.UUID      `gorm:"column:coupon_id;type:uuid"`
-	CreatedBy             *uuid.UUID      `gorm:"column:created_by;type:uuid"`
-	ManualReason          *string         `gorm:"column:manual_reason"`
-	SubscriptionID        *uuid.UUID      `gorm:"column:subscription_id;type:uuid"`
-	SubscriptionLabel     *string         `gorm:"column:subscription_label"`
-	StateVersion          int64           `gorm:"column:state_version;default:1"`
-	ExpiresAt             time.Time       `gorm:"column:expires_at"`
-	PaidAt                *time.Time      `gorm:"column:paid_at"`
-	FulfilledAt           *time.Time      `gorm:"column:fulfilled_at"`
-	CancelledAt           *time.Time      `gorm:"column:cancelled_at"`
-	ExpiredAt             *time.Time      `gorm:"column:expired_at"`
-	CancelReason          *string         `gorm:"column:cancel_reason"`
+	// ExtendDays 是换套餐单（迁入订阅按估算折算）抵扣超出新价的部分折成的延长天数，履约时加在新周期期末上；其余订单恒为 0
+	ExtendDays        int             `gorm:"column:extend_days"`
+	TotalAmount       decimal.Decimal `gorm:"column:total_amount"`
+	BalanceApplied    decimal.Decimal `gorm:"column:balance_applied"`
+	PayableAmount     decimal.Decimal `gorm:"column:payable_amount"`
+	PaidAmount        decimal.Decimal `gorm:"column:paid_amount"`
+	CouponID          *uuid.UUID      `gorm:"column:coupon_id;type:uuid"`
+	CreatedBy         *uuid.UUID      `gorm:"column:created_by;type:uuid"`
+	ManualReason      *string         `gorm:"column:manual_reason"`
+	SubscriptionID    *uuid.UUID      `gorm:"column:subscription_id;type:uuid"`
+	SubscriptionLabel *string         `gorm:"column:subscription_label"`
+	StateVersion      int64           `gorm:"column:state_version;default:1"`
+	ExpiresAt         time.Time       `gorm:"column:expires_at"`
+	PaidAt            *time.Time      `gorm:"column:paid_at"`
+	FulfilledAt       *time.Time      `gorm:"column:fulfilled_at"`
+	CancelledAt       *time.Time      `gorm:"column:cancelled_at"`
+	ExpiredAt         *time.Time      `gorm:"column:expired_at"`
+	CancelReason      *string         `gorm:"column:cancel_reason"`
 	// Channel 是销售渠道（00149）：retail 门户与后台的普通订单；reseller 分销中心开的新购与续费（不收券、余额全额付、不计佣、不通知）
 	Channel   string    `gorm:"column:channel"`
 	CreatedAt time.Time `gorm:"column:created_at;autoCreateTime"`

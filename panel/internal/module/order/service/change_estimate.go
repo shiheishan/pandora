@@ -18,6 +18,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
+	"github.com/aegispanel/aegis/internal/module/order/model"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/aegispanel/aegis/internal/pkg/money"
 )
@@ -111,6 +112,20 @@ func (s *Service) loadChangeBases(ctx context.Context, srcs []basisSource) (map[
 // loadChangeBasis 是换套餐用的 loadBasis（单份）。
 func (s *Service) loadChangeBasis(ctx context.Context, sub subsvc.Subscription) (prorationBasis, error) {
 	return s.loadBasisOpt(ctx, sub, true)
+}
+
+// estimatedExtendDays 把估算抵扣超出新价的部分折成延长天数：excess × 新价格档整天数 ÷ 新价（档价，优惠前），
+// 向下取整，最多一整档。新套餐不是订阅套餐（一次性价按天数计，没有档）或新价为 0 时不折，返回 0。
+func estimatedExtendDays(excess, unit decimal.Decimal, it *model.Item, now time.Time) int {
+	if it == nil || it.SnapshotInterval == nil || it.SnapshotIntervalCount == nil || *it.SnapshotInterval == "one_time" {
+		return 0
+	}
+	tier := int(subsvc.AddInterval(now, *it.SnapshotInterval, *it.SnapshotIntervalCount).Sub(now) / day)
+	if tier <= 0 || !unit.IsPositive() || !excess.IsPositive() {
+		return 0
+	}
+	days := excess.Mul(decimal.NewFromInt(int64(tier))).Div(unit).Floor()
+	return int(decimal.Min(days, decimal.NewFromInt(int64(tier))).IntPart())
 }
 
 // capEstimatedCredit 估算出来的抵扣最多抵到新价（优惠后），多出的不退：返回封顶后的抵扣。

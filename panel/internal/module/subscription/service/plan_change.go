@@ -48,6 +48,9 @@ func (s *Service) ChangePlan(ctx context.Context, in PlanChange) (PlanChangeResu
 		}
 		start := now
 		end := PeriodEndFor(start, in.Price)
+		if in.ExtraDays > 0 && !PermanentFor(in.Price) {
+			end = end.AddDate(0, 0, in.ExtraDays)
+		}
 		// 换套餐不沿用原价格档：新价格档为空（套餐卡）时 price_id 置空
 		cols := snapshotCols(in.Price, nil)
 		cols["plan_id"] = in.PlanID
@@ -87,6 +90,7 @@ func (s *Service) ChangePlan(ctx context.Context, in PlanChange) (PlanChangeResu
 			"to_plan_version_id":   in.PlanVersionID,
 			"previous_end":         m.CurrentPeriodEnd,
 			"period_end":           end,
+			"extra_days":           in.ExtraDays,
 			"source":               "order",
 		}
 		if in.GiftCodeID != nil {

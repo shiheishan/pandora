@@ -193,6 +193,7 @@ func (s *Service) fulfilPlanChange(ctx context.Context, o model.Order, actor sub
 		PlanVersionID:  *it.PlanVersionID,
 		Price:          price,
 		OrderID:        &orderID,
+		ExtraDays:      o.ExtendDays,
 		Actor:          actor,
 	}); err != nil {
 		return err

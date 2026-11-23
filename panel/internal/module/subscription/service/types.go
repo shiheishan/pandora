@@ -363,7 +363,9 @@ type PlanChange struct {
 	// 来源：OrderID（换套餐订单）或 GiftCodeID（套餐卡的卡密），恰好一个非 nil
 	OrderID    *uuid.UUID
 	GiftCodeID *uuid.UUID
-	Actor      Actor
+	// ExtraDays 是在新周期期末上多加的整天数（迁入订阅估算抵扣超出新价的部分折成的天数，换套餐订单传）；永久的不加
+	ExtraDays int
+	Actor     Actor
 }
 
 // PlanChangeResult 是一次换套餐的结果。

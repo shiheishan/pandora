@@ -51,9 +51,9 @@ func TestPlanChangeImportedSubscriptionEstimatedCreditNeverRefunds(t *testing.T)
 			e.mustExec(t, ctx, `UPDATE subscriptions SET current_period_start = ?, current_period_end = ? WHERE id = ?`, wall, wall.Add(tc.periodLen), sub.ID)
 			at := wall.Add(15 * day)
 			e.svc.now = func() time.Time { return at }
-			planB, _, _ := e.mkPlan(t, ctx, tc.newPrice, "month")
+			planB, _, priceB := e.mkPlan(t, ctx, tc.newPrice, "month")
 
-			q, _ := e.changeQuote(t, ctx, user, sub.ID, planB)
+			q, exp := e.changeQuote(t, ctx, user, sub.ID, planB)
 			newPrice := decimal.NewFromInt(tc.newPrice).Div(decimal.NewFromInt(100))
 			if !q.Credit.IsPositive() {
 				t.Fatalf("迁入订阅该按估算抵扣，实际 credit=%s", q.Credit)
@@ -69,6 +69,40 @@ func TestPlanChangeImportedSubscriptionEstimatedCreditNeverRefunds(t *testing.T)
 				t.Fatalf("不该有 plan_change_refund，实际 %d 笔", n)
 			}
 			mustEq(t, "余额", e.balanceOf(t, ctx, user), dec("0"))
+
+			// 下单：封顶的单抵扣超出新价的部分折成延长天数记在订单上，履约时加到新周期期末（不退余额）；没封顶的不延长
+			before := time.Now()
+			c, err := e.svc.CreatePlanChangeOrder(asUser(ctx, user), PlanChangeOrderInput{
+				SubscriptionID: sub.ID, PlanID: planB, PriceID: priceB, Checkout: Checkout{Expect: exp},
+			})
+			if err != nil {
+				t.Fatalf("换套餐下单: %v", err)
+			}
+			o := e.order(t, ctx, c.OrderID)
+			mustEq(t, "订单 proration_credit", o.ProrationCreditAmount, q.Credit)
+			if !tc.capped {
+				if o.ExtendDays != 0 {
+					t.Fatalf("没封顶不该延长，extend_days=%d", o.ExtendDays)
+				}
+				return
+			}
+			if o.ExtendDays <= 0 {
+				t.Fatalf("抵扣超出新价该折成延长天数，extend_days=%d", o.ExtendDays)
+			}
+			if c.Status != StatusFulfilled {
+				t.Fatalf("状态 %s，期望应付 0 当场生效", c.Status)
+			}
+			got, err := e.subs.Get(ctx, sub.ID, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// 新周期从现在起一个月，再加 extend_days 天
+			if want := before.AddDate(0, 1, o.ExtendDays); got.PeriodEnd.Before(want.Add(-time.Minute)) {
+				t.Fatalf("期末 %s，期望不早于 %s（一个月 + %d 天）", got.PeriodEnd, want, o.ExtendDays)
+			}
+			if n := e.count(t, ctx, `SELECT count(*) FROM ledger_transactions WHERE kind = ?`, string(ledgersvc.KindPlanChangeRefund)); n != 0 {
+				t.Fatalf("履约后不该有 plan_change_refund，实际 %d 笔", n)
+			}
 		})
 	}
 }
