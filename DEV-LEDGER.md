@@ -1039,3 +1039,17 @@
 - 已部署、健康通过：二进制 c6f9dbe882bb6077，旧 72192f4e0647c9e2 留作 `pandora.prev`；迁移 00165，升级前备份 `/var/backups/pandora/pre-upgrade-20261121-151230.dump`；readyz 200，日志 0 error。回滚迁移会丢整份内鬼名单（Down 里写明），先回滚代码再说。
 - 已导入（接口 POST /v1/guard/insiders）：fuckgfw 标签含「内鬼」的 88 个邮箱 + 112 个 IP（含标签「内鬼账号·测活」的 1 个邮箱）；未导入 55 个邮箱（用户指定风险记录 46、待复核账号 8、manual-confirmed 1）和 1 条 UA，仍只在备份 `/root/.hermes/backups/fuckgfw-entries.json`。
 - 未验证：真站浏览器看名单页；是否拦注册登录未定；名单 IP 命中告警未见真实触发。
+
+## 2026-11-22 日本家宽独立节点重新上架（用户指令；线上数据改动）
+- 原因：商品「日本家宽」绑的是已删的旧节点（🇯🇵日本SoNet家宽，11-20 退役并删除），现用节点是 11-21 改 Reality 的「🇯🇵日本家宽」（id 前缀 01a1cb4b），门户因此不显示。
+- 改动：直接写库给新节点新建存量式商品（plan_id 空，与泰国那条同链路，后台接口新建必须选套餐所以没走接口）；价格 月¥10 / 3月¥28.5 / 半年¥54 / 年¥95（用户定「10 起步」，后三档按泰国比例推）。旧商品没动。
+- 授权：旧节点上的 2 条订单授权（到期 12-10、12-14）改挂新节点；第三条用户在新节点已有同订阅授权，没动。迁前原行 `/root/.hermes/backups/jp-grants/grants-before.csv`（面板机），回滚把两行 node_id 改回 01a1a65d…。
+- 验收：门户测试账号「选购 → 独立节点」页显示日本家宽及四档价格；库里 node_id 已变。未验证：被迁两位用户的订阅里是否出现新节点、真实下单。
+
+## 2026-11-24 订阅拉取大面积 404/error 的数据库处理（线上库改动，用户授权「按你的想法调整」）
+- 现象：11-23 13 点起订阅拉取 error 爬升（11-24 08 点 279 error/10 ok）；读库出错被伪装成 404（设计如此）。其他会话已取消一条跑了两天的统计 SELECT；之后 09:00 起恢复。判断（推测，未抓计划）：长查询卡住清理线，死行清不掉，quota_balances 3999 行涨到 215MB、access_daily 索引 527MB，订阅每次拉取查它变慢。访问记录打包与此无关（首轮 11-23 05:14 后 8 小时错误≈0）。
+- 改动：①`VACUUM FULL quota_balances`：215MB→1MB，行数与内容 md5 前后一致。②6 张高频更新表调密 autovacuum（quota_balances、subscription_usage_daily、node_alive_ips、node_defense_auth_sources、node_usage_daily、node_traffic_reports：scale_factor 0.02，部分 cost_delay 0）。③`ALTER DATABASE pandora SET idle_in_transaction_session_timeout='10min'`（新会话生效；库级本来就有 statement_timeout=15s）。④`REINDEX INDEX CONCURRENTLY` access_daily_pkey 462→52MB、access_daily_day_idx 65→5MB，无无效索引。⑤`VACUUM ANALYZE node_traffic_reports`。
+- 回滚：autovacuum 参数 `ALTER TABLE … RESET (…)`；idle 超时 `ALTER DATABASE pandora RESET idle_in_transaction_session_timeout`；压实与重建不可逆也无需回滚。
+- 未做/待定：access_daily 表本体仍 1GB（74 万行，需 VACUUM FULL，要用户点头）；shared_buffers 128MB（16GB 机器）、work_mem 4MB、装 pg_stat_statements 都要重启库，未动；读库出错仍回 404（产品取舍未改）。
+- 验证：改后真实订阅拉取 6 分钟 18 ok、0 error；serve/worker 近 500/300 行 0 error、0 slow sql。未验证高峰表现。
+- （11-24，用户「压实 access_daily」）`VACUUM FULL access_daily`：表加索引 1157MB→144MB，耗时 4 秒；前后 74.77 万行/连接数合计与失败数合计只差入账期间新增的 44 行（747717→747761，conns 6034190→6034339），无无效索引；之后 serve 近 400 行 0 error。回滚不适用（不改内容）。
