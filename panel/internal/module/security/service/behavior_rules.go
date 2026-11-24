@@ -46,6 +46,7 @@ const (
 	RuleDatacenterSource = "datacenter_vpn_tor_proxy"
 	RuleSharedIP         = "shared_ip_weak_signal"
 	RulePullWithoutUse   = "pull_without_use"
+	RuleBrowserDC        = "browser_ua_datacenter_pull"
 )
 
 // RuleDef 是一条规则的目录项：编号、名称、家族、权重和给人看的说明。
@@ -68,6 +69,7 @@ var RuleDefs = []RuleDef{
 	{RulePurchaseBurst, "开通当天高频拉取", "频率", 15, false, "订阅开通后一天内拉取次数异常多", "开通后 24 小时内 ≥ 50 次"},
 	{RuleFixedInterval, "固定间隔抓取", "频率", 5, false, "拉取间隔几乎一模一样，像脚本定时抓取（客户端自动更新也会这样，所以分很低）", "≥ 12 次且间隔波动 < 3%"},
 	{RuleUAAnomaly, "客户端标识异常", "客户端", 15, false, "用脚本库、空标识或认不出的客户端拉订阅", "近 7 天 ≥ 3 次"},
+	{RuleBrowserDC, "浏览器标识从机房拉订阅", "客户端", 15, false, "用浏览器标识（Mozilla/…）从机房、云厂商或 Tor 来源拉订阅：真浏览器很少这样用，多半是脚本在伪装浏览器（订阅客户端有自己的标识，不算浏览器）", "近 7 天 ≥ 3 次，且来源把握为高"},
 	{RuleMultiClient, "多种客户端", "客户端", 15, false, "同一个订阅用了很多种不同的客户端", "近 7 天 ≥ 4 种"},
 	{RuleMultiNetwork, "多国家或多网络", "来源", 20, false, "近 7 天的来源横跨很多国家或网络", "≥ 3 个国家或 ≥ 6 个 AS"},
 	{RuleDatacenterSource, "机房 / 代理来源", "来源", 15, false, "相当比例的拉取来自机房、云厂商或 Tor 出口", "占比 ≥ 30% 且 ≥ 3 次"},
@@ -216,10 +218,14 @@ func evalAccount(a acctInput, sharedIP map[string]int, now time.Time) []Hit {
 	}
 
 	// 客户端标识异常、客户端种类
-	badUA, families := 0, map[string]struct{}{}
+	badUA, browserDC, families := 0, 0, map[string]struct{}{}
 	for _, o := range pulls {
-		if p, _ := uaPoints(o.ua); p >= pointsUAUnknown && p != pointsUABrowser {
+		p, _ := uaPoints(o.ua)
+		if p >= pointsUAUnknown && p != pointsUABrowser {
 			badUA++
+		}
+		if p == pointsUABrowser && isDCLike(o.class) {
+			browserDC++
 		}
 		if f := strings.ToLower(o.family); f != "" && f != "unknown" {
 			families[f] = struct{}{}
@@ -227,6 +233,9 @@ func evalAccount(a acctInput, sharedIP map[string]int, now time.Time) []Hit {
 	}
 	if badUA >= 3 {
 		add(RuleUAAnomaly, map[string]any{"times": badUA})
+	}
+	if browserDC >= 3 {
+		add(RuleBrowserDC, map[string]any{"times": browserDC})
 	}
 	if len(families) >= 4 {
 		add(RuleMultiClient, map[string]any{"families": sortedKeys(families)})

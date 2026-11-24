@@ -126,6 +126,38 @@ func TestSharedIPIgnoresDatacenterSources(t *testing.T) {
 	}
 }
 
+func TestBrowserUAFromDatacenterNeedsBrowserAndDatacenter(t *testing.T) {
+	const chrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.67 Safari/537.36"
+	mk := func(ua string, c ipintel.Class, n int) []obs {
+		var out []obs
+		for i := 0; i < n; i++ {
+			o := pull(t0.Add(time.Duration(i)*time.Hour), "203.0.113.7", c)
+			o.ua, o.family = ua, "other"
+			out = append(out, o)
+		}
+		return out
+	}
+	if !hasRule(evalAccount(acctInput{obs: mk(chrome, dc(), 3)}, nil, t0), RuleBrowserDC) {
+		t.Fatal("浏览器标识从机房拉 3 次应命中")
+	}
+	if hasRule(evalAccount(acctInput{obs: mk(chrome, dc(), 2)}, nil, t0), RuleBrowserDC) {
+		t.Fatal("只有 2 次不够")
+	}
+	if hasRule(evalAccount(acctInput{obs: mk(chrome, res("CN", 4134), 5)}, nil, t0), RuleBrowserDC) {
+		t.Fatal("浏览器标识从住宅或移动网络拉不该命中（用户点开订阅链接）")
+	}
+	mid := ipintel.Class{Kind: ipintel.KindDatacenter, Confidence: ipintel.ConfMedium, Country: "US", ASN: 16509}
+	if hasRule(evalAccount(acctInput{obs: mk(chrome, mid, 5)}, nil, t0), RuleBrowserDC) {
+		t.Fatal("来源把握不高不该命中")
+	}
+	if hasRule(evalAccount(acctInput{obs: mk("clash.meta/1.18 Mozilla/5.0", dc(), 5)}, nil, t0), RuleBrowserDC) {
+		t.Fatal("订阅客户端（含 Mozilla 字样）从机房拉不算浏览器")
+	}
+	if hasRule(evalAccount(acctInput{obs: mk("curl/8.14.1", dc(), 5)}, nil, t0), RuleBrowserDC) {
+		t.Fatal("脚本库标识归「客户端标识异常」，不重复算")
+	}
+}
+
 func TestFailuresAreNotPulls(t *testing.T) {
 	o := pull(t0, "203.0.113.1", res("CN", 1))
 	o.ok = false

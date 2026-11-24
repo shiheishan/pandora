@@ -23,6 +23,7 @@ paths:
 ## 防御中心：行为判定、案件、溯源、水印（2026-11-03，迁移 00089）
 - 接口（都在 `security/handler/behavior.go`、`profile.go`）：`POST guard/simulate`（拿表单里的设置重放最近 ≤14 天拉取日志，令牌名单不参与）、`GET guard/attention`、`GET guard/behavior/rules`、`GET guard/verdicts`、`POST guard/verdicts/:user_id/review`、`GET guard/pull-history/:user_id`、`GET|POST guard/cases`、`GET|PATCH guard/cases/:id`（PATCH 带 revision 防覆盖）、`POST guard/cases/:id/snapshots`、`GET guard/cases/:id/diff`、`POST guard/cases/:id/suspend|restore`（重认证）、`GET guard/search`、`GET guard/profile/ip`（只看 7 天：拉取日志没有 ip_hash 索引，不加）、`GET guard/profile/account/:user_id`、`POST guard/trace-mark`（重认证，写审计 `guard.trace_mark`，只记命中的账号）。
 - 行为判定是定时任务按拉取日志算：11 条规则（`service/behavior_rules.go`，另 5 条里 2 条已在 V-76 做成「入口」家族，其余 3 条做不了或已由节点家族近似，原因写在文件头），只标记「关注 / 建议封禁」，不自动封号；复核为误报 30 天内不再算待处理。案件快照 `guard_case_snapshots` 有 SHA-256，追加写（BEFORE UPDATE 触发器 `deny_mutation`）。
+- 11-24 加第 12 条 `browser_ua_datacenter_pull`（客户端家族，15 分，非强证据）：近 7 天成功拉取里浏览器标识（`uaPoints` = ua_browser，已知订阅客户端不算）且来源为把握 high 的机房 / 云厂商 / Tor / 扫描器 ≥ 3 次；住宅或中把握来源不命中。
 - 猜链接：同一来源 10 分钟内试了 `sub_enum_limit` 个不存在的令牌就命中 `token_enum`（进程内计数，订阅 handler 未认证失败时 `NoteDenied` 上报）。
 - 订阅水印：`guard_settings.sub_watermark`；标记 = `pdwm-` + HMAC(`InfoHMACSubWatermark`, 凭据 id) 的 base32，嵌法见 `module-subscription.md`。订阅 service 经可选端口 `Watermarker`（guard 的 `WatermarkOn`，读快照）决定是否加；查人经 guard 的 `MarkTracer`（`app/adapters.go` 的 `guardMarks` 包订阅的 `MarkOwners`，一条 SQL 取全部凭据再比对，只给后台用）。
 
