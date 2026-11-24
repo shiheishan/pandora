@@ -1065,3 +1065,11 @@
 - 未做/待定：access_daily 表本体仍 1GB（74 万行，需 VACUUM FULL，要用户点头）；shared_buffers 128MB（16GB 机器）、work_mem 4MB、装 pg_stat_statements 都要重启库，未动；读库出错仍回 404（产品取舍未改）。
 - 验证：改后真实订阅拉取 6 分钟 18 ok、0 error；serve/worker 近 500/300 行 0 error、0 slow sql。未验证高峰表现。
 - （11-24，用户「压实 access_daily」）`VACUUM FULL access_daily`：表加索引 1157MB→144MB，耗时 4 秒；前后 74.77 万行/连接数合计与失败数合计只差入账期间新增的 44 行（747717→747761，conns 6034190→6034339），无无效索引；之后 serve 近 400 行 0 error。回滚不适用（不改内容）。
+
+## 2026-11-24 邀请佣金上线：分销商订单永不计佣、比例 20% 每单、补发零售 10 单（用户指令；线上改动）
+- 原因：邀请者没有佣金——线上 `commission.rate_percent` 从未设置，默认 0，计提入口比例 0 直接跳过（`commission_entries` 0 条）。
+- 代码（提交 95d844f50，main 合并 d079c3b48，部署 d079c3b4）：订单结算回调 `PaidOrder.Reseller`（订单渠道 reseller），`OnOrderPaid` 遇到即不计佣（用户 11-24「分销商永远不算佣金」，按订单渠道判断；分销商当邀请人是否也排除未定）。测试 `TestAccrueSkipsResellerOrder` 红绿各验；commission/order/app 门禁 456 PASS。
+- 设置：后台接口 `POST /v1/commission/config` 比例 0→20，范围每单（本就是），冻结 3 天、提现下限 ¥100 未动，多级分销未开。
+- 补发：被邀请人绑定后的零售、非充值、已完成订单 10 单，直接邀请人 100%，合计 ¥79.42（9 位邀请人）；一次性 SQL 与 `OnOrderPaid` 同口径（平台收入 main 借、邀请人待结佣金贷、`commission_entries`、同源检查用审计 ip_hash 交集），4 单（¥58.62）同源转人工复核，其余 6 单（¥20.80）冻结期已过、下一轮结算任务解冻。分销商渠道 349 单（¥480.20）按用户决定不补。写前干跑回滚核对一致；平台收入 4786.80→4707.38，账本净额 0。备份：面板机 `/root/.hermes/backups/commission-backfill/accounts-before.csv`（相关科目写前快照）。
+- 回滚：程序 `pandora.prev`；补发不可自动回滚，需要时用反向分录作废（commission_voided），不删行。
+- 未验证：待结 6 单解冻后邀请人门户显示；4 单人工复核结果；真实新订单计佣一次。
