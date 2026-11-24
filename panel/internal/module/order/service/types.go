@@ -575,6 +575,8 @@ type PaidOrder struct {
 	Paid      decimal.Decimal
 	PaidAt    time.Time
 	PaymentID uuid.UUID
+	// Reseller 是分销商渠道订单（channel = reseller）：分销商永远不计邀请佣金（用户 11-24 定）。
+	Reseller bool
 }
 
 // PaidHook 是结算成功后的可选回调（commission 在第四波实现）。在结算事务里调用：返回错误整笔结算回滚。

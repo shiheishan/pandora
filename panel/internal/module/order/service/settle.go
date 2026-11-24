@@ -134,6 +134,7 @@ func (s *Service) SettlePayment(ctx context.Context, in paymentsvc.SettleInput) 
 			Paid:      in.Amount,
 			PaidAt:    now,
 			PaymentID: in.PaymentID,
+			Reseller:  o.Channel == ChannelReseller,
 		}); err != nil {
 			return err
 		}
