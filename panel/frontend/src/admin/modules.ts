@@ -27,7 +27,7 @@ interface ModuleDef {
 
 // ---------------------------------------------------------------------------
 // 后台不分权限：登录了就是管理员，侧栏、⌘K、页签栏列出全部模块与页签。
-// 11-10 起照 Xboard「按对象」一级平铺（用户：后台乱、不知道去哪点）：侧栏 12 项分 经营 / 网络 / 系统 三组，
+// 11-10 起照 Xboard「按对象」一级平铺（用户：后台乱、不知道去哪点）：侧栏分组 11-25 起照 Xboard 官方管理端的四块（用户 / 订阅 / 节点 / 系统管理，公告与知识库、支付归系统管理）加我们独有的「分销」，
 // 「安全」单独放侧栏底部（NAV_FOOT）；每个模块的页签 ≤ 4 个（设置例外）；安全中心 4 页，页内分段 ≤ 4（SUBPAGES），专业分析在「高级」折叠（ADVANCED_PANES）。
 // 服务器、订阅下发、支付三个模块只是登记与分发（screens/<模块>/index.tsx），页面组件仍在 nodes / billing / marketing 目录里。旧地址见 LEGACY_TABS。
 // ---------------------------------------------------------------------------
@@ -35,7 +35,7 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
   dash: { title: '仪表盘', group: '工作台', ownHead: true },
   users: {
     title: '用户',
-    group: '经营',
+    group: '用户管理',
     tabs: [
       ['list', '用户列表'],
       ['groups', '用户组'],
@@ -45,17 +45,17 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
   },
   billing: {
     title: '订单',
-    group: '经营',
+    group: '订阅管理',
     tabs: [
       ['orders', '订单'],
       ['arrears', '待处理到账'],
       ['adjust', '收入调整'],
     ],
   },
-  plans: { title: '套餐', group: '经营' },
+  plans: { title: '套餐', group: '订阅管理' },
   marketing: {
     title: '优惠与礼品卡',
-    group: '经营',
+    group: '订阅管理',
     tabs: [
       ['coupons', '优惠券'],
       ['gifts', '礼品卡'],
@@ -63,17 +63,17 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
   },
   reseller: {
     title: '分销',
-    group: '经营',
+    group: '分销',
     tabs: [
       ['applications', '申请审核'],
       ['resellers', '分销商'],
       ['settings', '分销设置'],
     ],
   },
-  tickets: { title: '工单', group: '经营', fullBleed: true },
+  tickets: { title: '工单', group: '用户管理', fullBleed: true },
   content: {
     title: '公告与知识库',
-    group: '经营',
+    group: '系统管理',
     tabs: [
       ['announce', '公告'],
       ['kb', '知识库'],
@@ -81,7 +81,7 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
   },
   nodes: {
     title: '节点',
-    group: '网络',
+    group: '节点管理',
     tabs: [
       ['nodes', '节点'],
       ['pools', '权限组'],
@@ -89,11 +89,11 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
       ['chain', '链式组'],
     ],
   },
-  servers: { title: '服务器', group: '网络' },
-  subscription: { title: '订阅下发', group: '网络' },
+  servers: { title: '服务器', group: '节点管理' },
+  subscription: { title: '订阅下发', group: '节点管理' },
   payment: {
     title: '支付',
-    group: '系统',
+    group: '系统管理',
     tabs: [
       ['providers', '支付渠道'],
       ['commission', '佣金与提现'],
@@ -101,7 +101,7 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
   },
   system: {
     title: '设置',
-    group: '系统',
+    group: '系统管理',
     tabs: [
       ['site', '站点'],
       ['theme', '主题与插槽'],
@@ -130,9 +130,11 @@ export const MODULES: Readonly<Record<ModuleKey, ModuleDef>> = {
  */
 export const NAV_GROUPS: ReadonlyArray<readonly [string | null, readonly ModuleKey[]]> = [
   [null, ['dash']],
-  ['经营', ['users', 'billing', 'plans', 'marketing', 'reseller', 'tickets', 'content']],
-  ['网络', ['nodes', 'servers', 'subscription']],
-  ['系统', ['payment', 'system']],
+  ['用户管理', ['users', 'tickets']],
+  ['订阅管理', ['plans', 'billing', 'marketing']],
+  ['分销', ['reseller']],
+  ['节点管理', ['nodes', 'servers', 'subscription']],
+  ['系统管理', ['payment', 'content', 'system']],
 ]
 
 /** 侧栏底部单列的模块（在账户区上方，不在分组里）：安全。徽标只在有待处理时出现 */
