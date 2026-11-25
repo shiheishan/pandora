@@ -56,8 +56,21 @@ func parseChatIDField(raw json.RawMessage, field, label string) (set bool, id *i
 	return true, &v, nil
 }
 
+// parseAdminChatID 管理员提醒的收件 chat id：负数是管理员群组，正数是管理员与 bot 的私聊（旧 Xboard 就是直接私聊 bot），0 无效。
 func parseAdminChatID(raw json.RawMessage) (set bool, id *int64, err error) {
-	return parseChatIDField(raw, "admin_chat_id", "管理员群组 chat id ")
+	if len(raw) == 0 {
+		return false, nil, nil
+	}
+	if string(raw) == "null" {
+		return true, nil, nil
+	}
+	var v int64
+	if json.Unmarshal(raw, &v) != nil || v == 0 {
+		return false, nil, errs.Invalid(map[string]string{
+			"admin_chat_id": "管理员 chat id 必须是非 0 整数（群组为负数，私聊为正数）",
+		})
+	}
+	return true, &v, nil
 }
 
 func (h *Handler) getTelegramSettings(c *gin.Context) {

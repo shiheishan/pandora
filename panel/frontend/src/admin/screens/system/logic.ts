@@ -122,8 +122,9 @@ export function telegramFormFrom(t: TelegramSettings): TelegramForm {
 
 /** admin_chat_id：没变就不带（后端缺省 = 不改），清空发 null，填了发数字 */
 export function telegramBody(f: TelegramForm, saved: TelegramSettings): { enabled: boolean; bot_username: string; bot_token: string; admin_chat_id?: number | null } | { error: string } {
-  const chat = parseGroupChatId(f.chatId)
-  if (!chat.ok) return { error: '管理员群组 chat id 必须是负数（群组的 chat id 以 - 开头）' }
+  // 管理员提醒的去处：群组（负数）或管理员与 bot 的私聊（正数）都行
+  const chat = parseChatId(f.chatId)
+  if (!chat.ok) return { error: '管理员 chat id 必须是非 0 整数（群组为负数，私聊为正数）' }
   const body = { enabled: f.enabled, bot_username: f.username.trim().replace(/^@/, ''), bot_token: f.token.trim() }
   return chat.value === saved.admin_chat_id ? body : { ...body, admin_chat_id: chat.value }
 }
