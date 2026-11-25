@@ -8,7 +8,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useId, useMemo, useState } from 'react'
 import { useApi } from '../../../shell/runtime'
 import { Card, Checkbox, Input, QueryView, Select, Switch } from '../../../ui'
-import { RadioCards, SectionTitle, SettingRow, TagInput, useAutoSave } from '../../kit'
+import { RadioCards, SectionTitle, SettingRow, useAutoSave } from '../../kit'
 import { useFailure } from '../../actions'
 import { UK, usePlanOptions, useSignupSettings } from './api'
 import styles from './Signup.module.css'
@@ -93,6 +93,19 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
   // 人机验证的键一起提交：开启要等密钥填齐（离开输入框时一并保存），免得先开后补把注册与登录锁住
   const commitCaptcha = (patch?: Partial<SignupForm>) => void auto.commit([...CAPTCHA_KEYS], patch)
   const captchaText = (key: 'captcha_site_key' | 'captcha_secret' | 'recaptcha_v3_threshold') => ({ ...auto.text(key), onBlur: () => commitCaptcha() })
+
+  // 邮箱后缀：一行逗号隔开的文本，离开输入框时规整、校验、去重后保存
+  const [suffixText, setSuffixText] = useState(() => saved.email_suffixes.join(','))
+  const [suffixError, setSuffixError] = useState('')
+  const commitSuffixes = () => {
+    const parts = suffixText.split(/[,，、;；\s]+/).map(normalizeEmailSuffix).filter(Boolean)
+    const next = [...new Set(parts)]
+    const bad = next.find((s) => !isEmailSuffix(s))
+    if (bad) return setSuffixError(`「${bad}」不是有效的后缀，例如 gmail.com`)
+    if (next.length > EMAIL_SUFFIX_MAX) return setSuffixError(`最多 ${EMAIL_SUFFIX_MAX} 个后缀`)
+    setSuffixText(next.join(','))
+    void auto.commit(['email_suffixes'], { email_suffixes: next })
+  }
 
   const planOptions = useMemo(
     () => (plans.data ?? []).map((p) => ({ value: p.id, label: p.name })),
@@ -210,20 +223,22 @@ function SignupSettingsForm({ saved, section }: { saved: SignupSettings; section
             description="只允许这些后缀的邮箱注册；关闭时不限"
             {...auto.row('email_suffix_whitelist_enabled')}
           >
-            <TagInput
-              label="邮箱后缀"
-              values={auto.form.email_suffixes}
-              max={EMAIL_SUFFIX_MAX}
-              placeholder="输入后缀，回车添加"
-              normalize={normalizeEmailSuffix}
-              validate={isEmailSuffix}
-              hint="粘贴多个时用逗号或换行分隔"
+            <Input
+              aria-label="邮箱后缀"
+              mono
+              value={suffixText}
+              placeholder="gmail.com,qq.com"
+              onChange={(e) => {
+                setSuffixText(e.target.value)
+                setSuffixError('')
+              }}
+              onBlur={commitSuffixes}
               disabled={auto.isBusy('email_suffixes') || !auto.form.email_suffix_whitelist_enabled}
-              onChange={(next) => void auto.commit(['email_suffixes'], { email_suffixes: next })}
             />
-            {errors.email_suffixes && (
+            <p className={styles.hint}>用逗号隔开，改完点空白处保存</p>
+            {(suffixError || errors.email_suffixes) && (
               <p className={styles.alert} role="alert">
-                {errors.email_suffixes}
+                {suffixError || errors.email_suffixes}
               </p>
             )}
           </SettingRow>
