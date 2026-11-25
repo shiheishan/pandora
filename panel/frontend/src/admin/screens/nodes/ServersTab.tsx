@@ -135,15 +135,6 @@ export function ServersTab() {
         </Button>
       </PageActions>
       <StatStrip label="服务器统计" count={5} items={servers.data ? serverStatItems(serverStats(list)) : undefined} />
-      {servers.data && (
-        <Segmented<ServerCoverageFilter>
-          label="按升级与通道覆盖筛选"
-          size="sm"
-          value={coverage}
-          onChange={(v) => setParams({ coverage: v })}
-          options={SERVER_COVERAGE_FILTERS.map((f) => ({ ...f, label: f.value === 'all' ? `全部 ${list.length}` : `${f.label} ${coverageCounts[f.value as Exclude<ServerCoverageFilter, 'all'>]}` }))}
-        />
-      )}
       {target && live.size > 0 ? (
         <BulkBar count={live.size} onClear={() => setPicked(new Set())}>
           <BulkAction busy={upgrade.isPending} onClick={() => setConfirmUpgrade(true)}>
@@ -161,6 +152,17 @@ export function ServersTab() {
             onChange={(v) => setParams({ f: v })}
             options={SERVER_FILTERS.map((f) => ({ ...f }))}
           />
+          {servers.data && (
+            <div className={x.sfCoverage}>
+              <Segmented<ServerCoverageFilter>
+                label="按升级与通道覆盖筛选"
+                size="sm"
+                value={coverage}
+                onChange={(v) => setParams({ coverage: v })}
+                options={SERVER_COVERAGE_FILTERS.map((f) => ({ ...f, label: f.value === 'all' ? `全部 ${list.length - retiredCount}` : `${f.label} ${coverageCounts[f.value as Exclude<ServerCoverageFilter, 'all'>]}` }))}
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -311,8 +313,8 @@ function ServerRow({
           </StatusDot>
         </button>
         {s.status !== 'ready' && <Tag tone={status.tone}>{status.label}</Tag>}
-        {offer && !upgradeLine ? <Tag tone="info">{offer}</Tag> : null}
-        {coverage ? <Tag tone={coverage.label === '仅 gRPC' ? 'warn' : coverage.label === '备用通道接管中' ? 'info' : 'neutral'} title={coverage.hint}>{coverage.label}</Tag> : null}
+        {offer && !upgradeLine ? <Tag tone="info" title={offer}>可升级</Tag> : null}
+        {coverage && coverage.label !== '备用通道已配置' ? <Tag tone={coverage.label === '仅 gRPC' ? 'warn' : coverage.label === '备用通道接管中' ? 'info' : 'neutral'} title={coverage.hint}>{coverage.label}</Tag> : null}
         <div className={x.ssub} title={serverSubtitle(s)}>{serverSubtitle(s)}</div>
         {nextStep ? <div className={x.snote} title={nextStep}>{nextStep}</div> : null}
         {coverage && coverage.label !== '备用通道已配置' ? <div className={x.snote} title={coverage.hint}>{coverage.hint}</div> : null}

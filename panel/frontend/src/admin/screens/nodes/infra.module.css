@@ -223,21 +223,18 @@
 
 /* 服务器列表里的节点 chip 一行放下（2026-11-09 第 1 批）：放不下的 chip 收窄带省略号，「+N」不收 */
 .snodes .chips {
-  flex-wrap: nowrap;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
   max-width: 100%;
-  overflow: hidden;
 }
 
 .snodes .chips > * {
-  flex: 0 1 auto;
+  max-width: 100%;
+  height: auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.snodes .chips > :last-child:not(.nodeChip) {
-  flex: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* 提示行（样稿 .note）：警告色小字 */
@@ -329,6 +326,11 @@
   gap: 8px;
 }
 
+/* 升级与通道覆盖筛选并进同一行，宽屏靠右，放不下自动换行 */
+.sfCoverage {
+  margin-left: auto;
+}
+
 /* 不设 overflow：行末「⋯」菜单是绝对定位的弹层，容器一裁就被切掉 */
 .stbl {
   min-width: 0;
@@ -340,14 +342,17 @@
 .srow {
   display: grid;
   /* 勾选 | 服务器 | 负载 | 节点 | 心跳 | 操作 */
-  grid-template-columns: 28px minmax(220px, 1.7fr) minmax(210px, 1.2fr) minmax(150px, 1fr) 76px minmax(96px, auto);
+  grid-template-columns: 28px minmax(220px, 1.7fr) minmax(210px, 1.2fr) minmax(170px, 1fr) 76px 220px;
   gap: 12px;
   align-items: center;
+  /* 没有提示行的短行也不低于这个高度，行高不再参差；有告警的行按内容撑高 */
+  min-height: 88px;
   padding: 12px var(--space-16);
   border-bottom: 1px solid var(--border);
 }
 
 .shead {
+  min-height: 0;
   padding-top: 0;
   padding-bottom: 0;
   height: 36px;
@@ -366,6 +371,21 @@
 
 .spick {
   display: inline-flex;
+  opacity: 0;
+}
+
+/* 勾选框平时藏着，悬停、键盘聚焦或已勾选时出现，左缘不再参差 */
+.sline:hover .spick,
+.sline:focus-within .spick,
+.spicked .spick {
+  opacity: 1;
+}
+
+/* 触屏没有悬停：勾选框一直显示，否则手机上没法勾选 */
+@media (hover: none) {
+  .spick {
+    opacity: 1;
+  }
 }
 
 /* 名称格：第一行 状态点 + 名称 + 标签，下面是「地区 · IP · agent」与提示行 */
@@ -434,10 +454,7 @@
 }
 
 .nodeChip {
-  max-width: 130px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-width: 100%;
 }
 
 .sbeat {
