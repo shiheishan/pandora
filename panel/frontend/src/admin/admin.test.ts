@@ -191,8 +191,8 @@ describe('nav groups', () => {
       if (title === null) continue
       for (const k of mods) expect(MODULES[k].group).toBe(title)
     }
-    // 11-25：侧栏照 Xboard 官方管理端分四块加「分销」，共 13 项，安全在底部单列；分组里每个模块页签 ≤ 4（设置例外）
-    expect(NAV_GROUPS.map(([t, mods]) => [t, mods.length])).toEqual([[null, 1], ['用户管理', 2], ['订阅管理', 3], ['分销', 1], ['节点管理', 3], ['系统管理', 3]])
+    // 11-25：侧栏照 Xboard 官方管理端分四块共 13 项，安全在底部单列；分组里每个模块页签 ≤ 4（设置例外）
+    expect(NAV_GROUPS.map(([t, mods]) => [t, mods.length])).toEqual([[null, 1], ['用户管理', 2], ['订阅管理', 4], ['节点管理', 3], ['系统管理', 3]])
     expect(NAV_FOOT).toEqual(['security'])
     for (const [, mods] of NAV_GROUPS) for (const k of mods) if (k !== 'system') expect(MODULES[k].tabs?.length ?? 0, k).toBeLessThanOrEqual(4)
   })
