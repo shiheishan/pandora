@@ -80,6 +80,12 @@ export const APP_UPDATE: Readonly<Record<string, AppUpdateSteps>> = {
     tap: ['点卡片右边的刷新按钮 ↻（鼠标停上去写着', { button: '更新配置文件' }, '）'],
     ok: '卡片上显示刚刚更新，就好了',
   },
+  // Clash Mi：入口名「我的配置」来自公开教程；更新按钮的具体字样没有核实，所以不写成按钮名
+  'Clash Mi': {
+    where: '打开 Clash Mi，进「我的配置」，找到这份配置',
+    tap: ['点这份配置上的更新（刷新）图标'],
+    ok: '配置的更新时间变成刚刚，就好了',
+  },
   // 2dust/v2rayNG values-zh-rCN：title_sub_update「更新订阅」，主界面右上角三点菜单的最后一项
   v2rayNG: {
     where: '打开 v2rayNG，点右上角的 ⋮（三个点）',

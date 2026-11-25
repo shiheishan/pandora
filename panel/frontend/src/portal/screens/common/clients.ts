@@ -16,6 +16,7 @@ const enc = encodeURIComponent
 const LINKS: Readonly<Record<string, LinkMaker>> = {
   'Clash Verge': (u, n) => `clash://install-config?url=${enc(u)}&name=${enc(n)}`,
   'Clash Meta for Android': (u, n) => `clash://install-config?url=${enc(u)}&name=${enc(n)}`,
+  'Clash Mi': (u, n) => `clash://install-config?url=${enc(u)}&name=${enc(n)}`,
   Shadowrocket: (u, n) => `shadowrocket://add/sub://${btoa(u)}?remark=${enc(n)}`,
   Stash: (u, n) => `stash://install-config?url=${enc(u)}&name=${enc(n)}`,
   // nextin.wiki「Deep Link」：只认 url（编码后的 http(s) 链接），没有名字参数，配置名由 App 自己取
@@ -37,6 +38,7 @@ export const CLIENTS: Readonly<Record<Device, { top: readonly ClientApp[]; rest:
       { name: 'Stash', note: '界面简单' },
     ],
     rest: [
+      { name: 'Clash Mi', note: '' },
       { name: '星拓 Nextin', note: '' },
       { name: 'Quantumult X', note: '复制链接后手动粘贴' },
       { name: 'Loon', note: '复制链接后手动粘贴' },
@@ -49,6 +51,7 @@ export const CLIENTS: Readonly<Record<Device, { top: readonly ClientApp[]; rest:
       { name: 'Hiddify', note: '一键连接' },
     ],
     rest: [
+      { name: 'Clash Mi', note: '' },
       { name: 'v2rayNG', note: '复制链接后手动粘贴' },
       { name: 'sing-box', note: '' },
     ],
@@ -56,6 +59,7 @@ export const CLIENTS: Readonly<Record<Device, { top: readonly ClientApp[]; rest:
   mac: {
     top: [{ name: 'Clash Verge', note: '最常用' }],
     rest: [
+      { name: 'Clash Mi', note: '' },
       { name: 'Hiddify', note: '' },
       { name: 'Stash', note: '' },
       // App Store 里是 iPad 版跑在 Mac 上：只有 M 系列芯片、macOS 12 起能装
@@ -66,6 +70,7 @@ export const CLIENTS: Readonly<Record<Device, { top: readonly ClientApp[]; rest:
   windows: {
     top: [{ name: 'Clash Verge', note: '最常用' }],
     rest: [
+      { name: 'Clash Mi', note: '' },
       { name: 'Hiddify', note: '' },
       { name: 'v2rayN', note: '复制链接后手动粘贴' },
       { name: 'sing-box', note: '' },

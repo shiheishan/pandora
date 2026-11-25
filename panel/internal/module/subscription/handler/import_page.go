@@ -127,6 +127,7 @@ var enc=encodeURIComponent;
 var APP={
  'clash-verge':{n:'Clash Verge',note:'最常用',go:function(u,m){return 'clash://install-config?url='+enc(u)+'&name='+enc(m)}},
  'clash-meta-android':{n:'Clash Meta for Android',note:'最常用',go:function(u,m){return 'clash://install-config?url='+enc(u)+'&name='+enc(m)}},
+ 'clash-mi':{n:'Clash Mi',note:'各平台通用',go:function(u,m){return 'clash://install-config?url='+enc(u)+'&name='+enc(m)}},
  'shadowrocket':{n:'Shadowrocket',note:'小火箭，最常用',go:function(u,m){return 'shadowrocket://add/sub://'+btoa(u)+'?remark='+enc(m)}},
  'stash':{n:'Stash',note:'界面简单',go:function(u,m){return 'stash://install-config?url='+enc(u)+'&name='+enc(m)}},
  'nextin':{n:'星拓 Nextin',note:'',go:function(u){return 'nextin://install-config?url='+enc(u)}},
@@ -134,10 +135,10 @@ var APP={
  'sing-box':{n:'sing-box',note:'',go:function(u,m){return 'sing-box://import-remote-profile?url='+enc(u)+'#'+enc(m)}}
 };
 var DEV=[
- {k:'ios',n:'iPhone / iPad',apps:['shadowrocket','stash','nextin','sing-box'],store:'在 App Store 搜索对应名称下载。'},
- {k:'android',n:'安卓手机',apps:['clash-meta-android','hiddify','sing-box'],store:'在应用商店或 App 官网下载。'},
- {k:'mac',n:'Mac',apps:['clash-verge','hiddify','stash','nextin','sing-box'],notes:{nextin:'只支持 M 系列芯片的 Mac'},store:'到 App 官网下载（Stash、星拓在 App Store）。'},
- {k:'windows',n:'Windows',apps:['clash-verge','hiddify','sing-box'],store:'到 App 官网下载。'}
+ {k:'ios',n:'iPhone / iPad',apps:['shadowrocket','stash','clash-mi','nextin','sing-box'],store:'在 App Store 搜索对应名称下载。'},
+ {k:'android',n:'安卓手机',apps:['clash-meta-android','clash-mi','hiddify','sing-box'],store:'在应用商店或 App 官网下载。'},
+ {k:'mac',n:'Mac',apps:['clash-verge','clash-mi','hiddify','stash','nextin','sing-box'],notes:{nextin:'只支持 M 系列芯片的 Mac'},store:'到 App 官网下载（Stash、星拓在 App Store）。'},
+ {k:'windows',n:'Windows',apps:['clash-verge','clash-mi','hiddify','sing-box'],store:'到 App 官网下载。'}
 ];
 function guess(){var u=navigator.userAgent;
  if(/iPhone|iPad|iPod/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1))return 'ios';

@@ -22,7 +22,7 @@ const (
 // ImportDevices 与 ImportApps 是统计里认的取值（导入页脚本与后台展示用同一份）。
 var (
 	ImportDevices = []string{"ios", "android", "mac", "windows"}
-	ImportApps    = []string{"clash-verge", "clash-meta-android", "shadowrocket", "stash", "nextin", "hiddify", "sing-box"}
+	ImportApps    = []string{"clash-verge", "clash-meta-android", "clash-mi", "shadowrocket", "stash", "nextin", "hiddify", "sing-box"}
 )
 
 // UseImportStats 接上 Redis；不接则导入页照常工作、只是不统计。可选端口，不进 MissingPorts。
