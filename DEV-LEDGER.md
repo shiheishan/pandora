@@ -8,6 +8,19 @@
 
 ---
 
+## 2026-11-26 计划：工单提醒 Telegram 重排成一块（用户「工单格式整理一下，重叠难看」「只保留一块并加上缺的字段」；计划，待用户确认，未动代码）
+- 目标：管理员群组的「新工单 / 用户回复」提醒只留一块，字段不重复：工单号、主题、内容、邮箱（打码）、套餐、已用 / 剩余流量、到期、余额、注册时间、工单来源 IP 与归属地。回复提示行保留。
+- 现状（已查）：模板 admin.ticket_opened / admin.ticket_replied，变量 ticket_no、subject、body、email、plan、traffic、expires_at、balance；流量现只给「剩余」，配额行里有已消耗 Consumed 可直接用；邮箱走 Directory.Emails。
+- 缺口与做法：
+  1. 已用流量：不用新端口，ticketTraffic 同时输出「已用 X / 剩余 Y」（不限量写「不限量，已用 X」）。
+  2. 注册时间：Directory 现只有 Emails；在 identity 加批量方法（一条 SQL 取 created_at），notify 的 Directory 端口加一个方法，app 适配器接上；按站点时区显示到分钟。读失败写「—」，不挡建单。
+  3. 工单 IP 与归属：不新增存储（避免把 IP 落库）。建单 / 用户回复时 support 从 reqmeta.From(ctx).IP 取当次来源，经 AdminTicketNotice 传给 notify；归属地用已有 geoip.Resolver 经新端口查（国家 / 省 / 运营商一行）。无 IP（Telegram 回复、后台代开）写「—」。IP 只进这条群组消息，不进数据库、不进日志。
+- 模板：新增变量 used、registered_at、ip、ip_geo（Allowed 白名单同步），正文改成一块；registry.go 与新迁移（00172，更新两条模板种子；Down 恢复旧文）同提交，TestSeedTemplatesMatchRegistry 守着。后台已改过模板的：迁移只覆盖仍是默认文案的行，改过的不动（要先查线上是否有人改过——未查）。
+- 不做：不改工单本身的存储与接口；不加后台开关；不改用户端；不动 TG 回复工单链路。
+- 验收：notify 包单测（含 PG 种子对照）、identity 新方法 PG 测试、渲染快照（字段不重复、没有重复的「用户 / 套餐」行）、gofmt / vet / lint；上线后用真实一张测试工单看群里那条的排版（未验证项，需用户同意发一条真实消息）。
+- 风险与前置：另一会话正在改 app/wire.go、access、usage 模块（未提交）；本批要碰 adapters.go 与 wire.go，开工前先让对方提交或错开，不碰对方的改动。带迁移 + 模板文案，单独一批发布，回滚：回上一版二进制 + 迁移 Down。
+- 待用户定：①群里是否要显示完整来源 IP（还是只给归属地）；②注册时间是否要（用户给的样例里有）。
+
 ## 2026-11-26 订阅扫描预警上线（用户「订阅网关有国内平台订阅泄露预警」「逐条发，像旧网关」「识别精准、多覆盖平台」「先发布预警」）
 - 做了什么：订阅拉取带有效令牌且 UA 属于聊天/社交软件链接预览，或脚本/非常规客户端时，逐条发告警（分类、平台、账号邮箱打码、用户 id、来源与归属、令牌指纹、UA、北京时间）；同令牌同类别同平台 1 小时去重；只报告不改拦截；开关沿用 block_report（默认关）。识别顺序：预览表 → 真客户端表 → 脚本表，浏览器与未知 UA 不报。提交 9f7fba126。
 - 发布：build.sh 干净工作区，precheck、dry-run、deploy.sh 均过，DEPLOY_OK，无迁移（库 171），新 6ab8983252586de1，回滚件 pandora.prev（f94b22fda043b174）；部署后 serve/worker active，30 秒日志无新 error。
