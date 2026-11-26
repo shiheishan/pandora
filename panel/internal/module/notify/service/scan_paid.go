@@ -35,6 +35,7 @@ func (s *Service) scanPaid(ctx context.Context, now time.Time, loc *time.Locatio
 
 	var adminChatID int64
 	var emails map[uuid.UUID]string
+	var pc paidContext
 	ex, err := s.settings.TelegramExtras(ctx)
 	if err != nil {
 		return 0, err
@@ -54,6 +55,7 @@ func (s *Service) scanPaid(ctx context.Context, now time.Time, loc *time.Locatio
 					uids = append(uids, p.UserID)
 				}
 			}
+			pc = s.loadPaidContext(ctx, uids)
 			emails, err = s.dir.Emails(ctx, uids)
 			if err != nil {
 				return 0, err
@@ -107,12 +109,8 @@ func (s *Service) scanPaid(ctx context.Context, now time.Time, loc *time.Locatio
 		if adminChatID != 0 {
 			it.Admin = &adminNotice{
 				Code: TemplateAdminOrderPaid,
-				Vars: map[string]string{
-					"order_no": p.OrderNo,
-					"amount":   paidAmount(p),
-					"plan":     sub.PlanID.String(),
-					"email":    maskEmail(emails[p.UserID]),
-				},
+				// plan 先放套餐 id，下面 resolvePlanNames 换成名字；邮箱给完整的（管理员群组，用户 11-26 定）
+				Vars:    paidVars(p, sub.PlanID.String(), emails[p.UserID], pc, loc),
 				Key:     "admin-paid:" + p.OrderID.String(),
 				AboutID: p.UserID,
 			}

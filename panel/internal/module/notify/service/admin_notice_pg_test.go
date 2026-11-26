@@ -104,8 +104,15 @@ func TestAdminOrderPaidScan_EnabledAndDedupe(t *testing.T) {
 	if p.Vars["plan"] != "企业套餐" {
 		t.Fatalf("plan = %q, want 企业套餐", p.Vars["plan"])
 	}
-	if !strings.Contains(p.Vars["email"], "***") {
-		t.Fatalf("email 应打码，实际为 %q", p.Vars["email"])
+	// 管理员群组看完整邮箱（用户 11-26 定），不打码
+	if !strings.Contains(p.Vars["email"], "@") || strings.Contains(p.Vars["email"], "***") {
+		t.Fatalf("email 应是完整邮箱，实际为 %q", p.Vars["email"])
+	}
+	// 没有支付记录、没有订阅摘要时，明细类变量写「—」而不是缺失
+	for _, k := range []string{"kind", "cycle", "channel", "paid_at", "breakdown", "traffic", "balance"} {
+		if p.Vars[k] == "" {
+			t.Fatalf("变量 %s 不应为空", k)
+		}
 	}
 
 	// 再扫一轮不重复写

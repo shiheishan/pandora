@@ -18,6 +18,17 @@ type PaidNoticeRow struct {
 	FulfilledAt    time.Time `gorm:"column:fulfilled_at"`
 	// TotalAmount 是订单总额（管理员收款提醒用）
 	TotalAmount decimal.Decimal `gorm:"column:total_amount"`
+	// 以下是管理员收款提醒的明细：金额构成、第一个订单行的周期快照、最近一笔收款（余额付满的单没有收款）
+	SubtotalAmount  decimal.Decimal `gorm:"column:subtotal_amount"`
+	DiscountAmount  decimal.Decimal `gorm:"column:discount_amount"`
+	BalanceApplied  decimal.Decimal `gorm:"column:balance_applied"`
+	PayableAmount   decimal.Decimal `gorm:"column:payable_amount"`
+	PaidAt          *time.Time      `gorm:"column:paid_at"`
+	Interval        *string         `gorm:"column:snapshot_interval"`
+	IntervalCount   *int            `gorm:"column:snapshot_interval_count"`
+	ProviderName    *string         `gorm:"column:provider_name"`
+	Method          *string         `gorm:"column:method"`
+	ProviderPayment *string         `gorm:"column:provider_payment_id"`
 }
 
 // PaidForNotify 取 (fulfilled_at, id) 在 (afterAt, afterID) 之后、挂在订阅上的已履约订单（充值单没有订阅，不在内），
@@ -26,8 +37,18 @@ type PaidNoticeRow struct {
 func (r *Repo) PaidForNotify(ctx context.Context, afterAt time.Time, afterID uuid.UUID, limit int) ([]PaidNoticeRow, error) {
 	var out []PaidNoticeRow
 	err := r.d.Conn(ctx).Raw(`
-		SELECT o.id, o.user_id, o.order_no, o.kind, o.subscription_id, o.fulfilled_at, o.total_amount
+		SELECT o.id, o.user_id, o.order_no, o.kind, o.subscription_id, o.fulfilled_at, o.total_amount,
+		       o.subtotal_amount, o.discount_amount, o.balance_applied, o.payable_amount, o.paid_at,
+		       it.snapshot_interval, it.snapshot_interval_count,
+		       pay.provider_name, pay.method, pay.provider_payment_id
 		  FROM orders o
+		  LEFT JOIN LATERAL (
+		        SELECT i.snapshot_interval, i.snapshot_interval_count
+		          FROM order_items i WHERE i.order_id = o.id ORDER BY i.created_at, i.id LIMIT 1) it ON true
+		  LEFT JOIN LATERAL (
+		        SELECT pp.display_name AS provider_name, y.method, y.provider_payment_id
+		          FROM payments y JOIN payment_providers pp ON pp.id = y.provider_id
+		         WHERE y.order_id = o.id ORDER BY y.paid_at DESC, y.id DESC LIMIT 1) pay ON true
 		 WHERE o.status = 'fulfilled' AND o.subscription_id IS NOT NULL AND o.channel = 'retail' AND (o.fulfilled_at, o.id) > (?, ?)
 		 ORDER BY o.fulfilled_at, o.id
 		 LIMIT ?`, afterAt, afterID, limit).Scan(&out).Error

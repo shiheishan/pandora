@@ -283,12 +283,23 @@ var templateDefs = []templateDef{
 		Channel:     ChannelTelegram,
 		Category:    categoryTransactional,
 		Description: "订单支付成功后发一条到管理员群组（后台「Telegram · 机器人与群组」的收款提醒开着时；随支付成功通知的扫描写入）",
-		Allowed:     []string{"order_no", "amount", "plan", "email"},
-		Subject:     "收款通知",
-		Body: `订单号：{{order_no}}
-金额：{{amount}}
+		Allowed: []string{"order_no", "amount", "plan", "email", "kind", "cycle", "channel", "channel_no",
+			"paid_at", "breakdown", "expires_at", "traffic", "balance", "registered_at"},
+		Subject: "收款通知",
+		Body: `收款 {{amount}}
+订单：{{order_no}}
+类型：{{kind}} · {{cycle}}
 套餐：{{plan}}
-用户：{{email}}`,
+渠道：{{channel}}
+渠道单号：{{channel_no}}
+支付时间：{{paid_at}}
+明细：{{breakdown}}
+
+用户：{{email}}
+到期：{{expires_at}}
+流量：{{traffic}}
+余额：{{balance}}
+注册：{{registered_at}}`,
 	},
 	{
 		Code:        TemplateAdminTicketOpened,
