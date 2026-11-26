@@ -84,7 +84,7 @@ function Here({ sub, url, onOther, onDone }: { sub: Subscription; url: string; o
   }
 
   const row = (app: ClientApp, download: string | null = downloadFor(downloads, dev, app.name)) => {
-    const link = appLink(app.name, url, sub.client_name)
+    const link = appLink(app.name, url, sub.client_name, dev)
     return (
       <div key={app.name} className={css.app}>
         <span className={css.appIcon} aria-hidden="true">

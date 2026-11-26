@@ -79,7 +79,11 @@ export const CLIENTS: Readonly<Record<Device, { top: readonly ClientApp[]; rest:
 }
 
 /** 深链；null = 这个 App 不支持唤起，点了复制链接 */
-export const appLink = (app: string, url: string, profileName: string): string | null => LINKS[app]?.(url, profileName) ?? null
+export const appLink = (app: string, url: string, profileName: string, device?: Device): string | null => {
+  // iOS 上星拓、Stash 等也登记了 clash://，装了的人点 Clash Mi 会被它们抢走；Clash Mi 另登记了 clashmi://，只有它认
+  if (app === 'Clash Mi' && device === 'ios') return `clashmi://install-config?url=${enc(url)}&name=${enc(profileName)}`
+  return LINKS[app]?.(url, profileName) ?? null
+}
 
 /** 按 UA 猜这台设备（iPadOS 的桌面 UA 靠触点数认出来） */
 export function detectDevice(ua: string, touchPoints = 0): Device {

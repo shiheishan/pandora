@@ -127,7 +127,7 @@ var enc=encodeURIComponent;
 var APP={
  'clash-verge':{n:'Clash Verge',note:'最常用',go:function(u,m){return 'clash://install-config?url='+enc(u)+'&name='+enc(m)}},
  'clash-meta-android':{n:'Clash Meta for Android',note:'最常用',go:function(u,m){return 'clash://install-config?url='+enc(u)+'&name='+enc(m)}},
- 'clash-mi':{n:'Clash Mi',note:'各平台通用',go:function(u,m){return 'clash://install-config?url='+enc(u)+'&name='+enc(m)}},
+ 'clash-mi':{n:'Clash Mi',note:'各平台通用',go:function(u,m,k){return (k==='ios'?'clashmi':'clash')+'://install-config?url='+enc(u)+'&name='+enc(m)}},
  'shadowrocket':{n:'Shadowrocket',note:'小火箭，最常用',go:function(u,m){return 'shadowrocket://add/sub://'+btoa(u)+'?remark='+enc(m)}},
  'stash':{n:'Stash',note:'界面简单',go:function(u,m){return 'stash://install-config?url='+enc(u)+'&name='+enc(m)}},
  'nextin':{n:'星拓 Nextin',note:'',go:function(u){return 'nextin://install-config?url='+enc(u)}},
@@ -156,7 +156,7 @@ function show(k){
   var t=document.createElement('div'),b=document.createElement('b');b.textContent=a.n;t.appendChild(b);
   var nt=(d.notes&&d.notes[s])||a.note;
   if(nt){var m=document.createElement('small');m.textContent=nt;t.appendChild(m)}
-  var go=document.createElement('a');go.className='btn';go.textContent='一键导入';go.href=a.go(link,name);go.onclick=function(){send('open:'+s)};
+  var go=document.createElement('a');go.className='btn';go.textContent='一键导入';go.href=a.go(link,name,k);go.onclick=function(){send('open:'+s)};
   r.appendChild(t);r.appendChild(go);box.appendChild(r)});
  document.getElementById('store').textContent=d.store+' 点「一键导入」没反应，说明还没装，装好后再点；或者用下面的链接手动添加。';
 }

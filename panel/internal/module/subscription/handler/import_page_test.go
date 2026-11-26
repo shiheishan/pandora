@@ -76,6 +76,10 @@ func TestRenderImportPage(t *testing.T) {
 			t.Errorf("页面缺 %q", want)
 		}
 	}
+	// iOS 上 clash:// 被星拓等抢走，Clash Mi 在 iOS 用自己独有的 clashmi://
+	if !strings.Contains(s, "(k==='ios'?'clashmi':'clash')+'://install-config") {
+		t.Error("Clash Mi 在 iOS 应走 clashmi://")
+	}
 	if strings.Contains(s, "去续费") {
 		t.Error("没过期不该有续费入口")
 	}
