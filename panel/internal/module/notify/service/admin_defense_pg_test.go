@@ -129,6 +129,28 @@ func TestNotifyAdminsDefenseNoGroup(t *testing.T) {
 	}
 }
 
+// 「防御告警发 Telegram」开关关着：群组配好了也不写投递，但告警中心照写；开回来后新告警照常发。
+func TestNotifyAdminsDefenseSwitchOff(t *testing.T) {
+	e := newPG(t)
+	adminChatID := int64(-1001234500088)
+	e.st.tg = settingssvc.Telegram{Enabled: true, BotUsername: "admin_bot", BotToken: "123:abc", HasToken: true, AdminChatID: &adminChatID}
+	e.st.defenseTgOff = true
+	base := len(defenseDeliveries(t, e))
+	if ok, err := e.svc.NotifyAdminsDefense(e.ctx, DefenseAlert{Key: "breaker:sw:" + uuid.NewString(), Title: "开关关着"}); err != nil || ok {
+		t.Fatalf("开关关着应只进告警中心：ok=%v err=%v", ok, err)
+	}
+	if n := len(defenseDeliveries(t, e)); n != base {
+		t.Fatalf("不该写投递：%d → %d", base, n)
+	}
+	e.st.defenseTgOff = false
+	if ok, err := e.svc.NotifyAdminsDefense(e.ctx, DefenseAlert{Key: "breaker:sw:" + uuid.NewString(), Title: "开关开着"}); err != nil || !ok {
+		t.Fatalf("开关开着应照常发：ok=%v err=%v", ok, err)
+	}
+	if n := len(defenseDeliveries(t, e)); n != base+1 {
+		t.Fatalf("应新增 1 条：%d → %d", base, n)
+	}
+}
+
 // clipRunes 的边界。
 func TestClipRunes(t *testing.T) {
 	for _, c := range []struct {

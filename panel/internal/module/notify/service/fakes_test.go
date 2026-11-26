@@ -30,6 +30,8 @@ type fakeSettings struct {
 	reg      settingssvc.Registration
 	site     settingssvc.Site
 	emailOff bool
+	// 「防御告警发 Telegram」开关关着
+	defenseTgOff bool
 	// siteURL 是 SiteURL 的返回值（与真 settings 同形：以 / 结尾；空 = 没配）
 	siteURL string
 
@@ -74,6 +76,9 @@ func (f *fakeSettings) SiteURL(context.Context) string { return f.siteURL }
 func (f *fakeSettings) SwitchEnabled(_ context.Context, code string) (bool, error) {
 	if code == settingssvc.SwitchNotifyEmail {
 		return !f.emailOff, nil
+	}
+	if code == settingssvc.SwitchNotifyDefenseTelegram {
+		return !f.defenseTgOff, nil
 	}
 	return true, nil
 }

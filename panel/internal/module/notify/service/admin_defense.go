@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/aegispanel/aegis/internal/module/notify/model"
+	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
@@ -48,6 +49,14 @@ func (s *Service) NotifyAdminsDefense(ctx context.Context, in DefenseAlert) (boo
 	chatID, ok, err := s.adminChat(ctx)
 	if err != nil {
 		return false, err
+	}
+	if ok {
+		// 「防御告警发 Telegram」开关关着（后台「安全 → 开关」）：只进告警中心；缺行按开
+		on, err := s.settings.SwitchEnabled(ctx, settingssvc.SwitchNotifyDefenseTelegram)
+		if err != nil {
+			return false, err
+		}
+		ok = on
 	}
 	if !ok {
 		return false, s.tx.Do(ctx, func(ctx context.Context) error { return s.raiseAlert(ctx, alert) })

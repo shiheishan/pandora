@@ -216,8 +216,8 @@ describe('mock api · admin security and operations', () => {
   it('orders switches by code and refuses what the database constraints refuse', async () => {
     const raw = await json(await call('GET', '/v1/switches'))
     const list = switchesResponse.parse(raw).switches
-    expect(list).toHaveLength(6)
-    expect(list.map((s) => s.code)).toEqual(['admin.writes', 'auth.registration', 'billing.checkout', 'marketing.giftcard.redeem', 'notify.email', 'release.security.insider_group'])
+    expect(list).toHaveLength(7)
+    expect(list.map((s) => s.code)).toEqual(['admin.writes', 'auth.registration', 'billing.checkout', 'marketing.giftcard.redeem', 'notify.defense_telegram', 'notify.email', 'release.security.insider_group'])
     // 00064 取消 essential：原始响应里也不该有这个键（zod 解析会丢掉多余的键，所以看 raw）
     expect(JSON.stringify(raw)).not.toContain('essential')
     // R102：三个没有代码读取的开关已从种子删除

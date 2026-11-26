@@ -778,6 +778,7 @@ export const SWITCH_META: Readonly<Record<string, SwitchMeta>> = {
   'marketing.giftcard.redeem': { title: '暂停礼品卡兑换', desc: '用户端兑换礼品卡一律拒绝，发现卡码泄露时使用。', whenMissing: true },
   'admin.writes': { title: '管理端只读模式', desc: '除降级开关、登录、修改自己的密码外，后台所有写操作都会被拒绝。', whenMissing: true },
   'notify.email': { title: '暂停邮件投递', desc: '邮件留在队列里不发送，恢复后按序投递。', note: '暂停期间：要验证邮箱的注册、找回密码、邮件登录的第 1 步直接提示稍后再试，用户端也不显示找回密码与邮件登录入口；暂停前已发出的找回验证码照常可用。', whenMissing: true },
+  'notify.defense_telegram': { title: '防御告警发 Telegram', desc: '关掉后，节点防御与订阅防御的告警只进后台告警中心，不再发管理员群组；已排进群的不撤回。', whenMissing: true },
   'release.security.insider_group': { title: '暂停内鬼组假订阅', desc: '开着时，内鬼组账号照旧拿真订阅，也不能再加入内鬼组；关掉才对组内账号下发假线路。上线验收后再关。', whenMissing: true },
 }
 

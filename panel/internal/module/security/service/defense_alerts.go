@@ -7,8 +7,10 @@ package service
 //   - 断路器触发（一份规则会命中大量近 7 天认证成功的来源，节点整包拒收）
 //   - 防御层熄火（累计 panic 过多，节点停止一切防御动作）
 //   - 来源事件激增（上一个整点小时的事件数远高于前 24 小时的平均）
-// 评估本身没有状态：每条告警的去重键含「服务器、节点启动 id」或「小时」，同一次启动里条件持续成立只刷新同一条（次数、正文里的累计数），
-// 不再按累计数另起一条（11-21 前按累计数起条，一台节点被拦 2658 次就落了 2148 条）；节点重启才是新的一次。已确认的不会因累计数增加重新打开。没配管理员群组时 notify 什么都不写，群组配好后下一轮照常补发（条件仍在的话）。
+// 评估本身没有状态：断路器、拒收、熄火三类各合并成一条，去重键是「类别:UTC 日」，激增是「小时」；同一天里条件持续成立
+// （不论多少台节点）只刷新同一条（次数、正文），Telegram 只发第一次。历史：11-21 前按累计数起条，一台节点被拦 2658 次就落了
+// 2148 条；11-26 前按「服务器 + 启动 id」起条，一次策略变动让 50 台节点落了 54 条。已确认的当天不会重新打开：确认后同一天
+// 新增的节点命中也不再提醒，次日重新计。没配管理员群组时 notify 什么都不写，群组配好后下一轮照常补发（条件仍在的话）。
 // 灰名单没有单独告警：它只降级不封禁，数据在后台页（「灰名单 降级 / 本来会降级」）里看。
 // 内核层助手的故障目前没有上报字段，评估不到，在运维手册里写明靠 systemd 单元状态自查。
 
@@ -16,6 +18,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/aegispanel/aegis/internal/module/security/repo"
@@ -32,6 +35,8 @@ const (
 	surgeFactor = 10
 	// surgeMinHistory：前 24 小时里至少有这么多个有数据的小时才评估激增（刚开始收数据时没有基线）。
 	surgeMinHistory = 6
+	// alertNamesMax：合并告警的正文里最多列出几台节点的名字，其余写「等 N 台」。
+	alertNamesMax = 6
 )
 
 // DefenseAlert 是一条待发的防御告警（与 notify 的同名类型字段一一对应，由 app 层适配）。
@@ -90,46 +95,94 @@ func (s *Service) EvaluateDefenseAlerts(ctx context.Context) (DefenseAlertResult
 	return res, first
 }
 
-// defenseAlerts 是纯函数：由节点状态行与小时汇总得出此刻成立的告警，按服务器名再按类别稳定排序。
+// defenseAlerts 是纯函数：由节点状态行与小时汇总得出此刻成立的告警。
+// 断路器、拒收、熄火各一条（跨节点合并，顺序按传入的服务器顺序列名字），再加整体激增。
+// 只有一台命中时 Server 写它的名字，多台写「N 台节点」并在正文里列名字。
 func defenseAlerts(rows []repo.DefenseServerRow, hours []repo.DefenseHourRow, now time.Time) []DefenseAlert {
-	var out []DefenseAlert
+	var breaker, rejected, tripped []repo.DefenseServerRow
 	for _, r := range rows {
 		if now.Sub(r.ReportedAt) > alertFresh {
 			continue
 		}
-		who := r.ServerID.String() + ":" + r.BootID
 		if r.BreakerTrips > 0 {
-			out = append(out, DefenseAlert{
-				Key:    "breaker:" + who,
-				Title:  "断路器触发，规则包被节点拒收",
-				Server: r.ServerName,
-				Detail: fmt.Sprintf("这台节点累计 %d 次拦下了规则包：规则会命中大量近 7 天认证成功的来源，节点整包拒收，当前仍在用上一份规则（第 %d 版）。", r.BreakerTrips, r.RulesSeq),
-				Advice: "到后台「节点防御 › 拦截规则」把刚改过的策略切回「仅观察」或撤销新加的规则，再查是哪一条范围过宽；不要靠关节点上的开关绕过。",
-			})
+			breaker = append(breaker, r)
 		}
-		if other := r.RulesRejected - r.BreakerTrips; other > 0 {
-			out = append(out, DefenseAlert{
-				Key:    "rejected:" + who,
-				Title:  "节点拒收了规则包",
-				Server: r.ServerName,
-				Detail: fmt.Sprintf("这台节点累计 %d 次拒收规则包（验签、格式或条数不对，断路器拦下的不在内），当前停在第 %d 版。", other, r.RulesSeq),
-				Advice: "先看节点日志里的拒收原因；多半是节点版本太旧不认识新规则（例如灰名单要先升级节点），或签名密钥换过。必要时先把对应策略切回「关闭」。",
-			})
+		if r.RulesRejected-r.BreakerTrips > 0 {
+			rejected = append(rejected, r)
 		}
 		if r.Tripped {
-			out = append(out, DefenseAlert{
-				Key:    "tripped:" + who,
-				Title:  "防御层已熄火",
-				Server: r.ServerName,
-				Detail: fmt.Sprintf("防御层累计 panic %d 次后整层熄火，这台节点已停止一切防御动作（连接照常放行，不影响用户）。", r.Panics),
-				Advice: "到节点日志里找 panic 的堆栈，升级到修复版本后重启节点；在那之前这台机器等于没有防御。",
-			})
+			tripped = append(tripped, r)
 		}
+	}
+	day := now.UTC().Format("20060102")
+	var out []DefenseAlert
+	if len(breaker) > 0 {
+		out = append(out, DefenseAlert{
+			Key:    "breaker:" + day,
+			Title:  "断路器触发，规则包被节点拒收",
+			Server: alertServerLabel(breaker),
+			Detail: alertDetail(breaker, "拦下了规则包：规则会命中大量近 7 天认证成功的来源，节点整包拒收，仍在用上一份规则",
+				func(r repo.DefenseServerRow) int64 { return r.BreakerTrips }, "次"),
+			Advice: "到后台「节点防御 › 拦截规则」把刚改过的策略切回「仅观察」或撤销新加的规则，再查是哪一条范围过宽；不要靠关节点上的开关绕过。命中的若是自己的机器，到「安全 › 名单 › 节点豁免」加豁免。",
+		})
+	}
+	if len(rejected) > 0 {
+		out = append(out, DefenseAlert{
+			Key:    "rejected:" + day,
+			Title:  "节点拒收了规则包",
+			Server: alertServerLabel(rejected),
+			Detail: alertDetail(rejected, "拒收了规则包（验签、格式或条数不对，断路器拦下的不在内）",
+				func(r repo.DefenseServerRow) int64 { return r.RulesRejected - r.BreakerTrips }, "次"),
+			Advice: "先看节点日志里的拒收原因；多半是节点版本太旧不认识新规则（例如灰名单要先升级节点），或签名密钥换过。必要时先把对应策略切回「关闭」。",
+		})
+	}
+	if len(tripped) > 0 {
+		out = append(out, DefenseAlert{
+			Key:    "tripped:" + day,
+			Title:  "防御层已熄火",
+			Server: alertServerLabel(tripped),
+			Detail: alertDetail(tripped, "防御层 panic 过多后整层熄火，已停止一切防御动作（连接照常放行，不影响用户）",
+				func(r repo.DefenseServerRow) int64 { return r.Panics }, "次 panic"),
+			Advice: "到节点日志里找 panic 的堆栈，升级到修复版本后重启节点；在那之前这些机器等于没有防御。",
+		})
 	}
 	if a, ok := surgeAlert(hours, now); ok {
 		out = append(out, a)
 	}
 	return out
+}
+
+// alertServerLabel：一台写名字，多台写「N 台节点」。
+func alertServerLabel(rows []repo.DefenseServerRow) string {
+	if len(rows) == 1 {
+		return rows[0].ServerName
+	}
+	return fmt.Sprintf("%d 台节点", len(rows))
+}
+
+// alertDetail 写合并告警的正文：一台时带次数与规则包版本；多台时列前 alertNamesMax 个名字、总次数与单台最多次数。
+func alertDetail(rows []repo.DefenseServerRow, what string, count func(repo.DefenseServerRow) int64, unit string) string {
+	if len(rows) == 1 {
+		r := rows[0]
+		return fmt.Sprintf("这台节点累计 %d %s，%s（当前规则包第 %d 版）。", count(r), unit, what, r.RulesSeq)
+	}
+	var total, peak int64
+	names := make([]string, 0, alertNamesMax)
+	for i, r := range rows {
+		n := count(r)
+		total += n
+		if n > peak {
+			peak = n
+		}
+		if i < alertNamesMax {
+			names = append(names, r.ServerName)
+		}
+	}
+	list := strings.Join(names, "、")
+	if len(rows) > alertNamesMax {
+		list += fmt.Sprintf(" 等 %d 台", len(rows))
+	}
+	return fmt.Sprintf("%d 台节点：%s。累计 %d %s，单台最多 %d %s；%s。", len(rows), list, total, unit, peak, unit, what)
 }
 
 // surgeAlert 比较上一个整点小时与它之前 24 小时的平均。hours 按小时升序，缺的小时按 0 算平均，但有数据的小时不足 surgeMinHistory 个不评估。

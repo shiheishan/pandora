@@ -1335,6 +1335,7 @@ const switches: Switch[] = [
   { code: 'auth.registration', enabled: true, reason: null },
   { code: 'billing.checkout', enabled: true, reason: null },
   { code: 'marketing.giftcard.redeem', enabled: true, reason: null },
+  { code: 'notify.defense_telegram', enabled: true, reason: null },
   { code: 'notify.email', enabled: true, reason: null },
   { code: 'release.security.insider_group', enabled: false, reason: '上线验收后打开' },
   { code: 'admin.writes', enabled: true, reason: null },

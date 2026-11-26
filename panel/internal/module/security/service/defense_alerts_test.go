@@ -34,7 +34,8 @@ func alertKeys(as []DefenseAlert) []string {
 	return out
 }
 
-const alertWho = "11111111-1111-1111-1111-111111111111:boot-a"
+// alertDay 是 alertNow 的 UTC 日（合并告警的去重键后缀）。
+const alertDay = "20261031"
 
 // 健康的节点不产生告警。
 func TestDefenseAlertsQuietWhenHealthy(t *testing.T) {
@@ -50,7 +51,7 @@ func TestDefenseAlertsQuietWhenHealthy(t *testing.T) {
 func TestDefenseAlertsPerNodeKinds(t *testing.T) {
 	rows := []repo.DefenseServerRow{alertRow(func(r *repo.DefenseServerRow) { r.BreakerTrips, r.RulesRejected, r.Tripped, r.Panics = 2, 5, true, 9 })}
 	got := defenseAlerts(rows, nil, alertNow)
-	if want := []string{"breaker:" + alertWho, "rejected:" + alertWho, "tripped:" + alertWho}; strings.Join(alertKeys(got), "|") != strings.Join(want, "|") {
+	if want := []string{"breaker:" + alertDay, "rejected:" + alertDay, "tripped:" + alertDay}; strings.Join(alertKeys(got), "|") != strings.Join(want, "|") {
 		t.Fatalf("得 %v，期望 %v", alertKeys(got), want)
 	}
 	for _, a := range got {
@@ -89,7 +90,7 @@ func TestDefenseAlertsRejectedExcludesBreaker(t *testing.T) {
 		t.Fatalf("拒收数小于断路器数时不该有拒收告警：%v", got)
 	}
 	rejectedOnly := alertRow(func(r *repo.DefenseServerRow) { r.RulesRejected = 1 })
-	if got := alertKeys(defenseAlerts([]repo.DefenseServerRow{rejectedOnly}, nil, alertNow)); len(got) != 1 || got[0] != "rejected:"+alertWho {
+	if got := alertKeys(defenseAlerts([]repo.DefenseServerRow{rejectedOnly}, nil, alertNow)); len(got) != 1 || got[0] != "rejected:"+alertDay {
 		t.Fatalf("得 %v", got)
 	}
 }
@@ -116,13 +117,22 @@ func TestDefenseAlertKeysDistinguishEvents(t *testing.T) {
 	if key(func(*repo.DefenseServerRow) {}) != base {
 		t.Fatal("同样的状态键必须稳定")
 	}
+	// 合并告警：键只含类别与 UTC 日，重启、换服务器都不换键（同一天只一条）；跨日才换
 	for name, mod := range map[string]func(*repo.DefenseServerRow){
 		"重启":   func(r *repo.DefenseServerRow) { r.BootID = "boot-b" },
 		"换服务器": func(r *repo.DefenseServerRow) { r.ServerID = uuid.MustParse("22222222-2222-2222-2222-222222222222") },
 	} {
-		if key(mod) == base {
-			t.Errorf("%s 应该换键", name)
+		if key(mod) != base {
+			t.Errorf("%s 不该换键（同一天合并成一条）", name)
 		}
+	}
+	next := defenseAlerts([]repo.DefenseServerRow{alertRow(func(r *repo.DefenseServerRow) { r.RulesRejected = 1 })}, nil, alertNow.Add(24*time.Hour-time.Minute))
+	if len(next) != 0 {
+		t.Fatalf("上报时间已超过 %v 的节点次日不该再告警：%v", alertFresh, next)
+	}
+	nextDay := alertRow(func(r *repo.DefenseServerRow) { r.RulesRejected, r.ReportedAt = 1, alertNow.Add(24*time.Hour) })
+	if got := defenseAlerts([]repo.DefenseServerRow{nextDay}, nil, alertNow.Add(24*time.Hour)); len(got) != 1 || got[0].Key == base {
+		t.Fatalf("跨 UTC 日应换键：%v", got)
 	}
 	if key(func(r *repo.DefenseServerRow) { r.ServerName = "改名了"; r.RulesSeq = 99; r.ReportedAt = alertNow }) != base {
 		t.Error("改名、规则包版本、上报时间变化不该换键")
@@ -306,19 +316,45 @@ func TestEvaluateDefenseAlertsPG(t *testing.T) {
 	}
 }
 
-// 多台服务器：按传入顺序（仓储按名字排序）逐台出告警，再做整体激增。
-func TestDefenseAlertsOrderAcrossServers(t *testing.T) {
-	a := alertRow(func(r *repo.DefenseServerRow) { r.ServerName, r.RulesRejected = "aaa", 1 })
+// 多台服务器同类告警合并成一条：Server 写「N 台节点」，正文按传入顺序（仓储按名字排序）列名字、给总数与单台最多；
+// 名字超过 alertNamesMax 个只列前几个再写「等 N 台」。11-26 一次策略变动让 50 台节点各落一条、群里 54 条的回归。
+func TestDefenseAlertsMergeAcrossServers(t *testing.T) {
+	a := alertRow(func(r *repo.DefenseServerRow) { r.ServerName, r.BreakerTrips, r.RulesRejected = "aaa", 3, 3 })
 	b := alertRow(func(r *repo.DefenseServerRow) {
-		r.ServerName, r.RulesRejected = "bbb", 1
+		r.ServerName, r.BreakerTrips, r.RulesRejected = "bbb", 7, 7
 		r.ServerID = uuid.MustParse("33333333-3333-3333-3333-333333333333")
 	})
 	got := defenseAlerts([]repo.DefenseServerRow{a, b}, nil, alertNow)
-	if len(got) != 2 || got[0].Server != "aaa" || got[1].Server != "bbb" {
-		t.Fatalf("应按服务器顺序：%+v", got)
+	if len(got) != 1 || got[0].Key != "breaker:"+alertDay || got[0].Server != "2 台节点" {
+		t.Fatalf("两台同类应合成一条：%+v", got)
 	}
-	if aKey, bKey := got[0].Key, got[1].Key; aKey == bKey {
-		t.Fatal("两个服务器的键不能相同")
+	for _, want := range []string{"aaa、bbb", "累计 10 次", "单台最多 7 次"} {
+		if !strings.Contains(got[0].Detail, want) {
+			t.Errorf("正文应含 %q：%q", want, got[0].Detail)
+		}
+	}
+	// 不同类别各一条：a 只拒收、b 熄火
+	a2 := alertRow(func(r *repo.DefenseServerRow) { r.ServerName, r.RulesRejected = "aaa", 1 })
+	b2 := alertRow(func(r *repo.DefenseServerRow) {
+		r.ServerName, r.Tripped, r.Panics = "bbb", true, 5
+		r.ServerID = uuid.MustParse("33333333-3333-3333-3333-333333333333")
+	})
+	if keys := alertKeys(defenseAlerts([]repo.DefenseServerRow{a2, b2}, nil, alertNow)); strings.Join(keys, "|") != "rejected:"+alertDay+"|tripped:"+alertDay {
+		t.Fatalf("不同类别各一条：%v", keys)
+	}
+	// 50 台：只出一条，名字只列前 alertNamesMax 个
+	var many []repo.DefenseServerRow
+	for i := 0; i < 50; i++ {
+		many = append(many, alertRow(func(r *repo.DefenseServerRow) {
+			r.ServerName, r.BreakerTrips, r.RulesRejected = "node-"+strconv.Itoa(i), 1, 1
+		}))
+	}
+	big := defenseAlerts(many, nil, alertNow)
+	if len(big) != 1 || big[0].Server != "50 台节点" || !strings.Contains(big[0].Detail, "等 50 台") || strings.Contains(big[0].Detail, "node-"+strconv.Itoa(alertNamesMax)+"、") {
+		t.Fatalf("50 台应只出一条且名字被截断：%+v", big)
+	}
+	if n := len([]rune(big[0].Detail)); n > 300 {
+		t.Errorf("正文 %d 字超过 Telegram 的 300 字上限", n)
 	}
 }
 
@@ -345,7 +381,7 @@ func TestSurgeAlertZeroBaseline(t *testing.T) {
 
 // 一条发送失败：其他照发，返回第一个错误，Sent 只数成功的（端到端版本在 TestEvaluateDefenseAlertsPG 末尾）。
 func TestDefenseAlertsFailureIsolated(t *testing.T) {
-	sender := &recordingSender{failOn: "breaker:" + alertWho}
+	sender := &recordingSender{failOn: "breaker:" + alertDay}
 	rows := []repo.DefenseServerRow{alertRow(func(r *repo.DefenseServerRow) { r.BreakerTrips, r.RulesRejected, r.Tripped = 1, 2, true })}
 	alerts := defenseAlerts(rows, nil, alertNow)
 	if len(alerts) != 3 {
@@ -383,7 +419,7 @@ func TestEvaluateDefenseAlertsPartialFailurePG(t *testing.T) {
 	if err := svc.IngestDefense(ctx, server, rep); err != nil {
 		t.Fatal(err)
 	}
-	svc.UseDefenseAlerts(&recordingSender{failOn: "breaker:" + server.String() + ":boot-fail"})
+	svc.UseDefenseAlerts(&recordingSender{failOn: "breaker:" + now.Format("20060102")})
 	res, err := svc.EvaluateDefenseAlerts(ctx)
 	if err == nil || res.Raised != 3 || res.Sent != 2 {
 		t.Fatalf("一条失败时其余照发：%+v %v", res, err)

@@ -8,6 +8,13 @@
 
 ---
 
+## 2026-11-26 防御告警合并 + 「防御告警发 Telegram」开关（用户「合并 + 开关」；未发布）
+- 起因：一次策略变动让 50 台节点各落一条（按服务器 + 启动 id 起条），Telegram 轰炸 54 条。
+- 决定：断路器 / 拒收 / 熄火各合并成「类别:UTC 日」一条（一台写名字，多台写「N 台节点」列前 6 个名字、总次数、单台最多）；新增降级开关 `notify.defense_telegram`（迁移 00171，默认开，缺行按开），关着时节点防御与订阅防御告警只进告警中心。已确认的当天不重开，次日重新计。
+- 验证：Go（1.26.10，真 PG）security/notify/settings/迁移包 PASS 590–597、0 FAIL、仅 1 个无关 SKIP；gofmt、vet、golangci-lint 过；mutate-alerts 全部 KILLED、0 SURVIVED；前端 vitest 2538 过、tsc、eslint+knip 过。
+- 未做：发布（须用户授权，build.sh 从 main + deploy.sh dry-run）；未用真实 Telegram 验开关关/开两态；线上部署前先确认 00171 编号未被占用。
+- 回滚：开关打开即恢复 Telegram；迁移 Down 删该行；代码回上一发布版本。
+
 ## 2026-11-26 pdnd 升到 2026.11.26-790d5148、炸鸡入口退役、防御告警排查（用户「所有pdnd升级最新」「升」「炸鸡入口帮我下架」「更新账本」）
 - 升级：分发件换成 `2026.11.26-790d5148`（备份 `pdnd-dist.bak-20261126-prev`）；批量脚本升了一批，面板「一键升级」补升其余（金丝雀先行，核对哈希、版本、心跳）。未退役 51 台里 50 台在新版。加拿大ISP、英国家宽年付两台名下无在役节点，服务器永远是 `draft`，面板回 `not_ready`；经 Komari 手工换二进制（先核对发布哈希，各留 `pandora-native.prev`，75 分钟保险验收后解除），面板里版本、摘要、心跳都对上。回滚：恢复 dist 备份，或把 `.prev` 换回。
 - 炸鸡入口：升级 staged 后超时，面板重试 `serial_not_newer`，SSH 与 Komari 都连不上；用户定下架，名下唯一节点早已退役，服务器 `ready → draining → retired`（退役不可逆，会吊销接入身份）。在用的极速入口在另一台服务器上，状态 active、running，未受影响。
