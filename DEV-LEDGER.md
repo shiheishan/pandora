@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-11-26 iOS 付款页兜底（已部署 886f8a569 + 嵌入 4560eb4f4；用户「先做前端兜底」「提交并发布」）
+- 起因：palmer33@qq.com（iOS 26.0 Safari）说支付页跳不到微信支付；库里该用户只有一次支付宝发起，无微信发起记录，根因未实证，判断是 iOS 拦了异步 `window.open` 自动弹窗。
+- 做了什么：`PayFlow.tsx` 加 `isIOSBrowser`；iOS 不自动开收银台，主按钮点击里 `location.assign` 整页跳转（回跳到订单页 `?paid=1`），提示文案改写；其他平台不变。无迁移。
+- 上线：二进制 ce22242aeec00304，回滚 pandora.prev=668679fc3c1dbc65；tsc、eslint、checkout 34 测试过；deploy.sh DEPLOY_OK，日志无 error。
+- 未验证：iOS 真机微信支付能否拉起；渠道收银台在 Safari 里的表现；用户确认。
+
 ## 2026-11-26 充值单也发收款提醒（已部署 3fd0fed35；用户「加充值单」）
 - 做了什么：`PaidForNotify` 放行 `kind=topup`（订阅 id 写零值），notify 对充值单只写管理员提醒、套餐一栏「余额充值」，不给用户写开通通知。无迁移。
 - 上线：二进制 668679fc3c1dbc65，回滚 pandora.prev=87223368cf6195b7；pgate 480 PASS/0 FAIL、lint 过；部署后日志无 error。游标在最近一张订阅单之后，线上最后一张充值单更早，不会补发历史。
