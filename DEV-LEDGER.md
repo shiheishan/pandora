@@ -12,7 +12,8 @@
 - 起因：一次策略变动让 50 台节点各落一条（按服务器 + 启动 id 起条），Telegram 轰炸 54 条。
 - 决定：断路器 / 拒收 / 熄火各合并成「类别:UTC 日」一条（一台写名字，多台写「N 台节点」列前 6 个名字、总次数、单台最多）；新增降级开关 `notify.defense_telegram`（迁移 00171，默认开，缺行按开），关着时节点防御与订阅防御告警只进告警中心。已确认的当天不重开，次日重新计。
 - 验证：Go（1.26.10，真 PG）security/notify/settings/迁移包 PASS 590–597、0 FAIL、仅 1 个无关 SKIP；gofmt、vet、golangci-lint 过；mutate-alerts 全部 KILLED、0 SURVIVED；前端 vitest 2538 过、tsc、eslint+knip 过。
-- 未做：发布（须用户授权，build.sh 从 main + deploy.sh dry-run）；未用真实 Telegram 验开关关/开两态；线上部署前先确认 00171 编号未被占用。
+- 已发布（用户 11-26「发布面板」）：嵌入前端提交 `dffb5ab7`，干净工作区跑 build.sh，dry-run 后 deploy.sh 成功（DEPLOY_OK，库 171，备份 `pre-upgrade-20261126-074345.dump`，回滚件 `pandora.prev`=`8d9a4734a28b3ac8`）；readyz 200，`feature_switches` 已有 `notify.defense_telegram`=开。部署锁内 30 秒日志无新增 error。
+- 未验证：合并后下一次真实防御告警的 Telegram 条数；开关关/开两态的真实 Telegram 效果。
 - 回滚：开关打开即恢复 Telegram；迁移 Down 删该行；代码回上一发布版本。
 
 ## 2026-11-26 pdnd 升到 2026.11.26-790d5148、炸鸡入口退役、防御告警排查（用户「所有pdnd升级最新」「升」「炸鸡入口帮我下架」「更新账本」）
