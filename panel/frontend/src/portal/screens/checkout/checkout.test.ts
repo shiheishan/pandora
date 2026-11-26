@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { periodOf, periodUnit, type Price } from '../common/catalog'
-import { payReturnUrl, paySuccessText } from '../common/PayFlow'
+import { isIOSBrowser, payReturnUrl, paySuccessText } from '../common/PayFlow'
 import { makeNaming } from '../common/purchase'
 import { rebuyQuery } from '../common/orders'
 import { ApiError } from '../../../core/api'
@@ -338,6 +338,13 @@ describe('目录文案', () => {
 describe('支付', () => {
   it('回跳地址相对入口页解析、带 paid=1', () => {
     expect(payReturnUrl('o1', 'https://panel.example.com/#/checkout?plan=x')).toBe('https://panel.example.com/#/orders/o1?paid=1')
+  })
+
+  it('iOS 识别：iPhone、iPad，以及伪装成 Mac 的 iPadOS', () => {
+    expect(isIOSBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)', 'iPhone', 5)).toBe(true)
+    expect(isIOSBrowser('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'MacIntel', 5)).toBe(true)
+    expect(isIOSBrowser('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'MacIntel', 0)).toBe(false)
+    expect(isIOSBrowser('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Win32', 0)).toBe(false)
   })
 
   it('成功文案按订单种类', () => {

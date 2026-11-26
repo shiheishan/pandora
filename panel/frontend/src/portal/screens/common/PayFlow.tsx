@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { z } from 'zod'
 import { isApiError } from '../../../core/api'
 import { formatMoney } from '../../../core/format'
@@ -31,6 +31,11 @@ export type PayState =
 /** 回跳地址：相对入口页解析，令门户在后台前缀或子路径下也成立；后端要求以 PublicBaseURL + "/" 开头 */
 export function payReturnUrl(orderId: string, base = window.location.href): string {
   return new URL(`./#/orders/${encodeURIComponent(orderId)}?paid=1`, base).href
+}
+
+/** iOS（含 iPadOS 伪装成 Mac 的 Safari）：异步后的 window.open 会被当弹窗拦掉，收银台拉起微信也要顶层导航 */
+export function isIOSBrowser(ua = navigator.userAgent, platform = navigator.platform, touchPoints = navigator.maxTouchPoints): boolean {
+  return /iP(hone|ad|od)/.test(ua) || (platform === 'MacIntel' && touchPoints > 1)
 }
 
 /** 支付成功文案，按订单种类（契约门户-03 支付条目） */
@@ -474,6 +479,7 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
 
   // 收银台窗口：付完（本页查到已支付）自动关掉；close() 跨域也允许
   const payWin = useRef<Window | null>(null)
+  const iosBrowser = useMemo(() => isIOSBrowser(), [])
   const openPayWindow = (url: string) => {
     if (payWin.current && !payWin.current.closed) {
       payWin.current.focus()
@@ -495,9 +501,11 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
   useEffect(() => {
     if (!redirect || display || jumpedOrders.has(orderId)) return
     jumpedOrders.add(orderId)
+    // iOS 不自动开：异步弹窗必被拦，靠下面的按钮（用户点击里整页跳转，付完经回跳地址回来）
+    if (iosBrowser) return
     // 新窗口打开收银台，本页留着等结果；浏览器拦了弹窗就靠下面的按钮
     openPayWindow(redirect)
-  }, [redirect, display, orderId])
+  }, [redirect, display, orderId, iosBrowser])
   const unsupported = pay.data?.http_method === 'POST'
   const inProgressWaiting = pay.isError && isApiError(pay.error, 'payment_in_progress') && attempts < PAY_IN_PROGRESS_MAX_RETRIES
   // below_method_minimum：换一种付款方式才能付，不给重试，靠「换个付款方式」；final 为真时不显示「重试」按钮，错误区走 payErrorText 显示后端原话
@@ -585,20 +593,25 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
         <>
           <Btn
             href={redirect}
-            target="_blank"
-            rel="noopener noreferrer"
+            target={iosBrowser ? undefined : '_blank'}
+            rel={iosBrowser ? undefined : 'noopener noreferrer'}
             tone="hot"
             full
             onClick={(e) => {
               e.preventDefault()
               setOpened(true)
-              openPayWindow(redirect)
+              if (iosBrowser) window.location.assign(redirect)
+              else openPayWindow(redirect)
             }}
             id="btn-open-pay"
           >
             前往{method.label}付款
           </Btn>
-          <p className={css.hint}>付款页会在新窗口打开，没打开就点上面的按钮；付完回到这个页面，会自动更新。</p>
+          <p className={css.hint}>
+            {iosBrowser
+              ? '点上面的按钮去付款，付完会自动回到这里；没回来就在浏览器里返回本页。'
+              : '付款页会在新窗口打开，没打开就点上面的按钮；付完回到这个页面，会自动更新。'}
+          </p>
           {after}
         </>
       )}

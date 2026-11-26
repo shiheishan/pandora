@@ -14,6 +14,7 @@ paths:
 # 门户 · 付款
 
 - 付款是一页（`#/checkout/pay/<订单>`，`common/PayFlow.tsx` 的 `PayPanel`，订单页与钱包的弹层也用它）：照 Xboard 跳转收银台（2026-11-05 用户定：不在面板里画二维码，且要开新窗口、本页不离开）：拿到收银台地址就自动 `window.open` 新窗口（每张单只自动开一次，`jumpedOrders`），被浏览器拦了点主按钮「前往支付宝付款」（`target=_blank`）；收银台页面自己有码或拉起 App，手机电脑一样；3 秒查一次订单，付完自动去完成页，没更新再点「我已付款」（`POST v1/orders/{id}/query`）。订单页与钱包的弹层是 kit 的 `Sheet`（`PaymentModal`）：订单页「去支付」先进 `choose`（标题「去支付」：订单名与单号、应付，`PayMethodPicker` 选方式，按钮「去支付 ¥所选方式的合计（含手续费）」，有余额时下面是「改用余额付」，最下面「稍后支付」），选完进付款面板。付款方式单选行（样稿 `.pays`）只有一份：`PayFlow.tsx` 的 `PayMethodPicker` + `pickMethod`（钱包充值与订单页共用；支付宝 / 微信支付用品牌色「支 / 微」小方块 `MethodMark`，其余渠道用通用卡片图标）。
+- iOS（`PayFlow.tsx` 的 `isIOSBrowser`，含伪装成 Mac 的 iPadOS，2026-11-26 微信支付在 iOS 26 Safari 跳不过去）：异步返回后的 `window.open` 会被当弹窗拦，所以 iOS 不自动开收银台，页面显示主按钮，点击里用 `location.assign` 整页跳转（回跳地址 `payReturnUrl` 会回到订单页 `?paid=1`，不靠旧页等结果）；提示文案随之改为「付完会自动回到这里」。其余平台不变。守卫 `checkout.test.ts`。
 - 发起支付失败怎么办在 `common/payRetry.ts`（`payFailureAction` / `afterOrderCheck`），`PayPanel` 按它做：
   - 409 `payment_in_progress`（同一张单上一次还在去渠道建单）：不 `forget`、不调 `onUnpayable`，显示「正在发起支付，请稍候…」，按 `PAY_IN_PROGRESS_BACKOFF_MS`（2/5/10 秒，合计 17 秒，要盖过后端建单最长 15 秒）自动重发，最多 `PAY_IN_PROGRESS_MAX_RETRIES`（3）次，用完显示错误加「重试」；定时器卸载时清掉。
   - 409 `conflict`（这次发起被新的发起取代，或订单状态变了）：先 `order.refetch()`；仍是 pending_payment 就写「这次付款已被新的发起取代，请重试。」并给「重试」，不是待付才调 `onUnpayable`（`forget`）；刷新失败只显示错误加「重试」。
