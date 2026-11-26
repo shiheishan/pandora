@@ -4,7 +4,7 @@ import { href, navigate } from '../../../core/router'
 import { useMutation } from '@tanstack/react-query'
 import { useApi } from '../../../shell/runtime'
 import { Card, Menu, Pager, QueryView, Segmented, Select, StatStrip, Table, Tag, useToast, type TableColumn } from '../../../ui'
-import { StatusBanner } from '../../kit'
+import { IpLink, StatusBanner } from '../../kit'
 import { countText, hitCount, modeBanner, rates, rateText, reasonLabel, reasonRows, trendBars, VERDICT_LABEL, VERDICT_TONE } from './logic'
 import { useFailure, useGuardEvents, useGuardOverview, useInvalidateGuard } from './queries'
 import { addRulesResponse, type GuardEvent, type RuleAction, type ScopeStats } from './schemas'
@@ -148,7 +148,7 @@ function Events({ scope }: { scope: Scope }) {
   const list = useGuardEvents({ scope, ...(verdict ? { verdict } : {}), limit: PAGE, offset })
   const columns: TableColumn<GuardEvent>[] = [
     { key: 'at', header: '时间', width: '152px', hideOnMobile: true, render: (e) => <span className={css.time}>{formatDateTime(e.at)}</span> },
-    { key: 'ip', header: '来源 IP', render: (e) => <><span className={css.mono}>{sourceText(e.ip)}</span><RequestNumber id={e.request_id} /><small className="m-only">{formatDateTime(e.at)}</small></> },
+    { key: 'ip', header: '来源 IP', render: (e) => <><span className={css.mono}><IpLink ip={e.ip}>{sourceText(e.ip)}</IpLink></span><RequestNumber id={e.request_id} /><small className="m-only">{formatDateTime(e.at)}</small></> },
     { key: 'ua', header: '客户端家族', hideOnMobile: true, render: (e) => clientFamilyLabel(uaFamily(e.user_agent)) },
     {
       key: 'reason',

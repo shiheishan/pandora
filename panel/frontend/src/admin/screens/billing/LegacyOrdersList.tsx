@@ -4,6 +4,7 @@ import { formatDateTime, formatMoney } from '../../../core/format'
 import { navigate, type RouteQuery } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Empty, Pager, QueryView, SearchField, Table, Tag, Toolbar, Button, type TableColumn } from '../../../ui'
+import { AccountLink } from '../../kit'
 import { LEGACY_KINDS as KINDS, LEGACY_STATUSES as STATUSES, legacyPageSchema, legacyPeriodLabel, type LegacyRow } from './legacy'
 import css from './Orders.module.css'
 
@@ -20,7 +21,7 @@ function useLegacyOrders(q: string, offset: number) {
 
 const columns: TableColumn<LegacyRow>[] = [
   { key: 'no', header: '订单号', width: '220px', mono: true, render: (o) => o.trade_no },
-  { key: 'user', header: '用户', hideOnMobile: true, render: (o) => <span className={css.ellipsis}>{o.user_email}</span> },
+  { key: 'user', header: '用户', hideOnMobile: true, render: (o) => <span className={css.ellipsis}><AccountLink email={o.user_email} /></span> },
   { key: 'kind', header: '类型', width: '88px', hideOnMobile: true, render: (o) => <Tag tone="neutral">{KINDS[o.kind]}</Tag> },
   { key: 'plan', header: '套餐', hideOnMobile: true, render: (o) => <span className={css.ellipsis}>{o.plan_name ?? '—'}</span> },
   { key: 'cycle', header: '周期', width: '90px', hideOnMobile: true, render: (o) => <span className={css.muted}>{legacyPeriodLabel(o.period)}</span> },

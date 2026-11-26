@@ -4,7 +4,7 @@ import { formatCount, formatDateTime } from '../../../core/format'
 import { navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Button, Empty, Input, Modal, Pager, QueryView, Select, Table, Tag, useToast, type TableColumn } from '../../../ui'
-import { EmptyArt, PageActions } from '../../kit'
+import { EmptyArt, IpLink, PageActions } from '../../kit'
 import { auditDetail, detailKeyLabel } from './audit-detail'
 import { DebouncedInput } from './DebouncedInput'
 import {
@@ -98,7 +98,7 @@ const columns: TableColumn<AuditEvent>[] = [
     width: '120px',
     hideOnMobile: true,
     mono: true,
-    render: (e) => <span className={css.time}>{e.source_ip ?? '—'}</span>,
+    render: (e) => <span className={css.time}><IpLink ip={e.source_ip} /></span>,
   },
   {
     key: 'request',

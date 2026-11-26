@@ -192,8 +192,8 @@ function ActionRanking({ win }: { win: TraceWindow }) {
       header: '最近出现',
       align: 'right',
       render: (r) => (
-        <span className={css.muted} title={formatDateTime(r.last)}>
-          {relativeTime(r.last, now)}
+        <span className={css.muted} title={relativeTime(r.last, now)}>
+          {formatDateTime(r.last)}
         </span>
       ),
     },
@@ -378,8 +378,8 @@ function IPRanking({ query }: { query: ReturnType<typeof useTraceIPs> }) {
       header: '最近出现',
       align: 'right',
       render: (r) => (
-        <span className={css.muted} title={formatDateTime(r.last_seen)}>
-          {relativeTime(r.last_seen, now)}
+        <span className={css.muted} title={relativeTime(r.last_seen, now)}>
+          {formatDateTime(r.last_seen)}
         </span>
       ),
     },
@@ -476,8 +476,8 @@ function SubscriberRanking({ win }: { win: TraceWindow }) {
       align: 'right',
       sortable: true,
       render: (r) => (
-        <span className={css.muted} title={formatDateTime(r.last_fetch)}>
-          {relativeTime(r.last_fetch, now)}
+        <span className={css.muted} title={relativeTime(r.last_fetch, now)}>
+          {formatDateTime(r.last_fetch)}
         </span>
       ),
     },

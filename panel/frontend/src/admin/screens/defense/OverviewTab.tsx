@@ -185,7 +185,7 @@ function ServerCard({ o, settings }: { o: DefenseOverview; settings: DefenseSett
         )
       },
     },
-    { key: 'seen', header: '上报', render: (r) => <span className={css.nowrapWide}>{relativeTime(r.reported_at, now)}</span> },
+    { key: 'seen', header: '上报', render: (r) => <span className={css.nowrapWide}><span title={relativeTime(r.reported_at, now)}>{formatDateTime(r.reported_at)}</span></span> },
   ]
   return (
     <Card
@@ -281,7 +281,7 @@ function SourceCard({ o }: { o: DefenseOverview }) {
       },
     },
     { key: 'events', header: '事件', align: 'right', mono: true, hideOnMobile: true, render: (r) => formatCount(r.events) },
-    { key: 'last', header: '最近', hideOnMobile: true, render: (r) => <span className={css.nowrapWide}>{relativeTime(r.last_seen, now)}</span> },
+    { key: 'last', header: '最近', hideOnMobile: true, render: (r) => <span className={css.nowrapWide}><span title={relativeTime(r.last_seen, now)}>{formatDateTime(r.last_seen)}</span></span> },
   ]
   return (
     <Card

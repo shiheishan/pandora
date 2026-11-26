@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { formatBytes, formatDateTime } from '../../../core/format'
 import { href } from '../../../core/router'
 import { Empty, FilterTabs, QueryView, Segmented, StatStrip, Table, Tag, type TableColumn } from '../../../ui'
+import { IpLink } from '../../kit'
 import { convertedRate, filterOverseas, OVERSEAS_WINDOWS, type OverseasFilter, type OverseasItem, type OverseasWindow } from './overseas'
 import { useOverseas } from './queries'
 import { traceUserLabel } from './trace'
@@ -26,7 +27,7 @@ const columns: TableColumn<OverseasItem>[] = [
     header: '注册 IP · 归属地',
     render: (r) => (
       <>
-        <span className={sec.mono}>{r.ip}</span>
+        <span className={sec.mono}><IpLink ip={r.ip} /></span>
         <span className={css.sub}>{r.geo}</span>
         {r.network_kind === 'datacenter' && (
           <>

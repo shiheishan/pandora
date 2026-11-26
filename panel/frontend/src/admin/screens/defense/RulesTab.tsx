@@ -130,7 +130,7 @@ function GreylistCard({ g, onEdit }: { g: Greylist; onEdit: () => void }) {
       },
     },
     { key: 'rows', header: 'IPv4 / IPv6 段', align: 'right', mono: true, hideOnMobile: true, render: (l) => `${formatCount(l.rows4)} / ${formatCount(l.rows6)}` },
-    { key: 'ok', header: '最近成功', hideOnMobile: true, render: (l) => (l.last_success_at ? relativeTime(l.last_success_at) : '—') },
+    { key: 'ok', header: '最近成功', hideOnMobile: true, render: (l) => (l.last_success_at ? <span title={relativeTime(l.last_success_at)}>{formatDateTime(l.last_success_at)}</span> : '—') },
   ]
   return (
     <Card
@@ -293,7 +293,7 @@ function NodesCard({ nodes, bundle }: { nodes: RulesNode[]; bundle: RulesBundle 
       hideOnMobile: true,
       render: (n) => (rejectedNote(n) === '' ? '—' : <span className={css.noteWarn}>{rejectedNote(n)}</span>),
     },
-    { key: 'last', header: '最近上报', render: (n) => relativeTime(n.reported_at) },
+    { key: 'last', header: '最近上报', render: (n) => <span title={relativeTime(n.reported_at)}>{formatDateTime(n.reported_at)}</span> },
   ]
   return (
     <Card flush title="节点上的规则" subtitle="每台节点最近一次上报的规则状态">

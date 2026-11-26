@@ -4,7 +4,7 @@ import { noContent } from '../../../core/api'
 import { formatDateTime } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
 import { Button, Card, Drawer, QueryView, Table, Tag, useToast, type TableColumn } from '../../../ui'
-import { KvList, KvRow } from '../../kit'
+import { IpLink, KvList, KvRow } from '../../kit'
 import { caseSchema, type AccountProfile, type IPProfile } from './behaviorSchemas'
 import { useAccountProfile, useIPProfile } from './behaviorQueries'
 import { CASE_STATUS, evidenceText, NET_KIND, VERDICT_NAME } from './behaviorLogic'
@@ -187,7 +187,7 @@ function AccountBody({ p, onOpen }: { p: AccountProfile; onOpen: (t: ProfileTarg
       <Card title="最近订阅拉取" subtitle="最多 30 条；记录的是服务端结果，不代表客户端已收到" flush>
         <Table label="账号最近订阅拉取" rows={p.recent} rowKey={(r) => `${r.at}-${r.ip}-${r.request_id ?? ''}`} columns={[
           { key: 'at', header: '时间', width: '140px', hideOnMobile: true, render: (r) => <span className={css.mono}>{formatDateTime(r.at)}</span> },
-          { key: 'ip', header: '来源 IP', render: (r) => <><span className={css.mono}>{r.ip || '—'}</span><small className="m-only">{formatDateTime(r.at)}</small></> },
+          { key: 'ip', header: '来源 IP', render: (r) => <><span className={css.mono}><IpLink ip={r.ip} /></span><small className="m-only">{formatDateTime(r.at)}</small></> },
           { key: 'family', header: '客户端', hideOnMobile: true, render: (r) => clientFamilyLabel(r.family) || '—' },
           { key: 'result', header: '拉取结果', render: (r) => <>{fetchResultLabel(r.result)}<small className="m-only">{clientFamilyLabel(r.family) || '—'}</small><RequestNumber id={r.request_id} /></> },
         ]} />

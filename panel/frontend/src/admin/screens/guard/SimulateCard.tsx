@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { formatCount } from '../../../core/format'
 import { useApi } from '../../../shell/runtime'
 import { Button, Card, Segmented, StatStrip } from '../../../ui'
+import { IpLink } from '../../kit'
 import { simulateResponse } from './behaviorSchemas'
 import { reasonLabel, settingsBody, settingsProblems, type SettingsForm } from './logic'
 import { useFailure } from './queries'
@@ -58,7 +59,7 @@ export function SimulateCard({ form }: { form: SettingsForm }) {
               <ul className={css.hitList}>
                 {r.top.slice(0, 10).map((s) => (
                   <li key={s.ip}>
-                    <span className={css.mono}>{s.ip}</span> · {formatCount(s.count)} 次 · {reasonLabel(s.reason)}
+                    <span className={css.mono}><IpLink ip={s.ip} /></span> · {formatCount(s.count)} 次 · {reasonLabel(s.reason)}
                     {s.accounts > 0 ? ` · ${s.accounts} 个账号` : ''}
                   </li>
                 ))}

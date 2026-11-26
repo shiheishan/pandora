@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { href, navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
 import { Button, Checkbox, ConfirmModal, Empty, FilterTabs, Modal, QueryView, Segmented, Tag, TextArea, useToast } from '../../../ui'
+import { IpLink } from '../../kit'
 import { OverseasView } from './OverseasView'
 import { RingsView } from './RingsView'
 import {
@@ -192,7 +193,7 @@ function ClusterCard({ cluster: c, onMark, onDisable }: { cluster: Cluster; onMa
   return (
     <article className={`${css.cl} ${marked ? css.done : ''}`}>
       <div className={css.clh}>
-        <span className={css.ip}>{c.ip || 'IP 无法解密'}</span>
+        <span className={css.ip}>{c.ip ? <IpLink ip={c.ip} /> : 'IP 无法解密'}</span>
         <span className={css.geo}>{clusterPlace(c)}</span>
         <Tag tone={RISK_TONE[c.risk]} title={TERM_HINT.clusterRisk}>{RISK_LABEL[c.risk]}</Tag>
         <span className={css.accCount}>{c.accounts} 个账号</span>

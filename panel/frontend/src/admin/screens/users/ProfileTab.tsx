@@ -1,4 +1,4 @@
-import { formatMoney } from '../../../core/format'
+import { formatDateTime, formatMoney } from '../../../core/format'
 import { navigate } from '../../../core/router'
 import { Button, Empty, StatStrip, Table, Tag } from '../../../ui'
 import { SectionTitle } from '../../kit'
@@ -96,6 +96,13 @@ export function ProfileTab({ d, now, onViewOrders }: { d: UserDetail; now: Date;
               align: 'right',
               mono: true,
               render: (o) => <span className={css.amt}>{formatMoney(o.paid_amount || o.payable_amount)}</span>,
+            },
+            {
+              key: 'at',
+              hideOnMobile: true,
+              header: '下单时间',
+              align: 'right',
+              render: (o) => <span className={css.dim}>{formatDateTime(o.created_at)}</span>,
             },
             {
               key: 'st',

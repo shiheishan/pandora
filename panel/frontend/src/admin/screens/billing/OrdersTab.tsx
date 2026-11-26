@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { formatDateTime, formatMoney } from '../../../core/format'
 import { href, navigate, useHashLocation, type RouteQuery } from '../../../core/router'
 import { Button, Empty, FilterTabs, IconClose, Pager, QueryView, SearchField, Select, Table, Tag, Toolbar, type TableColumn } from '../../../ui'
-import { CopyButton, EmptyArt, PageActions } from '../../kit'
+import { AccountLink, CopyButton, EmptyArt, PageActions } from '../../kit'
 import { ORDERS_PAGE, useOrders, type OrderRow } from './api'
 import { LegacyOrdersList } from './LegacyOrdersList'
 import { ManualOrder } from './ManualOrder'
@@ -257,7 +257,7 @@ function columns(onAct: (id: string, action: OrderRowAction) => void): TableColu
       hideOnMobile: true,
       render: (o) => (
         <span className={css.ellipsisBlock} title={o.user_email}>
-          {o.user_email}
+          <AccountLink email={o.user_email} />
         </span>
       ),
     },

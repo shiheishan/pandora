@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { formatDateTime, formatCount, relativeTime } from '../../../core/format'
 import { href, navigate } from '../../../core/router'
 import { Button, Empty, QueryView, Table, Tag } from '../../../ui'
-import { Callout, KvList, KvRow, SectionTitle } from '../../kit'
+import { Callout, IpLink, KvList, KvRow, SectionTitle } from '../../kit'
 import { TERM_HINT } from '../security/logic'
 import { clientFamilyLabel, fetchResultLabel, networkLabel } from '../security/trace'
 import { useUserProfile, type UserDetail } from './api'
@@ -95,7 +95,7 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
                 rowKey={(r) => r.ip}
                 empty={<Empty bare title="还没有登录记录" description="用户登录后，这里会列出出口 IP。" />}
                 columns={[
-                  { key: 'ip', header: 'IP', mono: true, render: (r) => r.ip },
+                  { key: 'ip', header: 'IP', mono: true, render: (r) => <IpLink ip={r.ip} /> },
                   {
                     key: 'geo',
                     header: '归属地',
@@ -242,7 +242,7 @@ export function RiskTab({ d, now }: { d: UserDetail; now: Date }) {
                     render: (r) => {
                       if (!r.ip) return '—'
                       const shown = showFetchIp ? r.ip : maskIp(r.ip)
-                      return shown || '—'
+                      return showFetchIp ? <IpLink ip={r.ip}>{shown}</IpLink> : shown || '—'
                     },
                   },
                   {

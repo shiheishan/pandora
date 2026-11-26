@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { href, navigate, useHashLocation } from '../../../core/router'
 import { Button, Checkbox, Empty, FilterTabs, QueryView, Tag } from '../../../ui'
-import { BulkAction, BulkBar, StatusDot } from '../../kit'
+import { BulkAction, BulkBar, IpLink, StatusDot } from '../../kit'
 import { reasonLabel as guardReasonLabel } from '../guard/logic'
 import type { RuleAction } from '../guard/schemas'
 import { AccessExportButton, AccessPresetBar, AddIpsDialog } from './AccessTools'
@@ -193,7 +193,7 @@ function AccessRow({ item, picked, onPick }: { item: AccessItem; picked: boolean
       </span>
       <span role="cell" className={css.logIp} title={ipCell.title}>
         {item.ip && <Checkbox small className={css.logPick} aria-label={`勾选 ${item.ip}`} checked={picked} onChange={() => onPick(item.ip!)} />}
-        {ipCell.ip}
+        <IpLink ip={item.ip}>{ipCell.ip}</IpLink>
         {ipCell.geo && <span className={css.logGeo}> · {ipCell.geo}</span>}
       </span>
       <div role="cell" className={css.logAccount}>

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { formatCount, formatDateTime } from '../../../core/format'
 import { Empty, Pager, QueryView, Segmented, Table, Tag, type TableColumn } from '../../../ui'
-import { SectionTitle } from '../../kit'
+import { IpLink, SectionTitle } from '../../kit'
 import { AuditDetailView } from '../security/AuditTab'
 import { OUTCOME_LABEL, OUTCOME_TONE } from '../security/logic'
 import type { AuditEvent } from '../security/schemas'
@@ -27,7 +27,7 @@ const columns: TableColumn<AuditEvent>[] = [
     },
   },
   { key: 'who', header: '谁做的', width: '22%', hideOnMobile: true, render: (e) => timelineWho(e) },
-  { key: 'ip', header: '来源 IP', width: '130px', mono: true, hideOnMobile: true, render: (e) => <span className={css.muted}>{e.source_ip ?? '—'}</span> },
+  { key: 'ip', header: '来源 IP', width: '130px', mono: true, hideOnMobile: true, render: (e) => <span className={css.muted}><IpLink ip={e.source_ip} /></span> },
   { key: 'outcome', header: '结果', width: '80px', align: 'right', render: (e) => <Tag tone={OUTCOME_TONE[e.outcome]}>{OUTCOME_LABEL[e.outcome]}</Tag> },
 ]
 

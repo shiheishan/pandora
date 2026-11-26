@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { formatDateTime } from '../../../core/format'
 import { href } from '../../../core/router'
 import { Empty, QueryView, StatStrip, Tag } from '../../../ui'
+import { IpLink } from '../../kit'
 import { USER_STATUS_LABEL } from './logic'
 import { useRings } from './queries'
 import { linkSummary, linkText, type Ring } from './rings'
@@ -64,6 +65,7 @@ function RingCard({ ring }: { ring: Ring }) {
       {ring.links.map((l) => (
         <div key={`${l.kind}|${l.ip}|${l.device}`} className={css.mem}>
           <span className={css.geo}>{linkText(l)}</span>
+          {l.ip && <IpLink ip={l.ip}>溯源 IP</IpLink>}
         </div>
       ))}
       {members.map((m) => (
