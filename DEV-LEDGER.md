@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-11-26 iOS 上 Clash Mi 一键导入改 clashmi://（已部署 11cc1480c + 嵌入 9d17d82ac；用户「改用 clashmi://」「发布」）
+- 起因：iOS 上点导入页的 Clash Mi 弹出「在星拓 Nextin 中打开？」——星拓、Stash 等也登记了 `clash://`，装了的人被抢走；Clash Mi 另登记了 `clashmi://`。
+- 做了什么：导入页（`subscription/handler/import_page.go`）与门户 `clients.ts` 的 `appLink` 只对 iOS 把 Clash Mi 换成 `clashmi://install-config?url=&name=`，其余设备仍 `clash://`；加 Go 测试断言。无迁移。
+- 上线：二进制 8b4498a77054f6e0，回滚 pandora.prev=ce22242aeec00304；pgate（vet/test 62 PASS/lint）、tsc、eslint、vitest 过；DEPLOY_OK，两进程 active，日志无 error，端口 9000 吐出新前端 index-CDm3A-mi。
+- 未验证：`clashmi://install-config` 在 iOS 真机上能否导入（Clash Mi 文档未明写，Info.plist 登记了 `clashmi`）；不行就回退本批。用户确认。
+
 ## 2026-11-26 iOS 付款页兜底（已部署 886f8a569 + 嵌入 4560eb4f4；用户「先做前端兜底」「提交并发布」）
 - 起因：palmer33@qq.com（iOS 26.0 Safari）说支付页跳不到微信支付；库里该用户只有一次支付宝发起，无微信发起记录，根因未实证，判断是 iOS 拦了异步 `window.open` 自动弹窗。
 - 做了什么：`PayFlow.tsx` 加 `isIOSBrowser`；iOS 不自动开收银台，主按钮点击里 `location.assign` 整页跳转（回跳到订单页 `?paid=1`），提示文案改写；其他平台不变。无迁移。
