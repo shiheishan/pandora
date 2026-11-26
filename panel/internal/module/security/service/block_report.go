@@ -62,6 +62,8 @@ func (s *Service) UseBlockedSubs(b BlockedSubs) { s.blockedSubs = b }
 type blockHit struct {
 	hash, ip, ua, reason string
 	at                   time.Time
+	// 订阅扫描预警（scan_report.go）复用这条队列：处置与平台渠道只有它填
+	decision, channel string
 }
 
 // noteBlockHit 在 Check 里、确定要拦之后调：只订阅、带令牌、名单类原因、开关打开时非阻塞入队。
@@ -92,13 +94,17 @@ func (s *Service) processBlockReports(ctx context.Context) {
 		default:
 			return
 		}
-		k := h.hash + "|" + sourceNet(h.ip)
+		k := h.reason + "|" + h.channel + "|" + h.hash + "|" + sourceNet(h.ip)
 		if seen[k] || checked >= blockReportBatch {
 			continue
 		}
 		seen[k] = true
 		checked++
-		if err := s.reportBlock(ctx, h); err != nil {
+		report := s.reportBlock
+		if h.reason == scanReasonPreview || h.reason == scanReasonScript {
+			report = s.reportScan
+		}
+		if err := report(ctx, h); err != nil {
 			plog.From(ctx).Warn("拦截报告发送失败", zap.String("reason", h.reason), zap.Error(err))
 		}
 	}
