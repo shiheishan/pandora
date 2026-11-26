@@ -82,19 +82,26 @@ func (s *Service) scanPaid(ctx context.Context, now time.Time, loc *time.Locatio
 		if adminOnlyKind(p.Kind) && adminChatID == 0 {
 			continue
 		}
-		sub, ok := subs[p.SubscriptionID]
-		if !ok {
-			continue
-		}
-		it := scanItem{
-			UserID: p.UserID,
-			Code:   TemplateOrderPaid,
-			Vars: map[string]string{
-				"order_no":   p.OrderNo,
-				"plan":       sub.PlanID.String(),
-				"expires_at": paidExpiry(sub.PeriodEnd, sub.Permanent, loc),
-			},
-			Key: "order-paid:" + p.OrderID.String(),
+		planID := ""
+		var it scanItem
+		if p.Kind == ordersvc.KindTopup {
+			// 充值单没有订阅，套餐一栏下面直接写「余额充值」
+		} else {
+			sub, ok := subs[p.SubscriptionID]
+			if !ok {
+				continue
+			}
+			planID = sub.PlanID.String()
+			it = scanItem{
+				UserID: p.UserID,
+				Code:   TemplateOrderPaid,
+				Vars: map[string]string{
+					"order_no":   p.OrderNo,
+					"plan":       planID,
+					"expires_at": paidExpiry(sub.PeriodEnd, sub.Permanent, loc),
+				},
+				Key: "order-paid:" + p.OrderID.String(),
+			}
 		}
 		if adminOnlyKind(p.Kind) {
 			// 只写管理员提醒的条目：Code 留空，Key 用管理员提醒的去重键；
@@ -110,7 +117,7 @@ func (s *Service) scanPaid(ctx context.Context, now time.Time, loc *time.Locatio
 			it.Admin = &adminNotice{
 				Code: TemplateAdminOrderPaid,
 				// plan 先放套餐 id，下面 resolvePlanNames 换成名字；邮箱给完整的（管理员群组，用户 11-26 定）
-				Vars:    paidVars(p, sub.PlanID.String(), emails[p.UserID], pc, loc),
+				Vars:    paidVars(p, planID, emails[p.UserID], pc, loc),
 				Key:     "admin-paid:" + p.OrderID.String(),
 				AboutID: p.UserID,
 			}
@@ -124,6 +131,10 @@ func (s *Service) scanPaid(ctx context.Context, now time.Time, loc *time.Locatio
 	}
 	// 重置单、加油包单的管理员提醒：套餐一栏带「流量重置 · 」「流量加油包 · 」前缀（模板正文与变量不改，只改传进去的 plan 值）
 	for i, pre := range prefix {
+		if paid[owner[i]].Kind == ordersvc.KindTopup {
+			items[i].Admin.Vars["plan"] = "余额充值"
+			continue
+		}
 		if pre != "" {
 			items[i].Admin.Vars["plan"] = pre + items[i].Admin.Vars["plan"]
 		}
@@ -152,7 +163,7 @@ func paidExpiry(end time.Time, permanent bool, loc *time.Location) string {
 
 // adminOnlyKind 报告这种订单是否只写管理员收款提醒、不给用户写「套餐已开通」通知。
 func adminOnlyKind(kind string) bool {
-	return kind == ordersvc.KindTrafficReset || kind == ordersvc.KindBoost
+	return kind == ordersvc.KindTrafficReset || kind == ordersvc.KindBoost || kind == ordersvc.KindTopup
 }
 
 // adminPlanPrefix 是管理员收款提醒里套餐一栏的前缀。

@@ -126,6 +126,41 @@ func TestAdminOrderPaidScan_EnabledAndDedupe(t *testing.T) {
 	}
 }
 
+// 充值单没有订阅：只给管理员群组写收款提醒（套餐一栏「余额充值」），不给用户写「套餐已开通」。
+func TestAdminOrderPaidScan_Topup(t *testing.T) {
+	e := newPG(t)
+	dir, _, subs := e.usePorts()
+	uid := e.insertTestUser(t, dir)
+	adminChatID := int64(-1001987654322)
+	e.st.tg = settingssvc.Telegram{Enabled: true, BotUsername: "admin_bot", BotToken: "123:abc", HasToken: true, AdminChatID: &adminChatID}
+	e.st.tgx = settingssvc.TelegramExtras{AdminPaidNotify: true}
+	subs.paid = []ordersvc.PaidNotice{{
+		OrderID:     uuid.MustParse("018f0000-0000-7000-8000-000000000051"),
+		UserID:      uid,
+		OrderNo:     "PD20260601009",
+		Kind:        ordersvc.KindTopup,
+		FulfilledAt: scanFixedNow().Add(-10 * time.Minute),
+	}}
+	e.svc.now = scanFixedNow
+
+	n, err := e.svc.Scan(e.ctx)
+	if err != nil || n != 1 {
+		t.Fatalf("scan %d %v", n, err)
+	}
+	admin, user := 0, 0
+	for _, row := range tgdRows(t, e, ChannelTelegram) {
+		switch row.TemplateCode {
+		case TemplateAdminOrderPaid:
+			admin++
+		case TemplateOrderPaid:
+			user++
+		}
+	}
+	if admin != 1 || user != 0 {
+		t.Fatalf("充值单应只有 1 条管理员提醒，实际管理员 %d、用户 %d", admin, user)
+	}
+}
+
 func TestAdminOrderPaidScan_Disabled(t *testing.T) {
 	e := newPG(t)
 	dir, plans, subs := e.usePorts()

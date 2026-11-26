@@ -35,7 +35,7 @@ func deref[T any](p *T) T {
 	return *p
 }
 
-// PaidForNotify 按 (FulfilledAt, OrderID) 游标翻页取已履约订单（充值单不在内），取 (afterAt, afterID) 之后的至多 limit 张。
+// PaidForNotify 按 (FulfilledAt, OrderID) 游标翻页取已履约订单（充值单也在内，订阅 id 为零值，只给管理员收款提醒），取 (afterAt, afterID) 之后的至多 limit 张。
 // 支付成功通知不进结算事务：通知出错不该牵连一笔已经收到的钱，由 notify 扫描按游标补写、按订单去重。
 func (s *Service) PaidForNotify(ctx context.Context, afterAt time.Time, afterID uuid.UUID, limit int) ([]PaidNotice, error) {
 	rows, err := s.repo.PaidForNotify(ctx, afterAt, afterID, limit)

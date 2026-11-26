@@ -31,13 +31,13 @@ type PaidNoticeRow struct {
 	ProviderPayment *string         `gorm:"column:provider_payment_id"`
 }
 
-// PaidForNotify 取 (fulfilled_at, id) 在 (afterAt, afterID) 之后、挂在订阅上的已履约订单（充值单没有订阅，不在内），
+// PaidForNotify 取 (fulfilled_at, id) 在 (afterAt, afterID) 之后、挂在订阅上的已履约订单（充值单没有订阅，2026-11-26 起也在内，SubscriptionID 为零值，只给管理员收款提醒），
 // 按 (fulfilled_at, id) 升序，至多 limit 张。分销单不在内：一批开几百份，不给分销商发几百封「已开通」、也不给管理员发收款提醒（钱早在充值时收过）。
 // 走 orders_fulfilled_idx。
 func (r *Repo) PaidForNotify(ctx context.Context, afterAt time.Time, afterID uuid.UUID, limit int) ([]PaidNoticeRow, error) {
 	var out []PaidNoticeRow
 	err := r.d.Conn(ctx).Raw(`
-		SELECT o.id, o.user_id, o.order_no, o.kind, o.subscription_id, o.fulfilled_at, o.total_amount,
+		SELECT o.id, o.user_id, o.order_no, o.kind, COALESCE(o.subscription_id, '00000000-0000-0000-0000-000000000000'::uuid) AS subscription_id, o.fulfilled_at, o.total_amount,
 		       o.subtotal_amount, o.discount_amount, o.balance_applied, o.payable_amount, o.paid_at,
 		       it.snapshot_interval, it.snapshot_interval_count,
 		       pay.provider_name, pay.method, pay.provider_payment_id
@@ -49,7 +49,7 @@ func (r *Repo) PaidForNotify(ctx context.Context, afterAt time.Time, afterID uui
 		        SELECT pp.display_name AS provider_name, y.method, y.provider_payment_id
 		          FROM payments y JOIN payment_providers pp ON pp.id = y.provider_id
 		         WHERE y.order_id = o.id ORDER BY y.paid_at DESC, y.id DESC LIMIT 1) pay ON true
-		 WHERE o.status = 'fulfilled' AND o.subscription_id IS NOT NULL AND o.channel = 'retail' AND (o.fulfilled_at, o.id) > (?, ?)
+		 WHERE o.status = 'fulfilled' AND (o.subscription_id IS NOT NULL OR o.kind = 'topup') AND o.channel = 'retail' AND (o.fulfilled_at, o.id) > (?, ?)
 		 ORDER BY o.fulfilled_at, o.id
 		 LIMIT ?`, afterAt, afterID, limit).Scan(&out).Error
 	if err != nil {
