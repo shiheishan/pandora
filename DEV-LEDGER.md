@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-11-26 工单提醒重排成一块（已实现，本地提交，未发布；用户定「完整IP加归属地 / 完整邮箱」）
+- 做了什么：管理员群组的新工单 / 用户回复提醒只留一块：邮箱（完整）、套餐、流量（已用 / 剩余）、到期、余额、注册时间、来源 IP（带归属地）、主题、正文；工单号只在标题里。回复提示行保留。
+- 实现：identity 加批量 RegisteredAt（一条 SQL）；support 的 AdminTicketNotice 带 SourceIP（取请求上下文，不入库）；notify 加可选端口 UseTicketExtras（注册时间、IP 归属地），读失败写「—」不挡建单；app 适配器 ticketIPLocator 包 geoip。迁移 00172 只覆盖仍是默认文案的模板行（Down 还原 00044 文案）。
+- 回滚：回上一版二进制 + 迁移 Down（模板文案还原）。
+- 未验证：真实 Telegram 排版（需用户同意发一条真实消息）；线上模板是否被后台改过（改过的迁移不覆盖，会仍是旧排版）；未发布。
+
 ## 2026-11-26 计划：工单提醒 Telegram 重排成一块（用户「工单格式整理一下，重叠难看」「只保留一块并加上缺的字段」；计划，待用户确认，未动代码）
 - 目标：管理员群组的「新工单 / 用户回复」提醒只留一块，字段不重复：工单号、主题、内容、邮箱（打码）、套餐、已用 / 剩余流量、到期、余额、注册时间、工单来源 IP 与归属地。回复提示行保留。
 - 现状（已查）：模板 admin.ticket_opened / admin.ticket_replied，变量 ticket_no、subject、body、email、plan、traffic、expires_at、balance；流量现只给「剩余」，配额行里有已消耗 Consumed 可直接用；邮箱走 Directory.Emails。

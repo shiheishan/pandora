@@ -11,6 +11,7 @@ import (
 	"github.com/aegispanel/aegis/internal/module/support/repo"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
+	"github.com/aegispanel/aegis/internal/pkg/reqmeta"
 	"github.com/aegispanel/aegis/internal/pkg/webhookevents"
 )
 
@@ -126,6 +127,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Ticket, error) {
 				TicketNo:  t.TicketNo,
 				Subject:   t.Subject,
 				Body:      withImageNote(in.Body, len(attIDs)),
+				SourceIP:  reqmeta.From(ctx).IP,
 			}); err != nil {
 				return err
 			}
@@ -301,6 +303,7 @@ func (s *Service) UserReply(ctx context.Context, id uuid.UUID, body string, atta
 				TicketNo:  t.TicketNo,
 				Subject:   t.Subject,
 				Body:      withImageNote(body, len(attIDs)),
+				SourceIP:  reqmeta.From(ctx).IP,
 			}); err != nil {
 				return err
 			}

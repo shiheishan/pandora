@@ -6,6 +6,7 @@ import (
 	"encoding/base32"
 	"sync"
 	"testing"
+	"time"
 
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/google/uuid"
@@ -13,6 +14,24 @@ import (
 )
 
 // xb-tg 端口的假实现（ports_xb.go）：返回预设值、记下收到的参数。
+
+// fakeRegisteredAts 按用户返回预设的注册时间。
+type fakeRegisteredAts struct{ at map[uuid.UUID]time.Time }
+
+func (f fakeRegisteredAts) RegisteredAt(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]time.Time, error) {
+	out := map[uuid.UUID]time.Time{}
+	for _, id := range ids {
+		if t, ok := f.at[id]; ok {
+			out[id] = t
+		}
+	}
+	return out, nil
+}
+
+// fakeLocator 对任何 IP 返回预设的归属地文本。
+type fakeLocator struct{ text string }
+
+func (f fakeLocator) Locate(string) string { return f.text }
 
 // fakeSummaries 按用户返回预设的订阅摘要。
 type fakeSummaries struct {

@@ -221,6 +221,10 @@ func TestNotifyAdminsTicket_EnabledAndDisabled(t *testing.T) {
 	}
 	e.svc.UseSubscriptionSummaries(fakeSum)
 	e.svc.UseBalances(fakeBal)
+	e.svc.UseTicketExtras(
+		fakeRegisteredAts{at: map[uuid.UUID]time.Time{uid: time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)}},
+		fakeLocator{text: "中国 北京 电信"},
+	)
 
 	msgID := uuid.New()
 	in := AdminTicketInput{
@@ -231,6 +235,7 @@ func TestNotifyAdminsTicket_EnabledAndDisabled(t *testing.T) {
 		TicketNo:  "TK2026101401",
 		Subject:   "节点无法连接",
 		Body:      "今天突然无法翻墙了，请帮忙检查。",
+		SourceIP:  "203.0.113.9",
 	}
 
 	if err := e.svc.NotifyAdminsTicket(e.ctx, in); err != nil {
@@ -256,14 +261,20 @@ func TestNotifyAdminsTicket_EnabledAndDisabled(t *testing.T) {
 	if p.Vars["ticket_no"] != "TK2026101401" || p.Vars["subject"] != "节点无法连接" {
 		t.Fatalf("ticket_no / subject 不匹配: %+v", p.Vars)
 	}
-	if !strings.Contains(p.Vars["email"], "***") {
-		t.Fatalf("email 应打码: %q", p.Vars["email"])
+	if strings.Contains(p.Vars["email"], "***") || !strings.Contains(p.Vars["email"], "@") {
+		t.Fatalf("email 应是完整地址: %q", p.Vars["email"])
 	}
 	if p.Vars["plan"] != "尊贵套餐" {
 		t.Fatalf("plan = %q, want 尊贵套餐", p.Vars["plan"])
 	}
-	if p.Vars["traffic"] != "70.0 GB" {
-		t.Fatalf("traffic = %q, want 70.0 GB", p.Vars["traffic"])
+	if p.Vars["traffic"] != "已用 40.0 GB / 剩余 70.0 GB" {
+		t.Fatalf("traffic = %q, want 已用 40.0 GB / 剩余 70.0 GB", p.Vars["traffic"])
+	}
+	if p.Vars["ip"] != "203.0.113.9（中国 北京 电信）" {
+		t.Fatalf("ip = %q", p.Vars["ip"])
+	}
+	if p.Vars["registered_at"] == "—" || !strings.HasPrefix(p.Vars["registered_at"], "2026-03-04 ") {
+		t.Fatalf("registered_at = %q", p.Vars["registered_at"])
 	}
 	if p.Vars["balance"] != "123.45 元" {
 		t.Fatalf("balance = %q, want 123.45 元", p.Vars["balance"])

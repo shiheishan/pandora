@@ -170,6 +170,8 @@ type AdminTicketNotice struct {
 	TicketNo  string
 	Subject   string
 	Body      string
+	// SourceIP 是这次建单 / 回复的请求来源 IP（取自请求上下文，只进群组消息，不落库）；取不到为空串。
+	SourceIP string
 }
 
 // Service 是 support 模块对外的唯一入口。

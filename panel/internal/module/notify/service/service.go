@@ -135,6 +135,8 @@ type Service struct {
 
 	// 跨模块端口由装配注入（ports.go 的 Use* 方法）；tg 是 Telegram Bot API 客户端
 	dir      Directory
+	regAt    RegisteredAts // 可选：工单提醒的注册时间
+	locator  IPLocator     // 可选：工单提醒的 IP 归属地
 	plans    Plans
 	subs     Subscriptions
 	orders   Orders

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -173,6 +174,28 @@ func (r *Repo) Emails(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]strin
 	out := make(map[uuid.UUID]string, len(rows))
 	for _, row := range rows {
 		out[row.ID] = row.Email
+	}
+	return out, nil
+}
+
+// RegisteredAt 批量取用户的注册时间（一条 SQL）；不存在的 id 不在结果里。
+func (r *Repo) RegisteredAt(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]time.Time, error) {
+	if len(ids) == 0 {
+		return map[uuid.UUID]time.Time{}, nil
+	}
+	var rows []struct {
+		ID        uuid.UUID `gorm:"column:id"`
+		CreatedAt time.Time `gorm:"column:created_at"`
+	}
+	err := r.d.Conn(ctx).Raw(
+		"SELECT id, created_at FROM users WHERE id = ANY(CAST(? AS uuid[]))", uuidArray(ids),
+	).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]time.Time, len(rows))
+	for _, row := range rows {
+		out[row.ID] = row.CreatedAt
 	}
 	return out, nil
 }

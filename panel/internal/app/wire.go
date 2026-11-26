@@ -429,6 +429,7 @@ func buildServices(r *runtime) (*services, error) {
 	notifySvc.UseSubscriptionSummaries(subSvc)
 	notifySvc.UseSubscribeLinks(notifySubscribeLinks{s: subSvc})
 	notifySvc.UseBalances(notifyBalances{l: ledgerSvc})
+	notifySvc.UseTicketExtras(identitySvc, ticketIPLocator{r: geo})
 	notifySvc.UseAdmins(authSvc)
 	notifySvc.UseTicketReplier(notifyTicketReplier{support: supportSvc, switches: settingsSvc})
 	// 工单规则（须等客服回复、自动关闭）在 settings；建单与用户回复时经 notify 往管理员群组排提醒

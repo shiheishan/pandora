@@ -338,6 +338,14 @@ func TestPGDirectory(t *testing.T) {
 	if err != nil || m[u.ID] != u.Email {
 		t.Fatalf("emails %+v err=%v", m, err)
 	}
+	// 注册时间：存在的用户有值（非零），不存在的 id 不在结果里，空入参回空 map
+	reg, err := e.svc.RegisteredAt(ctx, []uuid.UUID{u.ID, uuid.New()})
+	if err != nil || len(reg) != 1 || reg[u.ID].IsZero() {
+		t.Fatalf("registered_at %+v err=%v", reg, err)
+	}
+	if none, err := e.svc.RegisteredAt(ctx, nil); err != nil || len(none) != 0 {
+		t.Fatalf("registered_at empty %+v err=%v", none, err)
+	}
 	frag := strings.Split(u.Email, "-")[0]
 	ids, err := e.svc.IDsByEmail(ctx, frag, 0)
 	if err != nil || len(ids) < 1 {

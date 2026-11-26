@@ -361,9 +361,22 @@ type supportAdminNotifier struct{ n *notifysvc.Service }
 func (a supportAdminNotifier) TicketActivity(ctx context.Context, n supportsvc.AdminTicketNotice) error {
 	return a.n.NotifyAdminsTicket(ctx, notifysvc.AdminTicketInput{
 		Kind: n.Kind, UserID: n.UserID, TicketID: n.TicketID, MessageID: n.MessageID,
-		TicketNo: n.TicketNo, Subject: n.Subject, Body: n.Body,
+		TicketNo: n.TicketNo, Subject: n.Subject, Body: n.Body, SourceIP: n.SourceIP,
 	})
 }
+
+// ticketIPLocator 让 notify 的工单提醒把来源 IP 查成归属地一行（没有归属地库时返回空串）。
+type ticketIPLocator struct{ r *geoip.Resolver }
+
+// Locate 返回 IP 的归属地展示文本；库没装或查不到返回空串。
+func (a ticketIPLocator) Locate(ip string) string {
+	if a.r == nil {
+		return ""
+	}
+	return a.r.Lookup(ip).Display
+}
+
+var _ notifysvc.IPLocator = ticketIPLocator{}
 
 // defenseAlerts 让 security 的节点防御告警评估经 notify 往管理员群组排提醒（群组没配时 notify 什么都不写、返回 false）。
 type defenseAlerts struct{ n *notifysvc.Service }

@@ -295,7 +295,7 @@ var templateDefs = []templateDef{
 		Channel:     ChannelTelegram,
 		Category:    categoryTransactional,
 		Description: "用户新建工单后发一条到管理员群组（后台「Telegram · 机器人与群组」的工单提醒开着时）；绑定了 Telegram 的管理员回复这条消息即回复工单",
-		Allowed:     []string{"ticket_no", "subject", "body", "email", "plan", "traffic", "expires_at", "balance"},
+		Allowed:     []string{"ticket_no", "subject", "body", "email", "plan", "traffic", "expires_at", "balance", "registered_at", "ip"},
 		Subject:     "新工单 {{ticket_no}}",
 		Body:        adminTicketBody,
 	},
@@ -304,7 +304,7 @@ var templateDefs = []templateDef{
 		Channel:     ChannelTelegram,
 		Category:    categoryTransactional,
 		Description: "用户回复工单后发一条到管理员群组（后台「Telegram · 机器人与群组」的工单提醒开着时）；绑定了 Telegram 的管理员回复这条消息即回复工单",
-		Allowed:     []string{"ticket_no", "subject", "body", "email", "plan", "traffic", "expires_at", "balance"},
+		Allowed:     []string{"ticket_no", "subject", "body", "email", "plan", "traffic", "expires_at", "balance", "registered_at", "ip"},
 		Subject:     "工单 {{ticket_no}} 有新回复",
 		Body:        adminTicketBody,
 	},
@@ -339,12 +339,14 @@ var templateDefs = []templateDef{
 	},
 }
 
-// adminTicketBody 是两种工单提醒共用的默认正文（迁移 00044 的种子逐字相同）。
-const adminTicketBody = `用户：{{email}}
+// adminTicketBody 是两种工单提醒共用的默认正文（迁移 00172 的种子逐字相同）。
+const adminTicketBody = `邮箱：{{email}}
 套餐：{{plan}}
-剩余流量：{{traffic}}
+流量：{{traffic}}
 到期：{{expires_at}}
 余额：{{balance}}
+注册：{{registered_at}}
+来源：{{ip}}
 
 主题：{{subject}}
 {{body}}
