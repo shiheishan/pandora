@@ -13,6 +13,7 @@
 - 决定：断路器 / 拒收 / 熄火各合并成「类别:UTC 日」一条（一台写名字，多台写「N 台节点」列前 6 个名字、总次数、单台最多）；新增降级开关 `notify.defense_telegram`（迁移 00171，默认开，缺行按开），关着时节点防御与订阅防御告警只进告警中心。已确认的当天不重开，次日重新计。
 - 验证：Go（1.26.10，真 PG）security/notify/settings/迁移包 PASS 590–597、0 FAIL、仅 1 个无关 SKIP；gofmt、vet、golangci-lint 过；mutate-alerts 全部 KILLED、0 SURVIVED；前端 vitest 2538 过、tsc、eslint+knip 过。
 - 已发布（用户 11-26「发布面板」）：嵌入前端提交 `dffb5ab7`，干净工作区跑 build.sh，dry-run 后 deploy.sh 成功（DEPLOY_OK，库 171，备份 `pre-upgrade-20261126-074345.dump`，回滚件 `pandora.prev`=`8d9a4734a28b3ac8`）；readyz 200，`feature_switches` 已有 `notify.defense_telegram`=开。部署锁内 30 秒日志无新增 error。
+- 菲律宾ISP01 重新接入（用户 11-26「重新接入服务器 pdnd 但是不做节点」）：旧记录 `菲律宾ISP01-xbnode` 已退役不可逆，新建服务器 `菲律宾ISP01`（id 01a216ab…，名下无节点，状态 draft，与加拿大ISP 同类），后台令牌装 pdnd `2026.11.26-790d5148`，心跳已上报；机器上 `xrayL`（20000/20001）未动。脚本 `~/ai/assets/scripts/pandora-server-add.py`。回滚：该服务器退役即可。
 - 未验证：合并后下一次真实防御告警的 Telegram 条数；开关关/开两态的真实 Telegram 效果。
 - 回滚：开关打开即恢复 Telegram；迁移 Down 删该行；代码回上一发布版本。
 
