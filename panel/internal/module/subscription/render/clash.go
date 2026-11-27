@@ -21,7 +21,7 @@ import (
 	"strings"
 )
 
-const defaultClashTemplate = "mixed-port: 7890\nallow-lan: false\nmode: rule\nlog-level: info\n\n{{proxies}}\n\nproxy-groups:\n{{proxy_groups}}\n\nrules:\n  - DOMAIN-SUFFIX,ac.luji.ai,节点选择\n  - GEOIP,CN,DIRECT\n  - MATCH,节点选择\n"
+const defaultClashTemplate = "mixed-port: 7890\nallow-lan: false\nmode: rule\nlog-level: info\n\n{{proxies}}\n\nproxy-groups:\n{{proxy_groups}}\n\nrules:\n{{rules}}\n  - DOMAIN-SUFFIX,ac.luji.ai,节点选择\n  - GEOIP,CN,DIRECT\n  - MATCH,节点选择\n"
 
 // renderClash 渲染 Clash 系配置（Clash Meta / Premium / Stash）。
 // 用内置 defaultClashTemplate 做占位替换生成。
@@ -60,6 +60,7 @@ func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 
 	realProxies := make([]map[string]any, 0, len(realNodes))
 	realNames := make([]string, 0, len(realNodes))
+	var candidates claudeCandidates
 	var exclusiveNames []string // 专属协议节点：不进自动选择与故障转移（clashMetaGroups）
 	for _, n := range realNodes {
 		p := convert(n)
@@ -68,6 +69,7 @@ func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 		}
 		realProxies = append(realProxies, p)
 		realNames = append(realNames, n.Name)
+		candidates.consider(n)
 		if isPandoraType(n.Type) {
 			exclusiveNames = append(exclusiveNames, n.Name)
 		}
@@ -111,9 +113,9 @@ func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 		body := fillTemplate(defaultClashMetaTemplate, map[string]string{
 			phDNSCore:     dnsCore,
 			phProxies:     proxiesVal,
-			phProxyGroups: clashMetaGroups(realNames, infoNames, exclusiveNames),
+			phProxyGroups: clashMetaGroups(realNames, infoNames, exclusiveNames) + candidates.yamlGroup(),
 			phDNSPolicy:   clashMetaDNSPolicy(covers, rc.coverNameservers(true)),
-			phRules:       clashMetaRules,
+			phRules:       clashMetaRulesByTarget[candidates.textTarget()],
 		})
 		return body, "text/yaml; charset=utf-8", len(realProxies)
 	}
@@ -133,9 +135,15 @@ func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 			"  - {name: 节点选择, type: select, proxies: [自动选择, " + selectNames + "]}"
 	}
 
+	format := FormatClashPremium
+	if kind == clashStash {
+		format = FormatStash
+	}
+	rules := claudeTextRules(format, candidates.textTarget())
 	body := fillTemplate(defaultClashTemplate, map[string]string{
 		phProxies:     proxiesVal,
-		phProxyGroups: proxyGroupsVal,
+		phProxyGroups: proxyGroupsVal + candidates.yamlGroup(),
+		phRules:       rules,
 	})
 
 	if kind == clashStash {

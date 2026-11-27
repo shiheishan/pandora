@@ -72,7 +72,23 @@ rules:
 // clashMetaRules 是内置分流规则，从上到下匹配：内网与几条广告域名，AI 与流媒体（上游规则，由 tools/clashrulesgen 生成，
 // 在 clash_meta_rules_data.go），苹果、微软、国内常用站点直连，最后 GEOIP,CN 直连、其余走节点选择。
 // 自己写的部分只用域名后缀，不用关键字（关键字会误伤，例如含 usage 的任何域名）。
-const clashMetaRules = clashMetaRulesHead + "\n" + clashMetaAIRules + "\n" + clashMetaStreamRules + "\n" + clashMetaRulesTail
+var clashMetaRulesByTarget = map[string]string{
+	claudeGroup: buildClashMetaRules(claudeGroup),
+	"REJECT":    buildClashMetaRules("REJECT"),
+}
+
+func buildClashMetaRules(target string) string {
+	// OpenAI 的 events.statsigapi.net 比 Claude 的 statsigapi.net 更具体；
+	// 反过来 Claude 的 anthropic.auth0.com 必须先于 OpenAI 的 auth0.com。
+	const events = "  - DOMAIN-SUFFIX,events.statsigapi.net,节点选择\n"
+	ai := clashMetaAIRules
+	head := clashMetaRulesHead + "\n"
+	if strings.Contains(ai, events) {
+		head += events
+		ai = strings.Replace(ai, events, "", 1)
+	}
+	return head + claudeTextRules(FormatClash, target) + "\n" + ai + "\n" + clashMetaStreamRules + "\n" + clashMetaRulesTail
+}
 
 const clashMetaRulesHead = `  - DOMAIN-SUFFIX,lan,DIRECT
   - DOMAIN-SUFFIX,local,DIRECT
@@ -94,21 +110,7 @@ const clashMetaRulesHead = `  - DOMAIN-SUFFIX,lan,DIRECT
   - DOMAIN-SUFFIX,githubcopilot.com,节点选择
   - DOMAIN-SUFFIX,copilot.microsoft.com,节点选择
   - DOMAIN,copilot-proxy.githubusercontent.com,节点选择
-  - DOMAIN-SUFFIX,ac.luji.ai,节点选择
-  - DOMAIN-SUFFIX,claude.com,节点选择
-  - DOMAIN-SUFFIX,clau.de,节点选择
-  - DOMAIN-SUFFIX,claudemcpclient.com,节点选择
-  - DOMAIN-SUFFIX,claudemcpcontent.com,节点选择
-  - DOMAIN-SUFFIX,claudeusercontent.com,节点选择
-  - DOMAIN-SUFFIX,statsigapi.net,节点选择
-  - DOMAIN,browser-intake-us5-datadoghq.com,节点选择
-  - DOMAIN,anthropic-com.ghost.io,节点选择
-  - DOMAIN,servd-anthropic-website.b-cdn.net,节点选择
-  - DOMAIN-SUFFIX,withpersona.com,节点选择
-  - DOMAIN-SUFFIX,frompersona.com,节点选择
-  - DOMAIN,maps.googleapis.com,节点选择
-  - IP-CIDR,160.79.104.0/21,节点选择,no-resolve
-  - IP-CIDR6,2607:6bc0::/32,节点选择,no-resolve`
+  - DOMAIN-SUFFIX,ac.luji.ai,节点选择`
 
 const clashMetaRulesTail = `  - DOMAIN-SUFFIX,apple.com,DIRECT
   - DOMAIN-SUFFIX,icloud.com,DIRECT

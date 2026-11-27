@@ -1120,6 +1120,60 @@
         "outbound": "direct"
       },
       {
+        "action": "route",
+        "domain": [
+          "downloads.claude.ai"
+        ],
+        "outbound": "节点选择"
+      },
+      {
+        "action": "route",
+        "domain_suffix": [
+          "claude.com"
+        ],
+        "outbound": "节点选择",
+        "process_path_regex": [
+          "(^|[/\\\\])(Google Chrome[^/\\\\]*|ego[^/\\\\]*|com\\.apple\\.WebKit\\.Networking)$"
+        ]
+      },
+      {
+        "action": "reject",
+        "domain": [
+          "anthropic.auth0.com",
+          "anthropic-com.ghost.io",
+          "servd-anthropic-website.b-cdn.net",
+          "anthropic.com.cdn.cloudflare.net",
+          "cdn.usefathom.com",
+          "cdn.growthbook.io",
+          "browser-intake-us5-datadoghq.com",
+          "http-intake.logs.us5.datadoghq.com",
+          "maps.googleapis.com"
+        ]
+      },
+      {
+        "action": "reject",
+        "domain_suffix": [
+          "anthropic.com",
+          "claude.ai",
+          "claude.com",
+          "claudeusercontent.com",
+          "clau.de",
+          "modelcontextprotocol.io",
+          "claudemcpclient.com",
+          "claudemcpcontent.com",
+          "statsigapi.net",
+          "withpersona.com",
+          "frompersona.com"
+        ]
+      },
+      {
+        "action": "reject",
+        "ip_cidr": [
+          "160.79.104.0/21",
+          "2607:6bc0::/32"
+        ]
+      },
+      {
         "action": "reject",
         "rule_set": [
           "geosite-category-ads-all"

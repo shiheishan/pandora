@@ -119,20 +119,34 @@ rules:
   - DOMAIN-SUFFIX,copilot.microsoft.com,节点选择
   - DOMAIN,copilot-proxy.githubusercontent.com,节点选择
   - DOMAIN-SUFFIX,ac.luji.ai,节点选择
-  - DOMAIN-SUFFIX,claude.com,节点选择
-  - DOMAIN-SUFFIX,clau.de,节点选择
-  - DOMAIN-SUFFIX,claudemcpclient.com,节点选择
-  - DOMAIN-SUFFIX,claudemcpcontent.com,节点选择
-  - DOMAIN-SUFFIX,claudeusercontent.com,节点选择
-  - DOMAIN-SUFFIX,statsigapi.net,节点选择
-  - DOMAIN,browser-intake-us5-datadoghq.com,节点选择
-  - DOMAIN,anthropic-com.ghost.io,节点选择
-  - DOMAIN,servd-anthropic-website.b-cdn.net,节点选择
-  - DOMAIN-SUFFIX,withpersona.com,节点选择
-  - DOMAIN-SUFFIX,frompersona.com,节点选择
-  - DOMAIN,maps.googleapis.com,节点选择
-  - IP-CIDR,160.79.104.0/21,节点选择,no-resolve
-  - IP-CIDR6,2607:6bc0::/32,节点选择,no-resolve
+  - DOMAIN-SUFFIX,events.statsigapi.net,节点选择
+  - DOMAIN,downloads.claude.ai,节点选择
+  - AND,((DOMAIN-SUFFIX,claude.com),(PROCESS-NAME-REGEX,^Google Chrome.*$)),节点选择
+  - AND,((DOMAIN-SUFFIX,claude.com),(PROCESS-NAME-REGEX,^ego.*$)),节点选择
+  - AND,((DOMAIN-SUFFIX,claude.com),(PROCESS-NAME-REGEX,^com\.apple\.WebKit\.Networking$)),节点选择
+  - DOMAIN-SUFFIX,anthropic.com,REJECT
+  - DOMAIN-SUFFIX,claude.ai,REJECT
+  - DOMAIN-SUFFIX,claude.com,REJECT
+  - DOMAIN-SUFFIX,claudeusercontent.com,REJECT
+  - DOMAIN-SUFFIX,clau.de,REJECT
+  - DOMAIN-SUFFIX,modelcontextprotocol.io,REJECT
+  - DOMAIN-SUFFIX,claudemcpclient.com,REJECT
+  - DOMAIN-SUFFIX,claudemcpcontent.com,REJECT
+  - DOMAIN,anthropic.auth0.com,REJECT
+  - DOMAIN,anthropic-com.ghost.io,REJECT
+  - DOMAIN,servd-anthropic-website.b-cdn.net,REJECT
+  - DOMAIN,anthropic.com.cdn.cloudflare.net,REJECT
+  - DOMAIN,cdn.usefathom.com,REJECT
+  - DOMAIN,cdn.growthbook.io,REJECT
+  - DOMAIN-SUFFIX,statsigapi.net,REJECT
+  - DOMAIN,browser-intake-us5-datadoghq.com,REJECT
+  - DOMAIN,http-intake.logs.us5.datadoghq.com,REJECT
+  - IP-CIDR,160.79.104.0/21,REJECT,no-resolve
+  - IP-CIDR6,2607:6bc0::/32,REJECT,no-resolve
+  - IP-ASN,399358,REJECT,no-resolve
+  - DOMAIN-SUFFIX,withpersona.com,REJECT
+  - DOMAIN-SUFFIX,frompersona.com,REJECT
+  - DOMAIN,maps.googleapis.com,REJECT
   - DOMAIN,browser-intake-datadoghq.com,节点选择
   - DOMAIN,chat.openai.com.cdn.cloudflare.net,节点选择
   - DOMAIN,openai-api.arkoselabs.com,节点选择
@@ -147,7 +161,6 @@ rules:
   - DOMAIN-SUFFIX,chatgpt.com,节点选择
   - DOMAIN-SUFFIX,chatgpt.livekit.cloud,节点选择
   - DOMAIN-SUFFIX,client-api.arkoselabs.com,节点选择
-  - DOMAIN-SUFFIX,events.statsigapi.net,节点选择
   - DOMAIN-SUFFIX,featuregates.org,节点选择
   - DOMAIN-SUFFIX,host.livekit.cloud,节点选择
   - DOMAIN-SUFFIX,identrust.com,节点选择
@@ -167,9 +180,6 @@ rules:
   - DOMAIN-KEYWORD,openai,节点选择
   - IP-CIDR,24.199.123.28/32,节点选择,no-resolve
   - IP-CIDR,64.23.132.171/32,节点选择,no-resolve
-  - DOMAIN,cdn.usefathom.com,节点选择
-  - DOMAIN-SUFFIX,anthropic.com,节点选择
-  - DOMAIN-SUFFIX,claude.ai,节点选择
   - DOMAIN,ai.google.dev,节点选择
   - DOMAIN,alkalimakersuite-pa.clients6.google.com,节点选择
   - DOMAIN,makersuite.google.com,节点选择

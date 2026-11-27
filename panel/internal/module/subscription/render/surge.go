@@ -30,13 +30,14 @@ test-timeout = 5
 {{proxy_groups}}
 
 [Rule]
+{{rules}}
 DOMAIN-SUFFIX,ac.luji.ai,节点选择
 GEOIP,CN,DIRECT
 FINAL,节点选择
 `
 
 func renderSurge(rc renderCtx) ([]byte, string, int) {
-	return renderManagedProfile(rc, defaultSurgeTemplate, nodeToSurge)
+	return renderManagedProfile(rc, defaultSurgeTemplate, FormatSurge, nodeToSurge)
 }
 
 // nodeToSurge 在拼好一行后检查换行：Surge 一行一个节点，字段里的 \r/\n 会把配置拆成多行。

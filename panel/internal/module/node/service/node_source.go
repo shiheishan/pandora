@@ -218,6 +218,7 @@ func deliverableFromRows(rows []repo.DeliveryNodeRow, userGroupID *uuid.UUID, no
 			TrafficRate:   effectiveRate(row.TrafficRate, sched, now, loc).InexactFloat64(),
 			ECHConfigList: echConfigList,
 			Tags:          row.Tags,
+			CountryCode:   row.CountryCode,
 		}
 
 		// 入口链式组：入口节点只出成员线路，一个落地一条，凭据在渲染时按（用户、组、编号）派生；

@@ -70,6 +70,8 @@ type DeliveryNodeRow struct {
 	Degraded bool
 	// Tags 是节点标签（只用于订阅 filter 参数的精确匹配，不出现在订阅内容里）
 	Tags []string
+	// CountryCode 是节点落地的国家代码（后台属性；空串表示未标注）。只给渲染器判断是否香港出口用，不出现在订阅内容里
+	CountryCode string
 	// PoolGroupIDs 是这次取线路所用的那些池（节点所属池 ∩ 取线路的池）的「仅限用户组」并集；
 	// 其中只要有一个池不限定组就不限定（空 = 不限定）
 	PoolGroupIDs []uuid.UUID
@@ -94,6 +96,7 @@ type deliveryNodeScan struct {
 	Degraded       bool            `gorm:"column:degraded"`
 	PoolGroupIDs   string          `gorm:"column:pool_group_ids"`
 	Tags           string          `gorm:"column:tags"`
+	CountryCode    *string         `gorm:"column:country_code"`
 }
 
 // DeliveryNodes 一条 SQL 取这些池里能发给用户的节点（DeliverableNodeCond），带分层事实与池的用户组名单，
@@ -138,7 +141,7 @@ func (r *Repo) deliveryNodesWhere(ctx context.Context, cond string, ids, groupPo
 		SELECT n.id, n.server_id,
 		       coalesce(nullif(n.display_name, ''), n.name) AS name,
 		       n.node_type, n.server_host AS host, n.server_port AS port,
-		       n.protocol_config, n.traffic_rate, n.relay_only, n.tags::text AS tags,
+		       n.protocol_config, n.traffic_rate, n.relay_only, n.tags::text AS tags, n.country_code AS country_code,
 		       n.traffic_rate_schedule::text AS rate_schedule,
 		       (SELECT k.config_list FROM node_ech_keys k WHERE k.node_id = n.id AND k.superseded_at IS NULL) AS ech_config_list,
 		       coalesce((SELECT c.fingerprint FROM node_self_certs c WHERE c.node_id = n.id), '') AS self_cert_fp,
@@ -189,12 +192,17 @@ func (r *Repo) deliveryNodesWhere(ctx context.Context, cond string, ids, groupPo
 				return nil, fmt.Errorf("node: 链式成员解析失败: %w", err)
 			}
 		}
+		country := ""
+		if row.CountryCode != nil {
+			country = strings.TrimSpace(*row.CountryCode)
+		}
 		out[i] = DeliveryNodeRow{
 			Chain: chain,
 			ID:    row.ID, ServerID: row.ServerID, Name: row.Name, NodeType: row.NodeType,
 			Host: row.Host, Port: row.Port, ProtocolConfig: row.ProtocolConfig, TrafficRate: row.TrafficRate,
 			RateSchedule: row.RateSchedule, ECHConfigList: row.ECHConfigList, SelfCertFingerprint: row.SelfCertFP, Relays: relays, RelayOnly: row.RelayOnly,
 			HeartbeatFresh: row.HeartbeatFresh, Degraded: row.Degraded, PoolGroupIDs: groups, Tags: tags,
+			CountryCode: country,
 		}
 	}
 	return out, nil

@@ -24,26 +24,29 @@ internet-test-url = http://www.gstatic.com/generate_204
 {{proxy_groups}}
 
 [Rule]
+{{rules}}
 DOMAIN-SUFFIX,ac.luji.ai,节点选择
 GEOIP,CN,DIRECT
 FINAL,节点选择
 `
 
 func renderSurfboard(rc renderCtx) ([]byte, string, int) {
-	return renderManagedProfile(rc, defaultSurfboardTemplate, nodeToSurfboard)
+	return renderManagedProfile(rc, defaultSurfboardTemplate, FormatSurfboard, nodeToSurfboard)
 }
 
 // renderManagedProfile 是 Surfboard 与 Surge 共用的整份配置：同一套 [Proxy] / [Proxy Group] / [Rule] 骨架，
 // 模板与单节点写法（nodeLine 返回一行与跳过原因）由各格式给。
-func renderManagedProfile(rc renderCtx, tmpl string, nodeLine func(Node, string) (string, string)) ([]byte, string, int) {
+func renderManagedProfile(rc renderCtx, tmpl string, format Format, nodeLine func(Node, string) (string, string)) ([]byte, string, int) {
 	info, real := rc.splitInfo()
 	var realLines []string
 	var realNames []string
+	var candidates claudeCandidates
 	for _, n := range real {
 		line, _ := nodeLine(n, rc.uuid)
 		if line != "" {
 			realLines = append(realLines, line)
 			realNames = append(realNames, n.Name)
+			candidates.consider(n)
 		}
 	}
 	lines := realLines
@@ -72,7 +75,12 @@ func renderManagedProfile(rc renderCtx, tmpl string, nodeLine func(Node, string)
 		manual := "节点选择 = select, " + strings.Join(selectNames, ", ")
 		proxyGroups = auto + "\n" + manual
 	}
+	if len(candidates) > 0 {
+		proxyGroups += "\n" + claudeGroup + " = select, " + strings.Join(candidates, ", ")
+	}
+	rules := claudeTextRules(format, candidates.textTarget())
 	body := fillTemplate(tmpl, map[string]string{
+		phRules:        rules,
 		phProxies:      strings.Join(lines, "\n"),
 		phProxyGroups:  proxyGroups,
 		phSubscribeURL: rc.subscribeURL,

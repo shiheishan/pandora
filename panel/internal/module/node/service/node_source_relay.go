@@ -61,6 +61,8 @@ func relayRenderNode(parent render.Node, rel repo.DeliveryRelay) render.Node {
 		Config:        cfg,
 		TrafficRate:   parent.TrafficRate,
 		ECHConfigList: parent.ECHConfigList,
+		// 中转线本身没有国家属性，落地国家沿用父节点的属性
+		CountryCode: parent.CountryCode,
 	}
 }
 

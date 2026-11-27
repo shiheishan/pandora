@@ -64,6 +64,8 @@ type Node struct {
 	ECHConfigList []byte
 	// Tags 是节点标签：只给 filter 参数精确匹配用（与 Xboard 客户端订阅的 filter 同口径），不写进任何订阅格式
 	Tags []string
+	// CountryCode 是节点落地的国家代码（后台节点属性，如 "HK"、"JP"）；只用于 Claude 组排除香港，不写进任何订阅格式
+	CountryCode string
 	// ChainGroup / ChainCode 标记入口链式组的成员线路（chain.go）：ChainCode > 0 时这条线路的凭据由
 	// （用户 UUID、组 ID、编号）派生，不再直接用用户 UUID；其余线路两项为零值
 	ChainGroup string
@@ -278,7 +280,7 @@ func RenderRequest(r Request) ([]byte, string, int) {
 
 // uniqueNodeNames 让 Clash 的代理名与 sing-box 的出站 tag 不重名、不撞保留名。
 // 传入顺序是确定的，所以加的后缀每次都一样。
-func uniqueNodeNames(nodes []Node) []Node {
+func uniqueNodeNames(nodes []Node, extraReserved ...string) []Node {
 	out := append([]Node(nil), nodes...)
 	baseNames := make([]string, len(out))
 	counts := make(map[string]int, len(out))
@@ -294,6 +296,9 @@ func uniqueNodeNames(nodes []Node) []Node {
 		"direct": true, "block": true, "自动选择": true, "节点选择": true,
 		// Clash 的内置策略名：节点叫这个会和组里的 DIRECT / REJECT 撞名
 		"DIRECT": true, "REJECT": true,
+	}
+	for _, name := range extraReserved {
+		reserved[name] = true
 	}
 	used := make(map[string]bool, len(out)+len(reserved))
 	for name := range reserved {

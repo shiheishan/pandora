@@ -2,7 +2,32 @@
 
 package render
 
-// clashMetaAIRules 来自 blackmatrix7/ios_rule_script：OpenAI、Claude、Gemini。
+// claudeRuleData 为内置清单与上游 Claude 的并集，不含客户端专属语法。
+const claudeRuleData = `DOMAIN-SUFFIX,anthropic.com
+DOMAIN-SUFFIX,claude.ai
+DOMAIN-SUFFIX,claude.com
+DOMAIN-SUFFIX,claudeusercontent.com
+DOMAIN-SUFFIX,clau.de
+DOMAIN-SUFFIX,modelcontextprotocol.io
+DOMAIN-SUFFIX,claudemcpclient.com
+DOMAIN-SUFFIX,claudemcpcontent.com
+DOMAIN,anthropic.auth0.com
+DOMAIN,anthropic-com.ghost.io
+DOMAIN,servd-anthropic-website.b-cdn.net
+DOMAIN,anthropic.com.cdn.cloudflare.net
+DOMAIN,cdn.usefathom.com
+DOMAIN,cdn.growthbook.io
+DOMAIN-SUFFIX,statsigapi.net
+DOMAIN,browser-intake-us5-datadoghq.com
+DOMAIN,http-intake.logs.us5.datadoghq.com
+IP-CIDR,160.79.104.0/21
+IP-CIDR6,2607:6bc0::/32
+IP-ASN,399358
+DOMAIN-SUFFIX,withpersona.com
+DOMAIN-SUFFIX,frompersona.com
+DOMAIN,maps.googleapis.com`
+
+// clashMetaAIRules 来自 blackmatrix7/ios_rule_script：OpenAI、Gemini。
 const clashMetaAIRules = `  - DOMAIN,browser-intake-datadoghq.com,节点选择
   - DOMAIN,chat.openai.com.cdn.cloudflare.net,节点选择
   - DOMAIN,openai-api.arkoselabs.com,节点选择
@@ -37,9 +62,6 @@ const clashMetaAIRules = `  - DOMAIN,browser-intake-datadoghq.com,节点选择
   - DOMAIN-KEYWORD,openai,节点选择
   - IP-CIDR,24.199.123.28/32,节点选择,no-resolve
   - IP-CIDR,64.23.132.171/32,节点选择,no-resolve
-  - DOMAIN,cdn.usefathom.com,节点选择
-  - DOMAIN-SUFFIX,anthropic.com,节点选择
-  - DOMAIN-SUFFIX,claude.ai,节点选择
   - DOMAIN,ai.google.dev,节点选择
   - DOMAIN,alkalimakersuite-pa.clients6.google.com,节点选择
   - DOMAIN,makersuite.google.com,节点选择

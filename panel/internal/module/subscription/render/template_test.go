@@ -122,7 +122,7 @@ func TestSingboxTemplateCarriesTunDNSAndRoutes(t *testing.T) {
 		t.Fatalf("route frame = final %q auto_detect %v resolver %q", doc.Route.Final, doc.Route.AutoDetectInterface, doc.Route.DefaultDomainResolver)
 	}
 	// 规则顺序：嗅探 → 劫持 DNS → 私网直连 → 固定走代理的域名 → 国内直连
-	want := []string{"sniff", "hijack-dns", "private", "proxy-domains", "cn"}
+	want := []string{"sniff", "hijack-dns", "private", "download", "browser", "claude-domain", "claude-suffix", "claude-cidr", "proxy-domains", "cn"}
 	var got []string
 	for _, r := range doc.Route.Rules {
 		switch {
@@ -132,6 +132,16 @@ func TestSingboxTemplateCarriesTunDNSAndRoutes(t *testing.T) {
 			got = append(got, "hijack-dns")
 		case r["ip_is_private"] == true && r["outbound"] == "direct":
 			got = append(got, "private")
+		case r["outbound"] == "节点选择" && strings.Join(anyStrings(r["domain"]), ",") == "downloads.claude.ai":
+			got = append(got, "download")
+		case r["outbound"] == "节点选择" && r["process_path_regex"] != nil && strings.Join(anyStrings(r["domain_suffix"]), ",") == "claude.com":
+			got = append(got, "browser")
+		case r["action"] == "reject" && r["outbound"] == nil && r["domain"] != nil:
+			got = append(got, "claude-domain")
+		case r["action"] == "reject" && r["outbound"] == nil && r["domain_suffix"] != nil:
+			got = append(got, "claude-suffix")
+		case r["action"] == "reject" && r["outbound"] == nil && r["ip_cidr"] != nil:
+			got = append(got, "claude-cidr")
 		case r["outbound"] == "节点选择" && r["domain_suffix"] != nil:
 			got = append(got, "proxy-domains")
 		case r["outbound"] == "direct" && strings.Contains(strings.Join(anyStrings(r["rule_set"]), ","), "geosite-cn,geoip-cn"):

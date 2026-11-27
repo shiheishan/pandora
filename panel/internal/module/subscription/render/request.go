@@ -249,8 +249,16 @@ func prepare(r Request) renderCtx {
 			nodes[i].Name = lineSafeName(nodes[i].Name)
 		}
 	}
+	switch r.Format {
+	case FormatClash:
+		nodes = uniqueNodeNames(nodes, claudeGroup, "故障转移", "流媒体", "专属协议", "GLOBAL", "PASS", "COMPATIBLE", "REJECT-DROP")
+	case FormatClashPremium, FormatStash, FormatSurge, FormatSurfboard, FormatSingbox:
+		nodes = uniqueNodeNames(nodes, claudeGroup)
+	default:
+		nodes = uniqueNodeNames(nodes)
+	}
 	return renderCtx{
-		nodes:        uniqueNodeNames(nodes),
+		nodes:        nodes,
 		uuid:         r.ProxyUUID,
 		ua:           r.UA,
 		opt:          r.Options,
