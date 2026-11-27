@@ -8,6 +8,14 @@
 
 ---
 
+## 2026-11-27 完整配置订阅新增 Claude 独立策略组（已部署 39553af2f；用户「我只是让你做到订阅规则里面，分组里面」「继续合入发布」）
+- 目标：七七云完整配置订阅原生带 `Claude` 策略组，Claude 系域名可单独选节点；组内只放非香港**出口**，不引用可选港线的通用/自动/故障转移组；无合格出口不静默回落；下载与浏览器例外仍走原策略；不改其他机场。
+- 做了什么：`render.Node` 加 `CountryCode`（取自 `nodes.country_code`，中转线沿用父节点国家），`claude_rules.go` 的入选条件改为「非信息节点、非链式、国家代码非空且不是 HK」；规则尾巴指向 `Claude`，无候选时 Clash/Surge 写 `REJECT`、sing-box 写 `action: reject`；规则与 20 条匹配 + 2 条例外合并自 CC 拆解与主线通用规则。无迁移。golden 12 份重生成并逐行审过（旧版都指向 `节点选择`）。
+- 上线：本地 main `39553af2f`（前一版 `14449a3e1` 之后，前端源码零改动），二进制 23150bb90d15947e，回滚 pandora.prev=8b4498a77054f6e0；build.sh 门禁（前端逐文件一致、vet、全量测试、真 PG 迁移 8 项）过，precheck PASS，deploy.sh DEPLOY_OK，两进程 active，当日日志 0 error。
+- 发布卡点（记下来省下次）：`panel/web/*/assets` 被 gitignore，新工作区里那份是旧构建；`build.sh` 要求与现场重建逐文件一致。核对办法：线上门户首页引用资源与本地 `frontend/dist` 逐一对哈希（`index-CDm3A-mi.js` 两边 sha256 都是 c2f1512fd3c7e3b3），确认重建产物就是线上那份，再按 `make frontend-embed` 同步（`index.html` 无变化、无新提交）。
+- 真实订阅验收：门户测试账号登录 → `/v1/me/subscription-links` → 真实拉取；Clash Meta/mihomo 24 条成员、Stash 24、Surge 24、sing-box selector 同名出站、Clash 小配置 2 条，成员逐条对库国家代码无 HK/未标注；`downloads.claude.ai` 与 3 条进程例外都指向 `节点选择`；Shadowrocket/Loon 仍是纯节点、无 Claude 字样。
+- 未验证：真实客户端让 Claude 流量走该组的端到端（需用户在用客户端实际切一次）；用户确认。
+
 ## 2026-11-26 iOS 上 Clash Mi 一键导入改 clashmi://（已部署 11cc1480c + 嵌入 9d17d82ac；用户「改用 clashmi://」「发布」）
 - 起因：iOS 上点导入页的 Clash Mi 弹出「在星拓 Nextin 中打开？」——星拓、Stash 等也登记了 `clash://`，装了的人被抢走；Clash Mi 另登记了 `clashmi://`。
 - 做了什么：导入页（`subscription/handler/import_page.go`）与门户 `clients.ts` 的 `appLink` 只对 iOS 把 Clash Mi 换成 `clashmi://install-config?url=&name=`，其余设备仍 `clash://`；加 Go 测试断言。无迁移。
