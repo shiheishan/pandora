@@ -8,6 +8,11 @@
 
 ---
 
+## 2026-11-28 访问留证空字节修复上线，德国zou1 积压补齐（用户「修并发布」）
+- 改动：`access/service` 的 `clip()` 把文本（目标、入口名、缺口原因）里的空字节换成可见的转义文本（反斜杠加 x00）再截断；不删，免得两个不同目标被并成一条。新增真 PG 用例 `TestIngestAccessEscapesNULBytesPG`，撤掉修复时变红（PG 拒收空字节），恢复后 access + node 包 PASS 1359 / FAIL 0 / SKIP 0，gofmt/vet/golangci-lint 过。
+- 上线：main `f04b532d1`，build.sh 过（前端逐文件一致、全仓 vet、真 PG 迁移 8 PASS），二进制 `c9cf3c5d9993c2fd`；precheck 与 dry-run 过，deploy.sh `DEPLOY_OK`，无迁移。回滚件 pandora.prev=`b3687b0b77b6da17`（`d84f054c3`）。
+- 业务验收：部署后节点重发即入库，德国zou1 17:44–18:45 共 61 个窗口连续补齐，access_status 积压 0；最后一次 22P05 在 18:42:45（换程序前），之后没有。那条目标入库为 `o30969.ingest.u…（转义后的空字节）…`（像被截断的上报域名，内容不完整）。
+
 ## 2026-11-28 访问留证 22P05 排查：一个带空字节的目标域名卡住德国zou1 的全部留证（只读；用户「查 22P05」）
 - 日志 36 条全来自同一台服务器（德国zou1），每次 report_id 不同、窗口相同：节点按设计不收 ack 就重发，永远过不去。库里这台最后一个窗口 17:44，access_status 也停在 17:44（同一事务）。
 - 根因：入账把整批行编成 JSON 交给 `jsonb_to_recordset`，字段里有空字节时 Go 编成 `U+0000`，PG jsonb 不接受（22P05）。`clip()` 只修非法 UTF-8，不去空字节。能带空字节的只有自由文本字段，最可能是 `dst`（节点记录的用户请求目标域名，用户可控）；具体哪一桶未取到原文（推测）。
