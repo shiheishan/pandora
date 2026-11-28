@@ -26,8 +26,11 @@ paths:
 - 后台独立的「内鬼邮箱 + 内鬼 IP」记录（来自风险情报库 fuckgfw），**只存、可查**：不参与 `Check`、不拦注册登录、不进守卫名单，也不受名单一键重置与到期清理影响。永不解除：库里 `deny_mutation` 拒绝 UPDATE / DELETE / TRUNCATE，接口只有 `GET|POST /v1/guard/insiders`，没有删改；`created_by` 不挂外键（语句级触发器表上 SET NULL 外键会让删用户失败，操作人看审计 `guard.insider.add`）。
 - 邮箱统一小写，IP 只收单个地址（不收网段），按（类型，值）去重；一次 ≤1000 条。前端在「名单」页最下面的只读卡（`guard/InsidersCard.tsx`），没有添加入口，导入走接口。是否拦注册 / 登录未定，要做先对照现有用户再开新批。
 
-## 内鬼组（2026-11-21，迁移 00166 `guard_insider_accounts`，未发布）
-- 后台手动确认的内鬼账号，**只增不删**（`deny_mutation`，接口只有 `GET|POST /v1/guard/insider-accounts`，没有移出；不挂外键）。与内鬼名单（`guard_insiders`，只存可查）无关：入名单不影响下发，入组才影响。
-- 入组 `AddInsiderAccount`：一个事务里写组记录 → 经 `NodeIdentityRotator`（subscription 的 `RotateNodeIdentities`，换名下全部订阅的 `proxy_uuid`、令牌不动、旧链接仍有效）→ 写审计 `guard.insider_account.add`；已在组里返回 false 且什么都不做；不能把自己加进组；换身份失败整笔回滚并撤回快照。进程内快照 `IsInsiderAccount` 给 subscription 的拉取热路径用（不查库），`Reload` 重读。
-- 组内账号续费、购买、门户页面照旧，只在订阅下发处换假线路，见 `module-subscription-pull.md`「内鬼组」。独立节点授权本批不做假（有机会再做）。
-- 发布开关 `release.security.insider_group`（迁移 00167 种为 enabled=false，后台文案「暂停内鬼组假订阅」）：开着（暂停）时 `IsInsiderAccount` 恒为 false、组内账号照旧拿真订阅，且不能入组（422）；上线验收后在「安全 → 开关」关掉暂停才生效。进程内副本随 `Reload`（30 秒）重读，读开关出错按关处理。回滚：重新打开暂停即恢复真订阅（节点身份已换，需刷新订阅）；迁移 Down 会丢整份组名单，先导出。
+## 内鬼组（2026-11-21 迁移 00166；11-28 迁移 00174 改为事件表 `guard_insider_account_events`）
+- 后台手动确认的内鬼账号。入组、移出都只追加事件（`deny_mutation`，不挂外键）；账号是否在组看他最后一条事件（按 `id` 定先后，`id` 在按账号的咨询锁 `guard:insider:<id>` 之后分配，`created_at` 只作展示）。列表 = 每人最后一条是入组的那条。与内鬼名单（`guard_insiders`，只存可查）无关：入名单不影响下发，入组才影响。
+- 接口：`GET|POST /v1/guard/insider-accounts`、`POST /v1/guard/insider-accounts/:id/remove`（幂等键 `guard_insider_account_remove`，原因选填 ≤200，回 `{removed}`）。没有自动入组或移出。
+- 入组 `AddInsiderAccount`：一个事务里加锁 → 已在组返回 false 什么都不做 → 写入组事件 → 经 `NodeIdentityRotator`（subscription 的 `RotateNodeIdentities`，换名下全部订阅的 `proxy_uuid`、令牌不动、旧链接仍有效）→ 写审计 `guard.insider_account.add`；不能把自己加进组；换身份失败整笔回滚并撤回快照。移出后可再入组（再换一次身份）。
+- 移出 `RemoveInsiderAccount`：一个事务里加锁 → 不在组返回 false → 写移出事件 → 审计 `guard.insider_account.remove`；**提交后**才从快照撤下（免得事务失败时漏发真线路）。不换节点身份（入组后真身份从没下发给他），他刷新订阅即拿真线路。发布开关暂停时也能移出。
+- 进程内快照 `IsInsiderAccount` 给 subscription 的拉取热路径用（不查库），`Reload` 重读。组内账号续费、购买、门户页面照旧，只在订阅下发处换假线路，见 `module-subscription-pull.md`「内鬼组」。独立节点授权本批不做假。
+- 发布开关 `release.security.insider_group`（迁移 00167，后台文案「暂停内鬼组假订阅」）：暂停时 `IsInsiderAccount` 恒为 false、不能入组（422）。读开关出错按关处理。迁移 00174 的 Down 只还原当前在组的人，移出历史会丢，先导出。
+- 后台入口：用户行菜单 / 详情「更多操作」的「内鬼组…」（`UserEditDialogs.tsx` 的 `InsiderDialog`），先读组列表判断在不在组，在组显示「移出内鬼组」，不在组显示「加入内鬼组」。

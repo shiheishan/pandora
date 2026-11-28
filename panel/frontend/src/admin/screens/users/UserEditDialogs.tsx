@@ -3,7 +3,7 @@ import { isApiError } from '../../../core/api'
 import { useApi } from '../../../shell/runtime'
 import { Input, TextArea, useToast } from '../../../ui'
 import { useFailure, useIntentKey } from '../../actions'
-import { emailSetSchema, insiderJoinedSchema, okSchema, userDeletedSchema, userMailSchema, useFindUserByEmail, type UserDetail } from './api'
+import { emailSetSchema, insiderJoinedSchema, insiderRemovedSchema, okSchema, userDeletedSchema, userMailSchema, useFindUserByEmail, useInsiderMembership, type UserDetail } from './api'
 import { ActionModal } from './dialogs'
 import css from './Users.module.css'
 
@@ -351,14 +351,17 @@ export function DeleteDialog({ user, open, onClose, onDone }: { user: UserDetail
 }
 
 // ---------------------------------------------------------------------------
-// 加入内鬼组：POST v1/guard/insider-accounts。只增不删，没有移出；账号照常买、续、用，订阅只下发按真线路克隆的假线路，
+// 内鬼组：先查这个账号在不在组里，不在就是「加入」，在就是「移出」。
+// 加入 POST v1/guard/insider-accounts：账号照常买、续、用，订阅只下发按真线路克隆的假线路，
 // 同时换掉他所有订阅的节点身份（旧真配置连不上），订阅链接不变。
+// 移出 POST v1/guard/insider-accounts/{id}/remove：之后拉订阅拿到真线路，要他在客户端刷新订阅；入组、移出都留记录。
 // ---------------------------------------------------------------------------
 export function InsiderDialog({ user, open, onClose }: { user: UserDetail; open: boolean; onClose: () => void }) {
   const api = useApi()
   const toast = useToast()
   const fail = useFailure()
   const intent = useIntentKey()
+  const membership = useInsiderMembership(user.id, open)
   const [reason, setReason] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
@@ -368,13 +371,26 @@ export function InsiderDialog({ user, open, onClose }: { user: UserDetail; open:
     setErrors({})
   })
 
+  const member = membership.data
+  const inGroup = member !== undefined && member !== null
+
   const submit = async () => {
-    const payload = { user_id: user.id, reason: reason.trim() }
     setBusy(true)
     try {
-      const r = await api.post('v1/guard/insider-accounts', insiderJoinedSchema, { body: payload, idempotencyKey: intent.keyFor(payload) })
-      intent.reset()
-      toast(r.added ? '已加入内鬼组' : '早已在内鬼组里')
+      if (inGroup) {
+        const payload = { reason: reason.trim() }
+        const r = await api.post(`v1/guard/insider-accounts/${encodeURIComponent(user.id)}/remove`, insiderRemovedSchema, {
+          body: payload,
+          idempotencyKey: intent.keyFor({ remove: user.id, ...payload }),
+        })
+        intent.reset()
+        toast(r.removed ? '已移出内鬼组，请让他在客户端刷新订阅' : '他已经不在内鬼组里')
+      } else {
+        const payload = { user_id: user.id, reason: reason.trim() }
+        const r = await api.post('v1/guard/insider-accounts', insiderJoinedSchema, { body: payload, idempotencyKey: intent.keyFor(payload) })
+        intent.reset()
+        toast(r.added ? '已加入内鬼组' : '早已在内鬼组里')
+      }
       close()
     } catch (e) {
       fail(e, { fields: setErrors, intent })
@@ -383,21 +399,42 @@ export function InsiderDialog({ user, open, onClose }: { user: UserDetail; open:
     }
   }
 
+  const title = membership.isPending ? `${user.email} 的内鬼组状态` : inGroup ? `把 ${user.email} 移出内鬼组？` : `把 ${user.email} 加入内鬼组？`
   return (
-    <ActionModal open={open} title={`把 ${user.email} 加入内鬼组？`} busy={busy} confirm="加入内鬼组" tone="danger" onCancel={close} onConfirm={() => void submit()}>
-      <p className={css.dialogText}>
-        他仍能正常续费、购买和使用面板，但订阅里从此只有按真线路克隆的假线路（名字、数量、端口一样，地址与密钥是假的，连不上），他所有订阅的节点身份会立即换掉，订阅链接不变。<strong>不可撤销，没有移出。</strong>
-      </p>
-      <Input
-        label="原因（选填）"
-        value={reason}
-        maxLength={200}
-        onChange={(e) => {
-          setReason(e.target.value)
-          setErrors((f) => ({ ...f, reason: '' }))
-        }}
-        error={errors.reason || undefined}
-      />
+    <ActionModal
+      open={open}
+      title={title}
+      busy={busy}
+      confirm={inGroup ? '移出内鬼组' : '加入内鬼组'}
+      tone={inGroup ? 'primary' : 'danger'}
+      disabled={member === undefined}
+      onCancel={close}
+      onConfirm={() => void submit()}
+    >
+      {membership.isPending && <p className={css.dialogText}>正在查询他是否在内鬼组里…</p>}
+      {membership.isError && <p className={css.dialogText}>读取内鬼组失败，请关闭后重试。</p>}
+      {member === null && (
+        <p className={css.dialogText}>
+          他仍能正常续费、购买和使用面板，但订阅里从此只有按真线路克隆的假线路（名字、数量、端口一样，地址与密钥是假的，连不上），他所有订阅的节点身份会立即换掉，订阅链接不变。之后可以再移出。
+        </p>
+      )}
+      {inGroup && (
+        <p className={css.dialogText}>
+          他在 {member.created_at.slice(0, 10)} 加入内鬼组{member.reason ? `（原因：${member.reason}）` : ''}。移出后他再拉订阅就是真线路，需要在客户端刷新一次订阅；入组与移出都会留下记录。
+        </p>
+      )}
+      {member !== undefined && (
+        <Input
+          label="原因（选填）"
+          value={reason}
+          maxLength={200}
+          onChange={(e) => {
+            setReason(e.target.value)
+            setErrors((f) => ({ ...f, reason: '' }))
+          }}
+          error={errors.reason || undefined}
+        />
+      )}
     </ActionModal>
   )
 }

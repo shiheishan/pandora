@@ -91,6 +91,12 @@ export const groupSavedSchema = z.object({ id: z.string() })
 export const emailSetSchema = z.object({ ok: z.literal(true), email: z.string() })
 // POST v1/guard/insider-accounts：added 为假表示早已在组里
 export const insiderJoinedSchema = z.object({ added: z.boolean() })
+// POST v1/guard/insider-accounts/{id}/remove：removed 为假表示本来就不在组里
+export const insiderRemovedSchema = z.object({ removed: z.boolean() })
+// GET v1/guard/insider-accounts：当前在组的账号（各自最后一次入组的原因与时间）
+const insiderAccountsSchema = z.object({
+  accounts: z.array(z.object({ user_id: z.string(), email: z.string(), reason: z.string(), created_at: time })),
+})
 export const userDeletedSchema = z.object({ ok: z.literal(true), short_id: z.string(), terminated_subscriptions: count })
 // GET v1/users/{id}/purge-preview：彻底删除前各类数据的条数与挡着的原因；POST v1/users/{id}/purge 回清掉的条数
 export const userPurgePreviewSchema = z.object({ email: z.string(), status: z.string(), counts: z.record(z.string(), count), blockers: z.array(z.string()) })
@@ -396,6 +402,19 @@ export function useUserPurgePreview(id: string, enabled: boolean) {
     // 预览要反映此刻的数据：每次打开都重取，不用缓存
     gcTime: 0,
     staleTime: 0,
+  })
+}
+
+/** 这个账号现在是否在内鬼组里：取整个组（人数很少）再按 id 找；每次打开都重取，决定对话框是「加入」还是「移出」 */
+export function useInsiderMembership(userId: string, enabled: boolean) {
+  const api = useApi()
+  return useQuery({
+    queryKey: [...UK, 'insider-accounts'],
+    queryFn: ({ signal }) => api.get('v1/guard/insider-accounts', insiderAccountsSchema, { signal }),
+    enabled,
+    gcTime: 0,
+    staleTime: 0,
+    select: (d) => d.accounts.find((a) => a.user_id === userId) ?? null,
   })
 }
 

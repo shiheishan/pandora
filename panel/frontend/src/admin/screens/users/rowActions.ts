@@ -86,7 +86,7 @@ export function rowActions(u: ActionSubject): RowAction[] {
           { key: 'disable', label: '停用账号', reason: gone ?? (u.status === 'active' ? null : '只有正常的账号才能停用'), separator: true } as const,
           { key: 'ban', label: '封禁账号', reason: gone ?? (u.status === 'active' ? null : '只有正常的账号才能封禁') } as const,
         ]),
-    { key: 'insider', label: '加入内鬼组…', reason: gone, danger: true },
+    { key: 'insider', label: '内鬼组…', reason: gone, danger: true },
     { key: 'delete', label: '注销账号', reason: gone, danger: true },
     { key: 'purge', label: '彻底删除…', reason: null, danger: true },
   ]

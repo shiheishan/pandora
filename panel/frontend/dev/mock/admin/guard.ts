@@ -220,7 +220,7 @@ interface Insider {
   note: string
   created_at: string
 }
-// 内鬼组：只增不删，没有移出
+// 内鬼组：当前在组的账号（入组、移出都只追加事件，这里只放当前状态）
 const insiderAccounts: { user_id: string; email: string; reason: string; created_at: string }[] = []
 
 const insiders: Insider[] = [
@@ -408,6 +408,17 @@ export const guard: MockModule = {
       if (added) insiderAccounts.unshift({ user_id: userID, email: '', reason, created_at: new Date().toISOString() })
       if (added) recordAdminAudit(ctx, { action: 'guard.insider_account.add', resource_type: 'user', resource_id: userID, reason })
       ctx.send(201, { added })
+    },
+    'POST /v1/guard/insider-accounts/:id/remove': async (ctx: MockContext) => {
+      const body = (await ctx.body()) ?? {}
+      const userID = ctx.params.id ?? ''
+      const reason = String(body.reason ?? '').trim()
+      const i = insiderAccounts.findIndex((a) => a.user_id === userID)
+      if (i >= 0) {
+        insiderAccounts.splice(i, 1)
+        recordAdminAudit(ctx, { action: 'guard.insider_account.remove', resource_type: 'user', resource_id: userID, reason })
+      }
+      ctx.send(200, { removed: i >= 0 })
     },
     'POST /v1/guard/insiders': async (ctx: MockContext) => {
       const body = (await ctx.body()) ?? {}
