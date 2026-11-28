@@ -7,7 +7,7 @@ package render
 //   - dns 里设了 proxy-server-nameserver 时，节点域名只按它与 proxy-server-nameserver-policy 解析，nameserver-policy 对节点域名不生效；
 //   - default-nameserver 只能写 IP，用来解析 DoH 服务器自己的域名；
 //   - unified-delay 去掉握手差异，延迟数字在不同协议之间可比；
-//   - 不用 geosite 与外部规则集：移动端内核启动时要下载文件，慢或失败都会让 VPN 起不来。
+//   - 为避免移动端启动时下载失败，不用外部规则集；geosite 只用用户授权的 anthropic 分类。
 
 import (
 	"slices"
@@ -87,7 +87,8 @@ func buildClashMetaRules(target string) string {
 		head += events
 		ai = strings.Replace(ai, events, "", 1)
 	}
-	return head + claudeTextRules(FormatClash, target) + "\n" + ai + "\n" + clashMetaStreamRules + "\n" + clashMetaRulesTail
+	claude := claudeTextRules(FormatClash, target) + "\n  - GEOSITE,anthropic," + target
+	return head + claude + "\n" + ai + "\n" + clashMetaStreamRules + "\n" + clashMetaRulesTail
 }
 
 const clashMetaRulesHead = `  - DOMAIN-SUFFIX,lan,DIRECT

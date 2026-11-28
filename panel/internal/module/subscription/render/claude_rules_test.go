@@ -72,6 +72,32 @@ func TestClaudeTextProfiles(t *testing.T) {
 	}
 }
 
+func TestClaudeAnthropicGeosite(t *testing.T) {
+	for _, tc := range []struct{ country, target string }{{"JP", "Claude"}, {"HK", "REJECT"}} {
+		t.Run(tc.target, func(t *testing.T) {
+			n := sampleNodes()[0]
+			n.CountryCode = tc.country
+			for _, f := range []Format{FormatClash, FormatClashPremium, FormatStash, FormatSurge, FormatSurfboard, FormatLoon, FormatQuantumultX, FormatSingbox, FormatURI, FormatShadowrocket, FormatSIP008} {
+				body, _, _ := RenderRequest(Request{Format: f, Nodes: []Node{n}, ProxyUUID: fixtureUUID})
+				s := string(body)
+				if f != FormatClash {
+					if strings.Contains(s, "GEOSITE,anthropic,") {
+						t.Errorf("%s 不应输出 anthropic geosite", f)
+					}
+					continue
+				}
+				before, after, ok := strings.Cut(s, "\n  - GEOSITE,anthropic,"+tc.target+"\n")
+				if !ok || strings.Count(s, "  - GEOSITE,") != 1 || !strings.HasSuffix(before, claudeTextRules(f, tc.target)) {
+					t.Fatal("唯一的 anthropic geosite 应紧跟显式 Claude 规则，并使用同一目标")
+				}
+				if !strings.Contains(before, "DOMAIN-SUFFIX,events.statsigapi.net,节点选择\n") || !strings.HasPrefix(after, "  - DOMAIN,browser-intake-datadoghq.com,节点选择\n") || !strings.Contains(after, "  - GEOIP,CN,DIRECT\n") {
+					t.Fatal("Statsig 例外应在前，通用 AI 和国内直连规则应在后")
+				}
+			}
+		})
+	}
+}
+
 func TestClaudeSingboxProfiles(t *testing.T) {
 	for _, ua := range []string{"", "sing-box 1.14.0"} {
 		n := sampleNodes()[0]
