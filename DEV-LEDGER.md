@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-11-28 库体检：nodes、servers 去膨胀 + 重置慢查询统计（运维，无代码；用户「做第6项库体检」）
+- 原因：心跳等字段在主表上累计更新 240 万 / 397 万次，`nodes` 175 行占 127MB、`servers` 60 行占 116MB（autovacuum 不收缩文件）。`pg_stat_statements` 自 11-14 未重置，平均值被历史拖高。
+- 做法：先备份两表与统计快照（`<AT-PANEL>:/var/backups/pandora/dbcheck-20261128/`：`nodes-servers.dump`、`table-stats-before.csv`、`pg_stat_statements-before.csv`），确认无长事务；`VACUUM (FULL, ANALYZE)` 逐表执行，lock_timeout 1 秒、statement_timeout 30 秒：servers 240ms、nodes 182ms，各一次拿到锁。随后 `monitoring.pg_stat_statements_reset()`，新基线 15:36:17 CET。
+- 结果：servers 116MB → 80kB，nodes 127MB → 224kB（终止条件「1MB 以内」达成）。验收：七种客户端订阅 200、304 正常；在役服务器 52 台中 49 台 2 分钟内有心跳（另 3 台是已知长期离线）；15:35–15:39 无 error，唯一 slow sql 在 node_usage_daily，与本次无关。
+- 未做：膨胀会随心跳再长，未改 fillfactor 或拆心跳列（推测几周后回到几十 MB，届时再看）。
+
 ## 2026-11-28 订阅拉取 ETag/304（已部署 `ec65c98e1`；用户「捡回来做完」，原 11-11 工作树 heuristic-turing 未合入的两笔）
 - 做法：弱 ETag `W/"sha256"` 只对配置正文取（开着信息节点时关掉再渲染一遍取哈希，流量/到期变化不影响命中）；带 If-None-Match 命中回 304 无正文，认证、限流、拉取日志（发送 0 字节）、域名打分照常，Subscription-Userinfo 等头按实时数据下发；Cache-Control 改 `private, no-cache, must-revalidate`。伪装 404、蜜罐不带 ETag；内鬼组假线路按账号固定，ETag 一样稳定。移植时保留了 main 之后加的 PandoraTypes、内鬼组、分销等路径。
 - 门禁：subscription 包真 PG PASS 710 / FAIL 0 / SKIP 0，lint 过；新用例 TestETagMatches、TestSubscribeNotModified、TestPullETagStableAcrossTrafficChanges 均跑到。build.sh 过。
