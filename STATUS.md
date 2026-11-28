@@ -1,15 +1,15 @@
 # Pandora 线上状态（一页，每次发布覆盖重写）
 
 > 只写「现在是什么」，不写历史。每批改了什么、怎么验的在 `DEV-LEDGER.md`；更早的在 `ledger/archive/`（11-28 收口前的整页原样存在 `ledger/archive/STATUS-snapshot-2026-11-28.md`）。线上机器用别名 `<AT-PANEL>`。
-> 最后更新：2026-11-28 CET（内鬼组支持移出发布，并移出一个账号验收）
+> 最后更新：2026-11-28 CET（删除套餐功能发布，删了月付200G）
 
 ## 线上现状
 
 | 项 | 值 |
 |---|---|
-| 面板 | 提交 `50a3980e6`（内鬼组支持移出，含后台前端），二进制 SHA256 前 16 位 `80b5f13f1e47dd84`，11-28 13:52 CET 部署；serve / worker active；deploy.sh 30 秒日志检查 `DEPLOY_OK`（无新增 error） |
-| 库版本 | 174（00174 内鬼组改事件表）；升级前备份 `/var/backups/pandora/pre-upgrade-20261128-135233.dump`，每日备份在 `/var/backups/pandora/` |
-| 回滚件 | `<AT-PANEL>:/opt/pandora/bin/pandora.prev` = `9a55c2a72facc043`（提交 `c6bb02238`）。它只认到库 173：换回前要先跑 00174 的 Down（只还原当前在组的人，移出历史会丢，先导出 `guard_insider_account_events`），或用上面的升级前备份恢复（先问） |
+| 面板 | 提交 `1857f1928`（删除从没用过的套餐，含后台前端），二进制 SHA256 前 16 位 `fa101a09c46b7fdd`，11-28 14:26 CET 部署；deploy.sh `DEPLOY_OK`，日志无新 error |
+| 库版本 | 175（00175 删除套餐函数 `purge_plan`）；升级前备份 `/var/backups/pandora/pre-upgrade-20261128-142638.dump`，每日备份在 `/var/backups/pandora/` |
+| 回滚件 | `<AT-PANEL>:/opt/pandora/bin/pandora.prev` = `80b5f13f1e47dd84`（提交 `50a3980e6`）。它只认到库 174：换回前先跑 00175 的 Down（只删函数，已删的套餐不能恢复） |
 | 节点端分发 | `/opt/pandora/pdnd-dist/` = `2026.11.26-790d5148`（serial 1795636795，已签名）；在役 50 台都在这一版，此后 main 没有 pdnd 改动。上一版备份 `pdnd-dist.bak-20261126-prev` |
 | 封国内机房 | 策略「强制执行」（11-20 用户定）；节点 L4 全局仍是 monitor，只有「日本」权限组 enforce。腾讯云香港1–4 的出口被策略前缀盖住，11-26 登记 4 条 /32 人工豁免（备注「自家出口机」） |
 | 拦截报告 / 订阅扫描预警 | 共用开关 `block_report`，**关着**；所以订阅扫描预警（11-26 上线）目前不会发出告警 |
@@ -19,7 +19,7 @@
 | 内鬼组 | 上线，组内账号续费照常、订阅只下发假线路；不自动入组或移出，后台可手动移出（11-28 起），当前 16 人。被移出的账号在运维观察名单（维护者本机，不在仓库）里每日看拉取、来源 IP 与流量 |
 | 慢查询统计 | pg_stat_statements 开着（`monitoring` schema，不归迁移管）；撤销方法见账本 11-14 |
 | 运维文件 | `configure-app-role.sql`、`bootstrap.sh` 随包；`backup-postgres.sh` 线上是旧版（按天留存），不能直接覆盖；其余漂移只报告 |
-| 代码仓库 | 本地 main 比 origin/main 多 126 个提交（origin 停在 11-21 的 `0aaaeb03b`）；推送须用户明说。GitHub CI 因账单停用，门禁靠本机 |
+| 代码仓库 | 本地 main 比 origin/main 多 129 个提交（origin 停在 11-21 的 `0aaaeb03b`）；推送须用户明说。GitHub CI 因账单停用，门禁靠本机 |
 
 ## 发布规则
 
@@ -57,10 +57,9 @@
 | 项 | 选项 |
 |---|---|
 | 订阅扫描预警 | 要不要打开 `block_report`；预览抓取器是放行告警还是直接 403 |
-| 已下线套餐 | 月付100G/200G 无生效订阅但仍须绑权限组（PUT pools=[] 回 422）；要不要做「删除套餐」 |
 | 加拿大ISP、英国家宽年付 | 仍是 draft（名下无节点）；建节点还是退役 |
 | 封国内机房门禁 | 11-20 切 enforce 时观察天数未满 30 天、有未登记会被封来源；要不要重新跑门禁复核 |
-| 推送 GitHub | 本地领先 116 个提交 |
+| 推送 GitHub | 本地 main 领先 origin |
 
 ### 已知缺口（要开发，按需排期）
 - 安全中心「要看」不该列草稿 / 停用 / 下线服务器：前端拿不到服务器生命周期字段，要后端补。
