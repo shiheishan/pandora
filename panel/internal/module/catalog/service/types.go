@@ -264,25 +264,10 @@ type PlanCreate struct {
 	Publish bool
 }
 
-// BasicUpdate 是改名称与说明（code 不改）。
-type BasicUpdate struct {
-	ExpectedRowVersion int64
-	Name               string
-	Description        *string
-}
-
 // SalesUpdate 是改销售设置。
 type SalesUpdate struct {
 	ExpectedRowVersion int64
 	Sales              SalesInput
-}
-
-// ResetUpdate 是改流量重置；Enabled 为假时 Price、Limit 不看（关掉）。
-type ResetUpdate struct {
-	ExpectedRowVersion int64
-	Enabled            bool
-	Price              decimal.Decimal
-	Limit              *int
 }
 
 // Boost 是一档流量加油包：买一份给这一份订阅的本期加 TrafficBytes 字节流量，本期结束作废。
@@ -291,29 +276,27 @@ type Boost struct {
 	Price        decimal.Decimal
 }
 
-// BoostsUpdate 是整体替换套餐的加油包档位（空即全部关掉）。
-type BoostsUpdate struct {
+// PlanSave 是详情页一次保存的整张表单：各块与现值比，只写变了的块，一个事务内完成。
+type PlanSave struct {
 	ExpectedRowVersion int64
-	Boosts             []Boost
-}
-
-// PricesUpdate 是改价：订阅套餐给 Tiers（只动列出的档），一次性套餐给 OneTime。改价 = 归档旧价、建新价。
-type PricesUpdate struct {
-	ExpectedRowVersion int64
-	Tiers              []TierChange
-	OneTime            *OneTimeInput
-}
-
-// PoolsUpdate 是整体替换套餐的线路（已去重，空即清空），立即生效。
-type PoolsUpdate struct {
-	ExpectedRowVersion int64
-	PoolIDs            []uuid.UUID
-}
-
-// UsageUpdate 是改用量：写进草稿版本（没有就从当前版本复制一个），不发布。
-type UsageUpdate struct {
-	ExpectedRowVersion int64
-	Usage              UsageInput
+	Name               string
+	Description        *string
+	Sales              SalesInput
+	// Reset 为 nil = 不卖流量重置。
+	Reset *ResetInput
+	// Usage 变了就写进新版本并直接发布（已上架的套餐）；草稿套餐只改草稿，Publish 为真才上架。
+	Usage UsageInput
+	// Tiers 只给订阅套餐（每档 UnitAmount 为 nil = 不卖这一档），OneTime 只给一次性套餐。
+	Tiers   []TierChange
+	OneTime *OneTimeInput
+	// PoolIDs 已去重，空即清空。
+	PoolIDs []uuid.UUID
+	// Boosts 只给订阅套餐，空即全部关掉。
+	Boosts []Boost
+	// Publish 只对还没上架的草稿套餐有意义：保存后上架。
+	Publish bool
+	// UpdateExisting 为真时把在用的订阅老用户当场切到套餐当前版本（流量上限、设备数、限速），只给订阅套餐。
+	UpdateExisting bool
 }
 
 // Use 是下单快照的用途，决定按哪套规则判断能不能买。

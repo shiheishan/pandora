@@ -7,6 +7,7 @@ import (
 	"context"
 	"sort"
 
+	"github.com/aegispanel/aegis/internal/module/catalog/model"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
 	"github.com/google/uuid"
@@ -155,7 +156,7 @@ func addedPools(before, next []uuid.UUID) []uuid.UUID {
 	return out
 }
 
-// replacePoolsTx 整体替换套餐绑池（CreatePlan 与 SetPlanPools 共用）。added 是这次新加的池：只检查它们存在、未停用；
+// replacePoolsTx 整体替换套餐绑池（CreatePlan 与 poolsTx 共用）。added 是这次新加的池：只检查它们存在、未停用；
 // 原来就绑着的池即使后来停用了也照样保留（否则改别的线路时得连它一起解绑，那个池上的老用户立刻掉线）。
 func (s *Service) replacePoolsTx(ctx context.Context, planID uuid.UUID, poolIDs, added []uuid.UUID) error {
 	if len(added) > 0 {
@@ -178,64 +179,39 @@ func (s *Service) replacePoolsTx(ctx context.Context, planID uuid.UUID, poolIDs,
 	return nil
 }
 
-// SetPlanPools 整体替换套餐的线路。
-func (s *Service) SetPlanPools(ctx context.Context, planID uuid.UUID, in PoolsUpdate) (PlanDetail, error) {
-	if err := checkExpected(in.ExpectedRowVersion); err != nil {
-		return PlanDetail{}, err
-	}
-	fields := map[string]string{}
-	validatePoolIDs(in.PoolIDs, fields)
-	if err := invalid(fields); err != nil {
-		return PlanDetail{}, err
-	}
-
-	var detail PlanDetail
-	err := s.tx.Do(ctx, func(ctx context.Context) error {
-		cur, err := s.lockEditablePlan(ctx, planID, in.ExpectedRowVersion)
-		if err != nil {
-			return err
-		}
-		beforeMap, err := s.repo.PlanPools(ctx, []uuid.UUID{planID})
-		if err != nil {
-			return err
-		}
-		before := beforeMap[planID]
-		if before == nil {
-			before = []uuid.UUID{}
-		}
-		if uuidSlicesEqualSet(before, in.PoolIDs) {
-			detail, err = s.GetPlan(ctx, planID)
-			return err
-		}
-
-		if err := s.replacePoolsTx(ctx, planID, in.PoolIDs, addedPools(before, in.PoolIDs)); err != nil {
-			return err
-		}
-		// 已发布的套餐改线路后仍要过上架检查（线路里有可服务的节点），与发布时同一道闸：不能一步改成没有线路
-		if cur.CurrentVersionID != nil && s.gate != nil {
-			if err := s.gate.CheckPublishable(ctx, planID); err != nil {
-				return err
-			}
-		}
-		next, err := s.bumpPlanRow(ctx, planID, in.ExpectedRowVersion)
-		if err != nil {
-			return err
-		}
-		auditAfter := in.PoolIDs
-		if auditAfter == nil {
-			auditAfter = []uuid.UUID{}
-		}
-		if err := s.writeAudit(ctx, ActionPlanPools, ResourcePlan, planID, map[string]any{
-			"before": map[string]any{"row_version": in.ExpectedRowVersion, "pool_ids": before},
-			"after":  map[string]any{"row_version": next, "pool_ids": auditAfter},
-		}); err != nil {
-			return err
-		}
-		detail, err = s.GetPlan(ctx, planID)
-		return err
-	})
+// poolsTx 在调用方事务里整体替换套餐的线路，立即生效；输入已校验、套餐已锁。
+// 返回推进后的 row_version；线路没变时不推进、原样返回 expected。
+func (s *Service) poolsTx(ctx context.Context, cur model.Plan, expected int64, poolIDs []uuid.UUID) (int64, error) {
+	planID := cur.ID
+	beforeMap, err := s.repo.PlanPools(ctx, []uuid.UUID{planID})
 	if err != nil {
-		return PlanDetail{}, catalogErr(err)
+		return 0, err
 	}
-	return detail, nil
+	before := beforeMap[planID]
+	if before == nil {
+		before = []uuid.UUID{}
+	}
+	if poolIDs == nil {
+		poolIDs = []uuid.UUID{}
+	}
+	if uuidSlicesEqualSet(before, poolIDs) {
+		return expected, nil
+	}
+	if err := s.replacePoolsTx(ctx, planID, poolIDs, addedPools(before, poolIDs)); err != nil {
+		return 0, err
+	}
+	// 已发布的套餐改线路后仍要过上架检查（线路里有可服务的节点），与发布时同一道闸：不能一步改成没有线路
+	if cur.CurrentVersionID != nil && s.gate != nil {
+		if err := s.gate.CheckPublishable(ctx, planID); err != nil {
+			return 0, err
+		}
+	}
+	next, err := s.bumpPlanRow(ctx, planID, expected)
+	if err != nil {
+		return 0, err
+	}
+	return next, s.writeAudit(ctx, ActionPlanPools, ResourcePlan, planID, map[string]any{
+		"before": map[string]any{"row_version": expected, "pool_ids": before},
+		"after":  map[string]any{"row_version": next, "pool_ids": poolIDs},
+	})
 }

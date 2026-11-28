@@ -9,8 +9,8 @@ import { toggleBody } from '../../src/admin/screens/billing/model'
 import { codesResponse, batchesResponse, toggleResponse } from '../../src/admin/screens/marketing/schemas'
 import { orderItems } from '../../src/admin/screens/nodes/logic'
 import { nodesResponse, okUpdated } from '../../src/admin/screens/nodes/schemas'
-import { salesBody, salesForm } from '../../src/admin/screens/plans/model'
-import { planOrderSchema, planResponseSchema, plansSchema } from '../../src/admin/screens/plans/schemas'
+import { editBody, editForm, salesBody, salesForm } from '../../src/admin/screens/plans/model'
+import { planOrderSchema, planResponseSchema, planSaveResponseSchema, plansSchema } from '../../src/admin/screens/plans/schemas'
 import { switchesResponse, switchSaved } from '../../src/admin/screens/security/schemas'
 import { templatesResponse, templateSaved } from '../../src/admin/screens/system/schemas'
 import { okSchema as ticketOk, ticketDetailSchema } from '../../src/admin/screens/tickets/api'
@@ -117,7 +117,14 @@ describe('各模块写操作的响应能被页面 schema 解析', () => {
     await api.put('v1/plans/order', planOrderSchema, { body: { ids: plans.map((p) => p.id) }, idempotencyKey: randomUUID() })
   })
 
-  writeCase('plans/EditModals.tsx SalesModal', 'v1/plans/{id}/sales', '套餐：原样保存销售设置', async () => {
+  writeCase('plans/PlanEditForm.tsx PlanEditForm', 'v1/plans/{id}', '套餐：详情整张表单原样保存', async () => {
+    const api = pageClient('admin')
+    const { plan } = await api.get(`v1/plans/${s.plan_id}`, planResponseSchema)
+    const out = await api.put(`v1/plans/${s.plan_id}`, planSaveResponseSchema, { body: editBody(editForm(plan), plan), idempotencyKey: randomUUID() })
+    expect(out.synced_subscriptions).toBe(0)
+  })
+
+  writeCase('plans/PlanList.tsx 行内新购/续费开关', 'v1/plans/{id}/sales', '套餐：原样保存销售设置', async () => {
     const api = pageClient('admin')
     const { plan } = await api.get(`v1/plans/${s.plan_id}`, planResponseSchema)
     const body = salesBody(salesForm(plan), plan.kind, plan.row_version)

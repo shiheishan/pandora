@@ -23,6 +23,7 @@ paths:
 ## 配额滚动
 - `RollQuotas`：第一遍后 `QuotaRollsRemain`，有则隔 `rollQuotaRetryDelay` 再滚一遍（`service/quota_roll.go`）
 - 滚动清零 `consumed` 与 `bonus_value`；订阅套餐的 cycle 行滚进新周期时把订阅的 `plan_version_id` 切到套餐当前版本（`SwitchPlanVersions`，只改仍是旧版本的行），上限按新版本写；版本里没有这一行的定义就不动上限（一次性套餐遗留的 cycle 行照滚、不切版本）
+- 套餐保存勾「同时更新老用户」（2026-11-29）：catalog 经 `SubscriptionSync` 调 `service/plan_sync.go` 的 `SyncPlanVersion(planID, versionID)`，加入调用方事务：`repo.LockPlanSyncSubs` 按 id 顺序锁这个订阅套餐下还不在目标版本的在用订阅（先订阅后配额，与其他写路径同序），切 `plan_version_id`，流量主行上限经 `SetQuotaLimits` 按新版本改（订阅自己的覆盖优先，只动 `limit_value`，已用与 `bonus_value` 不动）；一次性套餐返回 0。原来不限且没有主行的不补建（已知限制）。守卫 `service/plan_sync_pg_test.go`
 - 按月重置的订阅套餐（`plans.traffic_reset = month`）的流量 month 行与 cycle 行同样跟版本走：滚进新月时上限按套餐当前版本的 month 定义写、并带动订阅切版本，日志原因记 `cycle_roll`。判断在 `rollTargets` 返回的 `follow` map（按配额行 id：行是 cycle，或是流量 month 行且所属套餐是按月重置的订阅套餐）；别的套餐上的 day / month 行仍是独立窗口，不刷新上限、不带动切版本（`TestMonthRowOnCyclePlanDoesNotFollowVersionPG`）。守卫：`service/month_reset_pg_test.go`
 - 周期起止只在 `period.go` 算，repo 只筛到期行
 - 门户要看得出「下期会变」（P4，用户 10-21 定）：`summaryOf` 给每份算 `Usage`（锁定版本的流量定义、生效设备上限、限速，`usageOf`）与 `NextUsage`（`nextUsageOf`：只有订阅套餐、没停用、`plan.CurrentVersionID` 非空且不是锁定版本、三项里至少一项不同才有，口径同上面滚动切版本；一次性恒为 nil）；目标版本与锁定版本在 `summarize` 里同一次 `VersionsByIDs` 读，不加 SQL。门户 DTO `usage` / `next_usage`（`service/read.go`、`handler/dto.go`）

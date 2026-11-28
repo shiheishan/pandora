@@ -104,6 +104,7 @@ export const planDetailSchema = planRowSchema.extend({
   versions: z.array(versionRowSchema),
 })
 export const planResponseSchema = z.object({ plan: planDetailSchema })
+export const planSaveResponseSchema = z.object({ plan: planDetailSchema, synced_subscriptions: count })
 export type PlanDetail = z.output<typeof planDetailSchema>
 
 // ---------------------------------------------------------------------------

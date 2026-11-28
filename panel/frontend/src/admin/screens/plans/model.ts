@@ -1,4 +1,4 @@
-import { formatBytes, formatCount, formatDateTime, formatMoney } from '../../../core/format'
+import { formatBytes, formatCount, formatMoney } from '../../../core/format'
 import type { PlanDetail, PlanKind, PlanRow, PlanStatus, PriceRow, TrafficReset, VersionRow, Visibility } from './schemas'
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'info' | 'neutral'
@@ -258,23 +258,19 @@ export function planListView(row: PlanRow): {
 }
 
 // ===========================================================================
-// 详情
+// 详情：一张表单一次保存（PUT v1/plans/:id，2026-11-29 照 GVBoard）
 // ===========================================================================
-export type DetailTab = 'overview' | 'prices' | 'pools' | 'versions' | 'nodes'
+export type DetailTab = 'overview' | 'nodes'
 
+/** 旧地址 /prices、/pools、/versions 不再认，落回表单 */
 export function isDetailTab(v: string | undefined): v is DetailTab {
-  return v === 'overview' || v === 'prices' || v === 'pools' || v === 'versions' || v === 'nodes'
+  return v === 'overview' || v === 'nodes'
 }
 
-/** 详情页签：一次性套餐没有「价格」页签（价格在概览的「价格与有效期」组里改） */
-export function detailTabs(p: PlanDetail): Array<{ value: DetailTab; label: string; count?: number }> {
-  const out: Array<{ value: DetailTab; label: string; count?: number }> = [{ value: 'overview', label: '概览' }]
-  if (p.kind === 'subscription') out.push({ value: 'prices', label: '价格', count: activePrices(p.prices).length })
-  out.push({ value: 'pools', label: '权限组', count: p.pool_ids.length })
-  out.push({ value: 'nodes', label: '独立节点商品' })
-  out.push({ value: 'versions', label: '发布记录', count: p.versions.length })
-  return out
-}
+export const DETAIL_TABS: ReadonlyArray<{ value: DetailTab; label: string }> = [
+  { value: 'overview', label: '编辑套餐' },
+  { value: 'nodes', label: '独立节点商品' },
+]
 
 export function planSubtitle(p: PlanDetail): string {
   return `${KIND_LABELS[p.kind]} · ${formatCount(p.active_subscriptions)} 个有效订阅`
@@ -284,227 +280,26 @@ export function draftVersion(p: PlanDetail): VersionRow | undefined {
   return p.versions.find((v) => v.status === 'draft')
 }
 
-/** 提示的下一步：跳到某个页签，或直接发布待发布的改动 */
-export type NoteAction = { label: string; tab: DetailTab } | { label: string; publish: true }
-
-/** title 是横幅标题，text 是说明；tone：warn 要处理、info 提醒、neutral 只是说明 */
-export type OverviewNote = { title: string; text: string; tone: 'warn' | 'info' | 'neutral'; action?: NoteAction }
-
-/** 详情页提示，按严重程度排序：待发布的改动最前（改了不发布等于没改），再是权限组，再是已关闭新购 */
-export function overviewNotes(p: PlanDetail): OverviewNote[] {
-  const out: OverviewNote[] = []
-  const draft = draftVersion(p)
-  if (draft) {
-    const action = { label: `发布 v${draft.version}`, publish: true as const }
-    if (p.status === 'draft') {
-      out.push({ title: '还没上架', tone: 'warn', text: `v${draft.version} 还没发布，发布后才开始售卖。`, action })
-    } else if (p.kind === 'subscription') {
-      out.push({ title: `有改动待发布 v${draft.version}`, tone: 'warn', text: `新买的人现在用的还是旧版本；发布后新购使用新版本，老用户下个周期切换。`, action })
-    } else {
-      out.push({ title: `有改动待发布 v${draft.version}`, tone: 'warn', text: `新买的人现在用的还是旧版本；发布后新购使用新版本，已买的不受影响。`, action })
-    }
-  }
-  if (p.pool_ids.length === 0) {
-    out.push({
-      title: '还没有绑定权限组',
-      tone: 'warn',
-      text: '还没有绑定权限组：买了这个套餐的用户会拿到一份空订阅。到「权限组」里选择权限组。',
-      action: { label: '去权限组', tab: 'pools' },
-    })
-  } else if (p.node_count === 0) {
-    out.push({
-      title: '权限组里没有可下发的节点',
-      tone: 'warn',
-      text: '绑定的权限组里没有可下发的节点：这个套餐的订阅里将是 0 个节点。',
-      action: { label: '去权限组', tab: 'pools' },
-    })
-  }
-  if (!p.allow_new_purchase) {
-    out.push({
-      title: '已关闭新购',
-      tone: 'info',
-      text:
-        p.kind === 'subscription'
-          ? '已关闭新购：用户端看得到但买不了，已有订阅照常续费。'
-          : '已关闭新购：用户端看得到但买不了，已买的照常用到期。',
-    })
-  }
-  return out
-}
-
-/** 详情页顶部横幅：取最要紧的一条提示；没有提示就是「在售中」，写有效订阅数与新购、续费状态 */
-export function planBanner(p: PlanDetail): { tone: 'ok' | 'warn' | 'info' | 'neutral'; title: string; body: string; action?: NoteAction } {
-  const top = overviewNotes(p)[0]
-  // 只有「已关闭新购」这类提醒时，仍然是在售中，只是把提醒放上来
-  if (top && top.tone !== 'info') return { tone: top.tone, title: top.title, body: top.text, action: top.action }
+/** 详情页顶部横幅：只说明现状，没有按钮（改都在下面的表单里）。还没上架 → 分组问题 → 在售状态 */
+export function planBanner(p: PlanDetail): { tone: 'ok' | 'warn' | 'info'; title: string; body: string } {
+  if (p.status === 'draft') return { tone: 'warn', title: '还没上架', body: '改好后勾「保存后上架」再保存，套餐才开始售卖。' }
+  if (p.pool_ids.length === 0) return { tone: 'warn', title: '还没有绑定权限组', body: '买了这个套餐的用户会拿到一份空订阅，在下面「权限组」里选一个。' }
+  if (p.node_count === 0) return { tone: 'warn', title: '权限组里没有可下发的节点', body: '这个套餐的订阅里将是 0 个节点。' }
   const parts = [`${formatCount(p.active_subscriptions)} 个有效订阅`, p.visibility === 'hidden' ? '用户端不显示' : '用户端显示', p.allow_new_purchase ? '新购开放' : '新购已关闭']
   if (p.kind === 'subscription') parts.push(p.allow_renewal ? '续费开放' : '续费已关闭')
   const selling = p.allow_new_purchase && p.visibility !== 'hidden'
-  return { tone: top ? 'info' : 'ok', title: selling ? '在售中' : '已发布，未对外售卖', body: parts.join(' · ') }
+  return { tone: p.allow_new_purchase ? 'ok' : 'info', title: selling ? '在售中' : '已上架，未对外售卖', body: parts.join(' · ') }
 }
 
-export type OverviewGroupKey = 'basic' | 'usage' | 'reset' | 'boost' | 'sales' | 'once'
-
-/** 右栏「基本资料」：名称、代码、说明、类型 */
-export function basicFacts(p: PlanDetail): Array<{ k: string; v: string; mono?: boolean; muted?: boolean; hint?: string }> {
-  return [
-    { k: '名称', v: p.name },
+/** 右栏「基本资料」：表单里改不了的事实 */
+export function basicFacts(p: PlanDetail): Array<{ k: string; v: string; mono?: boolean; hint?: string }> {
+  const out: Array<{ k: string; v: string; mono?: boolean; hint?: string }> = [
     { k: '代码', v: p.code, mono: true },
-    p.description ? { k: '说明', v: p.description } : { k: '说明', v: '未填写', muted: true },
-    {
-      k: '类型',
-      v: KIND_LABELS[p.kind],
-      hint: p.kind === 'subscription' ? `按时间算，流量${trafficEvery(p.traffic_reset)}清零` : '按流量算，用完即止',
-    },
+    { k: '类型', v: KIND_LABELS[p.kind], hint: p.kind === 'subscription' ? '按时间算' : '按流量算，用完即止' },
   ]
-}
-
-/** 概览的分组只读展示 */
-export function overviewGroups(p: PlanDetail): Array<{ key: OverviewGroupKey; title: string; rows: Array<{ k: string; v: string; mono?: boolean; muted?: boolean }> }> {
-  const draft = draftVersion(p)
-  const groups: Array<{ key: OverviewGroupKey; title: string; rows: Array<{ k: string; v: string; mono?: boolean; muted?: boolean }> }> = [
-    {
-      key: 'usage',
-      title: '用量',
-      rows: [
-        { k: trafficFieldLabel(p.kind, p.traffic_reset), v: formatTraffic(p.traffic_bytes) },
-        ...(p.kind === 'subscription' ? [{ k: '流量清零', v: TRAFFIC_RESET_OPTIONS.find((o) => o.value === p.traffic_reset)?.label ?? p.traffic_reset }] : []),
-        { k: '同时在线设备', v: p.max_devices === null ? '不限' : `${p.max_devices} 台` },
-        { k: '限速', v: throttleLabel(p.throttle_kbps) },
-        {
-          k: '版本',
-          v: p.version === null ? '未发布' : `v${p.version}${draft ? ` · 待发布 v${draft.version}` : ''}`,
-        },
-      ],
-    },
-  ]
-  if (p.reset) {
-    const limit =
-      p.reset.limit === null ? '不限' : p.kind === 'subscription' ? `${trafficEvery(p.traffic_reset)}最多 ${p.reset.limit} 次` : `有效期内最多 ${p.reset.limit} 次`
-    groups.push({
-      key: 'reset',
-      title: '流量重置',
-      rows: [
-        { k: '状态', v: '允许用户付费重置' },
-        { k: '每次价格', v: formatMoney(p.reset.price), mono: true },
-        { k: '次数限制', v: limit },
-      ],
-    })
-  } else {
-    groups.push({ key: 'reset', title: '流量重置', rows: [{ k: '状态', v: '未开启', muted: true }] })
-  }
-  if (p.kind === 'subscription') {
-    groups.push({
-      key: 'boost',
-      title: '流量加油包',
-      rows:
-        p.boosts.length === 0
-          ? [{ k: '状态', v: '未开启', muted: true }]
-          : p.boosts.map((b) => ({ k: formatBytes(b.traffic_bytes), v: formatMoney(b.price), mono: true })),
-    })
-  }
-  const salesRows: Array<{ k: string; v: string }> = [
-    {
-      k: '可见范围',
-      v: p.visibility === 'group' ? `${VISIBILITY_LABELS.group} · ${p.visible_group_ids.length} 个用户组` : VISIBILITY_LABELS[p.visibility],
-    },
-    { k: '新购', v: p.allow_new_purchase ? '允许' : '关闭' },
-    ...(p.kind === 'subscription' ? [{ k: '续费', v: p.allow_renewal ? '允许' : '关闭' }] : []),
-    { k: '从其他套餐变更', v: p.allow_upgrade ? '允许' : '关闭' },
-    { k: '推荐标记', v: p.recommended ? '已标为推荐' : '无' },
-  ]
-  groups.push({ key: 'sales', title: '销售', rows: salesRows })
-  if (p.kind === 'one_time') {
-    const once = activePrices(p.prices).find((pr) => pr.billing_interval === 'one_time')
-    groups.push({
-      key: 'once',
-      title: '价格与有效期',
-      rows: [
-        { k: '价格', v: once ? formatMoney(once.unit_amount) : '未定价', mono: once !== undefined },
-        { k: '有效期', v: once?.validity_days === undefined || once.validity_days === null ? '永久' : `${once.validity_days} 天` },
-        { k: '到期后', v: '不能续费，订阅结束' },
-      ],
-    })
-  }
-  return groups
-}
-
-/** 价格行的「折合每月 ¥x，省 y%」：months ≤ 1 或 amount ≤ 0 时为空串；monthAmount 是当前在售月付价（没有为 null） */
-export function perMonthNote(amount: number, months: number, monthAmount: number | null): string {
-  if (months <= 1 || amount <= 0) return ''
-  let out = `折合每月 ${formatMoney(Math.round(amount / months))}`
-  if (monthAmount !== null && monthAmount > 0) {
-    const pct = Math.round((1 - amount / (monthAmount * months)) * 100)
-    if (pct >= 1) out += `，省 ${pct}%`
-  }
+  if (p.kind === 'subscription') out.push({ k: '流量清零', v: TRAFFIC_RESET_OPTIONS.find((o) => o.value === p.traffic_reset)?.label ?? p.traffic_reset, hint: '建好后不能改' })
+  out.push({ k: '当前版本', v: p.version === null ? '未上架' : `v${p.version}`, mono: p.version !== null })
   return out
-}
-
-export interface PriceListRow {
-  id: string
-  label: string
-  amount: string
-  unitAmount: number
-  active: boolean
-  tier: TierKey | null
-  /** 状态标签 */
-  status: { label: '在售' | '已停售'; tone: 'ok' | 'neutral' }
-  /** 金额后的灰字：在售行是「折合每月…」（同现在）；已停售且同一档现在有在售价的行是「已换成新价」；其余空串 */
-  note: string
-  /** 这一档现在没有在售价、且这是该档最新的一条已停售价格、tier 不为 null 时为 true */
-  restorable: boolean
-}
-
-/** 价格列表：在售的按 TIERS 顺序在前，已归档的按 created_at 降序在后 */
-export function priceListRows(p: PlanDetail): PriceListRow[] {
-  const monthAmount = activeTierPrice(p, 'month:1')?.unit_amount ?? null
-  const live: PriceListRow[] = activePrices(p.prices).map((pr) => {
-    const tier = tierOf(pr.billing_interval, pr.interval_count)
-    const months = tier ? TIERS.find((t) => t.key === tier)!.months : 1
-    const note = tier !== null ? perMonthNote(pr.unit_amount, months, monthAmount) : ''
-    return {
-      id: pr.id,
-      label: periodLabel(pr.billing_interval, pr.interval_count),
-      amount: formatMoney(pr.unit_amount),
-      unitAmount: pr.unit_amount,
-      active: true,
-      tier,
-      status: { label: '在售', tone: 'ok' },
-      note,
-      restorable: false,
-    }
-  })
-
-  const activeTierSet = new Set(live.map((r) => r.tier).filter((t): t is TierKey => t !== null))
-  const seenArchivedTiers = new Set<TierKey>()
-
-  const archived: PriceListRow[] = p.prices
-    .filter((pr) => pr.status !== 'active')
-    .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0))
-    .map((pr) => {
-      const tier = tierOf(pr.billing_interval, pr.interval_count)
-      const hasActive = tier !== null && activeTierSet.has(tier)
-      let restorable = false
-      let note = ''
-      if (hasActive) {
-        note = '已换成新价'
-      } else if (tier !== null && !seenArchivedTiers.has(tier)) {
-        seenArchivedTiers.add(tier)
-        restorable = true
-      }
-      return {
-        id: pr.id,
-        label: periodLabel(pr.billing_interval, pr.interval_count),
-        amount: formatMoney(pr.unit_amount),
-        unitAmount: pr.unit_amount,
-        active: false,
-        tier,
-        status: { label: '已停售', tone: 'neutral' },
-        note,
-        restorable,
-      }
-    })
-  return [...live, ...archived]
 }
 
 export function activeTierPrice(p: PlanDetail, tier: TierKey): PriceRow | undefined {
@@ -544,47 +339,14 @@ export function pickPool(id: string): string[] {
   return id === '' ? [] : [id]
 }
 
-/** 发布记录行的展示：versions 原顺序（降序）；待发布 warn、当前 ok、历史 neutral */
-export function versionListRows(p: PlanDetail): Array<{ id: string; n: number; label: string; tone: Tone; at: string; summary: string; by: string | null; isDraft: boolean }> {
-  return p.versions.map((v) => {
-    const isDraft = v.status === 'draft'
-    const isCurrent = !isDraft && v.version === p.version
-    const traffic = v.traffic_bytes === null ? '不限流量' : p.kind === 'subscription' ? `${formatBytes(v.traffic_bytes)} / ${trafficSuffix(p.traffic_reset)}` : `${formatBytes(v.traffic_bytes)} 总量`
-    const parts = [traffic, v.max_devices === null ? '设备不限' : `${v.max_devices} 台设备`]
-    if (v.throttle_kbps !== null) parts.push(`限速 ${v.throttle_kbps / 1000} Mbps`)
-    return {
-      id: v.id,
-      n: v.version,
-      label: isDraft ? '待发布' : isCurrent ? '当前' : '历史',
-      tone: isDraft ? 'warn' : isCurrent ? 'ok' : 'neutral',
-      at: formatDateTime(v.published_at ?? v.created_at).slice(0, 10),
-      summary: parts.join(' · '),
-      by: v.created_by_email,
-      isDraft,
-    }
-  })
-}
-
-export function publishCopy(p: PlanDetail, n: number): { title: string; body: string } {
-  const body =
-    p.kind === 'subscription'
-      ? '发布后新购使用这个版本，订阅老用户在下个周期切换。已发布的版本不能再改。'
-      : '发布后新购使用这个版本，已买的老用户不受影响。已发布的版本不能再改。'
-  return { title: `发布 v${n}？`, body: p.status === 'draft' ? `首个版本发布后套餐开始售卖。${body}` : body }
-}
-
 // ===========================================================================
-// 表单（字符串状态）+ 校验 + 请求体；校验键名 = 后端 422 的 fields 键
+// 表单各块（字符串状态）+ 校验；校验键名 = 后端 422 的 fields 键
 // ===========================================================================
 
-// --- 基本资料：PUT v1/plans/:id/basic ---
+// --- 基本资料 ---
 export interface BasicForm {
   name: string
   description: string
-}
-
-export function basicForm(p: PlanDetail): BasicForm {
-  return { name: p.name, description: p.description ?? '' }
 }
 
 export function basicProblems(f: BasicForm): Fields {
@@ -595,22 +357,14 @@ export function basicProblems(f: BasicForm): Fields {
   return out
 }
 
-export function basicBody(f: BasicForm, rowVersion: number) {
-  return {
-    expected_row_version: rowVersion,
-    name: f.name.trim(),
-    description: f.description.trim() || null,
-  }
-}
-
-// --- 用量：PUT v1/plans/:id/usage（写进待发布的版本，没有就新建；保存时可以勾「立即发布」） ---
+// --- 用量（流量、设备、限速） ---
 export interface UsageForm {
   gb: string
   devices: string
   mbps: string
 }
 
-/** 有草稿取草稿版本的值，否则取套餐当前的三项 */
+/** 有草稿（还没上架，或旧流程留下的待发布改动）取草稿版本的值，否则取套餐当前的三项；保存即生效 */
 export function usageForm(p: PlanDetail): UsageForm {
   const draft = draftVersion(p)
   return {
@@ -628,19 +382,7 @@ export function usageProblems(f: UsageForm): Fields {
   return out
 }
 
-export function usageBody(f: UsageForm, rowVersion: number) {
-  const gb = parseOptionalInt(f.gb, 1048576)
-  const devices = parseOptionalInt(f.devices, 2147483647)
-  const mbps = parseOptionalInt(f.mbps, 2147483)
-  return {
-    expected_row_version: rowVersion,
-    traffic_bytes: typeof gb === 'number' ? gb * GiB : null,
-    max_devices: typeof devices === 'number' ? devices : null,
-    throttle_kbps: typeof mbps === 'number' ? mbps * 1000 : null,
-  }
-}
-
-// --- 销售：PUT v1/plans/:id/sales ---
+// --- 销售（列表行内开关也用：PUT v1/plans/:id/sales） ---
 export interface SalesForm {
   visibility: Visibility
   groupIds: string[]
@@ -679,7 +421,7 @@ export function salesBody(f: SalesForm, kind: PlanKind, rowVersion: number) {
   }
 }
 
-// --- 流量重置：PUT v1/plans/:id/reset ---
+// --- 流量重置 ---
 export interface ResetForm {
   on: boolean
   price: string
@@ -701,37 +443,24 @@ export function resetProblems(f: ResetForm): Fields {
   return out
 }
 
-export function resetBody(f: ResetForm, rowVersion: number) {
-  return {
-    expected_row_version: rowVersion,
-    enabled: f.on,
-    price: f.on ? (parseAmount(f.price) ?? 0) : 0,
-    limit: f.on ? (parseOptionalInt(f.limit, 1000) ?? null) : null,
-  }
-}
-
-// --- 流量加油包：PUT v1/plans/:id/boosts（整体替换，空数组 = 全部关掉） ---
+// --- 流量加油包（只有订阅套餐；空 = 不卖） ---
 export interface BoostRowForm {
   gb: string
   price: string
 }
-export interface BoostForm {
-  rows: BoostRowForm[]
-}
 
-const GIB = 1024 ** 3
 export const MAX_BOOST_TIERS = 6
 
-export function boostForm(p: PlanDetail): BoostForm {
-  return { rows: p.boosts.map((b) => ({ gb: String(b.traffic_bytes / GIB), price: yuanText(b.price) })) }
+export function boostRows(p: PlanDetail): BoostRowForm[] {
+  return p.boosts.map((b) => ({ gb: String(b.traffic_bytes / GiB), price: yuanText(b.price) }))
 }
 
-/** 每档：流量 1–10240 GB 的整数、价格大于 0 且最多两位小数；档位不重复、至多 ${MAX_BOOST_TIERS} 档。键与后端 fields 一致 */
-export function boostProblems(f: BoostForm): Fields {
+/** 每档：流量 1–10240 GB 的整数、价格大于 0 且最多两位小数；档位不重复、至多 MAX_BOOST_TIERS 档。键与后端 fields 一致 */
+export function boostProblems(rows: readonly BoostRowForm[]): Fields {
   const out: Fields = {}
-  if (f.rows.length > MAX_BOOST_TIERS) out.boosts = `最多 ${MAX_BOOST_TIERS} 档`
+  if (rows.length > MAX_BOOST_TIERS) out.boosts = `最多 ${MAX_BOOST_TIERS} 档`
   const seen = new Set<number>()
-  f.rows.forEach((r, i) => {
+  rows.forEach((r, i) => {
     const gb = parseOptionalInt(r.gb, 10240)
     if (gb === null || gb === 'bad') out[`boosts.${i}.traffic_bytes`] = '填 1–10240 的整数（GB）'
     else if (seen.has(gb)) out[`boosts.${i}.traffic_bytes`] = '这一档流量重复了'
@@ -742,14 +471,7 @@ export function boostProblems(f: BoostForm): Fields {
   return out
 }
 
-export function boostBody(f: BoostForm, rowVersion: number) {
-  return {
-    expected_row_version: rowVersion,
-    boosts: f.rows.map((r) => ({ traffic_bytes: Number(r.gb.trim()) * GIB, price: parseAmount(r.price) ?? 0 })),
-  }
-}
-
-// --- 一次性价格：PUT v1/plans/:id/prices（unit_amount + validity_days） ---
+// --- 一次性价格与有效期 ---
 export interface OnceForm {
   amount: string
   days: string
@@ -768,32 +490,120 @@ export function onceProblems(f: OnceForm): Fields {
   return out
 }
 
-export function onceBody(f: OnceForm, rowVersion: number) {
-  const days = parseOptionalInt(f.days, 36500)
+// ===========================================================================
+// 整张表单：PUT v1/plans/:id
+// ===========================================================================
+export interface EditForm {
+  name: string
+  description: string
+  /** 订阅套餐六档，空串 = 这一档不卖 */
+  tiers: Record<TierKey, string>
+  /** 一次性套餐的价格与有效天数 */
+  once: OnceForm
+  usage: UsageForm
+  poolIds: string[]
+  reset: ResetForm
+  boosts: BoostRowForm[]
+  sales: SalesForm
+  /** 还没上架的套餐：保存后上架 */
+  publish: boolean
+  /** 已上架的订阅套餐：同时更新老用户（在用订阅当场换成新用量） */
+  updateExisting: boolean
+}
+
+export function editForm(p: PlanDetail): EditForm {
+  const tiers = Object.fromEntries(TIERS.map((t) => [t.key, ''])) as Record<TierKey, string>
+  if (p.kind === 'subscription') {
+    for (const t of TIERS) {
+      const pr = activeTierPrice(p, t.key)
+      if (pr) tiers[t.key] = yuanText(pr.unit_amount)
+    }
+  }
   return {
-    expected_row_version: rowVersion,
-    unit_amount: parseAmount(f.amount) ?? 0,
-    validity_days: typeof days === 'number' ? days : null,
+    name: p.name,
+    description: p.description ?? '',
+    tiers,
+    once: onceForm(p),
+    usage: usageForm(p),
+    poolIds: [...p.pool_ids],
+    reset: resetForm(p),
+    boosts: boostRows(p),
+    sales: salesForm(p),
+    publish: false,
+    updateExisting: false,
   }
 }
 
-// --- 订阅单档改价：PUT v1/plans/:id/prices（prices，null = 停售这一档） ---
-export function tierPriceBody(rowVersion: number, tier: TierKey, amount: number | null) {
-  const t = TIERS.find((x) => x.key === tier)!
-  return {
-    expected_row_version: rowVersion,
-    prices: [{ billing_interval: t.interval, interval_count: t.count, unit_amount: amount }],
+/** 能不能勾「同时更新老用户」：只有已上架的订阅套餐（一次性老用户不动，用户 11-29 定） */
+export const canSyncExisting = (p: PlanDetail): boolean => p.kind === 'subscription' && p.status === 'active'
+
+/** 表单内容（不含两个勾选项）与套餐现值是否不同 */
+export function editDirty(f: EditForm, p: PlanDetail): boolean {
+  const strip = (x: EditForm) => ({ ...x, publish: false, updateExisting: false })
+  return JSON.stringify(strip(f)) !== JSON.stringify(strip(editForm(p)))
+}
+
+export function editProblems(f: EditForm, kind: PlanKind): Fields {
+  const out: Fields = { ...basicProblems(f), ...usageProblems(f.usage), ...resetProblems(f.reset), ...salesProblems(f.sales) }
+  if (kind === 'subscription') {
+    let filled = 0
+    for (const t of TIERS) {
+      const text = f.tiers[t.key].trim()
+      if (text === '') continue
+      filled++
+      if (parseAmount(text) === null) out[`tier.${t.key}`] = '填数字，最多两位小数'
+    }
+    if (filled === 0) out['tier.month:1'] = '至少留一个周期的价格'
+    Object.assign(out, boostProblems(f.boosts))
+  } else {
+    Object.assign(out, onceProblems(f.once))
   }
+  return out
 }
 
-// --- 权限组：PUT v1/plans/:id/pools（整体替换） ---
-export function poolsBody(rowVersion: number, ids: readonly string[]) {
-  return { expected_row_version: rowVersion, pool_ids: [...ids] }
+/** 整张表单的请求体：订阅套餐六档全发（null = 不卖这一档），一次性只发 unit_amount + validity_days */
+export function editBody(f: EditForm, p: PlanDetail) {
+  const gb = parseOptionalInt(f.usage.gb, 1048576)
+  const devices = parseOptionalInt(f.usage.devices, 2147483647)
+  const mbps = parseOptionalInt(f.usage.mbps, 2147483)
+  const resetLimit = parseOptionalInt(f.reset.limit, 1000)
+  const sales = salesBody(f.sales, p.kind, p.row_version)
+  const base = {
+    ...sales,
+    name: f.name.trim(),
+    description: f.description.trim() || null,
+    reset: f.reset.on ? { price: parseAmount(f.reset.price) ?? 0, limit: typeof resetLimit === 'number' ? resetLimit : null } : null,
+    traffic_bytes: typeof gb === 'number' ? gb * GiB : null,
+    max_devices: typeof devices === 'number' ? devices : null,
+    throttle_kbps: typeof mbps === 'number' ? mbps * 1000 : null,
+    pool_ids: [...f.poolIds],
+    boosts: p.kind === 'subscription' ? f.boosts.map((r) => ({ traffic_bytes: Number(r.gb.trim()) * GiB, price: parseAmount(r.price) ?? 0 })) : [],
+    publish: p.status === 'draft' && f.publish,
+    update_existing: canSyncExisting(p) && f.updateExisting,
+  }
+  if (p.kind === 'subscription') {
+    const prices = TIERS.map((t) => {
+      const text = f.tiers[t.key].trim()
+      return { billing_interval: t.interval, interval_count: t.count, unit_amount: text === '' ? null : (parseAmount(text) ?? 0) }
+    })
+    return { ...base, prices }
+  }
+  const days = parseOptionalInt(f.once.days, 36500)
+  return { ...base, unit_amount: parseAmount(f.once.amount) ?? 0, validity_days: typeof days === 'number' ? days : null }
 }
 
-// --- 发布：只带乐观锁 ---
-export function rowVersionBody(rowVersion: number) {
-  return { expected_row_version: rowVersion }
+/** 后端 422 的 prices.<i> 指发出去的第 i 档（六档全发，顺序同 TIERS），映射回表单的 tier.<周期>；其它键原样 */
+export function editFieldKey(serverKey: string): string {
+  const m = /^prices\.(\d+)(?:\.unit_amount)?$/.exec(serverKey)
+  const tier = m ? TIERS[Number(m[1])] : undefined
+  return tier ? `tier.${tier.key}` : serverKey
+}
+
+/** 保存成功的提示 */
+export function savedToast(sent: { publish: boolean; update_existing: boolean }, synced: number): string {
+  if (sent.publish) return '已保存并上架'
+  if (sent.update_existing) return synced > 0 ? `已保存，${formatCount(synced)} 份老用户订阅已换成新用量` : '已保存，没有需要更新的老用户'
+  return '已保存'
 }
 
 // --- 新建：POST v1/plans ---

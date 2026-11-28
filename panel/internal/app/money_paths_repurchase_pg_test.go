@@ -133,8 +133,14 @@ func TestLateNoRepurchaseRealPath(t *testing.T) {
 		name, path string
 		body       func() string
 	}{
-		{name: "改价", path: "/prices", body: func() string {
-			return `{"expected_row_version":` + rowVersion() + `,"prices":[{"billing_interval":"month","interval_count":1,"unit_amount":1200}]}`
+		{name: "改价", path: "", body: func() string {
+			// 整张表单保存，只改月付价；其余照套餐现值（e.plan 建的：100 GiB、3 台设备、public、新购续费变更都开）
+			var name string
+			e.scan(`SELECT name FROM plans WHERE id = ?`, []any{e.planID}, &name)
+			return `{"expected_row_version":` + rowVersion() + `,"name":"` + name + `","visibility":"public","visible_group_ids":[],` +
+				`"allow_new_purchase":true,"allow_renewal":true,"allow_upgrade":true,"recommended":false,` +
+				`"traffic_bytes":107374182400,"max_devices":3,"pool_ids":[],"boosts":[],` +
+				`"prices":[{"billing_interval":"month","interval_count":1,"unit_amount":1200}]}`
 		}},
 		{name: "停售", path: "/sales", body: func() string {
 			return `{"expected_row_version":` + rowVersion() + `,"visibility":"public","visible_group_ids":[],` +

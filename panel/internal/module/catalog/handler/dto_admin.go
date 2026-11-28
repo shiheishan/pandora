@@ -63,13 +63,6 @@ type resetInput struct {
 	Limit *int  `json:"limit"`
 }
 
-// basicUpdateRequest 是改名称与说明。
-type basicUpdateRequest struct {
-	ExpectedRowVersion int64   `json:"expected_row_version"`
-	Name               string  `json:"name"`
-	Description        *string `json:"description"`
-}
-
 // salesUpdateRequest 是改销售设置；visible_group_ids 只在 visibility = group 时用。
 type salesUpdateRequest struct {
 	ExpectedRowVersion int64    `json:"expected_row_version"`
@@ -81,50 +74,35 @@ type salesUpdateRequest struct {
 	Recommended        bool     `json:"recommended"`
 }
 
-// resetUpdateRequest 是改流量重置：enabled 为假时 price、limit 不看。
-type resetUpdateRequest struct {
-	ExpectedRowVersion int64 `json:"expected_row_version"`
-	Enabled            bool  `json:"enabled"`
-	Price              int64 `json:"price"`
-	Limit              *int  `json:"limit"`
-}
-
 // boostInput 是一档流量加油包：traffic_bytes 是字节，price 是整数分。
 type boostInput struct {
 	TrafficBytes int64 `json:"traffic_bytes"`
 	Price        int64 `json:"price"`
 }
 
-// boostsUpdateRequest 是整体替换加油包档位，空数组 = 全部关掉。
-type boostsUpdateRequest struct {
-	ExpectedRowVersion int64        `json:"expected_row_version"`
-	Boosts             []boostInput `json:"boosts"`
-}
-
-// pricesUpdateRequest 是改价：订阅套餐给 prices（每档 unit_amount 空 = 不卖这一档），
-// 一次性套餐给 unit_amount + validity_days；两组都没给回 422。
-type pricesUpdateRequest struct {
-	ExpectedRowVersion int64          `json:"expected_row_version"`
-	Prices             *[]tierRequest `json:"prices"`
-	UnitAmount         *int64         `json:"unit_amount"`
-	ValidityDays       *int           `json:"validity_days"`
-}
-
-// poolsUpdateRequest 是整体替换套餐线路，空数组 = 清空。
-type poolsUpdateRequest struct {
-	ExpectedRowVersion int64    `json:"expected_row_version"`
-	PoolIDs            []string `json:"pool_ids"`
-}
-
-// usageUpdateRequest 是改用量，三项都空 = 不限。
-type usageUpdateRequest struct {
-	ExpectedRowVersion int64 `json:"expected_row_version"`
+// savePlanRequest 是详情页一次保存的整张表单（PUT /plans/:id）：
+// 订阅套餐给 prices（每档 unit_amount 空 = 不卖这一档），一次性套餐给 unit_amount + validity_days；
+// reset 空 = 不卖流量重置；boosts 空数组 = 不卖加油包；publish 只对还没上架的套餐有效；
+// update_existing 只给订阅套餐：在用老用户当场切到新用量（送的流量、已用量保留）。
+type savePlanRequest struct {
+	ExpectedRowVersion int64       `json:"expected_row_version"`
+	Name               string      `json:"name"`
+	Description        *string     `json:"description"`
+	Visibility         string      `json:"visibility"`
+	VisibleGroupIDs    []string    `json:"visible_group_ids"`
+	AllowNewPurchase   bool        `json:"allow_new_purchase"`
+	AllowRenewal       bool        `json:"allow_renewal"`
+	AllowUpgrade       bool        `json:"allow_upgrade"`
+	Recommended        bool        `json:"recommended"`
+	Reset              *resetInput `json:"reset"`
 	usageInput
-}
-
-// expectedRowVersionRequest 是发布这类只带乐观锁的写请求。
-type expectedRowVersionRequest struct {
-	ExpectedRowVersion int64 `json:"expected_row_version"`
+	Prices         *[]tierRequest `json:"prices"`
+	UnitAmount     *int64         `json:"unit_amount"`
+	ValidityDays   *int           `json:"validity_days"`
+	PoolIDs        []string       `json:"pool_ids"`
+	Boosts         []boostInput   `json:"boosts"`
+	Publish        bool           `json:"publish"`
+	UpdateExisting bool           `json:"update_existing"`
 }
 
 // --- 请求到 service 输入的映射 ---
@@ -217,15 +195,6 @@ func planCreateFrom(req createPlanRequest) (service.PlanCreate, error) {
 	return out, nil
 }
 
-// basicUpdateFrom 把改基本信息请求映射成 service.BasicUpdate。
-func basicUpdateFrom(req basicUpdateRequest) service.BasicUpdate {
-	return service.BasicUpdate{
-		ExpectedRowVersion: req.ExpectedRowVersion,
-		Name:               req.Name,
-		Description:        req.Description,
-	}
-}
-
 // salesUpdateFrom 把改销售设置请求映射成 service.SalesUpdate。
 func salesUpdateFrom(req salesUpdateRequest) (service.SalesUpdate, error) {
 	groups, err := parseUUIDList("visible_group_ids", req.VisibleGroupIDs)
@@ -245,23 +214,58 @@ func salesUpdateFrom(req salesUpdateRequest) (service.SalesUpdate, error) {
 	}, nil
 }
 
-// resetUpdateFrom 把改流量重置请求映射成 service.ResetUpdate。
-func resetUpdateFrom(req resetUpdateRequest) service.ResetUpdate {
-	return service.ResetUpdate{
-		ExpectedRowVersion: req.ExpectedRowVersion,
-		Enabled:            req.Enabled,
-		Price:              money.FromCents(req.Price),
-		Limit:              req.Limit,
+// planSaveFrom 把整张表单映射成 service.PlanSave；类型相关的校验（该给哪组价格等）交给 service。
+func planSaveFrom(req savePlanRequest) (service.PlanSave, error) {
+	groups, err := parseUUIDList("visible_group_ids", req.VisibleGroupIDs)
+	if err != nil {
+		return service.PlanSave{}, err
 	}
-}
-
-// boostsUpdateFrom 把改加油包请求映射成 service.BoostsUpdate。
-func boostsUpdateFrom(req boostsUpdateRequest) service.BoostsUpdate {
-	out := service.BoostsUpdate{ExpectedRowVersion: req.ExpectedRowVersion, Boosts: make([]service.Boost, 0, len(req.Boosts))}
+	pools, err := parseUUIDList("pool_ids", req.PoolIDs)
+	if err != nil {
+		return service.PlanSave{}, err
+	}
+	out := service.PlanSave{
+		ExpectedRowVersion: req.ExpectedRowVersion,
+		Name:               req.Name,
+		Description:        req.Description,
+		Sales: service.SalesInput{
+			Visibility:       req.Visibility,
+			VisibleGroupIDs:  groups,
+			AllowNewPurchase: req.AllowNewPurchase,
+			AllowRenewal:     req.AllowRenewal,
+			AllowUpgrade:     req.AllowUpgrade,
+			Recommended:      req.Recommended,
+		},
+		Usage: service.UsageInput{
+			TrafficBytes: req.TrafficBytes,
+			MaxDevices:   req.MaxDevices,
+			ThrottleKbps: req.ThrottleKbps,
+		},
+		PoolIDs:        pools,
+		Boosts:         make([]service.Boost, 0, len(req.Boosts)),
+		Publish:        req.Publish,
+		UpdateExisting: req.UpdateExisting,
+	}
+	if req.Reset != nil {
+		out.Reset = &service.ResetInput{Price: money.FromCents(req.Reset.Price), Limit: req.Reset.Limit}
+	}
 	for _, b := range req.Boosts {
 		out.Boosts = append(out.Boosts, service.Boost{TrafficBytes: b.TrafficBytes, Price: money.FromCents(b.Price)})
 	}
-	return out
+	if req.Prices != nil {
+		for _, t := range *req.Prices {
+			change := service.TierChange{BillingInterval: t.BillingInterval, IntervalCount: t.IntervalCount}
+			if t.UnitAmount != nil {
+				amount := money.FromCents(*t.UnitAmount)
+				change.UnitAmount = &amount
+			}
+			out.Tiers = append(out.Tiers, change)
+		}
+	}
+	if req.UnitAmount != nil {
+		out.OneTime = &service.OneTimeInput{UnitAmount: money.FromCents(*req.UnitAmount), ValidityDays: req.ValidityDays}
+	}
+	return out, nil
 }
 
 func boostRowsFrom(bs []service.Boost) []boostInput {
@@ -270,54 +274,6 @@ func boostRowsFrom(bs []service.Boost) []boostInput {
 		out = append(out, boostInput{TrafficBytes: b.TrafficBytes, Price: money.MustCents(b.Price)})
 	}
 	return out
-}
-
-// pricesUpdateFrom 把改价请求映射成 service.PricesUpdate；两组价格都没给回 422。
-func pricesUpdateFrom(req pricesUpdateRequest) (service.PricesUpdate, error) {
-	out := service.PricesUpdate{ExpectedRowVersion: req.ExpectedRowVersion}
-	if req.Prices != nil {
-		for _, t := range *req.Prices {
-			change := service.TierChange{
-				BillingInterval: t.BillingInterval,
-				IntervalCount:   t.IntervalCount,
-			}
-			if t.UnitAmount != nil {
-				amount := money.FromCents(*t.UnitAmount)
-				change.UnitAmount = &amount
-			}
-			out.Tiers = append(out.Tiers, change)
-		}
-		return out, nil
-	}
-	if req.UnitAmount != nil {
-		out.OneTime = &service.OneTimeInput{
-			UnitAmount:   money.FromCents(*req.UnitAmount),
-			ValidityDays: req.ValidityDays,
-		}
-		return out, nil
-	}
-	return service.PricesUpdate{}, errs.Invalid(map[string]string{"prices": "请给出价格"})
-}
-
-// poolsUpdateFrom 把改线路请求映射成 service.PoolsUpdate。
-func poolsUpdateFrom(req poolsUpdateRequest) (service.PoolsUpdate, error) {
-	ids, err := parseUUIDList("pool_ids", req.PoolIDs)
-	if err != nil {
-		return service.PoolsUpdate{}, err
-	}
-	return service.PoolsUpdate{ExpectedRowVersion: req.ExpectedRowVersion, PoolIDs: ids}, nil
-}
-
-// usageUpdateFrom 把改用量请求映射成 service.UsageUpdate。
-func usageUpdateFrom(req usageUpdateRequest) service.UsageUpdate {
-	return service.UsageUpdate{
-		ExpectedRowVersion: req.ExpectedRowVersion,
-		Usage: service.UsageInput{
-			TrafficBytes: req.TrafficBytes,
-			MaxDevices:   req.MaxDevices,
-			ThrottleKbps: req.ThrottleKbps,
-		},
-	}
 }
 
 // --- 响应 DTO ---

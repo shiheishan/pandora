@@ -251,7 +251,6 @@ const plan = await call(ADM, '/v1/plans', {
   expect: 201,
 })
 const planId = str(plan, 'plan.id')
-const versionId = str(plan, 'plan.draft_version_id')
 
 step('一次性套餐（草稿，暂不发布）：50G、有效 30 天')
 const oneTime = await call(ADM, '/v1/plans', {
@@ -271,10 +270,9 @@ const oneTime = await call(ADM, '/v1/plans', {
   expect: 201,
 })
 const oneTimePlanId = str(oneTime, 'plan.id')
-const oneTimeVersionId = str(oneTime, 'plan.draft_version_id')
 
 // ============================================================================
-//  服务器 → 节点 → 接入令牌 → nodesim（真实 pdnd 客户端）→ activate → 发布套餐版本
+//  服务器 → 节点 → 接入令牌 → nodesim（真实 pdnd 客户端）→ activate → 套餐上架
 // ============================================================================
 
 step('服务器（草稿）')
@@ -363,17 +361,39 @@ const poolUnbound = '所在权限组没有绑定任何套餐，暂时不服务�
 const warnings = (activated.warnings as string[] | undefined) ?? []
 if (warnings.some((w) => w !== poolUnbound)) throw new Error(`上线带了提示：${JSON.stringify(warnings)}`)
 
-step('发布两个套餐的草稿版本（绑定的池里现在有可服务节点了）')
-// 乐观锁取自详情，与后台套餐页的发布对话框同一个请求
-for (const [id, version] of [
-  [planId, versionId],
-  [oneTimePlanId, oneTimeVersionId],
-] as const) {
-  const detail = (await call(ADM, `/v1/plans/${id}`, { token: admin })).plan as Json
-  await call(ADM, `/v1/plans/${id}/versions/${version}/publish`, {
+step('两个套餐保存并上架（绑定的池里现在有可服务节点了）')
+// 与后台套餐详情「保存后上架」同一个请求：整张表单原样带回，乐观锁取自详情
+for (const id of [planId, oneTimePlanId]) {
+  const d = (await call(ADM, `/v1/plans/${id}`, { token: admin })).plan as Json
+  const active = (d.prices as Json[]).filter((p) => p.status === 'active')
+  const priceKeys =
+    d.kind === 'subscription'
+      ? { prices: active.map((p) => ({ billing_interval: p.billing_interval, interval_count: p.interval_count, unit_amount: p.unit_amount })) }
+      : { unit_amount: active[0]!.unit_amount, validity_days: active[0]!.validity_days }
+  await call(ADM, `/v1/plans/${id}`, {
     token: admin,
     idem: true,
-    body: { expected_row_version: num(detail, 'row_version') },
+    method: 'PUT',
+    body: {
+      expected_row_version: num(d, 'row_version'),
+      name: d.name,
+      description: d.description,
+      visibility: d.visibility,
+      visible_group_ids: d.visible_group_ids,
+      allow_new_purchase: d.allow_new_purchase,
+      allow_renewal: d.allow_renewal,
+      allow_upgrade: d.allow_upgrade,
+      recommended: d.recommended,
+      reset: d.reset,
+      traffic_bytes: d.traffic_bytes,
+      max_devices: d.max_devices,
+      throttle_kbps: d.throttle_kbps,
+      ...priceKeys,
+      pool_ids: d.pool_ids,
+      boosts: d.boosts,
+      publish: true,
+      update_existing: false,
+    },
   })
 }
 

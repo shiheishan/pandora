@@ -1,7 +1,8 @@
 package service
 
-// 后台套餐的读与分块写：列表、详情、新建（一个事务建成套餐 + 草稿版本 + 线路 + 价格 + 可选发布）、
-// 基本信息、销售、归档。流量重置在 reset.go，价格在 prices.go，用量与发布在 versions.go，线路在 plan_pools.go。
+// 后台套餐的读与写：列表、详情、新建（一个事务建成套餐 + 草稿版本 + 线路 + 价格 + 可选发布）、基本信息、销售。
+// 详情页一次保存在 plan_save.go，按块调各 *Tx：流量重置在 reset.go，价格在 prices.go，用量与发布在 versions.go，
+// 线路在 plan_pools.go，加油包在 boosts.go。
 
 import (
 	"context"
@@ -325,41 +326,24 @@ func (s *Service) CreatePlan(ctx context.Context, in PlanCreate) (PlanDetail, er
 	return s.GetPlan(ctx, planID)
 }
 
-// UpdateBasic 改名称与说明（代码不改），以套餐 row_version 做乐观锁。
-func (s *Service) UpdateBasic(ctx context.Context, planID uuid.UUID, in BasicUpdate) (PlanDetail, error) {
-	if err := checkExpected(in.ExpectedRowVersion); err != nil {
-		return PlanDetail{}, err
-	}
-	fields := map[string]string{}
-	prepareBasic(&in.Name, &in.Description, fields)
-	if err := invalid(fields); err != nil {
-		return PlanDetail{}, err
-	}
-	err := s.tx.Do(ctx, func(ctx context.Context) error {
-		cur, err := s.lockEditablePlan(ctx, planID, in.ExpectedRowVersion)
-		if err != nil {
-			return err
-		}
-		ok, err := s.repo.UpdatePlanBasic(ctx, planID, in.ExpectedRowVersion, in.Name, in.Description)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return rowConflict("套餐", cur.RowVersion)
-		}
-		s.catalogChanged(ctx, rtTablePlans, realtime.OpUpdate, planID)
-		return s.writeAudit(ctx, ActionPlanUpdate, ResourcePlan, planID, map[string]any{
-			"before": map[string]any{"name": cur.Name, "row_version": cur.RowVersion},
-			"after":  map[string]any{"name": in.Name, "row_version": in.ExpectedRowVersion + 1},
-		})
-	})
+// basicTx 在调用方事务里改名称与说明（代码不改）；输入已校验、套餐已锁，返回推进后的 row_version。
+func (s *Service) basicTx(ctx context.Context, cur model.Plan, expected int64, name string, desc *string) (int64, error) {
+	ok, err := s.repo.UpdatePlanBasic(ctx, cur.ID, expected, name, desc)
 	if err != nil {
-		return PlanDetail{}, catalogErr(err)
+		return 0, err
 	}
-	return s.GetPlan(ctx, planID)
+	if !ok {
+		return 0, rowConflict("套餐", expected)
+	}
+	s.catalogChanged(ctx, rtTablePlans, realtime.OpUpdate, cur.ID)
+	return expected + 1, s.writeAudit(ctx, ActionPlanUpdate, ResourcePlan, cur.ID, map[string]any{
+		"before": map[string]any{"name": cur.Name, "row_version": expected},
+		"after":  map[string]any{"name": name, "row_version": expected + 1},
+	})
 }
 
 // UpdateSales 改销售设置（可见范围、新购、续费、变更、推荐），以套餐 row_version 做乐观锁。
+// 列表行内的新购 / 续费开关走这里；详情页的整张表单走 SavePlan。
 func (s *Service) UpdateSales(ctx context.Context, planID uuid.UUID, in SalesUpdate) (PlanDetail, error) {
 	if err := checkExpected(in.ExpectedRowVersion); err != nil {
 		return PlanDetail{}, err
@@ -374,45 +358,55 @@ func (s *Service) UpdateSales(ctx context.Context, planID uuid.UUID, in SalesUpd
 		if err := invalid(fields); err != nil {
 			return err
 		}
-		ok, err := s.repo.UpdatePlanSales(ctx, planID, in.ExpectedRowVersion, &model.Plan{
-			Visibility:       in.Sales.Visibility,
-			AllowNewPurchase: in.Sales.AllowNewPurchase,
-			AllowRenewal:     in.Sales.AllowRenewal,
-			AllowUpgrade:     in.Sales.AllowUpgrade,
-			Recommended:      in.Sales.Recommended,
-		})
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return rowConflict("套餐", cur.RowVersion)
-		}
-		groups := in.Sales.VisibleGroupIDs
-		if in.Sales.Visibility != VisibilityGroup {
-			groups = []uuid.UUID{}
-		}
-		if err := s.repo.SetVisibleGroups(ctx, planID, groups); err != nil {
-			if errors.Is(err, repo.ErrForeignKey) {
-				return errs.Invalid(map[string]string{"visible_group_ids": "用户组不存在"})
-			}
-			return err
-		}
-		s.catalogChanged(ctx, rtTablePlans, realtime.OpUpdate, planID)
-		return s.writeAudit(ctx, ActionPlanSales, ResourcePlan, planID, map[string]any{
-			"before": map[string]any{
-				"visibility": cur.Visibility, "allow_new_purchase": cur.AllowNewPurchase,
-				"allow_renewal": cur.AllowRenewal, "allow_upgrade": cur.AllowUpgrade,
-				"recommended": cur.Recommended, "row_version": cur.RowVersion,
-			},
-			"after": map[string]any{
-				"visibility": in.Sales.Visibility, "allow_new_purchase": in.Sales.AllowNewPurchase,
-				"allow_renewal": in.Sales.AllowRenewal, "allow_upgrade": in.Sales.AllowUpgrade,
-				"recommended": in.Sales.Recommended, "row_version": in.ExpectedRowVersion + 1,
-			},
-		})
+		_, err = s.salesTx(ctx, cur, in.ExpectedRowVersion, in.Sales)
+		return err
 	})
 	if err != nil {
 		return PlanDetail{}, catalogErr(err)
 	}
 	return s.GetPlan(ctx, planID)
+}
+
+// salesTx 在调用方事务里改销售设置；输入已校验、套餐已锁，返回推进后的 row_version。
+func (s *Service) salesTx(ctx context.Context, cur model.Plan, expected int64, sales SalesInput) (int64, error) {
+	ok, err := s.repo.UpdatePlanSales(ctx, cur.ID, expected, &model.Plan{
+		Visibility:       sales.Visibility,
+		AllowNewPurchase: sales.AllowNewPurchase,
+		AllowRenewal:     sales.AllowRenewal,
+		AllowUpgrade:     sales.AllowUpgrade,
+		Recommended:      sales.Recommended,
+	})
+	if err != nil {
+		return 0, err
+	}
+	if !ok {
+		return 0, rowConflict("套餐", expected)
+	}
+	if err := s.repo.SetVisibleGroups(ctx, cur.ID, salesGroups(sales)); err != nil {
+		if errors.Is(err, repo.ErrForeignKey) {
+			return 0, errs.Invalid(map[string]string{"visible_group_ids": "用户组不存在"})
+		}
+		return 0, err
+	}
+	s.catalogChanged(ctx, rtTablePlans, realtime.OpUpdate, cur.ID)
+	return expected + 1, s.writeAudit(ctx, ActionPlanSales, ResourcePlan, cur.ID, map[string]any{
+		"before": map[string]any{
+			"visibility": cur.Visibility, "allow_new_purchase": cur.AllowNewPurchase,
+			"allow_renewal": cur.AllowRenewal, "allow_upgrade": cur.AllowUpgrade,
+			"recommended": cur.Recommended, "row_version": expected,
+		},
+		"after": map[string]any{
+			"visibility": sales.Visibility, "allow_new_purchase": sales.AllowNewPurchase,
+			"allow_renewal": sales.AllowRenewal, "allow_upgrade": sales.AllowUpgrade,
+			"recommended": sales.Recommended, "row_version": expected + 1,
+		},
+	})
+}
+
+// salesGroups 是要落库的可见用户组：只有 visibility = group 时才保留。
+func salesGroups(sales SalesInput) []uuid.UUID {
+	if sales.Visibility != VisibilityGroup || sales.VisibleGroupIDs == nil {
+		return []uuid.UUID{}
+	}
+	return sales.VisibleGroupIDs
 }

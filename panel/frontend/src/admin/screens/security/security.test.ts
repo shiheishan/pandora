@@ -128,6 +128,7 @@ describe('audit log', () => {
     }
     expect(actionLabel('user.login_failed')).toBe('登录失败')
     expect(actionLabel('plan_version.publish')).toBe('发布套餐版本')
+    expect(actionLabel('plan.sync_subscribers')).toBe('同步老用户用量')
     expect(actionLabel('x.unknown')).toBe('x.unknown')
     for (const requiredCode of [
       'user.login',

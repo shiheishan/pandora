@@ -59,6 +59,8 @@ type Service struct {
 	rt    *realtime.Publisher // 实时推送（realtime.go 的 UseRealtime）；nil 时不推
 	// saleNodes 由 node 实现（node_product_reads.go 的 SaleNodes）：独立节点商品要的节点名与能不能卖
 	saleNodes SaleNodes
+	// subSync 由 subscription 实现（plan_save.go 的 SubscriptionSync）：保存时勾「同时更新老用户」当场切版本
+	subSync SubscriptionSync
 }
 
 // New 构造 catalog service。users 一般是 identity service。
@@ -210,6 +212,7 @@ func (s *Service) MissingPorts() []string {
 		{"PoolGuard", s.pools != nil},
 		{"Realtime", s.rt != nil},
 		{"SaleNodes", s.saleNodes != nil},
+		{"SubscriptionSync", s.subSync != nil},
 	} {
 		if !p.ok {
 			out = append(out, p.name)

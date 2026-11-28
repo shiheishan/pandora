@@ -137,7 +137,7 @@ func TestPoolPathIDNotFound(t *testing.T) {
 
 func TestPoolRouteNotRegistered(t *testing.T) {
 	e := newPoolEngine()
-	// POST /plans/:id/pools 已删除（改绑走 catalog 的 PUT /plans/:id/pools）
+	// POST /plans/:id/pools 已删除（改绑走 catalog 的 PUT /plans/:id 整张表单保存）
 	w := doPool(e, http.MethodPost, "/v1/plans/"+uuid.NewString()+"/pools", `{}`)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("POST /plans/:id/pools 期望 404，得到 %d", w.Code)

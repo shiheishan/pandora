@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import type { PlanDetail, PlanRow, PriceRow, VersionRow } from './schemas'
 import {
-  boostBody,
-  boostForm,
   boostProblems,
+  boostRows,
+  canSyncExisting,
+  DETAIL_TABS,
+  editBody,
+  editDirty,
+  editFieldKey,
+  editForm,
+  editProblems,
   GiB,
   KIND_LABELS,
+  savedToast,
   STATUS_FILTER_OPTIONS,
   TIERS,
   TRAFFIC_RESET_OPTIONS,
@@ -13,8 +20,6 @@ import {
   activeTierPrice,
   autoCode,
   basicFacts,
-  basicBody,
-  basicForm,
   basicProblems,
   bytesToGb,
   codeHint,
@@ -22,7 +27,6 @@ import {
   createFieldKey,
   createProblems,
   createdToast,
-  detailTabs,
   draftVersion,
   emptyCreate,
   filterPlans,
@@ -34,26 +38,17 @@ import {
   isStatusFilter,
   kbpsToMbps,
   kindCounts,
-  onceBody,
   onceForm,
   onceProblems,
-  overviewGroups,
-  overviewNotes,
   planBanner,
   parseAmount,
   parseOptionalInt,
   periodLabel,
-  perMonthNote,
   planListView,
   planSubtitle,
   poolBindingWarning,
-  poolsBody,
-  priceListRows,
-  publishCopy,
-  resetBody,
   resetForm,
   resetProblems,
-  rowVersionBody,
   salesBody,
   salesForm,
   salesProblems,
@@ -61,13 +56,10 @@ import {
   throttleLabel,
   tierHint,
   tierOf,
-  tierPriceBody,
   pickPool,
   trafficFieldLabel,
-  usageBody,
   usageForm,
   usageProblems,
-  versionListRows,
 } from './model'
 
 // ---------------------------------------------------------------------------
@@ -329,13 +321,13 @@ describe('planListView', () => {
 // 详情
 // ---------------------------------------------------------------------------
 describe('detail shell', () => {
-  it('narrows tab values and omits prices tab for one-time plans', () => {
-    expect(isDetailTab('prices')).toBe(true)
-    expect(isDetailTab('nope')).toBe(false)
+  it('只认 编辑套餐 / 独立节点商品 两个页签，旧页签地址落回表单', () => {
+    expect(isDetailTab('overview')).toBe(true)
+    expect(isDetailTab('nodes')).toBe(true)
+    expect(isDetailTab('prices')).toBe(false)
+    expect(isDetailTab('versions')).toBe(false)
     expect(isDetailTab(undefined)).toBe(false)
-    expect(detailTabs(planDetail()).map((t) => t.value)).toEqual(['overview', 'prices', 'pools', 'nodes', 'versions'])
-    const once = detailTabs(planDetail({ kind: 'one_time', versions: [version(), version({ id: 'v2', version: 2, status: 'draft' })] }))
-    expect(once.map((t) => t.value)).toEqual(['overview', 'pools', 'nodes', 'versions'])
+    expect(DETAIL_TABS.map((t) => t.value)).toEqual(['overview', 'nodes'])
   })
 
   it('builds subtitle', () => {
@@ -346,184 +338,26 @@ describe('detail shell', () => {
   })
 })
 
-describe('overviewNotes', () => {
-  it('warns about empty lines and no deliverable nodes', () => {
-    expect(overviewNotes(planDetail({ pool_ids: [] }))[0]!.text).toContain('还没有绑定权限组')
-    expect(overviewNotes(planDetail({ pool_ids: [] }))[0]!.action).toEqual({ label: '去权限组', tab: 'pools' })
-    expect(overviewNotes(planDetail({ node_count: 0 }))[0]!.text).toContain('没有可下发的节点')
-    expect(overviewNotes(planDetail({ node_count: 0 }))[0]!.action).toEqual({ label: '去权限组', tab: 'pools' })
-  })
-
-  it('explains closed new purchase per kind', () => {
-    expect(overviewNotes(planDetail({ allow_new_purchase: false }))[0]!.text).toContain('已有订阅照常续费')
-    expect(overviewNotes(planDetail({ kind: 'one_time', allow_new_purchase: false }))[0]!.text).toContain('已买的照常用到期')
-  })
-
-  it('explains draft versions', () => {
-    const draft = version({ id: 'v2', version: 2, status: 'draft', published_at: null })
-    const p = planDetail({ status: 'draft', versions: [draft], version: null })
-    expect(overviewNotes(p)[0]).toMatchObject({ title: '还没上架', tone: 'warn', action: { label: '发布 v2', publish: true } })
-    const live = planDetail({ versions: [version(), draft], draft_version: 2 })
-    expect(overviewNotes(live)[0]).toMatchObject({ title: '有改动待发布 v2', action: { label: '发布 v2', publish: true } })
-    expect(overviewNotes(live)[0]!.text).toContain('老用户下个周期切换')
-    expect(overviewNotes(planDetail({ kind: 'one_time', versions: [version(), draft], draft_version: 2 }))[0]!.text).toContain('已买的不受影响')
-    // 待发布排在权限组提醒前面：改了不发布等于没改
-    const both = planDetail({ pool_ids: [], versions: [version(), draft], draft_version: 2 })
-    expect(overviewNotes(both).map((n) => n.title)).toEqual(['有改动待发布 v2', '还没有绑定权限组'])
-  })
-})
-
-describe('overviewGroups', () => {
-  it('renders usage, reset off, boost off, sales for a subscription', () => {
-    const groups = overviewGroups(planDetail({ description: null, reset: null }))
-    expect(groups.map((g) => g.key)).toEqual(['usage', 'reset', 'boost', 'sales'])
-    expect(groups[0]!.rows[0]).toEqual({ k: '每周期流量', v: '10.0 GB' })
-    expect(groups[0]!.rows[1]).toEqual({ k: '流量清零', v: '随计费周期' })
-    expect(groups[0]!.rows[4]).toEqual({ k: '版本', v: 'v1' })
-    expect(groups[1]!.rows).toEqual([{ k: '状态', v: '未开启', muted: true }])
-    expect(groups[2]!.rows).toEqual([{ k: '状态', v: '未开启', muted: true }])
-    expect(groups[3]!.rows).toEqual([
-      { k: '可见范围', v: '所有人可见' },
-      { k: '新购', v: '允许' },
-      { k: '续费', v: '允许' },
-      { k: '从其他套餐变更', v: '允许' },
-      { k: '推荐标记', v: '无' },
-    ])
-  })
-
-  it('renders reset on, group visibility and draft version note', () => {
-    const p = planDetail({
-      reset: { price: 300, limit: 2 },
-      visibility: 'group',
-      visible_group_ids: ['g1', 'g2'],
-      draft_version: 2,
-      versions: [version(), version({ id: 'v2', version: 2, status: 'draft', published_at: null })],
-    })
-    const groups = overviewGroups(p)
-    const reset = groups.find((g) => g.key === 'reset')!
-    expect(reset.rows).toEqual([
-      { k: '状态', v: '允许用户付费重置' },
-      { k: '每次价格', v: '¥3.00', mono: true },
-      { k: '次数限制', v: '每周期最多 2 次' },
-    ])
-    const sales = groups.find((g) => g.key === 'sales')!
-    expect(sales.rows[0]).toEqual({ k: '可见范围', v: '指定用户组可见 · 2 个用户组' })
-    expect(groups[0]!.rows[4]).toEqual({ k: '版本', v: 'v1 · 待发布 v2' })
-  })
-
-  it('says 每月 and shows the reset kind row for a monthly-reset plan, but no such row for one-time', () => {
-    const p = planDetail({ traffic_reset: 'month', reset: { price: 300, limit: 2 } })
-    const groups = overviewGroups(p)
-    expect(groups[0]!.rows[0]).toEqual({ k: '每月流量', v: '10.0 GB' })
-    expect(groups[0]!.rows[1]).toEqual({ k: '流量清零', v: '每月重置' })
-    expect(groups.find((g) => g.key === 'reset')!.rows[2]).toEqual({ k: '次数限制', v: '每月最多 2 次' })
-    const once = overviewGroups(planDetail({ kind: 'one_time' }))
-    expect(once[0]!.rows.map((r) => r.k)).toEqual(['总流量', '同时在线设备', '限速', '版本'])
-  })
-
-  it('renders the one-time price group last without renewal row in sales', () => {
-    const p = planDetail({ kind: 'one_time', allow_renewal: false, prices: [price({ id: 'o', billing_interval: 'one_time', unit_amount: 9900, validity_days: 90 })] })
-    const groups = overviewGroups(p)
-    expect(groups.find((g) => g.key === 'sales')!.rows.map((r) => r.k)).toEqual(['可见范围', '新购', '从其他套餐变更', '推荐标记'])
-    expect(groups[groups.length - 1]).toEqual({
-      key: 'once',
-      title: '价格与有效期',
-      rows: [
-        { k: '价格', v: '¥99.00', mono: true },
-        { k: '有效期', v: '90 天' },
-        { k: '到期后', v: '不能续费，订阅结束' },
-      ],
-    })
-    const forever = overviewGroups(planDetail({ kind: 'one_time', prices: [price({ id: 'o', billing_interval: 'one_time', unit_amount: 9900 })] }))
-    expect(forever[forever.length - 1]!.rows[1]).toEqual({ k: '有效期', v: '永久' })
-  })
-})
-
 describe('basicFacts', () => {
-  it('subscription with description', () => {
-    expect(basicFacts(planDetail({ description: '说明文字' }))).toEqual([
-      { k: '名称', v: '标准套餐' },
+  it('订阅套餐：代码、类型、流量清零（建好后不能改）、当前版本', () => {
+    expect(basicFacts(planDetail())).toEqual([
       { k: '代码', v: 'standard', mono: true },
-      { k: '说明', v: '说明文字' },
-      { k: '类型', v: '订阅套餐', hint: '按时间算，流量每周期清零' },
+      { k: '类型', v: '订阅套餐', hint: '按时间算' },
+      { k: '流量清零', v: '随计费周期', hint: '建好后不能改' },
+      { k: '当前版本', v: 'v1', mono: true },
     ])
-    expect(basicFacts(planDetail({ traffic_reset: 'month' })).at(-1)).toEqual({ k: '类型', v: '订阅套餐', hint: '按时间算，流量每月清零' })
+    expect(basicFacts(planDetail({ traffic_reset: 'month' }))[2]).toEqual({ k: '流量清零', v: '每月重置', hint: '建好后不能改' })
   })
-  it('one-time without description', () => {
-    expect(basicFacts(planDetail({ kind: 'one_time', description: null }))).toEqual([
-      { k: '名称', v: '标准套餐' },
+  it('一次性套餐没有流量清零；没上架写未上架', () => {
+    expect(basicFacts(planDetail({ kind: 'one_time', status: 'draft', version: null }))).toEqual([
       { k: '代码', v: 'standard', mono: true },
-      { k: '说明', v: '未填写', muted: true },
       { k: '类型', v: '一次性套餐', hint: '按流量算，用完即止' },
+      { k: '当前版本', v: '未上架', mono: false },
     ])
   })
 })
 
-describe('price lists', () => {
-  it('lists live prices first by tier then archived by created_at desc', () => {
-    const p = planDetail({
-      prices: [
-        price({ id: 'a1', status: 'archived', created_at: '2026-01-01T00:00:00' }),
-        price({ id: 'y', billing_interval: 'year', interval_count: 1, unit_amount: 25800 }),
-        price({ id: 'a2', status: 'archived', created_at: '2026-02-01T00:00:00' }),
-      ],
-    })
-    expect(priceListRows(p).map((r) => r.id)).toEqual(['y', 'a2', 'a1'])
-    expect(priceListRows(p)[0]).toEqual({
-      id: 'y',
-      label: '每年',
-      amount: '¥258.00',
-      unitAmount: 25800,
-      active: true,
-      tier: 'year:1',
-      status: { label: '在售', tone: 'ok' },
-      note: '折合每月 ¥21.50',
-      restorable: false,
-    })
-  })
-
-  it('marks archived prices as replaced or restorable depending on whether active price exists', () => {
-    const p = planDetail({
-      prices: [
-        price({ id: 'm-live', billing_interval: 'month', interval_count: 1, unit_amount: 3000, status: 'active', created_at: '2026-03-01T00:00:00' }),
-        price({ id: 'm-old', billing_interval: 'month', interval_count: 1, unit_amount: 2500, status: 'archived', created_at: '2026-01-01T00:00:00' }),
-        price({ id: 'y-old2', billing_interval: 'year', interval_count: 1, unit_amount: 26000, status: 'archived', created_at: '2026-02-01T00:00:00' }),
-        price({ id: 'y-old1', billing_interval: 'year', interval_count: 1, unit_amount: 24000, status: 'archived', created_at: '2026-01-15T00:00:00' }),
-      ],
-    })
-    const rows = priceListRows(p)
-    expect(rows.map((r) => r.id)).toEqual(['m-live', 'y-old2', 'y-old1', 'm-old'])
-
-    const mOld = rows.find((r) => r.id === 'm-old')!
-    expect(mOld.status.label).toBe('已停售')
-    expect(mOld.status.tone).toBe('neutral')
-    expect(mOld.note).toBe('已换成新价')
-    expect(mOld.restorable).toBe(false)
-    expect(mOld.unitAmount).toBe(2500)
-
-    const yOld2 = rows.find((r) => r.id === 'y-old2')!
-    expect(yOld2.status.label).toBe('已停售')
-    expect(yOld2.status.tone).toBe('neutral')
-    expect(yOld2.note).toBe('')
-    expect(yOld2.restorable).toBe(true)
-    expect(yOld2.unitAmount).toBe(26000)
-
-    const yOld1 = rows.find((r) => r.id === 'y-old1')!
-    expect(yOld1.status.label).toBe('已停售')
-    expect(yOld1.status.tone).toBe('neutral')
-    expect(yOld1.note).toBe('')
-    expect(yOld1.restorable).toBe(false)
-    expect(yOld1.unitAmount).toBe(24000)
-  })
-
-  it('computes perMonthNote', () => {
-    expect(perMonthNote(45000, 12, 4500)).toBe('折合每月 ¥37.50，省 17%')
-    expect(perMonthNote(25800, 12, null)).toBe('折合每月 ¥21.50')
-    expect(perMonthNote(4500, 1, 4500)).toBe('')
-    expect(perMonthNote(30000, 12, 2500)).toBe('折合每月 ¥25.00')
-    expect(perMonthNote(0, 12, 2500)).toBe('')
-  })
-
+describe('price helpers', () => {
   it('finds the active tier price', () => {
     const p = planDetail({ prices: [price({ id: 'y', billing_interval: 'year', interval_count: 1, unit_amount: 25800 })] })
     expect(activeTierPrice(p, 'year:1')?.id).toBe('y')
@@ -557,45 +391,12 @@ describe('pools', () => {
   })
 })
 
-describe('version list and copies', () => {
-  it('labels draft, current and archived versions', () => {
-    const p = planDetail({
-      version: 2,
-      versions: [
-        version({ id: 'v3', version: 3, status: 'draft', published_at: null, created_at: '2026-03-01T08:00:00', traffic_bytes: null, max_devices: null, throttle_kbps: 2000 }),
-        version({ id: 'v2', version: 2, status: 'published', published_at: '2026-02-05T10:00:00' }),
-        version({ id: 'v1', version: 1, status: 'published', published_at: null, created_at: '2026-01-02T12:00:00' }),
-      ],
-    })
-    const rows = versionListRows(p)
-    expect(rows.map((r) => r.label)).toEqual(['待发布', '当前', '历史'])
-    expect(rows.map((r) => r.tone)).toEqual(['warn', 'ok', 'neutral'])
-    expect(rows[0]).toMatchObject({ at: '2026-03-01', summary: '不限流量 · 设备不限 · 限速 2 Mbps', isDraft: true, by: 'admin@example.com' })
-    expect(rows[2]!.at).toBe('2026-01-02')
-    expect(rows[1]!.summary).toBe('10.0 GB / 周期 · 3 台设备')
-  })
-
-  it('builds publish copy', () => {
-    expect(publishCopy(planDetail(), 2)).toEqual({ title: '发布 v2？', body: '发布后新购使用这个版本，订阅老用户在下个周期切换。已发布的版本不能再改。' })
-    const once = publishCopy(planDetail({ kind: 'one_time' }), 1)
-    expect(once.body).toBe('发布后新购使用这个版本，已买的老用户不受影响。已发布的版本不能再改。')
-    const first = publishCopy(planDetail({ status: 'draft', version: null }), 1)
-    expect(first.body.startsWith('首个版本发布后套餐开始售卖。')).toBe(true)
-  })
-})
-
 // ---------------------------------------------------------------------------
-// 表单 + 校验 + 请求体
+// 表单各块的校验
 // ---------------------------------------------------------------------------
 describe('basic', () => {
-  it('round-trips the form', () => {
-    const p = planDetail({ description: '说明' })
-    expect(basicForm(p)).toEqual({ name: '标准套餐', description: '说明' })
-    expect(basicProblems(basicForm(p))).toEqual({})
-    expect(basicBody({ name: '  新名  ', description: '  ' }, 7)).toEqual({ expected_row_version: 7, name: '新名', description: null })
-  })
-
   it('validates name and description lengths', () => {
+    expect(basicProblems({ name: '标准套餐', description: '' })).toEqual({})
     expect(basicProblems({ name: '', description: '' })).toEqual({ name: '请填写名称，最多 120 个字' })
     expect(basicProblems({ name: 'x'.repeat(121), description: '' })).toEqual({ name: '请填写名称，最多 120 个字' })
     expect(basicProblems({ name: 'ok', description: 'x'.repeat(2001) })).toEqual({ description: '最多 2000 个字' })
@@ -617,21 +418,6 @@ describe('usage', () => {
     expect(usageProblems({ gb: '', devices: '', mbps: 'x' })).toEqual({ throttle_kbps: '填正整数，或留空为不限速' })
     expect(usageProblems({ gb: '1048577', devices: '', mbps: '' })).toEqual({ traffic_bytes: '填正整数，或留空为不限' })
     expect(usageProblems({ gb: '100', devices: '5', mbps: '50' })).toEqual({})
-  })
-
-  it('builds the body with nulls for unlimited', () => {
-    expect(usageBody({ gb: '5', devices: '3', mbps: '20' }, 9)).toEqual({
-      expected_row_version: 9,
-      traffic_bytes: 5 * GiB,
-      max_devices: 3,
-      throttle_kbps: 20000,
-    })
-    expect(usageBody({ gb: '', devices: '', mbps: '' }, 9)).toEqual({
-      expected_row_version: 9,
-      traffic_bytes: null,
-      max_devices: null,
-      throttle_kbps: null,
-    })
   })
 })
 
@@ -670,11 +456,6 @@ describe('reset', () => {
     })
     expect(resetProblems({ on: true, price: '2.5', limit: '10' })).toEqual({})
   })
-
-  it('builds the body', () => {
-    expect(resetBody({ on: true, price: '2.5', limit: '' }, 4)).toEqual({ expected_row_version: 4, enabled: true, price: 250, limit: null })
-    expect(resetBody({ on: false, price: '', limit: '' }, 4)).toEqual({ expected_row_version: 4, enabled: false, price: 0, limit: null })
-  })
 })
 
 describe('once price', () => {
@@ -690,28 +471,150 @@ describe('once price', () => {
     })
     expect(onceProblems({ amount: '9.9', days: '' })).toEqual({})
   })
+})
 
-  it('builds the body', () => {
-    expect(onceBody({ amount: '9.9', days: '' }, 2)).toEqual({ expected_row_version: 2, unit_amount: 990, validity_days: null })
-    expect(onceBody({ amount: '9.9', days: '30' }, 2)).toEqual({ expected_row_version: 2, unit_amount: 990, validity_days: 30 })
+describe('流量加油包档位', () => {
+  it('读出档位（字节换 GB、分换元）', () => {
+    expect(boostRows(planDetail({ boosts: [{ traffic_bytes: 10 * GiB, price: 550 }] }))).toEqual([{ gb: '10', price: '5.5' }])
+    expect(boostRows(planDetail())).toEqual([])
+  })
+
+  it('流量必须是 1–10240 的整数且不重复，价格大于 0 且最多两位小数，最多 6 档', () => {
+    expect(boostProblems([{ gb: '10', price: '5.5' }])).toEqual({})
+    expect(boostProblems([{ gb: '', price: '5' }])['boosts.0.traffic_bytes']).toBeTruthy()
+    expect(boostProblems([{ gb: '10241', price: '5' }])['boosts.0.traffic_bytes']).toBeTruthy()
+    expect(boostProblems([{ gb: '10', price: '0' }])['boosts.0.price']).toBeTruthy()
+    expect(boostProblems([{ gb: '10', price: '5.123' }])['boosts.0.price']).toBeTruthy()
+    expect(boostProblems([{ gb: '10', price: '5' }, { gb: '10', price: '6' }])['boosts.1.traffic_bytes']).toBeTruthy()
+    const seven = Array.from({ length: 7 }, (_, i) => ({ gb: String(i + 1), price: '1' }))
+    expect(boostProblems(seven).boosts).toBeTruthy()
   })
 })
 
-describe('tier price and simple bodies', () => {
-  it('sends one tier change', () => {
-    expect(tierPriceBody(5, 'month:3', 7000)).toEqual({
-      expected_row_version: 5,
-      prices: [{ billing_interval: 'month', interval_count: 3, unit_amount: 7000 }],
-    })
-    expect(tierPriceBody(5, 'year:1', null)).toEqual({
-      expected_row_version: 5,
-      prices: [{ billing_interval: 'year', interval_count: 1, unit_amount: null }],
+// ---------------------------------------------------------------------------
+// 整张表单：PUT v1/plans/:id
+// ---------------------------------------------------------------------------
+describe('editForm / editDirty', () => {
+  it('从套餐读出整张表单，六档里没卖的是空串', () => {
+    const f = editForm(planDetail({ description: '说明', boosts: [{ traffic_bytes: 5 * GiB, price: 300 }] }))
+    expect(f.name).toBe('标准套餐')
+    expect(f.description).toBe('说明')
+    expect(f.tiers).toEqual({ 'month:1': '25', 'month:3': '', 'month:6': '', 'year:1': '', 'year:2': '', 'year:3': '' })
+    expect(f.usage).toEqual({ gb: '10', devices: '3', mbps: '' })
+    expect(f.poolIds).toEqual(['pool-a'])
+    expect(f.boosts).toEqual([{ gb: '5', price: '3' }])
+    expect(f.publish).toBe(false)
+    expect(f.updateExisting).toBe(false)
+  })
+
+  it('一次性套餐的六档全空，价格在 once 里', () => {
+    const f = editForm(planDetail({ kind: 'one_time', prices: [price({ id: 'o', billing_interval: 'one_time', unit_amount: 9900, validity_days: 30 })] }))
+    expect(Object.values(f.tiers).every((v) => v === '')).toBe(true)
+    expect(f.once).toEqual({ amount: '99', days: '30' })
+  })
+
+  it('只有内容变了才算改过，两个勾选项不算', () => {
+    const p = planDetail()
+    const f = editForm(p)
+    expect(editDirty(f, p)).toBe(false)
+    expect(editDirty({ ...f, publish: true, updateExisting: true }, p)).toBe(false)
+    expect(editDirty({ ...f, name: '新名字' }, p)).toBe(true)
+    expect(editDirty({ ...f, tiers: { ...f.tiers, 'year:1': '258' } }, p)).toBe(true)
+  })
+
+  it('只有已上架的订阅套餐能同时更新老用户', () => {
+    expect(canSyncExisting(planDetail())).toBe(true)
+    expect(canSyncExisting(planDetail({ status: 'draft' }))).toBe(false)
+    expect(canSyncExisting(planDetail({ kind: 'one_time' }))).toBe(false)
+  })
+})
+
+describe('editProblems', () => {
+  it('订阅套餐：至少一档价格，档位写错标到 tier.<周期>，带上各块的错', () => {
+    const f = editForm(planDetail())
+    expect(editProblems(f, 'subscription')).toEqual({})
+    const empty = { ...f, tiers: { ...f.tiers, 'month:1': '' } }
+    expect(editProblems(empty, 'subscription')).toEqual({ 'tier.month:1': '至少留一个周期的价格' })
+    const bad = { ...f, name: '', tiers: { ...f.tiers, 'year:1': 'abc' }, usage: { ...f.usage, devices: '0' }, boosts: [{ gb: '', price: '1' }] }
+    expect(editProblems(bad, 'subscription')).toEqual({
+      name: '请填写名称，最多 120 个字',
+      'tier.year:1': '填数字，最多两位小数',
+      max_devices: '填正整数，或留空为不限',
+      'boosts.0.traffic_bytes': '填 1–10240 的整数（GB）',
     })
   })
 
-  it('sends pools and row version only', () => {
-    expect(poolsBody(6, ['a', 'b'])).toEqual({ expected_row_version: 6, pool_ids: ['a', 'b'] })
-    expect(rowVersionBody(8)).toEqual({ expected_row_version: 8 })
+  it('一次性套餐只校验价格与天数，不看六档', () => {
+    const f = editForm(planDetail({ kind: 'one_time', prices: [] }))
+    expect(editProblems(f, 'one_time')).toEqual({ unit_amount: '填价格，最多两位小数' })
+    expect(editProblems({ ...f, once: { amount: '9.9', days: '' } }, 'one_time')).toEqual({})
+  })
+})
+
+describe('editBody', () => {
+  it('订阅套餐：六档全发（null = 不卖），用量换算成字节与 kbps，带 row_version', () => {
+    const p = planDetail()
+    const f = { ...editForm(p), usage: { gb: '20', devices: '', mbps: '50' }, reset: { on: true, price: '2.5', limit: '' }, boosts: [{ gb: '10', price: '5.5' }] }
+    expect(editBody(f, p)).toEqual({
+      expected_row_version: 7,
+      visibility: 'public',
+      visible_group_ids: [],
+      allow_new_purchase: true,
+      allow_renewal: true,
+      allow_upgrade: true,
+      recommended: false,
+      name: '标准套餐',
+      description: null,
+      reset: { price: 250, limit: null },
+      traffic_bytes: 20 * GiB,
+      max_devices: null,
+      throttle_kbps: 50000,
+      pool_ids: ['pool-a'],
+      boosts: [{ traffic_bytes: 10 * GiB, price: 550 }],
+      publish: false,
+      update_existing: false,
+      prices: [
+        { billing_interval: 'month', interval_count: 1, unit_amount: 2500 },
+        { billing_interval: 'month', interval_count: 3, unit_amount: null },
+        { billing_interval: 'month', interval_count: 6, unit_amount: null },
+        { billing_interval: 'year', interval_count: 1, unit_amount: null },
+        { billing_interval: 'year', interval_count: 2, unit_amount: null },
+        { billing_interval: 'year', interval_count: 3, unit_amount: null },
+      ],
+    })
+  })
+
+  it('一次性套餐发 unit_amount + validity_days，不发 prices，续费与加油包恒空', () => {
+    const p = planDetail({ kind: 'one_time', prices: [] })
+    const body = editBody({ ...editForm(p), once: { amount: '9.9', days: '30' } }, p)
+    expect(body).toMatchObject({ unit_amount: 990, validity_days: 30, allow_renewal: false, boosts: [] })
+    expect('prices' in body).toBe(false)
+  })
+
+  it('上架只对草稿生效，同时更新老用户只对已上架的订阅套餐生效', () => {
+    const live = planDetail()
+    const both = { ...editForm(live), publish: true, updateExisting: true }
+    expect(editBody(both, live)).toMatchObject({ publish: false, update_existing: true })
+    const draft = planDetail({ status: 'draft', version: null })
+    expect(editBody({ ...editForm(draft), publish: true, updateExisting: true }, draft)).toMatchObject({ publish: true, update_existing: false })
+    const once = planDetail({ kind: 'one_time' })
+    expect(editBody({ ...editForm(once), updateExisting: true }, once)).toMatchObject({ update_existing: false })
+  })
+})
+
+describe('editFieldKey / savedToast', () => {
+  it('prices.<i> 按 TIERS 顺序映射回 tier.<周期>，其它键原样', () => {
+    expect(editFieldKey('prices.0')).toBe('tier.month:1')
+    expect(editFieldKey('prices.3.unit_amount')).toBe('tier.year:1')
+    expect(editFieldKey('prices.9')).toBe('prices.9')
+    expect(editFieldKey('reset.price')).toBe('reset.price')
+  })
+
+  it('保存提示按发出的勾选项和同步份数', () => {
+    expect(savedToast({ publish: true, update_existing: false }, 0)).toBe('已保存并上架')
+    expect(savedToast({ publish: false, update_existing: true }, 3)).toBe('已保存，3 份老用户订阅已换成新用量')
+    expect(savedToast({ publish: false, update_existing: true }, 0)).toBe('已保存，没有需要更新的老用户')
+    expect(savedToast({ publish: false, update_existing: false }, 0)).toBe('已保存')
   })
 })
 
@@ -873,48 +776,18 @@ describe('autoCode', () => {
 })
 
 describe('planBanner', () => {
-  const draft = version({ id: 'v2', version: 2, status: 'draft', published_at: null })
-
   it('在售中：写有效订阅数、新购与续费状态', () => {
     expect(planBanner(planDetail({ active_subscriptions: 13 }))).toEqual({ tone: 'ok', title: '在售中', body: '13 个有效订阅 · 用户端显示 · 新购开放 · 续费开放' })
     expect(planBanner(planDetail({ kind: 'one_time', active_subscriptions: 4 })).body).toBe('4 个有效订阅 · 用户端显示 · 新购开放')
   })
 
-  it('有改动待发布：黄色，下一步是发布', () => {
-    const b = planBanner(planDetail({ versions: [version(), draft], draft_version: 2 }))
-    expect(b).toMatchObject({ tone: 'warn', title: '有改动待发布 v2', action: { label: '发布 v2', publish: true } })
-    expect(b.body).toContain('新买的人现在用的还是旧版本')
+  it('还没上架排最前，提示勾「保存后上架」', () => {
+    expect(planBanner(planDetail({ status: 'draft', version: null, pool_ids: [] }))).toMatchObject({ tone: 'warn', title: '还没上架', body: expect.stringContaining('保存后上架') })
   })
 
-  it('没权限组或没节点：黄色，下一步是去权限组；新购关了只是提醒，仍写在售中', () => {
-    expect(planBanner(planDetail({ pool_ids: [] }))).toMatchObject({ tone: 'warn', title: '还没有绑定权限组', action: { tab: 'pools' } })
+  it('没权限组或没节点：黄色；新购关了只是提醒', () => {
+    expect(planBanner(planDetail({ pool_ids: [] }))).toMatchObject({ tone: 'warn', title: '还没有绑定权限组' })
     expect(planBanner(planDetail({ node_count: 0 })).title).toBe('权限组里没有可下发的节点')
-    expect(planBanner(planDetail({ allow_new_purchase: false }))).toMatchObject({ tone: 'info', title: '已发布，未对外售卖', body: expect.stringContaining('新购已关闭') })
-  })
-})
-
-describe('流量加油包表单', () => {
-  const GIB = 1024 ** 3
-
-  it('读出档位、校验、组请求体（GB 换字节、元换分）', () => {
-    const p = planDetail({ boosts: [{ traffic_bytes: 10 * GIB, price: 550 }] })
-    const f = boostForm(p)
-    expect(f.rows).toEqual([{ gb: '10', price: '5.5' }])
-    expect(boostProblems(f)).toEqual({})
-    expect(boostBody(f, 7)).toEqual({ expected_row_version: 7, boosts: [{ traffic_bytes: 10 * GIB, price: 550 }] })
-  })
-
-  it('流量必须是 1–10240 的整数且不重复，价格大于 0 且最多两位小数，最多 6 档', () => {
-    expect(boostProblems({ rows: [{ gb: '', price: '5' }] })['boosts.0.traffic_bytes']).toBeTruthy()
-    expect(boostProblems({ rows: [{ gb: '10241', price: '5' }] })['boosts.0.traffic_bytes']).toBeTruthy()
-    expect(boostProblems({ rows: [{ gb: '10', price: '0' }] })['boosts.0.price']).toBeTruthy()
-    expect(boostProblems({ rows: [{ gb: '10', price: '5.123' }] })['boosts.0.price']).toBeTruthy()
-    expect(boostProblems({ rows: [{ gb: '10', price: '5' }, { gb: '10', price: '6' }] })['boosts.1.traffic_bytes']).toBeTruthy()
-    const seven = Array.from({ length: 7 }, (_, i) => ({ gb: String(i + 1), price: '1' }))
-    expect(boostProblems({ rows: seven }).boosts).toBeTruthy()
-  })
-
-  it('空档位就是全部关掉', () => {
-    expect(boostBody({ rows: [] }, 3)).toEqual({ expected_row_version: 3, boosts: [] })
+    expect(planBanner(planDetail({ allow_new_purchase: false }))).toMatchObject({ tone: 'info', title: '已上架，未对外售卖', body: expect.stringContaining('新购已关闭') })
   })
 })

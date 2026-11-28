@@ -42,8 +42,8 @@ type fakeSvc struct {
 	reorderIDs []uuid.UUID
 	reorderErr error
 
-	updatePricesIn service.PricesUpdate
-	updateUsageIn  service.UsageUpdate
+	saveIn     service.PlanSave
+	saveSynced int
 }
 
 func (f *fakeSvc) PortalCatalog(_ context.Context, userID *uuid.UUID) ([]service.OfferPlan, error) {
@@ -69,29 +69,13 @@ func (f *fakeSvc) CreatePlan(_ context.Context, in service.PlanCreate) (service.
 	return f.createOut, nil
 }
 
-func (f *fakeSvc) UpdateBasic(context.Context, uuid.UUID, service.BasicUpdate) (service.PlanDetail, error) {
-	panic("UpdateBasic")
-}
 func (f *fakeSvc) DeletePlan(context.Context, uuid.UUID) error { panic("DeletePlan") }
 func (f *fakeSvc) UpdateSales(context.Context, uuid.UUID, service.SalesUpdate) (service.PlanDetail, error) {
 	panic("UpdateSales")
 }
-func (f *fakeSvc) UpdateReset(context.Context, uuid.UUID, service.ResetUpdate) (service.PlanDetail, error) {
-	panic("UpdateReset")
-}
-func (f *fakeSvc) UpdatePrices(_ context.Context, _ uuid.UUID, in service.PricesUpdate) (service.PlanDetail, error) {
-	f.updatePricesIn = in
-	return f.getPlanOut, nil
-}
-func (f *fakeSvc) SetPlanPools(context.Context, uuid.UUID, service.PoolsUpdate) (service.PlanDetail, error) {
-	panic("SetPlanPools")
-}
-func (f *fakeSvc) UpdateUsage(_ context.Context, _ uuid.UUID, in service.UsageUpdate) (service.PlanDetail, error) {
-	f.updateUsageIn = in
-	return f.getPlanOut, nil
-}
-func (f *fakeSvc) PublishVersion(context.Context, uuid.UUID, uuid.UUID, int64) (service.PlanDetail, error) {
-	panic("PublishVersion")
+func (f *fakeSvc) SavePlan(_ context.Context, _ uuid.UUID, in service.PlanSave) (service.SaveResult, error) {
+	f.saveIn = in
+	return service.SaveResult{Detail: f.getPlanOut, Synced: f.saveSynced}, nil
 }
 func (f *fakeSvc) ReorderPlans(_ context.Context, ids []uuid.UUID) error {
 	f.reorderIDs = ids
@@ -257,13 +241,8 @@ func TestRegisteredRoutes(t *testing.T) {
 		"GET /v1/plans/:id",
 		"POST /v1/plans",
 		"PUT /v1/plans/order",
-		"PUT /v1/plans/:id/basic",
 		"PUT /v1/plans/:id/sales",
-		"PUT /v1/plans/:id/reset",
-		"PUT /v1/plans/:id/prices",
-		"PUT /v1/plans/:id/pools",
-		"PUT /v1/plans/:id/usage",
-		"POST /v1/plans/:id/versions/:versionID/publish",
+		"PUT /v1/plans/:id",
 		"GET /v1/node-products",
 		"POST /v1/node-products",
 		"PATCH /v1/node-products/:id",
@@ -277,6 +256,7 @@ func TestRegisteredRoutes(t *testing.T) {
 	forbidden := []string{
 		"/v1/traffic-packs", "/v1/plans/:id/reset-prices",
 		"POST /v1/plans/:id/prices",
+		"/v1/plans/:id/basic", "/v1/plans/:id/usage", "/v1/plans/:id/prices", "/v1/plans/:id/pools", "/v1/plans/:id/boosts", "/v1/plans/:id/reset", "/publish",
 	}
 	for _, bad := range forbidden {
 		for _, r := range admin {
@@ -374,61 +354,65 @@ func TestCreatePlanInvalidPoolIDs(t *testing.T) {
 	}
 }
 
-func TestUpdatePricesMapping(t *testing.T) {
+func TestSavePlanMapping(t *testing.T) {
 	planID := samplePlanDetail().ID
-	f := &fakeSvc{getPlanOut: samplePlanDetail()}
+	f := &fakeSvc{getPlanOut: samplePlanDetail(), saveSynced: 7}
 	e := newAdminEngine(New(f), nil)
-	path := "/v1/plans/" + planID.String() + "/prices"
+	path := "/v1/plans/" + planID.String()
 
-	w := doJSON(e, http.MethodPut, path, `{"expected_row_version":1,"prices":[{"billing_interval":"month","interval_count":1,"unit_amount":null}]}`)
+	w := doJSON(e, http.MethodPut, path, `{"expected_row_version":3,"name":"月付","visibility":"public",
+		"allow_new_purchase":true,"allow_renewal":true,"max_devices":5,"traffic_bytes":null,
+		"prices":[{"billing_interval":"month","interval_count":1,"unit_amount":null},{"billing_interval":"year","interval_count":1,"unit_amount":9900}],
+		"reset":{"price":500,"limit":2},"boosts":[{"traffic_bytes":1073741824,"price":300}],
+		"pool_ids":["`+uuid.NewString()+`"],"update_existing":true}`)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d %s", w.Code, w.Body)
 	}
-	if len(f.updatePricesIn.Tiers) != 1 || f.updatePricesIn.Tiers[0].UnitAmount != nil {
-		t.Fatalf("tiers %+v", f.updatePricesIn.Tiers)
+	in := f.saveIn
+	if in.ExpectedRowVersion != 3 || in.Name != "月付" || !in.UpdateExisting || in.Publish {
+		t.Fatalf("save %+v", in)
+	}
+	if in.Usage.TrafficBytes != nil || in.Usage.MaxDevices == nil || *in.Usage.MaxDevices != 5 {
+		t.Fatalf("usage %+v", in.Usage)
+	}
+	if len(in.Tiers) != 2 || in.Tiers[0].UnitAmount != nil || !in.Tiers[1].UnitAmount.Equal(decimal.RequireFromString("99")) {
+		t.Fatalf("tiers %+v", in.Tiers)
+	}
+	if in.Reset == nil || !in.Reset.Price.Equal(decimal.RequireFromString("5")) || in.Reset.Limit == nil || *in.Reset.Limit != 2 {
+		t.Fatalf("reset %+v", in.Reset)
+	}
+	if len(in.Boosts) != 1 || !in.Boosts[0].Price.Equal(decimal.RequireFromString("3")) || len(in.PoolIDs) != 1 {
+		t.Fatalf("boosts %+v pools %v", in.Boosts, in.PoolIDs)
+	}
+	if !in.Sales.AllowRenewal || in.Sales.Visibility != "public" {
+		t.Fatalf("sales %+v", in.Sales)
+	}
+	var out struct {
+		Synced int `json:"synced_subscriptions"`
+		Plan   struct {
+			ID string `json:"id"`
+		} `json:"plan"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	if out.Synced != 7 || out.Plan.ID != planID.String() {
+		t.Fatalf("body %s", w.Body)
 	}
 
-	f.updatePricesIn = service.PricesUpdate{}
-	w = doJSON(e, http.MethodPut, path, `{"expected_row_version":1,"unit_amount":880,"validity_days":7}`)
+	// 一次性：unit_amount + validity_days；reset 缺省 = 不卖、boosts 缺省 = 空
+	f.saveIn = service.PlanSave{}
+	w = doJSON(e, http.MethodPut, path, `{"expected_row_version":1,"name":"n","unit_amount":880,"validity_days":7,"publish":true}`)
 	if w.Code != http.StatusOK {
-		t.Fatalf("one_time status %d", w.Code)
+		t.Fatalf("one_time status %d %s", w.Code, w.Body)
 	}
-	if f.updatePricesIn.OneTime == nil || !f.updatePricesIn.OneTime.UnitAmount.Equal(decimal.RequireFromString("8.80")) {
-		t.Fatalf("one_time %+v", f.updatePricesIn.OneTime)
+	if f.saveIn.OneTime == nil || !f.saveIn.OneTime.UnitAmount.Equal(decimal.RequireFromString("8.80")) || f.saveIn.Reset != nil || f.saveIn.Boosts == nil || !f.saveIn.Publish {
+		t.Fatalf("one_time %+v", f.saveIn)
 	}
 
-	w = doJSON(e, http.MethodPut, path, `{"expected_row_version":1}`)
-	if w.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("empty prices status %d", w.Code)
-	}
-	var env struct {
-		Error struct {
-			Fields map[string]string `json:"fields"`
-		} `json:"error"`
-	}
-	_ = json.Unmarshal(w.Body.Bytes(), &env)
-	if env.Error.Fields["prices"] == "" {
-		t.Fatalf("fields %v", env.Error.Fields)
-	}
-}
-
-func TestUpdateUsageMapping(t *testing.T) {
-	planID := samplePlanDetail().ID
-	f := &fakeSvc{getPlanOut: samplePlanDetail()}
-	e := newAdminEngine(New(f), nil)
-	w := doJSON(e, http.MethodPut, "/v1/plans/"+planID.String()+"/usage",
-		`{"expected_row_version":3,"traffic_bytes":null,"max_devices":5}`)
-	if w.Code != http.StatusOK {
-		t.Fatalf("status %d %s", w.Code, w.Body)
-	}
-	if f.updateUsageIn.ExpectedRowVersion != 3 {
-		t.Fatalf("rv %d", f.updateUsageIn.ExpectedRowVersion)
-	}
-	if f.updateUsageIn.Usage.TrafficBytes != nil {
-		t.Fatalf("traffic %+v", f.updateUsageIn.Usage.TrafficBytes)
-	}
-	if f.updateUsageIn.Usage.MaxDevices == nil || *f.updateUsageIn.Usage.MaxDevices != 5 {
-		t.Fatalf("devices %+v", f.updateUsageIn.Usage.MaxDevices)
+	// 线路 id 非法：422，不调 service
+	f.saveIn = service.PlanSave{}
+	w = doJSON(e, http.MethodPut, path, `{"expected_row_version":1,"name":"n","pool_ids":["x"]}`)
+	if w.Code != http.StatusUnprocessableEntity || f.saveIn.Name != "" {
+		t.Fatalf("bad pools status %d", w.Code)
 	}
 }
 

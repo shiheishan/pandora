@@ -89,30 +89,6 @@ func (h *Handler) createPlan(c *gin.Context) {
 	httpx.Created(c, createPlanResponse{Plan: plan})
 }
 
-func (h *Handler) updateBasic(c *gin.Context) {
-	planID, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		httpx.Fail(c, errs.New(errs.NotFound))
-		return
-	}
-	var req basicUpdateRequest
-	if err := httpx.BindJSON(c, &req); err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	d, err := h.svc.UpdateBasic(c.Request.Context(), planID, basicUpdateFrom(req))
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	plan, err := h.planDetailResponse(c.Request.Context(), d)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	httpx.OK(c, getPlanResponse{Plan: plan})
-}
-
 func (h *Handler) updateSales(c *gin.Context) {
 	planID, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -130,165 +106,6 @@ func (h *Handler) updateSales(c *gin.Context) {
 		return
 	}
 	d, err := h.svc.UpdateSales(c.Request.Context(), planID, in)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	plan, err := h.planDetailResponse(c.Request.Context(), d)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	httpx.OK(c, getPlanResponse{Plan: plan})
-}
-
-func (h *Handler) updateReset(c *gin.Context) {
-	planID, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		httpx.Fail(c, errs.New(errs.NotFound))
-		return
-	}
-	var req resetUpdateRequest
-	if err := httpx.BindJSON(c, &req); err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	d, err := h.svc.UpdateReset(c.Request.Context(), planID, resetUpdateFrom(req))
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	plan, err := h.planDetailResponse(c.Request.Context(), d)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	httpx.OK(c, getPlanResponse{Plan: plan})
-}
-
-func (h *Handler) updateBoosts(c *gin.Context) {
-	planID, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		httpx.Fail(c, errs.New(errs.NotFound))
-		return
-	}
-	var req boostsUpdateRequest
-	if err := httpx.BindJSON(c, &req); err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	d, err := h.svc.UpdateBoosts(c.Request.Context(), planID, boostsUpdateFrom(req))
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	plan, err := h.planDetailResponse(c.Request.Context(), d)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	httpx.OK(c, getPlanResponse{Plan: plan})
-}
-
-func (h *Handler) updatePrices(c *gin.Context) {
-	planID, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		httpx.Fail(c, errs.New(errs.NotFound))
-		return
-	}
-	var req pricesUpdateRequest
-	if err := httpx.BindJSON(c, &req); err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	in, err := pricesUpdateFrom(req)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	d, err := h.svc.UpdatePrices(c.Request.Context(), planID, in)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	plan, err := h.planDetailResponse(c.Request.Context(), d)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	httpx.OK(c, getPlanResponse{Plan: plan})
-}
-
-func (h *Handler) updatePools(c *gin.Context) {
-	planID, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		httpx.Fail(c, errs.New(errs.NotFound))
-		return
-	}
-	var req poolsUpdateRequest
-	if err := httpx.BindJSON(c, &req); err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	in, err := poolsUpdateFrom(req)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	d, err := h.svc.SetPlanPools(c.Request.Context(), planID, in)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	plan, err := h.planDetailResponse(c.Request.Context(), d)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	httpx.OK(c, getPlanResponse{Plan: plan})
-}
-
-func (h *Handler) updateUsage(c *gin.Context) {
-	planID, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		httpx.Fail(c, errs.New(errs.NotFound))
-		return
-	}
-	var req usageUpdateRequest
-	if err := httpx.BindJSON(c, &req); err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	d, err := h.svc.UpdateUsage(c.Request.Context(), planID, usageUpdateFrom(req))
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	plan, err := h.planDetailResponse(c.Request.Context(), d)
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	httpx.OK(c, getPlanResponse{Plan: plan})
-}
-
-func (h *Handler) publishVersion(c *gin.Context) {
-	planID, err := uuid.Parse(c.Param("id"))
-	if err != nil {
-		httpx.Fail(c, errs.New(errs.NotFound))
-		return
-	}
-	versionID, err := uuid.Parse(c.Param("versionID"))
-	if err != nil {
-		httpx.Fail(c, errs.New(errs.NotFound))
-		return
-	}
-	var req expectedRowVersionRequest
-	if err := httpx.BindJSON(c, &req); err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	d, err := h.svc.PublishVersion(c.Request.Context(), planID, versionID, req.ExpectedRowVersion)
 	if err != nil {
 		httpx.Fail(c, err)
 		return
@@ -340,4 +157,40 @@ func (h *Handler) deletePlan(c *gin.Context) {
 		return
 	}
 	httpx.OK(c, planDeletedResponse{Deleted: true})
+}
+
+// savePlanResponse 是一次保存的回包：保存后的详情，与当场切到新版本的老用户订阅数（没勾同步为 0）。
+type savePlanResponse struct {
+	Plan                planDetailResponse `json:"plan"`
+	SyncedSubscriptions int                `json:"synced_subscriptions"`
+}
+
+// savePlan 详情页一张表单一次保存（service.SavePlan）。
+func (h *Handler) savePlan(c *gin.Context) {
+	planID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		httpx.Fail(c, errs.New(errs.NotFound))
+		return
+	}
+	var req savePlanRequest
+	if err := httpx.BindJSON(c, &req); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	in, err := planSaveFrom(req)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	res, err := h.svc.SavePlan(c.Request.Context(), planID, in)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	plan, err := h.planDetailResponse(c.Request.Context(), res.Detail)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, savePlanResponse{Plan: plan, SyncedSubscriptions: res.Synced})
 }

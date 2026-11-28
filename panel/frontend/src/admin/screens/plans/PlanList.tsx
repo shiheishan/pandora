@@ -6,7 +6,7 @@ import { EmptyArt, PageActions } from '../../kit'
 import { useIntentKey } from '../../actions'
 import { planDeletedSchema, planOrderSchema, planResponseSchema, useInvalidatePlans, usePlans, usePoolOptions, type PlanDetail, type PlanKind, type PlanRow } from './api'
 import { CreateModal } from './CreateModal'
-import { usePlanWrite } from './EditModals'
+import { usePlanWrite } from './write'
 import { useCatalogFailure } from './failure'
 import { canMove, copyForm, flippedSalesBody, lineLabel, movedOrder, pendingNote, priceSummary, rowMenu, switchView, type RowMenuKey, type SwitchKey } from './listActions'
 import {
@@ -126,10 +126,6 @@ export function PlanList(props: {
     switch (key) {
       case 'edit':
         return onOpen(row.id)
-      case 'prices':
-        return onOpen(row.id, row.kind === 'subscription' ? 'prices' : 'overview')
-      case 'pools':
-        return onOpen(row.id, 'pools')
       case 'copy':
         return void copy(row)
       case 'delete':

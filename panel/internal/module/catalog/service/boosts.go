@@ -6,12 +6,12 @@ package service
 import (
 	"context"
 	"fmt"
+	"sort"
 
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
 	"github.com/aegispanel/aegis/internal/module/catalog/model"
-	"github.com/aegispanel/aegis/internal/pkg/realtime"
 )
 
 const (
@@ -48,46 +48,42 @@ func validateBoosts(kind string, boosts []Boost, fields map[string]string) {
 	}
 }
 
-// UpdateBoosts 整体替换套餐的加油包档位（空 = 全部关掉），以套餐 row_version 做乐观锁，立即生效。
-func (s *Service) UpdateBoosts(ctx context.Context, planID uuid.UUID, in BoostsUpdate) (PlanDetail, error) {
-	if err := checkExpected(in.ExpectedRowVersion); err != nil {
-		return PlanDetail{}, err
-	}
-	err := s.tx.Do(ctx, func(ctx context.Context) error {
-		cur, err := s.lockEditablePlan(ctx, planID, in.ExpectedRowVersion)
-		if err != nil {
-			return err
-		}
-		fields := map[string]string{}
-		validateBoosts(cur.Kind, in.Boosts, fields)
-		if err := invalid(fields); err != nil {
-			return err
-		}
-		before, err := s.repo.Boosts(ctx, []uuid.UUID{planID})
-		if err != nil {
-			return err
-		}
-		rows := make([]model.PlanBoost, len(in.Boosts))
-		for i, b := range in.Boosts {
-			rows[i] = model.PlanBoost{TrafficBytes: b.TrafficBytes, Price: b.Price, Sort: i}
-		}
-		if err := s.repo.ReplaceBoosts(ctx, planID, rows); err != nil {
-			return err
-		}
-		newVersion, err := s.bumpPlanRow(ctx, planID, in.ExpectedRowVersion)
-		if err != nil {
-			return err
-		}
-		return s.writeAudit(ctx, ActionPlanBoosts, ResourcePlan, planID, map[string]any{
-			"before": map[string]any{"boosts": boostsAudit(before[planID]), "row_version": cur.RowVersion},
-			"after":  map[string]any{"boosts": boostsAuditOf(in.Boosts), "row_version": newVersion},
-		})
-	})
+// boostsTx 在调用方事务里整体替换套餐的加油包档位（空 = 全部关掉），立即生效；输入已校验、套餐已锁，返回推进后的 row_version。
+func (s *Service) boostsTx(ctx context.Context, cur model.Plan, expected int64, boosts []Boost) (int64, error) {
+	before, err := s.repo.Boosts(ctx, []uuid.UUID{cur.ID})
 	if err != nil {
-		return PlanDetail{}, catalogErr(err)
+		return 0, err
 	}
-	s.catalogChanged(ctx, rtTablePlans, realtime.OpUpdate, planID)
-	return s.GetPlan(ctx, planID)
+	rows := make([]model.PlanBoost, len(boosts))
+	for i, b := range boosts {
+		rows[i] = model.PlanBoost{TrafficBytes: b.TrafficBytes, Price: b.Price, Sort: i}
+	}
+	if err := s.repo.ReplaceBoosts(ctx, cur.ID, rows); err != nil {
+		return 0, err
+	}
+	next, err := s.bumpPlanRow(ctx, cur.ID, expected)
+	if err != nil {
+		return 0, err
+	}
+	return next, s.writeAudit(ctx, ActionPlanBoosts, ResourcePlan, cur.ID, map[string]any{
+		"before": map[string]any{"boosts": boostsAudit(before[cur.ID]), "row_version": expected},
+		"after":  map[string]any{"boosts": boostsAuditOf(boosts), "row_version": next},
+	})
+}
+
+// boostsChanged 判断表单里的档位与现有档位是否不同（都按流量从小到大比，现有档位读出来就是这个顺序）。
+func boostsChanged(before, next []Boost) bool {
+	if len(before) != len(next) {
+		return true
+	}
+	next = append([]Boost(nil), next...)
+	sort.Slice(next, func(i, j int) bool { return next[i].TrafficBytes < next[j].TrafficBytes })
+	for i := range before {
+		if before[i].TrafficBytes != next[i].TrafficBytes || !before[i].Price.Equal(next[i].Price) {
+			return true
+		}
+	}
+	return false
 }
 
 func boostsAudit(rows []model.PlanBoost) []map[string]any {

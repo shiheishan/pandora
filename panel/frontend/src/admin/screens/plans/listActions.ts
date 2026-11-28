@@ -111,7 +111,7 @@ export function pendingNote(row: Pick<PlanRow, 'status' | 'draft_version'>): str
   return row.status === 'draft' ? `还没上架，v${row.draft_version} 待发布` : `有改动待发布 v${row.draft_version}`
 }
 
-export type RowMenuKey = 'edit' | 'prices' | 'pools' | 'copy' | 'delete'
+export type RowMenuKey = 'edit' | 'copy' | 'delete'
 
 export interface RowMenuItem {
   key: RowMenuKey
@@ -119,12 +119,10 @@ export interface RowMenuItem {
   separator?: boolean
 }
 
-/** 行末「⋯」菜单：编辑、改价格、改权限组、复制成新套餐、删除（只有从没用过的能删，后端判） */
+/** 行末「⋯」菜单：编辑（价格、权限组都在详情的一张表单里）、复制成新套餐、删除（只有从没用过的能删，后端判） */
 export function rowMenu(): RowMenuItem[] {
   return [
     { key: 'edit', label: '查看与编辑' },
-    { key: 'prices', label: '改价格' },
-    { key: 'pools', label: '改权限组' },
     { key: 'copy', label: '复制成新套餐', separator: true },
     { key: 'delete', label: '删除套餐…' },
   ]

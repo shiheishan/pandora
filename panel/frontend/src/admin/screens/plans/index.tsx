@@ -5,7 +5,7 @@ import { isDetailTab, isKindFilter, isStatusFilter, type DetailTab } from './mod
 import { PlanDetailPage } from './PlanDetail'
 import { PlanList, type ListState } from './PlanList'
 
-/** 地址：/plans、/plans/<id>、/plans/<id>/<prices|pools|versions>；查询串 kind、status、q */
+/** 地址：/plans、/plans/<id>、/plans/<id>/nodes（旧的 prices、pools、versions 落回表单）；查询串 kind、status、q */
 export default function Plans({ rest }: AdminScreenProps) {
   const location = useHashLocation()
   const kind = location.query.get('kind')

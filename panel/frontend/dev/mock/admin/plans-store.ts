@@ -500,7 +500,7 @@ const maxDescRunes = 2000
 const maxAmountCents = 1_000_000 * 100 // 1,000,000 元 = 100,000,000 分
 
 const isSubTier = (interval: string, count: number) =>
-  (interval === 'month' && [1, 3, 6].includes(count)) || (interval === 'year' && count === 1)
+  (interval === 'month' && [1, 3, 6].includes(count)) || (interval === 'year' && [1, 2, 3].includes(count))
 
 const tierKey = (interval: string, count: number) => `${interval}/${count}`
 
