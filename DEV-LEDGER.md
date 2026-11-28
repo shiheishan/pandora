@@ -17,7 +17,7 @@
 - **现状发现**：三台旧阿里机 11-26 17:00 起已离线（过期），对应三条链式线路这两天其实不通，所以没有改前基线可比。
 - **做法**：每台给原逻辑服务器发安装令牌（不带 join＝重新接入），新机装 pdnd 顶替主实例，旧机身份随之作废；新机在线且配置 1/1 已应用后调 `POST /servers/:id/cutover` 把名下两个节点（在役链路 SS、已停用 mieru 落地）地址切到新 IP，再 PATCH 服务器 `public_ipv4`（链路节点地址取自它）。马来西亚：新建服务器 → 复制「菲律宾极速01」落地节点改名、绑 911、国家 MY → 加入「极速链式测试」组（成员 30，自动建链路节点 211，服务器自动转就绪）。
 - **验收**：门户测试账号的真实 Clash 订阅、本机临时 mihomo 逐条测，四条线出口 IP 都是各自新机；首字节 0.89–1.11s，10MB 单流约 19–32 Mbps。
-- **插曲**：菲律宾新机 IP 被面板机 fail2ban `panel-auth`（同机其它机场面板的登录日志触发，13:43 封）拒连，pdnd 接入报 connection refused；只解封了这一个 IP。推测是该 IP 前任使用者留下的。**未验证 / 风险**：节点 IP 若再被这个 jail 封，节点会掉线；要不要把节点机 IP 加进 ignoreip 待用户定。回滚：同一切换接口把地址切回（旧机已死，实际无回滚意义）。
+- **插曲**：菲律宾新机 IP 被面板机 fail2ban `panel-auth`（同机其它机场面板的登录日志触发，13:43 封）拒连，pdnd 接入报 connection refused；只解封了这一个 IP。推测是该 IP 前任使用者留下的。**未验证 / 风险**：节点 IP 若再被这个 jail 封，节点会掉线；用户定暂不加 ignoreip，再被封时按 IP 解封。回滚：同一切换接口把地址切回（旧机已死，实际无回滚意义）。
 
 ## 2026-11-28 遥测删前归档 + 重建膨胀索引（运维，无代码；用户「定遥测保留天数」「保证不损失信息」「重建索引+删前归档」）
 - 决定：保留天数不改（原始遥测仍 31 天、小时汇总 400 天），改为删之前归档。`retention:node` 每天 03:44 UTC 删 `node_traffic_reports`（received_at）、`node_metrics`（recorded_at）、`node_alive_ips`（last_seen_at）31 天前的行；新定时器 `pandora-telemetry-archive.timer` 每天 02:30 UTC 把满 29 天的每个 UTC 日按表导出 CSV → zstd → age（与库备份同一收件人），放 `<AT-PANEL>:/var/backups/pandora-telemetry/<表>/<日>.csv.zst.age`（另有 .sha256、`manifest.tsv`）。导出前后行数一致、解密回读按 CSV 计数一致才落盘，已有文件跳过；补导出用 `--from YYYY-MM-DD`。脚本在维护者资产库，不进产品仓库。
