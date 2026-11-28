@@ -87,6 +87,39 @@ func TestFakeNodesShapeAndDeterminism(t *testing.T) {
 }
 
 // 真地址与真密钥在任何格式的输出里都不出现；格式照旧能渲染出线路（假线路与真线路一样「写得出来」）。
+func TestFakeRealityPublicKeyUsesRawURLBase64(t *testing.T) {
+	orig := strings.Repeat("A", 43)
+	got := fakeLike("insider/synthetic-diagnostic", "public_key", orig)
+	if len(got) != 43 {
+		t.Fatalf("REALITY 假公钥长度 = %d，想要 43", len(got))
+	}
+	if strings.ContainsAny(got, "+/=") {
+		t.Fatalf("REALITY 假公钥不是无填充 Base64URL：%q", got)
+	}
+}
+
+func TestFakeCertificateFingerprintStaysHex(t *testing.T) {
+	orig := strings.Repeat("ab", 32)
+	got := fakeLike("insider/synthetic-diagnostic", "cert_fingerprint", orig)
+	if len(got) != len(orig) {
+		t.Fatalf("假证书指纹长度 = %d，想要 %d", len(got), len(orig))
+	}
+	if !isHex(got) {
+		t.Fatalf("假证书指纹不是十六进制：%q", got)
+	}
+}
+
+func TestFakeRealityShortIDStaysHex(t *testing.T) {
+	orig := "0a1b2c3d4e5f6071"
+	got := fakeLike("insider/synthetic-diagnostic", "short_id", orig)
+	if len(got) != len(orig) {
+		t.Fatalf("REALITY 假 short ID 长度 = %d，想要 %d", len(got), len(orig))
+	}
+	if !isHex(got) {
+		t.Fatalf("REALITY 假 short ID 不是十六进制：%q", got)
+	}
+}
+
 func TestFakeNodesLeakNothingInAnyFormat(t *testing.T) {
 	nodes := loadNodes(t)
 	secrets := collectSecrets(nodes)

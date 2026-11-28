@@ -229,6 +229,22 @@ func fakeLike(seed, key, orig string) string {
 	if orig == "" {
 		return orig
 	}
+	// REALITY 公钥的字段语义固定要求 32 字节、无填充 Base64URL；不能从原串猜字母表。
+	// 只含字母数字的原公钥同时符合 RawStdEncoding 与 RawURLEncoding，按前者重编码假字节会生成客户端拒绝的 + 或 /。
+	lk := strings.ToLower(key)
+	if lk == "public_key" {
+		if raw, err := base64.RawURLEncoding.DecodeString(orig); err == nil && len(raw) == 32 {
+			return base64.RawURLEncoding.EncodeToString(detBytes(len(raw), seed, "secret", key, orig))
+		}
+	}
+	// 证书指纹字段固定是十六进制；64 位十六进制原值也可能被 Base64 解码器接受，不能按探测顺序误判。
+	if (lk == "short_id" || lk == "short_ids" || lk == "cert_fingerprint" || lk == "cert_pin" || lk == "certificate_sha256") && isHex(orig) && len(orig)%2 == 0 {
+		h := hex.EncodeToString(detBytes(len(orig)/2, seed, "secret", key, orig))
+		if orig == strings.ToUpper(orig) && orig != strings.ToLower(orig) {
+			return strings.ToUpper(h)
+		}
+		return h
+	}
 	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.URLEncoding, base64.RawStdEncoding, base64.RawURLEncoding} {
 		if raw, err := enc.DecodeString(orig); err == nil && len(raw) >= 8 && enc.EncodeToString(raw) == orig {
 			return enc.EncodeToString(detBytes(len(raw), seed, "secret", key, orig))
