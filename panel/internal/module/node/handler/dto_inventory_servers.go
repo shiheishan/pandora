@@ -53,6 +53,20 @@ type serverDeleteRequest struct {
 	RowVersion int64 `json:"row_version"`
 }
 
+type serverCutoverNodeRequest struct {
+	ID         uuid.UUID `json:"id"`
+	RowVersion int64     `json:"row_version"`
+	FromHost   string    `json:"from_host"`
+	ToHost     string    `json:"to_host"`
+}
+
+type serverCutoverRequest struct {
+	RowVersion       int64                      `json:"row_version"`
+	TargetInstanceID uuid.UUID                  `json:"target_instance_id"`
+	Reason           string                     `json:"reason"`
+	Nodes            []serverCutoverNodeRequest `json:"nodes"`
+}
+
 // ---------------------------------------------------------------------------
 // 响应
 // ---------------------------------------------------------------------------
@@ -124,6 +138,13 @@ type serversResponse struct {
 type serverDeletedResponse struct {
 	OK bool      `json:"ok"`
 	ID uuid.UUID `json:"id"`
+}
+
+type serverCutoverResponse struct {
+	OK               bool      `json:"ok"`
+	ServerID         uuid.UUID `json:"server_id"`
+	TargetInstanceID uuid.UUID `json:"target_instance_id"`
+	Updated          int       `json:"updated"`
 }
 
 // serverFrom 把 service 的服务器转成响应。

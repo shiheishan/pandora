@@ -79,15 +79,6 @@ func (s *Service) releaseChainLinksOfLanding(ctx context.Context, landingID uuid
 	return s.releaseChainLinks(ctx, members)
 }
 
-// releaseChainLinksOfServer 在删服务器前撤掉落地在这台服务器上的成员的链路（链路节点本身也在这台上）。
-func (s *Service) releaseChainLinksOfServer(ctx context.Context, serverID uuid.UUID) error {
-	members, err := s.repo.ChainLinkedMembersByServer(ctx, serverID)
-	if err != nil {
-		return err
-	}
-	return s.releaseChainLinks(ctx, members)
-}
-
 func (s *Service) releaseChainLinks(ctx context.Context, members []model.ChainMember) error {
 	for _, m := range members {
 		if err := s.repo.SetChainMemberLink(ctx, m.ID, nil, nil); err != nil {

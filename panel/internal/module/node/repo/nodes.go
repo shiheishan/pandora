@@ -4,6 +4,7 @@ package repo
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -212,6 +213,50 @@ func (r *Repo) SetNodeServer(ctx context.Context, id uuid.UUID, expected int64, 
 	return true, nil
 }
 
+// NodeHostCutover 是换机事务里一条已校验的地址更新。
+type NodeHostCutover struct {
+	ID         uuid.UUID `json:"id"`
+	RowVersion int64     `json:"row_version"`
+	FromHost   string    `json:"from_host"`
+	ToHost     string    `json:"to_host"`
+}
+
+// CutoverNodeHosts 一次更新一批节点地址并作废旧机器事实；调用方已按 id 锁住并校验全部节点。
+// 返回实际更新行数，少于输入数表示并发事实已变化，调用方必须回滚整笔事务。
+func (r *Repo) CutoverNodeHosts(ctx context.Context, items []NodeHostCutover) (int64, error) {
+	if len(items) == 0 {
+		return 0, nil
+	}
+	payload, err := json.Marshal(items)
+	if err != nil {
+		return 0, err
+	}
+	res := r.d.Conn(ctx).Exec(`UPDATE nodes AS n SET
+		server_host = x.to_host,
+		runtime_status = NULL, runtime_reason = NULL, runtime_reason_node_id = NULL, runtime_state_at = NULL,
+		cert_identifier = NULL, cert_not_after = NULL, cert_error_code = NULL, cert_error_detail = NULL, cert_next_attempt_at = NULL, cert_state_at = NULL,
+		`+realityClearSQL+`,
+		applied_config_sha256 = NULL, applied_config_at = NULL,
+		apply_failed_sha256 = NULL, apply_failed_reason = NULL, apply_failed_detail = NULL, apply_failed_at = NULL,
+		row_version = n.row_version + 1, updated_at = now()
+	FROM jsonb_to_recordset(?::jsonb) AS x(id uuid, row_version bigint, from_host text, to_host text)
+	WHERE n.id = x.id AND n.row_version = x.row_version AND n.server_host = x.from_host AND n.deleted_at IS NULL`, string(payload))
+	if res.Error != nil {
+		return 0, inventoryErr(res.Error)
+	}
+	if res.RowsAffected != int64(len(items)) {
+		return res.RowsAffected, nil
+	}
+	ids := make([]uuid.UUID, len(items))
+	for i, item := range items {
+		ids[i] = item.ID
+	}
+	if err := r.d.Conn(ctx).Exec(`DELETE FROM server_instance_nodes WHERE node_id IN ?`, ids).Error; err != nil {
+		return 0, err
+	}
+	return res.RowsAffected, nil
+}
+
 // SetNodeSortOrder 改节点的排序键。
 func (r *Repo) SetNodeSortOrder(ctx context.Context, id uuid.UUID, expected int64, sortOrder int) (bool, error) {
 	res := r.d.Conn(ctx).Exec(`UPDATE nodes SET sort_order = ?, row_version = row_version + 1, updated_at = now()
@@ -318,6 +363,14 @@ func (r *Repo) NodeUDPPortClaims(ctx context.Context, serverID uuid.UUID, ports 
 // nodeCountRow 是只取计数的一行。
 type nodeCountRow struct {
 	N int `gorm:"column:n"`
+}
+
+// CountNodesOnServer 数服务器上全部未删除节点；删除服务器时必须为零，避免隐式改写节点。
+func (r *Repo) CountNodesOnServer(ctx context.Context, serverID uuid.UUID) (int, error) {
+	var c nodeCountRow
+	err := r.d.Conn(ctx).Raw(`SELECT count(*)::int AS n FROM nodes
+		WHERE server_id = ? AND deleted_at IS NULL`, serverID).Scan(&c).Error
+	return c.N, err
 }
 
 // CountLiveNodesOnServer 数服务器上未退役、未删除的节点（容量门槛）。

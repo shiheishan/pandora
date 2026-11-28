@@ -43,6 +43,7 @@ import {
 import x from './infra.module.css'
 import { InstallModal } from './InstallModal'
 import { serverBanner } from './serverBanner'
+import { ServerCutoverModal } from './ServerCutoverModal'
 import { ServerInstances } from './ServerInstances'
 import { ServerPeerLoss } from './ServerPeerLoss'
 import { addressLabel, heartbeatLabel, nodeState, protocolLabel, type Tone } from './logic'
@@ -265,6 +266,7 @@ function ServerDetailBody({
   back: { href: string; label: string }
 }) {
   const [editing, setEditing] = useState(false)
+  const [cutover, setCutover] = useState(false)
   const [install, setInstall] = useState<InstallSecret | null>(null)
   const [confirm, setConfirm] = useState<'retire' | 'delete' | null>(null)
   const token = useIssueServerToken(setInstall)
@@ -312,6 +314,11 @@ function ServerDetailBody({
               {s.status === 'draft' && s.enrolled ? (
                 <Button size="sm" variant="secondary" onClick={() => navigate('/nodes/nodes', { query: { new: s.id } })}>
                   新建节点
+                </Button>
+              ) : null}
+              {s.node_count > 0 ? (
+                <Button size="sm" variant="secondary" onClick={() => setCutover(true)}>
+                  更换机器
                 </Button>
               ) : null}
               <Button size="sm" icon={PencilEdit01Icon} onClick={() => setEditing(true)}>
@@ -429,6 +436,8 @@ function ServerDetailBody({
           />
         </div>
       </DetailPage>
+
+      {cutover ? <ServerCutoverModal server={s} nodes={nodes} onClose={() => setCutover(false)} /> : null}
 
       <Modal open={editing} onClose={() => setEditing(false)} size="md" title={`编辑服务器 · ${s.name}`}>
         <ServerDetailEdit server={s} onCancel={() => setEditing(false)} onSaved={() => setEditing(false)} />

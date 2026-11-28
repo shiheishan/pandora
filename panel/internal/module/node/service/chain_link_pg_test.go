@@ -187,8 +187,8 @@ func TestRosterChainLinkPG(t *testing.T) {
 	}
 }
 
-// 落地节点退役、落地所在服务器删除：对应成员的链路节点一起撤，成员留在组里、链路置空。
-func TestChainLinkReleasedWithLandingPG(t *testing.T) {
+// 落地节点退役会撤掉对应链路；服务器还有节点时删除整笔拒绝，不改其余链式成员。
+func TestChainLinkReleasedWithLandingAndServerDeleteHasNoSideEffectsPG(t *testing.T) {
 	e, ctx := newInvEnv(t)
 	srvA := e.readyServer(t, ctx, "落地机甲")
 	e.enroll(t, ctx, srvA.ID)
@@ -226,19 +226,25 @@ func TestChainLinkReleasedWithLandingPG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.DeleteServer(ctx, srvB.ID, retired.RowVersion); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.svc.GetAdminNode(ctx, *m2.LinkNodeID); err == nil {
-		t.Fatal("落地机删除后链路节点应已删除")
+	err = e.svc.DeleteServer(ctx, srvB.ID, retired.RowVersion)
+	_ = invWantCode(t, err, errs.Conflict)
+	if _, err := e.svc.GetAdminNode(ctx, *m2.LinkNodeID); err != nil {
+		t.Fatalf("服务器删除被拒后链路节点应保留：%v", err)
 	}
 	g, err := e.svc.GetChainGroup(ctx, gid)
 	if err != nil || len(g.Members) != 2 {
 		t.Fatalf("成员应留在组里：%+v %v", g.Members, err)
 	}
 	for _, m := range g.Members {
-		if m.LinkNodeID != nil || m.LinkPort != nil {
-			t.Fatalf("链路应置空：%+v", m)
+		switch m.ID {
+		case m1.ID:
+			if m.LinkNodeID != nil || m.LinkPort != nil {
+				t.Fatalf("已退役落地的链路应置空：%+v", m)
+			}
+		case m2.ID:
+			if m.LinkNodeID == nil || *m.LinkNodeID != *m2.LinkNodeID || m.LinkPort == nil || *m.LinkPort != *m2.LinkPort {
+				t.Fatalf("服务器删除被拒后链路应不变：%+v", m)
+			}
 		}
 	}
 }

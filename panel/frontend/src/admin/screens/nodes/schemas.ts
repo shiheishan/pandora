@@ -427,6 +427,12 @@ export const okResponse = z.object({ ok: z.literal(true) })
 export const poolCreated = z.object({ id: uuid })
 
 export const serverDeleted = z.object({ ok: z.literal(true), id: uuid })
+export const serverCutoverResponse = z.object({
+  ok: z.literal(true),
+  server_id: uuid,
+  target_instance_id: uuid,
+  updated: z.number().int(),
+})
 export const globalRoutingSaved = z.object({ ok: z.literal(true), revision: z.string(), affected_nodes: z.number() })
 export const routeGroupUpdated = z.object({ group: routeGroupSchema, affected_nodes: z.number() })
 export const groupRoutingSaved = z.object({ ok: z.literal(true), row_version: z.number(), affected_nodes: z.number() })

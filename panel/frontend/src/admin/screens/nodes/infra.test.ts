@@ -246,17 +246,19 @@ describe('server status', () => {
     expect(nextServerStatuses('retired')).toEqual([])
   })
 
-  it('only deletes drafts and retired servers, and says what happens to nodes', () => {
-    expect(canDeleteServer(server({ status: 'draft' }))).toBe(true)
-    expect(canDeleteServer(server({ status: 'retired' }))).toBe(true)
-    expect(canDeleteServer(server({ status: 'maintenance' }))).toBe(false)
-    expect(deleteServerNotice(server({ node_count: 3 }))).toContain('名下 3 个节点里，在役的退役；草稿和已停用的解除绑定')
+  it('only deletes empty drafts and retired servers, without changing nodes', () => {
+    expect(canDeleteServer(server({ status: 'draft', node_count: 0 }))).toBe(true)
+    expect(canDeleteServer(server({ status: 'retired', node_count: 0 }))).toBe(true)
+    expect(canDeleteServer(server({ status: 'draft', node_count: 1 }))).toBe(false)
+    expect(canDeleteServer(server({ status: 'maintenance', node_count: 0 }))).toBe(false)
+    expect(deleteServerNotice(server({ node_count: 3 }))).toContain('请先使用「更换机器」或改绑功能处理')
     expect(deleteServerNotice(server({ node_count: 0 }))).toContain('名下没有节点')
   })
 
   it('serverDeleteBlock, serverSubtitle, serverNotes and serverNodeLines', () => {
-    expect(serverDeleteBlock(server({ status: 'ready' }))).toBe('只有草稿或已退役的服务器能删除')
-    expect(serverDeleteBlock(server({ status: 'draft' }))).toBeNull()
+    expect(serverDeleteBlock(server({ status: 'ready', node_count: 0 }))).toBe('只有草稿或已退役的服务器能删除')
+    expect(serverDeleteBlock(server({ status: 'draft', node_count: 1 }))).toContain('更换机器')
+    expect(serverDeleteBlock(server({ status: 'draft', node_count: 0 }))).toBeNull()
     expect(serverSubtitle({ region: '香港', public_ipv4: '192.0.2.8', public_ipv6: '2001:db8::8', agent_version: '1.8.2', transport: 'grpc' })).toBe('香港 · 192.0.2.8 · agent 1.8.2 · 经 gRPC')
     expect(serverSubtitle({ region: '香港', public_ipv4: '192.0.2.8', public_ipv6: null, agent_version: '1.8.2', transport: 'websocket' })).toBe('香港 · 192.0.2.8 · agent 1.8.2 · 经 WebSocket')
     expect(serverSubtitle({ region: '东京', public_ipv4: null, public_ipv6: '2001:db8::8', agent_version: null, transport: '' })).toBe('东京 · 2001:db8::8 · 未连接')

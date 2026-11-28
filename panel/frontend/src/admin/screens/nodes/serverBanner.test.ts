@@ -12,6 +12,7 @@ const base = {
   heartbeat_online: true,
   last_heartbeat_at: fresh,
   never_seen_node_count: 0,
+  node_count: 3,
   serving_node_count: 3,
   capacity_nodes: 8,
   agent_version: 'v2026.10.21',
@@ -53,6 +54,7 @@ describe('serverBanner', () => {
 
   it('says all good with the occupancy', () => {
     expect(serverBanner(base, NOW)).toEqual({ tone: 'ok', title: '运行正常', body: '在役 3 / 容量 8 · agent v2026.10.21', action: null })
-    expect(serverBanner({ ...base, status: 'retired' }, NOW)).toMatchObject({ tone: 'neutral', title: '已退役' })
+    expect(serverBanner({ ...base, status: 'retired' }, NOW)).toMatchObject({ tone: 'neutral', title: '已退役', body: expect.stringContaining('先处理名下节点') })
+    expect(serverBanner({ ...base, status: 'retired', node_count: 0 }, NOW)).toMatchObject({ body: expect.stringContaining('可以删除空记录') })
   })
 })
