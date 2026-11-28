@@ -229,8 +229,11 @@ func cleanGaps(gs []Gap) []repo.GapRow {
 	return out
 }
 
+// clip 把节点上报的文本整理成能入库的样子：去掉非法 UTF-8，空字节换成可见的 `\x00`，再截断到 n 字节。
+// 空字节必须处理：入账把整批行编成 JSON 交给 jsonb，PG 的 jsonb 不收 \u0000（22P05），
+// 一个带空字节的目标（用户可控）会让整份上报永远入不了库。换成转义而不是删掉，免得两个不同的目标被并成一条。
 func clip(s string, n int) string {
-	s = strings.ToValidUTF8(s, "")
+	s = strings.ReplaceAll(strings.ToValidUTF8(s, ""), "\x00", `\x00`)
 	if len(s) > n {
 		s = strings.ToValidUTF8(s[:n], "")
 	}

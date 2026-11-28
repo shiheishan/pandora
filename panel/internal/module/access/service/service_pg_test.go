@@ -154,6 +154,28 @@ func TestIngestAccessSkipsInvalidBucketsAndRepairsFixableOnesPG(t *testing.T) {
 	}
 }
 
+// 文本里带空字节（目标域名是用户可控的）：整份照常入账，空字节存成可见的 \x00，
+// 与不带空字节的同名目标分成两行；入口名、缺口原因同样处理。曾经因 jsonb 拒收 \u0000 让整台服务器的留证卡住。
+func TestIngestAccessEscapesNULBytesPG(t *testing.T) {
+	e, ctx, server := newEnv(t)
+	end := e.now.Add(-10 * time.Minute)
+	nul := bucket(7, "203.0.113.9", "ab\x00.test", 1, 0, end)
+	nul.Inbound = "in\x00x"
+	w := window(end, nul, bucket(7, "203.0.113.9", "ab.test", 1, 0, end))
+	w.Gaps = []Gap{{Reason: "q\x00", Lost: 1}}
+	skipped, err := e.svc.IngestAccess(ctx, server, Report{Windows: []Window{w}})
+	if err != nil || skipped != 0 {
+		t.Fatalf("IngestAccess: skipped=%d err=%v", skipped, err)
+	}
+	if n := e.count(t, ctx, `SELECT count(*) FROM access_daily d JOIN access_origins o ON o.id = d.origin_id
+		WHERE o.server_id = ? AND ((d.dst = 'ab\x00.test' AND o.inbound = 'in\x00x') OR (d.dst = 'ab.test' AND o.inbound = 'in-1'))`, server); n != 2 {
+		t.Fatalf("应有两行（转义后的目标与入口名、原目标各一），得 %d", n)
+	}
+	if n := e.count(t, ctx, `SELECT count(*) FROM access_gaps WHERE server_id = ? AND reason = 'q\x00'`, server); n != 1 {
+		t.Fatalf("缺口原因应存成转义，得 %d", n)
+	}
+}
+
 // 整份不合规：窗口时间不对、太旧、太多桶或太多窗口，一律拒收且什么都不写。
 func TestIngestAccessRejectsInvalidReportsPG(t *testing.T) {
 	e, ctx, server := newEnv(t)
