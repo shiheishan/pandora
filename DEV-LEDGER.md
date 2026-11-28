@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-11-28 订阅拉取 ETag/304（已部署 `ec65c98e1`；用户「捡回来做完」，原 11-11 工作树 heuristic-turing 未合入的两笔）
+- 做法：弱 ETag `W/"sha256"` 只对配置正文取（开着信息节点时关掉再渲染一遍取哈希，流量/到期变化不影响命中）；带 If-None-Match 命中回 304 无正文，认证、限流、拉取日志（发送 0 字节）、域名打分照常，Subscription-Userinfo 等头按实时数据下发；Cache-Control 改 `private, no-cache, must-revalidate`。伪装 404、蜜罐不带 ETag；内鬼组假线路按账号固定，ETag 一样稳定。移植时保留了 main 之后加的 PandoraTypes、内鬼组、分销等路径。
+- 门禁：subscription 包真 PG PASS 710 / FAIL 0 / SKIP 0，lint 过；新用例 TestETagMatches、TestSubscribeNotModified、TestPullETagStableAcrossTrafficChanges 均跑到。build.sh 过。
+- 上线：二进制 `f72d421b56e6bc7a`，库 175 不变，无迁移，`DEPLOY_OK`、日志无新 error。验收（门户测试账号，运维标记）：clash.meta、sing-box、target=clash、target=sing-box、Surge、Shadowrocket、v2rayN 七种都 200 且字节数与改前逐个相同，都带 ETag；回传 ETag 得 304、正文 0、带 Subscription-Userinfo；错 ETag 得 200；错令牌 404 无 ETag。
+- 回滚：`pandora.prev` = `fa101a09c46b7fdd`，库同版本，直接换回。未验证：真实客户端（mihomo/sing-box）是否实际发 If-None-Match、带宽是否下降，要过几天看拉取日志发送字节。
+
 ## 2026-11-28 删除从没用过的套餐（已部署 `1857f1928`；用户「月付200g可以删除了…把真实流量同步给套餐吧」「做删除套餐功能」）
 - 做法：迁移 00175 库函数 `purge_plan(uuid)`（SECURITY DEFINER，登记运行角色白名单）：按 pg_constraint 把子表以外所有指向套餐 / 版本 / 价格的外键逐条核对，有引用拒（409「已经被…用过，不能删除」），注册试用套餐也拒；否则物理删除套餐与版本、价格、额度、权益、绑池、可见组、加油包档位。接口 `DELETE /v1/plans/:id`（幂等、审计 `plan.delete` 留删前名称与代码）；后台套餐列表「⋯」加「删除套餐…」确认框。取代 11-03 规则里「产品不加删除套餐」。
 - 门禁：catalog / 迁移 / pkg/db 真 PG PASS 292 / FAIL 0 / SKIP 0，golangci-lint 过；有引用拒删做过红绿（关掉核对后用例变红）；前端 typecheck、vitest 2543 过，eslint 过，knip 仍只报遗留 `TagInput`。build.sh 过（前端现场重建一致）。
