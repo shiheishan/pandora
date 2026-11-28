@@ -21,7 +21,7 @@ paths:
 - 字段说明来自 schema 的 `hints`（回落、证书目录、REALITY 多值等），不在前端写死；`property_types` 的 `list`（REALITY 的 server_name / short_id）按逗号分隔录入，一个值存字符串、多个存数组。zod 里 `property_types` 是闭合枚举，后端加新类型要同步改 `schemas.ts`，否则整份 schema 解析失败。
 - 新建时的默认值来自后端 `default`（`logic.protocolDefaults`）；字段间联动只有一处：`logic.withProtocolDefaults`（VLESS + REALITY + tcp 默认 `xtls-rprx-vision`，离开该组合清掉 Vision）；表单顶部提示在 `protocolNotices`（不加密的 CDN 传输要套 CDN 或 TLS、裸 tcp 会被拒）。
 
-- 节点只有 `serving_status` 一个状态（接口里没有 `status`）。草稿节点用详情页头「上线节点」（activate）一步推到 active 并让服务器就绪（服务器没就绪也能用）；草稿时「启用」置灰并指向「上线」。停用后再恢复用「启用」（要求服务器已就绪）。
+- 节点只有 `serving_status` 一个状态（接口里没有 `status`）。界面只说 在线 / 离线 / 已隐藏 / 已下线（`logic.nodeState`）：draft 与 disabled 都是「已隐藏」，显示一律走 activate（`logic.canActivate`），隐藏转 disabled；retired 叫「已下线」。
 - 节点是否下发给用户直接显示后端的 `delivered_to_users` / `delivery_note`（无池节点不服务任何用户），不要按 `pool_id` 另判；说明是完整句子（多数自带「不下发」），详情右栏原样显示，不加前缀。在下发但说明非空（心跳超时仍下发）时用警示色显示说明，不写「正在下发给用户」。
 - 权限组卡片（`PoolsTab.tsx`）的提示由 `infra.ts` 的 `poolPlanNote` 给：绑了套餐但没有在役节点用警示色（套餐用户拿不到线路），没绑套餐用淡色（独立售卖的节点按授权单独服务）；「新建权限组」「添加服务器」都在 PageActions。
 - 订阅附加设置卡（信息节点、协议前缀、Clash Meta fake-ip 模板开关〔`clash_fake_ip`，2026-11-21，全站一个、缺省关〕、每小时拉取上限）改完即存（2026-11-04，`subscription.ts` 的 `extrasAutoBuild`）；订阅域名与模板不变。

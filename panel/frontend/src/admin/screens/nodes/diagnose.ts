@@ -40,15 +40,13 @@ export function noteHead(note: string): string {
 }
 
 export function diagnose(n: DiagnoseInput, run: RunState | null, cert: CertBadge | null): Diagnosis | null {
-  if (n.serving_status === 'retired' || n.serving_status === 'disabled') return null
+  // 隐藏（草稿或已停用）与退役不诊断：隐藏的节点本来就不下发，横幅单独说
+  if (n.serving_status !== 'active') return null
   const node = (tab: string): DiagnosisAction['path'] => `/nodes/nodes/${n.id}/${tab}`
   const toSettings = (label: string): DiagnosisAction => ({ label, path: node('settings') })
   const toServer = (label: string): DiagnosisAction | null =>
     n.server_id ? { label, path: `/servers/${n.server_id}` } : null
 
-  if (n.serving_status === 'draft') {
-    return { tone: 'info', text: '草稿', detail: '还没上线：配好协议、绑上服务器后上线，才会开始服务用户', action: { label: '去配置', path: node('proto') } }
-  }
   if (!n.server_id) {
     return {
       tone: 'warn',
@@ -103,17 +101,24 @@ export type BannerInput = DiagnoseInput & Pick<NodeRow, 'online_users' | 'pools'
 
 export function bannerOf(n: BannerInput, run: RunState | null, cert: CertBadge | null): Banner {
   if (n.serving_status === 'retired') {
-    return { tone: 'neutral', title: '已退役', body: '不再下发给用户，身份已吊销；历史流量与审计保留，不能恢复。', action: null }
+    return { tone: 'neutral', title: '已下线', body: '所在服务器已删除，节点不再下发；历史流量与审计保留，可以直接删除。', action: null }
   }
-  if (n.serving_status === 'disabled') {
-    return { tone: 'neutral', title: '已停用', body: '不会下发给用户。要恢复服务，点右上角「启用」。', action: null }
+  if (n.serving_status === 'draft' || n.serving_status === 'disabled') {
+    return n.server_id
+      ? { tone: 'neutral', title: '已隐藏', body: '不会下发给用户。要显示，点右上角「显示节点」或打开列表里的开关。', action: null }
+      : {
+          tone: 'neutral',
+          title: '已隐藏，还没绑服务器',
+          body: '先绑定服务器，再点右上角「显示节点」。',
+          action: { label: '去绑定', path: `/nodes/nodes/${n.id}/ops`, query: { bind: '1' } },
+        }
   }
   const d = diagnose(n, run, cert)
   if (d) {
     return {
       tone: d.tone,
       title: d.text,
-      body: n.serving_status === 'draft' ? d.detail : d.detail && d.detail !== d.text ? d.detail : '',
+      body: d.detail && d.detail !== d.text ? d.detail : '',
       action: d.action,
     }
   }

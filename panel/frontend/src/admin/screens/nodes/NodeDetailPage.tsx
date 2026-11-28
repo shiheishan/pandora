@@ -73,7 +73,7 @@ export function NodeDetailPage({ id, tab }: { id: string; tab: DetailTab }) {
       }
       meta={
         <>
-          <StatusDot tone={statusDotTone(state.tone)}>{state.note === '草稿' ? '草稿' : state.label}</StatusDot>
+          <StatusDot tone={statusDotTone(state.tone)}>{state.label}</StatusDot>
           <span className={css.subMono}>{addressLabel(row)}</span>
           <span>{protocolLabel(row.node_type)}</span>
           <span>{row.server_name ?? '未绑定服务器'}</span>

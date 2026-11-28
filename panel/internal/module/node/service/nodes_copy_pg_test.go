@@ -34,7 +34,7 @@ func (e *invEnv) richSource(t *testing.T, ctx context.Context, srvID uuid.UUID, 
 	return n, pool
 }
 
-func TestCopyNodeCarriesConfigAndDropsBinding(t *testing.T) {
+func TestCopyNodeCarriesConfigAndPicksPort(t *testing.T) {
 	e, ctx := newInvEnv(t)
 	srv := e.server(t, ctx, "cp-src")
 	src, pool := e.richSource(t, ctx, srv.ID, "cp-a")
@@ -52,8 +52,10 @@ func TestCopyNodeCarriesConfigAndDropsBinding(t *testing.T) {
 	if got.ServingStatus != NodeDraft {
 		t.Fatalf("复制出来应是草稿，得到 %q", got.ServingStatus)
 	}
-	if got.ServerID != nil || got.ServerHost != nil || got.ServerPort != nil {
-		t.Fatalf("不带服务器、地址、端口：%v %v %v", got.ServerID, got.ServerHost, got.ServerPort)
+	// 照 Xboard：留在原服务器、地址照抄、端口挑源端口往上第一个空的
+	if got.ServerID == nil || *got.ServerID != srv.ID || got.ServerHost == nil || *got.ServerHost != "203.0.113.10" ||
+		got.ServerPort == nil || *got.ServerPort != 22302 {
+		t.Fatalf("应留在原服务器、地址照抄、端口 22302：%v %v %v", got.ServerID, got.ServerHost, got.ServerPort)
 	}
 	if len(got.PoolIDs) != 1 || got.PoolIDs[0] != pool {
 		t.Fatalf("池应一并带上：%v", got.PoolIDs)
@@ -89,8 +91,17 @@ func TestCopyNodeCarriesConfigAndDropsBinding(t *testing.T) {
 	if srcCfg != dstCfg || !strings.Contains(dstCfg, invHy2Secret) {
 		t.Fatalf("协议配置应原样复制\n源：%s\n副：%s", srcCfg, dstCfg)
 	}
-	if listen := invScalar[*string](t, e, ctx, `SELECT listen_l4 FROM nodes WHERE id = ?`, got.ID); listen != nil {
-		t.Fatalf("没有端口就没有监听占位：%v", *listen)
+	if listen := invScalar[*string](t, e, ctx, `SELECT listen_l4 FROM nodes WHERE id = ?`, got.ID); listen == nil || *listen != "udp" {
+		t.Fatalf("绑了端口应有监听占位 udp：%v", listen)
+	}
+
+	// 再复制一次：22302 已被第一份占了，挑 22303
+	again, err := e.svc.CopyNode(ctx, src.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.ServerPort == nil || *again.ServerPort != 22303 {
+		t.Fatalf("第二份应挑 22303：%v", again.ServerPort)
 	}
 
 	// 源节点原封不动
@@ -100,6 +111,24 @@ func TestCopyNodeCarriesConfigAndDropsBinding(t *testing.T) {
 	}
 	if after.RowVersion != src.RowVersion || after.ServerID == nil || *after.ServerID != srv.ID {
 		t.Fatalf("源节点被动了：%+v", after)
+	}
+}
+
+// 源节点没绑服务器时副本也不绑。
+func TestCopyUnboundNodeStaysUnbound(t *testing.T) {
+	e, ctx := newInvEnv(t)
+	src, err := e.svc.CreateNode(ctx, NodeInput{
+		Name: e.name("cp-ub"), NodeType: "shadowsocks", ProtocolConfig: json.RawMessage(invSSConfig),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.svc.CopyNode(ctx, src.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ServerID != nil || got.ServerPort != nil || got.ServingStatus != NodeDraft {
+		t.Fatalf("未绑源节点的副本应不绑、是草稿：%v %v %s", got.ServerID, got.ServerPort, got.ServingStatus)
 	}
 }
 

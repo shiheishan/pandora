@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { rowToggle } from './logic'
 
 describe('行内启用开关', () => {
-  it('在役是开、已停用是关；草稿与退役没有开关', () => {
+  it('在役是开，草稿与已停用都算隐藏、是关；退役没有开关', () => {
     expect(rowToggle({ serving_status: 'active', server_id: 's1' })).toEqual({ on: true, reason: null })
     expect(rowToggle({ serving_status: 'disabled', server_id: 's1' })).toEqual({ on: false, reason: null })
-    expect(rowToggle({ serving_status: 'draft', server_id: 's1' })).toBeNull()
+    expect(rowToggle({ serving_status: 'draft', server_id: 's1' })).toEqual({ on: false, reason: null })
+    expect(rowToggle({ serving_status: 'draft', server_id: null })?.reason).toContain('绑')
     expect(rowToggle({ serving_status: 'retired', server_id: 's1' })).toBeNull()
   })
 
@@ -28,6 +29,6 @@ describe('行末菜单', () => {
     expect(nodeRowEntries({ ...base, node_type: '' }).find((e) => e.key === 'copy')?.reason).toContain('协议')
     expect(nodeRowEntries(base).find((e) => e.key === 'sale')?.label).toBe('允许独立售卖')
     expect(nodeRowEntries({ ...base, allow_standalone_sale: true }).find((e) => e.key === 'sale')?.label).toBe('关闭独立售卖')
-    expect(nodeRowEntries({ ...base, serving_status: 'retired' }).find((e) => e.key === 'sale')?.reason).toContain('退役')
+    expect(nodeRowEntries({ ...base, serving_status: 'retired' }).find((e) => e.key === 'sale')?.reason).toContain('下线')
   })
 })

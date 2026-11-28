@@ -22,7 +22,7 @@ import {
   UPGRADE_BATCH_MAX,
   upgradePickFull,
   quickToggle,
-  SERVER_STATUS,
+  serverStateView,
   serverMeters,
   serverNotes,
   serverNextStep,
@@ -276,7 +276,7 @@ function ServerRow({
   onRemove: () => void
 }) {
   const toggle = quickToggle(s.status)
-  const status = SERVER_STATUS[s.status]
+  const status = serverStateView(s, now)
   const meters = serverMeters(s)
   const allMetersNull = meters.every((m) => m.percent === null)
   const nextStep = serverNextStep(s, now)
@@ -310,7 +310,7 @@ function ServerRow({
             <span className={`${css.mono} ${x.snameText}`}>{s.name}</span>
           </StatusDot>
         </button>
-        {s.status !== 'ready' && <Tag tone={status.tone}>{status.label}</Tag>}
+        {status.label !== '在线' && <Tag tone={status.tone}>{status.label}</Tag>}
         {offer && !upgradeLine ? <Tag tone="info" title={offer}>可升级</Tag> : null}
         {coverage && coverage.label !== '备用通道已配置' ? <Tag tone={coverage.label === '仅 gRPC' ? 'warn' : coverage.label === '备用通道接管中' ? 'info' : 'neutral'} title={coverage.hint}>{coverage.label}</Tag> : null}
         <div className={x.ssub} title={serverSubtitle(s)}>{serverSubtitle(s)}</div>

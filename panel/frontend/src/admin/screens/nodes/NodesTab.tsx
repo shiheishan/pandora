@@ -7,6 +7,7 @@ import { useApi } from '../../../shell/runtime'
 import { BulkAction, BulkBar, EmptyArt, PageActions, useNow } from '../../kit'
 import { Button, Checkbox, Empty, Menu, Pager, QueryView, SearchField, Segmented, Switch, Tag, useToast } from '../../../ui'
 import {
+  activationHint,
   addressLabel,
   batchPlan,
   filterNodes,
@@ -36,16 +37,16 @@ import { NodeCreateWizard } from './NodeForm'
 import css from './nodes.module.css'
 import s from './NodesTab.module.css'
 import { ChainFold } from './ChainMembers'
-import { NODE_PAGE, useChainGroups, useFailure, useIntentKey, useInvalidateNodes, useNodePage, useNodes, useServers } from './queries'
-import { batchStatusResponse, okUpdated, type NodeRow } from './schemas'
+import { NODE_PAGE, useChainGroups, useFailure, useIntentKey, useInvalidateNodes, useNodePage, useNodes } from './queries'
+import { adminNodeSchema, batchStatusResponse, okUpdated, type NodeRow } from './schemas'
 import { NODE_BATCH_EDIT_MAX, trafficPercent, trafficUsageLabel } from './xb'
 
 const FILTERS: ReadonlyArray<{ value: NodeFilter; label: string }> = [
   { value: 'all', label: '全部' },
   { value: 'online', label: '在线' },
   { value: 'offline', label: '离线' },
-  { value: 'disabled', label: '已停用' },
-  { value: 'retired', label: '已退役' },
+  { value: 'disabled', label: '已隐藏' },
+  { value: 'retired', label: '已下线' },
 ]
 
 /** 服务端搜索的防抖：节点超过一页、搜索交给服务端时，停手 300 毫秒再发请求 */
@@ -109,7 +110,6 @@ export function NodesTab() {
   const [batchEditing, setBatchEditing] = useState(false)
 
   const list = useNodes()
-  const servers = useServers()
   const chains = useChainGroups()
   // 链式组的成员落地节点默认折叠进入口节点下面，不再平铺在列表里；「链式落地」开关可以把它们摊开
   const [showLanding, setShowLanding] = useState(false)
@@ -162,7 +162,7 @@ export function NodesTab() {
       batchIntent.reset()
       setPicked(new Set())
       void invalidate()
-      const verb = to === 'active' ? '启用' : '停用'
+      const verb = to === 'active' ? '显示' : '隐藏'
       toast(
         updated ? `已${verb} ${updated} 个节点${skipped ? `，跳过 ${skipped} 个（当前状态不能${verb}${to === 'active' ? '或没绑服务器' : ''}）` : ''}` : `选中的节点当前状态都不能${verb}`,
         updated ? 'ok' : 'danger',
@@ -174,7 +174,7 @@ export function NodesTab() {
     },
   })
 
-  // 行内开关：和批量启停同一个接口，只提交这一个节点；成功后列表刷新，失败回原样
+  // 行内显隐开关：显示走 activate（草稿、已隐藏都能上），隐藏走批量接口的单条；成功后列表刷新，失败回原样
   const toggleIntent = useIntentKey()
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const nodesRef = useRef<NodeRow[]>([])
@@ -187,14 +187,23 @@ export function NodesTab() {
   // 撤销：Toast 里点「撤销」把这个节点再切回去（2026-11-10 第 3 批）；用刷新后列表里的 row_version，别人同时改过就按 409 提示
   const undoToggleRef = useRef<(id: string, to: 'active' | 'disabled') => void>(() => {})
   const toggle = useMutation({
+    // 打开走上线（草稿、隐藏都能上，服务器随之就绪），关上走停用
     mutationFn: ({ row, to }: { row: NodeRow; to: 'active' | 'disabled' }) => {
+      const done = { id: row.id, name: row.name, to, warnings: [] as string[] }
+      if (to === 'active') {
+        const body = { row_version: row.row_version }
+        return api
+          .post(`v1/nodes/${row.id}/activate`, adminNodeSchema, { body, idempotencyKey: toggleIntent.keyFor([row.id, body]) })
+          .then((r) => ({ ...done, warnings: r.warnings ?? [] }))
+      }
       const body = { items: [{ id: row.id, row_version: row.row_version }], serving_status: to }
-      return api.post('v1/nodes/status:batch', batchStatusResponse, { body, idempotencyKey: toggleIntent.keyFor(body) }).then(() => ({ id: row.id, name: row.name, to }))
+      return api.post('v1/nodes/status:batch', batchStatusResponse, { body, idempotencyKey: toggleIntent.keyFor(body) }).then(() => done)
     },
     onMutate: ({ row }) => setTogglingId(row.id),
-    onSuccess: ({ id, name, to }) => {
+    onSuccess: ({ id, name, to, warnings }) => {
       toggleIntent.reset()
-      toast(to === 'active' ? `已启用 ${name}，用户更新订阅后就能用到` : `已停用 ${name}，不再下发给用户`, undefined, {
+      warnings.forEach((w) => toast(activationHint(w)))
+      toast(to === 'active' ? `已显示 ${name}，用户更新订阅后就能用到` : `已隐藏 ${name}，不再下发给用户`, undefined, {
         action: { label: '撤销', onClick: () => undoToggleRef.current(id, to === 'active' ? 'disabled' : 'active') },
       })
     },
@@ -307,10 +316,10 @@ export function NodesTab() {
       {picked.size > 0 && !sorting ? (
         <BulkBar count={picked.size} onClear={() => setPicked(new Set())}>
           <BulkAction busy={batch.isPending && batch.variables === 'active'} onClick={() => batch.mutate('active')}>
-            启用
+            显示
           </BulkAction>
           <BulkAction busy={batch.isPending && batch.variables === 'disabled'} onClick={() => batch.mutate('disabled')}>
-            停用
+            隐藏
           </BulkAction>
           <BulkAction onClick={openBatchEdit}>批量修改</BulkAction>
         </BulkBar>
@@ -407,7 +416,7 @@ export function NodesTab() {
           <span className={`${css.right} ${s.colHideMobile}`}>24h 流量</span>
           <span className={s.colHideMobile}>诊断</span>
           <span className={s.stateCell}>
-            <span className={s.colHideMobile}>启用</span>
+            <span className={s.colHideMobile}>显示</span>
             <span>状态</span>
             <span className={s.colHideMobile} />
           </span>
@@ -422,7 +431,7 @@ export function NodesTab() {
             ) : list.data?.nodes.some((n) => n.serving_status !== 'retired') || filter === 'retired' ? (
               <Empty bare title="没有匹配的节点" description="换个筛选条件或搜索词试试。" />
             ) : (
-              <Empty bare icon={<EmptyArt module="nodes" />} title="还没有节点" description="新建节点，绑到已接入的服务器后上线，就开始服务用户。" />
+              <Empty bare icon={<EmptyArt module="nodes" />} title="还没有节点" description="新建节点，选好已接入的服务器保存，就开始服务用户。" />
             )
           }
         >
@@ -486,10 +495,10 @@ export function NodesTab() {
         }}
         onCreated={(saved) => {
           setCreating(false)
-          const server = saved.server_id ? (servers.data ?? []).find((sv) => sv.id === saved.server_id) : undefined
-          toast(nodeCreatedToast(Boolean(saved.server_id), server, nowDate), 'ok')
+          // 照 Xboard：保存后留在列表，新行就在眼前
+          const msg = nodeCreatedToast(saved)
+          if (msg) toast(msg, 'ok')
           if (preselect) navigate('/nodes/nodes', { replace: true, query: listQueryParams(filter, query, tag) })
-          navigate(`/nodes/nodes/${saved.id}/proto`)
         }}
       />
       {copyTarget && <NodeCopyDialog node={copyTarget} open onClose={() => setCopyTarget(null)} />}
@@ -611,8 +620,8 @@ const NodeLine = memo(function NodeLine({ node: n, run, now, index, picked, sort
             <span className={s.switchCell}>
               {toggleState && (
                 <Switch
-                  aria-label={`${toggleState.on ? '停用' : '启用'} ${n.name}`}
-                  title={toggleState.reason ?? (toggleState.on ? '点一下停用（不再下发给用户）' : '点一下启用')}
+                  aria-label={`${toggleState.on ? '隐藏' : '显示'} ${n.name}`}
+                  title={toggleState.reason ?? (toggleState.on ? '点一下隐藏（不再下发给用户）' : '点一下显示（下发给用户）')}
                   checked={toggleState.on}
                   disabled={toggling || toggleState.reason !== null}
                   onChange={() => onToggle(n.id)}

@@ -329,6 +329,35 @@ const NO_POOL_NOTE = '未划入权限组，不服务任何用户'
 const SERVER_TO_READY = ['draft', 'draining', 'maintenance']
 // 节点还没绑服务器就上线时的文案（activate 与批量改状态同一条）
 const UNBOUND_ACTIVATE = '节点还没有绑定服务器，先在节点详情「身份与操作」里绑定服务器再上线'
+
+// 新建时上线没成的提示开头，逐字同 node/service 的 nodeSavedHiddenPrefix
+const SAVED_HIDDEN_PREFIX = '已保存为隐藏，暂未上线：'
+
+/** 上线前的检查（不含版本号与退役），照 ActivateNode 的顺序；能上线回 null */
+function activateRefusal(n: Node): string | null {
+  if (!n.server_id) return UNBOUND_ACTIVATE
+  if (!protocolReady(n)) return '节点的协议配置还没就绪（协议类型、对外地址、端口），补齐后再上线'
+  const srv = serverById(n.server_id)
+  if (!srv) return '节点所在的服务器已删除，不能上线'
+  if (!serverEnrolled(srv)) return SERVER_NOT_ENROLLED
+  if (srv.status !== 'ready' && !SERVER_TO_READY.includes(srv.status)) return `节点所在的服务器处于「${SERVER_STATUS_LABEL[srv.status] ?? srv.status}」，不能投入服务：把节点换绑到其他服务器后再上线`
+  return null
+}
+
+function applyActivate(n: Node): void {
+  n.serving_status = 'active'
+  serverById(n.server_id!)!.status = 'ready'
+  touch(n)
+}
+
+/** 复制节点的端口：照 copyPort，从原端口 +1 往上挑同一台服务器上没人占的；原节点没绑或没端口回 null（复制出来不绑） */
+function copyPort(src: Node): number | null {
+  if (!src.server_id || src.server_port === null) return null
+  for (let p = src.server_port + 1; p <= 65535; p++) {
+    if (!store.some((x) => !x.deleted && x.serving_status !== 'retired' && x.server_id === src.server_id && x.server_port === p)) return p
+  }
+  return null
+}
 /** 照 Go serverNotEnrolledMsg */
 const SERVER_NOT_ENROLLED = '服务器还没接入：先到「服务器」页签发安装令牌，在机器上用 root 执行安装命令'
 
@@ -418,7 +447,7 @@ function listRow(n: Node) {
     delivery_note: note,
     identity_serial: activeIdentitySeq(srv),
     // 与 service.nodeMovableState 同口径：草稿或已停用能改绑 / 解绑
-    movable: n.serving_status === 'draft' || n.serving_status === 'disabled',
+    movable: n.serving_status !== 'retired',
     created_at: n.created_at,
     node_type: n.node_type,
     server_host: n.server_host,
@@ -738,7 +767,7 @@ export const nodes: MockModule = {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       await ctx.idempotent('node_create', () => {
-        const extra = unknownField(body, ['name', 'server_id', 'node_type', 'server_host', 'server_port', 'protocol_config', 'pool_ids', 'traffic_rate', 'display_name', 'sort_order', 'country_code', ...XB_BODY_KEYS])
+        const extra = unknownField(body, ['name', 'server_id', 'node_type', 'server_host', 'server_port', 'protocol_config', 'pool_ids', 'traffic_rate', 'display_name', 'sort_order', 'country_code', 'activate', ...XB_BODY_KEYS])
         if (extra) return err(400, 'bad_request', `请求体包含未知字段 "${extra}"`)
         const fields = { ...basicErrors(body, true), ...validateProtocol(text(body.node_type), body.protocol_config), ...xbErrors(body) }
         if (Object.keys(fields).length) return invalid(fields)
@@ -762,7 +791,12 @@ export const nodes: MockModule = {
         n.row_version = 1
         applyXB(n.xb, body)
         store.push(n)
-        return { status: 201, body: adminNode(n) }
+        // 照 CreateNodeServing（nodes_serve.go）：activate 为真就紧接着上线；上不了不撤销，留隐藏并把原因放进 warnings
+        if (body.activate !== true) return { status: 201, body: adminNode(n) }
+        const refusal = activateRefusal(n)
+        if (refusal) return { status: 201, body: adminNode(n, [`${SAVED_HIDDEN_PREFIX}${refusal}`]) }
+        applyActivate(n)
+        return { status: 201, body: adminNode(n, activationWarnings(n)) }
       })
     },
     'PATCH /v1/nodes/:id': async (ctx) => {
@@ -801,7 +835,7 @@ export const nodes: MockModule = {
       ctx.send(200, adminNode(n))
     },
     // 复制节点，照 node/service 的 CopyNode（nodes_copy.go）：幂等、无 reauth；只带协议配置、池、倍率、标签、流量上限与时段倍率，
-    // 复制出来是草稿，不带服务器、地址、端口、中转、ECH 与本周期用量；名字留空时自动取「原名 副本」「原名 副本 2」……
+    // 复制出来是草稿（隐藏），留在原服务器与地址，端口从原端口 +1 往上挑这台没人用的（11-28 起）；不带中转、ECH 与本周期用量；名字留空时自动取「原名 副本」「原名 副本 2」……
     'POST /v1/nodes/:id/copy': async (ctx) => {
       const body = await ctx.body()
       if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
@@ -828,8 +862,8 @@ export const nodes: MockModule = {
           name,
           node_type: src.node_type,
           serving_status: 'draft',
-          server_host: null,
-          server_port: null,
+          server_host: src.server_host,
+          server_port: copyPort(src),
           pool_ids: [...src.pool_ids],
           traffic_rate: src.traffic_rate,
           display_name: src.display_name,
@@ -839,7 +873,7 @@ export const nodes: MockModule = {
           sort_order: src.sort_order,
           xb: { ...xbDefaults(), tags: [...src.xb.tags], limit_bytes: src.xb.limit_bytes, reset_day: src.xb.reset_day, schedule: structuredClone(src.xb.schedule) },
         })
-        n.server_id = null
+        n.server_id = n.server_port === null ? null : src.server_id
         n.row_version = 1
         store.push(n)
         return { status: 201, body: adminNode(n) }
@@ -861,7 +895,6 @@ export const nodes: MockModule = {
         if (!n) return notFound('节点不存在')
         if (body.row_version !== n.row_version) return conflict(n)
         if (n.serving_status === 'retired') return err(409, 'conflict', '节点已退役，不能改绑或解绑服务器')
-        if (n.serving_status === 'active') return err(409, 'conflict', '节点在役，先停用再改绑 / 解绑')
         // 端口取请求里的，没给就沿用节点已有的
         const port = int(body.server_port) ?? n.server_port
         if (port === null) return invalid({ server_port: '绑定服务器前要先填端口' })
@@ -892,9 +925,10 @@ export const nodes: MockModule = {
         if (!n) return notFound('节点不存在')
         if (body.row_version !== n.row_version) return conflict(n)
         if (n.serving_status === 'retired') return err(409, 'conflict', '节点已退役，不能改绑或解绑服务器')
-        if (n.serving_status === 'active') return err(409, 'conflict', '节点在役，先停用再改绑 / 解绑')
         // 本来就没绑：200 原样返回，不改版本
         if (!n.server_id) return { status: 200, body: adminNode(n) }
+        // 在役节点解绑后就没地方跑了：先转隐藏（停用）
+        if (n.serving_status === 'active') n.serving_status = 'disabled'
         n.server_id = null
         touch(n)
         return { status: 200, body: adminNode(n) }
@@ -966,15 +1000,9 @@ export const nodes: MockModule = {
         if (n.serving_status === 'active') return { status: 200, body: adminNode(n, activationWarnings(n)) }
         if (body.row_version !== n.row_version) return conflict(n)
         if (n.serving_status === 'retired') return err(409, 'conflict', '节点已退役，不能上线')
-        if (!n.server_id) return err(409, 'conflict', UNBOUND_ACTIVATE, { server_id: UNBOUND_ACTIVATE })
-        if (!protocolReady(n)) return err(409, 'conflict', '节点的协议配置还没就绪（协议类型、对外地址、端口），补齐后再上线')
-        const srv = serverById(n.server_id)
-        if (!srv) return err(409, 'conflict', '节点所在的服务器已删除，不能上线')
-        if (!serverEnrolled(srv)) return err(409, 'conflict', SERVER_NOT_ENROLLED, { server_id: SERVER_NOT_ENROLLED })
-        if (srv.status !== 'ready' && !SERVER_TO_READY.includes(srv.status)) return err(409, 'conflict', `节点所在的服务器处于「${SERVER_STATUS_LABEL[srv.status] ?? srv.status}」，不能投入服务：把节点换绑到其他服务器后再上线`)
-        n.serving_status = 'active'
-        srv.status = 'ready'
-        touch(n)
+        const refusal = activateRefusal(n)
+        if (refusal) return err(409, 'conflict', refusal, refusal === UNBOUND_ACTIVATE || refusal === SERVER_NOT_ENROLLED ? { server_id: refusal } : undefined)
+        applyActivate(n)
         return { status: 200, body: adminNode(n, activationWarnings(n)) }
       })
     },

@@ -24,9 +24,9 @@ describe('diagnose', () => {
     expect(diagnose({ ...healthy, serving_status: 'retired', server_id: null }, null, null)).toBeNull()
   })
 
-  it('points a draft at its protocol page', () => {
-    const d = diagnose({ ...healthy, serving_status: 'draft' }, null, null)
-    expect(d).toMatchObject({ tone: 'info', text: '草稿', action: { path: '/nodes/nodes/n1/proto' } })
+  it('does not diagnose hidden nodes (draft or disabled)', () => {
+    expect(diagnose({ ...healthy, serving_status: 'draft' }, null, null)).toBeNull()
+    expect(diagnose({ ...healthy, serving_status: 'disabled' }, null, null)).toBeNull()
   })
 
   it('sends an unbound node to the bind dialog', () => {
@@ -97,8 +97,8 @@ describe('bannerOf', () => {
   })
 
   it('explains stopped and retired nodes without a diagnosis', () => {
-    expect(bannerOf({ ...full, serving_status: 'disabled' }, null, null)).toMatchObject({ tone: 'neutral', title: '已停用' })
-    expect(bannerOf({ ...full, serving_status: 'retired' }, null, null)).toMatchObject({ tone: 'neutral', title: '已退役', action: null })
+    expect(bannerOf({ ...full, serving_status: 'disabled' }, null, null)).toMatchObject({ tone: 'neutral', title: '已隐藏' })
+    expect(bannerOf({ ...full, serving_status: 'retired' }, null, null)).toMatchObject({ tone: 'neutral', title: '已下线', action: null })
   })
 
   it('carries the diagnosis with the full backend sentence and the next step', () => {
@@ -106,9 +106,11 @@ describe('bannerOf', () => {
     expect(b).toMatchObject({ tone: 'warn', title: '未划入权限组', body: '未划入权限组，不服务任何用户', action: { path: '/nodes/nodes/n1/settings' } })
   })
 
-  it('tells a draft how to go live', () => {
+  it('tells a hidden node how to show, and an unbound one to bind first', () => {
     const b = bannerOf({ ...full, serving_status: 'draft' }, null, null)
-    expect(b.title).toBe('草稿')
-    expect(b.body).toContain('上线')
+    expect(b.title).toBe('已隐藏')
+    expect(b.body).toContain('显示节点')
+    const u = bannerOf({ ...full, serving_status: 'draft', server_id: null }, null, null)
+    expect(u).toMatchObject({ title: '已隐藏，还没绑服务器', action: { path: '/nodes/nodes/n1/ops', query: { bind: '1' } } })
   })
 })

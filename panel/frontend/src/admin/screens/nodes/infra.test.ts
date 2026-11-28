@@ -18,7 +18,7 @@ import {
   poolGroupsLabel,
   poolPlanNote,
   quickToggle,
-  serverDot,
+  serverStateView,
   serverFormFrom,
   serverMeters,
   serverNodeLines,
@@ -221,19 +221,21 @@ describe('schemas', () => {
 })
 
 describe('server status', () => {
-  it('colours the dot from status and heartbeat', () => {
-    expect(serverDot(server())).toBe('ok')
-    expect(serverDot(server({ heartbeat_online: false }))).toBe('danger')
-    expect(serverDot(server({ status: 'draining', heartbeat_online: true }))).toBe('neutral')
+  it('界面只说在线 / 离线 / 未接入，存量已退役另标', () => {
+    expect(serverStateView(server())).toEqual({ label: '在线', tone: 'ok' })
+    expect(serverStateView(server({ heartbeat_online: false }))).toEqual({ label: '离线', tone: 'danger' })
+    expect(serverStateView(server({ enrolled: false }))).toMatchObject({ label: '未接入' })
+    expect(serverStateView(server({ status: 'draining', last_heartbeat_at: null }))).toMatchObject({ label: '离线' })
+    expect(serverStateView(server({ status: 'retired' }))).toMatchObject({ label: '已退役' })
   })
 
-  it('maps the card toggle onto legal edges only', () => {
-    expect(quickToggle('ready')).toMatchObject({ to: 'draining', label: '标记维护' })
+  it('不再有「标记维护」；存量维护中的只留「恢复服务」', () => {
+    expect(quickToggle('ready')).toBeNull()
     expect(quickToggle('draining')).toMatchObject({ to: 'ready', label: '恢复服务' })
     expect(quickToggle('maintenance')).toMatchObject({ to: 'ready' })
     expect(quickToggle('draft')).toBeNull()
     expect(quickToggle('retired')).toBeNull()
-    for (const from of ['ready', 'draining', 'maintenance'] as const) expect(nextServerStatuses(from)).toContain(quickToggle(from)!.to)
+    for (const from of ['draining', 'maintenance'] as const) expect(nextServerStatuses(from)).toContain(quickToggle(from)!.to)
   })
 
   it('状态边表与后端 serverStatusTransitions 逐边一致', () => {
@@ -318,38 +320,26 @@ describe('new-node hints by server link', () => {
   })
 
   it('wizardServerHint matches each link', () => {
-    expect(wizardServerHint(undefined, now)).toBe('创建后在节点详情右上角点「上线」')
+    expect(wizardServerHint(undefined, now)).toBe('保存后尝试直接显示；显示不了会存为隐藏并说明原因')
     expect(wizardServerHint(server({ enrolled: false }), now)).toBe(
-      '还没接入：创建后到「服务器」页签发安装令牌，在机器上用 root 执行安装命令，再回来上线',
+      '还没接入：节点先存为隐藏；到「服务器」页签发安装令牌，在机器上用 root 执行安装命令后，在列表打开「显示」',
     )
     expect(wizardServerHint(server({ enrolled: true, last_heartbeat_at: null }), now)).toBe(
-      '已接入，但节点端还没连上面板：先在机器上检查节点端服务，再上线',
+      '已接入，但节点端还没连上面板：保存后会显示，先在机器上检查节点端服务',
     )
     expect(
       wizardServerHint(server({ status: 'ready', heartbeat_online: false, last_heartbeat_at: '2026-09-24T10:00:00Z' }), now),
-    ).toBe('已接入，但节点端没连着面板（心跳 5 分钟前）：先在机器上检查节点端服务，再上线')
+    ).toBe('已接入，但节点端没连着面板（心跳 5 分钟前）：保存后会显示，先在机器上检查节点端服务')
     expect(
       wizardServerHint(server({ status: 'draft', heartbeat_online: false, last_heartbeat_at: '2026-09-24T10:04:30Z' }), now),
-    ).toBe('已接入：创建后可以直接在节点详情右上角点「上线」，这台服务器随之投入服务')
-    expect(wizardServerHint(server({ status: 'ready', heartbeat_online: true }), now)).toBe(
-      '已接入：创建后可以直接在节点详情右上角点「上线」',
-    )
+    ).toBe('已接入：保存后直接显示，这台服务器随之投入服务')
+    expect(wizardServerHint(server({ status: 'ready', heartbeat_online: true }), now)).toBe('已接入：保存后直接显示')
   })
 
-  it('nodeCreatedToast matches bound and link cases', () => {
-    expect(nodeCreatedToast(false, undefined, now)).toBe(
-      '节点已创建为草稿，还没绑服务器：要上线时在详情「身份与操作」里绑定服务器',
-    )
-    expect(nodeCreatedToast(true, undefined, now)).toBe('节点已创建为草稿：在节点详情右上角点「上线」')
-    expect(nodeCreatedToast(true, server({ enrolled: false }), now)).toBe(
-      '节点已创建为草稿。所在服务器还没接入：到「服务器」页签发安装令牌，在机器上用 root 执行安装命令，再回来上线',
-    )
-    expect(
-      nodeCreatedToast(true, server({ status: 'ready', heartbeat_online: false, last_heartbeat_at: '2026-09-24T10:00:00Z' }), now),
-    ).toBe('节点已创建为草稿。所在服务器已接入，但节点端没连着面板：先在机器上检查节点端服务，再上线')
-    expect(nodeCreatedToast(true, server({ status: 'ready', heartbeat_online: true }), now)).toBe(
-      '节点已创建为草稿，所在服务器已接入：可以直接在节点详情右上角点「上线」',
-    )
+  it('nodeCreatedToast says shown, hidden, or defers to the backend warning', () => {
+    expect(nodeCreatedToast({ serving_status: 'active', warnings: [] })).toBe('节点已保存并显示，用户更新订阅后就能用到')
+    expect(nodeCreatedToast({ serving_status: 'draft', warnings: [] })).toBe('节点已保存为隐藏：要显示时在列表打开开关')
+    expect(nodeCreatedToast({ serving_status: 'draft', warnings: ['已保存为隐藏，暂未上线：先到「服务器」页签发安装令牌'] })).toBeNull()
   })
 })
 
@@ -644,7 +634,7 @@ describe('服务器列表筛选与搜索', () => {
   const list = [
     server({ id: 'a', name: 'hk-edge-1', region: '香港', public_ipv4: '192.0.2.8' }),
     server({ id: 'b', name: 'jp-edge-2', region: '日本', public_ipv4: '192.0.2.9', heartbeat_online: false }),
-    server({ id: 'c', name: 'sg-new', region: null, public_ipv4: null, status: 'draft', heartbeat_online: false, notes: '新加坡备用' }),
+    server({ id: 'c', name: 'sg-new', region: null, public_ipv4: null, status: 'draft', heartbeat_online: false, enrolled: false, notes: '新加坡备用' }),
     server({ id: 'd', name: 'us-old', region: '美国', public_ipv4: '198.51.100.4', status: 'retired', heartbeat_online: false }),
     server({ id: 'e', name: 'tw-1', region: '台湾', public_ipv4: '203.0.113.5', status: 'draining' }),
   ]
@@ -656,13 +646,13 @@ describe('服务器列表筛选与搜索', () => {
     expect(parseServerFilter(null)).toBe('all')
   })
 
-  it('在线 / 离线只看服务中的，按心跳；维护含维护中与停机维护', () => {
+  it('只分在线 / 离线 / 未接入：维护中的按心跳归在线或离线，已退役单列', () => {
     expect(ids('online')).toEqual(['a'])
-    expect(ids('offline')).toEqual(['b'])
-    expect(ids('draft')).toEqual(['c'])
-    expect(ids('maintenance')).toEqual(['e'])
+    expect(ids('offline')).toEqual(['b', 'e'])
+    expect(ids('unenrolled')).toEqual(['c'])
     expect(ids('retired')).toEqual(['d'])
-    expect(serverMatchesFilter({ status: 'maintenance', heartbeat_online: false }, 'maintenance')).toBe(true)
+    const now = new Date('2026-09-24T10:00:30Z')
+    expect(serverMatchesFilter({ status: 'draft', enrolled: true, heartbeat_online: false, last_heartbeat_at: '2026-09-24T10:00:00Z' }, 'online', now)).toBe(true)
   })
 
   it('「全部」藏已退役，除非搜索词在找它', () => {

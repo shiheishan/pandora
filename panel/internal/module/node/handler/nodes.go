@@ -90,7 +90,7 @@ func (h *Handler) createNode(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	n, err := h.svc.CreateNode(c.Request.Context(), service.NodeInput{
+	n, err := h.svc.CreateNodeServing(c.Request.Context(), req.Activate, service.NodeInput{
 		Name:                req.Name,
 		ServerID:            serverID,
 		PoolIDs:             poolIDs,

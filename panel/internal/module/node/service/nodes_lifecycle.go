@@ -193,17 +193,9 @@ func (s *Service) ActivateNode(ctx context.Context, id uuid.UUID, rowVersion int
 		if !found {
 			return inventoryConflict("节点所在的服务器已删除，不能上线")
 		}
-		enrolled, err := s.repo.HasActiveIdentity(ctx, srv.ID, s.identityNow())
+		readied, err := s.serverServable(ctx, srv)
 		if err != nil {
 			return err
-		}
-		if !enrolled {
-			return &errs.Error{Code: errs.Conflict, Message: serverNotEnrolledMsg,
-				Fields: map[string]string{"server_id": serverNotEnrolledMsg}}
-		}
-		readied := srv.Status != ServerReady
-		if readied && !CanServerTransition(srv.Status, ServerReady) {
-			return inventoryConflict("节点所在的服务器处于「" + statusLabel(serverStatusLabels, srv.Status) + "」，不能投入服务：把节点换绑到其他服务器后再上线")
 		}
 		ok, err := s.repo.SetNodeServing(ctx, id, n.ServingStatus, rowVersion, NodeActive)
 		if err != nil {
@@ -214,14 +206,9 @@ func (s *Service) ActivateNode(ctx context.Context, id uuid.UUID, rowVersion int
 		}
 		s.nodeChanged(ctx, realtime.OpUpdate, id)
 		if readied {
-			ok, err := s.repo.SetServerStatus(ctx, srv.ID, srv.Status, srv.RowVersion, ServerReady, nil)
-			if err != nil {
-				return serverWriteErr(err)
+			if err := s.markServerReady(ctx, srv); err != nil {
+				return err
 			}
-			if !ok {
-				return serverVersionConflict(srv.RowVersion)
-			}
-			s.serverChanged(ctx, realtime.OpUpdate, srv.ID)
 		}
 		if err := s.nodeAudit(ctx, "node.activate", id, map[string]any{
 			"serving_status_before": n.ServingStatus, "server_id": srv.ID.String(),
@@ -242,6 +229,37 @@ func (s *Service) ActivateNode(ctx context.Context, id uuid.UUID, rowVersion int
 	}
 	out.Warnings = s.activationWarnings(ctx, out.PoolIDs)
 	return out, nil
+}
+
+// serverServable 检查在役节点能不能落在这台（已锁行的）服务器上：要有有效接入身份，状态能进 ready。
+// readied 为真表示服务器还没投入服务、调用方写完节点后要 markServerReady。上线与在役改绑共用。
+func (s *Service) serverServable(ctx context.Context, srv model.Server) (readied bool, err error) {
+	enrolled, err := s.repo.HasActiveIdentity(ctx, srv.ID, s.identityNow())
+	if err != nil {
+		return false, err
+	}
+	if !enrolled {
+		return false, &errs.Error{Code: errs.Conflict, Message: serverNotEnrolledMsg,
+			Fields: map[string]string{"server_id": serverNotEnrolledMsg}}
+	}
+	readied = srv.Status != ServerReady
+	if readied && !CanServerTransition(srv.Status, ServerReady) {
+		return false, inventoryConflict("服务器处于「" + statusLabel(serverStatusLabels, srv.Status) + "」，不能投入服务：换一台服务器")
+	}
+	return readied, nil
+}
+
+// markServerReady 把还没投入服务的服务器转 ready（serverServable 已核对过转换表）。
+func (s *Service) markServerReady(ctx context.Context, srv model.Server) error {
+	ok, err := s.repo.SetServerStatus(ctx, srv.ID, srv.Status, srv.RowVersion, ServerReady, nil)
+	if err != nil {
+		return serverWriteErr(err)
+	}
+	if !ok {
+		return serverVersionConflict(srv.RowVersion)
+	}
+	s.serverChanged(ctx, realtime.OpUpdate, srv.ID)
+	return nil
 }
 
 // activationWarnings 是上线成功后「不服务任何人」的提示：没划池，或所在的池都没被在用套餐绑定（与列表下发说明同一口径）。

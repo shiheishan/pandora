@@ -11,9 +11,8 @@ import { useFailure, useIntentKey, useInvalidateNodes } from './queries'
 import { adminNodeSchema, type NodeRow } from './schemas'
 
 /**
- * 详情页头部的「复制节点」：复制协议参数、权限组、倍率与时段倍率、标签、流量上限，新建一份草稿。
- * 不带服务器、地址、端口与中转（端口按服务器占用，地址要对得上具体那台机器）；成功后跳到新节点的
- * 「身份与操作」并打开绑定弹窗，因为下一步一定是选服务器。
+ * 详情页头部的「复制节点」：照 Xboard 复制协议参数、权限组、倍率与时段倍率、标签、流量上限，留在原服务器、
+ * 地址照抄、端口由后端挑一个空的，复制出来是隐藏的；中转不带。成功后回到列表，新行就在眼前。
  */
 export function NodeCopyAction({ node }: { node: NodeRow }) {
   const [open, setOpen] = useState(false)
@@ -44,14 +43,17 @@ export function NodeCopyDialog({ node, open, onClose }: { node: NodeRow; open: b
       api.post(`v1/nodes/${node.id}/copy`, adminNodeSchema, { body, idempotencyKey: intent.keyFor([node.id, body]) }),
     onSuccess: (r) => {
       intent.reset()
-      toast(nodeCopiedToast(r.name))
+      toast(nodeCopiedToast(r.name, r.server_id != null))
       onClose()
       void invalidate()
-      const query: Record<string, string> = { bind: '1' }
-      location.query.forEach((value, key) => {
-        if (key !== 'bind') query[key] = value
-      })
-      navigate(`/nodes/nodes/${r.id}/ops`, { query })
+      // 从详情页复制时回到列表（带上原来的筛选）；在列表里复制就留在原地
+      if (location.path.split('/').length > 3) {
+        const query: Record<string, string> = {}
+        location.query.forEach((value, key) => {
+          if (key !== 'bind') query[key] = value
+        })
+        navigate('/nodes/nodes', { query })
+      }
     },
     onError: (e) => fail(e, { fields: setErrors, intent }),
   })
@@ -74,7 +76,7 @@ export function NodeCopyDialog({ node, open, onClose }: { node: NodeRow; open: b
       <Modal open={open} onClose={close} size="md" title={`复制节点 · ${node.name}`}>
         <div className={css.stack}>
           <p className={css.faint}>
-            协议参数（含密钥）、权限组、倍率、标签和流量上限会一起复制。服务器、地址、端口和中转不带，复制出来是一份草稿。
+            协议参数（含密钥）、权限组、倍率、标签和流量上限会一起复制，留在原服务器、端口自动挑空的；中转不带，复制出来是隐藏的。
           </p>
           <Input
             label="新节点名称"

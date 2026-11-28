@@ -174,8 +174,8 @@ describe('state', () => {
   it('maps serving status and staleness onto the design states', () => {
     expect(nodeState({ serving_status: 'active', stale: false })).toMatchObject({ label: '在线', filter: 'online' })
     expect(nodeState({ serving_status: 'active', stale: true })).toMatchObject({ label: '离线', filter: 'offline' })
-    expect(nodeState({ serving_status: 'draft', stale: true })).toMatchObject({ label: '已停用', note: '草稿' })
-    expect(nodeState({ serving_status: 'retired', stale: true })).toMatchObject({ label: '已退役', filter: 'retired' })
+    expect(nodeState({ serving_status: 'draft', stale: true })).toMatchObject({ label: '已隐藏', filter: 'disabled' })
+    expect(nodeState({ serving_status: 'retired', stale: true })).toMatchObject({ label: '已下线', filter: 'retired' })
   })
 
   it('filters by state and searches name, server, country, protocol, address and number', () => {
@@ -216,9 +216,9 @@ describe('copy node', () => {
   it('sends the trimmed name and says what was left behind', () => {
     expect(copyBody('  东京 02  ')).toEqual({ name: '东京 02' })
     expect(copyBody('')).toEqual({ name: '' })
-    expect(nodeCopiedToast('东京 01 副本')).toContain('「东京 01 副本」')
-    expect(nodeCopiedToast('x')).toContain('先绑定服务器')
-    expect(nodeCopiedToast('x')).toContain('填地址')
+    expect(nodeCopiedToast('东京 01 副本', true)).toContain('「东京 01 副本」')
+    expect(nodeCopiedToast('x', true)).toContain('端口自动挑了空的')
+    expect(nodeCopiedToast('x', false)).toContain('还没绑服务器')
   })
 })
 
@@ -566,12 +566,12 @@ describe('basic info and PATCH', () => {
   })
 
   it('activateBlock and bindBlock', () => {
-    expect(activateBlock({ server_id: null })).toBe('先在「身份与操作」里绑定服务器再上线')
+    expect(activateBlock({ server_id: null })).toBe('先在「身份与操作」里绑定服务器再显示')
     expect(activateBlock({ server_id: 's1' })).toBeNull()
     expect(bindBlock({ serving_status: 'draft', movable: true })).toBeNull()
     expect(bindBlock({ serving_status: 'disabled', movable: true })).toBeNull()
-    expect(bindBlock({ serving_status: 'active', movable: false })).toBe('节点在役，先停用再改绑 / 解绑')
-    expect(bindBlock({ serving_status: 'retired', movable: false })).toBe('节点已退役')
+    expect(bindBlock({ serving_status: 'active', movable: true })).toBeNull()
+    expect(bindBlock({ serving_status: 'retired', movable: false })).toBe('节点已下线')
   })
 
   it('serverAcceptsNodes 与后端 lockServerForNodes 一致：只拒已退役', () => {

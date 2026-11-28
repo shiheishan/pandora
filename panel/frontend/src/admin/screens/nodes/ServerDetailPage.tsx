@@ -22,13 +22,11 @@ import {
 import {
   meterEmptyText,
   quickToggle,
-  SERVER_STATUS,
+  serverStateView,
   capacityMinimum,
   deleteServerNotice,
-  nextServerStatuses,
   patchServerBody,
   lastUpgradeDetail,
-  serverDot,
   serverFormFrom,
   serverMeters,
   serverNodeLines,
@@ -147,12 +145,11 @@ export function ServerFields({
   )
 }
 
-/** 状态点色：心跳绿 / 红优先（serverDot），其余按状态——维护两态黄，草稿、已退役灰 */
+/** 状态点色：在线绿、离线红、未接入与已退役灰（serverStateView） */
 export function serverStatusTone(s: Server): StatusTone {
-  const dot = serverDot(s)
-  if (dot === 'ok') return 'ok'
-  if (dot === 'danger') return 'bad'
-  if (s.status === 'draining' || s.status === 'maintenance') return 'warn'
+  const tone = serverStateView(s).tone
+  if (tone === 'ok') return 'ok'
+  if (tone === 'danger') return 'bad'
   return 'off'
 }
 
@@ -267,7 +264,7 @@ function ServerDetailBody({
   const [editing, setEditing] = useState(false)
   const [cutover, setCutover] = useState(false)
   const [install, setInstall] = useState<InstallSecret | null>(null)
-  const [confirm, setConfirm] = useState<'retire' | 'delete' | null>(null)
+  const [confirm, setConfirm] = useState<'delete' | null>(null)
   const token = useIssueServerToken(setInstall)
   const status = useSetServerStatus()
   const remove = useDeleteServer(() => navigate('/servers'))
@@ -278,7 +275,6 @@ function ServerDetailBody({
   const meters = serverMeters(s)
   const allMetersNull = meters.every((m) => m.percent === null)
   const lines = serverNodeLines(nodes, s.id)
-  const canRetire = nextServerStatuses(s.status).includes('retired')
   const offer = upgradeOffer(s)
   const blockNote = upgradeBlockNote(s)
   const lastUp = lastUpgradeDetail(s)
@@ -290,7 +286,7 @@ function ServerDetailBody({
         title={<span className={css.mono}>{s.name}</span>}
         meta={
           <>
-            <StatusDot tone={serverStatusTone(s)}>{SERVER_STATUS[s.status].label}</StatusDot>
+            <StatusDot tone={serverStatusTone(s)}>{serverStateView(s).label}</StatusDot>
             <span>{serverSubtitle(s)}</span>
           </>
         }
@@ -329,7 +325,7 @@ function ServerDetailBody({
         side={
           <SideFacts label="服务器信息">
             <SideFact label="状态">
-              <div>{SERVER_STATUS[s.status].label}</div>
+              <div>{serverStateView(s).label}</div>
               {s.status_reason ? <div className={css.faint}>原因：{s.status_reason}</div> : null}
             </SideFact>
             <SideFact label="地区">{s.region || '地区待识别'}</SideFact>
@@ -411,20 +407,6 @@ function ServerDetailBody({
           )}
           <ServerInstances server={s} />
           <ServerPeerLoss serverId={s.id} />
-          {s.status !== 'retired' && (
-            <DangerRow
-              title="退役"
-              description={
-                canRetire
-                  ? '退役后不能再改回其他状态，只能删除；名下节点会随之停止服务。'
-                  : '服务中的服务器先「标记维护」，再退役。'
-              }
-              actionLabel="退役"
-              disabled={!canRetire}
-              busy={status.isPending}
-              onAction={() => setConfirm('retire')}
-            />
-          )}
           <DangerRow
             title="删除服务器"
             description={deleteServerNotice(s)}
@@ -443,18 +425,6 @@ function ServerDetailBody({
 
       {install ? <InstallModal secret={install} onClose={() => setInstall(null)} /> : null}
 
-      <ConfirmModal
-        open={confirm === 'retire'}
-        title={`退役「${s.name}」？`}
-        body="退役后不能再改回其他状态，只能删除；名下节点会随之停止服务，请先把需要保留的节点换到别的服务器。"
-        confirmLabel="退役"
-        tone="danger"
-        onConfirm={() => {
-          setConfirm(null)
-          status.mutate({ server: s, to: 'retired', done: '服务器已退役' })
-        }}
-        onCancel={() => setConfirm(null)}
-      />
       <ConfirmModal
         open={confirm === 'delete'}
         title={`删除服务器「${s.name}」？`}

@@ -5,7 +5,7 @@ import type { MetricPoint, NodeDetail, NodeRow, ProtocolSchema, Route, RoutingSo
 export type Tone = 'ok' | 'warn' | 'danger' | 'info' | 'neutral'
 
 // ---------------------------------------------------------------------------
-// 状态：设计只有「在线 / 离线 / 已停用 / 已退役」，后端是 serving_status + stale（契约映射）
+// 状态：界面只有「在线 / 离线 / 已隐藏 / 已退役」（用户 2026-11-28 定草稿与已停用都叫隐藏），后端是 serving_status + stale
 // ---------------------------------------------------------------------------
 export type NodeFilter = 'all' | 'online' | 'offline' | 'disabled' | 'retired' | 'cert'
 
@@ -13,7 +13,7 @@ interface NodeState {
   filter: Exclude<NodeFilter, 'all' | 'cert'>
   label: string
   tone: Tone
-  /** 状态旁的小字：草稿 */
+  /** 状态旁的小字（现在没有用到的状态，保留给排空中一类） */
   note: string | null
 }
 
@@ -22,11 +22,10 @@ export function nodeState(n: Pick<NodeRow, 'serving_status' | 'stale'>): NodeSta
     case 'active':
       return n.stale ? { filter: 'offline', label: '离线', tone: 'danger', note: null } : { filter: 'online', label: '在线', tone: 'ok', note: null }
     case 'draft':
-      return { filter: 'disabled', label: '已停用', tone: 'neutral', note: '草稿' }
     case 'disabled':
-      return { filter: 'disabled', label: '已停用', tone: 'neutral', note: null }
+      return { filter: 'disabled', label: '已隐藏', tone: 'neutral', note: null }
     case 'retired':
-      return { filter: 'retired', label: '已退役', tone: 'neutral', note: null }
+      return { filter: 'retired', label: '已下线', tone: 'neutral', note: null }
   }
 }
 
@@ -215,16 +214,16 @@ export function regionLabel(code: string | null): string {
 export const protocolKind = (s: ProtocolSchema) => (s.enums?.network?.length === 1 && s.enums.network[0] === 'udp' ? 'UDP' : 'TCP')
 
 /**
- * 「上线」给还没上过线的草稿节点用：后端一步推到 active，并把所在服务器置为就绪（服务器还没就绪时也能用）；停用后再恢复用「启用」。
+ * 「显示节点」给隐藏的节点（草稿或已停用）用：后端 activate 一步推到 active，并把所在服务器置为就绪（服务器还没就绪时也能用）。
  */
-export const canActivate = (n: Pick<NodeRow, 'serving_status'>) => n.serving_status === 'draft'
+export const canActivate = (n: Pick<NodeRow, 'serving_status'>) => n.serving_status === 'draft' || n.serving_status === 'disabled'
 
 /** 下拉「暂不绑定」的说明：新建向导的服务器下拉与提示同一句 */
 export const UNBOUND_HINT = '暂不绑定：节点先作为配置存着，不占端口、不下发；要上线时在详情「身份与操作」里绑定服务器'
 
 /** 上线按钮置灰的原因：没绑服务器时返回提示，能上线（就状态而言）时返回 null */
 export function activateBlock(n: Pick<NodeRow, 'server_id'>): string | null {
-  return n.server_id == null ? '先在「身份与操作」里绑定服务器再上线' : null
+  return n.server_id == null ? '先在「身份与操作」里绑定服务器再显示' : null
 }
 
 /** 复制节点置灰的原因：存量草稿还没配协议时没有可复制的内容（后端同样回 409）；能复制时返回 null */
@@ -242,14 +241,16 @@ export function copyNameProblem(raw: string): string | null {
 /** POST v1/nodes/:id/copy 的请求体：名字去空白，留空时后端自己取名 */
 export const copyBody = (raw: string) => ({ name: raw.trim() })
 
-/** 复制成功的提示：复制出来是草稿，不带服务器、地址和端口；上线要服务器、端口和地址都有（后端 nodeProtocolReady） */
-export const nodeCopiedToast = (name: string) =>
-  `已复制为草稿「${name}」：协议参数、权限组、倍率与标签都带过来了；服务器、端口和地址没带，先绑定服务器，再到「设置」里填地址，然后上线`
+/** 复制成功的提示：照 Xboard 留在原服务器、端口自动挑空的（后端 copyPort），复制出来是隐藏的；源节点没绑服务器时副本也不绑 */
+export const nodeCopiedToast = (name: string, bound: boolean) =>
+  bound
+    ? `已复制「${name}」：留在原服务器，端口自动挑了空的；复制出来是隐藏的，打开列表里的开关就能显示`
+    : `已复制「${name}」：复制出来是隐藏的，还没绑服务器；绑定后就能显示`
 
 /** 绑定 / 改绑 / 解绑置灰的原因；能操作时返回 null。退役单独说，其余只看后端给的 movable */
 export function bindBlock(n: Pick<NodeRow, 'serving_status' | 'movable'>): string | null {
-  if (n.serving_status === 'retired') return '节点已退役'
-  if (!n.movable) return '节点在役，先停用再改绑 / 解绑'
+  if (n.serving_status === 'retired') return '节点已下线'
+  if (!n.movable) return '当前不能改绑 / 解绑'
   return null
 }
 
@@ -1113,7 +1114,8 @@ export function protocolSummary(schema: ProtocolSchema | undefined, node: Pick<N
 }
 
 // ---------------------------------------------------------------------------
-// 行内启用 / 停用开关（照 Xboard 节点列表的「显示」开关）：只有在役与已停用的节点有；草稿要走「上线」（有检查与提示），退役不可逆
+// 行内显示 / 隐藏开关（照 Xboard 节点列表的「显示」开关，用户 2026-11-28 定草稿也有）：
+// 在役是开，草稿与已停用是关；打开一律走上线（activate：草稿、已停用都能上，服务器随之就绪），关上走停用；退役没有开关
 // ---------------------------------------------------------------------------
 export interface RowToggle {
   /** 开关现在是开的（在役） */
@@ -1124,7 +1126,7 @@ export interface RowToggle {
 
 export function rowToggle(n: Pick<NodeRow, 'serving_status' | 'server_id'>): RowToggle | null {
   if (n.serving_status === 'active') return { on: true, reason: null }
-  if (n.serving_status === 'disabled') return { on: false, reason: n.server_id == null ? '没绑服务器，先在详情里绑定' : null }
+  if (n.serving_status === 'draft' || n.serving_status === 'disabled') return { on: false, reason: n.server_id == null ? '没绑服务器，先在详情里绑定' : null }
   return null
 }
 
@@ -1144,7 +1146,7 @@ export function nodeRowEntries(n: Pick<NodeRow, 'node_type' | 'serving_status' |
   return [
     { key: 'detail', label: '打开详情', reason: null },
     { key: 'copy', label: '复制节点', reason: copyBlock(n) },
-    { key: 'sale', label: n.allow_standalone_sale ? '关闭独立售卖' : '允许独立售卖', reason: n.serving_status === 'retired' ? '已退役的节点不能改' : null },
+    { key: 'sale', label: n.allow_standalone_sale ? '关闭独立售卖' : '允许独立售卖', reason: n.serving_status === 'retired' ? '已下线的节点不能改' : null },
     { key: 'ops', label: '身份与操作（绑定、退役）', reason: null },
   ]
 }

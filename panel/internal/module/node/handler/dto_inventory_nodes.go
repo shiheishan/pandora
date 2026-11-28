@@ -58,6 +58,8 @@ type nodeCreateRequest struct {
 	TrafficResetDay     *int                   `json:"traffic_reset_day"`
 	SpeedLimitKbps      *int                   `json:"speed_limit_kbps"`
 	TrafficRateSchedule []nodeRateRangeRequest `json:"traffic_rate_schedule"`
+	// Activate 为真时建好后立即上线（显示）；上线条件不满足时节点照常保存为草稿，原因放进 warnings。
+	Activate bool `json:"activate"`
 }
 
 type nodePatchRequest struct {

@@ -105,11 +105,8 @@ describe('mock api · admin nodes', () => {
     expect(disabled.movable).toBe(true)
     const disabledServer = disabled.server_id
     const target = serversResponse.parse(await (await call('GET', '/v1/servers')).json()).servers.find((s) => s.id !== disabledServer && s.status === 'ready')!
-    // 在役节点不能改绑 / 解绑：movable=false，强行绑定 409
-    expect(src!.movable).toBe(false)
-    const boundActive = await call('POST', `/v1/nodes/${src!.id}/bind`, { row_version: src!.row_version, server_id: target.id }, 'bind-1')
-    expect(boundActive.status).toBe(409)
-    expect(await boundActive.json()).toMatchObject({ error: { code: 'conflict', message: '节点在役，先停用再改绑 / 解绑' } })
+    // 在役节点也能改绑 / 解绑（11-28 照 Xboard）：movable=true
+    expect(src!.movable).toBe(true)
     // 停用节点能解绑；解绑后列表里说未绑定服务器，不下发
     const unbound = await call('POST', `/v1/nodes/${disabled.id}/unbind`, { row_version: disabled.row_version, reason: '换机房' }, 'unbind-1')
     expect(unbound.status).toBe(200)
@@ -149,17 +146,37 @@ describe('mock api · admin nodes', () => {
     })
   })
 
-  it('copies a node into an unbound draft with an auto-picked name', async () => {
+  it('creates and shows in one step; falls back to hidden with the reason when it cannot go live', async () => {
+    const servers = serversResponse.parse(await (await call('GET', '/v1/servers')).json()).servers
+    const ready = servers.find((s) => s.status === 'ready' && s.enrolled)!
+    const base = { node_type: 'shadowsocks', protocol_config: { cipher: 'aes-256-gcm' }, server_host: '203.0.113.77', pool_ids: [] as string[] }
+    const shown = await call('POST', '/v1/nodes', { ...base, name: '直接显示 01', server_id: ready.id, server_port: 31001, activate: true }, 'create-activate-1')
+    expect(shown.status).toBe(201)
+    const live = (await shown.json()) as { id: string; row_version: number; serving_status: string }
+    expect(live.serving_status).toBe('active')
+    // 在役节点解绑：没地方跑了，转隐藏（已停用）
+    const activeUnbind = await call('POST', `/v1/nodes/${live.id}/unbind`, { row_version: live.row_version }, 'unbind-active-1')
+    expect(activeUnbind.status).toBe(200)
+    expect(await activeUnbind.json()).toMatchObject({ server_id: null, serving_status: 'disabled' })
+    const hidden = await call('POST', '/v1/nodes', { ...base, name: '直接显示 02', activate: true }, 'create-activate-2')
+    expect(hidden.status).toBe(201)
+    const body = (await hidden.json()) as { serving_status: string; warnings?: string[] }
+    expect(body.serving_status).toBe('draft')
+    expect(body.warnings?.[0]).toMatch(/^已保存为隐藏，暂未上线：/)
+  })
+
+  it('copies a node onto the same server with a free port, hidden, with an auto-picked name', async () => {
     const src = (await list()).find((n) => n.serving_status === 'active' && n.server_id !== null)!
     const first = await call('POST', `/v1/nodes/${src.id}/copy`, {}, 'copy-1')
     expect(first.status).toBe(201)
     const copy = adminNodeSchema.parse(await first.json())
-    expect(copy).toMatchObject({ name: `${src.name} 副本`, serving_status: 'draft', server_id: null, server_host: null, server_port: null, node_type: src.node_type, pool_ids: src.pools.map((p) => p.id) })
+    expect(copy).toMatchObject({ name: `${src.name} 副本`, serving_status: 'draft', server_id: src.server_id, server_host: src.server_host, node_type: src.node_type, pool_ids: src.pools.map((p) => p.id) })
+    expect(copy.server_port).toBeGreaterThan(src.server_port!)
     expect(copy.id).not.toBe(src.id)
     expect(copy.traffic.used_bytes).toBe(0)
-    // 列表里是未绑定的草稿；源节点没变
+    // 列表里是隐藏的草稿（不下发）；源节点没变
     const row = (await list()).find((n) => n.id === copy.id)!
-    expect(row).toMatchObject({ server_id: null, delivered_to_users: false })
+    expect(row).toMatchObject({ server_id: src.server_id, delivered_to_users: false })
     expect((await list()).find((n) => n.id === src.id)).toMatchObject({ serving_status: 'active', row_version: src.row_version })
     // 再复制一次：名字依次加序号；同一个幂等键原样重放，不再多建
     const second = adminNodeSchema.parse(await (await call('POST', `/v1/nodes/${src.id}/copy`, { name: '  ' }, 'copy-2')).json())

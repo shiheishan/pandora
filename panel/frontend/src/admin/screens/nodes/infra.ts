@@ -4,21 +4,6 @@ import type { NodeRow, Pool, PoolStatus, Server, ServerInstance, ServerStatus, S
 // ---------------------------------------------------------------------------
 // 服务器状态
 // ---------------------------------------------------------------------------
-/** 契约：「标记维护」发 draining，卡片显示「维护中」；maintenance 是进一步停机 */
-export const SERVER_STATUS: Readonly<Record<ServerStatus, { label: string; tone: Tone }>> = {
-  draft: { label: '草稿', tone: 'neutral' },
-  ready: { label: '服务中', tone: 'ok' },
-  draining: { label: '维护中', tone: 'warn' },
-  maintenance: { label: '停机维护', tone: 'warn' },
-  retired: { label: '已退役', tone: 'neutral' },
-}
-
-/** 圆点：ready 且 90 秒内有心跳绿，ready 但心跳断了红（设计 down），其余灰 */
-export function serverDot(s: Pick<Server, 'status' | 'heartbeat_online'>): Tone {
-  if (s.status !== 'ready') return 'neutral'
-  return s.heartbeat_online ? 'ok' : 'danger'
-}
-
 /** node/service serverStatusTransitions 原样 */
 const SERVER_EDGES: Readonly<Record<ServerStatus, readonly ServerStatus[]>> = {
   draft: ['ready', 'maintenance', 'retired'],
@@ -35,11 +20,28 @@ interface QuickToggle {
   done: string
 }
 
-/** 卡片上的一个快捷按钮：服务中 → 标记维护（draining）；维护中 / 停机维护 → 恢复服务；草稿与已退役没有快捷按钮（草稿在节点「上线」时自动投入服务） */
+/**
+ * 界面上的服务器状态只有「在线 / 离线 / 未接入」（用户 2026-11-28 定照 Xboard），存量已退役的另标「已退役」。
+ * 后端五态照旧，这里只按接入与心跳（serverLink）给人看；草稿、维护都不再出现在界面上。
+ */
+export function serverStateView(
+  s: Pick<Server, 'status' | 'enrolled' | 'heartbeat_online' | 'last_heartbeat_at'>,
+  now: Date = new Date(),
+): { label: string; tone: Tone } {
+  if (s.status === 'retired') return { label: '已退役', tone: 'neutral' }
+  switch (serverLink(s, now)) {
+    case 'unenrolled':
+      return { label: '未接入', tone: 'neutral' }
+    case 'online':
+      return { label: '在线', tone: 'ok' }
+    default:
+      return { label: '离线', tone: 'danger' }
+  }
+}
+
+/** 卡片上的快捷按钮：不再有「标记维护」；只给存量的维护中 / 停机维护留一个「恢复服务」，免得卡在维护里出不来 */
 export function quickToggle(status: ServerStatus): QuickToggle | null {
   switch (status) {
-    case 'ready':
-      return { to: 'draining', label: '标记维护', done: '已标记维护：停止分配新连接，已有连接保持' }
     case 'draining':
     case 'maintenance':
       return { to: 'ready', label: '恢复服务', done: '已恢复服务' }
@@ -51,7 +53,7 @@ export function quickToggle(status: ServerStatus): QuickToggle | null {
 // ---------------------------------------------------------------------------
 // 列表筛选与搜索（照 Xboard 服务器管理的搜索框 + 状态筛选）
 // ---------------------------------------------------------------------------
-export type ServerFilter = 'all' | 'online' | 'offline' | 'draft' | 'maintenance' | 'retired'
+export type ServerFilter = 'all' | 'online' | 'offline' | 'unenrolled' | 'retired'
 export type ServerCoverageFilter = 'all' | 'upgrade' | 'upgrade_issue' | 'grpc_only' | 'backup_active'
 
 export const SERVER_COVERAGE_FILTERS: ReadonlyArray<{ value: ServerCoverageFilter; label: string }> = [
@@ -98,8 +100,7 @@ export const SERVER_FILTERS: ReadonlyArray<{ value: ServerFilter; label: string 
   { value: 'all', label: '全部' },
   { value: 'online', label: '在线' },
   { value: 'offline', label: '离线' },
-  { value: 'draft', label: '草稿' },
-  { value: 'maintenance', label: '维护' },
+  { value: 'unenrolled', label: '未接入' },
   { value: 'retired', label: '已退役' },
 ]
 
@@ -107,26 +108,24 @@ export function parseServerFilter(raw: string | null): ServerFilter {
   return SERVER_FILTERS.find((f) => f.value === raw)?.value ?? 'all'
 }
 
-/** 在线 / 离线只看服务中（ready）的服务器，按心跳判；维护含「维护中」与「停机维护」 */
-export function serverMatchesFilter(s: Pick<Server, 'status' | 'heartbeat_online'>, f: ServerFilter): boolean {
+/** 在线 / 离线 / 未接入与界面状态同一口径（serverStateView），已退役单列 */
+export function serverMatchesFilter(s: Pick<Server, 'status' | 'enrolled' | 'heartbeat_online' | 'last_heartbeat_at'>, f: ServerFilter, now: Date = new Date()): boolean {
   switch (f) {
     case 'all':
       return true
     case 'online':
-      return s.status === 'ready' && s.heartbeat_online
+      return serverStateView(s, now).label === '在线'
     case 'offline':
-      return s.status === 'ready' && !s.heartbeat_online
-    case 'draft':
-      return s.status === 'draft'
-    case 'maintenance':
-      return s.status === 'draining' || s.status === 'maintenance'
+      return serverStateView(s, now).label === '离线'
+    case 'unenrolled':
+      return serverStateView(s, now).label === '未接入'
     case 'retired':
       return s.status === 'retired'
   }
 }
 
 /** 搜索词（不分大小写、空白分词都要命中）搜名称、地区、IP、主机名、备注；「全部」不带搜索词时藏掉已退役的（与节点列表同口径，要看去「已退役」） */
-export function filterServers<T extends Pick<Server, 'name' | 'region' | 'hostname' | 'public_ipv4' | 'public_ipv6' | 'notes' | 'status' | 'heartbeat_online'>>(
+export function filterServers<T extends Pick<Server, 'name' | 'region' | 'hostname' | 'public_ipv4' | 'public_ipv6' | 'notes' | 'status' | 'enrolled' | 'heartbeat_online' | 'last_heartbeat_at'>>(
   list: readonly T[],
   f: ServerFilter,
   query: string,
@@ -247,7 +246,7 @@ export function serverLink(
   return now.getTime() - new Date(s.last_heartbeat_at).getTime() < HEARTBEAT_FRESH_MS ? 'online' : 'offline'
 }
 
-/** 新建节点向导第 2 步「所在服务器」的提示：按 serverLink 分五种，已接入且节点端在线时说可以直接上线 */
+/** 新建节点表单「所在服务器」的提示：按 serverLink 分五种，说清保存后能不能直接显示 */
 export function wizardServerHint(
   s: Pick<Server, 'status' | 'enrolled' | 'heartbeat_online' | 'last_heartbeat_at'> | undefined,
   now: Date = new Date(),
@@ -255,41 +254,28 @@ export function wizardServerHint(
   const link = serverLink(s, now)
   switch (link) {
     case 'unknown':
-      return '创建后在节点详情右上角点「上线」'
+      return '保存后尝试直接显示；显示不了会存为隐藏并说明原因'
     case 'unenrolled':
-      return '还没接入：创建后到「服务器」页签发安装令牌，在机器上用 root 执行安装命令，再回来上线'
+      return '还没接入：节点先存为隐藏；到「服务器」页签发安装令牌，在机器上用 root 执行安装命令后，在列表打开「显示」'
     case 'never':
-      return '已接入，但节点端还没连上面板：先在机器上检查节点端服务，再上线'
+      return '已接入，但节点端还没连上面板：保存后会显示，先在机器上检查节点端服务'
     case 'offline': {
       const at = s!.last_heartbeat_at!
-      return `已接入，但节点端没连着面板（心跳 ${heartbeatLabel(at, now)}）：先在机器上检查节点端服务，再上线`
+      return `已接入，但节点端没连着面板（心跳 ${heartbeatLabel(at, now)}）：保存后会显示，先在机器上检查节点端服务`
     }
     case 'online':
-      return s!.status === 'draft'
-        ? '已接入：创建后可以直接在节点详情右上角点「上线」，这台服务器随之投入服务'
-        : '已接入：创建后可以直接在节点详情右上角点「上线」'
+      return s!.status === 'draft' ? '已接入：保存后直接显示，这台服务器随之投入服务' : '已接入：保存后直接显示'
   }
 }
 
-/** 新建节点成功的提示；bound 为 false 表示没绑服务器（s 忽略） */
-export function nodeCreatedToast(
-  bound: boolean,
-  s: Pick<Server, 'status' | 'enrolled' | 'heartbeat_online' | 'last_heartbeat_at'> | undefined,
-  now: Date = new Date(),
-): string {
-  if (!bound) return '节点已创建为草稿，还没绑服务器：要上线时在详情「身份与操作」里绑定服务器'
-  const link = serverLink(s, now)
-  switch (link) {
-    case 'unknown':
-      return '节点已创建为草稿：在节点详情右上角点「上线」'
-    case 'unenrolled':
-      return '节点已创建为草稿。所在服务器还没接入：到「服务器」页签发安装令牌，在机器上用 root 执行安装命令，再回来上线'
-    case 'never':
-    case 'offline':
-      return '节点已创建为草稿。所在服务器已接入，但节点端没连着面板：先在机器上检查节点端服务，再上线'
-    case 'online':
-      return '节点已创建为草稿，所在服务器已接入：可以直接在节点详情右上角点「上线」'
-  }
+/** 新建前缀：后端「已保存但没能显示」的提示开头（nodes_serve.go 的 nodeSavedHiddenPrefix，两边逐字相同） */
+export const NODE_SAVED_HIDDEN_PREFIX = '已保存为隐藏，暂未上线：'
+
+/** 新建节点成功的提示；没能显示时后端提示已经单独弹过，这里返回 null 不重复 */
+export function nodeCreatedToast(saved: { serving_status: string; warnings?: readonly string[] | null }): string | null {
+  if (saved.serving_status === 'active') return '节点已保存并显示，用户更新订阅后就能用到'
+  if (saved.warnings?.some((w) => w.startsWith(NODE_SAVED_HIDDEN_PREFIX))) return null
+  return '节点已保存为隐藏：要显示时在列表打开开关'
 }
 
 /** 服务器详情的节点列表：server_id 等于 serverId 且未退役，保持原顺序 */

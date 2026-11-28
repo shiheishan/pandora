@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-11-28 节点与服务器轻量化第 1 批（照 GVBoard；用户「先做节点与服务器」），分支 `feat/node-light`，未合入、未发布
+- 后端：`POST /nodes` 加 `activate`（`CreateNodeServing`：建完能上线就上线，上线被拒存为隐藏并在 warnings 写原因）；在役节点可直接改绑，在役解绑同事务转停用；复制留原服务器、端口自动挑空的，结果隐藏。无迁移。
+- 前端：新建改成单页表单 +「保存后立即显示」（缺省开）；草稿与停用统一叫「已隐藏」，行内开关草稿也能开（走 activate）；去掉节点退役入口，存量 retired 叫「已下线」；服务器界面只说在线 / 离线 / 未接入，去掉「标记维护」和退役；「设置」页签三个弹窗改成平铺一页。
+- 验证：node 包 pgate PASS 1335 / FAIL 0 / SKIP 0（含 golangci-lint）；前端 typecheck、eslint+knip 过，vitest 225 文件 / 2544 用例过；ego 浏览器对假后端 10 项检查过（列表、新建、设置页桌面与手机 375 无溢出、身份与操作、服务器筛选）。
+- 未做 / 未验证：设置页仍是三段各自保存（三个接口，合成一次保存要改后端，未做）；显示 / 隐藏 / 复制 / 改绑的真点击只在 mock 单测里覆盖，浏览器没逐个点；没在真库后台验收。批量「显示」仍走 status:batch，草稿跳过并计数。
+
 ## 2026-11-28 访问留证空字节修复上线，德国zou1 积压补齐（用户「修并发布」）
 - 改动：`access/service` 的 `clip()` 把文本（目标、入口名、缺口原因）里的空字节换成可见的转义文本（反斜杠加 x00）再截断；不删，免得两个不同目标被并成一条。新增真 PG 用例 `TestIngestAccessEscapesNULBytesPG`，撤掉修复时变红（PG 拒收空字节），恢复后 access + node 包 PASS 1359 / FAIL 0 / SKIP 0，gofmt/vet/golangci-lint 过。
 - 上线：main `f04b532d1`，build.sh 过（前端逐文件一致、全仓 vet、真 PG 迁移 8 PASS），二进制 `c9cf3c5d9993c2fd`；precheck 与 dry-run 过，deploy.sh `DEPLOY_OK`，无迁移。回滚件 pandora.prev=`b3687b0b77b6da17`（`d84f054c3`）。
