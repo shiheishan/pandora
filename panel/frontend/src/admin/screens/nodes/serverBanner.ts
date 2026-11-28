@@ -15,12 +15,12 @@ export interface ServerBanner {
 
 type BannerServer = Pick<
   Server,
-  'status' | 'status_reason' | 'enrolled' | 'heartbeat_online' | 'last_heartbeat_at' | 'never_seen_node_count' | 'serving_node_count' | 'capacity_nodes' | 'agent_version'
+  'status' | 'status_reason' | 'enrolled' | 'heartbeat_online' | 'last_heartbeat_at' | 'never_seen_node_count' | 'node_count' | 'serving_node_count' | 'capacity_nodes' | 'agent_version'
 >
 
 export function serverBanner(s: BannerServer, now: Date = new Date()): ServerBanner {
   if (s.status === 'retired') {
-    return { tone: 'neutral', title: '已退役', body: '这台服务器不再服务，身份已吊销；只能删除。', action: null }
+    return { tone: 'neutral', title: '已退役', body: s.node_count > 0 ? '这台服务器不再服务，身份已吊销；先处理名下节点，再删除空记录。' : '这台服务器不再服务，身份已吊销；可以删除空记录。', action: null }
   }
   if (s.status === 'draining' || s.status === 'maintenance') {
     const why = s.status_reason?.trim()

@@ -341,7 +341,7 @@ func (s *Service) SetServerStatus(ctx context.Context, id uuid.UUID, rowVersion 
 	return s.GetServer(ctx, id)
 }
 
-// DeleteServer 软删一台草稿或已退役的服务器：名下在役节点退役，草稿与已停用的解绑留作配置，全部节点从这台服务器上摘下。
+// DeleteServer 只软删没有任何节点的草稿或已退役服务器；删除不隐式退役、解绑或改写节点与链式成员。
 // 删除时在同一事务里吊销身份、作废未用令牌，提交后让会话层发 Tombstone 断流。
 func (s *Service) DeleteServer(ctx context.Context, id uuid.UUID, rowVersion int64) error {
 	if rowVersion <= 0 {
@@ -356,19 +356,16 @@ func (s *Service) DeleteServer(ctx context.Context, id uuid.UUID, rowVersion int
 			return &errs.Error{Code: errs.Conflict, Message: "服务器仍在服务，请先在「状态」里退役",
 				Fields: map[string]string{"status": m.Status}}
 		}
-		// 软删把草稿服务器记为 retired、名下在役节点退役（repo 的 SQL 里写死了这两种转换），先过转换表
-		if m.Status == ServerDraft && !CanServerTransition(ServerDraft, ServerRetired) {
-			return errs.Wrap(errs.Internal, fmt.Errorf("服务器状态机不允许 %s -> %s", ServerDraft, ServerRetired))
-		}
-		if !CanNodeTransition(NodeActive, NodeRetired) {
-			return errs.Wrap(errs.Internal, fmt.Errorf("节点状态机不允许 %s -> %s", NodeActive, NodeRetired))
-		}
-		if err := s.releaseChainLinksOfServer(ctx, id); err != nil {
+		nodes, err := s.repo.CountNodesOnServer(ctx, id)
+		if err != nil {
 			return err
 		}
-		silenced, unbound, nodeIDs, err := s.repo.DetachServerNodes(ctx, id)
-		if err != nil {
-			return serverWriteErr(err)
+		if nodes > 0 {
+			return &errs.Error{Code: errs.Conflict, Message: "服务器名下还有节点，请先使用换机或改绑功能处理",
+				Fields: map[string]string{"nodes": fmt.Sprintf("仍有 %d 个节点", nodes)}}
+		}
+		if m.Status == ServerDraft && !CanServerTransition(ServerDraft, ServerRetired) {
+			return errs.Wrap(errs.Internal, fmt.Errorf("服务器状态机不允许 %s -> %s", ServerDraft, ServerRetired))
 		}
 		ok, err := s.repo.SoftDeleteServer(ctx, id, rowVersion)
 		if err != nil {
@@ -378,21 +375,13 @@ func (s *Service) DeleteServer(ctx context.Context, id uuid.UUID, rowVersion int
 			return serverVersionConflict(m.RowVersion)
 		}
 		s.serverChanged(ctx, realtime.OpDelete, id)
-		s.nodesChanged(ctx, nodeIDs)
 		revoked, voided, err := s.revokeServerIdentities(ctx, id, identityRevokeReasonDeleted, TombstoneServerDeleted)
 		if err != nil {
 			return err
 		}
-		if err := s.serverAudit(ctx, "server.delete", id, map[string]any{
-			"status": m.Status, "silenced_nodes": silenced, "unbound_nodes": unbound,
-			"revoked_identity_ids": identityIDStrings(revoked),
-			"voided_tokens":        voided,
-		}); err != nil {
-			return err
-		}
-		s.MarkUsersChanged(ctx)
-		s.MarkConfigChanged(ctx)
-		return nil
+		return s.serverAudit(ctx, "server.delete", id, map[string]any{
+			"status": m.Status, "revoked_identity_ids": identityIDStrings(revoked), "voided_tokens": voided,
+		})
 	})
 }
 

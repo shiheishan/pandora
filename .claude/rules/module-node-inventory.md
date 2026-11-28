@@ -38,11 +38,11 @@ paths:
 - 绑定 / 改绑 `BindNode`、解绑 `UnbindNode`（`service/nodes_binding.go`，接口 `POST /nodes/:id/bind`、`/unbind`，取代旧的 `/move`）：只许草稿或已停用（`nodeMovableState`，列表的 `movable` 也用它），在役 409「节点在役，先停用再改绑 / 解绑」，退役 409。绑定要有端口（请求可带 `server_port`），换服务器走 `lockServerForNodes`（容量、退役），同一台只锁行；都过 `claimNodePort`。解绑只把 `server_id` 置空（端口释放，端口值留着）。两者都经 `repo.SetNodeServer` 一并清掉运行状态与配置回执（上一台报的不算数），推进配置与名单纪元，审计 `node.server_bind` / `node.server_unbind`。
 - 上线与批量启用：没绑服务器回 409 `fields.server_id`（`nodeUnboundActivateMsg`），先于协议就绪的检查；库里 `nodes_active_shape` 兜底。
 - 后台「是否下发」第一项就是绑没绑（`nodeDeliveryFacts.Bound` → `nodeNoteUnbound`）。下发、名单、配置文档天然排除未绑节点（只取在役节点、INNER JOIN servers），不改那些 SQL。
-- 删服务器（`DeleteServer` → `repo.DetachServerNodes`）：名下在役节点退役；草稿与已停用的只解绑、留作配置（同 `SetNodeServer` 清运行状态与配置回执，端口值留着），能再绑到别的服务器（用户 2026-10-20 定）；已退役的只清 `server_id`。审计 `server.delete` 带 `silenced_nodes`（退役数）与 `unbound_nodes`（解绑数）。退役且没服务器的节点「是否下发」照「未在役」说，不引导去绑定。
+- 删服务器只清理空记录：只有草稿或已退役且名下没有任何未删除节点时允许软删；有节点整笔 409，不退役、不解绑、不释放链式引用。换机走同一逻辑服务器的多实例并行与专用切换流程；普通草稿 / 已停用节点仍走绑定 / 解绑。
 
 ## 服务状态与运行态
 - 只有 `serving_status`（`draft` / `active` / `disabled` / `retired`），边表在 `nodeServingTransitions`（`service/node_status.go`）；无旧版 17 态生命周期触发器。
-- 退役节点没有运行状态（2026-11-12 二次升级批 2，迁移 00144 `nodes_retired_runtime_shape`：retired ⇒ `runtime_status` 为空）：退役的两条写路径（`repo.SetNodeServing` 转 retired、删服务器的 `DetachServerNodes`）同一条 UPDATE 清掉运行状态四列；心跳 `repo.RecordBeat` 的 `changed` 与 `inst_nodes` 两段都跳过退役节点。两处缺一不可：只有 CHECK 没有心跳过滤时，旧节点端再报一拍会让整拍心跳违反约束失败。守卫 `repo/retired_runtime_pg_test.go`（两处各撤掉都会变红，11-12 验证过）。
+- 退役节点没有运行状态（2026-11-12 二次升级批 2，迁移 00144 `nodes_retired_runtime_shape`：retired ⇒ `runtime_status` 为空）：节点转 retired 时 `repo.SetNodeServing` 同一条 UPDATE 清掉运行状态四列；心跳 `repo.RecordBeat` 的 `changed` 与 `inst_nodes` 两段都跳过退役节点。两处缺一不可：只有 CHECK 没有心跳过滤时，旧节点端再报一拍会让整拍心跳违反约束失败。守卫 `repo/retired_runtime_pg_test.go`。
 - 给后台看的 409 文案不出英文状态码，用 `statusLabel(nodeStatusLabels / serverStatusLabels, …)` 换成中文状态名（与前端 `infra.ts` 的 `SERVER_STATUS` 同一组说法），并写明下一步；`fields` 里的 `"<from> -> <to>"` 与错误码照旧给前端判断（uxfix-node 10-21）。服务器进 ready 没有在役节点用 `serverNoActiveNodeMsg`（`fields.nodes: requires_valid_active_node` 不变）。
 - 上线结果的 `warnings`（`activationWarnings`，`service/nodes_lifecycle.go`）：无池 `nodeNoPoolWarning`；池没绑在用套餐 `nodePoolUnboundWarning`（与列表下发说明同一口径：`poolLivePlans` / `livePlansFromUsage`，`service/pool_live_plans.go`，列表的 `nodeListExtrasFor` 也调它）；读 catalog 出错只记警告、不挡上线。前端 `logic.activationHint` 按这两句原文匹配，改文案两边一起改。
 - 服务器 DTO 的 `enrolled`：有没有有效接入身份（`HasActiveIdentity` 口径；列表一次 `ActiveIdentitySeqs` 批量读，详情 `HasActiveIdentity`）。后台据此区分「还没接入」与「已接入」，不要按心跳猜。`heartbeat_online` 只对 ready 为真，草稿的心跳新鲜与否前端按 `last_heartbeat_at` 自己判。

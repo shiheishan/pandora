@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { MOCK_ACCOUNTS } from '../dev/mock-api'
 import { storedProtocolConfig } from '../dev/mock/admin/nodes'
 import { activeNodesInPool } from '../dev/mock/admin/nodes-infra'
-import { adminNodeSchema, globalRoutingSchema, nodeDetailResponse, nodesResponse, poolsResponse, serverSchema, serversResponse } from '../src/admin/screens/nodes/schemas'
+import { adminNodeSchema, globalRoutingSchema, nodeDetailResponse, nodesResponse, poolsResponse, serverCutoverResponse, serverSchema, serverInstancesResponse, serversResponse } from '../src/admin/screens/nodes/schemas'
 import { bearer, close, loginAs, mockFetch, serve } from './mock-helpers'
 
 describe('mock api · admin nodes', () => {
@@ -227,7 +227,7 @@ describe('mock api · admin nodes infra', () => {
     expect((await call('GET', `/v1/servers/${s.id}`)).status).toBe(404)
   })
 
-  it('refuses to shrink capacity below the nodes in use and detaches nodes on delete', async () => {
+  it('refuses to shrink capacity below use and rejects deleting a server with nodes', async () => {
     const kr = (await servers()).find((x) => x.name === 'kr-sel-edge-1')!
     const made = await call('POST', '/v1/nodes', { name: '首尔 02', server_id: kr.id, node_type: 'shadowsocks', server_host: 'kr2.example.test', server_port: 8388, protocol_config: { cipher: 'aes-256-gcm' } }, 'kr-node-1')
     expect(made.status).toBe(201)
@@ -238,13 +238,43 @@ describe('mock api · admin nodes infra', () => {
     const shrink = await call('PATCH', `/v1/servers/${kr.id}`, { row_version: full.row_version, capacity_nodes: 1 })
     expect(shrink.status).toBe(200)
     const after = serverSchema.parse(await shrink.json())
-    expect((await call('DELETE', `/v1/servers/${kr.id}`, { row_version: after.row_version })).status).toBe(200)
-    const orphan = nodesResponse.parse(await (await call('GET', '/v1/nodes?include_retired=1')).json()).nodes.find((n) => n.name === '首尔 02')!
-    // 草稿节点随删服务器只解绑、留作配置（在役的才退役）
-    expect(orphan).toMatchObject({ serving_status: 'draft', server_id: null })
+    const refused = await call('DELETE', `/v1/servers/${kr.id}`, { row_version: after.row_version })
+    expect(await refused.json()).toMatchObject({ error: { code: 'conflict', fields: { nodes: '仍有 1 个节点' } } })
+    const kept = nodesResponse.parse(await (await call('GET', '/v1/nodes?include_retired=1')).json()).nodes.find((n) => n.name === '首尔 02')!
+    expect(kept).toMatchObject({ serving_status: 'draft', server_id: kr.id })
     const hk = (await servers()).find((x) => x.name === 'hk-hkg-edge-1')!
     const tight = await call('PATCH', `/v1/servers/${hk.id}`, { row_version: hk.row_version, capacity_nodes: 1 })
     expect(await tight.json()).toMatchObject({ error: { code: 'conflict', fields: { capacity_nodes: expect.stringMatching(/^minimum=[2-9]$/) } } })
+  })
+
+  it('atomically cuts over selected node hosts and replays the same intent', async () => {
+    const allNodes = nodesResponse.parse(await (await call('GET', '/v1/nodes?include_retired=1')).json()).nodes
+    const source = (await servers()).find((s) => s.status === 'ready' && s.node_count >= 2)!
+    const mine = allNodes.filter((n) => n.server_id === source.id && n.serving_status !== 'retired' && n.server_host).slice(0, 2)
+    expect(mine).toHaveLength(2)
+    const instances = serverInstancesResponse.parse(await (await call('GET', `/v1/servers/${source.id}/instances`)).json()).instances
+    const target = instances.find((i) => i.online && i.identity_status === 'active')!
+    const request = {
+      row_version: source.row_version,
+      target_instance_id: target.id,
+      reason: '测试换机',
+      nodes: mine.map((n, index) => ({ id: n.id, row_version: n.row_version, from_host: n.server_host!, to_host: `cutover-${index + 1}.example.test` })),
+    }
+    const changed = serverCutoverResponse.parse(await (await call('POST', `/v1/servers/${source.id}/cutover`, request, 'cutover-1')).json())
+    expect(changed).toMatchObject({ server_id: source.id, target_instance_id: target.id, updated: 2 })
+    const after = nodesResponse.parse(await (await call('GET', '/v1/nodes?include_retired=1')).json()).nodes
+    expect(request.nodes.map((n) => after.find((x) => x.id === n.id)!.server_host)).toEqual(request.nodes.map((n) => n.to_host))
+    const replay = serverCutoverResponse.parse(await (await call('POST', `/v1/servers/${source.id}/cutover`, request, 'cutover-1')).json())
+    expect(replay).toEqual(changed)
+
+    const current = after.filter((n) => request.nodes.some((x) => x.id === n.id))
+    const stale = await call('POST', `/v1/servers/${source.id}/cutover`, {
+      ...request,
+      nodes: current.map((n, index) => ({ id: n.id, row_version: index === 0 ? n.row_version : n.row_version - 1, from_host: n.server_host!, to_host: `rollback-${index + 1}.example.test` })),
+    }, 'cutover-stale')
+    expect(stale.status).toBe(409)
+    const kept = nodesResponse.parse(await (await call('GET', '/v1/nodes?include_retired=1')).json()).nodes
+    expect(current.map((n) => kept.find((x) => x.id === n.id)!.server_host)).toEqual(current.map((n) => n.server_host))
   })
 
   it('issues server install tokens once per idempotency key', async () => {

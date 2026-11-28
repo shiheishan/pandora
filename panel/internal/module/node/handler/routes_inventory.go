@@ -31,5 +31,6 @@ func (h *Handler) registerInventory(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/servers/:id", k.RequireAuth, h.getServer)
 	v1.PATCH("/servers/:id", k.RequireAuth, h.patchServer)
 	v1.POST("/servers/:id/status", k.RequireAuth, h.setServerStatus)
+	v1.POST("/servers/:id/cutover", k.RequireAuth, k.Idempotency("server_cutover"), h.cutoverServer)
 	v1.DELETE("/servers/:id", k.RequireAuth, h.deleteServer)
 }

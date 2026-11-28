@@ -52,6 +52,7 @@ export interface InfraNode {
   created_at: string
   updated_at: string
   routing: { outbounds: Array<{ tag: string; type: string; settings: unknown }>; routes: Json[] }
+  row_version: number
 }
 
 /** 路由组假接口要推进成员节点的行版本（route-groups.ts），nodes.ts 的 Node 满足它 */
@@ -732,6 +733,61 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
       touchServer(s)
       ctx.send(200, serverOut(s, nodes))
     },
+    'POST /v1/servers/:id/cutover': async (ctx) => {
+      const body = await ctx.body()
+      if (!body) return ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
+      await ctx.idempotent('server_cutover', () => {
+        const extra = unknownField(body, ['row_version', 'target_instance_id', 'reason', 'nodes'])
+        if (extra) return err(400, 'bad_request', `请求体包含未知字段 "${extra}"`)
+        const s = findServer(ctx.params.id)
+        if (!s) return notFound()
+        const fields: Record<string, string> = {}
+        if (!(Number.isInteger(body.row_version) && (body.row_version as number) > 0)) fields.row_version = '必须提供正整数版本号'
+        const targetID = text(body.target_instance_id)
+        if (!UUID.test(targetID)) fields.target_instance_id = '必须选择目标机器'
+        if (tooLong(text(body.reason), 500)) fields.reason = '内容过长，最多允许 500 个字符'
+        const items = Array.isArray(body.nodes) ? body.nodes : []
+        if (items.length === 0) fields.nodes = '至少选择一个节点'
+        for (const [index, raw] of items.entries()) {
+          if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+            fields[`nodes.${index}`] = '节点不合法'
+            continue
+          }
+          const item = raw as Json
+          const itemExtra = unknownField(item, ['id', 'row_version', 'from_host', 'to_host'])
+          if (itemExtra) return err(400, 'bad_request', `请求体包含未知字段 "${itemExtra}"`)
+          if (!UUID.test(text(item.id))) fields[`nodes.${index}.id`] = '节点 id 不合法'
+          else if (!(Number.isInteger(item.row_version) && (item.row_version as number) > 0)) fields[`nodes.${index}.row_version`] = '必须提供正整数版本号'
+          else if (!text(item.from_host).trim()) fields[`nodes.${index}.from_host`] = '必须提供当前地址'
+          else if (!text(item.to_host).trim()) fields[`nodes.${index}.to_host`] = '必须是有效的 IP 或 ASCII 主机名'
+          else if (text(item.from_host).trim() === text(item.to_host).trim()) fields[`nodes.${index}.to_host`] = '新地址不能与当前地址相同'
+        }
+        if (Object.keys(fields).length) return invalid(fields)
+        if (body.row_version !== s.row_version) return serverConflict(s)
+        const targetMain = targetID === s.id && s.identity?.status === 'active' && !heartbeatStale(s.last_heartbeat_at)
+        const targetExtra = (s.instances ?? []).find((i) => i.id === targetID)
+        if (!targetMain && (!targetExtra || targetExtra.revoked || heartbeatStale(targetExtra.last_heartbeat_at))) {
+          return err(409, 'conflict', '目标机器尚未准备好，不能切换', { target_instance_id: '目标机器已离线或没有有效身份' })
+        }
+        const picked: Array<{ node: InfraNode; to: string }> = []
+        for (const raw of items) {
+          const item = raw as Json
+          const n = nodes.find((x) => !x.deleted && x.id === item.id)
+          if (!n) return notFound()
+          if (n.server_id !== s.id) return err(409, 'conflict', '节点不属于这台服务器', { nodes: n.id })
+          if (n.serving_status === 'retired') return err(409, 'conflict', '已退役节点不能换机', { nodes: n.id })
+          if (n.row_version !== item.row_version) return err(409, 'conflict', '节点已被其他人修改，请刷新后重试', { row_version: `current=${n.row_version}` })
+          if ((n.server_host ?? '') !== text(item.from_host).trim()) return err(409, 'conflict', '节点当前地址已变化，请刷新后重试', { nodes: n.id, server_host: n.server_host ?? '' })
+          picked.push({ node: n, to: text(item.to_host).trim() })
+        }
+        for (const p of picked) {
+          p.node.server_host = p.to
+          p.node.row_version += 1
+          p.node.updated_at = new Date().toISOString()
+        }
+        return { status: 200, body: { ok: true, server_id: s.id, target_instance_id: targetID, updated: picked.length } }
+      })
+    },
     'DELETE /v1/servers/:id': async (ctx) => {
       const s = findServer(ctx.params.id)
       if (!s) return reply(ctx, notFound())
@@ -742,11 +798,8 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
       if (!(Number.isInteger(body.row_version) && (body.row_version as number) > 0)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { row_version: '必须提供正整数版本号' })
       if (body.row_version !== s.row_version) return reply(ctx, serverConflict(s))
       if (s.status !== 'draft' && s.status !== 'retired') return ctx.fail(409, 'conflict', '服务器仍在服务，请先在「状态」里退役', { status: s.status })
-      // 同 Go DetachServerNodes：在役的退役并吊销身份；草稿与已停用的只解绑、留作配置；全部摘掉 server_id
-      for (const n of nodes.filter((x) => x.server_id === s.id)) {
-        if (n.serving_status === 'active') n.serving_status = 'retired'
-        n.server_id = null
-      }
+      const attached = nodes.filter((x) => x.server_id === s.id)
+      if (attached.length > 0) return ctx.fail(409, 'conflict', '服务器名下还有节点，请先使用换机或改绑功能处理', { nodes: `仍有 ${attached.length} 个节点` })
       revokeServerIdentity(s, '服务器已删除')
       servers.splice(servers.indexOf(s), 1)
       ctx.send(200, { ok: true, id: s.id })

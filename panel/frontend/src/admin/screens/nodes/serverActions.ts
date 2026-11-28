@@ -4,7 +4,7 @@ import { useApi } from '../../../shell/runtime'
 import { useToast } from '../../../ui'
 import { upgradeResultToast } from './infra'
 import { useFailure, useIntentKey, useInvalidateNodes } from './queries'
-import { bootstrapTokenResponse, okResponse, serverDeleted, serverSchema, serverUpgradeResponse, type Server, type ServerStatus } from './schemas'
+import { bootstrapTokenResponse, okResponse, serverCutoverResponse, serverDeleted, serverSchema, serverUpgradeResponse, type Server, type ServerStatus } from './schemas'
 
 export interface InstallSecret {
   serverId: string
@@ -73,7 +73,42 @@ export function useRevokeInstance(onDone?: () => void) {
   })
 }
 
-/** 删除服务器（仅草稿或已退役；名下节点级联静默）；要 reauth，DELETE 必须带 { row_version } */
+/** 原子切换所选节点的对外地址；成功只代表数据库已提交，真实客户端验收与旧机吊销仍由运维完成。 */
+export function useCutoverServer(onDone?: () => void) {
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const intent = useIntentKey()
+  const invalidate = useInvalidateNodes()
+  return useMutation({
+    mutationFn: (v: {
+      server: Pick<Server, 'id' | 'row_version'>
+      targetInstanceId: string
+      reason: string
+      nodes: Array<{ id: string; row_version: number; from_host: string; to_host: string }>
+    }) => api.post(`v1/servers/${v.server.id}/cutover`, serverCutoverResponse, {
+      body: {
+        row_version: v.server.row_version,
+        target_instance_id: v.targetInstanceId,
+        reason: v.reason.trim(),
+        nodes: v.nodes,
+      },
+      idempotencyKey: intent.keyFor([v.server.id, v.server.row_version, v.targetInstanceId, v.reason.trim(), v.nodes]),
+    }),
+    onSuccess: (r) => {
+      intent.reset()
+      toast(`已切换 ${r.updated} 个节点地址；请立即用真实客户端验收，验收前不要吊销旧机器`)
+      void invalidate()
+      onDone?.()
+    },
+    onError: (error) => {
+      fail(error, { intent })
+      if (isApiError(error, 'conflict')) void invalidate()
+    },
+  })
+}
+
+/** 删除空的草稿或已退役服务器；有节点时后端整笔拒绝，DELETE 必须带 { row_version }。 */
 export function useDeleteServer(onDeleted?: (s: Pick<Server, 'id' | 'name'>) => void) {
   const api = useApi()
   const toast = useToast()

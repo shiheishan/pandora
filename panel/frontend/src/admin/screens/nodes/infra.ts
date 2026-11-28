@@ -48,11 +48,12 @@ export function quickToggle(status: ServerStatus): QuickToggle | null {
   }
 }
 
-/** 只有草稿或已退役能删（后端 409「服务器仍在服务，请先在『状态』里退役」） */
-export const canDeleteServer = (s: Pick<Server, 'status'>) => s.status === 'draft' || s.status === 'retired'
+/** 只有空的草稿或已退役服务器能删；有节点时必须先换机或改绑。 */
+export const canDeleteServer = (s: Pick<Server, 'status' | 'node_count'>) => (s.status === 'draft' || s.status === 'retired') && s.node_count === 0
 
-/** 删除按钮禁用时的说明：能删返回 null，否则「只有草稿或已退役的服务器能删除」 */
-export function serverDeleteBlock(s: Pick<Server, 'status'>): string | null {
+/** 删除按钮禁用时的说明。 */
+export function serverDeleteBlock(s: Pick<Server, 'status' | 'node_count'>): string | null {
+  if (s.node_count > 0) return `名下还有 ${s.node_count} 个节点，请先使用「更换机器」或改绑功能处理`
   return canDeleteServer(s) ? null : '只有草稿或已退役的服务器能删除'
 }
 
@@ -305,9 +306,9 @@ export function serverNodeLines<T extends Pick<NodeRow, 'server_id' | 'serving_s
   return nodes.filter((n) => n.server_id === serverId && n.serving_status !== 'retired')
 }
 
-/** 删除后果：后端不拒绝名下节点，而是级联静默（契约改写了设计的「先迁移或删除」）；资格另见 canDeleteServer */
+/** 删除只清理空服务器，不再隐式退役或解绑节点。 */
 export function deleteServerNotice(s: Pick<Server, 'node_count'>): string {
-  return s.node_count > 0 ? `删除后不能恢复，服务器身份立即吊销。名下 ${s.node_count} 个节点里，在役的退役；草稿和已停用的解除绑定、留作配置，可以再绑到别的服务器。` : '删除后不能恢复。名下没有节点。'
+  return s.node_count > 0 ? `名下还有 ${s.node_count} 个节点，请先使用「更换机器」或改绑功能处理。` : '删除后不能恢复。名下没有节点。'
 }
 
 // ---------------------------------------------------------------------------
