@@ -17,7 +17,7 @@ paths:
 - av4（样稿 admin-v4）：
   - 风控每个聚类一张卡：一行头部（IP、归属地、风险标签、账号数、「标记正常」「禁用账号…」）+ 成员行（四格：邮箱链接、状态、套餐、「登录记录」；手机分两行：邮箱 + 状态 / 套餐 + 登录记录），复核结论（如「已标记为正常，MM-DD 前不再提示」）在卡片最下一行；有效标记正常的卡整张淡显。
   - 降级开关：`Card flush` 里一项一行，暂停中整行 `--danger-soft` 底、开关 `Switch tone="danger"`（红）；缺行的开关不能切换。
-  - 注册防护（`users/SignupForm.tsx` 的 security 段）：「人机验证」「注册限制」两节 `SectionTitle variant="group"`，每项一个 kit `SettingRow`（打开才展开配置）；「开启人机验证」= `captcha_provider !== ''`，关掉时前端记住上次选的服务，第一次打开默认 Turnstile；验证服务用 `RadioCards`；邮箱后缀是 `TagInput`（上限 100，表单字段是数组）；整页一个 `SaveBar`（提示「保存时要再验证一次身份」），只提交改过的字段。
+  - 注册防护（`users/SignupForm.tsx` 的 security 段）：「人机验证」「注册限制」两节 `SectionTitle variant="group"`，每项一个 kit `SettingRow`（打开才展开配置）；「开启人机验证」= `captcha_provider !== ''`，关掉时前端记住上次选的服务，第一次打开默认 Turnstile；验证服务用 `RadioCards`；邮箱后缀是一行逗号分隔的文本框（11-25 起，离开输入框时规整、校验、去重后经 `auto.commit` 存成数组，上限 `EMAIL_SUFFIX_MAX`）；整页一个 `SaveBar`（提示「保存时要再验证一次身份」），只提交改过的字段。
 - 设备策略「接近或超出上限的订阅」（`users/DevicePolicy.tsx`）点行直接按后端每行带的 `user_id` 打开用户抽屉的订阅页签（`GET v1/devices` 的 `user_id`，schema 里必填，`ops.test.ts` 守着），不再按邮箱搜一遍；用户已被删时抽屉自己提示找不到。
 - 风控与防御页压短（2026-11-09 后台 UI 第 2 批）：风控一次画 20 张聚类卡，列表下「再显示 N 个（还有 M 个）」，换段从头数；每张卡先列 3 个成员，多的「展开其余 N 个账号」（全展开时整页八千多像素）。防御页各表的时间列（最近命中的请求、行为判定、案件与快照、名单）168 宽、`guard.module.css` 的 `.time` 不换行（150 宽时日期和时刻拆成两行）。
 - 风控页的看法（2026-11-10 第 3 批，`RiskTab.tsx` 顶部 `Segmented`「风控看法」，地址 `?lens=`）：同源 IP（缺省，原来的聚类卡片与设备策略）/ 境外注册（`OverseasView.tsx`，数据层 `overseas.ts`）。境外注册：时间窗 7 / 30 / 90 天（缺省 30），概览四格（注册账号、境外注册、已转正与转正率、共用出口未计），按地区一行，名单分「全部 / 已转正 / 未转正」（前端过滤），列：账号（链到用户详情，`traceUserLabel`）、注册时间、注册 IP · 归属地（机房标签）、同 IP 注册、已用流量（没订阅写「没有订阅」）、转正。只看不拦，页面写明「只作线索，不改风险等级」。查询 `useOverseas`，不轮询、5 分钟新鲜。假后端 `overseasReport` 由注册审计现算（种子第 5、16、27、38 位在境外注册，`OVERSEAS_REG`；画像的 `registered_geo` / `registered_overseas` 同步改成按 GEO 现算）。

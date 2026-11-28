@@ -7,7 +7,6 @@ export { Avatar, KvList, KvRow, SectionTitle, SideFact, SideFacts, StatusDot, ty
 export { Fold } from './Fold'
 export { Callout, CopyButton, DangerRow } from './Notes'
 export { RadioCards, SettingRow } from './Settings'
-export { TagInput } from './TagInput'
 export { BulkAction, BulkBar, Row, RowList, SaveBar } from './Rows'
 export { PageActions, PageActionsProvider, PageCount } from './PageActions'
 export { StatusBanner } from './StatusBanner'
