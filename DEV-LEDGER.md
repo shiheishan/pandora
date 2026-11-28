@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-11-28 内鬼组支持移出（已部署 `50a3980e6`；用户「这个人也给他拉出内鬼组严密观察」，选「加移出功能」，「按计划做」）
+- 做法：迁移 00174 把组改成只追加事件表 `guard_insider_account_events`（入组 / 移出），原 17 人迁成入组事件、旧表删除；是否在组看最后一条事件。新接口 `POST /v1/guard/insider-accounts/:id/remove`（幂等、原因选填、审计 `guard.insider_account.remove`），提交后才撤快照，不换节点身份，暂停开关时也能移出。后台「内鬼组…」弹窗按是否在组显示加入或移出。
+- 门禁：security/迁移包真 PG 测试 PASS 271 / FAIL 0（跳过 1 个需要真实数据集的无关用例）、gofmt/vet/golangci-lint 过；移出后撤快照做过红绿（去掉后新用例变红）；前端 typecheck、eslint 过，vitest 2543 过。knip 报 `TagInput` 未使用，是 11-25 `e8eb93fc7` 留下的，本批没碰。正式 build.sh 过（前端现场重建一致）。
+- 上线：二进制 `80b5f13f1e47dd84`，库 173→174，dry-run 后 deploy.sh `DEPLOY_OK`；迁移后事件 17 条全为入组、旧表已删。验收：经后台接口移出一个账号（`removed: true`，组 17→16），审计入组 / 移出两条都在；复制他订阅链接（带运维标记）拉 Meta 配置 200、40027 字节，真实节点身份出现 34 次（假线路不会出现）。
+- 回滚：见 STATUS 回滚件一行（旧二进制只认 173，先 Down 或用升级前备份）。未验证：本人客户端刷新后实际可用；严密观察由维护者本机巡检脚本做，不进产品。
+
 ## 2026-11-28 Claude 分流按落地国家纠偏 + Anthropic 分类兜底（已部署 `c6bb02238`；用户「收尾 Claude 分流」）
 - 根因与修法：初版把所有链式线路和空国家线路排除，且链式成员可能继承入口国家；现改为只排信息节点与 `country_code=HK`，链式成员从实际落地节点取国家，普通中转沿用父节点国家，空国家不靠名称猜。Clash Meta 在精确 Claude 规则之后补唯一一条 `GEOSITE,anthropic,Claude|REJECT`，下载与浏览器例外仍优先走「节点选择」，其他格式不加该分类规则。
 - 门禁：WSL Go 1.26.10 下 render 全包、node service 定向、node repo 编译和相关 vet 通过；7 份 golden 重生成并逐项审查。正式 `build.sh` 通过前端现场重建一致、全仓 vet、web 测试、真 PG 迁移 8 PASS/0 SKIP；公共与私有 gitleaks 对固定 3 提交范围均无泄露。

@@ -1,25 +1,25 @@
 # Pandora 线上状态（一页，每次发布覆盖重写）
 
 > 只写「现在是什么」，不写历史。每批改了什么、怎么验的在 `DEV-LEDGER.md`；更早的在 `ledger/archive/`（11-28 收口前的整页原样存在 `ledger/archive/STATUS-snapshot-2026-11-28.md`）。线上机器用别名 `<AT-PANEL>`。
-> 最后更新：2026-11-28 CET（Claude 分流纠偏发布并完成独立真实客户端验收）
+> 最后更新：2026-11-28 CET（内鬼组支持移出发布，并移出一个账号验收）
 
 ## 线上现状
 
 | 项 | 值 |
 |---|---|
-| 面板 | 提交 `c6bb02238`（Claude 分流按落地国家纠偏 + Anthropic 分类兜底），二进制 SHA256 前 16 位 `9a55c2a72facc043`，11-28 部署；serve / worker active；部署后 serve error 0→0、worker error 170→170（均为旧记录） |
-| 库版本 | 173（本批无迁移，`pending_migrations=0`）；最近一次升级前备份 `/var/backups/pandora/pre-upgrade-20261126-155538.dump`，每日备份在 `/var/backups/pandora/` |
-| 回滚件 | `<AT-PANEL>:/opt/pandora/bin/pandora.prev` = `bba43e2ea9ab0a04`（提交 `52efd2c75`，假订阅编码修复版），同库 173、无迁移差，可直接换回再重启（先问） |
+| 面板 | 提交 `50a3980e6`（内鬼组支持移出，含后台前端），二进制 SHA256 前 16 位 `80b5f13f1e47dd84`，11-28 13:52 CET 部署；serve / worker active；deploy.sh 30 秒日志检查 `DEPLOY_OK`（无新增 error） |
+| 库版本 | 174（00174 内鬼组改事件表）；升级前备份 `/var/backups/pandora/pre-upgrade-20261128-135233.dump`，每日备份在 `/var/backups/pandora/` |
+| 回滚件 | `<AT-PANEL>:/opt/pandora/bin/pandora.prev` = `9a55c2a72facc043`（提交 `c6bb02238`）。它只认到库 173：换回前要先跑 00174 的 Down（只还原当前在组的人，移出历史会丢，先导出 `guard_insider_account_events`），或用上面的升级前备份恢复（先问） |
 | 节点端分发 | `/opt/pandora/pdnd-dist/` = `2026.11.26-790d5148`（serial 1795636795，已签名）；在役 50 台都在这一版，此后 main 没有 pdnd 改动。上一版备份 `pdnd-dist.bak-20261126-prev` |
 | 封国内机房 | 策略「强制执行」（11-20 用户定）；节点 L4 全局仍是 monitor，只有「日本」权限组 enforce。腾讯云香港1–4 的出口被策略前缀盖住，11-26 登记 4 条 /32 人工豁免（备注「自家出口机」） |
 | 拦截报告 / 订阅扫描预警 | 共用开关 `block_report`，**关着**；所以订阅扫描预警（11-26 上线）目前不会发出告警 |
 | 防御告警 | 按「类别:UTC 日」合并；`notify.defense_telegram` 开 |
 | 管理员 Telegram | 收款（含充值）、工单、防御告警都发管理员私聊 |
 | 分销 | 总开关开，统一 8 折、每日上限 200；分销商渠道订单不计邀请佣金 |
-| 内鬼组 | 上线，组内账号续费照常、订阅只下发假线路；永不自动移除 |
+| 内鬼组 | 上线，组内账号续费照常、订阅只下发假线路；不自动入组或移出，后台可手动移出（11-28 起），当前 16 人。被移出的账号在运维观察名单（维护者本机，不在仓库）里每日看拉取、来源 IP 与流量 |
 | 慢查询统计 | pg_stat_statements 开着（`monitoring` schema，不归迁移管）；撤销方法见账本 11-14 |
 | 运维文件 | `configure-app-role.sql`、`bootstrap.sh` 随包；`backup-postgres.sh` 线上是旧版（按天留存），不能直接覆盖；其余漂移只报告 |
-| 代码仓库 | 本地 main 比 origin/main 多 116 个提交（origin 停在 11-21 的 `0aaaeb03b`）；推送须用户明说。GitHub CI 因账单停用，门禁靠本机 |
+| 代码仓库 | 本地 main 比 origin/main 多 126 个提交（origin 停在 11-21 的 `0aaaeb03b`）；推送须用户明说。GitHub CI 因账单停用，门禁靠本机 |
 
 ## 发布规则
 
