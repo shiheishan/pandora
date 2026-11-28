@@ -212,6 +212,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['payment_provider.update', '改支付渠道'],
   ['plan.boosts_update', '改流量加油包'],
   ['plan.create', '新建套餐'],
+  ['plan.delete', '删除套餐'],
   ['plan.order', '调整套餐排序'],
   ['plan.pools_update', '改套餐线路'],
   ['plan.prices_update', '改套餐价格'],

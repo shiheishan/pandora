@@ -19,6 +19,7 @@ type Service interface {
 	GetPlan(ctx context.Context, planID uuid.UUID) (service.PlanDetail, error)
 	CreatePlan(ctx context.Context, in service.PlanCreate) (service.PlanDetail, error)
 	UpdateBasic(ctx context.Context, planID uuid.UUID, in service.BasicUpdate) (service.PlanDetail, error)
+	DeletePlan(ctx context.Context, planID uuid.UUID) error
 	UpdateSales(ctx context.Context, planID uuid.UUID, in service.SalesUpdate) (service.PlanDetail, error)
 	UpdateReset(ctx context.Context, planID uuid.UUID, in service.ResetUpdate) (service.PlanDetail, error)
 	UpdateBoosts(ctx context.Context, planID uuid.UUID, in service.BoostsUpdate) (service.PlanDetail, error)
@@ -77,6 +78,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/plans", k.RequireAuth, k.Idempotency("catalog_plan_create"), h.createPlan)
 	v1.PUT("/plans/order", k.RequireAuth, k.Idempotency("catalog_plan_order"), h.reorderPlans)
 	v1.PUT("/plans/:id/basic", k.RequireAuth, k.Idempotency("catalog_plan_basic"), h.updateBasic)
+	v1.DELETE("/plans/:id", k.RequireAuth, k.Idempotency("catalog_plan_delete"), h.deletePlan)
 	v1.PUT("/plans/:id/sales", k.RequireAuth, k.Idempotency("catalog_plan_sales"), h.updateSales)
 	v1.PUT("/plans/:id/reset", k.RequireAuth, k.Idempotency("catalog_plan_reset"), h.updateReset)
 	v1.PUT("/plans/:id/boosts", k.RequireAuth, k.Idempotency("catalog_plan_boosts"), h.updateBoosts)

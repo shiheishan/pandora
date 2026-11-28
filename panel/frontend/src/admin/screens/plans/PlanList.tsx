@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { PlusSignIcon } from '@hugeicons/core-free-icons'
 import { useApi } from '../../../shell/runtime'
-import { Button, Empty, FilterTabs, Menu, QueryView, SearchField, Select, Switch, Table, Tag, Toolbar, useToast, type TableColumn } from '../../../ui'
+import { Button, ConfirmModal, Empty, FilterTabs, Menu, QueryView, SearchField, Select, Switch, Table, Tag, Toolbar, useToast, type TableColumn } from '../../../ui'
 import { EmptyArt, PageActions } from '../../kit'
 import { useIntentKey } from '../../actions'
-import { planOrderSchema, planResponseSchema, useInvalidatePlans, usePlans, usePoolOptions, type PlanDetail, type PlanKind, type PlanRow } from './api'
+import { planDeletedSchema, planOrderSchema, planResponseSchema, useInvalidatePlans, usePlans, usePoolOptions, type PlanDetail, type PlanKind, type PlanRow } from './api'
 import { CreateModal } from './CreateModal'
 import { usePlanWrite } from './EditModals'
 import { useCatalogFailure } from './failure'
@@ -54,6 +54,8 @@ export function PlanList(props: {
   const [creating, setCreating] = useState<{ kind: PlanKind; initial: CreateForm | null } | null>(null)
   // 正在写的行（开关、复制取详情）：同一行同时只做一件事
   const [busyId, setBusyId] = useState<string | null>(null)
+  // 待确认删除的套餐；能不能删由后端判（只有从没用过的能删）
+  const [deleting, setDeleting] = useState<PlanRow | null>(null)
   const counts = plans.data ? kindCounts(plans.data, state.status) : null
   const initialKind: PlanKind = state.kind === 'one_time' ? 'one_time' : 'subscription'
   const poolNames = new Map((pools.data ?? []).map((p) => [p.id, p.name]))
@@ -107,6 +109,19 @@ export function PlanList(props: {
     }
   }
 
+  const remove = async (row: PlanRow) => {
+    try {
+      await api.delete(`v1/plans/${encodeURIComponent(row.id)}`, planDeletedSchema, { idempotencyKey: intent.keyFor(['plans/delete', row.id]) })
+      intent.reset()
+      setDeleting(null)
+      await invalidate()
+      toast(`已删除「${row.name}」`)
+    } catch (e) {
+      setDeleting(null)
+      fail(e, { intent })
+    }
+  }
+
   const onMenu = (row: PlanRow, key: RowMenuKey) => {
     switch (key) {
       case 'edit':
@@ -117,6 +132,8 @@ export function PlanList(props: {
         return onOpen(row.id, 'pools')
       case 'copy':
         return void copy(row)
+      case 'delete':
+        return setDeleting(row)
     }
   }
 
@@ -181,6 +198,16 @@ export function PlanList(props: {
           </>
         )}
       </QueryView>
+
+      <ConfirmModal
+        open={deleting !== null}
+        title={`删除「${deleting?.name ?? ''}」？`}
+        body="删除后不能恢复。只有从没被订阅、下单、礼品卡、试用、独立节点或优惠券用过的套餐能删；用过的请在「销售」里停售并隐藏。"
+        confirmLabel="删除套餐"
+        tone="danger"
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => (deleting ? remove(deleting) : undefined)}
+      />
 
       {creating && (
         <CreateModal

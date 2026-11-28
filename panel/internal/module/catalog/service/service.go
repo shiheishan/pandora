@@ -80,6 +80,7 @@ const (
 	ActionPlanPools      = "plan.pools_update"
 	ActionPlanUsage      = "plan.usage_update"
 	ActionPlanOrder      = "plan.order"
+	ActionPlanDelete     = "plan.delete"
 	ActionVersionPublish = "plan_version.publish"
 )
 

@@ -138,8 +138,8 @@ describe('pendingNote 与 rowMenu', () => {
     expect(pendingNote({ status: 'draft', draft_version: 1 })).toBe('还没上架，v1 待发布')
     expect(pendingNote({ status: 'active', draft_version: null })).toBeNull()
   })
-  it('菜单四项，没有归档', () => {
-    expect(rowMenu().map((m) => m.key)).toEqual(['edit', 'prices', 'pools', 'copy'])
+  it('菜单五项，没有归档，最后是删除', () => {
+    expect(rowMenu().map((m) => m.key)).toEqual(['edit', 'prices', 'pools', 'copy', 'delete'])
   })
 })
 

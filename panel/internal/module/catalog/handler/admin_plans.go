@@ -322,3 +322,22 @@ func (h *Handler) reorderPlans(c *gin.Context) {
 	}
 	httpx.OK(c, reorderPlansResponse{OK: true, Updated: len(ids)})
 }
+
+// planDeletedResponse 是删除套餐的回包。
+type planDeletedResponse struct {
+	Deleted bool `json:"deleted"`
+}
+
+// deletePlan 物理删除从没用过的套餐；用过的回 409（前端原样提示）。
+func (h *Handler) deletePlan(c *gin.Context) {
+	planID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		httpx.Fail(c, errs.New(errs.NotFound))
+		return
+	}
+	if err := h.svc.DeletePlan(c.Request.Context(), planID); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	httpx.OK(c, planDeletedResponse{Deleted: true})
+}

@@ -72,6 +72,7 @@ func (f *fakeSvc) CreatePlan(_ context.Context, in service.PlanCreate) (service.
 func (f *fakeSvc) UpdateBasic(context.Context, uuid.UUID, service.BasicUpdate) (service.PlanDetail, error) {
 	panic("UpdateBasic")
 }
+func (f *fakeSvc) DeletePlan(context.Context, uuid.UUID) error { panic("DeletePlan") }
 func (f *fakeSvc) UpdateSales(context.Context, uuid.UUID, service.SalesUpdate) (service.PlanDetail, error) {
 	panic("UpdateSales")
 }
