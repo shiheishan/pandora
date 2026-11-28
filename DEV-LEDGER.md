@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-11-28 遥测删前归档 + 重建膨胀索引（运维，无代码；用户「定遥测保留天数」「保证不损失信息」「重建索引+删前归档」）
+- 决定：保留天数不改（原始遥测仍 31 天、小时汇总 400 天），改为删之前归档。`retention:node` 每天 03:44 UTC 删 `node_traffic_reports`（received_at）、`node_metrics`（recorded_at）、`node_alive_ips`（last_seen_at）31 天前的行；新定时器 `pandora-telemetry-archive.timer` 每天 02:30 UTC 把满 29 天的每个 UTC 日按表导出 CSV → zstd → age（与库备份同一收件人），放 `<AT-PANEL>:/var/backups/pandora-telemetry/<表>/<日>.csv.zst.age`（另有 .sha256、`manifest.tsv`）。导出前后行数一致、解密回读按 CSV 计数一致才落盘，已有文件跳过；补导出用 `--from YYYY-MM-DD`。脚本在维护者资产库，不进产品仓库。
+- 首跑：10-29 三张表共 721 / 119 / 3 行，回读一致。在线来源一行被再次看到会移到更新的日期，旧日期文件可能留一份旧版本，只多不少。
+- 索引：装 `pgstattuple`（`monitoring` schema）量叶子密度，<50% 的 4 个 `REINDEX CONCURRENTLY`（lock_timeout 3s）：node_metrics_pkey 255MB→27MB（密度 9.8%→90%）、node_alive_ips_last_seen_at_idx 36MB→3MB、node_alive_ips_subscription_idx 38MB→6MB、node_traffic_reports_received_at_idx 50MB→27MB；各 0.3–3 秒，无失效索引，之后日志无 error、遥测照常写入。
+- 未做 / 未验证：异地 WebDAV 配置文件现不存在（异地暂停中），归档与库备份一样只在本机；`ReportDetailDays=3` 后无问题上报的条目原文会被清空（逐用户量已汇总进小时表，不在本次归档范围）；密度 50–65% 的索引未动；按「删一段、长一段」的写法推测索引几周后会再膨胀，到时再量。
+
 ## 2026-11-28 库体检：nodes、servers 去膨胀 + 重置慢查询统计（运维，无代码；用户「做第6项库体检」）
 - 原因：心跳等字段在主表上累计更新 240 万 / 397 万次，`nodes` 175 行占 127MB、`servers` 60 行占 116MB（autovacuum 不收缩文件）。`pg_stat_statements` 自 11-14 未重置，平均值被历史拖高。
 - 做法：先备份两表与统计快照（`<AT-PANEL>:/var/backups/pandora/dbcheck-20261128/`：`nodes-servers.dump`、`table-stats-before.csv`、`pg_stat_statements-before.csv`），确认无长事务；`VACUUM (FULL, ANALYZE)` 逐表执行，lock_timeout 1 秒、statement_timeout 30 秒：servers 240ms、nodes 182ms，各一次拿到锁。随后 `monitoring.pg_stat_statements_reset()`，新基线 15:36:17 CET。

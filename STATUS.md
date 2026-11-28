@@ -18,6 +18,7 @@
 | 分销 | 总开关开，统一 8 折、每日上限 200；分销商渠道订单不计邀请佣金 |
 | 内鬼组 | 上线，组内账号续费照常、订阅只下发假线路；不自动入组或移出，后台可手动移出（11-28 起），当前 16 人。被移出的账号在运维观察名单（维护者本机，不在仓库）里每日看拉取、来源 IP 与流量 |
 | 慢查询统计 | pg_stat_statements 开着（`monitoring` schema，不归迁移管）；撤销方法见账本 11-14；11-28 15:36 CET 重置过，之前的快照在 `dbcheck-20261128/` |
+| 遥测归档 | 原始遥测保留 31 天不变；删前由 `pandora-telemetry-archive.timer`（02:30 UTC）加密归档到 `/var/backups/pandora-telemetry/`，只在本机（异地暂停）；`pgstattuple` 装在 `monitoring` |
 | 运维文件 | `configure-app-role.sql`、`bootstrap.sh` 随包；`backup-postgres.sh` 线上是旧版（按天留存），不能直接覆盖；其余漂移只报告 |
 | 代码仓库 | 本地 main 比 origin/main 多 129 个提交（origin 停在 11-21 的 `0aaaeb03b`）；推送须用户明说。GitHub CI 因账单停用，门禁靠本机 |
 
