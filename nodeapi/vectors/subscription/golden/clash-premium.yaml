@@ -35,31 +35,32 @@ proxies:
 proxy-groups:
   - {name: 自动选择, type: url-test, url: 'http://www.gstatic.com/generate_204', interval: 300, proxies: ["ss-aes128", "ss-chacha", "socks", "socks-udp", "socks-tls", "http", "http-tls", "trojan-tls-tcp", "trojan-tls-ws", "trojan-tls-grpc", "trojan-tls-fallback", "vmess-ws", "vmess-tcp", "vmess-grpc", "vmess-tls-h2", "trojan-legacy-cert", "香港 · 3", "自动选择 · 1", "东京 · 1", "香港 · 1", "direct · 1", "DIRECT · 1", "REJECT · 1", "block · 1", "节点选择 · 1", "节点 · 2", "shadowtls · shadowtls"]}
   - {name: 节点选择, type: select, proxies: [自动选择, "ss-aes128", "ss-chacha", "socks", "socks-udp", "socks-tls", "http", "http-tls", "trojan-tls-tcp", "trojan-tls-ws", "trojan-tls-grpc", "trojan-tls-fallback", "vmess-ws", "vmess-tcp", "vmess-grpc", "vmess-tls-h2", "trojan-legacy-cert", "香港 · 3", "自动选择 · 1", "东京 · 1", "香港 · 1", "direct · 1", "DIRECT · 1", "REJECT · 1", "block · 1", "节点选择 · 1", "节点 · 2", "shadowtls · shadowtls"]}
+  - {name: Claude, type: select, proxies: ["ss-aes128", "ss-chacha", "socks", "socks-udp", "socks-tls", "http", "http-tls", "trojan-tls-tcp", "trojan-tls-ws", "trojan-tls-grpc", "trojan-tls-fallback", "vmess-ws", "vmess-tcp", "vmess-grpc", "vmess-tls-h2", "trojan-legacy-cert", "香港 · 3", "自动选择 · 1", "东京 · 1", "香港 · 1", "direct · 1", "DIRECT · 1", "REJECT · 1", "block · 1", "节点选择 · 1", "节点 · 2", "shadowtls · shadowtls"]}
 
 rules:
   - DOMAIN,downloads.claude.ai,节点选择
-  - DOMAIN-SUFFIX,anthropic.com,REJECT
-  - DOMAIN-SUFFIX,claude.ai,REJECT
-  - DOMAIN-SUFFIX,claude.com,REJECT
-  - DOMAIN-SUFFIX,claudeusercontent.com,REJECT
-  - DOMAIN-SUFFIX,clau.de,REJECT
-  - DOMAIN-SUFFIX,modelcontextprotocol.io,REJECT
-  - DOMAIN-SUFFIX,claudemcpclient.com,REJECT
-  - DOMAIN-SUFFIX,claudemcpcontent.com,REJECT
-  - DOMAIN,anthropic.auth0.com,REJECT
-  - DOMAIN,anthropic-com.ghost.io,REJECT
-  - DOMAIN,servd-anthropic-website.b-cdn.net,REJECT
-  - DOMAIN,anthropic.com.cdn.cloudflare.net,REJECT
-  - DOMAIN,cdn.usefathom.com,REJECT
-  - DOMAIN,cdn.growthbook.io,REJECT
-  - DOMAIN-SUFFIX,statsigapi.net,REJECT
-  - DOMAIN,browser-intake-us5-datadoghq.com,REJECT
-  - DOMAIN,http-intake.logs.us5.datadoghq.com,REJECT
-  - IP-CIDR,160.79.104.0/21,REJECT,no-resolve
-  - IP-CIDR6,2607:6bc0::/32,REJECT,no-resolve
-  - DOMAIN-SUFFIX,withpersona.com,REJECT
-  - DOMAIN-SUFFIX,frompersona.com,REJECT
-  - DOMAIN,maps.googleapis.com,REJECT
+  - DOMAIN-SUFFIX,anthropic.com,Claude
+  - DOMAIN-SUFFIX,claude.ai,Claude
+  - DOMAIN-SUFFIX,claude.com,Claude
+  - DOMAIN-SUFFIX,claudeusercontent.com,Claude
+  - DOMAIN-SUFFIX,clau.de,Claude
+  - DOMAIN-SUFFIX,modelcontextprotocol.io,Claude
+  - DOMAIN-SUFFIX,claudemcpclient.com,Claude
+  - DOMAIN-SUFFIX,claudemcpcontent.com,Claude
+  - DOMAIN,anthropic.auth0.com,Claude
+  - DOMAIN,anthropic-com.ghost.io,Claude
+  - DOMAIN,servd-anthropic-website.b-cdn.net,Claude
+  - DOMAIN,anthropic.com.cdn.cloudflare.net,Claude
+  - DOMAIN,cdn.usefathom.com,Claude
+  - DOMAIN,cdn.growthbook.io,Claude
+  - DOMAIN-SUFFIX,statsigapi.net,Claude
+  - DOMAIN,browser-intake-us5-datadoghq.com,Claude
+  - DOMAIN,http-intake.logs.us5.datadoghq.com,Claude
+  - IP-CIDR,160.79.104.0/21,Claude,no-resolve
+  - IP-CIDR6,2607:6bc0::/32,Claude,no-resolve
+  - DOMAIN-SUFFIX,withpersona.com,Claude
+  - DOMAIN-SUFFIX,frompersona.com,Claude
+  - DOMAIN,maps.googleapis.com,Claude
   - DOMAIN-SUFFIX,ac.luji.ai,节点选择
   - GEOIP,CN,DIRECT
   - MATCH,节点选择

@@ -96,6 +96,7 @@ proxy-groups:
   - {name: 自动选择, type: url-test, url: 'https://www.gstatic.com/generate_204', expected-status: 204, interval: 600, tolerance: 300, lazy: true, timeout: 5000, proxies: ["ss-aes128", "ss-chacha", "ss2022-aes128", "ss2022-aes256", "hy2-obfs", "hy2-plain", "tuic", "anytls", "anytls-utls-fallback", "socks", "socks-udp", "socks-tls", "http", "http-tls", "mieru-tcp", "mieru-udp", "shadowtls", "trojan-tls-tcp", "trojan-tls-ws", "trojan-tls-grpc", "trojan-tls-httpupgrade", "trojan-tls-fallback", "trojan-reality", "trojan-reality-fallback", "vless-reality-vision", "vless-reality-multi", "vless-reality-grpc", "vless-reality-xhttp", "vless-ws", "vless-ws-nohost", "vless-httpupgrade", "vless-grpc", "vmess-ws", "vmess-tcp", "vmess-grpc", "vmess-httpupgrade", "vless-tls-h2", "vless-reality-h2", "vmess-tls-h2", "vless-tcp-plain", "trojan-legacy-cert", "香港 · 2", "香港 · 3", "自动选择 · 1", "节点 · 1", "东京 · 1", "东京 · 2", "首尔 · 1", "首尔 · 2", "旧", "香港 · 1", "direct · 1", "DIRECT · 1", "REJECT · 1", "block · 1", "节点选择 · 1", "节点 · 2", "shadowtls · shadowtls", "hk-01", "hk-02"]}
   - {name: 故障转移, type: fallback, url: 'https://www.gstatic.com/generate_204', expected-status: 204, interval: 300, lazy: true, timeout: 5000, proxies: ["ss-aes128", "ss-chacha", "ss2022-aes128", "ss2022-aes256", "hy2-obfs", "hy2-plain", "tuic", "anytls", "anytls-utls-fallback", "socks", "socks-udp", "socks-tls", "http", "http-tls", "mieru-tcp", "mieru-udp", "shadowtls", "trojan-tls-tcp", "trojan-tls-ws", "trojan-tls-grpc", "trojan-tls-httpupgrade", "trojan-tls-fallback", "trojan-reality", "trojan-reality-fallback", "vless-reality-vision", "vless-reality-multi", "vless-reality-grpc", "vless-reality-xhttp", "vless-ws", "vless-ws-nohost", "vless-httpupgrade", "vless-grpc", "vmess-ws", "vmess-tcp", "vmess-grpc", "vmess-httpupgrade", "vless-tls-h2", "vless-reality-h2", "vmess-tls-h2", "vless-tcp-plain", "trojan-legacy-cert", "香港 · 2", "香港 · 3", "自动选择 · 1", "节点 · 1", "东京 · 1", "东京 · 2", "首尔 · 1", "首尔 · 2", "旧", "香港 · 1", "direct · 1", "DIRECT · 1", "REJECT · 1", "block · 1", "节点选择 · 1", "节点 · 2", "shadowtls · shadowtls", "hk-01", "hk-02"]}
   - {name: 流媒体, type: select, proxies: [节点选择, "ss-aes128", "ss-chacha", "ss2022-aes128", "ss2022-aes256", "hy2-obfs", "hy2-plain", "tuic", "anytls", "anytls-utls-fallback", "socks", "socks-udp", "socks-tls", "http", "http-tls", "mieru-tcp", "mieru-udp", "shadowtls", "trojan-tls-tcp", "trojan-tls-ws", "trojan-tls-grpc", "trojan-tls-httpupgrade", "trojan-tls-fallback", "trojan-reality", "trojan-reality-fallback", "vless-reality-vision", "vless-reality-multi", "vless-reality-grpc", "vless-reality-xhttp", "vless-ws", "vless-ws-nohost", "vless-httpupgrade", "vless-grpc", "vmess-ws", "vmess-tcp", "vmess-grpc", "vmess-httpupgrade", "vless-tls-h2", "vless-reality-h2", "vmess-tls-h2", "vless-tcp-plain", "trojan-legacy-cert", "香港 · 2", "香港 · 3", "自动选择 · 1", "节点 · 1", "东京 · 1", "东京 · 2", "首尔 · 1", "首尔 · 2", "旧", "香港 · 1", "direct · 1", "DIRECT · 1", "REJECT · 1", "block · 1", "节点选择 · 1", "节点 · 2", "shadowtls · shadowtls", "hk-01", "hk-02"]}
+  - {name: Claude, type: select, proxies: ["ss-aes128", "ss-chacha", "ss2022-aes128", "ss2022-aes256", "hy2-obfs", "hy2-plain", "tuic", "anytls", "anytls-utls-fallback", "socks", "socks-udp", "socks-tls", "http", "http-tls", "mieru-tcp", "mieru-udp", "shadowtls", "trojan-tls-tcp", "trojan-tls-ws", "trojan-tls-grpc", "trojan-tls-httpupgrade", "trojan-tls-fallback", "trojan-reality", "trojan-reality-fallback", "vless-reality-vision", "vless-reality-multi", "vless-reality-grpc", "vless-reality-xhttp", "vless-ws", "vless-ws-nohost", "vless-httpupgrade", "vless-grpc", "vmess-ws", "vmess-tcp", "vmess-grpc", "vmess-httpupgrade", "vless-tls-h2", "vless-reality-h2", "vmess-tls-h2", "vless-tcp-plain", "trojan-legacy-cert", "香港 · 2", "香港 · 3", "自动选择 · 1", "节点 · 1", "东京 · 1", "东京 · 2", "首尔 · 1", "首尔 · 2", "旧", "香港 · 1", "direct · 1", "DIRECT · 1", "REJECT · 1", "block · 1", "节点选择 · 1", "节点 · 2", "shadowtls · shadowtls", "hk-01", "hk-02"]}
 
 rules:
   - DOMAIN-SUFFIX,lan,DIRECT
@@ -124,30 +125,30 @@ rules:
   - AND,((DOMAIN-SUFFIX,claude.com),(PROCESS-NAME-REGEX,^Google Chrome.*$)),节点选择
   - AND,((DOMAIN-SUFFIX,claude.com),(PROCESS-NAME-REGEX,^ego.*$)),节点选择
   - AND,((DOMAIN-SUFFIX,claude.com),(PROCESS-NAME-REGEX,^com\.apple\.WebKit\.Networking$)),节点选择
-  - DOMAIN-SUFFIX,anthropic.com,REJECT
-  - DOMAIN-SUFFIX,claude.ai,REJECT
-  - DOMAIN-SUFFIX,claude.com,REJECT
-  - DOMAIN-SUFFIX,claudeusercontent.com,REJECT
-  - DOMAIN-SUFFIX,clau.de,REJECT
-  - DOMAIN-SUFFIX,modelcontextprotocol.io,REJECT
-  - DOMAIN-SUFFIX,claudemcpclient.com,REJECT
-  - DOMAIN-SUFFIX,claudemcpcontent.com,REJECT
-  - DOMAIN,anthropic.auth0.com,REJECT
-  - DOMAIN,anthropic-com.ghost.io,REJECT
-  - DOMAIN,servd-anthropic-website.b-cdn.net,REJECT
-  - DOMAIN,anthropic.com.cdn.cloudflare.net,REJECT
-  - DOMAIN,cdn.usefathom.com,REJECT
-  - DOMAIN,cdn.growthbook.io,REJECT
-  - DOMAIN-SUFFIX,statsigapi.net,REJECT
-  - DOMAIN,browser-intake-us5-datadoghq.com,REJECT
-  - DOMAIN,http-intake.logs.us5.datadoghq.com,REJECT
-  - IP-CIDR,160.79.104.0/21,REJECT,no-resolve
-  - IP-CIDR6,2607:6bc0::/32,REJECT,no-resolve
-  - IP-ASN,399358,REJECT,no-resolve
-  - DOMAIN-SUFFIX,withpersona.com,REJECT
-  - DOMAIN-SUFFIX,frompersona.com,REJECT
-  - DOMAIN,maps.googleapis.com,REJECT
-  - GEOSITE,anthropic,REJECT
+  - DOMAIN-SUFFIX,anthropic.com,Claude
+  - DOMAIN-SUFFIX,claude.ai,Claude
+  - DOMAIN-SUFFIX,claude.com,Claude
+  - DOMAIN-SUFFIX,claudeusercontent.com,Claude
+  - DOMAIN-SUFFIX,clau.de,Claude
+  - DOMAIN-SUFFIX,modelcontextprotocol.io,Claude
+  - DOMAIN-SUFFIX,claudemcpclient.com,Claude
+  - DOMAIN-SUFFIX,claudemcpcontent.com,Claude
+  - DOMAIN,anthropic.auth0.com,Claude
+  - DOMAIN,anthropic-com.ghost.io,Claude
+  - DOMAIN,servd-anthropic-website.b-cdn.net,Claude
+  - DOMAIN,anthropic.com.cdn.cloudflare.net,Claude
+  - DOMAIN,cdn.usefathom.com,Claude
+  - DOMAIN,cdn.growthbook.io,Claude
+  - DOMAIN-SUFFIX,statsigapi.net,Claude
+  - DOMAIN,browser-intake-us5-datadoghq.com,Claude
+  - DOMAIN,http-intake.logs.us5.datadoghq.com,Claude
+  - IP-CIDR,160.79.104.0/21,Claude,no-resolve
+  - IP-CIDR6,2607:6bc0::/32,Claude,no-resolve
+  - IP-ASN,399358,Claude,no-resolve
+  - DOMAIN-SUFFIX,withpersona.com,Claude
+  - DOMAIN-SUFFIX,frompersona.com,Claude
+  - DOMAIN,maps.googleapis.com,Claude
+  - GEOSITE,anthropic,Claude
   - DOMAIN,browser-intake-datadoghq.com,节点选择
   - DOMAIN,chat.openai.com.cdn.cloudflare.net,节点选择
   - DOMAIN,openai-api.arkoselabs.com,节点选择
