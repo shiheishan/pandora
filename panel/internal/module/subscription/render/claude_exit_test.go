@@ -18,10 +18,10 @@ func TestClaudeExitCountry(t *testing.T) {
 		{"hk", Node{CountryCode: "HK"}, false},
 		{"hk lowercase", Node{CountryCode: "hk"}, false},
 		{"hk padded", Node{CountryCode: " HK "}, false},
-		{"unset", Node{}, false},
-		{"name only", Node{Name: "Japan"}, false},
-		{"group only", Node{ChainGroup: "g", CountryCode: "JP"}, false},
-		{"code only", Node{ChainCode: 1, CountryCode: "JP"}, false},
+		{"unset", Node{}, true},
+		{"name only", Node{Name: "🇭🇰 香港"}, true},
+		{"group only", Node{ChainGroup: "g", CountryCode: "JP"}, true},
+		{"code only", Node{ChainCode: 1, CountryCode: "JP"}, true},
 		{"info", Node{info: true, CountryCode: "JP"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -44,18 +44,26 @@ func TestClaudeExitProfileMatrix(t *testing.T) {
 	second := node("美国", "US")
 	hk := node("香港", "HK")
 	unknown := node("未标注", "")
-	chain := node("链式", "JP")
-	chain.ChainGroup, chain.ChainCode = "group", 2
+	chain := func(name, landingCountry string) Node {
+		n := node(name, landingCountry)
+		n.ChainGroup, n.ChainCode = "group", 2
+		return n
+	}
+	usExit := chain("香港入口·美国落地", "US")
+	hkExit := chain("新加坡入口·香港落地", "HK")
+	unsetExit := chain("香港入口·未标注落地", "")
 	for _, tc := range []struct {
 		name  string
 		nodes []Node
 		want  []string
 	}{
-		{"mixed", []Node{hk, good, unknown, chain, second}, []string{"日本入口", "美国"}},
-		{"one good", []Node{good}, []string{"日本入口"}},
+		{"mixed", []Node{hk, good, unknown, usExit, hkExit, second}, []string{good.Name, unknown.Name, usExit.Name, second.Name}},
+		{"one good", []Node{good}, []string{good.Name}},
 		{"hk only", []Node{hk}, nil},
-		{"unknown", []Node{unknown}, nil},
-		{"chain", []Node{chain}, nil},
+		{"unknown", []Node{unknown}, []string{unknown.Name}},
+		{"chain hk entry us exit", []Node{usExit}, []string{usExit.Name}},
+		{"chain sg entry hk exit", []Node{hkExit}, nil},
+		{"chain unset exit", []Node{unsetExit}, []string{unsetExit.Name}},
 		{"empty", nil, nil},
 	} {
 		for _, profile := range []Request{

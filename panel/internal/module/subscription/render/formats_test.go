@@ -146,6 +146,7 @@ func TestRenderDeduplicatesDisplayNames(t *testing.T) {
 	if err := json.Unmarshal(body, &cfg); err != nil {
 		t.Fatal(err)
 	}
+	builtins := map[string]string{"direct": "direct", "节点选择": "selector", "自动选择": "urltest", "Claude": "selector"}
 	seen := map[string]bool{}
 	for _, outbound := range cfg.Outbounds {
 		tag, _ := outbound["tag"].(string)
@@ -153,15 +154,24 @@ func TestRenderDeduplicatesDisplayNames(t *testing.T) {
 			t.Fatalf("duplicate tag %q", tag)
 		}
 		seen[tag] = true
-		if tag == "direct" || tag == "节点选择" || tag == "自动选择" {
-			continue
-		}
 		if tag == "block" {
 			t.Fatalf("reserved tag leaked: %q", tag)
 		}
+		wantType, builtin := builtins[tag]
+		if !builtin {
+			wantType = "shadowsocks"
+		}
+		if outbound["type"] != wantType {
+			t.Fatalf("tag %q has type %v, want %s", tag, outbound["type"], wantType)
+		}
 	}
-	if len(seen) != len(nodes)+3 {
-		t.Fatalf("deduplicated tags missing: %#v", cfg.Outbounds)
+	for tag := range builtins {
+		if !seen[tag] {
+			t.Fatalf("missing built-in outbound %q", tag)
+		}
+	}
+	if len(seen) != len(nodes)+len(builtins) {
+		t.Fatalf("deduplicated tags missing: %v", seen)
 	}
 }
 

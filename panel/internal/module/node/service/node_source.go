@@ -227,6 +227,7 @@ func deliverableFromRows(rows []repo.DeliveryNodeRow, userGroupID *uuid.UUID, no
 			for _, m := range row.Chain.Members {
 				n := parentNode
 				n.Name = m.Name
+				n.CountryCode = m.CountryCode // 落地未标注时也不能继承入口国家。
 				n.TrafficRate = parentNode.TrafficRate * m.Factor.InexactFloat64()
 				n.ChainGroup = row.Chain.GroupID.String()
 				n.ChainCode = m.Code

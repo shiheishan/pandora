@@ -15,9 +15,9 @@ func TestDeliverableFromRowsChainExpandsMembers(t *testing.T) {
 	gid := uuid.New()
 	rows := []repo.DeliveryNodeRow{{
 		ID: uuid.New(), Name: "入口", NodeType: "mieru", Host: "entry.example.com", Port: 443,
-		ProtocolConfig: `{}`, TrafficRate: decimal.NewFromInt(2), RateSchedule: "[]",
+		ProtocolConfig: `{}`, TrafficRate: decimal.NewFromInt(2), RateSchedule: "[]", CountryCode: "HK",
 		Chain: &repo.DeliveryChain{GroupID: gid, Members: []repo.DeliveryChainMember{
-			{Code: 1, Name: "落地一", Factor: decimal.NewFromInt(1)},
+			{Code: 1, Name: "落地一", CountryCode: "US", Factor: decimal.NewFromInt(1)},
 			{Code: 5, Name: "落地二", Factor: decimal.RequireFromString("1.5")},
 		}},
 	}}
@@ -30,6 +30,9 @@ func TestDeliverableFromRowsChainExpandsMembers(t *testing.T) {
 	}
 	if got[0].Name != "落地一" || got[0].ChainCode != 1 || got[0].ChainGroup != gid.String() {
 		t.Fatalf("第一条不对：%+v", got[0])
+	}
+	if got[0].CountryCode != "US" || got[1].CountryCode != "" {
+		t.Fatalf("香港入口下成员应保留各自的落地国家：得 %q、%q", got[0].CountryCode, got[1].CountryCode)
 	}
 	if got[1].ChainCode != 5 || got[1].TrafficRate != 3 {
 		t.Fatalf("第二条编号或倍率不对：%+v", got[1])

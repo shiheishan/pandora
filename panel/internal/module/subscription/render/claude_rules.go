@@ -13,13 +13,9 @@ var claudeProcessPatterns = []string{`^Google Chrome.*$`, `^ego.*$`, `^com\.appl
 
 type claudeCandidates []string
 
-// 仅在该方言已写出节点后调用。Claude 组排除香港出口：国家代码为 HK 或未标注的线路不入组；
-// 链式成员（落地与国家未在此处证明）和信息节点同样不入选。
+// 仅在该方言已写出节点后调用。只排除信息节点和标注为香港的出口；链式线路按落地国家判断。
 func (c *claudeCandidates) consider(n Node) {
-	if n.info || n.ChainGroup != "" || n.ChainCode != 0 {
-		return
-	}
-	if cc := strings.ToUpper(strings.TrimSpace(n.CountryCode)); cc == "" || cc == "HK" {
+	if n.info || strings.ToUpper(strings.TrimSpace(n.CountryCode)) == "HK" {
 		return
 	}
 	*c = append(*c, n.Name)

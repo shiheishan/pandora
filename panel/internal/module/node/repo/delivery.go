@@ -29,8 +29,9 @@ type DeliveryRelay struct {
 type DeliveryChainMember struct {
 	Code int `json:"code"`
 	// Name 已按「成员名，空则落地节点名」取好
-	Name   string          `json:"name"`
-	Factor decimal.Decimal `json:"factor"`
+	Name        string          `json:"name"`
+	CountryCode string          `json:"country_code"`
+	Factor      decimal.Decimal `json:"factor"`
 }
 
 // DeliveryChain 是入口节点的链式组（组与成员都启用才有）。
@@ -151,7 +152,7 @@ func (r *Repo) deliveryNodesWhere(ctx context.Context, cond string, ids, groupPo
 		                  FROM node_relays r WHERE r.parent_node_id = n.id AND r.enabled), '[]'::jsonb)::text AS relays,
 		       (SELECT jsonb_build_object('group_id', g.id, 'members', jsonb_agg(
                                jsonb_build_object('code', cm.code, 'name', coalesce(cm.name, nullif(ln.display_name, ''), ln.name),
-                                                  'factor', cm.traffic_rate_factor) ORDER BY cm.sort_order, cm.code))::text
+                                                  'country_code', ln.country_code, 'factor', cm.traffic_rate_factor) ORDER BY cm.sort_order, cm.code))::text
                       FROM chain_groups g
                       JOIN chain_members cm ON cm.group_id = g.id AND cm.enabled
                       JOIN nodes ln ON ln.id = cm.landing_node_id AND ln.deleted_at IS NULL AND ln.serving_status <> 'retired'
