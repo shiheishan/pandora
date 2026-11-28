@@ -312,8 +312,8 @@ func (s *Service) RetireNode(ctx context.Context, id uuid.UUID, rowVersion int64
 	return s.GetAdminNode(ctx, id)
 }
 
-// DeleteNode 删除草稿或已退役的节点。是软删：流量与指标按节点留档；库里 nodes_deleted_shape
-// 要求删掉的必须是 retired，所以草稿先在同一事务里转 retired。在役、停用的要先退役。
+// DeleteNode 删除节点（用户 2026-11-28 定，照 Xboard：在役、停用的也能直接删，不用先退役）。是软删：流量与指标按节点留档；
+// 库里 nodes_deleted_shape 要求删掉的必须是 retired，所以没退役的先在同一事务里转 retired（同 RetireNode：撤链路、推名单与配置纪元）。
 func (s *Service) DeleteNode(ctx context.Context, id uuid.UUID, rowVersion int64, reason string) error {
 	if rowVersion <= 0 {
 		return inventoryInvalid("row_version", nodeRowVersionHint)
@@ -329,11 +329,11 @@ func (s *Service) DeleteNode(ctx context.Context, id uuid.UUID, rowVersion int64
 		}
 		version := rowVersion
 		switch n.ServingStatus {
-		case NodeDraft:
-			if !CanNodeTransition(NodeDraft, NodeRetired) {
-				return errs.Wrap(errs.Internal, fmt.Errorf("节点状态机不允许 %s -> %s", NodeDraft, NodeRetired))
+		case NodeDraft, NodeActive, NodeDisabled:
+			if !CanNodeTransition(n.ServingStatus, NodeRetired) {
+				return errs.Wrap(errs.Internal, fmt.Errorf("节点状态机不允许 %s -> %s", n.ServingStatus, NodeRetired))
 			}
-			ok, err := s.repo.SetNodeServing(ctx, id, NodeDraft, rowVersion, NodeRetired)
+			ok, err := s.repo.SetNodeServing(ctx, id, n.ServingStatus, rowVersion, NodeRetired)
 			if err != nil {
 				return nodeWriteErr(err, nodeInt(n.ServerPort), nodeStr(n.ListenL4))
 			}
@@ -344,10 +344,11 @@ func (s *Service) DeleteNode(ctx context.Context, id uuid.UUID, rowVersion int64
 			if err := s.releaseChainLinksOfLanding(ctx, id); err != nil {
 				return err
 			}
+			s.MarkUsersChanged(ctx)
 			s.MarkConfigChanged(ctx)
 		case NodeRetired:
 		default:
-			return errs.Newf(errs.ValidationFailed, "节点还在服务或已停用，先退役再删除")
+			return errs.Wrap(errs.Internal, fmt.Errorf("未知节点状态 %s", n.ServingStatus))
 		}
 		ok, err := s.repo.SoftDeleteNode(ctx, id, version)
 		if err != nil {

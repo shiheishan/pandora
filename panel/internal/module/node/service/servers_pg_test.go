@@ -166,11 +166,22 @@ func TestServerStatusRetiredNoChange(t *testing.T) {
 	_ = invWantCode(t, err, errs.Conflict)
 }
 
-func TestServerDeleteReadyConflictDraftSuccess(t *testing.T) {
+// 照 Xboard 一键删除（用户 2026-11-28 定）：在役服务器也能直接删，在役节点随之退役；版本过期仍 409。
+func TestServerDeleteReadyAndDraft(t *testing.T) {
 	e, ctx := newInvEnv(t)
-	ready := e.readyServer(t, ctx, "del-ready")
-	err := e.svc.DeleteServer(ctx, ready.ID, ready.RowVersion)
+	ready, live := invActiveNode(t, e, ctx, "del-ready", "del-live", 21012)
+	ready, _ = e.svc.GetServer(ctx, ready.ID)
+	err := e.svc.DeleteServer(ctx, ready.ID, ready.RowVersion+1)
 	_ = invWantCode(t, err, errs.Conflict)
+	if err := e.svc.DeleteServer(ctx, ready.ID, ready.RowVersion); err != nil {
+		t.Fatalf("在役服务器应能直接删：%v", err)
+	}
+	if _, err := e.svc.GetServer(ctx, ready.ID); err == nil {
+		t.Fatal("删掉的服务器不应再取到")
+	}
+	if st, _ := invServingOf(t, e, ctx, live.ID); st != NodeRetired {
+		t.Fatalf("在役节点应随服务器退役：%s", st)
+	}
 	draft := e.server(t, ctx, "del-draft")
 	id := draft.ID
 	if err := e.svc.DeleteServer(ctx, id, draft.RowVersion); err != nil {
@@ -184,33 +195,66 @@ func TestServerDeleteReadyConflictDraftSuccess(t *testing.T) {
 	}
 }
 
-// 删服务器只清理空记录：即使服务器已退役，只要还有节点就整笔拒绝，节点事实不变。
-func TestServerDeleteWithNodesHasNoSideEffects(t *testing.T) {
+// 删服务器：在役节点退役；草稿与已停用的只解绑、留作配置（用户 2026-10-20 定），端口值留着、能再绑到别的服务器。
+func TestServerDeleteRetiredDetachesNodes(t *testing.T) {
 	e, ctx := newInvEnv(t)
-	s := e.server(t, ctx, "del-nonempty")
-	n := e.ssNode(t, ctx, s.ID, "keep", 21004)
+	s := e.server(t, ctx, "del-cascade")
+	e.enroll(t, ctx, s.ID)
+	n := e.ssNode(t, ctx, s.ID, "live", 21004)
+	if _, err := e.svc.ActivateNode(ctx, n.ID, n.RowVersion); err != nil {
+		t.Fatal(err)
+	}
+	draft := e.ssNode(t, ctx, s.ID, "keep-draft", 21007)
+	off := e.ssNode(t, ctx, s.ID, "keep-off", 21008)
+	if _, err := e.svc.ActivateNode(ctx, off.ID, off.RowVersion); err != nil {
+		t.Fatal(err)
+	}
+	_, v := invServingOf(t, e, ctx, off.ID)
+	if err := e.svc.BatchNodeStatus(ctx, NodeStatusBatch{ServingStatus: NodeDisabled, Reason: "删机前停用",
+		Items: []NodeVersionRef{{ID: off.ID, RowVersion: v}}}); err != nil {
+		t.Fatal(err)
+	}
+	n, _ = e.svc.GetAdminNode(ctx, n.ID)
 	if err := e.exec(ctx, `UPDATE servers SET status = 'retired', retired_at = now() WHERE id = ?`, s.ID); err != nil {
 		t.Fatal(err)
 	}
 	s, _ = e.svc.GetServer(ctx, s.ID)
-	before, err := e.svc.GetAdminNode(ctx, n.ID)
-	if err != nil {
+	var rvBefore int64
+	if err := e.row(ctx, `SELECT row_version FROM nodes WHERE id = ?`, n.ID).Scan(&rvBefore); err != nil {
 		t.Fatal(err)
 	}
-	err = e.svc.DeleteServer(ctx, s.ID, s.RowVersion)
-	ee := invWantCode(t, err, errs.Conflict)
-	if ee.Fields["nodes"] == "" {
-		t.Fatalf("冲突应指出仍有节点：%v", ee.Fields)
-	}
-	after, err := e.svc.GetAdminNode(ctx, n.ID)
-	if err != nil {
+	if err := e.svc.DeleteServer(ctx, s.ID, s.RowVersion); err != nil {
 		t.Fatal(err)
 	}
-	if after.RowVersion != before.RowVersion || after.ServingStatus != before.ServingStatus || after.ServerID == nil || *after.ServerID != s.ID {
-		t.Fatalf("删除被拒后节点不应变化：before=%+v after=%+v", before, after)
+	var status string
+	var serverID *uuid.UUID
+	var retiredAt *string
+	var rvAfter int64
+	if err := e.row(ctx, `SELECT serving_status, server_id, retired_at::text, row_version FROM nodes WHERE id = ?`, n.ID).
+		Scan(&status, &serverID, &retiredAt, &rvAfter); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := e.svc.GetServer(ctx, s.ID); err != nil {
-		t.Fatalf("删除被拒后服务器应仍存在：%v", err)
+	if status != NodeRetired || serverID != nil || retiredAt == nil || rvAfter <= rvBefore {
+		t.Fatalf("在役节点应退役、摘机、版本增：status=%s server=%v retired=%v rv %d→%d",
+			status, serverID, retiredAt, rvBefore, rvAfter)
+	}
+
+	other := e.server(t, ctx, "del-cascade-b")
+	for _, c := range []struct {
+		id     uuid.UUID
+		status string
+		port   int
+	}{{draft.ID, NodeDraft, 21007}, {off.ID, NodeDisabled, 21008}} {
+		got, err := e.svc.GetAdminNode(ctx, c.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.ServingStatus != c.status || got.ServerID != nil || got.ServerPort == nil || *got.ServerPort != c.port {
+			t.Fatalf("%s 节点应只解绑、状态与端口不变：%+v", c.status, got)
+		}
+		if _, err := e.svc.BindNode(ctx, c.id, NodeBindInput{RowVersion: got.RowVersion, ServerID: other.ID}); err != nil {
+			t.Fatalf("解绑留下的 %s 节点应能再绑：%v", c.status, err)
+		}
 	}
 }
 

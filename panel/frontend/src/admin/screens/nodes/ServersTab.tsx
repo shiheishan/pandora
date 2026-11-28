@@ -23,7 +23,6 @@ import {
   upgradePickFull,
   quickToggle,
   SERVER_STATUS,
-  serverDeleteBlock,
   serverMeters,
   serverNotes,
   serverNextStep,
@@ -285,7 +284,6 @@ function ServerRow({
   const noteLines = [...serverNotes(s, now), ...(blockNote ? [blockNote] : [])]
   const offer = upgradeOffer(s)
   const upgradeLine = lastUpgradeLine(s, now)
-  const block = serverDeleteBlock(s)
   const needsToken = s.status === 'draft' && !s.enrolled
   const coverage = serverTransportCoverage(s)
   const canCreateNode = s.status === 'draft' && s.enrolled
@@ -380,7 +378,7 @@ function ServerRow({
             ...(canCreateNode ? [] : s.status === 'ready' ? [{ key: 'node', label: '新建节点', onSelect: goNewNode }] : []),
             ...(toggle ? [{ key: 'toggle', label: toggle.label, disabled: busy, onSelect: () => onToggle(toggle) }] : []),
             { kind: 'separator' as const, key: 'sep' },
-            { key: 'delete', label: '删除', danger: true, disabled: block !== null || busy, hint: block ?? undefined, onSelect: onRemove },
+            { key: 'delete', label: '删除', danger: true, disabled: busy, onSelect: onRemove },
           ]}
         />
       </div>

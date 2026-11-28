@@ -365,14 +365,6 @@ type nodeCountRow struct {
 	N int `gorm:"column:n"`
 }
 
-// CountNodesOnServer 数服务器上全部未删除节点；删除服务器时必须为零，避免隐式改写节点。
-func (r *Repo) CountNodesOnServer(ctx context.Context, serverID uuid.UUID) (int, error) {
-	var c nodeCountRow
-	err := r.d.Conn(ctx).Raw(`SELECT count(*)::int AS n FROM nodes
-		WHERE server_id = ? AND deleted_at IS NULL`, serverID).Scan(&c).Error
-	return c.N, err
-}
-
 // CountLiveNodesOnServer 数服务器上未退役、未删除的节点（容量门槛）。
 func (r *Repo) CountLiveNodesOnServer(ctx context.Context, serverID uuid.UUID) (int, error) {
 	var c nodeCountRow

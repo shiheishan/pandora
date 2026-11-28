@@ -289,6 +289,16 @@ func (r *Repo) ChainLinkedMembersByLanding(ctx context.Context, landingNodeID uu
 	return out, err
 }
 
+// ChainLinkedMembersByServer 列出落地节点在这台服务器上、且已开通链路的成员。
+func (r *Repo) ChainLinkedMembersByServer(ctx context.Context, serverID uuid.UUID) ([]model.ChainMember, error) {
+	var out []model.ChainMember
+	err := r.d.Conn(ctx).Raw(`SELECT cm.id, cm.group_id, cm.code, cm.landing_node_id, cm.link_node_id, cm.link_port, cm.name,
+		cm.traffic_rate_factor, cm.enabled, cm.sort_order, cm.row_version, cm.created_at, cm.updated_at
+		FROM chain_members cm JOIN nodes ln ON ln.id = cm.landing_node_id
+		WHERE ln.server_id = ? AND cm.link_node_id IS NOT NULL FOR UPDATE OF cm`, serverID).Scan(&out).Error
+	return out, err
+}
+
 // ChainEntryRow 是入口节点配置文档里 chain 段的一行：编号、链路节点、链路端口与地址。
 type ChainEntryRow struct {
 	EntryNodeID uuid.UUID `gorm:"column:entry_node_id"`

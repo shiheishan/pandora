@@ -23,9 +23,9 @@ import {
   validateBind,
 } from './logic'
 import { endsIntent, useFailure, useIntentKey, useInvalidateNodes, useNodes, usePools, useServers } from './queries'
-import { adminNodeSchema, batchStatusResponse, okResponse, type NodeRow } from './schemas'
+import { adminNodeSchema, batchStatusResponse, deletedResponse, okResponse, type NodeRow } from './schemas'
 
-type Pending = 'toggle' | 'retire' | 'revoke' | 'unbind' | null
+type Pending = 'toggle' | 'retire' | 'revoke' | 'unbind' | 'delete' | null
 
 /** 上线成功 toast：池绑了套餐时说明影响范围 */
 function activationServeToast(
@@ -318,7 +318,7 @@ function NodeServerBinding({
   )
 }
 
-/** 「身份与操作」页签：所在服务器、吊销、退役 */
+/** 「身份与操作」页签：所在服务器、吊销、退役、删除 */
 export function NodeOps({ node }: { node: NodeRow }) {
   const api = useApi()
   const toast = useToast()
@@ -352,6 +352,20 @@ export function NodeOps({ node }: { node: NodeRow }) {
     onError: (e) => {
       if (endsIntent(e)) retireIntent.reset()
       fail(e, { intent: retireIntent })
+      void invalidate()
+    },
+  })
+
+  // 删除照 Xboard 一步到位（用户 2026-11-28 定）：在役的也能直接删，后端在同一事务里先退役再软删
+  const remove = useMutation({
+    mutationFn: () => api.delete(`v1/nodes/${node.id}`, deletedResponse, { body: { row_version: node.row_version } }),
+    onSuccess: () => {
+      toast(`已删除「${node.name}」：不再下发，历史流量与审计保留`)
+      void invalidate()
+      navigate('/nodes/nodes')
+    },
+    onError: (e) => {
+      fail(e)
       void invalidate()
     },
   })
@@ -398,6 +412,13 @@ export function NodeOps({ node }: { node: NodeRow }) {
           />
         </>
       )}
+      <DangerRow
+        title="删除节点"
+        description="从列表移除；在役的会先退役、从订阅消失。历史流量与审计保留，删除后不能恢复。"
+        actionLabel="删除"
+        busy={remove.isPending}
+        onAction={() => setConfirm('delete')}
+      />
 
       <ConfirmModal
         open={confirm === 'revoke'}
@@ -420,6 +441,18 @@ export function NodeOps({ node }: { node: NodeRow }) {
         onConfirm={() => {
           setConfirm(null)
           retire.mutate()
+        }}
+        onCancel={() => setConfirm(null)}
+      />
+      <ConfirmModal
+        open={confirm === 'delete'}
+        title={`删除「${node.name}」？`}
+        body={node.serving_status === 'active' ? '节点正在服务：删除后立即从用户订阅里消失，节点端停止这条线路。历史流量与审计保留，不能恢复。' : '删除后从节点列表移除，不能恢复；历史流量与审计保留。'}
+        confirmLabel="删除"
+        tone="danger"
+        onConfirm={() => {
+          setConfirm(null)
+          remove.mutate()
         }}
         onCancel={() => setConfirm(null)}
       />

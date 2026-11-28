@@ -341,8 +341,9 @@ func (s *Service) SetServerStatus(ctx context.Context, id uuid.UUID, rowVersion 
 	return s.GetServer(ctx, id)
 }
 
-// DeleteServer 只软删没有任何节点的草稿或已退役服务器；删除不隐式退役、解绑或改写节点与链式成员。
-// 删除时在同一事务里吊销身份、作废未用令牌，提交后让会话层发 Tombstone 断流。
+// DeleteServer 一键删除服务器（用户 2026-11-28 定，照 Xboard：不用先退役、不用先挪走节点）：
+// 名下在役节点退役（从订阅与名单消失），草稿与已停用的解绑留作配置，落地在这台上的链式成员撤掉链路；
+// 服务器记为 retired 并软删。同一事务里吊销身份、作废未用令牌，提交后让会话层发 Tombstone 断流。历史流量与账本不动。
 func (s *Service) DeleteServer(ctx context.Context, id uuid.UUID, rowVersion int64) error {
 	if rowVersion <= 0 {
 		return inventoryInvalid("row_version", serverRowVersionNeeded)
@@ -352,20 +353,21 @@ func (s *Service) DeleteServer(ctx context.Context, id uuid.UUID, rowVersion int
 		if err != nil {
 			return err
 		}
-		if m.Status != ServerDraft && m.Status != ServerRetired {
-			return &errs.Error{Code: errs.Conflict, Message: "服务器仍在服务，请先在「状态」里退役",
-				Fields: map[string]string{"status": m.Status}}
+		// 软删把服务器记为 retired、名下在役节点退役（repo 的 SQL 里写死了这两种转换），先过转换表；
+		// 在役（ready）没有直达 retired 的边，删除按「先排空再退役」两步走，两条边都得在表里
+		viaDraining := CanServerTransition(m.Status, ServerDraining) && CanServerTransition(ServerDraining, ServerRetired)
+		if m.Status != ServerRetired && !CanServerTransition(m.Status, ServerRetired) && !viaDraining {
+			return errs.Wrap(errs.Internal, fmt.Errorf("服务器状态机不允许 %s -> %s", m.Status, ServerRetired))
 		}
-		nodes, err := s.repo.CountNodesOnServer(ctx, id)
-		if err != nil {
+		if !CanNodeTransition(NodeActive, NodeRetired) {
+			return errs.Wrap(errs.Internal, fmt.Errorf("节点状态机不允许 %s -> %s", NodeActive, NodeRetired))
+		}
+		if err := s.releaseChainLinksOfServer(ctx, id); err != nil {
 			return err
 		}
-		if nodes > 0 {
-			return &errs.Error{Code: errs.Conflict, Message: "服务器名下还有节点，请先使用换机或改绑功能处理",
-				Fields: map[string]string{"nodes": fmt.Sprintf("仍有 %d 个节点", nodes)}}
-		}
-		if m.Status == ServerDraft && !CanServerTransition(ServerDraft, ServerRetired) {
-			return errs.Wrap(errs.Internal, fmt.Errorf("服务器状态机不允许 %s -> %s", ServerDraft, ServerRetired))
+		silenced, unbound, nodeIDs, err := s.repo.DetachServerNodes(ctx, id)
+		if err != nil {
+			return serverWriteErr(err)
 		}
 		ok, err := s.repo.SoftDeleteServer(ctx, id, rowVersion)
 		if err != nil {
@@ -375,13 +377,21 @@ func (s *Service) DeleteServer(ctx context.Context, id uuid.UUID, rowVersion int
 			return serverVersionConflict(m.RowVersion)
 		}
 		s.serverChanged(ctx, realtime.OpDelete, id)
+		s.nodesChanged(ctx, nodeIDs)
 		revoked, voided, err := s.revokeServerIdentities(ctx, id, identityRevokeReasonDeleted, TombstoneServerDeleted)
 		if err != nil {
 			return err
 		}
-		return s.serverAudit(ctx, "server.delete", id, map[string]any{
-			"status": m.Status, "revoked_identity_ids": identityIDStrings(revoked), "voided_tokens": voided,
-		})
+		if err := s.serverAudit(ctx, "server.delete", id, map[string]any{
+			"status": m.Status, "silenced_nodes": silenced, "unbound_nodes": unbound,
+			"revoked_identity_ids": identityIDStrings(revoked),
+			"voided_tokens":        voided,
+		}); err != nil {
+			return err
+		}
+		s.MarkUsersChanged(ctx)
+		s.MarkConfigChanged(ctx)
+		return nil
 	})
 }
 

@@ -231,8 +231,20 @@ func TestRetireNode(t *testing.T) {
 func TestDeleteNode(t *testing.T) {
 	e, _, ctx := newInvListEnv(t)
 	srv, active := invActiveNode(t, e, ctx, "del-a", "active", 21010)
-	err := e.svc.DeleteNode(ctx, active.ID, active.RowVersion, "")
-	_ = invWantCode(t, err, errs.ValidationFailed)
+	// 在役节点确认后直接删（用户 2026-11-28 定）：同一事务先退役再软删
+	err := e.svc.DeleteNode(ctx, active.ID, active.RowVersion+1, "")
+	_ = invWantCode(t, err, errs.Conflict)
+	if err := e.svc.DeleteNode(ctx, active.ID, active.RowVersion, ""); err != nil {
+		t.Fatalf("在役节点应能直接删：%v", err)
+	}
+	var activeGone bool
+	var activeStatus string
+	if err := e.row(ctx, `SELECT deleted_at IS NOT NULL, serving_status FROM nodes WHERE id = ?`, active.ID).Scan(&activeGone, &activeStatus); err != nil {
+		t.Fatal(err)
+	}
+	if !activeGone || activeStatus != NodeRetired {
+		t.Fatalf("在役节点删后 deleted=%v status=%s", activeGone, activeStatus)
+	}
 
 	draft := e.ssNode(t, ctx, srv.ID, "draft", 21011)
 	err = e.svc.DeleteNode(ctx, draft.ID, draft.RowVersion+1, "")
@@ -261,7 +273,12 @@ func TestDeleteNode(t *testing.T) {
 	// 名字只在未删除的行里唯一
 	e.ssNode(t, ctx, srv.ID, "draft", 21011)
 
-	retired, err := e.svc.RetireNode(ctx, active.ID, active.RowVersion, "")
+	live := e.ssNode(t, ctx, srv.ID, "live2", 21013)
+	live2, err := e.svc.ActivateNode(ctx, live.ID, live.RowVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retired, err := e.svc.RetireNode(ctx, live2.ID, live2.RowVersion, "")
 	if err != nil {
 		t.Fatal(err)
 	}

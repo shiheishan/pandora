@@ -946,7 +946,6 @@ export const nodes: MockModule = {
       const n = findNode(ctx.params.id)
       if (!n) return reply(ctx, notFound('节点不存在'))
       if (int(body.row_version) && body.row_version !== n.row_version) return reply(ctx, conflict(n))
-      if (n.serving_status !== 'draft' && n.serving_status !== 'retired') return ctx.fail(422, 'validation_failed', '节点还在服务或已停用，先退役再删除')
       n.serving_status = 'retired'
       n.deleted = true
       n.name = `${n.name}#deleted-${Date.now()}`

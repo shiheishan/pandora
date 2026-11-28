@@ -108,7 +108,7 @@ export function useCutoverServer(onDone?: () => void) {
   })
 }
 
-/** 删除空的草稿或已退役服务器；有节点时后端整笔拒绝，DELETE 必须带 { row_version }。 */
+/** 一键删除服务器（照 Xboard）：名下节点一起处理，在役的退役、其余解绑；DELETE 必须带 { row_version }。 */
 export function useDeleteServer(onDeleted?: (s: Pick<Server, 'id' | 'name'>) => void) {
   const api = useApi()
   const toast = useToast()

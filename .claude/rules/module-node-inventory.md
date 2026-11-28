@@ -38,7 +38,8 @@ paths:
 - 绑定 / 改绑 `BindNode`、解绑 `UnbindNode`（`service/nodes_binding.go`，接口 `POST /nodes/:id/bind`、`/unbind`，取代旧的 `/move`）：只许草稿或已停用（`nodeMovableState`，列表的 `movable` 也用它），在役 409「节点在役，先停用再改绑 / 解绑」，退役 409。绑定要有端口（请求可带 `server_port`），换服务器走 `lockServerForNodes`（容量、退役），同一台只锁行；都过 `claimNodePort`。解绑只把 `server_id` 置空（端口释放，端口值留着）。两者都经 `repo.SetNodeServer` 一并清掉运行状态与配置回执（上一台报的不算数），推进配置与名单纪元，审计 `node.server_bind` / `node.server_unbind`。
 - 上线与批量启用：没绑服务器回 409 `fields.server_id`（`nodeUnboundActivateMsg`），先于协议就绪的检查；库里 `nodes_active_shape` 兜底。
 - 后台「是否下发」第一项就是绑没绑（`nodeDeliveryFacts.Bound` → `nodeNoteUnbound`）。下发、名单、配置文档天然排除未绑节点（只取在役节点、INNER JOIN servers），不改那些 SQL。
-- 删服务器只清理空记录：只有草稿或已退役且名下没有任何未删除节点时允许软删；有节点整笔 409，不退役、不解绑、不释放链式引用。换机走同一逻辑服务器的多实例并行与专用切换流程；普通草稿 / 已停用节点仍走绑定 / 解绑。
+- 删服务器照 Xboard 一键完成（用户 2026-11-28 定，`DeleteServer`）：任何状态都能删，同一事务里释放名下落地的链式引用（`releaseChainLinksOfServer`）→ `repo.DetachServerNodes`（在役节点退役、草稿与已停用的解绑留作配置）→ 软删 → 吊销机器身份 → 推两种纪元。在役服务器没有直达 retired 的边，删前按「先排空再退役」两步核对转换表，节点按 active→retired 核对。换机走同一逻辑服务器的多实例并行与专用切换流程，不需要删服务器。
+- 删节点（`DeleteNode`，`DELETE /nodes/:id`）任何状态都能删（用户 2026-11-28 定）：未退役的同一事务里先按转换表转 retired（释放链式引用、推纪元）再软删。
 
 ## 服务状态与运行态
 - 只有 `serving_status`（`draft` / `active` / `disabled` / `retired`），边表在 `nodeServingTransitions`（`service/node_status.go`）；无旧版 17 态生命周期触发器。

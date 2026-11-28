@@ -87,11 +87,19 @@ func TestRealtimeServerDelete(t *testing.T) {
 		"table": "servers", "op": "INSERT", "id": srv.ID.String(),
 	})
 
+	draft := e.ssNode(t, ctx, srv.ID, "draft", 21102)
+	spy.expect(t, realtime.ChannelAdmin(), realtime.TopicNodes, map[string]any{
+		"table": "nodes", "op": "INSERT", "id": draft.ID.String(),
+	})
+
 	if err := e.svc.DeleteServer(ctx, srv.ID, srv.RowVersion); err != nil {
 		t.Fatal(err)
 	}
 	spy.expect(t, realtime.ChannelAdmin(), realtime.TopicNodes, map[string]any{
 		"table": "servers", "op": "DELETE", "id": srv.ID.String(),
+	})
+	spy.expect(t, realtime.ChannelAdmin(), realtime.TopicNodes, map[string]any{
+		"table": "nodes", "op": "UPDATE", "id": draft.ID.String(),
 	})
 }
 

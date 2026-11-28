@@ -48,15 +48,6 @@ export function quickToggle(status: ServerStatus): QuickToggle | null {
   }
 }
 
-/** 只有空的草稿或已退役服务器能删；有节点时必须先换机或改绑。 */
-export const canDeleteServer = (s: Pick<Server, 'status' | 'node_count'>) => (s.status === 'draft' || s.status === 'retired') && s.node_count === 0
-
-/** 删除按钮禁用时的说明。 */
-export function serverDeleteBlock(s: Pick<Server, 'status' | 'node_count'>): string | null {
-  if (s.node_count > 0) return `名下还有 ${s.node_count} 个节点，请先使用「更换机器」或改绑功能处理`
-  return canDeleteServer(s) ? null : '只有草稿或已退役的服务器能删除'
-}
-
 // ---------------------------------------------------------------------------
 // 列表筛选与搜索（照 Xboard 服务器管理的搜索框 + 状态筛选）
 // ---------------------------------------------------------------------------
@@ -306,9 +297,11 @@ export function serverNodeLines<T extends Pick<NodeRow, 'server_id' | 'serving_s
   return nodes.filter((n) => n.server_id === serverId && n.serving_status !== 'retired')
 }
 
-/** 删除只清理空服务器，不再隐式退役或解绑节点。 */
+/** 删除确认框的说明：名下节点怎么处理写清楚。 */
 export function deleteServerNotice(s: Pick<Server, 'node_count'>): string {
-  return s.node_count > 0 ? `名下还有 ${s.node_count} 个节点，请先使用「更换机器」或改绑功能处理。` : '删除后不能恢复。名下没有节点。'
+  return s.node_count > 0
+    ? `名下 ${s.node_count} 个节点一起处理：在役的退役、从订阅消失，草稿与已停用的解绑留作配置；机器身份吊销、节点端停服。历史流量与账单保留，删除后不能恢复。`
+    : '删除后不能恢复。名下没有节点。'
 }
 
 // ---------------------------------------------------------------------------

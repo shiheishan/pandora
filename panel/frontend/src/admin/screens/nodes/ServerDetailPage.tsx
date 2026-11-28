@@ -28,7 +28,6 @@ import {
   nextServerStatuses,
   patchServerBody,
   lastUpgradeDetail,
-  serverDeleteBlock,
   serverDot,
   serverFormFrom,
   serverMeters,
@@ -428,9 +427,8 @@ function ServerDetailBody({
           )}
           <DangerRow
             title="删除服务器"
-            description={serverDeleteBlock(s) ?? deleteServerNotice(s)}
+            description={deleteServerNotice(s)}
             actionLabel="删除"
-            disabled={serverDeleteBlock(s) !== null}
             busy={remove.isPending}
             onAction={() => setConfirm('delete')}
           />

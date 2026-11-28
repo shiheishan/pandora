@@ -219,15 +219,15 @@ describe('mock api · admin nodes infra', () => {
     expect(patched).toMatchObject({ notes: null, region: '东京', row_version: s.row_version + 1 })
     expect((await call('PATCH', `/v1/servers/${s.id}`, { row_version: s.row_version, region: 'x' })).status).toBe(409)
     expect((await call('PATCH', `/v1/servers/${s.id}`, { row_version: patched.row_version, name: '' })).status).toBe(422)
-    // 删除：空体 400，在役 409，草稿可删
+    // 删除：空体 400，版本过期 409，草稿可删
     expect((await call('DELETE', `/v1/servers/${s.id}`)).status).toBe(400)
     const busy = list.find((x) => x.status === 'ready')!
-    expect((await call('DELETE', `/v1/servers/${busy.id}`, { row_version: busy.row_version })).status).toBe(409)
+    expect((await call('DELETE', `/v1/servers/${busy.id}`, { row_version: busy.row_version + 99 })).status).toBe(409)
     expect(await (await call('DELETE', `/v1/servers/${s.id}`, { row_version: patched.row_version })).json()).toEqual({ ok: true, id: s.id })
     expect((await call('GET', `/v1/servers/${s.id}`)).status).toBe(404)
   })
 
-  it('refuses to shrink capacity below use and rejects deleting a server with nodes', async () => {
+  it('refuses to shrink capacity below use and deletes a server together with its nodes', async () => {
     const kr = (await servers()).find((x) => x.name === 'kr-sel-edge-1')!
     const made = await call('POST', '/v1/nodes', { name: '首尔 02', server_id: kr.id, node_type: 'shadowsocks', server_host: 'kr2.example.test', server_port: 8388, protocol_config: { cipher: 'aes-256-gcm' } }, 'kr-node-1')
     expect(made.status).toBe(201)
@@ -238,13 +238,13 @@ describe('mock api · admin nodes infra', () => {
     const shrink = await call('PATCH', `/v1/servers/${kr.id}`, { row_version: full.row_version, capacity_nodes: 1 })
     expect(shrink.status).toBe(200)
     const after = serverSchema.parse(await shrink.json())
-    const refused = await call('DELETE', `/v1/servers/${kr.id}`, { row_version: after.row_version })
-    expect(await refused.json()).toMatchObject({ error: { code: 'conflict', fields: { nodes: '仍有 1 个节点' } } })
-    const kept = nodesResponse.parse(await (await call('GET', '/v1/nodes?include_retired=1')).json()).nodes.find((n) => n.name === '首尔 02')!
-    expect(kept).toMatchObject({ serving_status: 'draft', server_id: kr.id })
     const hk = (await servers()).find((x) => x.name === 'hk-hkg-edge-1')!
     const tight = await call('PATCH', `/v1/servers/${hk.id}`, { row_version: hk.row_version, capacity_nodes: 1 })
     expect(await tight.json()).toMatchObject({ error: { code: 'conflict', fields: { capacity_nodes: expect.stringMatching(/^minimum=[2-9]$/) } } })
+    // 一键删除：草稿节点解绑留作配置
+    expect((await call('DELETE', `/v1/servers/${kr.id}`, { row_version: after.row_version })).status).toBe(200)
+    const kept = nodesResponse.parse(await (await call('GET', '/v1/nodes?include_retired=1')).json()).nodes.find((n) => n.name === '首尔 02')!
+    expect(kept).toMatchObject({ serving_status: 'draft', server_id: null })
   })
 
   it('atomically cuts over selected node hosts and replays the same intent', async () => {

@@ -797,9 +797,13 @@ export function infraRoutes(nodes: InfraNode[]): Record<string, MockRoute> {
       if (extra) return ctx.fail(400, 'bad_request', `请求体包含未知字段 "${extra}"`)
       if (!(Number.isInteger(body.row_version) && (body.row_version as number) > 0)) return ctx.fail(422, 'validation_failed', '请求参数校验未通过', { row_version: '必须提供正整数版本号' })
       if (body.row_version !== s.row_version) return reply(ctx, serverConflict(s))
-      if (s.status !== 'draft' && s.status !== 'retired') return ctx.fail(409, 'conflict', '服务器仍在服务，请先在「状态」里退役', { status: s.status })
-      const attached = nodes.filter((x) => x.server_id === s.id)
-      if (attached.length > 0) return ctx.fail(409, 'conflict', '服务器名下还有节点，请先使用换机或改绑功能处理', { nodes: `仍有 ${attached.length} 个节点` })
+      // 照 Go 一键删除：在役节点退役（从订阅消失），草稿与已停用的解绑留作配置
+      for (const x of nodes.filter((n) => n.server_id === s.id)) {
+        if (x.serving_status === 'active') x.serving_status = 'retired'
+        else if (x.serving_status !== 'retired') x.server_id = null
+        x.row_version += 1
+        x.updated_at = new Date().toISOString()
+      }
       revokeServerIdentity(s, '服务器已删除')
       servers.splice(servers.indexOf(s), 1)
       ctx.send(200, { ok: true, id: s.id })
