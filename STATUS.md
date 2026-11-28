@@ -1,15 +1,15 @@
 # Pandora 线上状态（一页，每次发布覆盖重写）
 
 > 只写「现在是什么」，不写历史。每批改了什么、怎么验的在 `DEV-LEDGER.md`；更早的在 `ledger/archive/`（11-28 收口前的整页原样存在 `ledger/archive/STATUS-snapshot-2026-11-28.md`）。线上机器用别名 `<AT-PANEL>`。
-> 最后更新：2026-11-28 CET（收口整理；线上事实当天只读核对）
+> 最后更新：2026-11-28 CET（Claude 分流纠偏发布并完成独立真实客户端验收）
 
 ## 线上现状
 
 | 项 | 值 |
 |---|---|
-| 面板 | 提交 `52efd2c75`（假订阅密钥字段编码修复），二进制 SHA256 前 16 位 `bba43e2ea9ab0a04`，11-28 07:13 CET 部署；serve / worker active；部署后两份应用日志无新增 error（worker 里 170 条 error 都是 11-24 的旧任务失败） |
-| 库版本 | 173（00173 收款提醒模板）；最近一次升级前备份 `/var/backups/pandora/pre-upgrade-20261126-155538.dump`，每日备份在 `/var/backups/pandora/` |
-| 回滚件 | `<AT-PANEL>:/opt/pandora/bin/pandora.prev` = `23150bb90d15947e`（提交 `39553af2f`，Claude 独立策略组那版），同库 173、无迁移差，可直接换回再重启（先问） |
+| 面板 | 提交 `c6bb02238`（Claude 分流按落地国家纠偏 + Anthropic 分类兜底），二进制 SHA256 前 16 位 `9a55c2a72facc043`，11-28 部署；serve / worker active；部署后 serve error 0→0、worker error 170→170（均为旧记录） |
+| 库版本 | 173（本批无迁移，`pending_migrations=0`）；最近一次升级前备份 `/var/backups/pandora/pre-upgrade-20261126-155538.dump`，每日备份在 `/var/backups/pandora/` |
+| 回滚件 | `<AT-PANEL>:/opt/pandora/bin/pandora.prev` = `bba43e2ea9ab0a04`（提交 `52efd2c75`，假订阅编码修复版），同库 173、无迁移差，可直接换回再重启（先问） |
 | 节点端分发 | `/opt/pandora/pdnd-dist/` = `2026.11.26-790d5148`（serial 1795636795，已签名）；在役 50 台都在这一版，此后 main 没有 pdnd 改动。上一版备份 `pdnd-dist.bak-20261126-prev` |
 | 封国内机房 | 策略「强制执行」（11-20 用户定）；节点 L4 全局仍是 monitor，只有「日本」权限组 enforce。腾讯云香港1–4 的出口被策略前缀盖住，11-26 登记 4 条 /32 人工豁免（备注「自家出口机」） |
 | 拦截报告 / 订阅扫描预警 | 共用开关 `block_report`，**关着**；所以订阅扫描预警（11-26 上线）目前不会发出告警 |
@@ -34,7 +34,7 @@
 ### 已上线、等真实验证或用户确认
 | 项 | 缺什么 |
 |---|---|
-| Claude 独立策略组（11-27） | 用户在自己客户端实际使用 |
+| Claude 独立策略组（11-27，11-28 纠偏） | 独立 mihomo 已真实命中 Claude / 下载例外；仍等用户在自己的客户端实际使用确认 |
 | 假订阅编码修复（11-28） | 用户手机重新导入；内鬼组账号是否真拿到假订阅也没验证过 |
 | 工单流量补量（11-28，补到 1000 GiB） | 用户刷新页面确认 |
 | iOS Clash Mi `clashmi://`（11-26） | iOS 真机能否一键导入；不行就回退 |

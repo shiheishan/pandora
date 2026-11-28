@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-11-28 Claude 分流按落地国家纠偏 + Anthropic 分类兜底（已部署 `c6bb02238`；用户「收尾 Claude 分流」）
+- 根因与修法：初版把所有链式线路和空国家线路排除，且链式成员可能继承入口国家；现改为只排信息节点与 `country_code=HK`，链式成员从实际落地节点取国家，普通中转沿用父节点国家，空国家不靠名称猜。Clash Meta 在精确 Claude 规则之后补唯一一条 `GEOSITE,anthropic,Claude|REJECT`，下载与浏览器例外仍优先走「节点选择」，其他格式不加该分类规则。
+- 门禁：WSL Go 1.26.10 下 render 全包、node service 定向、node repo 编译和相关 vet 通过；7 份 golden 重生成并逐项审查。正式 `build.sh` 通过前端现场重建一致、全仓 vet、web 测试、真 PG 迁移 8 PASS/0 SKIP；公共与私有 gitleaks 对固定 3 提交范围均无泄露。
+- 上线：本地 main `c6bb02238595e6f46a38942650365832a1ff6ded`，二进制 `9a55c2a72facc0432475edea2fcfc9ea13f9238c48c58fada1f4bb78dc603522`，库 173、`pending_migrations=0`；dry-run 通过，deploy.sh 返回 `DEPLOY_OK`，两进程 active，serve error 0→0、worker error 170→170。回滚件 `pandora.prev`=`bba43e2ea9ab0a04c349aae1ee6ee09794942c77267dde2a1d2ff58ec001fa64`，同库直接换回再重启（先问）。
+- 业务验收：真实 Meta 订阅 74652 字节，Claude 组 60 条，7 条纠正 ISP 全部入组、香港 0 条，Anthropic 分类规则唯一且顺序正确；独立 mihomo `-t` 通过，访问 claude.ai 命中 `Claude` 并从 SIN 出口返回 HTTP 403，downloads.claude.ai 仍命中「节点选择」并返回 HTTP 403。临时凭据、配置、日志与实例已清理。未验证：用户在自己的客户端实际使用确认；未推送。
+
 ## 2026-11-28 工单流量争议修复
 - 对象：工单 `TK20261108-Z33U32S6`。同一用户曾反馈新买同款 500G 后旧流量未叠加，11-27 再反馈只剩 52G。
 - 根因：旧系统有两笔已支付的「不限时500G-普通」订单（2026-01-06 新购、2026-11-07 同款续购），迁移后只有一份订阅且总上限仍为 500 GiB；11-14 客服虽答复已补套餐，审计中没有补量操作。迁移后节点小时计费与每日扣量吻合，缺的是第二笔购买对应的 500 GiB 上限。
