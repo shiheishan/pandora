@@ -12,6 +12,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"strings"
 	"time"
@@ -131,6 +132,11 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 	if verdict == pullExpired {
 		notice := render.ExpiredNotice(row.PeriodEnd, siteLocation(site.Timezone))
 		res.Body, res.ContentType = render.RenderExpired(format, notice)
+		res.ETag = etagOf(res.Body)
+		if etagMatches(req.IfNoneMatch, res.ETag) {
+			res.NotModified = true
+			res.Body = nil
+		}
 		res.UpdateIntervalHours = expiredUpdateIntervalHours
 		res.Expired = true
 		if !row.Reseller {
@@ -164,7 +170,7 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 	}
 	subscribeURL := subscribeURLFor(ex, row.Reseller, owner.UserGroupID, d.siteBase(ctx), req.Prefix, token)
 	// 按 UA 选客户端内核认得的写法。nodes 可能来自 node 模块的进程内缓存、被别的请求共享：只读不改（前处理只改副本）
-	body, contentType, count := render.RenderRequest(liveRequest(liveInput{
+	li := liveInput{
 		Format: format, Nodes: nodes, Row: row, UA: ua, Options: d.Render, Extras: ex,
 		Types: req.Types, Filter: req.Filter, PandoraTypes: req.PandoraTypes, Loc: siteLocation(site.Timezone),
 		SubscribeURL: subscribeURL,
@@ -172,15 +178,36 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 		DoHBackups: dohBackupURLsFor(d.DoHBackupBases, req.Prefix, token, covers),
 		DNSBackups: dnsBackupsFor(d.DNSBackups, covers),
 		Now:        now,
-	}))
+	}
+	body, contentType, count := render.RenderRequest(liveRequest(li))
 	body = s.applyWatermark(d, body, format, credID)
 	res.Body, res.ContentType = body, contentType
 	res.UpdateIntervalHours = updateIntervalHours
+	// ETag 只对配置正文取值：信息节点（剩余流量、距下次重置、到期）随流量与时间变，若参与哈希，客户端几乎每次都会
+	// 拿到不同 ETag，304 就永远不生效。这里关掉信息节点再渲染一遍取哈希；其余输入（节点、规则、伪装域名、私有 DoH、
+	// 协议前缀、水印）都在正文里，模板或配置一变 ETag 就变，客户端不会停留在旧配置上。
+	etagBody := body
+	if ex != nil && ex.settings.InfoNodes {
+		noInfo := *ex
+		noInfo.settings.InfoNodes = false
+		li.Extras = &noInfo
+		configBody, _, _ := render.RenderRequest(liveRequest(li))
+		etagBody = s.applyWatermark(d, configBody, format, credID)
+	}
+	res.ETag = etagOf(etagBody)
+	if etagMatches(req.IfNoneMatch, res.ETag) {
+		res.NotModified = true
+		res.Body = nil
+	}
 	// 读取与渲染都完成后才占限流额度：失败的请求不占
 	if err := s.allowFetch(ctx, d, cfg.FetchLimitPerHour, entry, FetchOK); err != nil {
 		return PullResult{}, err
 	}
-	if err := s.recordFetch(ctx, d, entry.with(FetchOK, count, len(body))); err != nil {
+	sent := len(body)
+	if res.NotModified {
+		sent = 0
+	}
+	if err := s.recordFetch(ctx, d, entry.with(FetchOK, count, sent)); err != nil {
 		return PullResult{}, err
 	}
 	// 经令牌主人所在组的订阅域名到达的成功拉取，是这个域名「能连上」的信号；别组的域名（Host 可伪造）不加分。
@@ -357,6 +384,38 @@ func expireText(end time.Time, permanent bool, loc *time.Location) string {
 		return "长期有效"
 	}
 	return end.In(loc).Format("2006-01-02")
+}
+
+// etagOf 返回配置正文的弱校验值（W/ + sha256 十六进制加引号）。
+// 用弱校验值是因为对外正文还带着随流量/时间变化的信息节点：配置等价但字节不完全相同，
+// 强校验值会撒谎；条件请求只做弱比较，客户端照样能拿到 304。ETag 的启发性文字见 Pull。
+func etagOf(body []byte) string {
+	sum := sha256.Sum256(body)
+	return `W/"` + hex.EncodeToString(sum[:]) + `"`
+}
+
+// etagMatches 按 RFC 9110 比较 If-None-Match：逗号分隔可多项、允许 W/ 弱前缀与 *。
+// 两侧都去掉 W/ 再比：我们发弱校验值，客户端回传时可能写 W/"…"、也可能只回 "…"，两种都要命中。
+func etagMatches(header, etag string) bool {
+	if header == "" || etag == "" {
+		return false
+	}
+	want := normalizedETag(etag)
+	for _, raw := range strings.Split(header, ",") {
+		candidate := strings.TrimSpace(raw)
+		if candidate == "*" {
+			return true
+		}
+		if normalizedETag(candidate) == want {
+			return true
+		}
+	}
+	return false
+}
+
+// normalizedETag 去掉弱校验值前缀 W/ 与两侧空白，供弱比较用。
+func normalizedETag(v string) string {
+	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(v), "W/"))
 }
 
 // pathPrefix 取订阅路径前缀：进程里有就用，没有就经 settings 读（没有时 settings 生成并落库）后留下。

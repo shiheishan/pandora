@@ -156,6 +156,7 @@ func TestSubscribeOKHeaders(t *testing.T) {
 	f := &deliverySvc{pullRes: service.PullResult{
 		Body:                []byte("proxies: []\n"),
 		ContentType:         "text/yaml; charset=utf-8",
+		ETag:                `"0123456789abcdef"`,
 		Userinfo:            service.Userinfo{Upload: 0, Download: 10, Total: 100, Expire: 1700000000},
 		UpdateIntervalHours: 12,
 		ContentDisposition:  "attachment; filename=x",
@@ -169,9 +170,10 @@ func TestSubscribeOKHeaders(t *testing.T) {
 		"Content-Type":            "text/yaml; charset=utf-8",
 		"Subscription-Userinfo":   "upload=0; download=10; total=100; expire=1700000000",
 		"Profile-Update-Interval": "12",
-		"Cache-Control":           "no-store, no-cache, must-revalidate",
+		"Cache-Control":           "private, no-cache, must-revalidate",
 		"Content-Disposition":     "attachment; filename=x",
 		"X-Robots-Tag":            "noindex, nofollow",
+		"ETag":                    `"0123456789abcdef"`,
 	}
 	for k, v := range checks {
 		if h.Get(k) != v {
@@ -183,6 +185,39 @@ func TestSubscribeOKHeaders(t *testing.T) {
 	}
 	if f.pullReq != (service.PullRequest{Prefix: "a1b2c3d4e5f6", Token: "tok.yaml", Target: "clash", Host: "example.com"}) {
 		t.Fatalf("pullReq %+v", f.pullReq)
+	}
+}
+
+// If-None-Match 命中（service 判定 NotModified）时回 304：正文不重传，但实时流量/到期等响应头照常给。
+func TestSubscribeNotModified(t *testing.T) {
+	f := &deliverySvc{pullRes: service.PullResult{
+		ContentType:         "text/yaml; charset=utf-8",
+		ETag:                `"0123456789abcdef"`,
+		NotModified:         true,
+		Userinfo:            service.Userinfo{Download: 20, Total: 100},
+		UpdateIntervalHours: 12,
+		ContentDisposition:  "attachment; filename=x",
+	}}
+	req := httptest.NewRequest(http.MethodGet, "/a1b2c3d4e5f6/tok", nil)
+	req.Header.Set("If-None-Match", `"0123456789abcdef"`)
+	w := httptest.NewRecorder()
+	rootEngine(f).ServeHTTP(w, req)
+	if w.Code != http.StatusNotModified {
+		t.Fatalf("%d", w.Code)
+	}
+	if w.Body.Len() != 0 {
+		t.Fatalf("304 不该带正文 %q", w.Body.String())
+	}
+	h := w.Header()
+	if h.Get("ETag") != `"0123456789abcdef"` || h.Get("Subscription-Userinfo") != "upload=0; download=20; total=100" {
+		t.Fatalf("头 %v", h)
+	}
+	if h.Get("Cache-Control") != "private, no-cache, must-revalidate" {
+		t.Fatalf("Cache-Control = %q", h.Get("Cache-Control"))
+	}
+	// 请求头原样交给 service 判定
+	if f.pullReq.IfNoneMatch != `"0123456789abcdef"` {
+		t.Fatalf("IfNoneMatch = %q", f.pullReq.IfNoneMatch)
 	}
 }
 

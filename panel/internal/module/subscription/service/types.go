@@ -470,6 +470,8 @@ type PullRequest struct {
 	Host string
 	// PandoraTypes 是请求头 X-Pandora-Core-Types 原文；空不出自研协议节点
 	PandoraTypes string
+	// IfNoneMatch 是客户端的 If-None-Match：与本次配置的 ETag 一致时只回 304，正文不必重传
+	IfNoneMatch string
 }
 
 // Userinfo 是 Subscription-Userinfo 头的四个数：字节与 Unix 秒。Expire 为 0 时不写 expire。
@@ -484,7 +486,14 @@ type Userinfo struct {
 type PullResult struct {
 	Body        []byte
 	ContentType string
-	Userinfo    Userinfo
+	// ETag 是配置内容（不含随流量/时间变化的信息节点）的弱校验值（W/"…"）：客户端带 If-None-Match 回来且一致时回 304，
+	// 正文不必重传；Subscription-Userinfo 等响应头仍按本次实时数据下发。用弱校验值是因为 200 的正文还带着信息节点，
+	// 与取哈希的那份字节不同，强校验值会撒谎；条件请求本身只做弱比较。
+	ETag     string
+	Userinfo Userinfo
+	// NotModified 为真表示客户端手里的配置已是最新：handler 回 304、不带正文；
+	// 认证、限流、拉取日志与实时流量/到期等响应头都照常。
+	NotModified bool
 	// UpdateIntervalHours 是 Profile-Update-Interval：正常 12，过期 1（续费后客户端很快拉回真实线路）
 	UpdateIntervalHours int
 	// ContentDisposition 带客户端里的配置名（与门户 client_name 同一个 render.ProfileName）

@@ -71,12 +71,13 @@ func (h *Handler) subscribe(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	res, err := h.svc.Pull(ctx, service.PullRequest{
-		Host:   c.Request.Host,
-		Prefix: c.Param("prefix"),
-		Token:  c.Param("token"),
-		Target: subscribeTarget(c),
-		Types:  c.Query("types"),
-		Filter: c.Query("filter"),
+		Host:        c.Request.Host,
+		Prefix:      c.Param("prefix"),
+		Token:       c.Param("token"),
+		Target:      subscribeTarget(c),
+		Types:       c.Query("types"),
+		Filter:      c.Query("filter"),
+		IfNoneMatch: c.GetHeader("If-None-Match"),
 		// 专属客户端声明自己能执行的自研协议（docs/protocols/integration.md 第 4 节）
 		PandoraTypes: c.GetHeader(render.PandoraCoreTypesHeader),
 	})
@@ -114,9 +115,17 @@ func (h *Handler) subscribe(c *gin.Context) {
 	if res.WebPageURL != "" {
 		c.Header("Profile-Web-Page-Url", res.WebPageURL)
 	}
-	c.Header("Cache-Control", "no-store, no-cache, must-revalidate")
+	// 订阅正文含节点与凭据专属的私有 DoH 地址：只许私有缓存，且每次使用前要回源校验（ETag），不能给共享缓存直接复用。
+	c.Header("Cache-Control", "private, no-cache, must-revalidate")
 	if res.ContentDisposition != "" {
 		c.Header("Content-Disposition", res.ContentDisposition)
+	}
+	if res.ETag != "" {
+		c.Header("ETag", res.ETag)
+	}
+	if res.NotModified {
+		c.Status(http.StatusNotModified)
+		return
 	}
 	c.Data(http.StatusOK, res.ContentType, res.Body)
 }
