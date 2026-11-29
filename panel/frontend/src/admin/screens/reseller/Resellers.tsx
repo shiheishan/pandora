@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { z } from 'zod'
 import { href, navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
-import { Button, ConfirmModal, FilterTabs, Input, Modal, Pager, QueryView, Table, Tag, TextArea, useToast } from '../../../ui'
+import { Button, FilterTabs, Input, Modal, Pager, QueryView, Table, Tag, TextArea, useToast } from '../../../ui'
 import { formatDateTime } from '../marketing/logic'
 import { PAGE, useFailure, useInvalidateReseller, useResellerSettings, useResellers, type Reseller } from './api'
 import { RESELLER_STATUS, bpToPercent, discountText, memberDiscountText, noteProblem, ownDiscountBody, parseFilter } from './logic'
@@ -25,7 +25,7 @@ export function Resellers() {
   const filter: Filter = parseFilter(loc.query.get('status'), STATUSES)
   const [offset, setOffset] = useState(0)
   const list = useResellers(filter, offset)
-  const [toggling, setToggling] = useState<Reseller | null>(null)
+  const toggle = useToggleReseller()
   const [noting, setNoting] = useState<Reseller | null>(null)
   const [pricing, setPricing] = useState<Reseller | null>(null)
   // 没设专属折扣的分销商跟统一折扣：列表与弹窗都要显示统一值
@@ -113,7 +113,7 @@ export function Resellers() {
                     <Button size="sm" variant="link" onClick={() => setNoting(m)}>
                       备注
                     </Button>
-                    <Button size="sm" variant={m.status === 'active' ? 'danger' : 'primary'} onClick={() => setToggling(m)}>
+                    <Button size="sm" variant={m.status === 'active' ? 'danger' : 'primary'} busy={toggle.busy === m.user_id} onClick={() => void toggle.run(m, m.status === 'active' ? 'suspended' : 'active')}>
                       {m.status === 'active' ? '暂停' : '恢复'}
                     </Button>
                   </span>
@@ -124,48 +124,35 @@ export function Resellers() {
           />
         )}
       </QueryView>
-      <ToggleDialog reseller={toggling} onClose={() => setToggling(null)} />
       <NoteDialog key={noting?.user_id ?? ''} reseller={noting} onClose={() => setNoting(null)} />
       <DiscountDialog key={pricing?.user_id ?? ''} reseller={pricing} unified={unified} onClose={() => setPricing(null)} />
     </div>
   )
 }
 
-function ToggleDialog({ reseller, onClose }: { reseller: Reseller | null; onClose: () => void }) {
+/** 暂停 / 恢复：直接生效不再确认（第 3 批轻量化）；暂停的 toast 带「撤销」= 恢复。已卖出的订阅本来就不受影响 */
+function useToggleReseller() {
   const api = useApi()
   const toast = useToast()
   const fail = useFailure()
   const invalidate = useInvalidateReseller()
-  const suspending = reseller?.status === 'active'
-  const onConfirm = async () => {
-    if (!reseller) return
+  const [busy, setBusy] = useState<string | null>(null)
+  const run = async (r: Reseller, status: 'active' | 'suspended', undoing = false) => {
+    setBusy(r.user_id)
     try {
-      await api.request(`v1/resellers/${reseller.user_id}`, z.undefined(), { method: 'PATCH', body: { status: suspending ? 'suspended' : 'active' } })
-      toast(suspending ? `已暂停 ${reseller.email}` : `已恢复 ${reseller.email}`)
+      await api.request(`v1/resellers/${r.user_id}`, z.undefined(), { method: 'PATCH', body: { status } })
+      if (undoing) toast(`已撤销，${r.email} 恢复正常`)
+      else if (status === 'suspended')
+        toast(`已暂停 ${r.email}：只能查看分销中心，已卖出的订阅照常能用`, 'ok', { action: { label: '撤销', onClick: () => void run(r, 'active', true) } })
+      else toast(`已恢复 ${r.email}`)
     } catch (e) {
       fail(e)
     } finally {
+      setBusy(null)
       void invalidate()
-      onClose()
     }
   }
-  return (
-    <ConfirmModal
-      open={reseller !== null}
-      title={suspending ? '暂停这位分销商？' : '恢复这位分销商？'}
-      body={
-        reseller
-          ? suspending
-            ? `${reseller.email} 暂停后只能查看分销中心，不能再开、续、换链接、销毁；已经卖出去的订阅照常能用。随时可以恢复。`
-            : `${reseller.email} 恢复后可以照常开、续、换链接、销毁。`
-          : null
-      }
-      confirmLabel={suspending ? '暂停' : '恢复'}
-      tone={suspending ? 'danger' : 'primary'}
-      onConfirm={onConfirm}
-      onCancel={onClose}
-    />
-  )
+  return { busy, run }
 }
 
 function NoteDialog({ reseller, onClose }: { reseller: Reseller | null; onClose: () => void }) {

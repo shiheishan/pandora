@@ -12,6 +12,7 @@ import {
   hostOf,
   removeDomainBody,
   scopeForGroup,
+  toBody,
   userGroupOptionsSchema,
   type DomainConfig,
   type DomainGroupBody,
@@ -110,9 +111,15 @@ function DomainsFlatView({ saved, userGroups }: { saved: DomainConfig; userGroup
       setPendingRemove({ groupId, baseUrl, host, groupName, scope: scopeText, isDefault: g?.is_default ?? false, isReseller: g?.is_reseller ?? false })
       return
     }
+    // 组里还剩别的域名：直接移除，toast 带「撤销」= 把移除前的整份配置原样存回（第 3 批轻量化）
+    // 移除最后一个会连组一起删（影响作用范围内全部用户），上面照旧先确认
+    const before = toBody(saved)
     setAlert(undefined)
     save.mutate(body, {
-      onSuccess: () => toast(`已移除 ${host}`),
+      onSuccess: () =>
+        toast(`已移除 ${host}`, 'ok', {
+          action: { label: '撤销', onClick: () => save.mutate(before, { onSuccess: () => toast(`已撤销，${host} 恢复`), onError: onSaveError }) },
+        }),
       onError: onSaveError,
     })
   }

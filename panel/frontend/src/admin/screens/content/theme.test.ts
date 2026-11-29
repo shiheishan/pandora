@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { brandDerived, darkBrandTokens } from '../../../styles/brand-palette'
 import { COLOR_TOKENS } from '../../../styles/design-tokens'
 import { themesResponse, type Theme } from './schemas'
-import { THEME_COLORS, activateNotice, buildThemeRequest, themeSkinLabel, themeSwatches, themeTagline, themeToForm, validateThemeForm } from './theme'
+import { THEME_COLORS, activatedToast, buildThemeRequest, themeSkinLabel, themeSwatches, themeTagline, themeToForm, validateThemeForm, previousActive } from './theme'
 
 const U = (n: number) => `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`
 const theme = (patch: Partial<Theme> = {}): Theme => ({
@@ -221,9 +221,13 @@ describe('theme rows', () => {
     expect(themeSwatches({ tokens: { light: {}, dark: {} } }).some((v) => v.startsWith('var('))).toBe(false)
   })
 
-  it('tells the admin what activation replaces', () => {
+  it('activates at once and names the theme an undo goes back to', () => {
     const night = theme({ code: 'night', name: '夜海', is_builtin: false, is_active: false })
-    expect(activateNotice(night)).toBe('用户端所有用户看到的都会换成「夜海」，明暗两组随用户切换，正在使用的主题会被替换。站点名不随主题变化，在本页的「站点设置」里改。')
+    const cur = theme({ code: 'default', name: '默认', is_active: true })
+    expect(previousActive([cur, night], night)).toBe(cur)
+    expect(previousActive([night], night)).toBeNull()
+    expect(activatedToast(night, cur)).toBe('已激活「夜海」，用户端刷新后生效；点「撤销」换回「默认」')
+    expect(activatedToast(night, null)).toBe('已激活「夜海」，用户端刷新后生效')
     expect(themeSkinLabel(theme({ skin: 'qiqiyun' }))).toBe('七七云界面')
     expect(themeSkinLabel(theme({ skin: 'classic' }))).toBe('经典界面')
     expect(themeSkinLabel(theme({ skin: 'vitayr' }))).toBe('Vitayr 界面')

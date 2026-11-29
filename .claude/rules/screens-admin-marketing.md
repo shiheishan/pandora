@@ -10,7 +10,7 @@ paths:
 - 只有人民币：券、礼品卡、佣金、提现都没有币种，`formatMoney` 单参。
 - 优惠券（10-16）：「新建」「批量生成」在页头 `PageActions`，都在弹窗里（`CouponFormModal`）；列表是 ui `Table boxed`，表尾只有一页时写「共 N 张」、超过一页换成 `<Pager inline>`；手机上适用套餐 / 使用 / 有效期三列 `hideOnMobile`，使用与有效期挪到优惠码下一行（全局类 `m-only`），不可切换的券（已过期、已用完）整行淡显、灰标签（`rowClassName`）；详情（规则 + 最近 200 条兑换）也是弹窗。有开始时间 `valid_from`（空 = 创建即生效）；没有「限定时长」，后端也已删 `applicable_intervals`。批量上限前端 500（`COUPON_BATCH_MAX`），后端 1000，保持现状。
 - 礼品卡明文只在两处出现：生码响应里的前 4 张样例（`sample`）与批次的一次性导出 CSV；列表、使用记录、按筛选导出的报表一律掩码。不要在别处展示或拼出明文。
-- 「导出当前筛选」走 `GET v1/gift-cards/codes/report`（要 reauth，无幂等），与卡码列表共用 `codeFilterQuery`；确认框写明明文只在批次的一次性导出里。
+- 「导出当前筛选」走 `GET v1/gift-cards/codes/report`（要 reauth，无幂等），与卡码列表共用 `codeFilterQuery`；不弹确认（2026-11-29 第 3 批），按钮悬停写当前筛选范围；明文只在批次的一次性导出里（那个确认框保留）。
 - 下载文件名优先取 `Content-Disposition`，幂等重放的响应没有这个头，所以兜底按批次 id 前 8 位自拼（`batchFileName` / `codesReportFileName`）。
 - 卡码的行内停用 / 恢复不要 reauth：发现异常要能立刻止血（契约有意设计）。
 - 礼品卡模板（10-16）：逐行列表，没有编辑入口；只能新建（`TemplateModal`）与行内暂停 / 恢复。暂停恢复是把整份模板原样重发 `POST v1/gift-cards`（`templateStatusBody`，只改 status，别的字段原样带回，要 reauth）。新建只填名称、类型、奖励、仅新用户 / 仅付费用户、每人限兑次数。说明、主题色、需邀请、限定套餐、冷却小时 10-21 前后端连库删了（迁移 00066），不要加回。盲盒建模板时就填奖品（2–50 个）。套餐卡：订阅套餐必须选一档在售周期价，一次性套餐自动取它唯一的在售价；价格后来下架的模板行标「价格已下架」，这时暂停恢复会被后端 422 拒（要重建模板）。

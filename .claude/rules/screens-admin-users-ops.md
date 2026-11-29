@@ -15,7 +15,7 @@ paths:
 
 - 设备策略（`DevicePolicy.tsx`，挂在安全 › 风控下方）：宽容值、设备识别窗口的 `hint` 就地解释（宽容值只对「超限停止下发」生效，超过「上限 + 宽容值」才停）；超限列表的「已超限 / 宽容内 / 已满」标签带 `title`。
 - 用户组删除拦截先看权限组名单（`exclusive_pools`），再看成员、套餐可见、优惠券，与后端 409 同序（`model.ts` 的 `groupBlocker`）；删除确认用固定文案 `GROUP_DELETE_NOTICE`（10-16 起没有组专属价）。删组、启停后连套餐页（`['admin','plans']`）与订阅域名页的用户组查询一起失效。新建与编辑都是弹窗。
-- 用户组停用 / 启用（`POST v1/user-groups/{id}/status`，`{disabled}`，无 reauth、无幂等）：停用要确认（`GROUP_DISABLE_NOTICE`：已有成员不受影响，只是不能再加人、下拉里不再出现），启用直接做。所有「分配 / 选择用户组」的下拉与勾选（用户详情分组、批量生成、套餐可见组、权限组仅限用户组）用 `assignableGroups(groups, 当前值)` 隐藏停用组但保留当前已选的，名字用 `groupOptionLabel`（停用的加「（已停用）」）；筛选类下拉（用户列表分组筛选、批量运营按条件筛选）不隐藏，只标「（已停用）」。公告定向的组列表来自 content 后端，不带 status，暂未区分。
+- 用户组停用 / 启用（`POST v1/user-groups/{id}/status`，`{disabled}`，无 reauth、无幂等）：停用不弹确认（2026-11-29 第 3 批）：直接做，Toast 「已停用…已有成员不受影响」带「撤销」= 启用；`GROUP_DISABLE_NOTICE` 放在按钮悬停提示里（已有成员不受影响，只是不能再加人、下拉里不再出现），启用直接做。所有「分配 / 选择用户组」的下拉与勾选（用户详情分组、批量生成、套餐可见组、权限组仅限用户组）用 `assignableGroups(groups, 当前值)` 隐藏停用组但保留当前已选的，名字用 `groupOptionLabel`（停用的加「（已停用）」）；筛选类下拉（用户列表分组筛选、批量运营按条件筛选）不隐藏，只标「（已停用）」。公告定向的组列表来自 content 后端，不带 status，暂未区分。
 - 设备策略请求体：strict 才带 grace，识别窗口改了才带 `window_minutes`。
 - 批量导出没有 cookie，只能 fetch 带 Bearer 取回再存文件，要 reauth。
 - 批量运营里「批量生成用户」整张卡收进 kit `Fold`（2026-11-07，默认折叠）；有生成任务在跑或校验有错误时强制展开（`model.ts` 的 `generateForcedOpen`），免得进度和错误被藏起来。

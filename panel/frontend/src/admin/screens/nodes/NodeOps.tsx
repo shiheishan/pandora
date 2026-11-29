@@ -1,6 +1,6 @@
 import { PauseCircleIcon, PlayCircleIcon } from '@hugeicons/core-free-icons'
 import { useMutation } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { isApiError } from '../../../core/api'
 import { navigate, useHashLocation } from '../../../core/router'
 import { useApi } from '../../../shell/runtime'
@@ -25,7 +25,7 @@ import {
 import { endsIntent, useFailure, useIntentKey, useInvalidateNodes, useNodes, usePools, useServers } from './queries'
 import { adminNodeSchema, batchStatusResponse, deletedResponse, okResponse, type NodeRow } from './schemas'
 
-type Pending = 'toggle' | 'revoke' | 'unbind' | 'delete' | null
+type Pending = 'revoke' | 'unbind' | 'delete' | null
 
 /** 显示成功 toast：池绑了套餐时说明影响范围 */
 function activationServeToast(
@@ -51,12 +51,16 @@ export function NodeHeaderAction({ node }: { node: NodeRow }) {
   const pools = usePools()
   const activateIntent = useIntentKey()
   const toggleIntent = useIntentKey()
-  const [confirmToggle, setConfirmToggle] = useState(false)
   const blocked = activateBlock(node)
+  // 撤销时要用最新的 row_version（隐藏后详情已重取），所以经 ref 读当前行
+  const nodeRef = useRef(node)
+  useEffect(() => {
+    nodeRef.current = node
+  }, [node])
 
   const activate = useMutation({
     mutationFn: () => {
-      const body = { row_version: node.row_version }
+      const body = { row_version: nodeRef.current.row_version }
       return api.post(`v1/nodes/${node.id}/activate`, adminNodeSchema, { body, idempotencyKey: activateIntent.keyFor([node.id, body]) })
     },
     onSuccess: (r) => {
@@ -73,12 +77,14 @@ export function NodeHeaderAction({ node }: { node: NodeRow }) {
 
   const toggle = useMutation({
     mutationFn: (serving_status: 'active' | 'disabled') => {
-      const body = { items: [{ id: node.id, row_version: node.row_version }], serving_status }
+      const body = { items: [{ id: node.id, row_version: nodeRef.current.row_version }], serving_status }
       return api.post('v1/nodes/status:batch', batchStatusResponse, { body, idempotencyKey: toggleIntent.keyFor(body) })
     },
     onSuccess: (_, serving_status) => {
       toggleIntent.reset()
-      toast(serving_status === 'active' ? '已显示，心跳正常后开始下发给用户' : '已隐藏，不再下发给用户')
+      // 隐藏不再确认（第 3 批轻量化）：直接生效，toast 带「撤销」，撤销就是重新显示
+      if (serving_status === 'active') toast('已显示，心跳正常后开始下发给用户')
+      else toast('已隐藏，不再下发给用户', 'ok', { action: { label: '撤销', onClick: () => activate.mutate() } })
       void invalidate()
     },
     onError: (e) => {
@@ -109,22 +115,9 @@ export function NodeHeaderAction({ node }: { node: NodeRow }) {
 
   if (node.serving_status === 'active') {
     return (
-      <>
-        <Button size="sm" variant="secondary" icon={PauseCircleIcon} busy={busy} onClick={() => setConfirmToggle(true)}>
-          隐藏节点
-        </Button>
-        <ConfirmModal
-          open={confirmToggle}
-          title={`隐藏「${node.name}」？`}
-          body="隐藏后不再下发给用户，已连接的用户下次更新订阅时会换到其他节点。"
-          confirmLabel="隐藏"
-          onConfirm={() => {
-            setConfirmToggle(false)
-            toggle.mutate('disabled')
-          }}
-          onCancel={() => setConfirmToggle(false)}
-        />
-      </>
+      <Button size="sm" variant="secondary" icon={PauseCircleIcon} busy={busy} onClick={() => toggle.mutate('disabled')}>
+        隐藏节点
+      </Button>
     )
   }
 

@@ -256,36 +256,32 @@ function ExportOpPanel({ filter, total, disabled }: { filter: UserFilterBody; to
   const api = useApi()
   const toast = useToast()
   const fail = useFailure()
-  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
   const n = total ?? 0
+  // 导出不再确认（第 3 批轻量化）：点了就下载；文件里有什么写在按钮悬停提示里，导出照样记审计
   const run = async () => {
+    setBusy(true)
     try {
       const res = await api.requestRaw('v1/users/bulk/export', { query: { filter: filterParam(filter) } })
       saveFile(await res.blob(), filenameFromDisposition(res.headers.get('Content-Disposition'), 'users.csv'))
-      toast(`已导出 ${formatCount(Math.min(n, EXPORT_MAX))} 位用户`)
+      toast(n > EXPORT_MAX ? `已导出最近注册的 ${formatCount(EXPORT_MAX)} 位用户（命中 ${formatCount(n)} 人，超过上限）` : `已导出 ${formatCount(n)} 位用户`)
     } catch (e) {
       fail(e)
+    } finally {
+      setBusy(false)
     }
-    setOpen(false)
   }
   return (
     <div className={ops.opForm}>
-      <Button size="sm" disabled={disabled || !n} onClick={() => setOpen(true)}>
+      <Button
+        size="sm"
+        disabled={disabled || !n}
+        busy={busy}
+        title={`文件含邮箱、状态、分组、订单数与累计实付，不含 IP、设备与订阅地址；上限 ${formatCount(EXPORT_MAX)} 行，导出会记入审计`}
+        onClick={() => void run()}
+      >
         导出 {formatCount(Math.min(n, EXPORT_MAX))} 行
       </Button>
-      <ConfirmModal
-        open={open}
-        title="导出用户名单？"
-        body={
-          <>
-            {n > EXPORT_MAX ? `命中 ${formatCount(n)} 人，只导出最近注册的 ${formatCount(EXPORT_MAX)} 人（上限）。` : `将导出 ${formatCount(n)} 人（上限 ${formatCount(EXPORT_MAX)}）。`}
-            文件含邮箱、状态、分组、订单数与累计实付，不含 IP、设备与订阅地址；导出会记入审计，请妥善保管。
-          </>
-        }
-        confirmLabel="导出"
-        onConfirm={run}
-        onCancel={() => setOpen(false)}
-      />
     </div>
   )
 }

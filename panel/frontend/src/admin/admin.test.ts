@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../core/api'
-import { classifyFailure, handleFailure } from './actions'
+import { classifyFailure, conflictText, handleFailure } from './actions'
 import { createIntentKey } from '../core/intent'
 import { passwordStrength } from './ChangePasswordDialog'
 import { ADVANCED_PANES, advancedPaneOf, hasOwnHead, helpPaneOf, isDetailRoute, isFullBleed, MODULES, modulePath, NAV_FOOT, NAV_GROUPS, paletteGroups, resolveRoute, SUBPAGES, subPageOf } from './modules'
@@ -440,11 +440,21 @@ describe('actions', () => {
     const conflict = new ApiError({ status: 409, code: 'conflict', message: '已被他人修改' })
     expect(classifyFailure(invalid, true)).toEqual({ kind: 'fields', fields: { body: '内容需在 1–5000 字之间' } })
     expect(classifyFailure(invalid, false)).toEqual({ kind: 'toast', message: '请求参数校验未通过' })
-    expect(classifyFailure(conflict, true)).toEqual({ kind: 'toast', message: '已被他人修改' })
+    expect(classifyFailure(conflict, true)).toEqual({ kind: 'toast', message: '已被他人修改，已载入最新，请再操作一次', reload: true })
+    // 业务冲突（不是 conflict 码）照旧原话、不重取
+    const pending = new ApiError({ status: 409, code: 'order_pending', message: '已有一张待支付的订单' })
+    expect(classifyFailure(pending, true)).toEqual({ kind: 'toast', message: '已有一张待支付的订单' })
     expect(classifyFailure(new Error('boom'), true)).toEqual({ kind: 'toast', message: '操作失败，请稍后重试' })
     // 服务端出错带排障编号（request_id 末尾 8 位），4xx 业务结论不带
     const broken = new ApiError({ status: 500, code: 'internal_error', message: '服务器内部错误', requestId: '019a7c3e-1f20-7abc-8def-0123456789ab' })
     expect(classifyFailure(broken, true)).toEqual({ kind: 'toast', message: '服务器内部错误（排障编号 456789ab）' })
+  })
+
+  it('conflictText：话尾的「请刷新…」换成「已载入最新」', () => {
+    expect(conflictText('数据已被修改，请刷新后重试')).toBe('数据已被修改，已载入最新，请再操作一次')
+    expect(conflictText('有用户组不存在（可能刚被删除），刷新后重试')).toBe('有用户组不存在（可能刚被删除），已载入最新，请再操作一次')
+    expect(conflictText('这条佣金不在待复核状态，可能已被处理，请刷新')).toBe('这条佣金不在待复核状态，可能已被处理，已载入最新，请再操作一次')
+    expect(conflictText('已被他人修改')).toBe('已被他人修改，已载入最新，请再操作一次')
   })
 
   // 契约 1.5 与 R85：后端只重放 2xx，4xx 业务拒绝后同 key 会重新执行或回 409
@@ -476,6 +486,6 @@ describe('actions', () => {
     expect(handleFailure(failure(422, 'validation_failed', { name: '重复' }), (f) => (marked = f), toast)).toBe(true)
     expect(marked).toEqual({ name: '重复' })
     expect(handleFailure(failure(422, 'validation_failed', { name: '重复' }), undefined, toast)).toBe(false)
-    expect(toasts).toEqual(['失败 0', '失败 503', '失败 409', '失败 422'])
+    expect(toasts).toEqual(['失败 0', '失败 503', '失败 409，已载入最新，请再操作一次', '失败 422'])
   })
 })

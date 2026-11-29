@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, ConfirmModal, Input, QueryView, Table, useToast } from '../../../ui'
+import { Button, Card, Input, QueryView, Table, useToast } from '../../../ui'
 import { checkCoverForm, coverHostDeletedSchema, coverHostListSchema, coverHostSchema, existingCover, type CoverHost } from './coverForm'
 import { SUB_KEY, useFailure, useInvalidateSubscription } from './subscriptionQueries'
 import css from './CoverHosts.module.css'
@@ -28,7 +28,6 @@ function CoverHostsView({ list }: { list: CoverHost[] }) {
   const [address, setAddress] = useState('')
   const [cover, setCover] = useState('')
   const [errors, setErrors] = useState<{ address?: string; cover_host?: string }>({})
-  const [pendingRemove, setPendingRemove] = useState<CoverHost | null>(null)
 
   const save = useMutation({
     mutationFn: (v: { address: string; coverHost: string }) =>
@@ -65,16 +64,22 @@ function CoverHostsView({ list }: { list: CoverHost[] }) {
     )
   }
 
-  const confirmRemove = async () => {
-    const target = pendingRemove
-    if (!target) return
+  // 移除不再确认（第 3 批轻量化）：直接生效，toast 带「撤销」= 用原值再保存一次；改写或移除都要客户端更新订阅才跟上
+  const removeNow = async (target: CoverHost) => {
     try {
       await remove.mutateAsync(target)
-      toast(`已移除 ${target.address} 的伪装域名`)
+      toast(`已移除 ${target.address} 的伪装域名，订阅里这个地址改回写真实地址`, 'ok', {
+        action: {
+          label: '撤销',
+          onClick: () =>
+            save.mutate(
+              { address: target.address, coverHost: target.cover_host },
+              { onSuccess: () => toast(`已撤销，${target.address} 的伪装域名恢复为 ${target.cover_host}`), onError: (e) => fail(e) },
+            ),
+        },
+      })
     } catch (e) {
       fail(e)
-    } finally {
-      setPendingRemove(null)
     }
   }
 
@@ -150,25 +155,12 @@ function CoverHostsView({ list }: { list: CoverHost[] }) {
             header: '',
             align: 'right',
             render: (r) => (
-              <Button size="sm" variant="link" disabled={busy} onClick={() => setPendingRemove(r)}>
+              <Button size="sm" variant="link" disabled={busy} onClick={() => void removeNow(r)}>
                 移除
               </Button>
             ),
           },
         ]}
-      />
-      <ConfirmModal
-        open={pendingRemove !== null}
-        title={pendingRemove ? `移除 ${pendingRemove.address} 的伪装域名？` : ''}
-        body={
-          pendingRemove
-            ? `之后拉取的订阅里这个地址的节点改回写真实地址。已经拉取过订阅、里面写着 ${pendingRemove.cover_host} 的客户端，在更新订阅之前解析不到它，会连不上。`
-            : null
-        }
-        confirmLabel="移除"
-        tone="danger"
-        onConfirm={confirmRemove}
-        onCancel={() => setPendingRemove(null)}
       />
     </Card>
   )

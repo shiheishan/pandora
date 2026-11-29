@@ -353,10 +353,10 @@ function BatchCodes({ batch }: { batch: Batch }) {
   const toast = useToast()
   const fail = useFailure()
   const invalidate = useInvalidateMarketing()
-  const [reporting, setReporting] = useState(false)
   const filter = codeFilterQuery(batch.id, status)
   const codes = useGiftCodes({ ...filter, limit: CODE_PAGE, offset })
-  const report = useCodesReport(() => setReporting(false))
+  // 掩码报表不含明文，直接导出不再确认（第 3 批轻量化）
+  const report = useCodesReport()
   const pickedRows = (codes.data?.codes ?? []).filter((c) => picked.has(c.id))
 
   const bulk = async (kind: CodeBulkKind) => {
@@ -440,7 +440,9 @@ function BatchCodes({ batch }: { batch: Batch }) {
           <Button
             size="sm"
             disabled={total === 0}
-            onClick={() => setReporting(true)}
+            busy={report.isPending}
+            title={`按当前筛选（${scope}）导出对账用 CSV：卡码只有掩码`}
+            onClick={() => report.mutate(filter)}
           >
             导出当前筛选
           </Button>
@@ -473,14 +475,6 @@ function BatchCodes({ batch }: { batch: Batch }) {
         )}
       </QueryView>
 
-      <ConfirmModal
-        open={reporting}
-        title="导出当前筛选的卡码报表？"
-        body={`按当前筛选（${scope}）导出对账用 CSV：卡码只有掩码，另含状态、模板、批次、有效期、生成时间、兑换人与兑换时间。完整卡码只在生成批次后的那一次导出里提供，这里拿不到明文。`}
-        confirmLabel="导出 CSV"
-        onConfirm={() => report.mutateAsync(filter).catch(() => setReporting(false))}
-        onCancel={() => setReporting(false)}
-      />
     </Card>
   )
 }

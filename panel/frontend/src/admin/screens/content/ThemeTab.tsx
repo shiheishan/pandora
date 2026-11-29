@@ -7,7 +7,7 @@ import { Button, Card, ConfirmModal, Empty, QueryView, Switch, Tag, TextArea, us
 import { droppedMessage, slotDirty } from './logic'
 import { useFailure, useIntentKey, useInvalidateContent, useSlots, useThemes } from './queries'
 import { slotSaved, themeActivated, themeDeleted, type Slot, type Theme } from './schemas'
-import { activateNotice, themeSkinLabel, themeSwatches, themeTagline, type ThemeTarget } from './theme'
+import { activatedToast, previousActive, themeSkinLabel, themeSwatches, themeTagline, type ThemeTarget } from './theme'
 import { ThemeEditor } from './ThemeEditor'
 import css from './theme.module.css'
 
@@ -15,7 +15,7 @@ export function ThemeTab() {
   const themes = useThemes()
   const slots = useSlots()
   const [editing, setEditing] = useState<ThemeTarget | null>(null)
-  const [activating, setActivating] = useState<Theme | null>(null)
+  const activate = useActivateTheme()
   const [deleting, setDeleting] = useState<Theme | null>(null)
 
   return (
@@ -39,7 +39,7 @@ export function ThemeTab() {
                   theme={t}
                   onCopy={() => setEditing({ kind: 'create', from: t })}
                   onEdit={() => setEditing({ kind: 'edit', theme: t })}
-                  onActivate={() => setActivating(t)}
+                  onActivate={() => activate(t, previousActive(list, t))}
                   onDelete={() => setDeleting(t)}
                 />
               ))}
@@ -69,7 +69,7 @@ export function ThemeTab() {
       </Card>
 
       <ThemeEditor target={editing} onClose={() => setEditing(null)} />
-      <ThemeConfirms activating={activating} deleting={deleting} onDone={() => (setActivating(null), setDeleting(null))} />
+      <ThemeDeleteConfirm deleting={deleting} onDone={() => setDeleting(null)} />
     </div>
   )
 }
@@ -138,16 +138,38 @@ function ThemeRow({
   )
 }
 
-/** 激活与删除：都要 reauth（api 层弹框），不带幂等键（契约：路由上没有幂等中间件） */
-function ThemeConfirms({ activating, deleting, onDone }: { activating: Theme | null; deleting: Theme | null; onDone: () => void }) {
+/** 激活：直接生效，toast 带「撤销」换回激活前那一套（第 3 批轻量化，不再确认）；路由上没有幂等中间件，不带键 */
+function useActivateTheme() {
   const api = useApi()
   const toast = useToast()
   const fail = useFailure()
   const invalidate = useInvalidateContent()
-  const run = async (work: () => Promise<unknown>, ok: string) => {
+  const post = (t: Theme) => api.post(`v1/themes/${encodeURIComponent(t.code)}/activate`, themeActivated)
+  const run = async (target: Theme, previous: Theme | null, undoing: boolean) => {
     try {
-      await work()
-      toast(ok)
+      await post(target)
+      if (undoing) toast(`已撤销，换回「${target.name}」`)
+      else if (previous) toast(activatedToast(target, previous), 'ok', { action: { label: '撤销', onClick: () => void run(previous, null, true) } })
+      else toast(activatedToast(target, null))
+    } catch (e) {
+      fail(e)
+    } finally {
+      void invalidate('themes')
+    }
+  }
+  return (target: Theme, previous: Theme | null) => void run(target, previous, false)
+}
+
+/** 删除：不能恢复，保留一次确认 */
+function ThemeDeleteConfirm({ deleting, onDone }: { deleting: Theme | null; onDone: () => void }) {
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const invalidate = useInvalidateContent()
+  const run = async () => {
+    try {
+      await api.delete(`v1/themes/${encodeURIComponent(deleting!.code)}`, themeDeleted)
+      toast(`已删除「${deleting!.name}」`)
     } catch (e) {
       fail(e)
     } finally {
@@ -156,25 +178,15 @@ function ThemeConfirms({ activating, deleting, onDone }: { activating: Theme | n
     }
   }
   return (
-    <>
-      <ConfirmModal
-        open={activating !== null}
-        title={activating ? `激活「${activating.name}」？` : ''}
-        body={activating ? activateNotice(activating) : ''}
-        confirmLabel="激活主题"
-        onConfirm={() => run(() => api.post(`v1/themes/${encodeURIComponent(activating!.code)}/activate`, themeActivated), '主题已激活，用户端刷新后生效')}
-        onCancel={onDone}
-      />
-      <ConfirmModal
-        open={deleting !== null}
-        title={deleting ? `删除「${deleting.name}」？` : ''}
-        body="删除后不能恢复。内置主题与正在使用的主题不能删除。"
-        confirmLabel="删除主题"
-        tone="danger"
-        onConfirm={() => run(() => api.delete(`v1/themes/${encodeURIComponent(deleting!.code)}`, themeDeleted), `已删除「${deleting!.name}」`)}
-        onCancel={onDone}
-      />
-    </>
+    <ConfirmModal
+      open={deleting !== null}
+      title={deleting ? `删除「${deleting.name}」？` : ''}
+      body="删除后不能恢复。内置主题与正在使用的主题不能删除。"
+      confirmLabel="删除主题"
+      tone="danger"
+      onConfirm={() => void run()}
+      onCancel={onDone}
+    />
   )
 }
 

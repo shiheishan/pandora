@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useApi } from '../../../shell/runtime'
-import { Button, Card, Checkbox, ConfirmModal, Input, Switch, Table, useToast } from '../../../ui'
+import { Button, Card, Checkbox, Input, Switch, Table, useToast } from '../../../ui'
 import {
   NO_DOH_FORMATS,
   REWRITE_CLIENTS,
@@ -23,7 +23,6 @@ export function HostRewrites({ list }: { list: HostRewrite[] }) {
   const [replace, setReplace] = useState('')
   const [formats, setFormats] = useState<string[]>([])
   const [error, setError] = useState<string | undefined>()
-  const [pendingRemove, setPendingRemove] = useState<number | null>(null)
 
   // 整张表一起保存：后端按整张表校验、写审计
   const save = useMutation({
@@ -59,16 +58,20 @@ export function HostRewrites({ list }: { list: HostRewrite[] }) {
     )
   }
 
-  const confirmRemove = async () => {
-    const i = pendingRemove
-    if (i === null) return
+  // 移除不再确认（第 3 批轻量化）：直接生效，toast 带「撤销」= 把移除前的整张表原样存回
+  const removeNow = async (i: number) => {
+    const before = list
+    const gone = list[i]
     try {
       await save.mutateAsync(list.filter((_, j) => j !== i))
-      toast('已移除这条替换，客户端要更新订阅才会改回去')
+      toast(`已移除 ${gone?.find ?? ''} 的替换，客户端要更新订阅才会改回去`, 'ok', {
+        action: {
+          label: '撤销',
+          onClick: () => save.mutate(before, { onSuccess: () => toast(`已撤销，${gone?.find ?? ''} 的替换恢复`), onError: (e) => fail(e) }),
+        },
+      })
     } catch (e) {
       fail(e)
-    } finally {
-      setPendingRemove(null)
     }
   }
 
@@ -78,7 +81,6 @@ export function HostRewrites({ list }: { list: HostRewrite[] }) {
       submit()
     }
   }
-  const target = pendingRemove === null ? null : list[pendingRemove]
 
   return (
     <Card title="替换映射" subtitle="像查找替换：把节点地址换成另一个地址" flush>
@@ -165,21 +167,12 @@ export function HostRewrites({ list }: { list: HostRewrite[] }) {
             header: '',
             align: 'right',
             render: (r) => (
-              <Button size="sm" variant="link" disabled={busy} onClick={() => setPendingRemove(list.indexOf(r))}>
+              <Button size="sm" variant="link" disabled={busy} onClick={() => void removeNow(list.indexOf(r))}>
                 移除
               </Button>
             ),
           },
         ]}
-      />
-      <ConfirmModal
-        open={target !== null}
-        title={target ? `移除 ${target.find} 的替换？` : ''}
-        body="之后拉取的订阅里这个地址改回原样；已经拉取过订阅的客户端在更新订阅前仍用替换后的地址。"
-        confirmLabel="移除"
-        tone="danger"
-        onConfirm={confirmRemove}
-        onCancel={() => setPendingRemove(null)}
       />
     </Card>
   )
