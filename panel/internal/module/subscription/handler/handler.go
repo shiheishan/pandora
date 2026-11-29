@@ -73,6 +73,8 @@ var (
 // 监控模式下命中也只返回 "pass"。*securitysvc.Service 满足。
 type Guard interface {
 	Check(ctx context.Context, scope, ip, userAgent, token string) string
+	// CheckPull 判定订阅拉取：在 Check 之上多拒空 UA 与链接预览（只给拉取路由用，私有 DoH 走 Check）
+	CheckPull(ctx context.Context, ip, userAgent, token string) string
 	// NoteDenied 记一次令牌不存在或已失效的拉取（猜链接检测用）
 	NoteDenied(ctx context.Context, ip, token string)
 	// NoteProbe 记一次打到订阅路径形状上的探测（前缀不是订阅前缀），只统计净化后的路径（探测路径统计用）
@@ -101,11 +103,19 @@ type Handler struct {
 func (h *Handler) UseGuard(g Guard) { h.guard = g }
 
 // guardCheck 返回挂在订阅入口前的防御中间件；被拦时调 onBlock 写响应（与该入口失败时同形，不露出被拦这件事）。
-func (h *Handler) guardCheck(onBlock, onHoneypot gin.HandlerFunc) gin.HandlerFunc {
+// pull 为真是订阅拉取路由（走 CheckPull，多看空 UA 与链接预览）；私有 DoH 传假（客户端多不带 UA，不能按 UA 拒）。
+func (h *Handler) guardCheck(pull bool, onBlock, onHoneypot gin.HandlerFunc) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if h.guard != nil {
 			ctx := c.Request.Context()
-			switch h.guard.Check(ctx, guardScope, reqmeta.From(ctx).IP, c.Request.UserAgent(), c.Param("token")) {
+			ip, ua, token := reqmeta.From(ctx).IP, c.Request.UserAgent(), c.Param("token")
+			decision := ""
+			if pull {
+				decision = h.guard.CheckPull(ctx, ip, ua, token)
+			} else {
+				decision = h.guard.Check(ctx, guardScope, ip, ua, token)
+			}
+			switch decision {
 			case guardBlock:
 				c.Abort()
 				onBlock(c)
@@ -204,12 +214,12 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 // RegisterRoot 注册订阅链接拉取 GET /:prefix/:token：公开、不在 /v1 下（链接里出现 /v1/subscribe 这样的字样等于自带指纹）。
 // 前缀写在每条链接里、不是秘密，所以按来源 IP 与网段限流（限流键 pub_ip、pub_net），挡住拿前缀乱试令牌对库的放大。
 func (h *Handler) RegisterRoot(r gin.IRoutes) {
-	r.GET("/:prefix/:token", h.guardCheck(h.blockDecoy, h.honeypot), h.limit(
+	r.GET("/:prefix/:token", h.guardCheck(true, h.blockDecoy, h.honeypot), h.limit(
 		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_pull_ip", h.pullPerMinPerIP), Key: ratelimit.ByIP},
 		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_pull_net", 8*h.pullPerMinPerIP), Key: ratelimit.ByIPPrefix},
 	), h.subscribe)
 	// 旧版订阅地址兼容：补上前缀后与上面同一条链（legacy.go）
-	r.GET(legacySubscribePath, h.legacyParams, h.guardCheck(h.blockDecoy, h.honeypot), h.limit(
+	r.GET(legacySubscribePath, h.legacyParams, h.guardCheck(true, h.blockDecoy, h.honeypot), h.limit(
 		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_pull_ip", h.pullPerMinPerIP), Key: ratelimit.ByIP},
 		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_pull_net", 8*h.pullPerMinPerIP), Key: ratelimit.ByIPPrefix},
 	), h.subscribe)
@@ -222,7 +232,7 @@ func (h *Handler) RegisterRoot(r gin.IRoutes) {
 	r.POST("/:prefix/:token/e", h.limit(
 		ratelimit.Dimension{Rule: ratelimit.PerMinute("sub_import_ev_ip", 30), Key: ratelimit.ByIP},
 	), h.importEvent)
-	blockDoH := h.guardCheck(httpx.NoRoute, httpx.NoRoute)
+	blockDoH := h.guardCheck(false, httpx.NoRoute, httpx.NoRoute)
 	r.GET("/:prefix/:token/dns-query", blockDoH, doh, h.doh)
 	r.POST("/:prefix/:token/dns-query", blockDoH, doh, h.doh)
 }

@@ -90,7 +90,18 @@ func (s *Service) distinctFromRedis(ctx context.Context, hash, ip string) int {
 //
 // 顺序：任一 allow 名单命中直接放行；然后是名单（令牌、IP、UA 的 deny），按来源网络的开关，按来源 IP 的每分钟上限，
 // 最后（只订阅）风险评分。每个请求都计数，命中的另记一条事件。
+// 私有 DoH 与拉取同属订阅范围、也走这里；只看拉取的判定（空 UA、链接预览、脚本观察）不在这里做，见 CheckPull。
 func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string) string {
+	return s.check(ctx, scope, ip, userAgent, token, false)
+}
+
+// CheckPull 判定一次订阅拉取（GET 订阅链接）：在 Check 之上多看 UA——空 UA 与聊天软件链接预览拒收、脚本类记观察。
+// 私有 DoH 的客户端多数不带 UA，所以这几条只对拉取生效（11-29 曾因此误拦 DoH）。
+func (s *Service) CheckPull(ctx context.Context, ip, userAgent, token string) string {
+	return s.check(ctx, ScopeSubscription, ip, userAgent, token, true)
+}
+
+func (s *Service) check(ctx context.Context, scope, ip, userAgent, token string, pull bool) string {
 	// 我们自己的运维请求（带对了运维令牌）：不判、不计数、不进泄露与每日额度，总览与告警里都没有它
 	if reqmeta.From(ctx).Ops {
 		return DecisionPass
@@ -138,9 +149,9 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 			reason = ReasonAutoBan
 		case !uaTrusted && containsAny(ua, sr.uaDeny):
 			reason = ReasonUADeny
-		case scope == ScopeSubscription && hash != "" && strings.TrimSpace(ua) == "":
+		case pull && hash != "" && strings.TrimSpace(ua) == "":
 			reason = ReasonEmptyUA
-		case scope == ScopeSubscription && hash != "" && !uaTrusted && isLinkPreview(ua):
+		case pull && hash != "" && !uaTrusted && isLinkPreview(ua):
 			reason = ReasonLinkPreview
 		}
 		if reason == "" && s.class != nil && addr.IsValid() && (pol.blockDC || pol.blockScanner) {
@@ -165,7 +176,7 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 	}
 	if reason == "" {
 		// 脚本类 UA 拉订阅：照常放行，只记一条观察（UA 可伪造，不拦、不预警）
-		if scope == ScopeSubscription && hash != "" && !allowed && !uaTrusted {
+		if pull && hash != "" && !allowed && !uaTrusted {
 			if k, tool := classifyScanUA(userAgent); k == uaScript {
 				return s.record(ctx, scope, VerdictObserve, DecisionPass, ReasonScriptUA, tool, ip, userAgent, hash)
 			}

@@ -40,7 +40,7 @@ func TestClassifyScanUA(t *testing.T) {
 }
 
 // 链接预览与空 UA 带令牌拉订阅直接拒收、只记拦截（2026-11-29 用户定，不发预警）；脚本只记一条观察照常放行；
-// 常规客户端、没带令牌、网站范围、UA 放行名单都不受影响；监控模式只记不拦。
+// 常规客户端、没带令牌、网站范围、私有 DoH（Check）、UA 放行名单都不受影响；监控模式只记不拦。
 func TestCheckRejectsLinkPreview(t *testing.T) {
 	ctx := context.Background()
 	s, _, _, _ := blockReportService(t, true, ModeEnforce)
@@ -56,7 +56,7 @@ func TestCheckRejectsLinkPreview(t *testing.T) {
 		{"TelegramBot (like TwitterBot)", "", DecisionPass},
 	}
 	for _, c := range cases {
-		if got := s.Check(ctx, ScopeSubscription, "198.51.100.7", c.ua, c.token); got != c.want {
+		if got := s.CheckPull(ctx, "198.51.100.7", c.ua, c.token); got != c.want {
 			t.Fatalf("%q 令牌=%q：得到 %s，想要 %s", c.ua, c.token, got, c.want)
 		}
 	}
@@ -64,8 +64,15 @@ func TestCheckRejectsLinkPreview(t *testing.T) {
 		t.Fatalf("只管订阅范围，网站入口不拦: %s", got)
 	}
 	allow := newTestService(ModeEnforce, 0, nil, rule(KindUA, ActionAllow, ScopeAll, "telegrambot"))
-	if got := allow.Check(ctx, ScopeSubscription, "198.51.100.7", "TelegramBot (like TwitterBot)", goodToken); got != DecisionPass {
+	if got := allow.CheckPull(ctx, "198.51.100.7", "TelegramBot (like TwitterBot)", goodToken); got != DecisionPass {
 		t.Fatalf("UA 放行名单应能豁免: %s", got)
+	}
+	// 私有 DoH 走 Check：客户端多不带 UA，空 UA、链接预览、脚本都不能拒也不记（11-29 曾误拦 DoH）
+	for _, ua := range []string{"", "TelegramBot (like TwitterBot)", "curl/8.5.0"} {
+		doh, _, _, _ := blockReportService(t, true, ModeEnforce)
+		if got := doh.Check(ctx, ScopeSubscription, "198.51.100.8", ua, goodToken); got != DecisionPass || len(doh.events) != 0 {
+			t.Fatalf("DoH %q 应放行且不记事件：得到 %s，事件 %d 条", ua, got, len(doh.events))
+		}
 	}
 	reasons := map[string]string{}
 	for len(s.events) > 0 {
@@ -81,7 +88,7 @@ func TestCheckRejectsLinkPreview(t *testing.T) {
 		t.Fatalf("常规客户端不该记事件: %v", reasons)
 	}
 	mon, _, _, _ := blockReportService(t, true, ModeMonitor)
-	if got := mon.Check(ctx, ScopeSubscription, "198.51.100.7", "TelegramBot (like TwitterBot)", goodToken); got != DecisionPass {
+	if got := mon.CheckPull(ctx, "198.51.100.7", "TelegramBot (like TwitterBot)", goodToken); got != DecisionPass {
 		t.Fatalf("监控模式只记不拦: %s", got)
 	}
 }
