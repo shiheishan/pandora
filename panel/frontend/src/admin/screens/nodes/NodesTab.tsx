@@ -37,7 +37,7 @@ import { NodeCreateWizard } from './NodeForm'
 import css from './nodes.module.css'
 import s from './NodesTab.module.css'
 import { ChainFold } from './ChainMembers'
-import { NODE_PAGE, useChainGroups, useFailure, useIntentKey, useInvalidateNodes, useNodePage, useNodes } from './queries'
+import { fetchNodeRow, NODE_PAGE, useChainGroups, useFailure, useIntentKey, useInvalidateNodes, useNodePage, useNodes } from './queries'
 import { adminNodeSchema, batchStatusResponse, okUpdated, type NodeRow } from './schemas'
 import { NODE_BATCH_EDIT_MAX, trafficPercent, trafficUsageLabel } from './xb'
 
@@ -184,7 +184,7 @@ export function NodesTab() {
     nodesRef.current = loaded ?? list.data?.nodes ?? []
     toggleSaleRef.current = toggleSale
   }, [loaded, list.data?.nodes, toggleSale])
-  // 撤销：Toast 里点「撤销」把这个节点再切回去（2026-11-10 第 3 批）；用刷新后列表里的 row_version，别人同时改过就按 409 提示
+  // 撤销：Toast 里点「撤销」把这个节点再切回去（2026-11-10 第 3 批）；撤销时直接向服务端取这一行的 row_version（不等列表重取），别人同时改过就按 409 提示
   const undoToggleRef = useRef<(id: string, to: 'active' | 'disabled') => void>(() => {})
   const toggle = useMutation({
     // 打开走上线（草稿、隐藏都能上，服务器随之就绪），关上走停用
@@ -224,10 +224,15 @@ export function NodesTab() {
   )
   useEffect(() => {
     undoToggleRef.current = (id, to) => {
-      const row = nodesRef.current.find((n) => n.id === id)
-      if (row) toggle.mutate({ row, to })
+      // 直接向服务端取这一行：列表可能还没重取完，旧 row_version 会撞 409（真站 11-29 详情页撞过）
+      void fetchNodeRow(api, id).then(
+        (row) => {
+          if (row) toggle.mutate({ row, to })
+        },
+        (e: unknown) => fail(e),
+      )
     }
-  }, [toggle])
+  }, [api, fail, toggle])
 
   const saveOrder = useMutation({
     mutationFn: (items: ReturnType<typeof orderItems>) => api.put('v1/nodes/order', okUpdated, { body: { items } }),

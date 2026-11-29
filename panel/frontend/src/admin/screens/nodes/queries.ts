@@ -69,11 +69,16 @@ export function useNodePage(p: { state: string; q: string; tag: string; offset: 
  * 单个节点连同编辑字段（protocol_config 等，GET v1/nodes?id=）：详情页以它为准、协议表单用它，
  * 也兜住列表里没加载到的节点（地址直接指到第 1001 个以后）。不存在时为 null
  */
+/** 直接从服务端取一条节点（不走缓存）。撤销要用刚写完之后的 row_version，等列表或详情重取会撞 409 */
+export function fetchNodeRow(api: ReturnType<typeof useApi>, id: string, signal?: AbortSignal) {
+  return api.get('v1/nodes', nodeDetailResponse, { signal, query: { id, include_retired: '1' } }).then((r) => r.nodes[0] ?? null)
+}
+
 export function useNodeDetail(id: string | null) {
   const api = useApi()
   return useQuery({
     queryKey: [...NK, 'detail', id],
-    queryFn: ({ signal }) => api.get('v1/nodes', nodeDetailResponse, { signal, query: { id: id!, include_retired: '1' } }).then((r) => r.nodes[0] ?? null),
+    queryFn: ({ signal }) => fetchNodeRow(api, id!, signal),
     meta: { topics: ['nodes.changed'] },
     enabled: id !== null,
   })

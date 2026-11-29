@@ -22,7 +22,7 @@ import {
   UNBOUND_HINT,
   validateBind,
 } from './logic'
-import { endsIntent, useFailure, useIntentKey, useInvalidateNodes, useNodes, usePools, useServers } from './queries'
+import { endsIntent, fetchNodeRow, useFailure, useIntentKey, useInvalidateNodes, useNodes, usePools, useServers } from './queries'
 import { adminNodeSchema, batchStatusResponse, deletedResponse, okResponse, type NodeRow } from './schemas'
 
 type Pending = 'revoke' | 'unbind' | 'delete' | null
@@ -52,15 +52,16 @@ export function NodeHeaderAction({ node }: { node: NodeRow }) {
   const activateIntent = useIntentKey()
   const toggleIntent = useIntentKey()
   const blocked = activateBlock(node)
-  // 撤销时要用最新的 row_version（隐藏后详情已重取），所以经 ref 读当前行
+  // 平时经 ref 读当前行的 row_version；撤销时详情可能还没重取完（真站 11-29 撞过 409），先向服务端取最新一行
   const nodeRef = useRef(node)
   useEffect(() => {
     nodeRef.current = node
   }, [node])
 
   const activate = useMutation({
-    mutationFn: () => {
-      const body = { row_version: nodeRef.current.row_version }
+    mutationFn: async (from: 'button' | 'undo') => {
+      const fresh = from === 'undo' ? await fetchNodeRow(api, node.id) : null
+      const body = { row_version: fresh?.row_version ?? nodeRef.current.row_version }
       return api.post(`v1/nodes/${node.id}/activate`, adminNodeSchema, { body, idempotencyKey: activateIntent.keyFor([node.id, body]) })
     },
     onSuccess: (r) => {
@@ -84,7 +85,7 @@ export function NodeHeaderAction({ node }: { node: NodeRow }) {
       toggleIntent.reset()
       // 隐藏不再确认（第 3 批轻量化）：直接生效，toast 带「撤销」，撤销就是重新显示
       if (serving_status === 'active') toast('已显示，心跳正常后开始下发给用户')
-      else toast('已隐藏，不再下发给用户', 'ok', { action: { label: '撤销', onClick: () => activate.mutate() } })
+      else toast('已隐藏，不再下发给用户', 'ok', { action: { label: '撤销', onClick: () => activate.mutate('undo') } })
       void invalidate()
     },
     onError: (e) => {
@@ -106,7 +107,7 @@ export function NodeHeaderAction({ node }: { node: NodeRow }) {
         busy={busy}
         disabled={blocked !== null}
         title={blocked ?? undefined}
-        onClick={() => activate.mutate()}
+        onClick={() => activate.mutate('button')}
       >
         显示节点
       </Button>
