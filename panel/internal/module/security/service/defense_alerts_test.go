@@ -34,15 +34,18 @@ func alertKeys(as []DefenseAlert) []string {
 	return out
 }
 
+// alertStuck 是「面板已是第 8 版、3 天前签发」（早于各用例的上报时间）：alertRow 默认停在第 7 版、1 分钟前上报，算卡在旧包。
+var alertStuck = bundleHead{Seq: 8, IssuedAt: alertNow.Add(-72 * time.Hour), Known: true}
+
 // alertDay 是 alertNow 的 UTC 日（合并告警的去重键后缀）。
 const alertDay = "20261031"
 
 // 健康的节点不产生告警。
 func TestDefenseAlertsQuietWhenHealthy(t *testing.T) {
-	if got := defenseAlerts([]repo.DefenseServerRow{alertRow(nil)}, nil, alertNow); len(got) != 0 {
+	if got := defenseAlerts(alertStuck, []repo.DefenseServerRow{alertRow(nil)}, nil, alertNow); len(got) != 0 {
 		t.Fatalf("健康节点不该有告警：%+v", got)
 	}
-	if got := defenseAlerts(nil, nil, alertNow); len(got) != 0 {
+	if got := defenseAlerts(alertStuck, nil, nil, alertNow); len(got) != 0 {
 		t.Fatalf("没有数据不该有告警：%+v", got)
 	}
 }
@@ -50,7 +53,7 @@ func TestDefenseAlertsQuietWhenHealthy(t *testing.T) {
 // 断路器、拒收、熄火各一条；拒收数里断路器拦下的不重复计。
 func TestDefenseAlertsPerNodeKinds(t *testing.T) {
 	rows := []repo.DefenseServerRow{alertRow(func(r *repo.DefenseServerRow) { r.BreakerTrips, r.RulesRejected, r.Tripped, r.Panics = 2, 5, true, 9 })}
-	got := defenseAlerts(rows, nil, alertNow)
+	got := defenseAlerts(alertStuck, rows, nil, alertNow)
 	if want := []string{"breaker:" + alertDay, "rejected:" + alertDay, "tripped:" + alertDay}; strings.Join(alertKeys(got), "|") != strings.Join(want, "|") {
 		t.Fatalf("得 %v，期望 %v", alertKeys(got), want)
 	}
@@ -82,15 +85,15 @@ func TestDefenseAlertsPerNodeKinds(t *testing.T) {
 // 拒收全是断路器拦下的：只发断路器，不再发拒收；拒收数比断路器少（异常数据）也不发负数。
 func TestDefenseAlertsRejectedExcludesBreaker(t *testing.T) {
 	only := alertRow(func(r *repo.DefenseServerRow) { r.BreakerTrips, r.RulesRejected = 2, 2 })
-	if got := alertKeys(defenseAlerts([]repo.DefenseServerRow{only}, nil, alertNow)); len(got) != 1 || !strings.HasPrefix(got[0], "breaker:") {
+	if got := alertKeys(defenseAlerts(alertStuck, []repo.DefenseServerRow{only}, nil, alertNow)); len(got) != 1 || !strings.HasPrefix(got[0], "breaker:") {
 		t.Fatalf("得 %v", got)
 	}
 	odd := alertRow(func(r *repo.DefenseServerRow) { r.BreakerTrips, r.RulesRejected = 3, 1 })
-	if got := alertKeys(defenseAlerts([]repo.DefenseServerRow{odd}, nil, alertNow)); len(got) != 1 || !strings.HasPrefix(got[0], "breaker:") {
+	if got := alertKeys(defenseAlerts(alertStuck, []repo.DefenseServerRow{odd}, nil, alertNow)); len(got) != 1 || !strings.HasPrefix(got[0], "breaker:") {
 		t.Fatalf("拒收数小于断路器数时不该有拒收告警：%v", got)
 	}
 	rejectedOnly := alertRow(func(r *repo.DefenseServerRow) { r.RulesRejected = 1 })
-	if got := alertKeys(defenseAlerts([]repo.DefenseServerRow{rejectedOnly}, nil, alertNow)); len(got) != 1 || got[0] != "rejected:"+alertDay {
+	if got := alertKeys(defenseAlerts(alertStuck, []repo.DefenseServerRow{rejectedOnly}, nil, alertNow)); len(got) != 1 || got[0] != "rejected:"+alertDay {
 		t.Fatalf("得 %v", got)
 	}
 }
@@ -100,10 +103,10 @@ func TestDefenseAlertsStaleNodesAreSilent(t *testing.T) {
 	bad := func(age time.Duration) repo.DefenseServerRow {
 		return alertRow(func(r *repo.DefenseServerRow) { r.RulesRejected, r.ReportedAt = 1, alertNow.Add(-age) })
 	}
-	if got := defenseAlerts([]repo.DefenseServerRow{bad(alertFresh)}, nil, alertNow); len(got) != 1 {
+	if got := defenseAlerts(alertStuck, []repo.DefenseServerRow{bad(alertFresh)}, nil, alertNow); len(got) != 1 {
 		t.Fatalf("恰好 %v 仍算在线：%v", alertFresh, got)
 	}
-	if got := defenseAlerts([]repo.DefenseServerRow{bad(alertFresh + time.Second)}, nil, alertNow); len(got) != 0 {
+	if got := defenseAlerts(alertStuck, []repo.DefenseServerRow{bad(alertFresh + time.Second)}, nil, alertNow); len(got) != 0 {
 		t.Fatalf("超过 %v 视为失联：%v", alertFresh, got)
 	}
 }
@@ -111,7 +114,7 @@ func TestDefenseAlertsStaleNodesAreSilent(t *testing.T) {
 // 去重键含节点启动 id：重启是新的一次，不同服务器互不干扰；累计数不进键（见 TestDefenseAlertKeyIgnoresCounters）。
 func TestDefenseAlertKeysDistinguishEvents(t *testing.T) {
 	key := func(mod func(*repo.DefenseServerRow)) string {
-		return defenseAlerts([]repo.DefenseServerRow{alertRow(func(r *repo.DefenseServerRow) { r.RulesRejected = 1; mod(r) })}, nil, alertNow)[0].Key
+		return defenseAlerts(alertStuck, []repo.DefenseServerRow{alertRow(func(r *repo.DefenseServerRow) { r.RulesRejected = 1; mod(r) })}, nil, alertNow)[0].Key
 	}
 	base := key(func(*repo.DefenseServerRow) {})
 	if key(func(*repo.DefenseServerRow) {}) != base {
@@ -126,18 +129,18 @@ func TestDefenseAlertKeysDistinguishEvents(t *testing.T) {
 			t.Errorf("%s 不该换键（同一天合并成一条）", name)
 		}
 	}
-	next := defenseAlerts([]repo.DefenseServerRow{alertRow(func(r *repo.DefenseServerRow) { r.RulesRejected = 1 })}, nil, alertNow.Add(24*time.Hour-time.Minute))
+	next := defenseAlerts(alertStuck, []repo.DefenseServerRow{alertRow(func(r *repo.DefenseServerRow) { r.RulesRejected = 1 })}, nil, alertNow.Add(24*time.Hour-time.Minute))
 	if len(next) != 0 {
 		t.Fatalf("上报时间已超过 %v 的节点次日不该再告警：%v", alertFresh, next)
 	}
 	nextDay := alertRow(func(r *repo.DefenseServerRow) { r.RulesRejected, r.ReportedAt = 1, alertNow.Add(24*time.Hour) })
-	if got := defenseAlerts([]repo.DefenseServerRow{nextDay}, nil, alertNow.Add(24*time.Hour)); len(got) != 1 || got[0].Key == base {
+	if got := defenseAlerts(alertStuck, []repo.DefenseServerRow{nextDay}, nil, alertNow.Add(24*time.Hour)); len(got) != 1 || got[0].Key == base {
 		t.Fatalf("跨 UTC 日应换键：%v", got)
 	}
-	if key(func(r *repo.DefenseServerRow) { r.ServerName = "改名了"; r.RulesSeq = 99; r.ReportedAt = alertNow }) != base {
+	if key(func(r *repo.DefenseServerRow) { r.ServerName = "改名了"; r.RulesSeq = 6; r.ReportedAt = alertNow }) != base {
 		t.Error("改名、规则包版本、上报时间变化不该换键")
 	}
-	for _, a := range defenseAlerts([]repo.DefenseServerRow{alertRow(func(r *repo.DefenseServerRow) {
+	for _, a := range defenseAlerts(alertStuck, []repo.DefenseServerRow{alertRow(func(r *repo.DefenseServerRow) {
 		r.BreakerTrips, r.RulesRejected, r.Tripped = 99999, 99999, true
 		r.BootID = strings.Repeat("b", 64)
 	})}, nil, alertNow) {
@@ -264,6 +267,7 @@ func TestEvaluateDefenseAlertsPG(t *testing.T) {
 	server := seedTrafficServer(t, ctx, e)
 	now := svc.now().UTC().Truncate(time.Hour)
 	clockAt(svc, now)
+	seedStuckBundle(t, ctx, svc, 5, now)
 
 	// 先不装配告警出口：什么都不做
 	if res, err := svc.EvaluateDefenseAlerts(ctx); err != nil || res != (DefenseAlertResult{}) {
@@ -324,7 +328,7 @@ func TestDefenseAlertsMergeAcrossServers(t *testing.T) {
 		r.ServerName, r.BreakerTrips, r.RulesRejected = "bbb", 7, 7
 		r.ServerID = uuid.MustParse("33333333-3333-3333-3333-333333333333")
 	})
-	got := defenseAlerts([]repo.DefenseServerRow{a, b}, nil, alertNow)
+	got := defenseAlerts(alertStuck, []repo.DefenseServerRow{a, b}, nil, alertNow)
 	if len(got) != 1 || got[0].Key != "breaker:"+alertDay || got[0].Server != "2 台节点" {
 		t.Fatalf("两台同类应合成一条：%+v", got)
 	}
@@ -339,7 +343,7 @@ func TestDefenseAlertsMergeAcrossServers(t *testing.T) {
 		r.ServerName, r.Tripped, r.Panics = "bbb", true, 5
 		r.ServerID = uuid.MustParse("33333333-3333-3333-3333-333333333333")
 	})
-	if keys := alertKeys(defenseAlerts([]repo.DefenseServerRow{a2, b2}, nil, alertNow)); strings.Join(keys, "|") != "rejected:"+alertDay+"|tripped:"+alertDay {
+	if keys := alertKeys(defenseAlerts(alertStuck, []repo.DefenseServerRow{a2, b2}, nil, alertNow)); strings.Join(keys, "|") != "rejected:"+alertDay+"|tripped:"+alertDay {
 		t.Fatalf("不同类别各一条：%v", keys)
 	}
 	// 50 台：只出一条，名字只列前 alertNamesMax 个
@@ -349,7 +353,7 @@ func TestDefenseAlertsMergeAcrossServers(t *testing.T) {
 			r.ServerName, r.BreakerTrips, r.RulesRejected = "node-"+strconv.Itoa(i), 1, 1
 		}))
 	}
-	big := defenseAlerts(many, nil, alertNow)
+	big := defenseAlerts(alertStuck, many, nil, alertNow)
 	if len(big) != 1 || big[0].Server != "50 台节点" || !strings.Contains(big[0].Detail, "等 50 台") || strings.Contains(big[0].Detail, "node-"+strconv.Itoa(alertNamesMax)+"、") {
 		t.Fatalf("50 台应只出一条且名字被截断：%+v", big)
 	}
@@ -379,11 +383,21 @@ func TestSurgeAlertZeroBaseline(t *testing.T) {
 	}
 }
 
+// seedStuckBundle 写一份「第 seq 版、10 分钟前签发」的规则包：上报里版本比它旧的节点算卡在旧包，断路器与拒收才会告警。
+func seedStuckBundle(t *testing.T, ctx context.Context, svc *Service, seq int64, now time.Time) {
+	t.Helper()
+	if ok, err := svc.repo.SaveDefenseBundle(ctx, repo.DefenseBundleRow{
+		Seq: seq, ContentHash: []byte{1}, Bundle: []byte{1}, Signature: []byte{1}, KeyID: "k", IssuedAt: now.Add(-10 * time.Minute), PolicyMode: "off", Notes: "[]",
+	}); err != nil || !ok {
+		t.Fatalf("写规则包：%v %v", ok, err)
+	}
+}
+
 // 一条发送失败：其他照发，返回第一个错误，Sent 只数成功的（端到端版本在 TestEvaluateDefenseAlertsPG 末尾）。
 func TestDefenseAlertsFailureIsolated(t *testing.T) {
 	sender := &recordingSender{failOn: "breaker:" + alertDay}
 	rows := []repo.DefenseServerRow{alertRow(func(r *repo.DefenseServerRow) { r.BreakerTrips, r.RulesRejected, r.Tripped = 1, 2, true })}
-	alerts := defenseAlerts(rows, nil, alertNow)
+	alerts := defenseAlerts(alertStuck, rows, nil, alertNow)
 	if len(alerts) != 3 {
 		t.Fatalf("应有三条：%+v", alerts)
 	}
@@ -412,6 +426,7 @@ func TestEvaluateDefenseAlertsPartialFailurePG(t *testing.T) {
 	server := seedTrafficServer(t, ctx, e)
 	now := svc.now().UTC()
 	clockAt(svc, now)
+	seedStuckBundle(t, ctx, svc, 1, now)
 	rep := DefenseReport{
 		BootID: "boot-fail", BatchSeq: 1, WindowStart: now.Add(-time.Minute), WindowEnd: now,
 		Stats: DefenseStats{Mode: "enforce", BreakerTrips: 1, RulesRejected: 2, Tripped: true},
@@ -429,9 +444,26 @@ func TestEvaluateDefenseAlertsPartialFailurePG(t *testing.T) {
 // 同一次启动里累计数增加：键不变（只刷新同一条告警的次数与正文），不再一个累计数一条。
 func TestDefenseAlertKeyIgnoresCounters(t *testing.T) {
 	at := func(trips, rejected int64) []string {
-		return alertKeys(defenseAlerts([]repo.DefenseServerRow{alertRow(func(r *repo.DefenseServerRow) { r.BreakerTrips, r.RulesRejected = trips, rejected })}, nil, alertNow))
+		return alertKeys(defenseAlerts(alertStuck, []repo.DefenseServerRow{alertRow(func(r *repo.DefenseServerRow) { r.BreakerTrips, r.RulesRejected = trips, rejected })}, nil, alertNow))
 	}
 	if a, b := strings.Join(at(2, 5), "|"), strings.Join(at(2000, 2005), "|"); a != b {
 		t.Fatalf("累计数变了键不该变：%s vs %s", a, b)
+	}
+}
+
+// 断路器与拒收告警只算此刻仍卡在旧包的节点：累计数 > 0 但已用上最新包、宽限内、没有包时都不起条；熄火不受影响。
+func TestDefenseAlertsBreakerOnlyWhenStuck(t *testing.T) {
+	both := alertRow(func(r *repo.DefenseServerRow) { r.BreakerTrips, r.RulesRejected, r.Tripped, r.Panics = 3, 5, true, 1 })
+	for name, b := range map[string]bundleHead{
+		"caught up":    {Seq: 7, IssuedAt: alertNow.Add(-time.Hour), Known: true},
+		"within grace": {Seq: 8, IssuedAt: both.ReportedAt.Add(-bundleGrace), Known: true},
+		"no bundle":    {},
+	} {
+		if keys := alertKeys(defenseAlerts(b, []repo.DefenseServerRow{both}, nil, alertNow)); strings.Join(keys, "|") != "tripped:"+alertDay {
+			t.Errorf("%s：只该剩熄火，得 %v", name, keys)
+		}
+	}
+	if keys := alertKeys(defenseAlerts(alertStuck, []repo.DefenseServerRow{both}, nil, alertNow)); strings.Join(keys, "|") != "breaker:"+alertDay+"|rejected:"+alertDay+"|tripped:"+alertDay {
+		t.Errorf("卡住时三类都在，得 %v", keys)
 	}
 }

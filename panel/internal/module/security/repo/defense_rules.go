@@ -220,6 +220,19 @@ func (r *Repo) GetDefenseBundle(ctx context.Context) (DefenseBundleRow, bool, er
 	return out[0], true, nil
 }
 
+// DefenseBundleHead 只读当前规则包的序号与签发时间（不读包体）；还没编译过返回 false。
+// 防御总览与每分钟的告警评估用它判断节点是不是真的停在旧包上。
+func (r *Repo) DefenseBundleHead(ctx context.Context) (int64, time.Time, bool, error) {
+	var out []struct {
+		Seq      int64     `gorm:"column:seq"`
+		IssuedAt time.Time `gorm:"column:issued_at"`
+	}
+	if err := r.d.Conn(ctx).Raw(`SELECT seq, issued_at FROM node_defense_bundle WHERE id`).Scan(&out).Error; err != nil || len(out) == 0 {
+		return 0, time.Time{}, false, err
+	}
+	return out[0].Seq, out[0].IssuedAt, true, nil
+}
+
 // SaveDefenseBundle 存新编译的规则包；序号必须比库里的大（否则返回 false，说明别的实例已经发了更新的）。
 func (r *Repo) SaveDefenseBundle(ctx context.Context, in DefenseBundleRow) (bool, error) {
 	res := r.d.Conn(ctx).Exec(`

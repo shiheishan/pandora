@@ -111,7 +111,7 @@ func TestDefenseStatementCountsPG(t *testing.T) {
 		"groups":      1,  // 这份数据没有分组覆盖；有覆盖时 +1 向 node 取权限组名（原来连表在同一条里）
 		"userDefense": 12, "decide": 3, "scanners": 1, "alerts": 0, "rollup": 1, "greyStatus": 7,
 		"settingsFor":   2,  // 原 1：+1 向 node 取这台服务器与它挂的权限组
-		"overview":      31, // 原 29：+1 服务器名，+1 服务器与权限组（这份数据的入站不是节点 id，不取节点名；是的话再 +1）
+		"overview":      32, // 原 29：+1 服务器名，+1 服务器与权限组，+1 当前规则包版本（11-29，断路器只报卡在旧包的）（这份数据的入站不是节点 id，不取节点名；是的话再 +1）
 		"rulesOverview": 18, // 原 17：+1 服务器名，+2 自家来源，去自动豁免后 −2
 	}
 	for k, w := range want {

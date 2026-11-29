@@ -67,12 +67,32 @@ type DefenseAttention struct {
 	Surge *DefenseAlert
 }
 
+// bundleHead 是面板此刻的规则包版本与签发时间（node_defense_bundle 单行）；Known 为假表示还没编译过或没读到。
+type bundleHead struct {
+	Seq      int64
+	IssuedAt time.Time
+	Known    bool
+}
+
+// bundleGrace：规则包经会话流即时推给在线节点，几秒内就该用上；签发之后过了这么久的上报仍停在旧版，才算真卡住。
+const bundleGrace = 2 * time.Minute
+
+// stuckOnOldBundle 判断节点此刻是不是真的停在旧规则包上（上报晚于签发 bundleGrace 以上，版本仍比面板旧）。
+// 断路器与拒收计数是节点进程启动以来的累计数，不会回落：拦过一次之后哪怕早已用上新包，计数仍大于 0（11-26 一次策略
+// 误盖自家出口，加豁免后节点当天就用上新包，「要看」与每日告警却一直挂着）。所以这两类结论与告警只在「计数 > 0 且此刻
+// 仍卡在旧包」时成立；没读到当前包按不卡住处理，宁可少报一轮，也不凭累计数常亮。
+func stuckOnOldBundle(r repo.DefenseServerRow, b bundleHead) bool {
+	return b.Known && r.RulesSeq < b.Seq && r.ReportedAt.Sub(b.IssuedAt) > bundleGrace
+}
+
 // attentionInput 是结论层的全部输入，都是已经读出来的数据。
 type attentionInput struct {
 	Now       time.Time
 	Servers   []repo.DefenseServerRow
 	Effective map[uuid.UUID]repo.DefenseEffRow
 	Global    DefenseSettings
+	// Bundle 是面板当前的规则包，断路器与拒收的结论要拿节点版本跟它比。
+	Bundle bundleHead
 	// Hours 是最近 25 小时的每小时合计（激增判定要上一整点小时 + 之前 24 小时）。
 	Hours        []repo.DefenseHourRow
 	Rules        repo.DefenseRuleCounts
@@ -92,7 +112,7 @@ func defenseAttention(in attentionInput) DefenseAttention {
 		})
 	}
 	for _, r := range in.Servers {
-		v := serverVerdict(r, in.Effective, in.Global, in.Now)
+		v := serverVerdict(r, in.Effective, in.Global, in.Bundle, in.Now)
 		out.Servers = append(out.Servers, v)
 		if v.Severity == AttentionOK {
 			continue
@@ -139,13 +159,14 @@ func severityRank(s string) int {
 }
 
 // serverVerdict 给一台服务器下结论，只取最要紧的一条：失联（之后的数据都是旧的）> 熄火 > 断路器 > 拒收规则包 >
-// 内核层助手故障 > 放行名单满 > 开关待应用 > 没应用过开关 > 正常。
-func serverVerdict(r repo.DefenseServerRow, eff map[uuid.UUID]repo.DefenseEffRow, global DefenseSettings, now time.Time) DefenseVerdict {
+// 内核层助手故障 > 放行名单满 > 开关待应用 > 没应用过开关 > 正常。断路器与拒收只在节点此刻仍卡在旧包时成立（见 stuckOnOldBundle）。
+func serverVerdict(r repo.DefenseServerRow, eff map[uuid.UUID]repo.DefenseEffRow, global DefenseSettings, b bundleHead, now time.Time) DefenseVerdict {
 	v := DefenseVerdict{ServerID: r.ServerID, Name: r.ServerName}
 	wantRev := global.Revision
 	if e, ok := eff[r.ServerID]; ok {
 		wantRev = e.PushRevision
 	}
+	stuck := stuckOnOldBundle(r, b)
 	switch {
 	case now.Sub(r.ReportedAt) > alertFresh:
 		v.Code, v.Severity = VerdictOffline, AttentionWarn
@@ -153,12 +174,12 @@ func serverVerdict(r repo.DefenseServerRow, eff map[uuid.UUID]repo.DefenseEffRow
 	case r.Tripped:
 		v.Code, v.Severity = VerdictTripped, AttentionBad
 		v.Summary = fmt.Sprintf("防御层已熄火：累计 panic %d 次后停止一切防御动作，这台机器等于没有防御；升级到修复版本后重启节点", r.Panics)
-	case r.BreakerTrips > 0:
+	case stuck && r.BreakerTrips > 0:
 		v.Code, v.Severity = VerdictBreaker, AttentionBad
-		v.Summary = fmt.Sprintf("断路器拦下规则包 %d 次：有规则会命中大量近 7 天认证成功的来源，节点仍在用第 %d 版；把刚改的策略切回仅观察或撤销新规则", r.BreakerTrips, r.RulesSeq)
-	case r.RulesRejected > 0: // 断路器拦下的也计在拒收里，但上一条已先判
+		v.Summary = fmt.Sprintf("断路器拦下规则包 %d 次（启动以来累计）：有规则会命中大量近 7 天认证成功的来源，节点仍在用第 %d 版、面板已是第 %d 版；把刚改的策略切回仅观察或撤销新规则，命中自己的机器就加节点豁免", r.BreakerTrips, r.RulesSeq, b.Seq)
+	case stuck && r.RulesRejected > 0: // 断路器拦下的也计在拒收里，但上一条已先判
 		v.Code, v.Severity = VerdictRulesRejected, AttentionWarn
-		v.Summary = fmt.Sprintf("拒收规则包 %d 次（验签、格式或节点版本太旧），停在第 %d 版；多半要先升级节点", r.RulesRejected, r.RulesSeq)
+		v.Summary = fmt.Sprintf("拒收规则包 %d 次（启动以来累计；验签、格式或节点版本太旧），停在第 %d 版、面板已是第 %d 版；多半要先升级节点", r.RulesRejected, r.RulesSeq, b.Seq)
 	case r.KernelFW == "helper_error":
 		v.Code, v.Severity = VerdictFWHelperError, AttentionWarn
 		v.Summary = "内核层助手没能应用最新规则，内核里仍是上一份；到节点上看 journalctl -u pandora-native-defense"
@@ -177,6 +198,9 @@ func serverVerdict(r repo.DefenseServerRow, eff map[uuid.UUID]repo.DefenseEffRow
 	default:
 		v.Code, v.Severity = VerdictOK, AttentionOK
 		v.Summary = fmt.Sprintf("正常：%s 模式，%d 条规则在节点上生效，%d 分钟前上报", modeText(r.Mode), r.RulesActive, int(now.Sub(r.ReportedAt).Minutes()))
+		if r.RulesRejected > 0 { // 拒收过（断路器拦下的也计在内）但已跟上：只在正常结论里带一句，不进「要看」
+			v.Summary += fmt.Sprintf("；启动以来拒收过规则包 %d 次，现已用上最新版", r.RulesRejected)
+		}
 	}
 	return v
 }

@@ -179,6 +179,10 @@ func (s *Service) DefenseOverview(ctx context.Context, hours int) (DefenseOvervi
 	if rc, err := s.repo.DefenseRuleCounts(ctx, now, now.Add(-defenseAttentionAutoWindow)); err == nil {
 		in.Rules = rc
 	}
+	// 当前规则包读失败时 Known 为假：断路器、拒收按不卡住处理，只是少那两类结论。
+	if seq, at, ok, err := s.repo.DefenseBundleHead(ctx); err == nil {
+		in.Bundle = bundleHead{Seq: seq, IssuedAt: at, Known: ok}
+	}
 	v.Attention = defenseAttention(in)
 	return v, nil
 }

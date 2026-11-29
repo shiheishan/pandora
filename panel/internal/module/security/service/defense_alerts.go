@@ -11,6 +11,8 @@ package service
 // （不论多少台节点）只刷新同一条（次数、正文），Telegram 只发第一次。历史：11-21 前按累计数起条，一台节点被拦 2658 次就落了
 // 2148 条；11-26 前按「服务器 + 启动 id」起条，一次策略变动让 50 台节点落了 54 条。已确认的当天不会重新打开：确认后同一天
 // 新增的节点命中也不再提醒，次日重新计。没配管理员群组时 notify 什么都不写，群组配好后下一轮照常补发（条件仍在的话）。
+// 断路器与拒收另要求节点此刻仍卡在旧规则包上（stuckOnOldBundle）：两个计数是节点启动以来的累计数，11-29 前只看计数 > 0，
+// 节点早已用上新包仍天天起条。
 // 灰名单没有单独告警：它只降级不封禁，数据在后台页（「灰名单 降级 / 本来会降级」）里看。
 // 内核层助手的故障目前没有上报字段，评估不到，在运维手册里写明靠 systemd 单元状态自查。
 
@@ -78,7 +80,11 @@ func (s *Service) EvaluateDefenseAlerts(ctx context.Context) (DefenseAlertResult
 	if err != nil {
 		return res, err
 	}
-	alerts := defenseAlerts(rows, hours, now)
+	var bundle bundleHead
+	if bundle.Seq, bundle.IssuedAt, bundle.Known, err = s.repo.DefenseBundleHead(ctx); err != nil {
+		return res, err
+	}
+	alerts := defenseAlerts(bundle, rows, hours, now)
 	res.Raised = len(alerts)
 	var first error
 	for _, a := range alerts {
@@ -96,18 +102,19 @@ func (s *Service) EvaluateDefenseAlerts(ctx context.Context) (DefenseAlertResult
 }
 
 // defenseAlerts 是纯函数：由节点状态行与小时汇总得出此刻成立的告警。
-// 断路器、拒收、熄火各一条（跨节点合并，顺序按传入的服务器顺序列名字），再加整体激增。
+// 断路器、拒收（只算此刻仍卡在旧包的节点）、熄火各一条（跨节点合并，顺序按传入的服务器顺序列名字），再加整体激增。
 // 只有一台命中时 Server 写它的名字，多台写「N 台节点」并在正文里列名字。
-func defenseAlerts(rows []repo.DefenseServerRow, hours []repo.DefenseHourRow, now time.Time) []DefenseAlert {
+func defenseAlerts(bundle bundleHead, rows []repo.DefenseServerRow, hours []repo.DefenseHourRow, now time.Time) []DefenseAlert {
 	var breaker, rejected, tripped []repo.DefenseServerRow
 	for _, r := range rows {
 		if now.Sub(r.ReportedAt) > alertFresh {
 			continue
 		}
-		if r.BreakerTrips > 0 {
+		stuck := stuckOnOldBundle(r, bundle)
+		if stuck && r.BreakerTrips > 0 {
 			breaker = append(breaker, r)
 		}
-		if r.RulesRejected-r.BreakerTrips > 0 {
+		if stuck && r.RulesRejected-r.BreakerTrips > 0 {
 			rejected = append(rejected, r)
 		}
 		if r.Tripped {
