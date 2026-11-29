@@ -21,7 +21,7 @@
 | 慢查询统计 | pg_stat_statements 开着（`monitoring` schema，不归迁移管）；撤销方法见账本 11-14；11-28 15:36 CET 重置过，之前的快照在 `dbcheck-20261128/` |
 | 遥测归档 | 原始遥测保留 31 天不变；删前由 `pandora-telemetry-archive.timer`（02:30 UTC）加密归档到 `/var/backups/pandora-telemetry/`，只在本机（异地暂停）；`pgstattuple` 装在 `monitoring` |
 | 运维文件 | `configure-app-role.sql`、`bootstrap.sh` 随包；`backup-postgres.sh` 线上是旧版（按天留存），不能直接覆盖；其余漂移只报告 |
-| 代码仓库 | 本地 main 比 origin/main 多 157 个提交（origin 停在 11-21 的 `0aaaeb03b`）；推送须用户明说。GitHub CI 因账单停用，门禁靠本机 |
+| 代码仓库 | 11-29 用户同意推送，origin/main 推到 `1ea9485e3`（11-27），本地 main 仍多 52 个提交：从 `e839349e1` 起 DEV-LEDGER 有一行含真实入口域名与 IP（私有 gitleaks 命中），要先改写这段历史才能推；推送须用户明说。GitHub CI 因账单停用，门禁靠本机 |
 
 ## 发布规则
 
