@@ -8,6 +8,10 @@
 
 ---
 
+## 2026-11-29 私有 DoH 认证失败在拉取日志标 format=doh（用户「doh你也做一下」「一起发布」），已上线
+- 起因：DoH 与订阅拉取共用认证与失败留痕，拉取日志分不出 DoH 行，当天两次把 DoH 的认证失败误判成空 UA 拉取。实现：迁移 00177 放宽 `subscription_fetch_log_format_check` 加 `doh`；订阅令牌与站点级密钥两条 DoH 通道的失败行写 `format='doh'`（`FetchViaDoH`），拉取与导入页的失败行仍为空。提交 `25b559eaa`；门禁（subscription 全包 + migrations 真库）PASS 719 / FAIL 0 / SKIP 0，lint、deadcode、gitleaks 过；新断言改回空标记确认变红。
+- 上线：同批带上 `c05c6f10e`（Antigravity 独立分流，另一会话已于 17:08 先行部署，二进制 `4d1c0a73d99de4c6`）。本次二进制 `6b36c50d48be79c9`，库 176→177，升级前备份 `/var/backups/pandora/pre-upgrade-20261129-171350.dump`，DEPLOY_OK。回滚：`pandora.prev` = `4d1c0a73d99de4c6`（`c05c6f10e`）；00177 Down 以 NOT VALID 还原旧 CHECK（已写的 doh 行删不掉），旧程序不写 doh，可不回滚库。
+- 验证：部署后巡检 PASS 17 / FAIL 0（五种客户端订阅字节数与部署前一致，私有 DoH 有答案）；10 分钟内已出现 1 行 `doh|revoked`，按 request_id 对 serve.log 路由为 `/:prefix/:token/dns-query`、404；库内 CHECK 已含 doh；部署后日志 error 0。未验证：Antigravity 分流的真机客户端效果（归该会话）。
 ## 2026-11-29 Antigravity 独立分流（用户「合入 main 并正式发布」），已上线
 - 实现：完整策略格式新增英文组 `Antigravity`，成员为各格式实际渲染的全部真实节点，不含信息节点、不按国家筛选；无候选时相关规则严格 `REJECT`。Clash Meta / Surge 输出 wildcard，sing-box 用等价正则，其余格式保守输出关键词与精确域名；Google 登录与资源下载继续走原规则。提交 `c05c6f10e`。
 - 门禁与上线：正式 build.sh 通过（`go-vet-all,test-web,test-migrations,frontend-rebuild-identical`），二进制 `4d1c0a73d99de4c6`，库 176、无迁移；deploy.sh dry-run 与正式部署均通过，serve / worker active、两个 readyz 200，错误计数保持 0 / 170。回滚：`pandora.prev` = `a79b51ae06adef8f`（`6ea9589bc`）。
