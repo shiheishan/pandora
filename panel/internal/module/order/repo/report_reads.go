@@ -122,3 +122,16 @@ func (r *Repo) LastPaidBySubscription(ctx context.Context, ids []uuid.UUID) ([]L
 	}
 	return out, nil
 }
+
+// TopupTotals 一条 SQL 汇总 paid_at 落在 [from, to) 的余额充值单实付与单数（每日日报的「充值」一栏）。
+func (r *Repo) TopupTotals(ctx context.Context, from, to time.Time) (SalesKindRow, error) {
+	var out SalesKindRow
+	err := r.d.Conn(ctx).Raw(`
+		SELECT 'topup' AS kind, coalesce(sum(paid_amount), 0) AS amount, count(*) AS orders
+		  FROM orders
+		 WHERE status IN ('paid', 'fulfilled') AND kind = 'topup' AND paid_at >= ? AND paid_at < ?`, from, to).Scan(&out).Error
+	if err != nil {
+		return SalesKindRow{}, mapErr(err)
+	}
+	return out, nil
+}

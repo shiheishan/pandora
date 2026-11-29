@@ -159,6 +159,8 @@ type Orders interface {
 	LastPaidAmounts(ctx context.Context, subIDs []uuid.UUID) (map[uuid.UUID]decimal.Decimal, error)
 	// LegacyLastPaidByUser 是迁入的旧订单里每个用户最近一笔新购或续费的总额：订阅在面板里没有付费订单时用它估续费额。
 	LegacyLastPaidByUser(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]decimal.Decimal, error)
+	// TopupTotals 给每日日报：窗口内余额充值的实付与单数。
+	TopupTotals(ctx context.Context, from, to time.Time) (ordersvc.KindSales, error)
 }
 
 // Payments 是 payment 的聚合读；*paymentsvc.Service 直接满足。
@@ -195,6 +197,7 @@ type Giftcards interface {
 // Tickets 是 support 的聚合读；*supportsvc.Service 直接满足。
 type Tickets interface {
 	OpenTicketStats(ctx context.Context, now time.Time) (supportsvc.OpenTicketStats, error)
+	TicketsCreated(ctx context.Context, from, to time.Time) (int64, error)
 }
 
 // Notices 是 notify 的聚合读与管理员群组巡检告警；*notifysvc.Service 直接满足。
@@ -202,6 +205,8 @@ type Notices interface {
 	DeliveryBacklog(ctx context.Context, now time.Time) (notifysvc.DeliveryBacklog, error)
 	DeliveryCountsByChannel(ctx context.Context, now time.Time) (map[string]notifysvc.ChannelDeliveryCounts, error)
 	NotifyAdminsIntegrity(ctx context.Context, in notifysvc.IntegrityAlert) (bool, error)
+	AdminDailyReportEnabled(ctx context.Context) (bool, error)
+	NotifyAdminsDaily(ctx context.Context, r notifysvc.DailyReport) (bool, error)
 	RaiseSystemAlert(ctx context.Context, in notifysvc.SystemAlert) error
 	ResolveSystemAlerts(ctx context.Context, components []string) (int, error)
 }

@@ -139,6 +139,11 @@ type telegramExtrasResponse struct {
 	JoinReview        bool   `json:"join_review_enabled"`
 	UserGroupChatID   *int64 `json:"user_group_chat_id"`
 	DiscussLink       string `json:"discuss_link"`
+	AdminDailyReport  bool   `json:"admin_daily_report"`
+	AdminTopicPaid    int64  `json:"admin_topic_paid"` // 0 = 群主线
+	AdminTopicTicket  int64  `json:"admin_topic_ticket"`
+	AdminTopicAlert   int64  `json:"admin_topic_alert"`
+	AdminTopicDaily   int64  `json:"admin_topic_daily"`
 }
 
 type setTelegramExtrasRequest struct {
@@ -149,6 +154,11 @@ type setTelegramExtrasRequest struct {
 	JoinReview        *bool           `json:"join_review_enabled"`
 	UserGroupChatID   json.RawMessage `json:"user_group_chat_id"` // 不传不改；null 清除；负数（群组）
 	DiscussLink       *string         `json:"discuss_link"`
+	AdminDailyReport  *bool           `json:"admin_daily_report"`
+	AdminTopicPaid    *int64          `json:"admin_topic_paid"` // 不传不改；0 = 群主线
+	AdminTopicTicket  *int64          `json:"admin_topic_ticket"`
+	AdminTopicAlert   *int64          `json:"admin_topic_alert"`
+	AdminTopicDaily   *int64          `json:"admin_topic_daily"`
 }
 
 func (h *Handler) getTelegramExtras(c *gin.Context) {
@@ -166,6 +176,11 @@ func (h *Handler) getTelegramExtras(c *gin.Context) {
 		JoinReview:        ex.JoinReview,
 		UserGroupChatID:   ex.UserGroupChatID,
 		DiscussLink:       ex.DiscussLink,
+		AdminDailyReport:  ex.AdminDailyReport,
+		AdminTopicPaid:    ex.AdminTopicPaid,
+		AdminTopicTicket:  ex.AdminTopicTicket,
+		AdminTopicAlert:   ex.AdminTopicAlert,
+		AdminTopicDaily:   ex.AdminTopicDaily,
 	})
 }
 
@@ -190,6 +205,11 @@ func (h *Handler) setTelegramExtras(c *gin.Context) {
 		UserGroupChatSet:  userGroupSet,
 		UserGroupChatID:   userGroupID,
 		DiscussLink:       req.DiscussLink,
+		AdminDailyReport:  req.AdminDailyReport,
+		AdminTopicPaid:    req.AdminTopicPaid,
+		AdminTopicTicket:  req.AdminTopicTicket,
+		AdminTopicAlert:   req.AdminTopicAlert,
+		AdminTopicDaily:   req.AdminTopicDaily,
 	}); err != nil {
 		httpx.Fail(c, err)
 		return

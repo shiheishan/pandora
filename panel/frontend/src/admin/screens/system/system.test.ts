@@ -126,7 +126,7 @@ describe('templates', () => {
 })
 
 describe('telegram extras', () => {
-  const extras = { sub_command_enabled: false, start_message: '', admin_paid_notify: true, admin_ticket_notify: false, join_review_enabled: false, user_group_chat_id: -1001, discuss_link: '' }
+  const extras = { sub_command_enabled: false, start_message: '', admin_paid_notify: true, admin_ticket_notify: false, admin_daily_report: true, admin_topic_paid: 0, admin_topic_ticket: 0, admin_topic_alert: 7, admin_topic_daily: 0, join_review_enabled: false, user_group_chat_id: -1001, discuss_link: '' }
 
   it('keeps the saved admin alerts when the dialog saves its five keys', () => {
     const f = { ...extrasFormFrom(extras), subCommand: true, userGroupChatId: '' }
@@ -135,7 +135,23 @@ describe('telegram extras', () => {
     expect(extrasFormFrom(extras).userGroupChatId).toBe('-1001')
   })
 
-  it('flips one admin alert and sends the other six keys unchanged', () => {
+  it('maps admin group topics: empty is the main thread, others must be positive integers', () => {
+    const f = extrasFormFrom(extras)
+    expect(f.topicAlert).toBe('7')
+    expect(f.topicPaid).toBe('')
+    expect(extrasBody({ ...f, topicPaid: ' 12 ', topicAlert: '' }, extras)).toEqual({ ...extras, admin_topic_paid: 12, admin_topic_alert: 0 })
+    for (const bad of ['-3', 'abc', '1.5', '2147483648']) {
+      expect(extrasBody({ ...f, topicDaily: bad }, extras)).toEqual({ error: { admin_topic_daily: '话题 id 是正整数，留空发到群主线' } })
+    }
+    expect(extrasBody({ ...f, topicDaily: '2147483647' }, extras)).toMatchObject({ admin_topic_daily: 2147483647 })
+  })
+
+  it('keeps the daily report switch when the dialog saves', () => {
+    expect(extrasBody(extrasFormFrom(extras), extras)).toMatchObject({ admin_daily_report: true })
+    expect(adminAlertBody(extras, 'admin_daily_report', false)).toEqual({ ...extras, admin_daily_report: false })
+  })
+
+  it('flips one admin alert and sends the other keys unchanged', () => {
     expect(adminAlertBody(extras, 'admin_ticket_notify', true)).toEqual({ ...extras, admin_ticket_notify: true })
     expect(adminAlertBody(extras, 'admin_paid_notify', false)).toEqual({ ...extras, admin_paid_notify: false })
   })
@@ -217,7 +233,7 @@ describe('改完即存的构造函数', () => {
     expect(telegramAutoBuild({ ...base, enabled: true, username: '@bot' }, base, saved)).toEqual({ body: { enabled: true, bot_username: 'bot', bot_token: '' } })
   })
   it('extrasAutoBuild：没改 null，chat id 格式不对给错误', () => {
-    const extras = { sub_command_enabled: false, start_message: '', admin_paid_notify: true, admin_ticket_notify: false, join_review_enabled: false, user_group_chat_id: null, discuss_link: '' }
+    const extras = { sub_command_enabled: false, start_message: '', admin_paid_notify: true, admin_ticket_notify: false, admin_daily_report: false, admin_topic_paid: 0, admin_topic_ticket: 0, admin_topic_alert: 0, admin_topic_daily: 0, join_review_enabled: false, user_group_chat_id: null, discuss_link: '' }
     const base = extrasFormFrom(extras)
     expect(extrasAutoBuild(base, base, extras)).toBeNull()
     expect(extrasAutoBuild({ ...base, userGroupChatId: '5' }, base, extras)).toHaveProperty('errors.user_group_chat_id')

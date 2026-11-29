@@ -117,3 +117,12 @@ func (s *Service) LastPaidAmounts(ctx context.Context, subIDs []uuid.UUID) (map[
 	}
 	return out, nil
 }
+
+// TopupTotals 是 paid_at 落在 [from, to) 的余额充值实付与单数（充值不算套餐销售，不在 SalesBreakdown 里）。
+func (s *Service) TopupTotals(ctx context.Context, from, to time.Time) (KindSales, error) {
+	row, err := s.repo.TopupTotals(ctx, from, to)
+	if err != nil {
+		return KindSales{}, err
+	}
+	return KindSales{Kind: row.Kind, Amount: row.Amount, Orders: row.Orders}, nil
+}

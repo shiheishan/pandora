@@ -31,3 +31,13 @@ SELECT count(*) AS n,
 	}
 	return out, nil
 }
+
+// TicketsCreated 数 created_at 落在 [from, to) 的工单（每日日报的「新工单」）。
+func (r *Repo) TicketsCreated(ctx context.Context, from, to time.Time) (int64, error) {
+	var n int64
+	err := r.d.Conn(ctx).Raw(`SELECT count(*) FROM tickets WHERE created_at >= ? AND created_at < ?`, from, to).Scan(&n).Error
+	if err != nil {
+		return 0, mapErr(err)
+	}
+	return n, nil
+}

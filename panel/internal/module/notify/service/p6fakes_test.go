@@ -224,6 +224,7 @@ type fakeTG struct {
 	commandsErr error
 	joins       []fakeTGJoin
 	joinErr     error
+	threadErr   error // 非 nil 时带话题的发送都回这个错（模拟话题已删）
 }
 
 // fakeTGJoin 是一次批准/拒绝入群申请。
@@ -238,6 +239,7 @@ type fakeTGJoin struct {
 type fakeTGMessage struct {
 	Token  string
 	ChatID int64
+	Thread int64
 	Text   string
 }
 
@@ -250,10 +252,13 @@ type fakeTGWebhook struct {
 	DropPending    bool
 }
 
-func (f *fakeTG) SendMessage(_ context.Context, token string, chatID int64, text string) (int64, error) {
+func (f *fakeTG) SendMessage(_ context.Context, token string, chatID, threadID int64, text string) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.sent = append(f.sent, fakeTGMessage{Token: token, ChatID: chatID, Text: text})
+	f.sent = append(f.sent, fakeTGMessage{Token: token, ChatID: chatID, Thread: threadID, Text: text})
+	if threadID != 0 && f.threadErr != nil {
+		return 0, f.threadErr
+	}
 	if f.sendErr != nil {
 		return 0, f.sendErr
 	}

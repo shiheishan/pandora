@@ -12,6 +12,7 @@ import {
   telegramStatus,
   type ExtrasForm,
   type TelegramForm,
+  TOPIC_FIELDS,
 } from './logic'
 import { useFailure, useInvalidateSystem, useTelegramExtras, useTelegramSettings } from './queries'
 import { telegramExtrasSchema, telegramSaved, telegramTested, type TelegramExtras, type TelegramSettings } from './schemas'
@@ -158,6 +159,13 @@ function TelegramDialogForm({
           onBlur={commitMain}
         />
         <Input label="Bot 用户名" mono placeholder="@pandora_notify_bot" {...main.text('username', 'bot_username')} onBlur={commitMain} />
+        <div className={`${css.span2} ${css.sectionHead}`}>管理员群组话题</div>
+        <div className={`${css.span2} ${css.faint}`}>
+          管理员群组开了「话题」时，按类别发到各自的话题；留空发到群主线。话题 id 是话题链接 t.me/c/…/<b>数字</b> 最后一段；话题被删时自动改发群主线。
+        </div>
+        {TOPIC_FIELDS.map((t) => (
+          <Input key={t.key} label={t.label} mono inputMode="numeric" placeholder="留空 = 群主线" hint={t.hint} {...extras.text(t.form, t.key)} />
+        ))}
         <div className={`${css.span2} ${css.sectionHead}`}>机器人与群组</div>
         <div className={css.span2}>
           <Switch label="/sub 命令：在 Telegram 里发订阅链接" {...extras.toggle('subCommand')} />

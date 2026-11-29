@@ -84,7 +84,7 @@ func (s *Service) writeAdminNotice(ctx context.Context, chatID int64, n adminNot
 	switch {
 	case n.AboutID != uuid.Nil:
 		about = &n.AboutID
-	case n.Code != TemplateAdminIntegrityAlert && n.Code != TemplateAdminDefenseAlert:
+	case n.Code != TemplateAdminIntegrityAlert && n.Code != TemplateAdminDefenseAlert && n.Code != codeAdminDailyReport:
 		return false, errs.Wrap(errs.Internal, fmt.Errorf("notify: 管理员提醒 %q 缺用户 id", n.Code))
 	}
 	inserted, err := s.store.InsertEvent(ctx, &model.Event{

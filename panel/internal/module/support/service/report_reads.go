@@ -11,6 +11,7 @@ import (
 // reportStore 是看板聚合读要的 repo 方法；*repo.Repo 实现它。
 type reportStore interface {
 	OpenTicketStats(ctx context.Context, now time.Time) (repo.OpenTicketStatsRow, error)
+	TicketsCreated(ctx context.Context, from, to time.Time) (int64, error)
 }
 
 var _ reportStore = (*repo.Repo)(nil)
@@ -37,4 +38,13 @@ func (s *Service) OpenTicketStats(ctx context.Context, now time.Time) (OpenTicke
 		HighPriority:      row.HighPriority,
 		OldestWaitSeconds: row.OldestWaitSeconds,
 	}, nil
+}
+
+// TicketsCreated 数 [from, to) 内新建的工单。
+func (s *Service) TicketsCreated(ctx context.Context, from, to time.Time) (int64, error) {
+	rs, ok := s.repo.(reportStore)
+	if !ok {
+		return 0, errors.New("support: 存储不支持看板读")
+	}
+	return rs.TicketsCreated(ctx, from, to)
 }

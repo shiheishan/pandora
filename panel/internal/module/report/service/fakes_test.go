@@ -257,7 +257,11 @@ type fakePorts struct {
 	stuck        int64
 	withdrawals  commissionsvc.PendingWithdrawalSum
 	resellerApps int64
-	tickets     supportsvc.OpenTicketStats
+	tickets      supportsvc.OpenTicketStats
+	topup        ordersvc.KindSales
+	ticketsNew   int64
+	dailyOn      bool
+	daily        []notifysvc.DailyReport
 	backlog      notifysvc.DeliveryBacklog
 	channels     map[string]notifysvc.ChannelDeliveryCounts
 
@@ -490,3 +494,21 @@ func newTestEnv() *testEnv {
 
 // dec 把字符串解析成 decimal，测试里写金额用。
 func dec(s string) decimal.Decimal { return decimal.RequireFromString(s) }
+
+// 每日日报用到的端口（daily_test.go）
+func (f *fakePorts) TopupTotals(context.Context, time.Time, time.Time) (ordersvc.KindSales, error) {
+	return f.topup, f.err("TopupTotals")
+}
+
+func (f *fakePorts) TicketsCreated(context.Context, time.Time, time.Time) (int64, error) {
+	return f.ticketsNew, f.err("TicketsCreated")
+}
+
+func (f *fakePorts) AdminDailyReportEnabled(context.Context) (bool, error) {
+	return f.dailyOn, f.err("AdminDailyReportEnabled")
+}
+
+func (f *fakePorts) NotifyAdminsDaily(_ context.Context, r notifysvc.DailyReport) (bool, error) {
+	f.daily = append(f.daily, r)
+	return true, f.err("NotifyAdminsDaily")
+}

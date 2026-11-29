@@ -8,7 +8,7 @@ paths:
 # 通知：Telegram bot 与管理员群组提醒
 
 - Telegram bot（`telegram.go`、`telegram_bot.go`）只认私聊、管理员群组里的回复、用户群的入群申请三种更新，其余一律忽略、不回话：
-  - 私聊命令：`/start`（不带参数回后台欢迎文案，空则内置「请发送面板上显示的 8 位绑定码。」；带参数走绑定）、`/traffic`、`/sub`（开关 `telegram.sub_command_enabled`，缺省关：订阅链接等同账号凭据）、`/unbind`（与门户解绑同一个 `unbindTelegram`，审计记本人、via=telegram；本人此刻是管理员时 audience 记 admin）。`/traffic`、`/sub` 要求账号 active（`Directory.ActiveUserGroups`），停用的回「账号已停用」。命令菜单（setMyCommands）在保存 Telegram 设置或扩展设置、webhook 已注册时同步。 webhook 地址 = settings 的 `SiteURL`（主域名）+ `/v1/webhooks/telegram`，不是 https 不注册；后台改了主域名，notify 作为 settings 的 `SiteURLChangeListener` 在提交后用现有 secret 重新 setWebhook（`drop_pending_updates=false`）并同步命令菜单，失败只记日志、不回滚设置（`telegram_settings.go` 的 `SiteURLChanged`）。
+  - 私聊命令：`/start`（不带参数回后台欢迎文案，空则内置 `tgDefaultStart`；带参数走绑定）、`/traffic`、`/sub`（开关 `telegram.sub_command_enabled`，缺省关：订阅链接等同账号凭据）、`/unbind`（与门户解绑同一个 `unbindTelegram`，审计记本人、via=telegram；本人此刻是管理员时 audience 记 admin）。`/traffic`、`/sub` 要求账号 active（`Directory.ActiveUserGroups`），停用的回「账号已停用」。命令菜单（setMyCommands）在保存 Telegram 设置或扩展设置、webhook 已注册时同步。 webhook 地址 = settings 的 `SiteURL`（主域名）+ `/v1/webhooks/telegram`，不是 https 不注册；后台改了主域名，notify 作为 settings 的 `SiteURLChangeListener` 在提交后用现有 secret 重新 setWebhook（`drop_pending_updates=false`）并同步命令菜单，失败只记日志、不回滚设置（`telegram_settings.go` 的 `SiteURLChanged`）。
   - 入群审核（`telegram.join_review_enabled`，缺省关）：只处理 `telegram.user_group_chat_id` 那个群；已绑定、账号 active 且有生效订阅（`LivePlanIDs`）批准，否则拒绝；读库出错不批也不拒。开关一变就用现有 secret 重设 webhook 的 `allowed_updates`（加或去 `chat_join_request`），这时 `drop_pending_updates=false`，不丢 Telegram 那边排队的更新；只有换 token、换 secret 时才丢。
   - 管理员群组里回复工单提醒：chat.id 必须是管理员群组、发消息的人经 `telegram_bindings.chat_id`（私聊 chat id 就是 TG 用户 id）对到用户、`Admins.IsActiveAdmin` 为真、被回复的消息在 `telegram_ticket_messages` 里找得到工单，任何一步不过都静默忽略；然后经 `TicketReplier`（app 适配器，以该管理员的后台主体调 `support.AgentReply`，后台只读时拒绝）回复。回复与去重键 `tg-admin-reply:<chat_id>:<message_id>`（`notification_events`）在同一事务里：Telegram 重推同一条消息时撞键直接成功，回复失败去重键一起回滚。管理员的绑定与门户同表同流程（后台 `/v1/me/telegram`，发码要重认证）。
   - 管理员吊销会话、改密码都不影响已绑定的 Telegram：TG 回复只看绑定与 `IsActiveAdmin`（在名单里且账号 active），要让某个 TG 账号失效，得解绑、取消管理员或停用账号。
@@ -22,3 +22,8 @@ paths:
   - 派发把工单提醒发出去后，按 Telegram 回的 message_id 写 `telegram_ticket_messages`（payload 里的 `ticket_id`）；映射保留 `TicketMessageRetentionDays`，由 `retention:notify` 清理。
 
 > 从 `module-notify.md` 拆出，按路径单独加载，文字未改。
+
+## 话题、日报与会话规范（2026-11-29，迁移 00176）
+- 管理员群组话题（用户定四类）：收款（`admin.order_paid`、`admin.late_applied`）、工单（`admin.ticket_*`）、告警（`admin.integrity_alert`、`admin.defense_alert`）、日报（`admin.daily_report`），话题 id 存 `telegram.admin_topic_paid|ticket|alert|daily`（0 = 群主线，上限 2^31-1）。派发经 `dispatch_topics.go` 的 `sendTelegramRouted`：只有 chat id 为负（群组）且模板以 `admin.` 开头才带 `message_thread_id`；Telegram 回「thread not found / topic_deleted / topic closed」时去掉话题重发到群主线并 Warn，读扩展设置失败也发主线。私聊（正数 chat id）不带话题。
+- 每日日报（`admin_daily.go`，开关 `telegram.admin_daily_report`，缺省关）：report 的 `report:daily_report`（每小时第 5 分）在站点时间 ≥9 点时算昨日与前日，经 `NotifyAdminsDaily` 写一条无用户的管理员投递，去重键 `daily-report:<昨日>`，同一天只发一次；开关关着或没配管理员 chat 时 report 不算统计。数字：订单收入 = `SalesBreakdown` 各类型之和，充值 = `TopupTotals`，新购 / 续费 = kind new / renewal 的单数，新注册由 `ReportUserCounts` 两次相减，新工单 = `TicketsCreated`；待处理工单与节点在线是发送时快照。金额带「↑/↓ 差额」，总收入另带百分比（前一天为 0 不带）。模板在 `writeAdminNotice` 的无用户白名单里。
+- 会话规范（`telegram_bot.go` 常量块注释）：机器人每条回复以一个表意 emoji 开头，一件事一句话；多行按「图标 标签：值」逐行列出，块之间空一行。Telegram 渠道模板标题都带图标（站内信、邮件标题不带）；00176 只改仍是旧默认值的行，后台改过的模板不覆盖。改默认文案必须同改迁移种子（`TestSeedTemplatesMatchRegistry`）。

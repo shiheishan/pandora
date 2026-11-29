@@ -8,6 +8,13 @@
 
 ---
 
+## 2026-11-29 Telegram 分话题、每日日报与机器人文案整理（用户「Telegram 分话题加日报」「重新整理一下机器人的哪些代码，还有会话规范，好看一点优美，带图标eomji」），本地提交、未合入未发布
+- 用户定：四个话题（💰收款含充值与迟到付款 / 🎫工单 / 🚨告警含节点防御与数据巡检 / 📊日报），后台填话题 ID，不填发群主线；日报每天站点时间 9:00 发昨日（订单与充值收入分开、新购/续费单数、新注册、新工单/待处理、节点在线，对比前一天）；美化范围「Telegram 全部」，后台改过的模板不覆盖。
+- 实现：派发按模板挑话题（只对群组、只对 `admin.*`），话题不存在自动改发群主线；新任务 `report:daily_report`（每小时第 5 分，去重键 `daily-report:<日期>`，开关 `telegram.admin_daily_report` 缺省关）；order 加 `TopupTotals`、support 加 `TicketsCreated`；机器人回复与全部 Telegram 模板标题加 emoji、正文按「图标 标签：值」排版；迁移 00176 只改仍是旧默认值的行，Down 还原并删日报模板。前端 Telegram 弹窗加四个话题输入框，管理员提醒加「每日日报」开关。
+- 门禁：Go 1.26.10 gofmt/vet/golangci-lint 过，notify/report/order/support/settings/migrations 真 PG 测试 PASS 938、FAIL 0、SKIP 0（含 TestSeedTemplatesMatchRegistry、TestRoundTrip）；deadcode 过；前端 typecheck、eslint+knip、vitest 过（全量 2520 + 新增）；红绿验证过（关掉退回主线后话题用例变红）。
+- 未验证：没在真实 Telegram 论坛群里发过（话题路由、退回主线、日报排版只经单测与假 TG）；迁移未在线上库跑。迁移号 00176 合 main 前要再对照。
+- 下一步：用户定是否合入 main 并发布；发布后在后台填话题 ID、开日报，用真群收一条测试。
+
 ## 2026-11-29 节点隐藏的撤销撞 409，修复并上线（用户「在真站补点节点隐藏的撤销」，指定节点「韩国双ISP」）
 - 现象：真站详情页点「隐藏节点」后约 1.2 秒点「撤销」，`activate` 回 409（日志 07:06:09），节点保持隐藏；随后脚本兜底点「显示节点」也没生效。07:11:21 刷新页面后手动点显示恢复，节点**被隐藏约 5 分钟**，影响权限组「boss」（管理员套餐），当时 1 人在线。
 - 根因：撤销带的是隐藏前的 `row_version`（`nodeRef` 要等详情重取后才更新），`status:batch` 的响应不带新版本号。假后端重取几乎瞬时，所以本地没暴露。列表行内开关的撤销（读 `nodesRef`）同样有这个窗口。

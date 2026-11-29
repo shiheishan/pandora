@@ -40,7 +40,7 @@ func init() {
 			Category:    categoryTransactional,
 			Description: "订单已取消或超时后才收到付款时，钱已自动转入账户余额，发一条给已绑定 Telegram 的用户",
 			Allowed:     []string{"order_no", "amount"},
-			Subject:     "付款已转入余额",
+			Subject:     "💰 付款已转入余额",
 			Body:        "订单 {{order_no}} 已取消或已超时，但你的付款（{{amount}}）之后才到账，已自动转入你的账户余额，可用余额重新购买或续费。",
 		},
 		templateDef{
@@ -49,11 +49,11 @@ func init() {
 			Category:    categoryTransactional,
 			Description: "订单已取消或超时后才收到付款、已自动转入用户余额时发一条到管理员群组（没有开关，配了管理员群组就发；随通知扫描写入）",
 			Allowed:     []string{"order_no", "amount", "email"},
-			Subject:     "迟到付款已转入余额",
-			Body: `订单号：{{order_no}}
-金额：{{amount}}
-用户：{{email}}
-订单已取消或超时后才收到付款，已自动转入用户余额。`,
+			Subject:     "💰 迟到付款已转入余额",
+			Body: `🧾 订单号：{{order_no}}
+💵 金额：{{amount}}
+👤 用户：{{email}}
+ℹ️ 订单已取消或超时后才收到付款，已自动转入用户余额。`,
 		},
 	)
 }

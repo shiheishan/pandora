@@ -130,7 +130,7 @@ func (s *Service) deliverTelegram(ctx context.Context, ready bool, cfg settingss
 		text = subject + "\n\n" + body
 	}
 
-	msgID, sendErr := s.tg.SendMessage(ctx, cfg.BotToken, chatID, text)
+	msgID, sendErr := s.sendTelegramRouted(ctx, cfg.BotToken, chatID, d.TemplateCode, text)
 	wctx, cancel := writeBackCtx(ctx)
 	defer cancel()
 	if sendErr == nil {

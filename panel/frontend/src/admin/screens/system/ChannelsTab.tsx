@@ -168,6 +168,7 @@ export function ChannelsTab() {
 const ALERT_ROWS: { key: AdminAlert; label: string; desc: string }[] = [
   { key: 'admin_paid_notify', label: '新订单已支付', desc: '用户付款成功后推送订单号与金额' },
   { key: 'admin_ticket_notify', label: '工单提醒', desc: '新工单与用户回复都推送；已绑定 Telegram 的管理员直接回复提醒消息即可回复工单' },
+  { key: 'admin_daily_report', label: '每日日报', desc: '每天站点时间 9 点后推送昨日收入、新购续费、新注册、工单与节点在线，并与前一天对比' },
 ]
 
 function AdminAlerts({ saved, enabled }: { saved: TelegramExtras; enabled: boolean }) {
