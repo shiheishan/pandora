@@ -13,7 +13,7 @@ var claudeProcessPatterns = []string{`^Google Chrome.*$`, `^ego.*$`, `^com\.appl
 
 type claudeCandidates []string
 
-// 仅在该方言已写出节点后调用。只排除信息节点和标注为香港的出口；链式线路按落地国家判断。
+// 仅在该方言已写出节点后调用。只排除信息节点和标注为香港的出口；链式线路按落地国家判断。Claude 与 Antigravity 组共用这批候选。
 func (c *claudeCandidates) consider(n Node) {
 	if n.info || strings.ToUpper(strings.TrimSpace(n.CountryCode)) == "HK" {
 		return

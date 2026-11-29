@@ -78,10 +78,10 @@ func renderManagedProfile(rc renderCtx, tmpl string, format Format, nodeLine fun
 	if len(candidates) > 0 {
 		proxyGroups += "\n" + claudeGroup + " = select, " + strings.Join(candidates, ", ")
 	}
-	if len(realNames) > 0 {
-		proxyGroups += "\n" + antigravityGroup + " = select, " + strings.Join(realNames, ", ")
+	if len(candidates) > 0 {
+		proxyGroups += "\n" + antigravityGroup + " = select, " + strings.Join(candidates, ", ")
 	}
-	rules := claudeTextRules(format, candidates.textTarget()) + "\n" + antigravityTextRules(format, antigravityTarget(len(realNames) > 0))
+	rules := claudeTextRules(format, candidates.textTarget()) + "\n" + antigravityTextRules(format, antigravityTarget(len(candidates) > 0))
 	body := fillTemplate(tmpl, map[string]string{
 		phRules:        rules,
 		phProxies:      strings.Join(lines, "\n"),

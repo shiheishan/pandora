@@ -57,6 +57,56 @@ func TestAntigravityClashMetaBeforeGeneralAIAndDirect(t *testing.T) {
 	}
 }
 
+// Antigravity 组排除香港出口（用户 2026-11-29 定）；只剩香港时规则严格拒绝、不出组。
+func TestAntigravityExcludesHongKong(t *testing.T) {
+	hk, jp := nodeByName(t, "ss-aes128"), nodeByName(t, "ss-chacha")
+	hk.CountryCode, jp.CountryCode = " hk ", "JP"
+	for _, f := range []Format{FormatClash, FormatClashPremium, FormatStash, FormatSurge, FormatSurfboard, FormatSingbox} {
+		t.Run(string(f), func(t *testing.T) {
+			body, _, count := RenderRequest(Request{Format: f, Nodes: []Node{hk, jp}, ProxyUUID: fixtureUUID})
+			s := string(body)
+			var members []string
+			switch f {
+			case FormatSingbox:
+				var doc singboxTemplateDoc
+				if err := json.Unmarshal(body, &doc); err != nil {
+					t.Fatal(err)
+				}
+				for _, o := range doc.Outbounds {
+					if o["tag"] == antigravityGroup {
+						members = anyStrings(o["outbounds"])
+					}
+				}
+			case FormatSurge, FormatSurfboard:
+				if _, rest, ok := strings.Cut(s, "\n"+antigravityGroup+" = select, "); ok {
+					line, _, _ := strings.Cut(rest, "\n")
+					members = strings.Split(line, ", ")
+				}
+			default:
+				if _, rest, ok := strings.Cut(s, "{name: "+antigravityGroup+", type: select, proxies: ["); ok {
+					line, _, _ := strings.Cut(rest, "]}")
+					members = strings.Split(strings.ReplaceAll(line, `"`, ""), ", ")
+				}
+			}
+			if count != 2 || !slices.Equal(members, []string{jp.Name}) {
+				t.Fatalf("Antigravity 成员应只有非香港节点，得到 %v（节点数 %d）", members, count)
+			}
+
+			body, _, _ = RenderRequest(Request{Format: f, Nodes: []Node{hk}, ProxyUUID: fixtureUUID})
+			s = string(body)
+			if strings.Contains(s, "Antigravity = select") || strings.Contains(s, "name: Antigravity") || strings.Contains(s, `"tag": "Antigravity"`) {
+				t.Fatal("只有香港节点时不应生成 Antigravity 组")
+			}
+			if f != FormatSingbox && !strings.Contains(s, "DOMAIN-KEYWORD,antigravity,REJECT") {
+				t.Fatal("只有香港节点时 Antigravity 规则应严格拒绝")
+			}
+			if f == FormatSingbox && strings.Contains(s, `"outbound": "Antigravity"`) {
+				t.Fatal("只有香港节点时 sing-box 规则不应指向 Antigravity")
+			}
+		})
+	}
+}
+
 func TestAntigravitySingboxProfiles(t *testing.T) {
 	nodes := []Node{nodeByName(t, "ss-aes128"), nodeByName(t, "ss-chacha")}
 	body, _, count := RenderRequest(Request{Format: FormatSingbox, Nodes: nodes, ProxyUUID: fixtureUUID, InfoLines: []string{"info"}})

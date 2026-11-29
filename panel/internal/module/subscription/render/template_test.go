@@ -2,6 +2,7 @@ package render
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -127,6 +128,9 @@ func TestSingboxTemplateCarriesTunDNSAndRoutes(t *testing.T) {
 		var got []string
 		for _, r := range doc.Route.Rules {
 			claude := r["action"] == wantAction && r["outbound"] == wantOutbound
+			// Antigravity 的精确域名规则按内容认，免得全是香港节点时（两组都 reject）被当成 Claude 的
+			agDomain := slices.Contains(anyStrings(r["domain"]), "cloudcode-pa.googleapis.com")
+			claude = claude && !agDomain
 			switch {
 			case r["action"] == "sniff":
 				got = append(got, "sniff")
@@ -147,8 +151,7 @@ func TestSingboxTemplateCarriesTunDNSAndRoutes(t *testing.T) {
 			case r["action"] == "route" && r["outbound"] == antigravityGroup && r["domain_keyword"] != nil,
 				r["action"] == "reject" && r["domain_keyword"] != nil:
 				got = append(got, "antigravity-keyword")
-			case r["action"] == "route" && r["outbound"] == antigravityGroup && r["domain"] != nil,
-				r["action"] == "reject" && r["domain"] != nil:
+			case agDomain && (r["action"] == "route" && r["outbound"] == antigravityGroup || r["action"] == "reject"):
 				got = append(got, "antigravity-domain")
 			case r["action"] == "route" && r["outbound"] == antigravityGroup && r["domain_regex"] != nil,
 				r["action"] == "reject" && r["domain_regex"] != nil:

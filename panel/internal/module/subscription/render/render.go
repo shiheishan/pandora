@@ -64,7 +64,7 @@ type Node struct {
 	ECHConfigList []byte
 	// Tags 是节点标签：只给 filter 参数精确匹配用（与 Xboard 客户端订阅的 filter 同口径），不写进任何订阅格式
 	Tags []string
-	// CountryCode 是节点落地的国家代码（后台节点属性，如 "HK"、"JP"）；只用于 Claude 组排除香港，不写进任何订阅格式
+	// CountryCode 是节点落地的国家代码（后台节点属性，如 "HK"、"JP"）；只用于 Claude 与 Antigravity 组排除香港，不写进任何订阅格式
 	CountryCode string
 	// ChainGroup / ChainCode 标记入口链式组的成员线路（chain.go）：ChainCode > 0 时这条线路的凭据由
 	// （用户 UUID、组 ID、编号）派生，不再直接用用户 UUID；其余线路两项为零值

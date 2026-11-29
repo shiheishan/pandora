@@ -113,9 +113,9 @@ func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 		body := fillTemplate(defaultClashMetaTemplate, map[string]string{
 			phDNSCore:     dnsCore,
 			phProxies:     proxiesVal,
-			phProxyGroups: clashMetaGroups(realNames, infoNames, exclusiveNames) + candidates.yamlGroup() + antigravityYAMLGroup(realNames),
+			phProxyGroups: clashMetaGroups(realNames, infoNames, exclusiveNames) + candidates.yamlGroup() + antigravityYAMLGroup(candidates),
 			phDNSPolicy:   clashMetaDNSPolicy(covers, rc.coverNameservers(true)),
-			phRules:       clashMetaRules(candidates.textTarget(), antigravityTarget(len(realNames) > 0)),
+			phRules:       clashMetaRules(candidates.textTarget(), antigravityTarget(len(candidates) > 0)),
 		})
 		return body, "text/yaml; charset=utf-8", len(realProxies)
 	}
@@ -139,10 +139,10 @@ func renderClash(rc renderCtx, kind clashKind) ([]byte, string, int) {
 	if kind == clashStash {
 		format = FormatStash
 	}
-	rules := claudeTextRules(format, candidates.textTarget()) + "\n" + antigravityTextRules(format, antigravityTarget(len(realNames) > 0))
+	rules := claudeTextRules(format, candidates.textTarget()) + "\n" + antigravityTextRules(format, antigravityTarget(len(candidates) > 0))
 	body := fillTemplate(defaultClashTemplate, map[string]string{
 		phProxies:     proxiesVal,
-		phProxyGroups: proxyGroupsVal + candidates.yamlGroup() + antigravityYAMLGroup(realNames),
+		phProxyGroups: proxyGroupsVal + candidates.yamlGroup() + antigravityYAMLGroup(candidates),
 		phRules:       rules,
 	})
 

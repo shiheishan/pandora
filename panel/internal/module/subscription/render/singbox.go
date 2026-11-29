@@ -96,8 +96,9 @@ func renderSingbox(rc renderCtx) ([]byte, string, int) {
 		groups := []map[string]any{selector, urltest}
 		if len(candidates) > 0 {
 			groups = append(groups, map[string]any{"type": "selector", "tag": claudeGroup, "outbounds": []string(candidates)})
+			// Antigravity 与 Claude 用同一批候选：排除信息节点和香港出口
+			groups = append(groups, map[string]any{"type": "selector", "tag": antigravityGroup, "outbounds": append([]string(nil), candidates...)})
 		}
-		groups = append(groups, map[string]any{"type": "selector", "tag": antigravityGroup, "outbounds": append([]string(nil), tags...)})
 		all = append(groups, all...)
 		finalOutbound, ruleSetVia = "节点选择", "自动选择"
 	}

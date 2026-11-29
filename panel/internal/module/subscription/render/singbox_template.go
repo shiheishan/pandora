@@ -153,7 +153,7 @@ func singboxFrame(outbounds []map[string]any, proxy, ruleSetVia string, hasClaud
 	}
 	ruleSets := []map[string]any{}
 	routeRules = append(routeRules, singboxClaudeRules(proxy, hasClaude)...)
-	routeRules = append(routeRules, singboxAntigravityRules(proxy != "direct")...)
+	routeRules = append(routeRules, singboxAntigravityRules(hasClaude)...)
 	if t.BlockAds {
 		dnsRules = append(dnsRules, map[string]any{"rule_set": []string{singboxGeositeAds}, "action": "reject"})
 		routeRules = append(routeRules, map[string]any{"rule_set": []string{singboxGeositeAds}, "action": "reject"})
