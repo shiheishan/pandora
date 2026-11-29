@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-11-29 Antigravity 独立分流（用户「合入 main 并正式发布」），已上线
+- 实现：完整策略格式新增英文组 `Antigravity`，成员为各格式实际渲染的全部真实节点，不含信息节点、不按国家筛选；无候选时相关规则严格 `REJECT`。Clash Meta / Surge 输出 wildcard，sing-box 用等价正则，其余格式保守输出关键词与精确域名；Google 登录与资源下载继续走原规则。提交 `c05c6f10e`。
+- 门禁与上线：正式 build.sh 通过（`go-vet-all,test-web,test-migrations,frontend-rebuild-identical`），二进制 `4d1c0a73d99de4c6`，库 176、无迁移；deploy.sh dry-run 与正式部署均通过，serve / worker active、两个 readyz 200，错误计数保持 0 / 170。回滚：`pandora.prev` = `a79b51ae06adef8f`（`6ea9589bc`）。
+- 业务验收：门户测试账号拉取线上真实 Clash Meta 订阅，独立组存在且成员全部引用真实节点，必需精确 / 关键词 / wildcard 规则齐全，Claude → Antigravity → 通用 AI 顺序正确，Google 登录与 storage 未误入；独立 mihomo 配置校验通过，含凭据临时文件已删除。
+- 未验证：Surge 真机导入；真实 Antigravity 登录与 Cloud Code / AI Code 请求。Clash Premium / Stash / Surfboard 不输出 wildcard 是已定的保守兼容口径。
+
 ## 2026-11-29 空 UA / 链接预览拒收只对订阅拉取生效，修私有 DoH 误拦（用户「修好并发布」），已上线
 - 实现：守卫新增 `CheckPull`（拉取与旧地址兼容路由用），空 UA、链接预览、脚本观察只在它里面判；私有 DoH 仍走 `Check`。测试补 DoH 空 UA / 预览 / 脚本 UA 放行且不记事件，改回旧条件确认变红。提交 `6ea9589bc`，门禁（security、subscription、app）PASS 1034 / FAIL 0 / SKIP 1，lint、deadcode 过。
 - 上线：二进制 `a79b51ae06adef8f`，库 176 无迁移。deploy.sh 正式部署时 SSH 中途断开；只读核对程序哈希、`configure-app-role.sql` / `bootstrap.sh` 与包内哈希一致、服务 active、readyz 200、14:52 后 serve / worker 日志 error 0，判部署完整。回滚：`pandora.prev` = `3abea8dda52dcdb2`（`09bc92db8`）。
