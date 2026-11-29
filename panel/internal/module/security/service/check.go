@@ -138,6 +138,8 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 			reason = ReasonAutoBan
 		case !uaTrusted && containsAny(ua, sr.uaDeny):
 			reason = ReasonUADeny
+		case scope == ScopeSubscription && hash != "" && strings.TrimSpace(ua) == "":
+			reason = ReasonEmptyUA
 		case scope == ScopeSubscription && hash != "" && !uaTrusted && isLinkPreview(ua):
 			reason = ReasonLinkPreview
 		}
@@ -162,7 +164,12 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 		}
 	}
 	if reason == "" {
-		s.noteScanHit(snap, scope, DecisionPass, "", ip, userAgent, hash)
+		// 脚本类 UA 拉订阅：照常放行，只记一条观察（UA 可伪造，不拦、不预警）
+		if scope == ScopeSubscription && hash != "" && !allowed && !uaTrusted {
+			if k, tool := classifyScanUA(userAgent); k == uaScript {
+				return s.record(ctx, scope, VerdictObserve, DecisionPass, ReasonScriptUA, tool, ip, userAgent, hash)
+			}
+		}
 		s.count(scope, VerdictPass, "")
 		return DecisionPass
 	}
@@ -194,7 +201,6 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 		}
 	}
 	s.noteBlockHit(snap, scope, decision, reason, ip, userAgent, hash)
-	s.noteScanHit(snap, scope, decision, reason, ip, userAgent, hash)
 	s.noteListHit(reason, scope, ip, decision)
 	return s.record(ctx, scope, verdict, decision, reason, detail, ip, userAgent, hash)
 }

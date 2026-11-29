@@ -157,6 +157,8 @@ func simulateRows(ctx context.Context, s *Service, snap *snapshot, rows []FetchR
 				reason = ReasonAutoBan
 			case !uaTrusted && containsAny(ua, sr.uaDeny):
 				reason = ReasonUADeny
+			case r.UserID != nil && strings.TrimSpace(ua) == "":
+				reason = ReasonEmptyUA
 			case r.UserID != nil && !uaTrusted && isLinkPreview(ua):
 				reason = ReasonLinkPreview
 			}
