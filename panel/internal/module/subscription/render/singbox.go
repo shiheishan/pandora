@@ -25,7 +25,7 @@ func renderSingbox(rc renderCtx) ([]byte, string, int) {
 	var helpers []map[string]any
 	var tags []string
 	var candidates claudeCandidates
-	used := map[string]bool{"direct": true, "节点选择": true, "自动选择": true}
+	used := map[string]bool{"direct": true, "节点选择": true, "自动选择": true, claudeGroup: true, antigravityGroup: true}
 	for _, n := range rc.nodes {
 		used[n.Name] = true
 	}
@@ -97,6 +97,7 @@ func renderSingbox(rc renderCtx) ([]byte, string, int) {
 		if len(candidates) > 0 {
 			groups = append(groups, map[string]any{"type": "selector", "tag": claudeGroup, "outbounds": []string(candidates)})
 		}
+		groups = append(groups, map[string]any{"type": "selector", "tag": antigravityGroup, "outbounds": append([]string(nil), tags...)})
 		all = append(groups, all...)
 		finalOutbound, ruleSetVia = "节点选择", "自动选择"
 	}

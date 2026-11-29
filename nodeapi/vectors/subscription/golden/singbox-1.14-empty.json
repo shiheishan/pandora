@@ -145,6 +145,29 @@
         ]
       },
       {
+        "action": "reject",
+        "domain_keyword": [
+          "antigravity"
+        ]
+      },
+      {
+        "action": "reject",
+        "domain": [
+          "cloudcode-pa.googleapis.com",
+          "daily-cloudcode-pa.googleapis.com",
+          "aicode.googleapis.com",
+          "cloudaicompanion.googleapis.com",
+          "daily-cloudcode-pa.sandbox.googleapis.com",
+          "autopush-cloudcode-pa.sandbox.googleapis.com"
+        ]
+      },
+      {
+        "action": "reject",
+        "domain_regex": [
+          "(^|\\.)[^.]*cloudcode[^.]*\\.googleapis\\.com$"
+        ]
+      },
+      {
         "action": "route",
         "outbound": "direct",
         "rule_set": [

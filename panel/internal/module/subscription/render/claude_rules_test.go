@@ -90,8 +90,8 @@ func TestClaudeAnthropicGeosite(t *testing.T) {
 				if !ok || strings.Count(s, "  - GEOSITE,") != 1 || !strings.HasSuffix(before, claudeTextRules(f, tc.target)) {
 					t.Fatal("唯一的 anthropic geosite 应紧跟显式 Claude 规则，并使用同一目标")
 				}
-				if !strings.Contains(before, "DOMAIN-SUFFIX,events.statsigapi.net,节点选择\n") || !strings.HasPrefix(after, "  - DOMAIN,browser-intake-datadoghq.com,节点选择\n") || !strings.Contains(after, "  - GEOIP,CN,DIRECT\n") {
-					t.Fatal("Statsig 例外应在前，通用 AI 和国内直连规则应在后")
+				if !strings.Contains(before, "DOMAIN-SUFFIX,events.statsigapi.net,节点选择\n") || !strings.HasPrefix(after, "  - DOMAIN-KEYWORD,antigravity,") || !strings.Contains(after, "  - DOMAIN,browser-intake-datadoghq.com,节点选择\n") || !strings.Contains(after, "  - GEOIP,CN,DIRECT\n") {
+					t.Fatal("Statsig 例外应在前，Antigravity、通用 AI 和国内直连规则应依次在后")
 				}
 			}
 		})

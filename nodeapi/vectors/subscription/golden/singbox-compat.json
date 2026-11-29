@@ -248,6 +248,72 @@
       "type": "selector"
     },
     {
+      "outbounds": [
+        "ss-aes128",
+        "ss-chacha",
+        "ss2022-aes128",
+        "ss2022-aes256",
+        "hy2-obfs",
+        "hy2-plain",
+        "tuic",
+        "anytls",
+        "anytls-utls-fallback",
+        "anytls-reality",
+        "naive",
+        "naive-fallback",
+        "socks",
+        "socks-udp",
+        "http",
+        "http-tls",
+        "shadowtls",
+        "trojan-tls-tcp",
+        "trojan-tls-ws",
+        "trojan-tls-grpc",
+        "trojan-tls-httpupgrade",
+        "trojan-tls-fallback",
+        "trojan-reality",
+        "trojan-reality-fallback",
+        "vless-reality-vision",
+        "vless-reality-multi",
+        "vless-reality-grpc",
+        "vless-ws",
+        "vless-ws-nohost",
+        "vless-httpupgrade",
+        "vless-grpc",
+        "vmess-ws",
+        "vmess-tcp",
+        "vmess-grpc",
+        "vmess-httpupgrade",
+        "vless-tls-h2",
+        "vless-reality-h2",
+        "vmess-tls-h2",
+        "trojan-tls-h2",
+        "vless-tcp-plain",
+        "trojan-legacy-cert",
+        "香港 · 2",
+        "香港 · 3",
+        "自动选择 · 1",
+        "节点 · 1",
+        "东京 · 1",
+        "东京 · 2",
+        "首尔 · 1",
+        "首尔 · 2",
+        "旧",
+        "香港 · 1",
+        "direct · 1",
+        "DIRECT · 1",
+        "REJECT · 1",
+        "block · 1",
+        "节点选择 · 1",
+        "节点 · 2",
+        "shadowtls · shadowtls",
+        "hk-01",
+        "hk-02"
+      ],
+      "tag": "Antigravity",
+      "type": "selector"
+    },
+    {
       "method": "aes-128-gcm",
       "password": "3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b",
       "server": "node.example.com",
@@ -1228,6 +1294,32 @@
           "2607:6bc0::/32"
         ],
         "outbound": "Claude"
+      },
+      {
+        "action": "route",
+        "domain_keyword": [
+          "antigravity"
+        ],
+        "outbound": "Antigravity"
+      },
+      {
+        "action": "route",
+        "domain": [
+          "cloudcode-pa.googleapis.com",
+          "daily-cloudcode-pa.googleapis.com",
+          "aicode.googleapis.com",
+          "cloudaicompanion.googleapis.com",
+          "daily-cloudcode-pa.sandbox.googleapis.com",
+          "autopush-cloudcode-pa.sandbox.googleapis.com"
+        ],
+        "outbound": "Antigravity"
+      },
+      {
+        "action": "route",
+        "domain_regex": [
+          "(^|\\.)[^.]*cloudcode[^.]*\\.googleapis\\.com$"
+        ],
+        "outbound": "Antigravity"
       },
       {
         "action": "route",

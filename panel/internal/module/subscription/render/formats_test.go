@@ -146,7 +146,7 @@ func TestRenderDeduplicatesDisplayNames(t *testing.T) {
 	if err := json.Unmarshal(body, &cfg); err != nil {
 		t.Fatal(err)
 	}
-	builtins := map[string]string{"direct": "direct", "节点选择": "selector", "自动选择": "urltest", "Claude": "selector"}
+	builtins := map[string]string{"direct": "direct", "节点选择": "selector", "自动选择": "urltest", "Claude": "selector", "Antigravity": "selector"}
 	seen := map[string]bool{}
 	for _, outbound := range cfg.Outbounds {
 		tag, _ := outbound["tag"].(string)

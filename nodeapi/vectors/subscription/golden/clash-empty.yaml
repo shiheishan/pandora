@@ -86,6 +86,14 @@ rules:
   - DOMAIN-SUFFIX,frompersona.com,REJECT
   - DOMAIN,maps.googleapis.com,REJECT
   - GEOSITE,anthropic,REJECT
+  - DOMAIN-KEYWORD,antigravity,REJECT
+  - DOMAIN,cloudcode-pa.googleapis.com,REJECT
+  - DOMAIN,daily-cloudcode-pa.googleapis.com,REJECT
+  - DOMAIN,aicode.googleapis.com,REJECT
+  - DOMAIN,cloudaicompanion.googleapis.com,REJECT
+  - DOMAIN,daily-cloudcode-pa.sandbox.googleapis.com,REJECT
+  - DOMAIN,autopush-cloudcode-pa.sandbox.googleapis.com,REJECT
+  - DOMAIN-WILDCARD,*cloudcode*.googleapis.com,REJECT
   - DOMAIN,browser-intake-datadoghq.com,节点选择
   - DOMAIN,chat.openai.com.cdn.cloudflare.net,节点选择
   - DOMAIN,openai-api.arkoselabs.com,节点选择

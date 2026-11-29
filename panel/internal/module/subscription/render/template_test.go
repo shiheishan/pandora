@@ -123,7 +123,7 @@ func TestSingboxTemplateCarriesTunDNSAndRoutes(t *testing.T) {
 	}
 	assertRoutes := func(doc singboxTemplateDoc, wantAction string, wantOutbound any) {
 		t.Helper()
-		want := []string{"sniff", "hijack-dns", "private", "download", "browser", "claude-domain", "claude-suffix", "claude-cidr", "proxy-domains", "cn"}
+		want := []string{"sniff", "hijack-dns", "private", "download", "browser", "claude-domain", "claude-suffix", "claude-cidr", "antigravity-keyword", "antigravity-domain", "antigravity-wildcard", "proxy-domains", "cn"}
 		var got []string
 		for _, r := range doc.Route.Rules {
 			claude := r["action"] == wantAction && r["outbound"] == wantOutbound
@@ -144,6 +144,15 @@ func TestSingboxTemplateCarriesTunDNSAndRoutes(t *testing.T) {
 				got = append(got, "claude-suffix")
 			case claude && r["ip_cidr"] != nil:
 				got = append(got, "claude-cidr")
+			case r["action"] == "route" && r["outbound"] == antigravityGroup && r["domain_keyword"] != nil,
+				r["action"] == "reject" && r["domain_keyword"] != nil:
+				got = append(got, "antigravity-keyword")
+			case r["action"] == "route" && r["outbound"] == antigravityGroup && r["domain"] != nil,
+				r["action"] == "reject" && r["domain"] != nil:
+				got = append(got, "antigravity-domain")
+			case r["action"] == "route" && r["outbound"] == antigravityGroup && r["domain_regex"] != nil,
+				r["action"] == "reject" && r["domain_regex"] != nil:
+				got = append(got, "antigravity-wildcard")
 			case r["outbound"] == "节点选择" && r["domain_suffix"] != nil:
 				got = append(got, "proxy-domains")
 			case r["outbound"] == "direct" && strings.Contains(strings.Join(anyStrings(r["rule_set"]), ","), "geosite-cn,geoip-cn"):

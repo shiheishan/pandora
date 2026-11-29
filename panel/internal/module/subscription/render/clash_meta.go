@@ -71,13 +71,12 @@ rules:
 
 // clashMetaRules 是内置分流规则，从上到下匹配：内网与几条广告域名，AI 与流媒体（上游规则，由 tools/clashrulesgen 生成，
 // 在 clash_meta_rules_data.go），苹果、微软、国内常用站点直连，最后 GEOIP,CN 直连、其余走节点选择。
-// 自己写的部分只用域名后缀，不用关键字（关键字会误伤，例如含 usage 的任何域名）。
-var clashMetaRulesByTarget = map[string]string{
-	claudeGroup: buildClashMetaRules(claudeGroup),
-	"REJECT":    buildClashMetaRules("REJECT"),
+// 自己写的通用部分只用域名后缀；用户授权的 Antigravity 规则保留其产品关键词兜底。
+func clashMetaRules(claudeTarget, antigravityTarget string) string {
+	return buildClashMetaRules(claudeTarget, antigravityTarget)
 }
 
-func buildClashMetaRules(target string) string {
+func buildClashMetaRules(target, antigravityTarget string) string {
 	// OpenAI 的 events.statsigapi.net 比 Claude 的 statsigapi.net 更具体；
 	// 反过来 Claude 的 anthropic.auth0.com 必须先于 OpenAI 的 auth0.com。
 	const events = "  - DOMAIN-SUFFIX,events.statsigapi.net,节点选择\n"
@@ -88,7 +87,8 @@ func buildClashMetaRules(target string) string {
 		ai = strings.Replace(ai, events, "", 1)
 	}
 	claude := claudeTextRules(FormatClash, target) + "\n  - GEOSITE,anthropic," + target
-	return head + claude + "\n" + ai + "\n" + clashMetaStreamRules + "\n" + clashMetaRulesTail
+	antigravity := antigravityTextRules(FormatClash, antigravityTarget)
+	return head + claude + "\n" + antigravity + "\n" + ai + "\n" + clashMetaStreamRules + "\n" + clashMetaRulesTail
 }
 
 const clashMetaRulesHead = `  - DOMAIN-SUFFIX,lan,DIRECT

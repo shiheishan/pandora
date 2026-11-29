@@ -251,9 +251,9 @@ func prepare(r Request) renderCtx {
 	}
 	switch r.Format {
 	case FormatClash:
-		nodes = uniqueNodeNames(nodes, claudeGroup, "故障转移", "流媒体", "专属协议", "GLOBAL", "PASS", "COMPATIBLE", "REJECT-DROP")
+		nodes = uniqueNodeNames(nodes, claudeGroup, antigravityGroup, "故障转移", "流媒体", "专属协议", "GLOBAL", "PASS", "COMPATIBLE", "REJECT-DROP")
 	case FormatClashPremium, FormatStash, FormatSurge, FormatSurfboard, FormatSingbox:
-		nodes = uniqueNodeNames(nodes, claudeGroup)
+		nodes = uniqueNodeNames(nodes, claudeGroup, antigravityGroup)
 	default:
 		nodes = uniqueNodeNames(nodes)
 	}
