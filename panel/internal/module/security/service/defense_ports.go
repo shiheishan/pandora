@@ -29,7 +29,7 @@ type DefenseNodes interface {
 	DefenseInfraAddrs(ctx context.Context) ([]string, error)
 	// MarkConfigChanged 让会话层下一轮把防御开关与规则包重新推给节点。
 	MarkConfigChanged(ctx context.Context)
-	// DefenseServerNames 是这些服务器的名字（含已删除的；服务器表里没有的不出现）。
+	// DefenseServerNames 是这些服务器里在役的那些的名字（草稿、已退役、已删除与服务器表里没有的都不出现）。
 	DefenseServerNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error)
 	// DefenseNodeNames 是这些节点的名字（含已删除的；节点表里没有的不出现）。
 	DefenseNodeNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error)

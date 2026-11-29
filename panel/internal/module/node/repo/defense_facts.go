@@ -29,9 +29,10 @@ func (r *Repo) idNames(ctx context.Context, q string, ids []uuid.UUID) (map[uuid
 	return out, nil
 }
 
-// DefenseServerNames 是这些服务器的名字，含已删除的（防御状态行按服务器留着，服务器删了也照常显示）。
+// DefenseServerNames 是这些服务器里在役的那些的名字：草稿、已退役（含已删除，库里只有这两种能删）的不出现。
+// 防御状态行按服务器留着，没在服务的机器还在上报时不进总览、规则同步与告警（2026-11-29 修「要看」误报）。
 func (r *Repo) DefenseServerNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {
-	return r.idNames(ctx, `SELECT id, name FROM servers WHERE id IN ?`, ids)
+	return r.idNames(ctx, `SELECT id, name FROM servers WHERE id IN ? AND status NOT IN ('draft', 'retired') AND deleted_at IS NULL`, ids)
 }
 
 // DefenseNodeNames 是这些节点的名称（nodes.name，不是展示名），含已删除的。

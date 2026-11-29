@@ -57,12 +57,12 @@ func TestPurgeRetentionDelegatesDefenseTablesPG(t *testing.T) {
 	}
 }
 
-// 服务器名、节点名含已删除的（节点给 name，不是展示名）；权限组给名字与是否停用；不存在的 id 不出现。
+// 服务器名只给在役的（草稿、已退役、已删除不给）；节点名含已删除的（节点给 name，不是展示名）；权限组给名字与是否停用；不存在的 id 不出现。
 // 服务器与权限组的对应只取未删除的服务器与未删除的节点，没挂池的服务器也出现，同一对只出一次。
 func TestDefenseFactsPG(t *testing.T) {
 	e, ctx := newTrafficEnv(t)
 	s1, s2, sDel := seedTrafficServer(t, ctx, e), seedTrafficServer(t, ctx, e), seedTrafficServer(t, ctx, e)
-	e.mustExec(t, ctx, `UPDATE servers SET name = 'srv-a' WHERE id = ?`, s1)
+	e.mustExec(t, ctx, `UPDATE servers SET name = 'srv-a', status = 'ready' WHERE id = ?`, s1)
 	e.mustExec(t, ctx, `UPDATE servers SET deleted_at = now() WHERE id = ?`, sDel)
 	n1, n2, nDel := seedTrafficNode(t, ctx, e, &s1, "1"), seedTrafficNode(t, ctx, e, &s1, "1"), seedTrafficNode(t, ctx, e, &s1, "1")
 	nOther := seedTrafficNode(t, ctx, e, &sDel, "1")
@@ -82,8 +82,9 @@ func TestDefenseFactsPG(t *testing.T) {
 	}
 	missing := uuid.New()
 
-	names, err := e.svc.DefenseServerNames(ctx, []uuid.UUID{s1, sDel, missing})
-	if err != nil || len(names) != 2 || names[s1] != "srv-a" || names[sDel] == "" {
+	// 服务器名只给在役的：s2 是草稿、sDel 已删除，都不出现
+	names, err := e.svc.DefenseServerNames(ctx, []uuid.UUID{s1, s2, sDel, missing})
+	if err != nil || len(names) != 1 || names[s1] != "srv-a" {
 		t.Fatalf("服务器名：%v %v", names, err)
 	}
 	nn, err := e.svc.DefenseNodeNames(ctx, []uuid.UUID{n1, nDel, missing})

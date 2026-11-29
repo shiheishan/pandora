@@ -14,7 +14,7 @@ import (
 	"github.com/aegispanel/aegis/internal/module/security/repo"
 )
 
-// withServerNames 补服务器名并按 (名字, id) 排序；服务器表里没有的行去掉（与迁入前的内连接同效）。
+// withServerNames 补服务器名并按 (名字, id) 排序；不在役（草稿、已退役、已删除）或服务器表里没有的行去掉。
 func (s *Service) withServerNames(ctx context.Context, rows []repo.DefenseServerRow) ([]repo.DefenseServerRow, error) {
 	if len(rows) == 0 {
 		return rows, nil

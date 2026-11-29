@@ -273,11 +273,11 @@ func intelTable(ctx context.Context, svc *Service) *ipintel.Table {
 	return tb
 }
 
-// seedTrafficServer 插一台服务器。
+// seedTrafficServer 插一台在役（ready）服务器：防御的服务器列表只认在役的。
 func seedTrafficServer(t *testing.T, ctx context.Context, e *trafficEnv) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
-	if err := e.row(ctx, `INSERT INTO servers (name) VALUES (?) RETURNING id`, poolRandName(t, "tsrv")).Scan(&id); err != nil {
+	if err := e.row(ctx, `INSERT INTO servers (name, status) VALUES (?, 'ready') RETURNING id`, poolRandName(t, "tsrv")).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return id
