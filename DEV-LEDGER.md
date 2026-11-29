@@ -14,6 +14,7 @@
 - 门禁：Go 1.26.10 gofmt/vet/golangci-lint 过，notify/report/order/support/settings/migrations 真 PG 测试 PASS 938、FAIL 0、SKIP 0（含 TestSeedTemplatesMatchRegistry、TestRoundTrip）；deadcode 过；前端 typecheck、eslint+knip、vitest 过（全量 2520 + 新增）；红绿验证过（关掉退回主线后话题用例变红）。
 - 上线：main `df3589037`（快进合入，迁移 00176 紧接 00175），build.sh 过，二进制 `aaaf77b0bbd48b55`；dry-run 与 deploy.sh `DEPLOY_OK`（11-29 11:12 CET），库 175→176，升级前备份 `pre-upgrade-20261129-111225.dump`。回滚件 pandora.prev=`1270507f26d19476`（`0c7523826`），换回程序不必回退库。部署后日志无新 error（只有部署前就有的访问留证桶、慢 SQL 告警）；库里 16 条 Telegram 模板标题已带图标。
 - 未验证：线上管理员 chat 现在是私聊，话题不生效；要换成开了话题的群、填话题 id、打开日报后，用真群各收一条（收款、工单、告警、日报），话题被删改发主线也只经单测。
+- 11-29 发布后：用户定「暂时只给机器人通报」（不设群与话题），同意打开每日日报，经后台接口整份提交扩展设置，回读 `admin_daily_report=true`、其余 11 键不变；首条日报按站点时间 9 点后的第一个整点 5 分发出（未见到实际消息前算未验证）。
 
 ## 2026-11-29 节点隐藏的撤销撞 409，修复并上线（用户「在真站补点节点隐藏的撤销」，指定节点「韩国双ISP」）
 - 现象：真站详情页点「隐藏节点」后约 1.2 秒点「撤销」，`activate` 回 409（日志 07:06:09），节点保持隐藏；随后脚本兜底点「显示节点」也没生效。07:11:21 刷新页面后手动点显示恢复，节点**被隐藏约 5 分钟**，影响权限组「boss」（管理员套餐），当时 1 人在线。
