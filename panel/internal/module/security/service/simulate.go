@@ -157,6 +157,8 @@ func simulateRows(ctx context.Context, s *Service, snap *snapshot, rows []FetchR
 				reason = ReasonAutoBan
 			case !uaTrusted && containsAny(ua, sr.uaDeny):
 				reason = ReasonUADeny
+			case r.UserID != nil && !uaTrusted && isLinkPreview(ua):
+				reason = ReasonLinkPreview
 			}
 			if reason == "" && s.class != nil && (pol.blockDC || pol.blockScanner) {
 				reason, _ = s.classReason(ctx, pol, lc)

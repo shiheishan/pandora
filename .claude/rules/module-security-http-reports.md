@@ -35,8 +35,9 @@ paths:
 - 没接 `UseBlockedSubs` 时开关打开也不出（可选端口，不进 MissingPorts）。守卫 `service/block_report_test.go`（只报一次、关着 / 只记录 / 令牌无效 / 没被拦都不报、一趟只查 10 个、结论分档、正文不带令牌与完整邮箱）。
 
 ## 防御中心：订阅扫描预警（2026-11-26，用户「国内平台订阅泄露预警，之前订阅网关都有」；逐条发，像旧网关）
-- 带有效令牌的订阅拉取，UA 是聊天 / 社交软件的**链接预览**（微信、企业微信、钉钉、飞书、QQ、微博、小红书、抖音 / 字节、百度、夸克、UC、支付宝、淘宝、知乎、哔哩哔哩、豆瓣、Telegram、WhatsApp、Slack、Discord、Facebook、Twitter、LinkedIn、Skype、Line、Teams 等，`ua_kind.go` 的 `previewUAs`）或**脚本 / 命令行 / 爬虫 / 无头浏览器**（`scriptUAs`）时，出一条告警（分类「链接预览」或「订阅扫描」、渠道 = 平台或工具名、邮箱打码、用户 id、来源与归属、处置、令牌指纹、UA、北京时间；`scan_report.go`）。只报告，不改拦截；放行的写「已放行，订阅内容已返回」，名单已拦下的归拦截报告、这里不重复。
-- 识别顺序有意义：预览表 → 真客户端表（`clientUAs`，带了 okhttp / java 这类库名也不算脚本）→ 脚本表；浏览器与没见过的 UA 不报。UA 可伪造，只做预警不进判定。新增平台只改 `previewUAs`，片段要够长，别用 `signal`、`zoom` 这类会撞别的 UA 的短词。
+- 带有效令牌的订阅拉取，UA 是聊天 / 社交软件的**链接预览**（微信、企业微信、钉钉、飞书、QQ、微博、小红书、抖音 / 字节、百度、夸克、UC、支付宝、淘宝、知乎、哔哩哔哩、豆瓣、Telegram、WhatsApp、Slack、Discord、Facebook、Twitter、LinkedIn、Skype、Line、Teams 等，`ua_kind.go` 的 `previewUAs`）或**脚本 / 命令行 / 爬虫 / 无头浏览器**（`scriptUAs`）时，出一条告警（分类「链接预览」或「订阅扫描」、渠道 = 平台或工具名、邮箱打码、用户 id、来源与归属、处置、令牌指纹、UA、北京时间；`scan_report.go`）。名单已拦下的归拦截报告、这里不重复。
+- **链接预览直接拒收**（2026-11-29 用户定「拒绝 + 预警」）：订阅范围、带令牌、UA 命中预览表且不在 UA 放行名单里，`Check` 判 `link_preview`（在名单类之后、来源网络之前），enforce 下回与失败同形的伪装 404，监控模式只记；IP / 令牌放行名单整体豁免，UA 放行名单可豁免误认的客户端。不进自动临时封禁（来源是平台的抓取机房），不进拦截报告；预警照发、处置写「已拒绝，没有返回订阅内容」。拒收不受 `block_report` 开关影响。脚本类仍只预警、放行（写「已放行，订阅内容已返回」）。`simulate.go` 同口径（有账号的拉取行）。
+- 识别顺序有意义：预览表 → 真客户端表（`clientUAs`，带了 okhttp / java 这类库名也不算脚本）→ 脚本表；浏览器与没见过的 UA 不报。UA 可伪造：伪装成预览只会让自己拉不到，所以预览可以拒收；脚本类只预警不进判定。新增平台只改 `previewUAs`，片段要够长，别用 `signal`、`zoom` 这类会撞别的 UA 的短词。
 - 开关沿用 `guard_settings.block_report`（与拦截报告同一个）；热路径只做 UA 匹配和非阻塞入队，与拦截报告共用队列与 `processBlockReports`（reason 为 `scan_preview` / `scan_script` 走 `reportScan`）。同一令牌 + 类别 + 平台 1 小时只报一次（Redis `guard:srep:`），告警键 `guard-ua:<哈希前 16>:<类别>:<平台>:<北京小时>`（别和猜链接的 `guard-scan:<日>` 混）。守卫 `scan_report_test.go`。
 
 ## 防御中心：拦截记录标账号、访问日志「被拦截」分段（2026-11-13，迁移 00152；用户「拦截/告警/谁被封」「先做 1 和 2」）

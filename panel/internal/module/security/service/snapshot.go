@@ -63,6 +63,8 @@ const (
 	ReasonDailyQuota = "daily_quota"
 	// 来源 IP 在自动临时封禁名单里（名单里手加的拦截仍是 ip_deny）
 	ReasonAutoBan = "auto_ban"
+	// 订阅拉取的 UA 是聊天 / 社交软件的链接预览抓取器（有人把订阅链接贴进了聊天）：直接拒收，另发订阅扫描预警
+	ReasonLinkPreview = "link_preview"
 
 	RuleSourceManual = "manual"
 	RuleSourceAuto   = "auto"

@@ -17,7 +17,8 @@ import (
 // 带有效令牌的订阅拉取，UA 是聊天 / 社交软件的链接预览（有人把订阅链接贴进了聊天），
 // 或是脚本、命令行工具、爬虫这类非常规客户端时，给告警中心与管理员群组发一条预警：
 // 分类、平台、账号（邮箱打码、用户 id）、来源 IP 与归属、处置、令牌指纹、UA、北京时间。
-// 只报告，不改拦截判断；开关沿用拦截报告的 guard_settings.block_report（同一个「订阅防御报告」）。
+// 2026-11-29 用户定「拒绝 + 预警」：链接预览在 Check 里以 link_preview 直接拒收（伪装 404，不返回订阅内容），预警照发；
+// 脚本类仍只报告、不拦（UA 可伪造，常规客户端也可能被误认）。预警开关沿用拦截报告的 guard_settings.block_report（同一个「订阅防御报告」）。
 // 同一令牌 + 同一类别 + 同一平台 scanReportDedup 内只报一次（旧网关是每次都发，这里加短窗口防刷屏）。
 // 热路径只做 UA 匹配与非阻塞入队，与拦截报告共用一条队列与后台循环；令牌无效的（扫描器随机令牌）查不到订阅就丢，不占去重键。
 
@@ -111,11 +112,11 @@ func scanReportAlert(in scanReportInput) Alert {
 		category = "链接预览"
 		title = "订阅扫描：" + in.hit.channel + "抓取了订阅链接"
 		why = in.hit.channel + " 链接预览抓取了订阅链接（有人把链接发进了聊天）"
-		advice = "用户把订阅链接贴进了聊天软件，链接可能已经外传；提醒用户别转发订阅，必要时给用户换链接。"
+		advice = "用户把订阅链接贴进了聊天软件，预览抓取已被拒收、没拿到订阅内容，但链接已经外传；提醒用户别转发订阅，必要时给用户换链接。"
 	}
 	status := "已放行，订阅内容已返回"
 	if in.hit.decision == DecisionBlock {
-		status = "已拦截，未返回节点"
+		status = "已拒绝，没有返回订阅内容"
 	}
 	where := strings.TrimSpace(strings.Join(nonEmpty(in.geo, in.netText), " · "))
 	var b strings.Builder

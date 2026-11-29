@@ -10,6 +10,7 @@ export const SCOPE_LABEL: Record<RuleScope, string> = { subscription: '订阅', 
 export const REASON_LABEL: Record<string, string> = {
   ip_deny: 'IP 在拦截名单里',
   ua_deny: '客户端标识在拦截名单里',
+  link_preview: '聊天软件的链接预览抓取订阅',
   token_deny: '令牌在拦截名单里',
   rate_ip: '同一来源 IP 拉得太频繁',
   datacenter_ip: '来源是机房或云厂商',

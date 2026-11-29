@@ -118,6 +118,14 @@ func classifyScanUA(ua string) (uaKind, string) {
 	return uaOther, ""
 }
 
+// isLinkPreview 判断 UA 是不是聊天 / 社交软件的链接预览抓取器（与 classifyScanUA 同一张表、同一先后）。
+// 订阅拉取命中即拒收：预览抓取器从来不需要订阅内容。UA 可伪造，伪装成预览只会让自己拉不到，不会误伤正常客户端；
+// 真有客户端 UA 撞上片段，后台把它加进 UA 放行名单即可豁免。
+func isLinkPreview(ua string) bool {
+	k, _ := classifyScanUA(ua)
+	return k == uaPreview
+}
+
 // scriptName 给脚本类 UA 一个可读的工具名：取 UA 开头的产品名（curl/8.5.0 → curl），取不到用命中的片段。
 func scriptName(needle, low string) string {
 	head := low

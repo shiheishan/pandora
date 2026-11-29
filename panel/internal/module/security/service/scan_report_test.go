@@ -56,7 +56,7 @@ func TestScanReportPreviewAndScript(t *testing.T) {
 		t.Fatalf("链接预览同一令牌同一平台短窗口只报一次，得到 %d 条", len(got))
 	}
 	a := got[0]
-	for _, want := range []string{"链接预览", "钉钉", "已放行", "ke***@example.com", "198.51.100.1", "DingTalkBot", "2026-"} {
+	for _, want := range []string{"链接预览", "钉钉", "ke***@example.com", "198.51.100.1", "DingTalkBot", "已拒绝", "2026-"} {
 		if !strings.Contains(a.Title+a.Detail+a.Server, want) && want != "2026-" {
 			t.Fatalf("缺 %q: %+v", want, a)
 		}
@@ -65,7 +65,7 @@ func TestScanReportPreviewAndScript(t *testing.T) {
 		t.Fatalf("不能带令牌或完整邮箱: %s", a.Detail)
 	}
 	got = scanProbe(t, true, ModeEnforce, "198.51.100.1", "curl/8.5.0", goodToken)
-	if len(got) != 1 || got[0].Server != "订阅扫描" || !strings.Contains(got[0].Detail, "curl/8.5.0") {
+	if len(got) != 1 || got[0].Server != "订阅扫描" || !strings.Contains(got[0].Detail, "curl/8.5.0") || !strings.Contains(got[0].Detail, "已放行") {
 		t.Fatalf("脚本拉订阅应出「订阅扫描」: %+v", got)
 	}
 }
@@ -96,5 +96,36 @@ func TestScanReportSkips(t *testing.T) {
 		if len(got) != 0 {
 			t.Fatalf("%s：不该出预警，得到 %+v", c.name, got)
 		}
+	}
+}
+
+// 链接预览带令牌拉订阅直接拒收（2026-11-29 用户定「拒绝 + 预警」）；脚本、常规客户端、没带令牌、UA 放行名单都不受影响；监控模式只记不拦。
+func TestCheckRejectsLinkPreview(t *testing.T) {
+	ctx := context.Background()
+	s, _, _, _ := blockReportService(t, true, ModeEnforce)
+	cases := []struct {
+		ua, token, want string
+	}{
+		{"TelegramBot (like TwitterBot)", goodToken, DecisionBlock},
+		{"DingTalkBot-LinkService/1.0", goodToken, DecisionBlock},
+		{"curl/8.5.0", goodToken, DecisionPass},
+		{"clash-verge/v2.0.0", goodToken, DecisionPass},
+		{"TelegramBot (like TwitterBot)", "", DecisionPass},
+	}
+	for _, c := range cases {
+		if got := s.Check(ctx, ScopeSubscription, "198.51.100.7", c.ua, c.token); got != c.want {
+			t.Fatalf("%q 令牌=%q：得到 %s，想要 %s", c.ua, c.token, got, c.want)
+		}
+	}
+	if got := s.Check(ctx, ScopeSite, "198.51.100.7", "TelegramBot (like TwitterBot)", goodToken); got != DecisionPass {
+		t.Fatalf("只管订阅范围，网站入口不拦: %s", got)
+	}
+	allow := newTestService(ModeEnforce, 0, nil, rule(KindUA, ActionAllow, ScopeAll, "telegrambot"))
+	if got := allow.Check(ctx, ScopeSubscription, "198.51.100.7", "TelegramBot (like TwitterBot)", goodToken); got != DecisionPass {
+		t.Fatalf("UA 放行名单应能豁免: %s", got)
+	}
+	mon, _, _, _ := blockReportService(t, true, ModeMonitor)
+	if got := mon.Check(ctx, ScopeSubscription, "198.51.100.7", "TelegramBot (like TwitterBot)", goodToken); got != DecisionPass {
+		t.Fatalf("监控模式只记不拦: %s", got)
 	}
 }

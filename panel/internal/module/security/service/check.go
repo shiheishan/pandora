@@ -138,6 +138,8 @@ func (s *Service) Check(ctx context.Context, scope, ip, userAgent, token string)
 			reason = ReasonAutoBan
 		case !uaTrusted && containsAny(ua, sr.uaDeny):
 			reason = ReasonUADeny
+		case scope == ScopeSubscription && hash != "" && !uaTrusted && isLinkPreview(ua):
+			reason = ReasonLinkPreview
 		}
 		if reason == "" && s.class != nil && addr.IsValid() && (pol.blockDC || pol.blockScanner) {
 			reason, detail = s.classReason(ctx, pol, lc)
