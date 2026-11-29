@@ -125,7 +125,7 @@ func (s *Service) ResolveDoH(ctx context.Context, req DoHRequest) ([]byte, error
 	if s.dohDenied.has(req.Token) {
 		return nil, ErrPullDenied
 	}
-	auth, err := s.authenticate(ctx, d, req.Prefix, req.Token, render.UAFamily(reqmeta.From(ctx).UserAgent))
+	auth, err := s.authenticate(ctx, d, req.Prefix, req.Token, render.UAFamily(reqmeta.From(ctx).UserAgent), FetchViaDoH)
 	if err != nil {
 		if auth.gone {
 			s.dohDenied.add(req.Token)

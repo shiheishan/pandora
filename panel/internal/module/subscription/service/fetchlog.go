@@ -28,6 +28,10 @@ const (
 	FetchRevoked = "revoked"
 )
 
+// FetchViaDoH 写在拉取日志 format 列：这一行是私有 DoH 的认证失败，不是订阅拉取（迁移 00177）。
+// DoH 与拉取共用认证与留痕，不标出来就分不清（11-29 两次因此误判空 UA 拒收）。拉取的这几种失败行 format 为空。
+const FetchViaDoH render.Format = "doh"
+
 const (
 	// FetchLogRetention 是拉取日志的保留期（库函数 purge_subscription_fetch_log 也守着这个下限）。
 	FetchLogRetention = 31 * 24 * time.Hour
@@ -143,7 +147,8 @@ func (s *Service) recordFetch(ctx context.Context, d *Delivery, e fetchEntry) er
 // recordUnauthenticated 记一次未认证失败（前缀或令牌不对、凭据失效、订阅已停用、主人停用）。
 // 这类请求几乎全是扫描器：按来源（IP 的 HMAC）采样落库，其余只计数；窗口切换时把上一窗口没落库的次数打一条汇总日志。
 // 采样状态放在进程内：部署是单实例，采样只为削减扫描带来的写入，不需要跨进程精确，也不给扫描流量再加一次 Redis 往返。
-func (s *Service) recordUnauthenticated(ctx context.Context, d *Delivery, family string) {
+// via 是请求入口：拉取传空，私有 DoH 传 FetchViaDoH。
+func (s *Service) recordUnauthenticated(ctx context.Context, d *Delivery, family string, via render.Format) {
 	source := ""
 	if ip := reqmeta.From(ctx).IP; ip != "" {
 		source = string(d.Hasher.HMAC(crypto.InfoHMACSubAudit, []byte(ip)))
@@ -153,13 +158,13 @@ func (s *Service) recordUnauthenticated(ctx context.Context, d *Delivery, family
 		plog.From(ctx).Warn("订阅未认证失败超出采样额度，上一窗口未落库", zap.Int64("dropped", dropped))
 	}
 	if admit {
-		s.logFetch(ctx, d, fetchEntry{result: FetchNotFound, family: family})
+		s.logFetch(ctx, d, fetchEntry{result: FetchNotFound, family: family, format: via})
 	}
 }
 
 // recordRevoked 记一条旧链接被拉取：凭据已吊销且过了宽限期。带上凭据与订阅，归因到是谁的旧链接；
 // 同一个（凭据，来源）每小时只记一次，全局每小时有上限，旧链接被扫描器刷不满日志。对外响应不变（调用方仍回拒绝）。
-func (s *Service) recordRevoked(ctx context.Context, d *Delivery, row repo.PullRow, family string) {
+func (s *Service) recordRevoked(ctx context.Context, d *Delivery, row repo.PullRow, family string, via render.Format) {
 	key := row.CredentialID.String()
 	if ip := reqmeta.From(ctx).IP; ip != "" {
 		key += "|" + string(d.Hasher.HMAC(crypto.InfoHMACSubAudit, []byte(ip)))
@@ -169,7 +174,7 @@ func (s *Service) recordRevoked(ctx context.Context, d *Delivery, row repo.PullR
 		plog.From(ctx).Warn("旧链接拉取超出采样额度，上一窗口未落库", zap.Int64("dropped", dropped))
 	}
 	if admit {
-		s.logFetch(ctx, d, fetchEntry{credID: &row.CredentialID, subID: &row.SubscriptionID, result: FetchRevoked, family: family})
+		s.logFetch(ctx, d, fetchEntry{credID: &row.CredentialID, subID: &row.SubscriptionID, result: FetchRevoked, family: family, format: via})
 	}
 }
 

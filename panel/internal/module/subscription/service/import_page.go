@@ -46,7 +46,7 @@ func (s *Service) ImportPage(ctx context.Context, req ImportRequest) (ImportView
 	if err != nil {
 		return ImportView{}, err
 	}
-	auth, err := s.authenticate(ctx, d, req.Prefix, req.Token, "browser")
+	auth, err := s.authenticate(ctx, d, req.Prefix, req.Token, "browser", "")
 	if err != nil {
 		return ImportView{}, err
 	}

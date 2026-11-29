@@ -39,7 +39,7 @@ paths:
 - 订阅拉取、带令牌、不在 IP / 令牌放行名单：UA 为空（去空白后）判 `empty_ua`；UA 命中聊天 / 社交软件链接预览表（`ua_kind.go` 的 `previewUAs`：微信、QQ、钉钉、飞书、Telegram 等）且不在 UA 放行名单判 `link_preview`。两者都在名单类之后、来源网络之前，enforce 下回伪装 404，监控模式只记「本应拦」；只写一条拦截事件，**不出告警、不发 Telegram、不进拦截报告、不进自动临时封禁**。`simulate.go` 同口径（有账号的拉取行）。
 - 脚本 / 命令行 / 爬虫 UA（`scriptUAs`）照常放行，只记一条观察事件 `script_ua`（detail 写工具名），不预警。
 - 识别顺序：预览表 → 真客户端表（`clientUAs`，带 okhttp / java 库名也不算脚本）→ 脚本表；浏览器与没见过的 UA 不记。UA 可伪造：伪装成预览或空 UA 只会让自己拉不到，所以可以拒收。新增平台只改 `previewUAs`，片段要够长，别用 `signal`、`zoom` 这类短词。
-- 11-29 查过：近 7 天订阅拉取里空 UA 没有一次成功（全是已吊销 / 不存在 / 出错）；拉取日志不记 DoH 的成功请求，但 DoH 认证失败（已吊销、不存在）与拉取同一条路径、也落拉取日志，`ua_family` 看不出来源，要按 `request_id` 对 serve.log 的路由（`/:prefix/:token/dns-query`）区分；评估 UA 类拒收的影响要另看 serve.log 里 `dns-query` 路由的状态码。守卫 `ua_kind_test.go`。
+- 11-29 查过：近 7 天订阅拉取里空 UA 没有一次成功（全是已吊销 / 不存在 / 出错）；拉取日志不记 DoH 的成功请求，DoH 认证失败（已吊销、不存在）与拉取同一条路径、也落拉取日志，自迁移 00177 起这些行 `format = 'doh'`（拉取的失败行 format 为空），更早的行仍要按 `request_id` 对 serve.log 的路由（`/:prefix/:token/dns-query`）区分；评估 UA 类拒收的影响要另看 serve.log 里 `dns-query` 路由的状态码。守卫 `ua_kind_test.go`。
 
 ## 防御中心：拦截记录标账号、访问日志「被拦截」分段（2026-11-13，迁移 00152；用户「拦截/告警/谁被封」「先做 1 和 2」）
 - 拦截记录（`GET guard/events`、IP 画像里的事件）每行多 `user_id`（可空）与 `email`：`service/event_owners.go` 的 `fillOwners` 按令牌哈希经 `BlockedSubs.TokenOwners`（subscription 的 `TokenOwners`，含已吊销的凭据，一条 SQL 走 `token_hash` 唯一索引）认主人，再经 `UserDirectory.Emails` 补邮箱；一页最多两条 SQL，尽力而为，读失败只记 Warn。前端 `guard/ScopeView.tsx` 的「账号」列链到 `#/security/todo/trace?account=`，认不出照旧显示令牌指纹。

@@ -141,6 +141,15 @@ func TestResolveDoHDeniedCache(t *testing.T) {
 	if err := ask(); !errors.Is(err, ErrPullDenied) {
 		t.Fatalf("吊销后应拒绝: %v", err)
 	}
+	// DoH 的认证失败行写 format='doh'，和订阅拉取的失败行（format 为空）分得开
+	if n := countRows(t, de.env, ctx, `SELECT count(*) FROM subscription_fetch_log WHERE subscription_id = ? AND result = ? AND format = ?`,
+		sub.ID, FetchRevoked, string(FetchViaDoH)); n != 1 {
+		t.Fatalf("吊销后的 DoH 拒绝应记一行 format=doh 的 revoked，得到 %d", n)
+	}
+	if n := countRows(t, de.env, ctx, `SELECT count(*) FROM subscription_fetch_log WHERE subscription_id IS NULL AND result = ? AND format = ?`,
+		FetchNotFound, string(FetchViaDoH)); n != 1 {
+		t.Fatalf("主人停用时的 DoH 拒绝应记一行 format=doh 的 not_found，得到 %d", n)
+	}
 	// 只为证明第二次没查库：把凭据改回有效（产品里不会发生），缓存期内 DoH 仍拒绝，订阅拉取照常现查
 	de.exec(t, ctx, `UPDATE subscription_credentials SET status = 'active', revoked_at = NULL, revoked_reason = NULL WHERE subscription_id = ?`, sub.ID)
 	if err := ask(); !errors.Is(err, ErrPullDenied) {

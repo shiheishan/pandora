@@ -83,7 +83,7 @@ func (s *Service) Pull(ctx context.Context, req PullRequest) (PullResult, error)
 	ua := reqmeta.From(ctx).UserAgent
 	family := render.UAFamily(ua)
 	format := render.DetectFormat(ua, req.Target)
-	auth, err := s.authenticate(ctx, d, req.Prefix, req.Token, family)
+	auth, err := s.authenticate(ctx, d, req.Prefix, req.Token, family, "")
 	if err != nil {
 		return PullResult{}, err
 	}
@@ -250,8 +250,8 @@ type pullAuth struct {
 
 // authenticate 是订阅拉取与私有 DoH 共用的认证：前缀、令牌、凭据、订阅状态、主人账号。
 // 任何一步不过都回 ErrPullDenied，并已按来源采样记过日志；认证本身不缓存（私有 DoH 另把回不来的拒绝缓存几分钟，见 doh_denied.go）。
-// 拒绝时返回的 pullAuth 只有 gone 有意义。
-func (s *Service) authenticate(ctx context.Context, d *Delivery, prefix, rawToken, family string) (pullAuth, error) {
+// 拒绝时返回的 pullAuth 只有 gone 有意义。via 写进失败日志的 format 列：拉取与导入页传空，私有 DoH 传 FetchViaDoH。
+func (s *Service) authenticate(ctx context.Context, d *Delivery, prefix, rawToken, family string, via render.Format) (pullAuth, error) {
 	token := rawToken
 	for _, ext := range tokenExts {
 		token = strings.TrimSuffix(token, ext)
@@ -261,7 +261,7 @@ func (s *Service) authenticate(ctx context.Context, d *Delivery, prefix, rawToke
 		return pullAuth{}, err
 	}
 	if !ok || len(token) < minTokenLen {
-		s.recordUnauthenticated(ctx, d, family)
+		s.recordUnauthenticated(ctx, d, family, via)
 		return pullAuth{}, ErrPullDenied
 	}
 	sum := sha256.Sum256([]byte(token))
@@ -289,9 +289,9 @@ func (s *Service) authenticate(ctx context.Context, d *Delivery, prefix, rawToke
 	if verdict == pullDenied {
 		if found && row.CredentialStatus == credRevoked {
 			// 重置过的旧链接过了宽限期仍在被拉：归到凭据上，查是谁的旧链接、从哪来；对外与不存在的链接一样
-			s.recordRevoked(ctx, d, row, family)
+			s.recordRevoked(ctx, d, row, family, via)
 		} else {
-			s.recordUnauthenticated(ctx, d, family)
+			s.recordUnauthenticated(ctx, d, family, via)
 		}
 		inGrace := row.GraceUntil != nil && row.GraceUntil.After(now)
 		return pullAuth{gone: !found || (row.CredentialStatus == credRevoked && !inGrace)}, ErrPullDenied
@@ -303,7 +303,7 @@ func (s *Service) authenticate(ctx context.Context, d *Delivery, prefix, rawToke
 		return pullAuth{}, err
 	}
 	if owner.Status != ownerActive {
-		s.recordUnauthenticated(ctx, d, family)
+		s.recordUnauthenticated(ctx, d, family, via)
 		return pullAuth{}, ErrPullDenied
 	}
 	return pullAuth{row: row, owner: owner, verdict: verdict, token: token}, nil

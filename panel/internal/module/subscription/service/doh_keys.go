@@ -250,7 +250,7 @@ func (s *Service) resolveKeyDoH(ctx context.Context, d *Delivery, req DoHRequest
 		}
 	}
 	if !ok || !found || row.Status != "active" {
-		s.recordUnauthenticated(ctx, d, family)
+		s.recordUnauthenticated(ctx, d, family, FetchViaDoH)
 		return nil, ErrPullDenied
 	}
 	if len(req.Msg) == 0 || len(req.Msg) > dohMaxMsg {
