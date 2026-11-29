@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-11-29 Antigravity 组排除香港节点（用户「我们的筛选反重力的节点不能有香港啊，排除香港就行了」），已上线
+- 改法：Antigravity 组与 Claude 组共用同一批候选（`claudeCandidates`：排除信息节点和国家代码为 HK 的节点，链式按落地国家）；只剩香港时规则严格 `REJECT`、不出组。覆盖 Clash Meta/Premium/Stash、Surge、Surfboard、sing-box（sing-box 规则改按候选判断，不再按有无节点）。规则 `subscription-render-templates.md` 同步。
+- 提交 `d6fb5f543`；门禁 subscription 全包 PASS 727 / FAIL 0、lint、deadcode、gitleaks 过；新用例 `TestAntigravityExcludesHongKong` 改回旧写法确认 6 个格式全红。
+- 上线：二进制 `46e2acdb6f039f20`，DEPLOY_OK，无迁移；巡检 PASS 18 / FAIL 0，真实 clash.meta 订阅里 Antigravity 成员 45 个、香港 0 个、与 Claude 组一致（巡检脚本已加这一项）。回滚：`pandora.prev` = `25b559eaa`（`6b36c50d48be79c9`）。
+- 未验证：客户端里实际用 Antigravity 走非香港出口的体验未测。
+
 ## 2026-11-29 私有 DoH 认证失败在拉取日志标 format=doh（用户「doh你也做一下」「一起发布」），已上线
 - 起因：DoH 与订阅拉取共用认证与失败留痕，拉取日志分不出 DoH 行，当天两次把 DoH 的认证失败误判成空 UA 拉取。实现：迁移 00177 放宽 `subscription_fetch_log_format_check` 加 `doh`；订阅令牌与站点级密钥两条 DoH 通道的失败行写 `format='doh'`（`FetchViaDoH`），拉取与导入页的失败行仍为空。提交 `25b559eaa`；门禁（subscription 全包 + migrations 真库）PASS 719 / FAIL 0 / SKIP 0，lint、deadcode、gitleaks 过；新断言改回空标记确认变红。
 - 上线：同批带上 `c05c6f10e`（Antigravity 独立分流，另一会话已于 17:08 先行部署，二进制 `4d1c0a73d99de4c6`）。本次二进制 `6b36c50d48be79c9`，库 176→177，升级前备份 `/var/backups/pandora/pre-upgrade-20261129-171350.dump`，DEPLOY_OK。回滚：`pandora.prev` = `4d1c0a73d99de4c6`（`c05c6f10e`）；00177 Down 以 NOT VALID 还原旧 CHECK（已写的 doh 行删不掉），旧程序不写 doh，可不回滚库。
