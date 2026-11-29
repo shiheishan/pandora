@@ -35,10 +35,11 @@ paths:
 - 没接 `UseBlockedSubs` 时开关打开也不出（可选端口，不进 MissingPorts）。守卫 `service/block_report_test.go`（只报一次、关着 / 只记录 / 令牌无效 / 没被拦都不报、一趟只查 10 个、结论分档、正文不带令牌与完整邮箱）。
 
 ## 防御中心：订阅链接预览与空 UA 拒收（2026-11-26 起做预警，2026-11-29 用户改「只拦截、只记录，不进告警不发 TG」）
-- 订阅范围、带令牌、不在 IP / 令牌放行名单：UA 为空（去空白后）判 `empty_ua`；UA 命中聊天 / 社交软件链接预览表（`ua_kind.go` 的 `previewUAs`：微信、QQ、钉钉、飞书、Telegram 等）且不在 UA 放行名单判 `link_preview`。两者都在名单类之后、来源网络之前，enforce 下回伪装 404，监控模式只记「本应拦」；只写一条拦截事件，**不出告警、不发 Telegram、不进拦截报告、不进自动临时封禁**。`simulate.go` 同口径（有账号的拉取行）。
+- 只对订阅拉取路由（`/:prefix/:token` 与旧地址兼容）生效：handler 调 `CheckPull`；私有 DoH 调 `Check`，不看下面三条（DoH 客户端多不带 UA，5d85a81e6 曾因此误拦 DoH 约 15 分钟）。守卫里新加按 UA 判的原因，先确认订阅范围下的全部路由。
+- 订阅拉取、带令牌、不在 IP / 令牌放行名单：UA 为空（去空白后）判 `empty_ua`；UA 命中聊天 / 社交软件链接预览表（`ua_kind.go` 的 `previewUAs`：微信、QQ、钉钉、飞书、Telegram 等）且不在 UA 放行名单判 `link_preview`。两者都在名单类之后、来源网络之前，enforce 下回伪装 404，监控模式只记「本应拦」；只写一条拦截事件，**不出告警、不发 Telegram、不进拦截报告、不进自动临时封禁**。`simulate.go` 同口径（有账号的拉取行）。
 - 脚本 / 命令行 / 爬虫 UA（`scriptUAs`）照常放行，只记一条观察事件 `script_ua`（detail 写工具名），不预警。
 - 识别顺序：预览表 → 真客户端表（`clientUAs`，带 okhttp / java 库名也不算脚本）→ 脚本表；浏览器与没见过的 UA 不记。UA 可伪造：伪装成预览或空 UA 只会让自己拉不到，所以可以拒收。新增平台只改 `previewUAs`，片段要够长，别用 `signal`、`zoom` 这类短词。
-- 11-29 上线前查过：近 7 天空 UA 的拉取没有一次成功（全是已吊销 / 不存在 / 出错），拒收不影响在用客户端。守卫 `ua_kind_test.go`。
+- 11-29 查过：近 7 天订阅拉取里空 UA 没有一次成功（全是已吊销 / 不存在 / 出错）；拉取日志不含 DoH，评估 UA 类拒收的影响要另看 serve.log 里 `dns-query` 路由的状态码。守卫 `ua_kind_test.go`。
 
 ## 防御中心：拦截记录标账号、访问日志「被拦截」分段（2026-11-13，迁移 00152；用户「拦截/告警/谁被封」「先做 1 和 2」）
 - 拦截记录（`GET guard/events`、IP 画像里的事件）每行多 `user_id`（可空）与 `email`：`service/event_owners.go` 的 `fillOwners` 按令牌哈希经 `BlockedSubs.TokenOwners`（subscription 的 `TokenOwners`，含已吊销的凭据，一条 SQL 走 `token_hash` 唯一索引）认主人，再经 `UserDirectory.Emails` 补邮箱；一页最多两条 SQL，尽力而为，读失败只记 Warn。前端 `guard/ScopeView.tsx` 的「账号」列链到 `#/security/todo/trace?account=`，认不出照旧显示令牌指纹。

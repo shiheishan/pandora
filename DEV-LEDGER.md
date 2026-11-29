@@ -8,6 +8,11 @@
 
 ---
 
+## 2026-11-29 空 UA / 链接预览拒收只对订阅拉取生效，修私有 DoH 误拦（用户「修好并发布」），已上线
+- 实现：守卫新增 `CheckPull`（拉取与旧地址兼容路由用），空 UA、链接预览、脚本观察只在它里面判；私有 DoH 仍走 `Check`。测试补 DoH 空 UA / 预览 / 脚本 UA 放行且不记事件，改回旧条件确认变红。提交 `6ea9589bc`，门禁（security、subscription、app）PASS 1034 / FAIL 0 / SKIP 1，lint、deadcode 过。
+- 上线：二进制 `a79b51ae06adef8f`，库 176 无迁移。deploy.sh 正式部署时 SSH 中途断开；只读核对程序哈希、`configure-app-role.sql` / `bootstrap.sh` 与包内哈希一致、服务 active、readyz 200、14:52 后 serve / worker 日志 error 0，判部署完整。回滚：`pandora.prev` = `3abea8dda52dcdb2`（`09bc92db8`）。
+- 验证：部署后两分钟 DoH 404 占比 0.9%、0%（回滚前事故时 75%～93%，平时 0.2%～4%）。未验证：还没有真实拉取空 UA / `link_preview` 事件；Telegram 预览 UA 没用真实链接打过。
+
 ## 2026-11-29 订阅链接预览与空 UA 只拒收记录，去掉订阅扫描预警（用户「空UA不做提醒先，只记录拦截」「链接预览的提醒都记录，不进入告警也不发tg」），已上线
 - 决定：链接预览（微信、QQ、Telegram 等）与空 UA 带令牌拉订阅一律拒收（伪装 404），只记一条拦截事件，不进告警中心、不发 Telegram；脚本类放行、只记观察。`block_report` 关回去（用户只要这类识别，不要拦截报告推送）。理由（用户）：这些都是正常现象，只需拦住平台读取。
 - 实现：`check.go` 加 `empty_ua` / `link_preview` 两条拒收原因与 `script_ua` 观察，删 `scan_report.go`；`simulate.go` 同口径；后台原因文案三条。提交 `5d85a81e6`，门禁 PASS 264 / FAIL 0 / SKIP 1，lint、deadcode、前端 typecheck 与 vitest 过。
