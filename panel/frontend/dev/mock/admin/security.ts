@@ -1335,7 +1335,8 @@ const switches: Switch[] = [
   { code: 'auth.registration', enabled: true, reason: null },
   { code: 'billing.checkout', enabled: true, reason: null },
   { code: 'marketing.giftcard.redeem', enabled: true, reason: null },
-  { code: 'notify.defense_telegram', enabled: true, reason: null },
+  // 00171：种成关（原因与迁移同文）
+  { code: 'notify.defense_telegram', enabled: false, reason: '缺省关闭，管理员确认后在后台打开' },
   { code: 'notify.email', enabled: true, reason: null },
   { code: 'release.security.insider_group', enabled: false, reason: '上线验收后打开' },
   { code: 'admin.writes', enabled: true, reason: null },
