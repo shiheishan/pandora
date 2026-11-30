@@ -479,6 +479,7 @@ export const globalRouting: { outbounds: Array<{ tag: string; type: string; sett
   outbounds: [
     { tag: 'US-LAX-01', type: 'socks', settings: { server: 'us1.example.test', server_port: 1080, username: 'demo', password: 'demo-pass' } },
     { tag: 'HK-RELAY', type: 'shadowsocks', settings: { server: 'hk-relay.example.test', server_port: 8388 } },
+    { tag: 'IP-B', type: 'direct', settings: { send_through: '203.0.113.20' } },
   ],
   routes: [
     { priority: 10, matcher: { domain_suffix: ['doubleclick.net', 'googlesyndication.com'] }, outbound_tag: 'block', enabled: true, note: '广告' },

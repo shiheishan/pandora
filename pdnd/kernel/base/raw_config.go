@@ -61,11 +61,11 @@ func StringList(v any) ([]string, error) {
 	}
 }
 
-// IsConfigEnvelopeKey 报告键是不是面板配置文档里节点编排层的公共键（入站端口、协议摘要标记、
+// IsConfigEnvelopeKey 报告键是不是面板配置文档里节点编排层的公共键（入站端口与监听地址、协议摘要标记、
 // 分流），而不是协议参数。按白名单严格校验参数的适配器（fless、fraw）用它放行这些键。
 func IsConfigEnvelopeKey(key string) bool {
 	switch key {
-	case "server_port", "protocol", "outbounds", "routes", "final", "rule_sets", "speed_limit_kbps":
+	case "server_port", "listen_ip", "protocol", "outbounds", "routes", "final", "rule_sets", "speed_limit_kbps":
 		return true
 	}
 	return false

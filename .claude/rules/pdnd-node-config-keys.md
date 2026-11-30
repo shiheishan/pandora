@@ -15,8 +15,9 @@ paths:
 
 | 键 | 类型 | 说明 |
 |---|---|---|
-| `server_port` | 整数 1–65535，必填 | 入站端口。监听地址固定为全部地址（不读 listen_ip）。 |
-| `outbounds` | 数组，可选 | 每项 `tag`、`type`（字符串，必填）、`settings`（对象，可选，按出站类型解析）。`type: group` 是出站组（批 3a，要节点报 `outbound_group_v1`）：settings 只认 `members`（1–16 个同份配置里的普通出站或 `direct`，不能是 block、不能是组）、`strategy`（`fallback` 默认 / `hash` 按用户号 rendezvous 固定）、`probe_url`（只收 http，默认 cp.cloudflare.com/generate_204）、`probe_interval_s`（5–600 整数，默认 30）；成员非法整表拒绝。 |
+| `server_port` | 整数 1–65535，必填 | 入站端口。 |
+| `listen_ip` | 字符串，可选 | 入站监听的本机 IP（批 3c，节点协议表单高级参数，所有协议通用）：IP 字面量，拒组播、带 zone；空、通配或缺省 = 全部地址。属入站键，改了重建入站；要节点报 `listen_ip_v1`，面板据此设门；面板另不收通配写法。 |
+| `outbounds` | 数组，可选 | 每项 `tag`、`type`（字符串，必填）、`settings`（对象，可选，按出站类型解析）。`type: group` 是出站组（批 3a，要节点报 `outbound_group_v1`）：settings 只认 `members`（1–16 个同份配置里的普通出站或 `direct`，不能是 block、不能是组）、`strategy`（`fallback` 默认 / `hash` 按用户号 rendezvous 固定）、`probe_url`（只收 http，默认 cp.cloudflare.com/generate_204）、`probe_interval_s`（5–600 整数，默认 30）；成员非法整表拒绝。任意非组、非拦截出站的 settings 可带 `send_through`（批 3c，源 IP，要节点报 `send_through_v1`，面板据此设门）：`direct` 出站的 socket 绑这个 IP，socks / http / shadowsocks 连上游那一跳从它发出；IP 字面量，拒通配、组播、带 zone，非法整表拒绝。 |
 | `routes` | 数组，可选 | 每项 `outbound`（必填，引用 outbounds 的 tag）、`matcher`（对象，可选）。匹配器键见 `pdnd/route/rule.go`；`app_protocol`（嗅探出的应用层协议，批 1d-1）要节点报 `sniff_v1`，面板据此设门。`audit`（正整数，可选，批 1e）是审计编号：命中这条规则的连接按（订阅, 编号）计次数，经 `audit_v1` 上报；负数整表拒绝。 |
 | `final` | 字符串，可选 | 没命中规则时走的出站。outbounds / routes / final 都不给 = 没配分流（直出）；给了空的 = 清空已有规则。 |
 | `chain` | 对象，可选 | 入口链式组（11-18）：`group_id`、`members:[{code}]`。节点端给每个用户对每个编号多派生一个别名凭据（`HMAC(用户UUID, "pandora-chain-v1\0组\0编号")` 成 UUID，面板 `render.ChainCredential` 同算法），别名与本人同 uid，认到别名的连接带 `ChainCode`；与 outbounds/routes 一样属分流键，成员增减只热换别名、不重建入站。路由 matcher 用 `chain_code`（正整数）。mieru 入口不支持。 |

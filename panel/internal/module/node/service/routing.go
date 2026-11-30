@@ -389,7 +389,7 @@ func validateRoutingInput(in *RoutingInput) (map[string]bool, error) {
 			return nil, errs.Invalid(map[string]string{"outbounds": fmt.Sprintf("第 %d 条出站的 tag 为 1 到 64 个字符", i+1)})
 		}
 		if !routingOutboundTypes[o.Type] {
-			return nil, errs.Invalid(map[string]string{"outbounds": fmt.Sprintf("第 %d 条出站的类型不支持：%s（节点端只支持 socks、http、shadowsocks、group）", i+1, o.Type)})
+			return nil, errs.Invalid(map[string]string{"outbounds": fmt.Sprintf("第 %d 条出站的类型不支持：%s（节点端只支持 socks、http、shadowsocks、direct、block、group）", i+1, o.Type)})
 		}
 		low := strings.ToLower(o.Tag)
 		if low == "direct" || low == "block" {
@@ -404,6 +404,9 @@ func validateRoutingInput(in *RoutingInput) (map[string]bool, error) {
 		settings, err := settingsObject(o.Settings)
 		if err != nil {
 			return nil, errs.Invalid(map[string]string{"outbounds": fmt.Sprintf("第 %d 条出站的 settings 必须是 JSON 对象", i+1)})
+		}
+		if settings, err = normalizeSendThrough(o.Tag, o.Type, settings); err != nil {
+			return nil, errs.Invalid(map[string]string{"outbounds": err.Error()})
 		}
 		if o.Type == outboundGroupType {
 			if settings, _, err = validateGroupSettings(o.Tag, settings); err != nil {

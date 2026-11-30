@@ -5,13 +5,14 @@
  */
 
 /** 界面上的出站种类；socks5 存成 type=socks，https 存成 type=http 加 tls=true */
-export type ProxyKind = 'socks5' | 'http' | 'https' | 'shadowsocks' | 'group'
+export type ProxyKind = 'socks5' | 'http' | 'https' | 'shadowsocks' | 'direct' | 'group'
 
 export const PROXY_KINDS: ReadonlyArray<readonly [ProxyKind, string]> = [
   ['socks5', 'SOCKS5'],
   ['http', 'HTTP'],
   ['https', 'HTTPS'],
   ['shadowsocks', 'Shadowsocks'],
+  ['direct', '直连'],
   ['group', '出站组'],
 ]
 
@@ -31,6 +32,9 @@ export interface ProxyForm {
 export const emptyProxyForm = (): ProxyForm => ({ server: '', port: '', username: '', password: '', sni: '', insecure: false })
 
 type Settings = Record<string, unknown>
+
+/** 出站 settings 里的源 IP 键（批 3c，见下方「源 IP」一节） */
+export const SEND_THROUGH = 'send_through'
 
 const isObject = (v: unknown): v is Settings => !!v && typeof v === 'object' && !Array.isArray(v)
 
@@ -53,6 +57,7 @@ export function proxyKindOf(type: string, settings: Settings | null): ProxyKind 
   if (type === 'socks') return 'socks5'
   if (type === 'shadowsocks') return 'shadowsocks'
   if (type === 'group') return 'group'
+  if (type === 'direct') return 'direct'
   if (type === 'http') return settings && (settings.tls === true || isObject(settings.tls)) ? 'https' : 'http'
   return null
 }
@@ -163,6 +168,8 @@ export function switchProxyKind(kind: ProxyKind, settingsText: string): { type: 
   if (kind === 'group') return { type: 'group', settings: JSON.stringify(Array.isArray(base.members) ? base : { members: [] }, null, 2) }
   if (Array.isArray(base.members)) return switchProxyKind(kind, '{}')
   if (kind === 'shadowsocks') return { type: 'shadowsocks', settings: JSON.stringify(base, null, 2) }
+  // 直连只认源 IP：代理的服务器、密码不带过去，免得存进去一堆用不上的键
+  if (kind === 'direct') return { type: 'direct', settings: JSON.stringify(typeof base[SEND_THROUGH] === 'string' ? { [SEND_THROUGH]: base[SEND_THROUGH] } : {}, null, 2) }
   const next = applyProxyForm(kind, kind === 'https' ? proxyFormFrom(base) : { ...proxyFormFrom(base), sni: '', insecure: false }, base)
   return { type: kind === 'socks5' ? 'socks' : 'http', settings: JSON.stringify(next, null, 2) }
 }
@@ -170,10 +177,56 @@ export function switchProxyKind(kind: ProxyKind, settingsText: string): { type: 
 /** 保存前的检查：socks / http 出站必须有服务器与合法端口（节点端读不到 server 会把整份配置当坏版本） */
 export function proxySettingsError(type: string, settings: Settings): string | null {
   if (type === 'group') return groupSettingsError(settings)
+  if (SEND_THROUGH in settings) {
+    const bad = sendThroughProblem(settings[SEND_THROUGH])
+    if (bad) return bad
+  }
   if (type !== 'socks' && type !== 'http') return null
   if (isObject(settings.tls)) return typeof settings.server === 'string' && settings.server.trim() ? null : '请填服务器地址'
   const kind = proxyKindOf(type, settings)!
   return proxyFormError(kind, proxyFormFrom(settings))
+}
+
+// ---------------------------------------------------------------------------
+// 源 IP（批 3c）：settings.send_through，直连出站的 socket 绑在它上面，代理 / SS 出站连上游那一跳从它发出。
+// 与 Go normalizeSendThrough、节点端 outbound.SendThrough 同口径：IP 字面量，不收通配、组播、带 zone，空 = 不绑
+// ---------------------------------------------------------------------------
+const SEND_IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/
+
+/** IPv6 规范写法（小写、压缩零段，IPv4 映射写成 ::ffff:xxxx:yyyy）；不是 IPv6 字面量返回 null */
+function canonicalIPv6(a: string): string | null {
+  if (!a.includes(':') || a.includes('%')) return null
+  try {
+    const h = new URL(`http://[${a}]/`).hostname
+    return h.length > 2 ? h.slice(1, -1) : null
+  } catch {
+    return null
+  }
+}
+
+/** 源 IP 的错误（没有就是 null）；空串与不带这个键一样，表示不绑 */
+export function sendThroughProblem(value: unknown): string | null {
+  if (typeof value !== 'string') return '源 IP 要填 IP 地址'
+  const a = value.trim()
+  if (!a) return null
+  const bad = '源 IP 不能是通配或组播地址（不绑就留空）'
+  if (SEND_IPV4.test(a)) {
+    const first = Number(a.split('.')[0])
+    return a === '0.0.0.0' || (first >= 224 && first <= 239) ? bad : null
+  }
+  const v6 = canonicalIPv6(a)
+  if (v6 === null) return '源 IP 要填本机的 IPv4 或 IPv6 地址'
+  // IPv4 映射地址按 IPv4 判（与 Go 的 Unmap 一致）
+  if (v6 === '::' || v6 === '::ffff:0:0' || /^ff[0-9a-f]{2}:/.test(v6) || /^::ffff:e[0-9a-f]{3}:/.test(v6)) return bad
+  return null
+}
+
+/** 改源 IP：去首尾空白，空的去掉这个键；别的键原样保留 */
+export function withSendThrough(settings: Settings, value: string): Settings {
+  const rest: Settings = { ...settings }
+  delete rest[SEND_THROUGH]
+  const v = value.trim()
+  return v ? { ...rest, [SEND_THROUGH]: v } : rest
 }
 
 // ---------------------------------------------------------------------------

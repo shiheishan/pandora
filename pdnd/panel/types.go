@@ -58,6 +58,14 @@ const FeatureSniff = "sniff_v1"
 // FeatureOutboundGroup 是 Hello 里「能跑 type=group 出站组（故障切换、按用户哈希）」的能力名（批 3a）。
 const FeatureOutboundGroup = "outbound_group_v1"
 
+// FeatureSendThrough 是 Hello 里「出站认 settings.send_through（绑源 IP）」的能力名（批 3c）。
+// 旧节点端不认这个键会照常从默认 IP 出，所以面板对用了它的节点设门。
+const FeatureSendThrough = "send_through_v1"
+
+// FeatureListenIP 是 Hello 里「认配置文档顶层 listen_ip（入站只听这个本机 IP）」的能力名（批 3c）。
+// 旧节点端非严格入站会忽略它、照旧监听全部地址，fless / fraw 这类严格入站会整份拒收，所以面板设门。
+const FeatureListenIP = "listen_ip_v1"
+
 // FeatureAudit 是 Hello / Welcome 里「能收发审计命中上报（AuditReport / AuditAck）、认 routes[].audit」的能力名（批 1e）。
 const FeatureAudit = "audit_v1"
 

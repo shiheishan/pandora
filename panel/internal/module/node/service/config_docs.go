@@ -172,6 +172,16 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 					continue
 				}
 			}
+			// 出站源 IP：旧节点端不认 send_through 会从默认 IP 出（不报错），同样要全部在线机器都报 send_through_v1
+			if !s.featureSupported(serverID, FeatureSendThrough) && docUsesSendThrough(d.JSON) {
+				skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeSendThroughUnsupportedMsg}
+				continue
+			}
+			// 监听 IP：旧节点端要么忽略（照旧听全部地址），要么严格入站整份拒收，同样设门
+			if !s.featureSupported(serverID, FeatureListenIP) && docUsesListenIP(d.JSON) {
+				skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeListenIPUnsupportedMsg}
+				continue
+			}
 			kept = append(kept, d)
 		}
 		out[serverID] = kept

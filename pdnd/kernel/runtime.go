@@ -86,11 +86,15 @@ func Build(cfg *core.Routing) (*Runtime, error) {
 				groupItems = append(groupItems, item)
 				continue
 			}
+			upstream, settings, err := upstreamDialer(item, dialer)
+			if err != nil {
+				return nil, fmt.Errorf("创建出站 %q: %w", item.Tag, err)
+			}
 			o, err := outbound.New(outbound.Options{
 				Tag:      item.Tag,
 				Type:     item.Type,
-				Settings: item.Settings,
-				Dialer:   dialer,
+				Settings: settings,
+				Dialer:   upstream,
 			})
 			if err != nil {
 				return nil, fmt.Errorf("创建出站 %q: %w", item.Tag, err)
@@ -127,6 +131,28 @@ func Build(cfg *core.Routing) (*Runtime, error) {
 	rt := &Runtime{engine: engine, outbound: set, groups: groups, groupOrder: groupOrder}
 	rt.startProbes()
 	return rt, nil
+}
+
+// upstreamDialer 给出站挑连上游用的拨号器（批 3c）：settings 带 send_through 时另建一个绑了该 IP 的直连，
+// 并把这个键从交给构造函数的 settings 里去掉（严格解析键的出站不认它）。direct 自己读这个键、原样交下去。
+func upstreamDialer(item core.Outbound, shared outbound.Dialer) (outbound.Dialer, map[string]any, error) {
+	if _, present := item.Settings[outbound.SendThroughKey]; !present || strings.EqualFold(strings.TrimSpace(item.Type), DirectTag) {
+		return shared, item.Settings, nil
+	}
+	source, err := outbound.SendThrough(item.Settings)
+	if err != nil {
+		return nil, nil, err
+	}
+	settings := make(map[string]any, len(item.Settings))
+	for k, v := range item.Settings {
+		if k != outbound.SendThroughKey {
+			settings[k] = v
+		}
+	}
+	if !source.IsValid() {
+		return shared, settings, nil
+	}
+	return outbound.NewBoundDirect(item.Tag+"-upstream", source), settings, nil
 }
 
 // buildGroups 解析全部 type=group 的出站；成员只能是普通出站（含内建 direct），组不能嵌套。

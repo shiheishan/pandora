@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { Button, Checkbox, Input, PasswordInput, Select, TextArea } from '../../../ui'
 import type { OutboundRow } from './logic'
 import css from './outbound.module.css'
-import { GROUP_STRATEGIES, PROXY_KINDS, applyProxyForm, groupMembersOf, splitGroupMembers, parseProxyLink, parseSettings, proxyFormFrom, proxyFormUsable, proxyKindOf, switchProxyKind, type ProxyForm, type ProxyKind } from './outboundProxy'
+import { GROUP_STRATEGIES, PROXY_KINDS, applyProxyForm, groupMembersOf, splitGroupMembers, parseProxyLink, parseSettings, proxyFormFrom, proxyFormUsable, proxyKindOf, sendThroughProblem, switchProxyKind, withSendThrough, SEND_THROUGH, type ProxyForm, type ProxyKind } from './outboundProxy'
 
 /**
- * 出站的填写区：标签 + 种类（SOCKS5 / HTTP / HTTPS / Shadowsocks）+ 服务器、端口、用户名、密码，
- * HTTPS 另有 SNI 与「跳过证书校验」；可以直接粘贴 socks5://用户:密码@主机:端口 一类的链接一键填好。
+ * 出站的填写区：标签 + 种类（SOCKS5 / HTTP / HTTPS / Shadowsocks / 直连 / 出站组）+ 服务器、端口、用户名、密码，
+ * HTTPS 另有 SNI 与「跳过证书校验」；直连只有「源 IP」，代理与 Shadowsocks 也可选填「源 IP」（连上游那一跳从它发出）；可以直接粘贴 socks5://用户:密码@主机:端口 一类的链接一键填好。
  * 数据仍是 OutboundRow（type + settings 文本），表单只是读写 settings 里节点端认的那几个键；
  * 别的键原样保留，要改它们或遇到表单表达不了的 settings（嵌套 tls、非法 JSON、Shadowsocks）用下面的 JSON 框。
  */
@@ -28,8 +28,12 @@ export function OutboundFields({
   const [jsonOpen, setJsonOpen] = useState(false)
   const settings = parseSettings(row.settings)
   const kind = proxyKindOf(row.type, settings)
-  const formKind: ProxyKind | null = kind && kind !== 'shadowsocks' && kind !== 'group' && proxyFormUsable(settings) ? kind : null
+  const formKind: ProxyKind | null = kind && kind !== 'shadowsocks' && kind !== 'direct' && kind !== 'group' && proxyFormUsable(settings) ? kind : null
   const form = formKind && settings ? proxyFormFrom(settings) : null
+  // 直连没有别的键，和代理表单一样把 JSON 收进「高级设置」
+  const structured = form !== null || kind === 'direct'
+  const sendThrough = settings && typeof settings[SEND_THROUGH] === 'string' ? settings[SEND_THROUGH] : ''
+  const showSendThrough = settings !== null && (structured || kind === 'shadowsocks')
 
   const edit = (patch: Partial<ProxyForm>) => {
     if (!formKind || !settings || !form) return
@@ -96,10 +100,27 @@ export function OutboundFields({
           )}
         </>
       )}
+      {showSendThrough && settings && (
+        <>
+          <Input
+            label="源 IP（选填）"
+            mono
+            value={sendThrough}
+            disabled={disabled}
+            error={sendThroughProblem(sendThrough) ?? undefined}
+            placeholder="留空用机器默认 IP，如 203.0.113.9"
+            onChange={(e) => onChange({ settings: JSON.stringify(withSendThrough(settings, e.target.value), null, 2) })}
+          />
+          <div className={css.note}>
+            {kind === 'direct' ? '从这台机器的指定 IP 直接连出去，多 IP 机器配合节点的「监听 IP」做到哪个 IP 进就从哪个 IP 出。' : '连这个上游时从这台机器的指定 IP 发出。'}
+            填了源 IP 的节点要求节点端支持，旧版本的服务器不会下发。
+          </div>
+        </>
+      )}
       {kind === 'group' && settings && <GroupFields settings={settings} disabled={disabled} onChange={(next) => onChange({ settings: JSON.stringify(next, null, 2) })} />}
-      {!form && kind !== 'shadowsocks' && kind !== 'group' && kind !== null && <div className={css.note}>这份 settings 里有表单管不了的设置（如自带证书的 tls），请直接改下面的 JSON。</div>}
+      {!structured && kind !== 'shadowsocks' && kind !== 'group' && kind !== null && <div className={css.note}>这份 settings 里有表单管不了的设置（如自带证书的 tls），请直接改下面的 JSON。</div>}
       {kind === null && <div className={css.note}>节点端不支持这种出站，保存会被拒绝。请删除这一条，或改成上面的类型。</div>}
-      {form ? (
+      {structured ? (
         <div className={css.json}>
           <Button size="xs" variant="ghost" onClick={() => setJsonOpen(!jsonOpen)} aria-expanded={jsonOpen}>
             {jsonOpen ? '收起高级设置（JSON）' : '高级设置（JSON）'}

@@ -4,6 +4,8 @@ import {
   emptyProxyForm,
   groupSettingsError,
   proxySettingsError,
+  sendThroughProblem,
+  withSendThrough,
   splitGroupMembers,
   outboundKindLabel,
   parseProxyLink,
@@ -178,5 +180,31 @@ describe('outbound group', () => {
     const back = switchProxyKind('socks5', '{"members":["hk"],"strategy":"hash"}')
     expect(back.type).toBe('socks')
     expect(JSON.parse(back.settings)).not.toHaveProperty('members')
+  })
+})
+
+describe('send_through（源 IP）', () => {
+  it('accepts unicast literals and rejects what the panel rejects', () => {
+    for (const ok of ['', '  ', '192.0.2.10', ' 203.0.113.9 ', '2001:db8::10', '::ffff:192.0.2.1']) expect(sendThroughProblem(ok), ok).toBeNull()
+    for (const bad of ['0.0.0.0', '::', '::ffff:0.0.0.0', '224.0.0.1', '239.1.2.3', 'ff02::1', '::ffff:224.0.0.1']) expect(sendThroughProblem(bad), bad).toMatch('通配或组播')
+    for (const bad of ['fe80::1%eth0', '192.0.2.10:443', 'node.example.test', '192.0.2.010', '[2001:db8::1]']) expect(sendThroughProblem(bad), bad).toMatch('IPv4 或 IPv6')
+    expect(sendThroughProblem(5)).toMatch('IP 地址')
+  })
+
+  it('direct kind keeps only the source IP and is checked on save', () => {
+    const sw = switchProxyKind('direct', '{"server":"proxy.example.test","server_port":1080,"send_through":"192.0.2.10"}')
+    expect(sw.type).toBe('direct')
+    expect(JSON.parse(sw.settings)).toEqual({ send_through: '192.0.2.10' })
+    expect(JSON.parse(switchProxyKind('direct', '{"members":["hk"]}').settings)).toEqual({})
+    expect(proxySettingsError('direct', { send_through: '0.0.0.0' })).toMatch('通配')
+    expect(proxySettingsError('shadowsocks', { send_through: 'x' })).toMatch('IPv4 或 IPv6')
+    expect(proxySettingsError('socks', { server: 'proxy.example.test', server_port: 1080, send_through: '192.0.2.10' })).toBeNull()
+    expect(groupSettingsError({ members: ['hk'], send_through: '192.0.2.10' })).toMatch('send_through')
+  })
+
+  it('edits only its own key', () => {
+    expect(withSendThrough({ server: 'a', send_through: '192.0.2.1' }, ' 192.0.2.2 ')).toEqual({ server: 'a', send_through: '192.0.2.2' })
+    expect(withSendThrough({ server: 'a', send_through: '192.0.2.1' }, '')).toEqual({ server: 'a' })
+    expect(applyProxyForm('socks5', { ...emptyProxyForm(), server: 'b', port: '1080' }, { send_through: '192.0.2.1' })).toMatchObject({ server: 'b', send_through: '192.0.2.1' })
   })
 })

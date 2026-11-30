@@ -4,7 +4,7 @@ import { Button, useToast } from '../../../ui'
 import { outboundToRow, routeToRow, rowsToOutbounds, rowsToRoutes, rulesUsing, type OutboundRow, type RuleRow } from './logic'
 import { AddRuleButton, RuleRows } from './NodeRouting'
 import { OutboundFields } from './OutboundFields'
-import { groupMembersOf, outboundKindLabel } from './outboundProxy'
+import { SEND_THROUGH, groupMembersOf, outboundKindLabel } from './outboundProxy'
 import css from './routing.module.css'
 import n from './nodes.module.css'
 import type { Outbound, Route } from './schemas'
@@ -92,6 +92,10 @@ export function ScopeRoutingEditor({
     try {
       const settings: unknown = JSON.parse(o.settings)
       if (o.type === 'group') return groupMembersOf(settings as Record<string, unknown>).join(' → ') || '—'
+      if (o.type === 'direct') {
+        const ip = (settings as Record<string, unknown>)[SEND_THROUGH]
+        return typeof ip === 'string' && ip ? `源 IP ${ip}` : '—'
+      }
       return outboundAddress(settings)
     } catch {
       return '—'

@@ -354,7 +354,7 @@ func TestMergeRoutingEmptyLayers(t *testing.T) {
 // 出站类型只放节点端注册表里有的：SOCKS5、HTTP（带 tls 即 HTTPS）、shadowsocks；
 // 其余（含面板以前放行、节点端没实现的）一律在保存时 422，不等到节点上报「不支持的出站类型」。
 func TestValidateRoutingInputOutboundTypes(t *testing.T) {
-	for _, typ := range []string{"socks", "http", "shadowsocks", "SOCKS", " http "} {
+	for _, typ := range []string{"socks", "http", "shadowsocks", "direct", "SOCKS", " http "} {
 		in := &RoutingInput{Outbounds: []RoutingOutbound{{Tag: "ok", Type: typ, Settings: json.RawMessage(`{}`)}}}
 		if _, err := validateRoutingInput(in); err != nil {
 			t.Fatalf("类型 %q 应放行：%v", typ, err)
