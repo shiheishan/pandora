@@ -594,6 +594,15 @@ func TestLegacyLinkSwitchSeededByXboardData(t *testing.T) {
 			seed:        `INSERT INTO user_legacy_passwords (user_id, algo, hash) VALUES ($1, 'bcrypt', '$2a$10$' || repeat('a', 53))`,
 			wantEnabled: true,
 		},
+		{
+			// 旧订单、旧口令都已清掉的迁入库：期初佣金只追加、不会被清，也要判成迁入过
+			name: "只有迁入的期初佣金：开",
+			seed: `WITH k AS (SELECT gen_random_uuid() AS id),
+			       t AS (INSERT INTO ledger_transactions (kind, source_type, source_id, actor_kind)
+			             SELECT 'commission_opening', 'commission_opening', k.id, 'system' FROM k RETURNING id, source_id)
+			       INSERT INTO commission_openings (id, user_id, amount, source, ledger_txn_id) SELECT t.source_id, $1, 10, 'xboard', t.id FROM t`,
+			wantEnabled: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			transaction, err := db.BeginTx(ctx, nil)
@@ -609,6 +618,11 @@ func TestLegacyLinkSwitchSeededByXboardData(t *testing.T) {
 				if _, err := transaction.ExecContext(ctx, "DELETE FROM "+table); err != nil {
 					t.Fatalf("清 %s: %v", table, err)
 				}
+			}
+			// commission_openings 只追加（触发器拒删），只能确认它本来就是空的
+			var openings int
+			if err := transaction.QueryRowContext(ctx, `SELECT count(*) FROM commission_openings`).Scan(&openings); err != nil || openings != 0 {
+				t.Fatalf("维护库的 commission_openings 应为空：%d 行，%v", openings, err)
 			}
 			if tc.seed != "" {
 				var userID string
