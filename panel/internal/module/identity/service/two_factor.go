@@ -158,7 +158,7 @@ func (s *Service) BeginTwoFactor(ctx context.Context) (TwoFactorSetup, error) {
 	}, nil
 }
 
-// EnableTwoFactor 用验证器上的第一个码确认开启，返回 10 个恢复码（明文只给这一次）。
+// EnableTwoFactor 用验证器上的第一个码确认开启，返回 10 个恢复码（明文只给这一次）；同时吊销本人其余会话、保留当前会话。
 func (s *Service) EnableTwoFactor(ctx context.Context, code string) ([]string, error) {
 	p, err := principal(ctx)
 	if err != nil {
@@ -192,6 +192,15 @@ func (s *Service) EnableTwoFactor(ctx context.Context, code string) ([]string, e
 		}
 		if !enabled {
 			return errTwoFactorNoPending
+		}
+		// 吊销其余会话、保留当前这条（同用户端改密）：开启前已被人拿到的会话不能长期绕开第二步，
+		// 它还能签快捷登录续出新会话。Redis 失败回 503，开启一起回滚。
+		revoker, err := s.needRevoker()
+		if err != nil {
+			return err
+		}
+		if err := revoker.RevokeUser(ctx, p.UserID, p.SessionID); err != nil {
+			return err
 		}
 		return s.writeAudit(ctx, auditsvc.Event{
 			Action: ActionTwoFactorEnabled, ResourceType: ResourceUser, ResourceID: &p.UserID,
