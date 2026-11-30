@@ -10,6 +10,20 @@ name: Panel deploy script contracts
 
 on:
   workflow_dispatch:
+  push:
+    # dependabot 的分支同时有 push 与 pull_request 两份 run，只留 PR 那份
+    branches-ignore: ["dependabot/**"]
+    paths:
+      - "panel/deploy/**"
+      - "panel/db/migrations/**"
+      # 备份链的桩测试用真的 pandora backup：备份工具的 Go 代码变了也要跑
+      - "panel/internal/pkg/dbbackup/**"
+      - "panel/internal/app/backup.go"
+      - ".github/workflows/panel-deploy.yml"
+      - ".github/actions/go-cache/**"
+      - "!**/*.md"
+      # RUNBOOK.md 在旧名检查的清单里，改它要跑
+      - "panel/deploy/RUNBOOK.md"
   pull_request:
     paths:
       - "panel/deploy/**"
@@ -18,6 +32,15 @@ on:
       - "panel/internal/pkg/dbbackup/**"
       - "panel/internal/app/backup.go"
       - ".github/workflows/panel-deploy.yml"
+      - ".github/actions/go-cache/**"
+      - "!**/*.md"
+      # RUNBOOK.md 在旧名检查的清单里，改它要跑
+      - "panel/deploy/RUNBOOK.md"
+
+# 同一分支或 PR 连续推送只跑最新一次；main 按提交分组，每个提交都完整跑完
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -28,7 +51,7 @@ defaults:
 
 jobs:
   deploy-mock-tests:
-    name: Deploy script mock tests
+    name: Deploy script mock tests and Redis hardening block on supported versions
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -42,13 +65,13 @@ jobs:
             install.sh install-lib.sh bootstrap.sh platform.sh build-release.sh render-nginx.sh
             public-base-url.sh admin-url.sh
             backup-postgres.sh verify-backup.sh restore-postgres.sh healthcheck.sh edge-tls.sh
-            update-cloudflare-realip.sh update-geoip.sh pg-revive.sh psql.sh get.sh
+            update-cloudflare-realip.sh pg-revive.sh psql.sh get.sh
           )
           tests=(
             install_mock_test.sh render-nginx_test.sh build-release_toolchain_mock_test.sh
             public-base-url_mock_test.sh redis-hardening_versions_docker_test.sh db-roles_pg18_test.sh
             backup-scripts_mock_test.sh backup-provenance_mock_test.sh edge-tls_mock_test.sh
-            cloudflare-realip_mock_test.sh healthcheck_mock_test.sh healthcheck-install_static_test.sh update-geoip_mock_test.sh
+            cloudflare-realip_mock_test.sh healthcheck_mock_test.sh healthcheck-install_static_test.sh
             tls-renew_static_test.sh logrotate-pandora_static_test.sh webdav-backup-hardening_mock_test.sh
             pg-revive_mock_test.sh get_mock_test.sh nginx-error-pages_real_test.sh
           )
@@ -82,7 +105,6 @@ jobs:
             backup-scripts_mock_test.sh
             edge-tls_mock_test.sh
             cloudflare-realip_mock_test.sh
-            update-geoip_mock_test.sh
             healthcheck-install_static_test.sh
             tls-renew_static_test.sh
             logrotate-pandora_static_test.sh
@@ -101,26 +123,10 @@ jobs:
             exit 1
           fi
           echo "deploy mock tests: ${#tests[@]} passed"
-
-  # install.sh 写进 Redis 配置的 pandora 块，在 Redis 6.0（Ubuntu 22.04）、7.0（Debian 12、Ubuntu 24.04）、
-  # 8.0（Debian 13）的官方镜像里真起一遍（要 Docker）。只在 GitHub 上跑：检查机没有 Docker，明说跳过
-  deploy-redis-versions:
-    name: Redis hardening block on supported versions
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        shell: bash
-        working-directory: panel/deploy
-    steps:
-      - uses: actions/checkout@v7
+      # install.sh 写进 Redis 配置的 pandora 块，在 Redis 6.0（Ubuntu 22.04）、7.0（Debian 12、Ubuntu 24.04）、
+      # 8.0（Debian 13）的官方镜像里真起一遍（要 Docker）。原先单独一个 job，与桩测试一样只要 checkout，并到这里省一台 runner。
       - name: Start each supported Redis with the pandora block
-        run: |
-          t=redis-hardening_versions_docker_test.sh
-          if [ "${GITHUB_ACTIONS:-}" != true ]; then
-            echo "不在 GitHub Actions 上，跳过 $t（GitHub 上必跑）"
-            exit 0
-          fi
-          bash "$t"
+        run: bash redis-hardening_versions_docker_test.sh
 
   # 真 PG18（apt.postgresql.org 的 postgresql-18，与 install.sh 装的同源）上走一遍安装器的数据库三步，
   # 再以运行角色起 production 的 pandora：证明迁移不需要超级用户、configure-app-role.sql 收敛后
@@ -133,9 +139,19 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: panel/go.mod
-          cache-dependency-path: panel/go.sum
+          cache: false
+      # 与面板其他非 race 构建共用（panel-newstack、panel-deploy、panel-smoke 同名）：同名缓存谁先跑完谁写，
+      # 所以这几个 job 一律用同一组参数编 pandora（CGO_ENABLED=0、不加 -trimpath，与 run-smoke-stack.sh 相同）
+      - uses: ./.github/actions/go-cache
+        with:
+          name: panel-build
+          files: |
+            panel/go.sum
+            pdnd/go.sum
       - name: Build pandora
         working-directory: panel
+        env:
+          CGO_ENABLED: "0"
         run: go build -mod=readonly -o "$RUNNER_TEMP/pandora" ./cmd/pandora
       - name: Install PostgreSQL 18 from apt.postgresql.org
         run: |
@@ -170,24 +186,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      # 检查机回放不认 if:、不设 GITHUB_ACTIONS：装包这步也先判断，免得在检查机上 apt 装 nginx
       - name: Install nginx from the distribution
         run: |
-          if [ "${GITHUB_ACTIONS:-}" != true ]; then
-            echo "不在 GitHub Actions 上，跳过装 nginx（GitHub 上必跑）"
-            exit 0
-          fi
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nginx
           nginx -v
       - name: Render the panel site and probe API paths with no backend
-        run: |
-          t=nginx-error-pages_real_test.sh
-          if [ "${GITHUB_ACTIONS:-}" != true ]; then
-            echo "不在 GitHub Actions 上，跳过 $t（GitHub 上必跑）"
-            exit 0
-          fi
-          sudo -n bash "$t"
+        run: sudo -n bash nginx-error-pages_real_test.sh
       - name: Print nginx diagnostics on failure
         if: failure()
         run: |
@@ -195,7 +200,7 @@ jobs:
           sudo tail -n 50 /var/log/nginx/error.log /var/log/nginx/pandora-error.log 2>/dev/null || true
 
   # 备份链的桩测试要 Linux root（deploy.env 与可执行文件按属主和 /proc/self/fd 绑定）。GitHub runner
-  # 有免密 sudo，在这里必跑；不在 GitHub Actions 上明说跳过，以 GitHub 的结论为准。
+  # 有免密 sudo，在这里必跑。
   deploy-root-mock-tests:
     name: Backup chain mock tests (root)
     runs-on: ubuntu-latest
@@ -208,18 +213,22 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: panel/go.mod
-          cache-dependency-path: panel/go.sum
+          cache: false
+      # 与面板其他非 race 构建共用（panel-newstack、panel-deploy、panel-smoke 同名）：同名缓存谁先跑完谁写，
+      # 所以这几个 job 一律用同一组参数编 pandora（CGO_ENABLED=0、不加 -trimpath，与 run-smoke-stack.sh 相同）
+      - uses: ./.github/actions/go-cache
+        with:
+          name: panel-build
+          files: |
+            panel/go.sum
+            pdnd/go.sum
       - name: Run the backup round trip and provenance checks (local seal, WebDAV upload, signed manifest) as root
         # 真跑 backup-postgres.sh → verify-backup.sh → restore-postgres.sh，封条与核验用真的 pandora backup，
         # WebDAV 上传的参数经包装脚本核对；三个脚本把 deploy.env 与可执行文件按属主和 /proc/self/fd 绑定，要 Linux root
         run: |
           t=backup-provenance_mock_test.sh
-          if [ "${GITHUB_ACTIONS:-}" != true ]; then
-            echo "不在 GitHub Actions 上，跳过 $t（GitHub 上必跑）"
-            exit 0
-          fi
           tool="$RUNNER_TEMP/pandora"
-          (cd .. && CGO_ENABLED=0 go build -trimpath -o "$tool" ./cmd/pandora)
+          (cd .. && CGO_ENABLED=0 go build -mod=readonly -o "$tool" ./cmd/pandora)
           if [ "$(id -u)" -eq 0 ]; then
             out="$(PANDORA_TEST_BACKUP_TOOL="$tool" bash "$t")"
           elif sudo -n true 2>/dev/null; then

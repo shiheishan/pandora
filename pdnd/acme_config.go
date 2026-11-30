@@ -1,3 +1,4 @@
+// pdnd 的 ACME 配置：证书自动申请与续期参数的解析与合法性校验（证书目录见 docs/node-certificates.md）。
 package main
 
 import (

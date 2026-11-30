@@ -4,7 +4,7 @@ Xboard 类代理订阅面板 + 自研节点端（Pandora NativeCore）。目标�
 
 **第一次搭面板，从 [上手教程](docs/quickstart.md) 开始**：买服务器、域名解析、放行端口、一条命令安装、配支付、加节点、建套餐，到测试用户买到套餐、连上节点，一步一步写好了。
 
-本文件是项目事实的唯一入口：架构、功能、构建、部署、验证状态、进度与路线图都在这里。AI 协作规则不在这里：根目录 [CLAUDE.md](CLAUDE.md) 是给 Claude Code 的全局约定，仓库公开、不写部署专属值的红线在它的「红线：仓库公开」一节；按目录生效的模块约定在 [.claude/rules/](.claude/rules/)，验证流程与 CI 说明在 [.agents/skills/verify/](.agents/skills/verify/SKILL.md)。
+本文件是项目事实的唯一入口：架构、功能、构建、部署、验证状态、进度与路线图都在这里。给 AI 编码代理（Amp）的协作规则不在这里：根目录 [AGENTS.md](AGENTS.md) 是全局约定，仓库公开、不写部署专属值的红线在它的「红线：仓库公开」一节；按目录生效的模块约定在 [.agents/rules/](.agents/rules/)，验证流程与 CI 说明在 [.agents/skills/verify/](.agents/skills/verify/SKILL.md)。
 
 ## 架构
 
@@ -86,22 +86,23 @@ panel/internal/
 | `panel/` | 面板：用户门户、管理后台、订阅分发、计费、节点编排、审计 |
 | `panel/cmd/pandora/` | 唯一的可执行入口 |
 | `panel/internal/pkg/`、`app/`、`module/` | 基础设施、子命令与装配、业务模块（见上文「模块与分层」） |
-| `panel/db/migrations/` | goose 迁移，按模块一个文件，嵌入 `pandora migrate`；数量与最大号以目录为准 |
-| `panel/tools/` | `depguardgen`（生成 depguard 规则）、`refactorcheck`（800 行守卫与纯挪动比对） |
+| `panel/db/migrations/` | goose 迁移：前面是各模块的基线，之后是增量，嵌入 `pandora migrate`；数量与最大号以目录为准 |
+| `panel/tools/` | `depguardgen`（生成 depguard 规则）、`refactorcheck`（800 行守卫与纯挪动比对）、`perfseed`（性能测试造数） |
 | `panel/tests/` | 端到端脚本（`*_e2e.sh`，对着新二进制跑）与数据层不变量 `invariants.sql` |
 | `panel/frontend/` | 面板前端（React + TypeScript + Vite，管理后台与用户门户双入口），构建后经 `make frontend-embed` 嵌入 `panel/web/` |
 | `panel/web/` | 前端的 `go:embed` 嵌入点：public 与 admin 在根 `/` 下发各自的入口；仓库只存占位入口，由 `make frontend-embed` 覆盖 |
-| `panel/dev/` | 本机开发数据基座（`docker-compose.yml`：PostgreSQL 18 + Redis 8）与环境变量样例 `.env.example` |
+| `panel/dev/` | 开发数据基座（`docker-compose.yml`：PostgreSQL 18 + Redis 8）与环境变量样例 `.env.example` |
 | `panel/deploy/` | 发布包构建、安装与升级、nginx 与 HTTPS 边缘、systemd 单元、备份与恢复、巡检脚本，以及它们的桩测试；运维手册 `RUNBOOK.md` |
 | `proto/`、`nodeapi/` | 节点协议的 protobuf 源文件（buf）与生成的 Go 代码（单独的 Go module，panel 与 pdnd 用 replace 引用） |
 | `pdnd/` | Pandora node（pdnd / pandora-native）：NativeCore 协议入站、认证、路由、用户与流量 |
 | `pdnd/kernel/`、`pdnd/internal/` | NativeCore 自研数据面 |
-| `pdnd/core/` | 内核适配层：xray-core / sing-box 兼容与外部进程 |
+| `pdnd/core/` | 编排层抽象（转发、计数、限速、证书、设备密钥）与 mieru；没有第三方内核的兼容层 |
 | `pdnd/release/` | Linux amd64/arm64 构建、能力矩阵一致性检查、运行时验收、节点模拟器 `nodesim` |
 | `docs/` | 设计稿与专题文档（见文末「相关文档」） |
 | `.githooks/`、`.gitleaks.toml` | 提交前密钥扫描：clone 后执行 `git config core.hooksPath .githooks` 启用，需先装 gitleaks；未装时拒绝提交 |
 | `.github/workflows/` | CI，各管什么见下文「验证状态与门禁」 |
-| `CLAUDE.md`、`.claude/rules/`、`.agents/skills/` | 给 Claude Code 的说明：根 CLAUDE.md 是全局约定与红线，rules 是按路径自动加载的模块约定，skills 是验证与常用流程（`.claude/skills` 是指向 `.agents/skills` 的链接） |
+| `AGENTS.md`、`.agents/`、`.amp/services.yaml` | 给 AI 编码代理（Amp）的说明与环境：根 `AGENTS.md` 是全局约定与红线，`panel/`、`panel/frontend/`、`pdnd/` 下各有一份子项目约定；`.agents/rules/` 是按路径加载的模块约定，`.agents/skills/` 是验证与常用流程，`.agents/setup` 准备 orb 的开发环境，`.amp/services.yaml` 声明前端假后端 |
+| `tests/subscription-e2e/` | 订阅渲染端到端矩阵：面板渲染的订阅交给真客户端内核，经本地 NativeCore 实连（CI 的 `subscription-e2e.yml`） |
 
 本地快照不含 `.env`、密钥、私钥和编译产物（二进制、`node_modules`、`dist`）。
 
@@ -115,7 +116,7 @@ panel/internal/
 
 每一套部署自己的值都在安装时产生，不进仓库：对外地址由部署者在首装时给出，主密钥、两把 JWT 密钥、数据库与 Redis 口令、后台路径前缀由安装器（`install.sh`）首装生成。
 
-维护者操作自己服务器的东西——一次性运维脚本、安装日志、真实服务器地址——放在被 git 忽略的 `ops-local/`（按需创建，只存在于维护者本机）；脚本要用的密钥从 1Password 读取，不写进任何文件。提交前的 gitleaks 钩子（见上表 `.githooks/`）会拦下密钥、服务器 IP、后台前缀这类内容，误写进源码也提交不上去。
+维护者操作自己服务器的东西（一次性运维脚本、安装日志、真实服务器地址）不进仓库。密钥有两道闸门，规则都是 `.gitleaks.toml`：提交前的 gitleaks 钩子（见上表 `.githooks/`）扫暂存区，CI 的 `gitleaks.yml` 扫全部历史。
 
 ## panel：面板
 
@@ -135,7 +136,7 @@ panel/internal/
 
 - 仪表盘：收入、用户、订单、订阅、节点、流量、工单统计；收入调整；趋势；节点 / 用户流量排行。
 - 用户（含批量建用户、风控与 IP 归属地）、套餐、订单、优惠券、礼品卡、支付渠道、待复核佣金与提现。
-- 服务器与节点（gRPC 接入、一键安装命令、会话状态）、权限组、路由、在线设备与设备数限制。节点入站证书缺省由节点端自动向 Let's Encrypt 申请并续期（要节点机的 80 端口），也可以手填节点机上已有证书的路径（见 docs/node-certificates.md）。
+- 服务器与节点（gRPC 接入、一键安装命令、会话状态）、节点池、路由、在线设备与设备数限制。节点入站证书缺省由节点端自动向 Let's Encrypt 申请并续期（要节点机的 80 端口），也可以手填节点机上已有证书的路径（见 docs/node-certificates.md）。
 - 公告、知识库、主题、插件、工单、审计日志、降级开关。
 - 后台权限只分有和没有：是管理员就能做全部后台操作；会话绝对寿命 7 天、空闲 2 小时退出；管理后台路径是安装时生成的高熵串。
 
@@ -145,7 +146,7 @@ panel/internal/
 
 ### 本地开发
 
-本机开发只需要 Go、Node 22.12+ 与 Docker（数据基座用）。命令都在 `panel/` 下执行，`make help` 列出全部目标。
+开发只需要 Go（`go.mod` 的版本）、Node 22.12+ 与 Docker（数据基座用）。命令都在 `panel/` 下执行，`make help` 列出全部目标。Amp 的 orb 里这些由 `.agents/setup` 装好，`dev/.env` 也已生成，「第一次用」的 `cp` 一步可以跳过。
 
 第一次用：
 
@@ -165,7 +166,8 @@ make serve             # 门户 :9000、后台 :9001、节点 gRPC :9443
 make worker            # 队列与定时任务
 make migrate-status    # 迁移状态
 make down              # 停数据基座（保留数据卷）；make logs 看日志
-make test              # Go 单测；要数据库的 *_pg_test.go 读 PANDORA_TEST_DATABASE_URL，没设就跳过
+make test              # Go 单测（-race）；要数据库的 *_pg_test.go 读 PANDORA_TEST_DATABASE_URL，没设就跳过
+make test-pg PKG=./internal/module/order/...   # 在数据基座上真跑连库的测试（先 make up；不给 PKG 就是全部）
 make vet
 make invariants        # 数据层不变量 tests/invariants.sql（要先 make up、make migrate）
 make frontend-check    # 前端：npm ci + lint + typecheck + vitest + 双入口构建
@@ -182,10 +184,10 @@ read -rsp '密码：' p && echo && printf '%s\n' "$p" | (set -a && . ./dev/.env 
 
 ```bash
 go run ./tools/depguardgen
-go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.5.0 run ./...
+go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.9.0 run ./...
 ```
 
-本机没有 Docker 时，`make up` 与要数据库的测试都跑不了；跳过不等于通过，以 CI 为准。前端只看页面时可以不起后端：`cd frontend && npm run dev:admin`（或 `dev:portal`）用内置的假后端。
+没有 Docker 时，`make up` 与要数据库的测试都跑不了；跳过不等于通过，以 CI 为准。前端只看页面时可以不起后端：`cd frontend && npm run dev:admin`（或 `dev:portal`）用内置的假后端。前端依赖里的图标库 `@hugeicons-pro` 走私有源，`npm ci` 要令牌 `HUGEICONS_NPM_TOKEN`（见 `panel/frontend/AGENTS.md`）。
 
 ### 端口
 
@@ -204,7 +206,11 @@ go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.5.0 run ./...
 
 `anytls, http, hysteria2, juicity, mieru, naive, shadowsocks, shadowtls, socks, trojan, tuic, vless, vmess`
 
-协议名单的单一事实源是 `nodeapi/protocols/protocols.json`，节点端能力矩阵与面板下发名单都读它，对齐由 Go 测试检查。
+对齐检查不需要 Go：
+
+```bash
+python pdnd/release/check_native_panel_parity.py   # 期望输出 NATIVE_PANEL_PARITY_OK
+```
 
 ### 分层
 
@@ -243,7 +249,7 @@ cd panel && go build ./...          # 或 make build，产物在 panel/bin/pando
 cd pdnd  && go build -o pdnd .
 ```
 
-Go 版本按各自 `go.mod` 的 go 指令（现在是 1.26.10）。更新的 Go 1.27 下 pdnd 链接失败（sing-box 用 `go:linkname` 取 x/net 的私有符号），本机工具链更新时加 `GOTOOLCHAIN=go1.26.9`。
+Go 版本按各自 `go.mod` 的 go 指令，CI 与发布构建都装这个精确版本；手头的 Go 更新时加 `GOTOOLCHAIN=go<go.mod 版本>`，结论才与 CI 一致。
 
 pdnd 的 Linux x64/ARM64 发布包用 `pdnd/release/build.sh`，生成带 SHA-256 的 `manifest.json`。Ubuntu runner 的 race/vet 与双架构构建门禁见 `.github/workflows/pandora-native.yml`。Windows / macOS 交叉构建不能替代真实 Linux race。
 
@@ -401,13 +407,13 @@ nginx 只反代门户与后台的 HTTP；节点 gRPC（9443）由面板直接对
 /opt/pandora/deploy/update-cloudflare-realip.sh && nginx -t && systemctl reload nginx
 ```
 
-节点接入：后台建服务器后生成一次性安装命令（`curl -fsSL '<面板地址>/pdnd/install.sh' | sudo bash -s -- --panel '<gRPC 主机>:9443' --ca-sha256 'sha256:<指纹>' --token '<令牌>'`），节点按 CA 指纹钉住面板、用令牌经 gRPC 换来客户端证书。没划进权限组的节点不服务任何人。
+节点接入：后台建服务器后生成一次性安装命令（`curl -fsSL '<面板地址>/pdnd/install.sh' | sudo bash -s -- --panel '<gRPC 主机>:9443' --ca-sha256 'sha256:<指纹>' --token '<令牌>'`），节点按 CA 指纹钉住面板、用令牌经 gRPC 换来客户端证书。没划进节点池的节点不服务任何人。
 
 排障按症状查 [panel/deploy/RUNBOOK.md](panel/deploy/RUNBOOK.md)。
 
 ### 回归测试
 
-安装链的回归测试是 `panel/deploy/` 下的 `*_mock_test.sh`、`*_static_test.sh` 等：把 systemctl、apt、psql 等换成桩，不需要目标机器（个别项要 root 或 PostgreSQL，只在 CI 里跑），随 CI 的 `panel-deploy.yml` 跑。真机上的首装与原地升级用一次性测试机验证。
+安装链的回归测试是 `panel/deploy/` 下的 `*_mock_test.sh`、`*_static_test.sh` 等：把 systemctl、apt、psql 等换成桩，不需要目标机器（个别项要 root 或 PostgreSQL，只在 CI 里跑），随 CI 的 `panel-deploy.yml` 跑。真机上的首装与原地升级要一台全新的 Linux 机器，发版时按需验证（release skill）。
 
 ### 上线前检查
 
@@ -429,13 +435,17 @@ nginx 只反代门户与后台的 HTTP；节点 gRPC（9443）由面板直接对
 **CI 门禁**：各 workflow 管什么、改了什么要等哪个结论、PG 用例不许跳过，一律以 `.agents/skills/verify/SKILL.md` 为准，这里只列名字（数字和 job 清单一改就过时）：
 
 - `panel-newstack.yml`：golangci-lint 与 depguard 漂移检查；PostgreSQL 18 + Redis 上的 `go test ./...`（含迁移往返）；新二进制上的 e2e（`panel/tests/*.sh`）与节点通道 e2e（gRPC 节点模拟器冒烟、到期、真 pdnd 删人断线）。
-- `panel-smoke.yml`：前端 schema 对新二进制真实响应的冒烟，加 Playwright 浏览器购买路径。
+- `panel-frontend.yml`：前端的 lint（eslint + knip）、类型检查与单测，只跟 `panel/frontend` 走。
+- `panel-smoke.yml`：真前端构建嵌入后的契约、前端 schema 对新二进制真实响应的冒烟，加 Playwright 浏览器购买路径。
 - `panel-deploy.yml`：部署脚本的桩测试、Redis 加固块的多版本检查、PG18 上的角色与授权。
-- `pandora-native.yml`：pdnd 门禁、面板前端检查与嵌入、NativeCore 与面板协议对齐、双架构发布构建。
+- `pandora-native.yml`：pdnd 门禁、NativeCore 与面板协议对齐、双架构发布构建（ARM64 race 只在进 main 时跑）。
 - `nodeapi.yml`：buf lint、格式、生成无差异、`buf breaking`。
-- `go-vulncheck.yml`：Go 依赖漏洞扫描。
+- `go-vulncheck.yml`：Go 依赖漏洞扫描（只报告）。
+- `subscription-e2e.yml`：订阅渲染端到端矩阵（`tests/subscription-e2e/`）。
+- `gitleaks.yml`：用 `.gitleaks.toml` 扫全部历史里的密钥与部署专属值。
+- `release.yml`：推 `v*` 标签时构建、出来源证明、建 Release。
 
-只改仓库根的文档不触发 workflow。
+只改文档时只跑 `gitleaks.yml`。
 
 - **仓库守卫**（随 `go test ./...`）：panel 与 pdnd 两道 800 行守卫（`panel/tools/refactorcheck/linelimit_test.go`、`pdnd/linelimit_test.go`）；panel 已没有行数豁免，pdnd 只豁免 fork 来的 reality 代码。
 - 2026-09-23 起 workflow 默认 `shell: bash`（`-eo pipefail`）。在此之前 `go test … | tee` 的失败会被 `tee` 吞掉，**那之前的 race 绿灯不能当证据**。
@@ -457,23 +467,24 @@ nginx 只反代门户与后台的 HTTP；节点 gRPC（9443）由面板直接对
 - 实时推送：Redis 断线重连、慢消费者不阻塞，在真实负载下的表现。
 - 真实支付、通知外发的独立验收。
 - WebDAV 在新栈上的真实远端恢复演练。
-- 换栈后的性能与占用：P8 第一轮测（[docs/perf-test-plan.md](docs/perf-test-plan.md)）。
 
 ## 当前进度
 
-截至 2026-11-12。线上现在是哪一版看 [STATUS.md](STATUS.md)，产品有哪些功能看 [docs/features/](docs/features/README.md)，定过的口径看 [docs/decisions.md](docs/decisions.md)，按时间的记录看 [DEV-LEDGER.md](DEV-LEDGER.md)。
+截至 2026-10-23（最近一次发版）：
 
 | 项 | 状态 |
 |---|---|
-| 生产 | 已有生产部署并承载真实用户（11-08 起），首个 Release `v2026.10.17` |
-| 分支与发布 | 只从 `main` 发布：改动先合进 `main`，再从 `main` 构建；迁移号在合进 `main` 时才定（守卫 `panel/db/migrations/versions_test.go`）。发版在 `main` 上打 `v*` 标签（`.github/workflows/release.yml`） |
-| CI | 暂停：push 触发已撤，门禁在本机按 verify skill 跑 |
-| 前端 | `panel/frontend`，后台与用户端（四套界面）；接口 JSON 形状保持不变 |
-| 客户端登录（CLIENT-AUTH） | 2026-10-05 移出主线：实现代码、门禁脚本与设计稿存档在 tag `archive/client-auth` |
+| 方向 | 后端已换成主流技术栈（见「架构」与 [docs/architecture.md](docs/architecture.md)）；还没有任何生产部署，新栈直接替换，不做数据迁移与兼容期 |
+| 换栈 | P0–P7 完成（2026-10-13）：全部模块在单二进制 `pandora` 上；旧栈代码、旧迁移、旧部署脚本与旧 CI 已删；安装脚本改为单二进制直装；e2e、前端冒烟与 Playwright 购买路径都对新二进制跑。真机安装验证 10-14 完成 |
+| 发版 | 已发 v2026.10.17、v2026.10.21、v2026.10.22、v2026.10.23（GitHub Releases） |
+| 分支 | `main` 是发布分支，发版在 `main` 上打 `v*` 标签（`.github/workflows/release.yml` 构建、出来源证明、建 Release）；开发在各自的工作分支上做，CI 全绿后合进开发主线 `dev`，验证通过再合进 `main` |
+| CI | 只以 GitHub Actions 为准；任何分支的推送（`dependabot/**` 除外）与 PR 都跑（见上文门禁清单） |
+| 前端 | `panel/frontend` 不换，接口 JSON 形状保持不变；鉴权改为短期 access 令牌 + refresh cookie |
+| 客户端登录（CLIENT-AUTH） | 2026-10-05 移出主线，专心做面板：设备码登录与设备签名的实现代码、发布门禁脚本和 8 个 `pandora-*` 命令在 tag `archive/client-auth`；三份冻结设计稿和两个从未应用的迁移也一并存档在该 tag，以后做客户端时从那里取 |
 
 ## 路线图
 
-换栈（P0–P8，2026-10 完成）的每步内容与完成标准见 [docs/architecture.md](docs/architecture.md) 第 17 节；之后的待办按板块写在 [docs/features/](docs/features/README.md) 里状态为「计划」的行。
+换栈分步走，每步的内容与完成标准见 [docs/architecture.md](docs/architecture.md) 第 17 节：
 
 | 步 | 内容 | 状态 |
 |---|---|---|
@@ -485,7 +496,7 @@ nginx 只反代门户与后台的 HTTP；节点 gRPC（9443）由面板直接对
 | P5 | 节点：gRPC 双向流 + mTLS，pdnd 客户端改造 | 完成：CI 上 gRPC 节点模拟器冒烟（200 用户 5 节点零 5xx）、到期 e2e、真 pdnd + sing-box 删人断线全绿 |
 | P6 | 其余模块：证书、通知、工单、内容、外观、插件、报表；实时推送 | 完成 |
 | P7 | 切换与删旧：安装脚本改单二进制与 Redis，删除旧代码与旧迁移，重写文档 | 完成（10-13）；真机安装验证 10-14 随 P8 完成 |
-| P8 | 换栈后的性能与占用优化 | 第一轮测试完成（10-14，5000 用户、200 台）：空载固定约单核 4.6%、每台服务器约单核 0.05%；到期突发、真节点名单应用正常；面板重启重连 200 台约 30 秒、订阅拉取 2 核约 50 次/秒饱和；优化项待定（[docs/perf-test-plan.md](docs/perf-test-plan.md)） |
+| P8 | 换栈后的性能与占用优化 | 第一轮测试完成（10-14，5000 用户、200 台）：空载固定约单核 4.6%、每台服务器约单核 0.05%；到期突发、真节点名单应用正常；面板重启重连 200 台约 30 秒、订阅拉取 2 核约 50 次/秒饱和。测出的四个瓶颈已优化合入（10-14）；之后的性能改动过同机性能闸门（`panel/tests/perf/gate/`、`pdnd/tests/perf/gate/`） |
 
 ## 许可证
 
@@ -501,7 +512,7 @@ fork 进来的第三方代码保留各自的许可证：`pdnd/internal/reality/`
 - [docs/quickstart.md](docs/quickstart.md)：上手教程，从买服务器到测试用户买到套餐、连上节点。
 - [docs/architecture.md](docs/architecture.md)：换栈的设计全文（技术选型、模块与表属主、鉴权与会话、钱、节点通道、任务、配置、分步计划与产品结论）。
 - [docs/node-certificates.md](docs/node-certificates.md)：节点入站证书（缺省自动申请，也可以手填节点机上的证书路径）。
-- [docs/perf-test-plan.md](docs/perf-test-plan.md)：P8 第一轮性能测试范围。
+- [panel/tests/perf/README.md](panel/tests/perf/README.md)：性能测试与同机性能闸门的做法。
 - [docs/backlog.md](docs/backlog.md)：面板待办清单；前后端接口以代码为准：后端看各模块 `panel/internal/module/*/handler`，前端看 `panel/frontend/src/core/api.ts` 与各页面的 `api.ts`。
 - [pdnd/release/README.md](pdnd/release/README.md)：NativeCore Linux 发布与运行时验收。
 - [panel/deploy/RUNBOOK.md](panel/deploy/RUNBOOK.md)：已装面板的排障手册（按症状分章，巡检告警逐条有对应章节）。

@@ -163,9 +163,13 @@ jobs:
           node-version: 22
           # v5 起有 packageManager 字段时会自动开缓存；发版构建显式关掉
           package-manager-cache: false
+          # Pro 图标包（@hugeicons-pro）走私有源：setup-node 写 .npmrc，令牌只在装依赖的步骤经 NODE_AUTH_TOKEN 传入
+          registry-url: https://npm.collectui.pro/
+          scope: '@hugeicons-pro'
       - name: Build both architectures
         env:
           PANDORA_VERSION: ${{ needs.preflight.outputs.version }}
+          NODE_AUTH_TOKEN: ${{ secrets.HUGEICONS_NPM_TOKEN }}
           # 节点端在这里重新构建，清单必须与 pdnd job 签过名的那份逐字节相同（演练没有 .sig，只核复现）
           PUBLISH: ${{ needs.preflight.outputs.publish }}
         run: |

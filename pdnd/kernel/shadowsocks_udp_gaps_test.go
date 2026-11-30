@@ -249,6 +249,14 @@ func TestShadowsocksUDPPrivateTargetDroppedAfterPublicFirst(t *testing.T) {
 	outbound.SetBlockPrivateDestinations(true)
 	t.Cleanup(func() { outbound.SetBlockPrivateDestinations(prev) })
 
+	// 包级解析钩子必须在起适配器之前换、在适配器 Close（等完解析 goroutine）之后才换回：
+	// 起之后再换，读它的 goroutine 与这里的写没有先后关系（-race 报 DATA RACE）。Cleanup 后进先出，先登记的后执行
+	origResolve := ssUDPResolve
+	ssUDPResolve = func(ctx context.Context, destination M.Socksaddr) (*net.UDPAddr, error) {
+		return nil, net.UnknownNetworkError("test public lookup drop")
+	}
+	t.Cleanup(func() { ssUDPResolve = origResolve })
+
 	rt, err := Build(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -274,16 +282,6 @@ func TestShadowsocksUDPPrivateTargetDroppedAfterPublicFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = a.Close() })
-
-	origResolve := ssUDPResolve
-	ssUDPResolve = func(ctx context.Context, destination M.Socksaddr) (*net.UDPAddr, error) {
-		return nil, net.UnknownNetworkError("test public lookup drop")
-	}
-	// 同 TestShadowsocksUDPDomainResolve：先等适配器关掉再恢复全局，否则后台 goroutine 还在读它。
-	t.Cleanup(func() {
-		_ = a.Close()
-		ssUDPResolve = origResolve
-	})
 
 	pc := lifecycleSSUDPClient(t, a, user.UUID)
 	publicDst := M.ParseSocksaddrHostPort("public.example.test", 9)
@@ -315,7 +313,6 @@ func TestShadowsocksUDPPrivateTargetDroppedAfterPublicFirst(t *testing.T) {
 
 func TestShadowsocksUDPDomainResolve(t *testing.T) {
 	user := core.User{ID: 8875, UUID: "ss-udp-domain"}
-	a := startSSUDPAdapter(t, &udpRelayTestPlane{}, user)
 	echo := hy2EchoUDP(t).(*net.UDPAddr)
 
 	var calls atomic.Int32
@@ -340,16 +337,16 @@ func TestShadowsocksUDPDomainResolve(t *testing.T) {
 	// TTL 要明显长于中间「300ms 内没有多余回显」的等待，否则 -race 下 d-4 发出时缓存已过期
 	ssUDPResolveTTL = 1500 * time.Millisecond
 
-	// 恢复全局变量必须等适配器彻底关掉之后：t.Cleanup 是后注册先执行，而 startSSUDPAdapter
-	// 在更早注册了 a.Close()。如果这里直接注册恢复，恢复会先跑，此时会话的解析 goroutine
-	// 可能还在调 ssUDPResolve —— -race 会报「测试恢复全局 vs 后台 goroutine 读全局」。
-	// 所以先注册「等关闭再恢复」，让它排在 a.Close() 之后执行。
 	t.Cleanup(func() {
 		closeGate()
-		_ = a.Close() // 幂等；关键是等它之后 udpWG 归零、没有 goroutine 再读这个变量
 		ssUDPResolve = origResolve
 		ssUDPResolveTTL = origTTL
 	})
+
+	// 包级解析钩子与 TTL 在起适配器之前换（同上一个测试）：上面登记的 Cleanup 在适配器 Close 之后才换回
+	a := startSSUDPAdapter(t, &udpRelayTestPlane{}, user)
+	// 闸门先于 Close 打开，免得 Close 等卡在闸门上的首次解析
+	t.Cleanup(closeGate)
 
 	dst := M.ParseSocksaddrHostPort("echo.example.test", uint16(echo.Port))
 	pc := lifecycleSSUDPClient(t, a, "ss-udp-domain")
