@@ -138,3 +138,75 @@ func TestNodeGrantCrossRebindRacesTerminateWithoutDeadlockPG(t *testing.T) {
 		}
 	}
 }
+
+// 后台改绑读授权时它已绑在目标 Z 上（不锁 Z），锁住授权行时却被另一个事务改绑到 X：已锁授权行不能回头锁订阅，回 409 让管理员刷新，
+// 授权留在 X 上。另一个事务先拿着授权行锁不提交，等后台改绑卡在这把锁上再提交。
+func TestAdminRebindConflictsWhenGrantMovedAfterReadPG(t *testing.T) {
+	e, _, gn := newGrantEnv(t)
+	ctx := context.Background()
+	plan, ver := newPlan(t, e, ctx)
+	u := newUser(t, e, ctx)
+	actx := adminCtx(ctx, newUser(t, e, ctx))
+	x := provision(t, e, ctx, u, plan, ver, "x")
+	z := provision(t, e, ctx, u, plan, ver, "z")
+	n := grantNode(t, e, ctx, gn, "lock-moved")
+	sellNode(t, e, ctx, n, plan)
+	g, err := e.svc.CreateNodeGrant(actx, NodeGrantInput{NodeID: n, UserID: u, SubscriptionID: &z.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved, release, moverDone := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		moverDone <- e.svc.tx.Do(ctx, func(ctx context.Context) error {
+			if _, _, err := e.svc.lockGrantTarget(ctx, u, x.ID); err != nil {
+				return err
+			}
+			if _, _, err := e.svc.repo.LockNodeGrant(ctx, g.ID); err != nil {
+				return err
+			}
+			if err := e.svc.repo.SetNodeGrantSubscription(ctx, g.ID, x.ID, time.Now()); err != nil {
+				return err
+			}
+			close(moved)
+			<-release
+			return nil
+		})
+	}()
+	<-moved
+	note := "改备注顺带确认放在 Z"
+	adminDone := make(chan error, 1)
+	go func() {
+		_, err := e.svc.UpdateNodeGrant(actx, g.ID, NodeGrantPatch{SubscriptionID: &z.ID, Note: &note})
+		adminDone <- err
+	}()
+	waitForLockWaiter(t, e)
+	close(release)
+	if err := <-moverDone; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-adminDone; grantCode(err) != errs.Conflict {
+		t.Fatalf("锁住时授权已被改走，应回 409，得到 %v", err)
+	}
+	var bound uuid.UUID
+	if err := e.row(ctx, `SELECT subscription_id FROM node_grants WHERE id = ?`, g.ID).Scan(&bound); err != nil {
+		t.Fatal(err)
+	}
+	if bound != x.ID {
+		t.Fatalf("授权应留在 X 上，得到 %s", bound)
+	}
+}
+
+// waitForLockWaiter 等到这个库里有一个会话在等行锁（最多 5 秒）。
+func waitForLockWaiter(t *testing.T, e *env) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		var n int
+		if err := e.row(context.Background(), `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n > 0 {
+			return
+		}
+	}
+	t.Fatal("5 秒内没有会话在等锁")
+}
