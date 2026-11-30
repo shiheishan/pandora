@@ -85,20 +85,10 @@ func (s *Service) StartRegistration(ctx context.Context, email, inviteCode, capt
 		if err != nil {
 			return err
 		}
-		existing, found, err := s.repo.UserByEmail(ctx, email)
+		// 邮箱已有账号：照常签发注册令牌但不发验证码，与没注册过的邮箱看起来一样（IAM-006，不透露邮箱注册了没有）
+		_, taken, err = s.repo.UserByEmail(ctx, email)
 		if err != nil {
 			return err
-		}
-		if found {
-			staff, err := s.isStaff(ctx, existing.ID)
-			if err != nil {
-				return err
-			}
-			if !staff {
-				return ErrEmailTaken
-			}
-			// 管理员邮箱：照常签发注册令牌但不发验证码，与没注册过的邮箱看起来一样，不暴露管理账号
-			taken = true
 		}
 		meta := reqmeta.From(ctx)
 		sess := model.RegistrationSession{
@@ -235,18 +225,11 @@ func (s *Service) CompleteRegistration(ctx context.Context, token, code, passwor
 			codeRow = &vc
 		}
 		now := s.now()
-		if existing, found, err := s.repo.UserByEmail(ctx, sess.Email); err != nil {
+		// 第 1 步之后邮箱已有账号（或第 1 步时就有、验证码关着才走到这里）：回过期，不透露邮箱注册了没有
+		if _, found, err := s.repo.UserByEmail(ctx, sess.Email); err != nil {
 			return err
 		} else if found {
-			// 第 1 步之后别人先注册了这个邮箱；管理员邮箱（第 1 步就没发码，验证码关着时才走到这里）回过期，不暴露管理账号
-			staff, err := s.isStaff(ctx, existing.ID)
-			if err != nil {
-				return err
-			}
-			if staff {
-				return ErrRegistrationExpired
-			}
-			return ErrEmailTaken
+			return ErrRegistrationExpired
 		}
 		u := model.User{Email: sess.Email, Status: StatusActive}
 		if policy.EmailVerification {
@@ -254,7 +237,7 @@ func (s *Service) CompleteRegistration(ctx context.Context, token, code, passwor
 		}
 		if err := s.repo.InsertUser(ctx, &u); err != nil {
 			if errors.Is(err, repo.ErrDuplicate) {
-				return ErrEmailTaken
+				return ErrRegistrationExpired // 并发注册撞唯一约束
 			}
 			return err
 		}

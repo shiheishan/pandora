@@ -4,7 +4,6 @@ import (
 	"errors"
 	"testing"
 
-	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/google/uuid"
@@ -56,8 +55,8 @@ func TestGrantAdminRevokesPortal(t *testing.T) {
 	}
 
 	// 授予后登门户被拦，登后台成功
-	if _, err := h.S.Login(ctx, authn.AudiencePublic, "grant@example.com", "pass"); !errors.Is(err, identitysvc.ErrEmailNotRegistered) {
-		t.Fatalf("管理员登门户应按「该邮箱未注册」回: %v", err)
+	if _, err := h.S.Login(ctx, authn.AudiencePublic, "grant@example.com", "pass"); !errors.Is(err, errInvalidCredentials) {
+		t.Fatalf("管理员登门户应与口令错同样回: %v", err)
 	}
 	if _, err := h.S.Login(ctx, authn.AudienceAdmin, "grant@example.com", "pass"); err != nil {
 		t.Fatalf("管理员登后台: %v", err)

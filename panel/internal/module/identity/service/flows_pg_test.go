@@ -88,33 +88,28 @@ func TestPGStartRegistrationExistingEmail(t *testing.T) {
 	email := uniqEmail(t, "taken")
 	e.mkUser(t, ctx, email, "Passw0rdLong1")
 
-	// 普通用户的邮箱：如实回「已注册」（用户 11-09 定），不发信、不留注册会话
-	e.mailer.sent = nil
-	if _, err := e.svc.StartRegistration(ctx, email, "", ""); !errors.Is(err, ErrEmailTaken) || codeOf(err) != errs.Conflict {
-		t.Fatalf("taken: %v", err)
-	}
-	if len(e.mailer.sent) != 0 {
-		t.Fatalf("mails=%d", len(e.mailer.sent))
-	}
-	var sessions int64
-	if err := e.row(ctx, `SELECT count(*) FROM registration_sessions WHERE email = ?`, email).Scan(&sessions); err != nil || sessions != 0 {
-		t.Fatalf("sessions=%d err=%v", sessions, err)
-	}
-
-	// 管理员的邮箱：与没注册过的一样签发令牌，但不发码，不暴露管理账号
+	// 已注册的邮箱（普通用户与管理员一样）：与没注册过的一样签发令牌，但不发码、不给开发验证码（IAM-006）
 	staffEmail := uniqEmail(t, "takenstaff")
 	staff := e.mkUser(t, ctx, staffEmail, "Passw0rdLong1")
 	e.staff.staff[staff.ID] = true
-	start, err := e.svc.StartRegistration(ctx, staffEmail, "", "")
-	if err != nil {
-		t.Fatal(err)
+	for _, em := range []string{email, staffEmail} {
+		e.mailer.sent = nil
+		start, err := e.svc.StartRegistration(ctx, em, "", "")
+		if err != nil {
+			t.Fatalf("%s: %v", em, err)
+		}
+		if start.Token == "" || start.DevCode != "" || len(e.mailer.sent) != 0 {
+			t.Fatalf("%s: token=%q dev=%q mails=%d", em, start.Token, start.DevCode, len(e.mailer.sent))
+		}
 	}
-	if start.Token == "" || start.DevCode != "" || len(e.mailer.sent) != 0 {
-		t.Fatalf("token=%q dev=%q mails=%d", start.Token, start.DevCode, len(e.mailer.sent))
+	// 对照：没注册过的邮箱同样只回令牌（开发模式另带验证码），对外形状一样
+	fresh, err := e.svc.StartRegistration(ctx, uniqEmail(t, "fresh"), "", "")
+	if err != nil || fresh.Token == "" || fresh.DevCode == "" {
+		t.Fatalf("fresh: %+v %v", fresh, err)
 	}
 }
 
-// 第 1 步之后邮箱被别人注册了：普通账号回「已注册」，管理员账号回「已过期」。
+// 第 1 步之后邮箱被别人注册了（普通账号、管理员账号一样）：回「已过期」，不透露邮箱注册了没有。
 func TestPGCompleteRegistrationEmailTakenMeanwhile(t *testing.T) {
 	e, ctx := newEnv(t)
 	admin := e.mkUser(t, ctx, uniqEmail(t, "racadm"), "Passw0rdLong1")
@@ -126,7 +121,7 @@ func TestPGCompleteRegistrationEmailTakenMeanwhile(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.mkUser(t, ctx, email, "Passw0rdLong1")
-	if _, err := e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345"); !errors.Is(err, ErrEmailTaken) {
+	if _, err := e.svc.CompleteRegistration(ctx, start.Token, "", "abc12345"); !errors.Is(err, ErrRegistrationExpired) {
 		t.Fatalf("taken meanwhile: %v", err)
 	}
 
@@ -225,9 +220,9 @@ func TestPGPasswordResetFlow(t *testing.T) {
 	code := start.DevCode
 
 	e.mailer.sent = nil
-	_, err = e.svc.StartPasswordReset(ctx, uniqEmail(t, "ghost"), "")
-	if !errors.Is(err, ErrEmailNotRegistered) {
-		t.Fatalf("ghost: %v", err)
+	ghostStart, err := e.svc.StartPasswordReset(ctx, uniqEmail(t, "ghost"), "")
+	if err != nil || ghostStart.DevCode != "" {
+		t.Fatalf("ghost: %+v %v", ghostStart, err)
 	}
 	if len(e.mailer.sent) != 0 {
 		t.Fatal("ghost should not mail")
@@ -259,22 +254,19 @@ func TestPGPasswordResetFlow(t *testing.T) {
 		t.Fatalf("reuse code: %v", err)
 	}
 
-	// 没注册的邮箱如实说；管理员按没注册回、不发信；停用账号说停用（用户 11-09 定）
+	// 没注册、停用、管理员：与存在的邮箱回一样的结果（IAM-006），都不写码不发信
 	e.mailer.sent = nil
-	if _, err = e.svc.StartPasswordReset(ctx, uniqEmail(t, "noone"), ""); !errors.Is(err, ErrEmailNotRegistered) {
-		t.Fatalf("ghost: %v", err)
-	}
 	susp := e.mkUser(t, ctx, uniqEmail(t, "resetsusp"), "Passw0rdLong1")
 	statusAdmin := e.mkUser(t, ctx, uniqEmail(t, "resetstatusadm"), "Passw0rdLong1")
 	if err := e.svc.SetStatus(asAdmin(ctx, statusAdmin.ID), susp.ID, StatusSuspended, "test"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = e.svc.StartPasswordReset(ctx, susp.Email, ""); !errors.Is(err, ErrAccountInactive) {
-		t.Fatalf("suspended: %v", err)
-	}
 	e.staff.staff[u.ID] = true
-	if _, err = e.svc.StartPasswordReset(ctx, email, ""); !errors.Is(err, ErrEmailNotRegistered) {
-		t.Fatalf("staff: %v", err)
+	for _, em := range []string{uniqEmail(t, "noone"), susp.Email, email} {
+		out, err := e.svc.StartPasswordReset(ctx, em, "")
+		if err != nil || out.DevCode != "" || out.ExpiresAt.IsZero() {
+			t.Fatalf("%s: %+v %v", em, out, err)
+		}
 	}
 	if len(e.mailer.sent) != 0 {
 		t.Fatal("no mail expected")
@@ -405,7 +397,7 @@ func TestPGAuthenticate(t *testing.T) {
 	e, ctx := newEnv(t)
 	ghost := uniqEmail(t, "ghost")
 	u, err := e.svc.Authenticate(ctx, authn.AudiencePublic, ghost, "any")
-	if !errors.Is(err, ErrEmailNotRegistered) || u.ID != uuid.Nil {
+	if !errors.Is(err, ErrInvalidCredentials) || u.ID != uuid.Nil {
 		t.Fatalf("ghost u=%v err=%v", u.ID, err)
 	}
 

@@ -25,7 +25,7 @@ import (
 
 // Users 是 auth 对 identity service 的全部要求；*identitysvc.Service 实现它（app 装配时传入）。
 type Users interface {
-	// Authenticate 校验邮箱与口令：用户不存在返回 identity.ErrEmailNotRegistered，口令错返回 identity.ErrInvalidCredentials，停用返回 ErrAccountInactive；账号存在时出错也带回 User。
+	// Authenticate 校验邮箱与口令：口令错或用户不存在返回 identity.ErrInvalidCredentials，停用返回 ErrAccountInactive；账号存在时出错也带回 User。
 	Authenticate(ctx context.Context, audience, email, password string) (identitysvc.User, error)
 	// FindByEmail 按邮箱找用户；不存在返回 errs.NotFound。
 	FindByEmail(ctx context.Context, email string) (identitysvc.User, error)
@@ -179,13 +179,13 @@ type AdminSummary struct {
 	CreatedAt time.Time
 }
 
-// 对外的固定错误。后台入口：口令错、用户不存在、不是管理员一律 errInvalidCredentials（IAM-006）。门户（用户 11-09 定）：
-// 普通账号如实回 identity 的「该邮箱未注册」/「密码错误」，管理账号一律按「该邮箱未注册」回（credentialError）。停用账号口令对了回 errAccountDisabled。
+// 对外的固定错误。口令错、用户不存在、登后台的不是管理员、管理账号登门户一律 errInvalidCredentials（IAM-006，
+// 用户 11-30 定门户也恢复统一提示）；停用账号口令对了回 errAccountDisabled。
 var (
 	errInvalidCredentials = errs.Newf(errs.Unauthorized, "邮箱或密码不正确")
 	errSessionInvalid     = errs.New(errs.Unauthorized)
-	// errAccountDisabled 是停用或封禁的账号的明确提示（用户 10-21 定）：口令登录在口令验证通过之后才回；
-	// 后台入口只对管理员名单里的人这样提示，其余照旧与口令错相同（IAM-006）。门户邮件链接第 1 步对停用账号也回它。
+	// errAccountDisabled 是停用或封禁的账号的明确提示（用户 10-21 定）：口令登录在口令验证通过之后才回，
+	// 所以只有知道正确口令的人才看得到账号被停用。后台入口只对管理员名单里的人这样提示，其余照旧与口令错相同（IAM-006）。
 	errAccountDisabled = errs.Newf(errs.Forbidden, "账号已停用")
 )
 

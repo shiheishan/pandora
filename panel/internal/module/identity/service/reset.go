@@ -17,8 +17,7 @@ func (s *Service) PasswordResetAvailable(ctx context.Context) (bool, error) {
 	return s.settings.MailConfigured(ctx)
 }
 
-// StartPasswordReset 是找回密码第 1 步。邮箱没注册回 ErrEmailNotRegistered（管理员账号同样这样回），停用账号回 ErrAccountInactive
-// （DevCode 只在非生产环境出现）。
+// StartPasswordReset 是找回密码第 1 步。账号存不存在，调用方拿到的结果一样（DevCode 只在非生产环境出现）。
 func (s *Service) StartPasswordReset(ctx context.Context, email, captchaToken string) (PasswordResetStart, error) {
 	start := time.Now()
 	email = normalizeEmail(email)
@@ -65,19 +64,16 @@ func (s *Service) StartPasswordReset(ctx context.Context, email, captchaToken st
 		if err != nil {
 			return err
 		}
-		if !found {
-			return ErrEmailNotRegistered
+		// 没注册、停用、管理员（只能 pandora admin reset-password）：不写码不发信，对外与发出时一样
+		if !found || u.Status != StatusActive {
+			return nil
 		}
 		staff, err := s.isStaff(ctx, u.ID)
 		if err != nil {
 			return err
 		}
 		if staff {
-			// 管理员不能走门户找回（只能 pandora admin reset-password），对外按没注册回，不暴露管理账号
-			return ErrEmailNotRegistered
-		}
-		if u.Status != StatusActive {
-			return ErrAccountInactive
+			return nil
 		}
 
 		if err := s.repo.ExpireCodes(ctx, PurposePasswordReset, target); err != nil {
