@@ -477,7 +477,9 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
           ? payErrorText(pay.error)
           : null
   const after = <p className={css.hint}>{opened ? '正在等付款结果……' : ''}付完回到这里会自动更新；没更新再点下面的「我已付款」。</p>
-  const qr = redirect ? <QrCode value={redirect} label={`用${method.label}扫码付款`} className={css.qr} /> : null
+  // 链上 USDT 的收银台上才有收款地址与它自己的二维码，钱包扫我们的码（收银台网址）没用：只给打开收银台的按钮
+  const onChain = isOnChainMethod(method)
+  const qr = redirect && !onChain ? <QrCode value={redirect} label={`用${method.label}扫码付款`} className={css.qr} /> : null
 
   function check() {
     setOutcome(null)
@@ -494,6 +496,7 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
         <Num>{formatMoney(finalAmount)}</Num>
       </div>
       {note && <div className={css.hint}>{note}</div>}
+      {onChain && <div className={css.hint}>按人民币计价，实际 USDT 数量以收银台为准</div>}
       {inProgressWaiting ? (
         <div className={css.hint}>正在发起支付，请稍候…</div>
       ) : error ? (
@@ -519,6 +522,14 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
         </>
       ) : !redirect ? (
         <div className={css.hint}>正在准备付款…</div>
+      ) : onChain ? (
+        <>
+          <Btn href={redirect} tone="hot" full onClick={() => setOpened(true)} id="btn-open-pay">
+            打开{method.label}收银台
+          </Btn>
+          <p className={css.hint}>收银台上有收款地址和二维码，用你的钱包扫码或转账付款。</p>
+          {after}
+        </>
       ) : phone ? (
         <>
           <Btn href={redirect} tone="hot" full onClick={() => setOpened(true)} id="btn-open-pay">
@@ -579,6 +590,11 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
       {!closed && <p className={css.hint}>30 分钟内没付，订单自动取消，不会扣钱。</p>}
     </div>
   )
+}
+
+/** 链上 USDT（易支付接 GMPay 一类网关，方式代号 usdt.<链>，同 Go epay 的 onChainMethod）：付款在网关收银台上用钱包完成 */
+export function isOnChainMethod(method: Pick<PaymentMethod, 'method'>): boolean {
+  return method.method.startsWith('usdt')
 }
 
 /** 电脑上的次按钮写清它是干什么的：没带手机时直接在这台电脑上付（二维码仍是主路径） */
