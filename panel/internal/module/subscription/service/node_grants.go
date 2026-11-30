@@ -225,11 +225,11 @@ func (s *Service) CreateNodeGrant(ctx context.Context, in NodeGrantInput) (NodeG
 	if _, ok := emails[in.UserID]; !ok {
 		return NodeGrant{}, grantInvalid("user_id", "用户不存在")
 	}
-	if err := s.checkAdminGrantBind(ctx, in.UserID, in.SubscriptionID); err != nil {
-		return NodeGrant{}, err
-	}
 	var out NodeGrant
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		if err := s.checkAdminGrantBind(ctx, in.UserID, in.SubscriptionID); err != nil {
+			return err
+		}
 		nodeName, ok, err := gn.GrantNode(ctx, in.NodeID)
 		if err != nil {
 			return err
@@ -239,13 +239,20 @@ func (s *Service) CreateNodeGrant(ctx context.Context, in NodeGrantInput) (NodeG
 		}
 		subID := in.SubscriptionID
 		if subID == nil {
-			// 没指定就绑他当前合格的那份；一份都没有先不绑（不服务），之后用户买了套餐自己绑或管理员来绑
+			// 没指定就绑他当前合格的那份（锁住后仍生效的第一份）；一份都没有先不绑（不服务），之后用户买了套餐自己绑或管理员来绑
 			targets, err := s.grantBindTargets(ctx, in.UserID, in.NodeID)
 			if err != nil {
 				return err
 			}
-			if len(targets) > 0 {
-				subID = &targets[0].ID
+			for _, t := range targets {
+				st, ok, err := s.lockGrantTarget(ctx, in.UserID, t.ID)
+				if err != nil {
+					return err
+				}
+				if ok && st == StateLive {
+					subID = &t.ID
+					break
+				}
 			}
 		}
 		g := &model.NodeGrant{

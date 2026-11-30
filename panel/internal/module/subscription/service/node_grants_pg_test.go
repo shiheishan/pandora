@@ -417,6 +417,50 @@ func TestNodePurchaseGrantPG(t *testing.T) {
 	}
 }
 
+// 下单时选的那份在付款前被后台终止：履约照建授权（新买）或顺延（续买），但不绑回这份，它不回到名单（grant_only）。
+// 终止与履约都锁同一行订阅（lockGrantTarget），这里按先终止、后付款的顺序走一遍。
+func TestNodePurchaseAfterTerminatePG(t *testing.T) {
+	e, ctx, gn := newGrantEnv(t)
+	plan, ver := newPlan(t, e, ctx)
+	u := newUser(t, e, ctx)
+	actx := adminCtx(ctx, newUser(t, e, ctx))
+	sub := provision(t, e, ctx, u, plan, ver, "")
+	fresh, renewed := grantNode(t, e, ctx, gn, "buy-after-terminate"), grantNode(t, e, ctx, gn, "renew-after-terminate")
+	sellNode(t, e, ctx, fresh, plan)
+	sellNode(t, e, ctx, renewed, plan)
+	paid := time.Now().UTC().Truncate(time.Second)
+	buy := func(node uuid.UUID, no string) NodePurchase {
+		return NodePurchase{UserID: u, NodeID: node, OrderID: newOrder(t, e, ctx, u, "new", nil), OrderNo: no,
+			Interval: "month", IntervalCount: 1, PaidAt: paid, SubscriptionID: &sub.ID}
+	}
+	// 续买那个节点先买一次、绑在 sub 上；终止会把它解绑
+	if err := e.svc.ApplyNodePurchase(ctx, buy(renewed, "T-R1")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.AdminTerminate(actx, sub.ID, "下单后、付款前终止"); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []NodePurchase{buy(fresh, "T-N"), buy(renewed, "T-R2")} {
+		if err := e.svc.ApplyNodePurchase(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+		held, ok, err := e.svc.NodeGrantHolding(ctx, p.NodeID, u)
+		if err != nil || !ok || held.ExpiresAt == nil {
+			t.Fatalf("%s：授权应照建或顺延 %+v %v %v", p.OrderNo, held, ok, err)
+		}
+		if held.SubscriptionID != nil {
+			t.Fatalf("%s：不该绑回已终止的订阅 %v", p.OrderNo, *held.SubscriptionID)
+		}
+	}
+	list, err := e.svc.ServingSubscriptions(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := servingByID(list)[sub.ID]; ok {
+		t.Fatal("已终止的订阅不该因为付款后的节点授权回到名单")
+	}
+}
+
 // TestGrantBindable：能放的那份要生效中、订阅套餐、套餐在节点挂过的商品所属套餐里（没商品或有旧商品不限）。
 func TestGrantBindable(t *testing.T) {
 	a, b := uuid.New(), uuid.New()

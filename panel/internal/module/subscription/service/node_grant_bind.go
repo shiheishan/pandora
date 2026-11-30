@@ -8,6 +8,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
 	catalogsvc "github.com/aegispanel/aegis/internal/module/catalog/service"
 	"github.com/aegispanel/aegis/internal/module/subscription/model"
+	"github.com/aegispanel/aegis/internal/module/subscription/repo"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
 
@@ -213,8 +215,15 @@ func (s *Service) BindMyNodeGrant(ctx context.Context, userID, grantID, subscrip
 		if err != nil {
 			return err
 		}
+		const notEligible = "这一份不能放这个节点：要选正在用的、按时长计费、同一个套餐的那份"
 		if !slices.ContainsFunc(targets, func(sum Summary) bool { return sum.ID == subscriptionID }) {
-			return errBindNotEligible("这一份不能放这个节点：要选正在用的、按时长计费、同一个套餐的那份")
+			return errBindNotEligible(notEligible)
+		}
+		// 上面读的不加锁：锁住目标再看一次，刚被终止的不绑
+		if st, ok, err := s.lockGrantTarget(ctx, userID, subscriptionID); err != nil {
+			return err
+		} else if !ok || st != StateLive {
+			return errBindNotEligible(notEligible)
 		}
 		return s.rebindNodeGrantLocked(ctx, g, subscriptionID, "node.grant_rebind")
 	})
@@ -246,22 +255,36 @@ func grantIDOrNil(id *uuid.UUID) any {
 	return id.String()
 }
 
+// lockGrantTarget 锁住要绑独立节点授权的那份订阅（FOR NO KEY UPDATE，与后台终止、分销销毁锁同一行），返回锁后的状态口径；
+// 不是这个用户的（含分销订阅）回 ok=false。绑授权的各条路径（门户改绑、后台建授权与改绑、节点购买履约）都在写之前调它：
+// 终止在这把锁下关续费窗口并解绑授权，只有锁后再判断，才不会把授权绑回刚终止的订阅（绑回去它会以 grant_only 回到名单）。
+// 锁序：终止先锁订阅、再改绑在它上面的授权。调用方已锁授权行时，目标必须不是这条授权当前绑的那份；否则先调它、再锁授权。
+func (s *Service) lockGrantTarget(ctx context.Context, userID, subID uuid.UUID) (State, bool, error) {
+	m, err := s.loadSub(ctx, subID, &userID, repo.ForNoKeyUpdate)
+	if errors.Is(err, ErrNotFound) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return StateAt(m.Status, m.CurrentPeriodEnd, m.RenewalClosedAt, m.ActivationPending, s.clock()), true, nil
+}
+
 // checkAdminGrantBind 后台给授权指定订阅：只要属于这个用户、还没彻底停用（管理员可以绑一次性或已到期的，按自己的判断）。
+// 在事务里调：目标订阅锁到提交（lockGrantTarget）。
 func (s *Service) checkAdminGrantBind(ctx context.Context, userID uuid.UUID, subscriptionID *uuid.UUID) error {
 	if subscriptionID == nil {
 		return nil
 	}
-	us, err := s.ByUser(ctx, userID)
+	st, ok, err := s.lockGrantTarget(ctx, userID, *subscriptionID)
 	if err != nil {
 		return err
 	}
-	for _, sum := range us.Subscriptions {
-		if sum.ID == *subscriptionID {
-			if sum.State == StateEnded {
-				return grantInvalid("subscription_id", "这一份已经停用，不能再绑")
-			}
-			return nil
-		}
+	if !ok {
+		return grantInvalid("subscription_id", "这一份不是这个用户的")
 	}
-	return grantInvalid("subscription_id", "这一份不是这个用户的")
+	if st == StateEnded {
+		return grantInvalid("subscription_id", "这一份已经停用，不能再绑")
+	}
+	return nil
 }
