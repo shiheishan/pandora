@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"go.uber.org/zap"
@@ -24,13 +25,40 @@ const LegacyPasswordRetentionDays = 730
 // legacyBcryptMaxBytes 是 bcrypt 只看的口令字节数：PHP 的 password_hash 超出部分静默截断，Go 的实现会报错，这里照 PHP 截。
 const legacyBcryptMaxBytes = 72
 
-// verifyLegacyBcrypt 核对口令与 bcrypt 哈希；哈希本身坏了按不匹配处理并记警告。
-func verifyLegacyBcrypt(ctx context.Context, password, hash string) bool {
+// legacyBcryptDummyCost 是哑 bcrypt 的 cost：Xboard（PHP password_hash）的缺省值，迁入的哈希基本都是它。
+const legacyBcryptDummyCost = 10
+
+// bcryptCompare 是核对旧口令用的 bcrypt；测试换成计数的包装（同 argonDerive）。
+var bcryptCompare = bcrypt.CompareHashAndPassword
+
+// dummyBcryptHash 是哑 bcrypt 比对用的固定哈希，第一次用时现算（不把哈希串写进源码）。
+var dummyBcryptHash = sync.OnceValue(func() []byte {
+	h, err := bcrypt.GenerateFromPassword([]byte("pandora-dummy-legacy"), legacyBcryptDummyCost)
+	if err != nil {
+		panic(fmt.Sprintf("生成哑 bcrypt 哈希: %v", err)) // 只在 cost 越界时出错，常量不会
+	}
+	return h
+})
+
+// legacyBcryptInput 照 PHP 截到 bcrypt 只看的前 72 字节。
+func legacyBcryptInput(password string) []byte {
 	pw := []byte(password)
 	if len(pw) > legacyBcryptMaxBytes {
 		pw = pw[:legacyBcryptMaxBytes]
 	}
-	err := bcrypt.CompareHashAndPassword([]byte(hash), pw)
+	return pw
+}
+
+// dummyBcrypt 付一次与核对迁入旧口令相同的代价。登录的每条失败路径都各付一次 Argon2id 和一次 bcrypt（IAM-006）：
+// 否则迁入账号（bcrypt 失败约 71ms）与不存在的邮箱（约 32ms）按耗时就能分开，切换后的 730 天里能把迁入账号枚举一遍。
+// 调用方须持有名额。
+func dummyBcrypt(password string) {
+	_ = bcryptCompare(dummyBcryptHash(), legacyBcryptInput(password))
+}
+
+// verifyLegacyBcrypt 核对口令与 bcrypt 哈希；哈希本身坏了按不匹配处理并记警告。
+func verifyLegacyBcrypt(ctx context.Context, password, hash string) bool {
+	err := bcryptCompare([]byte(hash), legacyBcryptInput(password))
 	if err == nil {
 		return true
 	}
@@ -52,6 +80,7 @@ func (s *Service) authenticateLegacy(ctx context.Context, cred repo.Credential, 
 		return User{}, false, nil
 	}
 	if !verifyLegacyBcrypt(ctx, password, hash) {
+		dummyVerify(password) // 补上 Argon2id 那一份，与别的失败路径同价
 		release()
 		return toUser(cred.User), true, ErrInvalidCredentials
 	}

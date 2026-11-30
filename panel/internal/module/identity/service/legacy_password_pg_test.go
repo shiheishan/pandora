@@ -138,3 +138,52 @@ func TestLegacyBcryptClearedByDeleteUser(t *testing.T) {
 		t.Fatal("注销后旧口令哈希还在")
 	}
 }
+
+// 登录的每条失败路径都各付一次 Argon2id 和一次 bcrypt（IAM-006）：不存在的邮箱、没有口令的账号、Argon2id 口令错、
+// 迁入账号 bcrypt 口令错。按调用次数断言，不按耗时（耗时随机器变）。少了任何一份，迁入账号就能按耗时分辨出来。
+func TestAuthenticateFailurePathsPayBothHashes(t *testing.T) {
+	e, ctx := newEnv(t)
+	argonUser := e.mkUser(t, ctx, "cost-argon@example.test", "Passw0rdLong1")
+	noPass := e.mkUser(t, ctx, "cost-nopass@example.test", "Passw0rdLong1")
+	legacy := e.mkUser(t, ctx, "cost-legacy@example.test", "Passw0rdLong1")
+	for _, id := range []any{noPass.ID, legacy.ID} {
+		if err := e.exec(ctx, "DELETE FROM user_passwords WHERE user_id = $1", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	raw, err := bcrypt.GenerateFromPassword([]byte("OldPass123"), 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := seedLegacyBcrypt(e, ctx, legacy.ID, string(raw), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	var argonN, bcryptN int
+	origArgon, origBcrypt := argonDerive, bcryptCompare
+	t.Cleanup(func() { argonDerive, bcryptCompare = origArgon, origBcrypt })
+	argonDerive = func(password, salt []byte, iter, memory uint32, threads uint8, keyLen uint32) []byte {
+		argonN++
+		return origArgon(password, salt, iter, memory, threads, keyLen)
+	}
+	bcryptCompare = func(hash, password []byte) error {
+		bcryptN++
+		return origBcrypt(hash, password)
+	}
+
+	cases := []struct{ name, email string }{
+		{"不存在的邮箱", "cost-ghost@example.test"},
+		{"没有口令的账号", noPass.Email},
+		{"Argon2id 口令错", argonUser.Email},
+		{"迁入账号口令错", legacy.Email},
+	}
+	for _, c := range cases {
+		argonN, bcryptN = 0, 0
+		if _, err := e.svc.Authenticate(ctx, authn.AudiencePublic, c.email, "WrongPass999"); !errors.Is(err, ErrInvalidCredentials) {
+			t.Fatalf("%s：应回 ErrInvalidCredentials：%v", c.name, err)
+		}
+		if argonN != 1 || bcryptN != 1 {
+			t.Fatalf("%s：Argon2id %d 次、bcrypt %d 次，应各 1 次", c.name, argonN, bcryptN)
+		}
+	}
+}
