@@ -20,6 +20,7 @@ type PaidNotice struct {
 	Total decimal.Decimal
 	// 以下是管理员收款提醒的明细（取不到的为零值）：原价、优惠、余额抵扣、渠道实付、支付时间、
 	// 第一个订单行的周期快照（Interval 如 month、IntervalCount 如 3）、最近一笔收款的渠道名、方式与渠道单号
+	// （后三项来自 payment 的 OrderSummaries；余额付满、没有收款的单为空）
 	Subtotal, Discount, BalanceApplied, Payable decimal.Decimal
 	PaidAt                                      time.Time
 	Interval                                    string
@@ -42,13 +43,27 @@ func (s *Service) PaidForNotify(ctx context.Context, afterAt time.Time, afterID 
 	if err != nil {
 		return nil, err
 	}
+	// 收款属 payment：这一页订单的收款摘要一条 SQL 取回（OrderSummaries），不在 order 的 SQL 里连 payment 的表
+	ids := make([]uuid.UUID, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	sums, err := s.payments.OrderSummaries(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]PaidNotice, len(rows))
 	for i, r := range rows {
 		out[i] = PaidNotice{OrderID: r.ID, UserID: r.UserID, OrderNo: r.OrderNo, Kind: r.Kind,
 			SubscriptionID: r.SubscriptionID, FulfilledAt: r.FulfilledAt, Total: r.TotalAmount,
 			Subtotal: r.SubtotalAmount, Discount: r.DiscountAmount, BalanceApplied: r.BalanceApplied, Payable: r.PayableAmount,
-			PaidAt: deref(r.PaidAt), Interval: deref(r.Interval), IntervalCount: deref(r.IntervalCount),
-			ProviderName: deref(r.ProviderName), Method: deref(r.Method), ProviderPayment: deref(r.ProviderPayment)}
+			PaidAt: deref(r.PaidAt), Interval: deref(r.Interval), IntervalCount: deref(r.IntervalCount)}
+		// 只认真收到钱的那笔：摘要里的渠道在没有收款时会退到「最近一次发起支付的渠道」，那不是这张单的收款渠道
+		if sum := sums[r.ID]; sum.ProviderPaymentID != nil {
+			out[i].ProviderName = deref(sum.ProviderName)
+			out[i].Method = deref(sum.Method)
+			out[i].ProviderPayment = *sum.ProviderPaymentID
+		}
 	}
 	return out, nil
 }

@@ -416,6 +416,8 @@ type OrderPaymentSummary struct {
 	ProviderName *string
 	// Method 是成功那笔收款的支付方式（alipay、wxpay、offline 等，渠道给什么记什么）；没有收款或没记方式为 nil。
 	Method *string
+	// ProviderPaymentID 是最近一笔收款的渠道单号；没有收款为 nil（据此区分「渠道是收款的」还是「只是发起过支付」）。
+	ProviderPaymentID *string
 }
 
 // ---------------------------------------------------------------------------
