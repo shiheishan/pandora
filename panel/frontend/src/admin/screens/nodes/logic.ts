@@ -743,6 +743,7 @@ export const MATCH_KINDS = [
   ['domain_suffix', '域名后缀'],
   ['ip_cidr', 'IP 段'],
   ['geoip', '国家/地区'],
+  ['geosite', '域名分类'],
   ['fallback', '兜底（全部）'],
 ] as const
 export type MatchKind = (typeof MATCH_KINDS)[number][0]
@@ -755,6 +756,7 @@ const ALIASES: Readonly<Record<string, MatchKind>> = {
   ip_cidr: 'ip_cidr',
   ip_cidrs: 'ip_cidr',
   geoip: 'geoip',
+  geosite: 'geosite',
 }
 
 /** 不再提供新建的旧匹配类型：库里已有的规则只读显示、原样保存 */
@@ -824,6 +826,17 @@ export function rowsToRoutes(rows: readonly RuleRow[]): { routes: Array<Record<s
         for (let j = 0; j < parts.length; j++) {
           const v = parts[j]!.toLowerCase()
           if (v !== 'private' && !/^[a-z]{2}$/.test(v)) errors[i] ??= `国家/地区填两位代码（如 CN）或 private：${parts[j]}`
+          parts[j] = v
+        }
+      }
+      // geosite 与 Go validGeoSiteValue 同口径：v2fly 分类名（存小写），可带一个 @属性
+      if (r.kind === 'geosite') {
+        const token = /^[a-z0-9!_][a-z0-9!._-]*$/
+        for (let j = 0; j < parts.length; j++) {
+          const v = parts[j]!.toLowerCase()
+          const [name = '', attr, extra] = v.split('@')
+          const ok = extra === undefined && name.length <= 64 && token.test(name) && (attr === undefined || (attr.length <= 32 && token.test(attr)))
+          if (!ok) errors[i] ??= `域名分类填 v2fly 分类名（如 google、cn），可带 @属性：${parts[j]}`
           parts[j] = v
         }
       }

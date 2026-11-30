@@ -175,7 +175,7 @@ func matcherKeyAllowed(key string) bool {
 		"network", "networks",
 		"source", "source_ip_cidr", "source_cidrs",
 		"source_port", "source_ports",
-		"geoip":
+		"geoip", "geosite":
 		return true
 	default:
 		return false
@@ -224,6 +224,12 @@ func validateMatcherValue(key string, val any) error {
 			}
 			continue
 		}
+		if key == "geosite" {
+			if !validGeoSiteValue(v) {
+				return fmt.Errorf("geosite 填 v2fly 域名表的分类名（如 google、cn），可带 @属性：%s", v)
+			}
+			continue
+		}
 		if isIPMatcherKey(key) {
 			if err := validateIPOrCIDR(v); err != nil {
 				return fmt.Errorf("%s 不是合法的 IP 或 CIDR：%s", key, v)
@@ -253,6 +259,27 @@ func validGeoIPValue(v string) bool {
 		return true
 	}
 	return len(v) == 2 && v[0] >= 'a' && v[0] <= 'z' && v[1] >= 'a' && v[1] <= 'z'
+}
+
+// validGeoSiteValue 报告 geosite 条件的值在格式上是否合法：分类名（小写字母、数字与 - ! . _，不超过 64 个字符），可带一个 @属性。
+// 分类是否存在要到组装配置时才知道（数据会更新），不存在的节点跳过并写原因。
+func validGeoSiteValue(v string) bool {
+	v = strings.ToLower(strings.TrimSpace(v))
+	name, attr, hasAttr := strings.Cut(v, "@")
+	return geoSiteToken(name, 64) && (!hasAttr || geoSiteToken(attr, 32))
+}
+
+func geoSiteToken(s string, maxLen int) bool {
+	if s == "" || len(s) > maxLen || s[0] == '-' || s[0] == '.' {
+		return false
+	}
+	for _, c := range s {
+		ok := c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '!' || c == '.' || c == '_'
+		if !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func validateIPOrCIDR(s string) error {

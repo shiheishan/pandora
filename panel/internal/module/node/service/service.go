@@ -81,6 +81,8 @@ type Service struct {
 	// geoSets 按国家给网段（rule_sets.go 的 UseGeoIPSets，可选）；ruleSets 缓存编码好的 geoip 规则集，零值可用
 	geoSets  GeoIPSets
 	ruleSets ruleSetCache
+	// geoSite 是 v2fly 域名表的运行态（geosite.go），零值可用
+	geoSite geoSiteRT
 
 	// intel 是 IP 情报（ASN 表）的运行态与拉取配置（ip_intel.go），零值可用
 	intel ipIntelRT

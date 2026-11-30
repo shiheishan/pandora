@@ -34,6 +34,9 @@ const TypeIPIntelRefresh = "node:ipintel_refresh"
 // TypeIPListsRefresh 是前缀名单刷新任务类型：Tor 出口名单变化快（每天），云厂商地址段每周几次。
 const TypeIPListsRefresh = "node:iplists_refresh"
 
+// TypeGeoSiteRefresh 是 v2fly 域名表（分流 geosite 条件）刷新任务类型：上游每天发布几次，先比校验和，没变不下载。
+const TypeGeoSiteRefresh = "node:geosite_refresh"
+
 // TypeCompact 是节点历史数据分级压缩任务类型：指标降采样、流量留档清原文、节点 × 订阅小时汇总按日合并（保留期不变，越旧留得越稀）。
 const TypeCompact = "node:compact"
 
@@ -57,6 +60,8 @@ type Service interface {
 	RefreshIPIntel(ctx context.Context) (bool, error)
 	// RefreshIPLists：逐个拉前缀名单（Tor 出口、云厂商地址段），各自合格才替换；返回换了数据的个数，有名单失败时返回合并后的错误。
 	RefreshIPLists(ctx context.Context) (int, error)
+	// RefreshGeoSite：拉一次 v2fly 域名表，校验合格才替换生效版并推进配置纪元；返回是否换了数据。
+	RefreshGeoSite(ctx context.Context) (bool, error)
 	// CompactHistory：跑一轮历史数据分级压缩，返回各步处理的行数；可重复执行。
 	CompactHistory(ctx context.Context) (service.CompactResult, error)
 }
@@ -81,6 +86,7 @@ func (m *Module) Register(mux *asynq.ServeMux) {
 	mux.HandleFunc(TypeUpgradeWatch, m.upgradeWatch)
 	mux.HandleFunc(TypeIPIntelRefresh, m.ipIntelRefresh)
 	mux.HandleFunc(TypeIPListsRefresh, m.ipListsRefresh)
+	mux.HandleFunc(TypeGeoSiteRefresh, m.geoSiteRefresh)
 	mux.HandleFunc(TypeCompact, m.compact)
 }
 
@@ -164,6 +170,16 @@ func (m *Module) Periodic() []jobs.Periodic {
 		{
 			Cronspec: "@every 6h",
 			Type:     TypeIPListsRefresh,
+			Opts: []asynq.Option{
+				asynq.Queue("low"),
+				asynq.MaxRetry(0),
+				asynq.Timeout(5 * time.Minute),
+				asynq.Unique(5 * time.Hour),
+			},
+		},
+		{
+			Cronspec: "@every 6h",
+			Type:     TypeGeoSiteRefresh,
 			Opts: []asynq.Option{
 				asynq.Queue("low"),
 				asynq.MaxRetry(0),
@@ -261,6 +277,14 @@ func (m *Module) ipIntelRefresh(ctx context.Context, _ *asynq.Task) error {
 func (m *Module) ipListsRefresh(ctx context.Context, _ *asynq.Task) error {
 	if _, err := m.svc.RefreshIPLists(ctx); err != nil {
 		return fmt.Errorf("前缀名单刷新: %w", err)
+	}
+	return nil
+}
+
+// geoSiteRefresh 刷新 v2fly 域名表；失败包装返回（MaxRetry 0，下个周期再来），状态与告警日志由 service 记。
+func (m *Module) geoSiteRefresh(ctx context.Context, _ *asynq.Task) error {
+	if _, err := m.svc.RefreshGeoSite(ctx); err != nil {
+		return fmt.Errorf("geosite 域名表刷新: %w", err)
 	}
 	return nil
 }

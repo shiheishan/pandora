@@ -116,7 +116,7 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 		}
 	}
 
-	out, skips = assembleServerConfigs(rows, layersByNode, echByNode, echBad, s.psk, selfByNode, s.geoIPRuleSet)
+	out, skips = assembleServerConfigs(rows, layersByNode, echByNode, echBad, s.psk, selfByNode, s.ruleSetResolverFor(ctx))
 	// 入口节点的 chain 段（链式组成员的链路参数）
 	if len(nodeIDs) > 0 {
 		entries, err := s.chainEntriesByNode(ctx, nodeIDs)
@@ -152,7 +152,7 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 				skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeProtoUnsupportedMsg}
 				continue
 			}
-			// 用了规则集（geoip 条件）的节点同样要服务器全部在线机器都报 rule_sets_v1
+			// 用了规则集（geoip / geosite 条件）的节点同样要服务器全部在线机器都报 rule_sets_v1
 			if len(d.RuleSets) > 0 && !s.featureSupported(serverID, FeatureRuleSets) {
 				skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeRuleSetsUnsupportedMsg}
 				continue

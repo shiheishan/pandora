@@ -46,7 +46,7 @@ func TestWithRuleSetsRewritesGeoIP(t *testing.T) {
 	s := &Service{}
 	s.geoSets = geo
 	in := geoDoc(t, `{"geoip":["CN","private","cn"],"port":[443]}`)
-	out, err := withRuleSets(in, s.geoIPRuleSet)
+	out, err := withRuleSets(in, s.resolveRuleSet)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,14 +102,14 @@ func TestWithRuleSetsRewritesGeoIP(t *testing.T) {
 	}
 
 	// 同一版本再取：编码结果来自缓存（同一底层内容）
-	again, err := withRuleSets(in, s.geoIPRuleSet)
+	again, err := withRuleSets(in, s.resolveRuleSet)
 	if err != nil || again.SHA256 != out.SHA256 {
 		t.Fatalf("同版本应得同一份文档：%v", err)
 	}
 
 	// 没有 geoip 条件的文档原样返回
 	plain := geoDoc(t, `{"port":[443]}`)
-	if got, err := withRuleSets(plain, s.geoIPRuleSet); err != nil || got.SHA256 != plain.SHA256 || got.RuleSets != nil {
+	if got, err := withRuleSets(plain, s.resolveRuleSet); err != nil || got.SHA256 != plain.SHA256 || got.RuleSets != nil {
 		t.Fatalf("没有 geoip 不应改：%v", err)
 	}
 }
@@ -117,20 +117,20 @@ func TestWithRuleSetsRewritesGeoIP(t *testing.T) {
 func TestWithRuleSetsPendingAndErrors(t *testing.T) {
 	s := &Service{}
 	// 没装配国家网段：private 照样能用，国家码报错
-	if _, err := withRuleSets(geoDoc(t, `{"geoip":"private"}`), s.geoIPRuleSet); err != nil {
+	if _, err := withRuleSets(geoDoc(t, `{"geoip":"private"}`), s.resolveRuleSet); err != nil {
 		t.Fatalf("private 不需要库：%v", err)
 	}
-	if _, err := withRuleSets(geoDoc(t, `{"geoip":"cn"}`), s.geoIPRuleSet); err == nil || errors.Is(err, errRuleSetPending) {
+	if _, err := withRuleSets(geoDoc(t, `{"geoip":"cn"}`), s.resolveRuleSet); err == nil || errors.Is(err, errRuleSetPending) {
 		t.Fatalf("没有库时国家码应是配置错误：%v", err)
 	}
 	// 还在算：暂缓
 	s.geoSets = &fakeGeoSets{pending: map[string]bool{"jp": true}}
-	if _, err := withRuleSets(geoDoc(t, `{"geoip":"jp"}`), s.geoIPRuleSet); !errors.Is(err, errRuleSetPending) {
+	if _, err := withRuleSets(geoDoc(t, `{"geoip":"jp"}`), s.resolveRuleSet); !errors.Is(err, errRuleSetPending) {
 		t.Fatalf("还在算应返回 errRuleSetPending：%v", err)
 	}
 	// 遍历失败且还没有结果：是错误（节点跳过写原因），不是暂缓，不能卡住整台服务器
 	s.geoSets = &fakeGeoSets{pending: map[string]bool{"jp": true}, failErr: errors.New("mmdb 坏了")}
-	if _, err := withRuleSets(geoDoc(t, `{"geoip":"jp"}`), s.geoIPRuleSet); err == nil || errors.Is(err, errRuleSetPending) || !strings.Contains(err.Error(), "mmdb 坏了") {
+	if _, err := withRuleSets(geoDoc(t, `{"geoip":"jp"}`), s.resolveRuleSet); err == nil || errors.Is(err, errRuleSetPending) || !strings.Contains(err.Error(), "mmdb 坏了") {
 		t.Fatalf("遍历失败应是带原因的错误：%v", err)
 	}
 	// 超过单个规则集上限
@@ -140,7 +140,7 @@ func TestWithRuleSetsPendingAndErrors(t *testing.T) {
 	}
 	s.geoSets = &fakeGeoSets{version: 1, sets: map[string][]netip.Prefix{"us": big}}
 	s.ruleSets = ruleSetCache{}
-	_, err := withRuleSets(geoDoc(t, `{"geoip":"us"}`), s.geoIPRuleSet)
+	_, err := withRuleSets(geoDoc(t, `{"geoip":"us"}`), s.resolveRuleSet)
 	if err == nil || !strings.Contains(err.Error(), "太多") {
 		t.Fatalf("超限应报错：%v", err)
 	}
@@ -158,7 +158,7 @@ func TestAssembleHoldsPendingGeoIP(t *testing.T) {
 		source: RoutingSource{Scope: routingScopeGlobal},
 		routes: []RoutingRule{{Matcher: json.RawMessage(`{"geoip":["cn"]}`), OutboundTag: "block", Enabled: true}},
 	}}}
-	pendingRS := func(string) (RuleSetData, error) { return RuleSetData{}, errRuleSetPending }
+	pendingRS := func(string, string) (RuleSetData, error) { return RuleSetData{}, errRuleSetPending }
 	out, skips := assembleServerConfigs(rows, layers, map[uuid.UUID][]echDocKey{}, map[uuid.UUID]string{}, nil, nil, pendingRS)
 	if sk, ok := skips[geoNode]; !ok || !sk.Hold || sk.ServerID != srv {
 		t.Fatalf("还在算应记为暂缓：%+v", skips)
@@ -169,7 +169,7 @@ func TestAssembleHoldsPendingGeoIP(t *testing.T) {
 
 	set := RuleSetData{SHA256: strings.Repeat("c", 64), Content: []byte(`{"ip_cidr":["1.0.1.0/24"]}`)}
 	out, skips = assembleServerConfigs(rows, layers, map[uuid.UUID][]echDocKey{}, map[uuid.UUID]string{}, nil, nil,
-		func(string) (RuleSetData, error) { return set, nil })
+		func(string, string) (RuleSetData, error) { return set, nil })
 	if len(skips) != 0 || len(out[srv]) != 2 {
 		t.Fatalf("算好后两个节点都应组装：%+v %+v", skips, out[srv])
 	}

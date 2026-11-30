@@ -3,6 +3,7 @@ package task
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -52,6 +53,8 @@ func (f *fakeSvc) CompactHistory(_ context.Context) (service.CompactResult, erro
 	f.compactRuns++
 	return service.CompactResult{MetricsThinned: 5}, f.compactErr
 }
+
+func (f *fakeSvc) RefreshGeoSite(_ context.Context) (bool, error) { return false, nil }
 
 func (f *fakeSvc) RefreshIPLists(_ context.Context) (int, error) {
 	f.listRefreshes++
@@ -124,8 +127,12 @@ func optsOf(p []asynq.Option) (queue string, retry int, unique, timeout time.Dur
 func TestPeriodicSchedule(t *testing.T) {
 	ps := New(&fakeSvc{}).Periodic()
 	// 独立节点授权到期（node:grant_expire）2026-11-12 随授权迁到 subscription 的任务；节点防御的五个 2026-11-12 随防御迁到 security 的任务
-	if len(ps) != 8 {
-		t.Fatalf("periodic: got %d want 8", len(ps))
+	if len(ps) != 9 {
+		t.Fatalf("periodic: got %d want 9", len(ps))
+	}
+	// geosite 域名表与前缀名单同节奏（每 6 小时，先比校验和，没变不下载）
+	if i := slices.IndexFunc(ps, func(p jobs.Periodic) bool { return p.Type == TypeGeoSiteRefresh }); i < 0 || ps[i].Cronspec != "@every 6h" {
+		t.Fatalf("geosite periodic missing or wrong: %d", i)
 	}
 	e := ps[0]
 	if e.Type != TypeRetention || e.Cronspec != "44 3 * * *" {
