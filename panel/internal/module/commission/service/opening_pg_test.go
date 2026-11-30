@@ -14,7 +14,7 @@ import (
 func TestOpeningCountsAsAvailable(t *testing.T) {
 	e, ctx := newEnv(t)
 	user := newUser(t, e, ctx)
-	// 先给余额 30（模拟迁入时旧站余额与佣金一起并进余额）
+	// 先给余额 30（模拟迁入时旧系统余额与佣金一起并进余额）
 	if _, err := e.ledger.Post(ctx, ledgersvc.Posting{
 		Kind: ledgersvc.KindGiftCardBalance, SourceType: "gift_card_code", SourceID: uuid.New(), Memo: "测试：迁入余额",
 		Legs: []ledgersvc.Leg{

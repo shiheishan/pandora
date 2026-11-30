@@ -320,7 +320,8 @@ FOR EACH ROW WHEN (NEW.repurchase_order_id IS NOT NULL) EXECUTE FUNCTION test_re
 	if n := e.count(t, ctx, `SELECT count(*) FROM coupon_redemptions r JOIN orders o ON o.id = r.order_id WHERE o.user_id = ?`, user); n != 1 {
 		t.Fatalf("券的占用记录 %d 条，期望只有原单那 1 条", n)
 	}
-	if n := e.count(t, ctx, `SELECT count(*) FROM audit_events WHERE action = ? AND data->>'late_repurchase_of' IS NOT NULL`, ActionOrderCreated); n != 0 {
+	// 只数这张原单的重买：测试库是各包共用的，别的包同时在跑的用例也会提交重买的建单审计
+	if n := e.count(t, ctx, `SELECT count(*) FROM audit_events WHERE action = ? AND data->>'late_repurchase_of' = ?`, ActionOrderCreated, e.order(t, ctx, orderID).OrderNo); n != 0 {
 		t.Fatalf("不该留下重买的建单审计，得到 %d", n)
 	}
 	paid, err := e.svc.PaidForNotify(ctx, time.Time{}, uuid.Nil, 1000)

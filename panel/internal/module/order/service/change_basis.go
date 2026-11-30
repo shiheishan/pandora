@@ -135,7 +135,7 @@ func saturatingAdd(a, b int64) int64 {
 	return a + b
 }
 
-// basisOf 组一份订阅的折算输入。迁入的订阅没有付费订单，基数就是 0：旧站的付款不在本账本里，不按现价估成钱。
+// basisOf 组一份订阅的折算输入。迁入的订阅没有付费订单，基数就是 0：旧系统的付款不在本账本里，不按现价估成钱。
 func basisOf(src basisSource, orderIDs []uuid.UUID, po periodOrders) prorationBasis {
 	sub := src.Sub
 	oneTime := src.Kind == catalogsvc.KindOneTime
