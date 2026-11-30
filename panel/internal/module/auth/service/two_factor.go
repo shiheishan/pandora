@@ -63,7 +63,7 @@ func (s *Service) CompleteSecondFactor(ctx context.Context, audience, token, cod
 		return Tokens{}, errs.Invalid(map[string]string{"code": "请输入动态码"})
 	}
 	hash := hashSecret(token)
-	c, tries, ok, err := s.sessions.trySecondFactor(ctx, hash)
+	c, tries, ok, err := s.sessions.trySecondFactor(ctx, hash, secondFactorTTL)
 	if err != nil {
 		return Tokens{}, errs.Wrap(errs.Unavailable, err)
 	}
