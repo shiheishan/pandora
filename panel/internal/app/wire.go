@@ -241,6 +241,10 @@ func buildServices(r *runtime) (*services, error) {
 	}
 	identitySvc.UseGeo(geo)
 	nodeSvc.UseGeo(geo)
+	// 分流的 geoip 条件按国家从外部城市库导出网段（只算用到的国家、后台算）；没有城市库时用了 geoip 条件的节点跳过并写原因
+	if sets := geoip.NewCountrySets(geo.External(), r.log); sets != nil {
+		nodeSvc.UseGeoIPSets(sets)
+	}
 	subSvc.UseGeo(geo)
 	giftcardSvc := giftcardsvc.New(giftcardrepo.New(r.db), txm, auditSvc, idemSvc, catalogSvc, subSvc, ledgerSvc, identitySvc, keys, sealer)
 	// 防御中心：名单、模式、拦截事件与统计；判定在进程内，由订阅拉取等入口直接调 Check

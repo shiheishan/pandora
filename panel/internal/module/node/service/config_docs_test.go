@@ -377,7 +377,7 @@ func TestAssembleServerConfigsSkipsBadNode(t *testing.T) {
 		{ServerID: sC, NodeID: nil},
 	}
 
-	out, skips := assembleServerConfigs(rows, map[uuid.UUID][]routingLayer{}, map[uuid.UUID][]echDocKey{}, map[uuid.UUID]string{}, nil, nil)
+	out, skips := assembleServerConfigs(rows, map[uuid.UUID][]routingLayer{}, map[uuid.UUID][]echDocKey{}, map[uuid.UUID]string{}, nil, nil, nil)
 
 	if len(out[sA]) != 1 || out[sA][0].NodeID != n1 {
 		t.Fatalf("sA docs: %+v, want only n1", out[sA])

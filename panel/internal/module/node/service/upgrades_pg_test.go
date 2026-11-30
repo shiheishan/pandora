@@ -47,6 +47,7 @@ func (f *fakeUpgradeSessions) UpgradeInfo(serverID uuid.UUID) (fleetsvc.SessionU
 }
 
 func (f *fakeUpgradeSessions) Transports(uuid.UUID) map[uuid.UUID]string { return nil }
+func (f *fakeUpgradeSessions) ConfigChanged()                            {}
 func (f *fakeUpgradeSessions) TransportFacts(uuid.UUID) map[uuid.UUID]SessionTransportFacts {
 	return nil
 }

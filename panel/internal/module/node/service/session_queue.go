@@ -50,6 +50,9 @@ type Session struct {
 	defenseSent int64
 	// rulesSent 是已发给节点的规则包序号（持 mu 读写）。
 	rulesSent int64
+	// ruleSetsV1 是建流时协商出的 rule_sets_v1（会话期间不变）；ruleSetsSent 是节点已有或已发出的规则集摘要（持 mu 读写）。
+	ruleSetsV1   bool
+	ruleSetsSent map[string]bool
 
 	mu sync.Mutex
 	// dnsWarned 记着已就哪份配置警告过「节点端不含所选托管商」（节点 id → 摘要）
@@ -92,6 +95,13 @@ func newSession(m *Sessions, serverID uuid.UUID, id string, h Hello) *Session {
 	}
 	s.delta = slices.Contains(s.features, FeatureUsersDelta)
 	s.defenseV1 = slices.Contains(s.features, FeatureDefenseV1)
+	s.ruleSetsV1 = slices.Contains(s.features, FeatureRuleSets)
+	s.ruleSetsSent = map[string]bool{}
+	if s.ruleSetsV1 {
+		for _, sha := range h.RuleSetSHA256 {
+			s.ruleSetsSent[sha] = true
+		}
+	}
 	if ab, ok := m.b.(AccessBackend); ok && ab.AccessEnabled() && slices.Contains(h.Features, FeatureAccessV1) {
 		s.features = append(s.features, FeatureAccessV1)
 		s.accessV1 = true
@@ -166,9 +176,21 @@ func (s *Session) enqueue(msg Outbound) bool {
 }
 
 // putConfigLocked 排一份全量配置；队列里还有没发出的配置就原地换掉。
+// 配置引用到、节点还没有的规则集挂在同一条上，传输层先发规则集再发配置（替换时按新配置重算）。
 func (s *Session) putConfigLocked(msg Outbound, cfg map[uuid.UUID]string) {
 	if !s.acceptingLocked() {
 		return
+	}
+	msg.Config.RuleSets = nil
+	if s.ruleSetsV1 {
+		for _, d := range msg.Config.Nodes {
+			for _, rs := range d.RuleSets {
+				if !s.ruleSetsSent[rs.SHA256] && !slices.ContainsFunc(msg.Config.RuleSets, func(x RuleSetData) bool { return x.SHA256 == rs.SHA256 }) {
+					msg.Config.RuleSets = append(msg.Config.RuleSets, rs)
+				}
+			}
+		}
+		slices.SortFunc(msg.Config.RuleSets, func(a, b RuleSetData) int { return strings.Compare(a.SHA256, b.SHA256) })
 	}
 	if s.cfgItem != nil {
 		s.cfgItem.msg, s.cfgItem.cfg = msg, cfg
@@ -312,6 +334,9 @@ func (s *Session) onDequeueLocked(it *outItem) {
 			s.cfgItem = nil
 		}
 		s.cfgSent = it.cfg
+		for _, rs := range it.msg.Config.RuleSets {
+			s.ruleSetsSent[rs.SHA256] = true
+		}
 	case it.msg.Roster != nil:
 		id := it.msg.Roster.NodeID
 		if s.rosters[id] == it {

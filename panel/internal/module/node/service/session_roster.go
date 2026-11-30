@@ -123,6 +123,10 @@ func (s *Session) applyConfig(seq uint64, docs []NodeConfigDoc) {
 		return
 	}
 	s.cfgSeq = seq
+	// 有暂缓的节点（geoip 网段还在算）：这一轮整台不发，节点照旧跑现有配置；算好后会话会再重算一轮
+	if slices.ContainsFunc(docs, func(d NodeConfigDoc) bool { return d.Hold }) {
+		return
+	}
 	if maps.Equal(want, s.cfgWant) {
 		return
 	}

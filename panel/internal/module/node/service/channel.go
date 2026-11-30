@@ -45,6 +45,11 @@ type NodeConfigDoc struct {
 	JSON []byte
 	// SHA256 是 JSON 的 SHA-256 小写 hex；节点按它判断是否已应用
 	SHA256 string
+	// RuleSets 是文档 rule_sets 引用到的规则集（按摘要去重），会话只补发节点还没有的
+	RuleSets []RuleSetData
+	// Hold 为真：这个节点的文档暂时算不出来（geoip 网段还在后台算），这一轮不给这台服务器发配置，
+	// 节点照旧跑现有配置；算好后会话重算（只出现在 ServerConfigs 的结果里，JSON 为空）
+	Hold bool
 }
 
 // TrafficReport 是节点的一份流量上报（这台服务器各节点的增量）。
@@ -106,6 +111,8 @@ type SessionControl interface {
 	Transports(serverID uuid.UUID) map[uuid.UUID]string
 	// TransportFacts 返回各在途机器的当前通道与已配置通道；只含在线会话。
 	TransportFacts(serverID uuid.UUID) map[uuid.UUID]SessionTransportFacts
+	// ConfigChanged 让会话重算全部在线服务器的配置（进程内的数据源变了，如 geoip 网段算好了）。
+	ConfigChanged()
 }
 
 // UseSessions 只在启动装配时调用（不并发安全）。没装配时吊销只改库，在途流要等下一次建流校验才断。

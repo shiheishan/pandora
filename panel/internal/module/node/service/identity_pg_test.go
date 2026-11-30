@@ -38,6 +38,8 @@ type fakeTombstones struct {
 	mu        sync.Mutex
 	calls     []string
 	instances []string
+	// configChanged 是 ConfigChanged 被调的次数
+	configChanged int
 }
 
 func (f *fakeTombstones) Tombstone(serverID uuid.UUID, reason string) {
@@ -62,6 +64,11 @@ func (f *fakeTombstones) UpgradeInfo(uuid.UUID) (fleetsvc.SessionUpgradeInfo, bo
 // SendUpgrade：fakeTombstones 只关心 Tombstone，下发升级给空实现。
 func (f *fakeTombstones) SendUpgrade(uuid.UUID, fleetsvc.UpgradeCommand) bool { return false }
 func (f *fakeTombstones) Transports(uuid.UUID) map[uuid.UUID]string           { return nil }
+func (f *fakeTombstones) ConfigChanged() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.configChanged++
+}
 func (f *fakeTombstones) TransportFacts(uuid.UUID) map[uuid.UUID]SessionTransportFacts {
 	return nil
 }

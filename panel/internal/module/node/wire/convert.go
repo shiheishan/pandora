@@ -51,6 +51,11 @@ func HelloFromProto(h *nodev1.Hello) service.Hello {
 			out.AppliedUsers[id] = a.GetVersion()
 		}
 	}
+	for _, sha := range h.GetRuleSetSha256() {
+		if sha = strings.ToLower(strings.TrimSpace(sha)); sha != "" {
+			out.RuleSetSHA256 = append(out.RuleSetSHA256, sha)
+		}
+	}
 	out.BuildSerial = h.GetBuildSerial()
 	for _, t := range h.GetConfiguredTransports() {
 		if name := transportName(t); name != "" && !slices.Contains(out.ConfiguredTransports, name) {
@@ -361,9 +366,16 @@ func outboundToProto(o service.Outbound) []*nodev1.SessionResponse {
 				NodeId: d.NodeID.String(), NodeType: d.NodeType, ConfigJson: d.JSON, ContentSha256: d.SHA256,
 			})
 		}
-		return []*nodev1.SessionResponse{{Body: &nodev1.SessionResponse_Config{Config: &nodev1.ServerConfig{
+		// 规则集先发、每个一条（单个上限 maxRuleSetBytes，在单帧上限内），配置最后
+		out := make([]*nodev1.SessionResponse, 0, len(o.Config.RuleSets)+1)
+		for _, rs := range o.Config.RuleSets {
+			out = append(out, &nodev1.SessionResponse{Body: &nodev1.SessionResponse_RuleSets{RuleSets: &nodev1.RuleSets{
+				Sets: []*nodev1.RuleSet{{Sha256: rs.SHA256, Content: rs.Content}},
+			}}})
+		}
+		return append(out, &nodev1.SessionResponse{Body: &nodev1.SessionResponse_Config{Config: &nodev1.ServerConfig{
 			ReleaseId: o.Config.ReleaseID, Nodes: nodes,
-		}}}}
+		}}})
 	case service.OutUsersDelta:
 		return []*nodev1.SessionResponse{{Body: &nodev1.SessionResponse_UsersDelta{UsersDelta: &nodev1.UsersDelta{
 			NodeId: o.Roster.NodeID.String(), FromVersion: o.DeltaFrom, ToVersion: o.Roster.Version,

@@ -649,7 +649,7 @@ describe('routing rows', () => {
     expect(errors).toEqual({})
     expect(routes[0]).toEqual({ priority: 10, matcher: { ports: [25, 465] }, outbound_tag: 'block', enabled: false, note: '禁止发信' })
     expect(routes[1]!.matcher).toEqual({ domain_suffix: ['example.com'], network: 'udp' })
-    expect(MATCH_KINDS.map(([k]) => k)).toEqual(['domain_suffix', 'ip_cidr', 'fallback'])
+    expect(MATCH_KINDS.map(([k]) => k)).toEqual(['domain_suffix', 'ip_cidr', 'geoip', 'fallback'])
   })
 
   it('builds matchers and enforces the fallback-last rule', () => {
@@ -665,6 +665,15 @@ describe('routing rows', () => {
       { kind: 'domain_suffix', value: '', outbound: '', enabled: true, note: '' },
     ])
     expect(bad.errors).toEqual({ 0: '兜底规则必须是最后一条启用的规则', 1: '填匹配值' })
+  })
+
+  it('edits geoip rules: lowercases country codes and rejects other values like the backend', () => {
+    expect(routeToRow({ priority: 10, matcher: { geoip: ['cn', 'private'] }, outbound_tag: 'direct', enabled: true, note: '' })).toMatchObject({ kind: 'geoip', value: 'cn, private' })
+    const ok = rowsToRoutes([{ kind: 'geoip', value: 'CN, private', outbound: 'direct', enabled: true, note: '' }])
+    expect(ok.errors).toEqual({})
+    expect(ok.routes[0]!.matcher).toEqual({ geoip: ['cn', 'private'] })
+    const bad = rowsToRoutes([{ kind: 'geoip', value: 'CHN', outbound: 'direct', enabled: true, note: '' }])
+    expect(bad.errors[0]).toContain('两位代码')
   })
 
   it('inserts new rules before a trailing fallback', () => {

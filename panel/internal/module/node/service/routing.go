@@ -174,7 +174,8 @@ func matcherKeyAllowed(key string) bool {
 		"port", "ports",
 		"network", "networks",
 		"source", "source_ip_cidr", "source_cidrs",
-		"source_port", "source_ports":
+		"source_port", "source_ports",
+		"geoip":
 		return true
 	default:
 		return false
@@ -217,6 +218,12 @@ func validateMatcherValue(key string, val any) error {
 		return fmt.Errorf("匹配器 %q 至少需要一个有效值", key)
 	}
 	for _, v := range list {
+		if key == "geoip" {
+			if !validGeoIPValue(v) {
+				return fmt.Errorf("geoip 只收两位国家码（如 cn）或 private：%s", v)
+			}
+			continue
+		}
 		if isIPMatcherKey(key) {
 			if err := validateIPOrCIDR(v); err != nil {
 				return fmt.Errorf("%s 不是合法的 IP 或 CIDR：%s", key, v)
@@ -237,6 +244,15 @@ func validateMatcherValue(key string, val any) error {
 		}
 	}
 	return nil
+}
+
+// validGeoIPValue 报告 geoip 条件的值是否合法：两位字母国家码（大小写不限）或 private。
+func validGeoIPValue(v string) bool {
+	v = strings.ToLower(strings.TrimSpace(v))
+	if v == geoIPPrivate {
+		return true
+	}
+	return len(v) == 2 && v[0] >= 'a' && v[0] <= 'z' && v[1] >= 'a' && v[1] <= 'z'
 }
 
 func validateIPOrCIDR(s string) error {

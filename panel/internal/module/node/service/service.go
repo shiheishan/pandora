@@ -78,6 +78,9 @@ type Service struct {
 	devPlans    DevicePlans
 
 	geo *geoip.Resolver
+	// geoSets 按国家给网段（rule_sets.go 的 UseGeoIPSets，可选）；ruleSets 缓存编码好的 geoip 规则集，零值可用
+	geoSets  GeoIPSets
+	ruleSets ruleSetCache
 
 	// intel 是 IP 情报（ASN 表）的运行态与拉取配置（ip_intel.go），零值可用
 	intel ipIntelRT
@@ -112,7 +115,7 @@ func New(r *repo.Repo, txm *tx.Manager, audit *auditsvc.Service, rdb *redis.Clie
 
 // MissingPorts 返回还没注入的必需端口名（装配完成后由 internal/app 统一检查）。
 // 不算必需：sessions 与 enroll（节点通道只在 serve 里装配，见 app/node_channel.go，worker 与 admin 子命令没有）；
-// geo（没放 IP 归属地数据文件时就是 nil，归属地留空）。
+// geo（没放 IP 归属地数据文件时就是 nil，归属地留空）；geoSets（没有外部城市库时为空，用了 geoip 分流条件的节点跳过并写原因）。
 func (s *Service) MissingPorts() []string {
 	var out []string
 	for _, p := range []struct {

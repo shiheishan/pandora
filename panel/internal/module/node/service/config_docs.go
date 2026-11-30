@@ -3,7 +3,8 @@ package service
 // 节点配置文档。
 //
 // 文档形状：协议字段经 protocol.KernelConfig 摊平在顶层；必有 server_port、protocol（只进摘要）；
-// shadowsocks 2022 方法有 password（base64 服务端身份密钥）；入口链式组的入口节点有 chain 段（chain_config.go）；有生效路由时才有 outbounds、routes、final。JSON 用 json.Marshal(map) 确定性编码（键排序、无多余空白）。
+// shadowsocks 2022 方法有 password（base64 服务端身份密钥）；入口链式组的入口节点有 chain 段（chain_config.go）；有生效路由时才有 outbounds、routes、final；
+// 路由用了 geoip 条件时改写成 rule_set 引用并有 rule_sets（名字 → 摘要，rule_sets.go）。JSON 用 json.Marshal(map) 确定性编码（键排序、无多余空白）。
 
 import (
 	"context"
@@ -11,6 +12,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -24,7 +26,7 @@ import (
 
 var configDocReservedKeys = []string{
 	"server_port", "protocol",
-	"outbounds", "routes", "final",
+	"outbounds", "routes", "final", "rule_sets",
 	"chain", "ech_keys", "cert_identifier", "cert_pem", "key_pem",
 }
 
@@ -38,6 +40,11 @@ func (s *Service) ServerConfigs(ctx context.Context, serverIDs []uuid.UUID) (map
 		return nil, err
 	}
 	for nodeID, sk := range skips {
+		if sk.Hold {
+			// 暂缓不是配置错误：带一条 Hold 文档，会话这一轮不给这台服务器发配置（节点照旧跑现有配置）
+			out[sk.ServerID] = append(out[sk.ServerID], NodeConfigDoc{NodeID: nodeID, Hold: true})
+			continue
+		}
 		plog.From(ctx).Error("节点配置文档生成失败，本次下发不含该节点，节点端将停掉其入站直到配置修好",
 			zap.String("server_id", sk.ServerID.String()),
 			zap.String("node_id", nodeID.String()),
@@ -47,9 +54,11 @@ func (s *Service) ServerConfigs(ctx context.Context, serverIDs []uuid.UUID) (map
 }
 
 // configSkip 是一个因文档生成失败被跳过的节点：所在服务器与错误摘要。
+// Hold 为真是暂缓（geoip 网段还在后台算）：只读路径照样当跳过显示原因，下发路径改成整台服务器这一轮不发配置。
 type configSkip struct {
 	ServerID uuid.UUID
 	Reason   string
+	Hold     bool
 }
 
 // serverConfigsWithSkips 同 ServerConfigs，但不记日志，额外返回被跳过的节点（节点 id → 跳过原因）。
@@ -107,7 +116,7 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 		}
 	}
 
-	out, skips = assembleServerConfigs(rows, layersByNode, echByNode, echBad, s.psk, selfByNode)
+	out, skips = assembleServerConfigs(rows, layersByNode, echByNode, echBad, s.psk, selfByNode, s.geoIPRuleSet)
 	// 入口节点的 chain 段（链式组成员的链路参数）
 	if len(nodeIDs) > 0 {
 		entries, err := s.chainEntriesByNode(ctx, nodeIDs)
@@ -139,11 +148,16 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 	for serverID, docs := range out {
 		kept := docs[:0]
 		for _, d := range docs {
-			if s.protoSupported(serverID, d.NodeType, d.JSON) {
-				kept = append(kept, d)
+			if !s.protoSupported(serverID, d.NodeType, d.JSON) {
+				skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeProtoUnsupportedMsg}
 				continue
 			}
-			skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeProtoUnsupportedMsg}
+			// 用了规则集（geoip 条件）的节点同样要服务器全部在线机器都报 rule_sets_v1
+			if len(d.RuleSets) > 0 && !s.featureSupported(serverID, FeatureRuleSets) {
+				skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeRuleSetsUnsupportedMsg}
+				continue
+			}
+			kept = append(kept, d)
 		}
 		out[serverID] = kept
 	}
@@ -182,7 +196,8 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 // 记进返回的跳过集合（节点 id → 所在服务器与错误摘要），不让整批失败：建流对齐与配置纪元都是一批服务器一起算，
 // 一台节点的坏配置不能让同批其他服务器都拿不到配置。
 // 被跳过的节点不在这次下发的文档里，节点端会按文档集合停掉它的入站，直到配置修好；后台列表把它显示为失败。
-func assembleServerConfigs(rows []repo.ConfigNodeRow, layersByNode map[uuid.UUID][]routingLayer, echByNode map[uuid.UUID][]echDocKey, echBad map[uuid.UUID]string, psk PSKDeriver, selfByNode map[uuid.UUID]selfCertDoc) (map[uuid.UUID][]NodeConfigDoc, map[uuid.UUID]configSkip) {
+// resolve 按 geoip 值取规则集（geoip 条件改写成 rule_set 引用）；还在后台算的记为暂缓（Hold）。
+func assembleServerConfigs(rows []repo.ConfigNodeRow, layersByNode map[uuid.UUID][]routingLayer, echByNode map[uuid.UUID][]echDocKey, echBad map[uuid.UUID]string, psk PSKDeriver, selfByNode map[uuid.UUID]selfCertDoc, resolve ruleSetResolver) (map[uuid.UUID][]NodeConfigDoc, map[uuid.UUID]configSkip) {
 	out := make(map[uuid.UUID][]NodeConfigDoc)
 	skips := make(map[uuid.UUID]configSkip)
 	for _, row := range rows {
@@ -227,6 +242,11 @@ func assembleServerConfigs(rows []repo.ConfigNodeRow, layersByNode map[uuid.UUID
 		doc, err = withNodeSpeedLimit(doc, row.SpeedLimitKbps)
 		if err != nil {
 			skips[*row.NodeID] = configSkip{ServerID: row.ServerID, Reason: err.Error()}
+			continue
+		}
+		doc, err = withRuleSets(doc, resolve)
+		if err != nil {
+			skips[*row.NodeID] = configSkip{ServerID: row.ServerID, Reason: err.Error(), Hold: errors.Is(err, errRuleSetPending)}
 			continue
 		}
 		out[row.ServerID] = append(out[row.ServerID], doc)

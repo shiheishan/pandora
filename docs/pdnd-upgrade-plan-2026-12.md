@@ -132,4 +132,13 @@ HTTP 轮询式对接、节点直连面板数据库或 Redis、节点从 URL 拉�
 - 批 1a 完成（11-30，未提交）：`pdnd/route/index.go`。后缀超过 16 条改查 map（按域名标签逐级查，次数只与标签数有关；比计划写的「反向分段哈希树」更简单，效果相同），16 条以内仍逐个比较（线上小规则表不变慢）；网段改成排序合并后的区间加二分（v4 / v6 分开）。语义由与逐个比较对照的随机测试锁住。
   基准（本机 i7-13700K，一条规则 10 万后缀 + 一条 1 万网段）：后缀未命中 198483 → 61 ns，命中 1580 → 41 ns，v4 23368 → 25 ns，v6 20776 → 36 ns，全部 0 分配；编译后堆增量 5.7 MB。小规则表（3 后缀 + 3 网段 + 端口）：域名未命中 45 → 44 ns、命中 22.8 → 22 ns、IP 未命中 36.5 → 26 ns。验收 ≤300 ns、0 分配、≤30 MB 达标。
   门禁：WSL Go 1.26.10 `go build ./...`、`go vet`、route 测试通过；kernel 全量里 `TestDrainPerSourceCap` 超时失败一次，单独连跑 3 次通过，判为负载下的计时抖动、与本改动无关（推测，该测试不经分流）。已提交 bf02ad292。
-- 批 1b 节点端（11-30，未提交）：规则集资源。proto 加 `RuleSets` / `RuleSet` 消息（`SessionResponse.rule_sets = 20`）与 Hello `rule_set_sha256 = 11`，特性 `rule_sets_v1`；配置文档新键 `rule_sets: {名字: 摘要}`，matcher `rule_set`。节点按摘要整机存一份、编译一次、落盘 `<cache_dir>/rulesets/`；缺规则集记 `rule_set_missing`，规则集一到立即重试；只在断流与冷启动后清理。geoip matcher 与 GeoIP 接口删掉（geo 由面板展开成规则集）。面板侧组装与下发放到 1c 一起做（单做会是死代码）。
+- 批 1b 节点端（11-30，未提交）：规则集资源。proto 加 `RuleSets` / `RuleSet` 消息（`SessionResponse.rule_sets = 20`）与 Hello `rule_set_sha256 = 11`，特性 `rule_sets_v1`；配置文档新键 `rule_sets: {名字: 摘要}`，matcher `rule_set`。节点按摘要整机存一份、编译一次、落盘 `<cache_dir>/rulesets/`；缺规则集记 `rule_set_missing`，规则集一到立即重试；只在断流与冷启动后清理。geoip matcher 与 GeoIP 接口删掉（geo 由面板展开成规则集）。面板侧组装与下发放到 1c 一起做（单做会是死代码）。已提交 ebaf59458。
+- 批 1c 拆两步（11-30 定，各自提交）：**1c-1** 面板下发链路 + geoip（含 `private`）+ 后台放开 geoip 条件；**1c-2** geosite（v2fly 域名表拉取、校验、入库、定时更新）。
+  - 实测（DB-IP Lite 城市库 2026-11，WSL）：整库遍历 1429 万条网络耗时 8.2 秒；按国家合并相邻区间后共 71 万段，CN 9840 段、US 98014 段。结论：**不能在下发路径现算**（建流对齐时限 10 秒），要后台预算、按库构建时间缓存；US 这类大国转成 CIDR 后可能超过单帧 4MB，**单个规则集要设上限**（超限的节点文档跳过并写原因），上限数值实现时按实测定。
+  - 1c-1 已实现（11-30，按下面设计；未提交）：另加两点——遍历失败且没有结果时报错只跳过该节点（不当「准备中」卡住整台服务器）；后台路由下拉加「国家/地区」，前端与 Go 同口径校验。门禁见任务存档。
+  - 1c-1 设计：
+    - 条件校验：`routing.go` 的 `matcherKeyAllowed` 加 `geoip`（两位国家码，规范成小写；外加 `private`）。
+    - 配置文档：`buildNodeConfigDoc` 把 geoip 改写成 `rule_set: ["geoip-cn", …]`，并在文档里写 `rule_sets: {名字: 摘要}`。
+    - 能力门：服务器不是所有在线实例都报 `rule_sets_v1` 时，用了规则集的节点照 `protoSupported` 的做法跳过并写原因。同时登记进 `panelFeatures` 和 `capabilities.go` 的 `nodeCapabilities`（守卫 `TestCapabilitiesCoverPanelFeatures`）。
+    - 会话：Hello 带上 `rule_set_sha256`，`newSession` 记成「已发」集合。`putConfigLocked` 排配置时，把引用到但还没发的规则集挂在同一个 OutConfig 上（被新配置合并替换时重算）；出队时记为已发。`wire/convert.go` 的 OutConfig 先出若干条 RuleSets 消息再出配置，每条不超过单帧上限。
+    - 数据源：`pkg/geoip` 的 External 加按国家导出网段（遍历 `Networks(SkipAliasedNetworks)`，合并相邻区间后转 CIDR）。由后台任务在库换新时预算、缓存到内存，算完后 `markDirty` 让配置重算；还没算好时节点文档跳过，原因写「geoip 数据准备中」。

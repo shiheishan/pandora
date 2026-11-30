@@ -742,17 +742,19 @@ export const clearedSecrets = (fields: readonly ProtocolField[], current: FormVa
 export const MATCH_KINDS = [
   ['domain_suffix', '域名后缀'],
   ['ip_cidr', 'IP 段'],
+  ['geoip', '国家/地区'],
   ['fallback', '兜底（全部）'],
 ] as const
 export type MatchKind = (typeof MATCH_KINDS)[number][0]
 
-/** matcher 的别名键归一到下拉值（只认可编辑的三种；其余走只读的旧类型） */
+/** matcher 的别名键归一到下拉值（只认可编辑的几种；其余走只读的旧类型） */
 const ALIASES: Readonly<Record<string, MatchKind>> = {
   domain_suffix: 'domain_suffix',
   domain_suffixes: 'domain_suffix',
   ip: 'ip_cidr',
   ip_cidr: 'ip_cidr',
   ip_cidrs: 'ip_cidr',
+  geoip: 'geoip',
 }
 
 /** 不再提供新建的旧匹配类型：库里已有的规则只读显示、原样保存 */
@@ -817,6 +819,14 @@ export function rowsToRoutes(rows: readonly RuleRow[]): { routes: Array<Record<s
         .map((s) => s.trim())
         .filter(Boolean)
       if (!parts.length) errors[i] = '填匹配值'
+      // geoip 与 Go validGeoIPValue 同口径：两位国家码（存小写）或 private
+      if (r.kind === 'geoip') {
+        for (let j = 0; j < parts.length; j++) {
+          const v = parts[j]!.toLowerCase()
+          if (v !== 'private' && !/^[a-z]{2}$/.test(v)) errors[i] ??= `国家/地区填两位代码（如 CN）或 private：${parts[j]}`
+          parts[j] = v
+        }
+      }
       matcher = { [r.kind]: parts }
     }
     if (!r.outbound) errors[i] ??= '选择出站'

@@ -38,6 +38,8 @@ type Hello struct {
 	// ConfiguredTransports 是节点本机已配置地址的通道种类，含 gRPC；不含地址。
 	// 旧节点为空，展示按只有 gRPC，不把它误当成多通道已配置。
 	ConfiguredTransports []string
+	// RuleSetSHA256 是节点本机已有的规则集摘要（小写 hex）；只在协商到 rule_sets_v1 时有意义
+	RuleSetSHA256 []string
 }
 
 // 节点通道的传输种类（Hello.Transport 与后台显示用）。
@@ -160,6 +162,8 @@ type ServerConfigOut struct {
 	// ReleaseID 是这一份全量的内容哈希（日志与排障用）
 	ReleaseID string
 	Nodes     []NodeConfigDoc
+	// RuleSets 是节点还没有、要在这份配置之前补发的规则集（按摘要排序；传输层每个一条 RuleSets 消息）
+	RuleSets []RuleSetData
 }
 
 // Reconnect 让节点在 In 加上 [0, Jitter) 后重连。

@@ -191,10 +191,17 @@ func TestValidateMatcherAllowedKeys(t *testing.T) {
 	}
 }
 
-func TestValidateMatcherGeoipRejected(t *testing.T) {
-	_, err := validateMatcher(json.RawMessage(`{"geoip":["CN"]}`))
-	if err == nil {
-		t.Fatal("expected geoip rejected")
+// geoip 只收两位国家码（大小写不限）或 private（批 1c 起放开）。
+func TestValidateMatcherGeoip(t *testing.T) {
+	for _, ok := range []string{`{"geoip":["CN"]}`, `{"geoip":"us"}`, `{"geoip":["private","jp"]}`} {
+		if _, err := validateMatcher(json.RawMessage(ok)); err != nil {
+			t.Errorf("%s 应通过：%v", ok, err)
+		}
+	}
+	for _, bad := range []string{`{"geoip":["CHN"]}`, `{"geoip":["c1"]}`, `{"geoip":["geoip:cn"]}`, `{"geoip":[]}`} {
+		if _, err := validateMatcher(json.RawMessage(bad)); err == nil {
+			t.Errorf("%s 应被拒", bad)
+		}
 	}
 }
 

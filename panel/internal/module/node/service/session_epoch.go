@@ -46,6 +46,9 @@ func (m *Sessions) markDirty(users, config bool) {
 	}
 }
 
+// ConfigChanged 登记一轮配置重算（实现 SessionControl）。
+func (m *Sessions) ConfigChanged() { m.markDirty(false, true) }
+
 func (m *Sessions) takeDirty() (users, config bool) {
 	m.dirtyMu.Lock()
 	defer m.dirtyMu.Unlock()
