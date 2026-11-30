@@ -41,6 +41,15 @@ const (
 // tokenExts 是客户端常给链接加的扩展名（让自己认得出格式），比对前去掉。
 var tokenExts = []string{".yaml", ".yml", ".json", ".txt", ".conf"}
 
+// TrimTokenExt 去掉令牌上客户端加的扩展名（tokenExts）。认证与交给防御中心的令牌都要先过它：
+// 防御中心按令牌算哈希（黑名单、每令牌日额度、多 IP 泄露检测），两边不一致时加个 .yaml 就能绕过。
+func TrimTokenExt(token string) string {
+	for _, ext := range tokenExts {
+		token = strings.TrimSuffix(token, ext)
+	}
+	return token
+}
+
 // pullVerdict 是一次拉取的认证结论。
 type pullVerdict int
 
@@ -254,10 +263,7 @@ type pullAuth struct {
 // 任何一步不过都回 ErrPullDenied，并已按来源采样记过日志；认证本身不缓存（私有 DoH 另把回不来的拒绝缓存几分钟，见 doh_denied.go）。
 // 拒绝时返回的 pullAuth 只有 gone 有意义。via 写进失败日志的 format 列：拉取与导入页传空，私有 DoH 传 FetchViaDoH。
 func (s *Service) authenticate(ctx context.Context, d *Delivery, prefix, rawToken, family string, via render.Format) (pullAuth, error) {
-	token := rawToken
-	for _, ext := range tokenExts {
-		token = strings.TrimSuffix(token, ext)
-	}
+	token := TrimTokenExt(rawToken)
 	ok, err := s.matchPrefix(ctx, d, prefix)
 	if err != nil {
 		return pullAuth{}, err

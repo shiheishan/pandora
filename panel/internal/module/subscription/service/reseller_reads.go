@@ -242,10 +242,7 @@ func tokenFromLink(raw string) string {
 	if i := strings.LastIndexByte(s, '/'); i >= 0 {
 		s = s[i+1:]
 	}
-	for _, ext := range tokenExts {
-		s = strings.TrimSuffix(s, ext)
-	}
-	return s
+	return TrimTokenExt(s)
 }
 
 // ResellerRotate 换 owner 名下一份分销订阅的链接（旧链接立即失效，发卡网里已卖出的旧链接一起失效），返回新链接。

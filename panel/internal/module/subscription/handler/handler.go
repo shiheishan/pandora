@@ -109,7 +109,8 @@ func (h *Handler) guardCheck(pull bool, onBlock, onHoneypot gin.HandlerFunc) gin
 	return func(c *gin.Context) {
 		if h.guard != nil {
 			ctx := c.Request.Context()
-			ip, ua, token := reqmeta.From(ctx).IP, c.Request.UserAgent(), c.Param("token")
+			// 与认证同样去掉扩展名：防御中心按令牌哈希记黑名单与额度，原样传 .yaml 就成了另一个令牌
+			ip, ua, token := reqmeta.From(ctx).IP, c.Request.UserAgent(), service.TrimTokenExt(c.Param("token"))
 			decision := ""
 			if pull {
 				decision = h.guard.CheckPull(ctx, ip, ua, token)
@@ -255,7 +256,7 @@ func (h *Handler) noteDenied(c *gin.Context) {
 			h.guard.NoteProbe(ctx, reqmeta.From(ctx).IP, c.Request.UserAgent(), c.Request.URL.Path)
 			return
 		}
-		h.guard.NoteDenied(c.Request.Context(), reqmeta.From(c.Request.Context()).IP, c.Param("token"))
+		h.guard.NoteDenied(c.Request.Context(), reqmeta.From(c.Request.Context()).IP, service.TrimTokenExt(c.Param("token")))
 	}
 }
 

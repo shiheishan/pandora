@@ -615,3 +615,41 @@ func TestAdminTerminate(t *testing.T) {
 		t.Fatalf("坏 id: %d", w.Code)
 	}
 }
+
+// blockGuard 拦一个令牌，记下防御中心收到的令牌。
+type blockGuard struct {
+	blocked string
+	seen    []string
+}
+
+func (g *blockGuard) decide(token string) string {
+	g.seen = append(g.seen, token)
+	if token == g.blocked {
+		return guardBlock
+	}
+	return ""
+}
+func (g *blockGuard) Check(_ context.Context, _, _, _, token string) string { return g.decide(token) }
+func (g *blockGuard) CheckPull(_ context.Context, _, _, token string) string { return g.decide(token) }
+func (g *blockGuard) NoteDenied(context.Context, string, string)             {}
+func (g *blockGuard) NoteProbe(context.Context, string, string, string)      {}
+
+// 拉黑的令牌加上客户端扩展名（.yaml、.json）也照样被拦：交给防御中心的令牌与认证一样先去掉扩展名，
+// 否则黑名单、每令牌额度与泄露检测按哈希算，加个扩展名就成了另一个令牌。
+func TestGuardSeesTokenWithoutExtension(t *testing.T) {
+	tok := strings.Repeat("cd", 16)
+	for _, path := range []string{"/a1b2c3d4e5f6/" + tok + ".yaml", "/a1b2c3d4e5f6/" + tok + ".json", "/a1b2c3d4e5f6/" + tok} {
+		f := &deliverySvc{pullRes: service.PullResult{Body: []byte("x"), ContentType: "text/plain; charset=utf-8"}}
+		g := &blockGuard{blocked: tok}
+		gin.SetMode(gin.TestMode)
+		e := gin.New()
+		e.Use(httpx.RequestID(zap.NewNop()), httpx.Errors())
+		h := New(f, nil, 0)
+		h.UseGuard(g)
+		h.RegisterRoot(e)
+		do(e, http.MethodGet, path, "")
+		if len(g.seen) != 1 || g.seen[0] != tok || f.pullReq.Token != "" {
+			t.Fatalf("%s：防御中心收到 %v，进了拉取 %q", path, g.seen, f.pullReq.Token)
+		}
+	}
+}
