@@ -9,6 +9,7 @@ paths:
 > - 套餐详情与新建：一张表单一次保存、同时更新老用户、用户端预览、流量清零、加油包、权限组、说明排版 → `screens-admin-plans-detail.md`（`plans/PlanDetail*`、`PlanEditForm*`、`write*`、`CreateModal*`、`PlanPreview*`、`previewModel*`）
 
 - 独立节点商品（2026-11-06）：具体套餐详情 `/plans/<id>/nodes` 管理所属商品，复用 `nodes/ProductsTab.tsx` 的价格与销售表单；新建带 `plan_id`，只选节点列表已打开 `allow_standalone_sale` 且本套餐未配置的节点。商品自身 `row_version` 管编辑冲突；套餐归属创建后不可改。节点模块不再有商品页签，旧 `/nodes/products` 返回套餐列表。遗留 `plan_id=null` 商品本次不迁移、不停卖。
+- 不挂套餐的独立节点商品（2026-11-30）：套餐列表类型筛选末尾「独立节点」（`/plans?kind=nodes`，`PlanList` 的 `ListKind`）渲染不传 `planId` 的 `ProductsTab`：列出全部商品（多一列「卖给」：任一订阅用户 / 某套餐用户），在这里新建的不带 `plan_id`。可选节点按同一范围算占用（`sellableNodes` 第三参，与迁移 00114 的两条部分唯一索引同口径）。节点模块页签已满 4 个（11-25 上限），所以不放节点页。
 
 - 两类套餐的口径见 `redesign-2026-10-16.md`「套餐」。一次性套餐的价格与有效天数在详情表单的「价格与有效期」里改；销售设置里一次性套餐没有「允许续费」，请求体 `allow_renewal` 恒 false。
 - 详情整张表单 `PUT v1/plans/:id` 一次保存（见 `screens-admin-plans-detail.md`）；列表行内的新购 / 续费开关仍走 `PUT v1/plans/:id/sales`。都带套餐的 `expected_row_version` 与幂等键；写后先用 `api.ts` 的 `useApplyPlan` 把响应里的详情写回缓存（下一次写拿到新 row_version），再按前缀失效。详情与列表的写统一走 `write.ts`（`usePlanWrite`、`useSavePlan`）。
