@@ -17,8 +17,8 @@ require (
 	github.com/lionsoul2014/ip2region/binding/golang v0.0.0-20260806080428-5a401aaebbe2
 	github.com/pressly/goose/v3 v3.29.0
 	github.com/prometheus/client_golang v1.25.0
-	github.com/redis/go-redis/extra/redisprometheus/v9 v9.23.0
-	github.com/redis/go-redis/v9 v9.23.0
+	github.com/redis/go-redis/extra/redisprometheus/v9 v9.24.0
+	github.com/redis/go-redis/v9 v9.24.0
 	github.com/shopspring/decimal v1.6.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
