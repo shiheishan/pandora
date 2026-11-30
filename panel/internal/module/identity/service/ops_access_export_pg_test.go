@@ -1,6 +1,7 @@
 package service
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -32,6 +33,23 @@ func TestPGExportAccessLog(t *testing.T) {
 		t.Fatalf("filter.user=%q err=%v", filterUser, err)
 	}
 
+	// 按 IP 筛：审计只记打码串与 ip_hash，不出现明文 IP
+	if _, err := e.svc.ExportAccessLog(actx, AccessLogQuery{IP: "203.0.113.64"}); err != nil {
+		t.Fatal(err)
+	}
+	var data, masked, hash string
+	q := `SELECT data::text, coalesce(data->'filter'->>'masked', ''), coalesce(data->'filter'->>'ip_hash', '') FROM audit_events
+		WHERE action = ? AND actor_id = ? AND data->'filter'->>'ip_hash' IS NOT NULL`
+	if err := e.row(ctx, q, ActionAccessExported, admin).Scan(&data, &masked, &hash); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(data, "203.0.113.64") || masked != "203.0.*.*" || hash != e.svc.traceAuditIPHash("203.0.113.64") {
+		t.Fatalf("按 IP 导出的审计 data=%s", data)
+	}
+	if n, _ := count(); n != 2 {
+		t.Fatalf("审计条数 %d", n)
+	}
+
 	// 假端口不按分页切，给超过上限的行数验证截断
 	many := make([]FetchRecord, AccessExportMax+300)
 	for i := range many {
@@ -49,7 +67,7 @@ func TestPGExportAccessLog(t *testing.T) {
 	if codeOf(err) != errs.ValidationFailed {
 		t.Fatalf("category: %v", err)
 	}
-	if n, _ := count(); n != 2 {
+	if n, _ := count(); n != 3 {
 		t.Fatalf("审计条数 %d", n)
 	}
 	if _, err := e.svc.ExportAccessLog(ctx, AccessLogQuery{}); err == nil {
