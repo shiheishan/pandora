@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -187,37 +188,93 @@ func TestSetSubscriptionExtrasHostRewritesAuditFitsLimit(t *testing.T) {
 	al := &auditLog{}
 	s := newSubscriptionExtrasService(&kvStore{kv: map[string]json.RawMessage{}}, al)
 	ctx := context.Background()
-	rules := make([]HostRewrite, MaxHostRewrites)
-	for i := range rules {
-		rules[i] = HostRewrite{
-			Find:    fmt.Sprintf("entry-%03d.%s.example.test", i, strings.Repeat("a", 60)),
-			Replace: fmt.Sprintf("cdn-%03d.%s.example.test", i, strings.Repeat("b", 60)),
-			Formats: HostRewriteFormats, Enabled: true, Note: strings.Repeat("备", maxHostRewriteNoteLen),
+	// 地址取最长（253 字节），改前改后都是满 100 条：审计里两侧清单都要截断
+	table := func(tag string) []HostRewrite {
+		rules := make([]HostRewrite, MaxHostRewrites)
+		for i := range rules {
+			label := fmt.Sprintf("%s%03d", tag, i)
+			long := label + "." + strings.Repeat("a", 60) + "." + strings.Repeat("b", 60) + "." + strings.Repeat("c", 60) + "." + strings.Repeat("d", 50) + ".example"
+			rules[i] = HostRewrite{
+				Find:    "in-" + long[:len(long)-3],
+				Replace: "out-" + long[:len(long)-4],
+				Formats: HostRewriteFormats, Enabled: true, Note: strings.Repeat("备", maxHostRewriteNoteLen),
+			}
+		}
+		return rules
+	}
+	first, second := table("x"), table("y")
+	for _, rules := range [][]HostRewrite{first, second} {
+		if err := s.SetSubscriptionExtras(ctx, SubscriptionExtrasUpdate{HostRewrites: &rules}); err != nil {
+			t.Fatalf("set: %v", err)
 		}
 	}
-	if err := s.SetSubscriptionExtras(ctx, SubscriptionExtrasUpdate{HostRewrites: &rules}); err != nil {
-		t.Fatalf("set: %v", err)
-	}
-	if len(al.entries) != 1 {
+	if len(al.entries) != 2 {
 		t.Fatalf("audit count %d", len(al.entries))
 	}
-	raw, _ := json.Marshal(al.entries[0].data)
+	raw, _ := json.Marshal(al.entries[1].data)
 	if len(raw) > 16<<10 {
 		t.Fatalf("audit data %d bytes > 16KB", len(raw))
 	}
-	if strings.Contains(string(raw), "example.test") {
-		t.Fatalf("audit should hold count and digest, not the table: %s", raw)
+	before := al.entries[1].data["before"].(map[string]any)
+	after := al.entries[1].data["after"].(map[string]any)
+	for _, side := range []struct {
+		name  string
+		m     map[string]any
+		rules []HostRewrite
+	}{{"before", before, first}, {"after", after, second}} {
+		list := side.m[keySubscriptionHostRewrites+"_list"].([]string)
+		cut, _ := side.m[keySubscriptionHostRewrites+"_list_truncated"].(int)
+		if len(list) == 0 || cut == 0 || len(list)+cut != MaxHostRewrites {
+			t.Fatalf("%s: listed %d, truncated %d", side.name, len(list), cut)
+		}
+		for i, l := range list {
+			if want := side.rules[i].Find + "→" + side.rules[i].Replace; l != want {
+				t.Fatalf("%s[%d] = %q, want %q", side.name, i, l, want)
+			}
+		}
+		if side.m[keySubscriptionHostRewrites+"_count"] != MaxHostRewrites {
+			t.Fatalf("%s count: %v", side.name, side.m)
+		}
+		if side.m[keySubscriptionHostRewrites+"_sha256"] != hostRewritesDigest(side.rules) {
+			t.Fatalf("%s digest mismatch", side.name)
+		}
 	}
-	before := al.entries[0].data["before"].(map[string]any)
-	after := al.entries[0].data["after"].(map[string]any)
-	if before[keySubscriptionHostRewrites+"_count"] != 0 || after[keySubscriptionHostRewrites+"_count"] != MaxHostRewrites {
-		t.Fatalf("counts: %v %v", before, after)
+	if strings.Contains(string(raw), "备") {
+		t.Fatalf("备注不进审计: %s", raw)
 	}
-	e, err := s.SubscriptionExtras(ctx)
-	if err != nil {
-		t.Fatalf("get: %v", err)
+}
+
+// 条数少时清单完整、不记截断；停用的条目带「（停用）」，删到空时改后清单为空。
+func TestSetSubscriptionExtrasHostRewritesAuditListsChanges(t *testing.T) {
+	al := &auditLog{}
+	s := newSubscriptionExtrasService(&kvStore{kv: map[string]json.RawMessage{}}, al)
+	ctx := context.Background()
+	rules := []HostRewrite{
+		{Find: "entry.example.com", Replace: "cdn.example.net", Formats: []string{"clash"}, Enabled: true},
+		{Find: "192.0.2.10", Replace: "198.51.100.20", Formats: []string{"singbox"}, Enabled: false},
 	}
-	if after[keySubscriptionHostRewrites+"_sha256"] != hostRewritesDigest(e.HostRewrites) {
-		t.Fatalf("digest mismatch: %v", after)
+	empty := []HostRewrite{}
+	for _, r := range [][]HostRewrite{rules, empty} {
+		if err := s.SetSubscriptionExtras(ctx, SubscriptionExtrasUpdate{HostRewrites: &r}); err != nil {
+			t.Fatalf("set: %v", err)
+		}
+	}
+	if len(al.entries) != 2 {
+		t.Fatalf("audit count %d", len(al.entries))
+	}
+	added := al.entries[0].data["after"].(map[string]any)
+	want := []string{"entry.example.com→cdn.example.net", "192.0.2.10→198.51.100.20（停用）"}
+	if got := added[keySubscriptionHostRewrites+"_list"].([]string); !slices.Equal(got, want) {
+		t.Fatalf("list %q, want %q", got, want)
+	}
+	if _, ok := added[keySubscriptionHostRewrites+"_list_truncated"]; ok {
+		t.Fatalf("不该记截断: %v", added)
+	}
+	removed := al.entries[1].data
+	if got := removed["before"].(map[string]any)[keySubscriptionHostRewrites+"_list"].([]string); !slices.Equal(got, want) {
+		t.Fatalf("before list %q", got)
+	}
+	if got := removed["after"].(map[string]any)[keySubscriptionHostRewrites+"_list"].([]string); len(got) != 0 {
+		t.Fatalf("after list %q", got)
 	}
 }

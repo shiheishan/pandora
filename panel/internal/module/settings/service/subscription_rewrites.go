@@ -46,6 +46,31 @@ func hostRewritesDigest(rs []HostRewrite) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// hostRewriteAuditBudget 是审计里一侧（改前或改后）「原地址→新地址」清单的字节上限（按 JSON 编码后的长度算）。
+// 两侧各 6000 字节加上同一次保存的其余设置，留在审计 data 的 16KB 上限以内；一条最长约 520 字节，100 条放不下时截断。
+const hostRewriteAuditBudget = 6000
+
+// hostRewriteLabels 是审计里的「原地址→新地址」清单（停用的条目后缀「（停用）」），按顺序放到 budget 字节为止，
+// 返回清单与被截掉的条数。出事时靠它查是哪条规则改了用户订阅里的入口地址。
+func hostRewriteLabels(rs []HostRewrite, budget int) ([]string, int) {
+	out := make([]string, 0, len(rs))
+	used := 2 // JSON 数组的方括号
+	for i, r := range rs {
+		label := r.Find + "→" + r.Replace
+		if !r.Enabled {
+			label += "（停用）"
+		}
+		b, _ := json.Marshal(label) // 字符串，不会失败
+		n := len(b) + 1             // 加分隔的逗号
+		if used+n > budget {
+			return out, len(rs) - i
+		}
+		used += n
+		out = append(out, label)
+	}
+	return out, 0
+}
+
 // hostRewriteHost 校验并规范一个地址：IPv4、IPv6 字面量或至少两段的域名（转小写）。
 func hostRewriteHost(field, raw string) (string, error) {
 	h := strings.ToLower(strings.TrimSpace(raw))

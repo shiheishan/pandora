@@ -6,7 +6,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// Contact 是用户的联系信息：工单队列、详情与可指派客服目录用。
+// Contact 是用户的联系信息：工单队列与详情用。
 type Contact struct {
 	Email       string
 	DisplayName *string
