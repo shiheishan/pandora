@@ -13,7 +13,7 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/route"
 )
 
-// registerDefense 注册节点防御层的后台只读路由（要登录；只读，不要重新认证）。
+// registerDefense 注册节点防御层的后台只读路由（要登录；只读）。
 func (h *Handler) registerDefense(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/node-defense/overview", k.RequireAuth, h.defenseOverview)
 	v1.GET("/node-defense/settings", k.RequireAuth, h.defenseSettings)

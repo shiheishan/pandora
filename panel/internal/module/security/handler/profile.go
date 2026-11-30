@@ -258,7 +258,7 @@ type traceMarkResponse struct {
 	Hits []markHitDTO `json:"hits"`
 }
 
-// traceMark 按订阅内容里的水印标记查回账号；查人是敏感读，要近期重认证。
+// traceMark 按订阅内容里的水印标记查回账号；查人是敏感读，后台登录即可。
 func (h *Handler) traceMark(c *gin.Context) {
 	var req traceMarkRequest
 	if err := httpx.BindJSON(c, &req); err != nil {

@@ -1,6 +1,6 @@
 // Package route 约定业务模块怎么把路由挂到 public / admin 两个 gin 引擎上。
 //
-// 鉴权、重认证、幂等、开关这些路由级中间件由 auth、idempotency、settings 模块实现，
+// 鉴权、幂等、开关这些路由级中间件由 auth、idempotency、settings 模块实现，
 // app 装配时填进 Kit 传给每个模块；模块之间因此不需要 import 彼此的 handler 包。
 package route
 

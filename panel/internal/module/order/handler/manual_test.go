@@ -119,7 +119,7 @@ func TestQuoteCreditDetail(t *testing.T) {
 	}
 }
 
-// 人工开单：要重认证、挂 order_create 幂等；target 转成 Choice；201 与门户建单同形状。
+// 人工开单：挂 order_create 幂等；target 转成 Choice；201 与门户建单同形状。
 func TestCreateManualOrderShape(t *testing.T) {
 	userID, planID, priceID, subID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	var got service.ManualOrderInput
@@ -181,7 +181,7 @@ func TestCreateManualOrderErrors(t *testing.T) {
 	mustErr(t, do(e, http.MethodPost, "/v1/orders/manual", `{`+ids+`,"bogus":1}`), http.StatusBadRequest, string(errs.BadRequest))
 }
 
-// 开单预览：只读，不要重认证、不挂幂等；空值省略，due、below_minimum 总在。
+// 开单预览：只读，不挂幂等；空值省略，due、below_minimum 总在。
 func TestManualPreviewShape(t *testing.T) {
 	for _, tc := range []struct {
 		name        string

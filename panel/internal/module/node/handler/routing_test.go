@@ -1,7 +1,7 @@
 package handler
 
 // 路由与路由组接口的 handler 测试：不连库，只测碰库之前就返回的路径（路径参数、请求体、id 列表、
-// 重认证与幂等的挂法、service 的纯校验）与 DTO 形状（对照前端 zod schema）。
+// 幂等的挂法、service 的纯校验）与 DTO 形状（对照前端 zod schema）。
 
 import (
 	"bytes"

@@ -19,7 +19,7 @@ type InsiderService interface {
 	AddInsiders(ctx context.Context, in service.AddInsidersInput) (service.AddInsidersResult, error)
 }
 
-// 内鬼名单只增不删：没有删除与修改接口。读与加都只要登录（后台不再重认证）。
+// 内鬼名单只增不删：没有删除与修改接口。读与加都只要登录。
 func (h *Handler) registerInsiders(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/guard/insiders", k.RequireAuth, h.listInsiders)
 	v1.POST("/guard/insiders", k.RequireAuth, h.addInsiders)

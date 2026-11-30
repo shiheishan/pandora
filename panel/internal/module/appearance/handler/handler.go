@@ -37,7 +37,7 @@ type Handler struct{ svc Service }
 // New 构造 Handler。
 func New(svc Service) *Handler { return &Handler{svc: svc} }
 
-// RegisterAdmin 注册后台主题与插槽路由（写操作要重认证）。
+// RegisterAdmin 注册后台主题与插槽路由（都只要登录）。
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/themes", k.RequireAuth, h.listThemes)
 	v1.POST("/themes", k.RequireAuth, k.Idempotency(ScopeThemeSave), h.saveTheme)

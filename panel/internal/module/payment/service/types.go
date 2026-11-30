@@ -181,7 +181,7 @@ var epayMethodPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*([.][a-z0-9_]+)?$`)
 // 渠道
 // ---------------------------------------------------------------------------
 
-// ProviderView 是后台渠道卡的一行。商户号、密钥与 Webhook 密钥照 Xboard 的做法回显给管理员（用户 2026-11-05 定，不加二次认证与审计护栏）；仍然只在后台渠道接口出现，不进日志与审计快照。
+// ProviderView 是后台渠道卡的一行。商户号、密钥与 Webhook 密钥照 Xboard 的做法回显给管理员（用户 2026-11-05 定，不加审计护栏）；仍然只在后台渠道接口出现，不进日志与审计快照。
 type ProviderView struct {
 	ID               uuid.UUID
 	Code             string

@@ -1,6 +1,6 @@
 package handler
 
-// 设备数限制接口的 handler 测试：不连库，只测路由、登录、重认证、绑定与校验、端口未装配、DTO 形状。
+// 设备数限制接口的 handler 测试：不连库，只测路由、登录、绑定与校验、端口未装配、DTO 形状。
 
 import (
 	"encoding/json"

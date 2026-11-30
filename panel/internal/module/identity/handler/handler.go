@@ -148,12 +148,12 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/user-groups/:id", k.RequireAuth, h.updateUserGroup)
 	v1.DELETE("/user-groups/:id", k.RequireAuth, h.deleteUserGroup)
 	v1.POST("/user-groups/:id/status", k.RequireAuth, h.setUserGroupStatus)
-	// 后台改用户字段、注销、改邀请人、按筛选批量封禁（xb-reg）：改邮箱、注销、改邀请人、批量封禁要近期重认证，批量封禁另挂幂等
+	// 后台改用户字段、注销、改邀请人、按筛选批量封禁（xb-reg）：都只要登录，批量封禁另挂幂等
 	v1.POST("/users/bulk/ban", k.RequireAuth, k.Idempotency("user_bulk_ban"), h.bulkBan)
 	v1.POST("/users/:id/email", k.RequireAuth, h.setUserEmail)
 	v1.POST("/users/:id/note", k.RequireAuth, h.setUserNote)
 	v1.POST("/users/:id/delete", k.RequireAuth, h.deleteUser)
-	// 彻底删除：先预览各类数据条数（只读），再要近期重认证、邮箱确认与原因才执行；不可撤销
+	// 彻底删除：先预览各类数据条数（只读），再要邮箱确认才执行，原因选填；不可撤销
 	v1.GET("/users/:id/purge-preview", k.RequireAuth, h.purgePreview)
 	v1.POST("/users/:id/purge", k.RequireAuth, h.purgeUser)
 	v1.POST("/users/:id/two-factor/reset", k.RequireAuth, h.resetUserTwoFactor)

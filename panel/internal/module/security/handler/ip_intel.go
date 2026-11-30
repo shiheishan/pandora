@@ -23,7 +23,7 @@ const (
 	ipIntelQMax        = 100
 )
 
-// registerIPIntel 挂 IP 情报的路由：只读，要登录，不要重新认证。
+// registerIPIntel 挂 IP 情报的路由：只读，要登录。
 func (h *Handler) registerIPIntel(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/node-defense/ip-intel/summary", k.RequireAuth, h.ipIntelSummary)
 	v1.GET("/node-defense/ip-intel/sources", k.RequireAuth, h.ipIntelSources)

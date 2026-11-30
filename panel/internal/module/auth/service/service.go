@@ -1,4 +1,4 @@
-// Package service 是 auth 模块的业务层：登录、刷新、登出、重认证、会话（Redis）、快捷登录、
+// Package service 是 auth 模块的业务层：登录、刷新、登出、会话（Redis）、快捷登录、
 // 管理员授予与取消、最后一个管理员保护。
 //
 // 后台权限只分有和没有：在管理员名单里且账号 active 就能做全部后台操作，没有角色与权限码。
@@ -133,12 +133,12 @@ func newService(st store, txr txRunner, rdb *redis.Client, keys *crypto.Keys,
 	}
 }
 
-// Tokens 是登录、刷新、快捷登录、重认证的结果。
+// Tokens 是登录、刷新、快捷登录的结果。
 type Tokens struct {
 	AccessToken string
 	ExpiresIn   int // 秒
 	UserID      uuid.UUID
-	// Refresh 是新的 refresh cookie 值（<sid>.<随机串>）；为空表示不改 cookie（刷新宽限期内、重认证）。
+	// Refresh 是新的 refresh cookie 值（<sid>.<随机串>）；为空表示不改 cookie（刷新宽限期内）。
 	Refresh string
 	// RefreshExpires 是 cookie 的过期时间（会话的绝对过期）。
 	RefreshExpires time.Time

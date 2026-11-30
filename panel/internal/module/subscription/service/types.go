@@ -89,7 +89,7 @@ const (
 	ActionLinkRotatedByAdmin = "subscription.link_rotated_by_admin"
 	// ActionLinkCopied 是用户在门户点了复制订阅链接（只记谁、哪一份，不记链接）；由门户上报，面板记审计，主题不做。
 	ActionLinkCopied = "subscription.link_copied"
-	// ActionLinkRevealedByAdmin 是后台查看用户订阅地址（二次开发：官方规则 2 的受控例外，必须写原因并重新验证）。
+	// ActionLinkRevealedByAdmin 是后台查看用户订阅地址（二次开发：官方规则 2 的受控例外，写审计，原因选填）。
 	ActionLinkRevealedByAdmin = "subscription.link_revealed_by_admin"
 	ResourceSubscription      = "subscription"
 )

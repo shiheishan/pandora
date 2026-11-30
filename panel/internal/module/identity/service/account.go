@@ -121,7 +121,7 @@ func (s *Service) TouchLastLogin(ctx context.Context, userID uuid.UUID) error {
 	return nil
 }
 
-// VerifyPassword 校验某个已知用户的口令（auth 的重认证用）：不对返回 ErrInvalidCredentials。
+// VerifyPassword 校验某个已知用户的口令（关两步验证等要核对本人口令的操作用）：不对返回 ErrInvalidCredentials。
 func (s *Service) VerifyPassword(ctx context.Context, audience string, userID uuid.UUID, password string) error {
 	if err := requireAudience(audience); err != nil {
 		return err

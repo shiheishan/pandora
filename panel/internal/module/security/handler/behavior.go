@@ -17,7 +17,7 @@ import (
 )
 
 // 本文件是防御中心「账号行为」一侧的接口：配置模拟、待处理数字、规则目录、账号判定与复核、案件。
-// 读只要登录；会改账号状态的（案件里停用、恢复）要近期重认证。
+// 读写都只要登录。
 
 // BehaviorService 是这一侧用到的 service 方法；*service.Service 实现它。
 type BehaviorService interface {

@@ -102,7 +102,7 @@ func (h *Handler) adminRotateLink(c *gin.Context) {
 	httpx.OK(c, adminRotateResponse{OldRevoked: true, UserEmail: res.UserEmail})
 }
 
-// adminRevealLink 是后台查看用户订阅地址（二次开发）：原因可不填（2026-11-08 用户定，不再要原因与重认证；审计照写，没填记缺省说明）、响应禁缓存。
+// adminRevealLink 是后台查看用户订阅地址（二次开发）：原因可不填（2026-11-08 用户定；审计照写，没填记缺省说明）、响应禁缓存。
 func (h *Handler) adminRevealLink(c *gin.Context) {
 	id, ok := subID(c)
 	if !ok {
@@ -186,7 +186,7 @@ func (h *Handler) rotateLimit() gin.HandlerFunc {
 	}
 }
 
-// adminTerminate 是后台终止一份订阅：原因必填（进审计），要重新验证；用户账号不动，记录与账本保留。
+// adminTerminate 是后台终止一份订阅：原因必填（进审计）；用户账号不动，记录与账本保留。
 func (h *Handler) adminTerminate(c *gin.Context) {
 	id, ok := subID(c)
 	if !ok {

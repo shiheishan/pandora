@@ -331,7 +331,7 @@ func TestAdmTelegramWebhook(t *testing.T) {
 
 	fake := &fakeNotify{}
 	e, k := p6Engine(fake, admActor)
-	beforeAuth := k.authCalls
+	authBefore := k.authCalls
 	rec := admDoRaw(e, http.MethodPost, "/v1/webhooks/telegram", payload, map[string]string{
 		"X-Telegram-Bot-Api-Secret-Token": secret,
 	})
@@ -341,8 +341,8 @@ func TestAdmTelegramWebhook(t *testing.T) {
 	if fake.updSecret != secret || !bytes.Equal(fake.updBody, payload) {
 		t.Fatalf("secret/body %q %q", fake.updSecret, fake.updBody)
 	}
-	if k.authCalls != beforeAuth {
-		t.Fatalf("auth calls %d want %d", k.authCalls, beforeAuth)
+	if k.authCalls != authBefore {
+		t.Fatalf("auth calls %d want %d", k.authCalls, authBefore)
 	}
 
 	fake.err = errs.New(errs.Unauthorized)

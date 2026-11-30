@@ -103,7 +103,7 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/settings/mail/test", k.RequireAuth, h.testMailSettings)
 	v1.GET("/mail/templates", k.RequireAuth, h.listTemplates)
 	v1.POST("/mail/templates/preview", k.RequireAuth, h.previewTemplate)
-	// 模板就是找回密码、验证码等邮件的正文，保存与恢复默认和改 SMTP 一样要近期重新验证（用户 10-21 定）
+	// 模板就是找回密码、验证码等邮件的正文：保存、恢复默认、发测试邮件
 	v1.POST("/mail/templates", k.RequireAuth, h.saveTemplate)
 	v1.POST("/mail/templates/reset", k.RequireAuth, h.resetTemplate)
 	v1.POST("/mail/templates/test", k.RequireAuth, h.testTemplate)

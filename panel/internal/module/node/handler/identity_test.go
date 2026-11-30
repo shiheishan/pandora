@@ -1,6 +1,6 @@
 package handler
 
-// 节点身份与安装令牌接口的 handler 测试：不连库，只测路径、校验、CA 未装配与重认证链。
+// 节点身份与安装令牌接口的 handler 测试：不连库，只测路径、校验、CA 未装配与中间件链。
 
 import (
 	"net/http"

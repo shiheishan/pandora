@@ -202,7 +202,7 @@ func TestAdminCancelTwoLayers(t *testing.T) {
 	mustErr(t, do(e, http.MethodPost, "/v1/orders/x/cancel", `{}`), http.StatusNotFound, string(errs.NotFound))
 }
 
-// 标记已支付：要重认证、挂 admin_order_mark_paid 幂等；没有的 id 输出空串。
+// 标记已支付：挂 admin_order_mark_paid 幂等；没有的 id 输出空串。
 func TestMarkPaidShape(t *testing.T) {
 	orderID, payID := uuid.New(), uuid.New()
 	var got service.MarkPaidInput
@@ -229,7 +229,7 @@ func TestMarkPaidShape(t *testing.T) {
 	mustErr(t, do(e, http.MethodPost, "/v1/orders/"+orderID.String()+"/mark-paid", `{"reason":"线下转账已到账"}`), http.StatusConflict, string(errs.OrderLapsed))
 }
 
-// 后台查单：挂 admin_order_query 幂等、不要重认证；quarantine_kind 为空时省略。
+// 后台查单：挂 admin_order_query 幂等；quarantine_kind 为空时省略。
 func TestAdminQuery(t *testing.T) {
 	orderID := uuid.New()
 	f := &fakeSvc{adminQuery: func(id uuid.UUID) (service.QueryResult, error) {

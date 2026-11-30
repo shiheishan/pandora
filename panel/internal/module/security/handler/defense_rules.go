@@ -13,7 +13,7 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/route"
 )
 
-// registerDefenseRules 注册防御规则的路由：读要登录；建、确认、撤销规则和改策略都要重新认证并防重试。
+// registerDefenseRules 注册防御规则的路由：读要登录；建、确认、撤销规则和改策略都要登录并防重试。
 func (h *Handler) registerDefenseRules(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/node-defense/rules", k.RequireAuth, h.defenseRules)
 	v1.POST("/node-defense/rules", k.RequireAuth, k.Idempotency("node_defense_rule_create"), h.createDefenseRule)
@@ -397,7 +397,7 @@ func (h *Handler) defenseGroups(c *gin.Context) {
 }
 
 // putDefenseGroup 新增或修改一个池的覆盖（PUT /v1/node-defense/groups）。
-// 池的覆盖与全局开关一样影响真实流量，所以同样要重新认证、防重试、写原因。
+// 池的覆盖与全局开关一样影响真实流量，所以同样防重试、写原因。
 func (h *Handler) putDefenseGroup(c *gin.Context) {
 	var req defenseGroupRequest
 	if err := httpx.BindJSON(c, &req); err != nil {

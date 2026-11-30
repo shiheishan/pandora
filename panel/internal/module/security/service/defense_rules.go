@@ -99,7 +99,7 @@ func (s *Service) exemptionConflict(ctx context.Context, p netip.Prefix) (string
 	return "", nil
 }
 
-// CreateDefenseRule 手工建一条规则。由有近期重认证的管理员发起，视为已确认，直接生效。
+// CreateDefenseRule 手工建一条规则。由管理员手工发起，视为已确认，直接生效。
 func (s *Service) CreateDefenseRule(ctx context.Context, in DefenseRuleInput) (DefenseRule, error) {
 	fields := map[string]string{}
 	p, why := parseRulePrefix(in.Prefix)

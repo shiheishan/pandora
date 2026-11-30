@@ -27,7 +27,7 @@ func TestDomainsTransportOrder(t *testing.T) {
 		t.Fatalf("body %s\nwant %s", rec.Body.String(), want)
 	}
 
-	hdrs := map[string]string{"X-Test-Auth": "1", "X-Test-Reauth": "1"}
+	hdrs := map[string]string{"X-Test-Auth": "1"}
 	rec = do(e, http.MethodPost, "/v1/settings/domains", `{"transport_order":["websocket","grpc","https"]}`, hdrs)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d body %s", rec.Code, rec.Body.String())

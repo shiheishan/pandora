@@ -15,7 +15,7 @@ type poolCreateRequest struct {
 	Code   string `json:"code"`
 	Name   string `json:"name"`
 	Region string `json:"region"`
-	// AllowedUserGroupIDs 省略或 null = 不设名单；带了（含 []）就要近期重认证。
+	// AllowedUserGroupIDs 省略或 null = 不设名单。
 	AllowedUserGroupIDs *[]string `json:"allowed_user_group_ids"`
 	// Status 前端会发，忽略。
 	Status string `json:"status"`
@@ -25,7 +25,7 @@ type poolUpdateRequest struct {
 	Name   string `json:"name"`   // 空串 = 不改
 	Region string `json:"region"` // 空串 = 不改
 	Status string `json:"status"` // 空串 = 不改
-	// AllowedUserGroupIDs 省略或 null = 不改，[] = 取消限定；带了就要近期重认证。
+	// AllowedUserGroupIDs 省略或 null = 不改，[] = 取消限定。
 	AllowedUserGroupIDs *[]string `json:"allowed_user_group_ids"`
 	// Code 前端会发，忽略。
 	Code string `json:"code"`

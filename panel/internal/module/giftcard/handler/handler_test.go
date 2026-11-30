@@ -72,7 +72,7 @@ func (f *fakeSvc) Redeem(_ context.Context, in service.RedeemInput) (service.Red
 	return f.redeem(in)
 }
 
-// kitRec 记下路由链路上用到的幂等作用域、开关与重认证。
+// kitRec 记下路由链路上用到的幂等作用域与开关。
 type kitRec struct {
 	scopes   []string
 	switches []string
@@ -359,7 +359,7 @@ func TestSaveTemplateCents(t *testing.T) {
 	mustStatus(t, bad, http.StatusUnprocessableEntity)
 }
 
-// 掩码报表：重认证、BOM、不缓存、文件名、列名、筛选透传、公式注入防护、时间按 UTC。
+// 掩码报表：BOM、不缓存、文件名、列名、筛选透传、公式注入防护、时间按 UTC。
 func TestExportCodesReportCSV(t *testing.T) {
 	tid, bid := uuid.New(), uuid.New()
 	created := time.Date(2030, 1, 2, 3, 4, 0, 0, time.UTC)

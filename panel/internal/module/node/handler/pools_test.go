@@ -1,7 +1,7 @@
 package handler
 
 // 权限组与套餐绑池接口的 handler 测试：不连库，只测在碰数据库之前就返回的路径
-// （路径参数、请求体、字段校验、端口未装配、条件重认证）与 DTO 形状（对照前端 zod schema）。
+// （路径参数、请求体、字段校验、端口未装配）与 DTO 形状（对照前端 zod schema）。
 
 import (
 	"bytes"

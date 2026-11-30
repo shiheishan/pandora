@@ -1,7 +1,7 @@
 package handler
 
 // 服务器与节点接口的 handler 测试：不连库，只测在碰数据库之前就返回的路径
-// （路由、路径参数、请求体、字段校验、重认证）与 DTO 形状（对照前端 screens/nodes/schemas.ts）。
+// （路由、路径参数、请求体、字段校验）与 DTO 形状（对照前端 screens/nodes/schemas.ts）。
 
 import (
 	"bytes"

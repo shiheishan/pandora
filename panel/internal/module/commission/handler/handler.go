@@ -51,9 +51,9 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/me/commission/transfer", k.RequireAuth, k.Idempotency(TransferScope), h.transferToBalance)
 }
 
-// RegisterAdmin 注册后台分销路由；审核、打款、改比例、佣金复核都要近期重认证，打款另挂幂等。
+// RegisterAdmin 注册后台分销路由；都只要登录，打款另挂幂等。
 // 佣金复核与提现审核一样不挂幂等：只对待复核的条目有效，重放只会得到 409。
-// 单独佣金设置的写操作要近期重认证、不挂幂等（设置是幂等覆盖，删除重放回 404）。
+// 单独佣金设置的写操作不挂幂等（设置是幂等覆盖，删除重放回 404）。
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/commission/overview", k.RequireAuth, h.overview)
 	v1.GET("/withdrawals", k.RequireAuth, h.listWithdrawals)

@@ -1,6 +1,6 @@
 package handler
 
-// 节点防御接口的 handler 测试：不连库，只测登录、重新认证、请求体严格性、字段校验与 DTO 形状（对照前端 defense-schemas.ts）。
+// 节点防御接口的 handler 测试：不连库，只测登录、请求体严格性、字段校验与 DTO 形状（对照前端 defense-schemas.ts）。
 
 import (
 	"encoding/json"

@@ -13,7 +13,7 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/route"
 )
 
-// registerDefenseExempt 注册误判回放与基础设施豁免的路由：读要登录；增删豁免要重新认证并防重试。
+// registerDefenseExempt 注册误判回放与基础设施豁免的路由：读要登录；增删豁免要登录并防重试。
 func (h *Handler) registerDefenseExempt(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/node-defense/replay", k.RequireAuth, h.defenseReplay)
 	v1.GET("/node-defense/exemptions", k.RequireAuth, h.defenseExemptions)

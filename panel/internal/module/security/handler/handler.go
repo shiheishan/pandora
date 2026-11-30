@@ -53,7 +53,7 @@ type Handler struct{ svc Service }
 // New 构造 Handler。
 func New(svc Service) *Handler { return &Handler{svc: svc} }
 
-// RegisterAdmin 注册后台路由。改设置、改名单会影响线上的拦截，要近期重认证；读不要。
+// RegisterAdmin 注册后台路由。读写都只要登录。
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	h.registerBehavior(v1, k)
 	h.registerProfile(v1, k)

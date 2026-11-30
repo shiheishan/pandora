@@ -70,7 +70,7 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/me/gift-cards", k.RequireAuth, h.myRedemptions)
 }
 
-// RegisterAdmin 注册后台路由。生码、导出、改模板、启停卡密等写操作都只要登录（后台不再要求重新认证）。
+// RegisterAdmin 注册后台路由。生码、导出、改模板、启停卡密等写操作都只要登录。
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/gift-cards", k.RequireAuth, h.listTemplates)
 	v1.GET("/gift-cards/stats", k.RequireAuth, h.stats)

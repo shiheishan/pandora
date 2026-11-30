@@ -120,7 +120,7 @@ func (f *fakeSvc) AdminOrderPayments(_ context.Context, id uuid.UUID) (paymentsv
 	return f.adminPayments(id)
 }
 
-// kitRec 记下路由链路上用到的幂等作用域、开关与重认证。
+// kitRec 记下路由链路上用到的幂等作用域与开关。
 type kitRec struct {
 	scopes   []string
 	switches []string

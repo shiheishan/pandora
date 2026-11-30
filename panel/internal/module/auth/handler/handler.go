@@ -1,4 +1,4 @@
-// Package handler 是 auth 模块的 HTTP 层：登录、刷新、登出、重认证、会话管理、快捷登录，以及全站用的鉴权中间件。
+// Package handler 是 auth 模块的 HTTP 层：登录、刷新、登出、会话管理、快捷登录，以及全站用的鉴权中间件。
 package handler
 
 import (

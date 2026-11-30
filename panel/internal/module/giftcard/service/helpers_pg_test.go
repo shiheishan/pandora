@@ -240,7 +240,7 @@ func asUser(ctx context.Context, user uuid.UUID) context.Context {
 	return reqid.With(ctx, reqid.New())
 }
 
-// asAdmin 放入后台登录主体（刚重认证过）。
+// asAdmin 放入后台登录主体。
 func (e *env) asAdmin(ctx context.Context) context.Context {
 	ctx = authn.With(ctx, authn.Principal{
 		UserID: e.admin, SessionID: "s-admin", Audience: authn.AudienceAdmin,

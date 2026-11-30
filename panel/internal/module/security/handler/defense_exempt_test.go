@@ -1,6 +1,6 @@
 package handler
 
-// 误判回放与基础设施豁免接口的 handler 测试：不连库，测登录、重新认证、请求体严格性、校验与 DTO 形状（对照前端 schemas）。
+// 误判回放与基础设施豁免接口的 handler 测试：不连库，测登录、请求体严格性、校验与 DTO 形状（对照前端 schemas）。
 
 import (
 	"encoding/json"

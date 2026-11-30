@@ -166,7 +166,7 @@ class Admin:
         self.token, self.at = js["access_token"], time.monotonic()
 
     def call(self, method, path, body=None, idem=None, expect=(200, 201)):
-        # 登录签发的令牌自带 15 分钟重认证窗口；过了 10 分钟就重登，免得高风险接口回 403
+        # 访问令牌 15 分钟过期（auth.access_ttl）；过了 10 分钟就重登，免得脚本跑久了回 401
         if time.monotonic() - self.at > 600:
             self.login()
         headers = {"Idempotency-Key": idem} if idem else {}
@@ -178,8 +178,8 @@ class Admin:
 ADMIN = Admin()
 
 # 批量生成是后台任务（w5account）：提交回 202 与任务，aegis-admin 的 worker 逐个生成；
-# 轮询进度到 succeeded（有上限），再下载结果 CSV（邮箱,初始密码；要近期重认证，Admin.call
-# 每 10 分钟重登一次，登录令牌自带 15 分钟重认证窗口）
+# 轮询进度到 succeeded（有上限），再下载结果 CSV（邮箱,初始密码；下载不经 Admin.call，
+# 先调一次 Admin.call 让过期前的令牌换新）
 GEN_TIMEOUT = 300
 
 def generate_users(count, prefix, idem):
@@ -200,7 +200,7 @@ def generate_users(count, prefix, idem):
             raise Fatal(f"批量生成任务 {GEN_TIMEOUT} 秒内没完成",
                         f"status={status} completed={(job or {}).get('completed')}/{count}")
         time.sleep(1)
-    ADMIN.call("GET", "/v1/me", expect=(200,))  # 过了 10 分钟就先重登，下载要近期重认证
+    ADMIN.call("GET", "/v1/me", expect=(200,))  # 过了 10 分钟就先重登，下载用的令牌不能过期
     code, _, text = http("GET", ADM + f"/v1/users/bulk/generate/jobs/{job_id}/result",
                          headers={"Accept": "text/csv"}, token=ADMIN.token)
     if code != 200:

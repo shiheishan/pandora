@@ -45,7 +45,7 @@ type Event struct {
 	ActorID *uuid.UUID
 	// Audience 与 ActorID 配套，只在没有主体时用：admin 记为 admin，其余记为 user。
 	Audience string
-	Outcome  string         // 空串即 success；失败类事件（登录失败、重认证失败）填 failure / denied / partial
+	Outcome  string         // 空串即 success；失败类事件（如登录失败）填 failure / denied / partial
 	Data     map[string]any // 不放秘密
 }
 
