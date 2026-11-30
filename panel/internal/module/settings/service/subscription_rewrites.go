@@ -4,6 +4,9 @@ package service
 // 把某个入口地址（域名或 IP）在指定客户端格式的订阅里换成另一个地址。只换节点的 server，不动规则、分组与 SNI。
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"net/netip"
 	"regexp"
 	"strings"
@@ -34,6 +37,13 @@ type HostRewrite struct {
 	Formats []string `json:"formats"`
 	Enabled bool     `json:"enabled"`
 	Note    string   `json:"note"`
+}
+
+// hostRewritesDigest 是整张替换映射的 JSON 的 SHA-256（小写 hex），审计里用来看出改没改。
+func hostRewritesDigest(rs []HostRewrite) string {
+	b, _ := json.Marshal(rs) // 只有字符串、布尔与字符串切片，不会失败
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
 }
 
 // hostRewriteHost 校验并规范一个地址：IPv4、IPv6 字面量或至少两段的域名（转小写）。
@@ -77,6 +87,9 @@ func normalizeHostRewrites(in []HostRewrite) ([]HostRewrite, error) {
 		note := strings.TrimSpace(r.Note)
 		if len([]rune(note)) > maxHostRewriteNoteLen {
 			return nil, errs.Invalid(map[string]string{"host_rewrites": "备注最多 100 个字"})
+		}
+		if hasControl(note) {
+			return nil, errs.Invalid(map[string]string{"host_rewrites": "备注不能包含换行或控制字符"})
 		}
 		if len(r.Formats) == 0 {
 			return nil, errs.Invalid(map[string]string{"host_rewrites": "每条替换至少选一种客户端：" + find})

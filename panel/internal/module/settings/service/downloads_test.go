@@ -197,3 +197,24 @@ func TestDownloadsCorruptValueIsInternalError(t *testing.T) {
 		t.Fatal("corrupt value should be an error")
 	}
 }
+
+// 门户首页的「下载 App」一节随首页快照缓存：有改动提交后要通知首页监听方，没变不通知。
+func TestSetDownloadsNotifiesHomeListener(t *testing.T) {
+	s, _, _ := downloadsService()
+	ln := &homeCounter{}
+	s.UseHomeChangeListener(ln)
+	ctx := context.Background()
+	in := []DownloadApp{{Platform: "ios", Name: "Shadowrocket", URL: "https://apps.example.test/id1"}}
+	if err := s.SetDownloads(ctx, in); err != nil {
+		t.Fatalf("set: %v", err)
+	}
+	if ln.n != 1 {
+		t.Fatalf("home listener after change: %d", ln.n)
+	}
+	if err := s.SetDownloads(ctx, in); err != nil {
+		t.Fatalf("same: %v", err)
+	}
+	if ln.n != 1 {
+		t.Fatalf("noop should not notify: %d", ln.n)
+	}
+}

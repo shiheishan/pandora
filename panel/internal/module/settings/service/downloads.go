@@ -115,7 +115,7 @@ func (s *Service) SetDownloads(ctx context.Context, apps []DownloadApp) error {
 			return err
 		}
 		// 整份最长约 24 条 × 600 字符，前后两份加起来可能超过审计 data 的 16KB 上限：只记条数、「系统:名称」清单与摘要
-		return s.writeAudit(ctx, auditDownloadsChange, auditResourceSettings, map[string]any{
+		if err := s.writeAudit(ctx, auditDownloadsChange, auditResourceSettings, map[string]any{
 			"group": "downloads",
 			"before": map[string]any{
 				keyDownloadsApps + "_count":  len(old.Apps),
@@ -127,7 +127,12 @@ func (s *Service) SetDownloads(ctx context.Context, apps []DownloadApp) error {
 				keyDownloadsApps + "_apps":   downloadLabels(next),
 				keyDownloadsApps + "_sha256": downloadsDigest(next),
 			},
-		})
+		}); err != nil {
+			return err
+		}
+		// 门户首页的「下载 App」一节随首页快照缓存（app/portal_home_extras.go），提交后同首页设置一样失效
+		s.homeChanged(ctx)
+		return nil
 	})
 }
 

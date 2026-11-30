@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -166,6 +168,7 @@ func TestNormalizeHostRewritesRejects(t *testing.T) {
 		"没选客户端": {{Find: "a.example.com", Replace: "b.example.com"}},
 		"未知格式":  {{Find: "a.example.com", Replace: "b.example.com", Formats: []string{"nope"}}},
 		"启用重复":  {ok, {Find: "A.example.com", Replace: "c.example.com", Formats: []string{"surge"}, Enabled: true}},
+		"备注带换行": {{Find: "a.example.com", Replace: "b.example.com", Formats: []string{"surge"}, Note: "第一行\n第二行"}},
 	}
 	for name, in := range cases {
 		if _, err := normalizeHostRewrites(in); err == nil {
@@ -176,5 +179,45 @@ func TestNormalizeHostRewritesRejects(t *testing.T) {
 	dup := []HostRewrite{ok, {Find: "a.example.com", Replace: "c.example.com", Formats: []string{"surge"}, Enabled: false}}
 	if _, err := normalizeHostRewrites(dup); err != nil {
 		t.Errorf("停用的重复应允许: %v", err)
+	}
+}
+
+// 替换映射最多 100 条：审计只记条数与摘要，满额时 data 也不超过审计 data 的 16KB 上限（audit service 的 maxDataBytes）。
+func TestSetSubscriptionExtrasHostRewritesAuditFitsLimit(t *testing.T) {
+	al := &auditLog{}
+	s := newSubscriptionExtrasService(&kvStore{kv: map[string]json.RawMessage{}}, al)
+	ctx := context.Background()
+	rules := make([]HostRewrite, MaxHostRewrites)
+	for i := range rules {
+		rules[i] = HostRewrite{
+			Find:    fmt.Sprintf("entry-%03d.%s.example.test", i, strings.Repeat("a", 60)),
+			Replace: fmt.Sprintf("cdn-%03d.%s.example.test", i, strings.Repeat("b", 60)),
+			Formats: HostRewriteFormats, Enabled: true, Note: strings.Repeat("备", maxHostRewriteNoteLen),
+		}
+	}
+	if err := s.SetSubscriptionExtras(ctx, SubscriptionExtrasUpdate{HostRewrites: &rules}); err != nil {
+		t.Fatalf("set: %v", err)
+	}
+	if len(al.entries) != 1 {
+		t.Fatalf("audit count %d", len(al.entries))
+	}
+	raw, _ := json.Marshal(al.entries[0].data)
+	if len(raw) > 16<<10 {
+		t.Fatalf("audit data %d bytes > 16KB", len(raw))
+	}
+	if strings.Contains(string(raw), "example.test") {
+		t.Fatalf("audit should hold count and digest, not the table: %s", raw)
+	}
+	before := al.entries[0].data["before"].(map[string]any)
+	after := al.entries[0].data["after"].(map[string]any)
+	if before[keySubscriptionHostRewrites+"_count"] != 0 || after[keySubscriptionHostRewrites+"_count"] != MaxHostRewrites {
+		t.Fatalf("counts: %v %v", before, after)
+	}
+	e, err := s.SubscriptionExtras(ctx)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if after[keySubscriptionHostRewrites+"_sha256"] != hostRewritesDigest(e.HostRewrites) {
+		t.Fatalf("digest mismatch: %v", after)
 	}
 }

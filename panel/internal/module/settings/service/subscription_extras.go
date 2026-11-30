@@ -154,6 +154,15 @@ func (s *Service) SetSubscriptionExtras(ctx context.Context, u SubscriptionExtra
 		if err := s.writeChanges(ctx, changes); err != nil {
 			return err
 		}
+		if _, ok := a[keySubscriptionHostRewrites]; ok {
+			// 替换映射最多 100 条，整张原样进审计会超过审计 data 的 16KB 上限：只记条数与摘要（同 downloads）
+			delete(b, keySubscriptionHostRewrites)
+			delete(a, keySubscriptionHostRewrites)
+			b[keySubscriptionHostRewrites+"_count"] = len(old.HostRewrites)
+			b[keySubscriptionHostRewrites+"_sha256"] = hostRewritesDigest(old.HostRewrites)
+			a[keySubscriptionHostRewrites+"_count"] = len(v.HostRewrites)
+			a[keySubscriptionHostRewrites+"_sha256"] = hostRewritesDigest(v.HostRewrites)
+		}
 		if err := s.writeAudit(ctx, auditSubscriptionExtrasChanged, auditResourceSettings, map[string]any{
 			"group":  "subscription",
 			"before": b,
