@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -45,6 +46,13 @@ type deliverySvc struct {
 	dohOut      []byte
 	dohErr      error
 	dohReq      service.DoHRequest
+	// legacyOn、legacyErr 是旧版订阅地址发布开关的读数；零值即缺省的「关」
+	legacyOn  bool
+	legacyErr error
+}
+
+func (f *deliverySvc) LegacyLinkEnabled(context.Context) (bool, error) {
+	return f.legacyOn, f.legacyErr
 }
 
 func (f *deliverySvc) ResolveDoH(_ context.Context, req service.DoHRequest) ([]byte, error) {
@@ -546,9 +554,9 @@ func TestSubscribeUnlimitedOmitsTotal(t *testing.T) {
 
 func (f *deliverySvc) PathPrefix(context.Context) (string, error) { return "a1b2c3d4e5f6", nil }
 
-// 旧版（Xboard）订阅地址：补上配置的前缀后走同一条拉取，查询串里的 flag 照常当客户端类型。
+// 旧版（Xboard）订阅地址，开关打开时：补上配置的前缀后走同一条拉取，查询串里的 flag 照常当客户端类型。
 func TestLegacySubscribePathFillsPrefix(t *testing.T) {
-	f := &deliverySvc{pullRes: service.PullResult{Body: []byte("proxies: []\n"), ContentType: "text/yaml; charset=utf-8"}}
+	f := &deliverySvc{legacyOn: true, pullRes: service.PullResult{Body: []byte("proxies: []\n"), ContentType: "text/yaml; charset=utf-8"}}
 	w := do(rootEngine(f), http.MethodGet, "/api/v1/client/subscribe?token=0123456789abcdef0123456789abcdef&flag=meta", "")
 	if w.Code != http.StatusOK || w.Body.String() != "proxies: []\n" {
 		t.Fatalf("%d body=%q", w.Code, w.Body.String())
@@ -558,14 +566,77 @@ func TestLegacySubscribePathFillsPrefix(t *testing.T) {
 	}
 }
 
-// 没有令牌、令牌超长：回与失败同形的伪装 404，不进拉取。
+// 旧版订阅地址缺省关：开关没打开、读开关出错时，带着合法令牌也不进拉取，
+// 任何方法的响应都与一条没注册的路径一样（404 信封，没有 Allow 头），看不出面板认得这条路径。
+// 开关打开后只有 GET 进拉取，别的方法仍与没注册的路径一样。
+func TestLegacySubscribePathOffByDefault(t *testing.T) {
+	// 令牌用重复字符拼出来：长度合法即可，字面量别长得像真密钥（gitleaks）
+	query := "?token=" + strings.Repeat("ab", 16)
+	legacy, absent := "/api/v1/client/subscribe"+query, "/api/v1/client/absent"+query
+	engine := func(f *deliverySvc) *gin.Engine {
+		gin.SetMode(gin.TestMode)
+		e := gin.New()
+		// 与公开引擎同样的出口：错方法 405、没匹配 404（internal/app/serve.go 的 newEngine）
+		e.HandleMethodNotAllowed = true
+		e.Use(httpx.RequestID(zap.NewNop()), httpx.Errors())
+		e.NoMethod(httpx.NoMethod)
+		e.NoRoute(httpx.NoRoute)
+		New(f, nil, 0).RegisterRoot(e)
+		return e
+	}
+	// shape 是一次响应里对外可见、不随请求变的部分：状态码、Allow 头、内容类型、去掉 request_id 的正文
+	shape := func(w *httptest.ResponseRecorder) string {
+		body := w.Body.String()
+		if strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
+			m := decMap(t, w)
+			if e, ok := m["error"].(map[string]any); ok {
+				delete(e, "request_id")
+			}
+			delete(m, "request_id")
+			b, _ := json.Marshal(m)
+			body = string(b)
+		}
+		return fmt.Sprintf("%d allow=%q type=%q body=%s", w.Code, w.Header().Get("Allow"), w.Header().Get("Content-Type"), body)
+	}
+	pull := service.PullResult{Body: []byte("proxies: []\n"), ContentType: "text/yaml; charset=utf-8"}
+	for name, f := range map[string]*deliverySvc{
+		"缺省":    {pullRes: pull},
+		"读开关出错": {pullRes: pull, legacyOn: true, legacyErr: errors.New("db down")},
+	} {
+		for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodOptions} {
+			e := engine(f)
+			got, want := do(e, method, legacy, ""), do(e, method, absent, "")
+			if got.Code != http.StatusNotFound || shape(got) != shape(want) {
+				t.Errorf("%s %s：%s，没注册的路径是 %s", name, method, shape(got), shape(want))
+			}
+			if f.pullReq.Token != "" {
+				t.Fatalf("%s %s：开关关着不该进拉取", name, method)
+			}
+		}
+	}
+
+	on := &deliverySvc{pullRes: pull, legacyOn: true}
+	e := engine(on)
+	if w := do(e, http.MethodGet, legacy, ""); w.Code != http.StatusOK || on.pullReq.Token == "" {
+		t.Fatalf("开关打开后 GET 应进拉取：%d %+v", w.Code, on.pullReq)
+	}
+	on.pullReq = service.PullRequest{}
+	for _, method := range []string{http.MethodHead, http.MethodPost} {
+		got, want := do(e, method, legacy, ""), do(e, method, absent, "")
+		if shape(got) != shape(want) || on.pullReq.Token != "" {
+			t.Errorf("开关打开后 %s：%s，没注册的路径是 %s", method, shape(got), shape(want))
+		}
+	}
+}
+
+// 开关打开后，没有令牌、令牌超长：回与失败同形的伪装 404，不进拉取。
 func TestLegacySubscribePathRejectsBadToken(t *testing.T) {
 	for _, path := range []string{
 		"/api/v1/client/subscribe",
 		"/api/v1/client/subscribe?token=",
 		"/api/v1/client/subscribe?token=" + strings.Repeat("a", legacyMaxToken+1),
 	} {
-		f := &deliverySvc{}
+		f := &deliverySvc{legacyOn: true}
 		w := do(rootEngine(f), http.MethodGet, path, "")
 		if w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), "Not Found") {
 			t.Fatalf("%s：%d %q", path, w.Code, w.Body.String())

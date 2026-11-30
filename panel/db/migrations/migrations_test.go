@@ -557,3 +557,82 @@ func TestReleaseBillingSwitchesSeed(t *testing.T) {
 	exec(`UPDATE payment_providers SET methods = '[]'::jsonb, default_method = 'usdt' WHERE code = 'mig-sw-ali'`)
 	want("都在用", reseed(), true, true, true)
 }
+
+// 旧版订阅地址的发布开关（00184）按库里是不是从 Xboard 迁入的来种：空库种成关（带原因）；
+// 有迁入的旧订单、或有迁入账号的旧口令哈希，任一成立就种成开（不带原因）。在用的站点升级后旧链接不能被关掉。
+func TestLegacyLinkSwitchSeededByXboardData(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	if err := Up(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	source, err := files.ReadFile("00184_subscription_legacy_link_switch.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, down, ok := strings.Cut(string(source), "-- +goose Down")
+	if !ok {
+		t.Fatal("missing down migration")
+	}
+	const code = "release.subscription.legacy_link"
+
+	for _, tc := range []struct {
+		name string
+		// seed 在回退之后、重新 Up 之前往库里放数据；拿到一个刚建的用户 id
+		seed        string
+		wantEnabled bool
+	}{
+		{name: "空库：关"},
+		{
+			name: "有迁入的旧订单：开",
+			seed: `INSERT INTO legacy_orders (source, source_order_id, trade_no, user_id, kind, status, period, total_amount, created_at, paid_at)
+			       VALUES ('xboard', 1, 'mig-legacy-link-1', $1, 'new', 'completed', 'monthly', 10, now() - interval '90 days', now() - interval '90 days')`,
+			wantEnabled: true,
+		},
+		{
+			name:        "有迁入账号的旧口令哈希：开",
+			seed:        `INSERT INTO user_legacy_passwords (user_id, algo, hash) VALUES ($1, 'bcrypt', '$2a$10$' || repeat('a', 53))`,
+			wantEnabled: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			transaction, err := db.BeginTx(ctx, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = transaction.Rollback() }()
+			if _, err := transaction.ExecContext(ctx, down); err != nil {
+				t.Fatalf("down: %v", err)
+			}
+			// 这个包直接用维护库：别的用例都在事务里回滚，正常是空的；清一遍让判定只取决于本用例放的数据（随事务回滚）
+			for _, table := range []string{"legacy_orders", "user_legacy_passwords"} {
+				if _, err := transaction.ExecContext(ctx, "DELETE FROM "+table); err != nil {
+					t.Fatalf("清 %s: %v", table, err)
+				}
+			}
+			if tc.seed != "" {
+				var userID string
+				if err := transaction.QueryRowContext(ctx, `INSERT INTO users (email) VALUES ('mig-legacy-link@example.test') RETURNING id`).Scan(&userID); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := transaction.ExecContext(ctx, tc.seed, userID); err != nil {
+					t.Fatalf("seed: %v", err)
+				}
+			}
+			if _, err := transaction.ExecContext(ctx, up); err != nil {
+				t.Fatalf("up: %v", err)
+			}
+			var enabled bool
+			var reason sql.NullString
+			if err := transaction.QueryRowContext(ctx, `SELECT enabled, reason FROM feature_switches WHERE code = $1`, code).Scan(&enabled, &reason); err != nil {
+				t.Fatal(err)
+			}
+			if enabled != tc.wantEnabled {
+				t.Fatalf("enabled = %v，应为 %v", enabled, tc.wantEnabled)
+			}
+			if enabled == reason.Valid {
+				t.Fatalf("关着要有原因、开着不写原因：enabled=%v reason=%q", enabled, reason.String)
+			}
+		})
+	}
+}

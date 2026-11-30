@@ -123,6 +123,8 @@ const (
 	SwitchReleaseOnchain = "release.billing.onchain"
 	// SwitchReleaseTrafficBoost 管用户端买流量加油包：报价与建单。
 	SwitchReleaseTrafficBoost = "release.billing.traffic_boost"
+	// SwitchReleaseLegacyLink 是旧版（Xboard）订阅地址 /api/v1/client/subscribe?token= 的发布开关：迁移 00184 按库里有没有从 Xboard 迁入的数据来种（有就开，新装的库关），之后在后台可改。
+	SwitchReleaseLegacyLink = "release.subscription.legacy_link"
 	// SwitchAdminWrites 关闭时后台进入只读模式。
 	SwitchAdminWrites = "admin.writes"
 	// 下面三个由迁移 00180 按库里是否在用来种：新装和没用过的种为关闭（管理员在后台打开才工作），升级时已经在用的种为开启。
@@ -146,6 +148,7 @@ var SeedSwitches = []string{
 	SwitchReleaseOnchain,
 	SwitchReleaseTrafficBoost,
 	SwitchReleaseInsiderGroup,
+	SwitchReleaseLegacyLink,
 	SwitchSecurityAccessEvidence,
 	SwitchSecurityDeviceProbe,
 	SwitchSecurityIPIntelFetch,

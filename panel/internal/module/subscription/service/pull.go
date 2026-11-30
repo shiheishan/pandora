@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 
 	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
+	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	"github.com/aegispanel/aegis/internal/module/subscription/render"
 	"github.com/aegispanel/aegis/internal/module/subscription/repo"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -47,7 +48,8 @@ const (
 	pullDenied pullVerdict = iota
 	pullLive
 	pullExpired
-	// pullGrantOnly：订阅本身已过期（含续费窗口已关），但绑着有效的独立节点授权：照常下发，只给授权的节点
+	// pullGrantOnly：订阅本身已过期或停用，凭据还可用（有效或在宽限内），且绑着有效的独立节点授权：照常下发，只给授权的节点。
+	// 续费窗口关闭时凭据被吊销（expire.go），那之后旧链接走 pullDenied；分销订阅不适用
 	pullGrantOnly
 )
 
@@ -460,6 +462,12 @@ func siteLocation(name string) *time.Location {
 		return loc
 	}
 	return time.UTC
+}
+
+// LegacyLinkEnabled 报告旧版（Xboard）订阅地址兼容是否打开：发布开关 release.subscription.legacy_link，
+// 迁移 00184 按库里有没有从 Xboard 迁入的数据来种：有就开，新装的库关。
+func (s *Service) LegacyLinkEnabled(ctx context.Context) (bool, error) {
+	return s.settings.SwitchEnabled(ctx, settingssvc.SwitchReleaseLegacyLink)
 }
 
 // PathPrefix 取订阅路径前缀（旧版订阅地址兼容入口用：旧链接没有前缀，由入口补上再走同一条拉取）。

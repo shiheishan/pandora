@@ -64,9 +64,11 @@ type Users interface {
 	IsDeleted(ctx context.Context, userID uuid.UUID) (bool, error)
 }
 
-// SiteSettings 是站点设置的读取面（配置名里的站点名）；*settingssvc.Service 直接满足。
+// SiteSettings 是站点设置的读取面（配置名里的站点名、旧版订阅地址的发布开关）；*settingssvc.Service 直接满足。
 type SiteSettings interface {
 	Site(ctx context.Context) (settingssvc.Site, error)
+	// SwitchEnabled 读一个降级开关（settings 进程内缓存，不是每次查库）。
+	SwitchEnabled(ctx context.Context, code string) (bool, error)
 }
 
 // Sealer 封存与解开订阅链接令牌的原文（AAD 是 CredentialAAD：用途前缀加订阅 id），也封存拉取日志里的 IP 与 UA；
