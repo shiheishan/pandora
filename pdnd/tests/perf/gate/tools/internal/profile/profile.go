@@ -343,7 +343,6 @@ func (p *Profile) ConfigDoc(proto string) ([]byte, string, error) {
 		doc["server_name"] = ServerName
 	case SS:
 		doc["method"] = SSMethod
-		doc["network"] = "tcp"
 	case VMessWS:
 		doc["network"] = "ws"
 		doc["path"] = VMessWSPath

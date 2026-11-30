@@ -201,7 +201,7 @@ func expectedConfigKeys(proto string) map[string]bool {
 	case TrojanWS:
 		return mergeKeys(common, "network", "path", "host", "security", "tls", "cert_path", "key_path", "server_name")
 	case SS:
-		return mergeKeys(common, "method", "network")
+		return mergeKeys(common, "method")
 	case VMessWS:
 		return mergeKeys(common, "network", "path", "host", "security")
 	case Hy2:
