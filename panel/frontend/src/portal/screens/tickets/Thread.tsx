@@ -1,13 +1,11 @@
 import { useState, type KeyboardEvent } from 'react'
 import { ApiError } from '../../../core/api'
-import { failureText } from '../../../core/error-ref'
 import { href } from '../../../core/router'
-import { ConfirmModal, ImageDraftStrip, imageDropHandlers, QueryView, Tag, TextArea, useToast } from '../../../ui'
+import { ConfirmModal, QueryView, Tag, TextArea, useToast } from '../../../ui'
 import { Btn } from '../../kit'
 import { endsIntent, useIntentKey } from '../common/intent'
-import { ImagePickButton, MessageImages, useTicketImageDrafts } from './Attachments'
 import { useCloseTicket, useReplyTicket, useTicket, useWithdrawTicket, type TicketDetail } from './api'
-import { authorLabel, canClose, canWithdraw, messageTime, REPLY_MAX, ticketStatus } from './model'
+import { authorLabel, canClose, canWithdraw, messageText, messageTime, REPLY_MAX, ticketStatus } from './model'
 import css from './Tickets.module.css'
 
 export function TicketView({ id, category }: { id: string; category: (code: string) => string }) {
@@ -37,10 +35,10 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
     try {
       await close.mutateAsync(closeKey.keyFor({ close: ticket.id }))
       closeKey.reset()
-      toast('感谢反馈，工单已关闭')
+      toast('感谢反馈，工单已标为已解决')
     } catch (e) {
       if (endsIntent(e)) closeKey.reset()
-      setError(failureText(e, '关闭失败，请稍后重试'))
+      setError(e instanceof Error ? e.message : '关闭失败，请稍后重试')
     }
     setConfirm(null)
   }
@@ -50,7 +48,7 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
       await withdraw.mutateAsync()
       toast('工单已撤回')
     } catch (e) {
-      setError(failureText(e, '撤回失败，请稍后重试'))
+      setError(e instanceof Error ? e.message : '撤回失败，请稍后重试')
     }
     setConfirm(null)
   }
@@ -100,16 +98,13 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
                 {authorLabel(m)} · {messageTime(m.created_at)}
                 {m.edited && !m.withdrawn && ' · 已编辑'}
               </span>
-              {m.withdrawn ? <p className={css.body}>客服已撤回这条消息</p> : <>
-                {m.body && <p className={css.body}>{m.body}</p>}
-                <MessageImages ticketId={ticket.id} attachments={m.attachments} />
-              </>}
+              {messageText(m) && <p className={css.body}>{messageText(m)}</p>}
             </li>
           ),
         )}
       </ol>
       {ticket.status === 'resolved' && (
-        // 已解决的单仍可回复（回复会重新打开）；已撤回没有 ✓ 圆标
+        // 已解决的工单仍可回复（回复会重新打开）；已撤回没有 ✓ 圆标
         <div className={css.thEnd}>
           {ticket.closed_reason === 'withdrawn' ? (
             <b>你撤回了这张工单</b>
@@ -137,7 +132,7 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
       <ConfirmModal
         open={confirm === 'withdraw'}
         title="撤回工单？"
-        body="客服尚未回复，撤回后工单关闭，不计入处理记录。"
+        body="客服尚未回复，撤回后工单不再处理，不计入处理记录。"
         confirmLabel="撤回工单"
         cancelLabel="再想想"
         tone="danger"
@@ -159,34 +154,29 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
 
 function ReplyBox({ id, onError }: { id: string; onError: (message: string | null) => void }) {
   const reply = useReplyTicket(id)
-  const images = useTicketImageDrafts(id)
   const intentKey = useIntentKey()
   const [text, setText] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
-  // 只有图片时正文可以为空；图还在上传时不发
-  const canSend = (text.trim() !== '' || images.ids.length > 0) && !images.busy
 
   function send() {
     const body = text.trim()
-    if (!canSend || reply.isPending) return
+    if (!body || reply.isPending) return
     if ([...body].length > REPLY_MAX) return setFieldError(`最多 ${REPLY_MAX} 字`)
-    // 没有图时不带 attachment_ids，意图指纹与原来一致
-    const payload = images.ids.length ? { body, attachment_ids: images.ids } : { body }
+    const request = { id, body }
     reply.mutate(
-      { body: payload, key: intentKey.keyFor({ id, ...payload }) },
+      { body, key: intentKey.keyFor(request) },
       {
         onSuccess: () => {
           intentKey.reset()
           setText('')
-          images.clear()
           setFieldError(null)
           onError(null)
         },
         onError: (e) => {
           if (endsIntent(e)) intentKey.reset()
-          const fields = e instanceof ApiError ? e.fields : {}
-          if (fields.body) setFieldError(fields.body)
-          else onError(fields.attachment_ids || failureText(e, '发送失败，请稍后重试'))
+          const field = e instanceof ApiError ? e.fields.body : undefined
+          if (field) setFieldError(field)
+          else onError(e.message || '发送失败，请稍后重试')
         },
       },
     )
@@ -201,9 +191,7 @@ function ReplyBox({ id, onError }: { id: string; onError: (message: string | nul
   }
 
   return (
-    <div className={css.compose} {...imageDropHandlers(images)}>
-      <ImageDraftStrip drafts={images} />
-      <ImagePickButton drafts={images} />
+    <div className={css.compose}>
       <TextArea
         aria-label="补充信息"
         placeholder="补充信息…"
@@ -218,7 +206,7 @@ function ReplyBox({ id, onError }: { id: string; onError: (message: string | nul
         }}
         onKeyDown={onKeyDown}
       />
-      <Btn busy={reply.isPending} disabled={!canSend} onClick={send}>
+      <Btn busy={reply.isPending} disabled={!text.trim()} onClick={send}>
         发送
       </Btn>
     </div>

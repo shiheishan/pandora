@@ -122,7 +122,7 @@ export function Done({ orderId }: { orderId: string }) {
     ) : undefined
   return (
     <>
-      <ResultView autoGo info={{ title: lines.title, next, happened: lines.happened, kept: lines.kept, changeable: lines.changeable }} />
+      <ResultView info={{ title: lines.title, next, happened: lines.happened, kept: lines.kept, changeable: lines.changeable }} />
       <ImportSheet target={importing} naming={h.naming} onClose={() => setImporting(null)} />
     </>
   )

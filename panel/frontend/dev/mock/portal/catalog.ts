@@ -17,16 +17,12 @@ export interface CatalogPlan {
   description: string | null
   kind: 'subscription' | 'one_time'
   recommended: boolean
-  /** 订阅套餐的流量清零方式：不写 = 随计费周期，month = 每月一份；一次性恒为 cycle */
-  trafficReset?: 'cycle' | 'month'
-  /** 订阅 = 每期流量（trafficReset=month 时每月），一次性 = 总流量；null = 不限 */
+  /** 订阅 = 每期流量，一次性 = 总流量；null = 不限 */
   trafficBytes: number | null
   max_devices: number | null
   throttle_kbps: number | null
   prices: CatalogPrice[]
   reset: { price: number; limit: number | null } | null
-  /** 流量加油包档位（订阅套餐才有；按流量从小到大） */
-  boosts?: Array<{ bytes: number; price: number }>
   /** 销售开关：目录 DTO 回 allow_new_purchase / allow_renewal；allowUpgrade 只给报价 / 落点 / 下单判断用 */
   allowNew: boolean
   allowRenewal: boolean
@@ -66,10 +62,6 @@ export const PLANS: readonly CatalogPlan[] = [
       price('6f1c2a10-0000-4000-8000-000000000013', 29900, 'year'),
     ],
     reset: { price: 1000, limit: 2 },
-    boosts: [
-      { bytes: 20 * GIB, price: 800 },
-      { bytes: 50 * GIB, price: 1800 },
-    ],
     allowNew: true,
     allowRenewal: true,
     allowUpgrade: true,
@@ -81,7 +73,6 @@ export const PLANS: readonly CatalogPlan[] = [
     description: '亚太精选与欧美线路，流媒体解锁。',
     kind: 'subscription',
     recommended: true,
-    trafficReset: 'month',
     trafficBytes: 500 * GIB,
     max_devices: 5,
     throttle_kbps: null,
@@ -91,10 +82,6 @@ export const PLANS: readonly CatalogPlan[] = [
       price('6f1c2a10-0000-4000-8000-000000000023', 59900, 'year'),
     ],
     reset: null,
-    boosts: [
-      { bytes: 100 * GIB, price: 2500 },
-      { bytes: 200 * GIB, price: 4500 },
-    ],
     allowNew: true,
     allowRenewal: true,
     allowUpgrade: true,
@@ -115,7 +102,6 @@ export const PLANS: readonly CatalogPlan[] = [
       price('6f1c2a10-0000-4000-8000-000000000033', 49900, 'year'),
     ],
     reset: { price: 1500, limit: null },
-    boosts: [{ bytes: 50 * GIB, price: 2000 }],
     allowNew: true,
     allowRenewal: true,
     allowUpgrade: false,
@@ -231,8 +217,8 @@ export function planView(p: CatalogPlan) {
     recommended: p.recommended,
     allow_new_purchase: p.allowNew,
     allow_renewal: p.allowRenewal,
-    traffic_reset: p.trafficReset ?? 'cycle',
     traffic_bytes: p.trafficBytes,
+    traffic_reset: 'cycle' as const,
     max_devices: p.max_devices,
     throttle_kbps: p.throttle_kbps,
     prices: [...p.prices].sort((a, b) => priceSortKey(a) - priceSortKey(b)),
@@ -269,7 +255,6 @@ export const COUPONS: Readonly<Record<string, CatalogCoupon>> = {
 // ---------------------------------------------------------------------------
 export interface PayMethod {
   provider: string
-  provider_name: string
   method: string
   label: string
   httpMethod: 'GET' | 'POST'
@@ -280,11 +265,10 @@ export interface PayMethod {
 }
 
 export const PAY_METHODS: readonly PayMethod[] = [
-  { provider: 'epay', provider_name: '易支付', method: 'alipay', label: '支付宝', httpMethod: 'GET', fee_fixed: 0, fee_percent: '0.00', min_amount: 100 },
-  { provider: 'epay', provider_name: '易支付', method: 'wxpay', label: '微信支付', httpMethod: 'GET', fee_fixed: 0, fee_percent: '0.00', min_amount: 100 },
-  { provider: 'legacy', provider_name: '其他支付', method: 'qqpay', label: 'QQ 钱包', httpMethod: 'POST', fee_fixed: 0, fee_percent: '0.00', min_amount: 100 },
-  { provider: 'epay-usdt', provider_name: 'USDT 收款（链上）', method: 'usdt.polygon', label: 'USDT（Polygon）', httpMethod: 'GET', fee_fixed: 0, fee_percent: '0.00', min_amount: 100 },
-  { provider: 'btcpay', provider_name: 'BTCPay', method: '', label: 'BTCPay', httpMethod: 'GET', fee_fixed: 0, fee_percent: '1.00', min_amount: 2000 },
+  { provider: 'epay', method: 'alipay', label: '支付宝', httpMethod: 'GET', fee_fixed: 0, fee_percent: '0.00', min_amount: 100 },
+  { provider: 'epay', method: 'wxpay', label: '微信支付', httpMethod: 'GET', fee_fixed: 0, fee_percent: '0.00', min_amount: 100 },
+  { provider: 'legacy', method: 'qqpay', label: 'QQ 钱包', httpMethod: 'POST', fee_fixed: 0, fee_percent: '0.00', min_amount: 100 },
+  { provider: 'btcpay', method: '', label: 'BTCPay', httpMethod: 'GET', fee_fixed: 0, fee_percent: '1.00', min_amount: 2000 },
 ]
 
 /** 站点最低付款额（分）：启用且接单的在线渠道里最小的 min_amount（Go payment repo.MinAcceptingAmount）。报价、建单按它判；发起支付按所选方式自己的 min_amount 判 */

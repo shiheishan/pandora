@@ -1,7 +1,7 @@
-import { lazy, Suspense, useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { z } from 'zod'
 import { isApiError, type ApiClient } from '../core/api'
-import { isChallenge, loginResultSchema, type SecondFactorChallenge } from '../core/second-factor'
+import { isChallenge, loginResultSchema } from '../core/second-factor'
 import type { TokenStore } from '../core/token'
 import { useRuntime } from '../shell/runtime'
 import { Input } from '../ui/Input'
@@ -12,20 +12,17 @@ import css from './AuthPage.module.css'
 import { quickLoginTokenFromInput, readStoredInvite } from './entry-links'
 import { CAPTCHA_STALE, type CaptchaConfig, useCaptcha } from '../ui/Captcha'
 import captchaCss from '../ui/Captcha.module.css'
-import { MailLinkLoginForm } from './MailLinkLogin'
+import { MailLinkLoginForm, SECOND_FACTOR_UNSUPPORTED } from './MailLinkLogin'
+import { PasswordResetForm } from './PasswordReset'
 import { useAppearance, useSignupConfig, useSiteConfig } from './queries'
 import { SiteBrand } from './SiteBrand'
 import { Btn } from './kit/Btn'
 import { Icon } from './kit/Icon'
-import { failureText } from '../core/error-ref'
 
-type View = 'login' | 'reg' | 'forgot' | 'mail' | 'quick' | 'factor'
+type View = 'login' | 'reg' | 'forgot' | 'mail' | 'quick'
 
 const tokenSchema = z.object({ access_token: z.string().min(1) })
 const loginSchema = loginResultSchema(tokenSchema)
-// 两步验证的第二步只在账号开了两步验证时才用到：拿到凭证再下载，不进登录页主包
-const PasswordResetForm = lazy(() => import('./PasswordReset').then(({ PasswordResetForm }) => ({ default: PasswordResetForm })))
-const SecondFactorForm = lazy(() => import('./SecondFactorForm'))
 const registerStartSchema = z.object({
   registration_token: z.string(),
   verification_required: z.boolean(),
@@ -33,22 +30,22 @@ const registerStartSchema = z.object({
 })
 const registerCompleteSchema = z.object({ user_id: z.string(), email: z.string() })
 
-const message = failureText
+const message = (err: unknown, fallback: string) => (isApiError(err) ? err.message : fallback)
 
 /**
  * 邮箱密码登录并写令牌；注册完成后也走它（complete 不签发令牌）。开了人机验证时带上 action 为 login 的令牌。
- * 账号开了两步验证时不发令牌，返回第二步的凭证。
+ * 返回 false 表示账号开了两步验证、没有登录上（接口只回第二步的凭证，见 SECOND_FACTOR_UNSUPPORTED）。
  */
-async function loginWithPassword(api: ApiClient, tokens: TokenStore, email: string, password: string, captchaToken = ''): Promise<SecondFactorChallenge | null> {
+async function loginWithPassword(api: ApiClient, tokens: TokenStore, email: string, password: string, captchaToken = ''): Promise<boolean> {
   const body: { email: string; password: string; captcha_token?: string } = { email, password }
   if (captchaToken) body.captcha_token = captchaToken
   const out = await api.post('v1/auth/login', loginSchema, { auth: false, withCookies: true, body })
-  if (isChallenge(out)) return out
+  if (isChallenge(out)) return false
   tokens.set(out.access_token)
-  return null
+  return true
 }
 
-/** 登录页顶部的一次性提示：找回密码完成、或注册完成但要过人机验证才能登录 */
+/** 登录页顶部的一次性提示：找回密码完成，或注册完成但要再过一次人机验证才能登录 */
 interface LoginNotice {
   email: string
   text: string
@@ -64,26 +61,20 @@ export function AuthPage({
   initialTab = 'login',
   invite,
   notice,
-  challenge,
 }: {
   initialTab?: 'login' | 'reg' | 'mail' | 'quick'
   invite?: string | null
   notice?: string | null
-  /** 邮件链接登录已过第一步、账号开了两步验证：直接进输动态码 */
-  challenge?: SecondFactorChallenge | null
 }) {
   const site = useSiteConfig()
   const signup = useSignupConfig()
   const appearance = useAppearance()
   // 站点配置没到（加载中、失败）时不猜「开放」：注册页签照常给，但邀请码按必填，页脚不说注册开没开
   const mode = site.data?.registration_mode
-  const [picked, setView] = useState<View>(challenge ? 'factor' : initialTab)
-  // 两步验证第二步的凭证；回到登录时带回的原因（凭证过期等）显示在密码框下
-  const [factor, setFactor] = useState<SecondFactorChallenge | null>(challenge ?? null)
-  const [factorError, setFactorError] = useState<string | null>(null)
+  const [picked, setView] = useState<View>(initialTab)
   // 关闭注册时整个注册页签藏掉（样稿 ?reg=closed），带邀请码打开的也落到登录
   const regOpen = mode !== 'closed'
-  const view: View = (picked === 'reg' && !regOpen) || (picked === 'factor' && !factor) ? 'login' : picked
+  const view: View = picked === 'reg' && !regOpen ? 'login' : picked
   const [done, setDone] = useState<LoginNotice | null>(null)
   const canReset = site.data?.password_reset === true
   const mailOn = signup.data?.mail_link_login === true || initialTab === 'mail'
@@ -135,15 +126,9 @@ export function AuthPage({
                 </p>
               )}
               <LoginForm
-                key={done ? `${done.text}:${done.email}` : `login:${factorError ?? ''}`}
+                key={done ? `${done.text}:${done.email}` : 'login'}
                 initialEmail={done?.email ?? ''}
-                initialError={factorError}
                 captcha={signup.data?.captcha ?? null}
-                onChallenge={(c) => {
-                  setFactor(c)
-                  setFactorError(null)
-                  setView('factor')
-                }}
                 canReset={canReset}
                 mailOn={mailOn}
                 onForgot={() => goView('forgot')}
@@ -159,22 +144,20 @@ export function AuthPage({
               emailVerification={site.data?.email_verification ?? true}
               captcha={signup.data?.captcha ?? null}
               emailSuffixes={signup.data?.email_suffixes ?? []}
-              onRegistered={(email) => {
-                setDone({ email, text: '注册成功，请完成人机验证后登录。' })
+              onRegistered={(email, text) => {
+                setDone({ email, text })
                 setView('login')
               }}
             />
           )}
           {view === 'forgot' && canReset && (
-            <Suspense fallback={<p role="status">正在加载找回密码表单…</p>}>
-              <PasswordResetForm
-                onCancel={() => goView('login')}
-                onDone={(email) => {
-                  setDone({ email, text: '密码已重设，所有设备上的登录都已退出，请用新密码登录。' })
-                  setView('login')
-                }}
-              />
-            </Suspense>
+            <PasswordResetForm
+              onCancel={() => goView('login')}
+              onDone={(email) => {
+                setDone({ email, text: '密码已重设，所有设备上的登录都已退出，请用新密码登录。' })
+                setView('login')
+              }}
+            />
           )}
           {view === 'mail' && (
             <MailLinkLoginForm
@@ -185,18 +168,6 @@ export function AuthPage({
           {view === 'quick' && (
             <QuickLoginForm initialError={initialTab === 'quick' ? (notice ?? null) : null} onBack={() => goView('login')} />
           )}
-          {view === 'factor' && factor && (
-            <Suspense fallback={null}>
-              <SecondFactorForm
-                challenge={factor}
-                onBack={(reason) => {
-                  setFactor(null)
-                  setFactorError(reason ?? null)
-                  setView('login')
-                }}
-              />
-            </Suspense>
-          )}
         </div>
         <div className={css.foot}>{footText}</div>
       </div>
@@ -206,34 +177,29 @@ export function AuthPage({
 
 function LoginForm({
   initialEmail = '',
-  initialError = null,
   captcha,
   canReset,
   mailOn,
-  onChallenge,
   onForgot,
   onMail,
   onQuick,
 }: {
   initialEmail?: string
-  /** 从两步验证退回时的原因（凭证过期等） */
-  initialError?: string | null
   captcha: CaptchaConfig | null
   canReset: boolean
   mailOn: boolean
-  onChallenge: (c: SecondFactorChallenge) => void
   onForgot: () => void
   onMail: () => void
   onQuick: () => void
 }) {
   const { api, tokens } = useRuntime()
-  const cap = useCaptcha(captcha)
   const [email, setEmail] = useState(initialEmail)
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(initialError)
+  const [error, setError] = useState<string | null>(null)
   // 人机验证的错误单独显示在验证部件下面，不与「密码不对」混成一句
   const [captchaError, setCaptchaError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const cap = useCaptcha(captcha)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -248,11 +214,10 @@ function LoginForm({
     })
     if (captchaToken === null) return
     try {
-      const c = await loginWithPassword(api, tokens, email.trim(), password, captchaToken)
-      if (c) {
-        cap.reset()
-        onChallenge(c)
-      }
+      if (await loginWithPassword(api, tokens, email.trim(), password, captchaToken)) return
+      cap.reset()
+      setError(SECOND_FACTOR_UNSUPPORTED)
+      setBusy(false)
     } catch (err) {
       // 令牌只能用一次：失败后让部件重新出题
       cap.reset()
@@ -343,30 +308,12 @@ function RegisterForm({
   emailVerification: boolean
   captcha: CaptchaConfig | null
   emailSuffixes: string[]
-  /** 注册已完成但自动登录要再过一次人机验证（v2 / Turnstile 的令牌在注册第 1 步已用掉）：回登录页让用户自己点 */
-  onRegistered: (email: string) => void
+  /** 账号已建好但没能自动登录（登录要再过一次人机验证等）：回登录页，带上邮箱和一句说明 */
+  onRegistered: (email: string, text: string) => void
 }) {
   const { api, tokens } = useRuntime()
   const toast = useToast()
   const cap = useCaptcha(captcha)
-
-  /** 注册完成后的自动登录：v3 无感再取一次 login 令牌；v2 / Turnstile 要用户再解一次，交给登录页 */
-  const signInAfterRegister = async (registeredEmail: string) => {
-    if (captcha && captcha.provider !== 'recaptcha_v3') {
-      onRegistered(registeredEmail)
-      return
-    }
-    const captchaToken = captcha ? await cap.getToken('login').catch(() => '') : ''
-    try {
-      // 新账号不会开着两步验证；万一要第二步，就回登录页让用户自己登
-      if (await loginWithPassword(api, tokens, registeredEmail, password, captchaToken)) onRegistered(registeredEmail)
-      else toast('注册成功，欢迎使用')
-    } catch (err) {
-      // 账号已经建好：自动登录不成功也不能报「注册失败」
-      if (isApiError(err) && err.fields.captcha) onRegistered(registeredEmail)
-      else throw err
-    }
-  }
   const inviteRequired = mode === 'invite_only'
   const [email, setEmail] = useState('')
   const [inviteCode, setInviteCode] = useState(invite ?? '')
@@ -405,6 +352,21 @@ function RegisterForm({
       nextForm = message(err, '发送失败，请稍后重试')
     }
     return { nextErr, nextForm }
+  }
+
+  /** 注册完成后的自动登录：v3 无感再取一次 login 令牌；v2 / Turnstile 的令牌在第 1 步已用掉，要用户再解一次，交给登录页 */
+  const signInAfterRegister = async (registeredEmail: string) => {
+    const needCaptcha = '注册成功，请完成人机验证后登录。'
+    if (captcha && captcha.provider !== 'recaptcha_v3') return onRegistered(registeredEmail, needCaptcha)
+    const captchaToken = captcha ? await cap.getToken('login').catch(() => '') : ''
+    try {
+      if (await loginWithPassword(api, tokens, registeredEmail, password, captchaToken)) toast('注册成功，欢迎使用')
+      else onRegistered(registeredEmail, '注册成功，请登录。')
+    } catch (err) {
+      // 账号已经建好：自动登录不成功也不能报「注册失败」
+      if (isApiError(err) && err.fields.captcha) onRegistered(registeredEmail, needCaptcha)
+      else throw err
+    }
   }
 
   const start = async (event: FormEvent) => {
@@ -503,7 +465,8 @@ function RegisterForm({
     } catch (err) {
       setBusy(false)
       if (isApiError(err) && err.fields.password) return setErrors({ password: err.fields.password })
-      setErrors({ code: isApiError(err) && err.status === 403 ? '验证码错误或已过期' : message(err, '注册失败，请稍后重试') })
+      // 验证码不对是 422 fields.code；403 是这次注册已过期、要回第 1 步重新获取
+      setErrors({ code: (isApiError(err) && err.fields.code) || message(err, '注册失败，请稍后重试') })
     }
   }
 

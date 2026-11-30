@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { failureText } from '../../../core/error-ref'
 import { formatMoney } from '../../../core/format'
 import { Input } from '../../../ui'
 import { Btn, cx, Num, Sheet } from '../../kit'
@@ -58,7 +57,7 @@ export function TopupSheet({ open, onClose }: { open: boolean; onClose: () => vo
         },
         onError: (e) => {
           if (endsIntent(e)) intentKey.reset()
-          setError(failureText(e, '充值失败，请稍后重试'))
+          setError(e.message || '充值失败，请稍后重试')
         },
       },
     )

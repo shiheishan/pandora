@@ -16,20 +16,20 @@
 
 .eyebrowLine {
   margin: 0 0 12px;
-  font-size: 0.78125rem;
+  font-size: 12.5px;
   color: var(--text-3);
 }
 
 .annBody {
   margin: 0;
   white-space: pre-wrap;
-  font-size: calc(0.90625rem * var(--ts-m, 1));
+  font-size: 14.5px;
   line-height: 1.6;
   color: var(--text);
 }
 
 .num {
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
 }
 
 /* ===========================================================================
@@ -65,7 +65,7 @@
 }
 
 .cp b {
-  font-size: calc(0.90625rem * var(--ts-m, 1));
+  font-size: 14.5px;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -74,7 +74,7 @@
 }
 
 .cp small {
-  font-size: 0.78125rem;
+  font-size: 12.5px;
   color: var(--text-2);
 }
 
@@ -106,7 +106,7 @@
  * ========================================================================= */
 .gone {
   margin: 22px 0 0;
-  font-size: calc(1.875rem * var(--ts-l, 1));
+  font-size: 30px;
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--text);
@@ -133,7 +133,7 @@
   border-radius: 12px;
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--border);
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 14px;
   color: var(--text);
 }
 
@@ -146,8 +146,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.8125rem;
-  font-family: var(--font-display);
+  font-size: 13px;
+  font-family: var(--font-ui);
   font-weight: 600;
   flex: none;
 }
@@ -172,7 +172,7 @@
   }
 
   .gone {
-    font-size: calc(1.625rem * var(--ts-l, 1));
+    font-size: 26px;
   }
 
   .steps {

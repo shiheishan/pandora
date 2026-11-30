@@ -109,29 +109,17 @@ interface Projection {
   short: boolean
 }
 
-/**
- * 订阅套餐的期限是下次重置（resetAt）；一次性套餐没有重置，有到期日（expiresAt）时按到期日算，永久的两个都是 null。
- */
-export function projectUsage(
-  summary: TrafficSummary,
-  avgDailyBytes: number,
-  resetAt: string | null,
-  now: Date = new Date(),
-  expiresAt: string | null = null,
-): Projection {
+export function projectUsage(summary: TrafficSummary, avgDailyBytes: number, resetAt: string | null, now: Date = new Date()): Projection {
   if (summary.total === null) return { text: '本期流量不限量。', short: false }
   if (avgDailyBytes <= 0) return { text: '本期还没有产生用量。', short: false }
   const left = summary.remaining ?? 0
   const runout = Math.floor(left / avgDailyBytes)
-  const horizon = resetAt ?? expiresAt
-  if (!horizon) return { text: `按目前的速度，约 ${runout} 天后用完。`, short: runout <= 7 }
-  const what = resetAt ? '重置' : '到期'
-  const projected = summary.used + avgDailyBytes * daysUntil(horizon, now)
+  if (!resetAt) return { text: `按目前的速度，约 ${runout} 天后用完。`, short: runout <= 7 }
+  const projected = summary.used + avgDailyBytes * daysUntil(resetAt, now)
   if (projected >= (summary.total ?? 0) * 0.95) {
-    return { text: `按目前的速度，约 ${runout} 天后用完，比${what}早。`, short: true }
+    return { text: `按目前的速度，约 ${runout} 天后用完，比重置早。`, short: true }
   }
-  const span = resetAt ? '本期' : '到期前'
-  return { text: `按目前的速度，${span}预计用到 ${formatBytes(Math.round(projected))}，够用。`, short: false }
+  return { text: `按目前的速度，本期预计用到 ${formatBytes(Math.round(projected))}，够用。`, short: false }
 }
 
 // ---------------------------------------------------------------------------

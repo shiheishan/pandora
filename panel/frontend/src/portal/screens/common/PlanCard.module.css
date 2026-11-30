@@ -1,35 +1,24 @@
-/* 卡片放在 3 列网格里，占 4 行并用子网格：同一排的卡，标题、价格、特性、按钮各自对齐，不因标题折行或少一行价格而错位。
-   网格的行距要设 0，卡与卡之间的间距用 margin-bottom */
 .card {
   position: relative;
   border-radius: 26px;
   padding: 30px 28px 26px;
-  display: grid;
-  grid-row: span 4;
-  grid-template-rows: subgrid;
-  row-gap: 0;
-  margin-bottom: 24px;
-  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, var(--surface) 0%, var(--surface-2) 50%, var(--surface-3) 100%);
   box-shadow: var(--lift);
 }
 
 .current {
-  background: var(--surface);
+  background: radial-gradient(480px 340px at 0% 0%, var(--brand-soft), transparent 75%),
+    linear-gradient(180deg, var(--surface-3), var(--surface-2));
   box-shadow: var(--lift), 0 0 0 1.5px var(--brand-line);
 }
 
-/* 眉标与徽标同一行，徽标不再浮在标题上 */
-.top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 30px;
-}
-
 .badge {
-  flex: none;
-  font-size: 0.8125rem;
+  position: absolute;
+  top: 26px;
+  right: 24px;
+  font-size: 13px;
   padding: 5px 12px;
   border-radius: 99px;
   background: var(--surface);
@@ -45,7 +34,7 @@
 
 .desc {
   color: var(--text-2);
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 14px;
   margin: 12px 0 22px;
 }
 
@@ -56,23 +45,23 @@
 }
 
 .cur {
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-weight: 700;
-  font-size: calc(1.625rem * var(--ts-l, 1));
+  font-size: 26px;
 }
 
 .priceNum {
-  font-size: calc(2.875rem * var(--ts-l, 1));
+  font-size: 46px;
   line-height: 1;
 }
 
 .price small {
-  font-size: calc(0.90625rem * var(--ts-m, 1));
+  font-size: 14.5px;
   color: var(--text-2);
 }
 
 .alt {
-  font-size: 0.8125rem;
+  font-size: 13px;
   color: var(--text-3);
   margin-top: 10px;
 }
@@ -80,12 +69,6 @@
 .alt b {
   color: var(--text-2);
   font-weight: 600;
-}
-
-/* 每档「季付 ¥17」不拆开：折行只落在两档之间（11-09 真站手机：「三年付」与「¥151」被折到两行） */
-.alt > span {
-  display: inline-block;
-  white-space: nowrap;
 }
 
 .rule {
@@ -98,20 +81,13 @@
   list-style: none;
   padding: 0;
   margin: 0 0 28px;
-}
-
-.body {
-  min-width: 0;
-}
-
-.foot {
-  align-self: end;
+  flex: 1;
 }
 
 .factItem {
   display: flex;
   gap: 12px;
-  font-size: calc(0.9375rem * var(--ts-m, 1));
+  font-size: 15px;
   color: var(--text-2);
   line-height: 1.5;
   padding: 10px 0;
@@ -130,7 +106,7 @@
 
 .factsNote {
   margin: -18px 0 20px;
-  font-size: 0.78125rem;
+  font-size: 12.5px;
   color: var(--text-3);
 }
 
@@ -140,7 +116,7 @@
 
 .next {
   margin: 10px 0 0;
-  font-size: 0.78125rem;
+  font-size: 12.5px;
   color: var(--text-3);
   text-align: center;
 }
@@ -150,32 +126,4 @@
     padding: 26px 22px 22px;
     border-radius: 24px;
   }
-}
-
-/* 顶栏界面：大圆角收到 16px（取自 ez-theme） */
-:global(:root[data-skin='topnav']) .card {
-  border-radius: 16px;
-}
-
-:global(:root[data-skin='topnav']) .card {
-  padding: 24px 22px 20px;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  box-shadow: 0 2px 12px -4px color-mix(in srgb, var(--shade) 14%, transparent), 0 0 0 1px var(--border);
-}
-
-:global(:root[data-skin='topnav']) .current {
-  background: color-mix(in srgb, var(--brand-tint) 70%, var(--surface));
-  box-shadow: 0 2px 12px -4px color-mix(in srgb, var(--shade) 14%, transparent), 0 0 0 1.5px var(--brand);
-}
-
-:global(:root[data-skin='topnav']) .priceNum {
-  font-size: calc(2.125rem * var(--ts-l, 1));
-}
-
-:global(:root[data-skin='topnav']) .cur {
-  font-size: calc(1.25rem * var(--ts-l, 1));
-}
-
-:global(:root[data-skin='topnav']) .badgeSolid {
-  background: var(--brand);
 }

@@ -7,9 +7,9 @@
   align-items: center;
   gap: 14px;
   padding: 18px;
-  border-radius: var(--card-radius, 18px);
-  background: var(--surface);
-  box-shadow: var(--lift);
+  border-radius: 22px;
+  background: radial-gradient(420px 200px at 0% 0%, var(--brand-soft), transparent 75%), var(--surface);
+  box-shadow: var(--lift), 0 0 0 1px var(--brand-line);
   color: var(--text);
   text-decoration: none;
 }
@@ -25,28 +25,25 @@
 }
 
 .who b {
-  display: block;
-  overflow: hidden;
-  font-size: calc(1.1875rem * var(--ts-l, 1));
+  display: flex;
+  align-items: center;
+  font-size: 19px;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.who b .chip {
+  font-weight: 600;
+  margin-left: 6px;
 }
 
 .who small {
   display: block;
   margin-top: 3px;
-  font-size: 0.84375rem;
+  font-size: 13.5px;
   color: var(--text-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* 当前套餐：邮箱下面单独一行，品牌深色字 */
-.who .plan {
-  color: var(--brand-ink);
-  font-weight: 600;
 }
 
 .chev {
@@ -67,7 +64,7 @@
   align-items: flex-start;
   gap: 2px;
   padding: 14px 14px 13px;
-  border-radius: var(--card-radius-sm, 16px);
+  border-radius: 18px;
   background: var(--surface);
   box-shadow: var(--lift);
   color: var(--text);
@@ -86,12 +83,12 @@
 }
 
 .tile b {
-  font-size: calc(0.9375rem * var(--ts-m, 1));
+  font-size: 15px;
   font-weight: 600;
 }
 
 .tile small {
-  font-size: 0.75rem;
+  font-size: 12px;
   color: var(--text-3);
 }
 
@@ -111,15 +108,15 @@
   gap: 12px;
   margin-top: 14px;
   padding: 16px 16px 16px 18px;
-  border-radius: var(--card-radius-sm, 16px);
-  background: var(--brand-soft);
-  color: var(--text);
-  box-shadow: 0 0 0 1px var(--brand-line);
+  border-radius: 18px;
+  background: var(--brand-deep);
+  color: var(--on-brand);
+  box-shadow: 0 14px 28px -18px color-mix(in srgb, var(--shade) 80%, transparent);
   text-decoration: none;
 }
 
 .ref:hover {
-  color: var(--text);
+  color: var(--on-brand);
   text-decoration: none;
 }
 
@@ -130,29 +127,29 @@
 
 .refText b {
   display: block;
-  font-size: calc(0.96875rem * var(--ts-m, 1));
+  font-size: 15.5px;
   font-weight: 600;
 }
 
 .refText small {
   display: block;
   margin-top: 3px;
-  font-size: 0.78125rem;
-  color: var(--text-2);
+  font-size: 12.5px;
+  color: color-mix(in srgb, var(--on-brand) 72%, transparent);
 }
 
 .refNum {
-  font-size: 0.84375rem;
-  color: var(--text);
+  font-size: 13.5px;
+  color: var(--on-brand);
 }
 
 .refGo {
   display: flex;
   align-items: center;
   gap: 2px;
-  font-size: 0.84375rem;
+  font-size: 13.5px;
   font-weight: 600;
-  color: var(--brand-ink);
+  color: var(--brand-mark);
   white-space: nowrap;
 }
 
@@ -163,95 +160,4 @@
 
 .out {
   margin-top: 22px;
-}
-
-/* 顶栏界面（ez-theme 的「更多」页）：半透明卡、16px 圆角；三格与分组行都变成带图标方块的网格卡 */
-:global(:root[data-skin='topnav']) .card,
-:global(:root[data-skin='topnav']) .tile,
-:global(:root[data-skin='topnav']) .ref {
-  border-radius: var(--card-radius-sm, 16px);
-  background: color-mix(in srgb, var(--surface) 78%, transparent);
-}
-
-:global(:root[data-skin='topnav']) .ref {
-  box-shadow: var(--lift);
-}
-
-:global(:root[data-skin='topnav']) .tiles {
-  gap: 16px;
-}
-
-/* 图标方块在左、两行字在右：三格里是 svg + b + small 三个并列元素，用网格摆成两列 */
-:global(:root[data-skin='topnav']) .tile {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: 14px;
-  row-gap: 2px;
-  padding: 18px 20px;
-}
-
-:global(:root[data-skin='topnav']) .tile svg {
-  grid-row: 1 / 3;
-  box-sizing: border-box;
-  width: 52px;
-  height: 52px;
-  margin: 0;
-  padding: 14px;
-  border-radius: 14px;
-  background: var(--brand-soft);
-  color: var(--brand);
-}
-
-:global(:root[data-skin='topnav']) .tile b,
-:global(:root[data-skin='topnav']) .tile small {
-  grid-column: 2;
-}
-
-:global(:root[data-skin='topnav']) .rows {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  overflow: visible;
-  background: transparent;
-  box-shadow: none;
-}
-
-:global(:root[data-skin='topnav']) .rows > * {
-  min-height: 0;
-  padding: 18px 20px;
-  border-radius: var(--card-radius-sm, 16px);
-  background: color-mix(in srgb, var(--surface) 78%, transparent);
-  box-shadow: var(--lift);
-}
-
-@media (max-width: 959px) {
-  :global(:root[data-skin='topnav']) .tiles {
-    gap: 10px;
-  }
-
-  :global(:root[data-skin='topnav']) .tile {
-    grid-template-columns: minmax(0, 1fr);
-    align-items: start;
-    row-gap: 2px;
-    padding: 14px;
-  }
-
-  :global(:root[data-skin='topnav']) .tile svg {
-    grid-row: auto;
-    width: 40px;
-    height: 40px;
-    margin-bottom: 6px;
-    padding: 10px;
-  }
-
-  :global(:root[data-skin='topnav']) .tile b,
-  :global(:root[data-skin='topnav']) .tile small {
-    grid-column: 1;
-  }
-
-  :global(:root[data-skin='topnav']) .rows {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
 }

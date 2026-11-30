@@ -6,7 +6,6 @@ import { usePreferences, useSetPreference, useTelegram, useUnbindTelegram } from
 import css from './Connections.module.css'
 import { PREF_CHANNELS, PREF_ROWS, type PrefChannel } from './model'
 import { TelegramSheet, useTelegramBind } from './TelegramSheet'
-import { failureText } from '../../../core/error-ref'
 
 function discussLinkHref(link: string | null | undefined): string | null {
   if (link && link.startsWith('https://')) return link
@@ -113,7 +112,7 @@ export function TelegramCard() {
             toast('已解除绑定')
           } catch (e) {
             if (!isApiError(e, 'not_found')) {
-              toast(failureText(e, '解除绑定失败，请稍后重试'), 'danger')
+              toast(e instanceof Error && e.message ? e.message : '解除绑定失败，请稍后重试', 'danger')
             }
           }
           setAsking(false)
@@ -171,7 +170,7 @@ export function NotificationPrefsCard() {
                               { category: row.category, channel, enabled: e.target.checked },
                               {
                                 onError: (err) =>
-                                  toast(failureText(err, '保存失败，已恢复原设置'), 'danger'),
+                                  toast(err.message || '保存失败，已恢复原设置', 'danger'),
                               },
                             )
                           }

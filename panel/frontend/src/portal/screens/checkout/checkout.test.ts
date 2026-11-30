@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { periodOf, periodUnit, type Price } from '../common/catalog'
-import { isIOSBrowser, payReturnUrl, paySuccessText } from '../common/PayFlow'
+import { payReturnUrl, paySuccessText } from '../common/PayFlow'
 import { makeNaming } from '../common/purchase'
 import { rebuyQuery } from '../common/orders'
-import { ApiError } from '../../../core/api'
-import { balanceSplit, purchaseRefusal } from '../common/quote'
+import { balanceSplit } from '../common/quote'
 import { BASIC, GIB, ONCE, PLANS as BASE_PLANS, quote, row, split, STD, sub } from '../common/testing'
 import { changeFormula, confirmCopy, payCopy, tierNote } from './copy'
 import { defaultTier, intentOf, landingChoice, landingHref, orderRequest, parseTarget, quoteRequest, sortTiers } from './model'
@@ -35,8 +34,6 @@ describe('确认页地址（约定地址）', () => {
     expect(parse('renew=sub1&from=plans')).toEqual({ target: { kind: 'renew', subId: 'sub1', fromPlans: true } })
     expect(parse('change=sub1&plan=pro')).toEqual({ target: { kind: 'change', subId: 'sub1', planId: 'pro' } })
     expect(parse('reset=sub1')).toEqual({ target: { kind: 'reset', subId: 'sub1' } })
-    expect(parse('boost=sub1')).toEqual({ target: { kind: 'boost', subId: 'sub1' } })
-    expect(parse('boost=nope')).toEqual({ problem: 'sub_gone' })
     expect(parse('new=pro')).toEqual({ target: { kind: 'new', planId: 'pro' } })
     expect(parse('stack=s1', [STACKABLE])).toEqual({ target: { kind: 'stack', subId: 's1' } })
   })
@@ -128,17 +125,6 @@ describe('报价与建单', () => {
     expect(intentOf(renew)).toEqual({ path: renew.path, body: { price_id: 'std1', use_balance: 1200 } })
   })
 
-  it('加油包：报价不带券码，建单走 /boost 并带所选档的字节数', () => {
-    const target = { kind: 'boost', subId: 'a' } as const
-    expect(quoteRequest(target, [], 'SAVE10')).toEqual({ action: 'boost', subscription_id: 'a' })
-    const r = row({ price_id: null, boost_bytes: 20 * GIB, subtotal: 800, total: 800, with_balance: split({ payable: 800 }) })
-    const qt = quote([r])
-    expect(orderRequest({ target, quote: qt, row: r, split: r.with_balance, coupon: null })).toEqual({
-      path: 'v1/me/subscriptions/a/boost',
-      body: { boost_bytes: 20 * GIB, as_of: qt.as_of, expect: { total: 800, balance_applied: 0, payable: 800 } },
-    })
-  })
-
   it('余额开关只在两组数之间切换；Forced 时只能用余额', () => {
     const r = row({ with_balance: split({ applied: 1200, payable: 1800 }), without_balance: split({ payable: 3000 }) })
     expect(balanceSplit(r, true).applied).toBe(1200)
@@ -172,7 +158,7 @@ describe('确认页的钱（原型 S7 / S7b / S7c 与最低额）', () => {
 describe('确认页的文字', () => {
   const s4 = sub({ usedGiB: 20, current_period_end: '2026-11-01T12:00:00Z' })
   const naming = makeNaming([s4], undefined)
-  // 订阅套餐的原份（Go proration.go）：流量两项为 0 = 不限流量，只按剩余付费时间算
+  // 不限流量的订阅套餐只看剩余付费时间（Go proration.go）：流量两项为 0
   const credit = { paid: 3000, days_left: 24, days_total: 30, traffic_left: 0, traffic_total: 0, ratio_ppm: 800000, estimated: false, worth: 0 }
 
   it('换便宜：算式与明细', () => {
@@ -340,13 +326,6 @@ describe('支付', () => {
     expect(payReturnUrl('o1', 'https://panel.example.com/#/checkout?plan=x')).toBe('https://panel.example.com/#/orders/o1?paid=1')
   })
 
-  it('iOS 识别：iPhone、iPad，以及伪装成 Mac 的 iPadOS', () => {
-    expect(isIOSBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)', 'iPhone', 5)).toBe(true)
-    expect(isIOSBrowser('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'MacIntel', 5)).toBe(true)
-    expect(isIOSBrowser('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'MacIntel', 0)).toBe(false)
-    expect(isIOSBrowser('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Win32', 0)).toBe(false)
-  })
-
   it('成功文案按订单种类', () => {
     const base = { paid_amount: 0, total_amount: 5000 }
     expect(paySuccessText({ ...base, kind: 'upgrade' })).toBe('已换好，链接不变')
@@ -364,17 +343,5 @@ describe('改用余额付：按原单重下的确认页参数', () => {
     expect(rebuyQuery({ kind: 'traffic_reset', subscription_id: 's1', items: item('p1', null) })).toEqual({ reset: 's1' })
     expect(rebuyQuery({ kind: 'topup', subscription_id: null, items: item(null, null) })).toBeNull()
     expect(rebuyQuery({ kind: 'new', subscription_id: null, items: [] })).toBeNull()
-  })
-})
-
-describe('建单被拒的认法', () => {
-  const conflict = (code: 'conflict' | 'quote_changed' | 'order_pending', fields?: Record<string, string>) => new ApiError({ status: 409, code, message: 'x', fields })
-  it('价格刚下架认 fields.reason，不认文案；别的 409 不算', () => {
-    expect(purchaseRefusal(conflict('conflict', { reason: 'price_gone' }))).toBe('price_gone')
-    expect(purchaseRefusal(conflict('conflict'))).toBeNull()
-    expect(purchaseRefusal(conflict('conflict', { reason: 'other' }))).toBeNull()
-    expect(purchaseRefusal(new ApiError({ status: 409, code: 'conflict', message: '所选价格已下架，请重新选择' }))).toBeNull()
-    expect(purchaseRefusal(conflict('quote_changed'))).toBe('quote_changed')
-    expect(purchaseRefusal(conflict('order_pending'))).toBe('order_pending')
   })
 })

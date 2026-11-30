@@ -11,7 +11,6 @@ import { ConfirmForm } from './Confirm'
 import { Done } from './Done'
 import { LandingChooser } from './Landing'
 import { parseTarget, type Problem as ProblemKind } from './model'
-import { NodeConfirm, NodeDone } from './NodeCheckout'
 import { Pay } from './Pay'
 
 // ---------------------------------------------------------------------------
@@ -20,23 +19,11 @@ import { Pay } from './Pay'
 export default function Checkout({ rest }: PortalScreenProps) {
   const [step, orderId] = rest
   if (step === 'pay' && orderId) return <Pay orderId={orderId} />
-  if (step === 'done' && orderId) return <DoneByKind orderId={orderId} />
+  if (step === 'done' && orderId) return <Done orderId={orderId} />
   return <Confirm />
 }
 
-/** 完成页：独立节点购买（?k=node）走自己的文案，其余走套餐的 */
-function DoneByKind({ orderId }: { orderId: string }) {
-  const { query } = useHashLocation()
-  return query.get('k') === 'node' ? <NodeDone orderId={orderId} /> : <Done orderId={orderId} />
-}
-
 function Confirm() {
-  const { query } = useHashLocation()
-  const node = query.get('node')
-  return node ? <NodeConfirm key={node} productId={node} requested={query.get('price')} /> : <PlanConfirm />
-}
-
-function PlanConfirm() {
   const { query } = useHashLocation()
   const h = useHoldings()
   const plans = usePlans()

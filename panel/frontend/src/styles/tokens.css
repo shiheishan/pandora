@@ -140,10 +140,6 @@
   --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   /* 门户正文（样稿 v5）：系统字体，中文 PingFang SC 优先 */
   --font-system: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
-  /* 门户的大号数字、金额、Logo 与档位名：2026-11-09 起不再用 Courier Prime / Noto Serif SC 展示字体，跟正文同为系统字体
-     （用户：「用户页面的 UI 很丑」）；两个键留着，免得各处样式逐个改名 */
-  --font-display: var(--font-system);
-  --font-serif: var(--font-system);
 
   /* --- 字号 · 字重 · 字距：规范 03 的八档 --------------------------------- */
   --fs-display: 36px; /* 仅营销与空状态 */

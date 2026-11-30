@@ -1,73 +1,7 @@
-/* 商店顶部卖点卡：只有顶栏界面画（ez-theme），classic 不显示 */
-.features {
-  display: none;
-}
-
-:global(:root[data-skin='topnav']) .features {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  margin-bottom: 24px;
-}
-
-.feature {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-  padding: 18px 20px;
-  border-radius: var(--card-radius-sm, 16px);
-  background: color-mix(in srgb, var(--surface) 78%, transparent);
-  box-shadow: var(--lift);
-}
-
-.featureIcon {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 14px;
-  background: var(--brand-soft);
-  color: var(--brand);
-}
-
-.feature b {
-  display: block;
-  font-size: calc(0.96875rem * var(--ts-m, 1));
-  font-weight: 600;
-}
-
-.feature small {
-  display: block;
-  margin-top: 2px;
-  font-size: 0.8125rem;
-  color: var(--text-2);
-}
-
-@media (max-width: 959px) {
-  :global(:root[data-skin='topnav']) .features {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-    margin-bottom: 18px;
-  }
-
-  .feature {
-    gap: 10px;
-    padding: 14px;
-  }
-
-  .featureIcon {
-    width: 44px;
-    height: 44px;
-  }
-}
-
 /* 选购页说明文字（样稿 .seg-cap） */
 .segCap {
   margin: -12px 4px 0;
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 14px;
   color: var(--text-2);
 }
 
@@ -75,7 +9,7 @@
 .plans {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0 24px;
+  gap: 24px;
   margin-top: 22px;
 }
 
@@ -87,7 +21,7 @@
 }
 
 .pk {
-  border-radius: var(--card-radius, 20px);
+  border-radius: 20px;
   background: var(--surface);
   box-shadow: var(--lift);
 }
@@ -97,8 +31,7 @@
 }
 
 .pk[data-current='true'] {
-  background: var(--surface);
-  box-shadow: var(--lift), 0 0 0 1.5px var(--brand-line);
+  background: radial-gradient(360px 200px at 0% 0%, var(--brand-soft), transparent 75%), var(--surface);
 }
 
 .pkHead {
@@ -115,14 +48,14 @@
 }
 
 .pkN {
-  font-size: calc(1.0625rem * var(--ts-l, 1));
+  font-size: 17px;
   font-weight: 600;
   color: var(--text);
 }
 
 .pkS {
   grid-row: 2;
-  font-size: 0.84375rem;
+  font-size: 13.5px;
   color: var(--text-2);
 }
 
@@ -130,12 +63,12 @@
   grid-row: 1 / 3;
   grid-column: 2;
   align-self: center;
-  font-size: 0.8125rem;
+  font-size: 13px;
   color: var(--text-2);
 }
 
 .pkP b {
-  font-size: calc(1.375rem * var(--ts-l, 1));
+  font-size: 22px;
   color: var(--text);
   margin-right: 3px;
 }
@@ -150,7 +83,7 @@
 
 .nextUsage {
   margin: 0 0 12px;
-  font-size: 0.78125rem;
+  font-size: 12.5px;
   color: var(--text-3);
 }
 
@@ -162,7 +95,7 @@
 
 .pkB li {
   padding: 6px 0;
-  font-size: calc(0.90625rem * var(--ts-m, 1));
+  font-size: 14.5px;
 }
 
 .pkB .act > * {
@@ -171,7 +104,7 @@
 
 .pkB .next {
   margin-top: 10px;
-  font-size: 0.78125rem;
+  font-size: 12.5px;
   color: var(--text-3);
   text-align: center;
 }
@@ -201,7 +134,7 @@
 
 .onRow[data-current='true'],
 .onRow[data-current] {
-  background: var(--brand-soft);
+  background: radial-gradient(420px 160px at 0% 50%, var(--brand-soft), transparent 75%);
 }
 
 .onGb {
@@ -210,13 +143,13 @@
 }
 
 .gbNum {
-  font-size: calc(2.5rem * var(--ts-l, 1));
+  font-size: 40px;
   line-height: 1;
 }
 
 .gbUnit {
-  font-family: var(--font-display);
-  font-size: calc(1rem * var(--ts-l, 1));
+  font-family: var(--font-ui);
+  font-size: 16px;
   margin-left: 4px;
 }
 
@@ -226,7 +159,7 @@
 
 .onName {
   display: inline;
-  font-size: calc(1rem * var(--ts-l, 1));
+  font-size: 16px;
   font-weight: 600;
   margin: 0;
   color: var(--text);
@@ -237,16 +170,10 @@
   vertical-align: 2px;
 }
 
-/* 手机按时间列表：「在用」标签另起一行放在名字下面，长名字折行时不夹在名字中间（11-09 真站） */
-.pkN .chip {
-  display: table;
-  margin: 6px 0 2px;
-}
-
 .onSub {
   display: block;
   margin-top: 4px;
-  font-size: 0.84375rem;
+  font-size: 13.5px;
   color: var(--text-2);
 }
 
@@ -256,7 +183,7 @@
 }
 
 .pNum {
-  font-size: calc(1.625rem * var(--ts-l, 1));
+  font-size: 26px;
 }
 
 .onA {
@@ -271,7 +198,7 @@
 
 .onA .next {
   margin: 6px 0 0;
-  font-size: 0.78125rem;
+  font-size: 12.5px;
   color: var(--text-3);
   text-align: center;
 }
@@ -282,7 +209,7 @@
 @media (max-width: 959px) {
   .segCap {
     margin-top: -8px;
-    font-size: 0.8125rem;
+    font-size: 13px;
   }
 
   .plans {
@@ -297,7 +224,7 @@
   }
 
   .once {
-    border-radius: var(--card-radius, 20px);
+    border-radius: 20px;
   }
 
   .onRow {
@@ -307,11 +234,11 @@
   }
 
   .gbNum {
-    font-size: calc(1.875rem * var(--ts-l, 1));
+    font-size: 30px;
   }
 
   .gbUnit {
-    font-size: 0.8125rem;
+    font-size: 13px;
   }
 
   .onA {
@@ -319,66 +246,6 @@
   }
 
   .pNum {
-    font-size: calc(1.25rem * var(--ts-l, 1));
-  }
-}
-
-/* 顶栏界面：大圆角收到 16px（取自 ez-theme） */
-:global(:root[data-skin='topnav']) .pk {
-  border-radius: var(--card-radius-sm, 16px);
-}
-
-:global(:root[data-skin='topnav']) .once {
-  border-radius: var(--card-radius-sm, 16px);
-}
-
-/* ---------------------------------------------------------------------------
- * 独立节点：行列表（NodeList），沿用一次性套餐行列表的底板
- * ------------------------------------------------------------------------- */
-.nodes {
-  margin-top: 22px;
-  border-radius: 22px;
-  background: var(--surface);
-  box-shadow: var(--lift);
-  overflow: hidden;
-}
-
-.nodeRow {
-  display: grid;
-  grid-template-columns: 1fr 236px;
-  align-items: center;
-  gap: 20px;
-  padding: 22px 26px;
-}
-
-.nodeRow + .nodeRow {
-  box-shadow: 0 -1px 0 var(--border);
-}
-
-.nodeRow[data-current='true'] {
-  background: var(--brand-soft);
-}
-
-.nodeT {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-}
-
-.nodeNote {
-  font-size: 0.8125rem;
-  color: var(--text-2);
-}
-
-@media (max-width: 959px) {
-  .nodes {
-    border-radius: var(--card-radius, 20px);
-  }
-
-  .nodeRow {
-    grid-template-columns: 1fr;
-    gap: 12px;
-    padding: 18px;
+    font-size: 20px;
   }
 }

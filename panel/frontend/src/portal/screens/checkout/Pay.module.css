@@ -13,8 +13,3 @@
     border-radius: 22px;
   }
 }
-
-/* 顶栏界面：大圆角收到 16px（取自 ez-theme） */
-:global(:root[data-skin='topnav']) .card {
-  border-radius: 16px;
-}

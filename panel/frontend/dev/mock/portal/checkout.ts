@@ -3,7 +3,6 @@ import type { MockModule, MockResult } from '../types.ts'
 import { assertNoOpenChange, BillingError, createdView, fulfill, isUuid, placeOrder, readStrict, sweepExpired } from './billing.ts'
 import { findPlan, PAY_METHODS, type PayMethod } from './catalog.ts'
 import { gate, isLiveSub, isRevivable, portalState, type PortalState } from './fixtures.ts'
-import { bindGrant, heldGrant, myGrantsView, portalShop, purchaseTarget, shopProductOfPrice } from './node-grants.ts'
 import { normalizeLabel, profileName } from './purchase.ts'
 import { assertNoPendingNew, quoteRows, quoteTime, settle } from './quote.ts'
 
@@ -106,7 +105,6 @@ export const checkout: MockModule = {
         methods: PAY_METHODS.map((m) => {
           const res: Record<string, unknown> = {
             provider: m.provider,
-            provider_name: m.provider_name,
             method: m.method,
             label: m.label,
             fee_fixed: m.fee_fixed,
@@ -165,68 +163,6 @@ export const checkout: MockModule = {
             price,
             effect: { type: 'new', planId: plan.id, priceId: price.id, label },
           })
-          return { status: 201, body: createdView(order) }
-        }),
-      )
-    },
-
-    'GET /v1/me/node-shop': async (ctx) => {
-      if (!(await gate(ctx))) return
-      ctx.send(200, { items: portalShop(portalState(ctx.user.userId)) })
-    },
-
-    'GET /v1/me/node-grants': async (ctx) => {
-      if (!(await gate(ctx))) return
-      ctx.send(200, { grants: myGrantsView(portalState(ctx.user.userId)) })
-    },
-
-    // 换一份放（Go 路由没挂幂等中间件）
-    'POST /v1/me/node-grants/:id/bind': async (ctx) => {
-      const body = await readStrict(ctx, ['subscription_id'])
-      if (!body) return
-      if (!isUuid(ctx.params.id)) return ctx.fail(404, 'not_found', '资源不存在')
-      if (!isUuid(body.subscription_id) || /^0{8}-/.test(body.subscription_id)) return ctx.fail(422, 'validation_failed', '请检查填写的内容', { subscription_id: '请选一份套餐' })
-      const state = portalState(ctx.user.userId)
-      const err = bindGrant(state, ctx.params.id!, body.subscription_id)
-      if (err) return ctx.fail(err.status, err.code, err.message, err.fields)
-      ctx.send(200, { grants: myGrantsView(state) })
-    },
-
-    'POST /v1/me/node-orders': async (ctx) => {
-      const body = await readStrict(ctx, ['price_id', 'subscription_id', 'use_balance', 'as_of', 'expect'])
-      if (!body) return
-      await ctx.idempotent('node_order_create', () =>
-        guard(() => {
-          if (body.subscription_id !== undefined && body.subscription_id !== '' && !isUuid(body.subscription_id)) {
-            throw new BillingError(422, 'validation_failed', '请检查填写的内容', { subscription_id: '格式不正确' })
-          }
-          const state = portalState(ctx.user.userId)
-          const product = shopProductOfPrice(body.price_id)
-          const item = product && portalShop(state).find((i) => i.id === product.id)
-          if (!product || !item) throw new BillingError(409, 'conflict', '所选价格已下架，请重新选择', { reason: 'price_gone' })
-          // 续费沿用原来放的那份；新买或原来没放进任何一份的，按用户选的（没选取到期最晚的合格那份）
-          const held = heldGrant(state, product.node_id)
-          let subId = held?.subscription_id ?? null
-          if (!held || subId === null) {
-            const t = purchaseTarget(state, product, typeof body.subscription_id === 'string' ? body.subscription_id : undefined)
-            if (!t.ok) throw new BillingError(t.status, t.code, t.message, t.fields)
-            subId = t.id
-          }
-          const rows = quoteRows(state, { action: 'node', node_product_id: item.id }, quoteTime(body), true)
-          const { row, balance } = settle(state, rows, body.price_id as string, body)
-          const order = placeOrder(state, {
-            kind: 'node',
-            subtotal: row.subtotal,
-            discount: 0,
-            total: row.total,
-            applied: balance.applied,
-            waived: balance.waived,
-            itemName: item.name,
-            subscriptionId: subId,
-            effect: { type: 'node', productId: product.id, nodeId: product.node_id, nodeName: product.node_name, subId, interval: row.interval, intervalCount: row.interval_count },
-          })
-          order.interval = row.interval
-          order.interval_count = row.interval_count
           return { status: 201, body: createdView(order) }
         }),
       )
@@ -361,10 +297,6 @@ export const checkout: MockModule = {
       order.hasIntent = true
       intents.set(intentId, { userId: ctx.user.userId, orderId: order.id, returnUrl, provider: channel.provider, method: channel.method })
       const surcharge = surchargeOf(order.payable_amount, channel)
-      // 链上 USDT：页内显示付款信息（对应后端 order/handler 的 payDisplay）；假地址与按 7.2 折的数量，10 分钟后到期
-      const display = channel.method.startsWith('usdt')
-        ? { address: '0x0000000000000000000000000000000000000001', amount: ((order.payable_amount + surcharge) / 100 / 7.2).toFixed(4), token: 'USDT', network: 'polygon', expires_at: new Date(Date.now() + 10 * 60_000).toISOString(), expired: false }
-        : undefined
       ctx.send(201, {
         intent_id: intentId,
         http_method: channel.httpMethod,
@@ -373,7 +305,6 @@ export const checkout: MockModule = {
         amount: order.payable_amount + surcharge,
         surcharge,
         reused: existing !== undefined,
-        ...(display ? { display } : {}),
       })
     },
   },

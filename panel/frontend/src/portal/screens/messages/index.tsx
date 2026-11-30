@@ -6,7 +6,6 @@ import { shortDate } from '../common/traffic'
 import { useMarkAllRead, useMarkRead, useNotifications, type Notification } from './api'
 import css from './Messages.module.css'
 import { groupByDay, messageTab, notificationIcon, notificationTarget, noticeTime, type MessageTab } from './model'
-import { failureText } from '../../../core/error-ref'
 
 export default function Messages() {
   const { query } = useHashLocation()
@@ -54,7 +53,7 @@ function ReadAll({ unread }: { unread: number }) {
       onClick={() =>
         readAll.mutate(undefined, {
           onSuccess: () => toast('已全部标为已读'),
-          onError: (e) => toast(failureText(e, '操作失败，请稍后重试'), 'danger'),
+          onError: (e) => toast(e.message || '操作失败，请稍后重试', 'danger'),
         })
       }
     >
@@ -83,7 +82,7 @@ function NotificationList() {
       rows={3}
       isEmpty={(d) => d.notifications.length === 0}
       empty={
-        <Rows className={css.emptyBox}>
+        <Rows>
           <Empty bare title="还没有通知" description="订单支付、工单回复、套餐到期与流量提醒会发到这里。" />
         </Rows>
       }
@@ -141,7 +140,7 @@ function AnnouncementList() {
       query={announcements}
       rows={3}
       empty={
-        <Rows className={css.emptyBox}>
+        <Rows>
           <Empty bare title="暂时没有公告" description="维护通知与活动会在这里发布。" />
         </Rows>
       }

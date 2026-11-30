@@ -28,13 +28,13 @@
   border-radius: 14px;
   background: color-mix(in srgb, var(--surface) 80%, transparent);
   box-shadow: 0 0 0 1px var(--border);
-  font-size: 0.84375rem;
+  font-size: 13.5px;
   line-height: 1.55;
 }
 
 .noticeTag {
   flex: none;
-  font-size: 0.75rem;
+  font-size: 12px;
   padding: 1px 8px;
   border-radius: 6px;
   background: var(--warn-soft);
@@ -71,7 +71,7 @@
   margin-top: auto;
   padding-top: 28px;
   text-align: center;
-  font-size: 0.78125rem;
+  font-size: 12.5px;
   color: var(--text-3);
 }
 
@@ -98,7 +98,7 @@
   cursor: pointer;
   color: var(--brand);
   font-weight: 600;
-  font-size: 0.8125rem;
+  font-size: 13px;
 }
 
 .forgot:hover {
@@ -121,7 +121,7 @@
   border-radius: 12px;
   background: var(--brand-soft);
   color: var(--brand-ink);
-  font-size: 0.84375rem;
+  font-size: 13.5px;
   line-height: 1.5;
 }
 
@@ -130,7 +130,7 @@
   align-items: center;
   gap: 12px;
   margin: 22px 0 14px;
-  font-size: 0.78125rem;
+  font-size: 12.5px;
   color: var(--text-3);
 }
 
@@ -150,7 +150,7 @@
 
 .altBtn.altBtn {
   height: 46px;
-  font-size: calc(0.90625rem * var(--ts-m, 1));
+  font-size: 14.5px;
   font-weight: 500;
   justify-content: flex-start;
   padding: 0 16px;
@@ -163,7 +163,7 @@
 
 .altBtn.altBtn small {
   margin-left: auto;
-  font-size: 0.78125rem;
+  font-size: 12.5px;
   color: var(--text-3);
   font-weight: 400;
 }
@@ -175,7 +175,7 @@
   margin: 18px 2px 0;
   padding: 0;
   list-style: none;
-  font-size: 0.8125rem;
+  font-size: 13px;
   color: var(--text-3);
 }
 
@@ -192,7 +192,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.71875rem;
+  font-size: 11.5px;
   font-weight: 600;
   background: var(--bg);
   color: var(--text-2);
@@ -222,7 +222,7 @@
 }
 
 .labelNote {
-  font-size: 0.78125rem;
+  font-size: 12.5px;
   color: var(--text-3);
   margin-left: 4px;
   font-weight: 400;
@@ -238,7 +238,7 @@
   border-radius: 12px;
   background: var(--surface-2);
   box-shadow: 0 0 0 1px var(--border);
-  font-size: 0.84375rem;
+  font-size: 13.5px;
   color: var(--text-2);
   display: flex;
   justify-content: space-between;
@@ -270,8 +270,8 @@
 }
 
 .form input.otp {
-  font-family: var(--font-display);
-  font-size: calc(1.625rem * var(--ts-l, 1));
+  font-family: var(--font-ui);
+  font-size: 26px;
   height: 60px;
   letter-spacing: 0.5em;
   text-align: center;
@@ -280,14 +280,14 @@
 
 .form input.otp::placeholder {
   font-family: var(--font-ui);
-  font-size: calc(0.9375rem * var(--ts-m, 1));
+  font-size: 15px;
   letter-spacing: 0;
   color: var(--text-3);
 }
 
 .formError {
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: 13px;
   color: var(--danger);
 }
 
@@ -307,7 +307,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 14px;
   color: var(--text-2);
 }
 
@@ -326,14 +326,14 @@
 }
 
 .h {
-  font-size: calc(1.3125rem * var(--ts-l, 1));
+  font-size: 21px;
   font-weight: 600;
   margin: 0;
   letter-spacing: -0.01em;
 }
 
 .p {
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 14px;
   color: var(--text-2);
   line-height: 1.6;
   margin: 8px 0 0;
@@ -358,7 +358,7 @@
   display: flex;
   gap: 10px;
   padding: 0;
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 14px;
   line-height: 1.55;
   color: var(--text-2);
   counter-increment: au;
@@ -372,7 +372,7 @@
   border-radius: 50%;
   background: var(--brand-soft);
   color: var(--brand-ink);
-  font-size: 0.75rem;
+  font-size: 12px;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -422,7 +422,7 @@
   background: none;
   font: inherit;
   cursor: pointer;
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 14px;
   color: var(--brand);
   font-weight: 600;
 }
@@ -436,13 +436,6 @@
 @media (max-width: 959px) {
   .au {
     padding: 36px 0 28px;
-  }
-
-  /* 文字操作（用恢复码、换个邮箱、返回登录）手机点击区至少 44 高 */
-  .linkBtn {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
   }
 
   .brand {

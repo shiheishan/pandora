@@ -7,18 +7,18 @@ import { pickTrafficQuota } from '../common/traffic'
 // ---------------------------------------------------------------------------
 // 完成页的文字（原型 order().commit 与 scrResult）：付完（含收银台回跳）后按订单与地址里带回的
 // 上下文重建。上下文放在地址里，因为去收银台会离开页面：
-//   k=renew|change|new|stack|reset|boost  sub=<那一份>  was=<原到期>  old=<原套餐名>  refund=<退回余额>
+//   k=renew|change|new|stack|reset  sub=<那一份>  was=<原到期>  old=<原套餐名>  refund=<退回余额>
 //   waived=<免掉的差价>  revive=1（过期后恢复：续费或换套餐）
 // ---------------------------------------------------------------------------
 interface DoneContext {
-  kind: 'renew' | 'change' | 'new' | 'stack' | 'reset' | 'boost'
+  kind: 'renew' | 'change' | 'new' | 'stack' | 'reset'
   subId: string | null
   was: string | null
   oldPlan: string | null
   refund: number
   waived: number
   revive: boolean
-  /** stack / boost 完成页：叠加或加上的流量字节（从地址带回，订单未带时用） */
+  /** stack 完成页：叠加的流量字节（从地址带回，订单未带时用） */
   stackBytes: number
 }
 
@@ -38,7 +38,7 @@ export function readDone(query: URLSearchParams): DoneContext {
   const k = query.get('k')
   const n = (key: string) => Math.max(0, Number(query.get(key)) || 0)
   return {
-    kind: k === 'change' || k === 'new' || k === 'stack' || k === 'reset' || k === 'boost' ? k : 'renew',
+    kind: k === 'change' || k === 'new' || k === 'stack' || k === 'reset' ? k : 'renew',
     subId: query.get('sub'),
     was: query.get('was'),
     oldPlan: query.get('old'),
@@ -139,15 +139,6 @@ export function doneLines(c: DoneContext, order: OrderDetail, sub: Subscription 
         happened: [`已叠加到${sub ? naming.who(sub) : '这一份'}：总流量加上 ${gb(bytes)}${extend}，链接不变`, paid],
         // 顺延后的日期已写在「发生了什么」里，不再列进「没变的」；永久有效的才真没变
         kept: ['链接没变，不用重新添加', ...(permanent ? ['永久有效'] : [])],
-        showNewLink: false,
-      }
-    }
-    case 'boost': {
-      const bytes = c.stackBytes
-      return {
-        title: '流量已加上',
-        happened: [`${sub ? naming.who(sub) : '这一份'}本期多了 ${gb(bytes)}流量，马上能用`, paid],
-        kept: ['链接没变，不用重新添加', '加的流量只在本期有效，本期结束后作废', ...(end ? [`到期日不变（${end}）`] : [])],
         showNewLink: false,
       }
     }

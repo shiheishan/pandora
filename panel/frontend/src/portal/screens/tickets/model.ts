@@ -28,6 +28,17 @@ export const canWithdraw = (t: Pick<TicketDetail, 'status' | 'messages'>) => t.s
 /** 问题已解决（关闭）：照设计稿，客服回复过才给；后端未解决即可关，前端更严 */
 export const canClose = (t: Pick<TicketDetail, 'status' | 'messages'>) =>
   t.status === 'open' && t.messages.some((m) => m.author_kind === 'agent')
+
+/**
+ * 一条消息显示的正文。客服撤回的消息后端回空正文；图片这里还没有查看界面，
+ * 只说明有几张，免得「只发图」的回复看起来是空的。两者都没有时回 null（不画正文）。
+ */
+export function messageText(m: Pick<TicketMessage, 'body' | 'withdrawn' | 'attachments'>): string | null {
+  if (m.withdrawn) return '客服已撤回这条消息'
+  const images = m.attachments.length ? `[图片 ${m.attachments.length} 张，这里暂时看不了]` : ''
+  return [m.body, images].filter(Boolean).join('\n') || null
+}
+
 /** D-F-2 已决（5.A.2）：客服不显示姓名；系统消息居中灰字，不需要作者 */
 export function authorLabel(m: Pick<TicketMessage, 'author_kind'>): string {
   return m.author_kind === 'user' ? '我' : m.author_kind === 'agent' ? '客服' : '系统'
@@ -69,16 +80,15 @@ export interface TicketErrors {
 
 const runes = (s: string) => [...s.trim()].length
 
-/** 建单前的前端校验；分类必选（用户 11-12 定），只在传了 category 时检查（回复不带分类）。 */
-export function validateTicket(input: { category?: string; subject: string; body: string }): TicketErrors {
+export function validateTicket(input: { category: string; subject: string; body: string }): TicketErrors {
   const errors: TicketErrors = {}
+  // 分类必选：后端不再补默认分类，空的回 422
+  if (!input.category) errors.category = '请选择问题分类'
   const s = runes(input.subject)
   const b = runes(input.body)
-  if (input.category !== undefined && input.category === '') errors.category = '请选择问题类型'
   if (s === 0) errors.subject = '请填写标题'
   else if (s < SUBJECT_RANGE[0] || s > SUBJECT_RANGE[1]) errors.subject = `标题需在 ${SUBJECT_RANGE[0]}–${SUBJECT_RANGE[1]} 字之间`
   if (b < BODY_RANGE[0]) errors.body = `至少写 ${BODY_RANGE[0]} 个字，客服才好判断`
   else if (b > BODY_RANGE[1]) errors.body = `详细描述最多 ${BODY_RANGE[1]} 字`
   return errors
 }
-

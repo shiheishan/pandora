@@ -23,14 +23,14 @@ export const planSchema = z.object({
   name: z.string(),
   description: z.string().nullable(),
   kind: z.enum(PLAN_KINDS),
-  /** 订阅套餐的流量多久给一份：cycle = 随计费周期（说「每期」），month = 每月一份（说「每月」）；一次性套餐恒为 cycle */
-  traffic_reset: z.enum(['cycle', 'month']),
   recommended: z.boolean(),
   /** 假 = 不接新购（另买一份、一次性叠加）；已持有的按 allow_renewal 续。选购页与「再买一份」不列 */
   allow_new_purchase: z.boolean(),
   allow_renewal: z.boolean(),
   /** 订阅套餐是每期流量，一次性套餐是总流量；null = 不限 */
   traffic_bytes: z.number().int().nullable(),
+  /** 订阅套餐的流量多久给一份：cycle = 随计费周期（说「每期」），month = 每月一份（说「每月」）；一次性套餐恒为 cycle */
+  traffic_reset: z.enum(['cycle', 'month']),
   max_devices: z.number().int().nullable(),
   /** 全程限速（kbps），null = 不限 */
   throttle_kbps: z.number().int().positive().nullable(),

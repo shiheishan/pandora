@@ -7,7 +7,7 @@ import { userStore } from './users.ts'
 // 独立节点（V-84）：一期授权 + 二期商品（镜像 node/handler/grants.go、products.go 与 service/grants.go、shop.go）
 //   GET/POST /v1/users/:id/node-grants · GET /v1/nodes/:id/grants · PATCH/DELETE /v1/node-grants/:id
 //   GET/POST /v1/node-products · PATCH /v1/node-products/:id · POST /v1/node-products/:id/archive
-// 写接口：RequireAuth + RecentReauth + Idempotency（PATCH 授权只要重新认证）。金额是分。
+// 写接口：要登录 + 幂等（PATCH 授权只要重新认证）。金额是分。
 // ---------------------------------------------------------------------------
 export interface NodeRef {
   id: string
@@ -63,8 +63,6 @@ const NOTE_MAX = 200
 const grants: Grant[] = []
 const products: Product[] = []
 let seeded = false
-/** 商品的节点名与是否在服务（`nodeShopRoutes` 装上时由节点模块给出） */
-let viewOf: (p: Product) => { node_name: string; node_live: boolean } = () => ({ node_name: '节点', node_live: false })
 
 const effective = (g: Grant, now = Date.now()) => g.status === 'active' && (g.expires_at === null || Date.parse(g.expires_at) > now)
 const view = (g: Grant) => ({ ...g, effective: effective(g) })
@@ -132,7 +130,6 @@ export function nodeShopRoutes(lookup: (id: string) => NodeRef | undefined, live
     return { ok: true, at: new Date(t).toISOString() }
   }
   seed()
-  viewOf = productView
   const audit = (ctx: MockContext, action: string, type: string, id: string) => recordAdminAudit(ctx, { action, resource_type: type, resource_id: id })
 
   return {
@@ -320,28 +317,4 @@ export function nodeShopRoutes(lookup: (id: string) => NodeRef | undefined, live
       })
     },
   }
-}
-
-/** 门户假后端读（`portal/node-grants.ts`）：在售、节点还在服务的商品与在售价格档。授权在门户那边按场景各存一份，不读这里的 grants */
-export interface ShopProduct {
-  id: string
-  node_id: string
-  node_name: string
-  plan_id: string | null
-  name: string
-  description: string
-  prices: Array<{ id: string; interval: string; interval_count: number; amount: number }>
-  allow_new_purchase: boolean
-  allow_renewal: boolean
-}
-
-export function liveShopProducts(): ShopProduct[] {
-  const out: ShopProduct[] = []
-  for (const p of products) {
-    const v = viewOf(p)
-    const prices = p.prices.filter((x) => x.status === 'active').map(({ id, interval, interval_count, amount }) => ({ id, interval, interval_count, amount }))
-    if (p.status !== 'active' || !v.node_live || prices.length === 0) continue
-    out.push({ id: p.id, node_id: p.node_id, node_name: v.node_name, plan_id: p.plan_id, name: p.name, description: p.description, prices, allow_new_purchase: p.allow_new_purchase, allow_renewal: p.allow_renewal })
-  }
-  return out
 }

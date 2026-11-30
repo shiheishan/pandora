@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { darkBrandTokens } from '../../../src/styles/brand-palette.ts'
 import { COLOR_TOKENS } from '../../../src/styles/design-tokens.ts'
-import { DEFAULT_DOWNLOADS, shareActiveTheme, shareDownloads, shareSiteName, type MockDownloadApp } from '../appearance-share.ts'
+import { DEFAULT_DOWNLOADS, shareActiveTheme, shareSiteName, type MockDownloadApp } from '../appearance-share.ts'
 import type { Json, MockContext, MockModule, MockResult } from '../types.ts'
 
 // ---------------------------------------------------------------------------
@@ -601,7 +601,6 @@ const homeBody = () => ({ enabled: homeEnabled, intro: homeIntro, faq: homeFaq.m
 
 // 客户端下载（settings/service/downloads.go）：整份替换；规则与文案照 Go，改一边要改另一边
 let downloads: MockDownloadApp[] = DEFAULT_DOWNLOADS.map((a) => ({ ...a }))
-shareDownloads(downloads)
 const DOWNLOAD_PLATFORMS = ['ios', 'android', 'mac', 'windows']
 // eslint-disable-next-line no-control-regex
 const URL_SPACE_OR_CONTROL = /[\s\u0000-\u001f\u007f-\u009f]/
@@ -695,7 +694,7 @@ export const content: MockModule = {
     'POST /v1/themes': async (ctx) => {
       await ctx.idempotent('appearance_theme_save', () => saveTheme(ctx))
     },
-    // 激活与删除：reauth、无幂等（router_appearance.go）；处理器不读请求体
+    // 激活与删除：无幂等（router_appearance.go）；处理器不读请求体
     'POST /v1/themes/:code/activate': (ctx) => {
       const target = themes.find((t) => t.code === ctx.params.code)
       if (!target) return reply(ctx, err(404, 'not_found', '主题不存在'))
@@ -926,7 +925,6 @@ export const content: MockModule = {
       const fields = validateDownloads(next)
       if (Object.keys(fields).length > 0) return reply(ctx, invalid(fields))
       downloads = next
-      shareDownloads(downloads)
       ctx.send(200, downloadsBody())
     },
   },

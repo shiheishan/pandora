@@ -1,29 +1,77 @@
-import { href } from '../core/router'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from 'react'
+import { formatMoney } from '../core/format'
+import { href, navigate, parseHash, useHashLocation } from '../core/router'
 import { setTheme, useTheme } from '../core/theme'
+import { ScreenFrame } from '../shell/ScreenFrame'
+import { useRealtime } from '../shell/realtime'
 import { signOut, useRuntime } from '../shell/runtime'
-import { Avatar, Chip, Icon, Num, cx } from './kit'
+import { PageHeadProvider, type PageHead } from './head'
+import { Avatar, Chip, Icon, Num, cx, type IconName } from './kit'
 import {
   HIDDEN_TITLE_PAGES,
   HOME_PAGE,
-  PAGE_ICONS,
   PAGES,
   SIDE_GROUPS,
-  SPLIT_PAGES,
   TAB_PAGES,
   WIDE_PAGES,
   pagePath,
+  resolvePage,
   sideOwner,
   tabLabel,
   tabOwner,
-  visibleGroup,
   type PageKey,
 } from './pages'
-import { useActivePlanName } from './queries'
-import { useResellerEntry } from './reseller-entry'
-import { NavCount, ScreenOutlet, navCount, useAccountMenu, useDesktop, useHeadSlot, useShellData } from './shell-common'
-import { useShellRoute } from './shell-route'
+import {
+  displayName,
+  useActivePlanName,
+  useBalance,
+  usePendingOrderCount,
+  usePortalMe,
+  useUnreadCount,
+} from './queries'
+import { SCREENS } from './screens'
 import css from './Shell.module.css'
 import { SiteBrand } from './SiteBrand'
+
+// 页面 → 样稿的图标语义名（侧栏与底部标签栏共用）
+const PAGE_ICONS: Readonly<Record<PageKey, IconName>> = {
+  subs: 'subs',
+  plans: 'plans',
+  wallet: 'wallet',
+  orders: 'orders',
+  referral: 'gift',
+  messages: 'bell',
+  tickets: 'chat',
+  help: 'help',
+  account: 'shield',
+  me: 'user',
+  checkout: 'plans',
+}
+
+const DESKTOP_MQ = '(min-width: 960px)'
+
+function subscribeDesktop(onStoreChange: () => void) {
+  const mq = window.matchMedia(DESKTOP_MQ)
+  mq.addEventListener('change', onStoreChange)
+  return () => mq.removeEventListener('change', onStoreChange)
+}
+
+function getDesktopSnapshot() {
+  return window.matchMedia(DESKTOP_MQ).matches
+}
+
+/** 桌面（≥ 960）：只用来把 #/me 落回我的套餐；侧栏与标签栏的显隐由 CSS 断点管 */
+function useDesktop(): boolean {
+  return useSyncExternalStore(subscribeDesktop, getDesktopSnapshot, () => false)
+}
 
 function sideLinkAriaLabel(key: PageKey, pending: number | null, unread: number): string | undefined {
   if (key === 'orders' && pending != null && pending > 0) return `订单，${pending} 笔待支付`
@@ -48,12 +96,77 @@ function AccountMenu({
 }) {
   const runtime = useRuntime()
   const theme = useTheme()
-  const { open, close, wrapRef, triggerProps, menuProps } = useAccountMenu(path)
+  const menuId = useId()
+  // 记下在哪一页打开的：换页后自然算收起，不用在 effect 里 setState
+  const [openOn, setOpenOn] = useState<string | null>(null)
+  const open = openOn === path
+  const setOpen = useCallback((next: boolean) => setOpenOn(next ? path : null), [path])
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  const close = useCallback(() => setOpen(false), [setOpen])
+
+  useEffect(() => {
+    if (!open) return
+    menuRef.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus()
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (e: PointerEvent) => {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [open, setOpen])
+
+  const focusMenuItem = (delta: number) => {
+    const items = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])
+    if (items.length === 0) return
+    const i = items.indexOf(document.activeElement as HTMLElement)
+    const next = items[(i < 0 ? 0 : i + delta + items.length) % items.length]
+    next?.focus()
+  }
+
+  const onMenuKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      setOpen(false)
+      triggerRef.current?.focus()
+      return
+    }
+    if (e.key === 'Tab') {
+      setOpen(false)
+      return
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      focusMenuItem(1)
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      focusMenuItem(-1)
+    } else if (e.key === 'Home') {
+      e.preventDefault()
+      menuRef.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus()
+    } else if (e.key === 'End') {
+      e.preventDefault()
+      const items = menuRef.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]')
+      items?.[items.length - 1]?.focus()
+    }
+  }
+
+  const onTriggerKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault()
+      setOpen(true)
+    }
+  }
 
   return (
     <div ref={wrapRef} className={css.acctWrap}>
       {open && (
-        <div {...menuProps} className={css.acctMenu}>
+        <div ref={menuRef} id={menuId} role="menu" aria-label="账户" className={css.acctMenu} onKeyDown={onMenuKeyDown}>
           <div className={css.amHead}>
             <b>
               {name}
@@ -103,7 +216,16 @@ function AccountMenu({
           </button>
         </div>
       )}
-      <button type="button" {...triggerProps} className={css.me}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={css.me}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen(!open)}
+        onKeyDown={onTriggerKeyDown}
+      >
         <Avatar name={name || email} size="sm" />
         <span className={css.who}>
           <b>{name}</b>
@@ -120,17 +242,48 @@ function AccountMenu({
 }
 
 export function Shell() {
+  const location = useHashLocation()
   const desktop = useDesktop()
-  const { location, page, rest, canonical, goBack } = useShellRoute(desktop)
-  const { name, email, balance, pending, unread } = useShellData()
+  const { page, rest, canonical } = resolvePage(location.path, { desktop })
+  const me = usePortalMe()
+  const balance = useBalance()
   const plan = useActivePlanName()
-  const { head, setHead, aside, setAside } = useHeadSlot()
+  const pending = usePendingOrderCount()
+  const unread = useUnreadCount()
+  const [head, setHead] = useState<PageHead | null>(null)
+  const [aside, setAside] = useState<HTMLElement | null>(null)
+  const steps = useRef(-1)
+  useRealtime(true)
+
+  useEffect(() => {
+    steps.current += 1
+  }, [location.path, location.query])
+
+  // 外框是懒加载的：挂上前地址可能已经又变了，这次渲染的地址已过时就不改写，交给下一次渲染（同后台外框）
+  useEffect(() => {
+    if (location.path === canonical) return
+    if (parseHash(window.location.hash).path !== location.path) return
+    navigate(canonical, {
+      replace: true,
+      query: location.path.split('/')[1] === page ? Object.fromEntries(location.query) : undefined,
+    })
+  }, [location, canonical, page])
+
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [location.path])
+
+  const name = displayName(me.data)
+  const balanceLabel = balance.data ? formatMoney(balance.data.balance) : null
+  const Screen = SCREENS[page]
   const side = sideOwner(page)
   const tab = tabOwner(page)
   const meTabAlert = unread > 0 || (pending != null && pending > 0)
-  const showReseller = useResellerEntry()
 
-  const back = () => goBack(head?.parent ?? pagePath(HOME_PAGE))
+  const back = () => {
+    if (steps.current > 0) window.history.back()
+    else navigate(head?.parent ?? pagePath(HOME_PAGE))
+  }
 
   return (
     <div className={css.app}>
@@ -141,7 +294,9 @@ export function Shell() {
         <nav className={css.nav} aria-label="主导航">
           {SIDE_GROUPS.map((group, i) => (
             <div key={i} className={css.navGroup}>
-              {visibleGroup(group, showReseller).map((key) => {
+              {group.map((key) => {
+                const count = key === 'orders' ? pending : key === 'messages' ? unread : null
+                const showCount = count != null && count > 0
                 const aria = sideLinkAriaLabel(key, pending, unread)
                 return (
                   <a
@@ -153,7 +308,11 @@ export function Shell() {
                   >
                     <Icon name={PAGE_ICONS[key]} />
                     {PAGES[key]}
-                    <NavCount count={navCount(key, pending, unread)} className={css.count} />
+                    {showCount && (
+                      <span className={css.count} aria-hidden="true">
+                        {count! > 99 ? '99+' : count}
+                      </span>
+                    )}
                   </a>
                 )
               })}
@@ -162,15 +321,15 @@ export function Shell() {
         </nav>
         <AccountMenu
           name={name}
-          email={email}
+          email={me.data?.email ?? ''}
           plan={plan}
-          balance={balance}
+          balance={balanceLabel}
           path={location.path}
         />
       </aside>
 
       <main className={css.main}>
-        <div key={page} className={cx(css.col, WIDE_PAGES.has(page) && css.wide, SPLIT_PAGES.has(page) && css.split)}>
+        <div key={page} className={cx(css.col, WIDE_PAGES.has(page) && css.wide)}>
           <div className={css.mTop}>
             <a href={href(pagePath(HOME_PAGE))} className={css.mLogo} aria-label="我的套餐">
               <SiteBrand size={22} />
@@ -185,7 +344,11 @@ export function Shell() {
             <h1 className={cx(css.title, HIDDEN_TITLE_PAGES.has(page) && css.srOnly)}>{head?.title ?? PAGES[page]}</h1>
             <div ref={setAside} className={css.headAside} />
           </div>
-          <ScreenOutlet page={page} rest={rest} canonical={canonical} setHead={setHead} aside={aside} />
+          <ScreenFrame resetKey={canonical}>
+            <PageHeadProvider set={setHead} aside={aside}>
+              <Screen rest={rest} />
+            </PageHeadProvider>
+          </ScreenFrame>
         </div>
       </main>
 

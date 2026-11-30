@@ -15,7 +15,6 @@ import {
 } from '../common/orders'
 import { PaymentModal, type PayState } from '../common/PayFlow'
 import type { PortalScreenProps } from '../index'
-import { LegacyOrders } from './Legacy'
 import { PendingOrders } from './Pending'
 import { Receipt } from './Receipt'
 import css from './Orders.module.css'
@@ -37,7 +36,6 @@ export default function Orders({ rest }: PortalScreenProps) {
     <div className={css.page}>
       <PendingOrders onPay={setPay} />
       <OrderList filter={filter} onFilter={setFilter} selected={selected} />
-      <LegacyOrders />
       <PaymentModal state={state} onClose={closePay} />
     </div>
   )
@@ -57,8 +55,9 @@ const KIND_ICON: Record<OrderRow['kind'], IconName> = {
   upgrade: 'swap',
   stack: 'plus',
   traffic_reset: 'reset',
-  boost: 'plus',
-  node: 'plans',
+  // 用户端还没有页面的两种订单，按「其他」画通用的订单图标
+  boost: 'orders',
+  node: 'orders',
 }
 
 function OrderList({
@@ -167,9 +166,8 @@ function OrderLine({ order, open }: { order: OrderRow; open: boolean }) {
         <IconDisc name={KIND_ICON[order.kind]} tone={muted ? 'muted' : 'brand'} className={css.odIco} />
         <span className={css.rt}>
           <b>{orderTitle(order)}</b>
-          {/* 列表只写时间与单号末 6 位（11-09：整串等宽单号又粗又长，手机上折行）；完整单号与复制在展开的收据里 */}
-          <small title={order.order_no}>
-            {shortDateTime(order.created_at)} · 单号 <Num className={css.mono}>····{order.order_no.slice(-6)}</Num>
+          <small>
+            <Num className={css.mono}>{order.order_no}</Num> · {shortDateTime(order.created_at)}
           </small>
         </span>
         <span className={css.oa}>

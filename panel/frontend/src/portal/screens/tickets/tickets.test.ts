@@ -1,21 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { ticketDetailSchema, ticketRowSchema, type TicketDetail } from './api'
-import {
-  authorLabel,
-  canClose,
-  canWithdraw,
-  listTime,
-  messageTime,
-  ticketRoute,
-  ticketStatus,
-  validateTicket,
-} from './model'
+import { authorLabel, canClose, canWithdraw, listTime, messageText, messageTime, ticketRoute, ticketStatus, validateTicket } from './model'
 
 const ROW = {
   id: 't1',
   ticket_no: 'TK20260924-ABCD1234',
   subject: '香港节点晚高峰丢包',
-  category: 'connect',
+  category: 'slow',
   priority: 'normal',
   status: 'open',
   created_at: '2026-09-24T01:00:00Z',
@@ -27,13 +18,15 @@ const ROW = {
   related_order: null,
 }
 
+const MSG = { author_name: null, edited: false, withdrawn: false, version: 1, created_at: ROW.created_at, attachments: [] }
+
 function detail(over: Partial<TicketDetail> = {}): TicketDetail {
   return ticketDetailSchema.parse({
     ...ROW,
     message_count: 0,
     last_reply_at: '0001-01-01T00:00:00Z',
     reply_blocked: false,
-    messages: [{ edited: false, withdrawn: false, version: 1, id: 'm1', author_kind: 'user', author_name: null, body: 'x', created_at: ROW.created_at, attachments: [] }],
+    messages: [{ ...MSG, id: 'm1', author_kind: 'user', body: 'x' }],
     ...over,
   })
 }
@@ -85,13 +78,30 @@ describe('状态与按钮', () => {
   })
 
   it('撤回只在未解决且客服没回复过时出现；问题已解决按钮需客服已回复', () => {
-    const agent = { edited: false, withdrawn: false, version: 1, id: 'm2', author_kind: 'agent' as const, author_name: null, body: 'y', created_at: ROW.created_at, attachments: [] }
+    const agent = { ...MSG, id: 'm2', author_kind: 'agent' as const, body: 'y' }
     expect(canWithdraw(detail())).toBe(true)
     expect(canWithdraw(detail({ messages: [...detail().messages, agent] }))).toBe(false)
     expect(canWithdraw(detail({ status: 'resolved' }))).toBe(false)
     expect(canClose(detail())).toBe(false)
     expect(canClose(detail({ messages: [...detail().messages, agent] }))).toBe(true)
     expect(canClose(detail({ status: 'resolved', messages: [...detail().messages, agent] }))).toBe(false)
+  })
+
+  it('消息正文：撤回的写一句话；带图的说明张数（只发图也不是空的）；多出的附件字段不拒收', () => {
+    const image = { id: 'a1', mime: 'image/png', width: 10, height: 10, size: 100, thumb_width: 10, thumb_height: 10 }
+    const [plain, withdrawn, imageOnly, both] = detail({
+      messages: [
+        { ...MSG, id: 'm1', author_kind: 'agent', body: '试试重新导入' },
+        { ...MSG, id: 'm2', author_kind: 'agent', body: '', withdrawn: true },
+        { ...MSG, id: 'm3', author_kind: 'agent', body: '', attachments: [image] },
+        { ...MSG, id: 'm4', author_kind: 'agent', body: '照这两张图设置', attachments: [image, { ...image, id: 'a2' }] },
+      ],
+    }).messages
+    expect(messageText(plain!)).toBe('试试重新导入')
+    expect(messageText(withdrawn!)).toBe('客服已撤回这条消息')
+    expect(messageText(imageOnly!)).toBe('[图片 1 张，这里暂时看不了]')
+    expect(messageText(both!)).toBe('照这两张图设置\n[图片 2 张，这里暂时看不了]')
+    expect(messageText({ body: '', withdrawn: false, attachments: [] })).toBeNull()
   })
 
   it('作者：客服不显示姓名（D-F-2 已决）', () => {
@@ -116,13 +126,12 @@ describe('消息时间', () => {
 })
 
 describe('新建表单校验（与 support.create 同口径）', () => {
-  it('标题 4–120 字、正文 10–5000 字，去首尾空白按字数计', () => {
-    expect(validateTicket({ subject: '', body: '' })).toEqual({ subject: '请填写标题', body: '至少写 10 个字，客服才好判断' })
-    expect(validateTicket({ subject: '丢包', body: '晚上很卡' }).subject).toBe('标题需在 4–120 字之间')
-    expect(validateTicket({ subject: '节点丢包', body: '  晚上很卡  ' }).body).toBe('至少写 10 个字，客服才好判断')
-    expect(validateTicket({ subject: '节点丢包严重', body: '每天晚上九点到十一点丢包' })).toEqual({})
-    // 分类必选（11-12）：建单传了空分类就提示，选了就过
-    expect(validateTicket({ category: '', subject: '节点丢包严重', body: '每天晚上九点到十一点丢包' })).toEqual({ category: '请选择问题类型' })
-    expect(validateTicket({ category: 'slow', subject: '节点丢包严重', body: '每天晚上九点到十一点丢包' })).toEqual({})
+  const category = 'slow'
+  it('标题 4–120 字、正文 10–5000 字，去首尾空白按字数计；分类必选', () => {
+    expect(validateTicket({ category, subject: '', body: '' })).toEqual({ subject: '请填写标题', body: '至少写 10 个字，客服才好判断' })
+    expect(validateTicket({ category, subject: '丢包', body: '晚上很卡' }).subject).toBe('标题需在 4–120 字之间')
+    expect(validateTicket({ category, subject: '节点丢包', body: '  晚上很卡  ' }).body).toBe('至少写 10 个字，客服才好判断')
+    expect(validateTicket({ category, subject: '节点丢包严重', body: '每天晚上九点到十一点丢包' })).toEqual({})
+    expect(validateTicket({ category: '', subject: '节点丢包严重', body: '每天晚上九点到十一点丢包' })).toEqual({ category: '请选择问题分类' })
   })
 })

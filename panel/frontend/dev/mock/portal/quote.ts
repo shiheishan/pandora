@@ -1,9 +1,7 @@
 import type { Json, MockModule } from '../types.ts'
-import { assertNoPendingBoost, assertNoPendingReset, BillingError, couponCheck, couponFace, isUuid, readStrict } from './billing.ts'
+import { assertNoPendingReset, BillingError, couponCheck, couponFace, isUuid, readStrict } from './billing.ts'
 import { findPlan, MIN_PAYMENT, plansNow, type CatalogPlan, type CatalogPrice } from './catalog.ts'
 import { addInterval, gate, isDead, isLiveSub, isRevivable, portalState, subPermanent, usedBytes, type PortalState, type SubFixture } from './fixtures.ts'
-import { liveShopProducts } from '../admin/node-shop.ts'
-import { portalShop } from './node-grants.ts'
 import { applyBalance, waiveSmallDue, type Balance } from './purchase.ts'
 // ---------------------------------------------------------------------------
 // 统一报价：POST /v1/me/checkout/quote 与建单接口共用。
@@ -31,8 +29,6 @@ export interface QuoteRow {
   subscription_id: string | null
   plan_id: string | null
   price_id: string | null
-  /** 只在流量加油包报价上有值 */
-  boost_bytes: number | null
   interval: string
   interval_count: number
   validity_days: number | null
@@ -51,12 +47,11 @@ export interface QuoteRow {
   period_start: string | null
   period_end: string | null
   previous_end: string | null
-  node_product_id?: string
 }
 
 export function creditOf(sub: SubFixture, at: number): { credit: number; detail: CreditDetail } {
-  // 口径照 Go order/service/proration.go：订阅套餐与一次性都取剩余时间比与剩余流量比里小的（11-14 起订阅也看流量；
-  // mock 没有按月窗口，订阅的流量行按整期算，Go 里按月重置的只让本月那段取小），永久的时间比视为 1、天数为 0/0；流量上限不含送的；
+  // 口径照 Go order/service/proration.go：订阅套餐与一次性都取剩余时间比与剩余流量比里小的
+  //（mock 没有按月窗口，订阅的流量行按整期算，Go 里按月重置的只让本月那段取小），永久的时间比视为 1、天数为 0/0；流量上限不含送的；
   // 天数向下取整，ratio_ppm 与钱都向下截断。mock 不记送的天数，付费时长 = 周期起止。
   const plan = findPlan(sub.plan_id)
   const start = new Date(sub.current_period_start).getTime()
@@ -108,10 +103,8 @@ interface RowSpec {
   start: number | null
   endMs: number | null
   credit: { credit: number; detail: CreditDetail } | null
-  /** 流量重置、流量加油包：不收券 */
+  /** 流量重置：不收券 */
   noDiscount?: boolean
-  /** 流量加油包这一档加多少字节 */
-  boostBytes?: number
 }
 
 /** strictCoupon：建单时优惠码不能用就整单拒绝；报价时写进 coupon_error、不让报价失败 */
@@ -121,9 +114,8 @@ function row(state: PortalState, spec: RowSpec, coupon: unknown, strictCoupon: b
   let couponError: string | null = null
   if (spec.noDiscount) {
     if (coupon !== undefined && coupon !== null && coupon !== '') {
-      const msg = spec.boostBytes !== undefined ? '流量加油包不能使用优惠码' : '流量重置不能使用优惠码'
-      if (strictCoupon) throw new BillingError(422, 'validation_failed', msg)
-      couponError = msg
+      if (strictCoupon) throw new BillingError(422, 'validation_failed', '流量重置不能使用优惠码')
+      couponError = '流量重置不能使用优惠码'
     }
   } else {
     try {
@@ -144,7 +136,6 @@ function row(state: PortalState, spec: RowSpec, coupon: unknown, strictCoupon: b
     subscription_id: spec.sub?.id ?? null,
     plan_id: spec.plan?.id ?? null,
     price_id: spec.price?.id ?? null,
-    boost_bytes: spec.boostBytes ?? null,
     interval: spec.price?.billing_interval ?? '',
     interval_count: spec.price?.interval_count ?? 0,
     validity_days: validityDays,
@@ -198,8 +189,6 @@ export interface QuoteInput {
   plan_id?: unknown
   coupon_code?: unknown
   new_copy?: unknown
-  node_product_id?: unknown
-  boost_bytes?: unknown
 }
 
 /** 每人份数上限（Go order/service/limits.go 的 subscriptionCap 同口径）：手里的份（生效的 + 过期但还能续费的）+ 全部待付新购单（不看付款期限）。没开（0）或没到上限回 null */
@@ -311,57 +300,8 @@ export function quoteRows(state: PortalState, req: QuoteInput, at: number, stric
       const subtotal = plan.reset.price
       return [row(state, { sub, plan, price: null, start: null, endMs: null, credit: null, noDiscount: true }, coupon, strictCoupon, subtotal)]
     }
-    case 'boost': {
-      const sub = ownedSub(state, req.subscription_id)
-      const plan = findPlan(sub.plan_id)
-      if (!plan || plan.kind !== 'subscription' || !plan.boosts?.length || sub.limitBytes === null || sub.limitBytes <= 0 || !isLiveSub(sub)) return []
-      assertNoPendingBoost(state, sub.id)
-      const tiers = req.boost_bytes === undefined ? plan.boosts : plan.boosts.filter((b) => b.bytes === req.boost_bytes)
-      return tiers.map((b) => row(state, { sub, plan, price: null, start: null, endMs: null, credit: null, noDiscount: true, boostBytes: b.bytes }, coupon, strictCoupon, b.price))
-    }
-    case 'node': {
-      if (coupon !== undefined && coupon !== null && coupon !== '') throw new BillingError(422, 'validation_failed', '购买独立节点暂不支持优惠码')
-      if (!state.subs.some((s) => isLiveSub(s))) throw new BillingError(409, 'conflict', '需要先有一份生效的套餐，才能买独立节点', { reason: 'need_subscription' })
-      const item = portalShop(state).find((i) => i.id === req.node_product_id)
-      if (!item) {
-        if (liveShopProducts().some((p) => p.id === req.node_product_id)) throw new BillingError(409, 'conflict', '独立节点要在按时长计费的套餐生效期间购买，一次性流量套餐不能买')
-        throw new BillingError(404, 'not_found', '商品不存在')
-      }
-      if (!item.held && !item.can_buy) throw new BillingError(409, 'conflict', '这个节点暂时不卖了')
-      if (item.held && !item.can_renew) throw new BillingError(409, 'conflict', '这个节点暂时不能续费')
-      const prevEnd = item.held ? item.held_until : null
-      const start = prevEnd ? new Date(prevEnd).getTime() : at
-      return item.prices.map((p): QuoteRow => {
-        const end = new Date(start)
-        end.setMonth(end.getMonth() + (p.interval === 'year' ? 12 : 1) * p.interval_count)
-        return {
-          subscription_id: null,
-          plan_id: null,
-          price_id: p.id,
-          boost_bytes: null,
-          interval: p.interval,
-          interval_count: p.interval_count,
-          validity_days: null,
-          subtotal: p.amount,
-          discount: 0,
-          coupon: null,
-          coupon_error: null,
-          credit: 0,
-          credit_detail: null,
-          extend_days: 0,
-          total: p.amount,
-          refund: 0,
-          with_balance: waiveSmallDue(applyBalance(p.amount, state.balance, state.balance, MIN_PAYMENT), false),
-          without_balance: waiveSmallDue(applyBalance(p.amount, state.balance, 0, MIN_PAYMENT), false),
-          period_start: new Date(start).toISOString(),
-          period_end: end.toISOString(),
-          previous_end: prevEnd,
-          node_product_id: item.id,
-        }
-      })
-    }
     default:
-      throw new BillingError(422, 'validation_failed', '参数不合法', { action: '只能是 new、renew、stack、change、reset 或 boost' })
+      throw new BillingError(422, 'validation_failed', '参数不合法', { action: '只能是 new、renew、stack、change 或 reset' })
   }
 }
 
@@ -383,7 +323,7 @@ export interface Settled {
 /** 选出与价格档对应的那一行、套上余额，并与 expect 比对 */
 export function settle(state: PortalState, rows: QuoteRow[], priceId: string | null, body: Json): Settled {
   const hit = priceId === null ? rows[0] : rows.find((r) => r.price_id === priceId)
-  if (!hit) throw new BillingError(409, 'conflict', '所选价格已下架，请重新选择', { reason: 'price_gone' })
+  if (!hit) throw new BillingError(409, 'conflict', '所选价格已下架，请重新选择')
   const want = body.use_balance
   if (want !== undefined && (typeof want !== 'number' || !Number.isInteger(want))) throw new BillingError(422, 'validation_failed', '参数不合法', { use_balance: '须为整数（分）' })
   const balance = waiveSmallDue(applyBalance(hit.total, state.balance, (want as number | undefined) ?? 0, MIN_PAYMENT), hit.credit_detail !== null)
@@ -453,7 +393,7 @@ export const quote: MockModule = {
 
     'POST /v1/me/checkout/quote': async (ctx) => {
       if (!(await gate(ctx))) return
-      const body = await readStrict(ctx, ['action', 'subscription_id', 'plan_id', 'coupon_code', 'new_copy', 'node_product_id', 'boost_bytes'])
+      const body = await readStrict(ctx, ['action', 'subscription_id', 'plan_id', 'coupon_code', 'new_copy'])
       if (!body) return
       const state = portalState(ctx.user.userId)
       const at = Date.now()

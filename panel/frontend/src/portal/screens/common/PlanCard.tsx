@@ -1,13 +1,11 @@
 import type { ReactNode } from 'react'
 import { Eyebrow, Icon, Num, Sticker, cx } from '../../kit'
-import { RichText } from '../../../ui'
 import {
   gb,
   headlinePrice,
   periodOf,
   periodUnit,
   sortPrices,
-  trafficPeriodWord,
   type Plan,
 } from './catalog'
 import css from './PlanCard.module.css'
@@ -20,8 +18,6 @@ const PERIOD_ALT_NAMES: Readonly<Record<string, string>> = {
   '3m': '季付',
   '6m': '半年',
   '12m': '年付',
-  '24m': '两年付',
-  '36m': '三年付',
 }
 
 function altPeriodName(key: string): string {
@@ -83,7 +79,7 @@ export function PlanFacts({ plan, skip = [], className }: PlanFactsProps) {
           key: 'traffic',
           content: (
             <span>
-              {trafficPeriodWord(plan)} <b>{gb(plan.traffic_bytes)}</b> 流量
+              每期 <b>{gb(plan.traffic_bytes)}</b> 流量
             </span>
           ),
         })
@@ -168,7 +164,7 @@ export function PlanFacts({ plan, skip = [], className }: PlanFactsProps) {
 
   // 5. 流量重置
   if (!skipSet.has('reset') && plan.reset !== null) {
-    const periodWord = trafficPeriodWord(plan)
+    const periodWord = plan.kind === 'one_time' ? '有效期内' : '每期'
     if (plan.reset.limit !== null) {
       items.push({
         key: 'reset',
@@ -234,35 +230,25 @@ export function PlanCard({
 
   return (
     <section className={cx(css.card, current && css.current)} id={`plan-${plan.id}`}>
-      <div className={css.head}>
-        <div className={css.top}>
-          <Eyebrow>{site}</Eyebrow>
-          {badge && <span className={cx(css.badge, badge.tone === 'solid' && css.badgeSolid)}>{badge.text}</span>}
+      {badge && <span className={cx(css.badge, badge.tone === 'solid' && css.badgeSolid)}>{badge.text}</span>}
+      <Eyebrow>{site}</Eyebrow>
+      <Sticker as="h3">{plan.name}</Sticker>
+      {plan.description && <p className={css.desc}>{plan.description}</p>}
+      {price ? (
+        <div className={css.price}>
+          <span className={css.cur}>¥</span>
+          <Num className={css.priceNum}>{moneyShort(price.unit_amount).replace(/^¥/, '')}</Num>
+          <small>{plan.kind === 'one_time' ? '一次' : periodUnit(periodOf(price))}</small>
         </div>
-        <Sticker as="h3">{plan.name}</Sticker>
-        {plan.description && <RichText source={plan.description} className={css.desc} />}
-      </div>
-      <div className={css.priceBox}>
-        {price ? (
-          <div className={css.price}>
-            <span className={css.cur}>¥</span>
-            <Num className={css.priceNum}>{moneyShort(price.unit_amount).replace(/^¥/, '')}</Num>
-            <small>{plan.kind === 'one_time' ? '一次' : periodUnit(periodOf(price))}</small>
-          </div>
-        ) : (
-          <div className={css.price}>—</div>
-        )}
-        <PlanAltPrices plan={plan} />
-      </div>
-      <div className={css.body}>
-        <div className={css.rule} />
-        <PlanFacts plan={plan} />
-        {factsNote && <p className={css.factsNote}>{factsNote}</p>}
-      </div>
-      <div className={css.foot}>
-        <div className={css.act}>{action}</div>
-        {note && <p className={css.next}>{note}</p>}
-      </div>
+      ) : (
+        <div className={css.price}>—</div>
+      )}
+      <PlanAltPrices plan={plan} />
+      <div className={css.rule} />
+      <PlanFacts plan={plan} />
+      {factsNote && <p className={css.factsNote}>{factsNote}</p>}
+      <div className={css.act}>{action}</div>
+      {note && <p className={css.next}>{note}</p>}
     </section>
   )
 }

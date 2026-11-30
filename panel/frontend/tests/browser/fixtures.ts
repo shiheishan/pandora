@@ -204,7 +204,7 @@ export async function submit(page: Page, target: Locator): Promise<void> {
 /** 前提：在门户上买一份（确认页 → 付款页 → 收银台回调 → 完成页），停在我的套餐 */
 export async function buyNew(page: Page, world: World, plan: { id: string; name: string }, yuan: string): Promise<void> {
   await go(page, `/checkout?new=${plan.id}`)
-  await submit(page, page.getByRole('button', { name: `购买，付 ¥${yuan}` }))
+  await submit(page, page.getByRole('button', { name: `买${plan.name}，付 ¥${yuan}` }))
   await payByCashier(page, world, yuan)
   await expect(page.getByRole('heading', { name: '新的一份买好了' })).toBeVisible({ timeout: 20_000 })
   await backToSubs(page)

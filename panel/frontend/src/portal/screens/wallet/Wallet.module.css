@@ -4,7 +4,7 @@
 }
 
 .lbl {
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 14px;
   color: var(--text-2);
 }
 
@@ -13,8 +13,8 @@
 }
 
 .amtDash {
-  font-family: var(--font-display);
-  font-size: calc(3.75rem * var(--ts-l, 1));
+  font-family: var(--font-ui);
+  font-size: 60px;
   line-height: 1;
   margin: 12px 0 8px;
   color: var(--text-3);
@@ -37,7 +37,7 @@
   margin: 14px auto 0;
   padding: 8px 16px;
   border-radius: 10px;
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 14px;
   color: var(--brand);
   font-weight: 600;
 }
@@ -49,13 +49,6 @@
 .more:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
-}
-
-@media (max-width: 959px) {
-  .more {
-    min-height: 44px;
-    box-sizing: border-box;
-  }
 }
 
 /* 充值弹层 */
@@ -72,12 +65,12 @@
 }
 
 .amtVal {
-  font-size: calc(3.5rem * var(--ts-l, 1));
+  font-size: 56px;
   line-height: 1;
 }
 
 .amtCur {
-  font-size: calc(1.75rem * var(--ts-l, 1));
+  font-size: 28px;
   margin-right: 4px;
   vertical-align: 14px;
 }
@@ -97,7 +90,7 @@
   height: 44px;
   line-height: 44px;
   border-radius: 12px;
-  font-size: calc(0.9375rem * var(--ts-m, 1));
+  font-size: 15px;
   font-weight: 600;
   background: var(--bg);
   color: var(--text);
@@ -114,13 +107,13 @@
 }
 
 .faint {
-  font-size: 0.78125rem;
+  font-size: 12.5px;
   color: var(--text-3);
   margin: 10px 2px 8px;
 }
 
 .error {
-  font-size: 0.84375rem;
+  font-size: 13.5px;
   color: var(--danger);
   margin: 4px 2px 0;
 }
@@ -135,7 +128,7 @@
   }
 
   .amtVal {
-    font-size: calc(3rem * var(--ts-l, 1));
+    font-size: 48px;
   }
 }
 

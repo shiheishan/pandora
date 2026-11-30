@@ -4,7 +4,7 @@
  * ========================================================================= */
 
 .rows {
-  border-radius: var(--card-radius, 20px);
+  border-radius: 20px;
   background: var(--surface);
   box-shadow: var(--lift);
   overflow: hidden;
@@ -140,42 +140,42 @@ button.row:disabled:active {
 .rt {
   flex: 1;
   min-width: 0;
-  font-size: calc(0.9375rem * var(--ts-m, 1));
+  font-size: 15px;
   color: var(--text);
 }
 
 .rt small {
   display: block;
-  font-size: 0.8125rem;
+  font-size: 13px;
   color: var(--text-2);
   margin-top: 2px;
 }
 
 /* 右侧值 */
 .rv {
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 14px;
   color: var(--text-2);
   white-space: nowrap;
 }
 
 .rvNum {
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   color: var(--text);
-  font-size: calc(0.96875rem * var(--ts-m, 1));
+  font-size: 15.5px;
   white-space: nowrap;
 }
 
 .rvPlus {
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   color: var(--brand);
-  font-size: calc(0.96875rem * var(--ts-m, 1));
+  font-size: 15.5px;
   white-space: nowrap;
 }
 
 .rvAction {
   color: var(--brand);
   font-weight: 600;
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 14px;
   white-space: nowrap;
 }
 
@@ -196,7 +196,7 @@ button.row:disabled:active {
 }
 
 .sectionTitle {
-  font-size: 0.8125rem;
+  font-size: 13px;
   font-weight: 500;
   color: var(--text-2);
   margin: 34px 4px 10px;
@@ -212,7 +212,7 @@ button.row:disabled:active {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  font-size: 0.8125rem;
+  font-size: 13px;
   color: var(--text-2);
   margin: 30px 6px 10px;
 }
@@ -226,7 +226,7 @@ button.row:disabled:active {
   border-radius: 14px;
   background: color-mix(in srgb, var(--surface) 75%, transparent);
   box-shadow: 0 0 0 1px var(--border);
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 14px;
   margin-bottom: 10px;
   color: var(--text);
   text-decoration: none;
@@ -262,7 +262,7 @@ button.note {
   border-radius: 14px;
   background: color-mix(in srgb, var(--surface) 75%, transparent);
   box-shadow: 0 0 0 1px var(--border);
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 14px;
   margin-bottom: 10px;
   color: var(--text);
   cursor: pointer;
@@ -279,7 +279,7 @@ button.note:focus-visible {
 }
 
 .noteTag {
-  font-size: 0.75rem;
+  font-size: 12px;
   padding: 2px 8px;
   border-radius: 6px;
   flex: none;
@@ -310,7 +310,7 @@ button.note:focus-visible {
 
 .noteText small {
   color: var(--text-2);
-  font-size: 0.8125rem;
+  font-size: 13px;
   margin-left: 6px;
 }
 
@@ -329,27 +329,10 @@ button.note:focus-visible {
   }
 
   .rt small {
-    font-size: 0.78125rem;
+    font-size: 12.5px;
   }
 
   .noteText small {
     display: none;
   }
-}
-
-/* 顶栏界面：列表卡圆角 16、细边框代替大投影，行更紧凑 */
-:global(:root[data-skin='topnav']) .rows {
-  border-radius: 16px;
-  box-shadow: 0 2px 12px -4px color-mix(in srgb, var(--shade) 12%, transparent), 0 0 0 1px var(--border);
-}
-
-:global(:root[data-skin='topnav']) .row,
-:global(:root[data-skin='topnav']) button.row {
-  min-height: 56px;
-  padding: 0 18px;
-}
-
-:global(:root[data-skin='topnav']) .note,
-:global(:root[data-skin='topnav']) button.note {
-  border-radius: 12px;
 }

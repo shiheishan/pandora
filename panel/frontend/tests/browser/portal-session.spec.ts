@@ -2,26 +2,9 @@ import { newUser } from './api.ts'
 import { expect, openPortal, step, test } from './fixtures.ts'
 
 // ============================================================================
-//  门户回归：长工单手机布局与 S1 刷新后保持登录。访问令牌只在内存，不进任何存储；刷新页面后凭 HttpOnly 的
+//  门户 S1：刷新后保持登录。访问令牌只在内存，不进任何存储；刷新页面后凭 HttpOnly 的
 //  refresh cookie（pandora_rt，Path=/v1/auth）换回 access。localStorage 里只有不含秘密的登录标志
 // ============================================================================
-
-test('长工单标题在手机详情中完整换行', async ({ browser }) => {
-  const page = await openPortal(browser, await newUser('ticket-wrap'))
-  await page.goto('/#/tickets/new')
-  await page.setViewportSize({ width: 375, height: 812 })
-  const subject = 'a'.repeat(120)
-  await page.getByLabel('标题', { exact: true }).fill(subject)
-  await page.getByLabel('详细描述', { exact: true }).fill('0123456789abcdef'.repeat(32))
-  await page.getByRole('button', { name: '提交', exact: true }).click()
-  const title = page.getByRole('heading', { name: subject, exact: true })
-  await expect(title).toBeVisible()
-  await expect(title).toHaveCSS('overflow-wrap', 'anywhere')
-  const bounds = await title.boundingBox()
-  expect(bounds).not.toBeNull()
-  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(375)
-  expect(await title.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
-})
 
 test('S1：刷新后保持登录', async ({ browser }) => {
   const page = await openPortal(browser, await newUser('s1'))

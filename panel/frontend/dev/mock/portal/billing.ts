@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import type { AnonContext, Json, MockResult } from '../types.ts'
 import { COUPONS, findPlan, type CatalogPlan, type CatalogPrice } from './catalog.ts'
 import { addInterval, isLiveSub, makeSub, scenario, subPermanent, type OrderEffect, type OrderFixture, type PortalState, type SubFixture } from './fixtures.ts'
-import { fulfillNodeGrant } from './node-grants.ts'
 
 const ORDER_TTL_MS = 30 * 60_000
 const DAY_MS = 86_400_000
@@ -18,7 +17,7 @@ export class BillingError extends Error {
     super(message)
   }
   result(): MockResult {
-    return { status: this.status, body: { error: { code: this.code, message: this.message, ...(this.fields ? { fields: this.fields } : {}), request_id: randomUUID() } } }
+    return { status: this.status, body: { error: { code: this.code, message: this.message, ...(this.fields ? { fields: this.fields } : {}), request_id: randomUUID().slice(0, 8) } } }
   }
 }
 
@@ -188,11 +187,6 @@ export function fulfill(state: PortalState, order: OrderFixture, via?: { provide
       sub.days = sub.days.map((d) => ({ ...d, bytes: 0 }))
     }
   }
-  if (e.type === 'boost') {
-    const sub = state.subs.find((s) => s.id === e.subId)
-    if (sub) sub.bonusBytes += e.bytes
-  }
-  if (e.type === 'node') fulfillNodeGrant(state, e, now)
   if (e.type === 'topup') moveBalance(state, 'balance_topup', e.amount, `充值 ${order.order_no}`)
   if (e.type === 'new') {
     const plan = findPlan(e.planId)!
@@ -293,14 +287,6 @@ export function assertNoOpenChange(state: PortalState, subId: string) {
   throw new BillingError(409, 'order_pending', msg, lapsed ? { order_id: open.id, lapsed: 'true' } : { order_id: open.id })
 }
 
-export function assertNoPendingBoost(state: PortalState, subId: string) {
-  const open = state.orders.find((o) => o.kind === 'boost' && o.status === 'pending_payment' && o.subscription_id === subId)
-  if (!open) return
-  const lapsed = open.expires_at !== undefined && new Date(open.expires_at).getTime() <= Date.now()
-  const msg = lapsed ? '你有一张已超过付款期限的流量加油包订单，取消后再买' : '你有一张还没付款的流量加油包订单，继续付款或取消后再买'
-  throw new BillingError(409, 'order_pending', msg, lapsed ? { order_id: open.id, lapsed: 'true' } : { order_id: open.id })
-}
-
 export function assertNoPendingReset(state: PortalState, subId: string) {
   const open = state.orders.find((o) => o.kind === 'traffic_reset' && o.status === 'pending_payment' && o.subscription_id === subId)
   if (!open) return
@@ -352,7 +338,6 @@ function itemRefs(state: PortalState, o: OrderFixture): { plan_id: string | null
     case 'stack':
       return { plan_id: state.subs.find((s) => s.id === e.subId)?.plan_id ?? null, price_id: e.priceId }
     case 'reset':
-    case 'boost':
       return { plan_id: state.subs.find((s) => s.id === e.subId)?.plan_id ?? null, price_id: null }
     default:
       return { plan_id: null, price_id: null }

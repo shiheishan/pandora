@@ -8,9 +8,11 @@
   padding: 16px 18px;
   border: 0;
   border-radius: 16px;
-  background: var(--brand-soft);
+  background:
+    radial-gradient(420px 140px at 0% 0%, var(--brand-soft), transparent 80%),
+    var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--brand-line);
-  font-size: calc(0.9375rem * var(--ts-m, 1));
+  font-size: 15px;
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
@@ -19,7 +21,7 @@
   display: block;
   margin-bottom: 2px;
   color: var(--brand-ink);
-  font-size: 0.78125rem;
+  font-size: 12.5px;
   font-weight: 600;
 }
 
@@ -30,7 +32,7 @@
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--border);
   color: var(--text-2);
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 14px;
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
@@ -45,7 +47,7 @@
   border-radius: 14px;
   background: var(--warn-soft);
   color: var(--warn);
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 14px;
   line-height: 1.65;
 }
 
@@ -54,7 +56,7 @@
   border-radius: 14px;
   background: var(--danger-soft);
   color: var(--danger);
-  font-size: 0.84375rem;
+  font-size: 13.5px;
   line-height: 1.6;
 }
 
@@ -70,13 +72,13 @@
 
 .q {
   margin: 4px 4px 0;
-  font-size: calc(1.125rem * var(--ts-l, 1));
+  font-size: 18px;
   font-weight: 600;
 }
 
 .faint {
   color: var(--text-3);
-  font-size: 0.78125rem;
+  font-size: 12.5px;
 }
 
 /* ---- 单选列表：结账页 .option + .dot ---- */
@@ -92,7 +94,7 @@
   width: 100%;
   padding: 18px;
   border: 0;
-  border-radius: var(--card-radius, 18px);
+  border-radius: 18px;
   background: var(--surface);
   box-shadow: var(--lift);
   color: var(--text);
@@ -140,7 +142,7 @@
 }
 
 .choiceLabel {
-  font-size: calc(1rem * var(--ts-l, 1));
+  font-size: 16px;
   font-weight: 600;
 }
 
@@ -148,7 +150,7 @@
   display: block;
   margin-top: 2px;
   color: var(--text-2);
-  font-size: 0.78125rem;
+  font-size: 12.5px;
 }
 
 .badge {
@@ -159,7 +161,7 @@
   border-radius: 99px;
   background: var(--brand-soft);
   color: var(--brand-ink);
-  font-size: 0.75rem;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.4;
   vertical-align: 1px;
@@ -184,7 +186,7 @@
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--border);
   color: var(--text);
-  font-size: 0.84375rem;
+  font-size: 13.5px;
   text-align: left;
   cursor: pointer;
 }
@@ -212,7 +214,7 @@
   border: 0;
   background: none;
   color: var(--brand);
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 14px;
   font-weight: 600;
   text-align: left;
   cursor: pointer;
@@ -230,13 +232,4 @@
 
 .altButton:hover {
   text-decoration: underline;
-}
-
-@media (max-width: 959px) {
-  .chip,
-  .textButton,
-  .altButton {
-    min-width: 44px;
-    min-height: 44px;
-  }
 }

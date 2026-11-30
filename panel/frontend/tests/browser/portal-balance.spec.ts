@@ -75,8 +75,8 @@ test('B3：换贵的', async ({ browser, world }) => {
   await step(page, 'B3', async () => {
     // 从选购页买别的套餐：有份时先问放到哪里（落点由用户选，不预选），选「把你的W9 标准换成W9 进阶」
     await nav(page, '选购')
-    await planCard(page, pro.name).getByRole('link', { name: '购买' }).click()
-    await expect(page.getByRole('heading', { level: 1, name: `购买${pro.name}` })).toBeVisible()
+    await planCard(page, pro.name).getByRole('link', { name: `买${pro.name}` }).click()
+    await expect(page.getByRole('heading', { level: 1, name: `买${pro.name}` })).toBeVisible()
     const choices = page.getByRole('radiogroup', { name: `${pro.name}放到哪里` })
     await expect(choices.getByRole('radio', { checked: true })).toHaveCount(0)
     const options = (await choices.getByRole('radio').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
@@ -147,8 +147,8 @@ test('B6：低于最低额', async ({ browser, world }) => {
 
   await step(page, 'B6', async () => {
     await nav(page, '选购')
-    await planCard(page, mini.name).getByRole('link', { name: '购买' }).click()
-    await expect(page.getByRole('heading', { level: 1, name: `购买${mini.name}` })).toBeVisible()
+    await planCard(page, mini.name).getByRole('link', { name: `买${mini.name}` }).click()
+    await expect(page.getByRole('heading', { level: 1, name: `买${mini.name}` })).toBeVisible()
     const sum = await seen(page, /还差 ¥0\.50。在线付款最少要付 ¥1\.00，这一单付不了/)
     await expect(page.getByRole('button', { name: '余额不够，先充值再来' })).toBeDisabled()
     await expect(page.getByRole('link', { name: '去钱包充值（充 ¥1 就够），充完回来再点 →' })).toBeVisible()
@@ -161,7 +161,7 @@ test('B6：低于最低额', async ({ browser, world }) => {
     await page.reload()
     const sum = await seen(page, '余额够付，¥0.50 全部用余额')
     await expect(page.getByRole('switch', { name: '用余额' })).toBeChecked()
-    await submit(page, page.getByRole('button', { name: `购买，用余额付 ¥0.50` }))
+    await submit(page, page.getByRole('button', { name: `买${mini.name}，用余额付 ¥0.50` }))
     await expect(page.getByRole('heading', { name: '新的一份买好了' })).toBeVisible({ timeout: 20_000 })
     const lines = await happened(page)
     expect(lines[1]).toContain('余额付了 ¥0.50')

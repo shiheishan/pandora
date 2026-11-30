@@ -10,12 +10,11 @@ import css from './AuthPage.module.css'
 import { Btn } from './kit/Btn'
 import { Icon } from './kit/Icon'
 import { useSignupConfig } from './queries'
-import { failureText } from '../core/error-ref'
 
 // ---------------------------------------------------------------------------
 // 找回密码（契约 POST v1/auth/password-reset/start、/complete；用户 2026-10-07 定：邮件验证码，
 // 重置后吊销该账号的全部登录；没配邮件服务时 site-config.password_reset=false，入口不显示）。
-// 第 1 步邮箱没注册时如实说「该邮箱未注册」（用户 11-09 定），显示在邮箱框下
+// 第 1 步不论邮箱存不存在都回同一句话，不能借它探测邮箱（IAM-006）
 // ---------------------------------------------------------------------------
 const startSchema = z.object({
   expires_at: z.string(),
@@ -24,7 +23,7 @@ const startSchema = z.object({
 })
 const completeSchema = z.object({ ok: z.literal(true) })
 
-const message = failureText
+const message = (err: unknown, fallback: string) => (isApiError(err) ? err.message : fallback)
 
 /** 与注册同一套本地预检：至少 8 位、同时有字母和数字（后端仍是最终裁判） */
 function resetPasswordProblem(value: string): string | null {
@@ -138,7 +137,7 @@ export function PasswordResetForm({ onDone, onCancel }: { onDone: (email: string
       ) : (
         <>
           <p className={css.p}>
-            验证码已发到 <b>{email.trim()}</b>，10 分钟内有效。重设后这个账号在所有设备上的登录都会退出。
+            如果 <b>{email.trim()}</b> 已注册，验证码已发送，10 分钟内有效。重设后这个账号在所有设备上的登录都会退出。
           </p>
           <form className={css.form} onSubmit={complete} noValidate>
             <Input

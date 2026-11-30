@@ -35,19 +35,6 @@ export const orders: MockModule = {
       })
     },
 
-    // 迁入的旧站订单（只读留档）：演示账号带两笔，空账号为 0
-    'GET /v1/legacy-orders': async (ctx) => {
-      if (!(await gate(ctx))) return
-      const has = portalState(ctx.user.userId).orders.length > 0
-      const rows = has
-        ? [
-            { id: '0190a000-0000-7000-8000-000000000001', trade_no: '2025090712300011223', kind: 'renewal', status: 'completed', plan_name: '年卡', period: 'yearly', total_amount: 9900, payment_name: '支付宝', created_at: '2025-09-07T04:30:00Z', paid_at: '2025-09-07T04:31:00Z' },
-            { id: '0190a000-0000-7000-8000-000000000002', trade_no: '2025030115200099887', kind: 'new', status: 'completed', plan_name: '年卡', period: 'monthly', total_amount: 1500, payment_name: '微信支付', created_at: '2025-03-01T07:20:00Z', paid_at: '2025-03-01T07:21:00Z' },
-          ]
-        : []
-      ctx.send(200, { orders: rows, total: rows.length })
-    },
-
     // 不存在、不属于本人、非 UUID 一律 404
     'GET /v1/orders/:id': async (ctx) => {
       if (!(await gate(ctx))) return

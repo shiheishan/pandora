@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { useApi } from '../shell/runtime'
 import { captchaConfigSchema } from '../ui/Captcha'
-import { downloadsSchema, usableDownloads } from './screens/common/downloads'
 
 export const siteConfigSchema = z.object({
   registration_mode: z.enum(['closed', 'invite_only', 'open']),
@@ -21,8 +20,6 @@ export const appearanceSchema = z.object({
   site_name: z.string().catch('Pandora'),
   theme: z
     .object({
-      /** 用户端界面：classic 现有界面，topnav 顶栏，vitayr / aurora 照 Xboard 同名主题；缺省或不认识的值按 classic（portal/skin.ts 的 SKINS 同一张表） */
-      skin: z.enum(['classic', 'topnav', 'vitayr', 'aurora']).optional().catch(undefined),
       tokens: z
         .object({ light: z.record(z.string(), z.string()).optional(), dark: z.record(z.string(), z.string()).optional() })
         .partial()
@@ -65,21 +62,6 @@ export function useSignupConfig() {
     queryKey: ['portal', 'signup-config'],
     queryFn: ({ signal }) => api.get('v1/signup-config', signupConfigSchema, { auth: false, signal }),
     staleTime: 5 * 60_000,
-  })
-}
-
-/**
- * 后台「客户端下载」填的各系统 App 官方下载页（匿名接口），只留认得的系统与 https 地址。
- * 读不到就是没有下载入口，不挡「添加到 App」，所以不重试。
- */
-export function useClientDownloads() {
-  const api = useApi()
-  return useQuery({
-    queryKey: ['portal', 'client-downloads'],
-    queryFn: ({ signal }) => api.get('v1/client-downloads', downloadsSchema, { auth: false, signal }),
-    select: (d) => usableDownloads(d.apps),
-    staleTime: 5 * 60_000,
-    retry: false,
   })
 }
 
@@ -249,6 +231,7 @@ export function useCommissionAvailable() {
 // 外框与页面共用的键，schema 全字段，只在这里定义一份；screens/common/orders.ts 转出给页面用，
 // 它的 useOpenOrders 与下面 usePendingOrderCount 同键、同请求（不带 limit），只是 select 不同。
 // ---------------------------------------------------------------------------
+// boost（流量加油包）、node（单独买的节点）在用户端还没有页面，订单照样可能出现在列表里（后台开的、直接调接口下的），按「其他」显示
 const ORDER_KINDS = ['new', 'renewal', 'topup', 'upgrade', 'stack', 'traffic_reset', 'boost', 'node'] as const
 export const ORDER_STATUSES = ['pending_payment', 'paid', 'fulfilled', 'cancelled', 'expired'] as const
 

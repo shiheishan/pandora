@@ -33,7 +33,7 @@
 /* 「邀请记录」的计数（样稿 .tools .seg em） */
 .cnt {
   margin-left: 4px;
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-style: normal;
   font-weight: 700;
   color: var(--text-3);
@@ -48,15 +48,17 @@
  * ========================================================================= */
 .inv {
   padding: 30px 34px 0;
-  border-radius: var(--card-radius, 20px);
-  background: var(--surface);
-  box-shadow: var(--lift);
+  border-radius: 28px;
+  background:
+    radial-gradient(640px 300px at 100% 0%, var(--brand-soft), transparent 70%),
+    linear-gradient(180deg, var(--surface-2), var(--surface));
+  box-shadow: var(--lift), 0 0 0 1.5px var(--brand-line);
   overflow: hidden;
 }
 
 .invH {
   margin: 14px 0 0;
-  font-size: calc(1.375rem * var(--ts-l, 1));
+  font-size: 22px;
   font-weight: 600;
   line-height: 1.35;
   letter-spacing: -0.01em;
@@ -65,14 +67,14 @@
 .invNum {
   display: block;
   margin-bottom: 6px;
-  font-size: calc(4rem * var(--ts-l, 1));
+  font-size: 64px;
   line-height: 1;
   letter-spacing: -0.03em;
 }
 
 .invNum small {
   margin-left: 2px;
-  font-size: calc(1.875rem * var(--ts-l, 1));
+  font-size: 30px;
 }
 
 /* 三步：横排可换行的胶囊（ol 去掉默认样式） */
@@ -90,13 +92,13 @@
   border-radius: 99px;
   background: color-mix(in srgb, var(--surface) 80%, transparent);
   box-shadow: 0 0 0 1px var(--border);
-  font-size: 0.8125rem;
+  font-size: 13px;
   color: var(--text-2);
 }
 
 .how b {
   margin-right: 4px;
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   color: var(--brand-ink);
 }
 
@@ -118,15 +120,15 @@
 
 /* 「邀请码 K7Q2M9」按钮里的码（样稿 .inv-link .btn.soft code） */
 .code {
-  font-family: var(--font-display);
-  font-size: calc(0.9375rem * var(--ts-m, 1));
+  font-family: var(--font-ui);
+  font-size: 15px;
   letter-spacing: 0.04em;
 }
 
 /* 用量说明：关注册或邀请码用满时转警示色 */
 .use {
   margin: 10px 4px 0;
-  font-size: 0.8125rem;
+  font-size: 13px;
   color: var(--text-2);
 }
 
@@ -153,13 +155,13 @@
 }
 
 .stats dt {
-  font-size: 0.78125rem;
+  font-size: 12.5px;
   color: var(--text-2);
 }
 
 .stats dd {
   margin: 4px 0 0;
-  font-size: calc(1.5rem * var(--ts-l, 1));
+  font-size: 24px;
 }
 
 /* ===========================================================================
@@ -177,7 +179,7 @@
 }
 
 .lbl {
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 14px;
   color: var(--text-2);
 }
 
@@ -193,13 +195,13 @@
 .note {
   grid-column: 1;
   margin: 0;
-  font-size: 0.84375rem;
+  font-size: 13.5px;
   color: var(--text-2);
 }
 
 .error {
   margin: 0;
-  font-size: 0.84375rem;
+  font-size: 13.5px;
   color: var(--danger);
 }
 
@@ -232,8 +234,8 @@
 /* 标题旁的订单号 / 提现方式（样稿 .rec .ref） */
 .ref {
   margin-left: 6px;
-  font-family: var(--font-display);
-  font-size: 0.8125rem;
+  font-family: var(--font-ui);
+  font-size: 13px;
   color: var(--text-3);
 }
 
@@ -246,7 +248,7 @@
 }
 
 .oa small {
-  font-size: 0.75rem;
+  font-size: 12px;
   color: var(--text-2);
 }
 
@@ -275,7 +277,7 @@
 
 .txCode {
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 0.75rem;
+  font-size: 12px;
   color: var(--text-2);
   word-break: break-all;
 }
@@ -285,7 +287,7 @@
   border: 0;
   background: none;
   font: inherit;
-  font-size: 0.75rem;
+  font-size: 12px;
   color: var(--brand);
   cursor: pointer;
   text-decoration: none;
@@ -303,13 +305,13 @@
 
 /* 邀请记录的打码邮箱（样稿 .who-e） */
 .whoE {
-  font-family: var(--font-display);
-  font-size: calc(0.90625rem * var(--ts-m, 1));
+  font-family: var(--font-ui);
+  font-size: 14.5px;
 }
 
 .cap {
   margin: 10px 6px 0;
-  font-size: 0.8125rem;
+  font-size: 13px;
   color: var(--text-3);
 }
 
@@ -322,7 +324,7 @@
   border-radius: 10px;
   background: transparent;
   color: var(--brand);
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -341,20 +343,20 @@
  * ========================================================================= */
 .amtShow {
   margin: 18px 0 20px;
-  font-size: calc(3.5rem * var(--ts-l, 1));
+  font-size: 56px;
   line-height: 1;
   text-align: center;
 }
 
 .cur {
   margin-right: 4px;
-  font-size: calc(1.75rem * var(--ts-l, 1));
+  font-size: 28px;
   vertical-align: 14px;
 }
 
 .shP {
   margin: 0;
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 14px;
   color: var(--text-2);
   text-align: center;
 }
@@ -365,7 +367,7 @@
   align-items: baseline;
   justify-content: space-between;
   margin: 0 2px 8px;
-  font-size: 0.8125rem;
+  font-size: 13px;
   color: var(--text-2);
 }
 
@@ -373,7 +375,7 @@
   padding: 0;
   border: 0;
   background: none;
-  font-size: 0.8125rem;
+  font-size: 13px;
   font-weight: 600;
   color: var(--brand);
   cursor: pointer;
@@ -386,13 +388,13 @@
 
 .faint {
   margin: 10px 2px 0;
-  font-size: 0.78125rem;
+  font-size: 12.5px;
   color: var(--text-3);
 }
 
 .shLbl {
   margin: 20px 2px 8px;
-  font-size: 0.8125rem;
+  font-size: 13px;
   color: var(--text-2);
 }
 
@@ -409,7 +411,7 @@
   border: 0;
   border-radius: 12px;
   background: var(--bg);
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -427,7 +429,7 @@
 /* 只有一种提现方式时不让选 */
 .oneMethod {
   margin: 0 2px;
-  font-size: calc(0.9375rem * var(--ts-m, 1));
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -439,31 +441,17 @@
  * 手机（max-width: 959px，样稿第 841–860 行）
  * ========================================================================= */
 @media (max-width: 959px) {
-  .txAct,
-  .all {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 44px;
-    min-height: 44px;
-  }
-
-  .more,
-  .am {
-    min-height: 44px;
-  }
-
   .inv {
     padding: 24px 22px 0;
     border-radius: 24px;
   }
 
   .invH {
-    font-size: calc(1.1875rem * var(--ts-l, 1));
+    font-size: 19px;
   }
 
   .invNum {
-    font-size: calc(3.25rem * var(--ts-l, 1));
+    font-size: 52px;
   }
 
   .linkRow {
@@ -488,7 +476,7 @@
   }
 
   .stats dd {
-    font-size: calc(1.1875rem * var(--ts-l, 1));
+    font-size: 19px;
   }
 
   .comm {
@@ -520,23 +508,3 @@
     text-align: center;
   }
 }
-
-/* 顶栏界面：大圆角收到 16px（取自 ez-theme） */
-:global(:root[data-skin='topnav']) .inv {
-  border-radius: 16px;
-}
-
-:global(:root[data-skin='topnav']) .comm {
-  border-radius: 16px;
-}
-
-/* 顶栏界面：三步说明与三格统计改由顶部的 TopnavOverview 展示 */
-:global(:root[data-skin='topnav']) .how,
-:global(:root[data-skin='topnav']) .stats {
-  display: none;
-}
-
-:global(:root[data-skin='topnav']) .inv {
-  padding-bottom: 28px;
-}
-

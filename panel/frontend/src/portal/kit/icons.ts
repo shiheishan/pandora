@@ -7,20 +7,17 @@ import {
   ArrowUpRight01Icon,
   BubbleChatIcon,
   CalendarAdd01Icon,
-  Cancel01Icon,
   ChartHistogramIcon,
   ComputerIcon,
   CreditCardIcon,
   GiftIcon,
   HelpCircleIcon,
-  ImageAdd01Icon,
   Invoice01Icon,
   Key01Icon,
   Layers01Icon,
   Link01Icon,
   Logout01Icon,
   Mail01Icon,
-  Menu01Icon,
   Moon02Icon,
   Notification01Icon,
   PencilEdit01Icon,
@@ -30,7 +27,6 @@ import {
   Shield01Icon,
   ShoppingBag01Icon,
   SmartPhone01Icon,
-  Store01Icon,
   TelegramIcon,
   Tick02Icon,
   UnfoldMoreIcon,
@@ -71,13 +67,6 @@ export const ICONS = {
   check: Tick02Icon,
   updown: UnfoldMoreIcon,
   logout: Logout01Icon,
-  // 工单里添加图片
-  image: ImageAdd01Icon,
-  // 左侧栏外框（Vitayr / aurora）手机抽屉的开与关
-  menu: Menu01Icon,
-  close: Cancel01Icon,
-  // 分销中心
-  shop: Store01Icon,
 } as const satisfies Record<string, IconSvgElement>
 
 export type IconName = keyof typeof ICONS

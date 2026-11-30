@@ -14,19 +14,19 @@
 }
 
 .amount {
-  font-family: var(--font-display);
-  font-size: calc(2.75rem * var(--ts-l, 1));
+  font-family: var(--font-ui);
+  font-size: 44px;
   line-height: 1;
   color: var(--text);
 }
 
 .note {
-  font-size: 0.84375rem;
+  font-size: 13.5px;
   color: var(--text-2);
 }
 
 .hint {
-  font-size: 0.8125rem;
+  font-size: 13px;
   color: var(--text-3);
   line-height: 1.5;
 }
@@ -37,7 +37,7 @@
   border-radius: 12px;
   background: var(--danger-soft);
   color: var(--danger);
-  font-size: 0.84375rem;
+  font-size: 13.5px;
   text-align: left;
 }
 
@@ -54,7 +54,7 @@
   align-self: center;
   padding: 8px 12px;
   border-radius: 10px;
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 14px;
   color: var(--text-2);
 }
 
@@ -75,7 +75,60 @@
   border-radius: 50%;
   background: var(--ok-soft);
   color: var(--ok);
-  font-size: calc(1.375rem * var(--ts-l, 1));
+  font-size: 22px;
+}
+
+.qr {
+  width: 188px;
+  height: 188px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.others {
+  width: 100%;
+}
+
+.others summary {
+  color: var(--brand);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.others .qr {
+  display: block;
+  margin: var(--space-12) auto 0;
+}
+
+.openHere {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.openHere small {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+.openHere:hover {
+  background: var(--surface-2);
+}
+
+.openHere:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 
 .body p {
@@ -95,20 +148,20 @@
 .psWhat {
   flex: 1;
   min-width: 0;
-  font-size: calc(0.9375rem * var(--ts-m, 1));
+  font-size: 15px;
   font-weight: 600;
 }
 
 .psWhat small {
   display: block;
   margin-top: 3px;
-  font-size: 0.84375rem;
+  font-size: 13.5px;
   font-weight: 400;
   color: var(--text-2);
 }
 
 .psAmt {
-  font-size: calc(1.625rem * var(--ts-l, 1));
+  font-size: 26px;
 }
 
 .picker {
@@ -118,14 +171,13 @@
 
 .pickLabel {
   margin: 6px 2px 8px;
-  font-size: 0.8125rem;
+  font-size: 13px;
   color: var(--text-2);
 }
 
-/* 渠道卡两列（11-09 用户「支付页面拉太长」：原来一渠道一整行，四个渠道就占半屏）；选中靠描边加浅底，不再画单选圆点 */
 .pays {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
 
@@ -133,12 +185,11 @@
   all: unset;
   box-sizing: border-box;
   width: 100%;
-  min-height: 48px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  border-radius: 12px;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
   box-shadow: 0 0 0 1px var(--border);
   cursor: pointer;
   text-align: left;
@@ -154,8 +205,8 @@
 }
 
 .payOn {
-  box-shadow: 0 0 0 1.5px var(--brand);
-  background: var(--brand-soft);
+  box-shadow: 0 0 0 1.5px var(--brand-line);
+  background: var(--surface-2);
 }
 
 /* 应付低于这个方式的最低额：置灰、不可点 */
@@ -170,13 +221,13 @@
 
 .pi {
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 7px;
-  font-size: 0.8125rem;
+  border-radius: 8px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -198,75 +249,27 @@
 
 .pt {
   flex: 1;
-  min-width: 0;
-  font-size: calc(0.875rem * var(--ts-m, 1));
+  font-size: 15px;
   color: var(--text);
 }
 
 .pt small {
   display: block;
-  margin-top: 1px;
-  font-size: 0.75rem;
+  margin-top: 2px;
+  font-size: 12.5px;
   color: var(--text-2);
 }
 
-/* 渠道下的支付类型（支付宝、微信、USDT 的链）：选中渠道后才出现，紧跟在渠道卡下面一行胶囊 */
-.kinds {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 8px 0 2px;
+.dot {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--text-3);
 }
 
-/* 「选支付类型」只给读屏（11-09 去掉这一行可见标题） */
-.kindsLabel {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.kind {
-  all: unset;
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 6px 14px 6px 8px;
-  border-radius: 999px;
-  box-shadow: 0 0 0 1px var(--border);
-  font-size: calc(0.875rem * var(--ts-m, 1));
-  color: var(--text);
-  cursor: pointer;
-}
-
-.kind .pi {
-  width: 24px;
-  height: 24px;
-  border-radius: 999px;
-}
-
-.kind:hover {
-  background: var(--surface-2);
-}
-
-.kind:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-}
-
-.kindOn {
-  box-shadow: 0 0 0 1.5px var(--brand);
-  background: var(--brand-soft);
-}
-
-@media (max-width: 959px) {
-  .kind {
-    min-height: 44px;
-  }
+.payOn .dot {
+  box-shadow: inset 0 0 0 5px var(--brand);
 }
 
 .swb {
@@ -274,7 +277,7 @@
   padding: 14px 16px;
   border-radius: 14px;
   background: var(--bg);
-  font-size: 0.84375rem;
+  font-size: 13.5px;
   color: var(--text-2);
   line-height: 1.55;
 }
@@ -289,7 +292,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .pay,
-  .later {
+  .later,
+  .openHere {
     transition: none;
   }
 }
