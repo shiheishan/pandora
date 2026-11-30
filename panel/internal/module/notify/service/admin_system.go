@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/aegispanel/aegis/internal/module/notify/model"
+	paymentsvc "github.com/aegispanel/aegis/internal/module/payment/service"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
 )
@@ -70,6 +71,16 @@ func (s *Service) RaiseStorageAlert(ctx context.Context, bytes int64, day string
 		Title:    "工单图片占用过大",
 		Detail:   fmt.Sprintf("工单图片字节表已占用 %d MB，超过 500 MB 的观测线", bytes>>20),
 		Advice:   "图片在关单时删除；占用持续上涨时看是否有大量未关闭的工单，或考虑缩短已解决工单的保留时间。",
+	}
+	return s.tx.Do(ctx, func(ctx context.Context) error { return s.raiseAlert(ctx, alert) })
+}
+
+// RaisePaymentAlert 记一条收款异常进告警中心（级别警告，只进告警中心、不发 Telegram）：payment 遇到渠道退款
+// 没法自动处理时调（paymentsvc.Alerter）。去重键由 payment 给（带渠道事件 id，同一条通知只记一次）。在调用方事务里调。
+func (s *Service) RaisePaymentAlert(ctx context.Context, a paymentsvc.Alert) error {
+	alert := model.AdminAlert{
+		Source: AlertSourcePayment, Severity: AlertWarn,
+		DedupKey: a.Key, Title: a.Title, Detail: a.Detail, Advice: a.Advice,
 	}
 	return s.tx.Do(ctx, func(ctx context.Context) error { return s.raiseAlert(ctx, alert) })
 }

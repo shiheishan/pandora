@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	ledgersvc "github.com/aegispanel/aegis/internal/module/ledger/service"
@@ -115,6 +116,7 @@ func TestRefundCallbackClosesLateCase(t *testing.T) {
 	if got := e.lateCaseStatus(t, ctx, caseID); got != string(LateSuspense) {
 		t.Fatalf("部分退款不应收口，状态 %s", got)
 	}
+	e.assertRefundAlerts(t, ctx, "部分退款")
 
 	// 全额退款：自动收口
 	ack, err = e.svc.HandleWebhook(ctx, code, fakeInbound("evt-rf-full-"+payRef, "payment.refunded", payRef, outTradeNo, 990))
@@ -138,4 +140,76 @@ func TestRefundCallbackClosesLateCase(t *testing.T) {
 	if e.ledgerTxnCount(t, ctx, ledgersvc.KindLatePaymentRefunded) != 1 {
 		t.Fatal("重投不应再记冲销")
 	}
+	// 渠道换个事件号再推一次同一笔退款：案已是 refunded，只记 Info，不再提醒
+	if ack, err := e.svc.HandleWebhook(ctx, code, fakeInbound("evt-rf-again-"+payRef, "payment.refunded", payRef, outTradeNo, 990)); err != nil || ack.HTTPStatus != http.StatusOK {
+		t.Fatalf("重复通知 %d %s %v", ack.HTTPStatus, string(ack.Body), err)
+	}
+	e.assertRefundAlerts(t, ctx, "部分退款")
+}
+
+// assertRefundAlerts 核对到目前为止没能自动处理的退款提醒：每条一次审计、一条告警，标题含给定的原因（按顺序）。
+func (e *env) assertRefundAlerts(t *testing.T, ctx context.Context, whys ...string) {
+	t.Helper()
+	got := e.alerts.list()
+	if len(got) != len(whys) {
+		t.Fatalf("告警 %d 条，期望 %d：%+v", len(got), len(whys), got)
+	}
+	for i, why := range whys {
+		if !strings.Contains(got[i].Title, why) || !strings.HasPrefix(got[i].Key, "payment_refund:") {
+			t.Fatalf("第 %d 条告警 %+v，期望标题含 %q", i, got[i], why)
+		}
+	}
+	if n := e.count(t, ctx, `SELECT count(*) FROM audit_events WHERE action = 'payment.refund_unhandled'`); n != int64(len(whys)) {
+		t.Fatalf("payment.refund_unhandled 审计 %d 条，期望 %d", n, len(whys))
+	}
+}
+
+// 没能自动处理的退款通知（S1、J3）：找不到收款、已结清的单被退款、迟到款已转入余额后又退款，
+// 都不动钱、事件按已忽略收尾，但写审计、进告警中心。
+func TestRefundCallbackUnhandledAlerts(t *testing.T) {
+	e, ctx := newEnv(t)
+	balanceBefore := func(user uuid.UUID) string {
+		return e.accountBalance(t, ctx, ledgersvc.UserAccount(ledgersvc.UserBalance, user)).StringFixed(2)
+	}
+
+	// 退款通知先于付款成功到达：找不到收款
+	code, payRef, outTradeNo, caseID, user := e.lateRefundCase(t, ctx, "", "", 990)
+	if ack, err := e.svc.HandleWebhook(ctx, code, fakeInbound("evt-rf-unknown", "payment.refunded", "pay-rf-unknown", outTradeNo, 990)); err != nil || ack.HTTPStatus != http.StatusOK {
+		t.Fatalf("未知收款的退款 %d %s %v", ack.HTTPStatus, string(ack.Body), err)
+	}
+	e.assertRefundAlerts(t, ctx, "找不到这笔收款")
+
+	// 迟到款已转入余额，渠道又退了：余额不自动扣回
+	if _, err := e.svc.ApplyLatePayment(ctx, caseID, "转入余额后渠道又退款"); err != nil {
+		t.Fatal(err)
+	}
+	bal := balanceBefore(user)
+	if ack, err := e.svc.HandleWebhook(ctx, code, fakeInbound("evt-rf-applied-"+payRef, "payment.refunded", payRef, outTradeNo, 990)); err != nil || ack.HTTPStatus != http.StatusOK {
+		t.Fatalf("已转入余额的退款 %d %s %v", ack.HTTPStatus, string(ack.Body), err)
+	}
+	if got := e.lateCaseStatus(t, ctx, caseID); got != string(LateApplied) || balanceBefore(user) != bal {
+		t.Fatalf("案状态 %s、余额 %s → %s，期望 applied 且余额不动", got, bal, balanceBefore(user))
+	}
+	e.assertRefundAlerts(t, ctx, "找不到这笔收款", "已转入用户余额")
+
+	// 正常结清的单被渠道退款
+	user2 := e.mkUser(t, ctx)
+	orderID, orderNo := e.mkOrder(t, ctx, user2)
+	intent := e.createIntent(t, ctx, code, orderID, orderNo, user2, "9.90")
+	if ack, err := e.svc.HandleWebhook(ctx, code, fakeInbound("evt-ok-paid", "payment.succeeded", "pay-ok-paid", intent.OutTradeNo, 990)); err != nil || ack.HTTPStatus != http.StatusOK {
+		t.Fatalf("正常付款 %d %s %v", ack.HTTPStatus, string(ack.Body), err)
+	}
+	if ack, err := e.svc.HandleWebhook(ctx, code, fakeInbound("evt-ok-refund", "payment.refunded", "pay-ok-paid", intent.OutTradeNo, 990)); err != nil || ack.HTTPStatus != http.StatusOK {
+		t.Fatalf("结清单的退款 %d %s %v", ack.HTTPStatus, string(ack.Body), err)
+	}
+	e.assertRefundAlerts(t, ctx, "找不到这笔收款", "已转入用户余额", "已正常结清")
+	var resID uuid.UUID
+	if err := e.row(ctx, `SELECT resource_id FROM audit_events WHERE action = 'payment.refund_unhandled' ORDER BY id DESC LIMIT 1`).Scan(&resID); err != nil {
+		t.Fatal(err)
+	}
+	var payID uuid.UUID
+	if err := e.row(ctx, `SELECT id FROM payments WHERE provider_payment_id = 'pay-ok-paid'`).Scan(&payID); err != nil || payID != resID {
+		t.Fatalf("审计应挂在收款 %s 上，实际 %s（err=%v）", payID, resID, err)
+	}
+	e.assertNoDrift(t, ctx)
 }

@@ -40,6 +40,20 @@ type Settler interface {
 	RepurchaseLate(ctx context.Context, in LateRepurchase) (LateRepurchased, error)
 }
 
+// Alert 是一条要管理员人工处理的收款异常，进后台告警中心。Key 是去重键（同一条渠道事件只记一次），
+// 正文只写渠道、收款与订单的 id 和金额，不写密钥与个人信息。
+type Alert struct {
+	Key    string
+	Title  string
+	Detail string
+	Advice string
+}
+
+// Alerter 把收款异常记进后台告警中心（notify 实现）。在调用方事务里调，失败随事务回滚。
+type Alerter interface {
+	RaisePaymentAlert(ctx context.Context, a Alert) error
+}
+
 // LateRepurchase 是一笔已转入余额的迟到款：订单取消或超时之后才到。Amount 是转入余额的金额（实收 − surcharge）。
 type LateRepurchase struct {
 	OrderID uuid.UUID

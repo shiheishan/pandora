@@ -5,7 +5,7 @@ import { z } from 'zod'
 // 外框（侧栏徽标、工作台抽屉）也用这里的 schema，所以这个文件只放 zod 与纯函数，不 import 组件。
 // ---------------------------------------------------------------------------
 
-export const ALERT_SOURCES = ['node_defense', 'sub_defense', 'access', 'integrity', 'system'] as const
+export const ALERT_SOURCES = ['node_defense', 'sub_defense', 'access', 'integrity', 'system', 'payment'] as const
 export const ALERT_SEVERITIES = ['info', 'warn', 'critical'] as const
 
 export const alertSchema = z.object({
@@ -37,6 +37,7 @@ export const ALERT_SOURCE_LABEL: Record<AlertSource, string> = {
   access: '访问记录',
   integrity: '数据巡检',
   system: '系统组件',
+  payment: '收款',
 }
 
 export const ALERT_SEVERITY_LABEL: Record<AlertSeverity, string> = { info: '提示', warn: '警告', critical: '严重' }

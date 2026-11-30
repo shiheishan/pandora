@@ -26,6 +26,7 @@ const (
 	AlertSourceAccess      = "access"
 	AlertSourceIntegrity   = "integrity"
 	AlertSourceSystem      = "system"
+	AlertSourcePayment     = "payment"
 )
 
 // 告警级别，与库里 admin_alerts.severity 的 CHECK 同值。
@@ -100,7 +101,7 @@ func (s *Service) raiseAlert(ctx context.Context, a model.AdminAlert) error {
 
 func validSource(v string) bool {
 	switch v {
-	case AlertSourceNodeDefense, AlertSourceSubDefense, AlertSourceAccess, AlertSourceIntegrity, AlertSourceSystem:
+	case AlertSourceNodeDefense, AlertSourceSubDefense, AlertSourceAccess, AlertSourceIntegrity, AlertSourceSystem, AlertSourcePayment:
 		return true
 	}
 	return false

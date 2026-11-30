@@ -427,6 +427,8 @@ func buildServices(r *runtime) (*services, error) {
 	notifySvc.UseSubscriptions(subSvc)
 	notifySvc.UseOrders(orderSvc)
 	notifySvc.UsePayments(paymentSvc)
+	// 渠道退款没法自动处理时，payment 经 notify 记进告警中心
+	paymentSvc.UseAlerts(notifySvc)
 	// xb-tg：bot 的 /traffic、/sub 与入群审核经 subscription 取订阅摘要与订阅链接；管理员群组的工单提醒附提单人余额（ledger）；
 	// 在管理员群组里回复工单提醒：auth 核对发消息的人仍是可登录的管理员，再以其身份经 support 回复（后台只读时拒绝）
 	notifySvc.UseSubscriptionSummaries(subSvc)

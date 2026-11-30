@@ -8,7 +8,7 @@ import { recordAdminAudit } from './security.ts'
 
 interface Alert {
   id: string
-  source: 'node_defense' | 'sub_defense' | 'access' | 'integrity'
+  source: 'node_defense' | 'sub_defense' | 'access' | 'integrity' | 'system' | 'payment'
   severity: 'info' | 'warn' | 'critical'
   title: string
   server: string

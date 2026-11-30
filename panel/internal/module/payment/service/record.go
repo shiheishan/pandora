@@ -187,7 +187,7 @@ func (s *Service) recordPaymentTx(ctx context.Context, in recordInput, hook reco
 
 	if in.EventType != "payment.succeeded" {
 		if in.EventType == "payment.refunded" {
-			closed, err := s.closeLateOnRefundEvent(ctx, in)
+			closed, err := s.closeLateOnRefundEvent(ctx, in, evID)
 			if err != nil {
 				return RecordResult{}, err
 			}

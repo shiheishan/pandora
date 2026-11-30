@@ -206,6 +206,7 @@ export const ACTION_NAMES: ReadonlyArray<readonly [string, string]> = [
   ['order.reseller_refunded', '分销销毁退款'],
   ['order.reseller_renewed', '分销批量续费'],
   ['payment.quarantined', '付款隔离待查'],
+  ['payment.refund_unhandled', '渠道退款待人工核对'],
   ['payment.succeeded', '付款成功入账'],
   ['payment_provider.create', '新建支付渠道'],
   ['payment_provider.reorder', '支付渠道排序'],

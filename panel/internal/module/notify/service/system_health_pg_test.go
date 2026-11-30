@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	paymentsvc "github.com/aegispanel/aegis/internal/module/payment/service"
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 )
 
@@ -95,5 +96,21 @@ func TestRaiseSystemAlertPG(t *testing.T) {
 	}
 	if err := e.svc.RaiseSystemAlert(e.ctx, SystemAlert{Component: comp, Day: "bad"}); err == nil {
 		t.Fatal("日期不对应报错")
+	}
+}
+
+// 收款异常进告警中心：来源 payment（迁移 00183 的 CHECK 放行）、级别警告，同一去重键（同一条渠道事件）只一条。
+func TestRaisePaymentAlertPG(t *testing.T) {
+	e := newPG(t)
+	title := "渠道退款没有自动处理：" + uuid.NewString()[:8]
+	in := paymentsvc.Alert{Key: "payment_refund:" + uuid.NewString(), Title: title, Detail: "退款 9.90 元", Advice: "人工核对"}
+	for range 2 {
+		if err := e.svc.RaisePaymentAlert(e.ctx, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := alertByTitle(t, e, title)
+	if a.Source != AlertSourcePayment || a.Severity != AlertWarn || a.Hits != 2 || a.Detail != "退款 9.90 元" {
+		t.Fatalf("收款告警 %+v", a)
 	}
 }
