@@ -388,6 +388,8 @@ describe('degradation switches', () => {
     expect(views.map((v) => v.code)).toEqual(['auth.registration', 'billing.checkout', 'marketing.giftcard.redeem', 'admin.writes', 'notify.email', 'notify.defense_telegram', 'release.security.insider_group', 'release.subscription.legacy_link', 'security.access_evidence', 'security.device_probe', 'security.ip_intel_fetch', 'release.billing.node_shop', 'release.billing.traffic_boost', 'release.billing.onchain'])
     expect(views.filter((v) => !v.code.startsWith('release.billing.')).every((v) => v.kind === 'toggle')).toBe(true)
     expect(views.find((v) => v.code === 'notify.email')!.note).toContain('注册')
+    // 旧版订阅地址：令牌在查询串里，打开前要知道沿途日志可能记下
+    expect(views.find((v) => v.code === 'release.subscription.legacy_link')!.note).toContain('查询串')
   })
 
   it('lists missing rows by their R58 default: new switches open, registration paused', () => {
