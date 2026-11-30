@@ -57,9 +57,18 @@ func (h *Handler) create(c *gin.Context) {
 		httpx.Fail(c, err)
 		return
 	}
-	t, err := h.svc.Create(c.Request.Context(), service.CreateInput{
+	in := service.CreateInput{
 		Subject: req.Subject, Category: req.Category, Body: req.Body, OrderID: orderID, AttachmentIDs: att, Reply: createReply,
-	})
+	}
+	if err := service.ValidateCreate(in); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	if err := h.admitCreate(c.Request.Context()); err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	t, err := h.svc.Create(c.Request.Context(), in)
 	if err != nil {
 		httpx.Fail(c, err)
 		return

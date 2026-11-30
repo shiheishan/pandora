@@ -12,7 +12,7 @@ type OpenTicketStatsRow struct {
 	OldestWaitSeconds *int64 `gorm:"column:oldest_wait"`
 }
 
-// OpenTicketStats 统计待客服处理的工单：未解决，且最后一条非内部备注、非系统消息不是客服发的（客服回复后等用户的不算）；now 用于算最久等待秒数。
+// OpenTicketStats 统计待客服处理的工单：未解决，且最后一条非系统消息不是客服发的（客服回复后等用户的不算）；now 用于算最久等待秒数。
 func (r *Repo) OpenTicketStats(ctx context.Context, now time.Time) (OpenTicketStatsRow, error) {
 	var out OpenTicketStatsRow
 	err := r.d.Conn(ctx).Raw(`

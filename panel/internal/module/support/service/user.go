@@ -169,7 +169,7 @@ func (s *Service) MyTickets(ctx context.Context) ([]Ticket, error) {
 	return out, nil
 }
 
-// MyTicket 门户工单详情（不含内部备注）。
+// MyTicket 门户工单详情。
 func (s *Service) MyTicket(ctx context.Context, id uuid.UUID) (TicketDetail, error) {
 	uid, err := portalUser(ctx)
 	if err != nil {

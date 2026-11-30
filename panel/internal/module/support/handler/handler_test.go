@@ -263,7 +263,7 @@ func TestCreateReplyAndValidation(t *testing.T) {
 	}}
 	rec := &kitRec{}
 	w := do(newEngine(f, false, rec), http.MethodPost, "/v1/support/tickets",
-		`{"subject":"sub","category":"other","body":"1234567890"}`)
+		`{"subject":"节点连不上","category":"other","body":"1234567890"}`)
 	mustStatus(t, w, http.StatusCreated)
 	keysExactly(t, obj(t, w.Body.Bytes()), portalRowKeys)
 	if got.Reply == nil {

@@ -1,11 +1,11 @@
 package service
 
-// 工单图片附件：用户在门户上传，客服在后台看；工单关闭时随关单事务删掉（repo.UpdateTicket），
-// 定时对账 SweepAttachments 兜底。图片一律经 imagesafe 解码后重新编码，只存新字节。
+// 工单图片附件：用户在门户上传，客服在后台看；已解决满 ResolvedAttachmentTTL 的工单由定时对账 SweepAttachments 删掉
+// （关单时不删，重开即取消）。图片一律经 imagesafe 解码后重新编码，只存新字节。
 //
 // 上限：
-//   - 每张工单「最后一条客服公开回复之后」这个用户最多 RoundImageLimit 张（含已上传还没发出的）；
-//     上传时先锁工单行再数，并发上传绕不过去。客服公开回复后重新计数，内部备注与系统消息不算。
+//   - 每张工单「最后一条客服回复之后」这个用户最多 RoundImageLimit 张（含已上传还没发出的）；
+//     上传时先锁工单行再数，并发上传绕不过去。客服回复后重新计数，系统消息不算。
 //   - 每张工单累计 TicketImageLimit 张；建单前暂存的每人 StagedImageLimit 张。
 //   - 按账号每小时 UploadsPerHour 张（handler 的限流）。
 //   - 解码与编码同时最多 decodeSlots 张，排队超过 decodeWait 回 503：大图解码要上百 MB 内存。

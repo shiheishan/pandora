@@ -74,7 +74,8 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/support/categories", k.RequireAuth, h.categories)
 	v1.GET("/support/tickets", k.RequireAuth, h.myTickets)
 	v1.GET("/support/tickets/:id", k.RequireAuth, h.myTicket)
-	v1.POST("/support/tickets", k.RequireAuth, h.limitCreate(), k.Idempotency(ScopeCreate), h.create)
+	// 建单限流不挂成中间件：在 create 里输入校验通过后才占名额（admitCreate）
+	v1.POST("/support/tickets", k.RequireAuth, k.Idempotency(ScopeCreate), h.create)
 	v1.POST("/support/tickets/:id/reply", k.RequireAuth, k.Idempotency(ScopeUserReply), h.userReply)
 	v1.POST("/support/tickets/:id/close", k.RequireAuth, k.Idempotency(ScopeUserClose), h.userClose)
 	v1.POST("/support/tickets/:id/withdraw", k.RequireAuth, h.withdraw)
@@ -100,26 +101,21 @@ func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
 	v1.DELETE("/ticket-macros/:id", k.RequireAuth, h.deleteMacro)
 }
 
-// limitCreate 是按登录账号的建单限流；排在 RequireAuth 之后。
-func (h *Handler) limitCreate() gin.HandlerFunc {
-	rule := ratelimit.FixedWindow("ticket_create", CreatePerHour, time.Hour)
-	return func(c *gin.Context) {
-		if h.lim == nil {
-			c.Next()
-			return
-		}
-		ctx := c.Request.Context()
-		p, ok := authn.From(ctx)
-		if !ok {
-			httpx.Fail(c, errs.New(errs.Unauthorized))
-			return
-		}
-		if err := h.lim.Allow(ctx, rule, p.UserID.String()); err != nil {
-			httpx.Fail(c, err)
-			return
-		}
-		c.Next()
+// createRule 是按登录账号的建单限流规则。
+var createRule = ratelimit.FixedWindow("ticket_create", CreatePerHour, time.Hour)
+
+// admitCreate 占一次建单名额。只在输入校验（绑定与 service.ValidateCreate）通过之后调：
+// 输入不合法的请求不碰库、没有副作用，不占名额；要查库的检查（订单归属、图片、未结上限）在这之后，失败照样占名额。
+// 排在幂等之后：超限的 429 不是 2xx，幂等键会被释放，过了窗口用原键重试即可；重放已完成的键不再占名额。
+func (h *Handler) admitCreate(ctx context.Context) error {
+	if h.lim == nil {
+		return nil
 	}
+	p, ok := authn.From(ctx)
+	if !ok {
+		return errs.New(errs.Unauthorized)
+	}
+	return h.lim.Allow(ctx, createRule, p.UserID.String())
 }
 
 // pathID 解析路径里的 :id；格式不对按不存在处理。

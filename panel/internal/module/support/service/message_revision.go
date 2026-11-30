@@ -7,7 +7,7 @@ import (
 	"github.com/aegispanel/aegis/internal/pkg/realtime"
 )
 
-// EditMessage 编辑客服公开消息或内部备注；用户消息、系统消息及已撤回消息不可编辑。
+// EditMessage 编辑客服消息；用户消息、系统消息及已撤回消息不可编辑。
 func (s *Service) EditMessage(ctx context.Context, in MessageMutationInput) error {
 	return s.mutateMessage(ctx, in, false)
 }

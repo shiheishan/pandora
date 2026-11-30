@@ -14,7 +14,7 @@ import (
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
 )
 
-// TypeEscalateSLA 是 SLA 升级任务类型：首次响应已超时、还没响应的工单置为 escalated 并升一级优先级。
+// TypeEscalateSLA 是 SLA 升级任务类型：首次响应已超时、还没响应的工单记 escalated_at 并升一级优先级（状态仍是 open）。
 const TypeEscalateSLA = "support:escalate_sla"
 
 // TypeAutoClose 是工单自动关闭任务类型：未解决的工单 3 天没有新消息就自动标为已解决。

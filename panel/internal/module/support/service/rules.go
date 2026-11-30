@@ -137,6 +137,17 @@ func normalizeCreate(in *CreateInput) error {
 	return nil
 }
 
+// ValidateCreate 只校验建单输入本身（标题、正文、分类、图片张数），不碰库、不改 in：
+// handler 在占建单限流名额之前调，输入不合法的请求不占名额；Create 里照样再校验一遍。
+// 要查库的检查（订单归属、图片是否有效、未结工单上限）在 Create 里，排在占名额之后。
+func ValidateCreate(in CreateInput) error {
+	if err := normalizeCreate(&in); err != nil {
+		return err
+	}
+	_, err := normalizeAttachmentIDs(in.AttachmentIDs)
+	return err
+}
+
 // normalizeBody 去空白后校验回复正文（1–5000 字、不含 NUL）。
 func normalizeBody(body string) (string, error) {
 	body = strings.TrimSpace(body)

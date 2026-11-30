@@ -57,9 +57,9 @@ type store interface {
 	UpdateTicket(ctx context.Context, id uuid.UUID, from string, cols map[string]any) (bool, error)
 	// LockUserTickets 取该用户建单的事务级咨询锁（串行化「未结工单上限」）。
 	LockUserTickets(ctx context.Context, userID uuid.UUID) error
-	// CountOpenTickets 数该用户未解决、未关闭的工单。
+	// CountOpenTickets 数该用户未解决（status = open）的工单。
 	CountOpenTickets(ctx context.Context, userID uuid.UUID) (int64, error)
-	// UserTickets 门户「我的工单」：按 updated_at、id 倒序，最多 limit 张；统计只数非内部备注。
+	// UserTickets 门户「我的工单」：按 updated_at、id 倒序，最多 limit 张；统计数全部消息。
 	UserTickets(ctx context.Context, userID uuid.UUID, limit int) ([]repo.TicketRow, error)
 	// Queue 后台队列：升级的最前，再按优先级（urgent→low）、建单时间、id；统计数全部消息。返回本页与总数。
 	Queue(ctx context.Context, f repo.QueueFilter) ([]repo.TicketRow, int64, error)
@@ -67,8 +67,8 @@ type store interface {
 	Messages(ctx context.Context, ticketID uuid.UUID) ([]model.Message, error)
 	MessageRevisionByID(ctx context.Context, ticketID, messageID uuid.UUID) (model.Message, repo.MessageRevision, bool, error)
 	UpdateMessageRevision(ctx context.Context, ticketID, messageID, actor uuid.UUID, body string, withdrawn bool, version int) (bool, error)
-	// EscalateOverdue 把首次响应超时、未响应、未解决未关闭、从没升级过的工单（最多 limit 张，FOR UPDATE SKIP LOCKED）
-	// 置为 escalated、写 escalated_at、优先级升一级（low→normal→high→urgent），返回改动的工单（按 id 升序）。
+	// EscalateOverdue 把首次响应超时、未响应、未解决、从没升级过的工单（最多 limit 张，FOR UPDATE SKIP LOCKED）
+	// 写 escalated_at、优先级升一级（low→normal→high→urgent），状态仍是 open，返回改动的工单（按 id 升序）。
 	EscalateOverdue(ctx context.Context, now time.Time, limit int) ([]repo.Escalated, error)
 	// TicketNos 批量取工单号。
 	TicketNos(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error)
@@ -80,7 +80,7 @@ type store interface {
 	UpdateMacro(ctx context.Context, id uuid.UUID, title, body string, sortOrder int) (bool, error)
 	// DeleteMacro 删除并返回原标题；不存在回 false。
 	DeleteMacro(ctx context.Context, id uuid.UUID) (string, bool, error)
-	// LastPublicAuthorKind 一张工单最后一条非内部备注、非系统消息的作者类型；没有这样的消息 ok 为 false。
+	// LastPublicAuthorKind 一张工单最后一条非系统消息的作者类型；没有这样的消息 ok 为 false。
 	LastPublicAuthorKind(ctx context.Context, ticketID uuid.UUID) (kind string, ok bool, err error)
 	// LockAutoCloseCandidates 取 status = open 且 updated_at <= before 的工单（最多 limit 张，按 updated_at、id，FOR UPDATE SKIP LOCKED）。
 	LockAutoCloseCandidates(ctx context.Context, before time.Time, limit int) ([]repo.AutoCloseRow, error)
@@ -130,7 +130,7 @@ type SourceIPs interface {
 
 // ReplyNotifier 由 notify 实现：客服公开回复后，在回复的同一事务里给提单人排一条「工单有新回复」通知
 // （模板 ticket.replied，变量 subject；去重键 "ticket-replied:" + MessageID），提交后由 notify 自己催派发。
-// 返回错误时回复一起回滚。内部备注用户看不见，不通知。
+// 返回错误时回复一起回滚。
 type ReplyNotifier interface {
 	TicketReplied(ctx context.Context, n ReplyNotice) error
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 工单端到端（support 模块）：
-#   1. 门户建单、分类推导优先级、校验；后台队列与回复；状态流转（open → pending_user → pending_agent → resolved → 重开 → closed）。
+#   1. 门户建单、分类推导优先级、校验；后台队列与回复；状态流转（两种状态：open → resolved → 用户追问重开 open → 用户关闭 resolved）。
 #   2. 内部备注与指派已删除：回复带 internal_note 回 400，assign 路由 404。
 #   3. 越权隔离（他人工单 404）；SLA 首次响应超时升级（含 worker 可能抢先扫描的幂等）；未结工单上限 5；审计。
 #
@@ -10,7 +10,7 @@
 #   - 管理员在 users 表（00006_auth.sql），口令来自环境变量。
 #   - 分类 6 个。
 #   - 建单成功 HTTP 201；未知 JSON 字段（如 priority）httpx.BindJSON DisallowUnknownFields → 400（仍断言拒绝，见 panel/internal/pkg/httpx/bind.go）。
-#   - 第 7 段：worker 周期 SLA 扫描可能先于 POST /v1/tickets/escalate 升级，第一次只断言工单终态 escalated 与优先级抬高，不断言 escalated≥1。
+#   - 第 7 段：worker 周期 SLA 扫描可能先于 POST /v1/tickets/escalate 升级，第一次只断言状态仍是 open、escalated_at 已记录，不断言 escalated≥1。
 #   - 第 9 段审计只数本脚本主工单 TID 与 SLA 工单 T2（resource_id 过滤），阈值按实际动作条数。
 #
 # 仍用 SQL 的步骤及原因：
