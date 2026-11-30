@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { z } from 'zod'
 import { isApiError, type ApiClient } from '../core/api'
-import { isChallenge, loginResultSchema } from '../core/second-factor'
+import { isChallenge, loginResultSchema, type SecondFactorChallenge } from '../core/second-factor'
 import type { TokenStore } from '../core/token'
 import { useRuntime } from '../shell/runtime'
 import { Input } from '../ui/Input'
@@ -15,17 +15,17 @@ import { useAppearance, useSignupConfig } from './queries'
 const startSchema = z.object({ ok: z.literal(true), message: z.string() })
 const loginSchema = loginResultSchema(z.object({ access_token: z.string().min(1) }))
 
-/** 账号开了两步验证时登录接口不发令牌、只回第二步的凭证；用户端还没有输动态码的页面，先如实说 */
-export const SECOND_FACTOR_UNSUPPORTED = '这个账号开了两步验证，这里暂时还不能输入动态码，请联系客服处理'
-
 const message = (err: unknown, fallback: string) => (isApiError(err) ? err.message : fallback)
 
-/** POST v1/auth/mail-link/login：邮件里的 token 换访问令牌。返回 false 表示账号开了两步验证、没有登录上（见 SECOND_FACTOR_UNSUPPORTED）。 */
-export async function consumeMailLogin(api: ApiClient, tokens: TokenStore, token: string): Promise<boolean> {
+/**
+ * POST v1/auth/mail-link/login：邮件里的 token 换访问令牌。账号开了两步验证时不发令牌，返回第二步的凭证：
+ * 邮件里的 token 这时已经用掉，凭证只在本页内存里，5 分钟内输对动态码才登录得上。
+ */
+export async function consumeMailLogin(api: ApiClient, tokens: TokenStore, token: string): Promise<SecondFactorChallenge | null> {
   const out = await api.post('v1/auth/mail-link/login', loginSchema, { auth: false, withCookies: true, body: { token } })
-  if (isChallenge(out)) return false
+  if (isChallenge(out)) return out
   tokens.set(out.access_token)
-  return true
+  return null
 }
 
 /** 开了人机验证时，与找回密码第 1 步同口径：发信前先过人机验证（action 为 mail_login，与后端一致）。 */

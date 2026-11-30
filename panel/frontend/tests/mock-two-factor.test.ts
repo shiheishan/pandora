@@ -2,7 +2,10 @@ import type { Server } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { MOCK_ACCOUNTS, MOCK_TWO_FACTOR_ACCOUNT } from '../dev/mock-api'
 import { currentStep, totpAt } from '../dev/mock/two-factor'
+import { createApiClient } from '../src/core/api'
 import { loginResultSchema } from '../src/core/second-factor'
+import { createTokenStore } from '../src/core/token'
+import { consumeMailLogin } from '../src/portal/MailLinkLogin'
 import { twoFactorEnabledSchema, twoFactorSetupSchema, twoFactorStatusSchema } from '../src/core/two-factor'
 import { z } from 'zod'
 import { bearer, close, loginAs, mockFetch, serve } from './mock-helpers'
@@ -66,6 +69,27 @@ describe('mock api · two-factor (portal)', () => {
     const late = await secondStep(base, challenge, totpAt(MOCK_TWO_FACTOR_ACCOUNT.secret, currentStep() + 1))
     expect(late.status).toBe(401)
     expect(await late.json()).toMatchObject({ error: { message: '验证已超时，请重新登录' } })
+  })
+
+  it('邮件链接：token 换到的是凭证（不发令牌），用掉就作废；页面上输对动态码才登录', async () => {
+    // 门户真实在用的 consumeMailLogin，经前端的 api 客户端打假后端
+    const store = createTokenStore('portal', { storage: null, events: null })
+    const api = createApiClient({ tokens: store, baseUrl: () => `${base}/` })
+    expect((await post(base, '/v1/auth/mail-link/start', { email: MOCK_TWO_FACTOR_ACCOUNT.email })).status).toBe(200)
+    const { token } = (await (await fetch(`${base}/__mock/mail-link`)).json()) as { token: string }
+
+    const challenge = await consumeMailLogin(api, store, token)
+    expect(challenge).toMatchObject({ two_factor_required: true, expires_in: expect.any(Number) })
+    expect(store.get()).toBeNull()
+    // 链接已经用掉：刷新页面丢了凭证就只能重新要链接
+    expect((await post(base, '/v1/auth/mail-link/login', { token })).status).toBe(401)
+
+    const wrong = await secondStep(base, challenge!.challenge, '000000')
+    expect(wrong.status).toBe(422)
+    // 上一条用例已用过当前时间片的码（同一时间片只能用一次），这里用下一片（容前后各一片）
+    const ok = await secondStep(base, challenge!.challenge, totpAt(MOCK_TWO_FACTOR_ACCOUNT.secret, currentStep() + 1))
+    expect(ok.status).toBe(200)
+    tokens.parse(await ok.json())
   })
 
   it('凭证不跨入口：门户的凭证拿到后台交回 401', async () => {
