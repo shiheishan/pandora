@@ -8,13 +8,18 @@ import (
 	"bytes"
 	"compress/gzip"
 	"io"
-	"os"
 	"strings"
 	"sync"
+
+	"golang.org/x/sync/singleflight"
 )
 
 // gzipCache 按内容摘要缓存压缩结果（摘要变了就是另一份，不会错配）；每个架构一份，只两三个条目。
 var gzipCache sync.Map // sha256 hex → []byte
+
+// gzipFlight 让同一份产物同时只压一次：下载路由不登录，缓存还没建好时（面板刚启动、刚换版本）并发来的请求
+// 各压一遍 32 MB 的最高压缩等于放大，后到的等第一个的结果。
+var gzipFlight singleflight.Group
 
 func acceptsGzip(h string) bool {
 	for _, part := range strings.Split(h, ",") {
@@ -27,22 +32,32 @@ func acceptsGzip(h string) bool {
 	return false
 }
 
-// gzipArtifact 返回产物的 gzip 压缩结果；第一次请求时压缩，之后读缓存。
-func gzipArtifact(sha string, f *os.File) ([]byte, error) {
+// gzipArtifact 返回产物的 gzip 压缩结果；第一次请求时压缩，之后读缓存。同一摘要并发来时只有一个去读 src 并压缩，
+// 其余的等它的结果、不读自己的 src；压缩失败不进缓存，下一次请求重压。
+func gzipArtifact(sha string, src io.Reader) ([]byte, error) {
 	if v, ok := gzipCache.Load(sha); ok {
 		return v.([]byte), nil
 	}
-	var buf bytes.Buffer
-	zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	v, err, _ := gzipFlight.Do(sha, func() (any, error) {
+		if v, ok := gzipCache.Load(sha); ok {
+			return v, nil
+		}
+		var buf bytes.Buffer
+		zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := io.Copy(zw, src); err != nil {
+			return nil, err
+		}
+		if err := zw.Close(); err != nil {
+			return nil, err
+		}
+		gzipCache.Store(sha, buf.Bytes())
+		return buf.Bytes(), nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	if _, err := io.Copy(zw, f); err != nil {
-		return nil, err
-	}
-	if err := zw.Close(); err != nil {
-		return nil, err
-	}
-	gzipCache.Store(sha, buf.Bytes())
-	return buf.Bytes(), nil
+	return v.([]byte), nil
 }

@@ -4,6 +4,7 @@ package handler
 // 以及和订阅拉取的根路由 /:prefix/:token 挂在同一个引擎上不冲突。
 
 import (
+	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
 	"fmt"
@@ -13,7 +14,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -143,5 +147,68 @@ func TestPdndBinaryGzip(t *testing.T) {
 	got, _ := io.ReadAll(r)
 	if string(got) != pdndTestBinary {
 		t.Fatalf("解压后不一致：%q", got)
+	}
+}
+
+// gateReader 第一次被读时报信，放行后才给内容；记下自己被读过没有。
+type gateReader struct {
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+	body    io.Reader
+	read    atomic.Bool
+}
+
+func (g *gateReader) Read(p []byte) (int, error) {
+	g.read.Store(true)
+	g.once.Do(func() { close(g.started) })
+	<-g.release
+	return g.body.Read(p)
+}
+
+// 缓存还没建好时同一份产物并发来两次：只有先到的去读、去压，后到的等它的结果，不读自己的那份（下载路由不登录，不能被并发放大）。
+func TestGzipArtifactCompressesOnceUnderConcurrency(t *testing.T) {
+	const sha = "test-gzip-singleflight"
+	t.Cleanup(func() { gzipCache.Delete(sha) })
+	payload := bytes.Repeat([]byte("pdnd"), 4096)
+	first := &gateReader{started: make(chan struct{}), release: make(chan struct{}), body: bytes.NewReader(payload)}
+	second := &gateReader{started: make(chan struct{}), release: make(chan struct{}), body: bytes.NewReader(payload)}
+	close(second.release)
+
+	type result struct {
+		z   []byte
+		err error
+	}
+	run := func(r io.Reader) chan result {
+		ch := make(chan result, 1)
+		go func() {
+			z, err := gzipArtifact(sha, r)
+			ch <- result{z, err}
+		}()
+		return ch
+	}
+	a := run(first)
+	<-first.started
+	b := run(second)
+	select {
+	case <-b:
+		t.Fatal("先到的还在压，后到的不该自己压完返回")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(first.release)
+	ra, rb := <-a, <-b
+	if ra.err != nil || rb.err != nil {
+		t.Fatalf("压缩出错：%v %v", ra.err, rb.err)
+	}
+	if second.read.Load() {
+		t.Fatal("后到的不该读自己的那份")
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(rb.z))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(zr)
+	if err != nil || !bytes.Equal(got, payload) || !bytes.Equal(ra.z, rb.z) {
+		t.Fatalf("两次应拿到同一份压缩结果，解压后与原文一致：%v", err)
 	}
 }
