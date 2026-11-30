@@ -449,11 +449,22 @@ describe('order query (我已支付，刷新状态)', () => {
     const r = orderQuerySchema.parse(base)
     expect(queryOutcome(r).kind).toBe('settled')
     expect(queryOutcome({ ...r, reconciled: false, already_recorded: true, order_status: 'paid' }).kind).toBe('settled')
-    // 钱到了但订单已关闭：算到账，提示走工单
+    // 订单关闭后才到的款（11-10 起）：后端自动转入余额、手续费不退，关单 1 分钟内的还会自动重买；不再让用户提工单，给去钱包的按钮
     const late = queryOutcome({ ...r, quarantine_kind: 'released_order', order_status: 'cancelled' })
-    expect(late.kind).toBe('settled')
-    expect(late.text).toContain('工单')
-    expect(late.wallet).toBeUndefined()
+    expect(late).toEqual({
+      kind: 'settled',
+      text: '款项已到账，但订单已关闭，没有按它开通；应付金额已转入钱包余额，支付手续费不退。关单后 1 分钟内付的，会用这笔钱按原单自动重新下单开通。',
+      wallet: true,
+    })
+    // 订单已付过、套餐不收这笔：仍挂账等人工，提示走工单，不给去钱包（钱还没进余额）
+    for (const kind of ['excess_capture', 'ineligible_subscription']) {
+      const held = queryOutcome({ ...r, quarantine_kind: kind, order_status: 'fulfilled' })
+      expect(held.kind).toBe('settled')
+      expect(held.text).toContain('请提交工单')
+      expect(held.text).not.toContain('订单已关闭')
+      expect(held.wallet).toBeUndefined()
+    }
+    expect(queryOutcome({ ...r, quarantine_kind: 'excess_capture' }).text).toContain('之前已经付过')
     // 套餐归档后才付款（10-16）：自动转余额，不走工单；查单结果没有手续费，用统一说法，给去钱包的按钮
     const archived = queryOutcome({ ...r, quarantine_kind: 'archived_plan', order_status: 'cancelled' })
     expect(archived).toEqual({ kind: 'settled', text: '款项已到账，但套餐已停售，没有开通；应付金额已转入钱包余额，支付手续费不退。', wallet: true })

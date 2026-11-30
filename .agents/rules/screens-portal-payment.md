@@ -23,7 +23,7 @@ globs:
   - 409 `order_lapsed`：调 `onUnpayable`。
   - 409 `below_method_minimum`（应付低于所选方式的最低额）：只显示后端原话，不刷新订单、不给「重试」，靠「换个付款方式」；必须排在 `conflict` 前面判（守卫 `payRetry.test.ts`）。
 - 去收银台只做顶层 GET 导航：POST 跳转要自动提交表单，会被入口页 CSP 的 `form-action 'self'` 拦下。支付成功后失效 `['portal']` 前缀下全部查询。
-- 「我已支付，刷新状态」（`POST v1/orders/{id}/query`）只对发起过支付（行上 `has_payment_intent`）的单显示，不带幂等键；结果归成已到账 / 渠道尚未确认 / 查询失败三种（订单已关闭才到账的钱也算已到账、引导提工单），显示在待支付卡下面的结果条里，到账另弹 toast。
+- 「我已支付，刷新状态」（`POST v1/orders/{id}/query`）只对发起过支付（行上 `has_payment_intent`）的单显示，不带幂等键；结果归成已到账 / 渠道尚未确认 / 查询失败三种（`common/order-query.ts` 的 `queryOutcome`）。订单已关闭才到账的钱也算已到账，按 `quarantine_kind` 分：`released_order` 后端同一事务自动转入余额（手续费不退，关单 1 分钟内到的还按原单自动重买，查单结果分不出是哪种，两种都说）、给「去钱包看看」，付款面板的「已取消」不再说「没有扣钱」；`archived_plan` 同样转余额；`excess_capture`、`ineligible_subscription` 仍挂账等后台处理，引导提工单，显示在待支付卡下面的结果条里，到账另弹 toast。
 - 订单状态只用库里的 5 态（`00013_order.sql`：pending_payment / paid / fulfilled / cancelled / expired）；不做退款，没有 refunded / partially_refunded，也没有 draft / processing（传了后端回 400）。发起过支付等回调的单仍是 pending_payment（看 `has_payment_intent`），待支付卡片只取 pending_payment。
 - 订单页（10-16 样稿）：
   - 待支付卡置顶（`orders/Pending.tsx`）：与外框侧栏待支付数同一个查询（`portal/queries.ts` 的 `PENDING_ORDERS_KEY`，`common/orders.ts` 的 `useOpenOrders` 只换 select；schema 与键只在 queries.ts 定义一份，common/orders.ts 转出）。头一行「待支付 N 笔 · 30 分钟内不付会自动取消」（N = `counts.open`），卡上倒计时「N 分钟后自动取消」每 30 秒重算；动作「去支付」、发起过支付才有的「我已支付，刷新状态」、`cancellable` 才有的「取消订单」。取消确认写明退回什么（`cancelBody`：用过的优惠码、冻结的余额各自写，都没有写「这张单作废，没有扣钱」）。

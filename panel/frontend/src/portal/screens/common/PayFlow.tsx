@@ -461,12 +461,14 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
     onLater?.()
     navigate('/wallet')
   }
+  // 关单后「我已付款」查到钱其实到了（迟到款，结果条另说去向）：不再说「没有扣钱」
+  const noCharge = outcome?.kind === 'settled' ? '' : '，没有扣钱'
   const error = closed
     ? archived
       ? archivedPaidText(order.data!)
       : order.data?.status === 'expired'
-        ? '这单超过 30 分钟没付，已经自动取消了，没有扣钱。'
-        : '这单已经取消了，没有扣钱。'
+        ? `这单超过 30 分钟没付，已经自动取消了${noCharge}。`
+        : `这单已经取消了${noCharge}。`
     : unsupported
       ? '这个付款方式暂时用不了，换一个付款方式。'
       : superseded
@@ -574,7 +576,7 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
           稍后再付
         </button>
       )}
-      <p className={css.hint}>30 分钟内没付，订单自动取消，不会扣钱。</p>
+      {!closed && <p className={css.hint}>30 分钟内没付，订单自动取消，不会扣钱。</p>}
     </div>
   )
 }
