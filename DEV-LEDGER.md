@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-11-30 订阅 GEOSITE 与 DOMAIN-WILDCARD 兼容修复发布（用户「发布」「推送」），已部署
+- 现象：工单 TK20261130-3MPLSGXS 反馈 Clash Verge Rev 报 unsupported rule type: DOMAIN-WILDCARD，iOS 星拓（Nextin）报 rules[49] GEOSITE,anthropic,Claude 缺少 local GeoSite MRS 失败。
+- 根因：Clash 订阅模板中残留了一行 GEOSITE,anthropic（已有完整域名/IP 规则列表无需 GEOSITE），且 Antigravity 规则输出使用了部分 Clash 内核不支持的 DOMAIN-WILDCARD。
+- 修复：提交 483a89967 移除 GEOSITE,anthropic，并把 Clash 的 DOMAIN-WILDCARD 降级为 DOMAIN-KEYWORD,cloudcode；提交 f5bdd3af4 嵌入前端产物后由 main 构建发布包 pandora-f5bdd3af。部署至 <AT-PANEL>（二进制 SHA256 前 16 位 08c365adce875800），DEPLOY_OK，无新增数据库迁移；回滚件 .prev = 6133554b1669b9e7（提交 5c3e9140b）。
+- 验收：线上真实订阅 live 输出核对 GEOSITE=0、DOMAIN-WILDCARD=0；用户实测 Clash Verge Rev 与 iOS 星拓（Nextin 手动刷新本地缓存后）均已恢复正常连接。
+
 ## 2026-11-30 工单私聊回复修复，连同 pdnd 批 1c–1e 面板部分发布（用户「提交并发布」「一起发布」），已部署
 - 现象：管理员在和机器人的私聊里回复工单提醒，机器人回「请发送 8 位绑定码」，回复没进工单。根因：线上 admin_chat_id 是管理员自己的私聊，代码只在群组里认回复工单，私聊非命令文字一律当绑定码。修复 `e16996bfa`：私聊里回复的是工单提醒就走同一套核对（绑定、在职管理员、对得上工单、去重），对不上仍按普通私聊。notify 真库 217 过。
 - 发布规则只从 main 构建，用户同意连同 main 上未上线的 pdnd 批 1c–1e 面板部分（迁移 00178）一起发：`5c3e9140b`（含前端嵌入），二进制 `6133554b1669b9e7`，DEPLOY_OK，库 178，备份 `pre-upgrade-20261130-154851.dump`；回滚件 `.prev` = `c114e933d2c17f45`。
