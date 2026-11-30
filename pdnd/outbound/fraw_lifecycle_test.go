@@ -56,7 +56,7 @@ func TestFrawRejectsUntrustedSignalBeforeCredentials(t *testing.T) {
 	for _, pin := range []string{"", hex.EncodeToString(wrong[:])} {
 		value := frawFixtureOutbound(t, server.URL, pin)
 		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-		_, err := value.session(ctx)
+		_, err := value.sessionExcept(ctx, nil)
 		cancel()
 		if !errors.Is(err, errFrawConnect) {
 			t.Fatalf("证书拒绝=%v", err)
@@ -91,7 +91,7 @@ func TestFrawSharedHandshakeCancelAndClose(t *testing.T) {
 	value := frawFixtureOutbound(t, server.URL, hex.EncodeToString(pin[:]))
 	ctx, cancel := context.WithCancel(t.Context())
 	first := make(chan error, 1)
-	go func() { _, err := value.session(ctx); first <- err }()
+	go func() { _, err := value.sessionExcept(ctx, nil); first <- err }()
 	select {
 	case <-entered:
 	case <-time.After(3 * time.Second):
@@ -113,7 +113,7 @@ func TestFrawSharedHandshakeCancelAndClose(t *testing.T) {
 		t.Fatal("一个等待者取消了共享握手")
 	}
 	second := make(chan error, 1)
-	go func() { _, err := value.session(t.Context()); second <- err }()
+	go func() { _, err := value.sessionExcept(t.Context(), nil); second <- err }()
 	closed := make(chan struct{})
 	go func() { _ = value.Close(); close(closed) }()
 	select {

@@ -17,6 +17,17 @@ import (
 	M "github.com/sagernet/sing/common/metadata"
 )
 
+// firstPeer 返回最早建立且还活着的会话（没有则 nil），只给测试看会话状态。
+func (f *frawOut) firstPeer() *frawwire.Peer {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pruneLocked()
+	if len(f.peers) == 0 {
+		return nil
+	}
+	return f.peers[0]
+}
+
 // 客户端 Peer 空闲到点被回收后，下一个请求自动重新信令建链，调用方无感。
 func TestFrawIdlePeerReclaimedAndRebuilt(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
