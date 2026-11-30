@@ -568,10 +568,10 @@ function flatten(obj: unknown, prefix = ''): Array<[string, unknown]> {
   return Object.entries(obj).flatMap(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v) && !['headers', 'padding_scheme'].includes(k) ? flatten(v, `${prefix}${k}.`) : [[`${prefix}${k}`, v]]))
 }
 
-/** 简化的协议校验：协议必须 stable、字段在 allowed 内、必填齐、枚举值合法；vless/trojan REALITY 需要五项；vless 裸 tcp / trojan 缺 tls 校验 */
+/** 简化的协议校验：协议必须 stable 或 experimental（Go 的下发名单两种都收，实验只是新建时不列）、字段在 allowed 内、必填齐、枚举值合法；vless/trojan REALITY 需要五项；vless 裸 tcp / trojan 缺 tls 校验 */
 function validateProtocol(nodeType: string, config: unknown): Record<string, string> {
   const s = SCHEMAS.find((x) => x.node_type === nodeType)
-  if (!s || s.status !== 'stable') return { node_type: `不支持的协议：${nodeType}` }
+  if (!s || (s.status !== 'stable' && s.status !== 'experimental')) return { node_type: `不支持的协议：${nodeType}` }
   if (!config || typeof config !== 'object' || Array.isArray(config)) return { protocol_config: '必须是 JSON 对象' }
   const fields: Record<string, string> = {}
   const flat = new Map(flatten(config))

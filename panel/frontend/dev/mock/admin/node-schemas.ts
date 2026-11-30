@@ -364,7 +364,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
     {
       "node_type": "fless",
       "version": 1,
-      "status": "stable",
+      "status": "experimental",
       "required": [
         "reality_settings.dest",
         "reality_settings.server_name",
@@ -483,7 +483,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
     {
       "node_type": "fraw",
       "version": 1,
-      "status": "stable",
+      "status": "experimental",
       "required": [
         "cert_mode",
         "cert_path",
@@ -877,7 +877,7 @@ export const NODE_PROTOCOL_SCHEMAS = {
     {
       "node_type": "hy3",
       "version": 1,
-      "status": "stable",
+      "status": "experimental",
       "required": [
         "cert_mode",
         "cert_path",

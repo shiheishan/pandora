@@ -55,7 +55,7 @@ func TestHelperSchemasSortedAndMeta(t *testing.T) {
 		}
 	}
 	for _, s := range schemas {
-		if s.Version != 1 || s.Status != "stable" {
+		if s.Version != 1 || s.Status != wantSchemaStatus(s.NodeType) {
 			t.Errorf("%s version=%d status=%s", s.NodeType, s.Version, s.Status)
 		}
 		allowed := make(map[string]struct{}, len(s.AllowedProperties))

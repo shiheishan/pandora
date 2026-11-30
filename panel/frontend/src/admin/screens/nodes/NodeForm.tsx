@@ -15,6 +15,7 @@ import {
   emptyBasic,
   freePort,
   enumOptions,
+  editableProtocols,
   isSelectable,
   mapProtocolErrors,
   patchBody,
@@ -639,7 +640,8 @@ export function NodeForm({ node, onSaved, onDirtyChange }: { node: NodeDetail; o
   const keepSecrets = basic.nodeType === node.node_type
   const liveCleared = keepSecrets ? cleared : new Set<string>()
 
-  const stable = (schemas.data ?? []).filter(isSelectable)
+  // 这个节点现在用的实验协议留在下拉里（标「实验」），照常能改能存；别的实验协议不列
+  const stable = editableProtocols(schemas.data ?? [], node.node_type ?? '')
   const legacy = node.node_type && !stable.some((s) => s.node_type === node.node_type)
 
   const dirty = basicDirty(node, basic) || protocolChanged(fields, initial, current, liveCleared, schema?.property_types)
@@ -756,7 +758,7 @@ export function NodeForm({ node, onSaved, onDirtyChange }: { node: NodeDetail; o
             disabled={disabled}
             options={[
               ...(legacy && node.node_type ? [{ value: node.node_type, label: protocolLabel(node.node_type), disabled: true }] : []),
-              ...stable.map((s) => ({ value: s.node_type, label: protocolLabel(s.node_type) })),
+              ...stable.map((s) => ({ value: s.node_type, label: isSelectable(s) ? protocolLabel(s.node_type) : `${protocolLabel(s.node_type)}（实验）` })),
             ]}
           />
         </div>

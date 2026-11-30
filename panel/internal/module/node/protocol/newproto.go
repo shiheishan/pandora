@@ -21,10 +21,15 @@ const flessMaxListeners = 3
 // frawMaxCandidates 是 Fraw 远端候选 IP 的上限，与 pdnd outbound/fraw.go 同值。
 const frawMaxCandidates = 16
 
+// statusExperimental 标在自研的三个协议（hy3、fless、fraw）上：线格式与认证还没过独立审查。
+// 面板照常保存、校验、下发这类节点；后台新建节点的协议列表缺省只列 stable（前端 nodes/logic.ts 的 isSelectable），所以缺省不显示。
+const statusExperimental = "experimental"
+
 // newProtocolSchemas 由 hysteria2 的 schema 派生 hy3，另加 fless、fraw。
 func newProtocolSchemas(hysteria2 Schema) []Schema {
 	hy3 := hysteria2
 	hy3.NodeType = "hy3"
+	hy3.Status = statusExperimental
 	hy3.Required = slices.Clone(hysteria2.Required)
 	hy3.AllowedProperties = append(slices.Clone(hysteria2.AllowedProperties), "hy3_mode")
 	hy3.Enums = map[string][]string{}
@@ -38,7 +43,7 @@ func newProtocolSchemas(hysteria2 Schema) []Schema {
 	hy3.Hints["hy3_mode"] = "turbo：HY3 能力协商（缺省，我们的客户端用这个）；masque：只接标准 RFC 9298 CONNECT-UDP，可过 CDN 与企业 HTTP/3 网关，我们的客户端暂不支持，订阅不出；auto：两种都接。masque 与 auto 不能配混淆。"
 
 	return []Schema{hy3,
-		{NodeType: "fless", Version: 1, Status: "stable",
+		{NodeType: "fless", Version: 1, Status: statusExperimental,
 			Required: []string{"reality_settings.dest", "reality_settings.server_name", "reality_settings.private_key",
 				"reality_settings.public_key", "reality_settings.short_id", "carrier"},
 			AllowedProperties: []string{"network", "reality_settings.dest", "reality_settings.server_name",
@@ -54,7 +59,7 @@ func newProtocolSchemas(hysteria2 Schema) []Schema {
 				"topology":             "standard：上下行同一个地址；asymmetric：上行连本节点主地址，下行连下面填的附加入口（本机另一个公网 IP 的 443），抓包时两条连接对不上号。",
 				"additional_listeners": `只在上下行分离时填：1 到 3 个本机独立公网 IP，例如 [{"listen":"203.0.113.9","carrier":"webdav"}]；REALITY 参数沿用上面这组，下行用第一个。`,
 			})},
-		{NodeType: "fraw", Version: 1, Status: "stable",
+		{NodeType: "fraw", Version: 1, Status: statusExperimental,
 			Required:          []string{"cert_mode", "cert_path", "key_path", "candidate_ips"},
 			AllowedProperties: []string{"network", "mode", "cert_mode", "cert_path", "key_path", "candidate_ips", "tls_settings.server_name"},
 			Enums:             map[string][]string{"network": {"tcp"}, "mode": {"datachannel", "media"}, "cert_mode": {"self", "acme", "file"}},

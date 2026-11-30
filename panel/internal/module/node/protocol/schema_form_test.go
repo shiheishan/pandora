@@ -282,14 +282,11 @@ func assertFieldShowIf(t *testing.T, schema Schema, path string, want map[string
 	}
 }
 
-// TestSchemaFormDefaultsValidate 守卫各稳定协议的推荐缺省值：照表单缺省预填并折叠隐藏字段后，
+// TestSchemaFormDefaultsValidate 守卫各协议（含实验协议）的推荐缺省值：照表单缺省预填并折叠隐藏字段后，
 // 后端校验不得拒绝整个 protocol_config，也不得在任何带 Default 的字段上报错；
 // 校验只允许在没有缺省、必须由管理员填写的字段（如 REALITY 密钥、Shadowsocks 加密方式）上报错。
 func TestSchemaFormDefaultsValidate(t *testing.T) {
 	for _, schema := range Schemas() {
-		if schema.Status != "stable" {
-			continue
-		}
 		t.Run(schema.NodeType, func(t *testing.T) {
 			fieldsByPath := make(map[string]FormField, len(schema.Fields))
 			defaults := make(map[string]any)

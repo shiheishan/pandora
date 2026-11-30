@@ -20,6 +20,7 @@ import {
   certAttention,
   serverAcceptsNodes,
   createBody,
+  editableProtocols,
   emptyBasic,
   filterNodes,
   heartbeatLabel,
@@ -137,10 +138,18 @@ const row = (over: Partial<Record<string, unknown>> = {}): NodeDetail =>
   })
 
 describe('schemas', () => {
-  it('accepts the real schema dump: 16 stable protocols including hy3 / fless / fraw', () => {
+  it('accepts the real schema dump: 13 stable protocols, hy3 / fless / fraw experimental', () => {
     expect(SCHEMAS).toHaveLength(16)
-    expect(SCHEMAS.filter((s) => s.status === 'stable')).toHaveLength(16)
-    expect(SCHEMAS.filter(isSelectable)).toHaveLength(16)
+    expect(SCHEMAS.filter((s) => s.status === 'stable')).toHaveLength(13)
+    expect(SCHEMAS.filter(isSelectable)).toHaveLength(13)
+    // 实验协议新建时不列；编辑已有的那一个节点时只把它自己的协议留在下拉里
+    expect(SCHEMAS.filter((s) => s.status === 'experimental').map((s) => s.node_type).sort()).toEqual(['fless', 'fraw', 'hy3'])
+    expect(SCHEMAS.filter(isSelectable).some((s) => ['fless', 'fraw', 'hy3'].includes(s.node_type))).toBe(false)
+    expect(editableProtocols(SCHEMAS, 'vless')).toHaveLength(13)
+    const forHy3 = editableProtocols(SCHEMAS, 'hy3').map((s) => s.node_type)
+    expect(forHy3).toHaveLength(14)
+    expect(forHy3).toContain('hy3')
+    expect(forHy3).not.toContain('fless')
     expect(protocolLabel('hy3')).toBe('HY3')
     expect(SCHEMAS.some((s) => s.status === 'legacy-read-compatible' || s.node_type === 'v2ray' || s.node_type === 'hysteria')).toBe(false)
     // Go 的 nil required 归一成 []（mieru 没有必填项）

@@ -291,7 +291,7 @@ func TestLegacyReadCompatibleProtocolsAreGone(t *testing.T) {
 		}
 	}
 	for _, schema := range Schemas() {
-		if schema.Status != "stable" || schema.Version == 0 {
+		if schema.Status != wantSchemaStatus(schema.NodeType) || schema.Version == 0 {
 			t.Fatalf("schema %s status=%s version=%d", schema.NodeType, schema.Status, schema.Version)
 		}
 	}

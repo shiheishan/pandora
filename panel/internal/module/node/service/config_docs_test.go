@@ -1,7 +1,10 @@
 package service
 
 import (
+	"crypto/ecdh"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"testing"
@@ -444,5 +447,57 @@ func TestNodeCheckSpeedLimit(t *testing.T) {
 		if nodeCheckSpeedLimit(&v) == nil {
 			t.Errorf("%d 应拒绝", v)
 		}
+	}
+}
+
+// 标成实验的三个自研协议（hy3、fless、fraw）只是后台新建时缺省不显示：已有这类节点的保存校验（protocol.Validate）
+// 与配置下发（buildNodeConfigDoc，面板经节点通道发给节点端的就是它）照常。状态一旦被拿去当门槛，这里会红。
+func TestExperimentalProtocolsStillValidateAndDeliver(t *testing.T) {
+	key, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pri := base64.RawURLEncoding.EncodeToString(key.Bytes())
+	pub := base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes())
+	forms := map[string]struct {
+		port int
+		cfg  string
+	}{
+		"hy3": {8443, `{"network":"udp","cert_mode":"self","hy3_mode":"turbo"}`},
+		"fless": {443, `{"network":"tcp","carrier":"webdav","reality_settings":{"dest":"www.example.com:443","server_name":"www.example.com",` +
+			`"private_key":"` + pri + `","public_key":"` + pub + `","short_id":"0a1b2c3d"}}`},
+		"fraw": {8443, `{"network":"tcp","mode":"datachannel","cert_mode":"self","candidate_ips":"203.0.113.10","tls_settings":{"server_name":"node.example.com"}}`},
+	}
+	experimental := 0
+	for _, s := range protocol.Schemas() {
+		if s.Status != "experimental" {
+			continue
+		}
+		experimental++
+		form, ok := forms[s.NodeType]
+		if !ok {
+			t.Fatalf("实验协议 %s 没有夹具：加了新的实验协议要在这里补一份合法配置", s.NodeType)
+		}
+		t.Run(s.NodeType, func(t *testing.T) {
+			if _, fields := protocol.Validate(s.NodeType, form.port, json.RawMessage(form.cfg)); len(fields) != 0 {
+				t.Fatalf("合法配置保存时被拒：%v", fields)
+			}
+			id := uuid.MustParse("018f0000-0000-7000-8000-0000000000e1")
+			doc, err := buildNodeConfigDoc(id, s.NodeType, form.port, "node.example.com", form.cfg, nil, nil, nil,
+				&selfCertDoc{CertPEM: "cert", KeyPEM: "key"})
+			if err != nil {
+				t.Fatalf("配置文档构建失败：%v", err)
+			}
+			var body map[string]any
+			if err := json.Unmarshal(doc.JSON, &body); err != nil {
+				t.Fatal(err)
+			}
+			if doc.NodeType != s.NodeType || body["protocol"] != protocol.CanonicalType(s.NodeType) || body["server_port"] != float64(form.port) || doc.SHA256 == "" {
+				t.Fatalf("配置文档不完整：type=%q protocol=%v port=%v sha=%q", doc.NodeType, body["protocol"], body["server_port"], doc.SHA256)
+			}
+		})
+	}
+	if experimental != len(forms) {
+		t.Fatalf("实验协议 %d 个，夹具 %d 个，应一一对应", experimental, len(forms))
 	}
 }

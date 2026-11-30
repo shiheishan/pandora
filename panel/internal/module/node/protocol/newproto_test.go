@@ -155,3 +155,29 @@ func TestFlessScopeVector(t *testing.T) {
 		t.Fatal("不同节点的 scope 相同")
 	}
 }
+
+// wantSchemaStatus 是每个协议该有的状态：自研的三个标 experimental，其余 stable。
+func wantSchemaStatus(nodeType string) string {
+	switch nodeType {
+	case "hy3", "fless", "fraw":
+		return "experimental"
+	}
+	return "stable"
+}
+
+// 自研的三个协议标成实验：后台新建节点的协议列表只列 stable，所以缺省不显示；
+// 面板一侧照常保存与校验（上面的 Validate 用例）。派生自 hysteria2 的 hy3 不能把 hysteria2 也带成实验。
+func TestSelfDevelopedProtocolsAreExperimental(t *testing.T) {
+	var experimental []string
+	for _, s := range Schemas() {
+		if s.Status != wantSchemaStatus(s.NodeType) {
+			t.Errorf("%s status=%q，期望 %q", s.NodeType, s.Status, wantSchemaStatus(s.NodeType))
+		}
+		if s.Status == "experimental" {
+			experimental = append(experimental, s.NodeType)
+		}
+	}
+	if got := strings.Join(experimental, ","); got != "fless,fraw,hy3" {
+		t.Fatalf("实验协议 = %s，期望 fless,fraw,hy3", got)
+	}
+}

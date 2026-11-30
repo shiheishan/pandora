@@ -386,8 +386,15 @@ export interface ProtocolField {
   optionLabels: Record<string, string>
 }
 
-/** 能选来新建 / 编辑的协议：只有 stable */
+/** 能选来新建的协议：只有 stable。实验协议（hy3 / fless / fraw）缺省不列 */
 export const isSelectable = (s: ProtocolSchema) => s.status === 'stable'
+
+/**
+ * 编辑一个节点时协议下拉里能选的：stable 的，加上这个节点现在用的那个实验协议。
+ * 已有的实验协议节点照常能改能存（后端照常校验、下发），只是不能从别的协议换过去。
+ */
+export const editableProtocols = (schemas: readonly ProtocolSchema[], currentType: string): ProtocolSchema[] =>
+  schemas.filter((s) => isSelectable(s) || (s.status === 'experimental' && s.node_type === currentType))
 
 /** 读接口按名字在任意深度抹掉的键（node/protocol 的 sensitiveProtocolKey，R107 补了 mask_password，DNS-01 补了 dns_env）：这些字段永远读不回来，只能写 */
 const REDACTED_KEYS = new Set(['password', 'passwd', 'secret', 'token', 'private_key', 'private-key', 'psk', 'obfs_password', 'obfs-password', 'mask_password', 'dns_env'])
