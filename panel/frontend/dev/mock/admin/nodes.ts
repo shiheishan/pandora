@@ -552,8 +552,23 @@ function redact(value: unknown): unknown {
   return value
 }
 
-function adminNode(n: Node, warnings?: string[]) {
+// 照 Go protocol.Warnings（configWarnings）：VMess 裸 tcp、VLESS 不加密的裸 tcp 能保存但要提示；
+// Go 的 GetAdminNode 每次读都带，新建与修改的响应也就带上
+function configWarnings(n: Node): string[] {
+  const c = n.protocol_config && typeof n.protocol_config === 'object' && !Array.isArray(n.protocol_config) ? (n.protocol_config as Record<string, unknown>) : {}
+  if ((String(c.network ?? '') || 'tcp') !== 'tcp') return []
+  if (n.node_type === 'vmess') return ['VMess 裸 tcp 特征明显、容易被识别封锁：建议改用 VLESS REALITY，或换 ws / grpc 等传输套 CDN']
+  const tls = c.tls === true || c.tls === 1 || c.tls === '1' || c.tls === 2 || c.tls === '2'
+  const security = String(c.security ?? '')
+  if (n.node_type === 'vless' && !tls && (security === '' || security === 'none')) {
+    return ['VLESS 裸 tcp 不加密：UUID 和目标地址都是明文，线路上看得见、也容易被识别封锁。只适合 IEPL 专线、国内段这类可信线路；走公网请改用 REALITY，或换 ws / grpc 等传输套 CDN']
+  }
+  return []
+}
+
+function adminNode(n: Node, extra?: string[]) {
   const pick = <K extends keyof Node>(...keys: K[]) => Object.fromEntries(keys.map((k) => [k, n[k]]))
+  const warnings = [...configWarnings(n), ...(extra ?? [])]
   return {
     ...pick('allow_standalone_sale', 'relay_only', 'id', 'row_version', 'name', 'server_id', 'pool_ids', 'serving_status', 'node_type', 'server_host', 'server_port', 'traffic_rate', 'display_name', 'country_code', 'protocol_schema_version', 'sort_order', 'created_at', 'updated_at'),
     protocol_config: redact(n.protocol_config),
@@ -590,9 +605,6 @@ function validateProtocol(nodeType: string, config: unknown): Record<string, str
   }
   const tlsVal = flat.get('tls')
   const netVal = flat.get('network')
-  if (nodeType === 'vless' && (tlsVal === undefined || tlsVal === 0 || tlsVal === '0') && (netVal === undefined || netVal === '' || netVal === 'tcp')) {
-    fields['protocol_config.network'] = 'tcp 不加密就是明文代理（UUID 和目标地址全裸）：请改用 REALITY，或换 ws / httpupgrade / grpc / xhttp 并套 CDN'
-  }
   if ((nodeType === 'vless' || nodeType === 'vmess') && netVal === 'h2' && !(String(tlsVal) === '1' || (nodeType === 'vless' && String(tlsVal) === '2'))) {
     fields['protocol_config.network'] = 'h2 传输必须启用 TLS（VLESS 也可用 REALITY）：主流客户端的 h2 出站都要求加密'
   }

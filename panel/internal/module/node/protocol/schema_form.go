@@ -192,7 +192,7 @@ func appendAll(dst []FormField, parts ...[]FormField) []FormField {
 
 var protocolForms = map[string]formSpec{
 	"vless": {
-		note: "缺省是 REALITY + tcp + xtls-rprx-vision：目标站与 SNI 已预填常用值（不懂就保持不动），密钥对进到这一步会自动生成；也可选普通 TLS（1），证书可自动申请或手填；不加密时不能用裸 tcp（保存会被拒绝），要换 ws / httpupgrade / grpc / xhttp 并套 CDN。",
+		note: "缺省是 REALITY + tcp + xtls-rprx-vision：目标站与 SNI 已预填常用值（不懂就保持不动），密钥对进到这一步会自动生成；也可选普通 TLS（1），证书可自动申请或手填；不加密时裸 tcp 能保存，但 UUID 和目标地址都是明文，只适合 IEPL 专线、国内段这类可信线路；走公网要换 ws / httpupgrade / grpc / xhttp 并套 CDN。",
 		fields: appendAll(nil,
 			[]FormField{
 				{Path: "network", Label: "传输方式", Default: "tcp"},
@@ -205,7 +205,7 @@ var protocolForms = map[string]formSpec{
 			certModeFields(showTLS1), clientTLSFieldsForCertMode(showTLS1), mkcpFields(), xhttpFields(),
 		),
 		hints: map[string]string{
-			"tls":                         "缺省 2 · REALITY。选 1 · TLS 要证书（自动申请或手填）且传输不能是 xhttp；选 0 · 不加密时传输不能是 tcp，否则保存会被拒绝。",
+			"tls":                         "缺省 2 · REALITY。选 1 · TLS 要证书（自动申请或手填）且传输不能是 xhttp；选 0 · 不加密时裸 tcp 能保存但是明文，只适合可信线路，走公网要换 ws / grpc 等传输套 CDN。",
 			"ws_path":                     "旧字段名，与「路径」二选一即可。",
 			"grpc_path":                   "旧字段名，与 serviceName 二选一即可。",
 			"mask":                        "把 UDP 包变成随机字节，盖掉 mKCP 自身的特征。",

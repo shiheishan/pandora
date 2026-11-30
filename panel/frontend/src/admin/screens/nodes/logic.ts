@@ -603,8 +603,12 @@ export function withProtocolDefaults(nodeType: string, changedPath: string, next
   return flow.startsWith(VISION_FLOW) ? { ...next, flow: '' } : next
 }
 
-/** 不加密时仍允许的传输：走 HTTP，可以挂 CDN（后端 validatePlaintextStream） */
+/** 不加密的 HTTP 类传输：可以挂 CDN（套 CDN 或 TLS 反代后再给用户用） */
 const CDN_NETWORKS = new Set(['ws', 'httpupgrade', 'grpc', 'xhttp'])
+
+/** VLESS 不加密的裸 tcp：放行，但要让管理员知道是明文（后端 protocol.vlessPlaintextTCPWarning 同文） */
+export const VLESS_PLAINTEXT_TCP_NOTICE =
+  'VLESS 裸 tcp 不加密：UUID 和目标地址都是明文，线路上看得见、也容易被识别封锁。只适合 IEPL 专线、国内段这类可信线路；走公网请改用 REALITY，或换 ws / grpc 等传输套 CDN'
 
 /** 协议表单顶部的提示（不是错误，错误以后端 422 为准） */
 export function protocolNotices(nodeType: string, v: FormValues): string[] {
@@ -617,7 +621,8 @@ export function protocolNotices(nodeType: string, v: FormValues): string[] {
   if (plain && network === 'h2') return ['h2 传输必须启用 TLS（VLESS 也可用 REALITY），保存会被拒绝：主流客户端的 h2 出站都要求加密']
   if (!plain) return []
   if (network === 'tcp' && nodeType === 'vmess') return ['VMess 裸 tcp 特征明显、容易被识别封锁：建议改用 VLESS REALITY，或换 ws / grpc 等传输套 CDN']
-  if (network === 'tcp') return ['不加密的裸 tcp 就是明文代理，保存会被拒绝：VLESS 请选 2 · REALITY，或换 ws / httpupgrade / grpc / xhttp 并套 CDN']
+  // VLESS 明文 tcp 能保存（用户 2026-11-30 定），与后端 vlessPlaintextTCPWarning 同文，保存后后端还会再提示一次
+  if (network === 'tcp') return [VLESS_PLAINTEXT_TCP_NOTICE]
   if (CDN_NETWORKS.has(network)) return ['不加密：需要套 CDN 或 TLS 反代后再给用户用，否则 UUID 和流量在线路上明文可见']
   return []
 }

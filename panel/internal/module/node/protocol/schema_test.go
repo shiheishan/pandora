@@ -337,7 +337,7 @@ func TestValidateProtocolConfigStableRenderSubset(t *testing.T) {
 		name, nodeType, raw string
 	}{
 		{"shadowsocks", "shadowsocks", `{"method":"aes-256-gcm"}`},
-		// 不加密只剩挂 CDN 的 HTTP 类传输；裸 tcp 明文见 protocol_policy_test.go
+		// 不加密的 CDN 类传输；VLESS 裸 tcp 明文（放行加提示）见 policy_test.go
 		{"vless ws plaintext", "vless", `{"network":"ws","tls":false}`},
 		{"vmess grpc", "vmess", `{"network":"grpc","tls":false}`},
 	}

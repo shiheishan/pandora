@@ -103,8 +103,8 @@ func TestHelperWarnings(t *testing.T) {
 	if w := Warnings("vmess", json.RawMessage(`{"network":"ws"}`)); len(w) != 0 {
 		t.Fatalf("vmess ws: %v", w)
 	}
-	if w := Warnings("vless", json.RawMessage(`{"network":"tcp","tls":0}`)); len(w) != 0 {
-		t.Fatalf("vless tcp: %v", w)
+	if w := Warnings("vless", json.RawMessage(`{"network":"tcp","tls":0}`)); len(w) != 1 || w[0] != vlessPlaintextTCPWarning {
+		t.Fatalf("vless 明文 tcp: %v", w)
 	}
 }
 

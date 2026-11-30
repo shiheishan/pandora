@@ -3344,13 +3344,13 @@ export const NODE_PROTOCOL_SCHEMAS = {
         "reality_settings.public_key": "与私钥配对的公钥，会写进用户订阅。点「生成密钥对」时与私钥一起更新，不要手改。",
         "reality_settings.server_name": "可填多个，用逗号分隔；每个用户的订阅按固定规则分到其中一个，分散特征。",
         "reality_settings.short_id": "必填，可填多个（逗号分隔），每个不超过 16 位十六进制；每个用户的订阅分到其中一个。",
-        "tls": "缺省 2 · REALITY。选 1 · TLS 要证书（自动申请或手填）且传输不能是 xhttp；选 0 · 不加密时传输不能是 tcp，否则保存会被拒绝。",
+        "tls": "缺省 2 · REALITY。选 1 · TLS 要证书（自动申请或手填）且传输不能是 xhttp；选 0 · 不加密时裸 tcp 能保存但是明文，只适合可信线路，走公网要换 ws / grpc 等传输套 CDN。",
         "tls_settings.allow_insecure": "只进订阅；手填自签证书时才打开，自动申请的证书不需要。",
         "tls_settings.server_name": "只进订阅，告诉客户端握手用的域名。",
         "utls": "客户端模仿的浏览器 TLS 指纹，订阅三种格式都会下发；留空按 chrome。",
         "ws_path": "旧字段名，与「路径」二选一即可。"
       },
-      "note": "缺省是 REALITY + tcp + xtls-rprx-vision：目标站与 SNI 已预填常用值（不懂就保持不动），密钥对进到这一步会自动生成；也可选普通 TLS（1），证书可自动申请或手填；不加密时不能用裸 tcp（保存会被拒绝），要换 ws / httpupgrade / grpc / xhttp 并套 CDN。",
+      "note": "缺省是 REALITY + tcp + xtls-rprx-vision：目标站与 SNI 已预填常用值（不懂就保持不动），密钥对进到这一步会自动生成；也可选普通 TLS（1），证书可自动申请或手填；不加密时裸 tcp 能保存，但 UUID 和目标地址都是明文，只适合 IEPL 专线、国内段这类可信线路；走公网要换 ws / httpupgrade / grpc / xhttp 并套 CDN。",
       "fields": [
         {
           "path": "network",

@@ -792,7 +792,7 @@
     }
   },
   {
-    "group": "legacy",
+    "group": "form",
     "name": "vless-tcp-plain",
     "type": "vless",
     "host": "node.example.com",

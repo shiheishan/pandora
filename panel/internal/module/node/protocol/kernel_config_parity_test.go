@@ -109,6 +109,8 @@ func parityFixtures() []parityFixture {
 		{"vless-reality-h2", "vless", 10096, `{"tls":2,"network":"h2","network_settings":{"path":"/vrh"},` + parityRealitySettings() + `}`},
 		{"vmess-tls-h2", "vmess", 10097, `{"tls":1,"network":"h2",` + parityCertPaths + `,"network_settings":{"path":"/mh"},"tls_settings":{"server_name":"sni.example.com"}}`},
 		{"trojan-tls-h2", "trojan", 7452, `{"tls":1,"network":"h2",` + parityCertPaths + `,"network_settings":{"path":"/th"}}`},
+		// 不加密的 VLESS 裸 tcp：放行加提示（用户 2026-11-30 定），原来在 legacy 组
+		{"vless-tcp-plain", "vless", 10087, `{"tls":0,"network":"tcp"}`},
 	} {
 		out = append(out, parityFixture{group: "form", name: f.id, typ: f.typ, port: f.port, config: f.config})
 	}
@@ -119,7 +121,6 @@ func parityFixtures() []parityFixture {
 		port    int
 		config  string
 	}{
-		{"vless-tcp-plain", "vless", 10087, `{"tls":0,"network":"tcp"}`},
 		{"vless-reality-xhttp-h3", "vless", 448, `{"tls":2,"network":"xhttp-h3","network_settings":{"path":"/h3"},` + parityRealitySettings() + `}`},
 		{"trojan-legacy-cert", "trojan", 7451, `{"tls":1,"network":"tcp","cert_path":"/etc/pdnd/c.pem","key_path":"/etc/pdnd/k.pem"}`},
 		{"ss2022-chacha", "shadowsocks", 8392, `{"cipher":"2022-blake3-chacha20-poly1305"}`},
@@ -294,7 +295,7 @@ func TestLegacyParityFixturesRejectedForNewWrites(t *testing.T) {
 }
 
 func TestWarningsOnParityFixtures(t *testing.T) {
-	want := map[string]int{"vmess-tcp": 1, "vmess-ws": 0, "vless-reality-vision": 0}
+	want := map[string]int{"vmess-tcp": 1, "vmess-ws": 0, "vless-reality-vision": 0, "vless-tcp-plain": 1, "vless-ws": 0}
 	for _, f := range parityFixtures() {
 		n, ok := want[f.name]
 		if !ok || f.group != "form" {

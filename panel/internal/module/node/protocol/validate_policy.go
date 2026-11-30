@@ -78,15 +78,6 @@ func validateH2NeedsTLS(fields map[string]string, network string, encrypted bool
 	}
 }
 
-// plaintextStreamNetworks 是不加密时仍允许的传输：它们走 HTTP，可以挂在
-// CDN 后面由 CDN 提供 TLS。裸 tcp 不加密就是明文代理——UUID 和目标地址
-// 全在线路上裸奔，一眼就能被识别和封锁，所以默认拒绝。
-func validatePlaintextStream(fields map[string]string, network string) {
-	if normalizedNetwork(network) == "tcp" {
-		fields["protocol_config.network"] = "tcp 不加密就是明文代理（UUID 和目标地址全裸）：请改用 REALITY，或换 ws / httpupgrade / grpc / xhttp 并套 CDN"
-	}
-}
-
 func normalizedNetwork(network string) string {
 	network = strings.ToLower(strings.TrimSpace(network))
 	if network == "" {
@@ -113,6 +104,11 @@ func numericTLSValue(raw json.RawMessage) (int, bool) {
 	}
 	return value, true
 }
+
+// vlessPlaintextTCPWarning：VLESS 裸 tcp、不带 TLS 也不带 REALITY 就是明文代理。放行、只提示（用户 2026-11-30 定，朋友版原来拒绝）：
+// IEPL 专线、国内段这类可信线路上要的就是它，走公网才不该用。
+const vlessPlaintextTCPWarning = "VLESS 裸 tcp 不加密：UUID 和目标地址都是明文，线路上看得见、也容易被识别封锁。" +
+	"只适合 IEPL 专线、国内段这类可信线路；走公网请改用 REALITY，或换 ws / grpc 等传输套 CDN"
 
 // vmessRawTCPWarning：VMess 自带加密，裸 tcp 放行（用户 2026-10-07 定），但协议特征明显。
 const vmessRawTCPWarning = "VMess 裸 tcp 特征明显、容易被识别封锁：建议改用 VLESS REALITY，或换 ws / grpc 等传输套 CDN" //nolint:gosec // G101 误报：提示文案，不是凭据
@@ -311,9 +307,9 @@ func validateCertificatePaths(fields map[string]string, raw json.RawMessage) {
 	}
 }
 
-// configWarnings 给读接口用：不强制改写、但仍要让管理员看见的配置提示。
+// configWarnings 给读接口用：不强制改写、但仍要让管理员看见的配置提示（节点详情、新建与修改的响应都带）。
 // 证书路径在写入时已由 validateCertificatePaths 拒绝，这里不再提示。
-// VMess 裸 tcp 是产品行为（用户 2026-10-07 定），保留。
+// VMess 裸 tcp（用户 2026-10-07 定）与 VLESS 明文 tcp（用户 2026-11-30 定）都是放行加提示。
 func configWarnings(nodeType string, raw json.RawMessage) []string {
 	var cfg map[string]any
 	if err := json.Unmarshal(raw, &cfg); err != nil || cfg == nil {
@@ -321,10 +317,18 @@ func configWarnings(nodeType string, raw json.RawMessage) []string {
 	}
 	kernel := toKernelConfig(CanonicalType(nodeType), cfg)
 	var out []string
-	if CanonicalType(nodeType) == "vmess" {
-		network, _ := kernel["network"].(string)
-		if normalizedNetwork(network) == "tcp" {
-			out = append(out, vmessRawTCPWarning)
+	network, _ := kernel["network"].(string)
+	if normalizedNetwork(network) != "tcp" {
+		return out
+	}
+	switch CanonicalType(nodeType) {
+	case "vmess":
+		out = append(out, vmessRawTCPWarning)
+	case "vless":
+		security, _ := kernel["security"].(string)
+		tls, _ := kernel["tls"].(bool)
+		if (security == "" || security == "none") && !tls {
+			out = append(out, vlessPlaintextTCPWarning)
 		}
 	}
 	return out

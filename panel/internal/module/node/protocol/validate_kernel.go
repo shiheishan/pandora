@@ -589,9 +589,7 @@ func validateKernelShape(nodeType string, port int, raw json.RawMessage) (int, m
 		validateTrojanFallbackNetwork(fields, cfg.Fallback, cfg.Network)
 		switch security {
 		case "", "none":
-			if !cfg.TLS {
-				validatePlaintextStream(fields, cfg.Network)
-			}
+			// 不加密的 VLESS（含裸 tcp）放行；裸 tcp 只在读接口与保存响应里给提示（configWarnings，用户 2026-11-30 定）
 		case "reality":
 			validateRealityNetwork(fields, cfg.Network)
 			if nodeType != "vless" {

@@ -203,6 +203,16 @@ describe('mock api · admin nodes', () => {
     const stale = await call('PATCH', `/v1/nodes/${n!.id}`, { row_version: n!.row_version - 1, name: 'x' })
     expect(stale.status).toBe(409)
   })
+
+  it('saves plaintext VLESS over raw tcp with a warning instead of a 422 (Go configWarnings)', async () => {
+    const made = await call('POST', '/v1/nodes', { name: '专线明文 01', node_type: 'vless', server_host: '198.51.100.30', protocol_config: { tls: 0, network: 'tcp' } }, 'vless-plain-1')
+    expect(made.status).toBe(201)
+    const node = adminNodeSchema.parse(await made.json())
+    expect(node.warnings?.some((w) => w.includes('明文') && w.includes('可信线路'))).toBe(true)
+    const moved = await call('PATCH', `/v1/nodes/${node.id}`, { row_version: node.row_version, server_host: '198.51.100.31' })
+    expect(moved.status).toBe(200)
+    expect(adminNodeSchema.parse(await moved.json()).warnings?.some((w) => w.includes('可信线路'))).toBe(true)
+  })
 })
 
 describe('mock api · admin nodes infra', () => {

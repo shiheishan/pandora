@@ -38,6 +38,7 @@ import {
   protocolChanged,
   protocolFields,
   protocolNotices,
+  VLESS_PLAINTEXT_TCP_NOTICE,
   protocolSummary,
   enumOptions,
   fieldVisible,
@@ -411,6 +412,13 @@ describe('protocol form', () => {
   it('withProtocolDefaults and protocolNotices stay aligned with backend rules', () => {
     expect(withProtocolDefaults('vless', 'tls', { tls: '2' }).flow).toBe(VISION_FLOW)
     expect(protocolNotices('vless', { tls: '0', network: 'ws' })[0]).toContain('需要套 CDN 或 TLS')
+    // VLESS 明文裸 tcp 能保存，只提示（与后端 vlessPlaintextTCPWarning 同文）；REALITY、TLS 不提示
+    expect(protocolNotices('vless', { tls: '0', network: 'tcp' })).toEqual([VLESS_PLAINTEXT_TCP_NOTICE])
+    expect(protocolNotices('vless', { tls: '0' })).toEqual([VLESS_PLAINTEXT_TCP_NOTICE])
+    expect(VLESS_PLAINTEXT_TCP_NOTICE).toContain('可信线路')
+    expect(VLESS_PLAINTEXT_TCP_NOTICE).not.toContain('拒绝')
+    expect(protocolNotices('vless', { tls: '2', network: 'tcp' })).toEqual([])
+    expect(protocolNotices('vless', { tls: '1', network: 'tcp' })).toEqual([])
   })
 
   it('VLESS / VMess plain TLS: certificate fields follow tls=1, Vision is allowed but not auto-filled', () => {
