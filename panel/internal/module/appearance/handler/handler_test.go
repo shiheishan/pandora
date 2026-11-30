@@ -75,13 +75,9 @@ func newEngine(svc Service, admin bool, p *authn.Principal, kit route.Kit) *gin.
 	if kit.RequireAuth == nil {
 		pass := func(c *gin.Context) { c.Next() }
 		kit = route.Kit{
-			RequireAuth:  pass,
-			RecentReauth: pass,
-			Idempotency:  func(string) gin.HandlerFunc { return pass },
+			RequireAuth: pass,
+			Idempotency: func(string) gin.HandlerFunc { return pass },
 		}
-	}
-	if kit.RecentReauth == nil {
-		kit.RecentReauth = kit.RequireAuth
 	}
 	if kit.Idempotency == nil {
 		kit.Idempotency = func(string) gin.HandlerFunc { return func(c *gin.Context) { c.Next() } }
@@ -124,7 +120,7 @@ func TestListThemesShape(t *testing.T) {
 	id := uuid.New()
 	f := &fakeSvc{
 		themes: []service.Theme{{
-			ID: id, Code: "paper", Name: "纸", IsBuiltin: true, IsActive: true,
+			ID: id, Code: "paper", Name: "纸", IsBuiltin: true, IsActive: true, Skin: "classic",
 			Tokens:   json.RawMessage(`{"light":{"--bg":"#fff"},"dark":{}}`),
 			Branding: json.RawMessage(`{"tagline":"稳"}`),
 		}},
@@ -140,7 +136,7 @@ func TestListThemesShape(t *testing.T) {
 		t.Fatalf("themes len %d", len(themes))
 	}
 	row, _ := themes[0].(map[string]any)
-	wantKeys := []string{"id", "code", "name", "is_builtin", "is_active", "tokens", "branding"}
+	wantKeys := []string{"id", "code", "name", "is_builtin", "is_active", "skin", "tokens", "branding"}
 	for _, k := range wantKeys {
 		if _, ok := row[k]; !ok {
 			t.Fatalf("缺键 %s: %v", k, row)
@@ -318,7 +314,7 @@ func TestAppearanceAnonymousThemesProtected(t *testing.T) {
 		c.Abort()
 	}
 	pass := func(c *gin.Context) { c.Next() }
-	kit := route.Kit{RequireAuth: reject, RecentReauth: pass, Idempotency: func(string) gin.HandlerFunc { return pass }}
+	kit := route.Kit{RequireAuth: reject, Idempotency: func(string) gin.HandlerFunc { return pass }}
 	f := &fakeSvc{public: service.PublicAppearance{Slots: map[string]string{}}}
 
 	gin.SetMode(gin.TestMode)

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { z } from 'zod'
 import { isApiError } from '../../../core/api'
 import { formatMoney } from '../../../core/format'
@@ -8,15 +8,15 @@ import { useBalance } from '../../queries'
 import { useApi } from '../../../shell/runtime'
 import { Skeleton, useToast } from '../../../ui'
 import { Btn, cx, Icon, Num, Sheet } from '../../kit'
-import { methodKey, usePaymentMethods, belowMethodMinimum, usableMethods, type PaymentMethod } from './catalog'
-import { detectDevice } from './clients'
-import { feeLine, minLine, surchargeNote } from './fee'
+import { methodGroups, methodKey, usePaymentMethods, belowMethodMinimum, usableMethods, type MethodGroup, type PaymentMethod } from './catalog'
+import { feeLine, minLine, surchargeNote, usdtTransferNote } from './fee'
 import { queryFailure, queryOutcome, useQueryOrderPayment, type QueryOutcome } from './order-query'
 import css from './PayFlow.module.css'
 import { archivedRefundText, isPlanArchivedRefund, orderTitle, PAID_STATUSES, rebuyQuery, useCancelOrder, useOrder, type OrderDetail } from './orders'
 import { afterOrderCheck, payFailureAction, PAY_IN_PROGRESS_MAX_RETRIES } from './payRetry'
-import { QrCode } from './qr'
+import { OnChainPay } from './OnChainPay'
 import { formatDate } from './traffic'
+import { errorRef, failureText } from '../../../core/error-ref'
 
 export type PayState =
   /** 下单成功、待外部支付：弹窗一打开就发起 pay 并跳收银台 */
@@ -33,6 +33,11 @@ export function payReturnUrl(orderId: string, base = window.location.href): stri
   return new URL(`./#/orders/${encodeURIComponent(orderId)}?paid=1`, base).href
 }
 
+/** iOS（含 iPadOS 伪装成 Mac 的 Safari）：异步后的 window.open 会被当弹窗拦掉，收银台拉起微信也要顶层导航 */
+export function isIOSBrowser(ua = navigator.userAgent, platform = navigator.platform, touchPoints = navigator.maxTouchPoints): boolean {
+  return /iP(hone|ad|od)/.test(ua) || (platform === 'MacIntel' && touchPoints > 1)
+}
+
 /** 支付成功文案，按订单种类（契约门户-03 支付条目） */
 export function paySuccessText(o: Pick<OrderDetail, 'kind' | 'paid_amount' | 'total_amount' | 'subscription_period_end'>): string {
   switch (o.kind) {
@@ -42,6 +47,8 @@ export function paySuccessText(o: Pick<OrderDetail, 'kind' | 'paid_amount' | 'to
       return '已叠加，总流量加上了'
     case 'traffic_reset':
       return '本期流量已清零'
+    case 'boost':
+      return '流量已加上'
     case 'upgrade':
       return '已换好，链接不变'
     default:
@@ -57,6 +64,10 @@ const intentSchema = z.object({
   amount: z.number().int(),
   surcharge: z.number().int().nonnegative().default(0),
   reused: z.boolean(),
+  /** 链上 USDT 一类要在页内显示付款信息的渠道才有（后端 order/handler payDisplay） */
+  display: z
+    .object({ address: z.string(), amount: z.string(), token: z.string(), network: z.string(), expires_at: z.string().nullish(), expired: z.boolean() })
+    .nullish(),
 })
 
 /** 回跳后要刷新的读数：余额、套餐、订单全在 portal 前缀下 */
@@ -172,7 +183,28 @@ export function MethodMark({ method }: { method: string | undefined }) {
   )
 }
 
-/** 样稿 .sh-lbl + .pays：付款方式单选行（钱包充值、订单页去支付共用） */
+/** 单选组里按方向键移动：在可用项里循环，选中并把焦点交给新选中的按钮 */
+function moveRadio<T>(e: KeyboardEvent<HTMLDivElement>, usable: readonly T[], isCurrent: (x: T) => boolean, pick: (x: T) => void) {
+  if (usable.length === 0) return
+  const vertical = e.key === 'ArrowDown' || e.key === 'ArrowUp'
+  const horizontal = e.key === 'ArrowRight' || e.key === 'ArrowLeft'
+  if (!vertical && !horizontal) return
+  e.preventDefault()
+  const idx = usable.findIndex(isCurrent)
+  const cur = idx >= 0 ? idx : 0
+  const forward = e.key === 'ArrowDown' || e.key === 'ArrowRight'
+  const ni = forward ? (cur + 1) % usable.length : (cur - 1 + usable.length) % usable.length
+  const nx = usable[ni]
+  if (nx === undefined) return
+  pick(nx)
+  e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]:not([disabled])')[ni]?.focus()
+}
+
+/**
+ * 付款方式两步选：先选渠道（momo、奈何桥、USDT…，一个渠道一张卡），渠道下有多个支付类型（支付宝 / 微信，USDT 的各条链）
+ * 再选类型；只有一个类型的渠道不出第二步。选中的仍是一个具体方式（provider + method），后面的付款流程不变。
+ * 钱包充值、订单页去支付共用。
+ */
 export function PayMethodPicker({
   methods,
   selected,
@@ -188,29 +220,17 @@ export function PayMethodPicker({
   amount?: number
 }) {
   const labelId = useId()
-  const list = methods.data ?? []
-  const selectedKey = selected ? methodKey(selected) : ''
-
-  const onRadiogroupKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const usable = usableMethods(list, amount)
-    if (usable.length === 0) return
-    const vertical = e.key === 'ArrowDown' || e.key === 'ArrowUp'
-    const horizontal = e.key === 'ArrowRight' || e.key === 'ArrowLeft'
-    if (!vertical && !horizontal) return
-    e.preventDefault()
-    const idx = usable.findIndex((m) => methodKey(m) === selectedKey)
-    const cur = idx >= 0 ? idx : 0
-    const next =
-      e.key === 'ArrowDown' || e.key === 'ArrowRight' ? (cur + 1) % usable.length : (cur - 1 + usable.length) % usable.length
-    const m = usable[next]
-    if (!m) return
-    onSelect(m)
-    const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]:not([disabled])')
-    const focusIdx = usable.findIndex((u) => methodKey(u) === methodKey(m))
-    buttons[focusIdx]?.focus()
+  const kindsId = useId()
+  const groups = methodGroups(methods.data ?? [])
+  const selectedGroup = selected ? groups.find((g) => g.provider === selected.provider) : undefined
+  const groupOff = (g: MethodGroup) => g.methods.every((m) => belowMethodMinimum(m, amount))
+  const firstUsable = (g: MethodGroup) => g.methods.find((m) => !belowMethodMinimum(m, amount))
+  const usableGroups = groups.filter((g) => !groupOff(g))
+  const firstUsableIdx = groups.findIndex((g) => !groupOff(g))
+  const pickGroup = (g: MethodGroup) => {
+    const m = firstUsable(g)
+    if (m) onSelect(m)
   }
-
-  const firstUsableIdx = list.findIndex((m) => !belowMethodMinimum(m, amount))
 
   return (
     <div className={css.picker}>
@@ -224,45 +244,73 @@ export function PayMethodPicker({
             重试
           </button>
         </div>
-      ) : list.length === 0 ? (
+      ) : groups.length === 0 ? (
         <div className={css.hint}>暂无可用的支付方式，请稍后再试。</div>
       ) : (
-        <div className={css.pays} role="radiogroup" aria-labelledby={labelId} onKeyDown={onRadiogroupKeyDown}>
-          {list.map((m, i) => {
-            const off = belowMethodMinimum(m, amount)
-            const on = !off && selected !== null && methodKey(m) === methodKey(selected)
-            const line = off ? minLine(m) : feeLine(m)
-            const tab = on || (selected === null && i === firstUsableIdx) ? 0 : -1
-            return (
-              <button
-                key={methodKey(m)}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                aria-disabled={off ? 'true' : undefined}
-                disabled={off}
-                tabIndex={tab}
-                className={cx(css.pay, on && css.payOn, off && css.payOff)}
-                onClick={() => !off && onSelect(m)}
-              >
-                <MethodMark method={m.method} />
-                <span className={css.pt}>
-                  {m.label}
-                  {line && <small>{line}</small>}
-                </span>
-                <span className={css.dot} aria-hidden="true" />
-              </button>
-            )
-          })}
-        </div>
+        <>
+          <div
+            className={css.pays}
+            role="radiogroup"
+            aria-labelledby={labelId}
+            onKeyDown={(e) => moveRadio(e, usableGroups, (g) => g.provider === selectedGroup?.provider, pickGroup)}
+          >
+            {groups.map((g, i) => {
+              const off = groupOff(g)
+              const on = !off && selectedGroup?.provider === g.provider
+              const head = g.methods[0]
+              const line = head ? (off ? minLine(head) : feeLine(head)) : ''
+              const tab = on || (selectedGroup === undefined && i === firstUsableIdx) ? 0 : -1
+              return (
+                <button
+                  key={g.provider}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  aria-disabled={off ? 'true' : undefined}
+                  disabled={off}
+                  tabIndex={tab}
+                  className={cx(css.pay, on && css.payOn, off && css.payOff)}
+                  onClick={() => !off && pickGroup(g)}
+                >
+                  <MethodMark method={g.methods.length === 1 ? head?.method : undefined} />
+                  <span className={css.pt} title={g.name}>
+                    {g.name}
+                    {line && <small>{line}</small>}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+          {selectedGroup && selectedGroup.methods.length > 1 && (
+            <div className={css.kinds} role="radiogroup" aria-labelledby={kindsId} onKeyDown={(e) => moveRadio(e, selectedGroup.methods.filter((m) => !belowMethodMinimum(m, amount)), (m) => selected !== null && methodKey(m) === methodKey(selected), onSelect)}>
+              <span className={css.kindsLabel} id={kindsId}>选支付类型</span>
+              {selectedGroup.methods.map((m) => {
+                const off = belowMethodMinimum(m, amount)
+                const on = !off && selected !== null && methodKey(m) === methodKey(selected)
+                return (
+                  <button
+                    key={methodKey(m)}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    disabled={off}
+                    tabIndex={on ? 0 : -1}
+                    className={cx(css.kind, on && css.kindOn)}
+                    onClick={() => !off && onSelect(m)}
+                  >
+                    <MethodMark method={m.method} />
+                    {m.label}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </>
       )}
     </div>
   )
 }
 
-// ---------------------------------------------------------------------------
-// 选支付方式：列当前可用的方式（GET v1/payment-methods，修订 R61）
-// ---------------------------------------------------------------------------
 function Choose({ state, onPick, onLater }: { state: Extract<PayState, { phase: 'choose' }>; onPick: (m: PaymentMethod) => void; onLater: () => void }) {
   const methods = usePaymentMethods(state.amount)
   const order = useOrder(state.orderId)
@@ -310,7 +358,7 @@ export function SwitchToBalance({ order, onLeave }: { order: OrderDetail; onLeav
   return (
     <div className={css.swb}>
       <p>
-        余额还有 <b><Num>{formatMoney(left)}</Num></b>。想用余额付：先取消这张单（不扣钱，用过的优惠码退回），再按现在的价格回到确认页，余额自动用上。
+        余额还有 <b><Num>{formatMoney(left)}</Num></b>。想用余额付：先取消这张单（不扣钱，用过的优惠码退回），再按现在的价格回到确认页，余额自动用上。如果你已经付过款，请不要取消：取消前系统会先向支付渠道核对一次，已付的按已付处理。
       </p>
       <Btn
         tone="soft"
@@ -323,7 +371,7 @@ export function SwitchToBalance({ order, onLeave }: { order: OrderDetail; onLeav
               navigate('/checkout', { query: rebuy })
             },
             // 单已被付掉、网络断等：留在原处说一声，不吞掉
-            (e: unknown) => toast((e instanceof Error && e.message) || '没取消成，请稍后再试', 'danger'),
+            (e: unknown) => toast(failureText(e, '没取消成，请稍后再试'), 'danger'),
           )
         }
       >
@@ -335,9 +383,8 @@ export function SwitchToBalance({ order, onLeave }: { order: OrderDetail; onLeav
 
 // ---------------------------------------------------------------------------
 // 付款面板（原型 pay）：确认页的付款页与订单页、钱包的支付弹窗共用。
-//   手机：主按钮「打开支付宝付款」（顶层 GET 跳收银台），二维码收进「用另一台手机扫码」；
-//   电脑：直接给收银台地址的二维码，用手机扫；下面是次按钮「在这台电脑上付款」（没带手机时用）；放不进二维码（易支付地址带签名、回跳与商品名，常常很长）
-//         时退回「打开付款页」，收银台页面上自己有码。
+//   跳转收银台（照 Xboard：不在面板里画二维码，不自己拼付款码）：拿到收银台地址就自动在新窗口打开（每张单只自动开一次），
+//         窗口被浏览器拦了就点主按钮「前往付款」（同样新窗口）；收银台页面上自己有码或会拉起 App。
 //   付完回到这里会自动更新（每 3 秒查一次订单）；没更新再点「我已付款」主动查单。
 // pay 不幂等，但服务层对同渠道复用在途意图（reused=true），重进页面是安全的。
 // ---------------------------------------------------------------------------
@@ -372,6 +419,9 @@ interface PayPanelProps {
   afterCancel?: () => void
 }
 
+/** 已经自动跳过收银台的订单：从付款页点返回回到这里时不再弹第二次 */
+const jumpedOrders = new Set<string>()
+
 export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayable, onOtherMethod, onLater, afterCancel }: PayPanelProps) {
   const cancel = useCancelOrder()
   const api = useApi()
@@ -387,10 +437,6 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
   const query = useQueryOrderPayment()
   const paid = order.data !== undefined && PAID_STATUSES.has(order.data.status)
   const closed = order.data?.status === 'cancelled' || order.data?.status === 'expired'
-  const phone = (() => {
-    const d = detectDevice(navigator.userAgent, navigator.maxTouchPoints)
-    return d === 'ios' || d === 'android'
-  })()
   const pay = useMutation({
     mutationFn: () => api.post(`v1/orders/${encodeURIComponent(orderId)}/pay`, intentSchema, { body: { provider: method.provider, method: method.method, return_url: returnUrl } }),
     onError: (e) => {
@@ -431,11 +477,35 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
     pay.mutate()
   }, [pay])
 
+  // 收银台窗口：付完（本页查到已支付）自动关掉；close() 跨域也允许
+  const payWin = useRef<Window | null>(null)
+  const iosBrowser = useMemo(() => isIOSBrowser(), [])
+  const openPayWindow = (url: string) => {
+    if (payWin.current && !payWin.current.closed) {
+      payWin.current.focus()
+      return
+    }
+    const w = window.open(url, '_blank')
+    if (w) w.opener = null
+    payWin.current = w
+  }
   useEffect(() => {
-    if (paid) onPaid()
+    if (!paid) return
+    payWin.current?.close()
+    onPaid()
   }, [paid]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const redirect = pay.data?.http_method === 'GET' ? pay.data.redirect_url : null
+  // 页内显示付款信息（链上 USDT）时不开收银台窗口：地址、数量、倒计时都在本页
+  const display = pay.data?.display ?? null
+  useEffect(() => {
+    if (!redirect || display || jumpedOrders.has(orderId)) return
+    jumpedOrders.add(orderId)
+    // iOS 不自动开：异步弹窗必被拦，靠下面的按钮（用户点击里整页跳转，付完经回跳地址回来）
+    if (iosBrowser) return
+    // 新窗口打开收银台，本页留着等结果；浏览器拦了弹窗就靠下面的按钮
+    openPayWindow(redirect)
+  }, [redirect, display, orderId, iosBrowser])
   const unsupported = pay.data?.http_method === 'POST'
   const inProgressWaiting = pay.isError && isApiError(pay.error, 'payment_in_progress') && attempts < PAY_IN_PROGRESS_MAX_RETRIES
   // below_method_minimum：换一种付款方式才能付，不给重试，靠「换个付款方式」；final 为真时不显示「重试」按钮，错误区走 payErrorText 显示后端原话
@@ -471,7 +541,6 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
           ? payErrorText(pay.error)
           : null
   const after = <p className={css.hint}>{opened ? '正在等付款结果……' : ''}付完回到这里会自动更新；没更新再点下面的「我已付款」。</p>
-  const qr = redirect ? <QrCode value={redirect} label={`用${method.label}扫码付款`} className={css.qr} /> : null
 
   function check() {
     setOutcome(null)
@@ -479,6 +548,7 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
   }
 
   const finalAmount = pay.data?.amount ?? method.total ?? amount
+  const usdtNote = usdtTransferNote(method)
   const note = pay.data ? surchargeNote(pay.data.surcharge, pay.data.amount) : method.fee && method.fee > 0 ? feeLine(method) : ''
 
   return (
@@ -488,6 +558,7 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
         <Num>{formatMoney(finalAmount)}</Num>
       </div>
       {note && <div className={css.hint}>{note}</div>}
+      {usdtNote && !display && <div className={css.hint}>{usdtNote}</div>}
       {inProgressWaiting ? (
         <div className={css.hint}>正在发起支付，请稍候…</div>
       ) : error ? (
@@ -513,35 +584,34 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
         </>
       ) : !redirect ? (
         <div className={css.hint}>正在准备付款…</div>
-      ) : phone ? (
+      ) : display ? (
         <>
-          <Btn href={redirect} tone="hot" full onClick={() => setOpened(true)} id="btn-open-pay">
-            打开{method.label}付款
-          </Btn>
-          {after}
-          <details className={css.others}>
-            <summary>用另一台手机扫码</summary>
-            {qr ?? <p className={css.hint}>这个付款地址太长，放不进二维码，请直接点上面的按钮。</p>}
-          </details>
-        </>
-      ) : qr ? (
-        <>
-          {qr}
-          <p>
-            <b>用手机{method.label}扫码付款</b>
-          </p>
-          {after}
-          <a className={css.openHere} href={redirect} onClick={() => setOpened(true)} id="btn-open-pay-here">
-            在这台电脑上付款
-            <small>{payHereNote(method)}</small>
-          </a>
+          <OnChainPay display={display} cashierUrl={redirect} onRefresh={retryPay} refreshing={pay.isPending} />
+          <p className={css.hint}>转完回到这里会自动更新（链上确认要几分钟）；没更新再点下面的「我已付款」。</p>
         </>
       ) : (
         <>
-          <Btn href={redirect} tone="hot" full onClick={() => setOpened(true)} id="btn-open-pay">
-            打开{method.label}付款页
+          <Btn
+            href={redirect}
+            target={iosBrowser ? undefined : '_blank'}
+            rel={iosBrowser ? undefined : 'noopener noreferrer'}
+            tone="hot"
+            full
+            onClick={(e) => {
+              e.preventDefault()
+              setOpened(true)
+              if (iosBrowser) window.location.assign(redirect)
+              else openPayWindow(redirect)
+            }}
+            id="btn-open-pay"
+          >
+            前往{method.label}付款
           </Btn>
-          <p className={css.hint}>付款页上有二维码，用手机{method.label}扫一下。</p>
+          <p className={css.hint}>
+            {iosBrowser
+              ? '点上面的按钮去付款，付完会自动回到这里；没回来就在浏览器里返回本页。'
+              : '付款页会在新窗口打开，没打开就点上面的按钮；付完回到这个页面，会自动更新。'}
+          </p>
           {after}
         </>
       )}
@@ -575,16 +645,16 @@ export function PayPanel({ orderId, amount, method, returnUrl, onPaid, onUnpayab
   )
 }
 
-/** 电脑上的次按钮写清它是干什么的：没带手机时直接在这台电脑上付（二维码仍是主路径） */
-export function payHereNote(method: Pick<PaymentMethod, 'method' | 'label'>): string {
-  return method.method === 'alipay' ? '没带手机？在这台电脑上用支付宝网页付' : `没带手机？在这台电脑上打开${method.label}付款页，按页面提示付`
-}
-
 function payErrorText(error: unknown): string {
   if (isApiError(error, 'network_error')) return '网络连接失败，检查网络后重试。'
-  if (isApiError(error, 'internal_error')) return '支付渠道暂时不可用，稍后重试或换一种支付方式。'
+  if (isApiError(error, 'internal_error')) {
+    // 渠道故障（5xx）文案保持友好，排障编号照带，方便对日志
+    const ref = errorRef(error)
+    return ref ? `支付渠道暂时不可用，稍后重试或换一种支付方式。（排障编号 ${ref}）` : '支付渠道暂时不可用，稍后重试或换一种支付方式。'
+  }
   if (isApiError(error, 'payment_in_progress')) return '支付还在发起，请稍后点重试。'
-  return error instanceof Error && error.message ? error.message : '发起支付失败，请稍后重试。'
+  // 其余（含 5xx）用服务端原话，5xx 时再接排障编号
+  return failureText(error, '发起支付失败，请稍后重试。')
 }
 
 // ---------------------------------------------------------------------------

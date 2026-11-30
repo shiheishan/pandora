@@ -5,19 +5,6 @@ name: Subscription E2E
 # mihomo 用官方二进制按 Clash 订阅连。矩阵有 FAIL 时 run.sh 退出 1，job 变红。
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-      - "feat/panel-redesign**"
-    paths:
-      - "panel/internal/module/subscription/render/**"
-      - "panel/internal/module/node/protocol/**"
-      - "panel/internal/module/node/service/config_docs*.go"
-      - "pdnd/kernel/**"
-      - "pdnd/internal/**"
-      - "pdnd/go.mod"
-      - ".agents/skills/subscription-e2e/**"
-      - ".github/workflows/subscription-e2e.yml"
   pull_request:
     paths:
       - "panel/internal/module/subscription/render/**"

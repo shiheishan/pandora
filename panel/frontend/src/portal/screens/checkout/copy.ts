@@ -42,11 +42,15 @@ export interface ConfirmCopy {
   item?: ConfirmItem
   /** 换套餐：「现在 → 换成」两格（样稿 .ck-swap） */
   swap?: { from: ConfirmItem; to: ConfirmItem }
-  /** 主按钮的动作：「续费」「换成进阶版」「买一份新的」「叠加」 */
+  /** 主按钮的动作：「续费」「换成进阶版」「购买」「叠加」 */
   verb: string
   callout: string[]
+  /** 会发生什么是否单独成框放左栏（换套餐、有份时另开一份：后果复杂）；否则一句话放账单顶部 */
+  boxed?: boolean
   rows: Array<{ k: string; v: string; ok?: boolean; calc?: string }>
   notes: Note[]
+  /** 提示收进「说明」折叠（续费、重置、加油包：都是次要信息） */
+  foldNotes?: boolean
   /** 换套餐选中档下面的一句完整算式 */
   formula?: string
   /** 绿色的退路一句（「换了以后想换回来也可以…」） */
@@ -71,20 +75,28 @@ const showEnd = (iso: string | null | undefined, now: Date) => {
 /** 套餐每期流量；没有目录时按这一份的额度 */
 function trafficOf(plan: Plan | undefined, sub: Subscription | undefined): string {
   if (plan) return planTraffic(plan)
-  const limit = sub ? pickTrafficQuota(sub.quotas)?.limit : null
-  return limit ? `每期 ${gb(limit)}` : '不限流量'
+  const quota = sub ? pickTrafficQuota(sub.quotas) : undefined
+  return quota?.limit ? `${quota.period === 'month' ? '每月' : '每期'} ${gb(quota.limit)}` : '不限流量'
 }
 
 /** 「3 台设备」「设备不限台数」 */
 const devicesFact = (n: number | null) => (n === null ? '设备不限台数' : `${devicesText(n)}设备`)
 
-/** 流量那一格去掉「每期 / 共」前缀后的量：「100G」「不限」 */
-const amountOf = (traffic: string) => traffic.replace(/^(每期|共) /, '').replace('不限流量', '不限')
+/** 流量那一格去掉「每期 / 每月 / 共」前缀后的量：「100G」「不限」 */
+const amountOf = (traffic: string) => traffic.replace(/^(每期|每月|共) /, '').replace('不限流量', '不限')
 
-/** 换套餐的流量一句（审计 #15：按时间的套餐说「每期」，不说「每月」）：「每期流量 500G → 300G」；跨类型「流量 每期 100G → 共 50G」 */
+/**
+ * 换套餐的流量一句（审计 #15：随计费周期的订阅套餐说「每期」，不说「每月」；按月重置的才说「每月」）：
+ * 「每期流量 500G → 300G」「每月流量 500G → 300G」；口径不同或跨类型「流量 每期 100G → 每月 50G」「流量 每期 100G → 共 50G」
+ */
 function trafficShift(from: string, to: string): string {
-  const per = (t: string) => t.startsWith('每期 ') || t === '不限流量'
-  return per(from) && per(to) ? `每期流量 ${amountOf(from)} → ${amountOf(to)}` : `流量 ${from} → ${to}`
+  const word = (t: string) => (t.startsWith('每期 ') ? '每期' : t.startsWith('每月 ') ? '每月' : t === '不限流量' ? '不限' : null)
+  const a = word(from)
+  const b = word(to)
+  if (a === null || b === null) return `流量 ${from} → ${to}`
+  const shared = a === '不限' ? b : a
+  if (b !== '不限' && b !== shared) return `流量 ${from} → ${to}`
+  return `${shared === '不限' ? '每期' : shared}流量 ${amountOf(from)} → ${amountOf(to)}`
 }
 
 /** 换大还是换便宜：按月价比，没有月价按这一档与原来的价钱比 */
@@ -109,14 +121,13 @@ function validityRow(row: QuoteRow, now: Date): { k: string; v: string } {
   return { k: '有效期', v: `今天起 ${row.validity_days} 天，到 ${end}` }
 }
 
-/** 「买多久」每档下面的小字：续费、新买写到哪天；换套餐写算式（¥42 − ¥24 / = 付 ¥18） */
+/**
+ * 「买多久」每档旁边的小字：只有换套餐写算式（¥42 − ¥24 / = 付 ¥18）。
+ * 到哪天不写在档上（11-09 用户「支付页面拉太长」：同一个日期在说明、每一档、账单里写了三遍），只在账单里写一次
+ */
 export function tierNote(target: Target, row: QuoteRow): [string, string?] {
   if (target.kind === 'change' && row.credit > 0) {
     return [`${moneyShort(row.subtotal)} − ${moneyShort(row.credit)}`, row.total > 0 ? `= 付 ${moneyShort(row.total)}` : `= 退 ${moneyShort(row.refund)}`]
-  }
-  if (row.period_end) {
-    const end = showEnd(row.period_end, new Date())
-    return [end === '永久' ? '永久' : `到 ${end}`]
   }
   return ['']
 }
@@ -135,7 +146,9 @@ export function confirmCopy(c: ConfirmCtx): ConfirmCopy {
       verb,
       item: { name: titleOf(sub), facts: `${sub.label ? `${sub.plan_name} · ` : ''}${trafficOf(plan, sub)} · ${devicesFact(sub.device_limit)}`, pill: expired ? '已到期' : expiryText(sub, now).main },
       callout: [expired ? `付款后马上恢复使用。从今天起算，到 ${end}；过期那 ${expiredDays(sub, now)} 天不补。链接不变，设备上不用重新添加。` : `到期日 ${prev} → ${end}。链接不变，现在用的设备不用重新添加。`],
-      rows: [...(m ? [{ k: '给', v: naming.dn(sub) }] : []), { k: `${sub.plan_name} · ${tier(row)}`, v: money(row.subtotal) }, ...coupon(row), { k: '到期日', v: expired ? `今天起，到 ${end}` : `${prev} → ${end}` }],
+      // 到期日已在会发生什么那句里（放在账单顶部），账单不再列一行
+      rows: [...(m ? [{ k: '给', v: naming.dn(sub) }] : []), { k: `${sub.plan_name} · ${tier(row)}`, v: money(row.subtotal) }, ...coupon(row)],
+      foldNotes: true,
       notes:
         !expired && planLeft !== null && planLeft !== undefined
           ? [`现在剩的 ${gb(planLeft)} 用到 ${prev}，到时不累加；${prev} 起新的一期，${trafficOf(plan, sub)}。`]
@@ -196,31 +209,46 @@ export function confirmCopy(c: ConfirmCtx): ConfirmCopy {
           onceTarget ? '' : `从今天起重新算一期，到期 ${prev} → ${end}。`,
         ].filter(Boolean)
     const d = row.credit_detail
-    // 审计 #3：口径照 Go order/service/proration.go——原来是订阅套餐只按剩余付费时间算（credit_detail 的流量恒为 0），
-    // 一次性取剩余天数与剩余流量里少的那个，永久的只看流量；流量上限不含送的
+    // 口径照 Go order/service/proration.go（11-14 起订阅套餐也看流量）：一次性取剩余天数与剩余流量里少的那个，永久的只看流量；
+    // 订阅套餐本期（按月重置的是本月）那一段按天数与流量取少，后面没开始的月份按天数，不限流量只看天数；流量上限不含送的
     const oldOnce = sub.plan_kind === 'one_time'
     const oldPermanent = oldOnce && sub.permanent
+    const subTraffic = !oldOnce && !!d && d.traffic_total > 0
+    const monthly = c.oldPlan?.traffic_reset === 'month'
     const ratio = d ? pct(d.ratio_ppm / 1_000_000) : ''
     const daysPart = d ? `还剩 ${d.days_left}/${d.days_total} 天（${pct(d.days_total ? d.days_left / d.days_total : 0)}）` : ''
-    const trafficPart = d ? `流量还剩 ${gb(d.traffic_left)}/${gb(d.traffic_total)}（${pct(d.traffic_total ? d.traffic_left / d.traffic_total : 0)}）` : ''
+    const trafficPart = d ? `${subTraffic ? (monthly ? '本月' : '本期') : ''}流量还剩 ${gb(d.traffic_left)}/${gb(d.traffic_total)}（${pct(d.traffic_total ? d.traffic_left / d.traffic_total : 0)}）` : ''
+    // 转过来的套餐没有付款记录：这期价钱按它现在在售的最低日价估，话要说明白
+    const paidIs = d?.estimated ? `${op}是转过来的、没有付款记录，这期按现在的价钱估为 ${money(d.paid)}` : `${op}${oldOnce ? '' : '这期'}付了 ${money(d?.paid ?? 0)}`
+    // 转过来的套餐估出的抵扣超过新价时，算式写算出的数，再说明只抵到新价
+    const capped = !!d?.estimated && d.worth > row.credit
+    const got = capped && d ? `${money(d.worth)}，只抵到${np}的价钱 ${money(row.credit)}` : money(row.credit)
     const calc = !d
       ? undefined
-      : !oldOnce
-        ? `${op}这期付了 ${money(d.paid)}。${daysPart}，${money(d.paid)} × ${ratio} = ${money(row.credit)}。按下单那一刻算；送的天数不算钱。`
+      : !oldOnce && !subTraffic
+        ? `${paidIs}。${daysPart}，${money(d.paid)} × ${ratio} = ${got}。按下单那一刻算；送的天数不算钱。`
+        : !oldOnce
+          ? `${paidIs}。${daysPart}，${trafficPart}，${monthly ? '本月这段按天数和流量里少的那项算、后面的月份按天数算' : '按少的那项算'}：${money(d.paid)} × ${ratio} = ${got}。按下单那一刻算；送的天数和流量不算钱。`
         : oldPermanent
-          ? `${op}付了 ${money(d.paid)}。${trafficPart}，${money(d.paid)} × ${ratio} = ${money(row.credit)}。按下单那一刻算；送的流量不算钱。`
-          : `${op}付了 ${money(d.paid)}。${daysPart}，${trafficPart}，按少的那项算：${money(d.paid)} × ${ratio} = ${money(row.credit)}。按下单那一刻算；送的天数和流量不算钱。`
+          ? `${paidIs}。${trafficPart}，${money(d.paid)} × ${ratio} = ${got}。按下单那一刻算；送的流量不算钱。`
+          : `${paidIs}。${daysPart}，${trafficPart}，按少的那项算：${money(d.paid)} × ${ratio} = ${got}。按下单那一刻算；送的天数和流量不算钱。`
     const notes: Note[] = []
     if (row.credit > 0 && d) {
-      const unused = !oldOnce ? `${op}这期没用完的 ${d.days_left} 天` : oldPermanent ? `${op}没用完的 ${gb(d.traffic_left)}` : `${op}没用完的 ${gb(d.traffic_left)} 和 ${d.days_left} 天`
+      const unused = !oldOnce ? `${op}这期没用完的 ${d.days_left} 天${subTraffic ? `和${monthly ? '本月' : ''}剩下的 ${gb(d.traffic_left)}` : ''}` : oldPermanent ? `${op}没用完的 ${gb(d.traffic_left)}` : `${op}没用完的 ${gb(d.traffic_left)} 和 ${d.days_left} 天`
       notes.push({
         b: `${unused}，已经按 ${money(row.credit)} 算给你了`,
         rest: `（先抵${np}的 ${money(row.subtotal - row.discount)}，${row.refund > 0 ? `多的 ${money(row.refund)} 退到钱包` : row.total > 0 ? `还需付 ${money(row.total)}` : '正好抵完'}）。从今天起按${np}（${trafficOf(plan, undefined)}）重新算。`,
       })
     }
+    if (capped && row.extend_days === 0 && d) {
+      notes.push({ b: `没用完的部分比${np}的价钱还多，多出的 ${money(d.worth - row.credit)} 不退`, rest: '，也折不成天数。' })
+    }
+    if (row.extend_days > 0) {
+      notes.push({ b: `没用完的部分比${np}的价钱还多，多出的折成 ${row.extend_days} 天`, rest: '，加在新到期日的后面，不退钱。' })
+    }
     if (row.refund > 0) notes.push(`退回的 ${money(row.refund)} 在「钱包」里，可以用来续费、买套餐，不能提现。`)
-    // 只有一次性（非永久）才会因为流量用得快少算钱
-    if (oldOnce && !oldPermanent && !up && d && d.days_total && d.traffic_total && d.traffic_left / d.traffic_total < d.days_left / d.days_total - 0.05) {
+    // 流量用得比天数快就少算钱：一次性（非永久）与按期重置的订阅套餐（按月重置的天数是整份的、流量只是本月的，不好比，不提示）
+    if (((oldOnce && !oldPermanent) || (subTraffic && !monthly)) && !up && d && d.days_total && d.traffic_total && d.traffic_left / d.traffic_total < d.days_left / d.days_total - 0.05) {
       notes.push(`你的流量用得比天数快，现在换只能算回 ${money(row.credit)}。不急的话，等这份用得差不多了再换更划算。`)
     }
     const endRow = onceTarget ? validityRow(row, now) : { k: '到期日', v: expired ? `今天起，到 ${end}` : `${prev} → ${end}` }
@@ -232,6 +260,7 @@ export function confirmCopy(c: ConfirmCtx): ConfirmCopy {
         to: { name: np, facts: `${planTraffic(plan)} · ${devicesFact(plan.max_devices)}` },
       },
       callout,
+      boxed: true,
       formula: row.credit > 0 || row.discount > 0 ? changeFormula(row) : undefined,
       rows: [
         ...(m ? [{ k: '换的是', v: naming.dn(sub) }] : []),
@@ -254,10 +283,12 @@ export function confirmCopy(c: ConfirmCtx): ConfirmCopy {
     const tierLabel = once ? '一次性' : tier(row)
     return {
       item: { name: plan.name, facts: `${once ? '一次性 · ' : ''}${planTraffic(plan)} · ${devicesFact(plan.max_devices)}` },
-      title: held.length ? '再买一份' : `买${plan.name}`,
-      verb: held.length ? '买一份新的' : `买${plan.name}`,
+      title: held.length ? '再买一份' : `购买${plan.name}`,
+      verb: held.length ? '购买' : '购买',
       callout: [held.length ? `会得到一个新链接，要在用它的设备上添加到 App。${existing}不受影响，各自到期、各自算流量。` : '会得到一个链接，在要用的设备上添加到 App 就能用。'],
-      rows: [{ k: `${plan.name} · ${tierLabel}`, v: money(row.subtotal) }, ...coupon(row), endRow, { k: '流量', v: `${planTraffic(plan)}，从 0 开始` }],
+      boxed: held.length > 0,
+      // 流量已在顶上小卡的一行事实里，账单不再列
+      rows: [{ k: `${plan.name} · ${tierLabel}`, v: money(row.subtotal) }, ...coupon(row), endRow],
       notes: [],
     }
   }
@@ -281,7 +312,29 @@ export function confirmCopy(c: ConfirmCtx): ConfirmCopy {
         ...coupon(row),
         ...(total !== null && left !== null ? [{ k: '重置后能用', v: `${gb(left)} → ${gb(total)}` }] : []),
       ],
+      foldNotes: true,
       notes: ['只清这一期已用的流量；到期时间都不变。', ...(sub.traffic_used === 0 ? ['这一期还没用流量，现在重置不会多出流量。'] : [])],
+    }
+  }
+  if (target.kind === 'boost' && sub) {
+    const { left, total, used } = leftOf(sub)
+    const add = row.boost_bytes ?? 0
+    return {
+      title: '流量加油包',
+      verb: '加流量',
+      item: { name: titleOf(sub), facts: `${sub.label ? `${sub.plan_name} · ` : ''}本期已用 ${gb(used)}${total !== null ? ` / ${gb(total)}` : ''}` },
+      callout: [
+        m
+          ? `给「${naming.dn(sub)}」这一期加 ${gb(add)}流量，付款后马上能用。链接不变，到期时间不变。`
+          : `给你的${sub.plan_name}这一期加 ${gb(add)}流量，付款后马上能用。链接不变，到期时间不变。`,
+      ],
+      rows: [
+        ...(m ? [{ k: '加给', v: naming.dn(sub) }] : []),
+        { k: `加油包 · ${gb(add)}`, v: money(row.subtotal) },
+        ...(total !== null && left !== null ? [{ k: '加完后能用', v: `${gb(left)} → ${gb(left + add)}` }] : []),
+      ],
+      foldNotes: true,
+      notes: ['加的流量只在本期有效，本期结束（流量清零）时作废，用不完不转到下一期。', '加油包不能用优惠码。'],
     }
   }
   return { title: '确认', verb: '确认', callout: [], rows: [], notes: [] }

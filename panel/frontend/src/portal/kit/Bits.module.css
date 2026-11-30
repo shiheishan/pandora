@@ -5,18 +5,24 @@
 
 .num {
   font-family: var(--font-display);
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .chip {
   font-style: normal;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
   padding: 2px 8px;
   border-radius: 99px;
   margin-left: 6px;
   vertical-align: 2px;
+  /* 名字很长时不折成多行，超出显示省略号 */
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .soft {
@@ -48,17 +54,17 @@
 .sm {
   width: 34px;
   height: 34px;
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
 }
 
 .md {
   width: 48px;
   height: 48px;
-  font-size: 19px;
+  font-size: calc(1.1875rem * var(--ts-l, 1));
 }
 
 .lg {
   width: 52px;
   height: 52px;
-  font-size: 20px;
+  font-size: calc(1.25rem * var(--ts-l, 1));
 }

@@ -39,6 +39,32 @@ const roles = parseBlocks(read('roles.css'))
 const portal = merged(roles.get(":root[data-app='portal']"))
 const admin = merged(roles.get(":root[data-app='admin']"))
 
+describe('portal button states', () => {
+  it('keeps the hot gradient on the readable brand stops', () => {
+    const css = readFileSync(new URL('../src/portal/kit/Btn.module.css', import.meta.url), 'utf8')
+    const background = /\.hot\s*\{\s*background:\s*([^;]+);/.exec(css)?.[1]
+    expect(background).toBe('linear-gradient(90deg, var(--brand-deep), var(--brand))')
+  })
+
+  it('keeps mobile checkout in document flow after desktop declarations', () => {
+    const css = readFileSync(new URL('../src/portal/screens/checkout/Checkout.module.css', import.meta.url), 'utf8')
+    const sticky = css.indexOf('position: sticky')
+    const mobile = css.lastIndexOf('@media (max-width: 959px)')
+    expect(mobile).toBeGreaterThan(sticky)
+    expect(css.slice(mobile)).toMatch(/\.bill\s*\{\s*position: static/)
+  })
+
+  it('keeps skin decoration below disabled state specificity', () => {
+    const css = readFileSync(new URL('../src/portal/kit/Btn.module.css', import.meta.url), 'utf8')
+    const overrides = [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)].map((m) => m[1]!.trim()).filter((s) => s.includes('data-skin'))
+    expect(overrides).toHaveLength(4)
+    // 皮肤选择器全部包在 :where 里，优先级不超过一个类，盖不过 disabled / busy 状态
+    for (const selector of overrides) expect(selector).toMatch(/:global\(:where\((:root\[data-skin='(topnav|vitayr|aurora)'\](, )?)+\)\) \.\w+\s*$/)
+    expect(css).toContain('.btn:disabled:not(.busy)')
+    expect(css).toContain(".btn[aria-disabled='true']")
+  })
+})
+
 describe('colour tokens match the design spec', () => {
   it.each(COLOR_TOKENS.map((t) => [t.name, t] as const))('%s', (name, token) => {
     expect(normalizeCssValue(light.get(name) ?? 'missing')).toBe(normalizeCssValue(token.light))
@@ -67,6 +93,21 @@ describe('scale tokens match the design spec', () => {
 })
 
 describe('role tokens', () => {
+  it('enlarges portal touch controls without changing desktop or admin roles', () => {
+    const mobile = /@media \(max-width: 959px\)\s*\{\s*:root\[data-app='portal'\]\s*\{([^}]+)\}/.exec(read('roles.css'))?.[1]
+    expect(mobile).toBeDefined()
+    for (const name of ['--h-control-sm', '--h-control-xs', '--segment-h', '--segment-h-sm']) {
+      expect(mobile).toContain(`${name}: 44px`)
+    }
+  })
+
+  it('pads admin button hit areas to 44px on touch devices without changing how buttons look', () => {
+    const coarse = /@media \(pointer: coarse\)\s*\{\s*:root\[data-app='admin'\]\s*\{([^}]+)\}/.exec(read('roles.css'))?.[1]
+    expect(coarse).toContain('--hit-min: 44px')
+    const button = readFileSync(new URL('../src/ui/Button.module.css', import.meta.url), 'utf8')
+    expect(button).toMatch(/\.button::before\s*\{[^}]*height: max\(100%, var\(--hit-min\)\)/)
+  })
+
   it.each(ROLE_TOKENS.map((t) => [t.name, t] as const))('%s', (name, token) => {
     expect(portal.get(name)).toBe(token.portal)
     expect(admin.get(name)).toBe(token.admin)
@@ -130,14 +171,5 @@ describe('stylesheets stay self-contained', () => {
     expect(urls.length).toBe(4)
     for (const url of urls) expect(existsSync(new URL(url, stylesDir)), url).toBe(true)
     expect(existsSync(new URL('fonts/OFL.txt', stylesDir))).toBe(true)
-  })
-
-  // 门户展示字体：Courier Prime 4 个文件 + Noto Serif SC 900 的 101 片（档位名是任意中文，只能按 unicode-range 分片）
-  it('every display @font-face source is a bundled file', () => {
-    const urls = [...read('display-fonts.css').matchAll(/url\('([^']+)'\)/g)].map((m) => m[1]!)
-    expect(urls.length).toBe(105)
-    for (const url of urls) expect(existsSync(new URL(url, stylesDir)), url).toBe(true)
-    expect(existsSync(new URL('fonts/OFL-courier-prime.txt', stylesDir))).toBe(true)
-    expect(existsSync(new URL('fonts/noto-serif-sc/OFL.txt', stylesDir))).toBe(true)
   })
 })

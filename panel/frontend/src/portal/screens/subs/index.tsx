@@ -6,16 +6,19 @@ import type { PortalScreenProps } from '../index'
 import { LoadError, Slot } from '../common/Blocks'
 import { flowCss } from '../common/Flow'
 import { useHoldings } from '../common/holdings'
+import { useReportLinkCopied } from '../common/subscriptions'
 import { LinkBox } from '../common/LinkBox'
 import { ResultView } from '../common/Result'
 import { UpdateHelpLink } from '../common/UpdateHelp'
 import { ChangePick } from './ChangePick'
 import { Detail } from './Detail'
 import { NewPick } from './NewPick'
+import { NodeGrants } from './NodeGrants'
 import { useSheets } from './sheets'
 import { Copy } from './Copy'
 import { TopNotes } from './TopNotes'
 import { Copies } from './Copies'
+import { AnnouncementBoard, OfficialApps, StatTiles } from './Dashboard'
 import css from './Subs.module.css'
 import { useSubDomainProbe } from './probe'
 import { Traffic } from './Traffic'
@@ -42,6 +45,7 @@ export default function Subs({ rest }: PortalScreenProps) {
 function MySubs() {
   useSubDomainProbe()
   const h = useHoldings()
+  const reportCopied = useReportLinkCopied()
   const { actions, sheets } = useSheets(h)
   const { query } = useHashLocation()
 
@@ -90,6 +94,7 @@ function MySubs() {
       <Slot name="portal.home.banner" />
       <TopNotes />
       <Slot name="portal.subscribe.notice" />
+      <AnnouncementBoard />
       {h.held.length === 0 ? (
         <Hero tone="empty">
           <Eyebrow>{h.site}</Eyebrow>
@@ -127,12 +132,17 @@ function MySubs() {
               link={h.linkOf(sub.id)}
               site={h.site}
               actions={actions}
+              onCopied={(s) => reportCopied(s.id)}
               hidden={multi && sub.id !== selected}
               tabId={multi ? `tab-${sub.id}` : undefined}
             />
           ))}
         </>
       )}
+      <NodeGrants h={h} />
+      {/* 仪表盘区块（11-09 借 ez-theme）：四格按当前看着的那一份算；官方 App 后台没填就不画 */}
+      <StatTiles sub={h.held.find((s) => s.id === selected) ?? null} />
+      <OfficialApps />
       <SectionTitle as="h3" className={css.moreTitle}>更多</SectionTitle>
       <Rows>
         {h.held.length > 0 && (

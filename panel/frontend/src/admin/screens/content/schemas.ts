@@ -95,6 +95,8 @@ const themeSchema = z.object({
   code: z.string(),
   name: z.string(),
   is_builtin: z.boolean(),
+  /** 用户端界面（site_themes.skin）：classic 是现有界面，topnav 是顶栏主题，vitayr / aurora 照 Xboard 同名主题 */
+  skin: z.enum(['classic', 'topnav', 'vitayr', 'aurora']).catch('classic'),
   is_active: z.boolean(),
   tokens: z.object({ light: tokenGroup.default({}), dark: tokenGroup.default({}) }).strict(),
   branding: z.record(z.string(), z.unknown()).catch({}),
@@ -143,6 +145,15 @@ export const homeSettingsSchema = z.object({
   faq: z.array(z.object({ q: z.string(), a: z.string() })),
 })
 export type HomeSettings = z.output<typeof homeSettingsSchema>
+
+// ---------------------------------------------------------------------------
+// 客户端下载设置（GET/POST v1/settings/downloads）：按系统列出 App 的官方下载页，用户端「添加到 App」里给下载入口。
+// platform 不收窄成枚举：库里被手工改坏的行也要能在后台看见、改掉（门户用的公开接口 v1/client-downloads 已经把坏行丢了）
+// ---------------------------------------------------------------------------
+export const downloadsSettingsSchema = z.object({
+  apps: z.array(z.object({ platform: z.string(), name: z.string(), url: z.string() })),
+})
+export type DownloadsSettings = z.output<typeof downloadsSettingsSchema>
 
 // ---------------------------------------------------------------------------
 // 套餐目录子集（GET v1/plans）：知识库「限定套餐」只要名字与状态

@@ -7,17 +7,20 @@ import {
   ArrowUpRight01Icon,
   BubbleChatIcon,
   CalendarAdd01Icon,
+  Cancel01Icon,
   ChartHistogramIcon,
   ComputerIcon,
   CreditCardIcon,
   GiftIcon,
   HelpCircleIcon,
+  ImageAdd01Icon,
   Invoice01Icon,
   Key01Icon,
   Layers01Icon,
   Link01Icon,
   Logout01Icon,
   Mail01Icon,
+  Menu01Icon,
   Moon02Icon,
   Notification01Icon,
   PencilEdit01Icon,
@@ -27,12 +30,13 @@ import {
   Shield01Icon,
   ShoppingBag01Icon,
   SmartPhone01Icon,
+  Store01Icon,
   TelegramIcon,
   Tick02Icon,
   UnfoldMoreIcon,
   UserIcon,
   Wallet01Icon,
-} from '@hugeicons-pro/core-stroke-rounded'
+} from '@hugeicons/core-free-icons'
 
 /** 样稿 i-* 名字 → Hugeicons；页面用语义名取图标 */
 export const ICONS = {
@@ -67,6 +71,13 @@ export const ICONS = {
   check: Tick02Icon,
   updown: UnfoldMoreIcon,
   logout: Logout01Icon,
+  // 工单里添加图片
+  image: ImageAdd01Icon,
+  // 左侧栏外框（Vitayr / aurora）手机抽屉的开与关
+  menu: Menu01Icon,
+  close: Cancel01Icon,
+  // 分销中心
+  shop: Store01Icon,
 } as const satisfies Record<string, IconSvgElement>
 
 export type IconName = keyof typeof ICONS

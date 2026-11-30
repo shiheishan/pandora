@@ -10,12 +10,21 @@ import "github.com/gin-gonic/gin"
 type Kit struct {
 	// RequireAuth 要求已登录（本域的会话）。后台不分权限：admin 上它就是「已登录的管理员」。
 	RequireAuth gin.HandlerFunc
-	// RecentReauth 要求 15 分钟内重认证过；只用于 admin，排在 Idempotency 之前。
-	RecentReauth gin.HandlerFunc
 	// Idempotency 按 Idempotency-Key 头认领；scope 是业务作用域名。
 	Idempotency func(scope string) gin.HandlerFunc
 	// Switch 要求功能开关打开。
 	Switch func(code string) gin.HandlerFunc
+	// Guard 是防御中心对网站入口（登录、注册、找回密码等公开接口）的判定；命中且处于拦截模式时直接回拒绝，监控模式只记录。
+	// 模块里用 Site()，Guard 没装配（单测）时它是空操作。
+	Guard gin.HandlerFunc
+}
+
+// Site 返回网站入口的防御中间件；没装配时放行。
+func (k Kit) Site() gin.HandlerFunc {
+	if k.Guard != nil {
+		return k.Guard
+	}
+	return func(c *gin.Context) { c.Next() }
 }
 
 // Module 由每个业务模块的 handler 包实现；不挂某个域就留空实现。

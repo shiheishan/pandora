@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/aegispanel/aegis/internal/module/node/service"
+	"github.com/aegispanel/aegis/internal/pkg/jobs"
 	"github.com/hibiken/asynq"
 )
 
@@ -36,6 +37,30 @@ type fakeSvc struct {
 	watches  int
 	watchRet int
 	watchErr error
+
+	intelRefreshes int
+	intelErr       error
+
+	listRefreshes int
+	listsErr      error
+
+	compactRuns int
+	compactErr  error
+}
+
+func (f *fakeSvc) CompactHistory(_ context.Context) (service.CompactResult, error) {
+	f.compactRuns++
+	return service.CompactResult{MetricsThinned: 5}, f.compactErr
+}
+
+func (f *fakeSvc) RefreshIPLists(_ context.Context) (int, error) {
+	f.listRefreshes++
+	return 0, f.listsErr
+}
+
+func (f *fakeSvc) RefreshIPIntel(_ context.Context) (bool, error) {
+	f.intelRefreshes++
+	return f.intelErr == nil, f.intelErr
 }
 
 func (f *fakeSvc) PurgeRetention(_ context.Context, table string, now time.Time, batch int) (int64, error) {
@@ -98,8 +123,9 @@ func optsOf(p []asynq.Option) (queue string, retry int, unique, timeout time.Dur
 
 func TestPeriodicSchedule(t *testing.T) {
 	ps := New(&fakeSvc{}).Periodic()
-	if len(ps) != 5 {
-		t.Fatalf("periodic: got %d want 5", len(ps))
+	// 独立节点授权到期（node:grant_expire）2026-11-12 随授权迁到 subscription 的任务；节点防御的五个 2026-11-12 随防御迁到 security 的任务
+	if len(ps) != 8 {
+		t.Fatalf("periodic: got %d want 8", len(ps))
 	}
 	e := ps[0]
 	if e.Type != TypeRetention || e.Cronspec != "44 3 * * *" {
@@ -150,6 +176,58 @@ func TestPeriodicSchedule(t *testing.T) {
 	queue, retry, unique, timeout = optsOf(e.Opts)
 	if queue != "low" || retry != 0 || unique != 50*time.Second || timeout != 30*time.Second {
 		t.Fatalf("upgrade watch opts: queue=%q retry=%d unique=%v timeout=%v", queue, retry, unique, timeout)
+	}
+
+	e = ps[5]
+	if e.Type != TypeIPIntelRefresh || e.Cronspec != "@every 1h" {
+		t.Fatalf("ip intel refresh periodic = %+v", e)
+	}
+	queue, retry, unique, timeout = optsOf(e.Opts)
+	if queue != "low" || retry != 0 || unique != 50*time.Minute || timeout != 5*time.Minute {
+		t.Fatalf("ip intel refresh opts: queue=%q retry=%d unique=%v timeout=%v", queue, retry, unique, timeout)
+	}
+	if unique >= time.Hour {
+		t.Fatalf("unique %v should be < 1h", unique)
+	}
+}
+
+func TestIPIntelRefreshCallsServiceAndWrapsError(t *testing.T) {
+	fp := &fakeSvc{}
+	mod := New(fp)
+	if err := mod.ipIntelRefresh(context.Background(), asynq.NewTask(TypeIPIntelRefresh, nil)); err != nil || fp.intelRefreshes != 1 {
+		t.Fatalf("refresh: err=%v calls=%d", err, fp.intelRefreshes)
+	}
+	sentinel := errors.New("source down")
+	fp = &fakeSvc{intelErr: sentinel}
+	err := New(fp).ipIntelRefresh(context.Background(), asynq.NewTask(TypeIPIntelRefresh, nil))
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("errors.Is: %v", err)
+	}
+}
+
+func TestIPListsRefreshScheduleAndWrapsError(t *testing.T) {
+	var e *jobs.Periodic
+	ps := New(&fakeSvc{}).Periodic()
+	for i := range ps {
+		if ps[i].Type == TypeIPListsRefresh {
+			e = &ps[i]
+		}
+	}
+	if e == nil || e.Cronspec != "@every 6h" {
+		t.Fatalf("ip lists refresh periodic = %+v", e)
+	}
+	queue, retry, unique, timeout := optsOf(e.Opts)
+	if queue != "low" || retry != 0 || unique != 5*time.Hour || timeout != 5*time.Minute {
+		t.Fatalf("ip lists refresh opts: queue=%q retry=%d unique=%v timeout=%v", queue, retry, unique, timeout)
+	}
+	fp := &fakeSvc{}
+	if err := New(fp).ipListsRefresh(context.Background(), asynq.NewTask(TypeIPListsRefresh, nil)); err != nil || fp.listRefreshes != 1 {
+		t.Fatalf("refresh: err=%v calls=%d", err, fp.listRefreshes)
+	}
+	sentinel := errors.New("tor list down")
+	err := New(&fakeSvc{listsErr: sentinel}).ipListsRefresh(context.Background(), asynq.NewTask(TypeIPListsRefresh, nil))
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("errors.Is: %v", err)
 	}
 }
 
@@ -311,5 +389,35 @@ func TestUpgradeWatchErrorWrapped(t *testing.T) {
 	}
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("errors.Is: %v", err)
+	}
+}
+
+func TestCompactScheduleAndWrapsError(t *testing.T) {
+	var e *jobs.Periodic
+	ps := New(&fakeSvc{}).Periodic()
+	for i := range ps {
+		if ps[i].Type == TypeCompact {
+			e = &ps[i]
+		}
+	}
+	if e == nil || e.Cronspec != "14 4 * * *" {
+		t.Fatalf("compact periodic = %+v", e)
+	}
+	queue, retry, unique, timeout := optsOf(e.Opts)
+	if queue != "low" || retry != 0 || unique != 23*time.Hour || timeout != 10*time.Minute {
+		t.Fatalf("compact opts: queue=%q retry=%d unique=%v timeout=%v", queue, retry, unique, timeout)
+	}
+	fp := &fakeSvc{}
+	if err := New(fp).compact(context.Background(), asynq.NewTask(TypeCompact, nil)); err != nil || fp.compactRuns != 1 {
+		t.Fatalf("compact: err=%v runs=%d", err, fp.compactRuns)
+	}
+	sentinel := errors.New("db down")
+	if err := New(&fakeSvc{compactErr: sentinel}).compact(context.Background(), asynq.NewTask(TypeCompact, nil)); !errors.Is(err, sentinel) {
+		t.Fatalf("errors.Is: %v", err)
+	}
+	mux := asynq.NewServeMux()
+	New(&fakeSvc{}).Register(mux)
+	if _, pattern := mux.Handler(asynq.NewTask(TypeCompact, nil)); pattern != TypeCompact {
+		t.Fatalf("没注册到 mux：%q", pattern)
 	}
 }

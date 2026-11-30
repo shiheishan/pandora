@@ -14,18 +14,16 @@
 
 .title {
   margin: 0;
-  font-size: 24px;
+  font-size: calc(1.5rem * var(--ts-l, 1));
   font-weight: 600;
   color: var(--text);
 }
 
 .next {
-  border-radius: 22px;
-  padding: 20px 22px;
-  background:
-    radial-gradient(520px 220px at 0% 0%, var(--brand-soft), transparent 70%),
-    linear-gradient(180deg, var(--surface-2), var(--surface));
-  box-shadow: var(--lift), 0 0 0 1.5px var(--brand-line);
+  border-radius: var(--card-radius, 20px);
+  padding: 20px 20px;
+  background: var(--surface);
+  box-shadow: var(--lift);
 }
 
 .card {
@@ -37,7 +35,7 @@
 
 .label {
   margin: 18px 0 8px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   color: var(--text-2);
 }
@@ -59,7 +57,7 @@
   position: relative;
   display: block;
   padding: 0 0 0 16px;
-  font-size: 14.5px;
+  font-size: calc(0.90625rem * var(--ts-m, 1));
   line-height: 1.7;
   color: var(--text);
 }
@@ -77,14 +75,14 @@
 
 .text {
   margin: 0;
-  font-size: 14.5px;
+  font-size: calc(0.90625rem * var(--ts-m, 1));
   line-height: 1.7;
   color: var(--text);
 }
 
 .again {
   margin: 14px 0 0;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   color: var(--ok);
 }
 
@@ -92,6 +90,20 @@
   .next,
   .card {
     padding: 18px 18px;
-    border-radius: 20px;
+    border-radius: var(--card-radius, 20px);
   }
+}
+
+/* 顶栏界面：大圆角收到 16px（取自 ez-theme） */
+:global(:root[data-skin='topnav']) .next {
+  border-radius: 16px;
+}
+
+:global(:root[data-skin='topnav']) .card {
+  border-radius: 16px;
+}
+
+:global(:root[data-skin='topnav']) .next,
+:global(:root[data-skin='topnav']) .card {
+  border-radius: 16px;
 }

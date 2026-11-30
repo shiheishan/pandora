@@ -167,7 +167,7 @@ export function ComponentsDemo() {
             <div className={`num ${css.bigNumber}`}>¥128.00</div>
             <a href="#top">充值 →</a>
           </Card>
-          <Card title="节点池" extra={<Button size="xs">编辑</Button>}>
+          <Card title="权限组" extra={<Button size="xs">编辑</Button>}>
             <div className={css.muted}>香港 · 4 个节点 · 绑定 标准版、专业版</div>
           </Card>
         </div>
@@ -294,7 +294,7 @@ export function ComponentsDemo() {
       <Modal
         open={modal === 'reauth'}
         onClose={() => setModal(null)}
-        eyebrow="敏感操作 · 需要重新认证"
+        eyebrow="敏感操作"
         title="发布配置到全部节点"
         actions={
           <>

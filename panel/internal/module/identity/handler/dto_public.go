@@ -75,11 +75,6 @@ type changePasswordPublicResponse struct {
 	OK bool `json:"ok"`
 }
 
-type changePasswordAdminResponse struct {
-	OK             bool `json:"ok"`
-	Reauthenticate bool `json:"reauthenticate"`
-}
-
 // 我的邀请。
 type inviteResponse struct {
 	Code      string    `json:"code"`
@@ -124,8 +119,8 @@ type myInviteResponse struct {
 }
 
 const (
-	msgRegisterStart = "若该邮箱可用于注册，验证码已发送"
-	msgResetStart    = "若该邮箱已注册，验证码已发送"
+	msgRegisterStart = "验证码已发送"
+	msgResetStart    = "验证码已发送"
 )
 
 func rfc3339UTC(t time.Time) string { return t.UTC().Format(time.RFC3339) }

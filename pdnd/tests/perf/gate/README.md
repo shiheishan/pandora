@@ -94,11 +94,13 @@ pdnd/tests/perf/gate/gate.sh compare b0-a o1 --aa b0-b --target handshake.
 | 2 | 名单增量 `delta` | swap 一代、长连接保持 | `roster.delta_*` |
 | 3 | 空闲 `idle` | 万级长连接占用 | `idle.*` |
 | 4 | 握手 `hs-<P>` | 每协议 connrate | `handshake.<P>.*` |
-| 5 | 吞吐 `tput-<P>` / `tput1-<P>` | 多流定速 + 单流满速 | `tput.<P>.*` |
+| 5 | 吞吐 `tput-<P>` / `tput1-<P>` | 多流定速 + 单流满速；含 `vless_vision_tls13`（vless_vision 加 `--inner-tls`：内层 TLS 1.3 到 target 的 `--tls-sink`，Vision 切直通、两端裸 TCP 走 splice，是线上 HTTPS 流量的真实形态；缺省的 `vless_vision` 内层是明文 sink 协议、不直通） | `tput.<P>.*` |
 | 6 | 延迟 `lat` | direct 基线 + 每协议附加 | `lat.*` |
 | 7 | UDP `udp-<P>-<R>` | hy2、tuic 多档速率 | `udp.<P>.<R>.*` |
 | 8 | 故障 `failover` | 面板 down、节点重启、up 后恢复 | `failover.*` |
 | 9 | 收尾 | cleanup、`result.json` | — |
+
+空闲场景的 CPU 指标是 `idle.cpu_us_per_pkt`（窗口 CPU ÷ 窗口内 UDP 收包与 TCP 发段之和）。窗口前段几乎没流量、之后保活包集中到来，整窗 CPU 占比会随落进窗口的包数起伏，所以 11-14 起不再用整窗占比 `idle.cpu_pct`。旧运行目录要和新结果比，先用 `report.py --run <目录>` 重算 result.json。同一天里数字会随时段漂移，A/B 尽量交替跑。
 
 协议全集（固定端口序号，port_base 缺省 20000）：`vless_vision`、`vless_grpc`、`trojan_tcp`、`trojan_ws`、`ss`、`vmess_ws`、`hy2`、`tuic`、`anytls`。
 
@@ -126,6 +128,14 @@ pdnd/tests/perf/gate/gate.sh compare b0-a o1 --aa b0-b --target handshake.
 | `fo_down_secs` | 60 | 60 | 面板 down 时长 |
 | `udp_rmem_8m` | 0 | 0 | 见下文 |
 | `settle_secs` | 10 | 10 | 场景间静置 |
+| `hy2_hop_ports` | 0 | 不支持 | hy2 入站的跳跃端口数（从 port_base+100 连续分配）；客户端按用户下标轮流连主端口与各跳跃端口。多机的 fw-guard 不守这些端口，所以只许单机 |
+| `hy2_obfs` | 0 | 0 | 1 = hy2 开 salamander 混淆，2 = HY3 obfs2（虚构口令，两端同时开） |
+| `hy3_fec` | 0 | 0 | HY3 fec 组大小（0 不开；开了节点 `hy3_caps=fec`） |
+
+| `hy3_client` | 0 | 0 | 1 = 什么 HY3 能力都不开，但 hy2 客户端也用 HY3 参考客户端（给 HY3 开关做对照组） |
+| `pdnd_gctrace` | 0 | 0 | 1 = 节点进程设 `GODEBUG=gctrace=1`，每轮 GC 一行进 `logs/pdnd.log`（诊断 CPU / 内存来源用；基线与候选都开才可比） |
+
+`hy2_obfs=2`、`hy3_fec>0` 或 `hy3_client=1` 时 loadgen 的 hy2 客户端换成 HY3 参考客户端（`pdnd/hy3wire/client`，quic-go 直连），与 sing-quic 客户端不是同一实现：比 HY3 开关的成本时，对照组用 `hy3_client=1`，不要拿 sing-quic 客户端的组直接比。
 
 ## 判定
 

@@ -264,10 +264,17 @@ class RunReport:
                 (s_idle1.get("fds", 0) - base.get("fds", 0)) / opened,
             )
 
-        if w_idle is not None:
-            self.set_metric("idle.cpu_pct", w_idle["cores"] * 100.0)
+        # 按包归一：窗口前段几乎没流量、之后保活包集中到来，整窗 CPU 随落进窗口的包数
+        # 起伏（11-14 实测同一二进制差 ±15%），每包 CPU 不受这个相位影响。UDP 长连接
+        # 数收包，TCP 长连接数发出的段，两者相加。
+        if w_idle is None:
+            self.note("idle.cpu_us_per_pkt：缺窗口 idle 快照")
         else:
-            self.note("idle.cpu_pct：缺窗口 idle 快照")
+            pkts = w_idle["d"]["udp_in"] + w_idle["d"]["tcp_out_segs"]
+            if pkts > 0:
+                self.set_metric("idle.cpu_us_per_pkt", w_idle["cpu_ms"] * 1000.0 / pkts, "idle.cpu_us_per_pkt", int(pkts))
+            else:
+                self.note("idle.cpu_us_per_pkt：窗口内没有包")
 
         cms = merge_summary([h.get("connect_ms") for h in holds])
         if cms:
@@ -298,7 +305,8 @@ class RunReport:
                 self.set_metric(f"handshake.{proto}.p99", cms.get("p99"), f"handshake.{proto}.p99", cms.get("n"))
 
     def _tput(self) -> None:
-        for proto in self.protocols():
+        # vless_vision_tls13 是 orchestrate 对 vless_vision 加 --inner-tls 的变体（内层 TLS 1.3，直通 + splice），窗口名独立
+        for proto in self.protocols() + ["vless_vision_tls13"]:
             rows = self.lg(f"tput-{proto}")
             if rows:
                 mbps = sum(r.get("mbps", 0) for r in rows)

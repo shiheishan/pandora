@@ -9,6 +9,7 @@ import { useCancelOrder } from '../common/orders'
 import type { QuoteRow, RefusalInfo } from '../common/quote'
 import type { ConfirmCopy, Note, PayCopy } from './copy'
 import css from './Checkout.module.css'
+import { failureText } from '../../../core/error-ref'
 
 // ---------------------------------------------------------------------------
 // 确认页右栏账单卡（样稿 .bill）
@@ -33,6 +34,8 @@ export interface BillProps {
   refusal: RefusalInfo | null
   onRefusalCleared: () => void
   updated: boolean
+  /** 提交时所选价格刚下架：已重新报价，标「原价格已调整」 */
+  priceGone: boolean
   busy: boolean
   blocked: string | null
   onSubmit: () => void
@@ -50,6 +53,7 @@ export function Bill({
   refusal,
   onRefusalCleared,
   updated,
+  priceGone,
   busy,
   blocked,
   onSubmit,
@@ -59,6 +63,16 @@ export function Bill({
   return (
     <aside className={css.bill} aria-label="账单">
       <h2 className={css.billTitle}>账单</h2>
+      {/* 简单的单（续费、新买第一份、叠加、重置、加油包）：会发生什么一句话放账单顶部，不单独成框 */}
+      {!copy.boxed && copy.callout.length > 0 && (
+        <div className={css.what} id="what-happens">
+          {copy.callout.map((line, i) => (
+            <p key={i} className={css.line}>
+              {line}
+            </p>
+          ))}
+        </div>
+      )}
       {copy.rows.map((r, i) =>
         r.calc ? (
           <div key={i} className={css.blCalc}>
@@ -99,8 +113,14 @@ export function Bill({
         {pay.sum.strong && <b>{pay.sum.strong}</b>}
         {pay.sum.after}
         {updated && <span className={css.updated}>已更新</span>}
+        {priceGone && <span className={css.updated}>原价格已调整</span>}
       </p>
       {updated && <p className={css.dueN}>金额刚变了，已按最新的算好，再点一次就行。</p>}
+      {priceGone && (
+        <p className={css.dueN} id="price-gone-note" role="status">
+          你选的那档价格刚刚下架了，已按现在在售的价格重新算好，默认选了同样长的一档。看一眼金额，再点一次就行。
+        </p>
+      )}
       {pay.keptNote && (
         <p className={css.dueN} id="min-pay-note">
           {pay.keptNote}
@@ -123,9 +143,12 @@ export function Bill({
         </>
       )}
       {refusal && <Refusal refusal={refusal} onCleared={onRefusalCleared} />}
-      <Btn tone="hot" full className={css.submitBtn} busy={busy} disabled={blocked !== null} onClick={onSubmit} id="btn-submit">
-        {blocked ?? pay.button}
-      </Btn>
+      {/* 手机上主按钮固定在底部标签栏上方，不用滑到页尾（11-09） */}
+      <div className={css.payBar}>
+        <Btn tone="hot" full className={css.submitBtn} busy={busy} disabled={blocked !== null} onClick={onSubmit} id="btn-submit">
+          {blocked ?? pay.button}
+        </Btn>
+      </div>
       {pay.tooSmall && (
         <a className={css.walletLink} href={href('/wallet')}>
           去钱包充值（充 ¥1 就够），充完回来再点 →
@@ -228,7 +251,7 @@ export function Refusal({ refusal, onCleared }: { refusal: RefusalInfo; onCleare
                   toast('那张单已取消，没有扣钱。现在可以重新下单了')
                   onCleared()
                 },
-                (e: unknown) => toast((e instanceof Error && e.message) || '没取消成，请稍后再试', 'danger'),
+                (e: unknown) => toast(failureText(e, '没取消成，请稍后再试'), 'danger'),
               )
             }
           >

@@ -123,3 +123,58 @@ func TestSetSubscriptionExtrasFetchLimitValidation(t *testing.T) {
 	err = s.SetSubscriptionExtras(ctx, SubscriptionExtrasUpdate{FetchLimitPerHour: &big})
 	assertFieldValidation(t, err, "fetch_limit_per_hour")
 }
+
+func TestSetSubscriptionExtrasHostRewrites(t *testing.T) {
+	st := &kvStore{kv: map[string]json.RawMessage{}}
+	al := &auditLog{}
+	s := newSubscriptionExtrasService(st, al)
+	ctx := context.Background()
+
+	rules := []HostRewrite{{Find: " Old.Example.COM ", Replace: "2001:db8::1", Formats: []string{"surge", "surge", "quantumultx"}, Enabled: true, Note: " 备注 "}}
+	if err := s.SetSubscriptionExtras(ctx, SubscriptionExtrasUpdate{HostRewrites: &rules}); err != nil {
+		t.Fatalf("set: %v", err)
+	}
+	e, err := s.SubscriptionExtras(ctx)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if len(e.HostRewrites) != 1 {
+		t.Fatalf("rewrites: %+v", e.HostRewrites)
+	}
+	r := e.HostRewrites[0]
+	if r.Find != "old.example.com" || r.Replace != "2001:db8::1" || len(r.Formats) != 2 || r.Note != "备注" {
+		t.Fatalf("规范化结果: %+v", r)
+	}
+	if len(al.entries) != 1 {
+		t.Fatalf("audit count %d", len(al.entries))
+	}
+	// 原样再存一次：没有改动，不写审计
+	same := e.HostRewrites
+	if err := s.SetSubscriptionExtras(ctx, SubscriptionExtrasUpdate{HostRewrites: &same}); err != nil {
+		t.Fatalf("set same: %v", err)
+	}
+	if len(al.entries) != 1 {
+		t.Fatalf("无改动不应再写审计: %d", len(al.entries))
+	}
+}
+
+func TestNormalizeHostRewritesRejects(t *testing.T) {
+	ok := HostRewrite{Find: "a.example.com", Replace: "b.example.com", Formats: []string{"surge"}, Enabled: true}
+	cases := map[string][]HostRewrite{
+		"相同地址":  {{Find: "a.example.com", Replace: "A.example.com", Formats: []string{"surge"}}},
+		"带端口":   {{Find: "a.example.com:443", Replace: "b.example.com", Formats: []string{"surge"}}},
+		"没选客户端": {{Find: "a.example.com", Replace: "b.example.com"}},
+		"未知格式":  {{Find: "a.example.com", Replace: "b.example.com", Formats: []string{"nope"}}},
+		"启用重复":  {ok, {Find: "A.example.com", Replace: "c.example.com", Formats: []string{"surge"}, Enabled: true}},
+	}
+	for name, in := range cases {
+		if _, err := normalizeHostRewrites(in); err == nil {
+			t.Errorf("%s 应被拒绝", name)
+		}
+	}
+	// 停用的重复不算冲突
+	dup := []HostRewrite{ok, {Find: "a.example.com", Replace: "c.example.com", Formats: []string{"surge"}, Enabled: false}}
+	if _, err := normalizeHostRewrites(dup); err != nil {
+		t.Errorf("停用的重复应允许: %v", err)
+	}
+}

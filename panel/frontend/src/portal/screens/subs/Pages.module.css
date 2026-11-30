@@ -26,11 +26,9 @@
   margin: 0;
   border-radius: 16px;
   padding: 16px 18px;
-  background:
-    radial-gradient(420px 140px at 0% 0%, var(--brand-soft), transparent 80%),
-    var(--surface-2);
+  background: var(--brand-soft);
   box-shadow: inset 0 0 0 1px var(--brand-line);
-  font-size: 15px;
+  font-size: calc(0.9375rem * var(--ts-m, 1));
   line-height: 1.7;
 }
 
@@ -50,7 +48,7 @@
   align-items: center;
   gap: 16px;
   padding: 18px 20px;
-  border-radius: 18px;
+  border-radius: var(--card-radius, 18px);
   background: var(--surface);
   box-shadow: var(--lift);
 }
@@ -68,30 +66,30 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  font-size: 16px;
+  font-size: calc(1rem * var(--ts-l, 1));
   font-weight: 600;
 }
 
 .optFacts {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-2);
 }
 
 .optResult {
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   font-weight: 600;
   color: var(--brand-ink);
 }
 
 .faint {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--text-3);
 }
 
 .lead {
   margin: 0;
-  font-size: 15px;
+  font-size: calc(0.9375rem * var(--ts-m, 1));
   color: var(--text);
 }
 
@@ -103,7 +101,7 @@
 .plans {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px;
+  gap: 0 24px;
 }
 
 /* 节点与每天用量两块 */
@@ -139,12 +137,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14.5px;
+  font-size: calc(0.90625rem * var(--ts-m, 1));
   font-weight: 500;
 }
 
 .nodeProto {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--text-2);
 }
 
@@ -159,12 +157,12 @@
 
 .cardHead h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: calc(1rem * var(--ts-l, 1));
   font-weight: 600;
 }
 
 .cardHead > span {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--text-3);
 }
 
@@ -179,7 +177,7 @@
 @media (max-width: 959px) {
   .card {
     padding: 18px;
-    border-radius: 20px;
+    border-radius: var(--card-radius, 20px);
   }
 
   .opt {
@@ -194,4 +192,9 @@
   .grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* 顶栏界面：大圆角收到 16px（取自 ez-theme） */
+:global(:root[data-skin='topnav']) .card {
+  border-radius: 16px;
 }

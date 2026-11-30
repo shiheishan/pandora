@@ -10,6 +10,7 @@ import (
 	"github.com/aegispanel/aegis/internal/module/payment/model"
 	"github.com/aegispanel/aegis/internal/module/payment/provider"
 	btcpay "github.com/aegispanel/aegis/internal/module/payment/provider/btcpay"
+	coinbase "github.com/aegispanel/aegis/internal/module/payment/provider/coinbase"
 	coinpayments "github.com/aegispanel/aegis/internal/module/payment/provider/coinpayments"
 	"github.com/aegispanel/aegis/internal/module/payment/provider/epay"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -35,6 +36,7 @@ type providerRecord struct {
 	AllowPrivateHost                      bool
 	MinAmount                             decimal.Decimal
 	FeeFixed, FeePercent                  decimal.Decimal
+	NotifyDomain                          string
 	NotifyURLs                            []string // 验签可接受的回调地址，adapterFor 填
 	Creds                                 credentials
 }
@@ -88,6 +90,7 @@ func (s *Service) record(m model.Provider) (providerRecord, error) {
 		MinAmount:        m.MinAmount,
 		FeeFixed:         m.FeeFixed,
 		FeePercent:       m.FeePercent,
+		NotifyDomain:     m.NotifyDomain,
 		Creds:            creds,
 	}, nil
 }
@@ -123,6 +126,13 @@ func (s *Service) buildAdapter(p providerRecord) (provider.Provider, error) {
 			WebhookSecret:    p.Creds.WebhookSecret,
 			AllowPrivateHost: s.cfg.AllowPrivateHosts && p.AllowPrivateHost,
 		})
+	case AdapterCoinbase:
+		return coinbase.New(coinbase.Config{
+			BaseURL:          p.BaseURL,
+			APIKey:           p.Creds.Key,
+			WebhookSecret:    p.Creds.WebhookSecret,
+			AllowPrivateHost: s.cfg.AllowPrivateHosts && p.AllowPrivateHost,
+		})
 	case AdapterCoinPayments:
 		return coinpayments.New(coinpayments.Config{
 			BaseURL:          p.BaseURL,
@@ -149,7 +159,7 @@ func (s *Service) adapterFor(ctx context.Context, code string, forNew bool) (pro
 	}
 	// 只有 CoinPayments 的回调签名里带回调地址；别的渠道不多读一次设置
 	if p.Adapter == AdapterCoinPayments {
-		if p.NotifyURLs, err = s.notifyURLCandidates(ctx, p.Code); err != nil {
+		if p.NotifyURLs, err = s.notifyURLCandidates(ctx, p.Code, p.NotifyDomain); err != nil {
 			return providerRecord{}, nil, err
 		}
 	}
@@ -171,7 +181,7 @@ func providerMethods(p providerRecord) []string {
 	} else if p.DefaultMethod != "" {
 		out = []string{p.DefaultMethod}
 	}
-	return slices.DeleteFunc(out, func(m string) bool { return !slices.Contains(EpayMethods, m) })
+	return slices.DeleteFunc(out, func(m string) bool { return !ValidEpayMethod(m) })
 }
 
 func resolveMethod(p providerRecord, requested string) (string, error) {

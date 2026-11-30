@@ -59,16 +59,18 @@ type QueueFilter struct {
 	Statuses []string
 	Priority string
 	Category string
-	// AssignedTo 非 nil 时只取指派给他的
-	AssignedTo *uuid.UUID
 	// Query 非空时按工单号、标题包含匹配，或提单人在 UserIDs 里
 	Query   string
 	UserIDs []uuid.UUID
 	// OnlyBreached 只取首次响应已超时且未响应、未解决未关闭的（以 Now 为准）
 	OnlyBreached bool
-	Now          time.Time
-	Limit        int
-	Offset       int
+	// AwaitingAgent 只取未解决且等客服处理的（最后一条公开消息不是客服发的）
+	AwaitingAgent bool
+	// Recent 为真时按最后一条消息时间倒序（已解决、全部、搜索用），缺省是升级优先再按优先级、建单时间
+	Recent bool
+	Now    time.Time
+	Limit  int
+	Offset int
 }
 
 // Escalated 是 SLA 升级里被改动的一张工单。

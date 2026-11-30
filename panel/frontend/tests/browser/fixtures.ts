@@ -42,19 +42,13 @@ export async function openPortal(browser: Browser, u: User): Promise<Page> {
   return page
 }
 
-/** 后台：同样从登录页进；写操作要重新认证时自动在弹框里填口令（登录自带 15 分钟窗口，通常不出现） */
+/** 后台：同样从登录页进 */
 export async function openAdmin(browser: Browser): Promise<Page> {
   const page = await (await newContext(browser, ADM)).newPage()
   await page.goto('/')
   await page.getByLabel('邮箱').fill(ADMIN_EMAIL)
   await page.getByLabel('密码', { exact: true }).fill(ADMIN_PASSWORD)
   await submit(page, page.getByRole('button', { name: '登录', exact: true }))
-  const reauth = page.getByRole('dialog', { name: '验证身份后继续' })
-  await page.addLocatorHandler(reauth, async () => {
-    await reauth.getByLabel('当前登录密码').fill(ADMIN_PASSWORD)
-    await reauth.getByRole('button').last().click()
-    await expect(reauth).toBeHidden()
-  })
   await expect(page.getByLabel('邮箱')).toBeHidden()
   // 外框懒加载：等它挂上（地址改写成规范地址）再交给用例跳页
   await expect(page.getByRole('main')).toBeVisible()
@@ -210,7 +204,7 @@ export async function submit(page: Page, target: Locator): Promise<void> {
 /** 前提：在门户上买一份（确认页 → 付款页 → 收银台回调 → 完成页），停在我的套餐 */
 export async function buyNew(page: Page, world: World, plan: { id: string; name: string }, yuan: string): Promise<void> {
   await go(page, `/checkout?new=${plan.id}`)
-  await submit(page, page.getByRole('button', { name: `买${plan.name}，付 ¥${yuan}` }))
+  await submit(page, page.getByRole('button', { name: `购买，付 ¥${yuan}` }))
   await payByCashier(page, world, yuan)
   await expect(page.getByRole('heading', { name: '新的一份买好了' })).toBeVisible({ timeout: 20_000 })
   await backToSubs(page)

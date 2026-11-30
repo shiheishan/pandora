@@ -1,11 +1,13 @@
 import { useState, type KeyboardEvent } from 'react'
 import { ApiError } from '../../../core/api'
+import { failureText } from '../../../core/error-ref'
 import { href } from '../../../core/router'
-import { ConfirmModal, QueryView, Tag, TextArea, useToast } from '../../../ui'
+import { ConfirmModal, ImageDraftStrip, imageDropHandlers, QueryView, Tag, TextArea, useToast } from '../../../ui'
 import { Btn } from '../../kit'
 import { endsIntent, useIntentKey } from '../common/intent'
+import { ImagePickButton, MessageImages, useTicketImageDrafts } from './Attachments'
 import { useCloseTicket, useReplyTicket, useTicket, useWithdrawTicket, type TicketDetail } from './api'
-import { authorLabel, canClose, canReply, canWithdraw, messageTime, REPLY_MAX, ticketStatus } from './model'
+import { authorLabel, canClose, canWithdraw, messageTime, REPLY_MAX, ticketStatus } from './model'
 import css from './Tickets.module.css'
 
 export function TicketView({ id, category }: { id: string; category: (code: string) => string }) {
@@ -38,7 +40,7 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
       toast('感谢反馈，工单已关闭')
     } catch (e) {
       if (endsIntent(e)) closeKey.reset()
-      setError(e instanceof Error ? e.message : '关闭失败，请稍后重试')
+      setError(failureText(e, '关闭失败，请稍后重试'))
     }
     setConfirm(null)
   }
@@ -48,7 +50,7 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
       await withdraw.mutateAsync()
       toast('工单已撤回')
     } catch (e) {
-      setError(e instanceof Error ? e.message : '撤回失败，请稍后重试')
+      setError(failureText(e, '撤回失败，请稍后重试'))
     }
     setConfirm(null)
   }
@@ -96,30 +98,35 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
               <span className={css.who}>
                 {m.author_kind === 'agent' && <i aria-hidden="true">客</i>}
                 {authorLabel(m)} · {messageTime(m.created_at)}
+                {m.edited && !m.withdrawn && ' · 已编辑'}
               </span>
-              <p className={css.body}>{m.body}</p>
+              {m.withdrawn ? <p className={css.body}>客服已撤回这条消息</p> : <>
+                {m.body && <p className={css.body}>{m.body}</p>}
+                <MessageImages ticketId={ticket.id} attachments={m.attachments} />
+              </>}
             </li>
           ),
         )}
       </ol>
-      {!canReply(ticket) ? (
-        // 已关闭的三种结尾都引导新建；已撤回没有 ✓ 圆标
+      {ticket.status === 'resolved' && (
+        // 已解决的单仍可回复（回复会重新打开）；已撤回没有 ✓ 圆标
         <div className={css.thEnd}>
           {ticket.closed_reason === 'withdrawn' ? (
             <b>你撤回了这张工单</b>
           ) : ticket.closed_reason === 'auto_closed' ? (
-            <b>这张工单已自动关闭</b>
+            <b>这张工单已自动解决</b>
           ) : (
             <>
               <div className={css.ok} aria-hidden="true">
                 ✓
               </div>
-              <b>这张工单已关闭</b>
+              <b>这张工单已解决</b>
             </>
           )}
-          还有问题的话，<a className={css.endLink} href={href('/tickets/new')}>提交新工单</a>
+          还有问题，直接在下面回复即可；也可以<a className={css.endLink} href={href('/tickets/new')}>提交新工单</a>
         </div>
-      ) : ticket.reply_blocked ? (
+      )}
+      {ticket.reply_blocked ? (
         <div className={css.thWait}>
           <i aria-hidden="true" />
           已收到你的消息，请等客服回复后再继续发送。
@@ -140,8 +147,8 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
       <ConfirmModal
         open={confirm === 'close'}
         title="问题已经解决了？"
-        body="关闭后不能再回复这张工单，如有新问题请重新提交。"
-        confirmLabel="关闭工单"
+        body="标为已解决后，之后再回复这张工单会重新打开。"
+        confirmLabel="已解决"
         cancelLabel="再想想"
         onConfirm={doClose}
         onCancel={() => setConfirm(null)}
@@ -152,29 +159,34 @@ function Thread({ ticket, category }: { ticket: TicketDetail; category: string }
 
 function ReplyBox({ id, onError }: { id: string; onError: (message: string | null) => void }) {
   const reply = useReplyTicket(id)
+  const images = useTicketImageDrafts(id)
   const intentKey = useIntentKey()
   const [text, setText] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
+  // 只有图片时正文可以为空；图还在上传时不发
+  const canSend = (text.trim() !== '' || images.ids.length > 0) && !images.busy
 
   function send() {
     const body = text.trim()
-    if (!body || reply.isPending) return
+    if (!canSend || reply.isPending) return
     if ([...body].length > REPLY_MAX) return setFieldError(`最多 ${REPLY_MAX} 字`)
-    const request = { id, body }
+    // 没有图时不带 attachment_ids，意图指纹与原来一致
+    const payload = images.ids.length ? { body, attachment_ids: images.ids } : { body }
     reply.mutate(
-      { body, key: intentKey.keyFor(request) },
+      { body: payload, key: intentKey.keyFor({ id, ...payload }) },
       {
         onSuccess: () => {
           intentKey.reset()
           setText('')
+          images.clear()
           setFieldError(null)
           onError(null)
         },
         onError: (e) => {
           if (endsIntent(e)) intentKey.reset()
-          const field = e instanceof ApiError ? e.fields.body : undefined
-          if (field) setFieldError(field)
-          else onError(e.message || '发送失败，请稍后重试')
+          const fields = e instanceof ApiError ? e.fields : {}
+          if (fields.body) setFieldError(fields.body)
+          else onError(fields.attachment_ids || failureText(e, '发送失败，请稍后重试'))
         },
       },
     )
@@ -189,7 +201,9 @@ function ReplyBox({ id, onError }: { id: string; onError: (message: string | nul
   }
 
   return (
-    <div className={css.compose}>
+    <div className={css.compose} {...imageDropHandlers(images)}>
+      <ImageDraftStrip drafts={images} />
+      <ImagePickButton drafts={images} />
       <TextArea
         aria-label="补充信息"
         placeholder="补充信息…"
@@ -204,7 +218,7 @@ function ReplyBox({ id, onError }: { id: string; onError: (message: string | nul
         }}
         onKeyDown={onKeyDown}
       />
-      <Btn busy={reply.isPending} disabled={!text.trim()} onClick={send}>
+      <Btn busy={reply.isPending} disabled={!canSend} onClick={send}>
         发送
       </Btn>
     </div>

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 自助找回密码端到端（w5account，用户 2026-10-07 定）：
 #   - 没配邮件服务时入口关闭：site-config.password_reset=false，接口 403；
-#   - 配好 SMTP 后打开；第 1 步对存在与不存在的邮箱回同一句话；
+#   - 配好 SMTP 后打开；第 1 步存在的邮箱发出验证码，不存在的如实回「该邮箱未注册」（用户 2026-11-09 定）；
 #   - 验证码一次性、错了不认；重置成功后该账号的全部登录失效，旧密码进不去，新密码可以；
 #   - 留下请求与重置两条审计。
 #
@@ -41,10 +41,10 @@ sec "1. 没配邮件服务时入口关闭"
 ATOK=$(json -X POST "$ADM/v1/auth/login" -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASS\"}" | jqr "['access_token']")
 [ -n "$ATOK" ] && ok "管理员已登录" || { bad "管理员登录失败" "响应已隐藏"; exit 1; }
 AH="Authorization: Bearer $ATOK"
-# 改邮件设置要近期重新验证（RecentReauth）：换成重新验证后的令牌
-admin_reauth(){
+# 恢复邮件设置可能隔了一阵，访问令牌会过期：需要时重新登录取新令牌
+admin_login(){
   local tok
-  tok=$(json -X POST "$ADM/v1/auth/reauth" -H "$AH" -d "{\"password\":\"$ADMIN_PASS\"}" | jqr "['access_token']")
+  tok=$(json -X POST "$ADM/v1/auth/login" -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASS\"}" | jqr "['access_token']")
   [ -n "$tok" ] && AH="Authorization: Bearer $tok"
 }
 MAIL_ORIG=$(curl -s "$ADM/v1/settings/mail" -H "$AH")
@@ -58,7 +58,7 @@ import sys,json
 d=json.load(sys.stdin)
 print(json.dumps({'smtp_host':d['smtp_host'],'smtp_port':d['smtp_port'] or 465,'encryption':d['encryption'] or 'ssl',
   'smtp_username':d['smtp_username'],'smtp_password':'','from_address':d['from_address'],'from_name':d['from_name']}))")
-  admin_reauth || echo "  [WARN] 恢复邮件设置前重新验证失败"
+  admin_login || echo "  [WARN] 恢复邮件设置前重新登录失败"
   C=$(code -X POST "$ADM/v1/settings/mail" -H "$AH" -H 'Content-Type: application/json' -d "$body")
   # 恢复失败时设置停在收不到信的本机端口，后面的脚本会受影响：判整个脚本失败
   if [ "$C" = 200 ]; then echo "  邮件设置已恢复"
@@ -81,7 +81,7 @@ fi
 sec "2. 配好 SMTP 后打开（指向一个收不到信的本机端口，信只留在队列里）"
 
 trap restore_mail EXIT
-admin_reauth || { bad "管理员重新验证失败" ""; exit 1; }
+admin_login || { bad "管理员重新登录失败" ""; exit 1; }
 C=$(code -X POST "$ADM/v1/settings/mail" -H "$AH" -H 'Content-Type: application/json' \
   -d '{"smtp_host":"127.0.0.1","smtp_port":9,"encryption":"none","smtp_username":"","smtp_password":"","from_address":"noreply@example.test","from_name":"E2E"}')
 [ "$C" = 200 ] && ok "SMTP 已配置" || { bad "配置 SMTP 失败" "HTTP $C"; exit 1; }
@@ -106,12 +106,15 @@ UTOK=$(json -X POST "$PUB/v1/auth/login" -d "{\"email\":\"$UE\",\"password\":\"R
 [ -n "$UTOK" ] && ok "用户已登录（这枚令牌重置后应失效）" || { bad "登录失败" ""; exit 1; }
 
 #-------------------------------------------------------------------------------
-sec "4. 发验证码：存在与不存在的邮箱回同一句话"
+sec "4. 发验证码：存在的邮箱发出，不存在的如实提示"
 
 R1=$(json -X POST "$PUB/v1/auth/password-reset/start" -d "{\"email\":\"$UE\"}")
-R2=$(json -X POST "$PUB/v1/auth/password-reset/start" -d '{"email":"nobody-pwreset@example.test"}')
-M1=$(echo "$R1" | jqr "['message']"); M2=$(echo "$R2" | jqr "['message']")
-[ -n "$M1" ] && [ "$M1" = "$M2" ] && ok "两种邮箱的回应一致：$M1" || bad "回应不一致" "$M1 / $M2"
+M1=$(echo "$R1" | jqr "['message']")
+[ -n "$M1" ] && ok "存在的邮箱：$M1" || bad "存在的邮箱没发出验证码" "$R1"
+R2=$(json -X POST "$PUB/v1/auth/password-reset/start" -d '{"email":"nobody-pwreset@example.test"}' -w '\n%{http_code}')
+C2=$(echo "$R2" | tail -1); B2=$(echo "$R2" | sed '$d')
+[ "$C2" = 404 ] && [ "$(echo "$B2" | jqr "['error']['message']")" = "该邮箱未注册" ] \
+  && ok "不存在的邮箱：404 该邮箱未注册" || bad "不存在的邮箱回应不对" "HTTP $C2 $B2"
 DEV=$(echo "$R1" | jqr "['dev_code']")
 [[ "$DEV" =~ ^[0-9]{6}$ ]] && ok "开发模式拿到验证码" || { bad "没拿到开发验证码" ""; exit 1; }
 Q=$("$PSQL" -X -qAtc "SELECT count(*) FROM notification_deliveries

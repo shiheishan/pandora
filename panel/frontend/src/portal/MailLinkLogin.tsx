@@ -1,25 +1,29 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { z } from 'zod'
 import { isApiError, type ApiClient } from '../core/api'
+import { isChallenge, loginResultSchema, type SecondFactorChallenge } from '../core/second-factor'
 import type { TokenStore } from '../core/token'
 import { useRuntime } from '../shell/runtime'
 import { Input } from '../ui/Input'
-import { useCaptcha } from './Captcha'
-import captchaCss from './Captcha.module.css'
+import { useCaptcha } from '../ui/Captcha'
+import captchaCss from '../ui/Captcha.module.css'
 import css from './AuthPage.module.css'
 import { Btn } from './kit/Btn'
 import { Icon } from './kit/Icon'
 import { useAppearance, useSignupConfig } from './queries'
+import { failureText } from '../core/error-ref'
 
 const startSchema = z.object({ ok: z.literal(true), message: z.string() })
-const loginSchema = z.object({ access_token: z.string().min(1) })
+const loginSchema = loginResultSchema(z.object({ access_token: z.string().min(1) }))
 
-const message = (err: unknown, fallback: string) => (isApiError(err) ? err.message : fallback)
+const message = failureText
 
-/** POST v1/auth/mail-link/login：邮件里的 token 换访问令牌。 */
-export async function consumeMailLogin(api: ApiClient, tokens: TokenStore, token: string): Promise<void> {
+/** POST v1/auth/mail-link/login：邮件里的 token 换访问令牌；账号开了两步验证时不发令牌，返回第二步的凭证（用户 11-13 定）。 */
+export async function consumeMailLogin(api: ApiClient, tokens: TokenStore, token: string): Promise<SecondFactorChallenge | null> {
   const out = await api.post('v1/auth/mail-link/login', loginSchema, { auth: false, withCookies: true, body: { token } })
+  if (isChallenge(out)) return out
   tokens.set(out.access_token)
+  return null
 }
 
 /** 开了人机验证时，与找回密码第 1 步同口径：发信前先过人机验证（action 为 mail_login，与后端一致）。 */
@@ -129,7 +133,7 @@ export function MailLinkLoginForm({
       <h2 className={css.h}>登录链接已发送</h2>
       {/* 只让说明进读屏的播报区：重发按钮的倒数每秒都变，放进去会一直念 */}
       <p className={css.p} role="status">
-        如果 <b>{email.trim()}</b> 已注册，去它的收件箱找一封来自 {siteName} 的邮件，点里面的按钮登录。没收到的话看看垃圾邮件。
+        去 <b>{email.trim()}</b> 的收件箱找一封来自 {siteName} 的邮件，点里面的按钮登录。没收到的话看看垃圾邮件。
       </p>
       <form className={css.form} onSubmit={submit} noValidate>
         {cap.element}

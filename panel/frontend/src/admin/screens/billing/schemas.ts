@@ -5,11 +5,11 @@ import { z } from 'zod'
 // ---------------------------------------------------------------------------
 // 库里 5 态（00013_order.sql）
 const ORDER_STATUSES = ['pending_payment', 'paid', 'fulfilled', 'cancelled', 'expired'] as const
-// 库里 6 种（00052）
-const ORDER_KINDS = ['new', 'renewal', 'upgrade', 'topup', 'traffic_reset', 'stack'] as const
+// 库里 8 种（00052、00108、00119）
+const ORDER_KINDS = ['new', 'renewal', 'upgrade', 'topup', 'traffic_reset', 'stack', 'node', 'boost'] as const
 const INTENT_STATUSES = ['requires_action', 'succeeded', 'cancelled', 'expired'] as const
 const PAYMENT_STATUSES = ['succeeded'] as const
-const LATE_STATUSES = ['suspense', 'applied'] as const
+const LATE_STATUSES = ['suspense', 'applied', 'refunded'] as const
 const LATE_KINDS = ['released_order', 'excess_capture', 'ineligible_subscription', 'archived_plan'] as const
 export type OrderStatus = (typeof ORDER_STATUSES)[number]
 export type LateStatus = (typeof LATE_STATUSES)[number]
@@ -253,7 +253,9 @@ const providerSchema = z.object({
   accepting_new: z.boolean(),
   has_credentials: z.boolean(),
   base_url: z.string(),
-  // 编辑表单回填用的非机密配置；商户号与密钥只写不读，只有 has_credentials
+  // 编辑表单回填用的配置
+  /** 渠道单独的回调域名；空 = 沿用全局回调前缀 */
+  notify_domain: z.string(),
   submit_path: z.string(),
   api_path: z.string(),
   methods: z.array(z.string()),
@@ -264,6 +266,10 @@ const providerSchema = z.object({
   fee_fixed: count,
   fee_percent: z.string(),
   has_webhook_secret: z.boolean(),
+  // 商户号、密钥、Webhook 密钥照 Xboard 回显给管理员，编辑弹窗打开就填好（用户 2026-11-05 定）
+  merchant_id: z.string(),
+  key: z.string(),
+  webhook_secret: z.string(),
   notify_url: z.string(),
   // 今日成交金额（分）
   today: count,

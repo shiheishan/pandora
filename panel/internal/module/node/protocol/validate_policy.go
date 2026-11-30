@@ -35,12 +35,12 @@ func validateFingerprint(fields map[string]string, fingerprint string) {
 	fields["protocol_config.fingerprint"] = "uTLS 指纹只能是 " + strings.Join(utlsFingerprints, "、")
 }
 
-// validateVLESSFlow 校验流控：取值是枚举，而且只有 REALITY + tcp 能用。
+// validateVLESSFlow 校验流控：取值是枚举，而且只有 tcp 上的 TLS（REALITY 或普通 TLS）能用。
 //
 // Vision 要拿到 TLS 之下的原始 TCP 连接做拼接，xray / mihomo / sing-box 都只在
 // 裸 TCP 传输上支持它；挂在 grpc、ws、xhttp 上时客户端直接报错，订阅里的
 // 这个节点等于废了。不加密时没有 TLS 可「看穿」，流控没有意义。
-func validateVLESSFlow(fields map[string]string, flow, network, security string) {
+func validateVLESSFlow(fields map[string]string, flow, network, security string, plainTLS bool) {
 	flow = strings.TrimSpace(flow)
 	if flow == "" {
 		return
@@ -49,8 +49,9 @@ func validateVLESSFlow(fields map[string]string, flow, network, security string)
 		fields["protocol_config.flow"] = "flow 只能是 " + strings.Join(vlessFlows, " 或 ") + "，或者留空"
 		return
 	}
-	if !strings.EqualFold(strings.TrimSpace(security), "reality") || normalizedNetwork(network) != "tcp" {
-		fields["protocol_config.flow"] = "Vision 流控只能用在 REALITY + tcp 上，其它组合请留空"
+	hasTLS := strings.EqualFold(strings.TrimSpace(security), "reality") || plainTLS
+	if !hasTLS || normalizedNetwork(network) != "tcp" {
+		fields["protocol_config.flow"] = "Vision 流控只能用在 REALITY + tcp 或 TLS + tcp 上，其它组合请留空"
 	}
 }
 
@@ -60,11 +61,20 @@ func validateVLESSFlow(fields map[string]string, flow, network, security string)
 // 永远连不上；ws / httpupgrade 不是任何主流客户端的标准组合（Xray 服务端也
 // 不接受）。xhttp-h3 的 REALITY 是 QUIC 版，节点端标着实验、外部客户端未验证，
 // 订阅三种格式也都跳过它，存进去就是一个谁都拿不到的节点。
-var realityNetworks = []string{"tcp", "grpc", "xhttp"}
+// h2 是 Xray 文档里的标准组合，mihomo 官方客户端实测可连。
+var realityNetworks = []string{"tcp", "grpc", "h2", "xhttp"}
 
 func validateRealityNetwork(fields map[string]string, network string) {
 	if !containsString(realityNetworks, normalizedNetwork(network)) {
-		fields["protocol_config.network"] = "REALITY 只能配 tcp、grpc 或 xhttp 传输"
+		fields["protocol_config.network"] = "REALITY 只能配 tcp、grpc、h2 或 xhttp 传输"
+	}
+}
+
+// validateH2NeedsTLS：h2 传输只有加密承载才有客户端能连。Xray、sing-box、mihomo 的 h2 出站
+// 都要求 TLS（或 REALITY），不加密的 h2 节点存得进去却谁都拨不通。
+func validateH2NeedsTLS(fields map[string]string, network string, encrypted bool) {
+	if normalizedNetwork(network) == "h2" && !encrypted {
+		fields["protocol_config.network"] = "h2 传输必须启用 TLS（VLESS 也可用 REALITY）：主流客户端的 h2 出站都要求加密"
 	}
 }
 
@@ -107,8 +117,30 @@ func numericTLSValue(raw json.RawMessage) (int, bool) {
 // vmessRawTCPWarning：VMess 自带加密，裸 tcp 放行（用户 2026-10-07 定），但协议特征明显。
 const vmessRawTCPWarning = "VMess 裸 tcp 特征明显、容易被识别封锁：建议改用 VLESS REALITY，或换 ws / grpc 等传输套 CDN" //nolint:gosec // G101 误报：提示文案，不是凭据
 
-// plainTLSNotYetMessage 是 vless / vmess 选普通 TLS（tls=1）时的报错。
-const plainTLSNotYetMessage = "普通 TLS 暂未开放；现在请选 REALITY（vless），或不加密并套 CDN"
+// validateStreamTLS 校验 vless / vmess 的普通 TLS（xboard 的 tls=1，内核里 tls=true）：
+// 要有证书（自动申请，或 cert_path + key_path 成对手填）；自动申请只在开了 TLS 时有意义；
+// 节点端 VLESS 的 TLS 只在 tcp / ws / httpupgrade / grpc / mkcp 上，xhttp 与 xhttp-h3 不支持。
+// xhttp-h3 自带 QUIC 加密、证书另有检查，不在这里管。
+func validateStreamTLS(fields map[string]string, nodeType, network string, tls, acme bool, certPath, keyPath string) {
+	if !tls {
+		if acme {
+			fields["protocol_config.cert_mode"] = "自动申请证书只在启用普通 TLS 时有意义；不加密或用 REALITY 时不要选证书来源"
+		}
+		return
+	}
+	network = normalizedNetwork(network)
+	if nodeType == "vless" && (network == "xhttp" || network == "xhttp-h3") {
+		fields["protocol_config.network"] = "VLESS 的普通 TLS 不支持 xhttp 传输：请换 tcp、ws、httpupgrade、grpc、h2，或改用 REALITY"
+		return
+	}
+	certSet, keySet := strings.TrimSpace(certPath) != "", strings.TrimSpace(keyPath) != ""
+	switch {
+	case certSet != keySet:
+		fields["protocol_config.cert_path"] = "cert_path 和 key_path 必须同时提供"
+	case !acme && !certSet:
+		fields["protocol_config.cert_path"] = "启用普通 TLS 必须有证书：把证书来源选成自动申请，或提供 cert_path 和 key_path"
+	}
+}
 
 // ---------------------------------------------------------------------------
 // 地址：REALITY dest 与回落目标都只许指向公网

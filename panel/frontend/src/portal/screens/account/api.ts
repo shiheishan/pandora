@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
+import { twoFactorEnabledSchema, twoFactorOkSchema, twoFactorSetupSchema, twoFactorStatusSchema } from '../../../core/two-factor'
 import { useApi } from '../../../shell/runtime'
 import { PREF_CATEGORIES, PREF_CHANNELS, type PrefCategory, type PrefChannel } from './model'
 
@@ -7,6 +8,7 @@ const PREFIX = ['portal', 'account'] as const
 const SESSIONS_KEY = [...PREFIX, 'sessions'] as const
 const TELEGRAM_KEY = [...PREFIX, 'telegram'] as const
 const PREFS_KEY = [...PREFIX, 'preferences'] as const
+const TWO_FACTOR_KEY = [...PREFIX, 'two-factor'] as const
 
 // ---------------------------------------------------------------------------
 // 会话：Go SessionInfo，country / expires_at 是 omitempty；last_seen_at 虽是 omitempty 指针，
@@ -60,6 +62,38 @@ export const quickLoginSchema = z.object({ token: z.string().min(1), expires_at:
 export function useIssueQuickLogin() {
   const api = useApi()
   return useMutation({ mutationFn: () => api.post('v1/me/quick-login', quickLoginSchema) })
+}
+
+// ---------------------------------------------------------------------------
+// 两步验证：形状与后台共用 core/two-factor.ts；开启、关闭后重拉状态
+// ---------------------------------------------------------------------------
+export function useTwoFactor() {
+  const api = useApi()
+  return useQuery({ queryKey: TWO_FACTOR_KEY, queryFn: ({ signal }) => api.get('v1/me/two-factor', twoFactorStatusSchema, { signal }) })
+}
+
+export function useTwoFactorSetup() {
+  const api = useApi()
+  return useMutation({ mutationFn: () => api.post('v1/me/two-factor/setup', twoFactorSetupSchema) })
+}
+
+export function useEnableTwoFactor() {
+  const api = useApi()
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (code: string) => api.post('v1/me/two-factor/enable', twoFactorEnabledSchema, { body: { code } }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: TWO_FACTOR_KEY }),
+  })
+}
+
+export function useDisableTwoFactor() {
+  const api = useApi()
+  const client = useQueryClient()
+  return useMutation({
+    // 当前密码错回 422 fields.password（不是 401），不必 passwordCheck
+    mutationFn: (body: { password: string; code: string }) => api.post('v1/me/two-factor/disable', twoFactorOkSchema, { body }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: TWO_FACTOR_KEY }),
+  })
 }
 
 // ---------------------------------------------------------------------------

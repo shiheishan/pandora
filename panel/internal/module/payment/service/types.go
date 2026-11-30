@@ -6,8 +6,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"time"
 
+	"github.com/aegispanel/aegis/internal/module/payment/provider"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
@@ -29,9 +31,27 @@ import (
 //     CloseArchivedOrder(orderID, settle)：Settler 重新锁订单行、释放预留与券，在释放余额冻结之前调 settle（payment 记挂账、
 //     意图标成功、转入余额；orderStatus 是订单此刻的状态，记进挂账案），再释放余额冻结、作废其余在途意图、把订单关成取消。
 //     订单已不是待付时只调 settle。
+//   - 取消或超时后才到的款转入余额之后（同一事务），payment 在保存点里调 RepurchaseLate：关单不久的新购、续费单由 Settler
+//     按原单原样新开一张、全额用余额付掉（用户 2026-11-10 定）。条件不成立回 Skipped（payment 回滚保存点，钱留在余额）；
+//     返回错误同样只回滚保存点、记日志，不让这笔入账失败。
 type Settler interface {
 	SettlePayment(ctx context.Context, in SettleInput) error
 	CloseArchivedOrder(ctx context.Context, orderID uuid.UUID, settle func(ctx context.Context, orderStatus string) error) error
+	RepurchaseLate(ctx context.Context, in LateRepurchase) (LateRepurchased, error)
+}
+
+// LateRepurchase 是一笔已转入余额的迟到款：订单取消或超时之后才到。Amount 是转入余额的金额（实收 − surcharge）。
+type LateRepurchase struct {
+	OrderID uuid.UUID
+	UserID  uuid.UUID
+	Amount  decimal.Decimal
+}
+
+// LateRepurchased 是重买的结果：Skipped 非空表示没重买（原因只进日志）；否则 OrderID、OrderNo 是新开、已开通的那张单。
+type LateRepurchased struct {
+	OrderID uuid.UUID
+	OrderNo string
+	Skipped string
 }
 
 // SettleInput 是一笔已确认、已落库的收款。
@@ -75,6 +95,8 @@ func (k CaseKind) Valid() bool {
 // NotPayableError 是 Settler 拒收一笔收款的原因；用 NotPayable 构造，用 errors.As 判断。
 type NotPayableError struct {
 	Kind CaseKind
+	// Manual 为 true 时这笔迟到付款不自动转余额，留在挂账等后台处理（目前只有「注销账号时取消的订单」：账号已注销，钱不能进它的余额）。
+	Manual bool
 	// OrderStatus 是订单此刻的状态，记进挂账案；必须是前端 ORDER_STATUSES 里的值（后台挂账列表按它校验），由 order 保证。
 	OrderStatus string
 }
@@ -89,6 +111,11 @@ func (e *NotPayableError) Is(target error) bool { return target == errOrderNotPa
 // NotPayable 构造 Settler 的拒收错误。
 func NotPayable(kind CaseKind, orderStatus string) error {
 	return &NotPayableError{Kind: kind, OrderStatus: orderStatus}
+}
+
+// NotPayableManual 同 NotPayable，但这笔迟到付款必须留给后台人工处理，不自动转余额。
+func NotPayableManual(kind CaseKind, orderStatus string) error {
+	return &NotPayableError{Kind: kind, OrderStatus: orderStatus, Manual: true}
 }
 
 // ---------------------------------------------------------------------------
@@ -111,6 +138,7 @@ type LateStatus string
 const (
 	LateSuspense LateStatus = "suspense"
 	LateApplied  LateStatus = "applied"
+	LateRefunded LateStatus = "refunded" // 渠道已原路退款（00132）
 )
 
 // ChannelStatus 是主动查单时渠道侧的支付状态。
@@ -127,11 +155,12 @@ const (
 	AdapterEpay         = "epay"
 	AdapterBTCPay       = "btcpay"
 	AdapterCoinPayments = "coinpayments"
+	AdapterCoinbase     = "coinbase"
 	AdapterOffline      = "offline"
 )
 
 // OnlineAdapters 是后台能新建、编辑的在线渠道类型。
-var OnlineAdapters = []string{AdapterEpay, AdapterBTCPay, AdapterCoinPayments}
+var OnlineAdapters = []string{AdapterEpay, AdapterBTCPay, AdapterCoinPayments, AdapterCoinbase}
 
 // OfflineProviderCode 是迁移里种下的线下收款渠道。
 const OfflineProviderCode = "offline"
@@ -139,14 +168,20 @@ const OfflineProviderCode = "offline"
 // OfflineMethod 是线下收款记在 payments.method 上的方式。
 const OfflineMethod = "offline"
 
-// EpayMethods 是易支付可用的方式（用户 2026-10-07 定：只出支付宝和微信）。
-var EpayMethods = []string{"alipay", "wxpay"}
+// ValidEpayMethod 判断易支付的「支付类型」写得对不对。类型自由填写（用户 2026-11-05 定，照 Xboard）：
+// alipay、wxpay、qqpay，或接 GMPay 这类自建 USDT 网关时的「币.链」选择器（usdt.binance、usdt.polygon）。
+// 小写字母开头，只含小写字母、数字、下划线，至多一个点号，总长至多 32；offline 是线下收款的保留值，不能当渠道方式。
+func ValidEpayMethod(m string) bool {
+	return len(m) <= 32 && m != OfflineMethod && epayMethodPattern.MatchString(m)
+}
+
+var epayMethodPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*([.][a-z0-9_]+)?$`)
 
 // ---------------------------------------------------------------------------
 // 渠道
 // ---------------------------------------------------------------------------
 
-// ProviderView 是后台渠道卡的一行。商户号与密钥只写不读，这里只有 HasCredentials。
+// ProviderView 是后台渠道卡的一行。商户号、密钥与 Webhook 密钥照 Xboard 的做法回显给管理员（用户 2026-11-05 定，不加二次认证与审计护栏）；仍然只在后台渠道接口出现，不进日志与审计快照。
 type ProviderView struct {
 	ID               uuid.UUID
 	Code             string
@@ -165,7 +200,10 @@ type ProviderView struct {
 	FeeFixed         decimal.Decimal
 	FeePercent       decimal.Decimal
 	HasWebhookSecret bool
-	NotifyURL        string // 渠道回调地址，按回调前缀设置拼好；线下渠道为空
+	// MerchantID、Key、WebhookSecret 是解封后的凭据明文，编辑弹窗打开就填好；解不开时留空，HasCredentials 仍照实。
+	MerchantID, Key, WebhookSecret string
+	NotifyDomain                   string // 渠道单独的回调域名，空 = 全局前缀
+	NotifyURL                      string // 渠道回调地址，按回调前缀设置拼好；线下渠道为空
 	// Today 是站点时区今天成功入账的金额。
 	Today decimal.Decimal
 	// SuccessRate24h 是近 24 小时进入终态的意图里成功的比例；没有样本为 nil。
@@ -189,11 +227,13 @@ type ProviderSettings struct {
 	FeeFixed *decimal.Decimal
 	// FeePercent 比例手续费（%，0–100，最多两位小数）；nil 同上。
 	FeePercent *decimal.Decimal
-	// MerchantID 与 Key 只写不读：易支付是 pid 与商户密钥，BTCPay 是 Store ID 与 API Key，CoinPayments 是 Client ID 与 Client Secret；新建必填、编辑留空表示不改。
+	// MerchantID 与 Key 只写不读：易支付是 pid 与商户密钥，BTCPay 是 Store ID 与 API Key，CoinPayments 是 Client ID 与 Client Secret，Coinbase 没有商户号（只有 Key = API Key）；新建必填、编辑留空表示不改。
 	MerchantID string
 	Key        string
-	// WebhookSecret 只写不读：BTCPay 的 Webhook 密钥；编辑留空表示不改。
+	// WebhookSecret 只写不读：BTCPay、Coinbase 的 Webhook 密钥；编辑留空表示不改。
 	WebhookSecret string
+	// NotifyDomain 是这个渠道单独的回调域名（scheme://host[:port]，不带路径）；空 = 沿用全局回调前缀。
+	NotifyDomain string
 }
 
 // CreateProviderInput 是新建渠道的入参。新建的渠道「已启用、暂停收新单」。
@@ -253,6 +293,8 @@ type IntentResult struct {
 	ExpiresAt   *time.Time
 	// Reused 为 true 表示复用了同渠道、同方式的在途意图。
 	Reused bool
+	// Display 非空表示付款信息要在页内显示（链上 USDT）；取不到时为空，用户端退回收银台地址。
+	Display *provider.Display
 }
 
 // RecordResult 是一笔收款（回调、查单补记、线下收款）的入账结果。

@@ -5,11 +5,6 @@ name: Node API (proto)
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - "proto/**"
-      - "nodeapi/**"
-      - ".github/workflows/nodeapi.yml"
   pull_request:
     paths:
       - "proto/**"

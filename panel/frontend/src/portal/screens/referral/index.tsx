@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { formatMoney } from '../../../core/format'
 import { Empty, QueryView, Segmented, Skeleton, useToast } from '../../../ui'
 import { BigNumber, Btn, Eyebrow, LinkChip, Meta, Num, Row, Rows, cx } from '../../kit'
+import { skinOf } from '../../skin'
 import { useAppearance, useCommission, useSiteConfig, type Commission } from '../../queries'
 import { LoadError } from '../common/Blocks'
 import { copyText } from '../common/clients'
 import { shortDate } from '../common/traffic'
 import { InviteCodesCard } from './InviteCodes'
+import { TopnavOverview } from './TopnavOverview'
 import { useInvite } from './api'
 import {
   commissionRecords,
@@ -25,10 +27,12 @@ import css from './Referral.module.css'
 export default function Referral() {
   const commission = useCommission()
   const summary = commission.data?.summary
+  const topnav = skinOf(useAppearance().data) === 'topnav'
   const [view, setView] = useState<'rec' | 'who'>('rec')
 
   return (
     <div className={css.page}>
+      {topnav && <TopnavOverview summary={summary} />}
       <InviteCard summary={summary} />
       <div className={css.commArea}>
         <CommissionCard />
@@ -224,7 +228,7 @@ function RecordsList() {
 
   return (
     <QueryView query={commission} rows={4} empty={
-        <Rows>
+        <Rows className={css.rec}>
           <Empty bare title="还没有佣金记录" description="好友通过你的链接注册并付费后，佣金会记在这里。" />
         </Rows>
       }>
@@ -298,7 +302,7 @@ function InviteesList() {
   const invite = useInvite()
   return (
     <QueryView query={invite} rows={3} isEmpty={(d) => d.invitees.length === 0} empty={
-        <Rows>
+        <Rows className={css.rec}>
           <Empty bare title="还没有好友通过你的链接注册" description="把邀请链接发给朋友，对方打开后注册会自动填上你的邀请码。" />
         </Rows>
       }>

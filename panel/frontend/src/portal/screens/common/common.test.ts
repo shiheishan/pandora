@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { changeHint, copyTabText, eyebrowText, expiryText, goneText, heroTraffic, isExpiredNow, leakSources, lowTip, metaLine, nextUsageText, pillText, renewText, resetRow } from './card-text'
+import { changeHint, copyTabText, eyebrowText, expiryText, goneText, heroTraffic, isExpiredNow, leakSources, lowTip, metaLine, nextUsageText, pillText, renewText, resetRow, boostRow } from './card-text'
 import { APP_UPDATE, guideApps, parseGuideDevice } from './app-update'
 import { appLink, CLIENTS, DEVICES, detectDevice, guessDeviceFromName, protocolLabel, rateLabel, shareMessage } from './clients'
 import { throttleNote } from './catalog'
 import { createPlacedOrder, recallPayable } from './intent'
-import { archivedPaidText, isPaymentLapsed, lapsedCancelLabel, payHereNote } from './PayFlow'
+import { archivedPaidText, isPaymentLapsed, lapsedCancelLabel } from './PayFlow'
 import { refusalOf } from './quote'
 import { ApiError } from '../../../core/api'
 import { orderQuerySchema, queryFailure, queryOutcome } from './order-query'
@@ -44,6 +44,7 @@ function sub(over: Partial<Subscription> = {}): Subscription {
     resets_used: 0,
     reset_limit: null,
     reset_price: null,
+    boosts: [],
     next_reset_at: null,
     renewable: live,
     stackable: false,
@@ -98,6 +99,16 @@ describe('traffic', () => {
     expect(projectUsage(tight, 5 * GIB, reset, NOW)).toEqual({ text: '按目前的速度，约 2 天后用完，比重置早。', short: true })
     expect(projectUsage({ ...s, total: null, remaining: null }, GIB, reset, NOW).short).toBe(false)
     expect(projectUsage(s, 0, reset, NOW).text).toBe('本期还没有产生用量。')
+  })
+
+  it('预测：一次性套餐没有重置日，按到期日算', () => {
+    const s = trafficSummary({ metric: 'traffic.bytes', limit: 5 * GIB, bonus_bytes: 0, consumed: 0, remaining: 5 * GIB })!
+    const expires = '2026-09-27T12:00:00Z' // 3 天后
+    expect(projectUsage(s, 20 * 1024 * 1024, null, NOW, expires)).toEqual({ text: '按目前的速度，到期前预计用到 60.0 MB，够用。', short: false })
+    const tight = trafficSummary({ metric: 'traffic.bytes', limit: 10 * GIB, bonus_bytes: 0, consumed: 4 * GIB, remaining: 6 * GIB })!
+    expect(projectUsage(tight, 3 * GIB, null, NOW, expires)).toEqual({ text: '按目前的速度，约 2 天后用完，比到期早。', short: true })
+    // 永久：没有到期日，仍按剩余量推算
+    expect(projectUsage(tight, 3 * GIB, null, NOW, null).text).toBe('按目前的速度，约 2 天后用完。')
   })
 
   it('用量柱：今天高亮、周期末前补「未到」、按时区取周期末日期', () => {
@@ -289,11 +300,24 @@ describe('subscriptions', () => {
     expect(copyTabText(card({ permanent: true }), NOW)).toBe('60G · 永久')
   })
 
+  it('流量加油包行：价签取最便宜一档，一次性、没配档位、不限流量、已到期的没有', () => {
+    const tiers = [
+      { traffic_bytes: 50 * GIB, price: 1800 },
+      { traffic_bytes: 20 * GIB, price: 800 },
+    ]
+    expect(boostRow(card(), NOW)).toBeNull()
+    expect(boostRow(card({ boosts: tiers }), NOW)).toEqual({ title: '流量加油包', sub: '本期流量不够时加一些，只在本期有效', price: '¥8 起' })
+    expect(boostRow(card({ boosts: tiers, plan_kind: 'one_time' }), NOW)).toBeNull()
+    expect(boostRow(card({ boosts: tiers, traffic_limit: null }), NOW)).toBeNull()
+  })
+
   it('疑似泄露：近 24 小时来源超过设备上限，过期的不提示', () => {
     const l = { subscription_id: 's1', url: 'u', fetch_count: 12, last_fetched_at: null, distinct_sources_24h: 7, expired: false }
-    expect(leakSources(sub({ device_limit: 2 }), l)).toBe(7)
-    expect(leakSources(sub({ device_limit: 8 }), l)).toBeNull()
-    expect(leakSources(sub({ device_limit: null }), l)).toBeNull()
+    // leakSources 按真实当前时间判过期，到期时间写远一点，别让用例随日期过期
+    const far = { current_period_end: '2099-01-01T00:00:00Z' }
+    expect(leakSources(sub({ ...far, device_limit: 2 }), l)).toBe(7)
+    expect(leakSources(sub({ ...far, device_limit: 8 }), l)).toBeNull()
+    expect(leakSources(sub({ ...far, device_limit: null }), l)).toBeNull()
     expect(leakSources(sub({ device_limit: 2, status: 'expired' }), l)).toBeNull()
   })
 })
@@ -309,6 +333,14 @@ describe('nextUsageText', () => {
       next_usage: { traffic_bytes: 200 * GIB, device_limit: 3, throttle_kbps: null },
     })
     expect(nextUsageText(s)).toBe('下期起每期 200G')
+  })
+
+  it('按月重置的套餐（流量行只有 month 行）→ 「下期起每月 200G」，有 cycle 行的仍说每期', () => {
+    const quota = (period: string) => ({ metric: 'traffic.bytes', limit: 100 * GIB, bonus_bytes: 0, consumed: 0, remaining: 100 * GIB, period, period_start: '2026-09-19T12:00:00Z', period_end: '2026-10-19T12:00:00Z' })
+    const usage = { traffic_bytes: 100 * GIB, device_limit: 3, throttle_kbps: null }
+    const next_usage = { traffic_bytes: 200 * GIB, device_limit: 3, throttle_kbps: null }
+    expect(nextUsageText(subFixture({ usage, next_usage, quotas: [quota('month')] }))).toBe('下期起每月 200G')
+    expect(nextUsageText(subFixture({ usage, next_usage, quotas: [quota('cycle'), quota('month')] }))).toBe('下期起每期 200G')
   })
 
   it('新版本不限流量（traffic_bytes null）→ 「下期起每期不限流量」', () => {
@@ -359,7 +391,11 @@ describe('clients', () => {
     const name = 'Pandora · 妈妈的 iPad'
     expect(appLink('Clash Verge', url, name)).toBe(`clash://install-config?url=${encodeURIComponent(url)}&name=${encodeURIComponent(name)}`)
     expect(appLink('Shadowrocket', url, name)).toBe(`shadowrocket://add/sub://${btoa(url)}?remark=${encodeURIComponent(name)}`)
+    expect(appLink('星拓 Nextin', url, name)).toBe(`nextin://install-config?url=${encodeURIComponent(url)}`)
     expect(appLink('sing-box', url, name)).toBe(`sing-box://import-remote-profile?url=${encodeURIComponent(url)}#${encodeURIComponent(name)}`)
+    expect(appLink('Clash Mi', url, name)).toBe(`clash://install-config?url=${encodeURIComponent(url)}&name=${encodeURIComponent(name)}`)
+    expect(appLink('Clash Mi', url, name, 'ios')).toBe(`clashmi://install-config?url=${encodeURIComponent(url)}&name=${encodeURIComponent(name)}`)
+    expect(appLink('Clash Mi', url, name, 'mac')).toBe(`clash://install-config?url=${encodeURIComponent(url)}&name=${encodeURIComponent(name)}`)
     expect(appLink('v2rayN', url, name)).toBeNull()
     expect(appLink('Quantumult X', url, name)).toBeNull()
   })
@@ -465,7 +501,8 @@ describe('在 App 里点一次更新（按 App 的帮助）', () => {
       expect([s!.where, s!.tap, s!.ok].every((x) => x.length > 0), app).toBe(true)
     }
     // 先常用的，再「其他 App」
-    expect(guideApps('ios')).toEqual(['Shadowrocket', 'Stash', 'Quantumult X', 'Loon', 'sing-box'])
+    expect(guideApps('ios')).toEqual(['Shadowrocket', 'Stash', 'Clash Mi', '星拓 Nextin', 'Quantumult X', 'Loon', 'sing-box'])
+    expect(guideApps('mac')).toEqual(['Clash Verge', 'Clash Mi', 'Hiddify', 'Stash', '星拓 Nextin', 'sing-box'])
   })
 
   it('地址里的设备：认识的照用，不认识的按这台算', () => {
@@ -476,11 +513,6 @@ describe('在 App 里点一次更新（按 App 的帮助）', () => {
 })
 
 describe('付款与建单被拒', () => {
-  it('电脑上的次按钮写清是干什么的', () => {
-    expect(payHereNote({ method: 'alipay', label: '支付宝' })).toBe('没带手机？在这台电脑上用支付宝网页付')
-    expect(payHereNote({ method: 'wxpay', label: '微信支付' })).toBe('没带手机？在这台电脑上打开微信支付付款页，按页面提示付')
-  })
-
   it('发起支付超过付款期限按码认（409 order_lapsed），同样文案的普通 409 不算', () => {
     expect(isPaymentLapsed(new ApiError({ status: 409, code: 'order_lapsed', message: '随便什么话' }))).toBe(true)
     expect(isPaymentLapsed(new ApiError({ status: 409, code: 'conflict', message: '这张订单已超过付款期限，请取消后重新下单' }))).toBe(false)

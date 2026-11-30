@@ -73,12 +73,15 @@ export const titleOf = (sub: Pick<Subscription, 'label' | 'plan_name'>) => sub.l
  * 只列和现在不同的项，几项不同用「，」连起来：「下期起每期 200 GB，5 台设备同时用，限速 50 Mbps」。
  * 一次性套餐不受新版本影响（服务端 next_usage 恒为 null），没有不同返回 null。
  */
-export function nextUsageText(sub: Pick<Subscription, 'plan_kind' | 'usage' | 'next_usage'>): string | null {
+export function nextUsageText(sub: Pick<Subscription, 'plan_kind' | 'usage' | 'next_usage' | 'quotas'>): string | null {
   const next = sub.next_usage
   if (!next || sub.plan_kind !== 'subscription') return null
   const parts: string[] = []
   if (next.traffic_bytes !== sub.usage.traffic_bytes) {
-    parts.push(next.traffic_bytes === null ? '每期不限流量' : `每期 ${gb(next.traffic_bytes)}`)
+    // 按月重置的套餐没有 cycle 流量行，主行是 month 行（00070）：下个月起每月给，说「每月」
+    const traffic = sub.quotas.filter((q) => q.metric === 'traffic.bytes')
+    const every = traffic.length > 0 && traffic.every((q) => q.period === 'month') ? '每月' : '每期'
+    parts.push(next.traffic_bytes === null ? `${every}不限流量` : `${every} ${gb(next.traffic_bytes)}`)
   }
   if (next.device_limit !== sub.usage.device_limit) {
     parts.push(next.device_limit === null ? '设备数不限' : `${next.device_limit} 台设备同时用`)
@@ -174,7 +177,7 @@ export function renewText(sub: Subscription, now: Date = new Date()): string | n
   return `续费，恢复使用 · 续到 ${day(sub.renew_until, now)}`
 }
 
-/** 订阅套餐生效中但不再续费（归档、关了续费）：到期后结束，给「换个套餐」的出路 */
+/** 订阅套餐生效中但不再续费（关了续费）：到期后结束，给「换个套餐」的出路 */
 export function noRenewNote(sub: Subscription, now: Date = new Date()): string | null {
   return sub.plan_kind === 'subscription' && !isExpiredNow(sub, now) && !sub.renewable ? '这个套餐不再续费，到期后结束，可以换个套餐。' : null
 }
@@ -201,6 +204,21 @@ export function copyTabText(sub: Subscription, now: Date = new Date()): string {
 export function changeHint(sub: Pick<Subscription, 'plan_kind' | 'permanent'>): string {
   if (sub.plan_kind === 'subscription') return '差价按剩余时间算，换之前先看报价'
   return sub.permanent ? '差价按剩余流量算，换之前先看报价' : '差价按剩余流量和天数算（取少的），换之前先看报价'
+}
+
+export interface BoostRowText {
+  title: string
+  sub: string
+  /** 价签「¥5 起」 */
+  price: string
+}
+
+/** 「流量加油包」行：只有订阅套餐、生效中、限流量、套餐配了档位的才有；价签取最便宜一档 */
+export function boostRow(sub: Subscription, now: Date = new Date()): BoostRowText | null {
+  if (sub.plan_kind !== 'subscription' || sub.boosts.length === 0 || isExpiredNow(sub, now)) return null
+  if (leftOf(sub).total === null) return null
+  const cheapest = sub.boosts.reduce((a, b) => (b.price < a.price ? b : a))
+  return { title: '流量加油包', sub: '本期流量不够时加一些，只在本期有效', price: `${moneyShort(cheapest.price)} 起` }
 }
 
 export interface ResetRowText {

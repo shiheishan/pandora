@@ -17,7 +17,7 @@ import {
   INVITE_STORAGE_KEY,
 } from './entry-links'
 import { hasServerHome, setHomeHidden, HOME_ATTR } from './home'
-import { HIDDEN_TITLE_PAGES, PAGES, SIDE_GROUPS, TAB_PAGES, WIDE_PAGES, resolvePage, sideOwner, tabLabel, tabOwner } from './pages'
+import { HIDDEN_TITLE_PAGES, PAGES, SIDE_GROUPS, TAB_PAGES, WIDE_PAGES, resolvePage, sideOwner, tabLabel, tabOwner, visibleGroup } from './pages'
 import { displayName } from './queries'
 
 describe('pages', () => {
@@ -45,13 +45,15 @@ describe('pages', () => {
     expect(resolvePage('/orders', { desktop: true }).page).toBe('orders')
   })
 
-  it('侧栏三组、底部标签栏四项（样稿 v5）', () => {
+  it('侧栏三组、底部标签栏四项（样稿 v5）；分销中心只在开放或已是分销商时显示', () => {
     expect(SIDE_GROUPS.map((g) => g.map((p) => PAGES[p]))).toEqual([
       ['我的套餐', '选购', '钱包'],
-      ['订单', '邀请返利'],
+      ['订单', '邀请返利', '分销中心'],
       ['消息', '工单支持', '帮助中心', '账号安全'],
     ])
     expect(TAB_PAGES.map(tabLabel)).toEqual(['套餐', '选购', '钱包', '我的'])
+    expect(visibleGroup(SIDE_GROUPS[1]!, false)).toEqual(['orders', 'referral'])
+    expect(visibleGroup(SIDE_GROUPS[1]!, true)).toEqual(['orders', 'referral', 'reseller'])
   })
 
   it('高亮：确认页都不亮，手机上「我的」收下其余页面', () => {
@@ -175,6 +177,29 @@ describe('pickThemeTokens', () => {
     expect(Object.fromEntries(pickThemeTokens(appearance, 'dark'))).toEqual(darkBrandTokens('#b9442b'))
     expect(pickThemeTokens({ site_name: 'Pandora', theme: null, slots: {} }, 'light')).toEqual([])
     expect(pickThemeTokens(undefined, 'dark')).toEqual([])
+  })
+
+  it('skips tokens equal to the built-in defaults under the topnav skin so its own blue shows through', () => {
+    // 默认主题把整套森林绿原样下发：顶栏界面下这些值不写成行内样式，改过的照写
+    const stock = {
+      site_name: 'Pandora',
+      theme: { skin: 'topnav' as const, tokens: { light: { '--brand': '#2c5a3f', '--bg': '#F4F5F2 ', '--text': '#111' }, dark: { '--brand': '#5cbf83', '--bg': '#000' } }, branding: {} },
+      slots: {},
+    }
+    expect(pickThemeTokens(stock, 'light')).toEqual([['--text', '#111']])
+    // 浅色品牌色没改过就不按它推导深色，深色组里改过的照写
+    expect(pickThemeTokens(stock, 'dark')).toEqual([['--bg', '#000']])
+    // classic 不受影响：默认值照写
+    const classic = { ...stock, theme: { ...stock.theme, skin: 'classic' as const } }
+    expect(pickThemeTokens(classic, 'light')).toEqual([
+      ['--brand', '#2c5a3f'],
+      ['--bg', '#F4F5F2 '],
+      ['--text', '#111'],
+    ])
+    // 顶栏下改了品牌色：浅色写进去，深色按它推导
+    const custom = { ...stock, theme: { ...stock.theme, tokens: { light: { '--brand': '#b9442b' }, dark: {} } } }
+    expect(pickThemeTokens(custom, 'light')).toEqual([['--brand', '#b9442b']])
+    expect(Object.fromEntries(pickThemeTokens(custom, 'dark'))).toEqual(darkBrandTokens('#b9442b'))
   })
 
   it('keeps stored dark tokens when light --brand is missing or invalid', () => {

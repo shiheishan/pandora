@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { darkBrandTokens } from '../../../src/styles/brand-palette.ts'
 import { COLOR_TOKENS } from '../../../src/styles/design-tokens.ts'
-import { shareActiveTheme, shareSiteName } from '../appearance-share.ts'
+import { DEFAULT_DOWNLOADS, shareActiveTheme, shareDownloads, shareSiteName, type MockDownloadApp } from '../appearance-share.ts'
 import type { Json, MockContext, MockModule, MockResult } from '../types.ts'
 
 // ---------------------------------------------------------------------------
@@ -399,18 +399,24 @@ interface MockTheme {
   name: string
   is_builtin: boolean
   is_active: boolean
+  skin: 'classic' | 'topnav' | 'vitayr' | 'aurora'
   tokens: { light: Record<string, string>; dark: Record<string, string> }
   branding: Record<string, string>
 }
 // 种子：内置「默认 · 森林绿」生效，另有一套自定义「夜海」演示切换（标语不同）
 const themes: MockTheme[] = [
-  { id: randomUUID(), code: 'paper', name: '默认 · 森林绿', is_builtin: true, is_active: true, tokens: { light: tokenGroup('light'), dark: tokenGroup('dark') }, branding: {} },
+  { id: randomUUID(), code: 'paper', name: '默认 · 森林绿', is_builtin: true, is_active: true, skin: 'classic', tokens: { light: tokenGroup('light'), dark: tokenGroup('dark') }, branding: {} },
+  { id: randomUUID(), code: 'topnav', name: '顶栏', is_builtin: true, is_active: false, skin: 'topnav', tokens: { light: { ...tokenGroup('light'), '--brand': '#2c5a3f', '--brand-hover': '#244c35', '--brand-ink': '#1f3d2b', '--brand-soft': '#dfe8e1', '--brand-tint': '#f3f7f4', '--brand-deep': '#1f3d2b', '--brand-line': '#b4c8ba', '--brand-mark': '#4cbb72', '--on-brand': '#ffffff', '--bg': '#f5f7fa', '--text': '#333333', '--text-2': '#666666', '--border': '#e8e8e8' }, dark: { ...tokenGroup('dark'), ...darkBrandTokens('#2c5a3f') } }, branding: { tagline: '高速网络服务' } },
+  // 迁移 00120：Vitayr 与 aurora 两套内置主题只定界面，颜色由各自的 skin.css 给，tokens 留空
+  { id: randomUUID(), code: 'vitayr', name: 'Vitayr', is_builtin: true, is_active: false, skin: 'vitayr', tokens: { light: {}, dark: {} }, branding: {} },
+  { id: randomUUID(), code: 'aurora', name: '极光', is_builtin: true, is_active: false, skin: 'aurora', tokens: { light: {}, dark: {} }, branding: {} },
   {
     id: randomUUID(),
     code: 'night-sea',
     name: '夜海',
     is_builtin: false,
     is_active: false,
+    skin: 'classic',
     tokens: {
       light: { ...tokenGroup('light'), '--brand': '#2b6cb9', '--brand-hover': '#235a9c', '--brand-ink': '#1d4a80', '--brand-soft': '#dfeaf7', '--brand-tint': '#f1f6fc', '--bg': '#f2f5f8' },
       dark: { ...tokenGroup('dark'), ...darkBrandTokens('#2b6cb9'), '--bg': '#0f1216' },
@@ -452,7 +458,7 @@ function checkTheme(body: Json, fields: Record<string, string>): { tokens: MockT
   }
   for (const k of Object.keys(rawBranding)) {
     if (k === 'site_name') {
-      fields['branding.site_name'] = '站点名不在主题里设置：到「内容与外观 → 主题与插槽」的站点设置里改'
+      fields['branding.site_name'] = '站点名不在主题里设置：到「系统设置 → 站点设置」里改'
     } else if (k !== 'tagline') {
       fields.branding = `不认识的品牌字段：${k}（只允许标语）`
     }
@@ -471,7 +477,7 @@ export function shareAppearance(): void {
 }
 
 async function saveTheme(ctx: MockContext): Promise<MockResult> {
-  const decoded = await decode(ctx, { code: 'string', name: 'string', create: 'boolean', tokens: 'object', branding: 'object' })
+  const decoded = await decode(ctx, { code: 'string', name: 'string', create: 'boolean', skin: 'string', tokens: 'object', branding: 'object' })
   if (!decoded.ok) return decoded.result
   const body = decoded.body
   const code = str(body.code).trim().toLowerCase()
@@ -480,13 +486,15 @@ async function saveTheme(ctx: MockContext): Promise<MockResult> {
   if (!code) fields.code = '主题标识必填'
   else if (!/^[a-z][a-z0-9_-]{1,38}$/.test(code)) fields.code = '主题标识须以小写字母开头，只含小写字母、数字、- 与 _，共 2–39 个字符'
   if (!name || runes(name) > 60) fields.name = '主题名称必填，最多 60 个字'
+  const skin = str(body.skin).trim()
+  if (skin && !['classic', 'topnav', 'vitayr', 'aurora'].includes(skin)) fields.skin = '用户端界面只能是 classic、topnav、vitayr 或 aurora'
   const { tokens, branding } = checkTheme(body, fields)
   if (Object.keys(fields).length > 0) return invalid(fields)
   const existing = themes.find((t) => t.code === code)
   if (existing?.is_builtin) return err(422, 'validation_failed', '内置主题不能直接改，请用另一个标识另存为自定义主题')
   if (existing && body.create === true) return err(409, 'conflict', '主题标识已被占用', { code: `主题标识「${code}」已被占用，换一个` })
-  if (existing) Object.assign(existing, { name, tokens, branding })
-  else themes.push({ id: randomUUID(), code, name, is_builtin: false, is_active: false, tokens, branding })
+  if (existing) Object.assign(existing, { name, tokens, branding, ...(skin ? { skin: skin as MockTheme['skin'] } : {}) })
+  else themes.push({ id: randomUUID(), code, name, is_builtin: false, is_active: false, skin: (skin || 'classic') as MockTheme['skin'], tokens, branding })
   themes.sort((a, b) => Number(b.is_builtin) - Number(a.is_builtin) || a.code.localeCompare(b.code))
   if (existing?.is_active) shareAppearance()
   return { status: 200, body: { saved: true } }
@@ -527,6 +535,25 @@ let siteAllowIndexing = false
 // 保存前的连通核对假后端发不了真请求：主机名以 .invalid 结尾的一律当「打不开本面板」，页面上能走到 422 那一支
 const SITE_URL_FALLBACK = 'https://panel.example.test'
 let siteURL = ''
+let nodeURL = ''
+// 节点通道传输优先序（照 Go settings 的 node.transport_order：三条通道的一个排列，缺省 grpc → websocket → https）
+const NODE_TRANSPORTS = ['grpc', 'websocket', 'https']
+let transportOrder = [...NODE_TRANSPORTS]
+const transportOrderProblem = (order: unknown): string | null => {
+  if (!Array.isArray(order) || order.length !== NODE_TRANSPORTS.length) return '必须把 gRPC、WebSocket、HTTPS 三条通道都排进去，各一次'
+  const seen = new Set<string>()
+  for (const raw of order) {
+    const t = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+    if (!NODE_TRANSPORTS.includes(t)) return '通道只能是 grpc、websocket、https'
+    if (seen.has(t)) return '同一条通道不能出现两次'
+    seen.add(t)
+  }
+  return null
+}
+const domainsView = () => ({
+  node: { url: nodeURL || SITE_URL_FALLBACK, stored: nodeURL, fallback: SITE_URL_FALLBACK },
+  transport_order: [...transportOrder],
+})
 const SITE_URL_FORMAT = '请填写完整的地址，如 https://panel.example.com，不带路径和查询串'
 const normalizeSiteURL = (raw: string): { url: string } | { error: string } => {
   const v = raw.trim()
@@ -572,6 +599,49 @@ const HOME_CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/
 const LINE_CONTROL = /[\u0000-\u001f\u007f-\u009f]/
 const homeBody = () => ({ enabled: homeEnabled, intro: homeIntro, faq: homeFaq.map((x) => ({ ...x })) })
 
+// 客户端下载（settings/service/downloads.go）：整份替换；规则与文案照 Go，改一边要改另一边
+let downloads: MockDownloadApp[] = DEFAULT_DOWNLOADS.map((a) => ({ ...a }))
+shareDownloads(downloads)
+const DOWNLOAD_PLATFORMS = ['ios', 'android', 'mac', 'windows']
+// eslint-disable-next-line no-control-regex
+const URL_SPACE_OR_CONTROL = /[\s\u0000-\u001f\u007f-\u009f]/
+const downloadsBody = () => ({ apps: downloads.map((a) => ({ ...a })) })
+
+function downloadUrlProblem(raw: string): string {
+  if (raw === '') return '下载地址必填'
+  if (runes(raw) > 500) return '下载地址最多 500 个字符'
+  if (URL_SPACE_OR_CONTROL.test(raw)) return '下载地址不能含空格、换行或控制字符'
+  let u: URL
+  try {
+    u = new URL(raw)
+  } catch {
+    return '下载地址格式不对，要写成 https://… 的完整网址'
+  }
+  if (u.hostname === '') return '下载地址格式不对，要写成 https://… 的完整网址'
+  if (u.protocol !== 'https:') return '下载地址要以 https:// 开头'
+  if (u.username !== '' || u.password !== '') return '下载地址不能带用户名或密码'
+  return ''
+}
+
+function validateDownloads(apps: MockDownloadApp[]): Record<string, string> {
+  const fields: Record<string, string> = {}
+  if (apps.length > 24) fields.apps = '下载地址最多 24 条'
+  const seen = new Set<string>()
+  apps.forEach((a, i) => {
+    const key = (f: string) => `apps.${i}.${f}`
+    if (!DOWNLOAD_PLATFORMS.includes(a.platform)) fields[key('platform')] = '系统要选 iPhone / iPad、安卓、Mac、Windows 之一'
+    if (a.name === '') fields[key('name')] = 'App 名称必填'
+    else if (runes(a.name) > 40) fields[key('name')] = 'App 名称最多 40 个字'
+    else if (LINE_CONTROL.test(a.name)) fields[key('name')] = 'App 名称不能包含换行或控制字符'
+    const urlMsg = downloadUrlProblem(a.url)
+    if (urlMsg) fields[key('url')] = urlMsg
+    const dup = `${a.platform}\u0000${a.name.toLowerCase()}`
+    if (a.name !== '' && seen.has(dup) && !fields[key('name')]) fields[key('name')] = '同一个系统下这个 App 已经有一条了'
+    seen.add(dup)
+  })
+  return fields
+}
+
 // ---------------------------------------------------------------------------
 // 路由
 // ---------------------------------------------------------------------------
@@ -586,15 +656,12 @@ export const content: MockModule = {
       ctx.send(200, { announcements: list.map(annJson), plans: PLANS, user_groups: GROUPS })
     },
     'POST /v1/announcements': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('announcement_save', () => saveAnn(ctx, null))
     },
     'POST /v1/announcements/:id/withdraw': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('announcement_withdraw', () => withdrawAnn(ctx, ctx.params.id!))
     },
     'POST /v1/announcements/:id': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('announcement_save', () => saveAnn(ctx, ctx.params.id!))
     },
 
@@ -616,11 +683,9 @@ export const content: MockModule = {
       ctx.send(200, { page: pageJson(row, { body: true, author: false }) })
     },
     'POST /v1/content-pages': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('content_page_version_create', () => publishPage(ctx))
     },
     'POST /v1/content-pages/:id/archive': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('content_page_archive', () => archivePage(ctx, ctx.params.id!))
     },
 
@@ -628,12 +693,10 @@ export const content: MockModule = {
       ctx.send(200, { themes })
     },
     'POST /v1/themes': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('appearance_theme_save', () => saveTheme(ctx))
     },
     // 激活与删除：reauth、无幂等（router_appearance.go）；处理器不读请求体
     'POST /v1/themes/:code/activate': (ctx) => {
-      if (!ctx.requireReauth()) return
       const target = themes.find((t) => t.code === ctx.params.code)
       if (!target) return reply(ctx, err(404, 'not_found', '主题不存在'))
       for (const t of themes) t.is_active = t === target
@@ -641,7 +704,6 @@ export const content: MockModule = {
       ctx.send(200, { activated: true })
     },
     'DELETE /v1/themes/:code': (ctx) => {
-      if (!ctx.requireReauth()) return
       const i = themes.findIndex((t) => t.code === ctx.params.code && !t.is_builtin && !t.is_active)
       if (i < 0) return reply(ctx, err(422, 'validation_failed', '删不掉：内置主题和正在生效的主题都不能删'))
       themes.splice(i, 1)
@@ -651,7 +713,6 @@ export const content: MockModule = {
       ctx.send(200, { slots: SLOT_CATALOG.map(([key, label, where]) => ({ key, label, where, content: '', enabled: false, ...savedSlots.get(key) })) })
     },
     'POST /v1/slots/:key': async (ctx) => {
-      if (!ctx.requireReauth()) return
       await ctx.idempotent('appearance_slot_save', async () => {
         const decoded = await decode(ctx, { content: 'string', enabled: 'boolean' })
         if (!decoded.ok) return decoded.result
@@ -663,6 +724,25 @@ export const content: MockModule = {
         savedSlots.set(key, { content: clean, enabled: body.enabled === true, updated_at: stamp() })
         return { status: 200, body: { saved: true, dropped } }
       })
+    },
+
+    'GET /v1/settings/domains': (ctx) => {
+      ctx.send(200, domainsView())
+    },
+    'POST /v1/settings/domains': async (ctx) => {
+      const decoded = await decode(ctx, { node_url: 'string', transport_order: 'strings' })
+      if (!decoded.ok) return reply(ctx, decoded.result)
+      const raw = typeof decoded.body.node_url === 'string' ? decoded.body.node_url.trim() : undefined
+      if (raw !== undefined) {
+        if (raw !== '' && !/^https:\/\/[a-z0-9.-]+(:\d+)?\/?$/i.test(raw)) return reply(ctx, invalid({ url: '请填写完整的地址，如 https://panel.example.com，不带路径和查询串' }))
+        nodeURL = raw.replace(/\/$/, '').toLowerCase()
+      }
+      if (decoded.body.transport_order != null) {
+        const problem = transportOrderProblem(decoded.body.transport_order)
+        if (problem) return reply(ctx, invalid({ transport_order: problem }))
+        transportOrder = strs(decoded.body.transport_order).map((t) => t.trim().toLowerCase())
+      }
+      ctx.send(200, domainsView())
     },
 
     'GET /v1/settings/site': (ctx) => {
@@ -677,7 +757,6 @@ export const content: MockModule = {
       })
     },
     'POST /v1/settings/site': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const decoded = await decode(ctx, {
         name: 'string',
         timezone: 'string',
@@ -759,7 +838,6 @@ export const content: MockModule = {
 
     'GET /v1/settings/home': (ctx) => ctx.send(200, homeBody()),
     'POST /v1/settings/home': async (ctx) => {
-      if (!ctx.requireReauth()) return
       const decoded = await decode(ctx, { enabled: 'boolean', intro: 'string', faq: 'array' })
       if (!decoded.ok) return reply(ctx, decoded.result)
       const body = decoded.body
@@ -827,6 +905,29 @@ export const content: MockModule = {
       homeIntro = nextIntro
       homeFaq = nextFaq
       ctx.send(200, homeBody())
+    },
+
+    'GET /v1/settings/downloads': (ctx) => ctx.send(200, downloadsBody()),
+    'POST /v1/settings/downloads': async (ctx) => {
+      const decoded = await decode(ctx, { apps: 'array' })
+      if (!decoded.ok) return reply(ctx, decoded.result)
+      const raw = decoded.body.apps
+      if (raw === undefined || raw === null) return reply(ctx, invalid({ apps: '请提交完整的下载地址列表（没有就给空列表）' }))
+      const next: MockDownloadApp[] = []
+      for (const item of raw as unknown[]) {
+        if (!isObject(item)) return reply(ctx, err(400, 'bad_request', '字段 "apps" 类型不正确'))
+        const unknown = Object.keys(item).find((k) => k !== 'platform' && k !== 'name' && k !== 'url')
+        if (unknown) return reply(ctx, err(400, 'bad_request', `请求体包含未知字段 "${unknown}"`))
+        if ([item.platform, item.name, item.url].some((v) => v !== undefined && typeof v !== 'string')) {
+          return reply(ctx, err(400, 'bad_request', '字段 "apps" 类型不正确'))
+        }
+        next.push({ platform: str(item.platform).trim(), name: str(item.name).trim(), url: str(item.url).trim() })
+      }
+      const fields = validateDownloads(next)
+      if (Object.keys(fields).length > 0) return reply(ctx, invalid(fields))
+      downloads = next
+      shareDownloads(downloads)
+      ctx.send(200, downloadsBody())
     },
   },
 }

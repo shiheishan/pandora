@@ -4,6 +4,7 @@ package service
 
 import (
 	"encoding/json"
+	"github.com/google/uuid"
 	"strings"
 	"testing"
 
@@ -71,7 +72,7 @@ func TestNodeCreateConflicts(t *testing.T) {
 	}
 	pool := e.pool(t, ctx, "disabled")
 	_, err = e.svc.CreateNode(ctx, NodeInput{
-		Name: e.name("bad-pool"), ServerID: &srv.ID, PoolID: &pool, NodeType: "shadowsocks",
+		Name: e.name("bad-pool"), ServerID: &srv.ID, PoolIDs: []uuid.UUID{pool}, NodeType: "shadowsocks",
 		ServerHost: "203.0.113.10", ServerPort: 22012, ProtocolConfig: json.RawMessage(invSSConfig),
 	})
 	_ = invWantCode(t, err, errs.ValidationFailed)
@@ -140,13 +141,13 @@ func TestNodePatchSecretsAndPool(t *testing.T) {
 		t.Fatal(err)
 	}
 	active, _ = e.svc.GetAdminNode(ctx, active.ID)
-	_, err = e.svc.PatchNode(ctx, active.ID, NodePatch{RowVersion: active.RowVersion, PoolID: OptionalUUID{Set: true}})
+	_, err = e.svc.PatchNode(ctx, active.ID, NodePatch{RowVersion: active.RowVersion, PoolIDs: &[]uuid.UUID{}})
 	_ = invWantCode(t, err, errs.ValidationFailed)
 	retired, err := e.svc.RetireNode(ctx, active.ID, active.RowVersion, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = e.svc.PatchNode(ctx, retired.ID, NodePatch{RowVersion: retired.RowVersion, PoolID: OptionalUUID{Set: true, Value: &pool}})
+	_, err = e.svc.PatchNode(ctx, retired.ID, NodePatch{RowVersion: retired.RowVersion, PoolIDs: &[]uuid.UUID{pool}})
 	_ = invWantCode(t, err, errs.Conflict)
 }
 
@@ -185,7 +186,7 @@ func TestNodePatchEpochOnlyWhenNeededCommitted(t *testing.T) {
 	full, _ = e.svc.GetAdminNode(ctx, n.ID)
 	c1 := e.epoch(t, ConfigEpochKey)
 	_, err = e.svc.PatchNode(ctx, n.ID, NodePatch{
-		RowVersion: full.RowVersion, PoolID: OptionalUUID{Set: true, Value: &pool},
+		RowVersion: full.RowVersion, PoolIDs: &[]uuid.UUID{pool},
 	})
 	if err != nil {
 		t.Fatal(err)

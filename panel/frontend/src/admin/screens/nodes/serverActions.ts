@@ -4,7 +4,7 @@ import { useApi } from '../../../shell/runtime'
 import { useToast } from '../../../ui'
 import { upgradeResultToast } from './infra'
 import { useFailure, useIntentKey, useInvalidateNodes } from './queries'
-import { bootstrapTokenResponse, serverDeleted, serverSchema, serverUpgradeResponse, type Server, type ServerStatus } from './schemas'
+import { bootstrapTokenResponse, okResponse, serverCutoverResponse, serverDeleted, serverSchema, serverUpgradeResponse, type Server, type ServerStatus } from './schemas'
 
 export interface InstallSecret {
   serverId: string
@@ -20,11 +20,12 @@ export function useIssueServerToken(onIssued: (secret: InstallSecret) => void) {
   const intent = useIntentKey()
   const invalidate = useInvalidateNodes()
   return useMutation({
-    mutationFn: (s: Pick<Server, 'id' | 'name'>) => api.post(`v1/servers/${s.id}/bootstrap-token`, bootstrapTokenResponse, { body: { ttl_minutes: 30 }, idempotencyKey: intent.keyFor([s.id, 'bootstrap']) }).then((r) => ({ r, s })),
+    mutationFn: (s: Pick<Server, 'id' | 'name'> & { join?: boolean }) =>
+      api.post(`v1/servers/${s.id}/bootstrap-token`, bootstrapTokenResponse, { body: { ttl_minutes: 30, ...(s.join ? { join: true } : {}) }, idempotencyKey: intent.keyFor([s.id, s.join ? 'join' : 'bootstrap']) }).then((r) => ({ r, s })),
     onSuccess: ({ r, s }) => {
       intent.reset()
       void invalidate()
-      onIssued({ serverId: s.id, title: `在 ${s.name} 上执行`, command: r.install_command, expiresAt: r.expires_at })
+      onIssued({ serverId: s.id, title: s.join ? `在要加进 ${s.name} 的新机器上执行` : `在 ${s.name} 上执行`, command: r.install_command, expiresAt: r.expires_at })
     },
     onError: (error) => fail(error, { intent }),
   })
@@ -51,7 +52,63 @@ export function useSetServerStatus(onDone?: (s: Server) => void) {
   })
 }
 
-/** 删除服务器（仅草稿或已退役；名下节点级联静默）；要 reauth，DELETE 必须带 { row_version } */
+/** 吊销服务器下的一台机器（只断这一台，别的机器照旧）；要 reauth */
+export function useRevokeInstance(onDone?: () => void) {
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const invalidate = useInvalidateNodes()
+  return useMutation({
+    mutationFn: (v: { serverId: string; instanceId: string; label: string }) =>
+      api.post(`v1/servers/${v.serverId}/instances/${v.instanceId}/revoke`, okResponse).then(() => v),
+    onSuccess: (v) => {
+      toast(`已吊销机器 ${v.label}`)
+      void invalidate()
+      onDone?.()
+    },
+    onError: (error) => {
+      fail(error)
+      if (isApiError(error, 'conflict')) void invalidate()
+    },
+  })
+}
+
+/** 原子切换所选节点的对外地址；成功只代表数据库已提交，真实客户端验收与旧机吊销仍由运维完成。 */
+export function useCutoverServer(onDone?: () => void) {
+  const api = useApi()
+  const toast = useToast()
+  const fail = useFailure()
+  const intent = useIntentKey()
+  const invalidate = useInvalidateNodes()
+  return useMutation({
+    mutationFn: (v: {
+      server: Pick<Server, 'id' | 'row_version'>
+      targetInstanceId: string
+      reason: string
+      nodes: Array<{ id: string; row_version: number; from_host: string; to_host: string }>
+    }) => api.post(`v1/servers/${v.server.id}/cutover`, serverCutoverResponse, {
+      body: {
+        row_version: v.server.row_version,
+        target_instance_id: v.targetInstanceId,
+        reason: v.reason.trim(),
+        nodes: v.nodes,
+      },
+      idempotencyKey: intent.keyFor([v.server.id, v.server.row_version, v.targetInstanceId, v.reason.trim(), v.nodes]),
+    }),
+    onSuccess: (r) => {
+      intent.reset()
+      toast(`已切换 ${r.updated} 个节点地址；请立即用真实客户端验收，验收前不要吊销旧机器`)
+      void invalidate()
+      onDone?.()
+    },
+    onError: (error) => {
+      fail(error, { intent })
+      if (isApiError(error, 'conflict')) void invalidate()
+    },
+  })
+}
+
+/** 一键删除服务器（照 Xboard）：名下节点一起处理，在役的退役、其余解绑；DELETE 必须带 { row_version }。 */
 export function useDeleteServer(onDeleted?: (s: Pick<Server, 'id' | 'name'>) => void) {
   const api = useApi()
   const toast = useToast()

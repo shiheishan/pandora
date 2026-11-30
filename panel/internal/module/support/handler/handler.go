@@ -1,4 +1,4 @@
-// Package handler 是 support 模块的 HTTP 层：门户的工单（分类、列表、详情、建单、回复、关闭、撤回）与后台的工单队列、详情、回复、指派、改状态、SLA 升级、快捷回复。
+// Package handler 是 support 模块的 HTTP 层：门户的工单（分类、列表、详情、建单、回复、关闭、撤回）与后台的工单队列、详情、回复、改状态、SLA 升级、快捷回复。
 package handler
 
 import (
@@ -23,14 +23,18 @@ type Service interface {
 	Create(ctx context.Context, in service.CreateInput) (service.Ticket, error)
 	MyTickets(ctx context.Context) ([]service.Ticket, error)
 	MyTicket(ctx context.Context, id uuid.UUID) (service.TicketDetail, error)
-	UserReply(ctx context.Context, id uuid.UUID, body string, reply service.ReplyFunc) error
+	UserReply(ctx context.Context, id uuid.UUID, body string, attachmentIDs []uuid.UUID, reply service.ReplyFunc) error
+	UploadAttachment(ctx context.Context, ticketID *uuid.UUID, raw []byte) (service.Upload, error)
+	AdminUploadAttachment(ctx context.Context, ticketID uuid.UUID, raw []byte) (service.Upload, error)
+	MyAttachment(ctx context.Context, ticketID, attID uuid.UUID, thumb bool) (service.AttachmentBlob, error)
+	AdminAttachment(ctx context.Context, ticketID, attID uuid.UUID, thumb bool) (service.AttachmentBlob, error)
 	UserClose(ctx context.Context, id uuid.UUID, reply service.ReplyFunc) error
 	Withdraw(ctx context.Context, id uuid.UUID, reason string) error
 	Queue(ctx context.Context, f service.QueueFilter) ([]service.Ticket, int64, error)
 	AdminTicket(ctx context.Context, id uuid.UUID) (service.TicketDetail, error)
-	Assignees(ctx context.Context) ([]service.Assignee, error)
 	AgentReply(ctx context.Context, in service.AgentReplyInput) error
-	Assign(ctx context.Context, in service.AssignInput) error
+	EditMessage(ctx context.Context, in service.MessageMutationInput) error
+	WithdrawMessage(ctx context.Context, in service.MessageWithdrawInput) error
 	SetStatus(ctx context.Context, in service.StatusInput) error
 	EscalateOverdue(ctx context.Context, reply func(int) (idemsvc.Response, error)) (int, error)
 	ListMacros(ctx context.Context) ([]service.Macro, error)
@@ -43,13 +47,14 @@ var _ route.Module = (*Handler)(nil)
 
 // 幂等作用域。
 const (
-	ScopeCreate     = "support_ticket_create"
-	ScopeUserReply  = "support_ticket_user_reply"
-	ScopeUserClose  = "support_ticket_user_close"
-	ScopeAgentReply = "admin_ticket_reply"
-	ScopeAssign     = "admin_ticket_assign"
-	ScopeStatus     = "admin_ticket_status"
-	ScopeEscalate   = "admin_ticket_escalate"
+	ScopeCreate          = "support_ticket_create"
+	ScopeUserReply       = "support_ticket_user_reply"
+	ScopeUserClose       = "support_ticket_user_close"
+	ScopeAgentReply      = "admin_ticket_reply"
+	ScopeMessageEdit     = "admin_ticket_message_edit"
+	ScopeMessageWithdraw = "admin_ticket_message_withdraw"
+	ScopeStatus          = "admin_ticket_status"
+	ScopeEscalate        = "admin_ticket_escalate"
 )
 
 // CreatePerHour 是门户建单按账号每小时上限。
@@ -73,16 +78,21 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	v1.POST("/support/tickets/:id/reply", k.RequireAuth, k.Idempotency(ScopeUserReply), h.userReply)
 	v1.POST("/support/tickets/:id/close", k.RequireAuth, k.Idempotency(ScopeUserClose), h.userClose)
 	v1.POST("/support/tickets/:id/withdraw", k.RequireAuth, h.withdraw)
+	v1.POST("/support/attachments", k.RequireAuth, h.limitUpload(), h.stageAttachment)
+	v1.POST("/support/tickets/:id/attachments", k.RequireAuth, h.limitUpload(), h.uploadAttachment)
+	v1.GET("/support/tickets/:id/attachments/:aid", k.RequireAuth, h.myAttachment)
 }
 
 // RegisterAdmin 注册后台路由。
 func (h *Handler) RegisterAdmin(v1 *gin.RouterGroup, k route.Kit) {
-	v1.GET("/tickets/assignees", k.RequireAuth, h.assignees)
 	v1.GET("/tickets", k.RequireAuth, h.queue)
 	v1.GET("/tickets/:id", k.RequireAuth, h.adminTicket)
+	v1.GET("/tickets/:id/attachments/:aid", k.RequireAuth, h.adminAttachment)
+	v1.POST("/tickets/:id/attachments", k.RequireAuth, h.limitUpload(), h.adminUploadAttachment)
 	v1.POST("/tickets/escalate", k.RequireAuth, k.Idempotency(ScopeEscalate), h.escalate)
 	v1.POST("/tickets/:id/reply", k.RequireAuth, k.Idempotency(ScopeAgentReply), h.agentReply)
-	v1.POST("/tickets/:id/assign", k.RequireAuth, k.Idempotency(ScopeAssign), h.assign)
+	v1.PATCH("/tickets/:id/messages/:message_id", k.RequireAuth, k.Idempotency(ScopeMessageEdit), h.editMessage)
+	v1.POST("/tickets/:id/messages/:message_id/withdraw", k.RequireAuth, k.Idempotency(ScopeMessageWithdraw), h.withdrawMessage)
 	v1.POST("/tickets/:id/status", k.RequireAuth, k.Idempotency(ScopeStatus), h.setStatus)
 	v1.GET("/ticket-macros", k.RequireAuth, h.listMacros)
 	v1.POST("/ticket-macros", k.RequireAuth, h.saveMacro)

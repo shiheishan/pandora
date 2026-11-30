@@ -5,23 +5,6 @@ name: Panel new stack
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      # 面板 Go 代码、迁移、工具、内嵌前端产物与 e2e 脚本；前端源码归 panel-smoke，部署脚本归 panel-deploy
-      - "panel/**"
-      - "!panel/frontend/**"
-      - "!panel/deploy/**"
-      - "!panel/dev/**"
-      - "!panel/**/*.md"
-      - "nodeapi/**"
-      - ".github/workflows/panel-newstack.yml"
-      - ".github/scripts/deadcode.sh"
-      - "pdnd/panel/**"
-      - "pdnd/release/nodesim/**"
-      # node_kick_e2e 跑真 pdnd：删人断线走 node 的名单 diff 与 NativeCore（kernel）的按用户踢线
-      - "pdnd/core/**"
-      - "pdnd/node/**"
-      - "pdnd/kernel/**"
   pull_request:
     paths:
       # 面板 Go 代码、迁移、工具、内嵌前端产物与 e2e 脚本；前端源码归 panel-smoke，部署脚本归 panel-deploy
@@ -68,7 +51,8 @@ jobs:
           # 配置校验要在线拉 JSON schema，偶发超时会把整个 lint 判红；配置写错 golangci-lint run 本身也会报错
           verify: false
           working-directory: panel
-          args: ./internal/pkg/... ./internal/app/... ./internal/module/... ./cmd/pandora/... ./db/...
+          # 配置里的 5m 在冷缓存时不够（11-02 实测「0 issues」后仍超时判红）；命令行参数优先于配置
+          args: --timeout=15m ./internal/pkg/... ./internal/app/... ./internal/module/... ./cmd/pandora/... ./db/...
       # 从 cmd/pandora 与 tools/ 下的各个 main 出发，只剩测试在调的函数也算死代码；误报写进 panel/.deadcode-ignore
       - name: Dead code
         working-directory: .
@@ -317,6 +301,8 @@ jobs:
       NODE_SMOKE_E2E_DISPOSABLE: YES_DELETE_FIXTURES
       EXPIRY_E2E_DISPOSABLE: YES_DELETE_FIXTURES
       NODE_KICK_E2E_DISPOSABLE: YES_DELETE_FIXTURES
+      NODE_MULTI_E2E_DISPOSABLE: YES_DELETE_FIXTURES
+      PERFSEED_E2E_DISPOSABLE: YES_DELETE_FIXTURES
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -325,6 +311,9 @@ jobs:
           cache-dependency-path: panel/go.sum
       - name: Build pandora
         run: go build -mod=readonly -o "$RUNNER_TEMP/pandora" ./cmd/pandora
+      # perfseed 冒烟（tests/perfseed_e2e.sh）用；与面板同一个模块
+      - name: Build perfseed
+        run: go build -mod=readonly -o "$RUNNER_TEMP/perfseed" ./tools/perfseed
       # 模拟器在 pdnd 模块里（用真实的节点客户端 pdnd/panel），按 pdnd 的 go.mod 构建；只编它用到的几个依赖，不开缓存
       - uses: actions/setup-go@v7
         with:
@@ -347,6 +336,7 @@ jobs:
           export ADMIN_PASS="E2e!Admin-$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
           export NODESIM="$RUNNER_TEMP/nodesim"
           export PANDORA_NATIVE="$RUNNER_TEMP/pandora-native"
+          export PERFSEED="$RUNNER_TEMP/perfseed"
           # SINGBOX 留空：脚本下载钉住版本的官方 sing-box 并核对 SHA-256
           export SERVE_LOG="$RUNNER_TEMP/serve.log"
           bin="$RUNNER_TEMP/pandora"
@@ -370,7 +360,8 @@ jobs:
           test -n "$ok" || { cat "$SERVE_LOG"; exit 1; }
 
           failed=0
-          for s in node_smoke_e2e.sh expiry_e2e.sh node_kick_e2e.sh; do
+          # perfseed_e2e 要求库里还没有订单，排第一
+          for s in perfseed_e2e.sh node_smoke_e2e.sh expiry_e2e.sh node_kick_e2e.sh node_multi_e2e.sh; do
             echo "::group::$s"
             if bash "tests/$s"; then echo "$s 通过"; else echo "::error::$s 失败"; failed=$((failed+1)); fi
             echo "::endgroup::"

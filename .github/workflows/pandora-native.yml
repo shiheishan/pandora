@@ -2,17 +2,6 @@ name: Pandora NativeCore
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - "pdnd/**"
-      - "nodeapi/**"
-      - "panel/internal/module/node/protocol/**"
-      - "panel/web/**"
-      - "panel/frontend/**"
-      - "panel/internal/pkg/webapp/**"
-      - "panel/Makefile"
-      - ".github/workflows/pandora-native.yml"
-      - ".github/scripts/deadcode.sh"
   pull_request:
     paths:
       - "pdnd/**"
@@ -36,14 +25,6 @@ defaults:
     shell: bash
 
 jobs:
-  panel-native-parity:
-    name: NativeCore and panel protocol parity
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Check capability/schema/serving parity
-        run: python3 pdnd/release/check_native_panel_parity.py
-
   panel-web-contract:
     name: Panel embedded UI contracts
     runs-on: ubuntu-latest
@@ -72,16 +53,11 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: panel/frontend/package-lock.json
-          # Pro 图标包（@hugeicons-pro）走私有源：setup-node 写 .npmrc，令牌只在装依赖的步骤经 NODE_AUTH_TOKEN 传入
-          registry-url: https://npm.collectui.pro/
-          scope: '@hugeicons-pro'
       - uses: actions/setup-go@v7
         with:
           go-version-file: panel/go.mod
           cache-dependency-path: panel/go.sum
       - name: Install locked dependencies
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.HUGEICONS_NPM_TOKEN }}
         run: npm ci
       - name: Lint
         run: npm run lint
@@ -95,8 +71,6 @@ jobs:
       # 上一步的独立构建让构建失败直接落在「Build」上，不和同步混在一起
       - name: Sync the real build into web/{admin,portal} for go:embed
         working-directory: panel
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.HUGEICONS_NPM_TOKEN }}
         run: make frontend-embed
       - name: Real build is embeddable and served at the gateway root
         working-directory: panel
@@ -214,6 +188,12 @@ jobs:
           printf '%s\n' "${report}" | tee native-self-check.json
           grep -q '"status": "ok"' <<<"${report}"
           grep -q '"capability_count": 13' <<<"${report}"
+      - name: Build info (16 DNS providers, no cloud-SDK vendors)
+        run: |
+          info="$(go run . --build-info)"
+          printf '%s\n' "${info}" | tee native-build-info.json
+          grep -q '"cloudflare"' <<<"${info}"
+          if grep -q '"route53"' <<<"${info}"; then echo "build still contains route53" >&2; exit 1; fi
       - name: Default dependency boundary
         run: |
           # 发布物与全部测试都不许链 sing-box（它在 Go 1.27 下用 go:linkname 取 x/net 的私有符号，链接失败）。
@@ -276,7 +256,7 @@ jobs:
       - name: External AnyTLS client interoperability
         # Non-race for the same reason: sing-anytls (v0.0.11 and v0.0.13)
         # races between Stream.closeLocally and Stream.Write inside the client.
-        run: go test -mod=readonly -tags interop -run 'TestAnyTLSNativeClientTCPAndUOTUDP$' -count=3 ./kernel
+        run: go test -mod=readonly -tags interop -run 'TestAnyTLS(NativeClientTCPAndUOTUDP|RealityNativeClient)$' -count=3 ./kernel
       - name: External Mihomo interoperability
         # mihomo 是用户最多的客户端：每次都用官方二进制逐协议真连 NativeCore。
         # 下载包的 SHA-256 取自 GitHub release 公布的 digest；升级时版本与哈希成对改（deps-upgrade skill），
@@ -406,6 +386,18 @@ jobs:
         run: |
           bash pdnd/release/build.sh "$RUNNER_TEMP/pandora-release" ci
           bash pdnd/release/verify.sh "$RUNNER_TEMP/pandora-release" ci
+      - name: Release binary reports its DNS providers
+        run: |
+          test "$(uname -m)" = x86_64
+          info="$("$RUNNER_TEMP/pandora-release/pandora-native-linux-amd64" --build-info)"
+          printf '%s\n' "${info}"
+          grep -q '"cloudflare"' <<<"${info}"
+          if grep -q '"route53"' <<<"${info}"; then echo "release binary still contains route53" >&2; exit 1; fi
+      - name: Binary size budget
+        # 体积预算在 pdnd/release/size-budget.env（基线与理由见 docs/pdnd-optimization.md）：新增依赖让二进制超预算就红
+        run: |
+          bash pdnd/release/check_size_budget_test.sh
+          bash pdnd/release/check_size_budget.sh "$RUNNER_TEMP/pandora-release"
       - name: Isolated staging acceptance
         run: |
           bash pdnd/release/staging-acceptance.sh \

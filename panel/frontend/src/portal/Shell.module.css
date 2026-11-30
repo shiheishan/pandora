@@ -45,7 +45,7 @@
   height: 40px;
   padding: 0 12px;
   border-radius: 11px;
-  font-size: 14.5px;
+  font-size: calc(0.90625rem * var(--ts-m, 1));
   color: var(--text-2);
   text-decoration: none;
   transition: background 0.15s, color 0.15s;
@@ -88,7 +88,7 @@
   border-radius: 99px;
   background: var(--brand-deep);
   color: var(--on-brand);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -134,7 +134,7 @@
 
 .who b {
   display: block;
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -142,12 +142,12 @@
 }
 
 .who > span {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--text-2);
 }
 
 .who > span > span {
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   color: var(--text);
 }
 
@@ -178,16 +178,21 @@
 
 .amHead b {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  font-size: 14.5px;
+  gap: 4px 6px;
+  font-size: calc(0.90625rem * var(--ts-m, 1));
   font-weight: 600;
+}
+
+.amHead b > span {
+  margin-left: 0;
 }
 
 .amHead small {
   display: block;
   margin-top: 2px;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--text-2);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -203,7 +208,7 @@
   border: 0;
   border-radius: 10px;
   background: none;
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   color: var(--text);
   text-decoration: none;
   cursor: pointer;
@@ -229,7 +234,7 @@ button.amItem:hover,
 
 .amValue {
   margin-left: auto;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
 }
 
 .amTheme {
@@ -250,7 +255,7 @@ button.amItem:hover,
   background: none;
   padding: 4px 9px;
   border-radius: 8px;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--text-2);
   cursor: pointer;
 }
@@ -293,6 +298,30 @@ button.amItem:hover,
   max-width: 1040px;
 }
 
+/* 大屏按 CSS 像素分两档（与系统缩放无关：1K 100% = 1920、2K 125% = 2048、4K 150% = 2560）：
+ * 列跟着变宽，不让内容缩在中间一小条；字号随根字号略放大（portal/scale.css） */
+@media (min-width: 1800px) {
+  .col {
+    max-width: 800px;
+  }
+
+  .wide,
+  .split {
+    max-width: 1200px;
+  }
+}
+
+@media (min-width: 2300px) {
+  .col {
+    max-width: 860px;
+  }
+
+  .wide,
+  .split {
+    max-width: 1320px;
+  }
+}
+
 @keyframes rise {
   from {
     opacity: 0;
@@ -314,7 +343,7 @@ button.amItem:hover,
 
 .title {
   margin: 0;
-  font-size: 28px;
+  font-size: calc(1.75rem * var(--ts-l, 1));
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -344,7 +373,7 @@ button.amItem:hover,
   align-items: center;
   gap: 4px;
   margin-bottom: 10px;
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   color: var(--brand);
   font-weight: 600;
 }
@@ -364,6 +393,10 @@ button.amItem:hover,
 }
 
 @media (max-width: 959px) {
+  .back {
+    min-height: 44px;
+  }
+
   .side {
     display: none;
   }
@@ -374,7 +407,7 @@ button.amItem:hover,
   }
 
   .title {
-    font-size: 24px;
+    font-size: calc(1.5rem * var(--ts-l, 1));
   }
 
   .mTop {
@@ -385,6 +418,9 @@ button.amItem:hover,
   }
 
   .mLogo {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
     color: var(--text);
     text-decoration: none;
   }
@@ -414,7 +450,9 @@ button.amItem:hover,
     align-items: center;
     gap: 3px;
     width: 72px;
-    font-size: 11.5px;
+    min-height: 44px;
+    justify-content: center;
+    font-size: 0.71875rem;
     color: var(--text-3);
     text-decoration: none;
   }

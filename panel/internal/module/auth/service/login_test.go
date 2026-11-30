@@ -8,6 +8,7 @@ import (
 	"time"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
+	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
 )
@@ -115,6 +116,25 @@ func TestLoginIAM006(t *testing.T) {
 	}
 }
 
+// 门户如实回（用户 11-09 定）：没注册说没注册、口令错说密码错误；后台入口照旧一句「邮箱或密码不正确」。
+func TestLoginPublicExplicitErrors(t *testing.T) {
+	h := newTestService(t)
+	h.Users.addUser("user@example.com", "right-pass", UserStatusActive)
+
+	_, err := h.S.Login(testCtx("203.0.113.21"), authn.AudiencePublic, "nobody@example.com", "any")
+	if e := errs.As(err); !errors.Is(err, identitysvc.ErrEmailNotRegistered) || e.Code != errs.NotFound || e.Message != "该邮箱未注册" {
+		t.Fatalf("没注册: %v", err)
+	}
+	_, err = h.S.Login(testCtx("203.0.113.22"), authn.AudiencePublic, "user@example.com", "wrong")
+	if e := errs.As(err); !errors.Is(err, identitysvc.ErrInvalidCredentials) || e.Code != errs.Unauthorized || e.Message != "密码错误" {
+		t.Fatalf("密码错: %v", err)
+	}
+	_, err = h.S.Login(testCtx("203.0.113.23"), authn.AudienceAdmin, "nobody@example.com", "any")
+	if !errors.Is(err, errInvalidCredentials) {
+		t.Fatalf("后台入口没注册仍应同一句: %v", err)
+	}
+}
+
 func TestLoginAdmin(t *testing.T) {
 	h := newTestService(t)
 	ctx := testCtx("203.0.113.7")
@@ -170,8 +190,8 @@ func TestLoginLockout(t *testing.T) {
 
 	for i := 0; i < failureThreshold; i++ {
 		_, err := h.S.Login(ctx, authn.AudiencePublic, email, "bad")
-		if !errors.Is(err, errInvalidCredentials) {
-			t.Fatalf("第 %d 次应 invalid creds: %v", i+1, err)
+		if !errors.Is(err, identitysvc.ErrInvalidCredentials) {
+			t.Fatalf("第 %d 次应「密码错误」: %v", i+1, err)
 		}
 	}
 	_, err := h.S.Login(ctx, authn.AudiencePublic, email, "good")
@@ -199,28 +219,31 @@ func TestLoginStaffPortalBlocked(t *testing.T) {
 	uid := h.Users.addUser("staff@example.com", "pass", UserStatusActive)
 	h.Store.addAdmin(uid)
 
-	// 口令是对的：不占失败名额，超过阈值次数也不会被暂停
-	for i := 0; i < failureThreshold+2; i++ {
+	// 管理账号登门户：口令对、错都按「该邮箱未注册」回（不透露是管理账号），也占失败名额，超过阈值后同样被暂停
+	for i := 0; i < failureThreshold; i++ {
 		ctx := testCtx(fmt.Sprintf("203.0.113.%d", i+10))
-		_, err := h.S.Login(ctx, authn.AudiencePublic, "staff@example.com", "pass")
-		if !errors.Is(err, ErrStaffPortalLogin) {
+		pass := "pass"
+		if i%2 == 1 {
+			pass = "wrong"
+		}
+		_, err := h.S.Login(ctx, authn.AudiencePublic, "staff@example.com", pass)
+		if !errors.Is(err, identitysvc.ErrEmailNotRegistered) || errs.As(err).Code != errs.NotFound {
 			t.Fatalf("第 %d 次: %v", i+1, err)
 		}
-		if errs.As(err).Code != errs.Forbidden {
-			t.Fatalf("应为 Forbidden")
-		}
 	}
+	// 审计里仍记 staff_portal_blocked，供运维排查
 	blocked := 0
 	for _, r := range h.Audit.events {
 		if r.ev.Action == auditsvc.ActionLoginFailed && r.ev.Data["reason"] == reasonStaffPortal {
 			blocked++
 		}
 	}
-	if blocked != failureThreshold+2 {
-		t.Fatalf("staff_portal_blocked 审计=%d want %d", blocked, failureThreshold+2)
+	if blocked != failureThreshold/2 {
+		t.Fatalf("staff_portal_blocked 审计=%d want %d", blocked, failureThreshold)
 	}
-	if n, _ := h.RDB.Get(testCtx("203.0.113.1"), failureKey(uid, "")).Int(); n != 0 {
-		t.Fatalf("后台人员登门户不应留下失败计数，得 %d", n)
+	_, err := h.S.Login(testCtx("203.0.113.99"), authn.AudiencePublic, "staff@example.com", "pass")
+	if errs.As(err).Code != errs.RateLimited {
+		t.Fatalf("超过阈值应被暂停: %v", err)
 	}
 }
 
@@ -429,13 +452,13 @@ func TestLoginDisabledPublic(t *testing.T) {
 
 	h.Redis.FastForward(failureAuditWindow + time.Second)
 
-	// 口令错 → errors.Is(err, errInvalidCredentials)
+	// 口令错 → 「密码错误」（不露出停用状态）
 	tok2, err2 := h.S.Login(testCtx("203.0.113.2"), authn.AudiencePublic, "off@example.com", "wrong-pass")
-	if !errors.Is(err2, errInvalidCredentials) {
-		t.Fatalf("口令错应 Is errInvalidCredentials, 得 %v", err2)
+	if !errors.Is(err2, identitysvc.ErrInvalidCredentials) {
+		t.Fatalf("口令错应 Is ErrInvalidCredentials, 得 %v", err2)
 	}
-	if e := errs.As(err2); e.Code != errs.Unauthorized || e.Message != "邮箱或密码不正确" {
-		t.Fatalf("code/msg=%v/%q, want unauthorized/邮箱或密码不正确", e.Code, e.Message)
+	if e := errs.As(err2); e.Code != errs.Unauthorized || e.Message != "密码错误" {
+		t.Fatalf("code/msg=%v/%q, want unauthorized/密码错误", e.Code, e.Message)
 	}
 	if tok2.AccessToken != "" {
 		t.Fatalf("不应返回 AccessToken: %+v", tok2)

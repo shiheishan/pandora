@@ -41,7 +41,7 @@ func (h *Handler) startMailLink(c *gin.Context) {
 	}
 	httpx.OK(c, mailLinkStartResponse{
 		OK:      true,
-		Message: "如果这个邮箱已注册，登录链接已发出，15 分钟内有效",
+		Message: "登录链接已发出，15 分钟内有效",
 	})
 }
 
@@ -54,6 +54,10 @@ func (h *Handler) consumeMailLink(c *gin.Context) {
 	t, err := h.svc.ConsumeMailLogin(c.Request.Context(), req.Token)
 	if err != nil {
 		httpx.Fail(c, err)
+		return
+	}
+	if t.SecondFactor != "" {
+		httpx.OK(c, secondFactorOut(t))
 		return
 	}
 	h.setRefreshCookie(c, authn.AudiencePublic, t.Refresh, t.RefreshExpires)

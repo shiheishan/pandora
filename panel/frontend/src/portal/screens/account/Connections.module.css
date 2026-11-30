@@ -1,6 +1,6 @@
 /* Telegram 卡 */
 .card {
-  border-radius: 20px;
+  border-radius: var(--card-radius, 20px);
   background: var(--surface);
   box-shadow: var(--lift);
   padding: 18px 20px 20px;
@@ -26,12 +26,12 @@
 
 .text {
   flex: 1;
-  font-size: 15px;
+  font-size: calc(0.9375rem * var(--ts-m, 1));
 }
 
 .text small {
   display: block;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-2);
   margin-top: 2px;
 }
@@ -45,7 +45,7 @@
   all: unset;
   box-sizing: border-box;
   cursor: pointer;
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   color: var(--text-2);
   padding: 8px 6px;
   transition: color 0.15s;
@@ -68,12 +68,12 @@
   margin-top: 16px;
   padding-top: 14px;
   box-shadow: 0 -1px 0 var(--border);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--text-3);
 }
 
 .group a {
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   color: var(--brand);
   font-weight: 600;
   text-decoration: none;
@@ -106,7 +106,7 @@
   display: flex;
   gap: 10px;
   padding: 0;
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   line-height: 1.55;
   color: var(--text-2);
   counter-increment: tg-how;
@@ -121,7 +121,7 @@
   border-radius: 50%;
   background: var(--brand-soft);
   color: var(--brand-ink);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -141,7 +141,7 @@
   width: 168px;
   height: 168px;
   padding: 12px;
-  border-radius: 18px;
+  border-radius: var(--card-radius, 18px);
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--border), 0 14px 30px -18px color-mix(in srgb, var(--shade) 45%, transparent);
   position: relative;
@@ -166,7 +166,7 @@
 .qrOver {
   position: absolute;
   inset: 0;
-  border-radius: 18px;
+  border-radius: var(--card-radius, 18px);
   background: color-mix(in srgb, var(--surface) 86%, transparent);
   backdrop-filter: blur(3px);
   display: flex;
@@ -191,7 +191,7 @@
   justify-content: center;
   gap: 9px;
   margin-top: 14px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--text-2);
 }
 
@@ -229,7 +229,7 @@
 
 .manual summary {
   cursor: pointer;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   color: var(--text-2);
   list-style: none;
   text-align: center;
@@ -250,7 +250,7 @@
 
 .manual p {
   margin: 12px 2px 8px;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   color: var(--text-2);
 }
 
@@ -284,7 +284,7 @@
 
 .done > b {
   display: block;
-  font-size: 19px;
+  font-size: calc(1.1875rem * var(--ts-l, 1));
   font-weight: 600;
   color: var(--text);
 }
@@ -292,7 +292,7 @@
 .done p {
   margin: 8px auto 0;
   max-width: 360px;
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   line-height: 1.6;
   color: var(--text-2);
 }
@@ -303,7 +303,7 @@
 
 /* 通知方式 */
 .pref {
-  border-radius: 20px;
+  border-radius: var(--card-radius, 20px);
   background: var(--surface);
   box-shadow: var(--lift);
   overflow: hidden;
@@ -322,21 +322,21 @@
 
 .pf b {
   display: block;
-  font-size: 15px;
+  font-size: calc(0.9375rem * var(--ts-m, 1));
   font-weight: 500;
   color: var(--text);
 }
 
 .pf small {
   display: block;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--text-2);
   margin-top: 2px;
 }
 
 .hd {
   padding: 12px 20px;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--text-3);
   background: var(--surface-2);
 }
@@ -354,13 +354,40 @@
 
 .note {
   padding: 12px 20px 14px;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--text-2);
   box-shadow: 0 -1px 0 var(--border);
   background: var(--surface-2);
 }
 
 @media (max-width: 959px) {
+  .group a,
+  .unlink,
+  .manual summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+
+  .manual summary {
+    justify-content: center;
+    width: 100%;
+  }
+
+  .pfCell > label {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .pfCell input {
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 44px;
+    height: 44px;
+  }
+
   .card {
     padding: 16px;
   }
@@ -389,4 +416,13 @@
   .hd {
     padding: 11px 16px;
   }
+}
+
+/* 顶栏界面：大圆角收到 16px（取自 ez-theme） */
+:global(:root[data-skin='topnav']) .card {
+  border-radius: 16px;
+}
+
+:global(:root[data-skin='topnav']) .pref {
+  border-radius: 16px;
 }

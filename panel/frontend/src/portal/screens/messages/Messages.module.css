@@ -23,7 +23,7 @@
   box-sizing: border-box;
   cursor: pointer;
   font: inherit;
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   font-weight: var(--fw-semibold);
   color: var(--brand);
   padding: 6px 4px;
@@ -99,14 +99,14 @@ button.nt:focus-visible {
 
 .text b {
   display: block;
-  font-size: 15px;
+  font-size: calc(0.9375rem * var(--ts-m, 1));
   font-weight: var(--fw-medium);
   color: var(--text-2);
 }
 
 .text p {
   margin: 4px 0 0;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   line-height: 1.55;
   color: var(--text-2);
   display: -webkit-box;
@@ -122,7 +122,7 @@ button.nt:focus-visible {
   align-items: flex-end;
   gap: 10px;
   flex: none;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--text-3);
 }
 
@@ -136,7 +136,7 @@ button.nt:focus-visible {
 
 /* 未读：左缘一点品牌底色、粗标题、圆点可见 */
 .nt[data-unread] {
-  background: radial-gradient(420px 120px at 0% 50%, color-mix(in srgb, var(--brand-mark) 9%, transparent), transparent 80%);
+  background: color-mix(in srgb, var(--brand-soft) 60%, transparent);
 }
 
 .nt[data-unread] .text b {
@@ -203,7 +203,7 @@ button.nt:focus-visible {
 }
 
 .an[data-pinned] {
-  background: radial-gradient(520px 160px at 0% 0%, var(--brand-soft), transparent 75%), var(--surface-2);
+  background: var(--brand-soft);
 }
 
 .anText {
@@ -212,14 +212,14 @@ button.nt:focus-visible {
 }
 
 .anText b {
-  font-size: 15.5px;
+  font-size: calc(0.96875rem * var(--ts-m, 1));
   font-weight: var(--fw-semibold);
   overflow-wrap: anywhere;
 }
 
 .anText p {
   margin: 6px 0 0;
-  font-size: 14px;
+  font-size: calc(0.875rem * var(--ts-m, 1));
   line-height: 1.65;
   color: var(--text-2);
   white-space: pre-line;
@@ -233,13 +233,16 @@ button.nt:focus-visible {
 }
 
 .date {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   color: var(--text-3);
   flex: none;
 }
 
 /* 窄屏（样稿手机样式在 959 以下） */
 @media (max-width: 959px) {
+  .readAll {
+    min-height: 44px;
+  }
   .nt,
   button.nt {
     padding: 14px 16px;
@@ -251,4 +254,9 @@ button.nt:focus-visible {
     flex-direction: column;
     gap: 6px;
   }
+}
+
+/* 空状态卡：与上面的切换条隔开，不贴在一起 */
+.emptyBox {
+  margin-top: 16px;
 }

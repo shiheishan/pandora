@@ -62,6 +62,8 @@ type stubSettler struct {
 	last       SettleInput // 最近一次 SettlePayment 入参（测试断言用）
 	// before 非空时在结算最前面调用（并发用例在这里拿订单锁）；返回错误即结算失败。
 	before func(ctx context.Context, in SettleInput) error
+	// repurchase 非空时 RepurchaseLate 调它
+	repurchase func(ctx context.Context, in LateRepurchase) (LateRepurchased, error)
 }
 
 func (s *stubSettler) SettlePayment(ctx context.Context, in SettleInput) error {
@@ -102,6 +104,17 @@ func (s *stubSettler) SettlePayment(ctx context.Context, in SettleInput) error {
 func (s *stubSettler) CloseArchivedOrder(ctx context.Context, orderID uuid.UUID, settle func(ctx context.Context, orderStatus string) error) error {
 	s.closeCalls.Add(1)
 	return settle(ctx, "")
+}
+
+// RepurchaseLate 桩：repurchase 为 nil 时一律不重买；用例可换成自己的实现（造出错、造成功）。
+func (s *stubSettler) RepurchaseLate(ctx context.Context, in LateRepurchase) (LateRepurchased, error) {
+	s.mu.Lock()
+	fn := s.repurchase
+	s.mu.Unlock()
+	if fn == nil {
+		return LateRepurchased{Skipped: "桩不重买"}, nil
+	}
+	return fn(ctx, in)
 }
 
 type env struct {

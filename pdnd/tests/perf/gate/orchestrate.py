@@ -52,6 +52,11 @@ DEFAULT_PARAMS: Dict[str, Dict[str, Any]] = {
         "udp_rmem_8m": 0,
         "settle_secs": 10,
         "port_base": 20000,
+        "hy2_hop_ports": 0,
+        "hy2_obfs": 0,
+        "hy3_fec": 0,
+        "hy3_client": 0,
+        "pdnd_gctrace": 0,
     },
     "multi": {
         "users": 5000,
@@ -76,6 +81,11 @@ DEFAULT_PARAMS: Dict[str, Dict[str, Any]] = {
         "udp_rmem_8m": 0,
         "settle_secs": 10,
         "port_base": 20000,
+        "hy2_hop_ports": 0,
+        "hy2_obfs": 0,
+        "hy3_fec": 0,
+        "hy3_client": 0,
+        "pdnd_gctrace": 0,
     },
 }
 
@@ -100,6 +110,11 @@ INT_PARAM_KEYS = frozenset(
         "udp_rmem_8m",
         "settle_secs",
         "port_base",
+        "hy2_hop_ports",
+        "hy2_obfs",
+        "hy3_fec",
+        "hy3_client",
+        "pdnd_gctrace",
     }
 )
 
@@ -208,6 +223,9 @@ def merge_params(mode: str, overrides: List[str]) -> Dict[str, Any]:
             params[k] = int(v)
         else:
             params[k] = v
+    if mode == "multi" and int(params["hy2_hop_ports"]) > 0:
+        # fw-guard 只守 port_base..port_base+8，跳跃端口会直接暴露在公网。
+        raise SystemExit("多机模式不支持 hy2_hop_ports（fw-guard 未覆盖跳跃端口）")
     return params
 
 
@@ -255,6 +273,7 @@ class Run:
             self.echo = "127.0.0.1:19000"
             self.udp_echo = "127.0.0.1:19001"
             self.sink = "127.0.0.1:19002"
+            self.tls_sink = "127.0.0.1:19003"
             self.reality_dest = "127.0.0.1:19443"
         else:
             self.node_addr = node_ip
@@ -262,6 +281,7 @@ class Run:
             self.echo = f"{load1_ip}:19000"
             self.udp_echo = f"{load1_ip}:19001"
             self.sink = f"{load1_ip}:19002"
+            self.tls_sink = f"{load1_ip}:19003"
             self.reality_dest = f"{load1_ip}:19443"
         self.started_unix: float = 0.0
         self._cidr: str = ""
@@ -454,6 +474,18 @@ class Run:
         n = len(self.loaders)
         return total // n
 
+    def pdnd_start_args(self) -> List[str]:
+        args = ["--label", self.label, "--bin", self.pdnd]
+        # 诊断用：GC 每轮一行写进 logs/pdnd.log，基线与候选都开才可比。
+        if int(self.params["pdnd_gctrace"]):
+            args += ["--gctrace", "1"]
+        return args
+
+    def hold_proto(self) -> str:
+        # vless_vision 是默认长连接协议；协议子集未启用它时，用第一个已启用协议，
+        # 否则 hold 会全部 open_fail，场景永远等不到 ready。
+        return "vless_vision" if "vless_vision" in self.protocol_list else self.protocol_list[0]
+
     def tput_mbps_per_loader(self) -> int:
         total = int(self.params["tput_mbps"])
         n = len(self.loaders)
@@ -528,6 +560,14 @@ class Run:
             protos_arg,
             "--node-cert-dir",
             f"{self.run_dir}/profile/certs",
+            "--hy2-hop-ports",
+            str(p["hy2_hop_ports"]),
+            "--hy2-obfs",
+            str(int(p["hy2_obfs"])),
+            "--hy3-fec",
+            str(int(p["hy3_fec"])),
+            "--hy3-client",
+            str(int(p["hy3_client"])),
             timeout=600.0,
         )
 
@@ -594,6 +634,8 @@ class Run:
             f"{listen_host}:19001",
             "--sink",
             f"{listen_host}:19002",
+            "--tls-sink",
+            f"{listen_host}:19003",
             "--tls-dest",
             f"{listen_host}:19443",
         )
@@ -673,7 +715,7 @@ class Run:
             )
             self.set_event("enroll_t1", time.time())
             log("  pdnd-start")
-            t_raw = self.node.remote("pdnd-start", "--label", self.label, "--bin", self.pdnd)
+            t_raw = self.node.remote("pdnd-start", *self.pdnd_start_args())
             pdnd_start = float(t_raw.decode("utf-8").strip())
             self.set_event("pdnd_start", pdnd_start)
             since_ms = str(int(pdnd_start * 1000))
@@ -751,7 +793,7 @@ class Run:
                 *self.loadgen_bin_argv(
                     "hold",
                     "--proto",
-                    "vless_vision",
+                    self.hold_proto(),
                     "--conns",
                     str(per),
                     "--ramp",
@@ -816,9 +858,15 @@ class Run:
         streams = str(self.params["tput_streams"])
         dur = f"{int(self.params['tput_secs'])}s"
         dur1 = f"{int(self.params['tput1_secs'])}s"
-        for proto in self.tput_protocols:
-            log(f"  协议 {proto}")
-            win = f"tput-{proto}"
+        # (窗口名里的协议, 真实协议, 额外参数)。vless_vision_tls13 是 Vision 的真实形态：
+        # 内层是 TLS 1.3，服务端切直通、两端裸 TCP 走 splice；缺省的 vless_vision 内层是
+        # 明文 sink 协议，Vision 只剥填充、不直通。
+        cases: List[Tuple[str, str, Tuple[str, ...]]] = [(p, p, ()) for p in self.tput_protocols]
+        if "vless_vision" in self.tput_protocols:
+            cases.append(("vless_vision_tls13", "vless_vision", ("--inner-tls", "--sink", self.tls_sink)))
+        for name, proto, extra in cases:
+            log(f"  协议 {name}")
+            win = f"tput-{name}"
 
             def run_tput() -> None:
                 def one(host: Host) -> Dict[str, Any]:
@@ -836,7 +884,8 @@ class Run:
                         "--duration",
                         dur,
                         "--name",
-                        f"tput-{proto}-{host.role}",
+                        f"tput-{name}-{host.role}",
+                        *extra,
                     )
 
                 results = self.parallel([lambda h=host: one(h) for host in self.loaders])
@@ -845,7 +894,7 @@ class Run:
 
             self.window(win, run_tput)
             time.sleep(3)
-            win1 = f"tput1-{proto}"
+            win1 = f"tput1-{name}"
 
             def run_tput1() -> None:
                 obj = self.loadgen(
@@ -862,7 +911,8 @@ class Run:
                     "--duration",
                     dur1,
                     "--name",
-                    f"tput1-{proto}-load1",
+                    f"tput1-{name}-load1",
+                    *extra,
                 )
                 self.save_lg(win1, "load1", obj)
 
@@ -943,7 +993,7 @@ class Run:
                 *self.loadgen_bin_argv(
                     "hold",
                     "--proto",
-                    "vless_vision",
+                    self.hold_proto(),
                     "--conns",
                     conns,
                     "--duration",
@@ -973,7 +1023,7 @@ class Run:
             self.save_lg("fo-newconn", "load1", nc)
             time.sleep(down_secs / 2)
             self.node.remote("pdnd-stop", "--label", self.label)
-            t_raw = self.node.remote("pdnd-start", "--label", self.label, "--bin", self.pdnd)
+            t_raw = self.node.remote("pdnd-start", *self.pdnd_start_args())
             restart = float(t_raw.decode("utf-8").strip())
             self.set_event("pdnd_restart", restart)
             since_ms = str(int(restart * 1000))

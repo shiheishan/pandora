@@ -356,7 +356,8 @@ func TestValidateProtocolConfigStableSubsetFailsClosed(t *testing.T) {
 		{"shadowsocks", `{"method":"2022-blake3-chacha20-poly1305"}`, "protocol_config.method"},
 		{"vless", `{"network":"quic","tls":false}`, "protocol_config.network"},
 		{"vmess", `{"network":"tcp","tls":"true"}`, "protocol_config"},
-		{"vless", `{"network":"tcp","tls":true}`, "protocol_config.tls"},
+		{"vless", `{"network":"tcp","tls":true}`, "protocol_config.cert_path"},
+		{"vless", `{"network":"tcp","tls":3}`, "protocol_config.tls"},
 		{"vless", `{"network":"tcp","server_name":"edge.example.com"}`, "protocol_config"},
 	}
 	for _, tt := range tests {

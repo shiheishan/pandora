@@ -260,7 +260,7 @@ cmd_cleanup() {
     local -a pids=()
     for pf in "$RUN/bg"/*.pid; do
       [[ -f "$pf" ]] || continue
-      pid=$(<"$pf" 2>/dev/null || true)
+      pid=$(cat "$pf" 2>/dev/null || true)
       [[ "$pid" =~ ^[0-9]+$ ]] || continue
       pids+=("$pid")
       kill -TERM "$pid" 2>/dev/null || true
@@ -320,6 +320,10 @@ cmd_pdnd_config() {
   mkdir -m 700 -p "$RUN/pdnd"
   printf '%s\n' "{\"log_level\":\"warn\",\"cache_dir\":\"$RUN/pdnd/state\",\"panel\":{\"address\":\"$panel\",\"identity_dir\":\"$RUN/pdnd/identity\"},\"runtime\":{\"allow_private_destinations\":true}}" >"$RUN/pdnd/config.json"
   chmod 600 "$RUN/pdnd/config.json"
+  # 测访问留证开销：测试机上有标记文件 $R/access-on 时同目录写 access.json 打开留证（缺省关闭）
+  if [[ -e "$R/access-on" ]]; then
+    printf '%s\n' "{\"enabled\":true,\"dir\":\"$RUN/pdnd/access\"}" >"$RUN/pdnd/access.json"
+  fi
 }
 
 cmd_enroll() {
@@ -344,6 +348,10 @@ cmd_pdnd_start() {
     -p "StandardOutput=append:$RUN/logs/pdnd.log" -p "StandardError=append:$RUN/logs/pdnd.log")
   if [[ "$MODE" == single ]]; then
     run_args+=(-p AllowedCPUs=0-1 -p MemoryMax=2G -p "NetworkNamespacePath=/run/netns/$NS")
+  fi
+  # 诊断：--gctrace 1 时 GC 每轮一行写进 pdnd.log（场景参数 pdnd_gctrace）
+  if [[ "$(rest_get --gctrace || true)" == 1 ]]; then
+    run_args+=(-p "Environment=GODEBUG=gctrace=1")
   fi
   run_args+=("$bin" -c "$RUN/pdnd/config.json")
   "${run_args[@]}"
@@ -401,7 +409,7 @@ cmd_bg_stop() {
   local pidfile="$RUN/bg/$name.pid"
   [[ -f "$pidfile" ]] || return 0
   local pid
-  pid=$(<"$pidfile" 2>/dev/null || true)
+  pid=$(cat "$pidfile" 2>/dev/null || true)
   [[ "$pid" =~ ^[0-9]+$ ]] || return 0
   kill -TERM "$pid" 2>/dev/null || true
   local elapsed=0

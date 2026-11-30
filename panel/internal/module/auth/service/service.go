@@ -25,7 +25,7 @@ import (
 
 // Users 是 auth 对 identity service 的全部要求；*identitysvc.Service 实现它（app 装配时传入）。
 type Users interface {
-	// Authenticate 校验邮箱与口令：口令错或用户不存在返回 identity.ErrInvalidCredentials，停用返回 ErrAccountInactive；账号存在时出错也带回 User。
+	// Authenticate 校验邮箱与口令：用户不存在返回 identity.ErrEmailNotRegistered，口令错返回 identity.ErrInvalidCredentials，停用返回 ErrAccountInactive；账号存在时出错也带回 User。
 	Authenticate(ctx context.Context, audience, email, password string) (identitysvc.User, error)
 	// FindByEmail 按邮箱找用户；不存在返回 errs.NotFound。
 	FindByEmail(ctx context.Context, email string) (identitysvc.User, error)
@@ -37,6 +37,12 @@ type Users interface {
 	VerifyPassword(ctx context.Context, audience string, userID uuid.UUID, password string) error
 	// TouchLastLogin 记最近登录时间（会话建成后调用）。
 	TouchLastLogin(ctx context.Context, userID uuid.UUID) error
+	// TwoFactorEnabled 报告账号是否开着两步验证。
+	TwoFactorEnabled(ctx context.Context, userID uuid.UUID) (bool, error)
+	// VerifySecondFactor 校验动态码或恢复码，成功返回方式；码错回 identity.ErrSecondFactorInvalid，没开回 identity.ErrTwoFactorNotEnabled。
+	VerifySecondFactor(ctx context.Context, userID uuid.UUID, code string) (string, error)
+	// NotifyRosterChanged 在调用方事务里登记「提交后推进节点名单纪元」：用户进出管理员名单后，他的订阅进哪些池变了。
+	NotifyRosterChanged(ctx context.Context, userID uuid.UUID)
 }
 
 // UserStatusActive 是 identity 里可登录用户的状态取值。
@@ -92,7 +98,19 @@ type Service struct {
 	mailCaptcha  MailLinkCaptcha
 	mailer       MailLinkMailer
 	mailLimiter  *ratelimit.Limiter
+
+	loginCaptcha MailLinkCaptcha
+
+	observer LoginObserver // 可选：门户登录成功后通知防御中心记来源，nil 时不记
 }
+
+// LoginObserver 在门户登录成功后收到通知（防御中心记登录来源）；来源 IP 在 ctx 的请求信息里。
+type LoginObserver interface {
+	NoteLogin(ctx context.Context, userID uuid.UUID)
+}
+
+// UseLoginObserver 接上登录观察者（可选）。
+func (s *Service) UseLoginObserver(o LoginObserver) { s.observer = o }
 
 // New 构造 auth service。public、admin 是两个域各自的签发器（不同密钥）；users 是 identity service。
 func New(r *repo.Repo, txm *tx.Manager, rdb *redis.Client, keys *crypto.Keys,
@@ -124,6 +142,9 @@ type Tokens struct {
 	Refresh string
 	// RefreshExpires 是 cookie 的过期时间（会话的绝对过期）。
 	RefreshExpires time.Time
+	// SecondFactor 非空表示这个账号开着两步验证：没建会话、没发令牌，拿这张凭证加动态码调 CompleteSecondFactor。
+	SecondFactor          string
+	SecondFactorExpiresIn int // 秒
 }
 
 // SessionInfo 是门户「我的登录设备」的一行。
@@ -148,7 +169,6 @@ type AdminProfile struct {
 	UserID      uuid.UUID
 	Email       string
 	DisplayName *string
-	Reauthed    bool
 }
 
 // AdminSummary 是 pandora admin list 的一行。
@@ -159,14 +179,13 @@ type AdminSummary struct {
 	CreatedAt time.Time
 }
 
-// 对外的固定错误。口令错、用户不存在、登后台的不是管理员一律 errInvalidCredentials（IAM-006）；停用账号口令对了回 errAccountDisabled。
+// 对外的固定错误。后台入口：口令错、用户不存在、不是管理员一律 errInvalidCredentials（IAM-006）。门户（用户 11-09 定）：
+// 普通账号如实回 identity 的「该邮箱未注册」/「密码错误」，管理账号一律按「该邮箱未注册」回（credentialError）。停用账号口令对了回 errAccountDisabled。
 var (
 	errInvalidCredentials = errs.Newf(errs.Unauthorized, "邮箱或密码不正确")
 	errSessionInvalid     = errs.New(errs.Unauthorized)
-	// ErrStaffPortalLogin 是后台人员登录门户时的中性提示（不带后台路径）。
-	ErrStaffPortalLogin = errs.Newf(errs.Forbidden, "该账号是管理账号，不能登录用户门户，请从管理后台的登录入口登录")
-	// errAccountDisabled 是停用或封禁的账号口令验证通过之后的明确提示（用户 10-21 定）；口令错时仍回 errInvalidCredentials，
-	// 所以只有知道正确口令的人才看得到账号被停用。后台入口只对管理员名单里的人这样提示，其余照旧与口令错相同（IAM-006）。
+	// errAccountDisabled 是停用或封禁的账号的明确提示（用户 10-21 定）：口令登录在口令验证通过之后才回；
+	// 后台入口只对管理员名单里的人这样提示，其余照旧与口令错相同（IAM-006）。门户邮件链接第 1 步对停用账号也回它。
 	errAccountDisabled = errs.Newf(errs.Forbidden, "账号已停用")
 )
 

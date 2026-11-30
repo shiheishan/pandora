@@ -36,6 +36,8 @@ export function usePlans() {
 // ---------------------------------------------------------------------------
 export const paymentMethodSchema = z.object({
   provider: z.string(),
+  /** 渠道的显示名（后台「显示名」）：收银台先按它分组选渠道，再选渠道下的支付类型 */
+  provider_name: z.string(),
   method: z.string(),
   label: z.string(),
   fee_fixed: z.number().int().nonnegative(),
@@ -47,6 +49,22 @@ export const paymentMethodSchema = z.object({
 export type PaymentMethod = z.output<typeof paymentMethodSchema>
 
 export const methodKey = (m: Pick<PaymentMethod, 'provider' | 'method'>) => `${m.provider}:${m.method}`
+
+/** 同一个渠道下的支付方式（保持接口给的顺序）：收银台先选渠道，渠道下有多个支付类型再选类型 */
+export interface MethodGroup {
+  provider: string
+  name: string
+  methods: PaymentMethod[]
+}
+export function methodGroups(list: readonly PaymentMethod[]): MethodGroup[] {
+  const out: MethodGroup[] = []
+  for (const m of list) {
+    const g = out.find((x) => x.provider === m.provider)
+    if (g) g.methods.push(m)
+    else out.push({ provider: m.provider, name: m.provider_name || m.label, methods: [m] })
+  }
+  return out
+}
 
 /** 这个方式付不了这笔钱：应付（分，不含手续费）低于它的最低额。应付未知或为 0 时不算付不了 */
 export const belowMethodMinimum = (m: Pick<PaymentMethod, 'min_amount'>, amount: number | undefined): boolean =>
@@ -72,7 +90,7 @@ export function usePaymentMethods(amount?: number) {
 }
 
 // ---------------------------------------------------------------------------
-// 价格档：订阅套餐只有 (month,1) (month,3) (month,6) (year,1) 四档；一次性套餐只有 (one_time,1)
+// 价格档：订阅套餐只有 (month,1) (month,3) (month,6) (year,1) (year,2) (year,3) 六档；一次性套餐只有 (one_time,1)
 // ---------------------------------------------------------------------------
 export type PeriodKey = '1m' | '3m' | '6m' | '12m' | 'once' | string
 
@@ -83,6 +101,8 @@ export function periodOf(p: { billing_interval: string; interval_count: number }
   if (i === 'month' && n === 3) return '3m'
   if (i === 'month' && n === 6) return '6m'
   if ((i === 'year' && n === 1) || (i === 'month' && n === 12)) return '12m'
+  if ((i === 'year' && n === 2) || (i === 'month' && n === 24)) return '24m'
+  if ((i === 'year' && n === 3) || (i === 'month' && n === 36)) return '36m'
   return `${i}:${n}`
 }
 
@@ -92,6 +112,8 @@ const NAMED: Readonly<Record<string, [string, number]>> = {
   '3m': ['季', 3],
   '6m': ['半年', 6],
   '12m': ['年', 12],
+  '24m': ['两年', 24],
+  '36m': ['三年', 36],
 }
 
 /** 价签后缀「/ 月」「/ 季」「/ 半年」「/ 年」；一次性没有后缀 */
@@ -141,10 +163,14 @@ export function gbParts(bytes: number): { value: string; unit: string } {
   return { value: String(Math.round(Math.max(0, bytes) / 1024 ** 2)), unit: 'MB' }
 }
 
-/** 流量：订阅套餐「每期 100G」，一次性「共 50G」，不限「不限流量」 */
-export function planTraffic(plan: Pick<Plan, 'kind' | 'traffic_bytes'>): string {
+/** 流量按什么口径给：订阅套餐「每期」、按月重置的订阅套餐「每月」，一次性套餐「有效期内」 */
+export const trafficPeriodWord = (plan: Pick<Plan, 'kind' | 'traffic_reset'>): '每期' | '每月' | '有效期内' =>
+  plan.kind === 'one_time' ? '有效期内' : plan.traffic_reset === 'month' ? '每月' : '每期'
+
+/** 流量：订阅套餐「每期 100G」（按月重置的「每月 100G」），一次性「共 50G」，不限「不限流量」 */
+export function planTraffic(plan: Pick<Plan, 'kind' | 'traffic_reset' | 'traffic_bytes'>): string {
   if (plan.traffic_bytes === null) return '不限流量'
-  return plan.kind === 'one_time' ? `共 ${gb(plan.traffic_bytes)}` : `每期 ${gb(plan.traffic_bytes)}`
+  return plan.kind === 'one_time' ? `共 ${gb(plan.traffic_bytes)}` : `${trafficPeriodWord(plan)} ${gb(plan.traffic_bytes)}`
 }
 
 /** 一次性的有效期：「有效 30 天」「永久有效」 */
@@ -153,10 +179,10 @@ export const validityText = (days: number | null) => (days === null ? '永久有
 /** 设备数：「3 台」「不限台数」 */
 export const devicesText = (n: number | null) => (n === null ? '不限台数' : `${n} 台`)
 
-/** 流量重置的价目：「流量重置 ¥10 / 次，每期最多 2 次」；一次性说「有效期内」；没开为 null */
-export function resetPriceText(plan: Pick<Plan, 'kind' | 'reset'>): string | null {
+/** 流量重置的价目：「流量重置 ¥10 / 次，每期最多 2 次」；按月重置的说「每月」，一次性说「有效期内」；没开为 null */
+export function resetPriceText(plan: Pick<Plan, 'kind' | 'traffic_reset' | 'reset'>): string | null {
   if (!plan.reset) return null
   const price = `流量重置 ${formatMoney(plan.reset.price)} / 次`
   if (plan.reset.limit === null) return `${price}，不限次数`
-  return `${price}，${plan.kind === 'one_time' ? '有效期内' : '每期'}最多 ${plan.reset.limit} 次`
+  return `${price}，${trafficPeriodWord(plan)}最多 ${plan.reset.limit} 次`
 }

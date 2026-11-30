@@ -1,7 +1,8 @@
 import type { Server } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { MOCK_ACCOUNTS } from '../dev/mock-api'
-import { announcementsResponse, annSaved, homeSettingsSchema, pageArchived, pageResponse, pageSaved, pagesResponse, siteSettingsSchema, slotSaved, slotsResponse, themesResponse } from '../src/admin/screens/content/schemas'
+import { domainsSchema } from '../src/admin/screens/content/domainsModel'
+import { announcementsResponse, annSaved, downloadsSettingsSchema, homeSettingsSchema, pageArchived, pageResponse, pageSaved, pagesResponse, siteSettingsSchema, slotSaved, slotsResponse, themesResponse } from '../src/admin/screens/content/schemas'
 import { darkBrandTokens } from '../src/styles/brand-palette'
 import { bearer, close, loginAs, mockFetch, serve } from './mock-helpers'
 
@@ -77,11 +78,15 @@ describe('mock api · admin content', () => {
     const themes = themesResponse.parse(await (await call('GET', '/v1/themes')).json()).themes!
     expect(themes.map((t) => [t.code, t.is_builtin, t.is_active])).toEqual([
       ['paper', true, true],
+      ['topnav', true, false],
+      ['vitayr', true, false],
+      ['aurora', true, false],
       ['night-sea', false, false],
     ])
     expect(themes[0]).toMatchObject({ code: 'paper', is_active: true })
     expect(themes[0]).not.toHaveProperty('custom_css')
     expect(Object.keys(themes[0]!.tokens.light)).toHaveLength(48)
+    expect(themes.find((t) => t.code === 'topnav')!.tokens.light).toMatchObject({ '--brand': '#2c5a3f', '--bg': '#f5f7fa', '--text': '#333333', '--text-2': '#666666', '--border': '#e8e8e8' })
     const nightSea = themes.find((t) => t.code === 'night-sea')!
     expect(nightSea.tokens.dark['--brand']).toBe(darkBrandTokens('#2b6cb9')!['--brand'])
     expect(slotsResponse.parse(await (await call('GET', '/v1/slots')).json()).slots).toHaveLength(5)
@@ -158,6 +163,40 @@ describe('mock api · admin content', () => {
     await call('POST', '/v1/settings/home', { intro: '', faq: [] })
   })
 
+  it('saves client download links with the same rules as the backend', async () => {
+    const get = async () => downloadsSettingsSchema.parse(await (await call('GET', '/v1/settings/downloads')).json())
+    const before = await get()
+    expect(before.apps.length).toBeGreaterThan(0)
+
+    const post = (apps: unknown) => call('POST', '/v1/settings/downloads', { apps })
+    const fieldsOf = async (apps: unknown) => (await (await post(apps)).json()).error.fields as Record<string, string>
+    const one = { platform: 'ios', name: 'Stash', url: 'https://example.test/stash' }
+
+    expect((await call('POST', '/v1/settings/downloads', {})).status).toBe(422)
+    expect((await call('POST', '/v1/settings/downloads', { apps: [], extra: 1 })).status).toBe(400)
+    expect((await post([{ ...one, x: 1 }])).status).toBe(400)
+    expect((await post([{ ...one, url: 3 }])).status).toBe(400)
+
+    expect(await fieldsOf([{ ...one, platform: 'linux', name: ' ', url: 'http://example.test/x' }])).toEqual({
+      'apps.0.platform': '系统要选 iPhone / iPad、安卓、Mac、Windows 之一',
+      'apps.0.name': 'App 名称必填',
+      'apps.0.url': '下载地址要以 https:// 开头',
+    })
+    expect((await fieldsOf([{ ...one, url: 'javascript:alert(1)' }]))['apps.0.url']).toBe('下载地址格式不对，要写成 https://… 的完整网址')
+    expect((await fieldsOf([{ ...one, url: 'https://u:p@example.test/x' }]))['apps.0.url']).toBe('下载地址不能带用户名或密码')
+    expect(await fieldsOf([one, { ...one, name: 'STASH' }])).toEqual({ 'apps.1.name': '同一个系统下这个 App 已经有一条了' })
+    expect((await fieldsOf(Array.from({ length: 25 }, (_, i) => ({ ...one, name: `App${i}` })))).apps).toBe('下载地址最多 24 条')
+    expect(await get()).toEqual(before)
+
+    expect(downloadsSettingsSchema.parse(await (await post([{ platform: ' mac ', name: ' Clash Verge ', url: ' https://example.test/cv ' }])).json())).toEqual({
+      apps: [{ platform: 'mac', name: 'Clash Verge', url: 'https://example.test/cv' }],
+    })
+    expect(await (await post([])).json()).toEqual({ apps: [] })
+
+    await post(before.apps)
+    expect(await get()).toEqual(before)
+  })
+
   it('creates, edits, switches and deletes themes with the Go rules', async () => {
     const list = async () => themesResponse.parse(await (await call('GET', '/v1/themes')).json()).themes!
     const paper = (await list())[0]!
@@ -183,6 +222,32 @@ describe('mock api · admin content', () => {
     expect((await call('DELETE', '/v1/themes/paper')).status).toBe(422)
     expect((await call('POST', '/v1/themes/paper/activate')).status).toBe(200)
     expect(await (await call('DELETE', '/v1/themes/autumn')).json()).toEqual({ deleted: true })
-    expect((await list()).map((t) => t.code)).toEqual(['paper', 'night-sea'])
+    // 保存后按「内置优先、再按 code」排
+    expect((await list()).map((t) => t.code)).toEqual(['aurora', 'paper', 'topnav', 'vitayr', 'night-sea'])
+  })
+
+  it('carries the portal skin through save and rejects unknown skins', async () => {
+    const list = async () => themesResponse.parse(await (await call('GET', '/v1/themes')).json()).themes!
+    const body = { code: 'my-qq', name: '我的顶栏', create: true, skin: 'topnav', tokens: { light: {}, dark: {} }, branding: {} }
+    expect(await (await call('POST', '/v1/themes', body, 'k-1')).json()).toEqual({ saved: true })
+    expect((await list()).find((t) => t.code === 'my-qq')).toMatchObject({ skin: 'topnav' })
+    // 编辑时不带 skin 保持原界面
+    const noSkin: Record<string, unknown> = { ...body }
+    delete noSkin.skin
+    expect((await call('POST', '/v1/themes', { ...noSkin, create: false, name: '改名' }, 'k-2')).status).toBe(200)
+    expect((await list()).find((t) => t.code === 'my-qq')).toMatchObject({ name: '改名', skin: 'topnav' })
+    expect(await (await call('POST', '/v1/themes', { ...body, code: 'bad-skin', skin: 'nope' }, 'k-3')).json()).toMatchObject({ error: { fields: { skin: expect.any(String) } } })
+  })
+
+  it('saves the node transport order with the same rules as the backend', async () => {
+    const get = async () => domainsSchema.parse(await (await call('GET', '/v1/settings/domains')).json())
+    expect((await get()).transport_order).toEqual(['grpc', 'websocket', 'https'])
+    const res = await call('POST', '/v1/settings/domains', { transport_order: [' WebSocket ', 'grpc', 'HTTPS'] })
+    expect(res.status).toBe(200)
+    expect(domainsSchema.parse(await res.json()).transport_order).toEqual(['websocket', 'grpc', 'https'])
+    for (const bad of [['grpc'], ['grpc', 'grpc', 'https'], ['grpc', 'websocket', 'quic']]) {
+      expect(await (await call('POST', '/v1/settings/domains', { transport_order: bad })).json()).toMatchObject({ error: { fields: { transport_order: expect.any(String) } } })
+    }
+    expect((await get()).transport_order).toEqual(['websocket', 'grpc', 'https'])
   })
 })

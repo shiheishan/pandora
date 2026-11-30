@@ -1,31 +1,51 @@
 import { useId, useState, type KeyboardEvent } from 'react'
 import { ApiError } from '../../../core/api'
+import { failureText } from '../../../core/error-ref'
 import { href, navigate } from '../../../core/router'
-import { Input, Select, Skeleton, TextArea, useToast } from '../../../ui'
+import { ImageDraftStrip, imageDropHandlers, Input, Select, Skeleton, TextArea, useToast } from '../../../ui'
 import { Btn } from '../../kit'
 import { endsIntent, useIntentKey } from '../common/intent'
 import { orderTitle, useOrder } from '../common/orders'
 import { useCategories, useCreateTicket, useRecentOrders } from './api'
+import { ImagePickButton, useTicketImageDrafts } from './Attachments'
 import { validateTicket, type TicketErrors } from './model'
 import css from './Tickets.module.css'
+
+/** 分类接口没回来（失败）时的选项，与后端 `support/service/rules.go` 的五类同序 */
+const FALLBACK_CATEGORIES = [
+  { code: 'connect', name: '连不上' },
+  { code: 'slow', name: '速度慢' },
+  { code: 'billing', name: '支付' },
+  { code: 'traffic', name: '流量' },
+  { code: 'other', name: '其他' },
+]
 
 export function NewTicket({ orderId }: { orderId: string | null }) {
   const toast = useToast()
   const categories = useCategories()
   const create = useCreateTicket()
+  const images = useTicketImageDrafts(undefined)
   const intentKey = useIntentKey()
   const catId = useId()
-  const [category, setCategory] = useState('general')
+  const catErrId = useId()
+  // 分类必选（用户 11-12 定）：起始不选，提交前提示
+  const [category, setCategory] = useState('')
   const [order, setOrder] = useState(orderId ?? '')
   const [subject, setSubject] = useState('')
   const [body, setBody] = useState('')
   const [errors, setErrors] = useState<TicketErrors & { order?: string; form?: string }>({})
 
   function submit() {
-    const found = validateTicket({ subject, body })
+    const found = validateTicket({ category, subject, body })
     setErrors(found)
-    if (found.subject || found.body) return
-    const request = { subject: subject.trim(), category, body: body.trim(), ...(order ? { order_id: order } : {}) }
+    if (found.category || found.subject || found.body || images.busy) return
+    const request = {
+      subject: subject.trim(),
+      category,
+      body: body.trim(),
+      ...(order ? { order_id: order } : {}),
+      ...(images.ids.length ? { attachment_ids: images.ids } : {}),
+    }
     create.mutate(
       { body: request, key: intentKey.keyFor(request) },
       {
@@ -37,14 +57,20 @@ export function NewTicket({ orderId }: { orderId: string | null }) {
         onError: (e) => {
           if (endsIntent(e)) intentKey.reset()
           const f = e instanceof ApiError ? e.fields : {}
-          if (f.subject || f.body || f.order_id || f.category) setErrors({ subject: f.subject, body: f.body, order: f.order_id, form: f.category })
-          else setErrors({ form: e.message || '提交失败，请稍后重试' })
+          if (f.subject || f.body || f.order_id || f.category || f.attachment_ids)
+            setErrors({ category: f.category, subject: f.subject, body: f.body, order: f.order_id, form: f.attachment_ids })
+          else setErrors({ form: failureText(e, '提交失败，请稍后重试') })
         },
       },
     )
   }
 
-  const cats = categories.data ?? [{ code: 'general', name: '一般咨询' }]
+  const drop = imageDropHandlers(images)
+  const cats = categories.data ?? FALLBACK_CATEGORIES
+  const pick = (code: string) => {
+    setCategory(code)
+    setErrors((x) => ({ ...x, category: undefined }))
+  }
 
   // 方向键在分类之间移动并聚焦（radiogroup 约定）
   const onCatsKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -52,8 +78,10 @@ export function NewTicket({ orderId }: { orderId: string | null }) {
     if (!delta) return
     e.preventDefault()
     const codes = cats.map((c) => c.code)
-    const next = (codes.indexOf(category) + delta + codes.length) % codes.length
-    setCategory(codes[next]!)
+    const at = codes.indexOf(category)
+    // 还没选时：右/下落到第一项，左/上落到最后一项
+    const next = at < 0 ? (delta > 0 ? 0 : codes.length - 1) : (at + delta + codes.length) % codes.length
+    pick(codes[next]!)
     e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next]?.focus()
   }
 
@@ -66,18 +94,31 @@ export function NewTicket({ orderId }: { orderId: string | null }) {
         <h2 className={css.nfTitle}>提交新工单</h2>
         <p className={css.faint}>客服回复后会发消息提醒你。</p>
         <span className={css.lbl} id={catId}>
-          问题分类
+          遇到了什么问题
         </span>
         {categories.isPending ? (
           <Skeleton height={34} width={320} />
         ) : (
-          <div className={css.cats} role="radiogroup" aria-labelledby={catId} onKeyDown={onCatsKeyDown}>
+          <div
+            className={css.cats}
+            role="radiogroup"
+            aria-labelledby={catId}
+            aria-required="true"
+            aria-invalid={errors.category ? true : undefined}
+            aria-describedby={errors.category ? catErrId : undefined}
+            onKeyDown={onCatsKeyDown}
+          >
             {cats.map((c) => (
-              <button key={c.code} type="button" role="radio" aria-checked={category === c.code} className={css.cat} onClick={() => setCategory(c.code)}>
+              <button key={c.code} type="button" role="radio" aria-checked={category === c.code} className={css.cat} onClick={() => pick(c.code)}>
                 {c.name}
               </button>
             ))}
           </div>
+        )}
+        {errors.category && (
+          <p className={css.error} id={catErrId} role="alert">
+            {errors.category}
+          </p>
         )}
         <div className={css.fields}>
           <OrderPicker value={order} onChange={setOrder} error={errors.order} />
@@ -103,7 +144,13 @@ export function NewTicket({ orderId }: { orderId: string | null }) {
               setBody(e.target.value)
               setErrors((x) => ({ ...x, body: undefined }))
             }}
+            onPaste={drop.onPaste}
           />
+          <div className={css.nfImages} {...drop}>
+            <ImagePickButton drafts={images} label="添加截图" />
+            <span className={css.faint}>可附截图（最多 10 张，也可以粘贴或拖进来）</span>
+            <ImageDraftStrip drafts={images} />
+          </div>
         </div>
         {errors.form && (
           <p className={css.error} role="alert">
@@ -114,7 +161,7 @@ export function NewTicket({ orderId }: { orderId: string | null }) {
           <span className={css.faint}>
             至少 10 个字 · {[...body.trim()].length} / 5000
           </span>
-          <Btn tone="hot" busy={create.isPending} onClick={submit}>
+          <Btn tone="hot" busy={create.isPending} disabled={images.busy} onClick={submit}>
             提交
           </Btn>
         </div>

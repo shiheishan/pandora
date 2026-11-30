@@ -45,6 +45,8 @@ type fakeSvc struct {
 	lateListErr   error
 	applyCaseID   uuid.UUID
 	applyReason   string
+	refundCaseID  uuid.UUID
+	refundReason  string
 	applyRes      uuid.UUID
 	applyErr      error
 }
@@ -89,10 +91,15 @@ func (f *fakeSvc) ApplyLatePayment(_ context.Context, caseID uuid.UUID, reason s
 	return f.applyRes, f.applyErr
 }
 
-// kitHooks 记录后台链路上的幂等作用域与 RecentReauth 是否执行。
+func (f *fakeSvc) MarkLateRefunded(_ context.Context, caseID uuid.UUID, reason string) (uuid.UUID, error) {
+	f.refundCaseID = caseID
+	f.refundReason = reason
+	return f.applyRes, f.applyErr
+}
+
+// kitHooks 记录后台链路上的幂等作用域。
 type kitHooks struct {
 	idempotencyScope string
-	reauthCalled     bool
 }
 
 func pass(c *gin.Context) { c.Next() }
@@ -109,10 +116,9 @@ func newPublicEngineWith(svc Service, p *authn.Principal, lim *ratelimit.Limiter
 		e.Use(func(c *gin.Context) { authn.Set(c, *p); c.Next() })
 	}
 	kit := route.Kit{
-		RequireAuth:  pass,
-		RecentReauth: pass,
-		Idempotency:  func(string) gin.HandlerFunc { return pass },
-		Switch:       func(string) gin.HandlerFunc { return pass },
+		RequireAuth: pass,
+		Idempotency: func(string) gin.HandlerFunc { return pass },
+		Switch:      func(string) gin.HandlerFunc { return pass },
 	}
 	New(svc, lim).RegisterPublic(e.Group("/v1"), kit)
 	return e
@@ -135,10 +141,6 @@ func newAdminEngine(svc Service, p *authn.Principal, hooks *kitHooks) *gin.Engin
 	}
 	kit := route.Kit{
 		RequireAuth: pass,
-		RecentReauth: func(c *gin.Context) {
-			rec.reauthCalled = true
-			c.Next()
-		},
 		Idempotency: func(scope string) gin.HandlerFunc {
 			return func(c *gin.Context) {
 				rec.idempotencyScope = scope
@@ -300,8 +302,8 @@ func TestCreateProviderMiddlewareAndMinAmount(t *testing.T) {
 	if !f.createIn.MinAmount.Equal(want) {
 		t.Fatalf("min_amount %s", f.createIn.MinAmount)
 	}
-	if hooks.idempotencyScope != CreateProviderScope || !hooks.reauthCalled {
-		t.Fatalf("中间件 scope=%q reauth=%v", hooks.idempotencyScope, hooks.reauthCalled)
+	if hooks.idempotencyScope != CreateProviderScope {
+		t.Fatalf("中间件 scope=%q", hooks.idempotencyScope)
 	}
 
 	w2 := doJSON(newAdminEngine(&fakeSvc{}, p, nil), http.MethodPost, "/v1/payment-providers",
@@ -380,8 +382,8 @@ func TestApplyLatePaymentUUIDAndMiddleware(t *testing.T) {
 	if f.applyCaseID != caseID || f.applyReason != "人工核对入账" {
 		t.Fatalf("入参 id=%s reason=%q", f.applyCaseID, f.applyReason)
 	}
-	if hooks.idempotencyScope != ApplyLateScope || !hooks.reauthCalled {
-		t.Fatalf("中间件 scope=%q reauth=%v", hooks.idempotencyScope, hooks.reauthCalled)
+	if hooks.idempotencyScope != ApplyLateScope {
+		t.Fatalf("中间件 scope=%q", hooks.idempotencyScope)
 	}
 }
 
@@ -410,5 +412,36 @@ func TestWebhookRateLimitedPerIP(t *testing.T) {
 	}
 	if code := hit("203.0.113.8"); code != http.StatusOK {
 		t.Fatalf("别的 IP 不受影响，实际 %d", code)
+	}
+}
+
+func TestMarkLateRefundedUUIDAndMiddleware(t *testing.T) {
+	w := doJSON(newAdminEngine(&fakeSvc{}, nil, nil), http.MethodPost,
+		"/v1/late-payments/not-uuid/mark-refunded", `{"reason":"渠道已原路退款"}`)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("status %d", w.Code)
+	}
+
+	caseID := uuid.MustParse("66666666-6666-4666-8666-666666666667")
+	txnID := uuid.MustParse("77777777-7777-4777-8777-777777777778")
+	f := &fakeSvc{applyRes: txnID}
+	var hooks kitHooks
+	p := &authn.Principal{UserID: uuid.New(), SessionID: "s", Audience: authn.AudienceAdmin}
+	w2 := doJSON(newAdminEngine(f, p, &hooks), http.MethodPost,
+		"/v1/late-payments/"+caseID.String()+"/mark-refunded", `{"reason":"渠道已原路退款"}`)
+	if w2.Code != http.StatusOK {
+		t.Fatalf("status %d %s", w2.Code, w2.Body)
+	}
+	var res struct {
+		LedgerTxnID string `json:"ledger_txn_id"`
+	}
+	if err := json.Unmarshal(w2.Body.Bytes(), &res); err != nil || res.LedgerTxnID != txnID.String() {
+		t.Fatalf("响应 %s err=%v", w2.Body, err)
+	}
+	if f.refundCaseID != caseID || f.refundReason != "渠道已原路退款" {
+		t.Fatalf("入参 id=%s reason=%q", f.refundCaseID, f.refundReason)
+	}
+	if hooks.idempotencyScope != RefundLateScope {
+		t.Fatalf("中间件 scope=%q", hooks.idempotencyScope)
 	}
 }

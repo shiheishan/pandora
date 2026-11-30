@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { isApiError } from '../../../core/api'
+import { failureText } from '../../../core/error-ref'
 import { periodMonths, periodOf } from './catalog'
 import type { Subscription } from './subscriptions'
 import { useApi } from '../../../shell/runtime'
@@ -14,8 +15,9 @@ export { type BalanceSplit, type Quote, type QuoteRow } from './quote-schema'
 import { quoteSchema, type BalanceSplit, type Quote, type QuoteRow } from './quote-schema'
 
 export interface QuoteRequest {
-  action: 'new' | 'renew' | 'stack' | 'change' | 'reset'
+  action: 'new' | 'renew' | 'stack' | 'change' | 'reset' | 'boost' | 'node'
   subscription_id?: string
+  node_product_id?: string
   plan_id?: string
   coupon_code?: string
   new_copy?: boolean
@@ -47,10 +49,14 @@ export function expectation(quote: Quote, row: QuoteRow, split: BalanceSplit) {
 /** 门户新开一份到了每人份数上限（409）：报价、建单都回，原话显示，不当加载失败 */
 export const isSubscriptionLimit = (e: unknown) => isApiError(e, 'subscription_limit_reached')
 
-/** 建单被拒的两种购买特有情形（设计稿 2.2 / 2.4，httpx.CodeQuoteChanged / CodeOrderPending，都是 409），按码认 */
-export function purchaseRefusal(error: unknown): 'quote_changed' | 'order_pending' | null {
+/**
+ * 建单被拒的三种购买特有情形，都是 409，按码认：金额变了（quote_changed）、同款已有待付单（order_pending）、
+ * 所选价格刚下架（conflict + fields.reason = price_gone，Go catalog 的 ReasonPriceGone；不按文案认）。
+ */
+export function purchaseRefusal(error: unknown): 'quote_changed' | 'order_pending' | 'price_gone' | null {
   if (isApiError(error, 'quote_changed')) return 'quote_changed'
   if (isApiError(error, 'order_pending')) return 'order_pending'
+  if (isApiError(error, 'conflict') && error.fields.reason === 'price_gone') return 'price_gone'
   return null
 }
 
@@ -65,7 +71,8 @@ export interface RefusalInfo {
 }
 
 export function refusalOf(error: unknown, kind: ReturnType<typeof purchaseRefusal>): RefusalInfo {
-  const text = error instanceof Error && error.message ? error.message : '没下成单，请稍后再试'
+  // 服务端原话；5xx 时补排障编号（4xx 业务拒绝是结论，不加）
+  const text = failureText(error, '没下成单，请稍后再试')
   if (kind !== 'order_pending' || !isApiError(error)) return { kind: 'other', text, lapsed: false }
   return { kind, text, orderId: error.fields.order_id, lapsed: error.fields.lapsed === 'true' }
 }
