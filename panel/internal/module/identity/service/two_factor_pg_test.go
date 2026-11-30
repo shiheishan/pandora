@@ -55,6 +55,10 @@ func TestPGTwoFactorEnableAndVerify(t *testing.T) {
 	if len(codes) != recoveryCodeCount {
 		t.Fatalf("恢复码 %d 个", len(codes))
 	}
+	// 开启时吊销其余会话、保留当前会话（asUser 的 s-cur），同用户端改密
+	if c := e.revoker.calls; len(c) != 1 || c[0].user != uid || c[0].except != "s-cur" {
+		t.Fatalf("开启两步验证应吊销其余会话并保留当前：%+v", c)
+	}
 	st, err := e.svc.MyTwoFactor(asUser(ctx, uid))
 	if err != nil || !st.Enabled || st.RecoveryCodes != recoveryCodeCount {
 		t.Fatalf("现状 %+v %v", st, err)
@@ -129,6 +133,9 @@ func TestPGTwoFactorEnableRejectsWrongCode(t *testing.T) {
 	}
 	if on, _ := e.svc.TwoFactorEnabled(ctx, u.ID); on {
 		t.Fatal("错码不该开启")
+	}
+	if len(e.revoker.calls) != 0 {
+		t.Fatalf("没开启成功不该吊销会话：%+v", e.revoker.calls)
 	}
 	// 待开启时不算开着：登录照常一步
 	if _, err := e.svc.VerifySecondFactor(ctx, u.ID, codeAt(t, setup.Secret, time.Now())); !errors.Is(err, ErrTwoFactorNotEnabled) {
