@@ -254,3 +254,67 @@ func TestResellerDestroyRefund(t *testing.T) {
 	mustEq(t, "余额", e.balanceOf(t, ctx, user), dec("24.00").Add(refund))
 	e.assertNoDrift(t, ctx)
 }
+
+// 永久且不限流量的一次性分销订阅：按比例折时时间比与流量比恒为 1，所以销毁改成激活后 7 天内全额退、到 7 天及以后不退；
+// 待激活照旧全额退；永久但限流量、不限流量但有天数的照旧按剩余价值折（永久限流量用光了退 0，不能靠 7 天规则反复刷）。
+// 激活时刻是周期起点，时间由注入的时钟定。
+func TestResellerDestroyOneTimeFlatWindow(t *testing.T) {
+	week := 7 * 24 * time.Hour
+	thirty := 30
+	for _, tc := range []struct {
+		name      string
+		unlimited bool // 流量不限
+		days      *int // nil 为永久
+		usedUp    bool // 流量已用光（只对限流量的有意义）
+		pending   bool
+		used      time.Duration // 激活后过了多久
+		want      string        // 空串 = 按比例折，只核对在 (0, 24) 之间
+	}{
+		{"永久不限流量 第 3 天", true, nil, false, false, 3 * day, "24.00"},
+		{"永久不限流量 7 天内", true, nil, false, false, week - time.Minute, "24.00"},
+		{"永久不限流量正好 7 天", true, nil, false, false, week, "0.00"},
+		{"永久不限流量刚过 7 天", true, nil, false, false, week + time.Minute, "0.00"},
+		{"永久不限流量待激活", true, nil, false, true, 40 * day, "24.00"},
+		{"永久限 100 GiB 已用光 第 3 天：退 0", false, nil, true, false, 3 * day, "0.00"},
+		{"永久限 100 GiB 没用 刚过 7 天：照旧按流量比全额", false, nil, false, false, week + time.Minute, "24.00"},
+		{"不限流量有天数 刚过 7 天：照旧按比例", true, &thirty, false, false, week + time.Minute, ""},
+		{"限流量有天数：照旧按比例", false, &thirty, false, false, week + time.Minute, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, ctx := newEnv(t)
+			user := e.mkUser(t, ctx)
+			planID, _, priceID := e.mkOneTimePlan(t, ctx, 3000, 100<<30, tc.days)
+			e.giveBalance(t, ctx, user, 2400)
+			opened, err := e.svc.OpenResellerBatch(ctx, resellerBatch(user, planID, priceID, 1))
+			if err != nil {
+				t.Fatal(err)
+			}
+			sub := opened.SubscriptionIDs[0]
+			if tc.unlimited {
+				// 已发布版本的配额不能改，直接把这一份的流量行改成不限（与按不限流量的版本开出来的一样）
+				e.mustExec(t, ctx, `UPDATE quota_balances SET limit_value = NULL WHERE subscription_id = ? AND metric = 'traffic.bytes'`, sub)
+			}
+			if tc.usedUp {
+				e.mustExec(t, ctx, `UPDATE quota_balances SET consumed = limit_value WHERE subscription_id = ? AND metric = 'traffic.bytes'`, sub)
+			}
+			start := time.Now().UTC().Truncate(time.Microsecond).Add(-time.Hour)
+			if !tc.pending {
+				e.mustExec(t, ctx, `UPDATE subscriptions SET activation_pending = false, current_period_start = ? WHERE id = ?`, start, sub)
+			}
+			e.svc.now = func() time.Time { return start.Add(tc.used) }
+			refund, err := e.svc.DestroyReseller(ctx, user, sub, Actor{Kind: ActorUser, ID: &user})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == "" {
+				if !refund.IsPositive() || !refund.LessThan(dec("24.00")) {
+					t.Fatalf("应按比例退一部分，got %s", refund.StringFixed(2))
+				}
+			} else {
+				mustEq(t, "退款", refund, dec(tc.want))
+			}
+			mustEq(t, "余额", e.balanceOf(t, ctx, user), refund)
+			e.assertNoDrift(t, ctx)
+		})
+	}
+}

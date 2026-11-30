@@ -243,8 +243,7 @@ func (s *Service) RenewResellerBatch(ctx context.Context, in ResellerRenewals) (
 	return out, nil
 }
 
-// DestroyReseller 销毁一份分销订阅并按剩余价值退回余额（同一事务；锁序：订阅 → 平台收入与用户余额）。
-// 剩余价值与换套餐同一份折算（prorationCredit）；还没被客户用过（待激活）的按占位起点算，即全额退回这份付过的钱。
+// DestroyReseller 销毁一份分销订阅并按 resellerDestroyRefund 退回余额（同一事务；锁序：订阅 → 平台收入与用户余额）。
 // 退款记 reseller_refund（借 平台收入 / 贷 用户余额，来源是订阅，同一份只退一次）。返回退了多少。
 func (s *Service) DestroyReseller(ctx context.Context, userID, subID uuid.UUID, actor Actor) (decimal.Decimal, error) {
 	var refund decimal.Decimal
@@ -262,12 +261,7 @@ func (s *Service) DestroyReseller(ctx context.Context, userID, subID uuid.UUID, 
 		if err != nil {
 			return err
 		}
-		if sub.ActivationPending {
-			// 客户还没用过：原数退回这一份本周期付过的钱（开通与待激活期间的续费），不按时间比例折
-			refund = decimal.Max(b.Value, decimal.Zero)
-		} else {
-			refund, _ = prorationCredit(b, s.clock())
-		}
+		refund = resellerDestroyRefund(b, sub, s.clock())
 		if err := s.subs.ResellerDestroy(ctx, sub.ID, userID, subActor(actor)); err != nil {
 			return err
 		}
@@ -301,6 +295,30 @@ func (s *Service) DestroyReseller(ctx context.Context, userID, subID uuid.UUID, 
 		return decimal.Zero, err
 	}
 	return refund, nil
+}
+
+// resellerFlatRefundWindow 是永久且不限流量的一次性分销订阅激活后还能全额退的时长（用户 11-30 定）。
+const resellerFlatRefundWindow = 7 * 24 * time.Hour
+
+// resellerDestroyRefund 是销毁一份分销订阅退回余额的钱：
+//   - 待激活（客户还没用过）：原数退回这一份本周期付过的钱（开通与待激活期间的续费），不按时间比例折；
+//   - 永久且不限流量的一次性套餐：按比例折时时间比与流量比都恒为 1，用了多久都全额退，所以改成激活后 7 天内
+//     全额退、到 7 天整及以后不退。激活时刻取周期起点：第一次拉取时周期整体平移到那一刻（subscription 的 activateOnFirstUse）；
+//   - 其余（含永久但限流量、不限流量但有天数）：与换套餐同一份折算（prorationCredit），按剩余价值退；
+//     永久限流量的按剩余流量比折，用光就退 0，不能靠 7 天全额退反复刷。
+func resellerDestroyRefund(b prorationBasis, sub subsvc.Subscription, now time.Time) decimal.Decimal {
+	paid := decimal.Max(b.Value, decimal.Zero)
+	switch {
+	case sub.ActivationPending:
+		return paid
+	case b.OneTime && b.Permanent && len(b.Traffic) == 0:
+		if now.Sub(sub.PeriodStart) < resellerFlatRefundWindow {
+			return paid
+		}
+		return decimal.Zero
+	}
+	refund, _ := prorationCredit(b, now)
+	return refund
 }
 
 // uniqueIDs 去掉零值与重复，按 id 升序（多份订阅在同一事务里按这个顺序锁，防死锁）。
