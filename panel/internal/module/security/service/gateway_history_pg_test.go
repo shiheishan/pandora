@@ -87,7 +87,7 @@ func TestGatewayHistoryUserForeignKeyPG(t *testing.T) {
 
 // 直接种一条旧格式的行与固定摘要，让新版去判重，不用新版导入器生成基准行。
 func TestGatewayHistoryLegacyReimportPG(t *testing.T) {
-	const digest = "3edfe2c44af541ab587ac9821a303e1a2e9bb40f3e9f68f361bda5b8e4d076a9"
+	const digest = "431f6656ef4b099e03edc38b68cb9d8feac8a3023acdc34e55ce3efd387e4684"
 	e := newPGEnv(t)
 	var row GatewayImportRow
 	if err := json.Unmarshal([]byte(legacyGatewayJSON), &row); err != nil {
