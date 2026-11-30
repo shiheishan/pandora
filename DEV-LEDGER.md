@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-11-30 停用不通的「企业 | 新加坡01 高速」（用户「修 Claude 组」→ 选「先下架该节点」），数据操作，未改代码
+- 原因：该 hy2 节点自 11-22 10:00 起零流量（同期 75 个节点有流量），后台仍显示在线/在役，排在 Claude 组第一个，未开客户端保护的用户 Claude 默认连不上。
+- 做法：后台节点页「隐藏」开关（active → disabled，可撤销），库里已核对 `serving_status=disabled`。回滚：同一开关重新显示。
+- 验收：模拟器七七云客户端更新订阅后该节点消失，Claude 组首位变为「高级 | 日本极速01」；不开保护连 VPN，claude.ai 出口为日本。
+- 未做：节点本身为何不通（落地机/hy2 服务）未排查；面板 runtime_status 对“进程在但不通、零流量”仍报 running，属监控缺口，未处理。
+
 ## 2026-11-29 Antigravity 组排除香港节点（用户「我们的筛选反重力的节点不能有香港啊，排除香港就行了」），已上线
 - 改法：Antigravity 组与 Claude 组共用同一批候选（`claudeCandidates`：排除信息节点和国家代码为 HK 的节点，链式按落地国家）；只剩香港时规则严格 `REJECT`、不出组。覆盖 Clash Meta/Premium/Stash、Surge、Surfboard、sing-box（sing-box 规则改按候选判断，不再按有无节点）。规则 `subscription-render-templates.md` 同步。
 - 提交 `d6fb5f543`；门禁 subscription 全包 PASS 727 / FAIL 0、lint、deadcode、gitleaks 过；新用例 `TestAntigravityExcludesHongKong` 改回旧写法确认 6 个格式全红。
