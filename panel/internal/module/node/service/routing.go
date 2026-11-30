@@ -175,7 +175,7 @@ func matcherKeyAllowed(key string) bool {
 		"network", "networks",
 		"source", "source_ip_cidr", "source_cidrs",
 		"source_port", "source_ports",
-		"geoip", "geosite":
+		"geoip", "geosite", "app_protocol":
 		return true
 	default:
 		return false
@@ -224,6 +224,12 @@ func validateMatcherValue(key string, val any) error {
 			}
 			continue
 		}
+		if key == "app_protocol" {
+			if !appProtocols[strings.ToLower(v)] {
+				return fmt.Errorf("app_protocol 只收 tls、http、bittorrent：%s", v)
+			}
+			continue
+		}
 		if key == "geosite" {
 			if !validGeoSiteValue(v) {
 				return fmt.Errorf("geosite 填 v2fly 域名表的分类名（如 google、cn），可带 @属性：%s", v)
@@ -251,6 +257,10 @@ func validateMatcherValue(key string, val any) error {
 	}
 	return nil
 }
+
+// appProtocols 是 app_protocol 条件可选的应用层协议（节点端按需嗅探认出的，批 1d-1）。
+// quic 要等 UDP 嗅探（批 1d-2）上线再放开；节点端已认这个值，先放开会写出永不命中的规则。
+var appProtocols = map[string]bool{"tls": true, "http": true, "bittorrent": true}
 
 // validGeoIPValue 报告 geoip 条件的值是否合法：两位字母国家码（大小写不限）或 private。
 func validGeoIPValue(v string) bool {

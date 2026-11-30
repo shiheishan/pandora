@@ -744,6 +744,7 @@ export const MATCH_KINDS = [
   ['ip_cidr', 'IP 段'],
   ['geoip', '国家/地区'],
   ['geosite', '域名分类'],
+  ['app_protocol', '应用层协议'],
   ['fallback', '兜底（全部）'],
 ] as const
 export type MatchKind = (typeof MATCH_KINDS)[number][0]
@@ -757,6 +758,7 @@ const ALIASES: Readonly<Record<string, MatchKind>> = {
   ip_cidrs: 'ip_cidr',
   geoip: 'geoip',
   geosite: 'geosite',
+  app_protocol: 'app_protocol',
 }
 
 /** 不再提供新建的旧匹配类型：库里已有的规则只读显示、原样保存 */
@@ -837,6 +839,14 @@ export function rowsToRoutes(rows: readonly RuleRow[]): { routes: Array<Record<s
           const [name = '', attr, extra] = v.split('@')
           const ok = extra === undefined && name.length <= 64 && token.test(name) && (attr === undefined || (attr.length <= 32 && token.test(attr)))
           if (!ok) errors[i] ??= `域名分类填 v2fly 分类名（如 google、cn），可带 @属性：${parts[j]}`
+          parts[j] = v
+        }
+      }
+      // app_protocol 与 Go appProtocols 同口径：节点嗅探认出的协议（存小写）
+      if (r.kind === 'app_protocol') {
+        for (let j = 0; j < parts.length; j++) {
+          const v = parts[j]!.toLowerCase()
+          if (v !== 'tls' && v !== 'http' && v !== 'bittorrent') errors[i] ??= `应用层协议填 tls、http 或 bittorrent：${parts[j]}`
           parts[j] = v
         }
       }

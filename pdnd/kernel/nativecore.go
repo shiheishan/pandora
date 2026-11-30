@@ -114,6 +114,10 @@ func (p *routedDataPlane) DialTCP(ctx context.Context, meta route.Meta, destinat
 	if r == nil {
 		return nil, fmt.Errorf("入站路由 runtime 尚未就绪")
 	}
+	// 规则用得上嗅探信息时先嗅探再拨号（sniff_conn.go），访问留证在拨号时记。
+	if r.engine.NeedsSniff(meta) {
+		return newSniffConn(ctx, p, r, meta, destination), nil
+	}
 	conn, err := r.DialTCP(ctx, meta, destination)
 	p.recordAccess(meta, destination, err != nil)
 	return conn, base.MarkConnError(base.ConnErrUpstream, err)

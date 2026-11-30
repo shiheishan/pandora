@@ -52,6 +52,9 @@ const FeatureAccess = "access_v1"
 // FeatureRuleSets 是 Hello 里「能收分流规则集（RuleSets 消息、配置文档 rule_sets 与 rule_set 匹配器）」的能力名。
 const FeatureRuleSets = "rule_sets_v1"
 
+// FeatureSniff 是 Hello 里「能按需嗅探、认 app_protocol 匹配器」的能力名（批 1d-1）。
+const FeatureSniff = "sniff_v1"
+
 // FeatureCertACME 是 Hello 里「能自动申请入站证书（cert_mode=acme）」的能力名，面板可据此分辨节点端支不支持。
 const FeatureCertACME = "cert_acme_v1"
 

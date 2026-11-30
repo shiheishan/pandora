@@ -33,7 +33,11 @@ type Meta struct {
 	SourceIP   netip.Addr
 	SourcePort uint16
 	Network    string // tcp / udp
-	Protocol   string // 探测出的应用层协议，可能为空
+	// Protocol 是入站协议名（如 vless-reality、mieru），protocol 匹配器读它。
+	Protocol string
+	// AppProtocol 是嗅探出的应用层协议（tls / http / bittorrent），没嗅探或没认出为空；
+	// app_protocol 匹配器读它。嗅探只在规则用得上时才做，见 Engine.NeedsSniff。
+	AppProtocol string
 	// UserID 是发起这条连接的账号（面板下发的整数用户号）；0 表示账号未知（回落、握手拨号、没有账号的入站）。
 	// 路由规则不读它，只供访问留证（access 包）在数据面入口记账用。
 	UserID int64
@@ -61,8 +65,11 @@ type Rule struct {
 	sourcePortRanges []portRange
 	networks         map[string]bool
 	protos           map[string]bool
-	chainCodes       map[int]bool // 入口链式成员编号（面板下发的 chain_code）
-	ruleSets         []*RuleSet   // rule_set 匹配器引用的规则集，命中任一即可
+	appProtos        map[string]bool // 嗅探出的应用层协议（app_protocol）
+	chainCodes       map[int]bool    // 入口链式成员编号（面板下发的 chain_code）
+	ruleSets         []*RuleSet      // rule_set 匹配器引用的规则集，命中任一即可
+	// ruleSetDomains 表示引用的规则集里有域名类条目：目标没有域名时，嗅探出域名可能让它命中。
+	ruleSetDomains bool
 
 	// empty 表示这条规则没有任何条件，无条件命中。
 	// 面板用它表达兜底出口。
@@ -186,6 +193,7 @@ func compileOne(raw RawRule, sets map[string]*RuleSet) (Rule, error) {
 					return r, fmt.Errorf("引用的规则集 %q 不存在", name)
 				}
 				r.ruleSets = append(r.ruleSets, rs)
+				r.ruleSetDomains = r.ruleSetDomains || rs.hasDomains()
 			}
 		case "port", "ports":
 			if err := addPorts(list, &r.ports, &r.portRanges); err != nil {
@@ -227,6 +235,19 @@ func compileOne(raw RawRule, sets map[string]*RuleSet) (Rule, error) {
 			}
 			for _, s := range list {
 				r.protos[strings.ToLower(s)] = true
+			}
+		case "app_protocol", "app_protocols":
+			if r.appProtos == nil {
+				r.appProtos = make(map[string]bool, len(list))
+			}
+			for _, s := range list {
+				v := strings.ToLower(s)
+				// 只收节点认得的取值：写错的值永远不会命中，宁可整表拒绝让面板看到原因。
+				// quic 留给 UDP 嗅探（批 1d-2），现在 TCP 连接不会得到它。
+				if !appProtocols[v] {
+					return r, fmt.Errorf("app_protocol %q 不认识（可选 tls、http、quic、bittorrent）", s)
+				}
+				r.appProtos[v] = true
 			}
 		default:
 			return r, fmt.Errorf("不认识的匹配器 %q", key)
@@ -285,6 +306,19 @@ func addPorts(list []string, exact *map[uint16]bool, ranges *[]portRange) error 
 	return nil
 }
 
+// appProtocols 是 app_protocol 匹配器认得的取值，与面板校验同口径。
+var appProtocols = map[string]bool{"tls": true, "http": true, "quic": true, "bittorrent": true}
+
+// verdict 是一条规则对一条连接的判定。嗅探之前问「要不要嗅探」时，结果取决于还不知道的
+// 信息（目标没有域名时的域名类条件、应用层协议条件）的规则判为待定。
+type verdict int8
+
+const (
+	verdictNo verdict = iota
+	verdictYes
+	verdictPending
+)
+
 // Match 返回这条连接该走的出站标签。
 //
 // 一条规则内部的多个条件是**与**关系（域名和端口都得对上），
@@ -293,55 +327,99 @@ func addPorts(list []string, exact *map[uint16]bool, ranges *[]portRange) error 
 func (e *Engine) Match(m Meta) string {
 	domain := strings.ToLower(strings.TrimSuffix(m.Domain, "."))
 	for i := range e.rules {
-		if e.rules[i].match(m, domain) {
+		if e.rules[i].match(m, domain, false) == verdictYes {
 			return e.rules[i].OutboundTag
 		}
 	}
 	return e.final
 }
 
-func (r *Rule) match(m Meta, domain string) bool {
+// NeedsSniff 报告这条连接值不值得先嗅探再选出站：按规则顺序，第一条「结果取决于嗅探」的规则
+// 出现在任何一条确定命中的规则之前才需要。嗅探会推迟拨号，走向已经确定的连接不嗅探；
+// 只嗅探 TCP（UDP 的 QUIC 嗅探另做）。
+func (e *Engine) NeedsSniff(m Meta) bool {
+	if !strings.EqualFold(m.Network, "tcp") || m.AppProtocol != "" {
+		return false
+	}
+	domain := strings.ToLower(strings.TrimSuffix(m.Domain, "."))
+	for i := range e.rules {
+		switch e.rules[i].match(m, domain, true) {
+		case verdictYes:
+			return false
+		case verdictPending:
+			return true
+		}
+	}
+	return false
+}
+
+// match 判定一条规则。unknown 为真表示嗅探信息还没有：应用层协议条件、以及目标没有域名时的
+// 域名类条件不能下结论，其余条件都满足时判为待定。
+func (r *Rule) match(m Meta, domain string, unknown bool) verdict {
 	if r.empty {
-		return true
+		return verdictYes
 	}
 	if r.networks != nil && !r.networks[strings.ToLower(m.Network)] {
-		return false
+		return verdictNo
 	}
 	if r.protos != nil && !r.protos[strings.ToLower(m.Protocol)] {
-		return false
+		return verdictNo
 	}
 	if r.chainCodes != nil && !r.chainCodes[m.ChainCode] {
-		return false
+		return verdictNo
 	}
 	if r.ports != nil || len(r.portRanges) > 0 {
 		if !matchPort(m.Port, r.ports, r.portRanges) {
-			return false
+			return verdictNo
 		}
 	}
 	if r.sourcePorts != nil || len(r.sourcePortRanges) > 0 {
 		if !matchPort(m.SourcePort, r.sourcePorts, r.sourcePortRanges) {
-			return false
-		}
-	}
-	if r.hasDomainCond() {
-		if domain == "" || !r.matchDomain(domain) {
-			return false
+			return verdictNo
 		}
 	}
 	if r.cidrs != nil {
 		if !m.IP.IsValid() || !r.cidrs.contains(m.IP) {
-			return false
+			return verdictNo
 		}
-	}
-	if len(r.ruleSets) > 0 && !r.matchRuleSets(domain, m.IP) {
-		return false
 	}
 	if r.sourceCIDRs != nil {
 		if !m.SourceIP.IsValid() || !r.sourceCIDRs.contains(m.SourceIP) {
-			return false
+			return verdictNo
 		}
 	}
-	return true
+	// 以下条件可能取决于嗅探结果。
+	pending := false
+	if r.appProtos != nil {
+		switch {
+		case unknown:
+			pending = true
+		case !r.appProtos[m.AppProtocol]:
+			return verdictNo
+		}
+	}
+	if r.hasDomainCond() {
+		switch {
+		case domain != "":
+			if !r.matchDomain(domain) {
+				return verdictNo
+			}
+		case unknown:
+			pending = true
+		default:
+			return verdictNo
+		}
+	}
+	if len(r.ruleSets) > 0 && !r.matchRuleSets(domain, m.IP) {
+		if !unknown || domain != "" || !r.ruleSetDomains {
+			return verdictNo
+		}
+		pending = true
+	}
+	if pending {
+		return verdictPending
+	}
+	return verdictYes
 }
 
 func (r *Rule) hasDomainCond() bool {

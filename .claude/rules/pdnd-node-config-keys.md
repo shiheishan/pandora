@@ -17,7 +17,7 @@ paths:
 |---|---|---|
 | `server_port` | 整数 1–65535，必填 | 入站端口。监听地址固定为全部地址（不读 listen_ip）。 |
 | `outbounds` | 数组，可选 | 每项 `tag`、`type`（字符串，必填）、`settings`（对象，可选，按出站类型解析）。 |
-| `routes` | 数组，可选 | 每项 `outbound`（必填，引用 outbounds 的 tag）、`matcher`（对象，可选）。 |
+| `routes` | 数组，可选 | 每项 `outbound`（必填，引用 outbounds 的 tag）、`matcher`（对象，可选）。匹配器键见 `pdnd/route/rule.go`；`app_protocol`（嗅探出的应用层协议，批 1d-1）要节点报 `sniff_v1`，面板据此设门。 |
 | `final` | 字符串，可选 | 没命中规则时走的出站。outbounds / routes / final 都不给 = 没配分流（直出）；给了空的 = 清空已有规则。 |
 | `chain` | 对象，可选 | 入口链式组（11-18）：`group_id`、`members:[{code}]`。节点端给每个用户对每个编号多派生一个别名凭据（`HMAC(用户UUID, "pandora-chain-v1\0组\0编号")` 成 UUID，面板 `render.ChainCredential` 同算法），别名与本人同 uid，认到别名的连接带 `ChainCode`；与 outbounds/routes 一样属分流键，成员增减只热换别名、不重建入站。路由 matcher 用 `chain_code`（正整数）。mieru 入口不支持。 |
 | `rule_sets` | 对象，可选 | 分流规则集（批 1b）：`{名字: 摘要}`，摘要是 64 位小写 hex，内容经会话 `RuleSets` 消息单独下发（见 `pdnd-node-panel.md`「分流规则集」）。路由 matcher 用 `rule_set`（名字或名字数组，命中任一集合即可；集合内域名类与网段是或关系）。引用的名字不在 `rule_sets` 里整表拒绝；本机还没有对应内容时配置失败、原因 `rule_set_missing`，规则集到了立即重试。属分流键，只改它走热换。geoip / geosite matcher 已删，大列表一律经规则集。 |

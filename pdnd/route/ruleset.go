@@ -83,6 +83,11 @@ func CompileRuleSet(content []byte) (*RuleSet, error) {
 	return rs, nil
 }
 
+// hasDomains 报告规则集里有没有域名类条目（决定没有域名的连接要不要嗅探）。
+func (rs *RuleSet) hasDomains() bool {
+	return len(rs.domains) > 0 || rs.suffixes != nil || len(rs.keywords) > 0
+}
+
 // match 报告连接是否命中这份规则集。domain 已小写、去掉末尾的点，可能为空；ip 可能无效。
 func (rs *RuleSet) match(domain string, ip netip.Addr) bool {
 	if domain != "" {

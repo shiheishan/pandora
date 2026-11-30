@@ -649,7 +649,7 @@ describe('routing rows', () => {
     expect(errors).toEqual({})
     expect(routes[0]).toEqual({ priority: 10, matcher: { ports: [25, 465] }, outbound_tag: 'block', enabled: false, note: '禁止发信' })
     expect(routes[1]!.matcher).toEqual({ domain_suffix: ['example.com'], network: 'udp' })
-    expect(MATCH_KINDS.map(([k]) => k)).toEqual(['domain_suffix', 'ip_cidr', 'geoip', 'geosite', 'fallback'])
+    expect(MATCH_KINDS.map(([k]) => k)).toEqual(['domain_suffix', 'ip_cidr', 'geoip', 'geosite', 'app_protocol', 'fallback'])
   })
 
   it('builds matchers and enforces the fallback-last rule', () => {
@@ -665,6 +665,17 @@ describe('routing rows', () => {
       { kind: 'domain_suffix', value: '', outbound: '', enabled: true, note: '' },
     ])
     expect(bad.errors).toEqual({ 0: '兜底规则必须是最后一条启用的规则', 1: '填匹配值' })
+  })
+
+  it('edits app_protocol rules: lowercases and only accepts tls, http, bittorrent like the backend', () => {
+    expect(routeToRow({ priority: 10, matcher: { app_protocol: ['bittorrent'] }, outbound_tag: 'block', enabled: true, note: '' })).toMatchObject({ kind: 'app_protocol', value: 'bittorrent' })
+    const ok = rowsToRoutes([{ kind: 'app_protocol', value: 'BitTorrent, http', outbound: 'block', enabled: true, note: '' }])
+    expect(ok.errors).toEqual({})
+    expect(ok.routes[0]!.matcher).toEqual({ app_protocol: ['bittorrent', 'http'] })
+    for (const v of ['quic', 'ssh']) {
+      const bad = rowsToRoutes([{ kind: 'app_protocol', value: v, outbound: 'block', enabled: true, note: '' }])
+      expect(bad.errors[0]).toContain('应用层协议')
+    }
   })
 
   it('edits geosite rules: lowercases category names, keeps @attr and rejects other values like the backend', () => {

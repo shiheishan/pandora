@@ -157,6 +157,10 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 				skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeRuleSetsUnsupportedMsg}
 				continue
 			}
+			if !s.featureSupported(serverID, FeatureSniff) && docUsesAppProtocol(d.JSON) {
+				skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeSniffUnsupportedMsg}
+				continue
+			}
 			kept = append(kept, d)
 		}
 		out[serverID] = kept
