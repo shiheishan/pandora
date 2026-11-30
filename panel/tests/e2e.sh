@@ -306,25 +306,19 @@ db "UPDATE servers SET status = 'ready', last_heartbeat_at = now() WHERE id = '$
 db "UPDATE nodes SET serving_status = 'active' WHERE id = '${NODE_ID}'" >/dev/null
 ok "夹具节点标为可服务（SQL：无节点端）"
 
+# 建套餐时带 publish：一步建成并发布上架（单独的版本发布接口 2026-11-29 随详情页一次保存去掉）
 rp=$(curl -sS -X POST "$ADM/v1/plans" -H "$AH" -H 'Content-Type: application/json' \
   -H "Idempotency-Key: ${PLAN_TAG}-create" \
   -d "{\"kind\":\"subscription\",\"name\":\"E2E 链路 ${STAMP}\",\"visibility\":\"public\",
        \"traffic_bytes\":107374182400,\"max_devices\":3,\"pool_ids\":[\"${POOL_ID}\"],
-       \"prices\":[{\"billing_interval\":\"month\",\"interval_count\":1,\"unit_amount\":990}]}")
-PLAN_ID=$(echo "$rp" | jqr "['plan']['id']"); PLAN_RV=$(echo "$rp" | jqr "['plan']['row_version']")
-VID=$(echo "$rp" | jqr "['plan']['draft_version_id']")
-[ -n "$PLAN_ID" ] && [ -n "$VID" ] && ok "草稿套餐已一步建成（用量、线路、9.90 元 / 月）${PLAN_ID}" || { bad "建套餐失败: $rp"; exit 1; }
+       \"prices\":[{\"billing_interval\":\"month\",\"interval_count\":1,\"unit_amount\":990}],\"publish\":true}")
+PLAN_ID=$(echo "$rp" | jqr "['plan']['id']")
+[ -n "$PLAN_ID" ] && ok "套餐已一步建成并发布（用量、线路、9.90 元 / 月）${PLAN_ID}" || { bad "建套餐失败: $rp"; exit 1; }
 PLAN_SHAPE=$(echo "$rp" | python3 -c "
 import sys,json
 p=json.load(sys.stdin)['plan']
-print(p['kind'], p['status'], ','.join(p['pool_ids']), ','.join(f\"{x['billing_interval']}x{x['interval_count']}:{x['unit_amount']}\" for x in p['prices']))" 2>/dev/null)
-[ "$PLAN_SHAPE" = "subscription draft ${POOL_ID} monthx1:990" ] && ok "新建响应：订阅、草稿、已绑池、一档月价" || bad "新建响应形状不符: ${PLAN_SHAPE}"
-
-rpub=$(curl -sS -X POST "$ADM/v1/plans/${PLAN_ID}/versions/${VID}/publish" -H "$AH" \
-  -H 'Content-Type: application/json' -H "Idempotency-Key: ${PLAN_TAG}-publish" \
-  -d "{\"expected_row_version\":${PLAN_RV}}")
-PLAN_RV=$(echo "$rpub" | jqr "['plan']['row_version']"); PSTATUS=$(echo "$rpub" | jqr "['plan']['status']")
-[ -n "$PLAN_RV" ] && [ "$PSTATUS" = "active" ] && ok "版本已发布，套餐上架" || { bad "发布失败: $rpub"; exit 1; }
+print(p['kind'], p['status'], p['version'], p['draft_version_id'], ','.join(p['pool_ids']), ','.join(f\"{x['billing_interval']}x{x['interval_count']}:{x['unit_amount']}\" for x in p['prices']))" 2>/dev/null)
+[ "$PLAN_SHAPE" = "subscription active 1 None ${POOL_ID} monthx1:990" ] && ok "新建响应：订阅、已上架（版本 1，无草稿）、已绑池、一档月价" || { bad "新建响应形状不符: ${PLAN_SHAPE}"; exit 1; }
 
 plans=$(curl -sS "$PUB/v1/plans")
 PRICE_ID=$(echo "$plans" | python3 -c "

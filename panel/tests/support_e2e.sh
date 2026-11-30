@@ -230,14 +230,17 @@ NB=$(curl -s "$ADM/v1/tickets?breached=1" -H "$AH" | jqr "['total']")
 #-------------------------------------------------------------------------------
 sec "8. 未结工单上限（工单设置 max_open_tickets，缺省 5）"
 
-for i in 1 2 3; do
-  curl -s -X POST "$PUB/v1/support/tickets" -H "$UH" -H "$(idem create-limit-$i)" -H 'Content-Type: application/json' \
+# 用还没建过单的旁观账号：提单账号前面已经建了 7 次（含被校验拒掉的，建单限流在校验之前计数），
+# 再建 4 次就撞上「每账号每小时建单 10 次」的限流（429），测不到上限本身的 409
+OUID=$("$PSQL" -X -qAtc "SELECT id FROM users WHERE email='$OE'" | tr -d '[:space:]')
+for i in 1 2 3 4 5; do
+  curl -s -X POST "$PUB/v1/support/tickets" -H "Authorization: Bearer $OTOK" -H "$(idem create-limit-$i)" -H 'Content-Type: application/json' \
     -d "{\"subject\":\"批量测试工单编号 $i 号\",\"category\":\"other\",\"body\":\"用于验证未结工单数量上限的测试工单内容。\"}" >/dev/null
 done
-OPENN=$("$PSQL" -X -qAtc "SELECT count(*) FROM tickets WHERE user_id='$UID_' AND status = 'open'" | tr -d '[:space:]')
-C=$(code -X POST "$PUB/v1/support/tickets" -H "$UH" -H "$(idem create-over-limit)" -H 'Content-Type: application/json' \
+OPENN=$("$PSQL" -X -qAtc "SELECT count(*) FROM tickets WHERE user_id='$OUID' AND status = 'open'" | tr -d '[:space:]')
+C=$(code -X POST "$PUB/v1/support/tickets" -H "Authorization: Bearer $OTOK" -H "$(idem create-over-limit)" -H 'Content-Type: application/json' \
   -d '{"subject":"这一单应当被上限拦下来","category":"other","body":"未结工单达到上限后不应再允许创建新的工单。"}')
-[ "$C" = 409 ] && ok "未结达 5 后拒绝新建（当前未结 $OPENN，409）" || bad "上限未生效" "HTTP $C，未结 $OPENN"
+[ "$OPENN" = 5 ] && [ "$C" = 409 ] && ok "未结达 5 后拒绝新建（当前未结 $OPENN，409）" || bad "上限未生效" "HTTP $C，未结 $OPENN"
 
 #-------------------------------------------------------------------------------
 sec "9. 审计"

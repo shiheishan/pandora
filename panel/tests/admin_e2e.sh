@@ -10,7 +10,7 @@
 #   - 会话表行数：会话在 Redis；吊销以门户令牌 GET /v1/me → 401/403 验证。
 # 支付渠道由本脚本自建易支付渠道（adm-<STAMP>）；审计细节在 audit_events.data（00003_audit.sql）。
 #
-# 二次认证 2026-11-09 整体去掉，后台只靠登录令牌；封禁、取消订单等的原因 2026-11-10 起选填。
+# 后台只靠登录令牌；封禁、取消订单等的原因 2026-11-10 起选填。
 # 本节只验登录后可停用、不填原因的封禁照样成功、令牌失效。
 #
 # 仍用 SQL 的步骤及原因：
@@ -395,7 +395,26 @@ raise SystemExit(1)
 
 admin_auth_fixture_pool || exit 1
 
-# 新建：订阅套餐一步建成草稿（一档月价，先不绑池，下面用专用端点绑）
+# 套餐详情页一张表单一次保存（PUT /plans/:id，2026-11-29 起）：原来按块拆的 basic / prices / usage / pools
+# 与单独的版本发布都并进这一个接口。每次保存只写变了的块，每写一块套餐 row_version 加一。
+# save_body 以 GET /plans/:id 的现值为底拼整张表单，$1 是要改的项（JSON 对象）。
+save_body(){
+  curl -s "$ADM/v1/plans/$PID" -H "$AH" | python3 -c '
+import sys,json
+p=json.load(sys.stdin)["plan"]
+b={"expected_row_version":p["row_version"],"name":p["name"],"description":p["description"],
+   "visibility":p["visibility"],"visible_group_ids":p["visible_group_ids"],
+   "allow_new_purchase":p["allow_new_purchase"],"allow_renewal":p["allow_renewal"],
+   "allow_upgrade":p["allow_upgrade"],"recommended":p["recommended"],"reset":p["reset"],
+   "traffic_bytes":p["traffic_bytes"],"max_devices":p["max_devices"],"throttle_kbps":p["throttle_kbps"],
+   "prices":[{"billing_interval":x["billing_interval"],"interval_count":x["interval_count"],"unit_amount":x["unit_amount"]}
+             for x in p["prices"] if x["status"]=="active"],
+   "pool_ids":p["pool_ids"],"boosts":p["boosts"]}
+b.update(json.loads(sys.argv[1]))
+print(json.dumps(b))' "$1"
+}
+
+# 新建：订阅套餐一步建成草稿（一档月价，先不绑池，下面经一次保存绑）
 CREATE_BODY="{\"kind\":\"subscription\",\"name\":\"后台 E2E $CAT_TAG\",\"visibility\":\"public\",\"traffic_bytes\":10737418240,\"pool_ids\":[],\"prices\":[{\"billing_interval\":\"month\",\"interval_count\":1,\"unit_amount\":100}]}"
 CREATE=$(curl -s -X POST "$ADM/v1/plans" -H "$AH" \
   -H 'Content-Type: application/json' -H "Idempotency-Key: plan-create-$CAT_TAG" \
@@ -405,7 +424,7 @@ PLAN_RV=$(echo "$CREATE" | jqr "['plan']['row_version']")
 VID=$(echo "$CREATE" | jqr "['plan']['draft_version_id']")
 PSTATUS=$(echo "$CREATE" | jqr "['plan']['status']")
 [ -n "$PID" ] && [ -n "$VID" ] && [ "$PLAN_RV" = "1" ] && [ "$PSTATUS" = "draft" ] \
-  && ok "草稿套餐已一步建成（含草稿版本与月价）" || bad "创建草稿套餐失败" "API 响应已隐藏"
+  && ok "草稿套餐已一步建成（含草稿版本与月价）" || { bad "创建草稿套餐失败" "API 响应已隐藏"; exit 1; }
 
 CREATE_REPLAY=$(curl -s -X POST "$ADM/v1/plans" -H "$AH" \
   -H 'Content-Type: application/json' -H "Idempotency-Key: plan-create-$CAT_TAG" \
@@ -416,8 +435,9 @@ PLAN_ROWS=$(db_scalar integer "SELECT count(*) FROM plans WHERE name='后台 E2E
 [ "$REPLAY_PID" = "$PID" ] && [ "$REPLAY_RV" = "$PLAN_RV" ] && [ "$PLAN_ROWS" = "1" ] \
   && ok "套餐创建幂等重放返回原资源" || bad "套餐创建幂等重放产生漂移" "rows=$PLAN_ROWS"
 
-BIND_BODY="{\"expected_row_version\":$PLAN_RV,\"pool_ids\":[\"$POOL_ID\"]}"
-BIND=$(curl -s -X PUT "$ADM/v1/plans/$PID/pools" -H "$AH" \
+# 只改线路：只写线路这一块，row_version 1 → 2
+BIND_BODY=$(save_body "{\"pool_ids\":[\"$POOL_ID\"]}")
+BIND=$(curl -s -X PUT "$ADM/v1/plans/$PID" -H "$AH" \
   -H 'Content-Type: application/json' -H "Idempotency-Key: plan-pools-$CAT_TAG" \
   -d "$BIND_BODY")
 PLAN_RV=$(echo "$BIND" | jqr "['plan']['row_version']")
@@ -427,7 +447,7 @@ BOUND=$(echo "$BIND" | jqr "['plan']['pool_ids']==['$POOL_ID']")
 
 POOL_BINDINGS_AFTER_FIRST=$(db_scalar integer "SELECT count(*) FROM plan_node_pools WHERE plan_id='$PID'::uuid")
 POOL_AUDIT_AFTER_FIRST=$(db_scalar integer "SELECT count(*) FROM audit_events WHERE resource_id='$PID'::uuid AND action='plan.pools_update'")
-BIND_REPLAY=$(curl -s -X PUT "$ADM/v1/plans/$PID/pools" -H "$AH" \
+BIND_REPLAY=$(curl -s -X PUT "$ADM/v1/plans/$PID" -H "$AH" \
   -H 'Content-Type: application/json' -H "Idempotency-Key: plan-pools-$CAT_TAG" \
   -d "$BIND_BODY")
 BIND_REPLAY_RV=$(echo "$BIND_REPLAY" | jqr "['plan']['row_version']")
@@ -442,23 +462,23 @@ POOL_AUDIT_AFTER_REPLAY=$(db_scalar integer "SELECT count(*) FROM audit_events W
   || bad "改线路幂等重放产生副作用" \
     "row_version=$BIND_REPLAY_RV bindings=$POOL_BINDINGS_AFTER_FIRST/$POOL_BINDINGS_AFTER_REPLAY audits=$POOL_AUDIT_AFTER_FIRST/$POOL_AUDIT_AFTER_REPLAY"
 
-C=$(code -X PUT "$ADM/v1/plans/$PID/pools" -H "$AH" \
+C=$(code -X PUT "$ADM/v1/plans/$PID" -H "$AH" \
   -H 'Content-Type: application/json' -H "Idempotency-Key: plan-pools-stale-$CAT_TAG" \
-  -d "{\"expected_row_version\":1,\"pool_ids\":[]}")
+  -d "$(save_body '{"expected_row_version":1,"pool_ids":[]}')")
 POOL_BINDINGS_AFTER_STALE=$(db_scalar integer "SELECT count(*) FROM plan_node_pools WHERE plan_id='$PID'::uuid")
 [ "$C" = "409" ] && [ "$POOL_BINDINGS_AFTER_STALE" = "1" ] && ok "套餐乐观锁冲突返回 409，绑定未变" \
   || bad "过期 row_version 未被拒绝" "HTTP $C bindings=$POOL_BINDINGS_AFTER_STALE"
 
-C=$(code -X PUT "$ADM/v1/plans/$PID/pools" -H "$AH" \
+C=$(code -X PUT "$ADM/v1/plans/$PID" -H "$AH" \
   -H 'Content-Type: application/json' -H "Idempotency-Key: plan-pools-invalid-$CAT_TAG" \
-  -d "{\"expected_row_version\":0,\"pool_ids\":[]}")
+  -d "$(save_body '{"expected_row_version":0,"pool_ids":[]}')")
 [ "$C" = "422" ] && ok "无效 row_version 返回 422" \
   || bad "无效 row_version 未返回 422" "HTTP $C"
 
-# 改价 = 归档旧价、建新价（价格只追加）
-PRICED=$(curl -s -X PUT "$ADM/v1/plans/$PID/prices" -H "$AH" \
+# 改价 = 归档旧价、建新价（价格只追加）；只写价格这一块，2 → 3
+PRICED=$(curl -s -X PUT "$ADM/v1/plans/$PID" -H "$AH" \
   -H 'Content-Type: application/json' -H "Idempotency-Key: plan-prices-$CAT_TAG" \
-  -d "{\"expected_row_version\":$PLAN_RV,\"prices\":[{\"billing_interval\":\"month\",\"interval_count\":1,\"unit_amount\":120}]}")
+  -d "$(save_body '{"prices":[{"billing_interval":"month","interval_count":1,"unit_amount":120}]}')")
 PLAN_RV=$(echo "$PRICED" | jqr "['plan']['row_version']")
 PRICE_ID=$(echo "$PRICED" | python3 -c "
 import sys,json
@@ -468,9 +488,10 @@ PRICE_ROWS="$(db_scalar integer "SELECT count(*) FROM prices WHERE plan_id='$PID
 [ "$PLAN_RV" = "3" ] && [ -n "$PRICE_ID" ] && [ "$PRICE_ROWS" = "1/2" ] \
   && ok "改价：旧价归档、新价在售（1 在售 / 共 2 行）" || bad "改价失败" "row_version=$PLAN_RV prices=$PRICE_ROWS"
 
-PUBLISHED_RAW=$(curl -sS -w '\n%{http_code}' -X POST "$ADM/v1/plans/$PID/versions/$VID/publish" -H "$AH" \
+# 保存时勾「上架」：发布草稿版本 1，套餐 3 → 4，首个版本发布即上架（draft → active）
+PUBLISHED_RAW=$(curl -sS -w '\n%{http_code}' -X PUT "$ADM/v1/plans/$PID" -H "$AH" \
   -H 'Content-Type: application/json' -H "Idempotency-Key: plan-publish-$CAT_TAG" \
-  -d "{\"expected_row_version\":$PLAN_RV}")
+  -d "$(save_body '{"publish":true}')")
 PUBLISHED_CODE=${PUBLISHED_RAW##*$'\n'}
 PUBLISHED=${PUBLISHED_RAW%$'\n'*}
 if [ "$PUBLISHED_CODE" != 200 ]; then
@@ -481,21 +502,20 @@ fi
 PLAN_RV=$(echo "$PUBLISHED" | jqr "['plan']['row_version']")
 PSTATUS=$(echo "$PUBLISHED" | jqr "['plan']['status']")
 PVER=$(echo "$PUBLISHED" | jqr "['plan']['version']")
-# 发布：套餐 3→4，首个版本发布即上架（draft → active）
 [ "$PLAN_RV" = "4" ] && [ "$PSTATUS" = "active" ] && [ "$PVER" = "1" ] && ok "草稿版本已发布，套餐上架" \
   || bad "发布套餐失败" "plan_rv=$PLAN_RV status=$PSTATUS version=$PVER"
 
-# 已发布版本冻结：改用量写进新的草稿版本 2，当前版本仍是 1
-USAGE=$(curl -s -X PUT "$ADM/v1/plans/$PID/usage" -H "$AH" \
+# 已上架的套餐改用量：写进新版本 2 并直接发布（不再有「待发布」），已发布的版本 1 冻结不变；4 → 6
+USAGE=$(curl -s -X PUT "$ADM/v1/plans/$PID" -H "$AH" \
   -H 'Content-Type: application/json' -H "Idempotency-Key: plan-usage-$CAT_TAG" \
-  -d "{\"expected_row_version\":$PLAN_RV,\"traffic_bytes\":21474836480}")
+  -d "$(save_body '{"traffic_bytes":21474836480}')")
 PLAN_RV=$(echo "$USAGE" | jqr "['plan']['row_version']")
 USAGE_VERS=$(echo "$USAGE" | python3 -c "
 import sys,json;p=json.load(sys.stdin)['plan'];print(p['version'],p['draft_version'],p['traffic_bytes'])" 2>/dev/null)
 V1_TRAFFIC=$(db_scalar integer "SELECT limit_value FROM quota_definitions WHERE plan_version_id='$VID'::uuid AND metric='traffic.bytes'")
-[ "$PLAN_RV" = "5" ] && [ "$USAGE_VERS" = "1 2 10737418240" ] && [ "$V1_TRAFFIC" = "10737418240" ] \
-  && ok "改用量进草稿版本 2，已发布的版本 1 不变" \
-  || bad "改用量没有走草稿版本" "row_version=$PLAN_RV versions=$USAGE_VERS v1_traffic=$V1_TRAFFIC"
+[ "$PLAN_RV" = "6" ] && [ "$USAGE_VERS" = "2 None 21474836480" ] && [ "$V1_TRAFFIC" = "10737418240" ] \
+  && ok "改用量直接发布成版本 2，已发布的版本 1 不变" \
+  || bad "改用量没有发布成新版本" "row_version=$PLAN_RV versions=$USAGE_VERS v1_traffic=$V1_TRAFFIC"
 
 POOLS_VIEW=$(curl -s "$ADM/v1/plans/$PID/pools" -H "$AH")
 VIEW_BOUND=$(echo "$POOLS_VIEW" | python3 -c "
@@ -513,9 +533,9 @@ print('yes' if any(p['id']=='$PID' for p in json.load(sys.stdin)['plans']) else 
 OFFSALE=$(curl -s -X PUT "$ADM/v1/plans/$PID/sales" -H "$AH"   -H 'Content-Type: application/json' -H "Idempotency-Key: plan-sales-$CAT_TAG"   -d "{\"expected_row_version\":$PLAN_RV,\"visibility\":\"hidden\",\"allow_new_purchase\":false,\"allow_renewal\":false,\"allow_upgrade\":false,\"recommended\":false}")
 OFFSALE_RV=$(echo "$OFFSALE" | jqr "['plan']['row_version']")
 ST=$("$PSQL" -X -qAtc "SELECT visibility FROM plans WHERE id='$PID'" | tr -d '[:space:]')
-[ "$ST" = "hidden" ] && [ "$OFFSALE_RV" = "6" ]   && ok "销售开关：已改为不显示、不新购" || bad "改销售开关失败" "db_visibility=$ST row_version=$OFFSALE_RV"
+[ "$ST" = "hidden" ] && [ "$OFFSALE_RV" = "7" ]   && ok "销售开关：已改为不显示、不新购" || bad "改销售开关失败" "db_visibility=$ST row_version=$OFFSALE_RV"
 
-C=$(code -X PUT "$ADM/v1/plans/$PID/basic" -H "$AH"   -H 'Content-Type: application/json' -H "Idempotency-Key: plan-basic-hidden-$CAT_TAG"   -d "{\"expected_row_version\":$OFFSALE_RV,\"name\":\"后台 E2E $CAT_TAG 改名\"}")
+C=$(code -X PUT "$ADM/v1/plans/$PID" -H "$AH"   -H 'Content-Type: application/json' -H "Idempotency-Key: plan-basic-hidden-$CAT_TAG"   -d "$(save_body "{\"name\":\"后台 E2E $CAT_TAG 改名\"}")")
 [ "$C" = "200" ] && ok "不显示的套餐照样能编辑（管理员随时能改回）" || bad "不显示的套餐不能编辑" "HTTP $C"
 
 CATALOG_AUDIT_COUNT=$(db_scalar integer "SELECT count(DISTINCT action) FROM audit_events WHERE ((resource_id='$PID'::uuid AND action IN ('plan.create','plan.pools_update','plan.prices_update','plan.usage_update','plan.sales_update')) OR (resource_id='$VID'::uuid AND action='plan_version.publish'))")
@@ -528,8 +548,9 @@ import sys,json
 print('yes' if not any(p['id']=='$PID' for p in json.load(sys.stdin)['plans']) else 'no')" 2>/dev/null)
 [ "$GONE" = "yes" ] && ok "不显示的套餐已从用户端目录消失" || bad "改为不显示后用户端仍可见" ""
 
-# 已删的旧接口保持移除
-for OLD in "POST /plans/$PID/status" "POST /plans/$PID/versions" "POST /plans/complete" "POST /plans/$PID/prices" "POST /plans/$PID/pools"; do
+# 已删的旧接口保持移除（按块保存与单独发布 2026-11-29 并进 PUT /plans/:id）
+for OLD in "POST /plans/$PID/status" "POST /plans/$PID/versions" "POST /plans/complete" "POST /plans/$PID/prices" "POST /plans/$PID/pools" \
+           "PUT /plans/$PID/basic" "PUT /plans/$PID/prices" "PUT /plans/$PID/usage" "PUT /plans/$PID/pools" "POST /plans/$PID/versions/$VID/publish"; do
   C=$(code -X "${OLD%% *}" "$ADM/v1${OLD#* }" -H "$AH" -H 'Content-Type: application/json' -d '{}')
   # 路径与别的路由同形（如 /plans/:id）时引擎回 405（方法不对），否则 404；两者都表示这个方法没有接口
   case "$C" in 404|405) ok "旧接口 ${OLD%% *} ${OLD#* } 仍保持移除" ;; *) bad "旧接口被重新引入" "${OLD} HTTP $C" ;; esac
