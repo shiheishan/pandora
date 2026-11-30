@@ -73,6 +73,10 @@ func (f *fakeOrders) DestroyReseller(context.Context, uuid.UUID, uuid.UUID, orde
 	return decimal.Zero, nil
 }
 
+func (f *fakeOrders) PreviewResellerDestroy(context.Context, uuid.UUID, uuid.UUID) (ordersvc.ResellerDestroyPreview, error) {
+	return ordersvc.ResellerDestroyPreview{}, nil
+}
+
 type fakeSubs struct {
 	ready error
 	links map[string]uuid.UUID

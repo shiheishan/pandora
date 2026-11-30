@@ -14,6 +14,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	idemsvc "github.com/aegispanel/aegis/internal/module/idempotency/service"
+	ordersvc "github.com/aegispanel/aegis/internal/module/order/service"
 	"github.com/aegispanel/aegis/internal/module/reseller/service"
 	subsvc "github.com/aegispanel/aegis/internal/module/subscription/service"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
@@ -36,6 +37,7 @@ type Service interface {
 	Open(ctx context.Context, in service.OpenInput, reply func(service.Opened) (idemsvc.Response, error)) (service.Opened, error)
 	Renew(ctx context.Context, in service.RenewInput, reply func(service.Renewed) (idemsvc.Response, error)) (service.Renewed, error)
 	Destroy(ctx context.Context, id uuid.UUID, reply func(decimal.Decimal) (idemsvc.Response, error)) (decimal.Decimal, error)
+	DestroyPreview(ctx context.Context, id uuid.UUID) (ordersvc.ResellerDestroyPreview, error)
 	Rotate(ctx context.Context, id uuid.UUID) (string, error)
 	AdminApplications(ctx context.Context, status string, limit, offset int) (service.ApplicationPage, error)
 	Approve(ctx context.Context, id uuid.UUID) error
@@ -96,6 +98,7 @@ func (h *Handler) RegisterPublic(v1 *gin.RouterGroup, k route.Kit) {
 	v1.GET("/me/reseller/subscriptions", k.RequireAuth, h.subscriptions)
 	v1.POST("/me/reseller/open", k.RequireAuth, k.Idempotency(ScopeOpen), h.open)
 	v1.POST("/me/reseller/renew", k.RequireAuth, k.Idempotency(ScopeRenew), h.renew)
+	v1.GET("/me/reseller/subscriptions/:id/destroy-preview", k.RequireAuth, h.destroyPreview)
 	v1.POST("/me/reseller/subscriptions/:id/destroy", k.RequireAuth, k.Idempotency(ScopeDestroy), h.destroy)
 	v1.POST("/me/reseller/subscriptions/:id/rotate", k.RequireAuth, k.Idempotency(ScopeRotate), h.rotate)
 }
@@ -416,6 +419,41 @@ func (h *Handler) destroy(c *gin.Context) {
 		return
 	}
 	httpx.OK(c, destroyedResponse{Refund: n})
+}
+
+// destroyPreviewResponse 是销毁前的预估。rule：flat_window = 激活后 7 天内全退、之后不退（永久且不限流量的一次性套餐），
+// prorated = 按用量折算；refund 是预计退回余额的整数分；activation_pending 为真时客户还没用过，原数退回；
+// window_remaining_seconds 只有 flat_window 有（向上取整到秒：大于 0 就还能全额退；过了 7 天是 0，待激活是整 7 天），prorated 为 null。
+// 有未完成的续费或变更单时与销毁同样回 409。
+type destroyPreviewResponse struct {
+	Rule                   string `json:"rule"`
+	Refund                 int64  `json:"refund"`
+	ActivationPending      bool   `json:"activation_pending"`
+	WindowRemainingSeconds *int64 `json:"window_remaining_seconds"`
+}
+
+func (h *Handler) destroyPreview(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	got, err := h.svc.DestroyPreview(c.Request.Context(), id)
+	if err != nil {
+		httpx.Fail(c, err)
+		return
+	}
+	n, err := money.ToCents(got.Refund)
+	if err != nil {
+		httpx.Fail(c, errs.Wrap(errs.Internal, err))
+		return
+	}
+	out := destroyPreviewResponse{Rule: got.Rule, Refund: n, ActivationPending: got.ActivationPending}
+	if got.Rule == ordersvc.ResellerRefundFlatWindow {
+		// 向上取整：还剩不到 1 秒时仍是全额退，不能显示成 0
+		secs := int64((got.WindowRemaining + time.Second - 1) / time.Second)
+		out.WindowRemainingSeconds = &secs
+	}
+	httpx.OK(c, out)
 }
 
 type rotatedResponse struct {

@@ -257,7 +257,8 @@ func TestResellerDestroyRefund(t *testing.T) {
 
 // 永久且不限流量的一次性分销订阅：按比例折时时间比与流量比恒为 1，所以销毁改成激活后 7 天内全额退、到 7 天及以后不退；
 // 待激活照旧全额退；永久但限流量、不限流量但有天数的照旧按剩余价值折（永久限流量用光了退 0，不能靠 7 天规则反复刷）。
-// 激活时刻是周期起点，时间由注入的时钟定。
+// 激活时刻是周期起点，时间由注入的时钟定。每一种先预估（PreviewResellerDestroy）再销毁：规则、7 天窗口还剩多久按套餐形态核对，
+// 预估金额等于随后实退的；别人的订阅预估回 NotFound，销毁后再预估回已终止。
 func TestResellerDestroyOneTimeFlatWindow(t *testing.T) {
 	week := 7 * 24 * time.Hour
 	thirty := 30
@@ -302,9 +303,31 @@ func TestResellerDestroyOneTimeFlatWindow(t *testing.T) {
 				e.mustExec(t, ctx, `UPDATE subscriptions SET activation_pending = false, current_period_start = ? WHERE id = ?`, start, sub)
 			}
 			e.svc.now = func() time.Time { return start.Add(tc.used) }
+			// 销毁前的预估（分销中心的按钮与确认弹窗用）：规则看套餐形态，金额必须等于随后实退的
+			if _, err := e.svc.PreviewResellerDestroy(ctx, e.mkUser(t, ctx), sub); codeOf(err) != errs.NotFound {
+				t.Fatalf("别人的分销订阅应 NotFound，got %v", err)
+			}
+			pv, err := e.svc.PreviewResellerDestroy(ctx, user, sub)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantRule, wantLeft := ResellerRefundProrated, time.Duration(0)
+			if tc.unlimited && tc.days == nil {
+				wantRule, wantLeft = ResellerRefundFlatWindow, max(week-tc.used, 0)
+				if tc.pending {
+					wantLeft = week
+				}
+			}
+			if pv.Rule != wantRule || pv.WindowRemaining != wantLeft || pv.ActivationPending != tc.pending {
+				t.Fatalf("预估 %+v，期望规则 %s、窗口还剩 %s、待激活 %v", pv, wantRule, wantLeft, tc.pending)
+			}
 			refund, err := e.svc.DestroyReseller(ctx, user, sub, Actor{Kind: ActorUser, ID: &user})
 			if err != nil {
 				t.Fatal(err)
+			}
+			mustEq(t, "预估等于实退", pv.Refund, refund)
+			if _, err := e.svc.PreviewResellerDestroy(ctx, user, sub); !errors.Is(err, subsvc.ErrAlreadyTerminated) {
+				t.Fatalf("销毁后再预估应回已终止，got %v", err)
 			}
 			if tc.want == "" {
 				if !refund.IsPositive() || !refund.LessThan(dec("24.00")) {
@@ -317,4 +340,38 @@ func TestResellerDestroyOneTimeFlatWindow(t *testing.T) {
 			e.assertNoDrift(t, ctx)
 		})
 	}
+}
+
+// 挂着未完成的续费或变更单时，销毁预估与销毁回同一个 ErrOpenChange（预估不给一个退不了的金额）；那张单了结后两边都放行。
+func TestResellerDestroyPreviewOpenChange(t *testing.T) {
+	e, ctx := newEnv(t)
+	user := e.mkUser(t, ctx)
+	planID, _, priceID := e.mkPlan(t, ctx, 3000, "month")
+	e.giveBalance(t, ctx, user, 4800)
+	opened, err := e.svc.OpenResellerBatch(ctx, resellerBatch(user, planID, priceID, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub := opened.SubscriptionIDs[0]
+	if _, err := e.svc.RenewResellerBatch(ctx, ResellerRenewals{UserID: user, SubscriptionIDs: []uuid.UUID{sub}, DiscountBP: 2000, Actor: Actor{Kind: ActorUser, ID: &user}}); err != nil {
+		t.Fatal(err)
+	}
+	// 分销续费当场履约，没有入口造出待付单；把这张续费单改回已付款未履约，模拟未完成的续费
+	e.mustExec(t, ctx, `UPDATE orders SET status = 'paid', fulfilled_at = NULL WHERE subscription_id = ? AND kind = 'renewal'`, sub)
+	if _, err := e.svc.PreviewResellerDestroy(ctx, user, sub); !errors.Is(err, ErrOpenChange) {
+		t.Fatalf("预估应回 ErrOpenChange，got %v", err)
+	}
+	if _, err := e.svc.DestroyReseller(ctx, user, sub, Actor{Kind: ActorUser, ID: &user}); !errors.Is(err, ErrOpenChange) {
+		t.Fatalf("销毁应回 ErrOpenChange，got %v", err)
+	}
+	e.mustExec(t, ctx, `UPDATE orders SET status = 'fulfilled', fulfilled_at = now() WHERE subscription_id = ? AND kind = 'renewal'`, sub)
+	pv, err := e.svc.PreviewResellerDestroy(ctx, user, sub)
+	if err != nil {
+		t.Fatalf("单子了结后预估：%v", err)
+	}
+	refund, err := e.svc.DestroyReseller(ctx, user, sub, Actor{Kind: ActorUser, ID: &user})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustEq(t, "预估等于实退", pv.Refund, refund)
 }

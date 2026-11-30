@@ -254,6 +254,15 @@ func (s *Service) Destroy(ctx context.Context, subID uuid.UUID, reply func(decim
 	return refund, nil
 }
 
+// DestroyPreview 只读预估销毁一份分销订阅会按哪种规则退、退多少；鉴权与归属校验同 Destroy（只给 active 的分销商、只看自己名下的）。
+func (s *Service) DestroyPreview(ctx context.Context, subID uuid.UUID) (ordersvc.ResellerDestroyPreview, error) {
+	p, _, err := s.requireActive(ctx)
+	if err != nil {
+		return ordersvc.ResellerDestroyPreview{}, err
+	}
+	return s.orders.PreviewResellerDestroy(ctx, p.UserID, subID)
+}
+
 // Rotate 换一份分销订阅的链接，返回新链接。
 func (s *Service) Rotate(ctx context.Context, subID uuid.UUID) (string, error) {
 	p, _, err := s.requireActive(ctx)

@@ -297,12 +297,76 @@ func (s *Service) DestroyReseller(ctx context.Context, userID, subID uuid.UUID, 
 	return refund, nil
 }
 
+// 分销销毁的退款规则（DestroyPreview.Rule）。
+const (
+	// ResellerRefundFlatWindow 是激活后 7 天内全退、之后不退（永久且不限流量的一次性套餐）。
+	ResellerRefundFlatWindow = "flat_window"
+	// ResellerRefundProrated 是按用量折算（剩余时间与剩余流量取少，与换套餐同一份折算）。
+	ResellerRefundProrated = "prorated"
+)
+
+// ResellerDestroyPreview 是销毁一份分销订阅前的预估：分销中心的销毁按钮与确认弹窗据此写明按哪种规则退、预计退多少。
+type ResellerDestroyPreview struct {
+	Rule string
+	// Refund 与随后 DestroyReseller 退的同一个函数算（resellerDestroyRefund），时间取预估这一刻
+	Refund decimal.Decimal
+	// ActivationPending 为真时客户还没用过，不论哪种规则都原数退回
+	ActivationPending bool
+	// WindowRemaining 只对 flat_window 有意义：7 天全退还剩多久（过了是 0；待激活的窗口还没开始，是整 7 天）
+	WindowRemaining time.Duration
+}
+
+// PreviewResellerDestroy 只读预估销毁 owner 名下一份分销订阅会退多少：不加锁、不写库。
+// 不是自己的分销订阅回 NotFound，已销毁过的回 ErrAlreadyTerminated，挂着未完成的续费或变更单回 ErrOpenChange（与 DestroyReseller 一致）。
+func (s *Service) PreviewResellerDestroy(ctx context.Context, userID, subID uuid.UUID) (ResellerDestroyPreview, error) {
+	// 带 owner 的 Get 只看零售订阅；这里与 LockReseller 同口径：不加锁读，再核对是 userID 名下的分销订阅
+	sub, err := s.subs.Get(ctx, subID, nil)
+	if err != nil {
+		return ResellerDestroyPreview{}, err
+	}
+	if sub.UserID != userID || !sub.Reseller {
+		return ResellerDestroyPreview{}, subsvc.ErrNotFound
+	}
+	if sub.Status == subsvc.StatusExpired && sub.RenewalClosedAt != nil {
+		return ResellerDestroyPreview{}, subsvc.ErrAlreadyTerminated
+	}
+	// 与 DestroyReseller 同样拦未完成的续费或变更单：销毁会被拒，预估不给一个退不了的金额
+	if _, open, err := s.repo.OpenChangeOrder(ctx, sub.ID); err != nil {
+		return ResellerDestroyPreview{}, err
+	} else if open {
+		return ResellerDestroyPreview{}, ErrOpenChange
+	}
+	b, err := s.loadBasis(ctx, sub)
+	if err != nil {
+		return ResellerDestroyPreview{}, err
+	}
+	now := s.clock()
+	out := ResellerDestroyPreview{
+		Rule:              ResellerRefundProrated,
+		Refund:            resellerDestroyRefund(b, sub, now),
+		ActivationPending: sub.ActivationPending,
+	}
+	if resellerFlatRefund(b) {
+		out.Rule = ResellerRefundFlatWindow
+		out.WindowRemaining = resellerFlatRefundWindow
+		if !sub.ActivationPending {
+			out.WindowRemaining = max(resellerFlatRefundWindow-now.Sub(sub.PeriodStart), 0)
+		}
+	}
+	return out, nil
+}
+
 // resellerFlatRefundWindow 是永久且不限流量的一次性分销订阅激活后还能全额退的时长（用户 11-30 定）。
 const resellerFlatRefundWindow = 7 * 24 * time.Hour
 
-// resellerDestroyRefund 是销毁一份分销订阅退回余额的钱：
+// resellerFlatRefund 是这份分销订阅走不走「激活后 7 天内全退、之后不退」：永久且不限流量的一次性套餐。
+func resellerFlatRefund(b prorationBasis) bool {
+	return b.OneTime && b.Permanent && len(b.Traffic) == 0
+}
+
+// resellerDestroyRefund 是销毁一份分销订阅退回余额的钱（DestroyReseller 实退与 PreviewResellerDestroy 预估共用）：
 //   - 待激活（客户还没用过）：原数退回这一份本周期付过的钱（开通与待激活期间的续费），不按时间比例折；
-//   - 永久且不限流量的一次性套餐：按比例折时时间比与流量比都恒为 1，用了多久都全额退，所以改成激活后 7 天内
+//   - 永久且不限流量的一次性套餐（resellerFlatRefund）：按比例折时时间比与流量比都恒为 1，用了多久都全额退，所以改成激活后 7 天内
 //     全额退、到 7 天整及以后不退。激活时刻取周期起点：第一次拉取时周期整体平移到那一刻（subscription 的 activateOnFirstUse）；
 //   - 其余（含永久但限流量、不限流量但有天数）：与换套餐同一份折算（prorationCredit），按剩余价值退；
 //     永久限流量的按剩余流量比折，用光就退 0，不能靠 7 天全额退反复刷。
@@ -311,7 +375,7 @@ func resellerDestroyRefund(b prorationBasis, sub subsvc.Subscription, now time.T
 	switch {
 	case sub.ActivationPending:
 		return paid
-	case b.OneTime && b.Permanent && len(b.Traffic) == 0:
+	case resellerFlatRefund(b):
 		if now.Sub(sub.PeriodStart) < resellerFlatRefundWindow {
 			return paid
 		}

@@ -81,6 +81,7 @@ type Orders interface {
 	OpenResellerBatch(ctx context.Context, in ordersvc.ResellerBatch) (ordersvc.ResellerOpened, error)
 	RenewResellerBatch(ctx context.Context, in ordersvc.ResellerRenewals) (ordersvc.ResellerRenewed, error)
 	DestroyReseller(ctx context.Context, userID, subID uuid.UUID, actor ordersvc.Actor) (decimal.Decimal, error)
+	PreviewResellerDestroy(ctx context.Context, userID, subID uuid.UUID) (ordersvc.ResellerDestroyPreview, error)
 }
 
 // Subscriptions 是分销中心要的订阅读写面；*subsvc.Service 直接满足。

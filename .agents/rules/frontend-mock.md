@@ -78,6 +78,7 @@ globs:
   - 新增响应字段时照 Go 有没有 omitempty，决定 `legacy` 场景里它是否缺席
   - 页面读接口要先过 `gate`，`error` / `slow` 场景才对它生效；外框读的余额、佣金也算在内
   - 按用户挂的模块状态放在 `WeakMap<PortalState, …>` 里，才能随切换场景一起重建
+- 门户的分销中心（`portal/reseller.ts`）：分销页面在 U 批次做，假后端目前只有销毁前的预估 `GET /v1/me/reseller/subscriptions/:id/destroy-preview`（形状照 Go `destroyPreviewResponse`），演示账号当作 active 的分销商，名下三份固定 id 的分销订阅各演示一种：7 天内全退、过了 7 天不退、按用量折算；别的 id 回 404。守卫 `tests/mock-portal-reseller.test.ts`。U 批次补列表、开、续、销毁时把这三份并进去
 - 外框顶栏读的余额、订阅、佣金、未读数按契约归各页面，所以住在对应页面的模块文件里（`wallet` / `subs` / `referral` / `messages`）；页面扩充这些接口时外框直接沿用
 - SSE（`dev/mock-api.ts` 的 `stream`）：后台每 15 秒推一条表变更，载荷照 Go 的 `{ table, op, id }`，由 `admin/events.ts` 的 `pickAdminEvent` 从订单、工单、节点、订阅、套餐的种子里挑真有的行（只发 INSERT / UPDATE）。UPDATE 任挑；INSERT 只挑看起来刚建的行：最新的待支付单、最新生效的订阅、草稿套餐、没人接手（open）的工单（`tickets.ts` 的 `freshTicketIds`），各按时间取前 3。节点模块只导出 id、看不出新旧，只发 UPDATE。后台点事件能打开那一条；弹层按表 + id 调订单、工单、节点（`GET /v1/nodes?id=`）、服务器、套餐的单条读接口显示可读内容，这几个接口的形状照 Go 写。守卫 `tests/mock-admin-events.test.ts`
 - 状态都在内存里，vite 重启即复原
