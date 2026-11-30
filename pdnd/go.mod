@@ -107,7 +107,7 @@ require (
 	github.com/pion/transport/v5 v5.1.4
 	github.com/pion/turn/v5 v5.1.3 // indirect
 	github.com/pion/webrtc/v4 v4.2.26
-	github.com/pires/go-proxyproto v0.15.0
+	github.com/pires/go-proxyproto v0.16.0
 	github.com/quic-go/qpack v0.6.0
 	github.com/sagernet/quic-go v0.59.0-sing-box-mod.5
 	github.com/sagernet/sing-mux v0.3.7
