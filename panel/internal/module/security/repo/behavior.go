@@ -45,13 +45,14 @@ func (r *Repo) LatestPullDay(ctx context.Context) (time.Time, error) {
 
 // ReplaceRuleHits 用这一轮的结果整体替换一批用户的规则命中与判定：先删这些用户旧的，再写新的。
 // 人工复核标记（review 三列）跟着旧判定行走，新判定行沿用；没被判定的用户其判定行删掉。
+// 要在事务里调：旧判定行读时加行锁（按 user_id 排序取锁），读完到删之间管理员的复核写不进来，不会被这一轮覆盖丢掉。
 func (r *Repo) ReplaceRuleHits(ctx context.Context, evaluated []uuid.UUID, hits []model.RuleHit, verdicts []model.Verdict) error {
 	if len(evaluated) == 0 {
 		return nil
 	}
 	c := r.d.Conn(ctx)
 	var old []model.Verdict
-	if err := c.Where("user_id IN ?", evaluated).Find(&old).Error; err != nil {
+	if err := c.Clauses(clause.Locking{Strength: "UPDATE"}).Where("user_id IN ?", evaluated).Order("user_id").Find(&old).Error; err != nil {
 		return err
 	}
 	review := make(map[uuid.UUID]model.Verdict, len(old))

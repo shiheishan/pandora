@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/netip"
 	"slices"
 	"sync"
@@ -301,8 +302,15 @@ func (s *Service) startJob(ctx context.Context, busy *sync.Mutex, name string, t
 		defer busy.Unlock()
 		jctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
+		start := time.Now()
 		if err := f(jctx); err != nil {
-			plog.From(ctx).Warn("防御后台作业失败", zap.String("job", name), zap.Error(err))
+			fields := []zap.Field{zap.String("job", name), zap.Duration("elapsed", time.Since(start)), zap.Error(err)}
+			if errors.Is(jctx.Err(), context.DeadlineExceeded) {
+				// 超时单独记：一趟跑满时限说明数据量已经接近上限，要看耗时决定是否调时限或分批
+				plog.From(ctx).Warn("防御后台作业超时被取消，下一轮从头再来", append(fields, zap.Duration("timeout", timeout))...)
+				return
+			}
+			plog.From(ctx).Warn("防御后台作业失败", fields...)
 		}
 	}()
 }

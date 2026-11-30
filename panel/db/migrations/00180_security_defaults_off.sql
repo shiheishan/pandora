@@ -19,7 +19,7 @@
 --     · 后台保存过全局开关（revision > 1；节点池覆盖动的是 group_revision 与 push_revision，不动 revision）；
 --     · 后台保存过任何一条策略（node_defense_policies.revision > 1：封国内机房 cn_datacenter、灰名单 greylist。
 --       策略单独存，改它不动全局开关的 revision，但它要全局开关开着才生效）；
---     · 有按节点池的覆盖（node_defense_group_settings 有行）；
+--     · 有按节点池的覆盖（node_defense_group_settings 有行），或者改过节点池覆盖（group_revision > 0：覆盖后来删光了也算用过）；
 --     · 出过规则（node_defense_rules 有行，手工的、自动的都算）；
 --     · 近 30 天有节点回报过防御状态（node_defense_status）：防御层正在节点上跑。
 --   改成 off 的同时取一个新的 push_revision：节点只接受更大的下发修订号。
@@ -60,7 +60,7 @@ ALTER TABLE node_defense_settings ALTER COLUMN mode SET DEFAULT 'off';
 UPDATE node_defense_settings
    SET mode = 'off',
        push_revision = nextval('node_defense_settings_push_seq')
- WHERE id AND revision = 1 AND mode <> 'off'
+ WHERE id AND revision = 1 AND group_revision = 0 AND mode <> 'off'
    AND NOT EXISTS (SELECT 1 FROM node_defense_policies WHERE revision > 1)
    AND NOT EXISTS (SELECT 1 FROM node_defense_group_settings)
    AND NOT EXISTS (SELECT 1 FROM node_defense_rules)

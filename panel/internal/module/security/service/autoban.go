@@ -13,6 +13,7 @@ import (
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
 	"github.com/aegispanel/aegis/internal/module/security/model"
 	plog "github.com/aegispanel/aegis/internal/pkg/log"
+	"github.com/aegispanel/aegis/internal/pkg/safehttp"
 )
 
 // 每日额度与自动临时封禁（2026-11-10 第 2 批，迁移 00127；两个开关缺省都关，用户定「开关不开，不然会误杀很多人」）。
@@ -178,9 +179,9 @@ func (s *Service) autoBan(ctx context.Context, c banCandidate) (bool, error) {
 	if snap.scopes[ScopeSubscription].ipAllow.has(addr) {
 		return false, nil
 	}
-	// 不封自己：不是公网来源的地址（回环、内网、链路本地——反代、容器、本机探活都从这里来），
-	// 以及登记在册的自家服务器和标成「自己的机器」的网段。读登记出错就这一轮不封，下一轮再判。
-	if a := addr.Unmap(); !a.IsGlobalUnicast() || a.IsPrivate() {
+	// 不封自己：不是公网来源的地址（回环、内网、链路本地、运营商级 NAT 与 Tailscale 的 100.64/10 等——反代、容器、本机探活都从这里来，
+	// 表与 safehttp 拦出网的同一张），以及登记在册的自家服务器和标成「自己的机器」的网段。读登记出错就这一轮不封，下一轮再判。
+	if !safehttp.IsPublicAddr(addr) {
 		return false, nil
 	}
 	own, err := s.IsOwnAddr(ctx, addr)

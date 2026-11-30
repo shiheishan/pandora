@@ -9,6 +9,8 @@ globs:
 - 签安装令牌（`IssueBootstrapToken`）带幂等认领时在业务事务里 `CompleteUnreplayable(201)`：响应含令牌明文，不许落进幂等表；端口经 `UseIdempotency` 装配，没装配时带认领的签发失败关闭。
 - 节点只走 gRPC：`EnrollmentService.Enroll`（首次接入）与 `ControlService.Session`（mTLS 双向流），实现见 `panel/internal/module/node/grpc/`；业务在 `service/session*.go`、`session_store.go`、`session_inbound.go`。不再有 UniProxy HTTP、Ed25519 签名心跳、节点 SSE。
 - 会话管理器在启动时装配：`NewSessions` → `UseSessions`；`serve` 里 `go m.Run(ctx)`，gRPC `GracefulStop` 前先 `Sessions.Shutdown`（`service/session.go` 文件头注释）。
+- 访问留证 `access_v1` 在建流时按 access 的开关协商（`service/access.go`，读开关出错按声明）；会话记下节点有没有提供（`accessOffered`）。开关切换后 `Sessions.RenegotiateAccess` 只给提供过且协商结果与新值不同的会话错开发 `OutReconnect`（`ErrSessionRenegotiate`，gRPC 映射 Unavailable）；实例页的能力原因按协商结果写。
+- 前缀名单分两路刷新：`RefreshIPLists` 只拉缺省的 Tor / 云名单（app 的 `ipIntelGate` 按开关 `security.ip_intel_fetch` 拦），`RefreshGreyLists` 只拉配置里的灰名单（不归开关管）；任务 `ipListsRefresh` 两路都调，一路失败不耽误另一路。
 - 节点日志的 `server_id` 只由鉴权拦截器挂到流 ctx 的 logger 上（`grpc/interceptors.go` 的 `authorize`）；`control.go` 的 `withStreamLogger` 只管 req_id，会话层只加 `session_id`，不要再 `With` 一次 server_id。
 
 ## 下发纪元（Redis）

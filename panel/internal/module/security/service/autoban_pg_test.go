@@ -108,8 +108,9 @@ func TestAutoBanWritesExpiringRule(t *testing.T) {
 		t.Fatalf("放行名单里的不该封：%v %v", ok, err)
 	}
 
-	// 不封自己：回环、内网、链路本地、CGNAT 之外的保留地址这类不是公网来源的，一律不封
-	for _, ip := range []string{"127.0.0.1", "10.1.2.3", "192.168.1.9", "169.254.3.4", "::1", "fe80::1", "fd00::7", "::ffff:10.1.2.3"} {
+	// 不封自己：回环、内网、链路本地、运营商级 NAT 与 Tailscale（100.64/10）、基准测试网段等不是公网来源的，一律不封（与 safehttp 同一张表）
+	for _, ip := range []string{"127.0.0.1", "10.1.2.3", "192.168.1.9", "169.254.3.4", "::1", "fe80::1", "fd00::7", "::ffff:10.1.2.3",
+		"100.64.0.10", "100.100.100.100", "::ffff:100.64.0.10", "198.18.0.1", "192.0.0.9", "fd7a:115c:a1e0::1"} {
 		if ok, err := e.svc.autoBan(e.ctx, banCandidate{src: ip, ip: ip, n: 9}); err != nil || ok {
 			t.Fatalf("%s 不是公网来源，不该封：%v %v", ip, ok, err)
 		}

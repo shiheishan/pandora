@@ -79,8 +79,9 @@ func TestSecurityDefaultsSeededByUsage(t *testing.T) {
 		exec(`DELETE FROM node_defense_status`)
 		exec(`DELETE FROM node_defense_rules`)
 		exec(`DELETE FROM node_defense_group_settings`)
+		exec(`DELETE FROM node_pools WHERE code = 'mig-sec-defaults'`)
 		exec(`UPDATE node_defense_policies SET revision = 1`)
-		exec(`UPDATE node_defense_settings SET mode = 'enforce', revision = 1`)
+		exec(`UPDATE node_defense_settings SET mode = 'enforce', revision = 1, group_revision = 0`)
 	}
 	var server, user string
 	if err := tx.QueryRowContext(ctx, `INSERT INTO servers (name) VALUES ('mig-security-defaults') RETURNING id`).Scan(&server); err != nil {
@@ -117,10 +118,13 @@ func TestSecurityDefaultsSeededByUsage(t *testing.T) {
 	exec(up)
 	check("近期有健康上报", map[string]bool{access: true}, "off")
 
-	// 节点防御：用过的不关。四种「用过」各自都要挡住
+	// 节点防御：用过的不关。每种「用过」各自都要挡住
 	for _, c := range []struct{ why, setup string }{
 		{"保存过全局开关", `UPDATE node_defense_settings SET revision = 2`},
 		{"保存过策略（封国内机房是另存的，不动全局开关的 revision）", `UPDATE node_defense_policies SET mode = 'enforce', revision = 2 WHERE key = 'cn_datacenter'`},
+		{"有节点池覆盖", `WITH p AS (INSERT INTO node_pools (code, name) VALUES ('mig-sec-defaults', '测试池') RETURNING id)
+			INSERT INTO node_defense_group_settings (pool_id, mode, level2, level3, level4, level5) SELECT id, 'monitor', 'off', 'off', 'off', 'off' FROM p`},
+		{"改过节点池覆盖、后来删光了（全局 revision 仍是 1）", `UPDATE node_defense_settings SET group_revision = 2`},
 		{"出过规则", `INSERT INTO node_defense_rules (prefix, level, reason, origin, status, ttl_seconds, created_at, expires_at, activated_at)
 			VALUES ('203.0.113.7/32', 4, 1, 'manual', 'active', 3600, now(), now() + interval '1 hour', now())`},
 		{"近期有节点回报防御状态", `INSERT INTO node_defense_status (server_id, boot_id, reported_at) VALUES ('` + server + `', 'b', now() - interval '1 day')`},
