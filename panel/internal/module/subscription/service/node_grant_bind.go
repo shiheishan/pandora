@@ -273,7 +273,8 @@ func grantIDOrNil(id *uuid.UUID) any {
 // 不是这个用户的（含分销订阅）回 ok=false。绑授权的各条路径（门户改绑、后台建授权与改绑、节点购买履约）都在写之前调它：
 // 终止在这把锁下关续费窗口并解绑授权，只有锁后再判断，才不会把授权绑回刚终止的订阅（绑回去它会以 grant_only 回到名单）。
 // 锁序：所有路径一律先锁订阅、后锁授权行（终止、分销销毁先锁订阅再解绑授权；履约先锁订阅再 ActiveNodeGrantFor；
-// 门户与后台改绑先不加锁读出授权、调它、再 LockNodeGrant 复核）。不许在已锁授权行之后再调它：与履约、终止交叉时会死锁。
+// 门户与后台改绑先不加锁读出授权、调它、再 LockNodeGrant 复核；建节点购买单先不加锁取价、经 LockNodePurchase 调它再锁授权，
+// 零应付单随后在同一事务里履约）。不许在已锁授权行之后再调它：与履约、终止交叉时会死锁。
 func (s *Service) lockGrantTarget(ctx context.Context, userID, subID uuid.UUID) (State, bool, error) {
 	m, err := s.loadSub(ctx, subID, &userID, repo.ForNoKeyUpdate)
 	if errors.Is(err, ErrNotFound) {

@@ -106,8 +106,10 @@ type Subscriptions interface {
 	NodeBindTarget(ctx context.Context, userID, nodeID uuid.UUID, productPlan, requested *uuid.UUID) (uuid.UUID, error)
 	// HeldNodeGrants 是买家此刻持有的有效独立节点授权：节点 id → 持有情况（门户商品列表）
 	HeldNodeGrants(ctx context.Context, userID uuid.UUID) (map[uuid.UUID]subsvc.HeldNodeGrant, error)
-	// NodeGrantHolding 是买家在这个节点上的有效授权（加行锁；到期未翻状态的当没有）
+	// NodeGrantHolding 是买家在这个节点上的有效授权（不加锁；到期未翻状态的当没有）：取价与报价用
 	NodeGrantHolding(ctx context.Context, nodeID, userID uuid.UUID) (subsvc.HeldNodeGrant, bool, error)
+	// LockNodePurchase 建节点购买单时先锁要放进的那份订阅、再锁这个节点上的授权，返回锁后的持有情况（锁到提交）
+	LockNodePurchase(ctx context.Context, userID, nodeID, subscriptionID uuid.UUID) (subsvc.HeldNodeGrant, bool, error)
 	// ApplyNodePurchase 是独立节点购买付款后的履约：新建或顺延授权
 	ApplyNodePurchase(ctx context.Context, in subsvc.NodePurchase) error
 	// LockReseller 锁住 owner 名下的一份分销订阅（分销续费、销毁退款先锁它；零售的 Lock 碰不到分销订阅）

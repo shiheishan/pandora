@@ -150,11 +150,15 @@ func (r *Repo) ExpireDueNodeGrants(ctx context.Context, now time.Time) (int64, e
 	return res.RowsAffected, res.Error
 }
 
-// ActiveNodeGrantFor 取某用户在某节点上的有效（未收回；是否到期由调用方看 expires_at）授权并加行锁。没有返回 false。
-func (r *Repo) ActiveNodeGrantFor(ctx context.Context, nodeID, userID uuid.UUID) (model.NodeGrant, bool, error) {
+// ActiveNodeGrantFor 取某用户在某节点上的有效（未收回；是否到期由调用方看 expires_at）授权，lock 为真时加行锁。没有返回 false。
+// 加锁的调用方必须已锁住要绑的那份订阅（锁序先订阅、后授权行，见 service 的 lockGrantTarget）。
+func (r *Repo) ActiveNodeGrantFor(ctx context.Context, nodeID, userID uuid.UUID, lock bool) (model.NodeGrant, bool, error) {
+	q := `SELECT * FROM node_grants WHERE node_id = ? AND user_id = ? AND status = 'active'`
+	if lock {
+		q += ` FOR UPDATE`
+	}
 	var out []model.NodeGrant
-	err := r.d.Conn(ctx).Raw(
-		`SELECT * FROM node_grants WHERE node_id = ? AND user_id = ? AND status = 'active' FOR UPDATE`, nodeID, userID).Scan(&out).Error
+	err := r.d.Conn(ctx).Raw(q, nodeID, userID).Scan(&out).Error
 	if err != nil || len(out) == 0 {
 		return model.NodeGrant{}, false, err
 	}

@@ -38,9 +38,24 @@ func (s *Service) HeldNodeGrants(ctx context.Context, userID uuid.UUID) (map[uui
 	return out, nil
 }
 
-// NodeGrantHolding 是买家在这个节点上的有效授权（加行锁，下单取价用）：到期了、周期任务还没翻状态的当没有。
+// NodeGrantHolding 是买家在这个节点上的有效授权（不加锁，取价与报价用）：到期了、周期任务还没翻状态的当没有。
+// 建单事务里定好放进哪一份后，再经 LockNodePurchase 按锁序锁住并复核。
 func (s *Service) NodeGrantHolding(ctx context.Context, nodeID, userID uuid.UUID) (HeldNodeGrant, bool, error) {
-	g, held, err := s.repo.ActiveNodeGrantFor(ctx, nodeID, userID)
+	return s.nodeGrantHolding(ctx, nodeID, userID, false)
+}
+
+// LockNodePurchase 建节点购买单时按锁序加锁：先锁要放进的那份订阅（lockGrantTarget），再锁买家在这个节点上的有效授权，
+// 返回锁后的持有情况（口径同 NodeGrantHolding），由 order 与取价时的比对。零应付单在建单事务里当场履约（ApplyNodePurchase），
+// 锁到提交，履约看到的就是取价时那个状态。原来取价时就对授权加 FOR UPDATE、履约时才锁订阅，与终止、改绑反序会死锁（P3.5 补审）。
+func (s *Service) LockNodePurchase(ctx context.Context, userID, nodeID, subscriptionID uuid.UUID) (HeldNodeGrant, bool, error) {
+	if _, _, err := s.lockGrantTarget(ctx, userID, subscriptionID); err != nil {
+		return HeldNodeGrant{}, false, err
+	}
+	return s.nodeGrantHolding(ctx, nodeID, userID, true)
+}
+
+func (s *Service) nodeGrantHolding(ctx context.Context, nodeID, userID uuid.UUID, lock bool) (HeldNodeGrant, bool, error) {
+	g, held, err := s.repo.ActiveNodeGrantFor(ctx, nodeID, userID, lock)
 	if err != nil || !held {
 		return HeldNodeGrant{}, false, err
 	}
@@ -78,7 +93,7 @@ func (s *Service) ApplyNodePurchase(ctx context.Context, in NodePurchase) error 
 		if err != nil {
 			return err
 		}
-		cur, held, err := s.repo.ActiveNodeGrantFor(ctx, in.NodeID, in.UserID)
+		cur, held, err := s.repo.ActiveNodeGrantFor(ctx, in.NodeID, in.UserID, true)
 		if err != nil {
 			return err
 		}

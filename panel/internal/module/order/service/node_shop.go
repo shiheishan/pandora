@@ -99,6 +99,21 @@ type NodeOffer struct {
 	BoundSubscription *uuid.UUID
 }
 
+// sameHolding 报告锁后的持有情况与取价时是否一致：是不是续费、原到期日、原来绑的那份都没变。
+func (o NodeOffer) sameHolding(g subsvc.HeldNodeGrant, held bool) bool {
+	if held != o.Renewal {
+		return false
+	}
+	if !held {
+		return true
+	}
+	return g.ExpiresAt != nil && o.CurrentEnd != nil && g.ExpiresAt.Equal(*o.CurrentEnd) && sameSubID(g.SubscriptionID, o.BoundSubscription)
+}
+
+func sameSubID(a, b *uuid.UUID) bool {
+	return (a == nil) == (b == nil) && (a == nil || *a == *b)
+}
+
 // nodePurchaseOffer 校验并解出一次购买：价格档在售、商品在售、节点能卖（catalog 判），买家有资格、对应的开关（新购 / 续费）打开；
 // 买家手里是长期有效的授权（后台赠的）时回 Conflict：已经永久拥有，不用再买。lock 为真时锁商品行（建单事务里用）。
 func (s *Service) nodePurchaseOffer(ctx context.Context, userID, priceID uuid.UUID, lock bool) (NodeOffer, error) {

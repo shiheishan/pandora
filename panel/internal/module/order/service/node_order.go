@@ -188,6 +188,15 @@ func (s *Service) CreateNodeOrder(ctx context.Context, in NodeOrderInput) (Creat
 			}
 			target = &sub
 		}
+		// 取价时的授权是不加锁读的。锁序先订阅、后授权行（与履约、终止、改绑一致）：锁住要放进的那份和授权后再核对一次，
+		// 零应付单接着在这个事务里当场履约，看到的就是取价时那个状态；变了（被改绑、收回、改成长期有效）让用户刷新重下
+		g, held, err := s.subs.LockNodePurchase(ctx, userID, offer.NodeID, *target)
+		if err != nil {
+			return err
+		}
+		if !offer.sameHolding(g, held) {
+			return errs.Newf(errs.Conflict, "这个节点的状态刚变了，刷新后再买")
+		}
 		created, _, err = s.place(ctx, draft{
 			Kind:           KindNode,
 			UserID:         userID,
