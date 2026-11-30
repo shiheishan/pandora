@@ -43,4 +43,6 @@ CREATE INDEX legacy_orders_user_idx ON legacy_orders (user_id, created_at DESC, 
 CREATE INDEX legacy_orders_paid_idx ON legacy_orders (paid_at) WHERE paid_at IS NOT NULL;
 
 -- +goose Down
+-- 不可逆的部分（P3.4 补注释）：迁入的旧系统历史订单只存在这张表里，DROP 后就没有了（原始数据要从旧系统重新导出、重新导入）。
+-- 没有别的表引用它，所以不设数据守卫；要回退先导出（COPY legacy_orders TO ...）。
 DROP TABLE legacy_orders;

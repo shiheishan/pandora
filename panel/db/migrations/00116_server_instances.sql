@@ -113,11 +113,14 @@ $$;
 -- +goose StatementEnd
 
 -- +goose Down
+SET LOCAL lock_timeout = '5s';
 -- bootstrap_tokens_guard 在 00037 版上加了 join_instance，Down 还原成 00037 版（不是 00020 版）。
 -- 不可完全逆：回到「每台服务器至多一份有效身份」前，同一服务器多出来的实例身份只能作废（置 superseded），
 -- 多机接入的服务器退回后只剩最近接入的那台能连；实例表与令牌模式随表、列一起删。
 
--- 每台服务器只留最近一份有效身份与最近一份待生效身份，其余置 superseded
+-- 每台服务器只留最近一份有效身份与最近一份待生效身份，其余置 superseded。
+-- 守卫的停与开和 Up 回填同一做法：都在本迁移的事务里，紧接着 ENABLE 恢复，失败整笔回滚，守卫不会停在关的状态；
+-- 随后再把守卫函数换回 00037 版（不认 instance_id），最后才删 instance_id 列。
 ALTER TABLE server_identities DISABLE TRIGGER server_identities_guard;
 UPDATE server_identities i SET status = 'superseded', superseded_at = now()
  WHERE i.status IN ('active', 'pending')

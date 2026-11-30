@@ -2,6 +2,9 @@
 -- 锁与耗时：只建新表与索引，不改已有大表。
 -- 预检：核对来源标识与批次，导入前先 dry-run；不导入令牌明文。
 -- 失败回滚：DDL 在事务内回滚；已导入数据可按 batch_id 撤回，不动源库。
+-- source_id 不能在 SQL 里改（P3.4 补注释）：security 的导入把 source_id 拼进证据封存的 AAD（guard.gateway_history.v1:<source_id>），
+-- sha256 也是对含 source 与 source_id 的规范 JSON 算的。改了它，这一行的证据就解不开，后台列表整页报「历史证据解封失败」；
+-- 改前缀只能在 Go 里用旧 AAD 解开、重算摘要再重新封存。合并前导入的行保留当时的来源前缀，读、溯源都按存的值走。
 -- +goose Up
 CREATE TABLE guard_gateway_history (
     source_id text PRIMARY KEY CHECK (source_id ~ '^[a-z0-9_:-]{1,100}$'),

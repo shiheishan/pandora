@@ -68,6 +68,8 @@ ALTER TABLE order_items ADD CONSTRAINT order_items_target CHECK (
 CREATE INDEX order_items_node_product_idx ON order_items (node_product_id) WHERE node_product_id IS NOT NULL;
 
 -- +goose Down
+-- 为什么有数据就拒绝回退（P3.4 补注释）：上一版的 orders_kind_check 不认 kind = node，order_items_target 也要求 plan_id 非空；
+-- 订单与订单行不许删（只追加 / 禁删），既删不掉也改不成别的种类，所以有节点购买单就不可逆，DO 块明确拒绝。
 -- +goose StatementBegin
 DO $$
 BEGIN

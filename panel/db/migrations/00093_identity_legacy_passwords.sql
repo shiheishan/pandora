@@ -35,6 +35,8 @@ CREATE TRIGGER user_passwords_clear_legacy
   FOR EACH ROW EXECUTE FUNCTION clear_legacy_password();
 
 -- +goose Down
+-- 不可逆的部分（P3.4 补注释）：还没登录过、口令仍是迁入时旧系统哈希的账号，旧哈希随表一起删掉，
+-- 退回后这些账号只能走找回密码；要回退先确认表里没有行（SELECT count(*) FROM user_legacy_passwords）。
 DROP TRIGGER user_passwords_clear_legacy ON user_passwords;
 DROP FUNCTION clear_legacy_password();
 DROP TABLE user_legacy_passwords;

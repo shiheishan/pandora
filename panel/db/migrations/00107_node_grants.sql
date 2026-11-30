@@ -32,4 +32,6 @@ CREATE INDEX node_grants_node_idx ON node_grants (node_id, created_at DESC);
 CREATE INDEX node_grants_due_idx ON node_grants (expires_at) WHERE status = 'active' AND expires_at IS NOT NULL;
 
 -- +goose Down
+-- 不可逆的部分（P3.4 补注释）：节点授权随表一起删掉，买过单个节点的用户退回后不再能用那些节点。
+-- 节点购买单由 00108 的 Down 先挡住（有 kind = node 的订单就拒绝回退），所以真正能走到这里的只有后台手工发的授权。
 DROP TABLE node_grants;

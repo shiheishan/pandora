@@ -5,6 +5,16 @@
 -- 锁与耗时：plans 表是几十行，一个事务内改完；ACCESS EXCLUSIVE 只持到提交。
 -- 预检：SELECT count(*) FROM plans WHERE status = 'archived';   -- 有引用（订阅、订单行）的 archived 套餐要先人工处理，迁移不判断
 -- 失败回滚：整笔回滚，库停在上一版。
+--
+-- 合并说明（2026-11-30，P3.4 补注释，语句没改）：
+--   - 已跑过本迁移的库（原站点的生产库）：不受影响，goose 不重跑。
+--   - 新库：plans 是空的，UPDATE 不命中，只换约束。
+--   - 从主线 00068 升上来、库里还有 archived 套餐的库（仓库主人 11-30 确认没有在跑的这种库）：这些套餐会变成
+--     「草稿 + 不接受新购」，有订阅、订单引用的也一样，而且变成了可编辑。产品口径（待拍板清单第 36 项）是转成「已删除」、
+--     不变回可编辑的草稿，那要等 C2 的软删除。被本迁移改过的行事后认得出来：草稿套餐只有本迁移会让它带着
+--     current_version_id（catalog 只有发布会写 current_version_id，并同时把状态设成 active），
+--     即 SELECT id FROM plans WHERE status = 'draft' AND current_version_id IS NOT NULL（从没发布过就归档的认不出，它们也没人用过）。
+--     这种库升级前先跑上面的预检，有行就先停，等 C2 的迁移一起处理。
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '1min';
 

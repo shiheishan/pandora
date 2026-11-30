@@ -37,6 +37,8 @@ ALTER TABLE orders ADD CONSTRAINT orders_boost_no_discount
 ALTER TABLE order_items ADD COLUMN boost_bytes bigint CHECK (boost_bytes IS NULL OR boost_bytes > 0);
 
 -- +goose Down
+-- 为什么有数据就拒绝回退（P3.4 补注释）：上一版的 orders_kind_check 不认 kind = boost，order_items 也没有 boost_bytes 列；
+-- 订单不许删、种类不能改，加油包订单放不回旧结构，所以有这类订单就不可逆，DO 块明确拒绝。
 -- +goose StatementBegin
 DO $$
 BEGIN
