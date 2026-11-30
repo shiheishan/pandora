@@ -5,13 +5,14 @@
  */
 
 /** 界面上的出站种类；socks5 存成 type=socks，https 存成 type=http 加 tls=true */
-export type ProxyKind = 'socks5' | 'http' | 'https' | 'shadowsocks'
+export type ProxyKind = 'socks5' | 'http' | 'https' | 'shadowsocks' | 'group'
 
 export const PROXY_KINDS: ReadonlyArray<readonly [ProxyKind, string]> = [
   ['socks5', 'SOCKS5'],
   ['http', 'HTTP'],
   ['https', 'HTTPS'],
   ['shadowsocks', 'Shadowsocks'],
+  ['group', '出站组'],
 ]
 
 /** 表单管的键：改表单时先清掉这些，再按表单重写；别的键（如 alpn、fingerprint）原样保留 */
@@ -51,6 +52,7 @@ export const proxyFormUsable = (settings: Settings | null): settings is Settings
 export function proxyKindOf(type: string, settings: Settings | null): ProxyKind | null {
   if (type === 'socks') return 'socks5'
   if (type === 'shadowsocks') return 'shadowsocks'
+  if (type === 'group') return 'group'
   if (type === 'http') return settings && (settings.tls === true || isObject(settings.tls)) ? 'https' : 'http'
   return null
 }
@@ -157,6 +159,9 @@ export function parseProxyLink(input: string): ProxyLink {
 /** 切换种类：按新种类重写 type 与 settings，表单字段沿用（切到 HTTPS 才带 tls，切走就去掉 tls、SNI 与跳过校验） */
 export function switchProxyKind(kind: ProxyKind, settingsText: string): { type: string; settings: string } {
   const base = parseSettings(settingsText) ?? {}
+  // 组和代理的键互不相干：切进切出都从干净的 settings 开始，免得把服务器、密码留在组里被拒收
+  if (kind === 'group') return { type: 'group', settings: JSON.stringify(Array.isArray(base.members) ? base : { members: [] }, null, 2) }
+  if (Array.isArray(base.members)) return switchProxyKind(kind, '{}')
   if (kind === 'shadowsocks') return { type: 'shadowsocks', settings: JSON.stringify(base, null, 2) }
   const next = applyProxyForm(kind, kind === 'https' ? proxyFormFrom(base) : { ...proxyFormFrom(base), sni: '', insecure: false }, base)
   return { type: kind === 'socks5' ? 'socks' : 'http', settings: JSON.stringify(next, null, 2) }
@@ -164,8 +169,53 @@ export function switchProxyKind(kind: ProxyKind, settingsText: string): { type: 
 
 /** 保存前的检查：socks / http 出站必须有服务器与合法端口（节点端读不到 server 会把整份配置当坏版本） */
 export function proxySettingsError(type: string, settings: Settings): string | null {
+  if (type === 'group') return groupSettingsError(settings)
   if (type !== 'socks' && type !== 'http') return null
   if (isObject(settings.tls)) return typeof settings.server === 'string' && settings.server.trim() ? null : '请填服务器地址'
   const kind = proxyKindOf(type, settings)!
   return proxyFormError(kind, proxyFormFrom(settings))
+}
+
+// ---------------------------------------------------------------------------
+// 出站组（批 3a）：settings 只认 members、strategy、probe_url、probe_interval_s，与 Go validateGroupSettings 同口径
+// ---------------------------------------------------------------------------
+export const GROUP_STRATEGIES: ReadonlyArray<readonly [string, string]> = [
+  ['fallback', '按顺序：用第一个能用的'],
+  ['hash', '按用户固定：同一用户总走同一个，坏了才换'],
+]
+
+const GROUP_KEYS = new Set(['members', 'strategy', 'probe_url', 'probe_interval_s'])
+
+/** 成员输入框的文字 → 成员标签（逗号、顿号或空白分隔，去空） */
+export const splitGroupMembers = (text: string): string[] => text.split(/[,，、\s]+/).filter(Boolean)
+
+export const groupMembersOf = (settings: Settings | null): string[] => (Array.isArray(settings?.members) ? settings.members.filter((m): m is string => typeof m === 'string') : [])
+
+const canonicalMember = (m: string): string => {
+  const t = m.trim()
+  const low = t.toLowerCase()
+  return low === 'direct' || low === 'block' ? low : t
+}
+
+export function groupSettingsError(settings: Settings): string | null {
+  const extra = Object.keys(settings).find((k) => !GROUP_KEYS.has(k))
+  if (extra) return `出站组不认 ${extra}，只认 members、strategy、probe_url、probe_interval_s`
+  const members = settings.members
+  if (!Array.isArray(members) || members.length === 0 || members.length > 16) return '出站组要有 1 到 16 个成员'
+  const seen = new Set<string>()
+  for (const m of members) {
+    if (typeof m !== 'string' || !m.trim()) return '成员标签不能为空'
+    const key = canonicalMember(m)
+    if (key === 'block') return '成员不能是「拦截」'
+    if (seen.has(key)) return `成员 ${key} 重复`
+    seen.add(key)
+  }
+  if (settings.strategy !== undefined && !GROUP_STRATEGIES.some(([k]) => k === settings.strategy)) return '策略只能是 fallback 或 hash'
+  const url = settings.probe_url
+  if (url !== undefined && url !== '') {
+    if (typeof url !== 'string' || url.length > 256 || !/^http:\/\/[^/@\s]+(\/[^\s#]*)?$/i.test(url)) return '检查地址须是 http://主机[:端口]/路径'
+  }
+  const iv = settings.probe_interval_s
+  if (iv !== undefined && (typeof iv !== 'number' || !Number.isInteger(iv) || iv < 5 || iv > 600)) return '检查间隔为 5 到 600 秒的整数'
+  return null
 }

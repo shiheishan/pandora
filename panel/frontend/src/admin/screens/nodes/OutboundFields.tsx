@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button, Checkbox, Input, PasswordInput, Select, TextArea } from '../../../ui'
 import type { OutboundRow } from './logic'
 import css from './outbound.module.css'
-import { PROXY_KINDS, applyProxyForm, parseProxyLink, parseSettings, proxyFormFrom, proxyFormUsable, proxyKindOf, switchProxyKind, type ProxyForm, type ProxyKind } from './outboundProxy'
+import { GROUP_STRATEGIES, PROXY_KINDS, applyProxyForm, groupMembersOf, splitGroupMembers, parseProxyLink, parseSettings, proxyFormFrom, proxyFormUsable, proxyKindOf, switchProxyKind, type ProxyForm, type ProxyKind } from './outboundProxy'
 
 /**
  * 出站的填写区：标签 + 种类（SOCKS5 / HTTP / HTTPS / Shadowsocks）+ 服务器、端口、用户名、密码，
@@ -28,7 +28,7 @@ export function OutboundFields({
   const [jsonOpen, setJsonOpen] = useState(false)
   const settings = parseSettings(row.settings)
   const kind = proxyKindOf(row.type, settings)
-  const formKind: ProxyKind | null = kind && kind !== 'shadowsocks' && proxyFormUsable(settings) ? kind : null
+  const formKind: ProxyKind | null = kind && kind !== 'shadowsocks' && kind !== 'group' && proxyFormUsable(settings) ? kind : null
   const form = formKind && settings ? proxyFormFrom(settings) : null
 
   const edit = (patch: Partial<ProxyForm>) => {
@@ -96,7 +96,8 @@ export function OutboundFields({
           )}
         </>
       )}
-      {!form && kind !== 'shadowsocks' && kind !== null && <div className={css.note}>这份 settings 里有表单管不了的设置（如自带证书的 tls），请直接改下面的 JSON。</div>}
+      {kind === 'group' && settings && <GroupFields settings={settings} disabled={disabled} onChange={(next) => onChange({ settings: JSON.stringify(next, null, 2) })} />}
+      {!form && kind !== 'shadowsocks' && kind !== 'group' && kind !== null && <div className={css.note}>这份 settings 里有表单管不了的设置（如自带证书的 tls），请直接改下面的 JSON。</div>}
       {kind === null && <div className={css.note}>节点端不支持这种出站，保存会被拒绝。请删除这一条，或改成上面的类型。</div>}
       {form ? (
         <div className={css.json}>
@@ -112,5 +113,34 @@ export function OutboundFields({
       )}
       {error && <div className={css.error} role="alert">{error}</div>}
     </div>
+  )
+}
+
+/**
+ * 出站组的表单：成员（按顺序填同一范围或上层的出站标签，direct 是内置直连）与策略。
+ * 检查地址、检查间隔用得少，放在下面的 JSON 里改。成员文字单独存一份，免得输入到一半的逗号被吞掉。
+ */
+function GroupFields({ settings, disabled, onChange }: { settings: Record<string, unknown>; disabled: boolean; onChange: (next: Record<string, unknown>) => void }) {
+  const [text, setText] = useState(() => groupMembersOf(settings).join(', '))
+  const strategy = typeof settings.strategy === 'string' ? settings.strategy : 'fallback'
+  return (
+    <>
+      <Input
+        label="成员（按顺序，逗号分隔）"
+        mono
+        value={text}
+        disabled={disabled}
+        placeholder="如 HK-01, JP-01, direct"
+        onChange={(e) => (setText(e.target.value), onChange({ ...settings, members: splitGroupMembers(e.target.value) }))}
+      />
+      <Select
+        label="怎么选成员"
+        value={strategy}
+        disabled={disabled}
+        onChange={(e) => onChange({ ...settings, strategy: e.target.value })}
+        options={GROUP_STRATEGIES.map(([value, label]) => ({ value, label }))}
+      />
+      <div className={css.note}>成员连续 3 次连不上就暂时跳过，恢复后自动用回；全部连不上时仍按顺序尝试。要求节点端支持出站组，旧版本的服务器不会下发。</div>
+    </>
   )
 }

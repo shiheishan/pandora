@@ -161,6 +161,17 @@ func (s *Service) serverConfigsWithSkips(ctx context.Context, serverIDs []uuid.U
 				skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeSniffUnsupportedMsg}
 				continue
 			}
+			// 出站组：节点端要报 outbound_group_v1；合并后成员不可用的节点端会整份拒收，同样跳过
+			if uses, valid := docGroupState(d.JSON); uses {
+				if !s.featureSupported(serverID, FeatureOutboundGroup) {
+					skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeGroupUnsupportedMsg}
+					continue
+				}
+				if !valid {
+					skips[d.NodeID] = configSkip{ServerID: serverID, Reason: nodeGroupInvalidMsg}
+					continue
+				}
+			}
 			kept = append(kept, d)
 		}
 		out[serverID] = kept

@@ -30,6 +30,7 @@ var nodeCapabilities = []capabilityDef{
 	{FeatureFrawMedia, "Fraw 媒体模式", "节点端版本不支持：这台服务器的 Fraw 节点只能用 DataChannel 模式（要求服务器上所有在线机器都支持）"},
 	{FeatureRuleSets, "分流规则集（geoip / geosite）", "节点端版本不支持：这台服务器上用了 geoip / geosite 分流条件的节点不会下发（要求服务器上所有在线机器都支持）"},
 	{FeatureSniff, "按需嗅探（应用层协议）", "节点端版本不支持：这台服务器上用了「应用层协议」分流条件的节点不会下发；域名条件照常，只是只发 IP 的连接认不出域名（要求服务器上所有在线机器都支持）"},
+	{FeatureOutboundGroup, "出站组（故障切换）", "节点端版本不支持：这台服务器上用了出站组的节点不会下发（要求服务器上所有在线机器都支持）"},
 	{FeatureUsersDelta, "名单增量", "节点端版本不支持：名单每次整份重发，功能正常，只是流量与内存多一些"},
 	{FeatureAccessV1, "访问留证", "节点端版本不支持：这台机器不上报访问留证，溯源里看不到经它的连接"},
 }

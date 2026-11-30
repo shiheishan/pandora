@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   applyProxyForm,
   emptyProxyForm,
+  groupSettingsError,
+  proxySettingsError,
+  splitGroupMembers,
   outboundKindLabel,
   parseProxyLink,
   parseSettings,
@@ -148,5 +151,32 @@ describe('parseProxyLink', () => {
     expect(parseProxyLink('socks5://:1080')).toMatchObject({ ok: false })
     // 密码里可以有冒号（只有用户名不行）
     expect(parseProxyLink('http://a:b:c@proxy.example.com:80')).toMatchObject({ ok: true, form: { username: 'a', password: 'b:c' } })
+  })
+})
+
+describe('outbound group', () => {
+  it('validates settings the same way as the panel', () => {
+    expect(groupSettingsError({ members: ['hk', 'direct'], strategy: 'hash', probe_url: 'http://cp.example.com/generate_204', probe_interval_s: 30 })).toBeNull()
+    expect(groupSettingsError({})).toBe('出站组要有 1 到 16 个成员')
+    expect(groupSettingsError({ members: ['hk'], server: 'x' })).toContain('不认 server')
+    expect(groupSettingsError({ members: ['Block'] })).toBe('成员不能是「拦截」')
+    expect(groupSettingsError({ members: ['hk', ' hk '] })).toContain('重复')
+    expect(groupSettingsError({ members: ['hk'], strategy: 'random' })).toContain('策略')
+    expect(groupSettingsError({ members: ['hk'], probe_url: 'https://cp.example.com/' })).toContain('检查地址')
+    expect(groupSettingsError({ members: ['hk'], probe_url: 'http://u:p@cp.example.com/' })).toContain('检查地址')
+    expect(groupSettingsError({ members: ['hk'], probe_interval_s: 4 })).toContain('检查间隔')
+    expect(proxySettingsError('group', { members: [] })).toBe('出站组要有 1 到 16 个成员')
+  })
+
+  it('splits member text and switches kinds with clean settings', () => {
+    expect(splitGroupMembers('HK-01, JP-01，direct、 SG ')).toEqual(['HK-01', 'JP-01', 'direct', 'SG'])
+    expect(proxyKindOf('group', {})).toBe('group')
+    expect(outboundKindLabel('group', '{"members":["hk"]}')).toBe('出站组')
+    const g = switchProxyKind('group', '{"server":"a.example","server_port":1080,"password":"x"}')
+    expect(g.type).toBe('group')
+    expect(JSON.parse(g.settings)).toEqual({ members: [] })
+    const back = switchProxyKind('socks5', '{"members":["hk"],"strategy":"hash"}')
+    expect(back.type).toBe('socks')
+    expect(JSON.parse(back.settings)).not.toHaveProperty('members')
   })
 })

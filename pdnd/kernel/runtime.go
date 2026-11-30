@@ -32,6 +32,12 @@ type Runtime struct {
 	engine   *route.Engine
 	outbound *outbound.Set
 	once     sync.Once
+
+	// 出站组（批 3）：标签到组；groupOrder 是配置里的顺序，供健康上报稳定输出。没有组时都为空，拨号零开销。
+	groups     map[string]*outboundGroup
+	groupOrder []string
+	stopProbes context.CancelFunc
+	probeWG    sync.WaitGroup
 }
 
 // Build compiles one inbound's routing configuration with fail-closed rules.
@@ -62,6 +68,7 @@ func Build(cfg *core.Routing) (*Runtime, error) {
 
 	var rules []route.RawRule
 	var ruleSets map[string]*route.RuleSet
+	var groupItems []core.Outbound
 	final := DirectTag
 	if cfg != nil {
 		if strings.TrimSpace(cfg.Final) != "" {
@@ -73,6 +80,11 @@ func Build(cfg *core.Routing) (*Runtime, error) {
 			}
 			if _, exists := objects[item.Tag]; exists {
 				return nil, fmt.Errorf("出站标签 %q 重复或覆盖内建出站", item.Tag)
+			}
+			if strings.EqualFold(strings.TrimSpace(item.Type), GroupType) {
+				// 组要等全部普通出站建好后再解析成员
+				groupItems = append(groupItems, item)
+				continue
 			}
 			o, err := outbound.New(outbound.Options{
 				Tag:      item.Tag,
@@ -95,16 +107,57 @@ func Build(cfg *core.Routing) (*Runtime, error) {
 		}
 	}
 
+	groups, groupOrder, err := buildGroups(groupItems, objects)
+	if err != nil {
+		return nil, err
+	}
 	if err := set.Replace(objects); len(err) > 0 {
 		return nil, fmt.Errorf("安装出站 generation: %v", err)
 	}
-	engine, err := route.CompileStrict(rules, set.Tags(), final, ruleSets)
+	tags := set.Tags()
+	for tag := range groups {
+		tags[tag] = true
+	}
+	engine, err := route.CompileStrict(rules, tags, final, ruleSets)
 	if err != nil {
 		_ = set.Close()
 		return nil, fmt.Errorf("严格编译路由: %w", err)
 	}
 	closeOnError = false
-	return &Runtime{engine: engine, outbound: set}, nil
+	rt := &Runtime{engine: engine, outbound: set, groups: groups, groupOrder: groupOrder}
+	rt.startProbes()
+	return rt, nil
+}
+
+// buildGroups 解析全部 type=group 的出站；成员只能是普通出站（含内建 direct），组不能嵌套。
+func buildGroups(items []core.Outbound, objects map[string]outbound.Outbound) (map[string]*outboundGroup, []string, error) {
+	if len(items) == 0 {
+		return nil, nil, nil
+	}
+	groups := make(map[string]*outboundGroup, len(items))
+	order := make([]string, 0, len(items))
+	health := map[string]*memberHealth{}
+	healthOf := func(tag string) *memberHealth {
+		h, ok := health[tag]
+		if !ok {
+			h = &memberHealth{}
+			health[tag] = h
+		}
+		return h
+	}
+	isMember := func(tag string) bool { _, ok := objects[tag]; return ok }
+	for _, item := range items {
+		if _, dup := groups[item.Tag]; dup {
+			return nil, nil, fmt.Errorf("出站标签 %q 重复", item.Tag)
+		}
+		g, err := parseGroup(item, isMember, healthOf)
+		if err != nil {
+			return nil, nil, err
+		}
+		groups[item.Tag] = g
+		order = append(order, item.Tag)
+	}
+	return groups, order, nil
 }
 
 // Select reports the selected tag for diagnostics. Data-plane callers should
@@ -114,15 +167,33 @@ func (r *Runtime) Select(meta route.Meta) string {
 }
 
 func (r *Runtime) DialTCP(ctx context.Context, meta route.Meta, destination M.Socksaddr) (net.Conn, error) {
-	return r.outbound.DialTCP(ctx, r.Select(meta), destination)
+	tag := r.Select(meta)
+	if g := r.groups[tag]; g != nil {
+		return groupDial(ctx, g, meta.UserID, func(member string) (net.Conn, error) {
+			return r.outbound.DialTCP(ctx, member, destination)
+		})
+	}
+	return r.outbound.DialTCP(ctx, tag, destination)
 }
 
 func (r *Runtime) ListenUDP(ctx context.Context, meta route.Meta, destination M.Socksaddr) (net.PacketConn, error) {
-	return r.outbound.ListenUDP(ctx, r.Select(meta), destination)
+	tag := r.Select(meta)
+	if g := r.groups[tag]; g != nil {
+		return groupDial(ctx, g, meta.UserID, func(member string) (net.PacketConn, error) {
+			return r.outbound.ListenUDP(ctx, member, destination)
+		})
+	}
+	return r.outbound.ListenUDP(ctx, tag, destination)
 }
 
 func (r *Runtime) Close() error {
 	var err error
-	r.once.Do(func() { err = r.outbound.Close() })
+	r.once.Do(func() {
+		if r.stopProbes != nil {
+			r.stopProbes()
+			r.probeWG.Wait()
+		}
+		err = r.outbound.Close()
+	})
 	return err
 }

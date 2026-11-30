@@ -481,7 +481,7 @@ export const globalRouting: { outbounds: Array<{ tag: string; type: string; sett
 }
 
 // 与 Go routingOutboundTypes 同口径：只放节点端真能拨出去的类型
-const OUTBOUND_TYPES = ['direct', 'block', 'socks', 'http', 'shadowsocks']
+const OUTBOUND_TYPES = ['direct', 'block', 'socks', 'http', 'shadowsocks', 'group']
 const MATCHER_KEYS = ['domain', 'domains', 'domain_suffix', 'domain_suffixes', 'ip', 'ip_cidr', 'ip_cidrs', 'port', 'ports', 'network', 'networks', 'source', 'source_ip_cidr', 'source_cidrs', 'source_port', 'source_ports']
 
 /**

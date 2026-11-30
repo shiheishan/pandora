@@ -4,7 +4,7 @@ import { Button, useToast } from '../../../ui'
 import { outboundToRow, routeToRow, rowsToOutbounds, rowsToRoutes, rulesUsing, type OutboundRow, type RuleRow } from './logic'
 import { AddRuleButton, RuleRows } from './NodeRouting'
 import { OutboundFields } from './OutboundFields'
-import { outboundKindLabel } from './outboundProxy'
+import { groupMembersOf, outboundKindLabel } from './outboundProxy'
 import css from './routing.module.css'
 import n from './nodes.module.css'
 import type { Outbound, Route } from './schemas'
@@ -90,7 +90,9 @@ export function ScopeRoutingEditor({
   /** 出站行的地址列：settings 是 JSON 文本，先解析；解析失败按没有地址显示 */
   const addressOf = (o: OutboundRow) => {
     try {
-      return outboundAddress(JSON.parse(o.settings))
+      const settings: unknown = JSON.parse(o.settings)
+      if (o.type === 'group') return groupMembersOf(settings as Record<string, unknown>).join(' → ') || '—'
+      return outboundAddress(settings)
     } catch {
       return '—'
     }

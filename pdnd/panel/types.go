@@ -55,6 +55,9 @@ const FeatureRuleSets = "rule_sets_v1"
 // FeatureSniff 是 Hello 里「能按需嗅探、认 app_protocol 匹配器」的能力名（批 1d-1）。
 const FeatureSniff = "sniff_v1"
 
+// FeatureOutboundGroup 是 Hello 里「能跑 type=group 出站组（故障切换、按用户哈希）」的能力名（批 3a）。
+const FeatureOutboundGroup = "outbound_group_v1"
+
 // FeatureAudit 是 Hello / Welcome 里「能收发审计命中上报（AuditReport / AuditAck）、认 routes[].audit」的能力名（批 1e）。
 const FeatureAudit = "audit_v1"
 
