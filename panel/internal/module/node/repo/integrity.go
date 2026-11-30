@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/aegispanel/aegis/internal/pkg/integrity"
 )
 
@@ -26,5 +28,18 @@ func (r *Repo) LongOfflineServerRows(ctx context.Context, before time.Time) ([]i
    AND (s.last_heartbeat_at IS NULL OR s.last_heartbeat_at < ?)
    AND EXISTS (SELECT 1 FROM nodes n WHERE n.server_id = s.id AND n.deleted_at IS NULL AND n.serving_status = 'active')
  ORDER BY s.last_heartbeat_at ASC NULLS FIRST, s.id LIMIT ?`, before, integrity.SampleLimit).Scan(&out).Error
+	return out, err
+}
+
+// ZeroTrafficCandidates 取「零流量」巡检的候选节点 id：能下发（DeliverableNodeCond）、在启用的权限组里、
+// 服务器心跳晚于 beatAfter（失联的归「服务器长时间离线」）、建于 createdBefore 之前。
+// 有没有流量由 usage 判断（流量表属 usage），这里只给候选；按 id 倒序（新的在前），条数随在役节点数，有界。
+func (r *Repo) ZeroTrafficCandidates(ctx context.Context, createdBefore, beatAfter time.Time) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	err := r.d.Conn(ctx).Raw(`SELECT n.id FROM nodes n JOIN servers s ON s.id = n.server_id
+ WHERE `+DeliverableNodeCond+` AND s.last_heartbeat_at > ? AND n.created_at < ?
+   AND EXISTS (SELECT 1 FROM node_pool_members m JOIN node_pools p ON p.id = m.pool_id
+               WHERE m.node_id = n.id AND p.status = 'active')
+ ORDER BY n.id DESC`, beatAfter, createdBefore).Scan(&out).Error
 	return out, err
 }

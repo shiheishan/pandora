@@ -20,5 +20,6 @@ paths:
 
 - 巡检共十二项：新增三项为 subscription_no_serving_node、plan_name_traffic_mismatch 和 `node_retired_runtime`（node 属主，只读查退役节点的运行状态、原因、原因节点和时间；00144 CHECK 不替代巡检需求）。三条新巡检都只报警、不改数据。
 - 第十三项 `server_offline_long`「服务器长时间离线」（2026-11-14，node 属主 `CheckLongOfflineServers` / `repo.LongOfflineServerRows`）：状态 ready、名下有在役节点、心跳早于 now − `ServerOfflineAlertAfter`（30 分钟）或从没心跳过的服务器；维护中、排空中、只有草稿节点的不算；样例是服务器 id（离线最久的在前）。只报警、不改状态，走巡检原有告警规则（台数变多才发）。前端 `INTEGRITY_CHECKS` 去处 `servers`，运维手册第 16 章有一节。守卫 `node/service/integrity_pg_test.go` 的 `TestCheckLongOfflineServersPG`（去掉在役节点条件会变红）。
+- 第十四项 `node_zero_traffic`「在役节点长时间零流量」（2026-11-30，node 属主 `CheckZeroTrafficNodes` / `repo.ZeroTrafficCandidates`，流量经 usage 端口 `TrafficByNode`）：能下发（`DeliverableNodeCond`）、在启用权限组里、服务器心跳晚于 now − `ServerOfflineAlertAfter`、建于 now − `ZeroTrafficAlertAfter`（48 小时）之前，门槛内上下行合计为 0 的节点；失联服务器的节点归第十三项。样例是节点 id。只报警、不改状态。前端去处 `nodes`，运维手册第 16 章有一节。守卫 `TestCheckZeroTrafficNodesPG`。
 
 > 从 `module-report-audit.md` 拆出，按路径单独加载，文字未改。

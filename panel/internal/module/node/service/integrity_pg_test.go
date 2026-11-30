@@ -78,3 +78,65 @@ func TestCheckRetiredRuntimePG(t *testing.T) {
 		t.Fatalf("清理后不应报警：%+v %v", got, err)
 	}
 }
+
+// 能下发、服务器在线、建了超过两天却 48 小时零流量的节点才算；有流量的、刚建的、不在启用权限组里的、服务器失联的都不算。
+func TestCheckZeroTrafficNodesPG(t *testing.T) {
+	e, ctx := newTrafficEnv(t)
+	now := time.Now().UTC()
+	before, err := e.svc.CheckZeroTrafficNodes(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var on, off uuid.UUID
+	for _, p := range []struct {
+		id     *uuid.UUID
+		status string
+	}{{&on, "active"}, {&off, "disabled"}} {
+		code := poolRandName(t, "zp")
+		if err := e.row(ctx, `INSERT INTO node_pools (code, name, status) VALUES (?, ?, ?) RETURNING id`, code, "池 "+code, p.status).Scan(p.id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	port := 32000
+	node := func(beat, created string, pool uuid.UUID) uuid.UUID {
+		t.Helper()
+		srv := seedTrafficServer(t, ctx, e)
+		e.mustExec(t, ctx, `UPDATE servers SET status = 'ready', last_heartbeat_at = `+beat+` WHERE id = ?`, srv)
+		n := seedTrafficNode(t, ctx, e, &srv, "1.00")
+		port++
+		e.mustExec(t, ctx, `UPDATE nodes SET serving_status = 'active', node_type = 'vless', server_host = 'node.example.test',
+		server_port = ?, listen_l4 = 'tcp', protocol_schema_version = 1, created_at = `+created+` WHERE id = ?`, port, n)
+		e.mustExec(t, ctx, `INSERT INTO node_pool_members (node_id, pool_id) VALUES (?, ?)`, n, pool)
+		return n
+	}
+	old := "now() - interval '3 days'"
+	silent := node("now()", old, on)
+	busy := node("now()", old, on)
+	fresh := node("now()", "now() - interval '1 day'", on)
+	unpooled := node("now()", old, off)
+	lost := node("now() - interval '2 hours'", old, on)
+	hour := now.Truncate(time.Hour)
+	e.mustExec(t, ctx, `INSERT INTO node_traffic_hourly (node_id, hour_start, upload_bytes, download_bytes) VALUES (?, ?, 10, 20)`, busy, hour)
+	// 门槛以外的老流量不算数
+	e.mustExec(t, ctx, `INSERT INTO node_traffic_hourly (node_id, hour_start, upload_bytes, download_bytes) VALUES (?, ?, 10, 20)`, silent, hour.Add(-72*time.Hour))
+
+	got, err := e.svc.CheckZeroTrafficNodes(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Count != before.Count+1 {
+		t.Fatalf("应只多出 1 个（零流量的老节点）：%+v，之前 %d", got, before.Count)
+	}
+	for _, id := range []uuid.UUID{busy, fresh, unpooled, lost} {
+		if slices.Contains(got.Sample, id.String()) {
+			t.Fatalf("%s 不该算：%+v", id, got)
+		}
+	}
+	if before.Count == 0 && !slices.Contains(got.Sample, silent.String()) {
+		t.Fatalf("样例应含零流量节点：%+v", got)
+	}
+	e.mustExec(t, ctx, `INSERT INTO node_traffic_hourly (node_id, hour_start, upload_bytes, download_bytes) VALUES (?, ?, 1, 0)`, silent, hour)
+	if got, err = e.svc.CheckZeroTrafficNodes(ctx, now); err != nil || got.Count != before.Count {
+		t.Fatalf("有了流量后不该再算：%+v %v", got, err)
+	}
+}
