@@ -39,12 +39,14 @@ const (
 type pollSession struct {
 	id       string
 	serverID uuid.UUID
-	in       chan *nodev1.SessionRequest
-	out      chan *nodev1.SessionResponse
-	done     chan struct{} // 驱动结束（result 已写）
-	closed   chan struct{} // 任一方要求结束（驱动的 Recv / Send 随之返回）
-	once     sync.Once
-	cancel   context.CancelFunc
+	// instanceID 是建会话那台机器的实例号：一台服务器可以有多台机器，会话只认建它的那一台
+	instanceID uuid.UUID
+	in         chan *nodev1.SessionRequest
+	out        chan *nodev1.SessionResponse
+	done       chan struct{} // 驱动结束（result 已写）
+	closed     chan struct{} // 任一方要求结束（驱动的 Recv / Send 随之返回）
+	once       sync.Once
+	cancel     context.CancelFunc
 
 	mu       sync.Mutex
 	result   *wire.Error
@@ -185,11 +187,13 @@ func (s *Server) authorizeHTTP(w http.ResponseWriter, r *http.Request) (context.
 	return ctx, true
 }
 
-// lookup 取请求头里的会话并核对它属于出示证书的这台服务器。
+// lookup 取请求头里的会话并核对它属于出示证书的这台机器：server_id 与实例号都要对上
+// （同一台服务器下的另一台机器、换机后的旧机器，拿着会话 id 也接不上别人的会话）。
 func (s *Server) lookup(ctx context.Context, w http.ResponseWriter, r *http.Request) (*pollSession, bool) {
 	p := s.polls.get(r.Header.Get(HeaderSession))
 	serverID, _ := wire.ServerIDFrom(ctx)
-	if p == nil || p.serverID != serverID {
+	instanceID, _ := wire.InstanceIDFrom(ctx)
+	if p == nil || p.serverID != serverID || p.instanceID != instanceID {
 		writeStatus(w, http.StatusNotFound, wire.Errorf(wire.CodeCanceled, "会话不存在，请重新建流"))
 		return nil, false
 	}
@@ -209,6 +213,7 @@ func (s *Server) pollOpen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	serverID, _ := wire.ServerIDFrom(ctx)
+	instanceID, _ := wire.InstanceIDFrom(ctx)
 	var raw [16]byte
 	if _, err := rand.Read(raw[:]); err != nil {
 		writeStatus(w, http.StatusInternalServerError, wire.Errorf(wire.CodeInternal, "internal error"))
@@ -217,7 +222,7 @@ func (s *Server) pollOpen(w http.ResponseWriter, r *http.Request) {
 	// 驱动的 ctx 不能跟着这个 HTTP 请求结束：用请求 ctx 的值（req_id、鉴权结果）但不继承取消
 	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	p := &pollSession{
-		id: hex.EncodeToString(raw[:]), serverID: serverID,
+		id: hex.EncodeToString(raw[:]), serverID: serverID, instanceID: instanceID,
 		in: make(chan *nodev1.SessionRequest, pollInbound), out: make(chan *nodev1.SessionResponse, pollOutbound),
 		done: make(chan struct{}), closed: make(chan struct{}), cancel: cancel, lastSeen: time.Now(),
 	}

@@ -81,15 +81,20 @@ func (f *fakeBackend) lastHello() (service.Hello, bool) {
 	return f.hellos[len(f.hellos)-1], true
 }
 
-// fakeAuth 实现 wire.Authorizer：err 非空时每次都拒。
+// fakeAuth 实现 wire.Authorizer：err 非空时每次都拒。实例号缺省等于 server_id（一台服务器一台机器）；
+// instances 按证书序列号另指实例号，用来摆「同一台服务器下的两台机器」。
 type fakeAuth struct {
-	mu  sync.Mutex
-	err error
+	mu        sync.Mutex
+	err       error
+	instances map[string]uuid.UUID
 }
 
-func (f *fakeAuth) AuthorizeInstance(_ context.Context, serverID uuid.UUID, _ *big.Int) (uuid.UUID, error) {
+func (f *fakeAuth) AuthorizeInstance(_ context.Context, serverID uuid.UUID, serial *big.Int) (uuid.UUID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if id, ok := f.instances[serial.String()]; ok {
+		return id, f.err
+	}
 	return serverID, f.err
 }
 
@@ -464,6 +469,30 @@ func TestPollSessionIsBoundToCert(t *testing.T) {
 	}
 	if code, _, _ := pollCall(t, env.httpClient(nil), env.url(PathPollRecv), sid, nil); code != http.StatusUnauthorized {
 		t.Fatalf("没证书应 401：%d", code)
+	}
+}
+
+// 同一台服务器下的另一台机器（server_id 相同、实例号不同）拿着会话 id 来取、来发、来关：都 404，原来那台照常。
+func TestPollSessionIsBoundToInstance(t *testing.T) {
+	auth := &fakeAuth{instances: map[string]uuid.UUID{}}
+	env := startServer(t, &fakeEnroller{}, auth)
+	first := env.ca.ClientCert(t, testServerID)
+	second := env.ca.ClientCert(t, testServerID)
+	auth.mu.Lock()
+	auth.instances[second.Leaf.SerialNumber.String()] = uuid.MustParse("0190a000-0000-7000-8000-0000000000b2")
+	auth.mu.Unlock()
+
+	var body bytes.Buffer
+	_ = framing.WriteMessage(&body, helloReq(1))
+	_, sid, _ := pollCall(t, env.httpClient(&first), env.url(PathPollOpen), "", body.Bytes())
+	for _, path := range []string{PathPollRecv, PathPollSend, PathPollClose} {
+		if code, _, _ := pollCall(t, env.httpClient(&second), env.url(path), sid, nil); code != http.StatusNotFound {
+			t.Fatalf("另一台机器对 %s 应 404：%d", path, code)
+		}
+	}
+	code, _, data := pollCall(t, env.httpClient(&first), env.url(PathPollRecv), sid, nil)
+	if msgs, st := frames(t, data); code != http.StatusOK || st != nil || len(msgs) == 0 || msgs[0].GetWelcome() == nil {
+		t.Fatalf("建会话的那台应照常取到 Welcome：%d %v %v", code, st, msgs)
 	}
 }
 
