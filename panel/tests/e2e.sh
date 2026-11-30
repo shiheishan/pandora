@@ -222,7 +222,7 @@ badlogin=$(code -X POST "$PUB/v1/auth/login" -d "{\"email\":\"${EMAIL}\",\"passw
 [ "$badlogin" = "401" ] && ok "错误口令返回 401" || bad "错误口令返回 ${badlogin}"
 
 nouser=$(code -X POST "$PUB/v1/auth/login" -d '{"email":"ghost-user@example.test","password":"wrong-password-here"}')
-[ "$nouser" = "404" ] && ok "不存在账号返回 404「该邮箱未注册」（用户 2026-11-09 定，如实提示）" || bad "不存在账号返回 ${nouser}"
+[ "$nouser" = "401" ] && ok "不存在账号同样返回 401（IAM-006）" || bad "不存在账号返回 ${nouser}"
 
 r3=$(json -X POST "$PUB/v1/auth/login" -d "{\"email\":\"${EMAIL}\",\"password\":\"${PASSWORD}\"}")
 TOKEN=$(echo "$r3" | jqr "['access_token']")

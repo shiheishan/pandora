@@ -50,7 +50,7 @@ func TestLoginWithCaptchaPassesThrough(t *testing.T) {
 	}
 
 	// 口令错仍是口令错，不与验证码混在一起
-	if _, err := h.S.LoginWithCaptcha(testCtx("203.0.113.7"), authn.AudiencePublic, "ok@example.com", "bad", "tok"); !errors.Is(err, identitysvc.ErrInvalidCredentials) {
+	if _, err := h.S.LoginWithCaptcha(testCtx("203.0.113.7"), authn.AudiencePublic, "ok@example.com", "bad", "tok"); !errors.Is(err, errInvalidCredentials) {
 		t.Fatalf("口令错应 invalid creds: %v", err)
 	}
 }

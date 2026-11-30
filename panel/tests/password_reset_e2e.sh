@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 自助找回密码端到端（w5account，用户 2026-10-07 定）：
 #   - 没配邮件服务时入口关闭：site-config.password_reset=false，接口 403；
-#   - 配好 SMTP 后打开；第 1 步存在的邮箱发出验证码，不存在的如实回「该邮箱未注册」（用户 2026-11-09 定）；
+#   - 配好 SMTP 后打开；第 1 步对存在与不存在的邮箱回同一句话（IAM-006）；
 #   - 验证码一次性、错了不认；重置成功后该账号的全部登录失效，旧密码进不去，新密码可以；
 #   - 留下请求与重置两条审计。
 #
@@ -106,15 +106,12 @@ UTOK=$(json -X POST "$PUB/v1/auth/login" -d "{\"email\":\"$UE\",\"password\":\"R
 [ -n "$UTOK" ] && ok "用户已登录（这枚令牌重置后应失效）" || { bad "登录失败" ""; exit 1; }
 
 #-------------------------------------------------------------------------------
-sec "4. 发验证码：存在的邮箱发出，不存在的如实提示"
+sec "4. 发验证码：存在与不存在的邮箱回同一句话"
 
 R1=$(json -X POST "$PUB/v1/auth/password-reset/start" -d "{\"email\":\"$UE\"}")
-M1=$(echo "$R1" | jqr "['message']")
-[ -n "$M1" ] && ok "存在的邮箱：$M1" || bad "存在的邮箱没发出验证码" "$R1"
-R2=$(json -X POST "$PUB/v1/auth/password-reset/start" -d '{"email":"nobody-pwreset@example.test"}' -w '\n%{http_code}')
-C2=$(echo "$R2" | tail -1); B2=$(echo "$R2" | sed '$d')
-[ "$C2" = 404 ] && [ "$(echo "$B2" | jqr "['error']['message']")" = "该邮箱未注册" ] \
-  && ok "不存在的邮箱：404 该邮箱未注册" || bad "不存在的邮箱回应不对" "HTTP $C2 $B2"
+R2=$(json -X POST "$PUB/v1/auth/password-reset/start" -d '{"email":"nobody-pwreset@example.test"}')
+M1=$(echo "$R1" | jqr "['message']"); M2=$(echo "$R2" | jqr "['message']")
+[ -n "$M1" ] && [ "$M1" = "$M2" ] && ok "两种邮箱的回应一致：$M1" || bad "回应不一致" "$M1 / $M2"
 DEV=$(echo "$R1" | jqr "['dev_code']")
 [[ "$DEV" =~ ^[0-9]{6}$ ]] && ok "开发模式拿到验证码" || { bad "没拿到开发验证码" ""; exit 1; }
 Q=$("$PSQL" -X -qAtc "SELECT count(*) FROM notification_deliveries

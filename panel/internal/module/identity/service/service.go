@@ -205,19 +205,15 @@ func (s *Service) writeSelfAudit(ctx context.Context, userID uuid.UUID, e audits
 }
 
 // 对外的固定错误。同一个变量只读共享，调用方可以 errors.Is 比较。
-// 普通用户如实提示（用户 11-09 定：没有这个用户就说没有）；管理员账号在门户各入口一律按「该邮箱未注册」回，不暴露管理账号。
+// 登录、找回密码、注册、邮件链接登录对外不透露邮箱注册了没有（IAM-006；用户 11-30 定恢复统一提示）。
 var (
-	// ErrInvalidCredentials 是账号存在、口令不对。
-	ErrInvalidCredentials = errs.Newf(errs.Unauthorized, "密码错误")
-	// ErrEmailNotRegistered 是邮箱没有注册（登录、找回密码、邮件链接登录）；管理员账号在门户也回它。
-	ErrEmailNotRegistered = errs.Newf(errs.NotFound, "该邮箱未注册")
+	// ErrInvalidCredentials 是邮箱不存在或口令不对。
+	ErrInvalidCredentials = errs.Newf(errs.Unauthorized, "邮箱或密码不正确")
 	// ErrAccountInactive 是账号已停用或封禁，只在口令校验通过之后返回：auth 据此在口令正确时明确提示
-	// 「账号已停用」（用户 10-21 定），所以必须先验口令、再看状态。
-	ErrAccountInactive = errs.Newf(errs.Forbidden, "账号已停用，请联系客服")
+	// 「账号已停用」（用户 10-21 定），所以必须先验口令、再看状态，不许把状态判断提前（否则不知道口令的人也能探出状态）。
+	ErrAccountInactive = errs.Newf(errs.Unauthorized, "邮箱或密码不正确")
 	// ErrWrongCurrentPassword 是改密时当前口令不对。
 	ErrWrongCurrentPassword = errs.Newf(errs.Unauthorized, "当前密码不正确")
-	// ErrEmailTaken 是注册时邮箱已有账号（管理员邮箱除外，见 StartRegistration）。
-	ErrEmailTaken = errs.Newf(errs.Conflict, "该邮箱已注册，请直接登录；忘记密码可以找回")
 	// ErrRegistrationClosed 是后台关了注册。
 	ErrRegistrationClosed = errs.Newf(errs.Forbidden, "注册已关闭")
 	// ErrInviteRequired 是只许邀请注册而没填邀请码。

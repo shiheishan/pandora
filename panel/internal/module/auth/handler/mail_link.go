@@ -41,7 +41,7 @@ func (h *Handler) startMailLink(c *gin.Context) {
 	}
 	httpx.OK(c, mailLinkStartResponse{
 		OK:      true,
-		Message: "登录链接已发出，15 分钟内有效",
+		Message: "如果这个邮箱已注册，登录链接已发出，15 分钟内有效",
 	})
 }
 

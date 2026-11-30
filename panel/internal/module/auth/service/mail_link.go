@@ -6,7 +6,6 @@ import (
 	"time"
 
 	auditsvc "github.com/aegispanel/aegis/internal/module/audit/service"
-	identitysvc "github.com/aegispanel/aegis/internal/module/identity/service"
 	settingssvc "github.com/aegispanel/aegis/internal/module/settings/service"
 	"github.com/aegispanel/aegis/internal/pkg/authn"
 	"github.com/aegispanel/aegis/internal/pkg/errs"
@@ -110,9 +109,16 @@ func (s *Service) StartMailLogin(ctx context.Context, email, captchaToken string
 	u, err := s.users.FindByEmail(ctx, email)
 	if err != nil {
 		if errs.As(err).Code == errs.NotFound {
-			return identitysvc.ErrEmailNotRegistered
+			padMailLink(ctx, start, 300*time.Millisecond)
+			return nil
 		}
 		return err
+	}
+
+	// 停用账号、管理员（不能用邮件链接登门户）与没注册的邮箱一样回（IAM-006）：不发信，对外看不出区别
+	if u.Status != UserStatusActive {
+		padMailLink(ctx, start, 300*time.Millisecond)
+		return nil
 	}
 
 	admin, err := s.store.IsAdmin(ctx, u.ID)
@@ -120,12 +126,8 @@ func (s *Service) StartMailLogin(ctx context.Context, email, captchaToken string
 		return errs.Wrap(errs.Internal, err)
 	}
 	if admin {
-		// 管理员不能用邮件链接登门户，对外按没注册回，不暴露管理账号
-		return identitysvc.ErrEmailNotRegistered
-	}
-
-	if u.Status != UserStatusActive {
-		return errAccountDisabled
+		padMailLink(ctx, start, 300*time.Millisecond)
+		return nil
 	}
 
 	epoch, err := s.sessions.epoch(ctx, u.ID)
