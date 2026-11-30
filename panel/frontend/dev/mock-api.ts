@@ -7,6 +7,7 @@ import { readSharedSiteName, readSharedTheme } from './mock/appearance-share.ts'
 import { pickAdminEvent } from './mock/admin/events.ts'
 import { adminWritesEnabled, onSwitchChanged } from './mock/admin/security.ts'
 import { MOCK_SITE } from './mock/portal/fixtures.ts'
+import { dropSeededDevices } from './mock/portal/account.ts'
 import { PORTAL_MODULES } from './mock/portal/index.ts'
 import { effectiveRegistrationMode, patchPortalSignup, portalSignup } from './mock/portal/signup.ts'
 import { consumeQuickLogin } from './mock/quick-login.ts'
@@ -87,6 +88,8 @@ interface Session {
   /** 建会话的时刻与 User-Agent：门户「账号安全」列其它会话时用 */
   created: number
   userAgent: string
+  /** 这条 access 所属的 refresh 链（登录或刷新时定）：开启两步验证时据此保留当前会话、吊销其余 */
+  family?: RefreshFamily
 }
 
 /**
@@ -220,15 +223,21 @@ export function mockApi(app: MockApp): Plugin {
     const family: RefreshFamily = { userId, app, cur: value, prev: null, retired: new Set(), rotatedAt: Date.now() }
     refreshFamilies.add(family)
     setRefreshCookie(res, app, value)
-    return value
+    return family
   }
   // 后台假后端启动即按内存初值重写共享的生效主题与站点名：上次会话激活过的主题、改过的站点名不会残留到门户
   if (app === 'admin') shareAppearance()
 
-  const issue = (userId: string, req: IncomingMessage) => {
+  const issue = (userId: string, req: IncomingMessage, family?: RefreshFamily) => {
     const token = `mock-${randomUUID()}`
-    sessions.set(token, { userId, created: Date.now(), userAgent: String(req.headers['user-agent'] ?? '') })
+    sessions.set(token, { userId, created: Date.now(), userAgent: String(req.headers['user-agent'] ?? ''), family })
     return token
+  }
+  /** 同 Go RevokeUser(uid, 当前会话)：吊销本人其余的 access 与 refresh 链，只留发这次请求的那条 */
+  const revokeOtherSessions = (userId: string, keep: string) => {
+    const kept = sessions.get(keep)?.family
+    for (const [token, s] of sessions) if (s.userId === userId && token !== keep) sessions.delete(token)
+    for (const f of [...refreshFamilies]) if (f.userId === userId && f !== kept) refreshFamilies.delete(f)
   }
   const bearer = (req: IncomingMessage) => {
     const header = req.headers.authorization ?? ''
@@ -305,8 +314,7 @@ export function mockApi(app: MockApp): Plugin {
       if (!user || user.password !== str(body.password)) return fail(res, 401, 'unauthorized', '邮箱或密码不正确')
       // 同 Go：开了两步验证只给凭证，不建会话、不种 cookie
       if (twoFactorEnabled(user.userId)) return send(res, 200, issueChallenge(user.userId, app, 'pwd'))
-      const token = issue(user.userId, req)
-      bindRefresh(res, user.userId)
+      const token = issue(user.userId, req, bindRefresh(res, user.userId))
       return send(res, 200, tokenPayload(token, user))
     }
     // 同 Go auth/handler/two_factor.go：凭证 5 分钟、试 5 次即作废，不跨入口；码对才建会话
@@ -330,8 +338,7 @@ export function mockApi(app: MockApp): Plugin {
       }
       if (method === null) return fail(res, 422, 'validation_failed', '请求参数校验未通过', { code: '动态码不正确或已用过' })
       consumeChallenge(str(body.challenge))
-      const token = issue(user.userId, req)
-      bindRefresh(res, user.userId)
+      const token = issue(user.userId, req, bindRefresh(res, user.userId))
       return send(res, 200, tokenPayload(token, user))
     }
     if (route === 'POST /v1/auth/refresh') {
@@ -357,12 +364,12 @@ export function mockApi(app: MockApp): Plugin {
         family.cur = randomUUID()
         family.rotatedAt = Date.now()
         setRefreshCookie(res, app, family.cur)
-        return send(res, 200, okBody(issue(refreshedUser.userId, req)))
+        return send(res, 200, okBody(issue(refreshedUser.userId, req, family)))
       }
       // 上一枚在宽限内：照 Go 不改状态，把当前那一枚原样再发一遍（Go 用 HMAC 从上一枚重算出它，这里直接取）
       if (which === 'prev' && Date.now() - family.rotatedAt <= REFRESH_GRACE_MS) {
         setRefreshCookie(res, app, family.cur)
-        return send(res, 200, okBody(issue(refreshedUser.userId, req)))
+        return send(res, 200, okBody(issue(refreshedUser.userId, req, family)))
       }
       // 上一枚过了宽限、或更早的一代（会话已被别人往前轮换过）：照 Go 判为重放、吊销整条会话；假后端的 access 不挂会话，已发的 access 照旧到期，这点与 Go 不同、不影响前端流程
       refreshFamilies.delete(family)
@@ -481,8 +488,7 @@ export function mockApi(app: MockApp): Plugin {
       const body = await base.body()
       const userId = consumeQuickLogin(str(body?.token))
       if (!userId) return fail(res, 401, 'unauthorized', '快捷登录链接无效或已过期')
-      const token = issue(userId, req)
-      bindRefresh(res, userId)
+      const token = issue(userId, req, bindRefresh(res, userId))
       return send(res, 200, { access_token: token, token_type: 'Bearer', expires_in: ACCESS_EXPIRES_IN })
     }
     if (app === 'portal' && route === 'POST /v1/auth/mail-link/start') {
@@ -508,8 +514,7 @@ export function mockApi(app: MockApp): Plugin {
       if (!userId) return fail(res, 401, 'unauthorized', '登录链接无效或已过期，请重新获取')
       // 同 Go（用户 11-13 定）：开了两步验证的账号用邮件链接登录也要动态码
       if (twoFactorEnabled(userId)) return send(res, 200, issueChallenge(userId, app, 'mail_link'))
-      const token = issue(userId, req)
-      bindRefresh(res, userId)
+      const token = issue(userId, req, bindRefresh(res, userId))
       return send(res, 200, { access_token: token, token_type: 'Bearer', expires_in: ACCESS_EXPIRES_IN })
     }
     if (app === 'portal' && route === 'POST /v1/invite/visit') {
@@ -582,7 +587,10 @@ export function mockApi(app: MockApp): Plugin {
 
     // 「我的」两步验证：两个入口共用（同 Go identity/handler/two_factor.go 的 registerTwoFactorMe）
     if (path.startsWith('/v1/me/two-factor')) {
-      if (await meTwoFactor(route, user, base)) return
+      if (await meTwoFactor(route, user, base, () => {
+        revokeOtherSessions(user.userId, auth.token)
+        if (app === 'portal') dropSeededDevices(user.userId)
+      })) return
     }
 
     if (app === 'admin') {

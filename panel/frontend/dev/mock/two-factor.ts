@@ -223,7 +223,7 @@ function onlyKeys(body: Record<string, unknown>, keys: readonly string[]): boole
  * 「我的」四个接口（GET me/two-factor、POST setup / enable / disable），文案照 Go identity/service/two_factor.go；
  * 不是这四条回 false 交给后面的路由
  */
-export async function meTwoFactor(route: string, user: MockUser, ctx: Pick<AnonContext, 'body' | 'send' | 'fail'>): Promise<boolean> {
+export async function meTwoFactor(route: string, user: MockUser, ctx: Pick<AnonContext, 'body' | 'send' | 'fail'>, onEnabled: () => void): Promise<boolean> {
   const invalid = (fields: Record<string, string>) => ctx.fail(422, 'validation_failed', '请求参数校验未通过', fields)
   switch (route) {
     case 'GET /v1/me/two-factor':
@@ -239,7 +239,7 @@ export async function meTwoFactor(route: string, user: MockUser, ctx: Pick<AnonC
       const body = await ctx.body()
       if (!body || !onlyKeys(body, ['code'])) ctx.fail(400, 'bad_request', '请求体不是合法的 JSON')
       else if (!str(body.code)) invalid({ code: '必填' })
-      else enableAnswer(ctx, user, invalid, enableTwoFactor(user.userId, str(body.code)))
+      else enableAnswer(ctx, user, invalid, enableTwoFactor(user.userId, str(body.code)), onEnabled)
       return true
     }
     case 'POST /v1/me/two-factor/disable': {
@@ -255,10 +255,14 @@ export async function meTwoFactor(route: string, user: MockUser, ctx: Pick<AnonC
 
 type Invalid = (fields: Record<string, string>) => void
 
-function enableAnswer(ctx: Pick<AnonContext, 'send' | 'fail'>, user: MockUser, invalid: Invalid, out: string[] | 'none' | 'bad') {
+function enableAnswer(ctx: Pick<AnonContext, 'send' | 'fail'>, user: MockUser, invalid: Invalid, out: string[] | 'none' | 'bad', onEnabled: () => void) {
   if (out === 'none') ctx.fail(409, 'conflict', twoFactorEnabled(user.userId) ? '两步验证已经开启' : '请先生成二维码并用验证器扫码')
   else if (out === 'bad') invalid({ code: '动态码不正确或已用过' })
-  else ctx.send(200, { recovery_codes: out })
+  else {
+    // 同 Go EnableTwoFactor（P3.2）：开启成功时吊销本人其余会话、保留当前这条；错码不吊销
+    onEnabled()
+    ctx.send(200, { recovery_codes: out })
+  }
 }
 
 function disableAnswer(ctx: Pick<AnonContext, 'send' | 'fail'>, user: MockUser, invalid: Invalid, body: Record<string, unknown>) {

@@ -143,6 +143,46 @@ describe('mock api · two-factor (portal)', () => {
   })
 })
 
+describe('mock api · two-factor enable revokes other sessions (portal)', () => {
+  let server: Server
+  let base: string
+  beforeAll(async () => {
+    ;({ server, base } = await serve('portal'))
+  })
+  afterAll(() => close(server))
+
+  // 同 Go EnableTwoFactor（P3.2）：开启成功时吊销本人其余会话（access 与 refresh 都作废），保留发请求的这条
+  it('错码不吊销；开启成功后别的设备掉线、这台照常，设备列表只剩这台', async () => {
+    const signIn = async () => {
+      const res = await post(base, '/v1/auth/login', MOCK_ACCOUNTS.portal)
+      const rt = /pandora_rt=([^;]*)/.exec(res.headers.get('set-cookie') ?? '')?.[1] ?? ''
+      return { auth: bearer(tokens.parse(await res.json()).access_token), rt }
+    }
+    const refresh = (rt: string) => fetch(`${base}/v1/auth/refresh`, { method: 'POST', headers: { Cookie: `pandora_rt=${rt}` } })
+    const me = (auth: Record<string, string>) => mockFetch(base, auth, 'GET', '/v1/me')
+    const here = await signIn()
+    const there = await signIn()
+
+    const setup = twoFactorSetupSchema.parse(await (await mockFetch(base, here.auth, 'POST', '/v1/me/two-factor/setup')).json())
+    expect((await mockFetch(base, here.auth, 'POST', '/v1/me/two-factor/enable', { code: '000000' })).status).toBe(422)
+    expect((await me(there.auth)).status).toBe(200)
+
+    const on = await mockFetch(base, here.auth, 'POST', '/v1/me/two-factor/enable', { code: totpAt(setup.secret, currentStep()) })
+    expect(on.status).toBe(200)
+    const { recovery_codes: codes } = twoFactorEnabledSchema.parse(await on.json())
+    expect((await me(there.auth)).status).toBe(401)
+    expect((await refresh(there.rt)).status).toBe(401)
+    expect((await me(here.auth)).status).toBe(200)
+    // 先看设备列表：假后端每次 refresh 新发的 access 也会列成一行
+    const list = (await (await mockFetch(base, here.auth, 'GET', '/v1/me/sessions')).json()) as { sessions: Array<{ current: boolean }> }
+    expect(list.sessions.map((s) => s.current)).toEqual([true])
+    expect((await refresh(here.rt)).status).toBe(200)
+
+    // 复原：别的用例还要拿这个账号一步登录
+    expect((await mockFetch(base, here.auth, 'POST', '/v1/me/two-factor/disable', { password: MOCK_ACCOUNTS.portal.password, code: codes[0] })).status).toBe(200)
+  })
+})
+
 describe('mock api · two-factor (admin reset)', () => {
   let server: Server
   let base: string
